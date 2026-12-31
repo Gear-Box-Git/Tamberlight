@@ -211,12 +211,8 @@ pub(crate) struct View<'a> {
 
 impl Wildlife {
     /// Fills the world from the plan. `place` turns a site into a home and its stops (geysers).
-    /// Places nothing while the plan is switched off.
     pub fn populate(cat: &Catalogue, body: &str, hab: &dyn Habitat, seed: u64, mut place: impl FnMut(&crate::Site) -> Option<(DVec3, Vec<DVec3>)>) -> Self {
         let mut w = Self::default();
-        if !cat.plan.enabled {
-            return w;
-        }
         for (i, s) in cat.plan.sites.iter().enumerate().filter(|(_, s)| s.body == body) {
             if let Some((home, stops)) = place(s) {
                 let mut rng = Rng(seed ^ ((i as u64 + 1) << 32));
@@ -329,20 +325,20 @@ impl Wildlife {
     pub fn step(&mut self, cat: &Catalogue, hab: &dyn Habitat, around: &[Presence], dt: f64, events: &mut Vec<Event>) {
         let before = self.animals.clone();
         let view = View { all: &before, around, hab, dt };
-        let wake = cat.plan.wake_range;
         let mut bites = Vec::new();
         for g in &mut self.groups {
             let members: Vec<usize> = (0..before.len()).filter(|&i| before[i].group == g.id && before[i].alive()).collect();
             // hunger and births go on whether or not anyone watches
             g.hunger = (g.hunger + dt / 2400.0).min(1.0);
             g.regrow = if (members.len() as u32) < g.full { g.regrow + dt / 3600.0 } else { 0.0 };
+            let spec = cat.get(g.kind);
+            let wake = spec.wakes_at();
             let near = |p: DVec3| around.iter().any(|x| x.pos.distance(p) < wake);
             let awake = near(g.home) || members.iter().any(|&i| near(before[i].pos));
             if !awake || members.is_empty() {
                 continue;
             }
             g.mode_for += dt;
-            let spec = cat.get(g.kind);
             mind::group(g, spec, &view, &members);
             for (rank, &i) in members.iter().enumerate() {
                 let a = &mut self.animals[i];
@@ -370,7 +366,7 @@ impl Wildlife {
         // a lost animal is replaced at home, but only out of everyone's sight
         for i in 0..self.groups.len() {
             let g = &self.groups[i];
-            if g.regrow >= g.regrow_hours && !around.iter().any(|x| x.pos.distance(g.home) < wake) {
+            if g.regrow >= g.regrow_hours && !around.iter().any(|x| x.pos.distance(g.home) < cat.get(g.kind).wakes_at()) {
                 let (id, hours) = (g.id, g.regrow_hours);
                 self.groups[i].regrow -= hours;
                 self.birth(cat, hab, id);

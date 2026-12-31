@@ -4,8 +4,8 @@
 //! wind) and the people and ships nearby, then sends [`Visible`] to clients. There is no clock,
 //! no global state and no outside randomness, so the same inputs give the same animals.
 //!
-//! Nothing here is switched on yet: `data/animals/wildlife.ron` says `enabled: false`, and
-//! [`Wildlife::populate`] places nothing until that changes (build step 7).
+//! In the game that is `tl-server/src/animals.rs`, switched on with `--preview animals`.
+//! Where they live is in `data/animals/wildlife.ron`.
 
 mod act;
 mod drive;
