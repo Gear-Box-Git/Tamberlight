@@ -1,0 +1,236 @@
+extends UiTest
+## Friends, party and company.
+
+const Menus := preload("res://ui/tests/test_menus.gd")
+const GROUPS: Array[String] = [UiPeopleScreen.WAITING, UiPeopleScreen.PARTY, UiPeopleScreen.FRIENDS, UiPeopleScreen.NEAR,
+	UiPeopleScreen.MET, UiPeopleScreen.COMPANY, UiPeopleScreen.RANKS, UiPeopleScreen.BLOCKED]
+
+
+class FakeGame:
+	extends RefCounted
+	var asked: Array = []
+	func request(a: Dictionary) -> int:
+		asked.append(a.get("value"))
+		return 1
+	func mark_here(_label: String) -> int:
+		asked.append("mark")
+		return 1
+
+
+func _people(facts := UiDemo.social()) -> UiPeopleScreen:
+	var m: UiTest = Menus.new()
+	m.tree = tree
+	var s := UiPeopleScreen.new()
+	await m._open(s)
+	s.link.game = FakeGame.new()
+	s.link.names = {11: "Sam", 12: "Ari", 14: "Teo"}
+	s.link.me = 11
+	s.state.take({"money": 8450, "connected": true, "social": facts})
+	await frames(2)
+	s.first_focus()
+	await frames(1)
+	return s
+
+
+func _menus(call: Callable) -> void:
+	var m: UiTest = Menus.new()
+	m.tree = tree
+	call.call(m)
+	failures.append_array(m.failures)
+
+
+func _shut(s: UiPeopleScreen) -> void:
+	_menus(func(m: UiTest) -> void: m._shut(s))
+
+
+func _go(s: UiPeopleScreen, group: String, row := "") -> void:
+	s._pick_group(group)
+	if row != "":
+		for c in s._rows.get_children():
+			if c.get_meta("key", "") == row:
+				c.grab_focus() # as moving to it does
+
+
+func _buttons(s: UiPeopleScreen) -> Array:
+	return s._foot.get_children().filter(func(c: Node) -> bool: return c is Button).map(func(b: Button) -> String: return b.text)
+
+
+func _press(s: UiPeopleScreen, words: String) -> void:
+	for c in s._foot.get_children():
+		if c is Button and c.text.begins_with(words) and not c.disabled:
+			c.pressed.emit()
+			return
+	check(false, "no button '%s' in %s" % [words, _buttons(s)])
+
+
+func _asked(s: UiPeopleScreen) -> Variant:
+	return s.link.game.asked[-1] if not s.link.game.asked.is_empty() else null
+
+
+func test_questions_come_first_and_get_answers() -> void:
+	var s := await _people()
+	same(s.group, UiPeopleScreen.WAITING, "opens on what waits")
+	same(s._rows.get_child_count(), 2, "a friend and a party")
+	_press(s, "Say yes")
+	same(_asked(s), {"type": "Befriend", "value": {"type": "Known", "value": 5}}, "the request")
+	check(s.waiting, "waits for the answer")
+	s.link._on_reply(1, "")
+	check(not s.waiting, "a plain yes is an answer")
+	_go(s, UiPeopleScreen.WAITING, "party:72")
+	_press(s, "Join")
+	same(_asked(s), {"type": "AnswerParty", "party": 72, "yes": true}, "joins that party")
+	s.link._on_reply(2, "Gone")
+	same(s.answer, "They cannot be asked now, or that is not on offer any more.", "a refusal shows by the button")
+	_shut(s)
+
+
+func test_a_friend_by_name() -> void:
+	var s := await _people()
+	_go(s, UiPeopleScreen.FRIENDS, "add")
+	for c in s._foot.get_children():
+		if c is LineEdit:
+			c.text = "Juno"
+			c.text_changed.emit("Juno")
+	s.state.take({"social": UiDemo.social().merged({"lends": true}, true)})
+	same(s._foot.get_children().filter(func(c: Node) -> bool: return c is LineEdit)[0].text, "Juno", "news does not wipe what was typed")
+	_press(s, "Ask them")
+	same(_asked(s), {"type": "Befriend", "value": {"type": "Named", "value": "Juno"}}, "the request")
+	s.link._on_reply(1, "Gone")
+	same(s.answer, "Nobody with that name has played here.", "says what was wrong")
+	_shut(s)
+
+
+func test_only_what_you_may_do_is_offered() -> void:
+	var s := await _people()
+	_go(s, UiPeopleScreen.PARTY, "who:2")
+	check("Send away" in _buttons(s) and "Make them the leader" in _buttons(s), "the leader leads")
+	check(not "Ask to be friends" in _buttons(s), "friends already")
+	var facts := UiDemo.social()
+	facts["parties"][0]["leader"] = 2
+	facts["roster"]["members"][0]["rank"] = 2
+	facts["roster"]["members"][2]["rank"] = 0
+	s.state.take({"social": facts})
+	_go(s, UiPeopleScreen.PARTY, "who:2")
+	check(not "Send away" in _buttons(s), "others do not")
+	_go(s, UiPeopleScreen.NEAR, "near:14")
+	check(not "Invite to your party" in _buttons(s) and not "Invite to Lamp and Line" in _buttons(s), "nor invite")
+	_go(s, UiPeopleScreen.COMPANY, "who:2")
+	same(_buttons(s), ["Block"], "the lowest rank does nothing to others")
+	_go(s, UiPeopleScreen.COMPANY, "own")
+	check("Leave the company" in _buttons(s) and not "End the company" in _buttons(s), "leaves, but cannot end it")
+	_shut(s)
+
+
+func test_blocking_asks_first() -> void:
+	var s := await _people()
+	_go(s, UiPeopleScreen.NEAR, "near:14")
+	_press(s, "Block")
+	same(_asked(s), null, "not yet")
+	s._confirm.yes.pressed.emit()
+	same(_asked(s), {"type": "Block", "who": {"type": "Near", "value": 14}, "yes": true}, "now")
+	_shut(s)
+
+
+func test_a_rank_keeps_its_other_facts_when_one_changes() -> void:
+	var s := await _people()
+	_go(s, UiPeopleScreen.RANKS, "rank:1")
+	_press(s, "Invite people: yes")
+	same(_asked(s), {"type": "EditRank", "rank": 1, "to": {"name": "Officer", "may": ["Dismiss", "Ranks", "Spend"], "daily": 2000}}, "the request")
+	_shut(s)
+
+
+func test_marks_and_money() -> void:
+	var s := await _people()
+	_go(s, UiPeopleScreen.PARTY, "own")
+	_press(s, "Mark where you are")
+	same(_asked(s), "mark", "marks")
+	check(s.waiting, "and waits")
+	s.link._on_reply(1, "")
+	_go(s, UiPeopleScreen.COMPANY, "own")
+	_press(s, "Put 100")
+	same(_asked(s), {"type": "PayIn", "value": 100}, "pays in")
+	s.link._on_reply(2, "")
+	s.link.on_event({"type": "CompanyChanged"})
+	same(_asked(s), "ShowCompany", "looks up the bank again")
+	_shut(s)
+
+
+func test_someone_new_to_a_company_asks_for_its_list_once() -> void:
+	var facts := UiDemo.social()
+	var roster: Dictionary = facts["roster"]
+	facts.erase("roster")
+	var none := facts.duplicate()
+	none["company"] = null
+	var s := await _people(none)
+	same(s.link.game.asked.count("ShowCompany"), 0, "no company, nothing to ask")
+	s.state.take({"social": facts})
+	s.state.take({"social": facts.merged({"lends": true}, true)})
+	await frames(2)
+	same(s.link.game.asked.count("ShowCompany"), 1, "asks once")
+	s.state.take({"social": facts.merged({"roster": roster}, true)})
+	await frames(2)
+	_go(s, UiPeopleScreen.COMPANY, "own")
+	check("End the company" in _buttons(s), "and shows it")
+	_shut(s)
+
+
+func test_whoever_bothers_you_can_be_blocked() -> void:
+	var s := await _people()
+	_go(s, UiPeopleScreen.WAITING, "party:72")
+	_press(s, "Block")
+	s._confirm.yes.pressed.emit()
+	same(_asked(s), {"type": "Block", "who": {"type": "Known", "value": 7}, "yes": true}, "who sent it")
+	s.link._on_reply(1, "")
+	for at: Array in [[UiPeopleScreen.PARTY, "who:3"], [UiPeopleScreen.COMPANY, "who:4"]]:
+		_go(s, at[0], at[1])
+		check("Block" in _buttons(s), "in %s too" % at[0])
+	_shut(s)
+
+
+func test_shares_are_sent_once_they_are_chosen() -> void:
+	var s := await _people()
+	_go(s, UiPeopleScreen.PARTY, "who:3")
+	for n in 3:
+		for c in s._foot.get_children():
+			if c is UiAmount:
+				c.step(1)
+	same(_asked(s), null, "not at every step")
+	_press(s, "Set it to 4")
+	same(_asked(s), {"type": "Split", "value": [[1, 1], [2, 2], [3, 4]]}, "all at once")
+	_shut(s)
+
+
+func test_controller_reaches_every_page() -> void:
+	for scale: float in [1.0, 2.0]:
+		UiSettings.shared().set_value("text_scale", scale)
+		var s := await _people()
+		for g in GROUPS:
+			_go(s, g)
+			await frames(2)
+			s.first_focus()
+			await frames(1)
+			_menus(func(m: UiTest) -> void: m._walk(s, "%s at %s" % [g, scale]))
+		_shut(s)
+	UiSettings.shared().reset()
+
+
+func test_party_chat_needs_a_party_and_far_friends_have_names() -> void:
+	var s := UiState.new()
+	var l := UiGameLink.new(s)
+	var box := UiChatBox.make(l)
+	tree.root.add_child(box)
+	box.open()
+	var up := InputEventAction.new()
+	up.action = "ui_up"
+	up.pressed = true
+	box._key(up)
+	same(box._to.text, "To nearby", "nobody to talk to")
+	s.take({"crew": [{"name": "Ari", "online": true}], "social": UiDemo.social()})
+	box._key(up)
+	same(box._to.text, "To party", "now there is")
+	var said: Array = []
+	s.said.connect(func(d: Dictionary) -> void: said.append(d["who"]))
+	l.on_event({"type": "Said", "who": 13, "channel": "Party", "text": "Hello"})
+	same(said, ["Juno"], "out of sight, but known")
+	box.free()
+	l.free()

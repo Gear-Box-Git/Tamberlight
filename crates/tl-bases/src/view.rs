@@ -157,7 +157,6 @@ pub fn standard() -> String {
     let goods = [
         include_str!("../../../data/goods/goods.ron"),
         include_str!("../../../data/goods/market.ron"),
-        include_str!("../../../data/craft/materials.ron"),
     ];
     let table = catalogue(&Rules::standard(), &tl_craft::Rules::standard(), &goods);
     let mut text = serde_json::to_string_pretty(&table).unwrap_or_default();

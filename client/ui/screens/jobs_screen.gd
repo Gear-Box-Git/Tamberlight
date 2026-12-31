@@ -137,7 +137,7 @@ func _on_changed(part: String) -> void:
 			waiting = null
 			answer = ""
 		refresh()
-	elif part == "deals":
+	elif part == "deals" or part == "making":
 		refresh()
 	elif part == "money":
 		_header()
@@ -240,6 +240,8 @@ func _fill_groups() -> void:
 	if state.deals.get("open", false):
 		for to: Array in [["Buy and sell", "trade"], ["Player contracts", "contract"]]:
 			_groups.add_child(UiFillButton.make(UiKit.label(to[0]), func() -> void: go.emit(to[1]), "go:" + to[1]))
+	if state.making.get("open", false):
+		_groups.add_child(UiFillButton.make(UiKit.label("Workshop"), func() -> void: go.emit("bench"), "go:bench"))
 
 
 func _group_row(words: String, value: String, count: int) -> Control:

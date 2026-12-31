@@ -7,9 +7,10 @@ extends Node3D
 ##   -- --at-home        with --capture, start in the flat instead of the pilot's seat
 ##   -- --capture=PATH   start a world, save one picture, then quit
 ##   -- --outside        start with the view behind the ship
-##   -- --speed-test     time the fixed views, as F8 on the title does, then quit; =hangar,hold for only those
+##   -- --speed-test     time the fixed views, as F5 on the title does, then quit; =hangar,hold for only those
 ##   -- --join=ADDRESS   join a server at once; works with the two above
 
+const FOV := 75.0
 const NECK := Vector2(1.9, 1.2) ## how far a pilot can turn their head, in radians
 
 @onready var camera: PersonCamera = $Camera
@@ -18,6 +19,9 @@ const NECK := Vector2(1.9, 1.2) ## how far a pilot can turn their head, in radia
 @onready var entities: Node3D = $Entities
 var ui: UiRoot
 var hands: Hands
+var fight: CombatRoot
+var tools := ToolChoice.new()
+var marks := JobMarks.new()
 ## Seen from behind instead of from the player's own eyes.
 var outside := false
 var _aboard := -1
@@ -54,8 +58,11 @@ func _ready() -> void:
 			Game.preview(arg.trim_prefix("--preview="))
 	ui = preload("res://ui/ui_root.tscn").instantiate()
 	add_child(ui)
-	add_child(Levers.new(ui))
+	add_child(Levers.new(ui, tools))
 	hands = Hands.new(entities)
+	fight = CombatRoot.new(ui, entities)
+	add_child(fight)
+	add_child(marks)
 	add_child(AudioDirector.new())
 	add_child(VfxRoot.new())
 	var look := Look.new()
@@ -63,6 +70,7 @@ func _ready() -> void:
 	add_child(look)
 	var log := FrameLog.begin(get_tree())
 	log.place = _where
+	add_child(FaultReport.new(ui, _where))
 	var measure := LookMeasure.new(look)
 	measure.place = log.place
 	add_child(measure)
@@ -102,9 +110,11 @@ func _ready() -> void:
 class Levers:
 	extends Node
 	var ui: UiRoot
+	var tools: ToolChoice
 
-	func _init(from: UiRoot) -> void:
+	func _init(from: UiRoot, held: ToolChoice) -> void:
 		ui = from
+		tools = held
 		process_priority = -200
 
 	func _ready() -> void:
@@ -113,13 +123,17 @@ class Levers:
 	func _process(dt: float) -> void:
 		match ui.state.context:
 			"foot":
-				Game.set_foot(ui.controls.foot_input(dt))
+				var input := ui.controls.foot_input(dt)
+				input.merge(tools.input(Game.local_state()))
+				Game.set_foot(input)
 			"pilot":
 				Game.set_pilot(ui.controls.pilot_input(dt))
+			"gunner":
+				Game.set_pilot(ui.controls.gunner_input(dt))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8 and not ui.state.connected:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F5 and not ui.state.connected:
 		_time_views()
 
 
@@ -150,10 +164,18 @@ func _look_from(me: Dictionary, dt: float) -> void:
 	# Seated, the camera is at the eyes of a head that the ship does not know about.
 	entities.nodes[me["id"]].visible = outside or not seated
 	# Behind a parked ship is still inside it for someone who is walking about in there.
-	_go_aboard(-1 if seated and outside else ship)
+	var gunning: bool = me["context"] == "gunner" and fight.is_gunning()
+	_go_aboard(-1 if (seated and outside) or gunning else ship)
+	if not gunning:
+		camera.fov = FOV
 	if seated and outside:
 		var length: float = entities.ships[ship].data.length if entities.ships.has(ship) else 40.0
 		camera.global_transform = _behind.place(subject, length, ui.controls.around, ui.controls.zoom, dt, Game.clear_outside.bind(ship))
+		camera.snap()
+	elif gunning:
+		entities.nodes[me["id"]].visible = false
+		camera.global_transform = fight.gunner_view()
+		camera.fov = lerpf(camera.fov, FOV * (0.4 if ui.controls.strength("gun_slow") > 0.5 else 1.0), minf(dt * 12.0, 1.0))
 		camera.snap()
 	elif seated:
 		var turn: Vector2 = ui.controls.around.clamp(-NECK, NECK)
@@ -188,12 +210,20 @@ func _go_aboard(ship: int) -> void:
 func _use_hands(me: Dictionary) -> void:
 	var ship: int = Game.ship_of(me["id"])
 	var feet: Vector3 = Game.transform_of(me["id"]).origin
-	ui.state.take({"prompts": hands.look(me, ship, feet, camera.global_transform)})
+	var prompts := hands.look(me, ship, feet, camera.global_transform)
+	prompts.append_array(tools.prompts(me, entities.seams.values(), camera.global_transform))
+	ui.state.take({"prompts": prompts})
+	marks.show_marks(me.get("marks", []))
+	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim"))
 	if ui.state.context == "foot":
 		ui.state.take({"markers": Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null)})
 	var act := hands.press(me, ship, Input.is_action_just_pressed)
-	if act.has("screen"):
+	if act.has("order"):
+		Game.ship_order(act["order"])
+	elif act.has("screen"):
 		ui.open(act["screen"])
+		if act.has("then"):
+			Game.request(act["then"])
 	elif not act.is_empty():
 		Game.request(act)
 

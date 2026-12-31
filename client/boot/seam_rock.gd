@@ -1,0 +1,109 @@
+class_name SeamRock
+extends Node3D
+## A seam of ore in a rock face: a lump with crystals in it that glows as it heats. -Z points out of
+## the rock. Shows `SeamState` of tl-core; it decides nothing.
+
+const STONE := Color(1.0, 0.62, 0.42)
+const CRYSTAL := Color(0.86, 0.71, 0.45)
+const SPENT := Color(0.24, 0.2, 0.18)
+const SIZE := Vector3(0.75, 0.6, 0.24)
+
+var state := {"heat": 0.0, "tested": null, "drilled": 0.0, "ready": false, "gone": false}
+var _stone := VfxKit.material("seam_rock", {"stone": preload("res://assets/places/tex/rock_a.jpg"), "noise": VfxKit.noise2()})
+var _crystal := StandardMaterial3D.new()
+var _lump: MeshInstance3D
+var _spikes: MeshInstance3D
+var _glow: OmniLight3D
+
+
+static func create(number: int) -> SeamRock:
+	var it := SeamRock.new()
+	it._build(number)
+	return it
+
+
+## What the glow of hot rock looks like, from dull red to pale yellow.
+static func heat_colour(heat: float) -> Color:
+	return Color(0.8, 0.09, 0.02).lerp(Color(1.0, 0.62, 0.2), clampf((heat - 0.2) / 0.7, 0.0, 1.0))
+
+
+func show_state(to: Dictionary) -> void:
+	state = to
+	var heat: float = state["heat"]
+	var gone: bool = state["gone"]
+	_spikes.visible = not gone
+	# Worked out: only a dark hollow is left where the lump was.
+	_lump.scale = Vector3(1.0, 1.0, 0.25) if gone else Vector3.ONE
+	var glow := smoothstep(0.1, 1.0, heat)
+	_stone.set_shader_parameter("tint", SPENT if gone else STONE)
+	_stone.set_shader_parameter("glow", heat_colour(heat))
+	_stone.set_shader_parameter("heat", heat)
+	_crystal.emission = heat_colour(heat)
+	_crystal.emission_energy_multiplier = glow * 0.9
+	_glow.visible = glow > 0.02
+	_glow.light_color = heat_colour(heat)
+	_glow.light_energy = glow * 2.5
+
+
+func _build(number: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = number
+	_crystal.albedo_color = CRYSTAL
+	_crystal.roughness = 0.25
+	_crystal.emission_enabled = true
+	_lump = _part(_lump_mesh(number), _stone)
+	var spikes := SurfaceTool.new()
+	spikes.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 14:
+		var around := rng.randf_range(0.0, TAU)
+		var out := sqrt(rng.randf()) * 0.8
+		var at := Vector3(cos(around) * out * SIZE.x, sin(around) * out * SIZE.y, -SIZE.z * sqrt(1.0 - out * out) + 0.06)
+		var way := (at * Vector3(1.2, 1.2, 1.0) + Vector3(0, 0, -0.25)).normalized()
+		_spike(spikes, at, way, rng.randf_range(0.16, 0.36), rng.randf_range(0.035, 0.075))
+	spikes.generate_normals()
+	_spikes = _part(spikes.commit(), _crystal)
+	_glow = OmniLight3D.new()
+	_glow.position.z = -0.6
+	_glow.omni_range = 4.0
+	add_child(_glow)
+	show_state(state)
+
+
+func _part(mesh: Mesh, paint: Material) -> MeshInstance3D:
+	var it := MeshInstance3D.new()
+	it.mesh = mesh
+	it.material_override = paint
+	add_child(it)
+	return it
+
+
+## A ball squashed against the wall and knocked about.
+func _lump_mesh(number: int) -> ArrayMesh:
+	var ball := SphereMesh.new()
+	ball.radius = 1.0
+	ball.height = 2.0
+	ball.radial_segments = 32
+	ball.rings = 18
+	var bumps := FastNoiseLite.new()
+	bumps.seed = number
+	bumps.frequency = 0.9
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for v: Vector3 in ball.get_faces():
+		st.add_vertex(v * SIZE * (1.0 + 0.5 * bumps.get_noise_3dv(v)))
+	st.index()
+	st.generate_normals()
+	return st.commit()
+
+
+## A six-sided crystal with a blunt point.
+static func _spike(st: SurfaceTool, at: Vector3, way: Vector3, length: float, wide: float) -> void:
+	var side := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
+	var up := side.cross(way)
+	st.set_smooth_group(-1)
+	for i in 6:
+		var a := (side * cos(i * TAU / 6) + up * sin(i * TAU / 6)) * wide
+		var b := (side * cos((i + 1) * TAU / 6) + up * sin((i + 1) * TAU / 6)) * wide
+		var neck := at + way * length * 0.7
+		for v: Vector3 in [at + a, neck + b, neck + a, at + a, at + b, neck + b, neck + a, neck + b, at + way * length]:
+			st.add_vertex(v)

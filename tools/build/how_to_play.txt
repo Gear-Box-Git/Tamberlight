@@ -51,7 +51,7 @@ Please send that file with frame-rate.txt. The best three places to press it are
 in the pilot's seat in the hangar, standing in the Tern's hold, and on foot on the
 hangar floor.
 
-For a speed test, press F8 on the title screen. It shows nine fixed views for about
+For a speed test, press F5 on the title screen. It shows nine fixed views for about
 a minute and a half in all and writes speed-test.txt beside the game. Please send
 that too. Leave the mouse and keys alone while it runs; Esc stops it.
 

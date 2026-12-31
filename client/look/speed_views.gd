@@ -1,6 +1,6 @@
 class_name SpeedViews
 extends Node3D
-## The fixed views that the budget check counts (look/lab/view_costs.gd) and that F8 times on a player's computer
+## The fixed views that the budget check counts (look/lab/view_costs.gd) and that F5 times on a player's computer
 ## (SpeedTest). Changing one makes old numbers hard to compare, so add a view instead.
 
 const HANGAR_AT := Vector3(0, 60, -63)

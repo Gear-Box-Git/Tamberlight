@@ -28,6 +28,7 @@ func build() -> void:
 	apps = UiWristApps.make(state, link)
 	apps.app = start_app
 	apps.course_chosen.connect(func(id: String) -> void: course_chosen.emit(id))
+	apps.go.connect(func(to: String) -> void: go.emit(to))
 	frame.add_child(apps)
 	hint("wrist", "Put away")
 	var change := UiKeyHint.make("", "Change page", null, false, "Q / E")

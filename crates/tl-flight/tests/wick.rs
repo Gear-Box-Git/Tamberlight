@@ -63,7 +63,7 @@ fn it_warms_then_is_there() {
     assert!((s.vel.linear - DVec3::new(20.0, 0.0, 0.0)).length() < 1e-6, "it keeps its own speed");
     assert!((drive.glass - w.glass - need).abs() < 1e-6);
     assert!(fuel - s.fuel < 100.0, "it must not drink ordinary fuel");
-    assert!(t > drive.warm && t < drive.warm + 40.0);
+    assert!((t - 60.0).abs() < 0.5, "a minute in all, not {t}");
 
     // Dark: no engines, whatever the pilot does.
     let v = s.vel.linear;
@@ -79,7 +79,7 @@ fn it_warms_then_is_there() {
     // Not again straight away.
     w.crossing = Some(Crossing::plot(s.pose.pos, DVec3::ZERO, s.mass(&spec), &drive, w.glass, &[]).unwrap());
     let glass = w.glass;
-    let (e, _) = until_event(&mut w, &mut s, &spec, &drive, 60.0, |_, _| (coast, None, Env::default()));
+    let (e, _) = until_event(&mut w, &mut s, &spec, &drive, 40.0, |_, _| (coast, None, Env::default()));
     assert!(e.is_none() && w.glass == glass);
 }
 
@@ -106,13 +106,13 @@ fn anything_wrong_puts_it_out_and_the_glass_is_lost() {
         let (mut w, mut s) = ready(&spec, &drive, DVec3::ZERO, TO);
         let (e, t) = until_event(&mut w, &mut s, &spec, &drive, 300.0, |t, s| {
             let (mut input, mut hold, mut env) = (go(), None, Env::default());
-            if t > 60.0 {
+            if t > 45.0 {
                 fault(s, &mut input, &mut hold, &mut env);
             }
             (input, hold, env)
         });
         assert_eq!(e, Some(Event::Snuffed(why)), "{name} after {t}");
-        assert!(t < 65.0 && w.crossing.is_none() && s.pose.pos.length() < 60_000.0, "{name}");
+        assert!(t < 50.0 && w.crossing.is_none() && s.pose.pos.length() < 60_000.0, "{name}");
         assert!(w.glass < drive.glass - 1.0, "{name} gave the glass back");
     }
 }
@@ -260,4 +260,35 @@ fn a_ship_that_is_not_crossing_flies_as_it_always_did() {
         assert!(wick::step(&mut w, &mut b, &input, Some(Hold::Fight), &Env::default(), &spec, &drive, TICK_DT).is_none());
     }
     assert_eq!(a, b);
+}
+
+#[test]
+fn a_stumble_does_not_cost_the_crossing_but_letting_go_does() {
+    let (spec, drive) = tern();
+    for (gap, crosses) in [(0.5, true), (2.0, false)] {
+        let (mut w, mut s) = ready(&spec, &drive, DVec3::ZERO, DVec3::NEG_Z * 5.0e7);
+        let env = Env::default();
+        // Half a second without the pilot, every ten.
+        let (e, t) = until_event(&mut w, &mut s, &spec, &drive, 200.0, |t, _| {
+            let held = t % 10.0 >= gap || t < 9.0;
+            (PilotInput { throttle: if held { 1.0 } else { 0.0 }, ..go() }, None, env)
+        });
+        assert_eq!(matches!(e, Some(Event::Crossed(_))), crosses, "{gap}: {e:?} after {t}");
+    }
+}
+
+// Stephen, 31 December 2026: sixty seconds, lining up included.
+#[test]
+fn every_ship_takes_a_minute_whichever_way_it_faced() {
+    for (file, drive) in fits() {
+        let spec = load(&file);
+        let (mut w, mut s) = ready(&spec, &drive, DVec3::ZERO, TO);
+        s.pose.rot = DQuat::from_axis_angle(DVec3::new(0.6, 0.8, 0.0), 3.1);
+        s.visible.panels = 0.0;
+        s.visible.mode = FlightMode::Work;
+        let input = PilotInput { panels_open: true, ..go() };
+        let (e, t) = until_event(&mut w, &mut s, &spec, &drive, 300.0, |_, _| (input, None, Env::default()));
+        assert!(matches!(e, Some(Event::Crossed(_))) && t < 60.5, "{file}: {e:?} after {t}");
+        assert!(drive.rest < 90.0, "{file} only moves the wait");
+    }
 }

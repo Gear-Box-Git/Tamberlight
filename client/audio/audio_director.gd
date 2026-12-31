@@ -9,6 +9,7 @@ signal captioned(text: String)
 const CAPTIONS := {
 	"alarm.stall": "Stall warning", "alarm.heat": "Heat warning", "alarm.gear": "Landing gear warning",
 	"alarm.fuel": "Low fuel warning", "alarm.caution": "Caution tone",
+	"alarm.missile": "Missile warning",
 }
 ## Bus, and the bus it feeds. Effects, Speech, Music and Voice are the player's volume settings.
 const BUSES := [["Effects", "Master"], ["Speech", "Master"], ["Music", "Master"], ["Voice", "Master"],

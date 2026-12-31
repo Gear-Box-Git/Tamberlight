@@ -1,6 +1,6 @@
 class_name SpeedTest
 extends Node3D
-## F8 on the title screen. Flies the camera through the fixed views of SpeedViews, times each for a few seconds and
+## F5 on the title screen. Flies the camera through the fixed views of SpeedViews, times each for a few seconds and
 ## writes speed-test.txt beside the game, then goes back to the title. The same views every time, so two
 ## computers, or two versions of the game, can be compared. It holds nothing about the player.
 
