@@ -33,8 +33,9 @@ const WEIGHTLESS: f64 = 0.5;
 
 /// Every building, built into the program so that server and client can never disagree.
 pub fn scene() -> &'static [Built] {
-    static SCENE: OnceLock<Vec<Built>> = OnceLock::new();
-    SCENE.get_or_init(|| {
+    static SCENES: [OnceLock<Vec<Built>>; 2] = [const { OnceLock::new() }; 2];
+    let outposts = tl_world::outposts_open();
+    SCENES[usize::from(outposts)].get_or_init(|| {
         macro_rules! file {
             ($name:literal) => {
                 ($name, include_str!(concat!("../../../client/assets/places/", $name, ".ron")))
@@ -52,7 +53,7 @@ pub fn scene() -> &'static [Built] {
         let mut all: Vec<_> = homes.into_iter().map(|(pos, rot)| at(file!("corrin_hangar"), body::CORRIN, pos, rot)).collect();
         all.push(hub);
         all.push(at(file!("vantry"), body::VANTRY, DVec3::ZERO, DQuat::IDENTITY));
-        if tl_world::outposts_open() {
+        if outposts {
             let world = World::with_sites();
             all.extend(crate::outposts::FILES.iter().map(|&(name, text)| {
                 let site = world.site(name).unwrap_or_else(|| panic!("{name} is not in sites.ron")).id;

@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use crate::data::{Air, Body, Place, SystemData};
 use crate::noise::smoothstep;
 use crate::ground::Cover;
@@ -22,17 +23,17 @@ pub mod body {
     pub const VANTRY: u16 = 7;
 }
 
-/// Whether the outposts are in the world this program plays in. Off until step 5 unless the
-/// environment has `TAMBERLIGHT_OUTPOSTS`, which a game passes on to the server it starts.
-static OUTPOSTS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+/// Whether the outposts are in the world this program plays in. Off until step 5.
+static OUTPOSTS: AtomicBool = AtomicBool::new(false);
 
-/// Puts the outposts in. Call it before anything else asks about them. For tests and tools.
-pub fn open_outposts() {
-    assert!(*OUTPOSTS.get_or_init(|| true), "too late: the world was already opened without outposts");
+/// Puts the outposts in the world, or takes them out. A server does this once, before its game
+/// opens; a client does it whenever it joins one, and then makes its [`World::current`] again.
+pub fn set_outposts(open: bool) {
+    OUTPOSTS.store(open, Relaxed);
 }
 
 pub fn outposts_open() -> bool {
-    *OUTPOSTS.get_or_init(|| std::env::var_os("TAMBERLIGHT_OUTPOSTS").is_some_and(|v| !v.is_empty() && v != "0"))
+    OUTPOSTS.load(Relaxed)
 }
 
 /// Where a body is before its own turning, and what it is carried by.

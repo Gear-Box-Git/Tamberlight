@@ -106,12 +106,14 @@ impl Link for Net {
     }
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 pub struct HostedOptions {
     /// The single-player world, which never opens as an online one.
     pub solo: bool,
     /// Other computers can join, at the usual port.
     pub open: bool,
+    /// Names of unfinished features to switch on.
+    pub previews: Vec<String>,
 }
 
 /// A server program run by this game, for playing alone or letting friends join.
@@ -136,6 +138,9 @@ impl Hosted {
         command.args(["--port", &port.to_string(), "--bind", bind, "--with-parent", "--save"]).arg(folder.join("world")).arg("--data").arg(data);
         if options.solo {
             command.arg("--solo");
+        }
+        for name in &options.previews {
+            command.args(["--preview", name]);
         }
         #[cfg(windows)]
         {

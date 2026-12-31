@@ -30,6 +30,8 @@ pub struct Game {
     link: Option<Box<dyn Link>>,
     /// The world being played, or last played, is the single-player one.
     solo: bool,
+    /// Unfinished features for worlds started from here.
+    previews: Vec<String>,
     view: View,
     you: Option<EntityId>,
     own_ship: Option<ShipOwn>,
@@ -119,6 +121,12 @@ impl Game {
     /// Every drawn position moved together. Anything that keeps world positions must be reset.
     #[signal]
     fn origin_moved();
+
+    /// Switches on an unfinished feature in every world started from here on.
+    #[func]
+    fn preview(&mut self, name: GString) {
+        self.previews.push(name.to_string());
+    }
 
     /// Plays alone on this computer. The same game, but its world and the player's identity in it
     /// have a folder of their own, so nothing passes between it and any multiplayer world.
@@ -330,7 +338,7 @@ impl Game {
         self.leave();
         self.solo = solo;
         let (program, data) = folders();
-        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, open: !solo }));
+        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, open: !solo, previews: self.previews.clone() }));
     }
 
     fn join<L: Link + 'static>(&mut self, link: Result<L, String>) {
@@ -375,7 +383,13 @@ impl Game {
         self.buildings.hear(&m);
         self.ships.hear(&m);
         match m {
-            ToClient::Welcome { you, tick } => {
+            ToClient::Welcome { you, tick, previews } => {
+                let outposts = previews.iter().any(|p| p == "outposts");
+                if outposts != tl_world::outposts_open() {
+                    tl_world::set_outposts(outposts);
+                    self.view = View::default();
+                    self.buildings = Buildings::default();
+                }
                 self.you = Some(you);
                 self.view.heard(tick);
                 self.signals().connected().emit(you.0 as i64);

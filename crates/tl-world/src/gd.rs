@@ -98,6 +98,8 @@ struct TamberWorld {
     /// How far off loose stones and scrub are drawn, metres.
     stones_reach: f32,
     world: Arc<World>,
+    /// Whether `world` has outposts.
+    outposts: bool,
     queue: Arc<Queue>,
     done: mpsc::Receiver<Built>,
     threads: Threads,
@@ -113,6 +115,7 @@ struct TamberWorld {
 #[godot_api]
 impl INode3D for TamberWorld {
     fn init(base: Base<Node3D>) -> Self {
+        let outposts = crate::outposts_open();
         let world = Arc::new(World::current());
         let (queue, done, threads) = start(&world);
         Self {
@@ -123,6 +126,7 @@ impl INode3D for TamberWorld {
             detail: 1.3,
             stones_reach: 350.0,
             world,
+            outposts,
             queue,
             done,
             threads,
@@ -158,6 +162,9 @@ impl TamberWorld {
     /// Axes of everything returned are that frame's axes, measured from the camera.
     #[func]
     fn look(&mut self, frame: i64, x: f64, y: f64, z: f64, seconds: f64) -> VarDictionary {
+        if self.outposts != crate::outposts_open() {
+            self.reopen();
+        }
         let to = u16::try_from(frame).map_or(FrameId::System, FrameId::Body);
         let here = Pose { frame: to, pos: DVec3::new(x, y, z), rot: DQuat::IDENTITY };
         let tick = Tick((seconds.max(0.0) * TICK_HZ as f64) as u64);
@@ -246,15 +253,12 @@ impl TamberWorld {
         }
     }
 
-    /// Adds every outpost in `data/world/sites.ron`, with level ground under each. Opt-in until
-    /// step 5. Call it once, before `open_caves`; the server must use `World::with_sites` too.
+    /// Adds every outpost in `data/world/sites.ron`, with level ground under each. For the labs;
+    /// a game does it by itself when the server it joins has them.
     #[func]
     fn open_sites(&mut self) {
-        self.clear();
-        self.building.clear();
-        self.queue.stop();
-        self.world = Arc::new(World::with_sites());
-        (self.queue, self.done, self.threads) = start(&self.world);
+        crate::set_outposts(true);
+        self.reopen();
     }
 
     /// The frame id of the site a scene in `client/assets/places` stands on, or -1.
@@ -306,6 +310,23 @@ impl TamberWorld {
         let apart = sun.dot(ondra / away).clamp(-1.0, 1.0).acos();
         let size = (reach / away).asin();
         crate::noise::smoothstep(size - star, size + star, apart)
+    }
+
+    /// Draws the world as it is now, with or without outposts.
+    fn reopen(&mut self) {
+        self.clear();
+        self.building.clear();
+        self.queue.stop();
+        let caves = self.world.caves.get().is_some();
+        self.outposts = crate::outposts_open();
+        self.world = Arc::new(World::current());
+        if caves {
+            self.world.open_caves();
+        }
+        let new;
+        (self.queue, self.done, new) = start(&self.world);
+        // The old ones finish what they are at and stop. They are waited for at the end.
+        self.threads.extend(new);
     }
 
     fn clear(&mut self) {

@@ -22,7 +22,7 @@ mod weather;
 mod works;
 
 pub use cave_mesh::Chunk;
-pub use system::{body, open_outposts, outposts_open, World};
+pub use system::{body, outposts_open, set_outposts, World};
 pub use weather::Weather;
 
 use glam::DVec3;
