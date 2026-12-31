@@ -1,0 +1,109 @@
+"""python -m unittest discover -s art/ships/tests   (needs art/ships/requirements.txt)"""
+import copy
+import json
+import os
+import sys
+import tempfile
+import unittest
+import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+os.environ["SHIPKIT_QUICK"] = "1"
+import check
+from shipkit import Hull, prims as P
+from shipkit.mesh import set_lod
+
+
+def outward(mesh, center=(0, 0, 0)):
+    """Share of faces whose winding points away from the centre."""
+    v, good = np.asarray(mesh.v), 0
+    for idx, *_ in mesh.f:
+        p = v[list(idx)]
+        n = np.cross(p[1]-p[0], p[2]-p[0])
+        good += np.dot(n, p.mean(0)-center) > 0
+    return good/len(mesh.f)
+
+
+class Shapes(unittest.TestCase):
+    def test_solid_parts_face_outwards(self):
+        for lod in (0, 1, 2):
+            set_lod(lod)
+            for m in (P.box(1, 2, 3, "lining", .05), P.cyl(1, 1, "lining").at(z=-.5), P.rod((0, 0, -1), (0, 0, 1), .1, "bare"),
+                      P.tube([(0, 0, -1), (0, 0, 1)], .1, "bare"), P.box(1, 1, 1, "lining", .05).mirrored(),
+                      P.slab([(-1, -1), (1, -1), (1, 1), (-1, 1)], -.1, .1, "bare")):
+                self.assertEqual(outward(m), 1.0)
+        set_lod(0)
+
+    def test_hull_and_doors_face_outwards_and_fit(self):
+        h = Hull([(0, 1, -1, 1, 0, 2.5, 4), (10, 1, -1, 1, 0, 2.5, 4)], 5)
+        hole = (4, 5, .2, .3)
+        s, q = h.lines(.5, hole[:2]), h.qlines(24, hole[2:])
+        whole, cut = h.skin(s, q, "paint"), h.skin(s, q, "paint", holes=[hole])
+        self.assertEqual(outward(cut), 1.0)
+        self.assertLess(len(cut.f), len(whole.f))
+        door = h.patch(*hole, "paint")
+        self.assertEqual(outward(door, np.mean(door.bounds(), 0)), 1.0)
+        jamb = h.jamb(*hole, .1, "lining")
+        self.assertEqual(outward(jamb, np.mean(jamb.bounds(), 0)), 0.0)
+        lo, hi = h.patch(*hole, "paint").bounds()
+        a, b = np.asarray(h.point(4, .2)), np.asarray(h.point(5, .3))
+        self.assertTrue(np.all(lo[1:] >= np.minimum(a, b)[1:]-1e-6) and np.all(hi[1:] <= np.maximum(a, b)[1:]+1e-6))
+
+    def test_q_and_height_agree(self):
+        h = Hull([(0, 2, -1, 2, 0, 2.2, 5), (10, 1, -1, 1, 0, 2.5, 4)], 5)
+        for z in (-.8, 0, .7):
+            for port in (False, True):
+                p = h.point(4, h.q_at(4, z, port))
+                self.assertAlmostEqual(p[2], z, 2)
+                self.assertEqual(p[0] < 0, port)
+
+
+class SampleShip(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from sample.ship import build
+        cls.dir = tempfile.TemporaryDirectory()
+        cls.folder = os.path.join(cls.dir.name, "sample")
+        for lod in (0, 1, 2):
+            set_lod(lod)
+            build().export(cls.folder)
+        set_lod(0)
+        with open(cls.folder+"/sample.json") as f:
+            cls.good = json.load(f)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dir.cleanup()
+
+    def save(self, d):
+        with open(self.folder+"/sample.json", "w") as f:
+            json.dump(d, f)
+
+    def faults(self, change):
+        d = copy.deepcopy(self.good)
+        change(d)
+        self.save(d)
+        bad = check.check(self.folder)[0]
+        self.save(self.good)
+        return "\n".join(bad)
+
+    def test_sample_passes(self):
+        self.assertEqual(self.faults(lambda d: None), "")
+
+    def test_checker_catches_faults(self):
+        def block(d):
+            d["solids"].append({"pos": [0, 0, -1.6], "half": [3, 2, .1], "quat": [0, 0, 0, 1], "kind": "wall", "door": None, "when": None})
+        def lift(d):
+            next(e for e in d["engines"] if e["kind"] == "lift")["thrust"] = 3
+        def ramp(d):
+            d["solids"] = [s for s in d["solids"] if s["kind"] != "ramp"]
+        for change, says in ((block, "cannot walk"), (ramp, "cannot walk"), (lift, "off balance"),
+                             (lambda d: d.update(length=14), "length"),
+                             (lambda d: d["engines"][0].update(fires=[0, 0, -1]), "backwards"),
+                             (lambda d: d["seats"][0].update(faces=[0, 0, 1]), "pilot must face"),
+                             (lambda d: d["motions"][0].update(part="nope"), "missing part")):
+            self.assertIn(says, self.faults(change))
+
+
+if __name__ == "__main__":
+    unittest.main()
