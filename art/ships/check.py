@@ -173,6 +173,8 @@ def check(folder):
         for m in d["motions"]:
             need(m["part"] in parts, f"motion for missing part {m['part']}")
             need(GROUPS.match(m["group"]), f"unknown motion group {m['group']}")
+            if m["group"] in ("flap_left", "flap_right") and m["kind"] == "turn":
+                need(m["axis"][0]*m["amount"] <= 0, f"{m['part']}: a positive flap value must lift the trailing edge, use a negative turn")
             need(0 <= m["start"] < m["end"] <= 1, f"{m['part']}: bad start or end")
     main = [e for e in d["engines"] if e["kind"] == "main"]
     lift = [e for e in d["engines"] if e["kind"] == "lift"]

@@ -164,7 +164,7 @@ def wing(ship, art, side):
     ship.moves(tip, "wingtips", turn=-side*105, axis="y")
     ship.lamp(f"light_nav_{name}", (side*11.65, Y(4.2), mid(11.4, 4)), "#54F08A" if side > 0 else "#FF3A26", .6, 5, "nav")
 
-    # flaps: one inboard on the wing, one on the tip. Positive turn is trailing edge down
+    # flaps: one inboard on the wing, one on the tip. A positive flap value is trailing edge up, as the flight model sends it
     for nm, (x0, x1), hs, parent, pv in (("in", FLAP_IN, FLAP_S-.03, "hull", (0, 0, 0)), ("out", FLAP_OUT, FLAP_S-.43, tip.name, piv)):
         zc = mid((x0+x1)/2, hs)
         h = (side*(x0+x1)/2, Y(hs), zc)
@@ -186,7 +186,7 @@ def wing(ship, art, side):
             for x in (-w*.3, w*.3):                                       # hinge fairings underneath
                 a.join(P.box(.10, .7, .10, TRIM, .03, (x, .05, -hx-.03)))
         fl.join(a if side > 0 else a.mirrored())
-        ship.moves(fl, f"flap_{name}", turn=math.degrees(1), axis="x")
+        ship.moves(fl, f"flap_{name}", turn=-math.degrees(1), axis="x")
 
     # heat panels fold up out of the wing top
     for i, (a, b) in enumerate(PANELS):

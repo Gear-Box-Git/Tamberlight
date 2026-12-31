@@ -22,7 +22,7 @@ def build():
     ship.moves(tip, "panels", turn=-60, axis="y", start=.5, end=1)
     ship.moves(tip, "panels", slide=.3, axis="y", start=.7, end=1)
     for side, x in (("left", -1.4), ("right", 1.4)):
-        ship.moves(box(f"flap_{side}", (x, -5.0, .6), (.8, .7, .06), (0, -.35, 0), YELLOW), f"flap_{side}", turn=30)
+        ship.moves(box(f"flap_{side}", (x, -5.0, .6), (.8, .7, .06), (0, -.35, 0), YELLOW), f"flap_{side}", turn=-30)
     ship.moves(box("rudder_left", (0, -4.6, 1.3), (.06, .8, 1.2), (0, -.4, .6)), "rudder_left", turn=25, axis="z")
     for i, y in enumerate((-2.5, 2.5)):
         cover = box(f"cover_{i}", (-1.3, y, -1.4), (.6, .6, .03), (.3, 0, 0))

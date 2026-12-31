@@ -41,6 +41,8 @@ Wrap small parts in `if fine():` so they vanish at distance. The JSON is in game
 
 Motion groups: `gear`, `panels`, `lift` (covers over the lift engines), `dock`, `crane`, `arm`, `wingtips`, `flap_*`, `rudder_*`, `door_*`, `hatch_*`, `bay_*`, `lever_*`, `turret_*`, `stick`.
 
+`flap_left` and `flap_right`: a positive value is trailing edge **up**, as the flight model sends it. With `axis="x"` that means a negative `turn`. The checker refuses the other way round.
+
 ## Rules the checker enforces
 Right length within 2%, nose forward, rockets only, main engines fire aft, lift engines balance round the origin,
 feet level and either side of the origin, doors at least 0.8 x 1.95 m, ceilings at least 2.05 m, triangle and draw budgets,
