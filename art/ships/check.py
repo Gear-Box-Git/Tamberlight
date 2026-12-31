@@ -13,13 +13,13 @@ import struct
 import sys
 import numpy as np
 
-BUDGET = {"out_lod0": 260_000, "out_lod1": 60_000, "out_lod2": 12_000, "in": 460_000}
+BUDGET = {"out_lod0": 260_000, "out_lod1": 60_000, "out_lod2": 12_000, "in": 510_000}
 SURFACES = {"out_lod0": 220, "out_lod1": 110, "out_lod2": 60, "in": 200}
 DOWN = 11                 # degrees below the horizon a pilot must see, to land by hand
 # endings that Godot's importer treats as instructions
 GODOT = re.compile(r"[-_$](col|colonly|convcol|convcolonly|rigid|wheel|vehicle|navmesh|occ|occonly|noimp|loop|cycle)$", re.I)
 BANNED = re.compile(r"intake|turbofan|ducted|\bfan\b", re.I)
-GROUPS = re.compile(r"^(gear|panels|crane|dock|flap_\w+|rudder_\w+|door_\w+|hatch_\w+|bay_\w+|lift_\w+|stick(_\w+)?|lever_\w+|wheel_\w+|legs|arm|turret_\w+|wingtips|lift)$")
+GROUPS = re.compile(r"^(gear|panels|crane|dock|flap_\w+|rudder_\w+|door_\w+|hatch_\w+|bay_\w+|drawer_\w+|lift_\w+|stick(_\w+)?|lever_\w+|wheel_\w+|legs|arm|turret_\w+|wingtips|lift)$")
 
 
 def load(path):

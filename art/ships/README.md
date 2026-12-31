@@ -40,7 +40,7 @@ Wrap small parts in `if fine():` so they vanish at distance. The JSON is in game
 - `solids`: boxes for walking. `door` and `when` say whether the box is there with the door shut or open. `shape`: convex lumps for the outside.
 - `engines` (`main`, `lift`, `small`), `gear` feet, `rooms`, `doors`, `seats` with eye points, `terms`, `ladders`, `crates`, `lamps`, `screens`, `entries`, `marks`.
 
-Motion groups: `gear`, `panels`, `lift` (covers over the lift engines), `dock`, `crane`, `arm`, `wingtips`, `flap_*`, `rudder_*`, `door_*`, `hatch_*`, `bay_*`, `lever_*`, `turret_*`, `stick`.
+Motion groups: `gear`, `panels`, `lift` (covers over the lift engines), `dock`, `crane`, `arm`, `wingtips`, `flap_*`, `rudder_*`, `door_*`, `hatch_*`, `bay_*`, `drawer_*`, `lever_*`, `turret_*`, `stick`.
 
 `flap_left` and `flap_right`: a positive value is trailing edge **up**, as the flight model sends it. With `axis="x"` that means a negative `turn`. The checker refuses the other way round.
 
