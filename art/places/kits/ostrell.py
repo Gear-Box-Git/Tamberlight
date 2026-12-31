@@ -76,9 +76,9 @@ def on_quad(q, s, t):
     return (a * (1 - s) + b * s) * (1 - t) + (d * (1 - s) + c * s) * t
 
 
-def armour(m, q, g, course=2.6, wide=(2.6, 7.0), thick=(0.1, 0.42), tone=(0.5, 0.95), paint="grey", studs=0.05, solid=0.0, back="belly"):
+def armour(m, q, g, course=2.6, wide=(2.6, 7.0), thick=(0.1, 0.42), tone=(0.5, 0.95), paint="grey", studs=0.05, solid=0.0, back="belly", miss=0.0):
     """Cover a flat face with courses of uneven plates. `q` is bottom left, bottom right, top right, top left
-    seen from outside. `solid` adds colliders that thick, behind the face."""
+    seen from outside. `solid` adds colliders that thick, behind the face. `miss` is the share of plates gone."""
     q = [np.asarray(p, float) for p in q]
     R = quad_frame(q)
     n = R[:, 2]
@@ -91,6 +91,7 @@ def armour(m, q, g, course=2.6, wide=(2.6, 7.0), thick=(0.1, 0.42), tone=(0.5, 0
     edge[1:-1] += (g.random(rows - 1) - 0.5) * 0.45 / rows
     P, N, U, C, I = [], [], [], [], []
     mat, base = mc(paint)
+    base = np.ones(3) * base
     for r in range(rows):
         t0, t1 = edge[r], edge[r + 1]
         cuts = [0.0]
@@ -100,6 +101,8 @@ def armour(m, q, g, course=2.6, wide=(2.6, 7.0), thick=(0.1, 0.42), tone=(0.5, 0
         for s0, s1 in zip(cuts[:-1], cuts[1:]):
             split = [(t0, t1)] if g.random() > 0.22 else [(t0, (t0 + t1) / 2), ((t0 + t1) / 2, t1)]
             for v0, v1 in split:
+                if miss and g.random() < miss:
+                    continue
                 p = np.array([on_quad(q, s, t) for s, t in ((s0, v0), (s1, v0), (s1, v1), (s0, v1))])
                 mid = p.mean(0)
                 d = p - mid
@@ -124,7 +127,8 @@ def armour(m, q, g, course=2.6, wide=(2.6, 7.0), thick=(0.1, 0.42), tone=(0.5, 0
                 if g.random() < studs:
                     bx(m, "belly" if g.random() < 0.5 else "mid", (0.5 + 1.4 * g.random(), 0.35 + 0.3 * g.random(), 0.7),
                        mid + n * h, R, bevel=0, skip="-z")
-    m.add(mat, P, N, U, I, np.array(C))
+    if P:
+        m.add(mat, P, N, U, I, np.array(C))
     if solid:
         for i in range(3):
             w = np.linalg.norm(on_quad(q, 1, (i + 0.5) / 3) - on_quad(q, 0, (i + 0.5) / 3))
@@ -263,6 +267,19 @@ def portal(m, z0, z1):
     m.collide((w + 0.5, 0.3, z1 - z0), (0, h + 0.15, (z0 + z1) / 2))
     sl(m, "deck", -w / 2, w / 2, -0.2, 0.0, z0 - 0.02, 0.02, bevel=0)
     m.collide((w, 0.3, 0.5), (0, -0.15, -0.2))
+
+
+@piece(far=ROOM)
+def ob_wall_window(m):
+    """Leaning wall with real glass above the knee. The shell outside needs a matching gap."""
+    length = math.hypot(H - KNEE, LEAN)
+    sl(m, "mid", -2, 2, 0.02, KNEE, -0.14, 0, bevel=0.02)
+    sl(m, "orange", -2, 2, KNEE, KNEE + 0.05, -0.16, 0.05)
+    bx(m, "glass", (4, length, 0.03), [0, *_lean((H + KNEE) / 2, -0.06)[1:]], rx(SLOPE), bevel=0)
+    for x in (-1.95, 0, 1.95):
+        bx(m, "mid", (0.1, length, 0.16), [x, *_lean((H + KNEE) / 2, -0.04)[1:]], rx(SLOPE))
+    m.collide((4, KNEE, 0.3), (0, KNEE / 2, -0.15))
+    m.collide((4, length, 0.12), [0, *_lean((H + KNEE) / 2, -0.06)[1:]], rx(SLOPE))
 
 
 @piece(far=ROOM)
@@ -834,3 +851,88 @@ def ob_p_bottle(m):
     for y in (0.12, 0.38):
         m.lathe("steel_dark", [(0.094, -0.015), (0.1, -0.015), (0.1, 0.015), (0.094, 0.015)], (0, y, 0.13), seg=14)
     m.tube("black", smooth_path([(0, 0.6, 0.13), (0.1, 0.56, 0.16), (0.12, 0.3, 0.17)], 5), 0.012, 6)
+
+
+# ---------------------------------------------------------------- outpost furniture
+@piece(far=160)
+def ob_p_carrier(m):
+    """Six-wheeled armoured carrier, 7.4 m long, nose to +Z. Laid up: it does not drive."""
+    prof = [(-3.6, 0.7), (2.9, 0.7), (3.7, 1.3), (3.0, 2.0), (1.5, 2.6), (-3.3, 2.6), (-3.7, 2.0)]
+    plate(m, "sage", prof, 2.5, (1.25, 0, 0), ry(-90))
+    for s in (-1, 1):
+        for z in (-2.5, -0.2, 2.1):
+            m.rod("rubber", (s * 1.1, 0.62, z), (s * 1.55, 0.62, z), 0.62, seg=16, caps=True)
+            m.rod("steel_dark", (s * 1.5, 0.62, z), (s * 1.6, 0.62, z), 0.3, seg=6, caps=True)
+        bx(m, "sage_dark", (0.16, 0.5, 6.4), (s * 1.38, 1.65, -0.3), bevel=0.03)
+        for z in (-2.6, -1.4, -0.2):
+            bx(m, "mid", (0.1, 0.6, 1.0), (s * 1.3, 2.2, z), bevel=0.03)
+        m.box("lamp_warm", (0.3, 0.14, 0.05), (s * 0.85, 1.42, 3.62), bevel=0)
+    bx(m, "glass_dark", (1.9, 0.26, 0.06), (0, 2.3, 2.27), rx(-68), bevel=0)
+    bx(m, "belly", (1.3, 0.3, 1.5), (0, 2.72, -0.9), bevel=0.08)
+    m.text("paint_white", "11", 0.45, (1.262, 1.9, -3.0), ry(90), depth=0.004)
+    m.collide((3.2, 2.6, 7.3), (0, 1.3, 0))
+
+
+@piece(far=80)
+def ob_p_wheels(m):
+    """Rack of six spare wheels, 3.4 m wide."""
+    for y in (0.12, 1.42):
+        bx(m, "mid", (3.4, 0.08, 1.0), (0, y - 0.06, 0))
+        for x in (-1.1, 0, 1.1):
+            for a, b, r, c in ((-0.22, 0.22, 0.5, "rubber"), (-0.24, 0.24, 0.24, "steel")):
+                m.rod(c, (x, y + 0.5, a), (x, y + 0.5, b), r, seg=14, caps=True)
+    for x in (-1.7, 1.7):
+        bx(m, "yellow", (0.1, 2.7, 1.0), (x, 1.35, 0))
+    m.collide((3.5, 2.7, 1.0), (0, 1.35, 0))
+
+
+@piece(far=80)
+def ob_p_generator(m):
+    """Power unit, 2.4 m wide, fins on top and a gauge panel to +Z."""
+    plate(m, "sage", [(-0.7, 0.15), (0.7, 0.15), (0.7, 1.2), (0.4, 1.6), (-0.7, 1.6)], 2.4, (1.2, 0, 0), ry(-90))
+    bx(m, "belly", (2.6, 0.15, 1.5), (0, 0.075, 0))
+    for i in range(9):
+        bx(m, "steel_dark", (0.05, 0.3, 1.0), (-0.95 + 0.24 * i, 1.72, -0.15), bevel=0)
+    bx(m, "belly", (0.9, 0.6, 0.05), (-0.5, 0.8, 0.72))
+    for i in range(3):
+        m.cyl("white", 0.09, 0.02, (-0.78 + 0.28 * i, 0.9, 0.74), rx(90), seg=14)
+        m.box("lamp_green" if i else "lamp_amber", (0.06, 0.04, 0.02), (-0.78 + 0.28 * i, 0.64, 0.75), bevel=0)
+    m.box("orange", (0.6, 0.7, 0.03), (0.6, 0.75, 0.71), bevel=0.02)
+    m.collide((2.6, 1.8, 1.5), (0, 0.9, 0))
+
+
+@piece(far=80)
+def ob_p_cell(m):
+    """Barred front for a holding cell, 4 m wide, with an open gateway in the middle."""
+    for i in range(27):
+        x = -1.95 + 0.15 * i
+        if abs(x) > 0.55:
+            m.rod("steel_dark", (x, 0, 0), (x, H - 0.1, 0), 0.018, seg=6)
+    for s in (-1, 1):
+        for y in (0.06, 1.1, H - 0.15):
+            bx(m, "mid", (1.45, 0.1, 0.06), (s * 1.28, y, 0))
+        bx(m, "yellow", (0.09, H - 0.1, 0.09), (s * 0.58, H / 2, 0))
+        m.collide((1.45, H - 0.1, 0.1), (s * 1.28, H / 2, 0))
+    bx(m, "mid", (1.2, 0.5, 0.08), (0, H - 0.4, 0))
+
+
+@piece(far=60)
+def ob_p_heater(m):
+    """Floor heater, 0.9 m wide, glowing bars to +Z."""
+    bx(m, "belly", (0.9, 0.7, 0.4), (0, 0.4, 0), bevel=0.04)
+    for i in range(4):
+        m.rod("glow_hot", (-0.36, 0.22 + 0.12 * i, 0.21), (0.36, 0.22 + 0.12 * i, 0.21), 0.016, seg=6)
+    for i in range(7):
+        m.rod("steel", (-0.36 + 0.12 * i, 0.12, 0.25), (-0.36 + 0.12 * i, 0.68, 0.25), 0.008, seg=5)
+    m.collide((0.9, 0.75, 0.5), (0, 0.37, 0))
+
+
+@piece(far=300)
+def ob_ex_flood(m):
+    """Lamp post, 7 m, two lamps to +Z."""
+    bx(m, "mid", (0.7, 0.3, 0.7), (0, 0.15, 0))
+    m.beam("steel_dark", (0, 0, 0), (0, 7, 0), 0.18)
+    for s in (-1, 1):
+        bx(m, "belly", (0.8, 0.4, 0.3), (s * 0.5, 7, 0.1), rx(25))
+        m.box("lamp_cool", (0.68, 0.3, 0.03), np.array([s * 0.5, 7, 0.1]) + rx(25) @ np.array([0, 0, 0.16]), rx(25), bevel=0)
+    m.collide((0.5, 7, 0.5), (0, 3.5, 0))

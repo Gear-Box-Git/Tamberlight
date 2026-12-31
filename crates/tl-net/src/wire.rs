@@ -1,0 +1,332 @@
+//! Bytes on the wire. Anything a player can send is decoded here and must never panic.
+
+use glam::{DQuat, DVec3};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use tl_core::{
+    msg::{Action, EntityState, InputFrame, Request, Snapshot, ToClient, PROTOCOL},
+    person::PersonVisible,
+    person::PersonOwn,
+    ship::{FlightMode, ShipOwn, ShipVisible},
+    EntityId, FrameId, Pose, Tick, Velocity,
+};
+
+/// Bump when this crate's own format changes. `tl_core::msg::PROTOCOL` covers the messages.
+const FORMAT: u32 = 1;
+
+/// What both ends must agree on.
+pub const fn version() -> u32 {
+    PROTOCOL << 12 | FORMAT
+}
+
+/// First thing on the stream, before anything that could change between versions.
+pub(crate) fn greeting() -> [u8; 8] {
+    let mut g = *b"TLGT\0\0\0\0";
+    g[4..].copy_from_slice(&version().to_le_bytes());
+    g
+}
+
+pub(crate) fn greeting_version(g: &[u8; 8]) -> Option<u32> {
+    (&g[..4] == b"TLGT").then(|| u32::from_le_bytes(g[4..].try_into().unwrap()))
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Hello {
+    pub name: String,
+    /// Made up by the client each time it starts. Request numbers count within it.
+    pub session: u128,
+    /// Oldest request without a reply; the client is about to send it (again).
+    pub first_seq: u32,
+}
+
+/// The server's half of the ordered stream.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum FromServer {
+    /// `resumed`: the same session came back, so nothing was missed or repeated.
+    Accepted { tick: Tick, resumed: bool },
+    Msg(ToClient),
+    /// Exact state too large for a datagram.
+    Own { tick: Tick, acked_input: Tick, state: Vec<u8> },
+}
+
+/// Largest message a client may send, and largest it will accept.
+pub(crate) const MAX_FROM_CLIENT: usize = 8 * 1024;
+pub(crate) const MAX_FROM_SERVER: usize = 1024 * 1024;
+
+pub(crate) fn encode<T: Serialize>(value: &T) -> Vec<u8> {
+    postcard::to_stdvec(value).expect("plain data always encodes")
+}
+
+/// Refuses leftovers, so every message has one valid form.
+pub(crate) fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Option<T> {
+    postcard::take_from_bytes(bytes).ok().filter(|(_, rest)| rest.is_empty()).map(|(v, _)| v)
+}
+
+pub(crate) fn framed<T: Serialize>(value: &T) -> Vec<u8> {
+    let body = encode(value);
+    let mut out = (body.len() as u32).to_le_bytes().to_vec();
+    out.extend(body);
+    out
+}
+
+pub(crate) async fn read_framed<T: DeserializeOwned>(from: &mut quinn::RecvStream, most: usize) -> Option<T> {
+    let mut len = [0; 4];
+    from.read_exact(&mut len).await.ok()?;
+    let len = u32::from_le_bytes(len) as usize;
+    if len > most {
+        return None;
+    }
+    let mut body = vec![0; len];
+    from.read_exact(&mut body).await.ok()?;
+    decode(&body)
+}
+
+/// Newest last. Several ticks are repeated in each datagram to cover loss.
+pub(crate) type Inputs = Vec<InputFrame>;
+pub(crate) const INPUTS_PER_PACKET: usize = 8;
+
+/// Keeps the compiler honest about what a request is made of.
+pub(crate) type ClientFrame = Request;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct SnapPacket {
+    pub tick: Tick,
+    pub acked_input: Tick,
+    /// Newest input received minus the server's tick: how early inputs are arriving.
+    pub margin: i32,
+    pub own_ship: Option<ShipOwn>,
+    pub own_person: Option<PersonOwn>,
+    pub own: Option<Vec<u8>>,
+    pub entities: Vec<Packed>,
+}
+
+impl SnapPacket {
+    pub fn unpack(self) -> (Snapshot, Option<Vec<u8>>, i32) {
+        let entities = self.entities.iter().map(Packed::unpack).collect();
+        let snap = Snapshot { tick: self.tick, acked_input: self.acked_input, entities, own_ship: self.own_ship, own_person: self.own_person };
+        (snap, self.own, self.margin)
+    }
+}
+
+/// Splits a snapshot into datagrams of at most `room` bytes. Each stands alone, so losing one
+/// loses only the things in it. Returns the exact state too if it needs the stream instead.
+pub(crate) fn pack(snap: &Snapshot, own: Option<&[u8]>, margin: i32, room: usize) -> (Vec<Vec<u8>>, bool) {
+    // Tick, acked and margin as the longest varints, option tags, ShipOwn, PersonOwn and the list length.
+    const HEAD: usize = 10 + 10 + 5 + 3 + 20 + 34 + 3;
+    let own_fits = own.is_none_or(|o| HEAD + 3 + o.len() <= room);
+    let own = own.filter(|_| own_fits);
+    let packet = |own_ship, own_person, own, entities| SnapPacket { tick: snap.tick, acked_input: snap.acked_input, margin, own_ship, own_person, own, entities };
+    let mut out = vec![];
+    let mut current = packet(snap.own_ship, snap.own_person, own.map(<[u8]>::to_vec), vec![]);
+    let mut size = HEAD + own.map_or(0, |o| o.len() + 3);
+    for e in &snap.entities {
+        let e = Packed::new(e);
+        let len = encode(&e).len();
+        if size + len > room && (!current.entities.is_empty() || current.own.is_some()) {
+            out.push(encode(&std::mem::replace(&mut current, packet(None, None, None, vec![]))));
+            size = HEAD;
+        }
+        size += len;
+        current.entities.push(e);
+    }
+    out.push(encode(&current));
+    (out, !own_fits)
+}
+
+/// An entity in about 50 bytes instead of 170. Positions to the millimetre anywhere in the
+/// system, directions to a few millionths of a radian.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Packed {
+    id: EntityId,
+    frame: FrameId,
+    pos: [i64; 3],
+    rot: u64,
+    linear: [f32; 3],
+    angular: Option<[f32; 3]>,
+    ship: Option<PackedShip>,
+    person: Option<PersonVisible>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct PackedShip {
+    mode: FlightMode,
+    throttle: u8,
+    lift: u8,
+    gear: u8,
+    panels: u8,
+    flaps: [i16; 2],
+    skin_temp: u16,
+}
+
+fn unit(v: f32) -> u8 {
+    (v.clamp(0.0, 1.0) * 255.0).round() as u8
+}
+
+impl Packed {
+    pub fn new(e: &EntityState) -> Self {
+        let angular = e.vel.angular.as_vec3();
+        Self {
+            id: e.id,
+            frame: e.pose.frame,
+            pos: e.pose.pos.to_array().map(|v| (v * 1000.0).round() as i64),
+            rot: pack_rot(e.pose.rot),
+            linear: e.vel.linear.as_vec3().to_array(),
+            angular: (angular.length_squared() > 1e-10).then(|| angular.to_array()),
+            ship: e.ship.map(|s| PackedShip {
+                mode: s.mode,
+                throttle: unit(s.throttle),
+                lift: unit(s.lift),
+                gear: unit(s.gear),
+                panels: unit(s.panels),
+                flaps: s.flaps.map(|f| (f * 10_000.0).round() as i16),
+                skin_temp: s.skin_temp.round() as u16,
+            }),
+            person: e.person,
+        }
+    }
+
+    pub fn unpack(&self) -> EntityState {
+        let vec = |v: [f32; 3]| DVec3::from_array(v.map(f64::from));
+        EntityState {
+            id: self.id,
+            pose: Pose {
+                frame: self.frame,
+                pos: DVec3::from_array(self.pos.map(|v| v as f64 / 1000.0)),
+                rot: unpack_rot(self.rot),
+            },
+            vel: Velocity { linear: vec(self.linear), angular: self.angular.map_or(DVec3::ZERO, vec) },
+            ship: self.ship.as_ref().map(|s| ShipVisible {
+                mode: s.mode,
+                throttle: s.throttle as f32 / 255.0,
+                lift: s.lift as f32 / 255.0,
+                gear: s.gear as f32 / 255.0,
+                panels: s.panels as f32 / 255.0,
+                flaps: s.flaps.map(|f| f as f32 / 10_000.0),
+                skin_temp: s.skin_temp as f32,
+            }),
+            person: self.person,
+        }
+    }
+}
+
+/// Drops the largest of the four parts, which the other three imply: 2 bits say which, then
+/// 20 bits each.
+fn pack_rot(q: DQuat) -> u64 {
+    let q = if q.is_finite() && q.length_squared() > 1e-12 { q.normalize() } else { DQuat::IDENTITY };
+    let parts = q.to_array();
+    let big = (0..4).max_by(|a, b| parts[*a].abs().total_cmp(&parts[*b].abs())).unwrap();
+    let sign = parts[big].signum();
+    let mut out = big as u64;
+    for (_, v) in parts.iter().enumerate().filter(|(i, _)| *i != big) {
+        let scaled = (v * sign * std::f64::consts::SQRT_2 + 1.0) * 0.5 * ROT_MAX;
+        out = out << 20 | scaled.round().clamp(0.0, ROT_MAX) as u64;
+    }
+    out
+}
+
+const ROT_MAX: f64 = ((1u64 << 20) - 1) as f64;
+
+fn unpack_rot(bits: u64) -> DQuat {
+    let big = (bits >> 60 & 3) as usize;
+    let mut parts = [0.0; 4];
+    let mut sum = 0.0;
+    for (n, i) in (0..4).filter(|i| *i != big).enumerate() {
+        let raw = (bits >> (40 - 20 * n) & 0xF_FFFF) as f64;
+        parts[i] = (raw / ROT_MAX * 2.0 - 1.0) / std::f64::consts::SQRT_2;
+        sum += parts[i] * parts[i];
+    }
+    parts[big] = (1.0 - sum).max(0.0).sqrt();
+    DQuat::from_array(parts).normalize()
+}
+
+/// Name and text limits, in bytes.
+pub(crate) const MAX_NAME: usize = 32;
+pub(crate) const MAX_POINT: usize = 64;
+pub(crate) const MAX_SAY: usize = 400;
+
+/// Trims a player's name to something safe to print, or refuses it.
+pub(crate) fn clean_name(name: &str) -> Option<String> {
+    let name: String = name.chars().filter(|c| !c.is_control()).collect();
+    let name = name.trim();
+    (!name.is_empty() && name.len() <= MAX_NAME).then(|| name.to_string())
+}
+
+pub(crate) fn sizes_ok(action: &Action) -> bool {
+    match action {
+        Action::Interact { point, .. } => point.len() <= MAX_POINT,
+        Action::Say { text, .. } => !text.trim().is_empty() && text.len() <= MAX_SAY,
+        _ => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rand::{Rng, SeedableRng};
+
+    fn entity(i: u64) -> EntityState {
+        EntityState {
+            id: EntityId(i),
+            pose: Pose {
+                frame: FrameId::System,
+                pos: DVec3::new(1.0e11 + i as f64 * 0.1234, -3.0e10, 12.3456),
+                rot: DQuat::from_euler(glam::EulerRot::XYZ, i as f64, 0.3, -1.0),
+            },
+            vel: Velocity { linear: DVec3::new(12_000.0, -3.0, 0.5), angular: DVec3::new(0.1, 0.0, 0.0) },
+            ship: Some(ShipVisible { throttle: 0.5, gear: 1.0, flaps: [-0.4, 0.4], skin_temp: 1400.0, ..Default::default() }),
+            person: None,
+        }
+    }
+
+    #[test]
+    fn packing_keeps_millimetres_and_micro_angles() {
+        let mut rng = rand::rngs::StdRng::seed_from_u64(1);
+        for i in 0..2000 {
+            let mut e = entity(i);
+            e.pose.rot = DQuat::from_array(std::array::from_fn(|_| rng.random_range(-1.0..1.0f64))).normalize();
+            let back = Packed::new(&e).unpack();
+            assert!((back.pose.pos - e.pose.pos).abs().max_element() < 0.0006);
+            assert!(back.pose.rot.dot(e.pose.rot).abs() > 1.0 - 1e-11);
+        }
+        assert!(encode(&Packed::new(&entity(300))).len() < 75);
+    }
+
+    #[test]
+    fn every_packet_fits_and_nothing_is_missed() {
+        let snap = Snapshot { tick: Tick(u64::MAX), acked_input: Tick(u64::MAX), own_ship: Some(ShipOwn::default()), own_person: None, entities: (0..100).map(entity).collect() };
+        for own in [0usize, 300, 1000, 5000] {
+            let state = vec![7u8; own];
+            let (packets, by_stream) = pack(&snap, Some(&state), i32::MIN, 1150);
+            assert_eq!(by_stream, own == 5000);
+            let mut ids = vec![];
+            for (n, p) in packets.iter().enumerate() {
+                assert!(p.len() <= 1150, "{}", p.len());
+                let (s, o, _) = decode::<SnapPacket>(p).unwrap().unpack();
+                assert_eq!(o.is_some(), n == 0 && !by_stream);
+                assert_eq!(s.own_ship.is_some(), n == 0);
+                ids.extend(s.entities.iter().map(|e| e.id.0));
+            }
+            assert_eq!(ids, (0..100).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn rubbish_never_panics() {
+        let mut rng = rand::rngs::StdRng::seed_from_u64(2);
+        let good = encode(&vec![InputFrame { tick: Tick(5), control: tl_core::msg::Control::Foot(Default::default()) }]);
+        for _ in 0..50_000 {
+            let mut bytes = if rng.random() { good.clone() } else { vec![0; rng.random_range(0..200)] };
+            for _ in 0..rng.random_range(1..8) {
+                if !bytes.is_empty() {
+                    let at = rng.random_range(0..bytes.len());
+                    bytes[at] = rng.random();
+                }
+            }
+            let _ = decode::<Inputs>(&bytes);
+            let _ = decode::<Hello>(&bytes);
+            let _ = decode::<ClientFrame>(&bytes);
+            if let Some(p) = decode::<SnapPacket>(&bytes) {
+                p.unpack();
+            }
+        }
+    }
+}

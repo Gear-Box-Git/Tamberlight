@@ -1,7 +1,7 @@
 //! A bad line in memory, with a seed, so a failure can be replayed exactly.
 
-use crate::link::Incoming;
-use tl_core::{msg::{InputFrame, Request}, TICK_HZ};
+use crate::link::{Incoming, Link};
+use tl_core::{msg::{Action, InputFrame, Request}, TICK_HZ};
 
 /// SplitMix64.
 #[derive(Clone, Debug)]
@@ -117,6 +117,36 @@ impl Wire {
         let mut all = self.messages.receive(now);
         all.extend(self.snapshots.receive(now));
         all
+    }
+}
+
+/// The player's end of a [`Wire`], for one tick.
+pub struct SimLink<'a> {
+    pub now: u64,
+    pub wire: &'a mut Wire,
+    pub seq: &'a mut u32,
+    /// Set when the player connects, so that the server can be told.
+    pub joined: &'a mut bool,
+}
+
+impl Link for SimLink<'_> {
+    fn connected(&self) -> bool {
+        self.wire.up
+    }
+    fn connect(&mut self) {
+        self.wire.up = true;
+        *self.joined = true;
+    }
+    fn send_input(&mut self, input: InputFrame) {
+        self.wire.send_input(self.now, input);
+    }
+    fn request(&mut self, action: Action) -> u32 {
+        *self.seq += 1;
+        self.wire.send_request(self.now, Request { seq: *self.seq, action });
+        *self.seq
+    }
+    fn poll(&mut self) -> Vec<Incoming> {
+        self.wire.at_client(self.now)
     }
 }
 

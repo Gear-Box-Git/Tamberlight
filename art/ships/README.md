@@ -25,7 +25,7 @@ The origin is the centre of mass of the empty ship. `ground` is the height of th
 | `prims.py` | Boxes, pipes, rails, stairs, ladders, windows, doors, lamps, seats, crates, wheels, legs, thruster blocks, rocket bells |
 | `rooms.py` | Rooms, floors and partitions cut to the hull, with sliding doors and the boxes people bump into |
 | `Atlas` (`paint.py`) | One painted picture per ship: panels, seams, rivets, bands, lettering, heat tiles, dirt, chips |
-| `mats.py` | Shared surfaces. Use `pal("#colour", rough, metal)` for small plain parts: all of them cost one draw call together |
+| `mats.py` | Shared surfaces. Use `pal("#colour", rough, metal)` for small plain parts: all of them cost one draw call together. `bone`, `grown`, `resin`, `copperskin` and `lightcool` suit grown ceramic interiors |
 | `Ship` | Parts, motions, engines, seats, doors and export |
 
 Makers that are not smooth (Ostrell, Harrow, Patchwork) can use few sections with high `n`, `prims.slab`, `prims.box`,
@@ -41,6 +41,8 @@ Wrap small parts in `if fine():` so they vanish at distance. The JSON is in game
 
 Motion groups: `gear`, `panels`, `lift` (covers over the lift engines), `dock`, `crane`, `arm`, `wingtips`, `flap_*`, `rudder_*`, `door_*`, `hatch_*`, `bay_*`, `lever_*`, `turret_*`, `stick`.
 
+`flap_left` and `flap_right`: a positive value is trailing edge **up**, as the flight model sends it. With `axis="x"` that means a negative `turn`. The checker refuses the other way round.
+
 ## Rules the checker enforces
 Right length within 2%, nose forward, rockets only, main engines fire aft, lift engines balance round the origin,
 feet level and either side of the origin, doors at least 0.8 x 1.95 m, ceilings at least 2.05 m, triangle and draw budgets,
@@ -52,3 +54,9 @@ All designs must be original.
 ## Belly ramps
 A person cannot walk under a hull with 1.2 m of clearance, so a belly ramp only works on ships that stand at least 2.1 m off the ground.
 Lower ships need a side or tail ramp.
+
+## Tern notes
+- **Cargo way in.** The plan said a belly ramp. The hull stands 1.4 m off the ground, so nobody could walk under it. The hold instead has a port side door: it folds down level over the wing root and unfolds two ramp leaves to the ground at 30 degrees.
+- **Hold.** The crate bays are sunk 0.2 m so that two 1.15 m crates stack under the ceiling: 24 crates and a clear aisle.
+- **Lift.** Four clusters of three bells sit in the wing roots behind covers (group `lift`), 7 m ahead of and behind the centre of mass.
+- **Sticks** (`stick_pitch`, `stick_roll`) are centred at 0.5.
