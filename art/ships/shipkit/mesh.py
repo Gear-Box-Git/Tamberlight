@@ -25,6 +25,14 @@ def seg(n, least=6):
     return max(least, int(round(n / (1, 2, 4)[_LOD])))
 
 
+def round_seg(n, r, arc=360):
+    """Sides for a round thing of radius r. On the full model enough of them that the outline bends by under half a millimetre,
+    so nobody sees flat edges at arm's length. Fewer than 8 is taken as meant: bolts and square bars."""
+    if _LOD == 0 and n >= 8 and r > 0:
+        n = max(n, math.ceil(min(72, 99.3*math.sqrt(r))*arc/360))
+    return seg(n, 6)
+
+
 # ---- transforms: 4x4 numpy, column vectors ----
 def T(x=0, y=0, z=0):
     m = np.eye(4)

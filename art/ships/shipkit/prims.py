@@ -2,7 +2,7 @@
 Everything thins itself out at lower detail."""
 import math
 import numpy as np
-from .mesh import Mesh, T, rot, seg, fine, detail
+from .mesh import Mesh, T, rot, round_seg, fine, detail
 from . import mats
 from .mats import pal, STEEL, DARK, BLACK, YELLOW, RED, GREY
 
@@ -70,7 +70,7 @@ def between(a, b):
 def lathe(profile, mat, n=24, cap0=False, cap1=False, uv=None, arc=360, smooth=True):
     """Spin (radius, z) points round +Z. Points going up in z face outwards.
     mat may be a list with one name per ring. uv(z_index, turn 0..1) -> (u, v)."""
-    n = seg(n)
+    n = round_seg(n, max(r for r, _ in profile), arc) if smooth else round_seg(n, 0)
     m = Mesh()
     full = arc >= 360
     cols = n if full else n+1
@@ -122,7 +122,7 @@ def tube(points, r, mat, n=8, corner=0.0):
             k = 5 if fine() else 2
             out += [(1-t)**2*a+2*t*(1-t)*p[i]+t*t*b for t in np.linspace(0, 1, k)]
         p = out+[p[-1]]
-    n = seg(n, 5)
+    n = round_seg(n, r)
     m = Mesh()
     rings, up = [], None
     for i, c in enumerate(p):
@@ -286,6 +286,11 @@ def window(w, h, frame=STEEL, glass="glass", depth=.05, r=.06, bar=.05):
     return m
 
 
+def _pull(s):
+    from .fittings import handle as bar
+    return bar(.24, RED, .010, .045).turned("y", 90).turned("z", -90*s)
+
+
 def door_leaf(w, h, mat="lining", stripe=None, thick=.06, port=True):
     """Inside door, centred on X, standing on z = 0, facing -Y and +Y."""
     m = box(w, thick, h, mat, .015, (0, 0, h/2))
@@ -294,7 +299,7 @@ def door_leaf(w, h, mat="lining", stripe=None, thick=.06, port=True):
             m.join(box(w*.78, .012, h*.36, mat, .005, (0, s*(thick/2+.004), z)))
         if stripe:
             m.join(box(w*.98, .006, .07, stripe, 0, (0, s*(thick/2+.004), h*.5)))
-        m.join(box(.03, .05, .22, RED, .008, (w*.40, s*(thick/2+.025), h*.5)))
+        m.join(_pull(s).at(w*.40, s*thick/2, h*.5))
     if port and fine():
         for s in (-1, 1):
             m.join(window(.24, .34, STEEL, "glass", .02, .05, .03).turned("x", -90*s).at(0, s*(thick/2+.014), h*.74))
@@ -319,8 +324,8 @@ def rail(points, r=.02, mat=YELLOW, posts=True, floor=None):
 
 def handle(length=.25, mat=YELLOW, r=.014, stand=.05):
     """Grab handle along X, standing out along +Z from z = 0."""
-    h = length/2
-    return tube([(-h, 0, 0), (-h, 0, stand), (h, 0, stand), (h, 0, 0)], r, mat, 8, .03)
+    from . import fittings
+    return fittings.handle(length, mat, r, stand)
 
 
 def steps(rise, run, width, n, tread="grate", side=YELLOW, rails=True):
@@ -339,14 +344,10 @@ def steps(rise, run, width, n, tread="grate", side=YELLOW, rails=True):
     return m
 
 
-def ladder(height, width=.42, mat=RED, every=.3):
+def ladder(height, width=.42, mat=RED, every=.3, back=None):
     """Ladder standing on the origin, rungs along X, climbed from the -Y side."""
-    m = Mesh()
-    for s in (-1, 1):
-        m.join(rod((s*width/2, 0, 0), (s*width/2, 0, height), .02, mat))
-    for k in range(int(height/every)):
-        m.join(rod((-width/2, 0, every*(k+.7)), (width/2, 0, every*(k+.7)), .015, mat))
-    return m
+    from . import fittings
+    return fittings.ladder(height, width, mat, every, back)
 
 
 def strip_light(length, width=.12, mat="light"):
@@ -377,20 +378,10 @@ def crate(color="#2F5A47", s=1.2, h=1.15):
     return m
 
 
-def seat(frame=STEEL, cushion="cloth", trim="leather"):
+def seat(frame=STEEL, cushion="cloth", trim="leather", arms=True):
     """Pilot or crew seat facing +Y, feet on z = 0, hip point near (0, 0, 0.52)."""
-    m = box(.5, .5, .12, cushion, .04, (0, .02, .46))
-    m.join(box(.48, .12, .72, cushion, .04).turned("x", 10).at(0, -.27, .86))
-    m.join(box(.34, .11, .2, trim, .045).turned("x", 8).at(0, -.36, 1.36))
-    m.join(tube([(-.27, -.2, .42), (-.27, -.34, 1.2), (.27, -.34, 1.2), (.27, -.2, .42)], .02, frame, 8, .12))
-    for s in (-1, 1):
-        m.join(box(.07, .34, .05, trim, .02, (s*.31, .02, .68)))
-        m.join(rod((s*.31, -.12, .42), (s*.31, -.12, .67), .015, frame))
-        m.join(box(.05, .015, .62, "canvas", 0).turned("x", 10).turned("y", s*6).at(s*.11, -.195, .88))
-        m.join(box(.05, .5, .05, "darkmetal", .008, (s*.17, 0, .03)))
-        m.join(rod((s*.17, .15, .04), (s*.17, -.1, .42), .022, "darkmetal"))
-        m.join(rod((s*.17, -.18, .04), (s*.17, .1, .42), .022, "darkmetal"))
-    return m.join(box(.09, .03, .08, STEEL, .008, (0, -.12, .6)))
+    from . import fittings
+    return fittings.seat(frame, cushion, trim, arms)
 
 
 def extinguisher():
