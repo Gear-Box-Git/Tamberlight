@@ -698,7 +698,7 @@ fn net_003_a_burst_is_one_message_that_everybody_draws_alike() {
 
 #[test]
 fn guns_run_dry_or_hot_and_stay_in_their_arc() {
-    let spec = SystemsSpec::stoat_crew();
+    let spec = SystemsSpec::stoat();
     let mut s = Systems::new(&spec, 1);
     s.use_preset(&spec, Preset::Fight);
     seat(&mut s, &spec, WHO, Role::Pilot);

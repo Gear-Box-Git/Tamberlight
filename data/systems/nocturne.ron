@@ -1,10 +1,10 @@
 // Calloway & Finch Nocturne, 180 m. Written by crates/tl-systems/layouts/build.py; change that, not this.
-// Rooms from a plan: this ship has no model yet.
+// Rooms from the finished model.
 (
     name: "Nocturne",
     half: (22.0, 16.0, 90.0),
-    hull: 6960.0,
-    structure: 5570.0,
+    hull: 5360.0,
+    structure: 4290.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
     power: (
         blocks: 96,
@@ -15,65 +15,73 @@
         work: (8, 12, 24, 16, 8, 24),
         hide: (0, 0, 16, 0, 8, 16),
     ),
-    shield: (sides: 4, strength: 2120.0, regen: 180.2),
+    shield: (sides: 4, strength: 1630.0, regen: 138.6),
     rooms: [
-        (name: "bridge", at: (0.0, 10.5, -74.0), half: (6.0, 1.5, 4.0)), // 0
-        (name: "officers", at: (0.0, 10.5, -63.0), half: (6.0, 1.5, 7.0)), // 1
-        (name: "grand_hall", at: (0.0, 6.0, -45.0), half: (12.0, 3.0, 15.0)), // 2
-        (name: "dining", at: (0.0, 5.5, -19.0), half: (12.0, 2.5, 11.0)), // 3
-        (name: "theatre", at: (0.0, 5.5, 3.0), half: (12.0, 2.5, 11.0)), // 4
-        (name: "cabins_fore", at: (0.0, -1.5, -39.0), half: (13.0, 1.5, 17.0)), // 5
-        (name: "cabins_mid", at: (0.0, -1.5, -5.0), half: (13.0, 1.5, 17.0)), // 6
-        (name: "cabins_aft", at: (0.0, -1.5, 26.0), half: (13.0, 1.5, 14.0)), // 7
-        (name: "galley", at: (0.0, 5.0, 21.0), half: (11.0, 2.0, 7.0)), // 8
-        (name: "clinic", at: (0.0, 4.5, 33.0), half: (11.0, 1.5, 5.0)), // 9
-        (name: "crew", at: (0.0, -6.5, -25.0), half: (9.0, 1.5, 15.0)), // 10
-        (name: "stores", at: (0.0, -6.0, 7.5), half: (9.0, 2.0, 17.5)), // 11
-        (name: "engine_control", at: (0.0, -0.5, 46.0), half: (9.0, 1.5, 4.0)), // 12
-        (name: "engine_hall", at: (0.0, -3.0, 63.0), half: (10.0, 5.0, 13.0)), // 13
+        (name: "works", at: (0.0, -8.0, 31.0), half: (9.94, 1.6, 7.0)), // 0
+        (name: "hold", at: (0.0, -8.0, 15.0), half: (10.35, 1.6, 9.0)), // 1
+        (name: "arrivals", at: (0.0, -8.0, -8.4), half: (10.35, 1.6, 14.4)), // 2
+        (name: "passage_right", at: (8.3, -4.2, 6.0), half: (0.85, 1.6, 12.8)), // 3
+        (name: "cabin_right_1", at: (11.32, -4.2, 15.6), half: (2.08, 1.6, 3.15)), // 4
+        (name: "cabin_right_2", at: (11.32, -4.2, 9.2), half: (2.08, 1.6, 3.15)), // 5
+        (name: "cabin_right_3", at: (11.32, -4.2, 2.8), half: (2.08, 1.6, 3.15)), // 6
+        (name: "cabin_right_4", at: (11.32, -4.2, -3.6), half: (2.08, 1.6, 3.15)), // 7
+        (name: "passage_left", at: (-8.3, -4.2, 6.0), half: (0.85, 1.6, 12.8)), // 8
+        (name: "cabin_left_1", at: (-11.32, -4.2, 15.6), half: (2.08, 1.6, 3.15)), // 9
+        (name: "cabin_left_2", at: (-11.32, -4.2, 9.2), half: (2.08, 1.6, 3.15)), // 10
+        (name: "cabin_left_3", at: (-11.32, -4.2, 2.8), half: (2.08, 1.6, 3.15)), // 11
+        (name: "cabin_left_4", at: (-11.32, -4.2, -3.6), half: (2.08, 1.6, 3.15)), // 12
+        (name: "clinic", at: (0.0, -4.2, 12.4), half: (7.35, 1.6, 6.35)), // 13
+        (name: "galley", at: (0.0, -4.2, -0.4), half: (7.35, 1.6, 6.35)), // 14
+        (name: "stair_hall", at: (0.0, -4.2, -14.8), half: (14.2, 1.6, 8.0)), // 15
+        (name: "dining", at: (0.0, 0.6, 7.6), half: (14.41, 2.6, 14.4)), // 16
+        (name: "grand_hall", at: (0.0, 0.6, -14.8), half: (14.69, 2.6, 8.0)), // 17
+        (name: "card_room", at: (0.0, 0.6, -34.2), half: (13.47, 2.6, 11.4)), // 18
+        (name: "saloon", at: (0.0, 0.6, -58.8), half: (9.56, 2.6, 13.2)), // 19
+        (name: "library", at: (0.0, 5.35, -16.4), half: (14.36, 1.55, 9.6)), // 20
+        (name: "garden", at: (0.0, 5.35, -35.8), half: (12.95, 1.55, 9.8)), // 21
+        (name: "bridge", at: (0.0, 5.35, -53.3), half: (10.12, 1.55, 7.7)), // 22
     ],
-    doors: [(0, 1), (2, 3), (3, 4), (4, 8), (8, 9), (5, 6), (6, 7), (10, 11), (7, 12), (12, 13)],
-    passages: [(1, 2), (2, 5), (5, 10)],
+    doors: [(0, 1), (1, 2), (8, 15), (14, 15), (3, 15), (3, 13), (3, 4), (3, 5), (3, 6), (3, 7), (8, 13), (8, 9), (8, 10), (8, 11), (8, 12), (16, 17), (17, 18), (20, 21), (21, 22)],
+    passages: [(18, 19), (1, 3), (3, 16), (16, 20)],
     bays: [
-        (part: Reactor, room: 13, at: (-4.0, -4.5, 63.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
-        (part: Cooler, room: 13, at: (5.0, -4.5, 57.8), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
-        (part: Shield, room: 12, at: (-4.5, -0.95, 44.4), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
-        (part: LongDrive, room: 13, at: (0.0, -4.5, 68.2), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
-        (part: AirPlant, room: 11, at: (5.4, -6.6, 11.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
-        (part: Scanner, room: 1, at: (0.0, 10.05, -64.4), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
-        (part: Engines, room: 13, at: (0.0, -4.5, 73.4), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
-        (part: Tanks, room: 13, at: (-6.0, -4.5, 72.1), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
+        (part: Reactor, room: 0, at: (5.3, -8.6, 27.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
+        (part: Cooler, room: 0, at: (-5.3, -8.6, 27.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
+        (part: Shield, room: 0, at: (-5.3, -8.6, 31.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
+        (part: LongDrive, room: 0, at: (5.3, -8.6, 31.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
+        (part: AirPlant, room: 0, at: (2.6, -8.6, 36.1), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
+        (part: Scanner, room: 22, at: (-4.5, 4.8, -47.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
+        (part: Engines, room: 0, at: (5.3, -8.6, 35.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
+        (part: Tanks, room: 0, at: (-5.3, -8.6, 35.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
     ],
     plates: [
-        (name: "nose", at: (0.0, 0.0, -90.0), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
-        (name: "tail", at: (0.0, 0.0, 90.0), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
-        (name: "left 1", at: (-22.0, 0.0, -77.14), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
-        (name: "right 1", at: (22.0, 0.0, -77.14), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
-        (name: "left 2", at: (-22.0, 0.0, -51.43), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
-        (name: "right 2", at: (22.0, 0.0, -51.43), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
-        (name: "left 3", at: (-22.0, 0.0, -25.71), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
-        (name: "right 3", at: (22.0, 0.0, -25.71), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
-        (name: "left 4", at: (-22.0, 0.0, 0.0), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
-        (name: "right 4", at: (22.0, 0.0, 0.0), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
-        (name: "left 5", at: (-22.0, 0.0, 25.71), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
-        (name: "right 5", at: (22.0, 0.0, 25.71), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
-        (name: "left 6", at: (-22.0, 0.0, 51.43), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
-        (name: "right 6", at: (22.0, 0.0, 51.43), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
-        (name: "left 7", at: (-22.0, 0.0, 77.14), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
-        (name: "right 7", at: (22.0, 0.0, 77.14), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
-        (name: "back 1", at: (0.0, 16.0, -60.0), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
-        (name: "belly 1", at: (0.0, -16.0, -60.0), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
-        (name: "back 2", at: (0.0, 16.0, 0.0), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
-        (name: "belly 2", at: (0.0, -16.0, 0.0), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
-        (name: "back 3", at: (0.0, 16.0, 60.0), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
-        (name: "belly 3", at: (0.0, -16.0, 60.0), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "nose", at: (0.0, 0.0, -90.0), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "tail", at: (0.0, 0.0, 90.0), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "left 1", at: (-22.0, 0.0, -77.14), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "right 1", at: (22.0, 0.0, -77.14), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "left 2", at: (-22.0, 0.0, -51.43), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "right 2", at: (22.0, 0.0, -51.43), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "left 3", at: (-22.0, 0.0, -25.71), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "right 3", at: (22.0, 0.0, -25.71), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "left 4", at: (-22.0, 0.0, 0.0), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "right 4", at: (22.0, 0.0, 0.0), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "left 5", at: (-22.0, 0.0, 25.71), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "right 5", at: (22.0, 0.0, 25.71), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "left 6", at: (-22.0, 0.0, 51.43), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "right 6", at: (22.0, 0.0, 51.43), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "left 7", at: (-22.0, 0.0, 77.14), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "right 7", at: (22.0, 0.0, 77.14), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "back 1", at: (0.0, 16.0, -60.0), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "belly 1", at: (0.0, -16.0, -60.0), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "back 2", at: (0.0, 16.0, 0.0), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "belly 2", at: (0.0, -16.0, 0.0), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "back 3", at: (0.0, 16.0, 60.0), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "belly 3", at: (0.0, -16.0, 60.0), hp: 620.0, stops: 0.19, mass: 7534.0, drag: 61.7),
     ],
     seats: [
-        (name: "seat_pilot", role: Pilot, room: 0),
-        (name: "seat_scanner", role: Scanner, room: 0),
-        (name: "seat_navigator", role: Scanner, room: 0),
-        (name: "seat_engineer", role: Engineer, room: 12),
-        (name: "seat_medic", role: Loader, room: 9),
+        (name: "seat_pilot", role: Pilot, room: 22),
+        (name: "seat_engineer", role: Engineer, room: 0),
+        (name: "seat_scanner", role: Scanner, room: 22),
+        (name: "seat_watch", role: Loader, room: 22),
     ],
     hardpoints: [
         (name: "turret 1", mount: Remote, size: 6, at: (0.0, 16.0, -22.5), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Fine Line", size: 4))),
@@ -87,6 +95,4 @@
     tubes: [],
     scan_range: 18000.0,
     decoys: 20,
-    // Only for simulated battles. Real flight is tl-flight's.
-    handling: (push: 10.41, turn: 0.08, speed: 80.0),
 )
