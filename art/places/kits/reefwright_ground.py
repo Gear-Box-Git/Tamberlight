@@ -9,9 +9,10 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import Mesh, ry, smooth_path
+from . import props
+from ..kit.mesh import Mesh, align_y, rx, ry, smooth_path
 from ..kit.place import Kit
-from .reefwright import BONE, BONE_DIM, COPPER, SHELL, _mouth, _wave, leaf, surf, vine
+from .reefwright import BONE, BONE_DIM, COPPER, INK, SHELL, UP, _mouth, _wave, bedding, blade, leaf, lozenge, oval, puck, rail, surf, vine
 
 KIT = Kit("reefwright_ground")
 piece = KIT.piece
@@ -29,7 +30,7 @@ def paint(rgb, fn=None):
 
 def slab(p, name, rx_, rz_, at=(0, 0, 0), tone=(0.62, 0.60, 0.55), mat="concrete", seed=1, wobble=0.05):
     """Flat grown ground with a soft edge, rx_ by rz_ metres from the middle."""
-    a = np.linspace(0, 360, 73)
+    a = np.linspace(0, 360, 97)
     t = np.radians(a)
     k = 1 + wobble * _wave(np.minimum(t, 2 * math.pi - t) * 2, seed)
     at = np.asarray(at, float)
@@ -39,7 +40,7 @@ def slab(p, name, rx_, rz_, at=(0, 0, 0), tone=(0.62, 0.60, 0.55), mat="concrete
                                     (rz_ * edge(V) + 4 * np.clip(U - 1, 0, 1)) * np.clip(U, 0, 1) * np.cos(np.radians(V))], -1)
     m = Mesh()
     rings = lambda U, V: 0.9 + 0.07 * np.sin(U * 40 + 2 * np.sin(np.radians(V) * 3)) + 0.05 * _wave(U * 9, seed)
-    surf(m, mat, f, np.array([0, .15, .3, .45, .6, .75, .9, 1, 1.15, 1.35, 1.6, 2]), a, at - [0, 60, 0], color=paint(tone, rings))
+    surf(m, mat, f, np.array([0, .15, .3, .45, .6, .75, .9, 1, 1.15, 1.35, 1.6, 2]), a, at - [0, 60, 0], color=paint(tone, rings), flat=(0, 2))
     n = max(6, round(2 * rz_ / 2.5))
     z = np.linspace(-1, 1, n + 1) * rz_
     for z0, z1 in zip(z, z[1:]):
@@ -78,11 +79,19 @@ def _quad_box(m, c, centre, t, grow=0.1):
 
 
 def crust(m, fn, u, v, centre, t=0.35, out=(0.72, 0.70, 0.64), ins=(0.46, 0.50, 0.50), out_fn=None, ins_fn=None,
-          bu=6, bv=12, doors=(), windows=(), keep=None, mats=(SHELL, "blue_grey"), solid=True):
+          bu=6, bv=12, doors=(), arches=(), windows=(), keep=None, mats=(SHELL, "blue_grey"), solid=True):
     """Shell from fn(U, V) -> inside surface. u and v are the ends of each range.
     doors and windows are (u0, u1, v0, v1). Doors leave a gap in the solid boxes, windows do not.
+    A door's square hole is closed up to its arch by the matching (angle, width, height, axis) in `arches`.
     `keep(U, V)` breaks bits off, in both the look and the boxes."""
     centre = np.asarray(centre, float)
+    if abs(v[1] - v[0]) == 360:  # a closed shell: join its ends where no opening is cut
+        spans = list(doors) + list(windows)
+        s = next(s for s in range(-180, 180, 2) if all((c[2] - 1 - s) // 360 == (c[3] + 1 - s) // 360 for c in spans))
+        turn = [-360 * ((c[2] - s) // 360) for c in spans]
+        spans = [(c[0], c[1], c[2] + q, c[3] + q) for c, q in zip(spans, turn)]
+        arches = [(d[0] + q, *d[1:]) for d, q in zip(arches, turn)]
+        doors, windows, v = spans[:len(doors)], spans[len(doors):], (s, s + 360)
     cuts = list(doors) + list(windows)
     grid = lambda ends, n, k, src: np.unique(np.round(np.concatenate([np.linspace(*ends, n)] + [[c[k], c[k + 1]] for c in src]), 6))
     U, V = grid(u, 41, 0, cuts), grid(v, 73, 2, cuts)
@@ -105,18 +114,75 @@ def crust(m, fn, u, v, centre, t=0.35, out=(0.72, 0.70, 0.64), ins=(0.46, 0.50, 
             for b0, b1 in zip(Q, Q[1:]):
                 if stay(np.array((a0 + a1) / 2), np.array((b0 + b1) / 2), doors):
                     _quad_box(m, np.array([[fn(np.array(a), np.array(b)) for b in (b0, b1)] for a in (a0, a1)]), centre, t)
-    for a0, a1, b0, b1 in windows:
-        glass(m, fn, a0, a1, b0, b1)
+    skins = ((lambda A, B: outer(A, B), mats[0], False, out, out_fn), (fn, mats[1], True, ins, ins_fn))
+    for hole in windows:
+        glass(m, fn, outer, hole, centre, skins)
+    for hole, (a, w, h, ax) in zip(doors, arches):
+        P = _arch_on(fn, hole, a, w, h, np.asarray(ax, float))
+        lo = max(hole[0], u[0])
+        mid, half = np.array([lo, (hole[2] + hole[3]) / 2]), np.array([hole[1] - lo, (hole[3] - hole[2]) / 2])
+        d = (P - mid) / half
+        Q = mid + d / np.maximum(np.abs(d).max(1), 1e-6)[:, None] * half
+        for corner in ((hole[1], hole[2]), (hole[1], hole[3])):  # the two top corners must be met exactly
+            Q[np.argmin(np.abs((Q - corner) / half).max(1))] = corner
+        Q = mid + (Q - mid) * 1.03  # laps over the edge of the hole, so no hairline shows between two curves
+        for f, mat, inward, rgb, tone in skins:
+            at = lambda S, K: (P[K.astype(int)] * (1 - S[..., None]) + Q[K.astype(int)] * S[..., None])
+            surf(m, mat, lambda S, K: f(at(S, K)[..., 0], at(S, K)[..., 1]), np.linspace(0, 1, 6), np.arange(len(P)), centre, inward,
+                 color=lambda S, K: paint(rgb, tone)(at(S, K)[..., 0], at(S, K)[..., 1]))
     return m
 
 
-def glass(m, fn, a0, a1, b0, b1, mat="glass", rim=0.16):
-    """Rounded pane set in a window hole."""
-    e = np.linspace(0, 2 * math.pi, 33)
+def _arch_on(fn, hole, a, w, h, axis):
+    """Where a porch's arch, seen square on, falls on a shell: (u, v) for each point from one foot over to the other."""
+    H = _mouth(w, h, seed=1)
+    k = np.maximum(np.abs(H), np.abs(H[::-1]))  # the tunnel may come from either side, so allow for its mirror image
+    H = np.sign(H) * k * [1 + 0.3 / w, 1 + 0.2 / h]
+    X = ry(a)[:, 0]
+    u, v = np.full(len(H), (max(hole[0], 0) + hole[1]) / 2), np.full(len(H), float(a))
+    for _ in range(40):
+        g = fn(u, v) - axis
+        ex, ey = H[:, 0] - g @ X, H[:, 1] - g[:, 1]
+        du = (fn(u + 1e-3, v)[:, 1] - g[:, 1] - axis[1]) / 1e-3
+        dv = ((fn(u, v + 0.1) - axis) @ X - g @ X) / 0.1
+        u = np.clip(u + 0.7 * ey / np.where(np.abs(du) < 0.5, 0.5, du), max(hole[0], 0), hole[1])
+        v = np.clip(v + 0.7 * ex / np.where(np.abs(dv) < 0.01, 0.01, dv), hole[2], hole[3])
+    return np.column_stack([u, v])
+
+
+def solid_along(m, path, r, top=2.6, floor=0.0):
+    """Solid boxes along a limb, for as much of it as people can walk into."""
+    p = np.asarray(path, float)
+    r = np.broadcast_to(np.asarray(r, float), len(p))
+    for a, b, q, s in zip(p, p[1:], r, r[1:]):
+        L = np.linalg.norm(b - a)
+        if min(a[1], b[1]) < floor + top and max(a[1], b[1]) > floor - 0.1 and L > 1e-3:
+            k = 1.72 * max(q, s)
+            m.collide((k, L + 0.1, k), (a + b) / 2, align_y(b - a))
+
+
+def glass(m, fn, outer, hole, centre, skins, mat="glass", rim=0.11):
+    """Rounded window through both skins of a crust: a lined opening, a rim on each side and a pane between them."""
+    a0, a1, b0, b1 = hole
+    e = np.linspace(0, 2 * math.pi, 57)
+    s, c = np.sin(e), np.cos(e)
     sq = lambda q: np.sign(q) * np.abs(q) ** 0.45
-    A, B = (a0 + a1) / 2 + (a1 - a0) / 2 * sq(np.sin(e)), (b0 + b1) / 2 + (b1 - b0) / 2 * sq(np.cos(e))
-    vine(m, SHELL, fn(A, B), rim, 7, BONE)
-    surf(m, mat, fn, np.linspace(a0, a1, 5), np.linspace(b0, b1, 5), fn(np.array((a0 + a1) / 2), np.array((b0 + b1) / 2)) * [0, 1, 0])
+    mid, half = np.array([(a0 + a1) / 2, (b0 + b1) / 2]), np.array([(a1 - a0) / 2, (b1 - b0) / 2])
+    P = np.column_stack([sq(s), sq(c)]) * 0.98
+    Q = P / np.abs(P).max(1)[:, None]          # the square hole, point for point
+    P, Q = mid + P * half, mid + Q * half
+    k = np.arange(len(e))
+    at = lambda S, K: (P[K.astype(int)] * (1 - S[..., None]) + Q[K.astype(int)] * S[..., None])
+    for f, skin, inward, rgb, tone in skins:
+        surf(m, skin, lambda S, K: f(at(S, K)[..., 0], at(S, K)[..., 1]), np.linspace(0, 1, 3), k, centre, inward,
+             color=lambda S, K: paint(rgb, tone)(at(S, K)[..., 0], at(S, K)[..., 1]))
+        vine(m, SHELL, f(P[:, 0], P[:, 1]), rim, 12, BONE, exact=True)
+    I, O = fn(P[:, 0], P[:, 1]), outer(P[:, 0], P[:, 1])
+    hub = (I.mean(0) + O.mean(0)) / 2
+    surf(m, SHELL, lambda S, K: I[K.astype(int)] * (1 - S[..., None]) + O[K.astype(int)] * S[..., None], np.linspace(0, 1, 3), k,
+         lambda S, K: np.broadcast_to(hub, (*np.shape(S), 3)), True, color=BONE_DIM)
+    pane = lambda A, B: (fn(A, B) + outer(A, B)) / 2
+    surf(m, mat, lambda S, K: pane(mid[0] + (P[K.astype(int), 0] - mid[0]) * S, mid[1] + (P[K.astype(int), 1] - mid[1]) * S), np.linspace(0, 1, 4), k, hub * [0, 1, 0])
 
 
 def door_hole(fn, a, w, h, axis=(0, 0, 0)):
@@ -130,21 +196,74 @@ def door_hole(fn, a, w, h, axis=(0, 0, 0)):
     return (float(u[low]) if low > 1 else -1.0, float(u[k]), a - half, a + half), float(d[low]), float(d[k])
 
 
-def porch(p, name, a, r0, r1, w=2.0, h=2.4, axis=(0, 0, 0), lock=True, inner=True, seed=1):
-    """Doorway tunnel from r0 to r1 metres out at angle a, with a door outside and, for an airlock, one inside."""
+def wing(m, w, h, r0, r1, lock, inner, roof=None):
+    """The ear of shell beside each porch door: the door rolls across it, hung from its rail."""
+    a = np.linspace(0, math.pi / 2, 15)
+    x1, top = 1.5 * w + 0.72, h + 0.72
+    q = 0.3
+    curve = np.column_stack([w / 2 + (x1 - w / 2) * np.sin(a) ** q, top * np.cos(a) ** q])[::-1]   # from the far foot over to the arch
+    body = np.vstack([[w / 2 + 0.12, 0], [x1, 0], curve[1:-1], [w / 2, top], [-w / 2 - 0.15, top], [-w / 2 - 0.15, h + 0.25], [0, h + 0.2], [w / 2 - 0.1, h + 0.12], [w / 2 + 0.12, h * 0.75]])
+    for on, z in ((lock, r1), (inner, r0)):
+        if not on:
+            continue
+        s = 1 if z == r1 else -1
+        cap, far, shape = (lambda x: 99.0), x1, body
+        if s < 0 and roof is not None:  # indoors the ear stays under the roof, falling evenly away from the door
+            X = np.linspace(-w / 2 - 0.15, x1, 80)
+            top_ = np.array([roof(x, z) for x in X]) - 0.05
+            i = int(np.argmin(np.abs(X - w / 2)))
+            top_[i:] = np.minimum.accumulate(top_[i:])
+            top_[:i] = np.minimum.accumulate(top_[:i][::-1])[::-1]
+            full = np.interp(X, curve[::-1][np.argsort(curve[::-1][:, 0]), 0], np.sort(curve[:, 1])[::-1], left=top)
+            low = np.minimum(top_, full)
+            good = low > 0.55 * h
+            good[:i] = True
+            n = i + int(np.argmin(good[i:])) if not good[i:].all() else len(X)
+            far = X[n - 1]
+            for _ in range(3):
+                low[1:n - 1] = np.minimum(low[1:n - 1], (low[:n - 2] + low[1:n - 1] + low[2:n]) / 3)
+            cap = lambda x: float(np.interp(x, X[:n], low[:n]))
+            shape = np.vstack([[w / 2 + 0.12, 0], [far, 0], np.column_stack([X[:n], low[:n]])[::-1], [-w / 2 - 0.15, min(h + 0.25, low[0] - 0.05)], [0, h + 0.2], [w / 2 - 0.1, h + 0.12], [w / 2 + 0.12, h * 0.75]])
+        puck(m, SHELL, shape * [1, -1], [(0.04, -0.11), (0.0, -0.07), (0.0, 0.07), (0.04, 0.11)], (0, 0, z), UP, BONE, crease=70)
+        for k in np.linspace(0.25, 0.95, 5):  # flutes fanning over it
+            x = w / 2 + (far - w / 2) * k
+            for f in (1, -1):
+                vine(m, SHELL, [(w / 2 + 0.25 + (x - w / 2 - 0.25) * 0.6, 0.0, z + f * 0.10), (w / 2 + 0.2 + (x - w / 2 - 0.2) * 0.85, min(h * 0.6, cap(x) - 0.4), z + f * 0.115), (x - 0.03, min(top * (1 - 0.10 * k ** 6), cap(x)) - 0.08, z + f * 0.09)], [0.03, 0.035, 0.025], 10, BONE_DIM)
+        m.collide((far - w / 2, top, 0.24), ((far + w / 2) / 2, top / 2, z))
+        rail(m_ := Mesh(), w, h, 0.36, s)
+        m.merge(m_, (0, 0, z + s * 0.36))
+
+
+def porch(p, name, a, r0, r1, w=2.0, h=2.4, axis=(0, 0, 0), lock=True, inner=True, seed=1, room=None):
+    """Doorway tunnel from r0 to r1 metres out at angle a, with a door outside and, for an airlock, one inside.
+    `room` is the shell surface fn(U, V) the inner end stands in, so that nothing there grows through its roof."""
     m, H = Mesh(), _mouth(w, h, seed=seed)
+    roof = None
+    if room is not None:
+        U, V = np.meshgrid(np.linspace(0, 0.99, 90), np.linspace(-180, 180, 361), indexing="ij")
+        g = (room(U, V) - np.asarray(axis, float)).reshape(-1, 3) @ ry(a)
+
+        def roof(x, z):
+            near = np.argsort(np.hypot(g[:, 0] - x, g[:, 2] - z))[:3]
+            return g[near, 1].max() if np.hypot(*(g[near[0], [0, 2]] - (x, z))) < 0.4 else 0.0
+    wing(m, w, h, r0, r1, lock, inner, roof)
     at = lambda U, V, k=1.0: np.stack([H[V.astype(int), 0] * k, H[V.astype(int), 1] * (1 + (k - 1) * w / 2 / h), r0 + (r1 - r0) * U], -1)
     idx, mid = np.arange(33), np.array([0, h / 2, (r0 + r1) / 2])
-    k = 1 + 0.6 / w
+    k = 1 + 0.4 / w
     ax = lambda U, V: np.stack([0 * U, 0 * U + h * 0.45, r0 + (r1 - r0) * U], -1)
     surf(m, "blue_grey", at, np.linspace(0, 1, 5), idx, ax, True, color=paint((0.6, 0.64, 0.64)))
     surf(m, SHELL, lambda U, V: at(U, V, k), np.linspace(0, 1, 5), idx, ax, color=paint(BONE_DIM))
     for z in (r0, r1):
-        q = np.column_stack([H * (1 + 0.3 / w), np.full(33, z)])
+        q = np.column_stack([H * [1 + 0.3 / w, 1 + 0.17 / h], np.full(33, z)])
         q[0, 1] = q[-1, 1] = -0.1
-        vine(m, SHELL, q, 0.24, 9, BONE)
+        vine(m, SHELL, q, 0.24, 20, BONE, exact=True)
+    t = np.gradient(H, axis=0)
+    t /= np.linalg.norm(t, axis=1, keepdims=True)
+    n = np.column_stack([t[:, 1], -t[:, 0]])
+    n *= np.sign(((np.array([0, h * 0.45]) - H) * n).sum(1))[:, None]
     for q in np.arange(r0 + 0.7, r1 - 0.3, 0.9):
-        vine(m, "screen_lit", np.column_stack([H * 0.985, np.full(33, q)])[3:-3], 0.016, 5)
+        for mat, d, r, c in (("steel_dark", 0.004, 0.030, 0.5), ("screen_lit", 0.034, 0.016, 1.0)):
+            vine(m, mat, np.column_stack([H + n * d, np.full(33, q)])[1:-1], r, 9, c, exact=True)
     L = r1 - r0
     m.box("blue_grey", (w + 0.3, 0.1, L + 0.3), mid * [0, 0, 1] + [0, -0.045, 0], bevel=0, color=0.8)
     m.collide((w + 0.6, 0.3, L + 0.3), mid * [0, 0, 1] + [0, -0.15, 0])
@@ -165,13 +284,14 @@ def dome(R, H, ridges=0, deep=0.04, power=0.9, axis=(0, 0, 0), ratio=1.0):
 
     def fn(U, V):
         q = np.clip(U, 0, 1) * math.pi / 2
-        r = R * np.maximum(np.cos(q), 1e-4) ** power * (1 + deep * np.cos(np.radians(V) * ridges) * (1 - U) if ridges else 1)
+        r = R * np.maximum(np.cos(q), 1e-4) ** power * (1 + deep * np.cos(np.radians(V) * ridges) * (1 - np.clip(U, 0, 1)) if ridges else 1)
         return ax + pol(r, V, H * np.sin(q)) * [ratio, 1, 1]
     return fn
 
 
-def ramp(m, r_out, width, y0, y1, a0, a1, rail=(True, False), step=8.0, mat="blue_grey", tone=(0.75, 0.76, 0.72), axis=(0, 0, 0)):
-    """Spiral ramp from height y0 at angle a0 to y1 at a1. r_out(y) is its outer edge. rail = (inner, outer)."""
+def ramp(m, r_out, width, y0, y1, a0, a1, rail=(True, False), step=8.0, mat="blue_grey", tone=(0.75, 0.76, 0.72), axis=(0, 0, 0), kerb=(1.0, 1.0)):
+    """Spiral ramp from height y0 at angle a0 to y1 at a1. r_out(y) is its outer edge. rail = (inner, outer).
+    `kerb` = how far up the outer and inner edge beads run, where a landing takes over from them."""
     ax = np.asarray(axis, float)
     n = math.ceil(abs(a1 - a0) / step)
     q = np.linspace(0, 1, 2 * n + 1)
@@ -181,7 +301,7 @@ def ramp(m, r_out, width, y0, y1, a0, a1, rail=(True, False), step=8.0, mat="blu
     surf(m, mat, at, q, v, ax - far, color=paint(tone, lambda U, V: 0.9 + 0.1 * np.sin(U * n * math.pi * 2)))
     surf(m, SHELL, lambda U, V: at(U, V, -0.28 - 0.15 * np.sin(V * math.pi)), q, v, ax + far, color=paint(BONE_DIM))
     for V in (0, 1):
-        vine(m, SHELL, at(q, 0 * q + V, -0.12), 0.17, 7, BONE)
+        vine(m, SHELL, at(q * kerb[V], 0 * q + V, -0.12), 0.17, 12, BONE)
     for V, on in ((1, rail[0]), (0, rail[1])):
         if on:
             s = q[2:]
@@ -206,7 +326,7 @@ def deck(m, r, y, sectors, hub=0.0, step=20.0, mat="blue_grey", tone=(0.75, 0.76
     for r0, r1, a, b in parts:
         n = max(2, round((b - a) / 10))
         f = lambda U, V, dy=0.0: pol(r1 * U, V, y + dy)
-        surf(m, mat, f, np.linspace(0, 1, 5), np.linspace(a, b, n + 1), (0, y - 1e4, 0), color=paint(tone))
+        surf(m, mat, f, np.linspace(0, 1, 5), np.linspace(a, b, n + 1), (0, y - 1e4, 0), color=paint(tone), flat=(0, 2))
         surf(m, SHELL, lambda U, V: f(U, V, -0.3), np.linspace(0, 1, 5), np.linspace(a, b, n + 1), (0, y + 1e4, 0), color=paint(BONE_DIM))
         k = max(1, round((b - a) / step))
         for i in range(k):
@@ -218,19 +338,27 @@ def deck(m, r, y, sectors, hub=0.0, step=20.0, mat="blue_grey", tone=(0.75, 0.76
 # ---------------------------------------------------------------- pieces
 @piece()
 def rg_beacon(m):
-    """Landing beacon, 11 m: a curved stem with a lamp in a shell cup."""
-    p = smooth_path([(0, -0.3, 0), (0.1, 3, 0), (0.0, 7, 0.1), (0.35, 10.2, 0.5)], 6)
-    vine(m, SHELL, p, np.linspace(0.34, 0.09, len(p)), 9, BONE)
-    m.lathe(SHELL, [(0.12, 0), (0.5, 0.25), (0.62, 0.7), (0.55, 0.72), (0.4, 0.3), (0, 0.15)], p[-1], seg=20, color=BONE, crease=80)
-    m.sphere("lamp_amber", 0.28, p[-1] + [0, 0.55, 0], 12, 7)
-    m.collide((0.6, 10, 0.6), (0.1, 5, 0.1))
+    """Landing beacon, 11 m: a curved stem with a caged lamp in a shell cup."""
+    p = smooth_path([(0, -0.3, 0), (0.1, 3, 0), (0.0, 7, 0.1), (0.35, 10.2, 0.5)], 9)
+    vine(m, SHELL, p, np.linspace(0.34, 0.09, len(p)), 24, BONE, exact=True)
+    m.lathe(SHELL, [(0.72, -0.05), (0.62, 0.05), (0.42, 0.18), (0.32, 0.45)], seg=36, color=BONE_DIM, crease=80)
+    c = p[-1]
+    m.lathe(SHELL, [(0.09, -0.06), (0.30, 0.08), (0.5, 0.28), (0.60, 0.55), (0.62, 0.7), (0.58, 0.72), (0.54, 0.55), (0.42, 0.32), (0.2, 0.18), (0, 0.15)], c, seg=40, color=BONE, crease=80)
+    m.lathe("steel_satin", [(0.12, 0.14), (0.12, 0.30), (0.2, 0.32), (0.2, 0.36), (0, 0.36)], c, seg=28, color=COPPER)
+    m.lathe("lamp_amber", [(0.17, 0.36), (0.2, 0.42), (0.2, 0.62), (0.14, 0.74), (0, 0.78)], c, seg=28, crease=80)
+    for k in range(4):
+        a = k * math.pi / 2 + 0.4
+        d = np.array([math.cos(a), 0, math.sin(a)])
+        vine(m, "steel_satin", [c + d * 0.2 + [0, 0.34, 0], c + d * 0.25 + [0, 0.55, 0], c + d * 0.17 + [0, 0.78, 0], c + [0, 0.84, 0]], 0.012, 8, COPPER)
+    solid_along(m, p[::3], np.linspace(0.34, 0.09, len(p))[::3], 9)
 
 
 @piece(far=250)
 def rg_sail(m):
     """Copper shade sail, 7 x 5 m, on a bent mast. Gives shade and sheds heat."""
-    p = smooth_path([(0, 0, -2.6), (0, 2.4, -3.0), (0, 4.4, -1.6), (0, 4.6, 0.6)], 6)
-    vine(m, SHELL, p, np.linspace(0.2, 0.05, len(p)), 8, BONE)
+    p = smooth_path([(0, -0.05, -2.6), (0, 2.4, -3.0), (0, 4.4, -1.6), (0, 4.6, 0.6)], 9)
+    vine(m, SHELL, p, np.linspace(0.2, 0.05, len(p)), 18, BONE, exact=True)
+    m.lathe(SHELL, [(0.42, -0.03), (0.36, 0.03), (0.25, 0.10), (0.19, 0.28)], (0, 0, -2.6), seg=32, color=BONE_DIM, crease=80)
     ribs = np.linspace(-1, 1, 7)
 
     def web(U, V):
@@ -238,57 +366,92 @@ def rg_sail(m):
         scallop = 0.35 * np.abs(np.sin((V + 1) * 3 * math.pi)) * U
         return np.stack([x, 4.4 - 0.9 * V ** 2 - 0.5 * (U - 0.5) ** 2 - 0.12 * np.abs(np.sin((V + 1) * 3 * math.pi)), -1.9 + 4.6 * U * (1 - 0.18 * V ** 2) - scallop], -1)
     tone = paint((0.36, 0.13, 0.065), lambda U, V: 0.75 + 0.25 * np.abs(np.cos((V + 1) * 3 * math.pi)))
-    surf(m, "cloth", web, np.linspace(0, 1, 9), np.linspace(-1, 1, 49), (0, 0, 0), color=tone)
+    surf(m, "cloth", web, np.linspace(0, 1, 13), np.linspace(-1, 1, 73), (0, 0, 0), color=tone)
+    q = np.linspace(0, 1, 13)
     for r in ribs:
-        q = np.linspace(0, 1, 9)
-        vine(m, SHELL, web(q, 0 * q + r) + [0, 0.02, 0], np.linspace(0.07, 0.02, 9), 5, BONE)
-    m.collide((0.4, 3.4, 0.5), (0, 1.7, -2.8))
+        vine(m, SHELL, web(q, 0 * q + r) + [0, 0.02, 0], np.linspace(0.07, 0.02, 13), 9, BONE, exact=True)
+    v = np.linspace(-1, 1, 73)
+    for u in (0.0, 1.0):  # hem
+        vine(m, "cloth", web(0 * v + u, v), 0.014, 6, (0.2, 0.07, 0.035), exact=True)
+    vine(m, SHELL, web(0 * ribs, ribs) + [0, 0.03, 0], 0.05, 12, BONE)
+    solid_along(m, p[::3], np.linspace(0.2, 0.08, len(p))[::3], 3.0)
 
 
 @piece(far=140)
 def rg_crop(m):
-    """Bed of three water crops, 3 x 2 m: broad leaves, reeds and red fruit."""
+    """Raft of three water crops, 3 x 2 m, for a pool: broad leaves, reeds, and a bush with red fruit on stalks."""
     g = np.random.default_rng(11)
-    for _ in range(26):
-        x, z, kind = 2.8 * (g.random() - 0.5), 1.8 * (g.random() - 0.5), g.integers(3)
-        h, s = (0.5, 1.3, 0.8)[kind] * (0.7 + 0.6 * g.random()), g.random() * 6.28
-        for q in range(4 if kind != 1 else 2):
-            a = s + q * 1.6
-            d = np.array([math.cos(a), 0, math.sin(a)])
-            w = np.array([-d[2], 0, d[0]]) * (0.16, 0.03, 0.09)[kind]
-            f = lambda U, V: np.array([x, 0, z]) + (d * (0.5, 0.12, 0.35)[kind]) * (U ** 1.4)[..., None] + np.stack([0 * U, h * np.sin(U * (2.2, 1.6, 1.9)[kind]), 0 * U], -1) + (V * np.sin(0.25 + 2.8 * U))[..., None] * w
-            surf(m, "foliage", f, np.linspace(0, 1, 5), np.array([-1.0, 1.0]), (x, -9, z), color=(0.6 + 0.5 * g.random()) * np.array([(0.9, 1, 0.7), (1, 0.95, 0.5), (0.7, 1, 0.8)][kind]))
+    e = np.linspace(0, 2 * math.pi, 41)[:-1]
+    edge = np.column_stack([np.sign(np.cos(e)) * np.abs(np.cos(e)) ** 0.7 * 1.5, np.sign(np.sin(e)) * np.abs(np.sin(e)) ** 0.7 * 1.0]) * (1 + 0.025 * np.sin(5 * e))[:, None]
+    puck(m, SHELL, edge, [(0.10, -0.02), (0.0, 0.02), (0.0, 0.085), (0.02, 0.105), (0.05, 0.105), (0.07, 0.07)], color=BONE_DIM, crease=70)
+    puck(m, "concrete", edge, [(0.06, 0.03), (0.06, 0.08), (0.30, 0.092)], color=(0.24, 0.17, 0.12), crease=80)
+    for k in range(18):
+        x, z, kind = 2.5 * (g.random() - 0.5), 1.5 * (g.random() - 0.5), k % 3
+        s = g.random() * 6.28
+        tone = (0.75 + 0.5 * g.random()) * np.array([(0.9, 1, 0.7), (1, 0.95, 0.5), (0.7, 1, 0.8)][kind])
+        h = (0.5, 1.25, 0.72)[kind] * (0.75 + 0.5 * g.random())
+        for q in range((6, 4, 5)[kind]):
+            blade(m, (x, 0.07, z), h * (1 - 0.05 * q), (0.105, 0.017, 0.06)[kind], (0.42, 0.10, 0.30)[kind], s + q * 6.28 / (6, 4, 5)[kind] + 0.3 * g.random(), g.random() * 6, (1.3, 0.3, 0.9)[kind], tone, 6)
+        if kind == 1:  # seed heads
+            e = np.array([x, h * 0.98, z])
+            m.rod("foliage", (x, 0.07, z), e, 0.006, 5)
+            m.lathe("clay", [(0, -0.02), (0.018, 0.0), (0.02, 0.10), (0.012, 0.15), (0, 0.16)], e, seg=8, color="#6E4A2C", crease=80)
         if kind == 2:
-            m.sphere("skin_fruit", 0.07, (x, h * 0.8, z), 8, 5, color="#8E2F22")
+            for j in range(3):
+                a = s + 2.1 * j
+                e = np.array([x + 0.12 * math.cos(a), h * (0.55 + 0.1 * j), z + 0.12 * math.sin(a)])
+                vine(m, "foliage", [(x, h * 0.2, z), (x + 0.09 * math.cos(a), h * (0.65 + 0.1 * j), z + 0.09 * math.sin(a)), e], 0.006, 5, exact=True)
+                m.sphere("skin_fruit", 0.036, e - [0, 0.03, 0], 9, 6, 1.1, "#8E2F22")
 
 
 @piece(far=300)
 def rg_cradle(m):
-    """Vehicle cradle, 4 x 6 m: two low jaws and a copper track set flush in the floor."""
+    """Vehicle cradle, 4 x 6 m: two rows of low jaws with rubber tips, and a copper track set flush in the floor."""
     for s in (-1, 1):
+        vine(m, SHELL, [(s * 2.3, 0.02, -2.75), (s * 2.32, 0.10, -1.4), (s * 2.32, 0.10, 1.4), (s * 2.3, 0.02, 2.75)], [0.10, 0.17, 0.17, 0.10], 16, BONE_DIM)
         for k in range(5):
             z = -2.2 + 1.1 * k
-            vine(m, SHELL, smooth_path([(s * 2.3, -0.1, z), (s * 2.35, 0.35, z), (s * 1.9, 0.62, z)], 4), np.linspace(0.2, 0.07, 9), 7, BONE)
-        m.box("steel_bright", (0.35, 0.02, 6.4), (s * 1.1, 0.005, 0), bevel=0, color=COPPER)
-        m.collide((0.55, 0.6, 5), (s * 2.2, 0.3, 0))
+            vine(m, SHELL, [(s * 2.36, -0.05, z), (s * 2.38, 0.35, z), (s * 2.15, 0.60, z), (s * 1.94, 0.62, z)], [0.21, 0.15, 0.11, 0.085], 16, BONE)
+            m.lathe("rubber", [(0.09, -0.02), (0.115, 0), (0.115, 0.06), (0.09, 0.085), (0, 0.09)], (s * 1.96, 0.62, z), align_y((-s, 0.05, 0)), 24, crease=60)
+        m.box("steel_satin", (0.35, 0.02, 6.4), (s * 1.1, 0.002, 0), bevel=0.004, color=COPPER)
+        for x in (-0.19, 0.19):
+            m.box("steel_dark", (0.02, 0.024, 6.4), (s * 1.1 + x, 0.004, 0), bevel=0.003, color=0.6)
+        m.collide((0.62, 0.72, 5.4), (s * 2.2, 0.34, 0))
     for z in (-3, 3):
-        m.cyl("lamp_amber", 0.09, 0.03, (0, 0, z), seg=10)
+        m.lathe("steel_satin", [(0.14, -0.01), (0.13, 0.016), (0.10, 0.022), (0.095, 0.012)], (0, 0, z), seg=26, color=COPPER)
+        m.lathe("lamp_amber", [(0.096, 0.012), (0.05, 0.022), (0, 0.024)], (0, 0, z), seg=22, crease=80)
 
 
 @piece()
 def rg_lamp(m):
     """Yard lamp, 5 m, hanging its light from a hook."""
-    p = smooth_path([(0, -0.2, 0), (0.05, 2.5, -0.1), (0, 4.5, 0.2), (0, 4.9, 1.0), (0, 4.5, 1.4)], 5)
-    vine(m, SHELL, p, np.linspace(0.17, 0.05, len(p)), 8, BONE)
-    m.lathe(SHELL, [(0.36, -0.35), (0.3, -0.1), (0.16, 0.05), (0, 0.08)], p[-1], seg=16, color=BONE, crease=80)
-    m.lathe("lamp_warm", [(0, -0.33), (0.2, -0.28), (0.28, -0.18)], p[-1], seg=14, crease=80)
-    m.collide((0.35, 4, 0.35), (0, 2, 0))
+    p = smooth_path([(0, -0.2, 0), (0.05, 2.5, -0.1), (0, 4.5, 0.2), (0, 4.9, 1.0), (0, 4.5, 1.4)], 9)
+    vine(m, SHELL, p, np.linspace(0.17, 0.05, len(p)), 18, BONE, exact=True)
+    m.lathe(SHELL, [(0.40, -0.04), (0.34, 0.03), (0.22, 0.12), (0.165, 0.3)], seg=30, color=BONE_DIM, crease=80)
+    m.lathe(SHELL, [(0.35, -0.35), (0.365, -0.34), (0.35, -0.25), (0.29, -0.08), (0.16, 0.05), (0.06, 0.10), (0, 0.10)], p[-1], seg=36, color=BONE, crease=80)
+    m.lathe(SHELL, [(0.27, -0.08), (0.35, -0.35)], p[-1], seg=36, color=BONE_DIM)
+    m.lathe("lamp_warm", [(0, -0.33), (0.2, -0.28), (0.30, -0.18)], p[-1], seg=30, crease=80)
+    solid_along(m, p[::4], np.linspace(0.19, 0.08, len(p))[::4], 3.5)
 
 
-@piece(far=160)
+@piece(far=60)
 def rg_bedroll(m):
-    """Mattress on driftshell, a lamp and a tin."""
-    m.box("linen", (2.0, 0.14, 0.85), (0, 0.13, 0), bevel=0.05, color=0.7)
-    m.box("blanket_blue", (1.1, 0.08, 0.95), (0.4, 0.21, 0.02), ry(4), bevel=0.03)
-    m.box("cloth", (0.4, 0.13, 0.5), (-0.75, 0.24, 0), ry(-8), bevel=0.05, color="#6E5A44")
-    m.cyl("steel", 0.07, 0.16, (-1.2, 0, 0.3), seg=10).sphere("lamp_warm", 0.06, (-1.2, 0.2, 0.3), 8, 5)
+    """A made-up mattress on a groundsheet, with a lantern, a mug and a pack at the head."""
+    puck(m, "leather", oval(2.25, 1.05, 8, n=48), [(0, 0.0), (0.004, 0.012)], color=0.6, bottom=False)
+    bedding(m, 2.0, 0.84, 0.012, 3, "#5A5F4C", 0.14)
+    c = np.array([-1.32, 0, 0.30])  # lantern
+    m.lathe("steel_satin", [(0, 0), (0.06, 0), (0.065, 0.01), (0.065, 0.04), (0.045, 0.05)], c, seg=26, color="#6E7A70")
+    m.lathe("lamp_warm", [(0.04, 0.05), (0.048, 0.08), (0.048, 0.13), (0.035, 0.155)], c, seg=22, crease=80)
+    m.lathe("steel_satin", [(0.05, 0.15), (0.055, 0.155), (0.03, 0.185), (0.012, 0.19), (0, 0.19)], c, seg=26, color="#6E7A70")
+    for k in range(4):
+        a = k * math.pi / 2
+        d = np.array([math.cos(a), 0, math.sin(a)])
+        m.rod("steel_satin", c + d * 0.057 + [0, 0.04, 0], c + d * 0.052 + [0, 0.157, 0], 0.003, 7)
+    vine(m, "steel_satin", [c + [-0.05, 0.155, 0], c + [-0.055, 0.23, 0], c + [0, 0.27, 0], c + [0.055, 0.23, 0], c + [0.05, 0.155, 0]], 0.003, 7)
+    props.mug(m, (-1.28, 0, 0.08), 70, "#7E9A94")
+    b = np.array([-1.34, 0, -0.24])  # pack
+    props.cushion(m, b, 82, (0.42, 0.24, 0.26), "cloth", "#6E5A44", 0.03, 0.0, seed=4, pipe_color="#3A2E22")
+    for s in (-0.1, 0.1):
+        q = b + ry(82) @ np.array([s, 0, 0])
+        d = ry(82) @ np.array([0, 0, 0.138])
+        vine(m, "leather", [q - d + [0, 0.04, 0], q - d * 0.96 + [0, 0.22, 0], q + [0, 0.272, 0], q + d * 0.96 + [0, 0.22, 0], q + d + [0, 0.04, 0]], 0.009, 8)

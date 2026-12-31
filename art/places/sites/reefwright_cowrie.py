@@ -29,7 +29,7 @@ def build():
         return (1 - k)[..., None] * (np.array([0.92, 0.86, 0.76]) * (1 - back[..., None] * 0.45)) + k[..., None] * np.array([0.20, 0.10, 0.06])
     m = Mesh()
     c = np.array([0, 0.5, 0])
-    rg.crust(m, fn, (0, 1), (-180, 180), c, 0.35, ins=(0.80, 0.72, 0.62), bu=6, bv=20, doors=[hole], mats=(rf.SHELL, rf.SHELL))
+    rg.crust(m, fn, (0, 1), (-180, 180), c, 0.35, ins=(0.80, 0.72, 0.62), bu=6, bv=20, doors=[hole], arches=[(0, 1.7, 2.3, (0, 0, 0))], mats=(rf.SHELL, rf.SHELL))
     outer = m.parts[rf.SHELL][0]                       # paint the spots on the outside coat
     U = np.arcsin(np.clip(outer[0][:, 1] / 4.95, 0, 1)) / (math.pi / 2)
     V = np.degrees(np.arctan2(outer[0][:, 0] / 1.45, outer[0][:, 2]))
@@ -37,19 +37,20 @@ def build():
     for a in list(range(-64, -20, 6)) + list(range(26, 70, 6)):  # teeth along the lip
         u = np.linspace(0.02, 0.40, 7)
         q = fn(u, 0 * u + a)
-        rf.vine(m, rf.SHELL, c + (q - c) * 1.075, np.linspace(0.30, 0.06, 7), 7, rf.BONE)
+        rf.vine(m, rf.SHELL, c + (q - c) * 1.075, np.linspace(0.30, 0.06, 7), 16, rf.BONE)
+        rg.solid_along(m, c + (q - c) * 1.075, np.linspace(0.30, 0.06, 7))
     p.own_mesh("shell", m)
-    rg.porch(p, "main", 0, far - 0.6, near + 1.9, 1.7, 2.3)
+    rg.porch(p, "main", 0, far - 0.6, near + 1.9, 1.7, 2.3, room=fn)
 
     for i, (x, z, yaw) in enumerate(((-1.6, -3.1, 0), (1.6, -3.1, 0), (-5.4, 0.2, 90))):
         p.put("rf_bunk", (x, 0, z), yaw)
         p.point(f"bed_{i + 1}", "bed", (x + (1.3 if yaw else 0), 0, z + (0 if yaw else 1.3)), 1.5, label="Sleep")
     p.put("rf_counter", (5.6, 0, 0), -90, scale=0.9)
     p.point("term_supplies", "terminal", (4.0, 0, 0), 1.6, label="Emergency supplies")
-    p.put("rf_table", (1.4, 0, 0.4), 0)
+    p.put("rf_table_meal", (1.4, 0, 0.4), 0)
     for a in (30, 150, 270):
         p.put("rf_stool", np.array([1.4, 0, 0.4]) + pol(1.15, a), a)
-    p.put("rf_screen", (-2.6, 0, 2.9), 140)
+    p.put("rf_screen_help", (-2.6, 0, 2.9), 140)
     p.point("term_help", "terminal", (-2.0, 0, 2.0), 1.6, label="Call for help")
 
     p.put("rg_beacon", pol(12, 78), 78)

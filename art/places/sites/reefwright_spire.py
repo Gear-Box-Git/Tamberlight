@@ -33,12 +33,12 @@ def build():
     panes = [((TOP + 0.9) / H, (TOP + 2.7) / H, a - 15, a + 15) for a in range(-140, 200, 40)]
     m = Mesh()
     streak = lambda U, V: 0.78 + 0.22 * np.abs(np.sin(math.pi * (U * H / PITCH - V / 360))) + 0.10 * rf._wave(U * 60 + V / 30, 3)
-    rg.crust(m, wall, (0, 0.985), (-180, 180), (0, 14, 0), 0.4, out_fn=streak, ins_fn=streak, bu=26, bv=18, doors=[hole], windows=panes)
+    rg.crust(m, wall, (0, 0.985), (-180, 180), (0, 14, 0), 0.4, out_fn=streak, ins_fn=streak, bu=26, bv=18, doors=[hole], arches=[(0, 2.0, 2.4, (0, 0, 0))], windows=panes)
     y = np.linspace(1.5, H * 0.97, 230)  # the seam that winds up the outside
     seam = pol(radius(y) + 0.42, y / PITCH * 360 % 360, y)
-    rf.vine(m, rf.SHELL, seam, 0.30 * np.clip(1 - y / H, 0.12, 1), 7, rf.BONE)
+    rf.vine(m, rf.SHELL, seam, 0.30 * np.clip(1 - y / H, 0.12, 1), 14, rf.BONE)
     p.own_mesh("shell", m)
-    rg.porch(p, "main", 0, far - 0.7, near + 1.2)
+    rg.porch(p, "main", 0, far - 0.7, near + 1.2, room=wall)
 
     inner = lambda y: radius(y) * 1.02      # the ramp keeps pace with the whorls, so its edge meets the wall
     r = Mesh()
@@ -55,14 +55,14 @@ def build():
     r.collide((0.25, 1.1, deck_r - hub), pol((deck_r + hub) / 2, WELL[0], TOP + 0.55), ry(WELL[0]))
     rf.vine(r, rf.SHELL, pol(np.linspace(hub, deck_r, 4), WELL[0], TOP + 1.05), 0.05, 6, rf.BONE)
     # wind column down the middle, wide ribs of light
-    q = np.linspace(0, 1, 30)
-    rf.vine(r, "teal", np.column_stack([0 * q, q * (TOP - 0.3), 0 * q]), 0.42 + 0.2 * (2 * q - 1) ** 6, 14, 0.8)
+    q = np.linspace(0, 1, 90)
+    rf.vine(r, "teal", np.column_stack([0 * q, q * (TOP - 0.3), 0 * q]), 0.42 + 0.2 * (2 * q - 1) ** 6, 32, 0.8)
     for s in range(3):
-        rf.vine(r, "screen_lit", pol(0.46, 120 * s + q * 500, 0.8 + q * (TOP - 2)), 0.02, 5)
+        rf.vine(r, "screen_lit", pol(0.418 + 0.2 * (2 * (0.8 + q * (TOP - 2)) / (TOP - 0.3) - 1) ** 6, 120 * s + q * 500, 0.8 + q * (TOP - 2)), 0.02, 5)
     r.collide((0.9, TOP, 0.9), (0, TOP / 2, 0))
     p.own_mesh("ramp", r)
 
-    p.put("rf_console", pol(1.7, 150, TOP), 150 + 180)
+    p.put("rf_console_weather", pol(1.7, 150, TOP), 150 + 180)
     p.point("term_weather", "terminal", pol(0.5, 150, TOP), 1.6, label="Storm watch")
     p.put("rf_stool", pol(2.6, 95, TOP), 95)
     p.put("rf_bunk", pol(5.7, -75), -75 + 180)

@@ -28,9 +28,9 @@ def terrace(p, k):
     a = np.linspace(-180, 180, 97)
     f = lambda U, V: at + pol(edge(k, V) * np.minimum(U, 1) + 0.5 * np.clip(U - 1, 0, 1), V, y - (RISE + 0.1) * np.clip(U - 1, 0, 1) ** 0.8)
     u = np.array([0, .25, .5, .75, .9, 1, 1.2, 1.5, 2])
-    rf.surf(m, "concrete", f, u, a, at - [0, 60, 0], color=rg.paint((0.74, 0.64, 0.52), lambda U, V: 0.88 + 0.1 * np.sin(U * 50) - 0.3 * (U > 1)))
+    rf.surf(m, "concrete", f, u, a, at - [0, 60, 0], flat=(0, 2), color=rg.paint((0.74, 0.64, 0.52), lambda U, V: 0.88 + 0.1 * np.sin(U * 50) - 0.3 * (U > 1)))
     for q in range(0, 360, 10):
-        L = float(edge(k, q)) - 0.05
+        L = float(edge(k, q)) + 0.2
         m.collide((2 * L * math.tan(math.radians(5)), RISE, L), at + pol(L / 2, q, y - RISE / 2), ry(q))
     # crescent pools either side of the steps, between this edge and the next step up
     if k < 3:
@@ -47,17 +47,24 @@ def terrace(p, k):
             w = lambda U, V: inn[V.astype(int)] * (1 - U[..., None]) + out[V.astype(int)] * U[..., None] + [0, 0.10, 0]
             rf.surf(m, "glass_dark", w, np.linspace(0, 1, 3), np.arange(len(out)), at - [0, 60, 0], color=(0.9, 1.0, 1.0))
             loop = np.vstack([out, inn[::-1], out[:1]]) + [0, 0.12, 0]
-            rf.vine(m, rf.SHELL, loop, 0.17, 7, rf.BONE)
-            for i in range(2, len(out) - 2, 3 if k else 4):
+            rf.vine(m, rf.SHELL, loop, 0.17, 14, rf.BONE)
+            last = None
+            for i in range(2, len(out) - 2):  # rafts of crops, end to end down the pool
                 c = (out[i] + inn[i]) / 2
-                p.put("rg_crop", c + [0, 0.06, 0], math.degrees(math.atan2(c[0], c[2] - z)), scale=min(1.25, np.linalg.norm(out[i] - inn[i]) / 2.4), solid=False)
+                size = min(1.25, np.linalg.norm(out[i] - inn[i]) / 2.7)
+                if last is not None and np.linalg.norm(c - last[0]) < 1.62 * (size + last[1]):
+                    continue
+                last = (c, size)
+                p.put("rg_crop", c + [0, 0.085, 0], math.degrees(math.atan2(c[0], c[2] - z)), scale=size, solid=False)
     # steps up the front
     front = z + edge(k, 0.0)
     for i in range(4):
         h = RISE * (i + 1) / 4
-        m.box("concrete", (3.4, h, 0.5 if i < 3 else 2.4), (0, y - RISE + h / 2, front + 1.75 - 0.5 * i - (0.95 if i == 3 else 0)), bevel=0.06, color=(0.80, 0.70, 0.58), solid=True)
+        m.box("concrete", (3.4, h, 0.5 if i < 3 else 2.4), (0, y - RISE + h / 2 - (0.012 if i == 3 else 0), front + 1.75 - 0.5 * i - (0.95 if i == 3 else 0)), bevel=0.06, color=(0.80, 0.70, 0.58), solid=True)
     for s in (-1, 1):
-        rf.vine(m, rf.SHELL, [(s * 1.9, y - RISE, front + 2.1), (s * 1.95, y - RISE + 0.9, front + 1.2), (s * 1.9, y + 0.25, front - 0.4)], [0.3, 0.22, 0.12], 7, rf.BONE)
+        cheek = np.array([(s * 1.9, y - RISE, front + 2.1), (s * 1.95, y - RISE + 0.9, front + 1.2), (s * 1.9, y + 0.25, front - 0.4)])
+        rf.vine(m, rf.SHELL, cheek, [0.3, 0.22, 0.12], 20, rf.BONE)
+        rg.solid_along(m, cheek, [0.3, 0.22, 0.12], RISE + 0.5, y - RISE)
     p.own_mesh(f"terrace_{k + 1}", m)
 
 
@@ -70,16 +77,18 @@ def house(p):
     ridge = lambda U, V: 0.75 + 0.25 * np.cos(np.radians(V) * 14)
     panes = [(0.24, 0.46, a - 12, a + 12) for a in (-52, 52)]
     rg.crust(m, fn, (0, 0.995), (-180, 180), axis - [0, 0.8, 0], 0.4, out=(0.86, 0.62, 0.50), out_fn=ridge, ins=(0.78, 0.66, 0.54), bu=7, bv=20,
-             doors=[hole], windows=panes, mats=(rf.SHELL, rf.SHELL))
+             doors=[hole], arches=[(0, 2.0, 2.4, axis)], windows=panes, mats=(rf.SHELL, rf.SHELL))
     p.own_mesh("house", m)
-    rg.porch(p, "house", 0, far - 0.6, near + 0.8, axis=axis, inner=False)
+    rg.porch(p, "house", 0, far - 0.6, near + 0.8, axis=axis, inner=False, room=fn)
     at = lambda r, a: axis + pol(r, a)
     p.put("rf_bunk", at(3.7, -115), 65)
     p.put("rf_bunk", at(3.7, 180), 0)
     p.point("bed_1", "bed", at(2.4, -115), 1.5, label="Sleep")
     p.point("bed_2", "bed", at(2.4, 180), 1.5, label="Sleep")
     p.put("rf_counter", at(3.7, 100), 280, scale=0.9)
-    p.put("rf_table", at(0.4, 0), 0)
+    p.put("rf_table_meal", at(0.4, 0), 0)
+    for a in (100, 220, 340):
+        p.put("rf_stool", at(0.4, 0) + pol(1.12, a), a)
     p.light(axis + [0, 3.6, 0], "#FFD9A6", 5, 9, shadow=True, far=60)
     p.probe(axis + [0, 2.6, 0], (11, 5.4, 11), "#A89478", 0.4)
     p.volume("interior_house", "interior", axis + [0, 2.7, 0], (11, 5.4, 12))
@@ -97,10 +106,9 @@ def build():
         R, z = LEVELS[k]
         R2, z2 = LEVELS[k + 1]
         q = np.array([0, 0, z2]) + pol(edge(k + 1, a) + 0.4, a, RISE * (k + 1))   # masts stand on the dry path
-        p.put("rg_sail", q + pol(2.6, a), yaw, solid=False)
-        p.collide((0.4, 3, 0.4), q + [0, 1.5, 0])
+        p.put("rg_sail", q + pol(2.6, a), yaw)
     # yard at the foot: sales, seed, water and work
-    p.put("rf_stall", (-9, 0, 28.5), 20)
+    p.put("rf_stall_tea", (-9, 0, 28.5), 20)
     p.point("term_shop", "terminal", np.array([-9, 0, 28.5]) + pol(1.8, 20), 1.8, label="Farm shop")
     p.put("rf_screen", (5, 0, 28), 0)
     p.point("term_jobs", "terminal", (5, 0, 29), 1.6, label="Jobs")
