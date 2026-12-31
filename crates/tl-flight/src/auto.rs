@@ -335,7 +335,9 @@ fn carry(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b: 
         let main = spec.main.thrust * state.condition.main;
         out.throttle = (ask * mass / main.max(1.0)).clamp(0.021, 1.0);
         // With the main engines gone or weak, the thrusters push it along.
-        out.translate.z = -((ask * mass - main) / spec.thrusters.push.z).clamp(0.0, 1.0);
+        if state.condition.main < 0.9 {
+            out.translate.z = -((ask * mass - main) / spec.thrusters.push.z).clamp(0.0, 1.0);
+        }
     } else {
         // Air does most of the slowing. Winged ships need to come in cooler, wingless ones to save fuel.
         let most = if spec.wing.is_some() { 4.0 } else { 2.0 };
