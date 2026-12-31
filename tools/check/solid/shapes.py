@@ -69,6 +69,9 @@ def meshes(model):
     """(node, material, triangles in the node's own axes)"""
     g = model.json
     for i, node in enumerate(g["nodes"]):
+        # Copies of the same thing for far away and for shadows.
+        if re.search(r"_(far\d*|shade)$", node.get("name", "")):
+            continue
         for prim in g["meshes"][node["mesh"]]["primitives"] if "mesh" in node else ():
             if prim.get("mode", 4) != 4:
                 continue

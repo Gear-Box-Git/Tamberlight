@@ -1,0 +1,69 @@
+# Lands finished pull requests in groups: put the label `land` on one. Everything labelled is merged together,
+# checked once, and becomes main if all checks pass. If not, half of it goes round again until the faulty one is found.
+name: train
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Numbers of the pull requests to take, with spaces between. Leave empty for all with the label.
+permissions:
+  contents: read
+# One at a time. Whoever comes meanwhile waits for the next. Other labels stay out of the queue: they would push it aside.
+concurrency:
+  group: train${{ github.event_name == 'pull_request' && github.event.label.name != 'land' && github.run_id || '' }}
+jobs:
+  join:
+    if: github.event_name != 'pull_request' || github.event.label.name == 'land'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      branch: ${{ steps.join.outputs.branch }}
+      numbers: ${{ steps.join.outputs.numbers }}
+    steps:
+      # Always main's own script, never that of a pull request.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          filter: blob:none
+      - id: join
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          git config user.name "tamberlight train"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          python3 tools/build/train.py join $ONLY
+  check:
+    needs: join
+    if: needs.join.outputs.branch
+    uses: ./.github/workflows/ci.yml
+    with: { ref: "${{ needs.join.outputs.branch }}" }
+  land:
+    needs: [join, check]
+    if: always() && needs.join.outputs.branch && needs.check.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          filter: blob:none
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ needs.join.outputs.branch }}
+          NUMBERS: ${{ needs.join.outputs.numbers }}
+          WHAT: ${{ needs.check.result == 'success' && 'landed' || 'failed' }}
+        run: python3 tools/build/train.py "$WHAT" "$BRANCH" $NUMBERS

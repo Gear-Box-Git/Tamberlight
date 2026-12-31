@@ -669,6 +669,22 @@ def add_clip(c, name, seconds, fn, loop=True, speed=0.0, turn=0.0, side=0.0,
 
 
 # ---------------------------------------------------------------- unwrap and bake
+MOST = 59000            # triangles of one animal, all told; tools/check/budget allows 60,000
+
+
+def simplify(V, T, most):
+    """Fewer triangles between the same points, taken first where nobody sees it: flat hide and the backs of thin things."""
+    if len(T) <= most:
+        return T
+    import ctypes as C
+    from meshoptimizer._loader import lib
+    fn, z, q = lib.meshopt_simplify, C.c_size_t, C.c_void_p
+    fn.restype, fn.argtypes = z, [q, q, z, q, z, z, z, C.c_float, C.c_uint, q]
+    t, v, out = np.ascontiguousarray(T, np.uint32), np.ascontiguousarray(V, np.float32), np.zeros(T.size, np.uint32)
+    n = fn(out.ctypes.data, t.ctypes.data, t.size, v.ctypes.data, len(v), 12, most * 3, 1.0, 0, None)
+    return out[:n].reshape(-1, 3).astype(np.int64)
+
+
 def finish(c, paint, detail, out, size=2048):
     """paint(c, V, N, W) -> dict(col, rough, bump, glow) for the skin."""
     import bpy, os
@@ -697,11 +713,14 @@ def finish(c, paint, detail, out, size=2048):
     P = [dict(V=V, T=T, W=W, col=look["col"], rough=full("rough", 0.7), bump=full("bump", 1.0), glow=full("glow", 0.0),
               detail=full("detail", 1.0), thin=full("thin", 0.0), eye=full("eye", 0.0), rest=None)] + c.parts
     off = np.cumsum([0] + [len(p["V"]) for p in P])
-    cat = lambda k: np.concatenate([p[k] for p in P])
-    V, W, col = cat("V"), cat("W"), np.clip(cat("col"), 0, 1)
     T = np.concatenate([p["T"] + o for p, o in zip(P, off)])
+    T = simplify(np.concatenate([p["V"] for p in P]), T, MOST)
+    kept, T = np.unique(T, return_inverse=True)
+    T = T.reshape(-1, 3)
+    cat = lambda k: np.concatenate([p[k] for p in P])[kept]
+    V, W, col = cat("V"), cat("W"), np.clip(cat("col"), 0, 1)
     rough, bump, glow = cat("rough"), cat("bump"), cat("glow")
-    rest = np.concatenate([p["V"] if p["rest"] is None else p["rest"] for p in P])
+    rest = np.concatenate([p["V"] if p["rest"] is None else p["rest"] for p in P])[kept]
     fine = np.stack([cat("detail"), cat("thin")], 1)
 
     bpy.data.objects.remove(ob)
@@ -712,7 +731,7 @@ def finish(c, paint, detail, out, size=2048):
         a = me.attributes.new(nm, "FLOAT_COLOR", "POINT")
         a.data.foreach_set("color", np.stack([r, g, b, np.ones(len(V))], 1).astype(np.float32).ravel())
     a = me.attributes.new("own", "FLOAT_COLOR", "POINT")
-    a.data.foreach_set("color", np.repeat((np.arange(len(V)) < len(skin[0])).astype(np.float32), 4))
+    a.data.foreach_set("color", np.repeat((kept < len(skin[0])).astype(np.float32), 4))
     ob = bpy.data.objects.new(c.name, me)
     bpy.context.scene.collection.objects.link(ob)
     bpy.context.view_layer.objects.active = ob

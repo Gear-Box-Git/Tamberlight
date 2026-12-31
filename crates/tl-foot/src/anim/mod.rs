@@ -10,6 +10,7 @@ mod animator;
 pub mod bodies;
 mod gait;
 mod hand;
+mod hold;
 mod ik;
 pub mod rig;
 pub mod shell;
@@ -17,6 +18,7 @@ pub mod shell;
 mod tests;
 
 pub use animator::Animator;
+pub use hold::Hold;
 pub use rig::{Bone, Rig, BONES};
 pub use shell::{Part, Shells};
 
@@ -41,6 +43,8 @@ pub struct AnimInput {
     /// The ladder being climbed, if `stance` is `Climb`. None means pulling up over a ledge.
     pub ladder: Option<Ladder>,
     /// Where the hands hold something, in character space: a crate's handles, a yoke, a door switch.
+    /// The hands lie flat on something instead of closing round it.
+    pub flat_hands: bool,
     pub left_hand: Option<Grip>,
     pub right_hand: Option<Grip>,
     /// Seat height above the feet when `Seated`, or 0 for a usual one. `pos` is then the floor right

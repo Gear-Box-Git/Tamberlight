@@ -258,12 +258,21 @@ func _pressed(id: String) -> void:
 			flight_mode = {"Work": "Travel", "Travel": "Air", "Air": "Work"}[flight_mode]
 
 
+## How hard this is pressed even while a menu is up, for a screen that takes such keys itself.
+func held(id: String) -> float:
+	return 0.0 if typing else _bound(id)
+
+
 func _strength(id: String) -> float:
 	var c: String = UiActions.ALL[id][0]
 	if typing or (c != "any" and (c != context or blocked)):
 		return 0.0
 	if blocked and id.begins_with("look_"):
 		return 0.0
+	return _bound(id)
+
+
+func _bound(id: String) -> float:
 	var best := 0.0
 	for p in _parsed.get(id, []):
 		var s := _raw(p["key"])

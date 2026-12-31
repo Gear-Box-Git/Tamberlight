@@ -31,7 +31,8 @@ const ANISOTROPY := [Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X, Viewport.AN
 const MESH_ERROR := [4.0, 2.0, 1.0, 0.5] ## pixels a simpler mesh may be off by
 const SUN_MAP := [2048, 4096, 4096, 8192]
 const LAMP_MAP := [2048, 4096, 4096, 8192]
-const SHADOW_FILTER := [RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+## Low takes hard edges: its smoothing cannot blend the dots that a cheap soft edge is made of.
+const SHADOW_FILTER := [RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW,
 	RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_ULTRA]
 
 ## Slower than this on the graphics card, in milliseconds, for SLOW_FOR seconds: one preset down.

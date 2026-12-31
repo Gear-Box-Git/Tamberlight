@@ -23,6 +23,8 @@ pub const REACH: f64 = 2.5;
 const TO_BAY: f64 = 2.0;
 /// A crate let go of drops to whatever is under it, if that is no further down than this.
 const DROP: f64 = 3.0;
+/// Let go of higher than this over anything solid, a crate is lost, metres.
+const FALL: f64 = 50.0;
 /// No part of a base is further than this from its middle, metres.
 const BASE_REACH: f64 = 160.0;
 /// Half the width of a ship's foot, metres.
@@ -46,6 +48,11 @@ pub trait Around {
     /// and then it is taken to be out of the way.
     fn open(&self, _place: &str, _origin: &Pose, _point: &str) -> Option<f64> {
         None
+    }
+    /// How high the pose is over a moon's ground, metres. Infinite where there is none, not above 0 in
+    /// a cave, and 0 if unknown.
+    fn over_ground(&self, _pose: &Pose) -> f64 {
+        0.0
     }
 }
 
@@ -83,7 +90,7 @@ impl Hold {
         serde_json::from_str(text).map_err(|e| e.to_string())
     }
     fn room(&self, pos: DVec3) -> Option<&Room> {
-        self.rooms.iter().find(|r| pos.cmpge(r.min - 0.3).all() && pos.cmple(r.max).all())
+        self.rooms.iter().find(|r| pos.cmpge(r.min - DVec3::Y * 0.3).all() && pos.cmple(r.max).all())
     }
     /// Without the doors: which are open is not known here.
     fn blocks(&self) -> impl Iterator<Item = Block> + '_ {
@@ -215,7 +222,7 @@ impl Work {
                 if left < 0.05 {
                     break;
                 }
-                let fall = falls(&solids, &pose, edge).unwrap_or(DROP).min(left);
+                let fall = falls(&solids, &pose, edge, DROP).unwrap_or(DROP).min(left);
                 pose.pos -= up * fall;
                 if fall < DROP - 0.03 {
                     break;
@@ -303,7 +310,8 @@ impl Work {
                 if !self.fits(&pose, edge) {
                     return Err(Refusal::NoSpace.into());
                 }
-                let pose = self.settled(&pose, edge);
+                // Nor in the sky. Whoever is falling holds on to it.
+                let pose = self.landed(around, &pose, edge).ok_or(Refusal::NotAllowed)?;
                 let handed_over = self.job_ends_at(jobs, id).is_some_and(|to| self.at_site(jobs.content(), &to, &pose, Use::HandOver));
                 if !handed_over && self.built.iter().any(|b| b.on_lift(&pose)) {
                     return Err(Refusal::NoSpace.into());
@@ -320,18 +328,22 @@ impl Work {
         }
         let Some(id) = self.carried_by(who) else { return Ok(()) };
         let (edge, item) = (self.crates[&id].edge, self.crates[&id].item);
-        let kept = |p: &Pose| match p.frame {
-            FrameId::Interior(ship) => around.ship_item(ship).is_some(),
-            FrameId::System | FrameId::Beside(_) => false,
-            FrameId::Body(_) => p.pos.is_finite(),
+        let kept = |p: Pose| match p.frame {
+            FrameId::Interior(ship) => around.ship_item(ship).map(|_| p),
+            FrameId::System | FrameId::Beside(_) => None,
+            FrameId::Body(_) => Some(p).filter(|p| p.pos.is_finite()).and_then(|p| self.landed(around, &self.upright(&p), edge)),
         };
         let pose = around.person(who).unwrap_or(self.crates[&id].pose);
-        // Adrift in space, or in a ship that is gone, it would be lost: back to where its job began.
+        // Adrift in space, high in the sky, or in a ship that is gone, it would be lost: back to where its job began.
         let from = jobs.item(item).and_then(|i| if let ItemKind::Crate { job, .. } = &i.kind { *job } else { None }).and_then(|j| jobs.job(j)).map(|j| j.from.clone());
         let back = || self.appear(jobs.content(), from.as_deref(), None, around, edge).or_else(|| self.appear(jobs.content(), None, None, around, edge));
-        let pose = if kept(&pose) { pose } else { back().ok_or(Refusal::NoSpace)? };
+        let pose = kept(pose).or_else(back).ok_or(Refusal::NoSpace)?;
         // On the floor and not inside another crate, if there is room anywhere near.
-        let free = self.free_spot(around, &self.upright(&pose), edge, |_| true);
+        let near = self.upright(&pose);
+        // In a ship in the same room if it can be, as the next one is behind a wall.
+        let room = |p: &Pose| if let FrameId::Interior(ship) = p.frame { around.hold(ship)?.room(p.pos).map(|r| (r.min, r.max)) } else { None };
+        let here = room(&near);
+        let free = self.free_spot(around, &near, edge, |p| room(p) == here).or_else(|| self.free_spot(around, &near, edge, |_| true));
         match pose.frame {
             // It must go somewhere, so a full hold does not matter here.
             FrameId::Interior(_) => self.put_aboard(jobs, around, ctx, who, id, free.unwrap_or(pose), false, usize::MAX),
@@ -674,6 +686,19 @@ impl Work {
     fn settled(&self, pose: &Pose, edge: f64) -> Pose {
         lowered(self.solids(pose, DROP + edge * 2.0), pose, edge)
     }
+    /// Where a crate let go of here, in a body's frame, comes to rest. `None` if that is too far down.
+    fn landed(&self, around: &impl Around, pose: &Pose, edge: f64) -> Option<Pose> {
+        let near = self.settled(pose, edge);
+        let high = around.over_ground(pose);
+        if near.pos != pose.pos || high < 0.5 {
+            return Some(near);
+        }
+        // Someone who floats may hold it any way up, but it falls straight down.
+        // On a station down is the deck's, not towards its middle.
+        let pose = if high.is_finite() { level(pose, pose.pos.normalize_or(pose.up())) } else { *pose };
+        let down = falls(&self.solids(&pose, FALL + edge * 2.0), &pose, edge, FALL).map_or(high, |d| d.min(high));
+        (down <= FALL).then(|| Pose { pos: pose.pos - pose.up() * down, ..pose })
+    }
 
     /// The nearest place to stand a crate on the floor by `near`, there itself if it is free.
     fn free_spot(&self, around: &impl Around, near: &Pose, edge: f64, ok: impl Fn(&Pose) -> bool) -> Option<Pose> {
@@ -740,10 +765,10 @@ impl Work {
 }
 
 fn lowered(solids: Vec<Block>, pose: &Pose, edge: f64) -> Pose {
-    Pose { pos: pose.pos - pose.up() * falls(&solids, pose, edge).unwrap_or(0.0), ..*pose }
+    Pose { pos: pose.pos - pose.up() * falls(&solids, pose, edge, DROP).unwrap_or(0.0), ..*pose }
 }
 /// How far down something would hold it up. `None` if that is further than it looks.
-fn falls(solids: &[Block], pose: &Pose, edge: f64) -> Option<f64> {
+fn falls(solids: &[Block], pose: &Pose, edge: f64, far: f64) -> Option<f64> {
     let up = pose.up();
     let mid = middle(pose, edge);
     let lands = |down: f64| {
@@ -753,7 +778,7 @@ fn falls(solids: &[Block], pose: &Pose, edge: f64) -> Option<f64> {
             Nearest::Inside { .. } => true,
         })
     };
-    let steps = (DROP / 0.02) as u32;
+    let steps = (far / 0.02) as u32;
     (0..steps).map(|i| f64::from(i) * 0.02).find(|d| lands(*d))
 }
 /// The same place and heading, with this way up.

@@ -68,8 +68,15 @@ pub struct Prison {
 pub const BLOCKS: u8 = 3;
 
 impl Prison {
-    /// Take someone in, to the emptiest block. `sentence` comes from [`LawBook::arrest`].
+    /// Take someone in, to the emptiest block. `sentence` comes from [`LawBook::arrest`]. Whoever is
+    /// inside already stays in their block, and serves it on top of what they have left.
     pub fn admit(&mut self, who: AccountId, sentence: Time, now: Time) -> u8 {
+        if let Some(i) = self.inmates.get_mut(&who) {
+            let left = i.left(now);
+            i.sentence = (left + sentence).clamp(SHORTEST_MINUTES * MINUTE, LONGEST_MINUTES * MINUTE);
+            (i.entered, i.earned) = (now, 0);
+            return i.block;
+        }
         let block = (0..BLOCKS).min_by_key(|b| self.inmates.values().filter(|i| i.block == *b).count()).unwrap_or(0);
         let sentence = sentence.clamp(SHORTEST_MINUTES * MINUTE, LONGEST_MINUTES * MINUTE);
         self.inmates.insert(who, Inmate { block, entered: now, sentence, earned: 0, spare_grams: 0, next_chore: now });
@@ -132,9 +139,9 @@ impl Prison {
         Ok(())
     }
 
-    /// Open the gate for everyone whose time is up. Call on a timer and when a player signs in.
-    pub fn release(&mut self, now: Time) -> Vec<AccountId> {
-        let out: Vec<_> = self.inmates.iter().filter(|(_, i)| i.left(now) == 0).map(|(w, _)| *w).collect();
+    /// Open the gate for everyone whose time is up and who is `here` to walk out. Call on a timer.
+    pub fn release(&mut self, now: Time, here: impl Fn(AccountId) -> bool) -> Vec<AccountId> {
+        let out: Vec<_> = self.inmates.iter().filter(|(w, i)| i.left(now) == 0 && here(**w)).map(|(w, _)| *w).collect();
         out.iter().for_each(|w| {
             self.inmates.remove(w);
         });

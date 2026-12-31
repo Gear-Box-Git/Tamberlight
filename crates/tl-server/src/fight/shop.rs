@@ -126,7 +126,9 @@ impl Fight {
                 if kit.blade.as_deref() == Some(id) {
                     return Err(Refusal::Busy);
                 }
-                kit.blade = Some(id.into());
+                if let Some(old) = kit.blade.replace(id.into()) {
+                    put_by(&mut kit, Stored::Blade(old))?;
+                }
             }
             "thrown" => {
                 let n = kit.thrown.entry(id.into()).or_default();
@@ -190,7 +192,7 @@ impl Fight {
         if near { Ok(()) } else { Err(Refusal::TooFar) }
     }
 
-    pub(super) fn take(&mut self, h: &mut Here, who: AccountId, i: usize) -> Result<(), Refusal> {
+    pub(super) fn take(&mut self, h: &mut Here, who: AccountId, tx: TxId, i: usize) -> Result<(), Refusal> {
         self.at_a_shelf(h, who)?;
         let mut kit = self.fighters[&who].kit.clone();
         if i >= kit.stored.len() {
@@ -208,12 +210,13 @@ impl Fight {
                 let off = change_into(&mut kit.worn, &self.cat.armour, p).map_err(|_| Refusal::NotAllowed)?;
                 put_all_by(&mut kit, off)?;
             }
+            Stored::Blade(b) => kit.stored.extend(kit.blade.replace(b).map(Stored::Blade)),
             Stored::Part(_) => return Err(Refusal::Invalid),
         }
-        self.change(h, who, TxId(rand::random()), kit, Vec::new(), Vec::new())
+        self.change(h, who, tx, kit, Vec::new(), Vec::new())
     }
 
-    pub(super) fn store(&mut self, h: &mut Here, who: AccountId, i: usize) -> Result<(), Refusal> {
+    pub(super) fn store(&mut self, h: &mut Here, who: AccountId, tx: TxId, i: usize) -> Result<(), Refusal> {
         self.at_a_shelf(h, who)?;
         let mut kit = self.fighters[&who].kit.clone();
         if i >= kit.guns.len() {
@@ -222,21 +225,21 @@ impl Fight {
         let g = kit.guns.remove(i);
         put_by(&mut kit, Stored::Gun(g))?;
         self.fighters.get_mut(&who).expect("at a shelf").draw(&self.cat, None);
-        self.change(h, who, TxId(rand::random()), kit, Vec::new(), Vec::new())
+        self.change(h, who, tx, kit, Vec::new(), Vec::new())
     }
 
     /// Fits a stored part. The one it replaces is stored.
-    pub(super) fn fit_part(&mut self, h: &mut Here, who: AccountId, i: usize, part: &str) -> Result<(), Refusal> {
+    pub(super) fn fit_part(&mut self, h: &mut Here, who: AccountId, tx: TxId, i: usize, part: &str) -> Result<(), Refusal> {
         self.at_a_shelf(h, who)?;
         let mut kit = self.fighters[&who].kit.clone();
         let have = kit.stored.iter().position(|s| *s == Stored::Part(part.into())).ok_or(Refusal::Gone)?;
         kit.stored.remove(have);
         let old = kit.guns.get_mut(i).ok_or(Refusal::Gone)?.fit_part(&self.cat, part).map_err(|_| Refusal::NotAllowed)?;
         kit.stored.extend(old.map(Stored::Part));
-        self.rebuilt(h, who, kit)
+        self.rebuilt(h, who, tx, kit)
     }
 
-    pub(super) fn remove_part(&mut self, h: &mut Here, who: AccountId, i: usize, part: &str) -> Result<(), Refusal> {
+    pub(super) fn remove_part(&mut self, h: &mut Here, who: AccountId, tx: TxId, i: usize, part: &str) -> Result<(), Refusal> {
         self.at_a_shelf(h, who)?;
         let mut kit = self.fighters[&who].kit.clone();
         let slot = self.cat.part(part).ok_or(Refusal::Invalid)?.slot;
@@ -247,16 +250,16 @@ impl Fight {
         }
         let off = g.remove_part(&self.cat, slot).ok_or(Refusal::Gone)?;
         put_by(&mut kit, Stored::Part(off))?;
-        self.rebuilt(h, who, kit)
+        self.rebuilt(h, who, tx, kit)
     }
 
     /// A gun that has just been worked on is on the bench, not in the hand.
-    fn rebuilt(&mut self, h: &mut Here, who: AccountId, kit: Kit) -> Result<(), Refusal> {
+    fn rebuilt(&mut self, h: &mut Here, who: AccountId, tx: TxId, kit: Kit) -> Result<(), Refusal> {
         self.fighters.get_mut(&who).expect("at a shelf").draw(&self.cat, None);
-        self.change(h, who, TxId(rand::random()), kit, Vec::new(), Vec::new())
+        self.change(h, who, tx, kit, Vec::new(), Vec::new())
     }
 
-    pub(super) fn take_off(&mut self, h: &mut Here, who: AccountId, slot: &str) -> Result<(), Refusal> {
+    pub(super) fn take_off(&mut self, h: &mut Here, who: AccountId, tx: TxId, slot: &str) -> Result<(), Refusal> {
         self.at_a_shelf(h, who)?;
         let mut kit = self.fighters[&who].kit.clone();
         let slot = PieceSlot::ALL.into_iter().find(|s| format!("{s:?}").to_lowercase() == slot).ok_or(Refusal::Invalid)?;
@@ -265,16 +268,16 @@ impl Fight {
             return Err(Refusal::Gone);
         }
         put_all_by(&mut kit, off)?;
-        self.change(h, who, TxId(rand::random()), kit, Vec::new(), Vec::new())
+        self.change(h, who, tx, kit, Vec::new(), Vec::new())
     }
 
-    pub(super) fn paint(&mut self, h: &mut Here, who: AccountId, paint: Paint) -> Result<(), Refusal> {
+    pub(super) fn paint(&mut self, h: &mut Here, who: AccountId, tx: TxId, paint: Paint) -> Result<(), Refusal> {
         self.at_a_shelf(h, who)?;
         if paint.number.is_some_and(|n| n > Paint::HIGHEST) {
             return Err(Refusal::Invalid);
         }
         let kit = Kit { paint, ..self.fighters[&who].kit.clone() };
-        self.change(h, who, TxId(rand::random()), kit, Vec::new(), Vec::new())
+        self.change(h, who, tx, kit, Vec::new(), Vec::new())
     }
 }
 
@@ -310,6 +313,6 @@ fn stored_card(s: &Stored) -> StoredCard {
     match s {
         Stored::Gun(g) => StoredCard { id: g.spec.clone(), sides: None, parts: g.parts.clone(), made: made_card(&g.made) },
         Stored::Piece(p) => StoredCard { id: p.id(), sides: Some(p.sides.map(|s| s as f32)), parts: Vec::new(), made: made_card(&p.made) },
-        Stored::Part(p) => StoredCard { id: p.clone(), sides: None, parts: Vec::new(), made: None },
+        Stored::Part(p) | Stored::Blade(p) => StoredCard { id: p.clone(), sides: None, parts: Vec::new(), made: None },
     }
 }

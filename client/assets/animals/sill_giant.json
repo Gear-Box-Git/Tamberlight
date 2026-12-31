@@ -1050,7 +1050,7 @@
  "name": "sill_giant",
  "forward": "-Z",
  "up": "+Y",
- "tris": 91210,
+ "tris": 59000,
  "bounds": [
   [
    -9.739,
