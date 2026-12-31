@@ -2,7 +2,7 @@
 
 Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real server without a screen and run every `client/<folder>/tests/run.gd` (a SceneTree script that quits with 1 on failure), or `--capture picture.png` to save one frame (Linux, needs `xvfb` and `mesa-vulkan-drivers`). The script fetches Godot 4.8 if you don't have it. Run it again after changing Rust code or adding assets.
 
-`host_local` starts `tamberlight-server` as a child of the game, on a port only this computer can reach, and joins it. It stops when you leave. So playing alone and playing together run the same code, and there is no offline version of anything.
+`play_solo` and `host_local` start `tamberlight-server` as a child of the game, on a port only this computer can reach, and join it. It stops when you leave. So playing alone and playing together run the same code, and there is no offline version of anything. They use different worlds and different players: see [Single player](SINGLE_PLAYER.md).
 
 ## What is in the starting scene
 
@@ -14,7 +14,7 @@ Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real
 
 | Call | What it does |
 |---|---|
-| `host_local(player_name)`, `connect_to(address, player_name)`, `leave()` | Start and stop. An address is `host` or `host:port`. A failure arrives as `disconnected` with the reason |
+| `play_solo(player_name)`, `host_local(player_name)`, `connect_to(address, player_name)`, `leave()` | Start and stop. An address is `host` or `host:port`. A failure arrives as `disconnected` with the reason |
 | `request(action) -> int` | Asks the server for something. The number comes back in `replied` |
 | `set_course(place) -> int` | Plots a long burn to a place on the map, such as `oru`. Empty clears it. Answers like `request` |
 | `set_pilot(fields)`, `set_foot(fields)` | What the player is holding down. Send only what changed. The client picks which one to use |

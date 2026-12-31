@@ -1,4 +1,4 @@
-use crate::game::Game;
+use crate::{game::Game, save::claim};
 use std::{
     collections::HashSet,
     fs,
@@ -18,6 +18,8 @@ pub struct HostOptions {
     /// The game's `data` folder.
     pub data: PathBuf,
     pub players: usize,
+    /// A single-player world. Its save and an online one are never opened as each other.
+    pub solo: bool,
 }
 
 /// A game that is online.
@@ -50,7 +52,8 @@ impl Host {
     pub fn start(options: HostOptions) -> Result<Self, String> {
         fs::create_dir_all(&options.folder).map_err(|e| format!("{}: {e}", options.folder.display()))?;
         // The save is opened first: its lock is what stops a second server on one folder.
-        let store = SqliteStore::open(options.folder.join("world.tlsave")).map_err(|e| e.to_string())?;
+        let mut store = SqliteStore::open(options.folder.join("world.tlsave")).map_err(|e| e.to_string())?;
+        claim(&mut store, options.solo)?;
         let content = Content::load(&options.data).map_err(|e| e.0)?;
         let game = Game::open(store, content, load_ships(&options.data.join("ships"))?, unix_now())?;
         let identity = Identity::load_or_create(&options.folder.join("server.key")).map_err(|e| e.to_string())?;
@@ -108,9 +111,11 @@ impl Host {
         self.net.finished(tick);
         self.deliver();
         if tick.0.is_multiple_of(u64::from(TICK_HZ / SNAPSHOT_HZ)) {
+            let packed = self.game.sight().encode();
             for who in &self.online {
-                if let Some((mut snap, own)) = self.game.snapshot(*who) {
-                    self.net.snapshot(*who, &mut snap, own.map(|o| o.to_bytes()).as_deref());
+                if let Some((mut snap, own)) = self.game.own_view(*who) {
+                    let seen: Vec<_> = self.game.picked(*who).into_iter().filter_map(|i| packed[i].as_ref()).collect();
+                    self.net.snapshot_packed(*who, &mut snap, &seen, own.map(|o| o.to_bytes()).as_deref());
                 }
             }
         }

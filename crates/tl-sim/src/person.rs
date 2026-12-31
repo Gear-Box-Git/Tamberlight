@@ -13,7 +13,7 @@ use glam::{DQuat, DVec3};
 use tl_core::{person::Stance, EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_foot::{
     testworld::{Gravity, Solid, TestWorld},
-    Capsule, Collision, Exit, FootInput, FootState,
+    Capsule, Collision, Exit, FootInput, FootState, Hit,
 };
 use tl_world::{Environment, World};
 
@@ -48,9 +48,11 @@ const OUT: f64 = 0.4;
 
 /// Moves a person on by one tick. They change frame as they walk in and out of ships.
 pub fn step_person(s: &mut FootState, input: &FootInput, around: &Around) {
-    if s.stance != Stance::Seated {
-        around.settle_frame(s);
+    if s.stance == Stance::Seated {
+        // Only the head moves, so nothing round them matters.
+        return tl_foot::step(s, input, &TestWorld::new(Gravity::Uniform(WEIGHT)), TICK_DT);
     }
+    around.settle_frame(s);
     let Some(space) = around.near(s) else { return };
     tl_foot::step(s, input, &space, TICK_DT);
 }
@@ -72,6 +74,17 @@ pub fn leave_seat(s: &mut FootState, around: &Around) -> bool {
         }
     }
     false
+}
+
+/// The first solid thing a ball meets on its way, as people would. A radius of 0 is a line. Only for
+/// short ways: things more than a few metres off are not looked at.
+pub fn first_hit(around: &Around, from: &Pose, delta: DVec3, radius: f64) -> Option<Hit> {
+    let space = around.near(&FootState::new(from.frame, from.pos, from.up(), 0.0))?;
+    if radius > 0.0 {
+        space.sweep(Capsule { radius, height: radius * 2.0 }, from.pos, from.up(), delta)
+    } else {
+        space.ray(from.pos, delta)
+    }
 }
 
 /// Whether someone could walk a metre from here in some direction.

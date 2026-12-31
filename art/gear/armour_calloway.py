@@ -66,6 +66,7 @@ def helmet(w):
     globe = Ball((0, 0.004, z), radii)
     with k.on("chest"):  # Stacked neck ring.
         r = pick(w, 0.108, 0.112, 0.122)
+        k.seat(r + 0.002, HIDE, BRASS, 2)
         k.lathe([(1.489, 0.078), (1.489, r + 0.004), (1.493, r + 0.008), (1.499, r + 0.008), (1.503, r + 0.004), (1.503, 0.078)], BRASS, (0, -0.002, 0), (90, 0, 0), 48)
         rings = pick(w, 4, 4, 5)
         for i in range(rings):
@@ -136,8 +137,7 @@ def chest(w):
         k.line(BODY, [(1.350, 17), (1.350, 38)], 0.0009, COPPER, top + 0.0030, 6, n=4)
         # Two slim leather braces up to the shoulders, and a flat back panel for the pack to sit against.
         for s in (1, -1):
-            k.strap([(s * 0.078, 0.122, 1.384), (s * 0.090, 0.090, 1.446), (s * 0.098, 0.022, 1.477), (s * 0.098, -0.060, 1.465), (s * 0.088, -0.126, 1.400)],
-                    0.022, 0.0035, HIDE, lambda p: (p.x * 0.6, p.y, p.z - 1.36))
+            k.harness(s, 0.062, 1.375, 1.360, 0.022, 0.0035, HIDE)
         k.patch(BODY, (1.190, 1.405), (150, 210), HIDE, 0.003, 0.005, 6, across=12, along=10)
         k.rim(BODY, (1.190, 1.405), (150, 210), 0.0009, "cord", 6, off=0.0084, inset=0.93, count=48, sides=5)
     with k.on("spine"):
@@ -171,14 +171,15 @@ def arms(w):
     k = Worn(f"calloway_{w}_arms")
     for s in (1, -1):
         upper, fore = limb("upper_arm", s), limb("forearm", s)
-        with k.on("upper_arm", s):
+        with k.on("upper_arm" if w == "light" else "shoulder", s):
             if w == "light":
                 k.line(upper, [(0.05, 90), (0.95, 90)], 0.0012, COPPER, 0.001, 6, n=0)
             elif w == "medium":
                 cap = Cap(s)
                 panel(k, cap, (-0.11, 0.47), (-58, 58), 0.003, 0.008, shape=4.5, dome=0.004, across=14, along=14, taper=(0.70, 1.0))
                 k.line(cap, [(0.39, a) for a in range(-48, 49, 8)], 0.0012, COPPER, 0.0128, 6, n=0)
-                panel(k, upper, (0.36, 0.78), (58, 122), 0.004, 0.006, across=8, along=12, taper=(1.0, 0.9))
+                with k.on("upper_arm", s):
+                    panel(k, upper, (0.36, 0.78), (58, 122), 0.004, 0.006, across=8, along=12, taper=(1.0, 0.9))
             else:  # Three broad lames, each tucked under the one above.
                 cap = Cap(s, (0.094, 0.104, 0.086))
                 panel(k, cap, (0.46, 0.60), (-52, 52), 0.004, 0.009, shape=8, dome=0.002, across=14, along=5)

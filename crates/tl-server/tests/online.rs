@@ -36,12 +36,16 @@ struct Program {
 
 impl Program {
     fn start(folder: &Path, port: u16) -> Self {
+        Self::start_with(folder, port, &[])
+    }
+    fn start_with(folder: &Path, port: u16, more: &[&str]) -> Self {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let mut child = Command::new(env!("CARGO_BIN_EXE_tamberlight-server"))
             .args(["--port", &port.to_string(), "--bind", "127.0.0.1", "--with-parent", "--save"])
             .arg(folder)
             .arg("--data")
             .arg(data)
+            .args(more)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -81,7 +85,8 @@ struct Player {
     spec: ShipSpec,
     clock: Option<InputClock>,
     ship: Option<(EntityId, Predictor<ShipState, PilotInput>)>,
-    known: std::collections::HashSet<EntityId>,
+    /// And whether each is a person.
+    known: std::collections::HashMap<EntityId, bool>,
     joins: u32,
     lost: u32,
     checked: u32,
@@ -115,6 +120,13 @@ fn launch(folder: &Path, players: &[&Identity]) {
 }
 
 impl Player {
+    /// Other pilots show only through their windscreens from near by, and the ships drift apart.
+    fn sees_what_it_must(&self) {
+        let people = self.known.values().filter(|person| **person).count();
+        assert_eq!(self.known.len() - people, 9, "four ships, four hangars and the hub: {:?}", self.known);
+        assert!((1..=4).contains(&people), "themselves and perhaps the others: {:?}", self.known);
+    }
+
     fn new(addr: SocketAddr, name: &str, id: Identity) -> (Self, AccountId) {
         let account = id.account();
         let client = Client::connect(ConnectOptions::new(addr.to_string(), name, id)).unwrap();
@@ -156,8 +168,11 @@ impl Player {
                     self.clock = None;
                 }
                 ClientEvent::Ended(r) => panic!("ended: {r:?}"),
-                ClientEvent::Message(ToClient::Spawn { id, .. }) => assert!(self.known.insert(id), "{id:?} appeared twice"),
-                ClientEvent::Message(ToClient::Despawn { id }) => assert!(self.known.remove(&id), "{id:?} was never here"),
+                ClientEvent::Message(ToClient::Spawn { id, kind, .. }) => {
+                    let person = matches!(kind, EntityKind::Person { .. });
+                    assert!(self.known.insert(id, person).is_none(), "{id:?} appeared twice");
+                }
+                ClientEvent::Message(ToClient::Despawn { id }) => assert!(self.known.remove(&id).is_some(), "{id:?} was never here"),
                 ClientEvent::Message(ToClient::Event(GameEvent::Jobs { balance, offers, active })) => {
                     self.balance = Some(balance);
                     self.offers = offers.iter().map(|o| o.id).collect();
@@ -252,7 +267,7 @@ fn four_players_fly_together_on_a_bad_connection() {
         if least > 4.0 && !settled {
             settled = true;
             for p in players {
-                assert_eq!(p.known.len(), 13, "four people, four ships, four hangars and the hub: {:?}", p.known);
+                p.sees_what_it_must();
                 (p.checked, p.corrected, p.worst) = (0, 0, 0.0);
             }
         }
@@ -261,8 +276,7 @@ fn four_players_fly_together_on_a_bad_connection() {
     for p in &players {
         println!("{} snapshots, {} corrections, worst {:.3} m, flew {:.0} m in {:.1} s", p.checked, p.corrected, p.worst, p.flown, p.flying);
         assert_eq!((p.joins, p.lost), (1, 0));
-        // People drop out of sight past 550 m, which those who joined first may reach. Ships do not.
-        assert!((10..=13).contains(&p.known.len()), "{:?}", p.known);
+        p.sees_what_it_must();
         assert!(p.checked > 90, "{}", p.checked);
         assert!(p.flown > 500.0);
         if p.wrong {
@@ -350,4 +364,62 @@ fn a_second_server_on_one_save_is_refused() {
     assert!(!second.status.success());
     assert!(String::from_utf8_lossy(&second.stderr).contains("already open"), "{second:?}");
     first.close();
+}
+
+/// Starts the program on a save it should refuse, and returns what it said.
+fn refusal(folder: &Path, more: &[&str]) -> String {
+    let out = Command::new(env!("CARGO_BIN_EXE_tamberlight-server"))
+        .args(["--port", "0", "--bind", "127.0.0.1", "--with-parent", "--data"])
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"))
+        .arg("--save")
+        .arg(folder)
+        .args(more)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "it opened: {out:?}");
+    String::from_utf8_lossy(&out.stderr).into_owned()
+}
+
+#[test]
+fn single_player_and_online_worlds_never_open_as_each_other() {
+    let (alone, online) = (Folder::new(), Folder::new());
+    Program::start_with(&alone.0, 0, &["--solo"]).close();
+    Program::start(&online.0, 0).close();
+    assert!(refusal(&alone.0, &[]).contains("single-player world"));
+    assert!(refusal(&online.0, &["--solo"]).contains("online world"));
+    // Being refused changed nothing: each still opens as what it is.
+    // Killed or closed, it is still itself.
+    Program::start_with(&alone.0, 0, &["--solo"]).kill();
+    Program::start_with(&alone.0, 0, &["--solo"]).close();
+    Program::start(&online.0, 0).close();
+
+    // Killed before its first save, an online world holds only what its player was given.
+    let young = Folder::new();
+    launch(&young.0, &[&Identity::generate().unwrap()]);
+    assert!(refusal(&young.0, &["--solo"]).contains("online world"));
+}
+
+#[test]
+fn a_single_player_world_lets_in_one_player_from_this_computer() {
+    let folder = Folder::new();
+    // Even when asked for more.
+    let server = Program::start_with(&folder.0, 0, &["--solo", "--players", "4", "--bind", "0.0.0.0"]);
+    let join = |name: &str| Client::connect(ConnectOptions::new(server.addr.to_string(), name, Identity::generate().unwrap())).unwrap();
+    let settle = |c: &mut Client| {
+        let end = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < end {
+            match c.poll() {
+                Some(ClientEvent::Connected { .. }) => return Ok(()),
+                Some(ClientEvent::Ended(why)) => return Err(why),
+                _ => std::thread::sleep(Duration::from_millis(5)),
+            }
+        }
+        panic!("no answer");
+    };
+    let mut first = join("Sam");
+    settle(&mut first).unwrap();
+    assert_eq!(settle(&mut join("Ari")), Err(EndReason::Refused(RefuseReason::Full)));
+    drop(first);
+    server.close();
 }

@@ -99,6 +99,7 @@ def helmet(w):
             r = 0.112 + (0.006, 0.010, 0.018)[g] - i * 0.0045
             k.sweep([(math.sin(math.tau * j / 40) * r * (1 + 0.012 * wave(j * 9, i)), math.cos(math.tau * j / 40) * r * 1.04 - 0.002, z + 0.0015 * wave(j * 9, i + 2)) for j in range(40)],
                     0.0068, SINEW, 8, closed=True, n=0)
+        k.seat(0.110, HIDE, SINEW, 4)
         k.lathe([(1.489, 0), (1.489, 0.106), (1.532, 0.100), (1.532, 0)], HIDE, (0, -0.002, 0), (90, 0, 0), 40)
     c = (0, 0.004, 1.655)
     with k.on("head"):
@@ -173,7 +174,7 @@ def chest(w):
         for s in (1, -1):
             k.line(BODY, [(1.268, s * 9), (1.250, s * 30), (1.262, s * 56), (1.300, s * 88)], 0.0036, SINEW, 0.004, 8)
             if w != "heavy":
-                k.sweep([(s * 0.118, 0.092, 1.425), (s * 0.122, 0.045, 1.466), (s * 0.120, -0.030, 1.474), (s * 0.112, -0.100, 1.440)], 0.0105, BONE, 10, flat=0.6, radii=[0.5, 1.0, 1.1, 0.4])
+                k.harness(s, 0.110, 1.415, 1.430, 0.026, 0.009, BONE)
     rows = []
     if w == "light":  # loose bands: three, with skin between, tied by sinew
         for i, z in enumerate((1.232, 1.158, 1.084)):
@@ -228,16 +229,19 @@ def arms(w):
     for s in (1, -1):
         upper, fore = limb("upper_arm", s), limb("forearm", s)
         cap = shoulder(s, (0.98, 1.0, 1.08)[g])
-        with k.on("upper_arm", s):
+        with k.on("shoulder", s):
             if w == "light":
                 k.scale(cap, 0.03, 0.40, (28, 152), off=0.003, flare=0.005, thick=0.005, seed=s, round=0.5, sag=0.012, bulge=0.003)
-                k.line(upper, [(0.30, 20), (0.34, 90), (0.30, 160), (0.36, 250), (0.30, 380)], 0.0040, SINEW, 0.004, 8)
+                with k.on("upper_arm", s):
+                    k.line(upper, [(0.30, 20), (0.34, 90), (0.30, 160), (0.36, 250), (0.30, 380)], 0.0040, SINEW, 0.004, 8)
             else:
                 k._skin(cap, 0.01, 0.24, BONE, 8, 24, off=0.004 if g < 2 else 0.010)
                 for i in range(3):
                     half = 88 - i * 4
                     k.scale(cap, 0.20 + i * 0.115, 0.375 + i * 0.115, (90 - half, 90 + half), off=0.002 + (0.004 if g == 2 else 0), flare=(0, 0.010, 0.014)[g], thick=0.005, seed=i * 2 + s,
                             round=0.35, wavy=0.005)
+        with k.on("upper_arm", s):
+            if w != "light":
                 k.scales(upper, 0.30, 0.52 if w == "medium" else 0.86, 1 if w == "medium" else 3, a=(-20, 200) if w == "medium" else (-60, 240), off=0.002, flare=0.009 + 0.004 * (g == 2), thick=0.0045, seed=7 + s)
                 if w == "medium":
                     k.line(upper, [(0.58, -60), (0.60, 60), (0.57, 180), (0.58, 300)], 0.0036, SINEW, 0.004, 8)

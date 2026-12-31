@@ -3,31 +3,53 @@
 use glam::{DQuat, DVec3};
 use std::collections::{HashMap, VecDeque};
 use tl_core::msg::EntityState;
+use tl_core::person::Stance;
 use tl_core::{EntityId, FrameId, Pose, Tick, TICK_DT};
 use tl_net::ViewClock;
 use tl_world::{data::Body, Environment, World};
 
 /// Longest guess past the newest snapshot, seconds.
 const MAX_GUESS: f64 = 0.25;
+/// In a crowd, far things are sent only about once a second. While the server is still heard from,
+/// a thing keeps going for this many times its usual wait, up to the longest.
+const WAITS: f64 = 1.5;
+const LONGEST: f64 = 2.0;
+/// Seconds in which most of a wrong guess is eased away.
+const EASE: f64 = 0.2;
 /// The drawing origin moves once the player is this far from it, metres.
 const RECENTRE: f64 = 1024.0;
 const KEEP: usize = 32;
+/// Where a carried crate is, from its carrier's feet. The server puts it in the same place.
+pub const IN_HANDS: DVec3 = DVec3::new(0.0, 0.9, -0.55);
+
+/// How a person moves over the floor they are on, for drawing their steps.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Stepping {
+    pub vel: DVec3,
+    pub stance: Stance,
+    pub look_yaw: f32,
+    pub look_pitch: f32,
+}
 
 pub struct View {
     world: World,
     entities: HashMap<EntityId, VecDeque<(f64, EntityState)>>,
     /// Drawn here instead of where snapshots say: what this player controls.
     predicted: HashMap<EntityId, Pose>,
+    /// The same for the way the player's own person walks.
+    own_steps: Option<(EntityId, Stepping)>,
     clock: ViewClock,
     /// The moment being drawn, in server seconds.
     now: f64,
     newest: Tick,
     origin: (FrameId, DVec3),
+    /// How far off a long guess turned out to be, and when that was found.
+    off: HashMap<EntityId, (FrameId, DVec3, f64)>,
 }
 
 impl Default for View {
     fn default() -> Self {
-        Self { world: World::tamber(), entities: HashMap::new(), predicted: HashMap::new(), clock: ViewClock::default(), now: 0.0, newest: Tick(0), origin: (FrameId::System, DVec3::ZERO) }
+        Self { world: World::tamber(), entities: HashMap::new(), predicted: HashMap::new(), own_steps: None, clock: ViewClock::default(), now: 0.0, newest: Tick(0), origin: (FrameId::System, DVec3::ZERO), off: HashMap::new() }
     }
 }
 
@@ -39,18 +61,27 @@ impl View {
     pub fn despawn(&mut self, id: EntityId) {
         self.entities.remove(&id);
         self.predicted.remove(&id);
+        self.off.remove(&id);
     }
 
     /// Adds newer state for something already spawned. Late and repeated snapshots are ignored.
     pub fn update(&mut self, state: &EntityState, tick: Tick) -> bool {
-        let Some(buf) = self.entities.get_mut(&state.id) else { return false };
+        let Some(buf) = self.entities.get(&state.id) else { return false };
         if buf.back().is_some_and(|(t, _)| *t >= secs(tick)) {
             return false;
         }
+        let guessing = buf.back().is_some_and(|(t, _)| self.now - t > MAX_GUESS);
+        let drawn = if guessing { self.eased(state.id) } else { None };
+        let Some(buf) = self.entities.get_mut(&state.id) else { return false };
         if buf.len() == KEEP {
             buf.pop_front();
         }
         buf.push_back((secs(tick), state.clone()));
+        if let (Some(was), Some(is)) = (drawn, self.smoothed(state.id)) {
+            if was.frame == is.frame {
+                self.off.insert(state.id, (is.frame, was.pos - is.pos, self.now));
+            }
+        }
         true
     }
 
@@ -86,6 +117,28 @@ impl View {
         };
     }
 
+    /// Like `predict`, for a person.
+    pub fn predict_person(&mut self, id: EntityId, person: Option<(Pose, Stepping)>) {
+        self.predict(id, person.map(|p| p.0));
+        self.own_steps = person.map(|p| (id, p.1));
+    }
+
+    /// Who carries this. People can't be carried, so this never goes round in a circle.
+    fn carrier(&self, id: EntityId) -> Option<EntityId> {
+        let holds = |s: &EntityState| s.person.is_some_and(|p| p.carrying == Some(id));
+        self.latest(id).filter(|s| s.person.is_none() && s.ship.is_none())?;
+        self.entities.iter().find(|(_, b)| b.back().is_some_and(|(_, s)| holds(s))).map(|(who, _)| *who)
+    }
+
+    pub fn stepping(&self, id: EntityId) -> Option<Stepping> {
+        if let Some((_, own)) = self.own_steps.filter(|(who, _)| *who == id) {
+            return Some(own);
+        }
+        let s = self.latest(id)?;
+        let p = s.person.unwrap_or_default();
+        Some(Stepping { vel: s.vel.linear, stance: p.stance, look_yaw: p.look_yaw, look_pitch: p.look_pitch })
+    }
+
     pub fn latest(&self, id: EntityId) -> Option<&EntityState> {
         self.entities.get(&id)?.back().map(|(_, s)| s)
     }
@@ -95,6 +148,32 @@ impl View {
         if let Some(p) = self.predicted.get(&id) {
             return Some(*p);
         }
+        if let Some(who) = self.carrier(id) {
+            let p = self.pose(who)?;
+            return Some(Pose { pos: p.pos + p.rot * IN_HANDS, ..p });
+        }
+        self.eased(id)
+    }
+
+    fn eased(&self, id: EntityId) -> Option<Pose> {
+        let mut pose = self.smoothed(id)?;
+        if let Some((_, off, since)) = self.off.get(&id).filter(|o| o.0 == pose.frame) {
+            pose.pos += *off * (-(self.now - since).max(0.0) / EASE).exp();
+        }
+        Some(pose)
+    }
+
+    /// How long to go on guessing where something is.
+    fn patience(&self, buf: &VecDeque<(f64, EntityState)>) -> f64 {
+        let quiet = self.now - secs(self.newest) > MAX_GUESS;
+        let n = buf.len();
+        if quiet || n < 2 {
+            return MAX_GUESS;
+        }
+        ((buf[n - 1].0 - buf[n - 2].0) * WAITS).clamp(MAX_GUESS, LONGEST)
+    }
+
+    fn smoothed(&self, id: EntityId) -> Option<Pose> {
         let buf = self.entities.get(&id)?;
         let now = self.now;
         let after = buf.iter().position(|(t, _)| *t > now);
@@ -103,7 +182,7 @@ impl View {
             Some(i) => &buf[i],
             None => {
                 let (t, s) = buf.back()?;
-                let ahead = (now - t).clamp(0.0, MAX_GUESS);
+                let ahead = (now - t).clamp(0.0, self.patience(buf));
                 let turn = DQuat::from_scaled_axis(s.vel.angular * ahead);
                 return Some(Pose { pos: s.pose.pos + s.vel.linear * ahead, rot: (turn * s.pose.rot).normalize(), ..s.pose });
             }
@@ -181,6 +260,10 @@ impl View {
             Some(at.length() - body.radius - self.world.height(id, at.normalize_or(DVec3::Y)))
         });
         Some((env, height))
+    }
+
+    pub fn world(&self) -> &World {
+        &self.world
     }
 
     pub fn bodies(&self) -> &[Body] {
@@ -281,6 +364,41 @@ mod tests {
         }
     }
 
+    /// Sent once a second, as far ships in a crowd are, while the server is heard 15 times a second.
+    #[test]
+    fn rarely_sent_ships_neither_stop_nor_jump() {
+        let mut view = View::default();
+        // A steady turn at 100 m/s.
+        let path = |t: f64| DVec3::new((t * 0.1).sin(), 0.0, (t * 0.1).cos()) * 1000.0;
+        let speed = |t: f64| DVec3::new((t * 0.1).cos(), 0.0, -(t * 0.1).sin()) * 100.0;
+        let at = |tick: u64| state(1, FrameId::System, path(secs(Tick(tick))), speed(secs(Tick(tick))));
+        view.heard(Tick(0));
+        view.spawn(at(0), Tick(0));
+        let mut last: Option<DVec3> = None;
+        for frame in 1..=1200u64 {
+            view.advance(1.0 / 60.0);
+            if frame % 4 == 0 {
+                view.heard(Tick(frame / 2));
+            }
+            if frame % 60 == 0 {
+                view.update(&at(frame / 2), Tick(frame / 2));
+            }
+            let p = view.pose(EntityId(1)).unwrap().pos;
+            if let Some(l) = last.filter(|_| frame > 180) {
+                let speed = p.distance(l) * 60.0;
+                assert!((60.0..150.0).contains(&speed), "{speed} m/s at frame {frame}");
+            }
+            last = Some(p);
+        }
+        // The server goes quiet: things stop soon, rather than sailing on.
+        for _ in 0..180 {
+            view.advance(1.0 / 60.0);
+        }
+        let p = view.pose(EntityId(1)).unwrap().pos;
+        view.advance(0.1);
+        assert!(view.pose(EntityId(1)).unwrap().pos.distance(p) < 0.1);
+    }
+
     #[test]
     fn drawn_numbers_stay_small_far_from_the_star() {
         let mut v = View::default();
@@ -307,6 +425,19 @@ mod tests {
             let at = v.drawn(EntityId(2)).unwrap().0;
             assert!((at - ship - DVec3::X).length() < 0.11, "{at}");
         }
+    }
+
+    #[test]
+    fn a_carried_crate_goes_with_the_hands_that_are_drawn() {
+        let mut v = View::default();
+        v.spawn(state(1, FrameId::System, DVec3::ZERO, DVec3::ZERO), Tick(0));
+        v.spawn(state(5, FrameId::System, DVec3::X * 9.0, DVec3::ZERO), Tick(0));
+        let mut person = state(1, FrameId::System, DVec3::ZERO, DVec3::ZERO);
+        person.person = Some(tl_core::person::PersonVisible { carrying: Some(EntityId(5)), ..Default::default() });
+        assert_eq!(v.pose(EntityId(5)).unwrap().pos, DVec3::X * 9.0);
+        v.update(&person, Tick(1));
+        v.predict(EntityId(1), Some(Pose { frame: FrameId::System, pos: DVec3::Z * 4.0, rot: DQuat::IDENTITY }));
+        assert_eq!(v.pose(EntityId(5)).unwrap().pos, DVec3::Z * 4.0 + IN_HANDS);
     }
 
     #[test]

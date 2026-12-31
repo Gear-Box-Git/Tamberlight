@@ -1,0 +1,45 @@
+# One system's part of nightly.yml.
+name: export
+on:
+  workflow_call:
+    inputs:
+      os: { type: string, required: true }
+      system: { type: string, required: true }
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      # Exports the game, then starts the exported program, flies and walks in it.
+      - if: inputs.system == 'linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq xvfb mesa-vulkan-drivers
+          python tools/build/build.py --export
+      - if: inputs.system == 'linux'
+        uses: actions/upload-artifact@v6
+        with:
+          name: packed-for-windows
+          path: build/windows.pck
+          retention-days: 2
+      - if: inputs.system == 'windows'
+        uses: actions/download-artifact@v7
+        with:
+          name: packed-for-windows
+          path: build
+      - if: inputs.system == 'windows'
+        run: python tools/build/build.py --export --pack build/windows.pck
+      - uses: actions/upload-artifact@v6
+        with:
+          name: tamberlight-${{ inputs.system }}
+          path: build/${{ inputs.system }}
+          retention-days: 14
+      # The server by itself, for people who host their own. Also unzips it and starts it twice.
+      - run: python crates/tl-server/package.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: server-${{ inputs.system }}
+          path: build/tamberlight-server-${{ inputs.system }}.zip
+          retention-days: 14
