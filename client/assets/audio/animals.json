@@ -1,0 +1,243 @@
+{
+ "animal/crab_click": {
+  "bus": "World",
+  "files": [
+   "animal/crab_click.1.ogg",
+   "animal/crab_click.2.ogg",
+   "animal/crab_click.3.ogg"
+  ],
+  "gain": -6,
+  "loop": false,
+  "radius": 2.5,
+  "seconds": 1.051
+ },
+ "animal/crab_hurt": {
+  "bus": "World",
+  "files": [
+   "animal/crab_hurt.1.ogg",
+   "animal/crab_hurt.2.ogg"
+  ],
+  "gain": -4,
+  "loop": false,
+  "radius": 2.5,
+  "seconds": 0.312
+ },
+ "animal/crab_pinch": {
+  "bus": "World",
+  "files": [
+   "animal/crab_pinch.1.ogg",
+   "animal/crab_pinch.2.ogg",
+   "animal/crab_pinch.3.ogg"
+  ],
+  "gain": -2,
+  "loop": false,
+  "radius": 2.5,
+  "seconds": 0.222
+ },
+ "animal/crab_tuck": {
+  "bus": "World",
+  "files": [
+   "animal/crab_tuck.1.ogg",
+   "animal/crab_tuck.2.ogg"
+  ],
+  "gain": -5,
+  "loop": false,
+  "radius": 2.5,
+  "seconds": 0.256
+ },
+ "animal/drifter_call": {
+  "bus": "World",
+  "files": [
+   "animal/drifter_call.1.ogg",
+   "animal/drifter_call.2.ogg",
+   "animal/drifter_call.3.ogg"
+  ],
+  "gain": 0,
+  "loop": false,
+  "radius": 90,
+  "seconds": 4.524
+ },
+ "animal/drifter_gas": {
+  "bus": "World",
+  "files": [
+   "animal/drifter_gas.1.ogg",
+   "animal/drifter_gas.2.ogg"
+  ],
+  "gain": -2,
+  "loop": false,
+  "radius": 45,
+  "seconds": 3.077
+ },
+ "animal/drifter_hurt": {
+  "bus": "World",
+  "files": [
+   "animal/drifter_hurt.1.ogg",
+   "animal/drifter_hurt.2.ogg"
+  ],
+  "gain": 0,
+  "loop": false,
+  "radius": 70,
+  "seconds": 2.891
+ },
+ "animal/eel_bite": {
+  "bus": "World",
+  "files": [
+   "animal/eel_bite.1.ogg",
+   "animal/eel_bite.2.ogg",
+   "animal/eel_bite.3.ogg"
+  ],
+  "gain": 0,
+  "loop": false,
+  "radius": 5,
+  "seconds": 0.431
+ },
+ "animal/eel_hurt": {
+  "bus": "World",
+  "files": [
+   "animal/eel_hurt.1.ogg",
+   "animal/eel_hurt.2.ogg"
+  ],
+  "gain": -2,
+  "loop": false,
+  "radius": 5,
+  "seconds": 0.49
+ },
+ "animal/eel_threat": {
+  "bus": "World",
+  "files": [
+   "animal/eel_threat.1.ogg",
+   "animal/eel_threat.2.ogg"
+  ],
+  "gain": -3,
+  "loop": false,
+  "radius": 5,
+  "seconds": 1.575
+ },
+ "animal/giant_call": {
+  "bus": "Foot",
+  "files": [
+   "animal/giant_call.1.ogg",
+   "animal/giant_call.2.ogg"
+  ],
+  "gain": 4,
+  "loop": false,
+  "radius": 160,
+  "seconds": 9.849
+ },
+ "animal/giant_ice": {
+  "bus": "Foot",
+  "files": [
+   "animal/giant_ice.1.ogg",
+   "animal/giant_ice.2.ogg"
+  ],
+  "gain": 2,
+  "loop": false,
+  "radius": 70,
+  "seconds": 4.502
+ },
+ "animal/grazer_call": {
+  "bus": "World",
+  "files": [
+   "animal/grazer_call.1.ogg",
+   "animal/grazer_call.2.ogg",
+   "animal/grazer_call.3.ogg"
+  ],
+  "gain": 0,
+  "loop": false,
+  "radius": 22,
+  "seconds": 2.591
+ },
+ "animal/grazer_down": {
+  "bus": "World",
+  "files": [
+   "animal/grazer_down.1.ogg",
+   "animal/grazer_down.2.ogg"
+  ],
+  "gain": -4,
+  "loop": false,
+  "radius": 8,
+  "seconds": 0.708
+ },
+ "animal/grazer_hurt": {
+  "bus": "World",
+  "files": [
+   "animal/grazer_hurt.1.ogg",
+   "animal/grazer_hurt.2.ogg"
+  ],
+  "gain": -1,
+  "loop": false,
+  "radius": 12,
+  "seconds": 0.62
+ },
+ "animal/grazer_snort": {
+  "bus": "World",
+  "files": [
+   "animal/grazer_snort.1.ogg",
+   "animal/grazer_snort.2.ogg",
+   "animal/grazer_snort.3.ogg"
+  ],
+  "gain": -5,
+  "loop": false,
+  "radius": 8,
+  "seconds": 0.427
+ },
+ "animal/hunter_bite": {
+  "bus": "World",
+  "files": [
+   "animal/hunter_bite.1.ogg",
+   "animal/hunter_bite.2.ogg",
+   "animal/hunter_bite.3.ogg"
+  ],
+  "gain": -1,
+  "loop": false,
+  "radius": 5,
+  "seconds": 0.287
+ },
+ "animal/hunter_call": {
+  "bus": "World",
+  "files": [
+   "animal/hunter_call.1.ogg",
+   "animal/hunter_call.2.ogg",
+   "animal/hunter_call.3.ogg"
+  ],
+  "gain": -1,
+  "loop": false,
+  "radius": 24,
+  "seconds": 2.553
+ },
+ "animal/hunter_down": {
+  "bus": "World",
+  "files": [
+   "animal/hunter_down.1.ogg",
+   "animal/hunter_down.2.ogg"
+  ],
+  "gain": -5,
+  "loop": false,
+  "radius": 5,
+  "seconds": 0.365
+ },
+ "animal/hunter_growl": {
+  "bus": "World",
+  "files": [
+   "animal/hunter_growl.1.ogg",
+   "animal/hunter_growl.2.ogg",
+   "animal/hunter_growl.3.ogg"
+  ],
+  "gain": -2,
+  "loop": false,
+  "radius": 9,
+  "seconds": 1.659
+ },
+ "animal/hunter_hurt": {
+  "bus": "World",
+  "files": [
+   "animal/hunter_hurt.1.ogg",
+   "animal/hunter_hurt.2.ogg",
+   "animal/hunter_hurt.3.ogg"
+  ],
+  "gain": -3,
+  "loop": false,
+  "radius": 10,
+  "seconds": 0.4
+ }
+}
