@@ -110,7 +110,7 @@ impl Host {
             match event {
                 ServerEvent::Join { account, conn, name } => {
                     // Someone who dropped out has a body here still, and keeps their place.
-                    if !self.game.has(account) && self.game.people() >= self.players {
+                    if !self.game.has(account) && self.game.people() >= self.players && !self.game.free_a_place() {
                         self.net.refuse(account, RefuseReason::Full);
                         continue;
                     }

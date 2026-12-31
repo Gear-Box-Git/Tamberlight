@@ -68,6 +68,8 @@ const SECOND: u64 = TICK_HZ as u64;
 const SAVE_EVERY: u64 = 10 * SECOND;
 /// Someone who drops out keeps their body and place this long.
 const LINGER: u64 = 5 * 60 * SECOND;
+/// On a full server, only this long.
+const BACK_SOON: u64 = 60 * SECOND;
 /// Someone who leaves on purpose keeps them only this long.
 const GOODBYE: u64 = 5 * SECOND;
 const HEAR: f64 = 40.0;
@@ -108,10 +110,10 @@ const JOB_CALLS: usize = 12;
 /// Where someone starts the first time they join.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Start {
-    /// In the flat beside their ship's hangar. The default once the client on main can walk.
+    /// In the flat beside their ship's hangar.
+    #[default]
     Flat,
     /// At the controls of their ship.
-    #[default]
     Seat,
     /// On the land this many metres east and south of the middle of Vantry, for trying things out there.
     /// Their ship stays at Corrin.
@@ -785,6 +787,15 @@ impl<S: Storage> Game<S> {
     pub fn people(&self) -> usize {
         self.people.len()
     }
+    /// Gives the place of whoever dropped out longest ago to someone new. False if everyone is here
+    /// or may still be on their way back.
+    pub fn free_a_place(&mut self) -> bool {
+        let sure = Tick(self.tick.0 + LINGER - BACK_SOON);
+        let gone = self.people.values_mut().filter(|p| p.gone.is_some_and(|until| until < sure));
+        let Some(p) = gone.min_by_key(|p| p.gone.map(|t| t.0)) else { return false };
+        p.gone = Some(Tick(0)); // saved and removed by the next step
+        true
+    }
     pub fn has(&self, who: AccountId) -> bool {
         self.people.contains_key(&who)
     }
@@ -1203,7 +1214,8 @@ impl<S: Storage> Game<S> {
         let id = p.id;
         let seat = p.seat.clone().ok_or(Refusal::Invalid)?;
         let mut foot = p.foot;
-        if !tl_sim::leave_seat(&mut foot, &self.around(), p.back) {
+        // Shut in, by a crate say: out by another seat.
+        if !tl_sim::leave_seat(&mut foot, &self.around(), p.back) && !bring_in(&mut foot, seat.ship, &self.around()) {
             return Err(Refusal::NoSpace);
         }
         let p = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
@@ -1664,7 +1676,7 @@ impl<S: Storage> Game<S> {
                 }
             }
             let people: Vec<DVec3> = self.people.values().filter_map(|p| self.aboard(&p.pose(), id, s)).collect();
-            told.extend(doors.step(cabin, TICK_DT, |b| people.iter().any(|p| person_in_way(b, *p))));
+            told.extend(doors.step(cabin, TICK_DT, |b| people.iter().any(|p| person_in_way(b, *p)) || self.crate_in_way(FrameId::Interior(id), |c| c, b)));
             self.ships.get_mut(&id).expect("just seen").doors = doors;
             self.tell_ship_doors(id, told);
         }
@@ -1754,7 +1766,19 @@ impl<S: Storage> Game<S> {
 
     fn in_way(&self, built: &Built, b: &Block, people: &[DVec3]) -> bool {
         people.iter().any(|p| person_in_way(b, *p))
+            || self.crate_in_way(built.pose.frame, |c| built.pose.rot.inverse() * (c - built.pose.pos), b)
             || self.ships.values().any(|s| ship_in_way(&self.world, built, b, &s.state.pose, &self.specs[&s.model], self.tick))
+    }
+
+    /// Whether a crate lies where a door is about to be. `local` turns the crate's frame into the door's.
+    fn crate_in_way(&self, frame: FrameId, local: impl Fn(DVec3) -> DVec3, door: &Block) -> bool {
+        self.work.solid().filter(|(f, _)| *f == frame).any(|(_, c)| {
+            let at = local(c.at);
+            match door.nearest(at) {
+                Nearest::Outside(p) => p.distance(at) < c.half.x * 0.9,
+                Nearest::Inside { .. } => true,
+            }
+        })
     }
 
     /// Doors are not saved and load shut. Any that would shut on a ship load open, and so does the
@@ -2025,6 +2049,9 @@ impl<S: Storage> Game<S> {
         }
         self.step_combat();
         self.let_out();
+        if tick.0.is_multiple_of(5) {
+            self.clear_landings();
+        }
         if tick.0.is_multiple_of(SECOND) {
             for i in 0..self.stations.len() {
                 for (item, line) in self.stations[i].tower.update(self.now) {
