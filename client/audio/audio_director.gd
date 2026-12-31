@@ -35,6 +35,8 @@ const SHIPS := 6
 const SHIP_EARSHOT := 8000.0
 ## This near the middle of the ship the player is in, a sound belongs to her. Half the longest one and a little.
 const DECK := 160.0
+## Every player with a place belongs to this group, so that Guard can look after it.
+const PLACED := &"placed_sounds"
 
 static var current: AudioDirector
 
@@ -76,6 +78,8 @@ var _music: AudioStreamPlayer
 var _breath: LoopLayer
 var _effort := 0.0
 var _alarm := 0.0
+## Since when nothing at all has come out, though something should, in ms. -1 while all is well.
+var _dead := -1
 
 
 func _enter_tree() -> void:
@@ -99,6 +103,7 @@ func _ready() -> void:
 		add_child(part)
 		parts.append(part)
 	add_child(Deck.new())
+	add_child(Guard.new())
 	listen_to(get_node_or_null("/root/Game"))
 	# The interface comes first, and found no buses to set the player's volumes on.
 	var ui: Variant = get_parent().get("ui") if get_parent() else null
@@ -198,7 +203,7 @@ func play_at(id: String, at: Vector3, extra_db := 0.0, pitch_spread := 0.04, own
 	var unit := maxf(item["radius"], 1.0)
 	var ear := get_viewport().get_camera_3d()
 	var away := ear.global_position.distance_to(at) / unit if ear else 1.0
-	if away > REACH:
+	if not at.is_finite() or away > REACH:
 		return
 	var worth: float = item["gain"] + extra_db - linear_to_db(maxf(away, 1.0)) + (OWN if own else 0.0)
 	var p: AudioStreamPlayer3D = _take(_placed, id, worth)
@@ -310,6 +315,27 @@ func _process(dt: float) -> void:
 				_fade(p, dt)
 	_alarm = maxf(_alarm - dt, 0.0)
 	_shape_buses(dt)
+	_stay_alive()
+
+
+## Something that is no number may still get into the mix. It then stays in the effects for ever, and nothing in
+## the game is heard again. The background is never quite silent, so total silence means that, and new effects end it.
+func _stay_alive() -> void:
+	var due: bool = _bed != "" and _beds.has(_bed) and _beds[_bed].player.playing and _beds[_bed].level > 0.1
+	var peak := AudioServer.get_bus_peak_volume_left_db(AudioServer.get_bus_index("Around"), 0)
+	if peak > -190.0 or not (due or ships.has(aboard)):
+		_dead = -1
+	elif _dead < 0:
+		_dead = Time.get_ticks_msec()
+	if _dead < 0 or Time.get_ticks_msec() - _dead < 2000:
+		return
+	_dead = -1
+	push_warning("the sound had died and was started again")
+	for i in AudioServer.bus_count:
+		for n in AudioServer.get_bus_effect_count(i):
+			var effect := AudioServer.get_bus_effect(i, n)
+			AudioServer.remove_bus_effect(i, n)
+			AudioServer.add_bus_effect(i, effect, n)
 
 
 ## For what was left behind while it still sounded.
@@ -325,6 +351,28 @@ class Deck:
 	extends Node
 	func _init() -> void: process_priority = -50
 	func _process(_dt: float) -> void: (get_parent() as AudioDirector)._carry_along()
+
+
+## Runs after everything has moved. One player, or the camera, at a place that is no number would silence the
+## whole game for good, so the player stops and the ears stay where they last were.
+class Guard:
+	extends Node
+	var ears := AudioListener3D.new()
+	func _init() -> void:
+		process_priority = 1000
+		add_child(ears)
+	func _process(_dt: float) -> void:
+		for p: AudioStreamPlayer3D in get_tree().get_nodes_in_group(PLACED):
+			if p.playing and not p.global_transform.is_finite():
+				p.stop()
+		var camera := get_viewport().get_camera_3d()
+		if camera == null or camera.global_transform.is_finite():
+			if camera:
+				ears.global_transform = camera.global_transform
+			if ears.is_current():
+				ears.clear_current()
+		elif not ears.is_current():
+			ears.make_current()
 
 
 func _carry_along() -> void:
@@ -513,6 +561,7 @@ func _take(pool: Array, id: String, worth: float) -> Node:
 		else:
 			spare = AudioStreamPlayer3D.new()
 			(spare as AudioStreamPlayer3D).attenuation_filter_cutoff_hz = 9000.0
+			spare.add_to_group(PLACED)
 			add_child(spare)
 		pool.append(spare)
 	return spare if spare else least if least_worth < worth else null
