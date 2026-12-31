@@ -117,7 +117,8 @@ def short_cut(p):
             e = ry(q * STEP / 4)
             c = CUT_W / 2 + 0.15
             m.collide((0.4, top, L - c), e @ np.array([x + s * 0.35, 0, 0]) * [1, 0, 0] + [0, top / 2, -q * (L + c) / 2], e)
-        m.collide((0.4, top - CUT_H, 2 * L), (x + s * 0.6, (top + CUT_H) / 2, 0))
+        if top > CUT_H:
+            m.collide((0.4, top - CUT_H, 2 * L), (x + s * 0.6, (top + CUT_H) / 2, 0))
     p.own_mesh("short_cut", Mesh().merge(m, rot=ry(deg)))
 
 
