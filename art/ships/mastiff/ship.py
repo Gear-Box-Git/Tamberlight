@@ -303,12 +303,12 @@ def outside(ship, pl, sheet):
 
     # turrets
     out.join(O.wedge((-1.5, -3.6), (1.5, -.4), 2.8, 3.34, O.DGREY, .5, .22))
-    O.turret(ship, "top", (0, -2.0, 3.38), 2.3, (-.6, .6), 2.0, h=.86)
+    O.turret(ship, "top", (0, -2.0, 3.38), 2.3, (-.6, .6), 2.0, h=.86, points=("top turret left", "top turret right"))
     out.join(O.wedge((-1.2, -3.3), (1.2, -.7), -2.95, -3.32, O.DARK, .45, .15))
-    O.turret(ship, "belly", (0, -2.0, -3.36), 1.8, (0,), 1.9, down=True, h=.72)
+    O.turret(ship, "belly", (0, -2.0, -3.36), 1.8, (0,), 1.9, down=True, h=.72, points=("belly turret",))
     out.join(O.wedge((-1.2, -11.2), (1.2, -8.8), 2.7, 3.22, O.DGREY, .4, .18))
-    O.turret(ship, "rear", (0, -10.0, 3.26), 1.8, (0,), 1.9, h=.74, facing=180)
-    O.turret(ship, "guard", (0, -14.0, 2.80), .85, (0,), .75, facing=180)
+    O.turret(ship, "rear", (0, -10.0, 3.26), 1.8, (0,), 1.9, h=.74, facing=180, points=("rear turret",))
+    O.turret(ship, "guard", (0, -14.0, 2.80), .85, (0,), .75, facing=180, points=("tail guard",), low=-19)
 
     # missile rack, half sunk in the belly behind the ramp
     out.join(O.wedge((-1.55, 1.4), (1.55, 5.2), -2.9, -3.12, O.DGREY, .3, .08))

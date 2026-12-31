@@ -16,6 +16,8 @@ var tilting: Array[Node3D] = []
 var out := 1.0
 ## Where the gun should point, in ship coordinates. Zero: fold away.
 var want := Vector3.ZERO
+## The same for each hardpoint that shares this turret.
+var wants: Dictionary[StringName, Vector3] = {}
 
 var _turn := 0.0
 var _tilt := 0.0
@@ -32,15 +34,32 @@ func angles(way: Vector3) -> Vector2:
 	return Vector2(turn, clampf(asin(clampf(way.dot(up), -1.0, 1.0)), data.low, data.high))
 
 
+## Point one of its guns, or with zero let go of it. Guns on one turret point the same way: the last word counts.
+func set_want(gun: StringName, way: Vector3) -> void:
+	wants[gun] = way
+	want = way
+	for other: Vector3 in wants.values():
+		if want == Vector3.ZERO:
+			want = other
+
+
 ## Where the gun points now, in ship coordinates.
 func aim() -> Vector3:
 	return _basis() * data.rest
 
 
-## Mouth of the barrel, -Z the way it fires, in ship coordinates.
-func muzzle() -> Transform3D:
+## Mouth of one gun's barrel, -Z the way it fires, in ship coordinates.
+func muzzle(gun: StringName) -> Transform3D:
 	var way := aim()
-	return Transform3D(Basis.looking_at(way, Vector3.UP if absf(way.y) < 0.99 else Vector3.FORWARD), data.pivot + way * data.muzzle)
+	var at: Vector3 = data.pivot + Basis(data.up, _turn) * (data.arm + beside(gun)) + way * data.muzzle
+	return Transform3D(Basis.looking_at(way, Vector3.UP if absf(way.y) < 0.99 else Vector3.FORWARD), at)
+
+
+func beside(gun: StringName) -> Vector3:
+	for g: Dictionary in data.guns:
+		if g.name == gun:
+			return g.at
+	return Vector3.ZERO
 
 
 func folded() -> bool:
