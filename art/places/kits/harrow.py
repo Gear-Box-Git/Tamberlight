@@ -217,7 +217,7 @@ def hw_wall_door(m):
         z = s * (T / 2 + 0.02)
         for sx in (-1, 1):
             m.box("yellow", (0.12, 2.42, 0.1), (sx * 0.76, 1.21, z), bevel=0.02, color=YEL)
-            m.prism("yellow", [(sx * 0.7, 0), (sx * 0.7, -0.22), (sx * 0.62, -0.06), (sx * 0.48, 0)], 0.08, (0, 2.3, z - 0.04), rx(-90) @ rx(180), color=YEL)
+            m.prism("yellow", [(sx * 0.7, 0), (sx * 0.7, -0.22), (sx * 0.62, -0.06), (sx * 0.48, 0)], 0.08, (0, 2.3, z + 0.04), rx(-90), color=YEL)
         m.box("yellow", (1.64, 0.12, 0.1), (0, 2.36, z), bevel=0.02, color=YEL)
         m.box("steel_dark", (0.16, 0.24, 0.06), (1.05, 1.25, z + s * 0.02), bevel=0.01)
         m.box("lamp_green", (0.05, 0.05, 0.01), (1.05, 1.3, z + s * 0.055), bevel=0)
@@ -370,7 +370,7 @@ def hx_rail_4(m):
     for y in (0.55, 1.1):
         m.rod("yellow", (-2, y, 0), (2, y, 0), 0.028, seg=6, color=YEL)
     m.box("yellow", (4, 0.13, 0.015), (0, 0.075, 0), bevel=0, color=OLD)
-    m.collide((4, 1.1, 0.1), (0, 0.55, 0))
+    m.collide((4, 1.1, 0.26), (0, 0.55, 0))
 
 
 @piece()
@@ -402,6 +402,8 @@ def stair(m, rise, run):
     q = rx(math.degrees(math.atan2(rise, run)))
     for s in (-1, 1):
         m.collide((0.26, 1.0, np.linalg.norm(d)), (s * 0.91, rise / 2 + 0.55, -run / 2), q)
+        for y, z in ((0.6, -0.05), (rise + 0.6, 0.1 - run)):  # square ends, so nobody walks up onto the rail
+            m.collide((0.26, 1.2, 0.8), (s * 0.91, y, z))
 
 
 stair(KIT.add("hw_stair_1", Mesh()), 1.2, 1.8)
@@ -708,7 +710,7 @@ def hx_cabin(m):
 @piece()
 def hx_skip(m):
     """Ore skip full of broken rock."""
-    m.prism("rust", [(-1.7, 0), (1.7, 0), (2.1, 1.5), (-2.1, 1.5)], 1.9, (0, 0.25, 0.95), rx(-90) @ rx(180), color=0.9)
+    m.prism("rust", [(-1.7, 0), (1.7, 0), (2.1, 1.5), (-2.1, 1.5)], 1.9, (0, 0.25, 0.95), rx(-90), color=0.9)
     m.box("yellow", (4.3, 0.14, 2.05), (0, 1.75, 0), color=YEL)
     g = np.random.default_rng(6)
     for _ in range(26):
@@ -932,3 +934,248 @@ def hp_fuel_pump(m):
     valve(m, (-0.2, 0.75, 0.5), 0.16)
     m.tube("rubber", smooth_path([(0.5, 1.4, 0), (0.8, 1.3, 0.1), (0.85, 0.6, 0.2), (0.7, 0.24, 0.4), (0.3, 0.2, 0.5)]), 0.06, seg=8)
     m.collide((1.6, 2.05, 1.1), (0, 1.02, 0))
+
+
+@piece(far=200)
+def hp_ore_cart(m):
+    """Mine cart on rail wheels, 1.9 m along X, heaped with ore."""
+    m.prism("rust", [(-0.75, 0), (0.75, 0), (0.95, 0.8), (-0.95, 0.8)], 1.0, (0, 0.38, 0.5), rx(-90), color=0.8)
+    m.box("yellow", (2.0, 0.08, 1.1), (0, 1.17, 0), color=YEL)
+    m.box("steel_dark", (1.7, 0.12, 0.7), (0, 0.32, 0), bevel=0)
+    for x in (-0.55, 0.55):
+        for z in (-0.42, 0.42):
+            m.rod("steel_dark", (x, 0.18, z - 0.04), (x, 0.18, z + 0.04), 0.18, seg=12, caps=True)
+    g = np.random.default_rng(8)
+    for i in range(14):
+        r = 0.18 + 0.25 * g.random()
+        m.box("glow_hot" if i == 3 else "concrete", (r, r, r), ((g.random() - 0.5) * 1.5, 1.17 + 0.12 * g.random(), (g.random() - 0.5) * 0.7),
+              rx(90 * g.random()) @ rz(90 * g.random()), bevel=0.05, color=0.4)
+    m.collide((2.0, 1.3, 1.1), (0, 0.65, 0))
+
+
+@piece(far=250)
+def hx_plates(m):
+    """Stack of hull plates cut from a ship, 3.4 x 2.2 m."""
+    g = np.random.default_rng(14)
+    for x in (-1.2, 1.2):
+        m.box("timber", (0.2, 0.16, 2.2), (x, 0.08, 0), bevel=0.01)
+    for i in range(9):
+        c = ("white_panel", "rust", "wall_panel_dark", "yellow", "orange_panel", "steel_dark")[g.integers(6)]
+        m.box(c, (2.8 + 0.7 * g.random(), 0.07, 1.8 + 0.5 * g.random()), (0.2 * g.random(), 0.2 + 0.085 * i, 0.15 * g.random()), ry(8 * (g.random() - 0.5)),
+              bevel=0, color=0.75)
+    m.collide((3.4, 0.95, 2.2), (0, 0.475, 0))
+
+
+@piece()
+def hx_rack(m):
+    """Warehouse rack 8 m long, 1.5 m deep and 6 m high, loaded with crates and bars."""
+    g = np.random.default_rng(23)
+    for x in (-4, -1.33, 1.33, 4):
+        for z in (-0.7, 0.7):
+            m.box("blue_grey", (0.1, 6, 0.1), (x, 3, z), bevel=0)
+        for y in (0.6, 2.4, 4.2):
+            m.beam("blue_grey", (x, y, -0.7), (x, y + 1.4, 0.7), 0.05)
+    for y in (0.15, 2.1, 4.05):
+        for z in (-0.7, 0.7):
+            m.box("yellow", (8, 0.14, 0.06), (0, y, z), bevel=0, color=YEL)
+        m.box("grating", (8, 0.02, 1.4), (0, y + 0.08, 0), bevel=0)
+        for i in range(6):
+            if g.random() < 0.18:
+                continue
+            c = ("orange", "white", "green", "teal", "rust", "timber")[g.integers(6)]
+            h = 0.7 + 0.8 * g.random()
+            x = -3.35 + 1.34 * i
+            m.box(c, (1.1, h, 1.2), (x, y + 0.1 + h / 2, 0), bevel=0.03, color=0.75)
+            for z in (-0.61, 0.61):
+                m.box("paint_white", (0.3, 0.2, 0.01), (x + 0.2, y + 0.1 + h * 0.6, z), bevel=0)
+                m.box("steel_dark", (1.12, 0.06, 0.02), (x, y + 0.1 + h * 0.3, z), bevel=0)
+    m.collide((8.1, 6, 1.5), (0, 3, 0))
+
+
+@piece()
+def hx_tunnel_set(m):
+    """Yellow steel support for a mine tunnel 5 m wide and 4 m high, running along X."""
+    for z in (-2.35, 2.35):
+        m.box("yellow", (0.2, 3.6, 0.2), (0, 1.8, z), bevel=0.01, color=OLD)
+        m.beam("yellow", (0, 2.7, z), (0, 3.5, z * 0.62), 0.14, color=OLD)
+        m.box("steel_dark", (0.5, 0.06, 0.4), (0, 0.03, z), bevel=0)
+    m.box("yellow", (0.22, 0.24, 5.0), (0, 3.6, 0), bevel=0.01, color=OLD)
+    caged_lamp(m, (0, 3.48, 0))
+
+
+stair(KIT.add("hw_stair_3", Mesh()), 3.0, 4.2)
+
+ROOF_R = 4.6
+
+
+@piece()
+def hx_turbine(m):
+    """Three-blade wind turbine, 22 m to the hub, facing +Z. For Oru, where the wind never stops."""
+    m.lathe("wall_panel", [(0.75, 0), (0.42, 22)], seg=14, color=0.85)
+    m.cyl("concrete", 1.8, 0.5, seg=14)
+    m.box("wall_panel", (1.0, 1.1, 2.6), (0, 22.4, -0.2), bevel=0.15, color=0.85)
+    m.sphere("steel_dark", 0.5, (0, 22.4, 1.4), seg=12, rings=8)
+    for i in range(3):
+        q = rz(120 * i + 17)
+        for a, b, w in ((0.4, 3.5, 0.9), (3.4, 7, 0.75), (6.9, 10.5, 0.45)):
+            m.box("wall_panel", (w, b - a, 0.1), q @ np.array([0, (a + b) / 2, 0]) + [0, 22.4, 1.45], q @ ry(14), bevel=0.03, color=0.8)
+        m.box("yellow", (0.4, 0.6, 0.12), q @ np.array([0, 10.2, 0]) + [0, 22.4, 1.45], q @ ry(14), bevel=0, color=YEL)
+    m.sphere("lamp_red", 0.14, (0, 23.1, -1), seg=8, rings=4)
+    m.collide((1.3, 22, 1.3), (0, 11, 0))
+
+
+@piece()
+def hw_vault_4(m):
+    """Storm vault, 4 m along X: a round steel roof 9 m across on the floor line, ribbed inside and out."""
+    turn = rz(-90)  # spin axis onto +X
+    t = np.radians(np.linspace(0, 180, 25))
+    arc = lambda r: np.column_stack([0 * t, r * np.sin(t), r * np.cos(t)])
+    for r, mat, side in ((ROOF_R - 0.1, "wall_panel_dark", -1), (ROOF_R, "plate_rust", 1)):
+        m.sheet(mat, lambda u, v, r=r: ((u - 0.5) * 4, r * math.sin(math.pi * v), r * math.cos(math.pi * v)), 1, 24, color=0.75)
+    for x in (-1.9, 0, 1.9):
+        m.tube("yellow", arc(ROOF_R - 0.16) + [x, 0, 0], 0.09, seg=6, caps=False, color=YEL)
+        m.tube("steel_dark", arc(ROOF_R + 0.04) + [x, 0, 0], 0.08, seg=5, caps=False)
+    for s in (-1, 1):
+        m.collide((4, 3.0, 0.5), (0, 1.5, s * 4.45))
+        m.collide((4, 0.3, 2.9), (0, 3.65, s * 2.6), rx(s * 38))
+    m.collide((4, 0.3, 3.0), (0, 4.6, 0))
+
+
+# ---------------------------------------------------------------- putting rooms and yards together
+SIDES = {"n": (0, -1), "s": (0, 1), "w": (-1, 0), "e": (1, 0)}
+INWARD = {"n": 0, "s": 180, "w": 90, "e": -90}  # yaw that turns a wall's front into the cell
+
+
+def rooms(p, plan, x0, z0, y, openings, floors, lamps=None):
+    """Builds rooms from a plan: one letter per 4 m cell, "." for outside, "C" for corridors.
+
+    Rows run north to south from (x0, z0), the north-west corner. `openings` maps (column, row, side) to a piece, or
+    to (piece, door name); the piece "none" leaves the side open. `floors` maps a letter to a floor piece. `lamps` is a light energy for every other cell.
+    Returns the trim, for the caller to add signs and roof gear to before own_mesh().
+    """
+    room = lambda i, j: plan[j][i] if 0 <= j < len(plan) and 0 <= i < len(plan[0]) and plan[j][i] != "." else None
+    posts, trim, top = set(), Mesh(), y + 4
+    for j in range(len(plan)):
+        for i in range(len(plan[0])):
+            r = room(i, j)
+            if not r:
+                continue
+            x, z = x0 + 2 + 4 * i, z0 + 2 + 4 * j
+            p.put(floors.get(r, "hw_floor_grate"), (x, y, z))
+            p.put("hw_ceiling_duct" if r == "C" else "hw_ceiling", (x, top, z))
+            p.put("hw_roof", (x, top + 0.45, z))
+            if lamps and (i + j) % 2 == 0:
+                p.light((x, top - 0.65, z), "#FFC98A", lamps, 8.5, far=45)
+            for s, (di, dj) in SIDES.items():
+                o = room(i + di, j + dj)
+                if o == r or (o and r != "C" and (o == "C" or s in "ne")):
+                    continue  # same room, or the neighbour builds this wall
+                at = (x + 2 * di, y, z + 2 * dj)
+                yaw = INWARD[s]
+                spec = openings.get((i, j, s))
+                name, door = spec if isinstance(spec, tuple) else (spec, None)
+                if not name:
+                    name = {"n": "hw_wall_pipes", "s": "hw_wall_gear"}.get(s, "hw_wall") if r == "C" else "hw_wall_grey" if r in "BM" else "hw_wall"
+                if name != "none":
+                    p.put(name, at, yaw)
+                if door:
+                    along = (1.45, 0, 0) if dj else (0, 0, 1.45)
+                    p.moving(door, "door", KIT.pieces["hw_door_leaf"], at, along, 0.9, yaw=yaw, radius=2.2)
+                for q in (-2, 2):
+                    posts.add((x + 2 * di + q * abs(dj), z + 2 * dj + q * abs(di)))
+                if not o:
+                    p.put("hw_skirt", at, yaw + 180)
+                    size = (4.36, 0.62, 0.36) if dj else (0.36, 0.62, 4.36)
+                    trim.box("yellow", size, (at[0], top + 0.25, at[2]), bevel=0.03, color=OLD)
+    for x, z in sorted(posts):
+        p.put("hw_post", (x, y, z))
+    return trim
+
+
+def rail(p, x0, x1, z0, z1, y, skip=()):
+    """Rail along a straight edge; `skip` holds (from, to) gaps measured along it."""
+    n = math.hypot(x1 - x0, z1 - z0)
+    d = np.array([(x1 - x0) / n, 0, (z1 - z0) / n])
+    cuts, at = [], 0.0
+    for a, b in sorted(skip):
+        cuts.append((at, a))
+        at = b
+    cuts.append((at, n))
+    for a, b in cuts:
+        k = max(1, round((b - a) / 4))
+        for i in range(k if b - a > 0.05 else 0):
+            c = a + (b - a) * (i + 0.5) / k
+            p.put("hx_rail_4", np.array([x0, y, z0]) + d * c, yaw=math.degrees(math.atan2(-d[2], d[0])), scale=((b - a) / k / 4, 1, 1))
+
+
+# What bare ground looks like on each moon: material and tint
+GROUND = {"hale": ("concrete", 0.36), "oru": ("cliff", (0.8, 0.72, 0.62)), "sill": ("paint_white", (0.55, 0.66, 0.78))}
+
+
+def ground(p, moon, w, d, at=(0, 0), hole=None, seed=2, rough=1.0):
+    """Flat yard w x d m centred on `at`, top at y=0, and rough ground round it for pictures only.
+    `hole` is (x0, x1, z0, z1) left open for a shaft."""
+    mat, tint = GROUND[moon]
+    cx, cz = at
+    x0, x1, z0, z1 = cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2
+    parts = [(x0, x1, z0, z1)]
+    if hole:
+        a, b, c, e = hole
+        parts = [(x0, a, z0, z1), (b, x1, z0, z1), (a, b, z0, c), (a, b, e, z1)]
+    m = Mesh()
+    for a, b, c, e in parts:
+        m.slab(mat, a, b, -0.6, 0.0, c, e, bevel=0, color=tint, skip="-y")
+        p.collide((b - a, 1.0, e - c), ((a + b) / 2, -0.5, (c + e) / 2))
+    p.own_mesh("yard", m, solid=False)
+    g = np.random.default_rng(seed)
+    k = [(g.normal(size=2) * s, g.random() * 6, a * rough) for s, a in ((0.02, 5), (0.03, 3.5), (0.06, 1.4), (0.09, 0.9), (0.2, 0.35)) for _ in range(3)]
+
+    def f(u, v):
+        x, z = cx + 480 * (u - 0.5), cz + 480 * (v - 0.5)
+        out = max(abs(x - cx) - w / 2 + 6, abs(z - cz) - d / 2 + 6, 0)
+        return x, min(out / 60, 1) * (sum(a * math.sin(q[0] * x + q[1] * z + t) for q, t, a in k) - 4 * rough) - 0.12, z
+    s = Mesh()
+    s.sheet(mat, f, 80, 80, color=tint, both=False)
+    P, N, U, C, I = s.parts[mat][0]
+    if hole:  # drop the triangles over the shaft
+        q = P.reshape(-1, 3)[I].mean(1)
+        I = I[~((np.abs(q[:, 0] - (hole[0] + hole[1]) / 2) < 9) & (np.abs(q[:, 2] - (hole[2] + hole[3]) / 2) < 9))]
+    s.parts[mat][0] = (P, N * np.sign(np.median(N.reshape(-1, 3)[:, 1])), U, C, I)
+    p.own_mesh("ground", s, group="standin_terrain", solid=False)
+
+
+def landing(p, cx, cz, w=44.0, d=40.0, n=1, y=0.25, spawns=True):
+    """Landing pad with edge lamps and a number. People arrive on the north edge."""
+    m = Mesh()
+    m.slab("pad_slab", cx - w / 2, cx + w / 2, y - 0.6, y, cz - d / 2, cz + d / 2, bevel=0, solid=True)
+    for s in (-1, 1):
+        m.box("yellow", (w - 1.4, 0.006, 0.3), (cx, y + 0.006, cz + s * (d / 2 - 0.7)), bevel=0, color=YEL)
+        m.box("yellow", (0.3, 0.006, d - 1.4), (cx + s * (w / 2 - 0.7), y + 0.006, cz), bevel=0, color=YEL)
+        for i in range(7):
+            m.cyl("lamp_amber", 0.1, 0.05, (cx + (i / 6 - 0.5) * (w - 0.7), y, cz + s * (d / 2 - 0.35)), seg=8)
+            m.cyl("lamp_amber", 0.1, 0.05, (cx + s * (w / 2 - 0.35), y, cz + (i / 6 - 0.5) * (d - 0.7)), seg=8)
+    r = min(w, d) * 0.36
+    m.lathe("paint_white", [(r + 0.35, y + 0.012), (r, y + 0.012)], (cx, 0, cz), seg=64)
+    m.text("paint_white", str(n), r * 0.35, (cx, y + 0.01, cz + r * 0.18), rx(-90), depth=0.006)
+    p.own_mesh(f"pad_{n}_deck", m)
+    p.volume(f"pad_{n}", "pad", (cx, 15, cz), (w, 30, d))
+    p.spawn(f"pad_{n}", (cx, y, cz), 0)
+
+
+def arrive(p, x, z, yaw=0.0, n=4):
+    """Where people appear: four spots in a row along X. Call it before landing() so the first spawn is on foot."""
+    for i in range(n):
+        p.spawn(f"arrive_{i + 1}", (x + 1.5 * i, 0, z), yaw)
+
+
+def scatter(p, names, spots, seed=1, scale=(1, 1), tint=(1, 1)):
+    """Props at (x, z) spots, each turned and picked at random."""
+    g = np.random.default_rng(seed)
+    for x, z in spots:
+        p.put(names[g.integers(len(names))], (x, 0, z), 360 * g.random(), scale[0] + (scale[1] - scale[0]) * g.random(), tint=tint[0] + (tint[1] - tint[0]) * g.random())
+
+
+def mast_light(p, x, z, look, base=0.0, energy=26.0):
+    """Floodlight mast with its real light, turned to `look` (x, z)."""
+    p.put("hx_mast", (x, base, z), math.degrees(math.atan2(look[0] - x, look[1] - z)))
+    p.light((x, base + 13, z), "#E8EEFF", energy, 50, spot=48, aim=(look[0] - x, -13, look[1] - z), shadow=True, far=500)
