@@ -88,6 +88,13 @@ fn read(text: &str) -> Result<SystemData, String> {
     options.from_str(text).map_err(|e| e.to_string())
 }
 
+/// Body, latitude and longitude of everything built on a moon.
+pub(crate) fn settled() -> Vec<(u16, f64, f64)> {
+    let texts = [include_str!("../../../data/world/system.ron"), include_str!("../../../data/world/sites.ron")];
+    let bodies = texts.into_iter().flat_map(|t| read(t).expect("built-in world data is valid").bodies);
+    bodies.filter_map(|b| if let Place::Ground { body, lat, lon, .. } = b.place { Some((body, lat, lon)) } else { None }).collect()
+}
+
 impl Default for World {
     fn default() -> Self {
         Self::tamber()
