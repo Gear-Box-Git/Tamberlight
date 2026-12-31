@@ -368,3 +368,9 @@ func test_a_burn_that_leaves_too_little_fuel_warns() -> void:
 	same(rows[-1], ["todo", "Only 20% left on arrival, too little to land. Fill the tank first", "danger"], "before it is lit")
 	s.burn["enough_to_land"] = true
 	same(UiTripPanel.content(s)["rows"].size(), 1, "and only then")
+	s.burn = {}
+	s.wick = UiDemo.wick()
+	var before: int = UiTripPanel.content(s)["rows"].size()
+	s.wick.merge({"fuel_after": 0.1, "enough_to_land": false})
+	rows = UiTripPanel.content(s)["rows"]
+	same([rows.size(), rows.any(func(r: Array) -> bool: return r[1].begins_with("Only 10% left on arrival"))], [before + 1, true], "a crossing too")
