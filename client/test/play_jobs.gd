@@ -28,6 +28,9 @@ var _whole := true # the way last found goes all the way
 var _fights := false # this job is one of those
 var _asked := 0 # people named so far who had nothing to do with it
 var _path_to := Vector3.INF
+var _seen := Vector3.ZERO # where the last thing steered for was, when, and how fast it came nearer
+var _seen_at := 0.0
+var _closing := 0.0
 
 
 func run(from: Node, words: PackedStringArray) -> bool:
@@ -106,7 +109,8 @@ func _step(goal: String, step: String) -> void:
 		var now_at := "%s %s" % [_job()["now"], Game.local_state()["person"]["carrying"]]
 		if now_at != so_far:
 			so_far = now_at
-			end = Time.get_ticks_msec() + PATIENCE * (1000.0 if Game.local_state()["person"]["carrying"] == null else 2500.0)
+			# Convoys take their time, and so do heavy crates.
+			end = Time.get_ticks_msec() + PATIENCE * 1000.0 * (5.0 if _fights else 1.0 if Game.local_state()["person"]["carrying"] == null else 2.5)
 		if OS.has_environment("PLAY_JOBS_TALK") and Time.get_ticks_msec() > said:
 			said = Time.get_ticks_msec() + 5000.0
 			print("        %s: %s" % [_job()["now"], _where()])
@@ -156,7 +160,7 @@ func _on_foot(here: Callable) -> void:
 	var m: Dictionary = next[mini(_asked, next.size() - 1)]
 	var before: String = _job()["now"]
 	var spot: Vector3 = m["aim"]
-	var reach: float = minf(m["radius"] * 0.6, 2.4) if m["tool"] != null else 0.6
+	var reach: float = minf(m["radius"] * 0.75, 3.0) if m["tool"] != null else 0.6
 	if _flat(spot).length() > reach:
 		_walk(spot, reach)
 		await _wait(0.05)
@@ -661,6 +665,10 @@ func _fly(here: Callable) -> void:
 			to = next[0]["position"]
 		elif not me["markers"].is_empty():
 			to = me["markers"][0]["position"]
+			# The marker of a ship moves once a second. The sights show where she is now.
+			for c: Dictionary in boot.ui.state.combat.get("contacts", []):
+				if c["name"] == me["markers"][0]["name"]:
+					to = c["position"]
 		else:
 			return
 		# Over the hills, and down once it is near.
@@ -682,11 +690,38 @@ func _steer(ship: Transform3D, to: Vector3, stay: bool) -> void:
 	_hold(KEY_J, way.x < -0.04 or way.z > 0.0 and way.x < 0.0)
 	_hold(KEY_K, way.y > 0.04)
 	_hold(KEY_I, way.y < -0.04)
-	var speed: float = Game.local_state()["ship"].get("speed", 0.0)
-	var most := clampf(d * 0.25, 15.0, 120.0) if not stay else clampf((d - 20.0) * 0.2, 0.0, 120.0)
+	# How fast it comes nearer along the nose. Both may move, so the speedometer alone does not tell.
+	var closing := _coming(ship, to)
 	var ahead: bool = way.z < -0.95
-	_hold(KEY_W, ahead and speed < most)
-	_hold(KEY_S, speed > most * 1.3 and ahead)
+	if not stay:
+		var most := clampf(d * 0.25, 15.0, 120.0)
+		_hold(KEY_W, ahead and closing < most)
+		_hold(KEY_S, ahead and closing > most * 1.3)
+		return
+	var gap := d - (90.0 if _fights else 20.0)
+	var want := clampf(sqrt(maxf(gap, 0.0) * 8.0), 0.0, 300.0)
+	if d < 150.0: # near enough to back off a little rather than turn round
+		for key: Key in [KEY_O, KEY_J, KEY_K, KEY_I]:
+			_hold(key, false)
+		want *= -way.z
+		ahead = true
+	_hold(KEY_W, ahead and closing < want - 2.0)
+	_hold(KEY_S, ahead and closing > want + 2.0)
+
+
+## Metres a second towards something, along the nose.
+func _coming(ship: Transform3D, to: Vector3) -> float:
+	var now := Time.get_ticks_usec() / 1.0e6
+	var there := to - ship.origin
+	if _seen_at == 0.0 or now - _seen_at > 1.0 or there.distance_to(_seen) > 400.0: # looked at something else before
+		_seen_at = now
+		_seen = there
+		_closing = Game.local_state()["ship"].get("speed", 0.0)
+	elif now - _seen_at > 0.12:
+		_closing = (_seen - there).dot(-ship.basis.z.normalized()) / (now - _seen_at)
+		_seen_at = now
+		_seen = there
+	return _closing
 
 
 ## The ship that this step is against, if it is near and can still fight. {} in every job but the fighting ones.
@@ -717,8 +752,10 @@ func _shoot(ship: Transform3D, foe: Dictionary) -> void:
 	if OS.has_environment("PLAY_JOBS_TALK") and randf() < 0.02:
 		var s: Dictionary = boot.ui.state.combat
 		print("        %s %s at %.0f m, in range %s, way %s, firing %s, target %s, held %s, guns %s" % [foe["name"], foe["status"], foe["far"], foe["in_range"], way, _firing, s["target"] == foe["id"], s["held"], s["guns"].map(func(g: Dictionary) -> Array: return [g["name"], g["rounds"], g["mine"], g["hot"]])])
-	_hold(KEY_W, way.z < -0.9 and foe["far"] > 700.0)
-	_hold(KEY_S, foe["far"] < 450.0)
+	var closing := _coming(ship, foe["position"])
+	var want := clampf((foe["far"] - 550.0) * 0.12, -30.0, 200.0)
+	_hold(KEY_W, way.z < -0.9 and closing < want - 5.0)
+	_hold(KEY_S, way.z < -0.9 and closing > want + 5.0)
 	_trigger(foe["in_range"] and foe["lead"] != null and way.z < -0.997)
 	await _wait(0.03)
 

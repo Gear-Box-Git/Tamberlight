@@ -178,6 +178,23 @@ fn every_fight_starts_and_goes_home() {
     }
 }
 
+/// A shield that comes back faster than the guns wear it down can never be beaten.
+#[test]
+fn the_starter_ship_can_beat_every_ship_a_job_sets_against_it() {
+    let spec = |model: &str| tl_systems::SystemsSpec::named(model).unwrap_or_else(|| panic!("no ship called {model}"));
+    let tern = spec("tern");
+    let nose = tern.hardpoints.iter().find(|g| g.name == "nose gun").unwrap().fitted.clone().unwrap();
+    let gun = tl_systems::guns::Catalogue::builtin().gun(&nose.model).unwrap().at(nose.size);
+    let hurts = gun.damage * gun.rate * f64::from(gun.pellets);
+    let g = game(&MemoryStorage::new(), &[]);
+    for (def, f) in &g.jobs().content().fights {
+        for f in f.freighter.iter().filter(|f| !f.friendly) {
+            let back = spec(&f.model).shield.regen;
+            assert!(hurts > back * 1.3, "{def}: the {} gets back {back} a second and the gun takes {hurts}", f.name);
+        }
+    }
+}
+
 #[test]
 fn a_bounty_is_paid_for_beating_the_raider() {
     let mut p = Play::on("bounty_the_scrap_thief");
