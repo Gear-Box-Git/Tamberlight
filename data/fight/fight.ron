@@ -24,17 +24,22 @@
             gun: None, armour: None, miss: 0.0, react: 0.6, sees: 40.0, bounty: 0, back: 120),
         "robber": (side: Outlaw, names: ["Sallow", "Gant", "Threepenny", "Murk"],
             gun: Some("patch_rattle"), armour: Some((Dray, Light)), miss: 2.4, react: 0.9, sees: 60.0, bounty: 450, back: 600),
+        // Those who live aboard a raider's ship. Nobody comes after them.
+        "raider": (side: Outlaw, names: ["Cobb", "Issy Vane", "Halloway", "Rook", "Mother Tansy"],
+            gun: Some("dray_steward"), armour: Some((Dray, Medium)), miss: 2.2, react: 0.8, sees: 60.0, bounty: 450, back: 600),
+        "raider_shotgun": (side: Outlaw, names: ["Big Lune", "Fetch", "Orrick"],
+            gun: Some("harrow_breaker"), armour: Some((Harrow, Medium)), miss: 2.6, react: 0.9, sees: 60.0, bounty: 600, back: 600),
         "robber_rifle": (side: Outlaw, names: ["Long Etta", "Brandt"],
             gun: Some("patch_halves"), armour: Some((Harrow, Medium)), miss: 1.8, react: 1.0, sees: 90.0, bounty: 700, back: 900),
     },
-    // `spots` are named in the place. `camp` is metres east and south of the place's middle, on the land.
+    // `spots` are named in the place.
     groups: [
         (kind: "guard", place: "vantry", spots: ["npc_port_1", "npc_street_1", "npc_street_4"]),
         (kind: "local", place: "vantry", spots: ["npc_port_3", "npc_street_2", "npc_street_3", "npc_street_5", "npc_street_6"]),
         (kind: "medic", place: "vantry", spots: ["npc_clinic"]),
         // In the gorge north of the street, out of sight of the pads.
-        (kind: "robber", place: "vantry", camp: [(80.0, 120.0), (78.0, 126.0), (83.0, 131.0)]),
-        (kind: "robber_rifle", place: "vantry", camp: [(81.0, 140.0)]),
+        (kind: "robber", place: "gorge_camp", spots: ["npc_camp_1", "npc_camp_2", "npc_camp_3"]),
+        (kind: "robber_rifle", place: "gorge_camp", spots: ["npc_camp_4"]),
     ],
     beds: [
         (place: "corrin_hangar", point: "bed_1", name: "your flat at Corrin", grade: Cot),

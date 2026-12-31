@@ -37,8 +37,6 @@ pub struct Group {
     pub place: String,
     #[serde(default)]
     pub spots: Vec<String>,
-    #[serde(default)]
-    pub camp: Vec<(f64, f64)>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

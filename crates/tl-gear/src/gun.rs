@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     catalogue::{Ammo, Feed, FireMode, GunSpec, Maker},
     chance::unit,
+    feel::ON_SIGHTS,
     made::Made,
     stats::{kick_now, Stats},
 };
@@ -133,6 +134,8 @@ struct Busy {
     lever: Option<(usize, f64)>,
     clearing: f64,
     reload: Option<Reload>,
+    /// Degrees that the last shots have added to the cone.
+    bloom: f64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -244,7 +247,7 @@ impl Gun {
     pub fn cone(&self, stats: &Stats, aimed: f64) -> f64 {
         let a = aimed.clamp(0.0, 1.0);
         let base = stats.hip + (stats.spread - stats.hip) * a * a;
-        base * (1.0 + 0.5 * self.heat) * (1.0 + 0.5 * (1.0 - self.condition))
+        base * (1.0 + 0.5 * self.heat) * (1.0 + 0.5 * (1.0 - self.condition)) + self.busy.bloom * (1.0 - (1.0 - ON_SIGHTS) * a)
     }
 
     /// Advance by `dt` seconds.
@@ -265,6 +268,7 @@ impl Gun {
         if self.heat < 0.5 {
             self.busy.too_hot = false;
         }
+        self.busy.bloom = (self.busy.bloom - spec.kind.feel().calm * dt).max(0.0);
         self.dirt = (self.dirt + around.dust * 0.0004 * stats.dirt * dt).min(1.0);
         if !input.trigger {
             self.condition = (self.condition + spec.maker.mends_per_s() * dt).min(1.0);
@@ -507,6 +511,8 @@ impl Gun {
 
     fn after_shot(&mut self, spec: &GunSpec, stats: &Stats, round: Round, around: &Around, seed: u64, out: &mut Vec<GunEvent>) {
         let hot = if round == Round::Hot { 1.5 } else { 1.0 };
+        let feel = spec.kind.feel();
+        self.busy.bloom = (self.busy.bloom + feel.bloom).min(feel.most);
         self.heat = (self.heat + stats.heat * hot).min(1.0);
         if self.heat >= 1.0 {
             self.busy.too_hot = true;

@@ -24,6 +24,8 @@ pub struct Hold {
     /// Breath spent, 0 fresh to 1 gasping.
     pub winded: f64,
     pub holding: bool,
+    /// How far its holder's turning outruns the gun: 0 not at all, 1 it points somewhere behind.
+    pub swung: f64,
 }
 
 /// What the holder is doing and feeling.
@@ -41,7 +43,8 @@ pub struct Holder {
     pub shake: f64,
 }
 
-const RAISE_S: f64 = 0.22;
+/// Turning this share of a gun's own swing speed throws nothing off.
+const EASY: f64 = 0.35;
 /// Suit air used in litres a second: breathing, and while a breath is held then let go hard.
 pub const AIR_CALM: f64 = 0.5;
 pub const AIR_HELD: f64 = 1.6;
@@ -60,7 +63,7 @@ impl Hold {
         let aim_to = if want == Stance::Aiming && self.raised >= 1.0 { 1.0 } else { 0.0 };
         self.aimed = towards(self.aimed, aim_to, dt / stats.aim_s);
         let raise_to = if want == Stance::Lowered && self.aimed <= 0.0 { 0.0 } else { 1.0 };
-        self.raised = towards(self.raised, raise_to, dt / RAISE_S);
+        self.raised = towards(self.raised, raise_to, dt / stats.raise_s);
 
         // Once out of breath you must recover halfway before holding again.
         let able = self.winded < if self.holding { 1.0 } else { 0.5 };
@@ -72,6 +75,18 @@ impl Hold {
             self.winded = (self.winded - dt / 5.0).max(0.0);
             AIR_CALM * dt
         }
+    }
+
+    /// The holder turns this fast, in degrees a second. Long and heavy guns cannot keep up.
+    pub fn turn(&mut self, stats: &Stats, speed: f64, dt: f64) {
+        let to = ((speed / stats.swing() - EASY) / (1.0 - EASY)).clamp(0.0, 1.0);
+        let over = if to > self.swung { 0.05 } else { 0.25 };
+        self.swung += (to - self.swung) * (dt / over).min(1.0);
+    }
+
+    /// Degrees that a gun still on its way round adds to its cone.
+    pub fn stray(&self, stats: &Stats) -> f64 {
+        0.5 * self.swung * stats.hip * (1.0 - 0.4 * self.aimed)
     }
 
     pub fn can_fire(&self) -> bool {

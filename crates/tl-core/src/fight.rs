@@ -173,6 +173,8 @@ pub struct Hands {
     pub reloading: bool,
     /// Breath spent, 0 to 1.
     pub winded: f32,
+    /// The gun lies on something, which steadies it.
+    pub rested: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -214,6 +216,19 @@ pub enum GunMoment {
     Closed,
     ReloadDone,
     NothingToLoad,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Shout {
+    /// They have seen someone to fight.
+    Found,
+    Hurt,
+    Loading,
+    /// Making for cover further back.
+    Back,
+    /// Going round, or forward.
+    Forward,
+    GiveUp,
 }
 
 /// One shot of a [`Burst`].
@@ -333,6 +348,13 @@ pub enum FightEvent {
     Shots { who: EntityId, burst: Burst },
     /// A shot or blow landed. `plate`: armour took most of it.
     Struck { who: EntityId, limb: Limb, plate: bool },
+    /// The player's own shot or blow landed on someone. Several at once are told of as one. `fell`:
+    /// that put them down.
+    Hit { who: EntityId, limb: Limb, plate: bool, fell: bool },
+    /// The player was hit from there, and how hard, 0 to 1.
+    Stung { from: Pose, hard: f32 },
+    /// One of the computer's people calls out to the others.
+    Shout { who: EntityId, what: Shout },
     Swung { who: EntityId },
     /// Wanted for a serious crime, or no longer.
     Wanted { who: EntityId, wanted: bool },

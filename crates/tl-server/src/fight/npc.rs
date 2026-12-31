@@ -4,6 +4,7 @@
 use super::*;
 use fighter::Doing;
 use rand::RngCore;
+use tactics::{Plan, Way};
 use tl_core::fight::Work;
 use tl_sim::step_person;
 
@@ -14,7 +15,7 @@ const TURN: f64 = 5.0;
 /// Lost from sight this long, someone is given up on.
 const FORGET: u64 = 12 * SECOND;
 /// Aim settles over about this long.
-const SETTLE: f64 = 1.6;
+const SETTLE: f64 = 2.2;
 const SPARE_MAGS: u32 = 3;
 
 /// A place one of them holds, whoever fills it now.
@@ -27,18 +28,30 @@ pub struct Post {
     pub back: i64,
 }
 
+/// Where someone belongs.
+#[derive(Clone, Copy, Debug)]
+pub enum Of {
+    /// Of `Fight::posts`. Another comes when they have gone.
+    Post(usize),
+    /// The crew of a ship, whom nobody replaces.
+    Ship { ship: EntityId, n: usize },
+}
+
 pub struct Mind {
     pub kind: String,
-    pub post: usize,
-    home: Pose,
+    pub of: Of,
+    pub home: Pose,
     /// Who they are after, or running from.
     pub foe: Option<AccountId>,
     /// When they first saw this foe, and last.
-    since: Tick,
-    seen: Tick,
+    pub since: Tick,
+    pub seen: Tick,
     /// Where they last saw them.
-    last: Option<Pose>,
-    in_sight: bool,
+    pub last: Option<Pose>,
+    pub in_sight: bool,
+    /// How far up from their feet they can be seen, metres.
+    high: f64,
+    pub plan: Plan,
     goal: Option<Pose>,
     /// Their next idle walk or change of side.
     next: Tick,
@@ -46,20 +59,14 @@ pub struct Mind {
     stuck: u32,
 }
 
-pub fn posts(h: &Here, data: &FightData) -> Vec<Post> {
+pub fn posts(data: &FightData) -> Vec<Post> {
     let mut out: Vec<Post> = Vec::new();
     let mut used: BTreeMap<&str, usize> = BTreeMap::new();
     for g in &data.groups {
         let kind = &data.kinds[&g.kind];
         for built in scene().iter().filter(|b| b.name == g.place) {
             let spots = g.spots.iter().filter_map(|s| built.place.spawn(s)).map(|s| built.out(s.at + DVec3::Y * 0.05, s.rot()));
-            let camp = g.camp.iter().filter_map(|(x, z)| {
-                // From well above, down to the land.
-                let high = built.out(DVec3::new(*x, 300.0, *z), DQuat::IDENTITY);
-                let ground = tl_sim::ground_under(h.around.world, &high, h.tick())?;
-                Some(Pose { pos: high.pos + DVec3::NEG_Y * (ground.height - 0.1), ..high })
-            });
-            for pose in spots.chain(camp).collect::<Vec<_>>() {
+            for pose in spots {
                 let n = used.entry(&g.kind).or_default();
                 let name = kind.names[*n % kind.names.len()].clone();
                 *n += 1;
@@ -83,8 +90,14 @@ impl Fight {
             if self.posts[i].back > 0 && self.fighters.values().any(near) {
                 continue;
             }
-            let p = &self.posts[i];
-            let spec = &self.data.kinds[&p.kind];
+            let (kind, name) = (self.posts[i].kind.clone(), self.posts[i].name.clone());
+            self.arrive(h, who, &kind, name, pose, Of::Post(i));
+        }
+    }
+
+    /// Someone of this kind stands here from now on.
+    pub(super) fn arrive(&mut self, h: &mut Here, who: AccountId, kind: &str, name: String, pose: Pose, of: Of) {
+            let spec = &self.data.kinds[kind];
             let mut kit = Kit { dressings: 1, ..Kit::default() };
             if let Some((maker, weight)) = spec.armour {
                 kit.dress(&self.cat, maker, weight, &PieceSlot::ALL);
@@ -95,34 +108,40 @@ impl Fight {
             let mut foot = FootState::new(pose.frame, pose.pos, DVec3::Y, 0.0);
             foot.basis = pose.rot;
             let saved = SavedFighter { kit, air: 1.0, ..SavedFighter::default() };
-            let mut f = Fighter::new(h.new_id(), p.name.clone(), foot, saved);
+            let mut f = Fighter::new(h.new_id(), name, foot, saved);
             let tick = h.tick();
             f.mind = Some(Box::new(Mind {
-                kind: p.kind.clone(),
-                post: i,
+                kind: kind.into(),
+                of,
                 home: pose,
                 foe: None,
                 since: tick,
                 seen: tick,
                 last: None,
                 in_sight: false,
+                high: 1.1,
+                plan: Plan::default(),
                 goal: None,
                 next: tick,
                 side: 1.0,
                 stuck: 0,
             }));
             self.fighters.insert(who, f);
-        }
     }
 
     /// One of them is gone for good: dead, or taken in.
     pub(super) fn leaves(&mut self, h: &Here, who: AccountId) {
         let Some(mind) = self.fighters.remove(&who).and_then(|f| f.mind) else { return };
-        self.posts[mind.post].back = h.now + self.data.kinds[&mind.kind].back;
+        if let Of::Post(post) = mind.of {
+            self.posts[post].back = h.now + self.data.kinds[&mind.kind].back;
+        }
     }
 
     pub(super) fn think(&mut self, h: &mut Here) {
         let tick = h.tick();
+        if tick.0.is_multiple_of(SECOND) {
+            self.take_heart(h);
+        }
         let theirs: Vec<_> = self.fighters.iter().filter(|(_, f)| f.is_npc()).map(|(a, f)| (*a, f.id)).collect();
         for (who, id) in theirs {
             if self.fighters[&who].able(tick) {
@@ -170,7 +189,7 @@ impl Fight {
         let facing = me.foot.view_rot() * DVec3::NEG_Z;
         let smoky = |a: DVec3, b: DVec3, frame: FrameId| self.smoke.iter().any(|s| s.frame == frame && near_line(s.pos, a, b) < s.radius);
         let blind = tick < me.blind;
-        let mut best: Option<(f64, AccountId, Pose, bool)> = None;
+        let mut best: Option<(f64, AccountId, Pose, Option<f64>)> = None;
         for (a, f) in self.fighters.iter().filter(|(a, f)| minds(a, f)) {
             let Some(p) = h.around.pose_in(&f.foot.pose(), here.frame) else { continue };
             let to = p.pos - here.pos;
@@ -187,11 +206,11 @@ impl Fight {
             if best.as_ref().is_some_and(|b| least >= b.0) {
                 continue;
             }
-            let sight = !blind && !smoky(here.pos, p.pos, here.frame) && in_view(h.around, &me.foot, &f.foot);
-            if !sight && !heard && !known {
+            let sight = if blind || smoky(here.pos, p.pos, here.frame) { None } else { sees(h.around, &me.foot, &f.foot) };
+            if sight.is_none() && !heard && !known {
                 continue;
             }
-            let worth = least + if sight { 0.0 } else { 40.0 };
+            let worth = least + if sight.is_some() { 0.0 } else { 40.0 };
             if best.as_ref().is_none_or(|b| worth < b.0) {
                 best = Some((worth, *a, f.foot.pose(), sight));
             }
@@ -210,24 +229,32 @@ impl Fight {
         let helpless = helpless.map(|(a, f)| (*a, f.id, f.foot.pose(), apart(h.around, &f.foot.pose(), &here)));
         let helpless = helpless.filter(|x| helps && x.3 < 40.0).min_by(|a, b| a.3.total_cmp(&b.3));
 
+        let off = self.off();
         let f = self.fighters.get_mut(&who).expect("just seen");
         let m = f.mind.as_mut().expect("just seen");
+        let mut found = None;
         match best {
             Some((_, foe, pose, sight)) => {
                 if m.foe != Some(foe) {
                     (m.foe, m.since) = (Some(foe), tick);
+                    m.plan = Plan { off, rattled: m.plan.rattled, ..Plan::default() };
+                    found = sight.map(|_| (foe, pose));
                 }
-                m.in_sight = sight;
-                if sight {
+                m.in_sight = sight.is_some();
+                if let Some(high) = sight {
+                    m.high = high;
                     (m.seen, m.last) = (tick, Some(pose));
                 } else if m.last.is_none() {
                     m.last = Some(pose);
                 }
-                if tick.0 - m.seen.0 > FORGET && !sight {
+                if tick.0 - m.seen.0 > FORGET && sight.is_none() {
                     (m.foe, m.last) = (None, None);
                 }
             }
             None => (m.foe, m.in_sight, m.last) = (None, false, None),
+        }
+        if m.foe.is_none() {
+            m.plan = Plan::default();
         }
         let armed = !f.kit.guns.is_empty();
         if (m.foe.is_some() && armed) != f.in_hand.is_some() {
@@ -241,6 +268,10 @@ impl Fight {
                 m.side = if self.rng.next_u32().is_multiple_of(2) { 1.0 } else { -1.0 };
                 m.next = Tick(tick.0 + SECOND + u64::from(self.rng.next_u32() % 60));
             }
+            if let Some((foe, at)) = found {
+                self.call(h, who, foe, at);
+            }
+            self.tactics(h, who);
             return;
         }
         if let Some((on, id, pose, far)) = helpless {
@@ -286,37 +317,64 @@ impl Fight {
                 goal = Some(Pose { pos: me.foot.pos + away * 5.0, ..me.foot.pose() });
                 input.run = true;
             }
-            (Some(foe), _) => {
-                let p = h.around.pose_in(&Pose { pos: foe.foot.pos + foe.foot.up() * (foe.foot.height * 0.62), ..foe.foot.pose() }, me.foot.frame);
+            _ if m.foe.is_some() => {
+                let chest = |p: Pose, up: DVec3, high: f64| h.around.pose_in(&Pose { pos: p.pos + up * high, ..p }, me.foot.frame);
+                let p = match foe {
+                    Some(foe) => chest(foe.foot.pose(), foe.foot.up(), m.high.min(foe.foot.height)),
+                    None => m.last.and_then(|p| chest(p, p.rot * DVec3::Y, m.high)),
+                };
                 if let Some(p) = p {
+                    let up = me.foot.up();
                     let to = p.pos - eye;
                     let far = to.length();
-                    // Their aim wanders, widely at first. It is the same rule for every one of them.
-                    let wide = spec.miss * (1.0 + 2.0 * (1.0 - since / SETTLE).max(0.0));
+                    // Their aim wanders, and the first shots go wide to one side. Whoever runs is harder to
+                    // hit, and whoever has just been hit, or walks, shoots worse. It is the same rule for all.
+                    let fresh = (1.0 - since / SETTLE).max(0.0);
+                    let running = foe.map_or(1.0, |f| ((f.foot.vel - f.foot.floor_vel).length() / 4.0).min(1.2));
+                    let shaken = if tick < m.plan.rattled { 1.7 } else { 1.0 };
+                    let walking = if (me.foot.vel - me.foot.floor_vel).length() > 0.5 { 1.4 } else { 1.0 };
+                    let wide = spec.miss * (1.0 + fresh) * (1.0 + 0.6 * running) * shaken * walking;
                     let t = tick.0 as f64 * TICK_DT + me.id.0 as f64;
-                    let (right, up) = (wide * ((t * 1.3).sin() + 0.5 * (t * 3.7).cos()) / 1.2, wide * 0.6 * ((t * 1.9).cos() + 0.5 * (t * 2.9).sin()) / 1.2);
-                    let side = to.cross(me.foot.up()).normalize_or(DVec3::X);
-                    look = Some(to + (side * right.to_radians().tan() + me.foot.up() * up.to_radians().tan()) * far);
-                    let on = (me.foot.view_rot() * DVec3::NEG_Z).angle_between(to).to_degrees() < 2.0 + 60.0 / far.max(4.0);
-                    input.gun = if far > 8.0 { GunHold::Aiming } else { GunHold::Ready };
-                    // Short bursts with a pause, and a fresh pull for guns that need one.
-                    let beat = (tick.0 + me.id.0 * 7) % 42;
-                    input.trigger = on && since > spec.react && beat < 14 && (beat % 7) < 5;
+                    let right = wide * ((t * 1.3).sin() + 0.5 * (t * 3.7).cos()) / 1.2 + m.plan.off.0 * spec.miss * 4.0 * fresh;
+                    let above = wide * 0.6 * ((t * 1.9).cos() + 0.5 * (t * 2.9).sin()) / 1.2 + m.plan.off.1 * spec.miss * 2.2 * fresh;
+                    let side = to.cross(up).normalize_or(DVec3::X);
+                    look = Some(to + (side * right.to_radians().tan() + up * above.to_radians().tan()) * far);
+                    let on = (me.foot.view_rot() * DVec3::NEG_Z).angle_between(to).to_degrees() < 2.0 + 60.0 / far.max(4.0) + 1.5 * wide + 4.0 * fresh * spec.miss;
+                    let way = m.plan.way;
+                    // Where they were a moment ago is worth a few shots, to keep their head down.
+                    let there = foe.is_some() || way == Way::Out && tick.0 - m.seen.0 < 4 * SECOND;
+                    input.gun = if far > 8.0 && there { GunHold::Aiming } else { GunHold::Ready };
+                    let clear = || !self.friends(h.around, who, far).any(|(_, f)| {
+                        let at = h.around.pose_in(&Pose { pos: f.foot.centre(), ..f.foot.pose() }, me.foot.frame);
+                        at.is_some_and(|a| near_line(a.pos, eye, p.pos) < 0.7)
+                    });
+                    input.trigger = on && there && since > spec.react && bursts(me, tick) && clear();
                     let reach = me.stats.map_or(20.0, |s| s.near);
-                    let flat = to.reject_from_normalized(me.foot.up()).normalize_or_zero();
-                    let want = if far > reach.min(28.0) { flat } else if far < 6.0 { -flat } else { DVec3::ZERO };
-                    goal = Some(Pose { pos: me.foot.pos + (want + side * m.side * 0.6) * 3.0, ..me.foot.pose() });
-                    let loading = me.kit.guns.first().is_some_and(|g| g.reloading());
-                    if loading {
-                        (input.crouch, input.trigger) = (true, false);
-                        goal = None;
+                    let flat = to.reject_from_normalized(up).normalize_or_zero();
+                    match m.plan.cover.filter(|_| way != Way::Open) {
+                        Some(c) => {
+                            let to_it = apart(h.around, &c.at, &me.foot.pose());
+                            goal = Some(if way == Way::Out { Pose { pos: c.at.pos + c.out, ..c.at } } else { c.at });
+                            if way == Way::Going && to_it > 3.0 {
+                                // Head down and off, without shooting.
+                                (input.run, input.gun, input.trigger, look) = (true, GunHold::Lowered, false, None);
+                            }
+                            if way == Way::Hid && to_it < 1.5 {
+                                (input.crouch, input.trigger, input.gun) = (true, false, GunHold::Ready);
+                            }
+                        }
+                        None if foe.is_some() => {
+                            let want = if far > reach.min(28.0) { flat } else if far < 6.0 { -flat } else { DVec3::ZERO };
+                            goal = Some(Pose { pos: me.foot.pos + (want + side * m.side * 0.6) * 3.0, ..me.foot.pose() });
+                            if me.kit.guns.first().is_some_and(|g| g.reloading()) {
+                                (input.crouch, input.trigger) = (true, false);
+                                goal = None;
+                            }
+                        }
+                        // Out of sight: go and look, gun up.
+                        None => goal = m.last,
                     }
                 }
-            }
-            (None, _) if m.foe.is_some() => {
-                // Out of sight: go and look, gun up.
-                goal = m.last;
-                input.gun = GunHold::Ready;
             }
             _ => {}
         }
@@ -327,7 +385,7 @@ impl Fight {
         let mut stuck = m.stuck;
         if let Some(to) = goal.and_then(|g| h.around.pose_in(&g, foot.frame)) {
             let way = (to.pos - foot.pos).reject_from_normalized(foot.up());
-            let near = if m.foe.is_some() { 1.0 } else { 0.5 };
+            let near = if m.foe.is_none() { 0.5 } else if m.plan.way == Way::Open { 1.0 } else { 0.3 };
             if way.length() > near {
                 let mut way = way.normalize();
                 if stuck > 20 {
@@ -372,6 +430,21 @@ impl Fight {
         f.input = input;
         f.mind.as_mut().expect("just seen").stuck = stuck;
     }
+}
+
+/// Whether they hold the trigger now. How long a pull lasts goes by the gun, how long they wait goes
+/// up and down, and a gun that wants a fresh pull for every shot gets one.
+fn bursts(me: &Fighter, tick: Tick) -> bool {
+    let long = match me.stats {
+        Some(s) if s.weight_g > 6_000.0 => 24,
+        Some(s) if s.length_mm < 700.0 => 13,
+        _ => 8,
+    };
+    let round = long + 26;
+    let at = tick.0 + me.id.0 * 17;
+    let late = (at / round).wrapping_mul(0x9e37_79b9) >> 7 & 15;
+    let at = at % round;
+    at >= late && at < late + long && !(at - late).is_multiple_of(7)
 }
 
 fn still(foot: &FootState) -> FootInput {
