@@ -300,16 +300,6 @@ func test_a_landing_fine_and_a_full_tank_say_so() -> void:
 	same(said[2], "The tank is full already", "at a pump")
 	l.free()
 
-func test_refusals_in_the_words_of_the_asker() -> void:
-	var l := _link()
-	var told: Array = []
-	l.state.notice.connect(func(text: String, _tone: String) -> void: told.append(text))
-	l.request({"type": "Interact"}, {"NotAllowed": "Land first."})
-	l._on_reply(1, "NotAllowed")
-	l._on_reply(1, "NotAllowed")
-	same(told, ["Land first.", UiWords.refusal("NotAllowed")], "for that request only")
-
-
 
 func test_a_hold_full_of_damaged_crates_is_one_notice() -> void:
 	var l := _link()
@@ -326,4 +316,14 @@ func test_a_hold_full_of_damaged_crates_is_one_notice() -> void:
 	l.on_event({"type": "CrateDamaged", "id": 3, "condition": 0.8})
 	l._tell_of_crates(1.0)
 	same(said[-1], ["A crate is damaged, 80% left", "attention"], "one alone as before")
+
+
+func test_refusals_in_the_words_of_the_asker() -> void:
+	var l := _link()
+	var told: Array = []
+	l.state.notice.connect(func(text: String, _tone: String) -> void: told.append(text))
+	l.request({"type": "Interact"}, {"NotAllowed": "Land first."})
+	l._on_reply(1, "NotAllowed")
+	l._on_reply(1, "NotAllowed")
+	same(told, ["Land first.", UiWords.refusal("NotAllowed")], "for that request only")
 	l.free()

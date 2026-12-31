@@ -8,7 +8,7 @@ use tl_core::{EntityId, Pose, Tick};
 use tl_flight::{auto::LANDING_FUEL, burn::{self, BurnEnd, PlotError, LINE_UP}, wick, ShipSpec, ShipState};
 use tl_net::{Correction, Predictor, Smoother};
 use tl_sim::wick::{quote_crossing, step_fitted, trouble, wicks_agree, Fitted};
-use tl_sim::{cabin::ship_spec, plot_burn, ships_agree, step_ship, stop_at_ships, AllDoors, Other};
+use tl_sim::{cabin::ship_spec, no_room_to_turn, plot_burn, ships_agree, step_ship, stop_at_ships, AllDoors, Other};
 use tl_world::data::{Body, Kind};
 use tl_world::World;
 
@@ -108,7 +108,7 @@ impl Pilot {
     }
 
     /// The `ship` and `burn` parts of the interface's state.
-    pub fn instruments(&self) -> (Value, Value) {
+    pub fn instruments(&self, tick: Tick) -> (Value, Value) {
         let s = self.state();
         let t = &s.telemetry;
         let ship = json!({
@@ -137,6 +137,7 @@ impl Pilot {
             json!({
                 "to": self.nearest(b.to),
                 "state": stage,
+                "no_room": b.elapsed.is_none() && no_room_to_turn(&self.world, s, &self.spec, tick),
                 "off_line": off.to_degrees(),
                 "total_s": b.duration,
                 "left_s": (b.duration - gone).max(0.0),
@@ -344,7 +345,8 @@ mod tests {
             s.fuel = spec.fuel_capacity * fuel;
             plot_burn(&world, &mut s, &spec, body::ORU, Tick(0)).unwrap();
             let mut me = Pilot::new(EntityId(1), "tern", s, None);
-            let (ship, burn) = me.instruments();
+            let (ship, burn) = me.instruments(Tick(0));
+            assert_eq!(burn["no_room"], false);
             assert_eq!((&ship["burn_ended"], &burn["enough_to_land"]), (&json!(""), &json!(enough)), "{burn}");
             let after = burn["fuel_after"].as_f64().unwrap();
             for t in 1..=30 * 600 {
@@ -354,10 +356,15 @@ mod tests {
                     break;
                 }
             }
-            assert_eq!(me.instruments().0["burn_ended"], said);
+            assert_eq!(me.instruments(Tick(0)).0["burn_ended"], said);
             let left = me.state().fuel / spec.fuel_capacity;
             assert!(said != "arrived" || (left - after).abs() < 0.03, "{left}, said {after}");
         }
+        // Close beside the station the computer will not turn the ship, and the interface must know.
+        let near = Pose { pos: hub + DVec3::Z * 300.0, ..start };
+        let mut s = ShipState::new(near, &spec);
+        plot_burn(&world, &mut s, &spec, body::ORU, Tick(0)).unwrap();
+        assert_eq!(Pilot::new(EntityId(1), "tern", s, None).instruments(Tick(0)).1["no_room"], true);
         // Run dry on the way.
         let mut s = ShipState::new(start, &spec);
         plot_burn(&world, &mut s, &spec, body::ORU, Tick(0)).unwrap();
@@ -366,7 +373,7 @@ mod tests {
         for t in 1..=30 * 600 {
             me.predict(Tick(t), go, &doors);
         }
-        assert_eq!(me.instruments().0["burn_ended"], "no_fuel");
+        assert_eq!(me.instruments(Tick(0)).0["burn_ended"], "no_fuel");
     }
 
     #[test]
