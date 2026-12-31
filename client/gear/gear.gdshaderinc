@@ -1,0 +1,75 @@
+// One surface shader for every gun, tool and piece of armour.
+// Texture follows the object, so models need no unwrapping. See art/gear/kit.py for what
+// the vertex colours hold: R edge wear, G ambient shade, B one random value per piece.
+uniform sampler2D detail : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform vec3 base : source_color = vec3(0.5);
+uniform vec3 bare : source_color = vec3(0.5);
+uniform float metallic = 0.0;
+uniform float roughness = 0.5;
+uniform float bare_metallic = 1.0;
+// Texture repeats per metre, and how strongly each channel shows.
+uniform float scale = 8.0;
+uniform float bump = 1.0;
+uniform float tone = 0.3;
+uniform float gloss_change = 0.3;
+// 0 new to 1 worn out, and 0 clean to 1 caked.
+uniform float wear : hint_range(0.0, 1.0) = 0.3;
+uniform float dirt : hint_range(0.0, 1.0) = 0.05;
+uniform vec3 dust : source_color = vec3(0.55, 0.43, 0.32);
+uniform vec3 glow : source_color = vec3(0.0);
+uniform float glow_energy = 0.0;
+
+varying vec3 local;
+varying vec3 facing;
+
+#ifdef HOSE
+// A hose is fixed at both ends and swings in between. Metres, in the space of its node.
+uniform vec3 end_in;
+uniform vec3 end_out;
+uniform vec3 swing_right;
+uniform vec3 swing_left;
+// Only the length in front of the chest, below the helmet.
+uniform vec3 aside_right;
+uniform vec3 aside_left;
+#endif
+
+void vertex() {
+	local = VERTEX;
+	facing = NORMAL;
+#ifdef HOSE
+	vec3 at = vec3(abs(VERTEX.x), VERTEX.yz);
+	float front = smoothstep(0.05, 0.15, -VERTEX.z) * (1.0 - smoothstep(0.24, 0.36, VERTEX.y));
+	vec3 way = VERTEX.x > 0.0 ? swing_right + aside_right * front : swing_left + aside_left * front;
+	VERTEX += way * smoothstep(0.02, 0.24, min(distance(at, end_in), distance(at, end_out)));
+#endif
+}
+
+void fragment() {
+	vec3 w = pow(abs(facing), vec3(6.0));
+	w /= w.x + w.y + w.z;
+	// Along Z (the barrel) is always the first axis, so wood grain runs the length of a gun.
+	vec3 p = local * scale + COLOR.b * 7.0;
+	vec4 tx = texture(detail, p.zy);
+	vec4 ty = texture(detail, p.zx);
+	vec4 tz = texture(detail, p.xy);
+	vec4 t = tx * w.x + ty * w.y + tz * w.z;
+	vec3 slope = vec3(0.0, tx.g - 0.5, tx.r - 0.5) * w.x
+			+ vec3(ty.g - 0.5, 0.0, ty.r - 0.5) * w.y
+			+ vec3(tz.r - 0.5, tz.g - 0.5, 0.0) * w.z;
+	NORMAL = normalize(NORMAL + (VIEW_MATRIX * MODEL_MATRIX * vec4(slope * bump * 2.0, 0.0)).xyz);
+
+	float light = (t.b - 0.5) * 2.0;
+	float rough = (t.a - 0.5) * 2.0;
+	vec3 colour = base * (1.0 + light * tone) * (0.94 + 0.12 * COLOR.b);
+	float worn = smoothstep(0.55, 0.75, COLOR.r * (0.55 + wear * 0.75) + light * 0.35 - 0.15 + wear * 0.1) * step(0.01, wear);
+	colour = mix(colour, bare * (1.0 + light * 0.3), worn);
+	float settled = clamp((1.0 - COLOR.g) * 1.6 + max(0.0, facing.y) * 0.25 + light * 0.3, 0.0, 1.0);
+	float dusty = clamp(settled * dirt * 1.8, 0.0, 0.92);
+
+	ALBEDO = mix(colour, dust, dusty) * mix(0.55, 1.0, COLOR.g);
+	METALLIC = mix(metallic, bare_metallic, worn) * (1.0 - dusty);
+	ROUGHNESS = clamp(mix(roughness + rough * gloss_change, 0.95, dusty) + (1.0 - COLOR.g) * 0.15, 0.04, 1.0);
+	AO = COLOR.g;
+	AO_LIGHT_AFFECT = 0.35;
+	EMISSION = glow * glow_energy;
+}
