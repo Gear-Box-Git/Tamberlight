@@ -31,6 +31,45 @@ func test_one_handed_layouts() -> void:
 			same(UiBindings.shared().clashes(id, "keys", b), [] as Array[String], "%s %s clashes" % [layout, id])
 
 
+func test_flying_answers_quickly() -> void:
+	var c := _controls("pilot")
+	c.feed(key(KEY_SHIFT))
+	c.poll()
+	for i in 25: c.pilot_input(0.02)
+	same(c.throttle, 1.0, "full power within half a second")
+	check(not c.pilot_input(0.02)["boost"], "no boost unless asked")
+	c.feed(key(KEY_SHIFT, false))
+	c.feed(key(KEY_R))
+	c.poll()
+	check(c.pilot_input(0.02)["boost"], "R boosts while held")
+	c.feed(key(KEY_R, false))
+	c.poll()
+	check(not c.pilot_input(0.02)["boost"], "and stops when let go")
+	var push := InputEventMouseMotion.new()
+	push.relative = Vector2(130, 0)
+	c.feed(push)
+	c.poll()
+	same(c.pilot_input(0.001)["rotate"].y, -1.0, "a short push of the mouse is a full turn")
+	for i in 25: c.pilot_input(0.02)
+	check(absf(c.pilot_input(0.02)["rotate"].y) < 0.15, "which is over half a second later")
+	c.free()
+
+
+func test_new_actions_reach_old_settings_files() -> void:
+	var f := ConfigFile.new()
+	f.set_value("bind_keys", "gear", "key:R") # this player already uses R
+	f.set_value("bind_pad", "gear", "pad:down")
+	f.save("user://test_old.cfg")
+	var b := UiBindings.new()
+	b.path = "user://test_old.cfg"
+	b.load_file()
+	same(b.get_binding("gear", "keys"), "key:R", "their own key stays")
+	same(b.get_binding("boost", "keys"), "", "the new action does not share it")
+	same(b.get_binding("boost", "pad"), "pad:rb+a", "and gets its usual button where that is free")
+	same(b.get_binding("boost", "stick"), "stick:b1+b2", "also on devices never saved")
+	DirAccess.remove_absolute("user://test_old.cfg")
+
+
 func test_floating_turns_all_the_way_over() -> void:
 	var c := _controls("foot")
 	c.feed(key(KEY_UP))
@@ -179,3 +218,19 @@ func test_bad_settings_file() -> void:
 	check(not s.set_value("fov", NAN), "not a number refused")
 	s.set_value("text_scale", 99.0)
 	same(s.get_value("text_scale"), 2.0, "kept in range")
+
+
+func test_the_key_that_sits_you_down_does_not_stand_you_up() -> void:
+	var c := _controls("foot")
+	c.feed(key(KEY_F, true))
+	c.poll()
+	check(c.strength("use") > 0.5, "F uses things on foot")
+	c.context = "pilot"
+	c.poll()
+	check(c.strength("leave_seat") < 0.5, "still holding F does not leave the seat")
+	c.feed(key(KEY_F, false))
+	c.poll()
+	c.feed(key(KEY_F, true))
+	c.poll()
+	check(c.strength("leave_seat") > 0.5, "a new press does")
+	c.free()
