@@ -7,6 +7,7 @@
 
 pub mod bot;
 pub mod link;
+pub mod pilot;
 pub mod run;
 pub mod sim_link;
 pub mod stand_in;

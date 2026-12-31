@@ -2,12 +2,11 @@
 
 use crate::{
     bot::{Bot, Habit},
-    link::{Incoming, Link},
-    sim_link::{Quality, Rng, Wire},
+    sim_link::{Quality, Rng, SimLink, Wire},
     stand_in::{account, Bug, Server},
 };
 use std::{path::Path, sync::{Arc, LazyLock}};
-use tl_core::{msg::{Action, InputFrame, Request}, TICK_HZ};
+use tl_core::TICK_HZ;
 use tl_jobs::Content;
 use tl_ledger::{Fault, MemoryStorage};
 
@@ -54,34 +53,6 @@ pub struct Report {
 /// Longest a job and the trip back may take, in game seconds, on any line tested.
 const LIMIT_S: u64 = 3600;
 
-struct End<'a> {
-    now: u64,
-    wire: &'a mut Wire,
-    seq: &'a mut u32,
-    joined: &'a mut bool,
-}
-
-impl Link for End<'_> {
-    fn connected(&self) -> bool {
-        self.wire.up
-    }
-    fn connect(&mut self) {
-        self.wire.up = true;
-        *self.joined = true;
-    }
-    fn send_input(&mut self, input: InputFrame) {
-        self.wire.send_input(self.now, input);
-    }
-    fn request(&mut self, action: Action) -> u32 {
-        *self.seq += 1;
-        self.wire.send_request(self.now, Request { seq: *self.seq, action });
-        *self.seq
-    }
-    fn poll(&mut self) -> Vec<Incoming> {
-        self.wire.at_client(self.now)
-    }
-}
-
 pub fn run(s: &Scenario) -> Report {
     let disk = MemoryStorage::new();
     if let Some((n, fault)) = s.disk_fault {
@@ -117,7 +88,7 @@ pub fn run(s: &Scenario) -> Report {
         };
         for (slot, bot) in bots.iter_mut().enumerate() {
             let mut joined = false;
-            bot.step(now, &mut End { now, wire: &mut wires[slot], seq: &mut seqs[slot], joined: &mut joined });
+            bot.step(now, &mut SimLink { now, wire: &mut wires[slot], seq: &mut seqs[slot], joined: &mut joined });
             if joined {
                 live.join(slot);
             }
