@@ -253,6 +253,12 @@ fn heading(told: &[ToClient], place: EntityId, name: &str) -> Option<f32> {
 
 #[test]
 fn the_tower_opens_the_hangar_and_a_restart_does_not_shut_it_on_the_ship() {
+    // Killed half way through the door, and just after lifting off, on the way to it.
+    leave_with_a_kill(30.0);
+    leave_with_a_kill(2.0);
+}
+
+fn leave_with_a_kill(at: f64) {
     let disk = MemoryStorage::new();
     let mut game = open(&disk);
     game.join(ANN, "Ann").unwrap();
@@ -272,10 +278,9 @@ fn the_tower_opens_the_hangar_and_a_restart_does_not_shut_it_on_the_ship() {
     let up = |y| PilotInput { translate: DVec3::new(0.0, y, 0.0), lift_engines: true, ..idle };
     let on = |z: f64| PilotInput { translate: DVec3::NEG_Z * z, ..up(0.0) };
     fly(&mut game, 30, up(0.12));
-    while ahead(&game) < 30.0 {
+    while ahead(&game) < at {
         fly(&mut game, 1, on(0.3));
     }
-    // Killed while half way through the door.
     game.save();
     let mut game = open(&disk);
     game.join(ANN, "Ann").unwrap();
@@ -616,7 +621,7 @@ fn walk(game: &mut Game<MemoryStorage>, who: AccountId, ship: Option<tl_core::It
         let input = FootInput { move_dir: DVec3::NEG_Z, yaw, ..Default::default() };
         doors.step(cabin("tern").unwrap(), tl_core::TICK_DT, |_| false);
         let tern = Aboard { id, model: "tern", pose: s.pose, vel: s.vel, doors };
-        let around = Around { world: &game.world, doors: &AllDoors::default(), ships: vec![tern], tick: tl_core::Tick(game.tick().0 + 1) };
+        let around = Around { world: &game.world, doors: &AllDoors::default(), ships: vec![tern], crates: vec![], tick: tl_core::Tick(game.tick().0 + 1) };
         step_person(&mut me, &input, &around);
         game.step(|a, _| if a == who { Control::Foot(input) } else { Control::None });
         let Some(Own::Person { state, .. }) = game.snapshot(who).unwrap().1 else { unreachable!() };
@@ -710,4 +715,28 @@ fn new_players_wake_in_the_flat_by_their_own_hangar_and_never_twice() {
     game.start = Start::Flat;
     game.join(ANN, "Ann").unwrap();
     assert_eq!(on_foot(&game, ANN).frame, FrameId::Body(body::VANTRY));
+}
+
+#[test]
+fn someone_pushed_out_of_a_ship_in_flight_is_brought_back_in() {
+    for flying in [true, false] {
+        let mut game = open(&MemoryStorage::new());
+        game.join(ANN, "Ann").unwrap();
+        let item = ship_of(&game, ANN);
+        let ship = game.ship(item).unwrap().0;
+        if flying {
+            game.ship_mut(item).unwrap().pose.pos += DVec3::Y * 5_000.0;
+        }
+        fly(&mut game, 60, PilotInput { gear_down: true, ..Default::default() });
+        let aboard = |g: &Game<MemoryStorage>| {
+            let (snap, _) = g.snapshot(ANN).unwrap();
+            snap.entities.iter().find(|e| e.person.is_some()).unwrap().pose.frame == FrameId::Interior(ship)
+        };
+        // Over the roof.
+        game.move_person(ANN, Pose { frame: FrameId::Interior(ship), pos: DVec3::new(0.0, 6.0, -5.0), rot: DQuat::IDENTITY });
+        (0..30).for_each(|_| game.step(|_, _| Control::None));
+        assert!(!aboard(&game));
+        (0..30 * 3).for_each(|_| game.step(|_, _| Control::None));
+        assert_eq!(aboard(&game), flying, "outside a parked ship is a fine place to be");
+    }
 }

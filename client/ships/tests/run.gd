@@ -108,7 +108,7 @@ func _all() -> void:
 		return
 	m.free()
 	for t: Callable in [_parts_exist, _no_scale, _poses, _sweeps, _open_and_back, _turrets, _nose_forward, _gear, _doors,
-			_visible_glides, _covers, _engines, _lamps, _sight, _screens, _draw_ranges, _quality, _own_hull, _heat, _rooms, _no_leaks]:
+			_visible_glides, _covers, _engines, _lamps, _dimmed, _sight, _screens, _draw_ranges, _quality, _own_hull, _heat, _rooms, _no_leaks]:
 		m = ShipModel.create(_ship)
 		t.call(m)
 		m.free()
@@ -540,6 +540,30 @@ func _sight(m: ShipModel) -> void:
 	m.see_rooms_from(Vector3(0, 500, 0))
 	for l: Dictionary in _json.lamps:
 		_ok((m.find_child(l.name, false, false) as Light3D).visible == (m._lights_on[StringName(l.group)]), "%s is wrong seen from outside" % l.name)
+
+
+## Lamps go out one after another from the tail, and all come back.
+func _dimmed(m: ShipModel) -> void:
+	for g in m.light_groups():
+		m.set_lights(g, true)
+	var order: Array = _json.lamps.map(func(l: Dictionary) -> Light3D: return m.find_child(l.name, false, false))
+	order.sort_custom(func(a: Light3D, b: Light3D) -> bool: return a.position.z > b.position.z)
+	var full: Array = order.map(func(l: Light3D) -> float: return l.light_energy)
+	var was := order.size()
+	for i in 41:
+		m.apply_visible({dimmed = i / 40.0}, 0.0)
+		var lit := 0
+		for k in order.size():
+			lit += int(order[k].visible)
+			if k > 0 and order[k - 1].visible:
+				_ok(order[k].visible, "%s goes out before %s behind it" % [order[k].name, order[k - 1].name])
+		_ok(lit <= was, "lamps come back as the Wick takes them")
+		_ok(i > 0 or lit == order.size(), "lamps are out with nothing taking them")
+		was = lit
+	_ok(was == 0, "%d lamps still lit at the end" % was)
+	m.apply_visible({dimmed = 0.0}, 0.0)
+	for k in order.size():
+		_ok(order[k].visible and is_equal_approx(order[k].light_energy, full[k]), "%s does not come back" % order[k].name)
 
 
 func _screens(m: ShipModel) -> void:
