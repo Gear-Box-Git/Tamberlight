@@ -19,7 +19,7 @@ piece = KIT.piece
 STOREY = 3.0
 TERRACE_SLOPE = 0.13
 
-PLASTERS = ["#CDBFA6", "#B9A68C", "#A9A49A", "#8E9696", "#B98A62", "#A4603F", "#D8D0C0", "#8A5A42"]
+PLASTERS = ["#CDBFA6", "#B9A68C", "#A9A49A", "#8E9696", "#B08C70", "#976A54", "#D8D0C0", "#826051"]
 
 
 def quad(m, mat, at, u, v, color=1.0):

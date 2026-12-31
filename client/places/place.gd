@@ -26,6 +26,7 @@ const INDOOR_SEEN := 450.0  ## Rooms are not drawn from further than this.
 @export var with_collision := false
 
 var data: Dictionary = {}
+var residents: Residents  ## The people here, if it has any.
 var _movers: Dictionary = {}
 var _groups: Dictionary = {}
 var _clutter: Array = []  # [node, its distance at High]
@@ -50,6 +51,9 @@ func build() -> void:
 		_probe(p)
 	_lamps.sort_custom(func(a: Array, b: Array) -> bool:
 		return a[0].light_energy * _reach(a[0]) > b[0].light_energy * _reach(b[0]))
+	if data.has("residents"):
+		residents = Residents.new(self)
+		add_child(residents)
 	if with_collision:
 		_solids()
 	if ResourceLoader.exists(QUALITY):
@@ -58,11 +62,19 @@ func build() -> void:
 			set_quality(quality.level("shadows"), quality.level("lighting"), quality.level("detail")))
 
 
+## Moves the people here to where they are at `seconds` on the shared clock. Call it every frame.
+func run_to(seconds: float, eye: Vector3) -> void:
+	if residents:
+		residents.run_to(seconds, eye)
+
+
 ## Graphics settings, each 0 Low, 1 Medium, 2 High, 3 Ultra. High is the look the places were made for.
 ## Only pieces too small to hide behind change distance, so turning settings down shows nobody more.
 func set_quality(shadows: int, lighting: int, detail: int) -> void:
 	for c: Array in _clutter:
 		c[0].visibility_range_end = c[1] * DETAIL[detail]
+	if residents:
+		residents.most = Residents.MOST[detail]
 	var left := LAMP_SHADOWS[shadows]
 	var more := MORE_SHADOWS if shadows > 2 else 0
 	for l: Array in _lamps:

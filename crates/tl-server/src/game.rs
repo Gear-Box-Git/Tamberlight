@@ -2,6 +2,7 @@ use crate::{
     deals::{Deals, Town},
     preview::Preview,
     save::{key, SavedPerson, SavedShip, KEY_TICK, KIND_PERSON, KIND_SHIP, KIND_WORLD},
+    sight::{self, Kind, Sight},
     stations::Station,
     work::{Hold, Work},
 };
@@ -39,14 +40,6 @@ const SAVE_EVERY: u64 = 10 * SECOND;
 const LINGER: u64 = 5 * 60 * SECOND;
 /// Someone who leaves on purpose keeps them only this long.
 const GOODBYE: u64 = 5 * SECOND;
-/// Metres at which ships and people are first sent to a player, and closer than which ships are
-/// sent in every snapshot.
-const SEE_SHIP: f64 = 100_000.0;
-const SEE_PERSON: f64 = 500.0;
-const CLOSE: f64 = 3_000.0;
-const SEE_PLACE: f64 = 30_000.0;
-/// Crates this near are in every snapshot.
-const ROOM: f64 = 15.0;
 const HEAR: f64 = 40.0;
 /// Metres past a door's own reach that still count, since the player may have moved a little.
 const SLACK: f64 = 0.5;
@@ -99,6 +92,7 @@ pub struct Game<S> {
     deals: Option<Deals>,
     /// What the shops sell and make, for when trade is switched on.
     pub market: Option<tl_market::MarketSpec>,
+    sight: Sight,
     out: Vec<(AccountId, ToClient)>,
 }
 
@@ -110,7 +104,8 @@ struct Person {
     /// Not connected: when their body goes.
     gone: Option<Tick>,
     /// What this player has been sent a `Spawn` for.
-    known: HashSet<EntityId>,
+    /// In order.
+    known: Vec<EntityId>,
     job_calls: Vec<Tick>,
 }
 
@@ -295,6 +290,7 @@ impl<S: Storage> Game<S> {
             holds,
             deals: None,
             market: None,
+            sight: Sight::default(),
             out: Vec::new(),
         };
         game.buildings = scene().iter().map(|_| game.new_id()).collect();
@@ -501,7 +497,7 @@ impl<S: Storage> Game<S> {
                     (standing(&middle), Some(Seat { ship, name: PILOT.into() }))
                 }
             };
-            let person = Person { id, name: name.into(), foot, seat: None, gone: None, known: HashSet::new(), job_calls: Vec::new() };
+            let person = Person { id, name: name.into(), foot, seat: None, gone: None, known: Vec::new(), job_calls: Vec::new() };
             self.people.insert(who, person);
             if let Some(seat) = seat {
                 // Taken by someone else: stay standing beside it.
@@ -510,6 +506,7 @@ impl<S: Storage> Game<S> {
         }
         let you = self.people[&who].id;
         self.send(who, ToClient::Welcome { you, tick: self.tick });
+        self.sight = self.list();
         self.look_around(who);
         self.send(who, ToClient::Event(self.jobs.screen(who)));
         if self.deals.is_some() {
@@ -586,7 +583,7 @@ impl<S: Storage> Game<S> {
 
     /// To everyone who has been told about `about`.
     fn send_seen(&mut self, about: EntityId, event: GameEvent) {
-        let to: Vec<_> = self.people.iter().filter(|(_, p)| p.known.contains(&about)).map(|(a, _)| *a).collect();
+        let to: Vec<_> = self.people.iter().filter(|(_, p)| p.known.binary_search(&about).is_ok()).map(|(a, _)| *a).collect();
         for a in to {
             self.send(a, ToClient::Event(event.clone()));
         }
@@ -1071,6 +1068,7 @@ impl<S: Storage> Game<S> {
                 log("reaching a place", e);
             }
         }
+        self.sight = self.list();
         // Spread out, so that players do not all look round on the same tick.
         let looking: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none() && (p.id.0 + tick.0).is_multiple_of(5)).map(|(a, _)| *a).collect();
         for who in looking {
@@ -1243,30 +1241,46 @@ impl<S: Storage> Game<S> {
         self.near().in_system(pose)
     }
 
+    /// Lists everything there is to see, as it is now. A new kind of thing is added here, with
+    /// its `Spawn` in `look_around`; [`Sight`] does the rest.
+    fn list(&self) -> Sight {
+        let mut all = Sight::default();
+        for (id, b) in self.buildings.iter().zip(scene()) {
+            all.add(Kind::Place, sight::still(*id, b.pose));
+        }
+        for (id, s) in &self.ships {
+            let mut ajar = s.doors.not_shut().peekable();
+            let open = ajar.peek().is_some() && cabin(&s.model).is_none_or(|c| ajar.any(|(n, _)| c.door(n).is_some_and(|d| d.is_outer())));
+            all.add(Kind::Ship { open }, EntityState { id: *id, pose: s.state.pose, vel: s.state.vel, ship: Some(s.state.visible), person: None });
+        }
+        let held: HashMap<AccountId, EntityId> = self.work.crates().filter_map(|(id, c)| Some((c.held?, id))).collect();
+        for (who, p) in &self.people {
+            let person = PersonVisible { carrying: held.get(who).copied(), ..p.foot.visible(false) };
+            let at_glass = p.seat.as_ref().is_some_and(|s| s.name == PILOT);
+            all.add(Kind::Person { at_glass }, EntityState { id: p.id, pose: p.pose(), vel: p.foot.velocity(), ship: None, person: Some(person) });
+        }
+        for (id, _) in self.work.crates() {
+            if let Some(pose) = self.work.pose(id, &self.near()) {
+                all.add(Kind::Crate, sight::still(id, pose));
+            }
+        }
+        all.finish(&self.world, self.tick);
+        all
+    }
+
     /// Tells a player what has come into view and what has gone. Whatever is not in `known` is
-    /// never sent, so this is the one place that decides what a player may know.
+    /// never sent, so [`Sight::look`] is the one place that decides what a player may know.
     fn look_around(&mut self, who: AccountId) {
-        let Some(me) = self.people.get(&who) else { return };
-        let here = self.in_system(&me.pose());
-        let my_ship = match me.foot.frame {
-            FrameId::Interior(s) => Some(s),
-            _ => None,
-        };
-        // A little further to lose sight than to gain it, so nothing flickers at the edge.
-        let near = |id: &EntityId, pose: &Pose, reach: f64| {
-            let reach = if me.known.contains(id) { reach * 1.1 } else { reach };
-            self.in_system(pose).distance(here) < reach
-        };
-        let ships = self.ships.iter().filter(|(id, s)| my_ship == Some(**id) || near(id, &s.state.pose, SEE_SHIP)).map(|(id, _)| *id);
-        let people = self.people.iter().filter(|(a, p)| **a == who || near(&p.id, &p.pose(), SEE_PERSON)).map(|(_, p)| p.id);
-        let places = self.buildings.iter().zip(scene()).filter(|(id, b)| near(id, &b.pose, SEE_PLACE)).map(|(id, _)| *id);
-        let crates = self.work.crates().map(|(id, _)| id);
-        let crates = crates.filter(|id| self.work.pose(*id, &self.near()).is_some_and(|p| near(id, &p, SEE_PERSON)));
-        // Places and ships first, since people and crates stand in them.
-        let seen: Vec<EntityId> = places.chain(ships).chain(people).chain(crates).collect();
-        let gone: Vec<_> = me.known.iter().copied().filter(|id| !seen.contains(id)).collect();
-        let new: Vec<_> = seen.iter().copied().filter(|id| !me.known.contains(id)).collect();
-        self.people.get_mut(&who).expect("found above").known = seen.into_iter().collect();
+        let Some(me) = self.people.get_mut(&who) else { return };
+        let seen = self.sight.look(me.id, &me.known);
+        if seen == me.known {
+            return;
+        }
+        let was = std::mem::replace(&mut me.known, seen);
+        let now = &me.known;
+        let gone: Vec<_> = was.iter().copied().filter(|id| now.binary_search(id).is_err()).collect();
+        let mut new: Vec<_> = now.iter().copied().filter(|id| was.binary_search(id).is_err()).collect();
+        self.sight.in_order(&mut new);
         for id in gone {
             self.send(who, ToClient::Despawn { id });
         }
@@ -1299,39 +1313,35 @@ impl<S: Storage> Game<S> {
         }
     }
 
-    /// What one player sees now, and the exact state of whatever they control.
+    /// What one player sees now, and the exact state of whatever they control. Lists everything
+    /// afresh, so with many players [`Host`](crate::host::Host) shares one list instead.
     pub fn snapshot(&self, who: AccountId) -> Option<(Snapshot, Option<Own>)> {
+        let (mut snap, own) = self.own_view(who)?;
+        let (me, sight) = (self.people.get(&who)?, self.list());
+        snap.entities = sight.states(&sight.pick(me.id, &me.known, self.tick)).cloned().collect();
+        Some((snap, own))
+    }
+
+    /// Everything there is to see as of the last tick.
+    pub fn sight(&self) -> &Sight {
+        &self.sight
+    }
+
+    /// Which of those things go in this player's snapshot, as places in [`Sight::encode`].
+    pub fn picked(&self, who: AccountId) -> Vec<usize> {
+        self.people.get(&who).map_or(Vec::new(), |me| self.sight.pick(me.id, &me.known, self.tick))
+    }
+
+    /// A player's snapshot without the things round them.
+    pub fn own_view(&self, who: AccountId) -> Option<(Snapshot, Option<Own>)> {
         let me = self.people.get(&who)?;
-        let here = self.in_system(&me.pose());
-        let mut entities = Vec::new();
-        for id in &me.known {
-            if let Some(s) = self.ships.get(id) {
-                // Far ships move slowly across the view, so once a second or so will do.
-                let turn = (id.0 + self.tick.0 / 2).is_multiple_of(8);
-                if turn || self.in_system(&s.state.pose).distance(here) < CLOSE {
-                    entities.push(EntityState { id: *id, pose: s.state.pose, vel: s.state.vel, ship: Some(s.state.visible), person: None });
-                }
-            }
-        }
-        for (id, c) in self.work.crates().filter(|(id, _)| me.known.contains(id)) {
-            // Crates mostly stand still, so those out of reach are sent in turn.
-            let turn = (id.0 + self.tick.0 / 2).is_multiple_of(8);
-            let Some(pose) = self.work.pose(id, &self.near()) else { continue };
-            if turn || c.held.is_some() || self.in_system(&pose).distance(here) < ROOM {
-                entities.push(EntityState { id, pose, vel: Velocity::default(), ship: None, person: None });
-            }
-        }
-        for (who, p) in self.people.iter().filter(|(_, p)| me.known.contains(&p.id)) {
-            let person = PersonVisible { carrying: self.work.carried_by(*who), ..p.foot.visible(false) };
-            entities.push(EntityState { id: p.id, pose: p.pose(), vel: p.foot.velocity(), ship: None, person: Some(person) });
-        }
         let aboard = me.seat.as_ref().and_then(|s| self.ships.get(&s.ship));
         let own_ship = aboard.map(|s| s.state.own(&self.specs[&s.model]));
         let own = match self.flying(who) {
             Some(id) => Own::Ship { id, state: Box::new(self.ships[&id].state.clone()) },
             None => Own::Person { id: me.id, state: Box::new(me.foot) },
         };
-        Some((Snapshot { tick: self.tick, acked_input: Tick(0), entities, own_ship, own_person: Some(PersonOwn::default()) }, Some(own)))
+        Some((Snapshot { tick: self.tick, acked_input: Tick(0), entities: Vec::new(), own_ship, own_person: Some(PersonOwn::default()) }, Some(own)))
     }
 }
 

@@ -66,12 +66,12 @@ def ground(p):
         x = 88.0 + 6.0 * i / n
         m.slab("flagstone_wet", x, 94.05 if i == n - 1 else x + 0.43, y - 0.6, y, -2.95, 2.95, bevel=0.015, color=0.85 + 0.25 * g.random())
         m.collide((0.42, 0.6, 5.9), (x + 0.2, y - 0.3, 0))
-    m.slab("flagstone_wet", 94.0, 99.2, -1.0, 3.0, -2.95, 2.95, bevel=0)
-    m.collide((5.4, 3, 5.9), (96.6, 1.5, 0))
-    for z in (-3.0, 3.0):
-        m.box("plaster", (4.2, 3.2, 0.4), (97.6, 4.4, z), bevel=0.03, color=0.9)
-        m.box("concrete", (4.3, 0.14, 0.55), (97.6, 6.05, z), bevel=0.02)
-        m.collide((4.2, 6, 0.4), (97.6, 6.0, z))
+    m.slab("flagstone_wet", 94.0, 95.6, -1.0, 3.0, -2.95, 2.95, bevel=0)
+    m.collide((1.8, 3, 5.9), (94.8, 1.5, 0))
+    m.collide((0.4, 8, 6.4), (94.65, 7.0, 0))  # front of the house that closes the lane, with its door
+    m.box("timber_dark", (0.16, 2.5, 1.5), (94.4, 4.25, 0), bevel=0.02)
+    m.box("teal", (0.2, 2.2, 1.2), (94.38, 4.1, 0), bevel=0.02)
+    m.box("window_warm", (0.22, 0.3, 1.2), (94.38, 5.42, 0), bevel=0)
     for z in (-0.02,):
         m.rod("black", (88.2, Y + 1.0, z), (94.2, 4.0, z), 0.025)
         for t in (0, 0.33, 0.66, 1):
@@ -123,9 +123,9 @@ def back_rows(p):
                 V.house(a if x < 64 else b, nb, 3, lo + int(g.integers(4)), V.WALLS[g.integers(5)], int(g.integers(1e6)), 0.85 + 0.25 * g.random(),
                         detail=1, found=5, at=(x + nb * 1.5, 0, s * z0), rot=S if s < 0 else N)
                 x += nb * 3 + (0 if g.random() < 0.6 else 1.5)
-    # up the cliff: the wall rises from (94, 0) to (109, 62)
+    # up the cliff: the real ground rises from (94, -3) to (109, 62), so each row stands just in front of it
     c = Mesh()
-    for lvl, (x, y) in enumerate(((99.2, 3.0), (101.5, 14.0), (104.5, 27.0), (107.5, 40.0), (110, 52.0))):
+    for lvl, (x, y) in enumerate(((94.45, 3.0), (97.0, 14.0), (100.0, 27.0), (103.0, 40.0), (105.7, 52.0))):
         z = -40.0 + 2 * g.random()
         while z < 38:
             nb = 2 + int(g.integers(2))
@@ -133,19 +133,20 @@ def back_rows(p):
             fl = 3 + int(g.integers(3)) if lvl else 3 + int(g.integers(2))
             mat, c0 = V.WALLS[g.integers(5)], 0.9 + 0.25 * g.random()
             if abs(mid) < 9:  # what you see at the end of the lane
-                mat, c0 = "plaster", 1.3
-            V.house(c, nb, 3, fl, mat, int(g.integers(1e6)), c0, detail=0 if lvl else 1, found=9 if lvl else 3,
-                    at=(x + 1.2 * g.random() * (lvl > 0), y, mid), rot=ry(-90))
+                mat, c0, fl = "plaster", 1.45, 3
+            V.house(c, nb, 3, fl, mat, int(g.integers(1e6)), c0, detail=1 if abs(mid) < 9 and lvl < 3 else int(not lvl), lit=0.45 if abs(mid) < 9 else 0.14, found=9 if lvl else 3,
+                    at=(x - 1.2 * g.random() * (lvl > 0), y, mid), rot=ry(-90))
             z += nb * 3 + (0 if g.random() < 0.7 else 1.0)
     p.own_mesh("street_back_a", a)
     p.own_mesh("street_back_b", b)
     p.own_mesh("street_cliff", c)
     # terrace walls that carry the cliff rows, and side walls closing the landing
     w = Mesh()
-    for x, y in ((101.3, 14.0), (104.3, 27.0), (107.3, 40.0), (109.8, 52.0)):
-        w.box("plaster_ochre", (1.0, 5.0, 82.0), (x, y - 2.4, 0), color=1.1)
+    for x, y in ((97.2, 14.0), (100.2, 27.0), (103.2, 40.0), (105.9, 52.0)):
+        w.box("plaster", (1.0, 5.0, 82.0), (x, y - 2.4, 0), color=1.1)
         w.box("concrete", (1.6, 0.25, 82.0), (x - 0.1, y + 0.05, 0), color=0.8)
     p.own_mesh("street_terraces", w)
+
 
 
 def shops(p):
@@ -254,6 +255,7 @@ def overhead(p):
     V.cloth_line(m, (61.0, 6.6, -2.3), (61.8, 6.8, 2.3), g, 0.25)
     V.cloth_line(m, (63.0, 13.5, -2.3), (62.0, 14.2, 2.3), g, 0.3, big=True)
     V.cloth_line(m, (73.5, 8.0, -2.3), (73.0, 8.6, 2.3), g, 0.3, big=True)
+    V.cloth_line(m, (92.0, 9.6, -2.3), (92.6, 9.9, 2.3), g, 0.35, big=True)
     V.cloth_line(m, (84.0, 7.4, -2.3), (85.0, 7.4, 2.3), g, 0.3)
     p.own_mesh("street_overhead", m, far=600)
     lm = Mesh()
@@ -446,10 +448,22 @@ def clinic(p):
     p.moving("door_clinic", "door", d, (dx, Y, zf + 0.36), (-1.65, 0, 0), 0.9, radius=2.0, use_at=(dx, Y, zf - 0.6))
 
 
+def residents(p):
+    p.resident((39.8, Y, -0.4, 4, -90), (62.0, Y, -0.6, 7, 0), (86.5, Y, -0.2, 9, 180), body="m", suit="#C9843F")
+    p.resident((43.9, Y, -0.1, 3, -90), (72.0, Y, 0.3, 6, 180), body="m2")
+    p.resident((80.0, Y, 0.5, 8, 0), (52.0, Y, 1.0, 15, 180), body="f", suit="#9AAE9C")
+    p.resident((42.6, Y, -1.15, 25, 0), (48.6, Y, -0.6, 0, 0), (49.0, Y, 0.9, 10, 90), body="f2", suit="#B9A58C")
+    p.resident((57.6, Y, -0.9, 60, -90), body="f")
+    p.resident((58.7, Y, -0.8, 60, 90), body="m", suit="#7F92A3")
+    p.resident((76.6, Y, 0.9, 18, 180), (66.4, Y, 0.4, 0, 0), (54.6, Y, -0.8, 12, 0), body="m2", suit="#A9594A")
+    p.resident((84.6, Y, -0.9, 20, 0), (69.0, Y, 0.9, 12, 180), body="f2")
+    p.resident((70.2, Y, FACE + 5.75, 60, 0), body="f", suit="#DCE6E2")  # the clinic's clerk
+
+
 def add(p):
     if V.KIT not in p.kits:
         p.kits.append(V.KIT)
-    for f in (ground, houses, back_rows, shops, signs, overhead, props, clinic):
+    for f in (ground, houses, back_rows, shops, signs, overhead, props, clinic, residents):
         f(p)
     p.probe((62.0, 3.0, 0), (54.0, 7.0, 5.0), "#8C6F58", 0.42, interior=False)
     p.probe((47.0, 2.2, 0), (22.0, 6.0, 5.4), "#8C6F58", 0.42, interior=False)

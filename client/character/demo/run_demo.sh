@@ -17,7 +17,8 @@ mode=${1:-walk}
 (cd "$repo" && cargo build -q -p tl-foot --features godot --example foot_ext)
 target=${CARGO_TARGET_DIR:-$repo/target}
 mkdir -p "$scratch/assets/character" "$OUT"
-ln -sfn "$repo/client/character" "$scratch/character"
+for part in character gear ui; do ln -sfn "$repo/client/$part" "$scratch/$part"; done
+ln -sfn "$repo/client/assets/gear" "$scratch/assets/gear"
 cp -ru "$ASSETS/." "$scratch/assets/character/"
 cat > "$scratch/project.godot" <<END
 config_version=5
