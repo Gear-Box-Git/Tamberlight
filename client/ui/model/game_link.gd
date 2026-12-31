@@ -99,6 +99,11 @@ func on_event(e: Variant) -> void:
 				names[b["id"]] = k[1]["name"]
 		"Said":
 			state.said.emit({"who": names.get(b["who"], "Someone"), "text": str(b["text"]), "channel": b["channel"], "kind": "chat"})
+		"Speech": # a guide or character line, already looked up
+			state.said.emit({"who": str(b.get("who", "")), "text": str(b.get("text", "")), "channel": "Radio", "kind": "speech"})
+		"Jobs":
+			if b.has("balance"):
+				state.take({"money": b["balance"]})
 		"Tower":
 			state.said.emit({"who": "Tower", "text": UiWords.tower(b["line"]), "channel": "Radio", "kind": "speech"})
 		"Paid":

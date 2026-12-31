@@ -144,6 +144,7 @@ func test_terminal_opens_jobs() -> void:
 	ui.link.game.now = {"connected": true, "context": "foot", "terminal": "jobs"}
 	await frames(2)
 	same(ui.screen_name, "jobs", "job board opens")
+	same(ui.link.game.calls[-1], ["request", {"type": "ListJobs"}], "asks for the latest jobs")
 	ui.link.game.now = {"connected": true, "context": "foot", "terminal": ""}
 	await frames(2)
 	same(ui.screen_name, "", "walking away closes it")

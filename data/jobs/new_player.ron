@@ -1,0 +1,7 @@
+(
+    ship: "tern",
+    site: "corrin.hangar",
+    credits: 1500,
+    landing_fine: 250,
+    port: "corrin.port",
+)

@@ -412,6 +412,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tl-jobs"
+version = "0.0.1"
+dependencies = [
+ "ron",
+ "serde",
+ "serde_json",
+ "tl-core",
+ "tl-ledger",
+]
+
+[[package]]
 name = "tl-ledger"
 version = "0.0.1"
 dependencies = [
