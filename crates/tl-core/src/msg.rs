@@ -5,7 +5,7 @@ use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -25,8 +25,12 @@ pub enum Control {
 pub struct FootInput {
     /// Local axes, length at most 1: +X right, +Y up (swim, zero-g), -Z forward.
     pub move_dir: DVec3,
+    /// View angles in radians, unbounded. With weight, yaw turns the body about the local up;
+    /// when floating, each tick's change in yaw and pitch turns the whole body.
     pub yaw: f64,
     pub pitch: f64,
+    /// Floating only, -1..=1: positive rolls left, about +Z.
+    pub roll: f64,
     pub run: bool,
     pub crouch: bool,
     pub jump: bool,
