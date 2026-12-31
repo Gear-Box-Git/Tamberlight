@@ -68,6 +68,9 @@ var auto_level := -1
 var auto_card := ""
 ## Ids of the tips this player has had, from UiTips.
 var tips_seen: Array = []
+## How the player left each outside view: [turned left, turned up, times the usual distance]. The keys
+## are UiControls.view.
+var views := {}
 var _values := {}
 
 
@@ -127,6 +130,10 @@ func load_file() -> void:
 	auto_level = level if level is int and level < 4 else -1
 	var had: Variant = f.get_value("tips", "seen", [])
 	tips_seen = had if had is Array else []
+	for k in f.get_section_keys("views") if f.has_section("views") else PackedStringArray():
+		var v: Variant = f.get_value("views", k)
+		if v is Array and v.size() == 3 and v.all(func(n: Variant) -> bool: return n is float and is_finite(n)):
+			views[k] = v
 	auto_card = str(f.get_value("computer", "graphics_card", ""))
 
 
@@ -138,7 +145,15 @@ func save_file() -> Error:
 	f.set_value("computer", "graphics_level", auto_level)
 	f.set_value("computer", "graphics_card", auto_card)
 	f.set_value("tips", "seen", tips_seen)
+	for k: String in views:
+		f.set_value("views", k, views[k])
 	return f.save(path)
+
+
+func keep_view(view: String, how: Array) -> void:
+	if views.get(view) != how:
+		views[view] = how
+		save_file()
 
 
 func see_tip(id: String) -> void:

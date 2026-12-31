@@ -143,3 +143,28 @@ fn someone_outside_comes_to_rest_beside_their_moving_ship() {
     assert!((s.vel - vel.linear).length() < 1e-6, "{}", s.vel);
     assert!(last.distance(DVec3::X * 20.0) < 2.0, "{last}");
 }
+
+#[test]
+fn with_every_way_out_shut_nobody_leaves_a_ship() {
+    let shaft = cabin("patience").unwrap().ladder("ladder_shaft").unwrap();
+    // On an inside stair, letting go half way up a ladder, and at a wall between two windows.
+    let spots = [
+        ("drudge", DVec3::new(-2.6, -1.6, -4.9)),
+        ("patience", shaft.foot.lerp(shaft.top, 0.3)),
+        ("patience", shaft.foot.lerp(shaft.top, 0.7)),
+        ("meridian", DVec3::new(4.4, -0.65, -13.0)),
+        ("meridian", DVec3::new(-4.4, -0.65, -16.0)),
+    ];
+    for (model, at) in spots {
+        aboard(model, |around| {
+            for i in 0..8 {
+                let mut s = FootState::new(FrameId::Interior(SHIP), at, DVec3::Y, 0.0);
+                let input = FootInput { move_dir: DVec3::NEG_Z, yaw: f64::from(i) * std::f64::consts::FRAC_PI_4, run: true, ..Default::default() };
+                for _ in 0..90 {
+                    step_person(&mut s, &input, around);
+                    assert_eq!(s.frame, FrameId::Interior(SHIP), "{model}, from {at:.1} to {:.1}", s.pos);
+                }
+            }
+        });
+    }
+}
