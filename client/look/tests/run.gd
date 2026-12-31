@@ -56,6 +56,9 @@ func _in_the_world() -> void:
 		ok(key in env, "Environment has " + key)
 	ok(world.get_node("OndraLight").light_cull_mask & Look.ROOMS == 0, "Ondra's glow, which has no shadow, stays out of rooms")
 
+	# A lit screen is about 1.3 bright. The first look put a white cloud over it.
+	ok(env.glow_hdr_threshold > 1.3, "screens are too dim to glow")
+
 	var settings := UiSettings.shared()
 	var middle := Vector3(0.0, 4.0, 0.0)
 	var clear := []
