@@ -159,6 +159,7 @@ pub struct Jobs<S> {
     loaded: Option<u64>,
     offer_all: bool,
     offer_trials: bool,
+    offer_fights: bool,
     /// The last day clients were topped up.
     topped_up: u64,
 }
@@ -180,6 +181,7 @@ impl<S: Storage> Jobs<S> {
             loaded: None,
             offer_all: false,
             offer_trials: false,
+            offer_fights: false,
             topped_up: 0,
         };
         j.ready()?;
@@ -269,6 +271,10 @@ impl<S: Storage> Jobs<S> {
     pub fn offer_trials(&mut self, yes: bool) {
         self.offer_trials = yes;
     }
+    /// Also offers work that needs ships to fight, on a server that has them.
+    pub fn offer_fights(&mut self, yes: bool) {
+        self.offer_fights = yes;
+    }
 
     // Reading
 
@@ -288,6 +294,10 @@ impl<S: Storage> Jobs<S> {
     /// Jobs this player is on. Send these when someone reconnects.
     pub fn jobs_of(&self, who: AccountId) -> impl Iterator<Item = &Job> + '_ {
         self.jobs.values().filter(move |j| j.has(who))
+    }
+    /// Jobs under way that bring ships along.
+    pub fn with_fights(&self) -> impl Iterator<Item = &Job> + '_ {
+        self.jobs.values().filter(|j| self.content.fights.contains_key(&j.def))
     }
     /// Jobs under way that have points to visit.
     pub fn with_marks(&self) -> impl Iterator<Item = &Job> + '_ {
@@ -322,7 +332,7 @@ impl<S: Storage> Jobs<S> {
             .filter(|(key, d)| {
                 let busy = self.jobs.values().any(|j| j.leader == who && j.def == **key);
                 let funded = d.paid_by_mint || self.ledger.credits(npc_account(&d.client)) >= d.pay;
-                let ready = self.offer_all || ((d.open || d.trial && self.offer_trials) && p.trust(&d.client) >= d.trust);
+                let ready = self.offer_all || ((d.open || d.trial && self.offer_trials && (self.offer_fights || !self.content.fights.contains_key(*key))) && p.trust(&d.client) >= d.trust);
                 ready && !busy && funded && !(d.once && done(key)) && d.after.as_ref().is_none_or(|a| done(a))
             })
             .map(|(key, _)| Offer { id: self.offer_id(key, who, p), def: key.clone() })

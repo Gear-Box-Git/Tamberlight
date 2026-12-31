@@ -15,6 +15,9 @@ use crate::{
 /// Ship combat, off unless switched on. It needs the private parts of `Game`, so it lives in here.
 #[path = "combat.rs"]
 mod combat;
+/// Ships that jobs bring along. Next to combat, for the same reason.
+#[path = "hired.rs"]
+mod hired;
 
 use glam::{DQuat, DVec3};
 use std::{
@@ -138,6 +141,7 @@ pub struct Game<S> {
     wicks: Option<Wicks>,
     out: Vec<(AccountId, ToClient)>,
     combat: Option<tl_combat::Combat>,
+    hired: hired::Hired,
     /// Names of the unfinished features that are on.
     previews: Vec<String>,
 }
@@ -411,6 +415,7 @@ impl<S: Storage> Game<S> {
             wicks: None,
             out: Vec::new(),
             combat: None,
+            hired: Default::default(),
             previews: Vec::new(),
         };
         game.buildings = scene().iter().map(|_| game.new_id()).collect();
@@ -1614,6 +1619,7 @@ impl<S: Storage> Game<S> {
         self.step_combat();
         self.let_out();
         if tick.0.is_multiple_of(SECOND) {
+            self.step_hired();
             for i in 0..self.stations.len() {
                 for (item, line) in self.stations[i].tower.update(self.now) {
                     if let Some((ship, _)) = self.ship(item) {

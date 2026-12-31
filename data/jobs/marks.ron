@@ -178,4 +178,15 @@
         (step: 2, by: Ship, near: Vantry, at: (-330.0, -150.0, -3500.0), radius: 50.0, under: 0.0),
         (step: 2, by: Ship, near: Vantry, at: (-500.0, -160.0, -4000.0), radius: 50.0, under: 0.0),
     ],
+    "soldier_hold_the_north_lane": [
+        (step: 2, by: Ship, near: Corrin, at: (0.0, 3000.0, -7000.0), radius: 300.0, seconds: 5.0),
+        (step: 4, by: Ship, near: Corrin, at: (0.0, 3000.0, -7000.0), radius: 300.0, seconds: 60.0),
+    ],
+    "soldier_the_long_watch": [
+        (step: 2, by: Ship, near: Corrin, at: (4000.0, 2500.0, -6500.0), radius: 300.0, seconds: 5.0),
+        (step: 4, by: Ship, near: Corrin, at: (4000.0, 2500.0, -6500.0), radius: 300.0, seconds: 60.0),
+    ],
+    "bounty_a_deserter_in_a_stoat": [
+        (step: 2, by: Ship, near: Corrin, at: (-3500.0, -1200.0, -7000.0), radius: 300.0, seconds: 10.0),
+    ],
 }

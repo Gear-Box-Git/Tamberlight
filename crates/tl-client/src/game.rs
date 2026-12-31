@@ -583,6 +583,11 @@ impl Game {
             let mark = eye + to.normalize_or(DVec3::NEG_Z) * to.length().min(10_000.0);
             json!({ "name": name, "tone": "good", "distance": to.length(), "position": { "Vector3": [mark.x, mark.y, mark.z] } })
         };
+        for (name, pose) in self.jobs.spots() {
+            if let Some((at, _)) = self.view.draw_pose(*pose) {
+                markers.push(marker(name.clone(), at));
+            }
+        }
         let suspects = self.jobs.suspects();
         for (i, (name, m)) in suspects.iter().flat_map(|s| &s.0).enumerate() {
             let naming = suspects.as_ref().is_some_and(|s| s.1);
