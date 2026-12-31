@@ -437,7 +437,7 @@ def grand_deck(ship):
         m.f = [((2*i, 2*i+1, 2*i+3, 2*i+2), "parquet", False, None) for i in range(len(ss)-1)]
         ship.inside.join(m)
     C.side_solids(ship, HULL, G0, 162.0, D2, C2, .3, piece=1.4)
-    ship.solid((0, Y(162.2), D2+1.2), (16, .3, 2.4))
+    ship.solid((0, Y(162.2), D2+1.2), (19.6, .3, 2.4))
     C.put(ship, C.rug(7.0, 13.0, .5), 0, Y(149), D2+.001)
     for s in (144.5, 153.5):
         C.put(ship, C.ring_sofa(2.2, 30, 150), 0, Y(s), D2)

@@ -255,6 +255,14 @@ def furnish(ship, ins):
     for s in (39.4, 46.6):
         R.stool(ship, 4.8, y(s), D1)
     # muster hall and bridge
+    # Her nose is round and glass from the knee up: a wall as high as the room, to the edge of the deck.
+    ring = [(48.0, 8.73), (58.21, 8.73), (59.0, 8.42), (59.79, 8.04), (60.57, 7.65), (61.36, 7.24), (62.14, 6.83), (62.93, 6.41), (63.71, 5.98), (64.5, 5.53), (65.29, 5.08), (66.07, 4.57), (66.86, 3.99), (67.64, 3.25), (68.43, 2.14)]
+    was = 8.93
+    for (a, w), (b, _) in zip(ring, ring[1:]+[(69.2, 0)]):
+        for sx in (1, -1):
+            ship.solid((sx*(w+was+.1)/2, (a+b)/2, D1+3.35), (was+.1-w, b-a, 6.0))
+        was = w
+    ship.solid((0, 69.3, D1+3.35), (4.6, .2, 6.0))
     for sx in (1, -1):
         for s in (105.5, 108, 110.5):
             R.stool(ship, sx*3.7, y(s), D1)
