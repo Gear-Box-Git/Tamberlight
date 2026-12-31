@@ -69,3 +69,4 @@ Until then, builders keep to a budget per view: at most 2,000 draw calls, 3 mill
 - In Blender, build with the nose along **+Y** and Z up; the exporter turns that into -Z forward.
 - Names inside models: `door_*`, `seat_*`, `ladder_*`, `lift_*`, `bay_*`, `term_*` for things you use; `col_*` for collision; `flap_*`, `gear_*`, `panel_*`, `engine_*` for moving parts; `light_*` for lamps.
 - Rockets only. No intakes or fans anywhere on a ship.
+- This repository uses Git's SHA-256 format (64-character commit ids). GitHub workflows need `actions/checkout` v6.0.3 or later; older versions fail with "couldn't find remote ref". Check any new Git tool or action against this first.
