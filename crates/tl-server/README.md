@@ -16,6 +16,8 @@ Keep the `data` folder beside the program. It prints `LISTENING port=28250 ident
 | `--port N` | UDP port; 0 picks a free one | 28250 |
 | `--bind ADDRESS` | Network address to listen on | 0.0.0.0 |
 | `--players N` | Most players at once | 4 |
+| `--start WHERE` | Where new players begin: `seat`, the pilot's, or `flat`, beside the hangar | `seat` |
+| `--preview NAME` | Switch on an unfinished feature, see [FEATURES.md](FEATURES.md) | none |
 | `--data FOLDER` | The game's data folder | beside the program |
 | `--with-parent` | Stop when standard input closes | off |
 
@@ -36,6 +38,8 @@ cargo run --release -p tl-server -- --data data --save my-world
 
 `src/game.rs` is the world with no network in it, `src/host.rs` puts it online, and `crates/tl-sim` is the part of a tick that the client runs too.
 
+Who sees what is decided in one place, `src/sight.rs`. [SCALE.md](SCALE.md) has the load test and its numbers.
+
 ## Package
 
 ```
@@ -46,6 +50,6 @@ This builds `build/tamberlight-server-<system>.zip` with the program, its data, 
 
 ## What works so far
 
-Players join in the pilot's seat of their own Tern in a Corrin hangar. They see each other, talk, take jobs, call towers, burn to Oru and land at Vantry. They can get up, walk through the ship, the hangar and the town, use doors, lifts and seats, and carry crates. Whoever leaves comes back where they were, also after a restart.
+Players start at the controls of their own Tern in its hangar at Corrin, or in the flat beside it with `--start flat`. They see each other, talk, take jobs, call towers, burn to Oru and land at Vantry. They can walk through the ship, the hangar and the town, use doors, lifts and seats, and carry crates. Whoever leaves comes back where they were, also after a restart.
 
-Not in yet: waking up in the flat, crates and other people as things you bump into, ladders, zero-g suits, and ships hitting each other.
+Not in yet: crates and other people as things you bump into, ladders, zero-g suits, and ships hitting each other.

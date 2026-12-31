@@ -50,7 +50,7 @@ PEOPLE = {
     "body_f2": dict(
         gender="female", age=50, muscle=0.62, weight=0.36, race=dict(asian=1), height=1.61,
         skin="middleage_asian_female", aged=0.6, skin_mul=(0.97, 0.95, 0.91), stubble=0, grey=0.04,
-        eyes="darkbrown", brows="eyebrow011", lashes="eyelashes01", hair="rehmanpolanski_hair_bun_brown", hair_rgb=(40, 34, 31),
+        eyes="darkbrown", brows="eyebrow010", lashes="eyelashes01", hair="rehmanpolanski_hair_bun_brown", hair_rgb=(40, 34, 31),
         face={"nose/nose-width2-incr": 0.2, "asym/asym-nose-3-l": 0.3, "asym/asym-mouth-2-r": 0.3,
               "asym/asym-eye-1-l": 0.3, "head/head-oval": 0.25, "chin/chin-prominent-incr": 0.2,
               **both("cheek/cheek-bones-incr", 0.4, 0.1), **both("cheek/cheek-volume-decr", 0.35, 0.2),

@@ -41,7 +41,7 @@ impl Program {
     fn start_with(folder: &Path, port: u16, more: &[&str]) -> Self {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
         let mut child = Command::new(env!("CARGO_BIN_EXE_tamberlight-server"))
-            .args(["--port", &port.to_string(), "--bind", "127.0.0.1", "--with-parent", "--save"])
+            .args(["--port", &port.to_string(), "--bind", "127.0.0.1", "--with-parent", "--start", "seat", "--save"])
             .arg(folder)
             .arg("--data")
             .arg(data)
@@ -85,7 +85,8 @@ struct Player {
     spec: ShipSpec,
     clock: Option<InputClock>,
     ship: Option<(EntityId, Predictor<ShipState, PilotInput>)>,
-    known: std::collections::HashSet<EntityId>,
+    /// And whether each is a person.
+    known: std::collections::HashMap<EntityId, bool>,
     joins: u32,
     lost: u32,
     checked: u32,
@@ -109,6 +110,7 @@ fn launch(folder: &Path, players: &[&Identity]) {
     let store = tl_store::SqliteStore::open(folder.join("world.tlsave")).unwrap();
     let ships = [("tern".to_string(), ShipSpec::tern())].into();
     let mut game = tl_server::game::Game::open(store, tl_jobs::Content::load(&data).unwrap(), ships, 1_000).unwrap();
+    game.start = tl_server::game::Start::Seat;
     for (i, id) in players.iter().enumerate() {
         game.join(id.account(), "Someone").unwrap();
         let item = game.jobs().player(id.account()).unwrap().first_ship;
@@ -119,6 +121,13 @@ fn launch(folder: &Path, players: &[&Identity]) {
 }
 
 impl Player {
+    /// Other pilots show only through their windscreens from near by, and the ships drift apart.
+    fn sees_what_it_must(&self) {
+        let people = self.known.values().filter(|person| **person).count();
+        assert_eq!(self.known.len() - people, 9, "four ships, four hangars and the hub: {:?}", self.known);
+        assert!((1..=4).contains(&people), "themselves and perhaps the others: {:?}", self.known);
+    }
+
     fn new(addr: SocketAddr, name: &str, id: Identity) -> (Self, AccountId) {
         let account = id.account();
         let client = Client::connect(ConnectOptions::new(addr.to_string(), name, id)).unwrap();
@@ -160,8 +169,11 @@ impl Player {
                     self.clock = None;
                 }
                 ClientEvent::Ended(r) => panic!("ended: {r:?}"),
-                ClientEvent::Message(ToClient::Spawn { id, .. }) => assert!(self.known.insert(id), "{id:?} appeared twice"),
-                ClientEvent::Message(ToClient::Despawn { id }) => assert!(self.known.remove(&id), "{id:?} was never here"),
+                ClientEvent::Message(ToClient::Spawn { id, kind, .. }) => {
+                    let person = matches!(kind, EntityKind::Person { .. });
+                    assert!(self.known.insert(id, person).is_none(), "{id:?} appeared twice");
+                }
+                ClientEvent::Message(ToClient::Despawn { id }) => assert!(self.known.remove(&id).is_some(), "{id:?} was never here"),
                 ClientEvent::Message(ToClient::Event(GameEvent::Jobs { balance, offers, active })) => {
                     self.balance = Some(balance);
                     self.offers = offers.iter().map(|o| o.id).collect();
@@ -256,7 +268,7 @@ fn four_players_fly_together_on_a_bad_connection() {
         if least > 4.0 && !settled {
             settled = true;
             for p in players {
-                assert_eq!(p.known.len(), 13, "four people, four ships, four hangars and the hub: {:?}", p.known);
+                p.sees_what_it_must();
                 (p.checked, p.corrected, p.worst) = (0, 0, 0.0);
             }
         }
@@ -265,8 +277,7 @@ fn four_players_fly_together_on_a_bad_connection() {
     for p in &players {
         println!("{} snapshots, {} corrections, worst {:.3} m, flew {:.0} m in {:.1} s", p.checked, p.corrected, p.worst, p.flown, p.flying);
         assert_eq!((p.joins, p.lost), (1, 0));
-        // People drop out of sight past 550 m, which those who joined first may reach. Ships do not.
-        assert!((10..=13).contains(&p.known.len()), "{:?}", p.known);
+        p.sees_what_it_must();
         assert!(p.checked > 90, "{}", p.checked);
         assert!(p.flown > 500.0);
         if p.wrong {

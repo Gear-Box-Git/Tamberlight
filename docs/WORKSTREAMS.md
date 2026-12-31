@@ -1,6 +1,6 @@
 # Workstreams
 
-Seventeen tracks. A to K build milestone 1. L to Q run ahead of it, and nothing they add is switched on until its step. Each owns its folders outright: nobody else edits them. Inside a track, use as many helpers as you like.
+Eighteen tracks. A to K build milestone 1. L to R run ahead of it, and nothing they add is switched on until its step. Each owns its folders outright: nobody else edits them. Inside a track, use as many helpers as you like.
 
 ## Repository layout and owners
 
@@ -27,6 +27,7 @@ Seventeen tracks. A to K build milestone 1. L to Q run ahead of it, and nothing 
 | **P. Animals** | `crates/tl-animals`, `data/animals`, `art/animals`, `client/assets/animals`, `client/animals` |
 | **R. Foot combat and law** | `crates/tl-body`, `crates/tl-server/src/fight`, `crates/tl-sim/src/shot.rs`, `crates/tl-core/src/fight.rs`, `client/fight`, `data/body`, `data/fight` |
 | **Q. Look** | `client/look`, `tools/look` |
+| **R. Bases and crafting** | `crates/tl-bases`, `crates/tl-craft`, `data/bases`, `data/craft`, `art/bases`, `client/bases`, `client/assets/bases` |
 
 A starts first, by a few hours at most. Everyone else can begin at once against `tl-core`, because each crate and model can be built and tested alone.
 
@@ -52,8 +53,9 @@ Allowed crate dependencies. A crate may use any layer above its own, never its o
 1. `tl-core`
 2. `tl-flight`, `tl-foot`, `tl-ledger`, `tl-gear`, `tl-systems`, `tl-animals`, `tl-law`, `tl-body`
 3. `tl-world`, `tl-jobs`, `tl-social`, `tl-market`, `tl-residents`, `tl-store`, `tl-net`
-4. `tl-sim`: one tick of a ship or person with everything around it, shared by server and client. Owned by D
-5. `tl-server`, `tl-client`, `tl-bots`
+4. `tl-craft`, then `tl-bases`, which may use it: what players make and build
+5. `tl-sim`: one tick of a ship or person with everything around it, shared by server and client. Owned by D
+6. `tl-server`, `tl-client`, `tl-bots`
 
 ## Rules
 

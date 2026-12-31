@@ -6,6 +6,7 @@ forward, every moving part exists, lift engines balance, detail stays in budget,
 walk from the ground to every room, seat and switch.
 """
 import json
+import math
 import os
 import re
 import struct
@@ -101,6 +102,17 @@ def rotmat(q):
                      [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]])
 
 
+def joined(spans):
+    """Sorted (low, high) pairs with those that overlap made one."""
+    out = []
+    for a, b in spans:
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], max(b, out[-1][1]))
+        else:
+            out.append((float(a), float(b)))
+    return out
+
+
 class Walk:
     """Can a person get there? A 10 cm grid of everywhere they could stand, doors open.
     The server's person is 0.6 m wide. On this grid a gap of 0.7 m always passes and one under 0.6 m never does."""
@@ -135,18 +147,26 @@ class Walk:
                 spans[i].append((near[i], far[i]))
         g = d["ground"]
         self.spans = [sorted(s+[(g-1, g)]) for s in spans]
-        self.stand = [[b for a, b in s if not any(c < b+self.TALL and e > b+.05 for c, e in s)] for s in self.spans]
+        self.stand = [[float(b) for a, b in s if not any(c < b+self.TALL and e > b+.05 for c, e in s)] for s in self.spans]
+        # the same solids with overlaps joined, and the cells a person standing in one covers
+        self.block = [joined(s) for s in self.spans]
+        self.top = [b[-1][1] for b in self.block]
+        self.k = k = int(np.ceil(self.HALF/self.CELL-.01))
+        self.offsets = [(a, b) for a in range(-k, k+1) for b in range(-k, k+1) if np.hypot(a, b)*self.CELL <= self.HALF+.005]
+        self.disc = [a*self.nz+b for a, b in self.offsets]
         self.seen = set()
 
     def ok(self, i, j, h):
-        k = int(np.ceil(self.HALF/self.CELL-.01))
-        for di in range(-k, k+1):
-            for dj in range(-k, k+1):
-                if np.hypot(di, dj)*self.CELL > self.HALF+.005:
-                    continue
-                a, b = i+di, j+dj
-                if 0 <= a < self.nx and 0 <= b < self.nz:
-                    if any(c < h+self.TALL and e > h+self.STEP for c, e in self.spans[a*self.nz+b]):
+        lo, hi = h+self.STEP, h+self.TALL
+        k = i*self.nz+j
+        if self.k <= i < self.nx-self.k and self.k <= j < self.nz-self.k:
+            cells = [k+o for o in self.disc]
+        else:
+            cells = [(i+a)*self.nz+j+b for a, b in self.offsets if 0 <= i+a < self.nx and 0 <= j+b < self.nz]
+        for n in cells:
+            if self.top[n] > lo:
+                for c, e in self.block[n]:
+                    if c < hi and e > lo:
                         return False
         return True
 
@@ -162,8 +182,10 @@ class Walk:
             return [(i+a, j+b, h) for a in r for b in r
                     if 0 <= i+a < self.nx and 0 <= j+b < self.nz
                     for h in self.stand[(i+a)*self.nz+j+b] if abs(h-p[1]) < .5 and self.ok(i+a, j+b, h)]
-        todo = near(start)
-        self.seen.update(todo)
+        todo, no = near(start), set()
+        if todo and all(c in self.seen for c in todo):         # every way can be walked back, so it is the same place
+            return
+        self.seen = set(todo)
         while todo:
             i, j, h = todo.pop()
             nxt = []
@@ -171,14 +193,18 @@ class Walk:
                 a, b = i+a, j+b
                 if 0 <= a < self.nx and 0 <= b < self.nz:
                     nxt += [(a, b, q) for q in self.stand[a*self.nz+b] if abs(q-h) <= self.STEP]
-            here = np.array([self.lo[0]+i*self.CELL, h, self.lo[2]+j*self.CELL])
+            x, z = self.lo[0]+i*self.CELL, self.lo[2]+j*self.CELL
             for p, q in jump:
-                if np.linalg.norm((here-p)*(1, .6, 1)) < .6:
+                if math.dist((x, .6*h, z), (p[0], .6*p[1], p[2])) < .6:
                     nxt += near(q)
             for c in nxt:
-                if c not in self.seen and self.ok(*c):
+                if c in self.seen or c in no:
+                    continue
+                if self.ok(*c):
                     self.seen.add(c)
                     todo.append(c)
+                else:
+                    no.add(c)
         self.pts = np.array([(self.lo[0]+i*self.CELL, h, self.lo[2]+j*self.CELL) for i, j, h in self.seen]).reshape(-1, 3)
 
     def reaches(self, p, flat, up=1.6):
@@ -213,7 +239,7 @@ def check(folder):
             need("rotation" not in v[5] and "scale" not in v[5], f"{k}: parts must not be rotated or scaled")
     parts = {**have.get("in", {}), **have.get("out_lod0", {})}
     if "out_lod0" in have:
-        fixed = [v for k, v in have["out_lod0"].items() if v[1] and not k.startswith(("gear_", "door_", "hatch_", "crane"))]
+        fixed = [v for k, v in have["out_lod0"].items() if v[1] and not k.startswith(("gear_", "door_", "hatch_", "crane", "turret_"))]
         lo, hi = np.min([v[3] for v in fixed], 0), np.max([v[4] for v in fixed], 0)
         L = hi[2]-lo[2]
         need(abs(L-d["length"]) <= .02*d["length"], f"length is {L:.2f} m, should be {d['length']} m")
@@ -224,6 +250,10 @@ def check(folder):
             if m["group"] in ("flap_left", "flap_right") and m["kind"] == "turn":
                 need(m["axis"][0]*m["amount"] <= 0, f"{m['part']}: a positive flap value must lift the trailing edge, use a negative turn")
             need(0 <= m["start"] < m["end"] <= 1, f"{m['part']}: bad start or end")
+        for t in d.get("turrets", []):
+            need(t["turn"] in parts and t["gun"] in parts, f"{t['name']}: turret parts are missing")
+            need(abs(np.dot(t["rest"], t["up"])) < 1e-3, f"{t['name']}: a folded gun must lie level")
+            need(t["low"] <= 0 < t["high"] <= math.pi/2+.01, f"{t['name']}: bad tilt limits")
     main = [e for e in d["engines"] if e["kind"] == "main"]
     lift = [e for e in d["engines"] if e["kind"] == "lift"]
     need(main, "no main engines")
@@ -260,8 +290,8 @@ def check(folder):
         need(r["max"][1]-r["min"][1] >= 2.05, f"{r['name']}: ceiling too low")
     need(d["entries"], "no way in")
     if d["entries"]:
+        w = Walk(d)
         for e in d["entries"]:
-            w = Walk(d)
             w.run(e["pos"])
             miss = [r["name"] for r in d["rooms"] if not len(w.pts) or not np.any(
                 np.all((w.pts > np.array(r["min"])-(0, .3, 0)) & (w.pts < np.array(r["max"])), 1))]
