@@ -239,7 +239,7 @@ pub fn air_at(around: &Around, foot: &FootState) -> Outside {
     if indoors {
         return Outside::Safe;
     }
-    let air = around.world.sample(&foot.pose(), around.tick).air_density;
+    let air = around.world.calm(&foot.pose(), around.tick).air_density;
     match air {
         a if a <= 0.0 => Outside::None,
         _ if id == body::HALE || air < 0.2 => Outside::Bad,

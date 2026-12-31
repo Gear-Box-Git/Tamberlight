@@ -10,7 +10,7 @@ target/release/examples/load game battle 500     # the world alone, no network
 target/release/examples/load net battle 500 10   # the real program and 500 real clients
 ```
 
-Scenes are `battle` (everyone's ship within 5 km), `fight` (the same with every gun firing), `close` (a fight within 500 m), `hall` (everyone on foot on one pad), `spread` (groups of ten far apart) and `join`. `TL_SERVER=path` runs another build of the server, to compare.
+Scenes are `battle` (everyone's ship within 5 km), `fight` (the same with every gun firing), `close` (a fight within 500 m), `hall` (everyone on foot on one pad), `stand` (the same with three in four standing still), `spread` (groups of ten far apart), `join`, and two fights on foot with everybody firing: `gunfight` on one pad and `squads` in groups of twenty kilometres apart. `TL_SERVER=path` runs another build of the server, to compare.
 
 ## Numbers so far
 
@@ -35,6 +35,37 @@ With `--preview combat` and everybody holding the trigger, 500 connections still
 Saving 500 ships and players takes 4.4 ms, 6.4 at worst, on this container's disk. It happens every ten seconds.
 
 `load long close 22 36000` plays ten hours as fast as it can. On the combat branch, before it was merged, 22 fighting ships held 21.5 MB at the start, 22.1 after an hour and 22.4 at the end. That run has no network, jobs or trading.
+
+## Fights on foot
+
+The world alone with `--preview fight`, everybody firing, on 31 December 2026 in the same container. These made the difference: wind over land is remembered for a few metres round, a crime needs only one witness so the search stops at the first, from 32 people on, walking and looking are shared between all processors, ships and walls too far away to matter are ruled out by distance, and whatever stands still goes in one snapshot of three.
+
+| Mean ms a tick | Before | After |
+|---|---|---|
+| 100 on one pad | 24 | 6 |
+| 500 in groups of twenty | 62 | 18 |
+| 500 on one pad | over 250 | 37 |
+| 500 on one pad, walking and not fighting | not measured | 23 |
+
+So 500 people walking about on one pad fit in a tick on this machine, and 500 all shooting there do not quite. Most of what is left is the bullets and telling everyone of them.
+
+Over real connections, with the pretend players on the same four cores:
+
+| | Ticks a second (30 wanted) | Processors | Server's memory |
+|---|---|---|---|
+| 100 shooting on one pad | 29.8 | 0.7 | 44 MB |
+| 500 shooting in groups of twenty | 30 | 1.6 | 83 MB |
+| 500 walking on one pad | 25 | 2.1 | 89 MB |
+| 500 shooting on one pad | 11 | 1.8 | 194 MB |
+
+Nobody was dropped in any of them. In the last two the pretend players need more than the other two cores, so a real server would do better. Each player on a packed pad is sent about 300 kbit/s of who is where, and about 240 if three in four stand still.
+
+## Everything on, for a long time
+
+`cargo run --release -p tl-server --example soak -- 500 40` plays 40 minutes with every unfinished feature on: a fifth trade, craft, take jobs and form parties, a fifth fight in ships and the rest fly. It prints memory, the save's size, tick times and traffic as it goes.
+
+- Traffic and the server's own memory hold steady. Memory shown by the program does grow, because the pretend players remember the lists of orders and contracts they are sent.
+- The save grows by about 0.35 MB a minute, some 350 bytes for each transaction. The ledger keeps its history, and two rows for each item that ever was, for good. How long to keep history has not been decided.
 
 ## Still to be shown on a real server machine
 

@@ -189,9 +189,10 @@ impl Host {
         if tick.0.is_multiple_of(u64::from(TICK_HZ / SNAPSHOT_HZ)) {
             for (_, game) in self.games.games() {
                 let packed = game.sight().encode();
-                for who in self.online.iter().filter(|w| game.has(**w)) {
+                let here: Vec<_> = self.online.iter().copied().filter(|w| game.has(*w)).collect();
+                for (who, picked) in here.iter().zip(game.picked(&here)) {
                     if let Some((mut snap, own)) = game.own_view(*who) {
-                        let seen: Vec<_> = game.picked(*who).into_iter().filter_map(|i| packed[i].as_ref()).collect();
+                        let seen: Vec<_> = picked.into_iter().filter_map(|i| packed[i].as_ref()).collect();
                         self.net.snapshot_packed(*who, &mut snap, &seen, own.map(|o| o.to_bytes()).as_deref());
                     }
                 }
