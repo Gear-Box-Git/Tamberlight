@@ -261,6 +261,7 @@ func _pose(s: Someone, dt: float, own: bool, inside: bool) -> void:
 	var l := s.gun.loading
 	if own:
 		s.gun.hold_open(_mine.get("loaded", 1) == 0 and not l.active)
+	l.own_eyes = inside
 	l.step(dt, s.rig.left_mount())
 	# As the right hand has it, which the sway of the gun has turned a little.
 	s.rig.set_loading(l.turn, l.shift, s.gun.transform * l.hand, turn * l.fingers, turn * l.palm, l.away, l.belt, l.grasp)

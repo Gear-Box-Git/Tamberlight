@@ -29,7 +29,7 @@ const TURNS := {
 	"under": [Vector3(12, 14, -52), Vector3(-0.03, 0.07, 0.0)],
 	"side": [Vector3(8, 16, 42), Vector3(-0.02, 0.05, 0.0)],
 	"wheel": [Vector3(-14, 16, -14), Vector3(-0.04, 0.08, 0.0)],
-	"break": [Vector3(4, 12, -8), Vector3(-0.03, 0.06, 0.0)],
+	"break": [Vector3(14, 12, -10), Vector3(-0.03, 0.06, 0.0)],
 }
 ## While the left hand works a bolt whose handle is on the right, or on the left.
 const TO_REACH := {1: Vector3(12, 14, 24), -1: Vector3(12, 6, -20)}
@@ -40,7 +40,11 @@ const ROUNDS := {
 	"Shell12": [0.0095, 0.068, "8c2f22"], "Shell40": [0.019, 0.098, "5b6250"], "Long44": [0.0058, 0.041, "a5733c"],
 }
 
+## Seen from the holder's own eyes, it is held further up and out, where they look.
+const BEFORE_EYES := Vector3(-0.035, 0.085, -0.07)
+
 var active := false
+var own_eyes := false
 var t := -1.0
 var empty := false
 ## What the holder needs each frame: how the gun is turned and moved, and where the left hand is.
@@ -167,11 +171,15 @@ func _measure_handle(pistol: bool) -> void:
 		return
 	var box := _box(points)
 	_travel = 0.034 if pistol else 0.05
-	if pistol or box.position.z > 0.03 or absf(box.position.x) < 0.02 and box.end.x < 0.02:
-		# Over the top of a slide, or round a knob at the back.
+	if box.position.z > 0.03:
+		# A plunger behind the hand, as Reef guns have. It draws itself.
+		_travel = 0.022
+		return
+	if pistol or absf(box.position.x) < 0.02 and box.end.x < 0.02:
+		# The back of a slide, from the left, so that the holder still sees it.
 		_side = 0
 		var z := box.end.z - 0.022
-		_handle = [Vector3(-0.004, box.end.y + 0.018, z), Vector3(0.93, -0.12, -0.35), Vector3(-0.05, -0.98, -0.18), Grasp.WRAP]
+		_handle = [Vector3(-0.034, box.end.y - 0.004, z + 0.02), Vector3(0.42, 0.16, -0.89), Vector3(0.86, -0.42, 0.28), Grasp.PINCH]
 		return
 	_side = 1 if box.end.x > -box.position.x else -1
 	# The handle is what sticks out furthest.
@@ -277,7 +285,7 @@ func _turn_to(reach: Quaternion) -> void:
 	var how: Array = TURNS[_way]
 	var w := smoothstep(0.0, 1.0, _tilt)
 	turn = Quaternion.IDENTITY.slerp(reach if reach != Quaternion.IDENTITY else _degrees(how[0]), w) * _degrees(Vector3(_bump * 1.6, 0, _bump * -1.0))
-	shift = (how[1] as Vector3) * w + Vector3(0, 0.007, 0.004) * _bump
+	shift = ((how[1] as Vector3) + (BEFORE_EYES if own_eyes else Vector3.ZERO)) * w + Vector3(0, 0.007, 0.004) * _bump
 
 
 func _working() -> Quaternion:
@@ -327,6 +335,8 @@ func _magazine(carrier: Node3D) -> bool:
 
 ## Back to its place, by way of the bolt when the gun was empty.
 func _finish(from: Vector3) -> bool:
+	if empty and _handle.is_empty():
+		_gun.draw_bolt(_travel * smoothstep(IN + 0.05, WORKED - 0.02, t) * (1.0 - smoothstep(WORKED, WORKED + 0.025, t)))
 	if not empty or _handle.is_empty():
 		away = 1.0 - smoothstep(IN + 0.015, 0.86, t)
 		return t < 0.78
@@ -334,7 +344,7 @@ func _finish(from: Vector3) -> bool:
 	var goes := smoothstep(IN + 0.015, WORKED - 0.065, t)
 	var at: Vector3 = _handle[0]
 	# Round the outside of the gun, not through it.
-	var round_it := Vector3(-0.075, 0.05 + maxf(0.0, at.y), 0.0) * sin(PI * goes)
+	var round_it := (Vector3(-0.05, 0.0, 0.03) if _way == "pistol" else Vector3(-0.075, 0.03, -0.02)) * sin(PI * goes)
 	hand = from.lerp(at, goes) + round_it + Vector3(0, 0, pull)
 	fingers = (_grab[1] as Vector3).slerp(_handle[1], goes).normalized()
 	palm = (_grab[2] as Vector3).slerp(_handle[2], goes).normalized()
@@ -520,7 +530,7 @@ func _fling(many: int) -> void:
 		else:
 			from += Vector3(0.012 * cos(i * TAU / 5), 0.012 * sin(i * TAU / 5) - 0.01, 0.0)
 		one.global_transform = _gun.global_transform * Transform3D(Basis.IDENTITY, from)
-		var out := _gun.global_transform.basis.orthonormalized() * Vector3(randf_range(-0.35, 0.1), randf_range(0.5, 0.9), randf_range(0.9, 1.4))
+		var out := _gun.global_transform.basis.orthonormalized() * Vector3(randf_range(0.15, 0.5), randf_range(0.3, 0.7), randf_range(0.5, 0.9))
 		_flung.append([one, out, Vector3(randf_range(-9, 9), randf_range(-4, 4), randf_range(-9, 9)), 1.1])
 
 

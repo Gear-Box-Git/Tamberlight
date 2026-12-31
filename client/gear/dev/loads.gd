@@ -54,6 +54,7 @@ func _gun(id: String, spec: Dictionary, out: String, camera: Camera3D, times: in
 		rig.tool_mount().add_child(gun)
 		gun.build(id)
 		gun.set_feed(spec["feed"], spec["ammo"])
+		gun.loading.own_eyes = row == 0
 		var eye := gun.eye_shouldered(false, false)
 		var left := gun.point("hand_left")
 		var tick := func() -> void:

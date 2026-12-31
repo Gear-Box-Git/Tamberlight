@@ -128,6 +128,8 @@ pub struct Gun {
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Busy {
     cooldown: f64,
+    /// A pull that stopped the loading of a tube counts once the action has been worked.
+    owed: bool,
     burst: u32,
     charge: f64,
     held: bool,
@@ -292,9 +294,11 @@ impl Gun {
         if spec.feed == Feed::Tube && pressed && self.loaded() > 0 {
             if let Some(r) = self.busy.reload.take() {
                 self.shut_tube(spec, r.empty, &mut out);
+                self.busy.owed = true;
             }
         }
         if self.busy.reload.is_some() {
+            self.busy.cooldown = (self.busy.cooldown - dt).max(0.0);
             self.reload(spec, stats, pouch, dt, &mut out);
             return out;
         }
@@ -473,6 +477,9 @@ impl Gun {
     ) {
         let was_waiting = self.busy.cooldown > 0.0;
         self.busy.cooldown -= dt;
+        self.busy.owed &= input.trigger;
+        let pressed = pressed || self.busy.owed;
+        self.busy.owed &= self.busy.cooldown > 1e-9;
         if was_waiting && self.busy.cooldown <= 0.0 {
             out.push(GunEvent::Cycled);
         }
