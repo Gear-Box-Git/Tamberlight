@@ -29,7 +29,7 @@ const SIZE_SMALL := 17
 ## and blue-yellow colour blindness. A word or a shape always goes with the colour.
 const PALETTES := {
 	"standard": [Color("7ccb92"), Color("f19f5c"), Color("e1785b"), Color("facb95")],
-	"red_green": [Color("7cc4f0"), Color("f2d06b"), Color("e8703a"), Color("ffe3a8")],
+	"red_green": [Color("7cc4f0"), Color("f2d06b"), Color("e8703a"), Color("fff4dc")],
 	"blue_yellow": [Color("6fd3c0"), Color("f0a3b0"), Color("e5533d"), Color("f7d4da")],
 }
 
