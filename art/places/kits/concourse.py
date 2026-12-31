@@ -14,7 +14,7 @@ from ..kit.borrow import Model
 from ..kit.mesh import I3, SERIF, Mesh, rx, ry, rz, smooth_path
 from ..kit.place import Kit
 from . import props as pp
-from .lantern import tree
+from ..kit.mesh import _rgb
 
 KIT = Kit("concourse")
 piece = KIT.piece
@@ -122,7 +122,7 @@ def floor(m, boards=False):
                 for z0, z1 in ((-3, cut), (cut, 3)):
                     m.sheet("timber_pale", lambda u, v: (x + 0.001 + 0.198 * v, 0.0, z0 + (z1 - z0) * u), 2, 1, both=False, color=0.5 + 0.18 * ((k * 5 + (z0 < -2)) % 7) / 6)
         for z0, z1 in ((-2.994, -0.006), (0.006, 2.994)):
-            m.sheet("terrazzo", lambda u, v: (a + (b - a) * u, 0.0, z1 + (z0 - z1) * v), 1, 2, both=False, color=0.42 if dark else 1.0)
+            m.sheet("terrazzo_hall", lambda u, v: (a + (b - a) * u, 0.0, z1 + (z0 - z1) * v), 1, 2, both=False, color=0.42 if dark else 1.0)
     for x in JOINTS:
         m.sheet("gold_foil", lambda u, v: (x - 0.006 + 0.012 * u, 0.0, 3 - 6 * v), 1, 3, both=False)
     for z in (-2.997, 0.0, 2.997):
@@ -200,7 +200,7 @@ def glazing(m):
             m.box("steel_dark", (0.14, 0.09, 1.93), (WL, y, z), bevel=0, skip="-z+z")
     for y0, y1 in ((0.545, 2.655), (2.745, 4.505)):
         for z in (-2, 0, 2):
-            m.box("glass_clear", (0.02, y1 - y0, 1.93), (WL, (y0 + y1) / 2, z), bevel=0, skip="-y+y-z+z")
+            m.box("glass_hall", (0.02, y1 - y0, 1.93), (WL, (y0 + y1) / 2, z), bevel=0, skip="-y+y-z+z")
     m.collide((0.3, SPRING, 6.0), (WL - 0.05, SPRING / 2, 0)).collide((0.44, 0.45, 5.56), (WL + 0.18, 0.225, 0))
 
 
@@ -211,7 +211,7 @@ def gallery(m, hole=None):
     parts = [(x0 + 0.35, WR, -3, 3)] if hole is None else hole
     for a, b, c, d in parts:
         nv = max(1, round((d - c) / 2))
-        m.sheet("terrazzo", lambda u, v: (a + (b - a) * u, GY, d + (c - d) * v), 1, nv, both=False)
+        m.sheet("terrazzo_hall", lambda u, v: (a + (b - a) * u, GY, d + (c - d) * v), 1, nv, both=False)
         m.sheet("plaster_white", lambda u, v: (a + (b - a) * u, GY - 0.4, c + (d - c) * v), 1, nv, both=False)
         m.collide((b - a + (0.35 if a < x0 + 0.4 else 0), 0.38, d - c), ((a + b) / 2 - (0.17 if a < x0 + 0.4 else 0), GY - 0.2, (c + d) / 2))
     nose = [(x0 + 0.35, GY), (x0 + 0.12, GY), (x0 + 0.03, GY - 0.05), (x0, GY - 0.14), (x0, GY - 0.42), (x0 + 0.03, GY - 0.52), (x0 + 0.12, GY - 0.56), (x0 + 0.22, GY - 0.56)]
@@ -219,7 +219,7 @@ def gallery(m, hole=None):
     strip(m, "lamp_cool", [(x0 + 0.34, GY - 0.55), (x0 + 0.22, GY - 0.55)], -3, 3, color=0.5)
     strip(m, "white_panel", [(x0 + 0.34, GY - 0.4), (x0 + 0.34, GY - 0.56)], -3, 3)
     for z in (-2, 0, 2):
-        m.box("glass_clear", (0.016, 0.98, 1.94), (x0 + 0.16, GY + 0.51, z), bevel=0, skip="-y")
+        m.box("glass_hall", (0.016, 0.98, 1.94), (x0 + 0.16, GY + 0.51, z), bevel=0, skip="-y")
         for y in (GY + 0.09,):
             for s in (-0.6, 0.6):
                 m.box("steel_clean", (0.05, 0.12, 0.05), (x0 + 0.16, y - 0.03, z + s), bevel=0.006)
@@ -273,7 +273,7 @@ def shop_front(name, board, ink, base, door=1.5):
     mid = (z0 + 0.08 + zd - 0.07) / 2
     m.box("steel_dark", (0.06, top - 0.47, 0.04), (x, 0.4 + (top - 0.47) / 2, mid), bevel=0)
     for a, b in ((z0 + 0.08, mid - 0.02), (mid + 0.02, zd - 0.07)):
-        m.box("glass_clear", (0.016, top - 0.47, b - a), (x, 0.4 + (top - 0.47) / 2, (a + b) / 2), bevel=0, skip="-y+y-z+z")
+        m.box("glass_hall", (0.016, top - 0.47, b - a), (x, 0.4 + (top - 0.47) / 2, (a + b) / 2), bevel=0, skip="-y+y-z+z")
     m.collide((0.2, top, zd - z0), (x, top / 2, (z0 + zd) / 2)).collide((0.2, 0.9, 5.0), (x, GY - 0.85, 0))
     m.collide((0.12, top, 0.1), (x, top / 2, z1 - 0.04))
     return m
@@ -315,6 +315,58 @@ def cc_seats(m):
     m.collide((2.56, 0.46, 0.6), (0, 0.23, 0.03)).collide((2.56, 0.9, 0.16), (0, 0.45, -0.27))
 
 
+def limb(m, path, r0, r1, seg=8, steps=4):
+    """A trunk or branch that gets thinner along its way."""
+    p = np.array(smooth_path(path, steps))
+    t = np.gradient(p, axis=0)
+    t /= np.linalg.norm(t, axis=1, keepdims=True)
+    k = len(p) - 1
+    side = np.cross(t, [0.31, 0.05, 0.95])
+    side /= np.linalg.norm(side, axis=1, keepdims=True)
+    back = np.cross(t, side)
+    def f(u, v):
+        x = min(u * k, k - 1e-6)
+        i, w, a = int(x), x - int(x), 2 * math.pi * v
+        at = lambda q: q[i] * (1 - w) + q[i + 1] * w
+        r = r0 + (r1 - r0) * u ** 0.7
+        return at(p) + r * (math.cos(a) * at(side) + math.sin(a) * at(back))
+    m.sheet("bark", f, k, seg, both=False)
+
+
+def small_tree(m, h, spread, seed, colors):
+    """Indoor tree: a slim trunk that flares at its foot and parts into boughs, each with a cloud of small leaves."""
+    from .lantern import ball, leaves
+    g = np.random.default_rng(seed)
+    fork, r = h * 0.44, 0.017 * h
+    a, b = g.normal(0, 0.05, 2), g.normal(0, 0.12, 2)
+    top = np.array([b[0], fork, b[1]])
+    limb(m, [(0, -0.04, 0), (0, 0.08, 0), (a[0], fork * 0.5, a[1]), top], r * 1.9, r, 10)
+    m.sphere("bark", r * 1.02, top, 10, 6)
+    for i in range(9):
+        t, u = 2.4 * i + g.random(), (i + 0.5) / 9
+        rr = spread * (0.25 + 0.6 * math.sin(math.pi * (0.25 + 0.6 * u)))
+        c = np.array([math.cos(t) * rr, fork + (h - fork) * (0.18 + 0.68 * u), math.sin(t) * rr])
+        limb(m, [top - [0, r, 0], top * 0.55 + c * 0.45 + [0, 0.12, 0], c], r * 0.62, r * 0.2, 6, 3)
+        s = spread * g.uniform(0.42, 0.58)
+        p, d = ball(g, 210, s, c, 0.75)
+        leaves(m, p, d, 0.046 * h, g, colors, 0.5, mat="leaf")
+
+
+def fronds(m, at, size, n, g, color):
+    """A low plant: broad leaves that rise from one crown, arch and come to a point."""
+    at, base = np.asarray(at, float), np.asarray(_rgb(color))
+    for i in range(n):
+        a, L = 2.4 * i + 0.5 * g.random(), size * g.uniform(0.75, 1.15)
+        up, wide = g.uniform(0.75, 1.3) - 0.35 * i / n, L * g.uniform(0.13, 0.19)
+        d, s = np.array([math.cos(a), 0, math.sin(a)]), np.array([-math.sin(a), 0, math.cos(a)])
+        tone = base * g.uniform(0.75, 1.2)
+        def f(u, v):
+            c = 2 * v - 1
+            w = wide * math.sin(math.pi * min(0.06 + 0.94 * u ** 0.8, 1)) + 0.004 * (1 - u)
+            return at + d * (0.02 + L * u * (1 - 0.15 * u)) + np.array([0, L * (up * u - 0.95 * up * u * u) + 0.45 * w * abs(c), 0]) + s * c * w
+        m.sheet("leaf", f, 6, 2, color=lambda u, v: tone * (1.25 if abs(v - 0.5) < 0.1 else 0.8 + 0.3 * u), both=False)
+
+
 def planter(m, seed, h):
     """White planter 3 m long with a tree and low plants."""
     g = np.random.default_rng(seed)
@@ -322,12 +374,12 @@ def planter(m, seed, h):
     m.prism("white_panel", out, 0.6, holes=[inn], bottom=False)
     m.box("steel_dark", (1.24, 0.04, 2.94), (0, 0.0, 0), bevel=0, skip="-y+y")
     m.sheet("clay", lambda u, v: (1.1 * u - 0.55, 0.53 + 0.02 * math.sin(9 * u + 14 * v), 1.4 - 2.8 * v), 5, 12, both=False, color="#5A4636")
-    from .lantern import leaves
-    t = tree(Mesh(), h, h * 0.24, seed, colors=("#4E6B39", "#5F7E45", "#3F5A30", "#6E8A50"), blobs=9, n=150, solid=False)
+    t = Mesh()
+    small_tree(t, h, h * 0.24, seed, ("#7E9C66", "#93AC76", "#6B8A57", "#A3B886"))
     m.merge(t, (0, 0.5, 0.35 * (1 if seed % 2 else -1)))
-    for i in range(26):
-        o = np.array([g.uniform(-0.45, 0.45), 0.53, g.uniform(-1.3, 1.3)])
-        leaves(m, np.tile(o, (9, 1)), (0, 0.9, 0), g.uniform(0.2, 0.42), g, ("#587A44", "#6E8F55", "#3F5E37", "#8BA065"), 0.35, 0.35, 0.8)
+    for i in range(24):
+        o = (0.4 * (-1, 0, 1)[i % 3] + g.uniform(-0.08, 0.08), 0.52, -1.25 + 2.5 * (i + 0.5) / 24)
+        fronds(m, o, g.uniform(0.24, 0.42), 9, g, ("#8FB077", "#B4C48A", "#6F9470", "#A9B65E")[(i * 5 + i // 4) % 4])
     m.collide((1.3, 0.62, 3.0), (0, 0.31, 0)).collide((0.3, 2.0, 0.3), (0, 1.6, 0.35 * (1 if seed % 2 else -1)))
 
 
@@ -491,6 +543,15 @@ def figure(color="#5E4630"):
     return m
 
 
+def mannequin():
+    """A shop's dummy, 1.75 m, facing -Z with its arms held out, as the armour's parts are drawn. Dark, with no face."""
+    m = Mesh()
+    for s in Model("assets/character/body_m_lod1.glb").surfaces():
+        if s["node"] in ("suit_skin", "skin_hands", "skin_head"):
+            m.add("plastic", s["pos"], s["nrm"], s["uv"], s["idx"], "#2B2D30")
+    return m
+
+
 def arrow(m, mat, size, at, rot, turn):
     """Straight arrow in a square of `size`, pointing up before `turn` degrees anticlockwise."""
     k = size / 2
@@ -579,7 +640,7 @@ def car(m, title):
     m.box("steel_dark", (0.04, 1.2, 0.03), (b, 1.6, -d / 2), bevel=0)
     m.box("steel_dark", (b - a, 0.04, 0.03), ((a + b) / 2, 2.2, -d / 2), bevel=0)
     m.box("steel_dark", (b - a, 0.04, 0.03), ((a + b) / 2, 1.0, -d / 2), bevel=0)
-    m.box("glass_clear", (b - a, 1.2, 0.008), ((a + b) / 2, 1.6, -d / 2 - 0.02), bevel=0, skip="-x+x-y+y")
+    m.box("glass_hall", (b - a, 1.2, 0.008), ((a + b) / 2, 1.6, -d / 2 - 0.02), bevel=0, skip="-x+x-y+y")
     m.box("black", (b - a + 0.3, 2.6, 0.02), ((a + b) / 2, 1.5, -d / 2 - 0.34), bevel=0)
     for s, x in ((-1, a - 0.15), (1, b + 0.15)):
         m.box("black", (0.02, 2.6, 0.28), (x, 1.5, -d / 2 - 0.2), bevel=0)

@@ -51,6 +51,7 @@ MATERIALS = {
     "cliff": _m("#A8714F", 0.95, 0.0, "rock", 60.0),
     "strata": _m("#CC9E75", 0.95, 0.0, "strata", 60.0),  # canyon wall
     "terrazzo": _m("#C9C3BB", 0.3, 0.0, "terrazzo", 2.0),
+    "terrazzo_hall": _m("#B9B3AB", 0.36, 0.0, "terrazzo", 2.0),
     "timber": _m("#7A5C43", 0.6, 0.0, "wood", 1.5),
     "timber_dark": _m("#4A3526", 0.7, 0.0, "wood", 1.5),
     "timber_pale": _m("#A88A66", 0.6, 0.0, "wood", 1.5),
@@ -85,6 +86,8 @@ MATERIALS = {
     "steel_satin": _m("#A3A7A9", 0.45, 0.9),
     "paper": _m("#FFFFFF", 0.92),
     "leaf": _m("#5B7F45", 0.5, double=True),
+    "glass_hall": _m("#1A2223", 0.06, 0.0, alpha=0.07, spec=0.35),  # in bright white rooms, where pale glass turns to milk
+    "bark": _m("#5B4A3B", 0.9, 0.0, "wood", 1.5, bump=1.0),
     "glass_clear": _m("#DCE8E5", 0.05, 0.0, alpha=0.2),
     # screens: a dim page, and what is written on it. See kit/screens.py
     "screen_page": _m("#0C2226", 0.2, emit=0.7),

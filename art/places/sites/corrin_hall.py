@@ -72,7 +72,7 @@ def shell(p):
         for x in (x0, x1):
             for a, b in ((lo, (lo + hi) / 2), ((lo + hi) / 2, hi)):
                 q.box("plaster_white", (0.02, 0.4, b - a), (x, GY - 0.2, (a + b) / 2), bevel=0, skip="-y+y-z+z")
-                q.box("glass_clear", (0.016, 0.98, b - a - 0.04), (x + (0.06 if x > x0 else -0.06), GY + 0.51, (a + b) / 2), bevel=0, skip="-y")
+                q.box("glass_hall", (0.016, 0.98, b - a - 0.04), (x + (0.06 if x > x0 else -0.06), GY + 0.51, (a + b) / 2), bevel=0, skip="-y")
                 q.box("timber_pale", (0.07, 0.05, b - a), (x + (0.06 if x > x0 else -0.06), GY + 1.03, (a + b) / 2), bevel=0.01)
                 q.collide((0.1, 1.08, b - a), (x + (0.06 if x > x0 else -0.06), GY + 0.54, (a + b) / 2))
         if i in (0, 15):  # the far end of the well
@@ -94,7 +94,7 @@ def stair(p):
         for j in range(n):
             s = foot + way * run * (j + 0.5)
             at, rot = stand(s, x, rise * (j + 1))
-            m.box("terrazzo", (w, 0.045, run + 0.03), at - rot @ np.array([0, 0.0225, 0]), rot, bevel=0.006)
+            m.box("terrazzo_hall", (w, 0.045, run + 0.03), at - rot @ np.array([0, 0.0225, 0]), rot, bevel=0.006)
             m.box("black", (w - 0.1, 0.002, 0.04), at + rot @ np.array([0, 0.001, -way * (run / 2 - 0.03)]), rot, bevel=0)
             m.box("white_panel", (w - 0.04, rise - 0.02, 0.02), at + rot @ np.array([0, -0.045 - (rise - 0.045) / 2, way * (run / 2 - 0.01)]), rot, bevel=0)
             m.collide((w, rise, run + 0.02), at - rot @ np.array([0, rise / 2, 0]), rot)
@@ -112,7 +112,7 @@ def stair(p):
                 nrm = e / np.linalg.norm(e)
                 P = np.array([a + up * 0.14, b + up * 0.14, b + up * 0.98, a + up * 0.98])
                 for sg in (-1, 1):
-                    m.add("glass_clear", P + nrm * sg * 0.006, np.tile(nrm * sg, (4, 1)), [(0, 0), (L, 0), (L, 1), (0, 1)], [(0, 1, 2), (0, 2, 3)])
+                    m.add("glass_hall", P + nrm * sg * 0.006, np.tile(nrm * sg, (4, 1)), [(0, 0), (L, 0), (L, 1), (0, 1)], [(0, 1, 2), (0, 2, 3)])
                 h = (a + b) / 2 + up * 0.5
                 c = c / L
                 t = np.cross(np.array([1.0, 0, 0]), c)
@@ -178,6 +178,7 @@ def mirrored(m, at, rot):
 def build():
     from . import corrin_hall_fill as fill
     p = Place("corrin_hall", [STATION, KIT])
+    p.round = R
     shell(p)
     stair(p)
     ends(p)
