@@ -1,0 +1,88 @@
+use std::{
+    net::{IpAddr, Ipv4Addr},
+    path::PathBuf,
+    process::ExitCode,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+};
+use tl_server::host::{Host, HostOptions};
+
+const HELP: &str = "\
+Tamberlight server
+
+  --save FOLDER   where the world is kept (default: tamberlight-world)
+  --port N        UDP port (default 28250; 0 picks a free one)
+  --bind ADDRESS  network address to listen on (default 0.0.0.0, meaning all)
+  --players N     most players at once (default 4)
+  --data FOLDER   the game's data folder (default: beside this program)
+  --with-parent   stop when standard input closes, for a game that started this server
+";
+
+struct Args {
+    host: HostOptions,
+    with_parent: bool,
+}
+
+fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Args>, String> {
+    let (mut port, mut bind) = (tl_net::DEFAULT_PORT, IpAddr::V4(Ipv4Addr::UNSPECIFIED));
+    let (mut folder, mut data, mut players, mut with_parent) = (PathBuf::from("tamberlight-world"), None, 4, false);
+    while let Some(flag) = args.next() {
+        let mut value = || args.next().ok_or(format!("{flag} needs a value"));
+        let number = |v: String| v.parse::<u16>().map_err(|_| format!("{v} is not a number from 0 to 65535"));
+        match flag.as_str() {
+            "--save" => folder = value()?.into(),
+            "--port" => port = number(value()?)?,
+            "--bind" => bind = value()?.parse().map_err(|_| "--bind needs an IP address".to_string())?,
+            "--players" => players = usize::from(number(value()?)?).max(1),
+            "--data" => data = Some(PathBuf::from(value()?)),
+            "--with-parent" => with_parent = true,
+            "--help" | "-h" => return Ok(None),
+            _ => return Err(format!("unknown option {flag}; try --help")),
+        }
+    }
+    let data = data.unwrap_or_else(|| {
+        let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("data")));
+        beside.filter(|p| p.is_dir()).unwrap_or_else(|| "data".into())
+    });
+    Ok(Some(Args { host: HostOptions { bind: (bind, port).into(), folder, data, players }, with_parent }))
+}
+
+fn run(args: Args) -> Result<(), String> {
+    let stop = Arc::new(AtomicBool::new(false));
+    let on_signal = stop.clone();
+    ctrlc::set_handler(move || on_signal.store(true, Ordering::Relaxed)).map_err(|e| e.to_string())?;
+    let host = Host::start(args.host)?;
+    if args.with_parent {
+        let on_close = stop.clone();
+        std::thread::spawn(move || {
+            let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+            on_close.store(true, Ordering::Relaxed);
+        });
+    }
+    let port = host.net().local_addr().map_err(|e| e.to_string())?.port();
+    // The game reads this line to know the server is ready. Keep its form.
+    println!("LISTENING port={port} identity={}", host.net().fingerprint());
+    host.run(|| stop.load(Ordering::Relaxed));
+    println!("STOPPED");
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    let result = match parse(std::env::args().skip(1)) {
+        Ok(Some(args)) => run(args),
+        Ok(None) => {
+            print!("{HELP}");
+            Ok(())
+        }
+        Err(e) => Err(e),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
+}
