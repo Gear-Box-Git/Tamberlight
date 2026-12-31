@@ -46,6 +46,9 @@ use tl_world::{body, Environment, World};
 /// Leaving for another server and arriving. It needs the private parts of `Game`.
 #[path = "travel.rs"]
 mod travel;
+/// Test worlds. It needs them too.
+#[path = "testmode.rs"]
+pub mod testmode;
 
 /// The pilot's seat, as named in ship models.
 pub const PILOT: &str = "seat_pilot";
@@ -143,6 +146,8 @@ pub struct Game<S> {
     combat: Option<tl_combat::Combat>,
     /// Names of the unfinished features that are on.
     previews: Vec<String>,
+    /// `None` in every world but one for tests.
+    test: Option<testmode::TestWorld>,
 }
 
 struct Person {
@@ -420,6 +425,7 @@ impl<S: Storage> Game<S> {
             out: Vec::new(),
             combat: None,
             previews: Vec::new(),
+            test: None,
         };
         game.buildings = scene().iter().map(|_| game.new_id()).collect();
         let mut items: Vec<ItemId> = game.jobs.ledger().items().map(|(i, _)| i).collect();
@@ -992,6 +998,7 @@ impl<S: Storage> Game<S> {
             Action::AbandonJob { job } => self.job_call(who).and_then(|()| done("abandon", self.jobs.abandon(ctx, who, job))),
             Action::HailTower { station } => self.hail(who, station),
             Action::Deal(ask) => self.deal(who, ctx, ask),
+            Action::Test(ask) => self.test_ask(who, ctx, ask),
             Action::Make(ask) => self.make(who, ctx, ask),
             Action::Social(ask) => self.social(who, tx, ask),
             Action::Say { channel, text } => self.say(who, channel, text.trim()),
@@ -1656,6 +1663,7 @@ impl<S: Storage> Game<S> {
                 c.after_flight(*id, &mut s.state);
             }
         }
+        self.keep_safe();
         for (id, speed) in knocks {
             self.jolt(id, speed);
         }

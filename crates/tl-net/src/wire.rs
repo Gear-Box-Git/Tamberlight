@@ -10,6 +10,7 @@ use tl_core::{
     person::PersonVisible,
     person::PersonOwn,
     ship::{FlightMode, ShipOwn, ShipVisible},
+    test::TestAsk,
     social::{Right, SocialAsk, Whom},
     EntityId, FrameId, Pose, Tick, Velocity,
 };
@@ -307,6 +308,7 @@ pub(crate) fn sizes_ok(action: &Action) -> bool {
         Action::Fight(f) => fight_sizes_ok(f),
         Action::Combat(bytes) => bytes.len() <= MAX_COMBAT,
         Action::Deal(ask) => deal_ok(ask),
+        Action::Test(TestAsk::Go { to: key, .. } | TestAsk::Ship { model: key } | TestAsk::Crates { good: key, .. }) => key.len() <= MAX_POINT,
         Action::Social(ask) => social_ok(ask),
         Action::Make(ask) => make_ok(ask),
         _ => true,
