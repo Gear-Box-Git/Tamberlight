@@ -1,7 +1,7 @@
 class_name CraftScreen
 extends UiScreen
 ## The workbench: what can be made, what it takes, and what better material does for it.
-## Not opened by the game yet. Whoever opens it sets `craft` and listens to `asked`.
+## With a server it asks for `craft` itself and passes `asked` on. Without one, as in tests, whoever opens it does.
 ##
 ## craft: {bench: 1 to 3 or 0, place, money, stock: {good: {kg, quality}}, known: {design: 0 to 100},
 ##         trust: {maker: 0 to 5}, orders: [{id, name, left, minutes, quality}]}
@@ -21,6 +21,8 @@ var group := "Guns"
 var only_known := false
 var only_now := false
 var chosen := ""
+var desk: MakeDesk
+var answer := ""  ## Why the last request failed.
 
 var _sub: Label
 var _money: Label
@@ -69,7 +71,19 @@ func build() -> void:
 	hint("menu", "Back")
 	hints.add_child(UiKit.space())
 	hints.add_child(UiKit.label(NEEDS_LINE))
+	if link != null:
+		desk = MakeDesk.join(self, ["Bench"], func() -> void: craft = Making.craft(state))
+		desk.answered.connect(func(why: String) -> void:
+			answer = why
+			refresh())
+		asked.connect(func(r: Dictionary) -> void:
+			answer = ""
+			desk.ask(Making.ask_for(r, 0)))
 	refresh()
+
+
+func first_ask() -> void:
+	desk.look()
 
 
 ## What the list shows: designs in this group, or ways to refine material.
@@ -154,6 +168,9 @@ func _fill_groups() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 20
 	_groups.add_child(gap)
+	if desk != null:
+		var to := "stores" if str(state.making.get("bench", {}).get("bench", "")).begins_with("works.") else "base_stores"
+		_groups.add_child(UiFillButton.make(UiKit.label("Stores"), func() -> void: go.emit(to), "go:stores"))
 	_groups.add_child(UiKit.label("Show me", "Row"))
 	for s: Array in [["Only plans I have", only_known, func() -> void: only_known = not only_known], ["Only what I can make now", only_now, func() -> void: only_now = not only_now]]:
 		var words := UiKit.wrapped(("On:  " if s[1] else "Off:  ") + s[0], "Strong" if s[1] else "Body")
@@ -196,6 +213,7 @@ func _fill_rows(list: Array[String]) -> void:
 func _choose(key: String) -> void:
 	if key != chosen:
 		chosen = key
+		answer = ""
 		_fill_detail()
 	for r in _rows.get_children():
 		if r is UiFillButton:
@@ -279,6 +297,8 @@ func _foot(s: Dictionary) -> void:
 		why = "Taking one apart teaches you %d%%." % s.teaches
 		if trust < s.trust:
 			why = "%s will sell you the plan at trust %d. You have %d. %s" % [s.maker, s.trust, trust, why]
+	if answer != "":
+		why = answer
 	if why != "":
 		var l := UiKit.wrapped(why)
 		l.add_theme_color_override("font_color", UiStyle.attention())

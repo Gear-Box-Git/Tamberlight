@@ -10,6 +10,7 @@ class Things:
 	extends Node3D
 	var nodes := {}
 	var places := {}
+	var bases := {}
 	var ships := {}
 	var crates := {}
 	var people := {}
@@ -106,6 +107,21 @@ func _run() -> void:
 	me["landing"] = {"state": "cleared"}
 	expect(offer(hands, me, 2, seat, seat + Vector3.FORWARD), ["Leave the seat"])
 
+	# A tent of someone's: its door outside, and the console inside.
+	var base := BaseSite.create("Home", func(_x: float, _z: float) -> float: return 1.0)
+	base.position = Vector3(-900, 0, 0)
+	all.add_child(base)
+	all.bases[8] = base
+	base.show_modules([{"id": 4, "kind": "tent", "x": 8, "z": 8, "turn": 0, "level": 1, "running": true, "health": 10}])
+	var flap := base.global_transform * Vector3(2.5, 0, 0)
+	me = {"context": "foot", "person": {"carrying": null, "stance": "Stand"}, "pose": {"frame": {"Body": 7}, "pos": [500.0, 0.0, 0.0], "rot": [0.0, 0.0, 0.0, 1.0]}}
+	expect(offer(hands, me, -1, flap + Vector3(0, 0, -1), flap), ["Open the door"])
+	expect(hands.use["action"], {"type": "Interact", "target": 8, "point": "door_4"})
+	base.set_point("door_4", 1.0, 0.0)
+	expect(offer(hands, me, -1, flap + Vector3(0, 0, -1), flap), ["Shut the door"])
+	expect(absf(base.model.leaves[4].position.x - 1.2) < 0.2 or absf(base.model.leaves[4].position.x - 3.8) < 0.2, true)
+	expect(offer(hands, me, -1, flap + Vector3(0, 0, 2.6), flap + Vector3(0, 0, 1.7)), ["See to the base"])
+
 	# The server says when a crate is strapped down and let go.
 	var entities: Node3D = load("res://boot/entities.gd").new()
 	var held := CargoCrate.create("cold_medicine")
@@ -131,7 +147,7 @@ func _run() -> void:
 	await _outposts()
 
 	print("boot: %d checks, %d failed" % [checks, failed])
-	quit(1 if failed > 0 or checks < 38 else 0)
+	quit(1 if failed > 0 or checks < 43 else 0)
 
 
 ## Outposts come and go in flight, so building one must never hold a frame up for long.

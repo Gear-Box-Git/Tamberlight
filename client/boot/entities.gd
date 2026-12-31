@@ -19,6 +19,8 @@ var crates: Dictionary[int, CargoCrate] = {}
 var seats: Dictionary[int, String] = {}
 ## Places the server has named, so that its messages about doors find them.
 var places: Dictionary[int, Place] = {}
+## Bases that players have built.
+var bases: Dictionary[int, BaseSite] = {}
 var _appeared: Dictionary[int, float] = {}
 var _lit: Dictionary[int, bool] = {}
 var _helmets: Dictionary[int, bool] = {}
@@ -58,6 +60,9 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 		add_child(nodes[id])
 		Game.follow(id, nodes[id])
 		return
+	if kind["type"] == "Base":
+		_base(id, kind)
+		return
 	if kind["type"] == "Crate":
 		crates[id] = CargoCrate.create(kind["good"])
 	var node: Node3D = crates[id] if crates.has(id) else _ship(id, kind["model"])
@@ -76,6 +81,16 @@ func _ship(id: int, model: String) -> Node3D:
 		return _grey_ship()
 	ships[id] = ship
 	return ship
+
+
+func _base(id: int, kind: Dictionary) -> void:
+	var site := BaseSite.create(kind["name"], Game.depth_under_base.bind(id))
+	bases[id] = site
+	nodes[id] = site
+	_appeared[id] = _now()
+	add_child(site)
+	Game.follow(id, site)
+	site.show_modules(kind["modules"])
 
 
 ## The node in `nodes` is the floor they stand on; the person moves over it.
@@ -141,6 +156,7 @@ func eye(person: int, ship: int) -> Transform3D:
 func _remove(id: int) -> void:
 	scenery.shut(places.get(id))
 	places.erase(id)
+	bases.erase(id)
 	ships.erase(id)
 	people.erase(id)
 	seats.erase(id)
@@ -159,6 +175,11 @@ func _on_event(event: Dictionary) -> void:
 		"PointChanged" when places.has(event["target"]):
 			var settling := _now() - _appeared[event["target"]] < SETTLE_SECONDS
 			places[event["target"]].set_point(event["point"], event["open"], 0.0 if settling else -1.0)
+		"PointChanged" when bases.has(event["target"]):
+			var settling := _now() - _appeared[event["target"]] < SETTLE_SECONDS
+			bases[event["target"]].set_point(event["point"], event["open"], 0.0 if settling else -1.0)
+		"BaseChanged" when bases.has(event["id"]):
+			bases[event["id"]].show_modules(event["modules"])
 		"PointChanged" when ships.has(event["target"]):
 			ships[event["target"]].set_door(event["point"], event["open"] > 0.5)
 		"Seated":

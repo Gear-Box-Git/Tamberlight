@@ -96,6 +96,11 @@ struct Built {
 }
 
 impl Built {
+    fn new(place: Place, origin: Pose) -> Self {
+        let mut b = Self { place, origin, walls: Vec::new() };
+        b.walls = b.place.colliders.iter().filter(|c| c.point.is_none()).map(|c| b.out(c)).collect();
+        b
+    }
     fn local(&self, pose: &Pose) -> Option<Pose> {
         (pose.frame == self.origin.frame).then(|| pose.into_frame(&self.origin, pose.frame))
     }
@@ -155,6 +160,8 @@ enum Use {
 
 pub struct Work {
     built: Vec<Built>,
+    /// How many of those were there from the start. The rest are players' bases.
+    towns: usize,
     crates: BTreeMap<EntityId, Crate>,
     /// Crates whose saved place can be deleted.
     gone: BTreeSet<ItemId>,
@@ -166,11 +173,7 @@ impl Work {
     /// `places` says where each built place stands, as often as it stands somewhere. Call `reload`
     /// once the ships are in the world.
     pub fn new(content: &Content, places: Vec<(Place, Pose)>) -> Result<Self, String> {
-        let built: Vec<Built> = places.into_iter().map(|(place, origin)| Built { place, origin, walls: Vec::new() }).collect();
-        let mut built = built;
-        for b in &mut built {
-            b.walls = b.place.colliders.iter().filter(|c| c.point.is_none()).map(|c| b.out(c)).collect();
-        }
+        let built: Vec<Built> = places.into_iter().map(|(place, origin)| Built::new(place, origin)).collect();
         for (key, spot) in &content.spots {
             for b in built.iter().filter(|b| b.place.name == spot.place) {
                 for area in spot.area.iter().chain(&spot.drop) {
@@ -178,7 +181,13 @@ impl Work {
                 }
             }
         }
-        Ok(Self { built, crates: BTreeMap::new(), gone: BTreeSet::new(), fresh: BTreeSet::new() })
+        Ok(Self { towns: built.len(), built, crates: BTreeMap::new(), gone: BTreeSet::new(), fresh: BTreeSet::new() })
+    }
+
+    /// The bases that stand now, in place of those before.
+    pub fn bases_are<'a>(&mut self, bases: impl Iterator<Item = (&'a Place, Pose)>) {
+        self.built.truncate(self.towns);
+        self.built.extend(bases.map(|(place, origin)| Built::new(place.clone(), origin)));
     }
 
     pub fn crates(&self) -> impl Iterator<Item = (EntityId, &Crate)> + '_ {

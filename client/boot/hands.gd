@@ -100,8 +100,9 @@ func _use_prompt(ship: int, feet: Vector3, camera: Transform3D, hands_free: bool
 
 func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 	var out := []
-	for id: int in entities.places:
-		var place: Place = entities.places[id]
+	# A base offers its doors and desks as a place does.
+	for id: int in entities.places.keys() + entities.bases.keys():
+		var place: Node3D = entities.places.get(id, entities.bases.get(id))
 		for p: Dictionary in place.points():
 			var words := _point_words(p, place)
 			if words == "" or (p["kind"] == "seat" and not hands_free):
@@ -110,6 +111,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			var t := {"at": place.global_transform * Vector3(at[0], at[1], at[2]), "reach": p["radius"], "text": words}
 			if p["name"].begins_with("term_jobs"):
 				t["screen"] = "jobs"
+			elif p["name"] in ["term_base", "term_bench"]:
+				t["screen"] = p["name"].trim_prefix("term_")
 			elif p["kind"] == "terminal":
 				t["screen"] = "trade"
 			else:
@@ -149,7 +152,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 
 
 ## Empty for things that do nothing yet: offering them would only be refused.
-func _point_words(p: Dictionary, place: Place) -> String:
+func _point_words(p: Dictionary, place: Node3D) -> String:
 	match p["kind"]:
 		"door":
 			return "Shut the door" if place.point_open(p["name"]) > 0.5 else "Open the door"
@@ -159,6 +162,10 @@ func _point_words(p: Dictionary, place: Place) -> String:
 			return "Sit down"
 		"terminal" when p["name"].begins_with("term_jobs"):
 			return "Look at the job board"
+		"terminal" when p["name"] == "term_base":
+			return "See to the base"
+		"terminal" when p["name"] == "term_bench":
+			return "Use the workbench"
 		"terminal" when _trade and (p["name"].begins_with("term_shop") or p["name"].begins_with("term_port")):
 			return "Buy and sell"
 	return ""

@@ -1,6 +1,6 @@
 //! What crosses the network. The client only asks; the server decides.
 
-use crate::{deal::{DealAsk, DealNews}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::{deal::{DealAsk, DealNews}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, EntityId, ItemId, Pose, Tick, Velocity};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
@@ -89,6 +89,8 @@ pub enum Action {
     Deal(DealAsk),
     /// Ship combat and crew work: a `tl_combat::Ask`. Refused when the server has combat off.
     Combat(Vec<u8>),
+    /// Workshops and bases.
+    Make(MakeAsk),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,6 +146,9 @@ pub enum EntityKind {
     Missile { model: String },
     /// The glow a ship leaves where its Wick drive took it away. Seconds it lasts, and has left.
     Ember { life: f32, left: f32 },
+    /// A player's base, with its doors told as for a place. Its pose is the middle of the first plot, at
+    /// floor height.
+    Base { name: String, modules: Vec<ModuleLook> },
 }
 
 /// Unreliable. Only ever holds things this player is allowed to know about.
@@ -205,6 +210,9 @@ pub enum GameEvent {
     Wick { ship: EntityId, news: WickNews },
     /// This player came close enough to an ember to read which body or station it leads to.
     EmberRead { ember: EntityId, to: u16 },
+    Make(MakeNews),
+    /// A base looks different now. Doors that are still there stay as they were.
+    BaseChanged { id: EntityId, modules: Vec<ModuleLook> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

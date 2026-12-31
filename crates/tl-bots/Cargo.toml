@@ -15,6 +15,7 @@ tl-world.workspace = true
 [dev-dependencies]
 rand.workspace = true
 tl-foot.workspace = true
+tl-bases.workspace = true
 tl-market.workspace = true
 tl-server = { path = "../tl-server" }
 tl-sim.workspace = true
@@ -43,3 +44,7 @@ path = "../../tests/online.rs"
 [[test]]
 name = "traders"
 path = "../../tests/traders.rs"
+
+[[test]]
+name = "makers"
+path = "../../tests/makers.rs"

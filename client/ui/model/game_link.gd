@@ -6,6 +6,7 @@ extends Node
 var state: UiState
 var game: Object
 var names := {} ## EntityId -> person's name
+var you := -1 ## our own body's EntityId
 var ships := {} ## EntityId -> {"model", "state": the latest state_changed}
 ## Why the game last ended, as a plain sentence. Empty when the player chose to leave.
 var last_reason := ""
@@ -78,8 +79,10 @@ func _on_lost() -> void:
 	state.take({"retrying": true, "ping_ms": 0})
 
 
-func _on_connected(_you: int) -> void:
+func _on_connected(id: int) -> void:
 	_back = true
+	you = id
+	state.take({"making": {}}) # the server says again what is open
 
 
 func _on_spawned(id: int, info: Dictionary) -> void:
@@ -335,6 +338,11 @@ func on_event(e: Variant) -> void:
 			_leaving = null
 			_cleared_at = Time.get_ticks_msec()
 			state.said.emit({"who": UiWords.tower_name(at), "text": UiWords.tower(at, b["line"]), "channel": "Radio", "kind": "speech"})
+		"Make":
+			state.take({"making": Making.heard(state.making, b["value"])})
+			var words := Making.notice(b["value"])
+			if not words.is_empty():
+				state.notice.emit(words[0], words[1])
 		"SwapAsked":
 			state.notice.emit("%s would like to trade. Walk up to them to answer." % names.get(int(b["by"]), "Someone"), "")
 		"SwapOver":

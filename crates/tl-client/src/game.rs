@@ -339,6 +339,13 @@ impl Game {
         varray![frame, at.x, at.y, at.z, self.view.now()]
     }
 
+    /// Metres from the floor of the base `id` down to the ground at `x`, `z` in its own axes.
+    #[func]
+    fn depth_under_base(&self, id: i64, x: f64, z: f64) -> f64 {
+        let base = self.view.latest(EntityId(id as u64));
+        base.and_then(|b| tl_sim::base::depth(self.view.world(), &b.pose, x, z)).unwrap_or(1.5)
+    }
+
     /// Ship the player is inside, or -1.
     #[func]
     fn ship_of(&self, id: i64) -> i64 {
@@ -448,7 +455,7 @@ impl Game {
     }
 
     fn on_message(&mut self, m: ToClient) {
-        self.buildings.hear(&m);
+        self.buildings.hear(&m, self.view.world());
         self.crates.hear(&m, |good| self.jobs.crate_edge(good));
         self.ships.hear(&m);
         if let Some(news) = self.combat.hear(&m) {

@@ -1,6 +1,6 @@
 use crate::frames::{change_ship_frame, frame_for};
 use crate::hull::{stop_at_walls, AllDoors};
-use crate::scene::indoors;
+use crate::scene::{indoors, inside};
 use glam::DVec3;
 use tl_core::{ship::PilotInput, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_flight::{Ground, ShipSpec, ShipState};
@@ -20,6 +20,7 @@ pub(crate) fn step_with(ship: &mut ShipState, spec: &ShipSpec, world: &World, do
     let mut env = world.sample(&ship.pose, tick);
     env.ground = land_under(world, &ship.pose, tick);
     indoors(world, &ship.pose, &mut env, tick);
+    inside(doors.1.iter().map(|s| &*s.built), world, &ship.pose, &mut env, tick);
     let from = ship.pose.pos;
     let plotted = fly(ship, &env);
     stop_at_walls(world, doors, ship, from, spec, tick);
