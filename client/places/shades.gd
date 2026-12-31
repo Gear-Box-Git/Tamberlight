@@ -65,14 +65,31 @@ static func make(mesh: ArrayMesh, spec := {}) -> ArrayMesh:
 	made.generate_lods(25.0, 60.0, [])
 	var out := ArrayMesh.new()
 	for i in made.get_surface_count():
+		# One point for each corner, where the mesh itself has one for each side that meets there. Half the size.
+		var first: Dictionary[Vector3, int] = {}
+		var points := PackedVector3Array()
+		var to := PackedInt32Array()
+		for at: Vector3 in made.get_surface_arrays(i)[Mesh.ARRAY_VERTEX]:
+			if not first.has(at):
+				first[at] = points.size()
+				points.append(at)
+			to.append(first[at])
 		var levels := {}
 		for j in made.get_surface_lod_count(i):
-			levels[made.get_surface_lod_size(i, j)] = made.get_surface_lod_indices(i, j)
-		var arrays := made.get_surface_arrays(i)
-		arrays[Mesh.ARRAY_NORMAL] = null  # only needed to simplify it well
+			levels[made.get_surface_lod_size(i, j)] = _renumber(made.get_surface_lod_indices(i, j), to)
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = points
+		arrays[Mesh.ARRAY_INDEX] = _renumber(made.get_surface_arrays(i)[Mesh.ARRAY_INDEX], to)
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], levels)
 		out.surface_set_material(i, made.get_surface_material(i))
 	return out
+
+
+static func _renumber(index: PackedInt32Array, to: PackedInt32Array) -> PackedInt32Array:
+	for k in index.size():
+		index[k] = to[index[k]]
+	return index
 
 
 static func _join(surfaces: Array) -> Array:

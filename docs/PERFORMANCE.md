@@ -91,3 +91,12 @@ The cockpit and the hold were counted with whoever happened to walk near by, not
 A lamp's `shadow_caster_mask` leaves out only things that are on no other layer. The station's wheel was on two, so every hangar lamp drew all of it.
 
 Each picture in a place or ship is stored on the card at a quarter of its former size or less, and has smaller copies for distance, which the places' pictures had not.
+
+## The download
+
+Zipped, pictures are about 370 MB and models 550 MB. `store_once` in `tools/build/build.py` keeps one copy of each file in
+the game's package, because every ship model brings its own copies of the same tiling pictures. Measured on the package
+of 31 December: 1,005 MB zipped before, 923 MB after. It stops the build if Godot changes the format of its packages.
+
+Storing models without Godot's own compression would take about 65 MB more off the download (estimated from 24 of 392),
+but the installed game would grow by about 700 MB, so it is not done.

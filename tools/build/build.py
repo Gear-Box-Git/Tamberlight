@@ -16,7 +16,7 @@
 
 Godot is taken from $GODOT, then PATH, then downloaded to build/godot.
 """
-import argparse, atexit, hashlib, json, os, platform, re, shutil, signal, stat, subprocess, sys, tempfile, time, urllib.request, zipfile
+import argparse, atexit, hashlib, json, os, platform, re, shutil, signal, stat, struct, subprocess, sys, tempfile, time, urllib.request, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -89,6 +89,46 @@ def library(release):
 def export(g, *how):
     """Runs Godot's export with a driver, so that it compiles the shaders."""
     checked(["xvfb-run", "-a", g, "--path", str(CLIENT), "--rendering-driver", "vulkan", "--audio-driver", "Dummy", *how], 1500, "baking_shaders")
+
+
+def store_once(pck):
+    """Every ship model brings its own copies of the same pictures. Keeps one of each in the game's package, and points
+    the others to it, which the format allows. Reads the newest format only, so a new Godot may need changes here."""
+    small = pck.with_suffix(".small")
+    with pck.open("rb") as old, small.open("wb") as new:
+        head = bytearray(old.read(112))
+        magic, version, flags = head[:4], *struct.unpack_from("<I", head, 4), *struct.unpack_from("<I", head, 20)
+        base, listed = struct.unpack_from("<QQ", head, 24)
+        if magic != b"GDPC" or version != 4 or flags != 2 or base != 112:
+            sys.exit(f"{pck.name} is not in the format that store_once knows")
+        old.seek(listed)
+        names, rows = [], []
+        for _ in range(*struct.unpack("<I", old.read(4))):
+            names.append(old.read(*struct.unpack("<I", old.read(4))))
+            rows.append(struct.unpack("<QQ16sI", old.read(36)))
+        if any(row[3] for row in rows):
+            sys.exit(f"{pck.name} holds encrypted or removed files, which store_once does not know")
+        new.write(head)
+        kept, places = {}, []
+        for start, size, md5, _ in rows:
+            old.seek(base + start)
+            if (md5, size) not in kept:
+                new.write(bytes(-new.tell() % 32))
+                kept[md5, size] = new.tell() - base
+                data = old.read(size)
+                if hashlib.md5(data).digest() != md5:
+                    sys.exit(f"{pck.name} has a damaged file")
+                new.write(data)
+            places.append(kept[md5, size])
+        new.write(bytes(-new.tell() % 32))
+        struct.pack_into("<Q", head, 32, new.tell())
+        new.write(struct.pack("<I", len(rows)))
+        for name, (_, size, md5, flag), at in zip(names, rows, places):
+            new.write(struct.pack("<I", len(name)) + name + struct.pack("<QQ16sI", at, size, md5, flag))
+        new.seek(0)
+        new.write(head)
+    print(f"{pck.name}: {pck.stat().st_size / 1e6:.0f} MB, now {small.stat().st_size / 1e6:.0f} MB")
+    small.replace(pck)
 
 
 def pack_pictures():
@@ -258,6 +298,8 @@ def main():
         else:
             export(g, "--export-release", system, str(out / exe))
             export(g, "--export-pack", "windows", str(ROOT / "build/windows.pck"))
+            store_once(out / "Tamberlight.pck")
+            store_once(ROOT / "build/windows.pck")
         if not (out / exe).exists():
             sys.exit("export made no program")
         server = "tamberlight-server" + (".exe" if WINDOWS else "")
