@@ -98,6 +98,7 @@
   {"part": "rudder_right", "group": "rudder_right", "kind": "turn", "axis": [0.4935, 0.6316, 0.5979], "amount": -0.34907, "start": 0.0, "end": 1.0, "rest": 0},
   {"part": "rudder_left", "group": "rudder_left", "kind": "turn", "axis": [0.4935, -0.6316, -0.5979], "amount": -0.34907, "start": 0.0, "end": 1.0, "rest": 0}
  ],
+ "docks": [],
  "engines": [
   {"name": "engine_main_1", "pos": [-6.9, 0.5255, 64.0], "fires": [0.0, 0.0, 1.0], "radius": 1.25, "kind": "main", "thrust": 0.2, "bay": null},
   {"name": "engine_main_2", "pos": [-3.5, 1.175, 64.0], "fires": [0.0, 0.0, 1.0], "radius": 1.5, "kind": "main", "thrust": 0.2, "bay": null},
@@ -151,7 +152,7 @@
   {"name": "samples", "label": "Sample store", "min": [2.8129, 0.2, 3.0], "max": [7.1871, 3.2, 14.0], "deck": 1},
   {"name": "suits", "label": "Suit room", "min": [2.8129, 0.2, 15.0], "max": [7.1871, 3.2, 27.0], "deck": 1},
   {"name": "muster", "label": "Muster hall", "min": [-3.9423, 0.2, -48.0], "max": [3.9423, 3.7, -40.0], "deck": 1},
-  {"name": "bridge", "label": "Bridge", "min": [-2.5827, 0.55, -70.0], "max": [2.5827, 5.5969, -48.0], "deck": 1},
+  {"name": "bridge", "label": "Bridge", "min": [-8.6, 0.55, -70.0], "max": [8.6, 5.5969, -48.0], "deck": 1},
   {"name": "engines", "label": "Engine hall", "min": [-4.5575, 0.2, 28.0], "max": [4.5575, 5.2, 49.0], "deck": 1},
   {"name": "garden", "label": "Garden", "min": [-3.5571, 3.9, -31.0], "max": [3.5571, 6.9, -14.0], "deck": 2},
   {"name": "officers", "label": "Officers' cabins", "min": [-3.0228, 3.9, 2.0], "max": [3.0228, 6.7, 17.0], "deck": 2}
@@ -176,7 +177,7 @@
   {"name": "door_workshop", "pos": [-1.9, 0.2, 21.0], "size": [1.2, 2.05], "joins": ["workshop", "aft"], "airtight": false, "group": "door_workshop", "seconds": 0.8},
   {"name": "door_samples", "pos": [1.9, 0.2, 8.5], "size": [1.2, 2.05], "joins": ["aft", "samples"], "airtight": false, "group": "door_samples", "seconds": 0.8},
   {"name": "door_suits", "pos": [1.9, 0.2, 21.0], "size": [1.2, 2.05], "joins": ["aft", "suits"], "airtight": false, "group": "door_suits", "seconds": 0.8},
-  {"name": "bay_ramp", "pos": [0.0, -4.5, 14.25], "size": [4.0, 3.0], "joins": ["hold", "outside"], "airtight": true, "group": "bay_ramp", "seconds": 6, "buttons": [[3.1259, -7.45, 16.8862]]}
+  {"name": "bay_ramp", "pos": [0.0, -4.5, 9.5], "size": [4.0, 3.0], "joins": ["hold", "outside"], "airtight": true, "group": "bay_ramp", "seconds": 6, "buttons": [[3.1259, -7.45, 16.8862]]}
  ],
  "seats": [
   {"name": "seat_pilot", "pos": [0.0, 1.07, -63.2], "eye": [0.0, 2.05, -63.26], "faces": [0.0, 0.0, -1.0], "role": "pilot"},
@@ -1355,5 +1356,8 @@
   {"name": "ramp", "pos": [0.0, -8.98, 18.9277], "group": "bay_ramp"}
  ],
  "turrets": [],
- "marks": {"cam_belly": [0.0, -5.7602, -48.0]}
+ "marks": {"cam_belly": [0.0, -5.7602, -48.0]},
+ "openings": [
+  {"joins": ["whorl", "hold"], "min": [-1.37, -4.48, 2.0], "max": [-1.29, -4.4, 2.0]}
+ ]
 }
