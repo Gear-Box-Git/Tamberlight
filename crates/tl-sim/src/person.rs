@@ -207,7 +207,7 @@ pub fn first_hit(around: &Around, from: &Pose, delta: DVec3, radius: f64) -> Opt
 /// Whether someone could walk a metre from here in some direction. Tried by walking, as a low
 /// cushion or the side of a seat may stop feet where there is room above.
 fn open(space: &Space, s: &FootState) -> bool {
-    let centre = s.centre() + s.up() * STEP;
+    let centre = s.centre() + s.up() * (STEP * 0.5); // so the head stays where it is
     let floating = space.surroundings(s.centre()).gravity.length() < 0.1;
     (0..8).any(|i| {
         let turn = f64::from(i) * std::f64::consts::FRAC_PI_4;
