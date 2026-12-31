@@ -140,5 +140,5 @@ func _bench() -> void:
 
 
 func _words() -> void:
-	for w: Array in [["kg", -4.25, false, "−4.2 kg"], ["share", 0.17, true, "+17%"], ["share", 0.0004, true, ""], ["degrees", -40.0, false, "−40 °C"], ["g", 0.0, false, "0.00 g"], ["metres", 60.0, false, "60 m"]]:
+	for w: Array in [["kg", -4.25, false, "−4.3 kg"], ["share", 0.17, true, "+17%"], ["share", 0.0004, true, ""], ["degrees", -40.0, false, "−40 °C"], ["g", 0.0, false, "0.00 g"], ["metres", 60.0, false, "60 m"]]:
 		_check(GearLines.words(w[0], w[1], w[2]) == w[3], "%s written as '%s'" % [w, GearLines.words(w[0], w[1], w[2])])

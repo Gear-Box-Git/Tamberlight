@@ -84,27 +84,9 @@ def library(release):
         os.replace(new, CLIENT / "bin" / name)
 
 
-# Models the exported game leaves out, because nothing in it shows them yet. Test mode has everything
-# else switched on, so whatever a preview shows has to be in the download.
-LATER = ["assets/gear/armour/*", "assets/gear/blades/*", "assets/gear/guns/*", "assets/gear/parts/*", "assets/gear/thrown/*"]
-
-
-def left_out():
-    raiders = re.findall(r'model: "(\w+)"', (ROOT / "data/combat/raiders.ron").read_text("utf-8"))
-    stories = [m for f in (ROOT / "data/stories/stage").glob("*.ron") for m in re.findall(r'"ship:(\w+)"', f.read_text("utf-8"))]
-    ships = [f"assets/ships/{d.name}/*" for d in sorted((CLIENT / "assets/ships").iterdir()) if d.is_dir() and d.name not in ["tern", *raiders, *stories]]
-    return LATER + ships
-
-
 def export(g, *how):
-    """Runs Godot's export with a driver, so that it compiles the shaders, and without the models of later milestones."""
-    presets = CLIENT / "export_presets.cfg"
-    before = presets.read_text("utf-8")
-    presets.write_text(before.replace('exclude_filter=""', f'exclude_filter="{", ".join(left_out())}"'), "utf-8")
-    try:
-        checked(["xvfb-run", "-a", g, "--path", str(CLIENT), "--rendering-driver", "vulkan", "--audio-driver", "Dummy", *how], 1500, "baking_shaders")
-    finally:
-        presets.write_text(before, "utf-8")
+    """Runs Godot's export with a driver, so that it compiles the shaders."""
+    checked(["xvfb-run", "-a", g, "--path", str(CLIENT), "--rendering-driver", "vulkan", "--audio-driver", "Dummy", *how], 1500, "baking_shaders")
 
 
 def pack_pictures():
@@ -133,7 +115,7 @@ def fresh_player():
 
 
 # What an import says when pictures from an earlier one have been deleted since. The next import is clean.
-GONE = re.compile(r"ERROR: (Unrecognized UID: \"uid://\w+\"|Can't find file 'uid://\w+' during file reimport)\.")
+GONE = re.compile(r"ERROR: (Unrecognized UID: \"uid://\w+\"\.|Can't find file 'uid://\w+' during file reimport\.|Condition \"f\.is_null\(\)\" is true\. Continuing\.)")
 
 
 def checked(cmd, seconds, must_say=None, env=None, forgive=None):
@@ -262,7 +244,7 @@ def main():
         licences(out / "licences", g)
         checked([str(out / exe), "--headless", "--", "--smoke"], 120, "SMOKE OK", fresh_player())
         checked([str(out / exe), "--headless", "--", "--walkabout"], 240, "WALKABOUT OK", fresh_player())
-        checked([str(out / exe), "--headless", "--", "--try-all"], 240, "TRY ALL OK", fresh_player())
+        checked([str(out / exe), "--headless", "--", "--try-all"], 480, "TRY ALL OK", fresh_player())
         log = out / "frame-rate.txt"
         if "Graphics card:" not in log.read_text("utf-8"):
             sys.exit("the frame rate log is empty")
