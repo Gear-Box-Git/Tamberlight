@@ -1,5 +1,6 @@
 //! Bytes on the wire. Anything a player can send is decoded here and must never panic.
 
+use crate::voice::Heard;
 use glam::{DQuat, DVec3};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tl_core::{
@@ -86,6 +87,33 @@ pub(crate) async fn read_framed<T: DeserializeOwned>(from: &mut quinn::RecvStrea
 /// Newest last. Several ticks are repeated in each datagram to cover loss.
 pub(crate) type Inputs = Vec<InputFrame>;
 pub(crate) const INPUTS_PER_PACKET: usize = 8;
+
+/// Starts every voice datagram, in both directions. Inputs and snapshots start with a number, and
+/// numbers are never written this way.
+const VOICE: [u8; 2] = [0x80, 0];
+pub(crate) const MAX_VOICE: usize = 400;
+
+/// Speech from a player: a frame number and the frame.
+pub(crate) fn voice_up(seq: u16, frame: &[u8]) -> Vec<u8> {
+    [&VOICE[..], &seq.to_le_bytes(), frame].concat()
+}
+
+/// `None` if it is not voice at all, `Some(None)` if it is bad.
+pub(crate) fn read_voice_up(bytes: &[u8]) -> Option<Option<(u16, &[u8])>> {
+    let rest = bytes.strip_prefix(&VOICE)?;
+    Some(rest.split_first_chunk().map(|(seq, frame)| (u16::from_le_bytes(*seq), frame)).filter(|(_, f)| (1..=MAX_VOICE).contains(&f.len())))
+}
+
+/// The same on its way to a listener, with who is speaking.
+pub(crate) fn voice_down(from: EntityId, seq: u16, frame: &[u8]) -> Vec<u8> {
+    [&VOICE[..], &from.0.to_le_bytes(), &seq.to_le_bytes(), frame].concat()
+}
+
+pub(crate) fn read_voice_down(bytes: &[u8]) -> Option<Heard> {
+    let (from, rest) = bytes.strip_prefix(&VOICE)?.split_first_chunk()?;
+    let (seq, frame) = rest.split_first_chunk()?;
+    Some(Heard { from: EntityId(u64::from_le_bytes(*from)), seq: u16::from_le_bytes(*seq), frame: frame.to_vec() })
+}
 
 /// Keeps the compiler honest about what a request is made of.
 pub(crate) type ClientFrame = Request;

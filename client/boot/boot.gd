@@ -62,6 +62,7 @@ func _ready() -> void:
 	add_child(marks)
 	add_child(AudioDirector.new())
 	add_child(VfxRoot.new())
+	add_child(VoiceChat.new(ui, entities))
 	var look := Look.new()
 	look.world = world
 	add_child(look)
