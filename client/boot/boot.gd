@@ -394,7 +394,10 @@ func _smoke_sit() -> bool:
 	_press(KEY_F, true)
 	await get_tree().create_timer(0.2).timeout
 	_press(KEY_F, false)
-	await get_tree().create_timer(1.0).timeout
+	for i in 50: # sitting down takes longer on a busy computer
+		if ui.state.context == "pilot":
+			break
+		await get_tree().create_timer(0.1).timeout
 	print("back in the seat: %s, offered %s" % [ui.state.context, hands.use.get("text", "nothing")])
 	return ui.state.context == "pilot"
 

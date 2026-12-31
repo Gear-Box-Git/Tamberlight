@@ -194,6 +194,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				t["screen"] = "trade"
 			else:
 				t["action"] = _interact(id, p["name"])
+				if p["name"] == "door_dock":
+					t["why"] = {"NotAllowed": "No ship is docked at this door."}
 			out.append(t)
 	for id: int in entities.ships:
 		var model: ShipModel = entities.ships[id]
@@ -322,4 +324,4 @@ func _door_words(ship: int, door: Dictionary) -> String:
 		return "Stop. The door opens when the pressure matches, air now %d%%" % roundi(_air(ship, room) * 100.0)
 	if Time.get_ticks_msec() / 1000.0 - entities.locks.get(key % [ship, "warn"], [0.0, -100.0])[1] < WARN_SECONDS:
 		return "Press again to let all the air out and open the door to space"
-	return ("Shut" if entities.ships[ship].group_value(door["group"]) > 0.5 else "Open") + " the door"
+	return ("Shut" if entities.ships[ship].door_open(door["group"]) > 0.5 else "Open") + " the door"

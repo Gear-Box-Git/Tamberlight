@@ -88,11 +88,31 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Args>, String>
     Ok(Some(Args { host: HostOptions { bind: (bind, port).into(), folder, data, players, shards, start, previews, kind }, with_parent }))
 }
 
+/// The address this computer has on its network. Nothing is sent to find it.
+fn own_address() -> Option<IpAddr> {
+    let probe = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    probe.connect("192.0.2.1:9").ok()?;
+    probe.local_addr().ok().map(|a| a.ip()).filter(|a| !a.is_loopback() && !a.is_unspecified())
+}
+
+/// For the person who started this.
+fn welcome(own: Option<IpAddr>, port: u16) -> String {
+    let typed = |ip: &str| if port == tl_net::DEFAULT_PORT { ip.to_string() } else { format!("{ip}:{port}") };
+    let near = own.map_or(String::new(), |ip| format!("  on your home network:  {}\n", typed(&ip.to_string())));
+    format!(
+        "\nThe server is ready. In the game choose Multiplayer, type the address and press Join.\n\
+         \x20 on this computer:      {}\n{near}\
+         \x20 over the internet:     your public address, once your router sends UDP port {port} here\n\
+         Press Ctrl+C to stop. The world is saved first.\n",
+        typed("127.0.0.1")
+    )
+}
+
 fn run(args: Args) -> Result<(), String> {
     let stop = Arc::new(AtomicBool::new(false));
     let on_signal = stop.clone();
     ctrlc::set_handler(move || on_signal.store(true, Ordering::Relaxed)).map_err(|e| e.to_string())?;
-    let host = Host::start(args.host)?;
+    let mut host = Host::start(args.host)?;
     if args.with_parent {
         let on_close = stop.clone();
         std::thread::spawn(move || {
@@ -101,8 +121,12 @@ fn run(args: Args) -> Result<(), String> {
         });
     }
     let port = host.net().local_addr().map_err(|e| e.to_string())?.port();
+    host.tell = !args.with_parent;
     // The game reads this line to know the server is ready. Keep its form.
     println!("LISTENING port={port} identity={}", host.net().fingerprint());
+    if !args.with_parent {
+        println!("{}", welcome(own_address(), port));
+    }
     host.run(|| stop.load(Ordering::Relaxed));
     println!("STOPPED");
     Ok(())
@@ -123,5 +147,19 @@ fn main() -> ExitCode {
             eprintln!("{e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_welcome_says_what_to_type() {
+        let near = welcome(Some("192.168.1.20".parse().unwrap()), tl_net::DEFAULT_PORT);
+        assert!(near.contains("home network:  192.168.1.20\n"), "{near}");
+        let other = welcome(Some("192.168.1.20".parse().unwrap()), 7000);
+        assert!(other.contains("127.0.0.1:7000") && other.contains("192.168.1.20:7000") && other.contains("UDP port 7000"), "{other}");
+        assert!(!welcome(None, 7000).contains("home network"));
     }
 }

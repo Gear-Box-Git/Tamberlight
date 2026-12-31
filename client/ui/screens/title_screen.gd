@@ -63,8 +63,8 @@ func build() -> void:
 	status.hide()
 	var foot := UiKit.vbox(4)
 	foot.custom_minimum_size.y = 60
+	foot.add_child(status) # first, so that large text does not push it off the screen
 	foot.add_child(about)
-	foot.add_child(status)
 	v.add_child(foot)
 	var s := UiKit.scroll(v)
 	body.add_child(s)
