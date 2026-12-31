@@ -109,7 +109,7 @@ impl Fight {
 }
 
 /// Words for the lever on the side of a gun.
-fn mode(m: FireMode) -> &'static str {
+pub fn mode(m: FireMode) -> &'static str {
     match m {
         FireMode::Single => "Single",
         FireMode::Burst(_) => "Burst",

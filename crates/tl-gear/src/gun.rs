@@ -208,7 +208,8 @@ impl Gun {
             seed,
             made: None,
             mag: fixed,
-            mode: 0,
+            // Whoever holds the trigger down expects it to go on firing.
+            mode: spec.modes.iter().position(|m| *m == FireMode::Auto).unwrap_or(0),
             shots: 0,
             heat: 0.0,
             dirt: 0.0,

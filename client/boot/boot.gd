@@ -251,6 +251,10 @@ func _look_from(me: Dictionary, dt: float) -> void:
 		ui.controls.floating = me["person"]["stance"] == "Float"
 		camera.third_person = outside
 		_reading = move_toward(_reading, float(ui.slate != null and ui.slate.raised()), dt / 0.35)
+		# From behind a gun it is a dark board across a quarter of the picture, so it is only there to be read.
+		var slate: UiWristSlate = entities.slate_of(me["id"])
+		if slate != null:
+			slate.visible = outside or _reading > 0.0 or not (guns.on and guns.in_hand() >= 0)
 		camera.around = ui.controls.around + READING * smoothstep(0.0, 1.0, _reading)
 		camera.zoom = ui.controls.zoom
 		camera.follow(dt)

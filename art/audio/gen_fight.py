@@ -198,6 +198,22 @@ def waking(name):
     return norm(mix((part(name + "in", 1.25, ((620, 0.8), (1500, 1.0), (2900, 0.2)), 0.7), 0, 0.8), (part(name + "out", 1.7, ((330, 1.0), (760, 0.8), (1500, 0.3)), 0.2), 1.4, 1)))
 
 
+def breath(name, secs, out, late):
+    """Through the mouth: in, or out with the throat open. `late` is where it is strongest, 0 to 1."""
+    src, tt = noise(secs, name, -1), t(secs) / secs
+    forms = ((330, 1.0), (760, 0.8), (1500, 0.3)) if out else ((620, 0.8), (1500, 1.0), (2900, 0.2))
+    return norm(sum(g * band(src, f * 0.8, f * 1.25) for f, g in forms) * np.interp(tt, [0, late, 1], [0, 1, 0]) ** 1.4)
+
+
+def gasp(name):
+    """Held too long: it bursts out, then two quick ones after it."""
+    parts, at = [], 0.0
+    for i, (secs, out, late, loud) in enumerate(((0.45, True, 0.1, 1.0), (0.4, False, 0.6, 0.9), (0.5, True, 0.2, 0.7), (0.45, False, 0.6, 0.6), (0.7, True, 0.2, 0.5))):
+        parts.append((breath(f"{name}{i}", secs, out, late), at, loud))
+        at += secs * 0.85
+    return norm(mix(*parts))
+
+
 def buckles(name):
     """A plate settles on the body and its two buckles close."""
     r = rng("buckles" + name)
@@ -306,6 +322,9 @@ add("mine/pan", 3, (pan,), bus="World", radius=2, peak=-2.5, gain=-13)
 add("body/heart", 2, (heart,), bus="Foot", radius=0, peak=-2.5, gain=-9)
 add("body/ring", 1, (ringing,), bus="UI", radius=0, peak=-2.5, gain=-32)
 add("body/wake", 1, (waking,), bus="Foot", radius=0, peak=-2.5, gain=-14)
+add("body/breath_in", 2, (breath, 0.4, False, 0.6), bus="Foot", radius=0, peak=-2.5, gain=-18)
+add("body/breath_out", 2, (breath, 0.7, True, 0.2), bus="Foot", radius=0, peak=-2.5, gain=-19)
+add("body/gasp", 2, (gasp,), bus="Foot", radius=0, peak=-2.5, gain=-12)
 add("gear/plate", 3, (buckles,), bus="Foot", radius=2, peak=-2.5, gain=-11)
 add("gear/paint", 2, (spray,), bus="Foot", radius=2, peak=-2.5, gain=-17)
 add("gear/pouch", 3, (pouch,), bus="Foot", radius=2, peak=-2.5, gain=-13)

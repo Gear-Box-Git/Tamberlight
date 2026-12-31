@@ -728,6 +728,8 @@ impl PersonRig {
             .fold(0.0, f32::min);
         let eye = eye.unwrap_or(Vec3::new(0.0, 0.05, -0.075) * rig.at(Bone::Head).y);
         self.base_mut().add_child(&root);
+        let mut animator = Animator::new(rig.on_soles((-low).min(0.06)));
+        animator.set_eye(eye);
         let blink = Blink::new(root.instance_id().to_i64() as u32);
         Ok(Body {
             root,
@@ -735,7 +737,7 @@ impl PersonRig {
             place,
             order,
             joints,
-            animator: Animator::new(rig.on_soles((-low).min(0.06))),
+            animator,
             lids: parts
                 .iter_mut()
                 .filter_map(|p| {

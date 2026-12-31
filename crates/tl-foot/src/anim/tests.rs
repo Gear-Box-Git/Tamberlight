@@ -1105,6 +1105,21 @@ const PISTOL: super::Gun = super::Gun {
 };
 
 #[test]
+fn sights_meet_the_eyes_of_every_face() {
+    let (_, rig) = &rigs()[0];
+    let eye = Vec3::new(0.0, 0.035, -0.09);
+    let mut a = super::Animator::new(rig.clone());
+    a.set_eye(eye);
+    let input = AnimInput { gun: Some(super::Gun { raised: 1.0, aimed: 1.0, ..PISTOL }), ..walking(1.0, 0.0, Stance::Stand)(0.0) };
+    let still = AnimInput { vel: glam::DVec3::ZERO, ..input };
+    let pose = (0..120).map(|_| a.update(&still, &floor, 1.0 / 60.0)).last().unwrap();
+    let head = pose.rot[Bone::Head as usize];
+    let at = pose.tool.pos + pose.tool.rot * PISTOL.eye;
+    let off = (head.inverse() * (at - pose.pos[Bone::Head as usize]) - eye).truncate().length();
+    assert!(off < 0.006, "sights {off:.3} m off the eye");
+}
+
+#[test]
 fn guns_stay_in_both_hands_and_the_sights_meet_the_eye() {
     let mut faults = Faults::default();
     for (name, rig) in &rigs() {

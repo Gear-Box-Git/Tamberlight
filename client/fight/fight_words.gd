@@ -2,7 +2,7 @@ class_name FightWords
 extends RefCounted
 ## Plain words for what the server says about fights and the law.
 
-const MODES := {"Single": "Single shots", "Burst": "Bursts of three", "Auto": "Automatic", "Charge": "Charged shots", "Hold": "Steady", "By hand": "Worked by hand"}
+const MODES := {"Single": "Single shots", "Burst": "Short bursts", "Auto": "Automatic", "Charge": "Charged shots", "Hold": "Steady", "By hand": "Worked by hand"}
 const ROUNDS := {"Standard": "Standard rounds", "HardTip": "Hard tip rounds", "Hot": "Hot rounds"}
 const WORK := {"Dressing": "Dressing the wound", "HelpingUp": "Helping them up", "PatchingSuit": "Patching the suit",
 	"Digging": "Digging", "Mending": "Mending", "Cooking": "Cooking"}

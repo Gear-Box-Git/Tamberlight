@@ -89,7 +89,7 @@ impl RangeGun {
             "events": events, "shots": fired.shots.iter().map(|s| [s.0, s.1]).collect::<Vec<_>>(),
             "raised": r.hold.raised, "aimed": r.hold.aimed, "winded": r.hold.winded, "sway": [r.sway.0, r.sway.1],
             "cone": r.gun.cone(&r.stats, r.hold.aimed), "loaded": r.gun.loaded(), "reloading": r.gun.reloading(), "heat": r.gun.heat,
-            "zoom": r.stats.zoom,
+            "zoom": r.stats.zoom, "mode": crate::fight::mode(r.mode()),
         }))
     }
 

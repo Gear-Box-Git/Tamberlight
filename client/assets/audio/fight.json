@@ -52,6 +52,39 @@
   "radius": 5,
   "seconds": 2.6
  },
+ "body/breath_in": {
+  "bus": "Foot",
+  "files": [
+   "body/breath_in.1.ogg",
+   "body/breath_in.2.ogg"
+  ],
+  "gain": -18,
+  "loop": false,
+  "radius": 0,
+  "seconds": 0.4
+ },
+ "body/breath_out": {
+  "bus": "Foot",
+  "files": [
+   "body/breath_out.1.ogg",
+   "body/breath_out.2.ogg"
+  ],
+  "gain": -19,
+  "loop": false,
+  "radius": 0,
+  "seconds": 0.7
+ },
+ "body/gasp": {
+  "bus": "Foot",
+  "files": [
+   "body/gasp.1.ogg",
+   "body/gasp.2.ogg"
+  ],
+  "gain": -12,
+  "loop": false,
+  "radius": 0,
+  "seconds": 2.23
+ },
  "body/heart": {
   "bus": "Foot",
   "files": [

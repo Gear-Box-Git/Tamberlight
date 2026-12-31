@@ -265,7 +265,7 @@ fn lies_on(around: &Around, foot: &FootState) -> bool {
     let frame = around.open_frame(&foot.pose());
     let ahead = (foot.view_rot() * DVec3::NEG_Z).reject_from_normalized(foot.up()).normalize_or(DVec3::NEG_Z);
     let at = |up: f64| around.pose_in(&Pose { pos: foot.pos + foot.up() * (foot.height - 0.12 - up), rot: DQuat::from_rotation_arc(DVec3::NEG_Z, ahead), ..foot.pose() }, frame);
-    let (Some(eye), Some(hand)) = (at(0.0), at(0.45)) else { return false };
+    let (Some(eye), Some(hand)) = (at(0.0), at(0.6)) else { return false };
     let along = hand.rot * DVec3::NEG_Z * 0.95;
     foot.grounded && (foot.vel - foot.floor_vel).length() < 0.4 && around.struck(frame, hand.pos, along).is_some() && around.struck(frame, eye.pos, along).is_none()
 }

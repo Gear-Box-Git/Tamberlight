@@ -29,6 +29,9 @@ var _hand: Node3D
 var _board: Node3D
 var _scope: ScopeView
 var _dot: Control
+var _rounds: Label
+var _breath := BreathSign.new()
+var _tilt := 0.0 ## 1 while the gun is held up to be loaded
 var _paper: RangePaper
 var _facts: VBoxContainer
 var _ways: HFlowContainer
@@ -62,6 +65,13 @@ func build() -> void:
 	_box.add_child(_dot)
 	_scope = ScopeView.new()
 	_box.add_child(_scope)
+	_rounds = UiKit.label("", "HudHeading")
+	_rounds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_rounds.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_rounds.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_rounds.offset_top = -56
+	_rounds.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dot.add_child(_rounds)
 	var right := UiKit.vbox(10)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	columns.add_child(right)
@@ -213,7 +223,7 @@ func _process(dt: float) -> void:
 	step({
 		"trigger": pressed.get("trigger", _held("tool_use") > 0.5 and (over or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))),
 		"aim": pressed.get("aim", _held("tool_aim") > 0.5),
-		"reload": pressed.get("reload", _just("strap") or _now.get("loaded", 1) == 0 and not _now.get("reloading", false)),
+		"reload": pressed.get("reload", _just("strap")),
 		"next_mode": pressed.get("next_mode", _just("gun_mode")),
 		"breath": pressed.get("breath", _held("foot_run") > 0.5),
 	}, dt)
@@ -249,11 +259,17 @@ func step(input: Dictionary, dt: float) -> void:
 			_sound("gun/" + {"beam": "beam", "rail": "rail"}.get(about["energy"], VOICES.get(about["kind"], "rifle")))
 		elif MOMENTS.has(e[0]):
 			_sound(MOMENTS[e[0]])
+		elif e[0] == "NothingToLoad":
+			state.notice.emit("It is fully loaded", "")
 		elif e[0] == "ReloadStarted":
 			_sound("gear/pouch")
 		model.show_event(e[0], int(e[1]), about["gap"])
 	if _now["shots"].size() > 0:
 		_show()
+	var heard := _breath.step(_now["winded"])
+	if heard != "":
+		_sound(heard)
+	_tilt = move_toward(_tilt, 1.0 if _now["reloading"] else 0.0, dt / 0.2)
 	_push *= exp(-dt / 0.22)
 	_pose()
 
@@ -266,11 +282,14 @@ func _pose() -> void:
 	var sway := Vector2(_now["sway"][0], _now["sway"][1])
 	var eye := model.eye()
 	var turn := Basis.from_euler(Vector3(deg_to_rad(sway.y - (1.0 - _now["raised"]) * 35.0), deg_to_rad(-sway.x), 0))
-	model.transform = Transform3D(turn, HIP.lerp(Vector3.ZERO, aimed) - turn * eye)
+	aimed *= 1.0 - _tilt
+	var up := smoothstep(0.0, 1.0, _tilt)
+	turn = Basis.from_euler(Vector3(deg_to_rad(18.0 * up), deg_to_rad(12.0 * up), deg_to_rad(-34.0 * up))) * turn
+	model.transform = Transform3D(turn, HIP.lerp(Vector3.ZERO, aimed) + Vector3(-0.05, 0.05, -0.06) * up - turn * eye)
 	_scope.closeness = ScopeView.closeness_for(_now["zoom"], _now["aimed"])
 	_scope.off = Vector2(sway.x, -sway.y) * _per_degree()
 	model.visible = _scope.closeness == 0.0
-	_dot.visible = _now["aimed"] < 0.5
+	_count()
 	_dot.queue_redraw()
 
 
@@ -278,8 +297,19 @@ func _per_degree() -> float:
 	return _box.size.y / 2.0 / tan(deg_to_rad(_camera.fov) / 2.0) * tan(deg_to_rad(1.0))
 
 
+func _count() -> void:
+	var about: Dictionary = get_meta("about")
+	var left: int = _now["loaded"]
+	var how: String = FightWords.MODES.get(_now["mode"], "")
+	_rounds.text = "Loading" if _now["reloading"] else "Empty. Press %s to load" % UiBindings.shared().glyph("strap", controls.device if controls != null else "keyboard") if left == 0 else "%d / %d   %s" % [left, int(about.get("capacity", left)), how]
+	_rounds.add_theme_color_override("font_color", UiStyle.danger() if left == 0 and not _now["reloading"] else UiStyle.TITLE)
+
+
 ## Four short lines round the cone the shots will stay in.
 func _draw_cross() -> void:
+	_breath.draw(_dot, _dot.size / 2.0)
+	if _now.get("aimed", 0.0) > 0.5:
+		return
 	var gap := maxf(4.0, float(_now.get("cone", 1.0)) * _per_degree())
 	for way: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
 		var a := _dot.size / 2.0 + way * gap

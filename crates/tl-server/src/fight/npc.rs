@@ -104,6 +104,7 @@ impl Fight {
             }
             if let Some(gun) = &spec.gun {
                 kit.arm(&self.cat, gun, SPARE_MAGS);
+                kit.guns[0].mode = 0; // they are careful with their rounds, and players live longer
             }
             let mut foot = FootState::new(pose.frame, pose.pos, DVec3::Y, 0.0);
             foot.basis = pose.rot;
@@ -392,7 +393,7 @@ impl Fight {
                     if shut && foot.pos.distance(there) < 1.8 {
                         open = Some((ship, name.to_owned()));
                     }
-                    goal = Some(Pose { frame: foot.frame, pos: at, rot: g.rot }).filter(|_| !shut || foot.pos.distance(at) > 0.4);
+                    goal = (!shut || foot.pos.distance(at) > 0.4).then_some(Pose { frame: foot.frame, pos: at, rot: g.rot });
                     look = look.or(Some((there - foot.pos).reject_from_normalized(foot.up())));
                 }
             }

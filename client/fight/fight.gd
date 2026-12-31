@@ -534,7 +534,10 @@ func _gun_did(who: int, what: Variant, mine: int) -> void:
 	if who == mine and name == "Jammed":
 		ui.state.notice.emit("Jammed", "danger")
 	if who == mine and name == "NothingToLoad":
-		ui.state.notice.emit("No more rounds for this gun", "attention")
+		if loaded() >= int(gun().get("capacity", 1)):
+			ui.state.notice.emit("It is fully loaded", "")
+		else:
+			ui.state.notice.emit("No more rounds for this gun", "attention")
 	people.gun_event(who, name, int(what["value"]) if what is Dictionary and what.get("value") is int else 0,
 		what is Dictionary and what.get("from_pack", false))
 	fx.gun_sound(who, name)

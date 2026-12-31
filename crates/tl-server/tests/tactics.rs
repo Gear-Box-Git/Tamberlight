@@ -110,6 +110,24 @@ fn robbers_hide_shout_and_take_their_time_to_hit() {
     assert!(before > 5, "but not by the first shots: {before}");
 }
 
+#[test]
+fn a_gun_laid_over_a_crate_is_steady() {
+    let mut g = at_the_gorge();
+    let camp = tl_sim::scene().iter().find(|b| b.name == "gorge_camp").unwrap();
+    g.request(ANN, TxId(rand::random()), Action::Fight(FightAction::Draw { gun: Some(0) })).unwrap();
+    let mut rests = |g: &mut G, x: f64, z: f64, crouch: bool| {
+        g.move_person(ANN, camp.out(DVec3::new(x, 0.9, z), DQuat::IDENTITY));
+        let yaw = foot(g).last_input_yaw;
+        (0..60).for_each(|_| g.step(|_, _| Control::Foot(FootInput { yaw, crouch, gun: GunHold::Aiming, ..FootInput::default() })));
+        let f = g.fighting().unwrap().fighter(ANN).unwrap();
+        f.rested
+    };
+    assert!(rests(&mut g, 7.0, -2.0, false), "standing, over the cube beside it");
+    assert!(!rests(&mut g, 7.0, -2.0, true), "crouched, it is in the way");
+    assert!(rests(&mut g, 1.4, -3.4, false), "standing, over a crate");
+    assert!(!rests(&mut g, 1.4, -34.0, true), "nothing to lie on here");
+}
+
 /// Turned so that -Z looks along `dir`.
 fn looking(dir: DVec3) -> (f64, f64) {
     ((-dir.x).atan2(-dir.z), dir.normalize().y.asin())

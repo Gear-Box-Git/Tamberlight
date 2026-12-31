@@ -24,6 +24,9 @@ pub struct Hold {
     /// Breath spent, 0 fresh to 1 gasping.
     pub winded: f64,
     pub holding: bool,
+    /// Held it for as long as they could: they gasp, and cannot hold it again until they have breathed and
+    /// let go of the key.
+    pub gasping: bool,
     /// How far its holder's turning outruns the gun: 0 not at all, 1 it points somewhere behind.
     pub swung: f64,
 }
@@ -49,9 +52,9 @@ const EASY: f64 = 0.35;
 pub const AIR_CALM: f64 = 0.5;
 pub const AIR_HELD: f64 = 1.6;
 
-/// Seconds a breath can be held: ten when fresh, one when worn out.
+/// Seconds a breath can be held: five when fresh, one when worn out.
 pub fn breath_seconds(stamina: f64) -> f64 {
-    1.0 + 9.0 * stamina.clamp(0.0, 1.0)
+    1.0 + 4.0 * stamina.clamp(0.0, 1.0)
 }
 
 impl Hold {
@@ -65,8 +68,8 @@ impl Hold {
         let raise_to = if want == Stance::Lowered && self.aimed <= 0.0 { 0.0 } else { 1.0 };
         self.raised = towards(self.raised, raise_to, dt / stats.raise_s);
 
-        // Once out of breath you must recover halfway before holding again.
-        let able = self.winded < if self.holding { 1.0 } else { 0.5 };
+        self.gasping = if self.gasping { self.winded > 0.3 || who.wants_breath } else { self.winded >= 1.0 };
+        let able = !self.gasping && self.winded < if self.holding { 1.0 } else { 0.5 };
         self.holding = who.wants_breath && want == Stance::Aiming && able;
         if self.holding {
             self.winded = (self.winded + dt / breath_seconds(who.stamina)).min(1.0);
@@ -96,7 +99,7 @@ impl Hold {
     /// How far the sights wander, in degrees either side.
     pub fn sway(&self, stats: &Stats, who: &Holder) -> f64 {
         let weight = 0.7 + 0.08 * stats.weight_g / 1000.0;
-        let tired = 1.0 + 1.2 * (1.0 - who.stamina.clamp(0.0, 1.0)) + 0.8 * self.winded + who.shake.max(0.0);
+        let tired = 1.0 + 1.2 * (1.0 - who.stamina.clamp(0.0, 1.0)) + if self.gasping { 2.4 } else { 0.8 } * self.winded + who.shake.max(0.0);
         let cold = 1.0 + ((-who.hands_c - 5.0) / 40.0).clamp(0.0, 1.0) * stats.cold_sway;
         let moving = if who.moving { 2.2 } else { 1.0 };
         let rest = if who.rested && !who.moving { 0.5 * stats.rest } else { 1.0 };

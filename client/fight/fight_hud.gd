@@ -11,6 +11,7 @@ const HURT := preload("res://fight/hurt.gdshader")
 var fight: Fight
 var _hurt: ColorRect
 var _cross: Control
+var _breath := BreathSign.new()
 var _scope: ScopeView
 var _gun: VBoxContainer
 var _rounds: Label
@@ -116,6 +117,9 @@ func _process(dt: float) -> void:
 		s[2] -= dt
 	_stung = _stung.filter(func(s: Array) -> bool: return s[2] > 0.0)
 	_sting = maxf(0.0, _sting - dt * 2.5)
+	var heard := _breath.step(fight.hands["winded"])
+	if heard != "" and AudioDirector.current != null:
+		AudioDirector.current.play(heard)
 	var foot := fight.ui.state.context == "foot"
 	visible = fight.on and (foot or fight.wakes_in >= 0.0)
 	if not visible:
@@ -156,7 +160,7 @@ func _show_gun(size: Vector2, on: bool) -> void:
 	var h := fight.hands
 	_rounds.text = "Jammed" if h["jammed"] else ("Reloading" if h["reloading"] else "%d / %s" % [fight.loaded(), UiWords.number(h["spare"])])
 	var low: bool = fight.loaded() <= maxi(1, int(g["capacity"]) / 5)
-	_rounds.add_theme_color_override("font_color", UiStyle.danger() if h["jammed"] or fight.loaded() == 0 else UiStyle.attention() if low else UiStyle.TITLE)
+	_rounds.add_theme_color_override("font_color", UiStyle.danger() if h["jammed"] or fight.loaded() == 0 and not h["reloading"] else UiStyle.attention() if low and not h["reloading"] else UiStyle.TITLE)
 	var modes: Array = fight.spec().get("modes", [])
 	var words: String = FightWords.MODES.get(modes[g["mode"]], "") if modes.size() > g["mode"] else ""
 	_mode.text = "%s. %s" % [g["name"], "Too hot" if h["heat"] > 0.95 else "Resting on something, steady" if h["rested"] else words]
@@ -221,6 +225,7 @@ func _draw_cross() -> void:
 	if fight.gun().is_empty():
 		return
 	var h := fight.hands
+	_breath.draw(_cross, centre)
 	var shown := clampf(1.0 - fight.aimed * 2.5, 0.0, 1.0) * clampf(h["raised"] * 2.0 - 1.0, 0.0, 1.0)
 	var gap := maxf(4.0, h["cone"] * _per_degree())
 	centre += _wander()
