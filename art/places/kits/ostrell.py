@@ -51,7 +51,7 @@ def _paint(base, target):
 PAINT = {
     "grey": _paint("wall_panel", "#8C8E90"), "mid": _paint("wall_panel_dark", "#6F7274"),
     "belly": _paint("steel_dark", "#2F3133"), "sage": _paint("wall_panel", "#838D82"),
-    "sage_dark": _paint("wall_panel_dark", "#5E685F"), "deck": _paint("steel_dark", "#36393B"), "roof": _paint("wall_panel_dark", "#4C5053"),
+    "sage_dark": _paint("wall_panel_dark", "#5E685F"), "deck": _paint("wall_panel_dark", "#676B6C"), "roof": _paint("wall_panel", "#7B7F80"), "grate": _paint("wall_panel_dark", "#474B4E"),
     "cream": _paint("hangar_panel", "#A2967F"), "seat": _paint("cloth", "#3A3C3D"), "blanket": _paint("cloth", "#5B6250"),
     "webbing": _paint("cloth", "#B7AD92"), "khaki": _paint("cloth", "#7D7053"),
 }
@@ -152,9 +152,10 @@ def armour(m, q, g, course=2.6, wide=(2.6, 7.0), thick=(0.1, 0.42), tone=(0.5, 0
     if P:
         m.add(mat, P, N, U, I, np.array(C))
     if solid:
+        e = min(0.5 * (thick[0] + thick[1]), 0.2)  # as far out as most plates stand
         for i in range(3):
             w = np.linalg.norm(on_quad(q, 1, (i + 0.5) / 3) - on_quad(q, 0, (i + 0.5) / 3))
-            m.collide((w, height / 3, solid), on_quad(q, 0.5, (i + 0.5) / 3) - n * solid / 2, R)
+            m.collide((w, height / 3, solid + e), on_quad(q, 0.5, (i + 0.5) / 3) + n * (e - solid) / 2, R)
     return m
 
 
@@ -179,7 +180,7 @@ def mouth(m, w, h, depth, open_back=False):
         for y in (-0.1, h + 0.1):
             m.box("lamp_red" if s > 0 else "lamp_cool", (0.4, 0.4, 0.3), (s * (w / 2 + 0.45), y, 0.85), bevel=0)
     sl(m, "grey", -w / 2, w / 2, h, h + 0.9, -0.6, 0.75, bevel=0.12)
-    sl(m, "grey", -w / 2, w / 2, -0.9, -0.02, -0.6, 0.75, bevel=0.12)
+    sl(m, "grey", -w / 2, w / 2, -0.9, -0.004, -0.6, 0.75, bevel=0.02)
     n = max(4, round(w / 1.6))
     for i in range(n):
         sl(m, "yellow" if i % 2 else "belly", -w / 2 + w * i / n, -w / 2 + w * (i + 1) / n, -0.55, -0.15, 0.75, 0.78, bevel=0)
@@ -228,16 +229,16 @@ def lean_wall(m, x0, x1, low="mid", high="sage"):
     w, cx, length = x1 - x0, (x0 + x1) / 2, math.hypot(H - KNEE, LEAN)
     n = max(1, round(w / 2))
     sl(m, "belly", x0 - 0.12, x1 + 0.12, 0, KNEE + 0.03, -0.14, -0.042, bevel=0)  # runs on a little, to shut the corners of a room
-    bx(m, "belly", (w - 0.004, length + 0.1, 0.06), [cx, *_lean((H + KNEE) / 2, -0.076)[1:]], rx(SLOPE), bevel=0)
+    bx(m, "belly", (w + 0.2, length + 0.1, 0.06), [cx, *_lean((H + KNEE) / 2, -0.076)[1:]], rx(SLOPE), bevel=0)
     for i in range(n):
         x = x0 + w * (i + 0.5) / n
         bx(m, low, (w / n - 0.02, KNEE - 0.2, 0.05), (x, KNEE / 2 + 0.08, -0.025))
         bx(m, high, (w / n - 0.02, length - 0.05, 0.05), [x, *_lean((H + KNEE) / 2, -0.025)[1:]], rx(SLOPE))
         for sx in (-1, 1):
             for y in (0.32, 1.1):
-                m.cyl("steel_satin", 0.014, 0.004, (x + sx * (w / n / 2 - 0.16), y, 0), rx(90), seg=12)
+                m.cyl("steel_satin", 0.014, 0.004, (x + sx * (w / n / 2 - 0.16), y, 0), rx(90), seg=6)
             for y in (KNEE + 0.14, H - 0.12):
-                m.cyl("steel_satin", 0.014, 0.004, [x + sx * (w / n / 2 - 0.16), *_lean(y, 0)[1:]], rx(SLOPE + 90), seg=12)
+                m.cyl("steel_satin", 0.014, 0.004, [x + sx * (w / n / 2 - 0.16), *_lean(y, 0)[1:]], rx(SLOPE + 90), seg=6)
     sl(m, "belly", x0, x1, -0.3, 0.14, -0.14, 0.05, bevel=0.01)  # skirting, down past the edge of the floor
     m.collide((w, KNEE, 0.3), (cx, KNEE / 2, -0.15))
     m.collide((w, length, 0.2), [cx, *_lean((H + KNEE) / 2, -0.1)[1:]], rx(SLOPE))
@@ -277,25 +278,23 @@ def ob_wall_service(m):
     for y, r, c, e in ((0.3, 0.05, "steel_satin", 1.86), (0.45, 0.035, "orange", 1.78), (0.56, 0.024, "steel_dark", 1.7)):  # pipes that come out of the wall and go back in
         z = 0.2
         q = [(e, 0.0), (e, z - 0.07), (e - 0.02, z - 0.02), (e - 0.07, z)]
-        m.tube(c, [(-x, y, d) for x, d in q] + [(x, y, d) for x, d in q[::-1]], r, 14)
+        m.tube(c, [(-x, y, d) for x, d in q] + [(x, y, d) for x, d in q[::-1]], r, 9 if r > 0.04 else 7)
         for sx in (-1, 1):
-            m.cyl("steel_dark", r + 0.028, 0.012, (sx * e, y, 0), rx(90), seg=20, bevel=0.003)
-            m.lathe("steel_satin", [(r, -0.03), (r + 0.009, -0.028), (r + 0.009, 0.028), (r, 0.03)], (sx * 1.35, y, z), rz(90), seg=18)
+            m.cyl("steel_dark", r + 0.028, 0.012, (sx * e, y, 0), rx(90), seg=10)
+            m.lathe("steel_satin", [(r, -0.03), (r + 0.009, -0.028), (r + 0.009, 0.028), (r, 0.03)], (sx * 1.35, y, z), rz(90), seg=9)
     for x in (-0.55, 0.62):  # brackets
         bx(m, "steel_dark", (0.05, 0.42, 0.014), (x, 0.42, 0.007), bevel=0.003)
         bx(m, "steel_dark", (0.03, 0.03, 0.13), (x, 0.375, 0.075), bevel=0)
         bx(m, "steel_dark", (0.03, 0.4, 0.014), (x, 0.43, 0.145), bevel=0.002)
-    q = Mesh()
-    O.handwheel(q, r=0.085, stem=0.09)
-    m.merge(q, (0.3, 0.3, 0.245))
-    m.cyl("steel_satin", 0.062, 0.1, (0.25, 0.3, 0.2), rz(-90), seg=18, bevel=0.008)
+    O.handwheel(m, (0.3, 0.3, 0.245), 0, 0.085, stem=0.09)
+    m.cyl("steel_satin", 0.062, 0.1, (0.25, 0.3, 0.2), rz(-90), seg=12, bevel=0.008)
     bx(m, "belly", (1.0, 0.56, 0.14), (0, 0.98, 0.07), bevel=0.012)  # fuse box
     for x0, x1, y0, y1 in ((-0.5, 0.5, 1.2, 1.26), (-0.5, 0.5, 0.7, 0.76), (-0.5, -0.45, 0.76, 1.2), (0.45, 0.5, 0.76, 1.2)):
         sl(m, "belly", x0, x1, y0, y1, 0.14, 0.2, bevel=0.005)
     for i in range(6):
         O.fuse(m, (-0.35 + 0.118 * i, 0.835, 0.17), 0, 0.024, 0.22, i != 4)
         for y in (0.82, 1.09):
-            bx(m, "ceramic_bone", (0.05, 0.03, 0.04), (-0.35 + 0.118 * i, y, 0.155), bevel=0.003)
+            bx(m, "ceramic_bone", (0.05, 0.03, 0.04), (-0.35 + 0.118 * i, y, 0.155), bevel=0)
     bx(m, "red", (0.04, 0.12, 0.04), (0.385, 0.99, 0.158), bevel=0.005)  # main switch
     m.rod("steel_satin", (0.385, 1.0, 0.17), (0.385, 1.06, 0.225), 0.008, seg=10, caps=True)
     m.text("paint_white", "FUSES", 0.032, (-0.4, 1.214, 0.2005), depth=0.001, align="l")
@@ -304,7 +303,7 @@ def ob_wall_service(m):
     bx(m, "steel_dark", (0.28, 0.14, 0.06), f(0, 2.3, 0.03), rx(SLOPE), bevel=0.01)
     m.box("lamp_red", (0.2, 0.07, 0.04), f(0, 2.3, 0.07), rx(SLOPE), bevel=0.015, color=0.7)
     for x in (-0.07, 0, 0.07):
-        m.tube("steel_satin", [f(x, 2.24, 0.05), f(x, 2.245, 0.1), f(x, 2.355, 0.1), f(x, 2.36, 0.05)], 0.004, 6)
+        m.tube("steel_satin", [f(x, 2.24, 0.05), f(x, 2.245, 0.1), f(x, 2.355, 0.1), f(x, 2.36, 0.05)], 0.004, 5, caps=False)
     m.collide((3.8, 0.66, 0.26), (0, 0.33, 0.13)).collide((1.0, 0.6, 0.2), (0, 0.98, 0.1))
 
 
@@ -341,18 +340,20 @@ def ob_wall_window(m):
         bx(m, "mid", (1.98, KNEE - 0.2, 0.05), (x, KNEE / 2 + 0.08, -0.025), bevel=0.01)
         for sx in (-1, 1):
             for y in (0.32, 1.06):
-                m.cyl("steel_satin", 0.014, 0.004, (x + sx * 0.84, y, 0), rx(90), seg=12)
+                m.cyl("steel_satin", 0.014, 0.004, (x + sx * 0.84, y, 0), rx(90), seg=6)
     sl(m, "orange", -2, 2, KNEE - 0.012, KNEE + 0.045, -0.16, 0.05, bevel=0.012)
     f = lambda x, y, off: [x, *_lean(y, off)[1:]]
     for x in (-0.98, 0.98):
         bx(m, "glass", (1.9, length - 0.12, 0.03), f(x, (H + KNEE) / 2, -0.05), r, bevel=0)
-        for y, h in ((KNEE + 0.09, 0.05), (H - 0.1, 0.05)):  # gasket and clamp strips
+        for y, h in ((KNEE + 0.055, 0.11), (H - 0.1, 0.05)):  # gasket and clamp strips
             bx(m, "rubber", (1.9, h, 0.062), f(x, y, -0.05), r, bevel=0.004)
     bx(m, "mid", (3.996, 0.14, 0.14), f(0, H - 0.05, -0.05), r, bevel=0.01)
     for x, w in ((-1.95, 0.1), (0, 0.12), (1.95, 0.1)):
-        bx(m, "mid", (w - 0.004, length, 0.16), f(x, (H + KNEE) / 2, -0.04), r, bevel=0.01)
+        bx(m, "mid", (w, length, 0.16), f(x, (H + KNEE) / 2, -0.04), r, bevel=0)
+        if x:
+            bx(m, "mid", (0.16, length + 0.1, 0.05), f(x * 1.03, (H + KNEE) / 2, -0.1), r, bevel=0)  # shuts the corner of two window walls
         for y in (KNEE + 0.25, 2.2, H - 0.3):
-            m.cyl("steel_satin", 0.013, 0.006, f(x, y, 0.04), rx(SLOPE + 90), seg=12)
+            m.cyl("steel_satin", 0.013, 0.006, f(x, y, 0.04), rx(SLOPE + 90), seg=6)
     m.collide((4, KNEE, 0.3), (0, KNEE / 2, -0.15))
     m.collide((4, length, 0.12), [0, *_lean((H + KNEE) / 2, -0.06)[1:]], rx(SLOPE))
 
@@ -401,7 +402,7 @@ def ob_bulkhead_door(m):
             m.cyl("steel_dark", 0.034, 0.008, (s * 1.1, y, 0), rx(90), seg=16)
         for y in (0.35, 2.9):
             for x in (1.0, 1.9):
-                m.cyl("steel_satin", 0.014, 0.004, (s * x, y, 0), rx(90), seg=12)
+                m.cyl("steel_satin", 0.014, 0.004, (s * x, y, 0), rx(90), seg=6)
         m.collide((2 - w / 2, H, 0.3), (s * (2 + w / 2) / 2, H / 2, -0.15))
     m.collide((4, H - h, 0.3), (0, (H + h) / 2, -0.15))
 
@@ -414,7 +415,7 @@ def ob_bulkhead(m):
             sl(m, "grey", x - 0.99, x + 0.99, y0, y1, -0.06, 0)
         for sx in (-1, 1):
             for y in (0.35, 1.5, 1.74, 2.9):
-                m.cyl("steel_satin", 0.014, 0.004, (x + sx * 0.88, y, 0), rx(90), seg=12)
+                m.cyl("steel_satin", 0.014, 0.004, (x + sx * 0.88, y, 0), rx(90), seg=6)
     sl(m, "belly", -2, 2, 0, H, -0.2, -0.06, bevel=0)
     sl(m, "belly", -2, 2, -0.3, 0.12, -0.1, 0.012, bevel=0.004)
     m.collide((4, H, 0.3), (0, H / 2, -0.15))
@@ -452,14 +453,14 @@ def ob_door_leaf(m):
 
 @piece(far=ROOM)
 def ob_floor(m):
-    """Dark plates with a slatted walkway down the middle along Z, and white dashes beside it."""
+    """Grey plates with a slatted walkway down the middle along Z, and white dashes beside it."""
     m.collide((4, 0.3, 4), (0, -0.15, 0))
     sl(m, "belly", -2, 2, -0.3, -0.06, -2, 2, bevel=0, skip="-y")
     for x0, x1 in ((-2, -1.22), (-1.22, -0.42), (0.42, 1.22), (1.22, 2)):
         for z in (-1, 1):
-            sl(m, "deck", x0 + 0.008, x1 - 0.008, -0.05, 0, z - 0.992, z + 0.992, bevel=0.008)
+            sl(m, "deck", x0 + 0.01, x1 - 0.01, -0.05, 0, z - 0.99, z + 0.99, bevel=0.008)
     for i in range(40):
-        sl(m, "mid", -0.36, 0.36, -0.03, 0, -2 + 0.1 * i + 0.02, -2 + 0.1 * i + 0.075, bevel=0)
+        sl(m, "grate", -0.36, 0.36, -0.03, 0, -2 + 0.1 * i + 0.02, -2 + 0.1 * i + 0.075, bevel=0)
     for s in (-1, 1):
         sl(m, "mid", s * 0.39 - 0.03, s * 0.39 + 0.03, -0.04, 0.002, -2, 2, bevel=0)
         for i in range(5):
@@ -472,7 +473,9 @@ def ob_floor_plain(m):
     sl(m, "belly", -2, 2, -0.3, -0.05, -2, 2, bevel=0, skip="-y")
     for x in (-1.5, -0.5, 0.5, 1.5):
         for z in (-1, 1):
-            sl(m, "deck", x - 0.492, x + 0.492, -0.045, 0, z - 0.992, z + 0.992, bevel=0.008)
+            sl(m, "deck", x - 0.49, x + 0.49, -0.045, 0, z - 0.99, z + 0.99, bevel=0.008)
+            for s in (-1, 1):
+                m.cyl("steel_dark", 0.02, 0.0012, (x + s * 0.4, 0, z + s * 0.9), seg=8)  # screws, two to a plate
 
 
 def square_lamp(m, x, z, y=H, s=0.42):
@@ -483,7 +486,7 @@ def square_lamp(m, x, z, y=H, s=0.42):
         bx(m, "steel_dark", (s + 0.12, 0.09, 0.06), (x, y - 0.04, z + k * e), bevel=0.008)
         bx(m, "steel_dark", (0.06, 0.09, s), (x + k * e, y - 0.04, z), bevel=0.008)
         for j in (-1, 1):
-            m.cyl("steel_satin", 0.01, 0.004, (x + k * e, y - 0.085, z + j * e), rx(180), seg=10)
+            m.cyl("steel_satin", 0.01, 0.004, (x + k * e, y - 0.085, z + j * e), rx(180), seg=6)
         m.rod("steel_satin", (x - s / 2, y - 0.072, z + k * s / 6), (x + s / 2, y - 0.072, z + k * s / 6), 0.005, seg=8)
         m.rod("steel_satin", (x + k * s / 6, y - 0.076, z - s / 2), (x + k * s / 6, y - 0.076, z + s / 2), 0.005, seg=8)
     m.box("lamp_cool", (s, 0.01, s), (x, y - 0.052, z), bevel=0)
@@ -614,6 +617,14 @@ def ob_ex_array(m):
     for i in range(6):
         for j in range(5):
             bx(m, "white_panel", (1.4, 1.3, 0.08), np.array([0, 6, 0]) + r @ np.array([-3.75 + 1.5 * i, -2.8 + 1.4 * j, 0.28]), r, bevel=0)
+    b = lambda x, y, z: np.array([0, 6, 0]) + r @ np.array([x, y, z])
+    for x in (-3.6, -1.2, 1.2, 3.6):  # frame, feed boxes and cables on its back
+        bx(m, "mid", (0.22, 7.0, 0.3), b(x, 0, -0.38), r, bevel=0)
+    for y in (-2.2, 2.2):
+        bx(m, "grey", (8.6, 0.26, 0.2), b(0, y, -0.6), r, bevel=0)
+    for x in (-2.4, 0, 2.4):
+        bx(m, "sage", (1.3, 1.6, 0.45), b(x, 0.6, -0.45), r, bevel=0.04)
+        m.tube("black", [b(x, -0.2, -0.5), b(x, -0.9, -0.6), b(x * 0.5, -1.6, -0.6), b(x * 0.2, -2.6, -0.6)], 0.05, 6)
     m.collide((9.2, 9.6, 2), (0, 4.8, 0))
 
 
@@ -629,56 +640,56 @@ def ob_ex_radiator(m):
 
 
 # ---------------------------------------------------------------- furniture
-def drawer(m, x, y, w, h, z, label="A1", paint="sage", yellow=False):
-    """Clamped locker drawer: a pressed front with a raised edge, a bar handle, two clips and a numbered card. Its face is at z."""
-    bx(m, paint, (w - 0.024, h - 0.024, 0.03), (x, y, z - 0.012), bevel=0.006)
+def drawer(m, x, y, w, h, z, tag=1, paint="sage", prints="ostrell"):
+    """Clamped locker drawer: a pressed front with a raised edge, a bar handle, two clips and a printed stores tag. Its face is at z."""
+    bx(m, paint, (w - 0.024, h - 0.024, 0.03), (x, y, z - 0.012), bevel=0.006, skip="")
     t = 0.014
     for sx in (-1, 1):
-        bx(m, paint, (t, h - 0.06, 0.008), (x + sx * (w / 2 - 0.035), y, z + 0.005), bevel=0.003)
+        bx(m, paint, (t, h - 0.06, 0.008), (x + sx * (w / 2 - 0.035), y, z + 0.005), bevel=0, skip="-z")
     for sy in (-1, 1):
-        bx(m, paint, (w - 0.084, t, 0.008), (x, y + sy * (h / 2 - 0.035), z + 0.005), bevel=0.003)
-    O.pull(m, (x, y + 0.03, z + 0.003), min(0.2, w * 0.4))
+        bx(m, paint, (w - 0.084, t, 0.008), (x, y + sy * (h / 2 - 0.035), z + 0.005), bevel=0, skip="-z")
+    O.pull(m, (x, y + h * 0.09, z + 0.003), min(0.2, w * 0.4))
     for s in (-1, 1):
         O.latch(m, (x + s * w * 0.36, y + h / 2 - 0.045, z + 0.002))
-    O.card(m, label, (x, y - h * 0.24, z + 0.003), color="#C99A2E" if yellow else "#E4DDD2")
+    O.tag(m, tag, (x, y - h * 0.2, z + 0.003), scale=min(1.0, h * 0.4 / 0.082) if prints == "ostrell" else 1.5, prints=prints)
 
 
-def cabinet(m, w, h, d, cols, rows, code, paint="sage", dark="sage_dark", top="steel_dark", yellow=()):
-    """Bank of drawers on a recessed plinth, front to +Z."""
+def cabinet(m, w, h, d, cols, rows, tags, paint="sage", dark="sage_dark", top="steel_dark", prints="ostrell"):
+    """Bank of drawers on a recessed plinth, front to +Z. `tags` from the top left."""
     bx(m, "black", (w - 0.06, 0.08, d - 0.08), (0, 0.04, -0.01), bevel=0)
     bx(m, dark, (w, h - 0.115, d), (0, 0.08 + (h - 0.115) / 2, 0), bevel=0.008)
     bx(m, top, (w + 0.03, 0.035, d + 0.05), (0, h - 0.0175, 0.01), bevel=0.008)
     cw, ch = w / cols, (h - 0.135) / rows
     for i in range(cols):
         for j in range(rows):
-            drawer(m, -w / 2 + cw * (i + 0.5), 0.09 + ch * (j + 0.5), cw, ch, d / 2 + 0.014, f"{code}{rows - j}{i + 1}", paint, (i, j) in yellow)
+            drawer(m, -w / 2 + cw * (i + 0.5), 0.09 + ch * (j + 0.5), cw, ch, d / 2 + 0.014, tags[(rows - 1 - j) * cols + i], paint, prints)
     m.collide((w, h, d), (0, h / 2, 0))
 
 
 @piece(far=70)
 def ob_p_lockers(m):
     """Low bank of nine clamped drawers, 1.8 x 1.2 m. Fits under the lean."""
-    cabinet(m, 1.8, 1.2, 0.5, 3, 3, "A", yellow=((0, 1), (2, 0)))
+    cabinet(m, 1.8, 1.2, 0.5, 3, 3, (1, 2, 10, 5, 13, 21, 7, 22, 24))
 
 
 @piece(far=70)
 def ob_p_lockers_kit(m):
     """The same with service kit set down on it: a helmet, folded blankets, a clipboard and a mug."""
-    cabinet(m, 1.8, 1.2, 0.5, 3, 3, "B", yellow=((1, 2),))
+    cabinet(m, 1.8, 1.2, 0.5, 3, 3, (8, 9, 23, 6, 14, 4, 11, 12, 18))
     h = gear("armour/ostrell_medium_helmet")
     m.merge(h, np.array([-0.55, 1.2, 0]) - ry(200) @ np.array([0, 1.475, 0]), ry(200))
     O.folded(m, (0.62, 1.2, -0.02), 0, 0.36, 0.3, (O.DRAB, O.KHAKI))
     P.clipboard(m, (0.08, 1.2, 0.03), 12, "ost_kit")
-    P.mug(m, (0.32, 1.2, 0.12), 60, "#5B6250")
+    O.cup(m, (0.32, 1.2, 0.12), 60, "#5B6250")
 
 
 @piece(far=70)
 def ob_p_lockers_med(m):
     """Clinic drawers, white, with dressings, a steel dish and jars on top."""
-    cabinet(m, 1.8, 1.2, 0.5, 3, 3, "M", "white", "grey", "steel_satin", ((2, 2),))
+    cabinet(m, 1.8, 1.2, 0.5, 3, 3, [f"drawer_{i}" for i in (0, 1, 2, 3, 4, 5, 6, 7, 0)], "white", "grey", "steel_satin", "goods")
     O.carton_stack(m, (-0.66, 1.2, -0.05), 6)
-    O.carton_stack(m, (-0.38, 1.2, -0.08), -9, 4, ("GLOVES", "TAPE"))
-    P.bins(m, (0.6, 1.2, -0.08), 0, 3, 2, 5, scale=0.95)
+    O.carton_stack(m, (-0.38, 1.2, -0.08), -9, 4, ("gloves", "med_2"))
+    O.bins(m, (0.6, 1.2, -0.08), 0, 3, 2, 5, True, scale=0.95)
     m.lathe("steel_clean", [(0, 1.2), (0.1, 1.2), (0.125, 1.245), (0.13, 1.247), (0.121, 1.243), (0.097, 1.207), (0, 1.206)], (0.05, 0, 0.06), seg=28, crease=60)
     for i in range(3):
         m.rod("steel_clean", (-0.04 + 0.03 * i, 1.211, 0.02), (0.10 + 0.02 * i, 1.241, 0.1), 0.003, seg=6)
@@ -692,7 +703,7 @@ def ob_p_gunrack(m):
         bx(m, "black", (0.12, 0.02, 0.4), (x, 0.01, 0), bevel=0)
     bx(m, "mid", (1.94, 1.06, 0.03), (0, 0.65, -0.195), bevel=0.004)
     for s in (-1, 1):
-        plate(m, "belly", [(-0.23, 0.12), (0.2, 0.12), (0.12, 0.5), (0.05, 1.0), (0.0, 1.2), (-0.23, 1.2)], 0.03, (s * 0.985 - 0.015, 0, 0), ry(90) @ np.diag([-1.0, 1, -1]))
+        plate(m, "belly", [(-0.23, 0.12), (0.2, 0.12), (0.16, 0.5), (0.11, 1.0), (0.04, 1.2), (-0.23, 1.2)], 0.03, (s * 0.985 - 0.015, 0, 0), ry(90) @ np.diag([-1.0, 1, -1]))
     bx(m, "sage", (1.94, 0.05, 0.05), (0, 0.86, -0.155), bevel=0.006)  # back bar, and the locking bar in front
     m.rod("orange", (-0.97, 0.86, 0.075), (0.97, 0.86, 0.075), 0.012, seg=12)
     bx(m, "steel_dark", (0.09, 0.11, 0.05), (0.92, 0.86, 0.09), bevel=0.006)
@@ -732,7 +743,7 @@ def seat(m, y=0.46):
         O.strap(m, q, 0.04, web)
         O.strap(m, [(s * 0.22, y + 0.02, 0.0), (s * 0.215, y + 0.088, 0.02), (s * 0.12, y + 0.095, 0.08), (s * 0.02, y + 0.095, 0.1)], 0.04, web, up=(0, 0, 1))
         bx(m, "steel_satin", (0.05, 0.022, 0.012), at(s * 0.1, 0.44, 0.075), r, bevel=0.002)
-        bx(m, "belly", (0.02, 0.2, 0.05), (s * 0.262, y + 0.1, -0.12), rx(-8), bevel=0.004)  # arm rest and its hinge
+        bx(m, "belly", (0.034, 0.2, 0.05), (s * 0.262, y + 0.1, -0.12), rx(-8), bevel=0.004)  # arm rest and its hinge
         m.cyl("steel_satin", 0.02, 0.05, (s * 0.262 - 0.025, y + 0.2, -0.13), rz(-90), seg=16)
         bx(m, "belly", (0.05, 0.03, 0.32), (s * 0.275, y + 0.205, 0.02), bevel=0.01)
         bx(m, "rubber", (0.046, 0.012, 0.22), (s * 0.275, y + 0.224, 0.03), bevel=0.005)
@@ -779,36 +790,35 @@ def bunk(m, seeds=(0, 1), made=(True, True), cols=("#5B6250", "#5B6250")):
         for x in (-0.955, 0.955):
             bx(m, "mid", (0.03, 0.09, 0.8), (x, y - 0.075, 0), bevel=0.004)
         bx(m, "sage_dark", (1.9, 0.016, 0.8), (0, y - 0.05, 0), bevel=0)
-        for x in (-0.6, -0.2, 0.2, 0.6):  # bearers under the board
+        for x in (-0.6, 0, 0.6):  # bearers under the board
             bx(m, "mid", (0.04, 0.035, 0.8), (x, y - 0.078, 0), bevel=0)
         O.bed(m, (0, y - 0.042, 0), 0, 1.88, 0.76, 0.1, cols[k], True, seeds[k], made[k])
         # reading lamp on a bracket at the head
         bx(m, "steel_dark", (0.1, 0.09, 0.03), (-0.935, y + 0.36, -0.39), bevel=0.004)
         m.rod("steel_dark", (-0.92, y + 0.36, -0.375), (-0.86, y + 0.38, -0.32), 0.008, seg=8)
-        m.lathe("steel_dark", [(0.012, 0), (0.03, 0.012), (0.038, 0.06), (0.034, 0.06)], (-0.86, y + 0.395, -0.315), rx(150) @ rz(-20), seg=18, crease=60)
+        m.lathe("steel_dark", [(0.012, 0), (0.03, 0.012), (0.038, 0.06), (0.034, 0.06)], (-0.86, y + 0.395, -0.315), rx(150) @ rz(-20), seg=14, crease=60)
         m.lathe("lamp_warm", [(0.034, 0.05), (0, 0.05)], (-0.86, y + 0.395, -0.315), rx(150) @ rz(-20), seg=16, color=0.6)
     for x in (-0.985, 0.985):
         for z in (-0.41, 0.41):
             bx(m, "mid", (0.05, 1.9, 0.05), (x, 0.95, z), bevel=0.006)
-            bx(m, "rubber", (0.062, 0.03, 0.062), (x, 0.015, z), bevel=0.006)
-            bx(m, "rubber", (0.052, 0.012, 0.052), (x, 1.905, z), bevel=0.004)
+            bx(m, "rubber", (0.062, 0.03, 0.062), (x, 0.015, z), bevel=0)
+            bx(m, "rubber", (0.052, 0.012, 0.052), (x, 1.905, z), bevel=0)
     bx(m, "sage_dark", (1.9, 0.3, 0.74), (0, 0.235, -0.01), bevel=0.004)
     for i in range(3):
-        drawer(m, -0.63 + 0.63 * i, 0.235, 0.63, 0.3, 0.375, "LOW" if i < 2 else "TOP", yellow=i == 2)
+        drawer(m, -0.63 + 0.63 * i, 0.235, 0.63, 0.3, 0.375, (7, 17, 8)[i])
     # guard rail with both ends turned down, and a ladder hooked on it
-    m.tube("orange", [(-0.45, 1.44, 0.425), (-0.45, 1.72, 0.425), (-0.42, 1.76, 0.425), (0.42, 1.76, 0.425), (0.45, 1.72, 0.425), (0.45, 1.44, 0.425)], 0.014, 10)
+    m.tube("orange", [(-0.45, 1.44, 0.425), (-0.45, 1.72, 0.425), (-0.42, 1.76, 0.425), (0.42, 1.76, 0.425), (0.45, 1.72, 0.425), (0.45, 1.44, 0.425)], 0.014, 8)
     for x in (0.56, 0.9):
-        m.tube("orange", [(x, 0.015, 0.47), (x, 1.72, 0.47), (x, 1.76, 0.455), (x, 1.76, 0.425), (x, 1.7, 0.415), (x, 1.44, 0.425)], 0.014, 10)
+        m.tube("orange", [(x, 0.015, 0.47), (x, 1.72, 0.47), (x, 1.76, 0.455), (x, 1.76, 0.425), (x, 1.7, 0.415), (x, 1.44, 0.425)], 0.014, 8)
         m.cyl("rubber", 0.019, 0.03, (x, 0, 0.47), seg=12)
     for y in (0.3, 0.58, 0.86, 1.14, 1.42):
-        m.rod("steel_satin", (0.56, y, 0.47), (0.9, y, 0.47), 0.012, seg=10)
+        m.rod("steel_satin", (0.56, y, 0.47), (0.9, y, 0.47), 0.012, seg=8)
     m.collide((2.06, 0.6, 0.9), (0, 0.3, 0)).collide((2.06, 0.25, 0.9), (0, 1.5, 0))
 
 
 @piece(far=70)
 def ob_p_bunk(m):
     bunk(m)
-    O.strap(m, [(0.985, 1.6, 0.44), (0.985, 1.2, 0.445), (0.985, 1.0, 0.44)], 0.035)
 
 
 @piece(far=70)
@@ -832,8 +842,7 @@ def readout(m, name, size, at, rot):
     bx(m, "belly", (w + 0.01, 0.045, 0.02), put(0, -h / 2 - 0.032, 0.003), rot, bevel=0.004)
     for i in range(5):
         m.box("plastic", (0.032, 0.016, 0.006), put(-0.12 + 0.05 * i, -h / 2 - 0.032, 0.015), rot, bevel=0.002, color="#5C6266" if i else "#C2622B")
-    for k in range(5):
-        m.box("black", (w * 0.6, 0.008, 0.002), put(0, 0.06 - 0.025 * k, -0.0575), rot, bevel=0)
+    O.louvres(m, put(0, 0.01, -0.055), rot @ ry(180), w * 0.6, 5, 0.025)
     if name == "ostrell_scope":
         scope(m, size, at, rot)
     else:
@@ -871,12 +880,13 @@ def console(m, left, right):
         plate(m, "belly", [(-0.35, 0), (0.12, 0), (0.4, 0.62), (0.44, 0.65), (0.44, 0.76), (-0.03, 0.99), (-0.37, 0.99), (-0.37, 0)], 0.035, (s * 0.955 + 0.0175, 0, 0), ry(-90))
     sl(m, "mid", -0.94, 0.94, 0.08, 0.62, -0.35, -0.02, bevel=0)
     sl(m, "black", -0.94, 0.94, 0, 0.08, -0.32, -0.05, bevel=0)
-    for x in (-0.62, 0, 0.62):  # vented doors in the knee space and behind
+    for x in (-0.62, 0, 0.62):  # covers in the knee space and behind
         bx(m, "sage_dark", (0.58, 0.46, 0.012), (x, 0.36, -0.014), bevel=0.004)
         bx(m, "sage", (0.58, 0.8, 0.012), (x, 0.52, -0.356), bevel=0.004)
-        for k in range(6):
-            m.box("black", (0.3, 0.008, 0.002), (x, 0.7 + 0.024 * k, -0.365), bevel=0)
-        O.pull(m, (x, 0.45, -0.362), 0.12, ry(180))
+        O.louvres(m, (x, 0.76, -0.362), ry(180), 0.3, 6, 0.024)
+        for sx in (-1, 1):  # a bolted cover: the desk stands against a wall
+            for y in (0.17, 0.87):
+                m.cyl("steel_satin", 0.011, 0.004, (x + sx * 0.25, y, -0.362), rx(-90), seg=6)
     m.rod("steel_satin", (-0.945, 0.14, 0.13), (0.945, 0.14, 0.13), 0.016, seg=14)  # foot rail
     r = rx(26.05)
     f = lambda x, y, z: np.array([0, 0.85, 0.195]) + r @ np.array([x, y, z])  # on the sloped deck: y stands out of it
@@ -934,10 +944,9 @@ def ob_p_plot(m):
         w = 0.93 * math.cos(math.radians(22.5))
         bx(m, "sage", (0.56, 0.48, 0.014), r @ np.array([0, 0.42, w + 0.004]), r, bevel=0.004)
         for s in (-1, 1):
-            m.cyl("steel_satin", 0.012, 0.006, r @ np.array([s * 0.24, 0.6, w + 0.011]), r @ rx(90), seg=12)
+            m.cyl("steel_satin", 0.012, 0.006, r @ np.array([s * 0.24, 0.6, w + 0.011]), r @ rx(90), seg=6)
         if i % 2:
-            for k in range(6):
-                m.box("black", (0.3, 0.008, 0.002), r @ np.array([0, 0.3 + 0.03 * k, w + 0.0115]), r, bevel=0)
+            O.louvres(m, r @ np.array([0, 0.375, w + 0.011]), r, 0.3, 6, 0.028)
         else:
             O.pull(m, r @ np.array([0, 0.44, w + 0.011]), 0.14, r)
         m.beam("steel_dark", r @ np.array([0, 0.7, w - 0.02]), r @ np.array([0, 0.775, 1.12]), 0.05, 0.03, bevel=0.003)
@@ -958,7 +967,7 @@ def ob_p_plot(m):
         p, mat = ry(t) @ np.array([r, up, 0]), "screen_mark" if k == 3 else "screen_ink"
         m.box(mat, (0.02, 0.0006, 0.02), p, ry(45), bevel=0)
         m.text(mat, s, 0.02, p + [0.022, 0, 0.01], flat, 0.0004, align="l")
-    P.mug(m, (0.35, 0.91, 1.12), 200, "#5B6250", scale=0.92)
+    O.cup(m, (0.35, 0.91, 1.12), 200, "#5B6250", scale=0.92)
     m.collide((2.3, 0.92, 2.3), (0, 0.46, 0)).collide((2.0, 0.92, 2.0), (0, 0.46, 0), ry(45))
 
 
@@ -977,13 +986,15 @@ def counter(m, title, things):
         bx(m, "sage", (0.63, 0.76, 0.016), (x, 0.53, 0.306), bevel=0.005)
         for sx in (-1, 1):
             for y in (0.2, 0.86):
-                m.cyl("steel_satin", 0.011, 0.005, (x + sx * 0.28, y, 0.314), rx(90), seg=10)
-    m.rod("steel_satin", (-1.9, 0.16, 0.38), (1.9, 0.16, 0.38), 0.018, seg=14, caps=True)  # foot rail
+                m.cyl("steel_satin", 0.011, 0.005, (x + sx * 0.28, y, 0.314), rx(90), seg=6)
+    m.rod("steel_satin", (-1.9, 0.16, 0.38), (1.9, 0.16, 0.38), 0.018, seg=12, caps=True)  # foot rail
+    for s in (-1, 1):
+        m.rod("rubber", (s * 1.885, 0.16, 0.38), (s * 1.915, 0.16, 0.38), 0.023, seg=12, caps=True)
     for x in (-1.6, 0, 1.6):
         m.rod("steel_dark", (x, 0.16, 0.31), (x, 0.16, 0.38), 0.011, seg=8)
     for i, x in enumerate((-1.3, 0.0, 1.35)):  # stock under the top
-        P.tote(m, (x - 0.25, 0.512, -0.04), 180, (0.46, 0.27, 0.34), ("#5E685F", "#7D7053", "#4C5A66")[i], ("HOSE", "SEALS", "ROPE")[i])
-        P.carton(m, (x + 0.3, 0.112, -0.05), 176, (0.4, 0.26, 0.32), "#A07A4E", ("LAMPS", "BOLTS", "TAPE")[i], i)
+        O.crate(m, (x - 0.25, 0.512, -0.04), 180, (0.46, 0.27, 0.34), ("#5E685F", "#7D7053", "#4C5A66")[i], ("tag_13", "tag_05", "tag_22")[i])
+        O.box(m, (x + 0.3, 0.112, -0.05), 176, (0.4, 0.26, 0.32), "#A07A4E", ("tag_06", "tag_21", "tag_18")[i], i)
     for x in (-2.11, 2.11):  # posts stand outside the top
         bx(m, "mid", (0.1, 2.36, 0.12), (x, 1.18, -0.1), bevel=0.006)
         bx(m, "steel_dark", (0.16, 0.014, 0.2), (x, 0.007, -0.1), bevel=0.003)
@@ -1009,7 +1020,7 @@ def _till(m, x, screen="ostrell_parts", yaw=0):
     """Small counter screen on a foot, facing the customer, with a card reader beside it."""
     q = Mesh()
     bx(q, "belly", (0.2, 0.016, 0.16), (0, 0.008, 0), bevel=0.005)
-    q.cyl("steel_satin", 0.014, 0.12, (0, 0.012, -0.03), seg=14)
+    q.beam("steel_satin", (0, 0.012, -0.045), np.array([0, 0.27, 0]) + rx(-22) @ np.array([0, -0.06, -0.04]), 0.05, 0.02, bevel=0)
     t = rx(-22)
     readout(q, screen, (0.34, 0.24), np.array([0, 0.27, 0.0]), t)
     bx(q, "belly", (0.09, 0.03, 0.13), (0.27, 0.016, 0.08), rx(8), bevel=0.008)
@@ -1019,9 +1030,9 @@ def _till(m, x, screen="ostrell_parts", yaw=0):
 
 
 def _tea(m, x):
-    P.kettle(m, (x, Y, -0.16), 25, "#4C5A66")
-    P.mug(m, (x + 0.24, Y, -0.1), 40, "#5B6250")
-    P.mug(m, (x + 0.33, Y, -0.17), 130, "#C9C2B4")
+    O.flask(m, (x, Y, -0.16), 25, "#4C5A66")
+    O.cup(m, (x + 0.2, Y, -0.1), 40, "#5B6250")
+    O.cup(m, (x + 0.3, Y, -0.17), 130, "#C9C2B4")
 
 
 def _stores(m):
@@ -1035,8 +1046,8 @@ def _stores(m):
 
 def _drugs(m):
     _till(m, 0.95, "ostrell_ward")
-    for i, s in enumerate(("GAUZE", "TAPE", "SALTS")):
-        P.jar(m, (-1.6 + 0.16 * i, Y, -0.16), 6 * i, s, glass=False, glaze="#D5D2C8")
+    for i, s in enumerate(("flask_0", "flask_1", "med_2")):
+        O.can(m, (-1.6 + 0.16 * i, Y, -0.16), 6 * i, ("#6E4B33", "#D5D2C8", "#8FA39A")[i], s, 0.05, 0.15, "goods", "ceramic_bone")
     O.carton_stack(m, (-0.85, Y, -0.12), -5, 2)
     P.clipboard(m, (0.1, Y, 0.06), -8, "ost_triage")
     m.lathe("steel_clean", [(0, 0), (0.1, 0), (0.125, 0.045), (0.13, 0.047), (0.121, 0.043), (0.097, 0.007), (0, 0.006)], (-0.35, Y, 0.05), seg=28, crease=60)
@@ -1058,18 +1069,18 @@ def _fence(m):
     P.meter(m, (0.2, Y, 0.05), 20)
     P.toolbox(m, (-0.55, Y, -0.08), 8, "#5E685F")
     O.fuse(m, (0.85, Y + 0.03, 0.12), 0, tilt=rz(90))
-    P.rag(m, (0.95, Y, -0.1), 0)
+    O.cloth(m, (0.95, Y, -0.1), 0)
     m.merge(gear("blades/ostrell_knife"), (1.35, Y + 0.022, 0.05), ry(70) @ rz(90))
 
 
 def _parts(m):
     _till(m, 0.95)
-    P.bins(m, (-1.55, Y, -0.12), 180, 3, 2, 3)
+    O.bins(m, (-1.55, Y, -0.12), 180, 3, 2, 3)
     P.spanner(m, (0.2, Y, 0.12), 20)
-    P.tin(m, (-0.95, Y, -0.1), 10, "#B8923A", "GREASE")
-    P.tin(m, (-0.82, Y, -0.13), -20, "#5E685F", "OIL 40")
+    O.can(m, (-0.95, Y, -0.1), 10, "#B8923A", "tag_12", 0.05, 0.12)
+    O.can(m, (-0.82, Y, -0.13), -20, "#5E685F", "tag_24", 0.05, 0.12)
     m.lathe("steel_satin", [(0.05, 0), (0.09, 0), (0.09, 0.03), (0.075, 0.035), (0.075, 0.05), (0.05, 0.05), (0.05, 0)], (-0.2, Y, 0.05), seg=32, crease=40)  # bearing
-    P.rag(m, (-0.5, Y, 0.05), 30)
+    O.cloth(m, (-0.5, Y, 0.05), 30)
 
 
 for _n, _t, _f in (("ob_p_counter", "STORES", _stores), ("ob_p_counter_med", "DISPENSARY", _drugs), ("ob_p_counter_papers", "PAPERS", _papers),
@@ -1122,25 +1133,29 @@ def fuses(m, at, yaw, i, w):
         if (i, k) in ((1, 4), (2, 2), (2, 5)):
             continue
         O.fuse(q, ((k % 3 - 1) * w * 0.29, 0.02, 0.08 - 0.16 * (k // 3)), 0)
-    O.card(q, ("15 A", "40 A", "90 A")[i % 3], (0, 0.06, 0.18), w=0.1, h=0.04)
+    O.tag(q, 4, (0, 0.06, 0.18), scale=0.95, holder=False)
     m.merge(q, at, ry(yaw))
 
 
 CRATE = ("#5E685F", "#7D7053", "#4C5A66", "#8E3A2C", "#6F7274")
 
 
-def totes(names, h=0.27):
-    return lambda m, at, yaw, i, w: P.tote(m, at, yaw, (w, h - 0.02 * (i % 2), 0.38), CRATE[(i * 2 + len(names[0])) % 5], names[i % len(names)])
+def totes(tags, h=0.27):
+    return lambda m, at, yaw, i, w: O.crate(m, at, yaw, (w, h - 0.02 * (i % 2), 0.38), CRATE[(i * 2 + tags[0]) % 5], f"tag_{tags[i % len(tags)]:02d}")
 
 
-def cartons(names, h=0.26, color="#A07A4E"):
-    return lambda m, at, yaw, i, w: P.carton(m, at, yaw, (w, h - 0.05 * ((i * 2) % 3), 0.36), color, names[i % len(names)], i)
+def cartons(tags, h=0.26, color="#A07A4E"):
+    """Cardboard boxes. `tags` are numbers of stores tags, or names of sheets in the goods set."""
+    def make(m, at, yaw, i, w):
+        t = tags[i % len(tags)]
+        O.box(m, at, yaw, (w, h - 0.05 * ((i * 2) % 3), 0.36), color, t if isinstance(t, str) else f"tag_{t:02d}", i, "goods" if isinstance(t, str) else "ostrell")
+    return make
 
 
-def tins(names, colors, r=0.06):
+def tins(tags, colors, r=0.06):
     def make(m, at, yaw, i, w):
         for k, z in enumerate((0.1, -0.06)):
-            P.tin(m, np.array(at) + [0.012 * k, 0, z], yaw * 4, colors[i % len(colors)], names[i % len(names)], r, 0.17)
+            O.can(m, np.array(at) + [0.012 * k, 0, z], yaw * 4, colors[i % len(colors)], f"tag_{tags[i % len(tags)]:02d}", r, 0.17)
     return make
 
 
@@ -1151,22 +1166,22 @@ def helmets(m, at, yaw, i, w):
 @piece(far=70)
 def ob_p_shelf(m):
     """Stores rack: crates, folded blankets, fuses in trays, boxes."""
-    rack(m, (_row((0.5, 0.42, 0.5), totes(("PUMPS", "HOSE", "FILTERS"), 0.3)), _row((0.36, 0.36, 0.36, 0.36), blankets), _row((0.36, 0.36, 0.36), fuses),
-             _row((0.4, 0.3, 0.44, 0.32), cartons(("RATIONS", "SOAP", "RATIONS", "LAMPS")))), 66)
+    rack(m, (_row((0.5, 0.42, 0.5), totes((19, 13, 2), 0.3)), _row((0.36, 0.36, 0.36, 0.36), blankets), _row((0.36, 0.36, 0.36), fuses),
+             _row((0.4, 0.3, 0.44, 0.32), cartons((1, 17, 1, 6)))), 66)
 
 
 @piece(far=70)
 def ob_p_shelf_b(m):
     """Stores rack: helmets, tins, crates of kit."""
-    rack(m, (_row((0.56, 0.44, 0.56), totes(("TOOLS", "ROPE", "CABLE"), 0.3)), _row((0.44, 0.34, 0.44, 0.3), cartons(("BOOTS 9", "GLOVES", "BOOTS 11", "BELTS"))),
-             _row((0.13,) * 4, tins(("OIL 40", "GREASE", "PAINT", "SEALER"), ("#5E685F", "#B8923A", "#6F7274", "#8E3A2C"))), _row((0.34, 0.3, 0.44, 0.36), lambda m, at, yaw, i, w: (helmets if i == 1 else totes(("MASKS", "", "RADIO", "LAMPS"), 0.26))(m, at, yaw, i, w))), 12)
+    rack(m, (_row((0.56, 0.44, 0.56), totes((20, 22, 10), 0.3)), _row((0.44, 0.34, 0.44, 0.3), cartons((8, 23, 9, 14))),
+             _row((0.13,) * 4, tins((12, 11, 24, 18), ("#5E685F", "#B8923A", "#6F7274", "#8E3A2C"))), _row((0.34, 0.3, 0.44, 0.36), lambda m, at, yaw, i, w: (helmets if i == 1 else totes((3, 1, 16, 6), 0.26))(m, at, yaw, i, w))), 12)
 
 
 @piece(far=70)
 def ob_p_shelf_parts(m):
     """Garage rack: bins of small parts, drive belts, tins, brake drums."""
     def bins(m, at, yaw, i, w):
-        P.bins(m, np.array(at) + [0, 0, 0.08], 0, 4, 2, 11 + i)
+        O.bins(m, np.array(at) + [0, 0, 0.08], 0, 4, 2, 11 + i)
 
     def drums(m, at, yaw, i, w):
         for k in range(2):
@@ -1175,8 +1190,8 @@ def ob_p_shelf_parts(m):
     def belts(m, at, yaw, i, w):
         for k in range(3):
             O.torus(m, "rubber", 0.15 - 0.01 * k, 0.014, np.array(at) + [0.01 * k, 0.014 + 0.028 * k, 0], seg=28, n=6)
-    rack(m, (_row((0.36, 0.36, 0.36, 0.36), drums), _row((0.34, 0.34, 0.44, 0.36), lambda m, at, yaw, i, w: (belts if i < 2 else cartons(("", "", "PISTONS", "RINGS"), 0.24))(m, at, yaw, i, w)),
-             _row((0.13,) * 4, tins(("OIL 40", "GREASE", "OIL 40", "SEALER"), ("#5E685F", "#B8923A", "#6F7274", "#8E3A2C"))), _row((0.42, 0.5, 0.5), lambda m, at, yaw, i, w: (bins if i == 1 else totes(("GASKETS", "", "BOLTS M12"), 0.24))(m, at, yaw, i, w))), 31)
+    rack(m, (_row((0.36, 0.36, 0.36, 0.36), drums), _row((0.34, 0.34, 0.44, 0.36), lambda m, at, yaw, i, w: (belts if i < 2 else cartons((15, 15, 15, 5), 0.24))(m, at, yaw, i, w)),
+             _row((0.13,) * 4, tins((12, 24, 12, 11), ("#5E685F", "#B8923A", "#6F7274", "#8E3A2C"))), _row((0.42, 0.5, 0.5), lambda m, at, yaw, i, w: (bins if i == 1 else totes((15, 1, 21), 0.24))(m, at, yaw, i, w))), 31)
 
 
 @piece(far=70)
@@ -1184,9 +1199,9 @@ def ob_p_shelf_med(m):
     """Clinic rack: linen, dressings, jars."""
     def jars(m, at, yaw, i, w):
         for z in (0.09, -0.06):
-            P.jar(m, np.array(at) + [0, 0, z], yaw * 3, ("SALTS", "IODINE", "ZINC", "BURN")[i % 4], glass=False, glaze=("#D5D2C8", "#6E4B33", "#8FA39A", "#D5D2C8")[i % 4])
-    rack(m, (_row((0.5, 0.42, 0.5), totes(("MASKS", "SPLINTS", "TUBING"), 0.3)), _row((0.36, 0.36, 0.36, 0.36), lambda m, at, yaw, i, w: O.folded(m, at, yaw, w, 0.36, (O.LINEN, "#8FA39A", O.LINEN)[: 2 + i % 2], 0.048)),
-             _row((0.13, 0.13, 0.13, 0.13, 0.13), jars), _row((0.34, 0.3, 0.34, 0.3), cartons(("GAUZE", "GLOVES", "SWABS", "TAPE"), color="#D8D2C4"))), 5)
+            O.can(m, np.array(at) + [0, 0, z], yaw * 3, ("#D5D2C8", "#6E4B33", "#8FA39A", "#D5D2C8")[i % 4], ("flask_1", "flask_0", "med_2", "med_1")[i % 4], 0.055, 0.17, "goods", "ceramic_bone")
+    rack(m, (_row((0.5, 0.42, 0.5), totes((3, 17, 23), 0.3)), _row((0.36, 0.36, 0.36, 0.36), lambda m, at, yaw, i, w: O.folded(m, at, yaw, w, 0.36, (O.LINEN, "#8FA39A", O.LINEN)[: 2 + i % 2], 0.048)),
+             _row((0.13, 0.13, 0.13, 0.13, 0.13), jars), _row((0.34, 0.3, 0.34, 0.3), cartons(("med_0", "gloves", "med_3", "med_1"), color="#D8D2C4"))), 5)
 
 
 def table(m):
@@ -1219,8 +1234,8 @@ def ob_p_table(m):
     table(m)
     O.mess_tray(m, (-0.65, 0.78, 0.18), 4)
     O.mess_tray(m, (0.25, 0.78, -0.19), 176, seed=5)
-    P.mug(m, (-0.36, 0.78, 0.2), 30, "#5B6250")
-    P.mug(m, (0.0, 0.78, -0.22), 220, "#5B6250")
+    O.cup(m, (-0.36, 0.78, 0.2), 30, "#5B6250")
+    O.cup(m, (0.0, 0.78, -0.22), 220, "#5B6250")
     for i, c in enumerate(("#8E3A2C", "#B8923A")):
         m.lathe("plastic", [(0, 0), (0.026, 0), (0.028, 0.01), (0.026, 0.1), (0.014, 0.115), (0.012, 0.13), (0, 0.135)], (0.72 + 0.07 * i, 0.78, 0.02), seg=20, color=c, crease=60)
 
@@ -1232,9 +1247,9 @@ def ob_p_table_b(m):
     P.clipboard(m, (-0.85, 0.78, 0.14), 14, "ost_watch")
     m.sheet("cloth", lambda u, v: (-0.32 + 1.12 * u, 0.783 + 0.002 * math.sin(9 * u + 5 * v), -0.2 + 0.4 * v), 10, 4, color="#7D7053")
     O.rifle(m, (-0.22, 0.808, 0.06), 0, O.SAGE, False, tilt=rz(-90) @ ry(-90))
-    P.rag(m, (0.92, 0.78, 0.1), 10, "#8A8D7A")
-    P.tin(m, (0.92, 0.78, -0.2), 0, "#5E685F", "GUN OIL", 0.035, 0.09)
-    P.mug(m, (-0.6, 0.78, -0.2), 110, "#C9C2B4")
+    O.cloth(m, (0.92, 0.78, 0.1), 10, "#8A8D7A")
+    O.can(m, (0.92, 0.78, -0.2), 0, "#5E685F", "tag_12", 0.035, 0.1)
+    O.cup(m, (-0.6, 0.78, -0.2), 110, "#C9C2B4")
 
 
 def _over(s, e, y, z):
@@ -1257,7 +1272,7 @@ def ob_p_medbed(m):
             bx(m, "steel_dark", (0.05, 0.05, 0.07), (sx * 0.27, 0.1, z), bevel=0.006)
         bx(m, "red", (0.03, 0.012, 0.1), (sx * 0.27, 0.075, 0.76), rx(-12), bevel=0.003)
     bx(m, "white", (0.4, 0.28, 0.62), (0, 0.27, 0), bevel=0.02)
-    bx(m, "mid", (0.33, 0.12, 0.54), (0, 0.45, 0), bevel=0.01)
+    bx(m, "mid", (0.33, 0.14, 0.54), (0, 0.465, 0), bevel=0)
     for k in range(4):  # bellows
         bx(m, "rubber", (0.35, 0.014, 0.56), (0, 0.42 + 0.026 * k, 0), bevel=0.004)
     bx(m, "steel_satin", (0.78, 0.05, 1.96), (0, 0.55, 0), bevel=0.008)
@@ -1288,7 +1303,7 @@ def ob_p_medbed(m):
     page(m, "ostrell_vitals", (0.3, 0.13), (0, 1.545, -0.1345))
     bx(m, "black", (0.33, 0.145, 0.006), (0, 1.545, -0.141), bevel=0.001)
     O.drip_stand(m, (0.76, 0, -0.72), 200, 1.9, 1, scale=(0.8, 1, 0.8))
-    m.tube("plastic", smooth_path([(0.74, 1.1, -0.68), (0.66, 0.86, -0.6), (0.5, 0.8, -0.56), (0.3, 0.745, -0.5), (0.2, 0.74, -0.45)], 6), 0.0028, 5, color="#C9D6D4")
+    m.tube("plastic", smooth_path([(0.756, 1.13, -0.713), (0.735, 1.05, -0.68), (0.66, 0.86, -0.6), (0.5, 0.8, -0.56), (0.3, 0.745, -0.5), (0.2, 0.74, -0.45)], 6), 0.0028, 5, color="#C9D6D4")
     m.collide((0.95, 0.75, 2.05), (0, 0.37, 0)).collide((1.24, 1.35, 0.22), (0, 0.95, -0.24)).collide((0.2, 1.9, 0.2), (0.76, 0.95, -0.72))
 
 
@@ -1311,13 +1326,12 @@ def ob_p_scan_gate(m):
         for x in (-1.32, 1.32):  # service doors
             bx(m, "sage", (0.56, 0.96, 0.02), (x, 0.66, s * 0.318), bevel=0.006)
             O.pull(m, (x, 0.75, s * 0.328), 0.16, q)
-            for k in range(6):
-                m.box("black", (0.32, 0.01, 0.002), (x, 0.3 + 0.032 * k, s * 0.329), bevel=0)
+            O.louvres(m, (x, 0.38, s * 0.328), q, 0.32, 6, 0.032)
             for sx in (-1, 1):
                 O.latch(m, (x + sx * 0.2, 1.08, s * 0.326), q)
             O.gauge(m, (x * 0.96, 1.42, s * 0.31), 0 if s > 0 else 180, 0.06, 0.4 + 0.1 * np.sign(x), "KV")
-        bx(m, "yellow", (0.23, 0.12, 0.006), (-0.865, 0.1, f + s * 0.002), bevel=0)
-        bx(m, "yellow", (0.23, 0.12, 0.006), (0.865, 0.1, f + s * 0.002), bevel=0)
+        bx(m, "yellow", (0.23, 0.12, 0.01), (-0.865, 0.1, f + s * 0.002), bevel=0)
+        bx(m, "yellow", (0.23, 0.12, 0.01), (0.865, 0.1, f + s * 0.002), bevel=0)
     for x in (-1, 1):
         for y in (0.4, 0.9, 1.4, 1.9):  # scan bars let into the jambs
             bx(m, "black", (0.012, 0.09, 0.5), (x * 0.746, y, 0), bevel=0)
@@ -1351,9 +1365,8 @@ def ob_p_jobs(m):
     for s in (-1, 1):
         bx(m, "belly", (0.05, 1.3, 0.02), f(s * 1.175, 0, 0.038), r, bevel=0.005)
         bx(m, "belly", (2.3, 0.05, 0.02), f(0, s * 0.625, 0.038), r, bevel=0.005)
-    for k in range(8):
-        for x in (-0.5, 0.5):
-            m.box("black", (0.7, 0.012, 0.002), f(x, 0.36 - 0.035 * k, -0.053), r, bevel=0)
+    for x in (-0.5, 0.5):
+        O.louvres(m, f(x, 0.24, -0.05), r @ ry(180), 0.7, 8, 0.035)
     m.tube("rubber", smooth_path([f(0.7, -0.45, -0.05), f(0.75, -0.6, -0.1), (0.86, 0.5, -0.14), (0.95, 0.1, -0.15), (0.95, 0.02, -0.2)], 5), 0.012, 8)
     m.box("screen_page", (2.3, 1.2, 0.008), f(0, 0, 0.031), r, bevel=0)
     z = 0.0365
@@ -1473,7 +1486,7 @@ def ob_p_repair(m):
         o = [(-k / 2, 0), (k / 2, 0), (k / 2, h - 0.2), (k / 2 - 0.2, h), (-k / 2, h)]
         plate(m, ("grey", "mid", "grey", "sage")[i], o, 0.035, (1.95, 0.117, -0.46 + 0.24 * i), rx(-6), holes=[[(k / 2 - 0.45, h - 0.4), (k / 2 - 0.25, h - 0.4), (k / 2 - 0.25, h - 0.3), (k / 2 - 0.45, h - 0.3)]] if i % 2 else ())
     m.text("paint_white", "HULL PLATE", 0.09, (1.95, 0.02, 0.5005), depth=0.002)
-    m.collide((2, 1.2, 2), (0, 0.6, 0)).collide((0.8, 3.4, 1.2), (0, 2.6, -0.2)).collide((1.8, 1.9, 1.2), (1.95, 0.95, -0.1))
+    m.collide((1.9, 0.5, 1.9), (0, 0.25, 0)).collide((1.2, 1.2, 1.2), (0, 0.6, 0)).collide((0.8, 3.4, 1.2), (0, 2.6, -0.2)).collide((1.8, 1.9, 1.2), (1.95, 0.95, -0.1))
 
 
 @piece(far=120)
@@ -1487,7 +1500,7 @@ def ob_p_barrier(m):
     plate(m, "grey", face, 0.022, f(0, 0, 0.0), r)
     n = 8
     for i in range(n):
-        bx(m, "yellow" if i % 2 else "black", (1.84 / n, 0.12, 0.004), f(-0.92 + (i + 0.5) * 1.84 / n, 0.3, 0.0235), r, bevel=0)
+        bx(m, "yellow" if i % 2 else "black", (1.84 / n, 0.12, 0.008), f(-0.92 + (i + 0.5) * 1.84 / n, 0.3, 0.0245), r, bevel=0)
     for x, y in ((-0.86, 0.17), (0.86, 0.17), (-0.86, 0.86), (0.86, 0.86), (-0.45, 1.02), (0.45, 1.02), (0, 0.17)):
         m.cyl("steel_satin", 0.018, 0.012, f(x, y, 0.022), r @ rx(90), seg=6)
     sl(m, "rubber", -1.0, 1.0, 0, 0.035, -0.075, 0.015, bevel=0.006)
@@ -1501,39 +1514,36 @@ def ob_p_barrier(m):
     m.collide((2, 1.15, 0.3), (0, 0.57, -0.05)).collide((1.55, 0.5, 0.5), (0, 0.25, -0.4))
 
 
-MEMORIAL = dict(cols=5, rows=7, x=-0.88, dx=0.44, y=1.575, dy=0.108, size=(0.40, 0.082), z=0.0545)  # name plates: middle of the first one, step, size, front face
-
-
 @piece(far=60)
 def ob_p_memorial(m):
-    """The Patience: thirty-five name plates screwed to a dark board, five across and seven down. Stand it at TALL.
-    The names are still to be cut: MEMORIAL gives the place of every plate."""
-    bx(m, "belly", (2.34, 1.45, 0.06), (0, 1.3, 0.01), bevel=0.012)
+    """The Patience: a dark plate engraved with the thirty-five names, in a steel frame on a board of its own. Stand it at TALL.
+    The names are the sheet `patience_names` in art/print."""
+    bx(m, "belly", (2.34, 1.5, 0.06), (0, 1.29, 0.01), bevel=0.012)
     for s in (-1, 1):
-        bx(m, "mid", (0.05, 1.5, 0.09), (s * 1.175, 1.3, 0.01), bevel=0.008)
+        bx(m, "mid", (0.05, 1.55, 0.09), (s * 1.195, 1.29, 0.01), bevel=0.008)
         bx(m, "mid", (0.07, 1.9, 0.05), (s * 0.95, 0.95, -0.045), bevel=0.006)  # posts to the floor
         bx(m, "mid", (0.12, 0.02, 0.34), (s * 0.95, 0.01, 0.02), bevel=0.004)
         for z in (-0.12, 0.16):
             m.cyl("steel_satin", 0.013, 0.009, (s * 0.95, 0.02, z), seg=6)
-    m.text("steel_clean", "PATIENCE", 0.14, (0, 1.775, 0.04), depth=0.008, track=0.25)
-    bx(m, "steel_clean", (2.16, 0.008, 0.006), (0, 1.69, 0.042), bevel=0)
-    k = MEMORIAL
-    for j in range(k["rows"]):
-        for i in range(k["cols"]):
-            x, y = k["x"] + k["dx"] * i, k["y"] - k["dy"] * j
-            m.box("steel_satin", (*k["size"], 0.014), (x, y, k["z"] - 0.007), bevel=0.003, color=0.8)
-            for s in (-1, 1):
-                m.cyl("steel_dark", 0.005, 0.0015, (x + s * 0.187, y, k["z"]), rx(90), seg=10)
-    bx(m, "mid", (2.3, 0.03, 0.2), (0, 0.72, 0.1), bevel=0.008)  # ledge with two small lamps and a folded flag
+    m.text("steel_clean", "PATIENCE", 0.135, (0, 1.8, 0.04), depth=0.008, track=0.25)
+    y, w, h = 1.235, 2.06, 0.94
+    bx(m, "belly", (w + 0.05, h + 0.05, 0.012), (0, y, 0.046), bevel=0)
+    m.printed("ostrell", "patience_names", at=(0, y, 0.052), hold="flat", shadow=False)
+    for s in (-1, 1):  # frame round the plate, screwed at the corners and middles
+        bx(m, "steel_clean", (0.022, h + 0.044, 0.02), (s * (w / 2 + 0.011), y, 0.05), bevel=0.004)
+        bx(m, "steel_clean", (w, 0.022, 0.02), (0, y + s * (h / 2 + 0.011), 0.05), bevel=0.004)
+        for x in (-1, 0, 1):
+            m.cyl("steel_satin", 0.007, 0.002, (x * (w / 2 + 0.011), y + s * (h / 2 + 0.011), 0.06), rx(90), seg=12)
+    bx(m, "mid", (2.34, 0.03, 0.2), (0, 0.615, 0.1), bevel=0.008)  # ledge with two small lamps and a folded flag
     for x in (-0.9, 0, 0.9):
-        m.beam("steel_dark", (x, 0.6, 0.045), (x, 0.7, 0.17), 0.03, 0.012, bevel=0)
+        m.beam("steel_dark", (x, 0.555, 0.035), (x, 0.6, 0.17), 0.03, 0.012, bevel=0)
     for x in (-0.95, 0.75):
-        m.lathe("steel_clean", [(0, 0.735), (0.032, 0.735), (0.04, 0.745), (0.042, 0.79), (0.044, 0.793), (0.041, 0.795), (0.038, 0.79), (0.036, 0.748), (0, 0.748)], (x, 0, 0.12), seg=26, crease=50)
-        m.lathe("paper", [(0.036, 0.774), (0.03, 0.776), (0, 0.772)], (x, 0, 0.12), seg=20, color="#E4DDC8")
-        m.rod("black", (x, 0.772, 0.12), (x, 0.784, 0.12), 0.0015, seg=6)
-        m.lathe("lamp_warm", [(0, 0.78), (0.005, 0.786), (0.0065, 0.794), (0.004, 0.808), (0, 0.82)], (x, 0, 0.12), seg=12, color=0.7, crease=80)
-    O.folded(m, (0.0, 0.735, 0.11), 0, 0.26, 0.16, (O.DRAB,), 0.026)
-    m.collide((2.4, 2.0, 0.24), (0, 1.0, 0.05))
+        m.lathe("steel_clean", [(0, 0.63), (0.032, 0.63), (0.04, 0.64), (0.042, 0.685), (0.044, 0.688), (0.041, 0.69), (0.038, 0.685), (0.036, 0.643), (0, 0.643)], (x, 0, 0.13), seg=24, crease=50)
+        m.lathe("paper", [(0.036, 0.669), (0.03, 0.671), (0, 0.667)], (x, 0, 0.13), seg=16, color="#E4DDC8")
+        m.rod("black", (x, 0.667, 0.13), (x, 0.679, 0.13), 0.0015, seg=6)
+        m.lathe("lamp_warm", [(0, 0.675), (0.005, 0.681), (0.0065, 0.689), (0.004, 0.703), (0, 0.715)], (x, 0, 0.13), seg=10, color=0.7, crease=80)
+    O.folded(m, (0.0, 0.63, 0.115), 0, 0.26, 0.16, (O.DRAB,), 0.026)
+    m.collide((2.44, 2.05, 0.24), (0, 1.02, 0.05))
 
 
 @piece(far=50)
@@ -1668,9 +1678,7 @@ def ob_p_generator(m):
     plate(m, "sage", [(-0.62, 0.18), (0.66, 0.18), (0.66, 1.2), (0.38, 1.55), (-0.62, 1.55)], 2.3, (1.15, 0, 0), ry(-90))
     for s in (-1, 1):
         plate(m, "sage_dark", [(-0.65, 0.17), (0.69, 0.17), (0.69, 1.21), (0.4, 1.58), (-0.65, 1.58)], 0.04, (s * 1.16 + 0.02, 0, 0), ry(-90))
-        for k in range(8):
-            bx(m, "black", (0.004, 0.022, 0.8), (s * 1.181, 0.5 + 0.06 * k, 0), bevel=0)
-            bx(m, "sage_dark", (0.03, 0.008, 0.82), (s * 1.19, 0.515 + 0.06 * k, 0), rz(-s * 35), bevel=0)
+        O.louvres(m, (s * 1.18, 0.7, 0), ry(90 * s), 0.8, 8, 0.06, "wall_panel_dark", mc("sage_dark")[1])
         O.torus(m, "steel_satin", 0.05, 0.013, (s * 0.95, 1.6, -0.12), rx(90), 22, 7)
     for i in range(15):  # fins on the cooler
         bx(m, "steel_dark", (0.012, 0.2, 0.7), (-0.75 + 0.1 * i * 0.9, 1.65, -0.2), bevel=0)
@@ -1685,7 +1693,7 @@ def ob_p_generator(m):
     for i in range(5):  # breakers with a bar over them
         x = -0.92 + 0.13 * i
         bx(m, "steel_satin", (0.09, 0.12, 0.012), (x, 0.66, 0.69), bevel=0.002)
-        bx(m, "black", (0.024, 0.06, 0.004), (x, 0.66, 0.698), bevel=0)
+        bx(m, "black", (0.024, 0.06, 0.007), (x, 0.66, 0.698), bevel=0)
         bx(m, "red" if i == 3 else "black", (0.022, 0.03, 0.03), (x, 0.672 if i != 3 else 0.648, 0.71), bevel=0.003)
         m.box("lamp_amber" if i == 3 else "lamp_green", (0.016, 0.01, 0.004), (x, 0.745, 0.688), bevel=0, color=0.35)
     m.lathe("red", [(0.045, 0), (0.045, 0.02), (0.055, 0.026), (0.055, 0.045), (0.045, 0.052), (0, 0.053)], (-0.17, 0.64, 0.685), rx(90), seg=26)
@@ -1780,8 +1788,7 @@ def ob_p_heater(m):
         bx(m, "rubber", (0.05, 0.065, 0.34), (s * 0.36, 0.033, 0), bevel=0.012)
     O.pull(m, (0, 0.74, -0.04), 0.26, rx(-90))
     m.lathe("plastic", [(0.026, 0), (0.024, 0.02), (0, 0.021)], (0.3, 0.74, -0.03), seg=20, color=INK)
-    for k in range(5):
-        m.box("black", (0.6, 0.012, 0.002), (0, 0.5 + 0.035 * k, -0.203), bevel=0)
+    O.louvres(m, (0, 0.55, -0.2), ry(180), 0.6, 5, 0.035)
     m.tube("rubber", smooth_path([(-0.3, 0.12, -0.2), (-0.34, 0.03, -0.27), (-0.2, 0.012, -0.32), (0.05, 0.012, -0.3), (0.12, 0.012, -0.36), (0.12, -0.02, -0.38)], 5), 0.008, 8)
     m.cyl("steel_satin", 0.03, 0.008, (0.12, 0, -0.38), seg=18, bevel=0.002)
     m.collide((0.9, 0.75, 0.44), (0, 0.37, 0))
@@ -1798,7 +1805,7 @@ def ob_ex_flood(m):
             m.beam("steel_dark", (sx * 0.16, 0.26, 0), (sx * 0.07, 0.6, 0), 0.02, 0.05, bevel=0) if sz > 0 else None
     m.box("steel_dark", (0.16, 6.76, 0.16), (0, 3.64, 0), bevel=0.02)
     bx(m, "mid", (0.11, 0.3, 0.012), (0, 1.0, 0.084), bevel=0.003)
-    m.cyl("steel_satin", 0.012, 0.008, (0.03, 1.0, 0.09), rx(90), seg=12)
+    m.cyl("steel_satin", 0.012, 0.008, (0.03, 1.0, 0.09), rx(90), seg=6)
     bx(m, "steel_dark", (1.3, 0.1, 0.1), (0, 6.95, 0), bevel=0.01)
     t = rx(25)
     for s in (-1, 1):
@@ -1862,8 +1869,7 @@ def ob_p_blower(m):
         for a in (0, 90):
             m.rod("steel_satin", np.array([0, y, 0.203]) + rz(a) @ np.array([-0.104, 0, 0]), np.array([0, y, 0.203]) + rz(a) @ np.array([0.104, 0, 0]), 0.004, seg=6)
     bx(m, "grey", (0.42, 0.34, 0.014), (0, 0.27, 0.194), bevel=0.005)
-    for k in range(6):
-        m.box("black", (0.3, 0.012, 0.002), (0, 0.18 + 0.026 * k, 0.202), bevel=0)
+    O.louvres(m, (0, 0.23, 0.2), I3, 0.3, 6, 0.028)
     for s in (-1, 1):
         O.latch(m, (s * 0.15, 0.4, 0.2))
         m.box("lamp_green", (0.012, 1.2, 0.004), (s * 0.19, 1.1, 0.191), bevel=0, color=0.4)
@@ -1881,3 +1887,22 @@ def ob_p_hand_pump(m):
     m.cyl("steel_satin", 0.02, 0.07, (-0.07, 0.38, 0), rz(90), seg=16)
     m.tube("rubber", smooth_path([(-0.13, 0.38, 0), (-0.2, 0.34, 0.02), (-0.24, 0.1, 0.05), (-0.36, -0.42, 0.08), (-0.46, -0.3, 0.1), (-0.36, 0.0, 0.1), (-0.3, 0.05, 0.05)], 7), 0.014, 10)
     m.rod("steel_satin", (-0.3, 0.05, 0.05), (-0.2, 0.02, 0.0), 0.012, seg=12, caps=True)
+
+
+# ---------------------------------------------------------------- fewer surfaces
+SAME = {"white_panel": ("wall_panel", "wall_panel_dark", "steel_dark", "black", "yellow", "orange", "red", "teal", "white"),
+        "paper": ("rubber", "paint_white"), "plastic": ("enamel", "ceramic_bone"), "steel_satin": ("steel", "steel_clean")}
+
+
+def gather(m):
+    """Every material on a piece is a draw. Paints that differ only in colour go on one of them, and the colour on its corners."""
+    for new, olds in SAME.items():
+        to = _rgb(MATERIALS[new]["color"])
+        for old in olds:
+            k = _rgb(MATERIALS[old]["color"]) / to
+            for p, n, uv, c, i in m.parts.pop(old, ()):
+                m.parts.setdefault(new, []).append((p, n, uv, np.minimum(c * k, 1.0), i))
+
+
+for _m in KIT.pieces.values():
+    gather(_m)

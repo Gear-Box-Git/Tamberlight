@@ -69,6 +69,12 @@ def ramparts(p, g):
             m.merge(stairs(Mesh(), TOP, 6.0, 2.2, "steel_dark"), P(0, A - WALK - 6.05, 0), r)
         p.put("ob_ex_flood", P(-11, A - WALK - 0.6, 0), 72 * k)
         p.light(P(-11, A - WALK - 2.4, 6.6), "#FFE2B4", 4.5, 22, spot=62, aim=-out * 0.8 - UP, far=260)
+        for x in (-12.5, 12.5):  # a lamp on the rail, so the walk can be seen at night
+            q = P(x, A - WALK + 0.1, TOP)
+            m.rod("steel_dark", q + UP * 1.06, q + UP * 1.3, 0.02, seg=8)
+            bx(m, "steel_dark", (0.26, 0.05, 0.16), q + UP * 1.32, r, bevel=0.01)
+            m.box("lamp_warm", (0.2, 0.012, 0.1), q + UP * 1.291, r, bevel=0)
+            p.light(q + out * 0.5 + UP * 1.5, "#FFD9A0", 3.0, 16, far=120)
         p.collide((2 * w, 1.0, A - WALK / 2), P(0, (A - WALK / 2) / 2, -0.5), r)
         # corner towers
         v = ry(72 * k + 36) @ np.array([0, 0, -1.0]) * (A / math.cos(math.radians(36)) + 2.5)
