@@ -1,0 +1,591 @@
+"""Odd Lot: a small Patchwork Union station. Three old hulls, a borrowed flight deck and three quarters of a wheel.
+
+Frame: origin on the floor of the middle hull, flight deck at the -Z end. Ships come straight down on to the deck.
+A wheel with a quarter missing would shake itself apart, so it does not turn. Floor plates give the weight instead,
+and they stop at the deck rail.
+
+    middle hull   lock (Ostrell), Swap Floor (Harrow), repair bay (Halloran), lookout above the lock, crate hold below
+    left hull     canteen (Dray), bunks (Calloway)
+    right hull    plant (Reefwright), strongroom (Ostrell)
+Two tunnels run to each side hull, so every room has two ways out.
+"""
+import math
+
+import numpy as np
+
+from ..kit.mesh import Mesh, catenary, rx, ry, rz
+from ..kit.place import Place
+from ..kits import patchwork as pw
+from ..kits.patchwork import CREAM, DOORS, KIT, ORANGE, PAINT, hand, paint
+from ..kits.station import KIT as STATION, stairs
+
+AX, AY, AR = 0.0, 3.0, 9.0            # middle hull
+SX, SY, SR = 28.0, 2.0, 5.8           # side hulls, at -SX and +SX
+FRONT = -14.0                         # outer face of the front bulkhead
+DX, DZ0, DZ1 = 18.0, -66.0, -14.0     # flight deck
+MY, MZ = 4.4, -5.6                    # lookout floor and its open edge
+HOLD = -6.0
+TUNNELS = (2.0, 19.0)
+TUNNEL_HOLE = (2.4, 2.6)
+WHEEL = np.array([0.0, 3.0, 10.0])
+
+
+def room(p, donor, x0, x1, z0, z1, y=0.0, rows=1, doors=None, no_floor=(), no_ceiling=(), ceiling=None, upper=None, skip=()):
+    """Line a box with one maker's walls, floor and ceiling. `doors` maps (side, coordinate) to a doorway size."""
+    doors = dict(doors or {})
+    ends = {"x-": (x0, 90, z0, z1), "x+": (x1, -90, z0, z1), "z-": (z0, 0, x0, x1), "z+": (z1, 180, x0, x1)}
+    for side, (c, yaw, a, b) in ends.items():
+        for i in range(round((b - a) / 4)):
+            t = a + 2 + 4 * i
+            for j in range(rows):
+                if (side, j) in skip:
+                    continue
+                at = (c, y + 4 * j, t) if side[0] == "x" else (t, y + 4 * j, c)
+                size = doors.pop((side, t), None) if j == 0 else None
+                if size:
+                    w = pw.donor_wall(Mesh(), donor, door=size)
+                    p.own_mesh(f"wall_{len(p.own)}", Mesh().merge(w, at, ry(yaw)))
+                else:
+                    p.put(f"pw_{upper if j and upper else donor}_wall", at, yaw)
+    assert not doors, doors
+    for i in range(round((x1 - x0) / 4)):
+        for k in range(round((z1 - z0) / 4)):
+            c = (x0 + 2 + 4 * i, z0 + 2 + 4 * k)
+            if c not in no_floor:
+                p.put(f"pw_{donor}_floor", (c[0], y, c[1]))
+            if c not in no_ceiling:
+                p.put(f"pw_{ceiling or donor}_ceiling", (c[0], y + 4 * rows, c[1]))
+                p.collide((4, 0.2, 4), (c[0], y + 4 * rows + 0.1, c[1]))
+
+
+def leaf(p, name, donor, at, yaw, seconds, up=False):
+    w, h = DOORS[donor][:2]
+    m, r = pw.door_leaf(donor), ry(yaw)
+    at = np.asarray(at, float)
+    if donor == "calloway":  # hung on its left edge
+        p.moving(name, "door", m, at + r @ np.array([-w / 2, 0, 0]), (0, 0, 0), seconds, yaw, use_at=at, rot_deg=90.0)
+    else:
+        p.moving(name, "door", m, at, (0, h, 0) if up else tuple(r @ np.array([w + 0.05, 0, 0])), seconds, yaw, use_at=at)
+
+
+# ---------------------------------------------------------------- hulls
+def flange(m, x, y, z, w=8.0, h=6.6):
+    """Plate welded round a tunnel (3.9 x 3.9 m) where it goes through a hull side."""
+    y0, y1 = -0.8, 3.3
+    for a, b, c, d, col in ((z - w / 2, z - 2.0, y - h / 2, y + h / 2, ORANGE), (z + 2.0, z + w / 2, y - h / 2, y + h / 2, CREAM),
+                            (z - 2.0, z + 2.0, y1, y + h / 2, "#6F7F5C"), (z - 2.0, z + 2.0, y - h / 2, y0, "#A6A29A")):
+        m.slab(PAINT, x - 0.2, x + 0.2, c, d, a, b, bevel=0.03, color=paint(col, 0.8))
+        m.collide((0.4, d - c, b - a), (x, (c + d) / 2, (a + b) / 2))
+    for e in (z - w / 2, z + w / 2):
+        m.box("rust", (0.5, h, 0.2), (x, y, e))
+
+
+def hulls(p):
+    def tcut(x0, x1):
+        return [((x0, -1.6, z - 2.6), (x1, 4.2, z + 2.6)) for z in TUNNELS]
+
+    m = Mesh()
+    cuts = tcut(5, 12) + tcut(-12, -5) + [((-7.2, -9, 3.2), (7.2, -1.2, 12.8))]
+    pw.hull(m, AR, FRONT + 0.5, 34, 101, cuts=cuts, at=(AX, AY), windows=0.14)
+    pw.dome(m, AR, 34, 1, 5, at=(AX, AY))
+    for s in (-1, 1):
+        for z in TUNNELS:
+            flange(m, s * 8.5, 1.3, z)
+    p.own_mesh("hull_middle", m)
+    for s, n, z0, z1, seed in ((-1, "left", -6, 23, 211), (1, "right", -5.5, 23.5, 307)):
+        m = Mesh()
+        a, b = sorted((s * 20, s * 26))
+        pw.hull(m, SR, z0, z1, seed, seg=20, cuts=tcut(a, b), at=(s * SX, SY), windows=0.18)
+        pw.dome(m, SR, z0, -1, seed, seg=20, at=(s * SX, SY))
+        pw.dome(m, SR, z1, 1, seed + 1, seg=20, at=(s * SX, SY))
+        for z in TUNNELS:
+            flange(m, s * 22.4, 1.3, z, 7.2, 5.6)
+        p.own_mesh(f"hull_{n}", m)
+    for s in (-1, 1):
+        for z in TUNNELS:
+            for i in range(4):
+                p.put("pw_tunnel_blind" if (i, z) in ((3, 2.0), (0, 19.0)) else f"pw_tunnel_{'ab'[i % 2]}", (s * (9 + 4 * i), 0, z), 90)
+            for x in (6.65, 23.35):
+                p.put("pw_collar_tunnel", (s * x, 0, z), 90)
+
+
+def bulkhead(p):
+    """Flat front of the middle hull: lock door below, lookout window above, painted name."""
+    m = Mesh()
+    circle = [(AR + 0.35) * np.array([math.cos(t), math.sin(t)]) + [0, -AY] for t in np.linspace(0, 2 * math.pi, 40, endpoint=False)]
+    dw, dh = 2.0, 2.45
+    wx, w0, w1 = 4.6, MY + 0.95, MY + 3.1
+    door = [(-dw / 2, 0), (dw / 2, 0), (dw / 2, -dh), (-dw / 2, -dh)]
+    win = [(-wx, -w0), (wx, -w0), (wx, -w1), (-wx, -w1)]
+    m.prism("steel_dark", circle, 0.5, (0, 0, FRONT), rx(90), holes=[door, win])
+    m.lathe("yellow", [(AR + 0.2, -0.35), (AR + 0.6, -0.35), (AR + 0.6, 0.35), (AR + 0.2, 0.35)], (0, AY, FRONT + 0.3), rx(90), seg=40)
+    g = np.random.default_rng(17)
+    holes = ((-dw / 2 - 0.4, dw / 2 + 0.4, -0.3, dh + 0.4), (-wx, wx, w0, w1))
+
+    def plate(x0, y0, c):
+        """One square of patching, or four smaller ones where it would cross the rim or an opening."""
+        hit = any(x0 < a1 + 0.05 and x0 + c > a0 - 0.05 and y0 < b1 + 0.05 and y0 + c > b0 - 0.05 for a0, a1, b0, b1 in holes)
+        if hit or max(math.hypot(x, y - AY) for x in (x0, x0 + c) for y in (y0, y0 + c)) > AR + 0.15:
+            if c > 0.5:
+                for a in (0, c / 2):
+                    for b in (0, c / 2):
+                        plate(x0 + a, y0 + b, c / 2)
+            return
+        t = 0.05 + 0.09 * g.random()
+        m.slab(PAINT, x0 + 0.02, x0 + c - 0.02, y0 + 0.02, y0 + c - 0.02, FRONT - t, FRONT, bevel=0.012,
+               color=pw.pick(g, int(x0 // 4.6) + int(y0 // 5.7) + 9))
+
+    for i in range(-9, 9):
+        for j in range(-9, 9):
+            plate(i * 1.15, AY + j * 1.15, 1.15)
+    # doorway armour, off a warship
+    for s in (-1, 1):
+        m.slab(PAINT, *sorted((s * dw / 2, s * (dw / 2 + 0.55))), 0, dh + 0.6, FRONT - 0.4, FRONT + 0.05, bevel=0.08, color=paint("#6F7274"))
+        m.collide((0.55, dh + 0.6, 0.4), (s * (dw / 2 + 0.275), (dh + 0.6) / 2, FRONT - 0.2))
+        m.box("lamp_amber", (0.12, 0.5, 0.05), (s * (dw / 2 + 0.28), 1.9, FRONT - 0.42), bevel=0)
+    m.slab(PAINT, -dw / 2 - 0.55, dw / 2 + 0.55, dh, dh + 0.6, FRONT - 0.45, FRONT + 0.05, bevel=0.08, color=paint("#6F7274"))
+    hand(m, "WIPE YOUR BOOTS", 0.24, (0, dh + 0.18, FRONT - 0.45), ry(180), seed=4)
+    # window
+    m.box("glass", (2 * wx, w1 - w0, 0.05), (0, (w0 + w1) / 2, FRONT + 0.2), bevel=0)
+    for i in range(6):
+        m.box("yellow", (0.12, w1 - w0, 0.3), (-wx + 2 * wx * i / 5, (w0 + w1) / 2, FRONT + 0.15), bevel=0.02)
+    for y in (w0, w1):
+        m.box("yellow", (2 * wx + 0.2, 0.14, 0.5), (0, y, FRONT + 0.05), bevel=0.02)
+    # name board: a tail fin on its side
+    m.prism(PAINT, [(-5.4, -8.3), (5.0, -8.1), (4.1, -10.3), (-4.4, -10.5)], 0.12, (0, 0, FRONT - 0.32), rx(90), color=paint("#6F7F5C"))
+    hand(m, "ODD LOT", 1.45, (0.2, 8.6, FRONT - 0.32), ry(180), seed=9, depth=0.02)
+    for x in (-4, 0, 4):
+        m.rod("steel_dark", (x, 10.4, FRONT - 0.2), (x, 11.0, FRONT - 1.1), 0.04)
+        m.box("steel_dark", (0.5, 0.2, 0.3), (x, 11.0, FRONT - 1.2), rx(35))
+        m.box("lamp_warm", (0.42, 0.02, 0.22), (x, 10.9, FRONT - 1.25), rx(35), bevel=0)
+    p.own_mesh("bulkhead", m)
+    for a, b, c0, d in ((-AR, -dw / 2, -4, w0), (dw / 2, AR, -4, w0), (-dw / 2, dw / 2, dh, w0), (-dw / 2, dw / 2, -4, 0), (-7.5, 7.5, w0, 11)):
+        p.collide((b - a, d - c0, 0.5), ((a + b) / 2, (c0 + d) / 2, FRONT + 0.25))
+
+
+def wheel(p):
+    def seg(piece, deg, r=pw.WHEEL_R):
+        c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+        rot = np.column_stack([(c, s, 0), (0, 0, -1), (-s, c, 0)])
+        p.put(piece, WHEEL + r * np.array([c, s, 0]), rot=rot, group="wheel")
+
+    for k in range(32):
+        a = pw.WHEEL_STEP * (k + 0.5)
+        seg("pw_wheel_lattice" if 180 < a < 270 else f"pw_wheel_{'abcd'[(k * 7 + k // 5) % 4]}", a)
+    # ends of the finished part
+    seg("pw_wheel_end_b", 180)
+    seg("pw_wheel_end_a", 270)
+    for a, dark in ((90, False), (30, False), (150, True), (-40, False)):
+        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+        rot = np.column_stack([(-s, c, 0), (0, 0, 1), (c, s, 0)])
+        for i in range(4):
+            p.put("pw_spoke_dark_12" if dark else "pw_spoke_12", WHEEL + (14.4 + 11 * i) * np.array([c, s, 0]), rot=rot, scale=(1, 1, 11 / 12), group="wheel")
+    m = Mesh()
+    for a, z, sag, mat in ((70, 14, 9, "black"), (118, 6, 5, "orange_panel"), (200, 12, 8, "orange_panel"), (-65, 6, 10, "black"), (10, 4, 7, "steel")):
+        d = np.array([math.cos(math.radians(a)), math.sin(math.radians(a)), 0])
+        m.tube(mat, catenary(WHEEL + d * 9, WHEEL + d * 53 + [0, 0, z - 10], sag, 20), 0.16, seg=6, caps=False)
+    p.own_mesh("cables", m, group="wheel")
+
+
+def clutter(p):
+    """Things strapped to the outside."""
+    p.put("pw_wreck_wedge", (-SX, SY + SR + 0.55, 9), 172)
+    p.put("pw_wreck_shuttle", (SX, SY + SR + 1.9, 7), 20)
+    m = Mesh()
+    for s in (-1, 1):
+        for z in (4, 13):
+            m.tube("yellow", [(s * SX + 5.4 * math.cos(t), SY + SR - 1 + 4.7 * math.sin(t), z) for t in np.linspace(0, math.pi, 13)], 0.07, seg=6)
+    p.own_mesh("straps", m)
+    tints = [ORANGE, "#6F7F5C", CREAM, "#A6A29A", "#4C5A70", "#B08F45"]
+    n = 0
+    for s in (-1, 1):
+        for z in (-3.5, -0.7, 5.6, 8.4, 11.2):
+            for y in (-3.5, -6.15, -8.8):
+                if (n * 5 + 3) % 7 > (4 if y > -8 else 2):
+                    n += 1
+                    continue
+                p.put("pw_box_home", (s * (9.4 + 1.1 * ((n * 3) % 4) / 2), y, z), 0 if s > 0 else 180, tint=tints[(n * 4) % 6])
+                n += 1
+    for at, yaw in (((-3, 12, 22), 0), ((2.5, 11.7, -4), 0), ((SX, 7.8, 19), 0), ((-SX - 1, 7.8, -3), 0), ((0, 11.9, 31), 0)):
+        p.put("pw_mast", at, yaw, solid=False)
+    p.put("ex_dish", (3.4, 11.2, 12), rot=rx(-28) @ rz(-20), scale=1.15, solid=False)
+    p.put("ex_dish", (-2.5, 11.3, 3), rot=rx(-55) @ rz(12), scale=0.9, solid=False)
+    p.put("ex_solar_wing", (66, 12, 10), 0, scale=0.8)
+    p.put("ex_radiator", (0, 11.5, 27), rot=rz(80), scale=1.2)
+    g = np.random.default_rng(44)
+    for _ in range(26):
+        a, r = g.random() * 2 * math.pi, g.uniform(30, 115)
+        at = WHEEL + [r * math.cos(a), r * math.sin(a), g.uniform(-60, 70)]
+        if abs(at[0]) < 45 and at[2] < 0 and at[1] > -10:  # nothing drifts over the deck
+            continue
+        p.put("pw_debris", at, 360 * g.random(), scale=g.uniform(0.8, 2.2), solid=False)
+
+
+# ---------------------------------------------------------------- flight deck
+def deck(p):
+    g = np.random.default_rng(23)
+    for i in range(9):
+        for k in range(13):
+            yaw = 90 * int(g.integers(4))
+            p.put(f"pw_deck_{'abcd'[g.integers(4)]}", (-16 + 4 * i, 0, DZ1 - 2 - 4 * k), yaw, tint=0.7 + 0.3 * g.random(), solid=False)
+    p.collide((36, 0.3, 52.1), (0, -0.15, -40))  # one box, so there are no seams to trip on
+    m = Mesh()
+    # the belly it was cut from: a warship's black heat plate, blunt at the front
+    m.prism("black", [(-17.5, 14.5), (-18.4, 30), (-18.4, 66.6), (-11, 74), (11, 74), (18.4, 66.6), (18.4, 30), (17.5, 14.5)], 1.2, (0, -0.36, 0), rx(180))
+    m.prism("black", [(-12, 14.5), (-14, 60), (-8, 69), (8, 69), (14, 60), (12, 14.5)], 1.6, (0, -1.5, 0), rx(180), color=0.7)
+    m.prism("rust", [(-10.9, 66.3), (-10.9, 73.7), (10.9, 73.7), (10.9, 66.3)], 0.05, (0, -0.36, 0), rx(0) * [1, 1, -1], color=0.5)
+    for i in range(9):
+        m.box("lamp_cool", (0.9, 0.16, 0.08), (-8.8 + 2.2 * i, -0.8, -74.0), bevel=0)
+    for s in (-1, 1):
+        for i in range(3):
+            m.lathe("rust", [(0.9, 0), (1.5, 1.5), (1.4, 1.5), (0.8, 0.2), (0, 0.2)], (s * (4 + 3.4 * i), -3.0, DZ1 - 8), rx(180), seg=14)
+        for z in (-24, -44):
+            m.beam("yellow", (s * 14, -1.8, z), (s * 6, -5, FRONT + 3), 0.5)
+    m.collide((37, 2.8, 52), (0, -1.8, -40)).collide((22, 1.2, 8), (0, -1, -70))
+    # paint
+    flat = ry(180) @ rx(-90)
+    ring = lambda r, n=48: [(r * math.cos(t), r * math.sin(t)) for t in np.linspace(0, 2 * math.pi, n, endpoint=False)]
+    m.prism("paint_white", ring(9), 0.004, (0, 0.007, -42), holes=[ring(8.55)], bottom=False, color=0.7)
+    for i in range(20):
+        x = -13.5 + 1.35 * i
+        m.prism("yellow" if i % 3 else "paint_white", [(x, -20.4), (x + 0.7, -20.4), (x + 1.2, -19.6), (x + 0.5, -19.6)], 0.004, (0, 0.007, 0), bottom=False)
+    hand(m, "ODD LOT", 2.6, (0, 0.007, -40.7), flat, seed=5, depth=0.004)
+    hand(m, "MIND THE CLAW", 0.55, (5.2, 0.007, -18.0), flat, color=ORANGE, seed=6, depth=0.004)
+    hand(m, "FUEL", 0.7, (-12.8, 0.007, -22.3), flat, seed=7, depth=0.004)
+    p.own_mesh("deck_belly", m)
+    for i in range(26):
+        for s in (-1, 1):
+            p.put("st_rail_2", (s * (DX - 0.25), 0, DZ1 - 1 - 2 * i), 90)
+    for i in range(18):
+        p.put("st_rail_2", (-17 + 2 * i, 0, DZ0 + 0.25))
+    for i in range(5):
+        for s in (-1, 1):
+            p.put("st_rail_2", (s * (17 - 2 * i), 0, DZ1 - 0.25))
+    for i in range(7):
+        for s in (-1, 1):
+            p.put("pw_deck_lamp", (s * (DX - 0.45), 0, DZ1 - 2 - 8 * i), solid=False)
+    p.put("pw_crane", (15.4, 0, -16.6), -90)
+    p.put("pw_fuel_pump", (-16.2, 0, -21.5), 90)
+    p.point("term_fuel", "terminal", (-14.6, 0, -21.5), 1.8, yaw=90, label="Fuel")
+    p.put("pw_heap_a", (15.7, 0, -24.5), 40)
+    p.put("pw_heap_b", (-16.0, 0, -28.5), 10)
+    p.put("pw_heap_b", (15.9, 0, -57), 130)
+    for x, z, y, c in ((-16.4, -34, 0, "teal"), (-16.3, -35.4, 0, "orange"), (-16.4, -34.7, 1.25, "white"), (16.4, -30, 0, "green"), (-9.5, -15.6, 0, "orange"), (-10.9, -15.5, 0, "teal")):
+        p.put(f"pr_crate_{c}", (x, y, z), 8 if y else 0)
+    for x, z in ((-15.6, -24.8), (-16.3, -25.2), (12.6, -15.4), (7.8, -15.3)):
+        p.put("pr_drum", (x, 0, z), 30, tint=ORANGE if x < 0 else 1.0)
+    for x, z in ((-13.6, -19.0), (13.6, -19.0), (4.0, -18.6)):
+        p.put("pr_cone", (x, 0, z))
+    for s in (-1, 1):
+        p.light((s * 7, 10.8, -15.2), "#FFE2BC", 9, 46, spot=52, aim=(-s * 0.1, -0.55, -1), shadow=True, far=260)
+        p.light((s * 15, 6.0, -34), "#FFD3A0", 2.5, 18, far=180)
+    p.light((0, 2.9, -15.4), "#FFC98A", 1.5, 7, far=80)
+    p.volume("pad_1", "pad", (0, 13, -42.5), (28, 26, 45))
+    p.volume("approach", "keep_clear", (0, 76, -42.5), (40, 100, 60))
+    p.view("deck", (-13.5, 1.75, -40), (3, 4.5, -14), 78)
+    p.view("deck_door", (-4.6, 1.75, -24), (1.0, 3.6, -14), 80)
+
+
+# ---------------------------------------------------------------- inside
+def lock(p):
+    o, b = DOORS["ostrell"][:2], DOORS["patch"][:2]
+    room(p, "ostrell", -2, 2, -13, -9, doors={("z-", 0): o, ("z+", 0): b})
+    p.put("pw_collar", (0, 0, -13.5))
+    p.put("pw_collar", (0, 0, -8.5))
+    leaf(p, "door_lock_outer", "ostrell", (0, 0, -13), 0, 1.6)
+    leaf(p, "door_lock_inner", "patch", (0, 0, -9), 180, 1.8)
+    m = Mesh()
+    hand(m, "OUT", 0.3, (0, 2.62, -12.98), color=ORANGE, seed=3)
+    hand(m, "IN", 0.3, (0, 2.72, -9.02), ry(180), seed=3)
+    p.own_mesh("lock_paint", m)
+    p.light((0, 3.4, -11), "#FF9A78", 1.2, 5, far=40)
+    p.probe((0, 2, -11), (4, 4, 4), "#8A7A70", 0.6)
+
+
+def hall(p):
+    room(p, "harrow", -6, 6, -8, 16, rows=2, upper="patch", skip={("z-", 1)}, no_floor={(0, 10), (4, 6)},
+         doors={("z-", 0): DOORS["patch"][:2], ("z+", 0): DOORS["harrow"][:2], ("x-", 2): TUNNEL_HOLE, ("x+", 2): TUNNEL_HOLE})
+    p.put("pw_harrow_floor_hatch", (4, 0, 6))
+    m = Mesh()
+    # lookout floor over the lock
+    m.slab("steel_dark", -6, 6, MY - 0.3, MY - 0.03, FRONT + 0.5, MZ, bevel=0, color=0.6)
+    g = np.random.default_rng(2)
+    for i in range(6):
+        for k in range(4):
+            d = (MZ - FRONT - 0.5) / 4
+            z0 = FRONT + 0.5 + d * k
+            m.slab(PAINT, -6 + 2 * i + 0.01, -4 + 2 * i - 0.01, MY - 0.03, MY, z0 + 0.01, z0 + d - 0.01, bevel=0.006, color=paint(["#7A776F", "#5E4638", "#8B9384"][g.integers(3)]))
+    m.slab("yellow", -6, 6, MY - 0.36, MY + 0.02, MZ, MZ + 0.12, bevel=0.02)
+    p.collide((12, 0.3, MZ - FRONT - 0.5), (0, MY - 0.15, (FRONT + 0.5 + MZ) / 2))
+    for x in (-4.3, 5.8):
+        m.box("yellow", (0.22, MY - 0.3, 0.22), (x, (MY - 0.3) / 2, MZ - 0.2), bevel=0.02, solid=True)
+    # its side walls and roof, past the end of the hall
+    for z, k in ((-10, 1.0), (-12.75, 0.375)):
+        for s in (-1, 1):
+            p.put("pw_patch_wall", (s * 6, 4, z), -90 * s, scale=(k, 1, 1))
+        for x in (-4, 0, 4):
+            p.put("pw_harrow_ceiling", (x, 8, z), scale=(1, 1, k))
+    p.collide((12, 0.2, 5.5), (0, 8.1, -10.75))
+    # stair up, along the left wall
+    st = stairs(Mesh(), MY, 5.9, 1.15)
+    m.merge(st, (-5.2, 0, MZ + 5.9))
+    for a, b in ((-4.55, 6.0),):  # rail along the edge, open at the stair head
+        for y in (0.55, 1.05):
+            m.rod("yellow", (a, MY + y, MZ + 0.05), (b, MY + y, MZ + 0.05), 0.025)
+        for i in range(6):
+            x = a + (b - a) * i / 5
+            m.rod("yellow", (x, MY, MZ + 0.05), (x, MY + 1.05, MZ + 0.05), 0.025)
+        p.collide((b - a, 1.1, 0.16), ((a + b) / 2, MY + 0.55, MZ + 0.06))
+    # signs
+    m.prism(PAINT, [(-3.3, -4.55), (4.6, -4.45), (4.9, -5.55), (-3.0, -5.7)], 0.05, (0, 0, MZ + 0.1), rx(90), color=paint(ORANGE))
+    hand(m, "SWAP FLOOR", 0.72, (0.8, 4.72, MZ + 0.15), seed=12)
+    hand(m, "NO QUESTIONS", 0.3, (0, 2.75, -7.9), seed=13)
+    for x, s, k in ((-6, "FOOD + BEDS", 1), (6, "PLANT", -1)):
+        m.box(PAINT, (0.05, 0.6, 2.7 if k > 0 else 1.7), (x + 0.16 * k, 3.25, 2), color=paint("#6F7F5C"))
+        hand(m, s, 0.32, (x + 0.19 * k, 3.1, 2), ry(90 * k), seed=14)
+    m.box(PAINT, (2.3, 0.6, 0.05), (0, 3.5, 15.85), color=paint("#4C5A70"))
+    hand(m, "REPAIRS", 0.36, (0, 3.33, 15.82), ry(180), seed=15)
+    # hatch rail, open towards the middle of the hall
+    for a, b in (((3.3, 5.3), (4.7, 5.3)), ((4.7, 5.3), (4.7, 6.7)), ((4.7, 6.7), (3.3, 6.7))):
+        a, b = np.array([a[0], 0, a[1]]), np.array([b[0], 0, b[1]])
+        for y in (0.55, 1.05):
+            m.rod("yellow", a + [0, y, 0], b + [0, y, 0], 0.022)
+        m.rod("yellow", a, a + [0, 1.05, 0], 0.022)
+        m.collide(np.abs(b - a) + [0.06, 1.1, 0.06], (a + b) / 2 + [0, 0.55, 0])
+    m.rod("yellow", (3.3, 0, 6.7), (3.3, 1.05, 6.7), 0.022)
+    p.own_mesh("hall_fit", m)
+
+    p.put("pw_job_board", (0, 0, 7.0), 180)
+    p.point("term_jobs", "terminal", (0, 0, 6.0), 1.8, yaw=180, label="Jobs")
+    b = Mesh()
+    hand(b, "SOLD AS SEEN", 0.2, (0, 1.42, 7.05), seed=16)
+    p.own_mesh("board_back", b)
+    p.put("pw_stall", (4.0, 0, -3.2), -90)
+    p.point("term_shop", "terminal", (2.7, 0, -3.2), 1.8, yaw=-90, label="Shop")
+    p.put("pw_shelf", (5.65, 0, -3.0), -90)
+    p.put("pw_shelf", (5.65, 0, -6.2), -90)
+    p.put("pw_stall", (-4.2, 0, 7.4), 90, tint="#E8E0D0")
+    p.put("pw_shelf", (-5.65, 0, 7.4), 90)
+    p.put("pw_shelf", (-5.65, 0, 10.6), 90)
+    p.put("pw_heap_b", (-4.6, 0, 14.4), 70, scale=0.75)
+    p.put("pr_tool_cart_red", (-5.4, 0, -6.6), 90)
+    for x, z, y, c in ((5.1, 9.6, 0, "teal"), (5.1, 11.0, 0, "orange"), (5.15, 10.3, 1.25, "green"), (5.1, 14.9, 0, "white")):
+        p.put(f"pr_crate_{c}", (x, y, z), 6 if y else 0)
+    for z, y in ((-2, 6.4), (4.5, 6.6), (11, 6.2)):
+        p.put("pw_lamps", (0, y, z), 14 if z > 0 else -9, scale=(1.9, 1, 1), solid=False)
+    for i, (y, z) in enumerate(((3.9, -3), (5.6, 3), (5.6, 12))):
+        p.light((1.5 if i else 0, y, z), "#FFC98A", (2.4, 5.0, 5.0)[i], (7, 12, 12)[i], shadow=i == 1, far=90)
+    p.light((3.6, 2.4, -3.2), "#FFD8AE", 1.2, 5, far=50)
+    p.probe((0, 4, 4), (12, 8, 24), "#A08E78", 0.75)
+    p.view("hall", (-1.8, 1.75, -6.8), (0.8, 2.3, 8), 84)
+    p.view("hall_back", (3.0, 1.75, 14.8), (-1.6, 3.3, -5), 84)
+
+
+def lookout(p):
+    p.put("pw_console", (0, MY, -12.7))
+    p.point("term_deck", "terminal", (0, MY, -11.7), 1.8, label="Deck control")
+    p.point("seat_lookout", "seat", (2.6, MY, -11.4), 1.4)
+    m = Mesh()
+    m.box(PAINT, (0.6, 0.12, 0.6), (2.6, MY + 0.48, -11.4), bevel=0.04, color=paint("#9A4A38"))
+    m.box(PAINT, (0.6, 0.75, 0.12), (2.6, MY + 0.9, -11.1), rx(8), bevel=0.05, color=paint("#9A4A38"))
+    m.cyl("steel_dark", 0.08, 0.45, (2.6, MY, -11.4), seg=8)
+    m.collide((0.6, 1.2, 0.7), (2.6, MY + 0.6, -11.3))
+    p.own_mesh("lookout_seat", m)
+    p.put("pr_locker", (5.6, MY, -9), -90, tint=ORANGE)
+    p.put("pw_shelf", (-5.6, MY, -10.5), 90)
+    p.light((0, MY + 2.8, -9.5), "#FFC98A", 1.3, 7, far=70)
+    p.view("lookout", (-2.6, MY + 1.75, -8.0), (1.2, MY + 0.9, -14), 82)
+
+
+def hold(p):
+    y = HOLD
+    room(p, "patch", -6, 6, 4, 12, y=y, no_ceiling={(0, 10), (4, 6)})
+    m = Mesh()
+    top = -0.3
+    for a, b, c, d in ((-2.2, 2.2, 7.9, 8.0), (-2.2, 2.2, 12.0, 12.1), (-2.1, -2.0, 8, 12), (2.0, 2.1, 8, 12),  # lift shaft
+                       (3.2, 4.8, 5.2, 5.3), (3.2, 4.8, 6.7, 6.8), (3.2, 3.3, 5.3, 6.7), (4.7, 4.8, 5.3, 6.7)):  # ladder shaft
+        m.slab("steel_dark", a, b, y + 4, top, c, d, bevel=0, solid=True)
+    for a, b, c, d in ((2, 3.2, 4, 8), (4.8, 6, 4, 8), (3.2, 4.8, 4, 5.2), (3.2, 4.8, 6.8, 8)):
+        m.slab("steel_dark", a, b, y + 4, y + 4.1, c, d, bevel=0, solid=True)
+    m.merge(pw.ladder(Mesh(), 7.0), (4.45, y, 6), ry(-90))
+    # outside of the box, where it shows under the hull
+    for i in range(6):
+        for k in range(4):
+            m.slab(PAINT, -6.3 + 2.1 * i + 0.02, -4.2 + 2.1 * i - 0.02, y - 0.5, y - 0.3, 3.7 + 2.15 * k + 0.02, 5.85 + 2.15 * k - 0.02, bevel=0.02,
+                   color=paint(["#5E4638", "#A6A29A", "#6F7F5C"][(i * 2 + k) % 3], 0.8))
+    m.collide((12.6, 0.3, 8.6), (0, y - 0.4, 8))
+    hand(m, "NOT OURS", 0.6, (-3, y + 2.4, 4.03), seed=20)
+    p.own_mesh("hold_fit", m)
+    p.point("ladder_hold", "ladder", (4, y, 6), 1.6, yaw=-90, label="Climb")
+    p.points[-1].update(origin=np.array([4.0, y, 6.0]), travel=(0, -y, 0))
+    q = Mesh()
+    q.box("steel_dark", (3.9, 0.08, 3.9), (0, -0.02, 0), bevel=0.01, solid=True)
+    q.box("grating", (3.7, 0.01, 3.7), (0, 0.026, 0), bevel=0)
+    for s in (-1, 1):
+        q.box("yellow", (0.12, 0.02, 3.9), (s * 1.88, 0.025, 0), bevel=0)
+        q.box("yellow", (3.9, 0.02, 0.12), (0, 0.025, s * 1.88), bevel=0)
+    p.moving("lift_hold", "lift", q, (0, y, 10), (0, -y, 0), 7.0, radius=3.0, use_at=(-2.6, 0, 12.6))
+    # hall side: rail on three sides, gate on the fourth
+    r = Mesh()
+    for a, b in (((-2.05, 7.9), (2.05, 7.9)), ((-2.05, 7.9), (-2.05, 12.1)), ((2.05, 7.9), (2.05, 12.1))):
+        a, b = np.array([a[0], 0, a[1]]), np.array([b[0], 0, b[1]])
+        for h in (0.35, 0.7, 1.05):
+            r.rod("yellow", a + [0, h, 0], b + [0, h, 0], 0.022)
+        for t in (0, 0.5, 1):
+            r.rod("yellow", a + (b - a) * t, a + (b - a) * t + [0, 1.05, 0], 0.028)
+        r.collide(np.abs(b - a) + [0.08, 1.1, 0.08], (a + b) / 2 + [0, 0.55, 0])
+    p.own_mesh("lift_rail", r)
+    k = Mesh()
+    for h in (0.15, 0.6, 1.05):
+        k.rod("orange", (-2, h, 0), (2, h, 0), 0.03)
+    for x in (-2, -1, 0, 1, 2):
+        k.rod("orange", (x, 0.1, 0), (x, 1.05, 0), 0.02)
+    k.collide((4.1, 1.1, 0.08), (0, 0.55, 0))
+    p.moving("door_lift_gate", "door", k, (0, 0, 12.2), (3.9, 0, 0), 1.5, use_at=(0, 0, 13))
+    for x, z, h, c in ((-5.2, 4.8, 0, "teal"), (-5.2, 6.2, 0, "green"), (-5.2, 5.5, 1.25, "orange"), (-3.8, 4.8, 0, "white"), (-5.2, 11.2, 0, "orange"), (-3.9, 11.2, 0, "teal")):
+        p.put(f"pr_crate_{c}", (x, y + h, z), 5 if h else 0)
+    p.put("pw_shelf", (5.6, y, 10), -90)
+    p.volume("drop_hold", "job", (-3.4, y + 0.9, 8), (2.4, 1.8, 2.4))
+    p.light((-3, y + 3.4, 8), "#FFC98A", 2.0, 8, far=50)
+    p.light((4, y + 3.2, 9), "#FF9A60", 1.0, 6, far=50)
+    p.probe((0, y + 2, 8), (12, 4, 8), "#8E7C6A", 0.6)
+    p.view("hold", (-1.2, y + 1.7, 11.4), (2.6, y + 1.5, 4.5), 84)
+
+
+def repair(p):
+    room(p, "volt", -6, 6, 17, 33, rows=2, ceiling="harrow",
+         doors={("z-", 0): DOORS["harrow"][:2], ("x-", 19): TUNNEL_HOLE, ("x+", 19): TUNNEL_HOLE})
+    p.put("pw_collar", (0, 0, 16.5))
+    leaf(p, "door_repair", "harrow", (0, 0, 16), 180, 2.4, up=True)
+    p.put("pw_engine_stand", (-1.2, 0, 26.5), 24)
+    p.put("pw_engine_stand", (3.6, 0, 30.6), 200, tint="#C9C0B0")
+    p.put("pr_workbench", (-5.4, 0, 24), 90)
+    p.put("pr_workbench", (-5.4, 0, 27), 90, tint="#D8C8B0")
+    p.point("term_repair", "terminal", (-4.4, 0, 24), 1.8, yaw=90, label="Repairs")
+    for x, z, c in ((-3.6, 29.6, "yellow"), (1.8, 23.2, "red"), (5.3, 23.6, "teal")):
+        p.put(f"pr_tool_cart_{c}", (x, 0, z), 90 if x > 5 else 20)
+    p.put("pw_shelf", (5.6, 0, 26.4), -90)
+    p.put("pw_shelf", (-3.0, 0, 32.6), 180)
+    p.put("pr_drum", (-5.4, 0, 32.2), tint=ORANGE)
+    p.put("pr_drum", (-4.7, 0, 32.4))
+    p.put("st_girder_12", (0, 7.2, 25))
+    m = Mesh()
+    m.rod("black", (-1.0, 3.2, 25), (-1.0, 6.2, 25), 0.02)
+    m.box("yellow", (0.5, 0.45, 0.6), (-1.0, 5.9, 25), bevel=0.04)
+    m.tube("steel_bright", [(-1, 3.2, 25), (-0.88, 3.05, 25), (-1, 2.92, 25), (-1.12, 3.0, 25)], 0.03, seg=6)
+    m.box(PAINT, (4.6, 1.3, 0.06), (0, 5.2, 32.9), rz(-3), color=paint(CREAM))
+    hand(m, "IF IT FITS IT FITS", 0.4, (0, 5.0, 32.86), ry(180) @ rz(3), color="#9A4A38", seed=22)
+    p.own_mesh("repair_fit", m)
+    p.light((-1.5, 5.6, 24.5), "#EAF0FF", 9.0, 15, shadow=True, far=90)
+    p.light((2.5, 5.0, 30), "#FFC98A", 5.0, 11, far=70)
+    p.light((0, 3.5, 19), "#FFD8AE", 1.2, 6, far=60)
+    p.probe((0, 4, 25), (12, 8, 16), "#A4A8AE", 1.5)
+    p.view("repair", (4.2, 1.75, 18.6), (-1.8, 2.0, 28), 82)
+
+
+def left(p):
+    x0, x1 = -SX - 4, -SX + 4
+    dray, cal, volt = (DOORS[k][:2] for k in ("dray", "calloway", "volt"))
+    room(p, "dray", x0, x1, -4, 8, doors={("x+", 2): dray, ("z+", x0 + 2): cal})
+    room(p, "calloway", x0, x1, 9, 21, doors={("z-", x0 + 2): cal, ("x+", 19): volt})
+    p.put("pw_collar", (x0 + 2, 0, 8.5))
+    leaf(p, "door_canteen", "dray", (x1, 0, 2), -90, 1.0)
+    leaf(p, "door_bunks", "calloway", (x0 + 2, 0, 9), 0, 1.1)
+    leaf(p, "door_bunks_back", "volt", (x1, 0, 19), -90, 0.8)
+    # canteen
+    p.put("pw_galley", (x0 + 3.0, 0, -3.65))
+    p.put("pw_table", (-29.6, 0, 1.0))
+    p.put("pw_table", (-26.4, 0, 5.6), 30)
+    p.put("pr_bench", (x0 + 0.35, 0, 1.4), 90)
+    p.put("pw_shelf", (x0 + 0.4, 0, 5.4), 90)
+    p.put("pr_locker", (-24.4, 0, -1.6), -90, tint="#D8C8A8")
+    p.put("pr_drum", (-24.5, 0, -3.3), tint=ORANGE)
+    p.put("pr_crate_teal", (-31.2, 0, -3.2))
+    for i, (x, z) in enumerate(((-30.4, 1.8), (-28.8, 0.2), (-26.1, 4.5))):
+        p.point(f"seat_canteen_{i + 1}", "seat", (x, 0, z), 1.3)
+    p.put("pw_lamps", (-28, 3.6, 2.4), 60, scale=(1.2, 1, 1), solid=False)
+    m = Mesh()
+    m.box(PAINT, (2.7, 0.75, 0.04), (-26.2, 2.9, -3.92), color=paint("#1F4A38"))
+    hand(m, "STEW", 0.5, (-26.2, 2.66, -3.9), seed=30)
+    # bunk room rug and curtains
+    m.box("cloth", (3.2, 0.012, 7.4), (-28, 0.006, 15.4), bevel=0, color="#5E2E28")
+    m.box("cloth", (2.7, 0.012, 6.9), (-28, 0.009, 15.4), bevel=0, color="#3A3F4E")
+    p.own_mesh("left_fit", m)
+    # bunks: beds off a scrap ferry in a liner's cabin
+    n = 0
+    for x, z, yaw in ((x0 + 0.55, 12.4, 90), (x0 + 0.55, 15.0, 90), (x0 + 0.55, 17.6, 90), (x1 - 0.55, 11.6, -90), (x1 - 0.55, 14.2, -90)):
+        n += 1
+        p.put("pw_bunk", (x, 0, z), yaw)
+        s = 1 if yaw > 0 else -1
+        p.point(f"bed_{n}", "bed", (x + s * 0.9, 0, z), 1.5, yaw=yaw, label="Sleep")
+    p.put("pr_locker", (-26.4, 0, 20.7), 180)
+    p.put("pr_locker", (-27.8, 0, 20.7), 180, tint="#D8B090")
+    p.spawn("bunks", (-28, 0, 13), 0)
+    p.light((-28, 3.2, 0), "#FFF1DE", 2.2, 8, shadow=True, far=50)
+    p.light((-28, 3.2, 5.6), "#FFE2BC", 1.4, 6, far=50)
+    for z in (12, 17.5):
+        p.light((-28, 3.0, z), "#FFBE7A", 1.4, 6.5, far=50)
+    p.probe((-28, 2, 2), (8, 4, 12), "#B5AFA6", 0.7)
+    p.probe((-28, 2, 15), (8, 4, 12), "#A88C70", 0.6)
+    p.view("canteen", (-24.6, 1.7, 7.3), (-30, 1.2, -2.5), 84)
+    p.view("bunks", (-24.9, 1.7, 20.0), (-30, 1.2, 11.5), 84)
+
+
+def right(p):
+    x0, x1 = SX - 4, SX + 4
+    reef, ost, patch = (DOORS[k][:2] for k in ("reef", "ostrell", "patch"))
+    room(p, "reef", x0, x1, -4, 8, doors={("x-", 2): reef, ("z+", x1 - 2): ost})
+    room(p, "ostrell", x0, x1, 9, 21, doors={("z-", x1 - 2): ost, ("x-", 19): patch})
+    p.put("pw_collar", (x1 - 2, 0, 8.5))
+    leaf(p, "door_plant", "reef", (x0, 0, 2), 90, 1.6, up=True)
+    leaf(p, "door_strongroom", "ostrell", (x1 - 2, 0, 9), 0, 2.2, up=True)
+    leaf(p, "door_strongroom_back", "patch", (x0, 0, 19), 90, 1.8, up=True)
+    p.put("pw_reactor", (28.4, 0, -0.6))
+    p.put("pw_fuel_pump", (30.9, 0, 4.6), -90)
+    p.put("pr_terminal", (25.2, 0, -3.3), 0)
+    p.point("term_power", "terminal", (25.2, 0, -2.4), 1.6, label="Station power")
+    m = Mesh()
+    for i, c in enumerate(("red", "yellow", "steel")):
+        y = 3.25 + 0.2 * i
+        m.tube(c, [(28.4, 2.7, -0.6), (28.4, y, -0.6 + 0.1 * i), (28.4, y, 7.7)], 0.06, seg=8)
+    p.own_mesh("right_fit", m)
+    for z in (12.2, 15.6):
+        p.put("pw_cage", (31.0, 0, z), -90)
+    p.put("pw_cage", (25.0, 0, 12.6), 90)
+    p.put("pw_shelf", (27.4, 0, 20.6), 180)
+    p.put("pr_crate_white", (30.8, 0, 19.9))
+    p.put("pr_crate_green", (29.4, 0, 20.1), 12)
+    p.point("term_vault", "terminal", (26.4, 0, 12.6), 1.6, yaw=-90, label="Odd parts")
+    p.light((28.4, 1.6, 1.0), "#FFA640", 2.6, 7, shadow=True, far=50)
+    p.light((28, 3.4, 5), "#DCE8FF", 1.3, 7, far=50)
+    p.light((28, 3.5, 12.5), "#E9EEF5", 1.8, 7, far=50)
+    p.light((28, 3.5, 18.5), "#FF6A50", 1.2, 6, far=50)
+    p.probe((28, 2, 2), (8, 4, 12), "#A3957F", 0.65)
+    p.probe((28, 2, 15), (8, 4, 12), "#7E867C", 0.6)
+    p.view("plant", (25.0, 1.7, 6.9), (29, 1.4, -2), 84)
+    p.view("strongroom", (28.0, 1.7, 19.6), (28.4, 1.4, 10), 84)
+
+
+def build():
+    p = Place("odd_lot", [KIT, STATION])
+    p.spawn("deck", (0, 0, -18), 180)
+    p.spawn("hall", (0, 0, -5), 180)
+    for f in (hulls, bulkhead, wheel, clutter, deck, lock, hall, lookout, hold, repair, left, right):
+        f(p)
+    for s in (-1, 1):
+        for z in TUNNELS:
+            p.light((s * 15, 2.3, z), "#FFC98A", 2.2, 8, far=60)
+        p.probe((s * 15, 1.4, 10.5), (16.5, 3, 21), "#A08E78", 0.7)
+    down = (0, -9.81, 0)
+    p.volume("gravity_deck", "gravity", (0, 4, -40), (36, 9, 52), down)
+    p.volume("gravity_middle", "gravity", (0, 1, 9.6), (12.8, 15, 47.2), down)
+    p.volume("gravity_sides", "gravity", (0, 2, 8.5), (65, 5, 26), down)
+    p.volume("interior_middle", "interior", (0, 1, 10), (12.8, 15, 46.4))
+    p.volume("interior_left", "interior", (-19.2, 2, 8.5), (26, 4.8, 26))
+    p.volume("interior_right", "interior", (19.2, 2, 8.5), (26, 4.8, 26))
+    p.volume("hull_nofly", "nofly", (0, 3, 10), (142, 142, 44))
+    p.view("outside", (-62, 40, -128), (3, 1, 0), 62)
+    p.view("outside_low", (-40, 9, -70), (4, 4, 0), 70)
+    p.view("outside_back", (66, 36, 104), (0, 0, 4), 62)
+    p.view("tunnel", (-7.6, 1.7, 2.5), (-22, 1.4, 1.8), 78)
+    return p

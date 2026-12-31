@@ -355,6 +355,29 @@ fn loose_goods_become_crates_and_back() {
     j.ledger_mut().audit().unwrap();
 }
 
+#[test]
+fn a_market_sale_scraps_the_crate_and_pays_the_share_once() {
+    let (_, mut j) = three();
+    j.post(ctx("post"), ANN, wanted("contract_scout", vec![], 0, terms(5_000, 50, 0))).unwrap();
+    j.sign(ctx("sign"), BOB, id("post"), 1, &[]).unwrap();
+    let tea = stock(&mut j, ANN, "tea_and_coffee", "corrin.freight", "tea").unwrap();
+    j.link(ctx("link"), id("post"), tea).unwrap();
+    let (till, shelf) = (Holder::wallet(npc_account("vantry.clinic")), Holder::new(npc_account("shop"), Place::Store("vantry.pad".into())));
+    let mut sale = Entry::transfer(Holder::wallet(MINT), shelf.clone(), Asset::Bulk("tea_and_coffee".into()), 30).to_vec();
+    sale.extend(Entry::credits(till.clone(), Holder::wallet(ANN), 100));
+    sale.extend(Entry::credits(till, Holder::wallet(MINT), 2));
+    let (minted, items) = j.ledger_mut().audit().map(|a| (a.credits, a.items)).unwrap();
+    assert_eq!(refused(j.sell_to_market(ctx("theft"), CAT, tea, sale.clone(), 100)), Refusal::NotAllowed);
+    for want in [tl_ledger::Outcome::Applied, tl_ledger::Outcome::AlreadyApplied] {
+        assert_eq!(j.sell_to_market(ctx("sale"), ANN, tea, sale.clone(), 100).unwrap(), want);
+    }
+    assert_eq!(money(&j), [10_000 - 50 + 100 - 50, 10_050, 10_000]);
+    assert_eq!(j.ledger().balance(&shelf, &Asset::Bulk("tea_and_coffee".into())), 30);
+    assert!(j.item(tea).is_none());
+    let after = j.ledger_mut().audit().unwrap();
+    assert_eq!((after.credits, after.items), (minted - 2, items - 1));
+}
+
 // From the independent review: each of these was a way to cheat or to get stuck.
 
 fn haul(j: &mut J, n: usize, flat: i64, bond: i64) -> Vec<ItemId> {
