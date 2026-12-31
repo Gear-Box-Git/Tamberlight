@@ -56,6 +56,7 @@ func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
 			m.set_shader_parameter("atmo_sun_direction", sun)
 			m.set_shader_parameter("atmo_sun_color", light)
 			m.set_shader_parameter("atmo_dust_amount", dust)
+			m.set_shader_parameter("atmo_stand_in_depth", 3000.0 if s.has_ground else 0.0)
 		_soil.set_shader_parameter("planet_center", center)
 		through = AtmosphereMath.sun_transmittance(s.altitude, sun.dot(-center.normalized()), dust, s.planet_radius, s.scale_height)
 	else:
@@ -102,8 +103,8 @@ func _stone() -> Mesh:
 	var ball := SphereMesh.new()
 	ball.radius = 1.0
 	ball.height = 2.0
-	ball.radial_segments = 9
-	ball.rings = 5
+	ball.radial_segments = 6
+	ball.rings = 3
 	var lumps := FastNoiseLite.new()
 	lumps.frequency = 0.8
 	var from := SurfaceTool.new()

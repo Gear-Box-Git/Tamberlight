@@ -5,8 +5,8 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 planet_center = vec3(0.0, -200000.0, 0.0); // From the camera, metres.
-uniform vec3 sand : source_color = vec3(0.70, 0.475, 0.30);
-uniform vec3 sand_red : source_color = vec3(0.60, 0.355, 0.22);
+uniform vec3 sand : source_color = vec3(0.68, 0.50, 0.36);
+uniform vec3 sand_red : source_color = vec3(0.60, 0.405, 0.285);
 uniform vec3 rock_mid : source_color = vec3(0.66, 0.43, 0.30);
 uniform vec3 rock_dark : source_color = vec3(0.45, 0.265, 0.185);
 uniform vec3 rock_pale : source_color = vec3(0.80, 0.62, 0.46);
