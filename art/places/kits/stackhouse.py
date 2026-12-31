@@ -868,6 +868,129 @@ def crane(m):
     return m
 
 
+# ---------------------------------------------------------------- outposts: farm, clinic and relay parts
+def grow_bed(m, kind, seed):
+    """Raised bed 4 x 1.2 m, long side along X."""
+    g = np.random.default_rng(seed)
+    m.box("timber_pale", (4, 0.55, 1.2), (0, 0.275, 0), bevel=0.01)
+    m.box("cloth", (3.9, 0.04, 1.1), (0, 0.56, 0), bevel=0, color="#3E2D22")
+    m.tube("black", [(-2, 0.62, 0.42), (2, 0.62, 0.42)], 0.018, 5)
+    m.collide((4, 0.6, 1.2), (0, 0.3, 0))
+    leaf = {"leaf": ["#7FA85A", "#5F8F4A", "#96B86A", "#7A4A52"], "vine": ["#5E8A44", "#4F7A3C"], "root": ["#6E9A4C", "#86A85C"]}[kind]
+
+    def blade(at, yaw, tilt, w, h, c):
+        r = ry(yaw) @ rx(tilt)
+        q = np.array([(0, 0, 0), (-w / 2, h * 0.55, 0.0), (0, h, 0.05 * h), (w / 2, h * 0.55, 0.0)], float) @ r.T + at
+        n = r @ np.array([0, 0.5, 1.0])
+        m.add("foliage", q, [n / np.linalg.norm(n)] * 4, [(0, 0), (0, 1), (1, 1), (1, 0)], [(0, 2, 1), (0, 3, 2)], np.asarray(_rgb(c)) * 5)
+
+    nx, nz = {"leaf": (11, 3), "vine": (7, 1), "root": (15, 4)}[kind]
+    for i in range(nx):
+        for j in range(nz):
+            x, z = -1.85 + 3.7 * (i + 0.5) / nx + 0.05 * g.normal(), (0 if nz == 1 else -0.42 + 0.84 * j / (nz - 1)) + 0.03 * g.normal()
+            c = leaf[(j + i // 4) % len(leaf)]
+            if kind == "vine":
+                m.rod("cloth", (x, 0.56, z), (x, 2.5, z), 0.008, seg=4, color="#D9D2C0")
+                for k in range(44):
+                    y = 0.62 + 1.8 * k / 44
+                    s = 1.15 - 0.5 * k / 44
+                    blade((x, y, z), 137.5 * k + 40 * g.random(), 60 + 70 * g.random(), 0.13 * s, 0.24 * s, c)
+                for k in range(4):  # trusses of fruit hang close to the stem
+                    y, a = 0.8 + 0.36 * k, 6.28 * g.random()
+                    for q in range(3):
+                        m.sphere("skin_fruit", 0.034, (x + 0.07 * math.cos(a + 0.7 * q), y - 0.06 * q, z + 0.07 * math.sin(a + 0.7 * q)), seg=7, rings=4,
+                                 color=["#B5382A", "#C9772E", "#8FA04A"][(k + q // 2 + i) % 3])
+            else:
+                h = 0.3 if kind == "leaf" else 0.45
+                for k in range(8 if kind == "leaf" else 4):
+                    blade((x, 0.58, z), 45 * k + 30 * g.random(), 50 * g.random() + 10, 0.17 if kind == "leaf" else 0.06, h * (0.7 + 0.5 * g.random()), c)
+    if kind == "vine":
+        m.rod("steel", (-1.95, 2.5, 0), (1.95, 2.5, 0), 0.015)
+        for x in (-1.95, 1.95):
+            m.rod("steel", (x, 0.5, 0), (x, 2.5, 0), 0.02)
+
+
+for _k, _s in (("leaf", 3), ("vine", 4), ("root", 5)):
+    grow_bed(KIT.add(f"sk_bed_{_k}", Mesh(), 40), _k, _s)
+
+
+@piece(far=30)
+def sk_fish_tank(m):
+    """Round fish tank 2.4 m across and 1.3 m high, with a lit rim."""
+    m.lathe("teal", [(0, 0), (1.2, 0), (1.2, 1.28), (1.12, 1.28), (1.12, 1.1)], seg=28)
+    m.cyl("glass_dark", 1.12, 0.01, (0, 1.12, 0), seg=28, color=1.0)
+    m.lathe("lamp_cool", [(1.115, 1.2), (1.1, 1.2), (1.1, 1.23), (1.115, 1.23)], seg=28)
+    g = np.random.default_rng(6)
+    for _ in range(9):
+        a, r = 6.28 * g.random(), 0.9 * g.random()
+        m.box("skin_fruit", (0.22, 0.012, 0.06), (r * math.cos(a), 1.135, r * math.sin(a)), ry(360 * g.random()), bevel=0.004, color="#C9772E")
+    m.tube("steel", smooth_path([(1.3, 0, 0), (1.3, 1.5, 0), (0.9, 1.6, 0), (0.7, 1.3, 0)], 5), 0.035, 7)
+    m.collide((2.3, 1.3, 1.8), (0, 0.65, 0)).collide((1.8, 1.3, 2.3), (0, 0.65, 0))
+
+
+@piece(far=30)
+def sk_mushrooms(m):
+    """Rack 2.4 x 0.6 m of mushroom logs on four shelves, back at z=0."""
+    g = np.random.default_rng(8)
+    for x in (-1.18, 1.18):
+        for z in (0.04, 0.56):
+            m.box("steel", (0.04, 2.1, 0.04), (x, 1.05, z), bevel=0)
+    for y in (0.3, 0.8, 1.3, 1.8):
+        m.box("timber_pale", (2.4, 0.03, 0.58), (0, y, 0.3), bevel=0)
+        m.box("timber_dark", (2.2, 0.16, 0.36), (0, y + 0.095, 0.3), bevel=0.05)
+        for _ in range(20):
+            x, z, r = 2.1 * g.random() - 1.05, 0.2 + 0.2 * g.random(), 0.03 + 0.035 * g.random()
+            m.lathe("skin_fruit", [(0.012, 0), (0.012, r), (r, r), (r * 0.7, 1.7 * r), (0, 2 * r)], (x, y + 0.17, z), seg=8,
+                    color=["#D8C3A0", "#B98A5E", "#E2D6C2"][g.integers(3)])
+    m.collide((2.4, 2.1, 0.6), (0, 1.05, 0.3))
+
+
+@piece(far=30)
+def sk_ward_bed(m):
+    """Wheeled hospital bed, head at z=0, foot at z=2.05, with a monitor and a drip."""
+    m.box("steel_bright", (0.9, 0.06, 2.0), (0, 0.5, 1.02), bevel=0.01)
+    m.box("linen", (0.86, 0.16, 1.4), (0, 0.62, 1.32), bevel=0.05)
+    m.box("linen", (0.86, 0.16, 0.7), (0, 0.76, 0.36), rx(28), bevel=0.05)
+    m.box("cloth", (0.92, 0.06, 1.1), (0, 0.71, 1.45), bevel=0.02, color="#7FA39A")
+    m.box("linen", (0.56, 0.12, 0.34), (0, 0.95, 0.25), rx(28), bevel=0.05)
+    for z, h in ((0.03, 1.1), (2.04, 0.85)):
+        m.box("white_panel", (0.94, h - 0.35, 0.05), (0, 0.35 + (h - 0.35) / 2, z), bevel=0.02)
+    for x in (-0.4, 0.4):
+        for z in (0.1, 1.95):
+            m.rod("steel_bright", (x, 0.12, z), (x, 0.5, z), 0.02)
+            m.rod("rubber", (x - 0.02, 0.07, z), (x + 0.02, 0.07, z), 0.07, seg=10, caps=True)
+    m.rod("steel_bright", (0.62, 0, 0.2), (0.62, 1.9, 0.2), 0.014)
+    m.box("glass", (0.12, 0.2, 0.05), (0.62, 1.72, 0.24), bevel=0.02)
+    m.box("steel_dark", (0.4, 0.3, 0.08), (-0.45, 1.6, 0.06), bevel=0.02)
+    m.box("screen", (0.34, 0.24, 0.01), (-0.45, 1.6, 0.105), bevel=0)
+    for i, c in enumerate(("lamp_green", "lamp_amber")):
+        m.tube(c, [(-0.6 + 0.03 * k, 1.64 - 0.09 * i + (0.05 if k % 4 == 2 else 0), 0.112) for k in range(11)], 0.003, 4)
+    m.collide((0.95, 0.85, 2.1), (0, 0.425, 1.03))
+
+
+@piece(far=30)
+def sk_curtain(m):
+    """Ward curtain 2.2 m along Z on a rail, half drawn."""
+    m.rod("steel_bright", (0, 2.3, 0), (0, 2.3, 2.2), 0.014)
+    m.sheet("cloth", lambda u, v: (0.05 * math.sin(38 * u), 0.35 + 1.92 * v, 0.03 + 1.3 * u), 48, 1, color="#8FB0A6")
+
+
+@piece()
+def sk_dish_4(m):
+    """Dish 4 m across on a yoke, looking up 35 degrees to +Z. Base at y=0."""
+    m.cyl("white", 0.35, 0.9, seg=16, bevel=0.03)
+    for s in (-1, 1):
+        m.box("white", (0.14, 0.95, 0.3), (s * 0.55, 1.2, -0.1), bevel=0.02)
+    m.box("steel_dark", (1.24, 0.2, 0.4), (0, 0.85, 0), bevel=0.02)
+    r, o = rx(55), np.array([0, 2.0, 0])
+    m.lathe("white", [(0.0, 0.0), (0.7, 0.07), (1.35, 0.27), (2.0, 0.6), (2.03, 0.62), (2.0, 0.56), (1.35, 0.2), (0.4, -0.12), (0, -0.14)], o, r, seg=36)
+    for k in range(3):
+        a = 2 * math.pi * k / 3
+        m.rod("steel_dark", o + r @ np.array([1.5 * math.cos(a), 0.34, 1.5 * math.sin(a)]), o + r @ np.array([0, 1.7, 0]), 0.03)
+    m.cyl("orange", 0.14, 0.35, o + r @ np.array([0, 1.55, 0]), r, seg=12)
+    m.collide((1.4, 2.2, 1.0), (0, 1.1, 0))
+
+
 for _n, _m in KIT.pieces.items():
     fold(_m, () if _n == "sk_washing" else ("cloth", "timber_pale", "timber_dark", "steel") if _n.startswith("sk_box_") else
          ("cloth", "steel", "steel_bright") if _n.startswith(("sk_front_", "sk_shelf_", "sk_washer", "sk_end_")) else ("cloth",))
