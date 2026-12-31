@@ -4,7 +4,7 @@ extends RefCounted
 ## What differs from ship to ship (glow, heat, lamps, screens) is done in ShipModel.
 
 const GLASS_SHADER := preload("glass.gdshader")
-const GLASS := ["glass", "glassclear"]
+const GLASS := ["glass", "glassclear", "glasscopper"]
 ## The inside is drawn at least this near. By this distance glass has gone solid, so nobody sees through an empty hull.
 const INSIDE_NEAR := 60.0
 
