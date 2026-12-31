@@ -18,7 +18,7 @@ TILE = {
     "lining":   ("#D9D6CF", .55, 0, 1.2, "cloud"),     # painted wall panel
     "deck":     ("#6E6E6C", .60, .1, 1.2, "deck"),     # floor plates with seams
     "ribbed":   ("#CFCCC4", .55, 0, 0.6, "ribs"),      # pressed ribbed wall
-    "grate":    ("#4A4A48", .55, .7, 0.4, "grate"),    # floor grating, opaque
+    "grate":    ("#74746F", .58, .45, 0.4, "grate"),    # floor grating, opaque
     "tile":     ("#2B2927", .82, 0, 1.6, "tiles"),     # black heat tile
     "tilegrey": ("#57534E", .80, 0, 1.6, "tiles"),     # grey heat tile
     "bare":     ("#8A8884", .38, .95, 1.0, "brushed"), # bare metal
