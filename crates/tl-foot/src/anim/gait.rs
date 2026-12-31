@@ -47,6 +47,8 @@ pub struct Gait {
     pub vel: Vec3,
     /// Smoothed speed for a body of ordinary size.
     pub pace: f32,
+    /// How bad each leg is, 0..1.
+    pub limp: [f32; 2],
 }
 
 /// Body measurements the gait needs.
@@ -118,6 +120,7 @@ impl Gait {
             moving: false,
             vel: Vec3::ZERO,
             pace: 0.0,
+            limp: [0.0; 2],
         };
         for i in 0..2 {
             g.feet[i].at = g.home(input, build, 0.0, i);
@@ -180,6 +183,24 @@ impl Gait {
         }
     }
 
+    /// How fast the stride runs at a phase, as a share of its average: it hurries off a bad leg
+    /// and dwells on the good one.
+    fn hurry(&self, phase: f32, duty: f32) -> f32 {
+        let hop = self.limp[0] - self.limp[1];
+        1.0 + 0.3 * hop * (TAU * (phase - duty * 0.5)).cos()
+    }
+
+    /// How long part of a stride takes, in average strides.
+    fn time(&self, from: f32, share: f32, duty: f32) -> f32 {
+        if self.limp[0] == self.limp[1] {
+            return share;
+        }
+        let d = share / 12.0;
+        (0..12)
+            .map(|k| d / self.hurry(from + d * (k as f32 + 0.5), duty))
+            .sum()
+    }
+
     pub fn update(
         &mut self,
         input: &AnimInput,
@@ -215,7 +236,7 @@ impl Gait {
             if !was_moving {
                 self.start(input, duty);
             }
-            self.phase = (self.phase + f * dt).fract();
+            self.phase = (self.phase + f * self.hurry(self.phase, duty) * dt).fract();
         }
 
         let mut falls = vec![];
@@ -255,7 +276,7 @@ impl Gait {
             if let Some(mut s) = foot.swing {
                 let left = if self.moving && p >= duty && !s.arriving {
                     // Finish as the phase comes round, whenever the swing began.
-                    (1.0 - p) / f
+                    self.time(self.phase, 1.0 - p, duty) / f
                 } else {
                     (s.last - 0.03 * self.pace).max(0.16) * (1.0 - s.t)
                 };
@@ -266,7 +287,7 @@ impl Gait {
                 };
                 s.t = (s.t + step.min(dt / 0.1)).min(1.0);
                 let lead = if self.moving {
-                    left + duty / f
+                    left + self.time(-0.5 * i as f32, duty, duty) / f
                         * (0.5
                             - 0.09 * ramp(0.4, 1.4, self.pace)
                             - 0.04 * ramp(1.9, 2.8, self.pace))
