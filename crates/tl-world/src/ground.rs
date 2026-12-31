@@ -25,6 +25,8 @@ pub struct Cover {
     pub rock: f64,
     pub salt: f64,
     pub scrub: f64,
+    /// Redder (0) to paler (1) country, for looks only.
+    pub tone: f64,
 }
 
 /// Vantry's canyon, in the Vantry frame of `data/world/system.ron`: origin on the main pad, +Y up,
@@ -114,8 +116,8 @@ fn oru(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
     let broad = d.fbm(p, 90_000.0, 3, 10);
     let region = noise(p / 70_000.0, 20);
     let dry_sea = smoothstep(0.12, 0.35, -broad);
-    let salt = smoothstep(0.22, 0.32, region) * dry_sea;
-    let dunes = smoothstep(0.08, 0.28, noise(p / 45_000.0, 21)) * (1.0 - salt);
+    let mut salt = smoothstep(0.22, 0.32, region) * dry_sea;
+    let mut dunes = smoothstep(0.08, 0.28, noise(p / 45_000.0, 21)) * (1.0 - salt);
 
     let hills = d.fbm(p, 9_000.0, 4, 30) * lerp(320.0, 60.0, dry_sea);
     // Tall broken buttes in places.
@@ -148,6 +150,8 @@ fn oru(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
         let plateau = rim + smoothstep(700.0, 2_500.0, off) * (50.0 * d.fbm(p, 2_400.0, 3, 50) + 260.0 * smoothstep(0.1, 0.42, d.octave(p, 3_100.0, 51)));
         h = lerp(h, plateau, near);
         rock *= 1.0 - near;
+        salt *= 1.0 - near;
+        dunes *= 1.0 - near;
 
         let fade = vantry::fade(z);
         if off < 1_400.0 && fade > 0.0 {
@@ -185,5 +189,6 @@ fn oru(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
 
     let scrub = smoothstep(0.05, 0.3, noise(p / 1_500.0, 65)) * (1.0 - rock) * (1.0 - salt) * (1.0 - dunes) * loose;
     let sand = (1.0 - rock).max(0.0) * (1.0 - salt);
-    (h, Cover { sand, rock, salt, scrub })
+    let tone = (0.5 + 0.55 * noise(p / 26_000.0, 66) + 0.4 * d.octave(p, 5_500.0, 67) + 0.2 * d.octave(p, 1_300.0, 68)).clamp(0.0, 1.0);
+    (h, Cover { sand, rock, salt, scrub, tone })
 }

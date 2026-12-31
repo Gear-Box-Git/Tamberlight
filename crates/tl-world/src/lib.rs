@@ -4,9 +4,12 @@
 //! bots all get the same world without sending it over the network.
 
 pub mod data;
+#[cfg(feature = "godot")]
+mod gd;
 pub mod ground;
 pub mod noise;
 mod system;
+pub mod terrain;
 mod weather;
 
 pub use system::{body, World};
