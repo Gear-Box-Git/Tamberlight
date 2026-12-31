@@ -171,17 +171,7 @@ def picture(size, seed, px):
 PALE = "#D2CEC4"
 
 
-def tint(want):
-    """Name of the pale picture tinted to `want`. The game reads a mesh's own colours as sRGB, the kit writes them linear,
-    so the name asked for here is lighter: it lands on `want` on screen."""
-    lin = lambda c: np.where(c <= .04045, c/12.92, ((c+.055)/1.055)**2.4)
-    srgb = lambda c: np.where(c <= .0031308, c*12.92, 1.055*np.maximum(c, 1e-9)**(1/2.4)-.055)
-    base = lin(np.array(mats.rgb(PALE)))
-    c = srgb(base*srgb(np.clip(lin(np.array(mats.rgb(want)))/base, 0, 1)))
-    return "paint:#"+"".join(f"{round(float(v)*255):02X}" for v in c)
-
-
-PAINT = {c: tint(c) for c in (YEL, GRY, "#7E2A20")}
+PAINT = {c: "paint:"+c for c in (YEL, GRY, "#7E2A20")}
 
 
 def dirt(reg, a0, b0, a1, b1, ends, rows, seed=3, run=0, amount=.12):

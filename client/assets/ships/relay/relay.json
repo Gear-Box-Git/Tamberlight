@@ -40,6 +40,7 @@
   {"part": "panel_left_3", "group": "panels", "kind": "turn", "axis": [0.7665, 0.0993, -0.6346], "amount": -0.66323, "start": 0.0, "end": 1.0, "rest": 0},
   {"part": "rudder", "group": "rudder_main", "kind": "turn", "axis": [0.0, 0.6667, 0.7453], "amount": 0.43633, "start": 0.0, "end": 1.0, "rest": 0}
  ],
+ "docks": [],
  "engines": [
   {"name": "engine_main", "pos": [0.0, 0.15, 13.0], "fires": [0.0, 0.0, 1.0], "radius": 1.5, "kind": "main", "thrust": 1.0, "bay": null},
   {"name": "engine_lift_aft_right", "pos": [1.44, -1.5, 5.4], "fires": [0.0, -1.0, 0.0], "radius": 0.3, "kind": "lift", "thrust": 1.0, "bay": "lift"},
@@ -180,7 +181,7 @@
   {"pos": [0.0, -0.175, -1.1], "half": [0.5, 1.025, 0.025], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": "door_hold", "when": "shut"},
   {"pos": [1.3074, -0.05, -1.1], "half": [0.8074, 1.15, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
   {"pos": [-1.2044, -0.05, -6.4], "half": [0.7544, 1.15, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
-  {"pos": [0.0, 1.07, -6.4], "half": [0.45, 0.03, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
+  {"pos": [0.0, 0.975, -6.4], "half": [0.45, 0.125, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
   {"pos": [0.0, -0.175, -6.4], "half": [0.45, 1.025, 0.025], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": "door_cockpit", "when": "shut"},
   {"pos": [1.2044, -0.05, -6.4], "half": [0.7544, 1.15, 0.05], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
   {"pos": [0.0, -0.33, 6.95], "half": [0.693, 0.87, 1.15], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
@@ -243,5 +244,6 @@
   {"name": "entry_cargo", "pos": [-5.7963, -3.0, 1.0], "group": "door_cargo"}
  ],
  "turrets": [],
- "marks": {"cam_belly": [0.0, -1.64, -3.5]}
+ "marks": {"cam_belly": [0.0, -1.64, -3.5]},
+ "openings": []
 }

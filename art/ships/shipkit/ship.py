@@ -339,7 +339,8 @@ class Ship:
         if not mat.startswith("paint:"):
             return (1, 1, 1, 1)
         want, base = (np.where(c <= .04045, c/12.92, ((c+.055)/1.055)**2.4) for c in (mats.rgb(mat[6:]), mats.rgb(self.atlas.base)))
-        return (*np.clip(want/base, 0, 1), 1)
+        k = np.clip(want/base, 0, 1)                               # the game reads a mesh's own colours as sRGB
+        return (*np.where(k <= .0031308, k*12.92, 1.055*np.maximum(k, 1e-9)**(1/2.4)-.055), 1)
 
     def _write(self, bpy, parts, path, tmp, fast, lod):
         pal, used, objs = Palette(), {}, {}

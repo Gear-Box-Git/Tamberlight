@@ -46,6 +46,7 @@
   {"part": "gear_door_mast", "group": "gear", "kind": "turn", "axis": [-0.0505, 0.0011, -0.9987], "amount": -1.65806, "start": 0, "end": 0.35, "rest": 0},
   {"part": "gear_mast", "group": "gear", "kind": "turn", "axis": [1.0, 0.0, 0.0], "amount": -1.53589, "start": 0.3, "end": 1, "rest": 1}
  ],
+ "docks": [],
  "engines": [
   {"name": "engine_main", "pos": [0.0, -0.6, 40.0], "fires": [0.0, 0.0, 1.0], "radius": 3.0, "kind": "main", "thrust": 1.0, "bay": null},
   {"name": "engine_lift_aft_right", "pos": [4.68, -3.9, 16.2], "fires": [0.0, -1.0, 0.0], "radius": 0.82, "kind": "lift", "thrust": 1.0, "bay": "lift"},
@@ -820,5 +821,6 @@
   {"name": "entry", "pos": [0.0, -6.68, -23.1725], "group": "door_ramp"}
  ],
  "turrets": [],
- "marks": {"cam_belly": [0.0, -4.08, -26.5]}
+ "marks": {"cam_belly": [0.0, -4.08, -26.5]},
+ "openings": []
 }

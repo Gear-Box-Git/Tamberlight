@@ -10,7 +10,7 @@ from shipkit.loft import pchip
 from shipkit.mats import BLACK, BRASS, COPPER, DARK, GREEN, GREY, ORANGE, RED, STEEL, WHITE, YELLOW, pal
 
 IVORY, FOREST, TILEGREY, OLIVE = "#E4DDD2", "#1F4A38", "#6B655E", "#7C7F45"
-FOREST_CUT = "paint:#5D8875"                # the game shows a colour cut into the paint darker than it is named; this one comes out as FOREST
+FOREST_CUT = "paint:"+FOREST
 CABINET, WORKTOP, LINEN = pal("#DAD7CF", .45), pal("#4A4845", .3), pal("#CFC7B4", .9)
 BLUE, RUSSET, MEDBLUE = pal("#4C5E7C", .9), pal("#6B3B26", .6), pal("#3F6EA3", .5)
 SHEET, SHADOW, INK, GOLD = pal("#E2DED3", .92), pal("#6E6A62", .8), pal("#2A2927", .5), pal("#B8923A", .5)

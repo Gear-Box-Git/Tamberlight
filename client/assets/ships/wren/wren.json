@@ -40,6 +40,7 @@
   {"part": "lever_1", "group": "lever_1", "kind": "turn", "axis": [1.0, 0.0, 0.0], "amount": -0.87266, "start": 0.0, "end": 1.0, "rest": 0},
   {"part": "lever_2", "group": "lever_2", "kind": "turn", "axis": [1.0, 0.0, 0.0], "amount": -0.87266, "start": 0.0, "end": 1.0, "rest": 0}
  ],
+ "docks": [],
  "engines": [
   {"name": "engine_main_1", "pos": [-0.56, 0.02, 6.3], "fires": [0.0, 0.0, 1.0], "radius": 0.47, "kind": "main", "thrust": 0.5, "bay": null},
   {"name": "engine_main_2", "pos": [0.56, 0.02, 6.3], "fires": [0.0, 0.0, 1.0], "radius": 0.47, "kind": "main", "thrust": 0.5, "bay": null},
@@ -184,5 +185,8 @@
   {"name": "entry", "pos": [3.67, -2.304, -1.375], "group": "door_entry"}
  ],
  "turrets": [],
- "marks": {"cam_belly": [0.0, -1.42, 0.0], "nose": [0.0, -0.49, -7.7]}
+ "marks": {"cam_belly": [0.0, -1.42, 0.0], "nose": [0.0, -0.49, -7.7]},
+ "openings": [
+  {"joins": ["cabin", "cockpit"], "min": [-0.49, -1.0, -2.0], "max": [0.51, 1.04, -2.0]}
+ ]
 }

@@ -68,6 +68,7 @@
   {"part": "bay_engines", "group": "bay_engines", "kind": "slide", "axis": [1.0, 0.0, 0.0], "amount": 0.935, "start": 0.0, "end": 1.0, "rest": 0},
   {"part": "bay_tanks", "group": "bay_tanks", "kind": "slide", "axis": [-1.0, 0.0, 0.0], "amount": 0.935, "start": 0.0, "end": 1.0, "rest": 0}
  ],
+ "docks": [],
  "engines": [
   {"name": "engine_lift_1", "pos": [16.6, -12.6, 73.8], "fires": [0.0, -1.0, 0.0], "radius": 2.8, "kind": "lift", "thrust": 1.0, "bay": "lift"},
   {"name": "engine_lift_3", "pos": [16.6, -12.6, 36.9], "fires": [0.0, -1.0, 0.0], "radius": 2.8, "kind": "lift", "thrust": 1.0, "bay": "lift"},
@@ -684,5 +685,9 @@
   {"name": "boarding", "pos": [0.0, -25.0, -90.0147], "group": "door_boarding"}
  ],
  "turrets": [],
- "marks": {"centre": [0.0, 0.0, 0.0]}
+ "marks": {"centre": [0.0, 0.0, 0.0]},
+ "openings": [
+  {"joins": ["hold", "suit_room"], "min": [2.98, -16.56, -83.58], "max": [4.3, -16.56, -78.58]},
+  {"joins": ["hold", "suit_room"], "min": [4.22, -16.56, -83.58], "max": [4.3, -16.56, -83.38]}
+ ]
 }

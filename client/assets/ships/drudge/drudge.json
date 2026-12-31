@@ -52,6 +52,7 @@
   {"part": "lever_main_3", "group": "lever_main_3", "kind": "turn", "axis": [1.0, 0.0, 0.0], "amount": -0.97738, "start": 0.0, "end": 1.0, "rest": 0},
   {"part": "lever_main_4", "group": "lever_main_4", "kind": "turn", "axis": [1.0, 0.0, 0.0], "amount": -0.97738, "start": 0.0, "end": 1.0, "rest": 0}
  ],
+ "docks": [],
  "engines": [
   {"name": "engine_lift_1", "pos": [5.04, -3.3, 6.66], "fires": [0.0, -1.0, 0.0], "radius": 1.0, "kind": "lift", "thrust": 1.0, "bay": "lift"},
   {"name": "engine_lift_2", "pos": [5.04, -3.3, -6.66], "fires": [0.0, -1.0, 0.0], "radius": 1.0, "kind": "lift", "thrust": 1.0, "bay": "lift"},
@@ -379,5 +380,6 @@
   {"name": "entry_ramp", "pos": [0.0, -7.7, -7.599], "group": "door_ramp"}
  ],
  "turrets": [],
- "marks": {"arm_tip": [0.34, 2.98, -8.6], "arm_shoulder": [-0.34, 2.98, -8.3], "ore_bucket": [0.0, -3.6, 5.2]}
+ "marks": {"arm_tip": [0.34, 2.98, -8.6], "arm_shoulder": [-0.34, 2.98, -8.3], "ore_bucket": [0.0, -3.6, 5.2]},
+ "openings": []
 }
