@@ -50,6 +50,10 @@ static func wear(skeleton: Skeleton3D, bones: Dictionary, maker: String, weight:
 		node.owner = null
 		node.reparent(hold, false)
 		node.transform = skeleton.get_bone_global_rest(bone).affine_inverse() * place(skeleton, bones, part, slot, body)
+		if part == "hose":
+			var swing := HoseSwing.new()
+			hold.add_child(swing)
+			swing.set_up(skeleton, bones, node)
 		out.append(hold)
 	if slot == "helmet":
 		var seal := NeckSeal.make(skeleton, maker)
