@@ -1,0 +1,154 @@
+extends Node3D
+## Puts a person through each motion and saves one sheet per motion: time runs left to right,
+## seen from their right side above and from the front (or behind, or their own eyes) below.
+## The person stays centred, so follow the floor squares (25 cm) to see whether a foot slides.
+
+const Course := preload("res://character/demo/course.gd")
+const STEP := 1.0 / 60.0
+enum { STAND, CROUCH, FALL, CLIMB, SWIM, FLOAT, SEATED }
+
+## name: [seconds before the first picture, seconds between pictures, pictures, second view, motion].
+## Times suit a stride of about a second. `motion(t)` returns the arguments of `set_motion`.
+var motions := {
+	stand = [1.0, 0.5, 4, "front", func(t): return _go(Vector3(0, 0, 1), Vector3.ZERO, t)],
+	look = [0.6, 0.5, 5, "front", func(t):
+		return _go(Vector3(0, 0, 1), Vector3.ZERO, t, STAND, 1.2 * sin(t * 2), 0.7 * cos(t * 2))],
+	turn = [0.5, 0.2, 8, "front", func(t):
+		return [Vector3(0, 0, 1), Basis(Vector3.UP, t * 1.6), Vector3.ZERO, STAND, 0.0, 0.0]],
+	walk_f = [1.5, 0.13, 8, "front", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t)],
+	walk_b = [1.5, 0.13, 8, "front", func(t): return _go(Vector3(0, 0, -4), Vector3(0, 0, 1.1), t)],
+	walk_l = [1.5, 0.13, 8, "front", func(t): return _go(Vector3(3, 0, 2), Vector3(-1.2, 0, 0), t)],
+	walk_r = [1.5, 0.13, 8, "front", func(t): return _go(Vector3(-3, 0, 2), Vector3(1.2, 0, 0), t)],
+	run = [1.2, 0.08, 8, "front", func(t): return _go(Vector3(-1.5, 0, 9), Vector3(0, 0, -4.5), t)],
+	crouch_walk = [1.5, 0.16, 8, "front", func(t): return _go(Vector3(-1.5, 0, 6), Vector3(0, 0, -0.9), t, CROUCH)],
+	jump = [0.4, 0.11, 8, "front", func(t): return _jump(t)],
+	stairs_up = [1.6, 0.16, 8, "front", func(t): return _stairs(t, -1)],
+	stairs_down = [1.6, 0.16, 8, "front", func(t): return _stairs(t, 1)],
+	ramp = [1.6, 0.16, 8, "front", func(t): return _ramp(t)],
+	ladder = [0.8, 0.22, 8, "back", func(t):
+		return [Course.LADDER.bottom + Vector3(0, 0.6 * t, 0.42), Basis.IDENTITY, Vector3(0, 0.6, 0), CLIMB, 0.0, 0.3]],
+	swim = [1.5, 0.25, 8, "front", func(t): return _swim(t, -1.55, Vector3(0, 0, -1.0))],
+	dive = [1.5, 0.25, 8, "front", func(t): return _swim(t, -2.0, Vector3(0, -0.15, -0.9))],
+	float = [1.0, 0.4, 8, "front", func(t):
+		var b := Basis.from_euler(Vector3(0.4 * sin(t), 0.3 * t, 0.3 * t))
+		return [Vector3(-6.5, 1.0, 5.5) + Vector3(0, 0, -0.3 * t), b, Vector3(0, 0, -0.3), FLOAT, 0.2, 0.1]],
+	sit = [1.0, 0.5, 4, "front", func(t): return _go(Course.CHAIR + Vector3(0, 0, -0.4), Vector3.ZERO, t, SEATED, 0.5 * sin(t), 0.0)],
+	carry = [1.5, 0.13, 8, "front", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.2), t)],
+	eyes_down = [1.5, 0.13, 8, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t, STAND, 0.0, -1.2)],
+	eyes_level = [1.5, 0.2, 5, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t, STAND, 0.0, -0.5)],
+	eyes_seat = [1.0, 0.4, 3, "eyes", func(t): return _go(Course.CHAIR + Vector3(0, 0, -0.4), Vector3.ZERO, t, SEATED, 0.0, -0.8)],
+	eyes_carry = [1.5, 0.2, 5, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.2), t, STAND, 0.0, -0.7)],
+	switch_view = [1.0, 0.07, 8, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t, STAND, 0.0, -0.2)],
+}
+
+var rig: Node3D
+var eyes: PersonCamera
+var camera := Camera3D.new()
+var crate: Node3D = Course.crate()
+
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	add_child(Course.new())
+	add_child(camera)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 2.3
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	for motion in motions:
+		if args.size() < 2 or motion in args.slice(1):
+			await _sheet(motion, args[0])
+	crate.free()
+	get_tree().quit()
+
+
+func _sheet(motion: String, out: String) -> void:
+	var m: Array = motions[motion]
+	var second: String = m[3]
+	if rig:
+		rig.free()
+	rig = load("res://character/person.tscn").instantiate()
+	rig.auto_update = false
+	rig.always_animate = true
+	add_child(rig)
+	eyes = rig.get_node("Camera")
+	eyes.set_process(false)
+	eyes.near = 0.04
+	if not rig.set_look("res://assets/character/body_m.glb", "res://assets/character/suit_m.glb", motion.hash() % 2 == 0):
+		get_tree().quit(1)
+		return
+	if m[4].call(0.0)[3] == CLIMB:
+		var l := Course.LADDER
+		rig.set_ladder(l.bottom, l.up, l.out, l.length)
+	if motion.ends_with("carry"):
+		rig.add_child(crate)
+		crate.position = Vector3(0, 1.0, -0.42)
+		# Fingers forward, palms facing in.
+		rig.set_hands(Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(-0.21, 1.0, -0.42)),
+				Transform3D(Basis(Vector3.BACK, -PI / 2), Vector3(0.21, 1.0, -0.42)))
+	var cell := get_window().size
+	var sheet := Image.create(cell.x * m[2], cell.y * 2, false, Image.FORMAT_RGB8)
+	var frame := 0
+	for i in int(m[2]):
+		var until: float = m[0] + m[1] * i
+		while frame * STEP < until:
+			if motion == "switch_view" and i == 1:
+				eyes.third_person = true
+			frame += 1
+			rig.callv("set_motion", m[4].call(frame * STEP))
+			rig.advance(STEP)
+			if second == "eyes":
+				eyes.follow(STEP)
+		for row in 2:
+			_aim("side" if row == 0 else second)
+			await RenderingServer.frame_post_draw
+			var shot := get_viewport().get_texture().get_image()
+			shot.convert(Image.FORMAT_RGB8)
+			sheet.blit_rect(shot, Rect2i(Vector2i.ZERO, cell), Vector2i(cell.x * i, cell.y * row))
+	sheet.save_png(out.path_join(motion + ".png"))
+	print("saved ", motion)
+	if crate.get_parent() == rig:
+		rig.remove_child(crate)
+
+
+func _aim(view: String) -> void:
+	if view == "eyes":
+		eyes.current = true
+		return
+	camera.current = true
+	var middle := rig.position + Vector3(0, 0.95, 0)
+	var from: Vector3 = {side = Vector3(4, 0.5, 0), front = Vector3(-0.8, 0.8, -4), back = Vector3(-0.8, 0.8, 4)}[view]
+	# Close enough to stay clear of the course's walls.
+	camera.look_at_from_position(middle + from, middle)
+	camera.near = 0.05 if view != "side" else 2.6
+
+
+func _go(from: Vector3, vel: Vector3, t: float, stance := STAND, yaw := 0.0, pitch := 0.0) -> Array:
+	return [from + vel * t, Basis.IDENTITY, vel, stance, yaw, pitch]
+
+
+func _jump(t: float) -> Array:
+	var air := t - 0.5
+	var y := maxf(0.0, 3.0 * air - 4.9 * air * air) if air > 0 else 0.0
+	return [Vector3(0, y, 6 - 2.0 * t), Basis.IDENTITY, Vector3(0, 3.0 - 9.8 * air if y > 0 else 0.0, -2.0),
+			FALL if y > 0 else STAND, 0.0, 0.0]
+
+
+## The mover lifts a person a whole step at a time; the rig has to make that look right.
+func _stairs(t: float, way: int) -> Array:
+	var start := -1.2 if way < 0 else -5.6
+	var z := start + 0.75 * way * t
+	var y := Course.RISE * clampi(ceili((-2 - (z - 0.12)) / Course.RUN), 0, Course.STEPS)
+	return [Vector3(1.7, y, z), Basis.IDENTITY if way < 0 else Basis(Vector3.UP, PI), Vector3(0, 0, 0.75 * way), STAND, 0.0, 0.0]
+
+
+func _ramp(t: float) -> Array:
+	var foot := -2 - Course.RUN * Course.STEPS + 3.4
+	var z := foot + 1.0 - 1.1 * t
+	var on := z < foot
+	var rise := Course.TOP / 3.4
+	return [Vector3(3.7, maxf(0, foot - z) * rise, z), Basis.IDENTITY, Vector3(0, 1.1 * rise if on else 0.0, -1.1), STAND, 0.0, 0.0]
+
+
+func _swim(t: float, y: float, vel: Vector3) -> Array:
+	return _go(Vector3(-6.5, y, -3.8), vel, t, SWIM)

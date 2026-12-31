@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://character/person_camera.gd" id="1"]
+
+[node name="Person" type="PersonRig"]
+
+[node name="Camera" type="Camera3D" parent="." node_paths=PackedStringArray("rig")]
+script = ExtResource("1")
+rig = NodePath("..")
