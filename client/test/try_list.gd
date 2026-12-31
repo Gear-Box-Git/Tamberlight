@@ -50,8 +50,8 @@ const ALL: Array[Dictionary] = [
 		"asks": [["empty"], ["ship", "pad/7/0"], ["crates", "ondra_gas", 3], ["money", 50000], ["foot", "vantry/term_jobs_vantry"]],
 		"then": "Open the workshop from the job board, empty the crates into it and cook resin."},
 	{"title": "Building a base", "about": "On Oru's salt flat, with your ship beside you and money to claim land.", "needs": "bases",
-		"asks": [["ship", "wild/salt_flat"], ["money", 1000000], ["empty"], ["crates", "suit_cloth", 3], ["crates", "hull_plate", 3], ["foot", "wild/salt_flat"]],
-		"then": "Open Bases from the menu, look at the ground here and claim it. Then empty your crates into it under Stores, and plan a tent."},
+		"asks": [["ship", "wild/salt_flat"], ["money", 1000000], ["empty"], ["crates", "suit_cloth", 1], ["crates", "hull_plate_tonne", 4], ["crates", "copper_wire", 1], ["foot", "wild/salt_flat"]],
+		"then": "Open Your bases from the menu, look at the ground here and claim it. Have the drones unload your ship, then put up a tent, a wind tower and a store."},
 	{"title": "The Wick drive", "about": "In open space, far enough from Corrin Ring, with a full rack of glass.", "needs": "wick", "asks": [["mend"], ["ship", "flight/far"]],
 		"then": "Plot a crossing, keep the nose on it while the drive warms, and go."},
 	# Stories. The journal in the menu says what to do next, and Y answers someone who is not in front of you.

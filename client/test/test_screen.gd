@@ -85,6 +85,9 @@ func open_page(p: String) -> void:
 
 
 func _try() -> void:
+	var tale := state.tale()
+	if not tale.is_empty():
+		_row("Next step: " + tale["title"], "Takes you to wherever your story goes on.", [["Take me there", _do.bind([["foot", "story"]])]])
 	for row in TryList.ALL:
 		var ready := TryList.ready(row, _has)
 		_row(row["title"], row["about"] if ready else REFUSED, [["Start", _start.bind(row)]] if ready else [])

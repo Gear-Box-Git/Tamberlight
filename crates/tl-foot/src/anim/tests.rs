@@ -1703,3 +1703,49 @@ fn the_folded_slate_lies_along_the_arm_and_clear_of_the_body() {
     }
     faults.done();
 }
+
+/// How far a runner's elbows go into a box on the back, `half` wide to each side, and the worst jump between frames.
+fn elbow_in_pack(rig: &Rig, told: f32, half: f32) -> (f32, f64) {
+    let mut a = Animator::new(rig.clone());
+    a.set_pack(told);
+    let path = walking(5.5, 0.0, Stance::Stand);
+    let frames: Vec<Frame> = (0..(4.0 / DT) as usize)
+        .map(|i| {
+            let input = path(i as f64 * DT);
+            let pose = a.update(&input, &floor, DT as f32);
+            Frame { pose, input }
+        })
+        .collect();
+    let chest = Bone::Spine3;
+    let deep = frames[110..]
+        .iter()
+        .flat_map(|f| {
+            [Bone::LowerArmL, Bone::LowerArmR]
+                .map(|b| f.turn(chest).inverse() * (f.at(b) - f.at(chest)))
+        })
+        // Packs begin 9 cm behind the joint, and a sleeve is 5 cm thick from bone to cloth.
+        .map(|p| (half + 0.05 - p.x.abs()).min(p.z + 0.05 - 0.09))
+        .fold(f32::MIN, f32::max);
+    (deep, worst_pop(&frames[110..]).0)
+}
+
+#[test]
+fn a_runners_elbows_go_round_a_wide_pack() {
+    let mut faults = Faults::default();
+    for (name, rig) in rigs() {
+        let (before, pop) = elbow_in_pack(&rig, 0.0, 0.25);
+        let (deep, wide_pop) = elbow_in_pack(&rig, 0.25, 0.25);
+        println!("{name}: {before:.3} m in, now {deep:.3}; {pop:.4} {wide_pop:.4}");
+        faults.check(deep < 0.015, || {
+            format!("{name}: an elbow is {deep:.3} m in a wide pack")
+        });
+        faults.check(
+            elbow_in_pack(&rig, 0.12, 0.12) == elbow_in_pack(&rig, 0.0, 0.12),
+            || format!("{name}: a narrow pack changes the run"),
+        );
+        faults.check(wide_pop < pop * 1.2, || {
+            format!("{name}: jerky, {wide_pop:.4} m against {pop:.4}")
+        });
+    }
+    faults.done();
+}

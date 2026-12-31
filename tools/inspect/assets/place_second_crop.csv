@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/second_crop.glb,35190,6,2,0,1,no,,,,
+whole place,places/second_crop.glb,35190,6,2,0,1,yes,/mnt/project-files/checks/review/rooms_crop_puncture_stackhouse_tall.jpg,"closed rooms from two spots each, two ways",,
 door_bedroom,places/second_crop.glb,132,0,0,0,0,no,,,,
 door_glass_1,places/second_crop.glb,284,0,0,0,0,no,,,,
 door_glass_2,places/second_crop.glb,284,0,0,0,0,no,,,,

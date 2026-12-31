@@ -835,6 +835,11 @@ impl Game {
                     self.signals().event().emit(&to_dict(&now));
                 }
             }
+            ToClient::Event(GameEvent::Local(news)) => {
+                if let Some(now) = self.tales.hear_local(news) {
+                    self.signals().event().emit(&to_dict(&now));
+                }
+            }
             ToClient::Event(e) => {
                 self.jobs.hear(&e);
                 self.nav.hear(&e);
