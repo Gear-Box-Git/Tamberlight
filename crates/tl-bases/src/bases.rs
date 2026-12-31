@@ -284,6 +284,7 @@ impl Bases {
         while self.pass(l, crafts, ctx, id)? {}
         self.act(l, crafts, ctx.tx, |s, l, c| {
             let mut b = s.bases.get(&id).ok_or(BaseError::Unknown)?.clone();
+            c.news.extend(b.catch_up(&s.rules, ctx.weather, ctx.now).into_iter().map(|n| (id, n)));
             if leave.is_some_and(|(by, need)| !may(&b, by, need)) {
                 return Err(BaseError::NotAllowed.into());
             }
@@ -293,12 +294,26 @@ impl Bases {
         })
     }
 
+    /// Whether [`Bases::pass`] has anything to do at a base.
+    pub fn behind(&self, b: &Base, weather: &dyn Weather, now: i64) -> bool {
+        now >= b.at + STEP || b.finished(&self.rules, weather, now)
+    }
+
     /// Lets up to a day pass at one base. True while there is more to do. A base left alone for a
     /// month takes thirty calls, so the server can spread them out.
     pub fn pass<S: Storage>(&mut self, l: &mut Ledger<S>, crafts: &mut Crafts, ctx: Ctx, id: u64) -> Result<bool, Fault> {
         self.ready(l)?;
         let Some(b) = self.bases.get(&id) else { return Err(BaseError::Unknown.into()) };
         if ctx.now < b.at + STEP {
+            if b.finished(&self.rules, ctx.weather, ctx.now) {
+                let tx = TxId(derive_id("base.built", &[id.into(), b.at as u128, b.worked as u128, b.queue[0].module.into(), b.queue[0].level.into()]));
+                self.act(l, crafts, tx, |s, _, c| {
+                    let mut b = s.bases[&id].clone();
+                    c.news.extend(b.catch_up(&s.rules, ctx.weather, ctx.now).into_iter().map(|n| (id, n)));
+                    c.bases.insert(id, Some(b));
+                    Ok(())
+                })?;
+            }
             return Ok(false);
         }
         let tx = TxId(derive_id("base.pass", &[id.into(), b.at as u128]));
@@ -337,7 +352,7 @@ impl Bases {
             c.bases.insert(id, Some(b));
             Ok(())
         })?;
-        Ok(self.bases.get(&id).is_some_and(|b| b.at > was && ctx.now >= b.at + STEP))
+        Ok(self.bases.get(&id).is_some_and(|b| b.at > was && self.behind(b, ctx.weather, ctx.now)))
     }
 
     /// Clears bases whose rent ran out long ago. `ctx.tx` is not used: each base has its own.
@@ -510,11 +525,16 @@ impl Bases {
         })
     }
 
+    /// Whether a cell is anywhere a base could ever reach, so that sums with it cannot overflow.
+    pub fn sane(&self, at: Cell) -> bool {
+        let reach = 100 * self.rules.base.plot_cells;
+        [at.x, at.z].iter().all(|v| (-reach..=reach).contains(v))
+    }
+
     /// Whether a module could stand there. The interface colours its outline with this.
     pub fn fits(&self, b: &Base, survey: &Survey, kind: &str, at: Cell, turn: u8) -> Result<(), BaseError> {
         let spec = self.rules.modules.get(kind).ok_or(BaseError::Unknown)?;
-        let reach = 100 * self.rules.base.plot_cells;
-        if turn > 3 || at.x.abs() > reach || at.z.abs() > reach {
+        if turn > 3 || !self.sane(at) {
             return Err(BaseError::OffPlot);
         }
         if b.modules.values().filter(|m| m.kind == kind).count() >= spec.most {
@@ -605,6 +625,7 @@ impl Bases {
         // Worked out here, because saving it needs `crafts` for itself.
         let mut c = Change::default();
         let mut b = self.bases.get(&id).ok_or(BaseError::Unknown)?.clone();
+        c.news.extend(b.catch_up(&self.rules, ctx.weather, ctx.now).into_iter().map(|n| (id, n)));
         if !may(&b, by, Need::Build) {
             return Err(BaseError::NotAllowed.into());
         }

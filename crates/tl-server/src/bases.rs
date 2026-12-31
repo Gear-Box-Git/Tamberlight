@@ -6,7 +6,7 @@ use crate::{
 };
 use glam::DVec3;
 use std::collections::{BTreeMap, BTreeSet};
-use tl_bases::{Base, BaseError, Bases, By, Cell, Fault, Need, News, Owner, Role, Rules, Sky, Spot, Survey, Trouble, Weather, STEP};
+use tl_bases::{Base, BaseError, Bases, By, Cell, Fault, Need, News, Owner, Role, Rules, Sky, Spot, Survey, Trouble, Weather};
 use tl_core::{make::*, msg::{EntityKind, Refusal}, AccountId, EntityId, FrameId, ItemId, Pose, TxId};
 use tl_jobs::{Ctx, ItemKind, JobError, Jobs, Notice};
 use tl_ledger::{derive_id, Asset, Holder, Ledger, Outcome, Place, RecordChange, Storage};
@@ -272,7 +272,8 @@ impl Making {
         let Some(h) = &mut self.homes else { return Ok(()) };
         h.bases.ready(jobs.ledger_mut()).map_err(why)?;
         self.crafts.ready(jobs.ledger_mut()).map_err(bad_craft)?;
-        let behind = |(_, b): &(u64, &Base)| at.now >= b.at + STEP;
+        let here = Here { survey: survey(at.world), ahead: at.ahead };
+        let behind = |(_, b): &(u64, &Base)| h.bases.behind(b, &here, at.now);
         let mut due: Vec<u64> = h.bases.bases().filter(behind).map(|(id, _)| id).collect();
         due.sort_unstable_by_key(|id| (*id <= h.last, *id));
         let mut result = Ok(());
@@ -406,6 +407,9 @@ impl Making {
             A::Place { module, x, z, turn } => {
                 let b = h.bases.base(id).ok_or(Refusal::Gone)?;
                 let here = pose(b).ok_or(Refusal::Invalid)?;
+                if !h.bases.sane(Cell { x, z }) {
+                    return Err(Refusal::NoSpace.into());
+                }
                 let new = ModuleLook { id: 0, kind: module.clone(), x, z, turn, level: 1, running: false, health: 10 };
                 if land.heavy_things(&here).into_iter().any(|(at, r)| base::in_the_way(&new, at, r)) {
                     return Err(Refusal::NoSpace.into());
@@ -530,10 +534,8 @@ impl Making {
             running: m.running,
             health: (m.strength(r) * 10).clamp(0, 1000) as u16,
         };
-        let queue = b.queue.iter().map(|q| {
-            let minutes = b.modules.get(&q.module).map_or(q.minutes_left, |m| m.spec(r).levels[usize::from(q.level) - 1].minutes);
-            BuildView { module: q.module, level: q.level, left: q.minutes_left, minutes }
-        });
+        let waits = b.waits(r, &here, at.now);
+        let queue = b.queue.iter().zip(waits).map(|(q, (left, minutes))| BuildView { module: q.module, level: q.level, left, minutes });
         let store = h.bases.holder(id).ok_or(Refusal::Gone)?;
         let yard = h.bases.yard(id).ok_or(Refusal::Gone)?;
         let mut things: Vec<ItemId> = jobs.ledger().items_at(&store.place).collect();

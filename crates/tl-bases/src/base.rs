@@ -127,6 +127,9 @@ pub struct Base {
     pub paid: i64,
     /// Everything up to this minute has happened.
     pub at: i64,
+    /// Minutes since `at` that the drones have already put into the first thing in the queue.
+    #[serde(default)]
+    pub worked: i64,
     /// Watt minutes in the batteries.
     pub charge: i64,
     /// Goods too little to be a whole kilogram yet, in grams.
@@ -214,6 +217,7 @@ impl Base {
             guests: BTreeMap::new(),
             modules: BTreeMap::new(),
             queue: Vec::new(),
+            worked: 0,
             next: 1,
             claimed: now,
             paid: now + free_days * DAY,
@@ -326,6 +330,7 @@ impl Base {
                 self.run(rules, under, air, &mut have, dug, &mut seen);
                 self.wear(rules, air, &mut tally);
                 self.drones(rules, air, &mut have, &mut seen, &mut tally);
+                self.worked = 0;
                 if self.at / DAY != (self.at + STEP) / DAY {
                     self.midnight(rules, under, &mut have, secret, watched, &mut tally);
                 }
@@ -463,29 +468,96 @@ impl Base {
         }
     }
 
+    /// How many drones are at work here. There is always one.
+    pub fn drones_out(&self, rules: &Rules) -> i64 {
+        1 + self.built(rules).filter(|(_, m, _)| m.running).map(|(_, _, l)| i64::from(l.drones)).max().unwrap_or(0)
+    }
+
+    /// The module in the worst state, and how strong it still is.
+    fn worst(&self, rules: &Rules) -> Option<(i64, u32)> {
+        self.modules.iter().filter(|(_, m)| m.level > 0).map(|(id, m)| (m.strength(rules), *id)).min()
+    }
+
+    /// Whether something is so near breaking that the drones mend it before they build.
+    fn urgent(&self, rules: &Rules) -> bool {
+        self.worst(rules).is_some_and(|(s, _)| s < rules.base.broken * 2)
+    }
+
+    /// Work done on the queue since it was last written down: the whole base moves on in steps of
+    /// [`STEP`], but nobody should wait ten minutes for a five minute tent.
+    fn unsaid(&self, rules: &Rules, sky: &dyn Weather, now: i64) -> i64 {
+        let since = (now - self.at).min(STEP) - self.worked;
+        let idle = self.queue.is_empty() || since <= 0 || self.dormant(self.at) || self.urgent(rules);
+        if idle || sky.sky(&self.spot, self.at).storm > DRONE_STORM { 0 } else { since }
+    }
+
+    /// Whether the first thing in the queue is finished by now.
+    pub fn finished(&self, rules: &Rules, sky: &dyn Weather, now: i64) -> bool {
+        // The weather is asked last, as this is looked at for every base every second.
+        let most = (now - self.at).min(STEP) * self.drones_out(rules);
+        self.queue.first().is_some_and(|b| b.minutes_left <= most) && self.queue[0].minutes_left <= self.unsaid(rules, sky, now) * self.drones_out(rules)
+    }
+
+    /// Writes down what the drones have built since the last step. Done before anything here is changed.
+    pub fn catch_up(&mut self, rules: &Rules, sky: &dyn Weather, now: i64) -> Vec<News> {
+        let mut news = Vec::new();
+        let since = self.unsaid(rules, sky, now);
+        if since > 0 {
+            self.build(rules, since * self.drones_out(rules), &mut news);
+            self.worked += since;
+        }
+        if self.queue.is_empty() {
+            // Drones with nothing to do get no head start on what is ordered next.
+            self.worked = (now - self.at).clamp(0, STEP);
+        }
+        news
+    }
+
+    /// Minutes until each thing in the queue is done once the drones get to it, and how long it takes in all.
+    pub fn waits(&self, rules: &Rules, sky: &dyn Weather, now: i64) -> Vec<(i64, i64)> {
+        let drones = self.drones_out(rules);
+        let mut done = self.unsaid(rules, sky, now) * drones;
+        let up = |minutes: i64| (minutes + drones - 1) / drones;
+        let wait = |b: &Build| {
+            let left = (b.minutes_left - done).max(0);
+            done -= b.minutes_left - left;
+            let all = self.modules.get(&b.module).map_or(b.minutes_left, |m| m.spec(rules).levels[usize::from(b.level) - 1].minutes);
+            (up(left), up(all))
+        };
+        self.queue.iter().map(wait).collect()
+    }
+
+    /// Puts so many minutes of one drone's work into the queue, the first thing first.
+    fn build(&mut self, rules: &Rules, mut minutes: i64, news: &mut Vec<News>) {
+        while minutes > 0 && !self.queue.is_empty() {
+            let b = &mut self.queue[0];
+            b.begun = true;
+            let spent = minutes.min(b.minutes_left);
+            b.minutes_left -= spent;
+            minutes -= spent;
+            if b.minutes_left > 0 {
+                return;
+            }
+            let b = self.queue.remove(0);
+            if let Some(m) = self.modules.get_mut(&b.module) {
+                let missing = m.full(rules) - m.hp;
+                m.level = b.level;
+                // New work is sound; old damage stays until it is mended.
+                m.hp = m.full(rules) - missing;
+                news.push(News::Built { module: b.module, level: b.level });
+            }
+        }
+    }
+
     /// Drones mend what is broken, then build, then mend the rest.
     fn drones(&mut self, rules: &Rules, air: Sky, have: &mut BTreeMap<String, i64>, seen: &mut BTreeSet<TroubleKey>, tally: &mut Tally) {
         if air.storm > DRONE_STORM {
             return;
         }
-        let drones = 1 + self.built(rules).filter(|(_, m, _)| m.running).map(|(_, _, l)| l.drones).max().unwrap_or(0);
-        for _ in 0..drones {
-            let worst = self.modules.iter().filter(|(_, m)| m.level > 0).map(|(id, m)| (m.strength(rules), *id)).min();
-            let urgent = worst.is_some_and(|(s, _)| s < rules.base.broken * 2);
-            if !urgent && !self.queue.is_empty() {
-                let b = &mut self.queue[0];
-                b.begun = true;
-                b.minutes_left -= STEP;
-                if b.minutes_left <= 0 {
-                    let b = self.queue.remove(0);
-                    if let Some(m) = self.modules.get_mut(&b.module) {
-                        let missing = m.full(rules) - m.hp;
-                        m.level = b.level;
-                        // New work is sound; old damage stays until it is mended.
-                        m.hp = m.full(rules) - missing;
-                        tally.news.push(News::Built { module: b.module, level: b.level });
-                    }
-                }
+        for _ in 0..self.drones_out(rules) {
+            let worst = self.worst(rules);
+            if !self.urgent(rules) && !self.queue.is_empty() {
+                self.build(rules, STEP - self.worked, &mut tally.news);
             } else if let Some((_, id)) = worst.filter(|(s, _)| *s < 95) {
                 let grams = rules.base.mend * rules.base.mend_plate * STEP / 60;
                 let plate = have.entry(PLATE.into()).or_default();
