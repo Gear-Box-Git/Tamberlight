@@ -12,6 +12,7 @@ use crate::{
     hear::Gunfire,
     sight::{self, Kind, Sight},
     stations::Station,
+    residents::Residents,
     tales::{self, Tales},
     wicks::{Wicks, KIND_WICK},
     work::{Hold, Work},
@@ -174,6 +175,7 @@ pub struct Game<S> {
     pub social: Option<tl_social::Rules>,
     /// The written stories. `None` unless switched on.
     tales: Option<Tales>,
+    residents: Option<Residents>,
     /// The repository's `data` folder, for features that read it when they are switched on.
     pub data: Option<std::path::PathBuf>,
     sight: Sight,
@@ -356,6 +358,9 @@ fn around<'a>(world: &'a World, doors: &'a AllDoors, ships: &'a BTreeMap<EntityI
     Around { world, doors, ships, crates: work.solid().chain(foam).collect(), tick }
 }
 
+/// Ships that hit something, and how fast, m/s.
+type Knocks = Vec<(EntityId, f64)>;
+
 /// The game as trade needs to see it.
 struct Streets<'a> {
     near: Near<'a>,
@@ -507,14 +512,24 @@ fn look_from(sight: &Sight, me: &Person) -> (Vec<EntityId>, f64) {
     (seen, detail)
 }
 
+/// How many make it worth sharing work between processors.
+const WORTH_IT: usize = 32;
+
 /// The same work for each of many, shared between processors once there are enough to be worth it.
 /// Answers come in the same order either way.
 pub(crate) fn side_by_side<T: Sync, R: Send>(all: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
-    const WORTH_IT: usize = 32;
     if all.len() < WORTH_IT {
         return all.iter().map(work).collect();
     }
     all.par_iter().with_min_len(8).map(&work).collect()
+}
+
+/// [`side_by_side`] for work that changes what it is given.
+fn each_side_by_side<T: Send, R: Send>(all: Vec<T>, work: impl Fn(T) -> R + Sync + Send) -> Vec<R> {
+    if all.len() < WORTH_IT {
+        return all.into_iter().map(work).collect();
+    }
+    all.into_par_iter().with_min_len(8).map(work).collect()
 }
 
 impl<S: Storage> Game<S> {
@@ -563,6 +578,7 @@ impl<S: Storage> Game<S> {
             out: Vec::new(),
             combat: None,
             tales: None,
+            residents: None,
             data: None,
             hired: Default::default(),
             previews: Vec::new(),
@@ -632,6 +648,7 @@ impl<S: Storage> Game<S> {
             Preview::Stories => {
                 let data = self.data.as_ref().ok_or("the stories are missing")?;
                 self.tales = Some(Tales::open(&mut self.jobs, data, &self.world)?);
+                self.residents = Some(Residents::open(&mut self.jobs, data, self.now)?);
             }
         }
         self.previews.push(preview.name().into());
@@ -1129,6 +1146,9 @@ impl<S: Storage> Game<S> {
         if let Some(t) = &mut self.tales {
             t.joined(who);
         }
+        if let Some(r) = &mut self.residents {
+            r.left(who);
+        }
         self.pass_on_stories();
         self.tell_who_is_here(who, if was_here { Coming::Again } else { Coming::Joined });
         Ok(you)
@@ -1239,6 +1259,9 @@ impl<S: Storage> Game<S> {
         if let Some(t) = &mut self.tales {
             t.left(who);
         }
+        if let Some(r) = &mut self.residents {
+            r.left(who);
+        }
     }
 
     /// They chose to go, so their place is free for a friend after a few seconds.
@@ -1250,6 +1273,9 @@ impl<S: Storage> Game<S> {
         self.with_circles(|c, _, _| c.left(who));
         if let Some(t) = &mut self.tales {
             t.left(who);
+        }
+        if let Some(r) = &mut self.residents {
+            r.left(who);
         }
     }
 
@@ -1322,6 +1348,7 @@ impl<S: Storage> Game<S> {
             Action::Make(ask) => self.make(who, ctx, ask),
             Action::Social(ask) => self.social(who, tx, ask),
             Action::Story(ask) => self.story(who, ctx, ask),
+            Action::Greet(whom) => self.greet(who, whom),
             Action::Say { channel, text } => self.say(who, channel, text.trim()),
             Action::Combat(bytes) => self.combat_ask(who, tx, &bytes),
             Action::Interact { target, point } if self.is_combat_panel(target, &point) => self.use_panel(who, target, &point),
@@ -2201,25 +2228,7 @@ impl<S: Storage> Game<S> {
                 _ => {}
             }
         }
-        let (mut knocks, mut news) = (Vec::new(), Vec::new());
-        for (id, s) in &mut self.ships {
-            if !flown.contains(id) {
-                s.levers = coasting(&s.levers);
-            }
-            if let Some(c) = &self.combat {
-                c.before_flight(*id, &mut s.state);
-            }
-            let (vel, hull) = (s.state.vel.linear, s.state.hull);
-            let spec = &self.specs[&s.model];
-            match self.wicks.as_mut().and_then(|w| w.step(*id, &mut s.state, &s.levers, spec, &self.world, &self.doors, tick)) {
-                Some(event) => news.extend(event.map(|e| (*id, e))),
-                None => step_ship(&mut s.state, &s.levers, spec, &self.world, &self.doors, tick),
-            }
-            // Landings are felt on touching down.
-            if s.state.hull < hull && !s.state.on_ground() {
-                knocks.push((*id, vel.distance(s.state.vel.linear)));
-            }
-        }
+        let (mut knocks, news) = self.fly_ships(&flown);
         knocks.extend(self.part_ships());
         if let Some(c) = &mut self.combat {
             for (id, s) in &mut self.ships {
@@ -2317,6 +2326,40 @@ impl<S: Storage> Game<S> {
         }
     }
 
+    /// Moves every ship for a tick. Gives which touched something and how hard, and what drives did.
+    fn fly_ships(&mut self, flown: &HashSet<EntityId>) -> (Knocks, Vec<(EntityId, wick::Event)>) {
+        let tick = self.tick;
+        let mut drives = self.wicks.iter_mut().flat_map(|w| w.drives()).peekable();
+        let ships: Vec<_> = self.ships.iter_mut().map(|(id, s)| {
+            while drives.next_if(|d| d.0 < *id).is_some() {}
+            (*id, s, drives.next_if(|d| d.0 == *id).map(|d| d.1))
+        }).collect();
+        let (combat, specs, world, doors) = (&self.combat, &self.specs, &self.world, &self.doors);
+        let felt = each_side_by_side(ships, |(id, s, drive)| {
+            if !flown.contains(&id) {
+                s.levers = coasting(&s.levers);
+            }
+            if let Some(c) = combat {
+                c.before_flight(id, &mut s.state);
+            }
+            let (vel, hull) = (s.state.vel.linear, s.state.hull);
+            let spec = &specs[&s.model];
+            let event = match drive {
+                Some(d) => d.step(&mut s.state, &s.levers, spec, world, doors, tick),
+                None => {
+                    step_ship(&mut s.state, &s.levers, spec, world, doors, tick);
+                    None
+                }
+            };
+            // Landings are felt on touching down.
+            let knock = (s.state.hull < hull && !s.state.on_ground()).then(|| vel.distance(s.state.vel.linear));
+            (id, knock, event)
+        });
+        let knocks = felt.iter().filter_map(|(id, knock, _)| Some((*id, (*knock)?))).collect();
+        let news = felt.into_iter().filter_map(|(id, _, event)| Some((id, event?))).collect();
+        (knocks, news)
+    }
+
     /// Keeps ships out of each other. Gives those it hurt, and how hard they were thrown.
     fn part_ships(&mut self) -> Vec<(EntityId, f64)> {
         let mut knocks = Vec::new();
@@ -2375,6 +2418,7 @@ impl<S: Storage> Game<S> {
             }
         }
         self.tell_stories(&workers);
+        self.live_here();
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
         let Some(mining) = self.mining.as_mut() else { return };
         let news = mining.step(&mut self.jobs, &mut self.work, &near, &workers, self.tick.0, self.now, 1.0 / SECOND as f64);
@@ -2446,6 +2490,38 @@ impl<S: Storage> Game<S> {
         for (to, news) in self.tales.iter_mut().flat_map(Tales::take_out).collect::<Vec<_>>() {
             self.send(to, ToClient::Event(GameEvent::Story(news)));
         }
+    }
+
+    /// The residents' lives go on, and players hear who is about.
+    fn live_here(&mut self) {
+        let Some(residents) = self.residents.as_mut() else { return };
+        let ships = &self.ships;
+        let outside = |p: &Person| match p.foot.frame {
+            FrameId::Interior(ship) => Some(p.pose().out_of(&ships.get(&ship)?.state.pose)),
+            _ => Some(p.pose()),
+        };
+        let players = self.people.iter().filter(|(_, p)| p.gone.is_none()).filter_map(|(who, p)| Some((*who, outside(p)?)));
+        residents.step(&self.world, self.tick, self.now, self.deals.as_ref().map(Deals::market), players);
+        self.pass_on_residents();
+    }
+
+    fn pass_on_residents(&mut self) {
+        for (to, news) in self.residents.iter_mut().flat_map(Residents::take_out).collect::<Vec<_>>() {
+            self.send(to, ToClient::Event(GameEvent::Local(news)));
+        }
+    }
+
+    fn greet(&mut self, who: AccountId, whom: u32) -> Result<(), Refusal> {
+        let v = self.visitor(who, &[]).ok_or(Refusal::Gone)?;
+        let residents = self.residents.as_mut().ok_or(Refusal::Invalid)?;
+        residents.greet(&self.world, self.tick, &v, whom)?;
+        self.pass_on_residents();
+        Ok(())
+    }
+
+    /// The simulated residents, if they are on.
+    pub fn residents(&self) -> Option<&Residents> {
+        self.residents.as_ref()
     }
 
     fn story(&mut self, who: AccountId, ctx: Ctx, ask: StoryAsk) -> Result<(), Refusal> {
@@ -2681,6 +2757,7 @@ impl<S: Storage> Game<S> {
         records.extend(self.combat_records());
         records.extend(self.wicks.iter().flat_map(Wicks::records));
         records.extend(self.tales.iter_mut().flat_map(Tales::records));
+        records.extend(self.residents.as_mut().and_then(Residents::records));
         let now = self.now;
         records.extend(self.making.iter_mut().flat_map(|m| m.records(now)));
         records.push(RecordChange::put(KIND_WORLD, KEY_TICK, serde_json::to_vec(&self.tick.0).expect("a number")));

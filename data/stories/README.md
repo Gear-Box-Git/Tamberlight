@@ -1,6 +1,6 @@
 # Stories, characters and residents
 
-Track O. Step 7 work, running ahead. Played in the running game with `--preview stories`, which brings the outposts with it. The simulated residents are not used yet.
+Track O. Step 7 work, running ahead. Played in the running game with `--preview stories`, which brings the outposts with it. The simulated residents come with them.
 
 | File | Holds |
 |---|---|
@@ -9,6 +9,7 @@ Track O. Step 7 work, running ahead. Played in the running game with `--preview 
 | `data/characters/*.ron` | 43 named characters |
 | `data/characters/setting/places.ron` | Places, spots, jobs and how many residents live where |
 | `data/characters/setting/residents.ron` | Needs, moods, names and small talk |
+| `data/characters/setting/spots.ron` | Where residents stand in the built world. `cargo run --release -p tl-residents --example spots` finds new ones |
 
 ## The six stories
 
@@ -41,7 +42,7 @@ They can be played in any order. Each has three endings. The minutes on each bea
 
 `crates/tl-server/src/tales.rs` runs the stories and `crates/tl-client/src/tales.rs` shows them. A story starts by talking to the person of its first beat. A player follows one story at a time and the others wait. Every beat, choice and payment is saved as it happens, in one commit. The test mode starts any story at any chapter with `Game::play_story`.
 
-Not used yet: `Population`, the 5,000 simulated residents.
+The 5,000 simulated residents (`crates/tl-server/src/residents.rs`) go about by the clock, and a few of those who are near a player are seen. `data/characters/setting/spots.ron` says where they can stand. A test holds each spot 1.5 m from every spot of a story and 2 m from crates to be fetched, so if you put something on one, move or delete the resident's spot.
 
 ## Where it happens: `stage/<story>.ron`
 

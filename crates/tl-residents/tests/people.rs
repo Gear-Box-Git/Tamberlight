@@ -260,6 +260,9 @@ fn cost() {
     let found: usize = (0..1000).map(|m| town.near(setting, "vantry", Some("ice_bar"), m, 9999).count()).sum();
     println!("one full search of 5,000 people: {:?} ({found} found in all)", clock.elapsed() / 1000);
     let clock = std::time::Instant::now();
+    let up: usize = (0..1000).map(|m| tl_residents::crowd::Awake::at(&town, setting, m).count("vantry/ice_bar")).sum();
+    println!("who is up at every spot, once a minute: {:?} ({up} at the bar in all)", clock.elapsed() / 1000);
+    let clock = std::time::Instant::now();
     (0..100).for_each(|d| drop(town.day(setting, d, &Supply::default())));
     println!("one simulated day: {:?}", clock.elapsed() / 100);
 }

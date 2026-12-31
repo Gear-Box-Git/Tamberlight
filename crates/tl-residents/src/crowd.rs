@@ -1,0 +1,152 @@
+//! Which residents are seen, and where they stand. A few spots at each address have been picked in the
+//! built world (`data/characters/setting/spots.ron`), clear of walls and of the named characters. Whoever is
+//! at that address by the clock and awake can stand on one. Nothing here is saved.
+
+use crate::{mix, residents::Resident, stage::{Act, Near, Spot}, Population, Setting, Stages};
+use glam::DVec3;
+use serde::Deserialize;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// A place for one resident to stand.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stand {
+    /// "place/spot", as in `places.ron`.
+    pub address: String,
+    pub spot: Spot,
+}
+
+/// One person seen stands for this many who are there.
+const EACH: usize = 6;
+
+/// `spots.ron`, in the order that both server and client number them.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(transparent)]
+pub(crate) struct Listed(BTreeMap<String, Vec<Spot>>);
+
+impl Listed {
+    pub fn into_stands(self) -> Vec<Stand> {
+        self.0.into_iter().flat_map(|(address, all)| all.into_iter().map(move |spot| Stand { address: address.clone(), spot })).collect()
+    }
+}
+
+/// Who is awake at each address.
+#[derive(Clone, Debug, Default)]
+pub struct Awake(BTreeMap<String, Vec<u32>>);
+
+impl Awake {
+    /// Goes through everybody, so once a minute is plenty.
+    pub fn at(population: &Population, setting: &Setting, minute: u64) -> Self {
+        let mut all: BTreeMap<String, Vec<u32>> = setting.stands.iter().map(|s| (s.address.clone(), Vec::new())).collect();
+        for (r, address) in population.awake(setting, minute) {
+            if let Some(v) = all.get_mut(&address) {
+                v.push(r.id);
+            }
+        }
+        Self(all)
+    }
+
+    pub fn count(&self, address: &str) -> usize {
+        self.0.get(address).map_or(0, Vec::len)
+    }
+}
+
+/// The residents standing in one building, by the number of their spot. Where several are built alike, such
+/// as Corrin's hangars, each has its share of the people.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Crowd(BTreeMap<u16, u32>);
+
+impl Crowd {
+    pub fn iter(&self) -> impl Iterator<Item = (u16, u32)> + '_ {
+        self.0.iter().map(|(s, r)| (*s, *r))
+    }
+
+    pub fn spot_of(&self, resident: u32) -> Option<u16> {
+        self.iter().find(|(_, r)| *r == resident).map(|(s, _)| s)
+    }
+
+    /// Lets those go who have left, and fills their places. Whoever is still there stays where they are.
+    /// `spots` are those of this building, which is number `which` of `of` built alike.
+    pub fn refresh(&mut self, setting: &Setting, awake: &Awake, spots: &[u16], which: u32, of: u32) {
+        let mut wanted: BTreeMap<&str, Vec<u16>> = BTreeMap::new();
+        for s in spots {
+            wanted.entry(&setting.stands[usize::from(*s)].address).or_default().push(*s);
+        }
+        for (address, spots) in wanted {
+            let mine = |r: &u32| r % of == which;
+            let there: BTreeSet<u32> = awake.0.get(address).into_iter().flatten().copied().filter(mine).collect();
+            for s in &spots {
+                if self.0.get(s).is_some_and(|r| !there.contains(r)) {
+                    self.0.remove(s);
+                }
+            }
+            let seen: Vec<u32> = spots.iter().filter_map(|s| self.0.get(s).copied()).collect();
+            let most = there.len().div_ceil(EACH).min(spots.len());
+            let mut next: Vec<u32> = there.into_iter().filter(|r| !seen.contains(r)).collect();
+            next.sort_by_key(|r| mix(u64::from(*r)));
+            let free: Vec<u16> = spots.iter().copied().filter(|s| !self.0.contains_key(s)).collect();
+            let coming = most.saturating_sub(seen.len());
+            self.0.extend(free.into_iter().zip(next).take(coming));
+        }
+    }
+}
+
+/// What somebody looks like: `body` and `wear` as in `data/stories/stage/people.ron`, and the colour of
+/// their clothes. Both ends work it out from their number and name.
+pub fn looks(setting: &Setting, resident: u32, name: &str) -> (&'static str, &'static str, &'static str) {
+    const DYES: [&str; 12] = ["#8FA6B8", "#C9CDD0", "#5E6B72", "#A9B7A4", "#6B5442", "#D8A24A", "#5B5148", "#7A5C6E", "#9C6B4F", "#4F6A5B", "#B7A98F", "#5A6A8C"];
+    let first = name.split(' ').next().unwrap_or_default();
+    let woman = setting.rules.women.iter().any(|w| w == first);
+    let roll = mix(u64::from(resident) ^ 0x6c6f_6f6b) as usize;
+    let body = match (woman, roll % 2) {
+        (true, 0) => "f",
+        (true, _) => "f2",
+        (false, 0) => "m",
+        (false, _) => "m2",
+    };
+    let wear = if (roll >> 8).is_multiple_of(4) { "dray" } else { "work" };
+    (body, wear, DYES[(roll >> 16) % DYES.len()])
+}
+
+impl Population {
+    pub fn get(&self, id: u32) -> Option<&Resident> {
+        self.people().get(id as usize)
+    }
+}
+
+/// Room a person needs, metres.
+const WIDE: f64 = 0.35;
+const TALL: f64 = 1.85;
+/// Nobody else stands this near a named character, or anything a story puts there.
+const APART: f64 = 1.5;
+/// Nor this near crates to be fetched, or where they go.
+const LOADING: f64 = 2.0;
+
+/// The floor under `at`, in the place's own axes, if someone fits there: level all round, clear of
+/// everything solid with doors open or shut, and not in the way of anything to use.
+pub fn room_at(place: &tl_sim::place::Place, at: DVec3) -> Option<DVec3> {
+    let near: Vec<_> = place.colliders.iter().filter(|b| b.at.distance(at) < b.half.length() + TALL + 1.0).collect();
+    let floor = |x: f64, z: f64| near.iter().filter_map(|b| b.top(x, z)).filter(|y| (y - at.y).abs() < 0.35).fold(None, |a: Option<f64>, y| Some(a.map_or(y, |a| a.max(y))));
+    let y = floor(at.x, at.z)?;
+    let feet = DVec3::new(at.x, y, at.z);
+    let level = (0..8).map(|i| DVec3::Z.rotate_y(f64::from(i) * 0.785) * WIDE + feet).all(|p| floor(p.x, p.z).is_some_and(|f| (f - y).abs() < 0.03));
+    let doors: Vec<_> = near.iter().filter_map(|b| Some(place.point(b.point.as_ref()?)?.moved(b, 1.0))).collect();
+    let solid = near.iter().copied().chain(&doors);
+    let clear = |b: &tl_sim::place::Block| {
+        (1..=10).map(|i| feet + DVec3::Y * (TALL * f64::from(i) / 10.0)).all(|p| match b.nearest(p) {
+            tl_sim::place::Nearest::Outside(q) => (q - p).with_y(0.0).length() > WIDE || (q.y - p.y).abs() > 0.15,
+            tl_sim::place::Nearest::Inside { .. } => false,
+        })
+    };
+    let in_use = place.points.iter().any(|p| p.at.distance(feet) < 1.2) || place.spawns.iter().any(|s| s.at.distance(feet) < 1.0);
+    (level && !in_use && solid.into_iter().all(clear)).then_some(feet)
+}
+
+/// What a resident at `at` in this building would be in the way of, if anything.
+pub fn clear_of(stages: &Stages, building: &str, at: DVec3) -> Option<String> {
+    let here = |spot: &Spot, apart: f64| matches!(&spot.near, Near::Place(p) if p == building) && DVec3::from(spot.at).distance(at) < apart;
+    let named = stages.spots().find(|(_, s)| here(s, APART)).map(|(what, _)| what);
+    named.or_else(|| {
+        let tasks = stages.beats.values().flat_map(|b| b.values()).flat_map(|s| &s.tasks);
+        tasks.filter_map(|t| if let Act::Bring { from, .. } = &t.act { Some((t, from)) } else { None }).find(|(t, from)| here(from, LOADING) || here(&t.spot, LOADING)).map(|(t, _)| t.text.clone())
+    })
+}

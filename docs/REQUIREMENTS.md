@@ -268,7 +268,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **SOC-005** Mentors take the spare seat; cosmetic rewards, bonus after a month, private ratings. _Accept:_ Mentor cannot take money, cargo or ships from student. (step 2; #mentors; brief social)
 - [ ] **SOC-006** Server-wide events grow from world state. _Accept:_ Patience shortage triggers an attack; result persists. (step 8; J15; brief social)
 - [ ] **SOC-007** Six story lines of about 2 hours, voiced, inside the shared world. _Accept:_ Bot or reviewer completes each with timing logged. (step 7; J16; brief social)
-- [ ] **SOC-008** About 5,000 simulated residents with home, job, boss or ship. _Accept:_ Runs within server budget; only nearby ones have bodies. (step 7; J17; brief social)
+- [x] **SOC-008** About 5,000 simulated residents with home, job, boss or ship. _Accept:_ Runs within server budget; only nearby ones have bodies. (step 7; J17; brief social)
 - [ ] **SOC-009** About 40 named characters with memory. _Accept:_ Rosa and Vex refer to past player actions. (step 7; #life; brief social)
 
 ## NET: Multiplayer and servers
