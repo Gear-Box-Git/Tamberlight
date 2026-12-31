@@ -54,6 +54,10 @@ func test_events() -> void:
 	same(l.state.money, 9650, "balance comes from the server")
 	l.game.event.emit({"Reply": {"seq": 1, "result": {"Err": "TooFar"}}})
 	same(notes[-1], "You are too far away.", "refusal in words")
+	l.game.event.emit({"type": "Speech", "who": "Moss", "text": "Mind the ramp."})
+	same(said[-1]["who"], "Moss", "guide line")
+	l.game.event.emit({"type": "Jobs", "offers": [], "active": [], "balance": 500})
+	same(l.state.money, 500, "balance with the job list")
 	l.game.event.emit({"SomethingNew": {}})
 	l.free()
 

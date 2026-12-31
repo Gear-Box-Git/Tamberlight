@@ -185,6 +185,8 @@ func _show(name: String, page: String) -> void:
 		"map", "wrist":
 			screen.course_chosen.connect(_set_course)
 	add_child(screen)
+	if name == "jobs" and state.connected:
+		link.request({"type": "ListJobs"})
 	move_child(hud, -1) # speech and danger warnings stay readable over a menu
 	if name == "settings" and page != "":
 		screen.open_page(page)
