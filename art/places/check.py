@@ -27,6 +27,8 @@ def columns(boxes):
     """cell -> list of (low, high) solid spans, from vertical rays through each box."""
     out = collections.defaultdict(list)
     for at, half, r in boxes:
+        # Thin rails could fall between two rays, so level half sizes are at least half a cell.
+        half = np.where(np.abs(r[1]) < 0.7, np.maximum(half, CELL / 2 + 0.005), half)
         ext = np.abs(r) @ half
         i = np.arange(np.ceil((at[0] - ext[0]) / CELL), np.floor((at[0] + ext[0]) / CELL) + 1).astype(int)
         k = np.arange(np.ceil((at[2] - ext[2]) / CELL), np.floor((at[2] + ext[2]) / CELL) + 1).astype(int)

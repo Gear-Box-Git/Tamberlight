@@ -5,7 +5,7 @@ use glam::DVec3;
 use std::collections::BTreeMap;
 use tl_core::{
     msg::{Action, Control, FootInput, InputFrame},
-    ship::PilotInput,
+    ship::{Assists, PilotInput},
     Tick, TICK_HZ,
 };
 
@@ -83,16 +83,22 @@ pub fn clean_control(control: Control) -> Control {
     match control {
         Control::Foot(f) => Control::Foot(FootInput {
             move_dir: clean_axes(f.move_dir).clamp_length_max(1.0),
-            yaw: clean(f.yaw, 1.0e4).rem_euclid(std::f64::consts::TAU),
-            pitch: clean(f.pitch, std::f64::consts::FRAC_PI_2),
+            // Not wrapped or held to straight up: in zero-g each change turns the whole body.
+            yaw: clean(f.yaw, 1.0e6),
+            pitch: clean(f.pitch, 1.0e6),
+            roll: clean(f.roll, 1.0),
             ..f
         }),
-        Control::Pilot(p) => Control::Pilot(PilotInput {
-            translate: clean_axes(p.translate),
-            rotate: clean_axes(p.rotate),
-            throttle: clean(p.throttle, 1.0).max(0.0),
-            ..p
-        }),
+        Control::Pilot(p) => {
+            let speed_limit = clean(p.assists.speed_limit, 1.0e7).max(0.0);
+            Control::Pilot(PilotInput {
+                translate: clean_axes(p.translate),
+                rotate: clean_axes(p.rotate),
+                throttle: clean(p.throttle, 1.0).max(0.0),
+                assists: Assists { speed_limit, ..p.assists },
+                ..p
+            })
+        }
         Control::None => Control::None,
     }
 }
@@ -150,7 +156,8 @@ mod tests {
         let bad = PilotInput { translate: DVec3::new(f64::NAN, 1.0e300, -5.0), rotate: DVec3::splat(f64::INFINITY), throttle: -9.0, ..Default::default() };
         let Control::Pilot(p) = clean_control(Control::Pilot(bad)) else { panic!() };
         assert_eq!((p.translate, p.rotate, p.throttle), (DVec3::new(0.0, 1.0, -1.0), DVec3::ZERO, 0.0));
-        let Control::Foot(f) = clean_control(Control::Foot(FootInput { move_dir: DVec3::ONE, yaw: f64::NAN, pitch: 9.0, ..Default::default() })) else { panic!() };
-        assert!(f.move_dir.length() <= 1.0 + 1e-12 && f.yaw == 0.0 && f.pitch < 1.6);
+        let Control::Foot(f) = clean_control(Control::Foot(FootInput { move_dir: DVec3::ONE, yaw: f64::NAN, pitch: 9.0, roll: f64::NAN, ..Default::default() })) else { panic!() };
+        assert!(f.move_dir.length() <= 1.0 + 1e-12);
+        assert_eq!((f.yaw, f.pitch, f.roll), (0.0, 9.0, 0.0));
     }
 }
