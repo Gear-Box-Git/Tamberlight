@@ -39,6 +39,9 @@ def heard(maker, length, way):
     return x / x.std()
 
 
+# The most edge a sound may have, outside and aboard, and the most flutter, in percent.
+EDGE = (40, 8)
+FLUTTER = 42
 EDGES = np.geomspace(45, 9000, 25)
 
 
@@ -58,8 +61,31 @@ def ear(x):
     return np.concatenate([colour * 0.6, np.array(tone), np.array(rhythm)])
 
 
+def harsh(x):
+    """What grates, as an ear weighs it. Edge: percent of the loudness that lies above 1 kHz. Flutter: how deeply each
+    band of the ear shakes 20 to 150 times a second, which is heard as rough and never as a beat."""
+    f, p = signal.welch(x, SR, nperseg=16384)
+    q = f ** 2
+    p = p * (12194 ** 2 * q ** 2 / ((q + 20.6 ** 2) * np.sqrt((q + 107.7 ** 2) * (q + 737.9 ** 2)) * (q + 12194 ** 2))) ** 2
+    mids, total = np.geomspace(60, 6000, 24), 0.0
+    for mid in mids:
+        half = max(12.35 * (1 + mid * 0.00437), 25)                  # half as wide as a band of the ear
+        band = signal.sosfiltfilt(signal.butter(2, (max(mid - half, 20), mid + half), "band", output="sos", fs=SR), x)
+        e = signal.resample_poly(np.abs(signal.hilbert(band)), 1, 100)
+        g, m = signal.welch(e / e.mean() - 1, SR / 100, nperseg=1024)
+        share = p[(f >= mid * 0.905) & (f < mid * 1.105)].sum() / p.sum()
+        total += share * np.sqrt(m[(g >= 20) & (g < 150)].sum() * g[1])
+    return 100 * p[f > 1000].sum() / p.sum(), 100 * total
+
+
 def main():
     wrong, worst = 0, {}
+    print("edge and flutter, %      " + "".join(f"{m:>12}" for m in SHIPS))
+    for way in WAYS:
+        row = [harsh(heard(m, 40, way)) for m in SHIPS]
+        wrong += sum(edge > EDGE[way[:6] == "inside"] or flutter > FLUTTER for edge, flutter in row)
+        print(f"{way:25}" + "".join(f"{e:7.1f}{r:5.0f}" for e, r in row))
+    bad = wrong
     for way in WAYS:
         got = {(m, s): ear(heard(m, l, way)) for m, all in SHIPS.items() for s, l in all.items()}
         for (m, s), v in got.items():
@@ -74,7 +100,7 @@ def main():
     for way, (ratio, s, m, k) in worst.items():
         print(f"{way:24} closest call {s:10} ({m}) with {k:8} {ratio:.2f}")
     n = len(WAYS) * sum(len(a) for a in SHIPS.values())
-    print(f"{n - wrong} of {n} named right")
+    print(f"{n - wrong + bad} of {n} named right, {bad} too harsh")
     if "--wav" in sys.argv:
         from scipy.io import wavfile
         folder = Path(sys.argv[sys.argv.index("--wav") + 1]); folder.mkdir(parents=True, exist_ok=True)

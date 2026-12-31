@@ -1,4 +1,4 @@
-"""Bank `ship`: the Tern's engines, air on the hull, mechanisms, hull noises and cockpit warnings.
+"""Bank `ship`: long burns, air on the hull, mechanisms, hull noises and cockpit warnings.
 
 Run: python gen_ship.py                 whole bank and ship.json
      python gen_ship.py air/whistle     only ids that start so, the others left as they are
@@ -203,93 +203,6 @@ def engine(T, name, i, u, size=1.0):
     pulse = chug(T, (13.7 + 9 * u) * TUNE[i], nm, 0.8, 1.3 - 0.8 * u)
     flutter = np.exp((0.12 + 0.13 * u) * slow(T, nm + "fl", 8, 60))
     return (norm(body) * (0.75 + 0.35 * u) + norm(tone) * (1.2 - 0.35 * u) * pulse) * flutter * np.exp(0.12 * slow(T, nm + "sl", 0, .7))
-
-
-def inside(T, name, u, size=1.0, cut=None):
-    parts = [engine(T, name, i, u, size) for i in range(4)]
-    x, cut = pan(parts, [-0.45, -0.15, 0.15, 0.45]), cut or 400 * 3 ** u
-    leak = np.stack([norm(flow(T, name + s, [(500, 0), (1000, -4), (2200, -10)], .25, 3)) for s in "lr"], 1)   # hiss through the frame
-    return norm(hull(x, cut, 0.5 - 0.15 * u)) + (.02 + .02 * u) * leak
-
-
-@loop("dray/engine_idle", gain=-6)
-def _(n): return inside(16, n, 0.0)
-
-
-@loop("dray/engine_mid", gain=-4)
-def _(n): return inside(16, n, 0.5)
-
-
-@loop("dray/engine_full", gain=-3)
-def _(n): return soft(norm(inside(16, n, 1.0)) * 0.3, 1.2)
-
-
-@loop("dray/lift_loop", gain=-4)
-def _(n): return inside(12, n, 0.6, 1.45, 1000)
-
-
-def crackle(T, name, base, shock, cut):
-    """Open-air jet: roar steepened into shocks, with bursts of sharp one-sided cracks on top."""
-    roar = norm(sum(engine(T, name, i, 1.0, base) for i in range(4)))
-    jet = norm(flow(T, name + "j", [(110 * base, 0), (230 * base, 0), (480 * base, -3), (1000, -8), (2200, -14)], 0.25, 5))
-    x = steepen(norm(roar + 0.9 * jet), shock)
-    hits = np.abs(scatter(T, name + "h", 170, 0.75, 0.7))
-    blip = np.exp(-t(T) / 0.0011) - 0.35 * np.exp(-t(T) / 0.0032)
-    hits = np.fft.irfft(np.fft.rfft(hits) * np.fft.rfft(blip), len(hits))
-    return filt(norm(x + 0.32 * norm(hits) * np.exp(0.4 * slow(T, name + "hs", 0.3, 12))), 32, cut)
-
-
-@loop("dray/engine_out_near", "Outside", radius=30, gain=-5)
-def _(n): return soft(crackle(16, n, 1.0, 0.00035, 7000) * 0.22, 1.5)
-
-
-@loop("dray/lift_out", "Outside", radius=20, gain=-6)
-def _(n): return soft(crackle(12, n, 1.45, 0.00025, 8000) * 0.22, 1.5)
-
-
-@loop("dray/engine_out_far", "Outside", radius=250, gain=-5)
-def _(n):
-    x = norm(filt(crackle(16, n, 0.85, 0.0006, 900), 40, 230, 1))
-    return x * np.exp(0.28 * slow(16, n + "wind", 0, 0.8) + 0.12 * slow(16, n + "w2", 1, 6))
-
-
-@sound("dray/engine_start", peak=-2)
-def _(n):
-    T = 6.5
-    x, tt, r = np.zeros(int(T * SR)), t(T), rng(n)
-    for at, f, g in ((0.04, 210, .5), (0.31, 165, .6), (0.47, 240, .35)):          # valves opening
-        put(x, hull(strike(f"{n}{at}", f, 0.8, 0.09, 1800) + 0.7 * thump(f"{n}t{at}", 70, 0.8, 0.05), 1500, .3), at, g)
-    feed = filt(white(T, n + "feed"), 350, 1600, 1) * env(T, [(0, 0), (.3, 0), (.7, .1), (1.5, .16), (2.0, .05), (3, 0), (T, 0)])
-    x += feed * (1 + 0.3 * slow(T, n + "f", 2, 14))
-    at = 0.85
-    while at < 1.72:                                                                 # igniter
-        put(x, filt(white(.05, f"{n}{at}") * decay(.05, .0002, .004), 700, 4500), at, r.uniform(.12, .28)); at += r.uniform(.055, .08)
-    for i, at in enumerate((1.5, 1.62, 1.69, 1.86)):                                # four engines light
-        e = engine(T, n, i, 0.25)
-        x += 0.17 * norm(hull(sweep(e, env(T, [(0, 90), (at, 90), (at + .15, 1100), (at + 1.0, 480), (T, 330)])), 1200)) * \
-            env(T, [(0, 0), (at, 0), (at + .05, 1.5), (at + .5, .75), (at + 1.2, 1), (5.2, .8), (T, 0)])
-        put(x, thump(f"{n}l{i}", 52 * TUNE[i], 1.2, 0.16, .5, .8), at, r.uniform(.45, .75))
-    put(x, rattle(n, 1.2, 420, 30, .3), 1.9, .12)
-    return soft(x * 0.6, 1.2)
-
-
-@sound("dray/engine_stop", peak=-3)
-def _(n):
-    T = 8.0
-    x, r = np.zeros(int(T * SR)), rng(n)
-    for i, off in enumerate((.32, .4, .37, .52)):                                  # each burns out in its own time
-        e = norm(hull(sweep(engine(T, n, i, 0.2), env(T, [(0, 420), (off, 380), (off + .6, 110), (T, 60)])), 900))
-        gate = env(T, [(0, 1), (off, 1), (off + .12, .45), (off + .3, .55), (off + .8, .13), (off + 1.6, 0), (T, 0)])
-        x += 0.16 * e * gate * (1 + 0.5 * env(T, [(0, 0), (off, 1), (T, 1)]) * slow(T, f"{n}s{i}", 5, 22))
-    for at, f, g in ((0.3, 180, .5), (0.55, 230, .4), (1.15, 150, .3)):
-        put(x, hull(strike(f"{n}{at}", f, 0.9, 0.1, 1600) + thump(f"{n}t{at}", 62, .9, .07), 1400, .3), at, g)
-    x += filt(white(T, n + "v"), 500, 2600, 1) * env(T, [(0, 0), (.5, 0), (.7, .11), (1.6, .05), (3.2, .008), (4.5, 0), (T, 0)]) * (1 + .25 * slow(T, n + "vv", 3, 20))
-    at, gap = 1.7, 0.13
-    while at < 7.6:                                                                  # nozzles cooling
-        f = r.choice([1150, 1420, 1730, 2250]) * r.uniform(.93, 1.07)
-        put(x, strike(f"{n}k{at}", f, .25, .035, 4000, .5, 6), at, .11 * r.uniform(.25, 1) * np.exp(-at / 9))
-        at += gap * r.uniform(.4, 1.9); gap *= 1.085
-    return x
 
 
 @sound("ship/burn_start", peak=-2)
@@ -554,14 +467,15 @@ warning("gear", 1.9, [(0, .8, 311, 1), (.95, .13, 311, .9), (1.2, .13, 311, .9)]
 warning("fuel", 1.7, [(0, .16, 554, 1), (.32, .16, 494, .95), (.8, .4, 415, .9)], reed=.2)         # three falling
 
 
-def save_loop(bank, sid, x, kw):
+def save_loop(bank, sid, x, kw, quality=7):
     """Vorbis adds its own error at each end, which ticks on dark sounds. A loop can start anywhere,
-    so try start points until the decoded file joins as smoothly as the rest of it."""
+    so try start points until the decoded file joins as smoothly as the rest of it. The smoothest need many."""
     best = (9e9, 0)
-    for k in [*range(80), None]:
+    for k in [*range(600), None]:
+        if k is not None and k >= 80 and best[0] < 1.4: continue
         at = best[1] if k is None else int(len(x) * k * 0.618034) % len(x)
         bank.items.pop(sid, None)
-        bank.save(sid, np.roll(x, -at, 0), quality=7, **kw)
+        bank.save(sid, np.roll(x, -at, 0), quality=quality, **kw)
         jump = seam_jump(decode(OUT / f"{sid}.ogg"))
         best = min(best, (jump, at))
         if jump < 0.8: break

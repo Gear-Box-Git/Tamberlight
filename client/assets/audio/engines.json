@@ -1,4 +1,94 @@
 {
+ "dray/engine_full": {
+  "bus": "Ship",
+  "files": [
+   "dray/engine_full.ogg"
+  ],
+  "gain": -3,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 12.0
+ },
+ "dray/engine_idle": {
+  "bus": "Ship",
+  "files": [
+   "dray/engine_idle.ogg"
+  ],
+  "gain": -6,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 12.0
+ },
+ "dray/engine_mid": {
+  "bus": "Ship",
+  "files": [
+   "dray/engine_mid.ogg"
+  ],
+  "gain": -4,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 12.0
+ },
+ "dray/engine_out_far": {
+  "bus": "Outside",
+  "files": [
+   "dray/engine_out_far.ogg"
+  ],
+  "gain": -5,
+  "loop": true,
+  "radius": 250,
+  "seconds": 14.0
+ },
+ "dray/engine_out_near": {
+  "bus": "Outside",
+  "files": [
+   "dray/engine_out_near.ogg"
+  ],
+  "gain": -5,
+  "loop": true,
+  "radius": 30,
+  "seconds": 12.0
+ },
+ "dray/engine_start": {
+  "bus": "Ship",
+  "files": [
+   "dray/engine_start.ogg"
+  ],
+  "gain": 0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 6.2
+ },
+ "dray/engine_stop": {
+  "bus": "Ship",
+  "files": [
+   "dray/engine_stop.ogg"
+  ],
+  "gain": 0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 6.5
+ },
+ "dray/lift_loop": {
+  "bus": "Ship",
+  "files": [
+   "dray/lift_loop.ogg"
+  ],
+  "gain": -4,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 10.0
+ },
+ "dray/lift_out": {
+  "bus": "Outside",
+  "files": [
+   "dray/lift_out.ogg"
+  ],
+  "gain": -6,
+  "loop": true,
+  "radius": 20,
+  "seconds": 10.0
+ },
  "engine/grind": {
   "bus": "Ship",
   "files": [
@@ -27,7 +117,7 @@
   "files": [
    "finch/engine_full.ogg"
   ],
-  "gain": -6,
+  "gain": -5,
   "loop": true,
   "radius": 0.0,
   "seconds": 12.0
@@ -37,7 +127,7 @@
   "files": [
    "finch/engine_idle.ogg"
   ],
-  "gain": -9,
+  "gain": -8,
   "loop": true,
   "radius": 0.0,
   "seconds": 12.0
@@ -47,7 +137,7 @@
   "files": [
    "finch/engine_mid.ogg"
   ],
-  "gain": -7,
+  "gain": -6,
   "loop": true,
   "radius": 0.0,
   "seconds": 12.0
@@ -57,7 +147,7 @@
   "files": [
    "finch/engine_out_far.ogg"
   ],
-  "gain": -8,
+  "gain": -7,
   "loop": true,
   "radius": 250,
   "seconds": 14.0
@@ -67,7 +157,7 @@
   "files": [
    "finch/engine_out_near.ogg"
   ],
-  "gain": -8,
+  "gain": -7,
   "loop": true,
   "radius": 30,
   "seconds": 12.0
@@ -77,7 +167,7 @@
   "files": [
    "finch/engine_start.ogg"
   ],
-  "gain": -3,
+  "gain": -2,
   "loop": false,
   "radius": 0.0,
   "seconds": 5.8
@@ -87,7 +177,7 @@
   "files": [
    "finch/engine_stop.ogg"
   ],
-  "gain": -3,
+  "gain": -2,
   "loop": false,
   "radius": 0.0,
   "seconds": 6.5
@@ -97,7 +187,7 @@
   "files": [
    "finch/lift_loop.ogg"
   ],
-  "gain": -7,
+  "gain": -6,
   "loop": true,
   "radius": 0.0,
   "seconds": 10.0
@@ -107,7 +197,7 @@
   "files": [
    "finch/lift_out.ogg"
   ],
-  "gain": -9,
+  "gain": -8,
   "loop": true,
   "radius": 20,
   "seconds": 10.0
@@ -207,7 +297,7 @@
   "files": [
    "ostrell/engine_full.ogg"
   ],
-  "gain": -2,
+  "gain": -3,
   "loop": true,
   "radius": 0.0,
   "seconds": 12.0
@@ -217,7 +307,7 @@
   "files": [
    "ostrell/engine_idle.ogg"
   ],
-  "gain": -5,
+  "gain": -6,
   "loop": true,
   "radius": 0.0,
   "seconds": 12.0
@@ -227,7 +317,7 @@
   "files": [
    "ostrell/engine_mid.ogg"
   ],
-  "gain": -3,
+  "gain": -4,
   "loop": true,
   "radius": 0.0,
   "seconds": 12.0
@@ -237,7 +327,7 @@
   "files": [
    "ostrell/engine_out_far.ogg"
   ],
-  "gain": -4,
+  "gain": -5,
   "loop": true,
   "radius": 250,
   "seconds": 14.0
@@ -247,7 +337,7 @@
   "files": [
    "ostrell/engine_out_near.ogg"
   ],
-  "gain": -4,
+  "gain": -5,
   "loop": true,
   "radius": 30,
   "seconds": 12.0
@@ -257,7 +347,7 @@
   "files": [
    "ostrell/engine_start.ogg"
   ],
-  "gain": 1,
+  "gain": 0,
   "loop": false,
   "radius": 0.0,
   "seconds": 5.15
@@ -267,7 +357,7 @@
   "files": [
    "ostrell/engine_stop.ogg"
   ],
-  "gain": 1,
+  "gain": 0,
   "loop": false,
   "radius": 0.0,
   "seconds": 6.5
@@ -277,7 +367,7 @@
   "files": [
    "ostrell/lift_loop.ogg"
   ],
-  "gain": -3,
+  "gain": -4,
   "loop": true,
   "radius": 0.0,
   "seconds": 10.0
@@ -287,7 +377,7 @@
   "files": [
    "ostrell/lift_out.ogg"
   ],
-  "gain": -5,
+  "gain": -6,
   "loop": true,
   "radius": 20,
   "seconds": 10.0
@@ -387,7 +477,7 @@
   "files": [
    "reef/engine_full.ogg"
   ],
-  "gain": -7,
+  "gain": -5,
   "loop": true,
   "radius": 0.0,
   "seconds": 12.0
@@ -397,7 +487,7 @@
   "files": [
    "reef/engine_idle.ogg"
   ],
-  "gain": -10,
+  "gain": -8,
   "loop": true,
   "radius": 0.0,
   "seconds": 12.0
@@ -407,7 +497,7 @@
   "files": [
    "reef/engine_mid.ogg"
   ],
-  "gain": -8,
+  "gain": -6,
   "loop": true,
   "radius": 0.0,
   "seconds": 12.0
@@ -417,7 +507,7 @@
   "files": [
    "reef/engine_out_far.ogg"
   ],
-  "gain": -9,
+  "gain": -7,
   "loop": true,
   "radius": 250,
   "seconds": 14.0
@@ -427,7 +517,7 @@
   "files": [
    "reef/engine_out_near.ogg"
   ],
-  "gain": -9,
+  "gain": -7,
   "loop": true,
   "radius": 30,
   "seconds": 12.0
@@ -437,7 +527,7 @@
   "files": [
    "reef/engine_start.ogg"
   ],
-  "gain": -4,
+  "gain": -2,
   "loop": false,
   "radius": 0.0,
   "seconds": 6.5
@@ -447,7 +537,7 @@
   "files": [
    "reef/engine_stop.ogg"
   ],
-  "gain": -4,
+  "gain": -2,
   "loop": false,
   "radius": 0.0,
   "seconds": 6.5
@@ -457,7 +547,7 @@
   "files": [
    "reef/lift_loop.ogg"
   ],
-  "gain": -8,
+  "gain": -6,
   "loop": true,
   "radius": 0.0,
   "seconds": 10.0
@@ -467,7 +557,7 @@
   "files": [
    "reef/lift_out.ogg"
   ],
-  "gain": -10,
+  "gain": -8,
   "loop": true,
   "radius": 20,
   "seconds": 10.0
@@ -477,7 +567,7 @@
   "files": [
    "volt/engine_full.ogg"
   ],
-  "gain": -3,
+  "gain": -4,
   "loop": true,
   "radius": 0.0,
   "seconds": 12.0
@@ -487,7 +577,7 @@
   "files": [
    "volt/engine_idle.ogg"
   ],
-  "gain": -6,
+  "gain": -7,
   "loop": true,
   "radius": 0.0,
   "seconds": 12.0
@@ -497,7 +587,7 @@
   "files": [
    "volt/engine_mid.ogg"
   ],
-  "gain": -4,
+  "gain": -5,
   "loop": true,
   "radius": 0.0,
   "seconds": 12.0
@@ -507,7 +597,7 @@
   "files": [
    "volt/engine_out_far.ogg"
   ],
-  "gain": -5,
+  "gain": -6,
   "loop": true,
   "radius": 250,
   "seconds": 14.0
@@ -517,7 +607,7 @@
   "files": [
    "volt/engine_out_near.ogg"
   ],
-  "gain": -5,
+  "gain": -6,
   "loop": true,
   "radius": 30,
   "seconds": 12.0
@@ -527,7 +617,7 @@
   "files": [
    "volt/engine_start.ogg"
   ],
-  "gain": 0,
+  "gain": -1,
   "loop": false,
   "radius": 0.0,
   "seconds": 7.0
@@ -537,7 +627,7 @@
   "files": [
    "volt/engine_stop.ogg"
   ],
-  "gain": 0,
+  "gain": -1,
   "loop": false,
   "radius": 0.0,
   "seconds": 6.5
@@ -547,7 +637,7 @@
   "files": [
    "volt/lift_loop.ogg"
   ],
-  "gain": -4,
+  "gain": -5,
   "loop": true,
   "radius": 0.0,
   "seconds": 10.0
@@ -557,7 +647,7 @@
   "files": [
    "volt/lift_out.ogg"
   ],
-  "gain": -6,
+  "gain": -7,
   "loop": true,
   "radius": 20,
   "seconds": 10.0
