@@ -12,6 +12,7 @@ use crate::{
     hear::Gunfire,
     sight::{self, Kind, Sight},
     stations::Station,
+    residents::Residents,
     tales::{self, Tales},
     wicks::{Wicks, KIND_WICK},
     work::{Hold, Work},
@@ -169,6 +170,7 @@ pub struct Game<S> {
     pub social: Option<tl_social::Rules>,
     /// The written stories. `None` unless switched on.
     tales: Option<Tales>,
+    residents: Option<Residents>,
     /// The repository's `data` folder, for features that read it when they are switched on.
     pub data: Option<std::path::PathBuf>,
     sight: Sight,
@@ -349,6 +351,9 @@ fn around<'a>(world: &'a World, doors: &'a AllDoors, ships: &'a BTreeMap<EntityI
     let ships = ships.iter().map(|(id, s)| Aboard { id: *id, model: &s.model, pose: s.state.pose, vel: s.state.vel, doors: &s.doors, air: Some(&s.air) }).collect();
     Around { world, doors, ships, crates: work.solid().chain(foam).collect(), tick }
 }
+
+/// Ships that hit something, and how fast, m/s.
+type Knocks = Vec<(EntityId, f64)>;
 
 /// The game as trade needs to see it.
 struct Streets<'a> {
@@ -567,6 +572,7 @@ impl<S: Storage> Game<S> {
             out: Vec::new(),
             combat: None,
             tales: None,
+            residents: None,
             data: None,
             previews: Vec::new(),
             tells: Vec::new(),
@@ -635,6 +641,7 @@ impl<S: Storage> Game<S> {
             Preview::Stories => {
                 let data = self.data.as_ref().ok_or("the stories are missing")?;
                 self.tales = Some(Tales::open(&mut self.jobs, data, &self.world)?);
+                self.residents = Some(Residents::open(&mut self.jobs, data, self.now)?);
             }
         }
         self.previews.push(preview.name().into());
@@ -1106,6 +1113,9 @@ impl<S: Storage> Game<S> {
         if let Some(t) = &mut self.tales {
             t.joined(who);
         }
+        if let Some(r) = &mut self.residents {
+            r.left(who);
+        }
         self.pass_on_stories();
         Ok(you)
     }
@@ -1214,6 +1224,9 @@ impl<S: Storage> Game<S> {
         if let Some(t) = &mut self.tales {
             t.left(who);
         }
+        if let Some(r) = &mut self.residents {
+            r.left(who);
+        }
     }
 
     /// They chose to go, so their place is free for a friend after a few seconds.
@@ -1224,6 +1237,9 @@ impl<S: Storage> Game<S> {
         self.with_circles(|c, _, _| c.left(who));
         if let Some(t) = &mut self.tales {
             t.left(who);
+        }
+        if let Some(r) = &mut self.residents {
+            r.left(who);
         }
     }
 
@@ -1283,6 +1299,7 @@ impl<S: Storage> Game<S> {
             Action::Make(ask) => self.make(who, ctx, ask),
             Action::Social(ask) => self.social(who, tx, ask),
             Action::Story(ask) => self.story(who, ctx, ask),
+            Action::Greet(whom) => self.greet(who, whom),
             Action::Say { channel, text } => self.say(who, channel, text.trim()),
             Action::Combat(bytes) => self.combat_ask(who, tx, &bytes),
             Action::Interact { target, point } if self.is_combat_panel(target, &point) => self.use_panel(who, target, &point),
@@ -2256,7 +2273,7 @@ impl<S: Storage> Game<S> {
     }
 
     /// Moves every ship for a tick. Gives which touched something and how hard, and what drives did.
-    fn fly_ships(&mut self, flown: &HashSet<EntityId>) -> (Vec<(EntityId, f64)>, Vec<(EntityId, wick::Event)>) {
+    fn fly_ships(&mut self, flown: &HashSet<EntityId>) -> (Knocks, Vec<(EntityId, wick::Event)>) {
         let tick = self.tick;
         let mut drives = self.wicks.iter_mut().flat_map(|w| w.drives()).peekable();
         let ships: Vec<_> = self.ships.iter_mut().map(|(id, s)| {
@@ -2347,6 +2364,7 @@ impl<S: Storage> Game<S> {
             }
         }
         self.tell_stories(&workers);
+        self.live_here();
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
         let Some(mining) = self.mining.as_mut() else { return };
         let news = mining.step(&mut self.jobs, &mut self.work, &near, &workers, self.tick.0, self.now, 1.0 / SECOND as f64);
@@ -2418,6 +2436,38 @@ impl<S: Storage> Game<S> {
         for (to, news) in self.tales.iter_mut().flat_map(Tales::take_out).collect::<Vec<_>>() {
             self.send(to, ToClient::Event(GameEvent::Story(news)));
         }
+    }
+
+    /// The residents' lives go on, and players hear who is about.
+    fn live_here(&mut self) {
+        let Some(residents) = self.residents.as_mut() else { return };
+        let ships = &self.ships;
+        let outside = |p: &Person| match p.foot.frame {
+            FrameId::Interior(ship) => Some(p.pose().out_of(&ships.get(&ship)?.state.pose)),
+            _ => Some(p.pose()),
+        };
+        let players = self.people.iter().filter(|(_, p)| p.gone.is_none()).filter_map(|(who, p)| Some((*who, outside(p)?)));
+        residents.step(&self.world, self.tick, self.now, self.deals.as_ref().map(Deals::market), players);
+        self.pass_on_residents();
+    }
+
+    fn pass_on_residents(&mut self) {
+        for (to, news) in self.residents.iter_mut().flat_map(Residents::take_out).collect::<Vec<_>>() {
+            self.send(to, ToClient::Event(GameEvent::Local(news)));
+        }
+    }
+
+    fn greet(&mut self, who: AccountId, whom: u32) -> Result<(), Refusal> {
+        let v = self.visitor(who, &[]).ok_or(Refusal::Gone)?;
+        let residents = self.residents.as_mut().ok_or(Refusal::Invalid)?;
+        residents.greet(&self.world, self.tick, &v, whom)?;
+        self.pass_on_residents();
+        Ok(())
+    }
+
+    /// The simulated residents, if they are on.
+    pub fn residents(&self) -> Option<&Residents> {
+        self.residents.as_ref()
     }
 
     fn story(&mut self, who: AccountId, ctx: Ctx, ask: StoryAsk) -> Result<(), Refusal> {
@@ -2653,6 +2703,7 @@ impl<S: Storage> Game<S> {
         records.extend(self.combat_records());
         records.extend(self.wicks.iter().flat_map(Wicks::records));
         records.extend(self.tales.iter_mut().flat_map(Tales::records));
+        records.extend(self.residents.as_mut().and_then(Residents::records));
         let now = self.now;
         records.extend(self.making.iter_mut().flat_map(|m| m.records(now)));
         records.push(RecordChange::put(KIND_WORLD, KEY_TICK, serde_json::to_vec(&self.tick.0).expect("a number")));

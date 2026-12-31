@@ -240,7 +240,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				out.append({"at": m["position"], "reach": m["radius"], "text": words if words.length() <= LONGEST else "Look closer", "action": _story("Look")})
 		if scene != null:
 			for p: Dictionary in scene.people():
-				out.append({"at": p["at"], "reach": TALK_REACH, "text": "Talk to " + p["name"], "action": _story({"type": "Talk", "who": p["who"]})})
+				out.append({"at": p["at"], "reach": TALK_REACH, "text": "Talk to " + p["name"], "action": {"type": "Greet", "value": int(p["resident"])} if p.has("resident") else _story({"type": "Talk", "who": p["who"]})})
 	if _trade:
 		for id: int in entities.people:
 			if id != _me and entities.players.has(id):
