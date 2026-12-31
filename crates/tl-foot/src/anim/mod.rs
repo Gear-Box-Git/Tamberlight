@@ -40,7 +40,8 @@ pub struct AnimInput {
     /// Where the hands hold something, in character space: a crate's handles, a yoke, a door switch.
     pub left_hand: Option<Grip>,
     pub right_hand: Option<Grip>,
-    /// Seat height above the feet when `Seated`.
+    /// Seat height above the feet when `Seated`, or 0 for a usual one. `pos` is then the floor right
+    /// under the hips.
     pub seat_height: f32,
     pub tool: ToolPose,
     /// Looking at the slate on the left forearm.
