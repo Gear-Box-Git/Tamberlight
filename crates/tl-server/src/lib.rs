@@ -11,5 +11,6 @@ pub mod hear;
 pub mod sight;
 mod stations;
 mod walls;
+pub mod wicks;
 pub mod work;
 mod works;

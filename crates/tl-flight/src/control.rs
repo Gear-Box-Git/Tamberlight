@@ -6,7 +6,7 @@ use crate::{
 };
 use glam::{DQuat, DVec3};
 use tl_core::{
-    ship::{FlightMode, PilotInput},
+    ship::{Assists, FlightMode, PilotInput},
     FrameId,
 };
 
@@ -15,6 +15,9 @@ pub const EARTH_G: f64 = 9.80665;
 pub const HOVER_SPEED: f64 = 30.0;
 /// Fastest climb or drop under the landing assist, m/s.
 pub const HOVER_CLIMB: f64 = 12.0;
+
+/// What full stick means to the autopilot, which has to fall a long way fast, m/s.
+pub const AUTO_CLIMB: f64 = 2000.0;
 
 /// With legs down and the landing assist on, turning is gentler below this height, metres.
 pub const GENTLE_BELOW: f64 = 60.0;
@@ -52,8 +55,10 @@ pub struct Plant<'a> {
 }
 
 /// How fast up or down full stick asks for while hovering, m/s.
-pub fn climb_range(landing: bool, env: &Env) -> f64 {
-    if landing {
+pub fn climb_range(help: &Assists, env: &Env) -> f64 {
+    if help.autoland {
+        AUTO_CLIMB
+    } else if help.landing {
         HOVER_CLIMB
     } else {
         HOVER_CLIMB + env.ground.map_or(f64::INFINITY, |g| g.height * 0.05).min(250.0)
@@ -84,7 +89,9 @@ pub fn wing_share(flow: &Flow, env: &Env, spec: &ShipSpec, mass: f64) -> f64 {
 
 /// Whether the wings are in charge. Remembers last time, so the ship does not flicker between laws.
 pub fn on_wings(state: &ShipState, input: &PilotInput, flow: &Flow, env: &Env, spec: &ShipSpec, mass: f64) -> bool {
-    if state.visible.mode != FlightMode::Air || spec.wing.is_none() {
+    // The autopilot can dive or drop belly first, however hard the air pushes.
+    let dropping = input.assists.autoland && !input.assists.prevent_stall;
+    if state.visible.mode != FlightMode::Air || spec.wing.is_none() || dropping {
         return false;
     }
     if state.telemetry.feet_down > 0 && (-flow.vel.z < flow.speed * 0.7 || flow.q < 600.0) {
@@ -168,7 +175,7 @@ impl Plant<'_> {
 
     /// Climb asked for with the lift engines on, m/s. The landing assist slows it near the ground.
     fn climb_wanted(&self, input: &PilotInput) -> f64 {
-        let climb = input.translate.y * climb_range(input.assists.landing, self.env);
+        let climb = input.translate.y * climb_range(&input.assists, self.env);
         match self.env.ground {
             Some(g) if input.assists.landing => {
                 let gap = (g.height - self.spec.standing_height()).max(0.0);

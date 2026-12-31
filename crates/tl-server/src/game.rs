@@ -4,6 +4,7 @@ use crate::{
     save::{key, SavedPerson, SavedShip, KEY_TICK, KIND_PERSON, KIND_SHIP, KIND_WORLD},
     sight::{self, Kind, Sight},
     stations::Station,
+    wicks::{Wicks, KIND_WICK},
     work::{Hold, Work},
 };
 /// Ship combat, off unless switched on. It needs the private parts of `Game`, so it lives in here.
@@ -17,12 +18,12 @@ use std::{
 };
 use tl_core::{
     deal::{DealAsk, DealNews},
-    msg::{Action, Channel, Control, EntityKind, EntityState, GameEvent, Refusal, Snapshot, ToClient, TowerLine},
+    msg::{Action, Channel, Control, EntityKind, EntityState, GameEvent, Refusal, Snapshot, ToClient, TowerLine, WickNews},
     person::{PersonOwn, PersonVisible},
-    ship::PilotInput,
+    ship::{PilotInput, ShipVisible},
     AccountId, EntityId, FrameId, ItemId, Pose, Tick, TxId, Velocity, TICK_DT, TICK_HZ,
 };
-use tl_flight::{burn::PlotError, state::Load, ShipSpec, ShipState};
+use tl_flight::{burn::PlotError, state::Load, wick, ShipSpec, ShipState};
 use tl_foot::{FootInput, FootState};
 use tl_jobs::{Closed, Content, Ctx, Fact, ItemKind, JobError, Jobs, Landing, Notice};
 use tl_ledger::{Batch, Ledger, Outcome, RecordChange, Storage};
@@ -102,6 +103,8 @@ pub struct Game<S> {
     /// What the shops sell and make, for when trade is switched on.
     pub market: Option<tl_market::MarketSpec>,
     sight: Sight,
+    /// Wick drives. `None` until switched on.
+    wicks: Option<Wicks>,
     out: Vec<(AccountId, ToClient)>,
     combat: Option<tl_combat::Combat>,
     /// Names of the unfinished features that are on.
@@ -305,6 +308,7 @@ impl<S: Storage> Game<S> {
             deals: None,
             market: None,
             sight: Sight::default(),
+            wicks: None,
             out: Vec::new(),
             combat: None,
             previews: Vec::new(),
@@ -335,6 +339,11 @@ impl<S: Storage> Game<S> {
     pub fn turn_on(&mut self, preview: Preview) -> Result<(), String> {
         match preview {
             Preview::Combat => self.start_combat()?,
+            Preview::Wick => {
+                let mut wicks = Wicks::new(self.jobs.ledger_mut().records(KIND_WICK).map_err(|e| e.to_string())?);
+                self.ships.iter().for_each(|(id, s)| wicks.add(*id, s.item, &s.model));
+                self.wicks = Some(wicks);
+            }
             Preview::Trade => {
                 let spec = self.market.take().ok_or("the market's data is missing")?;
                 self.deals = Some(Deals::open(&mut self.jobs, spec).map_err(|e| e.to_string())?);
@@ -346,6 +355,11 @@ impl<S: Storage> Game<S> {
         }
         self.previews.push(preview.name().into());
         Ok(())
+    }
+
+    /// For the features that hold a drive, for tests and for moderators' tools.
+    pub fn wicks_mut(&mut self) -> Option<&mut Wicks> {
+        self.wicks.as_mut()
     }
 
     fn near(&self) -> Near<'_> {
@@ -483,6 +497,9 @@ impl<S: Storage> Game<S> {
         let set = PilotInput { mode: state.visible.mode, gear_down: state.visible.gear > 0.5, ..PilotInput::default() };
         let levers = saved.as_ref().and_then(SavedShip::levers).unwrap_or(set);
         let id = self.new_id();
+        if let Some(w) = &mut self.wicks {
+            w.add(id, item, &model);
+        }
         self.ships.insert(
             id,
             Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), excused: saved.is_some() },
@@ -632,6 +649,7 @@ impl<S: Storage> Game<S> {
         let ctx = Ctx::new(tx, self.now);
         let result = match action {
             Action::PlotBurn { to } => self.plot(who, to),
+            Action::PlotWick { to } => self.plot_wick(who, to),
             Action::Interact { target, point } if point.starts_with("seat_") => self.take_seat(who, target, &point),
             Action::LeaveSeat => self.leave_seat(who),
             Action::ListJobs => {
@@ -741,6 +759,9 @@ impl<S: Storage> Game<S> {
     fn plot(&mut self, who: AccountId, to: Option<u16>) -> Result<(), Refusal> {
         let ship = self.flying(who).ok_or(Refusal::NotAllowed)?;
         let s = self.ships.get_mut(&ship).ok_or(Refusal::Gone)?;
+        if let Some(w) = &mut self.wicks {
+            w.clear(ship); // one course at a time
+        }
         let Some(to) = to else {
             clear_burn(&mut s.state);
             return Ok(());
@@ -756,6 +777,56 @@ impl<S: Storage> Game<S> {
             PlotError::NotEnoughFuel => Refusal::NotAllowed,
         })
     }
+
+    fn plot_wick(&mut self, who: AccountId, to: Option<u16>) -> Result<(), Refusal> {
+        let wicks = self.wicks.as_mut().ok_or(Refusal::Invalid)?;
+        let ship = self.people.get(&who).and_then(|p| p.seat.as_ref()).filter(|s| s.name == PILOT).ok_or(Refusal::NotAllowed)?.ship;
+        let s = self.ships.get_mut(&ship).ok_or(Refusal::Gone)?;
+        let Some(to) = to else {
+            wicks.clear(ship);
+            return Ok(());
+        };
+        if s.state.burn.is_some_and(|b| b.elapsed.is_some()) {
+            return Err(Refusal::Busy); // drop out first
+        }
+        let plotted = wicks.plot(&self.world, ship, &mut s.state, &self.specs[&s.model], to, self.tick).ok_or(Refusal::Invalid)?;
+        plotted.map_err(|e| match e {
+            wick::PlotError::TooClose => Refusal::Invalid,
+            wick::PlotError::Blocked(_) => Refusal::NoSpace,
+            wick::PlotError::NotEnoughGlass => Refusal::NotAllowed,
+        })
+    }
+
+    /// Tells those who can see the ship, and leaves the ember of one that has gone.
+    fn wick_news(&mut self, ship: EntityId, what: wick::Event) {
+        let news = if matches!(what, wick::Event::Crossed(_)) { WickNews::Crossed } else { WickNews::Snuffed };
+        self.send_seen(ship, GameEvent::Wick { ship, news });
+        let wick::Event::Crossed(ember) = what else { return };
+        let (id, tick) = (self.new_id(), self.tick);
+        let Some(s) = self.ships.get_mut(&ship) else { return };
+        s.state.landing = None; // the pad is a long way behind
+        if let Some(w) = &mut self.wicks {
+            // Nobody is wanted until the law is switched on.
+            w.leave_ember(id, ember, s.owner, false, tick);
+        }
+    }
+
+    /// Tells people which embers they have come close enough to read, and puts out old ones.
+    fn tend_embers(&mut self) {
+        let Some(w) = &mut self.wicks else { return };
+        w.fade(self.tick);
+        if w.embers().next().is_none() {
+            return;
+        }
+        let here: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none()).map(|(a, p)| (*a, self.in_system(&p.pose()))).collect();
+        for (who, at) in here {
+            for (ember, e) in self.wicks.as_mut().map_or(Vec::new(), |w| w.read(who, at)) {
+                let to = self.world.nearest_body(e.to, self.tick).unwrap_or(body::TAMBER);
+                self.send(who, ToClient::Event(GameEvent::EmberRead { ember, to }));
+            }
+        }
+    }
+
     fn hail(&mut self, who: AccountId, station: u16) -> Result<(), Refusal> {
         let ship = self.flying(who).ok_or(Refusal::NotAllowed)?;
         let item = self.ships[&ship].item;
@@ -1088,7 +1159,7 @@ impl<S: Storage> Game<S> {
                 _ => {}
             }
         }
-        let mut knocks = Vec::new();
+        let (mut knocks, mut news) = (Vec::new(), Vec::new());
         for (id, s) in &mut self.ships {
             if !flown.contains(id) {
                 s.levers = coasting(&s.levers);
@@ -1097,7 +1168,11 @@ impl<S: Storage> Game<S> {
                 c.before_flight(*id, &mut s.state);
             }
             let (vel, hull) = (s.state.vel.linear, s.state.hull);
-            step_ship(&mut s.state, &s.levers, &self.specs[&s.model], &self.world, &self.doors, tick);
+            let spec = &self.specs[&s.model];
+            match self.wicks.as_mut().and_then(|w| w.step(*id, &mut s.state, &s.levers, spec, &self.world, &self.doors, tick)) {
+                Some(event) => news.extend(event.map(|e| (*id, e))),
+                None => step_ship(&mut s.state, &s.levers, spec, &self.world, &self.doors, tick),
+            }
             // Landings are felt on touching down.
             if s.state.hull < hull && !s.state.on_ground() {
                 knocks.push((*id, vel.distance(s.state.vel.linear)));
@@ -1108,6 +1183,9 @@ impl<S: Storage> Game<S> {
         }
         for (id, speed) in knocks {
             self.jolt(id, speed);
+        }
+        for (id, event) in news {
+            self.wick_news(id, event);
         }
         self.move_doors();
         self.move_ship_doors();
@@ -1126,6 +1204,7 @@ impl<S: Storage> Game<S> {
                 }
             }
             self.shut_empty_hangars();
+            self.tend_embers();
             self.bring_in_the_lost();
             if let Err(e) = self.jobs.update(self.now) {
                 log("jobs", e);
@@ -1268,6 +1347,9 @@ impl<S: Storage> Game<S> {
         let excused = std::mem::take(&mut s.excused);
         s.at = Some(station);
         s.state.landing = None;
+        if let Some(w) = &mut self.wicks {
+            w.landed(id);
+        }
         let verdict = self.stations[station].tower.landed(item, pad);
         self.main_door(station, pad, false);
         if back {
@@ -1290,6 +1372,8 @@ impl<S: Storage> Game<S> {
         let s = &self.ships[&id];
         let mut ctx = Ctx::new(TxId(rand::random()), self.now);
         ctx.records.push(self.ship_record(s));
+        // Together, or a kill after a crossing would put the glass back.
+        ctx.records.extend(self.wicks.iter().flat_map(Wicks::records));
         let site = station.map(|i| self.stations[i].site);
         if let Err(e) = self.jobs.move_ship(ctx, s.item, site) {
             log("saving a ship's place", e);
@@ -1309,6 +1393,7 @@ impl<S: Storage> Game<S> {
         records.extend(self.people.keys().filter_map(|who| self.person_record(*who)));
         records.extend(self.with_crates(|w, _, near, _| w.records(near)));
         records.extend(self.combat_records());
+        records.extend(self.wicks.iter().flat_map(Wicks::records));
         records.push(RecordChange::put(KIND_WORLD, KEY_TICK, serde_json::to_vec(&self.tick.0).expect("a number")));
         let batch = Batch { tx: TxId(rand::random()), entries: Vec::new(), records };
         if let Err(e) = self.jobs.ledger_mut().commit(batch) {
@@ -1332,7 +1417,10 @@ impl<S: Storage> Game<S> {
         for (id, s) in &self.ships {
             let mut ajar = s.doors.not_shut().peekable();
             let open = ajar.peek().is_some() && cabin(&s.model).is_none_or(|c| ajar.any(|(n, _)| c.door(n).is_some_and(|d| d.is_outer())));
-            all.add(Kind::Ship { open }, EntityState { id: *id, pose: s.state.pose, vel: s.state.vel, ship: Some(s.state.visible), person: None });
+            all.add(Kind::Ship { open }, EntityState { id: *id, pose: s.state.pose, vel: s.state.vel, ship: Some(ShipVisible { dimmed: self.wicks.as_ref().map_or(0.0, |w| w.dimmed(*id)), ..s.state.visible }), person: None });
+        }
+        for (id, glow) in self.wicks.iter().flat_map(Wicks::embers) {
+            all.add(Kind::Ember, sight::still(id, Pose { frame: FrameId::System, pos: glow.ember.at, rot: DQuat::IDENTITY }));
         }
         let held: HashMap<AccountId, EntityId> = self.work.crates().filter_map(|(id, c)| Some((c.held?, id))).collect();
         for (who, p) in &self.people {
@@ -1377,6 +1465,9 @@ impl<S: Storage> Game<S> {
             } else if let Some(s) = self.ships.get(&id) {
                 let kind = EntityKind::Ship { model: s.model.clone() };
                 self.send(who, ToClient::Spawn { id, item: Some(s.item), kind, pose: s.state.pose });
+                if self.wicks.as_ref().is_some_and(|w| w.just_came(id)) {
+                    self.send(who, ToClient::Event(GameEvent::Wick { ship: id, news: WickNews::Crossed }));
+                }
                 let open: Vec<_> = self.ships[&id].doors.not_shut().map(|(n, h)| (n.to_owned(), h as f32)).collect();
                 for (point, open) in open {
                     self.send(who, ToClient::Event(GameEvent::PointChanged { target: id, point, open }));
@@ -1391,6 +1482,10 @@ impl<S: Storage> Game<S> {
             } else if let (Some(c), Some(pose)) = (self.work.get(id), self.work.pose(id, &self.near())) {
                 let (item, good) = (c.item, c.good.clone());
                 self.send(who, ToClient::Spawn { id, item: Some(item), kind: EntityKind::Crate { good }, pose });
+            } else if let Some(glow) = self.wicks.as_ref().and_then(|w| w.ember(id)) {
+                let kind = EntityKind::Ember { life: glow.life as f32 / TICK_HZ as f32, left: glow.left(self.tick) as f32 };
+                let pose = Pose { frame: FrameId::System, pos: glow.ember.at, rot: DQuat::IDENTITY };
+                self.send(who, ToClient::Spawn { id, item: None, kind, pose });
             }
             self.introduce_combat(who, id);
         }
@@ -1421,7 +1516,10 @@ impl<S: Storage> Game<S> {
         let aboard = me.seat.as_ref().and_then(|s| self.ships.get(&s.ship));
         let own_ship = aboard.map(|s| s.state.own(&self.specs[&s.model]));
         let own = match self.flying(who) {
-            Some(id) => Own::Ship { id, state: Box::new(self.ships[&id].state.clone()) },
+            Some(id) => {
+                let wick = self.wicks.as_ref().and_then(|w| w.get(id)).map(|f| Box::new(*f));
+                Own::Ship { id, state: Box::new(self.ships[&id].state.clone()), wick }
+            }
             None => Own::Person { id: me.id, state: Box::new(me.foot) },
         };
         Some((Snapshot { tick: self.tick, acked_input: Tick(0), entities: Vec::new(), own_ship, own_person: Some(PersonOwn::default()) }, Some(own)))

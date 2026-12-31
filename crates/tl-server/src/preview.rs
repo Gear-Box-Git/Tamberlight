@@ -11,10 +11,12 @@ pub enum Preview {
     Fight,
     /// The outposts beyond Corrin and Vantry.
     Outposts,
+    /// The faster-than-light drive.
+    Wick,
 }
 
 impl Preview {
-    pub const ALL: [Self; 4] = [Self::Trade, Self::Combat, Self::Fight, Self::Outposts];
+    pub const ALL: [Self; 5] = [Self::Trade, Self::Combat, Self::Fight, Self::Outposts, Self::Wick];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -22,6 +24,7 @@ impl Preview {
             Self::Combat => "combat",
             Self::Fight => "fight",
             Self::Outposts => "outposts",
+            Self::Wick => "wick",
         }
     }
 

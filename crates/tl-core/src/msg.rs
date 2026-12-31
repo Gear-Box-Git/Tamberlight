@@ -82,6 +82,8 @@ pub enum Action {
     HailTower { station: u16 },
     /// Plot a long burn to a body or station listed in `data/world`. `None` clears it.
     PlotBurn { to: Option<u16> },
+    /// Plot a crossing with the Wick drive instead, for ships that carry one. `None` clears it.
+    PlotWick { to: Option<u16> },
     Say { channel: Channel, text: String },
     /// Trade and contracts.
     Deal(DealAsk),
@@ -140,6 +142,8 @@ pub enum EntityKind {
     Place { name: String },
     /// In flight. A name in `data/systems/guns.ron`.
     Missile { model: String },
+    /// The glow a ship leaves where its Wick drive took it away. Seconds it lasts, and has left.
+    Ember { life: f32, left: f32 },
 }
 
 /// Unreliable. Only ever holds things this player is allowed to know about.
@@ -197,6 +201,18 @@ pub enum GameEvent {
     /// Sent when a crate is strapped down or let go, and after the spawn of each one that is strapped.
     CrateStrapped { id: EntityId, strapped: bool },
     Deal(DealNews),
+    /// Sent to everyone who sees the ship, and again to those who see it arrive.
+    Wick { ship: EntityId, news: WickNews },
+    /// This player came close enough to an ember to read which body or station it leads to.
+    EmberRead { ember: EntityId, to: u16 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WickNews {
+    /// Went out while warming.
+    Snuffed,
+    /// Left here, or came out here.
+    Crossed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

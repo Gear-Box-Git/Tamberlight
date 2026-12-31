@@ -114,7 +114,19 @@ func _run() -> void:
 		entities._on_event({"type": "CrateStrapped", "id": 9, "strapped": on})
 		expect(held._straps.size() > 0 and held._straps.all(func(n: Node3D) -> bool: return n.visible == on), true)
 	held.free()
+
+	# The rod of a Wick drive glows while the lights go out, and is spent once they come back.
+	entities.ships[8] = tern
+	for step: Array in [[0.0, 0.0], [0.4, 0.4], [0.9, 0.9], [0.8, 0.0], [0.0, 0.0]]:
+		entities._wick(8, step[0])
+		expect(is_equal_approx(tern._wick.emission_energy_multiplier, step[1] * 8.0), true)
 	entities.free()
+	var ember := Ember.create(30.0)
+	ember._process(5.0)
+	expect(ember.modulate.a, 1.0)
+	ember._process(15.0)
+	expect(ember.modulate.a, 0.5)
+	ember.free()
 
 	await _outposts()
 

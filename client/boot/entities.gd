@@ -22,6 +22,8 @@ var places: Dictionary[int, Place] = {}
 var _appeared: Dictionary[int, float] = {}
 var _lit: Dictionary[int, bool] = {}
 var _helmets: Dictionary[int, bool] = {}
+## How dark each ship was when last heard of.
+var _dimmed: Dictionary[int, float] = {}
 
 
 func _ready() -> void:
@@ -50,6 +52,11 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 		return # drawn by CombatRoot
 	if kind["type"] == "Person":
 		_person(id)
+		return
+	if kind["type"] == "Ember":
+		nodes[id] = Ember.create(kind["left"])
+		add_child(nodes[id])
+		Game.follow(id, nodes[id])
 		return
 	if kind["type"] == "Crate":
 		crates[id] = CargoCrate.create(kind["good"])
@@ -92,6 +99,15 @@ func _on_state(id: int, state: Dictionary) -> void:
 		_light(id, crates[id])
 	if ships.has(id) and state["ship"] != null:
 		ships[id].apply_visible(state["ship"])
+		_wick(id, state["ship"]["dimmed"])
+
+
+## The rod glows as the lights go out. While they come back it is spent, wherever the ship is now.
+func _wick(id: int, dimmed: float) -> void:
+	var was: float = _dimmed.get(id, dimmed)
+	_dimmed[id] = dimmed
+	if dimmed != was:
+		ships[id].set_wick(dimmed if dimmed > was else 0.0)
 
 
 func _dress(id: int, body: Dictionary) -> void:
@@ -132,6 +148,7 @@ func _remove(id: int) -> void:
 	_appeared.erase(id)
 	_lit.erase(id)
 	_helmets.erase(id)
+	_dimmed.erase(id)
 	if nodes.has(id):
 		nodes[id].queue_free()
 		nodes.erase(id)
