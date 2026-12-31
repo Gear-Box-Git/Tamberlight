@@ -17,7 +17,7 @@ const SMALL := 0.9  ## Pieces smaller than this cast no shadow.
 const INDOOR_LAYER := 2  ## Render layer for rooms, so light without shadows (Ondra's glow) can leave them out.
 const BEACON := 200.0  ## Small pieces meant to be seen from this far, such as pad lamps, ignore the detail setting.
 const DETAIL: Array[float] = [0.5, 0.75, 1.0, 1.6]  ## How far small clutter is drawn, by quality level.
-const LAMP_SHADOWS: Array[int] = [0, 2, 1000, 1000]  ## How many of the place's shadow lamps cast one.
+const LAMP_SHADOWS: Array[int] = [0, 2, 4, 8]  ## How many of the place's shadow lamps cast one: those nearest the eye.
 const MORE_SHADOWS := 6  ## Extra lamps that cast shadows on Ultra.
 const HULL_LAYER := 4  ## Render layer for a station's outside skin, so the light of the rooms behind it stays off it.
 const INDOOR_SEEN := 450.0  ## Rooms are not drawn from further than this.
@@ -39,12 +39,14 @@ var _early: Dictionary = {}  # points moved before they were built: name -> how 
 var _slice := 0  # when this frame's turn at building began
 var _groups: Dictionary = {}
 var _clutter: Array = []  # [node, its distance at High]
-var _lamps: Array = []  # [lamp, casts a shadow at High], strongest first
+var _lamps: Array = []  # [lamp, may cast a shadow], strongest first
+var _shadow_level := 2
+var _shadows_from := Vector3.INF  # Where the eye was when the shadow lamps were last chosen.
 var _reflections: Array[ReflectionProbe] = []
 var _inside: Array[Node3D] = []  # everything in its rooms, for show_inside
 var _inside_shown := true
-## The way the only opening of its rooms faces, in the place's own frame. Zero if light can come in from all round.
-var door_faces := Vector3.ZERO
+## The ways its rooms' windows and doors to the outside face, in the place's own frame. Empty if any way.
+var openings: Array[Vector3] = []
 static var _kits: Dictionary = {}
 
 
@@ -148,6 +150,9 @@ func _rest() -> void:
 func run_to(seconds: float, eye: Vector3) -> void:
 	if residents and residents.visible:
 		residents.run_to(seconds, eye)
+	var here := global_transform.affine_inverse() * eye if is_inside_tree() else eye
+	if not _shadows_from.is_finite() or here.distance_squared_to(_shadows_from) > 4.0:
+		_choose_shadows(here)
 
 
 ## Graphics settings, each 0 Low, 1 Medium, 2 High, 3 Ultra. High is the look the places were made for.
@@ -158,9 +163,23 @@ func set_quality(shadows: int, lighting: int, detail: int) -> void:
 	if residents:
 		residents.most = Residents.MOST[detail]
 		residents.shadows = Residents.SHADOWS[shadows]
-	var left := LAMP_SHADOWS[shadows]
-	var more := MORE_SHADOWS if shadows > 2 else 0
-	for l: Array in _lamps:
+	_shadow_level = shadows
+	_choose_shadows(_shadows_from)
+	for p in _reflections:  # drawn once each, and they also carry a room's own light, so none is ever removed
+		p.enable_shadows = lighting > 2
+		p.max_distance = [60.0, 200.0, 400.0, 800.0][lighting]
+
+
+## Shadows cost the most of all lamps' work, so only the lamps nearest the eye cast them.
+func _choose_shadows(eye: Vector3) -> void:
+	_shadows_from = eye
+	var left := LAMP_SHADOWS[_shadow_level]
+	var more := MORE_SHADOWS if _shadow_level > 2 else 0
+	var near := _lamps.duplicate()
+	if eye.is_finite():
+		near.sort_custom(func(a: Array, b: Array) -> bool:
+			return eye.distance_squared_to(a[0].position) < eye.distance_squared_to(b[0].position))
+	for l: Array in near:
 		var on: bool = l[1] and left > 0
 		if on:
 			left -= 1
@@ -168,9 +187,6 @@ func set_quality(shadows: int, lighting: int, detail: int) -> void:
 			on = true
 			more -= 1
 		l[0].shadow_enabled = on
-	for p in _reflections:  # drawn once each, and they also carry a room's own light, so none is ever removed
-		p.enable_shadows = lighting > 2
-		p.max_distance = [60.0, 200.0, 400.0, 800.0][lighting]
 
 
 static func _reach(l: Light3D) -> float:
@@ -325,7 +341,7 @@ func _own_models() -> void:
 		if not how.get("shadow", true):
 			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var box: AABB = n.mesh.get_aabb()
-		if _indoors(box.get_center(), box.size) and not _is_mover(name):
+		if how.get("indoors", false) or (_indoors(box.get_center(), box.size) and not _is_mover(name)):
 			_keep_inside(n)
 			n.layers = INDOOR_LAYER
 		elif data.groups.get(name, "") == "hull":
@@ -345,7 +361,7 @@ func _own_models() -> void:
 
 ## False if light from `way`, a direction in the scene towards the light, cannot reach into the rooms at all.
 func lets_in(way: Vector3) -> bool:
-	return door_faces == Vector3.ZERO or (global_basis * door_faces).dot(way) > 0.0
+	return openings.is_empty() or openings.any(func(o: Vector3) -> bool: return (global_basis * o).dot(way) > 0.0)
 
 
 func _keep_inside(n: Node3D) -> void:

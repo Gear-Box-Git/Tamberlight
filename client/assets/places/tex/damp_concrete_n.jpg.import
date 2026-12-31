@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://v03u2mandi8i"
-path="res://.godot/imported/damp_concrete_n.jpg-4d16c347fcbb63d93e72d4145d05c397.ctex"
+path.s3tc="res://.godot/imported/damp_concrete_n.jpg-4d16c347fcbb63d93e72d4145d05c397.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/places/tex/damp_concrete_n.jpg"
-dest_files=["res://.godot/imported/damp_concrete_n.jpg-4d16c347fcbb63d93e72d4145d05c397.ctex"]
+dest_files=["res://.godot/imported/damp_concrete_n.jpg-4d16c347fcbb63d93e72d4145d05c397.s3tc.ctex"]
 
 [params]
 

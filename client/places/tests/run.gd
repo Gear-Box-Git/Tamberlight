@@ -41,8 +41,8 @@ func _ring() -> void:
 			check(shown.call(h.to_global(at))[i], "hangar %d can be seen from %s before its door" % [i + 1, at])
 			check(ring.hub.visible, "the hub is drawn for someone outside")
 		check(not shown.call(h.to_global(Vector3(0, 10, 200)))[i], "hangar %d is not drawn from behind it" % (i + 1))
-		var way := h.global_basis * Vector3.FORWARD
-		check(h.lets_in(way) and not h.lets_in(-way), "sunlight gets into hangar %d by its door alone" % (i + 1))
+		for way: Vector3 in [Vector3.FORWARD, Vector3.RIGHT]:
+			check(h.lets_in(h.global_basis * way) and not h.lets_in(h.global_basis * -way), "sunlight gets into hangar %d by its door or the flat's window alone" % (i + 1))
 		h.show_inside(false)
 		check(h.find_children("*", "GeometryInstance3D", true, false).any(func(n: Node) -> bool: return n.is_visible_in_tree() and n.layers == Place.HULL_LAYER), "its outside stays")
 		check(h.get_children().all(func(n: Node) -> bool: return not n is Light3D or not n.visible or not h._indoors(n.position)), "its lamps are out")

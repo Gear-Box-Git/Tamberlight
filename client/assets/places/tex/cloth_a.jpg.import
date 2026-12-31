@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ds1lfdlva3cdo"
-path="res://.godot/imported/cloth_a.jpg-3cd560713e6f3e56353403a9d5ed5596.ctex"
+path.bptc="res://.godot/imported/cloth_a.jpg-3cd560713e6f3e56353403a9d5ed5596.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/places/tex/cloth_a.jpg"
-dest_files=["res://.godot/imported/cloth_a.jpg-3cd560713e6f3e56353403a9d5ed5596.ctex"]
+dest_files=["res://.godot/imported/cloth_a.jpg-3cd560713e6f3e56353403a9d5ed5596.bptc.ctex"]
 
 [params]
 

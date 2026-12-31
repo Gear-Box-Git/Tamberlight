@@ -26,7 +26,7 @@ func _ready() -> void:
 		if s.name.begins_with("hangar_origin_") and int(s.name.get_slice("_", 2)) <= homes:
 			var h := Place.new()
 			h.place = "corrin_hangar"
-			h.door_faces = Vector3.FORWARD
+			h.openings = [Vector3.FORWARD, Vector3.RIGHT]  # the main door, and the window of the flat
 			h.position = Place._v(s.at)
 			h.rotation_degrees.y = s.yaw
 			add_child(h)
