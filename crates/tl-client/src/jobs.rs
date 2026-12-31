@@ -115,6 +115,21 @@ impl Jobs {
         self.active.iter().find_map(case)
     }
 
+    /// The key of the port that the first job in hand goes to next.
+    pub fn bound_for(&self) -> Option<&str> {
+        let c = self.active.first()?;
+        let d = self.content.def(&c.key)?;
+        let station = |site: &str| self.content.sites.get(site).map(|s| s.station.as_str());
+        match &d.steps.get(usize::from(c.stage))?.goal {
+            Goal::Enter(site) => station(site),
+            Goal::Land(port) => Some(port),
+            Goal::Load => station(&d.from),
+            // Its points lead the way, if it has any.
+            Goal::Do(..) if self.content.marks.get(&c.key).is_some_and(|m| m.iter().any(|m| m.step == c.stage)) => None,
+            _ => station(&d.to),
+        }
+    }
+
     /// The ships to go to.
     pub fn spots(&self) -> impl Iterator<Item = &(String, Pose)> {
         self.spots.iter().filter(|(id, _)| self.active.iter().any(|c| c.id == **id)).map(|(_, s)| s)
@@ -208,6 +223,7 @@ impl Jobs {
 fn so_far(title: &str, goal: &Goal, done: u32) -> String {
     match goal {
         Goal::Do(Verb::Buy | Verb::Sell | Verb::Refine, ..) if done > 0 => format!("{title}: {done} kg done"),
+        Goal::Do(Verb::Guard, ..) if done > 0 => format!("{title}: {done} min done"),
         Goal::Do(..) if done > 0 => format!("{title}: {done} done"),
         _ => title.to_owned(),
     }
@@ -300,6 +316,12 @@ mod tests {
         assert_eq!(v["objective"]["steps"][0]["text"], "Load the medicine");
         assert_eq!(v["jobs"][0]["steps"][0]["done"], true);
         assert_eq!((&v["offers"][0]["guide"], &v["jobs"][0]["goal"]), (&json!(true), &json!("Load")));
+        let mut to = vec![];
+        for stage in 0..9 {
+            jobs.hear(&GameEvent::JobChanged { job: 2, stage, done: false });
+            to.push(jobs.bound_for().unwrap().to_owned());
+        }
+        assert_eq!(to, [["corrin"; 2].as_slice(), &["vantry"; 7]].concat());
 
         jobs.hear(&GameEvent::JobChanged { job: 2, stage: 9, done: true });
         jobs.show(&mut v);

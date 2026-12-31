@@ -12,13 +12,13 @@ const AT_ONCE := "slide"
 ## id: [when it helps (contexts), words, the keys that show it was understood]. `_helps` has the rest.
 ## {action} becomes the key for it and {look} whatever turns the view.
 const TIPS := {
-	"walk": [["foot"], "Walk with {foot_forward} {foot_left} {foot_back} {foot_right}, look with {look}", ["foot_forward", "foot_back", "foot_left", "foot_right"]],
+	"walk": [["foot"], "Walk with {walk}, look with {look}", ["foot_forward", "foot_back", "foot_left", "foot_right"]],
 	"wrist": [["foot"], "Your wrist device has the map, your jobs and your money: {wrist}", ["wrist"]],
 	"view_foot": [["foot"], "See yourself from outside, and back again: {view}", ["view"]],
 	"around_foot": [["foot"], "The outside view turns with {look}. {zoom_in} comes closer, {zoom_out} goes further, {shoulder} changes shoulder", ["zoom_in", "zoom_out", "shoulder"]],
-	"slide": [["pilot"], "{push_up} rises. {push_forward} {push_left} {push_back} {push_right} slide the ship, {look_ship} turns it", ["push_forward", "push_back", "push_left", "push_right"]],
+	"slide": [["pilot"], "{push_up} rises. Slide the ship with {slide}, turn it with {look_ship}", ["push_forward", "push_back", "push_left", "push_right"]],
 	"view_ship": [["pilot"], "See your ship from outside, and back again: {view}", ["view"]],
-	"around_ship": [["pilot"], "Hold {look_around} and move {look} to look round your ship. {zoom_in} comes closer, {zoom_out} goes further", ["look_around", "zoom_in", "zoom_out"]],
+	"around_ship": [["pilot"], "Hold {look_around} and move {look} to turn the outside view. It stays where you leave it. {look_around} twice goes back behind the ship. {zoom_in} comes closer, {zoom_out} goes further", ["look_around", "zoom_in", "zoom_out"]],
 	"engines": [["pilot"], "Main engines: more {throttle_up}, less {throttle_down}, off {throttle_cut}", ["throttle_up"]],
 	"course": [["pilot"], "To go somewhere, open the map in your wrist device ({wrist}), pick a place and choose Set course", []],
 	"dampeners": [["pilot"], "Let go and the ship comes to rest by itself. To drift instead, turn that off: {dampeners}", ["dampeners"]],
@@ -105,6 +105,8 @@ func words(id: String) -> String:
 	var hands: String = UiSettings.shared().get_value("layout")
 	var arrows := "%s %s %s %s" % [keys["look_up"], keys["look_left"], keys["look_down"], keys["look_right"]]
 	keys["look"] = {"pad": "the right stick", "stick": "the hat switch"}.get(controls.device, "the mouse" if hands == "standard" else arrows)
+	keys["walk"] = four(["foot_forward", "foot_left", "foot_back", "foot_right"], controls.device)
+	keys["slide"] = four(["push_forward", "push_left", "push_back", "push_right"], controls.device)
 	keys["look_ship"] = {"pad": "the left stick", "stick": "the stick"}.get(controls.device,
 		"the mouse" if hands == "standard" else "%s %s %s %s" % [keys["pitch_down"], keys["yaw_left"], keys["pitch_up"], keys["yaw_right"]])
 	return TIPS[id][1].format(keys)
@@ -131,3 +133,19 @@ func _stop() -> void:
 		_pause = GAP_S
 	showing = ""
 	visible = false
+
+
+## Four directions in as few words as they allow: one stick, one hat switch, or four keys.
+static func four(ids: Array, device: String) -> String:
+	var b := UiBindings.shared()
+	var glyphs := ids.map(func(id: String) -> String: return b.glyph(id, device))
+	var parts := ids.map(func(id: String) -> Dictionary: return UiBindings.parse(b.get_binding(id, device)))
+	if device == "keys" or parts.any(func(p: Dictionary) -> bool: return p.is_empty() or p["hold"] != parts[0].get("hold")):
+		return " ".join(PackedStringArray(glyphs))
+	var named := ""
+	for kind: Array in [["l", "the left stick"], ["r", "the right stick"], ["a", "the stick"], ["h", "the hat switch"]]:
+		if parts.all(func(p: Dictionary) -> bool: return p["input"].begins_with(kind[0]) and (kind[0] == "h" or p["input"].right(1) in ["+", "-"])):
+			named = kind[1]
+	if named == "":
+		return " ".join(PackedStringArray(glyphs))
+	return named if parts[0]["hold"] == "" else "%s and %s" % [glyphs[0].get_slice(" + ", 0), named]

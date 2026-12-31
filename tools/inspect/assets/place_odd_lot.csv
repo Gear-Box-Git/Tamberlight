@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/odd_lot.glb,89334,46,5,4,0,no,,,,
+whole place,places/odd_lot.glb,89334,46,5,4,0,yes,/mnt/project-files/checks/review/rooms_odd_lot_picked_windfall.jpg,"most closed rooms from two spots each, two ways",open gaps at wall corners,
 board_back,places/odd_lot.glb,2176,1,0,0,0,no,,,,
 bulkhead,places/odd_lot.glb,20472,0,0,0,0,no,,,,
 cables,places/odd_lot.glb,1200,0,1,0,0,no,,,,

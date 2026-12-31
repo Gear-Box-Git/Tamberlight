@@ -268,6 +268,7 @@ func _dress(s: Someone) -> void:
 	var scheme := EarnedLooks.one(s.looks, "paint")
 	var paint := s.paint if scheme == "" else EarnedLooks.paint(scheme)
 	EarnedLooks.paint_suit(s.rig, scheme)
+	EarnedLooks.trim_suit(s.rig, s.body, s.jacket)
 	for p: Array in s.pieces:
 		var w: PackedStringArray = p[0].split("_")
 		if w[2] == "pressure":
@@ -283,6 +284,7 @@ func _dress(s: Someone) -> void:
 			s.stow = PackStow.new()
 			s.rig.add_child(s.stow)
 			s.stow.set_up(s.rig, made)
+	s.rig.set_pack_width(s.stow.width() if s.stow != null else 0.0)
 	# Some arms leave the shoulder bare. The patch is on the suit then.
 	if not s.worn.any(func(n: Node3D) -> bool: return n.find_child("shoulder_l", true, false) != null):
 		s.earned = EarnedLooks.wear(skeleton, s.body, s.looks, "jacket" if s.jacket else "suit" if s.pieces else "plates")

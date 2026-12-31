@@ -1051,6 +1051,9 @@ def skin_maps(name, s, head, hands, sc, eyes, lids, balls, brow):
             root = ndi.gaussian_filter(field(np.exp(-(away(sc.paint(), 1, 0.002) / 0.00016) ** 2)), 0.6) * on
             a = (0.62 * thick + 0.55 * root * smooth(depth, -0.004, 0.002)).clip(0, 0.92)[..., None]
             ground = np.array([0.30, 0.29, 0.28]) * (0.45 + 0.55 * p["grey"]) if p["grey"] > 0.5 else hair_rgb * 0.62
+            if p["hair"] in ("ponytail", "bun"):       # these are dyed any colour, so the edge is shaded skin
+                edge = (1 - smooth(depth, 0.006, 0.020))[..., None]
+                ground = ground * (1 - edge) + col * np.array([0.60, 0.55, 0.52]) * edge
             col = col * (1 - a) + ground * (0.75 + 0.45 * root[..., None]) * a
             rough = rough * (1 - a[..., 0]) + 0.95 * a[..., 0]
             ao = ao * (1 - 0.6 * a[..., 0])

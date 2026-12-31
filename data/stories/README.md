@@ -1,6 +1,6 @@
 # Stories, characters and residents
 
-Track O. Step 7 work, running ahead. Played in the running game with `--preview stories`, which brings the outposts with it. The simulated residents are not used yet.
+Track O. Step 7 work, running ahead. Played in the running game with `--preview stories`, which brings the outposts with it. The simulated residents come with them.
 
 | File | Holds |
 |---|---|
@@ -9,6 +9,7 @@ Track O. Step 7 work, running ahead. Played in the running game with `--preview 
 | `data/characters/*.ron` | 43 named characters |
 | `data/characters/setting/places.ron` | Places, spots, jobs and how many residents live where |
 | `data/characters/setting/residents.ron` | Needs, moods, names and small talk |
+| `data/characters/setting/spots.ron` | Where residents stand in the built world. `cargo run --release -p tl-residents --example spots` finds new ones |
 
 ## The six stories
 
@@ -41,7 +42,7 @@ They can be played in any order. Each has three endings. The minutes on each bea
 
 `crates/tl-server/src/tales.rs` runs the stories and `crates/tl-client/src/tales.rs` shows them. A story starts by talking to the person of its first beat. A player follows one story at a time and the others wait. Every beat, choice and payment is saved as it happens, in one commit. The test mode starts any story at any chapter with `Game::play_story`.
 
-Not used yet: `Population`, the 5,000 simulated residents.
+The 5,000 simulated residents (`crates/tl-server/src/residents.rs`) go about by the clock, and a few of those who are near a player are seen. `data/characters/setting/spots.ron` says where they can stand. A test holds each spot 1.5 m from every spot of a story and 2 m from crates to be fetched, so if you put something on one, move or delete the resident's spot.
 
 ## Where it happens: `stage/<story>.ron`
 
@@ -64,7 +65,7 @@ A `Spot` is `(near: Place("vantry"), at: (x, y, z), yaw: 90.0)`: metres in the a
 | `Fly` | the ship the player flies is within `radius`, for `seconds` if given |
 | `Go` | the player is within `radius`, on foot or flying |
 | `Tool(Scan)`, `Patch`, `Cutter`, `Drill` or `Med` | that head of the hand tool is held on the spot for `seconds`, from within `radius` (3 m is good) |
-| `Look` | the player stands within `radius` (2 m is good) and presses the button |
+| `Look` | the player stands within `radius` (2 m is good) and presses the button. Measured from any height between their feet and eyes |
 | `Aboard` | the player is inside a ship |
 | `Bring(good: "story_...", crates: 4, from: (..))` | that many real crates, which wait at `from`, have been set down within `radius` of the spot. Goods are in `data/goods/story.ron` |
 
@@ -75,6 +76,8 @@ When all tasks are done the beat's goal counts as reached, so a goal of four clu
 Props: `ship:<folder in client/assets/ships>`, `bench`, `nozzle`, `smoke`, `buoy`, `stretcher`, `panel`, `reel`, `tank`, `papers`, `lamp`, `cable`, `ice`, `prints`, `locker`, `kettle`, `door`. They are drawn by `client/story/props.gd`.
 
 Check a story with `STAGE=marrow cargo test -p tl-residents --test stages` (everyone stands on a floor and can be walked to) and `STORY=marrow cargo test -p tl-server --test stories` (every ending can be reached in the running game). `STORY_DATA=/some/data` makes both read another folder.
+
+Play one in the running game with `loops.gd -- marrow` (`client/test/tests/loops.gd`): it goes to each step as "Next step" in the test menu does, and does it with the player's keys.
 
 Until the inside of Corrin Ring, the Corrin Yards, Sill Camp, the Patchwork Wheel, the *Patience* and the *Marrow* are built, other places stand in for them. Each stage file says which.
 

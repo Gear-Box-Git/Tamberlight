@@ -155,7 +155,7 @@ def loop(sid, x, rms=-20, bus="World", radius=0.0, gain=0.0, q=4):
 # thump Hz and level, contact slap level and band, sole scuff level and band
 SURF = {
     "deck":     dict(th=74, tl=1.0, sl=0.30, sb=(250, 2200), sc=0.05, cb=(500, 3000)),
-    "grate":    dict(th=88, tl=0.55, sl=0.35, sb=(500, 5000), sc=0.05, cb=(900, 6000)),
+    "grate":    dict(th=84, tl=1.0, sl=0.34, sb=(220, 1900), sc=0.05, cb=(500, 2800)),
     "concrete": dict(th=82, tl=0.75, sl=0.60, sb=(350, 3800), sc=0.13, cb=(1200, 7000)),
     "tile":     dict(th=95, tl=0.60, sl=0.75, sb=(700, 6500), sc=0.06, cb=(1500, 8000)),
     "dust":     dict(th=62, tl=0.70, sl=0.16, sb=(180, 1500), sc=0.10, cb=(700, 4500)),
@@ -173,8 +173,9 @@ def contact(n, surf, toe, hard):
     if surf == "deck":
         p += [(metal(n, 105, 900, 9, 0.065, 0.35, 0.8), 0.001, 0.75), (metal(n + "u", 420, 2600, 6, 0.03, 0.7), 0.002, 0.10 * hard)]
     if surf == "grate":
-        p += [(metal(n, 310, 5200, 16, 0.085, 1.0, 0.35), 0, 0.55), (metal(n + "bar", 170, 700, 5, 0.06, 0.5), 0, 0.4),
-              (rattle(n, r.integers(5, 9), 0.11, 1100, 6500, 0.012), 0.012, 0.26 * hard)]
+        # heavy bars under a boot: a short, low clunk, and one or two of them knock in their frame. Long high notes sound like glass
+        p += [(metal(n, 165, 820, 8, 0.034, 0.45, 0.8), 0, 0.85), (metal(n + "bar", 118, 420, 4, 0.045, 0.4), 0.001, 0.5),
+              (rattle(n, r.integers(2, 4), 0.055, 260, 1300, 0.009), 0.016, 0.24 * hard)]
     if surf == "tile":
         p += [(metal(n, 900, 5200, 7, 0.010, 1.6), 0, 0.35)]
     if surf == "stone":
@@ -240,9 +241,9 @@ def steps():
 
 def ladder(i):
     n, r = f"ladder{i}", rng(f"ladder{i}")
-    hand = mix((burst(n + "g", 0.012, 300, 2500, 0.002, -3), 0, 0.5), (metal(n + "h", 480, 3000, 6, 0.05, 0.6), 0, 0.2))
-    return mix((hand, 0, 0.6), (thud(n, 105, 0.025), r.uniform(0.05, 0.12), 0.8), (metal(n, 330 * r.uniform(0.9, 1.15), 4200, 11, 0.07, 0.8, 0.6), r.uniform(0.05, 0.12), 0.5),
-               (rustle(n, 0.2, 1), 0, 0.09), (rattle(n, 3, 0.08, 700, 3500, 0.015), 0.13, 0.1))
+    hand = mix((burst(n + "g", 0.012, 300, 2500, 0.002, -3), 0, 0.5), (metal(n + "h", 260, 1300, 6, 0.028, 0.5), 0, 0.2))
+    return mix((hand, 0, 0.6), (thud(n, 105, 0.025), r.uniform(0.05, 0.12), 0.8), (metal(n, 185 * r.uniform(0.9, 1.15), 1150, 8, 0.036, 0.5, 0.8), r.uniform(0.05, 0.12), 0.5),
+               (rustle(n, 0.2, 1), 0, 0.09), (rattle(n, 2, 0.06, 320, 1400, 0.01), 0.13, 0.1))
 
 
 def breath(name, cycle, count, depth):
@@ -272,11 +273,11 @@ def breath(name, cycle, count, depth):
 def feet():
     takes("foot/ladder", [ladder(i) for i in range(1, 6)], "Foot", -4, 1.4, 3, -3)
     takes("foot/cloth", [rustle(f"cloth{i}", 0.32 + 0.05 * (i % 4), 1 + i % 3) for i in range(1, 7)], "Foot", -10, 1.2, 1.5, -6)
-    takes("foot/mag", [mix((burst(f"mag{i}s", 0.004, 700, 4500), 0, 0.45), (metal(f"mag{i}c", 520, 3800, 7, 0.022, 1.2), 0.002, 0.35),
+    takes("foot/mag", [mix((burst(f"mag{i}s", 0.004, 400, 2600), 0, 0.45), (metal(f"mag{i}c", 300, 1500, 7, 0.018, 0.8), 0.002, 0.35),
                            (thud(f"mag{i}", 70, 0.04), 0.006, 1), (metal(f"mag{i}d", 115, 900, 8, 0.09, 0.4, 0.8), 0.006, 0.7),
                            (motor(f"mag{i}hum", 0.16, 120, 5, 0.02, 0.4, hi=900) * env(0.16, [(0, 0), (0.01, 1), (0.16, 0)]), 0.008, 0.12)) for i in range(1, 5)], "Foot", -3, 1.5, 3, -3)
     takes("foot/grab", [mix((burst(f"grab{i}", 0.014, 250, 2600, 0.002, -3), 0, 0.9), (thud(f"grab{i}", 120, 0.022), 0, 0.6),
-                            (metal(f"grab{i}", 260, 2400, 7, 0.08, 0.5, 0.8), 0.002, 0.35), (rustle(f"grab{i}", 0.3, 2), 0.02, 0.18)) for i in (1, 2, 3)], "Foot", -5, 1.3, 2, -4)
+                            (metal(f"grab{i}", 170, 1000, 7, 0.036, 0.4, 0.8), 0.002, 0.4), (rustle(f"grab{i}", 0.3, 2), 0.02, 0.18)) for i in (1, 2, 3)], "Foot", -5, 1.3, 2, -4)
     loop("foot/breath_calm", breath("calm", 4.3, 5, 0.6), -24, "Foot", gain=-6)
     loop("foot/breath_hard", breath("hard", 1.75, 10, 1.3), -20, "Foot", gain=-3)
 
@@ -330,7 +331,7 @@ def doors():
           (rattle("al", 7, 0.5, 450, 3000), 5.2, 0.09)), 0.7, "lock", 0.2)], radius=7)
     loop("door/ramp_loop", hydraulic("ramp", 8), radius=8)
     takes("door/ramp_end", [room(mix((hydraulic("rampend", 0.5) * env(0.5, [(0, 0), (0.03, 1), (0.15, 0.8), (0.5, 0)]), 0, 0.22), (slam("re", 38, 0.13, 74, 0.24), 0.12, 1.1), (slam("re2", 47, 0.08, 96, 0.15), 0.27, 0.5),
-          (air("re", [(0, 0), (0.05, 1), (0.9, 0)], 700, 6000), 0.35, 0.16), (rattle("re", 7, 0.5, 380, 2800, 0.035), 0.2, 0.13)), 0.8, "ramp", 0.15)], radius=9)
+          (air("re", [(0, 0), (0.05, 1), (0.9, 0)], 700, 6000), 0.35, 0.16), (rattle("re", 4, 0.4, 210, 1200, 0.02), 0.2, 0.13)), 0.8, "ramp", 0.15)], radius=9)
     loop("door/hangar_loop", fold(room(great_door("hang", 10), 2.5, "hangar", 0.35, 3200), 10), radius=20, q=8)
     takes("door/hangar_end", [room(mix((great_door("hangend", 1.0) * env(1.0, [(0, 0), (0.03, 0.8), (0.4, 0.5), (1, 0)]), 0, 0.2), (slam("he", 44, 0.18, 108, 0.32), 0.35, 1.1), (slam("he2", 42, 0.12, 83, 0.25), 0.62, 0.45),
           (rattle("he", 9, 0.9, 300, 2400, 0.05), 0.45, 0.12), (solenoid("he", 300), 1.45, 0.3), (air("he", [(0, 0), (0.08, 1), (1.1, 0)], 400, 4500), 1.4, 0.10)), 3.2, "hangar", 0.3, 2200)], radius=20)
@@ -381,12 +382,12 @@ def use():
 def cargo():
     r = rng("cargo")
     box = lambda n, f=66, d=0.07: mix((thud(n, f, d), 0, 1), (metal(n, 130, 1100, 10, 0.055, 0.4, 0.8), 0, 0.6), (burst(n, 0.014, 250, 3200, 0.001, -3), 0, 0.4), (rattle(n, 4, 0.12, 700, 3500, 0.014), 0.02, 0.12))
-    takes("crate/lift", [mix((rattle(f"cl{i}", 3, 0.06, 600, 3000, 0.02), 0, 0.3), (snap(f"cl{i}", 700, 150), 0.02, 0.35), (grit(f"cl{i}", [(0, 0), (0.05, 1), (d, 0.5), (d + 0.05, 0)], 1400, 350, 3000, 0.003), 0.08, 0.35),
-          (rustle(f"cl{i}", 0.5, 2), 0.05, 0.22), (box(f"cl{i}", 84, 0.04), 0.1 + d, 0.6), (rattle(f"clb{i}", 4, 0.25, 420, 2500, 0.025), 0.15 + d, 0.10)) for i, d in ((1, 0.2), (2, 0.27))], radius=3, peak=-4, gain=-2)
-    takes("crate/set", [mix((box(f"cs{i}", 54, 0.08), 0, 1), (box(f"csb{i}", 74, 0.045), r.uniform(0.06, 0.13), r.uniform(0.35, 0.6)), (grit(f"cs{i}", [(0, 1), (0.1, 0.3), (0.16, 0)], 700, 500, 4000, 0.002), 0.1, 0.12), (rattle(f"csc{i}", 5, 0.3, 500, 2800, 0.02), 0.12, 0.09)) for i in (1, 2, 3)], radius=4, drive=1.8)
-    takes("crate/strap", [mix((air("cw", [(0, 0), (0.06, 1), (0.3, 0.8), (0.36, 0)], 900, 6500, 0.6), 0, 0.22), (rattle("cw", 3, 0.1, 900, 4500, 0.02), 0.32, 0.3), (ratchet("cw", 4, 0.075, 950), 0.5, 0.75), (ratchet("cw2", 4, 0.11, 900), 0.95, 0.9),
+    takes("crate/lift", [mix((rattle(f"cl{i}", 3, 0.06, 300, 1300, 0.014), 0, 0.3), (snap(f"cl{i}", 700, 150), 0.02, 0.35), (grit(f"cl{i}", [(0, 0), (0.05, 1), (d, 0.5), (d + 0.05, 0)], 1400, 350, 3000, 0.003), 0.08, 0.24),
+          (rustle(f"cl{i}", 0.5, 2), 0.05, 0.22), (box(f"cl{i}", 84, 0.04), 0.1 + d, 0.6), (rattle(f"clb{i}", 4, 0.25, 230, 1200, 0.015), 0.15 + d, 0.10)) for i, d in ((1, 0.2), (2, 0.27))], radius=3, peak=-4, gain=-2)
+    takes("crate/set", [mix((box(f"cs{i}", 54, 0.08), 0, 1), (box(f"csb{i}", 74, 0.045), r.uniform(0.06, 0.13), r.uniform(0.35, 0.6)), (grit(f"cs{i}", [(0, 1), (0.1, 0.3), (0.16, 0)], 700, 500, 4000, 0.002), 0.1, 0.12), (rattle(f"csc{i}", 3, 0.2, 240, 1200, 0.014), 0.12, 0.09)) for i in (1, 2, 3)], radius=4, drive=1.8)
+    takes("crate/strap", [mix((air("cw", [(0, 0), (0.06, 1), (0.3, 0.8), (0.36, 0)], 900, 6500, 0.6), 0, 0.22), (rattle("cw", 3, 0.1, 420, 2000, 0.014), 0.32, 0.3), (ratchet("cw", 4, 0.075, 950), 0.5, 0.75), (ratchet("cw2", 4, 0.11, 900), 0.95, 0.9),
           (motor("cwt", 0.5, 74, 12, 0.08, 0.6, [(0, 1), (0.5, 1.4)], 2200, 0.5) * env(0.5, [(0, 0), (0.35, 1), (0.5, 0)]), 0.95, 0.09), (slam("cw", 120, 0.022, 340, 0.04), 1.46, 1))], radius=3, peak=-4, gain=-2)
-    takes("crate/unstrap", [mix((slam("cu", 115, 0.025, 360, 0.05), 0, 1), (snap("cu", 850, 170), 0.03, 0.5), (box("cu", 80, 0.04), 0.07, 0.35), (air("cu", [(0, 0), (0.05, 1), (0.25, 0.5), (0.5, 0)], 800, 6000, 0.7), 0.1, 0.2), (rattle("cu", 8, 0.45, 800, 4500, 0.022, 1.2), 0.32, 0.45))], radius=3, peak=-4, gain=-2)
+    takes("crate/unstrap", [mix((slam("cu", 115, 0.025, 360, 0.05), 0, 1), (snap("cu", 850, 170), 0.03, 0.5), (box("cu", 80, 0.04), 0.07, 0.35), (air("cu", [(0, 0), (0.05, 1), (0.25, 0.5), (0.5, 0)], 800, 6000, 0.7), 0.1, 0.2), (rattle("cu", 6, 0.4, 380, 1900, 0.014, 1.2), 0.32, 0.4))], radius=3, peak=-4, gain=-2)
     takes("crate/bump", [mix((box(f"cb{i}", 88 * r.uniform(0.9, 1.1), 0.04), 0, 1), (grit(f"cb{i}", [(0, 0.3), (0.05, 1), (r.uniform(0.1, 0.18), 0)], 900, 400, 3000, 0.003), 0.03, r.uniform(0.08, 0.2))) for i in (1, 2, 3)], radius=3, peak=-4, gain=-2)
 
 

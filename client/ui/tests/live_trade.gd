@@ -70,6 +70,21 @@ func _run() -> void:
 	await _until(func() -> bool: return not ui.screen.waiting)
 	_say(ui.state.deals.get("contracts", {}).get("sites", []).size() == 1, "contracts: %s" % ui.state.deals.get("contracts"))
 
+	# A bodyguard is hired, and then not needed after all.
+	var purse: int = ui.state.money
+	ui.screen.group = ui.screen.GUARD
+	ui.screen._pick("")
+	ui.screen.refresh()
+	_press("Post it, and set 300 credits aside")
+	await _until(func() -> bool: return not ui.screen.waiting)
+	var mine: Array = ui.state.deals["contracts"]["open"]
+	_say(mine.size() == 1 and mine[0]["count"] == 30 and ui.state.money == purse - 300, "posted: %s %s" % [mine, ui.screen.answer])
+	ui.screen.group = ui.screen.YOURS
+	ui.screen.refresh()
+	_press("Take it down, and get the pay back")
+	await _until(func() -> bool: return not ui.screen.waiting)
+	_say(ui.state.deals["contracts"]["open"].is_empty() and ui.state.money == purse, "taken down, with %d back" % (ui.state.money - purse + 300))
+
 	# A job with points to visit: the first one is marked, with the tool it needs.
 	var offers: Array = ui.state.offers.filter(func(o: Dictionary) -> bool: return o["title"] == "What is in the wall")
 	_say(offers.size() == 1, "the survey is on the board")

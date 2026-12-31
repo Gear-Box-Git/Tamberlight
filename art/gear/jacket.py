@@ -260,6 +260,36 @@ def drape(P, Q, L, tree, near, gap):
     return P + N * wide[:, None]
 
 
+def open_armpits(P, N, W, T, b, lift=75, rounds=30):
+    """Smooths the cloth under the arms as it lies with them raised, which is when anyone sees it, and puts it back."""
+    J, k = b.joints, S.scale(b)
+    near = np.zeros(len(P))
+    A, move = np.zeros((len(P), 3, 3)), np.zeros((len(P), 3))
+    still = np.ones(len(P))
+    for s, sx in (("_l", -1), ("_r", 1)):
+        joint = J["upperarm" + s]
+        pit = joint + np.array([-.030 * sx, -.115, 0]) * k
+        near = np.maximum(near, 1 - smooth(np.linalg.norm((P - pit) * [1, 1, .8], axis=1), .07 * k, .15 * k))
+        R = S.rot([0, 0, 1], lift * sx)
+        w = W[:, [S.JI[n + s] for n in ("upperarm", "lowerarm", "hand")]].sum(1)
+        A += w[:, None, None] * R.T
+        move += w[:, None] * (joint - joint @ R.T)
+        still -= w
+    L = laplacian(T, len(P))
+    for _ in range(12):
+        W = W + (.5 * near)[:, None] * (L @ W - W)
+    A += still[:, None, None] * np.eye(3)
+    up = np.einsum("ij,ijk->ik", P, A) + move
+    q = up
+    for _ in range(rounds):
+        q = q + (.6 * near)[:, None] * (L @ q - q)
+    n = normals(q, T)
+    back = np.linalg.inv(A)
+    P = np.where(near[:, None] > 0, np.einsum("ij,ijk->ik", q - move, back), P)
+    n = unit(np.einsum("ij,ijk->ik", n, back))
+    return P, unit(N * (1 - near)[:, None] + n * near[:, None]), W, near
+
+
 def rim(T, on):
     """The points of `on` that lie on an open edge."""
     e = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1)
@@ -267,8 +297,9 @@ def rim(T, on):
     return np.unique(e[(c == 1) & np.isin(e, list(on)).all(1)])
 
 
-def band(edge, o, R, tree, tall, way, gap, bulge, rows=7, n=112, far=.24, even=2):
-    """A knitted band from a cut edge. `R` has the axis as its second column, `way` is 1 up it or -1 down."""
+def band(edge, o, R, tree, tall, way, gap, bulge, rows=7, n=112, far=.24, even=2, tuck=0):
+    """A knitted band from a cut edge. `R` has the axis as its second column, `way` is 1 up it or -1 down. `tuck` is how
+    far it goes on beneath the cloth, so that the seam shows no hole when it is pulled."""
     rel = (edge - o) @ R
     a = np.arctan2(rel[:, 0], -rel[:, 2])
     i = np.argsort(a)
@@ -294,6 +325,9 @@ def band(edge, o, R, tree, tall, way, gap, bulge, rows=7, n=112, far=.24, even=2
         rings.append((r, h))
     r, h = rings[-1]
     rings += [(r - .004, h + way * .003), (r - .011, h + way * .001), (r - .012, h - way * .012)]     # rolled in
+    if tuck:
+        rows += 1
+        rings.insert(0, (r0 - .002, h0 - way * tuck))
     P = np.concatenate([(out * r[:, None] + np.stack([0 * th, h, 0 * th], 1)) @ R.T + o for r, h in rings])
     m, w = len(rings), n + 1
     Q = np.array([[y * w + x, y * w + x + 1, (y + 1) * w + x + 1, (y + 1) * w + x] for y in range(m - 1) for x in range(n)])
@@ -305,7 +339,7 @@ def band(edge, o, R, tree, tall, way, gap, bulge, rows=7, n=112, far=.24, even=2
     if (N * mid)[:w * rows].sum() < 0:
         T, N = T[:, ::-1], -N
     size = float(np.mean(rings[rows // 2][0]))
-    along = np.concatenate([np.full(w, min(y, rows - 1) / (rows - 1)) for y in range(m)])
+    along = np.concatenate([np.full(w, min(max(y - bool(tuck), 0) / (rows - 1 - bool(tuck)), 1)) for y in range(m)])
     uv = np.stack([np.tile(th * size, m), along * tall], 1)
     return P, N, T, uv
 
@@ -421,6 +455,7 @@ def build(name, cl):
     L = laplacian(T, len(P))
     for _ in range(5):
         W = W + (.5 * (L @ W - W)) * np.minimum(s * 2 + .1, 1)[:, None]
+    P, N, W, _ = open_armpits(P, N, W, T, b)
     on = {}
     for x in ("hem", "cuff", "neck"):
         P, N, W, T, on[x] = cut(P, N, W, T, f[x])
@@ -444,7 +479,7 @@ def build(name, cl):
             c = J["lowerarm_" + s] + axis * ((E - J["lowerarm_" + s]) @ axis).mean()
             bands.append(band(E, c, R, wrist.tree, .050 * k, 1, .005, .003, n=64, far=.11))
         else:
-            bands.append(band(E, ring["c"], ring["R"], collar.tree, .034 * k, 1, .007, .005, even=3))
+            bands.append(band(E, ring["c"], ring["R"], collar.tree, .034 * k, 1, .007, .005, even=3, tuck=.022 * k))
 
     # Cloth caught on a resting forearm looks right until the arm goes up.
     body = np.unique(T)
@@ -478,18 +513,25 @@ def build(name, cl):
         x[..., 0] += np.where(torn[:, None] & (x[..., 0] < 0), turn, 0)
     ao = shade(P, N, everything)
     ao = .5 * ao + .5 * (laplacian(T, len(P)) @ ao)
+    # The arm is what shades an armpit, and it moves away.
+    ao = np.maximum(ao, .62)
     for part, on, uv in (("body", ~arm, body), ("sleeve", arm, sleeve)):
         full = np.concatenate([corner[on], normal[on], uv[on], ao[T[on]][..., None], W[T[on]]], -1).reshape(-1, 9 + W.shape[1])
         u, inv = np.unique(np.round(full, 6), axis=0, return_inverse=True)
         prims[part] = dict(pos=u[:, :3], normal=unit(u[:, 3:6]), uv=u[:, 6:8], ao=u[:, 8], weights=u[:, 9:], tris=inv.reshape(-1, 3))
     at, B = 0, []
     for line, (p, m, t, uv) in zip(lines, bands):
-        # Sewn to the cloth at one edge. At the other, hem and cuffs move with the suit.
+        # Sewn to the cloth at one edge. At the other, hem and cuffs move with the suit, and the collar with the metal ring.
         d, i = cKDTree(P[line]).query(p, k=4)
         w = 1 / (d + .003)
         held = (W[line[i]] * (w / w.sum(1, keepdims=True))[..., None]).sum(1)
-        s = smooth(uv[:, 1:] / uv[:, 1].max(), .1, 1.) * (line is not lines[3])
-        B.append((p, m, t + at, uv, held * (1 - s) + suit.weights(p) * s))
+        s = smooth(uv[:, 1:] / uv[:, 1].max(), .1, 1.)
+        if line is lines[3]:
+            rel = (p - ring["c"]) @ ring["R"]
+            on_ring = unit(rel * [1, 0, 1]) * ring["r"] @ ring["R"].T + ring["c"]
+            B.append((p, m, t + at, uv, held * (1 - s) + collar.weights(on_ring) * s))
+        else:
+            B.append((p, m, t + at, uv, held * (1 - s) + suit.weights(p) * s))
         at += len(p)
     p, m, t, uv, w = (np.concatenate(x) for x in zip(*B))
     prims["rib"] = dict(pos=p, normal=m, uv=uv, weights=w, ao=.35 + .65 * shade(p, m, everything), tris=t)
@@ -517,7 +559,34 @@ def build(name, cl):
     S.log(name, "written,", sum(len(d["tris"]) for d in out), "triangles")
 
 
+def write_fit():
+    """Where the jacket begins and ends on each body, for the game to leave out the suit beneath."""
+    rows = []
+    for name in S.BODIES:
+        b = S.shaped(name)
+        k, ring = S.scale(b), S.neck_ring(b)
+        c, up = ring["c"], ring["R"][:, 1]
+        rows.append(f'\t"{name}": [{b.joints["spine_01"][1] + HEM * k:.4f}, Vector3({c[0]:.4f}, {c[1]:.4f}, {c[2]:.4f}), '
+                    f'Vector3({up[0]:.4f}, {up[1]:.4f}, {up[2]:.4f}), {ring["r"] + .030 * k:.4f}],')
+    text = f"""## Where the jacket's cloth begins and ends on each of the game's people. Made by art/gear/jacket.py; do not edit.
+class_name JacketFit
+
+## How far along the forearm the cuff's band begins.
+const CUFF := {CUFF}
+## The hem's height, the middle of the neck ring, the way that faces, and how far from it the collar's band begins.
+const PEOPLE := {{
+{chr(10).join(rows)}
+}}
+"""
+    with open(f"{ROOT}/client/gear/jacket_fit.gd", "w", newline="\n") as f:
+        f.write(text)
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["fit"]:
+        write_fit()
+        sys.exit()
     cloth = S.Cloth()
     for who in sys.argv[1:] or S.BODIES:
         build(who, cloth)
+    write_fit()

@@ -196,6 +196,63 @@ func test_looking_around_turns_only_the_view() -> void:
 		c.free()
 
 
+func test_the_outside_view_of_a_ship_stays_where_it_is_turned() -> void:
+	UiSettings.shared().views.clear()
+	var c := _controls("pilot")
+	c.view = "medium"
+	var look := func(by: Vector2) -> void:
+		c.feed(mouse_down(true))
+		c.poll()
+		var push := InputEventMouseMotion.new()
+		push.relative = by
+		c.feed(push)
+		c.pilot_input(0.02)
+		c.feed(mouse_down(false))
+		c.poll()
+		for i in 100: c.pilot_input(0.02)
+	look.call(Vector2(200, -100))
+	var kept := c.around
+	check(kept.x < -0.4 and kept.y > 0.2, "stays: %s" % kept)
+	c.release_all()
+	same(c.around, kept, "also when the window loses the keyboard")
+	c._tapped["mouse:wheeldown"] = true
+	c.poll()
+	var far := c.zoom
+	# Each size of ship, and the pilot's own eyes, have their own.
+	c.view = "small"
+	same([c.around, c.zoom], [Vector2.ZERO, 1.0], "another size starts straight")
+	c.view = ""
+	look.call(Vector2(200, 0))
+	check(c.around.length() < 0.01, "a pilot's head turns back")
+	c.view = "medium"
+	check(c.around.is_equal_approx(kept) and is_equal_approx(c.zoom, far), "comes back: %s" % c.around)
+	# And after a restart.
+	var again := UiSettings.new()
+	again.path = UiSettings.shared().path
+	again.load_file()
+	same(again.views["medium"], [kept.x, kept.y, far], "saved")
+	# Two quick presses put it straight, and one does not.
+	c._around_ms = -UiControls.TWICE_MS
+	look.call(Vector2.ZERO)
+	same(c.around, kept, "one press leaves it")
+	look.call(Vector2.ZERO)
+	check(c.around.length() < 0.01, "two put it straight: %s" % c.around)
+	# Turning it a little and pressing again soon is not that.
+	c._around_ms = -UiControls.TWICE_MS
+	look.call(Vector2(200, 0))
+	look.call(Vector2(200, 0))
+	check(c.around.x < -0.9, "two turns add up: %s" % c.around)
+	c.free()
+	UiSettings.shared().views.clear()
+
+
+func mouse_down(on: bool) -> InputEventMouseButton:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_MIDDLE
+	e.pressed = on
+	return e
+
+
 func test_pilot_signs() -> void:
 	var c := _controls("pilot")
 	c.feed(axis(JOY_AXIS_LEFT_Y, 1.0))

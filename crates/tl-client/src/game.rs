@@ -4,7 +4,7 @@ use crate::doors::{Buildings, Crates, Ships};
 use crate::fight::Fight;
 use crate::jobs::Jobs;
 use crate::link::{Hosted, HostedOptions, Incoming, Link, Net};
-use crate::nav::Nav;
+use crate::nav::{self, Nav};
 use crate::people::{vec, People};
 use crate::pilot::Pilot;
 use crate::social::Friends;
@@ -498,23 +498,24 @@ impl Game {
         self.feel(start, back * dvec(way), radius.into()).map_or(1.0, |h| h.fraction as f32)
     }
 
-    /// The same from the middle of a ship outwards, with nothing of that ship itself in the way.
+    /// The same for the space round a ship, with nothing of that ship itself in the way. `start` is
+    /// measured from its middle.
     #[func]
-    fn clear_outside(&self, way: Vector3, radius: f32, ship: i64) -> f32 {
+    fn clear_outside(&self, start: Vector3, way: Vector3, radius: f32, ship: i64) -> f32 {
         // `first_hit` only looks around its starting point, so a long way is felt in pieces.
         const PIECE: f64 = 3.0;
         let ship = EntityId(ship as u64);
         let Some(from) = self.view.pose(ship) else { return 1.0 };
         let zero = Pose { pos: DVec3::ZERO, rot: DQuat::IDENTITY, ..from };
         let Some((_, turn)) = self.view.draw_pose(zero) else { return 1.0 };
-        let way = turn.inverse() * dvec(way);
+        let (way, first) = (turn.inverse() * dvec(way), from.pos + turn.inverse() * dvec(start));
         let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view };
         let mut around = near.at(self.view.world(), Tick((self.view.now() / TICK_DT) as u64));
         around.ships.retain(|s| s.id != ship);
         let pieces = (way.length() / PIECE).ceil().max(1.0);
         let piece = way / pieces;
         for i in 0..pieces as u32 {
-            let start = Pose { pos: from.pos + piece * f64::from(i), rot: from.rot, ..zero };
+            let start = Pose { pos: first + piece * f64::from(i), rot: from.rot, ..zero };
             if let Some(h) = first_hit(&around, &start, piece, radius.into()) {
                 return ((f64::from(i) + h.fraction) / pieces) as f32;
             }
@@ -691,7 +692,7 @@ impl Game {
                 v["wick"] = wick;
             }
         }
-        self.nav.show(&self.view, seat.unwrap_or(me.id), seat.is_some(), &mut v);
+        self.nav.show(&self.view, seat.unwrap_or(me.id), seat.map(|s| self.ships.model(s).unwrap_or_default()), &mut v);
         self.combat.show(&self.view, me.id, &mut v);
         self.jobs.show(&mut v);
         self.show_marks(seat.unwrap_or(me.id), &mut v);
@@ -835,6 +836,11 @@ impl Game {
                     self.signals().event().emit(&to_dict(&now));
                 }
             }
+            ToClient::Event(GameEvent::Local(news)) => {
+                if let Some(now) = self.tales.hear_local(news) {
+                    self.signals().event().emit(&to_dict(&now));
+                }
+            }
             ToClient::Event(e) => {
                 self.jobs.hear(&e);
                 self.nav.hear(&e);
@@ -908,8 +914,10 @@ impl Game {
         }
         // On foot, client/boot/boot.gd puts these after its own.
         into["leads"] = markers.clone().into();
+        let course = ["burn", "wick"].into_iter().find_map(|k| into.get(k)?.get("to")?.as_str()).map(str::to_owned);
         // Asked for with `get_mut`, because an index would put a null where there is nothing.
         if let Some(all) = into.get_mut("markers").and_then(Value::as_array_mut) {
+            nav::mark_the_way(&self.view, self.view.pose(me).unwrap_or(View::body_origin(0)), course.as_deref(), self.jobs.bound_for(), all);
             all.splice(0..0, markers);
         }
         into["marks"] = shown.into();

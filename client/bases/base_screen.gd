@@ -14,6 +14,7 @@ signal asked(request: Dictionary)
 const ORDER: Array[String] = ["tent", "living", "wind_tower", "sun_field", "generator", "water_works", "greenhouse", "drill", "store", "workshop", "rover_bay", "landing_pad", "watch_mast", "gun_post", "shield"]
 
 const IN_THE_WAY := "Something is in the way there. Move your ship or the crates first."
+const MOST_CRATES := 32 ## the server takes no more at once
 const FULL := "What is stored here would not all fit without it. Take some out first."
 
 var base: Dictionary = {}:
@@ -71,7 +72,13 @@ func build() -> void:
 	_say = UiKit.wrapped("")
 	right.add_child(_say)
 	_foot = UiKit.vbox(8)
-	right.add_child(_foot)
+	# With large text the costs are longer than the side is tall, so they scroll too and leave the list half of it.
+	var foot := UiKit.scroll(_foot)
+	foot.size_flags_vertical = Control.SIZE_FILL
+	right.add_child(foot)
+	var fit := func() -> void: foot.custom_minimum_size.y = minf(_foot.get_combined_minimum_size().y, right.size.y * 0.5)
+	_foot.minimum_size_changed.connect(fit)
+	right.resized.connect(fit)
 	hint("", "Choose or place", "Enter")
 	hint("", "Turn it", "R")
 	hint("menu", "Back")
@@ -80,7 +87,12 @@ func build() -> void:
 	if link != null:
 		desk = MakeDesk.join(self, ["Base"], _take)
 		desk.answered.connect(func(why: String) -> void:
-			if why != "":
+			if why == "" and _last == "Place":
+				open("running") # where the drones' work shows
+				for b: Node in _tabs.get_children(): # and one press from the next
+					if b.get_meta("key") == "tab:build":
+						b.grab_focus()
+			elif why != "":
 				_tell(why if why != UiWords.REFUSALS["NoSpace"] else FULL if _last == "TakeDown" else IN_THE_WAY, "attention"))
 		asked.connect(func(r: Dictionary) -> void:
 			_last = r.type
@@ -95,11 +107,19 @@ func first_ask() -> void:
 func _take() -> void:
 	base = Making.base(state)
 	if base.get("plots", []).size() != _plots_asked:
+		if _plots_asked == 0:
+			first_focus.call_deferred() # the first time there is anything to see
 		_plots_asked = base.plots.size()
 		link.request({"type": "Make", "value": "Ground"})
 
 
 func first_focus() -> void:
+	# On bare ground there is nothing on the plan to choose, only something to do.
+	if not base.is_empty() and base.modules.is_empty() and plan.placing == "":
+		for c: Node in _foot.get_children():
+			if c is Button and not c.disabled:
+				c.grab_focus()
+				return
 	plan.grab_focus()
 
 
@@ -167,7 +187,7 @@ func refresh() -> void:
 			if held != "" and str(n.get_meta("key", "")) == held and not (n as Button).disabled:
 				(n as Button).grab_focus()
 				return
-		plan.grab_focus()
+		first_focus()
 
 
 func _module(id: int) -> Dictionary:
@@ -223,11 +243,47 @@ static func _watts(w: float) -> String:
 	return "%s kW" % String.num(w / 1000.0, 1)
 
 
+## Crates of the player's near here can go to the drones at once, without a trip to the stores.
+func _unload() -> void:
+	var room: float = base.get("yard_room", 0)
+	var items: Array = []
+	var kg := 0.0
+	for c: Dictionary in base.get("crates", []):
+		if kg + c["kg"] <= room and items.size() < MOST_CRATES:
+			items.append(c["item"])
+			kg += c["kg"]
+	if items.is_empty():
+		return
+	_button("Have the drones unload %s, %s" % [UiWords.crates(items.size()), BaseBook.kilos(kg)], {"type": "Bring", "items": items})
+
+
+## Bare ground says what to do with it.
+func _bare() -> void:
+	_side.add_child(UiKit.label("Nothing stands here yet", "Heading"))
+	var tent: Dictionary = BaseBook.all().modules["tent"].levels[0]
+	_side.add_child(UiKit.wrapped("Start with a tent. It takes the drones %s, and gives you a bed and a dry place for goods." % BaseBook.minutes(tent.minutes)))
+	_costs(_side, tent.cost)
+	_side.add_child(UiKit.wrapped("After that, power: a wind tower where there is air, or a sun field."))
+	var short := _short(tent.cost)
+	if short != "":
+		_tell(short if base.get("crates", []).is_empty() else "Unload your crates first.", "attention")
+	if base.get("may_build", false):
+		var b := UiKit.button("Put up a tent", func() -> void: pick("tent"))
+		b.set_meta("key", "tent")
+		b.disabled = short != ""
+		_foot.add_child(b)
+
+
 func _running() -> void:
 	for n: String in base.get("news", []):
 		var l := UiKit.wrapped(n, "Strong")
 		l.add_theme_color_override("font_color", UiStyle.attention())
 		_side.add_child(l)
+	_unload()
+	if base.modules.is_empty():
+		_bare()
+		_links()
+		return
 	var p: Dictionary = base.power
 	_side.add_child(UiKit.label("Power", "Heading"))
 	var spare: float = p.made - p.used
@@ -239,6 +295,11 @@ func _running() -> void:
 		_side.add_child(_level("Battery", p.charge / float(p.battery), "%d%%, %s" % [roundi(100.0 * p.charge / p.battery), "filling" if spare > 0 and p.charge < p.battery else "draining" if spare < 0 else "steady"]))
 	_side.add_child(UiKit.label("Stores", "Heading"))
 	_side.add_child(_level("Loose goods", base.held / maxf(base.room, 1.0), "%s of %s" % [BaseBook.kilos(base.held), BaseBook.kilos(base.room)]))
+	var outside: float = 0.0
+	for g: String in base.get("aboard", {}):
+		outside += base.aboard[g].kg
+	if outside > 0:
+		_side.add_child(UiKit.fact("Waiting outside for the drones", BaseBook.kilos(outside)))
 	_side.add_child(_level("Crates and gear", base.things / maxf(base.racks, 1.0), "%d of %d" % [base.things, base.racks]))
 	var goods: Array = base.stock.keys()
 	goods.sort_custom(func(a: String, b: String) -> bool: return base.stock[a].kg > base.stock[b].kg)
@@ -258,6 +319,10 @@ func _running() -> void:
 	pay.disabled = days + 7 > BaseBook.all().base.days_ahead
 	pay.set_meta("key", "rent")
 	_foot.add_child(pay)
+	_links()
+
+
+func _links() -> void:
 	if desk != null:
 		var row := UiKit.hbox(8)
 		_foot.add_child(row)
@@ -320,6 +385,7 @@ func pick(key: String) -> void:
 func _cost_of(key: String) -> void:
 	UiKit.clear(_foot)
 	var s: Dictionary = BaseBook.all().modules[key]
+	_unload()
 	_foot.add_child(UiKit.label(s.name, "Heading"))
 	_does(_foot, s.levels[0].does, [])
 	_costs(_foot, s.levels[0].cost)

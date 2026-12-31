@@ -48,7 +48,7 @@ def hall(p):
             if not (hole and -9.8 < z < -6):
                 for s in (-1, 1):
                     m.box("steel_dark", (0.1, H, 0.12), (x + s * 0.18, F + H / 2, z), bevel=0)
-        m.prism("wall_panel_dark", [(Z0, 0), (Z1, 0), ((Z0 + Z1) / 2, -3.4)], 0.2, (x - 0.1, F + H, 0), np.array([[0, 1, 0], [0, 0, -1], [1, 0, 0]], float), color=0.6)
+        m.prism("wall_panel_dark", [(Z0, 0), (Z1, 0), (Z1, -0.35), ((Z0 + Z1) / 2, -3.75), (Z0, -0.35)], 0.2, (x - 0.1, F + H, 0), np.array([[0, 1, 0], [0, 0, -1], [1, 0, 0]], float), color=0.6)
     # portal frames, roof sheets, skylights
     cz, half = (Z0 + Z1) / 2, D / 2
     for i in range(9):
@@ -60,13 +60,15 @@ def hall(p):
             m.beam("yellow", (x, F + H - 2, cz + s * (half - 0.5)), (x, F + H + 0.7, cz + s * (half - 3)), 0.2, color=OLD)
         m.beam("yellow", (x, F + H, cz - half), (x, F + H, cz + half), 0.16, color=OLD)
         m.beam("yellow", (x, F + H, cz), (x, F + H + 3.3, cz), 0.16, color=OLD)
+    for z in (Z0, Z1):  # closes the walls up to the sheets
+        m.slab("wall_panel_dark", -W / 2, W / 2, F + H, F + H + 0.33, z - 0.1, z + 0.1, bevel=0, color=0.6)
     slope = np.degrees(np.arctan2(3.4, half))
     for s in (-1, 1):
         for i in range(16):
             for j in range(4):
                 lit = i % 4 == 1 and j in (1, 2)
                 f = (j + 0.5) / 4
-                m.box("screen_lit" if lit else ("rust" if (i * 3 + j * 5) % 13 == 0 else "wall_panel_dark"), (3.94, 0.1, half / 4 + 0.12),
+                m.box("screen_lit" if lit else ("rust" if (i * 3 + j * 5) % 13 == 0 else "wall_panel_dark"), (4, 0.1, np.hypot(half, 3.4) / 4),
                       (-W / 2 + 2 + 4 * i, F + H + 0.35 + 3.4 * (1 - f), cz + s * half * f), rx(s * slope), bevel=0, color=0.25 if lit else 0.65)
         p.collide((W, 0.3, half + 0.4), (0, F + H + 2.0, cz + s * half / 2), rx(s * slope))
     m.text("yellow", "HARROW", 2.4, (2, F + 6.9, Z1 + 0.2), depth=0.08, color=YEL, track=0.5)

@@ -813,6 +813,9 @@ class Suit:
             f = np.c_[self.canon.bell[vi], self.canon.valley[vi], self.canon.pleated[vi]] if self.fitted else np.c_[self.canon.bell[vi], np.zeros((len(vi), 2))]
             p = Part("cloth_" + sd, "suit_pressure", P[vi], F, uv, W3[vi], "c", ch, f, "cloth", N[vi], **info)
             self.add(p)
+        for sd, (F, vi, uv, ch, down) in self.canon.ankles.items():
+            f = np.c_[self.canon.bell[vi], self.canon.valley[vi], self.canon.pleated[vi]]
+            self.add(Part("cloth_ankle_" + sd, "ankles", self.in_boots(sd, P, N), F, uv, W3[vi], "c", ch, f, "cloth", N[vi], base=self.canon.B3[vi] - [0, 1, 0] * down[:, None]))
         self.P3, self.Q3 = P, Q3
         if self.fitted:
             self.recloth(P, W3)
@@ -825,6 +828,9 @@ class Suit:
             if p.name in ("cloth_l", "cloth_r"):
                 vi = self.canon.halves[p.name[-1]][1]
                 p.P, p.N, p.W = P[vi], N[vi], W[vi]
+            elif p.mesh == "ankles":
+                vi = self.canon.ankles[p.name[-1]][1]
+                p.P, p.N, p.W = self.in_boots(p.name[-1], P, N), N[vi], W[vi]
         self.C2, self.W2, self.N3 = P, W, N
         self.tree, self.cw = bvh(P, self.Q3), cKDTree(P)
 
@@ -1060,11 +1066,39 @@ class Suit:
         ch = lab[left].repeat(4)[idx]
         self.halves = {"l": (F, vi, full[left].reshape(-1, 2)[idx], ch),
                        "r": (F[:, ::-1], mirv[vi], uvR.reshape(-1, 2)[idx], ch)}
-        if self.fitted:         # nothing inside the boots, where it could only poke out
-            see = B[vi[F]][:, :, 1].max(1) > self.boot_top - .034       # the halves keep the same faces
+        self.ankles = {}
+        if self.fitted:         # nothing inside the suit's own boots, where it could only poke out
+            top = B[vi[F]][:, :, 1].max(1)
+            see = top > self.boot_top - .034            # the halves keep the same faces
+            low = top < self.boot_top - .014            # the rest is a mesh of its own, for boots that end lower
             for sd, (F, vi, uv, ch) in self.halves.items():
-                F, i = compact(F[see])
-                self.halves[sd] = F, vi[i], uv[i], ch[i]
+                for f, to in ((F[low], self.ankles), (F[see], self.halves)):
+                    f, i = compact(f)
+                    to[sd] = f, vi[i], uv[i], ch[i]
+                self.ankles[sd] = self.longer(*self.ankles[sd])
+
+    def longer(self, F, vi, uv, ch, by=.03):
+        """The hem of each trouser leg goes on straight down, into the lowest boots. Adds how far each point goes."""
+        e = np.stack([F, np.roll(F, -1, 1)], 2).reshape(-1, 2)
+        g = np.sort(vi[e], 1)
+        _, inv, n = np.unique(g, axis=0, return_inverse=True, return_counts=True)
+        y = self.B3[vi][:, 1]
+        hem = np.where((n[inv.ravel()] == 1) & (y[e].max(1) < (y.min() + y.max()) / 2))[0]
+        q, c = hem // 4, hem % 4
+        a, b, up = F[q, c], F[q, (c + 1) % 4], np.r_[F[q, (c + 3) % 4], F[q, (c + 2) % 4]]
+        src, first = np.unique(np.r_[a, b], return_index=True)
+        d = uv[src] - uv[up[first]]
+        new = np.zeros(len(vi), int)
+        new[src] = np.arange(len(src)) + len(vi)
+        return (np.r_[F, np.c_[b, a, new[a], new[b]]], np.r_[vi, vi[src]], np.r_[uv, uv[src] + unit(d) * by],
+                np.r_[ch, ch[src]], np.r_[np.zeros(len(vi)), np.full(len(src), by)])
+
+    def in_boots(self, sd, P, N):
+        """Where the cloth of `ankles` lies: a little inside the trouser leg where the two overlap."""
+        _, vi, _, _, down = self.canon.ankles[sd]
+        out = P[vi] - N[vi] * (.0012 + down * .1)[:, None]
+        out[:, 1] -= down * self.k
+        return out
 
     def left_half(self, Q, P):
         """Faces on the wearer's left, found by cutting along the middle line; where the legs meet, folds cross x = 0."""
@@ -1840,7 +1874,7 @@ def atlas(parts):
             u = (p.uv[m] - r["lo"]) * r["res"] * lo
             u = u[:, ::-1] if r["rot"] else u
             p.auv[m] = (u + pos[i]) / RES
-            if j == 0 or p.name == "cloth_r" and p.chart[m][0] < 2:
+            if j == 0 or p.name == "cloth_ankle_l" or p.name in ("cloth_r", "cloth_ankle_r") and p.chart[m][0] < 2:
                 p.key[p.chart[m][0]] = True
     for p in parts:
         p.draw = np.isin(p.chart[p.T[:, 0]], list(p.key))
@@ -2685,7 +2719,7 @@ def bake(s, dens):
 
 BUDGET = {  # triangles per mesh at lod0, lod1, lod2
     "suit_pressure": (18000, 4300, 1000), "gloves": (5200, 1300, 340), "boots": (4600, 1200, 300), "plates": (11500, 2700, 640),
-    "pack": (5600, 1200, 300), "helmet": (4800, 1000, 280), "visor": (420, 120, 40), "ring_neck": (4600, 800, 180)}
+    "ankles": (900, 300, 120), "pack": (5600, 1200, 300), "helmet": (4800, 1000, 280), "visor": (420, 120, 40), "ring_neck": (4600, 800, 180)}
 LIFT = (0., .0024, .0056)           # straps stand further off the coarser cloth of the lower levels
 
 
@@ -2706,12 +2740,12 @@ def simplify(T, P, N, weight, count, options):
 def reduce_all(s):
     """Chooses the triangles of every level on the canonical suit; every body reuses them."""
     for mesh, budget in BUDGET.items():
-        ps = [p for p in s.parts if p.mesh == mesh and p.name != "cloth_r"]
+        ps = [p for p in s.parts if p.mesh == mesh and p.name not in ("cloth_r", "cloth_ankle_r")]
         P = np.concatenate([p.P for p in ps]).astype(np.float32)
         N = np.concatenate([p.N for p in ps]).astype(np.float32)
         own = np.concatenate([np.full(len(p.P), i) for i, p in enumerate(ps)])
         off = np.cumsum([0] + [len(p.P) for p in ps])
-        dbl = np.array([2 if p.side == "l" or p.name == "cloth_l" else 1 for p in ps])
+        dbl = np.array([2 if p.side == "l" or p.name in ("cloth_l", "cloth_ankle_l") else 1 for p in ps])
         T = np.concatenate([p.T + o for p, o in zip(ps, off)]).astype(np.uint32)
         for p in ps:
             p.low = []
@@ -2723,7 +2757,7 @@ def reduce_all(s):
             lo, hi, best = 0, len(cur), None
             tgt = int(want / dbl.mean())
             for _ in range(9):
-                t = simplify(cur, P, N, (.02, .02, .01)[lv] * (1 if mesh in ("suit_pressure", "gloves") else 4), tgt, 0 if lv == 0 else 8 | 32)
+                t = simplify(cur, P, N, (.02, .02, .01)[lv] * (1 if mesh in ("suit_pressure", "ankles", "gloves") else 4), tgt, 0 if lv == 0 else 8 | 32)
                 got = dbl[own[t[:, 0]]].sum()
                 if got <= want:
                     best = t
@@ -2743,8 +2777,10 @@ def reduce_all(s):
             for i, p in enumerate(ps):
                 p.low.append((t[own[t[:, 0]] == i] - off[i]).astype(np.int64))
             cur = t
-    a, b = [next(p for p in s.parts if p.name == n) for n in ("cloth_l", "cloth_r")]
-    b.low = [t[:, ::-1] for t in a.low]
+    for n in ("cloth_", "cloth_ankle_"):
+        a, b = [next((p for p in s.parts if p.name == n + sd), None) for sd in "lr"]
+        if a:
+            b.low = [t[:, ::-1] for t in a.low]
 
 
 # ------------------------------------------------------------------ export
