@@ -87,6 +87,7 @@ func _ready() -> void:
 		b.add_theme_font_override("font", UiStyle.font())
 		_tabs[a] = b
 		row.add_child(b)
+	UiNav.add_to(self)
 	UiSettings.shared().changed.connect(_on_setting)
 	open_app(app if app != "" else "Jobs")
 
