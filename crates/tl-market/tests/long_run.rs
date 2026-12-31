@@ -298,6 +298,76 @@ fn cornering_a_shelf_is_a_poor_living() {
     }
 }
 
+/// Someone who only buys lampstone, melts it at the refinery and sells the rods, day and night, with
+/// every batch perfectly tended. It should pay, but not so well that nobody does anything else.
+#[test]
+fn melting_lampstone_is_a_living_not_a_gold_mine() {
+    for method in tl_market::refine::methods() {
+        let (mut m, mut b) = start();
+        fund(&mut b, 1, 1_000_000);
+        let days = 10;
+        let mut furnace: Option<tl_market::refine::Batch> = None;
+        for step in 0..days * 144 {
+            b.apply(&m.step(10));
+            let now = m.minute();
+            match furnace.take() {
+                Some(batch) if now < batch.ready + 60 => furnace = Some(batch),
+                Some(batch) => {
+                    let (kg, e) = batch.collect(hold(1), now).unwrap();
+                    b.apply(&e);
+                    // An hour of flying there and back is in the wait above.
+                    if let Some(to) = best_buyer(&m, "lampglass", kg, 200) {
+                        b.apply(&m.sell(who(1), hold(1), &to, "lampglass", kg, Condition::Clean, 200, 0).unwrap().entries);
+                    }
+                }
+                None if step < days * 144 - 36 => {
+                    let Ok(r) = m.buy(who(1), hold(1), "harrow_refinery", "lampstone", 24_000, i64::MAX) else { continue };
+                    b.apply(&r.entries);
+                    let ore = tl_market::refine::Ore { good: "lampstone".into(), kg: 24_000, grade: 12, quality: 500 };
+                    let (mut batch, e) = method.start(who(1), hold(1), &ore, "lampglass", now).unwrap();
+                    batch.tend(1000, now);
+                    b.apply(&e);
+                    furnace = Some(batch);
+                }
+                None => {}
+            }
+        }
+        b.check(&m);
+        let profit = (b.credits(1) - 1_000_000) / days;
+        println!("{}: {profit} a day", method.key);
+        assert!(profit < 30_000, "{}: {profit} a day", method.key);
+        assert!(method.key != "steady_melt" || profit > 5_000, "{profit} a day is not worth the trouble");
+    }
+}
+
+/// Everyone wants to cross on the same day. Rods get dear, and then come back down.
+#[test]
+fn a_rush_on_rods_passes() {
+    let (mut m, mut b) = start();
+    fund(&mut b, 1, 1_000_000_000);
+    let mut dearest = 0;
+    let mut turned_away = 0;
+    for step in 0..20 * 144 {
+        b.apply(&m.step(10));
+        // Ten days in, one day of 48 Terns an hour filling up for a crossing, wherever there is most.
+        if (1440..1584).contains(&step) {
+            for _ in 0..8 {
+                let at = m.spec().places.iter().map(|p| p.key.clone()).max_by_key(|p| m.stock(p, "lampglass")).unwrap();
+                match m.buy(who(1), hold(1), &at, "lampglass", 28, i64::MAX) {
+                    Ok(r) => b.apply(&r.entries),
+                    Err(_) => turned_away += 1,
+                }
+            }
+            dearest = dearest.max(m.price("vantry", "lampglass").unwrap());
+        }
+    }
+    b.check(&m);
+    let end = m.price("vantry", "lampglass").unwrap();
+    println!("rods in Vantry: {dearest} at worst, {end} ten days on, {turned_away} buyers of 1152 turned away");
+    assert!(dearest > 50_000 && (35_000..55_000).contains(&end));
+    assert!(turned_away < 1152 / 4);
+}
+
 /// Stolen goods can be dumped at half price until the shop is full or broke, and then no more.
 #[test]
 fn dumping_stolen_goods_runs_dry() {

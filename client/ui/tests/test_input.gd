@@ -31,6 +31,33 @@ func test_one_handed_layouts() -> void:
 			same(UiBindings.shared().clashes(id, "keys", b), [] as Array[String], "%s %s clashes" % [layout, id])
 
 
+func test_floating_turns_all_the_way_over() -> void:
+	var c := _controls("foot")
+	c.feed(key(KEY_UP))
+	c.poll()
+	for i in 100: c.foot_input(0.02)
+	same(c.pitch, 1.5, "standing, you stop looking straight up")
+	c.floating = true
+	var turned := 0.0
+	var before := c.pitch
+	for i in 150:
+		c.foot_input(0.02)
+		turned += angle_difference(before, c.pitch)
+		before = c.pitch
+	check(turned > TAU, "floating, you go right round: %.1f" % turned)
+	c.pitch = 3.0
+	c.floating = false
+	var biggest := 0.0
+	for i in 60:
+		before = c.pitch
+		c.foot_input(0.02)
+		biggest = maxf(biggest, absf(c.pitch - before))
+	same(c.pitch, 1.5, "upright again when weight returns")
+	check(biggest < 0.1, "without a jump: %.2f" % biggest)
+	c.feed(key(KEY_UP, false))
+	c.free()
+
+
 func test_foot_axes_match_tl_core() -> void:
 	var c := _controls("foot")
 	c.feed(key(KEY_W))

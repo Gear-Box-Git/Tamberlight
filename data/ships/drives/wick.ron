@@ -1,0 +1,23 @@
+// Which ships can carry a Wick drive. Key: file name in data/ships. See docs/WICK_DRIVE.md.
+// A ship that is not listed is too small for one: everything under 28 m.
+// warm: seconds of holding still before it crosses. glass: kg of lampglass the rack holds, enough
+// for about three crossings with a full ship. thrift: glass used against an ordinary drive.
+// rest: seconds before it can warm again.
+{
+    // Fitted by the maker.
+    "relay": (fit: Stock, warm: 35.0, glass: 75.0, thrift: 1.1, rest: 180.0),
+    "conger": (fit: Stock, warm: 60.0, glass: 75.0, thrift: 0.8, rest: 240.0),
+    "evensong": (fit: Stock, warm: 60.0, glass: 95.0, thrift: 1.0, rest: 240.0),
+    "meridian": (fit: Stock, warm: 60.0, glass: 750.0, thrift: 1.1, rest: 240.0),
+    "gannet": (fit: Stock, warm: 70.0, glass: 1900.0, thrift: 1.0, rest: 300.0),
+    "shoal": (fit: Stock, warm: 90.0, glass: 1400.0, thrift: 0.8, rest: 300.0),
+    "nocturne": (fit: Stock, warm: 110.0, glass: 3500.0, thrift: 1.0, rest: 360.0),
+    "patience": (fit: Stock, warm: 120.0, glass: 12000.0, thrift: 1.0, rest: 420.0),
+    // Can be fitted at a dock, in the long-drive bay.
+    "tern": (fit: Extra, warm: 75.0, glass: 105.0, thrift: 1.0, rest: 300.0),
+    "mastiff": (fit: Extra, warm: 75.0, glass: 145.0, thrift: 1.0, rest: 300.0),
+    "magpie": (fit: Extra, warm: 90.0, glass: 125.0, thrift: 1.1, rest: 360.0),
+    "drudge": (fit: Extra, warm: 110.0, glass: 220.0, thrift: 1.0, rest: 360.0),
+    "commons": (fit: Extra, warm: 130.0, glass: 4400.0, thrift: 1.1, rest: 420.0),
+    "slow_lorry": (fit: Extra, warm: 140.0, glass: 6000.0, thrift: 1.0, rest: 420.0),
+}

@@ -70,6 +70,20 @@ fn stolen_goods_sell_for_half_and_tax_comes_off() {
 }
 
 #[test]
+fn lampstone_is_contraband_on_the_ring_and_stolen_rods_everywhere() {
+    let m = market();
+    let bad = |place, good, c| m.is_contraband(place, good, c).unwrap();
+    assert!(bad("corrin_ring", "lampstone", Condition::Clean));
+    assert!(!bad("vantry", "lampstone", Condition::Clean));
+    assert!(!bad("corrin_ring", "lampglass", Condition::Clean));
+    assert!(bad("corrin_ring", "lampglass", Condition::Stolen));
+    // The Grindstone asks fewer questions, but stolen rods still fetch less than honest ones do at home.
+    let sell = |place, c| m.quote_sell(place, "lampglass", 100, c, 0).unwrap().gross;
+    assert!(sell("grindstone_station", Condition::Stolen) > sell("sill_camp", Condition::Stolen));
+    assert!(sell("grindstone_station", Condition::Stolen) < sell("harrow_refinery", Condition::Clean));
+}
+
+#[test]
 fn a_refused_commit_changes_nothing() {
     let mut m = market();
     let before = m.clone();

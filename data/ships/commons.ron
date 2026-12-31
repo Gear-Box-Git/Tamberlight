@@ -3,7 +3,7 @@
 (
     name: "Commons",
     maker: "Patchwork Union",
-    size: (160.0, 34.0, 48.0),
+    size: (160.0, 34.0, 44.0),
     dry_mass: 7000000.0,
     fuel_capacity: 5000000.0,
     cargo_capacity: 3000000.0,

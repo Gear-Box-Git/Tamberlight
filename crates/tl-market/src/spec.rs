@@ -23,6 +23,13 @@ pub struct PlaceSpec {
     pub works: Vec<Works>,
     /// Goods the law forbids here.
     pub banned: Vec<String>,
+    /// What the shop pays for goods it knows are stolen, in hundredths of the price.
+    #[serde(default = "half")]
+    pub stolen_percent: i64,
+}
+
+fn half() -> i64 {
+    50
 }
 
 /// One good at one place. The price depends on the stock and nothing else, in a straight line:
@@ -60,6 +67,8 @@ pub struct FreightSpec {
     pub trip_minutes: i64,
     /// Credits per tonne a trip must earn before anyone bothers.
     pub cost_per_tonne: i64,
+    /// Insurance on the load, in hundredths of what it cost. Dear goods need a wider gap.
+    pub cover_percent: i64,
 }
 
 impl Shelf {
@@ -104,7 +113,7 @@ impl MarketSpec {
     /// Refuses data that would let the shops make goods or money from nothing.
     pub fn check(&self) -> Result<(), String> {
         let f = &self.freight;
-        if f.load_kg <= 0 || f.trip_minutes <= 0 || f.cost_per_tonne < 0 {
+        if f.load_kg <= 0 || f.trip_minutes <= 0 || f.cost_per_tonne < 0 || f.cover_percent < 0 {
             return Err("freight: load and trip must be above zero".into());
         }
         let mut keys = BTreeSet::new();
@@ -115,6 +124,9 @@ impl MarketSpec {
             }
             if p.till < 0 || p.till > p.till_max {
                 return err("till must be between 0 and till_max".into());
+            }
+            if !(0..100).contains(&p.stolen_percent) {
+                return err("stolen goods must sell for less than honest ones".into());
             }
             let mut goods = BTreeSet::new();
             for s in &p.shelves {

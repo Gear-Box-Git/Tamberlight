@@ -13,6 +13,9 @@ pub struct Load {
     pub hidden_kg: i64,
     /// Engine heat, 0 cold to 1000 flat out. Heat draws the eye.
     pub heat: i64,
+    /// Lampstone or lampglass among it. It gives off stored light that a scanner can feel through
+    /// a panel, so hiding it helps half as much.
+    pub glows: bool,
     /// Quality of false papers, 0 to 1000.
     pub papers: i64,
 }
@@ -50,6 +53,7 @@ pub fn scan_chance(load: &Load, strength: i64) -> i64 {
     // A single open crate is nearly certain to show; panels cut that to a seventh.
     let seen = (300 + open).min(900) * i64::from(open > 0);
     let guess = (40 + hidden / 20).min(250) * i64::from(hidden > 0);
+    let guess = if load.glows && hidden > 0 { guess.max(300 + hidden.min(300)) } else { guess };
     let heat = 700 + load.heat.clamp(0, 1000) * 6 / 10;
     (seen.max(guess) * heat / 1000 * (500 + strength.clamp(0, 1000)) / 1000).clamp(10, 980)
 }
