@@ -10,7 +10,9 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ["SHIPKIT_QUICK"] = "1"
 import check
-from shipkit import Hull, prims as P
+from PIL import Image
+from shipkit import Hull, mats, prims as P
+from shipkit.ship import _facing
 from shipkit.mesh import set_lod
 
 
@@ -58,6 +60,35 @@ class Shapes(unittest.TestCase):
                 self.assertEqual(p[0] < 0, port)
 
 
+class Surfaces(unittest.TestCase):
+    def test_grown_surfaces_repeat_without_a_seam(self):
+        import numpy as np
+        from PIL import Image
+        from shipkit.mats import TILE, make_tile
+        with tempfile.TemporaryDirectory() as d:
+            for name in (n for n, t in TILE.items() if t[4] in ("cells", "veins")):
+                a = np.asarray(Image.open(make_tile(name, d, 256)["col"]).convert("L"), float)
+                for wrap, inner in ((a[0]-a[-1], np.diff(a, axis=0)), (a[:, 0]-a[:, -1], np.diff(a, axis=1))):
+                    self.assertLess(np.abs(wrap).mean(), 2.5*np.abs(inner).mean()+1, name)
+
+    def test_plate_bolts_are_round(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = np.asarray(Image.open(mats.make_tile("plate", d)["nrm"]).convert("RGB"), float)[..., :2]
+        bolt = np.abs(a[8:36, 8:26]-128).max(2) > 25                    # the first bolt, clear of the plate's edges
+        rows, cols = np.flatnonzero(bolt.any(1)), np.flatnonzero(bolt.any(0))
+        self.assertGreater(len(rows), 2)
+        self.assertLessEqual(abs(np.ptp(rows)-np.ptp(cols)), 2)
+
+
+class Facing(unittest.TestCase):
+    def test_four_legs_give_a_pair_in_line(self):
+        legs = {"leg_fl": (-3, 5, 0), "leg_fr": (3, 5.1, 0), "leg_al": (-3, -5.1, 0), "leg_ar": (3, -5, 0)}
+        got, = _facing(legs)
+        self.assertEqual(got["front"][-1], got["back"][-1])
+        self.assertEqual((got["front"][4], got["back"][4]), ("f", "a"))
+        self.assertIn("none", _facing({"door": (0, 0, 0), "lid": (2, .5, 0)}))
+
+
 class SampleShip(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -97,12 +128,35 @@ class SampleShip(unittest.TestCase):
             next(e for e in d["engines"] if e["kind"] == "lift")["thrust"] = 3
         def ramp(d):
             d["solids"] = [s for s in d["solids"] if s["kind"] != "ramp"]
-        for change, says in ((block, "cannot walk"), (ramp, "cannot walk"), (lift, "off balance"),
+        def narrow(d):                      # a thin rail that leaves 0.56 m beside the store door's wall
+            w = [s for s in d["solids"] if s["kind"] == "rail"]
+            self.assertFalse(w)
+            d["solids"].append({"pos": [.4, 0, 1.5-.05-.56-.02], "half": [2, 1.2, .02], "quat": [0, 0, 0, 1], "kind": "rail", "door": None, "when": None})
+        for change, says in ((narrow, "cannot walk"), (block, "cannot walk"), (ramp, "cannot walk"), (lift, "off balance"),
                              (lambda d: d.update(length=14), "length"),
                              (lambda d: d["engines"][0].update(fires=[0, 0, -1]), "backwards"),
                              (lambda d: d["seats"][0].update(faces=[0, 0, 1]), "pilot must face"),
                              (lambda d: d["motions"][0].update(part="nope"), "missing part")):
             self.assertIn(says, self.faults(change))
+
+    def test_pilot_must_see_the_ground(self):
+        def low(d):
+            d["seats"][0]["eye"][1] -= .6
+        def low_with_camera(d):
+            low(d)
+            d["marks"]["cam_belly"] = [0, -1, 0]
+        self.assertIn("degrees down", self.faults(low))
+        self.assertNotIn("degrees down", self.faults(low_with_camera))
+
+    def test_down_view_angle(self):
+        def wall(top, bottom, z):
+            return np.array([[[-9, top, z], [9, top, z], [9, bottom, z]], [[-9, top, z], [9, bottom, z], [-9, bottom, z]]], float)
+        dash = wall(-np.tan(np.radians(15.2)), -9, -1)                  # top edge 15.2 degrees down
+        frame = wall(-np.tan(np.radians(5.2)), -np.tan(np.radians(6.2)), -1)
+        self.assertEqual(check.down_view(dash, (0, 0, 0)), 15)
+        self.assertEqual(check.down_view(np.concatenate([dash, frame]), (0, 0, 0)), 15)
+        self.assertEqual(check.down_view(wall(1, -9, -1), (0, 0, 0)), -1)
+        self.assertEqual(check.down_view(wall(1, -9, 1), (0, 0, 0)), 44.5)   # behind the pilot
 
 
 if __name__ == "__main__":

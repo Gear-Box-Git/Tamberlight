@@ -90,7 +90,7 @@ pub fn lock_rate(m: &Missile, target: &Signature, distance: f64) -> f64 {
 /// Takes a missile off a rack.
 pub fn launch_rack(s: &mut Systems, rack: usize) -> bool {
     match s.racks.get_mut(rack) {
-        Some(n) if *n > 0 => {
+        Some(n) if *n > 0 && !s.dark => {
             *n -= 1;
             true
         }
@@ -100,7 +100,7 @@ pub fn launch_rack(s: &mut Systems, rack: usize) -> bool {
 
 /// Fires a loaded tube. Somebody has to load the next one.
 pub fn launch_tube(s: &mut Systems, tube: usize) -> bool {
-    s.tubes.get_mut(tube).is_some_and(|t| std::mem::take(&mut t.loaded))
+    !s.dark && s.tubes.get_mut(tube).is_some_and(|t| std::mem::take(&mut t.loaded))
 }
 
 /// Throws out a decoy. `true` if it fooled the missile.

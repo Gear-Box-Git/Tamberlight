@@ -202,7 +202,7 @@ fn oru(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
 
 /// Round features scattered over a ball, `size` metres apart. Calls `shape` with the distance from
 /// the middle over its radius, that radius, and a random number, and adds up the answers.
-fn scattered(p: DVec3, body_radius: f64, size: f64, seed: u32, share: f64, shape: impl Fn(f64, f64, f64) -> f64) -> f64 {
+pub(crate) fn scattered(p: DVec3, body_radius: f64, size: f64, seed: u32, share: f64, shape: impl Fn(f64, f64, f64) -> f64) -> f64 {
     let cell = (p / size).floor();
     let mut sum = 0.0;
     for k in 0..27 {
@@ -225,7 +225,7 @@ fn scattered(p: DVec3, body_radius: f64, size: f64, seed: u32, share: f64, shape
     sum
 }
 
-fn crater(away: f64, wide: f64) -> f64 {
+pub(crate) fn crater(away: f64, wide: f64) -> f64 {
     let bowl = if away < 1.0 { 0.24 * (away * away - 1.0) + 0.05 } else { 0.05 * (1.0 - smoothstep(1.0, 1.9, away)) };
     bowl.max(-0.16) * wide
 }

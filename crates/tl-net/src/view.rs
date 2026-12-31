@@ -103,6 +103,7 @@ mod tests {
             tick: Tick(tick),
             acked_input: Tick(0),
             own_ship: None,
+            own_person: None,
             entities: vec![EntityState {
                 id: EntityId(1),
                 pose: Pose { frame, pos: DVec3::X * x, rot: DQuat::IDENTITY },

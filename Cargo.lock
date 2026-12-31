@@ -1238,6 +1238,8 @@ dependencies = [
  "tl-flight",
  "tl-jobs",
  "tl-ledger",
+ "tl-server",
+ "tl-sim",
  "tl-world",
 ]
 
@@ -1247,9 +1249,15 @@ version = "0.0.1"
 dependencies = [
  "glam 0.30.10",
  "godot",
+ "ron",
  "serde",
  "serde_json",
  "tl-core",
+ "tl-flight",
+ "tl-jobs",
+ "tl-net",
+ "tl-sim",
+ "tl-world",
 ]
 
 [[package]]
@@ -1271,6 +1279,16 @@ dependencies = [
  "serde",
  "tl-core",
  "tl-world",
+]
+
+[[package]]
+name = "tl-foot"
+version = "0.0.1"
+dependencies = [
+ "glam 0.30.10",
+ "godot",
+ "serde",
+ "tl-core",
 ]
 
 [[package]]
@@ -1373,10 +1391,23 @@ version = "0.0.1"
 dependencies = [
  "glam 0.30.10",
  "postcard",
+ "ron",
  "serde",
+ "serde_json",
  "tl-core",
  "tl-flight",
  "tl-world",
+]
+
+[[package]]
+name = "tl-social"
+version = "0.0.1"
+dependencies = [
+ "ron",
+ "serde",
+ "serde_json",
+ "tl-core",
+ "tl-ledger",
 ]
 
 [[package]]

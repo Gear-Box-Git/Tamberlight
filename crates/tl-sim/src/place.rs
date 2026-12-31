@@ -1,0 +1,467 @@
+//! Buildings: solid boxes, doors and lifts, read from the file each place's builder writes.
+
+use glam::{DQuat, DVec3};
+use serde::Deserialize;
+
+/// One `client/assets/places/<name>.ron`. Everything is in the place's own frame.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Place {
+    pub name: String,
+    pub colliders: Vec<Block>,
+    pub points: Vec<Point>,
+    pub spawns: Vec<Spawn>,
+    pub volumes: Vec<Volume>,
+}
+
+/// A solid box.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Block {
+    #[serde(deserialize_with = "vec3")]
+    pub at: DVec3,
+    #[serde(deserialize_with = "vec3")]
+    pub half: DVec3,
+    #[serde(deserialize_with = "quat")]
+    pub rot: DQuat,
+    /// Moves with this door or lift.
+    pub point: Option<String>,
+}
+
+/// Something to use: a door, lift, seat, bed or terminal.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Point {
+    pub name: String,
+    pub kind: String,
+    /// Where to stand to use it, and how near.
+    #[serde(deserialize_with = "vec3")]
+    pub at: DVec3,
+    pub radius: f64,
+    /// Degrees about +Y.
+    pub yaw: f64,
+    /// The hinge, for things that turn.
+    #[serde(deserialize_with = "vec3")]
+    pub origin: DVec3,
+    /// How far it slides, and how many degrees it turns about +Y, when fully open.
+    #[serde(deserialize_with = "vec3")]
+    pub travel: DVec3,
+    pub turn: f64,
+    /// Time to open fully.
+    pub seconds: f64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Spawn {
+    pub name: String,
+    #[serde(deserialize_with = "vec3")]
+    pub at: DVec3,
+    /// Degrees about +Y.
+    pub yaw: f64,
+}
+
+/// An upright box of space that means something.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Volume {
+    pub name: String,
+    pub kind: String,
+    #[serde(deserialize_with = "vec3")]
+    pub at: DVec3,
+    #[serde(deserialize_with = "vec3")]
+    pub half: DVec3,
+    /// m/s², for gravity volumes.
+    #[serde(deserialize_with = "vec3")]
+    pub down: DVec3,
+}
+
+fn vec3<'de, D: serde::Deserializer<'de>>(d: D) -> Result<DVec3, D::Error> {
+    <(f64, f64, f64)>::deserialize(d).map(DVec3::from)
+}
+
+fn quat<'de, D: serde::Deserializer<'de>>(d: D) -> Result<DQuat, D::Error> {
+    // The files round to six places.
+    <(f64, f64, f64, f64)>::deserialize(d).map(|(x, y, z, w)| DQuat::from_xyzw(x, y, z, w).normalize())
+}
+
+impl Volume {
+    pub fn holds(&self, pos: DVec3) -> bool {
+        (pos - self.at).abs().cmple(self.half).all()
+    }
+}
+
+impl Spawn {
+    pub fn rot(&self) -> DQuat {
+        DQuat::from_rotation_y(self.yaw.to_radians())
+    }
+}
+
+impl Block {
+    /// Height of the top of the box straight above or below a spot, if it is over or under it.
+    pub fn top(&self, x: f64, z: f64) -> Option<f64> {
+        let inv = self.rot.inverse();
+        let (from, up) = (inv * (DVec3::new(x, self.at.y, z) - self.at), inv * DVec3::Y);
+        let (mut enter, mut leave) = (f64::MIN, f64::MAX);
+        for i in 0..3 {
+            if up[i].abs() < 1e-9 {
+                if from[i].abs() > self.half[i] {
+                    return None;
+                }
+                continue;
+            }
+            let (a, b) = ((-self.half[i] - from[i]) / up[i], (self.half[i] - from[i]) / up[i]);
+            enter = enter.max(a.min(b));
+            leave = leave.min(a.max(b));
+        }
+        (enter <= leave).then_some(self.at.y + leave)
+    }
+    /// The nearest point of the box to `pos`, and the way out if `pos` is inside.
+    pub fn nearest(&self, pos: DVec3) -> Nearest {
+        let local = self.rot.inverse() * (pos - self.at);
+        let held = local.clamp(-self.half, self.half);
+        if held != local {
+            return Nearest::Outside(self.at + self.rot * held);
+        }
+        let room = self.half - local.abs();
+        let axis = room.min_position();
+        let mut way = DVec3::ZERO;
+        way[axis] = if local[axis] < 0.0 { -1.0 } else { 1.0 };
+        Nearest::Inside { normal: self.rot * way, depth: room[axis] }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Nearest {
+    Outside(DVec3),
+    Inside { normal: DVec3, depth: f64 },
+}
+
+impl Point {
+    pub fn moves(&self) -> bool {
+        // A ladder's travel is the way it takes you.
+        self.kind != "ladder" && (self.travel != DVec3::ZERO || self.turn != 0.0)
+    }
+    /// Where a block belonging to this point is when it is `open` of the way, 0..=1.
+    pub fn moved(&self, block: &Block, open: f64) -> Block {
+        let turn = DQuat::from_rotation_y((self.turn * open).to_radians());
+        let at = self.origin + turn * (block.at - self.origin) + self.travel * open;
+        Block { at, rot: (turn * block.rot).normalize(), ..block.clone() }
+    }
+}
+
+impl Place {
+    pub fn from_ron(text: &str) -> Result<Self, String> {
+        let options = ron::Options::default();
+        let place: Self = options.from_str(text).map_err(|e| e.to_string())?;
+        for b in &place.colliders {
+            if b.half.min_element() <= 0.0 || !b.rot.is_finite() {
+                return Err(format!("{}: a solid box at {} has no size", place.name, b.at));
+            }
+            if let Some(name) = b.point.as_ref().filter(|n| place.point(n).is_none_or(|p| !p.moves())) {
+                return Err(format!("{}: a solid box belongs to {name}, which does not move", place.name));
+            }
+        }
+        for (i, p) in place.points.iter().enumerate() {
+            if p.moves() && p.seconds <= 0.0 {
+                return Err(format!("{}: {} moves but takes no time", place.name, p.name));
+            }
+            if place.points[..i].iter().any(|q| q.name == p.name) {
+                return Err(format!("{}: {} is there twice", place.name, p.name));
+            }
+        }
+        Ok(place)
+    }
+
+    pub fn point(&self, name: &str) -> Option<&Point> {
+        self.points.iter().find(|p| p.name == name)
+    }
+    /// Everything that moves when this is used. Leaves of one door share the spot they are used
+    /// from.
+    pub fn leaves<'a>(&'a self, p: &'a Point) -> impl Iterator<Item = &'a Point> + 'a {
+        self.points.iter().filter(move |q| q.moves() && q.kind == p.kind && q.at == p.at)
+    }
+    /// The lift a landing door (`door_lift*`) opens onto, and where the lift must be, 0 or 1.
+    pub fn landing(&self, door: &Point) -> Option<(&Point, f64)> {
+        if !door.name.starts_with("door_lift") {
+            return None;
+        }
+        let floors = self.points.iter().filter(|p| p.kind == "lift").flat_map(|l| [(l, 0.0), (l, 1.0)]);
+        let far = |(l, floor): &(&Point, f64)| (l.origin + l.travel * *floor).distance_squared(door.at);
+        floors.min_by(|a, b| far(a).total_cmp(&far(b)))
+    }
+    pub fn spawn(&self, name: &str) -> Option<&Spawn> {
+        self.spawns.iter().find(|s| s.name == name)
+    }
+    pub fn volumes(&self, kind: &str) -> impl Iterator<Item = &Volume> + '_ {
+        let kind = kind.to_owned();
+        self.volumes.iter().filter(move |v| v.kind == kind)
+    }
+}
+
+/// The doors and lifts of one place, as they stand now. Server and client each keep one.
+#[derive(Clone, Debug, Default)]
+pub struct Doors(std::collections::BTreeMap<String, Door>);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Door {
+    open: f64,
+    /// 0 or 1.
+    heading: f64,
+}
+
+impl Doors {
+    pub fn open(&self, point: &str) -> f64 {
+        self.0.get(point).map_or(0.0, |d| d.open)
+    }
+    pub fn heading(&self, point: &str) -> f64 {
+        self.0.get(point).map_or(0.0, |d| d.heading)
+    }
+    fn turn(&mut self, place: &Place, p: &Point, heading: f64, told: &mut Vec<String>) {
+        for leaf in place.leaves(p) {
+            let d = self.0.entry(leaf.name.clone()).or_default();
+            if d.heading != heading {
+                d.heading = heading;
+                told.push(leaf.name.clone());
+            }
+        }
+    }
+    /// Someone uses a door or lift: it goes the other way, half way there or not. Using a landing
+    /// door calls the lift if it is elsewhere. Returns whatever has a new heading.
+    pub fn use_point(&mut self, place: &Place, name: &str) -> Vec<String> {
+        let mut told = Vec::new();
+        let Some(p) = place.point(name).filter(|p| p.moves()) else { return told };
+        match place.landing(p) {
+            Some((lift, floor)) if (self.open(&lift.name), self.heading(&lift.name)) != (floor, floor) => {
+                self.start_lift(place, lift, floor, &mut told);
+            }
+            _ if p.kind == "lift" => self.start_lift(place, p, 1.0 - self.heading(name), &mut told),
+            _ => self.turn(place, p, 1.0 - self.heading(name), &mut told),
+        }
+        told
+    }
+    /// Opens or shuts a door, whichever way it was going.
+    pub fn set(&mut self, place: &Place, name: &str, open: bool) -> Vec<String> {
+        let mut told = Vec::new();
+        if let Some(p) = place.point(name).filter(|p| p.moves()) {
+            self.turn(place, p, f64::from(u8::from(open)), &mut told);
+        }
+        told
+    }
+    /// As `set`, but already open or shut, for loading a world.
+    pub fn put(&mut self, place: &Place, name: &str, open: bool) {
+        for name in self.set(place, name, open) {
+            let d = self.0.entry(name).or_default();
+            d.open = d.heading;
+        }
+    }
+    /// The lift itself waits in `step` until its landing doors have shut.
+    fn start_lift(&mut self, place: &Place, lift: &Point, floor: f64, told: &mut Vec<String>) {
+        self.turn(place, lift, floor, told);
+        for door in place.points.iter().filter(|d| place.landing(d).is_some_and(|(l, _)| l.name == lift.name)) {
+            self.turn(place, door, 0.0, told);
+        }
+    }
+    pub fn at_rest(&self) -> bool {
+        self.0.values().all(|d| d.open == d.heading)
+    }
+    /// Every door that is open or on its way, and where it is heading.
+    pub fn not_shut(&self) -> impl Iterator<Item = (&str, f64)> + '_ {
+        self.0.iter().filter(|(_, d)| d.open > 0.0 || d.heading > 0.0).map(|(n, d)| (n.as_str(), d.heading))
+    }
+    /// One tick. `blocked` says whether something is in the way of a box's next position. Then a
+    /// door opens again, and a lift coming down goes back up. Returns whatever has a new heading,
+    /// so that everyone can be told.
+    pub fn step(&mut self, place: &Place, dt: f64, blocked: impl Fn(&Block) -> bool) -> Vec<String> {
+        let mut told = Vec::new();
+        let moving: Vec<&Point> = self.0.iter().filter(|(_, d)| d.open != d.heading).filter_map(|(n, _)| place.point(n)).collect();
+        for p in moving {
+            let d = self.0[&p.name];
+            let lift = p.kind == "lift";
+            let mut landings = place.points.iter().filter(|q| lift && place.landing(q).is_some_and(|(l, _)| l.name == p.name));
+            if landings.clone().any(|q| self.open(&q.name) > 0.0) {
+                // Someone is standing in the landing door, so the lift stays where it is.
+                if landings.clone().any(|q| self.heading(&q.name) > 0.0) {
+                    self.turn(place, p, d.open.round(), &mut told);
+                }
+                continue;
+            }
+            let by = dt / p.seconds;
+            let up = d.heading > d.open;
+            let next = if up { (d.open + by).min(1.0) } else { (d.open - by).max(0.0) };
+            let checked = if lift { (p.travel.y > 0.0) != up } else { !up };
+            if checked && place.colliders.iter().any(|b| b.point.as_ref() == Some(&p.name) && blocked(&p.moved(b, next))) {
+                self.turn(place, p, 1.0 - d.heading, &mut told);
+                continue;
+            }
+            self.0.get_mut(&p.name).expect("listed above").open = next;
+            if next == d.heading {
+                if let Some(door) = landings.find(|q| place.landing(q).is_some_and(|(_, floor)| floor == next)) {
+                    self.turn(place, door, 1.0, &mut told);
+                }
+            }
+        }
+        told
+    }
+
+    /// The boxes that move with one door or lift, where they are now.
+    pub fn parts<'a>(&'a self, place: &'a Place, p: &'a Point) -> impl Iterator<Item = Block> + 'a {
+        let own = place.colliders.iter().filter(move |b| b.point.as_ref() == Some(&p.name));
+        own.map(move |b| p.moved(b, self.open(&p.name)))
+    }
+
+    /// Every solid box of the place, with doors and lifts where they are now.
+    pub fn solid<'a>(&'a self, place: &'a Place) -> impl Iterator<Item = Block> + 'a {
+        place.colliders.iter().map(|b| match b.point.as_ref().and_then(|n| place.point(n)) {
+            Some(p) => p.moved(b, self.open(&p.name)),
+            None => b.clone(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ROOM: &str = r#"(name: "room",
+        colliders: [
+            (at: (0.0, 0.0, 0.0), half: (5.0, 0.5, 5.0), rot: (0.0, 0.0, 0.0, 1.0), point: None),
+            (at: (1.0, 1.5, 3.0), half: (1.0, 1.0, 0.1), rot: (0.0, 0.0, 0.0, 1.0), point: Some("door_a")),
+            (at: (1.0, 1.5, -3.0), half: (1.0, 1.0, 0.1), rot: (0.0, 0.0, 0.0, 1.0), point: Some("door_hinge")),
+        ],
+        points: [
+            (name: "door_a", kind: "door", at: (1.0, 0.5, 2.0), radius: 2.0, yaw: 0.0, origin: (1.0, 0.5, 3.0), travel: (-2.0, 0.0, 0.0), turn: 0.0, seconds: 1.0),
+            (name: "door_hinge", kind: "door", at: (1.0, 0.5, -2.0), radius: 2.0, yaw: 0.0, origin: (0.0, 0.5, -3.0), travel: (0.0, 0.0, 0.0), turn: 90.0, seconds: 1.0),
+            (name: "seat_a", kind: "seat", at: (0.0, 0.0, 0.0), radius: 1.0, yaw: 0.0, origin: (0.0, 0.0, 0.0), travel: (0.0, 0.0, 0.0), turn: 0.0, seconds: 0.0),
+        ],
+        spawns: [], volumes: [(name: "g", kind: "gravity", at: (0.0, 2.0, 0.0), half: (5.0, 2.0, 5.0), down: (0.0, -9.81, 0.0))])"#;
+
+    #[test]
+    fn doors_slide_swing_and_never_shut_on_anyone() {
+        let place = Place::from_ron(ROOM).unwrap();
+        let mut doors = Doors::default();
+        assert_eq!(doors.use_point(&place, "door_a"), ["door_a"]);
+        doors.use_point(&place, "door_hinge");
+        for _ in 0..15 {
+            doors.step(&place, 1.0 / 30.0, |_| false);
+        }
+        assert!((doors.open("door_a") - 0.5).abs() < 1e-9);
+        for _ in 0..30 {
+            doors.step(&place, 1.0 / 30.0, |_| false);
+        }
+        let solid: Vec<Block> = doors.solid(&place).collect();
+        assert!((solid[1].at - DVec3::new(-1.0, 1.5, 3.0)).length() < 1e-9);
+        assert!((solid[2].at - DVec3::new(0.0, 1.5, -4.0)).length() < 1e-9, "{}", solid[2].at);
+
+        // Someone stands in the doorway: it opens again and says so, every time it is tried.
+        let person = DVec3::new(1.0, 1.0, 3.0);
+        let in_way = |b: &Block| !matches!(b.nearest(person), Nearest::Outside(p) if p.distance(person) > 0.3);
+        for _ in 0..2 {
+            doors.use_point(&place, "door_a");
+            let told = (0..60).filter(|_| !doors.step(&place, 1.0 / 30.0, in_way).is_empty()).count();
+            assert_eq!((told, doors.open("door_a"), doors.heading("door_a")), (1, 1.0, 1.0));
+        }
+        doors.use_point(&place, "door_a");
+        for _ in 0..40 {
+            doors.step(&place, 1.0 / 30.0, |_| false);
+        }
+        assert_eq!(doors.not_shut().collect::<Vec<_>>(), [("door_hinge", 1.0)]);
+    }
+
+    const LIFT: &str = r#"(name: "shaft", colliders: [
+            (at: (0.0, -0.1, 0.0), half: (1.0, 0.1, 1.0), rot: (0.0, 0.0, 0.0, 1.0), point: Some("lift_a")),
+            (at: (0.0, 1.0, 1.1), half: (1.0, 1.0, 0.05), rot: (0.0, 0.0, 0.0, 1.0), point: Some("door_lift_low")),
+            (at: (0.0, 11.0, 1.1), half: (1.0, 1.0, 0.05), rot: (0.0, 0.0, 0.0, 1.0), point: Some("door_lift_high")),
+        ],
+        points: [
+            (name: "lift_a", kind: "lift", at: (0.0, 0.0, 0.0), radius: 2.0, yaw: 0.0, origin: (0.0, 0.0, 0.0), travel: (0.0, 10.0, 0.0), turn: 0.0, seconds: 2.0),
+            (name: "door_lift_low", kind: "door", at: (0.0, 0.0, 1.1), radius: 2.0, yaw: 0.0, origin: (0.0, 0.0, 1.1), travel: (2.0, 0.0, 0.0), turn: 0.0, seconds: 1.0),
+            (name: "door_lift_high", kind: "door", at: (0.0, 10.0, 1.1), radius: 2.0, yaw: 0.0, origin: (0.0, 10.0, 1.1), travel: (2.0, 0.0, 0.0), turn: 0.0, seconds: 1.0),
+            (name: "bay_l", kind: "bay", at: (9.0, 0.0, 0.0), radius: 2.0, yaw: 0.0, origin: (9.0, 0.0, 0.0), travel: (0.0, 3.0, 0.0), turn: 0.0, seconds: 1.0),
+            (name: "bay_r", kind: "bay", at: (9.0, 0.0, 0.0), radius: 2.0, yaw: 0.0, origin: (9.0, 0.0, 0.0), travel: (0.0, -3.0, 0.0), turn: 0.0, seconds: 1.0),
+        ], spawns: [], volumes: [])"#;
+
+    /// The rule that matters: a landing door is open only while the lift stands behind it.
+    fn run(doors: &mut Doors, place: &Place, ticks: usize, blocked: impl Fn(&Block) -> bool) {
+        for _ in 0..ticks {
+            doors.step(place, 1.0 / 30.0, &blocked);
+            for (door, floor) in [("door_lift_low", 0.0), ("door_lift_high", 1.0)] {
+                assert!(doors.open(door) == 0.0 || doors.open("lift_a") == floor, "{door} opens onto the shaft");
+            }
+        }
+    }
+
+    #[test]
+    fn landing_doors_open_only_onto_the_lift() {
+        let place = Place::from_ron(LIFT).unwrap();
+        let mut doors = Doors::default();
+        // From above: the lift comes, then the door opens.
+        assert_eq!(doors.use_point(&place, "door_lift_high"), ["lift_a"]);
+        run(&mut doors, &place, 100, |_| false);
+        assert_eq!((doors.open("lift_a"), doors.open("door_lift_high"), doors.open("door_lift_low")), (1.0, 1.0, 0.0));
+        // Sent down with someone in the doorway: the door opens again and the lift stays.
+        doors.use_point(&place, "lift_a");
+        run(&mut doors, &place, 40, |b| b.point.as_deref() == Some("door_lift_high"));
+        run(&mut doors, &place, 40, |_| false);
+        assert_eq!((doors.open("lift_a"), doors.heading("lift_a"), doors.open("door_lift_high")), (1.0, 1.0, 1.0));
+        // Someone below: it goes back up without touching them.
+        doors.use_point(&place, "lift_a");
+        run(&mut doors, &place, 200, |b| b.point.as_deref() == Some("lift_a") && b.at.y < 2.0);
+        assert_eq!((doors.open("lift_a"), doors.open("door_lift_high")), (1.0, 1.0));
+        doors.use_point(&place, "lift_a");
+        run(&mut doors, &place, 130, |_| false);
+        assert_eq!((doors.open("lift_a"), doors.open("door_lift_low"), doors.open("door_lift_high")), (0.0, 1.0, 0.0));
+        // Pressed at every moment by two people who disagree.
+        for i in 0..3000 {
+            if i % 37 == 0 {
+                doors.use_point(&place, ["lift_a", "door_lift_high", "door_lift_low"][i / 37 % 3]);
+            }
+            run(&mut doors, &place, 1, |_| i % 11 == 0);
+        }
+    }
+
+    #[test]
+    fn leaves_of_one_door_move_together() {
+        let place = Place::from_ron(LIFT).unwrap();
+        let mut doors = Doors::default();
+        assert_eq!(doors.use_point(&place, "bay_r"), ["bay_l", "bay_r"]);
+        run(&mut doors, &place, 40, |_| false);
+        assert_eq!((doors.open("bay_l"), doors.open("bay_r")), (1.0, 1.0));
+    }
+
+    #[test]
+    fn nearest_point_and_way_out_of_a_turned_box() {
+        let b = Block { at: DVec3::X * 10.0, half: DVec3::new(3.0, 1.0, 1.0), rot: DQuat::from_rotation_y(std::f64::consts::FRAC_PI_2), point: None };
+        assert!(matches!(b.nearest(DVec3::ZERO), Nearest::Outside(p) if (p - DVec3::X * 9.0).length() < 1e-9));
+        let ramp = Block { at: DVec3::ZERO, half: DVec3::new(2.0, 0.5, 2.0), rot: DQuat::from_rotation_z(std::f64::consts::FRAC_PI_4), point: None };
+        assert!(ramp.top(1.0, 0.0).is_some_and(|y| (y - 1.0 - 0.5 * 2f64.sqrt()).abs() < 1e-9));
+        assert_eq!((ramp.top(3.0, 0.0), ramp.top(0.0, 2.1)), (None, None));
+        assert!(matches!(b.nearest(DVec3::new(9.2, 0.0, 2.0)), Nearest::Inside { normal, depth } if (normal + DVec3::X).length() < 1e-9 && (depth - 0.2).abs() < 1e-9));
+    }
+
+    #[test]
+    fn bad_files_are_refused() {
+        assert!(Place::from_ron(&ROOM.replace("Some(\"door_a\")", "Some(\"seat_a\")")).unwrap_err().contains("does not move"));
+        let still = ROOM.replace("seconds: 1.0", "seconds: 0.0");
+        assert!(Place::from_ron(&still).is_err());
+        let ladders = still.replace("kind: \"door\"", "kind: \"ladder\"").replace("Some(\"door_a\")", "None").replace("Some(\"door_hinge\")", "None");
+        assert!(Place::from_ron(&ladders).is_ok_and(|p| p.point("door_a").is_some_and(|l| !l.moves())));
+        assert!(Place::from_ron(&ROOM.replace("(5.0, 0.5, 5.0)", "(5.0, 0.0, 5.0)")).is_err());
+    }
+
+    /// Checks whatever places have been built so far. `PLACES` can point at another folder.
+    #[test]
+    fn every_built_place_loads_and_its_doors_open() {
+        let ours = concat!(env!("CARGO_MANIFEST_DIR"), "/../../client/assets/places");
+        let Ok(files) = std::fs::read_dir(std::env::var("PLACES").unwrap_or(ours.into())) else { return };
+        for path in files.map(|f| f.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "ron")) {
+            let place = Place::from_ron(&std::fs::read_to_string(&path).unwrap()).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let mut doors = Doors::default();
+            for p in place.points.iter().filter(|p| p.moves()) {
+                if doors.heading(&p.name) == 1.0 {
+                    continue; // its other leaf, or its lift, was used already
+                }
+                doors.use_point(&place, &p.name);
+                let ticks = place.points.iter().map(|p| p.seconds * 30.0).fold(0.0, f64::max) as usize * 2 + 2;
+                (0..ticks).for_each(|_| drop(doors.step(&place, 1.0 / 30.0, |_| false)));
+                assert_eq!(doors.open(&p.name), 1.0, "{} {}", place.name, p.name);
+            }
+            println!("{}: {} boxes, {} doors and lifts", place.name, place.colliders.len(), doors.not_shut().count());
+        }
+    }
+}

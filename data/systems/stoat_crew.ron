@@ -21,6 +21,7 @@
         (name: "engine bay", at: (0.0, 0.0, 5.0), half: (1.8, 1.2, 4.5)), // 2
     ],
     doors: [(0, 1), (1, 2)],
+    passages: [],
     bays: [
         (part: Reactor, room: 2, at: (0.0, -0.3, 2.5), size: 2, fitted: (maker: Ostrell, grade: C, size: 2)),
         (part: Cooler, room: 2, at: (1.2, 0.0, 3.5), size: 2, fitted: (maker: Ostrell, grade: C, size: 2)),

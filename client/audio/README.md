@@ -35,3 +35,7 @@ Use `AudioDirector.current`, which is null if there is no sound.
 `godot --headless --path client -s res://audio/tests/run.gd` and the same for `res://vfx/tests/run.gd`.
 
 No person has judged the mix yet, and the effects have only been drawn on a processor, with a grey-box ship.
+
+## Effects quality
+
+`VfxRoot.set_quality(0..3)` follows the player's "effects" setting. Landing dust and entry glow must hide the same amount at every level, so that Low never helps anyone see. After changing dust, run `xvfb-run -a godot --path client --fixed-fps 12 --resolution 160x90 res://vfx/lab/cover.tscn`, which draws each level and fails if one shows more. It needs a renderer, so the automatic checks only cover the arithmetic.

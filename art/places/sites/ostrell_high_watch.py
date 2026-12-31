@@ -1,0 +1,120 @@
+"""High Watch: a relay tower on a mesa, 36 m up to a glazed watch room and an open balcony. Type: relay.
+
+Put it on Oru at lat 35.304, lon -16.377, y = 0 set 1.4 m above the ground there, on the flat top with a 490 m drop beside it.
+"""
+import numpy as np
+
+from ..kit.mesh import Mesh, catenary, rx, ry
+from ..kit.place import Place
+from ..kits.ostrell import H, KIT as OSTRELL, KNEE, LEAN, TALL, bx, mc, plate
+from ..kits.station import KIT as STATION
+from ..ostrell.common import DOOR_HOLE, UP, ground, inside, lift, octagon, outer_door, pad, rail, ramp, room, shell, slab
+
+Y = 36.0
+
+
+def build():
+    p = Place("ostrell_high_watch", [OSTRELL, STATION])
+    g = np.random.default_rng(502)
+    m = Mesh()
+    p.spawn("pad", (0, 0, -16), 180)
+    slab(m, -22.5, 22.5, -60, 16, depth=4.0, edge="yellow")
+    ramp(m, 22.5, -10, -90)
+    pad(p, m, "pad_1", 0, -37, 42, 42, "HW")
+    # ground hall: power and stores round the foot of the lift
+    room(p, -6, 6, -6.4, 1.6, doors=(("n", 1),), special={("s", 1): None, ("w", 0): "ob_wall_service", ("e", 1): "ob_wall_rail"})
+    p.put("ob_bulkhead_door", (0, 0, 1.6), 180)
+    outer_door(p, m, "door_foot", "n", 0, -6.4)
+    shell(m, g, -6, 6, -6.4, 6.4, holes=[("n", 0, *DOOR_HOLE)], base=2.4, top=0.5, y1=4.6)
+    for y in (0, Y):  # close the wedge between the flat lift wall and the leaning walls beside it
+        for s in (-1, 1):
+            plate(m, "cream", [(0, KNEE), (0, H), (LEAN + 0.1, H)], 0.1, (s * 2.0, y, 1.6), ry(90))
+    # watch room, glass on three sides
+    room(p, -6, 6, -10.4, 1.6, Y, doors=(("w", 2), ("e", 2)),
+         special={**{("n", i): "ob_wall_window" for i in range(3)}, **{(s, i): "ob_wall_window" for s in "we" for i in (0, 1)}, ("s", 1): None})
+    p.put("ob_bulkhead_door", (0, Y, 1.6), 180)
+    lift(p, 4.2, Y, "lift_watch", 12.0, "door_lift_low", "door_lift_high")
+    for s in ("w", "e"):
+        outer_door(p, m, f"door_balcony_{s}", s, -6 if s == "w" else 6, -0.4, Y)
+    holes = [("n", 0, 5.9, 1.3, 3.1)] + [(s, -6.4, 3.9, 1.3, 3.1) for s in "we"] + [(s, -0.4, *DOOR_HOLE) for s in "we"]
+    shell(m, g, -6, 6, -10.4, 6.6, Y, Y + 4.2, holes, base=0.55, top=0.9, foot=0)
+    # balcony ring, open round the lift shaft
+    R, cz = 14.0, -2.0
+    o = octagon(R, Y, 0, cz)
+    mat, c = mc("mid")
+    m.prism(mat, o[:, [0, 2]], 0.5, (0, Y - 0.5, 0), holes=[[(-2.2, 2.2), (2.2, 2.2), (2.2, 6.4), (-2.2, 6.4)]], color=c)
+    w = R * np.cos(np.radians(22.5))
+    h = R * np.sin(np.radians(22.5))
+    for x0, x1, z0, z1 in ((-w, -2.1, cz - h, cz + h), (2.1, w, cz - h, cz + h), (-2.1, 2.1, cz - w, 2.0), (-h, -2.1, cz - w, cz + w),
+                           (2.1, h, cz - w, cz + w), (-2.1, 2.1, 6.3, cz + w)):
+        m.collide((x1 - x0, 0.5, z1 - z0), ((x0 + x1) / 2, Y - 0.25, (z0 + z1) / 2))
+    k = (w - h) * 0.7071
+    for sx in (-1, 1):
+        for sz in (-1, 1):  # corner boards inside the slanted edges
+            q = np.array([sx * (w + h) / 2, 0, sz * (w + h) / 2 + cz]) - np.array([sx, 0, sz]) * 0.7071 * k / 2
+            m.collide((2 * h, 0.5, k), (q[0], Y - 0.25, q[2]), ry(45 * sx * sz))
+    inner = octagon(R - 0.35, Y, 0, cz)
+    for i in range(8):
+        rail(m, inner[i], inner[(i + 1) % 8], "orange", 1.15)
+        a, b = o[i], o[(i + 1) % 8]
+        bx(m, "grey", (np.linalg.norm(b - a) * 0.96, 0.9, 0.12), (a + b) / 2 - UP * 0.45, np.column_stack([(b - a) / np.linalg.norm(b - a), UP, np.cross((b - a) / np.linalg.norm(b - a), UP)]))
+    # four faceted legs, ties and stays
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            foot, top = np.array([sx * 11.5, -1, sz * 11.5 + cz]), np.array([sx * 6.2, Y - 0.5, sz * 6.2 + cz])
+            m.beam(mat, foot, top, 1.5, 1.5, color=c)
+            m.beam(mc("grey")[0], foot + [0, 0.8, 0], foot + (top - foot) * 0.22, 2.0, 2.0, color=mc("grey")[1])
+            bx(m, "belly", (3.6, 1.6, 3.6), foot + [0, 0.5, 0], bevel=0.2)
+            for j in range(7):  # each leg solid in short steps
+                a, b = foot + (top - foot) * j / 7, foot + (top - foot) * (j + 1) / 7
+                m.collide((1.9, abs(b[1] - a[1]), 1.9), (a + b) / 2)
+            out = np.array([sx * 19.0, 0, sz * 13 + (0 if sz > 0 else 7)])
+            m.tube("steel_dark", catenary(out, [sx * 9.5, Y - 0.5, sz * 9.5 + cz], 0.6, 8), 0.05, 5)
+            bx(m, "mid", (1, 0.7, 1), out + UP * 0.35, bevel=0.1, solid=True)
+    P = lambda sx, sz, t: np.array([sx * (11.5 - 5.3 * t), -1 + (Y + 0.5) * t, sz * (11.5 - 5.3 * t) + cz])
+    for t0, t1 in ((0.3, 0.52), (0.52, 0.74), (0.74, 0.96)):
+        for a, b in (((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1))):
+            m.beam("steel_dark", P(*a, t0), P(*b, t0), 0.45)
+            m.beam("steel_dark", P(*a, t0), P(*b, t1), 0.3)
+            m.beam("steel_dark", P(*b, t0), P(*a, t1), 0.3)
+    p.own_mesh("tower", m)
+    # aerials
+    p.put("ob_ex_mast", (0, Y + 4.2, -3), 0, 0.95)
+    p.put("ex_dish", (-4.2, Y + 4.2, -7), rot=ry(20) @ rx(-55), scale=0.9)
+    p.put("ex_dish", (4.4, Y + 4.2, -6), rot=ry(-60) @ rx(-60), scale=0.8)
+    p.put("ob_ex_array", (4.2, Y + 4.2, 3), 60, 0.5)
+    for i, t in enumerate((0.62, 0.8)):
+        p.put("ex_dish", P(-1, -1, t) + [-1.0, 0, -1.0], rot=ry(225) @ rx(65), scale=0.55 - 0.1 * i)
+    for s in (-1, 1):
+        p.put("ex_nav_light", (s * 12.4, Y, cz))
+    # fittings
+    p.put("ob_p_generator", (-4.0, 0, 0.6), 180)
+    p.put("ob_p_generator", (4.0, 0, 0.6), 180)
+    p.put("ob_p_shelf", (-3.8, 0, -6.4 + TALL + 0.28))
+    p.put("ob_p_lockers", (3.9, 0, -6.1))
+    p.put("pr_crate_green", (5.0, 0, -2.6), 8)
+    p.point("term_power", "terminal", (-4.0, 0, -0.9), 1.6, label="Power")
+    for x in (-4, 0, 4):
+        p.put("ob_p_console", (x, Y, -9.7))
+        p.put("ob_p_chair", (x, Y, -8.4), 180)
+    p.put("ob_p_plot", (0, Y, -4.4), 0, 0.8)
+    p.put("ob_p_bunk", (4.6, Y, 1.6 - TALL - 0.5), 180)
+    p.put("ob_p_lockers", (-3.6, Y, 1.3), 180)
+    p.point("term_relay", "terminal", (0, Y, -8.0), 1.6, label="Relay desk")
+    p.point("term_jobs", "terminal", (4, Y, -8.0), 1.6, label="Jobs")
+    p.point("bed_1", "bed", (4.6, Y, -0.4), 1.6, label="Sleep")
+    p.put("ob_p_fuel", (17.6, 0, -14), -90)
+    p.point("term_fuel", "terminal", (15.8, 0, -14), 1.8, label="Fuel")
+    p.spawn("npc_watch", (-3.0, Y, -5.4), 200)
+    p.spawn("balcony", (-10, Y, -0.4), 90)
+    inside(p, "power_room", -6, 6, -6.4, 1.6)
+    inside(p, "watch", -6, 6, -10.4, 1.6, Y, "#F2E4CC", 1.6)
+    p.volume("lift", "interior", (0, Y / 2, 4.2), (4, Y + 8, 4.4))
+    p.put("ob_ex_flood", (-18, 0, -14), 140)
+    p.light((-17, 6.6, -15.5), "#FFE2B4", 5, 26, spot=60, aim=(0.7, -0.8, -0.8), far=260)
+    ground(p, "#D9A27E", clear=64, amp=6, seed=9)
+    p.view("outside", (-52, 14, -84), (0, 25, 0), 62)
+    p.view("watch", (3.6, Y + 1.75, 0.4), (-3, Y + 1.2, -10), 84)
+    p.view("balcony", (-11.4, Y + 1.8, 3.4), (-8, Y + 0.9, -12), 80)
+    p.view("foot", (2.6, 1.8, -5.4), (-3, 1.2, 2), 84)
+    return p

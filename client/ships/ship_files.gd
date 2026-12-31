@@ -1,0 +1,80 @@
+class_name ShipFiles
+extends RefCounted
+## Loads a ship's models once and fixes up the materials every copy of the ship shares.
+## What differs from ship to ship (glow, heat, lamps, screens) is done in ShipModel.
+
+const GLASS_SHADER := preload("glass.gdshader")
+const GLASS := ["glass", "glassclear", "glasscopper"]
+## The inside is drawn at least this near. By this distance glass has gone solid, so nobody sees through an empty hull.
+const INSIDE_NEAR := 60.0
+
+static var _cache: Dictionary[String, ShipFiles] = {}
+
+## Outside, most detailed first.
+var outside: Array[PackedScene] = []
+## Null if the ship has no rooms.
+var inside: PackedScene
+
+
+## Null, with an error, when the ship has no models.
+static func load_ship(ship: String) -> ShipFiles:
+	if _cache.has(ship):
+		return _cache[ship]
+	var f := ShipFiles.new()
+	var stem := "%s/%s/%s" % [ShipData.FOLDER, ship, ship]
+	while true:
+		var scene := _scene("%s_out_lod%d.glb" % [stem, f.outside.size()], f.outside.size())
+		if scene == null:
+			break
+		f.outside.append(scene)
+	f.inside = _scene(stem + "_in.glb", 0)
+	if f.outside.is_empty():
+		push_error("Ship '%s' has no model: %s_out_lod0.glb is missing or did not import" % [ship, stem])
+		return null
+	_cache[ship] = f
+	return f
+
+
+static func _scene(path: String, level: int) -> PackedScene:
+	var scene: PackedScene
+	if ResourceLoader.exists(path):
+		scene = load(path) as PackedScene
+	elif FileAccess.file_exists(path):          # not imported yet: read the file itself
+		var doc := GLTFDocument.new()
+		var state := GLTFState.new()
+		if doc.append_from_file(path, state) != OK:
+			return null
+		var root := doc.generate_scene(state)
+		scene = PackedScene.new()
+		scene.pack(root)
+		root.free()
+	if scene == null:
+		return null
+	var probe := scene.instantiate()            # its meshes and materials are the shared ones
+	for mi: MeshInstance3D in probe.find_children("*", "MeshInstance3D", true, false):
+		for s in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(s) as BaseMaterial3D
+			if m:
+				mi.mesh.surface_set_material(s, _shared(m, level))
+	probe.free()
+	return scene
+
+
+static func _shared(m: BaseMaterial3D, level: int) -> Material:
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if level > 0 or m.resource_name == "paint":
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED    # behind a gap or a far open door is dark hull, not sky
+	if m.resource_name not in GLASS:
+		return m
+	if level > 0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+		m.albedo_color.a = 1.0
+		return m
+	var g := ShaderMaterial.new()
+	g.resource_name = m.resource_name
+	g.shader = GLASS_SHADER
+	g.set_shader_parameter(&"tint", m.albedo_color)
+	g.set_shader_parameter(&"roughness", m.roughness)
+	g.set_shader_parameter(&"solid_from", INSIDE_NEAR * 0.7)
+	g.set_shader_parameter(&"solid_at", INSIDE_NEAR)
+	return g

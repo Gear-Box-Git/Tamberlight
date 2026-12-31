@@ -45,6 +45,8 @@ pub struct Systems {
     pub trim: DVec3,
     /// Seconds until the reactor blows. Somebody can shut it down in time.
     pub runaway: Option<f64>,
+    /// Just arrived by Wick: guns, missiles and shields are out until it passes.
+    pub dark: bool,
     pub(crate) seed: u64,
 }
 
@@ -223,6 +225,7 @@ impl Systems {
             tiles_lost: 0.0,
             trim: DVec3::ZERO,
             runaway: None,
+            dark: false,
             seed,
         }
     }
@@ -350,6 +353,11 @@ impl Systems {
     pub fn heat(&self) -> f64 {
         let hottest = self.parts.iter().map(|p| p.temp).fold(AMBIENT, f64::max);
         ((hottest - AMBIENT) / (crate::step::PART_TEMP - AMBIENT)).clamp(0.0, 1.0)
+    }
+
+    /// By place in `SystemsSpec::ways`: doors first, then passages, which never shut.
+    pub fn way_open(&self, way: usize) -> bool {
+        self.doors.get(way).copied().unwrap_or(true)
     }
 
     pub fn hazard(&self, room: usize) -> Hazard {

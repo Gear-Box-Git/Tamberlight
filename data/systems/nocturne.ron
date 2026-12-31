@@ -1,0 +1,92 @@
+// Calloway & Finch Nocturne, 180 m. Written by crates/tl-systems/layouts/build.py; change that, not this.
+// Rooms from a plan: this ship has no model yet.
+(
+    name: "Nocturne",
+    half: (22.0, 16.0, 90.0),
+    hull: 6960.0,
+    structure: 5570.0,
+    // Columns: guns, shield, engines, long drive, air, cooling.
+    power: (
+        blocks: 96,
+        normal: (16, 20, 24, 16, 8, 20),
+        most: (24, 32, 40, 24, 12, 32),
+        fight: (20, 24, 24, 0, 8, 20),
+        run: (0, 16, 32, 16, 8, 24),
+        work: (8, 12, 24, 16, 8, 24),
+        hide: (0, 0, 16, 0, 8, 16),
+    ),
+    shield: (sides: 4, strength: 2120.0, regen: 180.2),
+    rooms: [
+        (name: "bridge", at: (0.0, 10.5, -74.0), half: (6.0, 1.5, 4.0)), // 0
+        (name: "officers", at: (0.0, 10.5, -63.0), half: (6.0, 1.5, 7.0)), // 1
+        (name: "grand_hall", at: (0.0, 6.0, -45.0), half: (12.0, 3.0, 15.0)), // 2
+        (name: "dining", at: (0.0, 5.5, -19.0), half: (12.0, 2.5, 11.0)), // 3
+        (name: "theatre", at: (0.0, 5.5, 3.0), half: (12.0, 2.5, 11.0)), // 4
+        (name: "cabins_fore", at: (0.0, -1.5, -39.0), half: (13.0, 1.5, 17.0)), // 5
+        (name: "cabins_mid", at: (0.0, -1.5, -5.0), half: (13.0, 1.5, 17.0)), // 6
+        (name: "cabins_aft", at: (0.0, -1.5, 26.0), half: (13.0, 1.5, 14.0)), // 7
+        (name: "galley", at: (0.0, 5.0, 21.0), half: (11.0, 2.0, 7.0)), // 8
+        (name: "clinic", at: (0.0, 4.5, 33.0), half: (11.0, 1.5, 5.0)), // 9
+        (name: "crew", at: (0.0, -6.5, -25.0), half: (9.0, 1.5, 15.0)), // 10
+        (name: "stores", at: (0.0, -6.0, 7.5), half: (9.0, 2.0, 17.5)), // 11
+        (name: "engine_control", at: (0.0, -0.5, 46.0), half: (9.0, 1.5, 4.0)), // 12
+        (name: "engine_hall", at: (0.0, -3.0, 63.0), half: (10.0, 5.0, 13.0)), // 13
+    ],
+    doors: [(0, 1), (2, 3), (3, 4), (4, 8), (8, 9), (5, 6), (6, 7), (10, 11), (7, 12), (12, 13)],
+    passages: [(1, 2), (2, 5), (5, 10)],
+    bays: [
+        (part: Reactor, room: 13, at: (-4.0, -4.5, 63.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
+        (part: Cooler, room: 13, at: (5.0, -4.5, 57.8), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
+        (part: Shield, room: 12, at: (-4.5, -0.95, 44.4), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
+        (part: LongDrive, room: 13, at: (0.0, -4.5, 68.2), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
+        (part: AirPlant, room: 11, at: (5.4, -6.6, 11.0), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
+        (part: Scanner, room: 1, at: (0.0, 10.05, -64.4), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
+        (part: Engines, room: 13, at: (0.0, -4.5, 73.4), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
+        (part: Tanks, room: 13, at: (-6.0, -4.5, 72.1), size: 4, fitted: (maker: Calloway, grade: C, size: 4)),
+    ],
+    plates: [
+        (name: "nose", at: (0.0, 0.0, -90.0), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "tail", at: (0.0, 0.0, 90.0), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "left 1", at: (-22.0, 0.0, -77.14), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "right 1", at: (22.0, 0.0, -77.14), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "left 2", at: (-22.0, 0.0, -51.43), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "right 2", at: (22.0, 0.0, -51.43), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "left 3", at: (-22.0, 0.0, -25.71), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "right 3", at: (22.0, 0.0, -25.71), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "left 4", at: (-22.0, 0.0, 0.0), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "right 4", at: (22.0, 0.0, 0.0), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "left 5", at: (-22.0, 0.0, 25.71), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "right 5", at: (22.0, 0.0, 25.71), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "left 6", at: (-22.0, 0.0, 51.43), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "right 6", at: (22.0, 0.0, 51.43), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "left 7", at: (-22.0, 0.0, 77.14), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "right 7", at: (22.0, 0.0, 77.14), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "back 1", at: (0.0, 16.0, -60.0), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "belly 1", at: (0.0, -16.0, -60.0), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "back 2", at: (0.0, 16.0, 0.0), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "belly 2", at: (0.0, -16.0, 0.0), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "back 3", at: (0.0, 16.0, 60.0), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+        (name: "belly 3", at: (0.0, -16.0, 60.0), hp: 800.0, stops: 0.19, mass: 7534.0, drag: 61.7),
+    ],
+    seats: [
+        (name: "seat_pilot", role: Pilot, room: 0),
+        (name: "seat_scanner", role: Scanner, room: 0),
+        (name: "seat_navigator", role: Scanner, room: 0),
+        (name: "seat_engineer", role: Engineer, room: 12),
+        (name: "seat_medic", role: Loader, room: 9),
+    ],
+    hardpoints: [
+        (name: "turret 1", mount: Remote, size: 6, at: (0.0, 16.0, -22.5), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Fine Line", size: 4))),
+        (name: "turret 2", mount: Remote, size: 6, at: (0.0, -16.0, 22.5), facing: (0.0, -1.0, 0.0), arc: 1.7, fitted: Some((model: "Fine Line", size: 4))),
+        (name: "guard 1", mount: PointDefence, size: 4, at: (19.8, 0.0, -47.25), facing: (1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
+        (name: "guard 2", mount: PointDefence, size: 4, at: (-19.8, 0.0, -15.75), facing: (-1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
+        (name: "guard 3", mount: PointDefence, size: 4, at: (19.8, 0.0, 15.75), facing: (1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
+        (name: "guard 4", mount: PointDefence, size: 4, at: (-19.8, 0.0, 47.25), facing: (-1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
+    ],
+    racks: [],
+    tubes: [],
+    scan_range: 18000.0,
+    decoys: 20,
+    // Only for simulated battles. Real flight is tl-flight's.
+    handling: (push: 10.41, turn: 0.08, speed: 80.0),
+)

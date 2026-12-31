@@ -2,12 +2,14 @@
 import functools
 import json
 import math
+import os
 import unittest
 
-from .check import walk
+from .check import tern, walk
 from .kit.place import OUT
 
-PLACES = ["corrin_hangar", "vantry"]
+PLACES = ["corrin_hangar", "vantry"] + ["reefwright_" + n for n in (
+    "shell", "spire", "terraces", "fan", "limpet", "cowrie", "urchin", "husk")]
 
 
 def read(file):
@@ -30,6 +32,32 @@ class Places(unittest.TestCase):
 
     def test_vantry_has_no_unguarded_drops(self):
         self.assertEqual(walked("vantry")[1], [])
+
+    def test_a_crate_can_be_carried_between_the_tern_and_where_it_goes(self):
+        """Hold floor to loading square in the hangar, and hold to the clinic drop from every pad."""
+        def on_ship(at, yaw, x, z):
+            c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+            return [at[0] + x * c + z * s, at[1] + 1.9, at[2] - x * s + z * c]
+        for n, ships in (("corrin_hangar", ["ship_tern"]), ("vantry", ["pad_1", "pad_2", "pad_3", "pad_4"])):
+            spots = {s["name"]: s for s in load(n)["spawns"]}
+            boxes, goals, doors = [], [], []
+            for k in ships:
+                at, yaw = spots[k]["at"], spots[k]["yaw"]
+                boxes += tern(at, yaw)
+                goals += [(k + " hold", on_ship(at, yaw, 0.0, -8.5), 0.5)]
+                doors.append((k + " side door", on_ship(at, yaw, 1.0, -15.2), 0.75))
+            goals.append(("crate", spots["crate_1"]["at"], 1.5) if n == "corrin_hangar" else
+                         ("clinic drop", [next(p for p in load(n)["points"] if p["name"] == "term_clinic")["at"][i] for i in range(3)], 2.0))
+            with self.subTest(n):
+                for body, want in ((2, goals), (1, doors)):  # a crate is wider than a person
+                    bad = walk(n, verbose=False, extra=boxes, goals=want, body=body)[0]
+                    self.assertEqual([b for b in bad if any(b.startswith(g[0]) for g in want)], [])
+
+    def test_solid_boxes_have_a_size(self):
+        for file in sorted(os.listdir(OUT)):
+            if file.endswith(".json"):
+                for c in json.loads(read(file)).get("colliders", []):
+                    self.assertGreater(min(c["half"]), 0, f"{file}: {c}")
 
     def test_moving_things_are_solid(self):
         for n in PLACES:
@@ -61,11 +89,11 @@ class Places(unittest.TestCase):
                 hit = (a[:, None, 0] < b[None, :, 1] - 0.01) & (b[None, :, 0] < a[:, None, 1] - 0.01)
                 self.assertFalse(hit.all(2).any(), f"homes {i + 1} and {j + 1} touch")
 
-    def test_three_pads_with_room_for_a_tern(self):
+    def test_four_pads_with_room_for_a_tern(self):
         import re
         ron = read("vantry.ron")
         pads = re.findall(r'name: "(pad_\d)", kind: "pad", at: \([^)]*\), half: \(([\d.]+), [\d.]+, ([\d.]+)\)', ron)
-        self.assertEqual([p[0] for p in pads], ["pad_1", "pad_2", "pad_3"])
+        self.assertEqual([p[0] for p in pads], ["pad_1", "pad_2", "pad_3", "pad_4"])
         for _, x, z in pads:
             self.assertGreaterEqual(min(float(x), float(z)), 21)
 

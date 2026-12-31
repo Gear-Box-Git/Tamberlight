@@ -1,8 +1,12 @@
 # The client, for people adding to it
 
-Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly the demo without a screen and run every `client/<folder>/tests/run.gd` (a SceneTree script that quits with 1 on failure), or `--capture picture.png` to save one frame (Linux, needs `xvfb` and `mesa-vulkan-drivers`). The script fetches Godot 4.8 if you don't have it. Run it again after changing Rust code or adding assets.
+Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real server without a screen and run every `client/<folder>/tests/run.gd` (a SceneTree script that quits with 1 on failure), or `--capture picture.png` to save one frame (Linux, needs `xvfb` and `mesa-vulkan-drivers`). The script fetches Godot 4.8 if you don't have it. Run it again after changing Rust code or adding assets.
 
-Until the server is joined up, `host_local` plays a built-in demonstration: one box flying between two points with you in it.
+`host_local` starts `tamberlight-server` as a child of the game, on a port only this computer can reach, and joins it. It stops when you leave. So playing alone and playing together run the same code, and there is no offline version of anything.
+
+## What is in the starting scene
+
+`client/boot/boot.tscn` holds the interface, the world, the sound director, the effects and two scripts of its own. `entities.gd` makes a node for each thing the server shows you. `scenery.gd` holds the places, each fixed to the body it stands on. `hands.gd` works out what the player can do right here, shows it as a prompt, and sends the request when the button is pressed.
 
 ## Game
 
@@ -10,19 +14,23 @@ Until the server is joined up, `host_local` plays a built-in demonstration: one 
 
 | Call | What it does |
 |---|---|
-| `host_local(player_name)`, `connect_to(address, player_name)`, `leave()` | Start and stop. `connect_to` always fails for now |
+| `host_local(player_name)`, `connect_to(address, player_name)`, `leave()` | Start and stop. An address is `host` or `host:port`. A failure arrives as `disconnected` with the reason |
 | `request(action) -> int` | Asks the server for something. The number comes back in `replied` |
+| `set_course(place) -> int` | Plots a long burn to a place on the map, such as `oru`. Empty clears it. Answers like `request` |
 | `set_pilot(fields)`, `set_foot(fields)` | What the player is holding down. Send only what changed. The client picks which one to use |
-| `local_state() -> Dictionary` | Your own state now: `id`, `time`, `own_ship`, `pilot`, and everything in `state_changed` |
+| `local_state() -> Dictionary` | Your own state now: `id`, `time`, `own_ship`, `pilot`, what the interface reads (listed in `client/ui/README.md`), and everything in `state_changed` |
 | `follow(id, node)` | Moves your `Node3D` with that thing every frame |
+| `follow_body(body, node)` | The same for a moon or a station, so what you put in the node stands on it |
+| `true_place(position) -> Array` | A drawn position as `[frame, x, y, z, seconds]`, with 64-bit numbers |
 | `transform_of(id)`, `ship_of(id)` | Where it is drawn; which ship it is inside, or -1 |
 
 | Signal | Carries |
 |---|---|
 | `connected(you)`, `disconnected(reason)` | Your body's id; the reason is empty if you left |
+| `connection_lost()` | The connection dropped and is being retried. If it comes back you get `despawned` for everything, then `connected` |
 | `spawned(id, info)`, `despawned(id)` | `info.kind` is `{"type": "Ship", "model": "tern"}` and so on |
-| `state_changed(id, state)` | About 15 times a second: `pose`, `vel`, `speed`, `ship`, `person`, `air_density`, `height`. The last two are 0 until the world is joined up |
-| `event(event)` | A `GameEvent` |
+| `state_changed(id, state)` | About 15 times a second: `pose`, `vel`, `speed`, `ship`, `person`, `air_density`, and `height` when there is ground below. |
+| `event(event)` | A `GameEvent`. A `Guide` line arrives as `Speech` with `who`, `text` and `line`, the id of its sound |
 | `replied(seq, refusal)` | `refusal` is empty when the server agreed, otherwise a `Refusal` name |
 | `origin_moved()` | All drawn positions shifted together. Restart trails and world-space particles |
 

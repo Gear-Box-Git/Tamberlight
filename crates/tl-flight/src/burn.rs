@@ -129,13 +129,28 @@ impl Burn {
         // The path bends when either end is moving, so follow it in short straight pieces.
         const PIECES: usize = 48;
         let point = |i: usize| self.at(self.duration * i as f64 / PIECES as f64).0;
-        (0..PIECES).any(|i| {
-            let (a, b) = (point(i), point(i + 1));
-            let line = b - a;
-            let x = ((o.pos - a).dot(line) / line.length_squared().max(1e-9)).clamp(0.0, 1.0);
-            (a + line * x).distance(o.pos) < o.radius
-        })
+        (0..PIECES).any(|i| line_meets(point(i), point(i + 1), o))
     }
+}
+
+/// Turn that would point the nose at `to`, in the ship's own axes.
+pub(crate) fn off_line(state: &ShipState, to: DVec3) -> DVec3 {
+    turn_between(state.pose.rot, level(to - state.pose.pos, state.pose.up()))
+}
+
+/// With the stick centred, the computer turns the ship, slowing in time to stop on the line whatever
+/// this ship's thrusters can do.
+pub(crate) fn turn_to_line(input: &mut PilotInput, off: DVec3, spec: &ShipSpec) {
+    if input.rotate.abs().max_element() < 0.02 {
+        input.rotate = (off * 0.8 / spec.limits.turn_rate).clamp(DVec3::NEG_ONE, DVec3::ONE);
+    }
+}
+
+/// Whether the straight line between two points passes within `radius` of `o`.
+pub(crate) fn line_meets(a: DVec3, b: DVec3, o: &Obstacle) -> bool {
+    let line = b - a;
+    let x = ((o.pos - a).dot(line) / line.length_squared().max(1e-9)).clamp(0.0, 1.0);
+    (a + line * x).distance(o.pos) < o.radius
 }
 
 /// Runs a plotted burn. Returns true when the drive moved the ship this step.
@@ -161,18 +176,14 @@ pub(crate) fn run(state: &mut ShipState, input: &mut PilotInput, env: &Env, spec
             state.burn = None;
             return false;
         }
-        let along = level(burn.to - state.pose.pos, state.pose.up());
-        let off = turn_between(state.pose.rot, along);
+        let off = off_line(state, burn.to);
         if ready && env.air_density <= 0.0 && input.throttle > 0.5 && off.length() < LINE_UP {
             burn.from = state.pose.pos;
             burn.from_vel = state.vel.linear;
             burn.start = state.pose.rot;
             burn.elapsed = Some(0.0);
         } else if input.mode == FlightMode::Travel {
-            // Slow down in time to stop on the line, whatever this ship's thrusters can do.
-            if input.rotate.abs().max_element() < 0.02 {
-                input.rotate = (off * 0.8 / spec.limits.turn_rate).clamp(DVec3::NEG_ONE, DVec3::ONE);
-            }
+            turn_to_line(input, off, spec);
             // Throttle means "go when ready" here, not the ordinary engines.
             input.throttle = 0.0;
         }

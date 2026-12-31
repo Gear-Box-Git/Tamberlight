@@ -4,12 +4,20 @@
 //! the air, the ground underneath, and moving between frames. Nothing here knows about players
 //! or the network.
 
+mod burn;
+pub mod cabin;
 mod frames;
+mod hull;
 mod own;
 mod pads;
+pub mod place;
+mod scene;
 mod ship;
 
+pub use burn::{clear_burn, plot_burn};
 pub use frames::{change_ship_frame, frame_for};
+pub use hull::{balls, ship_in_way, AllDoors};
 pub use own::Own;
 pub use pads::{pad_target, pads};
+pub use scene::{scene, Built};
 pub use ship::{coasting, ground_under, ships_agree, step_ship};

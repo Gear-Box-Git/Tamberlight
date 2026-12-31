@@ -56,10 +56,15 @@ The origin is the centre of mass of the empty ship. Ground is how far the ground
 | Stray | 10 x 6 x 4 | 12 / 19 | lift only | -2.70 |
 | Magpie | 35 x 25 x 9 | 72 / 129 | wings and lift | -4.64 |
 | Commons | 160 x 48 x 34 | 7000 / 15000 | lift only | -21.00 |
-| Tern | 40 x 23 x 8.2 | 62 / 110 | wings and lift | -4.00 |
+| Tern | 40 x 23.3 x 8.2 | 62 / 110 | wings and lift | -4.00 |
 
 - Lift-only ships carry a separate landing reserve of 18 to 60 seconds. `auto::land` starts that burn as late as it can.
 - Wide ships bank less near the ground, so a wingtip does not touch.
+- `ShipVisible.flaps` is `[left, right]` in radians, positive with the trailing edge **up**.
+
+## The Wick
+
+`wick.rs` is the faster-than-light drive, switched off. `docs/WICK_DRIVE.md` says how it plays and what each track must join up.
 
 ## Seeing a flight
 

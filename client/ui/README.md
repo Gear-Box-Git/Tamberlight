@@ -15,7 +15,7 @@ Boot adds one node, `res://ui/ui_root.tscn`. It finds the `Game` autoload, opens
 
 All optional. Methods: `request(action)`, `local_state()`, `connect_to(address, name)`, `host_local(name)`, `leave()`, `set_course(place_id)`. Signal: `event(dictionary)`. When a join fails, call `join_failed("A plain sentence.")` on the `UiRoot`.
 
-`UiGameLink` also listens to `spawned`, `state_changed`, `replied` and `disconnected`, and works out heading, pitch, roll and the flight path from poses measured from a body.
+`UiGameLink` also listens to `spawned`, `state_changed`, `replied`, `connected`, `connection_lost` and `disconnected`, and works out heading, pitch, roll and the flight path from poses measured from a body.
 
 `local_state()` returns a dictionary, read every frame. The keys are the fields of `UiState`, described in `model/ui_state.gd`. Two more are understood: `ship_visible` and `own_ship`, holding `ShipVisible` and `ShipOwn` from tl-core. Leave out what is not known: screens hide a missing fact and never invent one.
 
@@ -30,7 +30,8 @@ A job you hold: `id`, `offer`, `title`, `line`, `pay`, `progress` 0 to 1, `stage
 
 ## Models
 
-- Cockpit screens: name each mesh `screen_course`, `screen_load`, `screen_systems`, `screen_flight` or `screen_radar`. UVs run 0 to 1 over the glass, 4:3, with 0,0 at top left. Then call `UiCockpitScreens.fit(ship, ui_root.state)`.
+- Cockpit screens: name each mesh `screen_course`, `screen_load`, `screen_systems`, `screen_flight` or `screen_radar`. UVs run 0 to 1 over the glass, 4:3, with 0,0 at top left. Then call `UiCockpitScreens.fit(ship, ui_root.state)`. A `ShipModel` such as the Tern works as it is; free the returned node to blank its screens. `screen_ship` shows the same as `screen_systems`.
+- Graphics quality: `Quality.level("sky")` gives 0 Low to 3 Ultra for `shadows`, `lighting`, `detail`, `effects`, `sky` and `textures`. `Quality.follow(self, _apply_quality)` calls you now and after every change. A level must never change what a player can make out: fog and dust hide the same amount, and ships, people, crates, cover and landing lights show from the same distance at every level. Start the game with `-- --quality=ultra` to take a picture at one level.
 - Wrist device: `UiWristSlate.make(ui_root.state, ui_root.link)`, attach it to the forearm, then `ui_root.use_slate(slate)`. Other players get `UiWristSlate.new().screen_only()`; drive its `fold`.
 
 ## Sound buses
@@ -56,3 +57,5 @@ A third argument to the capture sets text size, such as `2.0`.
 - Friends, News and Law on the wrist device say they are not open yet.
 - The map has no zoom to a landing pad, and the job board cannot post or share jobs.
 - No real controller, flight stick, or graphics card has been used. Input tests feed made-up events.
+
+`tests/live.gd` plays through joining, refusal, a lost connection and playing here against real servers. Run it after changing `UiGameLink` or the connection code.

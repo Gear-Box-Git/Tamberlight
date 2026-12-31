@@ -59,7 +59,7 @@ MATERIALS = {
     "cloth": _m("#FFFFFF", 0.95, 0.0, "cloth", 1.0, double=True),
     "leather": _m("#5A3A28", 0.6, 0.0, "cloth", 0.7),
     "foliage": _m("#4A6138", 0.8, double=True),
-    "clay": _m("#9A7F66", 0.9, 0.0, "plaster", 1.0),
+    "clay": _m("#9A7F66", 0.9, 0.0, "concrete", 1.0),
     "skin_fruit": _m("#FFFFFF", 0.5),
     # glass and light
     "glass": _m("#20282B", 0.06, 0.0, alpha=0.25),

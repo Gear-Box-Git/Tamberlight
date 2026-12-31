@@ -4,6 +4,9 @@ extends UiTest
 class FakeGame:
 	extends RefCounted
 	signal event(e: Dictionary)
+	signal connected(you: int)
+	signal connection_lost()
+	signal disconnected(reason: String)
 	var calls: Array = []
 	var now := {}
 	func local_state() -> Dictionary: return now
@@ -163,6 +166,45 @@ func test_lost_connection() -> void:
 	ui.free()
 
 
+func test_reconnect_keeps_the_game_up() -> void:
+	var ui := _ui()
+	await _join(ui)
+	ui.open("jobs")
+	var game: FakeGame = ui.link.game
+	game.connection_lost.emit()
+	await frames(2)
+	check(ui.state.retrying, "retrying")
+	var shown := ui.hud.warnings.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+	check("Connection lost. Trying again" in shown, "says so over a menu: %s" % [shown])
+	var asked := game.calls.size()
+	ui.link.request({"type": "ListJobs"})
+	same(game.calls.size(), asked, "nothing is asked of a server that cannot hear")
+	game.now = {"connected": false, "context": "menu"} # let in, body not here yet
+	game.connected.emit(4)
+	await frames(2)
+	same(ui.screen_name, "jobs", "no jump to the title")
+	game.now = {"connected": true, "context": "foot"}
+	await frames(2)
+	check(not ui.state.retrying, "back")
+	same(ui.screen_name, "jobs", "the same screen is still open")
+	same(game.calls[-1], ["request", {"type": "ListJobs"}], "the job board is read again")
+	ui.free()
+
+
+func test_giving_up_after_retrying() -> void:
+	var ui := _ui()
+	await _join(ui)
+	ui.link.game.connection_lost.emit()
+	await frames(2)
+	ui.link.game.now = {"connected": false, "context": "menu"}
+	ui.link.game.disconnected.emit("The server did not answer.")
+	await frames(2)
+	same(ui.screen_name, "title", "back to the title")
+	same(ui.screen.status.text, "The server did not answer.", "with the reason")
+	check(not ui.state.retrying, "no longer retrying")
+	ui.free()
+
+
 func test_leaving_is_not_a_lost_connection() -> void:
 	var ui := _ui()
 	await _join(ui)
@@ -215,6 +257,23 @@ func test_cockpit_and_hud_horizons_agree() -> void:
 	var t := UiCockpitPanel.horizon(0.0, 10.0, Vector2.ZERO)
 	check((t * Vector2(100, 0)).y > 0.0, "rolling left drops the right end")
 	check((UiCockpitPanel.horizon(5.0, 0.0, Vector2.ZERO) * Vector2.ZERO).y > 0.0, "nose up lowers the horizon")
+
+
+func test_real_tern_screens() -> void:
+	var ship := ShipModel.create("tern")
+	check(ship != null, "the Tern loads")
+	tree.root.add_child(ship)
+	var s := UiState.new()
+	UiDemo.fill(s, "air")
+	var c := UiCockpitScreens.fit(ship, s)
+	same(c.count(), 4, "all four screens lit")
+	for n in ship.screen_names():
+		check(ship.screen_material(n).albedo_texture != null, "%s shows something" % n)
+	await frames(4)
+	c.free()
+	for n in ship.screen_names():
+		check(ship.screen_material(n).albedo_texture == null, "%s blank again" % n)
+	ship.free()
 
 
 func test_cockpit_screens_found_by_name() -> void:

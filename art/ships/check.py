@@ -14,6 +14,9 @@ import numpy as np
 
 BUDGET = {"out_lod0": 260_000, "out_lod1": 60_000, "out_lod2": 12_000, "in": 320_000}
 SURFACES = {"out_lod0": 220, "out_lod1": 110, "out_lod2": 60, "in": 200}
+DOWN = 11                 # degrees below the horizon a pilot must see, to land by hand
+# endings that Godot's importer treats as instructions
+GODOT = re.compile(r"[-_$](col|colonly|convcol|convcolonly|rigid|wheel|vehicle|navmesh|occ|occonly|noimp|loop|cycle)$", re.I)
 BANNED = re.compile(r"intake|turbofan|ducted|\bfan\b", re.I)
 GROUPS = re.compile(r"^(gear|panels|crane|dock|flap_\w+|rudder_\w+|door_\w+|hatch_\w+|bay_\w+|lift_\w+|stick(_\w+)?|lever_\w+|wheel_\w+|legs|arm|turret_\w+|wingtips|lift)$")
 
@@ -48,6 +51,49 @@ def nodes(g):
     return out
 
 
+def triangles(path, skip=()):
+    """Every solid triangle, n x 3 x 3, leaving out glass and the parts named in skip."""
+    with open(path, "rb") as f:
+        d = f.read()
+    n = struct.unpack("<I", d[12:16])[0]
+    g, data, out = json.loads(d[20:20+n]), d[28+n:], []
+    where = nodes(g)
+    def array(i):
+        a = g["accessors"][i]
+        v = g["bufferViews"][a["bufferView"]]
+        kind, wide = {5126: "<f4", 5123: "<u2", 5125: "<u4", 5121: "u1"}[a["componentType"]], {"SCALAR": 1, "VEC3": 3}[a["type"]]
+        return np.frombuffer(data, kind, a["count"]*wide, v.get("byteOffset", 0)+a.get("byteOffset", 0)).reshape(-1, wide)
+    for name, (at, *_, nd) in where.items():
+        if name in skip or "mesh" not in nd:
+            continue
+        for q in g["meshes"][nd["mesh"]]["primitives"]:
+            if not g["materials"][q["material"]]["name"].startswith("glass"):
+                out.append(array(q["attributes"]["POSITION"])[array(q["indices"]).ravel().astype(int)].reshape(-1, 3, 3)+at)
+    return np.concatenate(out) if out else np.zeros((0, 3, 3))
+
+
+def down_view(tris, eye):
+    """How many degrees below the horizon a person sees straight ahead, or -1. A thin frame does not end the view:
+    an angle counts if it is clear and so are four fifths of those above it."""
+    eye = np.asarray(eye, float)
+    t = tris[tris[:, :, 2].min(1) < eye[2]]
+    a, e1, e2, w = t[:, 0], t[:, 1]-t[:, 0], t[:, 2]-t[:, 0], eye-t[:, 0]
+    q, best, clear = np.cross(w, e1), -1.0, 0
+    far = (e2*q).sum(1)
+    for i in range(90):
+        p = np.radians(i/2)
+        ray = np.array([0, -np.sin(p), -np.cos(p)])
+        h = np.cross(ray, e2)
+        det = (e1*h).sum(1)
+        det[np.abs(det) < 1e-12] = 1e-12
+        u, v = (w*h).sum(1)/det, q @ ray/det
+        if not np.any((u >= 0) & (v >= 0) & (u+v <= 1) & (far/det > .15)):
+            clear += 1
+            if clear >= .8*(i+1):
+                best = i/2
+    return best
+
+
 def rotmat(q):
     x, y, z, w = q
     return np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)],
@@ -56,8 +102,9 @@ def rotmat(q):
 
 
 class Walk:
-    """Can a person get there? A 15 cm grid of everywhere they could stand, doors open."""
-    CELL, STEP, TALL, HALF = 0.15, 0.42, 1.85, 0.22
+    """Can a person get there? A 10 cm grid of everywhere they could stand, doors open.
+    The server's person is 0.6 m wide. On this grid a gap of 0.7 m always passes and one under 0.6 m never does."""
+    CELL, STEP, TALL, HALF = 0.10, 0.42, 1.85, 0.30
 
     def __init__(self, d):
         self.d = d
@@ -74,6 +121,8 @@ class Walk:
                 continue
             m = rotmat(s["quat"])
             p, v, h = (o-np.array(s["pos"])) @ m, np.array([0, 1.0, 0]) @ m, np.array(s["half"])
+            if s["kind"] not in ("floor", "ramp"):         # or a thin rail would slip between the grid's points
+                h = np.where(np.abs(v) < .7, np.maximum(h, self.CELL/2+.001), h)
             near, far = np.full(len(o), -np.inf), np.full(len(o), np.inf)
             for k in range(3):
                 if abs(v[k]) < 1e-9:
@@ -93,7 +142,7 @@ class Walk:
         k = int(np.ceil(self.HALF/self.CELL-.01))
         for di in range(-k, k+1):
             for dj in range(-k, k+1):
-                if np.hypot(di, dj)*self.CELL > self.HALF+.02:
+                if np.hypot(di, dj)*self.CELL > self.HALF+.005:
                     continue
                 a, b = i+di, j+dj
                 if 0 <= a < self.nx and 0 <= b < self.nz:
@@ -109,7 +158,8 @@ class Walk:
         jump += [(b, a) for a, b in jump]
         def near(p):
             i, j = self.cell(p)
-            return [(i+a, j+b, h) for a in range(-4, 5) for b in range(-4, 5)
+            r = range(-round(.6/self.CELL), round(.6/self.CELL)+1)
+            return [(i+a, j+b, h) for a in r for b in r
                     if 0 <= i+a < self.nx and 0 <= j+b < self.nz
                     for h in self.stand[(i+a)*self.nz+j+b] if abs(h-p[1]) < .5 and self.ok(i+a, j+b, h)]
         todo = near(start)
@@ -159,6 +209,7 @@ def check(folder):
         need(prim <= SURFACES[stem], f"{stem}: {prim} surfaces, budget {SURFACES[stem]}")
         for k, v in n.items():
             need(not BANNED.search(k), f"{k}: rockets only, no intakes or fans")
+            need(not GODOT.search(k), f"{k}: Godot reads that ending as an instruction, rename it")
             need("rotation" not in v[5] and "scale" not in v[5], f"{k}: parts must not be rotated or scaled")
     parts = {**have.get("in", {}), **have.get("out_lod0", {})}
     if "out_lod0" in have:
@@ -170,6 +221,8 @@ def check(folder):
         for m in d["motions"]:
             need(m["part"] in parts, f"motion for missing part {m['part']}")
             need(GROUPS.match(m["group"]), f"unknown motion group {m['group']}")
+            if m["group"] in ("flap_left", "flap_right") and m["kind"] == "turn":
+                need(m["axis"][0]*m["amount"] <= 0, f"{m['part']}: a positive flap value must lift the trailing edge, use a negative turn")
             need(0 <= m["start"] < m["end"] <= 1, f"{m['part']}: bad start or end")
     main = [e for e in d["engines"] if e["kind"] == "main"]
     lift = [e for e in d["engines"] if e["kind"] == "lift"]
@@ -179,6 +232,12 @@ def check(folder):
     need(pilots, "no pilot seat")
     if pilots and main:
         need(pilots[0]["faces"][2] < -.9, "pilot must face forwards (-Z)")
+    if pilots and "in" in have and "out_lod0" in have:
+        away = {m["part"] for m in d["motions"] if m["group"] in ("gear", "lift")}
+        see = down_view(np.concatenate([triangles(os.path.join(folder, f"{name}_{k}.glb"), away) for k in ("out_lod0", "in")]), pilots[0]["eye"])
+        info.append(f"pilot sees {see:.1f} degrees down, straight ahead")
+        need(see >= DOWN or "cam_belly" in d["marks"], f"pilot sees only {see:.1f} degrees down straight ahead, needs {DOWN} to land by hand: "
+             "raise the eye, lower the dash or nose, or add ship.mark(\"cam_belly\", ...) for a belly camera")
     need(d["flies"] and set(d["flies"]) <= {"wings", "vtol"}, "flies must list wings, vtol or both")
     if "vtol" in d["flies"]:
         need(lift, "VTOL ship without lift engines")

@@ -1,7 +1,7 @@
 use glam::DVec3;
 use std::collections::HashSet;
 use tl_world::terrain::{choose, PieceId, CELLS, FINEST};
-use tl_world::{body, ground, World};
+use tl_world::{body, ground, Environment, World};
 
 #[test]
 fn neighbouring_pieces_share_their_edges_exactly_even_across_cube_corners() {
@@ -142,5 +142,22 @@ fn every_moon_has_sound_ground() {
         }
         // The horizon and stand-in ground sums assume these limits.
         assert!(low > -3_000.0 && high < 2_600.0 && high - low > 300.0, "moon {id}: {low} to {high}");
+    }
+}
+
+#[test]
+fn low_settings_keep_the_ground_near_the_camera_fine() {
+    let w = World::tamber();
+    let up = tl_world::ground::direction(12.0, 24.0);
+    let r = w.body(body::ORU).unwrap().radius;
+    let eye = up * (r + w.height(body::ORU, up) + 1.8);
+    let (east, north) = tl_world::ground::compass(up);
+    let draw = |detail: f64| choose(&w, body::ORU, eye, detail, &mut |_| true, &mut Vec::new());
+    let (low, high) = (draw(0.7), draw(1.3));
+    assert!(low.len() * 10 < high.len() * 8, "Low draws {} pieces, High {}", low.len(), high.len());
+    for k in 0..72 {
+        let (s, c) = (k as f64 * 5.0).to_radians().sin_cos();
+        let under = PieceId::under((eye + (east * s + north * c) * 180.0).normalize(), FINEST);
+        assert!(low.contains(&under), "coarse ground 180 m away");
     }
 }

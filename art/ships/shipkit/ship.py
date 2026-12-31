@@ -136,12 +136,22 @@ class Ship:
         files = {}
         try:
             for where, stem in (("outside", f"{self.name}_out_lod{lod}"), ("inside", f"{self.name}_in")):
-                parts = [p for p in self.parts if p.where == where and p.f]
+                mine = [p for p in self.parts if p.where == where]
+                if lod == 2:
+                    mine = self._far(mine)
+                if where == "inside" and lod == 0:
+                    mine = self._small(mine)
+                parents = {p.parent for p in mine if p.f}
+                parts = [p for p in mine if p.f or p.name in parents]   # empty links keep their children attached
                 if not parts or (where == "inside" and lod):
                     continue
                 bpy.ops.wm.read_factory_settings(use_empty=True)
                 path = os.path.join(folder, stem+".glb")
                 self._write(bpy, parts, path, tmp, fast, lod)
+                facing = _facing({p.name: p.pivot for p in parts if p.name not in ("hull", "rooms") and not p.name.startswith("small_")})
+                with open(os.path.join(folder, stem+".anim.json"), "w") as f:      # for tools/check/anim
+                    json.dump({"format": 1, "forward": facing, "clips": {}}, f)
+                    f.write("\n")
                 files[stem] = sum(p.tris() for p in parts)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -149,6 +159,46 @@ class Ship:
             with open(os.path.join(folder, self.name+".json"), "w") as f:
                 f.write(_tidy(self.data))
         return files
+
+    def _small(self, parts, size=.30):
+        """Move loose pieces under `size` metres out of the big room mesh into one part per room, small_<room>,
+        so a slower computer can draw them only from close by. Lamps, glass and screens stay put."""
+        whole = self.inside
+        if whole not in parts or not self.data["rooms"]:
+            return parts
+        v, piece = np.asarray(whole.v), whole.pieces()
+        order = np.argsort(piece, kind="stable")
+        lo = [np.array(r["min"]) for r in self.data["rooms"]]
+        hi = [np.array(r["max"]) for r in self.data["rooms"]]
+        rest, small = Part("rooms", whole.pivot, whole.parent, "inside"), {}
+        rest.v = whole.v
+        for run in np.split(order, np.flatnonzero(np.diff(piece[order]))+1):
+            faces = [whole.f[i] for i in run]
+            ids = sorted({k for f in faces for k in f[0]})
+            p = v[ids]
+            if (np.linalg.norm(p.max(0)-p.min(0)) > size
+                    or any(f[1].startswith(("light", "glass", "screen")) for f in faces)):
+                rest.f += faces
+                continue
+            c = np.array(game((p.max(0)+p.min(0))/2))
+            r = int(np.argmin([np.linalg.norm(np.maximum(0, np.maximum(a-c, c-b))) for a, b in zip(lo, hi)]))
+            to = small.setdefault(r, Part("small_"+self.data["rooms"][r]["name"], (0, 0, 0), None, "inside"))
+            new = {k: len(to.v)+i for i, k in enumerate(ids)}
+            to.v += [whole.v[k] for k in ids]
+            to.f += [(tuple(new[k] for k in f[0]), *f[1:]) for f in faces]
+        used = sorted({k for f in rest.f for k in f[0]})
+        new = {k: i for i, k in enumerate(used)}
+        rest.v, rest.f = [whole.v[k] for k in used], [(tuple(new[k] for k in f[0]), *f[1:]) for f in rest.f]
+        return [rest if p is whole else p for p in parts]+[small[r] for r in sorted(small)]
+
+    def _far(self, parts):
+        """Far away, nothing but the legs moves: fold the rest into one mesh to save draw calls."""
+        keeps = {m["part"] for m in self.data["motions"] if m["rest"]}
+        whole = Part("hull", (0, 0, 0), None, "outside")
+        for p in parts:
+            if p.name not in keeps:
+                whole.join(p, T(*p.pivot))
+        return [whole]+[p for p in parts if p.name in keeps]
 
     def _write(self, bpy, parts, path, tmp, fast, lod):
         pal, used, objs = Palette(), {}, {}
@@ -226,6 +276,17 @@ class Ship:
                                   export_materials="EXPORT", export_cameras=False, export_lights=False)
 
 
+def _facing(at):
+    """A front and a back part that show which way the ship points: well apart, and as near in line as can be.
+    at: part name to pivot."""
+    pairs = [(b[1]-a[1], abs(b[0]-a[0]), f, r) for r, a in at.items() for f, b in at.items() if b[1]-a[1] > 1]
+    if not pairs:
+        return {"none": "one fixed piece"}
+    long = max(p[0] for p in pairs)/2
+    ahead, _, front, back = min((p for p in pairs if p[0] >= long), key=lambda p: (round(p[1]/p[0], 3), -p[0]))
+    return [{"front": front, "back": back}]
+
+
 def _boxmap(p, size):
     n = np.cross(p[1]-p[0], p[2]-p[0])
     a = int(np.argmax(np.abs(n)))
@@ -258,6 +319,9 @@ def _material(bpy, m, tex):
         n = nt.nodes.new("ShaderNodeNormalMap")
         nt.links.new(image(tex["nrm"], True).outputs["Color"], n.inputs["Color"])
         nt.links.new(n.outputs["Normal"], b.inputs["Normal"])
+    if "heat" in tex:                       # next to nothing here; the game turns it up as the skin gets hot
+        nt.links.new(image(tex["heat"], False).outputs["Color"], b.inputs["Emission Color"])
+        b.inputs["Emission Strength"].default_value = .001
     m.use_backface_culling = True
 
 

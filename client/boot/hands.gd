@@ -1,0 +1,137 @@
+class_name Hands
+extends RefCounted
+## What the player can do right here: finds the nearest door, seat, crate or tower, tells the
+## interface, and sends the request when the button is pressed.
+
+## A thing a little to the side is still what you mean; one behind you is not.
+const FACING := 0.35
+const CRATE_REACH := 2.2
+const DOOR_REACH := 2.0
+const SEAT_REACH := 1.3
+## Where a crate goes down: this far in front of the feet.
+const PUT_DOWN := 0.9
+## Which tower answers, by map id.
+const TOWERS := {"corrin": 5, "oru": 7}
+
+var entities: Node3D
+## What `use` does now: {"text", "action"} or {"text", "screen"}. Empty when there is nothing.
+var use := {}
+
+
+func _init(all: Node3D) -> void:
+	entities = all
+
+
+## The prompts to show. `me` is `Game.local_state()`, `ship` the ship around you or -1.
+func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Array:
+	use = {}
+	if me["context"] == "pilot":
+		var seated := [{"action": "leave_seat", "text": "Leave the seat"}]
+		if TOWERS.has(me.get("here", "")) and not me["landing"].get("state", "") in ["asked", "queued", "cleared"]:
+			seated.push_front({"action": "tower", "text": "Call the tower"})
+		return seated
+	if _carried(me) >= 0:
+		var out := [{"action": "put_down", "text": "Put down"}]
+		if ship >= 0:
+			out.push_front({"action": "strap", "text": "Strap it down"})
+		return out + _use_prompt(ship, feet, camera, false)
+	return _use_prompt(ship, feet, camera, true)
+
+
+## The request for a button pressed this moment, or {}. A screen to open comes back as {"screen"}.
+func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
+	if me["context"] == "pilot":
+		if pressed.call("tower") and TOWERS.has(me.get("here", "")):
+			return {"type": "HailTower", "station": TOWERS[me["here"]]}
+		return {"type": "LeaveSeat"} if pressed.call("leave_seat") else {}
+	if _carried(me) >= 0:
+		for strap: bool in [true, false]:
+			if pressed.call("strap" if strap else "put_down") and (ship >= 0 or not strap):
+				return {"type": "Place", "pose": _in_front(me["pose"]), "strap": strap}
+	if use.is_empty() or not pressed.call("use"):
+		return {}
+	return {"screen": use["screen"]} if use.has("screen") else use["action"]
+
+
+func _use_prompt(ship: int, feet: Vector3, camera: Transform3D, hands_free: bool) -> Array:
+	var best := INF
+	for t: Dictionary in _things(ship, feet, hands_free):
+		var to: Vector3 = t["at"] - feet
+		var away := to.length()
+		if away > t["reach"]:
+			continue
+		# Measured flat, so that looking down at a crate or up at a door does not matter.
+		var up := camera.basis.y
+		var flat := to.slide(up)
+		var ahead := (-camera.basis.z).slide(up)
+		var facing := 1.0 if flat.length() < 0.4 or ahead.length() < 0.1 else flat.normalized().dot(ahead.normalized())
+		if facing < FACING or away - facing > best:
+			continue
+		best = away - facing
+		use = t
+	return [] if use.is_empty() else [{"action": "use", "text": use["text"]}]
+
+
+func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
+	var out := []
+	for id: int in entities.places:
+		var place: Place = entities.places[id]
+		for p: Dictionary in place.points():
+			var words := _point_words(p, place)
+			if words == "" or (p["kind"] == "seat" and not hands_free):
+				continue
+			var at: Array = p["at"]
+			var t := {"at": place.global_transform * Vector3(at[0], at[1], at[2]), "reach": p["radius"], "text": words}
+			if p["name"].begins_with("term_jobs"):
+				t["screen"] = "jobs"
+			else:
+				t["action"] = _interact(id, p["name"])
+			out.append(t)
+	for id: int in entities.ships:
+		var model: ShipModel = entities.ships[id]
+		if model.global_position.distance_to(feet) > model.data.length:
+			continue
+		for d: Dictionary in model.data.doors:
+			if ship != id and not "outside" in d["joins"]:
+				continue
+			var word := "Shut" if model.group_value(d["group"]) > 0.5 else "Open"
+			out.append({"at": model.global_transform * d["pos"], "reach": DOOR_REACH, "text": word + " the door", "action": _interact(id, d["name"])})
+		if ship != id or not hands_free:
+			continue
+		for s: Dictionary in model.data.seats:
+			var words := "Take the pilot's seat" if s["role"] == "pilot" else "Sit down"
+			out.append({"at": model.global_transform * s["pos"], "reach": SEAT_REACH, "text": words, "action": _interact(id, s["name"])})
+	if hands_free:
+		for id: int in entities.crates:
+			out.append({"at": entities.nodes[id].global_position, "reach": CRATE_REACH, "text": "Pick up the crate", "action": {"type": "PickUp", "item": id}})
+	return out
+
+
+## Empty for things that do nothing yet: offering them would only be refused.
+func _point_words(p: Dictionary, place: Place) -> String:
+	match p["kind"]:
+		"door":
+			return "Shut the door" if place.point_open(p["name"]) > 0.5 else "Open the door"
+		"lift":
+			return "Use the lift"
+		"seat":
+			return "Sit down"
+		"terminal" when p["name"].begins_with("term_jobs"):
+			return "Look at the job board"
+	return ""
+
+
+static func _interact(target: int, point: String) -> Dictionary:
+	return {"type": "Interact", "target": target, "point": point}
+
+
+static func _carried(me: Dictionary) -> int:
+	var body: Variant = me.get("person")
+	return body["carrying"] if body is Dictionary and body.get("carrying") != null else -1
+
+
+static func _in_front(pose: Dictionary) -> Dictionary:
+	var p: Array = pose["pos"]
+	var r: Array = pose["rot"]
+	var ahead := Quaternion(r[0], r[1], r[2], r[3]) * Vector3(0, 0, -PUT_DOWN)
+	return {"frame": pose["frame"], "pos": [p[0] + ahead.x, p[1] + ahead.y, p[2] + ahead.z], "rot": r}

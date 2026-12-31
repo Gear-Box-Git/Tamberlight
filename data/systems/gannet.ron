@@ -1,0 +1,100 @@
+// Dray & Sons Gannet, 120 m. Written by crates/tl-systems/layouts/build.py; change that, not this.
+// Rooms from the finished model.
+(
+    name: "Gannet",
+    half: (17.0, 13.0, 60.0),
+    hull: 5380.0,
+    structure: 4300.0,
+    // Columns: guns, shield, engines, long drive, air, cooling.
+    power: (
+        blocks: 72,
+        normal: (12, 15, 18, 12, 6, 15),
+        most: (18, 24, 30, 18, 9, 24),
+        fight: (15, 18, 18, 0, 6, 15),
+        run: (0, 12, 24, 12, 6, 18),
+        work: (6, 9, 18, 12, 6, 18),
+        hide: (0, 0, 12, 0, 6, 12),
+    ),
+    shield: (sides: 4, strength: 1490.0, regen: 126.7),
+    rooms: [
+        (name: "stairs_1", at: (0.0, -9.5, -16.0), half: (4.5, 1.4, 6.0)), // 0
+        (name: "wash_1", at: (-6.15, -9.5, -16.0), half: (1.45, 1.4, 6.0)), // 1
+        (name: "stairs_2", at: (0.0, -6.2, -16.0), half: (4.5, 1.4, 6.0)), // 2
+        (name: "wash_2", at: (-6.15, -6.2, -16.0), half: (1.45, 1.4, 6.0)), // 3
+        (name: "stairs_3", at: (0.0, -2.9, -16.0), half: (4.5, 1.4, 6.0)), // 4
+        (name: "wash_3", at: (-6.15, -2.9, -16.0), half: (1.45, 1.4, 6.0)), // 5
+        (name: "stairs_4", at: (0.0, 0.4, -16.0), half: (4.5, 1.4, 6.0)), // 6
+        (name: "wash_4", at: (-6.15, 0.4, -16.0), half: (1.45, 1.4, 6.0)), // 7
+        (name: "lift", at: (5.88, -9.68, -15.6), half: (1.07, 1.23, 1.54)), // 8
+        (name: "engineering", at: (0.0, -9.5, 27.0), half: (7.97, 1.4, 7.0)), // 9
+        (name: "triage", at: (0.0, -9.5, 5.0), half: (7.97, 1.4, 15.0)), // 10
+        (name: "suits", at: (0.0, -9.5, -28.5), half: (7.41, 1.4, 6.5)), // 11
+        (name: "recovery", at: (0.0, -6.2, 26.0), half: (8.43, 1.4, 8.0)), // 12
+        (name: "corridor", at: (0.0, -6.2, 4.0), half: (1.45, 1.4, 14.0)), // 13
+        (name: "theatre_1", at: (-4.94, -6.2, 13.5), half: (3.49, 1.4, 4.5)), // 14
+        (name: "theatre_2", at: (-4.94, -6.2, 4.5), half: (3.49, 1.4, 4.5)), // 15
+        (name: "imaging", at: (-4.94, -6.2, -5.0), half: (3.49, 1.4, 5.0)), // 16
+        (name: "intensive", at: (4.94, -6.2, 9.0), half: (3.49, 1.4, 9.0)), // 17
+        (name: "pharmacy", at: (4.94, -6.2, -5.0), half: (3.49, 1.4, 5.0)), // 18
+        (name: "burns", at: (0.0, -6.2, -28.5), half: (7.96, 1.4, 6.5)), // 19
+        (name: "lab", at: (0.0, -2.9, 23.0), half: (8.44, 1.4, 7.0)), // 20
+        (name: "ward", at: (0.0, -2.9, 8.0), half: (8.44, 1.4, 8.0)), // 21
+        (name: "dock", at: (0.0, -2.9, -5.0), half: (8.44, 1.4, 5.0)), // 22
+        (name: "dayroom", at: (0.0, -2.9, -28.5), half: (7.97, 1.4, 6.5)), // 23
+        (name: "bunks", at: (0.0, 0.4, 8.0), half: (8.25, 1.4, 6.0)), // 24
+        (name: "mess", at: (0.0, 0.4, -4.0), half: (8.25, 1.4, 6.0)), // 25
+        (name: "ops", at: (0.0, 0.4, -27.5), half: (7.93, 1.4, 5.5)), // 26
+        (name: "bridge_lobby", at: (0.0, 3.51, -28.35), half: (4.0, 1.21, 4.85)), // 27
+        (name: "bridge", at: (0.0, 3.88, -38.4), half: (4.5, 1.58, 5.0)), // 28
+    ],
+    doors: [(0, 10), (0, 11), (0, 1), (0, 8), (2, 13), (2, 19), (2, 3), (4, 22), (4, 23), (4, 5), (6, 25), (6, 26), (6, 7), (9, 10), (12, 13), (13, 14), (13, 15), (13, 16), (13, 17), (13, 18), (20, 21), (21, 22), (24, 25), (27, 28)],
+    passages: [(0, 2), (2, 4), (4, 6), (26, 27)],
+    bays: [
+        (part: Reactor, room: 9, at: (0.0, -9.7, 25.0), size: 4, fitted: (maker: Dray, grade: C, size: 4)),
+        (part: Cooler, room: 9, at: (5.9, -9.7, 32.0), size: 4, fitted: (maker: Dray, grade: C, size: 4)),
+        (part: Shield, room: 9, at: (5.9, -9.7, 26.0), size: 4, fitted: (maker: Dray, grade: C, size: 4)),
+        (part: LongDrive, room: 9, at: (5.9, -9.7, 23.0), size: 4, fitted: (maker: Dray, grade: C, size: 4)),
+        (part: AirPlant, room: 9, at: (-5.9, -9.7, 32.0), size: 4, fitted: (maker: Dray, grade: C, size: 4)),
+        (part: Scanner, room: 28, at: (3.95, 3.3, -37.55), size: 4, fitted: (maker: Dray, grade: C, size: 4)),
+        (part: Engines, room: 9, at: (0.0, -9.92, 32.6), size: 4, fitted: (maker: Dray, grade: C, size: 4)),
+        (part: Tanks, room: 9, at: (-5.9, -9.7, 27.8), size: 4, fitted: (maker: Dray, grade: C, size: 4)),
+    ],
+    plates: [
+        (name: "nose", at: (0.0, 0.0, -60.0), hp: 620.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "tail", at: (0.0, 0.0, 60.0), hp: 620.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "left 1", at: (-17.0, 0.0, -48.0), hp: 620.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "right 1", at: (17.0, 0.0, -48.0), hp: 620.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "left 2", at: (-17.0, 0.0, -24.0), hp: 620.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "right 2", at: (17.0, 0.0, -24.0), hp: 620.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "left 3", at: (-17.0, 0.0, 0.0), hp: 620.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "right 3", at: (17.0, 0.0, 0.0), hp: 620.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "left 4", at: (-17.0, 0.0, 24.0), hp: 620.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "right 4", at: (17.0, 0.0, 24.0), hp: 620.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "left 5", at: (-17.0, 0.0, 48.0), hp: 620.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "right 5", at: (17.0, 0.0, 48.0), hp: 620.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "back 1", at: (0.0, 13.0, -30.0), hp: 620.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "belly 1", at: (0.0, -13.0, -30.0), hp: 620.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "back 2", at: (0.0, 13.0, 30.0), hp: 620.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "belly 2", at: (0.0, -13.0, 30.0), hp: 620.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+    ],
+    seats: [
+        (name: "seat_pilot", role: Pilot, room: 28),
+        (name: "seat_copilot", role: Scanner, room: 28),
+        (name: "seat_engineer", role: Engineer, room: 28),
+        (name: "seat_scanner", role: Scanner, room: 28),
+        (name: "seat_medic", role: Loader, room: 28),
+        (name: "seat_traffic", role: Loader, room: 28),
+    ],
+    hardpoints: [
+        (name: "guard 1", mount: PointDefence, size: 4, at: (15.3, 0.0, -31.5), facing: (1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
+        (name: "guard 2", mount: PointDefence, size: 4, at: (-15.3, 0.0, -10.5), facing: (-1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
+        (name: "guard 3", mount: PointDefence, size: 4, at: (15.3, 0.0, 10.5), facing: (1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
+        (name: "guard 4", mount: PointDefence, size: 4, at: (-15.3, 0.0, 31.5), facing: (-1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
+    ],
+    racks: [],
+    tubes: [],
+    scan_range: 18000.0,
+    decoys: 20,
+    // Only for simulated battles. Real flight is tl-flight's.
+    handling: (push: 14.85, turn: 0.2, speed: 110.0),
+)

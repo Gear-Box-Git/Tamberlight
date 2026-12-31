@@ -1,0 +1,130 @@
+class_name CaveView
+extends Node3D
+## Draws the caves round one camera, beside world.tscn. Not part of the game until someone adds it.
+## See README.md in this folder.
+
+## Paint for each kind: middle, dark and pale rock, and what lies on the floor.
+const LOOKS: Array[Dictionary] = [
+	{"mid": Color("a56a49"), "dark": Color("6e402d"), "pale": Color("c99a70"), "ground": Color("ad805c")},
+	{"mid": Color("7fa9be"), "dark": Color("2f5a73"), "pale": Color("cfdfe6"), "ground": Color("c4d0d8")},
+	{"mid": Color("936349"), "dark": Color("5b3a2c"), "pale": Color("b79679"), "ground": Color("8a6a50")},
+	{"mid": Color("5d5751"), "dark": Color("35312e"), "pale": Color("847b70"), "ground": Color("7a756e")},
+]
+const LINE := Color("8f8a7c")
+const MARKER := Color("4fd08a")
+
+@export var rock: ShaderMaterial
+@export var water: ShaderMaterial
+@export var line_shader: Shader
+
+## The last answer: near, unfinished, and when inside a cave also cave, darkness, wind and under_water.
+var surroundings := {}
+
+var _dressed := {}
+var _haze: ShaderMaterial
+
+@onready var _walls: Node3D = $Walls
+
+
+func _ready() -> void:
+	for kind in LOOKS.size():
+		var skin: ShaderMaterial = rock.duplicate()
+		skin.set_shader_parameter("kind", kind)
+		for key: String in LOOKS[kind]:
+			skin.set_shader_parameter(key, LOOKS[kind][key])
+		_walls.skins.append(skin)
+
+
+## Cuts the holes in the ground. Call once, before the first `set_view` of either scene.
+func open(world: World) -> void:
+	world.get_node("Ground").open_caves()
+	_haze = (world.get_node("Haze") as MeshInstance3D).material_override
+
+
+## Call every frame after moving this node to the camera, with the same numbers as
+## `World.set_view` and after it.
+func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
+	surroundings = _walls.look(frame, x, y, z, seconds)
+	# The haze pass takes all air to be sunlit. `World.set_view` puts this back every frame.
+	if _haze and surroundings.has("cave"):
+		var sunny: Vector3 = _haze.get_shader_parameter("atmo_sun_color")
+		_haze.set_shader_parameter("atmo_sun_color", sunny * sqrt(1.0 - surroundings.darkness))
+	for id: int in _dressed.keys():
+		if id not in surroundings.near:
+			_dressed.erase(id)
+	for id: int in surroundings.near:
+		if id not in _dressed:
+			_dressed[id] = _walls.describe(id)
+			_dress(_walls.holder(id), _dressed[id])
+
+
+## A point in a cave's own frame as [x, y, z, moon].
+func place(id: int, at: Vector3) -> Array:
+	return _walls.place(id, at.x, at.y, at.z)
+
+
+func holder(id: int) -> Node3D:
+	return _walls.holder(id)
+
+
+func _dress(holder_node: Node3D, about: Dictionary) -> void:
+	if about.has("water"):
+		_walls.skins[about.kind].set_shader_parameter("water_level", about.water_level)
+		var pool := MeshInstance3D.new()
+		pool.mesh = about.water
+		pool.position.y = about.water_level - pool.mesh.get_aabb().position.y
+		pool.material_override = water
+		pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder_node.add_child(pool)
+	_hang(holder_node, about)
+
+
+## The safety line, with small green markers to feel your way out by.
+func _hang(holder_node: Node3D, about: Dictionary) -> void:
+	var points: PackedVector3Array = about.line
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in points.size() - 1:
+		_rod(st, points[i], points[i + 1], 0.006)
+	for i in points.size():
+		_rod(st, points[i], points[i] - about.line_normals[i] * 0.1, 0.012)
+	var cord := ShaderMaterial.new()
+	cord.shader = line_shader
+	cord.set_shader_parameter("cord", LINE)
+	st.set_material(cord)
+	var line := MeshInstance3D.new()
+	line.mesh = st.commit()
+	line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder_node.add_child(line)
+
+	var tag := BoxMesh.new()
+	tag.size = Vector3(0.035, 0.05, 0.035)
+	var lit := StandardMaterial3D.new()
+	lit.albedo_color = MARKER
+	lit.emission_enabled = true
+	lit.emission = MARKER
+	lit.emission_energy_multiplier = 0.9
+	lit.disable_ambient_light = true
+	tag.material = lit
+	var tags := MultiMesh.new()
+	tags.transform_format = MultiMesh.TRANSFORM_3D
+	tags.mesh = tag
+	tags.instance_count = about.markers.size()
+	for k in about.markers.size():
+		tags.set_instance_transform(k, Transform3D(Basis.IDENTITY, points[about.markers[k]]))
+	var many := MultiMeshInstance3D.new()
+	many.multimesh = tags
+	many.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder_node.add_child(many)
+
+
+func _rod(st: SurfaceTool, a: Vector3, b: Vector3, thick: float) -> void:
+	var along := (b - a).normalized()
+	var u := along.cross(Vector3.UP if absf(along.y) < 0.9 else Vector3.RIGHT).normalized()
+	var v := along.cross(u)
+	for k in 5:
+		var p := u * cos(k * TAU / 5.0) + v * sin(k * TAU / 5.0)
+		var q := u * cos((k + 1) * TAU / 5.0) + v * sin((k + 1) * TAU / 5.0)
+		for corner: Array in [[a, p], [b, q], [a, q], [a, p], [b, p], [b, q]]:
+			st.set_normal(corner[1])
+			st.add_vertex(corner[0] + corner[1] * thick)

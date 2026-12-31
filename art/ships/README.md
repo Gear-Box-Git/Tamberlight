@@ -25,7 +25,7 @@ The origin is the centre of mass of the empty ship. `ground` is the height of th
 | `prims.py` | Boxes, pipes, rails, stairs, ladders, windows, doors, lamps, seats, crates, wheels, legs, thruster blocks, rocket bells |
 | `rooms.py` | Rooms, floors and partitions cut to the hull, with sliding doors and the boxes people bump into |
 | `Atlas` (`paint.py`) | One painted picture per ship: panels, seams, rivets, bands, lettering, heat tiles, dirt, chips |
-| `mats.py` | Shared surfaces. Use `pal("#colour", rough, metal)` for small plain parts: all of them cost one draw call together |
+| `mats.py` | Shared surfaces. Use `pal("#colour", rough, metal)` for small plain parts: all of them cost one draw call together. `bone`, `grown`, `resin`, `copperskin` and `lightcool` suit grown ceramic interiors |
 | `Ship` | Parts, motions, engines, seats, doors and export |
 
 Makers that are not smooth (Ostrell, Harrow, Patchwork) can use few sections with high `n`, `prims.slab`, `prims.box`,
@@ -41,10 +41,17 @@ Wrap small parts in `if fine():` so they vanish at distance. The JSON is in game
 
 Motion groups: `gear`, `panels`, `lift` (covers over the lift engines), `dock`, `crane`, `arm`, `wingtips`, `flap_*`, `rudder_*`, `door_*`, `hatch_*`, `bay_*`, `lever_*`, `turret_*`, `stick`.
 
+`flap_left` and `flap_right`: a positive value is trailing edge **up**, as the flight model sends it. With `axis="x"` that means a negative `turn`. The checker refuses the other way round.
+
+Heat tiles glow on a hot entry. `tile` and `tilegrey` surfaces do it by themselves; for tiles painted on the hull picture, `Region.tiles` marks them, or pass `heat=` (0 to 1) to `poly` or `rect`.
+
+Loose pieces under 0.3 m inside the rooms are split into one `small_<room>` part per room when you export, so low graphics settings can leave them out at a distance. You need do nothing. Anything a person must see to find a switch or a way out should be larger than that, or a part of its own.
+
 ## Rules the checker enforces
 Right length within 2%, nose forward, rockets only, main engines fire aft, lift engines balance round the origin,
 feet level and either side of the origin, doors at least 0.8 x 1.95 m, ceilings at least 2.05 m, triangle and draw budgets,
 and a person can walk from the ground to every room, seat and switch.
+The pilot must see at least 11 degrees below the horizon straight ahead. If the design can't give that, add `ship.mark("cam_belly", pos)` for a belly camera.
 
 It cannot judge looks. Compare your own pictures with the concept art, and with the maker's outline cue in `docs/STYLE_GUIDE.md`.
 All designs must be original.
@@ -52,3 +59,15 @@ All designs must be original.
 ## Belly ramps
 A person cannot walk under a hull with 1.2 m of clearance, so a belly ramp only works on ships that stand at least 2.1 m off the ground.
 Lower ships need a side or tail ramp.
+
+## Tern notes
+- **Cargo way in.** The plan said a belly ramp. The hull stands 1.4 m off the ground, so nobody could walk under it. The hold instead has a port side door: it folds down level over the wing root and unfolds two ramp leaves to the ground at 30 degrees.
+- **Hold.** The crate bays are sunk 0.2 m so that two 1.15 m crates stack under the ceiling: 24 crates and a clear aisle.
+- **Lift.** Four clusters of three bells sit in the wing roots behind covers (group `lift`), 7 m ahead of and behind the centre of mass.
+- **Sticks** (`stick_pitch`, `stick_roll`) are centred at 0.5.
+
+## Wren and Gannet notes
+- `wren/dray.py` holds the Dray & Sons parts both share: cab, wings, paint, furniture, cockpit.
+- **Wren.** The cockpit floor is one step up, so the pilot sees over the nose. The boarding stair slides out from under the floor, then tips down.
+- **Gannet.** Built from decks and walls in `gannet/build.py`, not `rooms.py`. The belly stands 4 m off the ground, so the way in is a belly ramp. The bed lift serves decks 1 to 4.
+- `tests/test_dray.py` compares both finished ships with `data/ships`. Run it after changing either side.

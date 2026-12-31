@@ -53,6 +53,13 @@ def _rgb(c):
     return np.asarray(c, float)
 
 
+def half_size(size, at):
+    """Half of a solid box's size. Stops the build at the line that made a flat or inside-out box."""
+    if min(size) <= 0:
+        raise ValueError(f"solid box at {tuple(at)} has size {tuple(size)}: every side must be above zero")
+    return np.asarray(size, float) / 2
+
+
 class Mesh:
     def __init__(self):
         self.parts = {}  # material -> list of (pos, nrm, uv, col, idx)
@@ -82,7 +89,7 @@ class Mesh:
 
     def collide(self, size, at, rot=I3):
         """Solid box for walking and flying against. `at` is its centre."""
-        self.col.append((np.asarray(at, float), np.asarray(size, float) / 2, rot))
+        self.col.append((np.asarray(at, float), half_size(size, at), rot))
         return self
 
     # ---- solids ----------------------------------------------------------

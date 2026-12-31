@@ -2,8 +2,12 @@
 //! which changes often: a save must still open after the flight model has moved on.
 
 use serde::{Deserialize, Serialize};
-use tl_core::{ship::FlightMode, FrameId, ItemId, Pose, Velocity};
+use tl_core::{
+    ship::{FlightMode, PilotInput},
+    FrameId, ItemId, Pose, Velocity,
+};
 use tl_flight::{ShipSpec, ShipState};
+use tl_sim::coasting;
 
 pub const KIND_SHIP: &str = "ship_state";
 pub const KIND_WORLD: &str = "world";
@@ -28,6 +32,16 @@ pub struct SavedShip {
     gear: f32,
     #[serde(default)]
     panels: f32,
+    /// The long burn under way. Kept loose, so that a save with one from another version still
+    /// opens: the ship is then left drifting where it was, at the speed in `vel`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    burn: Option<serde_json::Value>,
+    /// How the pilot had left the levers, so that an autopilot landing goes on. Loose, as above.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    levers: Option<serde_json::Value>,
+    /// The pad it was cleared for: station and number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pad: Option<(u16, u16)>,
 }
 
 fn one() -> f64 {
@@ -35,10 +49,17 @@ fn one() -> f64 {
 }
 
 impl SavedShip {
-    pub fn of(s: &ShipState) -> Self {
+    pub fn of(s: &ShipState, levers: &PilotInput, pad: Option<(u16, u16)>) -> Self {
+        let mut vel = s.vel;
+        if let Some((burn, t)) = s.burn.and_then(|b| Some((b, b.elapsed?))) {
+            vel.linear = burn.drift(t);
+        }
         Self {
             pose: s.pose,
-            vel: s.vel,
+            vel,
+            levers: serde_json::to_value(coasting(levers)).ok(),
+            pad,
+            burn: s.burn.and_then(|b| serde_json::to_value(b).ok()),
             fuel: s.fuel,
             hull: s.hull,
             reserve: Some(s.reserve),
@@ -46,6 +67,10 @@ impl SavedShip {
             gear: s.visible.gear,
             panels: s.visible.panels,
         }
+    }
+
+    pub fn levers(&self) -> Option<PilotInput> {
+        serde_json::from_value(self.levers.clone()?).ok()
     }
 
     /// `None` if the numbers make no sense.
@@ -69,6 +94,7 @@ impl SavedShip {
         s.visible.mode = self.mode;
         s.visible.gear = self.gear.clamp(0.0, 1.0);
         s.visible.panels = self.panels.clamp(0.0, 1.0);
+        s.burn = self.burn.clone().and_then(|b| serde_json::from_value(b).ok());
         Some(s)
     }
 }

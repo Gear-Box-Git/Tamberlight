@@ -106,6 +106,7 @@
                 (lines: [
                     (id: "mw_hull_01", who: "sefa", text: "The hull's in one piece. That's good. Is that good? Tell me what you see. Exactly what you see."),
                     (id: "mw_hull_02", who: "sefa", text: "Scorch marks on the engine bell and nowhere else. Somebody wanted her stopped. They didn't want her dead."),
+                    (id: "mw_hull_05", who: "sefa", text: "Her wick's cracked. Grey right through. She was lighting it to get away, and they hit her before it took."),
                 ]),
             ],
             done: [

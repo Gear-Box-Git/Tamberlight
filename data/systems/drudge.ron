@@ -1,0 +1,69 @@
+// Harrow Drudge, 37 m. Written by crates/tl-systems/layouts/build.py; change that, not this.
+// Rooms from the finished model.
+(
+    name: "Drudge",
+    half: (9.0, 5.5, 18.5),
+    hull: 1770.0,
+    structure: 1420.0,
+    // Columns: guns, shield, engines, long drive, air, cooling.
+    power: (
+        blocks: 24,
+        normal: (4, 5, 6, 4, 2, 5),
+        most: (6, 8, 10, 6, 3, 8),
+        fight: (5, 6, 6, 0, 2, 5),
+        run: (0, 4, 8, 4, 2, 6),
+        work: (2, 3, 6, 4, 2, 6),
+        hide: (0, 0, 4, 0, 2, 4),
+    ),
+    shield: (sides: 2, strength: 440.0, regen: 37.4),
+    rooms: [
+        (name: "engineers_bay", at: (0.0, -3.65, 11.8), half: (3.05, 1.55, 2.8)), // 0
+        (name: "ore_hold", at: (0.0, -3.65, 5.2), half: (3.05, 1.55, 3.7)), // 1
+        (name: "ramp_bay", at: (0.0, -3.65, -3.3), half: (3.05, 1.55, 4.7)), // 2
+        (name: "workshop", at: (0.0, -3.65, -10.2), half: (2.75, 1.55, 2.1)), // 3
+        (name: "bunks", at: (-1.5, 0.25, 6.9), half: (2.0, 1.3, 2.3)), // 4
+        (name: "washroom", at: (2.05, 0.25, 6.9), half: (1.45, 1.3, 2.3)), // 5
+        (name: "mess", at: (0.0, 0.25, 2.1), half: (3.5, 1.3, 2.4)), // 6
+        (name: "lobby", at: (0.0, 0.25, -4.55), half: (3.5, 1.3, 4.15)), // 7
+        (name: "cab", at: (0.0, 0.25, -9.75), half: (3.5, 1.3, 0.95)), // 8
+    ],
+    doors: [(0, 1), (1, 2), (2, 3), (4, 6), (5, 6), (6, 7), (7, 8)],
+    passages: [(2, 7)],
+    bays: [
+        (part: Reactor, room: 0, at: (2.25, -4.36, 13.85), size: 2, fitted: (maker: Harrow, grade: C, size: 2)),
+        (part: Cooler, room: 0, at: (2.25, -4.36, 9.8), size: 2, fitted: (maker: Harrow, grade: C, size: 2)),
+        (part: Shield, room: 0, at: (-2.25, -4.36, 13.85), size: 2, fitted: (maker: Harrow, grade: C, size: 2)),
+        (part: LongDrive, room: 0, at: (-2.25, -4.36, 12.5), size: 2, fitted: (maker: Harrow, grade: C, size: 2)),
+        (part: AirPlant, room: 0, at: (-2.25, -4.36, 11.15), size: 2, fitted: (maker: Harrow, grade: C, size: 2)),
+        (part: Scanner, room: 0, at: (-2.25, -4.36, 9.8), size: 2, fitted: (maker: Harrow, grade: C, size: 2)),
+        (part: Engines, room: 0, at: (2.25, -4.36, 12.5), size: 2, fitted: (maker: Harrow, grade: C, size: 2)),
+        (part: Tanks, room: 0, at: (2.25, -4.36, 11.15), size: 2, fitted: (maker: Harrow, grade: C, size: 2)),
+    ],
+    plates: [
+        (name: "nose", at: (0.0, 0.0, -18.5), hp: 200.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "tail", at: (0.0, 0.0, 18.5), hp: 200.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "left 1", at: (-9.0, 0.0, -9.25), hp: 200.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "right 1", at: (9.0, 0.0, -9.25), hp: 200.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "left 2", at: (-9.0, 0.0, 9.25), hp: 200.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "right 2", at: (9.0, 0.0, 9.25), hp: 200.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "back 1", at: (0.0, 5.5, 0.0), hp: 200.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "belly 1", at: (0.0, -5.5, 0.0), hp: 200.0, stops: 0.31, mass: 814.0, drag: 15.3),
+    ],
+    seats: [
+        (name: "seat_engineer", role: Engineer, room: 0),
+        (name: "seat_pilot", role: Pilot, room: 8),
+        (name: "seat_arm", role: Gunner, room: 8),
+        (name: "seat_scanner", role: Scanner, room: 8),
+        (name: "seat_load", role: Engineer, room: 8),
+    ],
+    hardpoints: [
+        (name: "nose gun", mount: Swivel, size: 3, at: (0.0, -1.92, -16.65), facing: (0.0, 0.0, -1.0), arc: 0.12, fitted: Some((model: "Torch", size: 2))),
+        (name: "turret 1", mount: Crewed(2), size: 4, at: (0.0, 5.5, -1.85), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Gravel", size: 2))),
+    ],
+    racks: [],
+    tubes: [],
+    scan_range: 9000.0,
+    decoys: 6,
+    // Only for simulated battles. Real flight is tl-flight's.
+    handling: (push: 19.16, turn: 0.5, speed: 150.0),
+)

@@ -11,6 +11,8 @@ use tl_core::msg::TowerLine;
 pub struct Content {
     pub goods: BTreeMap<String, Good>,
     pub sites: BTreeMap<String, Site>,
+    /// Where some of the sites are inside the built places.
+    pub spots: BTreeMap<String, Spot>,
     pub clients: BTreeMap<String, Client>,
     /// From `data/jobs/board`, where the key is the file name, and `data/jobs/work`, where each file
     /// maps keys to jobs.
@@ -45,6 +47,25 @@ pub struct Site {
     pub name: String,
     /// Key of the port it belongs to, such as `vantry`.
     pub station: String,
+}
+
+/// Explained in `data/jobs/spots.ron`.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Spot {
+    pub place: String,
+    pub area: Vec<Area>,
+    #[serde(default)]
+    pub drop: Option<Area>,
+    pub crates: (f64, f64, f64),
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub enum Area {
+    /// Named in the place's own file.
+    Volume(String),
+    /// The middle, and half the size.
+    Box((f64, f64, f64), (f64, f64, f64)),
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -488,6 +509,7 @@ impl Content {
         let c = Self {
             goods: read_all(&data.join("goods"))?,
             sites: read_sites(data)?,
+            spots: read(&jobs_dir.join("spots.ron"))?,
             clients: read(&jobs_dir.join("clients.ron"))?,
             new_player: read(&jobs_dir.join("new_player.ron"))?,
             lines: read_lines(&data.join("dialogue"))?,
@@ -501,6 +523,9 @@ impl Content {
 
     /// Every name must lead somewhere and every number must make sense.
     pub fn check(&self) -> Result<(), String> {
+        if let Some(k) = self.spots.keys().find(|k| !self.sites.contains_key(*k)) {
+            return Err(format!("spots.ron: unknown site {k}"));
+        }
         let ports: Vec<&str> = self.sites.values().map(|s| s.station.as_str()).collect();
         for (key, g) in &self.goods {
             let sizes = g.crate_mass_kg > 0.0 && g.crate_edge_m > 0.0 && g.value >= 0;

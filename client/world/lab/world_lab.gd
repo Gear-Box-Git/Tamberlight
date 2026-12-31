@@ -18,6 +18,8 @@ const SHOTS := {
 	"sill_high": [3, 14.0, 40.0, 9000.0, 330.0, -25.0, 60.0, 0.0],
 	"hale": [4, 20.0, 60.0, 25.0, 30.0, -4.0, 65.0, 0.0],
 	"hale_high": [4, 14.0, 50.0, 8000.0, 330.0, -28.0, 60.0, 0.0],
+	# Site 21 is the Harrow pithead: its level yard and pit, with nothing built on it. Needs --sites.
+	"pit": [21, 75.0, 45.0, 95.0, -128.0, -24.0, 65.0, 3300.0],
 	"corrin": [5, 900.0, 300.0, 900.0, -65.0, -10.0, 65.0, 0.0],
 }
 
@@ -27,6 +29,11 @@ const SHOTS := {
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
+	for a in args:
+		if a.begins_with("--quality="):
+			_world.set_quality(int(a[-1]), int(a[-1]))
+		elif a == "--sites":
+			$World/Ground.open_sites()
 	var folder := args[0] if args.size() > 0 else "user://"
 	for shot: String in SHOTS:
 		if args.size() < 2 or shot in args.slice(1):

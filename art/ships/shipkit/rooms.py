@@ -76,7 +76,9 @@ def room(ship, hull, name, label, s0, s1, z0, z1, deck, inset=.14, wall_mat="rib
     sheet(ship, (-W/2, s0-hull.o), (W/2, s1-hull.o), z0-.06, .12, "floor", _rect(hull, floor_hole))
     if side_solids:
         for side in (1, -1):
-            cuts = sorted(h[:2] for h in holes if (h[2]+h[3] > 1) == (side < 0))
+            # only doors break the wall you walk into; windows start higher up
+            low = lambda h: min(hull.point(h[0], q)[2] for q in h[2:]) < z0+.5
+            cuts = sorted(h[:2] for h in holes if (h[2]+h[3] > 1) == (side < 0) and low(h))
             edges = [s0]+[e for c in cuts for e in c]+[s1]
             for a, b in zip(edges[::2], edges[1::2]):
                 n = max(1, round((b-a)/2.5))

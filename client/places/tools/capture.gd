@@ -1,9 +1,14 @@
 extends SceneTree
 ## Saves pictures of a place from the cameras listed in its .json file.
 ##   godot --path client -s res://places/tools/capture.gd -- place=vantry out=/tmp/shots [views=a,b] [size=1280x720] [open=door_a,door_b] [hide=group] [show=standin_ship]
+##   world=1 uses the real ground, sky and sun from client/world (needs the Rust library); time=<seconds>.
+##   quality=0 to 3 sets the place's graphics level, from Low to Ultra. Left out, it is 2, High.
+##   ship=tern parks the real ship, gear down and doors open, on ship_tern and pad_1.
 ##   place=corrin_ring shows hub, wheel and hangars together. cam=x,y,z,tx,ty,tz,fov adds a camera of your own.
 
-var arg := {"place": "kit_yard", "out": "/tmp/shots", "views": "", "size": "1280x720", "open": "", "hide": "", "show": "standin_ship", "cam": ""}
+var arg := {"place": "kit_yard", "out": "/tmp/shots", "views": "", "size": "1280x720", "open": "", "hide": "", "show": "standin_ship", "cam": "", "world": "", "ship": "", "quality": "2", "time": "0"}
+
+const FRAMES := {"vantry": [7, Vector3.ZERO], "corrin_ring": [5, Vector3.ZERO], "corrin_hangar": [5, Vector3(0, 60, -63)]}
 
 
 func _initialize() -> void:
@@ -31,14 +36,27 @@ func _run() -> void:
 		views = [{"name": "cam", "at": [c[0], c[1], c[2]], "look": [c[3], c[4], c[5]], "fov": c[6]}]
 	for g in arg.show.split(",", false):
 		p.show_group(g, true)
-	_sky(arg.place.begins_with("vantry"))
+	if arg.quality != "":
+		p.set_quality(int(arg.quality), int(arg.quality), int(arg.quality))
+	if arg.ship != "":
+		p.show_group("standin_ship", false)
+		for sp: Dictionary in p.data.get("spawns", []):
+			if sp.name in ["ship_tern", "pad_1"]:
+				_park(p, sp)
+	var world: Node3D = null
+	if arg.world != "":
+		world = load("res://world/world.tscn").instantiate()
+		root.add_child(world)
+		world.get_node("OndraLight").light_cull_mask &= ~Place.INDOOR_LAYER
+	else:
+		_sky(arg.place.begins_with("vantry"))
 	for d in arg.open.split(",", false):
 		p.set_point(d, 1.0, 0.0)
 	for g in arg.hide.split(",", false):
 		p.show_group(g, false)
 	var cam := Camera3D.new()
 	cam.near = 0.05
-	cam.far = 6000.0
+	cam.far = 6000.0 if world == null else 1000000.0
 	root.add_child(cam)
 	cam.current = true
 	DirAccess.make_dir_recursive_absolute(arg.out)
@@ -48,13 +66,40 @@ func _run() -> void:
 		cam.fov = v.fov
 		cam.keep_aspect = Camera3D.KEEP_WIDTH
 		cam.look_at_from_position(Place._v(v.at), Place._v(v.look))
+		if world:
+			await _settle(world, cam)
 		for i in 10:
 			await process_frame
 		var file := "%s/%s_%s.png" % [arg.out, arg.place, v.name]
 		root.get_texture().get_image().save_png(file)
 		print(file, "  draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 			"  triangles ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+	if world:  # the world's threads can hold up a normal quit
+		OS.kill(OS.get_process_id())
 	quit()
+
+
+func _park(p: Place, spot: Dictionary) -> void:
+	var ship := ShipModel.create(arg.ship)
+	p.add_child(ship)
+	ship.position = Place._v(spot.at) + Vector3.UP * -ShipData.load_ship(arg.ship).ground
+	ship.rotation_degrees.y = spot.yaw
+	for g: StringName in [&"gear", &"door_side", &"door_cargo"]:
+		ship.set_group(g, 1.0)
+
+
+## Waits, without drawing, until the ground round the camera is built.
+func _settle(world: Node3D, cam: Camera3D) -> void:
+	var f: Array = FRAMES[arg.place]
+	var at: Vector3 = f[1] + cam.position
+	world.position = cam.position
+	RenderingServer.viewport_set_disable_3d(root.get_viewport_rid(), true)
+	var quiet := 0
+	while quiet < 3:
+		world.set_view(f[0], at.x, at.y, at.z, float(arg.time))
+		quiet = quiet + 1 if world.surroundings.unfinished == 0 else 0
+		await process_frame
+	RenderingServer.viewport_set_disable_3d(root.get_viewport_rid(), false)
 
 
 ## Stand-in sun and sky. In play these come from client/world.

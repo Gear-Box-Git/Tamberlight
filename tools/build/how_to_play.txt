@@ -1,0 +1,29 @@
+TAMBERLIGHT, early test build
+
+To start: open Tamberlight.exe (Windows) or Tamberlight.x86_64 (Linux).
+Keep every file in this folder together. There is nothing to install.
+
+Windows may say it doesn't know this program, because the build isn't signed.
+Choose "More info", then "Run anyway".
+If Windows asks about network access for tamberlight-server, you can say no:
+playing alone stays on this computer.
+
+What works: play alone from the title screen and fly the Tern near Corrin Ring.
+You start in the pilot's seat. Walking isn't in this build.
+
+  Shift, Ctrl       engines up, engines down
+  X                 engines off
+  I K               nose down, nose up       (or the mouse)
+  J O               turn left, turn right
+  Q E               roll
+  W A S D Space C   slide
+  V                 view from the seat, or from behind
+  M                 work, travel or air mode
+  G, P, L           landing gear, heat panels, lift engines
+  Escape            menu, with settings
+
+frame-rate.txt appears in this folder while you play. It lists your graphics
+card, processor, memory and how fast the game ran. Please send it back.
+It holds nothing else about you or your computer.
+
+Licences for everything used are in the licences folder.

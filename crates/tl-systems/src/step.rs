@@ -28,12 +28,14 @@ pub struct Outside {
     pub air: f64,
     /// Hottest part of the hull, kelvin.
     pub skin_temp: f64,
+    /// Seconds of dark left after a Wick crossing, 0 at all other times. From `tl_flight::wick::Wick`.
+    pub dark: f64,
 }
 
 impl Default for Outside {
     /// Open space, panels out.
     fn default() -> Self {
-        Self { panels: 1.0, throttle: 0.5, air: 0.0, skin_temp: AMBIENT }
+        Self { panels: 1.0, throttle: 0.5, air: 0.0, skin_temp: AMBIENT, dark: 0.0 }
     }
 }
 
@@ -43,6 +45,7 @@ pub fn step(s: &mut Systems, spec: &SystemsSpec, out: &Outside, dt: f64, events:
         return;
     }
     let before = s.status(spec);
+    s.dark = out.dark > 0.0;
     crew::work(s, spec, dt, events);
     heat(s, spec, out, dt, events);
     shields(s, spec, dt);
@@ -119,6 +122,10 @@ fn heat(s: &mut Systems, spec: &SystemsSpec, out: &Outside, dt: f64, events: &mu
 }
 
 fn shields(s: &mut Systems, spec: &SystemsSpec, dt: f64) {
+    // What strength there was waits for the dark to pass.
+    if s.dark {
+        return;
+    }
     let effect = s.effect(spec, Consumer::Shield);
     let n = s.shield.sides.len() as f64;
     // Feeding one side is steady work: it stops when nobody is at the engineer's station.
@@ -140,8 +147,8 @@ fn shields(s: &mut Systems, spec: &SystemsSpec, dt: f64) {
 }
 
 fn air(s: &mut Systems, spec: &SystemsSpec, out: &Outside, dt: f64) {
-    for (i, &(a, b)) in spec.doors.iter().enumerate() {
-        if !s.doors[i] {
+    for (i, (a, b)) in spec.ways().enumerate() {
+        if !s.way_open(i) {
             continue;
         }
         let (va, vb) = (spec.rooms[a].volume(), spec.rooms[b].volume());
@@ -193,9 +200,9 @@ fn fire(s: &mut Systems, spec: &SystemsSpec, dt: f64, events: &mut Vec<Event>) {
                 s.hurt_part(kind, hp * 0.012 * size * dt, events);
             }
         }
-        for (d, &(a, b)) in spec.doors.iter().enumerate() {
+        for (d, (a, b)) in spec.ways().enumerate() {
             let next = if a == i { b } else if b == i { a } else { continue };
-            let speed = if s.doors[d] { 0.06 } else { 0.004 };
+            let speed = if s.way_open(d) { 0.06 } else { 0.004 };
             if s.rooms[next].fire <= 0.0 && rng::chance(&mut s.seed, speed * size * dt) {
                 s.ignite(next, 0.05, events);
             }

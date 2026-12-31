@@ -37,6 +37,12 @@ fn fly(game: &mut Game<MemoryStorage>, ticks: u32, p: PilotInput) {
     }
 }
 
+/// Moves someone's ship out of its hangar, into the open.
+fn launch(game: &mut Game<MemoryStorage>, who: AccountId) {
+    let item = ship_of(game, who);
+    game.ship_mut(item).unwrap().pose.pos = DVec3::new(0.0, 60.0, -7_000.0);
+}
+
 #[test]
 fn a_new_player_wakes_at_the_controls_of_their_own_ship() {
     let mut game = open(&MemoryStorage::new());
@@ -48,6 +54,9 @@ fn a_new_player_wakes_at_the_controls_of_their_own_ship() {
         _ => None,
     });
     let ship = ship.expect("told about the ship");
+    let homes = told.iter().filter(|m| matches!(m, ToClient::Spawn { kind: EntityKind::Place { name }, .. } if name == "corrin_hangar"));
+    assert_eq!(homes.count(), 4);
+    launch(&mut game, ANN);
     assert!(told.contains(&ToClient::Event(GameEvent::Seated { who: me, ship, seat: PILOT.into() })));
     assert!(told.iter().any(|m| matches!(m, ToClient::Event(GameEvent::Jobs { offers, .. }) if !offers.is_empty())));
 
@@ -96,6 +105,7 @@ fn a_crash_keeps_ships_money_and_time() {
     let mut game = open(&disk);
     game.join(ANN, "Ann").unwrap();
     let item = ship_of(&game, ANN);
+    launch(&mut game, ANN);
     fly(&mut game, 330, PilotInput { throttle: 1.0, ..Default::default() });
     // Saved at tick 300; the rest is lost with the crash.
     let money = game.jobs().ledger().credits(ANN);
@@ -129,6 +139,14 @@ fn dropping_out_keeps_your_body_and_letting_go_stops_the_engines() {
     fly(&mut game, 5 * 60 * 30 + 2, PilotInput::default());
     assert!(!game.has(ANN));
     assert!(game.ship(item).is_some(), "the ship stays");
+
+    // Leaving on purpose frees the place within seconds, but not at once.
+    game.join(ANN, "Ann").unwrap();
+    game.quit(ANN);
+    fly(&mut game, 30, PilotInput::default());
+    assert!(game.has(ANN));
+    fly(&mut game, 5 * 30, PilotInput::default());
+    assert!(!game.has(ANN));
 }
 
 /// Sets a ship just above a Vantry pad and lets it down on its lift engines.
@@ -148,6 +166,12 @@ fn land_at_vantry(cleared: bool) -> (Game<MemoryStorage>, Vec<ToClient>, i64) {
     if cleared {
         ask(&mut game, ANN, Action::HailTower { station: body::VANTRY }).unwrap();
         assert!(game.ship(item).unwrap().1.landing.is_some());
+        // Dropping out on the way down must not lose the pad.
+        game.leave(ANN);
+        game.take_out();
+        game.join(ANN, "Ann").unwrap();
+        let again = |m: &ToClient| matches!(m, ToClient::Event(GameEvent::Tower { station: body::VANTRY, line: TowerLine::Cleared { .. } }));
+        assert!(events(&mut game, ANN).iter().any(again));
     }
     for _ in 0..60 {
         fly(&mut game, 30, down);
@@ -173,4 +197,278 @@ fn landing_is_noticed_and_only_the_uncleared_are_fined() {
     let (game, told, before) = land_at_vantry(false);
     assert!(told.contains(&landed));
     assert_eq!(game.jobs().ledger().credits(ANN), before - game.jobs().content().new_player.landing_fine);
+}
+
+#[test]
+fn a_burn_is_plotted_flown_and_can_be_given_up() {
+    let mut game = open(&MemoryStorage::new());
+    game.join(ANN, "Ann").unwrap();
+    let item = ship_of(&game, ANN);
+    let plot = |g: &mut Game<MemoryStorage>, to| ask(g, ANN, Action::PlotBurn { to });
+    assert_eq!(plot(&mut game, Some(body::CORRIN)), Err(Refusal::Invalid));
+    launch(&mut game, ANN);
+    plot(&mut game, Some(body::VANTRY)).unwrap();
+    plot(&mut game, None).unwrap();
+    assert!(game.ship(item).unwrap().1.burn.is_none());
+
+    plot(&mut game, Some(body::VANTRY)).unwrap();
+    let go = PilotInput { mode: tl_core::ship::FlightMode::Travel, throttle: 1.0, ..Default::default() };
+    let mut ticks = 0;
+    while game.ship(item).unwrap().1.burn.is_some() {
+        fly(&mut game, 30, go);
+        ticks += 30;
+        if ticks == 30 * 100 {
+            assert_eq!(plot(&mut game, Some(body::CORRIN)), Err(Refusal::Busy), "already under way");
+        }
+        assert!(ticks < 30 * 700, "never arrived");
+    }
+    let s = game.ship(item).unwrap().1;
+    assert_eq!(s.pose.frame, FrameId::Body(body::ORU));
+    ask(&mut game, ANN, Action::LeaveSeat).unwrap();
+    assert_eq!(plot(&mut game, Some(body::CORRIN)), Err(Refusal::NotAllowed), "only from the pilot's seat");
+}
+
+fn hangar_of(told: &[ToClient], n: usize) -> (EntityId, Pose) {
+    let mut homes = told.iter().filter_map(|m| match m {
+        ToClient::Spawn { id, kind: EntityKind::Place { name }, pose, .. } if name == "corrin_hangar" => Some((*id, *pose)),
+        _ => None,
+    });
+    homes.nth(n).unwrap()
+}
+
+/// Where a door or lift was last said to be heading.
+fn heading(told: &[ToClient], place: EntityId, name: &str) -> Option<f32> {
+    let of = |m: &ToClient| match m {
+        ToClient::Event(GameEvent::PointChanged { target, point, open }) if *target == place && point == name => Some(*open),
+        _ => None,
+    };
+    told.iter().filter_map(of).next_back()
+}
+
+#[test]
+fn the_tower_opens_the_hangar_and_a_restart_does_not_shut_it_on_the_ship() {
+    let disk = MemoryStorage::new();
+    let mut game = open(&disk);
+    game.join(ANN, "Ann").unwrap();
+    let (hangar, pose) = hangar_of(&events(&mut game, ANN), 0);
+    let item = ship_of(&game, ANN);
+    let idle = PilotInput { gear_down: true, ..Default::default() };
+    fly(&mut game, 60, idle);
+    assert!(game.ship(item).unwrap().1.on_ground(), "stands on the hangar floor");
+
+    ask(&mut game, ANN, Action::HailTower { station: body::CORRIN }).unwrap();
+    let told = events(&mut game, ANN);
+    for leaf in 1..=5 {
+        assert_eq!(heading(&told, hangar, &format!("door_main_{leaf}")), Some(1.0));
+    }
+    fly(&mut game, 15 * 30, idle);
+    let ahead = |g: &Game<MemoryStorage>| (g.ship(item).unwrap().1.pose.pos - pose.pos).dot(pose.forward());
+    let up = |y| PilotInput { translate: DVec3::new(0.0, y, 0.0), lift_engines: true, ..idle };
+    let on = |z: f64| PilotInput { translate: DVec3::NEG_Z * z, ..up(0.0) };
+    fly(&mut game, 30, up(0.12));
+    while ahead(&game) < 30.0 {
+        fly(&mut game, 1, on(0.3));
+    }
+    // Killed while half way through the door.
+    game.save();
+    let mut game = open(&disk);
+    game.join(ANN, "Ann").unwrap();
+    let told = events(&mut game, ANN);
+    assert_eq!(heading(&told, hangar_of(&told, 0).0, "door_main_3"), Some(1.0));
+    while ahead(&game) < 470.0 {
+        fly(&mut game, 30, on(1.0));
+        assert!(game.tick().0 < 30 * 200, "stuck at {}", ahead(&game));
+    }
+    assert!(game.ship(item).unwrap().1.hull > 0.999);
+    // Gone, so the door shuts behind them.
+    assert_eq!(heading(&events(&mut game, ANN), hangar, "door_main_3"), Some(0.0));
+}
+
+#[test]
+fn doors_need_someone_near_and_do_not_close_on_them() {
+    let mut game = open(&MemoryStorage::new());
+    game.join(ANN, "Ann").unwrap();
+    game.join(BOB, "Bob").unwrap();
+    fly(&mut game, 10, PilotInput::default());
+    let (hangar, home) = hangar_of(&events(&mut game, ANN), 0);
+    let press = |g: &mut Game<MemoryStorage>, point: &str| ask(g, ANN, Action::Interact { target: hangar, point: point.into() });
+    let stand = |g: &mut Game<MemoryStorage>, x: f64, z: f64| g.move_person(ANN, Pose { pos: home.pos + home.rot * DVec3::new(x, 0.0, z), ..home });
+    let wait = |g: &mut Game<MemoryStorage>, ticks| (0..ticks).for_each(|_| g.step(|_, _| Control::None));
+
+    assert_eq!(press(&mut game, "door_flat"), Err(Refusal::Busy), "strapped in");
+    stand(&mut game, 0.0, 14.0);
+    assert_eq!(press(&mut game, "door_flat"), Err(Refusal::TooFar));
+    assert_eq!(press(&mut game, "door_none"), Err(Refusal::Invalid));
+    assert_eq!(press(&mut game, "term_jobs"), Err(Refusal::Invalid), "a desk does not move");
+    stand(&mut game, 21.5, 14.6);
+    game.take_out();
+    press(&mut game, "door_flat").unwrap();
+    let told = game.take_out();
+    for who in [ANN, BOB] {
+        assert!(told.iter().any(|(a, m)| *a == who && matches!(m, ToClient::Event(GameEvent::PointChanged { open: 1.0, .. }))), "both see it");
+    }
+    wait(&mut game, 40);
+    // In the doorway: it starts to shut, then opens again.
+    stand(&mut game, 22.84, 14.625);
+    press(&mut game, "door_flat").unwrap();
+    wait(&mut game, 40);
+    assert_eq!(heading(&events(&mut game, ANN), hangar, "door_flat"), Some(1.0));
+
+    // The lift answers from its platform, up or down.
+    stand(&mut game, 22.0, 3.25);
+    press(&mut game, "lift_freight").unwrap();
+    wait(&mut game, 9 * 30);
+    game.move_person(ANN, Pose { pos: home.pos + home.rot * DVec3::new(27.5, 4.0, 3.25), ..home });
+    press(&mut game, "lift_freight").unwrap();
+    assert_eq!(heading(&events(&mut game, ANN), hangar, "lift_freight"), Some(0.0));
+}
+
+#[test]
+fn a_server_killed_during_a_burn_carries_it_on() {
+    let disk = MemoryStorage::new();
+    let mut game = open(&disk);
+    game.join(ANN, "Ann").unwrap();
+    let item = ship_of(&game, ANN);
+    launch(&mut game, ANN);
+    ask(&mut game, ANN, Action::PlotBurn { to: Some(body::ORU) }).unwrap();
+    let go = PilotInput { mode: tl_core::ship::FlightMode::Travel, throttle: 1.0, ..Default::default() };
+    fly(&mut game, 30 * 90, go);
+    game.save();
+    let before = game.ship(item).unwrap().1.clone();
+    assert!(before.vel.linear.length() > 1.0e4, "under way");
+    drop(game);
+
+    // Nobody is back yet, and it still arrives.
+    let mut game = open(&disk);
+    let left = before.burn.map(|b| b.duration - b.elapsed.unwrap()).unwrap();
+    game.step(|_, _| Control::None);
+    let moved = game.ship(item).unwrap().1.pose.pos.distance(before.pose.pos);
+    assert!((moved * 30.0 / before.vel.linear.length() - 1.0).abs() < 0.05, "went {moved} in a tick");
+    (0..(left * 30.0) as u32 + 30).for_each(|_| game.step(|_, _| Control::None));
+    let s = game.ship(item).unwrap().1;
+    assert!(s.burn.is_none() && s.pose.frame == FrameId::Body(body::ORU), "{:?}", s.pose);
+}
+
+#[test]
+fn a_restart_remembers_who_was_leaving_and_excuses_who_was_landing() {
+    // Killed 100 m from the pad: not on it, but not yet away either.
+    let disk = MemoryStorage::new();
+    let mut game = open(&disk);
+    game.join(ANN, "Ann").unwrap();
+    let item = ship_of(&game, ANN);
+    let place = |g: &Game<MemoryStorage>| g.jobs().ledger().holder(item).unwrap().place.clone();
+    let home = tl_ledger::Place::Site("corrin.hangar".into());
+    assert_eq!(place(&game), home);
+    let ship = game.ship_mut(item).unwrap();
+    ship.pose.pos += ship.pose.forward() * 100.0;
+    game.save();
+    let mut game = open(&disk);
+    assert_eq!(place(&game), home);
+    launch(&mut game, ANN);
+    fly(&mut game, 2, PilotInput::default());
+    assert_ne!(place(&game), home, "noticed leaving");
+
+    // Killed 20 m above a pad it had been cleared for.
+    game.join(ANN, "Ann").unwrap();
+    let money = game.jobs().ledger().credits(ANN);
+    let above = Pose { frame: FrameId::Body(body::VANTRY), pos: DVec3::Y * 20.0, rot: DQuat::IDENTITY };
+    let (above, _) = game.world.change_frame(&above, &Default::default(), FrameId::Body(body::ORU), game.tick()).unwrap();
+    let ship = game.ship_mut(item).unwrap();
+    (ship.pose, ship.vel, ship.visible.mode) = (above, Default::default(), tl_core::ship::FlightMode::Air);
+    game.save();
+    let mut game = open(&disk);
+    game.join(ANN, "Ann").unwrap();
+    let down = PilotInput { translate: DVec3::NEG_Y * 0.4, lift_engines: true, gear_down: true, mode: tl_core::ship::FlightMode::Air, ..Default::default() };
+    fly(&mut game, 30 * 40, down);
+    assert_eq!(place(&game), tl_ledger::Place::Site("vantry.pad".into()));
+    assert_eq!(game.jobs().ledger().credits(ANN), money, "not fined");
+}
+
+#[test]
+fn a_server_killed_during_an_autopilot_landing_still_lands_the_ship() {
+    let disk = MemoryStorage::new();
+    let mut game = open(&disk);
+    game.join(ANN, "Ann").unwrap();
+    let item = ship_of(&game, ANN);
+    let above = Pose { frame: FrameId::Body(body::VANTRY), pos: DVec3::new(0.0, 900.0, 0.0), rot: DQuat::IDENTITY };
+    let (above, _) = game.world.change_frame(&above, &Default::default(), FrameId::Body(body::ORU), game.tick()).unwrap();
+    let ship = game.ship_mut(item).unwrap();
+    (ship.pose, ship.vel, ship.visible.mode) = (above, Default::default(), tl_core::ship::FlightMode::Air);
+    ask(&mut game, ANN, Action::HailTower { station: body::VANTRY }).unwrap();
+    let mut land = PilotInput { gear_down: true, mode: tl_core::ship::FlightMode::Air, ..Default::default() };
+    land.assists.autoland = true;
+    fly(&mut game, 30 * 10, land);
+    assert!(!game.ship(item).unwrap().1.on_ground());
+    game.save();
+
+    // Its pilot never comes back.
+    let mut game = open(&disk);
+    let mut ticks = 0;
+    while !game.ship(item).unwrap().1.on_ground() {
+        game.step(|_, _| Control::None);
+        ticks += 1;
+        assert!(ticks < 30 * 300, "never came down");
+    }
+    (0..60).for_each(|_| game.step(|_, _| Control::None));
+    assert!(game.ship(item).unwrap().1.hull > 0.999);
+    assert_eq!(game.jobs().ledger().holder(item).unwrap().place, tl_ledger::Place::Site("vantry.pad".into()));
+}
+
+#[test]
+fn ship_doors_and_seats_work_for_those_near_them() {
+    let mut game = open(&MemoryStorage::new());
+    let ann = game.join(ANN, "Ann").unwrap();
+    game.join(BOB, "Bob").unwrap();
+    let (ship, item) = (game.ship(ship_of(&game, ANN)).unwrap().0, ship_of(&game, ANN));
+    fly(&mut game, 60, PilotInput { gear_down: true, ..Default::default() });
+    let press = |g: &mut Game<MemoryStorage>, who, point: &str| {
+        ask(g, who, Action::Interact { target: ship, point: point.into() })
+    };
+    let stand = |g: &mut Game<MemoryStorage>, who, x: f64, y: f64, z: f64| {
+        g.move_person(who, Pose { frame: FrameId::Interior(ship), pos: DVec3::new(x, y, z), rot: DQuat::IDENTITY });
+    };
+    let wait = |g: &mut Game<MemoryStorage>, ticks| (0..ticks).for_each(|_| g.step(|_, _| Control::None));
+
+    assert_eq!(press(&mut game, ANN, "door_cargo"), Err(Refusal::Busy), "strapped in");
+    ask(&mut game, ANN, Action::LeaveSeat).unwrap();
+    assert_eq!(press(&mut game, ANN, "door_cargo"), Err(Refusal::TooFar));
+    stand(&mut game, ANN, -1.5, -2.05, -9.0);
+    game.take_out();
+    press(&mut game, ANN, "door_cargo").unwrap();
+    assert_eq!(heading(&events(&mut game, BOB), ship, "door_cargo"), Some(1.0), "Bob sees it from his own ship");
+    wait(&mut game, 30 * 7);
+
+    // Bob walks to the foot of the ramp and shuts it from there.
+    let outside = game.ship(item).unwrap().1.pose;
+    game.move_person(BOB, Pose { pos: outside.pos + outside.rot * DVec3::new(-9.2, -4.0, -9.0), ..outside });
+    press(&mut game, BOB, "door_cargo").unwrap();
+    // Ann is in the doorway, so it opens again.
+    stand(&mut game, ANN, -2.6, -2.05, -9.0);
+    wait(&mut game, 30 * 7);
+    assert_eq!(heading(&events(&mut game, ANN), ship, "door_cargo"), Some(1.0));
+
+    // A guest may sit beside the pilot but not at the controls.
+    stand(&mut game, BOB, 0.0, 1.15, -16.5);
+    assert_eq!(press(&mut game, BOB, "seat_pilot"), Err(Refusal::NotAllowed));
+    press(&mut game, BOB, "seat_copilot").unwrap();
+    stand(&mut game, ANN, 0.0, 1.15, -16.5);
+    assert_eq!(press(&mut game, ANN, "seat_nowhere"), Err(Refusal::Invalid));
+    assert_eq!(press(&mut game, ANN, "seat_copilot"), Err(Refusal::Busy));
+    press(&mut game, ANN, "seat_pilot").unwrap();
+    assert!(
+        events(&mut game, BOB)
+            .iter()
+            .any(|m| matches!(m, ToClient::Event(GameEvent::Seated { who, .. }) if *who == ann))
+    );
+
+    // Taking off shuts the ramp, and it stays shut in flight.
+    let up = PilotInput { translate: DVec3::Y * 0.12, lift_engines: true, gear_down: true, ..Default::default() };
+    game.step(|who, _| if who == ANN { Control::Pilot(up) } else { Control::None });
+    for _ in 0..40 {
+        game.step(|who, _| if who == ANN { Control::Pilot(up) } else { Control::None });
+    }
+    assert!(!game.ship(item).unwrap().1.on_ground());
+    assert_eq!(heading(&events(&mut game, ANN), ship, "door_cargo"), Some(0.0));
+    stand(&mut game, BOB, -1.5, -2.05, -9.0);
+    assert_eq!(press(&mut game, BOB, "door_cargo"), Err(Refusal::NotAllowed));
 }

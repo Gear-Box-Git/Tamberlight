@@ -21,6 +21,7 @@ mod heat;
 pub mod spec;
 pub mod state;
 mod step;
+pub mod wick;
 
 pub use burn::Burn;
 pub use env::{Env, Ground};
