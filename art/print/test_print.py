@@ -26,6 +26,12 @@ class Print(unittest.TestCase):
             for s, mm in wanted.items():
                 self.assertEqual(d["sheets"].get(s, {}).get("mm"), mm, f"{name}/{s}: run python -m art.print.build {name}")
 
+    def test_the_game_keeps_every_set_small_and_readable_from_afar(self):
+        for name in build.SETS:
+            how = (build.OUT / f"{name}.png.import").read_text().splitlines()
+            for line in ("compress/mode=2", "mipmaps/generate=true", "detect_3d/compress_to=0"):
+                self.assertIn(line, how, f"{name}: see art/print/README.md")
+
     def test_no_two_sheets_share_a_piece_of_the_picture(self):
         for name in build.SETS:
             d = sheet.load(name)
