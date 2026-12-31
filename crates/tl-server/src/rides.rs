@@ -14,7 +14,7 @@ pub(super) enum Ride {
     Under(bool),
 }
 
-impl Game {
+impl<S: Storage> Game<S> {
     /// The ride a door or a set of controls belongs to, and which end of it.
     pub(super) fn ride_at(&self, built: usize, point: &str) -> Option<(usize, &'static End)> {
         let own = |e: &&End| e.built == built && (e.run == point || point.strip_suffix(['a', 'b']) == e.door.strip_suffix('a'));

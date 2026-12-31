@@ -361,13 +361,12 @@
   "emit": 0.0
  },
  "plaster_white": {
-  "color": "#E4E2DC",
-  "rough": 0.8,
+  "color": "#E6E4DE",
+  "rough": 0.86,
   "metal": 0.0,
-  "tex": "plaster",
-  "tile": 4.0,
-  "emit": 0.0,
-  "bump": 0.25
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.0
  },
  "bronze": {
   "color": "#FFFFFF",

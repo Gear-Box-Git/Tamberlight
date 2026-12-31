@@ -472,7 +472,7 @@ def cc_chair(m):
     m.collide((0.42, 0.47, 0.42), (0, 0.235, 0)).collide((0.42, 0.88, 0.08), (0, 0.44, -0.24))
 
 
-def figure(color="#7A5B36"):
+def figure(color="#5E4630"):
     """A man standing with his arms at his sides, cast in bronze, 1.8 m, facing -Z: for statues."""
     m = Mesh()
     parts = [s for s in Model("assets/character/body_m2_lod1.glb").surfaces() if s["node"] in ("skin_head", "skin_hands", "hair", "brows", "eyes")]

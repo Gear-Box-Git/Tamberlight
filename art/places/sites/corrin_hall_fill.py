@@ -438,7 +438,7 @@ def statue(p):
     m.merge(cc.figure(), (0, 1.56, 0), ry(180), 1.55)
     for q in (I3, ry(180)):
         f = q @ np.array([0, 0, 0.6525])
-        m.box("bronze", (0.9, 0.5, 0.01), f + [0, 0.98, 0], q, bevel=0.003, color="#7A5B36")
+        m.box("bronze", (0.9, 0.5, 0.01), f + [0, 0.98, 0], q, bevel=0.003, color="#5E4630")
         f = q @ np.array([0, 0, 0.6585])
         m.text("bronze", "AUREL CORRIN", 0.1, f + [0, 1.04, 0], q, 0.003, font=SERIF, color="#E8CF9A")
         m.text("bronze", "Steward. He finished the Ring.", 0.045, f + [0, 0.92, 0], q, 0.003, font=SERIF, color="#E8CF9A")
