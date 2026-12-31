@@ -1,4 +1,4 @@
-"""Bank `fight`: guns, their moving parts, what bullets do, thrown things and blows.
+"""Bank `fight`: guns, what bullets do, thrown things and blows, care of wounds, gear, and being hurt.
 
 Run: python art/audio/gen_fight.py
 
@@ -7,8 +7,8 @@ the action of the gun, and the place it goes off in. Nothing is recorded.
 """
 from multiprocessing import Pool
 import numpy as np
-from gen_world import air, burst, grit, metal, mix, motor, norm, thud
-from tl_audio import SR, Bank, band, noise, reverb, rng, soft, t
+from gen_world import air, burst, grit, metal, mix, motor, norm, rattle, rustle, thud
+from tl_audio import SR, Bank, band, env, noise, reverb, rng, soft, t
 
 B = Bank("fight")
 
@@ -132,13 +132,129 @@ def pulse(name):
     return tail(mix((crack(name), 0, 0.5), (norm(motor(name, 0.7, 62, 10, 0.02, 0.3, [(0, 1.6), (0.7, 0.5)]) * np.exp(-t(0.7) / 0.2)), 0, 1)), name, 0.8, 0.3)
 
 
+
+# ---------------------------------------------------------------- hands, bodies and gear
+
+
+def wrap(name):
+    """A turn of gauze: off the roll, round, and drawn snug."""
+    r = rng("wrap" + name)
+    d = r.uniform(0.38, 0.5)
+    return norm(mix((air(name, [(0, 0), (d * 0.35, 1), (d * 0.6, 0.3), (d, 0)], 500, 4200, 0.7), 0, 0.5), (rustle(name, d, 5), 0.02, 0.8)))
+
+
+def tie(name):
+    """Tape torn off and pressed down."""
+    return norm(mix((grit(name, [(0, 0.3), (0.16, 1), (0.2, 0)], 900, 1500, 7000, 0.001), 0, 0.8), (burst(name, 0.02, 150, 1500, 0.004, -3), 0.42, 0.7), (rustle(name, 0.25, 3), 0.4, 0.4)))
+
+
+def rub(name):
+    """A palm over suit cloth, there and back."""
+    return norm(mix((air(name, [(0, 0), (0.1, 1), (0.24, 0)], 220, 1700, 0.6), 0, 1), (air(name + "b", [(0, 0), (0.12, 1), (0.28, 0)], 200, 1400, 0.6), 0.27, 0.7)))
+
+
+def pick(name):
+    """Steel into rock, and what it loosens."""
+    return norm(mix((metal(name, 900, 7000, 7, 0.018, 1.5), 0, 0.55), (thud(name, 92, 0.035, 0.7), 0, 1), (grit(name, [(0, 1), (0.1, 0.5), (0.7, 0)], 160, 500, 5000, 0.003), 0.02, 0.35)))
+
+
+def pan(name):
+    """A spoon along the bottom of a big pan."""
+    return norm(mix((metal(name, 430, 3800, 8, 0.06, 0.6), 0, 0.5), (air(name, [(0, 0), (0.12, 1), (0.4, 0)], 700, 3200, 0.8), 0.02, 0.5), (metal(name + "b", 520, 3600, 7, 0.05, 0.6), 0.36, 0.3)))
+
+
+def heart(name):
+    """From inside: two soft pushes, no click."""
+    beat = lambda n, f, d: band(thud(n, f, d, 0.5), 30, 420, 1)
+    return norm(mix((beat(name, 56, 0.055), 0, 1), (beat(name + "b", 66, 0.04), 0.27, 0.6)))
+
+
+def ringing(name):
+    """Ears after a blast: a thin band that swells and goes."""
+    tt, r = t(5.0), rng(name)
+    x = sum(a * np.sin(2 * np.pi * f * tt + r.uniform(0, 6)) for f, a in ((3350, 0.6), (3410, 1.0), (4720, 0.35)))
+    return norm((x + 0.6 * norm(band(noise(5.0, name), 3000, 3900, 4)) * 2) * env(5.0, [(0, 0), (0.25, 1), (5.0, 0)]) ** 1.8)
+
+
+def waking(name):
+    """One deep breath in through the mouth, and out."""
+    def part(n, d, forms, peak):
+        src, tt = noise(d, n, -1), t(d) / d
+        return sum(g * band(src, f * 0.8, f * 1.25) for f, g in forms) * np.interp(tt, [0, peak, 1], [0, 1, 0]) ** 1.4
+    return norm(mix((part(name + "in", 1.25, ((620, 0.8), (1500, 1.0), (2900, 0.2)), 0.7), 0, 0.8), (part(name + "out", 1.7, ((330, 1.0), (760, 0.8), (1500, 0.3)), 0.2), 1.4, 1)))
+
+
+def buckles(name):
+    """A plate settles on the body and its two buckles close."""
+    r = rng("buckles" + name)
+    return norm(mix((thud(name, 105, 0.03, 0.8), 0, 0.7), (rustle(name, 0.5, 4), 0, 0.5), (click(name + "a", 900, 5200, 0.012, 0.3), r.uniform(0.24, 0.3), 0.6), (click(name + "b", 820, 5000, 0.012, 0.3), r.uniform(0.44, 0.54), 0.5)))
+
+
+def spray(name):
+    """A paint can: the ball, then two passes."""
+    return norm(mix((rattle(name, 5, 0.3, 1500, 6000, 0.01, 1.0), 0, 0.35), (air(name, [(0, 0), (0.03, 1), (0.34, 0.9), (0.4, 0)], 1800, 8000, 0.1), 0.42, 0.5), (air(name + "b", [(0, 0), (0.03, 1), (0.28, 0.9), (0.34, 0)], 1800, 8000, 0.1), 0.92, 0.45)))
+
+
+def pouch(name):
+    return norm(mix((rustle(name, 0.3, 4), 0, 0.8), (click(name, 700, 4000, 0.01, 0.5), 0.16, 0.45), (burst(name, 0.006, 900, 5000), 0.29, 0.4)))
+
+
+def handled(name, out):
+    """A gun taken from its sling or holster, or put back: strap, grip, and the weight of it."""
+    grip = (norm(mix((click(name, 420, 3800, 0.02, 0.7), 0, 1), (click(name + "b", 800, 5000, 0.008), 0.05, 0.4))), 0.2 if out else 0.3, 0.7)
+    return norm(mix((rustle(name, 0.4, 4), 0 if out else 0.06, 0.6), (air(name, [(0, 0), (0.1, 1), (0.26, 0)], 300, 2200, 0.5), 0, 0.3), grip))
+
+
+def hull(name):
+    """A bullet on plate metal: the whole panel speaks for a moment."""
+    return norm(mix((burst(name, 0.004, 1200, 11000, 0.0001), 0, 0.8), (metal(name, 260, 5600, 13, 0.09, 1.4, 0.6), 0, 0.8), (thud(name, 130, 0.02), 0, 0.5)))
+
+
+def dirt(name):
+    return norm(mix((thud(name, 88, 0.026, 0.9), 0, 1), (grit(name, [(0, 1), (0.08, 0.5), (0.4, 0)], 700, 500, 4500, 0.002), 0.004, 0.5)))
+
+
+def bounce(name):
+    """A small heavy canister on a hard floor."""
+    return norm(mix((metal(name, 780, 5600, 7, 0.022, 1.2), 0, 0.7), (thud(name, 170, 0.014), 0, 0.7)))
+
+
+def stuck(name):
+    return norm(mix((burst(name, 0.012, 180, 1900, 0.001, -3), 0, 1), (click(name, 900, 4800, 0.008), 0.012, 0.35)))
+
+
+def foam(name):
+    """Swells and creaks as it sets. A thick sound, not a spray can."""
+    return norm(mix((air(name, [(0, 0), (0.06, 1), (0.7, 0.7), (1.7, 0)], 250, 2300, 0.8), 0, 1), (grit(name, [(0, 0.2), (0.5, 1), (2.1, 0)], 180, 500, 3200, 0.003), 0, 0.5)))
+
+
+def hail(name):
+    """The hailer on a marshal's belt: one hard, flat note through a small horn, twice."""
+    tt = t(0.16)
+    x = sum(np.sin(2 * np.pi * 610 * k * tt) / k for k in (1, 2, 3, 5)) * env(0.16, [(0, 0), (0.008, 1), (0.13, 0.9), (0.16, 0)])
+    x = band(soft(norm(x), 1.6), 450, 3400)
+    return norm(reverb(mix((x, 0, 1), (x, 0.24, 1)), 0.5, name, 2400, 0.18)[:, 0])
+
+
+def notice(name):
+    """The wrist device with bad news: two low buzzes against the bone."""
+    tt = t(0.2)
+    x = band(np.tanh(2 * np.sin(2 * np.pi * 172 * tt)) * env(0.2, [(0, 0), (0.02, 1), (0.16, 0.9), (0.2, 0)]), 120, 1600)
+    return norm(mix((x, 0, 1), (x, 0.32, 1), (np.zeros(int(0.05 * SR)), 0.52, 0)))
+
+
+def felt(name, f, dec):
+    """Through the gloves and bones, with no air to carry the rest. The Foot bus dulls it further."""
+    return norm(band(mix((thud(name, f, dec, 0.5), 0, 1), (metal(name, f * 1.7, 700, 4, dec, 0.4), 0, 0.4)), 40, 900))
+
+
 for kind, how in SHOTS.items():
-    add("gun/" + kind, 4, (shot, *how), bus="World", radius=14)
-add("gun/launcher", 3, (shot, 66, 0.055, 2600, 0.0, 0.22, 0.6, 0.2), bus="World", radius=12)
-add("gun/beam", 4, (beam,), bus="World", radius=8, gain=-3)
-add("gun/rail", 3, (rail,), bus="World", radius=14)
+    add("gun/" + kind, 4, (shot, *how), bus="World", radius=7, gain=-7)
+add("gun/launcher", 3, (shot, 66, 0.055, 2600, 0.0, 0.22, 0.6, 0.2), bus="World", radius=6, gain=-7)
+add("gun/beam", 4, (beam,), bus="World", radius=5, gain=-9)
+add("gun/rail", 3, (rail,), bus="World", radius=7, gain=-7)
 add("gun/torch", 3, (hiss, 0.18), bus="World", radius=4, gain=-8)
-add("gun/far", 4, (far,), bus="World", radius=60, gain=-6)
+add("gun/far", 4, (far,), bus="World", radius=30, gain=-11)
 add("gun/empty", 2, (click, 1500, 8000, 0.007), bus="World", radius=2, gain=-8)
 add("gun/hot", 2, (click, 500, 3000, 0.03), bus="World", radius=2, gain=-8)
 add("gun/lever", 2, (click, 1900, 9000, 0.006), bus="World", radius=2, gain=-10)
@@ -151,8 +267,7 @@ add("gun/close", 2, (two, (420, 4000, 0.03), (520, 5200, 0.03), 0.03), bus="Worl
 add("gun/round_in", 3, (slide, 0.07, 1200, 6000), bus="World", radius=2, gain=-7)
 add("hit/body", 4, (flesh,), bus="World", radius=4, gain=-2)
 add("hit/plate", 4, (plate,), bus="World", radius=5, gain=-1)
-add("hit/wall", 5, (wall,), bus="World", radius=5, gain=-5)
-add("hit/fall", 2, (flesh,), bus="World", radius=4, gain=-1)
+add("hit/wall", 5, (wall,), bus="World", radius=4, gain=-8)
 add("melee/swing", 3, (swing,), bus="World", radius=2, gain=-9)
 add("melee/throw", 2, (swing,), bus="World", radius=2, gain=-10)
 add("melee/flare", 1, (shot, 120, 0.05, 2400, 0.0, 0.05, 0.9, 0.3), bus="World", radius=12, gain=-3)
@@ -160,6 +275,28 @@ add("blast/frag", 3, (boom,), bus="World", radius=30)
 add("blast/flash", 2, (boom, 70, 0.07, 0.1), bus="World", radius=25)
 add("blast/pulse", 1, (pulse,), bus="World", radius=15)
 add("blast/smoke", 1, (hiss, 2.6), bus="World", radius=5)
+add("hit/metal", 4, (hull,), bus="World", radius=5, peak=-2.5, gain=-8)
+add("hit/dirt", 4, (dirt,), bus="World", radius=4, peak=-2.5, gain=-5)
+add("throw/bounce", 4, (bounce,), bus="World", radius=3, peak=-2.5, gain=-8)
+add("throw/stick", 2, (stuck,), bus="World", radius=3, peak=-2.5, gain=-8)
+add("blast/foam", 1, (foam,), bus="World", radius=4, peak=-2.5, gain=-5)
+add("care/wrap", 4, (wrap,), bus="Foot", radius=2, peak=-2.5, gain=-13)
+add("care/tie", 2, (tie,), bus="Foot", radius=2, peak=-2.5, gain=-13)
+add("care/rub", 3, (rub,), bus="Foot", radius=2, peak=-2.5, gain=-13)
+add("mine/pick", 4, (pick,), bus="World", radius=5, peak=-2.5, gain=-9)
+add("mine/pan", 3, (pan,), bus="World", radius=2, peak=-2.5, gain=-13)
+add("body/heart", 2, (heart,), bus="Foot", radius=0, peak=-2.5, gain=-9)
+add("body/ring", 1, (ringing,), bus="UI", radius=0, peak=-2.5, gain=-32)
+add("body/wake", 1, (waking,), bus="Foot", radius=0, peak=-2.5, gain=-14)
+add("gear/plate", 3, (buckles,), bus="Foot", radius=2, peak=-2.5, gain=-11)
+add("gear/paint", 2, (spray,), bus="Foot", radius=2, peak=-2.5, gain=-17)
+add("gear/pouch", 3, (pouch,), bus="Foot", radius=2, peak=-2.5, gain=-13)
+add("gear/draw", 3, (handled, True), bus="Foot", radius=2, peak=-2.5, gain=-11)
+add("gear/sling", 3, (handled, False), bus="Foot", radius=2, peak=-2.5, gain=-12)
+add("law/hail", 1, (hail,), bus="World", radius=8, peak=-2.5, gain=-9)
+add("law/notice", 1, (notice,), bus="UI", radius=0, peak=-2.5, gain=-17)
+add("felt/shot", 3, (felt, 110, 0.05), bus="Foot", radius=2, peak=-2.5, gain=-5)
+add("felt/touch", 3, (felt, 190, 0.02), bus="Foot", radius=2, peak=-2.5, gain=-12)
 
 
 if __name__ == "__main__":

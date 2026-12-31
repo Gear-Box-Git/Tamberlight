@@ -221,9 +221,12 @@ func step(input: Dictionary, dt: float) -> void:
 		if e[0] == "Shot":
 			shots += 1
 			_push += e[1] * lerpf(0.8, 0.55, _now["aimed"])
+			_land()
 			_sound("gun/" + {"beam": "beam", "rail": "rail"}.get(about["energy"], VOICES.get(about["kind"], "rifle")))
 		elif MOMENTS.has(e[0]):
 			_sound(MOMENTS[e[0]])
+		elif e[0] == "ReloadStarted":
+			_sound("gear/pouch")
 		model.show_event(e[0], int(e[1]), about["gap"])
 	if _now["shots"].size() > 0:
 		_show()
@@ -282,6 +285,11 @@ func _show() -> void:
 	_facts.add_child(UiKit.fact("Harm of one hit here", "%.0f" % gun.harm_at(metres)))
 
 
-func _sound(id: String) -> void:
+func _sound(id: String, db := 0.0) -> void:
 	if AudioDirector.current != null and SoundBank.shared().has(id):
-		AudioDirector.current.play(id)
+		AudioDirector.current.play(id, db + FightSound.OWN)
+
+
+## The shot meets the bank behind the paper, and the sound of that has to come back.
+func _land() -> void:
+	get_tree().create_timer(metres / 220.0).timeout.connect(_sound.bind("hit/dirt", -4.0 - linear_to_db(metres / 10.0)))

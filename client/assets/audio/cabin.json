@@ -1,0 +1,166 @@
+{
+ "cabin/breech": {
+  "bus": "Ship",
+  "files": [
+   "cabin/breech.ogg"
+  ],
+  "gain": -4,
+  "loop": false,
+  "radius": 6,
+  "seconds": 2.451
+ },
+ "cabin/crank": {
+  "bus": "World",
+  "files": [
+   "cabin/crank.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 3,
+  "seconds": 13.0
+ },
+ "cabin/drawer_open": {
+  "bus": "World",
+  "files": [
+   "cabin/drawer_open.1.ogg",
+   "cabin/drawer_open.2.ogg"
+  ],
+  "gain": -5,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.623
+ },
+ "cabin/drawer_shut": {
+  "bus": "World",
+  "files": [
+   "cabin/drawer_shut.1.ogg",
+   "cabin/drawer_shut.2.ogg"
+  ],
+  "gain": -5,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.671
+ },
+ "cabin/extinguish": {
+  "bus": "World",
+  "files": [
+   "cabin/extinguish.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 3,
+  "seconds": 9.0
+ },
+ "cabin/fire": {
+  "bus": "World",
+  "files": [
+   "cabin/fire.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 4,
+  "seconds": 18.0
+ },
+ "cabin/fuse_in": {
+  "bus": "World",
+  "files": [
+   "cabin/fuse_in.ogg"
+  ],
+  "gain": -3,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.366
+ },
+ "cabin/fuse_out": {
+  "bus": "World",
+  "files": [
+   "cabin/fuse_out.ogg"
+  ],
+  "gain": -3,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.212
+ },
+ "cabin/leak": {
+  "bus": "World",
+  "files": [
+   "cabin/leak.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 4,
+  "seconds": 14.0
+ },
+ "cabin/lock": {
+  "bus": "UI",
+  "files": [
+   "cabin/lock.ogg"
+  ],
+  "gain": -4,
+  "loop": false,
+  "radius": 0,
+  "seconds": 0.236
+ },
+ "cabin/relay": {
+  "bus": "Ship",
+  "files": [
+   "cabin/relay.1.ogg",
+   "cabin/relay.2.ogg",
+   "cabin/relay.3.ogg"
+  ],
+  "gain": -5,
+  "loop": false,
+  "radius": 3,
+  "seconds": 0.265
+ },
+ "cabin/runaway": {
+  "bus": "Ship",
+  "files": [
+   "cabin/runaway.ogg"
+  ],
+  "gain": -3,
+  "loop": true,
+  "radius": 8,
+  "seconds": 16.0
+ },
+ "cabin/shield_down": {
+  "bus": "Ship",
+  "files": [
+   "cabin/shield_down.ogg"
+  ],
+  "gain": -5,
+  "loop": false,
+  "radius": 5,
+  "seconds": 2.411
+ },
+ "cabin/shield_up": {
+  "bus": "Ship",
+  "files": [
+   "cabin/shield_up.ogg"
+  ],
+  "gain": -6,
+  "loop": false,
+  "radius": 5,
+  "seconds": 2.46
+ },
+ "cabin/turret": {
+  "bus": "Ship",
+  "files": [
+   "cabin/turret.ogg"
+  ],
+  "gain": -4,
+  "loop": true,
+  "radius": 6,
+  "seconds": 10.0
+ },
+ "cabin/turret_lock": {
+  "bus": "Ship",
+  "files": [
+   "cabin/turret_lock.ogg"
+  ],
+  "gain": -5,
+  "loop": false,
+  "radius": 5,
+  "seconds": 0.921
+ }
+}

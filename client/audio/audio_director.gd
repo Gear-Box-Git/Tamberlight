@@ -92,7 +92,7 @@ func _ready() -> void:
 	_speaker.finished.connect(_next_speech)
 	_music = _new_player("Music")
 	stage = get_parent().get("entities") if get_parent() else null
-	for part: SoundPart in [PersonSound.new(), PlaceSound.new(), DoorSound.new(), CargoSound.new(), ShipKnocks.new(), WeatherSound.new(), WickSound.new()]:
+	for part: SoundPart in [PersonSound.new(), PlaceSound.new(), DoorSound.new(), CargoSound.new(), ShipKnocks.new(), WeatherSound.new(), WickSound.new(), FightSound.new(), CabinSound.new(), StorySound.new()]:
 		part.director = self
 		add_child(part)
 		parts.append(part)
