@@ -9,7 +9,8 @@ use tl_gear::{
     catalogue::Feed,
     locker::{change_into, change_out_of},
 };
-use tl_ledger::Holder;
+use tl_jobs::locker;
+use tl_ledger::{Holder, SCRAP};
 
 const MOST_DRESSINGS: u32 = 10;
 const MOST_SUPPLIES: u32 = 6;
@@ -32,7 +33,7 @@ impl Fight {
             r.left = Some(stock.unwrap_or(&Stock::default()).left(&r.id, r.price, h.now));
         }
         // What players made comes last: the others go by their place in the list.
-        let stored = self.fighters[&who].kit.stored.iter().chain(&self.in_locker(h, who)).map(stored_card).collect();
+        let stored = self.fighters[&who].kit.stored.iter().chain(&self.in_locker(h, who)).map(stored_card).chain(self.unused(h, who).into_iter().map(|u| u.1)).collect();
         self.me(who, FightEvent::Shelf { rows, stored });
         Ok(())
     }
@@ -122,21 +123,8 @@ impl Fight {
                     Err(_) => put_by(&mut kit, Stored::Piece(piece))?,
                 }
             }
-            "blade" => {
-                if kit.blade.as_deref() == Some(id) {
-                    return Err(Refusal::Busy);
-                }
-                if let Some(old) = kit.blade.replace(id.into()) {
-                    put_by(&mut kit, Stored::Blade(old))?;
-                }
-            }
-            "thrown" => {
-                let n = kit.thrown.entry(id.into()).or_default();
-                *n += count;
-                if *n > MOST_THROWN {
-                    return Err(Refusal::NoSpace);
-                }
-            }
+            "blade" => wear_blade(&mut kit, id)?,
+            "thrown" => pocket(&mut kit, id, count)?,
             "care" => {
                 let (have, most) = if id == "supplies" { (&mut kit.supplies, MOST_SUPPLIES) } else { (&mut kit.dressings, MOST_DRESSINGS) };
                 *have += count;
@@ -232,11 +220,16 @@ impl Fight {
     pub(super) fn fit_part(&mut self, h: &mut Here, who: AccountId, tx: TxId, i: usize, part: &str) -> Result<(), Refusal> {
         self.at_a_shelf(h, who)?;
         let mut kit = self.fighters[&who].kit.clone();
-        let have = kit.stored.iter().position(|s| *s == Stored::Part(part.into())).ok_or(Refusal::Gone)?;
-        kit.stored.remove(have);
+        let mut used_up = Vec::new();
+        if let Some(have) = kit.stored.iter().position(|s| *s == Stored::Part(part.into())) {
+            kit.stored.remove(have);
+        } else {
+            let made = self.unused(h, who).into_iter().find(|(_, c)| c.id == part).ok_or(Refusal::Gone)?;
+            used_up.extend(Entry::item(locker(who), Holder::wallet(SCRAP), made.0));
+        }
         let old = kit.guns.get_mut(i).ok_or(Refusal::Gone)?.fit_part(&self.cat, part).map_err(|_| Refusal::NotAllowed)?;
         kit.stored.extend(old.map(Stored::Part));
-        self.rebuilt(h, who, tx, kit)
+        self.rebuilt(h, who, tx, kit, used_up)
     }
 
     pub(super) fn remove_part(&mut self, h: &mut Here, who: AccountId, tx: TxId, i: usize, part: &str) -> Result<(), Refusal> {
@@ -250,13 +243,13 @@ impl Fight {
         }
         let off = g.remove_part(&self.cat, slot).ok_or(Refusal::Gone)?;
         put_by(&mut kit, Stored::Part(off))?;
-        self.rebuilt(h, who, tx, kit)
+        self.rebuilt(h, who, tx, kit, Vec::new())
     }
 
     /// A gun that has just been worked on is on the bench, not in the hand.
-    fn rebuilt(&mut self, h: &mut Here, who: AccountId, tx: TxId, kit: Kit) -> Result<(), Refusal> {
+    fn rebuilt(&mut self, h: &mut Here, who: AccountId, tx: TxId, kit: Kit, used_up: Vec<Entry>) -> Result<(), Refusal> {
         self.fighters.get_mut(&who).expect("at a shelf").draw(&self.cat, None);
-        self.change(h, who, tx, kit, Vec::new(), Vec::new())
+        self.change(h, who, tx, kit, used_up, Vec::new())
     }
 
     pub(super) fn take_off(&mut self, h: &mut Here, who: AccountId, tx: TxId, slot: &str) -> Result<(), Refusal> {
@@ -294,7 +287,7 @@ fn runs_out(kind: &str) -> bool {
 }
 
 /// Something a player made goes back to their workshop locker instead, which [`Fight::change`] sees to.
-fn put_by(kit: &mut Kit, what: Stored) -> Result<(), Refusal> {
+pub(super) fn put_by(kit: &mut Kit, what: Stored) -> Result<(), Refusal> {
     if what.made().is_some() {
         return Ok(());
     }
@@ -303,6 +296,20 @@ fn put_by(kit: &mut Kit, what: Stored) -> Result<(), Refusal> {
     }
     kit.stored.push(what);
     Ok(())
+}
+
+/// The blade they had is stored.
+pub(super) fn wear_blade(kit: &mut Kit, id: &str) -> Result<(), Refusal> {
+    if kit.blade.as_deref() == Some(id) {
+        return Err(Refusal::Busy);
+    }
+    kit.blade.replace(id.into()).map_or(Ok(()), |old| put_by(kit, Stored::Blade(old)))
+}
+
+pub(super) fn pocket(kit: &mut Kit, id: &str, count: u32) -> Result<(), Refusal> {
+    let n = kit.thrown.entry(id.into()).or_default();
+    *n += count;
+    if *n > MOST_THROWN { Err(Refusal::NoSpace) } else { Ok(()) }
 }
 
 pub(super) fn put_all_by(kit: &mut Kit, off: Vec<Piece>) -> Result<(), Refusal> {

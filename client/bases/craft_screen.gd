@@ -9,7 +9,13 @@ extends UiScreen
 
 signal asked(request: Dictionary)
 
-const GROUPS: Array[String] = ["Guns", "Gun parts", "Blades", "Grenades", "Tools", "Suits", "Armour", "Ship parts", "Materials"]
+const REACH := "Within reach"
+const GROUPS: Array[String] = [REACH, "Guns", "Gun parts", "Blades", "Grenades", "Tools", "Suits", "Armour", "Ship parts", "Materials"]
+## Where a finished thing goes to be used, by its group.
+const USES := {
+	"Guns": "It goes on your gun rack.", "Gun parts": "Fit it to a gun at any gun rack.", "Blades": "Take it from any gun rack.", "Grenades": "Take it from any gun rack.",
+	"Suits": "Put it on at any suit locker.", "Armour": "Put it on at any suit locker.", "Tools": "Sell it to other players, or take it apart.", "Ship parts": "Sell it to other players, or take it apart.",
+}
 const NEEDS_LINE := "Better material makes a better thing. It never adds damage."
 
 var craft: Dictionary = {}:
@@ -17,11 +23,12 @@ var craft: Dictionary = {}:
 		craft = v
 		if is_node_ready():
 			refresh()
-var group := "Guns"
+var group := REACH
 var only_known := false
 var only_now := false
 var chosen := ""
 var desk: MakeDesk
+var supply: MakeSupply
 var answer := ""  ## Why the last request failed.
 
 var _sub: Label
@@ -31,6 +38,7 @@ var _rows: VBoxContainer
 var _detail: VBoxContainer
 var _queue: VBoxContainer
 var _do: Button
+var _get: Button ## Gets what is missing.
 
 
 func build() -> void:
@@ -66,19 +74,34 @@ func build() -> void:
 	_do = UiKit.button("", _press)
 	_do.set_meta("key", "do")
 	right.add_child(_do)
+	_get = UiKit.button("", func() -> void:
+		answer = ""
+		supply.fetch(_spec(chosen).takes))
+	_get.set_meta("key", "get")
+	_get.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	right.add_child(_get)
 	right.add_child(_queue)
 	hint("", "Choose", "Enter")
 	hint("menu", "Back")
 	hints.add_child(UiKit.space())
 	hints.add_child(UiKit.label(NEEDS_LINE))
 	if link != null:
-		desk = MakeDesk.join(self, ["Bench"], func() -> void: craft = Making.craft(state))
+		desk = MakeDesk.join(self, ["Bench"], func() -> void:
+			# Drawn again only for something new, or a key held down just then would do nothing.
+			var now := Making.craft(state)
+			if now != craft:
+				craft = now)
 		desk.answered.connect(func(why: String) -> void:
 			answer = why
 			refresh())
 		asked.connect(func(r: Dictionary) -> void:
 			answer = ""
 			desk.ask(Making.ask_for(r, 0)))
+		supply = MakeSupply.join(self, desk)
+		supply.changed.connect(refresh)
+		supply.failed.connect(func(why: String) -> void:
+			answer = why
+			refresh())
 	refresh()
 
 
@@ -91,7 +114,10 @@ func listed() -> Array[String]:
 	var from: Dictionary = BaseBook.all().processes if group == "Materials" else BaseBook.all().designs
 	var out: Array[String] = []
 	for key: String in from:
-		if group != "Materials" and from[key].group != group:
+		if group == REACH:
+			if not within_reach(key):
+				continue
+		elif group != "Materials" and from[key].group != group:
 			continue
 		if only_known and _known(key) < 100.0:
 			continue
@@ -102,8 +128,19 @@ func listed() -> Array[String]:
 		var x: bool = _known(a) >= 100.0
 		if x != (_known(b) >= 100.0):
 			return x
-		return [from[a].get("maker") if from[a].get("maker") else "", from[a].name, a] < [from[b].get("maker") if from[b].get("maker") else "", from[b].name, b])
+		return [from[a].get("price", 0), from[a].name, a] < [from[b].get("price", 0), from[b].name, b])
 	return out
+
+
+## The plans you have, and those you could buy and use with the money you have. Ship parts and tools are left out
+## until you have the plan, because a first thing should be one to use.
+func within_reach(key: String) -> bool:
+	var s := _spec(key)
+	return _known(key) >= 100.0 or (_trust(s) >= s.trust and s.plan_price + s.licence <= craft.get("money", 0) and s.group not in ["Ship parts", "Tools"])
+
+
+func _trust(s: Dictionary) -> int:
+	return craft.get("trust", {}).get(s.maker, 0) if s.get("maker") else 5
 
 
 func _spec(key: String) -> Dictionary:
@@ -150,10 +187,21 @@ func refresh() -> void:
 	_fill_rows(list)
 	_fill_detail()
 	_fill_queue()
+	# The next thing to press takes the place of one that is done.
+	if held == "do" and _do.disabled and _get.visible and not _get.disabled:
+		held = "get"
+	elif held == "get" and (_get.disabled or not _get.visible) and not _do.disabled:
+		held = "do"
 	for n: Node in find_children("*", "Button", true, false):
 		if held != "" and str(n.get_meta("key", "")) == held:
 			(n as Button).grab_focus()
-			break
+			return
+	if held != "":
+		# It is gone, such as a thing that was picked up.
+		if _do.visible and not _do.disabled:
+			_do.grab_focus()
+		else:
+			first_focus()
 
 
 func _fill_groups() -> void:
@@ -182,7 +230,7 @@ func _fill_groups() -> void:
 func _fill_rows(list: Array[String]) -> void:
 	UiKit.clear(_rows)
 	if list.is_empty():
-		_rows.add_child(UiKit.wrapped("Nothing here matches. Take things apart to learn how they are made, or buy a plan from a maker who trusts you.", "Quiet"))
+		_rows.add_child(UiKit.wrapped("Nothing yet. A job or two will pay for a first plan." if group == REACH else "Nothing here matches. Take things apart to learn how they are made, or buy a plan from a maker who trusts you.", "Quiet"))
 	for key in list:
 		var s := _spec(key)
 		var h := UiKit.hbox(0)
@@ -195,7 +243,7 @@ func _fill_rows(list: Array[String]) -> void:
 			words.add_child(UiKit.wrapped(line, "Quiet"))
 		h.add_child(words)
 		var known := _known(key)
-		var at := UiKit.label("Ready to make" if why == "" else ("Plan %d%% learned" % known if known > 0.0 and known < 100.0 else "No plan" if known <= 0.0 else "Not yet"), "Body", "good" if why == "" else "quiet")
+		var at := UiKit.label("Ready to make" if why == "" else _plan_words(s, known), "Body", "good" if why == "" else "quiet")
 		at.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		h.add_child(at)
 		var b := UiFillButton.make(h, func() -> void:
@@ -208,6 +256,15 @@ func _fill_rows(list: Array[String]) -> void:
 		if known < 100.0:
 			words.modulate.a = 0.7
 		_rows.add_child(b)
+
+
+## Where the player stands with a plan, for the list.
+func _plan_words(s: Dictionary, known: float) -> String:
+	if known >= 100.0:
+		return "Needs goods"
+	if known > 0.0:
+		return "Plan %d%% learned" % known
+	return "Plan at trust %d" % s.trust if _trust(s) < s.trust else "Plan, %s credits" % UiWords.number(s.plan_price)
 
 
 func _choose(key: String) -> void:
@@ -223,6 +280,7 @@ func _choose(key: String) -> void:
 func _fill_detail() -> void:
 	UiKit.clear(_detail)
 	_do.visible = chosen != ""
+	_get.hide()
 	if chosen == "":
 		return
 	var s := _spec(chosen)
@@ -244,15 +302,31 @@ func _fill_detail() -> void:
 		var kg: float = have.get("kg", 0)
 		var words := "%s, %s" % [BaseBook.kilos(kg), BaseBook.quality_word(have.quality).to_lower()] if kg > 0 else "None"
 		_detail.add_child(UiKit.fact("%s, %s" % [BaseBook.good(t[0]), BaseBook.kilos(t[1])], words, "" if kg >= t[1] else "attention"))
-	if s.get("licence", 0) > 0 and _known(chosen) >= 100.0:
-		_detail.add_child(UiKit.fact("%s's fee" % s.maker if s.get("maker") else "Maker's fee", "%s credits" % UiWords.number(s.licence)))
+	if s.get("licence", 0) > 0:
+		_detail.add_child(UiKit.fact("%s's fee" % s.maker if s.get("maker") else "Fee each time", "%s credits" % UiWords.number(s.licence)))
 	if not _is_process(chosen):
 		_changes(s, BaseBook.mix(s.takes, stock))
+		_detail.add_child(UiKit.wrapped(USES[s.group]))
 	_foot(s)
 
 
-## Bars against the shop's own, which is the white mark.
+func _my_guns() -> Array:
+	return state.fight.get("kit", {}).get("guns", []) if state != null else []
+
+
+## Bars against the shop's own, which is the white mark. Where quality changes nothing, what it does instead.
 func _changes(s: Dictionary, quality: float) -> void:
+	if s.group in ["Gun parts", "Blades", "Grenades"]:
+		var part := GearBook.part(chosen.trim_prefix("part."))
+		if not part.is_empty():
+			_detail.add_child(UiKit.wrapped(part["line"], "Strong"))
+			var fits := _my_guns().filter(func(g: Dictionary) -> bool: return part["id"] in GearBook.parts_for(g["id"]))
+			if not fits.is_empty():
+				_detail.add_child(UiKit.wrapped("It fits your %s." % fits[0]["name"]))
+			elif not _my_guns().is_empty():
+				_detail.add_child(UiKit.wrapped("It does not fit a gun you carry."))
+		_detail.add_child(UiKit.wrapped("As good as the shop's, whoever makes it.", "Quiet"))
+		return
 	var h := UiKit.hbox(10)
 	h.add_child(UiKit.label("What it changes", "Heading"))
 	var q := UiKit.label("White mark is the shop's", "Quiet")
@@ -264,8 +338,6 @@ func _changes(s: Dictionary, quality: float) -> void:
 		return
 	var p := BaseBook.performance(quality)
 	var rows: Array = {"Guns": ["Accuracy", "Reach", "Stays cool", "Stays clean"], "Armour": ["Wears for"], "Suits": ["Wears for"], "Tools": ["Works at"]}.get(s.group, [])
-	if rows.is_empty():
-		_detail.add_child(UiKit.wrapped("Nothing. It works the same whoever makes it.", "Quiet"))
 	for r: String in rows:
 		var line := UiKit.hbox(16)
 		var name := UiKit.label(r)
@@ -291,18 +363,45 @@ func _foot(s: Dictionary) -> void:
 	if _is_process(chosen):
 		_do.text = "Refine one batch"
 	elif _known(chosen) < 100.0:
-		var trust: int = craft.get("trust", {}).get(s.maker, 0) if s.get("maker") else 5
+		var trust := _trust(s)
 		_do.text = "Buy the plan, %s credits" % UiWords.number(s.plan_price)
 		_do.disabled = trust < s.trust or s.plan_price > craft.get("money", 0)
-		why = "Taking one apart teaches you %d%%." % s.teaches
+		why = "The plan is yours for good. Taking one apart also teaches you %d%% of it." % s.teaches
 		if trust < s.trust:
 			why = "%s will sell you the plan at trust %d. You have %d. %s" % [s.maker, s.trust, trust, why]
+	else:
+		_offer_goods(s)
+	if _is_process(chosen):
+		_offer_goods(s)
 	if answer != "":
 		why = answer
 	if why != "":
 		var l := UiKit.wrapped(why)
 		l.add_theme_color_override("font_color", UiStyle.attention())
 		_detail.add_child(l)
+
+
+## A button for the material that is missing: what the player has near, and what the shop here sells.
+func _offer_goods(s: Dictionary) -> void:
+	if supply == null or craft.get("bench", 0) == 0:
+		return
+	if supply.busy:
+		_get.show()
+		_get.disabled = true
+		_get.text = "Fetching what is missing"
+		return
+	var p := supply.plan(s.takes)
+	if p.bring.is_empty() and p.buy.is_empty():
+		return
+	var list := func(what: Array) -> String: return " and ".join([", ".join(what.slice(0, -1)), what[-1]].filter(func(w: String) -> bool: return w != ""))
+	_get.show()
+	_get.disabled = p.cost > craft.get("money", 0)
+	if p.buy.is_empty():
+		_get.text = "Empty your crates near here into the store"
+	else:
+		_get.text = "Buy %s, %s credits" % [list.call(p.buy.map(func(b: Array) -> String: return "%s of %s" % [BaseBook.kilos(b[2]), BaseBook.good(b[0]).to_lower()])), UiWords.number(p.cost)]
+	if not p.lacks.is_empty():
+		_detail.add_child(UiKit.wrapped("Not sold here: %s." % list.call(p.lacks.map(func(g: String) -> String: return BaseBook.good(g).to_lower()))))
 
 
 func _press() -> void:
