@@ -47,8 +47,8 @@ impl<S: Storage> Game<S> {
     pub(super) fn make_way(&mut self, station: usize) -> bool {
         let st = &self.stations[station];
         let mut found = self.ships.iter().filter(|(id, s)| st.pad_under(&self.world, &s.state.pose, self.tick).is_some() && self.left_behind(**id, s));
-        let Some((id, item)) = found.next().map(|(id, s)| (*id, s.item)) else { return false };
-        let pose = self.berth_outside();
+        let Some((id, item, model)) = found.next().map(|(id, s)| (*id, s.item, &s.model)) else { return false };
+        let pose = self.berth_outside(&self.specs[model]);
         for st in &mut self.stations {
             st.tower.left(item);
         }
@@ -62,9 +62,13 @@ impl<S: Storage> Game<S> {
     }
 
     /// The first berth outside with nothing near it.
-    pub(super) fn berth_outside(&self) -> Pose {
-        let free = |p: &Pose| !self.ships.values().any(|s| s.state.pose.frame == p.frame && s.state.pose.pos.distance(p.pos) < 40.0);
-        (0..=self.ships.len()).map(|n| self.outside(n)).find(free).unwrap_or_else(|| self.outside(self.ships.len()))
+    pub(super) fn berth_outside(&self, spec: &ShipSpec) -> Pose {
+        let half = |s: &ShipSpec| s.size.max_element() * 0.5;
+        let near = |s: &Ship, p: &Pose| s.state.pose.frame == p.frame && s.state.pose.pos.distance(p.pos) < (half(&self.specs[&s.model]) + half(spec)).max(40.0);
+        let free = |p: &Pose| !self.ships.values().any(|s| near(s, p));
+        // The largest ship keeps some thirty of these from others.
+        let last = (self.ships.len() + 1) * 64;
+        (0..=last).map(|n| self.outside(n)).find(free).unwrap_or_else(|| self.outside(last))
     }
 
     /// Puts the ships of someone who comes back on pads again, where they were or else at home.

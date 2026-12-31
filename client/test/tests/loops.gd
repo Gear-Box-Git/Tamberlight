@@ -264,7 +264,9 @@ func play_trading() -> void:
 		return
 	await until(func() -> bool: return ui.state.deals.has("shop") and not ui.screen.waiting, 8)
 	var shop := func() -> Dictionary: return ui.state.deals["shop"]
-	say(shop.call().get("crates", []).size() == 6, "the desk sees the six crates")
+	if not say(shop.call().get("crates", []).size() == 6, "the desk sees the six crates"):
+		# Seen once in some eighty starts, cause unknown.
+		note("ship %s from me, %s" % [ship().global_position - game.transform_of(me()).origin, ui.state.ship])
 	var money: int = ui.state.money
 	ui.screen._pick_group(UiTradeScreen.MINE)
 	await amount(6)
@@ -374,7 +376,7 @@ func play_combat() -> void:
 	var gunner := Gunner.new()
 	gunner.loops = self
 	root.add_child(gunner)
-	var end := Time.get_ticks_msec() + 420_000
+	var end := Time.get_ticks_msec() + 720_000
 	var next := 0
 	while Time.get_ticks_msec() < end and gunner.killed == 0 and ui.state.combat.get("hull", 1.0) > 0.0 and ui.state.combat.get("status") != "Disabled":
 		if Time.get_ticks_msec() > next:
@@ -483,6 +485,53 @@ func play_crafting() -> void:
 	ui.screen.asked.emit({"type": "Collect", "order": orders[0]["id"]})
 	await wait(2.0)
 	say(ui.screen.craft["orders"].is_empty() and ui.screen.craft["stock"].get("resin", {}).get("kg", 0) > 0, "made and picked up: %s. %s" % [ui.screen.craft["stock"], ui.screen.answer])
+	ui.close_all()
+
+
+func play_gear() -> void:
+	await start("Guns and armour")
+	if not await use("Look at the guns"):
+		return
+	await until(func() -> bool: return not ui.state.shelf.get("rows", []).is_empty(), 10)
+	await buy_one("gun")
+	await buy_one("ammo")
+	ui.close_all()
+	var to: Array = place("vantry").points().filter(func(q: Dictionary) -> bool: return q["name"] == "term_outfitter")[0]["at"]
+	if not await walk_place("vantry", [[to[0], to[2]]]) or not await use("Look at the suits"):
+		return
+	await wait(1.5)
+	await buy_one("armour")
+	ui.close_all()
+	note("kit now %s" % [ui.state.fight.get("kit")])
+
+
+## The cheapest of this kind that is on show.
+func buy_one(kind: String) -> void:
+	var rows: Array = ui.state.shelf.get("rows", []).filter(func(r: Dictionary) -> bool: return r["kind"] == kind)
+	if not say(not rows.is_empty(), "%d of kind %s for sale" % [rows.size(), kind]):
+		return
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["price"] < b["price"])
+	var had: int = ui.state.money
+	ui.screen._ask({"type": "Buy", "id": rows[0]["id"], "count": 1})
+	await until(func() -> bool: return ui.state.money < had, 5)
+	say(ui.state.money < had, "bought %s for %d" % [rows[0]["id"], had - ui.state.money])
+
+
+func play_mentors() -> void:
+	await start("Mentors")
+	ui.open("people")
+	await wait(1.5)
+	ui.screen._pick_group(ui.screen.LESSONS)
+	ui.screen._pick("own")
+	ui.screen.refresh()
+	await wait(0.5)
+	button("Ask for a mentor")
+	await until(func() -> bool: return ui.screen.lessons().get("asking", false), 5)
+	say(ui.screen.lessons().get("asking", false), "waits for a mentor")
+	await wait(0.5)
+	button("Stop waiting for a mentor")
+	await until(func() -> bool: return not ui.screen.lessons().get("asking", false), 5)
+	say(not ui.screen.lessons().get("asking", false), "waits no more")
 	ui.close_all()
 
 

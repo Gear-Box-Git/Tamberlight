@@ -100,6 +100,14 @@ func test_events() -> void:
 	same(said[0]["who"], "Ari", "speaker name")
 	l.game.event.emit({"type": "Paid", "amount": 1200, "balance": 9650})
 	same(l.state.money, 9650, "balance comes from the server")
+	for i in 5:
+		l.game.event.emit({"type": "Paid", "amount": 1, "balance": 9651 + i})
+	l.game.event.emit({"type": "Paid", "amount": -1, "balance": 9654})
+	notes.clear()
+	l._process(1.0)
+	same(notes, ["1,205 credits paid to you", "1 credit taken"], "payments that come together are one notice")
+	l._process(1.0)
+	same(notes.size(), 2, "told once")
 	l.game.event.emit({"Reply": {"seq": 1, "result": {"Err": "TooFar"}}})
 	same(notes[-1], "You are too far away.", "refusal in words")
 	l.game.event.emit({"type": "Speech", "who": "Moss", "text": "Mind the ramp."})
@@ -312,6 +320,7 @@ func test_a_landing_fine_and_a_full_tank_say_so() -> void:
 	l.state.context = "pilot"
 	l.on_event({"type": "Paid", "amount": -250, "balance": 750})
 	l.on_event({"type": "Paid", "amount": -30, "balance": 720})
+	l._tell_sums(1.0) # payments that come together are told of together, a moment later
 	check(said[0].contains("fine for landing without asking"), "the fine is named")
 	same(said[1], "30 credits taken", "other costs as before")
 	l.state.context = "foot"

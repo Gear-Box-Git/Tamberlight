@@ -68,6 +68,25 @@ Guns are dry and heavy, with the room or the open left to the reverb. No science
 | `body/heart`, `body/wake`, `body/ring` | low on blood; waking; ears after a blast | Foot, UI |
 | `felt/shot`, `felt/touch` | your own shot and touch where there is no air | Foot |
 
+## Bank `engines` (gen_engines.py)
+
+The other six makers, each with the same nine sounds as `dray/`. Ships are pitched by length, a little, so a maker is known by rhythm, tone and roughness and never by pitch.
+
+| folder | maker | voice |
+|---|---|---|
+| `harrow/` | Harrow | big slow strokes and loose iron: a quarry engine, turned over before it takes |
+| `ostrell/` | Ostrell Heavy | four hard burners in step: a dry, even snarl that is there at once |
+| `reef/` | Reefwright | no strokes at all: long soft breaths, one side and then the other. The quietest |
+| `finch/` | Calloway & Finch | a deep even chord with hardly any roar |
+| `volt/` | Halloran Volt | a thin high howl over a dry tearing rush, and little below |
+| `patch/` | Patchwork Union | three engines from three wrecks: one knocks, one cuts out, one whines |
+
+| id | what | bus |
+|---|---|---|
+| `engine/misfire.1-4`, `engine/grind` | damaged engines of any maker: a charge that goes off late; loop: a pump on what is left of its bearings | Ship |
+
+`python art/audio/engine_check.py` mixes the engines of all 22 ships as the game does and lets a simple listener name each one's maker from the other ships alone. It is a stand-in for a person, and does not replace one.
+
 ## Bank `cabin` (gen_cabin.py)
 
 Inside the ship the player is in.

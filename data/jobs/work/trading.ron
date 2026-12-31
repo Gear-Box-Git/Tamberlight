@@ -3,7 +3,7 @@
 {
     "trading_first_water": (
         title: "Water for the noodle pots",
-        summary: "Water costs less at Corrin Ring than in dry Vantry. Buy eight crates, sell them in Oda's lane and keep the difference. Oda adds a bonus.",
+        summary: "Vantry's well water tastes of the canyon, so Oda wants some from Corrin Ring. Buy eight crates there and sell them in her lane. Her bonus is worth more than you lose on the price.",
         work: Trading,
         grade: Beginner,
         ships: ["tern", "wren"],
@@ -19,7 +19,7 @@
             (goal: Leave("corrin"), title: "Leave Corrin Ring", hint: "Check the straps, call the tower and lift off."),
             (goal: Air("oru"), title: "Come down over Oru", hint: "Water is heavy, so start slowing down early."),
             (goal: Land("vantry"), title: "Land at Vantry", hint: "Set her down gently. Full crates split when they are dropped."),
-            (goal: Do(Sell, "drinking_water", 2000), title: "Sell all the water", hint: "The buyers in the noodle lane pay more than the port does."),
+            (goal: Do(Sell, "drinking_water", 2000), title: "Sell all the water", hint: "They pay you less than it cost. Oda's bonus more than makes up for it."),
             (goal: Do(Report, "oda", 1), title: "Tell Oda the pots are safe", hint: "She is behind her counter. She will want you to eat something."),
         ],
     ),

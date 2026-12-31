@@ -88,7 +88,7 @@ pub fn spots(world: &World) -> Vec<Spot> {
     inside(
         find("vantry"),
         VANTRY,
-        &[("arrive_1", "Port"), ("npc_street_1", "Street"), ("term_jobs_vantry", "Job board"), ("npc_clinic", "Clinic"), ("term_port", "Port desk"), ("seam_1", "Mining cutting"), ("term_fuel", "Fuel pump")],
+        &[("arrive_1", "Port"), ("npc_street_1", "Street"), ("term_jobs_vantry", "Job board"), ("npc_clinic", "Clinic"), ("term_gunsmith", "Gunsmith"), ("term_outfitter", "Suits and armour"), ("term_port", "Port desk"), ("seam_1", "Mining cutting"), ("term_fuel", "Fuel pump")],
     );
     for (station, name, group) in [(body::CORRIN, "Hangar", RING), (body::VANTRY, "Pad", VANTRY)] {
         for pad in 0..pads(station).len() as u16 {

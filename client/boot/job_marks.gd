@@ -65,6 +65,7 @@ func _make(look: String, number: int) -> Node3D:
 	floor_node.add_child(rig)
 	var body: String = BODIES[number % BODIES.size()]
 	rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/work_%s.glb" % body, false)
+	PersonFace.wear(rig, body, number)
 	rig.set_ground_probe(func(from: Vector3, delta: Vector3) -> Dictionary:
 		if delta.y >= 0.0 or from.y < 0.0 or from.y + delta.y > 0.0:
 			return {}

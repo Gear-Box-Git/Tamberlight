@@ -8,7 +8,7 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import I3, SANS, SERIF, Mesh, catenary, rx, ry, rz
+from ..kit.mesh import I3, SANS, SERIF, Mesh, catenary, rx, ry, rz, smooth_path
 from ..kit.place import Kit
 from ..kit.seen import keep_seen, outside_shop
 from ..vantry import goods as VG
@@ -266,8 +266,10 @@ def crate_fruit(m, at, rot, rng, kinds, w=0.8, d=0.5, h=0.26, scale=1.0):
 
 
 def jar(m, at, s=1.0, color=1.0):
-    m.lathe("clay", [(0, 0), (0.2 * s, 0), (0.36 * s, 0.22 * s), (0.38 * s, 0.42 * s), (0.26 * s, 0.66 * s), (0.16 * s, 0.72 * s), (0.2 * s, 0.8 * s),
-                     (0.15 * s, 0.8 * s), (0.12 * s, 0.7 * s), (0, 0.69 * s)], at, seg=18, color=color, crease=60)
+    """Big clay jar with a round belly and a rolled rim."""
+    belly = smooth_path([(0.2, 0, 0), (0.33, 0.16, 0), (0.38, 0.38, 0), (0.31, 0.6, 0), (0.17, 0.72, 0)], 3)[:, :2]
+    rim = [(0.18, 0.75), (0.215, 0.77), (0.215, 0.8), (0.19, 0.815), (0.15, 0.8), (0.12, 0.7), (0, 0.69)]
+    m.lathe("clay", np.vstack([[(0, 0)], belly, rim]) * s, at, seg=24, color=color, crease=60)
 
 
 def awning(m, w, depth, at, rot=I3, c1="#A8392B", c2="#DDD2BE", drop=0.55, n=None, rng=None):
@@ -332,7 +334,7 @@ def hang_sign(m, text, w, h, at, rot=I3, mat="blue_grey", ink="#E4D9C2", font=SE
     s *= min(1.0, (w - 0.14) / (hi[0] - lo[0]))
     for f in (90, -90):
         r = ry(f)
-        b.text("paint_white", text, s, np.array([0, -h / 2 - 0.12 - s / 2, z]) + r @ np.array([0, 0, 0.025]), r, 0.014, font, color=ink, track=0.05)
+        b.text("paint_white", text, s, np.array([0, -h / 2 - 0.12 - s / 2, z]) + r @ np.array([0, 0, 0.026]), r, 0.0, font, color=ink, track=0.05)
     return m.merge(b, at, rot)
 
 
@@ -517,10 +519,10 @@ def wall_lamp(m, at, rot=I3):
     """Tin lamp on a curved arm. The light hangs at (0, -0.12, 0.9)."""
     b = Mesh()
     t = np.linspace(0, 1, 9)
-    b.tube("black", np.column_stack([0 * t, 0.35 * np.sin(math.pi * t * 0.8) - 0.2 * t, 0.9 * t]), 0.016, 5)
-    b.lathe("sign_green", [(0.24, -0.1), (0.2, -0.04), (0.06, 0.03), (0.05, 0.1)], at=(0, 0, 0.9), seg=18)
-    b.lathe("white", [(0.23, -0.1), (0.18, -0.045), (0.02, 0.0)], at=(0, 0, 0.9), seg=18)
-    b.sphere("lamp_warm", 0.07, (0, -0.07, 0.9), seg=10, rings=6)
+    b.tube("black", np.column_stack([0 * t, 0.35 * np.sin(math.pi * t * 0.8) - 0.2 * t, 0.9 * t]), 0.016, 6)
+    b.lathe("sign_green", [(0.24, -0.1), (0.2, -0.04), (0.06, 0.03), (0.05, 0.1)], at=(0, 0, 0.9), seg=22)
+    b.lathe("white", [(0.23, -0.1), (0.18, -0.045), (0.02, 0.0)], at=(0, 0, 0.9), seg=22)
+    b.sphere("lamp_warm", 0.07, (0, -0.07, 0.9), seg=12, rings=8)
     b.box("black", (0.12, 0.2, 0.04), (0, 0, 0.02), bevel=0.005)
     return m.merge(b, at, rot)
 
