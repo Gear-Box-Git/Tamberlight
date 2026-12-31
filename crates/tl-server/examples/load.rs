@@ -5,6 +5,7 @@
 //! `game` runs the world alone in this process. `net` starts the real server program and connects
 //! that many real clients to it on this computer, so both share its processors.
 //! `TL_SERVER` names another build of the server to compare with.
+//! `save` times saves to disk, which happen every ten seconds.
 //! Scenes: `battle` is everyone's ship within 5 km, `hall` everyone on foot on one pad at Vantry,
 //! `spread` groups of ten far apart, `join` just as they arrive.
 
@@ -142,6 +143,26 @@ fn alone(scene: &str, players: usize, seconds: f64) {
     println!("  each player: {:.0} things and {:.1} packets a snapshot, {:.0} kbit/s, {:.1} messages/s", seen as f64 / sent, packets as f64 / sent, bytes as f64 / sent * f64::from(SNAPSHOT_HZ) * 8.0 / 1000.0, events as f64 / ticks / players as f64 * 30.0);
 }
 
+/// How long a save holds up the world, on this computer's disk.
+fn saving(scene: &str, players: usize) {
+    let folder = std::env::temp_dir().join(format!("tl-load-{:016x}", rand::random::<u64>()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut game = open(tl_store::SqliteStore::open(folder.join("world.tlsave")).unwrap());
+    let who: Vec<_> = (0..players).map(|i| AccountId(1000 + i as u128)).collect();
+    for a in &who {
+        game.join(*a, "Someone").unwrap();
+    }
+    arrange(&mut game, scene, &who);
+    let saves = (0..30).map(|_| {
+        game.step(|_, t| control(scene, 0, t));
+        let t = Instant::now();
+        game.save();
+        t.elapsed().as_secs_f64() * 1000.0
+    });
+    show("save", saves.collect());
+    let _ = std::fs::remove_dir_all(folder);
+}
+
 fn cpu_seconds(pid: u32) -> f64 {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
     let f: Vec<&str> = stat.rsplit(") ").next().unwrap_or("").split(' ').collect();
@@ -258,6 +279,8 @@ fn main() {
     println!("{mode} {scene} {players}");
     if mode == "net" {
         online(&scene, players, seconds);
+    } else if mode == "save" {
+        saving(&scene, players);
     } else {
         alone(&scene, players, seconds);
     }

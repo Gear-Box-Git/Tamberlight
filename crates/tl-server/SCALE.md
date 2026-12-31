@@ -30,6 +30,8 @@ Scenes are `battle` (everyone's ship within 5 km), `hall` (everyone on foot on o
 
 The clients ran on the same four cores as the server, over a connection inside the computer. So these say the program can keep up. They do not say that a real network card, a home line or 500 people behaving like people can.
 
+Saving 500 ships and players takes 4.4 ms, 6.4 at worst, on this container's disk. It happens every ten seconds.
+
 ## Still to be shown on a real server machine
 
 - 500 clients on other computers, over the internet. At 497 kbit/s each that is about 250 Mbit/s leaving the server.
