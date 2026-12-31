@@ -72,12 +72,15 @@ func _dress(path: String) -> void:
 	all.free()
 
 
-## Kept, because shaders are thrown away with the last thing that wears them.
+## Its materials are kept, because shaders are thrown away with the last material that uses them.
 func _ship(ship: String) -> void:
 	var m := ShipModel.create(ship)
 	if m:
 		_warm.show_all(m)
-		kept.append(m)
+		for part: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+			for i in part.mesh.get_surface_count() if part.mesh else 0:
+				kept.append(part.get_active_material(i))
+		m.free()
 
 
 ## The air and the ground of the moons.
