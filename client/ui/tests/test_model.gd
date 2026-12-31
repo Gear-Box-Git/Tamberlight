@@ -271,7 +271,7 @@ func test_a_lost_job_and_a_refused_course_say_why() -> void:
 	l._on_reply(3, "NotAllowed")
 	same(said.slice(2), [UiWords.COURSE["set_course"]["NotAllowed"], "Not enough lampglass to get there", UiWords.REFUSALS["NotAllowed"]], "each in its own words")
 	said.clear()
-	l._courses = {4: "back"}
+	l._why = {4: UiWords.BACK}
 	l._on_reply(4, "Busy")
 	l.on_event({"type": "Back", "value": {"type": "Wait", "seconds": 10}})
 	l.on_event({"type": "Back", "value": "Stopped"})
@@ -299,7 +299,6 @@ func test_a_landing_fine_and_a_full_tank_say_so() -> void:
 	l._on_reply(9, "NoSpace")
 	same(said[2], "The tank is full already", "at a pump")
 	l.free()
-
 
 func test_refusals_in_the_words_of_the_asker() -> void:
 	var l := _link()

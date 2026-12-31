@@ -393,7 +393,7 @@ func _show(name: String, page: String) -> void:
 			screen.stop.connect(_give_up)
 		"pause":
 			screen.leave_game.connect(_leave)
-			screen.bring_back.connect(func() -> void: link.request({"type": "BringBack"}))
+			screen.bring_back.connect(func() -> void: link.request({"type": "BringBack"}, UiWords.BACK))
 		"map", "wrist":
 			screen.course_chosen.connect(_set_course)
 			if screen.has_signal("crossing_chosen"):

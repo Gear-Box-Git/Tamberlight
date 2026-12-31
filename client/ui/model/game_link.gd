@@ -119,17 +119,15 @@ func _on_state(id: int, now: Dictionary) -> void:
 
 
 func _on_reply(seq: int, refusal: String) -> void:
+	answered.emit(refusal)
 	var why: Dictionary = _why.get(seq, {})
 	_why.erase(seq)
-	answered.emit(refusal)
 	var how: String = _courses.get(seq, "")
 	_courses.erase(seq)
 	if refusal == "":
 		return
 	var words: String = why.get(refusal, UiWords.refusal(refusal))
-	if how == "back":
-		words = UiWords.BACK.get(refusal, words)
-	elif how != "":
+	if how != "":
 		words = "Only the pilot can set a course, from the pilot's seat" if state.context != "pilot" else UiWords.COURSE[how].get(refusal, words)
 	elif refusal == "NoSpace" and state.prompts.any(func(p: Dictionary) -> bool: return str(p.get("text", "")).begins_with("Fill the ship's tank")):
 		words = "The tank is full already"
@@ -338,8 +336,6 @@ func request(action: Dictionary, why := {}) -> void:
 		if action.get("type") == "AbandonJob":
 			_ended_jobs[action["job"]] = true
 		var seq: Variant = game.call("request", action)
-		if action.get("type") == "BringBack" and seq is int and seq >= 0:
-			_courses[seq] = "back"
 		if not why.is_empty():
 			_why[seq] = why
 	else:
