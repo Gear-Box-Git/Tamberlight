@@ -28,10 +28,10 @@ const ALWAYS := {
 	# once hid the end of a landing pad; engine flames hid the engine bells.
 	"glow_hdr_luminance_cap": 3.0,
 	"ssao_radius": 0.8,
-	"ssao_intensity": 7.0,
+	"ssao_intensity": 2.5,
 	"ssao_power": 1.6,
 	"ssao_detail": 1.0,
-	"ssao_light_affect": 0.7,
+	"ssao_light_affect": 0.25,
 	"ssao_ao_channel_affect": 0.0,
 	"ssil_radius": 6.0,
 	"ssil_intensity": 1.1,
@@ -90,6 +90,10 @@ const AIR_COLOR := Color(0.93, 0.95, 0.98)
 ## Eyes open up in a place's rooms, over about a second.
 const EXPOSURE := 0.6
 const ROOM_EXPOSURE := 0.75
+## And outdoors at night, when the Sun is this weak or weaker. Without it nobody can read a sign or see the ground.
+const NIGHT_EXPOSURE := 1.3
+const NIGHT_SUN := 0.05
+const DAY_SUN := 0.8
 
 ## Shaded sides are lit by the sky where there is one. Black space lights nothing, so there a faint warm fill
 ## stands in for Ondra and her rings. Without it half of a station is a black hole.
@@ -226,9 +230,9 @@ func _process(dt: float) -> void:
 	# Where it cannot reach, it lights nothing in the room, so there are no shadows to draw. Skins outside stay lit.
 	_sun.shadow_enabled = sunny
 	_sun.light_cull_mask = ALL_LAYERS if sunny else Place.HULL_LAYER
-	var open := ROOM_EXPOSURE if indoors else EXPOSURE
-	_env.tonemap_exposure = lerpf(open, _env.tonemap_exposure, exp(-dt * 3.0))
 	var sky := air_share(world.surroundings)
+	var open := ROOM_EXPOSURE if indoors else open_eyes(_sun.light_energy if _sun.visible else 0.0, sky)
+	_env.tonemap_exposure = lerpf(open, _env.tonemap_exposure, exp(-dt * 3.0))
 	_env.ambient_light_sky_contribution = sky
 	_env.ambient_light_energy = lerpf(SPACE_AMBIENT, AIR_AMBIENT, sky)
 	_env.sdfgi_enabled = indoors and Quality.level("lighting") == 3
@@ -239,3 +243,8 @@ static func air_share(s: Dictionary) -> float:
 	if not s.has("planet") or s.air_top <= 0.0:
 		return 0.0
 	return 1.0 - smoothstep(s.air_top * 0.4, s.air_top * 0.9, s.altitude)
+
+
+## Exposure outdoors. Down on a moon it rises as the Sun goes. In space it stays, so that a ship's shadow does not flash.
+static func open_eyes(sunlight: float, sky: float) -> float:
+	return lerpf(EXPOSURE, NIGHT_EXPOSURE, (1.0 - smoothstep(NIGHT_SUN, DAY_SUN, sunlight)) * sky)

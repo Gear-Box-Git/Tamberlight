@@ -693,7 +693,7 @@ func _probe(called: String, box: AABB) -> ReflectionProbe:
 	p.box_projection = true
 	p.ambient_mode = ReflectionProbe.AMBIENT_COLOR
 	p.ambient_color = Color(1.0, 0.96, 0.9)
-	p.ambient_color_energy = 0.2
+	p.ambient_color_energy = 0.4
 	p.cull_mask = INSIDE_LAYER
 	p.reflection_mask = INSIDE_LAYER
 	p.max_distance = 20.0
