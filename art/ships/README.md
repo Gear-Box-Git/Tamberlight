@@ -60,3 +60,9 @@ Lower ships need a side or tail ramp.
 - **Hold.** The crate bays are sunk 0.2 m so that two 1.15 m crates stack under the ceiling: 24 crates and a clear aisle.
 - **Lift.** Four clusters of three bells sit in the wing roots behind covers (group `lift`), 7 m ahead of and behind the centre of mass.
 - **Sticks** (`stick_pitch`, `stick_roll`) are centred at 0.5.
+
+## Wren and Gannet notes
+- `wren/dray.py` holds the Dray & Sons parts both share: cab, wings, paint, furniture, cockpit.
+- **Wren.** The cockpit floor is one step up, so the pilot sees over the nose. The boarding stair slides out from under the floor, then tips down.
+- **Gannet.** Built from decks and walls in `gannet/build.py`, not `rooms.py`. The belly stands 4 m off the ground, so the way in is a belly ramp. The bed lift serves decks 1 to 4.
+- `tests/test_dray.py` compares both finished ships with `data/ships`. Run it after changing either side.
