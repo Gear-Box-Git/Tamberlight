@@ -82,7 +82,7 @@ A tick may take 33 ms. Each player is sent about 245 kbit/s of who is where and 
 The 5,000 simulated residents (`residents.rs`) are part of this. Working out where all of them are takes 0.4 ms, once a minute. Players near a town are told who stands there when it changes, and nothing in the snapshots.
 
 - Traffic and the server's own memory hold steady. Memory shown by the program does grow, because the pretend players remember the lists of orders and contracts they are sent.
-- The save grew by about 0.35 MB a minute, some 350 bytes for each transaction, with 500 players who each do something every three seconds. After 30 days (`--history-days`) a transaction gives up its entries for daily totals of each owner, and about 75 bytes of it stay for good: its id, so that nothing is ever paid twice, and a digest of what it moved. Two rows for each item that ever was stay for good too.
+- The save grew by about 0.35 MB a minute, some 350 bytes for each transaction, with 500 players who each do something every three seconds. After 30 days (`--history-days`) a transaction gives up its entries for daily totals of each owner, and about 70 bytes of it stay for good: its id, so that nothing is ever paid twice, and a digest of what it moved. Two rows for each item that ever was stay for good too.
 - `-- 500 4 16` runs the clock through 16 days in four minutes and keeps one of them. Of 14,680 transactions it kept 1,146 entries, where the same run without it had 13,308 entries for 5,727 transactions.
 
 ## Still to be shown on a real server machine

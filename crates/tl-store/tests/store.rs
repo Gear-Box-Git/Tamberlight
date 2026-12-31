@@ -208,7 +208,8 @@ fn a_million_transactions() {
     let someone = AccountId(u128::from_be_bytes(*b"0000000000000007"));
     time("history of a player", &mut || assert_eq!(s.history(someone, 50).unwrap().len(), 50));
     time("100 commits", &mut || (0..100).for_each(|n| assert_eq!(s.commit(&pay(n, 1)).unwrap(), Outcome::Applied)));
-    (s.start_day(1).unwrap(), s.start_day(2).unwrap());
+    s.start_day(1).unwrap();
+    s.start_day(2).unwrap();
     time("roll up 500", &mut || assert_eq!(s.roll_up(2, 500).unwrap(), 500));
     time("roll up the next 500", &mut || assert_eq!(s.roll_up(2, 500).unwrap(), 500));
     time("nothing to roll up", &mut || assert_eq!(s.roll_up(1, 500).unwrap(), 0));
