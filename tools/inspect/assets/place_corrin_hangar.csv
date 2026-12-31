@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/corrin_hangar.glb,428015,4,4,0,0,yes,/mnt/project-files/checks/review/hangar_overview_floors.jpg | /mnt/project-files/checks/review/hangar_overview_things.jpg | /mnt/project-files/checks/review/hangar_wall_duct_and_pipes_end_in_air.jpg | /mnt/project-files/checks/review/hangar_roof_pipes_end_in_air_and_07_behind_column.jpg | /mnt/project-files/checks/review/hangar_pr197.jpg,"plain daylight | PR 197: hall, lift, flat, main door shut","wall duct, wall pipes, roof pipes and conduits stop in the air before the corners",a column hides part of the big 07
+whole place,places/corrin_hangar.glb,425205,4,4,0,0,yes,/mnt/project-files/checks/review/hangar_overview_floors.jpg | /mnt/project-files/checks/review/hangar_overview_things.jpg | /mnt/project-files/checks/review/hangar_wall_duct_and_pipes_end_in_air.jpg | /mnt/project-files/checks/review/hangar_roof_pipes_end_in_air_and_07_behind_column.jpg | /mnt/project-files/checks/review/hangar_pr197.jpg,"plain daylight | PR 197: hall, lift, flat, main door shut","wall duct, wall pipes, roof pipes and conduits stop in the air before the corners",a column hides part of the big 07
 door_flat,places/corrin_hangar.glb,188,0,0,0,0,no,,,,
 door_main_1,places/corrin_hangar.glb,601,0,0,0,0,no,,,,
 door_main_2,places/corrin_hangar.glb,763,0,0,0,0,no,,,,
@@ -7,8 +7,8 @@ door_main_3,places/corrin_hangar.glb,817,0,0,0,0,no,,,,
 door_main_4,places/corrin_hangar.glb,730,0,0,0,0,no,,,,
 door_main_5,places/corrin_hangar.glb,799,0,0,0,0,no,,,,
 dressing,places/corrin_hangar.glb,94076,0,2,0,0,no,,,,
-flat_notes,places/corrin_hangar.glb,1588,0,0,0,0,no,,,,
-flat_room,places/corrin_hangar.glb,29809,0,0,0,0,yes,/mnt/project-files/checks/review/flat07_overview.jpg | /mnt/project-files/checks/review/flat07_pipe_and_beam_end_in_air.jpg | /mnt/project-files/checks/review/flat07_pipe_ends_other_side.jpg | /mnt/project-files/checks/review/flat07_curtain_across_bed.jpg | /mnt/project-files/checks/review/relook_hangar_corners_flat.jpg,plain daylight,ceiling pipe and boxed beam stop short of the walls | curtain hangs across the bed and into the blanket,pipe and beam ends in the flat (seen by shape only)
+flat_notes,places/corrin_hangar.glb,1638,0,0,0,0,no,,,,
+flat_room,places/corrin_hangar.glb,26981,0,0,0,0,yes,/mnt/project-files/checks/review/flat07_overview.jpg | /mnt/project-files/checks/review/flat07_pipe_and_beam_end_in_air.jpg | /mnt/project-files/checks/review/flat07_pipe_ends_other_side.jpg | /mnt/project-files/checks/review/flat07_curtain_across_bed.jpg | /mnt/project-files/checks/review/relook_hangar_corners_flat.jpg,plain daylight,ceiling pipe and boxed beam stop short of the walls | curtain hangs across the bed and into the blanket,pipe and beam ends in the flat (seen by shape only)
 gallery,places/corrin_hangar.glb,432,0,0,0,0,no,,,,
 hull,places/corrin_hangar.glb,99401,0,0,0,0,no,,,,
 hull_bolts,places/corrin_hangar.glb,29984,0,0,0,0,no,,,,
@@ -17,7 +17,7 @@ hull_far2,places/corrin_hangar.glb,30904,0,0,0,0,no,,,,
 hull_far3,places/corrin_hangar.glb,11802,0,0,0,0,no,,,,
 hull_shade,places/corrin_hangar.glb,11802,0,0,0,0,no,,,,
 lift_freight,places/corrin_hangar.glb,5704,0,0,0,0,no,,,,
-lift_shaft,places/corrin_hangar.glb,5258,0,0,0,0,no,,,,
+lift_shaft,places/corrin_hangar.glb,5226,0,0,0,0,no,,,,
 markings,places/corrin_hangar.glb,17401,1,0,0,0,no,,,,
 notices,places/corrin_hangar.glb,3076,0,0,0,0,no,,,,
 roof,places/corrin_hangar.glb,20192,0,0,0,0,no,,,,
