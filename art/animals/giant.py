@@ -122,10 +122,10 @@ def clips(c, trunk, tail):
     for nm, w in (("turn_left", 0.045), ("turn_right", -0.045)):
         add_clip(c, nm, 11.0, walk(11.0, 0.72, 0, w), turn=w, contacts=contacts(c, PH, 0.72), cycle="turn")
 
-    REACH = (0.10, 0.12, 0.10, 0.02, -0.05, -0.05, -0.02)
+    REACH = (0.13, 0.15, 0.12, 0.02, -0.06, -0.06, -0.02)
 
     def drink(p, u, k):
-        breathe(p, u, 1); p.shift("body", y=-0.45 - 0.9 * k + 0.08 * wave(u) , z=-0.4 * k); p.turn("body", x=-0.055 * k); p.turn("chest", x=-0.03 * k)
+        breathe(p, u, 1); p.shift("body", y=-0.45 - 0.2 * k + 0.08 * wave(u) , z=-0.1 * k); p.turn("body", x=-0.02 * k); p.turn("chest", x=-0.03 * k)
         for b, x in zip(trunk, REACH): p.turn(b, x=-x * k * 0.5)
         for i, b in enumerate(trunk):                                       # swallow runs up from the lips
             s = max(0.0, wave(3 * u, 0.13 * i)) * k

@@ -7,6 +7,7 @@ written directly, so there is no axis conversion to get wrong.
 Joints have no rest rotation. A joint's rotation is therefore a plain turn
 about the game axes: +X nose up, +Y turn left, +Z roll left.
 """
+import os
 import io, json, math, struct
 import numpy as np
 
@@ -695,7 +696,12 @@ def write_glb(c, V, N, UV, W, T, images, out):
         JOINTS_0=accessor(ji.astype(np.uint8), 5121, "VEC4", 34962), WEIGHTS_0=accessor(f32(jw), 5126, "VEC4", 34962)),
         indices=accessor(T.astype(np.uint32).ravel(), 5125, "SCALAR", 34963), material=0)
     ik = list(images)
-    img = [dict(name=f"{c.name}_{k}", mimeType="image/jpeg", bufferView=view(images[k])) for k in ik]
+    folder = os.path.join(os.path.dirname(out), "tex")
+    os.makedirs(folder, exist_ok=True)
+    for k in ik:
+        with open(f"{folder}/{c.name}_{k}.jpg", "wb") as f:
+            f.write(images[k])
+    img = [dict(name=f"{c.name}_{k}", uri=f"tex/{c.name}_{k}.jpg") for k in ik]
     tx = lambda k: dict(index=ik.index(k))
     mat = dict(name=c.name + "_skin", normalTexture=tx("nor"), occlusionTexture=tx("orm"),
                pbrMetallicRoughness=dict(baseColorTexture=tx("col"), metallicRoughnessTexture=tx("orm"), metallicFactor=0.0))
