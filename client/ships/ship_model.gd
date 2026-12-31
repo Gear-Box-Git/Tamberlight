@@ -480,7 +480,12 @@ func _look_round() -> void:
 
 ## Light the rooms in sight of a point in ship coordinates: its own, and those through doors that are not shut.
 func see_rooms_from(point: Vector3) -> void:
-	_see(_plan.seen_from(point, func(door: StringName) -> bool: return group_value(door) > 0.0))
+	_see(_plan.seen_from(point, _ajar))
+
+
+## A door can also stand open because the ship is docked at it: door_side and dock_side.
+func _ajar(door: StringName) -> bool:
+	return group_value(door) > 0.0 or group_value(door.replace("door_", "dock_")) > 0.0
 
 
 func _see(rooms: PackedByteArray) -> void:

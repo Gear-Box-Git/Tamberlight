@@ -72,6 +72,7 @@ def poking(d, g, out):
     if not mine:
         return []
     reach = max(2.0, *door["size"])
+    size = max(CELL, reach/60)                         # coarser for a hangar door
     skin = max(mine, key=lambda k: area(out[k])[1].sum())
     n, a = area(out[skin])
     way = np.eye(3)[int(np.argmax((np.abs(n)*a[:, None]).sum(0)))]    # square to the door, and away from the rooms
@@ -82,11 +83,11 @@ def poking(d, g, out):
     for k, t in out.items():
         t = t[np.all((t.max(1) > pos-reach) & (t.min(1) < pos+reach), 1)]
         if len(t):
-            pts[k] = samples(t, CELL*.6)
+            pts[k] = samples(t, size*.6)
     p = np.concatenate(list(pts.values()))
     who = np.concatenate([np.full(len(q), i) for i, q in enumerate(pts.values())])
-    cell = np.floor((p[:, side]-pos[side]+2*reach)/CELL).astype(int)
-    wide = int(4*reach/CELL)+2
+    cell = np.floor((p[:, side]-pos[side]+2*reach)/size).astype(int)
+    wide = int(4*reach/size)+2
     ok = np.all((cell >= 0) & (cell < wide), 1)
     p, who, cell = p[ok], who[ok], cell[ok]
     key, high = cell[:, 0]*wide+cell[:, 1], p@way
@@ -98,17 +99,17 @@ def poking(d, g, out):
         top = np.full(wide*wide, -np.inf)
         np.maximum.at(top, key[~me], high[~me])
         vis = high[me] > top[key[me]]+.004
-        m2 = len(np.unique(key[me][vis]))*CELL**2
-        part = m2/max(1e-9, len(np.unique(key[me]))*CELL**2)
+        m2 = len(np.unique(key[me][vis]))*size**2
+        part = m2/max(1e-9, len(np.unique(key[me]))*size**2)
         if m2 > .01 and k != skin and part < .5:
             at = np.round(p[me][vis].mean(0), 2).tolist()
             bad.append(f"{g}: {k} pokes out of the shut door near {at}, {part:.0%} of it")
     return bad
 
 
-def left_behind(d, g, shown):
+def left_behind(d, g, shown, mine=None):
     """What stays hanging across a doorway when its door has gone, such as lettering that belongs on the door."""
-    mine = {m["part"] for m in d["motions"] if m["group"] == g}
+    mine = {m["part"] for m in d["motions"] if m["group"] == g} if mine is None else mine
     bad = []
     for s in d["solids"]:
         h = np.array(s["half"], float)
@@ -122,7 +123,7 @@ def left_behind(d, g, shown):
                 continue
             t = t[np.all(np.abs((t-np.array(s["pos"]))@check.rotmat(s["quat"])) < h, (1, 2))]
             m2 = area(t)[1].sum() if len(t) else 0
-            if m2 > .001:
+            if m2 > .001*max(1, 4*np.prod(np.delete(h, k))):
                 bad.append(f"{g}: {m2*1e4:.0f} cm2 of {name} hangs in the open doorway near {np.round(t.mean((0, 1)), 2).tolist()}")
     return bad
 
@@ -131,12 +132,22 @@ def faults(folder):
     folder = os.path.abspath(folder)
     d = json.load(open(os.path.join(folder, os.path.basename(folder)+".json")))
     bad = []
-    shut = posed(folder, "out_lod0", {"gear": 1})
-    for g in sorted({x["group"] for x in d["doors"] if "outside" in x["joins"]}):
-        out, ins = (posed(folder, stem, {"gear": 1, g: 1}) for stem in ("out_lod0", "in"))
+    around = {}
+    for x in d["doors"]:
+        if "outside" in x["joins"]:                    # the doorway, and its way down
+            p = np.array([np.array(x["pos"])-3-max(x["size"]), np.array(x["pos"])+3+max(x["size"])]
+                         + [np.array(s["pos"])+k*(np.linalg.norm(s["half"])+1) for s in d["solids"] if s["door"] == x["group"] for k in (-1, 1)])
+            around.setdefault(x["group"], []).append((p.min(0), p.max(0)))
+    shut = posed(folder, "out_lod0", {"gear": 1}, sum(around.values(), []))
+    for g in sorted(around):
+        out, ins = (posed(folder, stem, {"gear": 1, g: 1}, around[g]) for stem in ("out_lod0", "in"))
         bad += steps(d, g, np.concatenate([*out.values(), *ins.values()]))
         bad += left_behind(d, g, out)+left_behind(d, g, ins)
         bad += poking(d, g, shut)
+    for k in d.get("docks", []):                       # docked, the door and its steps must be out of the way too
+        for stem in ("out_lod0", "in"):
+            shown = posed(folder, stem, {"gear": 0, k["group"]: 1}, around[k["door"]])
+            bad += [f"docked, {b}" for b in left_behind(d, k["door"], shown, ())]
     return bad
 
 

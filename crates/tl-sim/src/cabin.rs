@@ -194,14 +194,14 @@ mod tests {
         let tern = cabin("tern").unwrap();
         let mut doors = CabinDoors::default();
         let sill = tern.door("door_cargo").unwrap().pos + DVec3::Y;
-        let wall =
-            |d: &CabinDoors| tern.solid(d).any(|b| matches!(b.nearest(sill), crate::place::Nearest::Inside { .. }));
-        assert!(wall(&doors));
-        let shut = tern.solid(&doors).count();
+        let there = |d: &CabinDoors, at: DVec3| tern.solid(d).any(|b| matches!(b.nearest(at), crate::place::Nearest::Inside { .. }));
+        let wall = |d: &CabinDoors| there(d, sill);
+        let ramp = |d: &CabinDoors| [DVec3::new(-3.6, -2.05, -9.0), DVec3::new(-6.5, -3.0, -9.0)].map(|at| there(d, at));
+        assert!(wall(&doors) && ramp(&doors) == [false; 2]);
         doors.set("door_cargo", true);
         (0..30 * 7).for_each(|_| drop(doors.step(tern, 1.0 / 30.0, |_| false)));
         assert!(!wall(&doors) && doors.open("door_cargo") == 1.0);
-        assert_eq!(tern.solid(&doors).count(), shut + 1, "one wall gone, two pieces of ramp");
+        assert_eq!(ramp(&doors), [true; 2]);
         doors.set("door_cargo", false);
         let told = (0..30 * 7).filter(|_| !doors.step(tern, 1.0 / 30.0, |_| true).is_empty()).count();
         assert_eq!((told, doors.open("door_cargo")), (1, 1.0));
