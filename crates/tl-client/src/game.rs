@@ -914,7 +914,8 @@ impl Game {
                             lift_engines: v.lift > 0.01,
                             ..Default::default()
                         };
-                        self.flying = Some(Pilot::new(id, *state, wick.map(|w| *w)));
+                        let model = self.ships.model(id).unwrap_or_default();
+                        self.flying = Some(Pilot::new(id, model, *state, wick.map(|w| *w)));
                         let levers = to_dict(&wire::to_script(&self.pilot));
                         self.signals().took_levers().emit(&levers);
                     }

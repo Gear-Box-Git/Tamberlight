@@ -6,6 +6,7 @@ pub mod bases;
 pub mod cluster;
 pub mod fight;
 pub mod deals;
+pub mod fleet;
 pub mod game;
 pub mod host;
 pub mod make;

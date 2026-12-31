@@ -2,11 +2,12 @@ extends Node3D
 ## Starts the game: puts up the interface, passes the controls on, and follows the player with
 ## the camera. Also runs the automatic checks.
 ##   -- --smoke          start a world, fly for a moment without a screen, then quit
-##   -- --preview=NAME   switch on an unfinished feature in worlds started from here, such as outposts
+##   -- --preview=NAME   switch on an unfinished feature in worlds started from here, such as outposts or ships
 ##   -- --walkabout      start at home, walk to the ship and into it with real keys, then quit
 ##   -- --try-all        start every row of the test menu in a new test world, then quit
 ##   -- --at-home        with --capture, start in the flat instead of the pilot's seat
 ##   -- --capture=PATH   start a world, save one picture, then quit
+##   -- --fleet=FOLDER  with --preview=ships, borrow every ship in turn, fly it a little, save pictures, then quit
 ##   -- --outside        start with the view behind the ship
 ##   -- --speed-test     time the fixed views, as F5 on the title does, then quit; =hangar,hold for only those
 ##   -- --join=ADDRESS   join a server at once; works with the two above
@@ -43,6 +44,7 @@ func _ready() -> void:
 	var capture := ""
 	var join := ""
 	var at_home := false
+	var fleet := ""
 	var walkabout := false
 	var try_all := false
 	for arg in OS.get_cmdline_user_args():
@@ -61,6 +63,8 @@ func _ready() -> void:
 			outside = true
 		elif arg.begins_with("--capture="):
 			capture = arg.trim_prefix("--capture=")
+		elif arg.begins_with("--fleet="):
+			fleet = arg.trim_prefix("--fleet=")
 		elif arg.begins_with("--join="):
 			join = arg.trim_prefix("--join=")
 		elif arg.begins_with("--preview="):  # an unfinished feature, for worlds started here
@@ -112,7 +116,7 @@ func _ready() -> void:
 			curtain.lift_when_steady())
 	if join != "":
 		Game.connect_to(join, "Pilot")
-	elif smoke or walkabout or capture != "":
+	elif smoke or walkabout or capture != "" or fleet != "":
 		Game.start_seated = not at_home
 		Game.play_solo("Pilot")
 	if smoke:
@@ -126,6 +130,10 @@ func _ready() -> void:
 		await _finish("WALKABOUT", good)
 	elif capture != "":
 		_capture(capture)
+	elif fleet != "":
+		var tour := FleetTour.new(self, fleet)
+		add_child(tour)
+		tour.run()
 
 
 func _lay_belt() -> void:
@@ -205,6 +213,8 @@ func _look_from(me: Dictionary, dt: float) -> void:
 	_go_aboard(-1 if (seated and outside) or gunning else ship)
 	if not gunning:
 		camera.fov = FOV
+	if seated and entities.people.has(me["id"]):
+		entities.people[me["id"]].auto_update = true  # moved on here only while it carries the camera
 	if seated and outside:
 		var length: float = entities.ships[ship].data.length if entities.ships.has(ship) else 40.0
 		camera.global_transform = _behind.place(subject, length, ui.controls.around, ui.controls.zoom, dt, Game.clear_outside.bind(ship))

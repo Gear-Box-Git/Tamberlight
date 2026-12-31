@@ -583,6 +583,7 @@ def upper(ship):
     H.box_room(ship, "cab", "Cab", (-X, 8.8, UP), (X, 10.7, UP_TOP), 1,
                [gap("-y"), *[dict(side=s, at=9.75, w=1.2, h=1.25, z=-.05-UP, kind="window") for s in ("+x", "-x")],
                 dict(side="+y", at=0, w=2*X, h=UP_TOP-UP, kind="gap")])
+    ship.data["rooms"][-1]["min"][2] = -12.6  # the two front seats are out in the glass
     if fine():
         # stairwell between the decks, and the rail round its top
         x0, y0, x1, y1 = -XL, 2.1, -2.2, 5.4

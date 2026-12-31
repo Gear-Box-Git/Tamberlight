@@ -31,3 +31,11 @@ Use `--release`: 100 players at 150 ms and 3% loss, and 24 rhythms of killing th
 Planted bugs (`stand_in::Bug`) prove that double pay, silent pay, copied crates, lost crates and a stuck door are noticed.
 
 Other checks: [`tools/check/anim`](../tools/check/anim/README.md) for animations, [`tools/check/captures`](../tools/check/captures/README.md) for pictures beside the artifact, [`tools/check/coverage`](../tools/check/coverage/README.md) for what has no test.
+
+## Every ship, on the real server
+
+    cargo test -p tl-bots --test fleet
+
+One player borrows each of the 22 ships from the real server (`--preview ships`, then `/ship NAME`), opens the way in, walks to every seat, takes off, flies, lands and walks back to the ground, using only what a client can send. `FLEET="wren tern" cargo test -p tl-bots --test fleet -- --nocapture` tries only those and says where a walk got stuck.
+
+For the same ships in the game itself, start it with `--preview=ships --fleet=FOLDER`: it looks at each one from its door, from the pilot's seat, in the air and inside, and saves pictures. With `--headless` it saves none and takes five minutes.

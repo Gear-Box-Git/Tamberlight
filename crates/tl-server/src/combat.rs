@@ -77,7 +77,17 @@ impl<S: Storage> Game<S> {
             Ask::Order(tl_systems::Order::Start(_)) | Ask::FixHere if self.work.carried_by(who).is_some() => return Err(Refusal::Busy),
             _ => {}
         }
+        let lent = self.ships.get(&ship).is_some_and(|s| s.lent);
         match combat.ask(ship, me.id, ask)? {
+            // Nobody pays for wear on a ship they only borrowed.
+            Some(bill @ Bill::Repair { .. }) if lent => {
+                combat.paid(bill);
+                Ok(())
+            }
+            Some(Bill::Tow { .. }) if lent => {
+                self.bring_home(ship);
+                Ok(())
+            }
             None => Ok(()),
             Some(bill @ Bill::Repair { price, .. }) => self.repair(who, tx, ship, bill, price),
             Some(Bill::Tow { price, .. }) => {
@@ -226,8 +236,9 @@ impl<S: Storage> Game<S> {
                 }
             }
             Happened::Lost { ship } => {
-                let Some(owner) = self.ships.get(&ship).map(|s| s.owner) else { return };
+                let Some(owner) = self.ships.get(&ship).map(|s| (!s.lent).then_some(s.owner)) else { return };
                 self.bring_home(ship);
+                let Some(owner) = owner else { return };
                 if let Err(e) = self.charge(owner, TxId(rand::random()), RESCUE, Vec::new()) {
                     eprintln!("a rescue bill: {e:?}");
                 }
@@ -255,7 +266,7 @@ impl<S: Storage> Game<S> {
 
     pub(super) fn combat_records(&self) -> Vec<RecordChange> {
         let Some(c) = &self.combat else { return Vec::new() };
-        self.ships.iter().filter_map(|(id, s)| Some(RecordChange::put(KIND_SYSTEMS, key(s.item), c.record(*id)?))).collect()
+        self.ships.iter().filter(|(_, s)| !s.lent).filter_map(|(id, s)| Some(RecordChange::put(KIND_SYSTEMS, key(s.item), c.record(*id)?))).collect()
     }
 
     // Seeing

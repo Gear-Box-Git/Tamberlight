@@ -69,6 +69,16 @@ func _run() -> void:
 	expect(offer(hands, me, -1, ground, button), ["Open the door"])
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 2, "point": "door_side"})
 	expect(offer(hands, me, 2, ground, button), [])
+	# A ship without one opens from the foot of its steps.
+	var wren := ShipModel.create("wren")
+	wren.position = Vector3(2000, 50, 0)
+	all.add_child(wren)
+	all.ships[4] = wren
+	await process_frame
+	var foot: Vector3 = wren.global_transform * wren.data.raw["entries"][0]["pos"]
+	expect(offer(hands, me, -1, foot + Vector3(0.5, 0, 0), foot), ["Open the door"])
+	expect(hands.press(me, -1, use), {"type": "Interact", "target": 4, "point": "door_entry"})
+	expect(offer(hands, me, 4, foot + Vector3(0.5, 0, 0), foot), [])
 
 	# A crate: lift it, then put it down in front.
 	expect(offer(hands, me, -1, Vector3(500, 0, 0), crate.position), ["Pick up the crate"])
@@ -206,7 +216,7 @@ func _run() -> void:
 	tools.prompts(me, [], view)
 	expect(range(5).map(func(_i: int) -> String: return next.call()), ["gun:0", "gun:1", "Cutter", "Drill", ""])
 	tools.guns.free()
-	me["marks"] = [{"position": rock.position, "way": Vector3.UP, "radius": 4.0, "ship": false, "tool": "Scan", "look": "Steam", "next": true}]
+	me["marks"] = [{"position": rock.position, "way": Vector3.UP, "up": Vector3.UP, "radius": 4.0, "ship": false, "hold": false, "tool": "Scan", "look": "Steam", "over": 0.0, "who": 0, "ring": true, "next": true}]
 	var marks := JobMarks.new()
 	all.add_child(marks)
 	marks.show_marks([{"position": Vector3(1, 2, 3), "way": Vector3.FORWARD, "up": Vector3.UP, "radius": 60.0, "ship": true, "hold": false, "tool": null, "look": "", "over": 0.0, "who": 0, "ring": true, "next": true}] + me["marks"])
@@ -264,7 +274,7 @@ func _run() -> void:
 	await _speed_test()
 
 	print("boot: %d checks, %d failed" % [checks, failed])
-	quit(1 if failed > 0 or checks < 83 else 0)
+	quit(1 if failed > 0 or checks < 86 else 0)
 
 
 ## Outposts come and go in flight, so building one must never hold a frame up for long.

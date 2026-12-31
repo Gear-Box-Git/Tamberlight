@@ -12,6 +12,9 @@ const SEAT_REACH := 1.3
 const BUTTON_REACH := 3.0
 ## The server lets people trade up to 4 m apart.
 const TRADE_REACH := 3.0
+## From the foot of a ramp or stair, whose door is up out of reach.
+const FOOT_REACH := 2.5
+const LADDER_REACH := 1.6
 ## Where a crate goes down: this far in front of the feet.
 const PUT_DOWN := 0.9
 ## Corrin's tower, which sends a tow to wrecks that are near no port.
@@ -161,9 +164,19 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			if ship != id and not "outside" in d["joins"]:
 				continue
 			var word := "Shut" if model.group_value(d["group"]) > 0.2 else "Open"
+			var act := _interact(id, d["name"])
+			var shut := {"NotAllowed": "Land before you open this door."}
 			for at: Vector3 in [d["pos"]] + (d.get("buttons", []) if ship != id else []):
-				out.append({"at": model.global_transform * at, "reach": DOOR_REACH if at == d["pos"] else BUTTON_REACH, "text": word + " the door", "action": _interact(id, d["name"]),
-						"why": {"NotAllowed": "Land before you open this door."}})
+				out.append({"at": model.global_transform * at, "reach": DOOR_REACH if at == d["pos"] else BUTTON_REACH, "text": word + " the door", "action": act, "why": shut})
+			# Ships without a button outside open from the foot of the ramp.
+			if ship != id and not d.has("buttons"):
+				for e: Dictionary in model.data.raw["entries"]:
+					if e.get("group") == d["group"]:
+						out.append({"at": model.global_transform * e["pos"], "reach": FOOT_REACH, "text": word + " the door", "action": act, "why": shut})
+		if hands_free:
+			for l: Dictionary in model.data.raw["ladders"]:
+				for end: String in ["foot", "top"]:
+					out.append({"at": model.global_transform * l[end], "reach": LADDER_REACH, "text": "Climb the ladder", "action": _interact(id, l["name"])})
 		if ship != id or not hands_free:
 			continue
 		for t: Dictionary in model.data.raw.get("terms", []):

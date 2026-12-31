@@ -8,7 +8,7 @@ use tl_core::{EntityId, Pose, Tick};
 use tl_flight::{burn::{PlotError, LINE_UP}, wick, ShipSpec, ShipState};
 use tl_net::{Correction, Predictor, Smoother};
 use tl_sim::wick::{quote_crossing, step_fitted, trouble, wicks_agree, Fitted};
-use tl_sim::{plot_burn, ships_agree, step_ship, AllDoors};
+use tl_sim::{cabin::ship_spec, plot_burn, ships_agree, step_ship, AllDoors};
 use tl_world::data::{Body, Kind};
 use tl_world::World;
 
@@ -48,8 +48,10 @@ pub struct Pilot {
 }
 
 impl Pilot {
-    pub fn new(ship: EntityId, state: ShipState, wick: Option<Fitted>) -> Self {
-        Self { ship, spec: ShipSpec::tern(), world: World::current(), predictor: Predictor::new(Craft { ship: state, wick }), smoother: Smoother::default() }
+    /// `model` is which kind of ship it is, as the server flies each kind by its own numbers.
+    pub fn new(ship: EntityId, model: &str, state: ShipState, wick: Option<Fitted>) -> Self {
+        let spec = ship_spec(model).cloned().unwrap_or_else(ShipSpec::tern);
+        Self { ship, spec, world: World::current(), predictor: Predictor::new(Craft { ship: state, wick }), smoother: Smoother::default() }
     }
 
     pub fn ship(&self) -> EntityId {
@@ -249,7 +251,7 @@ mod tests {
         let (spec, world) = (ShipSpec::tern(), World::tamber());
         let doors = AllDoors::default();
         let mut truth = ShipState::new(start, &spec);
-        let mut me = Pilot::new(EntityId(1), truth.clone(), None);
+        let mut me = Pilot::new(EntityId(1), "tern", truth.clone(), None);
         let input = PilotInput { throttle: 1.0, rotate: DVec3::Y * 0.3, ..Default::default() };
         let mut history = vec![];
         let mut last: Option<Pose> = None;
@@ -279,7 +281,7 @@ mod tests {
     fn a_key_turns_the_ship_in_the_next_picture() {
         let start = Pose { frame: FrameId::System, pos: DVec3::X * 5.0e10, rot: DQuat::IDENTITY };
         let doors = AllDoors::default();
-        let mut me = Pilot::new(EntityId(1), ShipState::new(start, &ShipSpec::tern()), None);
+        let mut me = Pilot::new(EntityId(1), "tern", ShipState::new(start, &ShipSpec::tern()), None);
         let still = me.drawn(0.5, 0.013, Tick(1), PilotInput::default(), &doors);
         let turned = me.drawn(0.5, 0.0, Tick(1), PilotInput { rotate: DVec3::Z, ..Default::default() }, &doors);
         assert!(still.rot.angle_between(turned.rot) > 1e-5);
@@ -296,7 +298,7 @@ mod tests {
         let drive = wick::fits()["tern"];
         let mut truth = ShipState::new(start, &spec);
         let mut fitted = Fitted { drive, wick: wick::Wick::full(&drive), hold: None };
-        let mut me = Pilot::new(EntityId(1), truth.clone(), Some(fitted));
+        let mut me = Pilot::new(EntityId(1), "tern", truth.clone(), Some(fitted));
         let now = me.wick(Tick(0)).unwrap();
         let trips = me.trips(Tick(0));
         assert_eq!((&now["trouble"], now.get("state")), (&json!(""), None));

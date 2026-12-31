@@ -12,7 +12,7 @@ const AIR_ACCEL: f64 = 3.0;
 /// Take-off speed: 0.5 m at Earth weight, higher where weight is less.
 const JUMP: f64 = 3.13;
 const LATE_JUMP: f64 = 0.12;
-const STEP: f64 = 0.35;
+const STEP: f64 = 0.42;
 /// Upward part of a floor's normal. A shade past 45 degrees.
 const WALKABLE: f64 = 0.695;
 /// Gap kept from every surface.
