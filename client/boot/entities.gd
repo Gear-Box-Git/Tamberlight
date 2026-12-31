@@ -30,6 +30,8 @@ var places: Dictionary[int, Place] = {}
 var bases: Dictionary[int, BaseSite] = {}
 ## Seams of ore, by "place/point". The state is `SeamState` of tl-core.
 var seams: Dictionary[String, SeamRock] = {}
+## Ships whose models are still loading, by id: what the server has said about each since, to be told again.
+var _coming: Dictionary[int, Array] = {}
 var _appeared: Dictionary[int, float] = {}
 var _tools: Dictionary[int, PersonHands] = {}
 var _lit: Dictionary[int, bool] = {}
@@ -49,6 +51,9 @@ func _ready() -> void:
 func _on_spawned(id: int, info: Dictionary) -> void:
 	_remove(id)
 	var kind: Dictionary = info["kind"]
+	if _has_model(kind.get("model", "")) and not ShipFiles.is_loaded(kind["model"]) and _is_far(id):
+		_bring(id, info)
+		return
 	if kind["type"] == "Place":
 		var place := scenery.find(kind["name"], Game.transform_of(id).origin)
 		if place == null and Game.is_outpost(info.get("body", -1)):
@@ -94,8 +99,30 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 		VfxRoot.current.fit(id, node)
 
 
+static func _has_model(ship: String) -> bool:
+	return ResourceLoader.exists("res://assets/ships/%s/%s_in.glb" % [ship, ship])
+
+
+## Nobody notices a ship that far off a second late, but a game that stops for half a second is felt at once.
+func _is_far(id: int) -> bool:
+	var cam := get_viewport().get_camera_3d()
+	return cam != null and nodes.has(me) and Game.transform_of(id).origin.distance_to(cam.global_position) > 150.0
+
+
+func _bring(id: int, info: Dictionary) -> void:
+	var said := []
+	_coming[id] = said
+	await ShipFiles.load_quietly(info["kind"]["model"], get_tree())
+	if not is_inside_tree() or not _coming.has(id) or not is_same(_coming[id], said):
+		return  # it went, or came anew, meanwhile
+	_coming.erase(id)
+	_on_spawned(id, info)
+	for again: Callable in said:
+		again.call()
+
+
 func _ship(id: int, model: String) -> Node3D:
-	if not ResourceLoader.exists("res://assets/ships/%s/%s_in.glb" % [model, model]):
+	if not _has_model(model):
 		return _grey_ship()
 	var ship := ShipModel.create(model)
 	if ship == null:
@@ -138,6 +165,9 @@ func _person(id: int) -> void:
 
 
 func _on_state(id: int, state: Dictionary) -> void:
+	if _coming.has(id):
+		_coming[id].append(_on_state.bind(id, state))
+		return
 	if people.has(id) and state["person"] != null:
 		_dress(id, state["person"])
 	elif crates.has(id):
@@ -207,6 +237,7 @@ func _remove(id: int) -> void:
 	_lit.erase(id)
 	_helmets.erase(id)
 	_dimmed.erase(id)
+	_coming.erase(id)
 	if nodes.has(id):
 		nodes[id].queue_free()
 		nodes.erase(id)
@@ -214,6 +245,8 @@ func _remove(id: int) -> void:
 
 func _on_event(event: Dictionary) -> void:
 	match event["type"]:
+		"PointChanged" when _coming.has(event["target"]):
+			_coming[event["target"]].append(_on_event.bind(event))
 		"PointChanged" when places.has(event["target"]):
 			var settling := _now() - _appeared[event["target"]] < SETTLE_SECONDS
 			places[event["target"]].set_point(event["point"], event["open"], 0.0 if settling else -1.0)

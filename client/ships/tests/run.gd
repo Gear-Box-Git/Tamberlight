@@ -18,14 +18,32 @@ func _initialize() -> void:
 	_ship = "all"
 	_crates()
 	_ok(ships.size() > 0, "no ships in res://assets/ships")
+	var warm := _kinds("tern")
+	for m: Material in warm.values():
+		WarmUp.kin_of(m, warm)
 	for s in ships:
 		_ship = s
+		var kinds := _kinds(s)
+		for kind: String in kinds:
+			_ok(warm.has(kind), "%s has a material that the title screen does not get ready, so meeting it stops the game (WarmUp.kin_of): %s, %s" % [s, kinds[kind].resource_name, kind])
 		_json = JSON.parse_string(FileAccess.get_file_as_string("res://assets/ships/%s/%s.json" % [s, s]))
 		var before := _fails
 		_all()
 		print("%s: %s" % [s, "ok" if _fails == before else "%d failed" % (_fails - before)])
 	print("%d checks, %d failed" % [_checks, _fails])
 	quit(1 if _fails else 0)
+
+
+## The kinds of material a ship wears, each with one material of that kind.
+func _kinds(ship: String) -> Dictionary:
+	var out := {}
+	var m := ShipModel.create(ship)
+	for part: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+		for i in part.mesh.get_surface_count():
+			for of: Material in [part.mesh.surface_get_material(i), part.get_active_material(i)]:
+				out[WarmUp.kind_of(of)] = of
+	m.free()
+	return out
 
 
 func _crates() -> void:
