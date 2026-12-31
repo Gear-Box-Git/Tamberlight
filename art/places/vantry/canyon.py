@@ -7,7 +7,7 @@ import numpy as np
 
 from ..kit.mesh import I3, Mesh, align_y, catenary, ry, smooth_path
 from ..kit.place import OUT
-from ..kits.canyon import KIT, tram_car
+from ..kits.canyon import KIT, craft, tram_car
 
 PROFILE = np.array([(0, -262), (80, -258), (140, -205), (150, -160), (195, -154), (207, -92), (250, -86), (262, -3), (330, 0),
                     (345, 62), (385, 68), (400, 130), (430, 135), (450, 172), (600, 185), (1500, 235)], float)
@@ -264,6 +264,8 @@ def city(p):
         d = TERRACES[t][0] - 12
         x = float(centre(z)) + side * d
         p.put("cy_bracket_pad", (x, TERRACES[t][2] + 2.5, z), yaw=facing(side, z))
+        if (z // 10) % 4:  # somebody is in
+            p.put("cy_craft_" + "abc"[(z // 10) % 3], (x, TERRACES[t][2] + 2.5, z), yaw=facing(side, z) + 40 + z % 70, solid=False)
 
 
 def _block(p, name, side, z, d, y, tall=1.0):
@@ -274,18 +276,58 @@ def _block(p, name, side, z, d, y, tall=1.0):
 
 def pipes(p):
     m = Mesh()
-    runs = [(1, 180, 620, 205, 1.7), (1, -600, -120, 205, 1.7), (-1, -300, 330, 148, 2.2), (-1, 350, 1000, 259, 2.0), (1, 260, 900, 343, 1.6)]
+    runs = [(1, 180, 620, 205, 0.7), (1, -600, -120, 205, 0.7), (-1, -300, 330, 148, 0.9), (-1, 350, 1000, 259, 0.8), (1, 260, 900, 343, 0.7)]
     for side, z0, z1, d, r in runs:
         pts = []
-        for i, z in enumerate(np.linspace(z0, z1, 9)):
-            dd = d - 9 - (4 if i % 2 else 0)
-            y = float(ground(d + 4)) - 6 - 26 * abs(math.sin(i * 1.3))
+        for i, z in enumerate(np.linspace(z0, z1, 13)):
+            dd = d - 7
+            y = float(ground(d + 4)) - 5 - 9 * ((i // 3) % 2)  # level runs, with a drop between them
             pts.append((float(centre(z)) + side * dd, y, z))
         path = smooth_path(pts, 5)
-        m.tube("paint_white", path, r, seg=9, color=0.85)
+        m.tube("plaster", path, r, seg=8, color="#A07F63")
+        m.tube("plaster", [np.add(q, (0, r * 0.8, 0)) for q in path], r * 0.4, seg=5, color="#CDB596", caps=False)  # dust lies along the top
         for q in path[2::4]:
-            m.beam("rust", q, q + (side * 9, -5, 0), 0.6)
+            m.beam("rust", q, q + (side * 7, -4, 0), 0.4)
     p.own_mesh("pipes", m, solid=False)
+
+
+# ---------------------------------------------------------------- traffic
+# loops up one side of the canyon and down the other: (height, half the width, ends in z, turning way, metres a second, craft)
+# The heights keep clear of the bridges (-2, 64 and 132) and of the tram's cable, which crosses at about 90.
+LANES = [(30, 62, -820, 700, 1, 17, 6), (112, 78, -900, 980, -1, 24, 5), (170, 50, -500, 760, 1, 30, 3)]
+
+
+def traffic(p):
+    doc = {"craft": []}
+    for k, (y, half, z0, z1, way, speed, count) in enumerate(LANES):
+        n = 48
+        t = 2 * np.pi * np.arange(n + 1) / n * way
+        z = (z0 + z1) / 2 + (z1 - z0) / 2 * np.sin(t)
+        wide = half * np.sign(np.cos(t)) * np.abs(np.cos(t)) ** 0.5
+        path = np.column_stack([centre(z) + wide, y + 7 * np.sin(2 * t + k) * (k != 1), z])
+        s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+        even = np.linspace(0, s[-1], 65)  # equal steps, so that they keep one speed
+        path = np.column_stack([np.interp(even, s, path[:, a]) for a in range(3)])
+        for i in range(count):
+            name = f"craft_{k}_{i}"
+            u = (i + 0.37 * ((i * 7 + k) % 3)) / count
+            at, yaw = craft_at(path, u)
+            p.own_mesh(name, Mesh().merge(craft(Mesh(), (i + k) % 3), at, ry(yaw), col=False), solid=False, shadow=False)
+            doc["craft"].append({"node": name, "lap": round(s[-1] / speed, 3), "offset": round(u, 5), "path": k, "at": np.round(at, 4).tolist(), "yaw": round(yaw, 4)})
+        doc.setdefault("paths", []).append(np.round(path, 3).tolist())
+    with open(f"{OUT}/vantry_traffic.json", "w") as f:
+        json.dump(doc, f, separators=(",", ":"))
+
+
+def craft_at(path, u):
+    """Place and heading `u` of the way round a closed path. Same sum as client/places/traffic.gd."""
+    n = len(path) - 1
+    x = (u % 1.0) * n
+    i = int(x) % n
+    f = x - int(x)
+    a, b, c = path[i], path[i + 1], path[(i + 1) % n + 1]
+    h0, h1 = (math.degrees(math.atan2(-(e[2] - d[2]), e[0] - d[0])) for d, e in ((a, b), (b, c)))
+    return a + (b - a) * f, h0 + ((h1 - h0 + 180) % 360 - 180) * f
 
 
 def add(p):
@@ -296,5 +338,6 @@ def add(p):
     tram(p)
     city(p)
     pipes(p)
+    traffic(p)
     p.view("city", (-52, 104, -350), (-215, -8, 260), 66)
     p.view("approach", (-420, 130, 800), (0, 0, 0), 60)

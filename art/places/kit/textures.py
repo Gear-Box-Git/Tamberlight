@@ -69,19 +69,22 @@ def _sets(name, rng):
             k = 2
             e = np.minimum(np.minimum(x * k % 1, 1 - x * k % 1), np.minimum(y * k % 1, 1 - y * k % 1)) / k
             joint = 1 - smooth(0.0004, 0.0016, e)
-            wet = smooth(0.60, 0.80, n(0.38, 1.6, aniso=(0.55, 1.6)))  # a few long pools with a soft damp rim
+            pool = n(0.38, 1.6, aniso=(0.55, 1.6))
+            wet, near = smooth(0.60, 0.80, pool), smooth(0.52, 0.66, pool)  # a few long pools with a soft damp rim
             r = 0.52 + 0.22 * mid
             line = 0.5
         else:
             e, who = cells(rng, 3, 3, 0.9)
             joint = 1 - smooth(0.002, 0.010, e + 0.008 * (fine - 0.5))
             a = a * (0.97 + 0.05 * rng.random(9)[who])
-            wet = smooth(0.36, 0.60, n(0.35, 1.3, aniso=(0.7, 1.4)))  # long pools, soft at the edge
-            r = 0.75 + 0.25 * mid
+            pool = n(0.35, 1.3, aniso=(0.7, 1.4))
+            wet, near = smooth(0.36, 0.60, pool), smooth(0.27, 0.44, pool)  # long pools, soft at the edge
+            r = 0.86 + 0.14 * mid
             line = 0.22
-        a = (a - line * joint) * (1 - 0.5 * wet)
-        r = r * (1 - wet) + 0.05 * wet + 0.3 * joint * (1 - wet)
-        return grey(a), (h - 0.8 * joint) * (1 - wet), r, ao, 0.8
+        a = (a - line * joint) * (1 - 0.42 * near - 0.08 * wet)  # damp, so dark and flat, a little before the water starts
+        gloss = smooth(0.46, 0.54, wet)  # half-gloss mirrors the sun as a white band, so keep that part thin
+        r = r * (1 - gloss) + 0.05 * gloss + 0.3 * joint * (1 - gloss)
+        return grey(a), (h - 0.8 * joint) * (1 - near) + 0.12 * near, r, ao, 0.8
     if name == "terrazzo":
         e, who = cells(rng, 60, 60, 1.0)
         tone = rng.random(3600)[who]

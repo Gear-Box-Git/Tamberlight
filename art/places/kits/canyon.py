@@ -40,7 +40,7 @@ def pane(m, on, *a):
     quad(m, "window_warm", *a) if on else quad(m, "plaster", *a, color=0.035)
 
 
-def house(m, g, at, w, d, floors, base=8.0):
+def house(m, g, at, w, d, floors, base=8.0, lit=None):
     """One simple building with its foundation, centred at `at` on the ground."""
     x, y, z = at
     h = floors * STOREY + 0.6
@@ -54,7 +54,7 @@ def house(m, g, at, w, d, floors, base=8.0):
     m.slab(mat, x - w / 2 - 0.18, x + w / 2 + 0.18, y + h, y + h + 0.55, z - d / 2, z + d / 2 + 0.18, skip="-z", color=col * 0.85)
     top = y + h + 0.55
     nx, nz = max(2, round(w / 3.1)), max(2, round(d / 3.1))
-    lit = 0.05 + 0.2 * g.random()
+    lit = 0.05 + 0.2 * g.random() if lit is None else lit
     tall = 0.62 if g.random() < 0.6 else 0.85
     for f in range(floors):
         yy = y + 0.6 + STOREY * (f + 0.5)
@@ -86,24 +86,32 @@ def house(m, g, at, w, d, floors, base=8.0):
 def block(m, seed, length=90.0, rows=((-7, 3, 6), (-19, 4, 8), (-32, 6, 12)), wall=True):
     """A stretch of terrace: rows are (z of the row, fewest and most floors)."""
     g = np.random.default_rng(seed)
-    for z, lo, hi in rows:
+    # houses crowd round a few towers and leave bare rock between; `crowd` is 1 at a tower and 0 on the rock
+    towers = [(length * (g.random() - 0.5) * 0.9, 9 + 9 * g.random(), 0.75 + 0.5 * g.random()) for _ in range(max(2, round(length / 32)))]
+    crowd = lambda x: max(h * math.exp(-((x - c) / r) ** 2) for c, r, h in towers)
+    for k, (z, lo, hi) in enumerate(rows):
         x = -length / 2 + 2 * g.random()
-        top = 0
-        while x < length / 2 - 7:
-            w = 7 + 6 * g.random()
-            w = min(w, length / 2 - x)
+        while x < length / 2 - 5:
+            c = crowd(x + 4)
+            w = min(5.5 + 5.5 * g.random() + 2.5 * (c < 0.5), length / 2 - x)
             d = 8 + 3.5 * g.random()
-            if g.random() < 0.93:
-                f = int(g.integers(lo, hi + 1))
-                house(m, g, (x + w / 2, -z * TERRACE_SLOPE + 0.3, z + 1.5 * (g.random() - 0.5)), w, d, f)
-                top = max(top, f)
-            x += w + (0.0 if g.random() < 0.55 else 1.0 + 3.0 * g.random())
+            if c > 0.16 + 0.12 * g.random():
+                f = max(1, round(lo * 0.6 + (hi * 1.35 - lo * 0.6) * min(c, 1.15) * (0.6 + 0.55 * g.random())))
+                house(m, g, (x + w / 2, -z * TERRACE_SLOPE + 0.3, z + 3.0 * (g.random() - 0.5)), w, d, f, lit=0.12 + 0.4 * g.random() ** 1.5)
+                if f > 5 and g.random() < 0.5 and w > 7:  # a lean-to on the shoulder of a tall one
+                    house(m, g, (x + w / 2 + (w / 2 + 1.4) * (1 if g.random() < 0.5 else -1), -z * TERRACE_SLOPE + 0.3, z + 2.5), 4.5, 6.5, max(1, f // 3), lit=0.3)
+            x += w + (0.0 if g.random() < 0.6 else 0.6 + 2.0 * g.random())
         hgt = (lo + hi) / 2 * STOREY
         m.collide((length, hgt + 8, 11), (0, -z * TERRACE_SLOPE + (hgt - 8) / 2, z))
-    if wall:  # brick retaining wall with buttresses along the drop
-        m.slab("brick", -length / 2, length / 2, -9, 0.9, 0.0, 0.9, skip="-y-z", color=0.7)
-        for i in range(int(length / 7)):
-            m.slab("brick", -length / 2 + 7 * i + 3, -length / 2 + 7 * i + 4.2, -9, 0.3 + 0.8 * g.random(), 0.9, 1.8, skip="-y-z", color=0.6)
+    if wall:  # brick retaining wall with buttresses along the drop, only where houses stand on it
+        n = max(4, int(length / 6))
+        for i in range(n):
+            a = -length / 2 + length * i / n
+            if crowd(a + length / n / 2) < 0.2:
+                continue
+            top = 0.5 + 0.9 * g.random()
+            m.slab("brick", a, a + length / n, -9, top, 0.0, 0.9 + 0.5 * g.random(), skip="-y-z", color=0.62 + 0.14 * g.random())
+            m.slab("brick", a + 3, a + 4.2, -9, top - 0.6, 0.9, 1.9, skip="-y-z", color=0.6)
     for i in range(4):  # street lamps along the edge
         m.sphere("window_warm", 0.4, (-length * 0.375 + length * 0.25 * i, 5.4, -1.0), seg=5, rings=3)
         m.beam("plaster", (-length * 0.375 + length * 0.25 * i, 0, -1.0), (-length * 0.375 + length * 0.25 * i, 5.2, -1.0), 0.16, color=0.15)
@@ -202,6 +210,47 @@ def cy_bracket_pad(m):
         m.beam("rust", (x, -1.5, 11), (x, -1.5, -18), 0.8)
     m.slab("plaster", -4, 2, 0, 3, -13, -8.5, skip="-y")
     m.collide((26, 1.2, 26), (0, -0.6, 0))
+
+
+# ---------------------------------------------------------------- small craft
+def craft(m, kind):
+    """City flyer seen from afar, nose along +X: 0 a round-nosed taxi, 1 a flat hauler with boxes, 2 a winged runabout."""
+    P = "plaster"
+    ax = rz(-90)  # a lathe's axis onto +X
+    if kind == 0:
+        m.lathe(P, [(0, -4.6), (1.0, -4.2), (1.5, -1.5), (1.55, 1.5), (1.1, 3.6), (0, 4.8)], (0, 1.9, 0), ax, 12, "#E7DFCF")
+        m.lathe(P, [(1.56, -0.6), (1.62, -0.6), (1.62, 0.1), (1.56, 0.1)], (0, 1.9, 0), ax, 12, "#A8392B")
+        for s in (-1, 1):
+            m.lathe(P, [(0, -2.0), (0.6, -1.8), (0.7, 0.8), (0.45, 1.6), (0, 1.6)], (-2.0, 1.7, s * 2.2), ax, 9, "#6E726F")
+            m.beam(P, (-2.0, 1.8, s * 1.2), (-2.0, 1.7, s * 2.0), 0.9, 0.25, color="#CFC6B4")
+        m.box(P, (1.6, 1.6, 0.18), (-3.9, 3.5, 0), rz(-24), bevel=0, color="#A8392B")
+        top = 2.75
+    elif kind == 1:
+        m.box(P, (11, 0.7, 3.4), (0, 1.2, 0), bevel=0.15, color="#5E6A66")
+        m.box(P, (2.4, 2.0, 2.8), (4.2, 2.4, 0), bevel=0.35, color="#D9A441")
+        for k, c in enumerate(("#A5572E", "#DCD5C5", "#3F6B58")):
+            m.box(P, (2.2, 1.9, 2.8), (1.4 - 2.45 * k, 2.5, 0), bevel=0.05, color=c)
+        for x in (-4.6, 3.6):
+            for s in (-1, 1):
+                m.lathe(P, [(0, -0.5), (0.95, -0.5), (1.05, 0.4), (0, 0.4)], (x, 1.3, s * 2.6), I3, 9, "#4A4E4C")
+        top = 2.7
+    else:
+        m.lathe(P, [(0, -5.0), (0.8, -4.6), (1.1, -1.0), (0.95, 2.6), (0, 5.4)], (0, 1.6, 0), ax, 10, "#C9D2CF")
+        for s in (-1, 1):
+            m.prism(P, [(1.4, s * 0.8), (-1.2, s * 5.2), (-2.6, s * 5.2), (-2.8, s * 0.8)][::s], 0.22, (0, 1.4, 0), color="#2F5D4A")
+            m.box(P, (1.3, 1.5, 0.14), (-4.1, 2.7, s * 0.8), rx(s * 18) @ rz(-20), bevel=0, color="#2F5D4A")
+        top = 2.2
+    m.box("window_warm", (0.9, 0.55, 1.5), (4.95 if kind == 1 else 3.0, top - 0.1 if kind != 1 else 2.75, 0), rz(-18), bevel=0)
+    for s in (-1, 1):
+        m.box("window_warm", (0.3, 0.3, 0.3), (-5.0 if kind else -4.0, 1.7, s * 1.0), bevel=0)
+        for x in (-2.4, 2.4):  # skids
+            m.beam(P, (x, 1.0, s * 1.1), (x, 0.08, s * 1.5), 0.16, color="#3B3E3D")
+        m.beam(P, (-3.2, 0.08, s * 1.5), (3.2, 0.08, s * 1.5), 0.18, color="#3B3E3D")
+    return m
+
+
+for _i in range(3):
+    craft(KIT.add(f"cy_craft_{'abc'[_i]}", Mesh()), _i)
 
 
 # ---------------------------------------------------------------- bridges
