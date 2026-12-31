@@ -62,11 +62,25 @@ static func of(s: UiState) -> Array:
 		if p.get("temperature") != null:
 			if p["temperature"] < 268.0: mild.append("Too cold, %d°C" % roundi(p["temperature"] - 273.15))
 			elif p["temperature"] > 318.0: mild.append("Too hot, %d°C" % roundi(p["temperature"] - 273.15))
+	_combat(s.combat, bad, mild)
 	if s.connected and s.ping_ms > 250: mild.append("Slow connection, %d ms" % s.ping_ms)
 	var out := []
 	for t in bad: out.append({"text": t, "tone": "danger"})
 	for t in mild: out.append({"text": t, "tone": "attention"})
 	return out
+
+
+static func _combat(c: Dictionary, bad: Array, mild: Array) -> void:
+	if c.is_empty():
+		return
+	if c["runaway"] != null: bad.push_front("Reactor blows in %d s. Shut it down" % ceili(c["runaway"]))
+	if not c["incoming"].is_empty():
+		var near: Dictionary = c["incoming"].reduce(func(a: Dictionary, b: Dictionary) -> Dictionary: return a if a["far"] < b["far"] else b)
+		bad.push_front("Missile coming, %s" % UiWords.distance(near["far"]))
+	if c["status"] == "Disabled": bad.append("Dead in space")
+	for r: Dictionary in c["rooms"]:
+		if r["fire"] > 0.01: bad.append("Fire in the %s" % r["name"])
+		elif r["breach"]: mild.append("Hole in the %s" % r["name"])
 
 
 func show_state(s: UiState, quiet := false) -> void:

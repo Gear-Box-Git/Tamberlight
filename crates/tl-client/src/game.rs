@@ -318,6 +318,7 @@ impl Game {
             "pilot": wire::to_script(&self.pilot),
             "own_ship": wire::to_script(&self.own_ship),
             "own_person": wire::to_script(&self.own_person),
+            "combat": {},
         });
         let inside = seat.and_then(|s| self.view.latest(s));
         if let Some(ship) = inside {

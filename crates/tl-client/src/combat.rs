@@ -80,7 +80,7 @@ impl Combat {
                 let gun = stats(point)?;
                 let ways: Vec<_> = (0..f.rounds).map(|i| vec3(f.direction(i, gun.spread))).collect();
                 json!({
-                    "type": "Fired", "ship": f.ship.0, "gun": f.hardpoint, "kind": kind(gun.kind), "at": vec3(point.at), "ways": ways,
+                    "type": "Fired", "ship": f.ship.0, "gun": point.name, "kind": kind(gun.kind), "at": vec3(point.at), "ways": ways,
                     "speed": gun.speed, "range": gun.range, "size": (gun.damage / 30.0).sqrt().clamp(0.4, 3.0),
                 })
             }
@@ -288,7 +288,7 @@ impl Combat {
         if turret.is_some() {
             into["context"] = "gunner".into();
         }
-        let eye = turret.map(|t| vec3(spec.hardpoints[t].at));
+        let eye = turret.map(|t| json!({ "at": vec3(spec.hardpoints[t].at), "up": vec3(spec.hardpoints[t].facing), "gun": spec.hardpoints[t].name }));
         into["combat"] = json!({
             "ship": r.ship.0,
             "role": role.map(|r| format!("{r:?}")),

@@ -13,7 +13,7 @@ const AIM_PER_PIXEL := 0.008 ## how far the mouse moves the flight stick: 125 pi
 const AIM_RETURN := 4.0 ## how fast that stick springs back, per second
 const LOOK_LIMIT := 1.5 ## radians up or down while standing
 
-## "foot", "pilot" or "none". Actions of the other context stay released.
+## "foot", "pilot", "gunner" or "none". Actions of the other context stay released.
 var context := "foot": set = _set_context
 ## A menu, the wrist device or chat is open: only "any" actions other than looking work.
 var blocked := false
@@ -30,6 +30,9 @@ var lift_engines := false
 var autoland := false
 var yaw := 0.0
 var pitch := 0.0
+## Where a gunner aims, in the ship's own axes, radians.
+var gun_yaw := 0.0
+var gun_pitch := 0.0
 ## Set while the player floats without weight, so that they can turn all the way over.
 var floating := false
 
@@ -194,7 +197,23 @@ func pilot_input(dt: float) -> Dictionary:
 			"hold_velocity": opts.get_value("assist_hold"), "limit_g": opts.get_value("assist_g"),
 			"prevent_stall": opts.get_value("assist_stall"), "autoland": autoland,
 		},
+		"trigger": _trigger("fire", "fire_stun"),
 	}
+
+
+## The gun fields of PilotInput, for somebody at a turret. Everything about flying stays as it is.
+func gunner_input(dt: float) -> Dictionary:
+	var look := _look(dt) * (0.35 if strength("gun_slow") > 0.5 else 1.0)
+	gun_yaw = wrapf(gun_yaw - look.x, -PI, PI)
+	var flip := -1.0 if UiSettings.shared().get_value("invert_look") else 1.0
+	gun_pitch = clampf(gun_pitch - look.y * flip, -LOOK_LIMIT, LOOK_LIMIT)
+	var way := Basis.from_euler(Vector3(gun_pitch, gun_yaw, 0)) * Vector3.FORWARD
+	return {"aim": way, "trigger": _trigger("gun_fire", "gun_stun")}
+
+
+## Bit 1 is the guns, bit 2 the stunners, as in tl-core.
+func _trigger(guns: String, stunners: String) -> int:
+	return int(strength(guns) > 0.5) | int(strength(stunners) > 0.5) << 1
 
 
 func _pressed(id: String) -> void:
