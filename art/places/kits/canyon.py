@@ -407,15 +407,16 @@ def estop(m, at, rot=I3):
 
 @piece(far=300)
 def pt_rail(m):
-    """Kerb and low rail panel, 3.87 m long along X, walkers on the +Z side."""
+    """Kerb and rail panel, 3.87 m long along X, walkers on the +Z side. A jump lifts a person 0.8 m, so the rail
+    is higher than that off its kerb, and its solid part is too thin to stand on or pull up on."""
     for i in range(4):
         m.box("yellow" if i % 2 else "black", (0.96, 0.24, 0.34), (-1.45 + 0.967 * i, 0.12, 0), bevel=0.04)
     for x in (-1.88, 0, 1.88):
-        m.rod("steel", (x, 0.2, -0.05), (x, 1.05, -0.05), 0.03)
+        m.rod("steel", (x, 0.2, -0.05), (x, 1.35, -0.05), 0.03)
         m.cyl("steel_dark", 0.07, 0.02, (x, 0.24, -0.05), seg=8)
-    for y in (0.62, 1.05):
+    for y in (0.6, 0.97, 1.35):
         m.rod("steel", (-1.95, y, -0.05), (1.95, y, -0.05), 0.028)
-    m.collide((3.95, 1.1, 0.34), (0, 0.55, 0))
+    m.collide((3.95, 0.24, 0.34), (0, 0.12, 0)).collide((3.95, 1.15, 0.05), (0, 0.8, -0.05))
 
 
 def _deck_lamp(m, lamp):

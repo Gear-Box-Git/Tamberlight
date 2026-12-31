@@ -269,9 +269,8 @@ def city(p):
 
 
 def _block(p, name, side, z, d, y, tall=1.0):
-    near = abs(z) < 700
     # follow the ground: d is where the front edge stands
-    p.put(name, (float(centre(z)) + side * d, float(ground(d)), z), yaw=facing(side, z), scale=(1, tall, 1), solid=near)
+    p.put(name, (float(centre(z)) + side * d, float(ground(d)), z), yaw=facing(side, z), scale=(1, tall, 1))
 
 
 def pipes(p):

@@ -742,6 +742,32 @@ fn new_players_wake_in_the_flat_by_their_own_hangar_and_never_twice() {
 }
 
 #[test]
+fn whoever_falls_off_vantry_is_put_back_at_the_port() {
+    let mut game = open(&MemoryStorage::new());
+    game.join(ANN, "Ann").unwrap();
+    let mut from = |x: f64, y: f64, z: f64| {
+        game.move_person(ANN, Pose { frame: FrameId::Body(body::VANTRY), pos: DVec3::new(x, y, z), rot: DQuat::IDENTITY });
+        for _ in 0..12 * tl_core::TICK_HZ {
+            game.step(|_, _| Control::None);
+        }
+        match game.snapshot(ANN).unwrap().1 {
+            Some(Own::Person { state, .. }) => *state,
+            other => panic!("{other:?}"),
+        }
+    };
+    // Someone who came by ship may walk about down there.
+    let me = from(-30.0, -80.0, -33.0);
+    assert!(me.grounded && me.pos.y < -10.0, "{me:?}");
+    // On pad 1, then over the canyon beside it.
+    from(0.0, 0.1, -20.0);
+    let me = from(0.0, 0.5, -33.0);
+    assert!(me.grounded && me.pos.y.abs() < 0.5 && me.pos.x > 20.0, "back at the port: {me:?}");
+    // On the ground behind the port there are steps, so she is left there.
+    let me = from(33.0, 0.0, -30.0);
+    assert!(me.grounded && me.pos.y < -2.0 && me.pos.y > -4.0 && (me.pos.x - 33.0).abs() < 1.0, "{me:?}");
+}
+
+#[test]
 fn someone_pushed_out_of_a_ship_in_flight_is_brought_back_in() {
     for flying in [true, false] {
         let mut game = open(&MemoryStorage::new());
