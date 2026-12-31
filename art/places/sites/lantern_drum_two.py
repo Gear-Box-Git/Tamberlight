@@ -155,7 +155,7 @@ def pad(p):
         p.light((14 * s, 8, -58.5), "#FFE2B8", 9.0, 34, spot=62, aim=(-0.25 * s, -0.75, -0.6), shadow=s > 0, far=400)
         p.light((3 * s, 3.4, -58.2), "#FFC98A", 1.6, 9, far=150)
     for s in (-1, 1):        # where the drum's rim comes down to the pad
-        p.collide((2.6, 3.2, 1.6), (15.7 * s, 1.6, -57.0))
+        p.collide((2.6, 3.2, 1.0), (15.64 * s, 1.6, -56.47), ry(-31 * s))
     p.spawn("arrive_1", (3.0, 0, -62.0), yaw=180)
     for i in range(3):
         p.spawn(f"arrive_{i + 2}", (-3.0 + 2.0 * i, 0, -59.0), yaw=180)

@@ -44,6 +44,7 @@ def hall(p, m):
         for i in range(29):
             m.box("sign_green", (0.07, 0.07, 4.6), (-HW + 2 * i, WH + 0.85, s * 3.1), q, bevel=0, skip="-y")
         m.box("glass", (2 * HW, 0.05, 1.1), (0, WH + 1.55, s * 0.5), rx(30 * s), bevel=0)
+    m.box("sign_green", (2 * HW + 0.5, 0.035, 0.2), (0, WH + 1.835, 0), bevel=0.01)     # ridge cap over the joint in the glass
     for i in range(15):
         x = -HW + 4 * i
         m.box("timber", (0.16, 0.26, 2 * HD + 0.4), (x, WH - 0.1, 0), bevel=0.02)
@@ -125,7 +126,7 @@ def build():
     hall(p, m)
     for i, x in enumerate(TX):
         ld.tunnel(t := Mesh(), TW, TL, 1.5, 3.0, door_a=False, look="glass", bay=3.0)
-        t.box("clay", (TW - 0.1, 0.03, TL), (0, 0.015, 0), bevel=0, skip="-y", color="#6B5846")
+        t.box("clay", (TW, 0.03, TL), (0, 0.015, 0), bevel=0, skip="-y", color="#6B5846")
         t.box("brick", (1.5, 0.03, TL - 0.4), (0, 0.035, 0), bevel=0, skip="-y")
         for s in (-1, 1):
             for k in range(6):
@@ -145,8 +146,10 @@ def build():
             p.light((x, 2.5, z), "#FFE6B4", 6.5, 13, far=170)
         p.volume(f"interior_house_{i + 1}", "interior", (x, 2.3, zc), (TW, 4.8, TL))
         p.probe((x, 2.3, zc), (TW + 0.4, 5, TL), "#C6C79C", 1.8)
-    ld.swing(p, "door_yard", (-10, 0, HD + 0.65), 0, 1.4)
-    ld.swing(p, "door_bunkroom", (14, 0, HD + 0.65), 0, 1.4)
+    ld.swing(p, "door_yard", (-10, 0, HD + 0.589), 0, 1.4)
+    ld.swing(p, "door_bunkroom", (14, 0, HD + 0.589), 0, 1.4)
+    for x in (-10, 14):
+        m.box("steel_dark", (2.9, 0.04, 0.4), (x, -0.005, HD + 0.68), bevel=0.004)         # door sill
     ld.sign(m, "LONG ACRE", 0.55, (0, 3.2, HD + 0.528), w=5.4, sub="LANTERN GARDENS")
     for x, z, y in ((-25, 11, 15), (-25.5, 15, 15), (25, -47, 0)):
         p.put("ld_tank", (x, 0, z), y)

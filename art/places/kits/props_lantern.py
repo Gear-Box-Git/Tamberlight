@@ -71,10 +71,10 @@ SHAPES = {
 }
 
 
-def foliage(m, at, out, size, rng, colors, shape="oval", width=0.6, droop=0.15, jitter=0.0, shade=1.0, vary=0.18, rib=1.3, up=0.35, mat=LEAF, face=None, soft=0.4):
+def foliage(m, at, out, size, rng, colors, shape="oval", width=0.6, droop=0.15, jitter=0.0, shade=1.0, vary=0.18, rib=1.3, up=0.35, mat=LEAF, face=None, soft=0.4, vein=None):
     """Leaves of one shape, one per row of `at`, growing along `out`. `size` is the length, `width` its width over length.
     `droop` bends the tip down, `shade` darkens each leaf (inside a plant), `rib` lightens the middle, `face` is where the
-    upper side looks (default up)."""
+    upper side looks (default up). `vein` is the colour of a thick middle rib standing proud of the leaf."""
     at = np.asarray(at, float).reshape(-1, 3)
     n = len(at)
     thin = FAR and shape != "blade"
@@ -103,6 +103,15 @@ def foliage(m, at, out, size, rng, colors, shape="oval", width=0.6, droop=0.15, 
         n = len(P)
     I = (np.arange(n)[:, None, None] * k + t[None]).reshape(-1, 3)
     m.add(mat, P.reshape(-1, 3), N.reshape(-1, 3), np.tile(v[:, :2] * 0.05, (n, 1)), I, C.reshape(-1, 3))
+    if vein and not FAR:
+        t = np.unique(v[v[:, 1] == 0, 0])
+        t = np.append(t[:-1], 0.95 * t[-1])
+        c = at[:, None] + L * d[:, None] * t[None, :, None] - np.array([0, 1.0, 0]) * L * droop * (t * t)[None, :, None] + nn[:, None] * L * 0.012
+        o = s[:, None] * L * (0.034 * (1 - 0.85 * t))[None, :, None]
+        q = np.stack([c - o, c + o], 2).reshape(n, -1, 3)
+        k = np.arange(len(t) - 1)[:, None] * 2
+        I = (np.arange(n)[:, None, None] * 2 * len(t) + np.vstack([k + [0, 1, 3], k + [0, 3, 2]])[None]).reshape(-1, 3)
+        m.add(mat, q.reshape(-1, 3), np.repeat(nn * np.sign(flip[:, 0]) + [0, up, 0], 2 * len(t), 0), np.zeros((n * 2 * len(t), 2)), I, vein)
     return m
 
 
@@ -486,9 +495,9 @@ def crop(m, kind, L, W, y, g, fine=None):
                 rosette(m, p + [0, 0.0, 0], 5, 0.215 * k, g, ("#8FAA8C", "#9DB58E"), "cup", 0.95, 0.85, 1.15, -0.03, 1.0)
     elif kind == "chard":
         for r, z in enumerate((-0.27, 0.27)):
-            for i, x in enumerate(X(13)):
+            for i, x in enumerate(X(12)):
                 o = np.array([x + 0.1 * r + g.normal(0, 0.015), y - 0.01, z])
-                n = 9
+                n = 8
                 a, e = np.arange(n) * 2.4 + g.random() * 6, np.linspace(0.62, 1.4, n)
                 d = np.column_stack([np.cos(a) * np.cos(e), np.sin(e), np.sin(a) * np.cos(e)])
                 stem = ("#A82A38", "#C08A2E", "#B5445A")[(i // 3 + r) % 3]
@@ -497,7 +506,7 @@ def crop(m, kind, L, W, y, g, fine=None):
                 for k in range(n):
                     limb(m, [b[k], b[k] + d[k] * ln[k]], 0.009, 0.006, 3 if k < 6 else 4, LEAF, stem)
                 face = np.column_stack([-np.cos(a) * np.sin(e), np.cos(e), -np.sin(a) * np.sin(e)]) + [0, 0.15, 0]
-                foliage(m, b + d * (ln * 0.96)[:, None], d + [0, -0.12, 0], 0.27, g, ("#3F6A34", "#4C7A3A", "#355C2E"), "chard", 0.72, 0.3, 0.07, face=face, rib=1.9)
+                foliage(m, b + d * (ln * 0.96)[:, None], d + [0, -0.12, 0], 0.27, g, ("#3F6A34", "#4C7A3A", "#355C2E"), "chard", 0.74, 0.3, 0.07, face=face, rib=1.25, vein=stem)
     elif kind in ("tomato", "bean"):
         hg = 1.72 if kind == "tomato" else 1.95
         for x in (-L / 2 + 0.06, L / 2 - 0.06):
@@ -518,7 +527,7 @@ def crop(m, kind, L, W, y, g, fine=None):
             rr = 0.022 if kind == "tomato" else 0.016
             st = np.column_stack([x + rr * np.cos(w), y - 0.02 + top * t, z * (1 - t) + rr * np.sin(w)])
             limb(m, st, 0.0105 if kind == "tomato" else 0.006, 0.004, 3, LEAF, "#647F40")
-            k = 13 if kind == "tomato" else 24
+            k = 12 if kind == "tomato" else 24
             f = np.linspace(0.07, 1, k)
             p = np.column_stack([np.interp(f, t, st[:, j]) for j in range(3)])
             a = np.arange(k) * 2.4 + g.random() * 6
@@ -548,7 +557,7 @@ def crop(m, kind, L, W, y, g, fine=None):
                     for v in range(3 - (q > 0)):
                         r = g.uniform(0.028, 0.038)
                         col = (("#B8321F", "#A92B1C"), ("#C8502A", "#B8321F"), ("#8FA03C", "#A3A040"))[q][g.integers(2)]
-                        fruit(m, "tomato", r, tip + [0.038 * (v - 0.8), -0.028 - 0.026 * v, 0.02 * s * (v - 1)], g, col, 6, 0, fine)
+                        fruit(m, "tomato", r, tip + [0.038 * (v - 0.8), -0.028 - 0.026 * v, 0.02 * s * (v - 1)], g, col, 5, 0, fine)
             else:
                 for q in range(6):
                     b = p[g.integers(3, k - 2)]
@@ -1066,7 +1075,7 @@ def shelter_screen(m, page_name, size=(0.5, 0.32)):
     m.box("plastic", (w + 0.045, h + 0.045, 0.026), c, q, bevel=0.009, color="#3C4643")
     page(m, page_name, size, c + q @ np.array([0, 0, 0.0165]), q)
     for i in range(3):
-        m.box("black", (w * 0.6, 0.006, 0.002), c + q @ np.array([0, -0.04 + 0.04 * i, -0.0142]), q, bevel=0)
+        m.box("black", (w * 0.6, 0.006, 0.006), c + q @ np.array([0, -0.04 + 0.04 * i, -0.0122]), q, bevel=0)
 
 
 @put
@@ -1092,7 +1101,7 @@ def hand_radio(m, page_name="lantern_radio"):
     m.box("plastic", (0.4, 0.18, 0.006), (0, 0.11, 0.1005), bevel=0.002, color="#2B3330")
     page(m, page_name, (0.17, 0.11), (0.0, 0.13, 0.1065))
     for i in range(7):
-        m.box("black", (0.09, 0.006, 0.003), (-0.145, 0.07 + 0.014 * i, 0.104), bevel=0)
+        m.box("black", (0.09, 0.006, 0.006), (-0.145, 0.07 + 0.014 * i, 0.1025), bevel=0)
     m.cyl("steel_satin", 0.028, 0.018, (0.145, 0.14, 0.103), rx(90), seg=20, bevel=0.003)
     m.box("paper", (0.002, 0.014, 0.001), (0.145, 0.155, 0.1215), bevel=0)
     for i in range(3):

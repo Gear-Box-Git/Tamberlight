@@ -148,41 +148,40 @@
   "ghost": 0.6
  },
  "lantern_drum_two": {
-  "ghost": 24.7,
-  "unseen": 1.7
+  "ghost": 1.9,
+  "unseen": 4.6
  },
  "lantern_high_table": {
-  "hole": 1.9,
-  "unseen": 0.6
+  "hole": 1.7
  },
  "lantern_long_acre": {
-  "ghost": 0.6,
-  "hole": 2.3,
-  "unseen": 2.2
+  "ghost": 0.9,
+  "hole": 2.0
  },
  "lantern_lost_drum": {
-  "ghost": 0.4,
-  "unseen": 7.1
+  "unseen": 7.7
  },
  "lantern_quiet_lawn": {
-  "ghost": 0.1,
-  "hole": 2.1,
-  "unseen": 0.2
+  "ghost": 0.2,
+  "hole": 2.0,
+  "unseen": 0.3
  },
  "lantern_seed_vault": {
-  "ghost": 86.5,
-  "hole": 3.6,
-  "unseen": 18.6
+  "air": 2.5,
+  "ghost": 0.7,
+  "hole": 6.1,
+  "unseen": 3.6
  },
  "lantern_sunken_acre": {
-  "ghost": 67.8,
-  "hole": 22.2,
-  "unseen": 4.4
+  "air": 9.8,
+  "ghost": 2.0,
+  "hole": 11.2,
+  "unseen": 4.8
  },
  "lantern_warm_pools": {
-  "ghost": 21.8,
+  "ghost": 1.2,
   "hole": 11.2,
-  "unseen": 2.7
+  "unseen": 0.3
  },
  "linnet": {
   "bare_share": 0.58,

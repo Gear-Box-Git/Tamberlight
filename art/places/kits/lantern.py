@@ -749,7 +749,7 @@ def lg_gun_locker(m):
             m.box("green", (0.3, 0.44, 0.006), (x, y - 0.18, 0.274), bevel=0.003, color="#BFD2BA")
             m.box("glass_dark", (0.05, 0.3, 0.003), (x - 0.09, y + 0.2, 0.2748), bevel=0)
             for k in range(4):
-                m.box("black", (0.16, 0.007, 0.002), (x + 0.04, y - 0.33 - 0.02 * k , 0.279), bevel=0)
+                m.box("black", (0.16, 0.007, 0.006), (x + 0.04, y - 0.33 - 0.02 * k , 0.277), bevel=0)
             for e in (-0.36, 0.36):
                 m.rod("steel_satin", (x - 0.187, y + e - 0.03, 0.274), (x - 0.187, y + e + 0.03, 0.274), 0.007, seg=8, caps=True)
             m.box("steel_dark", (0.07, 0.13, 0.012), (x + 0.125, y + 0.03, 0.277), bevel=0.003)
@@ -1011,7 +1011,7 @@ def lg_rail(m):
 def lg_row_post(m):
     """Row marker. Letter it with row_number()."""
     L.stick(m, "timber", (0, -0.02, 0), (0, 1.17, 0), 0.07, bevel=0.01)
-    m.lathe("timber", [(0.052, 1.17), (0, 1.2)], rot=ry(45), seg=4)
+    m.lathe("timber", [(0.048, 1.16), (0.052, 1.17), (0, 1.2)], rot=ry(45), seg=4)
     m.box("green", (0.42, 0.3, 0.02), (0, 0.98, 0.047), bevel=0.006, color="#D5E5D0")
     m.box("timber", (0.42, 0.018, 0.034), (0, 1.139, 0.047), bevel=0.004)
     m.collide((0.4, 1.17, 0.1), (0, 0.585, 0.02))
@@ -1053,7 +1053,7 @@ def lg_fuel_post(m):
     # service door with hinges, louvres and a lock
     m.box("green", (0.66, 0.74, 0.015), (0, 0.53, 0.284), bevel=0.006, color="#BFD2BA")
     for i in range(5):
-        m.box("black", (0.36, 0.01, 0.003), (0, 0.3 + 0.035 * i, 0.293), bevel=0)
+        m.box("black", (0.36, 0.01, 0.007), (0, 0.3 + 0.035 * i, 0.291), bevel=0)
         m.box("green", (0.38, 0.012, 0.012), (0, 0.311 + 0.035 * i, 0.293), rx(-28), bevel=0.002, color="#BFD2BA")
     for y in (0.3, 0.76):
         m.rod("steel_satin", (-0.335, y - 0.04, 0.29), (-0.335, y + 0.04, 0.29), 0.009, seg=10, caps=True)

@@ -42,7 +42,7 @@ def build():
         q, a = side(N, i), 360 * i / N
         c = q @ np.array([0, 0, OUT + WARD_L / 2])
         t = ld.tunnel(Mesh(), 7, WARD_L, 1.7, 2.2, door_a=True, door_b=False, look="white")
-        t.box("tile_white", (6.9, 0.03, WARD_L), (0, 0.015, 0), bevel=0, skip="-y", color="#D8E2D2")
+        t.box("tile_white", (7.0, 0.03, WARD_L), (0, 0.015, 0), bevel=0, skip="-y", color="#D8E2D2")
         t.box("green", (6.95, 0.8, 0.02), (0, 0.5, WARD_L / 2 - 0.188), bevel=0, color="#D5E5D0")
         m.merge(t, c, q)
     names = {2: "HEARTS & LUNGS", 4: "BONES", 8: "SLEEP", 10: "SURGERY"}
@@ -80,9 +80,9 @@ def build():
     # reception, an airlock between pad and lawn
     z0 = OUT + RECEPTION_L / 2
     t = ld.tunnel(Mesh(), 8, RECEPTION_L, 1.7, 2.6, look="white")
-    t.box("terrazzo", (7.9, 0.03, RECEPTION_L), (0, 0.015, 0), bevel=0, skip="-y")
+    t.box("terrazzo", (8.0, 0.03, RECEPTION_L), (0, 0.015, 0), bevel=0, skip="-y")
     m.merge(t, (0, 0, z0))
-    ld.swing(p, "door_reception", (0, 0, OUT + RECEPTION_L + 0.12), 0, 1.4)
+    ld.swing(p, "door_reception", (0, 0, OUT + RECEPTION_L + 0.088), 0, 1.4)
     ld.ring_door(p, "door_lawn", R - 0.45, N, 0)
     e = Mesh()       # desk: boarded front and a high top for visitors, a working top and drawers behind
     e.box("timber_dark", (2.5, 0.08, 0.56), (0, 0.04, -0.02), bevel=0)
@@ -108,6 +108,7 @@ def build():
         p.put("lg_bench", (3.3, 0, z), -90)
     p.put("lg_planter", (3.4, 0, z0 + 2.4), 90)
     p.light((0, 3.4, z0), "#FFF3E0", 2.4, 9, far=60)
+    ld.sign(m, "THE LAWN", 0.2, (0, 3.24, OUT + 0.215), w=1.7)       # over the end of the dome's rib
     ld.sign(m, "THE QUIET LAWN", 0.42, (0, 3.5, OUT + RECEPTION_L + 0.1), w=5.6, sub="CLINIC. ALL WELCOME. NO GUNS.")
     # the lawn
     for x in (-6, -2, 2, 6):
@@ -122,8 +123,11 @@ def build():
         p.point(f"seat_lawn_{k + 1}", "seat", (x + f[0], 0, z + f[2]), 1.2, yaw=yaw + 180.0)
     p.put("ld_hammock", (-6.2, 0, -2.6), 60)
     p.light((0, 7.5, 0), "#FFEBC4", 10.0, 18, shadow=True, far=120)
+    for x, z in ((8, 5.5), (-8, 5.5), (8, -5.5), (-8, -5.5)):       # from the battens round the wall, in under the trees
+        p.light((x, 2.7, z), "#FFEBC4", 2.6, 10, far=70)
     # herb beds behind, reached by the back door
     ld.ring_door(p, "door_herbs", R, N, 6, seconds=1.4)
+    m.box("steel_dark", (2.9, 0.04, 0.4), (0, -0.005, -OUT - 0.14), bevel=0.004)        # door sill
     for k in range(3):
         for s in (-1, 1):
             put_plant(p, "lg_hedge", (s * 3.4, 0, -14.6 - 3.1 * k), 0, (0.9, 0.9, 1))

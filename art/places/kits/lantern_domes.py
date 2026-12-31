@@ -154,7 +154,7 @@ def tunnel(m, w, length, h=1.5, rise=2.6, door_a=True, door_b=True, look="glass"
         a, b = f(i / k), f((i + 1) / k)
         c, ln, ang = (a + b) / 2, np.linalg.norm(b - a), math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
         solidpane = look == "solid" or (look != "glass" and not 4 <= i < 8)
-        m.box("white_panel" if solidpane else "glass", (ln, 0.1 if solidpane else 0.03, length), (c[0], c[1], 0), rz(ang), bevel=0, skip="-x+x-z+z")
+        m.box("white_panel" if solidpane else "glass", (ln + 0.035 * solidpane, 0.1 if solidpane else 0.03, length), (c[0], c[1], 0), rz(ang), bevel=0, skip="-z+z" if i in (3, 8) and look not in ("solid", "glass") else "-x+x-z+z")
         if i % 3 == 0 or i == k - 1:
             m.rod("steel", (a[0], a[1], -length / 2), (a[0], a[1], length / 2), 0.035, seg=10, color=BRONZE)
         if i % 2 == 0:
@@ -270,7 +270,7 @@ def stair(m, rise, run, width=2.0, at=(0, 0, 0), yaw=0.0, mat="timber", under="b
 # ---------------------------------------------------------------- set pieces
 @piece()
 def ld_leaf(m):
-    """Glazed sliding leaf for a ring wall or tunnel doorway. Slides 2.5 m. The same on both faces."""
+    """Glazed sliding leaf for a ring wall or tunnel doorway. Slides 2.5 m. +Z faces outward; the back, with its seal, passes close to the frame."""
     w, h = DOOR
     m.box("white_panel", (w + 0.06, 0.9, 0.088), (0, 0.45, 0), bevel=0.012)
     m.box("glass", (w - 0.1, h - 1.03, 0.03), (0, (h + 0.8) / 2, 0), bevel=0)
@@ -285,9 +285,16 @@ def ld_leaf(m):
             for y in (0.22, 0.72):
                 m.cyl("steel_satin", 0.011, 0.005, (x, y, s * 0.051), rx(90 * s), seg=8)
         x = -w / 2 + 0.13      # handle by the leading edge
-        m.tube("steel_satin", smooth_path([(x, 1.0, s * 0.04), (x, 1.01, s * 0.085), (x, 1.15, s * 0.095), (x, 1.29, s * 0.085), (x, 1.3, s * 0.04)], 3), 0.011, 8)
+        if s > 0:
+            m.tube("steel_satin", smooth_path([(x, 1.0, 0.04), (x, 1.01, 0.085), (x, 1.15, 0.095), (x, 1.29, 0.085), (x, 1.3, 0.04)], 3), 0.011, 8)
+        else:              # a flush pull, or it would run through the door frame
+            m.box("steel_satin", (0.066, 0.24, 0.006), (x, 1.15, -0.044), bevel=0.002)
+            m.box("rubber", (0.04, 0.19, 0.003), (x, 1.15, -0.0462), bevel=0)
         m.box("white", (0.1, 0.42, 0.03), (x, 1.15, s * 0.028), bevel=0.006, color=CREAM)
     m.box("rubber", (0.012, h - 0.05, 0.06), (-w / 2 - 0.034, h / 2, 0), bevel=0.003)
+    for x in (-w / 2 - 0.018, w / 2 + 0.018):       # seal against the frame
+        m.box("rubber", (0.022, h, 0.014), (x, h / 2, -0.049), bevel=0, skip="+z")
+    m.box("rubber", (w + 0.058, 0.02, 0.014), (0, h, -0.049), bevel=0, skip="+z")
     m.collide((w + 0.06, h, 0.1), (0, h / 2, 0))
 
 
@@ -391,8 +398,8 @@ def ld_sick_bed(m):
     for s in (-1, 1):
         m.box("enamel", (0.03, 0.06, 1.98), (s * 0.45, 0.4, 0), bevel=0.008, color=c)
         for z in (-0.86, 0.86):
-            m.rod("steel_satin", (s * 0.42, 0.11, z), (s * 0.42, 0.4, z), 0.017, seg=10)
-            m.rod("rubber", (s * 0.42 - 0.014, 0.05, z + 0.015), (s * 0.42 + 0.014, 0.05, z + 0.015), 0.05, seg=12, caps=True)
+            m.rod("steel_satin", (s * 0.42, 0.11, z), (s * 0.42, 0.4, z), 0.017, seg=8)
+            m.rod("rubber", (s * 0.42 - 0.014, 0.05, z + 0.015), (s * 0.42 + 0.014, 0.05, z + 0.015), 0.05, seg=10, caps=True)
             for e in (-0.02, 0.02):
                 m.box("steel_satin", (0.004, 0.09, 0.035), (s * 0.42 + e, 0.08, z + 0.008), bevel=0)
             m.box("steel_satin", (0.044, 0.006, 0.04), (s * 0.42, 0.122, z + 0.005), bevel=0)
@@ -400,11 +407,11 @@ def ld_sick_bed(m):
         for y in (0.34, 0.47):
             m.rod("steel_satin", (s * 0.485, y, -0.45), (s * 0.485, y, 0.35), 0.009, seg=8, caps=True)
         for z in (-0.42, -0.05, 0.32):
-            m.rod("steel_satin", (s * 0.485, 0.34, z), (s * 0.485, 0.47, z), 0.007, seg=6)
+            m.rod("steel_satin", (s * 0.485, 0.34, z), (s * 0.485, 0.47, z), 0.007, seg=5)
             m.rod("steel_satin", (s * 0.46, 0.4, z), (s * 0.485, 0.4, z), 0.01, seg=5)
     m.box("enamel", (0.88, 0.04, 1.94), (0, 0.435, 0), bevel=0.006, color=c)
     for s in (-1, 1):
-        m.rod("steel_satin", (s * 0.435, 0.435, -1.03), (s * 0.435, 0.435, 1.03), 0.014, seg=8)
+        m.rod("steel_satin", (s * 0.435, 0.435, -1.03), (s * 0.435, 0.435, 1.03), 0.014, seg=6)
     m.box("linen", (0.88, 0.15, 1.94), (0, 0.53, 0), bevel=0.04, color="#DDD8CC")
     L.duvet(m, (0, 0.6, -0.5), 0, 0.88, 1.42, 0.1, "#8FA9B0", "#DDD8CC", 4, 0.035)
     L.soft_pillow(m, (0, 0.592, -0.74), 3, 0.6, 0.38, 0.12, "#DDD8CC", 2)
@@ -427,9 +434,9 @@ def ld_sick_bed(m):
         m.rod("steel_satin", (x + a, y, z + 0.23), (x + b, y, z + 0.23), 0.006, seg=8, caps=True)
         for e in (a + 0.01, b - 0.01):
             m.rod("steel_satin", (x + e, y, z + 0.21), (x + e, y, z + 0.23), 0.004, seg=6)
-    m.sphere("steel_satin", 0.012, (x - 0.17, 0.3, z + 0.222), seg=10, rings=6)
+    m.sphere("steel_satin", 0.012, (x - 0.17, 0.3, z + 0.222), seg=6, rings=4)
     L.clay_pot(m, (x + 0.12, 0.57, z - 0.08), 0, 0.045, 0.085, "flower", 0)
-    m.lathe("glass_clear", [(0, 0), (0.028, 0), (0.033, 0.1), (0.031, 0.1), (0.026, 0.006)], (x - 0.1, 0.57, z + 0.06), seg=16, crease=50)
+    m.lathe("glass_clear", [(0, 0), (0.028, 0), (0.033, 0.1), (0.031, 0.1), (0.026, 0.006)], (x - 0.1, 0.57, z + 0.06), seg=10, crease=50)
     m.box("paper", (0.12, 0.022, 0.17), (x - 0.08, 0.581, z - 0.09), ry(12), bevel=0.003, color="#8E3B2C")
     # stand: five-toed foot, monitor on an arm, a bag and its line
     x, z = -0.72, -0.86
@@ -513,7 +520,7 @@ def ld_table(m):
     m.lathe("timber_pale", [(0, 0), (0.1, 0), (0.17, 0.05), (0.2, 0.1), (0.19, 0.105), (0.16, 0.06), (0.09, 0.015), (0, 0.012)], (0.0, 0.79, -0.02), seg=28, crease=60)
     for i in range(9):
         a, q = 2 * math.pi * i / 7, i < 7
-        L.fruit(m, ("orange", "apple", "pear")[i % 3], 0.04, (0.1 * math.cos(a) * q + 0.03 * (i - 7.5) * (not q), 0.855 if q else 0.925, -0.02 + 0.1 * math.sin(a) * q), g, None, 12, 0.014)
+        L.fruit(m, ("orange", "apple", "pear")[i % 3], 0.04, (0.1 * math.cos(a) * q + 0.09 * (i - 7.5) * (not q), 0.855 if q else 0.9, -0.02 + 0.1 * math.sin(a) * q), g, None, 12, 0.014)
     m.lathe("clay", [(0, 0), (0.06, 0), (0.085, 0.06), (0.08, 0.14), (0.05, 0.2), (0.055, 0.235), (0.05, 0.235), (0.045, 0.2), (0, 0.19)], (-0.72, 0.79, 0.0), seg=24, color="#4F7566", crease=60)
     m.tube("clay", smooth_path([(-0.67, 0.995, 0), (-0.6, 0.99, 0), (-0.6, 0.91, 0), (-0.645, 0.87, 0)], 4), 0.009, 8, color="#4F7566")
     m.box("timber", (0.4, 0.02, 0.2), (0.75, 0.8, 0), bevel=0.005)
@@ -553,9 +560,9 @@ def ld_seed_shelf(m):
                     m.box("timber_pale", (0.01, 0.15, out + 0.02), (x + s * 0.132, y - 0.01, 0.17 + out / 2), bevel=0)
                 m.box("timber_pale", (0.264, 0.008, out + 0.02), (x, y - 0.085, 0.17 + out / 2), bevel=0)
                 for k in range(int(out / 0.022)):
-                    m.box("paper", (0.11, 0.14, 0.004), (x - 0.06 + 0.12 * (k % 2), y - 0.012 + 0.01 * (k % 3), 0.178 + 0.02 * k), rx(-6), bevel=0, color=("#D8CDB4", "#C9B98A", "#B9C4A4")[k % 3])
+                    m.box("paper", (0.11, 0.14, 0.009), (x - 0.06 + 0.12 * (k % 2), y - 0.012 + 0.01 * (k % 3), 0.178 + 0.02 * k), rx(-6), bevel=0, color=("#D8CDB4", "#C9B98A", "#B9C4A4")[k % 3])
             z = 0.193 + out
-            m.box("steel", (0.144, 0.056, 0.003), (x, y + 0.035, z + 0.0017), bevel=0, skip="-z", color=BRONZE)
+            m.box("steel", (0.144, 0.056, 0.0055), (x, y + 0.035, z + 0.00045), bevel=0, skip="-z", color=BRONZE)
             a = [(0.034, 0.0), (0.03, 0.017), (0.0, 0.024), (-0.03, 0.017), (-0.034, 0.0)]     # cup pull
             for (x0, d0), (x1, d1) in zip(a, a[1:]):
                 n = np.array([d1 - d0, 0.0, x0 - x1])

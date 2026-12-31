@@ -54,7 +54,7 @@ def bank(m):
         q = rz(-s * tilt)
         m.collide((ln, 1.0, zl), np.array([s * (TX + foot / 2), TOP / 2, zc]) - q @ np.array([0, 0.5, 0]), q)
     q = rx(-tilt)
-    m.collide((2 * TX + 8, 1.0, ln), np.array([0, TOP / 2, TZ0 - foot / 2]) - q @ np.array([0, 0.5, 0]), q)
+    m.collide((2 * TX + 1, 1.0, ln), np.array([0, TOP / 2, TZ0 - foot / 2]) - q @ np.array([0, 0.5, 0]), q)
     m.collide((2 * TX, 1.0, zl), (0, TOP - 0.5, zc))
     # concrete face round the door
     out = [(-X, 0), (X, 0), (TX + 0.6, -TOP - 0.5), (-TX - 0.6, -TOP - 0.5)]
@@ -72,7 +72,10 @@ def bank(m):
         for k in range(4):       # the bank's two back corners
             a = 180 - s * (11.25 + 22.5 * k)
             r = ry(a) @ rx(tilt)
-            m.collide((2 * foot * math.tan(math.radians(11.25)), 1.0, ln), np.array([s * TX, TOP / 2, TZ0]) + ry(a) @ np.array([0, 0, foot / 2]) - r @ np.array([0, 0.5, 0]), r)
+            for r0, r1 in ((0.1, 3), (3, 6.5), (6.5, foot)):       # in rings, as wide as the wedge is there
+                c = (r0 + r1) / 2
+                m.collide((2 * r1 * math.tan(math.radians(11.25)) + 0.05, 1.0, ln * (r1 - r0) / foot + 0.1),
+                          np.array([s * TX, TOP * (1 - c / foot), TZ0]) + ry(a) @ np.array([0, 0, c]) - r @ np.array([0, 0.5, 0]), r)
     m.collide((2 * dw, TOP + 0.5 - 4.9, 0.7), (0, (TOP + 0.5 + 4.9) / 2, TZ1 + 1.45))
 
 
@@ -135,7 +138,7 @@ def build():
     t.box("timber_pale", (SW, 0.03, SL), (0, 0.015, 0), bevel=0, skip="-y")
     for s in (-1, 1):
         for j in range(8):
-            t.box("timber", (0.05, 0.235, SL - 0.4), (s * (SW / 2 - 0.03), 0.13 + 0.245 * j, 0), bevel=0, color=0.85 + 0.15 * ((j * 3) % 4) / 3)
+            t.box("timber", (0.05, 0.2445, SL - 0.4), (s * (SW / 2 - 0.03), 0.13 + 0.245 * j, 0), bevel=0, color=0.85 + 0.15 * ((j * 3) % 4) / 3)
     m.merge(t, (0, 0, SZ))
     for s, z in ((-1, 18.0), (-1, 20.6), (-1, 23.2), (1, 24.0)):
         p.put("ld_bunk", (s * 3.85, 0.03, z), -90 * s)
@@ -168,9 +171,9 @@ def build():
     q = ld.tunnel(Mesh(), 4.6, 6, 1.9, 1.5, look="solid")
     q.box("grating", (3, 0.03, 5.8), (0, 0.03, 0), bevel=0)
     m.merge(q, (0, 0, 30.0))
-    ld.swing(p, "door_vault", (0, 0.02, 15.25), 0, 2.0)
-    ld.swing(p, "door_shelter", (0, 0.02, 27.12), 0, 1.4)
-    ld.swing(p, "door_storm", (0, 0.02, 33.12), 0, 1.6)
+    ld.swing(p, "door_vault", (0, 0.02, 15.288), 0, 2.0)
+    ld.swing(p, "door_shelter", (0, 0.02, 27.088), 0, 1.4)
+    ld.swing(p, "door_storm", (0, 0.02, 33.088), 0, 1.6)
     p.light((0, 2.9, 30), "#FFE2B8", 1.6, 6, far=50)
     ld.sign(m, "SEED VAULT", 0.5, (0, 5.7, TZ1 + 1.829), w=5.2, sub="SHELTER INSIDE. NEVER LOCKED.")
     # steps up the bank to the beacon: a glass lantern anyone in a whiteout can walk towards

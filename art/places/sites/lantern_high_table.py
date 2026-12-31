@@ -82,9 +82,10 @@ def build():
     z0 = R + 0.24
     k = ld.tunnel(Mesh(), 5, PORCH, 1.8, 2.0, look="white")
     k.box("steel_dark", (5.3, 0.4, PORCH + 0.4), (0, -0.205, 0), bevel=0).collide((5.3, 0.4, PORCH + 0.4), (0, -0.2, 0))
-    k.box("terrazzo", (4.9, 0.022, PORCH - 0.09), (0, 0.006, 0), bevel=0.004)
+    k.box("terrazzo", (5.0, 0.022, PORCH - 0.09), (0, 0.006, 0), bevel=0.004)
     m.merge(k, (0, 0, z0 + PORCH / 2))
-    ld.swing(p, "door_outer", (0, 0, z0 + PORCH + 0.12), 0, 1.6)
+    ld.sign(m, "THE GREAT DOME", 0.18, (0, 3.24, z0 + 0.215), w=2.2)       # over the end of the dome's rib
+    ld.swing(p, "door_outer", (0, 0, z0 + PORCH + 0.088), 0, 1.6)
     ld.ring_door(p, "door_inner", R - 0.45, N, 0)
     p.put("lg_gun_locker", (-2.2, 0, z0 + 3.4), 90, (0.8, 1, 0.8))
     p.point("term_gun_locker", "terminal", (-1.2, 0, z0 + 3.4), 1.4, label="Gun locker")
@@ -101,7 +102,9 @@ def build():
         for x, z in ((-2, 13.6), (2, 13.6)):
             put_lawn(p, q @ np.array([x, 0.02, z]), a)
         put_plant(p, "lg_hedge", q @ np.array([0, 0, 16.4]), a)
-        p.put("lg_lamp_post", ry(a + 22.5) @ np.array([1.9 if i % 2 else -1.9, 0, 12.0]), 0)
+        c = ry(a + 22.5) @ np.array([1.9 if i % 2 else -1.9, 0, 12.0])
+        p.put("lg_lamp_post", c, 0)
+        path_light(p, c * 0.97, 1.6, 6.5)
     # the table itself: one long curve, seats on the outside
     for i in range(13):
         a = 90 + 15 * i
@@ -146,7 +149,7 @@ def build():
     # link and sleeping dome
     k = ld.tunnel(Mesh(), 4, LINK, 1.5, 2.0, look="glass")
     k.box("steel_dark", (4.3, 0.4, LINK + 0.4), (0, -0.205, 0), bevel=0).collide((4.3, 0.4, LINK + 0.4), (0, -0.2, 0))
-    k.box("timber_pale", (3.9, 0.022, LINK - 0.09), (0, 0.006, 0), bevel=0.004)
+    k.box("timber_pale", (4.0, 0.022, LINK - 0.09), (0, 0.006, 0), bevel=0.004)
     for z in (-3, 3):
         L.batten(k, (0, 3.02, z), 90, 2.4, 0.46, 0.2, 1)
     p.light((R + 0.24 + LINK / 2, 2.85, 0), "#FFE2B8", 2.6, 9, far=80)
