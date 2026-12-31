@@ -140,7 +140,16 @@ def shell(p):
         end = rough(m, (x, -W), (x, W), 0, H, (face, 0), 70 + face, face > 0)
     vein(m, end, 0.08, 0.92, 5)
     vein(m, north, 0.55, 0.96, 6)
-    p.own_mesh("rock", m)
+    p.own_mesh("rock", m, indoors=True)
+    # Sheets of rock let sunlight through where they are seen from behind. A plain closed box outside them keeps it off.
+    box, low, high, out = Mesh(), -0.4, H + 1.6, WIDE + 0.5
+    wide, tall, deep = X1 - X0 + 2 * out, high - low, z1 - z0 + 2 * out
+    x, y, z = (X0 + X1) / 2, (low + high) / 2, (z0 + z1) / 2
+    for s in (-1, 1):
+        box.box("black", (wide, tall, 0.3), (x, y, z + s * deep / 2), bevel=0)
+        box.box("black", (0.3, tall, deep), (x + s * wide / 2, y, z), bevel=0)
+        box.box("black", (wide, 0.3, deep), (x, y + s * tall / 2, z), bevel=0)
+    p.own_mesh("dark", box, solid=False, shadow="only")
 
 
 def track(p):
@@ -151,7 +160,7 @@ def track(p):
         m.box("timber_dark", (0.2, 0.06, 1.5), (-23.5 + 0.9 * i, 0.02, 1.4), bevel=0)
     pipe_x(m, "red", 3.35, -W + 0.75, 0.08, X0 + 1, X1 - 1, joints=(-20, -8, 4, 16, 28))
     pipe_x(m, "steel", 3.6, -W + 0.8, 0.05, X0 + 1, X1 - 1, joints=(-16, 0, 20))
-    p.own_mesh("track", m, solid=False)
+    p.own_mesh("track", m, solid=False, indoors=True)
     for x in range(-29, 33, 6):
         p.put("hx_tunnel_set", (x, 0, 0), 0, (1.4, 1.12, 1.6))
         p.light((x, 3.4, 0), COLD, 3.0, 8.5, far=60)
@@ -178,7 +187,7 @@ def cells(p):
         caged_lamp(m, (c, H - 0.3, z + 3))
         p.light((c, 3.6, z + 3), WARM, 2.6, 7, far=45)
         p.light((c, 2.4, z + 0.9), WARM, 1.3, 4.5, far=35)
-    p.own_mesh("cells", m)
+    p.own_mesh("cells", m, indoors=True)
 
 
 def kitchen(p):
@@ -188,7 +197,7 @@ def kitchen(p):
     m.box("black", (4.4, 0.6, 0.06), (x + 2.5, 3.1, W - 0.1), bevel=0.01).text("paint_white", "EAT WHAT YOU COOK", 0.26, (x + 2.5, 3.0, W - 0.135), ry(180), depth=0.004, track=0.06)
     for s in (0.6, 4.4):
         m.rod("steel_dark", (x + s, 3.3, W - 0.1), (x + s, H + 0.5, W - 0.1), 0.03, seg=6)
-    p.own_mesh("mess", m)
+    p.own_mesh("mess", m, indoors=True)
     p.light((x, 3.6, W + 3), WARM, 3.6, 9, far=45)
     p.light((x + 2.4, 2.9, W + 4.2), WARM, 1.6, 5, far=40)
     p.point("cook_1", "terminal", (x - 2.6, 0, W + 3.4), 1.5, label="Cook for the block")
@@ -231,7 +240,7 @@ def works(p):
     m.box("black", (1.1, 0.9, 0.1), (VENT, 0.6, W - 0.35), bevel=0.01).box("grating", (1.1, 0.9, 0.05), (VENT + 0.25, 0.55, W - 0.45), bevel=0)
     m.text("paint_white", "NOT THIS WAY", 0.1, (VENT, 1.2, W - 0.42), ry(180), depth=0.003)
     p.point("vent_1", "terminal", (VENT, 0, W - 1.3), 1.2, label="Loose vent")
-    p.own_mesh("works", m)
+    p.own_mesh("works", m, indoors=True)
 
 
 def build():
