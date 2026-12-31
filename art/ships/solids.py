@@ -479,6 +479,23 @@ def halves(s):
     return [{**s, "pos": [round(float(v), 3) for v in np.array(s["pos"])+step*i], "half": [round(float(v), 3) for v in h]} for i in (-1, 1)]
 
 
+def treads(hand, made):
+    """Without the treads of stairs that people walk up on a smooth slope: they would only jolt them."""
+    slopes = [(np.array(s["pos"]), check.rotmat(s["quat"]), np.array(s["half"])) for s in hand if s["kind"] == "ramp"]
+    def tread(s):
+        p, R, h = np.array(s["pos"]), check.rotmat(s["quat"]), np.array(s["half"])
+        for q, S, k in slopes:
+            i = int(np.argmax(np.abs(S[1])))
+            if abs(S[1, i]) > .995:
+                continue                                       # level
+            at, wide = S.T@(p-q), np.abs(S.T@R)@h
+            at[i] = abs(at[i]-math.copysign(k[i], S[1, i]))
+            if at[i] < .1 and wide[i] < .2 and np.all(np.delete(np.abs(at)-k, i) < .05):
+                return True
+        return False
+    return [s for s in made if not tread(s)]
+
+
 def clear_way(d, hand, made):
     """Trim boxes that shut someone out of a place they could reach before."""
     gone = 0.0
@@ -598,7 +615,7 @@ def fill(folder):
         new += cover([t for n, t in both.items() if n in parts[g]], IN, there, air, "leaf", g, "open", close=.16)
         there = Cover(always+new+[s for s in hand if s["door"] == g and s["when"] == "shut"])
         new += cover([t for n, t in {**inside, **out}.items() if n in parts[g]], OUT, there, space.plain(), "leaf", g, "shut", close=.16)
-    new = clear_way(d, hand, new)
+    new = clear_way(d, hand, treads(hand, new))
     d["solids"] = hand+new
     with open(path, "w") as f:
         f.write(_tidy(d))
