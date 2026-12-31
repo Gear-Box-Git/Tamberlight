@@ -1249,9 +1249,15 @@ version = "0.0.1"
 dependencies = [
  "glam 0.30.10",
  "godot",
+ "ron",
  "serde",
  "serde_json",
  "tl-core",
+ "tl-flight",
+ "tl-jobs",
+ "tl-net",
+ "tl-sim",
+ "tl-world",
 ]
 
 [[package]]

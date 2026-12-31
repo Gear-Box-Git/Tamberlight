@@ -1,102 +1,225 @@
-//! Where the client gets its world from: a server, or a small built-in demonstration.
+//! Where the client gets its world from: a server elsewhere, or one it starts itself.
 
-use glam::{DQuat, DVec3};
-use tl_core::msg::{EntityKind, EntityState, InputFrame, Request, Snapshot, ToClient};
-use tl_core::person::{PersonVisible, Stance};
-use tl_core::ship::{ShipOwn, ShipVisible};
-use tl_core::{EntityId, FrameId, Pose, Tick, Velocity, SNAPSHOT_HZ, TICK_DT, TICK_HZ};
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{channel, Receiver, TryRecvError};
+use std::time::{Duration, Instant};
+use tl_core::msg::{Action, InputFrame, Snapshot, ToClient};
+use tl_core::Tick;
+use tl_net::{Client, ClientEvent, ConnectOptions, EndReason, Fingerprint, Identity, KnownServers, RefuseReason, Trust, DEFAULT_PORT};
 
 pub enum Incoming {
+    /// In, or back in after a drop. Everything known so far is out of date.
+    Connected { tick: Tick, rtt: f64 },
     Message(ToClient),
-    Snapshot(Snapshot),
+    Snapshot { snap: Snapshot, own: Option<Vec<u8>>, margin: i32 },
+    /// The connection dropped and is being retried.
+    Lost,
     /// The link is finished. The text is for the player.
     Closed(String),
 }
 
 pub trait Link {
+    /// Call until it returns `None`.
+    fn poll(&mut self) -> Option<Incoming>;
     fn send_input(&mut self, input: InputFrame);
-    fn request(&mut self, request: Request);
-    /// Called once per drawn frame with the seconds since the last call.
-    fn poll(&mut self, dt: f64) -> Vec<Incoming>;
-}
-
-const SHIP: EntityId = EntityId(1);
-const YOU: EntityId = EntityId(2);
-const MARKER: EntityId = EntityId(3);
-const LEG_SECONDS: f64 = 20.0;
-
-/// One box flying to and fro between two points with the player sitting in it. No server needed.
-#[derive(Default)]
-pub struct Demo {
-    started: bool,
-    time: f64,
-    tick: u64,
-    acked: Tick,
-    out: Vec<Incoming>,
-}
-
-impl Demo {
-    fn ship(t: f64) -> (Pose, Velocity) {
-        let (from, to) = (DVec3::new(-200.0, 20.0, 0.0), DVec3::new(200.0, 60.0, -300.0));
-        let w = std::f64::consts::PI / LEG_SECONDS;
-        let along = 0.5 - 0.5 * (w * t).cos();
-        let speed = 0.5 * w * (w * t).sin();
-        let rot = DQuat::from_rotation_arc(DVec3::NEG_Z, (to - from).normalize());
-        (Pose { frame: FrameId::System, pos: from.lerp(to, along), rot }, Velocity { linear: (to - from) * speed, angular: DVec3::ZERO })
-    }
-
-    fn states(tick: u64) -> Vec<EntityState> {
-        let (pose, vel) = Self::ship(tick as f64 * TICK_DT);
-        let seat = Pose { frame: FrameId::Interior(SHIP), pos: DVec3::new(0.0, 0.5, -3.0), rot: DQuat::IDENTITY };
-        let still = Pose { frame: FrameId::System, pos: DVec3::ZERO, rot: DQuat::IDENTITY };
-        let seated = PersonVisible { stance: Stance::Seated, ..Default::default() };
-        vec![
-            EntityState { id: SHIP, pose, vel, ship: Some(ShipVisible { throttle: 0.5, ..Default::default() }), person: None },
-            EntityState { id: YOU, pose: seat, vel: Velocity::default(), ship: None, person: Some(seated) },
-            EntityState { id: MARKER, pose: still, vel: Velocity::default(), ship: None, person: None },
-        ]
-    }
-
-    fn start(&mut self) {
-        self.started = true;
-        self.out.push(Incoming::Message(ToClient::Welcome { you: YOU, tick: Tick(0) }));
-        for s in Self::states(0) {
-            let kind = match s.id {
-                SHIP => EntityKind::Ship { model: "tern".into() },
-                YOU => EntityKind::Person { name: "You".into() },
-                _ => EntityKind::Crate { good: "marker".into() },
-            };
-            self.out.push(Incoming::Message(ToClient::Spawn { id: s.id, item: None, kind, pose: s.pose }));
-        }
+    /// The number the reply will carry, or `None` if too many are waiting.
+    fn request(&mut self, action: Action) -> Option<u32>;
+    /// Round trip in seconds.
+    fn ping(&self) -> f64 {
+        0.0
     }
 }
 
-impl Link for Demo {
-    fn send_input(&mut self, input: InputFrame) {
-        self.acked = input.tick;
-    }
+/// A real server.
+pub struct Net {
+    client: Client,
+    address: String,
+    known: KnownServers,
+}
 
-    fn request(&mut self, request: Request) {
-        self.out.push(Incoming::Message(ToClient::Reply { seq: request.seq, result: Ok(()) }));
+impl Net {
+    /// `folder` keeps the player's identity and the servers they have been to.
+    pub fn connect(address: &str, name: &str, folder: &Path, trust: Option<Trust>) -> Result<Self, String> {
+        let address = with_port(address);
+        let say = |e: tl_net::NetError| e.to_string();
+        let identity = Identity::load_or_create(&folder.join("identity.txt")).map_err(say)?;
+        let known = KnownServers::load(&folder.join("servers.txt")).map_err(|e| e.to_string())?;
+        let mut options = ConnectOptions::new(address.clone(), name, identity);
+        options.trust = trust.unwrap_or_else(|| known.trust(&address));
+        Ok(Self { client: Client::connect(options).map_err(say)?, address, known })
     }
+}
 
-    fn poll(&mut self, dt: f64) -> Vec<Incoming> {
-        if !self.started {
-            self.start();
-        }
-        self.time += dt;
-        while (self.tick + 1) as f64 * TICK_DT <= self.time {
-            self.tick += 1;
-            if self.tick.is_multiple_of(u64::from(TICK_HZ / SNAPSHOT_HZ)) {
-                self.out.push(Incoming::Snapshot(Snapshot {
-                    tick: Tick(self.tick),
-                    acked_input: self.acked,
-                    entities: Self::states(self.tick),
-                    own_ship: Some(ShipOwn { fuel: 900.0, fuel_max: 1200.0, reserve: 60.0, heat: 0.2, stalling: false }),
-                    own_person: None,
-                }));
+fn with_port(address: &str) -> String {
+    let a = address.trim();
+    let has_port = a.rsplit_once(':').is_some_and(|(host, port)| port.parse::<u16>().is_ok() && (!host.contains(':') || host.ends_with(']')));
+    if has_port {
+        a.into()
+    } else if a.contains(':') && !a.starts_with('[') {
+        format!("[{a}]:{DEFAULT_PORT}")
+    } else {
+        format!("{a}:{DEFAULT_PORT}")
+    }
+}
+
+fn words(reason: EndReason) -> String {
+    match reason {
+        EndReason::Left => String::new(),
+        EndReason::Unreachable => "The server did not answer.".into(),
+        EndReason::WrongServer => "This address now belongs to a different server than last time. It may be an impostor.".into(),
+        EndReason::Refused(RefuseReason::Full) => "The server is full.".into(),
+        EndReason::Refused(RefuseReason::BadName) => "The server did not accept that name.".into(),
+        EndReason::Refused(RefuseReason::SignedInElsewhere) => "You joined from another place.".into(),
+        EndReason::Refused(r) => format!("The server refused the connection ({r:?})."),
+    }
+}
+
+impl Link for Net {
+    fn poll(&mut self) -> Option<Incoming> {
+        Some(match self.client.poll()? {
+            ClientEvent::Connected { server, tick, rtt, .. } => {
+                if let Err(e) = self.known.remember(&self.address, server) {
+                    eprintln!("could not save the server list: {e}");
+                }
+                Incoming::Connected { tick, rtt: rtt.as_secs_f64() }
             }
+            ClientEvent::Message(m) => Incoming::Message(m),
+            ClientEvent::Snapshot { snap, own, margin } => Incoming::Snapshot { snap, own, margin },
+            ClientEvent::Lost => Incoming::Lost,
+            ClientEvent::Ended(r) => Incoming::Closed(words(r)),
+        })
+    }
+    fn send_input(&mut self, input: InputFrame) {
+        self.client.send_input(input);
+    }
+    fn request(&mut self, action: Action) -> Option<u32> {
+        self.client.request(action)
+    }
+    fn ping(&self) -> f64 {
+        self.client.stats().map_or(0.0, |s| s.rtt.as_secs_f64())
+    }
+}
+
+/// A server program run by this game, for playing alone or letting friends join.
+pub struct Hosted {
+    /// Closing its standard input tells it to save and stop.
+    child: Child,
+    said: Receiver<String>,
+    net: Option<Net>,
+    name: String,
+    folder: PathBuf,
+}
+
+impl Hosted {
+    pub fn start(program: &Path, data: &Path, folder: &Path, name: &str) -> Result<Self, String> {
+        let program = program.join(format!("tamberlight-server{}", std::env::consts::EXE_SUFFIX));
+        let mut command = Command::new(&program);
+        command.args(["--port", "0", "--bind", "127.0.0.1", "--with-parent", "--save"]).arg(folder.join("world")).arg("--data").arg(data);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            command.creation_flags(CREATE_NO_WINDOW);
         }
-        std::mem::take(&mut self.out)
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("The world server would not start ({}: {e}).", program.display()))?;
+        let out = child.stdout.take().ok_or("The world server gave no output.")?;
+        let (tell, said) = channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(out).lines().map_while(Result::ok) {
+                if tell.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        Ok(Self { child, said, net: None, name: name.into(), folder: folder.into() })
+    }
+
+    /// Joins once the server says where it is listening.
+    fn wait(&mut self) -> Option<Incoming> {
+        let line = match self.said.try_recv() {
+            Ok(line) => line,
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => return Some(Incoming::Closed("The world server stopped before it was ready.".into())),
+        };
+        let (port, identity) = listening(&line)?;
+        match Net::connect(&format!("127.0.0.1:{port}"), &self.name, &self.folder, Some(Trust::Only(identity))) {
+            Ok(net) => {
+                self.net = Some(net);
+                None
+            }
+            Err(why) => Some(Incoming::Closed(why)),
+        }
+    }
+}
+
+fn listening(line: &str) -> Option<(u16, Fingerprint)> {
+    let mut words = line.strip_prefix("LISTENING ")?.split(' ');
+    let port = words.next()?.strip_prefix("port=")?.parse().ok()?;
+    Some((port, Fingerprint::parse(words.next()?.strip_prefix("identity=")?)?))
+}
+
+impl Link for Hosted {
+    fn poll(&mut self) -> Option<Incoming> {
+        match &mut self.net {
+            Some(net) => net.poll(),
+            None => self.wait(),
+        }
+    }
+    fn send_input(&mut self, input: InputFrame) {
+        if let Some(net) = &mut self.net {
+            net.send_input(input);
+        }
+    }
+    fn request(&mut self, action: Action) -> Option<u32> {
+        self.net.as_mut()?.request(action)
+    }
+    fn ping(&self) -> f64 {
+        self.net.as_ref().map_or(0.0, |n| n.ping())
+    }
+}
+
+impl Drop for Hosted {
+    fn drop(&mut self) {
+        // Leave first, so the server saves this player where they are.
+        self.net = None;
+        drop(self.child.stdin.take());
+        let give_up = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < give_up {
+            if !matches!(self.child.try_wait(), Ok(None)) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        // Its save is safe against being killed.
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{listening, with_port};
+
+    #[test]
+    fn reads_what_the_server_says() {
+        let id = "ab".repeat(32);
+        let (port, who) = listening(&format!("LISTENING port=4100 identity={id}")).unwrap();
+        assert_eq!((port, who.to_string()), (4100, id));
+        assert!(listening("STOPPED").is_none());
+    }
+
+    #[test]
+    fn addresses_get_the_usual_port() {
+        assert_eq!(with_port("example.org"), "example.org:28250");
+        assert_eq!(with_port(" 10.0.0.2:99 "), "10.0.0.2:99");
+        assert_eq!(with_port("::1"), "[::1]:28250");
+        assert_eq!(with_port("[::1]:7"), "[::1]:7");
+        assert_eq!(with_port("[::1]"), "[::1]:28250");
     }
 }

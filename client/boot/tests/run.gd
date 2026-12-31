@@ -1,0 +1,88 @@
+extends SceneTree
+## godot --headless --path client -s res://boot/tests/run.gd
+## What a player is offered beside a real door, seat, crate and job board.
+
+var failed := 0
+var checks := 0
+
+
+class Things:
+	extends Node3D
+	var nodes := {}
+	var places := {}
+	var ships := {}
+	var crates := {}
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var all := Things.new()
+	root.add_child(all)
+	var vantry := Place.new()
+	vantry.place = "vantry"
+	all.add_child(vantry)
+	all.places[1] = vantry
+	var tern := ShipModel.create("tern")
+	tern.position = Vector3(1000, 50, 0)
+	all.add_child(tern)
+	all.ships[2] = tern
+	var crate := Node3D.new()
+	crate.position = Vector3(500, 0, -1)
+	all.add_child(crate)
+	all.nodes[3] = crate
+	all.crates[3] = "cold_medicine"
+	await process_frame
+	var hands := Hands.new(all)
+	var me := {"context": "foot", "person": {"carrying": null}, "pose": {"frame": {"Body": 7}, "pos": [500.0, 0.0, 0.0], "rot": [0.0, 0.0, 0.0, 1.0]}}
+	var use := func(id: String) -> bool: return id == "use"
+
+	# The clinic door, from both sides of the button.
+	var door := Vector3(69.0, 0.3, 2.05)
+	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Open the door"])
+	expect(hands.press(me, -1, use), {"type": "Interact", "target": 1, "point": "door_clinic"})
+	expect(hands.press(me, -1, func(_id: String) -> bool: return false), {})
+	vantry.set_point("door_clinic", 1.0, 0.0)
+	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Shut the door"])
+	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door + Vector3(0, 0, 9)), [])
+
+	# The pilot's seat, only from inside the ship.
+	var seat: Vector3 = tern.global_transform * tern.data.seat("pilot")["pos"]
+	expect(offer(hands, me, 2, seat + Vector3(0, 0, 1), seat), ["Take the pilot's seat"])
+	expect(hands.press(me, 2, use), {"type": "Interact", "target": 2, "point": "seat_pilot"})
+	expect(offer(hands, me, -1, seat + Vector3(0, 0, 1), seat), [])
+
+	# A crate: lift it, then put it down in front.
+	expect(offer(hands, me, -1, Vector3(500, 0, 0), crate.position), ["Pick up the crate"])
+	expect(hands.press(me, -1, use), {"type": "PickUp", "item": 3})
+	me["person"]["carrying"] = 3
+	expect(offer(hands, me, 2, Vector3(500, 0, 0), crate.position), ["Strap it down", "Put down"])
+	expect(offer(hands, me, -1, Vector3(500, 0, 0), crate.position), ["Put down"])
+	var down := hands.press(me, -1, func(id: String) -> bool: return id == "put_down")
+	expect(is_equal_approx(down["pose"]["pos"][2], -Hands.PUT_DOWN), true)
+	expect(down["strap"], false)
+
+	# Flying: the tower answers near its port, and only until it has cleared you.
+	me = {"context": "pilot", "here": "oru", "landing": {}}
+	expect(offer(hands, me, 2, seat, seat + Vector3.FORWARD), ["Call the tower", "Leave the seat"])
+	expect(hands.press(me, 2, func(id: String) -> bool: return id == "tower"), {"type": "HailTower", "station": 7})
+	me["landing"] = {"state": "cleared"}
+	expect(offer(hands, me, 2, seat, seat + Vector3.FORWARD), ["Leave the seat"])
+
+	print("boot: %d checks, %d failed" % [checks, failed])
+	quit(1 if failed > 0 or checks < 17 else 0)
+
+
+func offer(hands: Hands, me: Dictionary, ship: int, feet: Vector3, at: Vector3) -> Array:
+	var eyes := feet + Vector3(0, 1.6, 0)
+	var camera := Transform3D(Basis(), eyes).looking_at(at + Vector3(0, 1.0, 0))
+	return hands.look(me, ship, feet, camera).map(func(p: Dictionary) -> String: return p["text"])
+
+
+func expect(got: Variant, want: Variant) -> void:
+	checks += 1
+	if got != want:
+		failed += 1
+		push_error("check %d: got %s, wanted %s" % [checks, got, want])
