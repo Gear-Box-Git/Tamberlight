@@ -1,0 +1,37 @@
+(
+    id: "isolde",
+    name: "Isolde Quay",
+    pronouns: SheHer,
+    age: 72,
+    home: "reefwright_shell",
+    works_at: "reefwright_shell/new_chamber",
+    group: "Reefwright",
+    role: "Keeper of the shell station",
+    from_artifact: false,
+    look: "Bone-white crop, pale layered robes with real pockets, hands calloused from ceramic.",
+    voice: "Hushed and unhurried. Speaks of buildings as if they were asleep. Surprisingly rude about straight lines.",
+    wants: "To see the next chamber close.",
+    fears: "A crack that starts on the inside.",
+    knows: "The first shell was grown from the Lantern's stores, without permission.",
+    shift: (start: 10, hours: 9),
+    likes: [ToldTruth, KeptWord],
+    dislikes: [Crashed, Stole],
+    greet: [
+        (id: "isolde_greet_a", who: "isolde", text: "Softly. The wall behind you is only a week old."),
+        (id: "isolde_greet_b", who: "isolde", text: "You docked gently. She noticed."),
+    ],
+    warm: [
+        (id: "isolde_warm_a", who: "isolde", text: "Put your palm here. Feel that? It has begun to grow around the place you always stand."),
+    ],
+    cold: [
+        (id: "isolde_cold_a", who: "isolde", text: "There are hotels. With corners."),
+    ],
+    goodbye: [
+        (id: "isolde_goodbye_a", who: "isolde", text: "Leave slowly. She is a light sleeper."),
+    ],
+    recall: [
+        (Crashed, (id: "isolde_recall_crashed", who: "isolde", text: "You bruised the harbour lip. It will mend in a season. So will my opinion.")),
+        (KeptWord, (id: "isolde_recall_kept_word", who: "isolde", text: "You waited eleven days for one plate to finish, because I asked. It will outlive us both.")),
+        (ToldTruth, (id: "isolde_recall_told_truth", who: "isolde", text: "You said the sample was stolen, though you were the one holding it. We could use more like you.")),
+    ],
+)

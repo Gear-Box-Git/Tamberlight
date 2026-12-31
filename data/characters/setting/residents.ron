@@ -1,0 +1,62 @@
+// Rules for the simulated residents. Every number is a first guess, to be tuned with the economy.
+(
+    // One simulated resident speaks for this many people.
+    stands_for: 80,
+    // Share of each need that passes through shops players can supply. The rest is local.
+    shop_share: 0.05,
+    needs: [
+        (good: "drinking_water", kg_per_day: 3.0),
+        (good: "food", kg_per_day: 1.2),
+        (good: "cold_medicine", kg_per_day: 0.01),
+        (good: "tea_and_coffee", kg_per_day: 0.03, luxury: true),
+    ],
+    // Mood runs 0 to 100. A resident starts at 70.
+    mood: (well_supplied: 2, short: -2, very_short: -8),
+    // Days of being very short before somebody thinks of leaving, then the daily chance of going.
+    patience_days: 6,
+    leave_chance: 0.12,
+    small_talk: [
+        (when: Any, lines: [
+            (id: "res_any_01", who: "resident", text: "Morning. Is it morning? I've just come off shift."),
+            (id: "res_any_02", who: "resident", text: "Three crates out, two crates in. That's a good day."),
+            (id: "res_any_03", who: "resident", text: "You're a pilot. You've all got the same walk."),
+            (id: "res_any_04", who: "resident", text: "If you're going to the tower, tell them the light on pad six is out."),
+            (id: "res_any_05", who: "resident", text: "My sister moved to Burrow. She says it's like living in a hug."),
+            (id: "res_any_06", who: "resident", text: "Ondra's bright tonight. You could read by it."),
+            (id: "res_any_07", who: "resident", text: "They say they'll fix that lift. They've said it since I was at school."),
+            (id: "res_any_08", who: "resident", text: "Sorry, miles away. Did you want to get past?"),
+        ]),
+        (when: Content, lines: [
+            (id: "res_content_01", who: "resident", text: "Shelves are full, the kids are asleep. I'm not complaining."),
+            (id: "res_content_02", who: "resident", text: "Good week. Don't tell anyone, it'll stop."),
+            (id: "res_content_03", who: "resident", text: "We've got oranges in. Actual oranges."),
+            (id: "res_content_04", who: "resident", text: "I've put my name down for a bigger flat. Feels like the year for it."),
+        ]),
+        (when: Unhappy, lines: [
+            (id: "res_unhappy_01", who: "resident", text: "I've got a cousin at Stackhouse. I'm thinking about it. That's all, just thinking."),
+            (id: "res_unhappy_02", who: "resident", text: "Half my shift's gone. The other half's looking at the departures board."),
+            (id: "res_unhappy_03", who: "resident", text: "You brought anything? No? No. Nobody ever has."),
+            (id: "res_unhappy_04", who: "resident", text: "I'm fine. Everyone's fine. Ask me again when the ship's in."),
+        ]),
+        (when: Short("drinking_water"), lines: [
+            (id: "res_water_01", who: "resident", text: "Two buckets a day. One's for the plants. My wife doesn't know that."),
+            (id: "res_water_02", who: "resident", text: "Tap coughed this morning. Just air. I stood there like a fool with my cup."),
+            (id: "res_water_03", who: "resident", text: "If you've got ice in that ship, I'll carry it myself."),
+        ]),
+        (when: Short("food"), lines: [
+            (id: "res_food_01", who: "resident", text: "It's beans again. I used to like beans."),
+            (id: "res_food_02", who: "resident", text: "The stall opened for ten minutes. I was eleventh."),
+            (id: "res_food_03", who: "resident", text: "I told the little one it's a picnic. She's four. She knows."),
+        ]),
+        (when: Short("cold_medicine"), lines: [
+            (id: "res_medicine_01", who: "resident", text: "Clinic says come back Thursday. It's my dad. He hasn't really got a Thursday."),
+            (id: "res_medicine_02", who: "resident", text: "Don't cut yourself this week, that's my advice."),
+        ]),
+        (when: Short("tea_and_coffee"), lines: [
+            (id: "res_tea_01", who: "resident", text: "No tea. On a night shift. People have started wars over less."),
+            (id: "res_tea_02", who: "resident", text: "It's hot water with a memory of tea in it. Want some?"),
+        ]),
+    ],
+    first_names: ["Ade", "Agnes", "Aiko", "Alun", "Amina", "Anders", "Anya", "Arjun", "Bea", "Bertil", "Bola", "Carmen", "Cato", "Chidi", "Clara", "Dafydd", "Daria", "Desta", "Dilip", "Edwin", "Efua", "Elsa", "Emil", "Esra", "Farid", "Femi", "Flora", "Gita", "Greta", "Hamid", "Henk", "Hiro", "Ida", "Imani", "Ivo", "Jamila", "Jonas", "Joyce", "Kamal", "Karin", "Kofi", "Lars", "Leila", "Lucia", "Mads", "Malik", "Marta", "Mei", "Milo", "Nadim", "Nia", "Nils", "Olga", "Omar", "Petra", "Priya", "Rafael", "Ravi", "Rhian", "Rosalind", "Said", "Signe", "Tariq", "Tilda", "Tomas", "Uma", "Wanda", "Wes", "Yara", "Zofia"],
+    last_names: ["Abbott", "Adewale", "Ahlgren", "Amari", "Baines", "Bakker", "Banerjee", "Barros", "Bright", "Calder", "Carrow", "Cheng", "Cobb", "Costa", "Dahl", "Demir", "Doyle", "Ekwueme", "Farrow", "Fofana", "Garside", "Gupta", "Hallam", "Haugen", "Hossain", "Hughes", "Ibarra", "Ishii", "Jansen", "Kaplan", "Karim", "Keane", "Kovac", "Lind", "Lowe", "Madaki", "Mensah", "Molina", "Nakagawa", "Novak", "Oakes", "Okafor", "Olsen", "Osman", "Park", "Pereira", "Petrov", "Price", "Rahman", "Reid", "Rossi", "Sandhu", "Santos", "Sharpe", "Silva", "Skov", "Sorensen", "Tan", "Teague", "Turay", "Vega", "Walsh", "Weir", "Yilmaz", "Zeller"],
+)

@@ -1,0 +1,37 @@
+(
+    id: "hana",
+    name: "Hana Whitlock",
+    pronouns: SheHer,
+    age: 51,
+    home: "lantern_gardens",
+    works_at: "lantern_gardens/drum_two",
+    group: "Lantern Gardens",
+    role: "Head grower",
+    from_artifact: false,
+    look: "Soil to the elbows, straw hat indoors, seed packets in her hatband.",
+    voice: "Slow and sunny, with a scientist's precision underneath. Talks to plants politely and to officials less so.",
+    wants: "Two bad harvests' worth of food in store.",
+    fears: "Grey spots on the underside of a leaf.",
+    knows: "The year of the blight, money came from nowhere and saved them all. She never asked where from.",
+    shift: (start: 5, hours: 11),
+    likes: [Rescued, ToldTruth],
+    dislikes: [BrokeCargo, Stole],
+    greet: [
+        (id: "hana_greet_a", who: "hana", text: "Guns in the locker, shoes on the rack, and then you can breathe properly."),
+        (id: "hana_greet_b", who: "hana", text: "Smell that? Tomatoes. That's what the ship that brought us smelled of."),
+    ],
+    warm: [
+        (id: "hana_warm_a", who: "hana", text: "Pick what you like from row nine. Row nine is for friends."),
+    ],
+    cold: [
+        (id: "hana_cold_a", who: "hana", text: "The public walk closes at dusk. It's dusk."),
+    ],
+    goodbye: [
+        (id: "hana_goodbye_a", who: "hana", text: "Take a seedling. If it dies, don't tell me. If it lives, do."),
+    ],
+    recall: [
+        (Rescued, (id: "hana_recall_rescued", who: "hana", text: "You flew the sick here on one engine. They're on the lawn in the third drum, getting bored. It's wonderful.")),
+        (BrokeCargo, (id: "hana_recall_broke_cargo", who: "hana", text: "Those seed trays were eleven years of crossing. I've swept up what I could.")),
+        (ToldTruth, (id: "hana_recall_told_truth", who: "hana", text: "Now I know what our harvest cost. I'd rather know. I planted thirty-five trees.")),
+    ],
+)

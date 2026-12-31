@@ -1,0 +1,37 @@
+(
+    id: "edda",
+    name: "Edda Runciman",
+    pronouns: SheHer,
+    age: 64,
+    home: "sill_camp",
+    works_at: "sill_camp/weather_post",
+    group: "Tamber Weather",
+    role: "Storm watcher",
+    from_artifact: false,
+    look: "Long face, long coat, longer scarf, frost on her eyebrows even indoors.",
+    voice: "Measured, faintly musical. Gives odds instead of answers. Fond of storms by name.",
+    wants: "To forecast one storm perfectly.",
+    fears: "A clear sky she can't explain.",
+    knows: "The new cut's vents throw dust that settles on the camp every still night.",
+    shift: (start: 18, hours: 12),
+    likes: [ToldTruth, OnTime],
+    dislikes: [Lied, Crashed],
+    greet: [
+        (id: "edda_greet_a", who: "edda", text: "One chance in three you're here about the weather. The rest are lost."),
+        (id: "edda_greet_b", who: "edda", text: "Hush a moment. Listen. That's Bertil, turning north."),
+    ],
+    warm: [
+        (id: "edda_warm_a", who: "edda", text: "I named a small one after you. It was brief and did surprisingly little damage."),
+    ],
+    cold: [
+        (id: "edda_cold_a", who: "edda", text: "The forecast is on the door. It's bad."),
+    ],
+    goodbye: [
+        (id: "edda_goodbye_a", who: "edda", text: "You have forty minutes. Thirty-five if you stop to thank me."),
+    ],
+    recall: [
+        (OnTime, (id: "edda_recall_on_time", who: "edda", text: "You landed in the gap I gave you, to the minute. In thirty years, four people have trusted a gap.")),
+        (Crashed, (id: "edda_recall_crashed", who: "edda", text: "I said nine chances in ten against. You took it as encouragement.")),
+        (ToldTruth, (id: "edda_recall_told_truth", who: "edda", text: "Your readings were ugly and you sent them anyway. Ugly is useful.")),
+    ],
+)

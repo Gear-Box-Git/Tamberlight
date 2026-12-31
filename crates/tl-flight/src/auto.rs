@@ -1,0 +1,385 @@
+//! The descent line and the autopilot that follows it. The autopilot only produces stick and switch
+//! positions, so it can do nothing a pilot could not, and bots and computer-run pilots use it too.
+
+use crate::{
+    aero::{smooth, Flow},
+    control::{climb_range, pull_range, wing_share, HOVER_SPEED},
+    state::level,
+    Env, LandingTarget, ShipSpec, ShipState,
+};
+use glam::DVec3;
+use serde::{Deserialize, Serialize};
+use tl_core::{
+    ship::{Assists, FlightMode, PilotInput},
+    FrameId,
+};
+
+/// Inside this distance the ship slows to a hover and comes down on its lift engines, metres.
+const HOVER_RANGE: f64 = 2500.0;
+/// Height of the line where hovering starts, metres above the pad.
+const GATE_HEIGHT: f64 = 150.0;
+/// Dead-engine circles round the pad: radius, and the height at which to turn in. Metres.
+const CIRCLE: f64 = 4000.0;
+const CIRCLE_EXIT: f64 = 1300.0;
+
+/// Where the pad is from here, measured over the ground.
+#[derive(Clone, Copy, Debug)]
+struct Bearing {
+    up: DVec3,
+    /// Level direction to the pad.
+    towards: DVec3,
+    /// Metres over the ground.
+    range: f64,
+    /// Metres above the pad.
+    height: f64,
+}
+
+fn bearing(pos: DVec3, frame: FrameId, gravity: DVec3, pad: &LandingTarget) -> Bearing {
+    // In a moon's frame the ground curves; on a station it is flat.
+    let round = matches!(frame, FrameId::Body(_)) && gravity.length() > 0.5 && pad.pos.dot(gravity) < 0.0;
+    if !round {
+        let off = pad.pos - pos;
+        let flat = off.reject_from_normalized(pad.up);
+        return Bearing {
+            up: pad.up,
+            towards: flat.normalize_or(pad.heading),
+            range: flat.length(),
+            height: -off.dot(pad.up),
+        };
+    }
+    let up = pos.normalize();
+    let off = pad.pos - pos;
+    let flat = off.reject_from_normalized(up);
+    Bearing {
+        up,
+        towards: flat.normalize_or(pad.heading),
+        range: up.angle_between(pad.pos.normalize()) * pad.pos.length(),
+        height: pos.length() - pad.pos.length(),
+    }
+}
+
+/// The recommended height above the pad at a distance over the ground, metres.
+pub fn line_height(range: f64) -> f64 {
+    let far = (range - HOVER_RANGE).max(0.0);
+    let glide = far.min(80_000.0) * 0.12;
+    let entry = (far - 80_000.0).max(0.0) * 0.3;
+    GATE_HEIGHT + glide + entry.min(60_000.0)
+}
+
+/// The recommended level speed at a distance and height, m/s.
+pub fn line_speed(range: f64, height: f64) -> f64 {
+    let stop = (5.0 * (range - HOVER_RANGE).max(0.0)).sqrt() + 90.0;
+    let top = 260.0 + 640.0 * smooth((height - 9_000.0) / 45_000.0);
+    stop.min(top)
+}
+
+/// What the HUD needs to draw the guide line and say how the descent is going.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Descent {
+    pub range: f64,
+    pub height: f64,
+    /// Height above (+) or below (-) the line.
+    pub off_line: f64,
+    /// Recommended speed, m/s.
+    pub speed: f64,
+    pub verdict: Verdict,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Verdict {
+    Good,
+    /// Heading for too much heat.
+    TooSteep,
+    /// Heading back out of the air.
+    TooShallow,
+}
+
+/// How the present path compares with the line. `None` without a pad.
+pub fn descent(state: &ShipState, env: &Env, spec: &ShipSpec) -> Option<Descent> {
+    let pad = state.landing?;
+    let b = bearing(state.pose.pos, state.pose.frame, env.gravity, &pad);
+    let vel = state.vel.linear - env.rest;
+    let speed = vel.length();
+    let climb = vel.dot(b.up);
+    let angle = if speed > 1.0 { (climb / speed).asin() } else { 0.0 };
+    // Speed only matters up where it can hurt.
+    let fast = speed > 600.0 && b.height > 15_000.0;
+    let hot = state.visible.skin_temp as f64 > spec.heat.limit * 0.92;
+    let verdict = if hot || fast && angle < -0.35 {
+        Verdict::TooSteep
+    } else if fast && climb > -speed * 0.01 {
+        Verdict::TooShallow
+    } else {
+        Verdict::Good
+    };
+    Some(Descent {
+        range: b.range,
+        height: b.height,
+        off_line: b.height - line_height(b.range),
+        speed: line_speed(b.range, b.height),
+        verdict,
+    })
+}
+
+/// `count` points along the guide line from the ship's place over the ground down to the pad, in the
+/// frame of the pose, ready to draw. Empty without a pad.
+pub fn guide_line(state: &ShipState, env: &Env, count: usize) -> Vec<DVec3> {
+    let Some(pad) = state.landing else { return Vec::new() };
+    let b = bearing(state.pose.pos, state.pose.frame, env.gravity, &pad);
+    let round = b.up != pad.up;
+    let steps = count.max(2) - 1;
+    (0..=steps)
+        .map(|i| {
+            let range = b.range * (1.0 - i as f64 / steps as f64);
+            // The last stretch drops from the gate to the pad.
+            let height = line_height(range).min(range * GATE_HEIGHT / 300.0);
+            if round {
+                let radius = pad.pos.length();
+                let back = pad.pos.normalize();
+                let away = b.up.reject_from_normalized(back).normalize_or_zero();
+                let turn = range / radius;
+                (back * turn.cos() + away * turn.sin()) * (radius + height)
+            } else {
+                pad.pos - b.towards * range + pad.up * height
+            }
+        })
+        .collect()
+}
+
+/// Flies to `state.landing` and sets down. `None` without a pad.
+///
+/// With engines it follows the guide line, slows to a hover and descends on the lift engines. With
+/// dead engines and wings it glides, circles off spare height, flares and rolls out.
+pub fn land(state: &ShipState, env: &Env, spec: &ShipSpec, held: &PilotInput) -> Option<PilotInput> {
+    let pad = state.landing?;
+    let b = bearing(state.pose.pos, state.pose.frame, env.gravity, &pad);
+    let flow = Flow::new(state, env);
+    let mut out = PilotInput {
+        mode: if env.gravity.length() > 0.5 || env.air_density > 0.0 { FlightMode::Air } else { FlightMode::Work },
+        gear_down: held.gear_down,
+        assists: Assists { autoland: true, cruise: false, speed_limit: 0.0, ..Assists::default() },
+        ..Default::default()
+    };
+    let powered = !state.faults.engines_dead && state.fuel > 0.0;
+    if state.on_ground() && (b.range < 3.0 || !powered) {
+        out.gear_down = true;
+        out.lift_engines = powered && state.visible.lift > 0.0;
+        return Some(out);
+    }
+    if !powered {
+        if spec.wing.is_some() {
+            glide(state, env, spec, &pad, &flow, &mut out);
+        } else {
+            // One short burn from the reserve, started as late as it can be.
+            fall(state, env, spec, &mut out);
+        }
+        return Some(out);
+    }
+
+    let mass = state.mass(spec);
+    let vel = state.vel.linear - env.rest;
+    let level_vel = vel.reject_from_normalized(b.up);
+    let near = b.range < HOVER_RANGE && level_vel.length() < 140.0;
+    let share = wing_share(&flow, env, spec, mass);
+    if near || spec.wing.is_none() && b.range < HOVER_RANGE * 2.0 {
+        settle(state, env, spec, &pad, &b, &mut out);
+    } else if share > 1.4 && b.height > 60.0 {
+        cruise(state, env, spec, &b, &flow, &mut out);
+    } else {
+        carry(state, env, spec, &b, &mut out);
+    }
+    Some(out)
+}
+
+/// Stick to yaw the nose towards a level direction while upright.
+fn yaw_to(state: &ShipState, spec: &ShipSpec, up: DVec3, towards: DVec3) -> f64 {
+    let nose = state.pose.forward().reject_from_normalized(up).normalize_or(towards);
+    let off = nose.cross(towards).dot(up).atan2(nose.dot(towards));
+    (off * 0.6 / spec.limits.turn_rate.y).clamp(-1.0, 1.0)
+}
+
+/// Thin air or low speed: upright on the lift engines, moving along the line.
+fn carry(state: &ShipState, env: &Env, spec: &ShipSpec, b: &Bearing, out: &mut PilotInput) {
+    out.lift_engines = true;
+    out.assists.landing = false;
+    out.gear_down = false;
+    let vel = state.vel.linear - env.rest;
+    let nose = state.pose.forward();
+    let forward = vel.dot(nose);
+    let facing = nose.dot(b.towards).max(0.0);
+    let want = line_speed(b.range, b.height) * smooth((facing - 0.7) / 0.25);
+    let over = b.height - line_height(b.range);
+    // Never drop faster than can be stopped above the line's lowest point.
+    let safe = (2.0 * 3.0 * (b.height - GATE_HEIGHT * 0.6).max(0.0)).sqrt();
+    let climb = (-over * 0.04).clamp(-250.0_f64.min(safe), 60.0);
+    out.translate.y = (climb / climb_range(false, env)).clamp(-1.0, 1.0);
+    let ask = (want - forward) * 0.4;
+    let mass = state.mass(spec);
+    if ask > 0.0 {
+        out.throttle = (ask * mass / spec.main.thrust).clamp(0.021, 1.0);
+    } else {
+        out.translate.z = (-ask * mass / spec.thrusters.push.z).clamp(0.0, 1.0);
+    }
+    out.rotate.y = yaw_to(state, spec, b.up, b.towards);
+}
+
+/// Stick for a wanted climb angle and a wanted bank (positive left).
+fn fly(state: &ShipState, spec: &ShipSpec, up: DVec3, flow: &Flow, climb: f64, bank: f64, out: &mut PilotInput) {
+    let vel = state.pose.rot * flow.vel;
+    let now = (vel.dot(up) / flow.speed.max(1.0)).clamp(-1.0, 1.0).asin();
+    let pull = (climb - now) * flow.speed * 0.7 / pull_range(out, spec);
+    // Going fast, stay belly-first: ease over instead of pushing the nose down.
+    let push = 0.3 - 0.27 * smooth((flow.mach - 1.2) / 0.6);
+    out.rotate.x = pull.clamp(-push, 0.5);
+    let right = state.pose.rot * DVec3::X;
+    let top = state.pose.up();
+    let banked = right.dot(up).atan2(top.dot(up));
+    out.rotate.z = ((bank - banked) * 1.2 / spec.limits.turn_rate.z).clamp(-0.6, 0.6);
+}
+
+/// Bank that turns the path onto a level direction.
+fn bank_to(vel: DVec3, up: DVec3, towards: DVec3, gravity: f64, limit: f64) -> f64 {
+    let track = vel.reject_from_normalized(up).normalize_or(towards);
+    let off = track.cross(towards).dot(up).atan2(track.dot(towards));
+    (off * 0.25 * vel.length() / gravity.max(1.0)).atan().clamp(-limit, limit)
+}
+
+/// On the wings, down the line towards the pad.
+fn cruise(state: &ShipState, env: &Env, spec: &ShipSpec, b: &Bearing, flow: &Flow, out: &mut PilotInput) {
+    let vel = state.vel.linear - env.rest;
+    let speed = vel.length().max(1.0);
+    let ahead = b.range.min(speed * 12.0);
+    let want_height = line_height(b.range - ahead);
+    // The ground curves away, so flying level means dipping the path a little.
+    let climb = ((want_height - b.height) / ahead.max(500.0)).atan().clamp(-0.45, 0.25);
+    // Up high, come down no faster than the thin air can slow the ship.
+    let climb = climb.max(-(b.height * 0.006).clamp(60.0, 250.0) / speed);
+    let bank = bank_to(vel, b.up, b.towards, env.gravity.length(), 0.8);
+    out.gear_down = false;
+    out.assists.landing = false;
+    fly(state, spec, b.up, flow, climb, bank, out);
+    let want = line_speed(b.range, b.height);
+    let mass = state.mass(spec);
+    let ask = (want - speed) * 0.3 + env.gravity.length() * climb.sin();
+    if ask > 0.0 || speed < want {
+        // Drag at a middling lift-to-drag ratio, then correct.
+        out.throttle = ((ask + env.gravity.length() / 6.0) * mass / spec.main.thrust).clamp(0.0, 1.0);
+    } else {
+        out.translate.z = (-ask / 3.0).clamp(0.0, 1.0);
+    }
+}
+
+/// Slow to a hover over the pad and come down on it.
+fn settle(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b: &Bearing, out: &mut PilotInput) {
+    out.lift_engines = true;
+    out.gear_down = b.height < 1500.0 && Flow::new(state, env).felt_speed() < spec.gear.max_speed * 0.8;
+    let stand = spec.standing_height();
+    let height = b.height - stand;
+    let vel = state.vel.linear - env.rest;
+    let off = b.towards * b.range;
+    // Speed that the thrusters can still stop, square root far out and gentle close in.
+    let brake = spec.thrusters.push.x.min(spec.thrusters.push.z) / state.mass(spec) * 0.35;
+    let ease = (2.0 * brake * b.range).sqrt().min(b.range * 0.35);
+    let want = b.towards * ease;
+
+    let over_pad = b.range < 1.5 && vel.reject_from_normalized(b.up).length() < 0.6;
+    let turned = state.pose.forward().dot(pad.heading) > 0.99;
+    let last = over_pad && turned && state.visible.gear >= 1.0;
+    let gate = if last { 0.0 } else { 12.0 + GATE_HEIGHT * smooth(b.range / HOVER_RANGE) };
+    let gap = gate - height;
+    let climb = if gap > 0.0 {
+        (gap * 0.4).min(12.0)
+    } else {
+        -((-gap * 0.2).min((1.5 * -gap).sqrt()).min(200.0))
+    } - if last { 0.9 } else { 0.0 };
+
+    let inv = state.pose.rot.inverse();
+    if ease < HOVER_SPEED && vel.reject_from_normalized(b.up).length() < HOVER_SPEED * 1.2 && height < 1500.0 {
+        // Close in, the landing assist holds whatever speed is asked for.
+        out.translate = inv * want / HOVER_SPEED;
+        out.translate.y = climb / climb_range(true, env);
+    } else {
+        out.assists.landing = false;
+        let mass = state.mass(spec);
+        let ask = inv * ((want - vel).reject_from_normalized(b.up) * 0.8 * mass) / spec.thrusters.push;
+        out.translate = ask;
+        out.translate.y = climb / climb_range(false, env);
+    }
+    out.translate = out.translate.clamp(DVec3::NEG_ONE, DVec3::ONE);
+    let face = if off.length() < 60.0 { pad.heading } else { b.towards };
+    out.rotate.y = yaw_to(state, spec, b.up, face);
+}
+
+/// Engines out, on the wings: hold a good gliding speed, lose spare height in circles, flare, roll.
+fn glide(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, flow: &Flow, out: &mut PilotInput) {
+    let mut b = bearing(state.pose.pos, state.pose.frame, env.gravity, pad);
+    // Aim short by the length of the float and the roll, so as to stop near the pad.
+    b.range = (b.range - 800.0).max(0.0);
+    let w = spec.wing.as_ref().expect("only called for winged ships");
+    let gravity = env.gravity.length().max(0.5);
+    let vel = state.vel.linear - env.rest;
+    let feet = env.ground.map_or(b.height, |g| g.height) - spec.standing_height();
+
+    // Slowest flying speed now, and the speed that glides farthest.
+    let best_cl = w.lift_zero + w.lift_slope * w.stall * 0.88;
+    let slow = (2.0 * state.mass(spec) * gravity / (env.air_density.max(1e-4) * w.area * best_cl)).sqrt();
+    let good = slow * 1.45;
+    out.gear_down = feet < 700.0 && flow.felt_speed() < spec.gear.max_speed;
+    out.assists.landing = false;
+
+    if state.telemetry.feet_down > 0 {
+        out.gear_down = true;
+        return; // Wheels down, throttle shut: the brakes do the rest.
+    }
+
+    // Straight in when the pad is a fair glide away; otherwise circle it until it is.
+    let fair = b.range / 4.0 + 250.0;
+    let circling = feet > CIRCLE_EXIT && b.height > fair && b.range < CIRCLE * 2.5;
+    let course = if circling {
+        let around = b.up.cross(b.towards);
+        around + b.towards * ((b.range - CIRCLE) / 1500.0).clamp(-2.0, 2.0)
+    } else if feet < 400.0 {
+        // Too low to manoeuvre: straighten up and land ahead.
+        vel
+    } else {
+        b.towards
+    };
+    let limit = if feet < 300.0 { 0.2 } else { 0.7 };
+    let mut bank = bank_to(vel, b.up, course, gravity, limit);
+
+    // Speed is held with the climb angle, starting from the angle this ship glides at.
+    let steady = -0.14 - 0.10 * state.visible.gear as f64;
+    let mut climb = (steady + (flow.speed - good) / good * 0.6).clamp(-0.5, 0.15);
+    if !circling && feet > 150.0 && b.range > 500.0 {
+        // Steeper than a five to one glide needs brakes; all of them by three to one.
+        let slope = (b.height - 60.0) / b.range;
+        out.translate.z = ((slope - 0.2) / 0.13).clamp(0.0, 1.0);
+        climb -= 0.10 * out.translate.z;
+    }
+    // Flare: sink dies away with height.
+    if feet < 90.0 {
+        bank = 0.0;
+        climb = -(0.6 + feet.max(0.0) * 0.2) / flow.speed.max(20.0);
+    }
+    fly(state, spec, b.up, flow, climb, bank, out);
+}
+
+/// Engines out with no wings: drop belly-down, then one burn from the reserve.
+fn fall(state: &ShipState, env: &Env, spec: &ShipSpec, out: &mut PilotInput) {
+    out.gear_down = true;
+    let (Some(ground), Some(l)) = (env.ground, &spec.lift) else { return };
+    let feet = ground.height - spec.standing_height();
+    let sink = -(state.vel.linear - env.rest).dot(ground.normal);
+    let push = l.engine.thrust / state.mass(spec) * 0.8 - env.gravity.length();
+    out.lift_engines = push > 0.0 && (feet < sink * sink / (2.0 * push) + sink * 0.5 + 3.0 || state.visible.lift > 0.0);
+    out.translate.y = -1.0;
+}
+
+/// The attitude the autopilot wants at the end, for tests and drawing a ghost ship.
+pub fn parked(pad: &LandingTarget, spec: &ShipSpec) -> tl_core::Pose {
+    tl_core::Pose {
+        frame: FrameId::System,
+        pos: pad.pos + pad.up * spec.standing_height(),
+        rot: level(pad.heading, pad.up),
+    }
+}

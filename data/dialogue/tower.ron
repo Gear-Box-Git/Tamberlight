@@ -1,0 +1,13 @@
+// Key: tower_<station>_<what>. {pad} and {place} are filled in by the game.
+[
+    (id: "tower_corrin_cleared", who: "hollis", text: "You are clear. Pad {pad}. Follow the lights."),
+    (id: "tower_corrin_queue", who: "hollis", text: "All pads are full. You are number {place} in the queue. Please hold where you are."),
+    (id: "tower_corrin_too_fast", who: "hollis", text: "You are coming in too fast. Slow down, please, or go round."),
+    (id: "tower_corrin_landed", who: "hollis", text: "You are down. Welcome to Corrin Ring."),
+    (id: "tower_corrin_fined", who: "hollis", text: "You landed without asking. That is a fine. Do call next time."),
+    (id: "tower_vantry_cleared", who: "yusuf", text: "You're clear for pad {pad}. Follow the lights, and mind the wind."),
+    (id: "tower_vantry_queue", who: "yusuf", text: "Full house down here. You're number {place} in the queue. Hold where you are."),
+    (id: "tower_vantry_too_fast", who: "yusuf", text: "Too fast! Slow down or go round again, the canyon isn't going anywhere."),
+    (id: "tower_vantry_landed", who: "yusuf", text: "And you're down. Welcome to Vantry."),
+    (id: "tower_vantry_fined", who: "yusuf", text: "You never called, so that's a fine. Say hello next time, it's cheaper."),
+]

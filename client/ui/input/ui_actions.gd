@@ -1,0 +1,114 @@
+class_name UiActions
+extends RefCounted
+## Every action a player can bind, with defaults for keyboard, controller and flight stick.
+##
+## Bindings are short strings: "key:W", "mouse:left", "pad:a", "pad:lx-", "stick:b1",
+## "stick:a0+". A second binding follows a space. "pad:lb+a" means hold LB, press A;
+## while LB is held, a plain "pad:a" does nothing if some live action uses that pair.
+## Stick button 2 (b1) is the stick's own hold button for the same purpose.
+
+## id: [context, words, keyboard and mouse, controller, flight stick]
+const ALL := {
+	"wrist": ["any", "Wrist device", "key:Tab", "pad:back", "stick:b6"],
+	"menu": ["any", "Menu", "key:Escape", "pad:start", "stick:b7"],
+	"chat": ["any", "Type a message", "key:Enter", "pad:lb+right", "stick:b1+b6"],
+	"talk": ["any", "Hold to talk", "key:Z", "pad:lb+left", "stick:b1+b7"],
+	"view": ["any", "Change view", "key:V", "pad:rs", "stick:b5"],
+	"look_up": ["any", "Look up", "key:Up", "pad:ry-", "stick:h0u"],
+	"look_down": ["any", "Look down", "key:Down", "pad:ry+", "stick:h0d"],
+	"look_left": ["any", "Look left", "key:Left", "pad:rx-", "stick:h0l"],
+	"look_right": ["any", "Look right", "key:Right", "pad:rx+", "stick:h0r"],
+
+	"foot_forward": ["foot", "Walk forward", "key:W", "pad:ly-", "stick:a1-"],
+	"foot_back": ["foot", "Walk back", "key:S", "pad:ly+", "stick:a1+"],
+	"foot_left": ["foot", "Step left", "key:A", "pad:lx-", "stick:a0-"],
+	"foot_right": ["foot", "Step right", "key:D", "pad:lx+", "stick:a0+"],
+	"foot_up": ["foot", "Jump, climb or swim up", "key:Space", "pad:a", "stick:b2"],
+	"foot_down": ["foot", "Crouch or swim down", "key:Ctrl", "pad:b", "stick:b3"],
+	"foot_run": ["foot", "Run", "key:Shift", "pad:ls", "stick:b4"],
+	"use": ["foot", "Use or pick up", "key:F", "pad:x", "stick:b0"],
+	"put_down": ["foot", "Put down", "key:G", "pad:y", "stick:b1+b0"],
+	"strap": ["foot", "Strap crate", "key:R", "pad:rb", "stick:b8"],
+	"tool_use": ["foot", "Use tool", "mouse:left", "pad:rt+", "stick:b9"],
+	"tool_aim": ["foot", "Aim tool", "mouse:right", "pad:lt+", "stick:b10"],
+	"tool_head": ["foot", "Change tool head", "key:Q", "pad:up", "stick:b1+b9"],
+	"lamp": ["foot", "Suit lamp", "key:L", "pad:down", "stick:b1+b8"],
+
+	"pitch_up": ["pilot", "Nose up", "key:K", "pad:ly+", "stick:a1+"],
+	"pitch_down": ["pilot", "Nose down", "key:I", "pad:ly-", "stick:a1-"],
+	"yaw_left": ["pilot", "Turn left", "key:J", "pad:lx-", "stick:a2-"],
+	"yaw_right": ["pilot", "Turn right", "key:O", "pad:lx+", "stick:a2+"],
+	"roll_left": ["pilot", "Roll left", "key:Q", "pad:rb+lx-", "stick:a0-"],
+	"roll_right": ["pilot", "Roll right", "key:E", "pad:rb+lx+", "stick:a0+"],
+	"throttle_up": ["pilot", "Engines up", "key:Shift", "pad:rt+", "stick:a3-"],
+	"throttle_down": ["pilot", "Engines down", "key:Ctrl", "pad:lt+", "stick:a3+"],
+	"throttle_cut": ["pilot", "Engines off", "key:X", "pad:b", "stick:b1+b0"],
+	"push_forward": ["pilot", "Slide forward", "key:W", "pad:lb+ly-", "stick:b1+h0u"],
+	"push_back": ["pilot", "Slide back", "key:S", "pad:lb+ly+", "stick:b1+h0d"],
+	"push_left": ["pilot", "Slide left", "key:A", "pad:lb+lx-", "stick:b1+h0l"],
+	"push_right": ["pilot", "Slide right", "key:D", "pad:lb+lx+", "stick:b1+h0r"],
+	"push_up": ["pilot", "Slide up", "key:Space", "pad:a", "stick:b2"],
+	"push_down": ["pilot", "Slide down", "key:C", "pad:ls", "stick:b3"],
+	"flight_mode": ["pilot", "Work, travel or air", "key:M", "pad:y", "stick:b4"],
+	"gear": ["pilot", "Landing gear", "key:G", "pad:down", "stick:b8"],
+	"panels": ["pilot", "Heat panels", "key:P", "pad:up", "stick:b9"],
+	"lift_engines": ["pilot", "Lift engines", "key:L", "pad:left", "stick:b10"],
+	"assist_drift": ["pilot", "Stop drifting, on or off", "key:B", "pad:lb+b", "stick:b1+b8"],
+	"autoland": ["pilot", "Land for me", "key:N", "pad:lb+down", "stick:b1+b9"],
+	"tower": ["pilot", "Call the tower", "key:T", "pad:right", "stick:b0"],
+	"leave_seat": ["pilot", "Leave the seat", "key:F", "pad:x", "stick:b1+b10"],
+}
+
+## Keyboard-only layouts for one hand. A test checks that every action has a key here.
+const LEFT_HAND := {
+	"wrist": "key:Tab", "menu": "key:Escape", "chat": "key:F1", "talk": "key:F2", "view": "key:F3",
+	"look_up": "key:T", "look_down": "key:G", "look_left": "key:F", "look_right": "key:H",
+	"foot_forward": "key:W", "foot_back": "key:S", "foot_left": "key:A", "foot_right": "key:D",
+	"foot_up": "key:Space", "foot_down": "key:Ctrl", "foot_run": "key:Shift", "use": "key:E",
+	"put_down": "key:Q", "strap": "key:R", "tool_use": "key:C", "tool_aim": "key:X",
+	"tool_head": "key:1", "lamp": "key:2",
+	"pitch_up": "key:S", "pitch_down": "key:W", "yaw_left": "key:A", "yaw_right": "key:D",
+	"roll_left": "key:Q", "roll_right": "key:E", "throttle_up": "key:Shift", "throttle_down": "key:Ctrl",
+	"throttle_cut": "key:Alt", "push_forward": "key:R", "push_back": "key:V", "push_left": "key:Z",
+	"push_right": "key:C", "push_up": "key:Space", "push_down": "key:X", "flight_mode": "key:1",
+	"gear": "key:2", "panels": "key:3", "lift_engines": "key:4", "assist_drift": "key:5",
+	"autoland": "key:F4", "tower": "key:F5", "leave_seat": "key:CapsLock",
+}
+const RIGHT_HAND := {
+	"wrist": "key:Backspace", "menu": "key:Delete", "chat": "key:Enter", "talk": "key:Insert", "view": "key:End",
+	"look_up": "key:Up", "look_down": "key:Down", "look_left": "key:Left", "look_right": "key:Right",
+	"foot_forward": "key:I", "foot_back": "key:K", "foot_left": "key:J", "foot_right": "key:L",
+	"foot_up": "key:Space", "foot_down": "key:M", "foot_run": "key:N", "use": "key:O",
+	"put_down": "key:U", "strap": "key:P", "tool_use": "key:Semicolon", "tool_aim": "key:Apostrophe",
+	"tool_head": "key:BracketLeft", "lamp": "key:BracketRight",
+	"pitch_up": "key:K", "pitch_down": "key:I", "yaw_left": "key:J", "yaw_right": "key:L",
+	"roll_left": "key:U", "roll_right": "key:O", "throttle_up": "key:P", "throttle_down": "key:Semicolon",
+	"throttle_cut": "key:Apostrophe", "push_forward": "key:Y", "push_back": "key:H", "push_left": "key:N",
+	"push_right": "key:Comma", "push_up": "key:Space", "push_down": "key:M", "flight_mode": "key:7",
+	"gear": "key:8", "panels": "key:9", "lift_engines": "key:0", "assist_drift": "key:Minus",
+	"autoland": "key:Equal", "tower": "key:Period", "leave_seat": "key:Slash",
+}
+
+const CONTEXT_WORDS := {"any": "Everywhere", "foot": "On foot", "pilot": "Flying"}
+
+
+static func words(id: String) -> String:
+	return ALL[id][1] if ALL.has(id) else id
+
+
+static func default_for(id: String, device: String, layout := "standard") -> String:
+	match device:
+		"keys":
+			if layout == "left": return LEFT_HAND[id]
+			if layout == "right": return RIGHT_HAND[id]
+			return ALL[id][2]
+		"pad": return ALL[id][3]
+		"stick": return ALL[id][4]
+	return ""
+
+
+## True when both actions can be live at the same moment.
+static func share_context(a: String, b: String) -> bool:
+	var ca: String = ALL[a][0]
+	var cb: String = ALL[b][0]
+	return ca == cb or ca == "any" or cb == "any"

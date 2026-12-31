@@ -1,7 +1,7 @@
 use crate::{burn::Burn, spec::ShipSpec};
 use glam::{DMat3, DQuat, DVec3};
 use serde::{Deserialize, Serialize};
-use tl_core::{ship::ShipVisible, FrameId, Pose, Velocity};
+use tl_core::{ship::{ShipOwn, ShipVisible}, FrameId, Pose, Velocity};
 
 /// Everything about a ship that changes in flight. The server owns it; the client predicts it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -14,8 +14,6 @@ pub struct ShipState {
     /// kg.
     pub fuel: f64,
     pub cargo: Load,
-    /// Lift engine thrust now, 0..=1.
-    pub lift: f64,
     /// Seconds of emergency lift burn left.
     pub reserve: f64,
     /// Seconds left of the present mode change. 0 when settled.
@@ -23,6 +21,8 @@ pub struct ShipState {
     /// 1 is whole, 0 is wrecked. Ships are disabled at 0, not deleted.
     pub hull: f64,
     pub faults: Faults,
+    /// Written by the ship systems before each step.
+    pub condition: Condition,
     /// Speed held by the cruise assist.
     pub cruise: Option<f64>,
     /// Where to land. The server sets it when the tower gives a pad.
@@ -51,6 +51,43 @@ pub struct Faults {
     pub flap_jam: [Option<f64>; 2],
 }
 
+/// How power, damage and crew change the way a ship flies. The default is a healthy ship.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Condition {
+    /// Thrust available: 0 dead, 1 normal, up to 1.2 with extra power.
+    pub main: f64,
+    pub lift: f64,
+    pub thrusters: f64,
+    /// The long drive can light.
+    pub drive_ready: bool,
+    /// Extra drag area on the left and right from lost armour plates, m².
+    pub side_drag: [f64; 2],
+    /// Share of belly tiles missing, 0..=1.
+    pub tiles_lost: f64,
+    /// kg/s.
+    pub fuel_leak: f64,
+    /// Multiplies fuel burned.
+    pub fuel_use: f64,
+    /// Shift of the centre of mass from pumping fuel, metres, ship axes.
+    pub trim: DVec3,
+}
+
+impl Default for Condition {
+    fn default() -> Self {
+        Self {
+            main: 1.0,
+            lift: 1.0,
+            thrusters: 1.0,
+            drive_ready: true,
+            side_drag: [0.0; 2],
+            tiles_lost: 0.0,
+            fuel_leak: 0.0,
+            fuel_use: 1.0,
+            trim: DVec3::ZERO,
+        }
+    }
+}
+
 /// A pad, in the same frame as the ship's pose.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LandingTarget {
@@ -77,7 +114,7 @@ pub struct Telemetry {
     pub fuel_rate: f64,
     /// Feet carrying weight.
     pub feet_down: u8,
-    /// Downward speed at the last touchdown.
+    /// Hardest downward speed of this landing. 0 once clear of the ground.
     pub touchdown: f64,
     pub warnings: Warnings,
 }
@@ -100,11 +137,11 @@ impl ShipState {
             visible: ShipVisible { gear: 1.0, skin_temp: 290.0, ..Default::default() },
             fuel: spec.fuel_capacity,
             cargo: Load::default(),
-            lift: 0.0,
             reserve: spec.lift.as_ref().map_or(0.0, |l| l.reserve),
             mode_change: 0.0,
             hull: 1.0,
             faults: Faults::default(),
+            condition: Condition::default(),
             cruise: None,
             landing: None,
             burn: None,
@@ -116,9 +153,22 @@ impl ShipState {
         spec.dry_mass + self.fuel + self.cargo.mass
     }
 
-    /// Centre of mass in ship axes. Tanks sit on the empty ship's centre, so only cargo moves it.
+    /// Centre of mass in ship axes. Tanks sit on the empty ship's centre, so only cargo and pumping
+    /// fuel about move it.
     pub fn balance(&self, spec: &ShipSpec) -> DVec3 {
-        self.cargo.at * (self.cargo.mass / self.mass(spec))
+        self.cargo.at * (self.cargo.mass / self.mass(spec)) + self.condition.trim
+    }
+
+    /// The part of this that is sent to whoever is flying.
+    pub fn own(&self, spec: &ShipSpec) -> ShipOwn {
+        let reserve_rate = spec.lift.as_ref().map_or(0.0, |l| l.engine.thrust / l.engine.exhaust);
+        ShipOwn {
+            fuel: self.fuel as f32,
+            fuel_max: spec.fuel_capacity as f32,
+            reserve: (self.reserve * reserve_rate) as f32,
+            heat: 0.0, // Filled by the ship systems.
+            stalling: self.telemetry.warnings.stall,
+        }
     }
 
     pub fn on_ground(&self) -> bool {

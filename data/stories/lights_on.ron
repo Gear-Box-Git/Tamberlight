@@ -1,0 +1,298 @@
+(
+    id: "lights_on",
+    title: "Lights Still On",
+    person: "bek",
+    job: Salvage,
+    paid_by: "patchwork_union",
+    pay: 14000,
+    no_pay_if: [],
+    summary: "The richest wreck around Ondra has kept its lights on for nine years. Somebody is changing the fuses.",
+    truth: "Leopold Nash, once her quartermaster, keeps the Patience lit for the 35 who died. Her stores prove the fuel was signed for and never came.",
+    start: "yard",
+    beats: [
+        (
+            id: "yard",
+            title: "The other that",
+            place: "patchwork_wheel/salvage_yard",
+            minutes: 8,
+            goal: (Talk, "bek", 1),
+            objective: "Meet Bek in the salvage yard",
+            say: [
+                (lines: [
+                    (id: "lo_yard_01", who: "bek", text: "Pass me that. No, the other that. Good. You're hired. Do you want to hear what for?"),
+                    (id: "lo_yard_02", who: "bek", text: "The Patience. Three hundred metres of best Ostrell plate, open to anyone. Everybody nibbles the edges. Nobody goes in."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "lo_yard_03", who: "bek", text: "Because the lights are on. Nine years. A reactor wants feeding about once a month, so. Who's feeding it?"),
+                ]),
+            ],
+            next: To("pump"),
+        ),
+        (
+            id: "pump",
+            title: "A pump with a past",
+            place: "patchwork_wheel/salvage_yard",
+            minutes: 12,
+            goal: (Cut, "fuel_pump", 1),
+            objective: "Cut a working fuel pump out of the pile",
+            say: [
+                (lines: [
+                    (id: "lo_pump_01", who: "bek", text: "We'll need our own pump to drain her lines. There's one in the heap. It's under a bus. I don't know why there's a bus."),
+                    (id: "lo_pump_02", who: "bek", text: "Cut on the seam, not across. The seam's where the ship wants to come apart anyway. You're just agreeing with it."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "lo_pump_03", who: "bek", text: "Clean as a whistle. I'm calling her Doris."),
+                ]),
+            ],
+            retry: "The cut wandered and nicked the casing. It will seal. Find the seam and go again.",
+            next: To("approach"),
+        ),
+        (
+            id: "approach",
+            title: "A light in every window",
+            place: "patience/approach",
+            minutes: 10,
+            goal: (Reach, "patience", 1),
+            objective: "Fly out to the wreck of the Patience",
+            say: [
+                (lines: [
+                    (id: "lo_approach_01", who: "bek", text: "There she is. Look at that. You could read a book by her."),
+                    (id: "lo_approach_02", who: "bek", text: "No beacon, no heat from the crew decks. Just the lights. I had a gran like that. Never went to bed till everyone was in."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "lo_approach_03", who: "bek", text: "Put us on the port side by the big hole. I want to come in by a door that's already broken. It feels politer."),
+                ]),
+            ],
+            next: To("safe"),
+        ),
+        (
+            id: "safe",
+            title: "Make safe",
+            place: "patience/engine_deck",
+            minutes: 14,
+            goal: (Fix, "fuel_line", 4),
+            objective: "Vent and cap four live fuel lines",
+            say: [
+                (lines: [
+                    (id: "lo_safe_01", who: "bek", text: "Stop. Hear that hiss? Four lines, still charged. Don't cut, don't spark, don't sneeze."),
+                    (id: "lo_safe_02", who: "bek", text: "Valve, vent, cap. In that order. I knew a man who did it in a different order. I knew him briefly."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "lo_safe_03", who: "bek", text: "Quiet. Good. That's the best sound there is, nothing at all."),
+                ]),
+            ],
+            retry: "The line flared and the door shut itself, as it was built to. Air it out and start on that line again.",
+            next: To("plate"),
+        ),
+        (
+            id: "plate",
+            title: "Best Ostrell plate",
+            place: "patience/port_side",
+            minutes: 14,
+            goal: (Cut, "armour_plate", 6),
+            objective: "Cut six armour plates free along the seams",
+            say: [
+                (lines: [
+                    (id: "lo_plate_01", who: "bek", text: "Six of these and we both eat till summer. Take the ones with the least history on them."),
+                    (id: "lo_plate_02", who: "bek", text: "There's names in the paint here. Little ones, by the ladder. Someone's kids. Leave that plate, would you? We'll take the next."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "lo_plate_03", who: "bek", text: "Six. Lovely. Now can we go and look at what's really bothering me?"),
+                ]),
+            ],
+            retry: "A plate has drifted loose. It is still yours; bring it back and carry on.",
+            next: To("warm"),
+        ),
+        (
+            id: "warm",
+            title: "The kettle",
+            place: "patience/galley",
+            minutes: 10,
+            goal: (Find, "sign_of_life", 3),
+            objective: "Work out who has been living aboard",
+            say: [
+                (lines: [
+                    (id: "lo_warm_01", who: "bek", text: "This fuse is new. This year's stamp on it. And someone's swept. Who sweeps a wreck?"),
+                    (id: "lo_warm_02", who: "bek", text: "Kettle's warm. It is, feel it. I don't love this. I don't love this at all."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "lo_warm_03", who: "bek", text: "Thirty-five hooks by that door, and a mug on every one. All clean. That's not a squatter. That's a person looking after something."),
+                ]),
+            ],
+            next: To("keeper"),
+        ),
+        (
+            id: "keeper",
+            title: "The keeper",
+            place: "patience/galley",
+            minutes: 10,
+            goal: (Talk, "nash", 1),
+            objective: "Speak to the man with the kettle",
+            say: [
+                (lines: [
+                    (id: "lo_keeper_01", who: "nash", text: "Oh. You're early. I mean, nobody's ever. Would you like tea? I've plenty of mugs, but I'd have to ask you not to use those."),
+                    (id: "lo_keeper_02", who: "nash", text: "Leopold Nash, stores. I come once a month and change the fuses. They didn't like the dark, you see. Near the end. The dark was the worst."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "lo_keeper_03", who: "nash", text: "You've every right to her. It's open salvage. I looked it up. I only wondered if you might start at the other end."),
+                    (id: "lo_keeper_04", who: "bek", text: "I hate this job. No, I don't. I hate this bit."),
+                ]),
+            ],
+            next: To("sheets"),
+        ),
+        (
+            id: "sheets",
+            title: "Signed for",
+            place: "patience/stores",
+            minutes: 12,
+            goal: (Find, "delivery_sheet", 3),
+            objective: "Find the last three fuel sheets in the ship's stores",
+            say: [
+                (lines: [
+                    (id: "lo_sheets_01", who: "nash", text: "You want to know why she stopped. Everyone says the captain. Look under 'fuel, received'. That's my handwriting."),
+                    (id: "lo_sheets_02", who: "nash", text: "Three deliveries. I signed for all three. Look at the tank dips beside them. Go on. I've looked every month."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "lo_sheets_03", who: "bek", text: "Signed, signed, signed. Empty, empty, empty. Mate. You signed for nothing."),
+                    (id: "lo_sheets_04", who: "nash", text: "They said it was only late. They said signing would help the paperwork along. I like to be a help."),
+                ]),
+            ],
+            retry: "Those are the food sheets. The fuel sheets are on the lower shelf.",
+            next: To("rivals"),
+        ),
+        (
+            id: "rivals",
+            title: "Company",
+            place: "patience/port_side",
+            minutes: 14,
+            goal: (Protect, "patience", 1),
+            objective: "Another crew has come to strip the ship. Deal with them",
+            say: [
+                (lines: [
+                    (id: "lo_rivals_01", who: "bek", text: "Cutters on the hull, and they're not ours. Grindstone crew. They won't stop at plate, they'll have the reactor out."),
+                    (id: "lo_rivals_02", who: "magda", text: "Evening. Nothing personal. It's a wreck, it's legal, and there are eight of us. What are you offering?"),
+                ]),
+            ],
+            done: [
+            ],
+            retry: "They have cut away some plate and gone. The crew decks are untouched, and nobody has taken anything of yours.",
+            next: Choice("How do you hold the ship?", [
+                (id: "share", text: "Offer them the stern plate, if they leave the crew decks alone.", to: Beat("cabin"), facts: ["shared_plate"], regard: [("magda", 1), ("bek", -1)]),
+                (id: "fight", text: "Tell them to leave, and mean it.", to: Beat("cabin"), facts: ["fought_crew"], regard: [("magda", -2), ("nash", 1)]),
+                (id: "lights", text: "Ask Nash to turn on every light aboard at once.", to: Beat("cabin"), facts: ["lights_trick"], regard: [("nash", 2), ("bek", 1)]),
+            ]),
+        ),
+        (
+            id: "cabin",
+            title: "Captain Vale's desk",
+            place: "patience/captains_cabin",
+            minutes: 9,
+            goal: (Find, "captains_log", 1),
+            objective: "Search the captain's cabin for his log",
+            say: [
+                (only_if: "lights_trick", lines: [
+                    (id: "lo_cabin_01", who: "bek", text: "Every window at once. Did you see them run? I nearly ran, and I knew."),
+                ]),
+                (only_if: "shared_plate", lines: [
+                    (id: "lo_cabin_02", who: "bek", text: "They've got the stern and they're keeping to it. I don't like it. It worked, I just don't like it."),
+                ]),
+                (only_if: "fought_crew", lines: [
+                    (id: "lo_cabin_03", who: "nash", text: "I'd forgotten how loud it is. Is everyone all right? Are you? I've bandages, all in date."),
+                ]),
+                (lines: [
+                    (id: "lo_cabin_04", who: "bek", text: "Here. Last page. 'Four haulers still on the road. No fuel to reach them and get home. We will reach them.' That's all."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "lo_cabin_05", who: "nash", text: "He knew. He told us he'd miscounted. He let us think it was his mistake."),
+                    (id: "lo_cabin_06", who: "bek", text: "So he didn't leave the road. He stayed on it. The inquiry had it backwards."),
+                ]),
+            ],
+            next: To("ames"),
+        ),
+        (
+            id: "ames",
+            title: "The gap in the ribbons",
+            place: "ostrell_bastion/command",
+            minutes: 8,
+            goal: (Talk, "ames", 1),
+            objective: "Show Commander Ames the captain's last page",
+            say: [
+                (lines: [
+                    (id: "lo_ames_01", who: "ames", text: "Idris wrote a very plain hand. Yes. This is his. I'd be obliged if you'd give me a moment."),
+                    (id: "lo_ames_02", who: "ames", text: "I withdrew his escort that night. I was told the Patience was coming home. I didn't call him to check. It was late, and I didn't call."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "lo_ames_03", who: "ames", text: "The record will be corrected. It should have been a soldier who found this. I'm glad it was somebody who bothered to look."),
+                ]),
+            ],
+            next: To("choose"),
+        ),
+        (
+            id: "choose",
+            title: "Whole or in pieces",
+            place: "patience/galley",
+            minutes: 6,
+            goal: (Talk, "bek", 1),
+            objective: "Decide what happens to the Patience",
+            say: [
+                (lines: [
+                    (id: "lo_choose_01", who: "bek", text: "So. She's ours, legally. The reactor alone is worth more than my yard. My whole yard, and me in it."),
+                    (id: "lo_choose_02", who: "nash", text: "Whatever you think best. Really. I'd just ask you to do the galley last."),
+                ]),
+            ],
+            done: [
+            ],
+            next: Choice("What happens to the Patience?", [
+                (id: "strip", text: "Strip her. The living need the money and the plate.", to: End("dark"), facts: ["patience_stripped"], regard: []),
+                (id: "keep", text: "Take the outer plate. Leave the lights and the crew decks.", to: End("lit"), facts: ["patience_lit"], regard: []),
+                (id: "raise", text: "Don't cut her at all. Start raising her.", to: End("raised"), facts: ["patience_raising"], regard: []),
+            ]),
+        ),
+    ],
+    endings: [
+        (
+            id: "dark",
+            title: "Lights out",
+            text: "Nash turns the switches off himself, deck by deck, and takes the mugs home in a crate marked fragile. The plate from her side is in half the hulls you meet that year.",
+            news: "The Patience goes dark. Inquiry reopened after log is found aboard.",
+            regard: [("bek", 1), ("gunnar", 1), ("nash", -2), ("ames", -1)],
+            remember: [("nash", Stole), ("bek", KeptWord)],
+        ),
+        (
+            id: "lit",
+            title: "A light in every window",
+            text: "The plate pays for the winter. The lights stay on. Haulers on the Grindstone road have begun to dim their lamps as they go by, and nobody arranged it.",
+            news: "Captain Vale cleared. The Patience becomes a memorial, lights and all.",
+            regard: [("bek", 2), ("nash", 2), ("ames", 1)],
+            remember: [("nash", ToldTruth), ("bek", KeptWord)],
+        ),
+        (
+            id: "raised",
+            title: "One worth more whole",
+            text: "It will take years, and most of the Union says it can't be done. On the first Sunday, forty people turn up with their own spanners. Bek has named every one of the engines.",
+            news: "Captain Vale cleared. Volunteers begin work to raise the Patience.",
+            regard: [("bek", 2), ("nash", 2), ("ames", 2), ("dot", 1), ("magda", -1)],
+            remember: [("nash", Rescued), ("bek", KeptWord), ("ames", KeptWord)],
+        ),
+    ],
+)

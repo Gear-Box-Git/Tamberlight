@@ -1,0 +1,37 @@
+(
+    id: "fitz",
+    name: "Fitz Halloran",
+    pronouns: HeHim,
+    age: 55,
+    home: "vantry",
+    works_at: "vantry/race_office",
+    group: "Halloran Volt",
+    role: "Race steward and head of the Volt team",
+    from_artifact: false,
+    look: "Wiry, silver stubble, red team jacket so old the maker's mark has flaked off, two missing fingertips.",
+    voice: "Hoarse and excitable. Talks in lap times. Whispers when he is truly impressed.",
+    wants: "A clean season and one unbeaten record left standing, preferably his.",
+    fears: "The empty slot on the grid.",
+    knows: "Which pilots are flying on borrowed parts and borrowed money.",
+    shift: (start: 9, hours: 11),
+    likes: [WonRace, Rescued],
+    dislikes: [Abandoned, Lied],
+    greet: [
+        (id: "fitz_greet_a", who: "fitz", text: "You brake too early for bend two and too late for lunch."),
+        (id: "fitz_greet_b", who: "fitz", text: "Come to race or come to look? Looking's free. Racing's nearly free."),
+    ],
+    warm: [
+        (id: "fitz_warm_a", who: "fitz", text: "I don't say this often. Take the inside line. You've earned the inside line."),
+    ],
+    cold: [
+        (id: "fitz_cold_a", who: "fitz", text: "Grid's full. It isn't, but it is."),
+    ],
+    goodbye: [
+        (id: "fitz_goodbye_a", who: "fitz", text: "Fast hands, slow head. Off you go."),
+    ],
+    recall: [
+        (WonRace, (id: "fitz_recall_won_race", who: "fitz", text: "I ran your last lap back nine times. I found one mistake, and it was mine for not entering you sooner.")),
+        (Rescued, (id: "fitz_recall_rescued", who: "fitz", text: "You threw a race to pull someone out of the rocks. I've got cups. I haven't got that.")),
+        (Abandoned, (id: "fitz_recall_abandoned", who: "fitz", text: "You flew past a burning ship and didn't call it in. The clock saw. So did I.")),
+    ],
+)

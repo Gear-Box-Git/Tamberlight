@@ -1,0 +1,235 @@
+extends UiTest
+
+const Scenes := preload("res://ui/tests/scenes_hud.gd")
+
+
+## A HUD of a given size with demo data. Free the returned holder when done.
+func _hud(scene: String, dims := Vector2(1440, 810)) -> Array:
+	var box := SubViewport.new()
+	box.size = Vector2i(dims)
+	tree.root.add_child(box)
+	var h: UiHud = (Scenes as GDScript).call(scene, box)
+	return [box, h]
+
+
+func _empty(context: String) -> Array:
+	var made := _hud("hud_foot")
+	var h: UiHud = made[1]
+	var blank := UiState.new()
+	for k in ["objective", "prompts", "markers", "person", "ship", "burn", "landing", "crew", "connected"]:
+		h.state.set(k, blank.get(k))
+	h.state.context = context
+	return made
+
+
+func test_nothing_overlaps_at_any_text_size_or_shape() -> void:
+	for dims: Vector2 in [Vector2(1440, 810), Vector2(1890, 810), Vector2(1440, 1080)]:
+		for text: float in [0.8, 1.0, 2.0]:
+			UiSettings.shared().set_value("text_scale", text)
+			for scene in ["hud_foot", "hud_air", "hud_space", "hud_busy"]:
+				var made := _hud(scene, dims)
+				await frames(4)
+				var h: UiHud = made[1]
+				var where := "%s %s text %s" % [scene, dims, text]
+				var all := h.blocks()
+				check(all.size() >= 5, where + " shows its blocks")
+				for i in all.size():
+					check(Rect2(Vector2.ZERO, dims).encloses(all[i]), "%s: %s leaves the screen" % [where, all[i]])
+					for j in i:
+						check(not all[i].grow(-1).intersects(all[j].grow(-1)), "%s: %s covers %s" % [where, all[i], all[j]])
+				made[0].free()
+
+
+func test_missing_facts_show_nothing() -> void:
+	for context in ["foot", "pilot"]:
+		var made := _empty(context)
+		await frames(3)
+		var h: UiHud = made[1]
+		for part: Control in [h.objective, h.status, h.speed, h.height, h.space_speed, h.trip]:
+			check(not part.visible, "%s hides %s" % [context, part.get_script().get_global_name()])
+		same(UiWarnings.of(h.state), [], "%s has no warnings" % context)
+		h.state.ship = {"mode": "Air"}
+		h.state.landing = {"state": "cleared"}
+		h.state.burn = {"to": "Oru"}
+		h.state.markers = [{"name": "Somewhere"}]
+		await frames(2)
+		h.state.ship = {"mode": "Work"}
+		await frames(2)
+		made[0].free()
+
+
+func test_menu_shows_nothing_and_quiet_keeps_speech() -> void:
+	var made := _hud("hud_foot")
+	var h: UiHud = made[1]
+	h.quiet = true
+	await frames()
+	check(not h.status.is_visible_in_tree(), "bars hidden behind a menu")
+	check(h.speech.is_visible_in_tree() and h.speech.lines().size() == 1, "speech still shows")
+	h.state.context = "menu"
+	await frames()
+	check(not h.visible, "nothing on the title screen")
+	made[0].free()
+
+
+func test_air_and_space_readouts() -> void:
+	var made := _hud("hud_air")
+	var h: UiHud = made[1]
+	await frames()
+	same(h.speed.words(), "215 m/s", "speed in air")
+	same(h.height.words(), "1,240 m above ground", "height")
+	check(h.ladder.on, "ladder in air")
+	check(not h.space_speed.visible, "no centre speed in air")
+	h.state.ship["mode"] = "Work"
+	await frames()
+	check(not h.ladder.on and not h.speed.visible and h.space_speed.visible, "space set")
+	made[0].free()
+
+
+func test_subtitle_settings() -> void:
+	var speech := {"text": "Hi", "kind": "speech"}
+	var sound := {"text": "Alarm", "kind": "sound"}
+	check(UiSpeech.wanted(speech) and not UiSpeech.wanted(sound), "defaults")
+	UiSettings.shared().set_value("subtitles", false)
+	UiSettings.shared().set_value("sound_captions", true)
+	check(not UiSpeech.wanted(speech) and UiSpeech.wanted(sound), "switched over")
+	check(UiSpeech.wanted({"text": "Hi", "kind": "chat"}), "typed messages always show")
+	check(UiSpeech.reading_time("word ".repeat(20)) > UiSpeech.reading_time("word"), "long lines stay longer")
+
+
+func test_speech_text_is_plain_and_times_out() -> void:
+	var s := UiState.new()
+	var v := UiSpeech.make(s)
+	tree.root.add_child(v)
+	s.said.emit({"who": "Ari", "text": "[b]not bold[/b]", "kind": "speech"})
+	same(v.lines()[0], "Ari  [b]not bold[/b]", "players cannot inject formatting")
+	v.tick(20.0)
+	same(v.get_child_count(), 0, "gone after reading time")
+	for i in 9:
+		s.said.emit({"who": "Ari", "text": "Line %d" % i, "kind": "speech"})
+	same(v.get_child_count(), UiSpeech.MOST, "old lines make room")
+	v.free()
+
+
+func test_warnings_in_words() -> void:
+	var s := UiState.new()
+	s.context = "pilot"
+	s.ship = {"mode": "Air", "stalling": true, "fuel": 0.1, "panels": 1.0}
+	var got := UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"])
+	same(got, ["Stalling. Put the nose down", "Shut the heat panels", "Fuel low, 10%"], "worst first")
+	s.ship = {"mode": "Air", "gear": 0.0, "height": 120.0, "climb": -30.0}
+	s.landing = {"state": "cleared"}
+	got = UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"])
+	same(got, ["Pull up", "Gear is up"], "near the ground")
+	s.context = "foot"
+	s.person = {"outside": "none", "helmet": false, "air": 0.05}
+	same(UiWarnings.of(s).size(), 2, "helmet and air")
+	s.person = {"outside": "safe", "helmet": false, "air": 0.05}
+	same(UiWarnings.of(s), [], "neither matters in good air")
+
+
+func test_trip_panel() -> void:
+	var s := UiState.new()
+	UiDemo.fill(s, "space")
+	var c := UiTripPanel.content(s)
+	same(c["rows"][0], ["todo", "Line up, 3.2° off", "attention"], "line up")
+	same(c["right"], "4:20", "burn length")
+	s.ship["fuel"] = 0.05
+	check("Not enough fuel" in UiTripPanel.content(s)["rows"][2][1], "fuel short")
+	s.burn = {"to": "Oru", "state": "burning", "total_s": 200.0, "left_s": 50.0}
+	same(UiTripPanel.content(s)["bar"], 0.75, "progress")
+	same(UiTripPanel.side_words(-35.0), "35 m left of centre", "side")
+
+
+func test_horizon_directions() -> void:
+	var l := UiLadder.make()
+	l.size = Vector2(1440, 810)
+	l.pitch = 5.0
+	check(l.rung(0, 0).y > 405.0, "nose up puts the horizon below the middle")
+	l.pitch = 0.0
+	l.roll = 20.0
+	check(l.rung(0, 100).y > l.rung(0, -100).y, "rolling left drops the right end of the horizon")
+	l.path = Vector2(3, -4)
+	check(l.path_point().x > 720.0 and l.path_point().y > 405.0, "path right and down")
+	l.free()
+
+
+func test_markers() -> void:
+	var made := _hud("hud_foot")
+	var h: UiHud = made[1]
+	await frames(3)
+	var m := h.markers
+	same(m.place({"name": "No place"}), {}, "unknown place is not drawn")
+	check(m.place({"bearing": h.state.heading + 10.0})["at"].x > 720.0, "10 degrees right is right")
+	var behind := m.place({"bearing": h.state.heading + 170.0})
+	check(not behind["seen"] and m.ring.grow(1).has_point(behind["at"]), "behind sits on the edge")
+	check(behind["way"].x > 0.0, "and points the short way round")
+	var cam := Camera3D.new()
+	made[0].add_child(cam)
+	cam.current = true
+	await frames(3)
+	var ahead := m.place({"position": Vector3(1, 0, -10)})
+	check(ahead["seen"] and ahead["at"].x > 720.0, "ahead and right: %s" % ahead)
+	var back := m.place({"position": Vector3(5, 0, 10)})
+	check(not back["seen"] and back["way"].x > 0.0, "behind and right points right: %s" % back)
+	same(h.compass.offset_of(h.state.heading - 10.0), -82.5, "compass offset")
+	made[0].free()
+
+
+func test_hints_follow_state() -> void:
+	same(UiHintList.words({"text": "Pick up", "off": "too heavy"}), "Pick up: too heavy", "says why not")
+	same(UiHintList.words({"text": "Scan", "hold": true}), "Scan (hold)", "hold")
+	var made := _hud("hud_foot")
+	var h: UiHud = made[1]
+	await frames()
+	check(h.markers.dot, "dot when something can be used")
+	h.state.prompts = [{"action": "use", "text": "Pick up", "off": "too heavy"}, {"action": "bogus", "text": "?"}]
+	await frames()
+	check(not h.markers.dot, "no dot when it cannot")
+	same(h.hints.find_children("*", "HBoxContainer", true, false).size(), 1, "unknown actions left out")
+	made[0].free()
+
+
+func test_chat() -> void:
+	var made := _hud("hud_foot")
+	var h: UiHud = made[1]
+	var said := []
+	var game := FakeGame.new()
+	h.link.game = game
+	h.chat_open.connect(func(on: bool) -> void: said.append(on))
+	h.chat.open()
+	check(h.controls.blocked, "keys go to the box")
+	h.chat.edit.text_submitted.emit("On my way")
+	same(game.sent, [{"type": "Say", "channel": "Nearby", "text": "On my way"}], "sent")
+	check(not h.chat.visible and not h.controls.blocked, "closed after sending")
+	h.chat.open()
+	var esc := InputEventAction.new()
+	esc.action = "ui_cancel"
+	esc.pressed = true
+	h.chat.edit.gui_input.emit(esc)
+	check(not h.chat.visible, "Esc closes")
+	same(h.chat_closed_frame, Engine.get_process_frames(), "and says so, so the menu stays shut")
+	same(said, [true, false, true, false], "signals")
+	same(game.sent.size(), 1, "Esc sends nothing")
+	h.link.game = null
+	made[0].free()
+
+
+func test_party_and_voice() -> void:
+	var s := UiState.new()
+	UiDemo.fill(s)
+	s.talking = ["Stranger"]
+	s.mic_live = true
+	same(UiPartyList.rows(s).map(func(r: Array) -> String: return r[0]), ["You", "Ari", "Stranger", "Juno"], "talkers first, offline and self left out")
+	same(UiPartyList.rows(s, false).size(), 3, "only talkers behind a menu")
+
+
+func test_hurt_parts_are_named() -> void:
+	same(UiStatusBlock.person_notes({"limbs": {"left_leg": 0.2}})[0], ["Left leg badly hurt", "danger"], "one")
+	same(UiStatusBlock.person_notes({"limbs": {"left_leg": 0.8, "chest": 0.7}})[0][0], "Chest and left leg hurt", "two")
+	same(UiStatusBlock.person_notes({}), [["", ""], ["", ""], ["", ""]], "none")
+
+
+class FakeGame:
+	extends RefCounted
+	var sent: Array = []
+	func request(a: Dictionary) -> void: sent.append(a)

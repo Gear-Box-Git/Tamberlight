@@ -1,0 +1,37 @@
+(
+    id: "winifred",
+    name: "Winifred Dray",
+    pronouns: SheHer,
+    age: 63,
+    home: "vantry",
+    works_at: "vantry/dray_works",
+    group: "Dray & Sons",
+    role: "Head of the company",
+    from_artifact: false,
+    look: "Flour-white hair in a plait, green work coat, spectacles mended with a hose clip.",
+    voice: "Comfortable and practical. Explains things with kitchen comparisons. Has no patience for the word 'premium'.",
+    wants: "To build things that still work when the owner has forgotten them.",
+    fears: "Somebody clever improving the Tern.",
+    knows: "There have been no sons in Dray & Sons for eighty years. They left to go racing.",
+    shift: (start: 7, hours: 9),
+    likes: [KeptWord, Paid],
+    dislikes: [Crashed, BrokeCargo],
+    greet: [
+        (id: "winifred_greet_a", who: "winifred", text: "Is she running? Good. Then you've been oiling the hinges as I said."),
+        (id: "winifred_greet_b", who: "winifred", text: "Come in and shut the door, you're letting the dust in."),
+    ],
+    warm: [
+        (id: "winifred_warm_a", who: "winifred", text: "I've labelled something for you. It's a drawer. There's a drawer with your name on."),
+    ],
+    cold: [
+        (id: "winifred_cold_a", who: "winifred", text: "You'll find the manual under your seat, where it has been all along."),
+    ],
+    goodbye: [
+        (id: "winifred_goodbye_a", who: "winifred", text: "If it squeaks, oil it. If it still squeaks, bring it here."),
+    ],
+    recall: [
+        (Crashed, (id: "winifred_recall_crashed", who: "winifred", text: "You put her down wheels up and she still opened her door for you. That's a Tern. Say thank you to her.")),
+        (KeptWord, (id: "winifred_recall_kept_word", who: "winifred", text: "You said you'd bring the lathe back Thursday, and there it was on Thursday. My own nephews can't do that.")),
+        (Paid, (id: "winifred_recall_paid", who: "winifred", text: "You paid the full price and never argued. I went and checked the hinges again out of guilt.")),
+    ],
+)
