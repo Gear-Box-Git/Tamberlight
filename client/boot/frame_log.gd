@@ -2,11 +2,12 @@ class_name FrameLog
 extends Node
 ## Writes how fast the game draws to frame-rate.txt, beside the game, one line every ten seconds.
 ## It holds the computer's parts and the numbers below, and nothing about the player.
+## quality is one digit from 0 (Low) to 3 (Ultra) for each of Quality.PARTS, in order.
 
 const EVERY := 10.0
 const FILE := "frame-rate.txt"
 
-## Says where the player is, such as "Corrin Ring".
+## Says where the player is, in the last three columns.
 var place: Callable
 var _file: FileAccess
 var _frames: PackedFloat64Array = []
@@ -36,7 +37,7 @@ func _ready() -> void:
 		"Processor: %s, %d threads. Memory: %.0f GB" % [OS.get_processor_name(), OS.get_processor_count(), gib],
 		"System: %s %s" % [OS.get_name(), OS.get_version()],
 		"",
-		"at_s\tfps\tslowest_1%_fps\tworst_ms\tgpu_ms\tcpu_ms\tvideo_MB\tdraws\tsize\tvsync\tplace"]:
+		"at_s\tfps\tslowest_1%_fps\tworst_ms\tgpu_ms\tcpu_ms\tvideo_MB\tdraws\tsize\tvsync\tquality\tplace\tview\tposition"]:
 		_file.store_line(line)
 	_file.flush()
 
@@ -72,10 +73,11 @@ func _write() -> void:
 		slow_ms += ms / slow.size()
 	var info := RenderingServer.get_rendering_info
 	var size := Vector2(get_window().size) * get_viewport().scaling_3d_scale
-	_file.store_line("%d\t%.1f\t%.1f\t%.1f\t%.2f\t%.2f\t%d\t%d\t%dx%d\t%s\t%s" % [
+	_file.store_line("%d\t%.1f\t%.1f\t%.1f\t%.2f\t%.2f\t%d\t%d\t%dx%d\t%s\t%s\t%s" % [
 		Time.get_ticks_msec() / 1000, n / _spent, 1000.0 / slow_ms, _frames[n - 1], _gpu / n, _cpu / n,
 		info.call(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576, info.call(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
-		size.x, size.y, "on" if DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED else "off", place.call()])
+		size.x, size.y, "on" if DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED else "off",
+		"".join(Quality.PARTS.map(func(p: String) -> String: return str(Quality.level(p)))), place.call()])
 	_file.flush()
 	_frames.clear()
 	_spent = 0.0
