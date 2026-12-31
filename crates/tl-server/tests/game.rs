@@ -621,7 +621,7 @@ fn walk(game: &mut Game<MemoryStorage>, who: AccountId, ship: Option<tl_core::It
         let input = FootInput { move_dir: DVec3::NEG_Z, yaw, ..Default::default() };
         doors.step(cabin("tern").unwrap(), tl_core::TICK_DT, |_| false);
         let tern = Aboard { id, model: "tern", pose: s.pose, vel: s.vel, doors };
-        let around = Around { world: &game.world, doors: &AllDoors::default(), ships: vec![tern], tick: tl_core::Tick(game.tick().0 + 1) };
+        let around = Around { world: &game.world, doors: &AllDoors::default(), ships: vec![tern], crates: vec![], tick: tl_core::Tick(game.tick().0 + 1) };
         step_person(&mut me, &input, &around);
         game.step(|a, _| if a == who { Control::Foot(input) } else { Control::None });
         let Some(Own::Person { state, .. }) = game.snapshot(who).unwrap().1 else { unreachable!() };

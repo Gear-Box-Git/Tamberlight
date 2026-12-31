@@ -273,7 +273,7 @@ impl<S: Storage> Game<S> {
     }
     fn around(&self) -> Around<'_> {
         let ships = self.ships.iter().map(|(id, s)| Aboard { id: *id, model: &s.model, pose: s.state.pose, vel: s.state.vel, doors: &s.doors }).collect();
-        Around { world: &self.world, doors: &self.doors, ships, tick: self.tick }
+        Around { world: &self.world, doors: &self.doors, ships, crates: self.work.solid().collect(), tick: self.tick }
     }
     fn with_crates<R>(&mut self, f: impl FnOnce(&mut Work, &mut Jobs<S>, &Near, &mut u64) -> R) -> R {
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, doors: &self.doors };

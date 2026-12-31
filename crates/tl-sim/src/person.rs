@@ -32,6 +32,8 @@ pub struct Around<'a> {
     pub world: &'a World,
     pub doors: &'a AllDoors,
     pub ships: Vec<Aboard<'a>>,
+    /// Crates nobody is carrying, and the frame each is in.
+    pub crates: Vec<(FrameId, Block)>,
     pub tick: Tick,
 }
 
@@ -212,6 +214,10 @@ impl Around<'_> {
         frame_for(self.world, pose, false, self.tick)
     }
 
+    fn crates_near(&self, frame: FrameId, mid: DVec3, reach: f64) -> impl Iterator<Item = Solid> + '_ {
+        self.crates.iter().filter(move |(f, b)| *f == frame && b.at.distance(mid) < reach + b.half.length()).map(|(_, b)| solid(b, DVec3::ZERO))
+    }
+
     /// The solid things within reach, and the weight and air here.
     fn near(&self, s: &FootState) -> Option<TestWorld> {
         let mid = s.pos + s.up() * 0.9;
@@ -225,6 +231,7 @@ impl Around<'_> {
                 let close = c.solid(ship.doors).filter(|b| b.at.distance(mid) < reach + b.half.length());
                 out.solids.extend(close.map(|b| solid(&b, DVec3::ZERO)));
             }
+            out.solids.extend(self.crates_near(s.frame, mid, reach));
             return Some(out);
         }
 
@@ -251,6 +258,7 @@ impl Around<'_> {
                 out.solids.extend(close.map(|c| put(&c, doors.speed(&b.place, p))));
             }
         }
+        out.solids.extend(self.crates_near(s.frame, mid, reach));
         if let Some(g) = land_under(self.world, &here, self.tick).filter(|g| g.height < reach) {
             // The land is flat enough across a stride.
             let up = here.pos.normalize_or(DVec3::Y);
@@ -303,7 +311,7 @@ mod tests {
             }
             self.cabin.step(cabin("tern").unwrap(), TICK_DT, |_| false);
             let ship = Aboard { id: EntityId(1), model: "tern", pose: self.ship, vel: Velocity::default(), doors: &self.cabin };
-            let around = Around { world: &self.world, doors: &self.doors, ships: vec![ship], tick: self.tick };
+            let around = Around { world: &self.world, doors: &self.doors, ships: vec![ship], crates: vec![], tick: self.tick };
             step_person(&mut self.who, input, &around);
         }
         fn wait(&mut self, ticks: u32) {
@@ -408,7 +416,7 @@ mod tests {
             tl_foot::sit(&mut s.who, seat_pose(tern, &seat.name, EntityId(1)).unwrap());
             s.wait(10);
             let ship = Aboard { id: EntityId(1), model: "tern", pose: s.ship, vel: Velocity::default(), doors: &s.cabin };
-            let around = Around { world: &s.world, doors: &s.doors, ships: vec![ship], tick: s.tick };
+            let around = Around { world: &s.world, doors: &s.doors, ships: vec![ship], crates: vec![], tick: s.tick };
             assert!(leave_seat(&mut s.who, &around), "no way out of {}", seat.name);
             let room = |at: DVec3| tern.room(at + DVec3::Y * 0.3).map(|r| &r.name);
             assert_eq!(room(s.who.pos), room(seat.pos), "through a wall from {}", seat.name);

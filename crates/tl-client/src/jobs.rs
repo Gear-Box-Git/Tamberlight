@@ -35,6 +35,11 @@ impl Jobs {
         Ok(Self { content, names, ..Self::default() })
     }
 
+    /// How long the sides of a crate of something are, metres. The same as the server says.
+    pub fn crate_edge(&self, good: &str) -> f64 {
+        self.content.crate_edge(good)
+    }
+
     /// Forget the last server's jobs.
     pub fn clear(&mut self) {
         self.offers.clear();
