@@ -32,9 +32,17 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--quality="):
 			_world.set_quality(int(a[-1]), int(a[-1]))
+		elif a == "--fine":  # no coarser ground, to compare with
+			get_viewport().mesh_lod_threshold = 0.0
 		elif a == "--sites":
 			$World/Ground.open_sites()
 	var folder := args[0] if args.size() > 0 else "user://"
+	# Any other view: NAME=frame,x,y,z,heading,pitch,view,seconds, the same numbers as in SHOTS.
+	var asked := Array(args).slice(1).filter(func(a: String) -> bool: return a.contains("=") and not a.begins_with("--"))
+	for a: String in asked:
+		var s: Array = Array(a.get_slice("=", 1).split_floats(","))
+		s[0] = int(s[0])
+		await _take(a.get_slice("=", 0), s, folder)
 	for shot: String in SHOTS:
 		if args.size() < 2 or shot in args.slice(1):
 			await _take(shot, SHOTS[shot], folder)
@@ -46,13 +54,13 @@ func _take(shot: String, s: Array, folder: String) -> void:
 	var b := deg_to_rad(s[5])
 	var eye := Vector3(7, 3, 5)
 	var place := [s[1], s[2], s[3]]
-	if s[0] == 3 or s[0] == 4:
+	if s[0] in [2, 3, 4]:
 		var ground := $World/Ground
 		var noon: Vector3 = ground.place_of(0, s[0], 0.0, 0.0, 0.0, s[7]).origin
 		var lat := deg_to_rad(s[1])
 		var lon := atan2(-noon.z, noon.x) - deg_to_rad(s[2])
 		var up := Vector3(cos(lat) * cos(lon), sin(lat), -cos(lat) * sin(lon))
-		var r: float = (125000.0 if s[0] == 3 else 90000.0) + s[3]
+		var r: float = {2: 200000.0, 3: 125000.0, 4: 90000.0}[s[0]] + s[3]
 		r += ground.ground_height(s[0], up.x * r, up.y * r, up.z * r)
 		place = [up.x * r, up.y * r, up.z * r]
 		var east := Vector3.UP.cross(up).normalized()
@@ -71,8 +79,10 @@ func _take(shot: String, s: Array, folder: String) -> void:
 		await get_tree().process_frame
 	RenderingServer.viewport_set_disable_3d(get_viewport().get_viewport_rid(), false)
 	# The light from the sky builds up over many frames, and at night there is little else.
-	for i in 24 if shot == "night" else 3:
+	for i in 24 if shot.begins_with("night") else 3:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(folder.path_join(shot + ".png"))
-	print(shot, " altitude ", _world.surroundings.get("altitude", -1), " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " triangles ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+	var v := get_viewport().get_viewport_rid()
+	var count := func(kind: int, what: int) -> int: return RenderingServer.viewport_get_render_info(v, kind, what)
+	print(shot, " altitude ", _world.surroundings.get("altitude", -1), " seen: draws ", count.call(0, 2), " triangles ", count.call(0, 1), " shadows: draws ", count.call(1, 2), " triangles ", count.call(1, 1))

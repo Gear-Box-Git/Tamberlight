@@ -14,6 +14,8 @@ const CHASE := Vector3(14, 9, 34)
 @onready var world: World = $World
 @onready var scenery: Scenery = $Scenery
 @onready var entities: Node3D = $Entities
+var caves: CaveView = preload("res://world/cave.tscn").instantiate()
+var belt: BeltView
 var ui: UiRoot
 var hands: Hands
 ## Seen from behind instead of from the player's own eyes.
@@ -43,6 +45,9 @@ func _ready() -> void:
 			join = arg.trim_prefix("--join=")
 		elif arg.begins_with("--preview="):  # an unfinished feature, for worlds started here
 			Game.preview(arg.trim_prefix("--preview="))
+	add_child(caves)
+	caves.open(world)
+	_lay_belt()
 	ui = preload("res://ui/ui_root.tscn").instantiate()
 	add_child(ui)
 	add_child(Levers.new(ui))
@@ -68,6 +73,8 @@ func _ready() -> void:
 		ui.controls.gear_down = levers["gear_down"]
 		ui.controls.panels_open = levers["panels_open"]
 		ui.controls.lift_engines = levers["lift_engines"])
+	# Some servers have outposts in the belt, with no rocks round them.
+	Game.connected.connect(func(_you: int) -> void: _lay_belt())
 	if capture == "":
 		Game.connected.connect(func(_you: int) -> void:
 			var curtain := Curtain.new()
@@ -83,6 +90,13 @@ func _ready() -> void:
 		_smoke()
 	elif capture != "":
 		_capture(capture)
+
+
+func _lay_belt() -> void:
+	if belt:
+		belt.queue_free()
+	belt = preload("res://world/belt.tscn").instantiate()
+	add_child(belt)
 
 
 ## Passes the controls on before Game steps, so that a key counts in the very next picture.
@@ -114,8 +128,11 @@ func _process(dt: float) -> void:
 	_look_from(me, dt)
 	_use_hands(me)
 	scenery.run_to(me["time"], camera.global_position)
-	world.global_position = camera.global_position
-	world.callv("set_view", Game.true_place(camera.global_position))
+	var place: Array = Game.true_place(camera.global_position)
+	for part: Node3D in [world, caves, belt]:
+		part.global_position = camera.global_position
+		part.callv("set_view", place)
+	caves.light_way(camera.global_basis, me["context"] == "foot")
 
 
 func _look_from(me: Dictionary, dt: float) -> void:

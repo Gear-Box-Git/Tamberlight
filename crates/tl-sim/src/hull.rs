@@ -2,6 +2,7 @@
 
 use crate::{
     place::{Block, Doors, Nearest},
+    rough::rocks_at,
     scene::{nearby, scene, Built},
 };
 use glam::{DQuat, DVec3};
@@ -117,10 +118,7 @@ pub(crate) fn stop_at_walls(world: &World, doors: &AllDoors, ship: &mut ShipStat
             let normal = turn * t.normal;
             let into = -ship.vel.linear.dot(normal);
             if into > 0.0 {
-                ship.vel.linear += normal * into * 1.1;
-                ship.vel.linear *= 0.98;
-                ship.vel.angular *= 0.8;
-                ship.hull = (ship.hull - (into - SAFE).max(0.0) * DENT).max(0.0);
+                bump(ship, normal, into);
             }
             match deepest(built, doors, &outline, at, rot) {
                 Some(next) if next.depth > 1e-3 => t = next,
@@ -129,6 +127,61 @@ pub(crate) fn stop_at_walls(world: &World, doors: &AllDoors, ship: &mut ShipStat
         }
         ship.pose.pos += turn * (at - pos);
     }
+}
+
+/// Keeps a ship that has just moved from `from` out of the rocks of the belt.
+pub(crate) fn stop_at_rocks(world: &World, ship: &mut ShipState, from: DVec3, spec: &ShipSpec, tick: Tick) {
+    let Some(belt) = world.belt() else { return };
+    if ship.burn.is_some_and(|b| b.elapsed.is_some()) {
+        return;
+    }
+    let went = ship.pose.pos - from;
+    let size = spec.size.length() / 2.0;
+    let Some((sys, _)) = world.change_frame(&ship.pose, &Velocity::default(), FrameId::System, tick) else { return };
+    // Most of space is not near the belt, and that is quick to find out.
+    if belt.gap(sys.pos) > size + went.length() {
+        return;
+    }
+    let middle = Pose { pos: ship.pose.pos - went / 2.0, ..ship.pose };
+    let outline = balls(spec);
+    for rock in rocks_at(world, &middle, size + went.length() / 2.0, tick) {
+        // How far the part of her that is deepest in the rock is from getting out.
+        let deepest = |pos: DVec3| {
+            let gaps = outline.iter().map(|(at, r)| {
+                let ball = pos + ship.pose.rot * *at;
+                let (gap, out) = rock.gap(ball);
+                (gap - r, out, ball - out * gap)
+            });
+            gaps.min_by(|a, b| a.0.total_cmp(&b.0)).filter(|t| t.0 < 0.0)
+        };
+        let steps = (went.length() / STRIDE).ceil().clamp(1.0, 500.0);
+        let hit = (1..=steps as u32).map(|i| from + went * (f64::from(i) / steps)).find_map(|at| deepest(at).map(|t| (at, t)));
+        let Some((mut at, mut t)) = hit else { continue };
+        let mut knocks = Vec::new();
+        for _ in 0..4 {
+            at -= t.1 * t.0;
+            knocks.push(t);
+            match deepest(at) {
+                Some(next) if next.0 < -1e-3 => t = next,
+                _ => break,
+            }
+        }
+        for (_, normal, point) in knocks {
+            let into = -(ship.vel.linear - rock.speed(point)).dot(normal);
+            if into > 0.0 {
+                bump(ship, normal, into);
+            }
+        }
+        ship.pose.pos = at;
+    }
+}
+
+/// Takes the speed `into` a surface away, with a little bounce, and dents the hull if it was much.
+fn bump(ship: &mut ShipState, normal: DVec3, into: f64) {
+    ship.vel.linear += normal * into * 1.1;
+    ship.vel.linear *= 0.98;
+    ship.vel.angular *= 0.8;
+    ship.hull = (ship.hull - (into - SAFE).max(0.0) * DENT).max(0.0);
 }
 
 /// Whether a Tern standing with her legs out `foot` in a building's own axes would touch it.
