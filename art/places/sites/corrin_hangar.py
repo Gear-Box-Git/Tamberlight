@@ -584,6 +584,9 @@ def flat(p):
                     continue
                 c = a + t * L * (i + 0.5) / k
                 m.box("satin", (L / k - 0.012, v - u - 0.012, 0.06), (c[0], (u + v) / 2, c[1]), ry(yaw), bevel=0.006)
+        # A soft strip just behind the joints. A deep black gap this thin breaks up into dashes a few steps away.
+        c, u, v = (a + b) / 2, max(0.13, y0 + 0.01), min(FH, y1) - 0.01
+        m.box("satin", (L - 0.014, v - u, 0.05), (c[0], (u + v) / 2, c[1]), ry(yaw), bevel=0, color=0.3)
     # facing into the room
     for args in (((FX0, FZ0), (FX1, FZ0)), ((FX0, FZ1), (FX1, FZ1))):
         lining(*args)

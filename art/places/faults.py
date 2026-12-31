@@ -298,6 +298,22 @@ def floating(place):
     return out
 
 
+def crosses(tris, lo, hi):
+    """Which of these triangles have any part inside a box."""
+    c, h = (lo + hi) / 2, (hi - lo) / 2
+    t = tris - c
+    hit = ((t.min(1) < h) & (t.max(1) > -h)).all(1)
+    t = t[hit]
+    e = np.stack([t[:, 1] - t[:, 0], t[:, 2] - t[:, 1], t[:, 0] - t[:, 2]], 1)
+    ways = [np.cross(e[:, 0], e[:, 1])] + [np.cross(e[:, k], a) for k in range(3) for a in np.eye(3)]
+    keep = np.ones(len(t), bool)
+    for w in ways:  # apart if there is a way to look at them in which they do not overlap
+        d, r = np.einsum("nij,nj->ni", t, w), np.abs(w) @ h
+        keep &= (d.min(1) <= r) & (d.max(1) >= -r)
+    hit[hit] = keep
+    return hit
+
+
 def through(place, deep=0.03):
     """Pairs of props where an edge of one goes into the other by more than `deep` at both ends."""
     s = Shapes()
