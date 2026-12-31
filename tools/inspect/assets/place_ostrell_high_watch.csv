@@ -1,10 +1,10 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/ostrell_high_watch.glb,43102,1,0,0,0,yes,/mnt/project-files/stations/ostrell_high_watch.jpg,"day, low sun, night, quality 0, 2 and 3, 150 m, 600 m",,
+whole place,places/ostrell_high_watch.glb,43102,1,0,0,0,yes,/mnt/project-files/stations/ostrell_high_watch.jpg,"day, low sun, night, quality 0, 2 and 3, 150 m, 600 m | low sun, night, quality 0 and 3, 150 m, 600 m",,
 door_balcony_e,places/ostrell_high_watch.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_high_watch.jpg,"shut, half, open, both sides",,
 door_balcony_w,places/ostrell_high_watch.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_high_watch.jpg,"shut, half, open, both sides",,
 door_foot,places/ostrell_high_watch.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_high_watch.jpg,"shut, half, open, both sides",,
 door_lift_high,places/ostrell_high_watch.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_high_watch.jpg,"shut, half, open, both sides",,
 door_lift_low,places/ostrell_high_watch.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_high_watch.jpg,"shut, half, open, both sides",,
-lift_watch,places/ostrell_high_watch.glb,2828,0,0,0,0,yes,/mnt/project-files/stations/ostrell_high_watch.jpg,"bottom, middle, top",,
-shaft,places/ostrell_high_watch.glb,936,0,0,0,0,yes,/mnt/project-files/stations/ostrell_high_watch.jpg,"day, low sun, night, quality 0, 2 and 3, 150 m, 600 m",,roof and struts ran across the lift shaft; pit floor raised to a step
-tower,places/ostrell_high_watch.glb,15598,1,0,0,0,yes,/mnt/project-files/stations/ostrell_high_watch.jpg,"day, low sun, night, quality 0, 2 and 3, 150 m, 600 m",pad edge line and ramp sides have hairline strips past their solids,bunk stood in the east balcony doorway
+lift_watch,places/ostrell_high_watch.glb,2828,0,0,0,0,yes,/mnt/project-files/stations/ostrell_high_watch.jpg,"bottom, middle, top | lift at bottom, middle, top",,
+shaft,places/ostrell_high_watch.glb,936,0,0,0,0,yes,/mnt/project-files/stations/ostrell_high_watch.jpg,"day, low sun, night, quality 0, 2 and 3, 150 m, 600 m | lift at bottom, middle, top",,roof and struts ran across the lift shaft; pit floor raised to a step
+tower,places/ostrell_high_watch.glb,15598,1,0,0,0,yes,/mnt/project-files/stations/ostrell_high_watch.jpg,"day, low sun, night, quality 0, 2 and 3, 150 m, 600 m | low sun, night, quality 0 and 3, 150 m, 600 m",pad edge line and ramp sides have hairline strips past their solids,bunk stood in the east balcony doorway
