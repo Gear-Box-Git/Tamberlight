@@ -14,6 +14,10 @@ const BODIES := ["body_m", "body_f", "body_m2", "body_f2"]
 var nodes: Dictionary[int, Node3D] = {}
 var ships: Dictionary[int, ShipModel] = {}
 var people: Dictionary[int, PersonRig] = {}
+var hands: Dictionary[int, PersonHands] = {}
+## Makes the slate that the player themselves wears, with working screens. Others wear one that only glows.
+var own_slate := Callable()
+var me := -1
 var crates: Dictionary[int, CargoCrate] = {}
 ## What is in each crate, by the good's key.
 var goods: Dictionary[int, String] = {}
@@ -27,6 +31,7 @@ var _helmets: Dictionary[int, bool] = {}
 
 
 func _ready() -> void:
+	Game.connected.connect(func(you: int) -> void: me = you)
 	Game.spawned.connect(_on_spawned)
 	Game.despawned.connect(_remove)
 	Game.state_changed.connect(_on_state)
@@ -84,6 +89,11 @@ func _person(id: int) -> void:
 	rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/suit_dray_%s.glb" % body, false)
 	Game.follow_person(id, rig)
 	rig.set_ground_probe(Game.floor_under.bind(id))
+	var arms := PersonHands.new()
+	arms.rig = rig
+	rig.add_child(arms)
+	hands[id] = arms
+	arms.wear_slate(own_slate.call() if id == me and own_slate.is_valid() else UiWristSlate.new().screen_only())
 
 
 func _on_state(id: int, state: Dictionary) -> void:
@@ -101,6 +111,7 @@ func _dress(id: int, body: Dictionary) -> void:
 		_helmets[id] = body["helmet_on"]
 		rig.set_helmet(body["helmet_on"])
 	rig.light_layer = ShipModel.INSIDE_LAYER if Game.ship_of(id) >= 0 else ShipModel.OUTSIDE_LAYER
+	hands[id].show_tool(StringName(body["tool"]) if body["tool"] != null else &"", body["tool_on"])
 	var crate: CargoCrate = crates.get(body["carrying"]) if body["carrying"] != null else null
 	if crate == null:
 		rig.set_hands(null, null)
@@ -128,6 +139,7 @@ func _remove(id: int) -> void:
 	places.erase(id)
 	ships.erase(id)
 	people.erase(id)
+	hands.erase(id)
 	seats.erase(id)
 	crates.erase(id)
 	goods.erase(id)

@@ -9,6 +9,7 @@ extends Node3D
 ##   -- --outside        start with the view behind the ship
 ##   -- --join=ADDRESS   join a server at once; works with the two above
 
+const READING := Vector2(-0.1, -0.36) ## where the raised slate is from straight ahead, in radians
 const NECK := Vector2(1.9, 1.2) ## how far a pilot can turn their head, in radians
 
 @onready var camera: PersonCamera = $Camera
@@ -21,6 +22,7 @@ var hands: Hands
 var outside := false
 var _aboard := -1
 var _behind := ShipView.new()
+var _reading := 0.0
 var _screens: UiCockpitScreens
 
 
@@ -53,6 +55,7 @@ func _ready() -> void:
 	add_child(ui)
 	add_child(Levers.new(ui))
 	hands = Hands.new(entities)
+	entities.own_slate = func() -> UiWristSlate: return UiWristSlate.make(ui.state, ui.link)
 	add_child(AudioDirector.new())
 	add_child(VfxRoot.new())
 	var look := Look.new()
@@ -155,7 +158,8 @@ func _look_from(me: Dictionary, dt: float) -> void:
 		camera.rig = body
 		ui.controls.floating = me["person"]["stance"] == "Float"
 		camera.third_person = outside
-		camera.around = ui.controls.around
+		_reading = move_toward(_reading, float(ui.slate != null and ui.slate.raised()), dt / 0.35)
+		camera.around = ui.controls.around + READING * smoothstep(0.0, 1.0, _reading)
 		camera.zoom = ui.controls.zoom
 		camera.follow(dt)
 
@@ -175,6 +179,11 @@ func _go_aboard(ship: int) -> void:
 
 
 func _use_hands(me: Dictionary) -> void:
+	var arms: PersonHands = entities.hands.get(me["id"])
+	# The slate on the arm is for eyes that can see it. Seated, or from outside, the flat one shows.
+	ui.use_slate(arms.slate if arms and ui.state.context == "foot" and not outside else null)
+	if arms:
+		arms.aiming = Input.is_action_pressed("tool_aim")
 	var ship: int = Game.ship_of(me["id"])
 	var feet: Vector3 = Game.transform_of(me["id"]).origin
 	ui.state.take({"prompts": hands.look(me, ship, feet, camera.global_transform)})
