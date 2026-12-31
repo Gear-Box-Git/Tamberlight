@@ -134,6 +134,7 @@ func _run() -> void:
 	ui.screen.host.emit("Sam")
 	await _until(_playing, 20)
 	_say(_playing() and not ui.state.solo, "in the shared world")
+	_say(ui.state.open_port == 28250, "open to friends at port %d" % ui.state.open_port)
 	ui._leave()
 	await _wait(0.3)
 	_say(FileAccess.file_exists("user://world/world.tlsave"), "saved in its own place")

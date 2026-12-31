@@ -1,0 +1,4 @@
+// Goods that only workshops make and use. Same shape as data/goods, so they can be crated and carried.
+// Not on any shop's shelf yet: once data/market/places.ron gives one a shelf, it moves to data/goods/market.ron.
+// Empty now, because every workshop good is sold in shops.
+{}

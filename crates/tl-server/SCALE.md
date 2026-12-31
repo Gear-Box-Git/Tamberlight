@@ -1,0 +1,58 @@
+# How many players
+
+The goal is 500 on one server and in one space battle, and about 100 in one hall. A tick has 33 ms.
+
+## Measure
+
+```
+cargo build --release -p tl-server --bins --example load
+target/release/examples/load game battle 500     # the world alone, no network
+target/release/examples/load net battle 500 10   # the real program and 500 real clients
+```
+
+Scenes are `battle` (everyone's ship within 5 km), `hall` (everyone on foot on one pad), `spread` (groups of ten far apart) and `join`. `TL_SERVER=path` runs another build of the server, to compare.
+
+## Numbers so far
+
+31 December 2026, in one shared 4-core cloud container. Everyone flies or walks all the time. There are no computer-run ships, and no saving in the first table.
+
+| The world alone, mean ms a tick | Before | After |
+|---|---|---|
+| 500 in one battle | 40.6 | 8.6 |
+| 500 in groups of ten | 15.0 | 3.8 |
+| 100 on foot in one place at Vantry, with walls hiding people | 14.0 | 6.7 |
+
+| 500 real connections in one battle | Before | After |
+|---|---|---|
+| Ticks a second (30 wanted) | 17.2 | 29.7 to 30.0 |
+| Processors used by the server | 1.4 | 1.1 |
+| Sent to each player, from the world-alone test | 1,014 kbit/s | 497 kbit/s |
+
+The clients ran on the same four cores as the server, over a connection inside the computer. So these say the program can keep up. They do not say that a real network card, a home line or 500 people behaving like people can.
+
+With the ship combat branch and everybody holding the trigger, 500 connections still get 30 ticks a second, for 1.24 processors. Combat news comes to about 54 kbit/s and 72 shots a second for each player. That battle makes about 1,100 shots a second; `hear.rs` tells each player only of those near them, at them or by them, and a few of the rest.
+
+Saving 500 ships and players takes 4.4 ms, 6.4 at worst, on this container's disk. It happens every ten seconds.
+
+## Still to be shown on a real server machine
+
+- 500 clients on other computers, over the internet. At 497 kbit/s each that is about 250 Mbit/s leaving the server.
+- Hours at full load, for memory and the slowest ticks.
+- A battle with firing, damage and computer-run ships, once those are in.
+
+## How it stays cheap
+
+- Everything in sight is listed once a tick, and its place and its bytes on the wire are worked out once for everybody.
+- The nearest 50 things are always sent at full rate. Everything further shares about 30 places in each snapshot, so in a crowd of 500 the far ones come about once a second.
+- Turning and speed are rounded to what can be seen, which saves about a quarter of the bytes. Each player still gets the exact state of what they control.
+- `World` remembers where bodies are within a tick.
+
+## What is never sent
+
+People and crates inside a shut ship, except the pilot from within 200 m. Ships behind a moon. Things added with `Sight::add_hidden`, except to those who found them. People and crates behind the walls and shut doors of a building, by the `opaque` lists in the place files (`walls.rs`).
+
+Walls err towards showing: someone is hidden only if no step, jump or lean by either of them in the next moment could bring them into view. At Vantry, of random pairs with a wall between them, about 6 in 10 are hidden, and none of 2,900 pairs in plain view.
+
+## Several servers
+
+`crates/tl-match` decides which shard each player goes to, reunites groups, opens copies of crowded halls, and refuses to let anyone change shard, or log out and back in, to escape a fight, stolen cargo or a bounty. It has the rules and their tests only. Nothing runs several servers yet, so no player meets it.

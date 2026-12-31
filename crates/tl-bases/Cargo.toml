@@ -1,0 +1,17 @@
+[package]
+name = "tl-bases"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+glam.workspace = true
+ron.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tl-core.workspace = true
+tl-craft.workspace = true
+tl-jobs.workspace = true
+tl-ledger.workspace = true
+tl-market.workspace = true
+tl-social.workspace = true
+tl-world.workspace = true

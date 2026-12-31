@@ -18,6 +18,10 @@ func _initialize() -> void:
 	_footfalls()
 	_small_jumps()
 	_rebase()
+	_hands()
+	_fighting()
+	_clothes()
+	_sitting()
 	await _course()
 	print("FAILED: %d" % failed if failed else "all passed")
 	quit(1 if failed else 0)
@@ -117,6 +121,13 @@ func _first_person() -> void:
 	check(not parts["suit_skin"].visible and not parts["skin_hands"].visible, "skin under the suit is not drawn")
 	rig.set_helmet(false)
 	check(not parts["helmet"].visible and parts["skin_head"].visible, "helmet comes off")
+	var wrong := []
+	for part: String in parts:
+		var hidden := ["helmet", "visor", "suit_skin", "skin_hands"].any(func(n): return part.begins_with(n))
+		var on_head := ["skin_head", "eyes", "brows", "lashes", "hair", "teeth", "helmet", "visor"].any(func(n): return part.begins_with(n))
+		if part.begins_with("@") or parts[part].visible == hidden or (parts[part].layers == own) != on_head:
+			wrong.append(part)
+	check(parts.has("helmet_lod2") and wrong.is_empty(), "and the same at every distance %s" % [wrong])
 	rig.set_first_person(false)
 	check(parts["skin_head"].layers == 1, "head is back in third person")
 	rig.light_layer = 1 << 10
@@ -136,6 +147,63 @@ func _first_person() -> void:
 	cam.follow(DT)
 	check(far > 1.5 and cam.global_position.z < 0.9, "the camera stops at walls it is told of (%.2f, then %.2f m back)" % [far, cam.global_position.z])
 	cam.free()
+	rig.free()
+
+
+func _fighting() -> void:
+	var rig := _rig()
+	_walk(rig, 0.5)
+	var eye := Vector3(0, 0.137, 0.15)
+	var mount: Node3D = rig.tool_mount()
+	rig.set_gun(Vector3(0, 0.062, -0.32), eye, 1.0, 1.0)
+	check(rig.get_aimed() < 1.0, "raising a gun takes a moment")
+	_walk(rig, 1.0)
+	var off: float = (rig.eye_transform().affine_inverse() * (mount.global_transform * eye)).length()
+	check(is_equal_approx(rig.get_aimed(), 1.0) and off < 0.05, "aimed, the sights are at the eye (%.3f m off)" % off)
+	rig.clear_gun()
+	rig.set_hurt(1, 0, 0, 1)
+	_walk(rig, 1.0)
+	check(rig.get_aimed() == 0.0, "the gun is put away")
+	rig.set_down(1)
+	_walk(rig, 1.5)
+	check(rig.is_down() and rig.eye_transform().origin.y < 0.5, "whoever is knocked down lies there")
+	rig.set_down(0)
+	_walk(rig, 1.0)
+	check(rig.is_down(), "getting up takes a moment")
+	_walk(rig, 1.5)
+	check(not rig.is_down() and rig.eye_transform().origin.y > 1.2, "and then they stand again")
+	rig.free()
+
+
+func _clothes() -> void:
+	for who: String in ["body_m", "body_f", "body_m2", "body_f2"]:
+		var rig := _rig("res://assets/character/%s.glb" % who, "res://assets/character/work_%s.glb" % who)
+		var seen := []
+		var dyed := false
+		for m: MeshInstance3D in rig.get_skeleton().find_children("*", "MeshInstance3D", true, false):
+			if m.visible:
+				seen.append(str(m.name))
+			for i in m.mesh.get_surface_count():
+				dyed = dyed or m.mesh.surface_get_material(i).resource_name == "suit"
+		check(rig.get_error() == "" and dyed and ["coverall", "boots", "belt", "skin_hands", "coverall_lod2"].all(func(n): return n in seen)
+				and not seen.any(func(n): return n.begins_with("suit_skin")), "%s wears work clothes, hands bare, nothing poking through" % who)
+		rig.free()
+
+
+func _sitting() -> void:
+	var rig := _rig()
+	var pack: Array = rig.get_skeleton().find_children("pack*", "MeshInstance3D", true, false)
+	var shown := func(stance: int) -> bool:
+		rig.set_motion(Vector3.ZERO, Basis.IDENTITY, Vector3.ZERO, stance, 0.0, 0.0)
+		for i in 40:
+			rig.advance(DT)
+		return pack.any(func(m): return m.visible)
+	var before: bool = shown.call(0)
+	var seated: bool = shown.call(6)
+	var skeleton: Skeleton3D = rig.get_skeleton()
+	var hips := (skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("pelvis"))).origin
+	check(absf(hips.z) < 0.05 and hips.y > 0.5, "sits with the hips over the seat (%s)" % hips)
+	check(before and not seated and shown.call(0), "the pack comes off to sit and goes back on")
 	rig.free()
 
 
@@ -180,6 +248,43 @@ func _rebase() -> void:
 
 
 ## Walks the course with the real mover: stairs, ladder, pool, zero-g, chair.
+func _hands() -> void:
+	var person: Node3D = load("res://character/person.tscn").instantiate()
+	person.auto_update = false
+	person.set_ground_probe(_flat)
+	root.add_child(person)
+	person.set_look(BODY, SUIT, true)
+	person.light_layer = 1 << 10
+	var hands: PersonHands = person.get_node("Hands")
+	hands.set_process(false)
+	var run := func(seconds: float) -> void:
+		for i in int(seconds / DT):
+			hands.step(DT)
+			person.set_motion(Vector3.ZERO, Basis.IDENTITY, Vector3.ZERO, 0, 0.0, 0.0)
+			person.advance(DT)
+	run.call(0.5)
+	check(hands.tool == null, "no tool until one is held")
+	hands.show_tool(&"Beam", false)
+	run.call(1.0)
+	var low: float = hands.tool.global_position.y
+	hands.show_tool(&"Beam", true)
+	run.call(1.0)
+	var ahead := -hands.tool.global_basis.z
+	check(hands.tool.global_position.y > low + 0.15 and ahead.z < -0.98, "working lifts the tool and points it ahead (%s)" % ahead)
+	hands.show_tool(&"Patch", true)
+	run.call(9.0)
+	check((-hands.tool.global_basis.z).x < -0.4, "patching points it at the left arm, for as long as it takes")
+	hands.show_tool(&"", false)
+	hands.wear_slate(UiWristSlate.new().screen_only())
+	hands.slate.open()
+	run.call(1.0)
+	var eye: Vector3 = person.eye_transform().origin
+	check(not hands.tool.visible, "the tool is put away")
+	check(hands.slate.global_basis.z.dot((eye - hands.slate.global_position).normalized()) > 0.4, "the open slate faces its wearer")
+	check(hands.slate.find_children("*", "MeshInstance3D", true, false).all(func(m): return m.layers == 1 << 10), "and is lit like the person")
+	person.free()
+
+
 func _course() -> void:
 	var course := Course.new()
 	root.add_child(course)
@@ -216,7 +321,7 @@ func _course() -> void:
 	go.call(Vector3.UP, 0.5)
 	check(w.stance() == 5, "floats in the zero-g box")
 	w.place(Course.CHAIR + Vector3(0, 0, -1), 0.0)
-	w.sit(Course.CHAIR + Vector3(0, 0, -0.4))
+	w.sit(Course.CHAIR)
 	check(w.stance() == 6, "sits")
 	w.leave()
 	at = go.call(Vector3.ZERO, 0.5)

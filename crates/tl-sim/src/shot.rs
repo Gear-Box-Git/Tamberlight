@@ -1,0 +1,170 @@
+//! The first solid thing on a straight line: walls, doors, ship insides and land.
+
+use crate::{cabin::cabin, person::Around, place::Block, scene::scene, ship::land_under};
+use glam::{DQuat, DVec3};
+use tl_core::{EntityId, FrameId, Pose, Velocity};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Struck {
+    /// 0 to 1 along the line.
+    pub part: f64,
+    /// Unit length, out of the surface.
+    pub normal: DVec3,
+}
+
+/// Land is looked for this often along the line, metres.
+const STRIDE: f64 = 12.0;
+
+/// Where a line enters a box, if it does. Starting inside counts, at 0.
+pub fn through(b: &Block, from: DVec3, along: DVec3) -> Option<Struck> {
+    let inv = b.rot.inverse();
+    let (from, along) = (inv * (from - b.at), inv * along);
+    let (mut enter, mut leave, mut normal) = (0.0_f64, 1.0_f64, -along.normalize_or(DVec3::Y));
+    for i in 0..3 {
+        if along[i].abs() < 1e-12 {
+            if from[i].abs() > b.half[i] {
+                return None;
+            }
+            continue;
+        }
+        let side = -along[i].signum();
+        let (near, far) = ((side * b.half[i] - from[i]) / along[i], (-side * b.half[i] - from[i]) / along[i]);
+        if near > enter {
+            (enter, normal) = (near, DVec3::ZERO);
+            normal[i] = side;
+        }
+        leave = leave.min(far);
+    }
+    (enter <= leave).then(|| Struck { part: enter, normal: b.rot * normal })
+}
+
+impl Around<'_> {
+    /// Where a ship is, in a frame.
+    pub fn ship_pose(&self, id: EntityId, frame: FrameId) -> Option<Pose> {
+        let s = self.ships.iter().find(|s| s.id == id)?;
+        self.world.change_frame(&s.pose, &s.vel, frame, self.tick).map(|(p, _)| p)
+    }
+
+    /// The first solid thing between `from` and `from + along`. In a ship's own frame that is only
+    /// the ship; anywhere else it is buildings, land and the ships standing about.
+    pub fn struck(&self, frame: FrameId, from: DVec3, along: DVec3) -> Option<Struck> {
+        let mut best: Option<Struck> = None;
+        let mut meet = |s: Struck| {
+            if best.is_none_or(|b| s.part < b.part) {
+                best = Some(s);
+            }
+        };
+        let (mid, reach) = (from + along * 0.5, along.length() * 0.5);
+        if let FrameId::Interior(id) = frame {
+            let ship = self.ships.iter().find(|s| s.id == id)?;
+            cabin(ship.model)?.solid(ship.doors).filter_map(|b| through(&b, from, along)).for_each(&mut meet);
+            return best;
+        }
+        for (i, b) in scene().iter().enumerate().filter(|(_, b)| b.pose.frame == frame) {
+            let turn = b.pose.rot.inverse();
+            let (local, way, centre) = (turn * (from - b.pose.pos), turn * along, turn * (mid - b.pose.pos));
+            if centre.length() > b.reach + reach {
+                continue;
+            }
+            let out = |s: Struck| Struck { normal: b.pose.rot * s.normal, ..s };
+            let still = b.place.colliders.iter().zip(&b.round).filter(|(c, (at, r))| c.point.is_none() && at.distance(centre) < reach + r);
+            still.filter_map(|(c, _)| through(c, local, way)).map(out).for_each(&mut meet);
+            let Some(doors) = self.doors.0.get(i) else { continue };
+            let leaves = b.place.points.iter().filter(|p| p.moves()).flat_map(|p| doors.parts(&b.place, p));
+            leaves.filter_map(|c| through(&c, local, way)).map(out).for_each(&mut meet);
+        }
+        for ship in &self.ships {
+            let Some(c) = cabin(ship.model) else { continue };
+            let Some((p, _)) = self.world.change_frame(&ship.pose, &Velocity::default(), frame, self.tick) else { continue };
+            if p.pos.distance(mid) > reach + 40.0 {
+                continue;
+            }
+            let turn = p.rot.inverse();
+            let (local, way) = (turn * (from - p.pos), turn * along);
+            c.solid(ship.doors).filter_map(|b| through(&b, local, way)).map(|s| Struck { normal: p.rot * s.normal, ..s }).for_each(&mut meet);
+        }
+        if let Some(s) = self.land(frame, from, along) {
+            meet(s);
+        }
+        best
+    }
+
+    fn land(&self, frame: FrameId, from: DVec3, along: DVec3) -> Option<Struck> {
+        let under = |part: f64| land_under(self.world, &Pose { frame, pos: from + along * part, rot: DQuat::IDENTITY }, self.tick);
+        let start = under(0.0)?;
+        if start.height > along.length() + STRIDE {
+            return None;
+        }
+        let steps = (along.length() / STRIDE).ceil().max(1.0);
+        let mut above = 0.0;
+        for i in 1..=steps as u32 {
+            let mut below = f64::from(i) / steps;
+            if under(below)?.height > 0.0 {
+                above = below;
+                continue;
+            }
+            for _ in 0..7 {
+                let mid = (above + below) / 2.0;
+                if under(mid)?.height > 0.0 { above = mid } else { below = mid }
+            }
+            return Some(Struck { part: above, normal: under(above)?.normal });
+        }
+        None
+    }
+
+    /// Whether nothing solid stands between two spots.
+    pub fn clear(&self, frame: FrameId, from: DVec3, to: DVec3) -> bool {
+        self.struck(frame, from, to - from).is_none()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{cabin::CabinDoors, hull::AllDoors, person::Aboard};
+    use tl_core::Tick;
+    use tl_world::{body, World};
+
+    #[test]
+    fn a_line_meets_the_near_face_of_a_turned_box() {
+        let b = Block { at: DVec3::new(0.0, 0.0, -10.0), half: DVec3::new(2.0, 2.0, 1.0), rot: DQuat::from_rotation_y(0.4), point: None };
+        let s = through(&b, DVec3::ZERO, DVec3::NEG_Z * 20.0).unwrap();
+        assert!((DVec3::NEG_Z * 20.0 * s.part).z > -9.5 && s.normal.z > 0.9);
+        assert!(through(&b, DVec3::ZERO, DVec3::Z * 20.0).is_none(), "behind");
+        assert!(through(&b, DVec3::X * 6.0, DVec3::NEG_Z * 20.0).is_none(), "beside");
+        assert!(through(&b, DVec3::ZERO, DVec3::NEG_Z * 5.0).is_none(), "short");
+        assert_eq!(through(&b, b.at, DVec3::X).unwrap().part, 0.0);
+    }
+
+    #[test]
+    fn walls_doors_and_land_stop_a_line_and_an_open_door_does_not() {
+        let world = World::tamber();
+        let mut doors = AllDoors::default();
+        let vantry = scene().len() - 1;
+        let clinic = |doors: &AllDoors| {
+            let around = Around { world: &world, doors, ships: vec![], crates: vec![], tick: Tick(5) };
+            around.clear(FrameId::Body(body::VANTRY), DVec3::new(69.0, 1.5, 0.5), DVec3::new(69.0, 1.5, 5.0))
+        };
+        assert!(!clinic(&doors), "shut door");
+        doors.0[vantry].put(&scene()[vantry].place, "door_clinic", true);
+        assert!(clinic(&doors), "open door");
+        let around = Around { world: &world, doors: &doors, ships: vec![], crates: vec![], tick: Tick(5) };
+        let v = FrameId::Body(body::VANTRY);
+        // Straight down beside the town, on to the desert.
+        let down = around.struck(v, DVec3::new(300.0, 900.0, -400.0), DVec3::NEG_Y * 1500.0).expect("land");
+        assert!(down.normal.y > 0.3 && down.part > 0.01 && down.part < 0.99, "{down:?}");
+    }
+
+    #[test]
+    fn a_parked_ship_is_cover_from_outside_and_inside() {
+        let world = World::tamber();
+        let (doors, shut) = (AllDoors::default(), CabinDoors::default());
+        let id = EntityId(3);
+        let pose = Pose { frame: FrameId::System, pos: DVec3::new(4.0e8, 0.0, 9.0e8), rot: DQuat::from_rotation_y(0.5) };
+        let ship = Aboard { id, model: "tern", pose, vel: Velocity::default(), doors: &shut };
+        let around = Around { world: &world, doors: &doors, ships: vec![ship], crates: vec![], tick: Tick(5) };
+        let side = pose.rot * DVec3::X;
+        assert!(!around.clear(FrameId::System, pose.pos - side * 20.0, pose.pos + side * 20.0));
+        assert!(!around.clear(FrameId::Interior(id), DVec3::new(-1.2, -1.0, -9.0), DVec3::new(-1.2, -1.0, -60.0)));
+    }
+}

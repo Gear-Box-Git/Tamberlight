@@ -40,8 +40,70 @@ pub struct AnimInput {
     /// Where the hands hold something, in character space: a crate's handles, a yoke, a door switch.
     pub left_hand: Option<Grip>,
     pub right_hand: Option<Grip>,
-    /// Seat height above the feet when `Seated`.
+    /// Seat height above the feet when `Seated`, or 0 for a usual one. `pos` is then the floor right
+    /// under the hips.
     pub seat_height: f32,
+    pub tool: ToolPose,
+    /// Looking at the slate on the left forearm.
+    pub reading: bool,
+    /// A gun in both hands. It comes before the tool and the slate.
+    pub gun: Option<Gun>,
+    pub down: Down,
+    pub hurt: Hurt,
+}
+
+/// A gun as the hands and the eye need it. Points are in the gun's own space: the right hand's grip
+/// is the origin, -Z is out of the barrel, +Y is up.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Gun {
+    /// Where the left hand holds it.
+    pub left: Vec3,
+    /// Where the eye goes to look along the sights.
+    pub eye: Vec3,
+    /// 0 lowered, 1 ready.
+    pub raised: f32,
+    /// 1 with the eye behind the sights.
+    pub aimed: f32,
+}
+
+/// On the ground or not. The animator times the fall and the getting up, which are separate moves.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Down {
+    #[default]
+    Up,
+    Alive,
+    /// Alive, holding a hand to a wound.
+    Pressing,
+    /// Dead or knocked out.
+    Still,
+}
+
+/// How bad each limb is, 0 well to 1 useless. Left, then right.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Hurt {
+    pub legs: [f32; 2],
+    pub arms: [f32; 2],
+}
+
+/// What the right hand does with the hand tool. Hands that climb leave it hanging.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ToolPose {
+    #[default]
+    None,
+    /// Held low, out of the way.
+    Low,
+    /// Pointed where the person looks.
+    Aim,
+    /// Pointed at a tear in the suit's left forearm, held up in view.
+    Patch,
+}
+
+/// Where a thing sits, in character space. -Z is the way a tool points and +Y its top;
+/// for the slate +X runs along the arm to the wrist, +Y away from it and +Z to the reader.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mount {
+    pub pos: Vec3,
+    pub rot: Quat,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -65,6 +127,10 @@ pub struct Posed {
     pub rot: Vec<Quat>,
     /// Joint position.
     pub pos: Vec<Vec3>,
+    /// Middle of the hand tool's grip.
+    pub tool: Mount,
+    /// Hinge of the slate, on the forearm.
+    pub slate: Mount,
     /// Things that happened this frame, for sounds and dust.
     pub footfalls: Vec<Footfall>,
 }

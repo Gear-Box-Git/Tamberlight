@@ -1230,6 +1230,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "tl-bases"
+version = "0.0.1"
+dependencies = [
+ "glam 0.30.10",
+ "ron",
+ "serde",
+ "serde_json",
+ "tl-core",
+ "tl-craft",
+ "tl-jobs",
+ "tl-ledger",
+ "tl-market",
+ "tl-social",
+ "tl-world",
+]
+
+[[package]]
+name = "tl-body"
+version = "0.0.1"
+dependencies = [
+ "ron",
+ "serde",
+ "tl-core",
+]
+
+[[package]]
 name = "tl-bots"
 version = "0.0.1"
 dependencies = [
@@ -1269,6 +1295,21 @@ dependencies = [
  "postcard",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "tl-craft"
+version = "0.0.1"
+dependencies = [
+ "ron",
+ "serde",
+ "serde_json",
+ "tl-core",
+ "tl-gear",
+ "tl-jobs",
+ "tl-ledger",
+ "tl-market",
+ "tl-systems",
 ]
 
 [[package]]
@@ -1340,6 +1381,15 @@ dependencies = [
  "serde",
  "tl-core",
  "tl-ledger",
+]
+
+[[package]]
+name = "tl-match"
+version = "0.0.1"
+dependencies = [
+ "rand 0.9.5",
+ "serde",
+ "tl-core",
 ]
 
 [[package]]
@@ -1431,6 +1481,7 @@ dependencies = [
  "ron",
  "serde",
  "tl-core",
+ "tl-flight",
 ]
 
 [[package]]

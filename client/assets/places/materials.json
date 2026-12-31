@@ -307,7 +307,7 @@
   "emit": 0.0
  },
  "plaster_ochre": {
-  "color": "#B07A52",
+  "color": "#A67F62",
   "rough": 0.9,
   "metal": 0.0,
   "tex": "plaster",
@@ -315,7 +315,7 @@
   "emit": 0.0
  },
  "plaster_red": {
-  "color": "#9A5236",
+  "color": "#8E5E4A",
   "rough": 0.9,
   "metal": 0.0,
   "tex": "plaster",
@@ -323,7 +323,7 @@
   "emit": 0.0
  },
  "brick": {
-  "color": "#9C6245",
+  "color": "#8D6853",
   "rough": 0.9,
   "metal": 0.0,
   "tex": "brick",
@@ -331,7 +331,7 @@
   "emit": 0.0
  },
  "brick_dark": {
-  "color": "#6F4433",
+  "color": "#664A3D",
   "rough": 0.9,
   "metal": 0.0,
   "tex": "brick",

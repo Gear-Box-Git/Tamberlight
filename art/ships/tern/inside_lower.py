@@ -104,6 +104,19 @@ def engineer(k):
     k.put(I.panel_box(.42, .56, .1, GREY, ("lightgreen",)*4, 3, True), 1.25, 11.16, -.72, 180)
     k.put(I.gauge(.055), 1.14, 11.16, -.32, 180)
     k.put(I.gauge(.055), 1.30, 11.16, -.32, 180)
+    # the Wick's rod behind thick glass: grey and dark until the game lights it (docs/WICK_DRIVE.md)
+    wx, w, z0, z1 = 1.25, .15, -1.82, -1.08
+    k.b(wx-w, wx+w, 11.15, 11.17, z0, z1, INK, 0)
+    for a0, a1, b0, b1 in ((wx-w, wx-w+.045, z0, z1), (wx+w-.045, wx+w, z0, z1), (wx-w, wx+w, z0, z0+.07), (wx-w, wx+w, z1-.07, z1)):
+        k.b(a0, a1, 11.15, 11.36, b0, b1, GREY, .012)
+    k.b(wx-w+.04, wx+w-.04, 11.325, 11.345, z0+.06, z1-.06, "glassclear", 0)
+    for z in (z0+.035, z1-.035):
+        for x in (wx-w+.03, wx+w-.03):
+            k.put(P.cyl(.011, .012, DARK, 6).turned("x", 90), x, 11.358, z, 180)
+    for z in (z0+.07, z1-.12):
+        k.put(P.cyl(.042, .05, BRASS, 16, bevel=.006), wx, 11.255, z, 0)
+    rod = ship.part("wick_rod", (wx, Y(11.255), (z0+z1)/2), where="inside")
+    rod.join(P.cyl(.026, z1-z0-.22, pal("#A8A69E", .15), 16).at(z=-(z1-z0-.22)/2))
     k.solid(-.32, 1.48, 11.15, 11.5, Z, -.1)
     k.term("drive", .95, 11.45, -.9, "drive", (0, 1, 0))
     # frame of the unit rack along the starboard wall

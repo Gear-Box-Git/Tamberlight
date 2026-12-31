@@ -32,12 +32,28 @@ var motions := {
 	float = [1.0, 0.4, 8, "front", func(t):
 		var b := Basis.from_euler(Vector3(0.4 * sin(t), 0.3 * t, 0.3 * t))
 		return [Vector3(-6.5, 1.0, 5.5) + Vector3(0, 0, -0.3 * t), b, Vector3(0, 0, -0.3), FLOAT, 0.2, 0.1]],
-	sit = [1.0, 0.5, 4, "front", func(t): return _go(Course.CHAIR + Vector3(0, 0, -0.4), Vector3.ZERO, t, SEATED, 0.5 * sin(t), 0.0)],
+	sit = [1.0, 0.5, 4, "front", func(t): return _go(Course.CHAIR, Vector3.ZERO, t, SEATED, 0.5 * sin(t), 0.0)],
 	carry = [1.5, 0.13, 8, "front", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.2), t)],
 	eyes_down = [1.5, 0.13, 8, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t, STAND, 0.0, -1.2)],
 	eyes_level = [1.5, 0.2, 5, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t, STAND, 0.0, -0.5)],
-	eyes_seat = [1.0, 0.4, 3, "eyes", func(t): return _go(Course.CHAIR + Vector3(0, 0, -0.4), Vector3.ZERO, t, SEATED, 0.0, -0.8)],
+	eyes_seat = [1.0, 0.4, 3, "eyes", func(t): return _go(Course.CHAIR, Vector3.ZERO, t, SEATED, 0.0, -0.8)],
 	eyes_carry = [1.5, 0.2, 5, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.2), t, STAND, 0.0, -0.7)],
+	tool_low = [1.5, 0.13, 8, "front", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t)],
+	tool_run = [1.2, 0.08, 8, "front", func(t): return _go(Vector3(-1.5, 0, 9), Vector3(0, 0, -4.5), t)],
+	tool_aim = [1.0, 0.4, 6, "front", func(t): return _go(Vector3(0, 0, 1), Vector3.ZERO, t, STAND, 0.6 * sin(t * 2), 0.6 * cos(t * 2))],
+	eyes_aim = [1.5, 0.2, 5, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t, STAND, 0.0, -0.1)],
+	eyes_patch = [0.3, 0.3, 5, "eyes", func(t): return _go(Vector3(0, 0, 1), Vector3.ZERO, t, STAND, 0.0, -0.2)],
+	eyes_slate = [0.3, 0.2, 6, "eyes", func(t): return _go(Vector3(0, 0, 1), Vector3.ZERO, t, STAND, 0.0, -0.2)],
+	gun_low = [1.5, 0.13, 8, "front", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t)],
+	gun_ready = [1.5, 0.16, 6, "front", func(t): return _go(Vector3(-1.5, 0, 6), Vector3(0, 0, -0.9), t, CROUCH)],
+	gun_aim = [1.0, 0.4, 6, "front", func(t): return _go(Vector3(0, 0, 1), Vector3.ZERO, t, STAND, 0.6 * sin(t * 2), 0.6 * cos(t * 2))],
+	pistol_aim = [1.0, 0.4, 6, "front", func(t): return _go(Vector3(0, 0, 1), Vector3.ZERO, t, STAND, 0.6 * sin(t * 2), 0.6 * cos(t * 2))],
+	eyes_gun_aim = [1.5, 0.2, 5, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t, STAND, 0.0, -0.1)],
+	eyes_gun_ready = [1.5, 0.2, 5, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t, STAND, 0.0, -0.1)],
+	eyes_pistol_aim = [1.5, 0.2, 5, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t, STAND, 0.0, -0.1)],
+	fall_over = [0.45, 0.16, 8, "front", func(t): return _go(Vector3(0, 0, 1), Vector3.ZERO, t)],
+	get_up = [2.05, 0.28, 8, "front", func(t): return _go(Vector3(0, 0, 1), Vector3.ZERO, t)],
+	limp = [1.5, 0.15, 8, "front", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.0), t)],
 	switch_view = [1.0, 0.07, 8, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t, STAND, 0.0, -0.2)],
 }
 
@@ -74,7 +90,10 @@ func _sheet(motion: String, out: String) -> void:
 	eyes = rig.get_node("Camera")
 	eyes.set_process(false)
 	eyes.near = 0.04
-	if not rig.set_look("res://assets/character/body_m.glb", "res://assets/character/suit_dray_body_m.glb", motion.hash() % 2 == 0):
+	var who := OS.get_environment("WHO") if OS.has_environment("WHO") else "body_m"
+	var wear := OS.get_environment("WEAR") if OS.has_environment("WEAR") else "suit_dray"
+	var model := "res://assets/character/%s.glb"
+	if not rig.set_look(model % who, model % (wear + "_" + who), motion.hash() % 2 == 0):
 		get_tree().quit(1)
 		return
 	if m[4].call(0.0)[3] == CLIMB:
@@ -86,6 +105,22 @@ func _sheet(motion: String, out: String) -> void:
 		# Fingers forward, palms facing in.
 		rig.set_hands(Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(-0.21, 1.0, -0.42)),
 				Transform3D(Basis(Vector3.BACK, -PI / 2), Vector3(0.21, 1.0, -0.42)))
+	var hands: PersonHands = rig.get_node("Hands")
+	hands.set_process(false)
+	if motion.begins_with("tool") or motion in ["eyes_aim", "eyes_patch"]:
+		hands.show_tool(&"Patch" if motion == "eyes_patch" else &"Beam", motion == "eyes_patch" or motion.ends_with("aim"))
+	hands.wear_slate(UiWristSlate.new().screen_only())
+	if "gun" in motion or "pistol" in motion:
+		hands.wear_slate(null)
+		var gun := GunModel.new()
+		rig.tool_mount().add_child(gun)
+		gun.build("dray_courier" if "pistol" in motion else "dray_no20")
+		var up := 0.0 if motion.ends_with("low") else 1.0
+		rig.set_gun(gun.to_local(gun.point("hand_left").global_position), gun.eye(), up, up if motion.ends_with("aim") else 0.0)
+	if motion == "limp":
+		rig.set_hurt(1.0, 0.0, 0.0, 1.0)
+	if motion == "eyes_slate":
+		hands.slate.open()
 	var cell := get_window().size
 	var sheet := Image.create(cell.x * m[2], cell.y * 2, false, Image.FORMAT_RGB8)
 	var frame := 0
@@ -95,7 +130,11 @@ func _sheet(motion: String, out: String) -> void:
 			if motion == "switch_view" and i == 1:
 				eyes.third_person = true
 			frame += 1
+			if motion in ["fall_over", "get_up"]:
+				var t := frame * STEP
+				rig.set_down(0 if t < 0.4 or motion == "get_up" and t > 2.0 else 2)
 			rig.callv("set_motion", m[4].call(frame * STEP))
+			hands.step(STEP)
 			rig.advance(STEP)
 			if second == "eyes":
 				eyes.follow(STEP)

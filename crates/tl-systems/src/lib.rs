@@ -12,6 +12,7 @@
 //! through [`hit`].
 
 pub mod arena;
+pub mod bots;
 pub mod crew;
 pub mod damage;
 pub mod dock;

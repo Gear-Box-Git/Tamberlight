@@ -7,7 +7,7 @@ from .hull import BAY, CAB, CABTOP, CEIL, DOOR, FLOOR, HULL, LOW, PORTS, Q, y
 from .outside import BASE, TOP, ZB, ZT, normal
 
 S = dict(engine=(3.6, 8.9), hold=(8.9, 17.4), shop=(17.4, 21.0), mess=(21.0, 24.4), lobby=(24.4, 27.7), nose=(27.7, 31.0))
-STAIR = (24.65, 27.45, -1.06, .82)                           # foot s, top s, x, width
+STAIR = (24.9, 27.7, -1.06, .82)                            # foot s, top s, x, width
 
 
 def hull_at(s, z, inset=.17, port=False):
@@ -42,7 +42,7 @@ def inside(ship, reg, sh):
     room("shop", "Workshop", CEIL, pal(W.GREEN, .7), "deck", "lining")
     room("mess", "Mess and bunks", CEIL, "lining", "wood", "canvas")
     f0, f1, sx, sw = STAIR
-    hole = (24.75, f1, sx-sw/2-.05, sx+sw/2+.05)
+    hole = (25.0, f1, sx-sw/2-.05, sx+sw/2+.05)
     room("lobby", "Suit lobby", LOW, "lining", "grate", "lining", ceil_hole=hole)
     room("nose", "Scanner room", LOW, pal("#6A7268", .65), "deck", "ribbed")
     rooms.partition(ship, HULL, S["engine"][0], F, 1.6, mats=("lining", "plate"))

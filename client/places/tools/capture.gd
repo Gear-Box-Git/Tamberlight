@@ -3,10 +3,12 @@ extends SceneTree
 ##   godot --path client -s res://places/tools/capture.gd -- place=vantry out=/tmp/shots [views=a,b] [size=1280x720] [open=door_a,door_b] [hide=group] [show=standin_ship]
 ##   world=1 uses the real ground, sky and sun from client/world (needs the Rust library); time=<seconds>.
 ##   quality=0 to 3 sets the place's graphics level, from Low to Ultra. Left out, it is 2, High.
+##   look=1 adds the game's own grade, glow and reflections from client/look (needs world=1).
+##   People stand where they are at `time`.
 ##   ship=tern parks the real ship, gear down and doors open, on ship_tern and pad_1.
 ##   place=corrin_ring shows hub, wheel and hangars together. cam=x,y,z,tx,ty,tz,fov adds a camera of your own.
 
-var arg := {"place": "kit_yard", "out": "/tmp/shots", "views": "", "size": "1280x720", "open": "", "hide": "", "show": "standin_ship", "cam": "", "world": "", "ship": "", "quality": "2", "time": "0"}
+var arg := {"place": "kit_yard", "out": "/tmp/shots", "views": "", "size": "1280x720", "open": "", "hide": "", "show": "standin_ship", "cam": "", "world": "", "ship": "", "quality": "2", "look": "", "time": "0"}
 
 const FRAMES := {"vantry": [7, Vector3.ZERO], "corrin_ring": [5, Vector3.ZERO], "corrin_hangar": [5, Vector3(0, 60, -63)]}
 
@@ -48,6 +50,12 @@ func _run() -> void:
 		world = load("res://world/world.tscn").instantiate()
 		root.add_child(world)
 		world.get_node("OndraLight").light_cull_mask &= ~Place.INDOOR_LAYER
+		if arg.look != "":
+			UiSettings.shared().set_value("graphics", ["low", "medium", "high", "ultra"][int(arg.quality)])
+			Quality.shared().apply_to(root)
+			var look: Node = load("res://look/look.gd").new()
+			look.world = world
+			root.add_child(look)
 	else:
 		_sky(arg.place.begins_with("vantry"))
 	for d in arg.open.split(",", false):
@@ -68,7 +76,16 @@ func _run() -> void:
 		cam.look_at_from_position(Place._v(v.at), Place._v(v.look))
 		if world:
 			await _settle(world, cam)
+		# People load one a frame and take a second to fall into step; nothing needs drawing for that.
+		RenderingServer.viewport_set_disable_3d(root.get_viewport_rid(), true)
+		var clock := float(arg.time) - 2.0
+		while clock < float(arg.time):
+			clock += 1.0 / 30.0
+			p.run_to(clock, cam.global_position)
+			await process_frame
+		RenderingServer.viewport_set_disable_3d(root.get_viewport_rid(), false)
 		for i in 10:
+			p.run_to(clock + i / 30.0, cam.global_position)
 			await process_frame
 		var file := "%s/%s_%s.png" % [arg.out, arg.place, v.name]
 		root.get_texture().get_image().save_png(file)

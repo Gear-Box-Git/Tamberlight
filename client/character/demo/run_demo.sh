@@ -3,6 +3,7 @@
 #   run_demo.sh            walk about: WASD, mouse, Shift run, C crouch, Space jump/up, Q R roll, E use, V view, X shoulder
 #   run_demo.sh capture [motion ...]   contact sheets into $OUT (no motion named: all of them)
 #   run_demo.sh test       headless checks
+# WHO: body_m, body_f, body_m2 or body_f2. WEAR: suit_dray or work. SIZE: of one picture, 240x300.
 # GODOT: the Godot program. ASSETS: folder with body_m.glb and suit_dray_body_m.glb. OUT: folder for sheets.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -17,7 +18,8 @@ mode=${1:-walk}
 (cd "$repo" && cargo build -q -p tl-foot --features godot --example foot_ext)
 target=${CARGO_TARGET_DIR:-$repo/target}
 mkdir -p "$scratch/assets/character" "$OUT"
-ln -sfn "$repo/client/character" "$scratch/character"
+for part in character gear ui; do ln -sfn "$repo/client/$part" "$scratch/$part"; done
+ln -sfn "$repo/client/assets/gear" "$scratch/assets/gear"
 cp -ru "$ASSETS/." "$scratch/assets/character/"
 cat > "$scratch/project.godot" <<END
 config_version=5
@@ -48,7 +50,7 @@ case $mode in
 walk) exec "$GODOT" --path "$scratch" "$@" ;;
 test) exec "$GODOT" --headless --path "$scratch" --script res://character/demo/test_rig.gd ;;
 capture)
-	run="$GODOT --path $scratch --audio-driver Dummy --rendering-driver ${DRIVER:-vulkan} --resolution 240x300 res://character/demo/capture.tscn -- $OUT $*"
+	run="$GODOT --path $scratch --audio-driver Dummy --rendering-driver ${DRIVER:-vulkan} --resolution ${SIZE:-240x300} res://character/demo/capture.tscn -- $OUT $*"
 	if [ -n "$DISPLAY" ]; then exec $run; else exec xvfb-run -a -s "-screen 0 640x480x24" $run; fi ;;
 *) echo "walk, capture or test?" >&2; exit 2 ;;
 esac

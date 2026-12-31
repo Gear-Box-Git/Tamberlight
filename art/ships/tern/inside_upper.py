@@ -346,7 +346,7 @@ def washroom(k):
 def galley(k):
     s0, s1 = 18.25, 21.15
     k.strips((-.75, .75), (19.0, 20.4), UP_TOP, .8)
-    k.lamp("galley", .15, 19.6, 2.25, energy=.7, reach=3.6)       # over the table; the corners fall off
+    k.lamp("galley", .15, 19.6, 2.25, energy=.8, reach=5)         # over the table
     k.alarm_light(0, 19.7, UP_TOP)
     # kitchen along the starboard wall
     X = 1.80
