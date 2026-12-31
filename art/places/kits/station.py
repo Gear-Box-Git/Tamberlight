@@ -142,6 +142,7 @@ def st_pipe_4(m):
 def st_rail_2(m):
     for x in (-1, 1):
         m.rod("yellow", (x, 0, 0), (x, 1.08, 0), 0.024)
+        m.sphere("yellow", 0.0245, (x, 1.08, 0), seg=8, rings=4)  # closes the corner of the two pipes
     for y in (0.55, 1.08):
         m.rod("yellow", (-1, y, 0), (1, y, 0), 0.024)
     m.box("yellow", (2, 0.1, 0.012), (0, 0.06, 0), bevel=0)
@@ -162,7 +163,7 @@ def stairs(m, rise, run, width=1.1, mat="yellow", tread="grating", rails=True):
         if rails:
             m.collide((0.06, 1.1 * math.cos(math.atan2(rise, run)), math.hypot(rise, run)),
                       (x, rise / 2 + 0.55, -run / 2), rx(math.degrees(math.atan2(rise, run))))
-            m.rod(mat, (x, 1.0, 0), (x, rise + 1.0, -run), 0.024)
+            m.rod(mat, (x, 1.0, 0), (x, rise + 1.0, -run), 0.024, caps=True)
             for t in (0.02, 0.5, 0.98):
                 m.rod(mat, (x, rise * t, -run * t), (x, rise * t + 1.0, -run * t), 0.022)
     return m
