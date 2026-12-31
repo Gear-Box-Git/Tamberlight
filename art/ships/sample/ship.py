@@ -11,10 +11,10 @@ FLOOR, CEIL = -1.0, 1.2
 
 # s, half width, belly, roof, widest point, roof sharpness, belly sharpness
 HULL = Hull([(.8, 1.5, -1.0, 1.1, 0, 3, 5), (3, 1.75, -1.3, 1.5, 0, 3, 6), (8.5, 1.7, -1.3, 1.5, 0, 3, 6),
-             (10.5, 1.3, -1.2, .9, -.2, 2.5, 4), (12, .7, -1.0, .1, -.4, 2.2, 3)], ORIGIN, round_nose=1.2)
+             (10.5, 1.3, -1.2, .6, -.2, 2.5, 4), (12, .7, -1.0, -.1, -.5, 2.2, 3)], ORIGIN, round_nose=1.2)
 Q = lambda s, z, port=False: HULL.q_at(s, z, port)
 DOOR = (5.5, 6.7, Q(6.1, FLOOR), Q(6.1, 1.0))             # s0, s1, q0, q1 on the starboard side
-GLASS = (9.0, 10.2, Q(9.6, .45), Q(9.6, .45, True))       # wraps over the nose
+GLASS = (9.0, 11.2, Q(9.6, .45), Q(9.6, .45, True))       # wraps over the nose, far enough to see the ground
 
 
 @functools.cache
@@ -22,7 +22,7 @@ def paint():
     """The painted picture for the whole ship. Built once, shared by all detail levels."""
     at = Atlas(2048, 1536, "#E4DDD2", seed=7)
     hull = at.region(1200, 1100, a=(0, 12), b=(0, 1))     # 100 pixels a metre; b goes once round
-    hull.panels([0, 2, 4, 5.5, 6.7, 9, 10.2, 12], [.1, .2, .3, .4, .5, .6, .7, .8, .9], rivet=True)
+    hull.panels([0, 2, 4, 5.5, 6.7, 9, 11.2, 12], [.1, .2, .3, .4, .5, .6, .7, .8, .9], rivet=True)
     for port in (False, True):
         lo, hi = Q(5, -.1, port), Q(5, .25, port)
         hull.rect(0, min(lo, hi), 12, max(lo, hi), "#1F4A38")
@@ -80,9 +80,11 @@ def build():
     rooms.partition(ship, HULL, 4.0, FLOOR, CEIL, [dict(name="door_store", x=.4, w=.9, h=2.0, joins=("store", "cabin"), slide=-1)])
     rooms.partition(ship, HULL, 8.9, FLOOR, .4)            # low wall under the window
     ship.solid((0, y(9.0), .8), (3, .1, .8))
-    ins.join(P.seat().at(-.5, y(8.2), FLOOR))
-    ship.solid((-.5, y(8.2), FLOOR+.3), (.6, .6, .6), kind="furniture")
-    ship.seat("seat_pilot", (-.5, y(8.2), FLOOR+.52), (-.5, y(8.3), FLOOR+1.25), "pilot")
+    up = .6                                                # the seat stands on a step, so the pilot sees over the nose
+    ins.join(P.box(.8, .8, up, GREY, .02, (-.5, y(8.2), FLOOR+up/2)))
+    ins.join(P.seat().at(-.5, y(8.2), FLOOR+up))
+    ship.solid((-.5, y(8.2), FLOOR+.6), (.8, .8, 1.2), kind="furniture")
+    ship.seat("seat_pilot", (-.5, y(8.2), FLOOR+up+.52), (-.5, y(8.3), FLOOR+up+1.25), "pilot")
     for name, s in (("light_store", 2.9), ("light_cabin", 6.4)):
         ins.join(P.strip_light(1.2).at(0, y(s), CEIL))
         ship.lamp(name, (0, y(s), CEIL-.15))

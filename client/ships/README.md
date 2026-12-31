@@ -24,10 +24,12 @@ A new ship has everything shut and stowed, room lamps on and outside lamps off.
 
 ## Rules to know
 - **People aboard:** call `ShipModel.light_inside(person, true)` when they board and `false` when they leave. Room lamps light only their own layer (`INSIDE_LAYER`), or they would shine through the hull. Without this, people look dark indoors.
+- **Belly camera:** `set_aboard(true)` moves that ship's outside to `OWN_HULL_LAYER`. A camera that should leave out the ship it is on needs `cull_mask` without `OWN_HULL_LAYER` and `INSIDE_LAYER`; other ships still show. A light with a mask of its own must include `OWN_HULL_LAYER`, or it will not reach the hull while you are aboard.
 - **Values:** groups run 0 (shut) to 1 (open). `flap_*`, `rudder_*` and `stick*` run -1 to 1 when their motion has start 0 and rest 0. `apply_visible` turns flap radians into that by dividing by the flap's own travel. It drives only `flap_left` and `flap_right`; use `set_group` for `flap_body`, rudders, sticks and levers.
 - **Several motions on one part** add up in file order: slides along the ship's axes, turns about the part's own pivot.
 - **Distance:** detail changes at 120 m and 600 m for a 40 m ship, in proportion for others. Rooms show within 60 m plus half the ship's length, and window glass turns solid by 60 m.
-- **Glow:** nozzles (`throat`) follow the nearest engine. Lamp faces (`light*`) follow the nearest lamp within 1.5 m, or stay lit. `tile` and `tilegrey` surfaces glow above 700 K; tiles painted into the hull picture do not.
+- **Glow:** nozzles (`throat`) follow the nearest engine. Lamp faces (`light*`) follow the nearest lamp within 1.5 m, or stay lit. `tile` and `tilegrey` surfaces glow above 700 K; tiles painted into the hull picture do too, where the painter gave them `heat`.
+- **Graphics settings:** `ShipModel` follows `Quality` by itself, or call `set_quality(shadows, lighting, detail)`, each 0 to 3. Two is today's look. Below it, small fittings (parts named `small_<room>`, split off by the kit) appear only from close by, and the full outside model gives way sooner. Three adds shadows from the nearest three cabin lamps and a reflection probe in each room. The hull's outline, lamps and open doors show from the same distance at every level.
 - Part names must not end in `_col`, `_wheel`, `_rigid` or the like: Godot's importer changes such parts into something else.
 
 ## Look and test
