@@ -108,7 +108,7 @@ func _crate() -> void:
 	say(log.count("crate/lift") == 1, "picked up")
 	boot.ui.controls.yaw += PI # there is no room on the rock
 	await _wait(0.5)
-	game.request({"type": "Place", "pose": Hands._in_front(game.local_state()["pose"]), "strap": false})
+	game.request({"type": "Place", "pose": Hands._in_front(game.local_state()["pose"], game.local_state()["person"].get("look_yaw", 0.0)), "strap": false})
 	await _wait(1.0)
 	say(log.count("crate/set") == 1 and log.count("crate/lift") == 1, "and put down, once: %d" % log.count("crate/set"))
 

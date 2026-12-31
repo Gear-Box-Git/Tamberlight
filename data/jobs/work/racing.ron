@@ -205,7 +205,7 @@
         ],
         steps: [
             (goal: Do(Talk, "vex", 1), title: "Shake hands with Vex", hint: "He is by the grid. Let him talk. It costs him breath."),
-            (goal: Do(Fit, "short_wing", 2), title: "Fit short wing tips at Dray and Sons", hint: "Short wings are faster on the straights and slide more in the bends."),
+            (goal: Do(Fit, "short_wing", 2), title: "Fit short wing tips at Dray & Sons", hint: "Short wings are faster on the straights and slide more in the bends."),
             (goal: Do(Pass, "bend", 10), title: "Fly the ten bends", hint: "Stay out of the hot air behind Vex. It shakes the ship and heats your hull."),
             (goal: Do(Pass, "stone_arch", 1), title: "Go under the stone arch", hint: "It is tight and the crowd loves it. The way round is safer.", optional: true, worth: 15),
             (goal: Do(Finish, "duel", 1), title: "Reach the line", hint: "He brakes late into the last bend. Leave him room to be wrong."),
