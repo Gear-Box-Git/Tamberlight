@@ -88,12 +88,19 @@ func count() -> int:
 func _process(dt: float) -> void:
 	for b: Batch in [_dash, _flash, _smoke]:
 		b.step(dt)
+	# One haze for all of them: toward the newest, as a fight is mostly in one place.
+	var camera := get_viewport().get_camera_3d()
+	if count() > 0 and camera and VfxRoot.current:
+		for b: Batch in [_dash, _flash]:
+			b.paint.set_shader_parameter("haze", VfxRoot.current.haze_between(camera.global_position, b.newest + b.position))
 
 
 ## One kind of them. When it is full the oldest makes way.
 class Batch:
 	extends MultiMeshInstance3D
 	var paint: ShaderMaterial
+	## Where the last one began, from this node.
+	var newest := Vector3.ZERO
 	var _clock := 0.0
 	## When the last of them goes out.
 	var _until := 0.0
@@ -101,8 +108,9 @@ class Batch:
 
 	func add(at: Vector3, vel: Vector3, life: float, width: float, along: Vector3, colour: Color) -> void:
 		var m := multimesh
+		newest = at - position
 		# Not a real basis: the shaders read [width, start, life], the line and the velocity out of it.
-		m.set_instance_transform(_next, Transform3D(Vector3(width, _clock, life), along, vel, at - position))
+		m.set_instance_transform(_next, Transform3D(Vector3(width, _clock, life), along, vel, newest))
 		m.set_instance_color(_next, colour)
 		_next += 1
 		m.visible_instance_count = maxi(m.visible_instance_count, _next)

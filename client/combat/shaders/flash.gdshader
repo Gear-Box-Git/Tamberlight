@@ -5,6 +5,8 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabl
 // Seconds. Each instance's matrix is not a turn and a size: its columns are [width, when it began,
 // how long it lasts], the line it lies along, and its velocity. See sparks.gd.
 uniform float clock = 0.0;
+// Of the way to the camera, per metre: a dust storm hides what is far.
+uniform float haze = 0.0;
 
 varying vec4 glow;
 
@@ -28,5 +30,5 @@ void fragment() {
 	float rays = exp(-abs(q.x * q.y) * 260.0) * exp(-r * 4.0) * 0.6;
 	float a = (ball + rays) * smoothstep(1.0, 0.7, r);
 	ALBEDO = glow.rgb * (0.5 + ball * 1.5);
-	ALPHA = clamp(a * glow.a, 0.0, 1.0);
+	ALPHA = clamp(a * glow.a, 0.0, 1.0) * exp(-haze * length(VERTEX));
 }
