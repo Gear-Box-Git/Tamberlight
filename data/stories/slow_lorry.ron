@@ -122,7 +122,7 @@
             say: [
                 (lines: [
                     (id: "sl_nine_01", who: "abel", text: "Fuel. Forty tonnes of it. Read the label. I can't, not out loud."),
-                    (id: "sl_nine_02", who: "abel", text: "'CV Patience. Urgent.' I was five hours out with it when they rang and told me to turn round. So I turned round."),
+                    (id: "sl_nine_02", who: "abel", text: "'CV Patience. Urgent.' I was four minutes out from her when they rang and told me to turn round. Four minutes. So I turned round."),
                 ]),
             ],
             done: [
@@ -146,7 +146,7 @@
             say: [
                 (lines: [
                     (id: "sl_net_01", who: "abel", text: "Something's pulling at her. That's a net. They've strung a net across the road, the cheeky beggars."),
-                    (id: "sl_net_02", who: "abel", text: "She can't dodge and she can't run. She can carry on, though. She's very good at carrying on. Keep them off her engines."),
+                    (id: "sl_net_02", who: "abel", text: "She can't dodge, and Harrow never would buy her a Wick. She can carry on, though. She's very good at carrying on. Keep them off her engines."),
                 ]),
             ],
             done: [

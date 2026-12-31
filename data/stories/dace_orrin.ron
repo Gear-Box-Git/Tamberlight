@@ -212,7 +212,7 @@
             ],
             done: [
                 (lines: [
-                    (id: "do_relay_02", who: "perpetua", text: "'Tell the Patience her fuel is late. Tell the Bastion she's coming home. It's for a month. People are hungry. Do it.'"),
+                    (id: "do_relay_02", who: "perpetua", text: "'Tell the Patience her fuel is late. She's glass enough to cross home. Tell the Bastion she's coming. It's for a month. People are hungry. Do it.'"),
                     (id: "do_relay_03", who: "dace", text: "That's it. That's the whole of it. She sounds so tired, doesn't she? I always forget that. I'd made her sound crueller."),
                 ]),
             ],
@@ -231,6 +231,7 @@
                     (id: "do_playback_01", who: "ilse", text: "Sit down, Mr Orrin. No, the good chair. Let's hear it."),
                     (id: "do_playback_02", who: "ilse", text: "That warrant was stamped at 06:00. We found Tobiah at 09:20. I've been looking at those two numbers for nine years. I never said them aloud."),
                     (id: "do_playback_03", who: "perpetua", text: "You needn't send for me. I was told. That's my voice. I fed eleven thousand people that winter, and I killed thirty-five. I've never got it to come out even."),
+                    (id: "do_playback_05", who: "perpetua", text: "I left them the glass to come home. One crossing. I was so sure he'd use it. I had never met a man who wouldn't."),
                 ]),
             ],
             done: [
