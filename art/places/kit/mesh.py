@@ -12,6 +12,8 @@ import numpy as np
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.ttLib import TTFont
 
+from art.print import sheet as paper
+
 FONTS = os.path.join(os.path.dirname(__file__), "..", "fonts")
 SANS = "BarlowCondensed-SemiBold.ttf"
 SERIF = "VollkornSC-Bold.ttf"
@@ -292,6 +294,13 @@ class Mesh:
             for outer, holes in rings:
                 f = lambda r: np.column_stack([(r[:, 0] + x + off) * k, -r[:, 1] * k])
                 self.prism(mat, f(outer), depth, at, stand, [f(h) for h in holes], color, bottom=False)
+        return self
+
+    def printed(self, name, sheet, at=(0, 0, 0), rot=I3, **how):
+        """One printed sheet of set `name`, centred on `at` and facing +Z before `rot`, with the wall at z = 0.
+        It brings its own shadow. The sheets, and what `how` can say, are in art/print/sheet.py."""
+        for p in paper.build(name, sheet, **how):
+            self.add(p.material, np.array(p.v) @ rot.T + np.asarray(at, float), p.normals() @ rot.T, p.uv, p.triangles())
         return self
 
     # ---- finishing -------------------------------------------------------
