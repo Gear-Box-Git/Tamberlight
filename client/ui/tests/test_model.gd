@@ -125,6 +125,17 @@ func test_a_job_just_taken_shows_up() -> void:
 	l.free()
 
 
+func test_a_new_player_is_told_to_find_work() -> void:
+	var l := _link()
+	l.game.now = {"connected": true, "context": "foot", "jobs": [], "objective": {}, "offers": [{"id": 1, "guide": true}]}
+	l.pull()
+	same(l.state.objective.get("title"), "Find work", "the first job waits")
+	l.game.now = {"connected": true, "context": "foot", "jobs": [], "objective": {}, "offers": [{"id": 2, "guide": false}]}
+	l.pull()
+	same(l.state.objective, {}, "later on, no nagging")
+	l.free()
+
+
 func test_own_body() -> void:
 	var l := _link()
 	l.game.now = {"connected": true, "id": 9, "pose": {"frame": {"type": "Interior", "value": 3}}, "person": {"stance": "Stand", "helmet_on": true},
