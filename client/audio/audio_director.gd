@@ -323,7 +323,7 @@ func _process(dt: float) -> void:
 func _stay_alive() -> void:
 	var due: bool = _bed != "" and _beds.has(_bed) and _beds[_bed].player.playing and _beds[_bed].level > 0.1
 	var peak := AudioServer.get_bus_peak_volume_left_db(AudioServer.get_bus_index("Around"), 0)
-	if peak > -190.0 or not (due or ships.has(aboard)):
+	if peak > -190.0 or not (due or ships.has(aboard) and ships[aboard].is_humming()):
 		_dead = -1
 	elif _dead < 0:
 		_dead = Time.get_ticks_msec()
@@ -353,15 +353,19 @@ class Deck:
 	func _process(_dt: float) -> void: (get_parent() as AudioDirector)._carry_along()
 
 
-## Runs after everything has moved. One player, or the camera, at a place that is no number would silence the
+## Runs after everything has moved, and again just before the players look where they are, which they do in the
+## physics step. One player, or the camera, at a place that is no number would silence the
 ## whole game for good, so the player stops and the ears stay where they last were.
 class Guard:
 	extends Node
 	var ears := AudioListener3D.new()
 	func _init() -> void:
 		process_priority = 1000
+		process_physics_priority = -1000
 		add_child(ears)
-	func _process(_dt: float) -> void:
+	func _process(_dt: float) -> void: _look()
+	func _physics_process(_dt: float) -> void: _look()
+	func _look() -> void:
 		for p: AudioStreamPlayer3D in get_tree().get_nodes_in_group(PLACED):
 			if p.playing and not p.global_transform.is_finite():
 				p.stop()

@@ -154,6 +154,16 @@ func _nowhere() -> void:
 	stray.free()
 	await create_timer(3.0).timeout
 	ok(await level() > -60.0, "and it comes back to life")
+	# A ship with everything off is silent, and that is no fault.
+	d.set_process(false)
+	var ship := ShipSound.new()
+	ship.director = d
+	d.add_child(ship)
+	ship._layer("ship/reactor", 1.0, 0.8)
+	ok(ship.is_humming(), "a ship with her power on hums")
+	ship._layer("ship/reactor", 1.0, 0.0)
+	ok(not ship.is_humming(), "one with everything off does not")
+	ship.free()
 	for i in AudioServer.get_bus_effect_count(0):
 		if AudioServer.get_bus_effect(0, i) == tap:
 			AudioServer.remove_bus_effect(0, i)
