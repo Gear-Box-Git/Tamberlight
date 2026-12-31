@@ -265,7 +265,7 @@ def engineer(k):
         k.fit(1, X+.04, s-.012, s+.012, Z+.02, .02, PANEL, solid=False)
         for z in np.arange(Z+.15, 0, .55):
             k.put(W._hex(.009, .006, STEEL).turned("y", -90), X, s, z)
-    for z in (Z+.06, .0):
+    for z in (Z+.04, .0):                                    # the lower one just under the cooler, so it can slide out
         k.b(X, X+.05, a, c, z-.03, z+.03, GREY, .008)
     k.on(1, a, c, Z+.05, .0, INSET, .02, INK)
     k.solid(X, 2.6, a-.03, c+.03, Z, .02)
