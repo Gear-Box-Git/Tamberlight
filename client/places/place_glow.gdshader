@@ -48,13 +48,13 @@ void vertex() {
 	float dusty = atmo_dust_scale_height * 0.001;
 	vec3 through = exp(-atmo_dust_sigma() * atmo_dust_path(dist * 0.001, atmo_low(up)) * atmo_mean_density(up / dusty, there / dusty));
 	// Eyes only get used to the dark at night, and only a town on the ground lights the air.
-	float night = (1.0 - smoothstep(-0.12, 0.08, dot(normalize(out_from_planet), atmo_sun_direction)))
-			* (1.0 - smoothstep(10.0, 20.0, there)) * on_planet;
+	float ground = (1.0 - smoothstep(10.0, 20.0, there)) * on_planet;
+	float night = (1.0 - smoothstep(-0.12, 0.08, dot(normalize(out_from_planet), atmo_sun_direction))) * ground;
 	light = CUSTOM1.rgb * on * seen * through * mix(1.0, clamp(pow(dist / 2500.0, 0.8), 1.0, 25.0), night);
 	// spread over a box, or over a soft patch of air
 	// From space the patches of air stand for all of it: single windows are too faint to add up.
-	float space = smoothstep(15000.0, 40000.0, dist);
-	light *= air > 0.5 ? mix(haze, 1.0, space) * mix(1.0, pow(max(dist / 20000.0, 1.0), 1.6), night) : 1.0 - space * crowded;
+	float space = smoothstep(15000.0, 40000.0, dist) * ground;
+	light *= air > 0.5 ? mix(haze * ground, 1.0, space) * mix(1.0, pow(max(dist / 20000.0, 1.0), 1.3), night) : 1.0 - space * crowded;
 	light /= air > 0.5 ? 6.2832 * blur.x * blur.y : max(4.0 * h.x * h.y, 1e-6);
 	half_size = h;
 	blur_x = blur.x;
@@ -65,7 +65,7 @@ void vertex() {
 	// and far off in front of the ground, which is drawn too roughly there to have the canyon a town is in
 	float lift = min(max(reach.x, reach.y) * 1.5 + 0.2 + 0.03 * high * dist, dist * 0.5);
 	VERTEX = middle * (1.0 - lift / dist) + vec3(spot * (1.0 - lift / dist), 0.0);
-	if (on * seen <= 0.0 || middle.z > 0.0) {
+	if (on * seen <= 0.0 || (air > 0.5 && ground <= 0.0) || middle.z > 0.0) {
 		VERTEX = vec3(0.0, 0.0, 1.0); // nothing to draw
 	}
 }

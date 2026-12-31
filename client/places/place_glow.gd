@@ -6,6 +6,10 @@ class_name PlaceGlow
 
 const KEY := &"glow"
 const FADES := &"glow_fades"
+const AIR := &"glow_air"
+const BLOCK := 150.0
+## Farther than this a town is smaller than a few dots, so only its light at night is drawn, metres. That shows much farther.
+const SPACE := 100_000.0
 const SHADER := preload("place_glow.gdshader")
 const BRIGHT := 0.5                              ## Things that shine less than this are not lamps.
 const LARGEST := 4.0                             ## Lights longer than this, metres, are never lost, so they stay as they are.
@@ -99,8 +103,47 @@ static func of_copies(mesh: Mesh, at: Array[Transform3D]) -> GeometryInstance3D:
 	return out
 
 
+## All the light a whole town throws about, `BLOCK` metres of it at a time, for when it is too far off to draw anything else
+## of it. Null if it has none. Its middle is the town's.
+static func from_space(town: Node3D) -> MeshInstance3D:
+	var blocks := {}
+	for n: GeometryInstance3D in town.find_children("*", "GeometryInstance3D", true, false):
+		if n.material_override != material():
+			continue
+		var copies := n as MultiMeshInstance3D
+		var mesh: Mesh = copies.multimesh.mesh if copies else (n as MeshInstance3D).mesh
+		if not mesh.has_meta(AIR):
+			continue
+		var l: Dictionary = mesh.get_meta(AIR)
+		var from := Transform3D.IDENTITY
+		var up: Node = n
+		while up != town:
+			from = (up as Node3D).transform * from
+			up = up.get_parent()
+		for i in copies.multimesh.instance_count if copies else 1:
+			var at := from * copies.multimesh.get_instance_transform(i) if copies else from
+			var area: float = l.area * pow(at.basis.determinant(), 2.0 / 3.0)
+			var middle := at * (l.at as Vector3)
+			var b: Dictionary = blocks.get_or_add(Vector3i((middle / BLOCK).floor()), {"at": Vector3.ZERO, "color": Color.BLACK, "area": 0.0})
+			b.at += middle * area
+			b.color += l.color * area
+			b.area += area
+	if blocks.is_empty():
+		return null
+	var lights: Array[Dictionary] = []
+	for b: Dictionary in blocks.values():
+		lights.append({"at": b.at / b.area, "color": b.color * (1.0 / b.area), "area": b.area, "half": Vector3.ONE * BLOCK * 0.3, "way": Vector3.ZERO, "air": true})
+	var out := _dressed(MeshInstance3D.new()) as MeshInstance3D
+	out.mesh = _squares(lights, AABB(lights[0].at, Vector3.ZERO), 0.0)
+	var box := AABB(lights[0].at, Vector3.ZERO)
+	for l in lights:
+		box = box.expand(l.at)
+	out.custom_aabb = box.grow(20_000.0)          # drawn a little nearer than it is, and wider when far off
+	return out
+
+
 static func _has(mesh: Mesh) -> bool:
-	return mesh != null and mesh.has_meta(KEY) and mesh.get_meta(KEY) != null
+	return mesh != null and mesh.has_meta(KEY)
 
 
 static func _dressed(n: GeometryInstance3D) -> GeometryInstance3D:
@@ -129,7 +172,8 @@ static func bake(mesh: ArrayMesh, spec: Dictionary) -> void:
 		lights.append_array(found)
 		fades.append(i)
 	mesh.set_meta(FADES, fades)
-	mesh.set_meta(KEY, _points(lights, mesh.get_aabb()) if lights else null)
+	if lights:
+		mesh.set_meta(KEY, _points(lights, mesh.get_aabb()))
 
 
 ## The separate lights in a surface: middle, half its size, which way it faces (zero if all round) and area.
@@ -172,7 +216,8 @@ static func _root(parent: PackedInt32Array, i: int) -> int:
 
 ## One square for each light, which place_glow.gdshader turns to the camera. The last one is for the air round them all.
 static func _points(lights: Array[Dictionary], box: AABB) -> ArrayMesh:
-	if lights.size() >= CROWD:
+	var crowd := 4.0 if lights.size() >= CROWD else 0.0
+	if crowd:
 		var all := 0.0
 		var middle := Vector3.ZERO
 		var color := Color.BLACK
@@ -188,7 +233,13 @@ static func _points(lights: Array[Dictionary], box: AABB) -> ArrayMesh:
 		wide = Vector3(sqrt(wide.x / all), sqrt(wide.y / all), sqrt(wide.z / all)).max(Vector3.ONE)
 		# an open lamp shows a quarter of its area from any side; a window in a wall about as much, taken all round
 		lights = lights + ([{"at": middle, "half": wide, "way": Vector3.ZERO, "area": all, "color": color * (1.0 / all), "air": true}] as Array[Dictionary])
-	var crowd := 4.0 if lights.size() >= CROWD else 0.0
+	var out := _squares(lights, box, crowd)
+	if crowd:
+		out.set_meta(AIR, lights[-1])
+	return out
+
+
+static func _squares(lights: Array[Dictionary], box: AABB, crowd: float) -> ArrayMesh:
 	var at := PackedVector3Array()
 	var way := PackedVector3Array()
 	var corner := PackedVector2Array()
