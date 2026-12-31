@@ -59,7 +59,7 @@ const BURN_ENDED := {
 const SUIT := {
 	"AirLow": ["Air is running low. Get back aboard", "attention"],
 	"AirGone": ["The air is gone. Get inside now", "danger"],
-	"BroughtBack": ["You passed out and were brought back aboard", "attention"],
+	"BroughtBack": ["You were fetched and brought back aboard", "attention"],
 }
 const MODES := {"Work": "Space", "Travel": "Travel", "Air": "Air"}
 
@@ -72,6 +72,23 @@ static func back(news: Array) -> Array:
 			var fee := int(news[1]["fee"])
 			return ["You were too far out, so you were fetched home. It cost %d credits" % fee if fee > 0 else "You are back", "good"]
 	return ["You moved or were disturbed, so you were not brought back", "attention"]
+
+
+## Someone who came or went.
+static func came(news: Dictionary) -> String:
+	match news["change"]:
+		"Left": return "%s left" % news["name"]
+		"Lost": return "%s lost the connection" % news["name"]
+	for p: Dictionary in news["players"]:
+		if p["name"] == news["name"] and p["hangar"] != null:
+			return "%s joined. Their ship is in hangar %d at Corrin Ring" % [p["name"], int(p["hangar"]) + 1]
+	return "%s joined" % news["name"]
+
+
+## Everyone who is playing, for the menu.
+static func who_is_here(players: Array) -> String:
+	return "Playing now: " + ", ".join(players.map(func(p: Dictionary) -> String:
+		return p["name"] if p["hangar"] == null else "%s (hangar %d)" % [p["name"], int(p["hangar"]) + 1]))
 
 
 static func refusal(why: String) -> String:

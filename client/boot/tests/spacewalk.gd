@@ -46,7 +46,7 @@ func _run() -> void:
 	legs.ship = game.ship_of(legs.me)
 	game.request({"type": "LeaveSeat"})
 	await _wait(1.5)
-	say(await legs._go([0.0, -15.0]) and await legs._open("door_cockpit") and await legs._go([0.0, -13.0], [0.0, -9.6], [-1.75, -9.6], [-1.75, -13.5], [0.6, -13.3]) and await legs._open("door_airlock") and await legs._go([0.6, -15.0], [1.2, -15.6]), "walks into the airlock")
+	say(await _to_the_lock(), "walks into the airlock")
 	var model: Node3D = boot.entities.ships[legs.ship]
 	say(await legs._use("Open the door", 1.0), "asks for the outer door")
 	await _picture("1_airlock_pumping")
@@ -94,6 +94,7 @@ func _run() -> void:
 	say(model.group_value("door_airlock") > 0.9 and model.group_value("door_side") < 0.01, "it opens once the outer one is shut and there is air")
 	await _wait(5.0)
 	say(not _body().get("helmet_on", true), "the helmet opens by itself")
+	await _over_a_moon()
 	game.leave()
 	await _wait(0.5)
 	legs = null
@@ -102,6 +103,35 @@ func _run() -> void:
 	await _wait(0.5)
 	print("SPACEWALK OK" if ok else "SPACEWALK FAILED")
 	quit(0 if ok else 1)
+
+
+func _to_the_lock() -> bool:
+	return await legs._go([0.0, -15.0]) and await legs._open("door_cockpit") and await legs._go([0.0, -13.0], [0.0, -9.6], [-1.75, -9.6], [-1.75, -13.5], [0.6, -13.3]) and await legs._open("door_airlock") and await legs._go([0.6, -15.0], [1.2, -15.6])
+
+
+## High over a moon with the ship in flight and nobody at her controls, in a hurry: the button twice.
+func _over_a_moon() -> void:
+	game.request(TryList.ask(["ship", "flight/hale"]))
+	await _wait(3.0)
+	legs.ship = game.ship_of(legs.me)
+	game.request({"type": "LeaveSeat"})
+	await _wait(1.5)
+	say(await _to_the_lock(), "over a moon: walks into the airlock")
+	var model: Node3D = boot.entities.ships[legs.ship]
+	say(await legs._use("Open the door", 1.0) and await legs._use("Open it now", 0.5), "asks for the outer door twice")
+	await _until(func() -> bool: return model.group_value("door_side") > 0.9, 5)
+	say(model.group_value("door_side") > 0.9, "it opens at once")
+	await _turn(Vector3.RIGHT)
+	boot._press(KEY_W, true)
+	await _until(func() -> bool: return _here().x > 5.5, 12)
+	boot._press(KEY_W, false)
+	await _wait(4.0)
+	say(_body()["stance"] == "Float" and game.ship_of(legs.me) < 0, "floats beside the ship over the moon, %s" % _here())
+	await _picture("7_over_a_moon")
+	boot._press(KEY_O, true)
+	await _until(func() -> bool: return game.ship_of(legs.me) == legs.ship, 60)
+	boot._press(KEY_O, false)
+	say(game.ship_of(legs.me) == legs.ship, "and flies home, %s" % _here())
 
 
 func _turn(way: Vector3) -> void:

@@ -451,7 +451,9 @@ impl Around<'_> {
             }
             // Or on the sill of a doorway.
             let on_deck = || (!floats || c.past_door(ship.doors, middle)) && inside(c, at + DVec3::Y * 0.1, SILL) && c.deck_under(at + DVec3::Y * 0.1).is_some_and(|y| at.y - y < 0.3);
-            if inside(c, at + DVec3::Y * 0.1, 0.0) || on_deck() {
+            // Or between a station's port and a door that is set back from it.
+            let on_lip = || ship.docked().is_some_and(|d| c.docks.iter().any(|k| k.door == d && k.on_lip(at)));
+            if inside(c, at + DVec3::Y * 0.1, 0.0) || on_deck() || on_lip() {
                 enter(s, &p, &v, FrameId::Interior(ship.id));
                 return true;
             }
@@ -478,6 +480,19 @@ impl Around<'_> {
         if !input.dampeners && !input.hold && !input.home {
             s.basis = (DQuat::from_scaled_axis(-spin * TICK_DT) * s.basis).normalize();
         }
+    }
+
+    /// Whether a place is in the collar between a station and a ship that is docked there, which holds air.
+    pub fn in_collar(&self, frame: FrameId, at: DVec3) -> bool {
+        const LONG: f64 = 3.0;
+        const WIDE: f64 = 1.5;
+        self.ships.iter().filter_map(|s| mated(s.model, &s.pose)).any(|m| {
+            let p = m.port.pose;
+            let from = at - p.pos;
+            let ahead = from.dot(p.forward());
+            // A little past the sill: the ship's own door is set back in her hull.
+            p.frame == frame && (-LONG..0.5).contains(&ahead) && (from - p.forward() * ahead - p.up()).length() < WIDE
+        })
     }
 
     /// How fast something still beside this person moves. That is a ship nearby, or the place or moon
