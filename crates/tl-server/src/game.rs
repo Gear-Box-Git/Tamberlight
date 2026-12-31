@@ -1922,10 +1922,16 @@ impl<S: Storage> Game<S> {
         for (i, target) in targets.into_iter().enumerate() {
             let Some((built, doors)) = self.doors.get(i).filter(|(_, d)| !d.at_rest()) else { continue };
             let people: Vec<DVec3> = self.people.values().filter_map(|p| self.inside(built, &p.pose())).collect();
-            let mut doors = doors.clone();
-            let told = doors.step(&built.place, TICK_DT, |b| self.in_way(built, b, &people));
+            // Whoever rides a lift may lean on its rails. Only someone under it is in its way.
+            let under = |b: &Block| -> Vec<DVec3> {
+                let lift = b.point.as_ref().and_then(|n| built.place.point(n)).filter(|p| p.kind == "lift");
+                let parts: Vec<_> = lift.into_iter().flat_map(|p| doors.parts(&built.place, p)).collect();
+                people.iter().copied().filter(|at| !parts.iter().any(|b| rides(b, *at))).collect()
+            };
+            let mut next = doors.clone();
+            let told = next.step(&built.place, TICK_DT, |b| self.in_way(built, b, &under(b)));
             if let Some((_, d)) = self.doors.get_mut(i) {
-                *d = doors;
+                *d = next;
             }
             self.tell_points(target, told);
         }
@@ -2893,6 +2899,11 @@ fn person_in_way(b: &Block, feet: DVec3) -> bool {
         Nearest::Outside(p) => p.distance(feet + DVec3::Y * up) < GIRTH,
         Nearest::Inside { .. } => true,
     })
+}
+
+/// Whether someone with their feet here stands on this part of a lift, or has jumped from it.
+fn rides(part: &Block, feet: DVec3) -> bool {
+    part.top(feet.x, feet.z).is_some_and(|top| (top - 0.2..top + 2.0).contains(&feet.y))
 }
 
 fn person_key(who: AccountId) -> String {
