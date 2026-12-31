@@ -21,6 +21,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, align_y, catenary, rx, ry, rz
 from ..kit.place import Place
+from ..burrow.common import WARM_LIGHT, doorway, facing, family_room, surface_nets
 from ..kits import burrow as B
 from ..kits.burrow import KIT as BURROW
 from ..kits.hangar import pot
@@ -30,7 +31,6 @@ AXIS = 14.0
 FRONT, BACK = -38.0, 32.0            # shaft one: collar and back wall
 DECK_Z = -32.0                       # front edge of the deck
 C, S = np.array([6.0, 8.0, 42.0]), np.array([138.0, 80.0, 90.0])  # the rock: middle and half size
-WARM_LIGHT = "#FFC98A"
 
 
 # ---------------------------------------------------------------- the rock
@@ -41,11 +41,6 @@ def lump(p):
     d = (r - 1) * r / np.maximum(np.linalg.norm(q / S, axis=-1), 1e-6)
     return (d + 40 * (B.fbm(p / 40.0, 3, 71) - 0.5) + 26 * np.abs(B.fbm(p / 16.0, 3, 72) - 0.5)
             + 7 * (B.fbm(p / 6.5, 2, 73) - 0.5) - 5)
-
-
-def facing(d):
-    """Rotation that turns +Z to direction d."""
-    return align_y(d) @ rx(-90)
 
 
 def surface(at, d):
@@ -89,50 +84,6 @@ def rock(p, shafts):
         d = np.maximum(d, -np.maximum(r - (B.R_SMALL + 1.4), t - 27))
         d = np.maximum(d, -np.maximum(r - (B.R_SMALL + 5 + 0.7 * (1.5 - t)), t - 1.5))
     return d
-
-
-def surface_nets(f, lo, hi, h):
-    """Mesh of f = 0 on a grid of size h: (points, triangles)."""
-    n = np.ceil((np.asarray(hi) - lo) / h).astype(int) + 1
-    ax = [lo[i] + h * np.arange(n[i]) for i in range(3)]
-    v = np.stack([f(np.stack(np.meshgrid([x], ax[1], ax[2], indexing="ij"), 3))[0] for x in ax[0]])
-    neg = v < 0
-    tot, cnt = np.zeros((*(n - 1), 3)), np.zeros(n - 1)
-    cr = [(a >> 0 & 1, a >> 1 & 1, a >> 2 & 1) for a in range(8)]
-    cut = lambda o: tuple(slice(o[i], n[i] - 1 + o[i]) for i in range(3))
-    for a in cr:
-        for k in range(3):
-            if a[k]:
-                continue
-            b = tuple(a[i] + (i == k) for i in range(3))
-            va, vb = v[cut(a)], v[cut(b)]
-            hit = neg[cut(a)] != neg[cut(b)]
-            t = np.where(hit, va / np.where(hit, va - vb, 1), 0)
-            for i in range(3):
-                tot[..., i] += np.where(hit, a[i] + (t if i == k else 0), 0)
-            cnt += hit
-    has = cnt > 0
-    ids = np.full(n - 1, -1)
-    ids[has] = np.arange(has.sum())
-    P = (np.argwhere(has) + tot[has] / cnt[has][:, None]) * h + lo
-    T = []
-    for k in range(3):
-        u, w = (k + 1) % 3, (k + 2) % 3
-        s0, s1 = [slice(1, n[i] - 1) for i in range(3)], [slice(1, n[i] - 1) for i in range(3)]
-        s0[k], s1[k] = slice(0, n[k] - 1), slice(1, n[k])
-        e = np.argwhere(neg[tuple(s0)] != neg[tuple(s1)])
-        o = np.ones(3, int)
-        o[k] = 0
-        e = e + o
-        q = []
-        for du, dw in ((1, 1), (0, 1), (0, 0), (1, 0)):
-            c = e.copy()
-            c[:, u] -= du
-            c[:, w] -= dw
-            q.append(ids[tuple(c.T)])
-        q = np.stack(q, 1)
-        T += [q[:, [0, 1, 2]], q[:, [0, 2, 3]]]
-    return P, np.vstack(T)
 
 
 def rock_mesh(shafts):
@@ -347,12 +298,6 @@ def deck_dressing(p):
 
 
 # ---------------------------------------------------------------- rooms
-def doorway(p, name, at, yaw=0, mat="orange_panel", label=""):
-    """Bulkhead with a sliding leaf in a tunnel."""
-    p.put("bw_bulkhead", at, yaw)
-    p.moving(name, "door", B.door_leaf(mat, label), at, ry(yaw) @ np.array([-1.32, 0, 0]), 0.9, yaw=yaw, radius=1.8)
-
-
 def tunnels(p):
     for z in (34, 38):
         p.put("bw_lock_4", (0, 0, z)).put("bw_lock_4", (-20, 0, z))
@@ -521,23 +466,6 @@ def tower(p):
     p.light((0, 6.4, 38), WARM_LIGHT, 1.0, 5, far=40)
     p.probe((0, 5.8, 34.6), (8.4, 4, 4.4), "#A08468", 0.45)
     p.point("term_tower", "terminal", (0, 4, 34.0), 1.6, label="Tower")
-
-
-def family_room(p, at, yaw, i, beds):
-    """Two bunk beds, a dresser and a rug in a 6 m room whose arch faces +Z before `yaw`."""
-    q, at = ry(yaw), np.array(at, float)
-    put = lambda n, x, z, a=0, y=0.0, **k: p.put(n, q @ np.array([x, y, z]) + at, yaw + a, **k)
-    p.put("bw_room_6", at, yaw)
-    put("bw_bunk_" + "abc"[i % 3], -1.5, -2.9)
-    put("bw_bunk_" + "abc"[(i + 1) % 3], 1.3, -2.9)
-    put("bw_dresser", 2.92, 0.6, -90)
-    put("bw_rug", -0.2, 0.2, 90 if i % 2 else 0)
-    put("bw_chair", -2.2, 1.7, 130)
-    put("bw_lamp", 0, 0, y=3.7)
-    p.light(q @ np.array([0, 2.7, 0.2]) + at, "#FFC080", 2.2, 7, far=40)
-    p.probe(at + [0, 1.9, 0], (6.6, 4, 6.6), "#A08468", 0.45)
-    for n, x in zip(beds, (-1.5, 1.3)):
-        p.point(n, "bed", q @ np.array([x, 0, -1.5]) + at, 1.3, label="Sleep")
 
 
 def homes(p):

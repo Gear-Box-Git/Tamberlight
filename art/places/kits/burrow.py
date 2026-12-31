@@ -929,6 +929,142 @@ def bw_net_stack(m):
     m.collide((3.8, 2.3, 2.44), (0, 1.15, 0)).collide((2.5, 1.2, 2.44), (0, 2.9, 0))
 
 
+def _mushrooms(m, seed, caps, y0, w, d, n):
+    rng = np.random.default_rng(seed)
+    for _ in range(n):
+        x, z, r = rng.uniform(-w / 2 + 0.08, w / 2 - 0.08), rng.uniform(-d / 2 + 0.06, d / 2 - 0.06), 0.05 + 0.06 * rng.random()
+        h = r * (1.0 + 0.8 * rng.random())
+        m.rod("linen", (x, y0, z), (x, y0 + h, z), r * 0.32, seg=5)
+        m.lathe("skin_fruit", [(r, h - 0.01), (r * 0.8, h + r * 0.42), (0, h + r * 0.62)], (x, y0, z), seg=8, color=caps[rng.integers(len(caps))])
+
+
+def _rack(m, seed, caps):
+    """Growing rack 3.6 m wide and 0.9 m deep with four trays."""
+    for x in (-1.75, 0, 1.75):
+        for z in (-0.4, 0.4):
+            m.box("timber_dark", (0.08, 2.3, 0.08), (x, 1.15, z), bevel=0)
+    for j in range(4):
+        y = 0.35 + 0.58 * j
+        m.box("timber", (3.6, 0.05, 0.9), (0, y, 0), bevel=0)
+        for z in (-0.44, 0.44):
+            m.box("timber", (3.6, 0.16, 0.03), (0, y + 0.08, z), bevel=0)
+        m.box("clay", (3.5, 0.1, 0.84), (0, y + 0.07, 0), bevel=0, color=(0.3, 0.22, 0.17))
+        _mushrooms(m, seed + j, caps, y + 0.12, 3.4, 0.8, 46)
+    m.collide((3.6, 2.3, 0.9), (0, 1.15, 0))
+
+
+@piece(far=100)
+def bw_rack_a(m):
+    _rack(m, 50, ("#C9A27A", "#B5835A", "#D8C2A0"))
+
+
+@piece(far=100)
+def bw_rack_b(m):
+    _rack(m, 60, ("#E4DDD2", "#D8CDBB", "#C9C0AF"))
+
+
+@piece(far=100)
+def bw_grow_log(m):
+    """Hanging grow bag, 2.2 m long, with orange shelves of fungus. Its hook is at the origin."""
+    m.rod("rubber", (0, 0, 0), (0, -0.6, 0), 0.02)
+    m.cyl("cloth", 0.24, 2.2, (0, -2.8, 0), seg=14, bevel=0.06, color=(0.5, 0.42, 0.32))
+    rng = np.random.default_rng(70)
+    for i in range(34):
+        a, y, r = rng.uniform(0, 360), rng.uniform(-2.7, -0.75), 0.08 + 0.12 * rng.random()
+        m.lathe("skin_fruit", [(0, -0.03), (r, 0.0), (r * 0.7, 0.05), (0, 0.06)], ry(a) @ np.array([0.25, 0, 0]) + [0, y, 0], ry(a) @ rz(10), seg=9,
+                color=("#D9793A", "#C9602B", "#E39A55")[i % 3])
+    m.collide((0.55, 2.2, 0.55), (0, -1.7, 0))
+
+
+def wheel(m, at, rot=rz(-90)):
+    """Ribbed tyre 1.1 m across on its axle, which lies along X."""
+    m.lathe("rubber", [(0.3, -0.19), (0.5, -0.2), (0.55, -0.12), (0.55, 0.12), (0.5, 0.2), (0.3, 0.19)], at, rot, seg=22)
+    m.lathe("steel", [(0, -0.12), (0.12, -0.12), (0.14, -0.05), (0.3, -0.1), (0.3, 0.1), (0.14, 0.05), (0.12, 0.12), (0, 0.12)], at, rot, seg=18)
+    for i in range(11):
+        r = rot @ ry(360 / 11 * i)
+        m.box("rubber", (0.06, 0.38, 0.16), np.asarray(at) + r @ np.array([0.55, 0, 0]), r, bevel=0)
+
+
+@piece(far=200)
+def bw_crawler(m):
+    """Six-wheeled ground hauler, 5.6 m long, in for repairs. Front at -Z, wheels on y=0."""
+    m.box("steel_dark", (1.7, 0.35, 5.2), (0, 0.85, 0), bevel=0.04)
+    m.box("orange_panel", (2.1, 0.9, 1.9), (0, 1.45, 1.55), bevel=0.08)
+    m.box("wall_panel", (2.1, 0.25, 1.5), (0, 1.15, -0.1), bevel=0.04)
+    m.box("white_panel", (2.0, 1.0, 1.7), (0, 1.5, -1.75), bevel=0.1)
+    m.box("glass_dark", (1.8, 0.7, 1.5), (0, 2.2, -1.65), bevel=0.08)
+    m.box("white_panel", (2.0, 0.12, 1.75), (0, 2.6, -1.65), bevel=0.05)
+    for x in (-0.92, 0.92):
+        for z in (-2.42, -0.88):
+            m.beam("white_panel", (x, 1.9, z), (x, 2.6, z * 0.98 - 0.03), 0.1)
+        m.box("lamp_warm", (0.34, 0.16, 0.04), (x * 0.72, 1.5, -2.61), bevel=0.01, color=0.5)
+        for z in (-1.8, 0, 1.8):
+            wheel(m, (x * 1.32, 0.55, z))
+    for i in range(3):
+        m.rod("yellow", (-1, 1.95 + 0.3 * i, 0.55), (1, 1.95 + 0.3 * i, 0.55), 0.035)
+    for x in (-1, 1):
+        m.rod("yellow", (x, 1.3, 0.55), (x, 2.55, 0.55), 0.04)
+    m.collide((2.7, 2.6, 5.4), (0, 1.3, 0))
+
+
+@piece(far=150)
+def bw_tyres(m):
+    """Three tyres in a stack and one leaning on it."""
+    for i in range(3):
+        wheel(m, (0.03 * i, 0.2 + 0.4 * i, 0), ry(20 * i))
+    wheel(m, (0.95, 0.52, 0), rz(-76))
+    m.collide((1.7, 1.2, 1.1), (0.3, 0.6, 0))
+
+
+@piece(far=150)
+def bw_sickbed(m):
+    """Clinic bed with a quilt, a drip and a monitor. Head at z=0, foot towards +Z."""
+    m.box("white_panel", (1.0, 0.1, 2.05), (0, 0.5, 1.05), bevel=0.03)
+    m.box("linen", (0.94, 0.14, 1.98), (0, 0.62, 1.05), bevel=0.05)
+    m.box("linen", (0.62, 0.12, 0.36), (0, 0.74, 0.32), rx(14), bevel=0.05)
+    m.box("blanket_blue", (1.02, 0.1, 1.2), (0, 0.67, 1.45), bevel=0.04)
+    for x in (-0.44, 0.44):
+        for z in (0.12, 1.98):
+            m.rod("steel_bright", (x, 0, z), (x, 0.95 if z < 1 else 0.72, z), 0.022)
+        m.rod("steel_bright", (x * 1.12, 0.86, 0.5), (x * 1.12, 0.86, 1.3), 0.018)
+    m.rod("steel_bright", (-0.44, 0.95, 0.12), (0.44, 0.95, 0.12), 0.022)
+    m.rod("steel_bright", (0.72, 0, 0.15), (0.72, 1.9, 0.15), 0.018)
+    m.box("linen", (0.16, 0.26, 0.05), (0.72, 1.72, 0.2), bevel=0.02, color=(0.9, 0.7, 0.5))
+    m.tube("rubber", smooth_path([(0.72, 1.58, 0.2), (0.68, 1.1, 0.3), (0.4, 0.78, 0.9)], 5), 0.006, 4)
+    m.box("steel_dark", (0.42, 0.32, 0.06), (-0.75, 1.35, 0.1), ry(18), bevel=0.012)
+    m.box("glass_dark", (0.37, 0.27, 0.01), (-0.74, 1.35, 0.135), ry(18), bevel=0)
+    m.tube("lamp_green", [(-0.9 + 0.032 * i, 1.35 + (0.08 if i == 5 else -0.05 if i == 6 else 0), 0.195 - 0.0104 * i) for i in range(11)], 0.004, 3)
+    m.rod("steel_bright", (-0.75, 0, 0.06), (-0.75, 1.3, 0.06), 0.02)
+    m.collide((1.05, 0.9, 2.1), (0, 0.45, 1.05))
+
+
+@piece(far=100)
+def bw_curtain(m):
+    """Clinic curtain on a rail, 2.4 m long along X."""
+    m.rod("steel_bright", (-1.2, 2.2, 0), (1.2, 2.2, 0), 0.02)
+    for x in (-1.2, 1.2):
+        m.rod("steel_bright", (x, 0, 0), (x, 2.2, 0), 0.02)
+    m.sheet("cloth", lambda u, v: np.array([-1.15 + 2.3 * u, 0.25 + 1.92 * v, 0.06 * math.sin(u * 50) * (1.2 - 0.6 * v)]), 60, 3, "#7F9C94")
+    m.collide((2.4, 2.2, 0.2), (0, 1.1, 0))
+
+
+@piece(far=100)
+def bw_theatre(m):
+    """Operating table under a jointed lamp that hangs from 3.6 m."""
+    m.box("steel_dark", (0.5, 0.75, 0.9), (0, 0.4, 0), bevel=0.06)
+    m.box("steel_bright", (0.75, 0.08, 2.0), (0, 0.84, 0), bevel=0.03)
+    m.box("sign_green", (0.68, 0.08, 1.92), (0, 0.91, 0), bevel=0.03)
+    m.rod("white_panel", (0.9, 3.7, 0), (0.9, 2.9, 0), 0.05)
+    m.rod("white_panel", (0.9, 2.9, 0), (0.0, 2.35, 0.1), 0.04)
+    m.lathe("white_panel", [(0.1, 0.16), (0.46, 0.06), (0.5, 0), (0.44, 0)], (0, 2.2, 0.1), seg=28)
+    m.cyl("lamp_cool", 0.43, 0.01, (0, 2.2, 0.1), seg=28, color=0.6)
+    m.box("steel_bright", (0.5, 0.04, 0.9), (1.2, 0.9, 0.2), bevel=0.01)
+    for x in (1.0, 1.4):
+        for z in (-0.2, 0.6):
+            m.rod("steel_bright", (x, 0, z), (x, 0.9, z), 0.015)
+    m.collide((0.8, 0.95, 2.0), (0, 0.475, 0)).collide((0.5, 0.9, 0.9), (1.2, 0.45, 0.2))
+
+
 def sign(text, w=None, size=0.17, mat="timber_pale", ink="black"):
     """Painted board, centred on the origin, facing +Z."""
     m = Mesh()

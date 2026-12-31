@@ -1,0 +1,144 @@
+"""Old Four: a collapsed shaft, now a smugglers' camp. Not switched on.
+
+Burrow gave this shaft up after a cave-in. Its collar is broken, half its mouth is blocked, and nets hide the rest.
+Behind the rubble the old airlock still works. A vault in the last dry room holds what never went on a manifest.
+Origin on the deck at the foot of the back wall. The mouth is at -Z.
+"""
+import math
+
+import numpy as np
+
+from ..burrow.common import *  # noqa: F403
+from ..kit.mesh import Mesh, align_y, catenary, rx, ry, rz
+from ..kit.place import Place
+from ..kits import burrow as B
+from ..kits.burrow import KIT as BURROW
+from ..kits.hangar import pot
+from ..kits.station import KIT as STATION
+
+AX, R = 9.0, 16.2        # height of the shaft's axis and its radius: the big shaft at 0.6 size
+
+
+def build():
+    p = Place("burrow_old_four", [STATION, BURROW])
+    far = -44.0
+
+    def f(q):
+        d = ell(q, (-6, 2, -2), (52, 40, 50)) + rough(q, 18, 26, 35) + 14 * np.abs(B.fbm(q / 13, 3, 36) - 0.5) - 1
+        r = np.hypot(q[..., 0], q[..., 1] - AX)
+        d = np.maximum(d, -np.maximum(r - R - 0.9, q[..., 2] - 3))
+        return np.maximum(d, -np.maximum(r - R - 5 - 0.8 * (far + 6 - q[..., 2]), q[..., 2] - far - 6))
+    rock = Rock(f, (-72, -48, -64), (60, 56, 62))
+    p.own_mesh("rock", rock.mesh(1.7, B.GREY * 0.8), solid=False)
+    rock.solids(p, 5, [((-17, -8, -60), (17, 26, 4)), ((-12, -1, -2), (22, 6, 32))])
+    p.spawn("camp", (3, 0, -7), 0)
+    for i in range(6):
+        p.put("bw_shaft_8a" if i % 2 else "bw_shaft_8b", (0, AX, far + 4 + 8 * i), scale=(0.6, 0.6, 1), solid=False, rot=rz(47 * i), tint=0.75)
+    for i in range(24):
+        q = rz(15 * (i + 0.5))
+        p.collide((0.6, 4.5, 48), q @ np.array([R + 0.35, 0, 0]) + [0, AX, far + 24], q)
+    pad(p, 0, -24, nx=3, nz=9)
+    for j in range(3):
+        for i in range(4):
+            p.put("bw_deck", (8 * (i - 1.5), 0, -4 + 4 * j))
+    for x in (-12, 12):
+        rails(p, (x, -41.75), (x, -24))
+    rails(p, (-12, -41.75), (12, -41.75))
+    for s in (-1, 1):
+        rails(p, (12 * s, -24), (12 * s, -6))
+        rails(p, (12 * s, -5.75), (15.5 * s, -5.75))
+    g = np.random.default_rng(44)
+    m = Mesh()
+    for i in range(26):  # what is left of the collar
+        a = 360 * (i + 0.5) / 26
+        if 20 < a < 78 or 118 < a < 132 or i in (15,):
+            continue
+        q = rz(a + 3 * g.normal()) @ rx(4 * g.normal())
+        at = rz(a) @ np.array([R + 1.0 + 0.25 * g.normal(), 0, 0]) + [0, AX, far - 0.6 + 0.6 * g.normal()]
+        m.box(B.SEGMENTS[g.integers(8)], (2.2, 4.0, 5.0), at, q, bevel=0.12, color=0.5 + 0.35 * g.random(), solid=True)
+        m.box("rust", (2.3, 0.4, 5.1), at + rz(a) @ np.array([0, 2.0, 0]), q, bevel=0)
+    for at, s in (((16, 27, -58), (2.2, 4, 5)), ((6, 34, -66), (2, 3.6, 4.6)), ((24, 21, -70), (1.6, 3, 4))):  # and what floated off
+        q = rz(g.uniform(0, 90)) @ rx(g.uniform(0, 90))
+        m.box(B.SEGMENTS[g.integers(8)], s, at, q, bevel=0.12, color=0.6, solid=True)
+    # scrim nets over the open side: rags on wires
+    for i in range(9):
+        a, b = math.radians(18 + 8 * i), math.radians(172 - 7 * i)
+        A, C = np.array([R * math.cos(a), AX + R * math.sin(a), far + 0.5]), np.array([R * math.cos(b), AX + R * math.sin(b), far + 0.5])
+        if A[1] < 14:
+            continue
+        c = catenary(A, C, 0.6, 26)
+        m.tube("rubber", c, 0.03, 4)
+        for u, v in zip(c[:-1], c[1:]):
+            if g.random() < 0.72:
+                h = 1.2 + 1.0 * g.random()
+                pts = np.array([[u, (u + v) / 2 + [0, 0, 0.12], v], [u - [0, h, 0.1], (u + v) / 2 - [0, h * 1.1, -0.2], v - [0, h * 0.9, 0]]])
+                B.skin(m, "cloth", pts, (0, 10, -200), B.GREY * (0.3 + 0.25 * g.random()))
+    p.own_mesh("mouth", m)
+    # the fall: one heap of boulders against the back wall, leaving a way through at -X
+    lumps = [(np.array([g.uniform(-3.5, 14), 0, g.uniform(-2.6, 3)]), g.uniform(1.6, 3.6)) for _ in range(20)]
+    lumps += [(np.array([g.uniform(6, 13), g.uniform(2, 5), g.uniform(-1, 3)]), g.uniform(2, 4)) for _ in range(8)]
+    lumps += [(np.array([-12.8, 0.5, 1.0]), 2.2), (np.array([-13.8, 2.6, 2.0]), 2.4)]
+
+    def heap(q):
+        d = np.full(q.shape[:-1], 1e3)
+        for i, (c, s) in enumerate(lumps):
+            v = q - c
+            n = v @ np.linalg.qr(np.random.default_rng(i).normal(size=(3, 3)))[0]
+            d = np.minimum(d, 0.55 * np.abs(n).max(-1) + 0.45 * np.linalg.norm(n, axis=-1) - s * 0.86)
+        return d + rough(q, 0.8, 1.2, 38)
+    h = Rock(heap, (-19, -1.2, -10), (18, 11, 6))
+    p.own_mesh("rubble", h.mesh(0.45, B.GREY * 0.95, tile=2.0), solid=False)
+    n = Rock(heap, (-19, -1, -10), (18, 11, 6))
+    n.f = lambda q: heap(q) - 0.5
+    n.solids(p, 1.0)
+    m = Mesh()
+    wall(m, 34, 27, [(8, 0)], ry(180), (0, 0, 4), rings=False)
+    q = Mesh()
+    B.hoop(q, B.ARCH, 0.5, 0.34, 0.06, seed=6)
+    m.merge(q, (-8, 0, 3.8))
+    m.text("paint_white", "SHAFT FOUR", 0.9, (-6.5, 8.6, 3.59), ry(180) @ rz(-7), 0.01, B.SERIF, color=0.6)
+    m.text("red", "CLOSED", 0.6, (-8.0, 4.0, 3.59), ry(180) @ rz(4), 0.01, B.SERIF)
+    # tents: canvas over ropes
+    for x, z, yaw in ((7.6, -9.5, 80), (-8.4, -10.5, -100), (8.4, -14.5, 96)):
+        r = ry(yaw)
+        o = np.array([x, 0, z])
+        s = lambda u, v: r @ np.array([(u - 0.5) * 3.2, 2.15 * (1 - abs(2 * v - 1) ** 1.15), (2 * v - 1) * 1.45]) + o - [0, 0.12 * math.sin(math.pi * u) * (1 - abs(2 * v - 1)), 0]
+        m.sheet("cloth", s, 8, 12, "#6A6352" if x > 8 else "#5B5F58")
+        m.box("linen", (2.0, 0.12, 0.8), o + [0, 0.1, 0], r, bevel=0.04)
+        m.collide((3.0, 1.2, 1.7), o + [0, 0.6, 0], r)
+    m.cyl("rust", 0.42, 0.7, (0.8, 0, -9.2), seg=16)
+    m.cyl("lamp_amber", 0.36, 0.02, (0.8, 0.66, -9.2), seg=16, color=0.7)
+    m.collide((0.8, 0.7, 0.8), (0.8, 0.35, -9.2))
+    p.own_mesh("camp", m)
+    for x, z, a in ((-0.8, -8.2, 130), (2.3, -8.3, -130), (0.9, -10.9, 0)):
+        p.put("bw_chair", (x, 0, z), a + 180)
+    for n_, x, z, a in (("bw_net_stack", -9.6, -15.5, 82), ("pr_crate_teal", 4.6, -12.9, 20), ("pr_crate_white", 3.3, -13.6, -8), ("pr_drum", 9.6, -6.6, 0), ("pr_drum", 10.2, -7.3, 0),
+                        ("pr_workbench", -6.4, -6.9, 160), ("bw_fuel_post", 10.6, -20, -90), ("pr_terminal", 5.2, -5.6, 165)):
+        p.put(n_, (x, 0, z), a, tint=0.7)
+    # behind the rubble
+    lock(p, "lock", (-8, 0, 6))
+    p.put("bw_node_rock_4", (-8, 0, 12))
+    p.put("bw_tunnel_2", (-3, 0, 12), 90).put("bw_tunnel_2", (-13, 0, 12), 90).put("bw_tunnel_2", (-8, 0, 17))
+    p.put("bw_room_rock_6", (1, 0, 12), -90).put("bw_room_rock_6", (-17, 0, 12), 90).put("bw_rocks", (-8.6, 0, 17.2), 0, scale=(1.5, 2.4, 1.2)).put("bw_rocks", (-7.4, 0, 17.8), 90, scale=(1.4, 3, 1.4))
+    doorway(p, "door_vault", (-3, 0, 12), 90, "rust")
+    for n_, x, z, a in (("pr_crate_orange", 2.9, 10.2, 5), ("pr_crate_green", 2.9, 11.6, -4), ("pr_crate_white", 2.9, 13.0, 2), ("pr_crate_teal", 1.4, 14.0, 9)):
+        p.put(n_, (x, 0, z), a)
+    p.put("pr_crate_white", (2.9, 1.25, 10.9), 12, scale=0.8).put("bw_shelves", (0.4, 0, 9.05), 0).put("bw_bunk_c", (-17, 0, 9.05), 0).put("bw_table_4", (-17.6, 0, 13.9), 0, scale=(0.5, 1, 0.8)).put("bw_chair", (-17.4, 0, 13.0), 0)
+    p.light((0.8, 1.6, -9.2), "#FF9A4A", 16, 18, shadow=True, far=120)
+    p.light((9, 5, -20), "#FFB468", 7, 18, far=200).light((-8, 3.2, 1.4), "#FF5A3A", 5, 9, far=120)
+    w = Mesh()
+    for a, b in (((-13, 7.5, -4), (12, 6.5, -12)), ((-13.5, 6, -16), (12, 6.5, -12))):  # stolen lamps on one long wire
+        c = catenary(a, b, 1.6, 14)
+        w.tube("rubber", c, 0.015, 4)
+        for j in range(2, 14, 2):
+            p.put("bw_lamp", c[j])
+        p.light(c[7] - [0, 0.5, 0], "#FFC27A", 7, 15, far=150)
+    p.own_mesh("wire", w)
+    p.light((-8, 2.6, 12), "#FFB468", 1.8, 8, far=40).light((1, 2.4, 12), "#FFE3C0", 1.6, 6, far=40).light((-17, 2.2, 12.6), "#FFB468", 1.5, 6, far=40)
+    p.point("term_fuel", "terminal", (9.6, 0, -20), 1.6, label="Fuel").point("term_repair", "terminal", (-6.0, 0, -8.0), 1.6, label="Repair")
+    p.point("term_fence", "terminal", (5.0, 0, -6.6), 1.5, label="No questions").point("term_vault", "terminal", (0.6, 0, 12), 1.6, label="Vault").point("bed_1", "bed", (-17, 0, 10.5), 1.3, label="Rest")
+    p.volume("gravity_deck", "gravity", (0, 5, -20), (32, 11, 46), (0, -9.81, 0)).volume("gravity_in", "gravity", (-8, 2.5, 11.5), (26, 6, 15), (0, -9.81, 0))
+    p.volume("interior_home", "interior", (-8, 2.5, 13.2), (26, 6, 11.4))
+    p.view("outside", (-58, 40, -112), (0, 6, -20), 56).view("camp", (-3, 1.7, -19), (0.6, 2.6, 0), 80).view("mouth", (3, 1.8, -2), (0, 9, -44), 80)
+    p.view("vault", (-1.4, 1.7, 13.4), (2.6, 0.9, 10.8), 85)
+    return p
