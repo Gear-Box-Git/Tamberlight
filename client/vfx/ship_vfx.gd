@@ -9,7 +9,7 @@ extends Node3D
 ## ground_colour, dusty (0-1), up (world up, for round planets). gear and flaps change nothing here:
 ## flaps catch the entry glow by themselves because it follows the hull surface.
 ##
-## Engine nodes: engine_* (exhaust along the node's +Z), engine_lift* (along its -Y), rcs_* (along
+## Engines come from the ship's EnginePoint marks. A bare model is read by name instead: engine_* (exhaust along the node's +Z), engine_lift* (along its -Y), rcs_* (along
 ## its +Z, or outward from the hull if the node is not turned). A mesh node is read by its bounds, so
 ## its origin can be anywhere. Draw calls: 8 plus one a panel, 12 at most.
 
@@ -64,6 +64,7 @@ var panel_heat := 0.0
 
 var _ready_done := false
 var _model: Node3D
+var _marked := false
 var _temp := 280.0
 var _head := Vector3.FORWARD
 var _travel := 0.0
@@ -82,6 +83,8 @@ var _own_panels: MeshInstance3D
 func setup(model: Node3D) -> void:
 	_clear()
 	_model = model
+	_from_points(model)
+	_marked = not engines.is_empty()
 	_find(model, Transform3D.IDENTITY)
 	hull_aabb = _bounds(model, Transform3D.IDENTITY, AABB(), true)
 	if hull_aabb.size.length() < 1.0:
@@ -147,13 +150,30 @@ func particle_budget() -> int:
 
 # --- finding parts ---------------------------------------------------------
 
+## Finished ships carry EnginePoint marks, which know what each engine is: -Z along the flame, with
+## `kind` and `radius`. Names are only read when there are none.
+func _from_points(node: Node) -> void:
+	for c in node.get_children():
+		if c is Marker3D and "kind" in c and "radius" in c:
+			var x := _rel(c)
+			_add_engine(x.origin, -x.basis.z.normalized(), c.radius, {&"main": 0, &"lift": 1}.get(c.kind, 2), c)
+		elif c != self:
+			_from_points(c)
+
+
 func _find(node: Node, xf: Transform3D) -> void:
 	for c in node.get_children():
 		if c == self or not c is Node3D:
 			continue
 		var x: Transform3D = xf * (c as Node3D).transform
 		var n := String(c.name).to_lower()
-		if n.begins_with("engine_lift"):
+		if c is Marker3D and "kind" in c:
+			continue
+		elif _marked:
+			if n.begins_with("panel_"):
+				_collect_panels(c)
+			_find(c, x)
+		elif n.begins_with("engine_lift"):
 			_engine_from(c, x, Vector3.DOWN, 1)
 		elif n.begins_with("engine_"):
 			_engine_from(c, x, Vector3.BACK, 0)
@@ -445,10 +465,10 @@ func _update_plumes(state: Dictionary, delta: float) -> void:
 			width = 5.0
 			power = p * 0.8
 		else:
-			length = lerpf(30.0 * (0.35 + 0.65 * p) * (1.0 + 0.25 * _travel), 15.0 * (0.40 + 0.60 * p), air)
+			length = lerpf(18.0 * (0.35 + 0.65 * p) * (1.0 + 0.25 * _travel), 15.0 * (0.40 + 0.60 * p), air)
 			if e.kind == 1:
 				length *= 0.75
-			width = lerpf(6.5, 2.6, air)
+			width = lerpf(3.2, 2.6, air)
 			power = smoothstep(0.0, 0.12, p) * (0.40 + 0.60 * p)
 			var g: int = e.kind
 			var tip := AABB(pos, Vector3.ZERO).expand(pos + dir * length * r * 1.25).grow(r * 1.6)
