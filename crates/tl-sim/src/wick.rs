@@ -59,9 +59,15 @@ fn route(world: &World, ship: &ShipState, spec: &ShipSpec, fitted: &Fitted, glas
     let at = |id: u16| world.body_pose(id, tick).pos;
     // A town means the moon it stands on.
     let moon = wells.iter().find(|(id, r)| *id != body::TAMBER && (*id == place.id || at(*id).distance(at(place.id)) < *r));
+    // For the moon as a whole, its first town.
+    let town = moon.and_then(|(id, r)| {
+        let mut towns = world.bodies().iter().filter(|b| b.kind == Kind::Site && at(b.id).distance(at(*id)) < *r);
+        if place.kind == Kind::Site { Some(place) } else { towns.next() }
+    });
+    let town = town.map(|b| at(b.id));
     let end = match moon {
-        Some((id, r)) => arrival(at(*id), *r, here.pos, scatter),
-        None => arrival(at(place.id), OFF_STATION, here.pos, scatter),
+        Some((id, r)) => arrival(at(*id), *r, here.pos, town, scatter),
+        None => arrival(at(place.id), OFF_STATION, here.pos, None, scatter),
     };
     let round: Vec<_> = wells.iter().map(|(id, r)| Obstacle { pos: at(*id), radius: *r }).collect();
     Crossing::plot(here.pos, end, ship.mass(spec), &fitted.drive, glass, &round)

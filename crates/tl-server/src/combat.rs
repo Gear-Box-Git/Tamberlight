@@ -77,7 +77,17 @@ impl<S: Storage> Game<S> {
             Ask::Order(tl_systems::Order::Start(_)) | Ask::FixHere if self.work.carried_by(who).is_some() => return Err(Refusal::Busy),
             _ => {}
         }
+        let lent = self.ships.get(&ship).is_some_and(|s| s.lent);
         match combat.ask(ship, me.id, ask)? {
+            // Nobody pays for wear on a ship they only borrowed.
+            Some(bill @ Bill::Repair { .. }) if lent => {
+                combat.paid(bill);
+                Ok(())
+            }
+            Some(Bill::Tow { .. }) if lent => {
+                self.bring_home(ship);
+                Ok(())
+            }
             None => Ok(()),
             Some(bill @ Bill::Repair { price, .. }) => self.repair(who, tx, ship, bill, price),
             Some(Bill::Tow { price, .. }) => {
@@ -163,7 +173,7 @@ impl<S: Storage> Game<S> {
             .iter()
             .zip(&opens)
             .zip(&names)
-            .map(|(((id, s), open), name)| ShipNow { id: *id, model: &s.model, name, state: &s.state, docked: s.at.is_some() && s.was.down, open: Some(open) })
+            .map(|(((id, s), open), name)| ShipNow { id: *id, model: &s.model, name, state: &s.state, docked: s.at.is_some() && s.was.down, dark: self.wicks.as_ref().and_then(|w| w.get(*id)).map_or(0.0, |f| f.wick.dark), open: Some(open) })
             .collect();
         let aboard = |p: &'_ Person| match p.foot.frame {
             FrameId::Interior(ship) => Some((ship, p.foot.pos)),
@@ -208,8 +218,13 @@ impl<S: Storage> Game<S> {
     }
 
     fn act_on(&mut self, what: Happened) {
+        if let (Happened::Struck { by, victim, .. }, Some(w)) = (&what, &mut self.wicks) {
+            // Nobody crosses away from a fight, on either side of it.
+            w.hit(*by, self.tick);
+            w.hit(*victim, self.tick);
+        }
         match what {
-            Happened::Beaten { bounty, by, .. } => {
+            Happened::Beaten { bounty, by, .. } | Happened::Away { bounty, by, .. } => {
                 let crew: Vec<_> = self.people.iter().filter(|(_, p)| matches!(p.foot.frame, FrameId::Interior(s) if by.contains(&s))).map(|(a, _)| *a).collect();
                 let share = bounty / (crew.len() as i64).max(1);
                 if crew.is_empty() || share <= 0 {
@@ -221,8 +236,9 @@ impl<S: Storage> Game<S> {
                 }
             }
             Happened::Lost { ship } => {
-                let Some(owner) = self.ships.get(&ship).map(|s| s.owner) else { return };
+                let Some(owner) = self.ships.get(&ship).map(|s| (!s.lent).then_some(s.owner)) else { return };
                 self.bring_home(ship);
+                let Some(owner) = owner else { return };
                 if let Err(e) = self.charge(owner, TxId(rand::random()), RESCUE, Vec::new()) {
                     eprintln!("a rescue bill: {e:?}");
                 }
@@ -232,6 +248,8 @@ impl<S: Storage> Game<S> {
                     s.state.faults = Default::default();
                 }
             }
+            // For the jobs that asked for them.
+            Happened::Arrived { .. } | Happened::Stopped { .. } | Happened::ConvoyLost { .. } => {}
             // These do nothing unless fighting on foot is on as well.
             Happened::Hurt { who, damage, burnt } => {
                 self.fight(|f, h| f.hurt_aboard(h, who, damage, burnt));
@@ -248,7 +266,7 @@ impl<S: Storage> Game<S> {
 
     pub(super) fn combat_records(&self) -> Vec<RecordChange> {
         let Some(c) = &self.combat else { return Vec::new() };
-        self.ships.iter().filter_map(|(id, s)| Some(RecordChange::put(KIND_SYSTEMS, key(s.item), c.record(*id)?))).collect()
+        self.ships.iter().filter(|(_, s)| !s.lent).filter_map(|(id, s)| Some(RecordChange::put(KIND_SYSTEMS, key(s.item), c.record(*id)?))).collect()
     }
 
     // Seeing
@@ -286,6 +304,11 @@ impl<S: Storage> Game<S> {
 
     /// The `Spawn` of anything of ours, and who a ship is.
     pub(super) fn introduce_combat(&mut self, who: AccountId, id: EntityId) {
+        // A ship that came this very tick is shown before the fighting has heard of her.
+        let new = self.ships.get(&id).filter(|_| self.combat.as_ref().is_some_and(|c| c.systems(id).is_none()));
+        if let Some((name, model)) = new.map(|s| (self.ship_name(s), s.model.clone())) {
+            self.combat.as_mut().expect("just looked").add(id, &name, &model, None);
+        }
         let Some(c) = &self.combat else { return };
         let npc = c.npc(id).map(|(model, s)| (EntityKind::Ship { model: model.into() }, s.pose));
         let missile = || c.missiles().find(|m| m.0 == id).map(|(_, model, p)| (EntityKind::Missile { model: model.into() }, p.pose));

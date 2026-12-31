@@ -35,6 +35,38 @@
   "emit": 0.0,
   "bump": 0.3
  },
+ "hull_white": {
+  "color": "#DAD8D2",
+  "rough": 0.55,
+  "metal": 0.0,
+  "tex": "hull",
+  "tile": 8.0,
+  "emit": 0.0
+ },
+ "hull_grey": {
+  "color": "#9DA2A4",
+  "rough": 0.55,
+  "metal": 0.0,
+  "tex": "hull",
+  "tile": 8.0,
+  "emit": 0.0
+ },
+ "hull_dark": {
+  "color": "#55595D",
+  "rough": 0.6,
+  "metal": 0.0,
+  "tex": "hull",
+  "tile": 8.0,
+  "emit": 0.0
+ },
+ "hull_orange": {
+  "color": "#B5602F",
+  "rough": 0.55,
+  "metal": 0.0,
+  "tex": "hull",
+  "tile": 8.0,
+  "emit": 0.0
+ },
  "steel_dark": {
   "color": "#3C3F42",
   "rough": 0.6,
@@ -543,6 +575,23 @@
   "tex": null,
   "tile": 2.0,
   "emit": 1.2
+ },
+ "stain": {
+  "color": "#14110D",
+  "rough": 0.45,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.0,
+  "alpha": 0.16
+ },
+ "paint_gone": {
+  "color": "#77787A",
+  "rough": 0.8,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.0
  },
  "glass": {
   "color": "#20282B",

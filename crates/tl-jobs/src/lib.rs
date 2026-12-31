@@ -11,6 +11,7 @@ mod contracts;
 mod job;
 mod jobs;
 mod testing;
+pub mod cases;
 pub mod marks;
 mod tower;
 mod trade;

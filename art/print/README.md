@@ -38,7 +38,8 @@ One set for each ship or place, so that changing one never moves another's sheet
 | `drudge` | shift rota and plates | the Drudge and small Harrow ships |
 | `ostrell` | stores tags `tag_01` to `tag_24`, `patience_names` | Ostrell ships, lockers and the memorial |
 | `nocturne` | book spines `spine_01` to `spine_16` | the Nocturne |
-| `harrow` `patchwork` `burrow` | job slips and notices for one board | `hp_job_board`, `pw_job_board`, the Burrow's board |
+| `harrow` | ten job slips for any yard, three more for each of six places | `hp_job_board_*`, one board for each place |
+| `patchwork` `burrow` | job slips and notices for one board | `pw_job_board`, the Burrow's board |
 | `stackhouse` | job slips `s_*`, a card for each box `box_a1` to `box_c12` | `sk_jobboard`, `sk_boxmap` |
 | `vantry` | job slips, `v_menu` | the street's board, Oda's |
 | `lantern` | drawer labels `seed_01` to `seed_88`, five notices | `ld_seed_shelf`, the domes |

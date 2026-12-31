@@ -1,11 +1,12 @@
 extends UiTest
 
 
-func _open(screen: UiScreen) -> UiScreen:
+func _open(screen: UiScreen, context := "menu") -> UiScreen:
 	UiServersScreen.path = "user://test_servers.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(UiServersScreen.path))
 	tree.root.size = Vector2i(UiStyle.REF) # headless windows start tiny
 	var s := UiState.new()
+	s.context = context
 	screen.setup(s, UiGameLink.new(s), UiControls.new())
 	tree.root.add_child(screen)
 	await frames(3)
@@ -192,6 +193,22 @@ func test_leaving_needs_an_answer() -> void:
 	p._ask_leave()
 	p.confirm.yes.pressed.emit()
 	same(left[0], 1, "yes leaves")
+	_shut(p)
+
+
+func test_bring_me_back_is_for_people_on_foot_and_asks_first() -> void:
+	var p: UiPauseScreen = await _open(UiPauseScreen.new())
+	var texts := func(s: UiPauseScreen) -> Array: return s.find_children("*", "Button", true, false).map(func(b: Button) -> String: return b.text)
+	check(not "Bring me back" in texts.call(p), "not from a seat")
+	_shut(p)
+	p = await _open(UiPauseScreen.new(), "foot")
+	check("Bring me back" in texts.call(p), "on foot")
+	var asked := [0]
+	p.bring_back.connect(func() -> void: asked[0] += 1)
+	p._ask_back()
+	same(asked[0], 0, "asks first")
+	p.confirm.yes.pressed.emit()
+	same(asked[0], 1, "yes")
 	_shut(p)
 
 

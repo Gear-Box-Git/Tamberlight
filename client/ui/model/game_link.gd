@@ -23,6 +23,7 @@ const SITES := [7]
 const BODIES := {1: "Ondra", 2: "Oru", 3: "Sill", 4: "Hale", 5: "Corrin Ring", 6: "Corrin Ring", 7: "Vantry"}
 
 ## Cleared this close to the pad, you are on it and leaving, not landing.
+const LANDING_FINE := 250 ## as in data/jobs/new_player.ron, which a test compares
 const ON_PAD := 300.0
 ## Seconds the hangar door takes, for towers that have one. The same as in corrin_hangar.
 const DOOR_SECONDS := {"Corrin Ring": 14.0}
@@ -36,6 +37,7 @@ signal answered(refusal: String) ## to any request; empty when the server agreed
 
 var _leaving: Variant = null # whether the clearance we hold is to leave, once we know
 var _opening := 0 # when the hangar door began to open for us, in ms, or 0
+var spot := Vector3.INF ## where our body is, in whatever it stands in
 var _courses := {} ## courses asked for and not answered yet: request number to how
 var _ended_jobs := {} ## jobs that were paid or given up, so their going needs no words
 var _trips_due := 0 # when to ask again how far every place is, in ms
@@ -117,9 +119,9 @@ func _on_state(id: int, now: Dictionary) -> void:
 
 
 func _on_reply(seq: int, refusal: String) -> void:
+	answered.emit(refusal)
 	var why: Dictionary = _why.get(seq, {})
 	_why.erase(seq)
-	answered.emit(refusal)
 	var how: String = _courses.get(seq, "")
 	_courses.erase(seq)
 	if refusal == "":
@@ -127,6 +129,8 @@ func _on_reply(seq: int, refusal: String) -> void:
 	var words: String = why.get(refusal, UiWords.refusal(refusal))
 	if how != "":
 		words = "Only the pilot can set a course, from the pilot's seat" if state.context != "pilot" else UiWords.COURSE[how].get(refusal, words)
+	elif refusal == "NoSpace" and state.prompts.any(func(p: Dictionary) -> bool: return str(p.get("text", "")).begins_with("Fill the ship's tank")):
+		words = "The tank is full already"
 	state.notice.emit(words, "attention")
 
 
@@ -143,6 +147,7 @@ func _on_ended(reason: String) -> void:
 ## keys wins; the rest is worked out from tl-core values and poses when they are there.
 func translate(d: Dictionary) -> Dictionary:
 	var out := d.duplicate()
+	spot = _vector(d["pose"].get("pos")) if d.get("pose") is Dictionary else Vector3.INF
 	# The step's hint tells a new player how, so it goes on the HUD under the step.
 	if d.get("jobs") is Array and not d["jobs"].is_empty() and d.get("objective") is Dictionary \
 			and d["objective"].get("title") == d["jobs"][0].get("title") and d["jobs"][0].get("hint", "") != "":
@@ -211,6 +216,8 @@ func _landing(l: Dictionary) -> Dictionary:
 	elif l.get("state", "") != "cleared" or l.get("distance") == null:
 		_leaving = null
 		return out
+	if l.has("leaving"): # at a dock it can tell
+		_leaving = l["leaving"]
 	if _leaving == null:
 		_leaving = l["distance"] < ON_PAD
 	if _leaving and l.get("distance", 0.0) > LEFT:
@@ -403,6 +410,9 @@ func on_event(e: Variant) -> void:
 			_miss_jobs(b.get("active", []))
 			if b.has("balance"):
 				state.take({"money": b["balance"]})
+		"Back":
+			var news := UiWords.back(variant(b["value"]))
+			state.notice.emit(news[0], news[1])
 		"Tower":
 			var at := int(b.get("station", 5))
 			_leaving = null
@@ -417,6 +427,10 @@ func on_event(e: Variant) -> void:
 			state.notice.emit("%s %s. See Friends and party in the menu." % [b["by"], UiWords.ASKED.get(b["what"], "asks you something")], "")
 		"CompanyChanged":
 			company_changed.emit()
+		"Suit":
+			var news: Array = UiWords.SUIT.get(variant(b.get("news", b.get("value")))[0], [])
+			if not news.is_empty():
+				state.notice.emit(news[0], news[1])
 		"EmberRead":
 			state.notice.emit("This ember leads to %s" % BODIES.get(int(b["to"]), "a place not on your map"), "")
 		"SwapAsked":
@@ -428,6 +442,9 @@ func on_event(e: Variant) -> void:
 			var log: Array = state.money_log.duplicate()
 			log.push_front({"text": "Payment" if b["amount"] >= 0 else "Cost", "amount": b["amount"], "when": state.clock})
 			state.take({"money_log": log.slice(0, 50)})
+			if b["amount"] == -LANDING_FINE and state.context == "pilot":
+				state.notice.emit("250 credits taken. That is the tower's fine for landing without asking", "attention")
+				return
 			state.notice.emit("%s credits %s" % [UiWords.number(abs(b["amount"])), "paid to you" if b["amount"] >= 0 else "taken"], "good" if b["amount"] >= 0 else "attention")
 		"JobChanged":
 			if b["done"]:

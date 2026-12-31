@@ -1288,8 +1288,15 @@ name = "tl-bots"
 version = "0.0.1"
 dependencies = [
  "glam 0.30.10",
+ "postcard",
+ "quinn",
  "rand 0.9.5",
+ "rcgen",
+ "rustls",
+ "serde",
+ "serde_json",
  "tl-bases",
+ "tl-combat",
  "tl-core",
  "tl-flight",
  "tl-foot",
@@ -1299,8 +1306,11 @@ dependencies = [
  "tl-net",
  "tl-server",
  "tl-sim",
+ "tl-social",
  "tl-store",
+ "tl-systems",
  "tl-world",
+ "tokio",
 ]
 
 [[package]]

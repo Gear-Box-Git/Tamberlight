@@ -49,8 +49,8 @@ SHIPS = dict(
     magpie=("Patchwork", 24, [(3, "Torch")], [("Remote", 6, dict(gun="Pike Single"))], 0, 11000, {}),
     commons=("Patchwork", 96, [], [("Remote", 6)]*3, 2, 14000, {}),
     patience=("Ostrell", 120, [], [
-        ("seat_gunner_1", 8, dict(name="turret fore left", x=-10, z=-88)), ("seat_gunner_3", 8, dict(name="turret fore right", x=10, z=-88)),
-        ("seat_gunner_2", 8, dict(name="turret mid", z=30)), ("seat_gunner_4", 8, dict(name="turret stern", z=116)),
+        ("seat_gunner_1", 8, dict(name="turret fore left", x=-10, z=-88)), ("seat_gunner_3", 8, dict(name="turret fore right", x=10, z=-88, up=1)),
+        ("seat_gunner_2", 8, dict(name="turret mid", z=30)), ("seat_gunner_4", 8, dict(name="turret stern", z=116, up=1)),
         ("Remote", 7, dict(name="turret belly fore", z=-72, up=-1)), ("Remote", 7, dict(name="turret belly aft", z=122, up=-1))], 6, 30000, {}),
 )
 # Stairs and arches the model does not list as doors, where the nearest rooms would be a wrong guess.

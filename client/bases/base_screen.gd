@@ -13,6 +13,9 @@ signal asked(request: Dictionary)
 
 const ORDER: Array[String] = ["tent", "living", "wind_tower", "sun_field", "generator", "water_works", "greenhouse", "drill", "store", "workshop", "rover_bay", "landing_pad", "watch_mast", "gun_post", "shield"]
 
+const IN_THE_WAY := "Something is in the way there. Move your ship or the crates first."
+const FULL := "What is stored here would not all fit without it. Take some out first."
+
 var base: Dictionary = {}:
 	set(v):
 		base = v
@@ -23,6 +26,7 @@ var plan: BasePlan
 var picked := ""  ## The kind of module being looked at on the build page.
 var desk: MakeDesk
 var _plots_asked := 0
+var _last := ""  # what was asked for last
 var sure := false  ## Taking a module down is asked twice.
 
 var _title: Label
@@ -77,8 +81,10 @@ func build() -> void:
 		desk = MakeDesk.join(self, ["Base"], _take)
 		desk.answered.connect(func(why: String) -> void:
 			if why != "":
-				_tell(why if why != UiWords.REFUSALS["NoSpace"] else "Something is in the way there. Move your ship or the crates first.", "attention"))
-		asked.connect(func(r: Dictionary) -> void: desk.ask(Making.ask_for(r, base.id)))
+				_tell(why if why != UiWords.REFUSALS["NoSpace"] else FULL if _last == "TakeDown" else IN_THE_WAY, "attention"))
+		asked.connect(func(r: Dictionary) -> void:
+			_last = r.type
+			desk.ask(Making.ask_for(r, base.id)))
 	refresh()
 
 
@@ -372,6 +378,10 @@ func _module_page(m: Dictionary) -> void:
 			sure = not sure
 			refresh())
 		down.set_meta("key", "down")
+		var keep := BaseBook.why_keep(base, m.id)
+		down.disabled = keep != ""
+		if keep != "":
+			_side.add_child(UiKit.wrapped(keep, "Quiet"))
 		_foot.add_child(down)
 
 

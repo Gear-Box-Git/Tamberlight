@@ -13,6 +13,8 @@ const SEGMENT := 0.04
 ## Pistols have deep frames, so a replacement handle is made deeper to wrap round them.
 const DEEP_HANDLES := {"ostrell_sp2": 1.45, "dray_courier": 1.35, "kettle_pocket": 1.45, "cal_regent": 1.12}
 ## Guns whose action is worked by hand, and how.
+## Degrees a hammer falls. The lever gun's is drawn right back, out of the line of sight.
+const HAMMER_FALLS := {"kettle_lever": 52.0}
 const BY_HAND := {"harrow_breaker": "pump", "harrow_tamper": "pump", "dray_porter": "pump", "kettle_lever": "lever", "cal_sporting": "bolt_handle"}
 
 var id := ""
@@ -101,7 +103,7 @@ func unsettled() -> Array[String]:
 
 func _shot(gap: float) -> void:
 	# The hammer drops for the shot and is drawn back as the action works.
-	_go("hammer", [[0.03, Vector3.ZERO, Vector3(-30, 0, 0)], [minf(gap * 0.6, 0.12), Vector3.ZERO, Vector3.ZERO]])
+	_go("hammer", [[0.03, Vector3.ZERO, Vector3(-HAMMER_FALLS.get(id, 30.0), 0, 0)], [minf(gap * 0.6, 0.12), Vector3.ZERO, Vector3.ZERO]])
 	var turret := point("cylinder")
 	if turret:
 		turret.rotate_object_local(Vector3.BACK, TAU / 5)

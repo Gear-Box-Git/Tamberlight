@@ -26,6 +26,7 @@ fn flights() -> HashMap<String, ShipSpec> {
 }
 
 struct Sim {
+    model: String,
     world: World,
     combat: Combat,
     ship: ShipState,
@@ -33,6 +34,8 @@ struct Sim {
     people: Vec<(EntityId, DVec3, Option<&'static str>)>,
     levers: PilotInput,
     docked: bool,
+    /// Other players' Terns, drifting.
+    others: Vec<(EntityId, ShipState)>,
     tick: Tick,
     next: u64,
     told: Vec<(To, Tell)>,
@@ -48,7 +51,7 @@ impl Sim {
         assert!(combat.add(TERN, "Ann's Tern", model, None));
         let levers = PilotInput { panels_open: true, ..Default::default() };
         Self {
-            world: World::tamber(), combat, ship, spec, levers, docked: false, tick: Tick(1000), next: 100,
+            model: model.into(), world: World::tamber(), combat, ship, spec, levers, docked: false, others: vec![], tick: Tick(1000), next: 100,
             people: vec![(ANN, DVec3::new(0.0, 2.0, -17.0), Some("seat_pilot"))], told: vec![], happened: vec![],
         }
     }
@@ -62,7 +65,8 @@ impl Sim {
         self.combat.before_flight(TERN, &mut self.ship);
         step_ship(&mut self.ship, &self.levers, &self.spec, &self.world, &AllDoors::default(), self.tick);
         self.combat.after_flight(TERN, &mut self.ship);
-        let now = [ShipNow { id: TERN, model: "tern", name: "Ann's Tern", state: &self.ship, docked: self.docked, open: Some(&|_, _| true) }];
+        let mut now = vec![ShipNow { id: TERN, model: &self.model, name: "Ann's Tern", state: &self.ship, docked: self.docked, dark: 0.0, open: Some(&|_, _| true) }];
+        now.extend(self.others.iter().map(|(id, state)| ShipNow { id: *id, model: "tern", name: "Another Tern", state, docked: false, dark: 0.0, open: None }));
         let people: Vec<_> = self.people.iter().map(|(who, at, seat)| Aboard { who: *who, ship: TERN, at: *at, seat: *seat, able: true }).collect();
         let next = &mut self.next;
         self.combat.step(&self.world, &AllDoors::default(), self.tick, &now, &people, &mut || { *next += 1; EntityId(*next) });
@@ -83,7 +87,7 @@ impl Sim {
         self.step();
         let start = self.tick.0;
         self.combat.ask(TERN, ANN, Ask::Order(Order::Preset(Preset::Fight))).unwrap();
-        while !self.happened.iter().any(|h| matches!(h, Happened::Beaten { .. } | Happened::Lost { .. })) {
+        while !self.happened.iter().any(|h| matches!(h, Happened::Beaten { .. } | Happened::Away { .. } | Happened::Lost { .. })) {
             let secs = (self.tick.0 - start) as f64 * TICK_DT;
             if secs > limit || self.combat.systems(TERN).unwrap().0.hull <= 0.0 {
                 break;
@@ -445,6 +449,391 @@ fn balance() {
             let secs = |all: &[&(bool, i32, f64)]| all.iter().map(|r| r.1).sum::<i32>() / all.len().max(1) as i32;
             let lost: Vec<_> = runs.iter().filter(|r| !r.0).collect();
             println!("{:28} crew {crew}: won {}/6 in {:3} s with hull {:4.0}, else down in {:3} s", gang.join("+"), won.len(), secs(&won), won.iter().map(|r| r.2).sum::<f64>() / won.len().max(1) as f64, secs(&lost));
+        }
+    }
+}
+
+/// Every ship with everybody in their seats, and a drifting wreck put in front of each gun in turn.
+#[test]
+fn every_gun_on_every_ship_hits_what_its_crew_aims_at() {
+    let mut models: Vec<_> = flights().into_keys().collect();
+    models.sort();
+    assert_eq!(models.len(), 22);
+    let mut bad = Vec::new();
+    for model in &models {
+        let spec = tl_systems::SystemsSpec::named(model).unwrap();
+        for (gun, point) in spec.hardpoints.iter().enumerate() {
+            let Some(stats) = tl_systems::guns::stats(point) else { continue };
+            if point.mount == tl_systems::spec::Mount::PointDefence {
+                continue; // it only shoots missiles, by itself
+            }
+            let mut s = Sim::new(model, 5);
+            let who = |i: usize| EntityId(500 + i as u64);
+            s.people = spec.seats.iter().enumerate().map(|(i, seat)| (who(i), spec.rooms[seat.room].at, Some(&*seat.name.clone().leak()))).collect();
+            // Only this gun has anything in it, and whoever is free goes to it.
+            let mut user = None;
+            // A little off the middle of its arc, past its own hull.
+            let way = (DQuat::from_axis_angle(point.facing.any_orthonormal_vector(), point.arc * 0.5) * point.facing).normalize();
+            let target = s.raider("magpie", point.at + way * (stats.range * 0.4).min(600.0));
+            s.step();
+            s.combat.ask(TERN, who(0), Ask::Target(Some(target))).unwrap_or_else(|e| panic!("{model}: {e:?}"));
+            let mut hit = false;
+            for _ in 0..30 * 12 {
+                let Some((gap, _)) = s.gap(target) else { break };
+                s.combat.systems_mut(target).unwrap().parts.iter_mut().for_each(|p| p.health = 0.0);
+                let sys = s.combat.systems_mut(TERN).unwrap();
+                sys.guns.iter_mut().enumerate().filter(|(i, _)| *i != gun).for_each(|(_, g)| g.locked = true);
+                if point.mount == tl_systems::spec::Mount::Remote && user.is_none() {
+                    user = (0..spec.seats.len()).map(who).find(|w| s.combat.ask(TERN, *w, Ask::Order(Order::Turret(Some(gun)))).is_ok());
+                }
+                let sys = s.combat.systems(TERN).unwrap().0;
+                if let Some(p) = (0..spec.seats.len()).map(who).find(|p| tl_systems::guns::may_use(sys, &spec, *p, gun).is_ok()) {
+                    let aim = s.ship.pose.rot.inverse() * gap - tl_systems::guns::eye(sys, &spec, p);
+                    let trigger = if stats.kind == Damage::Stunner { 2 } else { 1 };
+                    s.combat.control(TERN, p, &PilotInput { aim, trigger, ..Default::default() });
+                }
+                s.told.clear();
+                s.step();
+                hit |= s.told.iter().any(|(_, t)| matches!(t, Tell::Hit { ship, .. } if *ship == target));
+                if hit {
+                    break;
+                }
+            }
+            if !hit {
+                let sys = s.combat.systems(TERN).unwrap().0;
+                let hands = sys.people.iter().filter(|p| tl_systems::guns::may_use(sys, &spec, p.id, gun).is_ok()).count();
+                bad.push(format!("{model} {} {:?} {:?}: {hands} at it, {} rounds", point.name, point.mount, stats.kind, sys.guns[gun].rounds));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+#[test]
+fn torpedoes_are_fired_from_a_seat_and_loaded_by_hand() {
+    // The pilot of the small one fires and somebody walks over to load. The big one has a loader's seat.
+    for (model, name) in [("mastiff", "seat_pilot"), ("patience", "seat_loader")] {
+        let spec = tl_systems::SystemsSpec::named(model).unwrap();
+        let mut s = Sim::new(model, 3);
+        let seat = spec.seats.iter().find(|s| s.name == name).unwrap();
+        s.people = vec![(BOB, spec.rooms[seat.room].at, Some(name))];
+        let target = s.raider("drudge", DVec3::NEG_Z * 2_000.0);
+        s.step();
+        assert_eq!(s.combat.ask(TERN, BOB, Ask::Torpedo), Err(Refusal::Busy), "{model}: nothing is locked");
+        s.combat.ask(TERN, BOB, Ask::Target(Some(target))).unwrap();
+        let mut fired = false;
+        let mut hit = 0.0f32;
+        for _ in 0..30 * 60 {
+            let Some(wreck) = s.combat.systems_mut(target) else { break };
+            wreck.parts.iter_mut().for_each(|p| p.health = 0.0);
+            wreck.decoys = [0; 3];
+            fired |= s.combat.ask(TERN, BOB, Ask::Torpedo).is_ok();
+            s.step();
+            for (_, t) in s.told.drain(..) {
+                if let Tell::Hit { ship, damage, .. } = t {
+                    assert_eq!(ship, target);
+                    hit = hit.max(damage);
+                }
+            }
+            if hit > 0.0 {
+                break;
+            }
+        }
+        assert!(fired && hit > 1_000.0, "{model}: fired {fired}, hit {hit}");
+        s.sys().tubes.iter_mut().for_each(|t| t.loaded = false);
+        let (left, who) = (s.sys().tubes[0].spares, if name == "seat_loader" { BOB } else { ANN });
+        if who == BOB {
+            s.combat.ask(TERN, BOB, Ask::Order(Order::Start(Job::LoadTube(0)))).unwrap();
+        } else {
+            assert_eq!(s.combat.ask(TERN, BOB, Ask::Order(Order::Start(Job::LoadTube(0)))), Err(Refusal::Busy), "not from the pilot's seat");
+            s.people.push((ANN, spec.rooms[spec.tubes[0].room].at, None));
+            s.step();
+            s.combat.ask(TERN, ANN, Ask::FixHere).unwrap();
+        }
+        s.secs(if who == BOB { 12.5 } else { 20.5 });
+        assert!(s.sys().tubes[0].loaded && s.sys().tubes[0].spares == left - 1, "{model}");
+    }
+}
+
+/// Everything in space moves, and none of it may matter to a fight.
+#[test]
+fn missiles_and_guns_work_just_as_well_at_speed() {
+    for speed in [0.0, 9_000.0] {
+        let mut s = Sim::new("stoat", 3);
+        s.ship.vel.linear = DVec3::new(speed, 0.0, speed);
+        let target = s.raider("magpie", DVec3::NEG_Z * 1_200.0);
+        s.people = vec![(ANN, DVec3::ZERO, Some("seat_pilot"))];
+        s.step();
+        s.combat.ask(TERN, ANN, Ask::Target(Some(target))).unwrap();
+        let mut hit = false;
+        for _ in 0..30 * 20 {
+            let Some(wreck) = s.combat.systems_mut(target) else { break };
+            wreck.parts.iter_mut().for_each(|p| p.health = 0.0);
+            wreck.decoys = [0; 3];
+            let _ = s.combat.ask(TERN, ANN, Ask::Missile);
+            s.step();
+            hit |= s.told.drain(..).any(|(_, t)| matches!(t, Tell::Hit { kind: Damage::Blast, .. }));
+        }
+        assert!(hit, "at {speed} m/s");
+    }
+}
+
+#[test]
+fn a_raider_who_loses_her_nerve_runs_says_so_and_pays_a_little() {
+    let mut s = Sim::new("tern", 4);
+    let id = s.raider("scrap", DVec3::NEG_Z * 900.0);
+    s.step();
+    s.secs(2.0);
+    // Shots until she has had enough, as a good gunner would land them.
+    let full = s.combat.systems(id).unwrap().0.hull;
+    while s.combat.systems(id).unwrap().0.hull > full * 0.25 {
+        s.combat.harm(TERN, id, 25.0);
+        s.secs(1.0);
+    }
+    s.secs(150.0);
+    assert!(s.gap(id).is_none(), "gone for good");
+    let says = s.told.iter().filter(|(to, t)| *to == To::Seers(id) && matches!(t, Tell::Says { .. })).count();
+    assert!((2..=4).contains(&says), "{says} things said");
+    assert_eq!(s.told.iter().filter(|(_, t)| *t == Tell::Runs { ship: id }).count(), 1);
+    assert!(s.told.iter().any(|(to, t)| *to == To::Crew(TERN) && matches!(t, Tell::Away { share: 360, .. })));
+    let paid: Vec<_> = s.happened.iter().filter(|h| matches!(h, Happened::Away { bounty: 360, by, .. } if by == &[TERN])).collect();
+    assert_eq!(paid.len(), 1, "{:?}", s.happened);
+    assert!(!s.happened.iter().any(|h| matches!(h, Happened::Beaten { .. })), "never both");
+}
+
+#[test]
+fn raiders_spread_out_over_the_ships_there_are() {
+    let mut s = Sim::new("tern", 4);
+    let friend = EntityId(2);
+    assert!(s.combat.add(friend, "Another Tern", "tern", None));
+    let mut state = s.ship.clone();
+    state.pose.pos += DVec3::X * 300.0;
+    s.others.push((friend, state));
+    let gang: Vec<_> = (0..4).map(|i| s.raider("wren", DVec3::new(100.0 * i as f64, 0.0, -2_000.0))).collect();
+    s.secs(4.0);
+    let after = |t: EntityId, s: &Sim| gang.iter().filter(|g| s.combat.target_of(**g) == Some(t)).count();
+    assert_eq!((after(TERN, &s), after(friend, &s)), (2, 2));
+}
+
+#[test]
+fn the_gangs_grow_with_a_ship_that_wins_and_shrink_with_one_that_loses() {
+    let size = |form: i32| {
+        let mut total = 0.0;
+        for seed in 0..12 {
+            let mut s = Sim::new("tern", seed);
+            s.people.push((BOB, DVec3::new(0.0, 2.0, -17.0), Some("seat_copilot")));
+            s.step();
+            for _ in 0..form.abs() {
+                if form > 0 {
+                    let id = s.raider("scrap", DVec3::NEG_Z * 500.0);
+                    s.combat.harm(TERN, id, 1.0e6);
+                } else {
+                    s.combat.harm(EntityId(77), TERN, 1.0);
+                    s.sys().hull = 0.0;
+                    s.step();
+                    s.combat.renew(TERN);
+                }
+                s.step();
+            }
+            let lair = RaiderData::builtin().lairs[0].clone();
+            s.ship.pose = Pose { frame: FrameId::Body(lair.body), pos: lair.at + DVec3::X * 9_000.0, rot: DQuat::IDENTITY };
+            s.secs(3.0);
+            total += s.combat.npcs().map(|n| s.combat.systems(n.0).unwrap().1.hull).sum::<f64>();
+        }
+        total
+    };
+    let (low, even, high) = (size(-1), size(0), size(6));
+    assert!(low < even && even < high, "{low} {even} {high}");
+}
+
+impl Sim {
+    fn place(&self, off: DVec3) -> Pose {
+        Pose { pos: EMPTY + off, ..self.ship.pose }
+    }
+    fn gang(&mut self, tag: u64, kinds: &[&str], off: DVec3) -> Vec<(EntityId, String)> {
+        let at = self.place(off);
+        let next = &mut self.next;
+        self.combat.gang(&self.world, tag, kinds, &at, 200.0, &mut || { *next += 1; EntityId(*next) })
+    }
+    fn convoy(&mut self, tag: u64, model: &str, from: DVec3, to: DVec3, friendly: bool) -> Option<EntityId> {
+        let (from, to) = (self.place(from), self.place(to));
+        let next = &mut self.next;
+        self.combat.convoy(&self.world, tag, model, "Patient Margin", &from, &to, 80.0, friendly, &mut || { *next += 1; EntityId(*next) })
+    }
+}
+
+#[test]
+fn a_gang_for_a_job_waits_and_its_news_carries_the_tag() {
+    let mut s = Sim::new("tern", 4);
+    s.step();
+    // Further than any raider would wait for nobody.
+    let gang = s.gang(7, &["scrap", "wren"], DVec3::X * 60_000.0);
+    assert_eq!(gang.len(), 2);
+    assert_eq!(s.gang(7, &["scrap", "wren"], DVec3::X * 60_000.0), gang, "asking twice is asking once");
+    s.secs(90.0);
+    assert!(s.combat.running(7) && s.happened.is_empty());
+    s.ship.pose.pos = EMPTY + DVec3::X * 57_000.0;
+    s.secs(3.0);
+    for (id, _) in &gang {
+        s.combat.harm(TERN, *id, 1.0e6);
+    }
+    s.secs(1.0);
+    let beaten = s.happened.iter().filter(|h| matches!(h, Happened::Beaten { tag: Some(7), by, .. } if by == &[TERN])).count();
+    assert_eq!((beaten, s.combat.running(7)), (2, false));
+    // One left alone goes home, and says so without pay.
+    let one = s.gang(8, &["scrap"], DVec3::X * 60_000.0);
+    s.secs(3.0);
+    s.ship.pose.pos = EMPTY;
+    s.secs(60.0);
+    assert!(s.happened.iter().any(|h| matches!(h, Happened::Away { ship, bounty: 0, tag: Some(8), .. } if *ship == one[0].0)), "{:?}", s.happened);
+    s.gang(9, &["scrap"], DVec3::X * 60_000.0);
+    s.combat.stop(9);
+    assert!(!s.combat.running(9));
+}
+
+#[test]
+fn every_freighter_gets_where_she_is_going() {
+    for model in ["drudge", "slow_lorry", "conger", "meridian", "stray"] {
+        let mut s = Sim::new("tern", 4);
+        s.step();
+        let ship = s.convoy(1, model, DVec3::X * 3_000.0, DVec3::new(9_000.0, 500.0, 2_000.0), false).unwrap();
+        assert_eq!(s.convoy(1, model, DVec3::ZERO, DVec3::ZERO, false), Some(ship));
+        for _ in 0..400 {
+            s.secs(1.0);
+            if !s.happened.is_empty() {
+                break;
+            }
+        }
+        assert_eq!(s.happened, [Happened::Arrived { ship, tag: Some(1) }], "{model}");
+        s.secs(60.0);
+        let (_, p, v) = s.combat.convoy_pose(1).unwrap();
+        assert!(p.pos.distance(EMPTY + DVec3::new(9_000.0, 500.0, 2_000.0)) < 600.0 && v.linear.length() < 5.0, "{model} stays: {} at {}", p.pos - EMPTY, v.linear);
+        assert_eq!(s.happened.len(), 1);
+    }
+}
+
+#[test]
+fn raiders_go_for_a_freighter_and_she_mends_what_they_do() {
+    let mut s = Sim::new("tern", 4);
+    s.people.clear();
+    s.step();
+    s.ship.pose.pos += DVec3::X * 12_500.0;
+    let ship = s.convoy(1, "drudge", DVec3::ZERO, DVec3::Z * 50_000.0, true).unwrap();
+    let gang = s.gang(1, &["stoat", "magpie"], DVec3::NEG_Z * 2_000.0);
+    s.secs(4.0);
+    assert!(gang.iter().any(|(id, _)| s.combat.target_of(*id) == Some(ship)));
+    assert!(s.combat.target_of(ship).is_some_and(|t| gang.iter().any(|g| g.0 == t)), "she shoots back");
+    for _ in 0..600 {
+        s.secs(1.0);
+        if s.happened.iter().any(|h| matches!(h, Happened::Stopped { .. })) {
+            break;
+        }
+    }
+    assert!(s.happened.iter().any(|h| matches!(h, Happened::Stopped { tag: Some(1), by, .. } if gang.iter().any(|g| g.0 == by[0]))), "{:?}", s.happened);
+    assert!(!s.happened.iter().any(|h| matches!(h, Happened::ConvoyLost { .. })), "they stop at dead in space");
+    for (id, _) in gang {
+        s.combat.harm(TERN, id, 1.0e6);
+    }
+    s.secs(240.0);
+    let (sys, spec) = s.combat.systems(ship).unwrap();
+    assert_eq!(sys.status(spec), Status::Working, "her crew brace the hull and go on");
+}
+
+#[test]
+fn a_freighter_stopped_by_a_player_stays_stopped() {
+    let mut s = Sim::new("tern", 4);
+    s.step();
+    let ship = s.convoy(1, "drudge", DVec3::X * 600.0, DVec3::X * 50_000.0, false).unwrap();
+    s.secs(2.0);
+    assert_eq!(s.combat.target_of(ship), None, "she minds her own business");
+    s.combat.harm(TERN, ship, 60.0);
+    s.secs(2.0);
+    assert_eq!(s.combat.target_of(ship), Some(TERN), "until somebody shoots");
+    while s.combat.systems(ship).unwrap().0.hull > 0.0 {
+        s.combat.harm(TERN, ship, 60.0);
+        s.step();
+    }
+    s.secs(180.0);
+    let stopped = s.happened.iter().filter(|h| matches!(h, Happened::Stopped { tag: Some(1), by, .. } if by == &[TERN])).count();
+    assert_eq!(stopped, 1);
+    let (sys, spec) = s.combat.systems(ship).unwrap();
+    assert_eq!((sys.status(spec), s.combat.target_of(ship)), (Status::Disabled, None), "nobody mends and nobody shoots");
+    s.combat.harm(TERN, ship, 1.0e6);
+    s.step();
+    assert!(s.happened.iter().any(|h| matches!(h, Happened::ConvoyLost { tag: Some(1), .. })));
+    s.step();
+    assert!(!s.combat.running(1));
+
+    let friend = s.convoy(2, "drudge", DVec3::X * 600.0, DVec3::X * 50_000.0, true).unwrap();
+    s.combat.harm(TERN, friend, 60.0);
+    s.secs(3.0);
+    assert_ne!(s.combat.target_of(friend), Some(TERN), "a friendly one forgives an accident");
+}
+
+/// Every order there is, from everybody aboard every ship, sensible or not, in the middle of a fight.
+#[test]
+fn nothing_anybody_asks_for_breaks_a_fight() {
+    let mut models: Vec<_> = flights().into_keys().collect();
+    models.sort();
+    for (n, model) in models.iter().enumerate() {
+        let spec = tl_systems::SystemsSpec::named(model).unwrap();
+        let mut s = Sim::new(model, n as u64);
+        let mut dice = 0x9e37_79b9_7f4a_7c15u64 ^ (n as u64 + 1);
+        let mut roll = |most: usize| {
+            dice ^= dice << 13;
+            dice ^= dice >> 7;
+            dice ^= dice << 17;
+            (dice % most as u64) as usize
+        };
+        let who = |i: usize| EntityId(500 + i as u64);
+        let names: Vec<&'static str> = spec.seats.iter().map(|x| &*x.name.clone().leak()).collect();
+        s.people = names.iter().enumerate().map(|(i, name)| (who(i), spec.rooms[spec.seats[i].room].at, Some(*name))).collect();
+        s.raider("stoat", DVec3::NEG_Z * 1_500.0);
+        s.convoy(1, "drudge", DVec3::X * 900.0, DVec3::X * 20_000.0, n % 2 == 0);
+        for t in 0..30 * 40 {
+            let i = roll(names.len() + 1); // one of them is not aboard
+            let big = [0, 1, 2, 3, 7, 99, usize::MAX][roll(7)];
+            let kind = PartKind::ALL[roll(PartKind::ALL.len())];
+            let ask = match roll(18) {
+                0 => Ask::Order(Order::Sit(big)),
+                1 => Ask::Order(Order::Stand),
+                2 | 3 => Ask::Order(Order::Turret(Some(big))),
+                4 => Ask::Order(Order::Turret(None)),
+                5 => Ask::Order(Order::Start(Job::LoadTube(big))),
+                6 => Ask::Order(Order::Start(Job::SwapFuse(kind))),
+                7 => Ask::Order(Order::Start(Job::PatchPart(kind))),
+                8 => Ask::Order(Order::Start([Job::Extinguish, Job::SealBreach, Job::BraceHull, Job::RaiseShields, Job::StopReactor][roll(5)])),
+                9 => Ask::Order(Order::Stop),
+                10 => Ask::Order(Order::Preset([Preset::Fight, Preset::Run, Preset::Work, Preset::Hide][roll(4)])),
+                11 => Ask::Target(Some([TERN, EntityId(101), EntityId(u64::MAX)][roll(3)])),
+                12 => Ask::Target(s.combat.npcs().map(|n| n.0).nth(roll(2))),
+                13 => Ask::Missile,
+                14 => Ask::Torpedo,
+                15 => Ask::Decoy([Decoy::Flare, Decoy::Chaff, Decoy::Blinder][roll(3)]),
+                16 => Ask::Tow,
+                _ => Ask::FixHere,
+            };
+            let _ = s.combat.ask(TERN, who(i), ask);
+            let odd = [1.0, 0.0, -1.0, f64::NAN, f64::INFINITY, 1.0e300][roll(6)];
+            let aim = DVec3::new([0.1, odd][roll(2)], -0.2, [-1.0, odd][roll(2)]);
+            s.combat.control(TERN, who(i), &PilotInput { aim, trigger: roll(256) as u8, seen: roll(256) as u8, ..Default::default() });
+            if t % 90 == 0 {
+                let seat = roll(names.len());
+                s.people[seat].2 = [None, Some(names[roll(names.len())])][roll(2)];
+            }
+            if t % 200 == 0 {
+                s.combat.harm(EntityId(101), TERN, 150.0);
+            }
+            s.step();
+            for (_, t) in s.told.drain(..) {
+                assert!(decode::<Tell>(&encode(&t)).is_some(), "{model}: {t:?}");
+            }
+        }
+        let (sys, spec) = s.combat.systems(TERN).unwrap();
+        assert!(sys.hull.is_finite() && sys.hull <= spec.hull && sys.guns.iter().all(|g| g.aim.is_finite() && g.heat.is_finite()), "{model}");
+        assert!(s.ship.pose.pos.is_finite());
+        for (a, p) in sys.people.iter().enumerate() {
+            assert!(sys.people.iter().skip(a + 1).all(|q| q.id != p.id && (q.turret().is_none() || q.turret() != p.turret())), "{model}: two at one turret");
         }
     }
 }

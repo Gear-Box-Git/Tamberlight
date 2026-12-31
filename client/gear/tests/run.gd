@@ -13,7 +13,8 @@ func _initialize() -> void:
 		var said: Array = []
 		var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "-s", "res://gear/tests/" + file], said, true)
 		print("%s\n%s" % [file, "".join(said).strip_edges()])
-		if code != 0:
+		# A broken script stops a test early, and Godot still ends well.
+		if code != 0 or "SCRIPT ERROR" in "".join(said):
 			failed += 1
 			printerr("FAIL %s ended with %d" % [file, code])
 	print("gear: %d tests, %d failed" % [ran, failed])

@@ -1,0 +1,26 @@
+// Who might have done it, and what gives them away. The server picks one of the suspects each time the job
+// is taken. Clue 1 tells the first trait of whoever did it, clue 2 the second, and so on. All the clues
+// together must fit only one person, and every single trait must fit at least two.
+{
+    "investigation_the_missing_lamps": (
+        near: Vantry,
+        clues: ["Boot prints in the dust", "The seal was cut with", "On the empty box"],
+        suspects: [
+            (name: "Orla Fenn", at: (28.0, 0.0, -6.0), traits: ["small boots", "the left hand", "lamp oil"]),
+            (name: "Teodor Vance", at: (28.0, 0.0, 6.2), traits: ["small boots", "the right hand", "flour"]),
+            (name: "Mina Achebe", at: (12.0, 0.0, 24.5), traits: ["large boots", "the left hand", "flour"]),
+            (name: "Jonas Quill", at: (-3.0, 0.0, -25.0), traits: ["large boots", "the right hand", "lamp oil"]),
+        ],
+    ),
+    "investigation_who_cut_the_cable": (
+        near: Vantry,
+        clues: ["A thread on the fence", "The cutter has a handle for", "Crumbs by the cable", "Someone heard"],
+        suspects: [
+            (name: "Rosa Lindqvist", at: (28.0, 0.0, -4.6), traits: ["grey wool", "the right hand", "ginger cake", "a cough"]),
+            (name: "Harun Oke", at: (28.0, 0.0, 6.2), traits: ["grey wool", "the left hand", "salt crackers", "a cough"]),
+            (name: "Petra Moss", at: (12.0, 0.0, 24.5), traits: ["blue cotton", "the right hand", "salt crackers", "a cough"]),
+            (name: "Silas Wren", at: (27.5, 0.0, -8.0), traits: ["blue cotton", "the left hand", "ginger cake", "whistling"]),
+            (name: "Ada Brandt", at: (-3.0, 0.0, -25.0), traits: ["blue cotton", "the left hand", "salt crackers", "whistling"]),
+        ],
+    ),
+}

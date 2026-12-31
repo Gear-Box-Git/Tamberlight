@@ -14,14 +14,16 @@ const BONES := {
 	"shoulder_r": "upperarm_r", "upper_arm_r": "upperarm_r", "forearm_r": "lowerarm_r", "hand_r": "hand_r", "thigh_r": "thigh_r", "shin_r": "calf_r", "foot_r": "foot_r",
 	"shoulder_l": "upperarm_l", "upper_arm_l": "upperarm_l", "forearm_l": "lowerarm_l", "hand_l": "hand_l", "thigh_l": "thigh_l", "shin_l": "calf_l", "foot_l": "foot_l",
 }
+## Parts of the shared suit that a piece takes the place of. For PersonRig.set_covered.
+const COVERS := {"helmet": ["helmet", "visor"], "boots": ["boots"]}
 ## The next joint along, which gives a limb its direction. The rest stay upright.
 const NEXT := {"upper_arm": "forearm", "forearm": "hand", "hand": "", "thigh": "shin", "shin": "foot"}
 
 
 ## `bones` names the skeleton's bone for each part: hips, spine, chest, head, and shoulder_r, shoulder_l (both the
 ## upper arm bone), upper_arm_r and so on. The skeleton must face -Z at rest. `body` is the person's name in body_fit.gd, or empty for any
-## other skeleton, which gets the pieces at the size they were made. Returns the attachments; free them to take the piece off.
-static func wear(skeleton: Skeleton3D, bones: Dictionary, maker: String, weight: String, slot: String, paint: Array[Color] = [], wear_amount := 0.2, dirt := 0.05, body := "") -> Array[Node3D]:
+## other skeleton, which gets the pieces at the size they were made. `number` is painted on, unless it is below 0. Returns the attachments; free them to take the piece off.
+static func wear(skeleton: Skeleton3D, bones: Dictionary, maker: String, weight: String, slot: String, paint: Array[Color] = [], wear_amount := 0.2, dirt := 0.05, body := "", number := -1) -> Array[Node3D]:
 	var out: Array[Node3D] = []
 	var piece := (load(FILE % [maker, weight, slot]) as PackedScene).instantiate() as Node3D
 	GearLook.dress(piece, paint, wear_amount, dirt)
@@ -33,6 +35,7 @@ static func wear(skeleton: Skeleton3D, bones: Dictionary, maker: String, weight:
 		if bone < 0:
 			push_error("gear: the skeleton has no bone '%s' for %s" % [bones[part], part])
 			continue
+		GearLook.number(node, slot, number, maker, weight)
 		var hold := BoneAttachment3D.new()
 		hold.name = "%s_%s" % [slot, part]
 		skeleton.add_child(hold)

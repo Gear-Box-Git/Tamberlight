@@ -110,7 +110,17 @@ func _gun() -> void:
 	await wait(0.8)
 	check(fight.get("aimed") > 0.95 and fight.get("hands")["aimed"] > 0.9, "it aims")
 	await picture("aim")
+	# The first pistol takes no scope, so this one is lent the power of one.
+	var rig: Node3D = boot.get("entities").people[game.call("local_state")["id"]]
+	check(fight.get("scoped") == 0.0 and rig.visible, "iron sights are looked over")
+	fight.call("spec")["zoom"] = 6.0
+	await wait(0.2)
+	check(fight.get("scoped") == 1.0 and not rig.visible and fight.get("hud").get("_scope").visible, "a scope is looked through")
+	await picture("scope")
+	fight.call("spec")["zoom"] = 1.0
 	click(MOUSE_BUTTON_RIGHT, false)
+	await wait(0.4)
+	check(fight.get("scoped") == 0.0 and rig.visible and not fight.get("hud").get("_scope").visible, "and lowering it brings the hands back")
 	await tap(KEY_R)
 	await until(func() -> bool: return seen.has("ReloadDone"), 6.0)
 	check(seen.has("ReloadDone"), "it reloads: %s" % seen)
@@ -131,18 +141,53 @@ func _gear() -> void:
 	await wait(0.6)
 	check(fight.get("kit")["thrown"].any(func(t: Array) -> bool: return t[0] == "dray_smoke"), "it sells smoke for money: %s to %s" % [credits, boot.get("ui").state.money])
 	boot.get("ui").close_all()
-	await go_to("term_wardrobe")
-	await tap(KEY_F)
-	await until(func() -> bool: return boot.get("ui").screen_name == "shelf", 3.0)
-	for id: String in ["harrow_light_arms", "harrow_light_helmet"]:
-		press_row("buy:%s" % id)
-		await wait(0.4)
-	await picture("wardrobe")
-	check(fight.get("kit")["worn"].any(func(p: Dictionary) -> bool: return p["id"] == "dray_light_arms"), "a second pair of arm plates is put away, not worn")
-	press_row("take:0")
+	await open_counter("term_guns", "shelf")
+	press_row("buy:handle_cord")
+	await wait(0.4)
+	press_row("workbench")
+	await wait(0.4)
+	check(boot.get("ui").screen_name == "workbench", "the locker leads to the workbench")
+	press_row("slot:handle")
+	await wait(0.3)
+	press_row("fit:handle_cord")
 	await wait(0.6)
+	check(fight.get("kit")["guns"][0]["parts"] == ["handle_cord"], "a part goes on at the bench: %s" % [fight.get("kit")["guns"][0]["parts"]])
+	await picture("bench")
+	press_row("off")
+	await wait(0.6)
+	check(fight.get("kit")["guns"][0]["parts"].is_empty(), "and comes off")
 	boot.get("ui").close_all()
-	check(fight.get("kit")["worn"].any(func(p: Dictionary) -> bool: return p["id"] == "harrow_light_arms"), "and changed for the old ones when taken: %s" % [fight.get("kit")["worn"].map(func(p: Dictionary) -> String: return p["id"])])
+
+	# The wardrobe: a piece bought goes straight on, the old one is kept, and it all comes off again.
+	await open_counter("term_wardrobe", "suit_locker")
+	var worn := func() -> Array: return fight.get("kit")["worn"].map(func(p: Dictionary) -> String: return p["id"])
+	press_row("slot:arms")
+	await wait(0.3)
+	press_row("buy:harrow_light_arms")
+	await wait(0.6)
+	check("harrow_light_arms" in worn.call() and not "dray_light_arms" in worn.call(), "bought arms go straight on: %s" % [worn.call()])
+	check(boot.get("ui").state.shelf["stored"].any(func(i: Dictionary) -> bool: return i["id"] == "dray_light_arms"), "and the old ones are put away")
+	press_row("off")
+	await wait(0.6)
+	check(not "harrow_light_arms" in worn.call(), "arms come off")
+	press_row("take:%d" % _stored("harrow_light_arms"))
+	await wait(0.6)
+	check("harrow_light_arms" in worn.call(), "and go on again from the locker")
+	press_row("paint:0:Teal")
+	await wait(0.6)
+	check(fight.get("kit")["paint"]["colours"][0] == [44, 112, 116], "it is painted: %s" % [fight.get("kit")["paint"]])
+	await picture("wardrobe")
+	boot.get("ui").close_all()
+	# What everyone else sees of it.
+	var people: Object = fight.get("people")
+	var me: Object = people.get("_all")[game.call("local_state")["id"]]
+	check(me.get("pieces").any(func(p: Array) -> bool: return p[0] == "harrow_light_arms"), "others are told what is worn: %s" % [me.get("pieces")])
+	check(me.get("paint")[0].is_equal_approx(Color8(44, 112, 116)), "and its colour")
+	check(me.get("worn").size() > 5, "and it is on the figure: %d nodes" % me.get("worn").size())
+	if me.get("gun_id") != "":
+		await tap(KEY_Q)
+		await wait(0.6)
+	check(me.get("sling") != null and me.get("sling").held().size() == 1, "the gun put away hangs at the hip")
 	await tap(KEY_V)
 	await wait(1.0)
 	await picture("armour")
@@ -333,6 +378,22 @@ func click(button: MouseButton, down: bool) -> void:
 	e.button_index = button
 	e.pressed = down
 	Input.parse_input_event(e)
+
+
+## Walks to a counter and presses use, which must bring up this screen.
+func open_counter(point: String, screen: String) -> void:
+	await go_to(point)
+	await tap(KEY_F)
+	await until(func() -> bool: return boot.get("ui").screen_name == screen, 3.0)
+	check(boot.get("ui").screen_name == screen, "%s opens the %s screen: %s" % [point, screen, boot.get("ui").screen_name])
+
+
+func _stored(id: String) -> int:
+	var all: Array = boot.get("ui").state.shelf["stored"]
+	for i in all.size():
+		if all[i]["id"] == id:
+			return i
+	return -1
 
 
 func press_row(id: String) -> void:

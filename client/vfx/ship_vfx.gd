@@ -71,6 +71,7 @@ var air := 0.0
 var entry := 0.0
 var dust_amount := 0.0
 var panel_heat := 0.0
+var _shown_heat := -1.0
 ## Size of the lift engines beside a Tern's. A small ship raises a small cloud.
 var reach := 1.0
 
@@ -338,6 +339,7 @@ func _default_thrusters() -> void:
 # --- building --------------------------------------------------------------
 
 func _clear() -> void:
+	_shown_heat = -1.0
 	for m in _panel_overlaid:
 		if is_instance_valid(m):
 			m.material_overlay = null
@@ -723,6 +725,9 @@ static func _level(up: Vector3) -> Basis:
 
 
 func _update_panels() -> void:
+	if is_equal_approx(panel_heat, _shown_heat):
+		return
+	_shown_heat = panel_heat
 	var on := panel_heat > 0.002
 	for m in _panel_mats:
 		m.set_shader_parameter("heat", panel_heat)

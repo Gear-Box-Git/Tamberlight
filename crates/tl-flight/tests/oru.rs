@@ -148,3 +148,15 @@ fn from_the_end_of_a_burn_to_the_pad_is_quick() {
         assert!(!f.stalled, "a stall warning on the way down");
     }
 }
+
+#[test]
+fn from_where_the_wick_lets_go_to_the_pad() {
+    let (world, spec) = (World::tamber(), ShipSpec::tern());
+    let pad = vantry(&world);
+    for (range, limit) in [(0.0, 400.0), (200_000.0, 700.0), (600_000.0, 1400.0)] {
+        let f = fly(&world, start(&pad, &spec, 0.6, range, 191_000.0, 0.0), &spec, 0, 3000.0);
+        let miss = f.ship.pose.pos.distance(pad.pos);
+        println!("{range}: {:.0} s, miss {miss:.1}, fuel {:.0}, {:.1} g, {:.0} K, hull {:.2}", f.seconds, f.ship.fuel, f.hardest, f.hottest, f.ship.hull);
+        assert!(f.seconds < limit && miss < 4.0 && f.ship.hull > 0.999);
+    }
+}

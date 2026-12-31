@@ -56,12 +56,14 @@ def trigger(k, y, z, mat="blued", size=1.0):
                     (y + 0.0030, z - 0.0225 * size), (y - 0.0015, z - 0.014 * size)], 3, closed=True), 0.0062, mat, 0.0010)
 
 
-def hammer(k, y, z, x=0.0, w=0.0085, size=1.0):
-    p = lambda a, b: (y + a * size, z + b * size)
+def hammer(k, y, z, x=0.0, w=0.0085, size=1.0, lean=0):
+    """`lean` is degrees back from upright, for a hammer that must stay below the line of sight."""
+    c, s = math.cos(math.radians(lean)), math.sin(math.radians(lean))
+    p = lambda a, b: (y + (a * c - b * s) * size, z + (b * c + a * s) * size)
     k.plate(smooth([p(-0.007, -0.010), p(0.007, -0.010), p(0.008, 0.006), p(0.011, 0.020), p(0.007, 0.024), p(0.000, 0.022), p(-0.010, 0.027),
                     p(-0.017, 0.026), p(-0.009, 0.016), p(-0.007, 0.004)], 4, closed=True), w, "blued", 0.0012, x=x)
     for i in range(3):
-        k.box((x, y + (-0.0145 + i * 0.003) * size, z + (0.0268 - i * 0.0003) * size), (w * 0.9, 0.0012, 0.0012), "blued", 0.0003, segments=1)
+        k.box((x, *p(-0.0145 + i * 0.003, 0.0268 - i * 0.0003)), (w * 0.9, 0.0012, 0.0012), "blued", 0.0003, segments=1)
 
 
 def lever_six():
@@ -70,7 +72,7 @@ def lever_six():
     tube = b - 0.0235            # magazine tube
     y0, y1, end = 0.062, 0.232, -0.272
     # Receiver: brass, humped over the bolt, stepping down to the barrel.
-    top = [(y0, 0.066), (y0 + 0.010, 0.0755), (y0 + 0.045, 0.0800), (y0 + 0.105, 0.0800), (y0 + 0.135, 0.0740), (y1, 0.0715)]
+    top = [(y0, 0.064), (y0 + 0.010, 0.0720), (y0 + 0.045, 0.0755), (y0 + 0.105, 0.0755), (y0 + 0.135, 0.0730), (y1, 0.0715)]
     shell = [(y1, 0.0120)] + smooth(top[::-1], 5) + [(y0, 0.0100), (y0 + 0.030, 0.0040), (y0 + 0.130, 0.0040)]
     port = k.cut_box((0.012, 0.150, 0.0680), (0.020, 0.046, 0.0135))
     k.plate(shell, 0.0320, "brass", 0.0024, segments=3, cuts=[port, k.cut_box((0, y0 - 0.002, 0.0685), (0.0100, 0.050, 0.030))])
@@ -89,8 +91,8 @@ def lever_six():
     with k.node("bolt", (0, 0.150, 0.068)):
         k.box((0.0040, 0.142, 0.0675), (0.0165, 0.080, 0.0115), "blued", 0.0014)
         k.box((0.0128, 0.160, 0.0690), (0.0016, 0.022, 0.0040), "steel", 0.0005)
-    with k.node("hammer", (0, y0 + 0.012, 0.062)):
-        hammer(k, y0 + 0.010, 0.0640, w=0.0086, size=0.95)
+    with k.node("hammer", (0, y0 + 0.012, 0.050)):
+        hammer(k, y0 + 0.010, 0.0520, w=0.0086, size=0.72, lean=55)
     with k.node("trigger", (0, 0.098, 0.006)):
         trigger(k, 0.098, 0.006)
     # Lever: one flat bar, guard and hand loop together, leather round the loop.
@@ -128,19 +130,19 @@ def lever_six():
     with k.node("std_muzzle", (0, 0.684, b)):
         k.lathe([(0.682, 0), (0.682, 0.0112), (0.6835, 0.0118), (0.6875, 0.0118), (0.6885, 0.0100), (0.6885, 0.0056), (0.676, 0.0056), (0.676, 0)], "brass", (0, 0, b), sides=28)
     with k.node("std_sight", (0, 0.27, b + 0.010)):
-        k.plate([(0.300, b + 0.008), (0.338, b + 0.008), (0.338, b + 0.0105), (0.306, b + 0.0170), (0.300, b + 0.0170)], 0.0120, "blued", 0.0006,
-                cuts=[k.cut_box((0, 0.300, b + 0.0180), (0.0024, 0.020, 0.0056))])
+        k.plate([(0.300, b + 0.008), (0.338, b + 0.008), (0.338, b + 0.0105), (0.310, b + 0.0170), (0.304, b + 0.0265), (0.300, b + 0.0265)], 0.0120, "blued", 0.0006,
+                cuts=[k.cut_box((0, 0.300, b + 0.0275), (0.0030, 0.030, 0.0060))])
         k.box((0, 0.668, b + 0.0100), (0.0070, 0.020, 0.0040), "blued", 0.0008)
-        k.plate(smooth([(0.660, b + 0.010), (0.676, b + 0.010), (0.674, b + 0.0170), (0.666, b + 0.0175)], 3, closed=True), 0.0018, "blued", 0.0004)
-        k.lathe([(0.6645, 0), (0.6645, 0.0015), (0.669, 0.0015), (0.669, 0)], "brass", (0, 0, b + 0.0172), sides=12)
-    k.empty("mount_sight", (0, 0.120, 0.080))
+        k.plate(smooth([(0.660, b + 0.010), (0.676, b + 0.010), (0.673, b + 0.0255), (0.667, b + 0.0260)], 3, closed=True), 0.0018, "blued", 0.0004)
+        k.lathe([(0.6645, 0), (0.6645, 0.0015), (0.669, 0.0015), (0.669, 0)], "brass", (0, 0, b + 0.0257), sides=12)
+    k.empty("mount_sight", (0, 0.120, 0.0755))
     k.empty("mount_muzzle", (0, 0.684, b))
     k.empty("mount_barrel", (0, y1, b))
     k.empty("muzzle", (0, 0.6885, b))
     k.empty("eject", (0.016, 0.150, 0.070))
     k.empty("hand_right", (0, 0, 0))
     k.empty("hand_left", (0, 0.330, 0.020))
-    k.empty("eye", (0, -0.110, b + 0.0172))
+    k.empty("eye", (0, -0.110, b + 0.0257))  # over the receiver and the hammer
     return k.export("guns")
 
 
@@ -279,7 +281,7 @@ def twelve():
                 ring(k, tip - 0.0050, tip + 0.0040, 0.0086, r + 0.0008, "brass", (s * sx, 0, b))
     k.empty("eject", (0, face, b))
     k.empty("hand_right", (0, 0, 0))
-    k.empty("eye", (0, -0.150, b + 0.0135))
+    k.empty("eye", (0, -0.150, b + 0.0175))  # clear of the thumb lever
     return k.export("guns")
 
 

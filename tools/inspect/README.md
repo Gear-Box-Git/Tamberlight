@@ -1,6 +1,6 @@
 # Look at an asset from every side
 
-Two tools find what a flattering picture hides. Run both on anything you make or change, and look at the pictures yourself.
+These tools find what a flattering picture hides. Run them on anything you make or change, and look at the pictures yourself.
 
 ## 1. Pictures: `look_round.gd`
 Uses the game's own renderer, light and look. Needs the built client (`tools/build/build.py`) and, without a screen, `xvfb-run` and `mesa-vulkan-drivers`.
@@ -13,17 +13,34 @@ python3 tools/inspect/sheet.py /tmp/look            # nine to a sheet, with name
 
 | Subject | Sets (all by default; choose with `sets=a,b`) |
 |---|---|
-| `ship:<name>` | `orbit` 32 sides, above and below. `walk` round it at eye height. `near` an arm's length from the skin. `under` crouched below. `moves` every moving part shut, half and open, from outside and in. `rooms` 4 ways from up to 6 places in each room, up and down. `states` dead, lamps, alarm, all open, half open, thrust, lift, hot, panels. `far` each detail level either side of its change |
+| `ship:<name>` | `orbit` 32 sides, above and below. `walk` round it at eye height. `near` an arm's length from the skin. `under` crouched below. `moves` every moving part shut, half and open, from outside and in. `motion` all of them together a quarter and three quarters of the way, and each turret aimed four ways. `rooms` 4 ways from up to 6 places in each room, up and down. `states` dead, lamps, alarm, all open, half open, thrust, lift, hot, panels. `far` each detail level either side of its change |
 | `place:<name>` | `floors` 40 places a player can walk to, 4 ways each. `things` every kind of piece from where a player would stand, from two sides |
 | `kit:<file>` | Every piece of a file in `assets/places`, 4 sides, above and below |
-| `gun:<name>`, `model:<res path>`, `person:<body>`, `armour:<body>:<maker_weight>` | The same, and a face up close for people |
+| `gun:<name>[+part]` | `still` 4 sides, above, below. `motion` trigger held, shot (early and late), lever half over, magazine leaving and going in |
+| `person:<body>[:work, suit_dray or none]` | Moved by the game's own rig. `still` whole, face, hand, feet. `motion` look, walk, run, crouch, fall, swim, float, sit, carry and aim a rifle, and the joints up close. `damaged` hurt leg, hurt arm, down |
+| `armour:<body>:<maker_weight>` | `still` with the helmet up close. `motion` squat, reach, aim, run, sit, where plates run into each other |
+| `animal:<kind>`, `model:<res path>` | `still`, and `motion` every clip at 30% and 70% |
+| `base:<module>` or `base:living+store` | `levels` each level from four sides and above. `states` half-built, worn, broken, switched off, on a slope up and down. `inside` the room |
+| `module:<piece of a base>` | `still`, and `damaged` worn and broken, as the game shows it |
+
+`sets=levels` works on every subject: the same views at Low, Medium, High and Ultra. Choose the views with `only=`, or it picks six.
+
+**Damage:** only base modules show it (soot), and people limp or lie down. The game has no damaged look for ships, places, guns or armour,
+so there is nothing to photograph there yet.
+
+Ships and places stand in the real world, which is slow. Single models stand in plain daylight and take about two seconds a picture;
+`stage=world` puts them in the real world too, and `stage=studio`
+gives ships and places the plain daylight, for judging shapes quickly on a machine without a graphics card. Use `size=640x640` for people and guns.
 
 Other options: `only=<pattern>` for some views, `level=low..ultra`, `list=1` to list the views without taking them,
-`cam=x,y,z,tx,ty,tz,fov` with `pose=door_side:1` and `stage=space` for a picture of your own.
+`cam=x,y,z,tx,ty,tz,fov` with `pose=door_side:1` and `stage=space` for a picture of your own. Several go in one run, which is much faster:
+`"cam=open@door_side:1@7,-2,-13,3,-2,-15,80;shut@@7,-2,-13,3,-1,-15,80"` (name, pose, numbers).
 `views.json` holds every camera, so the same picture can be taken again after a fix.
 
 **Yellow names on a sheet** mean the machine saw something. The `.check.png` beside the picture shows it: magenta is the back
 of a surface, which the player sees through; green is a hole to the outside. Green through a window is fine.
+
+In a place, `warm=90` is how many frames its people get to find their stride before the picture.
 
 Without a graphics card a picture takes several seconds. Try `only=` first, and `size=960x540`.
 
@@ -37,6 +54,44 @@ place of each, in the file's own axes. `--place` stands every piece where the ga
 
 Read its lists as places to look, not as verdicts. Pieces inside a closed part, and glass, are often fine.
 
-## What neither can judge
+## 3. Put-together checks: `checks.py`
+```sh
+pip install numpy embreex
+python3 tools/inspect/checks.py ship:tern place:vantry      # prints what it finds
+python3 tools/inspect/checks.py all                         # every ship and place, stored in tools/inspect/found/
+python3 tools/inspect/checks.py all --only room             # one check again, the others keep their stored rows
+```
+| Check | What it lists |
+|---|---|
+| `loose` | Something that touches nothing (with the gap to what is next to it), and a row of books, jars or boxes with nothing under it |
+| `ends` | A pipe or cable whose cut end is in the air, or that runs into a sign. Bare ends of rails, rods, struts and short hoses have their own names, because many of those are meant |
+| `signs` | Writing that something covers, seen from up to nine places where a person fits, with the share hidden and what hides it |
+| `room` | A drawer or cupboard that hits something before it is open, or leaves no space to stand. A door, control, seat or bed that a person cannot stand at, sit in or see |
+
+The person is the game's own body, 0.60 m wide and 1.80 m tall, on a floor. Drawers come out 35 cm. Moving parts are measured shut.
+In a place only the parts near its arrival points, doors, controls and residents are looked at. The same fault on every copy of a piece
+is one row, with `times`. It takes a few seconds to a minute for each ship or place, and up to 3 GB of memory for Vantry.
+
+How far to trust it, from about 100 finds looked at one by one on 31 December 2026: `loose` 8 or 9 in 10 real (gaps of 1 to 4 cm count,
+and show from the side); `ends` 3 in 4 for "pipe ends in the air", and only about half of the rail, strut and short hose rows;
+`signs` 9 in 10; `room` 8 in 10 for drawers and cupboards, but "out of sight" and "nowhere to stand" for controls and small cockpits are only hints.
+Look before you fix.
+
+What it does not see: drawers and cupboards at a slant or without a handle, square ducts, letters painted into a texture, and doors that swing through things.
+`python3 -m unittest discover -s tools/inspect` tests all four checks on small made-up shapes in under a second.
+
+## 4. The one list of every asset: `assets.py`
+`assets/` holds one small file for each ship, place, piece kit and group, with a row for every room, part, piece, gun, suit part, person and animal.
+The machine fills in triangles and the counts from section 3. People fill in the rest, through the script:
+```sh
+python3 tools/inspect/assets.py look ship_tern galley --picture /mnt/project-files/checks/tern-inside/galley.jpg --open "cushions are plain blocks"
+python3 tools/inspect/assets.py look ship_tern galley --picture <new picture> --fixed "cushions are plain blocks"
+python3 tools/inspect/assets.py status --open
+python3 tools/inspect/assets.py update        # after models change, or after checks.py all
+```
+**An asset only counts as looked at when a picture is named.** `assets.py check` fails otherwise. Edit only the files of your own ships and places and nobody clashes.
+If a merge does clash on the machine's counts, take either side and run `update`: it keeps what people wrote.
+
+## What none of this can judge
 Whether a thing looks real, or whether it makes sense where it stands. Look at the pictures hard: plain boxes standing for parts,
 handles with no mounts, pipes that end in the air, bars standing for text, drawers nobody could open.

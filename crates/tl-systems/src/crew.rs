@@ -303,15 +303,17 @@ pub fn order(s: &mut Systems, spec: &SystemsSpec, who: EntityId, order: Order) -
             s.trim = by.clamp(-most, most);
         }
         Order::Start(job) => {
-            // An engineer reaches the fuse shelf from the seat. Everybody else has to get up.
-            if s.people[i].seat.is_some() && role != Some(Role::Engineer) {
+            // An engineer reaches the fuse shelf from the seat, and a loader works the tubes from
+            // theirs, with the hoist. Everybody else has to get up.
+            let hoist = role == Some(Role::Loader) && matches!(job, Job::LoadTube(_));
+            if s.people[i].seat.is_some() && role != Some(Role::Engineer) && !hoist {
                 return Err(No::SittingDown);
             }
             if job.room(spec).is_some_and(|r| r != room) {
                 return Err(No::WrongRoom);
             }
             job.possible(s, spec, room)?;
-            let slow = if job == Job::BraceHull && s.hull <= 0.0 { 4.0 } else { 1.0 };
+            let slow = if hoist { 0.6 } else if job == Job::BraceHull && s.hull <= 0.0 { 4.0 } else { 1.0 };
             s.people[i].task = Some((job, job.seconds() * slow));
         }
         Order::Stop => s.people[i].task = None,

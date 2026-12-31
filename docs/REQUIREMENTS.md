@@ -123,8 +123,8 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [x] **SYS-003** Four grades, and the maker is the type. _Accept:_ Ostrell tough, Halloran fast and hot, Reefwright quiet, Harrow heavy and lasting, shown in data and tests. (step 6; S06) _Test:_ `sys_003_the_maker_is_the_type` in `crates/tl-systems/tests/rules.rs`.
 - [ ] **SYS-004** Shell, beam and stunner guns in five shapes: cannon, rotary, scatter, rail, cutter. _Accept:_ Ammo or heat is visible on the gun model. (step 2; S07)
 - [x] **SYS-005** Gun sizes 1-8; swivel costs one size, turret two. _Accept:_ Fitting validation tests cover every size. (step 2; S08) _Test:_ `sys_005_swivels_cost_one_size_and_turrets_two` in `crates/tl-systems/tests/rules.rs`.
-- [ ] **SYS-006** Heat, radar and shape locks, sizes 1-9; torpedoes slow, shootable, crew loaded. _Accept:_ Each lock has a working counter; torpedoes can be shot down. (step 2; S09) _So far:_ locks, launches and decoys are in the running game, switched off, `missiles_need_a_lock_and_decoys_fool_them` in `crates/tl-combat/tests/fights.rs`. Torpedoes are not aboard any ship players have.
-- [ ] **SYS-007** Crewed, remote and point-defence turrets; crewed ones silent until occupied. _Accept:_ NPC ships obey the same rule: disabled gunner silences the gun. (step 2; S10; #crew) _So far:_ the Tern's turret is silent until somebody sits at it, for raiders too, `sys_007_a_crewed_turret_is_silent_until_somebody_sits_there` in `crates/tl-combat/tests/fights.rs`. Switched off; no remote or point-defence turret has been tried in the game.
+- [ ] **SYS-006** Heat, radar and shape locks, sizes 1-9; torpedoes slow, shootable, crew loaded. _Accept:_ Each lock has a working counter; torpedoes can be shot down. (step 2; S09) _So far:_ locks, launches and decoys are in the running game, switched off, `missiles_need_a_lock_and_decoys_fool_them` in `crates/tl-combat/tests/fights.rs`. Torpedoes fly, lock and are loaded by hand, `torpedoes_are_fired_from_a_seat_and_loaded_by_hand`. Shooting one down has no test in a whole fight yet.
+- [ ] **SYS-007** Crewed, remote and point-defence turrets; crewed ones silent until occupied. _Accept:_ NPC ships obey the same rule: disabled gunner silences the gun. (step 2; S10; #crew) _So far:_ the Tern's turret is silent until somebody sits at it, for raiders too, `sys_007_a_crewed_turret_is_silent_until_somebody_sits_there` in `crates/tl-combat/tests/fights.rs`. Every gun on all 22 ships hits what its crew aims at, `every_gun_on_every_ship_hits_what_its_crew_aims_at`. Switched off; only the Tern's turret has been tried in the running game.
 - [x] **SYS-008** Shields in two sides on small ships, four on big; strength can be shifted. _Accept:_ Shift moves strength without creating any. (step 2; S11) _Test:_ `sys_008_shifting_shields_makes_nothing` in `crates/tl-systems/tests/rules.rs`.
 - [ ] **SYS-009** Armour is real plates that can be lost and salvaged. _Accept:_ Lost plate shows bare metal, adds one-sided drag in air, and exists as an item. (step 2; S12; brief ship systems)
 - [ ] **SYS-010** Power in blocks (24 on Tern), saved set-ups fight, run, work, hide. _Accept:_ One key moves a block; used blocks produce heat. (step 2; S13; #systems) _So far:_ the systems screen has the four set-ups and moves single blocks, switched off, `client/ui/tests/test_combat.gd`.
@@ -141,7 +141,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **SYS-021** Engineer role: power, fuses, fires, fuel pumping, range. _Accept:_ Crewed engineer measurably extends survival and range. (step 2; #crew)
 - [ ] **SYS-022** Scanner role: earlier targets, jamming, weak spots, wind and ground reading. _Accept:_ Detection range and jam success rise when seat is filled. (step 2; #crew)
 - [ ] **SYS-023** Loader and medic roles: torpedo reload, strapping, treatment, boarder defence. _Accept:_ Each action works from the hold or sick bay. (step 3; #crew)
-- [ ] **SYS-024** NPC ships follow the same solo and crew rules. _Accept:_ Hitting an NPC engineer room stops its repairs. (step 2; #crew; brief crew) _So far:_ raiders fly, shoot and mend with the same rules, parts and crew posts as players.
+- [ ] **SYS-024** NPC ships follow the same solo and crew rules. _Accept:_ Hitting an NPC engineer room stops its repairs. (step 2; #crew; brief crew) _So far:_ raiders fly, shoot and mend with the same rules, parts and crew posts as players. So do freighters, `raiders_go_for_a_freighter_and_she_mends_what_they_do`.
 - [ ] **SYS-025** Carrier can be flown alone, slowly, turrets silent, lands only on wide ground. _Accept:_ Solo carrier landing passes on a wide site and is refused on narrow ones. (step 6; #crew)
 
 ## CHR: Characters, health and armour
@@ -162,7 +162,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **CHR-014** Nine clothing kinds with local shop styles. _Accept:_ Eyewear, footwear, gloves, headgear, legwear, outerwear, shirts, belts, patches all sold. (step 5; C14)
 - [ ] **CHR-015** Maker colours plus free paint of two colours, trim, wear, number; crew schemes. _Accept:_ Saved scheme applies to all crew. (step 4; C15)
 - [x] **CHR-016** Five armour makers, three weights each, readable by outline. _Accept:_ Harrow, Ostrell, Reefwright, Calloway & Finch, Dray & Sons pass a silhouette test. (step 4; C16; #people) _Evidence:_ `python art/gear/check_armour.py outline`: all 15 sets matched to their maker from five angles they were not learned at, 64 pixels tall. No person has been asked yet.
-- [ ] **CHR-017** Suit locker screen as pictured. _Accept:_ Shows weight, protection, heat range and flying effect live. (step 4; #people; brief UI)
+- [x] **CHR-017** Suit locker screen as pictured. _Accept:_ Shows weight, protection, heat range and flying effect live. (step 4; #people; brief UI) _Evidence:_ `crates/tl-gear/tests/locker.rs`: `the_locker_lines_say_what_changes_and_whether_it_is_good`; `client/gear/tests/locker_screen_test.gd` for the screen; `client/fight/tests/play.gd` wears and removes a piece on a real server. Behind the `fight` preview.
 - [x] **CHR-018** **[STEP 1]** Walk, run, climb, swim and zero-g movement. _Accept:_ All pass the ANI checks at every speed and direction. (step 1; brief on foot) _Evidence:_ `crates/tl-foot/tests/mover.rs` for the movement; `crates/tl-foot/src/anim/tests.rs` for the animation, with the tests under ANI-001 and ANI-002 and `every_change_of_stance_is_smooth_whenever_it_happens`.
 
 ## GUN: Guns on foot
@@ -172,7 +172,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **GUN-003** Bullets, rail, beam and cutting heat. _Accept:_ Bullets weigh and kick more in low gravity; energy guns use batteries and heat. (step 4; G03)
 - [ ] **GUN-004** Eight part places on a rifle, plus handle and finish. _Accept:_ Sight, muzzle, barrel, shroud, front grip, light, stock, magazine; size and maker limits enforced. (step 4; G04)
 - [x] **GUN-005** About 40 functional parts. _Accept:_ At least 40 parts, none colour-only. (step 4; G05; brief on foot) _Evidence:_ `crates/tl-gear/tests/data.rs`: `every_part_gains_and_costs` over 44 parts; each has a model (`tests/models.rs`: `every_part_has_a_model`).
-- [ ] **GUN-006** Every part has a gain and a cost, shown before buying. _Accept:_ Data test fails any part without both; seven bars shown. (step 4; G06; brief on foot; #guns)
+- [x] **GUN-006** Every part has a gain and a cost, shown before buying. _Accept:_ Data test fails any part without both; seven bars shown. (step 4; G06; brief on foot; #guns) _Evidence:_ `crates/tl-gear/tests/data.rs`: `every_part_gains_and_costs`; `client/gear/tests/locker_screen_test.gd` for the bars. Behind the `fight` preview.
 - [ ] **GUN-007** Per-gun fire modes with a moving lever, charge rail, held cutter. _Accept:_ Lever animates before mode changes. (step 4; G07)
 - [ ] **GUN-008** Magazines keep count, pack reload is longer, three round types. _Accept:_ Rounds are conserved through every reload and refill. (step 4; G08)
 - [ ] **GUN-009** One handling sum from weight, length, stock, grip. _Accept:_ Long guns swing slower in corridors. (step 4; G09)
@@ -183,7 +183,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **GUN-014** **[STEP 1]** One Dray & Sons multi-tool with beam, cutter, drill, med, patch, scan. _Accept:_ Tool exists at step 1 with beam, patch and scan working; other heads open with their jobs. (step 1; G14)
 - [ ] **GUN-015** Craft guns from maker plans; better ore, better barrel; maker's name on it. _Accept:_ Creator name persists through trade. (step 7; G15)
 - [ ] **GUN-016** Dust and ice slow guns; warning sound well before a jam; quick clear. _Accept:_ Warning always precedes first jam. (step 4; G16)
-- [ ] **GUN-017** Workbench screen and firing range before purchase. _Accept:_ Part change preview equals actual stats; range test needs no purchase. (step 4; #guns; brief UI)
+- [x] **GUN-017** Workbench screen and firing range before purchase. _Accept:_ Part change preview equals actual stats; range test needs no purchase. (step 4; #guns; brief UI) _Evidence:_ `crates/tl-gear/tests/locker.rs`: `the_workbench_preview_is_the_gun_you_get`; `crates/tl-gear/tests/range.rs`: `every_gun_can_be_tried_and_reloaded_for_nothing`; `client/gear/tests/range_test.gd`. Behind the `fight` preview.
 
 ## WLD: World
 
@@ -225,7 +225,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **JOB-012** Salvage. _Accept:_ Make safe, cut seams, haul; experts restore and fly a dead ship home. (step 3; #jobs)
 - [ ] **JOB-013** Repair. _Accept:_ Fault find, isolate, replace, test; patches up to keeping a warship alive in battle. (step 5; #jobs)
 - [ ] **JOB-014** Bounty hunting. _Accept:_ Alive pays more; later targets trap, swap ships or bribe. (step 2; #jobs; #order)
-- [ ] **JOB-015** Escort. _Accept:_ One fighter and one hauler up to leading a wing; chasing exposes the convoy. (step 2; #jobs; #order)
+- [ ] **JOB-015** Escort. _Accept:_ One fighter and one hauler up to leading a wing; chasing exposes the convoy. (step 2; #jobs; #order) _So far:_ `tl-combat` can run a freighter and a tagged gang for a job, `crates/tl-combat/src/hired.rs`. No job uses them yet.
 - [ ] **JOB-016** Piracy and boarding. _Accept:_ Disable, clamp, cut, take; crates up to whole ships. (step 4; #jobs)
 - [ ] **JOB-017** Hired soldier. _Accept:_ Guard a door up to leading twenty people. (step 4; #jobs)
 - [ ] **JOB-018** Passengers. _Accept:_ Smooth ride, food and time raise tips; up to a liner with a secret guest. (step 5; #jobs)

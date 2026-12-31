@@ -12,7 +12,7 @@ graphics settings through `Quality`.
 | `look_grade.gd` | The film grade, a colour table. |
 | `look_lens.gd`, `lens.gdshader` | Film grain and darker corners. The player's grain setting is used. |
 | `look_measure.gd` | F9 in the game: times each effect on this computer and adds a table to `look-cost.txt`. |
-| `lab/look_shots.gd` | Takes nine pictures framed like the artifact's. |
+| `lab/look_shots.gd` | Takes pictures framed like the artifact's. |
 | `../../tools/look/beside.py` | Puts pictures side by side and prints how their tones compare. |
 
 ## Levels

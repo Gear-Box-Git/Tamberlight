@@ -5,6 +5,7 @@ extends Node3D
 
 const SLIDE := 1.3  ## As in base.rs, with the time it takes.
 const SLIDE_S := 0.8
+const ROLL_S := 2.0
 ## The console is this far in from the front door.
 const CONSOLE := 1.7
 
@@ -29,7 +30,9 @@ func show_modules(modules: Array) -> void:
 	_points.clear()
 	for id: int in model.leaves:
 		var at: Transform3D = model.leaves[id].transform
-		_points.append({"name": "door_%d" % id, "kind": "door", "at": _a(at.origin), "radius": 1.8})
+		if _rolls(id):
+			at.origin.y -= BaseModel.SHUTTER
+		_points.append({"name": "door_%d" % id, "kind": "door", "at": _a(at.origin), "radius": 2.6 if _rolls(id) else 1.8})
 		_points.append({"name": "term_base", "kind": "terminal", "at": _a(at * Vector3(0, 0, CONSOLE)), "radius": 1.4})
 	for m: Dictionary in modules:
 		if m["kind"] == "workshop" and m["level"] > 0:
@@ -41,6 +44,11 @@ func show_modules(modules: Array) -> void:
 		if not model.leaves.has(id):
 			_open.erase(id)
 	_slide()
+
+
+## Whether a door is a roller shutter.
+func _rolls(id: int) -> bool:
+	return model.leaves[id].mesh == BaseModel.piece("shutter_leaf")
 
 
 static func _a(v: Vector3) -> Array:
@@ -67,7 +75,7 @@ func _process(dt: float) -> void:
 	for id: int in _open:
 		var d: Array = _open[id]
 		if d[0] != d[1]:
-			d[0] = move_toward(d[0], d[1], dt / SLIDE_S)
+			d[0] = move_toward(d[0], d[1], dt / (ROLL_S if model.leaves.has(id) and _rolls(id) else SLIDE_S))
 			moved = true
 	if moved:
 		_slide()
@@ -78,4 +86,8 @@ func _slide() -> void:
 		var leaf: Node3D = model.leaves[id]
 		if not leaf.has_meta("shut"):
 			leaf.set_meta("shut", leaf.transform)
-		leaf.transform = (leaf.get_meta("shut") as Transform3D) * Transform3D(Basis.IDENTITY, Vector3(SLIDE * _open.get(id, [0.0])[0], 0, 0))
+		var open: float = _open.get(id, [0.0])[0]
+		var move := Transform3D(Basis.IDENTITY, Vector3(SLIDE * open, 0, 0))
+		if _rolls(id):  # up on to its drum
+			move = Transform3D(Basis.from_scale(Vector3(1, 1.0 - 0.94 * open, 1)), Vector3.ZERO)
+		leaf.transform = (leaf.get_meta("shut") as Transform3D) * move

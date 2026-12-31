@@ -20,7 +20,7 @@ Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real
 | `set_crossing(place) -> int` | The same with the Wick drive (`docs/WICK_DRIVE.md`). A ship has one course at a time: a burn replaces a crossing and the other way round |
 | `mark_here(label) -> int` | Marks where you stand for your party. Answers like `request` |
 | `set_pilot(fields)`, `set_foot(fields)` | What the player is holding down. Send only what changed. The client picks which one to use |
-| `local_state() -> Dictionary` | Your own state now: `id`, `time`, `own_ship`, `pilot`, what the interface reads (listed in `client/ui/README.md`), and everything in `state_changed` |
+| `local_state() -> Dictionary` | Your own state now: `id`, `time`, `own_ship`, `pilot`, what the interface reads (listed in `client/ui/README.md`), and everything in `state_changed`. With a burn plotted, `burn` also has `fuel_after` (share of a tank left at the end) and `enough_to_land`. `ship.burn_ended` says how the last one went until the next is plotted: `arrived`, `no_fuel`, `broken`, `air`, `dropped`, `strayed`, or empty |
 | `follow(id, node)` | Moves your `Node3D` with that thing every frame |
 | `ship_order(ask) -> int` | Something about the guns or systems of the ship you are in: an `Ask` from `crates/tl-combat`, such as `{"type": "Repair"}`. Answers like `request` |
 | `turrets_of(ship) -> Dictionary` | Gun name to where it points in the ship's axes, for turrets that somebody works |
@@ -65,6 +65,10 @@ To try an unfinished feature, use test mode (below), or start the game with `-- 
 | `play_test(player_name, fresh)` | Opens the test world, or begins a new one |
 | `is_testing() -> bool`, `has_preview(name) -> bool` | About the world being played |
 | `test_places() -> Array`, `test_ships() -> Array` | What the menu lists |
+
+## Stuck players
+
+"Bring me back" in the menu, or `/back` or `/stuck` in chat, is the way out for someone on foot who fell off or got shut in: `Action::BringBack`, answered with `GameEvent::Back`. The rules and their limits are in `crates/tl-server/src/bring_back.rs`. It puts people on the marks (`spawns`) that a building's file has for people, so a new building needs at least one with room to walk; `crates/tl-server/tests/bring_back.rs` tries every one of them, and every place of the test menu.
 
 ## Shape of the dictionaries
 

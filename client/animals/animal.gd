@@ -17,6 +17,11 @@ const SWITCH := "tamberlight/animals/enabled"
 ## Acts that move the body. The rest hold still and play one clip.
 const MOVING: Array[String] = ["Go", "Stalk", "Snap"]
 
+## Seconds a blink takes.
+const BLINK := 0.22
+
+static var _skins: Dictionary[String, ShaderMaterial] = {}
+
 var kind := ""
 ## Metres along the body.
 var size := 1.0
@@ -38,6 +43,12 @@ var _blend := 0.2
 var _rate := 1.0
 var _act := ""
 var _state := {"act": "Stand", "act_for": 0.0, "speed": 0.0, "slip": 0.0, "climb": 0.0, "turn": 0.0}
+var _skin: MeshInstance3D
+var _lids := 0.0
+var _next_blink := 1.0
+var _next_glance := 1.0
+var _glance := Vector2.ZERO
+var _glance_to := Vector2.ZERO
 var _owed := 0.0
 var _skip := 0
 
@@ -83,8 +94,7 @@ func _load() -> void:
 	var player: AnimationPlayer = model.find_children("*", "AnimationPlayer", true, false)[0]
 	for clip: String in _clips:
 		player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR if _clips[clip]["loop"] else Animation.LOOP_NONE
-	if about.has("glow"):
-		_let_light_through(model)
+	_dress(model, about["look"])
 
 	for clip: String in _clips:
 		var c: Dictionary = _clips[clip]
@@ -132,14 +142,48 @@ func _source(clips: Array) -> AnimationRootNode:
 	return lean
 
 
-## Thin skin glows when the sun is behind it.
-func _let_light_through(model: Node3D) -> void:
-	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		for s in mesh.mesh.get_surface_count():
-			var paint := mesh.mesh.surface_get_material(s) as BaseMaterial3D
-			if paint:
-				paint.backlight_enabled = true
-				paint.backlight = Color(0.22, 0.15, 0.11)
+## Gives the model the skin shader, with the kind's own numbers from the "look" in its .json.
+func _dress(model: Node3D, look: Dictionary) -> void:
+	_skin = model.find_children("*", "MeshInstance3D", true, false)[0]
+	if not _skins.has(kind):
+		var from: BaseMaterial3D = _skin.mesh.surface_get_material(0)
+		var paint := ShaderMaterial.new()
+		paint.shader = preload("res://animals/skin.gdshader")
+		paint.set_shader_parameter("paint", from.albedo_texture)
+		paint.set_shader_parameter("relief", from.normal_texture)
+		paint.set_shader_parameter("rough_shade", from.ao_texture)
+		if from.emission_enabled:
+			paint.set_shader_parameter("glow", from.emission_texture)
+		paint.set_shader_parameter("grain", load("res://animals/grain/%s.png" % look["grain"]))
+		for key: String in look:
+			var v: Variant = look[key]
+			if key == "pupil":
+				v = Vector2(v[0], v[1])
+			elif v is String and key != "grain":
+				v = Color(v)
+			if key != "grain":
+				paint.set_shader_parameter(key, v)
+		_skins[kind] = paint
+	_skin.set_surface_override_material(0, _skins[kind])
+	_next_blink = randf_range(0.5, 5.0)
+
+
+## Eyes that look about and blink. The dead do neither; the resting keep them half shut.
+func _live(dt: float) -> void:
+	_next_blink -= dt
+	if _next_blink < -BLINK:
+		_next_blink = randf_range(1.5, 7.0)
+	_next_glance -= dt
+	if _next_glance < 0.0:
+		_next_glance = randf_range(0.4, 3.0)
+		_glance_to = Vector2(randf_range(-0.16, 0.16), randf_range(-0.06, 0.06))
+	var rest := 0.55 if _act == "Dead" else 0.45 if _act == "Rest" else 0.0
+	var blink := sin(PI * clampf(-_next_blink / BLINK, 0.0, 1.0)) if _act != "Dead" else 0.0
+	_lids = move_toward(_lids, rest, dt * 0.8)
+	if _act != "Dead":
+		_glance = _glance.move_toward(_glance_to, dt * 2.5)
+	_skin.set_instance_shader_parameter("shut", maxf(_lids, blink))
+	_skin.set_instance_shader_parameter("gaze", _glance)
 
 
 func _process(dt: float) -> void:
@@ -172,6 +216,7 @@ func advance(dt: float) -> void:
 	_tree.advance(dt)
 	_ease_in(dt)
 	_tell(dt)
+	_live(dt)
 
 
 func _pick(act: String) -> String:

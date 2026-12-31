@@ -25,7 +25,7 @@ use tl_core::ship::{PilotInput, ShipOwn};
 use tl_core::social::{Marked, SocialAsk, SocialNews};
 use tl_core::{EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_foot::PersonRig;
-use tl_jobs::marks::By;
+use tl_jobs::marks::{By, Look, Mark};
 use tl_net::voice::{loudness, Microphone, Voices};
 use tl_net::InputClock;
 use tl_sim::{first_hit, Own};
@@ -540,6 +540,14 @@ impl Game {
         self.view.is_on_ground(body)
     }
 
+    /// The door of a ship that is on a station's port, or "" if she is not docked.
+    #[func]
+    fn docked_door(&self, ship: i64) -> GString {
+        let id = EntityId(ship as u64);
+        let docked = self.ships.aboard(&self.view).into_iter().find(|s| s.id == id).and_then(|s| s.docked());
+        docked.unwrap_or("").into()
+    }
+
     /// Where `id` is drawn this frame.
     #[func]
     fn transform_of(&self, id: i64) -> Transform3D {
@@ -786,38 +794,70 @@ impl Game {
     }
 
     /// The next points of a job, nearest in turn: `marks` for drawing them, and a marker that leads
-    /// to the first.
+    /// to the first. The people of an investigation are always there, under markers with their names when
+    /// it is time to name one.
     fn show_marks(&self, me: EntityId, into: &mut serde_json::Value) {
         into["marks"] = json!([]);
-        let Some((marks, done, of)) = self.jobs.marks() else { return };
         let Some((eye, _)) = self.view.latest(me).and_then(|s| self.view.draw_pose(s.pose)) else { return };
         let mut shown = Vec::new();
-        for (i, m) in marks.iter().enumerate().take(3) {
-            let mut pose = m.pose();
-            // A gate faces the way through it: on from the last one, or towards the next.
-            let way = marks.get(i + 1).map(|n| n.pose().pos - pose.pos).or_else(|| Some(pose.pos - marks.get(i.checked_sub(1)?)?.pose().pos));
-            pose.rot = DQuat::from_rotation_arc(DVec3::Z, way.and_then(DVec3::try_normalize).unwrap_or(DVec3::Z));
-            let Some((at, rot)) = self.view.draw_pose(pose) else { return };
+        let mut markers = Vec::new();
+        let marker = |name: String, at: DVec3| {
+            // Far off, a point would be lost to rounding, so mark the way there instead.
             let to = at - eye;
-            if i == 0 {
-                // Far off, a point would be lost to rounding, so mark the way there instead.
-                let mark = eye + to.normalize_or(DVec3::NEG_Z) * to.length().min(10_000.0);
-                let marker = json!({ "name": format!("{} of {of}", done + 1), "tone": "good", "distance": to.length(), "position": { "Vector3": [mark.x, mark.y, mark.z] } });
-                if let Some(all) = into["markers"].as_array_mut() {
-                    all.insert(0, marker);
+            let mark = eye + to.normalize_or(DVec3::NEG_Z) * to.length().min(10_000.0);
+            json!({ "name": name, "tone": "good", "distance": to.length(), "position": { "Vector3": [mark.x, mark.y, mark.z] } })
+        };
+        let suspects = self.jobs.suspects();
+        for (i, (name, m)) in suspects.iter().flat_map(|s| &s.0).enumerate() {
+            let naming = suspects.as_ref().is_some_and(|s| s.1);
+            let Some((at, rot)) = self.view.draw_pose(m.aim()) else { return };
+            if naming {
+                markers.push(marker((*name).to_owned(), at));
+            }
+            if at.distance(eye) < MARKS_SEEN {
+                shown.push(self.mark(m, i, rot * DVec3::Z, naming, true));
+            }
+        }
+        if let Some((marks, done, of)) = self.jobs.marks() {
+            for (i, m) in marks.iter().enumerate().take(3) {
+                // A gate faces the way through it: on from the last one, or towards the next.
+                let way = marks.get(i + 1).map(|n| n.pose().pos - m.pose().pos).or_else(|| Some(m.pose().pos - marks.get(i.checked_sub(1)?)?.pose().pos));
+                let facing = Pose { rot: DQuat::from_rotation_arc(DVec3::Z, way.and_then(DVec3::try_normalize).unwrap_or(DVec3::Z)), ..m.pose() };
+                let (Some((_, rot)), Some((at, _))) = (self.view.draw_pose(facing), self.view.draw_pose(m.aim())) else { break };
+                if i == 0 {
+                    let n = done as usize;
+                    let name = suspects.as_ref().filter(|_| m.look == Some(Look::Person)).and_then(|s| s.0.get(n)).map(|s| s.0);
+                    markers.insert(0, marker(name.map_or_else(|| format!("{} of {of}", done + 1), str::to_owned), at));
                 }
+                // Nothing to see where only the landing counts.
+                if at.distance(eye) > MARKS_SEEN || m.by == By::Landed {
+                    break;
+                }
+                // Suspects are drawn above.
+                let body = suspects.is_none() || m.look != Some(Look::Person);
+                let mut it = self.mark(m, done as usize + i, rot * DVec3::Z, true, body);
+                it["next"] = json!(i == 0);
+                shown.push(it);
             }
-            if to.length() > MARKS_SEEN {
-                break;
-            }
-            let axis = rot * DVec3::Z;
-            let tool = if let By::Tool(t) = m.by { json!(t) } else { Value::Null };
-            shown.push(json!({
-                "position": { "Vector3": [at.x, at.y, at.z] }, "way": { "Vector3": [axis.x, axis.y, axis.z] }, "radius": m.radius,
-                "ship": m.by == By::Ship && m.seconds == 0.0, "tool": tool, "look": m.look.map(|l| format!("{l:?}")).unwrap_or_default(), "next": i == 0,
-            }));
+        }
+        if let Some(all) = into["markers"].as_array_mut() {
+            all.splice(0..0, markers);
         }
         into["marks"] = shown.into();
+    }
+
+    /// One point as `JobMarks` draws it. `who` tells people apart. Without `body` there is only the ring.
+    fn mark(&self, m: &Mark, who: usize, way: DVec3, ring: bool, body: bool) -> serde_json::Value {
+        let (at, rot) = self.view.draw_pose(m.pose()).unwrap_or_default();
+        let up = rot * DVec3::Y;
+        let (aim, _) = self.view.draw_pose(m.aim()).unwrap_or_default();
+        let tool = if let By::Tool(t) = m.by { json!(t) } else { Value::Null };
+        let look = m.look.filter(|_| body).map(|l| format!("{l:?}")).unwrap_or_default();
+        json!({
+            "position": { "Vector3": [at.x, at.y, at.z] }, "aim": { "Vector3": [aim.x, aim.y, aim.z] }, "way": { "Vector3": [way.x, way.y, way.z] }, "up": { "Vector3": [up.x, up.y, up.z] },
+            "radius": m.radius, "ship": m.by == By::Ship && m.seconds == 0.0, "hold": m.by == By::Ship && m.seconds > 0.0, "tool": tool,
+            "look": look, "over": if m.look == Some(Look::Person) { 2.1 } else { 0.0 }, "who": who, "ring": ring, "next": ring,
+        })
     }
 
     fn on_snapshot(&mut self, s: Snapshot, own: Option<Vec<u8>>, margin: i32) {
@@ -874,7 +914,8 @@ impl Game {
                             lift_engines: v.lift > 0.01,
                             ..Default::default()
                         };
-                        self.flying = Some(Pilot::new(id, *state, wick.map(|w| *w)));
+                        let model = self.ships.model(id).unwrap_or_default();
+                        self.flying = Some(Pilot::new(id, model, *state, wick.map(|w| *w)));
                         let levers = to_dict(&wire::to_script(&self.pilot));
                         self.signals().took_levers().emit(&levers);
                     }

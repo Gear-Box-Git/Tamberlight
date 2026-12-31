@@ -159,6 +159,21 @@ fn all_land_from_space_on_autopilot() {
     });
 }
 
+// Where a long burn or a crossing ends, right above the town.
+#[test]
+fn coming_straight_down_leaves_fuel_to_go_home() {
+    each(|file, spec| {
+        let mut s = above(spec, 94_000.0, 0.0, 0.0);
+        s.landing = Some(pad_ahead(0.0));
+        s.cargo.mass = spec.cargo_capacity * 0.5;
+        let took = until_down(&mut s, spec, oru, 1_500.0, auto());
+        let used = 1.0 - s.fuel / spec.fuel_capacity;
+        println!("{file}: {took:.0} s, missed {:.2} m, hull {:.2}, used {:.0}%", miss(&s, spec), s.hull, used * 100.0);
+        assert!(s.on_ground() && s.hull > 0.999 && miss(&s, spec) < 4.0, "{file}: hull {}", s.hull);
+        assert!(used < auto::LANDING_FUEL, "{file} used {used}");
+    });
+}
+
 // FLT-004: in from orbit at speed, through gusts, on the guide line.
 #[test]
 fn all_re_enter_fast_in_gusty_wind() {

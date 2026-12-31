@@ -15,7 +15,7 @@ SHIPS = os.path.join(HERE, "..", "..", "..", "client", "assets", "ships")
 
 
 # Doors with a fault that is still to be mended. Take a ship off when it is.
-FAULTY_DOORS = {"commons", "conger", "stoat", "stoat_crew", "wren"}
+FAULTY_DOORS = {"conger", "stoat", "stoat_crew", "wren"}
 
 
 class EveryShip(unittest.TestCase):
@@ -35,6 +35,7 @@ class EveryShip(unittest.TestCase):
                 if name != "tern" and not any(s["kind"] == "hull" for s in json.load(j)["solids"]):
                     return                              # not given its solid shapes yet
             self.assertEqual(solids.bare(f), [], "run python art/ships/solids.py for this ship")
+            self.assertEqual(solids.leaks(f), [], "someone can climb out of these rooms with every door shut")
         self.each(look)
 
     def test_outer_doors_shut_flush_and_open_to_level_steps(self):

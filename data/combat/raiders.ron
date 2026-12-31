@@ -1,14 +1,16 @@
 // Raiders, only with `--preview combat`. Metres, seconds, credits.
 // `hand` is how far a gunner's aim wanders, radians: a good one is 0.007. `bounty` is paid once she is
-// out of the fight, shared by the ships that did it.
+// out of the fight, shared by the ships that did it. `style` is Circle, Passes, Stand or Close.
+// `nerve` is the hull left at which she runs, `rest` the seconds between bursts, `dodge` the seconds
+// between changes of direction.
 (
     kinds: {
-        "scrap": (model: "stray", names: ["Loose Tooth", "Second Hand", "Tin Whistle", "Borrowed Time"], crew: 1, hand: 0.026, bounty: 900),
-        "digger": (model: "pick", names: ["Short Shift", "Widow's Pick", "Deep Pocket"], crew: 1, hand: 0.025, bounty: 900),
-        "wren": (model: "wren", names: ["Plain Dealing", "No Receipt", "Good Neighbour"], crew: 2, hand: 0.020, bounty: 1400),
-        "stoat": (model: "stoat", names: ["Discharged", "Cold Pension", "Absent Leave"], crew: 1, hand: 0.030, bounty: 2600),
-        "magpie": (model: "magpie", names: ["Finders", "Shiny Thing", "Everything Must Go"], crew: 3, hand: 0.050, bounty: 3400),
-        "drudge": (model: "drudge", names: ["Overtime", "Hard Bargain"], crew: 4, hand: 0.036, bounty: 4200),
+        "scrap": (model: "stray", names: ["Loose Tooth", "Second Hand", "Tin Whistle", "Borrowed Time"], crew: 1, hand: 0.026, bounty: 900, style: Circle, nerve: 0.30, rest: 1.3, dodge: 5.0),
+        "digger": (model: "pick", names: ["Short Shift", "Widow's Pick", "Deep Pocket"], crew: 1, hand: 0.025, bounty: 900, style: Close, nerve: 0.30, rest: 1.4, dodge: 5.0),
+        "wren": (model: "wren", names: ["Plain Dealing", "No Receipt", "Good Neighbour"], crew: 2, hand: 0.020, bounty: 1400, style: Circle, nerve: 0.35, rest: 1.1, dodge: 3.5),
+        "stoat": (model: "stoat", names: ["Discharged", "Cold Pension", "Absent Leave"], crew: 1, hand: 0.030, bounty: 2600, style: Passes, nerve: 0.30, rest: 1.1, dodge: 4.0),
+        "magpie": (model: "magpie", names: ["Finders", "Shiny Thing", "Everything Must Go"], crew: 3, hand: 0.050, bounty: 3400, style: Stand, nerve: 0.35, rest: 1.1, dodge: 3.5),
+        "drudge": (model: "drudge", names: ["Overtime", "Hard Bargain"], crew: 4, hand: 0.042, bounty: 4200, style: Close, nerve: 0.20, rest: 1.1, dodge: 4.0),
     },
     // By how much of a match for them the players are: people crewing ships nearby.
     gangs: [
@@ -22,6 +24,11 @@
         (from: 4, kinds: ["magpie"]),
         (from: 5, kinds: ["drudge", "scrap"]),
         (from: 5, kinds: ["magpie", "wren"]),
+        (from: 6, kinds: ["stoat", "stoat", "scrap"]),
+        (from: 7, kinds: ["drudge", "wren", "wren"]),
+        (from: 8, kinds: ["magpie", "stoat", "stoat"]),
+        (from: 10, kinds: ["drudge", "magpie", "wren", "wren"]),
+        (from: 12, kinds: ["drudge", "drudge", "magpie", "stoat", "stoat"]),
     ],
     // Places to go looking for a fight. `at` is from the body's middle, in its own axes.
     lairs: [
@@ -30,4 +37,41 @@
     ],
     // For ships loitering in open space, neither burning nor near a port.
     ambush: (after: 120.0, every: 600.0, from: 7000.0),
+    // What they say on the open radio, one at random, each moment once a fight.
+    lines: {
+        Found: [
+            "Evening. Drop your speed and nobody has to fill in a form.",
+            "You there. That is a nice ship. Was.",
+            "This is a toll. We are the toll.",
+            "Hold still, please. My gunner is new.",
+            "Lovely paint. It would be a shame to be neat about this.",
+            "Do not get up. We will let ourselves in.",
+        ],
+        Hurt: [
+            "Ow. That was attached to something.",
+            "All right, you have done this before.",
+            "Who gave them real guns?",
+            "That is coming out of your hull, you know.",
+            "I only just painted that.",
+        ],
+        Friend: [
+            "They got her. They actually got her.",
+            "That was my lift home.",
+            "Right. Now it is about more than money.",
+            "She still owed me for lunch.",
+        ],
+        Run: [
+            "You know what, keep it.",
+            "I have just remembered I left the kettle on.",
+            "We will call that a draw.",
+            "Not worth it. Not worth it. Going.",
+            "Tell nobody about this and neither will I.",
+        ],
+        Stopped: [
+            "There. Was that so hard?",
+            "Lights out. Stay put and somebody will tow you.",
+            "We take the win and you keep your lives. Fair is fair.",
+            "Nothing personal. You just looked expensive.",
+        ],
+    },
 )

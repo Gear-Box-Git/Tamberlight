@@ -183,6 +183,13 @@ pub fn may_use(s: &Systems, spec: &SystemsSpec, who: EntityId, hardpoint: usize)
     }
 }
 
+/// Where somebody at a turret looks from, ship axes: the first of the guns they work. The pilot and
+/// everybody else look from the middle of the ship.
+pub fn eye(s: &Systems, spec: &SystemsSpec, who: EntityId) -> DVec3 {
+    let turret = |i: &usize| spec.hardpoints[*i].mount.is_turret() && may_use(s, spec, who, *i).is_ok();
+    (0..spec.hardpoints.len()).find(turret).map_or(DVec3::ZERO, |i| spec.hardpoints[i].at)
+}
+
 /// Point defence works by itself, but only on a crewed ship.
 pub fn point_defence_awake(s: &Systems, spec: &SystemsSpec) -> bool {
     s.people.iter().any(|p| p.working_seat().is_some_and(|i| spec.seats[i].role != Role::Pilot))
