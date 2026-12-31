@@ -79,12 +79,12 @@ const ROUND: [f64; 3] = [1.5, 3.0, 5.0];
 const SLIP: f64 = 0.08;
 
 /// The hull left after hitting something at this speed.
-fn dented(hull: f64, into: f64) -> f64 {
+pub(crate) fn dented(hull: f64, into: f64) -> f64 {
     let left = hull - ((into - SAFE).max(0.0) / WRECK).powf(1.5);
     if into <= CLUMSY { left.max(hull.min(SCRAPED)) } else { left.max(0.0) }
 }
 /// Fast ships are checked at least this often along their way, metres.
-const STRIDE: f64 = 2.0;
+pub(crate) const STRIDE: f64 = 2.0;
 /// A surface facing up more than this is a floor.
 const FLOOR: f64 = 0.7;
 

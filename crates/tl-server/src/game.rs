@@ -44,7 +44,7 @@ use tl_sim::{
     cabin::{cabin, cabin_file, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    balls, give_pad, make_room, mated, plot_burn, ports, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port,
+    balls, give_pad, keep_apart, make_room, mated, plot_burn, ports, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port,
 };
 use tl_world::{body, Environment, World};
 
@@ -1995,7 +1995,10 @@ impl<S: Storage> Game<S> {
             if s.state.hull < hull && !s.state.on_ground() {
                 knocks.push((*id, vel.distance(s.state.vel.linear)));
             }
-            if let Some(c) = &mut self.combat {
+        }
+        knocks.extend(self.part_ships());
+        if let Some(c) = &mut self.combat {
+            for (id, s) in &mut self.ships {
                 c.after_flight(*id, &mut s.state);
             }
         }
@@ -2075,6 +2078,27 @@ impl<S: Storage> Game<S> {
         if tick.0.is_multiple_of(SAVE_EVERY) && !self.people.is_empty() {
             self.save();
         }
+    }
+
+    /// Keeps ships out of each other. Gives those it hurt, and how hard they were thrown.
+    fn part_ships(&mut self) -> Vec<(EntityId, f64)> {
+        let mut knocks = Vec::new();
+        let mut all: Vec<_> = self.ships.iter_mut().map(|(id, s)| (*id, &self.specs[&s.model], &mut s.state)).collect();
+        for i in 1..all.len() {
+            let (before, rest) = all.split_at_mut(i);
+            let (id, spec, b) = &mut rest[0];
+            for (other, sa, a) in before {
+                let was = (a.hull, a.vel.linear, b.hull, b.vel.linear);
+                keep_apart(&self.world, (a, sa), (b, spec), self.tick);
+                if a.hull < was.0 {
+                    knocks.push((*other, was.1.distance(a.vel.linear)));
+                }
+                if b.hull < was.2 {
+                    knocks.push((*id, was.3.distance(b.vel.linear)));
+                }
+            }
+        }
+        knocks
     }
 
     /// Holds back what injuries and loads do not allow.

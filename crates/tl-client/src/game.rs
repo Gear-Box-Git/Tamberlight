@@ -928,6 +928,9 @@ impl Game {
         if ship.is_none() {
             self.own_ship = None;
         }
+        if let Some(p) = &mut self.flying {
+            p.sees(self.ships.others(p.ship(), &self.view));
+        }
         if self.flying.as_ref().map(Pilot::ship) != ship {
             if let Some(old) = self.flying.take() {
                 self.view.predict(old.ship(), None);
