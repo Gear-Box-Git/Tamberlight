@@ -23,6 +23,7 @@ func ok(cond: bool, what: String) -> void:
 func _run() -> void:
 	_grade()
 	_stones()
+	_ondra()
 	await _in_the_world()
 	print("look: %d checks, %d failed" % [_checks, _bad])
 	quit(1 if _bad else 0)
@@ -56,6 +57,16 @@ func _stones() -> void:
 		ok(World.BOULDERS_REACH[level] < World.BOULDERS_REACH[level + 1], "boulders go further with each level")
 		ok(World.BOULDERS_REACH[level] > World.STONES_REACH[level], "and further than small stones")
 	world.free()
+
+
+## A count that jumps at some distance draws a line across her, as it once did on Low.
+func _ondra() -> void:
+	var code: String = load("res://world/sky.gdshader").code
+	var jump := RegEx.create_from_string("\\bw\\s*[<>][^;]*\\?")
+	var from := code.find("vec3 ondra_surface(")
+	var part := code.substr(from, code.find("\n}", from) - from)
+	ok(from > 0 and part.contains("smoothstep(0.0016"), "Ondra's finer swirls fade in")
+	ok(jump.search(part) == null, "and nothing about her clouds jumps with distance")
 
 
 func _in_the_world() -> void:
