@@ -41,6 +41,41 @@ func test_nothing_overlaps_at_any_text_size_or_shape() -> void:
 				made[0].free()
 
 
+func test_a_stick_is_one_word_and_not_four() -> void:
+	var walk := ["foot_forward", "foot_left", "foot_back", "foot_right"]
+	same(UiTips.four(walk, "keys"), "W A S D", "keys")
+	same(UiTips.four(walk, "pad"), "the left stick", "controller")
+	same(UiTips.four(walk, "stick"), "the stick", "flight stick")
+	var slide := ["push_forward", "push_left", "push_back", "push_right"]
+	same(UiTips.four(slide, "pad"), "LB and the left stick", "with a button held")
+	same(UiTips.four(slide, "stick"), "Button 2 and the hat switch", "a hat")
+	UiBindings.shared().bind("foot_forward", "pad", "pad:up")
+	check("D-pad" in UiTips.four(walk, "pad"), "a player's own mix is spelled out: %s" % UiTips.four(walk, "pad"))
+
+
+## Each set of status colours, as those it is for would see it. The matrices are Machado and others, 2009, severity 1.
+func test_status_colours_stay_apart_for_those_they_are_for() -> void:
+	var red := [Basis(Vector3(0.152286, 1.052583, -0.204868), Vector3(0.114503, 0.786281, 0.099216), Vector3(-0.003882, -0.048116, 1.051998)),
+		Basis(Vector3(0.367322, 0.860646, -0.227968), Vector3(0.280085, 0.672501, 0.047413), Vector3(-0.011820, 0.042940, 0.968881))]
+	var blue := [Basis(Vector3(1.255528, -0.076749, -0.178779), Vector3(-0.078411, 0.930809, 0.147602), Vector3(0.004733, 0.691367, 0.303900))]
+	for pair: Array in [["red_green", red], ["blue_yellow", blue]]:
+		for eye: Basis in pair[1]:
+			var seen: Array = UiStyle.PALETTES[pair[0]].map(func(c: Color) -> Vector3:
+				var l := c.srgb_to_linear()
+				var r := Vector3(l.r, l.g, l.b)
+				return _oklab(Vector3(eye.x.dot(r), eye.y.dot(r), eye.z.dot(r)).clamp(Vector3.ZERO, Vector3.ONE)))
+			for i in 4:
+				for j in i:
+					check(seen[i].distance_to(seen[j]) > 0.11, "%s: colours %d and %d look alike, %.2f" % [pair[0], j, i, seen[i].distance_to(seen[j])])
+
+
+static func _oklab(c: Vector3) -> Vector3:
+	var l := pow(0.4122214708 * c.x + 0.5363325363 * c.y + 0.0514459929 * c.z, 1.0 / 3.0)
+	var m := pow(0.2119034982 * c.x + 0.6806995451 * c.y + 0.1073969566 * c.z, 1.0 / 3.0)
+	var s := pow(0.0883024619 * c.x + 0.2817188376 * c.y + 0.6299787005 * c.z, 1.0 / 3.0)
+	return Vector3(0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s)
+
+
 func test_missing_facts_show_nothing() -> void:
 	for context in ["foot", "pilot"]:
 		var made := _empty(context)
@@ -371,38 +406,3 @@ func test_a_burn_that_leaves_too_little_fuel_warns() -> void:
 	same(rows[-1], ["todo", "Only 20% left on arrival, too little to land. Fill the tank first", "danger"], "before it is lit")
 	s.burn["enough_to_land"] = true
 	same(UiTripPanel.content(s)["rows"].size(), 1, "and only then")
-
-
-func test_a_stick_is_one_word_and_not_four() -> void:
-	var walk := ["foot_forward", "foot_left", "foot_back", "foot_right"]
-	same(UiTips.four(walk, "keys"), "W A S D", "keys")
-	same(UiTips.four(walk, "pad"), "the left stick", "controller")
-	same(UiTips.four(walk, "stick"), "the stick", "flight stick")
-	var slide := ["push_forward", "push_left", "push_back", "push_right"]
-	same(UiTips.four(slide, "pad"), "LB and the left stick", "with a button held")
-	same(UiTips.four(slide, "stick"), "Button 2 and the hat switch", "a hat")
-	UiBindings.shared().bind("foot_forward", "pad", "pad:up")
-	check("D-pad" in UiTips.four(walk, "pad"), "a player's own mix is spelled out: %s" % UiTips.four(walk, "pad"))
-
-
-## Each set of status colours, as those it is for would see it. The matrices are Machado and others, 2009, severity 1.
-func test_status_colours_stay_apart_for_those_they_are_for() -> void:
-	var red := [Basis(Vector3(0.152286, 1.052583, -0.204868), Vector3(0.114503, 0.786281, 0.099216), Vector3(-0.003882, -0.048116, 1.051998)),
-		Basis(Vector3(0.367322, 0.860646, -0.227968), Vector3(0.280085, 0.672501, 0.047413), Vector3(-0.011820, 0.042940, 0.968881))]
-	var blue := [Basis(Vector3(1.255528, -0.076749, -0.178779), Vector3(-0.078411, 0.930809, 0.147602), Vector3(0.004733, 0.691367, 0.303900))]
-	for pair: Array in [["red_green", red], ["blue_yellow", blue]]:
-		for eye: Basis in pair[1]:
-			var seen: Array = UiStyle.PALETTES[pair[0]].map(func(c: Color) -> Vector3:
-				var l := c.srgb_to_linear()
-				var r := Vector3(l.r, l.g, l.b)
-				return _oklab(Vector3(eye.x.dot(r), eye.y.dot(r), eye.z.dot(r)).clamp(Vector3.ZERO, Vector3.ONE)))
-			for i in 4:
-				for j in i:
-					check(seen[i].distance_to(seen[j]) > 0.11, "%s: colours %d and %d look alike, %.2f" % [pair[0], j, i, seen[i].distance_to(seen[j])])
-
-
-static func _oklab(c: Vector3) -> Vector3:
-	var l := pow(0.4122214708 * c.x + 0.5363325363 * c.y + 0.0514459929 * c.z, 1.0 / 3.0)
-	var m := pow(0.2119034982 * c.x + 0.6806995451 * c.y + 0.1073969566 * c.z, 1.0 / 3.0)
-	var s := pow(0.0883024619 * c.x + 0.2817188376 * c.y + 0.6299787005 * c.z, 1.0 / 3.0)
-	return Vector3(0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s)

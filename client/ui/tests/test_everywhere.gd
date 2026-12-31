@@ -181,7 +181,8 @@ func _pull(way: float) -> void:
 		e.axis = JOY_AXIS_RIGHT_Y
 		e.axis_value = v
 		tree.root.push_input(e)
-		await frames(12)
+		var began := Time.get_ticks_msec() # a frame here may take no time at all
+		while Time.get_ticks_msec() < began + 40: await frames(12)
 
 
 func _look(screen: Control, out: Array[String], wanted: Dictionary, before: Control = null) -> String:
