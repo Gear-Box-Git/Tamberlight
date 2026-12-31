@@ -16,6 +16,7 @@ pub mod tales;
 mod variant;
 pub mod view;
 pub mod walker;
+pub mod way;
 pub mod wire;
 
 use godot::prelude::*;

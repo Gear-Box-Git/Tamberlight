@@ -34,6 +34,9 @@ struct Told {
     fresh: bool,
 }
 
+/// Nobody walks further than this from the middle of a town or station, metres.
+const ON_FOOT: f64 = 2_000.0;
+
 #[derive(Default)]
 pub struct Nav {
     told: Cell<Option<Told>>,
@@ -202,6 +205,12 @@ pub fn place(view: &View, body: u16) -> Option<Value> {
     let name = view.name(body)?;
     let on = moon(view, body).and_then(|m| Some(map_id(m, view.name(m)?)));
     Some(json!({ "body": body, "name": name, "at": on.unwrap_or_else(|| map_id(body, name)) }))
+}
+
+/// Whether someone at `subject` would have to fly to a place.
+pub fn is_far(view: &View, subject: EntityId, body: u16) -> bool {
+    let away = view.pose(subject).and_then(|p| view.seen_from(p, FrameId::Body(body))).map(|p| p.pos.length());
+    away.is_some_and(|d| d > ON_FOOT)
 }
 
 /// Every town, outpost and station there is, for the map.

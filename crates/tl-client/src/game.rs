@@ -12,6 +12,7 @@ use crate::tales::Tales;
 use crate::variant::{from_dict, to_dict, to_variant};
 use crate::view::View;
 use crate::walker::{Nearby, Walker};
+use crate::way::{Parked, WayOnFoot};
 use crate::wire;
 use glam::{DQuat, DVec3};
 use godot::classes::{Os, ProjectSettings};
@@ -76,6 +77,8 @@ pub struct Game {
     nav: Nav,
     /// The body last chosen on the map, until you land there.
     chosen: Option<u16>,
+    way: WayOnFoot,
+    mine: Parked,
     combat: Combat,
     buildings: Buildings,
     crates: Crates,
@@ -602,6 +605,25 @@ impl Game {
         self.tales.poses(&self.view).into_iter().map(transform).collect()
     }
 
+    /// The way on foot to a drawn point, through doors and up ramps: `distance` to walk, `trail` of spots on
+    /// the floor, and, where it is not straight ahead, `position` of the next corner and `note` on what is there.
+    /// Empty when no way is known, or none yet. Ask every frame, for one place.
+    #[func]
+    fn way_to(&mut self, drawn: Vector3) -> VarDictionary {
+        let mut out = VarDictionary::new();
+        let (frame, origin) = self.view.origin();
+        let Some(me) = self.you.and_then(|y| self.view.pose(y)).and_then(|p| self.view.outside(p, 0)).filter(|p| p.frame == frame) else { return out };
+        let Some(leg) = self.way.next(me, origin + dvec(drawn), &self.ships.aboard(&self.view)) else { return out };
+        out.set("distance", leg.far);
+        out.set("note", leg.words());
+        if let Some(next) = leg.next {
+            out.set("position", vec(next - origin));
+        }
+        let trail: PackedVector3Array = leg.trail.iter().map(|p| vec(*p - origin)).collect();
+        out.set("trail", &trail);
+        out
+    }
+
     /// Marks the way to whoever begins this story. Empty for none.
     #[func]
     fn seek_story(&mut self, id: GString) {
@@ -723,7 +745,9 @@ impl Game {
         let job = self.jobs.bound_for().and_then(|key| nav::port(&self.view, key));
         nav::mark_the_way(&self.view, seat.unwrap_or(me.id), self.chosen, job, &mut v);
         v["destination"] = self.chosen.and_then(|b| nav::place(&self.view, b)).unwrap_or_else(|| json!({}));
+        v["mine"] = self.mine.show(&self.view, me.id).unwrap_or_else(|| json!({}));
         v["job_to"] = job.and_then(|b| nav::place(&self.view, b)).unwrap_or_else(|| json!({}));
+        v["job_far"] = job.is_some_and(|b| nav::is_far(&self.view, me.id, b)).into();
         self.friends.show(&self.view, me.id, &mut v);
         self.tales.show(&self.view, me.id, seat.is_some(), &mut v);
         let mut state = to_dict(&v);
@@ -773,6 +797,8 @@ impl Game {
         self.tales_shown = VarDictionary::new();
         self.nav = Nav::default();
         self.chosen = None;
+        self.way = WayOnFoot::default();
+        self.mine = Parked::default();
         self.combat = Combat::default();
         self.buildings = Buildings::default();
         self.crates = Crates::default();
@@ -873,6 +899,10 @@ impl Game {
             ToClient::Event(e) => {
                 self.jobs.hear(&e);
                 self.nav.hear(&e);
+                self.mine.hear(&e);
+                if let GameEvent::OwnShip { .. } = e {
+                    return;
+                }
                 if let GameEvent::Tower { station, line: TowerLine::Landed } = e {
                     self.chosen = self.chosen.filter(|c| *c != station);
                 }

@@ -1,0 +1,217 @@
+//! The way on foot to what comes next, worked out beside the game so that no picture waits for it.
+
+use crate::{nav, view::View};
+use glam::DVec3;
+use serde_json::{json, Value};
+use std::{
+    sync::mpsc::{channel, Receiver, TryRecvError},
+    time::{Duration, Instant},
+};
+use tl_core::{msg::GameEvent, EntityId, FrameId, Pose};
+use tl_sim::{
+    cabin::{cabin, Cabin},
+    pads,
+    route::{self, By, Stop, Ways},
+    scene, Aboard, Built,
+};
+
+/// The way is looked for again this often.
+const AGAIN: Duration = Duration::from_millis(500);
+/// Something that has moved this far is somewhere else, metres.
+const MOVED: f64 = 1.5;
+/// A corner this near has been reached.
+const REACHED: f64 = 1.1;
+/// A doorway this near is behind them, near enough.
+const IN_DOOR: f64 = 0.5;
+/// Corners just before a door are not worth a word: the door is.
+const BEFORE: f64 = 2.5;
+/// On a lift there is no floor to start from, so the last way counts for this long.
+const KEPT: Duration = Duration::from_secs(12);
+/// How much of the way is drawn on the floor, and the space between the marks.
+const TRAIL: f64 = 16.0;
+const APART: f64 = 1.3;
+
+type Found = Option<Vec<Stop>>;
+
+#[derive(Default)]
+pub struct WayOnFoot {
+    asked: Option<(DVec3, usize, Receiver<Found>)>,
+    /// Where to, in which building's axes, by which stops, and when that was found.
+    got: Option<(DVec3, usize, Vec<Stop>, Instant)>,
+    last: Option<Instant>,
+    /// There was no way when it was last looked for, so it is looked for less often.
+    lost: bool,
+}
+
+impl WayOnFoot {
+    /// The next corner of the way from `me` to `to`, both in the frame of a station or town, or nothing where
+    /// there is no way to be found.
+    pub fn next(&mut self, me: Pose, to: DVec3, ships: &[Aboard]) -> Option<Leg> {
+        let (n, home) = built_round(&me)?;
+        let inside = |p: DVec3| home.pose.rot.inverse() * (p - home.pose.pos);
+        let (feet, goal) = (inside(me.pos), inside(to));
+        if let Some((for_, at, answer)) = &self.asked {
+            match answer.try_recv() {
+                Ok(found) => {
+                    self.lost = found.is_none();
+                    if let Some(stops) = found {
+                        self.got = Some((*for_, *at, stops, Instant::now()));
+                    }
+                }
+                Err(TryRecvError::Empty) => return self.shown(n, home, feet, goal),
+                Err(TryRecvError::Disconnected) => {}
+            }
+            self.asked = None;
+        }
+        let elsewhere = self.got.as_ref().is_none_or(|g| g.1 != n || g.0.distance(goal) > MOVED);
+        if self.last.is_none_or(|t| t.elapsed() > if self.lost { AGAIN * 4 } else if elsewhere { AGAIN / 4 } else { AGAIN }) {
+            self.last = Some(Instant::now());
+            let parked: Vec<(Pose, &'static Cabin)> = ships.iter().filter(|s| s.pose.frame == me.frame).filter_map(|s| Some((s.pose, cabin(s.model)?))).collect();
+            let (tell, answer) = channel();
+            std::thread::spawn(move || drop(tell.send(Ways::new(home, &parked).route(feet, goal))));
+            self.asked = Some((goal, n, answer));
+        }
+        self.shown(n, home, feet, goal)
+    }
+
+    fn shown(&mut self, n: usize, home: &Built, feet: DVec3, goal: DVec3) -> Option<Leg> {
+        let (_, _, stops, _) = self.got.as_ref().filter(|g| g.1 == n && g.0.distance(goal) <= MOVED && g.3.elapsed() < KEPT)?;
+        let left = ahead(feet, stops);
+        let out = |p: DVec3| home.out(p, glam::DQuat::IDENTITY).pos;
+        let far = route::length(feet, left) + left.last().map_or(0.0, |s| (goal - s.at).with_y(0.0).length());
+        // The last stop is where to stand, which matters less than what is there.
+        let next = left.iter().enumerate().take_while(|(i, _)| route::length(feet, &left[..=*i]) < BEFORE).map(|(_, s)| s).find(|s| s.by.is_some());
+        let next = next.or(left.first()).filter(|_| left.len() > 1);
+        Some(Leg { next: next.map(|s| out(s.at)), by: next.and_then(|s| s.by), far, trail: trail(feet, left).into_iter().map(out).collect() })
+    }
+}
+
+/// How to go on. `next` is `None` when what they want is straight ahead.
+pub struct Leg {
+    pub next: Option<DVec3>,
+    pub by: Option<By>,
+    pub far: f64,
+    pub trail: Vec<DVec3>,
+}
+
+impl Leg {
+    /// In a few words, for beside the marker.
+    pub fn words(&self) -> &'static str {
+        match self.by {
+            Some(By::Door) => "through the door",
+            Some(By::Ship) => "through the ship's hatch",
+            Some(By::LiftUp) => "take the lift up",
+            Some(By::LiftDown) => "take the lift down",
+            Some(By::LadderUp) => "climb the ladder",
+            Some(By::LadderDown) => "climb down the ladder",
+            None => "",
+        }
+    }
+}
+
+/// The stops not yet reached.
+fn ahead(feet: DVec3, stops: &[Stop]) -> &[Stop] {
+    let near = |s: &Stop| {
+        let off = s.at - feet;
+        off.with_y(0.0).length() < if s.by.is_some() { IN_DOOR } else { REACHED } && off.y.abs() < 1.0
+    };
+    let away = |ends: &[Stop]| {
+        let way = ends[1].at - ends[0].at;
+        let t = ((feet - ends[0].at).dot(way) / way.length_squared().max(1e-9)).clamp(0.0, 1.0);
+        feet.distance(ends[0].at + way * t)
+    };
+    // On whichever part of the way they are nearest to, so that a way found a moment ago does not lead back.
+    let part = stops.windows(2).map(away).enumerate().min_by(|a, b| a.1.total_cmp(&b.1));
+    let mut from = part.map_or(0, |p| p.0 + 1);
+    while from + 1 < stops.len() && near(&stops[from]) && matches!(stops[from].by, None | Some(By::Door | By::Ship)) {
+        from += 1;
+    }
+    &stops[from..]
+}
+
+/// Spots along the floor, evenly spaced, as far as the next lift or ladder.
+fn trail(feet: DVec3, stops: &[Stop]) -> Vec<DVec3> {
+    let mut out = vec![];
+    let (mut at, mut due, mut gone) = (feet, APART, 0.0);
+    for s in stops {
+        let leg = s.at - at;
+        let long = leg.length();
+        while due <= long && gone + due <= TRAIL {
+            out.push(at + leg * (due / long));
+            due += APART;
+        }
+        gone += long;
+        if gone > TRAIL || !matches!(s.by, None | Some(By::Door | By::Ship)) {
+            break;
+        }
+        due -= long;
+        at = s.at;
+    }
+    out
+}
+
+/// The building someone is in or nearest to, by its place in `scene()`.
+fn built_round(at: &Pose) -> Option<(usize, &'static Built)> {
+    let away = |b: &Built| b.pose.pos.distance(at.pos);
+    let near = scene().iter().enumerate().filter(|(_, b)| b.pose.frame == at.frame);
+    let close = near.min_by(|a, b| away(a.1).total_cmp(&away(b.1)))?;
+    (away(close.1) < 400.0).then_some(close)
+}
+
+/// The player's own ship that is nearest, as the server last told of it.
+#[derive(Default)]
+pub struct Parked(Option<(EntityId, String, Pose)>);
+
+impl Parked {
+    pub fn hear(&mut self, e: &GameEvent) {
+        if let GameEvent::OwnShip { ship, model, pose } = e {
+            self.0 = Some((*ship, model.clone(), *pose));
+        }
+    }
+
+    /// Her number, name and place in words, and how far she is from `me`.
+    pub fn show(&self, view: &View, me: EntityId) -> Option<Value> {
+        let (id, model, told) = self.0.as_ref()?;
+        let pose = view.pose(*id).unwrap_or(*told);
+        let at = view.outside(view.pose(me)?, 0)?;
+        let there = view.seen_from(pose, at.frame)?;
+        let ((mark, _), (eye, _)) = (view.draw_pose(there)?, view.draw_pose(at)?);
+        let away = there.pos.distance(at.pos);
+        let mark = eye + (mark - eye).normalize_or(DVec3::NEG_Z) * away.min(10_000.0);
+        Some(json!({
+            "id": id.0, "model": model, "name": tl_sim::cabin::ship_spec(model).map_or(model.as_str(), |s| s.name.as_str()),
+            "where": whereabouts(view, pose), "distance": away, "position": { "Vector3": [mark.x, mark.y, mark.z] },
+        }))
+    }
+}
+
+/// Where a ship stands: `Corrin Ring, hangar 1`.
+fn whereabouts(view: &View, pose: Pose) -> String {
+    let (name, _) = nav::where_is(view, pose);
+    let Some(at) = view.outside(pose, 0) else { return name };
+    let station = |b: u16| {
+        let near = view.seen_from(at, FrameId::Body(b))?;
+        let away = |p: &Pose| p.pos.distance(near.pos);
+        let (n, _) = pads(b).iter().enumerate().filter(|(_, p)| away(p) < 25.0).min_by(|a, b| away(a.1).total_cmp(&away(b.1)))?;
+        Some(format!("{}, {} {}", view.name(b)?, if b == tl_world::body::CORRIN { "hangar" } else { "pad" }, n + 1))
+    };
+    let here = view.bodies().iter().map(|b| b.id).find_map(station);
+    here.unwrap_or_else(|| if name == "Open space" { name } else { format!("near {name}") })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stops_behind_are_left_out_and_the_trail_runs_ahead() {
+        let stop = |x: f64, by| Stop { at: DVec3::X * x, by };
+        let way = [stop(0.0, None), stop(5.0, Some(By::Door)), stop(9.0, None), stop(12.0, Some(By::LiftUp)), Stop { at: DVec3::new(12.0, 4.0, 0.0), by: None }];
+        assert_eq!(ahead(DVec3::ZERO, &way)[0].by, Some(By::Door));
+        assert_eq!((ahead(DVec3::X * 4.4, &way)[0].at.x, ahead(DVec3::X * 4.6, &way)[0].at.x), (5.0, 9.0), "up to the door, then through it");
+        assert_eq!(ahead(DVec3::X * 11.6, &way)[0].by, Some(By::LiftUp), "until they have ridden it");
+        assert_eq!(ahead(DVec3::new(12.0, 3.9, 0.0), &way).len(), 1);
+        let t = trail(DVec3::ZERO, ahead(DVec3::ZERO, &way));
+        assert!((t[0].x - APART).abs() < 1e-9 && t.iter().all(|p| p.y == 0.0 && p.x < 12.1) && t.len() == 9, "{t:?}");
+    }
+}
