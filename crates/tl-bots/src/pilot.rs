@@ -179,6 +179,10 @@ impl Pilot {
 
     fn decide(&mut self) -> (Option<PilotInput>, Option<(&'static str, Action)>) {
         let Some((pose, vel)) = self.ship.and_then(|s| self.seen.get(&s)).copied().filter(|_| self.tick.0 > 0) else { return (None, None) };
+        // Our jobs are not known yet, just after joining. Neutral levers would end a burn under way.
+        if self.job.is_none() && self.offers.is_empty() {
+            return (None, None);
+        }
         let (input, ask) = self.fly(pose, vel);
         (Some(input), ask)
     }
