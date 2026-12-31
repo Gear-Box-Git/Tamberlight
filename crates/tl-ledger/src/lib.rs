@@ -13,4 +13,4 @@ mod types;
 
 pub use ledger::{Audit, Ledger, LedgerError};
 pub use storage::{Batch, Fault, MemoryStorage, Outcome, RecordChange, Storage, StorageError, TxRecord};
-pub use types::{derive_id, npc_account, Asset, Entry, Holder, Place, PlaceParseError, MINT, SCRAP};
+pub use types::{derive_id, npc_account, Asset, Entry, Holder, ParseError, Place, MINT, SCRAP};

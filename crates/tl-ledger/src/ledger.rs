@@ -17,7 +17,7 @@ pub enum LedgerError {
     TooLarge,
     /// This id was used before for a different change.
     TxReused(TxId),
-    /// Credits only sit in wallets and escrow, and items never do (except at [`MINT`] and [`SCRAP`]).
+    /// Credits only sit in wallets and escrow, and things never do (except at [`MINT`] and [`SCRAP`]).
     WrongPlace { holder: Holder, asset: Asset },
     Storage(StorageError),
     /// An earlier storage failure left it unclear what was saved. Call [`Ledger::reload`].
@@ -118,11 +118,11 @@ impl<S: Storage> Ledger<S> {
         let mut sums: BTreeMap<Asset, i128> = BTreeMap::new();
         let mut net: BTreeMap<(Holder, Asset), i128> = BTreeMap::new();
         for e in entries {
-            *sums.entry(e.asset).or_default() += i128::from(e.amount);
-            *net.entry((e.holder.clone(), e.asset)).or_default() += i128::from(e.amount);
+            *sums.entry(e.asset.clone()).or_default() += i128::from(e.amount);
+            *net.entry((e.holder.clone(), e.asset.clone())).or_default() += i128::from(e.amount);
         }
         if let Some((asset, _)) = sums.iter().find(|(_, n)| **n != 0) {
-            return Err(LedgerError::Unbalanced(*asset));
+            return Err(LedgerError::Unbalanced(asset.clone()));
         }
         let mut out = BTreeMap::new();
         for ((holder, asset), change) in net {
@@ -132,22 +132,22 @@ impl<S: Storage> Ledger<S> {
             let special = holder.owner == MINT || holder.owner == SCRAP;
             let wallet = holder.place == Place::Wallet;
             let money_place = wallet || matches!(holder.place, Place::Escrow(_));
-            let fits = match asset {
+            let fits = match &asset {
                 _ if special => wallet,
                 Asset::Credits => money_place,
-                Asset::Item(_) => !money_place,
+                Asset::Item(_) | Asset::Bulk(_) => !money_place,
             };
             if !fits {
                 return Err(LedgerError::WrongPlace { holder, asset });
             }
-            let total = i128::from(self.balance(&holder, asset)) + change;
+            let total = i128::from(self.balance(&holder, &asset)) + change;
             let total = i64::try_from(total).map_err(|_| LedgerError::TooLarge)?;
-            let allowed = match asset {
-                Asset::Credits => holder.owner == MINT || total >= 0,
+            let allowed = match &asset {
+                Asset::Credits | Asset::Bulk(_) => holder.owner == MINT || total >= 0,
                 // An item leaves the mint once and never goes back; it leaves scrap never.
                 Asset::Item(item) if holder.owner == MINT => {
                     if total != -1 {
-                        return Err(LedgerError::ItemUsed(item));
+                        return Err(LedgerError::ItemUsed(*item));
                     }
                     true
                 }
@@ -186,12 +186,12 @@ impl<S: Storage> Ledger<S> {
         }
     }
 
-    pub fn balance(&self, holder: &Holder, asset: Asset) -> i64 {
-        self.balances.get(&(holder.clone(), asset)).copied().unwrap_or(0)
+    pub fn balance(&self, holder: &Holder, asset: &Asset) -> i64 {
+        self.balances.get(&(holder.clone(), asset.clone())).copied().unwrap_or(0)
     }
     /// Credits this account can spend.
     pub fn credits(&self, owner: AccountId) -> i64 {
-        self.balance(&Holder::wallet(owner), Asset::Credits)
+        self.balance(&Holder::wallet(owner), &Asset::Credits)
     }
     /// Who has this item and where, or `None` if it does not exist.
     pub fn holder(&self, item: ItemId) -> Option<&Holder> {
@@ -203,6 +203,10 @@ impl<S: Storage> Ledger<S> {
     /// Every living item, in no particular order.
     pub fn items(&self) -> impl Iterator<Item = (ItemId, &Holder)> + '_ {
         self.items.iter().map(|(i, h)| (*i, h))
+    }
+    /// Whether this change was saved before.
+    pub fn applied(&mut self, tx: TxId) -> Result<bool, LedgerError> {
+        Ok(self.storage.applied(tx).map_err(LedgerError::Storage)?.is_some())
     }
     pub fn records(&mut self, kind: &str) -> Result<Vec<(String, Vec<u8>)>, LedgerError> {
         self.storage.records(kind).map_err(LedgerError::Storage)
@@ -224,14 +228,15 @@ impl<S: Storage> Ledger<S> {
         let mut homes: HashMap<ItemId, u32> = HashMap::new();
         let mut audit = Audit::default();
         for (holder, asset, amount) in saved {
-            if self.balance(&holder, asset) != amount {
-                return Err(format!("{holder:?} {asset:?}: {amount} saved, {} in memory", self.balance(&holder, asset)));
+            if self.balance(&holder, &asset) != amount {
+                return Err(format!("{holder:?} {asset:?}: {amount} saved, {} in memory", self.balance(&holder, &asset)));
             }
-            *sums.entry(asset).or_default() += i128::from(amount);
+            *sums.entry(asset.clone()).or_default() += i128::from(amount);
             match asset {
                 _ if holder.owner == MINT => {}
                 _ if amount < 0 => return Err(format!("{holder:?} has {amount} of {asset:?}")),
                 Asset::Credits => audit.credits += amount,
+                Asset::Bulk(_) => {}
                 Asset::Item(item) => {
                     let n = homes.entry(item).or_default();
                     *n += 1;

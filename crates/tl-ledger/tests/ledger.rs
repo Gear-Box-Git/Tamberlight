@@ -28,6 +28,10 @@ fn places_survive_as_text() {
     for p in [Place::Wallet, Place::Loose, Place::Escrow(9), Place::Hands(ANN), Place::Ship(ItemId(u128::MAX)), Place::Site("a:b".into()), Place::Store("".into())] {
         assert_eq!(p.to_string().parse::<Place>().unwrap(), p);
     }
+    for a in [Asset::Credits, Asset::Item(ItemId(3)), Asset::Bulk("drinking_water".into())] {
+        assert_eq!(a.to_string().parse::<Asset>().unwrap(), a);
+    }
+    assert!("item:x".parse::<Asset>().is_err());
     for bad in ["", "wallet:", "escrow:-1", "hands:zz", "moon:1"] {
         assert!(bad.parse::<Place>().is_err(), "{bad}");
     }
@@ -64,6 +68,21 @@ fn refuses_bad_changes_and_leaves_no_trace() {
 
     assert_eq!(l.audit().unwrap(), before);
     assert_eq!(disk.commits(), commits, "a refused change must not reach storage");
+}
+
+#[test]
+fn bulk_goods_are_counted_in_kilograms() {
+    let (_, mut l) = funded();
+    let water = Asset::Bulk("drinking_water".into());
+    let silo = Holder::new(ANN, Place::Store("vantry.silo".into()));
+    l.apply(TxId(2), &Entry::transfer(w(MINT), silo.clone(), water.clone(), 500)).unwrap();
+    let tank = Holder::new(BOB, Place::Ship(ItemId(9)));
+    assert!(matches!(l.apply(TxId(3), &Entry::transfer(silo.clone(), tank.clone(), water.clone(), 501)), Err(LedgerError::NotHeld { .. })));
+    l.apply(TxId(3), &Entry::transfer(silo.clone(), tank.clone(), water.clone(), 200)).unwrap();
+    l.apply(TxId(4), &Entry::transfer(tank.clone(), w(MINT), water.clone(), 50)).unwrap();
+    assert_eq!((l.balance(&silo, &water), l.balance(&tank, &water)), (300, 150));
+    assert!(matches!(l.apply(TxId(5), &Entry::transfer(tank, w(ANN), water, 1)), Err(LedgerError::WrongPlace { .. })));
+    l.audit().unwrap();
 }
 
 #[test]

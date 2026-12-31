@@ -7,12 +7,38 @@ pub const MINT: AccountId = AccountId(0);
 /// Where destroyed items end up, so an item id can never come back.
 pub const SCRAP: AccountId = AccountId(1);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+/// Saved as text (see `Display`), so never change an existing spelling.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Asset {
     /// Whole in-game credits.
     Credits,
     /// One particular ship, crate, gun or part. There is only ever one of each.
     Item(ItemId),
+    /// Loose goods in whole kilograms, by key into `data/goods`: water in a tank, ore in a silo.
+    /// Goods in a crate are the crate's [`Asset::Item`] instead.
+    Bulk(String),
+}
+
+impl fmt::Display for Asset {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Asset::Credits => write!(f, "credits"),
+            Asset::Item(item) => write!(f, "item:{:032x}", item.0),
+            Asset::Bulk(good) => write!(f, "bulk:{good}"),
+        }
+    }
+}
+
+impl FromStr for Asset {
+    type Err = ParseError;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.split_once(':') {
+            None if s == "credits" => Ok(Asset::Credits),
+            Some(("item", v)) => u128::from_str_radix(v, 16).map(|i| Asset::Item(ItemId(i))).map_err(|_| ParseError(s.to_owned())),
+            Some(("bulk", v)) => Ok(Asset::Bulk(v.to_owned())),
+            _ => Err(ParseError(s.to_owned())),
+        }
+    }
 }
 
 /// Where a holding is. Saved as text (see `Display`), so never change an existing spelling.
@@ -49,19 +75,19 @@ impl fmt::Display for Place {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PlaceParseError(pub String);
+pub struct ParseError(pub String);
 
-impl fmt::Display for PlaceParseError {
+impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "not a place: {:?}", self.0)
+        write!(f, "not a place or asset: {:?}", self.0)
     }
 }
-impl std::error::Error for PlaceParseError {}
+impl std::error::Error for ParseError {}
 
 impl FromStr for Place {
-    type Err = PlaceParseError;
+    type Err = ParseError;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let bad = || PlaceParseError(s.to_owned());
+        let bad = || ParseError(s.to_owned());
         let hex = |v: &str| u128::from_str_radix(v, 16).map_err(|_| bad());
         Ok(match s.split_once(':') {
             None if s == "wallet" => Place::Wallet,
@@ -103,7 +129,7 @@ pub struct Entry {
 impl Entry {
     /// The two entries that move `amount` of `asset`.
     pub fn transfer(from: Holder, to: Holder, asset: Asset, amount: i64) -> [Entry; 2] {
-        [Entry { holder: from, asset, amount: -amount }, Entry { holder: to, asset, amount }]
+        [Entry { holder: from, asset: asset.clone(), amount: -amount }, Entry { holder: to, asset, amount }]
     }
     pub fn credits(from: Holder, to: Holder, amount: i64) -> [Entry; 2] {
         Self::transfer(from, to, Asset::Credits, amount)

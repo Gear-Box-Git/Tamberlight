@@ -34,6 +34,7 @@ pub fn check<S: Storage>(mut open: impl FnMut() -> S) {
     entries.push(Entry { holder: Holder::wallet(bob), asset: Asset::Credits, amount: i64::MAX - 1000 });
     entries.push(Entry { holder: mint.clone(), asset: Asset::Credits, amount: -(i64::MAX - 1000) - 28 });
     entries.extend(Entry::item(mint.clone(), Holder::new(ann, Place::Loose), crate_));
+    entries.extend(Entry::transfer(mint.clone(), Holder::new(ann, Place::Store("vantry.silo".into())), Asset::Bulk("drinking_water".into()), 940_000));
     let first = Batch {
         tx: TxId(u128::MAX),
         entries: entries.clone(),
@@ -92,7 +93,7 @@ type Totals = BTreeMap<(Holder, Asset), i64>;
 fn totals<'a>(entries: impl Iterator<Item = &'a Entry>) -> Totals {
     let mut t = Totals::new();
     for e in entries {
-        *t.entry((e.holder.clone(), e.asset)).or_default() += e.amount;
+        *t.entry((e.holder.clone(), e.asset.clone())).or_default() += e.amount;
     }
     t.retain(|_, n| *n != 0);
     t

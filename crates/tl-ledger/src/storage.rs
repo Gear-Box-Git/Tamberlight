@@ -143,7 +143,7 @@ impl Storage for MemoryStorage {
             return Err(StorageError("lost before saving".into()));
         }
         for e in &batch.entries {
-            let key = (e.holder.clone(), e.asset);
+            let key = (e.holder.clone(), e.asset.clone());
             let total = s.balances.get(&key).copied().unwrap_or(0) + e.amount;
             if total == 0 {
                 s.balances.remove(&key);
@@ -169,7 +169,7 @@ impl Storage for MemoryStorage {
     }
 
     fn balances(&mut self) -> Result<Vec<(Holder, Asset, i64)>, StorageError> {
-        Ok(self.up()?.balances.iter().map(|((h, a), n)| (h.clone(), *a, *n)).collect())
+        Ok(self.up()?.balances.iter().map(|((h, a), n)| (h.clone(), a.clone(), *n)).collect())
     }
 
     fn records(&mut self, kind: &str) -> Result<Vec<(String, Vec<u8>)>, StorageError> {
