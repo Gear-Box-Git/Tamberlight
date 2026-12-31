@@ -3,7 +3,7 @@
 #   run_demo.sh            walk about: WASD, mouse, Shift run, C crouch, Space jump/up, Q R roll, E use, V view, X shoulder
 #   run_demo.sh capture [motion ...]   contact sheets into $OUT (no motion named: all of them)
 #   run_demo.sh test       headless checks
-# GODOT: the Godot program. ASSETS: folder with body_m.glb and suit_m.glb. OUT: folder for sheets.
+# GODOT: the Godot program. ASSETS: folder with body_m.glb and suit_dray_body_m.glb. OUT: folder for sheets.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../.." && pwd)

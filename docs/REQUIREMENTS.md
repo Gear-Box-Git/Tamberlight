@@ -163,7 +163,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **CHR-015** Maker colours plus free paint of two colours, trim, wear, number; crew schemes. _Accept:_ Saved scheme applies to all crew. (step 4; C15)
 - [x] **CHR-016** Five armour makers, three weights each, readable by outline. _Accept:_ Harrow, Ostrell, Reefwright, Calloway & Finch, Dray & Sons pass a silhouette test. (step 4; C16; #people) _Evidence:_ `python art/gear/check_armour.py outline`: all 15 sets matched to their maker from five angles they were not learned at, 64 pixels tall. No person has been asked yet.
 - [ ] **CHR-017** Suit locker screen as pictured. _Accept:_ Shows weight, protection, heat range and flying effect live. (step 4; #people; brief UI)
-- [ ] **CHR-018** **[STEP 1]** Walk, run, climb, swim and zero-g movement. _Accept:_ All pass the ANI checks at every speed and direction. (step 1; brief on foot)
+- [x] **CHR-018** **[STEP 1]** Walk, run, climb, swim and zero-g movement. _Accept:_ All pass the ANI checks at every speed and direction. (step 1; brief on foot) _Evidence:_ `crates/tl-foot/tests/mover.rs` for the movement; `crates/tl-foot/src/anim/tests.rs` for the animation, with the tests under ANI-001 and ANI-002 and `every_change_of_stance_is_smooth_whenever_it_happens`.
 
 ## GUN: Guns on foot
 
@@ -312,8 +312,8 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 
 ## ANI: Animation checks
 
-- [ ] **ANI-001** **[STEP 1]** Walk direction: planted foot moves back past the body. _Accept:_ Tested for walk, run, crouch, sidestep, stairs, all speeds and bodies. (step 1; #testing; #backwards; brief quality)
-- [ ] **ANI-002** **[STEP 1]** Swim and zero-g: strokes push back, head leads. _Accept:_ Tested at all speeds and directions. (step 1; #backwards; brief quality)
+- [x] **ANI-001** **[STEP 1]** Walk direction: planted foot moves back past the body. _Accept:_ Tested for walk, run, crouch, sidestep, stairs, all speeds and bodies. (step 1; #testing; #backwards; brief quality) _Evidence:_ `crates/tl-foot/src/anim/tests.rs`: `planted_feet_never_slide_and_move_back_past_the_body`, `feet_step_in_turn_and_swing_forwards`, `starting_stopping_and_turning_never_slide`, `stairs_are_stepped_on_not_through`, on three body sizes, six speeds and crouching, in 16 directions.
+- [x] **ANI-002** **[STEP 1]** Swim and zero-g: strokes push back, head leads. _Accept:_ Tested at all speeds and directions. (step 1; #backwards; brief quality) _Evidence:_ `crates/tl-foot/src/anim/tests.rs`: `swimmers_go_head_first_and_push_water_back`, `floating_people_lean_towards_where_they_go`.
 - [ ] **ANI-003** **[STEP 1]** Model facing checked before any animation. _Accept:_ Every body, animal, vehicle, ship passes a forward-axis test. (step 1; #backwards; brief quality)
 - [ ] **ANI-004** **[STEP 1]** Start and end poses in order. _Accept:_ Sit starts standing; door starts shut. (step 1; #backwards)
 - [ ] **ANI-005** **[STEP 1]** Event order lists per action. _Accept:_ Old magazine leaves before new enters. (step 1; #backwards)
