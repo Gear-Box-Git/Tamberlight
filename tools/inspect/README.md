@@ -17,6 +17,7 @@ python3 tools/inspect/sheet.py /tmp/look            # nine to a sheet, with name
 | `place:<name>` | `floors` 40 places a player can walk to, 4 ways each. `things` every kind of piece from where a player would stand, from two sides |
 | `kit:<file>` | Every piece of a file in `assets/places`, 4 sides, above and below |
 | `gun:<name>`, `model:<res path>`, `person:<body>`, `armour:<body>:<maker_weight>` | The same, and a face up close for people |
+| `base:<module>` or `base:living+store` | `levels` each level from four sides and above. `states` half-built, worn, broken, switched off, on a slope up and down. `inside` the room |
 
 Other options: `only=<pattern>` for some views, `level=low..ultra`, `list=1` to list the views without taking them,
 `cam=x,y,z,tx,ty,tz,fov` with `pose=door_side:1` and `stage=space` for a picture of your own.

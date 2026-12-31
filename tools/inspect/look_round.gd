@@ -2,7 +2,7 @@ extends SceneTree
 ## Photographs one thing from every side a player can reach, in the game's own renderer. See README.md.
 ##   godot --path client -s "$PWD/tools/inspect/look_round.gd" -- subject=ship:tern out=/tmp/look [sets=walk,rooms] [only=text] [level=high] [size=1280x720]
 ## subject: ship:<name>, place:<name>, kit:<file in assets/places>, gun:<name>, model:<res path>,
-##   person:<look in people.json>, armour:<body>:<maker_weight>
+##   person:<look in people.json>, armour:<body>:<maker_weight>, base:<kind of module, or a few joined with +>
 ## sets, for a ship: orbit, walk, near, under, moves, rooms, states, far. For a place: floors, things. Others have one set.
 ## cam=x,y,z,tx,ty,tz,fov takes one picture of your own instead. pose=gear:1,door_side:1 sets a ship's parts for it, and stage=space or ground.
 ## Beside each picture goes a second one for the machine: holes (green) and the backs of surfaces (magenta).
@@ -70,6 +70,7 @@ func _run() -> void:
 		"ship": await _plan_ship(name)
 		"place": await _plan_place(name)
 		"kit": _plan_kit(name)
+		"base": _plan_base(name)
 		"gun", "model", "person", "armour": await _plan_model(kind, arg.subject.substr(kind.length() + 1))
 		_: push_error("no subject like " + arg.subject)
 	if arg.cam != "":
@@ -583,6 +584,69 @@ func _turn_round(name: String, n: Node3D, box: AABB) -> void:
 		var head := Vector3(c.x, box.end.y - 0.17, c.z)
 		for a: float in [0.0, 60.0, 180.0, 300.0]:
 			_view("%s_head_%03d" % [name, a], head + Vector3.BACK.rotated(Vector3.UP, deg_to_rad(a)) * 0.6, head, {"show": n, "fov": 55.0})
+
+
+# --- players' bases -------------------------------------------------------------------------------
+
+## Each level from every side, each state it can be in, on level ground and on a slope, and the rooms inside.
+## Modules joined with + stand side by side, so that their walls get doorways.
+func _plan_base(name: String) -> void:
+	_frame = 7
+	_at = HIGH
+	var kinds := name.split("+")
+	var sets := _sets(["levels", "states", "inside"])
+	var looks := {}
+	for level in [1, 2, 3]:
+		looks["l%d" % level] = {"level": level}
+	looks.merge({"building": {"level": 0}, "worn": {"health": 0.5}, "broken": {"health": 0.08, "running": false}, "off": {"running": false}, "steep": {"slope": 0.2}, "sunk": {"slope": -0.2}})
+	if name == "tent":
+		looks.erase("l2")
+		looks.erase("l3")
+	for look: String in looks:
+		var slope: float = looks[look].get("slope", 0.0)
+		var list := []
+		var x := 4 if kinds[0] != "landing_pad" else 2
+		for k in kinds:
+			var m := {"id": x, "key": k, "cell": Vector2i(x, 5 if k != "landing_pad" else 2), "turn": 0, "level": 1, "running": true, "health": 1.0}
+			m.merge(looks[look], true)
+			x += BaseModel.footprint(k, 0).x
+			list.append(m)
+		var b := BaseModel.new()
+		_stage.add_child(b)
+		var middle := BaseModel.middle(kinds[0], list[0].cell, 0)
+		b.ground = func(px: float, _z: float) -> float: return 1.5 + slope * (px - middle.x)
+		b.build(list)
+		var ground := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = Vector2.ONE * 160.0
+		var paint := StandardMaterial3D.new()
+		paint.albedo_color = Color(0.36, 0.3, 0.26)
+		plane.material = paint
+		ground.mesh = plane
+		ground.position = Vector3(middle.x, -1.5, middle.z)
+		ground.rotation.z = -atan(slope)
+		b.add_child(ground)
+		var box := AABB()
+		for g in b.find_children("*", "GeometryInstance3D", true, false):
+			if g != ground:
+				var one: AABB = g.global_transform * g.get_aabb()
+				box = one if box.size == Vector3.ZERO else box.merge(one)
+		var c := box.get_center()
+		var plain: bool = looks[look].has("level") and look != "building"
+		if ("levels" if plain else "states") in sets:
+			var far := maxf(box.size.x, maxf(box.size.y, box.size.z)) * 0.75 + 5.0
+			for a: float in ([20.0, 110.0, 200.0, 290.0] if plain else [20.0, 200.0]):
+				var eye := c + Vector3.FORWARD.rotated(Vector3.UP, -deg_to_rad(a)) * far
+				eye.y = -1.5 - slope * (eye.x - middle.x) + EYE
+				_view("%s_%03d" % [look, a], eye, Vector3(c.x, lerpf(c.y, eye.y, 0.4), c.z), {"show": b})
+			_view(look + "_above", c + Vector3(-0.5, 0.9, -0.7) * far, c, {"show": b})
+		var s: Dictionary = BaseModel.spec.modules[kinds[0]]
+		if "inside" in sets and s.sealed and (plain or look == "broken" or look == "off"):
+			var deep: float = s.size[1] * float(BaseModel.spec.cell) * 0.5
+			for z: float in ([-0.7, 0.35] if deep > 3.0 else [0.0]):
+				var at := middle + Vector3(0, EYE, z * deep)
+				for a in ([20, 110, 200, 290] if plain else [20, 200]):
+					_view("%s_in%d_%03d" % [look, 1 if z < 0 else 2, a], at, at + Vector3.FORWARD.rotated(Vector3.UP, -deg_to_rad(a)) - Vector3(0, 0.1, 0), {"show": b, "inside": true, "fov": 62.0 if deep > 3.0 else 95.0})
 
 
 # --- helpers -------------------------------------------------------------------------------------

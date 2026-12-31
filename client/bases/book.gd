@@ -94,7 +94,30 @@ static func why_not(base: Dictionary, key: String, cell: Vector2i, turn: int) ->
 				return "The ground is too high there."
 			if d > b.legs_m:
 				return "The ground falls away too far for its legs."
+	var new := {"id": -2, "key": key, "cell": cell, "turn": turn, "level": 1}
+	var shut := _newly_shut(base, base.modules + [new])
+	if -2 in shut:
+		return "Nobody could get in there. Leave room for its door, or join it to something with one."
+	for m: Dictionary in base.modules:
+		if m.id in shut:
+			return "That would block the only way in to the %s." % all().modules[m.key].name.to_lower()
 	return ""
+
+
+## Why a module cannot be taken down, or "".
+static func why_keep(base: Dictionary, id: int) -> String:
+	var rest: Array = base.modules.filter(func(m: Dictionary) -> bool: return m.id != id)
+	var shut := _newly_shut(base, rest)
+	for m: Dictionary in rest:
+		if m.id in shut:
+			return "It is the only way in to the %s. Take that down first." % all().modules[m.key].name.to_lower()
+	return ""
+
+
+static func _newly_shut(base: Dictionary, after: Array) -> Array:
+	var here := func(x: float, z: float) -> float: return depth(base, Vector2i((Vector2(x, z) / float(all().base.cell_m) + Vector2.ONE * float(all().base.plot_cells) * 0.5).floor()))
+	var before := BaseModel.shut_in(base.modules, here)
+	return BaseModel.shut_in(after, here).filter(func(id: int) -> bool: return id not in before)
 
 
 ## Metres from the floor to the ground under a cell, or 1 if the server has not said.

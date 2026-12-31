@@ -633,7 +633,12 @@ impl<S: Storage> Game<S> {
         let Some(homes) = self.making.as_mut().and_then(|m| m.homes_mut()) else { return };
         let (changed, walls) = homes.stand(&self.world, &mut self.doors, &mut self.next_id);
         if walls {
-            self.work.bases_are(self.doors.1.iter().map(|s| (&s.built.place, s.built.pose)));
+            let world = &self.world;
+            let above = |p: &Pose| {
+                let FrameId::Body(body) = p.frame else { return None };
+                Some(p.pos.length() - world.body(body)?.radius - world.height(body, p.pos.normalize()))
+            };
+            self.work.bases_are(self.doors.1.iter().map(|s| (&s.built.place, s.built.pose)), above);
         }
         for (id, modules) in changed {
             self.send_seen(id, GameEvent::BaseChanged { id, modules });
@@ -1497,7 +1502,7 @@ impl<S: Storage> Game<S> {
         if !riding && here.distance(point.at) > point.radius + SLACK {
             return Err(Refusal::TooFar);
         }
-        if self.making.as_ref().and_then(|m| m.homes()).is_some_and(|h| h.keeps_out(target, who, here, point)) {
+        if self.making.as_ref().and_then(|m| m.homes()).is_some_and(|h| h.keeps_out(target, who, here, &built.place)) {
             return Err(Refusal::NotAllowed);
         }
         let told = self.doors.get_mut(i).map_or(vec![], |(built, doors)| doors.use_point(&built.place, name));

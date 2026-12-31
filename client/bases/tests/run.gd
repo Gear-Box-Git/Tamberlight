@@ -155,6 +155,21 @@ func _placing_rules() -> void:
 	check("outside" in BaseBook.why_not(base, "greenhouse", Vector2i(8, 14), 0), "off the plot")
 	check("too far" in BaseBook.why_not(base, "tent", Vector2i(15, 14), 0), "too steep")
 	check("as many" in BaseBook.why_not(base, "workshop", Vector2i(8, 1), 0), "one workshop only")
+	# The same cases as in crates/tl-sim/tests/bases.rs.
+	var tent := _one("tent", 1, {"id": 1, "cell": Vector2i(8, 8)})
+	var ways := func(modules: Array, down: float) -> Array:
+		return BaseModel.shut_in(modules, func(_x: float, _z: float) -> float: return down)
+	for t: Array in [[7, true], [6, true], [5, false], [4, false]]:
+		var by := _one("generator", 1, {"id": 2, "cell": Vector2i(8, t[0])})
+		check((ways.call([tent, by], 3.0) == [1]) == t[1], "a generator at row %d in front of a tent's door" % t[0])
+	var hall := _one("living", 1, {"id": 3, "cell": Vector2i(9, 8)})
+	var near := _one("generator", 1, {"id": 2, "cell": Vector2i(8, 7)})
+	check(ways.call([tent, near, hall], 3.0).is_empty(), "the hall next door lets people in")
+	check(ways.call([tent, near, hall, _one("generator", 1, {"id": 4, "cell": Vector2i(9, 7)})], 3.0) == [1, 3], "both doors blocked")
+	var bay := _one("rover_bay", 1, {"id": 1, "cell": Vector2i(7, 9)})
+	check(ways.call([bay], 3.0).is_empty(), "a rover bay can be driven into")
+	check(ways.call([bay, _one("shield", 1, {"id": 2, "cell": Vector2i(7, 7)})], 3.0) == [1], "a ramp needs its length clear")
+	check(ways.call([tent], -1.0) == [1], "a door into the hillside is no way in")
 	check(BaseBook.minutes(59.2) == "1 h" or BaseBook.minutes(59.2) == "60 min", "minutes")
 	check(BaseBook.minutes(150) == "2 h 30 min", "hours and minutes")
 	check(is_equal_approx(BaseBook.performance(500), 1.0) and BaseBook.performance(1000) > 1.0, "shop quality changes nothing")

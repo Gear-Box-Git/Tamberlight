@@ -23,6 +23,8 @@ pub const REACH: f64 = 2.5;
 const TO_BAY: f64 = 2.0;
 /// A crate let go of drops to whatever is under it, if that is no further down than this.
 const DROP: f64 = 3.0;
+/// No part of a base is further than this from its middle, metres.
+const BASE_REACH: f64 = 160.0;
 /// How much of a knock to the ship a strapped crate feels.
 const STRAPPED: f64 = 0.25;
 
@@ -186,10 +188,42 @@ impl Work {
         Ok(Self { towns: built.len(), built, crates: BTreeMap::new(), gone: BTreeSet::new(), fresh: BTreeSet::new(), due: BTreeMap::new() })
     }
 
-    /// The bases that stand now, in place of those before.
-    pub fn bases_are<'a>(&mut self, bases: impl Iterator<Item = (&'a Place, Pose)>) {
-        self.built.truncate(self.towns);
+    /// The bases that stand now, in place of those before. A crate whose floor has gone falls to the next
+    /// one or to the ground, and one that something was built into comes to lie on top of it. `ground` says
+    /// how far a place is above the ground.
+    pub fn bases_are<'a>(&mut self, bases: impl Iterator<Item = (&'a Place, Pose)>, ground: impl Fn(&Pose) -> Option<f64>) {
+        let mut round: Vec<Pose> = self.built.drain(self.towns..).map(|b| b.origin).collect();
         self.built.extend(bases.map(|(place, origin)| Built::new(place.clone(), origin)));
+        round.extend(self.built[self.towns..].iter().map(|b| b.origin));
+        let by_a_base = |p: &Pose| round.iter().any(|b| b.frame == p.frame && b.pos.distance(p.pos) < BASE_REACH);
+        let loose = self.crates.iter().filter(|(_, c)| c.held.is_none() && by_a_base(&c.pose));
+        // The lowest first, so that what is stacked on it follows it down.
+        let mut loose: Vec<(EntityId, f64)> = loose.filter_map(|(id, c)| Some((*id, ground(&c.pose)?))).collect();
+        loose.sort_by(|a, b| a.1.total_cmp(&b.1));
+        for (id, above) in loose {
+            let (was, edge, item) = (self.crates[&id].pose, self.crates[&id].edge, self.crates[&id].item);
+            let up = was.up();
+            let solids = self.solids_round(&was, above.max(DROP) + edge * 2.0, Some(id));
+            let free = |p: &Pose| solids.iter().all(|b| gap(b, middle(p, edge)) > edge * 0.45);
+            let raised = (0..60).map(|i| Pose { pos: was.pos + up * (f64::from(i) * 0.05), ..was }).find(free).unwrap_or(was);
+            let mut pose = raised;
+            // It looks down by a little at a time, so further falls take a few goes.
+            for _ in 0..8 {
+                let left = ground(&pose).unwrap_or(0.0);
+                if left < 0.05 {
+                    break;
+                }
+                let fall = falls(&solids, &pose, edge).unwrap_or(DROP).min(left);
+                pose.pos -= up * fall;
+                if fall < DROP - 0.03 {
+                    break;
+                }
+            }
+            if pose.pos.distance(was.pos) > 0.03 {
+                self.crates.get_mut(&id).unwrap().pose = pose;
+                self.fresh.insert(item);
+            }
+        }
     }
 
     pub fn crates(&self) -> impl Iterator<Item = (EntityId, &Crate)> + '_ {
@@ -597,10 +631,13 @@ impl Work {
 
     /// Solid things that could touch a crate at this pose.
     fn solids(&self, pose: &Pose, reach: f64) -> Vec<Block> {
+        self.solids_round(pose, reach, None)
+    }
+    fn solids_round(&self, pose: &Pose, reach: f64, but: Option<EntityId>) -> Vec<Block> {
         let near = |b: &Block| b.at.distance(pose.pos) < reach + b.half.length();
         // Doors and lifts move, so they cannot hold anything up or keep anything out.
         let walls = self.built.iter().filter(|b| b.origin.frame == pose.frame).flat_map(|b| &b.walls).filter(|b| near(b)).cloned();
-        let crates = self.crates.values().filter(|c| c.held.is_none() && c.pose.frame == pose.frame).map(Crate::block);
+        let crates = self.crates.iter().filter(|(id, c)| Some(**id) != but && c.held.is_none() && c.pose.frame == pose.frame).map(|(_, c)| c.block());
         walls.chain(crates.filter(near)).collect()
     }
     /// What keeps an arm from getting through: walls and shut doors, but not crates.
@@ -671,6 +708,10 @@ impl Work {
 }
 
 fn lowered(solids: Vec<Block>, pose: &Pose, edge: f64) -> Pose {
+    Pose { pos: pose.pos - pose.up() * falls(&solids, pose, edge).unwrap_or(0.0), ..*pose }
+}
+/// How far down something would hold it up. `None` if that is further than it looks.
+fn falls(solids: &[Block], pose: &Pose, edge: f64) -> Option<f64> {
     let up = pose.up();
     let mid = middle(pose, edge);
     let lands = |down: f64| {
@@ -681,8 +722,7 @@ fn lowered(solids: Vec<Block>, pose: &Pose, edge: f64) -> Pose {
         })
     };
     let steps = (DROP / 0.02) as u32;
-    let down = (0..steps).map(|i| f64::from(i) * 0.02).find(|d| lands(*d));
-    Pose { pos: pose.pos - up * down.unwrap_or(0.0), ..*pose }
+    (0..steps).map(|i| f64::from(i) * 0.02).find(|d| lands(*d))
 }
 /// The same place and heading, with this way up.
 fn level(pose: &Pose, up: DVec3) -> Pose {
