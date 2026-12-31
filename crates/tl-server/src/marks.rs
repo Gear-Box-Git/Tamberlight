@@ -4,8 +4,8 @@
 
 use glam::DVec3;
 use std::collections::{HashMap, HashSet};
-use tl_core::{person::ToolHead, AccountId, FrameId, Pose, TxId};
-use tl_jobs::{marks::{next, By}, Ctx, Goal, JobError, Jobs, Verb};
+use tl_core::{person::ToolHead, AccountId, FrameId, ItemId, Pose, TxId};
+use tl_jobs::{marks::{next, By, Mark}, Ctx, Goal, JobError, Jobs, Verb};
 use tl_ledger::{RecordChange, Storage};
 
 /// Unix seconds at which the clock of a job with a score started, by its id.
@@ -13,11 +13,26 @@ pub const KIND_CLOCK: &str = "job_clock";
 
 /// Someone who might be at a point.
 pub struct Visitor {
-    pub who: AccountId,
     /// The ship they fly.
     pub ship: Option<Pose>,
     /// Their eyes and the tool, while it is working.
     pub works: Option<(ToolHead, Pose)>,
+    /// Where they stand, unless seated.
+    pub feet: Option<Pose>,
+    /// Their ships that stand at a port, and which port.
+    pub docked: Vec<(ItemId, &'static str)>,
+}
+
+impl Visitor {
+    /// Is this head working on that point?
+    pub fn holds(&self, mark: &Mark, head: ToolHead, into: impl Fn(&Pose, FrameId) -> Option<Pose>) -> bool {
+        let at = mark.aim();
+        let eyes = self.works.as_ref().filter(|w| w.0 == head).and_then(|w| into(&w.1, at.frame));
+        eyes.is_some_and(|e| {
+            let to = at.pos - e.pos;
+            to.length() < mark.radius && (e.rot * DVec3::NEG_Z).dot(to.normalize_or_zero()) > 0.9
+        })
+    }
 }
 
 #[derive(Default)]
@@ -25,6 +40,8 @@ pub struct Marks {
     /// Seconds spent at the point in hand, by job.
     spent: HashMap<u64, f64>,
     clocks: HashMap<u64, u64>,
+    /// Jobs whose ship is up where it is seen.
+    high: HashSet<u64>,
 }
 
 impl Marks {
@@ -32,47 +49,68 @@ impl Marks {
         let saved = jobs.ledger_mut().records(KIND_CLOCK)?;
         let read = |(k, v): (String, Vec<u8>)| Some((k.parse().ok()?, serde_json::from_slice(&v).ok()?));
         let clocks: HashMap<u64, u64> = saved.into_iter().filter_map(read).filter(|(job, _)| jobs.job(*job).is_some()).collect();
-        Ok(Self { spent: HashMap::new(), clocks })
+        Ok(Self { clocks, ..Self::default() })
     }
 
-    /// Every tick. `into` gives a pose in another frame.
-    pub fn step<S: Storage>(&mut self, jobs: &mut Jobs<S>, visitors: &[Visitor], into: impl Fn(&Pose, FrameId) -> Option<Pose>, now: u64, dt: f64) {
+    /// Every tick. `into` gives a pose in another frame. Returns the crews who have just lost pay.
+    pub fn step<S: Storage>(&mut self, jobs: &mut Jobs<S>, visitors: &HashMap<AccountId, Visitor>, into: impl Fn(&Pose, FrameId) -> Option<Pose>, now: u64, dt: f64) -> Vec<AccountId> {
         let mut on = HashSet::new();
-        for v in visitors {
-            let theirs = jobs.jobs_of(v.who).filter(|j| jobs.content().marks.contains_key(&j.def));
-            let theirs: Vec<_> = theirs.map(|j| (j.id, j.def.clone(), j.stage, j.count())).collect();
-            for (job, def, stage, done) in theirs {
-                let content = jobs.content();
-                let Some((mark, n, of)) = next(&content.marks[&def], stage, done) else { continue };
-                let there = mark.pose();
-                let is_there = |p: &Pose| into(p, there.frame).is_some_and(|p| p.pos.distance(there.pos) < mark.radius);
-                let reached = match mark.by {
-                    By::Ship => v.ship.as_ref().is_some_and(is_there),
-                    By::Tool(head) => v.works.as_ref().filter(|(t, _)| *t == head).is_some_and(|(_, eyes)| {
-                        let seen = into(eyes, there.frame).is_some_and(|e| (e.rot * DVec3::NEG_Z).dot((there.pos - e.pos).normalize_or_zero()) > 0.9);
-                        seen && is_there(eyes)
-                    }),
-                };
-                if !reached {
-                    continue;
+        let mut due = Vec::new();
+        let mut high = HashSet::new();
+        let mut seen = Vec::new();
+        let content = jobs.content();
+        for job in jobs.with_marks() {
+            let Some((mark, n, of)) = next(&content.marks[&job.def], job.stage, job.count()) else { continue };
+            let there = mark.pose();
+            if let Some(under) = mark.under.filter(|_| n > 0) {
+                let up = |v: &Visitor| v.ship.as_ref().and_then(|p| into(p, there.frame)).is_some_and(|p| p.pos.y > under);
+                if let Some(c) = job.crew.iter().find(|c| visitors.get(&c.who).is_some_and(up)) {
+                    high.insert(job.id);
+                    if !self.high.contains(&job.id) {
+                        seen.push((c.who, job.id, job.crew.iter().map(|c| c.who).collect::<Vec<_>>()));
+                    }
                 }
-                on.insert(job);
-                let spent = self.spent.entry(job).or_default();
-                *spent += dt;
-                if *spent < mark.seconds {
-                    continue;
-                }
-                self.spent.remove(&job);
-                let def = &content.jobs[&def];
-                let Goal::Do(verb, target, _) = def.steps[usize::from(stage)].goal.clone() else { continue };
-                let timed = def.score.is_some();
-                if let Err(e) = self.reached(jobs, v.who, job, (verb, &target), (n, of), mark.counts, timed, now) {
-                    eprintln!("marks: {e}");
-                }
+            }
+            let is_there = |p: &Pose| into(p, there.frame).is_some_and(|p| p.pos.distance(there.pos) < mark.radius);
+            let reaches = |v: &Visitor| match mark.by {
+                By::Ship => v.ship.as_ref().is_some_and(is_there),
+                By::Tool(head) => v.holds(mark, head, &into),
+                By::Foot => v.feet.as_ref().is_some_and(is_there),
+                By::Boarding => v.feet.as_ref().is_some_and(is_there) && v.docked.iter().any(|d| d.1 == mark.near.station()),
+                // The ship the job is flown in, once it is known: another one parked there brings nobody.
+                By::Landed => v.docked.iter().any(|d| d.1 == mark.near.station() && job.ship.is_none_or(|s| s == d.0)),
+            };
+            let Some(who) = job.crew.iter().map(|c| c.who).find(|w| visitors.get(w).is_some_and(reaches)) else { continue };
+            on.insert(job.id);
+            let spent = self.spent.entry(job.id).or_default();
+            *spent += dt;
+            if *spent < mark.seconds {
+                continue;
+            }
+            on.remove(&job.id);
+            let def = &content.jobs[&job.def];
+            if let Goal::Do(verb, target, _) = &def.steps[usize::from(job.stage)].goal {
+                due.push((who, job.id, *verb, target.clone(), (n, of), mark.counts, def.score.is_some()));
             }
         }
         // Leave a point early and it starts again.
         self.spent.retain(|job, _| on.contains(job));
+        self.high = high;
+        let mut told = Vec::new();
+        for (who, job, crew) in seen {
+            let by = jobs.job(job).and_then(|j| jobs.content().jobs[&j.def].mishaps.iter().find(|m| m.when == Verb::Seen)).map(|m| m.what.clone());
+            let Some(by) = by else { continue };
+            match jobs.did(Ctx::new(TxId(rand::random()), now), who, Some(job), Verb::Seen, &by, 1) {
+                Ok(_) => told.extend(crew),
+                Err(e) => eprintln!("marks: {e}"),
+            }
+        }
+        for (who, job, verb, target, place, counts, timed) in due {
+            if let Err(e) = self.reached(jobs, who, job, (verb, &target), place, counts, timed, now) {
+                eprintln!("marks: {e}");
+            }
+        }
+        told
     }
 
     #[allow(clippy::too_many_arguments)]

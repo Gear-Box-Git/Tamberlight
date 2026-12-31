@@ -179,7 +179,7 @@ func _run() -> void:
 
 	# A job that asks for scans puts the scanner first.
 	me = {"context": "foot", "deals": {"open": true}, "person": {"carrying": null, "stance": "Stand"}, "marks": [
-		{"position": rock.position, "way": Vector3.UP, "radius": 4.0, "ship": false, "tool": "Scan", "look": "Steam", "next": true}]}
+		{"position": rock.position, "aim": rock.position, "way": Vector3.UP, "up": Vector3.UP, "radius": 4.0, "ship": false, "hold": false, "tool": "Scan", "look": "Steam", "over": 0.0, "who": 0, "ring": true, "next": true}]}
 	tools.head = ""
 	hints = func() -> Array: return tools.prompts(me, [], view).map(UiHintList.words)
 	expect(hints.call(), ["Take out the scanner"])
@@ -204,10 +204,23 @@ func _run() -> void:
 	me["marks"] = [{"position": rock.position, "way": Vector3.UP, "radius": 4.0, "ship": false, "tool": "Scan", "look": "Steam", "next": true}]
 	var marks := JobMarks.new()
 	all.add_child(marks)
-	marks.show_marks([{"position": Vector3(1, 2, 3), "way": Vector3.FORWARD, "radius": 60.0, "ship": true, "tool": null, "look": "", "next": true}] + me["marks"])
-	marks.show_marks([{"position": Vector3(1, 2, 3), "way": Vector3.FORWARD, "radius": 60.0, "ship": true, "tool": null, "look": "", "next": true}])
+	marks.show_marks([{"position": Vector3(1, 2, 3), "way": Vector3.FORWARD, "up": Vector3.UP, "radius": 60.0, "ship": true, "hold": false, "tool": null, "look": "", "over": 0.0, "who": 0, "ring": true, "next": true}] + me["marks"])
+	marks.show_marks([{"position": Vector3(1, 2, 3), "way": Vector3.FORWARD, "up": Vector3.UP, "radius": 60.0, "ship": true, "hold": false, "tool": null, "look": "", "over": 0.0, "who": 0, "ring": true, "next": true}])
 	expect(marks._rings.map(func(r: Node3D) -> bool: return r.visible), [true, false])
 	expect(marks._rings[0].global_basis.y.normalized().is_equal_approx(Vector3.FORWARD), true)
+	# People who wait stand on a floor turned any way, under their ring, and go when the job does.
+	var waiting := {"position": Vector3(4, 0, 0), "way": Vector3.FORWARD, "up": Vector3.RIGHT, "radius": 3.0, "ship": false, "hold": false, "tool": null, "look": "Person", "over": 2.1, "who": 0, "ring": true, "next": true}
+	marks.show_marks([waiting, waiting.merged({"look": "Hurt"}, true)])
+	var person: Node3D = marks._looks["Person"][0]
+	expect(person.global_basis.y.is_equal_approx(Vector3.RIGHT), true)
+	expect(marks._rings[0].global_position.is_equal_approx(Vector3(4 + 2.1, 0, 0)), true)
+	expect([marks._looks["Hurt"][0].get_child(0).is_down(), person.get_child(0).is_down()], [true, false])
+	# The next in line keeps their own face when the first is done.
+	marks.show_marks([waiting, waiting.merged({"who": 1}, true)])
+	marks.show_marks([waiting.merged({"who": 1}, true)])
+	expect([person.visible, marks._looks["Person"][1].visible], [false, true])
+	marks.show_marks([])
+	expect(marks._looks["Person"][1].visible, false)
 
 	# The outside view: behind and above, all the way round, and never through what is in the way.
 	var out := ShipView.new()
