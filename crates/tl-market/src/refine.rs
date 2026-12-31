@@ -27,6 +27,25 @@ pub struct Method {
     pub quality: i64,
 }
 
+/// One entry of `data/market/ores.ron`: what a furnace takes, and what comes out.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Kind {
+    pub good: String,
+    pub gives: String,
+    /// Thousandths of the weight that is metal.
+    pub grade: i64,
+    pub quality: i64,
+}
+
+/// One entry of `data/market/furnaces.ron`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Furnace {
+    /// Key in `data/market/places.ron`.
+    pub place: String,
+    /// Goods, and what is added to a method's cost here, in credits per tonne.
+    pub takes: Vec<(String, i64)>,
+}
+
 /// A load of ore as mined and tested.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Ore {
@@ -55,7 +74,26 @@ pub fn methods() -> Vec<Method> {
     ron::from_str(include_str!("../../../data/market/refining.ron")).expect("data/market/refining.ron")
 }
 
+pub fn ores() -> Vec<Kind> {
+    ron::from_str(include_str!("../../../data/market/ores.ron")).expect("data/market/ores.ron")
+}
+
+pub fn furnaces() -> Vec<Furnace> {
+    ron::from_str(include_str!("../../../data/market/furnaces.ron")).expect("data/market/furnaces.ron")
+}
+
+/// The ways to melt a good at a place, at that place's cost. None if it has no furnace for it.
+pub fn methods_at(place: &str, good: &str) -> Vec<Method> {
+    let Some(more) = furnaces().into_iter().find(|f| f.place == place).and_then(|f| f.takes.into_iter().find(|t| t.0 == good)) else { return vec![] };
+    methods().into_iter().map(|m| Method { cost: m.cost + more.1, ..m }).collect()
+}
+
 impl Method {
+    /// What a load of ore costs to melt.
+    pub fn fee(&self, kg: i64) -> i64 {
+        (self.cost * kg + 999) / 1000
+    }
+
     /// Start a batch. The ore leaves `goods` and the fee leaves the player now.
     pub fn start(&self, who: AccountId, goods: Holder, ore: &Ore, gives: &str, minute: i64) -> Result<(Batch, Vec<Entry>), MarketError> {
         if !(MIN_BATCH_KG..=MAX_BATCH_KG).contains(&ore.kg) || !(0..=1000).contains(&ore.grade) {
@@ -75,9 +113,8 @@ impl Method {
         };
         let mut entries = vec![];
         carry(&mut entries, goods, world(), &ore.good, ore.kg);
-        let fee = (self.cost * ore.kg + 999) / 1000;
         // Fuel and wages: a money sink.
-        pay(&mut entries, Holder::wallet(who), world(), fee);
+        pay(&mut entries, Holder::wallet(who), world(), self.fee(ore.kg));
         Ok((batch, entries))
     }
 }

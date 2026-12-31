@@ -536,7 +536,7 @@ impl Animator {
         for i in 0..2 {
             let f = &g.feet[i];
             let n = local(f.normal);
-            let dir = yaw(-SIDE[i] * 0.1) * across(local(f.yaw_dir), n, Vec3::NEG_Z);
+            let dir = across(yaw(-SIDE[i] * 0.1) * local(f.yaw_dir), n, Vec3::NEG_Z);
             let along = g.vel.normalize_or_zero().dot(dir) * go;
             let strike = if along >= 0.0 { 0.34 - 0.24 * run } else { 0.3 } * along;
             let push = if along >= 0.0 { -0.85 } else { -0.25 } * along;
@@ -992,19 +992,20 @@ impl Animator {
         let seat = if input.seat_height > 0.1 {
             input.seat_height
         } else {
-            0.45
+            0.5
         };
-        let hips = Vec3::new(0.0, seat + 0.095 * m.size, 0.42 * m.size);
+        // The hips are over the origin, where the seat is, and the feet out in front.
+        let hips = Vec3::new(0.0, seat + 0.095 * m.size, 0.0);
         let hips_rot = pitch(0.12);
         let chest = pitch(0.05 + 0.012 * (mem.clock * 1.5).sin())
             * yaw((mem.look.0.abs() - 0.9).max(0.0).copysign(mem.look.0) * 0.5);
         let feet = [0, 1].map(|i| {
             let dir = yaw(-SIDE[i] * 0.12);
             FootPlan {
-                ankle: Vec3::new(SIDE[i] * m.build.track * 1.15, m.ankle, 0.0),
+                ankle: Vec3::new(SIDE[i] * m.build.track * 1.15, m.ankle, -0.42 * m.size),
                 rot: dir,
                 toe: dir,
-                knee: Vec3::new(SIDE[i] * 0.12, 1.0, -0.6),
+                knee: Vec3::new(SIDE[i] * 0.12, 1.0, -0.6 - 0.42 * m.size),
             }
         });
         let arms = [0, 1].map(|i| {

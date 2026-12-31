@@ -76,7 +76,7 @@ func _use() -> void:
 		var l := Course.LADDER
 		walker.climb(l.bottom, l.up, l.out, l.length)
 	elif at.distance_to(Course.CHAIR) < 1.2:
-		walker.sit(Course.CHAIR + Vector3(0, 0, -0.4))
+		walker.sit(Course.CHAIR)
 	elif at.distance_to(crate.position) < 1.3:
 		crate.reparent(rig)
 		crate.transform = Transform3D(Basis.IDENTITY, Vector3(0, 1.0, -0.42))
