@@ -19,6 +19,8 @@ pub enum CaveKind {
     Ice,
     Flooded,
     Lava,
+    /// Cut by people: square tunnels with level floors, in the moon's own rock. May be sealed, with no mouth.
+    Mine,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -211,6 +213,23 @@ pub(crate) fn settled() -> Vec<(u16, f64, f64)> {
     file.caves.iter().map(|c| (c.body, c.lat, c.lon)).collect()
 }
 
+/// Where the origin of a cave lies on its moon, and how its level frame is turned, for a building that
+/// stands in it. The same as `Cave::body` gives, without building the caves.
+pub fn stands(name: &str) -> Option<(u16, DVec3, DQuat)> {
+    let file = read(include_str!("../../../data/world/caves.ron")).expect("built-in cave data is valid");
+    let d = file.caves.into_iter().find(|c| c.name == name)?;
+    let radius = crate::World::tamber().body(d.body)?.radius;
+    let (up, turn) = frame(&d);
+    Some((d.body, up * (radius + d.elevation), turn))
+}
+
+/// Straight up at a cave's origin, and the turn of its frame.
+fn frame(d: &CaveData) -> (DVec3, DQuat) {
+    let up = ground::direction(d.lat, d.lon);
+    let (east, north) = ground::compass(up);
+    (up, DQuat::from_mat3(&DMat3::from_cols(east, up, -north)) * DQuat::from_rotation_y(-d.heading.to_radians()))
+}
+
 impl Caves {
     pub(crate) fn built_in(world: &World) -> Self {
         Self::from_ron(world, include_str!("../../../data/world/caves.ron")).expect("built-in cave data is valid")
@@ -272,9 +291,7 @@ impl Caves {
 impl Cave {
     fn build(world: &World, id: u16, d: &CaveData) -> Result<Cave, String> {
         let radius = world.body(d.body).filter(|b| b.ground.is_some()).ok_or("no ground there")?.radius;
-        let up = ground::direction(d.lat, d.lon);
-        let (east, north) = ground::compass(up);
-        let turn = DQuat::from_mat3(&DMat3::from_cols(east, up, -north)) * DQuat::from_rotation_y(-d.heading.to_radians());
+        let (up, turn) = frame(d);
         let node = |name: &str| d.nodes.iter().position(|n| n.0 == name).ok_or(format!("no node {name}"));
         let tunnels: Vec<Vec<usize>> = d.tunnels.iter().map(|t| t.iter().map(|n| node(n)).collect()).collect::<Result<_, _>>()?;
         let mouths: Vec<usize> = d.mouths.iter().map(|n| node(n)).collect::<Result<_, _>>()?;
@@ -323,7 +340,9 @@ impl Cave {
             let across = DVec3::new(tilt * 0.8, 1.0, 0.5 - tilt).normalize();
             cave.lampstones.push(Lampstone { at, out: cave.normal(at), reach: *reach, across });
         }
-        cave.line = cave.hang_line();
+        if d.kind != CaveKind::Mine {
+            cave.line = cave.hang_line();
+        }
         cave_mesh::join(world, &mut cave)?;
         Ok(cave)
     }
@@ -402,6 +421,16 @@ impl Cave {
                 0.13 * n(s(0.22), 5),
                 0.9 * drips(p, 1.9, 0.6, self.seed + 9),
             ),
+            CaveKind::Mine => {
+                // Blasted: flat breaks of a metre or two with smaller ones on them. The floor was levelled for the rails.
+                let fold = |v: f64| (v * 2.0).abs().min(1.0);
+                (
+                    DVec2::ZERO,
+                    0.5 * fold(n(s(0.33), 2)) - 0.12 + 0.18 * fold(n(s(0.95), 3)),
+                    0.012 * n(s(0.8), 5),
+                    0.0,
+                )
+            }
         };
         // Quieter near a mouth, so that it opens as one clean hole.
         let calm = self.mouths.iter().map(|m| smoothstep(5.0, 14.0, m.at.distance(p))).fold(1.0, f64::min);
@@ -424,16 +453,20 @@ impl Cave {
         if r - half - 2.0 > best {
             return FAR;
         }
-        let y = p.y - lerp(a.at.y, b.at.y, t);
+        // A road keeps its slope to its very ends, so that one stretch runs into the next without a step.
+        let y = p.y - lerp(a.at.y, b.at.y, if self.kind == CaveKind::Mine { from.dot(along) / along.length_squared() } else { t }.clamp(-1.2, 2.2));
         let shape = match self.kind {
             CaveKind::Sandstone => ellipse(r, y - 0.42 * height, half, 0.58 * height),
             CaveKind::Flooded => ellipse(r, y - 0.36 * height, half, 0.64 * height),
             CaveKind::Ice => smooth_max(r - half * (1.0 - 0.8 * (y / height).clamp(0.0, 1.0)), y - height, 0.4),
             // A flattened arch over a channel, with a bench left on each side.
             CaveKind::Lava => smooth_max(ellipse(r, y, half, height), smooth_min(r - 0.68 * half, 0.1 * height - y, 0.4), 0.3),
+            // Upright walls under a low arch.
+            CaveKind::Mine => smooth_max(r - half, y - height * (1.0 - 0.2 * (r / half).min(1.2).powi(2)), 1.0),
         };
         let roof = hang * smoothstep(0.55, 0.85, y / height);
-        smooth_max(shape + wall + roof, floor - y, 0.5)
+        // The foot of a cut wall is close to square, so that things can stand against it.
+        smooth_max(shape + wall + roof, floor - y, if self.kind == CaveKind::Mine { 0.2 } else { 0.5 })
     }
 
     /// Unit direction into the open at a wall.
