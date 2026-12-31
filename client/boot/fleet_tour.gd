@@ -28,6 +28,10 @@ func run() -> void:
 	while not Game.local_state().has("id"):
 		await get_tree().process_frame
 	await _wait(2.0)
+	# It waits for steady drawing, and only the pictures are drawn.
+	for c in boot.get_children():
+		if c is Curtain:
+			c.queue_free()
 	var only := OS.get_environment("FLEET").split(" ", false)
 	var count := 0
 	for ship in ShipData.names():

@@ -10,6 +10,7 @@ use tl_gear::{
     catalogue::Catalogue,
     gun::{Gun, GunEvent, GunInput, Round},
     locker::{change_into, change_out_of, compare_suits, part_in},
+    made::Made,
     range::{group, Range},
     stats::{compare, Bar, FitError},
 };
@@ -36,11 +37,12 @@ impl GearBook {
         to_dict(&suit(&from_variant(&worn), &from_variant(&put_on), &take_off.to_string(), carried_kg))
     }
 
-    /// Working on a gun, before and after. `fit` is a part to fit, or empty. `take_off` is a slot, or empty.
+    /// Working on a gun, before and after. `quality` is 500 for one from a shop. `fit` is a part to fit, or
+    /// empty. `take_off` is a slot, or empty.
     #[func]
-    fn bench(gun: GString, parts: PackedStringArray, seed: i64, fit: GString, take_off: GString) -> VarDictionary {
+    fn bench(gun: GString, parts: PackedStringArray, seed: i64, quality: i64, fit: GString, take_off: GString) -> VarDictionary {
         let parts = parts.as_slice().iter().map(|p| p.to_string()).collect();
-        to_dict(&bench(&gun.to_string(), parts, seed as u64, &fit.to_string(), &take_off.to_string()))
+        to_dict(&bench(&gun.to_string(), parts, seed as u64, quality, &fit.to_string(), &take_off.to_string()))
     }
 
     /// Name, slot, line, price and weight of a part. `{}` for no such part.
@@ -69,9 +71,9 @@ pub struct RangeGun {
 impl RangeGun {
     /// False when there is no such gun, or these parts do not fit it.
     #[func]
-    fn load(&mut self, gun: GString, parts: PackedStringArray, seed: i64) -> bool {
+    fn load(&mut self, gun: GString, parts: PackedStringArray, seed: i64, quality: i64) -> bool {
         let parts: Vec<_> = parts.as_slice().iter().map(|p| p.to_string()).collect();
-        self.range = Range::new(&CAT, &gun.to_string(), &parts, seed as u64).ok();
+        self.range = Range::new(&CAT, &gun.to_string(), &parts, seed as u64).ok().map(|r| r.made(quality));
         self.range.is_some()
     }
 
@@ -172,10 +174,11 @@ fn suit(worn: &Value, put_on: &Value, take_off: &str, carried_kg: f64) -> Value 
     })
 }
 
-fn bench(id: &str, parts: Vec<String>, seed: u64, fit: &str, take_off: &str) -> Value {
+fn bench(id: &str, parts: Vec<String>, seed: u64, quality: i64, fit: &str, take_off: &str) -> Value {
     let Some(spec) = CAT.gun(id) else { return json!({}) };
     let mut was = Gun::new(spec, seed);
     was.parts = parts;
+    was.made = Some(Made { item: 0, quality, by: String::new() });
     let mut now = was.clone();
     let mut why = "";
     let off = if fit.is_empty() {
@@ -233,13 +236,16 @@ mod tests {
 
     #[test]
     fn a_part_at_the_bench_shows_the_change_and_what_comes_off() {
-        let b = bench("ostrell_p9", vec!["muzzle_hider".into()], 1, "muzzle_hush34", "");
+        let b = bench("ostrell_p9", vec!["muzzle_hider".into()], 1, 500, "muzzle_hush34", "");
         assert_eq!(b["off"], "muzzle_hider");
         assert_eq!(line(&b, "Noise")["better"], true);
         assert_eq!(line(&b, "Weight")["better"], false);
-        let bare = bench("ostrell_p9", vec!["muzzle_hider".into()], 1, "", "muzzle");
+        let bare = bench("ostrell_p9", vec!["muzzle_hider".into()], 1, 500, "", "muzzle");
         assert_eq!((&bare["off"], &bare["parts"]), (&json!("muzzle_hider"), &json!([])));
-        assert!(!bench("ostrell_p9", vec![], 1, "nonsense", "")["why"].as_str().unwrap().is_empty());
-        assert_eq!(bench("nonsense", vec![], 1, "", ""), json!({}));
+        assert!(!bench("ostrell_p9", vec![], 1, 500, "nonsense", "")["why"].as_str().unwrap().is_empty());
+        assert_eq!(bench("nonsense", vec![], 1, 500, "", ""), json!({}));
+        // One made from the best material, against one from a shop.
+        let made = |quality| line(&bench("ostrell_p9", vec![], 1, quality, "", ""), "Accuracy")["before"].as_f64().unwrap();
+        assert!(made(1000) > made(500) && made(500) > made(0));
     }
 }
