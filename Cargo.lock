@@ -1391,6 +1391,7 @@ dependencies = [
  "rand 0.9.5",
  "serde",
  "serde_json",
+ "tl-combat",
  "tl-core",
  "tl-flight",
  "tl-foot",
@@ -1399,6 +1400,7 @@ dependencies = [
  "tl-net",
  "tl-sim",
  "tl-store",
+ "tl-systems",
  "tl-world",
 ]
 

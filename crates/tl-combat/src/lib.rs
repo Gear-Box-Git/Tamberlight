@@ -2,7 +2,7 @@
 //! computer-run raiders, and repair at a dock. No engine, no network and no money in here.
 //!
 //! The rules of a ship's insides are `tl-systems`; how it flies is `tl-flight`. The server owns one
-//! [`Combat`] when it runs with `--combat`, and each tick:
+//! [`Combat`] when it runs with `--preview combat`, and each tick:
 //! 1. gives it people's controls with [`Combat::control`];
 //! 2. calls [`Combat::before_flight`] and [`Combat::after_flight`] round each player ship's own step;
 //! 3. calls [`Combat::step`], which does everything else, computer-run ships included;
@@ -179,9 +179,16 @@ impl Combat {
     pub fn remove(&mut self, id: EntityId) {
         self.ships.remove(&id);
     }
-    /// What to save about a player's ship.
+    /// What to save about a player's ship. Dock work that is paid for counts as done, so a server
+    /// that dies half way through it never takes money for nothing.
     pub fn record(&self, id: EntityId) -> Option<Vec<u8>> {
-        crew::record(&self.ships.get(&id)?.sys)
+        let h = self.ships.get(&id)?;
+        if h.mending.is_some() { self.record_mended(id) } else { crew::record(&h.sys) }
+    }
+    /// What to save once a bill for this ship is paid.
+    pub fn record_mended(&self, id: EntityId) -> Option<Vec<u8>> {
+        let h = self.ships.get(&id)?;
+        crew::record(&dock::mended(&h.sys, &h.spec))
     }
     pub fn systems(&self, id: EntityId) -> Option<(&Systems, &SystemsSpec)> {
         self.ships.get(&id).map(|h| (&h.sys, &h.spec))
@@ -264,6 +271,9 @@ impl Combat {
             }
             let h = self.ships.get_mut(&s.id).expect("just added");
             h.docked = s.docked;
+            if h.name != s.name {
+                h.name = s.name.into(); // the owner has joined
+            }
             h.track.push(tick, s.state, space::held(world, &s.state.pose, tick));
             if let Some(open) = s.open {
                 crew::set_doors(h, open);
