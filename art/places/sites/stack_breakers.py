@@ -6,9 +6,10 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import Mesh, rx, ry, rz
+from ..kit.mesh import rx, ry, rz
 from ..kit.place import Place
 from ..kits import props_stackhouse as Q
+from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, KIT, PAINT, box12, corr, shop_sign
 from ..kits.station import KIT as STATION
 from ..stackhouse.ground import HALE, deck, door, entry, finish, flight, footing, legs, lock, pad, rails, room
@@ -41,6 +42,7 @@ def gantry(p):
         i = 1 if x < 0 else -1
         m.box("steel_dark", (0.3, 0.3, 0.5), (x + i * 0.5, 0.95, CRANE + 1.9), bevel=0.01)  # travel motor
         m.rod("white", (x + i * 0.65, 1.0, CRANE + 1.9), (x + i * 1.15, 1.0, CRANE + 1.9), 0.17, seg=28, caps=True, color=PAINT["green"])
+        m.collide((0.8, 0.5, 0.5), (x + i * 0.78, 0.98, CRANE + 1.9))
         for e in (-0.2, 0.2):  # ladder up to the bridge
             m.beam("steel_satin", (x + i * 0.45, 1.45, CRANE + e), (x * 0.985 + i * 0.45, 13, CRANE + e), 0.05, 0.03)
         for k in range(37):
@@ -169,13 +171,13 @@ def cutting(p):
         for i in range(17):
             m.box("rust", (0.012, 0.2, 1.44), (x - 1.28 + 0.16 * i, 0.94, 9), bevel=0, color=0.7 + 0.04 * (i * 7 % 9))
         m.rod("steel_satin", (x + 1.0, 0.8, 9.5), (x + 1.0, 0.55, 9.5), 0.03, seg=14, caps=True)
-        m.box("yellow", (0.12, 0.02, 0.02), (x + 1.0, 0.62, 9.46), bevel=0.004)
+        m.box("yellow", (0.12, 0.02, 0.02), (x + 1.0, 0.62, 9.475), bevel=0.004)
         m.collide((2.8, 1.05, 1.5), (x, 0.52, 9))
-        corr(m, 2.2, 1.2, (x, 1.075, 9.6), rx(-90), PAINT["red" if x < 6 else "cream"], both=True)
+        m.box("white", (2.2, 0.012, 1.2), (x, 1.046, 9), bevel=0, color=PAINT["red" if x < 6 else "cream"])  # the plate being cut
         for i in range(14):  # drops of slag along the cut
-            m.box("rust", (0.012 + 0.01 * (i % 3),) * 3, (x - 0.7 + 0.1 * i, 1.115, 9.0 + 0.004 * (i % 2)), ry(37 * i), bevel=0, color=0.4)
-        m.box("black", (1.4 if x < 6 else 0.8, 0.003, 0.02), (x if x < 6 else x - 0.3, 1.118, 9.0), bevel=0)
-    m.box("glow_hot", (0.16, 0.004, 0.012), (9.42, 1.119, 9.0), bevel=0)
+            m.box("rust", (0.012 + 0.01 * (i % 3),) * 3, (x - 0.7 + 0.1 * i, 1.058, 9.0 + 0.004 * (i % 2)), ry(37 * i), bevel=0, color=0.4)
+        m.box("black", (1.4 if x < 6 else 0.8, 0.003, 0.02), (x if x < 6 else x - 0.3, 1.0525, 9.0), bevel=0)
+    m.box("glow_hot", (0.16, 0.004, 0.012), (9.42, 1.054, 9.0), bevel=0)
     # gas bottles chained in two racks
     for s, c in ((0, "#33604F"), (0.36, "#8E221A")):
         for i in range(5):
@@ -191,7 +193,7 @@ def cutting(p):
         m.box("yellow", (1.8, 0.05, 0.04), (3.28, 0.45, z), bevel=0.005)
     m.collide((1.9, 1.4, 0.86), (3.28, 0.7, 11.73))
     k = Mesh()
-    Q.torch_arm(k, tip=(-1.5, 1.118, -2.0))
+    Q.torch_arm(k, tip=(-1.5, 1.055, -2.0))
     m.merge(k, (11, 0, 11))
     m.collide((0.4, 3.4, 0.4), (11, 1.7, 11))
     p.own_mesh("cutting_bay", Mesh().merge(m, (4, 0, 0)))
@@ -221,8 +223,8 @@ def office(p):
     s = room(p, "office", 15, 1, 12, 4, "cream", [("+z", -5, 5, 0.9, 2.5, "glass"), ("-x", *entry(-0.85, 1.8, 2.4)), ("-z", -4, 0, 1.1, 2.2, "glass"),
                                                     ("+x", *entry(0))], y=y)
     lock(p, "lock", 7, 1, -90, y=y)
-    s.put("sk_counter", -1.2, -1.2).put("sk_boxmap", 2.9, -1.8, 0, 0.95).put("sk_table", 4.2, 0.9).put("sk_stool", 3.5, 0.9)
-    s.use("term_shop", "terminal", -1.2, -0.1, 1.4, label="Scrap and parts").use("term_jobs", "terminal", 2.9, -0.8, 1.4, label="Pick-up list")
+    s.put("sk_counter", -1.2, -0.75).put("sk_boxmap", 2.9, -1.8, 0, 0.95).put("sk_table", 4.2, 0.9).put("sk_stool", 3.5, 0.9)
+    s.use("term_shop", "terminal", -1.2, 0.2, 1.4, label="Scrap and parts").use("term_jobs", "terminal", 2.9, -0.8, 1.4, label="Pick-up list")
     q = room(p, "bunk", 23, 1, 4, 4, "green", [("-x", *entry(0)), ("+z", -1.2, 1.2, 1.0, 2.2, "glass")], y=y, lining="timber_pale")
     door(p, "door_bunk", 21, 1, -90, y, slide=1, style="room", color=PAINT["green"])
     q.put("sk_bunk", 0.6, -1.8).put("sk_kitchenette", 1.8, 0.9, -90)
@@ -236,6 +238,8 @@ def office(p):
     for x0, x1 in ((9.2, 15), (15, 20.8)):
         for z in (-0.8, 2.8):
             m.rod("steel_dark", (x0, 0.2, z), (x1, y - 0.3, z), 0.04)
+            a = math.degrees(math.atan2(y - 0.5, x1 - x0))
+            m.collide((3.4, 0.1, 0.1), np.array([x0, 0.2, z]) + rz(a) @ np.array([1.7, 0, 0]), rz(a))  # up to head height
     shop_sign(b := Mesh(), "SCRAP BOUGHT   PARTS SOLD", 8, 0.7, "#8E3B2C")
     m.merge(b, (15, y + 2.75, -1.06), ry(180))
     p.own_mesh("stilts", m)

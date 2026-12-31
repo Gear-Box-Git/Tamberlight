@@ -12,10 +12,11 @@ import math
 import numpy as np
 
 from ..kit.borrow import garment, gear
-from ..kit.mesh import Mesh, align_y, catenary, rx, ry, rz, smooth_path
+from ..kit.mesh import align_y, catenary, rx, ry, rz, smooth_path
 from ..kit.place import Place
 from ..kits import stackhouse as S
 from ..kits import props_stackhouse as Q
+from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, FRAME_GREY, KIT, PAINT, rail
 from ..kits.station import KIT as STATION
 
@@ -141,7 +142,11 @@ def tower(p, name, at, lo, hi, seed, frame, walk=()):
     # boxes for tools and air hung on the ends
     for i in range(4):
         s = -1 if i % 2 else 1
-        p.put("sk_air_unit", at + [s * 13.0, (lo + 2 + 3 * i) * L, -6 + 4 * (i % 3)], 90 * s)
+        a = at + [s * 13.0, (lo + 2 + 3 * i) * L, -6 + 4 * (i % 3)]
+        p.put("sk_air_unit", a, 90 * s)
+        for z in (-0.8, 0.8):  # on two brackets
+            out.box("steel_dark", (1.9, 0.08, 0.08), a + [-s * 0.3, -0.04, z], bevel=0)
+            out.beam("steel_dark", a + [-s * 1.1, -1.0, z], a + [s * 0.45, -0.06, z], 0.06)
 
 
 def outside(p):
@@ -363,13 +368,16 @@ def atrium(p):
     q.collide((2.6, 0.14, 2.6), (0, -0.07, 0))
     p.moving("lift_stack", "lift", q, (lx, 0.012, lz), (0, (WALK - 1) * L - 0.012, 0), 7.0, radius=2.6, use_at=(lx - 0.6, 0, lz))
     gate = KIT.pieces["sk_gate"]
-    p.moving("door_lift_low", "door", Mesh().merge(gate), (lx - w - 0.06, 0.02, lz), (0, 0, 1.75), 0.8, yaw=90, radius=1.8,
+    p.moving("door_lift_low", "door", Mesh().merge(gate), (lx - w - 0.125, 0.02, lz), (0, 0, 1.75), 0.8, yaw=90, radius=1.8,
              use_at=(lx - w - 0.7, 0, lz))
-    p.moving("door_lift_high", "door", Mesh().merge(gate), (-8.94, (WALK - 1) * L + 0.02, lz), (0, 0, 1.75), 0.8, yaw=90, radius=1.8,
+    p.moving("door_lift_high", "door", Mesh().merge(gate), (-9.13, (WALK - 1) * L + 0.02, lz), (0, 0, 1.75), 0.8, yaw=90, radius=1.8,
              use_at=(-9.8, (WALK - 1) * L, lz))
     # sill between the top landing and the platform
     m.box("steel_dark", (0.36, 0.08, 2.6), (lx - 1.45, (WALK - 1) * L - 0.05, lz), bevel=0)
     m.collide((0.36, 0.1, 2.6), (lx - 1.45, (WALK - 1) * L - 0.05, lz))
+    for x in (-11.78, 11.78):  # posts that cover the seam where the end walls meet the boxes
+        for z in (-4.03, 4.03):
+            m.box("steel_dark", (0.2, 15.4, 0.2), (x, 7.7, z), bevel=0)
     # level numbers on the blank end wall
     for k, was in enumerate((6, 7, 12, 9)):
         m.merge(S.level_sign(Mesh(), 9 + k, was), (-11.7, k * L + 1.7, 2.9), ry(90))
@@ -414,7 +422,7 @@ def atrium(p):
         c.rod("black", (x, 14.6, -1.7), (x, 15.3, -1.7), 0.007, seg=8)
     for s in (0, 1):
         for i, w_ in enumerate(("ROOMS", "BY THE", "HOUR")):
-            c.text("paint_white", w_, 0.3, (-4.65, 13.3 - 0.6 * i, -1.7 + (0.016 if s == 0 else -0.016)), ry(180 * s), depth=0.004)
+            c.text("paint_white", w_, 0.3, (-4.65, 13.3 - 0.6 * i, -1.7 + (0.016 if s == 0 else -0.016)), ry(180 * s), depth=0.006)
     p.own_mesh("well_dressing", c, solid=False)
 
 
@@ -446,8 +454,8 @@ def arrivals(p):
     p.collide((2, 0.7, 0.14), (-3, 2.86, -4.09))
     u.add(m, S.shop_sign(Mesh(), "TO THE PAD", 3.2, 0.5, "#A9823C", "black"), 0, 2.62, 0.02)
     p.own_mesh("box_lock", m)
-    p.moving("door_lock_out", "door", S.lock_leaf(Mesh()), (-3, 0.02, -7.72), (1.9, 0, 0), 1.6, radius=2.2, use_at=(-3, 0, -7.9))
-    p.moving("door_lock_in", "door", S.lock_leaf(Mesh()), (-3, 0.02, -4.26), (1.9, 0, 0), 1.6, radius=2.2, use_at=(-3, 0, -4.1))
+    p.moving("door_lock_out", "door", S.lock_leaf(Mesh()), (-3, 0.02, -7.69), (1.9, 0, 0), 1.6, yaw=180, radius=2.2, use_at=(-3, 0, -7.9))
+    p.moving("door_lock_in", "door", S.lock_leaf(Mesh()), (-3, 0.02, -4.31), (1.9, 0, 0), 1.6, radius=2.2, use_at=(-3, 0, -4.1))
     u.light(energy=2.5, color="#F2EDE4")
 
     # suit room
@@ -500,12 +508,12 @@ def arrivals(p):
         p.own_mesh(f"box_repair_{x}", m)
         u.light(color="#F2EDE4", energy=2.6)
     u = Unit(p, 0, 0, 6)
-    u.put("pr_workbench", -4.3, -3.2)
-    u.put("pr_workbench", -1.6, -3.2)
+    u.put("pr_workbench", -4.3, -3.39)
+    u.put("pr_workbench", -1.6, -3.39)
     u.put("pr_tool_cart_teal", 0.6, -3.3, 8)
     u.put("pr_tool_cart_yellow", 5.3, -1.6, -90)
-    u.put("sk_shelf_a", 2.4, -3.75)
-    u.put("sk_shelf_b", 4.5, -3.75)
+    u.put("sk_shelf_a", 2.4, -3.8)
+    u.put("sk_shelf_b", 4.5, -3.8)
     u.put("pr_drum", -5.4, -2.0)
     u.put("pr_tool_cart_red", -2.9, -1.3, 100)
     u.put("pr_crate_orange", -4.9, -0.9, 8, scale=0.8)
@@ -524,7 +532,7 @@ def arrivals(p):
     u.put("sk_counter", 1.2, -1.7)
     u.put("sk_counter", 3.7, -1.7)
     u.put("sk_boxmap", 2.6, -3.8, y=1.1, solid=False)
-    u.put("pr_locker", 0.2, -3.5)
+    u.put("pr_locker", 0.2, -3.55)
     u.put("sk_jobboard", 5.88, -1.6, -90, y=1.0, solid=False)
     u.put("pr_bench", -4.0, -3.2)
     u.put("pr_bench", -2.0, -3.2)
@@ -606,7 +614,7 @@ def food(p):
     for i in range(7):
         q.box("steel_dark", (0.02, 1.8, 0.03), (-2.815 + 0.63 * i, 0.9, -3.76), bevel=0)
     for r, y in ((0.025, 1.92), (0.018, 1.99)):
-        q.rod("steel_clean", (-2.9, y, -3.74), (1.02, y, -3.74), r, seg=14)
+        q.rod("steel_clean", (-3.0, y, -3.74), (1.02, y, -3.74), r, seg=14)
         q.tube("steel_clean", [(1.0, y, -3.74), (1.02, y, -3.74), (1.02, y, -3.82)], r, 14)
     q.box("steel_satin", (0.62, 0.03, 1.5), (2.55, 0.88, -2.9), bevel=0.004)
     for z in (-3.6, -2.2):
@@ -617,7 +625,7 @@ def food(p):
         Q.folded(q, (2.55, 0.895, z), 90, (0.34, 0.1 + 0.05 * i, 0.3), [S.GOODS[i], "#D9D2C0", S.GOODS[i + 3]], 4 + i, i)
     for i, z in enumerate((-3.3, -2.6)):  # baskets
         q.lathe("plastic", [(0, 0.012), (0.17, 0.012), (0.18, 0.0), (0.225, 0.3), (0.235, 0.31), (0.225, 0.32), (0.19, 0.02), (0, 0.02)], (2.55, 0.26, z), seg=28, color=S.GOODS[2 + 3 * i])
-        Q.folded(q, (2.55, 0.32, z), 30, (0.26, 0.2, 0.24), [S.GOODS[4 - i], "#C9C0AF"], 5, 7 + i)
+        Q.folded(q, (2.55, 0.285, z), 30, (0.26, 0.2, 0.24), [S.GOODS[4 - i], "#C9C0AF"], 5, 7 + i)
     p.own_mesh("laundry_fit", Mesh().merge(q, u.at(0, 0, 0), u.r), far=30, shadow=False)
     p.collide((0.66, 1.0, 1.54), u.at(2.55, 0.5, -2.9))
     u.put("pr_bench", -1.0, -0.9)
@@ -634,7 +642,7 @@ def rooms(p):
                color=["#6E3B2C", "#4F6A74"][i])
         p.own_mesh(f"box_room_{i + 1}", m)
         u.put("sk_bunk", 1.7, -3.8)
-        u.put("sk_kitchenette", 2.88, -1.75, -90)
+        u.put("sk_kitchenette", 2.88, -1.4, -90)
         u.put("sk_table", -0.9, -3.2)
         u.put("sk_stool", -0.2, -3.0)
         u.put("pr_locker", -2.63, -2.6, 90)

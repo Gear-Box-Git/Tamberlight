@@ -4,9 +4,10 @@ Leaf, vines, roots and rice with fish, and a dark box of mushrooms at the end. T
 """
 import numpy as np
 
-from ..kit.mesh import Mesh, rx, ry, rz, smooth_path
+from ..kit.mesh import rx, ry, rz, smooth_path
 from ..kit.place import Place
 from ..kits import props_stackhouse as Q
+from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import KIT, PAINT, shop_sign
 from ..kits.station import KIT as STATION
 from ..stackhouse.ground import SILL, door, entry, finish, footing, lock, pad, room
@@ -23,7 +24,7 @@ def spine(p):
     lock(p, "lock", -6, -2, 180, "green")
     m = Mesh()
     for i, (x, text) in enumerate(zip(TEETH, ("1 LEAF", "2 VINE", "3 ROOT", "4 RICE AND FISH"))):
-        m.text("black", text, 0.24, (x, 2.72, 3.785), ry(180), depth=0.008, track=0.05)
+        m.text("black", text, 0.24, (x, 2.72, 3.7995), ry(180), depth=0.008, track=0.05)
     for y, c in ((2.95, "teal"), (2.79, "steel")):  # water and power, wall to wall, on hangers
         m.rod(c, (-21.78, y, 0.45), (21.78, y, 0.45), 0.05, seg=16)
         for e in (-1, 1):
@@ -34,7 +35,7 @@ def spine(p):
         for y in (2.725, 2.885):
             m.box("steel_satin", (0.03, 0.012, 0.13), (x, y, 0.45), bevel=0)
     p.own_mesh("spine_signs", m)
-    s.put("sk_jobboard", -2.0, -1.8, 0, 0.95).put("pr_bench", 14.6, -1.5).put("pr_locker", 1.4, -1.55).put("pr_tool_cart_teal", 10.8, 1.3)
+    s.put("sk_jobboard", -2.0, -1.8, 0, 0.95).put("pr_bench", 14.6, -1.5).put("pr_locker", 1.4, -1.55).put("pr_tool_cart_teal", 10.8, 1.35, 180)
     s.use("term_jobs", "terminal", -2.0, -0.8, 1.4, label="Work board")
 
 
@@ -73,8 +74,8 @@ def tubes(p):
                 g = np.random.default_rng(int(9 + bx))
                 for a in range(7):  # rice in rows, a hand's breadth apart
                     for b in range(19):
-                        Q.leaves(m, (x + bx - 1.14 + 0.38 * a + 0.03 * g.normal(), 0.39, z + 2.36 + 0.36 * b + 0.03 * g.normal()), 7, 0.55 + 0.12 * g.random(), 0.009, 100 * a + b,
-                                 color=(0.8, 1.0, 0.5), up=(1.3, 1.9), droop=0.9, seg=4, twist=0.2, r0=0.012, tip=3)
+                        Q.leaves(m, (x + bx - 1.14 + 0.38 * a + 0.03 * g.normal(), 0.39, z + 2.36 + 0.36 * b + 0.03 * g.normal()), 6, 0.55 + 0.12 * g.random(), 0.01, 100 * a + b,
+                                 color=(0.8, 1.0, 0.5), up=(1.3, 1.9), droop=0.9, seg=3, twist=0.2, r0=0.012, tip=3)
                 m.collide((0.14, 1.1, 1.3), (x + bx, 0.55, z + 1.5))
                 o = np.array([x + bx, 0, z - 0.4])  # overflow from the last tank into the paddy
                 m.tube("teal", smooth_path([o + [0, 0.95, 1.2], o + [0, 0.95, 2.1], o + [0, 0.95, 2.62], o + [0, 0.85, 2.72], o + [0, 0.50, 2.72]], 6), 0.045, 18)
@@ -120,7 +121,7 @@ def ends(p):
     p.own_mesh("belt", m)
     for i in range(8):
         s.put("pr_crate_" + ["green", "white"][i % 2], 4.9 - 1.35 * (i % 4), 5.0, 0, 1.25 * (i // 4))
-    s.put("sk_counter", -3.4, -2.6, 0).put("sk_shelf_b", 4.6, -5.8).put("sk_shelf_c", -5.8, -3.6, 90).put("pr_workbench", 5.3, -1.2, -90)
+    s.put("sk_counter", -3.4, -2.6, 0).put("sk_shelf_b", 4.6, -5.8).put("sk_shelf_c", -5.8, -3.6, 90).put("pr_workbench", 5.39, -1.2, -90)
     s.use("term_shop", "terminal", -3.4, -1.4, 1.5, label="Farm shop").use("term_repair", "terminal", 4.1, -1.2, 1.4, yaw=-90, label="Pump repairs")
     # west end: mushrooms in the dark, then the growers' room
     q = room(p, "dark", -27, 2, 10, 8, "brown", [("+x", *entry(0, *WIDE)), ("-z", *entry(-2.2))], floor="concrete", lining="wall_panel_dark", lights=0)
@@ -194,7 +195,7 @@ def outside(p):
     shop_sign(b := Mesh(), "GREENS OF SILL", 6.6, 0.9, "#355B4E")
     m.merge(b, (28, 3.0, -4.06), ry(180))
     p.own_mesh("yard", m)
-    for x, z in ((35, -8), (23.6, -6.4), (24.9, -6.6)):
+    for x, z in ((35, -8), (22.9, -6.4), (24.9, -6.6)):
         p.put("pr_crate_green", (x, 0, z), 9 * x)
 
 

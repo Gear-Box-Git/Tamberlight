@@ -6,9 +6,10 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import Mesh, ry, rz
+from ..kit.mesh import ry, rz
 from ..kit.place import Place
 from ..kits import props_stackhouse as Q
+from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, KIT, PAINT, shop_sign
 from ..kits.station import KIT as STATION
 from ..stackhouse.ground import ORU, Spot, bedroom, boxes, deck, door, entry, finish, flight, footing, legs, pad, rails, room
@@ -61,6 +62,7 @@ def court(p):
     m = Mesh()
     for z in (6, 10.5, 18):  # strings of bulbs, each between two poles of its own
         p.put("sk_bulbs_8", (0, 5.2, z), 8)
+        p.light((0, 4.3, z), "#FFD3A0", 3.2, 10, far=70)  # under the bulbs, so people see where they walk
         for s in (-1, 1):
             a = np.array([0, 0, z]) + ry(8) @ np.array([s * 4.06, 0, 0])
             m.rod("steel_dark", a, a + [0, 5.4, 0], 0.045, seg=18, caps=True)
@@ -165,7 +167,7 @@ def shelter(p):
     s.put("pr_terminal", -1, -5.3)
     s.use("bed_7", "bed", 2.3, -2.2, 1.4, label="Cot").use("term_weather", "terminal", -1, -4.3, 1.5, label="Storm radio")
     m = Mesh()
-    m.text("black", "STORM CELLAR", 0.36, (13.88, 2.75, 20), ry(-90), depth=0.01, track=0.05)
+    m.text("black", "STORM CELLAR", 0.36, (13.995, 2.75, 20), ry(-90), depth=0.01, track=0.05)
     p.own_mesh("shelter_sign", m)
 
 
@@ -201,7 +203,7 @@ def build():
     garage(p)
     shelter(p)
     diner(p)
-    for x, z, c in ((-20, 4, "orange"), (-20, 5.4, "white"), (-20.6, 8, "teal")):
+    for x, z, c in ((-20, 4, "orange"), (-20, 5.75, "white"), (-20.6, 8, "teal")):
         p.put("pr_crate_" + c, (x, 0, z), 11 * z)
     m = Mesh()
     for x in (-13, 13):  # a row of bollards with ropes marks the way in from the pad

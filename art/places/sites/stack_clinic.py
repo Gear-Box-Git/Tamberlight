@@ -4,10 +4,11 @@ Ships land close, a canopy covers the walk to a wide double lock, and everything
 """
 import numpy as np
 
-from ..kit.mesh import Mesh, ry, smooth_path
+from ..kit.mesh import ry, smooth_path
 from ..kit.place import Place
 from ..kit.screens import page
 from ..kits import props_stackhouse as Q
+from ..kits.props_stackhouse import Mesh, T
 from ..kits.stackhouse import FRAME, KIT, PAINT
 from ..kits.station import KIT as STATION
 from ..stackhouse.ground import HALE, door, entry, finish, footing, lock, pad, room
@@ -93,7 +94,7 @@ def arms(p):
     q = room(p, "staff", 0, Z + 10, 8, 8, "navy", [("-z", *entry(0, *WIDE)), ("-x", -2, 2, 1.0, 2.3, "glass"), ("+x", -2, 2, 1.0, 2.3, "glass")], lining="timber_pale")
     door(p, "door_staff", 0, Z + 6, 180)
     q.put("sk_bunk", -2.6, 3.8, 180).put("sk_bunk", 2.6, 3.8, 180).put("sk_kitchenette", 0, 3.8, 180).put("sk_table", 1.8, -0.4).put("sk_stool", 1.1, -0.4)
-    q.put("pr_locker", -2.8, -3.55).put("sk_washer", 2.5, -3.8).put("sk_washer_b", 3.15, -3.8)
+    q.put("pr_locker", -3.45, -3.55).put("sk_washer", 2.5, -3.8).put("sk_washer_b", 3.15, -3.8)
     q.use("bed_7", "bed", 2.6, 2.4, 1.3, label="Staff bunk")
 
 
@@ -155,7 +156,10 @@ def outside(p):
         m.lathe("red", [(0.1, 3.90), (0.115, 3.91), (0.115, 3.925), (0.1, 3.935), (0.085, 3.925), (0.085, 3.91), (0.1, 3.90)], (x, 0, z), seg=22)
         m.lathe("steel_clean", [(0.07, 0), (0.07, 0.03), (0.062, 0.032)], (x, 1.7, z - 0.7), np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float), seg=22)
         m.lathe("window_warm", [(0.062, 0.028), (0, 0.028)], (x, 1.7, z - 0.7), np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float), seg=22, color=0.35)
-        m.text("black", f"O2  {i + 1}", 0.17, (x, 2.68, z - 0.715), ry(180), depth=0.001)
+        T.print_round(t := Mesh(), f"O2  {i + 1}", 0.17, 0.7015, 2.68, "#1B1D1F")
+        m.merge(t, (x, 0, z), ry(180))
+        for k in range(3):
+            m.box("red", (0.2, 0.012, 0.018), (x, 3.917, z), ry(60 * k), bevel=0)
     m.tube("steel_satin", smooth_path([(9, 4.0, Z + 6), (14.1, 4.0, Z + 6), (16.2, 4.0, Z + 6), (16.35, 3.9, Z + 6), (16.4, 3.0, Z + 6), (16.4, 2.85, Z + 5.85), (16.4, 2.8, Z + 4)], 5), 0.05, 16)
     m.cyl("steel_dark", 0.12, 0.04, (16.4, 2.8, Z + 4.06), np.array([[1, 0, 0], [0, 0, 1], [0, 1, 0]], float), seg=22)
     m.box("steel_dark", (0.06, 4.0, 0.06), (15.3, 2.0, Z + 6), bevel=0.004)

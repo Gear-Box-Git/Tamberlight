@@ -6,9 +6,10 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import Mesh, rx, ry, rz
+from ..kit.mesh import rx, ry, rz
 from ..kit.place import Place
 from ..kits import props_stackhouse as Q
+from ..kits.props_stackhouse import Mesh
 from ..kits.stackhouse import FRAME, KIT, PAINT, fold, shop_sign
 from ..kits.station import KIT as STATION
 from ..stackhouse.ground import ORU, boxes, deck, door, entry, finish, flight, footing, legs, pad, rails, room
@@ -74,6 +75,7 @@ def walls(p):
         for i in range(6):
             m.box("black", (0.42, 0.3, 4.12), (x, 0.4 + 0.64 * i, 4), bevel=0)
     m.box("steel_dark", (12, 0.4, 0.5), (-2, 3.75, 2.6), bevel=0)
+    m.box("black", (0.02, 3.6, 0.34), (3.585, 1.8, 3.1), bevel=0)  # slot the gate shuts into
     leaf(m, (-5.02, 0, 2.75))  # the dead leaf, welded to its post
     for y in (0.5, 1.75, 2.9):
         m.box("steel_dark", (0.3, 0.16, 0.03), (-7.45, y, 2.66), bevel=0)
@@ -81,8 +83,8 @@ def walls(p):
     m.box("steel_dark", (11.6, 0.02, 0.16), (-2, 0.01, 3.1), bevel=0)  # rail in the ground, guides overhead
     m.box("steel_satin", (11.6, 0.03, 0.03), (-2, 0.03, 3.1), bevel=0)
     m.box("steel_dark", (11.6, 0.2, 0.03), (-2, 3.55, 3.24), bevel=0).box("steel_dark", (11.6, 0.03, 0.62), (-2, 3.66, 2.95), bevel=0)
-    m.text("paint_white", "BONDED CARGO", 1.15, (-2, 5.6, 1.98), ry(180), depth=0.03, track=0.05)
-    m.text("paint_white", "ALL GOODS DECLARED", 0.42, (-2, 4.75, 1.98), ry(180), depth=0.02, track=0.08)
+    m.text("paint_white", "BONDED CARGO", 1.15, (-2, 5.6, 2.028), ry(180), depth=0.03, track=0.05)
+    m.text("paint_white", "ALL GOODS DECLARED", 0.42, (-2, 4.75, 2.028), ry(180), depth=0.02, track=0.08)
     p.own_mesh("fort", m)
     g = Mesh()
     leaf(g, (0, 0.06, 0), "yellow")
@@ -95,6 +97,10 @@ def walls(p):
         g.cyl("steel_clean", 0.03, 0.012, (2.62, 1.6, s * 0.1), rx(90 * s), seg=20)
     g.collide((5.9, 3.5, 0.2), (0, 1.75, 0))
     p.moving("door_gate", "door", fold(g), (1, 0.02, 3.1), (-5.6, 0, 0), 4.0, radius=4.0, use_at=(1, 0, 3.1))
+    for x, y, z in ((1, 3.33, 2.44), (-4.5, 3.33, 2.44), (-2, 3.78, 4.8)):  # the gate by night
+        p.put("sk_tube_lamp", (x, y, z), solid=False)
+    p.light((-1.5, 3.1, 1.5), "#FFD3A0", 3.2, 9, far=80)
+    p.light((-1.5, 3.3, 5.0), "#FFD3A0", 2.6, 8, far=60)
     flight(p, -15.2, 31.2, 0)
     flight(p, -15.2, 22.75, 0, 4)
 
@@ -103,7 +109,7 @@ def rooms(p):
     s = room(p, "customs", -14, 4, 12, 4, "mustard", [("+z", *entry(3.4)), ("-z", -4.5, 1.5, 1.0, 2.3, "glass"), ],
              lining="white_panel")
     door(p, "door_customs", -10.6, 6, 0, slide=1, style="room", color=PAINT["mustard"])
-    s.put("sk_counter", -1, 0.2, 90).put("sk_shelf_b", -4.6, -1.8).put("pr_locker", -2.6, -1.55).put("sk_jobboard", 1.2, 1.8, 180, 1.0)
+    s.put("sk_counter", -1, 0.2, 90).put("sk_shelf_b", -4.6, -1.8).put("pr_locker", 2.6, -1.51).put("sk_jobboard", 1.2, 1.8, 180, 1.0)
     s.put("sk_stool", -2, 0.3)
     s.use("term_customs", "terminal", 0.4, 0.2, 1.4, yaw=90, label="Customs desk").use("term_jobs", "terminal", 1.2, 0.8, 1.3, label="Escort work")
     # lock-up: a corridor and three barred cells

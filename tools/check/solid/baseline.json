@@ -356,37 +356,39 @@
   "unseen": 5.1
  },
  "stack_breakers": {
-  "ghost": 2.8,
-  "unseen": 98.7
+  "ghost": 1.2,
+  "unseen": 66.4
  },
  "stack_clinic": {
-  "unseen": 16.0
+  "ghost": 0.3,
+  "unseen": 15.3
  },
  "stack_greens": {
-  "ghost": 2.6,
-  "unseen": 19.2
+  "ghost": 0.4,
+  "unseen": 17.8
  },
  "stack_halfway": {
-  "ghost": 4.3,
-  "hole": 1.4,
-  "unseen": 21.9
+  "ghost": 2.1,
+  "hole": 1.2,
+  "unseen": 22.1
  },
  "stack_needle": {
-  "ghost": 18.0,
-  "hole": 0.1,
+  "ghost": 0.5,
   "unseen": 17.1
  },
  "stack_pithead": {
-  "ghost": 133.2,
-  "unseen": 58.3
+  "air": 0.5,
+  "ghost": 19.4,
+  "hole": 0.2,
+  "unseen": 47.9
  },
  "stack_pound": {
-  "unseen": 15.5
+  "unseen": 15.6
  },
  "stackhouse": {
-  "ghost": 10.2,
-  "hole": 0.1,
-  "unseen": 0.3
+  "ghost": 8.4,
+  "hole": 0.2,
+  "unseen": 2.1
  },
  "stoat": {
   "bare_share": 0.45,
