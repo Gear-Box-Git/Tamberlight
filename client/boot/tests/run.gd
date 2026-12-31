@@ -108,8 +108,40 @@ func _run() -> void:
 	held.free()
 	entities.free()
 
+	# The hand tool: only where shops are switched on and with both hands free.
+	var tools := ToolChoice.new()
+	var change := func(id: String) -> bool: return id == "tool_head"
+	var nothing := func(_id: String) -> bool: return false
+	var trigger := func(id: String) -> bool: return id == "tool_use"
+	me = {"context": "foot", "person": {"carrying": null, "stance": "Stand"}}
+	expect(tools.input(me, change, trigger), {"tool": null, "trigger": false})
+	me["deals"] = {"open": true}
+	expect(tools.input(me, nothing, trigger), {"tool": null, "trigger": false})
+	var rock := SeamRock.create(1)
+	all.add_child(rock)
+	rock.position = Vector3(500, 1, 498)
+	rock.rotation.y = PI
+	var view := Transform3D(Basis(), Vector3(500, 1.6, 500)).looking_at(rock.position)
+	var hints := func() -> Array: return tools.prompts(me, [rock], view).map(UiHintList.words)
+	expect(hints.call(), ["Take out the cutter"])
+	expect(tools.input(me, change, trigger), {"tool": "Cutter", "trigger": true})
+	expect(hints.call(), ["Warm the rock (hold)", "Take out the drill"])
+	tools.input(me, change, nothing)
+	expect(hints.call(), ["Test the rock (hold)", "Put the tool away"])
+	rock.show_state({"heat": 0.1, "tested": "lampstone", "drilled": 0.0, "ready": false, "gone": false})
+	expect(hints.call(), ["Crack the rock: warm it with the cutter first", "Put the tool away"])
+	rock.show_state({"heat": 0.7, "tested": "lampstone", "drilled": 0.0, "ready": true, "gone": false})
+	expect(hints.call(), ["Crack the rock (hold)", "Put the tool away"])
+	rock.show_state({"heat": 0.95, "tested": "lampstone", "drilled": 0.0, "ready": false, "gone": false})
+	expect(hints.call(), ["Crack the rock: too hot, let it cool", "Put the tool away"])
+	rock.show_state({"heat": 0.0, "tested": null, "drilled": 0.0, "ready": false, "gone": true})
+	expect(hints.call(), ["Put the tool away"])
+	me["person"]["carrying"] = 3
+	expect(tools.input(me, nothing, trigger), {"tool": null, "trigger": false})
+	expect(hints.call(), [])
+
 	print("boot: %d checks, %d failed" % [checks, failed])
-	quit(1 if failed > 0 or checks < 28 else 0)
+	quit(1 if failed > 0 or checks < 40 else 0)
 
 
 func offer(hands: Hands, me: Dictionary, ship: int, feet: Vector3, at: Vector3) -> Array:

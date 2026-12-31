@@ -5,7 +5,7 @@ use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 7;
+pub const PROTOCOL: u32 = 8;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -93,6 +93,8 @@ pub struct SeamState {
     pub tested: Option<String>,
     /// How far the drill has got, 0 to 1.
     pub drilled: f32,
+    /// Hot enough to crack, and not too hot.
+    pub ready: bool,
     /// Worked out. It grows back later.
     pub gone: bool,
 }

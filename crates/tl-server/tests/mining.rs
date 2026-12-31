@@ -162,3 +162,34 @@ fn switched_off_nobody_holds_a_tool() {
     let me = snap.entities.iter().find(|e| e.id == ann);
     assert!(!format!("{me:?}").contains("Cutter"));
 }
+
+/// Every seam in the cutting at Vantry can be worked by somebody standing at it, and its crate lands
+/// where they can lift it.
+#[test]
+fn the_real_seams_can_be_worked_and_their_crates_lifted() {
+    let b = tl_sim::scene().iter().find(|b| b.name == "vantry").unwrap();
+    let seams: Vec<_> = b.place.points.iter().filter(|p| p.kind == "seam").collect();
+    assert_eq!(seams.len(), 10);
+    let mut g = open(&MemoryStorage::new());
+    join(&mut g, ANN, stand());
+    for (n, p) in seams.into_iter().enumerate() {
+        let face = b.out(p.at, DQuat::from_rotation_y(p.yaw.to_radians()));
+        let out = face.rot * DVec3::NEG_Z;
+        let feet = Pose { pos: face.pos + out * 1.7 - DVec3::Y, rot: DQuat::IDENTITY, ..face };
+        g.move_person(ANN, feet);
+        // The yaw is counted from north, as the server tells the client when it puts someone down.
+        let input = |tool, trigger| FootInput { tool: Some(tool), trigger, yaw: p.yaw.to_radians() + std::f64::consts::PI, pitch: -(0.6f64 / 1.7).atan(), ..Default::default() };
+        for (tool, seconds) in [(ToolHead::Drill, 2.2), (ToolHead::Cutter, 7.0), (ToolHead::Drill, 1.7)] {
+            for _ in 0..(seconds * 30.0) as u32 {
+                g.step(|_, _| Control::Foot(input(tool, true)));
+            }
+        }
+        assert_eq!(dug(&g, ANN).len(), n + 1, "{}", p.name);
+        let near = g.crates().crates().map(|(id, c)| (id, c.pose)).filter(|(_, at)| at.frame == face.frame).min_by(|a, b| a.1.pos.distance(feet.pos).total_cmp(&b.1.pos.distance(feet.pos)));
+        let (item, at) = near.unwrap();
+        assert!(at.pos.y.abs() < 0.2, "{} left its crate at {at:?}", p.name);
+        g.request(ANN, tl_core::TxId(rand::random()), Action::PickUp { item }).unwrap_or_else(|e| panic!("{}: {e:?}", p.name));
+        let pose = Pose { pos: feet.pos + out * 1.2, rot: DQuat::from_rotation_y(p.yaw.to_radians()), ..feet };
+        g.request(ANN, tl_core::TxId(rand::random()), Action::Place { pose, strap: false }).unwrap_or_else(|e| panic!("{}: {e:?}", p.name));
+    }
+}

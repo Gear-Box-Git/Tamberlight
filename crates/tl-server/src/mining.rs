@@ -76,12 +76,13 @@ impl Mining {
         self.spots.push(Spot { key: point.into(), place, point: point.into(), face, now: Seam::default(), back: 0, told: SeamState::default(), told_at: 0 });
     }
 
-    fn state(s: &Spot, now: u64) -> SeamState {
+    fn state(&self, s: &Spot, now: u64) -> SeamState {
         SeamState {
             // Coarse, so that a cooling rock does not send a message every tick.
             heat: ((s.now.heat * 50.0).round() / 50.0) as f32,
             tested: s.now.tested.then(|| GOOD.to_owned()),
             drilled: ((s.now.drilled * 10.0).round() / 10.0) as f32,
+            ready: self.rules.is_ready(s.now.heat),
             gone: s.back > now,
         }
     }
@@ -89,7 +90,7 @@ impl Mining {
     /// For someone who has just come within sight of a place.
     pub fn seams_of(&self, place: EntityId, now: u64) -> Vec<GameEvent> {
         let here = self.spots.iter().filter(|s| s.place == place);
-        here.map(|s| GameEvent::Seam { target: place, point: s.point.clone(), state: Self::state(s, now) }).collect()
+        here.map(|s| GameEvent::Seam { target: place, point: s.point.clone(), state: self.state(s, now) }).collect()
     }
 
     /// The seam this person points at, if it is near enough.
@@ -156,8 +157,8 @@ impl Mining {
                     eprintln!("mining: {e}");
                 }
             }
+            let state = self.state(&self.spots[i], now);
             let s = &mut self.spots[i];
-            let state = Self::state(s, now);
             let due = event.is_some() || tick >= s.told_at + TELL_EVERY;
             if due && s.told != state {
                 (s.told, s.told_at) = (state.clone(), tick);
