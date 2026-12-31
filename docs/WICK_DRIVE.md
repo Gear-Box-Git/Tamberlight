@@ -26,7 +26,7 @@ The burn stays the everyday way to travel. The Wick is for urgent work and heavy
 ## Crossing, step by step
 
 1. **Plot.** At least 1,000 km, in a straight line that misses every body. Ondra can be in the way, and then it takes two crossings or a burn.
-2. **Get clear.** Out of all air and to where the pull is under 2 m/s². Ships come out about 190 km over Oru, 130 over Sill, 100 over Hale and 1,170 over Ondra, then fly down as usual.
+2. **Get clear.** Out of all air and to where the pull is under 2 m/s². Ships come out about 190 km over Oru, 130 over Sill, 100 over Hale and 1,170 over Ondra, then fly down as usual. At a moon with a town the ship comes out over the town, or as near to it as a straight line can reach.
 3. **Open the throttle in travel mode.** This starts the warm-up: **60 seconds for every ship, from the throttle to the jump** (Stephen, 31 December 2026). Glass burns evenly the whole time, and the ship must be under 200 m/s. If it is faster, the computer slows it first.
 4. **Line up meanwhile.** The computer turns the ship, and the panels must be open. A Tern takes about 6 seconds, a Patience 36. After 39 seconds the ship must be on its line, or the warm-up waits for it.
 5. **Cross.** Instant. The ship keeps the speed it had.

@@ -1,4 +1,4 @@
-use crate::frames::{change_ship_frame, frame_for};
+use crate::frames::{change_ship_frame, frame_for_ship};
 use crate::hull::{stop_at_walls, AllDoors};
 use crate::scene::{indoors, inside};
 use glam::DVec3;
@@ -24,7 +24,7 @@ pub(crate) fn step_with(ship: &mut ShipState, spec: &ShipSpec, world: &World, do
     let from = ship.pose;
     let plotted = fly(ship, &env);
     stop_at_walls(world, doors, ship, from, spec, tick);
-    let to = frame_for(world, &ship.pose, plotted || ship.burn.is_some(), tick);
+    let to = frame_for_ship(world, ship, plotted, tick);
     change_ship_frame(world, ship, to, tick);
 }
 
@@ -77,7 +77,7 @@ pub fn ships_agree(a: &ShipState, b: &ShipState) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pad_target;
+    use crate::{frame_for, pad_target};
     use crate::scene;
     use glam::DQuat;
     use tl_flight::LandingTarget;
@@ -198,6 +198,25 @@ mod tests {
             assert!(nearest > 34.0, "at {speed} m/s it got to {nearest}");
             assert!(speed < 100.0 || s.hull < 0.2, "a hard crash hurts: {}", s.hull);
         }
+    }
+
+    #[test]
+    fn a_pad_can_be_given_from_high_above_its_moon() {
+        let world = World::tamber();
+        let (pad, oru) = (pad_target(&world, body::VANTRY, 0).unwrap(), FrameId::Body(body::ORU));
+        let up = |r: f64| Pose { frame: FrameId::System, pos: world.body_pose(body::ORU, Tick(0)).pos + DVec3::X * r, rot: DQuat::IDENTITY };
+        // Where a crossing ends is far outside the air.
+        let mut s = ShipState::new(up(391_000.0), &ShipSpec::tern());
+        assert_eq!(frame_for(&world, &s.pose, false, Tick(0)), FrameId::System);
+        assert!(crate::give_pad(&world, &mut s, pad, oru, Tick(0)));
+        assert_eq!((s.pose.frame, s.landing.is_some()), (oru, true));
+        assert_eq!(frame_for_ship(&world, &s, false, Tick(0)), oru);
+        // A plot for somewhere else, or no pad any more, lets it go.
+        assert_eq!(frame_for_ship(&world, &s, true, Tick(0)), FrameId::System);
+        s.landing = None;
+        assert_eq!(frame_for_ship(&world, &s, false, Tick(0)), FrameId::System);
+        let mut far = ShipState::new(up(2_000_000.0), &ShipSpec::tern());
+        assert!(!crate::give_pad(&world, &mut far, pad, oru, Tick(0)) && far.landing.is_none());
     }
 
     #[test]

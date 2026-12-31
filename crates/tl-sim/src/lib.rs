@@ -20,7 +20,7 @@ mod shot;
 pub mod wick;
 
 pub use burn::{clear_burn, plot_burn};
-pub use frames::{change_ship_frame, frame_for};
+pub use frames::{change_ship_frame, frame_for, give_pad};
 pub use hull::{balls, ship_in_way, AllDoors, Standing};
 pub use own::Own;
 pub use person::{bring_in, first_hit, leave_seat, people_agree, seat_pose, step_person, Aboard, Around};
