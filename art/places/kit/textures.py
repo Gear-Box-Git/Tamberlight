@@ -33,7 +33,9 @@ def cells(rng, nx, ny, jitter=0.8, size=S):
                     for j in range(ny) for i in range(nx)])
     y, x = (np.mgrid[0:size, 0:size] + 0.5) / size
     d, k = cKDTree(pts, boxsize=(nx, ny)).query(np.stack([x * nx, y * ny], 2), 2)
-    return d[..., 1] - d[..., 0], k[..., 0]
+    gap = np.abs(pts[k[..., 0]] - pts[k[..., 1]])
+    gap = np.hypot(*np.moveaxis(np.minimum(gap, [nx, ny] - gap), -1, 0))
+    return (d[..., 1] ** 2 - d[..., 0] ** 2) / gap, k[..., 0]  # twice the true distance to the edge
 
 
 def rows(rng, nx, ny, gap, bond=0.5, jitter=0.0, size=S):
