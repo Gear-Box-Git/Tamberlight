@@ -229,21 +229,25 @@ func _layout(_air: bool) -> void:
 				trip.fit(w - 2.0 * (side + maxf(corner, speech.size.x) + GAP))
 				ts = trip.get_combined_minimum_size()
 				ts.x = maxf(ts.x, 340.0)
-		y -= ts.y
-		_put(trip, Vector2((w - ts.x) / 2.0, y), ts)
-		y -= GAP
+		if CombatHud.armed(state.combat) and y - ts.y < h / 2.0 + 50.0:
+			trip.visible = false # large text would put it over the gunsight
+		else:
+			y -= ts.y
+			_put(trip, Vector2((w - ts.x) / 2.0, y), ts)
+			y -= GAP
 	if chat.visible:
 		var cs := chat.get_combined_minimum_size()
 		cs.x = 520.0
 		y = minf(y, minf(status_top, floor_y - hint_size.y) - GAP) - cs.y
 		if y < maxf(speech.position.y + speech.get_combined_minimum_size().y, obj_end) + GAP:
 			cs.x = minf(cs.x, w - 2.0 * (side + maxf(speech.size.x, obj_w) + GAP)) # up between the corners
+		chat.fit(cs.x)
 		_put(chat, Vector2((w - cs.x) / 2.0, y), cs)
 	if tips.visible:
 		tips.fit(minf(room, 560.0))
 		var tip := tips.get_combined_minimum_size()
 		if state.context == "foot" and not state.fight.is_empty():
-			y = minf(y, h - 146.0) # the rounds left and the mine's count stand below (FightHud)
+			y = minf(y, h - 83.0 - 63.0 * scale_now) # the rounds left and the mine's count stand below (FightHud)
 		if y - tip.y < h * 0.5 or tip.x > room:
 			tips.visible = false # no space for it now
 		else:
@@ -262,6 +266,8 @@ func _layout(_air: bool) -> void:
 	ladder.clear = Rect2(inner_l, alert_y + alert.y + 6, w - inner_l * 2.0, maxf(0.0, y - alert_y - alert.y - 16))
 	markers.ring = Rect2(inner_l + 10, alert_y + 50, w - (inner_l + 10) * 2.0, maxf(120.0, y - alert_y - 90))
 	markers.avoid = blocks()
+	if CombatHud.armed(state.combat):
+		markers.avoid.append(Rect2(size / 2.0 - Vector2(170, 110), Vector2(340, 220))) # names of places stay off the sights
 
 
 ## Screen places of every block now showing. Used to keep labels off them, and by the tests.

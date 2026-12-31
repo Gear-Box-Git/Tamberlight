@@ -166,7 +166,7 @@ static func tern() -> Dictionary:
 
 
 static func first_job() -> Dictionary:
-	return {"id": 1, "title": "First delivery", "line": "4 crates, no hurry", "pay": 1200, "progress": 0.25, "stage": "Load the crates",
+	return {"id": 1, "title": "First delivery", "line": "4 crates, no hurry", "pay": 1200, "progress": 0.25, "stage": "Load the crates", "now": "Load the crates",
 		"steps": [{"text": "Load 4 crates", "done": false}, {"text": "Fly to Vantry", "done": false}, {"text": "Carry them to the clinic", "done": false}], "to": "oru"}
 
 
