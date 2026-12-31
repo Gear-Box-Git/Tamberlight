@@ -1,4 +1,3 @@
-use glam::DVec3;
 use tl_core::{FrameId, ItemId, Pose, Tick, Velocity};
 use tl_flight::LandingTarget;
 use tl_jobs::Tower;
@@ -11,7 +10,8 @@ pub struct Station {
     pub key: &'static str,
     /// Where a ship standing here is, for jobs.
     pub site: &'static str,
-    pub pads: &'static [DVec3],
+    /// On the floor, facing out.
+    pub pads: Vec<Pose>,
     /// The same pads as the autopilot wants them, in the frame ships there use.
     targets: Vec<LandingTarget>,
     pub tower: Tower,
@@ -27,15 +27,16 @@ impl Station {
         let make = |id, key, site| {
             let pads = tl_sim::pads(id);
             let targets = (0..pads.len() as u16).filter_map(|p| tl_sim::pad_target(world, id, p)).collect();
-            Station { id, key, site, pads, targets, tower: Tower::new(pads.len() as u16) }
+            let tower = Tower::new(pads.len() as u16);
+            Station { id, key, site, pads, targets, tower }
         };
         vec![make(body::CORRIN, "corrin", "corrin.hangar"), make(body::VANTRY, "vantry", "vantry.pad")]
     }
 
     /// The nearest pad and its distance, for a ship in any frame.
-    fn nearest(&self, world: &World, ship: &Pose, tick: Tick) -> Option<(u16, f64)> {
+    pub fn nearest(&self, world: &World, ship: &Pose, tick: Tick) -> Option<(u16, f64)> {
         let (here, _) = world.change_frame(ship, &Velocity::default(), FrameId::Body(self.id), tick)?;
-        let near = self.pads.iter().zip(0..).map(|(p, i)| (i, p.distance(here.pos)));
+        let near = self.pads.iter().zip(0..).map(|(p, i)| (i, p.pos.distance(here.pos)));
         near.min_by(|a, b| a.1.total_cmp(&b.1))
     }
     pub fn pad_under(&self, world: &World, ship: &Pose, tick: Tick) -> Option<u16> {
@@ -52,8 +53,8 @@ impl Station {
         FrameId::Body(if self.id == body::VANTRY { body::ORU } else { self.id })
     }
     /// The first pad with nothing on it or promised, for a ship that has to appear somewhere.
-    pub fn free_pad(&self, taken: impl Fn(u16) -> bool) -> u16 {
-        (0..self.pads.len() as u16).find(|p| !taken(*p)).unwrap_or(0)
+    pub fn free_pad(&self, taken: impl Fn(u16) -> bool) -> Option<Pose> {
+        self.pads.iter().zip(0..).find(|(_, i)| !taken(*i)).map(|(p, _)| *p)
     }
     pub fn park(&mut self, ship: ItemId, pad: u16) {
         self.tower.parked(ship, pad);
