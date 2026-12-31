@@ -315,14 +315,15 @@ fn killing_the_server_loses_nothing() {
     let mut players = [player];
     let mut kills = 0;
     let mut asked = 0.0;
-    run(&mut players, 22.0, |t, players| {
-        if kills < 5 && t > 3.0 * (kills + 1) as f64 {
+    // Far enough apart to get back in: a new server works out its caves first, over a second here.
+    run(&mut players, 30.0, |t, players| {
+        if kills < 5 && t > 4.5 * (kills + 1) as f64 {
             kills += 1;
             server.take().unwrap().kill();
             server = Some(Program::start(&folder.0, addr.port()));
         }
         // Quiet at the end, so that the last balance told is the last there is.
-        if t > asked + 0.25 && t < 18.0 {
+        if t > asked + 0.25 && t < 26.0 {
             asked = t;
             let p = &mut players[0];
             let job = p.active.pop().map(|job| Action::AbandonJob { job });
@@ -332,6 +333,7 @@ fn killing_the_server_loses_nothing() {
             p.client.request(Action::ListJobs);
         }
     });
+    println!("joined {} times, {} requests worked", players[0].joins, players[0].done);
     // Six seconds of silence would mean missing most of these: the new server must say so.
     assert!(players[0].joins >= 5, "joined {} times", players[0].joins);
     assert!(players[0].clock.is_some(), "back in at the end");
