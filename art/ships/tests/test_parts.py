@@ -41,7 +41,8 @@ class Parts(unittest.TestCase):
 
     def test_hub_closes_the_tyre(self):
         """The hub's faces once pointed inwards, so from outside the wheel looked hollow."""
-        for name, make in (("prims", P.wheel), ("parts", K.wheel)):
+        for name, make in (("prims", P.wheel), ("parts", K.wheel), ("far away", P.wheel)):
+            set_lod(2 if name == "far away" else 0)
             m = make(.45, .32)
             for side in (-1, 1):
                 for r in (.03, .12, .19, .25):

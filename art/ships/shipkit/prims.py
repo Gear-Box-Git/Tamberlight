@@ -154,6 +154,32 @@ def slab(outline, z0, z1, mat, side=None, uv=None):
     return m
 
 
+def sheet(outline, holes, z, mat):
+    """Flat plate of any shape, seen from above, with holes. outline and each hole: (x, y) points."""
+    import bpy  # noqa: F401  (makes mathutils importable)
+    from mathutils import Vector
+    from mathutils.geometry import delaunay_2d_cdt
+    pts, edges = [], []
+    for loop in [outline, *holes]:
+        a = len(pts)
+        pts += [Vector((float(x), float(y))) for x, y in loop]
+        edges += [(a+i, a+(i+1) % len(loop)) for i in range(len(loop))]
+    def inside(c, poly):
+        odd = False
+        for (x0, y0), (x1, y1) in zip(poly, poly[1:]+poly[:1]):
+            if (y0 > c.y) != (y1 > c.y) and c.x < (x1-x0)*(c.y-y0)/(y1-y0)+x0:
+                odd = not odd
+        return odd
+    v, _, f, *_ = delaunay_2d_cdt(pts, edges, [], 0, 1e-5)
+    keep = []
+    for t in f:
+        p = [v[i] for i in t]
+        c = sum(p, Vector((0, 0)))/len(p)
+        if inside(c, outline) and not any(inside(c, h) for h in holes):
+            keep.append(tuple(t) if (p[1]-p[0]).cross(p[2]-p[0]) > 0 else tuple(t)[::-1])
+    return Mesh().add([(p.x, p.y, z) for p in v], keep, mat)
+
+
 def rounded(w, h, r, k=4):
     """Rounded rectangle outline, counter-clockwise, centred."""
     k = k if fine() else 1
@@ -193,21 +219,17 @@ def bell(r, length, throat=.32, outer="darkmetal", hoops=5, n=40):
 
 
 def thruster_block(rows=2, cols=2, pitch=.2, r=.07):
-    """Small thruster ports in a plate, firing along +Z. Plate on z = 0."""
-    w, h = cols*pitch+.1, rows*pitch+.1
-    m = box(w, h, .03, GREY, .008, (0, 0, .015))
-    for i in range(cols):
-        for j in range(rows):
-            c = T((i-(cols-1)/2)*pitch, (j-(rows-1)/2)*pitch, .03)
-            m.join(lathe([(r*1.2, 0), (r*1.2, .015), (r, .018)], STEEL, 16), c)
-            m.join(lathe([(r*.45, -.02), (r, .018)], "throat", 16).flipped(), c)
-            m.join(lathe([(0, -.0199), (r*.45, -.02)], "throat", 16).flipped(), c)
-    return m
+    """Small thruster nozzles on a fairing, firing along +Z. Foot on z = 0."""
+    from . import parts
+    return parts.thrusters(cols, rows, pitch, r)
 
 
 # ---------------------------------------------------------------- landing gear
 def wheel(r=.45, w=.32, hub=GREY):
     """Tyre and hub, axle along X."""
+    if detail() < 2 and r > .15:                                # small ones are for trolleys
+        from . import parts
+        return parts.wheel(r, w, hub)
     b = w*.28
     p = [(r*.62, -w/2), (r-b, -w/2), (r, -w/2+b), (r, w/2-b), (r-b, w/2), (r*.62, w/2)]
     m = lathe(p, "rubber", 28)
@@ -225,6 +247,9 @@ def wheel(r=.45, w=.32, hub=GREY):
 def gear_leg(length, wheels=2, r=.45, w=.32, strut=.09, track=None):
     """Leg hanging from its pivot at the origin; wheel bottoms at z = -length."""
     track = track or w*1.9
+    if detail() < 2:
+        from . import parts
+        return parts.leg(length, r, w, strut, track, wheels=wheels)
     ax = -length+r
     m = cyl(strut*1.35, length*.45, pal("#D8D4CA", .5), 16, bevel=.01).at(z=-length*.45)
     m.join(cyl(strut, abs(ax)-length*.4, STEEL, 16).at(z=ax))

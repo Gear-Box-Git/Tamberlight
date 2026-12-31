@@ -70,7 +70,7 @@ def wheel(r=.45, w=.32, hub=IVORY, outer=0):
     plain = P.lathe([(a, z*w) for a, z in dish], hub, 28)
     if fine():
         for x, y, _ in round_about(rr*.70, 8):                            # cooling holes with a pressed lip
-            z = w*.226
+            z = w*.240
             face.join(P.cyl(rr*.095, .003, BLACK, 14).at(x, y, z))
             face.join(P.lathe([(rr*.135, -.004), (rr*.125, .006), (rr*.10, .006), (rr*.095, 0)], hub, 14).at(x, y, z))
         face.join(bolts(round_about(rr*.41, 8, w*.285, 22), rr*.040, .012))
