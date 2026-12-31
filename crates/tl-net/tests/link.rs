@@ -67,8 +67,8 @@ fn hello_messages_inputs_and_goodbye() {
         }
         e => panic!("{e:?}"),
     }
-    server.send(account, ToClient::Welcome { you: EntityId(7), tick: Tick(100) });
-    assert_eq!(next(&mut client, "welcome"), ClientEvent::Message(ToClient::Welcome { you: EntityId(7), tick: Tick(100) }));
+    server.send(account, ToClient::Welcome { you: EntityId(7), tick: Tick(100), previews: vec!["outposts".into()] });
+    assert_eq!(next(&mut client, "welcome"), ClientEvent::Message(ToClient::Welcome { you: EntityId(7), tick: Tick(100), previews: vec!["outposts".into()] }));
 
     server.finished(Tick(100));
     let control = Control::Foot(FootInput { run: true, ..Default::default() });
@@ -293,46 +293,4 @@ fn prediction_holds_on_a_bad_connection() {
     assert!(replays * 20 <= checked, "{replays} corrections in {checked}");
     assert!(missed * 20 <= checked, "{missed} late in {checked}");
     assert!(worst_view < 0.1, "{worst_view}");
-}
-
-#[test]
-fn speech_goes_only_to_those_who_may_hear_it() {
-    let server = server();
-    let addr = server.local_addr().unwrap();
-    let mut clients: Vec<_> = (0..3).map(|_| Client::connect(options(addr)).unwrap()).collect();
-    let mut accounts = Vec::new();
-    clients.iter().for_each(|_| _ = join(&server));
-    for c in &mut clients {
-        let connected = until("in", || match c.poll() {
-            Some(ClientEvent::Connected { account, .. }) => Some(account),
-            _ => None,
-        });
-        accounts.push(connected);
-    }
-    let mut mic = voice::Microphone::new(48_000.0).unwrap();
-    mic.threshold = 0.0;
-    let mut say = |c: &Client| mic.push(&[0.1; voice::FRAME]).iter().for_each(|s| c.say_aloud(s));
-    assert_eq!(server.speaking(), (vec![], false));
-    say(&clients[0]);
-    // The first of it waits until the game has said who hears it.
-    until("someone new speaking", || (server.speaking() == (vec![accounts[0]], true)).then_some(()));
-    assert!(clients[1].poll_voice().is_none());
-    server.set_hearing([(accounts[0], (EntityId(40), vec![accounts[1]]))].into());
-    assert!(!server.speaking().1);
-    for _ in 0..2 {
-        assert_eq!(until("speech", || clients[1].poll_voice()).from, EntityId(40));
-        say(&clients[0]);
-    }
-    until("the last of it", || clients[1].poll_voice());
-    say(&clients[1]);
-    std::thread::sleep(Duration::from_millis(100));
-    assert!(clients.iter_mut().all(|c| c.poll_voice().is_none()));
-    // Far too much at once is thinned out, and nobody is thrown off for it.
-    for _ in 0..300 {
-        say(&clients[0]);
-    }
-    std::thread::sleep(Duration::from_millis(300));
-    let got = std::iter::from_fn(|| clients[1].poll_voice()).count();
-    assert!((1..=150).contains(&got), "{got} frames of 300 got through");
-    assert!(server.poll().is_none());
 }

@@ -337,7 +337,7 @@ impl Server {
     pub fn join(&mut self, slot: usize) {
         let (you, tick) = (self.people[slot].entity, Tick(self.now));
         self.people[slot].input = InputFrame { tick: Tick(0), control: Control::None };
-        self.msg(slot, ToClient::Welcome { you, tick });
+        self.msg(slot, ToClient::Welcome { you, tick, previews: Vec::new() });
         for i in 0..self.people.len() {
             let (id, pose) = (self.people[i].entity, self.pose(self.people[i].spot));
             self.msg(slot, ToClient::Spawn { id, item: None, kind: EntityKind::Person { name: format!("Bot {i}") }, pose });

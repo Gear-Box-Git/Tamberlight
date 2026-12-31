@@ -20,7 +20,7 @@ pub struct Game<S> { .., deals: Option<Deals> }
 
 Unfinished features are off unless the server is started with `--preview NAME`. Names are in `src/preview.rs`: `trade`, `combat`, `fight`, `outposts`. Do not add a flag of your own.
 
-`Game::turn_on` gets the name right after `open`, before anyone joins. Replace your part of its `match`: read your records, then set your field. It is an error until you do, so nobody switches on something that is not there.
+`Game::turn_on` gets the name right after `open`, before anyone joins. Replace your part of its `match`: read your records, then set your field. It is an error until you do, so nobody switches on something that is not there. Every client is told the names on joining, in `ToClient::Welcome`; `tl-client` hears it before anything else, in `Game::on_message`. To try a feature in the game, start it with `-- --preview=NAME`: the worlds it opens then have it on.
 
 Something that must be known before the world is built, such as extra buildings, has to be passed to `Game::open` instead.
 
@@ -95,10 +95,6 @@ Something people bump into also goes in `Game::around`, which `step_person` gets
 - Leaving a seat or a ship: `leave_seat`. Taking a seat: `sit`.
 - Connection lost: `leave`. The body stays for five minutes, so do not clean up yet.
 - Body removed: the first lines of `step`. Close whatever they had open here.
-
-## Voice
-
-`tl_net` passes speech on as it arrives, by what `Game::hearing` says once every six ticks and whenever someone new speaks: people within 30 m who can see each other. A rule about who may hear whom, such as blocking, goes in that function. Sound is never kept.
 
 ## Tests that every feature needs
 

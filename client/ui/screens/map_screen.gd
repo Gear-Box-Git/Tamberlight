@@ -88,7 +88,10 @@ func first_focus() -> void:
 
 
 func _process(_dt: float) -> void:
-	var where := "You are at %s" % state.place if state.place != "" else "Your position is not known"
+	link.look_up_trips()
+	var where := "You are at %s" % state.place
+	if state.place == "": where = "Your position is not known"
+	elif state.here == "": where = "You are in open space"
 	_sub.text = where + (", %s ship time" % state.clock if state.clock != "" else "")
 
 

@@ -56,6 +56,39 @@ func test_hosting_is_not_single_player() -> void:
 	ui.free()
 
 
+func test_engines_stop_when_a_burn_ends() -> void:
+	var ui := _ui()
+	await _join(ui)
+	var said := []
+	ui.state.notice.connect(func(t: String, _k: String) -> void: said.append(t))
+	var burn := func(b: Dictionary) -> void:
+		ui.link.game.now = {"connected": true, "context": "pilot", "burn": b}
+		ui.controls.throttle = 1.0
+		await frames(3)
+	await burn.call({"to": "Oru", "state": "align"})
+	await burn.call({})
+	same([ui.controls.throttle, said], [1.0, []], "giving up before it starts changes nothing")
+	await burn.call({"to": "Oru", "state": "burning"})
+	await burn.call({})
+	same([ui.controls.throttle, said.size()], [0.0, 1], "lever shut, or the ship flies on past")
+	ui.free()
+
+
+func test_a_knock_is_spoken_of() -> void:
+	var ui := _ui()
+	await _join(ui)
+	var said := []
+	ui.state.notice.connect(func(t: String, _k: String) -> void: said.append(t))
+	for hull: float in [1.0, 0.98, 0.8, 0.79, 1.0, 0.2, 0.0]:
+		ui.link.game.now = {"connected": true, "context": "pilot", "ship": {"hull": hull}}
+		await frames(3)
+	same(said, ["The hull took a knock, 80% left", "The hull took a knock, 20% left"], "each knock once, not every scratch")
+	ui.link.game.now = {"connected": true, "context": "pilot", "ship": {"hull": 0.5}}
+	await frames(3)
+	same(said[-1], "Towed to port and patched up", "and the tow")
+	ui.free()
+
+
 func test_failed_join_says_why() -> void:
 	var ui := _ui()
 	ui.open("servers")

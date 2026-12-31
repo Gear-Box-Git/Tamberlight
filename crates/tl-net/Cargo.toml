@@ -5,7 +5,6 @@ version.workspace = true
 
 [dependencies]
 glam.workspace = true
-opusic-c.workspace = true
 postcard.workspace = true
 quinn.workspace = true
 rand.workspace = true

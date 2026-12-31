@@ -38,9 +38,6 @@ pub struct Host {
     players: usize,
 }
 
-/// Ticks between working out who can hear whom, while the same people speak.
-pub const HEARING_EVERY: u64 = 6;
-
 fn unix_now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
@@ -66,6 +63,7 @@ impl Host {
         let mut store = SqliteStore::open(options.folder.join("world.tlsave")).map_err(|e| e.to_string())?;
         claim(&mut store, options.solo)?;
         let content = Content::load(&options.data).map_err(|e| e.0)?;
+        tl_world::set_outposts(options.previews.contains(&Preview::Outposts));
         let mut game = Game::open(store, content, load_ships(&options.data.join("ships"))?, unix_now())?;
         game.start = options.start;
         let path = options.data.join("market/places.ron");
@@ -128,10 +126,6 @@ impl Host {
         let tick = self.game.tick();
         self.net.finished(tick);
         self.deliver();
-        let (speaking, new) = self.net.speaking();
-        if new || tick.0.is_multiple_of(HEARING_EVERY) {
-            self.net.set_hearing(self.game.hearing(&speaking));
-        }
         if tick.0.is_multiple_of(u64::from(TICK_HZ / SNAPSHOT_HZ)) {
             let packed = self.game.sight().encode();
             for who in &self.online {

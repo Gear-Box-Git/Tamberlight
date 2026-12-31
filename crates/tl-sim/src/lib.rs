@@ -8,6 +8,7 @@ mod burn;
 pub mod cabin;
 mod frames;
 mod hull;
+mod outposts;
 mod own;
 mod pads;
 mod person;

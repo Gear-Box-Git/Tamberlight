@@ -24,14 +24,6 @@
   {"part": "panel_rear_left", "group": "panels", "kind": "turn", "axis": [0.0, 0.0, -1.0], "amount": 1.18682, "start": 0.0, "end": 1.0, "rest": 0},
   {"part": "rudder_right", "group": "rudder_right", "kind": "turn", "axis": [0.472, 0.7553, 0.4547], "amount": 0.48869, "start": 0.0, "end": 1.0, "rest": 0},
   {"part": "rudder_left", "group": "rudder_left", "kind": "turn", "axis": [-0.472, 0.7553, 0.4547], "amount": -0.48869, "start": 0.0, "end": 1.0, "rest": 0},
-  {"part": "turret_top", "group": "turret_top_yaw", "kind": "turn", "axis": [0.0, 1.0, 0.0], "amount": 6.28319, "start": 0.0, "end": 1.0, "rest": 0},
-  {"part": "turret_top_guns", "group": "turret_top_pitch", "kind": "turn", "axis": [1.0, 0.0, 0.0], "amount": 1.39626, "start": 0.0, "end": 1.0, "rest": 0},
-  {"part": "turret_belly", "group": "turret_belly_yaw", "kind": "turn", "axis": [0.0, 1.0, 0.0], "amount": 6.28319, "start": 0.0, "end": 1.0, "rest": 0},
-  {"part": "turret_belly_guns", "group": "turret_belly_pitch", "kind": "turn", "axis": [1.0, 0.0, 0.0], "amount": -1.39626, "start": 0.0, "end": 1.0, "rest": 0},
-  {"part": "turret_rear", "group": "turret_rear_yaw", "kind": "turn", "axis": [0.0, 1.0, 0.0], "amount": 6.28319, "start": 0.0, "end": 1.0, "rest": 0},
-  {"part": "turret_rear_guns", "group": "turret_rear_pitch", "kind": "turn", "axis": [-1.0, 0.0, 0.0], "amount": 1.39626, "start": 0.0, "end": 1.0, "rest": 0},
-  {"part": "turret_guard", "group": "turret_guard_yaw", "kind": "turn", "axis": [0.0, 1.0, 0.0], "amount": 6.28319, "start": 0.0, "end": 1.0, "rest": 0},
-  {"part": "turret_guard_guns", "group": "turret_guard_pitch", "kind": "turn", "axis": [-1.0, 0.0, 0.0], "amount": 1.39626, "start": 0.0, "end": 1.0, "rest": 0},
   {"part": "hatch_canopy", "group": "hatch_canopy", "kind": "turn", "axis": [1.0, 0.0, 0.0], "amount": 0.7854, "start": 0.0, "end": 1.0, "rest": 0},
   {"part": "door_ramp", "group": "door_ramp", "kind": "turn", "axis": [1.0, 0.0, 0.0], "amount": -0.50203, "start": 0.0, "end": 0.7, "rest": 0},
   {"part": "door_ramp_end", "group": "door_ramp", "kind": "slide", "axis": [0.0, 0.0, -1.0], "amount": 2.3, "start": 0.7, "end": 1.0, "rest": 0},
@@ -326,6 +318,12 @@
  ],
  "entries": [
   {"name": "entry", "pos": [0.0, -5.7, -11.8295], "group": "door_ramp"}
+ ],
+ "turrets": [
+  {"name": "turret_top", "turn": "turret_top", "gun": "turret_top_guns", "pivot": [0.0, 3.767, 2.0], "arm": [0.0, 0.0, -0.9412], "muzzle": 3.44, "rest": [0.0, 0.0, -1.0], "up": [0.0, 1.0, 0.0], "low": -0.1745, "high": 1.4835, "guns": [{"name": "top_turret_left", "at": [-0.6, 0.0, 0.0]}, {"name": "top_turret_right", "at": [0.6, 0.0, 0.0]}]},
+  {"name": "turret_belly", "turn": "turret_belly", "gun": "turret_belly_guns", "pivot": [0.0, -3.684, 2.0], "arm": [0.0, 0.0, -0.7366], "muzzle": 3.268, "rest": [0.0, 0.0, -1.0], "up": [0.0, -1.0, 0.0], "low": -0.1745, "high": 1.4835, "guns": [{"name": "belly_turret", "at": [0.0, 0.0, 0.0]}]},
+  {"name": "turret_rear", "turn": "turret_rear", "gun": "turret_rear_guns", "pivot": [0.0, 3.593, 10.0], "arm": [0.0, 0.0, 0.7366], "muzzle": 3.268, "rest": [0.0, 0.0, 1.0], "up": [0.0, 1.0, 0.0], "low": -0.1745, "high": 1.4835, "guns": [{"name": "rear_turret", "at": [0.0, 0.0, 0.0]}]},
+  {"name": "turret_guard", "turn": "turret_guard", "gun": "turret_guard_guns", "pivot": [0.0, 2.9606, 14.0], "arm": [0.0, 0.0, 0.3478], "muzzle": 1.29, "rest": [0.0, 0.0, 1.0], "up": [0.0, 1.0, 0.0], "low": -0.3316, "high": 1.4835, "guns": [{"name": "tail_guard", "at": [0.0, 0.0, 0.0]}]}
  ],
  "marks": {"torpedo_1": [1.52, -2.08, -8.3], "torpedo_2": [1.52, -1.4, -8.3], "canopy": [0.0, 2.95, -13.0]}
 }

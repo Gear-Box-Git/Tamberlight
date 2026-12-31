@@ -20,7 +20,6 @@ use tl_core::person::{PersonOwn, Stance};
 use tl_core::ship::{PilotInput, ShipOwn};
 use tl_core::{EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_foot::PersonRig;
-use tl_net::voice::{loudness, Microphone, Voices};
 use tl_net::InputClock;
 use tl_sim::{first_hit, Own};
 
@@ -32,6 +31,8 @@ pub struct Game {
     link: Option<Box<dyn Link>>,
     /// The world being played, or last played, is the single-player one.
     solo: bool,
+    /// Unfinished features for worlds started from here.
+    previews: Vec<String>,
     /// New players in a world started here begin in the pilot's seat, not in their flat. For checks and pictures.
     #[var]
     start_seated: bool,
@@ -57,8 +58,6 @@ pub struct Game {
     ships: Ships,
     followers: HashMap<EntityId, Vec<InstanceId>>,
     people: People,
-    microphone: Option<(f64, Microphone)>,
-    voices: Voices,
     /// Things standing on a body or station, by its id.
     fixed: Vec<(u16, InstanceId)>,
 }
@@ -95,9 +94,6 @@ impl INode for Game {
                     return;
                 }
             }
-        }
-        while let Some(heard) = self.link.as_mut().and_then(|l| l.poll_voice()) {
-            self.voices.hear(heard);
         }
         self.run_ticks(dt);
         self.place_followers();
@@ -137,6 +133,12 @@ impl Game {
     /// Every drawn position moved together. Anything that keeps world positions must be reset.
     #[signal]
     fn origin_moved();
+
+    /// Switches on an unfinished feature in every world started from here on.
+    #[func]
+    fn preview(&mut self, name: GString) {
+        self.previews.push(name.to_string());
+    }
 
     /// Plays alone on this computer. The same game, but its world and the player's identity in it
     /// have a folder of their own, so nothing passes between it and any multiplayer world.
@@ -183,61 +185,6 @@ impl Game {
         self.link.as_mut().and_then(|l| l.request(action)).map_or(-1, i64::from)
     }
 
-    /// Says what the microphone heard to whoever is near. Call with everything it hears, `rate`
-    /// frames a second, while the player wants to talk. Whether any of it was loud enough to send.
-    #[func]
-    fn talk(&mut self, sound: PackedVector2Array, rate: f64) -> bool {
-        let Some(link) = &mut self.link else { return false };
-        if self.microphone.as_ref().is_none_or(|(r, _)| *r != rate) {
-            match Microphone::new(rate) {
-                Ok(m) => self.microphone = Some((rate, m)),
-                Err(e) => {
-                    godot_error!("Game.talk: {e}");
-                    return false;
-                }
-            }
-        }
-        let Some((_, microphone)) = &mut self.microphone else { return false };
-        let sound: Vec<f32> = sound.as_slice().iter().map(|s| (s.x + s.y) / 2.0).collect();
-        let spoken = microphone.push(&sound);
-        spoken.iter().for_each(|s| link.say_aloud(s));
-        !spoken.is_empty()
-    }
-
-    /// Call when the player lets go of the talk key.
-    #[func]
-    fn stop_talking(&mut self) {
-        if let Some((_, m)) = &mut self.microphone {
-            m.stop();
-        }
-    }
-
-    /// Everyone near who is talking now.
-    #[func]
-    fn talkers(&self) -> PackedInt64Array {
-        self.voices.talking().map(|id| id.0 as i64).collect()
-    }
-
-    /// The next `frames` of what this person says, at 48,000 a second. Silence in pauses.
-    #[func]
-    fn voice_of(&mut self, id: i64, frames: i64) -> PackedVector2Array {
-        let mut out = vec![0.0; frames.clamp(0, 48_000) as usize];
-        self.voices.play(EntityId(id as u64), &mut out);
-        out.into_iter().map(|s| Vector2::new(s, s)).collect()
-    }
-
-    /// How loud a voice is from this many metres away, 0 to 1.
-    #[func]
-    fn voice_level(metres: f64) -> f32 {
-        loudness(metres)
-    }
-
-    /// Lasts until one of you leaves.
-    #[func]
-    fn mute_person(&mut self, id: i64, muted: bool) {
-        self.voices.mute(EntityId(id as u64), muted);
-    }
-
     /// Plots a long burn to a place on the map, such as `oru` or `corrin`. Empty clears it.
     /// Answers like `request`.
     #[func]
@@ -248,6 +195,13 @@ impl Game {
             return -1;
         }
         self.link.as_mut().and_then(|l| l.request(Action::PlotBurn { to })).map_or(-1, i64::from)
+    }
+
+    /// Minutes and fuel to each place on the map, for the ship you are flying. Plots every trip, so
+    /// ask now and then, not every frame.
+    #[func]
+    fn trips(&self) -> VarDictionary {
+        to_dict(&self.flying.as_ref().map_or_else(|| json!({}), |p| p.trips(Tick((self.view.now() / TICK_DT) as u64))))
     }
 
     /// Any `PilotInput` fields. Fields left out keep their value.
@@ -317,6 +271,18 @@ impl Game {
             self.fixed.push((b, node.instance_id()));
             self.place_followers();
         }
+    }
+
+    /// Whether a frame is an outpost's: something that is built when it comes into view.
+    #[func]
+    fn is_outpost(&self, body: i64) -> bool {
+        self.view.is_outpost(body)
+    }
+
+    /// Whether a body is a town or outpost on a moon, not one in open space.
+    #[func]
+    fn is_on_ground(&self, body: i64) -> bool {
+        self.view.is_on_ground(body)
     }
 
     /// Where `id` is drawn this frame.
@@ -393,7 +359,7 @@ impl Game {
         self.leave();
         self.solo = solo;
         let (program, data) = folders();
-        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, open: !solo, seated: self.start_seated }));
+        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, open: !solo, seated: self.start_seated, previews: self.previews.clone() }));
     }
 
     fn join<L: Link + 'static>(&mut self, link: Result<L, String>) {
@@ -417,7 +383,6 @@ impl Game {
     fn forget_world(&mut self) {
         let ids = self.view.ids();
         self.view = View::default();
-        self.voices.clear();
         self.jobs.clear();
         self.deals.clear();
         self.deals_shown = VarDictionary::new();
@@ -443,7 +408,13 @@ impl Game {
         self.crates.hear(&m, |good| self.jobs.crate_edge(good));
         self.ships.hear(&m);
         match m {
-            ToClient::Welcome { you, tick } => {
+            ToClient::Welcome { you, tick, previews } => {
+                let outposts = previews.iter().any(|p| p == "outposts");
+                if outposts != tl_world::outposts_open() {
+                    tl_world::set_outposts(outposts);
+                    self.view = View::default();
+                    self.buildings = Buildings::default();
+                }
                 self.you = Some(you);
                 self.view.heard(tick);
                 self.signals().connected().emit(you.0 as i64);
@@ -452,6 +423,9 @@ impl Game {
                 let state = EntityState { id, pose, vel: Velocity::default(), ship: None, person: None };
                 self.view.spawn(state, self.view.newest());
                 let mut info = json!({ "kind": wire::to_script(&kind) });
+                if let FrameId::Body(b) = pose.frame {
+                    info["body"] = b.into();
+                }
                 if let Some(item) = item {
                     info["item"] = item.0.to_string().into();
                 }
@@ -459,7 +433,6 @@ impl Game {
             }
             ToClient::Despawn { id } => {
                 self.view.despawn(id);
-                self.voices.forget(id);
                 self.followers.remove(&id);
                 self.people.remove(id);
                 self.signals().despawned().emit(id.0 as i64);

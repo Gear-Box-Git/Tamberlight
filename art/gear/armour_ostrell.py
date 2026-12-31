@@ -211,7 +211,7 @@ def chest(w):
         if n:
             for s in (1, -1):
                 slab(k, BODY, side(s, cut(1.052, 1.108, 2.5, 36, 0.2)), GREY, 2, 0.006, thick * 0.8)
-                slab(k, BODY, side(s, cut(1.060, 1.150, 60 if n == 1 else 52, 96, 0.2)), GREY, 2, 0.006, thick * 0.7)
+                slab(k, BODY, side(s, cut(1.060, 1.150, 60 if n == 1 else 52, 96, 0.2)), GREY, 2, 0.004 if n == 2 else 0.006, thick * (0.42 if n == 2 else 0.7))
         else:
             k.band(BODY, (1.115, 1.150), DARK, 0.003, 0.004)
     with k.on("hips"):
@@ -221,10 +221,10 @@ def chest(w):
         for a in ((-62,), (-34, -62), (-34, 34, -62))[n]:
             pouch(k, BODY, 0.992, a, 0.011, (0.052, 0.066, 0.026))
         # Holster, right side.
-        k.block(BODY, 0.985, 94, 0.010, (0.060, 0.050, 0.012), DARK, 0.004)
-        k.block(BODY, 0.985, 94, 0.022, (0.048, 0.082, 0.026), DARK, 0.007, shift=(0, -0.006, 0))
-        k.block(BODY, 0.985, 94, 0.026, (0.030, 0.050, 0.020), "bore", 0.004, turn=14, shift=(0.010, 0.050, 0))
-        k.block(BODY, 0.985, 94, 0.047, (0.012, 0.060, 0.0035), WEB, 0.001, shift=(0, 0.020, 0))
+        k.block(BODY, 0.985, 122, 0.008, (0.060, 0.050, 0.010), DARK, 0.004)
+        k.block(BODY, 0.985, 122, 0.017, (0.048, 0.082, 0.022), DARK, 0.007, shift=(0, -0.006, 0))
+        k.block(BODY, 0.985, 122, 0.020, (0.030, 0.050, 0.020), "bore", 0.004, turn=14, shift=(0.010, 0.050, 0))
+        k.block(BODY, 0.985, 122, 0.038, (0.012, 0.060, 0.0035), WEB, 0.001, shift=(0, 0.020, 0))
         if n == 2:  # groin and hip lames
             slab(k, BODY, [(0.985, -16, 16), (0.955, -17, 17), (0.932, -10, 10)], GREY, 2, 0.012, 0.012, 0.002, ridge=0.004)
     return k.export("armour")

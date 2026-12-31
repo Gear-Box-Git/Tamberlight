@@ -36,6 +36,8 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 	var kind: Dictionary = info["kind"]
 	if kind["type"] == "Place":
 		var place := scenery.find(kind["name"], Game.transform_of(id).origin)
+		if place == null and Game.is_outpost(info.get("body", -1)):
+			place = scenery.open(kind["name"], info["body"], Game.is_on_ground(info["body"]))
 		if place == null:
 			push_error("The server named a place that is not built here: " + kind["name"])
 			return
@@ -104,10 +106,6 @@ func _dress(id: int, body: Dictionary) -> void:
 		rig.set_hands(held * crate.hand("left"), held * crate.hand("right"))
 
 
-func wears_helmet(id: int) -> bool:
-	return _helmets.get(id, false)
-
-
 ## Rooms have lamps of their own. It is slow to change, so only when someone goes in or out.
 func _light(id: int, node: Node3D) -> void:
 	var inside: bool = Game.ship_of(id) >= 0
@@ -123,6 +121,7 @@ func eye(person: int, ship: int) -> Transform3D:
 
 
 func _remove(id: int) -> void:
+	scenery.shut(places.get(id))
 	places.erase(id)
 	ships.erase(id)
 	people.erase(id)

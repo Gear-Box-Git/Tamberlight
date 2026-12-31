@@ -55,6 +55,14 @@ func _run() -> void:
 	expect(hands.press(me, 2, use), {"type": "Interact", "target": 2, "point": "seat_pilot"})
 	expect(offer(hands, me, -1, seat + Vector3(0, 0, 1), seat), [])
 
+	# The button beside the entry steps, from the ground but not from inside.
+	var button: Vector3 = tern.global_transform * Vector3(tern.data.door("door_side")["buttons"][0])
+	var ground := button + Vector3(1.4, 0, 0)
+	ground.y = tern.global_position.y + tern.data.ground
+	expect(offer(hands, me, -1, ground, button), ["Open the door"])
+	expect(hands.press(me, -1, use), {"type": "Interact", "target": 2, "point": "door_side"})
+	expect(offer(hands, me, 2, ground, button), [])
+
 	# A crate: lift it, then put it down in front.
 	expect(offer(hands, me, -1, Vector3(500, 0, 0), crate.position), ["Pick up the crate"])
 	expect(hands.press(me, -1, use), {"type": "PickUp", "item": 3})
@@ -108,8 +116,39 @@ func _run() -> void:
 	held.free()
 	entities.free()
 
+	await _outposts()
+
 	print("boot: %d checks, %d failed" % [checks, failed])
-	quit(1 if failed > 0 or checks < 28 else 0)
+	quit(1 if failed > 0 or checks < 38 else 0)
+
+
+## Outposts come and go in flight, so building one must never hold a frame up for long.
+func _outposts() -> void:
+	var scenery: Node3D = (load("res://boot/scenery.gd") as GDScript).new()
+	root.add_child(scenery)
+	await process_frame
+	var fort: Place = scenery.open("harrow_garage", 8, true)
+	expect(scenery.open("harrow_garage", 8, true), fort)
+	expect(scenery.find("harrow_garage", Vector3.ZERO), fort)
+	# The server says how the doors stand long before they are built.
+	fort.set_point("door_side", 1.0)
+	expect(fort.is_built, false)
+	var frames := 0
+	while not fort.is_built and frames < 6000:
+		await process_frame
+		frames += 1
+	expect(fort.is_built, true)
+	expect(fort.points().size() > 0, true)
+	expect(fort.point_open("door_side"), 1.0)
+	expect(fort.get_node("standin_terrain").visible, false)
+	var whole := Place.new()
+	whole.place = "harrow_garage"
+	root.add_child(whole)
+	expect(fort.find_children("*", "", true, false).size(), whole.find_children("*", "", true, false).size())
+	scenery.shut(fort)
+	await process_frame
+	expect(is_instance_valid(fort), false)
+	expect(scenery.find("harrow_garage", Vector3.ZERO), null)
 
 
 func offer(hands: Hands, me: Dictionary, ship: int, feet: Vector3, at: Vector3) -> Array:
