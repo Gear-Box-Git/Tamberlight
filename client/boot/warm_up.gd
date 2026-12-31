@@ -108,6 +108,41 @@ func show_all(of: Node) -> void:
 			show_mesh(m.mesh, m.material_override, range(m.mesh.get_surface_count()).map(func(i: int) -> Material: return m.get_surface_override_material(i)))
 
 
+## What decides which shader Godot makes for a material: what it does, not its colours or its pictures.
+static func kind_of(m: Material) -> String:
+	if m is ShaderMaterial:
+		return (m as ShaderMaterial).shader.resource_path
+	var out: PackedStringArray = []
+	for p: Dictionary in m.get_property_list() if m else []:
+		if p["usage"] & PROPERTY_USAGE_STORAGE and not p["name"].begins_with("resource_"):
+			var v: Variant = m.get(p["name"])
+			if p["type"] == TYPE_OBJECT:
+				v = v != null
+			if v is bool and v or v is int and v != 0:
+				out.append("%s=%s" % [p["name"], v])
+	return " ".join(out)
+
+
+## The materials that other ships have and the Tern lacks, made from those of the Tern: some paint nothing on the
+## mesh itself, and some have lights painted on. `has` holds the kinds there are, by `kind_of`, and is added to.
+static func kin_of(m: Material, has: Dictionary) -> Array[Material]:
+	var out: Array[Material] = []
+	var plain := m.duplicate() as BaseMaterial3D if m is BaseMaterial3D else null
+	if plain == null:
+		return out
+	plain.vertex_color_use_as_albedo = false
+	var lit := plain.duplicate() as BaseMaterial3D
+	lit.emission_enabled = true
+	lit.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+	lit.emission_texture = lit.albedo_texture
+	for other: BaseMaterial3D in [plain, lit] if plain.normal_enabled and plain.cull_mode == BaseMaterial3D.CULL_DISABLED else [plain]:
+		var kind := kind_of(other)
+		if not has.has(kind):
+			has[kind] = true
+			out.append(other)
+	return out
+
+
 ## A ship's flames, glow, sparks and dust, which stay hidden in the game until the first take-off or landing.
 func show_effects() -> void:
 	var all := ShipVfx.new()
