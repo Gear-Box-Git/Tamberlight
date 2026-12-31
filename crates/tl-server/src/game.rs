@@ -36,6 +36,7 @@ use tl_jobs::{Closed, Content, Ctx, Fact, ItemKind, JobError, Jobs, Landing, Not
 use tl_net::voice::RANGE;
 use tl_ledger::{Batch, Ledger, Outcome, RecordChange, Storage};
 use tl_sim::{
+    air::Air,
     bring_in,
     cabin::{cabin, cabin_file, Cabin, CabinDoors},
     clear_burn, coasting,
@@ -45,6 +46,8 @@ use tl_sim::{
 use tl_world::{body, Environment, World};
 
 /// Leaving for another server and arriving. It needs the private parts of `Game`.
+#[path = "airlock.rs"]
+mod airlock;
 #[path = "rescue.rs"]
 mod rescue;
 #[path = "travel.rs"]
@@ -207,6 +210,7 @@ struct Ship {
     at: Option<usize>,
     was: Was,
     doors: CabinDoors,
+    air: Air,
     /// In flight when the server stopped, which forgets clearances: its next landing is free.
     excused: bool,
     /// Who last sat down to fly it, and answers for how it lands.
@@ -281,7 +285,7 @@ impl crate::work::Around for Near<'_> {
 }
 
 fn around<'a>(world: &'a World, doors: &'a AllDoors, ships: &'a BTreeMap<EntityId, Ship>, work: &Work, foam: Vec<(FrameId, Block)>, tick: Tick) -> Around<'a> {
-    let ships = ships.iter().map(|(id, s)| Aboard { id: *id, model: &s.model, pose: s.state.pose, vel: s.state.vel, doors: &s.doors }).collect();
+    let ships = ships.iter().map(|(id, s)| Aboard { id: *id, model: &s.model, pose: s.state.pose, vel: s.state.vel, doors: &s.doors, air: Some(&s.air) }).collect();
     Around { world, doors, ships, crates: work.solid().chain(foam).collect(), tick }
 }
 
@@ -800,13 +804,14 @@ impl<S: Storage> Game<S> {
         let set = PilotInput { mode: state.visible.mode, gear_down: state.visible.gear > 0.5, ..PilotInput::default() };
         let levers = saved.as_ref().and_then(SavedShip::levers).unwrap_or(set);
         let stowed = saved.as_ref().and_then(|s| s.stowed);
+        let air = airlock::filled(&model, saved.as_ref().map_or(&[], |s| &s.air));
         let id = self.new_id();
         if let Some(w) = &mut self.wicks {
             w.add(id, item, &model);
         }
         self.ships.insert(
             id,
-            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), excused: saved.is_some(), pilot: None, waiting: None, queued: None, stowed },
+            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), air, excused: saved.is_some(), pilot: None, waiting: None, queued: None, stowed },
         );
         Ok(())
     }
@@ -1384,44 +1389,7 @@ impl<S: Storage> Game<S> {
         if !outside && !Cabin::in_reach(at, door.pos) {
             return Err(Refusal::TooFar);
         }
-        let open = ship.doors.heading(name) == 0.0;
-        if open && door.is_outer() && !self.can_leave(ship) {
-            return Err(Refusal::NotAllowed);
-        }
-        self.ships.get_mut(&id).ok_or(Refusal::Gone)?.doors.set(name, open);
-        self.tell_ship_doors(id, vec![name.to_owned()]);
-        Ok(())
-    }
-
-    fn tell_ship_doors(&mut self, target: EntityId, names: Vec<String>) {
-        for point in names {
-            let open = self.ships[&target].doors.heading(&point) as f32;
-            self.send_seen(target, GameEvent::PointChanged { target, point, open });
-        }
-    }
-
-    fn move_ship_doors(&mut self) {
-        let ids: Vec<_> =
-            self.ships.iter().filter(|(_, s)| s.doors.not_shut().next().is_some()).map(|(id, _)| *id).collect();
-        for id in ids {
-            let s = &self.ships[&id];
-            let Some(cabin) = cabin(&s.model) else {
-                continue;
-            };
-            let mut doors = s.doors.clone();
-            let mut told = Vec::new();
-            if !self.can_leave(s) {
-                // Taking off shuts whatever leads outside.
-                for d in cabin.doors.iter().filter(|d| d.is_outer() && s.doors.heading(&d.name) > 0.0) {
-                    doors.set(&d.name, false);
-                    told.push(d.name.clone());
-                }
-            }
-            let people: Vec<DVec3> = self.people.values().filter_map(|p| self.aboard(&p.pose(), id, s)).collect();
-            told.extend(doors.step(cabin, TICK_DT, |b| people.iter().any(|p| person_in_way(b, *p))));
-            self.ships.get_mut(&id).expect("just seen").doors = doors;
-            self.tell_ship_doors(id, told);
-        }
+        self.ask_ship_door(who, id, door)
     }
 
     // Buildings
@@ -1976,6 +1944,7 @@ impl<S: Storage> Game<S> {
         let pad = elsewhere.map(|(_, st)| st).find_map(|st| Some((st.id, st.tower.pad(s.item)?)));
         let mut saved = SavedShip::of(&s.state, &s.levers, pad);
         saved.stowed = s.stowed;
+        saved.air = airlock::missing(s);
         RecordChange::put(KIND_SHIP, key(s.item), serde_json::to_vec(&saved).expect("finite numbers"))
     }
 
@@ -2090,7 +2059,8 @@ impl<S: Storage> Game<S> {
                 if self.wicks.as_ref().is_some_and(|w| w.just_came(id)) {
                     self.send(who, ToClient::Event(GameEvent::Wick { ship: id, news: WickNews::Crossed }));
                 }
-                let open: Vec<_> = self.ships[&id].doors.not_shut().map(|(n, h)| (n.to_owned(), h as f32)).collect();
+                let mut open: Vec<_> = self.ships[&id].doors.not_shut().map(|(n, h)| (n.to_owned(), h as f32)).collect();
+                open.extend(airlock::missing(&self.ships[&id]).into_iter().map(|(room, p)| (format!("air_{room}"), p as f32)));
                 for (point, open) in open {
                     self.send(who, ToClient::Event(GameEvent::PointChanged { target: id, point, open }));
                 }

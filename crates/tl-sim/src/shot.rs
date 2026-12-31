@@ -208,7 +208,7 @@ mod tests {
         let (doors, shut) = (AllDoors::default(), CabinDoors::default());
         let id = EntityId(3);
         let pose = Pose { frame: FrameId::System, pos: DVec3::new(4.0e8, 0.0, 9.0e8), rot: DQuat::from_rotation_y(0.5) };
-        let ship = Aboard { id, model: "tern", pose, vel: Velocity::default(), doors: &shut };
+        let ship = Aboard { id, model: "tern", pose, vel: Velocity::default(), doors: &shut, air: None };
         let around = Around { world: &world, doors: &doors, ships: vec![ship], crates: vec![], tick: Tick(5) };
         let side = pose.rot * DVec3::X;
         assert!(!around.clear(FrameId::System, pose.pos - side * 20.0, pose.pos + side * 20.0));

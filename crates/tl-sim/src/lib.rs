@@ -4,6 +4,7 @@
 //! the air, the ground underneath, and moving between frames. Nothing here knows about players
 //! or the network.
 
+pub mod air;
 mod burn;
 pub mod base;
 pub mod cabin;

@@ -147,8 +147,8 @@ fn a_wreck_on_its_side_lets_people_out() {
     };
     let s = item(&g, ANN);
     let state = g.ship_mut(s).unwrap();
-    state.pose.pos = DVec3::new(0.0, 60.0, -7_000.0);
-    assert_eq!(open_it(&mut g), Err(Refusal::NotAllowed), "not in space");
+    state.pose = Pose { frame: FrameId::Body(body::VANTRY), pos: DVec3::new(0.0, 3_000.0, 0.0), rot: DQuat::IDENTITY };
+    assert_eq!(open_it(&mut g), Err(Refusal::NotAllowed), "not high up in the air");
 
     // Dry, wrecked and with its legs torn off, on the hangar floor.
     let state = g.ship_mut(s).unwrap();
@@ -216,4 +216,68 @@ fn a_pump_fills_the_tank_for_money_and_strands_nobody() {
     fly(&mut g, 60, PilotInput { gear_down: true, ..Default::default() });
     let state = ship(&g, ANN).1;
     assert!(state.fuel > 21_000.0 && !state.faults.gear_lost && state.on_ground(), "{state:?}");
+}
+
+/// Ann's ship drifts in space and she stands by a door of it.
+fn adrift(g: &mut Play, door: &str) -> EntityId {
+    let s = item(g, ANN);
+    ask(g, ANN, Action::LeaveSeat).unwrap();
+    let state = g.ship_mut(s).unwrap();
+    (state.pose.pos, state.vel) = (DVec3::new(0.0, 60.0, -7_000.0), Default::default());
+    let id = ship(g, ANN).0;
+    let sill = tl_sim::cabin::cabin("tern").unwrap().door(door).unwrap().pos;
+    // A step into the middle of the ship from an outside door, or beside an inner one.
+    let at = if door == "door_side" { sill - DVec3::X * 1.2 } else { sill + DVec3::X * 1.2 };
+    g.move_person(ANN, Pose { frame: FrameId::Interior(id), pos: at + DVec3::Y * 0.02, rot: DQuat::IDENTITY });
+    id
+}
+fn heard(g: &mut Play, name: &str) -> Vec<f32> {
+    let all = g.take_out().into_iter().filter(|(a, _)| *a == ANN);
+    all.filter_map(|(_, m)| if let ToClient::Event(GameEvent::PointChanged { point, open, .. }) = m { (point == name).then_some(open) } else { None }).collect()
+}
+
+#[test]
+fn the_airlock_opens_to_space_once_it_is_empty_and_stays_so_in_the_save() {
+    let disk = MemoryStorage::new();
+    let mut g = open(&disk);
+    g.join(ANN, "Ann").unwrap();
+    let id = adrift(&mut g, "door_side");
+    run(&mut g, 1);
+    g.take_out();
+    ask(&mut g, ANN, Action::Interact { target: id, point: "door_side".into() }).unwrap();
+    assert_eq!(heard(&mut g, "wait_door_side"), [1.0]);
+    run(&mut g, 3);
+    assert_eq!(heard(&mut g, "door_side"), [0.0; 0], "not while there is air in the lock");
+    run(&mut g, 5);
+    let told: Vec<_> = g.take_out().into_iter().filter_map(|(_, m)| if let ToClient::Event(GameEvent::PointChanged { point, open, .. }) = m { Some((point, open)) } else { None }).collect();
+    let has = |p: &str, v: f32| told.contains(&(p.to_owned(), v));
+    assert!(has("door_side", 1.0) && has("wait_door_side", 0.0) && has("air_airlock", 0.0), "{told:?}");
+
+    g.save();
+    let mut again = open(&disk);
+    again.join(ANN, "Ann").unwrap();
+    run(&mut again, 1);
+    let air = heard(&mut again, "air_airlock");
+    assert!(air.first().is_some_and(|p| *p < 0.2), "{air:?}");
+}
+
+#[test]
+fn the_cargo_door_warns_before_it_empties_the_hold() {
+    let mut g = open(&MemoryStorage::new());
+    g.join(ANN, "Ann").unwrap();
+    let id = adrift(&mut g, "door_cargo");
+    run(&mut g, 1);
+    g.take_out();
+    let door = |g: &mut Play| ask(g, ANN, Action::Interact { target: id, point: "door_cargo".into() });
+    door(&mut g).unwrap();
+    assert_eq!(heard(&mut g, "warn_door_cargo"), [1.0]);
+    run(&mut g, 2);
+    door(&mut g).unwrap();
+    run(&mut g, 14);
+    assert_eq!(heard(&mut g, "door_cargo"), [1.0]);
+    // Near the ground, or at speed through air, nothing opens.
+    g.ship_mut(item(&g, ANN)).unwrap().pose = Pose { frame: FrameId::Body(body::VANTRY), pos: DVec3::new(0.0, 3_000.0, 0.0), rot: DQuat::IDENTITY };
+    run(&mut g, 1);
+    assert_eq!(heard(&mut g, "door_cargo"), [0.0]);
+    assert_eq!(door(&mut g), Err(Refusal::NotAllowed));
 }

@@ -6,6 +6,7 @@ use tl_core::make::ModuleLook;
 use tl_core::msg::{EntityKind, GameEvent, ToClient};
 use tl_core::{EntityId, FrameId, Pose, TICK_DT};
 use crate::view::View;
+use tl_sim::air::Air;
 use tl_sim::cabin::{cabin, CabinDoors};
 use tl_world::World;
 use tl_sim::place::{box_block, Block};
@@ -76,7 +77,7 @@ impl Buildings {
 /// The ships in view and their own doors.
 #[derive(Default)]
 pub struct Ships {
-    all: HashMap<EntityId, (String, CabinDoors)>,
+    all: HashMap<EntityId, (String, CabinDoors, Air)>,
     /// As in `Buildings`.
     fresh: Option<EntityId>,
 }
@@ -85,11 +86,19 @@ impl Ships {
     pub fn hear(&mut self, m: &ToClient) {
         match m {
             ToClient::Spawn { id, kind: EntityKind::Ship { model }, .. } => {
-                self.all.insert(*id, (model.clone(), CabinDoors::default()));
+                let air = cabin(model).map_or(Air::default(), Air::new);
+                self.all.insert(*id, (model.clone(), CabinDoors::default(), air));
                 self.fresh = Some(*id);
             }
             ToClient::Event(GameEvent::PointChanged { target, point, open }) => {
-                let Some((model, doors)) = self.all.get_mut(target) else { return };
+                let Some((model, doors, air)) = self.all.get_mut(target) else { return };
+                if let (Some(room), Some(c)) = (point.strip_prefix("air_"), cabin(model)) {
+                    air.set(c, room, f64::from(*open));
+                }
+                // The rest is about the air: see `airlock.rs` in tl-server.
+                if cabin(model).is_none_or(|c| c.door(point).is_none()) {
+                    return;
+                }
                 doors.set(point, *open > 0.5);
                 if self.fresh == Some(*target) {
                     if let Some(c) = cabin(model) {
@@ -106,7 +115,7 @@ impl Ships {
     }
 
     pub fn step(&mut self) {
-        for (model, doors) in self.all.values_mut() {
+        for (model, doors, _) in self.all.values_mut() {
             if let Some(c) = cabin(model) {
                 doors.step(c, TICK_DT, |_| false);
             }
@@ -114,8 +123,8 @@ impl Ships {
     }
 
     pub fn aboard<'a>(&'a self, view: &View) -> Vec<Aboard<'a>> {
-        let one = |(id, (model, doors)): (&EntityId, &'a (String, CabinDoors))| {
-            Some(Aboard { id: *id, model, pose: view.pose(*id)?, vel: view.latest(*id)?.vel, doors })
+        let one = |(id, (model, doors, air)): (&EntityId, &'a (String, CabinDoors, Air))| {
+            Some(Aboard { id: *id, model, pose: view.pose(*id)?, vel: view.latest(*id)?.vel, doors, air: Some(air) })
         };
         self.all.iter().filter_map(one).collect()
     }

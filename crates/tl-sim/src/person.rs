@@ -1,7 +1,7 @@
 //! People on foot: what is solid near them, what weighs on them, and getting in and out of ships.
 //! `tl-foot` moves them.
 
-use crate::{
+use crate::{air::Air, 
     cabin::{cabin, Cabin, CabinDoors},
     frames::frame_for,
     hull::AllDoors,
@@ -26,6 +26,8 @@ pub struct Aboard<'a> {
     pub pose: Pose,
     pub vel: Velocity,
     pub doors: &'a CabinDoors,
+    /// `None` where it does not matter: every room is then full of it.
+    pub air: Option<&'a Air>,
 }
 
 /// Everything round people that matters to walking.
@@ -307,6 +309,7 @@ impl Around<'_> {
             let mut out = TestWorld::new(Gravity::Uniform(WEIGHT));
             out.air_density = 1.2;
             if let Some(c) = cabin(ship.model) {
+                out.air_density *= ship.air.map_or(1.0, |a| a.pressure(c, s.pos));
                 let close = c.solid(ship.doors).filter(|b| b.at.distance(mid) < reach + b.half.length());
                 out.solids.extend(close.map(|b| solid(&b, DVec3::ZERO)));
             }
@@ -393,7 +396,7 @@ mod tests {
                 self.doors.0[i].step(&b.place, TICK_DT, |_| false);
             }
             self.cabin.step(cabin("tern").unwrap(), TICK_DT, |_| false);
-            let ship = Aboard { id: EntityId(1), model: "tern", pose: self.ship, vel: Velocity::default(), doors: &self.cabin };
+            let ship = Aboard { id: EntityId(1), model: "tern", pose: self.ship, vel: Velocity::default(), doors: &self.cabin, air: None };
             let around = Around { world: &self.world, doors: &self.doors, ships: vec![ship], crates: vec![], tick: self.tick };
             step_person(&mut self.who, input, &around);
         }
@@ -526,7 +529,7 @@ mod tests {
         for seat in &tern.seats {
             tl_foot::sit(&mut s.who, seat_pose(tern, &seat.name, EntityId(1)).unwrap());
             s.wait(10);
-            let ship = Aboard { id: EntityId(1), model: "tern", pose: s.ship, vel: Velocity::default(), doors: &s.cabin };
+            let ship = Aboard { id: EntityId(1), model: "tern", pose: s.ship, vel: Velocity::default(), doors: &s.cabin, air: None };
             let around = Around { world: &s.world, doors: &s.doors, ships: vec![ship], crates: vec![], tick: s.tick };
             assert!(leave_seat(&mut s.who, &around), "no way out of {}", seat.name);
             let room = |at: DVec3| tern.room(at + DVec3::Y * 0.3).map(|r| &r.name);

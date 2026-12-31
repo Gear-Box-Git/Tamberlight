@@ -104,6 +104,9 @@ pub struct SavedShip {
     /// Moved off a pad of this station while its owner was away.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stowed: Option<u16>,
+    /// Pressure in the rooms that are not full of air.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub air: Vec<(String, f64)>,
 }
 
 fn one() -> f64 {
@@ -122,6 +125,7 @@ impl SavedShip {
             levers: serde_json::to_value(coasting(levers)).ok(),
             pad,
             stowed: None,
+            air: Vec::new(),
             burn: s.burn.and_then(|b| serde_json::to_value(b).ok()),
             fuel: s.fuel,
             hull: s.hull,
