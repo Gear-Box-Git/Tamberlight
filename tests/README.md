@@ -32,4 +32,4 @@ Use `--release`: 100 players at 150 ms and 3% loss, and 24 rhythms of killing th
 
 Planted bugs (`stand_in::Bug`) prove that double pay, silent pay, copied crates, lost crates and a stuck door are noticed.
 
-Other checks: [`tools/check/anim`](../tools/check/anim/README.md) for animations, [`tools/check/captures`](../tools/check/captures/README.md) for pictures beside the artifact, [`tools/check/coverage`](../tools/check/coverage/README.md) for what has no test.
+Other checks: [`tools/check/solid`](../tools/check/solid/README.md) for things seen but not solid and the other way round, [`tools/check/anim`](../tools/check/anim/README.md) for animations, [`tools/check/captures`](../tools/check/captures/README.md) for pictures beside the artifact, [`tools/check/coverage`](../tools/check/coverage/README.md) for what has no test.
