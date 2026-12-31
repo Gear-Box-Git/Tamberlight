@@ -1,0 +1,176 @@
+"""Needle: a relay on the high ground of Sill. A thin stair tower with boxes pushed through it crosswise, one way and then the other.
+
+The way up is inside until the third floor, then through a lock and up the open side to the dish deck.
+"""
+
+import numpy as np
+
+from ..kit.mesh import Mesh, ry
+from ..kit.place import Place
+from ..kits.stackhouse import FRAME, KIT, PAINT
+from ..kits.station import KIT as STATION
+from ..stackhouse.ground import SILL, boxes, deck, door, entry, finish, flight, footing, lock, pad, rails, room, side
+
+WHERE = {"body": SILL, "lat": -9.597, "lon": 16.081, "heading": 60, "elevation": 393.7, "radius": 54}
+CX, CZ = 0, 12  # middle of the core, 12 x 4 m
+FLOORS = 4
+LANE = CZ - 0.95  # z of the stair lane
+UP, HEAD = CX + 3.0, CX - 2.25  # x where each flight starts and ends
+
+
+def core(p):
+    """Stair tower: a wall per floor so each one can have its own doors."""
+    m = Mesh()
+    c = PAINT["red"]
+    doors = {0: [("-z", *entry(-4.6, 1.8, 2.4))], 1: [("+z", *entry(-4, 1.2))], 2: [("+z", *entry(4, 1.2)), ("-x", *entry(0.85, 1.2))], 3: [("+x", *entry(0.85, 1.8, 2.4))]}
+    for f in range(FLOORS):
+        y = 4 * f
+        for s, yaw, L, out in (("+z", 0, 12, 2), ("-z", 180, 12, 2), ("+x", 90, 4, 6), ("-x", -90, 4, 6)):
+            flip = -1 if s in ("-z", "+x") else 1
+            hs = [(*sorted((flip * q[1], flip * q[2])), *q[3:]) for q in doors[f] if q[0] == s]
+            if s == "-z":
+                hs.append((-1.2, 2.6, 1.3, 1.9, "glass"))
+            side(m, L, 4.0, hs, c, "white_panel", np.array([CX, y, CZ]) + ry(yaw) @ np.array([0, 0, out]), ry(yaw))
+        if f:
+            deck(m, CX - 5.8, CX + 5.8, CZ, CZ + 1.8, y, edge=PAINT["grey"])
+            deck(m, CX - 5.8, HEAD, CZ - 1.8, CZ, y, edge=PAINT["grey"])
+            deck(m, UP, CX + 5.8, CZ - 1.8, CZ, y, edge=PAINT["grey"])
+            rails(m, (HEAD, y, CZ - 0.04), (UP, y, CZ - 0.04))
+            if f == FLOORS - 1:
+                rails(m, (UP, y, CZ - 0.04), (UP, y, CZ - 1.75))
+        for x in (-4, 0, 4):
+            m.box("lamp_warm", (1.2, 0.05, 0.16), (CX + x, y + 3.72, CZ + 1.0), bevel=0)
+        p.light((CX - 3.5, y + 3.3, CZ + 0.9), "#FFE0BC", 2.2, 6.5, far=60)
+        p.light((CX + 3.5, y + 3.3, CZ + 0.9), "#FFE0BC", 2.2, 6.5, far=60)
+        m.text("black", str(f + 1), 0.8, (CX + 1.8, y + 1.5, CZ + 1.785), ry(180), depth=0.008)
+        if f < FLOORS - 1:
+            flight(p, UP, LANE, 90, y)
+    m.box("timber", (11.8, 0.05, 3.8), (CX, -0.015, CZ), bevel=0)
+    m.box("white", (12, 0.3, 4), (CX, 16.05 - 0.2, CZ), bevel=0, color=np.asarray([0.2, 0.05, 0.04]))
+    m.collide((12, 0.2, 4), (CX, 15.9, CZ))
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.box("white", (0.3, 16.2, 0.3), (CX + sx * 6, 8.1, CZ + sz * 2), bevel=0, color=FRAME)
+    p.own_mesh("core", m)
+    p.volume("interior_core", "interior", (CX, 8, CZ), (12, 16, 4))
+    p.probe((CX, 8, CZ), (11.1, 16, 3.1), "#9A948A", 0.6)
+    p.put("sk_shelf_a", (CX + 4.4, 0, CZ + 1.75), 180).put("pr_locker", (CX + 2.6, 0, CZ + 1.5), 180).put("sk_jobboard", (CX - 0.8, 0.95, CZ + 1.77), 180)
+    p.point("term_jobs", "terminal", (CX - 0.8, 0, CZ + 0.8), 1.4, 180, "Repair calls")
+
+
+def arms(p):
+    """The boxes that stick out, each held up by a strut."""
+    lock(p, "lock", CX - 5.45, CZ - 4, 180, "mustard")
+    s = room(p, "radio", CX - 4, CZ + 8, 4, 12, "mustard", [("-z", *entry(0)), ("-x", -4.5, 4.5, 1.0, 2.5, "glass"), ("+z", -1.4, 1.4, 0.8, 2.6, "glass")], y=4,
+             lining="timber_pale")
+    door(p, "door_radio", CX - 4, CZ + 2, 180, 4, style="room", color=PAINT["mustard"])
+    m = Mesh()
+    for i in range(5):  # racks of radio sets down one side
+        z = CZ + 4 + 1.9 * i
+        x = CX - 2.42
+        m.box("steel_dark", (0.42, 2.1, 1.5), (x, 5.05, z), bevel=0.01)
+        for j in range(5):
+            m.box("black", (0.02, 0.32, 1.36), (x - 0.215, 4.3 + 0.39 * j, z), bevel=0)
+            for k in range(6):
+                if (i * 7 + j * 5 + k * 3) % 4:
+                    m.box(["lamp_green", "lamp_amber", "lamp_green", "lamp_red"][(i + j + k) % 4], (0.01, 0.025, 0.025), (x - 0.23, 4.35 + 0.39 * j, z - 0.5 + 0.12 * k), bevel=0)
+            m.cyl("steel_bright", 0.06, 0.03, (x - 0.225, 4.32 + 0.39 * j, z + 0.45), np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1]], float), seg=12)
+        m.collide((0.45, 2.1, 1.5), (x, 5.05, z))
+    m.box("timber_pale", (0.8, 0.05, 6), (CX - 5.4, 4.76, CZ + 8), bevel=0.01)
+    m.collide((0.8, 0.8, 6), (CX - 5.4, 4.4, CZ + 8))
+    for i in range(3):
+        m.box("steel_dark", (0.05, 0.5, 0.8), (CX - 5.62, 5.05, CZ + 6.2 + 1.8 * i), bevel=0.01)
+        m.box("screen_lit", (0.01, 0.42, 0.72), (CX - 5.59, 5.05, CZ + 6.2 + 1.8 * i), bevel=0, color=0.5)
+        m.box("steel_dark", (0.7, 0.72, 0.05), (CX - 5.4, 4.36, CZ + 5.2 + 2.8 * i), bevel=0)
+    p.own_mesh("radio_sets", m)
+    s.put("sk_stool", -0.5, 0).put("sk_stool", -0.5, 1.9)
+    s.use("term_relay", "terminal", -0.3, 0.6, 1.4, yaw=90, label="Relay desk")
+    q = room(p, "cabin", CX + 4, CZ + 8, 4, 12, "green", [("-z", *entry(0)), ("+x", -3, 4.5, 1.0, 2.4, "glass"), ("+z", -1.4, 1.4, 0.8, 2.6, "glass")], y=8, lining="timber_pale")
+    door(p, "door_cabin", CX + 4, CZ + 2, 180, 8, style="room", color=PAINT["green"])
+    q.put("sk_bunk", -1.75, 1.0, 90).put("sk_bunk", -1.75, 3.6, 90).put("sk_kitchenette", -1.75, -2.4, 90).put("sk_table", 1.2, 4.6).put("sk_stool", 1.2, 3.8).put("sk_tub", -1.2, 5.3)
+    q.use("bed_1", "bed", -0.5, 1.0, 1.3, label="Bunk").use("bed_2", "bed", -0.5, 3.6, 1.3, label="Bunk")
+    t = room(p, "store", CX - 10, CZ, 8, 4, "navy", [("+x", *entry(0.85)), ("-z", -3, 1, 1.0, 2.2, "glass")], y=8, floor="wall_panel_dark", lamp="cool")
+    door(p, "door_store", CX - 6, CZ + 0.85, 90, 8, style="room", color=PAINT["navy"], slide=1)
+    t.put("pr_workbench", -1.2, -1.4, 0).put("sk_shelf_b", -2.4, 1.75, 180).put("sk_shelf_c", -0.2, 1.75, 180)
+    t.use("term_repair", "terminal", -1.2, -0.3, 1.3, label="Workbench").use("term_shop", "terminal", -1.3, 0.8, 1.3, label="Spares")
+    lock(p, "lock_top", CX + 8, CZ, 90, "mustard", y=12)
+    # closed boxes on the pad side, and one on the way up
+    boxes(p, [("rooms_a", "cream", CX + 3.95, 4, CZ - 8, 90), ("mixed_b", "brick", CX - 4, 8, CZ - 8, -90), ("slim", "grey", CX - 12, 12, CZ, 0)])
+    m = Mesh()
+    for x, y, d in ((CX - 4, 4, 1), (CX + 4, 8, 1), (CX + 3.95, 4, -1), (CX - 4, 8, -1)):  # struts back to the core
+        for sx in (-1.8, 1.8):
+            m.beam("white", (x + sx, y - 0.25, CZ + d * 11.5), (x + sx, y - 3.9, CZ + d * 2.1), 0.22, color=FRAME)
+            m.beam("white", (x + sx, y - 0.3, CZ + d * 2), (x + sx, y - 0.3, CZ + d * 14), 0.24, color=FRAME)
+    for sz in (-1.8, 1.8):
+        m.beam("white", (CX - 13.5, 7.75, CZ + sz), (CX - 6.1, 3.5, CZ + sz), 0.22, color=FRAME)
+        m.beam("white", (CX - 17.5, 11.7, CZ + sz), (CX - 14, 8, CZ + sz), 0.18, color=FRAME)
+    p.own_mesh("struts", m)
+
+
+def roof(p):
+    """Balcony outside the top lock, the open stair, and the deck with the dishes."""
+    m = Mesh()
+    a, b = CX + 10, CX + 13
+    deck(m, a, b, CZ - 5, CZ + 2, 12, edge=FRAME)
+    rails(m, (a + 0.05, 12, CZ + 1.95), (b - 0.05, 12, CZ + 1.95), (b - 0.05, 12, CZ - 4.95), (CX + 11.5, 12, CZ - 4.95))
+    rails(m, (a + 0.05, 12, CZ - 2.05), (a + 0.05, 12, CZ - 3.0))
+    deck(m, CX + 4.6, a, CZ - 5, CZ - 2.95, 12, edge=FRAME)
+    rails(m, (CX + 4.85, 12, CZ - 3.0), (a, 12, CZ - 3.0))
+    rails(m, (CX + 4.85, 12, CZ - 4.95), (CX + 11.5, 12, CZ - 4.95))
+    # the last flight climbs along the outside wall to the roof
+    deck(m, CX - 6, CX + 6, CZ - 2, CZ + 2, 16.1, t=0.1, edge=FRAME)
+    top = CX + 4.6 + 0.2 - 5.25
+    deck(m, top - 2.2, top + 0.02, CZ - 4.8, CZ - 2, 16.1, edge=FRAME)
+    m.beam("white", (top - 1.1, 15.7, CZ - 4.6), (top - 1.1, 12.6, CZ - 2.1), 0.18, color=FRAME)
+    for x in (a + 0.2, b - 0.2):
+        m.beam("white", (x, 11.7, CZ - 4.8), (x - 4, 7.8, CZ - 1.9), 0.2, color=FRAME)
+    y = 16.1
+    rails(m, (top - 2.15, y, CZ - 2.0), (top - 2.15, y, CZ - 4.75), (top, y, CZ - 4.75))
+    rails(m, (top - 2.15, y, CZ - 1.95), (CX - 5.95, y, CZ - 1.95), (CX - 5.95, y, CZ + 1.95), (CX + 5.95, y, CZ + 1.95), (CX + 5.95, y, CZ - 1.95), (top + 0.05, y, CZ - 1.95))
+    rails(m, (top, y, CZ - 3.1), (top, y, CZ - 1.95))
+    # mast
+    mx = CX + 4.6
+    for k in range(3):
+        q = ry(120 * k)
+        m.beam("white", q @ np.array([0, y, 0.7]) + [mx, 0, CZ + 0.6], q @ np.array([0, y + 20, 0.25]) + [mx, 0, CZ + 0.6], 0.09, color="#B8923A")
+        for i in range(10):
+            r0, r1 = 0.7 - 0.045 * i, 0.7 - 0.045 * (i + 1)
+            m.rod("yellow", q @ np.array([0, y + 2 * i, r0]) + [mx, 0, CZ + 0.6], ry(120 * (k + 1)) @ np.array([0, y + 2 * i + 2, r1]) + [mx, 0, CZ + 0.6], 0.025, seg=5)
+    for i, h in enumerate((8, 12, 15)):
+        a_ = ry(70 * i + 20)
+        m.cyl("white_panel", 0.6, 0.35, a_ @ np.array([0, y + h, 0.75]) + [mx, 0, CZ + 0.6], a_ @ np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float), seg=20, bevel=0.04)
+    for s in (-1, 1):
+        for h in (17, 18.2):
+            m.rod("steel_bright", (mx - s * 1.8, y + h, CZ + 0.6), (mx + s * 0.1, y + h, CZ + 0.6), 0.02)
+    m.sphere("lamp_red", 0.2, (mx, y + 20.4, CZ + 0.6), seg=8, rings=5)
+    m.collide((1.3, 3, 1.3), (mx, y + 1.5, CZ + 0.6))
+    p.own_mesh("roof", m)
+    p.put("sk_dish_4", (CX - 3.6, y, CZ + 0.4), 25)
+    flight(p, CX + 4.8, CZ - 3.95, 90, 12.1)
+    p.put("pr_terminal", (CX - 0.4, y, CZ + 1.5), 180)
+    p.point("term_dish", "terminal", (CX - 0.4, y, CZ + 0.6), 1.4, 180, "Dish control")
+    p.light((CX, y + 2.6, CZ), "#FFE7C8", 2, 9, far=120)
+
+
+def build():
+    p = Place("stack_needle", [KIT, STATION])
+    footing(p, SILL, -20, 20, -49, 29, seed=31)
+    s = pad(p, 0, -24.5, "RELAY", fuel=(-1, 0.2))
+    s.spawn("arrive_n", CX - 4.6, 24.5, 180)
+    core(p)
+    arms(p)
+    roof(p)
+    m = Mesh()
+    # name down the end wall, where nothing covers it
+    for i, ch in enumerate("NEEDLE"):
+        m.text("lamp_warm", ch, 1.15, (CX + 6.02, 9.6 - 1.55 * i, CZ), ry(90), depth=0.03)
+    p.own_mesh("name", m, solid=False)
+    p.put("sk_air_unit", (12, 0, 14), 20)
+    for i in range(4):
+        p.put("pr_crate_" + ["teal", "white"][i % 2], (11 + 1.4 * (i % 3), 1.25 * (i // 3), 20), 5 * i)
+    p.view("hero", (-34, 20, -26), (0, 9, 8), 58)
+    p.view("foot", (12, 1.7, -4), (-1, 11, 12), 80)
+    p.view("stairs", (-5.4, 5.7, 13.2), (4, 7.4, 11.2), 88)
+    p.view("radio", (-4.4, 5.7, 14.7), (-3.8, 5.0, 24), 80)
+    p.view("roof", (3, 17.8, 13.2), (-6, 17.2, 10), 85)
+    return finish(p)

@@ -3,7 +3,6 @@ import json
 import re
 import tempfile
 import unittest
-from unittest import mock
 
 import numpy as np
 
@@ -11,22 +10,10 @@ from . import check
 from .kit.place import OUT
 
 NAME = "stackhouse"
-_columns = check.columns
-
-
-def thick(boxes):
-    """The check samples every 0.25 m, so a rail or thin wall can slip between two rays. Give each at least one."""
-    out = []
-    for at, half, r in boxes:
-        half = np.array(half, float)
-        half[(np.abs(r[1]) < 0.5) & (half < 0.13)] = 0.13
-        out.append((at, half, r))
-    return _columns(out)
 
 
 def walk(out=OUT):
-    with mock.patch.object(check, "columns", thick):
-        return check.walk(NAME, out, verbose=False)
+    return check.walk(NAME, out, verbose=False)
 
 
 class Stackhouse(unittest.TestCase):
