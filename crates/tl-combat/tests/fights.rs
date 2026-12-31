@@ -62,7 +62,7 @@ impl Sim {
         self.combat.before_flight(TERN, &mut self.ship);
         step_ship(&mut self.ship, &self.levers, &self.spec, &self.world, &AllDoors::default(), self.tick);
         self.combat.after_flight(TERN, &mut self.ship);
-        let now = [ShipNow { id: TERN, model: "tern", name: "Ann's Tern", state: &self.ship, docked: self.docked, open: Some(&|_, _| true) }];
+        let now = [ShipNow { id: TERN, model: "tern", name: "Ann's Tern", state: &self.ship, docked: self.docked, dark: 0.0, open: Some(&|_, _| true) }];
         let people: Vec<_> = self.people.iter().map(|(who, at, seat)| Aboard { who: *who, ship: TERN, at: *at, seat: *seat, able: true }).collect();
         let next = &mut self.next;
         self.combat.step(&self.world, &AllDoors::default(), self.tick, &now, &people, &mut || { *next += 1; EntityId(*next) });

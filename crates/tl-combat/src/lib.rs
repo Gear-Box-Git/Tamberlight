@@ -51,6 +51,8 @@ pub struct ShipNow<'a> {
     pub state: &'a ShipState,
     /// Standing at a port, where it can be mended.
     pub docked: bool,
+    /// Seconds of dark left after a Wick crossing: no guns, no shields.
+    pub dark: f64,
     /// Which pairs of rooms have an open door between them. `None` if the server does not know.
     pub open: Option<IsOpen<'a>>,
 }
@@ -282,6 +284,7 @@ impl Combat {
             if h.name != s.name {
                 h.name = s.name.into(); // the owner has joined
             }
+            h.track.dark = s.dark;
             h.track.push(tick, s.state, space::held(world, &s.state.pose, tick));
             if let Some(open) = s.open {
                 crew::set_doors(h, open);
@@ -311,7 +314,7 @@ impl Combat {
                 throttle: h.track.throttle,
                 air: (air / BREATHABLE).min(1.0),
                 skin_temp: h.track.skin_temp,
-                dark: 0.0,
+                dark: h.track.dark,
             };
             tl_systems::step(&mut h.sys, &h.spec, &out, TICK_DT, &mut events);
             if let Some(npc) = &mut h.npc {

@@ -312,9 +312,8 @@ impl Combat {
         if let Some(npc) = &mut h.npc {
             npc.crew.hurt(&events);
             npc.provoked_by(by);
-        } else {
-            self.happened.push(Happened::Struck { by, victim: id, shield: done.shield, hull: done.plate + done.hull });
         }
+        self.happened.push(Happened::Struck { by, victim: id, shield: done.shield, hull: done.plate + done.hull });
         crate::tell_events(id, h, events, &mut self.out, &mut self.happened);
     }
 
