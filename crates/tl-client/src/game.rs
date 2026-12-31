@@ -290,6 +290,7 @@ impl Game {
         let mut v = json!({
             "connected": true,
             "solo": self.solo,
+            "open_port": self.link.as_ref().and_then(|l| l.open_port()).unwrap_or(0),
             "context": if seat.is_some() { "pilot" } else { "foot" },
             "id": me.id.0,
             "pose": wire::to_script(&me.pose),
@@ -327,7 +328,7 @@ impl Game {
         self.leave();
         self.solo = solo;
         let (program, data) = folders();
-        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo }));
+        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, open: !solo }));
     }
 
     fn join<L: Link + 'static>(&mut self, link: Result<L, String>) {
