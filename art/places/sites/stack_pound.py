@@ -97,6 +97,10 @@ def walls(p):
         g.cyl("steel_clean", 0.03, 0.012, (2.62, 1.6, s * 0.1), rx(90 * s), seg=20)
     g.collide((5.9, 3.5, 0.2), (0, 1.75, 0))
     p.moving("door_gate", "door", fold(g), (1, 0.02, 3.1), (-5.6, 0, 0), 4.0, radius=4.0, use_at=(1, 0, 3.1))
+    for x, y, z in ((1, 3.33, 2.44), (-4.5, 3.33, 2.44), (-2, 3.78, 4.8)):  # the gate by night
+        p.put("sk_tube_lamp", (x, y, z), solid=False)
+    p.light((-1.5, 3.1, 1.5), "#FFD3A0", 3.2, 9, far=80)
+    p.light((-1.5, 3.3, 5.0), "#FFD3A0", 2.6, 8, far=60)
     flight(p, -15.2, 31.2, 0)
     flight(p, -15.2, 22.75, 0, 4)
 

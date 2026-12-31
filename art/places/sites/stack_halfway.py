@@ -62,6 +62,7 @@ def court(p):
     m = Mesh()
     for z in (6, 10.5, 18):  # strings of bulbs, each between two poles of its own
         p.put("sk_bulbs_8", (0, 5.2, z), 8)
+        p.light((0, 4.3, z), "#FFD3A0", 3.2, 10, far=70)  # under the bulbs, so people see where they walk
         for s in (-1, 1):
             a = np.array([0, 0, z]) + ry(8) @ np.array([s * 4.06, 0, 0])
             m.rod("steel_dark", a, a + [0, 5.4, 0], 0.045, seg=18, caps=True)
