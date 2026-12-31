@@ -274,9 +274,12 @@ impl Worker {
             endpoints.insert(0, e);
         }
         let Ok(connecting) = endpoints[0].connect_with(self.config.clone(), addr, SERVER_NAME) else { return (false, None) };
-        let link = match connecting.await {
-            Ok(link) => link,
-            Err(e) => return (false, why(&e)),
+        // A handshake waits longer and longer between its own retries, so after an outage a fresh
+        // one gets through sooner.
+        let link = match timeout(Duration::from_secs(3), connecting).await {
+            Ok(Ok(link)) => link,
+            Ok(Err(e)) => return (false, why(&e)),
+            Err(_) => return (false, None),
         };
         let was_in = self.play(&link).await.is_some();
         // The stream can fail a moment before the reason arrives.

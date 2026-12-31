@@ -143,14 +143,15 @@ fn every_request_is_answered_once_whatever_the_link_does() {
     let link = BadLink::start(addr, rough).unwrap();
     let mut client = Client::connect(options(link.addr())).unwrap();
 
-    let start = Instant::now();
+    // The cuts start once the player is in: giving up on a first visit is a different promise.
+    let mut start = Instant::now();
     let mut seen = std::collections::HashMap::new();
     let mut this_run = std::collections::HashSet::new();
-    let (mut asked, mut answers, mut lost, mut restarted) = (0u32, vec![], 0, false);
+    let (mut asked, mut answers, mut lost, mut joined, mut restarted) = (0u32, vec![], 0, 0, false);
     while answers.len() < 200 {
         assert!(start.elapsed() < Duration::from_secs(60), "{} answers, {lost} drops", answers.len());
         let ms = start.elapsed().as_millis();
-        link.set(Quality { cut: (1000..8000).contains(&(ms % 8500)) && ms < 17_000, ..rough });
+        link.set(Quality { cut: joined > 0 && (1000..8000).contains(&(ms % 8500)) && ms < 17_000, ..rough });
         if asked < 200 && client.request(Action::AcceptJob { offer: asked as u64 }).is_some() {
             asked += 1;
         }
@@ -178,8 +179,14 @@ fn every_request_is_answered_once_whatever_the_link_does() {
                     assert_eq!(result, Ok(()));
                     answers.push(seq);
                 }
+                ClientEvent::Connected { .. } => {
+                    if joined == 0 {
+                        start = Instant::now();
+                    }
+                    joined += 1;
+                }
                 ClientEvent::Lost => lost += 1,
-                ClientEvent::Ended(r) => panic!("{r:?}"),
+                ClientEvent::Ended(r) => panic!("{r:?} at {ms} ms after {joined} joins, {lost} drops, {} answers", answers.len()),
                 _ => {}
             }
         }
