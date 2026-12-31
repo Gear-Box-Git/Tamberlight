@@ -13,6 +13,7 @@ use tl_residents::{
     Library, Stages,
 };
 use tl_sim::{place::Block, scene, Built};
+use tl_world::Environment as _;
 use tl_world::World;
 
 static ALL: LazyLock<(World, Library, Stages)> = LazyLock::new(|| {
@@ -189,6 +190,12 @@ fn everyone_stands_on_a_floor_and_everything_can_be_walked_to() {
                 Some(f) if (f.y - at.y).abs() < 0.12 => {}
                 other => wrong.push(format!("{what} at {at}: the floor is at {:?}", other.map(|f| f.y))),
             }
+        }
+        // Nobody floats off at what they came for.
+        let chest = at + DVec3::Y * 0.9;
+        let own = world.sample(&built.out(chest, DQuat::IDENTITY), Tick(0)).gravity.length();
+        if own < 0.3 && !built.place.volumes("gravity").any(|v| v.holds(chest)) {
+            wrong.push(format!("{what} at {at}: there is no weight here"));
         }
         // Within reach of where the feet can be, allowing for something hung at eye height.
         let near = cells.iter().map(|c| DVec3::new(f64::from(c.0) * STEP, f64::from(c.1) * 0.5, f64::from(c.2) * STEP)).map(|p| (p.distance(at), p));

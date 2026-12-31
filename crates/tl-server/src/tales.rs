@@ -34,6 +34,12 @@ const TOGETHER: f64 = 60.0;
 const FETCH: f64 = 60.0;
 /// Seconds before crates that were lost are put out again.
 const AGAIN: u64 = 30;
+/// A crate this far from its owner and from where it belongs is lost once they are back for another, metres.
+const LOST: f64 = 1000.0;
+/// How high somebody's eyes are, metres.
+const EYES: f64 = 1.6;
+/// The test mode puts a ship this far short of a gate, metres.
+const SHORT: f64 = 60.0;
 /// Things found that are kept for each story.
 const MOST_NOTES: usize = 24;
 
@@ -49,6 +55,15 @@ pub struct Visitor {
     pub works: Option<(ToolHead, Pose)>,
     /// Everyone in their party.
     pub crew: Vec<AccountId>,
+}
+
+/// Where a story goes on.
+pub enum Next {
+    /// On foot, near enough to `at`. A person is met from the front.
+    Walk { at: Pose, within: f64, person: bool },
+    /// At the controls there, looking that way.
+    Fly(Pose, DVec3),
+    Board,
 }
 
 /// One player's stories, as saved.
@@ -92,6 +107,15 @@ fn into(world: &World, tick: Tick, pose: &Pose, frame: FrameId) -> Option<Pose> 
 fn away(world: &World, tick: Tick, from: &Pose, spot: &Spot) -> f64 {
     let Some(at) = spot.pose(world, from, tick) else { return f64::INFINITY };
     into(world, tick, from, at.frame).map_or(f64::INFINITY, |p| p.pos.distance(at.pos))
+}
+
+/// Metres from the nearest part of a standing person to a spot, so that a board at eye height is no
+/// further than a box on the floor.
+fn reach(world: &World, tick: Tick, feet: &Pose, spot: &Spot) -> f64 {
+    let Some(at) = spot.pose(world, feet, tick) else { return f64::INFINITY };
+    let Some(feet) = into(world, tick, feet, at.frame) else { return f64::INFINITY };
+    let to = at.pos - feet.pos;
+    (to - feet.up() * to.dot(feet.up()).clamp(0.0, EYES)).length()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -188,7 +212,7 @@ impl Tales {
             StoryAsk::Follow { story } => self.follow(jobs, world, tick, ctx.now, v, &story),
             StoryAsk::Look => {
                 let task = self.task(v.who).filter(|t| t.act == Act::Look).ok_or(refused(Refusal::Invalid))?;
-                if v.aboard.is_some() || away(world, tick, &v.feet, &task.spot) > task.radius {
+                if v.aboard.is_some() || reach(world, tick, &v.feet, &task.spot) > task.radius {
                     return Err(refused(Refusal::TooFar));
                 }
                 self.done_by_all(jobs, world, ctx.now, tick, v, all)
@@ -256,6 +280,7 @@ impl Tales {
         tale.following = Some(id.into());
         tale.clock = None;
         self.put(jobs, now, v.who, tale, Vec::new())?;
+        self.start_over(v.who);
         self.tell(v.who);
         // Whoever offered it goes straight on.
         if self.beside(world, tick, v, &first) && self.now(v.who).is_some_and(|(s, r, _)| r.beat == s.start) {
@@ -276,8 +301,44 @@ impl Tales {
         tale.following = Some(story.into());
         tale.clock = None;
         self.put(jobs, now, who, tale, Vec::new())?;
+        self.start_over(who);
         self.tell(who);
         Ok(spot)
+    }
+
+    /// Time spent and crates put out belong to the story followed until now.
+    fn start_over(&mut self, who: AccountId) {
+        self.spent.remove(&who);
+        self.fetched.remove(&who);
+    }
+
+    /// Where the next thing in the story in hand is, for the test mode. `full` if they carry a crate.
+    pub fn next(&self, work: &Work, world: &World, tick: Tick, who: AccountId, from: &Pose, full: bool) -> Option<Next> {
+        let (story, run, stage) = self.now(who)?;
+        let Some(task) = stage.tasks.get(run.step as usize).filter(|_| !run.asking) else {
+            let whom = &run.beat(story)?.goal.1;
+            let there = self.cast(who).into_iter().find(|(w, _)| w == whom).map(|(_, spot)| spot);
+            return Some(Next::Walk { at: there.unwrap_or(&stage.spot).pose(world, from, tick)?, within: TALK, person: there.is_some() });
+        };
+        match &task.act {
+            Act::Aboard => Some(Next::Board),
+            Act::Fly => {
+                let gate = |i: usize| stage.tasks.get(i).filter(|t| t.act == Act::Fly)?.spot.pose(world, from, tick);
+                let (i, at) = (run.step as usize, gate(run.step as usize)?);
+                // Just short of it, coming from the gate before, or ready to go on to the next.
+                let way = i.checked_sub(1).and_then(gate).map(|p| at.pos - p.pos).or_else(|| Some(gate(i + 1)?.pos - at.pos)).unwrap_or(at.forward()).normalize_or(at.forward());
+                let short = if task.seconds > 0.0 { 0.0 } else { task.radius + SHORT };
+                Some(Next::Fly(Pose { pos: at.pos - way * short, ..at }, way))
+            }
+            Act::Bring { from: store, .. } if !full => {
+                let store = store.pose(world, from, tick)?;
+                // Beside a crate that waits there, once they are out.
+                let out = work.crates().filter(|(id, c)| self.known.get(&who).is_some_and(|k| k.contains(id)) && c.held.is_none() && c.pose.frame == store.frame);
+                let near = out.map(|(_, c)| c.pose).filter(|p| p.pos.distance(store.pos) < LOST).min_by(|a, b| a.pos.distance(store.pos).total_cmp(&b.pos.distance(store.pos)));
+                Some(Next::Walk { at: near.unwrap_or(store), within: 3.0, person: false })
+            }
+            _ => Some(Next::Walk { at: task.spot.pose(world, from, tick)?, within: task.radius, person: false }),
+        }
     }
 
     // What happens in the world
@@ -433,9 +494,18 @@ impl Tales {
             }
             return Ok(());
         }
+        let fetching = away(world, tick, &v.feet, from) <= FETCH;
+        let goal = to.pose(world, &v.feet, tick);
+        // Left on another moon or in a ship that is somewhere else, it would never be put out again.
+        let lost = |pose: &Pose| around.apart(pose, &v.feet) > LOST && goal.is_none_or(|g| around.apart(pose, &g) > LOST);
+        if let Some((_, item, ..)) = mine.iter().find(|(_, _, _, held, pose)| fetching && !held && lost(pose)) {
+            jobs.destroy(ctx(Vec::new()), *item)?;
+            self.fetched.remove(&v.who);
+            return Ok(());
+        }
         let missing = crates.saturating_sub(brought + mine.len() as u32);
         let lately = self.fetched.get(&v.who).is_some_and(|t| now < t + AGAIN) && !mine.is_empty();
-        if missing == 0 || lately || away(world, tick, &v.feet, from) > FETCH {
+        if missing == 0 || lately || !fetching {
             return Ok(());
         }
         let Some(spot) = from.pose(world, &v.feet, tick) else { return Ok(()) };

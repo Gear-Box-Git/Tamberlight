@@ -61,7 +61,10 @@ func _run() -> void:
 	for name: String in OS.get_cmdline_user_args():
 		_started = Time.get_ticks_msec()
 		print("== ", name)
-		await call("play_" + name)
+		if "/" in name:
+			await _story(name.get_slice("/", 0), name.get_slice("/", 1))
+		else:
+			await call("play_" + name)
 	game.leave()
 	await wait(0.5)
 	ui = null
@@ -102,6 +105,207 @@ func play_putting() -> void:
 		await wait(1.5)
 		var went: Vector3 = at(hangar, box) - me_at
 		say(Vector3(went.x, 0, went.z).normalized().dot(way) > 0.99, "looked %s, and it went %s" % [looks, went])
+
+
+## Each story from its first talk to an ending. The test menu goes to each step; everything there is done
+## with the keys. `XDG_DATA_HOME=... loops.gd -- second_place marrow`, `stories` for all six, or
+## `marrow/menu` to begin at a chapter.
+func play_stories() -> void:
+	for id: String in ["second_place", "marrow", "lights_on", "slow_lorry", "cold_hands", "dace_orrin"]:
+		print("== ", id)
+		await _story(id)
+
+
+func play_second_place() -> void:
+	await _story("second_place")
+
+
+func play_marrow() -> void:
+	await _story("marrow")
+
+
+func play_lights_on() -> void:
+	await _story("lights_on")
+
+
+func play_slow_lorry() -> void:
+	await _story("slow_lorry")
+
+
+func play_cold_hands() -> void:
+	await _story("cold_hands")
+
+
+func play_dace_orrin() -> void:
+	await _story("dace_orrin")
+
+
+func _story(id: String, chapter := "") -> void:
+	game.request(TryList.ask(["story", id, chapter]))
+	await wait(2.0)
+	var chapters: Array[String] = []
+	var tries := 0
+	var was := ""
+	var end_by := Time.get_ticks_msec() + 500_000
+	while tries < 4 and Time.get_ticks_msec() < end_by and _told(id).get("state") != "ended":
+		var tale: Dictionary = ui.state.tale()
+		if tale.is_empty():
+			say(false, "%s is not followed any more" % id)
+			return
+		if tale["chapter"] != (chapters.back() if not chapters.is_empty() else ""):
+			chapters.append(tale["chapter"])
+			note("-- %s" % tale["chapter"])
+		var now := _where()
+		tries = tries + 1 if now == was else 0
+		was = now
+		if ui.screen != null:
+			await _talk_through()
+		elif tale["ask"] != null:
+			await _step_to()
+			# Whoever asked may be out of reach by now, or on the radio.
+			await press("answer")
+			await until(func() -> bool: return ui.screen != null, 3)
+			await _talk_through()
+		else:
+			await _step()
+		await wait(0.6)
+	var end: Dictionary = _told(id)
+	say(end.get("state") == "ended", "%s, %d chapters: %s" % [id, chapters.size(), end["ending"]["title"] if end.get("ending") != null else "stuck at " + was])
+	for i in 8:
+		if ui.screen == null:
+			break
+		await _talk_through()
+
+
+func _told(id: String) -> Dictionary:
+	return ui.state.story["stories"].filter(func(s: Dictionary) -> bool: return s["id"] == id)[0]
+
+
+## Changes with every step forward, but not with the clock of a race.
+func _where() -> String:
+	var steps: Array = ui.state.objective.get("steps", [])
+	var now: String = steps[-1]["text"] if not steps.is_empty() else ""
+	if now.ends_with(" s left"):
+		now = now.left(now.rfind(","))
+	var tale: Dictionary = ui.state.tale()
+	return "%s, step %d: %s%s" % [tale.get("chapter"), steps.size(), now, " (asked)" if tale.get("ask") != null else ""]
+
+
+func _step_to() -> void:
+	refused.clear()
+	game.request(TryList.ask(["foot", "story"]))
+	await wait(1.6)
+	if not refused.is_empty():
+		say(false, "not taken to: %s" % _where())
+
+
+func _step() -> void:
+	var before := _where()
+	await _step_to()
+	if _where() != before:
+		return # being there was all it took
+	var marks: Array = game.local_state().get("marks", []).filter(func(m: Dictionary) -> bool: return m.get("next", false))
+	var act: String = marks[0]["act"] if not marks.is_empty() else ""
+	var was := _where()
+	var done := func() -> bool: return _where() != was
+	match act:
+		"Tool":
+			await tool(marks[0]["tool"])
+			key("tool_use", true)
+			var end := Time.get_ticks_msec() + 20_000
+			while not done.call() and Time.get_ticks_msec() < end:
+				# The mark moves as the world is drawn round the player.
+				var here: Array = game.local_state().get("marks", [])
+				if not here.is_empty():
+					look_at(here[0]["position"])
+				await wait(0.05)
+			key("tool_use", false)
+		"Look":
+			for i in 20:
+				look_at(game.local_state()["marks"][0]["position"])
+				await wait(0.05)
+			var offered: String = boot.hands.use.get("text", "")
+			if boot.hands.use.get("action", {}).get("value") is String:
+				await press("use")
+			else:
+				note("looking at it offers: \"%s\"" % offered)
+			await until(done, 3)
+		"Bring":
+			if ui.state.prompts.any(func(p: Dictionary) -> bool: return p["action"] == "put_down"):
+				await press("put_down")
+				await wait(1.2)
+			else:
+				await _lift()
+		"Fly":
+			var fly: Dictionary = marks[0]
+			var far: float = boot.camera.global_position.distance_to(fly["position"])
+			note("%s, %.0f m ahead" % [was, far])
+			hold.fields = {"translate": Vector3(0, 0, -1) if far > fly["radius"] else Vector3.ZERO}
+			await until(done, 25)
+			hold.fields = {}
+		_:
+			var on: Array = boot.story.people()
+			if ui.state.context == "foot" and not on.is_empty() and await _talk_to(on):
+				return
+			await until(done, 12)
+	if act in ["Tool", "Look", "Fly"] and not done.call():
+		say(false, "%s does nothing: %s" % [act, was])
+
+
+func _lift() -> void:
+	await wait(1.0)
+	for turn in 48:
+		if boot.hands.use.get("text", "").begins_with("Pick up"):
+			await press("use")
+			await wait(0.8)
+			return
+		ui.controls.yaw += TAU / 16
+		ui.controls.pitch = [-0.7, -0.4, -1.0][turn / 16]
+		await wait(0.08)
+	say(false, "no crate to pick up. %s" % [words()])
+
+
+func _talk_to(people: Array) -> bool:
+	people.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return boot.camera.global_position.distance_to(a["at"]) < boot.camera.global_position.distance_to(b["at"]))
+	for i in 25:
+		look_at(people[0]["at"] + boot.camera.global_basis.y * 1.5)
+		await wait(0.05)
+		if boot.hands.use.get("text", "").begins_with("Talk to "):
+			break
+	if not boot.hands.use.get("text", "").begins_with("Talk to "):
+		return false
+	note(boot.hands.use["text"])
+	await press("use")
+	await until(func() -> bool: return ui.screen != null, 4)
+	await _talk_through()
+	return true
+
+
+## Listens to everything and gives the first answer.
+func _talk_through() -> void:
+	for i in 60:
+		if ui.screen == null or ui.screen_name != "talk":
+			return
+		var talk: Node = ui.screen
+		if talk.waiting:
+			await wait(0.1)
+			continue
+		var all: Array = talk.choices()
+		if all.is_empty():
+			await wait(0.1)
+			continue
+		if talk._last() and talk.asked() != null and talk.offer == null:
+			note("answers: %s" % all[0].text)
+		await _digit()
+
+
+func _digit() -> void:
+	for down: bool in [true, false]:
+		var e := InputEventKey.new()
+		e.physical_keycode = KEY_1
+		e.pressed = down
+		Input.parse_input_event(e)
+		await wait(0.08)
 
 
 ## The same without the ten minutes in the air: the test menu takes the loaded ship to Vantry.
