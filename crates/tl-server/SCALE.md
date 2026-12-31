@@ -71,4 +71,4 @@ Still missing:
 - There is no button for a group's leader. `Cluster::reunite` is ready for it, but the client has not been tried with being moved while it is connected.
 - One program can only fill one machine. Copies on several machines would need the client to be sent from one address to another.
 
-A module that saves its own records about a player, such as crafting, bases or the price books of `--preview trade`, must also add them to `Game::pack`. Until then `Game::may_leave` refuses to move anyone while trade is on.
+A feature that saves its own records about a player must add them to `Game::pack`, and then its name to the list in `Game::may_leave`. Until then nobody is moved while it is on. Only `combat` and `outposts` are on that list so far.

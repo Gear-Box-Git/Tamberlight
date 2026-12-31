@@ -14,7 +14,7 @@ use tl_core::{msg::Refusal, AccountId, SNAPSHOT_HZ, TICK_HZ};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_market::MarketSpec;
-use tl_match::Limits;
+use tl_match::{Limits, ShardId};
 use tl_net::{Identity, RefuseReason, Server, ServerEvent, ServerOptions};
 use tl_store::SqliteStore;
 
@@ -37,7 +37,7 @@ pub struct HostOptions {
 
 /// A game that is online.
 pub struct Host {
-    pub games: Cluster<SqliteStore>,
+    games: Cluster<SqliteStore>,
     net: Server,
     online: HashSet<AccountId>,
 }
@@ -106,6 +106,11 @@ impl Host {
         let net = Server::start(net).map_err(|e| format!("{}: {e}", options.bind))?;
         net.finished(games.tick());
         Ok(Self { games, net, online: HashSet::new() })
+    }
+
+    /// The only copy of the system, or the first of them.
+    pub fn game(&mut self) -> &mut Game<SqliteStore> {
+        self.games.game_mut(ShardId(0)).expect("there is always one")
     }
 
     pub fn net(&self) -> &Server {

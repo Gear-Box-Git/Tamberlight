@@ -86,6 +86,7 @@ fn two_crews_beat_raiders_together_on_a_bad_connection() {
         folder: folder.clone(),
         data: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"),
         players: 8,
+        shards: 1,
         start: Start::Seat,
         previews: [Preview::Combat].into(),
         solo: false,
@@ -119,25 +120,25 @@ fn two_crews_beat_raiders_together_on_a_bad_connection() {
             worst = worst.max(t.elapsed());
             ticks += 1;
         }
-        if !placed && accounts.iter().all(|a| host.game.has(*a)) {
+        if !placed && accounts.iter().all(|a| host.game().has(*a)) {
             placed = true;
             let field = Pose { frame: FrameId::Body(tl_world::body::CORRIN), pos: FIELD, rot: DQuat::IDENTITY };
             for crew in 0..2 {
                 let (pilot, gunner) = (accounts[crew * 2], accounts[crew * 2 + 1]);
-                let item = host.game.jobs().player(pilot).unwrap().first_ship;
-                let ship = host.game.ship(item).unwrap().0;
-                let s = host.game.ship_mut(item).unwrap();
+                let item = host.game().jobs().player(pilot).unwrap().first_ship;
+                let ship = host.game().ship(item).unwrap().0;
+                let s = host.game().ship_mut(item).unwrap();
                 (s.pose, s.vel) = (Pose { pos: FIELD + DVec3::X * 150.0 * crew as f64, ..field }, Velocity::default());
                 // The gunner leaves the ship they own and boards the other.
-                host.game.request(gunner, tl_core::TxId(rand::random()), Action::LeaveSeat).unwrap();
-                host.game.move_person(gunner, Pose { frame: FrameId::Interior(ship), pos: DVec3::new(0.0, 1.15, -16.5), rot: DQuat::IDENTITY });
+                host.game().request(gunner, tl_core::TxId(rand::random()), Action::LeaveSeat).unwrap();
+                host.game().move_person(gunner, Pose { frame: FrameId::Interior(ship), pos: DVec3::new(0.0, 1.15, -16.5), rot: DQuat::IDENTITY });
                 let sit = |point: &str| Action::Interact { target: ship, point: point.into() };
-                host.game.request(gunner, tl_core::TxId(rand::random()), sit("seat_copilot")).unwrap();
-                assert!(host.game.request(gunner, tl_core::TxId(rand::random()), sit(PILOT)).is_err(), "taken");
+                host.game().request(gunner, tl_core::TxId(rand::random()), sit("seat_copilot")).unwrap();
+                assert!(host.game().request(gunner, tl_core::TxId(rand::random()), sit(PILOT)).is_err(), "taken");
             }
             for (i, kind) in ["scrap", "wren"].into_iter().enumerate() {
                 let at = Pose { pos: FIELD + DVec3::new(300.0 * i as f64, 80.0, -900.0), ..field };
-                host.game.combat_mut().unwrap().raider(&world, kind, &at, Velocity::default(), &mut || { next += 1; EntityId(next) }).unwrap();
+                host.game().combat_mut().unwrap().raider(&world, kind, &at, Velocity::default(), &mut || { next += 1; EntityId(next) }).unwrap();
             }
         }
         let won = players.iter().all(|p| p.paid && p.fired > 3);
