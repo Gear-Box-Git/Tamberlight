@@ -3,7 +3,7 @@ extends Node3D
 ##   godot --path . res://ships/preview.tscn -- ship=tern
 ##   ... -- ship=tern pose=gear:1,door_entry:1 "cam=20,5,-25>0,0,0@40" shot=/tmp/x.png
 ## cam: "x,y,z>x,y,z@fov" in ship axes, or seat:<name or role>, or room:<name>.
-## Also throttle=1 lift=1 temp=1200 lights=nav,landing dark=1 space=1 aboard=0/1 screens=1 quality=0..3 crates=12 sight=1 "aim=0.3,0.2,-1".
+## Also throttle=1 lift=1 temp=1200 lights=nav,landing dark=1 space=1 aboard=0/1 screens=1 quality=0..3 dimmed=0.5 wick=1 crates=12 sight=1 "aim=0.3,0.2,-1".
 ## With shot= it saves the picture and quits. Without, drag to turn and roll the wheel to come closer.
 
 var _camera := Camera3D.new()
@@ -29,7 +29,8 @@ func _ready() -> void:
 		if not ship.has_group(p.get_slice(":", 0)):
 			push_warning("no group '%s'; there are: %s" % [p.get_slice(":", 0), ", ".join(ship.data.groups())])
 		ship.set_group(p.get_slice(":", 0), p.get_slice(":", 1).to_float())
-	ship.apply_visible({throttle = float(opt.get("throttle", 0)), lift = float(opt.get("lift", 0)), skin_temp = float(opt.get("temp", 290))})
+	ship.apply_visible({throttle = float(opt.get("throttle", 0)), lift = float(opt.get("lift", 0)), skin_temp = float(opt.get("temp", 290)), dimmed = float(opt.get("dimmed", 0))})
+	ship.set_wick(float(opt.get("wick", 0)))
 	for g: String in opt.get("lights", "").split(",", false):
 		ship.set_lights(g, true)
 	if opt.has("screens"):

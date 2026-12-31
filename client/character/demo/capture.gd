@@ -90,7 +90,10 @@ func _sheet(motion: String, out: String) -> void:
 	eyes = rig.get_node("Camera")
 	eyes.set_process(false)
 	eyes.near = 0.04
-	if not rig.set_look("res://assets/character/body_m.glb", "res://assets/character/suit_dray_body_m.glb", motion.hash() % 2 == 0):
+	var who := OS.get_environment("WHO") if OS.has_environment("WHO") else "body_m"
+	var wear := OS.get_environment("WEAR") if OS.has_environment("WEAR") else "suit_dray"
+	var model := "res://assets/character/%s.glb"
+	if not rig.set_look(model % who, model % (wear + "_" + who), motion.hash() % 2 == 0):
 		get_tree().quit(1)
 		return
 	if m[4].call(0.0)[3] == CLIMB:

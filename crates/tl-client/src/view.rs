@@ -137,7 +137,7 @@ impl View {
     }
 
     /// Who carries this. People can't be carried, so this never goes round in a circle.
-    fn carrier(&self, id: EntityId) -> Option<EntityId> {
+    pub fn carrier(&self, id: EntityId) -> Option<EntityId> {
         let holds = |s: &EntityState| s.person.is_some_and(|p| p.carrying == Some(id));
         self.latest(id).filter(|s| s.person.is_none() && s.ship.is_none())?;
         self.entities.iter().find(|(_, b)| b.back().is_some_and(|(_, s)| holds(s))).map(|(who, _)| *who)

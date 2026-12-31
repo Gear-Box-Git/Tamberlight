@@ -29,6 +29,8 @@ JN = mh.joint_order()
 JI = {n: i for i, n in enumerate(JN)}
 MIRROR = np.array([JI[n[:-2] + "_r" if n.endswith("_l") else n[:-2] + "_l" if n.endswith("_r") else n] for n in JN])
 T0 = time.time()
+FILES = dict(model="suit_dray", picture="suit")      # what the files are called; clothes.py makes others
+TINT = None                                          # colour of the cloth, for clothes that come in many
 
 
 def log(*a):
@@ -813,6 +815,7 @@ class Suit:
         lab = self.clean_labels(Q0, lab)
         # the two halves must be cut alike
         look = {tuple(sorted(q)): i for i, q in enumerate(Q0.tolist())}
+        lab[c[:, 0] < 0] %= 10          # a face just left of the middle may have been taken for the right leg
         for i in np.where(c[:, 0] < 0)[0]:
             lab[look[tuple(sorted(cl.mirror0[Q0[i]]))]] = lab[i] + (10 if lab[i] >= 2 else 0)
         self.lab0 = lab
@@ -2101,7 +2104,7 @@ def ambient(s, rays=24, far=.07):
     """Per-vertex occlusion on the canonical suit. Helmet pieces only see each other."""
     rng = np.random.default_rng(4)
     groups = [[p for p in s.parts if p.mesh in ("helmet", "visor")], [p for p in s.parts if p.mesh not in ("helmet", "visor")]]
-    for g in groups:
+    for g in filter(None, groups):
         Ps, Ts, n = [], [], 0
         for p in g:
             if p.paint == "visor":
@@ -2229,9 +2232,9 @@ def bake(s, dens):
     c = down(col ** 2.2) ** (1 / 2.2)
     n = unit(down(nrm))
     o = down(orm)
-    Image.fromarray((c * 255 + .5).astype(np.uint8)).save(f"{OUT}/tex/suit_color.jpg", quality=93, subsampling=0)
-    Image.fromarray(((n * .5 + .5) * 255 + .5).astype(np.uint8)).save(f"{OUT}/tex/suit_normal.png", optimize=True)
-    Image.fromarray((o * 255 + .5).astype(np.uint8)).save(f"{OUT}/tex/suit_orm.jpg", quality=93, subsampling=0)
+    Image.fromarray((c * 255 + .5).astype(np.uint8)).save(f"{OUT}/tex/{FILES['picture']}_color.jpg", quality=93, subsampling=0)
+    Image.fromarray(((n * .5 + .5) * 255 + .5).astype(np.uint8)).save(f"{OUT}/tex/{FILES['picture']}_normal.png", optimize=True)
+    Image.fromarray((o * 255 + .5).astype(np.uint8)).save(f"{OUT}/tex/{FILES['picture']}_orm.jpg", quality=93, subsampling=0)
     log("textures written")
 
 
@@ -2300,11 +2303,13 @@ def reduce_all(s):
 
 def export(s, lv):
     g = mh.Glb(s.J)
-    tex = [g.texture(None, m, uri=f"tex/suit_{n}") for n, m in (("color.jpg", "image/jpeg"), ("normal.png", "image/png"), ("orm.jpg", "image/jpeg"))]
+    tex = [g.texture(None, m, uri=f"tex/{FILES['picture']}_{n}") for n, m in (("color.jpg", "image/jpeg"), ("normal.png", "image/png"), ("orm.jpg", "image/jpeg"))]
     base = dict(pbrMetallicRoughness=dict(baseColorTexture={"index": tex[0]}, metallicRoughnessTexture={"index": tex[2]}),
                 normalTexture={"index": tex[1]}, occlusionTexture={"index": tex[2]})
-    mats = {"suit": g.material("suit", **base),
-            "cloth": g.material("suit_cloth", doubleSided=True, **base),
+    dyed = dict(base, pbrMetallicRoughness=dict(base["pbrMetallicRoughness"], baseColorFactor=[*TINT, 1.]), doubleSided=True) if TINT else base
+    # Others dye the suit by the name of its material: keep it one, called "suit".
+    mats = {"suit": g.material("suit", **dyed),
+            "gear": g.material("suit_gear", **base),
             "screen": g.material("suit_screen", **base, emissiveTexture={"index": tex[0]}, emissiveFactor=[.55, .55, .55]),
             "visor": g.material("suit_visor", alphaMode="BLEND", doubleSided=False,
                                 pbrMetallicRoughness=dict(baseColorFactor=[.028, .032, .038, .62], metallicFactor=0., roughnessFactor=.04))}
@@ -2320,7 +2325,7 @@ def export(s, lv):
                 tt = t if m > 0 else t[:, ::-1]
                 W = W if m > 0 else W[:, MIRROR]
                 Tn, w = tangents(P, N, c.auv[vi], tt)
-                a = prims.setdefault(c.info.get("mat", "cloth" if c.paint == "cloth" else "suit"), dict(pos=[], normal=[], uv=[], weights=[], tangent=[], tris=[], n=0))
+                a = prims.setdefault(c.info.get("mat", "suit"), dict(pos=[], normal=[], uv=[], weights=[], tangent=[], tris=[], n=0))
                 a["pos"].append(P); a["normal"].append(N); a["uv"].append(c.auv[vi]); a["weights"].append(W)
                 a["tangent"].append(np.c_[Tn, w]); a["tris"].append(tt + a["n"])
                 a["n"] += len(P)
@@ -2333,7 +2338,7 @@ def export(s, lv):
             total += len(d["tris"])
             out.append(dict(d, material=mats[m]))
         g.mesh(mesh, out)
-    f = f"{OUT}/suit_dray_{s.name}{'' if lv == 0 else f'_lod{lv}'}.glb"
+    f = f"{OUT}/{FILES['model']}_{s.name}{'' if lv == 0 else f'_lod{lv}'}.glb"
     g.save(f)
     return f, total
 
