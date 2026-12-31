@@ -5,6 +5,10 @@ use crate::{
     stations::Station,
     work::{Hold, Work},
 };
+/// Ship combat, off unless switched on. It needs the private parts of `Game`, so it lives in here.
+#[path = "combat.rs"]
+mod combat;
+
 use glam::{DQuat, DVec3};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -86,6 +90,7 @@ pub struct Game<S> {
     holds: HashMap<String, Hold>,
     sight: Sight,
     out: Vec<(AccountId, ToClient)>,
+    combat: Option<tl_combat::Combat>,
 }
 
 struct Person {
@@ -231,6 +236,7 @@ impl<S: Storage> Game<S> {
             holds,
             sight: Sight::default(),
             out: Vec::new(),
+            combat: None,
         };
         game.buildings = scene().iter().map(|_| game.new_id()).collect();
         let mut items: Vec<ItemId> = game.jobs.ledger().items().map(|(i, _)| i).collect();
@@ -257,7 +263,8 @@ impl<S: Storage> Game<S> {
     /// Switches on an unfinished feature. Call right after `open`, before anyone joins.
     pub fn turn_on(&mut self, preview: Preview) -> Result<(), String> {
         match preview {
-            Preview::Trade | Preview::Combat | Preview::Fight | Preview::Outposts => Err(format!("{} is not in this version yet", preview.name())),
+            Preview::Combat => self.start_combat(),
+            Preview::Trade | Preview::Fight | Preview::Outposts => Err(format!("{} is not in this version yet", preview.name())),
         }
     }
 
@@ -327,17 +334,7 @@ impl<S: Storage> Game<S> {
             }
         });
         let (saved, state) = saved.map_or((None, None), |(s, state)| (Some(s), Some(state)));
-        let mut state = state.unwrap_or_else(|| {
-            let station = &self.stations[0];
-            let frame = FrameId::Body(station.id);
-            let under = |s: &Ship| station.pad_under(&self.world, &s.state.pose, self.tick);
-            let taken: HashSet<u16> = self.ships.values().filter_map(under).collect();
-            let spot = station.free_pad(|p| taken.contains(&p)).map(|p| Pose { pos: p.pos + p.up() * spec.standing_height(), ..p });
-            // Every hangar is full: wait outside, out of each other's way.
-            let n = self.ships.len() as f64;
-            let outside = Pose { frame, pos: DVec3::new(60.0 * (n % 8.0) - 210.0, 60.0 * (n / 8.0).floor(), 700.0), rot: DQuat::IDENTITY };
-            ShipState::new(spot.unwrap_or(outside), spec)
-        });
+        let mut state = state.unwrap_or_else(|| ShipState::new(self.berth(spec), spec));
         // The books say which port a ship belongs to, so that one killed on its way out still
         // counts as leaving, and one killed on its way down as landing.
         let site = self.jobs.ledger().holder(item).map(|h| h.place.clone());
@@ -368,6 +365,18 @@ impl<S: Storage> Game<S> {
             Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), excused: saved.is_some() },
         );
         Ok(())
+    }
+
+    /// A free hangar at Corrin.
+    fn berth(&self, spec: &ShipSpec) -> Pose {
+        let station = &self.stations[0];
+        let under = |s: &Ship| station.pad_under(&self.world, &s.state.pose, self.tick);
+        let taken: HashSet<u16> = self.ships.values().filter_map(under).collect();
+        let spot = station.free_pad(|p| taken.contains(&p)).map(|p| Pose { pos: p.pos + p.up() * spec.standing_height(), ..p });
+        // Every hangar is full: wait outside, out of each other's way.
+        let n = self.ships.len() as f64;
+        let pos = DVec3::new(60.0 * (n % 8.0) - 210.0, 60.0 * (n / 8.0).floor(), 700.0);
+        spot.unwrap_or(Pose { frame: FrameId::Body(station.id), pos, rot: DQuat::IDENTITY })
     }
 
     // Players
@@ -503,6 +512,8 @@ impl<S: Storage> Game<S> {
             Action::AbandonJob { job } => self.job_call(who).and_then(|()| done("abandon", self.jobs.abandon(ctx, who, job))),
             Action::HailTower { station } => self.hail(who, station),
             Action::Say { channel, text } => self.say(who, channel, text.trim()),
+            Action::Combat(bytes) => self.combat_ask(who, tx, &bytes),
+            Action::Interact { target, point } if self.is_combat_panel(target, &point) => self.use_panel(who, target, &point),
             Action::Interact { target, point } if self.ships.contains_key(&target) => {
                 self.use_ship_door(who, target, &point)
             }
@@ -900,6 +911,7 @@ impl<S: Storage> Game<S> {
         for who in online {
             // Always taken, so that late inputs are cleared whatever the player is doing.
             let control = input(who, tick);
+            self.hands_on(who, &control);
             match (self.flying(who), control) {
                 (Some(ship), Control::Pilot(p)) => {
                     if let Some(s) = self.ships.get_mut(&ship) {
@@ -916,11 +928,17 @@ impl<S: Storage> Game<S> {
             if !flown.contains(id) {
                 s.levers = coasting(&s.levers);
             }
+            if let Some(c) = &self.combat {
+                c.before_flight(*id, &mut s.state);
+            }
             let (vel, hull) = (s.state.vel.linear, s.state.hull);
             step_ship(&mut s.state, &s.levers, &self.specs[&s.model], &self.world, &self.doors, tick);
             // Landings are felt on touching down.
             if s.state.hull < hull && !s.state.on_ground() {
                 knocks.push((*id, vel.distance(s.state.vel.linear)));
+            }
+            if let Some(c) = &mut self.combat {
+                c.after_flight(*id, &mut s.state);
             }
         }
         for (id, speed) in knocks {
@@ -933,6 +951,7 @@ impl<S: Storage> Game<S> {
         for id in ids {
             self.watch_ship(id);
         }
+        self.step_combat();
         if tick.0.is_multiple_of(SECOND) {
             for i in 0..self.stations.len() {
                 for (item, line) in self.stations[i].tower.update(self.now) {
@@ -1115,6 +1134,7 @@ impl<S: Storage> Game<S> {
         let mut records: Vec<_> = self.ships.values().map(|s| self.ship_record(s)).collect();
         records.extend(self.people.keys().filter_map(|who| self.person_record(*who)));
         records.extend(self.with_crates(|w, _, near, _| w.records(near)));
+        records.extend(self.combat_records());
         records.push(RecordChange::put(KIND_WORLD, KEY_TICK, serde_json::to_vec(&self.tick.0).expect("a number")));
         let batch = Batch { tx: TxId(rand::random()), entries: Vec::new(), records };
         if let Err(e) = self.jobs.ledger_mut().commit(batch) {
@@ -1151,6 +1171,7 @@ impl<S: Storage> Game<S> {
                 all.add(Kind::Crate, sight::still(id, pose));
             }
         }
+        self.list_combat(&mut all);
         all.finish(&self.world, self.tick);
         all
     }
@@ -1197,6 +1218,7 @@ impl<S: Storage> Game<S> {
                 let (item, good) = (c.item, c.good.clone());
                 self.send(who, ToClient::Spawn { id, item: Some(item), kind: EntityKind::Crate { good }, pose });
             }
+            self.introduce_combat(who, id);
         }
     }
 

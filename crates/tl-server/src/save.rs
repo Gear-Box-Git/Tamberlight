@@ -12,6 +12,8 @@ use tl_sim::coasting;
 
 pub const KIND_SHIP: &str = "ship_state";
 pub const KIND_PERSON: &str = "person";
+/// What `tl-combat` keeps of a ship: damage, rounds left, power settings. Its own bytes.
+pub const KIND_SYSTEMS: &str = "ship_systems";
 pub const KIND_WORLD: &str = "world";
 pub const KEY_TICK: &str = "tick";
 /// Present only in a single-player save.

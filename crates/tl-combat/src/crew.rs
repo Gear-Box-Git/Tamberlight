@@ -171,6 +171,9 @@ impl Combat {
         let room = h.sys.person(who).ok_or(Refusal::TooFar)?.room;
         let busy = |job| h.sys.people.iter().any(|p| p.id != who && p.room == room && p.task().is_some_and(|t| t.0 == job));
         let job = fix_first(&h.sys, &h.spec, room).into_iter().find(|f| f.room == room && !busy(f.job)).ok_or(Refusal::Gone)?.job;
+        if h.sys.person(who).and_then(|p| p.task()).is_some_and(|(doing, _)| doing == job) {
+            return Ok(()); // pressing again does not start it over
+        }
         tl_systems::order(&mut h.sys, &h.spec, who, Order::Start(job)).map_err(refusal)
     }
 

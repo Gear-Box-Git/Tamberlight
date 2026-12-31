@@ -3,7 +3,7 @@
 use crate::{Combat, Docked, Happened, Hull};
 use serde::{Deserialize, Serialize};
 use tl_core::{msg::Refusal, EntityId, TICK_DT};
-use tl_systems::{dock::{self, Quote}, guns::{Catalogue, GunState}, Status, Systems};
+use tl_systems::{dock::{self, Quote}, guns::{Catalogue, GunState}, Status, Systems, SystemsSpec};
 
 const TOW: i64 = 400;
 /// Credits for each hit point's worth of rounds, missiles and decoys put back.
@@ -92,17 +92,22 @@ pub fn work(id: EntityId, h: &mut Hull, happened: &mut Vec<Happened>) {
     happened.push(Happened::Mended { ship: id });
 }
 
+pub fn mended(was: &Systems, spec: &SystemsSpec) -> Systems {
+    let fresh = Systems::new(spec, 0);
+    let mut s = was.clone();
+    if !dock::repair(&mut s, spec) {
+        // Blown up: a new hull, with the people the insurer fished out.
+        s = fresh.clone();
+        s.people.clone_from(&was.people);
+    }
+    s.guns = spec.hardpoints.iter().map(GunState::new).collect();
+    (s.racks, s.tubes, s.decoys) = (fresh.racks, fresh.tubes, fresh.decoys);
+    s
+}
+
 /// Whole, stocked and full of rounds. The crew and their settings stay.
 pub fn renew(h: &mut Hull) {
-    let fresh = Systems::new(&h.spec, 0);
-    if !dock::repair(&mut h.sys, &h.spec) {
-        // Blown up: a new hull, with the people the insurer fished out.
-        let people = std::mem::take(&mut h.sys.people);
-        h.sys = fresh.clone();
-        h.sys.people = people;
-    }
-    h.sys.guns = h.spec.hardpoints.iter().map(GunState::new).collect();
-    (h.sys.racks, h.sys.tubes, h.sys.decoys) = (fresh.racks, fresh.tubes, fresh.decoys);
+    h.sys = mended(&h.sys, &h.spec);
     h.mending = None;
     h.target = None;
     h.hurt_by.clear();
