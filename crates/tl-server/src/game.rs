@@ -92,6 +92,10 @@ const TOW_NEAR: f64 = 100_000.0;
 /// A ship that still flies is only towed this near a port, standing still. Metres and m/s.
 const TOW_STUCK: f64 = 2_000.0;
 const STILL: f64 = 1.0;
+/// Nobody stands this far below Vantry's port who came from there on foot, except by falling. Metres.
+const VANTRY_LOW: f64 = -10.0;
+/// How far from the middle of its main pad the port reaches, metres.
+const VANTRY_REACH: f64 = 250.0;
 /// Typed in chat, for a ship that is stuck.
 const TOW_WORD: &str = "/tow";
 /// Each accepted job adds to the save for good, so they are limited: this many a minute.
@@ -175,6 +179,8 @@ struct Person {
     job_calls: Vec<Tick>,
     /// The ship they came out of while it was flying, and when.
     fell_from: Option<(EntityId, Tick)>,
+    /// On foot at Vantry, up at the port or not yet landed after leaving it.
+    at_vantry: bool,
     /// The head of the tool in their hand, and whether it is working.
     tool: Option<(ToolHead, bool)>,
 }
@@ -865,7 +871,7 @@ impl<S: Storage> Game<S> {
                     (standing(&middle), Some(Seat { ship, name: PILOT.into() }))
                 }
             };
-            let person = Person { id, name: name.into(), foot, seat: None, gone: None, known: Vec::new(), job_calls: Vec::new(), fell_from: None, tool: None };
+            let person = Person { id, name: name.into(), foot, seat: None, gone: None, known: Vec::new(), job_calls: Vec::new(), fell_from: None, at_vantry: false, tool: None };
             self.people.insert(who, person);
             if let Some(seat) = seat {
                 // Taken by someone else: stay standing beside it.
@@ -918,9 +924,13 @@ impl<S: Storage> Game<S> {
     fn home(&self, ship: ItemId) -> Option<FootState> {
         let (_, s) = self.ship(ship)?;
         let pad = self.stations[0].pad_under(&self.world, &s.pose, self.tick)?;
-        let built = scene().get(usize::from(pad)).filter(|b| b.pose.frame == s.pose.frame)?;
+        self.free_mark(scene().get(usize::from(pad)).filter(|b| b.pose.frame == s.pose.frame)?, "flat")
+    }
+
+    /// The first of a place's marks `{mark}_1` to `{mark}_4` where nobody stands.
+    fn free_mark(&self, built: &Built, mark: &str) -> Option<FootState> {
         let free = |at: &Pose| !self.people.values().any(|p| p.foot.frame == at.frame && p.foot.pos.distance(at.pos) < 1.0);
-        let spots = (1..=4).filter_map(|i| built.place.spawn(&format!("flat_{i}"))).map(|p| built.out(p.at, p.rot()));
+        let spots = (1..=4).filter_map(|i| built.place.spawn(&format!("{mark}_{i}"))).map(|p| built.out(p.at, p.rot()));
         spots.clone().find(free).or_else(|| spots.clone().next()).map(|p| standing(&p))
     }
 
@@ -1560,6 +1570,14 @@ impl<S: Storage> Game<S> {
             let Some(p) = self.people.get_mut(&who) else { continue };
             (p.foot, p.fell_from) = (foot, None);
         }
+        // The canyon wall under Vantry's pads is too steep to climb.
+        let port = scene().iter().find(|b| b.name == "vantry");
+        let fallen: Vec<_> = self.people.iter().filter(|(_, p)| p.at_vantry && p.foot.grounded && p.foot.pos.y < VANTRY_LOW).map(|(who, _)| *who).collect();
+        for who in fallen {
+            let Some(foot) = port.and_then(|b| self.free_mark(b, "arrive")) else { continue };
+            let Some(p) = self.people.get_mut(&who) else { continue };
+            (p.foot, p.at_vantry) = (foot, false);
+        }
     }
 
     /// Puts someone somewhere, on their feet. For tests and moderators' tools.
@@ -1851,6 +1869,11 @@ impl<S: Storage> Game<S> {
                 (_, FrameId::Interior(_)) => p.fell_from = None,
                 (FrameId::Interior(ship), _) if aloft.contains(&ship) => p.fell_from = Some((ship, self.tick)),
                 _ => {}
+            }
+            if foot.frame != FrameId::Body(body::VANTRY) {
+                p.at_vantry = false;
+            } else if foot.grounded && foot.pos.y > VANTRY_LOW {
+                p.at_vantry = foot.pos.length() < VANTRY_REACH;
             }
             p.foot = foot;
             if p.foot.carrying != held {
