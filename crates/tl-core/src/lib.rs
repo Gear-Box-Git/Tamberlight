@@ -6,6 +6,7 @@
 pub mod frame;
 pub mod id;
 pub mod msg;
+pub mod person;
 pub mod ship;
 
 pub use frame::{FrameId, Pose, Velocity};
