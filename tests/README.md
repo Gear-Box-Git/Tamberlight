@@ -28,6 +28,8 @@ Use `--release`: 100 players at 150 ms and 3% loss, and 24 rhythms of killing th
 
 `tests/walk.rs` animates a bot's real walk for three bodies and looks for sliding or sinking feet, joints that jump and backwards steps. Stairs are a known fault, ignored with its issue number.
 
+`tests/explore.rs` walks, jumps, climbs and crouches a careless beginner to every spot they can reach at Corrin, at Vantry and in the Tern, and fails on any they cannot get back from. It also uses every door and lift while someone stands in it. Reported faults are listed at `HANGAR` and `VANTRY`; take them out as they are mended. Its surveys do the same for places and ships that are not in the game yet.
+
 Planted bugs (`stand_in::Bug`) prove that double pay, silent pay, copied crates, lost crates and a stuck door are noticed.
 
 Other checks: [`tools/check/anim`](../tools/check/anim/README.md) for animations, [`tools/check/captures`](../tools/check/captures/README.md) for pictures beside the artifact, [`tools/check/coverage`](../tools/check/coverage/README.md) for what has no test.
