@@ -5,10 +5,11 @@ any door on its edge. Coordinates are build axes in metres.
 """
 import math
 import numpy as np
-from shipkit import Mesh, T, chain, fine, prims as P, rot
+from shipkit import Mesh, T, chain, fine, fittings as F, prims as P, rot
 from shipkit.mats import STEEL, pal
 from shipkit.ship import game
 from stoat import ostrell as O
+from . import kit as K
 
 WALL = .1                                                        # half the thickness of a shared wall
 PIPE = [pal("#9A2F22", .5), "bare", "darkmetal", pal("#B8923A", .5)]
@@ -34,12 +35,40 @@ def grid(us, vs, holes):
     return out                                                   # (u0, u1, v0, v1)
 
 
+TURN = {"y+": 0, "y-": 180, "x+": -90, "x-": 90}
+
+
+def bar(a, b, w, mat, h=None):
+    """Square bar from a to b with sharp edges, a quarter of the cost of O.beam."""
+    ln = float(np.linalg.norm(np.subtract(b, a)))
+    return P.box(w, h or w, ln, mat, 0, (0, 0, ln/2)).moved(P.between(a, b))
+
+
+def flat(pt, a, z0, z1, w, d):
+    """The two flanges, foot plate and stiffeners of a big wall frame."""
+    m = Mesh()
+    def slab(u0, u1, v0, v1, q0, q1, mat=O.RIB):
+        c = [np.array(pt(u, v, q)) for u in (u0, u1) for v in (v0, v1) for q in (q0, q1)]
+        lo, hi = np.min(c, 0), np.max(c, 0)
+        m.join(P.box(*(hi-lo), mat, 0, (lo+hi)/2))
+    slab(a-w/2, a+w/2, z0, z1, d-.04, d)
+    slab(a-w/2, a+w/2, z0, z1, 0, .03)
+    slab(a-w/2-.08, a+w/2+.08, z0, z0+.03, 0, d+.08, "darkmetal")
+    for z in np.arange(z0+2.4, z1-.5, 3.2) if fine() else ():
+        slab(a-w/2+.02, a+w/2-.02, z, z+.03, .03, d-.04)
+    return m
+
+
 class Decks:
     def __init__(self, ship):
-        self.ship, self.ins, self.doors = ship, ship.inside, []
+        self.ship, self.ins, self.doors, self.bays, self.kept, self.fires = ship, ship.inside, [], [], [], set()
 
     def door(self, name, x, y, z, normal, w, h, joins, airtight=False, leaf=True, slide=1):
         self.doors.append(dict(name=name, x=x, y=y, z=z, n=normal, w=w, h=h, joins=joins, airtight=airtight, leaf=leaf, slide=slide))
+
+    def keep(self, x, y, z, r=.6):
+        """Leave the wall alone round here."""
+        self.kept.append((x, y, z, r))
 
     def hang_doors(self):
         ship = self.ship
@@ -49,24 +78,38 @@ class Decks:
             ax = "y" if d["n"] == "x" else "x"
             size = lambda w, t, h: (t, w, h) if d["n"] == "x" else (w, t, h)
             col = O.ORANGE if d["airtight"] else O.RIB
-            self.ins.join(P.door_frame(d["w"], d["h"], .34, col).moved(chain(T(*at), turn)))
-            self.ins.join(P.box(d["w"], .5, .014, O.YELLOW, 0, (0, 0, .007)).moved(chain(T(*at), turn)))
+            place = chain(T(*at), turn)
+            self.ins.join(P.door_frame(d["w"], d["h"], .34, col).moved(place))
+            self.ins.join(P.box(d["w"], .5, .014, O.YELLOW, 0, (0, 0, .007)).moved(place))
+            for e in (-1, 1):                                    # rubber seal, bolts and a lamp over the door on both sides
+                if fine():
+                    for z in (.3, d["h"]*.5, d["h"]-.3):
+                        for x in (-1, 1):
+                            self.ins.join(K.screws([(x*(d["w"]/2+.045), 0, z)], .012).at(0, -.17, 0).moved(rot("z", 0 if e < 0 else 180)).moved(place))
+                    self.ins.join(P.box(.22, .05, .05, O.BLACK, 0, (0, e*.195, d["h"]+.045)).moved(place)).join(P.box(.16, .012, .025, "lightgreen", 0, (0, e*.225, d["h"]+.045)).moved(place))
             ship.solid((d["x"], d["y"], d["z"]-.1), size(d["w"], .3, .2), kind="floor")
             if d["leaf"]:
                 leaf = ship.part(d["name"], at, where="inside")
-                leaf.join(P.door_leaf(d["w"]-.01, d["h"]-.01, "sage", O.YELLOW, .07).moved(turn))
+                leaf.join(door_leaf(d["w"]-.01, d["h"]-.01, d["airtight"]).moved(turn))
                 ship.moves(leaf, d["name"], slide=d["slide"]*(d["w"]+.02), axis=ax)
                 ship.solid((d["x"], d["y"], d["z"]+d["h"]/2), size(d["w"], .07, d["h"]), door=d["name"])
                 ship.door(d["name"], at, (d["w"], d["h"]), d["joins"], d["airtight"])
 
-    def room(self, name, label, x0, x1, y0, y1, z0, z1, deck, wall="panelgrey", floor="deckdark", ceil="darkmetal",
+    def on_wall(self, side, line, a, z, mesh, d=0.0):
+        """Hang something on the inside of a wall, its middle a metres along and z up."""
+        s = 1 if side[1] == "+" else -1
+        f = line-s*(WALL+d)
+        self.ins.join(mesh.moved(chain(T(*((f, a, z) if side[0] == "x" else (a, f, z))), rot("z", TURN[side]))))
+
+    def room(self, name, label, x0, x1, y0, y1, z0, z1, deck, wall="panelgrey", floor="deckdark", ceil="armourdark",
              windows=(), openings=(), floor_holes=(), ceil_holes=(), lamps=(1, 2), energy=1.0, lean=(), walk=(),
-             posts=2.0, pipes=True, lamp=True, reach=7.0, floors=True, record=True, dado="sage", bare=()):
+             posts=2.0, frame=None, pipes=True, lamp=True, reach=7.0, floors=True, record=True, dado="sage", dado_h=1.12, bare=(), dress=True, beams=2.6):
         """windows, openings: (side, a0, a1, z0, z1); side is x-, x+, y- or y+. holes: (x0, y0, x1, y1).
         bare: (side, a0, a1) stretches of wall kept free of posts. lean: sides whose upper half slopes in, the Ostrell way. walk: (x0, x1, y0, y1) slatted strips."""
         ins, ship = self.ins, self.ship
         if record:
             ship.room(name, label, (x0, y0, z0), (x1, y1, z1), deck)
+        k, dep = z0+1.5, min(.6, (z1-z0-1.5)*.42)                # where a sloped wall starts to lean, and how far
         for side in ("x-", "x+", "y-", "y+"):
             axis, s = side[0], (1 if side[1] == "+" else -1)
             line = {"x-": x0, "x+": x1, "y-": y0, "y+": y1}[side]
@@ -78,72 +121,152 @@ class Decks:
             face = line-s*WALL
             pt = lambda a, z, d=0.0: (face-s*d, a, z) if axis == "x" else (a, face-s*d, z)
             ccw = (s > 0) == (axis == "x")                       # winding that faces the room
+            quad = lambda q, m: ins.add(q[::-1] if ccw else q, [(0, 1, 2, 3)], m)
             for u0, u1, v0, v1 in grid((a0, a1), (z0, z1), doors+wins+opens):
-                p = [pt(u0, v0), pt(u1, v0), pt(u1, v1), pt(u0, v1)]
-                ins.add(p[::-1] if ccw else p, [(0, 1, 2, 3)], wall)
+                quad([pt(u0, v0), pt(u1, v0), pt(u1, v1), pt(u0, v1)], wall)
             for u0, u1, v0, v1 in grid((a0, a1), (z0, z1), doors+opens):
                 c = pt((u0+u1)/2, (v0+v1)/2, -WALL/2)
                 ship.solid(c, (WALL, u1-u0, v1-v0) if axis == "x" else (u1-u0, WALL, v1-v0))
             for u0, v0, u1, v1 in wins:
-                gl = [pt(u0, v0, -WALL), pt(u1, v0, -WALL), pt(u1, v1, -WALL), pt(u0, v1, -WALL)]
-                ins.add(gl[::-1] if ccw else gl, [(0, 1, 2, 3)], "glassclear")
+                quad([pt(u0, v0, -WALL), pt(u1, v0, -WALL), pt(u1, v1, -WALL), pt(u0, v1, -WALL)], "glassclear")
                 n = max(1, round((u1-u0)/1.5))
-                bar = lambda a, b: ins.join(O.beam(a, b, .09, O.DGREY, .24))
-                bar(pt(u0, v0, -WALL), pt(u1, v0, -WALL))
-                bar(pt(u0, v1, -WALL), pt(u1, v1, -WALL))
+                rim = lambda a, b: ins.join(bar(a, b, .09, O.DGREY, .24))
+                rim(pt(u0, v0, -WALL), pt(u1, v0, -WALL))
+                rim(pt(u0, v1, -WALL), pt(u1, v1, -WALL))
                 for i in range(n+1):
                     a = u0+(u1-u0)*i/n
-                    bar(pt(a, v0, -WALL), pt(a, v1, -WALL))
+                    rim(pt(a, v0, -WALL), pt(a, v1, -WALL))
             busy = [(b[0]-.2, b[2]+.2) for b in doors+opens]
-            clear = lambda a: not any(p < a < q for p, q in busy)
             edges = sorted([a0]+[v for b in busy for v in b]+[a1])
-            runs = [(max(a0, p), min(a1, q)) for p, q in zip(edges, edges[1:]) if q-p > .5 and clear((p+q)/2)]
-            if side in lean:
-                k, dep = z0+1.5, min(.6, (z1-z0-1.5)*.42)
-                for p0, p1 in runs:
-                    q = [pt(p0, k, .01), pt(p1, k, .01), pt(p1, z1, dep), pt(p0, z1, dep)]
-                    ins.add(q[::-1] if ccw else q, [(0, 1, 2, 3)], wall)
+            runs = [(max(a0, p), min(a1, q)) for p, q in zip(edges, edges[1:]) if q-p > .5 and not any(b[0] < (p+q)/2 < b[1] for b in busy)]
+            slope = side in lean
+            for p0, p1 in runs:
+                if slope:
+                    quad([pt(p0, k, .01), pt(p1, k, .01), pt(p1, z1, dep), pt(p0, z1, dep)], wall)
                     for a in (p0, p1):                           # close the ends of the slope
                         ins.add([pt(a, k, .01), pt(a, z1, dep), pt(a, z1, 0)], [(0, 1, 2), (2, 1, 0)], O.RIB)
-                    n = max(1, round((p1-p0)/posts))
-                    for i in range(n+1):
-                        a = min(max(p0+(p1-p0)*i/n, p0+.06), p1-.06)
-                        ins.join(O.beam(pt(a, z0, .05), pt(a, k, .05), .12, O.RIB, .12))
-                        ins.join(O.beam(pt(a, k, .05), pt(a, z1, dep+.05), .12, O.RIB, .12))
-            elif posts and fine():
-                for p0, p1 in runs:
-                    n = max(1, round((p1-p0)/posts))
-                    for i in range(n+1):
-                        a = min(max(p0+(p1-p0)*i/n, p0+.05), p1-.05)
-                        if not any(w[0]-.05 < a < w[2]+.05 for w in wins) and not any(b[0] == side and b[1] < a < b[2] for b in bare):
-                            ins.join(O.beam(pt(a, z0, .03), pt(a, z1, .03), .1, O.RIB, .08))
-            for p0, p1 in runs:                                  # dark skirting, painted lower wall, orange line
+                n = max(1, round((p1-p0)/posts)) if posts else 0
+                at = [p0+(p1-p0)*(i+.5)/n for i in range(n)]
+                for a in at if fine() or slope else ():
+                    if any(w[0]-.05 < a < w[2]+.05 for w in wins) or any(b[0] == side and b[1] < a < b[2] for b in bare):
+                        continue
+                    self.post(pt, a, z0, k if slope else None, z1, dep, *(frame or ((.12, .11) if slope else (.10, .07))))
+                for u, v in zip([p0]+at, at+[p1]):               # the stretches between posts, for things on walls
+                    if dress and v-u > .7 and not any(w[0]-.3 < (u+v)/2 < w[2]+.3 for w in wins) and not any(b[0] == side and b[1] < (u+v)/2 < b[2] for b in bare):
+                        self.bays.append((name, side, line, (u+v)/2, v-u, z0, z1, slope))
                 if dado:
-                    q = [pt(p0, z0+.1, .012), pt(p1, z0+.1, .012), pt(p1, z0+1.12, .012), pt(p0, z0+1.12, .012)]
-                    ins.add(q[::-1] if ccw else q, [(0, 1, 2, 3)], dado)
-                    ins.join(O.beam(pt(p0, z0+1.15, .01), pt(p1, z0+1.15, .01), .05, O.ORANGE, .02))
-                ins.join(O.beam(pt(p0, z0+.06, .02), pt(p1, z0+.06, .02), .1, O.BLACK, .05))
+                    quad([pt(p0, z0+.1, .012), pt(p1, z0+.1, .012), pt(p1, z0+dado_h, .012), pt(p0, z0+dado_h, .012)], dado)
+                    ins.join(bar(pt(p0, z0+dado_h+.03, .01), pt(p1, z0+dado_h+.03, .01), .05, O.ORANGE, .03))
+                ins.join(bar(pt(p0, z0+.06, .02), pt(p1, z0+.06, .02), .12, O.BLACK, .06))
         if floors:
             for u0, u1, v0, v1 in grid((x0, x1), (y0, y1), floor_holes):
                 ins.add([(u0, v0, z0), (u1, v0, z0), (u1, v1, z0), (u0, v1, z0)], [(0, 1, 2, 3)], floor)
                 ship.solid(((u0+u1)/2, (v0+v1)/2, z0-.1), (u1-u0+.04, v1-v0+.04, .2), kind="floor")
         for u0, u1, v0, v1 in grid((x0, x1), (y0, y1), ceil_holes):
             ins.add([(u0, v1, z1), (u1, v1, z1), (u1, v0, z1), (u0, v0, z1)], [(0, 1, 2, 3)], ceil)
-        for u0, u1, v0, v1 in walk:
+        for u0, u1, v0, v1 in walk:                              # slatted strip in a frame
             ins.join(P.box(u1-u0, v1-v0, .02, "grate", 0, ((u0+u1)/2, (v0+v1)/2, z0+.01)))
+            for sx, sy, cx, cy in ((.04, v1-v0, u0, (v0+v1)/2), (.04, v1-v0, u1, (v0+v1)/2), (u1-u0+.04, .04, (u0+u1)/2, v0), (u1-u0+.04, .04, (u0+u1)/2, v1)):
+                ins.join(P.box(sx, sy, .026, STEEL, 0, (cx, cy, z0+.013)))
         nx, ny = lamps
-        for i in range(nx):
-            for j in range(ny):
-                x, y = x0+(x1-x0)*(i+.5)/nx, y0+(y1-y0)*(j+.5)/ny
-                if any(h[0] < x < h[2] and h[1] < y < h[3] for h in ceil_holes):
-                    continue
-                if lamp:
-                    O.square_lamp(ship, f"light_{name}_{i+1}_{j+1}", x, y, z1, energy*3.6, reach)
+        cols = [x0+(x1-x0)*(i+.5)/max(1, nx) for i in range(nx)]
+        lines = [y0+(y1-y0)*(j+.5)/max(1, ny) for j in range(ny)]
+        inside = lambda x, y, e=0.0: any(h[0]-e < x < h[2]+e and h[1]-e < y < h[3]+e for h in ceil_holes)
+        for i, x in enumerate(cols):
+            for j, y in enumerate(lines):
+                if lamp and not inside(x, y):
+                    K.square_lamp(ship, f"light_{name}_{i+1}_{j+1}", x, y, z1, energy*3.6, reach)
         if pipes and fine() and y1-y0 > 2:
+            n = max(1, round((y1-y0)/beams))                     # deck beams overhead, clear of the lamps
+            for i in range(n):
+                y = y0+(y1-y0)*(i+.5)/n
+                near = min(lines, key=lambda l: abs(l-y)) if lines else 1e9
+                if abs(near-y) < .45:
+                    y = near+(.45 if y >= near else -.45)
+                for u0, u1, _, _ in grid((x0+.1, x1-.1), (y-.01, y+.01), ceil_holes):
+                    ins.join(P.box(u1-u0, .05, .14, O.DGREY, 0, ((u0+u1)/2, y, z1-.07))).join(P.box(u1-u0, .16, .02, O.DGREY, 0, ((u0+u1)/2, y, z1-.15)))
+            x = (cols[0]+cols[1])/2-.24 if nx > 1 else x0+(x1-x0)*.2
             for j, m in enumerate(PIPE):
-                x = x0+(x1-x0)*.27+j*.16
-                if not any(h[0]-.1 < x < h[2]+.1 for h in ceil_holes):
-                    ins.join(P.rod((x, y0+.12, z1-.09), (x, y1-.12, z1-.09), (.05, .03, .06, .022)[j], m, 8))
+                r = (.05, .03, .06, .022)[j]
+                if not any(h[0]-.1 < x+j*.16 < h[2]+.1 for h in ceil_holes):
+                    ins.join(K.rod((x+j*.16, y0+.1, z1-.09), (x+j*.16, y1-.1, z1-.09), r, m, 8))
+                    for side, yy, f in (("y-", y0+.1, 1), ("y+", y1-.1, -1)):
+                        if side not in lean:                     # a ring where it goes through the wall
+                            ins.join(P.box(r*2+.06, .02, r*2+.06, STEEL, 0, (x+j*.16, yy+f*.01, z1-.09)))
+
+    def post(self, pt, a, z0, knee, z1, dep, w, d):
+        """Wall frame. knee: where a sloped wall starts to lean, or None for a straight one."""
+        if knee is None:
+            if w > .2:                                           # a big one is an I-beam on a foot plate
+                self.ins.join(bar(pt(a, z0, d*.5), pt(a, z1, d*.5), w*.25 if abs(pt(1, 0)[0]-pt(0, 0)[0]) > .5 else d, O.RIB, d if abs(pt(1, 0)[0]-pt(0, 0)[0]) > .5 else w*.25))
+                self.ins.join(flat(pt, a, z0, z1, w, d))
+                return
+            self.ins.join(bar(pt(a, z0, .03), pt(a, z1, .03), w, O.RIB, d))
+            return
+        t = math.atan2(dep, z1-knee)/2
+        prof = [(0, z0), (0, knee), (dep, z1), (dep+d/math.cos(2*t), z1), (d, knee-d*math.tan(t)), (d, z0)]
+        v = [pt(a+e, z, q) for e in (-w/2, w/2) for q, z in prof]
+        m = Mesh().add(v, [(4, 5, 11, 10), (3, 4, 10, 9), (0, 1, 4, 5), (1, 2, 3, 4), (6, 11, 10, 7), (7, 10, 9, 8)], O.RIB)
+        c = np.mean(v, 0)
+        m.f = [(i if np.dot(np.cross(np.subtract(v[i[1]], v[i[0]]), np.subtract(v[i[2]], v[i[0]])), np.mean([v[k] for k in i], 0)-c) > 0 else i[::-1], g, s, u) for i, g, s, u in m.f]
+        self.ins.join(m)
+
+    def dress(self):
+        """Put a fitting on every stretch of wall that has nothing in front of it. Call it last."""
+        if not fine():
+            return
+        ship, n = self.ship, 0
+        game_solids = [(np.array(s["pos"]), np.array(s["quat"]), np.array(s["half"])) for s in ship.data["solids"] if s["kind"] == "furniture"]
+        points = [t["pos"] for t in ship.data["terms"]]+[l["foot"] for l in ship.data["ladders"]]
+        def free(p, r):
+            g = np.array(game(p))
+            for c, q, h in game_solids:
+                v = g-c
+                t = 2*np.cross(-q[:3], v)
+                if np.all(np.abs(v+q[3]*t+np.cross(-q[:3], t)) < h+(r, .25, r)):
+                    return False
+            return all(np.linalg.norm(g-np.array(t)) > r+.35 for t in points) and all(math.dist(p, k[:3]) > k[3]+r for k in self.kept)
+        put, last = {}, {}
+        for name, side, line, a, w, z0, z1, slope in self.bays:
+            s = 1 if side[1] == "+" else -1
+            c = lambda z, d=.25: (line-s*d, a, z) if side[0] == "x" else (a, line-s*d, z)
+            tall, i = z1-z0, put.get(name, 0)
+            if abs(a-last.get((name, side), -99)) < (4.4 if tall < 5 else 6.0):
+                continue                                         # one to every couple of metres is enough
+            up = free(c(z0+1.75, .3 if not slope else .45), .3)
+            low = free(c(z0+.6), .3)
+            if not up and not low:
+                continue
+            put[name], last[name, side] = i+1, a
+            pick = i % 5
+            if up and not slope:
+                z = z0+min(2.05, tall-.55)
+                if pick == 0:
+                    self.on_wall(side, line, a, z, K.vent(min(.62, w-.3), .40))
+                elif pick == 1:
+                    self.on_wall(side, line, a, z0+1.62, K.jbox(tall-1.62, 1.25 if low else 0, ("lightgreen", "lightamber")[:1+i % 2]))
+                elif pick == 2 or name in self.fires and pick == 3:
+                    self.on_wall(side, line, a, z-.15, K.hatch(min(.9, w-.3), .62, O.GREY, True, 4 if i % 2 else 0))
+                elif pick == 3 and low:
+                    self.fires.add(name)
+                    self.on_wall(side, line, a, z0+1.05, K.fire_point())
+                elif pick == 4:
+                    self.on_wall(side, line, a, z0+1.55, K.intercom())
+            elif up:                                             # on the sloped upper half
+                t = math.degrees(math.atan2(min(.6, (tall-1.5)*.42), tall-1.5))
+                m = K.vent(min(.62, w-.3), .36) if i % 2 else K.hatch(min(.9, w-.3), .55, O.GREY, True, 4)
+                self.on_wall(side, line, a, z0+1.5+(tall-1.5)*.5, m.moved(rot("x", t)), min(.6, (tall-1.5)*.42)*.5+.01)
+            elif low:
+                self.on_wall(side, line, a, z0+.62, K.hatch(min(.8, w-.35), .5, "sage") if i % 2 else K.vent(.5, .24), .012)
+        for d in self.doors:                                     # switches by every door, on both sides
+            e = -d["slide"] if d["leaf"] else 1
+            for s in (-1, 1):
+                o = e*(d["w"]/2+.28)
+                side = d["n"]+("+" if s < 0 else "-")
+                a, l = (d["y"], d["x"]) if d["n"] == "x" else (d["x"], d["y"])
+                p = (l+s*.2, a+o, d["z"]+1.3) if d["n"] == "x" else (a+o, l+s*.2, d["z"]+1.3)
+                if free(p, .05):
+                    self.on_wall(side, l, a+o, d["z"]+1.38, K.switches())
 
     # -------------------------------------------------------------- ways up and down
     def flight(self, x, ya, yb, z, rise, w=1.3, n=9):
@@ -156,43 +279,80 @@ class Decks:
             self.ship.solid((x, y, h-.06), (w, abs(d), .12), kind="ramp")
         for e in (-1, 1):
             a, b = (x+e*(w/2+.03), ya, z), (x+e*(w/2+.03), yb, z+rise)
-            self.ins.join(O.beam(np.add(a, (0, 0, -.02)), np.add(b, (0, 0, -.02)), .05, O.DGREY, .26))
-            self.ins.join(P.rod(np.add(a, (0, 0, .98)), np.add(b, (0, 0, .98)), .02, O.ORANGE, 8))
-            for t in (.03, .5, .97):
+            self.ins.join(bar(np.add(a, (0, 0, .06)), np.add(b, (0, 0, .02)), .05, O.DGREY, .26))
+            self.ins.join(K.tube([np.add(a, (0, 0, .30)), np.add(a, (0, 0, .98)), np.add(b, (0, 0, .98)), np.add(b, (0, 0, .30))], .02, O.ORANGE, 8, .10))
+            self.ins.join(K.rod(np.add(a, (0, 0, .55)), np.add(b, (0, 0, .55)), .014, O.ORANGE, 6))
+            for t in (0, .35, .67, 1):
                 p = np.add(a, np.subtract(b, a)*t)
-                self.ins.join(P.rod(p, p+(0, 0, .98), .016, O.ORANGE, 6))
+                self.ins.join(K.rod(p+(0, 0, .05), p+(0, 0, .98 if 0 < t < 1 else .5), .018, O.ORANGE, 6)).join(P.box(.05, .10, .10, STEEL, 0, p+(e*.01, 0, .12)))
 
     def rail(self, *pts, z):
-        """Guard rail through (x, y) points on a floor, with a box you cannot walk through."""
+        """Guard rail through (x, y) points on a floor, with a kick board and a box you cannot walk through."""
         for a, b in zip(pts, pts[1:]):
             a, b = np.array([*a, z]), np.array([*b, z])
-            for h in (.5, 1.0):
-                self.ins.join(P.rod(a+(0, 0, h), b+(0, 0, h), .02, O.ORANGE, 8))
+            self.ins.join(K.tube([a+(0, 0, .006), a+(0, 0, 1.0), b+(0, 0, 1.0), b+(0, 0, .006)], .02, O.ORANGE, 8, .08)).join(K.rod(a+(0, 0, .52), b+(0, 0, .52), .015, O.ORANGE, 6))
+            self.ins.join(bar(a+(0, 0, .07), b+(0, 0, .07), .012, O.YELLOW, .12) if abs(a[0]-b[0]) > abs(a[1]-b[1]) else bar(a+(0, 0, .07), b+(0, 0, .07), .12, O.YELLOW, .012))
             n = max(1, round(np.linalg.norm(b-a)/1.2))
             for i in range(n+1):
                 p = a+(b-a)*i/n
-                self.ins.join(P.rod(p, p+(0, 0, 1), .02, O.ORANGE, 6))
+                if 0 < i < n:
+                    self.ins.join(K.rod(p+(0, 0, .006), p+(0, 0, .99), .017, O.ORANGE, 6))
+                self.ins.join(P.box(.11, .11, .012, STEEL, 0, p+(0, 0, .006)))
             s = np.abs(b-a)+(.05, .05, 0)
             self.ship.solid((a+b)/2+(0, 0, .5), (s[0], s[1], 1.0), kind="furniture")
 
     def lift(self, name, x0, x1, y0, y1, stops):
-        """A plate that slides up a shaft. stops: floor heights, lowest first."""
+        """A plate that climbs two racks on the starboard wall of its shaft. stops: floor heights, lowest first."""
         x, y, z = (x0+x1)/2, (y0+y1)/2, stops[0]
+        w, d = x1-x0, y1-y0
         p = self.ship.part(name, (x, y, z), where="inside")
-        p.join(P.box(x1-x0-.1, y1-y0-.1, .08, "grate", 0, (0, 0, .04)))
+        p.join(P.box(w-.1, d-.1, .05, "grate", 0, (0, 0, .055))).join(P.box(w-.14, d-.14, .03, "darkmetal", 0, (0, 0, .015)))
         for e in (-1, 1):
-            p.join(P.box(x1-x0-.1, .06, .1, O.YELLOW, .01, (0, e*(y1-y0-.12)/2, .05)))
-        p.join(P.rail([(-(x1-x0)/2+.12, (y1-y0)/2-.1, 1.05), ((x1-x0)/2-.12, (y1-y0)/2-.1, 1.05)], .02, O.YELLOW, True, .05))
+            p.join(P.box(w-.1, .06, .07, O.YELLOW, .01, (0, e*(d-.12)/2, .046))).join(P.box(.06, d-.24, .07, O.YELLOW, .01, (e*(w-.12)/2, 0, .046)))
+            p.join(P.box(.10, .16, 1.0, O.YELLOW, .01, (w/2-.02, e*(d/2-.18), .52))).join(K.cyl(.05, .05, STEEL, 12).turned("y", 90).at(w/2-.01, e*(d/2-.18), .25)).join(K.cyl(.05, .05, STEEL, 12).turned("y", 90).at(w/2-.01, e*(d/2-.18), .85))
+        yy = d/2-.1
+        p.join(K.tube([(-w/2+.12, yy, .08), (-w/2+.12, yy, 1.05), (w/2-.14, yy, 1.05), (w/2-.14, yy, .08)], .02, O.YELLOW, 8, .08)).join(K.rod((-w/2+.12, yy, .55), (w/2-.14, yy, .55), .015, O.YELLOW, 6))
+        p.join(P.box(.20, .05, .26, O.DGREY, .01, (.55, yy, .93)))
+        for i, c in enumerate(("lightgreen", O.TAG, O.TAG, O.RED)):
+            p.join(P.box(.03, .012, .03, c, 0, (.49+.06*(i % 2)+.03, yy-.03, .98-.09*(i//2))))
         self.ship.moves(p, name, slide=stops[-1]-z, axis="z")
         self.ship.solid((x, y, z+.04), (x1-x0-.1, y1-y0-.1, .08), kind="floor")
         self.ship.data["lifts"].append({"name": name, "part": name, "group": name, "stops": [game((x, y, s)) for s in stops],
                                         "size": [round(x1-x0, 2), round(y1-y0, 2)]})
-        top = stops[-1]+3
-        for yy in (y0-.05, y1+.05):
-            self.ins.join(P.box(.12, .1, top-z, "darkmetal", .01, (x1+.04, yy, (top+z)/2)))
+        top = stops[-1]+1.3
+        for e in (-1, 1):                                        # racks, tied back to the wall at every deck and between
+            q = y+e*(d/2-.18)
+            self.ins.join(P.box(.10, .14, top-z, "darkmetal", .01, (x1+.09, q, (top+z)/2))).join(P.box(.02, .05, top-z, STEEL, 0, (x1+.03, q, (top+z)/2)))
+            for h in np.arange(z+1.4, stops[-2]+3, 2.2):
+                self.ins.join(P.box(4.9-x1-.13, .08, .10, O.DGREY, 0, ((4.9+x1+.13)/2, q, h)))
+        self.ins.join(P.box(.30, d-.3, .20, O.DGREY, .02, (x1+.09, y, top+.05)))
         for i, s in enumerate(stops):
             self.ship.term(f"term_{name}_{i+1}", (x0-.15, y1+.25, s+1.2), "lift", (-1, 0, 0))
-            self.ins.join(P.box(.12, .1, 1.25, O.DGREY, .01, (x0-.08, y1+.25, s+.62))).join(P.box(.03, .07, .07, "lightgreen", .005, (x0-.15, y1+.25, s+1.18)))
+            c = Mesh().join(P.box(.16, .16, .012, STEEL)).join(P.box(.09, .09, 1.05, O.DGREY, .01, (0, 0, .53))).join(P.box(.14, .18, .26, O.YELLOW, .015, (0, 0, 1.18)))
+            for zz, col in ((1.24, "lightgreen"), (1.13, O.TAG)):
+                c.join(K.cyl(.026, .02, STEEL, 12).turned("y", -90).at(-.068, 0, zz)).join(K.cyl(.019, .03, col, 12).turned("y", -90).at(-.068, 0, zz))
+            self.ins.join(c.at(x0-.08, y1+.25, s))
+
+
+def door_leaf(w, h, heavy=False):
+    """Sliding door: pressed panels, a porthole in a bolted ring, a sunk pull on each side, and bracing if it holds air."""
+    m = P.box(w, .07, h, "sage", .012, (0, 0, h/2))
+    for s in (-1, 1):
+        g = Mesh()
+        for z, hh in ((h*.24, h*.36), (h*.755, h*.40)):
+            for a, b, sx, sz in ((0, hh/2, w*.80, .03), (0, -hh/2, w*.80, .03), (-w*.40, 0, .03, hh), (w*.40, 0, .03, hh)):
+                g.join(K.quad(a, -.044, z+b, sx, sz, O.RIB))
+        g.join(K.quad(0, -.041, h*.495, w*.98, .07, O.YELLOW))
+        z = h*.76
+        g.join(K.lathe([(.187, 0), (.176, .022), (.135, .022), (.128, .006)], STEEL, 24).turned("x", 90).at(0, -.034, z)).join(K.lathe([(.130, .006), (0, .006)], "glass", 24).turned("x", 90).at(0, -.034, z))
+        for a in np.linspace(0, 2*math.pi, 8, endpoint=False) if fine() else ():
+            g.join(K.quad(.156*math.cos(a), -.060, z+.156*math.sin(a), .018, .018, O.BLACK))
+        g.join(K.quad(w*.44-.02, -.041, h*.58, .07, .24, O.BLACK)).join(P.box(.022, .03, .18, STEEL, .005, (w*.44-.02, -.052, h*.58)))
+        if heavy:
+            for zz in (h*.24-h*.09, h*.24+h*.09):
+                g.join(P.box(w*.78, .03, .07, O.DGREY, .008, (0, -.05, zz)))
+        m.join(g if s < 0 else g.turned("z", 180))
+    return m
 
 
 # ------------------------------------------------------------------ things only a carrier has
@@ -203,84 +363,7 @@ def hooks(rows=5, cols=7, dx=.32, dz=.30):
     for j in range(rows):
         for i in range(cols):
             x, z = (i-(cols-1)/2)*dx, j*dz
-            m.join(P.tube([(x, 0, z+.12), (x, -.07, z+.10), (x, -.075, z+.14)], .006, "bare", 5))
-            m.join(O.mug(cols_[(i*3+j*2) % 7]).turned("z", -90).turned("x", 8).at(x-.0, -.075+.062-.07, z-.0))
-            m.join(P.box(.13, .004, .035, O.TAG, 0, (x, -.002, z+.17)))
+            m.join(P.tube([(x, 0, z+.12), (x, -.07, z+.10), (x, -.075, z+.14)], .006, "bare", 4))
+            m.join(K.mug(cols_[(i*3+j*2) % 7], 7).turned("z", -90).turned("x", 8).at(x-.0, -.075+.062-.07, z-.0))
+            m.join(K.quad(x, -.004, z+.12, .05, .05, "bare"))
     return m
-
-
-def shelf(w=2.4, h=2.1, d=.5, levels=4, seed=1, what="boxes"):
-    """Steel shelving. Front faces -Y."""
-    rng = np.random.default_rng(seed)
-    m = Mesh()
-    for a in (-1, 1):
-        for b in (-1, 1):
-            m.join(P.box(.05, .05, h, O.DGREY, 0, (a*(w/2-.025), b*(d/2-.025), h/2)))
-    for k in range(levels):
-        z = .12+k*(h-.2)/levels
-        m.join(P.box(w, d, .03, O.RIB, 0, (0, 0, z)))
-        x, top = -w/2+.08, (h-.2)/levels-.1
-        while x < w/2-.2:
-            if what == "sheets":                                 # box files standing in rows
-                ww, hh = .07, .30
-                c = ("#C9C1AC", "#7D8680", "#A9834A", "#6E7F88")[int(rng.integers(4))]
-                m.join(P.box(ww, .26, hh, pal(c, .85), .004, (x+ww/2, -.06, z+.015+hh/2)))
-                m.join(P.box(.045, .004, .08, O.TAG, 0, (x+ww/2, -.193, z+.2)))
-                x += ww+(.008 if rng.random() > .12 else .16)
-            else:
-                ww, hh = float(rng.uniform(.28, .55)), float(rng.uniform(.55, .95))*top
-                m.join(P.box(ww, d*.8, hh, ("sage", O.RIB, pal("#7D7053", .8), O.DGREY)[int(rng.integers(4))], .015, (x+ww/2, 0, z+.015+hh/2)))
-                m.join(P.box(.12, .004, .07, O.TAG, 0, (x+ww/2, -d*.4-.003, z+hh*.6)))
-                x += ww+.05
-    return m
-
-
-def tank(r=.8, ln=2.8):
-    """Fuel tank on a cradle, along Y. The delivery the Patience never had."""
-    m = P.lathe([(0, 0), (r*.7, .06), (r, .35), (r, ln-.35), (r*.7, ln-.06), (0, ln)], pal("#C9C6BC", .45, .2), 24).turned("x", -90).at(0, -ln/2, r+.25)
-    for y in (-ln*.28, ln*.28):
-        m.join(P.box(r*2.1, .18, .5, O.YELLOW, .02, (0, y, .25)))
-        m.join(P.cyl(r*1.02, .08, O.DGREY, 24).turned("x", -90).at(0, y-.04, r+.25))
-    return m.join(P.cyl(.16, .14, O.RED, 12).turned("x", 90).at(0, -ln/2+.02, r+.25))
-
-
-def valve(r=.22):
-    """Valve wheel facing -Y."""
-    m = P.tube([(r*math.cos(t), -.12, r*math.sin(t)) for t in np.linspace(0, 2*math.pi, 17)], .018, O.RED, 6)
-    for a in (0, 60, 120):
-        c, s = r*math.cos(math.radians(a)), r*math.sin(math.radians(a))
-        m.join(P.rod((-c, -.12, -s), (c, -.12, s), .012, O.RED, 6))
-    return m.join(P.rod((0, 0, 0), (0, -.14, 0), .03, STEEL, 8))
-
-
-def torpedo(ln=4.2, r=.3):
-    """Along Y, on z = 0."""
-    m = P.lathe([(r*.5, 0), (r, .15), (r, ln-.8), (r*.55, ln-.15), (0, ln)], pal("#8B8E90", .45, .4), 16, True).turned("x", -90).at(0, -ln/2, r)
-    m.join(P.cyl(r*1.02, .2, O.YELLOW, 16).turned("x", -90).at(0, ln*.12, r))
-    for a in (45, 135, 225, 315):
-        m.join(P.box(.03, .5, .28, O.DGREY, 0, (0, -ln/2+.35, r*1.1)).turned("y", a).at(0, 0, r))
-    return m
-
-
-def lockers(w=1.2, h=1.8, d=.45, cols=2, rows=3, mat="sage"):
-    """The Ostrell locker wall with plain bar handles, light enough for a ship with thirty of them."""
-    m = P.box(w, d, h, O.DGREY, 0, (0, 0, h/2))
-    for i in range(cols):
-        for j in range(rows):
-            cw, ch = w/cols, h/rows
-            x, z = -w/2+cw*(i+.5), ch*(j+.5)
-            m.join(P.box(cw-.03, .03, ch-.03, mat, .012, (x, -d/2-.012, z)))
-            m.join(P.box(.17, .03, .025, O.BLACK, 0, (x, -d/2-.045, z)))
-            m.join(P.box(.12, .004, .07, O.YELLOW if (i+j) % 3 == 1 else O.TAG, 0, (x, -d/2-.029, z-ch*.28)))
-            for e in (-1, 1):
-                m.join(P.box(.035, .03, .06, O.BLACK, 0, (x+e*cw*.3, -d/2-.035, z+ch/2-.04)))
-    return m
-
-
-def cart():
-    """Yellow tool cart."""
-    m = P.box(1.1, .6, .5, O.YELLOW, .03, (0, 0, .6)).join(P.box(1.0, .5, .05, O.DGREY, .01, (0, 0, .88)))
-    for a in (-1, 1):
-        for b in (-1, 1):
-            m.join(P.cyl(.16, .08, O.BLACK, 14).turned("x", 90).at(a*.45, b*.22+.04, .16)).join(P.cyl(.07, .09, O.GREY, 8).turned("x", 90).at(a*.45, b*.22+.045, .16))
-    return m.join(P.tube([(.55, -.2, .8), (.75, -.2, 1.05), (.75, .2, 1.05), (.55, .2, .8)], .016, O.BLACK, 6, .05))
