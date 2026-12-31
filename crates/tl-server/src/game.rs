@@ -1787,7 +1787,7 @@ impl<S: Storage> Game<S> {
         let mut back = Vec::new();
         for (who, p) in &self.people {
             let long = |since: Tick, seconds: u64| since.0 + seconds * SECOND <= self.tick.0;
-            let fell = p.foot.stance == Stance::Fall && p.fell_from.is_some_and(|(_, since)| long(since, 2));
+            let fell = p.foot.stance != Stance::Float && p.fell_from.is_some_and(|(_, since)| long(since, 2));
             let helped = p.suit.blacked_out() || p.astray.is_some_and(|since| long(since, 5)) || p.homing.is_some_and(|since| long(since, HOME_LATEST));
             if !(fell || helped) {
                 continue;

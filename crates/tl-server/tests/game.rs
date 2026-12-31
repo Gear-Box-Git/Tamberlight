@@ -812,12 +812,17 @@ fn nobody_hops_vantrys_rails_and_steps_lead_back_up() {
 
 #[test]
 fn someone_pushed_out_of_a_ship_in_flight_is_brought_back_in() {
-    for flying in [true, false] {
+    // High over Vantry they fall. In space they float beside the ship, and fly home by themselves.
+    let over = Pose { frame: FrameId::Body(body::VANTRY), pos: DVec3::new(0.0, 3_000.0, 0.0), rot: DQuat::IDENTITY };
+    for (falls, floats) in [(true, false), (false, true), (false, false)] {
         let mut game = open(&MemoryStorage::new());
         game.join(ANN, "Ann").unwrap();
         let item = ship_of(&game, ANN);
         let ship = game.ship(item).unwrap().0;
-        if flying {
+        if falls {
+            game.ship_mut(item).unwrap().pose = over;
+        }
+        if floats {
             game.ship_mut(item).unwrap().pose.pos += DVec3::Y * 5_000.0;
         }
         fly(&mut game, 60, PilotInput { gear_down: true, ..Default::default() });
@@ -830,7 +835,7 @@ fn someone_pushed_out_of_a_ship_in_flight_is_brought_back_in() {
         (0..30).for_each(|_| game.step(|_, _| Control::None));
         assert!(!aboard(&game));
         (0..30 * 3).for_each(|_| game.step(|_, _| Control::None));
-        assert_eq!(aboard(&game), flying, "outside a parked ship is a fine place to be");
+        assert_eq!(aboard(&game), falls, "outside a parked ship is a fine place to be, floats: {floats}");
     }
 }
 

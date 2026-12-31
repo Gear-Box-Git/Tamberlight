@@ -355,6 +355,12 @@ impl Around<'_> {
         if self.board(s) || !self.weightless(s) {
             return;
         }
+        // Round a station people are measured from the station, also where its rooms have no weight.
+        let (here, still) = (s.pose(), Velocity::default());
+        let round = |b: &Built| self.world.change_frame(&here, &still, b.pose.frame, self.tick).is_some_and(|(p, _)| p.pos.distance(b.pose.pos) < b.reach);
+        if nearby(self.world, here, 0.0, self.tick).any(|(_, b)| round(b)) {
+            return;
+        }
         // Out in space, near a ship: from now on measured from her.
         let near = self.ships.iter().filter_map(|ship| Some((ship, self.seen_from(&before(ship), s.frame)?)));
         let near = near.map(|(ship, at)| (ship, at, at.0.pos.distance(s.pos))).filter(|n| n.2 < JOIN);
