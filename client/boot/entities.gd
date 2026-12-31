@@ -55,7 +55,11 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 		crates[id] = CargoCrate.create(kind["good"])
 	if kind["type"] == "Pack":
 		packs[id] = kind["name"]
-	var node: Node3D = crates[id] if crates.has(id) else (FightPeople.pack() if packs.has(id) else _ship(id, kind["model"]))
+	var node: Node3D
+	if kind["type"] == "Stuck":
+		node = StuckThing.create(kind["kind"], kind["size"])
+	else:
+		node = crates[id] if crates.has(id) else (FightPeople.pack() if packs.has(id) else _ship(id, kind["model"]))
 	nodes[id] = node
 	add_child(node)
 	Game.follow(id, node)

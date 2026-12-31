@@ -297,6 +297,10 @@ func went(e: Dictionary) -> void:
 	elif kind.ends_with("smoke"):
 		_sound("blast/smoke", at)
 		_cloud(at)
+	elif kind.ends_with("foam"):
+		_sound("blast/smoke", at, -4.0)
+		for i in 6:
+			_puff(at + Vector3(randf_range(-0.5, 0.5), randf_range(0.0, 0.7), randf_range(-0.5, 0.5)), StuckThing.FOAM, 0.8)
 
 
 ## Smoke that hides what is in it. The server gives it 25 seconds and the same size.

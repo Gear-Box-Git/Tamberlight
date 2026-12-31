@@ -203,9 +203,9 @@ impl crate::work::Around for Near<'_> {
     }
 }
 
-fn around<'a>(world: &'a World, doors: &'a AllDoors, ships: &'a BTreeMap<EntityId, Ship>, work: &Work, tick: Tick) -> Around<'a> {
+fn around<'a>(world: &'a World, doors: &'a AllDoors, ships: &'a BTreeMap<EntityId, Ship>, work: &Work, foam: Vec<(FrameId, Block)>, tick: Tick) -> Around<'a> {
     let ships = ships.iter().map(|(id, s)| Aboard { id: *id, model: &s.model, pose: s.state.pose, vel: s.state.vel, doors: &s.doors }).collect();
-    Around { world, doors, ships, crates: work.solid().collect(), tick }
+    Around { world, doors, ships, crates: work.solid().chain(foam).collect(), tick }
 }
 
 fn log(what: &str, e: impl Display) {
@@ -273,7 +273,7 @@ impl<S: Storage> Game<S> {
     pub fn turn_on(&mut self, preview: Preview) -> Result<(), String> {
         match preview {
             Preview::Fight => {
-                let fight = self.here(Fight::open)?;
+                let fight = self.here(Vec::new(), Fight::open)?;
                 self.fight = Some(Box::new(fight));
                 Ok(())
             }
@@ -285,17 +285,20 @@ impl<S: Storage> Game<S> {
         Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, doors: &self.doors }
     }
     fn around(&self) -> Around<'_> {
-        around(&self.world, &self.doors, &self.ships, &self.work, self.tick)
+        around(&self.world, &self.doors, &self.ships, &self.work, self.foam(), self.tick)
+    }
+    fn foam(&self) -> Vec<(FrameId, Block)> {
+        self.fight.iter().flat_map(|f| f.solid()).collect()
     }
     /// The game as fighting sees it.
-    fn here<R>(&mut self, f: impl FnOnce(&mut Here) -> R) -> R {
-        let around = around(&self.world, &self.doors, &self.ships, &self.work, self.tick);
+    fn here<R>(&mut self, foam: Vec<(FrameId, Block)>, f: impl FnOnce(&mut Here) -> R) -> R {
+        let around = around(&self.world, &self.doors, &self.ships, &self.work, foam, self.tick);
         f(&mut Here { around: &around, books: self.jobs.ledger_mut(), ids: &mut self.next_id, buildings: &self.buildings, now: self.now as i64 })
     }
     /// Does something in the fight, if there is one, then passes on what came of it.
     fn fight<R>(&mut self, f: impl FnOnce(&mut Fight, &mut Here) -> R) -> Option<R> {
         let mut fight = self.fight.take()?;
-        let result = self.here(|h| f(&mut fight, h));
+        let result = self.here(fight.solid().collect(), |h| f(&mut fight, h));
         let (say, moves) = fight.take_out();
         self.fight = Some(fight);
         for (who, pose) in moves {

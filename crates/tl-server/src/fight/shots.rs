@@ -35,6 +35,8 @@ pub struct Tossed {
     pub kind: String,
     pub frame: FrameId,
     pub fly: Flying,
+    /// Out of the surface it touched first.
+    pub on: DVec3,
 }
 
 /// Nearest approach of a line to an upright rod: part along the line, and the squared gap.

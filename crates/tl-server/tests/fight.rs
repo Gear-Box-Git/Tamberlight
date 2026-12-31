@@ -220,7 +220,6 @@ fn buying_takes_the_money_once_and_only_at_the_counter() {
     assert_eq!(g.jobs().ledger().credits(ANN), have - 980);
     assert_eq!(g.fighting().unwrap().kit_of(ANN).unwrap().guns.len(), 2);
     assert_eq!(g.request(ANN, TxId(78), buy("cal_sporting", 1)), Err(Refusal::NotEnoughMoney));
-    assert_eq!(g.request(ANN, TxId(79), buy("harrow_foam", 1)), Err(Refusal::Invalid));
     assert_eq!(g.request(ANN, TxId(80), buy("ostrell_frag", 4_000_000_000)), Err(Refusal::Invalid));
     drop(g);
     let mut g = open(&disk);
@@ -259,6 +258,60 @@ fn a_fast_gun_is_told_of_a_few_shots_at_a_time() {
     assert_eq!(all.len(), own.len(), "everyone hears of every shot in the end");
     assert!(all.iter().zip(&own).all(|(a, b)| a.1 == b.1 && a.2 == b.2), "and of the same ones");
     assert!(told.len() <= 50 / 8 + 3, "{} shots in {} messages", own.len(), told.len());
+}
+
+#[test]
+fn foam_sets_where_it_lands_and_can_be_shot_away_and_a_light_stays() {
+    let mut g = two(&MemoryStorage::new());
+    let hangar = scene()[0].place.point("term_guns").unwrap();
+    let shop = g.sight().look(id(&g, ANN), &[]).into_iter().find(|i| g.request(ANN, TxId(9), buy_at(*i, "harrow_foam")) == Err(Refusal::TooFar)).unwrap();
+    g.move_person(ANN, scene()[0].out(hangar.at, DQuat::IDENTITY));
+    rest(&mut g, 2);
+    for (n, what) in ["harrow_foam", "dray_sticky_light"].into_iter().enumerate() {
+        g.request(ANN, TxId(10 + n as u128), buy_at(shop, what)).unwrap();
+    }
+    g.move_person(ANN, floor(12.0));
+    g.move_person(BOB, floor(-2.0));
+    rest(&mut g, 2);
+    g.take_out();
+    let seen = |g: &mut G| -> Vec<(EntityId, String, [f32; 3])> {
+        g.take_out().into_iter().filter_map(|(to, m)| match m {
+            ToClient::Spawn { id, kind: EntityKind::Stuck { kind, size }, .. } if to == BOB => Some((id, kind, size)),
+            _ => None,
+        }).collect()
+    };
+    // At the floor in front of her.
+    let way = (floor(7.0).pos - (floor(12.0).pos + DVec3::Y * 1.6)).normalize();
+    ask(&mut g, ANN, FightAction::Throw { kind: "harrow_foam".into(), dir: way }).unwrap();
+    rest(&mut g, 40);
+    ask(&mut g, ANN, FightAction::Throw { kind: "dray_sticky_light".into(), dir: DVec3::new(way.x, 0.6, way.z) }).unwrap();
+    rest(&mut g, 150);
+    let there = seen(&mut g);
+    assert_eq!(there.len(), 2, "{there:?}");
+    let foam = there.iter().find(|t| t.1 == "harrow_foam").unwrap();
+    assert!(foam.2[0] > 1.0 && there.iter().any(|t| t.2 == [0.0; 3]));
+    // Nobody walks through it.
+    let gone = |g: &mut G| g.take_out().into_iter().any(|(to, m)| to == BOB && matches!(m, ToClient::Despawn { id } if id == foam.0));
+    let ahead = Control::Foot(FootInput { move_dir: DVec3::NEG_Z, ..Default::default() });
+    let start = foot(&g, ANN).pos;
+    for _ in 0..150 {
+        g.step(|w, _| if w == ANN { ahead.clone() } else { Control::None });
+    }
+    let walked = foot(&g, ANN).pos.distance(start);
+    assert!((1.0..7.0).contains(&walked), "{walked}");
+    assert!(!gone(&mut g));
+    // Enough shots clear it.
+    ask(&mut g, ANN, FightAction::Draw { gun: Some(0) }).unwrap();
+    let mut cleared = false;
+    for i in 0..900 {
+        let c = aim(&g, ANN, floor(7.0).pos + DVec3::Y * 0.4, i % 12 < 3);
+        g.step(|w, _| if w == ANN { c.clone() } else { Control::None });
+        if i % 240 == 200 {
+            let _ = ask(&mut g, ANN, FightAction::Reload { round: RoundKind::Standard });
+        }
+        cleared |= gone(&mut g);
+    }
+    assert!(cleared, "shot away");
 }
 
 #[test]

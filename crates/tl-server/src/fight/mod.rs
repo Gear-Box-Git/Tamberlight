@@ -10,6 +10,7 @@ mod npc;
 mod prison;
 mod shop;
 mod shots;
+mod stuck;
 
 use data::{FightData, Side};
 use fighter::{piece_id, Fighter, Kit, Pack, SavedFighter};
@@ -18,6 +19,7 @@ use law::Law;
 use rand::{rngs::StdRng, Rng, SeedableRng};
 use serde::{Deserialize, Serialize};
 use shots::{Bullet, Remains, Tossed};
+use stuck::{Growing, Stuck};
 use std::collections::BTreeMap;
 use tl_body::{Body, BodySpec, Cause, Hurt, Life};
 use tl_core::{
@@ -146,6 +148,8 @@ pub struct Fight {
     bullets: Vec<Bullet>,
     tossed: Vec<Tossed>,
     smoke: Vec<Smoke>,
+    stuck: Vec<Stuck>,
+    growing: Vec<Growing>,
     noises: Vec<Noise>,
     remains: Vec<Remains>,
     law: Law,
@@ -213,6 +217,8 @@ impl Fight {
             bullets: Vec::new(),
             tossed: Vec::new(),
             smoke: Vec::new(),
+            stuck: Vec::new(),
+            growing: Vec::new(),
             noises: Vec::new(),
             remains: Vec::new(),
             law,
@@ -363,6 +369,7 @@ impl Fight {
     pub fn others(&self) -> impl Iterator<Item = (EntityId, EntityKind, Pose, Option<&FootState>)> {
         let people = self.fighters.values().filter(|f| f.is_npc()).map(|f| (f.id, EntityKind::Person { name: f.name.clone() }, f.foot.pose(), Some(&f.foot)));
         people.chain(self.remains.iter().map(|r| (r.entity, EntityKind::Pack { name: r.name.clone() }, r.pose, None)))
+            .chain(self.stuck.iter().map(|s| (s.id, s.kind(), s.pose, None)))
     }
 
     pub fn other(&self, id: EntityId) -> Option<(EntityKind, Pose)> {
@@ -693,6 +700,9 @@ impl Fight {
                 self.blow(h, on, Some(b.by), spot, Blow::shot(b.energy, b.round, b.damage * left, b.pierce), Cause::Shot);
                 continue;
             }
+            if let Some(part) = part {
+                self.wear_foam(b.frame, b.pos + along * part, 0.03, b.damage);
+            }
             b.pos += along;
             b.far += along.length();
             if part.is_none() && b.far < b.most - 0.01 {
@@ -723,7 +733,14 @@ impl Fight {
         let me = self.fighters.get_mut(&who).expect("asked");
         me.next_swing = Tick(tick.0 + (blade.as_ref().map_or(1.0, |b| b.swing) * f64::from(TICK_HZ)) as u64);
         self.say.push(Say::Seen(me.id, GameEvent::Fight(FightEvent::Swung { who: me.id })));
-        let Some((on, p, far)) = met else { return Ok(()) };
+        let Some((on, p, far)) = met else {
+            // Foam can be hacked away.
+            let eye = here.pos + here.up() * (here.height - 0.12);
+            if let Some(s) = h.around.struck(here.frame, eye, ahead * reach) {
+                self.wear_foam(here.frame, eye + ahead * reach * s.part, 0.05, blade.as_ref().map_or(20.0, |b| b.damage));
+            }
+            return Ok(());
+        };
         let aware = self.fighters[&on].mind.as_ref().is_some_and(|m| m.foe.is_some());
         if self.fighters[&on].body.is_up() && melee::can_take_down(here.pos, p.pos, p.rot * DVec3::NEG_Z, aware) {
             let how = if alive { melee::Takedown::KnockOut } else { melee::Takedown::Kill };
@@ -779,7 +796,7 @@ impl Fight {
         let p = h.around.pose_in(from, frame).ok_or(Refusal::Gone)?;
         let turn = p.rot * from.rot.inverse();
         let fly = Flying::throw(p.pos, turn * vel, p.rot * DVec3::NEG_Z, speed);
-        let t = Tossed { id: h.new_id().0, by: who, kind: kind.into(), frame, fly };
+        let t = Tossed { id: h.new_id().0, by: who, kind: kind.into(), frame, fly, on: DVec3::Y };
         let e = FightEvent::Thrown { id: t.id, kind: kind.into(), at: p, vel: fly.vel };
         self.say.push(Say::Seen(self.fighters[&who].id, GameEvent::Fight(e)));
         self.tossed.push(t);
@@ -796,7 +813,10 @@ impl Fight {
             let effect = match t.fly.step(spec, gravity, 0.004, &ray, TICK_DT) {
                 Some(ThrownEvent::Goes(e)) => Some(e),
                 Some(ThrownEvent::Fizzled) => None,
-                _ => {
+                other => {
+                    if let Some(ThrownEvent::Touched(c)) = other {
+                        t.on = c.normal;
+                    }
                     self.tossed.push(t);
                     continue;
                 }
@@ -829,13 +849,25 @@ impl Fight {
                         }
                     }
                 }
-                Effect::Foam { .. } | Effect::Light { .. } => {}
+                // Out in space it has nothing to hold on to that stays put.
+                Effect::Foam { .. } | Effect::Light { .. } if t.frame == FrameId::System => {}
+                Effect::Foam { opening_m2, grows, strength } => {
+                    let (pose, size) = stuck::foam_shape(h.around, t.frame, t.fly.pos, t.on, opening_m2);
+                    let stuck = Stuck { id: h.new_id(), by: t.by, kind: t.kind.clone(), pose, size, left: strength, until: Tick(0) };
+                    self.growing.push(Growing { stuck, sets: until(grows) });
+                }
+                Effect::Light { seconds, .. } => {
+                    let pose = Pose { rot: DQuat::from_rotation_arc(DVec3::Y, t.on), ..at };
+                    self.stick(Stuck { id: h.new_id(), by: t.by, kind: t.kind.clone(), pose, size: DVec3::ZERO, left: 1.0, until: until(seconds) });
+                }
             }
         }
         self.smoke.retain(|s| s.until > tick);
+        self.set_foam(h.around, tick);
     }
 
     fn blast(&mut self, h: &mut Here, by: AccountId, frame: FrameId, at: DVec3, effect: &Effect) {
+        self.wear_foam(frame, at, 0.5, effect.blast(0.0) * 4.0);
         let met: Vec<_> = self.fighters.iter().filter(|(_, f)| !f.body.is_dead()).filter_map(|(who, f)| {
             let p = h.around.pose_in(&Pose { pos: f.foot.centre(), ..f.foot.pose() }, frame)?;
             let damage = effect.blast(p.pos.distance(at));

@@ -109,6 +109,9 @@ pub enum EntityKind {
     Crate { good: String },
     /// What someone who died was carrying.
     Pack { name: String },
+    /// Something thrown that stayed where it landed, a key into `data/gear/thrown.ron`. The pose is
+    /// the middle of its underside. Foam is a solid box of this size, metres; a light has none.
+    Stuck { kind: String, size: [f32; 3] },
     /// Built places with doors, lifts and desks. A file name in `client/assets/places`.
     /// Its `Spawn` is followed by a `PointChanged` for every point that is not shut.
     Place { name: String },

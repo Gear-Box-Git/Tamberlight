@@ -37,7 +37,7 @@ impl Fight {
                 })),
                 Ware::Parts => out.extend(self.cat.parts.iter().map(|p| row(p.id.clone(), &p.name, "part", p.price, p.line.clone()))),
                 Ware::Blades => out.extend(self.cat.blades.iter().map(|b| row(b.id.clone(), &b.name, "blade", b.price, b.maker.name().into()))),
-                Ware::Thrown => out.extend(self.cat.thrown.iter().filter(|t| useful(&t.effect)).map(|t| row(t.id.clone(), &t.name, "thrown", t.price, t.maker.name().into()))),
+                Ware::Thrown => out.extend(self.cat.thrown.iter().map(|t| row(t.id.clone(), &t.name, "thrown", t.price, t.maker.name().into()))),
                 Ware::Care => out.push(row("dressing".into(), "Dressing", "care", self.data.dressing_price, "Closes one wound".into())),
                 Ware::Ammo => {
                     let mut seen = Vec::new();
@@ -215,11 +215,6 @@ impl Fight {
         self.fighters.get_mut(&who).expect("at a shelf").draw(&self.cat, None);
         self.change(h, who, TxId(rand::random()), kit, Vec::new(), Vec::new())
     }
-}
-
-/// Foam and stuck lights do nothing yet, so nobody can spend money on foam.
-fn useful(e: &Effect) -> bool {
-    !matches!(e, Effect::Foam { .. })
 }
 
 fn put_by(kit: &mut Kit, what: Stored) -> Result<(), Refusal> {
