@@ -141,6 +141,11 @@ impl Prison {
         out
     }
 
+    /// Lets someone go at once, with nothing left to serve. Returns whether they were inside.
+    pub fn pardon(&mut self, who: AccountId) -> bool {
+        self.inmates.remove(&who).is_some()
+    }
+
     /// Found a way out. The time left waits for them, and more.
     pub fn escape(&mut self, who: AccountId, book: &mut LawBook, area: &str, now: Time) -> Result<(), LawError> {
         let i = self.inmates.remove(&who).ok_or(LawError::NotAPrisoner)?;

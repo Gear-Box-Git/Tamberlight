@@ -373,7 +373,7 @@ fn still(foot: &FootState) -> FootInput {
     FootInput { yaw: foot.last_input_yaw, pitch: foot.last_input_pitch, ..FootInput::default() }
 }
 
-fn near_line(p: DVec3, a: DVec3, b: DVec3) -> f64 {
+pub(super) fn near_line(p: DVec3, a: DVec3, b: DVec3) -> f64 {
     let along = b - a;
     let t = ((p - a).dot(along) / along.length_squared().max(1e-9)).clamp(0.0, 1.0);
     p.distance(a + along * t)

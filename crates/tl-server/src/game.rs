@@ -1,6 +1,6 @@
 use crate::{
     cases::Cases,
-    fight::{Fight, Here, Say},
+    fight::{care::air_at, Fight, Here, Say},
     circle::{self, Circles},
     deals::{Deals, Town},
     make::{Land, Making},
@@ -27,7 +27,7 @@ use tl_core::{
     deal::{DealAsk, DealNews},
     make::MakeAsk,
     msg::{Action, Channel, Control, EntityKind, EntityState, GameEvent, Refusal, Snapshot, ToClient, TowerLine, WickNews},
-    person::{PersonOwn, PersonVisible, Stance, ToolHead},
+    person::{Outside, PersonOwn, PersonVisible, Stance, ToolHead},
     ship::{FlightMode, PilotInput, ShipVisible},
     social::{Doing, SocialAsk},
     AccountId, EntityId, FrameId, ItemId, Pose, Tick, TxId, Velocity, TICK_DT, TICK_HZ,
@@ -191,6 +191,8 @@ struct Person {
     at_vantry: bool,
     /// The head of the tool in their hand, and whether it is working.
     tool: Option<(ToolHead, bool)>,
+    /// The air here without a helmet, looked at a few times a second.
+    outside: Outside,
 }
 
 impl Person {
@@ -553,7 +555,8 @@ impl<S: Storage> Game<S> {
     /// The game as fighting sees it.
     fn here<R>(&mut self, foam: Vec<(FrameId, Block)>, f: impl FnOnce(&mut Here) -> R) -> R {
         let around = around(&self.world, &self.doors, &self.ships, &self.work, foam, self.tick);
-        f(&mut Here { around: &around, books: self.jobs.ledger_mut(), ids: &mut self.next_id, buildings: &self.buildings, now: self.now as i64 })
+        let hull = |id| self.ships.get(&id).map(|s| s.item);
+        f(&mut Here { around: &around, hull: &hull, books: self.jobs.ledger_mut(), ids: &mut self.next_id, buildings: &self.buildings, now: self.now as i64 })
     }
     /// Does something in the fight, if there is one, then passes on what came of it.
     fn fight<R>(&mut self, f: impl FnOnce(&mut Fight, &mut Here) -> R) -> Option<R> {
@@ -905,7 +908,7 @@ impl<S: Storage> Game<S> {
                     (standing(&middle), Some(Seat { ship, name: PILOT.into() }))
                 }
             };
-            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), job_calls: Vec::new(), fell_from: None, at_vantry: false, tool: None };
+            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), job_calls: Vec::new(), fell_from: None, at_vantry: false, tool: None, outside: Outside::Safe };
             self.people.insert(who, person);
             if let Some(seat) = seat {
                 // Taken by someone else: stay standing beside it.
@@ -2113,11 +2116,12 @@ impl<S: Storage> Game<S> {
                 // The view turns by the change in these, so someone who is not there keeps theirs.
                 let still = FootInput { yaw: foot.last_input_yaw, pitch: foot.last_input_pitch, ..Default::default() };
                 step_person(&mut foot, walks.get(who).unwrap_or(&still), &around);
-                (*who, foot)
+                let look = (self.tick.0 + p.id.0).is_multiple_of(10);
+                (*who, foot, if look { air_at(&around, &foot) } else { p.outside })
             })
             .collect();
         let aloft: HashSet<_> = self.ships.iter().filter(|(_, s)| !s.state.held && !self.can_leave(s)).map(|(id, _)| *id).collect();
-        for (who, foot) in moved {
+        for (who, foot, outside) in moved {
             let held = self.work.carried_by(who).and_then(|id| Some((id, self.work.get(id)?)));
             let mass = held.and_then(|(_, c)| self.jobs.content().goods.get(&c.good)).map_or(0.0, |g| g.crate_mass_kg);
             let held = held.map(|(id, _)| id);
@@ -2132,7 +2136,7 @@ impl<S: Storage> Game<S> {
             } else if foot.grounded && foot.pos.y > VANTRY_LOW {
                 p.at_vantry = foot.pos.length() < VANTRY_REACH;
             }
-            p.foot = foot;
+            (p.foot, p.outside) = (foot, outside);
             if p.foot.carrying != held {
                 match held {
                     Some(id) => tl_foot::pick_up(&mut p.foot, id, mass),
@@ -2486,7 +2490,7 @@ impl<S: Storage> Game<S> {
             }
             None => Own::Person { id: me.id, state: Box::new(me.foot) },
         };
-        let own_person = self.fight.as_ref().map_or(PersonOwn::default(), |f| f.own(who));
+        let own_person = self.fight.as_ref().map_or(PersonOwn { outside: me.outside, ..PersonOwn::default() }, |f| f.own(who));
         Some((Snapshot { tick: self.tick, acked_input: Tick(0), entities: Vec::new(), own_ship, own_person: Some(own_person) }, Some(own)))
     }
 }

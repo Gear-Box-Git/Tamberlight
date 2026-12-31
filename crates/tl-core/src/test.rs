@@ -8,7 +8,7 @@ pub enum TestAsk {
     Go { to: String, ship: bool },
     /// Your ship becomes this model, a key into `data/ships`, and you sit at its controls.
     Ship { model: String },
-    /// Hull, faults and fuel as new.
+    /// Hull, faults and fuel as new. You are healed, let out of prison and forgiven too.
     Mend,
     /// Puts your ship back on its legs, a little above where it lies.
     Upright,
