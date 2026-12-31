@@ -227,13 +227,6 @@ fn weave(t: Tick) -> PilotInput {
     PilotInput { throttle: 0.5 + 0.5 * x.sin(), rotate: glam::DVec3::new(0.3 * x.cos(), 0.5 * (x * 0.7).sin(), 0.0), ..Default::default() }
 }
 
-fn run(players: &mut [Player], secs: f64, mut each: impl FnMut(f64, &mut [Player])) {
-    run_until(players, |t, players| {
-        each(t, players);
-        t >= secs
-    });
-}
-
 /// One unbroken run: the players' clocks lose time between runs.
 fn run_until(players: &mut [Player], mut done: impl FnMut(f64, &mut [Player]) -> bool) {
     let start = Instant::now();
