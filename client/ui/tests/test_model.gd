@@ -9,7 +9,7 @@ class FakeGame:
 	func request(a: Variant) -> void: sent.append(a)
 	func local_state() -> Dictionary: return now
 	func ship_of(_id: int) -> int: return 3
-	func trips() -> Dictionary: return {"oru": {"trip_min": 3.6, "fuel": 0.2}, "sill": {"blocked": true}}
+	func trips() -> Dictionary: return {"oru": {"trip_min": 3.6, "fuel": 0.2}, "sill": {"blocked": true, "wick": {"cost": 30.0, "trouble": ""}}}
 
 
 func _link() -> UiGameLink:
@@ -154,11 +154,14 @@ func test_leaving_and_landing_are_told_apart() -> void:
 		return l.state.landing
 	same(at.call(4.0)["leaving"], true, "cleared on the pad is to leave")
 	same(UiTripPanel.content(l.state)["rows"], [["text", "Cleared to leave", "good"]], "and says so")
-	l.game.now["landing"].merge({"station": "Corrin Ring", "distance": 4.0, "side": -3.0}, true)
-	l.on_event({"type": "Tower", "station": 5, "line": {"type": "Cleared", "pad": 0}})
+	l.game.now["landing"].merge({"station": "Corrin Ring", "distance": 4.0, "side": -3.0, "state": "leaving", "opening": true}, true)
 	l.pull()
 	var rows: Array = UiTripPanel.content(l.state)["rows"]
 	check("Wait for the door" in rows[0][1] and "3 m left of centre" in rows[1][1], "how to get out: %s" % [rows])
+	l.on_event({"type": "Tower", "station": 5, "line": {"type": "Cleared", "pad": 0}})
+	l.game.now["landing"].erase("opening")
+	l.pull()
+	same(UiTripPanel.content(l.state)["rows"][0][1], "The door is open", "the tower speaks once it is")
 	l.on_event({"type": "Tower", "station": 7, "line": {"type": "Cleared", "pad": 0}})
 	at.call(4.0)
 	same(at.call(2000.0)["leaving"], true, "still leaving on the way out")
@@ -180,6 +183,17 @@ func test_the_course_and_trips_reach_the_map() -> void:
 	l.look_up_trips()
 	same(l.state.places["oru"]["trip_min"], 3.6, "minutes to a place")
 	check(str(l.state.places["sill"]["note"]) != "", "and why there is no way")
+	same(l.state.places["sill"]["wick"]["cost"], 30.0, "a crossing may still go there")
+	l.game.now = {"connected": true, "context": "pilot", "burn": {}, "wick": {"to": "Oru", "state": "align"}}
+	l.pull()
+	same(l.state.route, "oru", "a crossing is a course too")
+	l.game.now = {"connected": true, "context": "pilot", "burn": {}}
+	l.pull()
+	same([l.state.route, l.state.wick], ["", {}], "a ship without the drive")
+	var said := []
+	l.state.notice.connect(func(t: String, _k: String) -> void: said.append(t))
+	l.on_event({"type": "EmberRead", "ember": 9, "to": 2})
+	same(said, ["This ember leads to Oru"], "an ember is read")
 	l.free()
 
 

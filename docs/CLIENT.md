@@ -6,7 +6,7 @@ Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real
 
 ## What is in the starting scene
 
-`client/boot/boot.tscn` holds the interface, the world, the sound director, the effects and two scripts of its own. `entities.gd` makes a node for each thing the server shows you. `scenery.gd` holds the places, each fixed to the body it stands on. `hands.gd` works out what the player can do right here, shows it as a prompt, and sends the request when the button is pressed.
+`client/boot/boot.tscn` holds the interface, the world, the sound director, the effects and two scripts of its own. `entities.gd` makes a node for each thing the server shows you. `scenery.gd` holds the places, each fixed to the body it stands on. `hands.gd` works out what the player can do right here, shows it as a prompt, and sends the request when the button is pressed. `tool_choice.gd` does the same for the hand tool: which head is out, and what it can do to the seam of ore in front of you. `seam_rock.gd` draws a seam as hot as the server says it is. Tools and seams show only where trade is switched on. `job_marks.gd` draws the next gates to fly through and points to scan, from `marks` in `Game.local_state()`.
 
 ## Game
 
@@ -17,9 +17,13 @@ Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real
 | `play_solo(player_name)`, `host_local(player_name)`, `connect_to(address, player_name)`, `leave()` | Start and stop. An address is `host` or `host:port`. A failure arrives as `disconnected` with the reason |
 | `request(action) -> int` | Asks the server for something. The number comes back in `replied` |
 | `set_course(place) -> int` | Plots a long burn to a place on the map, such as `oru`. Empty clears it. Answers like `request` |
+| `set_crossing(place) -> int` | The same with the Wick drive (`docs/WICK_DRIVE.md`). A ship has one course at a time: a burn replaces a crossing and the other way round |
+| `mark_here(label) -> int` | Marks where you stand for your party. Answers like `request` |
 | `set_pilot(fields)`, `set_foot(fields)` | What the player is holding down. Send only what changed. The client picks which one to use |
 | `local_state() -> Dictionary` | Your own state now: `id`, `time`, `own_ship`, `pilot`, what the interface reads (listed in `client/ui/README.md`), and everything in `state_changed` |
 | `follow(id, node)` | Moves your `Node3D` with that thing every frame |
+| `ship_order(ask) -> int` | Something about the guns or systems of the ship you are in: an `Ask` from `crates/tl-combat`, such as `{"type": "Repair"}`. Answers like `request` |
+| `turrets_of(ship) -> Dictionary` | Gun name to where it points in the ship's axes, for turrets that somebody works |
 | `follow_body(body, node)` | The same for a moon or a station, so what you put in the node stands on it |
 | `true_place(position) -> Array` | A drawn position as `[frame, x, y, z, seconds]`, with 64-bit numbers |
 | `transform_of(id)`, `ship_of(id)` | Where it is drawn; which ship it is inside, or -1 |
@@ -32,7 +36,12 @@ Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real
 | `state_changed(id, state)` | About 15 times a second: `pose`, `vel`, `speed`, `ship`, `person`, `air_density`, and `height` when there is ground below. |
 | `event(event)` | A `GameEvent`. A `Guide` line arrives as `Speech` with `who`, `text` and `line`, the id of its sound |
 | `replied(seq, refusal)` | `refusal` is empty when the server agreed, otherwise a `Refusal` name |
+| `combat(news)` | `Fired`, `Hit`, `Happened`, `Decoy` or `MissileGone`, to draw and hear. `client/combat` does both |
 | `origin_moved()` | All drawn positions shifted together. Restart trails and world-space particles |
+
+`local_state().wick` is there only when your ship carries a Wick drive: `glass` and `glass_max` in kg, `rest_s`, `dark_s`, `warm_s` (its whole warm-up) and `trouble`, one word for why it would not light now, or empty: `fight`, `net`, `tether`, `harbour`, `broken`, `too_deep`, `too_fast`, `strayed`, `too_heavy`, `no_glass`, `resting`. With a crossing plotted it also has `to`, `distance`, `cost` in kg, `warmed` 0 to 1, `off_line` in degrees and `state`: `align`, `ready` or `warming`. For the map, each place in `trips()` then also has `wick`: `cost` and `trouble` (empty, `no_glass`, or `blocked` when a body is in the way, with no cost). A place that cannot be crossed to has none.
+
+To try an unfinished feature, start the game with `-- --preview=NAME`. It is passed on to the server the game runs. `tamberlight-server --help` lists the option.
 
 ## Shape of the dictionaries
 
