@@ -34,7 +34,7 @@ const WICK := {
 const COURSE := {
 	"set_course": {
 		"Busy": "Leave travel mode to end this burn first",
-		"NotAllowed": "Not enough fuel to get there",
+		"NotAllowed": "Not enough fuel to get there. A pump in the hangar or at Vantry fills the tank",
 		"NoSpace": "Something is in the way, fly clear of it first",
 		"Invalid": "Too close for a long burn, fly there yourself",
 	},
