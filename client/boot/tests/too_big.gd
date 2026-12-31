@@ -48,6 +48,10 @@ func _run() -> void:
 			continue
 		game.request(asks.ask(["model", ship]))
 		await _wait(1.0)
+		var lit := func() -> bool:
+			var model: Node = boot.entities.ships.get(boot._aboard)
+			return model != null and model.data.name == ship and is_instance_valid(boot._screens) and boot._screens.get_parent() == model
+		say(await _until(lit, 20), "%s has working screens after changing into it" % ship)
 		for place: Array in [["flight/vantry", "vantry", 7], ["flight/near", "corrin", 5]]:
 			await _call(ship, place[0], place[1], place[2])
 	game.leave()
