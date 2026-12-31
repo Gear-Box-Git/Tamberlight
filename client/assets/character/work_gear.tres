@@ -1,0 +1,28 @@
+[gd_resource type="StandardMaterial3D" load_steps=6 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/character/tex/work_color.jpg" id="1"]
+[ext_resource type="Texture2D" path="res://assets/character/tex/work_normal.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/character/tex/work_orm.jpg" id="3"]
+[ext_resource type="Texture2D" path="res://assets/character/tex/work_grain_shade.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/character/tex/work_grain_normal.png" id="5"]
+
+[resource]
+resource_name = "suit_gear"
+cull_mode = 2
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("1")
+metallic = 1.0
+metallic_texture = ExtResource("3")
+metallic_texture_channel = 2
+roughness_texture = ExtResource("3")
+roughness_texture_channel = 1
+normal_enabled = true
+normal_scale = 1.7
+normal_texture = ExtResource("2")
+ao_enabled = true
+ao_texture = ExtResource("3")
+detail_enabled = true
+detail_blend_mode = 3
+detail_uv_layer = 1
+detail_albedo = ExtResource("4")
+detail_normal = ExtResource("5")

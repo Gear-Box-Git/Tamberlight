@@ -2,7 +2,8 @@
 
     TL_CHAR_SRC=/tmp/src python art/character/body.py [name ...]
 
-The models hold head and neck skin, hands, hair, eyes and a skin suit. The bare body is never written
+The models hold head and neck skin, hands, hair, eyes and a skin suit. Hair, brows and lashes come from groom.py;
+client/character/person_import.gd finishes the materials (skin that lets light through, wet eyes) as Godot imports them. The bare body is never written
 out, and skin textures are baked only where the kept head and hand faces are. Who people are is in
 people.py; `shaped(name)` is re-exported here for other scripts.
 """
@@ -13,20 +14,21 @@ import os
 import sys
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import groom
 import mh
 from people import PEOPLE, Body, base, shaped  # noqa: F401  (Body, shaped are for importers)
 
 OUT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../client/assets/character"))
 TEX = f"{mh.ARA}/textures"
 SUIT = 0.0025      # how far the skin suit stands off the skin
-REAL = {"head": 2048, "hands": 1024, "hair": 1024, "eyes": 512, "fabric": 512}
+REAL = {"head": 2048, "hands": 1024, "eyes": 512, "fabric": 512}
 
 
 # ---------------------------------------------------------------- small mesh tools
@@ -329,7 +331,31 @@ def bleed(img, hit):
     return img[i[0], i[1]]
 
 
-def repack(m, w, h, strip):
+def warp(m, uv, want):
+    """Stretch one island's uvs along each axis, so skin that matters gets more of the picture. `want` is how fine
+    each vertex should be. No seams move."""
+    t = m["tris"]
+    p, q = m["pos"][t], uv[t]
+    e1, e2, d1, d2 = p[:, 1] - p[:, 0], p[:, 2] - p[:, 0], q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]
+    det = d1[:, 0] * d2[:, 1] - d2[:, 0] * d1[:, 1]
+    ok = np.abs(det) > 1e-10
+    det = np.where(ok, det, 1)[:, None]
+    along = ((e1 * d2[:, 1:] - e2 * d1[:, 1:]) / det, (e2 * d1[:, :1] - e1 * d2[:, :1]) / det)
+    out = np.zeros_like(uv)
+    for ax in (0, 1):
+        need = np.linalg.norm(along[ax], axis=1) * want[t].max(1) * ok
+        x = q[..., ax].mean(1)
+        lo, hi = uv[:, ax].min(), uv[:, ax].max()
+        k = 60
+        b = np.clip(((x - lo) / (hi - lo) * k).astype(int), 0, k - 1)
+        d = np.array([np.percentile(need[b == i], 85) if (b == i).any() else 0 for i in range(k)])
+        d = ndi.gaussian_filter1d(np.maximum(d, 0.12 * d.max()), 1.5, mode="nearest")
+        s = np.r_[0, np.cumsum(d)] / d.sum()
+        out[:, ax] = np.interp((uv[:, ax] - lo) / (hi - lo), np.linspace(0, 1, k + 1), s)
+    return out
+
+
+def repack(m, w, h, strip, want=None):
     """New uvs for kept skin faces: the biggest island fills the texture, small ones share a strip below it."""
     n = len(m["pos"])
     e = np.concatenate([m["tris"][:, [0, 1]], m["tris"][:, [1, 2]]])
@@ -344,7 +370,13 @@ def repack(m, w, h, strip):
     for j, i in enumerate(big):
         a, b = box[i]
         cw = w / len(big)
-        out[lab == i] = ((m["uv"][lab == i] - a) / (b - a) * [cw - 2 * g, main - 2 * g] + [j * cw + g, g]) / [w, h]
+        at = (m["uv"][lab == i] - a) / (b - a)
+        if want is not None:
+            one = compact({**m, "at": np.zeros((n, 2)), "id": np.arange(n)[:, None], "tris": m["tris"][lab[m["tris"][:, 0]] == i]})
+            at = np.zeros((n, 2))
+            at[one["id"][:, 0]] = warp(one, one["uv"], want[one["id"][:, 0]])
+            at = at[lab == i]
+        out[lab == i] = (at * [cw - 2 * g, main - 2 * g] + [j * cw + g, g]) / [w, h]
     cw = w / max(len(small), 1)
     for j, i in enumerate(small):
         a, b = box[i]
@@ -362,6 +394,48 @@ def normal_map(height, strength):
     gy, gx = np.gradient(height)
     n = unit(np.stack([-gx * strength, gy * strength, np.ones_like(gx)], -1))
     return n * 0.5 + 0.5
+
+
+def noise3(seed, pos, size):
+    """Smooth noise in space, `size` metres across, so it is even whatever the uvs do."""
+    v = np.random.default_rng(seed).standard_normal((48, 48, 48)).astype(np.float32)
+    q = np.moveaxis(pos / size + seed * 7.31, -1, 0)
+    return ndi.map_coordinates(v, q, order=1, mode="grid-wrap") * 1.5
+
+
+def relief(height, pos, hit):
+    """Normal map of a height in metres, using how large each texel is on the skin."""
+    sx, sy = (ndi.gaussian_filter(np.linalg.norm(np.gradient(pos, axis=a), axis=-1), 4) for a in (1, 0))
+    good = np.median(sx[hit])
+    gy, gx = np.gradient(height)
+    n = unit(np.stack([-gx / np.clip(sx, good / 4, good * 8), gy / np.clip(sy, good / 4, good * 8), np.ones_like(gx)], -1))
+    return n * 0.5 + 0.5
+
+
+def shut_in(m, others, reach=0.04, rays=96):
+    """How open to the sky each vertex is, 0..1: dark in nostrils, ears, between lips and lids, under the chin."""
+    import bpy  # noqa: F401  (brings mathutils)
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    p = np.concatenate([m["pos"]] + [o["pos"] for o in others])
+    off = np.cumsum([len(m["pos"])] + [len(o["pos"]) for o in others])
+    t = np.concatenate([m["tris"]] + [o["tris"] + k for o, k in zip(others, off)])
+    tree = BVHTree.FromPolygons(p.tolist(), t.tolist())
+    rng = np.random.default_rng(1)
+    w = weld(m["pos"])
+    out = np.zeros(w.max() + 1)
+    _, first = np.unique(w, return_index=True)
+    d = unit(rng.standard_normal((rays, 3)))
+    for i, k in enumerate(first):
+        n = m["normal"][k]
+        o = Vector(m["pos"][k] + n * 0.0004)
+        v = unit(d + n * 1.02)
+        got = 0.0
+        for q in v:
+            hit = tree.ray_cast(o, Vector(q), reach)[3]
+            got += 1.0 if hit is None else 0.6 * hit / reach
+        out[i] = got / rays
+    return out[w]
 
 
 def orm(rough, metal=None, ao=None):
@@ -581,6 +655,15 @@ def kept_skin(s):
     return head, hands
 
 
+def tuck(s, head):
+    """Make the throat move with collars, so it neither comes through nor leaves a gap on looking up."""
+    f = collar(s, head["pos"])
+    ref = head["weights"][np.abs(f + 0.012) < 0.010].mean(0)
+    front = smooth(-head["pos"][:, 2], -s.joints["neck_01"][2], -s.joints["neck_01"][2] + 0.05)
+    k = (smooth(-f, -0.036, -0.012) * front)[:, None]
+    head["weights"] = head["weights"] * (1 - k) + ref * k
+
+
 def eye_shape(s, side):
     """Centre and radii of the eyeball MakeHuman fits behind the lids."""
     _, a = pack("eyes_high-poly")
@@ -595,7 +678,7 @@ IRIS = 0.0060
 
 def eyeball(s, side):
     c, r = eye_shape(s, side)
-    segs, rings = 24, [0, 9, 17, 22, 27, 36, 48, 64, 82, 100]
+    segs, rings = 36, [0, 9, 17, 22, 27, 36, 46, 56, 68, 84, 100]
     th = np.radians(rings)[:, None]
     ph = np.linspace(0, 2 * np.pi, segs + 1)[None]
     d = np.stack(np.broadcast_arrays(np.sin(th) * np.cos(ph), np.sin(th) * np.sin(ph), -np.cos(th)), -1)
@@ -623,124 +706,270 @@ def eyeball(s, side):
     return dict(pos=pos + c, normal=unit(acc[w]), uv=uv.reshape(-1, 2), weights=jw, tris=tris)
 
 
-def eye_texture(colour):
+# Outer and inner colour of the iris.
+IRIS_RGB = {"brownlight": ((104, 76, 44), (150, 104, 52)), "green": ((82, 106, 92), (140, 132, 84)),
+            "darkbrown": ((58, 36, 24), (92, 56, 32))}
+
+
+def eye_texture(colour, lids, eyes):
+    """Eye white and iris. The picture is 31.4 mm across, x runs outwards from the nose. Alpha is unused."""
     n = REAL["eyes"]
-    src = picture(f"eyes_{colour}.png")
+    rng = np.random.default_rng(9)
     y, x = (np.mgrid[0:n, 0:n] + 0.5) / n * 2 - 1
-    # In the source the left eye is centred at (0.2895, 0.710) with an iris radius of 0.115.
-    k = 0.115 * 0.0157 / IRIS
-    img = sample(src, np.stack([0.2895 + x * k, 0.710 + y * k], -1))
-    r = np.hypot(x, y) * 0.0157 / IRIS
-    white = r > 1.04
-    sclera = smooth(r, 0.98, 1.08)[..., None]
-    grey = img.mean(-1, keepdims=True)
-    img = np.where(white[..., None], img * 0.55 + grey * 0.45, img)
-    img = (img * 0.45 + grey * np.array([0.60, 0.55, 0.47])) * (1 - sclera) * 1.1 + img * sclera * np.array([0.86, 0.82, 0.78])
-    img *= 1 - 0.35 * np.exp(-((r - 1.0) / 0.07) ** 2)[..., None]
-    img *= 1 - 0.40 * smooth(-y * 0.0157, 0.0018, 0.0062)[..., None]          # shade under the upper lid
-    img *= 1 - 0.22 * smooth(np.abs(x) * 0.0157, 0.008, 0.014)[..., None]
-    pink = smooth(np.abs(x) * 0.0157, 0.0075, 0.0135)[..., None] * sclera
-    img *= 1 - pink * np.array([0.0, 0.10, 0.10])
+    x, y = x * 0.0157, -y * 0.0157
+    rho, an = np.hypot(x, y), np.arctan2(y, x)
+    r = rho / IRIS
+    # Fibres: noise that changes quickly round the iris and slowly along it.
+    turn = (an / (2 * np.pi)) % 1
+    f = np.zeros((n, n))
+    for k, amp, drift in ((90, 1.0, 1.2), (170, 0.7, 2.5), (36, 0.7, 0.6)):
+        grid = ndi.gaussian_filter1d(rng.standard_normal((k, 24)), 0.6, axis=1)
+        f += amp * ndi.map_coordinates(grid, [turn * k + 0.4 * np.sin(r * 9), np.clip(r, 0, 1.2) * 4 * drift], order=1, mode="grid-wrap")
+    f /= f.std()
+    outer, inner = (np.array(c) / 255 for c in IRIS_RGB[colour])
+    k = smooth(r + 0.03 * f, 0.42, 0.68)[..., None]
+    iris = inner * (1 - k) + outer * k
+    iris = iris * (1 + 0.20 * f * smooth(r, 0.34, 0.5))[..., None]
+    iris *= 1 + 0.35 * (np.exp(-((r - 0.52 - 0.02 * f) / 0.05) ** 2))[..., None]
+    iris *= 1 - 0.72 * smooth(r, 0.80, 0.99)[..., None]
+    pupil = smooth(r, 0.33, 0.375)[..., None]
+    iris = iris * pupil + 0.012 * (1 - pupil)
+    # White, with a warmer rim and a few fine vessels from the corners.
+    white = np.ones((n, n, 3)) * np.array([0.83, 0.795, 0.765])
+    veins = Image.new("L", (n * 2, n * 2), 0)
+    draw = ImageDraw.Draw(veins)
+    for _ in range(70):
+        side = rng.choice([-1, 1])
+        a = (0 if side > 0 else np.pi) + rng.normal(0, 0.55)
+        q, d = np.array([np.cos(a), np.sin(a)]) * 0.0145, a + np.pi
+        for _ in range(rng.integers(8, 22)):
+            d += rng.normal(0, 0.30)
+            to = q + 0.00035 * np.array([np.cos(d), np.sin(d)])
+            draw.line([tuple((v * [1, -1] / 0.0157 / 2 + 0.5) * 2 * n) for v in (q, to)], int(rng.uniform(50, 150)), 2)
+            q = to
+    veins = np.asarray(veins.resize((n, n), Image.BOX), np.float32) / 255
+    white *= 1 - ndi.gaussian_filter(veins, 0.6)[..., None] * np.array([0.12, 0.55, 0.50])
+    white *= 1 + 0.02 * noise(rng, n, n, 6)[..., None]
+    pink = smooth(np.abs(x) + 0.25 * np.abs(y), 0.0080, 0.0138)[..., None]
+    white *= 1 - pink * np.array([0.05, 0.24, 0.24])
+    s = smooth(r + 0.012 * f, 0.93, 1.06)[..., None]
+    img = iris * (1 - s) + white * s
+    # The lids shade the eye along their edges, more so the upper one.
+    edge, mids = [], []
+    for (pts, _), (c, _) in zip(lids, eyes):
+        q = (pts - c) * [np.sign(c[0]), 1, 1]
+        im = Image.new("L", (n, n), 0)
+        ImageDraw.Draw(im).polygon([tuple(v) for v in (q[:, :2] * [1, -1] / 0.0157 / 2 + 0.5) * n], fill=1)
+        edge.append(ndi.distance_transform_edt(np.asarray(im)) * 0.0314 / n)
+        mids.append((q[:, 1].max() + q[:, 1].min()) / 2)
+    gap, y = np.mean(edge, 0), y - np.mean(mids)
+    over = smooth(y, -0.002, 0.003)
+    img *= 1 - (0.30 + 0.32 * over)[..., None] * np.exp(-np.clip(gap, 0, 1) / (0.0009 + 0.0011 * over))[..., None] * np.array([0.92, 1, 1])
     return img
 
 
-def skin_maps(name, s, head, hands, brow):
+def skin_maps(name, s, head, hands, sc, eyes, lids, balls, brow):
     """Bake colour, normal and roughness for the kept skin only."""
     p = PEOPLE[name]
-    rng = np.random.default_rng(sum(map(ord, name)))
+    seed = sum(map(ord, name))
+    rng = np.random.default_rng(seed)
     # `aged` mixes in the matching old skin.
     skins = [(p["skin"], 1 - p.get("aged", 0)), ("old_" + p["skin"].split("_", 1)[1], p.get("aged", 0))]
     full, bare = (sum(picture(f"skin_{k}{x}.jpg") * w for k, w in skins if w) for x in ("", "_bare"))
     mul = np.array(p["skin_mul"], np.float32)
+    hair_rgb = np.array(p["hair_rgb"]) / 255
+    deep = smooth(-np.array(p["skin_mul"]).mean() * full.mean(), -0.5, -0.3)      # how dark the skin is
+    eye = np.mean([c for c, _ in eyes], 0)
     out = {}
-    for part, m, w, h, strip in (("head", head, REAL["head"], REAL["head"], 190),
+    for part, m, w, h, strip in (("head", head, REAL["head"], REAL["head"], 150),
                                  ("hands", hands, REAL["hands"], REAL["hands"], 0)):
-        m["uv"] = repack(m, w, h, strip)
-        vals = np.concatenate([m["src"], m["pos"], m["normal"]], 1)
+        want = None
+        if part == "head":
+            q = m["pos"]
+            az, el = sc.angles(q)
+            want = 0.22 + 0.78 * smooth(-q[:, 2], -eye[2] - 0.055, -eye[2] - 0.028) * smooth(-el, -45, -25) \
+                * smooth(q[:, 1], eye[1] - 0.115, eye[1] - 0.085)
+            want = np.maximum(want, 0.55 * np.maximum(sc.ear, smooth(-q[:, 2], -eye[2] - 0.095, -eye[2] - 0.055) * smooth(-el, -45, -25)))
+        m["uv"] = repack(m, w, h, strip, want)
+        ear = sc.ear if part == "head" else np.zeros(len(m["pos"]))
+        ao = shut_in(m, balls if part == "head" else [])
+        vals = np.concatenate([m["src"], m["pos"], m["normal"], ao[:, None], ear[:, None]], 1)
         img, hit = raster(m["uv"], m["tris"], vals, w, h)
         img = bleed(img, hit)
-        src, pos = img[..., :2], img[..., 2:5]
-        nrm = img[..., 5:8]
-        col = sample(full, src)
-        lum = col.mean(-1)
-        fine = lum - ndi.gaussian_filter(lum, 7)
-        pores = np.minimum(noise(rng, h, w, 1.3), 0.4) + 0.5 * noise(rng, h, w, 2.6)
-        height = fine * 14 + 0.10 * pores
-        col = col * mul
-        col *= 1 + (0.014 * pores + 0.018 * noise(rng, h, w, 28))[..., None]
-        blotch = noise(rng, h, w, 22)[..., None]
-        col *= 1 + blotch * np.array([0.012, -0.012, -0.012])
-        rough = 0.62 + 0.03 * noise(rng, h, w, 9) - 0.035 * pores
+        src, pos, ao = img[..., :2], img[..., 2:5], img[..., 8]
+        zone = ndi.binary_dilation(hit, iterations=3)
+        at = pos[zone]
+
+        def spread(count, gap, weight=None):
+            """Random points on this skin, about evenly `gap` apart when `count` is high enough."""
+            t = m["tris"]
+            a = np.linalg.norm(np.cross(m["pos"][t[:, 1]] - m["pos"][t[:, 0]], m["pos"][t[:, 2]] - m["pos"][t[:, 0]]), axis=1)
+            if weight is not None:
+                a = a * weight(m["pos"][t].mean(1))
+            i = rng.choice(len(t), count, p=a / a.sum())
+            q = np.einsum("ij,ijk->ik", rng.dirichlet([1, 1, 1], count), m["pos"][t[i]])
+            if gap:
+                near = cKDTree(q).query(q, 2)
+                q = q[~((near[0][:, 1] < gap) & (near[1][:, 1] < np.arange(len(q))))]
+            return q
+
+        def field(v, rest=0.0):
+            o = np.full((h, w), rest, np.float32)
+            o[zone] = v
+            return o
+
+        def away(q, k=1, reach=0.004):
+            d = cKDTree(q).query(at, k, distance_upper_bound=reach, workers=-1)[0]
+            return np.where(np.isfinite(d), d, reach)
+
+        source = sample(full, src)
+        lum = source.mean(-1)
+        broad = ndi.gaussian_filter(lum, 9)
+        fine = ndi.gaussian_filter(lum, 1.5) - broad
+        col = source * mul
+        mottle = 0.6 * noise3(seed, pos, 0.009) + 0.4 * noise3(seed + 1, pos, 0.0035) + 0.25 * noise3(seed + 2, pos, 0.0012)
+        col *= 1 + mottle[..., None] * np.array([0.012, 0.026, 0.028]) * (1 - 0.3 * deep)
+        tone = noise3(seed + 3, pos, 0.022)[..., None]
+        col *= 1 + tone * np.array([0.010, -0.012, -0.016])
+        # Skin is a net of tiny cells with fine grooves between them, and pores where the grooves meet.
+        cells = spread(200000 if part == "head" else 130000, 0)
+        d = away(cells, 2, 0.003)
+        groove = field(np.exp(-((d[:, 1] - d[:, 0]) / 0.00012) ** 2))
         if part == "head":
-            gap = np.abs(sample(full, src) - sample(bare, src)).sum(-1)
-            scalp = np.clip(gap / np.percentile(gap[hit], 85) * 1.6, 0, 1)
-            e = [eye_shape(s, sd) for sd in "lr"]
-            eye_y, eye_z = e[0][0][1], e[0][0][2]
-            scalp *= smooth(pos[..., 1] - 0.55 * pos[..., 2], eye_y + 0.015 - 0.55 * eye_z, eye_y + 0.05 - 0.55 * eye_z) \
-                + smooth(pos[..., 2], eye_z + 0.075, eye_z + 0.10) \
-                + smooth(pos[..., 2], eye_z + 0.045, eye_z + 0.07) * smooth(pos[..., 1], eye_y - 0.01, eye_y + 0.015)
-            scalp = ndi.gaussian_filter(np.clip(scalp, 0, 1), 3)
-            out["scalp"], out["pos"] = scalp, pos
-            tint = np.array(p["hair_rgb"]) / 255
-            stub = lum[..., None] / 0.5 * tint
-            col = col * (1 - 0.55 * scalp[..., None]) + stub * 0.55 * scalp[..., None]
-            mouth = s.verts[list(range(14590, 14598))].mean(0)
-            nose = head["pos"][np.argmin(head["pos"][:, 2] + 9 * (np.abs(head["pos"][:, 0]) > 0.01)
-                                         + 9 * (head["pos"][:, 1] < mouth[1] + 0.012)
-                                         + 9 * (head["pos"][:, 1] > eye_y))]
             near = lambda c, r: np.exp(-(((pos - c) / r) ** 2).sum(-1))
-            # Blood near the surface: nose, cheeks, ears.
-            red = 0.8 * near(nose + [0, 0, 0.004], 0.014)
-            for sg in (-1, 1):
-                red += 0.6 * near(nose + [sg * 0.042, 0.004, 0.03], [0.022, 0.018, 0.03])
-            red = np.clip(red * (1 + 0.25 * noise(rng, h, w, 8)), 0, 1.2)
-            dark = 1 - 0.55 * smooth(-lum.mean(), -0.45, -0.25)
-            col *= 1 + red[..., None] * np.array([0.03, -0.06, -0.05]) * dark
-            # Tired eyes.
-            for c, r in e:
+            mouth = s.verts[list(range(14590, 14598))].mean(0)
+            hp = head["pos"]
+            nose = hp[np.argmin(hp[:, 2] + 9 * (np.abs(hp[:, 0]) > 0.01) + 9 * (hp[:, 1] < mouth[1] + 0.012) + 9 * (hp[:, 1] > eye[1]))]
+            face = smooth(-pos[..., 2], -eye[2] - 0.07, -eye[2] - 0.02)
+            wing = near(nose + [0, 0, 0.010], [0.020, 0.016, 0.020])
+            cheek = sum(near(nose + [sg * 0.036, 0.006, 0.026], [0.024, 0.022, 0.030]) for sg in (-1, 1))
+            brow_y = eye[1] + 0.045
+            forehead = near([0, brow_y + 0.012, nose[2] + 0.02], [0.050, 0.022, 0.045])
+            chin = near(mouth + [0, -0.028, 0], [0.020, 0.014, 0.03])
+            ears = ndi.gaussian_filter(img[..., 9], 2)
+            # Pores.
+            pore_at = spread(60000, 0.0004)
+            deepness = field(np.exp(-(away(pore_at) / 0.00020) ** 2))
+            pore = deepness * (0.20 + 0.9 * wing + 0.75 * cheek + 0.35 * forehead + 0.4 * chin).clip(0, 1.2)
+            # Lips: where the picture is redder than its surroundings, near the mouth.
+            red = source[..., 0] / np.maximum(source[..., 1], 0.05)
+            box = smooth(-np.abs(pos[..., 0]), -0.032, -0.026) * smooth(-np.abs(pos[..., 1] - mouth[1]), -0.017, -0.012) * (pos[..., 2] < mouth[2] + 0.03)
+            skin_red = np.median(red[(box > 0) & (np.abs(pos[..., 1] - mouth[1]) > 0.013)])
+            lip_red = np.percentile(red[(box > 0.9) & hit], 88)
+            lips = ndi.gaussian_filter(smooth(red, skin_red + 0.25 * (lip_red - skin_red), skin_red + 0.75 * (lip_red - skin_red)) * box, 2)
+            crease = np.abs(np.sin(pos[..., 0] / 0.00042 + 2.2 * noise3(seed + 5, pos, 0.004) + 14 * (pos[..., 1] - mouth[1]) / 0.01 * np.sign(pos[..., 0]) * 0.25))
+            crease = (1 - crease) ** 2 * (0.6 + 0.4 * noise3(seed + 6, pos, 0.002)).clip(0, 1.4)
+            # Lines across the forehead, more with age.
+            old = np.clip((p["age"] - 28) / 40, 0.1, 1)
+            wave = (pos[..., 1] - brow_y) / 0.0085 + 0.35 * noise3(seed + 7, pos * [0.4, 1, 1], 0.012) + 4.0 * (pos[..., 0] / 0.09) ** 2
+            lines = np.exp(-(((wave % 1) - 0.5) / 0.09) ** 2) * near([0, brow_y + 0.018, nose[2] + 0.02], [0.040, 0.018, 0.05]) \
+                * smooth(noise3(seed + 8, pos * [0.3, 1, 1], 0.010), -0.6, 0.6) * old
+            height = -0.000075 * groove * (1 - lips) * (0.5 + 0.5 * face) - 0.00019 * pore * (1 - lips) \
+                + 0.0010 * fine * (0.3 + 0.7 * face) - 0.00008 * crease * lips - 0.00022 * lines \
+                + 0.000025 * noise3(seed + 9, pos, 0.0016)
+            col *= 1 - (0.10 * pore + 0.030 * groove * (1 - lips) + 0.14 * crease * lips + 0.08 * lines)[..., None] * np.array([0.7, 1, 1.05])
+
+            # Blood near the surface: nose, cheeks, ears, chin; a cooler, duller lower face; a paler forehead.
+            blood = 0.40 * wing + 0.50 * cheek + 0.9 * ears + 0.3 * chin
+            blood = blood * (1 + 0.35 * noise3(seed + 10, pos, 0.006) + 0.2 * noise3(seed + 11, pos, 0.002))
+            col *= 1 + blood[..., None] * np.array([0.03, -0.075, -0.070]) * (1 - 0.55 * deep)
+            col *= 1 + forehead[..., None] * np.array([0.02, 0.025, 0.0])
+            tint = np.array([1.02, 0.80, 0.80]) if deep < 0.5 else np.array([1.02, 0.90, 0.92])
+            col = col * (1 - lips[..., None] * (1 - tint) * 0.8)
+            # Freckles, and a few moles.
+            f_at = spread(2600, 0, lambda q: np.exp(-((q - nose - [0, 0.01, 0.02]) / [0.05, 0.035, 0.05]).__pow__(2).sum(1)) + 0.05)
+            size = 0.0004 + 0.0007 * rng.random(len(f_at)) ** 3
+            fd, fi = cKDTree(f_at).query(at, distance_upper_bound=0.004, workers=-1)
+            spot = field(np.where(np.isfinite(fd), np.exp(-(fd / size[np.minimum(fi, len(size) - 1)]) ** 2), 0))
+            col *= 1 - spot[..., None] * np.array([0.10, 0.17, 0.20]) * p.get("freckles", 0.5)
+            m_at = spread(14, 0)
+            mole = field(np.exp(-(away(m_at) / 0.0008) ** 4))
+            col *= 1 - mole[..., None] * np.array([0.38, 0.5, 0.55])
+            height += 0.0002 * mole
+
+            rough = 0.59 + 0.05 * noise3(seed + 12, pos, 0.006) + 0.08 * groove + 0.10 * pore
+            shine = (0.8 * near(nose + [0, 0.004, 0.004], [0.013, 0.022, 0.018]) + forehead + 0.5 * chin).clip(0, 1)
+            rough -= 0.10 * shine
+            rough += 0.10 * smooth(pos[..., 2], eye[2] + 0.015, eye[2] + 0.05)
+            rough = rough * (1 - lips) + (0.40 + 0.10 * crease) * lips
+
+            # Lids: thin, a little darker and pinker, wet along the edge.
+            for (c, r), (pts, _) in zip(eyes, lids):
                 bag = near(c + [0, -r[1] * 0.98, -r[2] * 0.7], [0.016, 0.0065, 0.02])
-                col *= 1 - bag[..., None] * np.array([0.10, 0.15, 0.10])
-                gap = np.abs(np.linalg.norm((pos - c) / r, axis=-1) - 1) * r.mean()
-                front = pos[..., 2] < c[2] - 0.25 * r[2]
-                rim = smooth(-gap, -0.0022, -0.0006) * front
-                rough = rough * (1 - rim) + 0.16 * rim
-                col *= 1 - rim[..., None] * np.array([0.02, 0.14, 0.12])
-            # Sun spots and freckles.
-            spots = smooth(noise(rng, h, w, 5) + 0.35 * noise(rng, h, w, 60), 2.7, 3.7)
-            col *= 1 - 0.13 * spots[..., None] * np.array([0.7, 1.0, 1.15])
+                col *= 1 - bag[..., None] * np.array([0.07, 0.11, 0.07])
+                over = near(c + [0, r[1] * 0.62, -r[2] * 0.9], [0.017, 0.0055, 0.02])
+                col *= 1 - over[..., None] * np.array([0.04, 0.07, 0.06])
+                d = field(away(np.concatenate([pts * (1 - k) + np.roll(pts, 1, 0) * k for k in (0, 0.33, 0.66)]), 1, 0.006), 0.006)
+                rim = np.exp(-(d / 0.0011) ** 2)
+                col = col * (1 - rim[..., None] * np.array([0.08, 0.20, 0.18]))
+                rough = rough * (1 - rim) + 0.22 * rim
+                # The dark root line of the upper lashes.
+                liner = np.exp(-(d / 0.0009) ** 2) * smooth(pos[..., 1], c[1] - 0.001, c[1] + 0.003)
+                col = col * (1 - 0.55 * liner[..., None]) + hair_rgb * 0.3 * 0.55 * liner[..., None]
+
+            def hairs(roots, way, size, wide, n=7):
+                """Cover of short hairs painted from `roots`."""
+                q = roots[:, None] + unit(way)[:, None] * (np.linspace(0, 1, n)[None] * size)[..., None]
+                return field(np.exp(-(away(q.reshape(-1, 3), 1, 0.002) / wide) ** 2))
+
             if p["stubble"]:
-                jaw = smooth(-pos[..., 1], -nose[1] - 0.004, -nose[1] + 0.022)
-                jaw *= smooth(pos[..., 1], mouth[1] - 0.085, mouth[1] - 0.05)
-                jaw *= smooth(-pos[..., 2], -eye_z - 0.085, -eye_z - 0.055)
-                lip = np.exp(-((pos - mouth - [0, 0, 0]) / [0.024, 0.0095, 0.05]).__pow__(2).sum(-1) ** 2)
-                jaw *= 1 - lip
-                hairs = smooth(noise(rng, h, w, 0.75), 0.5, 1.6)
-                grey = ndi.gaussian_filter(rng.random((h, w)), 1) < 0.41 + 0.18 * p["grey"]
-                hc = np.where(grey[..., None], np.array([0.62, 0.60, 0.57]), tint * 0.75)
-                a = (jaw * p["stubble"] * (0.26 + 0.34 * hairs))[..., None]
-                col = col * (1 - a) + hc * a
-                rough += 0.06 * jaw
-                height += 0.10 * jaw * hairs
-            # The skin under the brow cards, so brows have soft roots and survive in LODs.
-            d, i = cKDTree(brow[0]).query(pos.reshape(-1, 3)[::1], distance_upper_bound=0.004, workers=-1)
-            ba = np.where(np.isfinite(d), np.r_[brow[1], 0][np.minimum(i, len(brow[1]))], 0).reshape(h, w)
-            ba = ndi.gaussian_filter(ba, 5)[..., None] * 0.55
-            col = col * (1 - ba) + tint * 0.8 * ba
-            shine = near(nose, 0.016) + 0.7 * near([0, eye_y + 0.045, nose[2] + 0.02], [0.03, 0.02, 0.03])
-            rough -= 0.09 * np.clip(shine, 0, 1)
-            lips = np.exp(-((((pos - mouth) / [0.022, 0.0085, 0.05]) ** 2).sum(-1)) ** 2)
-            rough -= 0.12 * lips
-            rough = rough * (1 - scalp) + 0.75 * scalp
-            height *= 1 - 0.6 * scalp
+                def beard(q):
+                    b = smooth(-q[..., 1], -nose[1] + 0.000, -nose[1] + 0.016)
+                    b = np.maximum(b * smooth(np.abs(q[..., 0]), 0.0, 0.004), b * (q[..., 1] < mouth[1]))
+                    line = mouth[1] - 0.002 + 0.042 * smooth(q[..., 2], nose[2] + 0.045, nose[2] + 0.085)
+                    b = b * np.maximum(smooth(-q[..., 1], -line - 0.012, -line + 0.016), smooth(-np.abs(q[..., 0]), -0.030, -0.022))
+                    b = b * smooth(q[..., 1], mouth[1] - 0.080, mouth[1] - 0.052)
+                    b = b * (1 - np.exp(-(((q - nose - [0, 0, 0.004]) / [0.017, 0.010, 0.016]) ** 4).sum(-1)))
+                    return b * smooth(-q[..., 2], -eye[2] - 0.088, -eye[2] - 0.070)
+                jaw = beard(pos) * (1 - lips)
+                roots = spread(60000, 0.00025, lambda q: beard(q) + 1e-4)
+                down = np.array([0, -1, -0.15]) + rng.normal(0, 0.3, (len(roots), 3))
+                white = rng.random(len(roots)) < p["grey"]
+                a1 = hairs(roots[~white], down[~white], rng.uniform(0.0003, 0.0007, ((~white).sum(), 1)), 0.000085)
+                col *= 1 - jaw[..., None] * p["stubble"] * np.array([0.20, 0.16, 0.11]) * (1 - 0.5 * deep)
+                a1 = (a1 * jaw * p["stubble"] * 1.1).clip(0, 0.85)[..., None]
+                col = col * (1 - a1) + hair_rgb * 0.40 * a1
+                if white.any():
+                    a2 = hairs(roots[white], down[white], rng.uniform(0.0005, 0.0012, (white.sum(), 1)), 0.000085)
+                    a2 = (a2 * jaw * p["stubble"] * 1.1).clip(0, 0.8)[..., None]
+                    col = col * (1 - a2) + np.array([0.60, 0.58, 0.55]) * a2
+                    height += 0.00008 * a2[..., 0]
+                height += 0.00008 * a1[..., 0]
+                rough += 0.05 * jaw
+            # Soft roots under the brows.
+            q = brow[0][brow[1] > 0.3]
+            ba = ndi.gaussian_filter(field(np.exp(-(away(q, 1, 0.006) / 0.0011) ** 2)), 4)[..., None] * 0.42 * p.get("brow_paint", 1.0)
+            col = col * (1 - ba) + hair_rgb * 0.75 * ba
+            # Under the hair: skin first shows between the roots, then not at all.
+            depth = sc.depth(pos)
+            on = 1 - smooth(ears, 0.2, 0.6)
+            thick = smooth(depth + 0.0016 * noise3(seed + 13, pos, 0.004), -0.001, 0.010) * on
+            root = ndi.gaussian_filter(field(np.exp(-(away(sc.paint(), 1, 0.002) / 0.00016) ** 2)), 0.6) * on
+            a = (0.62 * thick + 0.55 * root * smooth(depth, -0.004, 0.002)).clip(0, 0.92)[..., None]
+            ground = np.array([0.30, 0.29, 0.28]) * (0.45 + 0.55 * p["grey"]) if p["grey"] > 0.5 else hair_rgb * 0.62
+            col = col * (1 - a) + ground * (0.75 + 0.45 * root[..., None]) * a
+            rough = rough * (1 - a[..., 0]) + 0.95 * a[..., 0]
+            ao = ao * (1 - 0.6 * a[..., 0])
+            height *= 1 - 0.7 * a[..., 0]
         else:
-            palm = np.zeros((h, w))
-            rough += 0.05
-            col *= 1 + 0.03 * noise(rng, h, w, 40)[..., None] * np.array([1, -0.6, -0.6])
+            # Longer creases across the hand's back and finger joints come from the source picture.
+            height = -0.000090 * groove + 0.0016 * fine + 0.00003 * noise3(seed + 9, pos, 0.0016)
+            col *= 1 - 0.05 * groove[..., None] * np.array([0.7, 1, 1])
+            joints = [s.joints[f"{f}_0{k}_{sd}"] for f in ("index", "middle", "ring", "pinky") for k in (1, 2, 3) for sd in "lr"]
+            red = np.zeros((h, w), np.float32)
+            for c in joints:
+                red += np.exp(-(((pos - c) / 0.011) ** 2).sum(-1))
+            red = red.clip(0, 1)[..., None] * (1 + 0.4 * noise3(seed + 10, pos, 0.005))[..., None]
+            col *= 1 + red * np.array([0.03, -0.07, -0.07]) * (1 - 0.6 * deep)
+            rough = 0.54 + 0.05 * noise3(seed + 12, pos, 0.006) + 0.07 * groove
+        # Deep folds go dark and warm, not grey.
+        shut = (1 - img[..., 8]).clip(0, 1)[..., None]
+        col *= 1 - smooth(shut, 0.25, 1.0) * np.array([0.52, 0.68, 0.68])
         keep = ndi.binary_dilation(hit, iterations=8)[..., None]
         mean = col[hit].mean(0)
         col = np.where(keep, col, mean)            # nothing but kept skin reaches the file
-        out[part] = (col, np.where(keep, normal_map(height, 0.55), [0.5, 0.5, 1]),
-                     orm(np.where(keep[..., 0], np.clip(rough, 0.1, 0.95), 0.6)))
+        out[part] = (col, np.where(keep, relief(height, pos, hit), [0.5, 0.5, 1]),
+                     orm(np.where(keep[..., 0], np.clip(rough, 0.1, 1), 0.6), ao=np.where(keep[..., 0], 0.25 + 0.75 * ao, 1)))
     return out
 
 
@@ -754,56 +983,37 @@ def brow_points(brow, alpha):
     return p, sample(alpha[..., None], u)[..., 0]
 
 
-def hair_picture(name, m, rgb, grey, size, fallback=None):
-    """Recolour a hair texture, keep only what the mesh uses."""
-    img = picture(f"{name}.png", "RGBA")
-    if img.shape[0] > size:
-        img = np.asarray(Image.open(f"{TEX}/{name}.png").convert("RGBA").resize((size, size), Image.BOX), np.float32) / 255
-    a = img[..., 3]
-    lum = img[..., :3].mean(-1)
-    solid = a > 0.4
-    mid, sd = np.median(lum[solid]), lum[solid].std()
-    # Paint strands, not painted-in shine: squash the broad tone, keep the fine one.
-    broad = ndi.gaussian_filter(np.where(solid, lum, mid), 14 * size / 1024)
-    t = 1 + np.clip((lum - broad) / (sd + 0.02) * 0.48 + (broad - mid) / (sd + 0.02) * 0.10, -0.75, 0.9)
-    rng = np.random.default_rng(3)
-    col = t[..., None] * np.array(rgb) / 255
-    if grey:
-        g = smooth(t - 1 + noise(rng, *lum.shape, 40) * 0.3, 0.55 - 0.9 * grey, 1.15 - 0.9 * grey)
-        col = col * (1 - g[..., None] * 0.7) + 0.55 * t[..., None] * g[..., None] * 0.7
-    _, hit = raster(m["uv"] % 1.0001, m["tris"], np.zeros((len(m["uv"]), 1)), *a.shape[::-1])
-    a = np.where(ndi.binary_dilation(hit, iterations=3), a, 0)
-    col = bleed(col, a > 0.35)
-    return np.concatenate([col, np.clip(a * 1.25, 0, 1)[..., None]], -1)
-
-
-def cropped_hair(s, head, maps, p):
-    """Short tight hair: thin shells over the scalp, each keeping fewer curls than the one below."""
-    scalp = maps["scalp"]
-    m = {k: head[k] for k in ("pos", "normal", "weights", "uv", "tris")}
-    f = sample(scalp[..., None], m["uv"])[..., 0]
-    m = compact({**m, "tris": m["tris"][(f[m["tris"]].max(1) > 0.15) & (m["uv"][m["tris"]][..., 1].max(1) < 0.905)]})
-    n = 1024
-    atlas = np.zeros((2 * n, 2 * n, 4), np.float32)
-    rng = np.random.default_rng(11)
-    curl = noise(rng, n, n, 1.5) + 0.7 * noise(rng, n, n, 3.2)
-    sc = np.asarray(Image.fromarray(scalp).resize((n, n), Image.BOX))
-    temple = smooth(-np.asarray(Image.fromarray(maps["pos"][..., 1]).resize((n, n))), -s.joints["head"][1] - 0.10,
-                    -s.joints["head"][1] - 0.02)
-    g = smooth(noise(rng, n, n, 1.1) + 1.5 * temple, 1.3 - 1.8 * p["grey"], 2.4 - 1.8 * p["grey"])[..., None]
-    dark = np.array([0.075, 0.066, 0.06])
-    parts = []
-    for i in range(4):
-        x, y = i % 2, i // 2
-        up = 0.0008 + 0.0013 * i
-        t = m.copy()
-        t["pos"] = m["pos"] + m["normal"] * up
-        t["uv"] = (m["uv"] + [x, y]) / 2
-        parts.append(t)
-        a = smooth(curl - (-0.9 + 0.75 * i) - 5.0 * (1 - smooth(sc, 0.25 + 0.06 * i, 0.95)), -0.25, 0.25)
-        c = (dark * (0.75 + 0.22 * i) * (1 - g) + g * (0.24 + 0.06 * i)) * (1 + 0.08 * curl[..., None])
-        atlas[y * n:(y + 1) * n, x * n:(x + 1) * n] = np.concatenate([c, a[..., None]], -1)
-    return merge(parts), atlas
+def grow(name, s, head):
+    """Everything hairy on a head. Returns (scalp, {level: hair mesh}, brow points with cover, brows)."""
+    p = PEOPLE[name]
+    eye = np.mean([eye_shape(s, sd)[0] for sd in "lr"], 0)
+    # MakeHuman's own ear sliders know which vertices are ears.
+    ear = np.zeros(len(s.verts))
+    for sd in "lr":
+        i, d = mh.load_target(f"ears/{sd}-ear-wing-incr")
+        ear[i] = np.linalg.norm(d, axis=1)
+    ear = smooth(ear[cKDTree(s.verts[:13380]).query(head["pos"])[1]] / ear.max(), 0.0, 0.08)
+    sc = groom.Scalp(head, ear, eye, p["hair"], p.get("hairline", 0), seed=sum(map(ord, name)))
+    rng = np.random.default_rng(12)
+    groom.whole_skin(sc, head, rng)
+    fitted = proxy(s, f"eyebrows_{p['brows']}", True)
+    brow = brow_points(fitted, picture(f"eyebrows_{p['brows']}.png", "RGBA")[..., 3])
+    brows = groom.brow_hairs(sc, *brow, s.names, rng, p.get("brow_hairs", 150), p.get("brow_thick", 1.0), p.get("brow_longer", 0.0))
+    if p["hair"] == "short":
+        hair = {"": groom.short_hair(sc, s.names), "_lod1": groom.join([
+            groom.short_hair(sc, s.names, 420, 3, 2.1), groom.cap(sc, s.names, 0.002)])}
+        far = [groom.cap(sc, s.names, 0.006)]
+    elif p["hair"] == "curls":
+        hair = {"": groom.curls(sc, s.names), "_lod1": groom.curls(sc, s.names, 3)}
+        far = [groom.curls(sc, s.names, 1)]
+    else:
+        back, few = (groom.tail, dict(count=26, k=5, wide=2.0)) if p["hair"] == "ponytail" else (groom.bun, dict(count=34, k=5, wide=2.0))
+        g = p["grey"]
+        hair = {"": groom.join([groom.tied_hair(sc, s.names, grey=g), back(sc, s.names)]), "_lod1": groom.join([
+            groom.tied_hair(sc, s.names, 130, 5, 2.1, g), groom.cap(sc, s.names, 0.0015), back(sc, s.names, **few)])}
+        far = [groom.cap(sc, s.names, 0.003), back(sc, s.names, count=4, k=3, wide=2.0)]
+    hair["_lod2"] = groom.join(far)
+    return sc, hair, brow, brows
 
 
 # ---------------------------------------------------------------- output
@@ -859,36 +1069,34 @@ def decimate(m, target):
                 tris=inv.reshape(-1, 3))
 
 
-LODS = {"": dict(skin_hands=5400, hair=3400, tex=1),
+LODS = {"": dict(skin_hands=5400, tex=1),
         "_lod1": dict(skin_head=3400, skin_hands=900, main=950, side=360, boot=360, red=260, silver=380, seam=0,
-                      eyes=300, brows=0, lashes=100, hair=1000, tex=0.5),
+                      eyes=300, lashes=0, wet=0, tex=0.5),
         "_lod2": dict(skin_head=620, skin_hands=280, main=460, side=170, boot=110, red=0, silver=0, seam=0,
-                      eyes=48, brows=0, lashes=0, hair=300, tex=0.125)}
+                      eyes=48, brows=0, lashes=0, wet=0, tex=0.125)}
 
 
 def build(name, cloth):
     p, s = PEOPLE[name], shaped(name)
     head, hands = kept_skin(s)
     wear = suit(s, merge([head, hands]))
-    tint = np.array(p["hair_rgb"]) / 255
-    brows, lashes = proxy(s, f"eyebrows_{p['brows']}", True), proxy(s, f"eyelashes_{p['lashes']}", True)
-    brow_img = hair_picture(f"eyebrows_{p['brows']}", brows, np.array(p["hair_rgb"]) * 0.8, p["grey"] * 0.6, 512)
-    # Lower lashes read as eyeliner at this size, so only the upper ones stay.
-    low = lashes["pos"][lashes["tris"]].mean(1)
-    lid = np.where(low[:, 0] < 0, eye_shape(s, "l")[0][1], eye_shape(s, "r")[0][1])
-    lashes = compact({**lashes, "tris": lashes["tris"][low[:, 1] > lid]})
-    lash_img = picture(f"eyelashes_{p['lashes']}.png", "RGBA").copy()
-    lash_img[..., :3] = tint * 0.25
-    lash_img[..., 3] = np.clip(lash_img[..., 3] * 1.1, 0, 1)
-    maps = skin_maps(name, s, head, hands, brow_points(brows, brow_img[..., 3]))
-    if p["hair"] == "cropped":
-        hair, hair_img = cropped_hair(s, head, maps, p)
+    tuck(s, head)
+    eyes = [eye_shape(s, sd) for sd in "lr"]
+    lids = [groom.lid_line(head, *e) for e in eyes]
+    balls = [eyeball(s, sd) for sd in "lr"]
+    sc, hair, brow, brows = grow(name, s, head)
+    maps = skin_maps(name, s, head, hands, sc, eyes, lids, balls, brow)
+    lashes = groom.lashes(lids, eyes, s.names, np.random.default_rng(2))
+    wet = groom.tears(lids, eyes, s.names)
+    eye_img = eye_texture(p["eyes"], lids, eyes)
+    if p["hair"] == "curls":
+        hair_img, hair_high = groom.curl_picture(p["grey"])
+        hair_rgb = np.ones(3)
     else:
-        hair = proxy(s, f"hair_{p['hair']}")
-        hair_img = hair_picture(f"hair_{p['hair']}", hair, p["hair_rgb"], p["grey"], REAL["hair"])
-    eyes = merge([eyeball(s, "l"), eyeball(s, "r")])
-    eye_img = eye_texture(p["eyes"])
-    parts = dict(skin_head=head, skin_hands=hands, eyes=eyes, brows=brows, lashes=lashes, hair=hair, **wear)
+        hair_img, hair_high = groom.atlas()
+        hair_rgb = np.array(p["hair_rgb"]) / 255 / 0.62       # the picture's middle grey
+    fine = groom.fine_picture()
+    parts = dict(skin_head=head, skin_hands=hands, eyes=merge(balls), brows=brows, lashes=lashes, wet=wet, **wear)
 
     report = {}
     for lod, want in LODS.items():
@@ -904,25 +1112,27 @@ def build(name, cloth):
                 d["pbrMetallicRoughness"].update(baseColorTexture=dict(index=col),
                                                  metallicRoughnessTexture=dict(index=om))
                 d["normalTexture"] = dict(index=nor, scale=normal)
+                if nm.startswith("skin"):
+                    d["occlusionTexture"] = dict(index=om)
             return g.material(nm, **d)
 
-        def card(nm, img, rough, cut, colours=64, relief=0):
+        def card(nm, img, rough, cut, rgb, high=None, colours=128):
             size = max(int(img.shape[1] * k), 64)
             more = {}
-            if relief and k > 0.3:
-                h = ndi.gaussian_filter(img[..., :3].mean(-1), 0.7)
-                h = np.clip(h / np.median(h[img[..., 3] > 0.5]), 0.4, 1.8)
-                more["normalTexture"] = dict(index=g.texture(jpg(normal_map(h, relief), size, 82), "image/jpeg"))
+            if high is not None and k > 0.3:
+                bump = normal_map(ndi.gaussian_filter(high, 0.8), 2.6)
+                more["normalTexture"] = dict(index=g.texture(jpg(bump, size, 84), "image/jpeg"))
             t = g.texture(png(img, size, colours), "image/png")
             return g.material(nm, alphaMode="MASK", alphaCutoff=cut, doubleSided=True, **more,
-                              pbrMetallicRoughness=dict(baseColorTexture=dict(index=t), metallicFactor=0.0,
-                                                        roughnessFactor=rough))
+                              pbrMetallicRoughness=dict(baseColorTexture=dict(index=t), metallicFactor=0.0, roughnessFactor=rough,
+                                                        baseColorFactor=[*(float(x) for x in np.asarray(rgb) ** 2.2), 1.0]))
 
         lodded = {n: m if n not in want else decimate(m, want[n]) for n, m in parts.items()
                   if want.get(n, 1)}
+        lodded["hair"] = hair[lod]
         prim = lambda n, material: {**lodded[n], "material": material}
         g.mesh("skin_head", [prim("skin_head", mat("skin_head", maps["head"], q=90))])
-        g.mesh("skin_hands", [prim("skin_hands", mat("skin_hands", maps["hands"]))])
+        g.mesh("skin_hands", [prim("skin_hands", mat("skin_hands", maps["hands"], q=90))])
         knit = mat("suit_knit", cloth, (0.075, 0.078, 0.086))
         kt = {x: g.j["materials"][knit][x] for x in ("normalTexture",)}
         kp = g.j["materials"][knit]["pbrMetallicRoughness"]
@@ -946,10 +1156,12 @@ def build(name, cloth):
         g.mesh("eyes", [prim("eyes", g.material("eyes", pbrMetallicRoughness=dict(
             baseColorTexture=dict(index=et), metallicFactor=0.0, roughnessFactor=0.06)))])
         if "brows" in lodded:
-            g.mesh("brows", [prim("brows", card("brows", brow_img, 0.75, 0.55))])
+            g.mesh("brows", [prim("brows", card("brows", fine, 0.7, 0.35, np.array(p.get("brow_rgb", p["hair_rgb"])) / 255 * 1.05))])
         if "lashes" in lodded:
-            g.mesh("lashes", [prim("lashes", card("lashes", lash_img, 0.7, 0.5, 16))])
-        g.mesh("hair", [prim("hair", card("hair", hair_img, 0.72, 0.42 if k > 0.3 else 0.12, relief=0 if p["hair"] == "cropped" else 2.2))])
+            g.mesh("lashes", [prim("lashes", card("lashes", fine, 0.6, 0.35, np.array(p["hair_rgb"]) / 255 * 0.25)),
+                              prim("wet", g.material("wet", alphaMode="BLEND", pbrMetallicRoughness=dict(
+                                  baseColorFactor=[0.75, 0.55, 0.5, 1], metallicFactor=0.0, roughnessFactor=0.08)))])
+        g.mesh("hair", [prim("hair", card("hair", hair_img, 0.7, 0.5 if p["hair"] == "curls" else 0.4, hair_rgb, hair_high))])
         info = facts(name, s, wear)
         g.j["asset"]["extras"] = {"person": info}
         path = f"{OUT}/{name}{lod}.glb"
