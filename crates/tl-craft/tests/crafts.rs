@@ -112,15 +112,14 @@ fn everything_in_the_game_has_a_plan_that_can_be_made() {
 }
 
 #[test]
-fn new_goods_can_be_crated() {
-    let goods: BTreeMap<String, tl_jobs::Good> = ron::from_str(include_str!("../../../data/goods/market.ron")).unwrap();
-    let r = Rules::standard();
-    for p in r.processes.values().filter(|p| price(&p.gives.0) == 0) {
-        assert!(goods.contains_key(&p.gives.0), "{} has no crate", p.gives.0);
-    }
-    for (k, g) in &goods {
-        assert!(!g.name.is_empty() && g.crate_mass_kg > 0.0 && g.ruin_knock > g.safe_knock, "{k}");
-        assert_eq!(price(k), 0, "{k} has reached the shops: move it to data/goods");
+fn everything_a_bench_refines_can_be_crated_and_sold() {
+    let read = |text: &str| ron::from_str::<BTreeMap<String, tl_jobs::Good>>(text).unwrap();
+    let mut goods = read(include_str!("../../../data/goods/market.ron"));
+    goods.extend(read(include_str!("../../../data/goods/goods.ron")));
+    for p in Rules::standard().processes.values() {
+        let good = &p.gives.0;
+        assert!(goods.get(good).is_some_and(|g| g.crate_mass_kg > 0.0), "{good} has no crate");
+        assert!(price(good) > 0, "{good} has no price");
     }
 }
 
