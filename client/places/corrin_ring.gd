@@ -53,10 +53,10 @@ func look_from(eye: Vector3) -> void:
 	for h in hangars:
 		if HANGAR.has_point(h.to_local(eye)) and (home == null or h.to_local(eye).length() < home.to_local(eye).length()):
 			home = h  # the nearest, because the room to spare overlaps at the corners
-	for h in hangars:
-		h.show_inside(h == home if home else h.to_local(eye).z < DOOR)
 	var out := hall.to_local(eye)
-	var in_hall := HALL_ROOM.has_point(out)
+	var in_hall := HALL_ROOM.has_point(out)  # its windows look down the axle, where no hangar is
+	for h in hangars:
+		h.show_inside(h == home if home else not in_hall and h.to_local(eye).z < DOOR)
 	hall.show_inside(in_hall or (home == null and out.x < 0.0 and out.length() < HALL_SEEN))
 	for p in hall._reflections:  # the wheel turns them, and each time one moves it is drawn again
 		p.visible = in_hall
