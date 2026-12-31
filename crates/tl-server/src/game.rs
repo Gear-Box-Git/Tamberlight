@@ -31,6 +31,8 @@ const SECOND: u64 = TICK_HZ as u64;
 const SAVE_EVERY: u64 = 10 * SECOND;
 /// Someone who drops out keeps their body and place this long.
 const LINGER: u64 = 5 * 60 * SECOND;
+/// Someone who leaves on purpose keeps them only this long.
+const GOODBYE: u64 = 5 * SECOND;
 /// Metres at which ships and people are first sent to a player, and closer than which ships are
 /// sent in every snapshot.
 const SEE_SHIP: f64 = 100_000.0;
@@ -72,7 +74,7 @@ struct Person {
     pose: Pose,
     vel: Velocity,
     seat: Option<Seat>,
-    /// When the connection dropped, if it has.
+    /// Not connected: when their body goes.
     gone: Option<Tick>,
     /// What this player has been sent a `Spawn` for.
     known: HashSet<EntityId>,
@@ -297,7 +299,14 @@ impl<S: Storage> Game<S> {
     /// The connection dropped. Their body stays where it is for a while.
     pub fn leave(&mut self, who: AccountId) {
         if let Some(p) = self.people.get_mut(&who) {
-            p.gone = Some(self.tick);
+            p.gone = Some(Tick(self.tick.0 + LINGER));
+        }
+    }
+
+    /// They chose to go, so their place is free for a friend after a few seconds.
+    pub fn quit(&mut self, who: AccountId) {
+        if let Some(p) = self.people.get_mut(&who) {
+            p.gone = Some(Tick(self.tick.0 + GOODBYE));
         }
     }
 
@@ -613,7 +622,7 @@ impl<S: Storage> Game<S> {
     pub fn step(&mut self, mut input: impl FnMut(AccountId, Tick) -> Control) {
         self.tick.0 += 1;
         let tick = self.tick;
-        let expired: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_some_and(|g| g.0 + LINGER < tick.0)).map(|(a, _)| *a).collect();
+        let expired: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_some_and(|until| until < tick)).map(|(a, _)| *a).collect();
         for who in expired {
             let _ = self.leave_seat(who);
             self.people.remove(&who);

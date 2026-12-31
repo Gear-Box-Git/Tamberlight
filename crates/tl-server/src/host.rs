@@ -85,9 +85,13 @@ impl Host {
                         Err(_) => self.net.refuse(account, RefuseReason::Restarting),
                     }
                 }
-                ServerEvent::Leave { account } => {
+                ServerEvent::Leave { account, on_purpose } => {
                     self.online.remove(&account);
-                    self.game.leave(account);
+                    if on_purpose {
+                        self.game.quit(account);
+                    } else {
+                        self.game.leave(account);
+                    }
                 }
                 ServerEvent::Request { account, id, tx, action } => {
                     let result = self.game.request(account, tx, action);

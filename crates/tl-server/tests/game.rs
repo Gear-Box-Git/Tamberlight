@@ -139,6 +139,14 @@ fn dropping_out_keeps_your_body_and_letting_go_stops_the_engines() {
     fly(&mut game, 5 * 60 * 30 + 2, PilotInput::default());
     assert!(!game.has(ANN));
     assert!(game.ship(item).is_some(), "the ship stays");
+
+    // Leaving on purpose frees the place within seconds, but not at once.
+    game.join(ANN, "Ann").unwrap();
+    game.quit(ANN);
+    fly(&mut game, 30, PilotInput::default());
+    assert!(game.has(ANN));
+    fly(&mut game, 5 * 30, PilotInput::default());
+    assert!(!game.has(ANN));
 }
 
 /// Sets a ship just above a Vantry pad and lets it down on its lift engines.
