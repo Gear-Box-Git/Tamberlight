@@ -8,7 +8,11 @@
 
 mod animator;
 pub mod bodies;
+mod gait;
+mod ik;
 pub mod rig;
+#[cfg(test)]
+mod tests;
 
 pub use animator::Animator;
 pub use rig::{Bone, Rig, BONES};
@@ -25,6 +29,8 @@ pub struct AnimInput {
     /// -Z is where the chest points, +Y is up through the body.
     pub rot: DQuat,
     pub vel: DVec3,
+    /// How fast the floor itself moves (a tram), part of `vel`.
+    pub floor_vel: DVec3,
     pub stance: Stance,
     /// Head relative to the body, radians. Positive yaw is left, positive pitch is up.
     pub look_yaw: f32,
