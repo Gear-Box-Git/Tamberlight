@@ -189,6 +189,17 @@ func test_leaving_says_what_happens_to_the_world() -> void:
 		_shut(p)
 
 
+func test_a_host_is_told_what_friends_type_in() -> void:
+	var p := UiPauseScreen.new()
+	p.state = UiState.new()
+	p.state.open_port = 28250
+	var words := p._how_to_join(["127.0.0.1", "fe80:0:0:0:1:2:3:4", "169.254.1.1", "172.40.0.1", "192.168.1.20", "10.0.0.5"])
+	same("can join at 192.168.1.20 or 10.0.0.5." in words and "28250" in words, true, words)
+	same("28250" in p._how_to_join(["127.0.0.1"]), true, "no known address")
+	same("stops for everyone" in p._what_is_kept(), true, "hosting ends with the host")
+	p.free()
+
+
 func test_settings_rows() -> void:
 	var s: UiSettingsScreen = await _open(UiSettingsScreen.new())
 	var opts := UiSettings.shared()

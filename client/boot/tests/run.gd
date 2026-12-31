@@ -76,10 +76,20 @@ func _run() -> void:
 	me["landing"] = {"state": "cleared"}
 	expect(offer(hands, me, 2, seat, seat + Vector3.FORWARD), ["Leave the seat"])
 
+	# The server says when a crate is strapped down and let go.
+	var entities: Node3D = load("res://boot/entities.gd").new()
+	var held := CargoCrate.create("cold_medicine")
+	entities.crates[9] = held
+	for on: bool in [true, false]:
+		entities._on_event({"type": "CrateStrapped", "id": 9, "strapped": on})
+		expect(held._straps.size() > 0 and held._straps.all(func(n: Node3D) -> bool: return n.visible == on), true)
+	held.free()
+	entities.free()
+
 	await _outposts()
 
 	print("boot: %d checks, %d failed" % [checks, failed])
-	quit(1 if failed > 0 or checks < 28 else 0)
+	quit(1 if failed > 0 or checks < 31 else 0)
 
 
 ## Outposts come and go in flight, so building one must never hold a frame up for long.
