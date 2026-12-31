@@ -290,6 +290,13 @@ impl Game {
         all.iter().map(|(maker, name, model)| to_dict(&json!({ "model": model, "name": name, "maker": maker })).to_variant()).collect()
     }
 
+    /// Jobs that a test world can start: `key`, `title`, `line`, `about`, the port it starts at as
+    /// `station`, `seated` if it starts at the controls, and `fights` if it needs `--preview combat`.
+    #[func]
+    fn test_jobs(&self) -> VarArray {
+        self.jobs.for_tests().iter().map(|j| to_dict(j).to_variant()).collect()
+    }
+
     /// Starts a multiplayer world on this computer and joins it. It is saved and stopped on leaving.
     #[func]
     fn host_local(&mut self, player_name: GString) {
@@ -322,10 +329,12 @@ impl Game {
                 return -1;
             }
         };
-        if let Action::HailTower { station } = action {
-            self.nav.asked(station);
+        let tower = if let Action::HailTower { station } = action { Some(station) } else { None };
+        let seq = self.link.as_mut().and_then(|l| l.request(action));
+        if let Some(station) = tower {
+            self.nav.asked(station, seq);
         }
-        self.link.as_mut().and_then(|l| l.request(action)).map_or(-1, i64::from)
+        seq.map_or(-1, i64::from)
     }
 
     /// Asks something of the ship you are in, shaped like `tl_combat::Ask`, such as
@@ -783,6 +792,11 @@ impl Game {
                 if let Some(item) = item {
                     info["item"] = item.0.to_string().into();
                 }
+                // Which of four alike hangars this is, the scenes tell by where it stands. A station covers
+                // a hundred metres between two pictures, so everything has to be where it is now.
+                if matches!(kind, tl_core::msg::EntityKind::Place { .. }) {
+                    self.place_followers();
+                }
                 self.signals().spawned().emit(id.0 as i64, &to_dict(&info));
             }
             ToClient::Despawn { id } => {
@@ -794,6 +808,9 @@ impl Game {
                 self.signals().despawned().emit(id.0 as i64);
             }
             ToClient::Reply { seq, result } => {
+                if result.is_err() {
+                    self.nav.refused(seq);
+                }
                 let refusal = result.err().map_or(String::new(), |r| format!("{r:?}"));
                 self.signals().replied().emit(i64::from(seq), refusal.as_str());
             }
@@ -856,6 +873,11 @@ impl Game {
             let mark = eye + to.normalize_or(DVec3::NEG_Z) * to.length().min(10_000.0);
             json!({ "name": name, "tone": "good", "distance": to.length(), "position": { "Vector3": [mark.x, mark.y, mark.z] } })
         };
+        for (name, pose) in self.jobs.spots() {
+            if let Some((at, _)) = self.view.draw_pose(*pose) {
+                markers.push(marker(name.clone(), at));
+            }
+        }
         let suspects = self.jobs.suspects();
         for (i, (name, m)) in suspects.iter().flat_map(|s| &s.0).enumerate() {
             let naming = suspects.as_ref().is_some_and(|s| s.1);

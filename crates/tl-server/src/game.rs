@@ -20,6 +20,9 @@ use crate::{
 /// Ship combat, off unless switched on. It needs the private parts of `Game`, so it lives in here.
 #[path = "combat.rs"]
 mod combat;
+/// Ships that jobs bring along. Next to combat, for the same reason.
+#[path = "hired.rs"]
+mod hired;
 
 use glam::{DQuat, DVec3};
 use rayon::prelude::*;
@@ -178,6 +181,7 @@ pub struct Game<S> {
     wicks: Option<Wicks>,
     out: Vec<(AccountId, ToClient)>,
     combat: Option<tl_combat::Combat>,
+    hired: hired::Hired,
     /// Names of the unfinished features that are on.
     previews: Vec<String>,
     /// What it has to say this tick, until everybody has been moved.
@@ -574,6 +578,7 @@ impl<S: Storage> Game<S> {
             tales: None,
             residents: None,
             data: None,
+            hired: Default::default(),
             previews: Vec::new(),
             tells: Vec::new(),
             test: None,
@@ -1054,7 +1059,7 @@ impl<S: Storage> Game<S> {
 
     /// A free hangar at Corrin, or a place to wait outside.
     fn berth(&self, item: ItemId, spec: &ShipSpec) -> Pose {
-        self.stand_on(0, item, spec).unwrap_or_else(|| self.berth_outside())
+        self.stand_on(0, item, spec).unwrap_or_else(|| self.berth_outside(spec))
     }
 
     /// Standing on a pad of a station that no other ship is on or has been promised.
@@ -1465,7 +1470,7 @@ impl<S: Storage> Game<S> {
             return Err(Refusal::Busy); // drop out first
         }
         if s.state.held {
-            return Err(Refusal::NotAllowed); // push off first: plotting takes her out of the station's frame
+            return Err(Refusal::Busy); // push off first: plotting takes her out of the station's frame
         }
         // Oru has one port, so that is where people going there want to be.
         let to = if to == body::ORU { body::VANTRY } else { to };
@@ -1486,6 +1491,9 @@ impl<S: Storage> Game<S> {
         };
         if s.state.burn.is_some_and(|b| b.elapsed.is_some()) {
             return Err(Refusal::Busy); // drop out first
+        }
+        if s.state.held {
+            return Err(Refusal::Busy); // as for a burn: push off first
         }
         let plotted = wicks.plot(&self.world, ship, &mut s.state, &self.specs[&s.model], to, self.tick).ok_or(Refusal::Invalid)?;
         plotted.map_err(|e| match e {
@@ -1586,7 +1594,7 @@ impl<S: Storage> Game<S> {
         let spec = &self.specs[&model];
         let near = self.nearest_port(&s.state.pose).filter(|n| n.1 < TOW_NEAR).map(|n| n.0);
         let spot = near.into_iter().chain([0]).find_map(|i| Some((i, self.stand_on(i, item, spec)?)));
-        let (station, pose) = spot.unwrap_or_else(|| (0, self.berth_outside()));
+        let (station, pose) = spot.unwrap_or_else(|| (0, self.berth_outside(spec)));
         let mut state = ShipState::new(pose, spec);
         // Weight on its legs: only just touching, a light ship would hang there on its thrusters.
         state.pose.pos -= pose.up() * 0.05;
@@ -2244,6 +2252,7 @@ impl<S: Storage> Game<S> {
             self.clear_landings();
         }
         if tick.0.is_multiple_of(SECOND) {
+            self.step_hired();
             for i in 0..self.stations.len() {
                 for (item, line) in self.stations[i].tower.update(self.now) {
                     if let Some((ship, _)) = self.ship(item) {
@@ -2281,6 +2290,7 @@ impl<S: Storage> Game<S> {
             if let Err(e) = self.with_crates(|w, jobs, near, _| w.watch(jobs, near, online)) {
                 log("reaching a place", e);
             }
+            self.with_crates(|w, jobs, near, _| w.follow(jobs, near));
         }
         self.tell_of_straps();
         self.sight = self.list();

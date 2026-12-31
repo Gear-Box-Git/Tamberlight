@@ -1,8 +1,8 @@
 //! Property made out of nothing, for test worlds only. The server refuses all of it elsewhere.
 
-use crate::{jobs::Change, Ctx, ItemInfo, ItemKind, JobError, Jobs, Notice};
-use tl_core::{msg::Refusal, AccountId, ItemId};
-use tl_ledger::{derive_id, Asset, Entry, Holder, Outcome, Place, Storage, MINT};
+use crate::{jobs::Change, Ctx, Goal, ItemInfo, ItemKind, JobError, Jobs, Notice};
+use tl_core::{msg::Refusal, AccountId, ItemId, TxId};
+use tl_ledger::{derive_id, npc_account, Asset, Entry, Holder, Outcome, Place, Storage, MINT};
 
 impl<S: Storage> Jobs<S> {
     /// New credits for a player.
@@ -15,6 +15,43 @@ impl<S: Storage> Jobs<S> {
         }
         let entries = Entry::credits(Holder::wallet(MINT), Holder::wallet(who), amount).to_vec();
         self.save(ctx.tx, Change { entries, records: ctx.records, paid: vec![(who, amount)], ..Change::default() })
+    }
+
+    /// Takes a job whether or not it is on offer. Its client is given the pay if it cannot afford it.
+    pub fn start(&mut self, ctx: Ctx, who: AccountId, key: &str) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let d = self.content.jobs.get(key).ok_or(Refusal::Invalid)?;
+        let id = self.offer_id(key, who, self.players.get(&who).ok_or(Refusal::Gone)?);
+        let client = npc_account(&d.client);
+        let short = d.pay - self.ledger.credits(client);
+        if short > 0 && !d.paid_by_mint {
+            let tx = TxId(derive_id("test_client", &[ctx.tx.0]));
+            self.save(tx, Change { entries: Entry::credits(Holder::wallet(MINT), Holder::wallet(client), short).to_vec(), ..Change::default() })?;
+        }
+        self.take(ctx, who, id, key.to_owned(), 1, &[])
+    }
+
+    /// Counts the step in hand as done, except loading and handing over, which need the crates.
+    pub fn skip(&mut self, ctx: Ctx, job: u64) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let mut job = self.jobs.get(&job).cloned().ok_or(Refusal::Gone)?;
+        let steps = self.steps(&job);
+        let i = usize::from(job.stage);
+        match steps.get(i).map(|s| &s.goal) {
+            None | Some(Goal::Load | Goal::Deliver) => return Err(Refusal::NotAllowed.into()),
+            Some(Goal::Do(_, _, n)) => {
+                job.progress.insert(job.stage, job.needed(*n));
+                job.restage(steps);
+            }
+            Some(_) => job.passed(i, steps),
+        }
+        let mut c = Change::with(ctx.records);
+        self.go_on(job, true, ctx.now, &mut c);
+        self.save(ctx.tx, c)
     }
 
     /// New crates in a ship's hold, if there is room for all of them. `capacity` is how many it holds.

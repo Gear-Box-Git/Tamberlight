@@ -56,8 +56,10 @@ def build():
     ship = Ship("commons", "Patchwork Union", LENGTH, GROUND, flies=("vtol",))
     ship.atlas, hull, sh = paint()
     outside(ship, hull, sh)
-    for k, (y, side) in enumerate(((26.7, "up"), (0, "down"), (-26.7, "up"))):
-        guns.turret(ship, f"turret_{k+1}", (0, y), "Mender", 6, "Patchwork", side, scale=1.25, uneven=True)
+    for k, (at, side) in enumerate((((-10, 26), "up"), ((0, 0), "down"), ((-4, -59), "up"))):    # the upper ones clear of the crane
+        guns.turret(ship, f"turret_{k+1}", at, "Mender", 6, "Patchwork", side, scale=1.25, uneven=True)
+    for k, (side, *at) in enumerate((("right", 34, -9), ("left", -28, 3))):
+        guns.turret(ship, f"guard_{k+1}", at, "Lash", 4, "Patchwork", side, scale=1.3, uneven=True)
     inside(ship, sh)
     for lamp in ship.data["lamps"]:                          # big rooms, high ceilings
         if lamp["group"] == "cabin":

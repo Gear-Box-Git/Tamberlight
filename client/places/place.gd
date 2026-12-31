@@ -314,13 +314,13 @@ func _copies(set: Dictionary) -> void:
 			plain.visibility_range_begin = PLAIN_FROM + k[0] * 0.5
 			n.visibility_range_end = plain.visibility_range_begin
 			_group(set.group).add_child(plain)
-		_shade(n)
+		_shade(n, null if set.piece.ends_with("_near") else meshes(set.kit).get(set.piece + "_far"))  # up close, balconies need their own
 		_group(set.group).add_child(n)
 		await _rest()
 
 
-func _shade(n: GeometryInstance3D) -> void:
-	var s := PlaceShades.use(n)
+func _shade(n: GeometryInstance3D, plainer: Mesh = null) -> void:
+	var s := PlaceShades.use(n, plainer)
 	if s and _clutter and _clutter[-1][0] == n:
 		_clutter.append([s, s.visibility_range_end])
 
