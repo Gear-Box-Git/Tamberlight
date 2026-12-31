@@ -1,0 +1,36 @@
+// Halloran Volt Meridian, 90 m fast ferry. Runs hot, runs on time.
+// Sizes follow the roster in docs/REQUIREMENTS.md. Masses, engines and air figures are ours.
+(
+    name: "Meridian",
+    maker: "Halloran Volt",
+    size: (90.0, 13.0, 52.0),
+    dry_mass: 700000.0,
+    fuel_capacity: 420000.0,
+    cargo_capacity: 140000.0,
+    gyration: (21.6, 22.5, 8.84),
+    main: (thrust: 13900000.0, exhaust: 46000.0, nozzle_loss: 0.12, spool: 2.0, boost: 1.5),
+    lift: Some((
+        engine: (thrust: 12900000.0, exhaust: 18000.0, nozzle_loss: 0.05, spool: 0.8, boost: 1.0),
+        nozzles: [(4.68, -3.9, -16.2), (-4.68, -3.9, -16.2), (4.68, -3.9, 16.2), (-4.68, -3.9, 16.2)],
+        reserve: 0.0,
+    )),
+    thrusters: (push: (3530000.0, 3530000.0, 5040000.0), torque: (143000000.0, 112000000.0, 38300000.0), exhaust: 25000.0),
+    wing: Some((
+        area: 1800.0, span: 52.0, chord: 38.1,
+        lift_slope: 3.3, lift_zero: 0.08, stall: 0.34,
+        flap_lift: 0.45, flap_drag: 0.045, induced: 0.1,
+        control: (0.35, 0.08, 0.05), flap_travel: 0.45,
+    )),
+    hull: (
+        drag_front: 18.3, drag_side: 679.0, drag_belly: 1760.0,
+        drag_gear: 46.8, drag_panels: 159.0, drag_brake: 292.0,
+        weathercock: 0.05, damping: 0.5,
+    ),
+    heat: (intake: 8.0, off_belly: 1.8, capacity: 9000.0, limit: 1650.0),
+    gear: (
+        feet: [(0.0, -6.68, -27.9), (5.46, -6.68, 19.8), (-5.46, -6.68, 19.8)],
+        stroke: 1.4, time: 6.0, time_by_hand: 18.0, max_speed: 150.0, max_sink: 3.5, wheels: true,
+    ),
+    limits: (turn_rate: (0.25, 0.18, 0.4), g: 3.0, panel_time: 10.0, mode_time: 8.0),
+    drive: (speed: 1.3, fuel_rate: 210.0),
+)
