@@ -74,7 +74,7 @@ impl<S: Storage> Game<S> {
             let there = self.stations.iter().position(|s| s.id == station).unwrap_or(0);
             let spot = [there, 0].into_iter().find_map(|i| {
                 let spot = self.stand_on(i, item, &self.specs[&model]);
-                let spot = spot.or_else(|| self.make_way(i).then(|| self.stand_on(i, item, &self.specs[&model])).flatten());
+                let spot = spot.or_else(|| (self.stations[i].takes(&self.specs[&model]) && self.make_way(i)).then(|| self.stand_on(i, item, &self.specs[&model])).flatten());
                 Some((i, spot?))
             });
             let Some((i, pose)) = spot else { continue }; // full of people who are here: still outside

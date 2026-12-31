@@ -159,6 +159,8 @@ func foot(input: Dictionary, dt: float) -> Dictionary:
 
 func _process(dt: float) -> void:
 	if not on:
+		# Looks earned by teaching are worn without any fighting too.
+		people.step(dt, -1, [], _camera)
 		return
 	var state := Game.local_state()
 	if not state.has("id"):
@@ -392,6 +394,9 @@ func prompts(rest: Array) -> Array:
 
 
 func _on_event(event: Dictionary) -> void:
+	# Looks earned by teaching come from the social side, with or without fighting on foot.
+	if event["type"] == "Wears":
+		people.show_looks(event["who"], event["looks"])
 	if event["type"] != "Fight":
 		return
 	on = true

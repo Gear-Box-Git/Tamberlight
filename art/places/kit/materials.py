@@ -49,6 +49,7 @@ MATERIALS = {
     "apron": _m("#6E6A64", 0.8, 0.0, "damp_slab", 14.0, spec=1.0),
     "pad_slab": _m("#6E6A64", 0.75, 0.0, "damp_slab", 24.0, spec=1.0),
     "cliff": _m("#A8714F", 0.95, 0.0, "rock", 60.0),
+    "strata": _m("#CC9E75", 0.95, 0.0, "strata", 60.0),  # canyon wall
     "terrazzo": _m("#C9C3BB", 0.3, 0.0, "terrazzo", 2.0),
     "timber": _m("#7A5C43", 0.6, 0.0, "wood", 1.5),
     "timber_dark": _m("#4A3526", 0.7, 0.0, "wood", 1.5),

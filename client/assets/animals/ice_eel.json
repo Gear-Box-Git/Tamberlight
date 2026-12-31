@@ -266,7 +266,7 @@
  "name": "ice_eel",
  "forward": "-Z",
  "up": "+Y",
- "tris": 62952,
+ "tris": 59000,
  "bounds": [
   [
    -0.477,

@@ -11,7 +11,7 @@ var controls: UiControls
 ## 0 clear .. 1 black. The world stays visible, blurred, behind menus.
 var cover := 0.85
 
-var hints: HBoxContainer
+var hints: HFlowContainer
 var body: Control
 
 
@@ -40,7 +40,8 @@ func _ready() -> void:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(body)
-	hints = UiKit.hbox(24)
+	hints = HFlowContainer.new() # on two rows if the words are large
+	hints.add_theme_constant_override("h_separation", 24)
 	v.add_child(hints)
 	build()
 	first_focus.call_deferred()
