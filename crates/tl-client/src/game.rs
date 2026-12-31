@@ -32,6 +32,8 @@ pub struct Game {
     link: Option<Box<dyn Link>>,
     /// The world being played, or last played, is the single-player one.
     solo: bool,
+    /// Unfinished features for worlds started from here.
+    previews: Vec<String>,
     /// New players in a world started here begin in the pilot's seat, not in their flat. For checks and pictures.
     #[var]
     start_seated: bool,
@@ -138,6 +140,12 @@ impl Game {
     /// Every drawn position moved together. Anything that keeps world positions must be reset.
     #[signal]
     fn origin_moved();
+
+    /// Switches on an unfinished feature in every world started from here on.
+    #[func]
+    fn preview(&mut self, name: GString) {
+        self.previews.push(name.to_string());
+    }
 
     /// Plays alone on this computer. The same game, but its world and the player's identity in it
     /// have a folder of their own, so nothing passes between it and any multiplayer world.
@@ -284,6 +292,18 @@ impl Game {
         }
     }
 
+    /// Whether a frame is an outpost's: something that is built when it comes into view.
+    #[func]
+    fn is_outpost(&self, body: i64) -> bool {
+        self.view.is_outpost(body)
+    }
+
+    /// Whether a body is a town or outpost on a moon, not one in open space.
+    #[func]
+    fn is_on_ground(&self, body: i64) -> bool {
+        self.view.is_on_ground(body)
+    }
+
     /// Where `id` is drawn this frame.
     #[func]
     fn transform_of(&self, id: i64) -> Transform3D {
@@ -360,7 +380,7 @@ impl Game {
         self.leave();
         self.solo = solo;
         let (program, data) = folders();
-        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, open: !solo, seated: self.start_seated, previews: previews() }));
+        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, open: !solo, seated: self.start_seated, previews: self.previews.clone() }));
     }
 
     fn join<L: Link + 'static>(&mut self, link: Result<L, String>) {
@@ -413,7 +433,13 @@ impl Game {
             self.signals().combat().emit(&to_dict(&news));
         }
         match m {
-            ToClient::Welcome { you, tick } => {
+            ToClient::Welcome { you, tick, previews } => {
+                let outposts = previews.iter().any(|p| p == "outposts");
+                if outposts != tl_world::outposts_open() {
+                    tl_world::set_outposts(outposts);
+                    self.view = View::default();
+                    self.buildings = Buildings::default();
+                }
                 self.you = Some(you);
                 self.view.heard(tick);
                 self.signals().connected().emit(you.0 as i64);
@@ -422,6 +448,9 @@ impl Game {
                 let state = EntityState { id, pose, vel: Velocity::default(), ship: None, person: None };
                 self.view.spawn(state, self.view.newest());
                 let mut info = json!({ "kind": wire::to_script(&kind) });
+                if let FrameId::Body(b) = pose.frame {
+                    info["body"] = b.into();
+                }
                 if let Some(item) = item {
                     info["item"] = item.0.to_string().into();
                 }
@@ -622,12 +651,6 @@ fn folders() -> (PathBuf, PathBuf) {
         (here.clone(), here.path_join("data"))
     };
     (program.to_string().into(), data.to_string().into())
-}
-
-/// Unfinished features asked for when starting the game: `-- --preview=combat`.
-fn previews() -> Vec<String> {
-    let args = Os::singleton().get_cmdline_user_args();
-    args.as_slice().iter().filter_map(|a| Some(a.to_string().strip_prefix("--preview=")?.to_owned())).collect()
 }
 
 fn user_folder() -> PathBuf {

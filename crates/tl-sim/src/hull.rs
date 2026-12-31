@@ -2,7 +2,7 @@
 
 use crate::{
     place::{Block, Doors, Nearest},
-    scene::{scene, Built},
+    scene::{nearby, scene, Built},
 };
 use glam::{DQuat, DVec3};
 use tl_core::{FrameId, Pose, Tick, Velocity};
@@ -91,7 +91,8 @@ pub(crate) fn stop_at_walls(world: &World, doors: &AllDoors, ship: &mut ShipStat
     if ship.burn.is_some_and(|b| b.elapsed.is_some()) {
         return;
     }
-    for (built, doors) in scene().iter().zip(&doors.0) {
+    for (i, built) in nearby(world, ship.pose, spec.size.max_element(), tick) {
+        let doors = &doors.0[i];
         let Some((here, _)) = world.change_frame(&ship.pose, &Velocity::default(), built.pose.frame, tick) else { continue };
         let inv = built.pose.rot.inverse();
         let pos = inv * (here.pos - built.pose.pos);
@@ -128,6 +129,12 @@ pub(crate) fn stop_at_walls(world: &World, doors: &AllDoors, ship: &mut ShipStat
         }
         ship.pose.pos += turn * (at - pos);
     }
+}
+
+/// Whether a Tern standing with her legs out `foot` in a building's own axes would touch it.
+pub(crate) fn touches(built: &Built, foot: DVec3, rot: DQuat) -> bool {
+    let spec = ShipSpec::tern();
+    deepest(built, &Doors::default(), &balls(&spec), foot + rot * DVec3::Y * spec.standing_height(), rot).is_some()
 }
 
 /// Whether a ship is where a box of this building is about to be.

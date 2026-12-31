@@ -110,10 +110,10 @@ impl Link for Net {
 pub struct HostedOptions {
     /// The single-player world, which never opens as an online one.
     pub solo: bool,
-    /// Unfinished features to switch on, by the server's names for them.
-    pub previews: Vec<String>,
     /// Other computers can join, at the usual port.
     pub open: bool,
+    /// Names of unfinished features to switch on.
+    pub previews: Vec<String>,
     /// New players start in the pilot's seat instead of at home.
     pub seated: bool,
 }

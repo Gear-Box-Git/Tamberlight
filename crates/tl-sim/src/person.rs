@@ -6,7 +6,7 @@ use crate::{
     frames::frame_for,
     hull::AllDoors,
     place::Block,
-    scene::{indoors, scene},
+    scene::{indoors, nearby, scene},
     ship::land_under,
 };
 use glam::{DQuat, DVec3};
@@ -202,17 +202,25 @@ impl Around<'_> {
     /// What someone out in the open here is measured from.
     pub fn outside_frame(&self, pose: &Pose) -> FrameId {
         let mut last = None;
-        for b in scene() {
+        let mut nearest: Option<(f64, FrameId)> = None;
+        for (_, b) in nearby(self.world, *pose, PLACE * 1.1, self.tick) {
             if last == Some(b.pose.frame) {
                 continue;
             }
             last = Some(b.pose.frame);
             let here = if pose.frame == b.pose.frame { Some(pose.pos) } else { self.world.change_frame(pose, &Velocity::default(), b.pose.frame, self.tick).map(|(p, _)| p.pos) };
+            let Some(far) = here.map(DVec3::length) else { continue };
             // Whoever walks out this far keeps the frame a little longer, so it does not flicker.
-            let reach = if pose.frame == b.pose.frame { PLACE * 1.1 } else { PLACE };
-            if here.is_some_and(|p| p.length() < reach) {
+            // Two outposts can both be in reach.
+            if pose.frame == b.pose.frame && far < PLACE * 1.1 {
                 return b.pose.frame;
             }
+            if far < PLACE && nearest.is_none_or(|n| far < n.0) {
+                nearest = Some((far, b.pose.frame));
+            }
+        }
+        if let Some((_, frame)) = nearest {
+            return frame;
         }
         frame_for(self.world, pose, false, self.tick)
     }

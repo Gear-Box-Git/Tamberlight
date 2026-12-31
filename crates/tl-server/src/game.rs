@@ -104,6 +104,8 @@ pub struct Game<S> {
     sight: Sight,
     out: Vec<(AccountId, ToClient)>,
     combat: Option<tl_combat::Combat>,
+    /// Names of the unfinished features that are on.
+    previews: Vec<String>,
 }
 
 struct Person {
@@ -279,7 +281,7 @@ impl<S: Storage> Game<S> {
             None => Tick(0),
         };
         let jobs = Jobs::open(ledger, content).map_err(|e| e.to_string())?;
-        let world = World::tamber();
+        let world = World::current();
         let places = scene().iter().map(|b| (b.place.clone(), b.pose)).collect();
         let work = Work::new(jobs.content(), places)?;
         let holds = specs.keys().filter_map(|m| Some((m.clone(), Hold::from_json(cabin_file(m)?).unwrap_or_else(|e| panic!("{m}.json: {e}"))))).collect();
@@ -305,6 +307,7 @@ impl<S: Storage> Game<S> {
             sight: Sight::default(),
             out: Vec::new(),
             combat: None,
+            previews: Vec::new(),
         };
         game.buildings = scene().iter().map(|_| game.new_id()).collect();
         let mut items: Vec<ItemId> = game.jobs.ledger().items().map(|(i, _)| i).collect();
@@ -331,15 +334,18 @@ impl<S: Storage> Game<S> {
     /// Switches on an unfinished feature. Call right after `open`, before anyone joins.
     pub fn turn_on(&mut self, preview: Preview) -> Result<(), String> {
         match preview {
-            Preview::Combat => self.start_combat(),
+            Preview::Combat => self.start_combat()?,
             Preview::Trade => {
                 let spec = self.market.take().ok_or("the market's data is missing")?;
                 self.deals = Some(Deals::open(&mut self.jobs, spec).map_err(|e| e.to_string())?);
                 self.jobs.offer_trials(true);
-                Ok(())
             }
-            Preview::Fight | Preview::Outposts => Err(format!("{} is not in this version yet", preview.name())),
+            // `Host::start` put them in the world, which has to be done before `open`.
+            Preview::Outposts if tl_world::outposts_open() => {}
+            Preview::Fight | Preview::Outposts => return Err(format!("{} is not in this version yet", preview.name())),
         }
+        self.previews.push(preview.name().into());
+        Ok(())
     }
 
     fn near(&self) -> Near<'_> {
@@ -437,7 +443,8 @@ impl<S: Storage> Game<S> {
         let Some(owner) = self.jobs.ledger().holder(item).map(|h| h.owner) else { return Ok(()) };
         let spec = self.specs.get(&model).ok_or(format!("no ship data for {model}"))?;
         let saved = saved.and_then(|b| match serde_json::from_slice::<SavedShip>(b) {
-            Ok(s) => s.restore(spec).map(|state| (s, state)),
+            // One left at an outpost, in a world without them, goes back to a pad.
+            Ok(s) => s.restore(spec).filter(|state| self.is_there(state.pose.frame)).map(|state| (s, state)),
             Err(e) => {
                 log("saved ship unreadable, putting it back on a pad", e);
                 None
@@ -522,7 +529,7 @@ impl<S: Storage> Game<S> {
             }
         }
         let you = self.people[&who].id;
-        self.send(who, ToClient::Welcome { you, tick: self.tick });
+        self.send(who, ToClient::Welcome { you, tick: self.tick, previews: self.previews.clone() });
         self.sight = self.list();
         self.look_around(who);
         self.send(who, ToClient::Event(self.jobs.screen(who)));
@@ -544,6 +551,11 @@ impl<S: Storage> Game<S> {
         spots.clone().find(free).or_else(|| spots.clone().next()).map(|p| standing(&p))
     }
 
+    /// Whether a saved place is still in the world. Outposts can be switched off again.
+    fn is_there(&self, frame: FrameId) -> bool {
+        !matches!(frame, FrameId::Body(id) if self.world.body(id).is_none())
+    }
+
     /// Where someone was when they left or the server stopped, if that place is still there.
     fn remembered(&mut self, who: AccountId) -> Option<(FootState, Option<Seat>)> {
         let rows = self.jobs.ledger_mut().records(KIND_PERSON).map_err(|e| log("reading where people were", e)).ok()?;
@@ -556,7 +568,7 @@ impl<S: Storage> Game<S> {
             (frame, _) => frame,
         };
         let pose = Pose { frame, pos: saved.pose.pos, rot: saved.pose.rot.normalize() };
-        sound.then(|| (standing(&pose), ship.zip(saved.seat).map(|(ship, name)| Seat { ship, name })))
+        (sound && self.is_there(frame)).then(|| (standing(&pose), ship.zip(saved.seat).map(|(ship, name)| Seat { ship, name })))
     }
 
     fn person_record(&self, who: AccountId) -> Option<RecordChange> {
