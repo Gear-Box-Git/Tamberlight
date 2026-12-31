@@ -8,7 +8,7 @@ use tl_core::{EntityId, Pose, Tick};
 use tl_flight::{auto::LANDING_FUEL, burn::{self, BurnEnd, PlotError, LINE_UP}, wick, ShipSpec, ShipState};
 use tl_net::{Correction, Predictor, Smoother};
 use tl_sim::wick::{quote_crossing, step_fitted, trouble, wicks_agree, Fitted};
-use tl_sim::{cabin::ship_spec, plot_burn, ships_agree, step_ship, stop_at_ships, AllDoors, Other};
+use tl_sim::{cabin::ship_spec, ground_under, plot_burn, ships_agree, step_ship, stop_at_ships, AllDoors, Other};
 use tl_world::data::{Body, Kind};
 use tl_world::World;
 
@@ -65,6 +65,12 @@ impl Pilot {
 
     pub fn state(&self) -> &ShipState {
         &self.predictor.state().ship
+    }
+
+    /// From the feet of the ship to the pad, floor or ground below, metres. `None` high up.
+    pub fn clearance(&self, tick: Tick) -> Option<f64> {
+        let below = ground_under(&self.world, &self.state().pose, tick)?;
+        Some((below.height - self.spec.standing_height()).max(0.0))
     }
 
     /// The `wick` part of the interface's state. Nothing for a ship without the drive.
@@ -328,6 +334,22 @@ mod tests {
         let still = me.drawn(0.5, 0.013, Tick(1), PilotInput::default(), &doors);
         let turned = me.drawn(0.5, 0.0, Tick(1), PilotInput { rotate: DVec3::Z, ..Default::default() }, &doors);
         assert!(still.rot.angle_between(turned.rot) > 1e-5);
+    }
+
+    // The ground under Vantry's pads is 90 m down, and the panel once gave the height above that.
+    #[test]
+    fn a_ship_on_a_pad_is_at_no_height() {
+        use tl_world::body;
+        let (spec, world) = (ShipSpec::tern(), World::current());
+        for pad in 0..tl_sim::pads(body::VANTRY).len() as u16 {
+            let t = tl_sim::pad_target(&world, body::VANTRY, pad).unwrap();
+            for up in [0.0, 30.0] {
+                let pose = Pose { frame: FrameId::Body(body::ORU), pos: t.pos + t.up * (spec.standing_height() + up), rot: t.attitude() };
+                let me = Pilot::new(EntityId(1), "tern", ShipState::new(pose, &spec), None);
+                let height = me.clearance(Tick(0)).unwrap();
+                assert!((height - up).abs() < 0.5, "pad {pad}, {up} m up: {height}");
+            }
+        }
     }
 
     #[test]
