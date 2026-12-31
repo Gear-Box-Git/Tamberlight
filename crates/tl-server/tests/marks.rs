@@ -64,7 +64,7 @@ fn every_point_is_in_the_clear() {
                         assert!((m.radius * 2.0..1_000.0).contains(&apart), "{key} {i}: {apart} m from the last");
                     }
                 }
-                By::Scanner => assert!(ground.is_some_and(|g| g.height < 3.0), "{key} {i}: nobody can stand by it, {ground:?}"),
+                By::Tool(_) => assert!(ground.is_some_and(|g| g.height < 3.0), "{key} {i}: nobody can stand by it, {ground:?}"),
             }
         }
     }
@@ -133,32 +133,45 @@ fn a_ship_has_to_stay_for_a_survey() {
     assert_eq!(counts(&mut g), [1]);
 }
 
+/// Every job done with the hand tool, from the board to the pay, each point from a spot where a person
+/// can stand, and never with the wrong tool.
 #[test]
-fn surveys_on_foot_are_done_with_the_scanner() {
-    for def in ["surveying_the_cutting", "surveying_tired_concrete"] {
+fn work_with_the_hand_tool_is_done_point_by_point() {
+    let all = content();
+    let by_hand = all.marks.iter().filter(|(_, m)| m.iter().all(|m| m.by != By::Ship));
+    let mut played = 0;
+    for (def, marks) in by_hand {
         let mut g = open(&MemoryStorage::new(), 1_000);
         g.join(ANN, "Ann").unwrap();
         g.step(|_, _| Control::None);
         let job = accept(&mut g, def);
         let before = g.jobs().ledger().credits(ANN);
-        for (n, m) in marks(def).iter().enumerate() {
+        for (i, m) in marks.iter().enumerate() {
+            let By::Tool(head) = m.by else { unreachable!() };
             let there = m.pose();
-            // From the side that is nearer the middle of the yard or pad, looking at it.
-            let middle = if def == "surveying_the_cutting" { DVec3::new(56.0, 0.0, 54.0) } else { DVec3::new(2.0, 0.0, there.pos.z + 2.0) };
-            let back = (middle - there.pos).with_y(0.0).normalize() * 2.0;
-            let feet = Pose { frame: there.frame, pos: (there.pos + back).with_y(0.0), rot: DQuat::IDENTITY };
-            g.move_person(ANN, feet);
-            let look = there.pos - (feet.pos + DVec3::Y * 1.6);
-            let input = |tool| FootInput { tool: Some(tool), trigger: true, yaw: (-look.x).atan2(-look.z), pitch: (look.y / look.length()).asin(), ..Default::default() };
-            for _ in 0..150 {
-                g.step(|_, _| Control::Foot(input(ToolHead::Drill)));
-            }
-            assert_eq!(g.jobs().job(job).unwrap().count(), n as u32, "a drill scans nothing");
-            for _ in 0..150 {
-                g.step(|_, _| Control::Foot(input(ToolHead::Scan)));
-            }
-            assert_eq!(g.jobs().job(job).map_or(marks(def).len() as u32, |j| j.count()), n as u32 + 1, "{def} {n}");
+            let n = marks[..i].iter().filter(|o| o.step == m.step).count() as u32;
+            let state = |g: &G| g.jobs().job(job).map(|j| (j.stage, j.count()));
+            assert_eq!(state(&g), Some((m.step, n)), "{def} {i}");
+            let work = |g: &mut G, tool, side: DVec3| {
+                let feet = Pose { frame: there.frame, pos: (there.pos + side * 1.8).with_y(0.35), rot: DQuat::IDENTITY };
+                g.move_person(ANN, feet);
+                let look = there.pos - (feet.pos + DVec3::Y * 1.4);
+                let input = FootInput { tool: Some(tool), trigger: true, yaw: (-look.x).atan2(-look.z), pitch: (look.y / look.length()).asin(), ..Default::default() };
+                for _ in 0..((m.seconds + 1.0) * 30.0) as u32 {
+                    g.step(|_, _| Control::Foot(input));
+                }
+            };
+            work(&mut g, if head == ToolHead::Med { ToolHead::Scan } else { ToolHead::Med }, DVec3::X);
+            assert_eq!(state(&g), Some((m.step, n)), "{def} {i}: the wrong tool did it");
+            let done = [DVec3::X, DVec3::NEG_X, DVec3::Z, DVec3::NEG_Z].into_iter().any(|side| {
+                work(&mut g, head, side);
+                state(&g) != Some((m.step, n))
+            });
+            assert!(done, "{def} {i}: nobody can reach it");
         }
-        assert_eq!(g.jobs().ledger().credits(ANN) - before, g.jobs().content().jobs[def].pay);
+        assert_eq!(g.jobs().jobs_of(ANN).count(), 0, "{def}");
+        assert_eq!(g.jobs().ledger().credits(ANN) - before, all.jobs[def].pay, "{def}");
+        played += 1;
     }
+    assert!(played >= 7);
 }

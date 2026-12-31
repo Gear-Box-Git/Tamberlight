@@ -448,7 +448,7 @@ impl Game {
             let axis = rot * DVec3::Z;
             shown.push(json!({
                 "position": { "Vector3": [at.x, at.y, at.z] }, "way": { "Vector3": [axis.x, axis.y, axis.z] },
-                "radius": m.radius, "ship": m.by == By::Ship && m.seconds == 0.0, "scan": m.by == By::Scanner, "next": i == 0,
+                "radius": m.radius, "ship": m.by == By::Ship && m.seconds == 0.0, "tool": if let By::Tool(t) = m.by { json!(t) } else { Value::Null }, "look": m.look.map(|l| format!("{l:?}")).unwrap_or_default(), "next": i == 0,
             }));
             if i == 0 {
                 let here = self.view.latest(me).and_then(|s| self.view.draw_pose(s.pose));

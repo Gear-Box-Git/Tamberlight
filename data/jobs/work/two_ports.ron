@@ -260,4 +260,68 @@
             (goal: Do(Scan, "hull_side", 5), title: "Look over 5 sides of the Ring", hint: "Stop near the marker and stay there for eight seconds."),
         ],
     ),
+
+    // Repair
+
+    "repair_four_leaks": (
+        title: "Four small leaks",
+        summary: "The coolant pipes round Vantry's landing pads have sprung four leaks. Seal them before somebody slips.",
+        work: Repair, grade: Beginner, trial: true,
+        client: "vantry.council", danger: Low, from: "vantry.pad", to: "vantry.pad", pay: 700,
+        setup: [(tag: "leaking_pipe", what: "pipe_leaking_steam", at: "vantry.pad", count: 4)],
+        steps: [
+            (goal: Do(Fix, "leaking_pipe", 4), title: "Seal 4 leaks", hint: "Follow the steam. Take out the sealer and hold it on each leak until the hissing stops."),
+        ],
+    ),
+    "repair_sparks_in_the_street": (
+        title: "Sparks in the street",
+        summary: "Three cables are sparking on the street to the clinic, right where people sit. Find out how bad it is and seal them.",
+        work: Repair, grade: Beginner, trial: true,
+        client: "vantry.council", danger: Medium, from: "vantry.pad", to: "vantry.pad", pay: 800,
+        setup: [(tag: "bare_cable", what: "cable_sparking", at: "vantry.pad", count: 3)],
+        steps: [
+            (goal: Do(Scan, "bare_cable", 3), title: "Scan 3 bare cables", hint: "Take out the scanner and hold it on each cable. Do not touch them yet."),
+            (goal: Do(Fix, "bare_cable", 3), title: "Seal 3 cables", hint: "Change to the sealer and cover the bare metal from end to end."),
+        ],
+    ),
+    "repair_the_far_pad": (
+        title: "The far pad",
+        summary: "Nobody likes walking to pad four, so nobody has mended it. Seal three old leaks out there and test every one.",
+        work: Repair, grade: Skilled, trial: true,
+        client: "vantry.council", danger: Low, from: "vantry.pad", to: "vantry.pad", pay: 1300, after: "repair_four_leaks",
+        setup: [(tag: "old_leak", what: "pipe_leaking_steam", at: "vantry.pad", count: 3)],
+        steps: [
+            (goal: Do(Fix, "old_leak", 3), title: "Seal 3 old leaks", hint: "These have been open for years, so they need longer. Keep the sealer still."),
+            (goal: Do(Test, "old_leak", 3), title: "Test all 3 with the scanner", hint: "Go round again with the scanner. A good seal reads cold."),
+        ],
+    ),
+
+    // Investigation
+
+    "investigation_missing_rods": (
+        title: "The missing rods",
+        summary: "A crate of lampglass left the port last night without its papers. Bram wants somebody new to look, because everyone here is somebody's cousin.",
+        work: Investigation, grade: Beginner, trial: true,
+        client: "vantry.guard", danger: Low, from: "vantry.pad", to: "vantry.clinic", pay: 900,
+        setup: [
+            (tag: "track", what: "trolley_track", at: "vantry.pad", count: 4),
+            (tag: "glass_dust", what: "lampglass_dust", at: "vantry.pad", count: 2),
+            (tag: "clinic_bench", what: "clinic_counter", at: "vantry.clinic"),
+        ],
+        steps: [
+            (goal: Do(Scan, "track", 4), title: "Follow 4 trolley tracks", hint: "Start by the port office. The scanner shows where a heavy trolley went."),
+            (goal: Do(Sample, "glass_dust", 2), title: "Take 2 samples of dust", hint: "Something was broken in the cutting. Take the samples with the drill."),
+            (goal: Do(Compare, "clinic_bench", 1), title: "Compare them at the clinic", hint: "Hold the scanner over the counter there. The clinic knows its own glass."),
+        ],
+    ),
+    "investigation_who_cut_the_lamps": (
+        title: "Who cut the lamps",
+        summary: "Five lamps round pad one went dark in one night. The guard thinks it was an accident. The council would like to be sure.",
+        work: Investigation, grade: Beginner, trial: true,
+        client: "vantry.council", danger: Low, from: "vantry.pad", to: "vantry.pad", pay: 600,
+        setup: [(tag: "lamp_base", what: "lamp_base_cut", at: "vantry.pad", count: 5)],
+        steps: [
+            (goal: Do(Scan, "lamp_base", 5), title: "Scan 5 lamp bases", hint: "Go round the pad once. A clean cut and a worn cable look nothing alike to a scanner."),
+        ],
+    ),
 }

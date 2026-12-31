@@ -1179,16 +1179,16 @@ impl<S: Storage> Game<S> {
         self.visit_marks(&workers);
     }
 
-    /// Job by job, the ships and scanners that may be at the next point.
+    /// Job by job, the ships and tools that may be at the next point.
     fn visit_marks(&mut self, workers: &[Worker]) {
         let Some(marks) = self.marks.as_mut() else { return };
         let mut visitors = Vec::new();
         for (who, p) in self.people.iter().filter(|(_, p)| p.gone.is_none()) {
             // Only the pilot: a gate counts once, however many are aboard.
             let ship = p.seat.as_ref().filter(|s| s.name == PILOT).and_then(|s| self.ships.get(&s.ship));
-            let scans = workers.iter().find(|w| w.who == *who && w.tool == ToolHead::Scan).map(|w| w.eyes);
-            if ship.is_some() || scans.is_some() {
-                visitors.push(Visitor { who: *who, ship: ship.map(|s| s.state.pose), scans });
+            let works = workers.iter().find(|w| w.who == *who).map(|w| (w.tool, w.eyes));
+            if ship.is_some() || works.is_some() {
+                visitors.push(Visitor { who: *who, ship: ship.map(|s| s.state.pose), works });
             }
         }
         let (world, tick) = (&self.world, self.tick);

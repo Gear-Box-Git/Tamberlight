@@ -5,14 +5,21 @@
 use crate::{Goal, JobDef};
 use glam::DVec3;
 use serde::Deserialize;
-use tl_core::{FrameId, Pose};
+use tl_core::{person::ToolHead, FrameId, Pose};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum By {
     /// The ship you fly goes through it.
     Ship,
-    /// The scanner of the hand tool is held on it.
-    Scanner,
+    /// This head of the hand tool is held on it.
+    Tool(ToolHead),
+}
+
+/// What there is to see at a point besides its marker, until it is done.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum Look {
+    Steam,
+    Sparks,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -29,6 +36,8 @@ pub struct Mark {
     /// How long it takes, inside the radius all the while.
     #[serde(default)]
     pub seconds: f64,
+    #[serde(default)]
+    pub look: Option<Look>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]

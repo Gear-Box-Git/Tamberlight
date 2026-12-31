@@ -1,10 +1,10 @@
 //! The points of a job, as `tl_jobs::marks` lists them: gates a ship flies through and things somebody
-//! scans. Switched on with trade. Each one reached is a deed of the job, which also saves how far the
+//! holds a tool on. Switched on with trade. Each one reached is a deed of the job, which also saves how far the
 //! crew has got.
 
 use glam::DVec3;
 use std::collections::{HashMap, HashSet};
-use tl_core::{AccountId, FrameId, Pose, TxId};
+use tl_core::{person::ToolHead, AccountId, FrameId, Pose, TxId};
 use tl_jobs::{marks::{next, By}, Ctx, Goal, JobError, Jobs, Verb};
 use tl_ledger::{RecordChange, Storage};
 
@@ -16,8 +16,8 @@ pub struct Visitor {
     pub who: AccountId,
     /// The ship they fly.
     pub ship: Option<Pose>,
-    /// Their eyes, while they hold the scanner on something.
-    pub scans: Option<Pose>,
+    /// Their eyes and the tool, while it is working.
+    pub works: Option<(ToolHead, Pose)>,
 }
 
 #[derive(Default)]
@@ -48,7 +48,7 @@ impl Marks {
                 let is_there = |p: &Pose| into(p, there.frame).is_some_and(|p| p.pos.distance(there.pos) < mark.radius);
                 let reached = match mark.by {
                     By::Ship => v.ship.as_ref().is_some_and(is_there),
-                    By::Scanner => v.scans.as_ref().is_some_and(|eyes| {
+                    By::Tool(head) => v.works.as_ref().filter(|(t, _)| *t == head).is_some_and(|(_, eyes)| {
                         let seen = into(eyes, there.frame).is_some_and(|e| (e.rot * DVec3::NEG_Z).dot((there.pos - e.pos).normalize_or_zero()) > 0.9);
                         seen && is_there(eyes)
                     }),
