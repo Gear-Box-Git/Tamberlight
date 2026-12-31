@@ -177,7 +177,7 @@ class Glb:
 
     def mesh(self, name, prims):
         """prims: list of dict(pos, normal, uv, weights (n,joints), tris (m,3), material[, color (n,4)]).
-        `shapes` {name: (n,3) how far each point moves, (n,3) how its normal changes} become blend shapes."""
+        `shapes` {name: (n,3) how far each point moves, (n,3) how its normal changes, or None} become blend shapes."""
         out = []
         for p in prims:
             w = np.asarray(p["weights"])
@@ -197,7 +197,8 @@ class Glb:
                         "indices": self._acc(np.asarray(p["tris"], np.uint32).reshape(-1), "SCALAR", 34963)})
             if "shapes" in p:
                 out[-1]["targets"] = [{"POSITION": self._acc(np.asarray(d, np.float32), "VEC3", 34962, True),
-                                       "NORMAL": self._acc(np.asarray(n, np.float32), "VEC3", 34962)} for d, n in p["shapes"].values()]
+                                       **({} if n is None else {"NORMAL": self._acc(np.asarray(n, np.float32), "VEC3", 34962)})}
+                                      for d, n in p["shapes"].values()]
         self.j["meshes"].append({"name": name, "primitives": out})
         if "targets" in out[0]:
             names = list(prims[0]["shapes"])

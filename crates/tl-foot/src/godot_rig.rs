@@ -185,6 +185,27 @@ impl PersonRig {
         }
     }
 
+    /// Adds the meshes called `names` from a model made for this body, such as a beard or a hat, after `set_look()`.
+    /// False, with `get_error()`, if it cannot be used.
+    #[func]
+    pub fn add_parts(&mut self, model: GString, names: PackedStringArray) -> bool {
+        let names: Vec<_> = names.as_slice().iter().map(|n| n.to_string()).collect();
+        let Some(body) = &mut self.body else {
+            return false;
+        };
+        let root = body.root.clone();
+        let read = read_parts(&mut body.skeleton, &root, &model.to_string(), false, &names);
+        match read {
+            Ok(parts) => body.parts.extend(parts),
+            Err(e) => {
+                self.error = (&e).into();
+                return false;
+            }
+        }
+        self.refresh_parts();
+        true
+    }
+
     #[func]
     pub fn get_error(&self) -> GString {
         self.error.clone()
@@ -684,56 +705,7 @@ impl PersonRig {
             if path.is_empty() {
                 continue;
             }
-            let base = path.trim_end_matches(".glb");
-            let lods: Vec<_> = (1..=2)
-                .map(|n| format!("{base}_lod{n}.glb"))
-                .take_while(|p| ResourceLoader::singleton().exists(p))
-                .collect();
-            let edge = |i: usize| if i < lods.len() { LOD_FROM[i] } else { 0.0 };
-            for (level, file) in std::iter::once(path)
-                .chain(lods.iter().map(|s| s.as_str()))
-                .enumerate()
-            {
-                // The body's own meshes stay where they are; all others move over to its skeleton.
-                let donor = if level == 0 && !is_suit {
-                    root.clone()
-                } else {
-                    open(file)?
-                };
-                for mut mesh in meshes(donor.clone().upcast()) {
-                    // Read first: Godot renames a mesh that joins another of the same name.
-                    let name = mesh.get_name().to_string();
-                    if level > 0 {
-                        mesh.set_name(&format!("{name}_lod{level}"));
-                    }
-                    if donor != root {
-                        adopt(&mut skeleton, &mut mesh, &donor);
-                    }
-                    if !lods.is_empty() {
-                        mesh.set_visibility_range_begin(if level > 0 {
-                            LOD_FROM[level - 1]
-                        } else {
-                            0.0
-                        });
-                        mesh.set_visibility_range_end(edge(level));
-                        mesh.set_visibility_range_begin_margin(if level > 0 { 0.5 } else { 0.0 });
-                        mesh.set_visibility_range_end_margin(if edge(level) > 0.0 {
-                            0.5
-                        } else {
-                            0.0
-                        });
-                        mesh.set_visibility_range_fade_mode(VisibilityRangeFadeMode::DISABLED);
-                    }
-                    parts.push(Part {
-                        name,
-                        mesh,
-                        suit: is_suit,
-                    });
-                }
-                if donor != root {
-                    donor.free();
-                }
-            }
+            parts.extend(read_parts(&mut skeleton, &root, path, is_suit, &[])?);
         }
         let shells = measure(&rig, &parts, &skeleton, &root);
         let rig = Rig { shells, ..rig };
@@ -797,8 +769,8 @@ impl PersonRig {
                 || p.suit && self.covered.iter().any(|n| p.name.starts_with(n.as_str()));
             // A pack would go through the back of the seat.
             let stowed = self.motion.stance == Stance::Seated && p.suit && is(&["pack"]);
-            // Long hair is tucked away inside a helmet.
-            let tucked = in_helmet && is(&["hair_tail"]);
+            // Long hair is tucked away inside a helmet, and hats come off.
+            let tucked = in_helmet && (is(&["hair_tail", "hat"]) || p.name.ends_with("_up"));
             let off = !self.helmet && is(&["helmet", "visor"]);
             p.mesh.set_visible(!covered && !stowed && !tucked && !off);
             let head = is(&[
@@ -810,6 +782,12 @@ impl PersonRig {
                 "teeth",
                 "helmet",
                 "visor",
+                "beard",
+                "moustache",
+                "glasses",
+                "goggles",
+                "lamp",
+                "hat",
             ]);
             p.mesh.set_layer_mask(if head && self.first_person {
                 Self::OWN_HEAD_LAYER
@@ -849,6 +827,59 @@ impl Body {
             }
         }
     }
+}
+
+/// Reads a model and its `_lod` files, and puts their meshes on `skeleton`. `only`: the names wanted, all if none.
+fn read_parts(
+    skeleton: &mut Gd<Skeleton3D>,
+    root: &Gd<Node3D>,
+    path: &str,
+    suit: bool,
+    only: &[String],
+) -> Result<Vec<Part>, String> {
+    let mut parts = vec![];
+    let base = path.trim_end_matches(".glb");
+    let lods: Vec<_> = (1..=2)
+        .map(|n| format!("{base}_lod{n}.glb"))
+        .take_while(|p| ResourceLoader::singleton().exists(p))
+        .collect();
+    let edge = |i: usize| if i < lods.len() { LOD_FROM[i] } else { 0.0 };
+    for (level, file) in std::iter::once(path)
+        .chain(lods.iter().map(|s| s.as_str()))
+        .enumerate()
+    {
+        // The body's own meshes stay where they are; all others move over to its skeleton.
+        let donor = if level == 0 && !suit && only.is_empty() {
+            root.clone()
+        } else {
+            open(file)?
+        };
+        for mut mesh in meshes(donor.clone().upcast()) {
+            // Read first: Godot renames a mesh that joins another of the same name.
+            let name = mesh.get_name().to_string();
+            if !only.is_empty() && !only.contains(&name) {
+                continue;
+            }
+            if level > 0 {
+                mesh.set_name(&format!("{name}_lod{level}"));
+            }
+            if donor != *root {
+                adopt(skeleton, &mut mesh, &donor);
+            }
+            if !lods.is_empty() {
+                mesh.set_visibility_range_begin(if level > 0 { LOD_FROM[level - 1] } else { 0.0 });
+                mesh.set_visibility_range_end(edge(level));
+                mesh.set_visibility_range_begin_margin(if level > 0 { 0.5 } else { 0.0 });
+                mesh.set_visibility_range_end_margin(if edge(level) > 0.0 { 0.5 } else { 0.0 });
+                mesh.set_visibility_range_fade_mode(VisibilityRangeFadeMode::DISABLED);
+            }
+            parts.push(Part { name, mesh, suit });
+        }
+        if donor != *root {
+            donor.free();
+        }
+    }
+    Ok(parts)
 }
 
 fn open(path: &str) -> Result<Gd<Node3D>, String> {

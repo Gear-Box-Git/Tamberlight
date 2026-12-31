@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_faces()
 	_fighting()
 	_clothes()
+	_extras()
 	_sitting()
 	_touching()
 	await _course()
@@ -211,6 +212,35 @@ func _clothes() -> void:
 		check(rig.get_error() == "" and dyed and ["coverall", "boots", "belt", "skin_hands", "coverall_lod2"].all(func(n): return n in seen)
 				and not seen.any(func(n): return n.begins_with("suit_skin")), "%s wears work clothes, hands bare, nothing poking through" % who)
 		rig.free()
+
+
+func _extras() -> void:
+	# Everything anybody can wear is there on their body, near and far.
+	var faces: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PersonFace.NAMED))
+	var known := {}
+	for who: String in ["body_m", "body_f", "body_m2", "body_f2"]:
+		var scene: Node = load("res://assets/character/extras_%s.glb" % who).instantiate()
+		known[who] = scene.find_children("*", "MeshInstance3D", true, false).map(func(m): return str(m.name))
+		scene.free()
+	for name: String in faces:
+		for part: String in faces[name].get("wears", []):
+			check(known.values().any(func(k): return part in k), "%s wears a %s, and there is one" % [name, part])
+	for who: String in known:
+		var men := who.begins_with("body_m")
+		check(("beard_full" in known[who]) == men and "hat_knit" in known[who], "%s has what fits them" % who)
+	var rig := _rig("res://assets/character/body_m.glb", "res://assets/character/suit_dray_body_m.glb")
+	PersonFace.wear(rig, "body_m", "hollis")
+	var shown := func(part: String) -> bool:
+		return rig.get_skeleton().find_children(part + "*", "MeshInstance3D", true, false).any(func(m): return m.visible)
+	rig.set_helmet(false)
+	check(shown.call("beard_short") and shown.call("glasses_up"), "a beard and the glasses on top show")
+	check(not shown.call("hat"), "nothing shows that they do not wear")
+	rig.set_helmet(true)
+	check(shown.call("beard_short") and not shown.call("glasses_up"), "glasses on top come off for a helmet, a beard stays")
+	rig.set_first_person(true)
+	check(rig.get_skeleton().find_child("beard_short", true, false).layers != rig.light_layer, "nobody sees their own beard from inside")
+	check(not rig.add_parts("res://assets/character/none.glb", ["hat_knit"]) and rig.get_error() != "", "a model that is not there is an error, not a crash")
+	rig.free()
 
 
 func _sitting() -> void:

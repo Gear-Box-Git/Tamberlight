@@ -856,6 +856,31 @@ def eye_texture(colour, lids, eyes):
     return img
 
 
+def beard_area(q, nose, mouth, eye):
+    """How thickly a beard grows at points `q`, 0..1."""
+    back = smooth(q[..., 2], nose[2] + 0.050, nose[2] + 0.088)              # up in front of the ear, to meet the hair
+    b = smooth(-q[..., 1] + 0.045 * back, -nose[1] + 0.000, -nose[1] + 0.016)
+    b = np.maximum(b * smooth(np.abs(q[..., 0]), 0.0, 0.004), b * (q[..., 1] < mouth[1]))
+    line = mouth[1] + 0.003 + 0.066 * back
+    b = b * np.maximum(smooth(-q[..., 1], -line - 0.012, -line + 0.016), smooth(-np.abs(q[..., 0]), -0.030, -0.022))
+    b = b * smooth(q[..., 1], mouth[1] - 0.080, mouth[1] - 0.052)
+    b = b * (1 - np.exp(-(((q - nose - [0, 0, 0.004]) / [0.017, 0.010, 0.016]) ** 4).sum(-1)))
+    return b * smooth(-q[..., 2], -eye[2] - 0.088, -eye[2] - 0.070)
+
+
+def nose_and_mouth(s, head, eye):
+    """The tip of the nose and the middle of the mouth."""
+    edges = []
+    for lip in ("upper", "lower"):              # MakeHuman's own sliders know which vertices are lips
+        i, d = mh.load_target(f"mouth/mouth-{lip}lip-volume-incr")
+        i, d = i[i < 13380], np.linalg.norm(d[i < 13380], axis=1)
+        p = s.verts[i[d > 0.45 * d.max()]]
+        edges += [p.min(0), p.max(0)]
+    mouth = np.mean(edges, 0)
+    p = head["pos"]
+    return p[np.argmin(p[:, 2] + 9 * (np.abs(p[:, 0]) > 0.01) + 9 * (p[:, 1] < mouth[1] + 0.012) + 9 * (p[:, 1] > eye[1]))], mouth
+
+
 def skin_maps(name, s, head, hands, sc, eyes, lids, balls, brow):
     """Bake colour, normal and roughness for the kept skin only."""
     p = PEOPLE[name]
@@ -925,9 +950,7 @@ def skin_maps(name, s, head, hands, sc, eyes, lids, balls, brow):
         groove = field(np.exp(-((d[:, 1] - d[:, 0]) / 0.00012) ** 2))
         if part == "head":
             near = lambda c, r: np.exp(-(((pos - c) / r) ** 2).sum(-1))
-            mouth = s.verts[list(range(14590, 14598))].mean(0)
-            hp = head["pos"]
-            nose = hp[np.argmin(hp[:, 2] + 9 * (np.abs(hp[:, 0]) > 0.01) + 9 * (hp[:, 1] < mouth[1] + 0.012) + 9 * (hp[:, 1] > eye[1]))]
+            nose, mouth = nose_and_mouth(s, head, eye)
             face = smooth(-pos[..., 2], -eye[2] - 0.07, -eye[2] - 0.02)
             wing = near(nose + [0, 0, 0.010], [0.020, 0.016, 0.020])
             cheek = sum(near(nose + [sg * 0.036, 0.006, 0.026], [0.024, 0.022, 0.030]) for sg in (-1, 1))
@@ -1001,21 +1024,14 @@ def skin_maps(name, s, head, hands, sc, eyes, lids, balls, brow):
                 return field(np.exp(-(away(q.reshape(-1, 3), 1, 0.002) / wide) ** 2))
 
             if p["stubble"]:
-                def beard(q):
-                    b = smooth(-q[..., 1], -nose[1] + 0.000, -nose[1] + 0.016)
-                    b = np.maximum(b * smooth(np.abs(q[..., 0]), 0.0, 0.004), b * (q[..., 1] < mouth[1]))
-                    line = mouth[1] - 0.002 + 0.042 * smooth(q[..., 2], nose[2] + 0.045, nose[2] + 0.085)
-                    b = b * np.maximum(smooth(-q[..., 1], -line - 0.012, -line + 0.016), smooth(-np.abs(q[..., 0]), -0.030, -0.022))
-                    b = b * smooth(q[..., 1], mouth[1] - 0.080, mouth[1] - 0.052)
-                    b = b * (1 - np.exp(-(((q - nose - [0, 0, 0.004]) / [0.017, 0.010, 0.016]) ** 4).sum(-1)))
-                    return b * smooth(-q[..., 2], -eye[2] - 0.088, -eye[2] - 0.070)
+                beard = lambda q: beard_area(q, nose, mouth, eye)
                 jaw = beard(pos) * (1 - lips)
                 roots = spread(60000, 0.00025, lambda q: beard(q) + 1e-4)
                 down = np.array([0, -1, -0.15]) + rng.normal(0, 0.3, (len(roots), 3))
                 white = rng.random(len(roots)) < p["grey"]
                 a1 = hairs(roots[~white], down[~white], rng.uniform(0.0003, 0.0007, ((~white).sum(), 1)), 0.000085)
                 col *= 1 - jaw[..., None] * p["stubble"] * np.array([0.20, 0.16, 0.11]) * (1 - 0.5 * deep)
-                a1 = (a1 * jaw * p["stubble"] * 1.1).clip(0, 0.85)[..., None]
+                a1 = (a1 * jaw * p["stubble"] * 0.8).clip(0, 0.85)[..., None]
                 col = col * (1 - a1) + hair_rgb * 0.40 * a1
                 if white.any():
                     a2 = hairs(roots[white], down[white], rng.uniform(0.0005, 0.0012, (white.sum(), 1)), 0.000085)
