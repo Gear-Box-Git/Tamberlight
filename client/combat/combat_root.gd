@@ -20,6 +20,7 @@ var _vel: Dictionary[int, Vector3] = {}
 var _turrets: Dictionary[int, Array] = {}
 var _origin: Array = []
 var _spit := 0.0
+var _quiet := 0.0
 var _edge := ShaderMaterial.new()
 var _told := {} # words to when they were last said
 
@@ -37,7 +38,10 @@ func _ready() -> void:
 	Game.spawned.connect(func(id: int, info: Dictionary) -> void:
 		if info["kind"]["type"] == "Missile":
 			missiles[id] = 0.0
-			_sound("combat/missile_launch", Game.transform_of(id).origin))
+			var at: Vector3 = Game.transform_of(id).origin
+			var us: int = state.get("ship", -1)
+			var ours: bool = us >= 0 and at.distance_to(Game.transform_of(us).origin) < 60.0
+			_sound("combat/missile_launch", at, us if ours else -1))
 	Game.despawned.connect(func(id: int) -> void:
 		missiles.erase(id)
 		_where.erase(id)
@@ -63,6 +67,7 @@ func _process(dt: float) -> void:
 	_turn_turrets()
 	_show_up()
 	_wrecks(dt)
+	_alarm(dt)
 	_buttons()
 
 
@@ -161,6 +166,8 @@ func _hit(e: Dictionary) -> void:
 
 
 func _happened(e: Dictionary) -> void:
+	if e["what"] == "FuseBlew" and e["ship"] == state.get("ship", -1):
+		_sound("combat/fuse", Vector3.ZERO, e["ship"])
 	if e["what"] == "Exploded":
 		var at: Vector3 = Game.transform_of(e["ship"]).origin
 		var drift: Vector3 = _vel.get(e["ship"], Vector3.ZERO)
@@ -297,12 +304,25 @@ func is_gunning() -> bool:
 	return not state.is_empty() and state["eye"] != null
 
 
-## `of` is the ship it belongs to: a hit or gun of our own ship is heard through the hull.
+## `of` is the ship it belongs to. Our own is heard through the hull; anything else only through air.
 func _sound(id: String, at: Vector3, of := -1) -> void:
 	var director := AudioDirector.current
 	if director == null or not SoundBank.shared().has(id):
 		return
 	if of >= 0 and of == state.get("ship", -1):
 		director.play(id)
-	else:
-		director.play_at(id, at)
+		return
+	# Things that are not ships are in the air outside, not in the cabin's.
+	var out: int = of if director.ships.has(of) else state.get("ship", -1)
+	var there: float = director.ships[out].density if director.ships.has(out) else director.air_here
+	var loud := AudioMix.outside_gain(director.air_here, there)
+	if loud > 0.01:
+		director.play_at(id, at, AudioMix.to_db(loud))
+
+
+## Repeats while a missile is on its way. Everybody aboard hears it.
+func _alarm(dt: float) -> void:
+	_quiet -= dt
+	if not state["incoming"].is_empty() and _quiet <= 0.0 and AudioDirector.current != null:
+		_quiet = 1.8
+		AudioDirector.current.play("alarm/missile")
