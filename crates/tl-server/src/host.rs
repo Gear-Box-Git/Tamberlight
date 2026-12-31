@@ -5,8 +5,9 @@ use crate::{
     save::{claim, Kind},
 };
 use std::{
-    collections::{BTreeSet, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     fs,
+    io::Write,
     path::{Path, PathBuf},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -40,6 +41,9 @@ pub struct Host {
     games: Cluster<SqliteStore>,
     net: Server,
     online: HashSet<AccountId>,
+    /// Print who comes and goes, for the person at the window.
+    pub tell: bool,
+    names: HashMap<AccountId, String>,
 }
 
 /// Ticks between working out who can hear whom, while the same people speak.
@@ -128,7 +132,7 @@ impl Host {
         let net = ServerOptions { bind: options.bind, identity, max_connections: options.players * shards * 2 + 16 };
         let net = Server::start(net).map_err(|e| format!("{}: {e}", options.bind))?;
         net.finished(games.tick());
-        Ok(Self { games, net, online: HashSet::new() })
+        Ok(Self { games, net, online: HashSet::new(), tell: false, names: HashMap::new() })
     }
 
     /// The only copy of the system, or the first of them.
@@ -149,16 +153,26 @@ impl Host {
                     match self.games.join(account, &name, &Strangers) {
                         Ok(_) => {
                             self.net.accept(account, conn, self.games.tick());
-                            self.online.insert(account);
+                            if self.online.insert(account) {
+                                self.say(format_args!("{name} joined ({} here)", self.online.len()));
+                            }
+                            self.names.insert(account, name);
                         }
-                        Err(Refusal::NoSpace) => self.net.refuse(account, RefuseReason::Full),
+                        Err(Refusal::NoSpace) => {
+                            self.net.refuse(account, RefuseReason::Full);
+                            self.say(format_args!("{name} could not join: the server is full"));
+                        }
                         Err(Refusal::NotAllowed) => self.net.refuse(account, RefuseReason::NotAllowed),
                         // Something here is broken for now; their client will try again.
                         Err(_) => self.net.refuse(account, RefuseReason::Restarting),
                     }
                 }
                 ServerEvent::Leave { account, on_purpose } => {
-                    self.online.remove(&account);
+                    if self.online.remove(&account) {
+                        let name = self.names.remove(&account).unwrap_or_default();
+                        let how = if on_purpose { "left" } else { "lost the connection" };
+                        self.say(format_args!("{name} {how} ({} here)", self.online.len()));
+                    }
                     self.games.leave(account, on_purpose);
                 }
                 ServerEvent::Request { account, id, tx, action } => {
@@ -183,7 +197,7 @@ impl Host {
         self.deliver();
         let (speaking, new) = self.net.speaking();
         if new || tick.0.is_multiple_of(HEARING_EVERY) {
-            let mut hearing = std::collections::HashMap::new();
+            let mut hearing = HashMap::new();
             for (_, game) in self.games.games() {
                 let here: Vec<_> = speaking.iter().copied().filter(|a| game.has(*a)).collect();
                 hearing.extend(game.hearing(&here));
@@ -200,6 +214,13 @@ impl Host {
                     }
                 }
             }
+        }
+    }
+
+    fn say(&self, what: std::fmt::Arguments) {
+        if self.tell {
+            // Nobody may be reading it any more, and the world goes on without them.
+            let _ = writeln!(std::io::stdout(), "{what}");
         }
     }
 

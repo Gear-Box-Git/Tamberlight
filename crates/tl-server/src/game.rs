@@ -29,7 +29,7 @@ use std::{
 use tl_core::{
     deal::{DealAsk, DealNews, GearCard},
     make::MakeAsk,
-    msg::{Action, Channel, Control, EntityKind, EntityState, GameEvent, Refusal, Snapshot, SuitNews, ToClient, TowerLine, WickNews},
+    msg::{Action, Channel, Coming, Control, EntityKind, EntityState, GameEvent, Present, Refusal, Snapshot, SuitNews, ToClient, TowerLine, WickNews},
     person::{Outside, PersonVisible, Stance, ToolHead},
     ship::{FlightMode, PilotInput, ShipVisible},
     social::{Doing, SocialAsk},
@@ -84,6 +84,8 @@ const MOST_VOICES: usize = 12;
 const SLACK: f64 = 0.5;
 /// Metres round the middle of a person that a door must not close on.
 const GIRTH: f64 = 0.4;
+/// With more players than this, nobody is told about each one who comes or goes.
+const SMALL: usize = 16;
 /// A ship this far from its hangar no longer needs the door, metres.
 const CLEAR: f64 = 200.0;
 /// How far from a ship's outside door someone on the ground can call it, metres.
@@ -1047,6 +1049,7 @@ impl<S: Storage> Game<S> {
             Refusal::Invalid
         })?;
         self.bring_back_ships(who);
+        let was_here = self.people.get(&who).is_some_and(|p| p.gone.is_none());
         if let Some(p) = self.people.get_mut(&who) {
             p.gone = None;
             p.known.clear();
@@ -1097,6 +1100,7 @@ impl<S: Storage> Game<S> {
             t.joined(who);
         }
         self.pass_on_stories();
+        self.tell_who_is_here(who, if was_here { Coming::Again } else { Coming::Joined });
         Ok(you)
     }
 
@@ -1200,6 +1204,7 @@ impl<S: Storage> Game<S> {
         if let Some(p) = self.people.get_mut(&who) {
             p.gone = Some(Tick(self.tick.0 + LINGER));
         }
+        self.tell_who_is_here(who, Coming::Lost);
         self.with_circles(|c, _, _| c.left(who));
         if let Some(t) = &mut self.tales {
             t.left(who);
@@ -1211,6 +1216,7 @@ impl<S: Storage> Game<S> {
         if let Some(p) = self.people.get_mut(&who) {
             p.gone = Some(Tick(self.tick.0 + GOODBYE));
         }
+        self.tell_who_is_here(who, Coming::Left);
         self.with_circles(|c, _, _| c.left(who));
         if let Some(t) = &mut self.tales {
             t.left(who);
@@ -1220,6 +1226,19 @@ impl<S: Storage> Game<S> {
     fn send(&mut self, to: AccountId, msg: ToClient) {
         if self.people.get(&to).is_some_and(|p| p.gone.is_none()) {
             self.out.push((to, msg));
+        }
+    }
+
+    /// Friends need to know that the other got in, and where to look for them.
+    fn tell_who_is_here(&mut self, who: AccountId, change: Coming) {
+        let mut here: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none()).map(|(a, p)| (*a, p.name.clone())).collect();
+        here.sort_by(|a, b| a.1.cmp(&b.1));
+        let Some(p) = self.people.get(&who).filter(|_| here.len() <= SMALL) else { return };
+        let (about, name) = (p.id, p.name.clone());
+        let hangar = |a: AccountId| self.ships.values().filter(|s| s.owner == a).find_map(|s| self.stations[0].pad_under(&self.world, &s.state.pose, self.tick));
+        let players: Vec<_> = here.iter().map(|(a, name)| Present { name: name.clone(), hangar: hangar(*a) }).collect();
+        for (a, _) in here.into_iter().filter(|(a, _)| change != Coming::Again || *a == who) {
+            self.send(a, ToClient::Event(GameEvent::Here { about, name: name.clone(), change, players: players.clone() }));
         }
     }
 
