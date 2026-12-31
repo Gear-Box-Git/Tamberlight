@@ -298,7 +298,7 @@ mod hangar_tests {
 
     #[test]
     fn a_ship_that_rose_too_little_or_too_much_still_gets_out() {
-        for up in [1.2] {
+        for up in [0.2, 0.5, 0.8, 1.2, 2.0] {
             let mut y = yard(false, true);
             let mut s = y.tern(DVec3::Y * (y.spec.standing_height() - 0.05), 0.0);
             y.fly(&mut s, DVec3::ZERO, 0.0, 1.0);
