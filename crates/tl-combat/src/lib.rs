@@ -17,6 +17,7 @@ mod dock;
 mod raiders;
 mod shots;
 mod space;
+pub mod trial;
 mod wire;
 
 pub use dock::Bill;
@@ -134,6 +135,8 @@ struct Hull {
     /// Out of action at the last look.
     down: bool,
     /// Scorch marks, newest last, and what everybody was last told of them.
+    /// Multiplies the harm it does and divides what it takes. Always 1 outside [`trial`].
+    worth: f64,
     marks: Vec<Mark>,
     shown: Look,
 }
@@ -160,6 +163,7 @@ impl Hull {
             npc: None,
             told_lost: false,
             down: false,
+            worth: 1.0,
             marks: Vec::new(),
             shown: Look { hull: 100, marks: Vec::new() },
         }
@@ -192,7 +196,7 @@ impl Hull {
     fn side(&self) -> Side {
         match &self.npc {
             None => Side::Player,
-            Some(n) if n.trip.is_some() => Side::Trader,
+            Some(n) if n.trip.is_some() || n.guard => Side::Trader,
             Some(_) => Side::Raider,
         }
     }
@@ -462,7 +466,7 @@ impl Combat {
             }
             h.down = status != Status::Working;
             if h.npc.is_some() {
-                if h.raider() {
+                if h.raider() || h.guard() {
                     raiders::judge(*id, h, &mut self.happened);
                 } else {
                     hired::judge(*id, h, &|b| players.contains(&b), &mut self.happened);
