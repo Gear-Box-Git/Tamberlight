@@ -6,7 +6,10 @@ use tl_core::msg::EntityState;
 use tl_core::person::Stance;
 use tl_core::{EntityId, FrameId, Pose, Tick, TICK_DT};
 use tl_net::ViewClock;
-use tl_world::{data::Body, Environment, World};
+use tl_world::{
+    data::{Body, Kind},
+    Environment, World,
+};
 
 /// Longest guess past the newest snapshot, seconds.
 const MAX_GUESS: f64 = 0.25;
@@ -49,13 +52,23 @@ pub struct View {
 
 impl Default for View {
     fn default() -> Self {
-        Self { world: World::tamber(), entities: HashMap::new(), predicted: HashMap::new(), own_steps: None, clock: ViewClock::default(), now: 0.0, newest: Tick(0), origin: (FrameId::System, DVec3::ZERO), off: HashMap::new() }
+        Self { world: World::current(), entities: HashMap::new(), predicted: HashMap::new(), own_steps: None, clock: ViewClock::default(), now: 0.0, newest: Tick(0), origin: (FrameId::System, DVec3::ZERO), off: HashMap::new() }
     }
 }
 
 impl View {
     pub fn spawn(&mut self, state: EntityState, tick: Tick) {
         self.entities.insert(state.id, VecDeque::from([(secs(tick), state)]));
+    }
+
+    fn body(&self, id: i64) -> Option<&Body> {
+        self.world.body(u16::try_from(id).ok()?)
+    }
+    pub fn is_outpost(&self, body: i64) -> bool {
+        self.body(body).is_some_and(|b| b.scene.is_some())
+    }
+    pub fn is_on_ground(&self, body: i64) -> bool {
+        self.body(body).is_some_and(|b| b.kind == Kind::Site)
     }
 
     pub fn despawn(&mut self, id: EntityId) {

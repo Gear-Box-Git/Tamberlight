@@ -327,7 +327,7 @@ fn ground_away_from_mouths_and_the_shipped_world_do_not_change() {
             same(id, c.on);
         }
         same(PieceId::under(c.body(DVec3::ZERO).normalize(), FINEST - 1), c.on);
-        assert!(c.on != body::ORU || c.body(DVec3::ZERO).distance(ground::direction(22.0, 0.0) * 200_000.0) > 50_000.0);
+        assert!(c.on != body::ORU || c.body(DVec3::ZERO).distance(ground::direction(ground::vantry::LAT, 0.0) * 200_000.0) > 50_000.0);
     }
 }
 

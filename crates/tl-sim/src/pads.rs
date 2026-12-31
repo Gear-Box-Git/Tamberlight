@@ -4,9 +4,12 @@ use tl_flight::{auto, LandingTarget};
 use tl_world::{body, Environment, World};
 
 /// Where ships stand, on the floor and facing out, in the station's own frame: the home hangars
-/// at Corrin, the pads at Vantry.
+/// at Corrin, the pads at Vantry, and the pads of outposts.
 pub fn pads(station: u16) -> Vec<Pose> {
     let here = scene().iter().filter(|b| b.pose.frame == FrameId::Body(station));
+    if station > body::VANTRY {
+        return here.flat_map(|b| b.place.volumes("pad").map(|v| b.berth(v))).collect();
+    }
     let spots = here.flat_map(|b| {
         let pads = b.place.spawns.iter().filter(|s| s.name.starts_with("pad_") || s.name == "ship_tern");
         pads.map(|s| b.out(s.at, s.rot()))
@@ -17,16 +20,18 @@ pub fn pads(station: u16) -> Vec<Pose> {
 /// A pad as the autopilot wants it, in the frame ships there use. Slow: work it out once.
 pub fn pad_target(world: &World, station: u16, pad: u16) -> Option<LandingTarget> {
     let there = *pads(station).get(usize::from(pad))?;
-    if station != body::VANTRY {
+    // Stations stand still in their own frame. Towns are flown to in their moon's.
+    let host = world.anchor(station).map(|a| a.frame);
+    let Some(FrameId::Body(moon)) = host else {
         return Some(LandingTarget::open(there.pos, there.up(), there.forward()));
-    }
-    // Vantry turns with Oru, so any tick gives the same answer.
+    };
+    // It turns with its moon, so any tick gives the same answer.
     let still = Velocity::default();
-    let (p, _) = world.change_frame(&there, &still, FrameId::Body(body::ORU), Tick(0))?;
+    let (p, _) = world.change_frame(&there, &still, FrameId::Body(moon), Tick(0))?;
     let mut target = LandingTarget::open(p.pos, p.up(), p.forward());
-    let (radius, level) = (world.body(body::ORU)?.radius, p.pos.length());
+    let (radius, level) = (world.body(moon)?.radius, p.pos.length());
     target.clearance = auto::clearance(&target, |at| {
-        let land = radius + world.height(body::ORU, at.normalize()) - level;
+        let land = radius + world.height(moon, at.normalize()) - level;
         let spot = Pose { pos: at, ..p };
         let town = world.change_frame(&spot, &still, there.frame, Tick(0)).map(|(s, _)| s.pos);
         let roofs = scene().iter().filter(|b| b.pose.frame == there.frame);
