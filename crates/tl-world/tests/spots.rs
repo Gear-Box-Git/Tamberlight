@@ -99,7 +99,9 @@ fn spots(world: &World) -> Vec<Spot> {
     all.push(oru.spot("Oru", "Broken peaks", canyon(vantry::middle(15_000.0), 15_000.0), Some(0.0)));
     let cover = |m: &Moon, d: DVec3| land(m.b.ground.unwrap(), m.b.radius, d, 2.4).1;
     let relief = |m: &Moon, d: DVec3, far: f64| m.view(d, far, true).1 + m.view(d, far, false).1;
-    all.push(oru.spot("Oru", "Dune sea", oru.best(|d| { let c = cover(&oru, d); if c.rock > 0.01 || c.salt > 0.01 || c.scrub > 0.0 { -1.0 } else { relief(&oru, d, 70.0).min(30.0) } }), None));
+    // High on a dune with nothing but dunes for a kilometre round, and not near a pole, where the sun hardly rises.
+    let sea = |d: DVec3| (0..18).map(|k| cover(&oru, oru.off(d, f64::from(k % 6) * 60.0, f64::from(k / 6) * 500.0)).dune).fold(1.0, f64::min);
+    all.push(oru.spot("Oru", "Dune sea", oru.best(|d| if d.y.abs() > 0.6 || cover(&oru, d).dune < 0.95 || sea(d) < 0.95 { -1.0 } else { relief(&oru, d, 70.0).min(30.0) }), None));
     all.push(oru.spot("Oru", "Salt flat", oru.best(|d| cover(&oru, d).salt - relief(&oru, d, 300.0) * 0.01), None));
     all.push(oru.spot("Oru", "Scrubland", oru.best(|d| cover(&oru, d).scrub - relief(&oru, d, 100.0) * 0.005), None));
     all.push(oru.spot("Oru", "Cliff top", oru.best(|d| if oru.level(d) < 0.98 { -1.0 } else { oru.view(d, 60.0, true).1 }), None));
@@ -197,4 +199,18 @@ fn the_ground_under_every_spot_is_drawn_at_its_finest() {
         looked += 1;
     }
     assert!(looked > 15, "only {looked} spots");
+}
+
+#[test]
+fn the_dune_sea_is_one() {
+    let world = World::tamber();
+    let oru = Moon { world: &world, b: world.body(body::ORU).unwrap() };
+    let spot = spots(&world).into_iter().find(|s| s.name == "Dune sea").unwrap();
+    let here = spot.foot.normalize();
+    // Crests and hollows along a kilometre, whichever way the rows run.
+    let turns = |heading: f64| {
+        let line: Vec<f64> = (0..=100).map(|k| oru.height(oru.off(here, heading, f64::from(k) * 10.0))).collect();
+        line.windows(9).filter(|w| w[4] > w[0] + 3.0 && w[4] > w[8] + 3.0 && w.iter().all(|h| *h <= w[4])).count()
+    };
+    assert!(turns(0.0).max(turns(90.0)) >= 3, "{} and {} crests", turns(0.0), turns(90.0));
 }
