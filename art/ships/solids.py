@@ -252,7 +252,7 @@ class Space:
 
 
 def doorways(d):
-    """Points all through every doorway, a little inside its frame."""
+    """Points all through every doorway, a little inside its frame, closer together than the thinnest box."""
     out = [np.zeros((0, 3))]
     for s in d["solids"]:
         if s["door"] and s["when"] == "shut" and s["kind"] == "wall":
@@ -262,7 +262,7 @@ def doorways(d):
                 continue
             h = np.maximum(h-.05, .05)
             h[k] = .60
-            g = np.stack(np.meshgrid(*[np.linspace(-a, a, int(np.ceil(2*a/.12))+1) for a in h]), -1).reshape(-1, 3)
+            g = np.stack(np.meshgrid(*[np.linspace(-a, a, int(np.ceil(2*a/.06))+1) for a in h]), -1).reshape(-1, 3)
             out.append(g@check.rotmat(s["quat"]).T+np.array(s["pos"]))
     return np.concatenate(out)
 
