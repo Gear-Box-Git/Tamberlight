@@ -860,7 +860,9 @@ fn f3(v: Vector3) -> Vec3 {
 fn d3(v: Vector3) -> DVec3 {
     f3(v).as_dvec3()
 }
+/// Of unit length again, because Godot's side stops a debug build over the least rounding.
 fn gq(q: Quat) -> Quaternion {
+    let q = q.normalize();
     Quaternion::new(q.x, q.y, q.z, q.w)
 }
 fn dq(q: Quaternion) -> DQuat {
