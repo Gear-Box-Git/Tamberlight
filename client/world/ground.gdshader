@@ -207,9 +207,10 @@ void fragment() {
 	loose *= 1.0 + 0.55 * clamp(relief, -0.45, 0.35);
 
 	// Salt dries into plates with dirt between them, seen from the air as a net.
+	// Read outside the branch, or the wrong size of picture shows along the salt's edge.
+	float finer = texture(noise, flat_at.xy / 90.0).g;
 	if (COLOR.g > 0.05) {
 		float seams = smoothstep(0.20, 0.03, wide.g) * (1.0 - smoothstep(1500.0, 6000.0, far));
-		float finer = texture(noise, flat_at.xy / 90.0).g;
 		seams = max(seams, 0.7 * smoothstep(0.16, 0.02, finer) * (1.0 - smoothstep(400.0, 1500.0, far)));
 		loose = mix(loose, sand * 0.8, 0.5 * seams * COLOR.g);
 	}
