@@ -13,6 +13,7 @@ class Things:
 	var bases := {}
 	var ships := {}
 	var crates := {}
+	var goods := {}
 	var people := {}
 
 
@@ -208,10 +209,41 @@ func _run() -> void:
 	expect(marks._rings.map(func(r: Node3D) -> bool: return r.visible), [true, false])
 	expect(marks._rings[0].global_basis.y.normalized().is_equal_approx(Vector3.FORWARD), true)
 
+	# The outside view: behind and above, all the way round, and never through what is in the way.
+	var out := ShipView.new()
+	var free := func(_way: Vector3, _r: float) -> float: return 1.0
+	var at := out.place(Transform3D(), 40.0, Vector2.ZERO, 1.0, 1.0, free)
+	expect(at.origin.z > 30.0 and at.origin.y > 5.0 and (-at.basis.z).dot(-at.origin.normalized()) > 0.999, true)
+	var left := out.place(Transform3D(), 40.0, Vector2(PI, 0), 1.0, 100.0, free)
+	expect(left.origin.z < -30.0 and is_equal_approx(left.origin.y, at.origin.y), true)
+	expect(out.place(Transform3D(), 40.0, Vector2(0, 9.0), 1.0, 100.0, free).origin.y < -35.0, true)
+	expect(is_equal_approx(out.place(Transform3D(), 40.0, Vector2.ZERO, 0.5, 100.0, free).origin.length(), at.origin.length() / 2.0), true)
+	expect(is_equal_approx(out.place(Transform3D(), 40.0, Vector2.ZERO, 1.0, 0.01, func(_way: Vector3, _r: float) -> float: return 0.25).origin.length(), at.origin.length() / 4.0), true)
+
+	# On foot, one marker leads to the next step of the job.
+	var guide: GDScript = load("res://boot/guide.gd")
+	var st := UiState.new()
+	st.context = "foot"
+	all.goods[3] = "cold_medicine"
+	var lead := func(goal: String, ship: int, carrying: bool) -> String:
+		st.jobs = [{"goal": goal, "good": "cold_medicine", "cargo": "Medicine"}]
+		var m: Array = guide.markers(st, all, Vector3(500, 0, 5), ship, carrying)
+		return m[0]["name"] if m.size() == 1 and m[0]["distance"] > 0.0 else ""
+	expect(lead.call("Load", -1, false), "Medicine")
+	expect(lead.call("Load", -1, true), "Your ship")
+	expect(lead.call("Sit", -1, false), "Your ship")
+	expect(lead.call("Sit", 2, false), "Pilot's seat")
+	expect(lead.call("Deliver", -1, true), "Clinic")
+	expect(lead.call("Burn", 2, false), "")
+	st.jobs = []
+	expect(guide.markers(st, all, Vector3.ZERO, -1, false), [])
+	st.offers = [{"guide": true}]
+	expect(guide.markers(st, all, Vector3.ZERO, -1, false).size(), 1)
+
 	await _outposts()
 
 	print("boot: %d checks, %d failed" % [checks, failed])
-	quit(1 if failed > 0 or checks < 60 else 0)
+	quit(1 if failed > 0 or checks < 73 else 0)
 
 
 ## Outposts come and go in flight, so building one must never hold a frame up for long.

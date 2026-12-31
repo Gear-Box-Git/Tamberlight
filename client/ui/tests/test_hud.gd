@@ -26,7 +26,7 @@ func test_nothing_overlaps_at_any_text_size_or_shape() -> void:
 	for dims: Vector2 in [Vector2(1440, 810), Vector2(1890, 810), Vector2(1440, 1080)]:
 		for text: float in [0.8, 1.0, 2.0]:
 			UiSettings.shared().set_value("text_scale", text)
-			for scene in ["hud_foot", "hud_air", "hud_space", "hud_busy"]:
+			for scene in ["hud_foot", "hud_air", "hud_space", "hud_busy", "hud_wick"]:
 				var made := _hud(scene, dims)
 				await frames(4)
 				var h: UiHud = made[1]
@@ -138,6 +138,37 @@ func test_trip_panel() -> void:
 	s.burn = {"to": "Oru", "state": "burning", "total_s": 200.0, "left_s": 50.0}
 	same(UiTripPanel.content(s)["bar"], 0.75, "progress")
 	same(UiTripPanel.side_words(-35.0), "35 m left of centre", "side")
+
+
+func test_a_crossing_says_what_to_do() -> void:
+	var s := UiState.new()
+	UiDemo.fill(s, "space")
+	s.burn = {}
+	s.wick = UiDemo.wick()
+	var rows := func() -> Array: return UiTripPanel.content(s)["rows"].map(func(r: Array) -> String: return r[1])
+	same([UiTripPanel.content(s)["title"], UiTripPanel.content(s)["right"], UiTripPanel.content(s)["bar"]], ["Crossing to Oru", "1:00", null], "before")
+	same(rows.call(), ["Line up, 14.0° off", "Lampglass for the crossing, 28 kg of 92 kg"], "what is left to do")
+	s.wick = UiDemo.wick(0.5)
+	same([UiTripPanel.content(s)["right"], UiTripPanel.content(s)["bar"]], ["30 s", 0.5], "half way")
+	var c := UiControls.new()
+	c.flight_mode = "Work"
+	c.panels_open = true
+	same(UiFlightHints.of(s, c).map(func(p: Dictionary) -> String: return p["action"]), ["flight_mode"], "the next key")
+	for why: String in UiWords.WICK:
+		s.wick = UiDemo.wick(0.5, why)
+		same(rows.call()[0], UiWords.wick_trouble(s.wick), "%s comes first" % why)
+		if why != "too_fast": same(UiFlightHints.of(s, c), [], "and before any key")
+	s.wick = UiDemo.wick(0.0, "too_fast")
+	var next := func() -> String: return UiFlightHints.of(s, c)[0]["action"]
+	c.throttle = 1.0
+	same(next.call(), "throttle_cut", "engines off first")
+	c.throttle = 0.0
+	same(next.call(), "push_back", "then slow down")
+	s.ship["path"] = Vector2(170, 0)
+	same(next.call(), "push_forward", "which is the other way when flying backwards")
+	c.free()
+	s.wick = {"dark_s": 7.2, "glass": 64.0}
+	same(rows.call(), ["Engines back in 8 s"], "dark after it")
 
 
 func test_a_wreck_says_so() -> void:

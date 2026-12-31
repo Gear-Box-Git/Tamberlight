@@ -18,6 +18,9 @@ const NOT_A_MOON := 50000.0
 ## Settlements in data/world/system.ron. Their own axes are +Y up and +Z north.
 const SITES := [7]
 
+## The numbers of data/world/system.ron.
+const BODIES := {1: "Ondra", 2: "Oru", 3: "Sill", 4: "Hale", 5: "Corrin Ring", 6: "Corrin Ring", 7: "Vantry"}
+
 ## Cleared this close to the pad, you are on it and leaving, not landing.
 const ON_PAD := 300.0
 ## Seconds the hangar door takes, for towers that have one. The same as in corrin_hangar.
@@ -31,7 +34,7 @@ signal company_changed() ## what we know of our company is out of date
 signal answered(refusal: String) ## to any request; empty when the server agreed
 
 var _leaving: Variant = null # whether the clearance we hold is to leave, once we know
-var _cleared_at := 0 # when the tower last spoke, in ms
+var _opening := 0 # when the hangar door began to open for us, in ms, or 0
 var _trips_due := 0 # when to ask again how far every place is, in ms
 
 
@@ -73,7 +76,10 @@ func look_up_trips() -> void:
 	var found: Dictionary = game.call("trips")
 	for id in found:
 		if found[id].get("blocked", false):
+			var wick: Variant = found[id].get("wick")
 			found[id] = {"note": "Something is in the way from here. Fly round it first.", "note_tone": "attention"}
+			if wick != null:
+				found[id]["wick"] = wick
 	state.take({"places": found})
 
 
@@ -138,7 +144,9 @@ func translate(d: Dictionary) -> Dictionary:
 	if d.get("landing") is Dictionary:
 		out["landing"] = _landing(d["landing"])
 	if d.get("burn") is Dictionary and not d.has("route"):
-		out["route"] = UiMapView.id_of(str(d["burn"].get("to", "")))
+		out["route"] = UiMapView.id_of(str(d["burn"].get("to", d["wick"].get("to", "") if d.get("wick") is Dictionary else "")))
+	if not d.get("wick") is Dictionary:
+		out["wick"] = {} # this ship has no such drive
 	var raw: bool = d.has("pose") or d.get("ship_visible") is Dictionary or d.get("own_ship") is Dictionary
 	if not d.has("context") and not d.has("pose"):
 		out["context"] = "menu" # connected, but our body has not arrived yet
@@ -196,8 +204,13 @@ func _landing(l: Dictionary) -> Dictionary:
 	if _leaving and l.get("distance", 0.0) > LEFT:
 		return {}
 	out["leaving"] = _leaving
+	# The tower clears a ship to leave only once the door is fully open.
 	if _leaving and DOOR_SECONDS.has(l.get("station")):
-		out["door_s"] = maxf(0.0, DOOR_SECONDS[l["station"]] - (Time.get_ticks_msec() - _cleared_at) / 1000.0)
+		out["door_s"] = 0.0
+		if l.get("opening", false):
+			if _opening == 0:
+				_opening = Time.get_ticks_msec()
+			out["door_s"] = maxf(1.0, DOOR_SECONDS[l["station"]] - (Time.get_ticks_msec() - _opening) / 1000.0)
 	return out
 
 
@@ -355,7 +368,7 @@ func on_event(e: Variant) -> void:
 		"Tower":
 			var at := int(b.get("station", 5))
 			_leaving = null
-			_cleared_at = Time.get_ticks_msec()
+			_opening = 0
 			state.said.emit({"who": UiWords.tower_name(at), "text": UiWords.tower(at, b["line"]), "channel": "Radio", "kind": "speech"})
 		"Make":
 			state.take({"making": Making.heard(state.making, b["value"])})
@@ -366,6 +379,8 @@ func on_event(e: Variant) -> void:
 			state.notice.emit("%s %s. See Friends and party in the menu." % [b["by"], UiWords.ASKED.get(b["what"], "asks you something")], "")
 		"CompanyChanged":
 			company_changed.emit()
+		"EmberRead":
+			state.notice.emit("This ember leads to %s" % BODIES.get(int(b["to"]), "a place not on your map"), "")
 		"SwapAsked":
 			state.notice.emit("%s would like to trade. Walk up to them to answer." % names.get(int(b["by"]), "Someone"), "")
 		"SwapOver":

@@ -69,8 +69,8 @@ def _sets(name, rng):
             k = 2
             e = np.minimum(np.minimum(x * k % 1, 1 - x * k % 1), np.minimum(y * k % 1, 1 - y * k % 1)) / k
             joint = 1 - smooth(0.0004, 0.0016, e)
-            wet = smooth(0.56, 0.72, n(0.30, 0.9))
-            r = 0.50 + 0.25 * mid
+            wet = smooth(0.60, 0.80, n(0.38, 1.6, aniso=(0.55, 1.6)))  # a few long pools with a soft damp rim
+            r = 0.52 + 0.22 * mid
             line = 0.5
         else:
             e, who = cells(rng, 3, 3, 0.9)
@@ -89,13 +89,13 @@ def _sets(name, rng):
         a = 0.93 + 0.05 * n(0.4) - 0.22 * chip * (rng.random(3600)[who] - 0.2)
         return grey(a), 0 * a, 0.75 + 0.25 * n(0.3), np.ones_like(a), 0.1
     if name == "wood":
-        edge, who = rows(rng, 1, 6, 0.004, 0.37, 1.0)
-        off = rng.random(6)[who % 6]
-        g = n(0.35, 0.9, aniso=(0.12, 3.0))
+        edge, who = rows(rng, 1, 10, 0.0016, 0.37, 1.0)
+        off = rng.random(10)[who % 10]
+        g = n(0.35, 0.8, aniso=(0.07, 5.0))
         ring = 0.5 + 0.5 * np.sin(2 * np.pi * (g * 7 + off * 5))
         fine = n(0.05, 0.4, aniso=(0.05, 2.0))
-        a = (0.72 + 0.14 * ring + 0.14 * fine) * (0.85 + 0.2 * off) * (0.35 + 0.65 * edge)
-        return np.stack([a, a * 0.97, a * 0.93], 2), 0.15 * ring + 0.2 * fine + 0.8 * edge, 0.8 + 0.2 * fine, 0.5 + 0.5 * edge, 1.0
+        a = (0.80 + 0.09 * ring + 0.09 * fine) * (0.86 + 0.16 * off) * (0.72 + 0.28 * edge)
+        return np.stack([a, a * 0.97, a * 0.93], 2), 0.05 * ring + 0.12 * fine + 0.35 * edge, 0.82 + 0.18 * fine, 0.75 + 0.25 * edge, 1.0
     if name == "plaster":
         big, mid, fine = n(0.6), n(0.15), n(0.02, 0.4)
         run = n(0.3, 0.9, aniso=(7, 0.5))
@@ -141,11 +141,19 @@ def _sets(name, rng):
         edge, who = rows(rng, 8, 8, 0.0035, 0.0)
         a = (0.95 + 0.05 * rng.random(64)[who]) * (0.7 + 0.3 * edge)
         return grey(a), edge, 0.6 + 0.4 * (1 - edge), 0.7 + 0.3 * edge, 1.0
-    if name == "cloth":
+    if name == "cloth":  # threads 2 mm apart, uneven, and hardly any in the colour, so that they can't ripple from afar
         y, x = np.mgrid[0:S, 0:S] / S
-        w = 0.5 + 0.25 * np.sin(2 * np.pi * x * 128) + 0.25 * np.sin(2 * np.pi * y * 128)
-        big = n(0.4)
-        return grey(0.84 + 0.10 * big + 0.06 * w), 0.25 * w + 0.6 * big, 0.95 + 0 * w, 1 + 0 * w, 0.8
+        big, wob = n(0.4), n(0.08)
+        a, b = n(0.02, 0.5, aniso=(0.15, 4)), n(0.02, 0.5, aniso=(4, 0.15))  # thick and thin threads
+        w = 0.5 + 0.25 * np.sin(2 * np.pi * x * 256 + 1.5 * wob) + 0.25 * np.sin(2 * np.pi * y * 256 + 1.5 * wob)
+        return grey(0.89 + 0.04 * big + 0.04 * (a + b - 1) + 0.02 * w), 0.10 * w + 0.12 * (a + b) + 0.35 * big, 0.95 + 0 * w, 1 + 0 * w, 0.7
+    if name == "hide":  # leather: small pebbles and long soft creases
+        e, who = cells(rng, 110, 110, 1.0)
+        big, crease = n(0.35), n(0.2, 0.8, aniso=(0.4, 1.6))
+        peb = smooth(0.0, 0.45, e)
+        fold = smooth(0.0, 0.035, np.abs(crease - 0.5))
+        a = 0.86 + 0.08 * big + 0.05 * peb - 0.05 * (1 - fold)
+        return grey(a), 0.16 * peb + 0.12 * fold + 0.3 * big, 0.86 + 0.14 * (1 - peb), 0.9 + 0.1 * peb, 0.8
     if name == "grating":
         y, x = np.mgrid[0:S, 0:S] / S
         bar = np.maximum((x * 32 % 1) < 0.22, (y * 8 % 1) < 0.10).astype(float)
@@ -154,7 +162,7 @@ def _sets(name, rng):
 
 
 NAMES = ["metal_paint", "concrete", "damp_concrete", "damp_slab", "terrazzo", "wood", "plaster", "brick",
-         "flagstone", "rock", "tile", "cloth", "grating", "crazing"]
+         "flagstone", "rock", "tile", "cloth", "hide", "grating", "crazing"]
 
 
 def build(out):

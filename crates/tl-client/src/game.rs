@@ -310,6 +310,30 @@ impl Game {
         self.feel(start, back * dvec(way), radius.into()).map_or(1.0, |h| h.fraction as f32)
     }
 
+    /// The same from the middle of a ship outwards, with nothing of that ship itself in the way.
+    #[func]
+    fn clear_outside(&self, way: Vector3, radius: f32, ship: i64) -> f32 {
+        // `first_hit` only looks around its starting point, so a long way is felt in pieces.
+        const PIECE: f64 = 3.0;
+        let ship = EntityId(ship as u64);
+        let Some(from) = self.view.pose(ship) else { return 1.0 };
+        let zero = Pose { pos: DVec3::ZERO, rot: DQuat::IDENTITY, ..from };
+        let Some((_, turn)) = self.view.draw_pose(zero) else { return 1.0 };
+        let way = turn.inverse() * dvec(way);
+        let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view };
+        let mut around = near.at(self.view.world(), Tick((self.view.now() / TICK_DT) as u64));
+        around.ships.retain(|s| s.id != ship);
+        let pieces = (way.length() / PIECE).ceil().max(1.0);
+        let piece = way / pieces;
+        for i in 0..pieces as u32 {
+            let start = Pose { pos: from.pos + piece * f64::from(i), rot: from.rot, ..zero };
+            if let Some(h) = first_hit(&around, &start, piece, radius.into()) {
+                return ((f64::from(i) + h.fraction) / pieces) as f32;
+            }
+        }
+        1.0
+    }
+
     /// The floor under a foot of the person `id`, for `PersonRig.set_ground_probe`.
     #[func]
     fn floor_under(&self, from: Vector3, way: Vector3, id: i64) -> VarDictionary {

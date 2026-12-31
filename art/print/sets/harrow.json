@@ -1,0 +1,25 @@
+{
+ "size": [2048, 1664],
+ "sheets": {
+  "h_welder": {"mm": [270, 200], "uv": [0.003906, 0.004808, 0.267578, 0.245192], "paper": "#EEE6D2", "text": "Welders Six, night shift. Own mask, own gloves. We supply the hull. Paid by the seam"},
+  "h_breaker": {"mm": [270, 200], "uv": [0.275391, 0.004808, 0.539062, 0.245192], "paper": "#E2BE5A", "text": "Breaking crew One dead hauler, forty metres. It is already in three pieces, which helps."},
+  "h_oreboat": {"mm": [270, 200], "uv": [0.546875, 0.004808, 0.810547, 0.245192], "paper": "#CEBA92", "text": "Ore to the Refinery 24 tonnes a run. Scales open to anyone who asks. G. Beale, yard manager"},
+  "h_cook": {"mm": [270, 200], "uv": [0.003906, 0.254808, 0.267578, 0.495192], "paper": "#EEE6D2", "text": "Cook wanted Bunkhouse two. Forty people. They will eat anything, and lately they have."},
+  "h_boots": {"mm": [270, 200], "uv": [0.275391, 0.254808, 0.539062, 0.495192], "paper": "#AABEAA", "text": "Boots: still waiting Day 212. Sign below if your feet are wet. Hild, Roe, Marsh, Ansel, Bo, G. Beale Works Committee"},
+  "h_meet": {"mm": [270, 200], "uv": [0.546875, 0.254808, 0.810547, 0.495192], "paper": "#9A2E22", "text": "All hands Committee room, end of day shift. Speaker Bell will read the new contract aloud, slowly."},
+  "h_rock": {"mm": [270, 200], "uv": [0.003906, 0.504808, 0.267578, 0.745192], "paper": "#EEE6D2", "text": "Drillers Face nine. Hard rock, soft floor. Read that again. Danger money: yes"},
+  "h_sell": {"mm": [270, 200], "uv": [0.275391, 0.504808, 0.539062, 0.745192], "paper": "#EEEEE6", "text": "For sale: one lung machine Never used. That is the good news and the sad news."},
+  "h_lorry": {"mm": [270, 200], "uv": [0.546875, 0.504808, 0.810547, 0.745192], "paper": "#AABECA", "text": "Slow Lorry takes hands Leaves when full. Arrives eventually. Boots off at the bridge door. Slippers provided. A. Quarrie"},
+  "h_safety": {"mm": [270, 200], "uv": [0.003906, 0.754808, 0.267578, 0.995192], "paper": "#9A2E22", "text": "Days since anyone lost a finger 31"}
+ },
+ "patches": {
+  "back": [0.822265, 0.009615],
+  "tape": [0.822265, 0.028846],
+  "steel": [0.822265, 0.048077],
+  "pin_red": [0.822265, 0.067307],
+  "pin_blue": [0.822265, 0.086538],
+  "pin_yellow": [0.822265, 0.105769],
+  "pin_green": [0.822265, 0.125],
+  "pin_white": [0.822265, 0.14423]
+ }
+}
