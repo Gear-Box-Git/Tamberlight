@@ -165,8 +165,18 @@ func _fighting() -> void:
 	rig.set_hurt(1, 0, 0, 1)
 	_walk(rig, 1.0)
 	check(rig.get_aimed() == 0.0, "the gun is put away")
+	var lids := func() -> float: return rig.get_skeleton().find_child("skin_head", true, false).get("blend_shapes/shut")
+	var most := 0.0
+	for i in 80:
+		_walk(rig, 0.1)
+		most = maxf(most, lids.call())
+	check(most > 0.0, "people blink")
+	rig.set_down(3)
+	_walk(rig, 1.0)
+	check(lids.call() == 1.0, "the eyes of the dead are shut")
 	rig.set_down(1)
 	_walk(rig, 1.5)
+	check(lids.call() < 1.0, "and open when they come round")
 	check(rig.is_down() and rig.eye_transform().origin.y < 0.5, "whoever is knocked down lies there")
 	rig.set_down(0)
 	_walk(rig, 1.0)

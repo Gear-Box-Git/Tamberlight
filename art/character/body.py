@@ -676,6 +676,60 @@ def eye_shape(s, side):
 IRIS = 0.0060
 
 
+def shut(s, eyes, lids):
+    """Closes the eyes: a function that adds `shut` and `shut_normal` to a mesh. MakeHuman's closing lids, stretched
+    to meet on this person's face and kept off the eyeball."""
+    pos, tris = s.verts[:13380], triangulate(s.faces[..., 0])
+    move = np.zeros_like(pos)
+    for side, (c, r), (line, _) in zip(("left", "right"), eyes, lids):
+        i, d = mh.load_target(f"expression/units/caucasian/eye-{side}-closure")
+        i, d = i[i < 13380], mh.to_game(d[i < 13380])
+        one = np.zeros_like(pos)
+        one[i] = d
+        # How much of it brings the upper edge down to the lower one, all along the eye.
+        after = line + _carry(pos, one, line)
+        x = np.linspace(line[:, 0].min(), line[:, 0].max(), 40)[4:-4]
+        up = line[:, 1] > np.interp(line[:, 0], line[[line[:, 0].argmin(), line[:, 0].argmax()], 0],
+                                    line[[line[:, 0].argmin(), line[:, 0].argmax()], 1])
+
+        def gap(p):
+            edge = [np.interp(x, *p[k][np.argsort(p[k][:, 0])][:, :2].T) for k in (up, ~up)]
+            return edge[0] - edge[1]
+
+        was, now = gap(line), gap(after)
+        part = ndi.gaussian_filter1d(np.clip((was + 0.0004) / np.maximum(was - now, 1e-4), 0.3, 1.6), 3, mode="nearest")
+        d = d * np.interp(pos[i, 0], x, part)[:, None]
+        # Clear of the ball and its cornea.
+        q = pos[i] + d - c
+        far = np.linalg.norm(q / r, axis=1)
+        clear = 1 + (0.0006 + 0.0007 * smooth(-np.hypot(q[:, 0], q[:, 1]), -IRIS * 1.5, -IRIS * 0.5)) / r.mean()
+        near = (np.linalg.norm(d, axis=1) > 0.001) & (q[:, 2] < 0)
+        q *= np.where(near, np.maximum(1, clear / far), 1)[:, None]
+        move[i] = q + c - pos[i]
+    turn = vertex_normals(pos + move, tris) - vertex_normals(pos, tris)
+
+    def close(m, strand=0):
+        """`strand`: points in one hair, root first. It goes with its root and swings down with the lid."""
+        m["shut"], m["shut_normal"] = _carry(pos, move, m["pos"]), _carry(pos, turn, m["pos"])
+        if strand:
+            root = m["pos"].reshape(-1, strand, 3)[:, :2].mean(1).repeat(strand, 0)
+            go = _carry(pos, move, root)
+            a = -1.25 * np.clip(-go[:, 1] / 0.006, 0, 1)
+
+            def swing(v):
+                return np.stack([v[:, 0], v[:, 1] * np.cos(a) - v[:, 2] * np.sin(a), v[:, 1] * np.sin(a) + v[:, 2] * np.cos(a)], 1)
+            m["shut"] = root + go + swing(m["pos"] - root) - m["pos"]
+            m["shut_normal"] = swing(m["normal"]) - m["normal"]
+    return close
+
+
+def _carry(pos, move, at):
+    """What moves points `pos` by `move`, for points `at` between them."""
+    d, k = cKDTree(pos).query(at, 4)
+    w = 1 / np.maximum(d, 1e-6) ** 3
+    return (move[k] * (w / w.sum(1, keepdims=True))[..., None]).sum(1)
+
+
 def eyeball(s, side):
     c, r = eye_shape(s, side)
     segs, rings = 36, [0, 9, 17, 22, 27, 36, 46, 56, 68, 84, 100]
@@ -984,7 +1038,8 @@ def brow_points(brow, alpha):
 
 
 def grow(name, s, head):
-    """Everything hairy on a head. Returns (scalp, {level: hair mesh}, brow points with cover, brows)."""
+    """Everything hairy on a head. Returns (scalp, {level: hair mesh}, brow points with cover, brows).
+    A ponytail is apart, under level + " tail", because a helmet has no room for it."""
     p = PEOPLE[name]
     eye = np.mean([eye_shape(s, sd)[0] for sd in "lr"], 0)
     # MakeHuman's own ear sliders know which vertices are ears.
@@ -1009,9 +1064,14 @@ def grow(name, s, head):
     else:
         back, few = (groom.tail, dict(count=26, k=5, wide=2.0)) if p["hair"] == "ponytail" else (groom.bun, dict(count=34, k=5, wide=2.0))
         g = p["grey"]
-        hair = {"": groom.join([groom.tied_hair(sc, s.names, grey=g), back(sc, s.names)]), "_lod1": groom.join([
-            groom.tied_hair(sc, s.names, 130, 5, 2.1, g), groom.cap(sc, s.names, 0.0015), back(sc, s.names, **few)])}
-        far = [groom.cap(sc, s.names, 0.003), back(sc, s.names, count=4, k=3, wide=2.0)]
+        # Each level is the drawn-back hair, and last what it is tied into.
+        levels = {"": [groom.tied_hair(sc, s.names, grey=g), back(sc, s.names)],
+                  "_lod1": [groom.tied_hair(sc, s.names, 130, 5, 2.1, g), groom.cap(sc, s.names, 0.0015), back(sc, s.names, **few)],
+                  "_lod2": [groom.cap(sc, s.names, 0.003), back(sc, s.names, count=4, k=3, wide=2.0)]}
+        if p["hair"] != "ponytail":
+            return sc, {lod: groom.join(m) for lod, m in levels.items()}, brow, brows
+        hair = {lod: groom.join(m[:-1]) for lod, m in levels.items()}
+        return sc, {**hair, **{lod + " tail": m[-1] for lod, m in levels.items()}}, brow, brows
     hair["_lod2"] = groom.join(far)
     return sc, hair, brow, brows
 
@@ -1097,6 +1157,7 @@ def build(name, cloth):
         hair_rgb = np.array(p["hair_rgb"]) / 255 / 0.62       # the picture's middle grey
     fine = groom.fine_picture()
     parts = dict(skin_head=head, skin_hands=hands, eyes=merge(balls), brows=brows, lashes=lashes, wet=wet, **wear)
+    close = shut(s, eyes, lids)
 
     report = {}
     for lod, want in LODS.items():
@@ -1130,6 +1191,9 @@ def build(name, cloth):
         lodded = {n: m if n not in want else decimate(m, want[n]) for n, m in parts.items()
                   if want.get(n, 1)}
         lodded["hair"] = hair[lod]
+        if not lod:             # from further off nobody sees a blink
+            for n, strand in (("skin_head", 0), ("lashes", 8), ("wet", 0)):
+                close(lodded[n], strand)
         prim = lambda n, material: {**lodded[n], "material": material}
         g.mesh("skin_head", [prim("skin_head", mat("skin_head", maps["head"], q=90))])
         g.mesh("skin_hands", [prim("skin_hands", mat("skin_hands", maps["hands"], q=90))])
@@ -1161,7 +1225,11 @@ def build(name, cloth):
             g.mesh("lashes", [prim("lashes", card("lashes", fine, 0.6, 0.35, np.array(p["hair_rgb"]) / 255 * 0.25)),
                               prim("wet", g.material("wet", alphaMode="BLEND", pbrMetallicRoughness=dict(
                                   baseColorFactor=[0.75, 0.55, 0.5, 1], metallicFactor=0.0, roughnessFactor=0.08)))])
-        g.mesh("hair", [prim("hair", card("hair", hair_img, 0.7, 0.5 if p["hair"] == "curls" else 0.4, hair_rgb, hair_high))])
+        strands = card("hair", hair_img, 0.7, 0.5 if p["hair"] == "curls" else 0.4, hair_rgb, hair_high)
+        g.mesh("hair", [prim("hair", strands)])
+        if lod + " tail" in hair:
+            lodded["hair_tail"] = hair[lod + " tail"]
+            g.mesh("hair_tail", [prim("hair_tail", strands)])
         info = facts(name, s, wear)
         g.j["asset"]["extras"] = {"person": info}
         path = f"{OUT}/{name}{lod}.glb"

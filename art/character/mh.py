@@ -176,7 +176,8 @@ class Glb:
         return len(self.j["materials"]) - 1
 
     def mesh(self, name, prims):
-        """prims: list of dict(pos, normal, uv, weights (n,joints), tris (m,3), material[, color (n,4)])."""
+        """prims: list of dict(pos, normal, uv, weights (n,joints), tris (m,3), material[, color (n,4)]).
+        `shut` (n,3) and `shut_normal`: how far each point moves to close the eyes, as a blend shape."""
         out = []
         for p in prims:
             w = np.asarray(p["weights"])
@@ -194,7 +195,12 @@ class Glb:
                 at["COLOR_0"] = self._acc(np.asarray(p["color"], np.float32), "VEC4", 34962)
             out.append({"attributes": at, "material": p["material"],
                         "indices": self._acc(np.asarray(p["tris"], np.uint32).reshape(-1), "SCALAR", 34963)})
+            if "shut" in p:
+                out[-1]["targets"] = [{"POSITION": self._acc(np.asarray(p["shut"], np.float32), "VEC3", 34962, True),
+                                       "NORMAL": self._acc(np.asarray(p["shut_normal"], np.float32), "VEC3", 34962)}]
         self.j["meshes"].append({"name": name, "primitives": out})
+        if "targets" in out[0]:
+            self.j["meshes"][-1].update(weights=[0.0], extras={"targetNames": ["shut"]})
         self.j["nodes"].append({"name": name, "mesh": len(self.j["meshes"]) - 1, "skin": 0})
         self.j["nodes"][0]["children"].append(len(self.j["nodes"]) - 1)
 

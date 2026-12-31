@@ -6,7 +6,8 @@
 
 use crate::{
     anim::{
-        self, AnimInput, Animator, Bone, Down, Grip, Gun, Hold, Hurt, Rig, Shells, ToolPose, BONES,
+        self, AnimInput, Animator, Blink, Bone, Down, Grip, Gun, Hold, Hurt, Rig, Shells, ToolPose,
+        BONES,
     },
     Ladder,
 };
@@ -53,6 +54,10 @@ struct Body {
     /// Middle of the front of the eyes at rest, from the head joint.
     eye: Vec3,
     head: (Vec3, Quat),
+    /// What moves when the eyes shut, and which of its blend shapes does it.
+    lids: Vec<(Gd<MeshInstance3D>, i32)>,
+    blink: Blink,
+    shut: f32,
 }
 
 struct Part {
@@ -198,9 +203,17 @@ impl PersonRig {
         }
     }
 
+    /// Set to have a helmet on, and wearing something that has one: work clothes do not.
     #[func]
     pub fn has_helmet(&self) -> bool {
+        let of_suit = |b: &Body| {
+            b.parts
+                .iter()
+                .any(|p| p.suit && p.name.starts_with("helmet"))
+        };
         self.helmet
+            && (self.covered.iter().any(|c| c == "helmet")
+                || self.body.as_ref().is_some_and(of_suit))
     }
 
     #[func]
@@ -533,6 +546,7 @@ impl PersonRig {
     }
 
     fn pose(&mut self, dt: f32) {
+        let helmet = self.has_helmet();
         let Some(mut body) = self.body.take() else {
             return;
         };
@@ -574,7 +588,7 @@ impl PersonRig {
         let mut footfalls = vec![];
         for i in 1..=steps as u32 {
             input.pos = shown - input.vel * f64::from(run_up * (1.0 - i as f32 / steps));
-            body.animator.set_helmet(self.helmet);
+            body.animator.set_helmet(helmet);
             let posed = body.animator.update(&input, &*ground, run_up / steps);
             footfalls.extend(posed.footfalls);
             if i == steps as u32 {
@@ -593,6 +607,7 @@ impl PersonRig {
             }
         }
         drop(ground);
+        body.close_eyes(self.down == Down::Still, dt);
         self.body = Some(body);
         let own = self.base().get_global_transform();
         for f in footfalls {
@@ -741,6 +756,7 @@ impl PersonRig {
             .fold(0.0, f32::min);
         let eye = eye.unwrap_or(Vec3::new(0.0, 0.05, -0.075) * rig.at(Bone::Head).y);
         self.base_mut().add_child(&root);
+        let blink = Blink::new(root.instance_id().to_i64() as u32);
         Ok(Body {
             root,
             skeleton,
@@ -748,6 +764,15 @@ impl PersonRig {
             order,
             joints,
             animator: Animator::new(rig.on_soles((-low).min(0.06))),
+            lids: parts
+                .iter_mut()
+                .filter_map(|p| {
+                    let shut = p.mesh.find_blend_shape_by_name("shut");
+                    (shut >= 0).then(|| (p.mesh.clone(), shut))
+                })
+                .collect(),
+            blink,
+            shut: 0.0,
             parts,
             eye,
             head: (head, Quat::IDENTITY),
@@ -756,6 +781,7 @@ impl PersonRig {
 
     /// Shows the parts this look needs, on the layers this view needs.
     fn refresh_parts(&mut self) {
+        let in_helmet = self.has_helmet();
         let Some(body) = &mut self.body else { return };
         let worn = |name: &str| {
             body.parts
@@ -771,8 +797,10 @@ impl PersonRig {
                 || p.suit && self.covered.iter().any(|n| p.name.starts_with(n.as_str()));
             // A pack would go through the back of the seat.
             let stowed = self.motion.stance == Stance::Seated && p.suit && is(&["pack"]);
-            p.mesh
-                .set_visible(!covered && !stowed && (self.helmet || !is(&["helmet", "visor"])));
+            // Long hair is tucked away inside a helmet.
+            let tucked = in_helmet && is(&["hair_tail"]);
+            let off = !self.helmet && is(&["helmet", "visor"]);
+            p.mesh.set_visible(!covered && !stowed && !tucked && !off);
             let head = is(&[
                 "skin_head",
                 "eyes",
@@ -810,6 +838,16 @@ impl Body {
                 .set_bone_pose(i as i32, parent.affine_inverse() * placed[i]);
         }
         self.head = (pos[Bone::Head as usize], rot[Bone::Head as usize]);
+    }
+
+    fn close_eyes(&mut self, out: bool, dt: f32) {
+        let shut = self.blink.step(out, dt);
+        if shut != self.shut {
+            self.shut = shut;
+            for (mesh, shape) in &mut self.lids {
+                mesh.set_blend_shape_value(*shape, shut);
+            }
+        }
     }
 }
 
