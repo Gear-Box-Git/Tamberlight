@@ -6,6 +6,8 @@
   build.py --smoke      the same, then start without a screen, fly on a real server, run every
                         client/*/tests/run.gd, and fail on any error
   build.py --capture P  the same, then save one picture to P (needs xvfb-run and a Vulkan driver)
+  build.py --views      the same, then count what each fixed view draws, and fail if one is over its budget
+                        (client/look/lab/view_costs.gd; needs xvfb-run, a Vulkan driver and 10 GB of memory)
   build.py --export     release build and a playable folder in build/<system>. On Linux this also packs
                         the game's files for Windows, in build/windows.pck, because compiling the
                         shaders ahead of time needs a Vulkan driver (and xvfb-run)
@@ -14,7 +16,7 @@
 
 Godot is taken from $GODOT, then PATH, then downloaded to build/godot.
 """
-import argparse, atexit, hashlib, json, os, platform, re, shutil, stat, subprocess, sys, tempfile, urllib.request, zipfile
+import argparse, atexit, hashlib, json, os, platform, re, shutil, signal, stat, subprocess, sys, tempfile, time, urllib.request, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -186,7 +188,7 @@ def licences(out, engine):
 def main():
     sys.stdout.reconfigure(errors="replace")  # a Windows build machine cannot print every character Godot does
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for flag in ("run", "smoke", "export", "release"):
+    for flag in ("run", "smoke", "views", "export", "release"):
         p.add_argument("--" + flag, action="store_true")
     p.add_argument("--capture", metavar="PNG")
     p.add_argument("--pack", metavar="PCK")
@@ -216,6 +218,31 @@ def main():
     if a.capture:
         out = Path(a.capture).resolve()
         checked(["xvfb-run", "-a", g, "--path", str(CLIENT), "--resolution", "1280x720", "--audio-driver", "Dummy", "--", f"--capture={out}"], 600, "CAPTURED", fresh_player())
+    if a.views:
+        # One at a time, because drawing without a graphics card needs more memory with every view.
+        names = re.findall(r'^\t"(\w+)": \{"set"', (CLIENT / "look/speed_views.gd").read_text(), re.M)
+        bad = [] if names else ["no views found"]
+        result, log = ROOT / "build/view.txt", ROOT / "build/view.log"
+        for name in names:
+            result.unlink(missing_ok=True)
+            with log.open("w") as said:
+                run = subprocess.Popen(["xvfb-run", "-a", g, "--path", str(CLIENT), "--fixed-fps", "30", "--rendering-driver", "vulkan", "--audio-driver", "Dummy",
+                    "-s", "res://look/lab/view_costs.gd", "--", f"shots={name}", f"result={result}"], stdout=said, stderr=said, start_new_session=True)
+                # Its answer counts, not its end: with little memory left it can hang as it closes.
+                until = time.time() + 900
+                while run.poll() is None and not result.exists() and time.time() < until:
+                    time.sleep(1)
+                try:
+                    run.wait(15)
+                except subprocess.TimeoutExpired:
+                    os.killpg(run.pid, signal.SIGKILL)
+                    run.wait()
+            over, _, row = result.read_text().partition("\n") if result.exists() else ("", "", "")
+            print(row or log.read_text(errors="replace")[-3000:], flush=True)
+            if over != "0" or not row:
+                bad.append(name)
+        if bad:
+            sys.exit("over budget, or not counted: " + "; ".join(bad))
     if a.export:
         templates()
         system, exe = ("windows", "Tamberlight.exe") if WINDOWS else ("linux", "Tamberlight.x86_64")

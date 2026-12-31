@@ -141,7 +141,7 @@ static func social() -> Dictionary:
 		"parties": [{"id": 71, "leader": 1, "follows": false, "members": [mate.call(1, "Sam", 11), mate.call(2, "Ari", 12, 2, true), mate.call(3, "Juno", 13)]}],
 		"invites": [{"id": 72, "by": 7, "name": "Teo"}], "link": null, "offers": [],
 		"lessons": {"asking": false, "teaches": true, "may_teach": true, "paused": false, "now": null, "waiting": [person.call(6, "Pip")], "mentors": [{"who": 3, "name": "Juno", "stars": null}],
-			"students": 6, "stayed": 1, "stars": 4.4, "looks": ["paint_training_stripes", "patch_first_lesson", "patch_still_flying"]},
+			"students": 6, "stayed": 1, "stars": 4.4, "looks": ["paint_training_stripes", "patch_first_lesson", "patch_still_flying"], "wears": ["patch_first_lesson"]},
 		"company": {"id": 81, "name": "Lamp and Line", "tag": "LAMP"},
 		"roster": {"company": {"id": 81, "name": "Lamp and Line", "tag": "LAMP"}, "bank": 12400,
 			"ranks": [{"name": "Head", "may": UiPeopleScreen.RIGHTS.keys(), "daily": 0}, {"name": "Officer", "may": ["Invite", "Dismiss", "Ranks", "Spend"], "daily": 2000}, {"name": "Member", "may": [], "daily": 0}],

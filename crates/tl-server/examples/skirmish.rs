@@ -32,6 +32,7 @@ fn main() {
         folder: folder.clone(),
         data: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"),
         players: 8,
+        shards: 1,
         start: Start::Seat,
         previews: previews.into_iter().collect(),
         kind: tl_server::save::Kind::Online,
@@ -44,13 +45,13 @@ fn main() {
     let (mut next, mut quiet) = (5_000_000, 0);
     let start = Instant::now();
     for tick in 0..u32::MAX {
-        for (id, s) in host.game.ships_mut() {
+        for (id, s) in host.game().ships_mut() {
             if moved.insert(id) {
                 (s.pose, s.vel) = (Pose { pos: field.pos + DVec3::X * 120.0 * (moved.len() as f64 - 1.0), ..field }, Velocity::default());
                 quiet = 20 * 30 - 60; // two seconds from now
             }
         }
-        let combat = host.game.combat_mut().unwrap();
+        let combat = host.game().combat_mut().unwrap();
         quiet = if combat.npcs().next().is_some() { 0 } else { quiet + 1 };
         if !moved.is_empty() && quiet > 20 * 30 {
             for (i, kind) in kinds.iter().enumerate() {
@@ -60,9 +61,9 @@ fn main() {
         }
         host.tick();
         if tick % 60 == 0 {
-            let us: Vec<_> = host.game.ships_mut().map(|(id, s)| (id, s.pose)).collect();
+            let us: Vec<_> = host.game().ships_mut().map(|(id, s)| (id, s.pose)).collect();
             for (id, pose) in us {
-                let combat = host.game.combat_mut().unwrap();
+                let combat = host.game().combat_mut().unwrap();
                 println!("ship {} hull {:?} in {:?}", id.0, combat.systems(id).map(|c| c.0.hull.round()), pose.frame);
                 for (npc, name, s) in combat.npcs() {
                     let far = (s.pose.frame == pose.frame).then(|| s.pose.pos.distance(pose.pos).round());

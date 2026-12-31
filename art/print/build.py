@@ -28,6 +28,8 @@ SETS = {                      # one picture each, loaded only where it is seen
     "corrin": ["corrin.html"],
     "harrow": ["harrow.html"],
     "workshop": ["workshop.html"],
+    "forms": ["forms.html"],
+    "windfall": ["windfall.html"],
     "stackhouse": ["stackhouse.html"],
     "patchwork": ["patchwork.html"],
     "burrow": ["burrow.html"],

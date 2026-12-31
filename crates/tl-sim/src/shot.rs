@@ -104,7 +104,12 @@ impl Around<'_> {
             let Some(doors) = self.doors.0.get(i) else { continue };
             b.leaves(doors).filter_map(|(c, _)| through(&c, local, way)).map(out).for_each(&mut meet);
         }
+        let middle = self.whole(&Pose { frame, pos: mid, rot: DQuat::IDENTITY });
         for ship in &self.ships {
+            // There may be hundreds, so first a quick look. The metre is for rounding.
+            if ship.pose.frame != frame && self.whole(&ship.pose).distance_squared(middle) > (reach + 41.0).powi(2) {
+                continue;
+            }
             let Some(c) = cabin(ship.model) else { continue };
             let Some((p, _)) = self.world.change_frame(&ship.pose, &Velocity::default(), frame, self.tick) else { continue };
             if p.pos.distance(mid) > reach + 40.0 {

@@ -7,7 +7,7 @@ Sizes, lift engines and feet match data/ships/gannet.ron.
 import functools
 import math
 import numpy as np
-from shipkit import Atlas, Hull, Mesh, Ship, T, chain, detail, fine, prims as P, rot
+from shipkit import guns, Atlas, Hull, Mesh, Ship, T, chain, detail, fine, prims as P, rot
 from shipkit.mats import BLACK, DARK, GREEN, GREY, ORANGE, RED, STEEL, WHITE, YELLOW, pal
 from wren import dray as D
 from .dressing import furnish
@@ -960,6 +960,8 @@ def bridge(ship, k, up5):
 def build():
     ship = Ship("gannet", "Dray & Sons", LENGTH, GROUND, flies=("vtol",))
     outside(ship)
+    guns.turret(ship, "turret_1", (0, 17.2), "Pike Single", 6, "Dray", scale=1.45)
+    guns.turret(ship, "turret_2", (0, -15), "Pike Single", 6, "Dray", "down", scale=1.45)
     inside(ship)
     if fine():
         furnish(ship, Decks(ship, HULL))

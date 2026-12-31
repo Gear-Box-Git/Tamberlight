@@ -201,6 +201,32 @@ def _sets(name, rng):
         h = 0.9 * layer + 0.5 * big + 0.25 * fine + 0.25 * band
         a = 0.62 + 0.24 * layer + 0.1 * band + 0.1 * (fine - 0.5)
         return np.stack([a, a * (0.93 + 0.04 * band), a * (0.88 + 0.07 * band)], 2), h, 0.95 + 0 * a, 0.65 + 0.35 * smooth(0.2, 0.6, layer), 2.0
+    if name == "strata":  # canyon wall, 60 m a tile: level beds of uneven thickness, cut into blocks, coloured like client/world/ground.gdshader
+        y, x = np.mgrid[0:S, 0:S] / S
+        big, mid, fine = n(0.5), n(0.12), n(0.02, 0.4)
+        at = (y + 0.006 * (big - 0.5) + 0.003 * (mid - 0.5)) % 1
+        thick = rng.choice([1.0, 1.4, 2.2, 3.5, 5.0], 22, p=[0.3, 0.25, 0.2, 0.15, 0.1])
+        top = np.r_[0, np.cumsum(thick) / thick.sum()]
+        bed = np.clip(np.searchsorted(top, at, "right") - 1, 0, 21)
+        level = np.minimum(at - top[bed], top[bed + 1] - at)
+        count = np.maximum(3, np.round(1 / (thick / thick.sum() * (1.5 + 3.5 * rng.random(22))))).astype(int)  # blocks along each bed
+        u = (x + 0.012 * (mid - 0.5)) * count[bed] + rng.random(22)[bed]
+        jog = 0.6 * rng.random((22, count.max() + 1))
+        k = np.floor(u).astype(int) % count[bed]
+        a0, a1 = jog[bed, k], 1 + jog[bed, (k + 1) % count[bed]]
+        before = u % 1 < a0
+        who = np.where(before, (k - 1) % count[bed], k)
+        side = np.where(before, a0 - u % 1, np.minimum(u % 1 - a0, a1 - u % 1)) / count[bed]
+        whole = (rng.random(22) < 0.35)[bed]  # some beds are not cracked at all
+        crack = np.maximum(1 - smooth(0.0008, 0.0035, level), (1 - smooth(0.0006, 0.0028, side)) * ~whole * smooth(0.3, 0.6, big))
+        dark, pale, block = rng.random(22)[bed], rng.random(22)[bed], rng.random((22, count.max()))[bed, who]
+        fold = smooth(0.35, 0.85, n(0.25, 0.8, aniso=(0.12, 3.0)))  # thin lines inside a bed
+        c = np.array([0.83, 0.70, 0.66]) * np.ones((S, S, 1))
+        c += (np.array([0.60, 0.47, 0.44]) - c) * (0.75 * (dark < 0.3))[..., None]
+        c += (np.array([1.0, 0.99, 0.98]) - c) * (0.42 * (pale < 0.28))[..., None]
+        a = (0.90 + 0.14 * block + 0.10 * (mid - 0.5) + 0.12 * (fine - 0.5) - 0.12 * fold) * (1 - 0.42 * crack)
+        out = rng.random(22)[bed] * 0.7 + 0.4 * block
+        return c * a[..., None], (0.8 * out + 0.25 * mid + 0.15 * fine) * (1 - crack), 0.95 + 0 * a, 1 - 0.45 * crack, 1.6
     if name == "crazing":
         big, fine = n(0.5), n(0.03, 0.5)
         e1, who = cells(rng, 12, 12, 1.0)
@@ -234,7 +260,7 @@ def _sets(name, rng):
 
 
 NAMES = ["metal_paint", "hull", "concrete", "damp_concrete", "damp_slab", "terrazzo", "wood", "plaster", "brick",
-         "flagstone", "rock", "tile", "cloth", "hide", "grating", "crazing"]
+         "flagstone", "rock", "strata", "tile", "cloth", "hide", "grating", "crazing"]
 
 
 def build(out):

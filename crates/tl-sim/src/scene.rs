@@ -5,7 +5,7 @@ use glam::{DQuat, DVec3};
 use std::{f64::consts::FRAC_PI_2, sync::OnceLock};
 use tl_core::{FrameId, Pose, Tick, Velocity};
 use tl_flight::Ground;
-use tl_world::{body, Env, World};
+use tl_world::{body, Env, Environment, World};
 
 /// One place where it stands. Four hangars share one file.
 #[derive(Debug)]
@@ -136,13 +136,21 @@ impl Built {
 /// The buildings within `far` metres of a pose, by place in [`scene`]. Quick for outposts, so that a
 /// ship passing one moon does not pay for sixty of them; the others always count as near.
 pub(crate) fn nearby<'a>(world: &'a World, pose: Pose, far: f64, tick: Tick) -> impl Iterator<Item = (usize, &'static Built)> + 'a {
-    let mut host: Option<Pose> = None;
+    let place = move |frame: FrameId| match frame {
+        FrameId::System => Some((DVec3::ZERO, DQuat::IDENTITY)),
+        FrameId::Body(id) if world.body(id).is_some() => Some(world.body_pose(id, tick)).map(|p| (p.pos, p.rot)),
+        _ => None,
+    };
+    // Only where it is matters here, which is less work than changing frames.
+    let from = place(pose.frame).map(|(pos, rot)| (pos, rot * pose.pos));
+    let mut host: Option<(FrameId, DVec3)> = None;
     scene().iter().enumerate().filter(move |(_, b)| {
         let Some(anchor) = b.anchor else { return true };
-        if host.is_none_or(|h| h.frame != anchor.frame) {
-            host = world.change_frame(&pose, &Velocity::default(), anchor.frame, tick).map(|(p, _)| p);
+        if host.is_none_or(|h| h.0 != anchor.frame) {
+            // Origins first, to keep precision.
+            host = from.zip(place(anchor.frame)).map(|((at, arm), (pos, rot))| (anchor.frame, rot.inverse() * ((at - pos) + arm)));
         }
-        host.is_some_and(|h| h.pos.distance_squared(anchor.pos) < (far + b.reach).powi(2))
+        host.is_some_and(|h| h.1.distance_squared(anchor.pos) < (far + b.reach).powi(2))
     })
 }
 

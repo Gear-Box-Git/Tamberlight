@@ -9,6 +9,7 @@ use crate::{
     fleet::{self, Fleet},
     preview::Preview,
     save::{key, SavedPerson, SavedShip, KEY_TICK, KIND_PERSON, KIND_SHIP, KIND_WORLD},
+    hear::Gunfire,
     sight::{self, Kind, Sight},
     stations::Station,
     tales::{self, Tales},
@@ -20,6 +21,7 @@ use crate::{
 mod combat;
 
 use glam::{DQuat, DVec3};
+use rayon::prelude::*;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fmt::Display,
@@ -180,6 +182,8 @@ pub struct Game<S> {
     combat: Option<tl_combat::Combat>,
     /// Names of the unfinished features that are on.
     previews: Vec<String>,
+    /// What it has to say this tick, until everybody has been moved.
+    tells: Vec<(tl_combat::To, tl_combat::Tell)>,
     /// `None` in every world but one for tests.
     test: Option<testmode::TestWorld>,
     backs: bring_back::Backs,
@@ -199,6 +203,8 @@ struct Person {
     /// What this player has been sent a `Spawn` for.
     /// In order.
     known: Vec<EntityId>,
+    /// How far off the last ship shown in full detail is, metres.
+    detail: f64,
     job_calls: Vec<Tick>,
     /// The ship they came out of while it was flying, and when.
     fell_from: Option<(EntityId, Tick)>,
@@ -328,6 +334,11 @@ impl crate::work::Around for Near<'_> {
     fn open(&self, place: &str, origin: &Pose, point: &str) -> Option<f64> {
         let (_, doors) = self.doors.buildings().find(|(b, _)| b.name == place && b.pose == *origin)?;
         Some(doors.open(point))
+    }
+    fn over_ground(&self, pose: &Pose) -> f64 {
+        let FrameId::Body(id) = pose.frame else { return f64::INFINITY };
+        let ground = self.world.body(id).filter(|b| b.ground.is_some()).map(|b| b.radius + self.world.height(id, pose.pos.normalize()));
+        ground.map_or(f64::INFINITY, |g| pose.pos.length() - g)
     }
     fn apart(&self, a: &Pose, b: &Pose) -> f64 {
         if a.frame == b.frame {
@@ -487,6 +498,23 @@ fn log(what: &str, e: impl Display) {
     eprintln!("{what}: {e}");
 }
 
+/// What someone can see now, and how far off they are told details.
+fn look_from(sight: &Sight, me: &Person) -> (Vec<EntityId>, f64) {
+    let seen = sight.look(me.id, &me.known);
+    let detail = sight.detail(me.id, &seen);
+    (seen, detail)
+}
+
+/// The same work for each of many, shared between processors once there are enough to be worth it.
+/// Answers come in the same order either way.
+fn side_by_side<T: Sync, R: Send>(all: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    const WORTH_IT: usize = 32;
+    if all.len() < WORTH_IT {
+        return all.iter().map(work).collect();
+    }
+    all.par_iter().with_min_len(8).map(&work).collect()
+}
+
 impl<S: Storage> Game<S> {
     pub fn open(storage: S, content: Content, specs: HashMap<String, ShipSpec>, now: u64) -> Result<Self, String> {
         let mut ledger = Ledger::open(storage).map_err(|e| e.to_string())?;
@@ -536,6 +564,7 @@ impl<S: Storage> Game<S> {
             tales: None,
             data: None,
             previews: Vec::new(),
+            tells: Vec::new(),
             test: None,
             backs: Default::default(),
             fleet: None,
@@ -634,16 +663,46 @@ impl<S: Storage> Game<S> {
         let (say, moves) = fight.take_out();
         self.fight = Some(fight);
         for (who, pose) in moves {
+            self.drop_crate(who);
             self.move_person(who, pose);
         }
+        let mut shots = self.who_hears(&say).into_iter();
         for s in say {
             match s {
                 Say::Me(who, event) => self.send(who, ToClient::Event(event)),
                 Say::Seen(about, event) => self.send_seen(about, event),
-                Say::Others(told, about, event) => self.send_seen_but(about, event, Some(told)),
+                Say::Shots(_, id, burst) => {
+                    for who in shots.next().unwrap_or_default() {
+                        self.send(who, ToClient::Event(GameEvent::Fight(tl_core::fight::FightEvent::Shots { who: id, burst: burst.clone() })));
+                    }
+                }
             }
         }
         Some(result)
+    }
+    /// Everybody but the shooter who is told of each of these shots.
+    fn who_hears(&self, say: &[Say]) -> Vec<Vec<AccountId>> {
+        let shots: Vec<_> = say.iter().filter_map(|s| if let Say::Shots(by, id, burst) = s { Some((*by, *id, burst)) } else { None }).collect();
+        let mut to = vec![Vec::new(); shots.len()];
+        if shots.is_empty() {
+            return to;
+        }
+        let all = Gunfire::new(&self.sight, shots.iter().map(|(_, id, b)| (*id, b.shots.iter().map(|s| s.dir()).collect())), self.tick.0);
+        for (who, p) in self.people.iter().filter(|(_, p)| p.gone.is_none()) {
+            for i in all.heard_by(&self.sight, p.id, &p.known) {
+                if shots[i].0 != *who {
+                    to[i].push(*who);
+                }
+            }
+        }
+        to
+    }
+    /// What they carry stays where they are.
+    fn drop_crate(&mut self, who: AccountId) {
+        let ctx = Ctx::new(TxId(rand::random()), self.now);
+        if let Err(e) = self.with_crates(|w, jobs, near, _| w.let_go(jobs, near, ctx, who)) {
+            log("letting go of a crate", e);
+        }
     }
     fn with_crates<R>(&mut self, f: impl FnOnce(&mut Work, &mut Jobs<S>, &Near, &mut u64) -> R) -> R {
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
@@ -765,8 +824,12 @@ impl<S: Storage> Game<S> {
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
         let circles = self.circles.as_mut()?;
         let r = f(circles, &mut self.jobs, &near);
+        let seen = circles.take_seen();
         for (to, news) in circles.take_out() {
             self.send(to, ToClient::Event(GameEvent::Social(news)));
+        }
+        for (about, news) in seen {
+            self.send_seen(about, GameEvent::Social(news));
         }
         Some(r)
     }
@@ -906,7 +969,7 @@ impl<S: Storage> Game<S> {
         let (saved, state) = saved.map_or((None, None), |(s, state)| (Some(s), Some(state)));
         let spec = spec.clone();
         let spec = &spec;
-        if state.is_none() && self.stand_on(0, item, spec).is_none() {
+        if state.is_none() && self.stations[0].takes(spec) && self.stand_on(0, item, spec).is_none() {
             self.make_way(0);
         }
         let mut state = state.unwrap_or_else(|| ShipState::new(self.berth(item, spec), spec));
@@ -960,6 +1023,9 @@ impl<S: Storage> Game<S> {
     /// Standing on a pad of a station that no other ship is on or has been promised.
     fn stand_on(&self, station: usize, item: ItemId, spec: &ShipSpec) -> Option<Pose> {
         let st = &self.stations[station];
+        if !st.takes(spec) {
+            return None;
+        }
         let others = || self.ships.values().filter(|s| s.item != item);
         let mut taken: HashSet<u16> = others().filter_map(|s| st.pad_under(&self.world, &s.state.pose, self.tick)).collect();
         taken.extend(others().filter_map(|s| st.tower.pad(s.item)));
@@ -1001,7 +1067,7 @@ impl<S: Storage> Game<S> {
                     (standing(&middle), Some(Seat { ship, name: PILOT.into() }))
                 }
             };
-            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), job_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), astray: None, homing: None, tool: None, outside: Outside::Safe };
+            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), detail: 0.0, job_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), astray: None, homing: None, tool: None, outside: Outside::Safe };
             self.people.insert(who, person);
             if let Some(seat) = seat {
                 // Taken by someone else: stay standing beside it.
@@ -1164,11 +1230,7 @@ impl<S: Storage> Game<S> {
 
     /// To everyone who has been told about `about`.
     fn send_seen(&mut self, about: EntityId, event: GameEvent) {
-        self.send_seen_but(about, event, None);
-    }
-    /// The same, but for one who has heard already.
-    fn send_seen_but(&mut self, about: EntityId, event: GameEvent, except: Option<AccountId>) {
-        let to: Vec<_> = self.people.iter().filter(|(a, p)| Some(**a) != except && p.known.binary_search(&about).is_ok()).map(|(a, _)| *a).collect();
+        let to: Vec<_> = self.people.iter().filter(|(_, p)| p.known.binary_search(&about).is_ok()).map(|(a, _)| *a).collect();
         for a in to {
             self.send(a, ToClient::Event(event.clone()));
         }
@@ -1310,22 +1372,31 @@ impl<S: Storage> Game<S> {
 
     fn leave_seat(&mut self, who: AccountId) -> Result<(), Refusal> {
         let p = self.people.get(&who).ok_or(Refusal::Gone)?;
-        let id = p.id;
         let seat = p.seat.clone().ok_or(Refusal::Invalid)?;
         let mut foot = p.foot;
         // Shut in, by a crate say: out by another seat.
         if !tl_sim::leave_seat(&mut foot, &self.around(), p.back) && !bring_in(&mut foot, seat.ship, &self.around()) {
             return Err(Refusal::NoSpace);
         }
-        let p = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
-        (p.foot, p.seat, p.back) = (foot, None, None);
+        if let Some(p) = self.people.get_mut(&who) {
+            p.foot = foot;
+        }
+        self.empty_seat(who);
+        Ok(())
+    }
+
+    /// Someone is no longer in their seat, wherever they are now.
+    fn empty_seat(&mut self, who: AccountId) {
+        let Some(p) = self.people.get_mut(&who) else { return };
+        let Some(seat) = p.seat.take() else { return };
+        (p.back, p.foot.stance) = (None, if p.foot.stance == Stance::Seated { Stance::Stand } else { p.foot.stance });
+        let id = p.id;
         if seat.name == PILOT {
             if let Some(s) = self.ships.get_mut(&seat.ship) {
                 s.levers = coasting(&s.levers);
             }
         }
         self.send_seen(id, GameEvent::LeftSeat { who: id, ship: seat.ship, seat: seat.name });
-        Ok(())
     }
 
     /// The ship this player is flying.
@@ -2057,7 +2128,8 @@ impl<S: Storage> Game<S> {
             if let Err(e) = self.jobs.ledger_mut().commit(Batch { tx: TxId(rand::random()), entries: Vec::new(), records }) {
                 log("saving where someone was", e);
             }
-            let _ = self.leave_seat(who);
+            // Without a search for somewhere to stand, since they are off.
+            self.empty_seat(who);
             let ctx = Ctx::new(TxId(rand::random()), self.now);
             // Their body waits if the crate they hold cannot be saved yet.
             match self.with_crates(|w, jobs, near, _| w.let_go(jobs, near, ctx, who)) {
@@ -2132,6 +2204,12 @@ impl<S: Storage> Game<S> {
                 feet.iter().for_each(|(who, foot)| f.moved(*who, foot));
                 f.after(h);
             });
+            let carriers: Vec<_> = self.work.crates().filter_map(|(_, c)| c.held).collect();
+            for who in carriers {
+                if self.fight.as_ref().is_some_and(|f| !f.at_controls(who)) {
+                    self.drop_crate(who);
+                }
+            }
         }
         self.use_tools(&walks);
         let ids: Vec<_> = self.ships.keys().copied().collect();
@@ -2184,10 +2262,12 @@ impl<S: Storage> Game<S> {
         }
         self.tell_of_straps();
         self.sight = self.list();
+        self.tell_combat();
         // Spread out, so that players do not all look round on the same tick.
-        let looking: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none() && (p.id.0 + tick.0).is_multiple_of(sight::LOOK)).map(|(a, _)| *a).collect();
-        for who in looking {
-            self.look_around(who);
+        let looking: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none() && (p.id.0 + tick.0).is_multiple_of(sight::LOOK)).collect();
+        let seen = side_by_side(&looking, |(who, p)| (**who, look_from(&self.sight, p)));
+        for (who, (seen, detail)) in seen {
+            self.saw(who, seen, detail);
         }
         self.pass_on_notices();
         if tick.0.is_multiple_of(SAVE_EVERY) && !self.people.is_empty() {
@@ -2356,22 +2436,19 @@ impl<S: Storage> Game<S> {
 
     fn move_people(&mut self, walks: &HashMap<AccountId, FootInput>) {
         let around = self.around();
-        let moved: Vec<_> = self
-            .people
-            .iter()
-            .map(|(who, p)| {
-                let mut foot = p.foot;
-                // The view turns by the change in these, so someone who is not there keeps theirs.
-                let still = FootInput { yaw: foot.last_input_yaw, pitch: foot.last_input_pitch, ..Default::default() };
-                let input = walks.get(who).unwrap_or(&still);
-                step_person(&mut foot, input, &around);
-                let homing = input.home && foot.stance == Stance::Float;
-                let lost = homing && around.home_away(&foot).is_none();
-                let look = (self.tick.0 + p.id.0).is_multiple_of(10);
-                let outside = if look { air_at(&around, &foot) } else { p.outside };
-                (*who, foot, outside, pressure_at(&around, &foot), input.run, homing, lost)
-            })
-            .collect();
+        let people: Vec<_> = self.people.iter().collect();
+        let moved = side_by_side(&people, |(who, p)| {
+            let mut foot = p.foot;
+            // The view turns by the change in these, so someone who is not there keeps theirs.
+            let still = FootInput { yaw: foot.last_input_yaw, pitch: foot.last_input_pitch, ..Default::default() };
+            let input = walks.get(who).unwrap_or(&still);
+            step_person(&mut foot, input, &around);
+            let homing = input.home && foot.stance == Stance::Float;
+            let lost = homing && around.home_away(&foot).is_none();
+            let look = (self.tick.0 + p.id.0).is_multiple_of(10);
+            let outside = if look { air_at(&around, &foot) } else { p.outside };
+            (**who, foot, outside, pressure_at(&around, &foot), input.run, homing, lost)
+        });
         let mut told = Vec::new();
         let aloft: HashSet<_> = self.ships.iter().filter(|(_, s)| !s.state.held && !self.can_leave(s)).map(|(id, _)| *id).collect();
         for (who, foot, outside, pressure, puffing, homing, lost) in moved {
@@ -2625,8 +2702,14 @@ impl<S: Storage> Game<S> {
     /// Tells a player what has come into view and what has gone. Whatever is not in `known` is
     /// never sent, so [`Sight::look`] is the one place that decides what a player may know.
     fn look_around(&mut self, who: AccountId) {
+        let Some(me) = self.people.get(&who) else { return };
+        let (seen, detail) = look_from(&self.sight, me);
+        self.saw(who, seen, detail);
+    }
+
+    fn saw(&mut self, who: AccountId, seen: Vec<EntityId>, detail: f64) {
         let Some(me) = self.people.get_mut(&who) else { return };
-        let seen = self.sight.look(me.id, &me.known);
+        me.detail = detail;
         if seen == me.known {
             return;
         }
@@ -2661,12 +2744,16 @@ impl<S: Storage> Game<S> {
                 for (point, open) in open {
                     self.send(who, ToClient::Event(GameEvent::PointChanged { target: id, point, open }));
                 }
-            } else if let Some(p) = self.people.values().find(|p| p.id == id) {
-                let spawn = ToClient::Spawn { id, item: None, kind: EntityKind::Person { name: p.name.clone() }, pose: p.pose() };
+            } else if let Some((them, p)) = self.people.iter().find(|(_, p)| p.id == id) {
+                let looks = self.circles.as_ref().and_then(|c| c.intro(*them, id));
+                let spawn = ToClient::Spawn { id, item: None, kind: EntityKind::Person { name: p.name.clone(), player: true }, pose: p.pose() };
                 let seat = p.seat.clone();
                 self.send(who, spawn);
                 if let Some(s) = seat {
                     self.send(who, ToClient::Event(GameEvent::Seated { who: id, ship: s.ship, seat: s.name }));
+                }
+                if let Some(news) = looks {
+                    self.send(who, ToClient::Event(GameEvent::Social(news)));
                 }
                 self.introduce(who, id);
             } else if let (Some(c), Some(pose)) = (self.work.get(id), self.work.pose(id, &self.near())) {
