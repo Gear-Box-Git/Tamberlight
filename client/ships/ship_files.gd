@@ -61,6 +61,9 @@ static func _scene(path: String, level: int) -> PackedScene:
 
 
 static func _shared(m: BaseMaterial3D, level: int) -> Material:
+	if PrintPaper.is_print(m.resource_name):
+		var paper := PrintPaper.material(m.resource_name)
+		return paper if paper else m
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if level > 0 or m.resource_name == "paint":
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED    # behind a gap or a far open door is dark hull, not sky

@@ -4,9 +4,11 @@ Props stand on z = 0 and face -Y (aft) unless their comment says otherwise. `Kit
 0 faces aft, 180 faces the nose, -90 faces port (for the starboard wall), 90 faces starboard.
 """
 import functools
+import itertools
 import math
 import numpy as np
 from shipkit import Mesh, fine, prims as P, rooms
+from shipkit.print import paper_colour, printed, size as paper_size, spine
 from shipkit.mats import BLACK, BRASS, DARK, GREEN, GREY, ORANGE, RED, STEEL, WHITE, YELLOW, pal
 from .dims import HULL, Y
 
@@ -97,6 +99,14 @@ class Kit:
     def bs(self, x0, x1, s0, s1, z0, z1, mat, bev=.008):
         self.b(x0, x1, s0, s1, z0, z1, mat, bev)
         self.solid(x0, x1, s0, s1, z0, z1)
+
+    def hug(self, mesh, side, s, z, d=INSET+.022):
+        """Hang a sheet that faces -Y on a side wall, leaning with the hull. side: 1 starboard, -1 port."""
+        m = mesh.turned("z", -90*side)
+        zs = [min(v[2] for v in m.v), max(v[2] for v in m.v)]
+        # straight from its lower to its upper edge: the wall curves away behind it
+        m.v = [(x+side*float(np.interp(h, zs, [wx(s+y, z+k, d) for k in zs])), Y(s+y), z+h) for x, y, h in m.v]
+        self.ins.join(m)
 
     def tube(self, pts, r, mat, n=10, corner=.08):
         self.ins.join(P.tube([(x, Y(s), z) for x, s, z in pts], r, mat, n, corner))
@@ -236,6 +246,9 @@ class Kit:
 
 
 # ---------------------------------------------------------------- joinery and small fittings
+_stock = itertools.count()
+
+
 def front(w, h, mat=None, handle="top", grip=None, vent=False):
     """Cupboard door or drawer front, centred, its back on y = 0."""
     m = P.box(w, .022, h, mat or tone(0), .006, (0, -.011, 0))
@@ -247,28 +260,49 @@ def front(w, h, mat=None, handle="top", grip=None, vent=False):
     elif handle in ("left", "right"):
         m.join(P.box(.022, .025, .13, g, .006, ((-1 if handle == "left" else 1)*(w/2-.045), -.034, 0)))
     if handle in ("top", "bottom") and w > .3 and h > .2 and _rng.random() < .55:
-        m.join(label(.1, .04, 1).at(-w/2+.09, -.022, h/2-.055))
+        m.join(label(.1, .04, text=f"{'ABCD'[next(_stock) % 4]} {next(_stock)*7 % 89+10}").at(-w/2+.09, -.022, h/2-.055))
     if vent:
         for k in range(5):
             m.join(P.box(w*.6, .008, .012, INK, 0, (0, -.024, -h*.1-.03*k)))
     return m
 
 
-def label(w=.16, h=.07, lines=2, mat=None, ink=None, text=""):
-    """Plate with printing on it, centred, back on y = 0. One line is a sign and carries only `text`.
-    With more, `text` is the heading and dark lines stand in for the small print."""
+def label(w, h, mat=None, ink=None, *, text):
+    """A sign: a plate with one line of lettering, centred, back on y = 0. Anything longer is a sheet from art/print."""
     m = P.box(w, .006, h, mat or WHITE, 0, (0, -.003, 0))
-    if text and fine():
+    if fine():
         from .cockpit_parts import _glyphs
         v, f = _glyphs(text.upper())
         half = max(abs(a) for a, _, _ in v)
-        k = min((.62 if lines == 1 else .20)*h/.7, w*.44/half)
-        m.join(Mesh().add([(a*k, -.0068, b*k+(0 if lines == 1 else h*.34)) for a, b, _ in v], f, ink or INK))
-    if text and lines == 1:
-        return m
-    for k in range(1 if text else 0, lines):
-        l = w*(.8, .55, .7, .4)[k % 4]
-        m.join(P.box(l, .002, h*.42/lines, ink or INK, 0, (-(w*.84-l)/2, -.007, h*.5-h*(k+.75)/(lines+.5))))
+        k = min(.62*h/.7, w*.44/half)
+        m.join(Mesh().add([(a*k, -.0068, b*k) for a, b, _ in v], f, ink or INK))
+    return m
+
+
+def paper(name, **how):
+    """A sheet from art/print/pages/tern.html, facing -Y with the wall at y = 0. See art/print/sheet.py for `how`."""
+    return printed("tern", name, **how)
+
+
+def lying(name, curl=.006, **how):
+    """The same loose on a table: face up on z = 0, its top toward the nose."""
+    return paper(name, hold="lying", curl=curl, **how).turned("x", -90)
+
+
+def card(name, thick=.004):
+    """The same printed on a stiff card and screwed to the wall."""
+    w, h = paper_size("tern", name)
+    m = P.box(w, thick, h, pal(paper_colour("tern", name), .8), 0, (0, -thick/2, 0)).join(paper(name, hold="flat").at(0, -thick, 0))
+    m.f = [q for q in m.f if q[1] != "print_shadow"]
+    m.join(Mesh().join(_only(paper(name, hold="flat"), "print_shadow")))
+    for x in (-1, 1):
+        for z in (-1, 1):
+            m.join(P.cyl(.0045, .002, STEEL, 6).turned("x", 90).at(x*(w/2-.009), -thick-.001, z*(h/2-.009)))
+    return m
+
+
+def _only(m, mat):
+    m.f = [q for q in m.f if q[1] == mat]
     return m
 
 
@@ -317,23 +351,29 @@ def bottle(r=.09, h=.7, mat=GREEN):
     return m.join(P.lathe([(r+.006, h*.3), (r+.006, h*.3+.035)], DARK, 16)).join(P.lathe([(r+.006, h*.7), (r+.006, h*.7+.035)], DARK, 16))
 
 
-def books(n=6, seed=1):
+TITLES = ("tern_manual", "hats", "winds", "patience", "soup", "strike", "rocks", "ghost", "knots", "law", "love", "race", "garden", "medic", "stars", "cards")
+
+
+def books(n=6, seed=1, deep=.13):
+    """A row of books along X from 0, spines facing -Y. No title comes twice in a row of them."""
     rng = np.random.default_rng(seed)
     m, x = Mesh(), 0
-    cols = [RED, NAVY, YELLOW, GREEN, PAPER2, BLUE, DARK]
-    for k in range(n):
-        w, h = rng.uniform(.022, .045), rng.uniform(.16, .23)
-        m.join(P.box(w*.94, .13, h, cols[rng.integers(7)], .003, (x+w/2, 0, h/2)))
+    for t in rng.permutation(TITLES)[:n]:
+        w, h = paper_size("tern", "book_"+t)
+        h *= rng.uniform(.85, 1.1)
+        c = pal(paper_colour("tern", "book_"+t), .8)
+        m.join(P.box(w*.96, deep, h, c, .002, (x+w/2, 0, h/2)))
+        m.join(P.box(w*.7, deep*.94, .010, PAPER, 0, (x+w/2, 0, h-.004)))
+        m.join(spine("tern", "book_"+t, w*.96-.005, h-.005).at(x+w/2, -deep/2-.0006, .0025))
         x += w
     return m
 
 
-def clipboard():
-    m = P.box(.2, .01, .28, pal("#7A5C43", .7), .003, (0, -.005, 0))
-    m.join(P.box(.17, .004, .23, PAPER, 0, (0, -.012, -.015)))
-    for k in range(6):
-        m.join(P.box(.12, .002, .005, INK, 0, (-.01, -.015, .07-.03*k)))
-    return m.join(P.box(.07, .015, .025, STEEL, .004, (0, -.014, .125)))
+def clipboard(name):
+    """A sheet on a brown board, hung on the wall."""
+    w, h = paper_size("tern", name)
+    m = P.box(w+.026, .008, h+.05, pal("#7A5C43", .7), .003, (0, -.004, 0)).join(paper(name, hold="clip", curl=.008, shadow=False).at(0, -.0075, -.012))
+    return m.join(P.box(.07, .014, .025, STEEL, .004, (0, -.014, h/2-.004)))
 
 
 def lift_handle(h=.35, mat=YELLOW):
@@ -557,6 +597,9 @@ def trolley():
     return m.join(P.rod((-.2, -.56, 1.02), (.2, -.56, 1.02), .024, "rubber", 10))
 
 
+_unit = itertools.count(1)
+
+
 def rack_unit(w, h, d, name_col=GREEN, lights=("lightgreen",), fins=False):
     """Boxed machine that slides out on rails. Front on y = 0, body to +Y, centred in x and z."""
     m = P.box(w, d, h, pal("#A9A69E", .5, .2), .012, (0, d/2, 0))
@@ -571,7 +614,7 @@ def rack_unit(w, h, d, name_col=GREEN, lights=("lightgreen",), fins=False):
     m.join(P.box(w*.94, .008, .03, name_col, 0, (0, -.018, h*.38)))
     for k, c in enumerate(lights):
         m.join(P.box(.05, .012, .018, c, 0, (w*.38-.07*k, -.02, h*.24)))
-    m.join(label(.15, .05).at(-w*.27, -.016, h*.22))
+    m.join(label(.15, .05, text=f"Unit {next(_unit)}").at(-w*.27, -.016, h*.22))
     for s in (-1, 1):
         m.join(P.handle(h*.5, RED, .011, .045).turned("x", 90).turned("y", 90).at(s*w*.44, -.012, -h*.08))
     return m

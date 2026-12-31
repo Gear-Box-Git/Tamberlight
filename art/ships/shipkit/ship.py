@@ -282,6 +282,10 @@ class Ship:
                 _material(bpy, m, mats.make_tile(key, tmp, 512 if lod == 0 else 128))
             elif key in PLAIN:
                 _plain(bpy, m, *PLAIN[key])
+            elif key == "print_shadow":                          # the game puts the real pictures on these two: PrintPaper
+                _plain(bpy, m, "#000000", 1, 0, 0, .4)
+            elif key.startswith("print_"):
+                _plain(bpy, m, "#DAD4C5", .9, 0, 0, 1)
             else:
                 raise ValueError(f"no material called {key!r}; add it to shipkit/mats.py")
         bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True, export_apply=False,

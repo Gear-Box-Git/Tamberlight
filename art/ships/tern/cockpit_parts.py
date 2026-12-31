@@ -7,6 +7,7 @@ import math
 import os
 import numpy as np
 from shipkit import Mesh, T, chain, fine, prims as P, rot
+from shipkit.print import size as paper_size, printed
 from shipkit.mats import BLACK, DARK, RED, STEEL, YELLOW, pal
 
 CREAM, SHELL = pal("#B9B5A7", .6), pal("#98958A", .62)
@@ -232,22 +233,22 @@ def cup_ring(r=.05):
     return P.lathe([(r*1.2, 0), (r*1.2, .014), (r*1.04, .016), (r*1.0, .006)], SOFT, 20).join(P.lathe([(r, .0062), (0, .0062)], SOFT, 20))
 
 
-def sheets(w=.21, h=.297, n=3, seed=2, mat=PAPER):
-    """Loose papers lying on z = 0."""
+def sheets(name, n=3, seed=2):
+    """Loose papers lying on z = 0, sheet `name` of art/print on top."""
     rng = np.random.default_rng(seed)
-    m = Mesh()
-    for k in range(n):
-        m.join(P.box(w, h, .0016, mat).turned("z", rng.uniform(-7, 7)).at(rng.uniform(-.008, .008), rng.uniform(-.008, .008), .001+k*.0017))
-    for k in range(9):
-        m.join(plate(w*rng.uniform(.45, .75), .0022, pal("#6B6A66", .9), -w*.05, h*(.36-.075*k), .0012+n*.0019))
+    w, h = paper_size("tern", name)
+    m = printed("tern", name, hold="lying", curl=.004).turned("x", -90)
+    for k in range(n-1):
+        m = m.at(0, 0, .0017).join(P.box(w, h, .0016, PAPER).turned("z", rng.uniform(-7, 7)).at(rng.uniform(-.008, .008), rng.uniform(-.008, .008), .001))
     return m
 
 
-def clipboard(w=.17, h=.24):
-    m = P.box(w, h, .005, pal("#5B4632", .7), .002, (0, 0, .0025)).join(sheets(w*.9, h*.9, 2, 5).at(0, -.006, .005))
-    m.join(P.box(w*.42, .022, .010, DARK, .003, (0, h/2-.012, .013)))
+def clipboard(name):
+    w, h = paper_size("tern", name)
+    m = P.box(w+.02, h+.03, .005, pal("#5B4632", .7), .002, (0, 0, .0025)).join(sheets(name, 2, 5).at(0, -.006, .005))
+    m.join(P.box(w*.45, .022, .010, DARK, .003, (0, h/2, .013)))
     pen = P.cyl(.0036, .13, YELLOW, 6).join(P.cyl(.0036, .014, pal("#C9A77C", .8), 6, r2=.0008).at(z=.13)).join(P.cyl(.0038, .012, RUSSET, 6).at(z=-.012))
-    return m.join(pen.turned("y", 90).turned("z", 14).at(-.055, -.03, .0135))
+    return m.join(pen.turned("y", 90).turned("z", 4).at(-.055, -h/2-.002, .0115))
 
 
 def cooler(h=.15, r=.058):

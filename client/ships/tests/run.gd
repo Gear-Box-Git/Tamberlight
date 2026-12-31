@@ -668,6 +668,18 @@ func _own_hull(m: ShipModel) -> void:
 		_ok(g.layers == before[g], "%s does not go back" % g.name)
 
 
+func _print(m: ShipModel) -> void:
+	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(i) as BaseMaterial3D
+			if mat and mat.resource_name.begins_with("print_"):
+				_ok(mat == PrintPaper.material(mat.resource_name), "paper on %s has its own material" % mi.name)
+				_ok(mat.albedo_texture != null, "paper on %s is blank" % mi.name)
+				if mat.resource_name != PrintPaper.SHADOW:
+					_ok(mat.albedo_texture is CompressedTexture2D and (mat.albedo_texture as Texture2D).get_image().has_mipmaps(), "%s has no mipmaps" % mat.resource_name)
+					_ok(mat.albedo_texture.get_image().is_compressed(), "%s fills the graphics card: import it as VRAM Compressed" % mat.resource_name)
+
+
 func _heat(m: ShipModel) -> void:
 	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
 		for i in mi.mesh.get_surface_count():
