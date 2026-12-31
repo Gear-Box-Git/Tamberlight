@@ -50,8 +50,8 @@ pub enum Tell {
     /// A missile burst where it was, or ran out.
     MissileGone { id: EntityId, burst: bool },
     /// A beaten raider that players have clamped on to. `held` is the ship that has her now, and
-    /// `taken` is set once somebody of theirs has her controls.
-    Prize { ship: EntityId, held: Option<EntityId>, taken: bool },
+    /// `taken` is set once somebody of theirs has her controls. `locked` while her crew keep them out.
+    Prize { ship: EntityId, held: Option<EntityId>, taken: bool, locked: bool },
     /// The harbour has bought a prize. `share` is what each of the crew gets.
     Sold { name: String, share: i64 },
     /// To the crew only, five times a second.

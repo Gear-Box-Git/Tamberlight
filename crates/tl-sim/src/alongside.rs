@@ -9,6 +9,11 @@ const GAP: f64 = 1.5;
 /// Hulls too awkward to bring their doors nearer than this do not fit, metres.
 const FAR: f64 = 60.0;
 
+/// A room with more air in it than this is no airlock, cubic metres.
+const LOCK: f64 = 30.0;
+/// Going out through an airlock is worth this much more to float, metres.
+const WORTH: f64 = 10.0;
+
 /// Where the other ship is held, in the axes of the one that holds her.
 #[derive(Clone, Debug)]
 pub struct Alongside {
@@ -21,13 +26,15 @@ pub struct Alongside {
     pub apart: f64,
 }
 
-/// The place where two of their outside doors are nearest to each other with the hulls clear.
+/// The place where two of their outside doors are nearest to each other with the hulls clear, rather
+/// through an airlock of ours than with the air of a whole hold.
 /// `None` if either has no way out in a wall.
 pub fn alongside(ours: (&str, &ShipSpec), theirs: (&str, &ShipSpec)) -> Option<Alongside> {
     let (a, b) = (cabin(ours.0)?, cabin(theirs.0)?);
     let (balls_a, balls_b) = (balls(ours.1), balls(theirs.1));
-    let mut best: Option<Alongside> = None;
+    let mut best: Option<(f64, Alongside)> = None;
     for (door, at, out) in ways(a) {
+        let more = if is_lock(a, door) { 0.0 } else { WORTH };
         for (other, middle, faces) in ways(b) {
             // Both the same way up, her door towards ours.
             let turn = |v: DVec3| v.x.atan2(v.z);
@@ -38,12 +45,18 @@ pub fn alongside(ours: (&str, &ShipSpec), theirs: (&str, &ShipSpec)) -> Option<A
                 !balls_a.iter().any(|(p, r)| balls_b.iter().any(|(q, s)| (off + rot * *q - *p).length() < r + s + GAP))
             };
             let Some(apart) = (6..).map(|i| f64::from(i) * 0.5).take_while(|f| *f < FAR).find(|f| clear(*f)) else { continue };
-            if best.as_ref().is_none_or(|b| apart < b.apart) {
-                best = Some(Alongside { pos: place(apart), rot, ours: door, theirs: other, apart });
+            if best.as_ref().is_none_or(|b| apart + more < b.0) {
+                best = Some((apart + more, Alongside { pos: place(apart), rot, ours: door, theirs: other, apart }));
             }
         }
     }
-    best
+    best.map(|b| b.1)
+}
+
+/// Whether an outside door opens into a small room, so that little air is lost.
+fn is_lock(c: &Cabin, door: &str) -> bool {
+    let rooms = c.door(door).map(|d| &d.joins);
+    rooms.is_some_and(|j| c.rooms.iter().any(|r| j.contains(&r.name) && { let s = r.max - r.min; s.x * s.y * s.z < LOCK }))
 }
 
 /// Ways out through a wall: the door, its middle, and which way is out.
@@ -67,6 +80,7 @@ mod tests {
                 let (sa, sb) = (ship_spec(ours).unwrap(), ship_spec(theirs).unwrap());
                 let a = alongside((ours, sa), (theirs, sb)).unwrap_or_else(|| panic!("{ours} cannot hold {theirs}"));
                 println!("{ours} {} - {theirs} {}: {} m", a.ours, a.theirs, a.apart);
+                assert!(ours != "tern" || a.ours == "door_side", "the Tern has an airlock");
                 assert!(a.apart < 25.0, "{ours} and {theirs}: {} m", a.apart);
                 let (ca, cb) = (cabin(ours).unwrap(), cabin(theirs).unwrap());
                 let (da, db) = (ca.door(a.ours).unwrap(), cb.door(a.theirs).unwrap());

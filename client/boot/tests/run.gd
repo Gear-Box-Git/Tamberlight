@@ -96,6 +96,18 @@ func _run() -> void:
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 2, "point": "door_side"})
 	expect(offer(hands, me, 2, ground, button), [])
 
+	# A pirate's door that is locked, half cut, and cut through.
+	all.prizes[2] = {"locked": true}
+	expect(offer(hands, me, -1, ground, button), ["Locked. Cut through the door"])
+	all.locks["2/cut_door_side"] = [0.4, Time.get_ticks_msec() / 1000.0]
+	expect(offer(hands, me, -1, ground, button), ["Cutting. Stay by the door, 40%"])
+	all.locks["2/cut_door_side"] = [0.4, -10.0]
+	expect(offer(hands, me, -1, ground, button), ["Go on cutting, 40% through"])
+	all.locks["2/cut_door_side"] = [1.0, -10.0]
+	expect(offer(hands, me, -1, ground, button), [])
+	all.locks.erase("2/cut_door_side")
+	all.prizes.erase(2)
+
 	# The cargo door from its own button under the wing, and from the foot of its ramp, which is too far from the button.
 	var cargo: Vector3 = tern.global_transform * Vector3(tern.data.door("door_cargo")["buttons"][0])
 	expect(offer(hands, me, -1, cargo - Vector3(1.4, 0, 0), cargo), ["Open the door"])

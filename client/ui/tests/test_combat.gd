@@ -33,6 +33,23 @@ func test_decoys_and_sights() -> void:
 	check(not CombatHud.armed(f.merged({"role": null}, true)), "no sights for somebody walking about")
 
 
+func test_the_missile_button_works_the_clamps() -> void:
+	var c := UiControls.new()
+	for now: Array in [["ready", "Clamp on to her"], ["held", "Let go of her"]]:
+		var s := UiState.new()
+		s.take({"connected": true, "context": "pilot", "combat": fight().merged({"clamp": now[0]}, true)})
+		var said := UiFlightHints.of(s, c)
+		check(said.size() == 1 and said[0]["action"] == "missile" and said[0]["text"] == now[1], "the hint: %s" % [said])
+	c.free()
+
+
+func test_a_cut_goes_once_round_the_door() -> void:
+	var door := {"pos": Vector3(2, -1, 5), "size": Vector2(1.0, 2.0)}
+	var at := [0.0, 0.25, 0.5, 0.75, 1.0].map(func(p: float) -> Vector3: return CombatClamps.edge(door, p) - door["pos"])
+	check(at[0].is_equal_approx(Vector3(0, 0, -0.5)) and at[4].is_equal_approx(at[0]), "it ends where it began: %s" % [at])
+	check(at[1].is_equal_approx(Vector3(0, 1.5, -0.5)) and at[2].is_equal_approx(Vector3(0, 2, 0.5)), "up, and over: %s" % [at])
+
+
 func test_warnings_name_the_danger() -> void:
 	var f := fight()
 	var s := UiState.new()

@@ -157,11 +157,11 @@ fn off() -> DVec3 {
 
 #[test]
 fn a_raider_is_clamped_cut_open_taken_and_sold() {
-    for kind in ["scrap", "wren", "magpie", "drudge"] {
+    for kind in ["scrap", "digger", "wren", "magpie", "drudge"] {
         let mut p = Play::new();
         let id = p.beaten(kind, off());
         p.clamp(id);
-        assert!(p.tells(BOB).contains(&Tell::Prize { ship: id, held: Some(p.ship()), taken: false }), "{kind}");
+        assert!(p.tells(BOB).contains(&Tell::Prize { ship: id, held: Some(p.ship()), taken: false, locked: true }), "{kind}");
         assert!(p.tells(ANN).iter().any(|t| matches!(t, Tell::Contact(c) if c.ship == id && c.side == Side::Prize)));
         let model = p.game.combat_mut().unwrap().introduce(id).map(|t| match t { Tell::Contact(c) => c.model, _ => panic!() }).unwrap();
 
@@ -177,17 +177,19 @@ fn a_raider_is_clamped_cut_open_taken_and_sold() {
         assert!(done(&p).is_some_and(|d| (0.25..0.45).contains(&d)), "{kind}: {:?}", done(&p));
         p.run(30 * 12);
         assert_eq!(done(&p), Some(1.0), "{kind}");
+        let open = |m: &ToClient| matches!(m, ToClient::Event(GameEvent::PointChanged { target, point, open }) if *target == id && *point == door && *open == 1.0);
+        assert!(p.told.iter().any(|(a, m)| *a == ANN && open(m)), "{kind}: everybody sees it open");
         assert_eq!(p.press(BOB, id, &door), Err(Refusal::NotAllowed), "it never shuts again");
 
-        // Her crew have to be beaten first. Fighting on foot is off here, so they are said to be.
+        // Her crew have to be beaten first. Fighting on foot is off here, so they give up after a second.
         let seat = cabin(&model).unwrap().seat(PILOT).unwrap().pos;
         p.put(BOB, FrameId::Interior(id), seat);
         assert_eq!(p.ask(BOB, Action::Interact { target: id, point: PILOT.into() }), Err(Refusal::NotAllowed), "{kind}: her crew are at the controls");
-        p.game.beat_crew(id);
+        p.run(31);
         p.put(BOB, FrameId::Interior(id), seat);
         p.press(BOB, id, PILOT).unwrap();
         p.run(40);
-        assert!(p.tells(ANN).contains(&Tell::Prize { ship: id, held: Some(p.ship()), taken: true }), "{kind}");
+        assert!(p.tells(ANN).contains(&Tell::Prize { ship: id, held: Some(p.ship()), taken: true, locked: false }), "{kind}");
 
         // Towed to Corrin, where the harbour has her.
         let before = (p.money(ANN), p.money(BOB));
@@ -212,26 +214,30 @@ fn a_raider_is_clamped_cut_open_taken_and_sold() {
 /// The whole way over, on the suit's jets: out of the Tern's own door, across, through the door that was cut.
 #[test]
 fn bob_floats_across_and_in_through_the_hole() {
-    let mut p = Play::new();
-    let id = p.beaten("magpie", off());
-    p.clamp(id);
-    let tern = p.ship();
-    let c = cabin("tern").unwrap();
-    let way = c.way_out(c.door("door_side").unwrap()).unwrap();
-    p.put(BOB, FrameId::Beside(tern), way.at + way.out * 0.8 - DVec3::Y * 0.9);
-    let (at, door) = p.porch(id, "magpie");
-    p.goal = Some((id, at));
-    p.run(30 * 20);
-    let (now, _) = p.bob_in(id).unwrap();
-    assert!(now.distance(at) < 0.8, "across: {now} for {at}");
-    println!("{now} {at} {:?}", p.bob_in(id));
-    p.press(BOB, id, &door).unwrap();
-    p.run(30 * 18);
-    let c = cabin("magpie").unwrap();
-    let way = c.way_out(c.door(&door).unwrap()).unwrap();
-    p.goal = Some((id, way.at - way.out * 1.2 - DVec3::Y * 0.9));
-    p.run(30 * 10);
-    assert_eq!(p.game.where_is(BOB).unwrap().frame, FrameId::Interior(id), "{:?}", p.bob_in(id));
+    // Every kind of raider there is to board: a Pick's door is down a slot between two decks.
+    for (kind, model) in [("scrap", "stray"), ("digger", "pick"), ("wren", "wren"), ("magpie", "magpie"), ("drudge", "drudge")] {
+        let mut p = Play::new();
+        let id = p.beaten(kind, off());
+        p.clamp(id);
+        let how = tl_sim::alongside(("tern", tl_sim::cabin::ship_spec("tern").unwrap()), (model, tl_sim::cabin::ship_spec(model).unwrap())).unwrap();
+        let c = cabin("tern").unwrap();
+        let way = c.way_out(c.door(how.ours).unwrap()).unwrap();
+        p.put(BOB, FrameId::Beside(p.ship()), way.at + way.out * 0.8 - DVec3::Y * 0.9);
+        let c = cabin(model).unwrap();
+        let way = c.way_out(c.door(how.theirs).unwrap()).unwrap();
+        let from_door = |far: f64| way.at + way.out * far - DVec3::Y * 0.9;
+        for far in [2.5, 0.9] {
+            p.goal = Some((id, from_door(far)));
+            p.run(30 * 10);
+        }
+        let now = p.bob_in(id).unwrap().0;
+        assert!(now.distance(from_door(0.9)) < 0.8, "{kind} across: {now} for {}", from_door(0.9));
+        p.press(BOB, id, how.theirs).unwrap();
+        p.run(30 * 18);
+        p.goal = Some((id, from_door(-1.2)));
+        p.run(30 * 10);
+        assert_eq!(p.game.where_is(BOB).unwrap().frame, FrameId::Interior(id), "{kind}: {:?}", p.bob_in(id));
+    }
 }
 
 #[test]
@@ -351,8 +357,9 @@ fn a_prize_can_be_mended_and_flown_away() {
     let mut p = Play::new();
     let id = p.beaten("wren", off());
     p.clamp(id);
-    p.game.beat_crew(id);
     let seat = cabin("wren").unwrap().seat(PILOT).unwrap().pos;
+    p.put(BOB, FrameId::Interior(id), seat);
+    p.run(31);
     p.put(BOB, FrameId::Interior(id), seat);
     p.press(BOB, id, PILOT).unwrap();
     p.ask(BOB, Action::LeaveSeat).unwrap();

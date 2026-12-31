@@ -64,7 +64,7 @@ impl<S: Storage> Game<S> {
     }
 
     /// What players know of a ship's doors and air.
-    fn ship_doors(&self, id: EntityId) -> BTreeMap<String, f32> {
+    pub(super) fn ship_doors(&self, id: EntityId) -> BTreeMap<String, f32> {
         let s = &self.ships[&id];
         let Some(cabin) = cabin(&s.model) else { return BTreeMap::new() };
         let doors = cabin.doors.iter().map(|d| (d.name.clone(), s.doors.heading(&d.name) as f32));
@@ -74,7 +74,7 @@ impl<S: Storage> Game<S> {
         doors.chain(waits).chain(air).collect()
     }
 
-    fn tell_ship_doors(&mut self, id: EntityId, was: BTreeMap<String, f32>) {
+    pub(super) fn tell_ship_doors(&mut self, id: EntityId, was: BTreeMap<String, f32>) {
         for (point, open) in self.ship_doors(id) {
             if was.get(&point) != Some(&open) {
                 self.send_seen(id, GameEvent::PointChanged { target: id, point, open });
