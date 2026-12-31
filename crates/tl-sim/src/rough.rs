@@ -201,7 +201,7 @@ impl Space<'_> {
             let (far, normal) = r.gap(at);
             let spin = match r.shape {
                 Shape::Rock(_) => r.vel.angular,
-                Shape::Cave(_) => DVec3::ZERO,
+                Shape::Cave(_) | Shape::Boulder(_) => DVec3::ZERO,
             };
             (far < reach).then(|| Grip { normal, far, vel: r.speed(at - normal * far), spin })
         });
