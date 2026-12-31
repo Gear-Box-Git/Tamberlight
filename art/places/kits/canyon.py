@@ -662,8 +662,8 @@ def stall(m, kind, seed):
             for q in range(nx):
                 for h in range(nz):
                     b.merge(VG.made(k, cs[(q + h) % len(cs)]), (-0.28 + 0.56 * (q + 0.5) / nx, 0.036, -0.25 + 0.5 * (h + 0.5) / nz), ry(16 * (g.random() - 0.5)))
-        b.box(G, (0.17, 0.09, 0.004), (0, 0.075, 0.281), bevel=0, color=CREAM)
-        b.text(G, str(1 + (i * 3 + seed) % 9), 0.055, (0, 0.047, 0.2835), depth=0, color=INK)
+        b.box(G, (0.17, 0.09, 0.008), (0, 0.075, 0.281), bevel=0.002, color="#33393B")
+        b.text(G, str(1 + (i * 3 + seed) % 9), 0.055, (0, 0.047, 0.2853), depth=0, color=CREAM)
         m.merge(b, (x, 1.03, 0.4), t)
         m.box("timber_dark", (0.5, 0.1, 0.05), (x, 1.02, 0.18), bevel=0)
     # empties under the back of the stall, a hanging scale and a shaded lamp

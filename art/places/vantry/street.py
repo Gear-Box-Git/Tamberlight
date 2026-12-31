@@ -273,37 +273,6 @@ def overhead(p):
     p.own_mesh("street_lamps", lm, far=300, shadow=False)
 
 
-NOTICES = ["WANTED", "PILOT", "CARGO", "CREW", "PAID", "LOST CAT", "ROOMS", "REPAIRS", "TERN", "TODAY", "GUARD", "SALVAGE", "COOK", "ORE", "TRADE"]
-
-
-def notice(m, i, at, rot, c):
-    """Printed job sheet: a heading, a picture on some, a few lines, tear-off strips on others, two pins."""
-    g = np.random.default_rng(i + 40)
-    w, h = 0.24 + 0.05 * g.random(), 0.29 + 0.03 * g.random()
-    P = lambda x, y, z=0.0015: np.asarray(at, float) + rot @ np.array([x, y, z])
-    VG.card(m, w, h, at, rot, c)
-    ink = ["#2B2622", "#8E2F22", "#2A4A5A"][i % 3]
-    t = Mesh().text(VG.G, NOTICES[i % 15], 0.04, depth=0, font=SANS if i % 2 else SERIF)
-    lo, hi = t.bounds()
-    k = min(1.0, (w - 0.05) / (hi[0] - lo[0]))
-    m.text(VG.G, NOTICES[i % 15], 0.04 * k, P(0, h / 2 - 0.07), rot, 0, SANS if i % 2 else SERIF, color=ink)
-    if i % 4 == 1:
-        VG.card(m, w * 0.62, h * 0.3, P(0, 0.02), rot, "#8C8474")
-        q = Mesh()
-        VG.flat(q, VG.G, [(-0.05, -0.012), (0.03, -0.012), (0.056, 0.0), (0.03, 0.008), (0.012, 0.022), (-0.012, 0.008), (-0.05, 0.02)], 0.0003, color="#2B2622")
-        m.merge(q, P(0, 0.018, 0.002), rot)
-        VG.lines(m, w * 0.75, 0.07, 3, P(0, -0.09), rot, i)
-    else:
-        VG.lines(m, w * 0.78, h * 0.5, 6, P(0, -0.02), rot, i)
-    if i % 4 == 2:
-        for q in range(5):
-            VG.card(m, 0.002, 0.035, P(-w / 2 + w * (q + 0.5) / 5, -h / 2 + 0.018), rot, ink)
-    if i % 5 == 0:  # stamp
-        m.lathe(VG.G, [(0.034, 0), (0.028, 0)], P(w / 2 - 0.05, -h / 2 + 0.055), rot @ rx(90), 16, "#A8392B")
-    for s in (-1, 1):
-        m.sphere(VG.G, 0.008, P(s * (w / 2 - 0.02), h / 2 - 0.015, 0.004), 7, 4, color=["#A8392B", "#D9B23A", "#3E5F78"][(i + s) % 3])
-
-
 def stool(m, at):
     """Round wooden stool with a ring for the feet."""
     b = Mesh()
@@ -372,9 +341,9 @@ def props(p):
     b.box(VG.G, (1.76, 1.1, 0.02), (0, 1.55, 0.04), bevel=0, color="#8C6A45")
     for y in (0.99, 2.11):
         b.box("timber_dark", (1.86, 0.05, 0.04), (0, y, 0.045), bevel=0.006)
-    for i in range(15):
-        c = ["#E8E0CC", "#D9CDAE", "#D6DAD4", "#C9B98F"][g.integers(4)]
-        notice(b, i, (-0.7 + 0.35 * (i % 5), 1.91 - 0.345 * (i // 5), 0.053 + 0.001 * (i % 2)), rz(6 * (g.random() - 0.5)), c)
+    for i, k in enumerate(n for n in VG.paper.load("vantry")["sheets"] if n != "v_menu"):
+        g.integers(4)
+        b.printed("vantry", k, (-0.7 + 0.35 * (i % 5), 1.905 - 0.345 * (i // 5), 0.05), rz(6 * (g.random() - 0.5)), hold=("one", "two", "tape")[i % 3], curl=0.012, lean=1 - 2 * (i % 2), pins=i)
     b.box("red", (1.9, 0.26, 0.08), (0, 2.32, 0), bevel=0.01)
     b.text("paint_white", "WORK", 0.14, (0, 2.25, 0.04), depth=0.012, font=SERIF, color="#E9DFCB", track=0.1)
     b.box("rust", (2.1, 0.03, 0.4), (0, 2.5, 0.12), rx(12), bevel=0)
@@ -432,8 +401,7 @@ def drip(m, at):
         b.tube("steel_bright", [(0, 1.93, 0), (s * 0.08, 1.95, 0), (s * 0.13, 1.93, 0), (s * 0.15, 1.96, 0)], 0.006, 6)
     b.box(VG.G, (0.11, 0.2, 0.035), (0.13, 1.8, 0), bevel=0.016, color="#D6E4E6")
     b.box(VG.G, (0.105, 0.12, 0.037), (0.13, 1.76, 0), bevel=0.016, color="#B8D4DC")
-    b.text(VG.G, "SALINE", 0.018, (0.13, 1.83, 0.0195), depth=0, color="#2A5A7A")
-    VG.lines(b, 0.07, 0.05, 4, (0.13, 1.775, 0.0195), color="#2A5A7A")
+    VG.label(b, "saline", 0.13, (0.13, 1.795, 0.0195))
     b.tube(VG.G, smooth_path([(0.13, 1.7, 0), (0.13, 1.5, 0.01), (0.1, 1.2, 0.05), (0.14, 0.95, 0.1), (0.3, 0.74, 0.18)]), 0.004, 5, "#DDE8EA")
     b.collide((0.3, 1.9, 0.3), (0, 0.95, 0))
     m.merge(b, at)
@@ -476,9 +444,9 @@ def body_chart(m, at, rot):
     pts = [(0.03, 0.17), (0.085, 0.15), (0.115, 0.02), (0.135, -0.06), (0.115, -0.065), (0.09, 0.0), (0.07, 0.07), (0.062, -0.05), (0.07, -0.18), (0.055, -0.32), (0.02, -0.32), (0.022, -0.18), (0.0, -0.07)]
     VG.flat(b, VG.G, pts + [(-x, y) for x, y in pts[-2::-1]], 0.0006, (0, 0, z - 0.0004), color=c)
     VG.flat(b, VG.G, VG.disc(0.042, 16, 0, 0.222), 0.0006, (0, 0, z - 0.0004), color=c)
-    for x0, y0, s in ((0.02, 0.1, 1), (0.1, 0.04, 1), (0.045, -0.24, 1), (-0.01, 0.22, -1), (-0.05, -0.02, -1), (-0.05, -0.15, -1)):
+    for x0, y0, s, q in ((0.02, 0.1, 1, "HEART"), (0.1, 0.04, 1, "ELBOW"), (0.045, -0.24, 1, "SHIN"), (-0.01, 0.22, -1, "HEAD"), (-0.05, -0.02, -1, "BELLY"), (-0.05, -0.15, -1, "THIGH")):
         VG.card(b, 0.17 - s * x0, 0.003, (s * 0.5 * (0.17 + s * x0), y0, z + 0.0006), color="#A8392B")
-        VG.lines(b, 0.065, 0.03, 2, (s * 0.21, y0, z + 0.0006), seed=int(abs(y0) * 100))
+        b.text(VG.G, q, 0.018, (s * 0.21, y0 - 0.0065, z + 0.0006), depth=0, color="#2B2622")
     m.merge(b, at, rot)
 
 
@@ -552,8 +520,7 @@ def clinic(p):
     m.box("timber", (0.3, 0.02, 0.4), (cx - 0.8, Y + 1.04, cz - 0.1), ry(12), bevel=0)
     m.box("paint_white", (0.24, 0.006, 0.33), (cx - 0.8, Y + 1.054, cz - 0.1), ry(12), bevel=0)
     q = Mesh()  # the form on the clipboard, read from the visitor's side
-    q.text(VG.G, "SIGN HERE", 0.022, (0, 0.11, 0), depth=0, color="#2B2622")
-    VG.lines(q, 0.19, 0.18, 8, (0, -0.01, 0))
+    VG.label(q, "form_clinic", 0.29, (0, -0.01, 0))
     q.box("steel", (0.09, 0.025, 0.012), (0, 0.16, 0.002), bevel=0.003)
     m.merge(q, (cx - 0.8, Y + 1.0575, cz - 0.1), ry(192) @ rx(-90))
     m.rod(VG.G, (cx - 0.98, Y + 1.036, cz - 0.02), (cx - 0.95, Y + 1.036, cz - 0.16), 0.005, 6, True, "#2A4A5A")
@@ -594,8 +561,7 @@ def clinic(p):
             t.rod("steel_bright", (x - 0.12, y + 0.03, 0.465), (x + 0.12, y + 0.03, 0.465), 0.007, 6, True)
             for e in (-0.11, 0.11):
                 t.rod("steel_bright", (x + e, y + 0.03, 0.44), (x + e, y + 0.03, 0.465), 0.005, 5)
-            VG.card(t, 0.1, 0.035, (x - 0.36, y + 0.03, 0.4455))
-            VG.lines(t, 0.08, 0.022, 2, (x - 0.36, y + 0.03, 0.446), seed=i * 3 + k)
+            VG.label(t, f"drawer_{(i * 3 + k) % 8}", 0.035, (x - 0.36, y + 0.03, 0.4455))
     # worktop with a real basin at the west end
     W, D, y = 2.12, 0.46, 0.87
     bx0, bx1, bz0, bz1 = 1.35, 1.87, 0.09, 0.39

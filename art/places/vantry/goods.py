@@ -9,6 +9,7 @@ import math
 
 import numpy as np
 
+from ...print import sheet as paper
 from ..kit.mesh import I3, SANS, SERIF, Mesh, rx, ry, rz
 
 G = "skin_fruit"   # plain white, takes any colour
@@ -64,13 +65,32 @@ def card(m, w, h, at, rot=I3, color=CREAM, mat=G):
     return m.add(mat, p, np.tile(rot @ np.array([0, 0, 1.0]), (4, 1)), [(0, h), (w, h), (w, 0), (0, 0)], [(0, 1, 2), (0, 2, 3)], color)
 
 
-def lines(m, w, h, n, at, rot=I3, seed=0, color=INK):
-    """Rows of print that read as writing from a step away."""
-    g = np.random.default_rng(seed)
-    at = np.asarray(at, float)
-    for i in range(n):
-        k = (0.55 + 0.45 * g.random()) * w
-        card(m, k, h / n * 0.42, at + rot @ np.array([(k - w) / 2, h / 2 - h * (i + 0.5) / n, 0]), rot, color)
+def label(m, sheet, h, at, rot=I3, prints="goods"):
+    """A printed sheet stuck flat on something, `h` metres tall and facing +Z. The words are in art/print/pages."""
+    u0, v0, u1, v1 = paper.load(prints)["sheets"][sheet]["uv"]
+    a, b = paper.size(prints, sheet)
+    x, y = h * a / b / 2, h / 2
+    p = np.array([(-x, -y, 0), (x, -y, 0), (x, y, 0), (-x, y, 0)]) @ rot.T + np.asarray(at, float)
+    return m.add("print_" + prints, p, np.tile(rot @ np.array([0, 0, 1.0]), (4, 1)), [(u0, v1), (u1, v1), (u1, v0), (u0, v0)], [(0, 1, 2), (0, 2, 3)])
+
+
+def label_round(m, sheet, r, y0, h, seg=6):
+    """The same, bent round the front of a tin or bottle that stands at the origin."""
+    u0, v0, u1, v1 = paper.load("goods")["sheets"][sheet]["uv"]
+    a, b = paper.size("goods", sheet)
+    t = h * a / b / r * np.linspace(-0.5, 0.5, seg + 1)
+    n = np.column_stack([np.sin(t), 0 * t, np.cos(t)])
+    u = np.linspace(u0, u1, seg + 1)
+    k = np.arange(seg)
+    tri = np.vstack([np.column_stack([k, k + 1, k + seg + 2]), np.column_stack([k, k + seg + 2, k + seg + 1])])
+    return m.add("print_goods", np.vstack([n * r + [0, y0, 0], n * r + [0, y0 + h, 0]]), np.vstack([n, n]),
+                 np.vstack([np.column_stack([u, 0 * u + v1]), np.column_stack([u, 0 * u + v0])]), tri)
+
+
+def which(name, c):
+    """Number of the label that goes with this colour of the thing."""
+    cs = ITEMS[name][1]
+    return cs.index(c) if c in cs else 0
 
 
 def wrap(m, r, y0, y1, color=CREAM, arc=150.0, seg=8, at=(0, 0, 0)):
@@ -110,8 +130,7 @@ def rng_of(*k):
 def tin(m, c):
     m.lathe("steel", [(0, 0), (0.044, 0), (0.046, 0.004), (0.043, 0.008), (0.043, 0.104), (0.046, 0.108), (0.044, 0.112), (0.041, 0.108), (0, 0.108)], seg=12)
     m.lathe(G, [(0.0438, 0.012), (0.0438, 0.1)], seg=12, color=c)
-    wrap(m, 0.0446, 0.03, 0.082, CREAM, 110, 5)
-    wrap(m, 0.0452, 0.05, 0.062, c, 80, 4)
+    label_round(m, f"tin_{which('tin', c)}", 0.0446, 0.028, 0.056)
 
 
 @item(0.11, ["#B5532B", "#6B3A1E", "#C9A03A", "#5B6B2E", "#8E2F22", "#D9C08A"])
@@ -120,19 +139,14 @@ def jar(m, c):
     m.lathe(G, [(0, 0), (0.046, 0), (0.05, 0.008), (0.05, 0.1)], seg=12, color=c)
     m.lathe("glass_dark", [(0.05, 0.1), (0.05, 0.112), (0.036, 0.128)], seg=12, color=1.0)
     m.lathe(G, [(0.041, 0.124), (0.041, 0.146), (0.038, 0.149), (0, 0.149)], seg=12, color=BRASS)
-    wrap(m, 0.0508, 0.028, 0.082, CREAM, 120, 5)
-    for y in (0.066, 0.052, 0.042):
-        wrap(m, 0.0514, y, y + 0.005, INK, 70 if y > 0.06 else 50, 3)
+    label_round(m, f"jar_{which('jar', c)}", 0.0508, 0.028, 0.054)
 
 
 @item(0.095, ["#2E3B22", "#5A2A1C", "#1F2A30", "#7A4A1E"])
 def bottle(m, c):
     m.lathe(G, [(0, 0), (0.038, 0), (0.04, 0.006), (0.04, 0.15), (0.03, 0.18), (0.014, 0.205), (0.013, 0.245)], seg=11, color=c)
     m.lathe(G, [(0.016, 0.24), (0.016, 0.265), (0, 0.267)], seg=8, color="#A8392B")
-    wrap(m, 0.0408, 0.045, 0.125, CREAM, 150, 6)
-    wrap(m, 0.0414, 0.095, 0.11, "#A8392B", 100, 5)
-    for y in (0.082, 0.07, 0.058):
-        wrap(m, 0.0414, y, y + 0.004, INK, 80, 4)
+    label_round(m, f"bottle_{which('bottle', c)}", 0.0408, 0.045, 0.08)
 
 
 @item(0.14)
@@ -140,18 +154,14 @@ def packet(m, c):
     """Paper packet with a folded top and a printed face."""
     m.box(G, (0.115, 0.17, 0.06), (0, 0.085, 0), bevel=0.008, color=c)
     m.box(G, (0.112, 0.022, 0.03), (0, 0.18, 0), bevel=0.006, color=np.asarray(rgb(c)) * 0.8)
-    card(m, 0.09, 0.085, (0, 0.085, 0.0305))
-    m.prism(G, disc(0.024, 10), 0.0006, (0, 0.102, 0.031), rx(90), color=c, bottom=False)
-    lines(m, 0.07, 0.03, 3, (0, 0.062, 0.0312))
+    label(m, f"packet_{which('packet', c)}", 0.092, (0, 0.085, 0.0305))
 
 
 @item(0.19)
 def carton(m, c):
     """Printed cardboard box with a lid flap."""
     m.box(G, (0.17, 0.13, 0.12), (0, 0.065, 0), bevel=0.003, color="#B08D5F")
-    card(m, 0.17, 0.05, (0, 0.095, 0.0605), color=c)
-    card(m, 0.06, 0.012, (-0.035, 0.095, 0.061))
-    lines(m, 0.1, 0.03, 3, (-0.02, 0.045, 0.0606))
+    label(m, f"carton_{which('carton', c)}", 0.104, (0, 0.067, 0.0605))
     card(m, 0.17, 0.02, (0, 0.1305, 0), rx(-90), "#8F6F47")
 
 
@@ -479,8 +489,7 @@ def battery(m, c):
     for x, q in ((-0.06, "#A8392B"), (0.06, "#3C3F42")):
         m.cyl("steel_bright", 0.011, 0.025, (x, 0.155, 0), seg=9)
         m.cyl(G, 0.018, 0.008, (x, 0.155, 0), seg=10, color=q)
-    card(m, 0.15, 0.07, (0, 0.07, 0.066), color="#D9B23A")
-    flat(m, G, [(0.012, 0.028), (-0.018, -0.004), (-0.002, -0.004), (-0.012, -0.028), (0.018, 0.004), (0.002, 0.004)], 0.0006, (0, 0.07, 0.0662), color=INK)
+    label(m, "battery", 0.07, (0, 0.07, 0.066))
 
 
 # ---------------------------------------------------------------- weighing
@@ -631,9 +640,7 @@ def cross(m, s, at, rot=I3, color="#A8392B"):
 @item(0.16, ["#3E7F8C", "#A8392B", "#4F7566", "#C98A2E"])
 def med_box(m, c):
     m.box(G, (0.14, 0.085, 0.07), (0, 0.0425, 0), bevel=0.003, color="#F2F0EA")
-    card(m, 0.14, 0.022, (0, 0.018, 0.0355), color=c)
-    cross(m, 0.028, (-0.045, 0.057, 0.0356), color=c)
-    lines(m, 0.07, 0.028, 3, (0.022, 0.057, 0.0355))
+    label(m, f"med_{which('med_box', c)}", 0.0576, (0, 0.041, 0.0355))
 
 
 @item(0.12, ["#F0ECE2"])
@@ -649,17 +656,14 @@ def flask(m, c):
     """Brown stock bottle with a glass stopper."""
     m.lathe(G, [(0, 0), (0.046, 0), (0.05, 0.006), (0.05, 0.11), (0.02, 0.14), (0.018, 0.16), (0.024, 0.163)], seg=14, color="#5A3216")
     m.lathe(G, [(0.014, 0.163), (0.02, 0.172), (0.024, 0.185), (0, 0.19)], seg=10, color="#8A5426")
-    wrap(m, 0.0508, 0.03, 0.09, "#F2F0EA", 140, 6)
-    wrap(m, 0.0514, 0.068, 0.076, INK, 90, 4)
-    wrap(m, 0.0514, 0.046, 0.05, INK, 70, 3)
+    label_round(m, f"flask_{which('flask', c)}", 0.0508, 0.03, 0.06)
 
 
 @item(0.27, ["#4F7F9A", "#7F9A86"])
 def gloves(m, c):
     """Box of gloves with one pulled half out."""
     m.box(G, (0.24, 0.09, 0.12), (0, 0.045, 0), bevel=0.003, color="#F2F0EA")
-    card(m, 0.24, 0.03, (0, 0.02, 0.0605), color=c)
-    lines(m, 0.12, 0.03, 2, (-0.03, 0.062, 0.0605))
+    label(m, "gloves", 0.084, (0, 0.045, 0.0605))
     m.prism(G, [(0.06 * math.cos(t), 0.02 * math.sin(t)) for t in np.linspace(0, 6.28, 14)[:-1]], 0.001, (0, 0.09, 0), color=INK)
     for k in range(4):
         m.tube(G, [(-0.024 + 0.016 * k, 0.09, 0), (-0.03 + 0.02 * k, 0.12, 0.004), (-0.036 + 0.025 * k, 0.14 - 0.006 * k, 0.02)], 0.0075, 5, c)
@@ -759,11 +763,11 @@ def pile(m, name, at, rx_, rz_, rng, deep=2, scale=1.0, step=0.088, gap=0.95):
 
 
 def tag(m, at, price, yaw=0.0, tilt=-14.0):
-    """Price card on a wire."""
+    """Slate on a wire with the price in chalk."""
     b = Mesh()
     b.rod("steel", (0, -0.12, -0.004), (0, 0.01, -0.004), 0.002, 4)
-    b.box(G, (0.11, 0.075, 0.003), (0, 0.04, 0), bevel=0, color=CREAM)
-    b.text(G, price, 0.036, (0, 0.024, 0.0018), depth=0, font=SANS, color=INK)
+    b.box(G, (0.11, 0.075, 0.008), (0, 0.04, 0), bevel=0.002, color="#33393B")
+    b.text(G, price, 0.04, (0, 0.022, 0.0043), depth=0, font=SANS, color=CREAM)
     return m.merge(b, at, ry(yaw) @ rx(tilt))
 
 

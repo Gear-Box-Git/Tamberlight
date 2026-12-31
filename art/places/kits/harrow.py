@@ -783,7 +783,7 @@ def hp_bunk(m):
     VG.place(m, "boots", (0.1, 0, 0.3), 12)
     for sx in (-1, 1):
         m.box(VG.G, (0.1, 0.008, 0.15), (0.35 + 0.05 * sx, 0.53, 0.12), rz(6 * sx), bevel=0, color="#EFE6D0")
-        VG.lines(m, 0.08, 0.12, 7, (0.35 + 0.05 * sx, 0.5355, 0.12), rz(6 * sx) @ rx(-90), seed=sx + 2)
+        VG.label(m, "page_l" if sx < 0 else "page_r", 0.146, (0.35 + 0.05 * sx, 0.5352, 0.12), rz(6 * sx) @ rx(-90))
     m.collide((2.15, 1.9, 0.95), (0, 0.95, 0))
 
 
@@ -852,8 +852,7 @@ def hp_counter(m):
     VG.card(m, 0.056, 0.07, (-1.18, Y + 0.17, -0.055), rx(-20))
     m.box("steel", (0.24, 0.02, 0.16), (-0.8, Y + 0.01, 0.06), bevel=0.006)
     m.lathe("gold_foil", [(0, 0), (0.05, 0), (0.05, 0.008), (0.042, 0.03), (0.02, 0.045), (0.006, 0.05), (0.006, 0.062), (0, 0.063)], (0.55, Y, 0.1), seg=16)
-    VG.card(m, 0.2, 0.28, (0.1, Y + 0.003, 0.0), ry(-12) @ rx(-90))
-    VG.lines(m, 0.16, 0.22, 9, (0.1, Y + 0.0045, 0.0), ry(-12) @ rx(-90), seed=5)
+    VG.label(m, "form_stores", 0.28, (0.1, Y + 0.003, 0.0), ry(-12) @ rx(-90))
     m.rod(VG.G, (0.23, Y + 0.006, -0.08), (0.27, Y + 0.006, 0.06), 0.005, 6, True, "#2A4A5A")
     m.collide((3.7, 2.95, 0.8), (0, 1.475, 0)).collide((3.7, 2.6, 0.5), (0, 1.3, -1.75))
 
@@ -910,7 +909,7 @@ def hp_desk(m):
         m.rod("steel_bright", Q(x, 0.06, 0), tip, 0.009)
         m.sphere("red" if i % 2 else "black", 0.026, tip, seg=10, rings=6)
         VG.card(m, 0.07, 0.025, Q(x, 0.22, 0.002), D)
-        VG.lines(m, 0.055, 0.015, 2, Q(x, 0.22, 0.003), D, seed=i)
+        m.text(VG.G, ("AIR", "FEED", "HEAT", "SLAG", "TAP")[i], 0.018, Q(x, 0.2265, 0.003), D, 0, color=VG.INK)
     for i in range(8):   # push buttons
         x, z = 0.3 + 0.1 * (i % 4), 0.02 + 0.12 * (i // 4)
         m.cyl("steel_dark", 0.03, 0.01, Q(x, z), rx(18), 12)
@@ -955,14 +954,7 @@ def hp_stove(m):
 def hp_extinguisher(m):
     m.lathe("red", [(0, 0), (0.085, 0), (0.09, 0.03), (0.09, 0.44), (0.05, 0.52), (0.025, 0.55), (0, 0.55)], seg=20)
     m.lathe("steel_dark", [(0.0905, 0.06), (0.094, 0.06), (0.094, 0.085), (0.0905, 0.085)], seg=20)
-    VG.wrap(m, 0.0912, 0.16, 0.38, arc=130)
-    t = Mesh().text(VG.G, "FIRE", 0.05, (0, 0.31, 0), depth=0, color="#A8392B")
-    VG.lines(t, 0.09, 0.09, 5, (0, 0.23, 0))
-    for ps in t.parts.values():   # bent round the bottle
-        for i, (P, N, U, C, I) in enumerate(ps):
-            a = P[:, 0] / 0.092
-            ps[i] = (np.column_stack([0.0922 * np.sin(a), P[:, 1], 0.0922 * np.cos(a)]), np.column_stack([np.sin(a), 0 * a, np.cos(a)]), U, C, I)
-    m.merge(t)
+    VG.label_round(m, "fire", 0.0912, 0.16, 0.22, 10)
     m.cyl("gold_foil", 0.022, 0.05, (0, 0.545, 0), seg=10)
     m.cyl(VG.G, 0.018, 0.012, (0, 0.572, 0.024), rx(90), 10, color="#EFE6D0")
     m.beam("black", (0, 0.6, -0.02), (0, 0.615, 0.12), 0.022, 0.016)
@@ -1118,10 +1110,7 @@ def hx_rack(m):
                     m.box("steel", (0.09, 0.13, 0.03), (x + e, t + h - 0.12, z), bevel=0.006)
                 m.box("black", (1.11, 0.012, 0.006), (x, t + h - 0.12, z * 0.985), bevel=0)
                 p = np.array([x + 0.2, t + h * 0.55, z * 1.012])
-                VG.card(m, 0.3, 0.2, p, f)
-                VG.lines(m, 0.15, 0.14, 4, p + f @ np.array([-0.05, 0, 0.001]), f, seed=i)
-                for k in range(7):   # bar code
-                    m.box(VG.G, (0.005 + 0.004 * (k % 3 == 0), 0.1, 0.0006), p + f @ np.array([0.055 + 0.012 * k, 0, 0.001]), f, bevel=0, color=VG.INK)
+                VG.label(m, f"crate_{(i + 3 * int(y)) % 6}", 0.2, p, f)
     m.collide((8.1, 6, 1.5), (0, 3, 0))
 
 
