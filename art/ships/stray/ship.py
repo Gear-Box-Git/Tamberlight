@@ -207,11 +207,11 @@ def outside(ship, hull, sh):
         leaf.join(P.handle(.25, RED).turned("y", 90).at(1.505-h[0], .28, -.05-h[2]))
     ship.moves(leaf, "door_entry", turn=-100, axis="y", end=.6)
     x0 = HULL.half_width(5.2, FLOOR)-.02
-    W.airstair(ship, "step_entry", (x0, y(5.2), FLOOR), GROUND, .74, 1.5, "door_entry")
+    W.airstair(ship, "step_entry", (x0, y(5.2), FLOOR), GROUND, .8, 1.75, "door_entry", rail=.5, wire=STEEL)
     ship.door("door_entry", (x0, y(5.2), FLOOR), (.88, 2.02), ("cabin", "outside"), airtight=True, seconds=3)
     ship.solid((1.46, y(5.2), 0), (.12, .9, 2.0), door="door_entry")
     ship.solid((1.36, y(5.2), FLOOR-.06), (.3, .9, .12), kind="floor")
-    ship.entry("entry", (x0+2.4, y(5.2), GROUND), "door_entry")
+    ship.entry("entry", (x0+2.6, y(5.2), GROUND), "door_entry")
     ship.shape("hull", [HULL.point(s, q) for s in (1.2, 2, 7.5, 8.6, 9.3) for q in (0, .12, .25, .38, .5, .62, .75, .88)])
     ship.shape("buffer", [(x, y(s), z) for x in (-1.5, 1.5) for s in (9.7, 10) for z in (-1.43, -.11)])
     for sg, n in ((1, "right"), (-1, "left")):
