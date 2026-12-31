@@ -208,7 +208,7 @@ fn a_rover_bay_can_be_walked_into_up_its_ramp() {
 fn rooms_nobody_could_get_into_are_found() {
     let shut = |all: &[ModuleLook]| base::shut_in(all, |_, _| 3.0);
     let tent = part(1, "tent", 7, 7, 0, 1);
-    assert!(shut(&[tent.clone()]).is_empty());
+    assert!(shut(std::slice::from_ref(&tent)).is_empty());
     // Its door faces -z. Something right in front of it, or where the stairs come down, blocks it.
     for (z, blocked) in [(6, true), (5, true), (4, false), (3, false)] {
         assert_eq!(!shut(&[tent.clone(), part(2, "generator", 7, z, 0, 0)]).is_empty(), blocked, "{z}");
@@ -219,7 +219,7 @@ fn rooms_nobody_could_get_into_are_found() {
     assert_eq!(shut(&[tent, part(2, "generator", 7, 6, 0, 1), hall, part(4, "generator", 8, 6, 0, 1)]), [1, 3]);
     // A rover bay's ramp is long.
     let bay = part(1, "rover_bay", 7, 9, 0, 1);
-    assert!(shut(&[bay.clone()]).is_empty());
+    assert!(shut(std::slice::from_ref(&bay)).is_empty());
     assert_eq!(shut(&[bay, part(2, "shield", 7, 7, 0, 1)]), [1]);
     // Ground that comes up above the floor outside the door.
     assert_eq!(base::shut_in(&[part(1, "tent", 7, 7, 0, 1)], |_, z| if z < -5.5 { -1.0 } else { 0.5 }), [1]);
@@ -265,7 +265,7 @@ fn shut_rooms_keep_people_in_and_out() {
         let (place, pose) = (&doors.1[0].built.place, doors.1[0].built.pose);
         let room = place.volumes.iter().find(|v| v.kind == "room").unwrap();
         for k in 0..16 {
-            let way = DQuat::from_rotation_y(f64::from(k) * 0.3927) * DVec3::Z;
+            let way = DQuat::from_rotation_y(f64::from(k) * std::f64::consts::FRAC_PI_8) * DVec3::Z;
             let far = f64::from(w.max(d)) * 5.0;
             for out in [true, false] {
                 let (from, to) = (room.at.with_y(0.1), room.at + way * far);
