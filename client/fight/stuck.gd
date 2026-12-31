@@ -27,18 +27,20 @@ func _foam(size: Vector3) -> void:
 	look.albedo_color = FOAM
 	look.roughness = 0.95
 	var bumps := FastNoiseLite.new()
-	bumps.frequency = 0.04
+	bumps.frequency = 0.03
+	bumps.fractal_octaves = 4
 	var normal := NoiseTexture2D.new()
 	normal.noise = bumps
 	normal.as_normal_map = true
 	normal.seamless = true
 	look.normal_enabled = true
+	look.normal_scale = 1.6
 	look.normal_texture = normal
 	look.uv1_triplanar = true
 	look.uv1_scale = Vector3.ONE * 2.0
 	blob.material = look
-	var step := 0.3
-	var count := Vector3i((size / step).ceil()).clamp(Vector3i.ONE * 2, Vector3i(12, 14, 12))
+	var step := 0.24
+	var count := Vector3i((size / step).ceil()).clamp(Vector3i.ONE * 2, Vector3i(9, 12, 6))
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.mesh = blob
@@ -50,8 +52,8 @@ func _foam(size: Vector3) -> void:
 		for y in count.y:
 			for z in count.z:
 				var part := (Vector3(x, y, z) + Vector3.ONE * 0.5) / Vector3(count) - Vector3(0.5, 0.0, 0.5)
-				var wide := random.randf_range(0.42, 0.62)
-				var at := part * size + Vector3(random.randf_range(-0.06, 0.06), random.randf_range(-0.06, 0.06), random.randf_range(-0.06, 0.06))
+				var wide := random.randf_range(0.26, 0.46)
+				var at := part * size + Vector3(random.randf_range(-0.1, 0.1), random.randf_range(-0.1, 0.1), random.randf_range(-0.1, 0.1))
 				many.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(wide, wide * random.randf_range(0.8, 1.0), wide)), at))
 				i += 1
 	var shown := MultiMeshInstance3D.new()

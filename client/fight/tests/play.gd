@@ -74,7 +74,7 @@ func _run() -> void:
 		await picture("front")
 	if part in ["", "gear"]:
 		await _gear()
-	if part == "foam":
+	if part in ["foam", "buy"]:
 		await _foam()
 	if part == "robbers":
 		await _robbers()
@@ -162,15 +162,23 @@ func _gear() -> void:
 	boot.get("ui").close_all()
 
 
-## Foam on the floor and a light on the wall.
+func has_foam() -> bool:
+	return fight.get("kit")["thrown"].any(func(t: Array) -> bool: return t[0] == "harrow_foam" and t[1] > 0)
+
+
+## Foam on the floor and a light on the wall. `--part=buy` only buys them, for a run without
+## drawing before one with it on the same save, because walking there is slow when drawn.
 func _foam() -> void:
-	await go_to("term_guns")
-	await tap(KEY_F)
-	await until(func() -> bool: return boot.get("ui").screen_name == "shelf", 3.0)
-	for id: String in ["harrow_foam", "dray_sticky_light"]:
-		press_row("buy:%s" % id)
-		await wait(0.6)
-	boot.get("ui").close_all()
+	if not has_foam():
+		await go_to("term_guns")
+		await tap(KEY_F)
+		await until(func() -> bool: return boot.get("ui").screen_name == "shelf", 3.0)
+		for id: String in ["harrow_foam", "dray_sticky_light"]:
+			press_row("buy:%s" % id)
+			await wait(0.6)
+		boot.get("ui").close_all()
+	if part == "buy":
+		return
 	var me: int = game.call("local_state")["id"]
 	var t: Transform3D = game.call("transform_of", me)
 	var ahead: Vector3 = -root.get_viewport().get_camera_3d().global_basis.z.slide(t.basis.y).normalized()
@@ -184,7 +192,7 @@ func _foam() -> void:
 	var eye := Camera3D.new()
 	root.add_child(eye)
 	for n: Node3D in there.call():
-		eye.look_at_from_position(t.origin + t.basis.y * 1.7 + ahead * 0.3, n.global_position + t.basis.y * 0.3, t.basis.y)
+		eye.look_at_from_position(n.global_position + t.basis.y * (1.5 if n.get_child(0) is MultiMeshInstance3D else -0.4) + (t.origin - n.global_position).slide(t.basis.y).normalized().rotated(t.basis.y, 0.9) * 1.9, n.global_position + t.basis.y * 0.3, t.basis.y)
 		eye.make_current()
 		await picture("stuck_%d" % n.get_child_count())
 
