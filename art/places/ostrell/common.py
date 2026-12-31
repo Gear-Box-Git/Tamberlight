@@ -74,7 +74,7 @@ def lift(p, z, CY, name, seconds, low, high):
     sl(m, "mid", r, r + 0.3, -0.6, top, z - r - 0.2, z + r + 0.3, bevel=0, solid=True)
     sl(m, "mid", -r, r, -0.6, top, z + r, z + r + 0.3, bevel=0, solid=True)
     sl(m, "mid", -r, r, H, CY - 0.3, z - r - 0.3, z - r, bevel=0, solid=True)
-    sl(m, "belly", -r, r, -0.9, -0.6, z - r, z + r, bevel=0, solid=True)
+    sl(m, "deck", -r, r, -0.6, -0.23, z - r, z + r, bevel=0, solid=True)  # close under the platform, so that whoever is in the pit can step out
     sl(m, "belly", -r - 0.3, r + 0.3, top, top + 0.3, z - r - 0.35, z + r + 0.3, bevel=0, solid=True)
     for k in range(int((CY + 0.1) // 4)):
         y = 2.9 + 4 * k

@@ -472,8 +472,8 @@ def carton_stack(m, seed=0, sheets=("med_0", "med_3", "med_1")):
 def fuse(m, r=0.03, h=0.24, lit=False):
     """Ship's cartridge fuse standing up: brass caps with a knife blade, a glass body and the wire inside it."""
     for y in (0.0, h - 0.055):
-        m.lathe("gold_foil", [(0, y), (r, y), (r, y + 0.055), (0, y + 0.055)], seg=14, crease=40)
-    m.cyl("pane_amber" if lit else "ceramic_bone", r * 0.86, h - 0.11, (0, 0.055, 0), seg=14, caps=False)
+        m.lathe("gold_foil", [(0, y), (r, y), (r, y + 0.055), (0, y + 0.055)], seg=8, crease=40)
+    m.cyl("pane_amber" if lit else "ceramic_bone", r * 0.86, h - 0.11, (0, 0.055, 0), seg=8, caps=False)
     m.box("gold_foil", (0.005, 0.03, r * 1.1), (0, h + 0.014, 0), bevel=0)
 
 

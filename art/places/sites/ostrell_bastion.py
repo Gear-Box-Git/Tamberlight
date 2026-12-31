@@ -372,6 +372,7 @@ def command(p):
     a, b, hw = SLIT
     sl(m, "mid", -12, 12, y, a, z0 - 0.3, z0, bevel=0.02, solid=True)
     sl(m, "mid", -12, 12, b, y + H, z0 - 0.3, z0, bevel=0.02, solid=True)
+    sl(m, "belly", -12, 12, y - 0.3, y + 0.12, z0 - 0.1, z0 + 0.014, bevel=0.004)  # skirting, down past the edge of the floor
     for s in (-1, 1):
         sl(m, "mid", *sorted((s * hw, s * 12)), a, b, z0 - 0.3, z0, bevel=0.02, solid=True)
         sl(m, "belly", *sorted((s * hw, s * (hw + 0.3))), a, b, z0 - 2.2, z0 - 0.3, bevel=0)

@@ -50,11 +50,11 @@ def build():
     door(p, "door_d", (14.1, 0, -2), 90)
     outer_door(p, m, "door_front", "n", -18, 0)
     # one hull for each room, plates gone here and there
-    shell(m, g, -20, -12, 0, 8, holes=[("n", -18, *DOOR_HOLE), ("e", 6, 1.0, 0, 3.4)], y1=5.0, base=2.0, **WORN)
+    shell(m, g, -20, -12, 0, 8, holes=[("n", -18, *DOOR_HOLE), ("e", 6, 2.15, 0, 3.4)], y1=5.0, base=2.0, **WORN)
     shell(m, g, -11.4, -3.4, 4, 8, sides="ns", y1=4.0, base=1.0, **WORN)
-    shell(m, g, -2.8, 5.2, -4, 12.6, holes=[("w", 6, 1.0, 0, 3.4), ("e", -2, 1.0, 0, 3.4)], y1=5.4, base=2.0, **WORN)
+    shell(m, g, -2.8, 5.2, -4, 12.6, holes=[("w", 6, 2.15, 0, 3.4), ("e", -2, 2.15, 0, 3.4)], y1=5.4, base=2.0, **WORN)
     shell(m, g, 5.8, 13.8, -4, 0, sides="ns", y1=4.0, base=1.0, **WORN)
-    shell(m, g, 14.4, 22.4, -8, 0, sides="wse", holes=[("w", -2, 1.0, 0, 3.4), ("e", -6.6, 1.6, 0, 3.2)], y1=5.0, base=2.0, **{**WORN, "miss": 0.24})
+    shell(m, g, 14.4, 22.4, -8, 0, sides="wse", holes=[("w", -2, 2.15, 0, 3.4), ("e", -6.6, 1.6, 0, 3.2)], y1=5.0, base=2.0, **{**WORN, "miss": 0.24})
     armour(m, [(23.6, H, -8.5), (13.2, H, -8.5), (13.9, 5.0, -8.5), (22.9, 5.0, -8.5)], g, 0.9, (1, 3), (0.04, 0.2), miss=0.2, solid=0.5)
     for x, s in ((14.5, -1), (22.3, 1)):  # raw ends of the side walls
         plate(m, "belly", [(x, 0), (x + s * 1.9, 0), (x + s * 0.75, H + 0.2), (x - s * 0.8, H + 0.2)][::s], 0.4, (0, 0, -8.45))

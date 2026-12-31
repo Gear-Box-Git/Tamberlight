@@ -278,16 +278,16 @@ def ob_wall_service(m):
     for y, r, c, e in ((0.3, 0.05, "steel_satin", 1.86), (0.45, 0.035, "orange", 1.78), (0.56, 0.024, "steel_dark", 1.7)):  # pipes that come out of the wall and go back in
         z = 0.2
         q = [(e, 0.0), (e, z - 0.07), (e - 0.02, z - 0.02), (e - 0.07, z)]
-        m.tube(c, [(-x, y, d) for x, d in q] + [(x, y, d) for x, d in q[::-1]], r, 10 if r > 0.04 else 8)
+        m.tube(c, [(-x, y, d) for x, d in q] + [(x, y, d) for x, d in q[::-1]], r, 9 if r > 0.04 else 7)
         for sx in (-1, 1):
-            m.cyl("steel_dark", r + 0.028, 0.012, (sx * e, y, 0), rx(90), seg=12)
-            m.lathe("steel_satin", [(r, -0.03), (r + 0.009, -0.028), (r + 0.009, 0.028), (r, 0.03)], (sx * 1.35, y, z), rz(90), seg=10)
+            m.cyl("steel_dark", r + 0.028, 0.012, (sx * e, y, 0), rx(90), seg=10)
+            m.lathe("steel_satin", [(r, -0.03), (r + 0.009, -0.028), (r + 0.009, 0.028), (r, 0.03)], (sx * 1.35, y, z), rz(90), seg=9)
     for x in (-0.55, 0.62):  # brackets
         bx(m, "steel_dark", (0.05, 0.42, 0.014), (x, 0.42, 0.007), bevel=0.003)
         bx(m, "steel_dark", (0.03, 0.03, 0.13), (x, 0.375, 0.075), bevel=0)
         bx(m, "steel_dark", (0.03, 0.4, 0.014), (x, 0.43, 0.145), bevel=0.002)
     O.handwheel(m, (0.3, 0.3, 0.245), 0, 0.085, stem=0.09)
-    m.cyl("steel_satin", 0.062, 0.1, (0.25, 0.3, 0.2), rz(-90), seg=18, bevel=0.008)
+    m.cyl("steel_satin", 0.062, 0.1, (0.25, 0.3, 0.2), rz(-90), seg=12, bevel=0.008)
     bx(m, "belly", (1.0, 0.56, 0.14), (0, 0.98, 0.07), bevel=0.012)  # fuse box
     for x0, x1, y0, y1 in ((-0.5, 0.5, 1.2, 1.26), (-0.5, 0.5, 0.7, 0.76), (-0.5, -0.45, 0.76, 1.2), (0.45, 0.5, 0.76, 1.2)):
         sl(m, "belly", x0, x1, y0, y1, 0.14, 0.2, bevel=0.005)
@@ -1877,3 +1877,22 @@ def ob_p_hand_pump(m):
     m.cyl("steel_satin", 0.02, 0.07, (-0.07, 0.38, 0), rz(90), seg=16)
     m.tube("rubber", smooth_path([(-0.13, 0.38, 0), (-0.2, 0.34, 0.02), (-0.24, 0.1, 0.05), (-0.36, -0.42, 0.08), (-0.46, -0.3, 0.1), (-0.36, 0.0, 0.1), (-0.3, 0.05, 0.05)], 7), 0.014, 10)
     m.rod("steel_satin", (-0.3, 0.05, 0.05), (-0.2, 0.02, 0.0), 0.012, seg=12, caps=True)
+
+
+# ---------------------------------------------------------------- fewer surfaces
+SAME = {"white_panel": ("wall_panel", "wall_panel_dark", "steel_dark", "black", "yellow", "orange", "red", "teal", "white"),
+        "paper": ("rubber", "paint_white"), "plastic": ("enamel", "ceramic_bone"), "steel_satin": ("steel", "steel_clean")}
+
+
+def gather(m):
+    """Every material on a piece is a draw. Paints that differ only in colour go on one of them, and the colour on its corners."""
+    for new, olds in SAME.items():
+        to = _rgb(MATERIALS[new]["color"])
+        for old in olds:
+            k = _rgb(MATERIALS[old]["color"]) / to
+            for p, n, uv, c, i in m.parts.pop(old, ()):
+                m.parts.setdefault(new, []).append((p, n, uv, np.minimum(c * k, 1.0), i))
+
+
+for _m in KIT.pieces.values():
+    gather(_m)
