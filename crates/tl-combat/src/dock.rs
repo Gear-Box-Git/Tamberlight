@@ -1,0 +1,109 @@
+//! Repair at a port, and the tow home. Prices are worked out here; the server takes the money.
+
+use crate::{Combat, Docked, Happened, Hull};
+use serde::{Deserialize, Serialize};
+use tl_core::{msg::Refusal, EntityId, TICK_DT};
+use tl_systems::{dock::{self, Quote}, guns::{Catalogue, GunState}, Status, Systems};
+
+const TOW: i64 = 400;
+/// Credits for each hit point's worth of rounds, missiles and decoys put back.
+const SHELL: f64 = 0.02;
+const WARHEAD: f64 = 0.6;
+const DECOY: f64 = 6.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Bill {
+    Repair { ship: EntityId, price: i64 },
+    Tow { ship: EntityId, price: i64 },
+}
+
+/// Damage and empty racks together.
+fn quote(h: &Hull) -> Quote {
+    let mut q = dock::quote(&h.sys, &h.spec);
+    let mut price = 0.0;
+    for (g, p) in h.sys.guns.iter().zip(&h.spec.hardpoints) {
+        if let Some(s) = tl_systems::guns::stats(p) {
+            price += f64::from(s.rounds.saturating_sub(g.rounds)) * s.damage * SHELL;
+        }
+    }
+    let warhead = |name: &str| Catalogue::builtin().missile(name).map_or(0.0, |m| m.damage) * WARHEAD;
+    for (n, r) in h.sys.racks.iter().zip(&h.spec.racks) {
+        price += f64::from(r.count.saturating_sub(*n)) * warhead(&r.missile);
+    }
+    for (t, s) in h.sys.tubes.iter().zip(&h.spec.tubes) {
+        price += f64::from(s.spares.saturating_sub(t.spares) + u16::from(!t.loaded)) * warhead(&s.torpedo);
+    }
+    price += h.sys.decoys.iter().map(|d| f64::from(h.spec.decoys.saturating_sub(*d))).sum::<f64>() * DECOY;
+    let price = price.ceil() as i64;
+    if price > 0 {
+        q.seconds = q.seconds.max(5);
+    }
+    q.price += price;
+    q
+}
+
+pub fn docked(h: &Hull) -> Docked {
+    Docked { quote: quote(h), left: h.mending.map(|s| s as f32) }
+}
+
+pub fn bill(ship: EntityId, h: &Hull) -> Result<Bill, Refusal> {
+    if !h.docked {
+        return Err(Refusal::TooFar);
+    }
+    if h.mending.is_some() {
+        return Err(Refusal::Busy);
+    }
+    match quote(h).price {
+        0 => Err(Refusal::Gone),
+        price => Ok(Bill::Repair { ship, price }),
+    }
+}
+
+/// Only for a ship that is dead in space and out of the fight.
+pub fn tow(ship: EntityId, h: &Hull) -> Result<Bill, Refusal> {
+    if h.status() == Status::Working || h.docked {
+        return Err(Refusal::NotAllowed);
+    }
+    if h.quiet < 10.0 {
+        return Err(Refusal::Busy);
+    }
+    Ok(Bill::Tow { ship, price: TOW })
+}
+
+impl Combat {
+    /// The server has taken the money.
+    pub fn paid(&mut self, bill: Bill) {
+        if let Bill::Repair { ship, .. } = bill {
+            if let Some(h) = self.ships.get_mut(&ship) {
+                h.mending = Some(quote(h).seconds as f64);
+            }
+        }
+    }
+}
+
+pub fn work(id: EntityId, h: &mut Hull, happened: &mut Vec<Happened>) {
+    let Some(left) = h.mending else { return };
+    // Leaving early keeps what was paid for: the crew packs up and finishes in a hurry.
+    if left > 0.0 && h.docked {
+        h.mending = Some(left - TICK_DT);
+        return;
+    }
+    renew(h);
+    happened.push(Happened::Mended { ship: id });
+}
+
+/// Whole, stocked and full of rounds. The crew and their settings stay.
+pub fn renew(h: &mut Hull) {
+    let fresh = Systems::new(&h.spec, 0);
+    if !dock::repair(&mut h.sys, &h.spec) {
+        // Blown up: a new hull, with the people the insurer fished out.
+        let people = std::mem::take(&mut h.sys.people);
+        h.sys = fresh.clone();
+        h.sys.people = people;
+    }
+    h.sys.guns = h.spec.hardpoints.iter().map(GunState::new).collect();
+    (h.sys.racks, h.sys.tubes, h.sys.decoys) = (fresh.racks, fresh.tubes, fresh.decoys);
+    h.mending = None;
+    h.target = None;
+    h.hurt_by.clear();
+}

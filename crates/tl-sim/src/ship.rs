@@ -48,7 +48,7 @@ pub(crate) fn land_under(world: &World, pose: &Pose, tick: Tick) -> Option<Groun
 /// What a ship does with nobody at the controls: levers stay where they were, sticks centre
 /// and the main engines stop.
 pub fn coasting(last: &PilotInput) -> PilotInput {
-    PilotInput { translate: DVec3::ZERO, rotate: DVec3::ZERO, throttle: 0.0, ..*last }
+    PilotInput { translate: DVec3::ZERO, rotate: DVec3::ZERO, throttle: 0.0, aim: DVec3::ZERO, trigger: 0, ..*last }
 }
 
 /// Close enough that the client's guess can stand.

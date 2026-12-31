@@ -1,0 +1,109 @@
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use tl_core::EntityId;
+use tl_systems::{dock::Quote, guns::FireEvent, missiles::Decoy, Damage, Event, Order, Status, Systems};
+
+/// What somebody aboard may ask for. The server checks every one against their seat and room.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Ask {
+    /// Power, shields, doors, venting, hand repairs. Seats go by the ordinary requests.
+    Order(Order),
+    /// Do the most pressing job in the room they are standing in.
+    FixHere,
+    /// Marks a ship for the sights and the missile seekers. The pilot's and gunners' to choose.
+    Target(Option<EntityId>),
+    /// Needs a full lock.
+    Missile,
+    Decoy(Decoy),
+    /// Pay for full repair and restocking at a port.
+    Repair,
+    /// Pay to be brought home when she cannot get there herself.
+    Tow,
+}
+
+/// What people are told. Never says anything about a ship they have not been shown.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Tell {
+    Contact(Contact),
+    /// One burst. Everybody draws the same rounds from it.
+    Fired(FireEvent),
+    /// `at` in the struck ship's axes.
+    Hit { ship: EntityId, at: [f32; 3], kind: Damage, on: Struck, damage: f32 },
+    Happened { ship: EntityId, what: Event },
+    Decoy { ship: EntityId, kind: Decoy },
+    /// Where each gun points, ship axes.
+    Aims { ship: EntityId, aims: Vec<[f32; 3]> },
+    /// A missile burst where it was, or ran out.
+    MissileGone { id: EntityId, burst: bool },
+    /// To the crew only, five times a second.
+    Report(Box<Report>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Struck {
+    Shield,
+    Armour,
+    Hull,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Side {
+    Player,
+    Raider,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Contact {
+    pub ship: EntityId,
+    pub name: String,
+    pub model: String,
+    pub side: Side,
+    pub status: Status,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Report {
+    pub ship: EntityId,
+    pub systems: Systems,
+    pub target: Option<EntityId>,
+    /// 0 to 1, where 1 is locked.
+    pub lock: f32,
+    pub incoming: Vec<Incoming>,
+    /// Too near a port to fire.
+    pub held: bool,
+    /// At a port, where she can be mended.
+    pub docked: Option<Docked>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Incoming {
+    pub id: EntityId,
+    pub model: String,
+    /// Metres.
+    pub far: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Docked {
+    /// To put everything right and fill every rack.
+    pub quote: Quote,
+    /// Seconds of work left, once paid for.
+    pub left: Option<f32>,
+}
+
+/// Who should hear something.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum To {
+    /// Everybody inside this ship.
+    Crew(EntityId),
+    /// Everybody who has been shown this ship.
+    Seers(EntityId),
+}
+
+pub fn encode<T: Serialize>(value: &T) -> Vec<u8> {
+    postcard::to_stdvec(value).expect("plain data always encodes")
+}
+
+/// Refuses leftovers, so every message has one valid form. Never panics, whatever the bytes.
+pub fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Option<T> {
+    postcard::take_from_bytes(bytes).ok().filter(|(_, rest)| rest.is_empty()).map(|(v, _)| v)
+}
