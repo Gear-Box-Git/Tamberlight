@@ -128,7 +128,7 @@ func _studio() -> void:
 	sun.light_energy = 2.2
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 60.0 if arg.subject.begins_with("ship") or arg.subject.begins_with("place") else 12.0
+	sun.directional_shadow_max_distance = 60.0 if arg.subject.begins_with("ship") or arg.subject.begins_with("place") or arg.subject.begins_with("base") or arg.subject.begins_with("module") else 12.0
 	root.add_child(sun)
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-15, 50, 0)
@@ -736,7 +736,7 @@ func _plan_model(kind: String, what: String) -> void:
 	await process_frame
 	var box := _box_of(n, false)
 	if still:
-		_turn_round(name, n, box, kind == "armour")
+		_turn_round(name, n, box, kind == "armour", kind == "animal")
 	if "motion" in sets:
 		_motion_views(kind, name, n, box)
 	if "damaged" in sets and kind == "module":
@@ -823,6 +823,7 @@ func _plan_person(what: String, sets: Array, still: bool) -> void:
 		return
 	_person_at(rig, "stand")
 	var name := body + "_" + wear
+	_held = "dray_no20"
 	if what.get_slice_count(":") > 2:
 		_held = what.get_slice(":", 2)
 		name += "_" + _held
@@ -830,7 +831,7 @@ func _plan_person(what: String, sets: Array, still: bool) -> void:
 	var mid := Vector3(0, tall / 2, 0)
 	if still:
 		for v: Array in [["front", 0.0, 0.1], ["side", 90.0, 0.1], ["back", 180.0, 0.1], ["above", 35.0, 1.0]]:
-			_view("%s_%s" % [name, v[0]], mid + Vector3(0, v[2], -1.9).rotated(Vector3.UP, deg_to_rad(v[1])), mid, {"act": _person_at.bind(rig, "stand"), "fov": 62.0})
+			_view("%s_%s" % [name, v[0]], mid + Vector3(0, v[2], -1.9).rotated(Vector3.UP, deg_to_rad(v[1])), mid, {"show": rig, "act": _person_at.bind(rig, "stand"), "fov": 62.0})
 		for spot: Array in [["face", "head", [0.0, 50.0, 90.0, 180.0], 0.45, Vector3(0, 0.09, -0.04)], ["hand", "hand_r", [20.0, 90.0, 200.0], 0.33, Vector3(0, -0.08, 0)], ["feet", "foot_l", [30.0, 200.0], 0.7, Vector3.ZERO]]:
 			for a: float in spot[2]:
 				_close("%s_%s_%03d" % [name, spot[0], a], rig, "stand", spot[1], a, spot[3], spot[4])
@@ -843,6 +844,8 @@ func _plan_person(what: String, sets: Array, still: bool) -> void:
 				_close("%s_motion_%s_%03d" % [name, act, a], rig, act, "pelvis", a, 2.0, Vector3.ZERO)
 		for joint: Array in [["elbow", "gun_aim", "lowerarm_r"], ["grip", "gun_aim", "hand_l"], ["knee", "run_a", "calf_r"], ["hip", "sit", "pelvis"], ["shoulder", "gun_aim", "upperarm_l"]]:
 			_close("%s_motion_%s_close" % [name, joint[0]], rig, joint[1], joint[2], 50.0, 0.6, Vector3.ZERO)
+		for a: float in [0.0, 50.0, 90.0, 180.0, 270.0]:         # the stock against the cheek, neck and shoulder
+			_close("%s_motion_cheek_%03d" % [name, a], rig, "gun_aim", "neck_01", a, 0.6, Vector3(0, 0.06, 0))
 	if "damaged" in sets:            # hurt people limp and favour an arm, or lie down: no wounds are drawn
 		for act: String in ["hurt_leg", "hurt_arm", "down"]:
 			_close("%s_damaged_%s" % [name, act], rig, act, "pelvis", 60.0, 2.2, Vector3.ZERO)
@@ -856,10 +859,10 @@ func _close(name: String, rig: Node3D, act: String, bone: String, turn: float, f
 		push_warning("no bone " + bone)
 		return
 	var at := bones.global_transform * bones.get_bone_global_pose(i).origin + off
-	_view(name, at + Vector3(0, far * 0.12, -far).rotated(Vector3.UP, deg_to_rad(-turn)), at, {"act": _person_at.bind(rig, act), "fov": 62.0})
+	_view(name, at + Vector3(0, far * 0.12, -far).rotated(Vector3.UP, deg_to_rad(-turn)), at, {"show": rig, "act": _person_at.bind(rig, act, _held), "fov": 62.0})
 
 
-func _person_at(rig: Node3D, act: String) -> void:
+func _person_at(rig: Node3D, act: String, held := _held) -> void:
 	for old in rig.tool_mount().get_children():
 		old.free()
 	rig.clear_gun()
@@ -868,7 +871,7 @@ func _person_at(rig: Node3D, act: String) -> void:
 	if act.begins_with("gun"):
 		var gun := GunModel.new()
 		rig.tool_mount().add_child(gun)
-		gun.build(_held)
+		gun.build(held)
 		var up := 1.0 if act == "gun_aim" else 0.0
 		rig.set_gun(gun.to_local(gun.point("hand_left").global_position), gun.eye(), up, up)
 	var frames := roundi(a[4] * 60)
@@ -884,13 +887,14 @@ func _person_at(rig: Node3D, act: String) -> void:
 		rig.advance(1.0 / 60.0)
 
 
-func _turn_round(name: String, n: Node3D, box: AABB, person := false) -> void:
+func _turn_round(name: String, n: Node3D, box: AABB, person := false, animal := false) -> void:
 	var far := maxf(box.size.length() * 0.85, 0.12)
 	var c := box.get_center()
 	for v: Array in [["front", 0.0, 12.0], ["right", 90.0, 12.0], ["back", 180.0, 12.0], ["left", 270.0, 12.0], ["above", 35.0, 55.0], ["below", 215.0, -50.0]]:
 		var turn: float = v[1] + (180.0 if person else 0.0)       # people face -Z
 		var way := Vector3.BACK.rotated(Vector3.RIGHT, -deg_to_rad(v[2])).rotated(Vector3.UP, deg_to_rad(turn))
-		_view("%s_%s" % [name, v[0]], c + way * far, c, {"show": n, "fov": 62.0})
+		var side: String = {"front": "back", "back": "front"}.get(v[0], v[0]) if animal else v[0]      # so do animals
+		_view("%s_%s" % [name, side], c + way * far, c, {"show": n, "fov": 62.0})
 	if person:                     # a person: the face and the hands, as close as talking to them
 		var head := Vector3(c.x, box.end.y - 0.17, c.z)
 		for a: float in [0.0, 60.0, 180.0, 300.0]:

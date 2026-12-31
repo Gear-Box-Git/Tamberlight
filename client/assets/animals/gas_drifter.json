@@ -225,7 +225,7 @@
  "name": "gas_drifter",
  "forward": "-Z",
  "up": "+Y",
- "tris": 75372,
+ "tris": 58999,
  "bounds": [
   [
    -4.917,

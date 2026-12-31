@@ -40,8 +40,15 @@ uniform ivec3 figures;
 uniform int count = 0;
 uniform vec3 spot; // the middle, in the space of the node
 uniform vec3 side; // the way it faces
+uniform vec3 up = vec3(0.0, 1.0, 0.0); // and its upper edge, for a patch
 uniform float tall = 0.1; // metres
 uniform vec3 ink : source_color;
+// An earned paint scheme: 1 slanted stripes, 2 a stripe from front to back, 3 two rings round the forearm.
+uniform int pattern = 0;
+uniform vec3 stripe : source_color;
+// An earned patch, sewn or stuck on where a number would go.
+uniform sampler2D patch : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform float patch_wide = 0.0;
 #endif
 
 void vertex() {
@@ -75,6 +82,19 @@ void fragment() {
 	float worn = smoothstep(0.55, 0.75, COLOR.r * (0.55 + wear * 0.75) + light * 0.35 - 0.15 + wear * 0.1) * step(0.01, wear);
 	colour = mix(colour, bare * (1.0 + light * 0.3), worn);
 #ifdef NUMBER
+	if (pattern > 0) {
+		float edge = 0.0;
+		if (pattern == 1) {
+			float way = dot(local, vec3(0.0, 0.82, 0.57)) / 0.062;
+			edge = (abs(fract(way) - 0.5) - 0.25) * 0.062;
+		} else if (pattern == 2) {
+			edge = 0.028 - abs(local.x);
+		} else {
+			edge = 0.011 - min(abs(-local.y - 0.085), abs(-local.y - 0.125));
+		}
+		float soft = max(length(fwidth(local)), 0.0002) * 0.5;
+		colour = mix(colour, stripe * (1.0 + light * tone), smoothstep(-soft, soft, edge) * (1.0 - worn));
+	}
 	vec3 across = cross(vec3(0.0, 1.0, 0.0), side);
 	float u = dot(local - spot, across) / (tall * 0.6) + float(count) * 0.5;
 	float v = 0.5 - (local.y - spot.y) / tall;
@@ -85,6 +105,13 @@ void fragment() {
 		// Paint chips off with the rest.
 		colour = mix(colour, ink, smoothstep(0.35, 0.65, drawn) * (1.0 - worn));
 	}
+	float sewn = 0.0;
+	if (patch_wide > 0.0 && dot(facing, side) > 0.3) {
+		vec2 at = vec2(dot(local - spot, normalize(across)), -dot(local - spot, up)) / patch_wide + 0.5;
+		vec4 c = textureGrad(patch, at, dFdx(at), dFdy(at));
+		sewn = c.a * step(max(abs(at.x - 0.5), abs(at.y - 0.5)), 0.5) * step(abs(dot(local - spot, side)), 0.018);
+		colour = mix(colour, c.rgb, sewn);
+	}
 #endif
 	float settled = clamp((1.0 - COLOR.g) * 1.6 + max(0.0, facing.y) * 0.25 + light * 0.3, 0.0, 1.0);
 	float dusty = clamp(settled * dirt * 1.8, 0.0, 0.92);
@@ -92,6 +119,10 @@ void fragment() {
 	ALBEDO = mix(colour, dust, dusty) * mix(0.55, 1.0, COLOR.g);
 	METALLIC = mix(metallic, bare_metallic, worn) * (1.0 - dusty);
 	ROUGHNESS = clamp(mix(roughness + rough * gloss_change, 0.95, dusty) + (1.0 - COLOR.g) * 0.15, 0.04, 1.0);
+#ifdef NUMBER
+	METALLIC *= 1.0 - sewn;
+	ROUGHNESS = mix(ROUGHNESS, 0.85, sewn);
+#endif
 	AO = COLOR.g;
 	AO_LIGHT_AFFECT = 0.35;
 	EMISSION = glow * glow_energy;

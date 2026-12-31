@@ -43,6 +43,8 @@ static func content(s: UiState) -> Dictionary:
 			return out
 		if b.get("total_s") != null:
 			out["right"] = UiWords.time_left(b["total_s"])
+		if b.get("no_room", false):
+			out["rows"].append(["todo", "No room to turn here, fly clear first", "attention"])
 		if b.get("off_line") != null:
 			var ok: bool = b["off_line"] <= 1.0
 			out["rows"].append(["done", "Lined up", ""] if ok else ["todo", "Line up, %.1f° off" % b["off_line"], "attention"])
@@ -101,7 +103,9 @@ static func _crossing(s: UiState) -> Dictionary:
 		out["right"] = UiWords.time_left(w["warm_s"] * (1.0 - warmed))
 	if w.get("state") == "warming":
 		out["bar"] = warmed
-	if str(w.get("trouble", "")) != "":
+	if w.get("trouble") == "too_fast" and s.ship.get("mode", "") == "Travel":
+		out["rows"].append(["todo", "Slowing down to light the Wick", ""]) # the ship brakes by itself
+	elif str(w.get("trouble", "")) != "":
 		out["rows"].append(["todo", UiWords.wick_trouble(w), "danger" if w.get("state") == "warming" else "attention"])
 	if w.get("off_line") != null:
 		out["rows"].append(["done", "Lined up", ""] if w["off_line"] <= 1.0 else ["todo", "Line up, %.1f° off" % w["off_line"], "attention"])

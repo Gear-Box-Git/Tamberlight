@@ -161,12 +161,15 @@ func test_a_crossing_says_what_to_do() -> void:
 		if why != "too_fast": same(UiFlightHints.of(s, c), [], "and before any key")
 	s.wick = UiDemo.wick(0.0, "too_fast")
 	var next := func() -> String: return UiFlightHints.of(s, c)[0]["action"]
-	c.throttle = 1.0
-	same(next.call(), "throttle_cut", "engines off first")
+	same(next.call(), "flight_mode", "too fast, and travel mode does the braking")
+	s.ship["mode"] = "Travel"
+	c.flight_mode = "Travel"
 	c.throttle = 0.0
-	same(next.call(), "push_back", "then slow down")
-	s.ship["path"] = Vector2(170, 0)
-	same(next.call(), "push_forward", "which is the other way when flying backwards")
+	same(rows.call()[0], "Slowing down to light the Wick", "which it says")
+	same(next.call(), "throttle_up", "then the engines")
+	s.wick = {}
+	s.burn = {"to": "Oru", "state": "align", "off_line": 90.0, "no_room": true}
+	same([rows.call()[0], next.call()], ["No room to turn here, fly clear first", "push_forward"], "beside a station the ship will not turn itself")
 	c.free()
 	s.wick = {"dark_s": 7.2, "glass": 64.0}
 	same(rows.call(), ["Engines back in 8 s"], "dark after it")

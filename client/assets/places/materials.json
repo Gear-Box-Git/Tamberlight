@@ -320,6 +320,14 @@
   "tile": 60.0,
   "emit": 0.0
  },
+ "strata": {
+  "color": "#CC9E75",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "strata",
+  "tile": 60.0,
+  "emit": 0.0
+ },
  "terrazzo": {
   "color": "#C9C3BB",
   "rough": 0.3,
