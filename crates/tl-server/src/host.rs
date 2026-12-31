@@ -1,6 +1,7 @@
 use crate::{
     game::{Game, Start},
     preview::Preview,
+    save::claim,
 };
 use std::{
     collections::{BTreeSet, HashSet},
@@ -24,6 +25,8 @@ pub struct HostOptions {
     pub start: Start,
     /// Unfinished features to switch on.
     pub previews: BTreeSet<Preview>,
+    /// A single-player world. Its save and an online one are never opened as each other.
+    pub solo: bool,
 }
 
 /// A game that is online.
@@ -56,7 +59,8 @@ impl Host {
     pub fn start(options: HostOptions) -> Result<Self, String> {
         fs::create_dir_all(&options.folder).map_err(|e| format!("{}: {e}", options.folder.display()))?;
         // The save is opened first: its lock is what stops a second server on one folder.
-        let store = SqliteStore::open(options.folder.join("world.tlsave")).map_err(|e| e.to_string())?;
+        let mut store = SqliteStore::open(options.folder.join("world.tlsave")).map_err(|e| e.to_string())?;
+        claim(&mut store, options.solo)?;
         let content = Content::load(&options.data).map_err(|e| e.0)?;
         let mut game = Game::open(store, content, load_ships(&options.data.join("ships"))?, unix_now())?;
         game.start = options.start;

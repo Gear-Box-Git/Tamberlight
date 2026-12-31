@@ -116,11 +116,41 @@ func _run() -> void:
 	ui.screen.play_here.emit("Sam")
 	await _until(_playing, 20)
 	_say(_playing(), "in the game, context " + ui.state.context)
+	_say(ui.state.solo, "and it knows we are alone")
+	await _wait(1.0)
+	var time: float = game.local_state()["time"]
 	ui.open("pause")
 	ui.screen.leave_game.emit()
 	await _wait(0.3)
 	_say(ui.screen_name == "title" and _status() == "", "left cleanly")
 	_say(not game.local_state().get("connected", false), "game stopped")
+	var mine := _identity("user://solo/identity.txt")
+	_say(mine != "" and mine != _identity("user://identity.txt"), "single player has a character of its own")
+	_say(FileAccess.file_exists("user://solo/world/world.tlsave") and not DirAccess.dir_exists_absolute("user://world"), "and a world of its own; no shared one was made")
+
+	print("-- hosting, which is another world")
+	var before := FileAccess.get_md5("user://solo/world/world.tlsave")
+	ui.screen.go.emit("servers")
+	ui.screen.host.emit("Sam")
+	await _until(_playing, 20)
+	_say(_playing() and not ui.state.solo, "in the shared world")
+	ui._leave()
+	await _wait(0.3)
+	_say(FileAccess.file_exists("user://world/world.tlsave"), "saved in its own place")
+	_say(FileAccess.get_md5("user://solo/world/world.tlsave") == before, "single player untouched")
+
+	print("-- back to single player")
+	var shared := FileAccess.get_md5("user://world/world.tlsave")
+	ui.close_all()
+	ui.open("title")
+	ui.screen.play_here.emit("Sam")
+	await _until(_playing, 20)
+	_say(_playing() and ui.state.solo and _identity("user://solo/identity.txt") == mine, "same character")
+	await _wait(0.4) # less than the time played before, so a new world would show
+	_say(game.local_state()["time"] > time, "same world: its clock went on from %.1f s to %.1f s" % [time, game.local_state()["time"]])
+	ui._leave()
+	await _wait(0.3)
+	_say(FileAccess.get_md5("user://world/world.tlsave") == shared, "shared world untouched")
 	for pid in _servers:
 		OS.kill(pid)
 	print("LIVE OK" if ok else "LIVE FAILED")
@@ -133,6 +163,10 @@ func _serve(world: String, players: int) -> int:
 		"--save", OS.get_user_data_dir().path_join("server_" + world), "--data", ProjectSettings.globalize_path("res://../data")])
 	_servers.append(pid)
 	return pid
+
+
+func _identity(path: String) -> String:
+	return FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
 
 
 func _try(address: String) -> void:
