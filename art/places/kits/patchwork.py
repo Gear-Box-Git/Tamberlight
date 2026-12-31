@@ -741,7 +741,7 @@ def donor_floor(m, donor, hatch=False):
             m.box(PAINT, (3.98, 0.05, 0.46), (0, -0.025, -1.75 + 0.5 * i), bevel=0.01, color=paint("#55584F"))
         m.box("steel_dark", (4, 0.2, 4), (0, -0.16, 0), skip="-x+x-z+z", color=0.5)
     elif donor == "calloway":
-        m.box("timber", (4, 0.3, 4), (0, -0.15, 0), skip="-x+x-z+z-y")
+        m.box("timber", (4, 0.3, 4), (0, -0.15, 0), skip="-x+x-z+z")
     else:
         c = {"reef": "#A79F8E", "dray": "#7F8A7E", "volt": "#2A2A2B", "patch": "#7A776F"}[donor]
         g = np.random.default_rng(9)

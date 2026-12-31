@@ -340,7 +340,7 @@ def hall(p):
     # signs
     m.prism(PAINT, [(-3.3, -4.55), (4.6, -4.45), (4.9, -5.55), (-3.0, -5.7)], 0.05, (0, 0, MZ + 0.1), rx(90), color=paint(ORANGE))
     hand(m, "SWAP FLOOR", 0.72, (0.8, 4.72, MZ + 0.15), seed=12)
-    hand(m, "NO QUESTIONS", 0.3, (0, 2.75, -7.998), seed=13)
+    sign(m, (0, 2.74, -7.73), ry(0), (2.2, 0.46), "NO QUESTIONS", 0.28, "#5A4632", back=0.27, seed=13)
     for x, s, k in ((-6, "FOOD + BEDS", 1), (6, "PLANT", -1)):
         sign(m, (x + 0.27 * k, 3.35, 2), ry(90 * k), (2.7 if k > 0 else 1.7, 0.56), s, 0.32, "#6F7F5C", back=0.27, seed=14)
     sign(m, (0, 3.45, 15.73), ry(180), (2.3, 0.56), "REPAIRS", 0.36, "#4C5A70", back=0.27, seed=15)

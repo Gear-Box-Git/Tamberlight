@@ -79,8 +79,8 @@
   "unseen": 0.5
  },
  "false_bottom": {
-  "ghost": 4.1,
-  "hole": 0.0,
+  "ghost": 0.9,
+  "hole": 0.1,
   "unseen": 0.4
  },
  "fry": {
@@ -217,10 +217,9 @@
   "unseen": 79.9
  },
  "odd_lot": {
-  "air": 48.3,
-  "ghost": 11.9,
-  "hole": 0.1,
-  "unseen": 58.5
+  "air": 49.6,
+  "ghost": 2.4,
+  "unseen": 58.6
  },
  "ostrell_bastion": {
   "ghost": 16.6,
@@ -276,9 +275,9 @@
   "pokes_m": 2.1
  },
  "picked_clean": {
-  "ghost": 28.2,
-  "hole": 2.2,
-  "unseen": 6.4
+  "ghost": 22.1,
+  "hole": 2.5,
+  "unseen": 6.8
  },
  "reefwright_cowrie": {
   "ghost": 7.2,
@@ -332,7 +331,7 @@
  },
  "second_crop": {
   "ghost": 0.2,
-  "hole": 6.0,
+  "hole": 6.1,
   "unseen": 0.8
  },
  "shoal": {
@@ -351,8 +350,8 @@
   "unseen": 18.2
  },
  "slow_puncture": {
-  "ghost": 1.0,
-  "hole": 5.1,
+  "ghost": 0.5,
+  "hole": 4.5,
   "unseen": 0.4
  },
  "stack_breakers": {
@@ -410,8 +409,8 @@
  "tall_story": {
   "air": 0.6,
   "ghost": 0.1,
-  "hole": 1.1,
-  "unseen": 2.3
+  "hole": 0.9,
+  "unseen": 1.8
  },
  "tern": {
   "bare_share": 0.75,
