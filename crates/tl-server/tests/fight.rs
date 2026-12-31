@@ -389,8 +389,6 @@ fn a_fast_gun_is_told_of_a_few_shots_at_a_time() {
     g.move_person(ANN, floor(12.0));
     ask(&mut g, ANN, FightAction::Draw { gun: Some(1) }).unwrap();
     rest(&mut g, 2);
-    ask(&mut g, ANN, FightAction::NextMode).unwrap();
-    rest(&mut g, 30);
     ask(&mut g, ANN, FightAction::Reload { round: RoundKind::Standard }).unwrap();
     rest(&mut g, 150);
     g.take_out();
