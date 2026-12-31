@@ -22,6 +22,8 @@ func _init(from: Node3D, to: String) -> void:
 func run() -> void:
 	# Drawing is very slow without a graphics card, so only draw the pictures.
 	RenderingServer.render_loop_enabled = false
+	# Below eight frames a second Godot's clock runs slow, and the server would find every input late.
+	Engine.max_physics_steps_per_frame = 120
 	DirAccess.make_dir_recursive_absolute(folder)
 	while not Game.local_state().has("id"):
 		await get_tree().process_frame

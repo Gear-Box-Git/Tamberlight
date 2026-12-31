@@ -60,9 +60,10 @@ def tern(at, yaw, shipfile=os.path.join(OUT, "../ships/tern/tern.json")):
     return [(r @ b["pos"] + up, np.array(b["half"]), r @ rot(b["quat"])) for b in d["solids"] if b["when"] != "shut"]
 
 
-def walk(name, out=OUT, verbose=True, extra=(), goals=(), body=BODY):
+def walk(name, out=OUT, verbose=True, extra=(), goals=(), body=BODY, stood=None):
     """`extra` adds solid boxes, `goals` adds (name, position, reach) that must be reachable, and
-    `body` is the walker's half width in cells: 1 for a person, 2 for someone carrying a crate."""
+    `body` is the walker's half width in cells: 1 for a person, 2 for someone carrying a crate.
+    `stood`, a set, is filled with every (cell, height) reached."""
     with open(f"{out}/{name}.json") as f:
         d = json.load(f)
     pts = {p["name"]: p for p in d["points"]}
@@ -138,6 +139,8 @@ def walk(name, out=OUT, verbose=True, extra=(), goals=(), body=BODY):
             if m not in seen:
                 seen.add(m)
                 q.append(m)
+    if stood is not None:
+        stood |= seen
     near = collections.defaultdict(list)
     for (c, y) in seen:
         near[c].append(y)

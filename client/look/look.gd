@@ -22,7 +22,6 @@ const ALWAYS := {
 	"glow_strength": 1.0,
 	"glow_hdr_threshold": 1.5,
 	"glow_hdr_scale": 1.0,
-	"glow_hdr_luminance_cap": 14.0,
 	"ssao_radius": 0.8,
 	"ssao_intensity": 7.0,
 	"ssao_power": 1.6,
@@ -86,6 +85,11 @@ const AIR_COLOR := Color(0.93, 0.95, 0.98)
 ## Eyes open up in a place's rooms, over about a second.
 const EXPOSURE := 0.6
 const ROOM_EXPOSURE := 0.75
+
+## How bright a spot may count as when it glows. The Sun in a puddle is hundreds of times brighter than a lamp,
+## and once hid the end of a landing pad behind a white ball.
+const SPACE_GLOW_CAP := 14.0
+const DAY_GLOW_CAP := 3.0
 
 const AIR_AMBIENT := 1.0
 const SPACE_AMBIENT := 0.45
@@ -207,5 +211,7 @@ func _process(dt: float) -> void:
 	var open := ROOM_EXPOSURE if indoors else EXPOSURE
 	_env.tonemap_exposure = lerpf(open, _env.tonemap_exposure, exp(-dt * 3.0))
 	# In space only a planet's face lights the shadows, and the pictures keep them near black.
-	_env.ambient_light_energy = AIR_AMBIENT if (world.surroundings as Dictionary).has("planet") else SPACE_AMBIENT
+	var sky := (world.surroundings as Dictionary).has("planet")
+	_env.ambient_light_energy = AIR_AMBIENT if sky else SPACE_AMBIENT
+	_env.glow_hdr_luminance_cap = DAY_GLOW_CAP if sky else SPACE_GLOW_CAP
 	_env.sdfgi_enabled = indoors and Quality.level("lighting") == 3

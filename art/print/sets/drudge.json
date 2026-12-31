@@ -1,0 +1,21 @@
+{
+ "size": [1024, 1792],
+ "sheets": {
+  "shift_rota": {"mm": [240, 300], "uv": [0.007812, 0.004464, 0.476562, 0.339286], "paper": "#EEE6D2", "text": "Shifts 1 Hild cab 1 Roe arm 2 Marsh cab 2 Ines B. arm 3 nobody sleep Whoever leaves the arm out buys breakfast."},
+  "scales": {"mm": [200, 280], "uv": [0.492188, 0.004464, 0.882812, 0.316964], "paper": "#E2BE5A", "text": "You may ask to see the scales Any load, any time. It is the law, and it was not free. Yard Workers’ Committee"},
+  "heat_plate": {"mm": [200, 280], "uv": [0.007812, 0.348214, 0.398438, 0.660714], "paper": "#9A2E22", "text": "Belly is hot Ten minutes after landing. Nobody walks under. Nobody leans. Nobody fries an egg. Marsh."},
+  "committee": {"mm": [200, 280], "uv": [0.414062, 0.348214, 0.804688, 0.660714], "paper": "#AABEAA", "text": "Committee night Hale, bunkhouse four. Speaker Bell in the chair. Item one: boots. Item two: also boots."},
+  "drudge_card": {"mm": [200, 280], "uv": [0.007812, 0.669643, 0.398438, 0.982143], "paper": "#AABECA", "text": "Card school Hild is owed by everyone. No playing for ore. We mean you, and we weighed it."},
+  "dust": {"mm": [240, 180], "uv": [0.414062, 0.669643, 0.882812, 0.870536], "paper": "#EEEEE6", "text": "Dust in the cab? Filter first, then the hose, then the floor. Lampstone dust: masks on, no hose."}
+ },
+ "patches": {
+  "back": [0.5, 0.330357],
+  "tape": [0.53125, 0.330357],
+  "steel": [0.5625, 0.330357],
+  "pin_red": [0.59375, 0.330357],
+  "pin_blue": [0.625, 0.330357],
+  "pin_yellow": [0.65625, 0.330357],
+  "pin_green": [0.6875, 0.330357],
+  "pin_white": [0.71875, 0.330357]
+ }
+}
