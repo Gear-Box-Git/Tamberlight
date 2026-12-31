@@ -136,7 +136,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [x] **SYS-016** Ships are disabled before they explode. _Accept:_ In 1,000 bot fights nearly all losses pass through a disabled state; share is reported. (step 3; S18; brief ship systems) _Test:_ `sys_016_ships_are_disabled_before_they_explode` in `crates/tl-systems/tests/battles.rs`.
 - [ ] **SYS-017** One player can fly, fight and land any ship. _Accept:_ Solo bot completes flight and landing in every shipped hull, including the carrier at step 6. (step 2; S25; #crew; brief crew)
 - [ ] **SYS-018** Player ships never have NPC crew. _Accept:_ No code path puts an NPC in a player ship's operating seat. (step 2; #crew; brief crew)
-- [x] **SYS-019** Crew strength 0.9/2.4/3.7/5 for 1/2/3/4. _Accept:_ Bot tournament results fall within 10% of targets. (step 2; #crew; brief crew) _Test:_ `sys_019_crew_strength` in `crates/tl-systems/tests/battles.rs`.
+- [x] **SYS-019** Crew strength 0.9/2.4/3.7/5 for 1/2/3/4. _Accept:_ Bot tournament results fall within 10% of targets. (step 2; #crew; brief crew) _Test:_ `sys_019_crew_strength` in `crates/tl-combat/tests/strength.rs`, fought with the game's own rules.
 - [ ] **SYS-020** Gunner role: turrets, mining or salvage arm aim. _Accept:_ Works in fight, descent and work contexts as listed. (step 2; #crew) _So far:_ gunners aim turrets in the running game, switched off, `crates/tl-server/tests/battle.rs`.
 - [ ] **SYS-021** Engineer role: power, fuses, fires, fuel pumping, range. _Accept:_ Crewed engineer measurably extends survival and range. (step 2; #crew)
 - [ ] **SYS-022** Scanner role: earlier targets, jamming, weak spots, wind and ground reading. _Accept:_ Detection range and jam success rise when seat is filled. (step 2; #crew)
@@ -268,7 +268,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **SOC-005** Mentors take the spare seat; cosmetic rewards, bonus after a month, private ratings. _Accept:_ Mentor cannot take money, cargo or ships from student. (step 2; #mentors; brief social)
 - [ ] **SOC-006** Server-wide events grow from world state. _Accept:_ Patience shortage triggers an attack; result persists. (step 8; J15; brief social)
 - [ ] **SOC-007** Six story lines of about 2 hours, voiced, inside the shared world. _Accept:_ Bot or reviewer completes each with timing logged. (step 7; J16; brief social)
-- [ ] **SOC-008** About 5,000 simulated residents with home, job, boss or ship. _Accept:_ Runs within server budget; only nearby ones have bodies. (step 7; J17; brief social)
+- [x] **SOC-008** About 5,000 simulated residents with home, job, boss or ship. _Accept:_ Runs within server budget; only nearby ones have bodies. (step 7; J17; brief social)
 - [ ] **SOC-009** About 40 named characters with memory. _Accept:_ Rosa and Vex refer to past player actions. (step 7; #life; brief social)
 
 ## NET: Multiplayer and servers

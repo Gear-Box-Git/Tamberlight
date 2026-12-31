@@ -18,6 +18,8 @@ const CROSS: f64 = 800.0;
 /// How far a player's gun leans by itself from where they aim toward where the marked ship will be,
 /// radians. A steady hand needs none of it. Without it a beginner never hits anything.
 const HELP: f64 = 0.02;
+/// The share of a ship's firepower that is most of it.
+const MOST: f64 = 0.7;
 /// Trigger bits.
 const GUNS: u8 = 1;
 const STUNNERS: u8 = 2;
@@ -309,7 +311,9 @@ impl Combat {
     }
 
     pub(crate) fn strike(&mut self, by: EntityId, id: EntityId, hit: &Hit) {
+        let from = self.ships.get(&by).map_or(1.0, |h| h.worth);
         let Some(h) = self.ships.get_mut(&id) else { return };
+        let hit = &Hit { damage: hit.damage * from / h.worth, ..*hit };
         let before = h.status();
         let mut events: Vec<Event> = Vec::new();
         let done: HitResult = tl_systems::hit(&mut h.sys, &h.spec, hit, &mut events);
@@ -463,8 +467,21 @@ pub(crate) fn wander(dice: &mut Dice, hand: &mut DVec3, size: f64) -> DVec3 {
     *hand
 }
 
-/// The fastest working thing a hull can shoot at `far` metres, for a raider's distance keeping.
+/// How near she has to be for most of her firepower to count, metres. Only guns somebody is at: a pilot
+/// alone who keeps to the reach of an empty turret never fires a shot.
 pub(crate) fn reach(h: &Hull) -> f64 {
-    let ranges = h.spec.hardpoints.iter().filter_map(guns::stats).map(|g| g.range);
-    ranges.fold(0.0, f64::max).max(300.0)
+    let manned = |i: &usize| h.sys.people.iter().any(|p| guns::may_use(&h.sys, &h.spec, p.id, *i).is_ok());
+    let mut guns: Vec<_> = (0..h.spec.hardpoints.len())
+        .filter(manned)
+        .filter_map(|i| guns::stats(&h.spec.hardpoints[i]))
+        .map(|g| (g.range, g.damage * g.rate * f64::from(g.pellets.max(1))))
+        .collect();
+    guns.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let all: f64 = guns.iter().map(|g| g.1).sum();
+    let mut sum = 0.0;
+    let far = guns.iter().find(|g| {
+        sum += g.1;
+        sum >= all * MOST
+    });
+    far.map_or(0.0, |g| g.0).max(300.0)
 }

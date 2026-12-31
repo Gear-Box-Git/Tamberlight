@@ -4,19 +4,12 @@ Generators in this folder write `.ogg` files and one json index per bank into `c
 
 Loudness: loops at about -20 dB RMS, quiet beds at -28, one-shots peak at -3 or lower. The mix is done at playback. Steady layers must stay seamless: no tick at the seam and no obvious repeated event. Loops are at least 6 s, beds at least 20 s.
 
-Character: grounded and industrial. Heavy, damped, dry. No laser zaps, no synth sweeps, no cheerful chimes. Interface sounds are small mechanical or filtered tones.
+Character: grounded and industrial. Heavy, damped, dry. No laser zaps, no synth sweeps, no cheerful chimes. Metal under a boot, a hand or a crate clunks: low, short and with no high notes that ring on, which sound like glass. Interface sounds are small mechanical or filtered tones.
 
 ## Bank `ship` (gen_ship.py)
 
-`dray/` is the maker voice: warm, even, slightly throaty, four engines a little out of tune, a well-kept working truck.
-
 | id | what | bus |
 |---|---|---|
-| `dray/engine_idle`, `engine_mid`, `engine_full` | loops, crossfaded by throttle and slightly re-pitched | Ship |
-| `dray/engine_start`, `engine_stop` | valves, igniter, light; and shutdown with ticking metal | Ship |
-| `dray/engine_out_near`, `engine_out_far` | loops heard from outside in air: crackle and roar; far is a low rumble | Outside |
-| `dray/lift_loop` | lift engines, inside | Ship |
-| `dray/lift_out` | lift engines, outside | Outside |
 | `ship/rcs.1-4`, `ship/rcs_loop` | thruster thumps and held hiss, through the hull | Ship |
 | `ship/gear_loop`, `gear_lock`, `gear_up_lock` | leg motors and locks | Ship |
 | `ship/panels_loop`, `panels_lock`, `flap_loop` | heat panels and flaps | Ship |
@@ -70,22 +63,25 @@ Guns are dry and heavy, with the room or the open left to the reverb. No science
 
 ## Bank `engines` (gen_engines.py)
 
-The other six makers, each with the same nine sounds as `dray/`. Ships are pitched by length, a little, so a maker is known by rhythm, tone and roughness and never by pitch.
+Every engine is a low, smooth hum, because a player hears it for hours: almost nothing above 1 kHz aboard and no fast flutter. Throttle brings in more of the hum's upper harmonics and more air, on one note, so the layers never waver against each other. Lift engines hum a fifth higher. From inside a ship everything steady is a dull hum: engines are deeper than in the open and nearly silent above 300 Hz, and the air, coolers and thrusters lie under them with no hiss. Outside there is a soft rush of gas round the hum, with no crackle. Ships are pitched by length, a little, so a maker is known by its chord and how it swells and never by pitch.
+
+Each folder has `engine_idle`, `engine_mid`, `engine_full` and `lift_loop` (aboard), `engine_out_near`, `engine_out_far` and `lift_out` (outside in air), `engine_start` and `engine_stop`.
 
 | folder | maker | voice |
 |---|---|---|
-| `harrow/` | Harrow | big slow strokes and loose iron: a quarry engine, turned over before it takes |
-| `ostrell/` | Ostrell Heavy | four hard burners in step: a dry, even snarl that is there at once |
-| `reef/` | Reefwright | no strokes at all: long soft breaths, one side and then the other. The quietest |
-| `finch/` | Calloway & Finch | a deep even chord with hardly any roar |
-| `volt/` | Halloran Volt | a thin high howl over a dry tearing rush, and little below |
-| `patch/` | Patchwork Union | three engines from three wrecks: one knocks, one cuts out, one whines |
+| `dray/` | Dray & Sons | four engines a hair out of tune: a warm, round hum that slowly rolls |
+| `harrow/` | Harrow | the deepest, felt as a soft throb about twice a second; turned over before it takes |
+| `ostrell/` | Ostrell Heavy | dead even and taut, like a big transformer behind a wall; there at once |
+| `reef/` | Reefwright | more air than note: long soft breaths, one side and then the other |
+| `finch/` | Calloway & Finch | a quiet open chord, clean as an organ pipe |
+| `volt/` | Halloran Volt | a rounder, higher note that slowly swells, under a veil of air |
+| `patch/` | Patchwork Union | three engines that never agree, wandering in and out |
 
 | id | what | bus |
 |---|---|---|
-| `engine/misfire.1-4`, `engine/grind` | damaged engines of any maker: a charge that goes off late; loop: a pump on what is left of its bearings | Ship |
+| `engine/misfire.1-4`, `engine/grind` | damaged engines of any maker: a charge that goes off late; loop: a pump that no longer turns evenly | Ship |
 
-`python art/audio/engine_check.py` mixes the engines of all 22 ships as the game does and lets a simple listener name each one's maker from the other ships alone. It is a stand-in for a person, and does not replace one.
+`python art/audio/engine_check.py` mixes the engines of all 22 ships as the game does and lets a simple listener name each one's maker from the other ships alone. It also fails any voice that is too bright or flutters. It is a stand-in for a person, and does not replace one.
 
 ## Bank `cabin` (gen_cabin.py)
 

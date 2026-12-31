@@ -15,6 +15,7 @@ pub mod marks;
 pub mod cases;
 pub mod mining;
 pub mod preview;
+pub mod residents;
 pub mod save;
 pub mod hear;
 pub mod sight;
