@@ -1,0 +1,16 @@
+{
+ "size": [2048, 1152],
+ "sheets": {
+  "geysers": {"mm": [1700, 1100], "uv": [0.003906, 0.006944, 0.833984, 0.961806], "paper": "#D2DEE2", "text": "GEYSERS WITHIN SIGHT OF WINDFALL Sill. Drawn from the window, corrected from the roof, corrected again from the hospital. Old Kettle every 40 min The Twins together, 2 h Whistler hourly, on a C Big Sorry no warning Dribble always The Clock noon exactly YOU, INDOORS safe path, mostly N 200 m WHEN, HOW HIGH, AND WHAT TO DO Old Kettle 40 min 11 m ear plugs The Twins 2 h 30 m stand back Whistler 1 h 18 m lovely Big Sorry ? 90 m RUN Dribble always 30 cm ignore The Clock noon 25 m set watches Steam drifts down the wind. Ice falls straight down. Watch for both. Big Sorry went at 0311. Lost: one hat, one ladder. Found: one hat."}
+ },
+ "patches": {
+  "back": [0.845703, 0.013888],
+  "tape": [0.845703, 0.041667],
+  "steel": [0.845703, 0.069444],
+  "pin_red": [0.845703, 0.097222],
+  "pin_blue": [0.845703, 0.125],
+  "pin_yellow": [0.845703, 0.152778],
+  "pin_green": [0.845703, 0.180555],
+  "pin_white": [0.845703, 0.208334]
+ }
+}
