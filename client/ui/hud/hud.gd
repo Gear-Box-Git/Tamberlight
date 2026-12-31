@@ -103,7 +103,7 @@ func _process(dt: float) -> void:
 func refresh(dt: float) -> void:
 	speech.tick(dt)
 	warnings.tick(dt)
-	visible = state.context in ["foot", "pilot"]
+	visible = state.context in ["foot", "pilot", "gunner"]
 	if not visible:
 		chat.close()
 		return

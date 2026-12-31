@@ -11,9 +11,12 @@ signal device_changed(device: String)
 const LEVER_SPEED := 2.5 ## of the whole engine lever, per second while its key is held
 const AIM_PER_PIXEL := 0.008 ## how far the mouse moves the flight stick: 125 pixels is all the way
 const AIM_RETURN := 4.0 ## how fast that stick springs back, per second
+const AROUND_RETURN := 5.0 ## how fast the view settles back after looking around, per second
+const ZOOMS := [0.4, 3.0] ## nearest and furthest outside view, times the usual distance
+const ZOOM_STEP := 1.15
 const LOOK_LIMIT := 1.5 ## radians up or down while standing
 
-## "foot", "pilot" or "none". Actions of the other context stay released.
+## "foot", "pilot", "gunner" or "none". Actions of the other context stay released.
 var context := "foot": set = _set_context
 ## A menu, the wrist device or chat is open: only "any" actions other than looking work.
 var blocked := false
@@ -33,6 +36,12 @@ var autoland := false
 var dampeners := true
 var yaw := 0.0
 var pitch := 0.0
+## Where a gunner aims, in the ship's own axes, radians.
+var gun_yaw := 0.0
+var gun_pitch := 0.0
+## How far the view is turned away from straight ahead while looking around: x to the left, y up.
+var around := Vector2.ZERO
+var zoom := 1.0
 ## Set while the player floats without weight, so that they can turn all the way over.
 var floating := false
 
@@ -138,6 +147,7 @@ func release_all() -> void:
 			Input.action_release(id)
 	_live = {}
 	_run = false
+	around = Vector2.ZERO
 
 
 ## Shuts the engines whatever the lever says.
@@ -207,7 +217,23 @@ func pilot_input(dt: float) -> Dictionary:
 			"hold_velocity": dampeners, "limit_g": opts.get_value("assist_g"),
 			"prevent_stall": opts.get_value("assist_stall"), "autoland": autoland,
 		},
+		"trigger": _trigger("fire", "fire_stun"),
 	}
+
+
+## The gun fields of PilotInput, for somebody at a turret. Everything about flying stays as it is.
+func gunner_input(dt: float) -> Dictionary:
+	var look := _look(dt) * (0.35 if strength("gun_slow") > 0.5 else 1.0)
+	gun_yaw = wrapf(gun_yaw - look.x, -PI, PI)
+	var flip := -1.0 if UiSettings.shared().get_value("invert_look") else 1.0
+	gun_pitch = clampf(gun_pitch - look.y * flip, -LOOK_LIMIT, LOOK_LIMIT)
+	var way := Basis.from_euler(Vector3(gun_pitch, gun_yaw, 0)) * Vector3.FORWARD
+	return {"aim": way, "trigger": _trigger("gun_fire", "gun_stun")}
+
+
+## Bit 1 is the guns, bit 2 the stunners, as in tl-core.
+func _trigger(guns: String, stunners: String) -> int:
+	return int(strength(guns) > 0.5) | int(strength(stunners) > 0.5) << 1
 
 
 func _pressed(id: String) -> void:
@@ -223,6 +249,9 @@ func _pressed(id: String) -> void:
 		"dampeners":
 			if not blocked and (context == "pilot" or floating):
 				dampeners = not dampeners
+		"zoom_in", "zoom_out":
+			if not blocked:
+				zoom = clampf(zoom * (ZOOM_STEP if id == "zoom_out" else 1.0 / ZOOM_STEP), ZOOMS[0], ZOOMS[1])
 		"flight_mode":
 			flight_mode = {"Work": "Travel", "Travel": "Air", "Air": "Work"}[flight_mode]
 
@@ -250,7 +279,7 @@ func _strength(id: String) -> float:
 ## The key that sat you down must not also stand you up again, so whatever is held as the controls
 ## change between walking and flying only counts once it has been let go. Levers are where they are.
 func _set_context(to: String) -> void:
-	if to != context and "pilot" in [to, context] and "foot" in [to, context]:
+	if to != context and not "none" in [to, context]:
 		_tapped.clear()
 		for key: String in _held:
 			if _held[key] > 0.0 and not (key.ends_with("+") or key.ends_with("-")):
@@ -311,13 +340,24 @@ func _look(dt: float, flying := false) -> Vector2:
 	var mouse := _mouse * float(opts.get_value("mouse_look"))
 	_mouse = Vector2.ZERO
 	if blocked:
+		mouse = Vector2.ZERO
+	var held := strength("look_around") > 0.5
+	var stick := Vector2(strength("look_right") - strength("look_left"), strength("look_down") - strength("look_up")) * dt * 2.6 * float(opts.get_value("stick_look"))
+	if held or (flying and stick != Vector2.ZERO):
+		var by := stick + (mouse * 0.0025 if held else Vector2.ZERO)
+		around = Vector2(wrapf(around.x - by.x, -PI, PI), clampf(around.y - by.y * (-1.0 if opts.get_value("invert_look") else 1.0), -LOOK_LIMIT, LOOK_LIMIT))
+	else:
+		around *= exp(-AROUND_RETURN * dt)
+	if held:
+		mouse = Vector2.ZERO
+		stick = Vector2.ZERO
+	if blocked:
 		return Vector2.ZERO
 	if flying:
 		# The mouse moves a stick that springs back to the middle.
 		_aim = (_aim * exp(-AIM_RETURN * dt) + mouse * AIM_PER_PIXEL).limit_length(1.0)
 		return _aim
-	var stick := Vector2(strength("look_right") - strength("look_left"), strength("look_down") - strength("look_up"))
-	return mouse * 0.0025 + stick * dt * 2.6 * float(opts.get_value("stick_look"))
+	return mouse * 0.0025 + stick
 
 
 func _dead(v: float) -> float:

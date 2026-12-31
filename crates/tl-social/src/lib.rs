@@ -1,21 +1,24 @@
-//! Rules between people: parties, companies, agreed wars and mentors. No clock and no network: the
+//! Rules between people: friends, parties, companies, agreed wars and mentors. No clock and no network: the
 //! caller passes the time in Unix seconds, and an id for every request.
 //!
 //! Everything is saved through the one ledger, in the same transaction as any money or goods that
 //! move, so a crash never leaves half a deal. A repeated request id does nothing.
 //!
-//! Not used by the server yet. Parties belong to step 1, mentors to step 2, companies and wars to 7.
+//! The server uses friends, parties and companies when started with `--preview social`. Mentors and
+//! wars are not joined to it yet.
 
 mod company;
+mod friend;
 mod mentor;
 mod party;
 mod rules;
 mod war;
 
-pub use company::{company_account, Company, Member, Rank, Right};
+pub use company::{company_account, Company, Invitation, Member, Rank};
 pub use mentor::{Lesson, Person};
 pub use party::{Marker, Party};
-pub use rules::{CompanyRules, MentorRules, PartyRules, Rules, WarRules};
+pub use rules::{CompanyRules, FriendRules, MentorRules, PartyRules, Rules, WarRules};
+pub use tl_core::social::{Asking, Right};
 pub use war::{Goal, Phase, Side, Stake, Terms, War};
 
 use serde::{de::DeserializeOwned, Serialize};
@@ -26,7 +29,7 @@ use tl_ledger::{derive_id, Asset, Batch, Entry, Ledger, LedgerError, Outcome, Re
 pub const KIND_PARTY: &str = "party";
 pub const KIND_COMPANY: &str = "company";
 pub const KIND_WAR: &str = "war";
-pub const KIND_PERSON: &str = "person";
+pub const KIND_PERSON: &str = "social_person";
 
 #[derive(Clone, Copy, Debug)]
 pub struct Ctx {
@@ -79,8 +82,9 @@ impl std::error::Error for SocialError {}
 /// What to tell people. Collect with [`Social::take_notices`] after each call.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Notice {
-    /// Someone asks this person to join their party, company or war side.
-    Invited { to: AccountId, by: AccountId, id: u64 },
+    Asked { to: AccountId, by: AccountId, what: Asking },
+    /// Someone's friends, or which party or company they are in, changed.
+    PersonChanged { who: AccountId },
     PartyChanged { party: u64 },
     CompanyChanged { company: u64 },
     WarChanged { war: u64 },
@@ -112,6 +116,8 @@ pub struct Social {
     pub(crate) companies: BTreeMap<u64, Company>,
     pub(crate) wars: BTreeMap<u64, War>,
     pub(crate) people: BTreeMap<AccountId, Person>,
+    /// Which party each person is in, worked out from `parties`.
+    in_party: BTreeMap<AccountId, u64>,
     notices: Vec<Notice>,
     /// `Ledger::reloads` when the rest was last read.
     loaded: Option<u64>,
@@ -119,7 +125,7 @@ pub struct Social {
 
 impl Social {
     pub fn open<S: Storage>(ledger: &mut Ledger<S>, rules: Rules) -> Result<Self, SocialError> {
-        let mut s = Self { rules, parties: BTreeMap::new(), companies: BTreeMap::new(), wars: BTreeMap::new(), people: BTreeMap::new(), notices: Vec::new(), loaded: None };
+        let mut s = Self { rules, parties: BTreeMap::new(), companies: BTreeMap::new(), wars: BTreeMap::new(), people: BTreeMap::new(), in_party: BTreeMap::new(), notices: Vec::new(), loaded: None };
         s.ready(ledger)?;
         s.notices.clear();
         Ok(s)
@@ -132,8 +138,13 @@ impl Social {
         &self.rules
     }
 
-    /// Reads everything again after a storage failure left it unclear what was saved.
-    fn ready<S: Storage>(&mut self, ledger: &mut Ledger<S>) -> Result<(), SocialError> {
+    fn sort_people(&mut self) {
+        self.in_party = self.parties.iter().flat_map(|(id, p)| p.members.iter().map(|m| (m.0, *id))).collect();
+    }
+
+    /// Reads everything again after a storage failure left it unclear what was saved. Every call that
+    /// changes something does this first; whatever reads before that must do it itself.
+    pub fn ready<S: Storage>(&mut self, ledger: &mut Ledger<S>) -> Result<(), SocialError> {
         if ledger.needs_reload() {
             ledger.reload()?;
         }
@@ -143,6 +154,7 @@ impl Social {
             self.companies = load(ledger, KIND_COMPANY, number)?;
             self.wars = load(ledger, KIND_WAR, number)?;
             self.people = load(ledger, KIND_PERSON, |k| u128::from_str_radix(k, 16).ok().map(AccountId))?;
+            self.sort_people();
             self.loaded = Some(ledger.reloads());
             self.notices.push(Notice::Reloaded);
         }
@@ -169,7 +181,10 @@ impl Social {
             Err(LedgerError::NotHeld { .. }) => return Err(Refusal::Gone.into()),
             Err(e) => return Err(e.into()),
         }
-        update(&mut self.parties, c.parties);
+        if !c.parties.is_empty() {
+            update(&mut self.parties, c.parties);
+            self.sort_people();
+        }
         update(&mut self.companies, c.companies);
         update(&mut self.wars, c.wars);
         update(&mut self.people, c.people);

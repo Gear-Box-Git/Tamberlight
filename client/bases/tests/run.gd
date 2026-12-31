@@ -46,6 +46,7 @@ func _run() -> void:
 	_placing_rules()
 	await _base_screen()
 	await _craft_screen()
+	await _live_screens()
 	for e in errors.seen:
 		check(false, e)
 	print("bases: %d checks, %d failed" % [checks, failed])
@@ -244,6 +245,45 @@ func _craft_screen() -> void:
 	s.craft = {}
 	check("no power" in _texts(s), "with nothing known it still opens")
 	s.queue_free()
+	await process_frame
+
+
+## What the server sends, through to the screens.
+func _live_screens() -> void:
+	var card := {"id": 9, "name": "Dust & Tea", "body": 2, "lat": 36.0, "lon": -18.0, "rent_minutes": 5000, "last": [3, "NoFuel"]}
+	var leave := {"build": true, "own": true}
+	var state := UiState.new()
+	state.money = 500
+	state.making = {
+		"open": true, "bases": true, "mine": [card],
+		"base": {"card": card, "may": leave, "plots": [[0, 0]], "modules": [{"id": 1, "kind": "tent", "x": 8, "z": 8, "turn": 0, "level": 1, "running": true, "on": true, "health": 900}],
+			"queue": [], "power": [0, 0, 0, 0, 0], "air": true, "goods": [{"good": "copper_wire", "kg": 40, "quality": 500, "crates": [{"kind": "copper_wire", "kg": 40, "by_hand": true}]}],
+			"room": 500, "yard": [], "yard_room": 100, "racks": 4, "things": [], "crates": [], "guests": [{"id": 5, "name": "Ann", "role": "Builder"}], "ore_left": 0, "log": [[3, "NoFuel"], [9, "NoFuel"], [9000, "NoPower"]]},
+		"bench": {"bench": "base.9", "level": 0, "goods": [], "crates": [], "things": [], "orders": [], "known": [], "trust": []},
+	}
+	var b := Making.base(state)
+	check(b.news == ["The generator has run out of fuel."], "old news is left out and none is said twice, got %s" % [b.news])
+	check(b.held == 40 and b.rent_days == 3 and b.modules[0].health == 0.9, "the base in the screen's own terms")
+	check(Making.where(card) == "Oru, 36.0° north, 18.0° west", "where it is: " + Making.where(card))
+
+	var stores := StoresScreen.new()
+	stores.at_base = true
+	stores.setup(state, UiGameLink.new(state), null)
+	root.add_child(stores)
+	await process_frame
+	await process_frame
+	check("Copper wire" in _texts(stores) and "Draw" not in _texts(stores), "goods go by their own names")
+	stores._pick_group(StoresScreen.PEOPLE)
+	check("Ann" in _texts(stores), "who may come in")
+	stores.queue_free()
+
+	var homes := HomesScreen.new()
+	homes.setup(state, null, null)
+	root.add_child(homes)
+	await process_frame
+	await process_frame
+	check("Dust & Tea" in _texts(homes) and "3 days" in _texts(homes), "your bases and their rent")
+	homes.queue_free()
 	await process_frame
 
 

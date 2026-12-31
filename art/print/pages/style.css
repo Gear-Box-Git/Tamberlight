@@ -1,0 +1,44 @@
+/* One CSS pixel is half a millimetre of real paper. Nothing under 13 px: that is the smallest type a person
+   can read from half a metre on an ordinary screen. Main text is 18 px or more. */
+@font-face { font-family: Cond; src: url(../fonts/BarlowCondensed-Medium.ttf); font-weight: 500 }
+@font-face { font-family: Cond; src: url(../fonts/BarlowCondensed-Bold.ttf); font-weight: 700 }
+@font-face { font-family: Cond; src: url(../fonts/BarlowCondensed-ExtraBold.ttf); font-weight: 800 }
+@font-face { font-family: Sans; src: url(../fonts/Barlow-Regular.ttf); font-weight: 400 }
+@font-face { font-family: Sans; src: url(../fonts/Barlow-Bold.ttf); font-weight: 700 }
+@font-face { font-family: Voll; src: url(../fonts/Vollkorn.ttf); font-weight: 400 900 }
+@font-face { font-family: Voll; src: url(../fonts/Vollkorn-Italic.ttf); font-weight: 400 900; font-style: italic }
+@font-face { font-family: Pen; src: url(../fonts/Kalam-Regular.ttf); font-weight: 400 }
+@font-face { font-family: Pen; src: url(../fonts/Kalam-Bold.ttf); font-weight: 700 }
+@font-face { font-family: Quick; src: url(../fonts/Caveat.ttf); font-weight: 400 700 }
+@font-face { font-family: Neat; src: url(../fonts/PatrickHand-Regular.ttf) }
+@font-face { font-family: Type; src: url(../fonts/CourierPrime-Regular.ttf); font-weight: 400 }
+@font-face { font-family: Type; src: url(../fonts/CourierPrime-Bold.ttf); font-weight: 700 }
+@font-face { font-family: Stencil; src: url(../fonts/StardosStencil-Bold.ttf) }
+* { box-sizing: border-box; margin: 0; padding: 0 }
+body { background: #888 }
+.s { position: relative; overflow: hidden; background: #E9E3D3; color: #24211d; padding: 14px 18px; margin: 10px;
+     font: 500 19px/1.16 Cond; display: block }
+.s svg { display: block }
+.s > .in { position: absolute; inset: 0; padding: inherit }     /* render.cjs puts the words in this and enlarges it to fill the sheet */
+.s .halo text, .s text.halo { paint-order: stroke; stroke: #EDE6D2; stroke-width: 7px; stroke-linejoin: round }
+.s p, .s li { text-wrap: pretty }
+.s .fill { position: absolute; inset: 0 }
+h1 { font: 800 38px/1 Cond; letter-spacing: .02em }
+h2 { font: 700 24px/1.05 Cond }
+small { font: 500 15px/1.15 Cond }
+.pen { font-family: Pen; font-weight: 400; line-height: 1.2 } .quick { font-family: Quick; font-weight: 600; line-height: 1 }
+.neat { font-family: Neat; line-height: 1.1 } .type { font-family: Type; font-weight: 400; line-height: 1.15 }
+.serif { font-family: Voll; line-height: 1.15 }
+.cream { background: #EDE6D2 } .white { background: #EEECE5 } .yellow { background: #E2BC5A } .sage { background: #A9BFA9 }
+.pink { background: #DDA795 } .blue { background: #A9BECB } .tan { background: #CDBB93 }
+.green { background: #1F4A38; color: #EDE6D8 } .redbg { background: #9A2F22; color: #F1E9DB }
+.red { color: #A3301F } .grn { color: #1F4A38 } .ink { color: #27406b } .grey { color: #6d675d }
+table { border-collapse: collapse; width: 100% } td, th { padding: 1px 4px; text-align: left; vertical-align: top }
+td.r, th.r { text-align: right } .line td { border-bottom: 1px solid #0003 }
+hr { border: 0; border-top: 2px solid currentColor; margin: 5px 0 }
+ol, ul { padding-left: 1.2em } li { margin-bottom: 3px }
+.row { display: flex; gap: 12px } .sp { justify-content: space-between } .c { text-align: center }
+.stamp { position: absolute; border: 3px solid; border-radius: 4px; padding: 1px 8px; font: 700 20px/1.1 Cond; opacity: .75; transform: rotate(-9deg) }
+/* a numbered step with a picture */
+.step { display: flex; gap: 10px; align-items: center; margin-bottom: 6px } .step b.n { flex: none; width: 34px; height: 34px; border-radius: 50%;
+  background: #1F4A38; color: #fff; font: 700 24px/34px Cond; text-align: center }

@@ -1,1 +1,4 @@
-{}
+{
+  "job:board/first_delivery": ["tests/server.rs::four_players_deliver_their_first_crate"],
+  "ship:tern": ["tests/server.rs::four_players_deliver_their_first_crate", "tests/trip.rs::the_whole_way_from_corrin_ring_to_vantry"]
+}

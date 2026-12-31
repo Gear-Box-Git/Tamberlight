@@ -7,7 +7,7 @@
 //! All property moves through the ledger. Each call saves its orders, knowledge and entries in one
 //! commit, so a crash at any moment loses and copies nothing, and repeating a `TxId` does nothing.
 //!
-//! Not used by the server yet: this is step 7 work running ahead. Nothing here can be bought with
+//! The server uses it only when started with `--preview craft` or `--preview bases`. Nothing here can be bought with
 //! real money, and there is no way to pay to finish sooner.
 //!
 //! Units: goods in whole kilograms, money in whole credits, time in whole minutes, quality 0 to 1000.
@@ -21,4 +21,4 @@ mod shop;
 pub use design::{Blueprint, Class, Design};
 pub use grades::{Grades, STANDARD};
 pub use rules::{Process, Rules};
-pub use shop::{Bench, CraftError, Crafts, Ctx, Fault, Maker, Order, Work};
+pub use shop::{Bench, CraftError, Crafts, Ctx, Fault, Maker, Order, Packed, Work};

@@ -1,0 +1,40 @@
+{
+ "size": [2048, 1280],
+ "sheets": {
+  "tag_01": {"mm": [120, 70], "uv": [0.816406, 0.00625, 0.933594, 0.115625], "paper": "#EEE6D2", "text": "RATIONS 14 DAYS OH 4021 / 1"},
+  "tag_02": {"mm": [120, 70], "uv": [0.816406, 0.128125, 0.933594, 0.2375], "paper": "#EEE6D2", "text": "AIR FILTER 6 OFF OH 4158 / 4"},
+  "tag_03": {"mm": [120, 70], "uv": [0.816406, 0.25, 0.933594, 0.359375], "paper": "#EEE6D2", "text": "DRESSINGS STERILE OH 4295 / 7"},
+  "tag_04": {"mm": [120, 70], "uv": [0.816406, 0.371875, 0.933594, 0.48125], "paper": "#EEE6D2", "text": "FUSE, GLASS 25 A OH 4432 / 1"},
+  "tag_05": {"mm": [120, 70], "uv": [0.003906, 0.60625, 0.121094, 0.715625], "paper": "#E2BE5A", "text": "SEAL, DOOR LARGE OH 4569 / 4"},
+  "tag_06": {"mm": [120, 70], "uv": [0.128906, 0.60625, 0.246094, 0.715625], "paper": "#EEE6D2", "text": "LAMP 24 V OH 4706 / 7"},
+  "tag_07": {"mm": [120, 70], "uv": [0.253906, 0.60625, 0.371094, 0.715625], "paper": "#EEE6D2", "text": "BLANKET GREY OH 4843 / 1"},
+  "tag_08": {"mm": [120, 70], "uv": [0.378906, 0.60625, 0.496094, 0.715625], "paper": "#EEE6D2", "text": "BOOT, LEFT 9 OH 4980 / 4"},
+  "tag_09": {"mm": [120, 70], "uv": [0.503906, 0.60625, 0.621094, 0.715625], "paper": "#EEE6D2", "text": "BOOT, RIGHT 9 OH 5117 / 7"},
+  "tag_10": {"mm": [120, 70], "uv": [0.628906, 0.60625, 0.746094, 0.715625], "paper": "#EEE6D2", "text": "CABLE 30 M OH 5254 / 1"},
+  "tag_11": {"mm": [120, 70], "uv": [0.753906, 0.60625, 0.871094, 0.715625], "paper": "#E2BE5A", "text": "WATER DRINKING OH 5391 / 4"},
+  "tag_12": {"mm": [120, 70], "uv": [0.878906, 0.60625, 0.996094, 0.715625], "paper": "#EEE6D2", "text": "OIL NOT DRINKING OH 5528 / 7"},
+  "tag_13": {"mm": [120, 70], "uv": [0.003906, 0.728125, 0.121094, 0.8375], "paper": "#EEE6D2", "text": "HOSE FIRE OH 5665 / 1"},
+  "tag_14": {"mm": [120, 70], "uv": [0.128906, 0.728125, 0.246094, 0.8375], "paper": "#EEE6D2", "text": "SUIT PATCH 40 OFF OH 5802 / 4"},
+  "tag_15": {"mm": [120, 70], "uv": [0.253906, 0.728125, 0.371094, 0.8375], "paper": "#EEE6D2", "text": "GASKET WRONG SIZE OH 5939 / 7"},
+  "tag_16": {"mm": [120, 70], "uv": [0.378906, 0.728125, 0.496094, 0.8375], "paper": "#EEE6D2", "text": "FORMS BLANK OH 6076 / 1"},
+  "tag_17": {"mm": [120, 70], "uv": [0.503906, 0.728125, 0.621094, 0.8375], "paper": "#E2BE5A", "text": "SOAP CARBOLIC OH 6213 / 4"},
+  "tag_18": {"mm": [120, 70], "uv": [0.628906, 0.728125, 0.746094, 0.8375], "paper": "#EEE6D2", "text": "TEA GUARD THIS OH 6350 / 7"},
+  "tag_19": {"mm": [120, 70], "uv": [0.753906, 0.728125, 0.871094, 0.8375], "paper": "#EEE6D2", "text": "VALVE INLET OH 6487 / 1"},
+  "tag_20": {"mm": [120, 70], "uv": [0.878906, 0.728125, 0.996094, 0.8375], "paper": "#EEE6D2", "text": "VALVE OUTLET OH 6624 / 4"},
+  "tag_21": {"mm": [120, 70], "uv": [0.003906, 0.85, 0.121094, 0.959375], "paper": "#EEE6D2", "text": "BOLT, M12 200 OFF OH 6761 / 7"},
+  "tag_22": {"mm": [120, 70], "uv": [0.128906, 0.85, 0.246094, 0.959375], "paper": "#EEE6D2", "text": "ROPE INSPECTED OH 6898 / 1"},
+  "tag_23": {"mm": [120, 70], "uv": [0.253906, 0.85, 0.371094, 0.959375], "paper": "#E2BE5A", "text": "GLOVES PAIRS OH 7035 / 4"},
+  "tag_24": {"mm": [120, 70], "uv": [0.378906, 0.85, 0.496094, 0.959375], "paper": "#EEE6D2", "text": "PAINT GREY, AGAIN OH 7172 / 7"},
+  "patience_names": {"mm": [2060, 940], "uv": [0.003906, 0.00625, 0.808594, 0.59375], "paper": "#262A2A", "text": "Simone Achard Ruth Ansah Nia Boateng Oskar Brandt Hugh Carrow Rafe Collier Marcus Dell Ingrid Falk Bela Farkas Yara Haddad Lena Haugen Joseph Imrie Emil Kosta Dov Lerner Greta Lund Ola Mbeki Hanne Moller Karel Novy Thea Nyberg Samuel Okoro Frances Orr Daniel Osei Jonah Pryce Adam Quill Paulo Reis Tobias Renn Mina Sato Amara Seck Anneke Strand Will Tanner Elsie Tarn Isaac Thorne Idris Vale Petra Voss Cora Whitby"}
+ },
+ "patches": {
+  "back": [0.820312, 0.5],
+  "tape": [0.820312, 0.525],
+  "steel": [0.820312, 0.55],
+  "pin_red": [0.820312, 0.575],
+  "pin_blue": [0.835938, 0.5],
+  "pin_yellow": [0.835938, 0.525],
+  "pin_green": [0.835938, 0.55],
+  "pin_white": [0.835938, 0.575]
+ }
+}

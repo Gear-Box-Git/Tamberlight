@@ -6,6 +6,8 @@ extends Node
 var state: UiState
 var game: Object
 var names := {} ## EntityId -> person's name
+var you := -1 ## our own body's EntityId
+var me := -1 ## our own body
 var ships := {} ## EntityId -> {"model", "state": the latest state_changed}
 ## Why the game last ended, as a plain sentence. Empty when the player chose to leave.
 var last_reason := ""
@@ -28,9 +30,11 @@ const LEFT := 3000.0
 const LIMBS: Array[String] = ["head", "chest", "left_arm", "right_arm", "left_leg", "right_leg"]
 
 signal ended(reason: String)
+signal company_changed() ## what we know of our company is out of date
+signal answered(refusal: String) ## to any request; empty when the server agreed
 
 var _leaving: Variant = null # whether the clearance we hold is to leave, once we know
-var _cleared_at := 0 # when the tower last spoke, in ms
+var _opening := 0 # when the hangar door began to open for us, in ms, or 0
 var _trips_due := 0 # when to ask again how far every place is, in ms
 
 
@@ -84,8 +88,11 @@ func _on_lost() -> void:
 	state.take({"retrying": true, "ping_ms": 0})
 
 
-func _on_connected(_you: int) -> void:
+func _on_connected(id: int) -> void:
 	_back = true
+	you = id
+	me = id
+	state.take({"making": {}}) # the server says again what is open
 
 
 func _on_spawned(id: int, info: Dictionary) -> void:
@@ -107,6 +114,7 @@ func _on_state(id: int, now: Dictionary) -> void:
 
 
 func _on_reply(_seq: int, refusal: String) -> void:
+	answered.emit(refusal)
 	if refusal != "":
 		state.notice.emit(UiWords.refusal(refusal), "attention")
 
@@ -196,8 +204,13 @@ func _landing(l: Dictionary) -> Dictionary:
 	if _leaving and l.get("distance", 0.0) > LEFT:
 		return {}
 	out["leaving"] = _leaving
+	# The tower clears a ship to leave only once the door is fully open.
 	if _leaving and DOOR_SECONDS.has(l.get("station")):
-		out["door_s"] = maxf(0.0, DOOR_SECONDS[l["station"]] - (Time.get_ticks_msec() - _cleared_at) / 1000.0)
+		out["door_s"] = 0.0
+		if l.get("opening", false):
+			if _opening == 0:
+				_opening = Time.get_ticks_msec()
+			out["door_s"] = maxf(1.0, DOOR_SECONDS[l["station"]] - (Time.get_ticks_msec() - _opening) / 1000.0)
 	return out
 
 
@@ -294,10 +307,24 @@ func request(action: Dictionary) -> void:
 		state.notice.emit("You are not connected to a game.", "attention")
 
 
+## Marks for the party where we stand. False when there is nothing to mark.
+func mark_here() -> bool:
+	return game != null and game.has_method("mark_here") and int(game.call("mark_here", "")) >= 0
+
+
 func say(text: String, channel: Variant = "Nearby") -> void:
 	var clean := text.strip_edges().left(240)
 	if clean != "":
 		request({"type": "Say", "channel": channel, "text": clean})
+
+
+## Someone in our party who is too far away to see.
+func _mate(body: int) -> String:
+	for p: Dictionary in state.social.get("parties", []):
+		for m: Dictionary in p["members"]:
+			if m.get("body") != null and int(m["body"]) == body:
+				return m["name"]
+	return "Someone"
 
 
 ## Reads a Rust enum value in either form: {"type": "Paid", ...} or {"Paid": {...}} or "Landed".
@@ -332,7 +359,7 @@ func on_event(e: Variant) -> void:
 			if k[0] == "Person":
 				names[b["id"]] = k[1]["name"]
 		"Said":
-			state.said.emit({"who": names.get(b["who"], "Someone"), "text": str(b["text"]), "channel": b["channel"], "kind": "chat"})
+			state.said.emit({"who": names.get(b["who"], _mate(b["who"])), "text": str(b["text"]), "channel": b["channel"], "kind": "chat"})
 		"Speech": # a guide or character line, already looked up
 			state.said.emit({"who": str(b.get("who", "")), "text": str(b.get("text", "")), "channel": "Radio", "kind": "speech"})
 		"Jobs":
@@ -341,8 +368,17 @@ func on_event(e: Variant) -> void:
 		"Tower":
 			var at := int(b.get("station", 5))
 			_leaving = null
-			_cleared_at = Time.get_ticks_msec()
+			_opening = 0
 			state.said.emit({"who": UiWords.tower_name(at), "text": UiWords.tower(at, b["line"]), "channel": "Radio", "kind": "speech"})
+		"Make":
+			state.take({"making": Making.heard(state.making, b["value"])})
+			var words := Making.notice(b["value"])
+			if not words.is_empty():
+				state.notice.emit(words[0], words[1])
+		"Asked":
+			state.notice.emit("%s %s. See Friends and party in the menu." % [b["by"], UiWords.ASKED.get(b["what"], "asks you something")], "")
+		"CompanyChanged":
+			company_changed.emit()
 		"EmberRead":
 			state.notice.emit("This ember leads to %s" % BODIES.get(int(b["to"]), "a place not on your map"), "")
 		"SwapAsked":
