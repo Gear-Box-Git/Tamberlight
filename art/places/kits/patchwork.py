@@ -427,7 +427,7 @@ def pw_box_home(m):
     m.lathe("steel_dark", [(0.1, 2.88), (0.2, 2.9), (0.2, 2.93), (0, 3.0)], (1.2, 0, 0.6), seg=18)
     m.box("wall_panel_dark", (0.7, 0.36, 0.6), (-1.0, 2.72, -0.5), bevel=0.02)
     for i in range(6):
-        m.box("black", (0.56, 0.02, 0.004), (-1.0, 2.6 + 0.045 * i, -0.198), bevel=0)
+        m.box("black", (0.56, 0.02, 0.008), (-1.0, 2.6 + 0.045 * i, -0.198), bevel=0)
 
 
 # ---------------------------------------------------------------- deck
@@ -534,7 +534,7 @@ def pw_fuel_pump(m):
     m.box("red", (0.52, 1.18, 0.36), (0, 0.74, 0.36), bevel=0.02)
     m.box("steel_dark", (0.46, 0.5, 0.008), (0, 0.46, 0.543), bevel=0.002)
     for i in range(6):
-        m.box("black", (0.3, 0.012, 0.003), (0, 0.34 + 0.035 * i, 0.548), bevel=0)
+        m.box("black", (0.3, 0.012, 0.008), (0, 0.34 + 0.035 * i, 0.548), bevel=0)
     for x in (-0.2, 0.2):
         for y in (0.24, 0.68):
             m.cyl("steel_clean", 0.008, 0.004, (x, y, 0.547), rx(90), seg=8)
@@ -613,8 +613,8 @@ def heap(m, seed, r=2.2, h=1.7, n=46, core=1.0):
             m.lathe("black", [(0.23, 0), (0.19, 0.12), (0.11, 0.27), (0, 0.3)][::-1], at, q, seg=12, crease=70)
         else:  # tank end
             m.lathe(PAINT, [(0.3, 0), (0.3, 0.16), (0.24, 0.25), (0.12, 0.3), (0, 0.31)], at - q[:, 1] * 0.06, q, seg=16, color=pick(g, int(g.integers(6))), crease=60)
-    f = np.linspace(0, 0.78, 7)
-    sv.solid_round(m, [(r * (1 - (a + b) / 2 / 0.9) ** 0.74, h * a, h * b) for a, b in zip(f, f[1:])])
+    f = np.linspace(0, 0.93, 8)
+    sv.solid_round(m, [(r * 1.02 * (1 - a / 0.98) ** 0.74, h * a, h * b) for a, b in zip(f, f[1:])])
 
 
 heap(KIT.add("pw_heap_a", sv.Lean(), 200), 1)
@@ -1487,8 +1487,8 @@ def console(m, pages=("patch_wheel", "patch_deck", "patch_air"), seed=6):
             for y in (0.15, 0.67):
                 m.cyl("steel_clean", 0.008, 0.004, (x + s * (w / 2 - 0.045), y, 0.2355), rx(90), seg=8)
         for k in range(5):
-            m.box("black", (w * 0.5, 0.009, 0.002), (x, 0.22 + 0.025 * k, 0.2362), bevel=0)
-            m.box("black", (w * 0.6, 0.009, 0.002), (x, 0.4 + 0.03 * k, -0.271), bevel=0)
+            m.box("black", (w * 0.5, 0.009, 0.007), (x, 0.22 + 0.025 * k, 0.2362), bevel=0)
+            m.box("black", (w * 0.6, 0.009, 0.007), (x, 0.4 + 0.03 * k, -0.271), bevel=0)
     m.box(PAINT, (2.96, 0.5, 0.012), (0, 0.5, -0.25), bevel=0.003, color=paint(DARK))
     # desk: three plates that nearly match
     r = rx(10)
@@ -1527,7 +1527,7 @@ def console(m, pages=("patch_wheel", "patch_deck", "patch_air"), seed=6):
     m.box("plastic", (0.16, 0.05, 0.22), p(0.36, y + 0.025, 0.16), r, bevel=0.008, color=DARK)
     for i, a in enumerate((25, 5)):
         x = 0.33 + 0.06 * i
-        m.box("black", (0.012, 0.002, 0.18), p(x, y + 0.0505, 0.16), r, bevel=0)
+        m.box("black", (0.012, 0.008, 0.18), p(x, y + 0.048, 0.16), r, bevel=0)
         e = p(x, y + 0.03, 0.16)
         m.beam("steel_clean", e, e + r @ rx(a) @ np.array([0, 0.11, 0]), 0.008)
         m.box("plastic", (0.036, 0.03, 0.03), e + r @ rx(a) @ np.array([0, 0.12, 0]), r @ rx(a), bevel=0.007, color=(RED, INK)[i])

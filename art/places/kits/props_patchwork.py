@@ -249,7 +249,7 @@ def screen(m, name, size, at=(0, 0, 0), rot=I3, body="plastic", color=DARK, dept
         for y in (-1, 1):
             m.cyl("steel_clean", 0.005, 0.003, p(x * (w / 2 + e * 0.5), y * (h / 2 + e * 0.5), 0.0095), rot @ rx(90), seg=8)
     for k in range(5):
-        m.box("plastic", (w * 0.6, 0.006, 0.002), p(0, h * 0.12 + 0.016 * k, -depth - 0.004), rot, bevel=0, color="#0E0F10")
+        m.box("plastic", (w * 0.6, 0.006, 0.007), p(0, h * 0.12 + 0.016 * k, -depth - 0.004), rot, bevel=0, color="#0E0F10")
 
 
 # ---------------------------------------------------------------- ship parts

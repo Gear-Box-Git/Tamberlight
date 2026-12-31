@@ -251,5 +251,5 @@ def crawl(p):
     for x, y, c in ((-0.52, 0, "white"), (-0.5, 1.25, "teal"), (-1.76, 0, "orange")):  # steps up to the hatch
         p.put(f"pr_crate_{c}", (hx + x, LOW + y, hz))
     p.put("pr_locker", (3.3, LOW, -5.26), 180, tint=ORANGE)
-    p.light((1.5, LOW + 3, -7), "#FF6A50", 1.6, 6, far=40)
+    p.light((1.5, LOW + 3, -7), "#FF6A50", 2.6, 7, far=40)
     p.probe((0, LOW + 2, -7), (8, 4, 4), "#5A4A48", 0.5)

@@ -299,7 +299,7 @@ def rover(m, jack=True):
         m.box("red", (0.14, 0.08, 0.012), (s * 0.62, 1.1, -2.068), bevel=0.003)
     m.tube("steel_dark", sv.smooth_path([(-0.7, 0.72, 2.0), (-0.72, 0.72, 2.24), (-0.5, 0.74, 2.32), (0.5, 0.74, 2.32), (0.72, 0.72, 2.24), (0.7, 0.72, 2.0)], 4), 0.045, 12)
     for i in range(6):
-        m.box("black", (0.5, 0.012, 0.004), (0, 0.92 + 0.045 * i, 2.052), bevel=0)
+        m.box("black", (0.5, 0.012, 0.008), (0, 0.92 + 0.045 * i, 2.052), bevel=0)
     # cab
     Z0, Z1 = -1.4, 0.36
     m.box(PAINT, (1.62, 0.34, Z1 - Z0), (0, 1.36, (Z0 + Z1) / 2), bevel=0.03, color=cab)
@@ -858,7 +858,7 @@ def pl_radio_rack(m):
         m.box("steel_dark", (0.008, 2.05, 0.46), (x, 1.1, 0), bevel=0)
     for b in (-1, 1):
         for k in range(6):
-            m.box("black", (0.5, 0.012, 0.003), (b * 0.39, 1.6 + 0.04 * k, -0.267), bevel=0)
+            m.box("black", (0.5, 0.012, 0.008), (b * 0.39, 1.6 + 0.04 * k, -0.267), bevel=0)
     m.collide((1.6, 2.2, 0.55), (0, 1.1, 0))
     n = 0
     for s in (-0.39, 0.39):
@@ -901,7 +901,7 @@ def pl_radio_rack(m):
                 m.cyl("black", 0.07, 0.002, (s - 0.16, cy, z), rx(90), seg=28)
                 for i in range(7):
                     w = 0.066 * math.sqrt(max(0.05, 1 - ((i - 3) / 3.3) ** 2))
-                    m.box("steel_satin", (2 * w, 0.005, 0.003), (s - 0.16, cy - 0.054 + 0.018 * i, z + 0.003), bevel=0, color=0.5)
+                    m.box("steel_satin", (2 * w, 0.005, 0.0066), (s - 0.16, cy - 0.054 + 0.018 * i, z + 0.003), bevel=0, color=0.5)
                 for i in range(4):
                     m.lathe("plastic", [(0.017, 0), (0.015, 0.018), (0, 0.018)], (s + 0.0 + 0.065 * i, cy + 0.01, z), rx(90), seg=16, color=INK)
                     m.box("paper", (0.002, 0.012, 0.0006), (s + 0.0 + 0.065 * i, cy + 0.018, z + 0.0183), bevel=0)
@@ -926,7 +926,7 @@ def pl_bar(m):
         m.box("steel_dark", (0.08, 0.2, 0.62), (x, 0.1, 0), bevel=0.006)
         m.box("steel_dark", (0.14, 0.02, 0.7), (x, 0.01, 0), bevel=0.004)
         m.box("steel_dark", (0.08, 0.16, 0.5), (x, 0.89, 0), bevel=0.006)
-    hand(m, "NO SMOKING NEAR THIS", 0.1, (0, 0.47, 0.331), seed=12)
+    hand(m, "NO SMOKING NEAR THIS", 0.1, (0, 0.47, 0.343), seed=12)
     for i in range(3):
         m.box("timber_dark", (3.8, 0.055, 0.245), (0, 0.9975, -0.2 + 0.25 * i), bevel=0.006, color=(1, 0.88, 0.96)[i])
     m.box("gold_foil", (3.82, 0.02, 0.012), (0, 0.9975, 0.43), bevel=0.003)

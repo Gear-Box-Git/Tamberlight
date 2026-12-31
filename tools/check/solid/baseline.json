@@ -79,9 +79,9 @@
   "unseen": 0.5
  },
  "false_bottom": {
-  "ghost": 2.0,
-  "hole": 0.8,
-  "unseen": 5.4
+  "ghost": 4.1,
+  "hole": 0.0,
+  "unseen": 0.4
  },
  "fry": {
   "bare_share": 0.78,
@@ -140,9 +140,9 @@
   "unseen": 18.4
  },
  "keel_up": {
-  "ghost": 7.3,
-  "hole": 2.6,
-  "unseen": 4.1
+  "ghost": 2.5,
+  "hole": 1.7,
+  "unseen": 0.5
  },
  "kit_yard": {
   "ghost": 0.6
@@ -217,10 +217,10 @@
   "unseen": 79.9
  },
  "odd_lot": {
-  "air": 49.7,
-  "ghost": 9.7,
-  "hole": 0.3,
-  "unseen": 44.1
+  "air": 48.3,
+  "ghost": 11.9,
+  "hole": 0.1,
+  "unseen": 58.5
  },
  "ostrell_bastion": {
   "ghost": 16.6,
@@ -276,9 +276,9 @@
   "pokes_m": 2.1
  },
  "picked_clean": {
-  "ghost": 196.7,
-  "hole": 2.0,
-  "unseen": 106.0
+  "ghost": 28.2,
+  "hole": 2.2,
+  "unseen": 6.4
  },
  "reefwright_cowrie": {
   "ghost": 7.2,
@@ -331,9 +331,9 @@
   "pokes_m": 6.5
  },
  "second_crop": {
-  "ghost": 103.5,
+  "ghost": 0.2,
   "hole": 6.0,
-  "unseen": 7.8
+  "unseen": 0.8
  },
  "shoal": {
   "air": 8.2,
@@ -351,9 +351,9 @@
   "unseen": 18.2
  },
  "slow_puncture": {
-  "ghost": 75.7,
-  "hole": 4.6,
-  "unseen": 5.1
+  "ghost": 1.0,
+  "hole": 5.1,
+  "unseen": 0.4
  },
  "stack_breakers": {
   "ghost": 2.8,
@@ -408,10 +408,10 @@
   "pokes_m": 1.7
  },
  "tall_story": {
-  "air": 1.4,
-  "ghost": 7.0,
-  "hole": 1.4,
-  "unseen": 3.3
+  "air": 0.6,
+  "ghost": 0.1,
+  "hole": 1.1,
+  "unseen": 2.3
  },
  "tern": {
   "bare_share": 0.75,
@@ -425,9 +425,9 @@
   "unseen": 22.1
  },
  "windfall": {
-  "ghost": 6.1,
-  "hole": 2.3,
-  "unseen": 1.9
+  "ghost": 0.7,
+  "hole": 1.4,
+  "unseen": 0.3
  },
  "wren": {
   "bare_share": 0.45,
