@@ -199,4 +199,9 @@ impl ShipSpec {
     pub fn standing_height(&self) -> f64 {
         -self.gear.feet.iter().map(|f| f.y).fold(f64::INFINITY, f64::min)
     }
+
+    /// The same with the legs folded, lying on its belly.
+    pub fn lying_height(&self) -> f64 {
+        self.standing_height() - crate::contact::LEG
+    }
 }

@@ -37,7 +37,7 @@ fn the_landing_guide_leads_her_door_to_the_port() {
     let mut nav = Nav::default();
     assert_eq!(shown(&nav, berth)["tower"], json!(id), "nobody to call");
     let tower = |line| GameEvent::Tower { station: id, line };
-    nav.asked(id);
+    nav.asked(id, None);
     nav.hear(&tower(TowerLine::Cleared { pad: 0 }));
     let out = shown(&nav, Pose { pos: d.berth() + d.out * 40.0, ..berth })["landing"].clone();
     let near = |key: &str, want: f64| assert!((out[key].as_f64().unwrap() - want).abs() < 0.01, "{key} in {out}");

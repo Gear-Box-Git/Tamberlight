@@ -175,6 +175,7 @@ pub struct Jobs<S> {
     loaded: Option<u64>,
     offer_all: bool,
     offer_trials: bool,
+    offer_fights: bool,
     /// The last day clients were topped up.
     topped_up: u64,
 }
@@ -196,6 +197,7 @@ impl<S: Storage> Jobs<S> {
             loaded: None,
             offer_all: false,
             offer_trials: false,
+            offer_fights: false,
             topped_up: 0,
         };
         j.ready()?;
@@ -285,6 +287,10 @@ impl<S: Storage> Jobs<S> {
     pub fn offer_trials(&mut self, yes: bool) {
         self.offer_trials = yes;
     }
+    /// Also offers work that needs ships to fight, on a server that has them.
+    pub fn offer_fights(&mut self, yes: bool) {
+        self.offer_fights = yes;
+    }
 
     // Reading
 
@@ -305,6 +311,10 @@ impl<S: Storage> Jobs<S> {
     pub fn jobs_of(&self, who: AccountId) -> impl Iterator<Item = &Job> + '_ {
         self.jobs.values().filter(move |j| j.has(who))
     }
+    /// Jobs under way that bring ships along.
+    pub fn with_fights(&self) -> impl Iterator<Item = &Job> + '_ {
+        self.jobs.values().filter(|j| self.content.fights.contains_key(&j.def))
+    }
     /// Jobs under way that have points to visit.
     pub fn with_marks(&self) -> impl Iterator<Item = &Job> + '_ {
         self.jobs.values().filter(|j| self.content.marks.contains_key(&j.def))
@@ -323,7 +333,7 @@ impl<S: Storage> Jobs<S> {
         self.notices.push(n);
     }
 
-    fn offer_id(&self, def: &str, who: AccountId, p: &Player) -> u64 {
+    pub(crate) fn offer_id(&self, def: &str, who: AccountId, p: &Player) -> u64 {
         let n = p.taken.get(def).copied().unwrap_or(0);
         // 63 bits, because Godot's whole numbers are signed.
         (derive_id(&format!("offer:{def}"), &[who.0, u128::from(n)]) as u64) >> 1
@@ -338,7 +348,7 @@ impl<S: Storage> Jobs<S> {
             .filter(|(key, d)| {
                 let busy = self.jobs.values().any(|j| j.leader == who && j.def == **key);
                 let funded = d.paid_by_mint || self.ledger.credits(npc_account(&d.client)) >= d.pay;
-                let ready = self.offer_all || ((d.open || d.trial && self.offer_trials) && p.trust(&d.client) >= d.trust);
+                let ready = self.offer_all || ((d.open || d.trial && self.offer_trials && (self.offer_fights || !self.content.fights.contains_key(*key))) && p.trust(&d.client) >= d.trust);
                 ready && !busy && funded && !(d.once && done(key)) && d.after.as_ref().is_none_or(|a| done(a))
             })
             .map(|(key, _)| Offer { id: self.offer_id(key, who, p), def: key.clone() })
@@ -478,6 +488,11 @@ impl<S: Storage> Jobs<S> {
         let Some(Offer { id, def: key }) = self.offers(leader).into_iter().find(|o| o.id == offer) else {
             return Err(Refusal::Gone.into());
         };
+        self.take(ctx, leader, id, key, leader_weight, party)
+    }
+
+    /// The rest of `accept`, once it is known that the job is on offer.
+    pub(crate) fn take(&mut self, ctx: Ctx, leader: AccountId, id: u64, key: String, leader_weight: u16, party: &[CrewMember]) -> Result<Outcome, JobError> {
         if self.jobs.contains_key(&id) {
             return Err(Refusal::Gone.into());
         }

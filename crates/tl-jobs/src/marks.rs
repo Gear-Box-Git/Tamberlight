@@ -64,6 +64,12 @@ pub enum Near {
 }
 
 impl Near {
+    pub fn body(self) -> u16 {
+        match self {
+            Near::Corrin => 5,
+            Near::Vantry => 7,
+        }
+    }
     /// The port's key.
     pub fn station(self) -> &'static str {
         match self {
@@ -86,11 +92,7 @@ impl Mark {
         p
     }
     pub fn pose(&self) -> Pose {
-        let body = match self.near {
-            Near::Corrin => 5,
-            Near::Vantry => 7,
-        };
-        Pose { frame: FrameId::Body(body), pos: DVec3::from(self.at), rot: glam::DQuat::IDENTITY }
+        Pose { frame: FrameId::Body(self.near.body()), pos: DVec3::from(self.at), rot: glam::DQuat::IDENTITY }
     }
 }
 

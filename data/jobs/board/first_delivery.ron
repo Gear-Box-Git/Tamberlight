@@ -15,14 +15,14 @@
     steps: [
         (
             goal: Enter("corrin.hangar"),
-            title: "Go down to your hangar",
-            hint: "Take the lift from your flat.",
+            title: "Go out to your hangar",
+            hint: "The front door of your flat opens straight into it.",
             say: "fd_hangar",
         ),
         (
             goal: Load,
             title: "Load the medicine",
-            hint: "Pick up the crate, carry it up the ramp and strap it to a rail in the hold.",
+            hint: "The crate is by the freight lift. Carry it up the ramp and strap it to a rail in the hold.",
             say: "fd_load",
         ),
         (

@@ -267,7 +267,7 @@ impl Worker {
                 wait = Duration::from_millis(250);
             }
             match ended {
-                Some(EndReason::Refused(RefuseReason::Restarting)) | None => {}
+                Some(EndReason::Refused(RefuseReason::Restarting | RefuseReason::TooSlow)) | None => {}
                 Some(final_answer) => return final_answer,
             }
             if Instant::now() + wait > give_up {
