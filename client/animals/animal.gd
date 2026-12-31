@@ -12,7 +12,6 @@ signal stepped(foot: String, at: Vector3)
 
 const KINDS: Array[String] = ["dune_grazer", "pack_hunter", "cave_crab", "ice_eel", "gas_drifter", "sill_giant"]
 const FOLDER := "res://assets/animals/"
-const SWITCH := "tamberlight/animals/enabled"
 
 ## Acts that move the body. The rest hold still and play one clip.
 const MOVING: Array[String] = ["Go", "Stalk", "Snap"]
@@ -53,19 +52,7 @@ var _owed := 0.0
 var _skip := 0
 
 
-## Off until build step 7. Nothing in the game shows an animal while this is false.
-static func enabled() -> bool:
-	return ProjectSettings.get_setting(SWITCH, false)
-
-
-## The model for a kind, or null while animals are switched off or the kind is unknown.
-static func create(which: String) -> Animal:
-	if not enabled():
-		return null
-	return build(which)
-
-
-## The same, whatever the switch says. For tests and viewers.
+## The model for a kind, or null if there is no such animal.
 static func build(which: String) -> Animal:
 	if which not in KINDS:
 		return null
@@ -80,6 +67,11 @@ func show_state(state: Dictionary) -> void:
 	for key: String in _state:
 		if state.has(key):
 			_state[key] = state[key]
+
+
+## At its fastest gait.
+func is_running() -> bool:
+	return playing.begins_with("run") or playing == "flee" or playing == "dash"
 
 
 func _load() -> void:
@@ -187,7 +179,7 @@ func _live(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
-	# Far animals are animated less often.
+	# Far animals are animated less often, and those behind the camera hardly at all.
 	_owed += dt
 	_skip -= 1
 	if _skip > 0:
@@ -195,6 +187,8 @@ func _process(dt: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var far := camera.global_position.distance_to(global_position) / size if camera else 0.0
 	_skip = 1 if far < 40.0 else 2 if far < 90.0 else 4
+	if camera and far > 3.0 and camera.is_position_behind(global_position):
+		_skip = 5
 	advance(_owed)
 	_owed = 0.0
 

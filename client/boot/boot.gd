@@ -27,6 +27,7 @@ var ui: UiRoot
 var hands: Hands
 var guns: Fight
 var fight: CombatRoot
+var animals: AnimalsRoot
 var tools := ToolChoice.new()
 var marks := JobMarks.new()
 var story: StoryScene
@@ -91,6 +92,8 @@ func _ready() -> void:
 	fight = CombatRoot.new(ui, entities)
 	add_child(fight)
 	add_child(marks)
+	animals = AnimalsRoot.new(ui)
+	add_child(animals)
 	entities.own_slate = func() -> UiWristSlate: return UiWristSlate.make(ui.state, ui.link)
 	story = StoryScene.new(scenery)
 	add_child(story)
@@ -278,6 +281,7 @@ func _use_hands(me: Dictionary) -> void:
 	var ship: int = Game.ship_of(me["id"])
 	var feet: Vector3 = Game.transform_of(me["id"]).origin
 	var prompts := hands.look(me, ship, feet, camera.global_transform)
+	tools.wild = animals.in_reach(camera.global_position)
 	prompts.append_array(tools.prompts(me, entities.seams.values(), camera.global_transform))
 	if ui.state.tale().get("ask") != null:
 		prompts.push_front({"action": "answer", "text": "Answer"})

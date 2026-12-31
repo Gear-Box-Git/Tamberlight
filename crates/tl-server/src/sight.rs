@@ -63,6 +63,10 @@ pub enum Kind {
     Crate,
     /// The glow left by a ship that crossed.
     Ember,
+    Animal {
+        /// Metres at which it is first sent: a giant is news from further off than a crab.
+        reach: u16,
+    },
 }
 
 impl Kind {
@@ -272,6 +276,7 @@ impl Sight {
             Kind::Ship { .. } => SEE_SHIP,
             Kind::Ember => SEE_EMBER,
             Kind::Person { .. } | Kind::Crate => SEE_PERSON,
+            Kind::Animal { reach } => reach.into(),
         };
         let reach = t.hull.map_or(reach, |(_, shows)| reach.min(shows)) * slack;
         // Written so that a place nobody can work out counts as out of sight.
@@ -314,6 +319,8 @@ impl Sight {
                 let calm = match self.things[*i].kind {
                     Kind::Ship { .. } => *far >= CLOSE * CLOSE,
                     Kind::Crate => *far >= ROOM * ROOM,
+                    // Small in the view by then, and slow.
+                    Kind::Animal { reach } => *far >= (f64::from(reach) * 0.4).powi(2),
                     _ => false,
                 };
                 let calm = match self.things[*i].still {

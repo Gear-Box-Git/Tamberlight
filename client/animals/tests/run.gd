@@ -19,8 +19,6 @@ var checked := 0
 
 
 func _initialize() -> void:
-	_check("switched off in the project", not Animal.enabled())
-	_check("nothing is made while switched off", Animal.create("dune_grazer") == null)
 	_check("unknown kinds are refused", Animal.build("dragon") == null)
 	await process_frame  # nothing animates before the tree is running
 	var only := OS.get_cmdline_user_args()
