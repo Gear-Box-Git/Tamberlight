@@ -467,9 +467,9 @@ def rag(m, color="#A5452E", seed=2):
 
 @put
 def clipboard(m, sheet="gear_check"):
-    """A clipboard lying flat with a filled-in form: gear_check, tyres or deliveries, from art/print set "workshop"."""
+    """A clipboard lying flat with a filled-in form: gear_check, tyres or deliveries, or any of the stations' own in art/print set "forms"."""
     m.box("plastic", (0.23, 0.005, 0.32), (0, 0.0025, 0), bevel=0.001, color="#7A5C43")
-    m.printed("workshop", sheet, at=(0, 0.005, 0.012), rot=rx(-90), hold="lying", curl=0.006, shadow=False)
+    m.printed("workshop" if sheet in ("gear_check", "tyres", "deliveries") else "forms", sheet, at=(0, 0.005, 0.012), rot=rx(-90), hold="lying", curl=0.006, shadow=False)
     m.box("steel_clean", (0.1, 0.012, 0.03), (0, 0.010, -0.143), bevel=0.003)
 
 
