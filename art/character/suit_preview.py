@@ -188,7 +188,7 @@ def check(body):
                 hm = M[names.index("head")]
                 v = G[c_][0][np.unique(G[c_][1])]
                 if c_ in ("ring", "yoke"):      # the soft liner inside the ring belongs under the helmet
-                    g, sm = worn_ring(b), M[names.index("spine_03")]
+                    g, sm = worn_ring(b, body), M[names.index("spine_03")]
                     q = ((v - sm[:, 3]) @ sm[:, :3] - g["c"]) @ g["R"]
                     v = v[np.hypot(q[:, 0], q[:, 2]) > g["r"] - .002]
                 q = (v - hm[:, 3]) @ hm[:, :3] - (J["head"] + np.array(hc["helmet_centre_from_head_joint"]))

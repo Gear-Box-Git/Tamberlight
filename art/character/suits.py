@@ -7,6 +7,8 @@ How it works, in order:
   3. Gloves follow the hand mesh; boots, plates, rings, pack and helmet are parametric, sized by
      casting rays at the suit surface of each body. Everything has the same topology and UVs on every
      body, so one texture set serves all.
+     Straps and the belt are fitted first and press the cloth flat beneath them (press_band); plates then do the
+     same (under_plate). So they rest on the cloth on every body and in every pose, whatever its folds do.
   4. Dense meshes are baked to a shared atlas, then cut down (meshoptimizer keeps a subset of vertices).
 
 The left side (-X) is modelled and mirrored. Axes are the game axes of mh.py.
@@ -229,10 +231,10 @@ def neck_ring(b):
     return dict(c=c, R=rot([1, 0, 0], -15), r=.136 * (.7 + .3 * k), k=k)
 
 
-def worn_ring(b):
-    """The neck ring as worn: a little further back than the hole in the cloth, so long hair drops inside it."""
+def worn_ring(b, name):
+    """The neck ring as worn. With a ponytail it sits a little further back, so the hair drops inside it."""
     g = neck_ring(b)
-    return dict(g, c=g["c"] + g["R"] @ [0, 0, .011])
+    return dict(g, c=g["c"] + g["R"] @ [0, 0, .008 if name == "body_f" else -.001])
 
 
 def sim(cl, b, frames=46):
@@ -693,8 +695,17 @@ class Suit:
         self.fitted = True
         self.b, self.cl, self.name = shaped(name), cl, name
         self.canon = canon or self
+        # the seat stretches evenly between the legs
+        W, y = self.b.weights[cl.src], self.b.verts[cl.src]
+        on = (smooth(-np.abs(y[:, 0]), -.12, -.05) * smooth(-np.abs(y[:, 1] - self.b.joints["thigh_l"][1] + .06), -.13, -.05))[:, None]
+        L = laplacian(cl.Q0, len(W))
+        for _ in range(16):
+            W = W + on * (L @ W - W)
+        w = self.b.weights.copy()
+        w[cl.src] = W
+        self.b = self.b._replace(weights=w)
         self.J, self.k = self.b.joints, scale(self.b)
-        self.ring = worn_ring(self.b)
+        self.ring = worn_ring(self.b, name)
         self.parts = []
         self.cloth(folds)
         self.boots()
@@ -742,6 +753,10 @@ class Suit:
             mid = np.abs(B2[:, 0]) < 1e-6
             d[mid, 0] = 0
             self.folds = folds = np.einsum("nij,nj->ni", fr, d)
+        if self.fitted:         # no folds pinched into the seat seam
+            y = np.abs(B2[:, 1] - J["thigh_l"][1] + .06)
+            calm = 1 - .9 * smooth(-np.abs(B2[:, 0]), -.075, -.02) * smooth(-y, -.15, -.07)
+            folds = folds * calm[:, None]
         C2 = B2 + np.einsum("nij,ni->nj", fr, folds) * self.k
         # tuck the trousers into the boot shafts and the sleeves into the rings
         P0 = self.b.verts[cl.src]
@@ -783,6 +798,12 @@ class Suit:
         W3 = m3 @ self.W2
         if self.fitted:
             self.Q3 = Q3
+            if self.canon is self:      # which leg or side a point belongs to; folds may carry it over the middle
+                left = np.repeat(self.left_half(cl.Q0, cage), 64)
+                n = [np.bincount(Q3[m].ravel(), minlength=len(P)) > 0 for m in (left, ~left)]
+                self.side = n[1].astype(int) - n[0]             # -1 left, 1 right, 0 on the middle line
+            q = self.canon.side             # the trouser legs keep to their own side of the middle
+            P[:, 0] = np.where(q < 0, np.minimum(P[:, 0], -.0015), np.where(q > 0, np.maximum(P[:, 0], .0015), 0))
             P, W3 = self.press_straps(P, W3 / W3.sum(1, keepdims=True))
         N = normals(P, Q3)
         if self.canon is self:
@@ -808,13 +829,13 @@ class Suit:
         self.tree, self.cw = bvh(P, self.Q3), cKDTree(P)
 
     # ---- straps and the places where they pull the cloth in
-    def press_band(self, P, W, fr, v, on, wd, order=6, dip=.002, bone=None, grip=.9):
+    def press_band(self, P, W, fr, v, on, wd, order=6, dip=.0028, bone=None, grip=.9, ease=.0):
         """Smooths the surface round a limb where a strap sits. v: distance from the strap's middle on body_m,
         so the strap crosses the same cloth on every body. Returns the surface, weights, band and its mask."""
         def X(th, v, o):
             q = np.stack([np.ones_like(th)] + [g(j * th) for j in range(1, o + 1) for g in (np.cos, np.sin)], -1)
             return np.concatenate([q, q * (v / .02)[..., None]], -1)
-        m = on & (np.abs(v) < wd / 2 + .014)
+        m = on & (np.abs(v) < wd / 2 + .014 + ease / 2)
         x, th = limb_xy(P, fr)
         rad = P - fr["o"] - x[:, None] * fr["a"]
         r = np.linalg.norm(rad, axis=1)
@@ -827,10 +848,10 @@ class Suit:
             w = 1 / (1 + ((r[m] - A @ c) / .006) ** 2)
         ax = np.linalg.lstsq(X(th[m], v[m], 2), x[m], rcond=None)[0]
         band = dict(fr=fr, wd=wd, R=lambda t, u: X(t, u, order) @ c - dip, X=lambda t, u: X(t, u, 2) @ ax)
-        g = on * (1 - smooth(np.abs(v), wd / 2 + .005, wd / 2 + .019))
+        g = on * (1 - smooth(np.abs(v), wd / 2 + .005 + ease / 2, wd / 2 + .019 + ease))
         i = np.where(g > 0)[0]
         P = P.copy()
-        P[i] += (g[i] * (band["R"](th[i], np.clip(v[i], -wd / 2 - .012, wd / 2 + .012)) - r[i]) / r[i])[:, None] * rad[i]
+        P[i] += (g[i] * (band["R"](th[i], np.clip(v[i], -wd / 2 - .012 - ease / 2, wd / 2 + .012 + ease / 2)) - r[i]) / r[i])[:, None] * rad[i]
         if bone:
             q = (grip * on * (1 - smooth(np.abs(v), wd / 2 + .005, wd / 2 + .045)))[:, None]
             W = W * (1 - q) + one_bone(len(W), bone) * q
@@ -842,7 +863,7 @@ class Suit:
         for name, (fk, bone, y0, wd, _) in STRAPS.items():
             for s, sx in (("r", 1), ("l", -1)):         # the left one is kept, and mirrored when written out
                 fr, fc = ({**t.arm_frames(s), **t.leg_frames(s)}[fk] for t in (self, c))
-                on = (B[:, 0] * sx > 0) & (c.on_arm == (fk in ("upper", "lower")))
+                on = (c.side == sx) & (c.on_arm == (fk in ("upper", "lower")))
                 P, W, self.band[name], g = self.press_band(P, W, fr, limb_xy(B, fc)[0] - y0, on, wd, bone=bone + s)
                 self.under = np.maximum(self.under, g)
         J = self.J
@@ -853,12 +874,12 @@ class Suit:
         # the waist line of the cloth dips and climbs on some bodies; the belt follows it only a little
         x, th = limb_xy(P, fr)
         q = lambda t: np.stack([np.ones_like(t), np.cos(t), np.cos(2 * t)], -1)
-        line = np.linalg.lstsq(q(th[m]), x[m] - v[m], rcond=None)[0] * [1, .35, .35]
+        line = np.linalg.lstsq(q(th[m]), x[m] - v[m], rcond=None)[0] * [1, .5, .5]
         v = x - q(th) @ line
         even = W[~c.on_arm & (np.abs(v) < BELT / 2)].mean(0)            # the belt bends as one hoop
         q = (.85 * ~c.on_arm * (1 - smooth(np.abs(v), BELT / 2 + .004, .085)))[:, None]
         W = W * (1 - q) + even * q
-        P, W, self.band["belt"], g = self.press_band(P, W, fr, v, ~c.on_arm, BELT, 8)
+        P, W, self.band["belt"], g = self.press_band(P, W, fr, v, ~c.on_arm, BELT, 8, .0048, ease=.040)
         self.under = np.maximum(self.under, g)
         return P, W
 
@@ -922,7 +943,7 @@ class Suit:
             M = P * [m, 1, 1]
             x, th = limb_xy(M, fr)
             u, v = xy(th, x)
-            cand = np.where((u > o[:, 0].min() - .04) & (u < o[:, 0].max() + .04) & (v > o[:, 1].min() - .04) & (v < o[:, 1].max() + .04) & ((M[:, 0] < .02) | (side == 0)))[0]
+            cand = np.where((u > o[:, 0].min() - .04) & (u < o[:, 0].max() + .04) & (v > o[:, 1].min() - .04) & (v < o[:, 1].max() + .04) & ((self.canon.side == -m) | (side == 0)))[0]
             q = np.c_[u, v][cand]
             sd = signed(o, q)
             d = M[cand] - fr["o"] - x[cand, None] * fr["a"]
@@ -986,6 +1007,7 @@ class Suit:
         """Pattern pieces (front/back of each limb and of the torso), flattened by Blender, cut in halves."""
         cl, b = self.cl, self.b
         Q0, P = cl.Q0, cl.cage(b)
+        is_left = self.left_half(Q0, P)
         W = b.weights[cl.src][Q0].mean(1)
         c, N = P[Q0].mean(1), normals(P, Q0)[Q0].mean(1)
         J = b.joints                                            # torso front / back
@@ -994,7 +1016,7 @@ class Suit:
         leg = sum(W[:, JI[n + s]] for n in ("thigh", "calf", "foot") for s in ("_l", "_r")) > .5
         for mask, fk, base in ((arm, "a", 2), (leg, "l", 4)):
             for s, sx in (("l", -1), ("r", 1)):
-                m = mask & (c[:, 0] * sx > 0)
+                m = mask & (is_left == (sx < 0))
                 if fk == "a":
                     f1, f2 = self.arm_frames(s).values()
                     use2 = seg_t(c, f1["o"], f1["o"] + f1["a"] * f1["L"]) > 1
@@ -1006,8 +1028,8 @@ class Suit:
         lab = self.clean_labels(Q0, lab)
         # the two halves must be cut alike
         look = {tuple(sorted(q)): i for i, q in enumerate(Q0.tolist())}
-        lab[c[:, 0] < 0] %= 10          # a face just left of the middle may have been taken for the right leg
-        for i in np.where(c[:, 0] < 0)[0]:
+        lab[is_left] %= 10          # a face just left of the middle may have been taken for the right leg
+        for i in np.where(is_left)[0]:
             lab[look[tuple(sorted(cl.mirror0[Q0[i]]))]] = lab[i] + (10 if lab[i] >= 2 else 0)
         self.lab0 = lab
         full = flatten(P, Q0, lab, lab < 10)
@@ -1025,8 +1047,7 @@ class Suit:
             lab = np.repeat(lab, 4)
         B = self.B3
         mirv = cKDTree(B).query(B * [-1, 1, 1])[1]
-        cen = B[Q3].mean(1)[:, 0]
-        left = np.where(cen < 0)[0]
+        left = np.where(np.repeat(is_left, 64))[0]
         uvv = {}
         look = {tuple(sorted(q)): i for i, q in enumerate(Q3.tolist())}
         rf = np.array([look[tuple(sorted(q))] for q in mirv[Q3[left]].tolist()])
@@ -1044,6 +1065,20 @@ class Suit:
             for sd, (F, vi, uv, ch) in self.halves.items():
                 F, i = compact(F[see])
                 self.halves[sd] = F, vi[i], uv[i], ch[i]
+
+    def left_half(self, Q, P):
+        """Faces on the wearer's left, found by cutting along the middle line; where the legs meet, folds cross x = 0."""
+        from scipy.sparse.csgraph import connected_components
+        E, fe, _ = edges_of(Q)
+        mid = self.cl.mirror0 == np.arange(len(P))
+        fe, f = fe.ravel(), np.arange(len(Q)).repeat(4)
+        ok = ~mid[E].all(1)[fe]
+        a = sp.csr_matrix((np.ones(ok.sum()), (f[ok], fe[ok])), (len(Q), len(E)))
+        n, cc = connected_components(a @ a.T, directed=False)
+        x = P[Q].mean(1)[:, 0]
+        left = (np.bincount(cc, x) < 0)[cc]
+        assert left.sum() * 2 == len(Q) and n == 2, (n, left.sum(), len(Q))
+        return left
 
     @staticmethod
     def clean_labels(Q, lab):
@@ -1370,7 +1405,8 @@ class Suit:
         A = np.linspace(-np.pi, np.pi, 97)
         o = fr["o"] + fr["a"] * .02
         sit = lambda p: 2. - cast(self.tree, p + fr["a"] * .06, -fr["a"], 2., outer=False) - 1.94       # height of the cloth above p's own
-        out = .024 + .008 * smooth(-np.cos(A), .2, .9) - .015 * smooth(np.cos(A), .35, .85)
+        out = .024 + .008 * smooth(-np.cos(A), .2, .9) - .038 * smooth(np.cos(A), .30, .80)      # in front it goes down behind the chest plate
+        puff = (1 - .9 * smooth(np.cos(A), .30, .80))[:, None]
         bot, dd = polar(fr, A, np.zeros(97), r + out)
         hb = sit(bot)
         hb = np.where(np.isfinite(hb) & (hb > -.2), hb, np.nan)
@@ -1382,8 +1418,8 @@ class Suit:
         bot = bot + fr["a"] * (hb + .0012)[:, None]
         rows, ss = [], []
         for t in np.linspace(0, 1, 25):
-            rows.append(top * (1 - t) + bot * t + (dd * .7 + fr["a"] * .7) * (.0050 * np.sin(np.pi * t) + .0026 * np.sin(np.pi * t * 4) ** 2)[..., None]); ss.append(t * .92)
-        for w_, h_ in ((.004, .0014), (.009, .0010), (.0105, -.003)):         # flat hem
+            rows.append(top * (1 - t) + bot * t + (dd * .7 + fr["a"] * .7) * (.0050 * np.sin(np.pi * t) + .0026 * np.sin(np.pi * t * 4) ** 2) * puff); ss.append(t * .92)
+        for w_, h_ in ((.004, .0034), (.009, .0032), (.0105, -.004)):         # flat hem
             q = bot + dd * w_
             hq = sit(q)
             q = q + fr["a"] * np.where(np.isfinite(hq) & (np.abs(hq) < .02), hq, -w_ * .6)[:, None]
@@ -1391,7 +1427,7 @@ class Suit:
         S = np.array(rows)
         for i in range(3, len(S) - 1):          # nowhere below the cloth
             h_ = sit(S[i])
-            S[i] += fr["a"] * np.clip(np.where(np.isfinite(h_), h_ + .0012, 0), 0, .02)[:, None]
+            S[i] += fr["a"] * np.clip(np.where(np.isfinite(h_), h_ + .0032, 0), 0, .02)[:, None]
         S[:, -1] = S[:, 0]
         X, Y = np.meshgrid(A * .15, np.array(ss) * .06)
         P = S.reshape(-1, 3)
@@ -1476,15 +1512,15 @@ class Suit:
         # waist belt with a flat metal buckle and two pouches hanging from it
         bb = B["belt"]
         rigid = lambda p: np.tile(self.cloth_w(p.mean(0)[None])[0], (len(p), 1))
-        self.strap("belt", "suit_pressure", bb, None, "c", n=112)
+        self.strap("belt", "suit_pressure", bb, None, "c", n=112, lift=.0012)
         way = 1 if bb["fr"]["d1"][0] < 0 else -1
         R = float(bb["R"](np.zeros(1), np.zeros(1))[0])
-        self.strap("belt_end", "suit_pressure", bb, None, "c", a=tuple(sorted((way * .02 / R, way * .125 / R))), n=12, lift=.0026)
-        for nm, size, h in (("belt_buckle", (.060, .056, .0085), .0052), ("belt_plate", (.040, .034, .0060), .0098)):
+        self.strap("belt_end", "suit_pressure", bb, None, "c", a=tuple(sorted((way * .02 / R, way * .125 / R))), n=12, lift=.0038)
+        for nm, size, h in (("belt_buckle", (.060, .056, .0085), .0062), ("belt_plate", (.040, .034, .0060), .0108)):
             o, n, y = self.on_band(bb, 0., h)
             self.buckle(nm, "suit_pressure", o, n, y, size, rigid, "c")
         for j, a in enumerate((1.12, -1.12)):
-            o, n, y = self.on_band(bb, a, .0135)
+            o, n, y = self.on_band(bb, a, .0145)
             y = unit(np.array([0, 1., 0]) - n * n[1])
             M = np.stack([np.cross(y, n), y, n], 1)
             W_ = rigid(o[None])[0]
@@ -1601,7 +1637,7 @@ class Suit:
         # shoulder straps: pack top, over the trapezius outside the ring, to the chest plate
         g = self.ring
         ctop = self.chest.surf(np.array([.121]), np.array([.232]), np.array([-.004]))[0]
-        xs = -(g["r"] + .054)
+        xs = -(g["r"] + .047)
         ztop = zb + .02
         zs = np.linspace(ztop, ctop[2] + .004, 44)
         u_ = np.linspace(0, 1, 44)
@@ -1611,7 +1647,7 @@ class Suit:
         bad = np.isnan(yy)
         yy[bad] = np.interp(np.where(bad)[0], np.where(~bad)[0], yy[~bad])
         yy[-1] = min(yy[-1], ctop[1]); yy[0] = min(yy[0], yt - .03)
-        yy = np.convolve(np.r_[[yy[0]] * 2, yy, [yy[-1]] * 2], np.ones(5) / 5, "valid")
+        yy = np.convolve(np.r_[[yy[0]] * 6, yy, [yy[-1]] * 6], np.ones(13) / 13, "valid")
         pth = np.stack([xx, yy, zs], 1)
         tdir = unit(np.gradient(pth, axis=0))
         nr = unit(np.cross(tdir, [1., 0, 0]))
@@ -1622,7 +1658,7 @@ class Suit:
         def ws(p):
             t = smooth(np.minimum(p[:, 2] - zs[-1], zs[0] - p[:, 2]), .0, .05)[:, None]
             return one_bone(len(p), "spine_03") * (1 - t) + self.cloth_w(p) * t
-        self.add(ribbon("strap", "pack", pth + nr * .004, nr, .040, .0035, ws, "l"))
+        self.add(ribbon("strap", "pack", pth + nr * .004, nr, .036, .0035, ws, "l"))
 
     # ---- helmet
     def helmet(self):
@@ -1999,7 +2035,7 @@ def creases(q, amount, seed):
     q = np.c_[q[:, 0] * 58 + 1.8 * noise(q, 13, seed + 5), q[:, 1] * 12, q[:, 2] * 12]
     a = 1 - np.abs(2 * fbm(q, 1, 2, seed) - 1)
     b = 1 - np.abs(2 * fbm(q * [2.3, 1.9, 1.9], 1, 2, seed + 3) - 1)
-    return amount * (.0013 * smooth(a, .70, 1.) + .0006 * smooth(b, .75, 1.))
+    return amount * (.0010 * smooth(a, .70, 1.) + .0005 * smooth(b, .75, 1.))
 
 
 def paint_suit(p, P, uv, f, ch, ao, s):
@@ -2054,7 +2090,8 @@ def paint_suit(p, P, uv, f, ch, ao, s):
         q.h += creases(np.c_[al, np.cos(th) * .08, np.sin(th) * .08], .70 * np.exp(-((al - K) / .09) ** 2) * smooth(-np.cos(th), -.1, .5) + .45 * np.exp(-((al - .06) / .07) ** 2) + .14, 61) * (1 - joint[m])
         z = np.array([0, 0, 1.])                    # outseam with a green tape beside it, up to the belt
         across = lambda fr, x: (b[m] - fr["o"]) @ z - x * fr["a"][2]
-        d = across(fl["thigh"], st) * (1 - k) + across(fl["calf"], sc) * k
+        hip = np.where(st < 0, side[m], across(fl["thigh"], st))
+        d = hip * (1 - k) + across(fl["calf"], sc) * k
         d = np.where(np.abs(th * out - np.pi / 2) < .9, d, 1)
         q.over(np.abs(d - .013) < .0065, GREEN, .8)
         for a in (.0068, .0192):
@@ -2080,7 +2117,10 @@ def paint_suit(p, P, uv, f, ch, ao, s):
         q.seam(a[:, 0], a[:, 1])
         q.seam(np.abs(a[:, 0]) - .118 - .05 * smooth(a[:, 1], wy, wy + .3), a[:, 1])
         low = a[:, 1] < wy
-        d = np.where(low & (np.abs(a[:, 0]) > .08), side[m], 1)
+        fr = fl["thigh"]
+        st = limb_xy(a, fr)[0]
+        d = np.where(st < 0, side[m], a[:, 2] - fr["o"][2] - st * fr["a"][2])
+        d = np.where(low & (np.abs(a[:, 0]) > .08), d, 1)
         q.over(np.abs(d - .013) < .0065, GREEN, .8)
         q.seam(d, a[:, 1])
         t.c[m], t.r[m], t.h[m] = q.c, q.r, q.h
@@ -2268,6 +2308,10 @@ def paint_part(p, P, N, f, uv, ch, ao, s):
         t.h -= .0009 * cr * np.abs(np.sin((z + .3 * noise(P, 40, 2) * .02) * 2 * np.pi / .011)) ** 6
         sc = smooth(fbm(P, 60, 3, 15), .55, .72) * smooth(-(z + .10), .0, .06)
         t.over(sc * .28, rgb("#7B766D"), .85)
+        if s.fitted:            # scuffs with an edge to them, and mud dried in the grain
+            fine = fbm(P, 150, 3, 77)
+            t.over(smooth(fine, .60, .68) * smooth(fbm(P, 30, 2, 78), .48, .62) * .30, rgb("#8C867A"), .88)
+            t.over(smooth(-lea, -.42, -.30) * .30, rgb("#2B2824"), .80)
         t.over((1 - smooth(h, .02, .15)) * (.12 + .5 * smooth(fbm(P, 26, 3, 3), .42, .72)) * .62, DUST, .95)
         t.over((1 - smooth(ao, .4, .85)) * .35, (.17, .155, .13), .92)
         return t
@@ -2486,8 +2530,8 @@ def neighbours(s):
     differently on every body, so they leave no soft shadow on the cloth; it gets a crisp line in its paint instead."""
     kinds = {}
     for p in s.parts:
-        strap = p.paint in ("web", "buckle", "flap", "pouch") or p.name.startswith("pouch")
-        kind = ("helmet", .07) if p.mesh in ("helmet", "visor") else ("cloth", .04) if p.name.startswith("cloth") else ("straps", .02) if strap else \
+        strap = p.paint in ("web", "buckle")
+        kind = ("ends", .02) if p.name.endswith("_end") else ("pouches", .02) if p.name.startswith("pouch") else ("helmet", .07) if p.mesh in ("helmet", "visor") else ("cloth", .04) if p.name.startswith("cloth") else ("straps", .02) if strap else \
             ("pack", .06) if p.mesh == "pack" else ("boots", .04) if p.mesh == "boots" else ("gloves", .05) if p.mesh == "gloves" else ("ring", .03) if p.mesh == "ring_neck" else \
             (p.name if p.name in ("shoulder", "forearm", "thigh", "shin") else "chest", .03)
         kinds.setdefault(kind, []).append(p)
@@ -2641,8 +2685,8 @@ def bake(s, dens):
 
 BUDGET = {  # triangles per mesh at lod0, lod1, lod2
     "suit_pressure": (18000, 4300, 1000), "gloves": (5200, 1300, 340), "boots": (4600, 1200, 300), "plates": (11500, 2700, 640),
-    "pack": (5600, 1200, 300), "helmet": (4800, 1000, 280), "visor": (420, 120, 40), "ring_neck": (3600, 760, 180)}
-LIFT = (0., .0012, .0042)           # straps stand further off the coarser cloth of the lower levels
+    "pack": (5600, 1200, 300), "helmet": (4800, 1000, 280), "visor": (420, 120, 40), "ring_neck": (4600, 800, 180)}
+LIFT = (0., .0024, .0056)           # straps stand further off the coarser cloth of the lower levels
 
 
 def simplify(T, P, N, weight, count, options):
@@ -2756,6 +2800,9 @@ def main():
     reduce_all(canon)
     if not os.environ.get("TL_SUIT_NOBAKE"):
         ambient(canon, groups=neighbours(canon))
+        for p in canon.parts:           # what a buckle covers on one body peeps out on another
+            if p.paint == "web":
+                p.ao = np.maximum(p.ao, .55)
         bake(canon, dens)
     info = {}
     for n in BODIES:
