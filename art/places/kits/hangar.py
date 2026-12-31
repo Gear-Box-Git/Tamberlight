@@ -84,7 +84,8 @@ def hg_panel_service(m):
     m.prism("yellow", [(-0.09, 0.0), (0.09, 0.0), (0, -0.155)], 0.001, (-0.62, -0.42, 0.212), rx(90), bottom=False)
     m.prism("black", [(0.012, -0.12), (-0.03, -0.06), (-0.002, -0.06), (-0.014, -0.018), (0.032, -0.078), (0.004, -0.078)], 0.0014, (-0.62, -0.42, 0.212), rx(90), bottom=False)
     for x, r in ((-0.8, 0.035), (-0.62, 0.025), (-0.44, 0.025)):
-        m.rod("steel_satin", (x, 0.45, 0.1), (x, 1.59, 0.1), r)
+        m.tube("steel_satin", smooth_path([(x, 0.45, 0.1), (x, 0.9, 0.1), (x, 1.36, 0.1), (x, 1.43, 0.07), (x, 1.45, 0.0), (x, 1.45, -0.05)], 4), r, 10, caps=False)  # turns into the wall
+        m.cyl("steel_dark", r + 0.03, 0.02, (x, 1.45, 0.02), rx(90), seg=14)
         m.cyl("steel_satin", r + 0.012, 0.03, (x, 0.45, 0.1), seg=12)
         m.box("steel_dark", (r * 2 + 0.06, 0.03, 0.13), (x, 1.1, 0.06), bevel=0.003)
 
@@ -665,16 +666,16 @@ def fl_bed(m):
     m.sheet("cloth", cover, 76, 60, color=quilt)
     pp.pillow(m, (-0.78, 0.565, 0.33), 86, (0.62, 0.17, 0.42), "linen", 1.0, 5, 0.3)
     pp.pillow(m, (-0.74, 0.565, 0.76), 97, (0.6, 0.16, 0.40), "linen", 0.92, 6, 0.15)
-    m.rod("steel_clean", (-1.1, 2.3, 1.08), (1.1, 2.3, 1.08), 0.012, seg=12, caps=True)
+    m.rod("steel_clean", (-1.1, 2.3, 1.21), (1.1, 2.3, 1.21), 0.012, seg=12, caps=True)
     for x in (-1.06, 1.06):  # brackets from the wall
-        m.rod("steel_clean", (x, 2.3, 0), (x, 2.3, 1.08), 0.008)
+        m.rod("steel_clean", (x, 2.3, 0), (x, 2.3, 1.21), 0.008)
         m.cyl("steel_clean", 0.022, 0.006, (x, 2.3, 0), rx(90), seg=14)
-    hang = lambda u, v: (0.72 + 0.34 * u + 0.004 * math.sin(40 * u) * v, 2.272 - 1.65 * v, 1.08 + (0.028 + 0.016 * v) * math.sin(u * 50 + 0.5 * math.sin(4 * v)) * (0.75 + 0.25 * math.sin(3 * u + 2 * v)))
+    hang = lambda u, v: (0.78 + 0.30 * u + 0.004 * math.sin(40 * u) * v, 2.272 - 2.0 * v, 1.21 + (0.028 + 0.016 * v) * math.sin(u * 50 + 0.5 * math.sin(4 * v)) * (0.75 + 0.25 * math.sin(3 * u + 2 * v)))
     m.sheet("linen", hang, 150, 12, color=0.85)
     a = np.linspace(0, 2 * math.pi, 13)
     for i in range(9):
-        x = 0.735 + 0.039 * i
-        m.tube("steel_satin", np.column_stack([0 * a + x, 2.29 + 0.02 * np.sin(a), 1.08 + 0.02 * np.cos(a)]), 0.0022, 5, caps=False)
+        x = 0.79 + 0.034 * i
+        m.tube("steel_satin", np.column_stack([0 * a + x, 2.29 + 0.02 * np.sin(a), 1.21 + 0.02 * np.cos(a)]), 0.0022, 5, caps=False)
     # shelf of books, a reading lamp, a photograph
     m.box("timber_pale", (1.0, 0.028, 0.21), (-0.5, 1.5, 0.105), bevel=0.004)
     for x in (-0.9, -0.1):
