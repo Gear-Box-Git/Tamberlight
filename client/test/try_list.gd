@@ -87,6 +87,15 @@ static func ready(row: Dictionary, on: Callable) -> bool:
 	return (not row.has("needs") or on.call(row["needs"])) and (not row.has("file") or ResourceLoader.exists(row["file"]))
 
 
+## The start of one of `Game.test_jobs()`: its port, money for goods, and at the controls or on foot.
+static func job(j: Dictionary) -> Array:
+	var ring: bool = j["station"] == "corrin"
+	var out := [["mend"], ["empty"], ["ship", "pad/5/0" if ring else "pad/7/0"], ["money", 50000], ["job", j["key"]]]
+	if not j["seated"]:
+		out.append(["foot", "corrin_hangar/term_jobs" if ring else "vantry/term_jobs_vantry"])
+	return out
+
+
 ## A row's short form as the `TestAsk` that Game.request takes.
 static func ask(a: Array) -> Dictionary:
 	var value: Variant
@@ -100,5 +109,7 @@ static func ask(a: Array) -> Dictionary:
 		"crates": value = {"type": "Crates", "good": a[1], "count": a[2]}
 		"story": value = {"type": "Story", "story": a[1], "chapter": a[2]}
 		"hour": value = {"type": "Hour", "value": a[1]}
+		"job": value = {"type": "Job", "key": a[1]}
+		"skip": value = "Skip"
 		"safe": value = {"type": "Safe", "on": a[1]}
 	return {"type": "Test", "value": value}

@@ -290,6 +290,13 @@ impl Game {
         all.iter().map(|(maker, name, model)| to_dict(&json!({ "model": model, "name": name, "maker": maker })).to_variant()).collect()
     }
 
+    /// Jobs that a test world can start: `key`, `title`, `line`, `about`, the port it starts at as
+    /// `station`, `seated` if it starts at the controls, and `fights` if it needs `--preview combat`.
+    #[func]
+    fn test_jobs(&self) -> VarArray {
+        self.jobs.for_tests().iter().map(|j| to_dict(j).to_variant()).collect()
+    }
+
     /// Starts a multiplayer world on this computer and joins it. It is saved and stopped on leaving.
     #[func]
     fn host_local(&mut self, player_name: GString) {
@@ -849,6 +856,11 @@ impl Game {
             let mark = eye + to.normalize_or(DVec3::NEG_Z) * to.length().min(10_000.0);
             json!({ "name": name, "tone": "good", "distance": to.length(), "position": { "Vector3": [mark.x, mark.y, mark.z] } })
         };
+        for (name, pose) in self.jobs.spots() {
+            if let Some((at, _)) = self.view.draw_pose(*pose) {
+                markers.push(marker(name.clone(), at));
+            }
+        }
         let suspects = self.jobs.suspects();
         for (i, (name, m)) in suspects.iter().flat_map(|s| &s.0).enumerate() {
             let naming = suspects.as_ref().is_some_and(|s| s.1);

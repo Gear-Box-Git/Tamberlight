@@ -171,6 +171,10 @@ static func number(n: float) -> String:
 	return ("-" if roundi(n) < 0 else "") + s + out
 
 
+static func credits(n: int) -> String:
+	return "1 credit" if n == 1 else "%s credits" % number(n)
+
+
 static func distance(m: float) -> String:
 	if m < 1000.0: return "%d m" % roundi(m)
 	if m < 9950.0: return "%.1f km" % (m / 1000.0)

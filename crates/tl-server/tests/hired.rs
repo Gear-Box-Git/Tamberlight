@@ -1,0 +1,271 @@
+//! Bounties, escorts, piracy and picket duty on the real server without a network. Every shot is fired by
+//! the ship's own guns.
+
+use glam::{DQuat, DVec3};
+use std::{collections::{BTreeSet, HashMap}, path::Path};
+use tl_core::{msg::*, ship::PilotInput, AccountId, EntityId, FrameId, Pose, TxId, Velocity};
+use tl_flight::ShipSpec;
+use tl_jobs::{Content, Fact};
+use tl_ledger::{MemoryStorage, Place};
+use tl_server::{game::{Game, Start}, preview::Preview};
+use tl_world::body::CORRIN;
+
+const ANN: AccountId = AccountId(1000);
+const BOB: AccountId = AccountId(1001);
+
+fn game(disk: &MemoryStorage, previews: &[Preview]) -> Game<MemoryStorage> {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let files = std::fs::read_dir(data.join("ships")).unwrap().map(|f| f.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "ron"));
+    let specs: HashMap<_, _> = files.map(|p| (p.file_stem().unwrap().to_string_lossy().into_owned(), ShipSpec::from_ron(&std::fs::read_to_string(&p).unwrap()).unwrap())).collect();
+    let mut content = Content::load(&data).unwrap();
+    content.jobs.values_mut().filter(|d| d.trial).for_each(|d| d.after = None);
+    let mut g = Game::open(disk.clone(), content, specs, 1_000).unwrap();
+    g.start = Start::Seat;
+    g.market = Some(tl_market::MarketSpec::standard());
+    previews.iter().for_each(|p| g.turn_on(*p).unwrap());
+    g
+}
+
+struct Play {
+    g: Game<MemoryStorage>,
+    hands: HashMap<AccountId, PilotInput>,
+    told: Vec<GameEvent>,
+    job: u64,
+    def: String,
+}
+
+impl Play {
+    /// Ann at the controls with Bob at the turret, outside Corrin with the job in hand.
+    fn on(def: &str) -> Self {
+        let mut g = game(&MemoryStorage::new(), &[Preview::Trade, Preview::Combat]);
+        g.join(ANN, "Ann").unwrap();
+        g.join(BOB, "Bob").unwrap();
+        let mut p = Self { g, hands: HashMap::new(), told: Vec::new(), job: 0, def: def.into() };
+        let ship = p.ship();
+        let at = DVec3::new(0.0, 1.15, -16.5);
+        p.g.move_person(BOB, Pose { frame: FrameId::Interior(ship), pos: at, rot: DQuat::IDENTITY });
+        p.g.request(BOB, TxId(1), Action::Interact { target: ship, point: "seat_copilot".into() }).unwrap();
+        p.job = p.g.jobs().offers(ANN).into_iter().find(|o| o.def == def).unwrap().id;
+        p.g.request(ANN, TxId(2), Action::AcceptJob { offer: p.job }).unwrap();
+        p.put(DVec3::new(0.0, 0.0, -3_000.0), DVec3::ZERO);
+        let item = p.item();
+        for f in [Fact::Cleared { ship: item, station: "corrin" }, Fact::Left { ship: item, station: "corrin" }] {
+            p.g.tell_jobs(f);
+        }
+        p.run(35);
+        p
+    }
+    fn item(&self) -> tl_core::ItemId {
+        self.g.jobs().player(ANN).unwrap().first_ship
+    }
+    fn ship(&self) -> EntityId {
+        self.g.ship(self.item()).unwrap().0
+    }
+    fn put(&mut self, pos: DVec3, vel: DVec3) {
+        let item = self.item();
+        let s = self.g.ship_mut(item).unwrap();
+        s.pose = Pose { frame: FrameId::Body(CORRIN), pos, ..s.pose };
+        s.vel = Velocity { linear: vel, ..Default::default() };
+    }
+    /// Time passes, and nothing that hits her lasts.
+    fn run(&mut self, ticks: u32) {
+        let ship = self.ship();
+        for _ in 0..ticks {
+            let hands = &self.hands;
+            self.g.step(|who, _| hands.get(&who).map_or(Control::None, |p| Control::Pilot(*p)));
+            self.told.extend(self.g.take_out().into_iter().filter(|(a, _)| *a == ANN).filter_map(|(_, m)| if let ToClient::Event(e) = m { Some(e) } else { None }));
+            if let Some(s) = self.g.combat_mut().unwrap().systems_mut(ship) {
+                (s.hull, s.structure) = (s.hull.max(400.0), s.structure.max(400.0));
+            }
+        }
+    }
+    fn stage(&self) -> Option<u8> {
+        self.g.jobs().job(self.job).map(|j| j.stage)
+    }
+    fn near_corrin(&self, p: &Pose, v: &Velocity) -> (DVec3, DVec3) {
+        let (p, v) = self.g.world.change_frame(p, v, FrameId::Body(CORRIN), self.g.tick()).unwrap();
+        (p.pos, v.linear)
+    }
+    fn freighter(&mut self) -> Option<(EntityId, DVec3, DVec3)> {
+        let job = self.job;
+        let (id, p, v) = self.g.combat_mut().unwrap().convoy_pose(job)?;
+        let (p, v) = self.near_corrin(&p, &v);
+        Some((id, p, v))
+    }
+    fn others(&mut self) -> BTreeSet<EntityId> {
+        let her = self.freighter().map(|f| f.0);
+        self.g.combat_mut().unwrap().npcs().map(|n| n.0).filter(|id| Some(*id) != her).collect()
+    }
+    /// Shoots at somebody from close by until the job moves on from this stage.
+    fn shoot(&mut self, pick: impl Fn(&mut Self) -> Option<EntityId>) {
+        let stage = self.stage();
+        for _ in 0..30 * 400 {
+            if self.stage() != stage {
+                self.hands.clear();
+                return;
+            }
+            let Some(s) = pick(self).and_then(|id| self.g.combat_mut().unwrap().npc(id).map(|n| n.1.clone())) else {
+                self.run(1);
+                continue;
+            };
+            let (at, vel) = self.near_corrin(&s.pose, &s.vel);
+            let me = self.g.ship(self.item()).unwrap().1.clone();
+            let (mine, _) = self.near_corrin(&me.pose, &me.vel);
+            if mine.distance(at) > 700.0 || mine.distance(at) < 60.0 {
+                self.put(at + DVec3::Y * 350.0, vel);
+                self.run(1);
+                continue;
+            }
+            // In the frame her nose is given in.
+            let (them, theirs) = self.g.world.change_frame(&s.pose, &s.vel, me.pose.frame, self.g.tick()).unwrap();
+            let (gap, drift) = (them.pos - me.pose.pos, theirs.linear - me.vel.linear);
+            let aim = me.pose.rot.inverse() * (gap + drift * gap.length() / 1100.0);
+            let (axis, angle) = DQuat::from_rotation_arc(DVec3::NEG_Z, aim.normalize()).to_axis_angle();
+            let turn = (axis * angle * 2.0).clamp(DVec3::NEG_ONE, DVec3::ONE);
+            self.hands.insert(ANN, PilotInput { aim, trigger: 1, rotate: turn, ..Default::default() });
+            self.hands.insert(BOB, PilotInput { aim, trigger: 1, ..Default::default() });
+            self.run(1);
+        }
+        panic!("{}: still at stage {:?} after a long fight", self.def, self.stage());
+    }
+    fn paid(&self) -> bool {
+        self.told.iter().any(|e| matches!(e, GameEvent::JobChanged { job, done: true, .. } if *job == self.job))
+    }
+    fn spots(&self) -> usize {
+        self.told.iter().filter(|e| matches!(e, GameEvent::JobSpot { job, .. } if *job == self.job)).count()
+    }
+}
+
+#[test]
+fn work_with_guns_needs_both_switches() {
+    let offered = |previews: &[Preview]| {
+        let mut g = game(&MemoryStorage::new(), previews);
+        g.join(ANN, "Ann").unwrap();
+        let fights = g.jobs().content().fights.clone();
+        assert!(fights.len() >= 8);
+        g.jobs().offers(ANN).iter().filter(|o| fights.contains_key(&o.def)).count()
+    };
+    assert_eq!((offered(&[]), offered(&[Preview::Trade]), offered(&[Preview::Combat])), (0, 0, 0));
+    assert_eq!((offered(&[Preview::Trade, Preview::Combat]), offered(&[Preview::Combat, Preview::Trade])), (8, 8));
+}
+
+/// Every ship and raider named in the data is one that combat can make, where the crew is told.
+#[test]
+fn every_fight_starts_and_goes_home() {
+    let defs: Vec<String> = game(&MemoryStorage::new(), &[]).jobs().content().fights.keys().cloned().collect();
+    for def in defs {
+        let mut p = Play::on(&def);
+        let f = p.g.jobs().content().fights[&def].clone();
+        if f.first == 3 {
+            // Take up the post first.
+            let post = p.g.jobs().content().marks[&def][0].pose().pos;
+            for _ in 0..11 * 30 {
+                p.put(post, DVec3::ZERO);
+                p.run(1);
+            }
+            p.run(31);
+        }
+        assert_eq!(p.others().len(), f.gang.map_or(0, |g| g.kinds.len()), "{def}");
+        assert_eq!(p.freighter().is_some(), f.freighter.is_some(), "{def}");
+        assert!(p.spots() > 0, "{def}: nobody says where");
+        let job = p.job;
+        p.g.request(ANN, TxId(9), Action::AbandonJob { job }).unwrap();
+        p.put(DVec3::new(0.0, 0.0, 200_000.0), DVec3::ZERO);
+        p.run(60);
+        assert!(p.g.combat_mut().unwrap().running(job), "{def}: gone in plain sight");
+        p.run(125 * 30);
+        assert!(!p.g.combat_mut().unwrap().running(job), "{def}: still about");
+    }
+}
+
+#[test]
+fn a_bounty_is_paid_for_beating_the_raider() {
+    let mut p = Play::on("bounty_the_scrap_thief");
+    assert_eq!(p.stage(), Some(2));
+    let before = p.g.jobs().ledger().credits(ANN);
+    p.shoot(|p| p.others().first().copied());
+    assert!(p.stage().is_none() && p.paid());
+    assert!(p.g.jobs().ledger().credits(ANN) - before >= p.g.jobs().content().jobs[&p.def].pay, "the job, and her share of the bounty");
+}
+
+#[test]
+fn an_escort_is_paid_when_she_arrives_and_not_when_she_is_lost() {
+    for lost in [false, true] {
+        let mut p = Play::on("escort_slow_and_steady");
+        assert_eq!(p.stage(), Some(2));
+        let beside = |p: &mut Play, off: f64| {
+            let (_, at, vel) = p.freighter().unwrap();
+            p.put(at + DVec3::X * off, vel);
+        };
+        beside(&mut p, 500.0);
+        p.run(31);
+        assert_eq!(p.stage(), Some(3));
+        beside(&mut p, 8_000.0);
+        p.run(100);
+        assert_eq!(p.g.jobs().job(p.job).unwrap().lost, 20, "left her once");
+        let before = p.g.jobs().ledger().credits(ANN);
+        if lost {
+            let her = p.freighter().unwrap().0;
+            p.g.combat_mut().unwrap().systems_mut(her).unwrap().structure = 0.0;
+            p.run(31);
+            assert!(p.stage().is_none() && !p.paid());
+            assert_eq!(p.g.jobs().ledger().credits(ANN), before);
+            continue;
+        }
+        // Clear of the raider first, so that how the fight goes is not what is tested here.
+        for id in p.others() {
+            p.g.combat_mut().unwrap().remove(id);
+        }
+        for _ in 0..30 * 600 {
+            if p.stage().is_none() {
+                break;
+            }
+            if p.g.tick().0.is_multiple_of(30) {
+                beside(&mut p, 500.0);
+            }
+            p.run(1);
+        }
+        assert!(p.paid(), "she never got there: {:?}", p.freighter());
+        assert_eq!(p.g.jobs().ledger().credits(ANN) - before, p.g.jobs().content().jobs[&p.def].pay * 8 / 10);
+    }
+}
+
+#[test]
+fn pirates_stop_a_freighter_and_take_her_cargo_aboard() {
+    let mut p = Play::on("piracy_three_tonnes_of_lunch");
+    p.shoot(|p| p.freighter().map(|f| f.0));
+    assert_eq!(p.stage(), Some(3), "stopped, not lost");
+    p.run(60);
+    assert_eq!(p.g.jobs().job(p.job).unwrap().count(), 0, "too far off to pass anything over");
+    for _ in 0..30 * 40 {
+        if p.stage() != Some(3) {
+            break;
+        }
+        let (_, at, vel) = p.freighter().unwrap();
+        p.put(at + DVec3::Y * 90.0, vel);
+        p.run(1);
+    }
+    p.run(65);
+    let job = p.g.jobs().job(p.job).unwrap().clone();
+    assert_eq!((job.stage, job.crates.len()), (5, 3), "loaded, and on to the long burn");
+    let hold = Place::Ship(p.item());
+    assert!(job.crates.iter().all(|c| p.g.jobs().ledger().holder(*c).unwrap().place == hold));
+}
+
+#[test]
+fn soldiers_drive_them_off_and_hold_the_post() {
+    let mut p = Play::on("soldier_hold_the_north_lane");
+    let post = p.g.jobs().content().marks[&p.def][0].pose().pos;
+    let hold = |p: &mut Play, seconds: u32| {
+        for _ in 0..seconds * 30 {
+            p.put(post, DVec3::ZERO);
+            p.run(1);
+        }
+    };
+    hold(&mut p, 7);
+    assert_eq!(p.stage(), Some(3));
+    p.shoot(|p| p.others().first().copied());
+    assert_eq!(p.stage(), Some(4));
+    hold(&mut p, 62);
+    assert!(p.paid());
+}
