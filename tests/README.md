@@ -18,6 +18,8 @@ Use `--release`: 100 players at 150 ms and 3% loss, and 24 rhythms of killing th
     cargo build --release -p tl-server
     cargo test --release -p tl-bots --test online -- --ignored --nocapture
 
+`.github/workflows/long-tests.yml` runs both of these every night, and from its page on GitHub at any time.
+
 **`delivery.rs`: the stand-in.** Jobs, money and crates are the game's own (`tl-jobs`, `tl-ledger`, `data/jobs`), kept in the ledger's in-memory storage. The server around them is a grey box, so that storage can fail at any save. A pass says nothing about the real server, flight or places.
 
 `tests/makers.rs` has bots refine at Corrin Ring, and claim and build bases on Oru, while lines drop and the server is killed every 47 s. They start where they work: nobody flies there.
