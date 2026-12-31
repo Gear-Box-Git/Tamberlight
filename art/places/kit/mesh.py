@@ -286,6 +286,8 @@ class Mesh:
 
     def text(self, mat, s, size, at=(0, 0, 0), rot=I3, depth=0.004, font=SANS, align="c", color=1.0, track=0.0):
         """Raised lettering facing +Z before `rot`. `size` is capital height, `at` the baseline."""
+        if depth < 0.002:  # print, not relief: a flat face is enough
+            at, depth = np.asarray(at, float) + rot @ np.array([0, 0, depth]), 0
         glyphs, width = _layout(s, font, track)
         k = size / _font(font)[2]
         off = {"l": 0, "c": -width / 2, "r": -width}[align]

@@ -37,6 +37,14 @@ static func get_material(name: String) -> StandardMaterial3D:
 		m.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 		m.uv1_scale = Vector3.ONE / float(s.tile)
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if s.has("spec"):  # wet floors mirror more than dry ones
+		m.metallic_specular = s.spec
+	if s.has("maps"):  # relief and shine from a person's clothes; the colour is in the mesh
+		var worn := "res://assets/character/tex/" + (s.maps as String)
+		m.normal_enabled = true
+		m.normal_texture = load(worn + "_normal.png")
+		m.roughness_texture = load(worn + "_orm.jpg")
+		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 	if s.emit > 0.0:
 		m.emission_enabled = true
 		m.emission = m.albedo_color
