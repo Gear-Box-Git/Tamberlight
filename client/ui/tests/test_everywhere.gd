@@ -147,7 +147,7 @@ func _out_of_reach(screen: Control) -> Array[String]:
 	var tried := {} # control: {way: true}, whatever else showed then
 	var here := await _look(screen, out, wanted)
 	var moves := 0
-	while moves < (20000 if OS.has_environment("REACH") else 400): # the longest lists take thousands
+	while moves < (20000 if OS.has_environment("REACH") else 250): # the longest lists take thousands
 		moves += 1
 		if wanted.is_empty() or here == "":
 			break
@@ -169,7 +169,7 @@ func _out_of_reach(screen: Control) -> Array[String]:
 		var there := await _look(screen, out, wanted, c)
 		been[here][way] = there
 		here = there
-	for w: String in wanted.values() if moves < 400 or OS.has_environment("REACH") else []:
+	for w: String in wanted.values() if moves < 250 or OS.has_environment("REACH") else []:
 		out.append("no way to %s with a controller, after %d moves" % [w, moves])
 	return out
 

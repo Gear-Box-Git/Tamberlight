@@ -35,7 +35,7 @@ func _process(dt: float) -> void:
 		_stick = 0.0
 		return
 	_tick += 1
-	if _tick % 8 == 1: _offer()
+	if _tick % 12 == 1: _offer()
 	if absf(_stick) > 0.2:
 		_part += _stick * 900.0 * dt
 		read_on(int(_part))
@@ -83,10 +83,19 @@ func _of_words() -> Array[ScrollContainer]:
 	for list: ScrollContainer in under.find_children("*", "ScrollContainer", true, false):
 		if list.focus_mode == Control.FOCUS_NONE and list.is_visible_in_tree() and list.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED:
 			var bar := list.get_v_scroll_bar()
-			if bar.max_value > bar.page + 2.0 and not list.find_children("*", "Control", true, false).any(func(c: Control) -> bool:
-					return c.focus_mode == Control.FOCUS_ALL and c.is_visible_in_tree() and not (c is BaseButton and c.disabled)):
+			if bar.max_value > bar.page + 2.0 and not _has_stop(list):
 				out.append(list)
 	return out
+
+
+## Whether a direction can lead to anything in it. Stops at the first, as lists can be long.
+static func _has_stop(n: Node) -> bool:
+	for c in n.get_children():
+		if c is Control and not c.visible:
+			continue
+		if (c is Control and c.focus_mode == Control.FOCUS_ALL and not (c is BaseButton and c.disabled)) or _has_stop(c):
+			return true
+	return false
 
 
 ## A key hint while there is more to read.
