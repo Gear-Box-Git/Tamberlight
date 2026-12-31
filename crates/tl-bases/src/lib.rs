@@ -15,6 +15,7 @@ mod base;
 mod bases;
 pub mod ground;
 pub mod rules;
+pub mod view;
 
 pub use base::{Base, Build, Cell, Job, Link, Module, News, Owner, Role, Tally, Trouble, STEP};
 pub use bases::{raiders, BaseError, Bases, By, Ctx, Fault, Need};

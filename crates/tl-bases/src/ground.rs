@@ -10,9 +10,9 @@ use tl_world::data::Kind;
 use tl_world::{ground, Environment, World};
 
 /// Metres along one side of a cell.
-pub const CELL: f64 = 4.0;
+pub const CELL: f64 = 5.0;
 /// How far floors stay above the highest ground in the first plot.
-const CLEAR: f64 = 0.6;
+const CLEAR: f64 = 1.4;
 
 /// Where a base was claimed. The frame's origin is the middle of the first plot, +Y up. At heading 0,
 /// -Z faces north; 90 turns it to face east.

@@ -32,7 +32,7 @@ pub enum Role {
     Builder,
 }
 
-/// Cells of 4 m, counted from the corner of the first plot. +x is right and +z is back.
+/// Cells of 5 m, counted from the corner of the first plot. +x is right and +z is back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Cell {
     pub x: i32,

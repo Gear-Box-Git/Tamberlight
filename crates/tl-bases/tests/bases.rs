@@ -176,12 +176,12 @@ fn a_first_base_grows_from_a_tent() {
     assert_eq!(built, 3);
     // The tent's corner touches nothing; put a store against the drum and a door appears.
     assert!(r.b.base(id).unwrap().links(r.b.rules()).is_empty());
-    let shop = r.order(id, "store", at(7, 4), 400);
+    let shop = r.order(id, "store", at(5, 4), 400);
     r.wait(id, 600, &FAIR);
     let links = r.b.base(id).unwrap().links(r.b.rules());
     assert_eq!(links.len(), 1);
     assert_eq!((links[0].a, links[0].b, links[0].along_x), (home, shop, true));
-    assert_eq!((links[0].x, links[0].z), (-12.0, -18.0));
+    assert_eq!((links[0].x, links[0].z), (-15.0, -12.5));
     r.l.audit().unwrap();
 }
 
@@ -191,14 +191,14 @@ fn ground_is_checked() {
     let id = r.base(flat(body::HALE));
     r.order(id, "store", at(3, 3), 0);
     let put = |r: &Rig, kind, cell, turn| r.b.fits(r.b.base(id).unwrap(), survey(), kind, cell, turn);
-    assert_eq!(put(&r, "living", at(5, 5), 0), Err(BaseError::Taken));
-    assert_eq!(put(&r, "living", at(6, 3), 0), Ok(()));
-    assert_eq!(put(&r, "living", at(18, 3), 0), Err(BaseError::OffPlot));
+    assert_eq!(put(&r, "living", at(4, 5), 0), Err(BaseError::Taken));
+    assert_eq!(put(&r, "living", at(5, 3), 0), Ok(()));
+    assert_eq!(put(&r, "living", at(16, 3), 0), Err(BaseError::OffPlot));
     assert_eq!(put(&r, "living", at(-1, 3), 0), Err(BaseError::OffPlot));
-    // Two across and five deep, until it is turned.
-    assert_eq!(put(&r, "greenhouse", at(8, 17), 0), Err(BaseError::OffPlot));
-    assert_eq!(put(&r, "greenhouse", at(8, 17), 1), Ok(()));
-    assert_eq!(put(&r, "greenhouse", at(8, 17), 7), Err(BaseError::OffPlot));
+    // Two across and four deep, until it is turned.
+    assert_eq!(put(&r, "greenhouse", at(8, 14), 0), Err(BaseError::OffPlot));
+    assert_eq!(put(&r, "greenhouse", at(8, 14), 1), Ok(()));
+    assert_eq!(put(&r, "greenhouse", at(8, 14), 7), Err(BaseError::OffPlot));
     assert_eq!(put(&r, "living", at(i32::MAX, i32::MIN), 0), Err(BaseError::OffPlot));
     assert_eq!(put(&r, "palace", at(8, 8), 0), Err(BaseError::Unknown));
 
@@ -262,7 +262,7 @@ fn a_rock_in_the_belt_holds_a_base_but_no_wind_tower() {
     let id = found.expect("some big rock near the station has a flat side");
     let base = r.b.base(id).unwrap();
     assert_eq!(r.b.fits(base, survey(), "wind_tower", at(10, 10), 0), Err(BaseError::NoAir));
-    let room = |kind| (0..400).any(|k| r.b.fits(base, survey(), kind, at(k % 20, k / 20), 0).is_ok());
+    let room = |kind| (0..256).any(|k| r.b.fits(base, survey(), kind, at(k % 16, k / 16), 0).is_ok());
     assert!(room("living") && room("drill"), "no level corner on the rock");
     let (under, _) = r.b.ore_left(id, survey()).unwrap();
     assert!(under.quality > 450 && under.danger > 30);
@@ -456,7 +456,7 @@ fn plots_join_and_rent_runs_out_kindly() {
     let sides = [(1, 0), (-1, 0), (0, 1), (0, -1)];
     let plot = *sides.iter().find(|p| ask!(r, now, FAIR, extend(by(ANN), id, **p)).is_ok()).expect("one side is level enough");
     assert_eq!(r.b.base(id).unwrap().paid - now, days / 2);
-    let next = at(plot.0 * 20 + 5, plot.1 * 20 + 5);
+    let next = at(plot.0 * 16 + 5, plot.1 * 16 + 5);
     let free = (0..100).map(|k| at(next.x + k % 10, next.z + k / 10)).find(|c| r.b.fits(r.b.base(id).unwrap(), survey(), "tent", *c, 0).is_ok());
     r.order(id, "tent", free.unwrap(), now);
     assert_eq!(no(ask!(r, now, FAIR, pay_rent(by(ANN), id, 60))), BaseError::BadAmount);
@@ -709,4 +709,10 @@ fn the_real_weather_moves_the_power() {
     }
     assert!(seen[0] > 300 && seen[1] > 300, "wind towers must be worth building on Oru and Sill: {seen:?}");
     assert!(seen[2] < 50, "Hale has hardly any air: {seen:?}");
+}
+
+#[test]
+fn the_screens_show_the_real_rules() {
+    let saved = include_str!("../../../client/assets/bases/catalogue.json").replace("\r\n", "\n");
+    assert!(saved == tl_bases::view::standard(), "run: cargo run -p tl-bases --example catalogue");
 }

@@ -1,8 +1,8 @@
 (
-    // One plot is this many cells of 4 m on each side.
-    plot_cells: 20,
+    // One plot is this many cells of 5 m on each side.
+    plot_cells: 16,
     // Longest legs a module can stand on, in metres.
-    legs: 6.0,
+    legs: 7.0,
     person: (bases: 1, plots: 4),
     company: (bases: 3, plots: 9),
     // Credits for the first plot, and that much more again for each further one in the same base.
