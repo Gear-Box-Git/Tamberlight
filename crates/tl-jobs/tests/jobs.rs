@@ -549,3 +549,41 @@ fn clients_get_new_money_daily_but_never_more_than_they_started_with() {
         assert_eq!(j.ledger().credits(clinic), full);
     }
 }
+
+#[test]
+fn a_loss_costs_pay_but_never_blocks_a_job() {
+    // Fourteen people on the ice. One is lost before boarding and one after.
+    let (_, mut j) = fresh();
+    j.new_player(ANN).unwrap();
+    let job = accept(&mut j, ANN, "passengers_before_the_storm");
+    let before = j.ledger().credits(ANN);
+    let mut n = 0;
+    let mut did = |j: &mut Jobs<MemoryStorage>, verb, what: &str, k| {
+        n += 1;
+        j.did(ctx(&format!("deed {n}")), ANN, Some(job.id), verb, what, k).unwrap();
+    };
+    did(&mut j, Verb::Talk, "edda", 1);
+    did(&mut j, Verb::Scan, "storm_front", 1);
+    did(&mut j, Verb::Place, "landing_flare", 3);
+    did(&mut j, Verb::Board, "cutter", 5);
+    did(&mut j, Verb::Lose, "cutter", 1);
+    did(&mut j, Verb::Board, "cutter", 8);
+    did(&mut j, Verb::Find, "stubborn_cook", 1);
+    did(&mut j, Verb::Warm, "cutter", 5);
+    assert!(j.job(job.id).is_some());
+    did(&mut j, Verb::Drop, "sill_camp.bunks", 14);
+    assert!(j.job(job.id).is_none());
+    assert_eq!(j.ledger().credits(ANN) - before, job.pay * 60 / 100);
+}
+
+#[test]
+fn skipping_an_extra_does_not_hide_the_crates() {
+    let (_, mut j) = fresh();
+    j.new_player(ANN).unwrap();
+    let job = accept(&mut j, ANN, "piracy_quiet_bluff");
+    for (i, (verb, what, n)) in [(Verb::Talk, "magda", 1), (Verb::Place, "false_ship", 3), (Verb::Scan, "tea_wren", 1), (Verb::Talk, "tea_pilot", 1)].into_iter().enumerate() {
+        assert!(j.job(job.id).unwrap().crates.is_empty());
+        j.did(ctx(&format!("{i}")), ANN, None, verb, what, n).unwrap();
+    }
+    assert_eq!(j.job(job.id).unwrap().crates.len(), 4);
+}

@@ -171,7 +171,8 @@ pub struct JobDef {
     pub good: String,
     #[serde(default)]
     pub crates: u8,
-    /// The crates appear at `from` when this step begins, for things found or made on the way.
+    /// The crates appear at `from` when this step begins, for things found or made on the way. Optional
+    /// steps just before it do not hold them back.
     #[serde(default)]
     pub crates_at_step: u8,
     /// Where the work begins and ends. Crates wait at `from` and are wanted at `to`.
@@ -461,6 +462,14 @@ fn read_sites(data: &Path) -> Result<BTreeMap<String, Site>, ContentError> {
 /// Worlds with air or clouds to fly in.
 pub const BODIES: [&str; 4] = ["oru", "sill", "hale", "ondra"];
 
+impl JobDef {
+    /// The step that brings out the crates.
+    pub fn crates_due(&self) -> u8 {
+        let due = usize::from(self.crates_at_step).min(self.steps.len());
+        self.steps[..due].iter().rposition(|s| !s.optional).map_or(0, |i| i as u8 + 1)
+    }
+}
+
 impl Content {
     /// `data` is the repository's `data` folder.
     pub fn load(data: &Path) -> Result<Self, ContentError> {
@@ -513,8 +522,12 @@ impl Content {
                 return Err(format!("client {key}: `rival` names no other client"));
             }
         }
-        for (key, j) in &self.jobs {
-            self.check_job(j, &ports).map_err(|why| format!("job {key}: {why}"))?;
+        // All at once, so that a writer sees every mistake.
+        let wrong: Vec<String> = self.jobs.iter().filter_map(|(key, j)| self.check_job(j, &ports).err().map(|why| format!("job {key}: {why}"))).collect();
+        if !wrong.is_empty() {
+            return Err(wrong.join("\n"));
+        }
+        for key in self.jobs.keys() {
             if self.contracts.contains_key(key) {
                 return Err(format!("job {key}: also the name of a contract"));
             }

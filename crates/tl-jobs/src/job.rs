@@ -1,4 +1,4 @@
-use crate::{Contract, Goal, JobDef, Step};
+use crate::{Contract, Goal, JobDef, Step, Verb};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use tl_core::{AccountId, ItemId};
@@ -25,6 +25,9 @@ pub struct Job {
     pub from: String,
     pub to: String,
     pub crates: Vec<ItemId>,
+    /// Condition of each of `crates` at signing. Empty if all were new.
+    #[serde(default)]
+    pub before: Vec<u16>,
     /// Condition of each crate handed over, 0 to 1000, or `None` for one that never will be.
     pub settled: BTreeMap<ItemId, Option<u16>>,
     /// Index into the steps: what the crew is asked to do now.
@@ -35,6 +38,9 @@ pub struct Job {
     /// How often each `Do` step was done, by its index.
     #[serde(default)]
     pub progress: BTreeMap<u8, u32>,
+    /// How many of each thing in the setup were lost for good.
+    #[serde(default)]
+    pub missing: BTreeMap<String, u32>,
     /// Crates still to appear.
     #[serde(default)]
     pub to_come: u8,
@@ -100,7 +106,8 @@ impl Job {
     pub(crate) fn restage(&mut self, steps: &[Step]) {
         let block = self.blocked_at(steps);
         let mut stage = usize::from(self.reached).min(block);
-        while stage < block && self.done(stage, &steps[stage]) {
+        // Everything before `block` that has to be done is done, handing over included.
+        while stage < block && (steps[stage].goal == Goal::Deliver || self.done(stage, &steps[stage])) {
             stage += 1;
         }
         self.stage = stage as u8;
@@ -115,6 +122,31 @@ impl Job {
     /// The first step this deed still counts for, whatever the order.
     pub(crate) fn wants(&self, steps: &[Step], matches: impl Fn(&Goal) -> bool) -> Option<usize> {
         (0..steps.len()).find(|i| matches(&steps[*i].goal) && !self.done(*i, &steps[*i]))
+    }
+
+    /// `n` more of `tag` are gone for good. Steps then ask only for those that are left, so that a loss
+    /// costs pay but never leaves a job that cannot be finished.
+    pub(crate) fn lost_for_good(&mut self, def: &JobDef, tag: &str, n: u32) {
+        let Some(prop) = def.setup.iter().find(|p| p.tag == tag) else { return };
+        let gone = self.missing.entry(tag.to_owned()).or_default();
+        let before = *gone;
+        *gone = gone.saturating_add(n).min(prop.count);
+        let after = *gone;
+        for (i, s) in def.steps.iter().enumerate() {
+            let Goal::Do(verb, target, want) = &s.goal else { continue };
+            if target != tag {
+                continue;
+            }
+            let credit = if after == prop.count {
+                *want
+            } else if matches!(verb, Verb::Hold | Verb::Guard | Verb::Scoop | Verb::Pump) {
+                0 // Counted in seconds, minutes or kilograms, which the others can still supply.
+            } else {
+                want.saturating_sub(prop.count - after) - want.saturating_sub(prop.count - before)
+            };
+            let p = self.progress.entry(i as u8).or_default();
+            *p = p.saturating_add(credit);
+        }
     }
 
     /// Percent of the pay left after mishaps, skipped extras and the score.
@@ -132,10 +164,13 @@ impl Job {
         let n = (self.crates.len() + usize::from(self.to_come)).max(1) as i128;
         let late = if self.due.is_some_and(|due| now > due) { i128::from(self.late_loses) * 1000 } else { 0 };
         // Parts in 100,000 for each crate, so that nothing is rounded before the last step.
-        let kept = |c: &u16| (100_000 - late - i128::from(self.damage_loses) * (1000 - i128::from(*c))).max(0);
+        // Harm is measured from how the crate was at signing.
+        let harm = |start: u16, c: u16| if start == 0 { 0 } else { 1000 * i128::from(start.saturating_sub(c)) / i128::from(start) };
+        let kept = |start: u16, c: u16| (100_000 - late - i128::from(self.damage_loses) * harm(start, c)).max(0);
+        let start = |item: &ItemId| self.crates.iter().position(|c| c == item).and_then(|i| self.before.get(i).copied()).unwrap_or(1000);
         let kept: i128 = match self.settled.is_empty() {
-            true if finished => kept(&1000),
-            _ => self.settled.values().flatten().map(kept).sum(),
+            true if finished => kept(1000, 1000),
+            _ => self.settled.iter().filter_map(|(item, c)| Some(kept(start(item), (*c)?))).sum(),
         };
         (i128::from(self.pay) * kept * i128::from(quality) / (10_000_000 * n)) as i64
     }

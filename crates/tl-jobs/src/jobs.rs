@@ -428,6 +428,7 @@ impl<S: Storage> Jobs<S> {
             from: d.from,
             to: d.to,
             crates: Vec::new(),
+            before: Vec::new(),
             settled: BTreeMap::new(),
             stage: 0,
             reached: 0,
@@ -435,6 +436,7 @@ impl<S: Storage> Jobs<S> {
             to_come: d.crates,
             ship: None,
             lost: 0,
+            missing: BTreeMap::new(),
             score: None,
             contract: None,
             pay: d.pay,
@@ -459,6 +461,10 @@ impl<S: Storage> Jobs<S> {
         if crew.len() > MAX_CREW {
             return Err(Refusal::NoSpace.into());
         }
+        // A new account cannot give its pay away by taking a tiny part of it.
+        if self.is_new(leader) && party.iter().any(|m| m.weight > leader_weight) {
+            return Err(Refusal::NotAllowed.into());
+        }
         for (i, m) in crew.iter().enumerate() {
             if m.weight == 0 || !self.players.contains_key(&m.who) || crew[..i].iter().any(|o| o.who == m.who) {
                 return Err(Refusal::Invalid.into());
@@ -479,7 +485,7 @@ impl<S: Storage> Jobs<S> {
     pub(crate) fn go_on(&self, mut job: Job, announce: bool, now: u64, c: &mut Change) {
         let steps = self.steps(&job);
         job.restage(steps);
-        let due = self.content.def(&job.def).filter(|d| job.to_come > 0 && job.stage >= d.crates_at_step);
+        let due = self.content.def(&job.def).filter(|d| job.to_come > 0 && job.stage >= d.crates_due());
         if let Some(d) = due {
             for n in 0..job.to_come {
                 let item = ItemId(derive_id("job.crate", &[job.id.into(), n.into()]));
@@ -538,8 +544,10 @@ impl<S: Storage> Jobs<S> {
         let due: Vec<_> = self.content.clients.iter().map(|(key, c)| (npc_account(key), c.credits, c.daily)).collect();
         for (who, most, daily) in due {
             let amount = daily.min(most - self.ledger.credits(who));
-            if amount > 0 {
-                self.ledger.apply(TxId(derive_id("client.day", &[who.0, day.into()])), &Entry::credits(Holder::wallet(MINT), Holder::wallet(who), amount))?;
+            let tx = TxId(derive_id("client.day", &[who.0, day.into()]));
+            // After a restart the amount may differ, but it is still once a day.
+            if amount > 0 && self.ledger.applied(tx)?.is_none() {
+                self.ledger.apply(tx, &Entry::credits(Holder::wallet(MINT), Holder::wallet(who), amount))?;
             }
         }
         self.topped_up = day;
@@ -591,19 +599,38 @@ impl<S: Storage> Jobs<S> {
         let done = how == Closed::Paid;
         let escrow = Place::Escrow(job.id);
         let def = self.content.def(&job.def);
-        let earned = job.earned(now, job.quality(def), done);
+        let mut earned = job.earned(now, job.quality(def), done);
+        if let Some(minutes) = self.minutes_done(&job).filter(|_| !done) {
+            // Time already served for another player is paid, however it ended.
+            earned = (i128::from(job.pay) * i128::from(minutes) * i128::from(job.quality(def)) / i128::from(100 * job.needed(0))) as i64;
+        }
+        // An NPC keeps the whole deposit of a failed job. A player gets the part for crates that are gone,
+        // so that nobody can earn by making a contract fail.
+        let forfeit = match (done, &job.contract) {
+            (true, _) => 0,
+            (false, None) => job.deposit,
+            (false, Some(_)) => {
+                let gone = |i: &&ItemId| job.settled.get(i).copied().flatten().is_none() && !c.items.get(i).map_or(self.items.contains_key(i), Option::is_some);
+                (i128::from(job.deposit) * job.crates.iter().filter(gone).count() as i128 / job.crates.len().max(1) as i128) as i64
+            }
+        };
+        let back = job.deposit - forfeit;
         let from = Holder::new(job.client, escrow.clone());
         for (who, share) in job.split(earned) {
             c.entries.extend(Entry::credits(from.clone(), Holder::wallet(who), share));
-            let total = share + if done && who == job.leader { job.deposit } else { 0 };
+            let total = share + if who == job.leader { back } else { 0 };
             if done || total > 0 {
                 c.paid.push((who, total));
             }
         }
         c.entries.extend(Entry::credits(from, Holder::wallet(job.payer), job.pay - earned));
         if job.deposit > 0 {
-            let to = if done { job.leader } else { job.client };
-            c.entries.extend(Entry::credits(Holder::new(job.leader, escrow), Holder::wallet(to), job.deposit));
+            let held = Holder::new(job.leader, escrow);
+            c.entries.extend(Entry::credits(held.clone(), Holder::wallet(job.leader), back));
+            c.entries.extend(Entry::credits(held, Holder::wallet(job.client), forfeit));
+            if job.contract.is_some() {
+                self.ungive(c, job.leader, back, job.accepted, now);
+            }
         }
         if done {
             job.stage = self.steps(&job).len() as u8;
@@ -618,6 +645,13 @@ impl<S: Storage> Jobs<S> {
         }
         c.jobs.insert(job.id, None);
         c.notices.extend(job.crew.iter().map(|m| Notice::JobClosed { to: m.who, job: job.id, stage: job.stage, how }));
+    }
+
+    /// For contracts paid by time: how many of the agreed minutes were served.
+    fn minutes_done(&self, job: &Job) -> Option<u32> {
+        job.contract.as_ref()?;
+        let i = self.steps(job).iter().position(|s| matches!(s.goal, Goal::Do(Verb::Guard, _, 0)))?;
+        Some(job.progress.get(&(i as u8)).copied().unwrap_or(0).min(job.needed(0)))
     }
 
     /// The client's trust in everyone who worked on the job changes, and so does its rival's.
@@ -731,6 +765,11 @@ impl<S: Storage> Jobs<S> {
                 c.notices.push(Notice::CrateGone { item });
                 let condition = self.items.get(&item).map_or(0, |i| i.condition);
                 job.settled.insert(item, Some(condition));
+                if job.to_come == 0 && job.waiting().next().is_none() {
+                    if let Some(i) = self.steps(&job).iter().position(|s| s.goal == Goal::Deliver) {
+                        job.passed(i, self.steps(&job));
+                    }
+                }
                 self.go_on(job, true, ctx.now, &mut c);
             }
             _ => c.entries.extend(Entry::item(at.clone(), Holder::new(at.owner, place), item)),
@@ -827,6 +866,9 @@ impl<S: Storage> Jobs<S> {
     /// Someone on a job did something, `n` times or units of it (see [`Verb`]). `target` is a tag from
     /// the job's setup, a site, a good or a person. Give the `job` if the thing belongs to one;
     /// otherwise it counts for every job this person is on. The last deed needed pays the crew.
+    ///
+    /// Report a mishap once for each thing or event, not by weight. In a contract, do not report one that
+    /// the poster or the person being looked after brought about, such as flying away from their escort.
     pub fn did(&mut self, ctx: Ctx, who: AccountId, job: Option<u64>, verb: Verb, target: &str, n: u32) -> Result<Outcome, JobError> {
         if self.repeated(ctx.tx)? {
             return Ok(Outcome::AlreadyApplied);
@@ -836,6 +878,7 @@ impl<S: Storage> Jobs<S> {
         for mut job in on {
             let steps = self.steps(&job);
             let before = job.stage;
+            let def = self.content.def(&job.def);
             let step = job.wants(steps, |g| matches!(g, Goal::Do(v, t, _) if *v == verb && t == target));
             if let Some(i) = step {
                 let done = job.progress.entry(i as u8).or_default();
@@ -844,9 +887,12 @@ impl<S: Storage> Jobs<S> {
                     job.passed(i, steps);
                 }
             }
-            let hurt = self.content.def(&job.def).and_then(|d| d.mishaps.iter().find(|m| m.when == verb && m.what == target));
+            let hurt = def.and_then(|d| d.mishaps.iter().find(|m| m.when == verb && m.what == target));
             if let Some(m) = hurt {
                 job.lost = u32::from(job.lost).saturating_add(u32::from(m.loses).saturating_mul(n)).min(100) as u8;
+                if let Some(d) = def.filter(|_| matches!(verb, Verb::Lose | Verb::Shatter)) {
+                    job.lost_for_good(d, target, n);
+                }
                 if m.ends {
                     self.give_up(job, Closed::Failed, ctx.now, &mut c);
                     continue;

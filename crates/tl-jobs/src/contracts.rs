@@ -2,7 +2,7 @@
 //! the contract is posted. A signed contract is an ordinary [`Job`] whose client is the poster, so
 //! the server checks the work and neither side can cheat the other.
 
-use crate::{jobs::Change, Closed, Ctx, CrewMember, Goal, ItemKind, Job, JobError, Jobs, Notice};
+use crate::{jobs::Change, Closed, Ctx, CrewMember, Goal, ItemKind, Job, JobError, Jobs, Notice, Verb};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use tl_core::{msg::Refusal, AccountId, ItemId, TxId};
@@ -42,8 +42,8 @@ pub struct NewContract {
     /// The poster's own crates, waiting at `from`. Only for work that delivers crates.
     pub crates: Vec<ItemId>,
     pub flat: i64,
-    /// Held from the worker, and paid to the poster if the work is not done. At most what the crates
-    /// are worth, so nobody can earn from bonds by making a contract fail.
+    /// Held from the worker. The poster gets an equal part of it for each crate destroyed, so it can be
+    /// at most what the crates are worth, and nobody earns by making a contract fail.
     pub bond: i64,
     /// To find someone, and then again to do the work.
     pub hours: u32,
@@ -54,6 +54,7 @@ pub struct NewContract {
 pub struct Posting {
     pub poster: AccountId,
     pub wanted: NewContract,
+    pub placed: u64,
     pub ends: u64,
 }
 
@@ -101,9 +102,14 @@ impl<S: Storage> Jobs<S> {
         };
         let sane = wanted.flat >= 0 && wanted.bond >= 0 && (1..=MOST_HOURS).contains(&wanted.hours) && (1..=100_000).contains(&t.count) && t.about.chars().count() <= 64;
         let distinct = wanted.crates.iter().enumerate().all(|(i, c)| !wanted.crates[..i].contains(c));
-        let risk: i64 = wanted.crates.iter().map(|c| self.worth(*c)).sum();
-        if !places || !share || !sane || !distinct || wanted.bond > risk || delivers == wanted.crates.is_empty() || wanted.crates.len() > 200 {
+        // Time that does not fit before the end could never be served.
+        let too_long = def.steps.iter().any(|s| matches!(s.goal, Goal::Do(Verb::Guard, _, 0))) && t.count > wanted.hours.saturating_mul(60);
+        if !places || !share || !sane || !distinct || too_long || delivers == wanted.crates.is_empty() || wanted.crates.len() > 200 {
             return Err(Refusal::Invalid.into());
+        }
+        // A share is worked out later, when it can no longer be counted against a new account's limit.
+        if t.share_bp > 0 && self.is_new(poster) {
+            return Err(Refusal::NotAllowed.into());
         }
         self.check_crates(poster, &wanted)?;
         let locked = wanted.flat.checked_add(t.least_share).ok_or(Refusal::Invalid)?;
@@ -116,7 +122,7 @@ impl<S: Storage> Jobs<S> {
         c.entries.extend(Entry::credits(Holder::wallet(poster), Holder::new(poster, Place::Escrow(id)), locked));
         c.paid.push((poster, -locked));
         let ends = ctx.now + u64::from(wanted.hours) * 3600;
-        c.postings.insert(id, Some(Posting { poster, wanted, ends }));
+        c.postings.insert(id, Some(Posting { poster, wanted, placed: ctx.now, ends }));
         self.save(ctx.tx, c)
     }
 
@@ -130,6 +136,9 @@ impl<S: Storage> Jobs<S> {
             if wanted.terms.share_bp > 0 && self.items.get(item).is_some_and(|i| i.share.is_some()) {
                 return Err(Refusal::NotAllowed.into());
             }
+        }
+        if wanted.bond > wanted.crates.iter().map(|c| self.worth(*c)).sum() {
+            return Err(Refusal::Invalid.into());
         }
         Ok(())
     }
@@ -145,6 +154,7 @@ impl<S: Storage> Jobs<S> {
         }
         let mut c = Change::with(ctx.records);
         refund_posting(id, p, &mut c);
+        self.ungive(&mut c, who, p.wanted.flat + p.wanted.terms.least_share, p.placed, ctx.now);
         self.save(ctx.tx, c)
     }
 
@@ -191,6 +201,7 @@ impl<S: Storage> Jobs<S> {
             crew,
             from: w.from,
             to: w.to,
+            before: w.crates.iter().map(|i| self.items.get(i).map_or(1000, |i| i.condition)).collect(),
             crates: w.crates,
             settled: BTreeMap::new(),
             stage: 0,
@@ -199,6 +210,7 @@ impl<S: Storage> Jobs<S> {
             to_come: 0,
             ship: None,
             lost: 0,
+            missing: BTreeMap::new(),
             score: None,
             contract: Some(w.terms),
             pay: w.flat,
@@ -251,7 +263,7 @@ impl<S: Storage> Jobs<S> {
         if self.ledger.holder(item).map(|h| h.owner) != Some(owner) || info.share.is_some() {
             return Err(Refusal::NotAllowed.into());
         }
-        if info.listed {
+        if info.listed || self.crate_job(item).is_ok_and(|j| j.and_then(|j| j.contract.as_ref()).is_some_and(|t| t.share_bp > 0)) {
             return Err(Refusal::Busy.into());
         }
         info.share = Some(id);
@@ -260,9 +272,10 @@ impl<S: Storage> Jobs<S> {
         self.save(ctx.tx, c)
     }
 
-    /// Pays the share of goods sold loose, by weight, which carry no link of their own. `value` is
-    /// what they sold for, or what they were worth if that is more.
-    pub fn sold_loose(&mut self, ctx: Ctx, id: u64, value: i64) -> Result<Outcome, JobError> {
+    /// Sells goods loose, by weight, which carry no link of their own, and pays the share in the same
+    /// transaction, so the owner cannot spend the money first. `sale` moves the goods and the money.
+    /// `value` is what they sold for, or what they were worth if that is more.
+    pub fn sell_loose(&mut self, ctx: Ctx, id: u64, sale: Vec<Entry>, value: i64) -> Result<Outcome, JobError> {
         if self.repeated(ctx.tx)? {
             return Ok(Outcome::AlreadyApplied);
         }
@@ -270,8 +283,9 @@ impl<S: Storage> Jobs<S> {
             return Err(Refusal::Invalid.into());
         }
         let mut c = Change::with(ctx.records);
+        c.entries = sale;
         self.pay_share(id, value, &mut c);
-        self.save(ctx.tx, c)
+        self.save_sale(ctx.tx, c)
     }
 
     /// Splits the crew's part of `value` out of the owner's wallet.

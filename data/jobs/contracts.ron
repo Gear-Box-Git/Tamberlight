@@ -8,7 +8,7 @@
         ],
         steps: [(goal: Do(Arrive, "ward", 1), title: "See them safely there", hint: "Stay close. Chasing a raider leaves them alone.")]),
     "contract_guard": (title: "Bodyguard", summary: "Keep someone alive for an agreed time.", work: HiredSoldier, client: "", danger: Medium, from: "", to: "", pay: 0,
-        mishaps: [(when: Lose, what: "ward", ends: true, warning: "If they go down, you are not paid.")],
+        mishaps: [(when: Lose, what: "ward", ends: true, warning: "If they go down, the job ends and you are paid for the minutes you served.")],
         steps: [(goal: Do(Guard, "ward", 0), title: "Stay near them", hint: "Minutes count only while you are close enough to help.")]),
     "contract_gunner": (title: "Gunner", summary: "Man a turret on someone's ship.", work: Escort, client: "", danger: Medium, from: "", to: "", pay: 0,
         steps: [(goal: Do(Guard, "turret", 0), title: "Man the turret", hint: "Minutes count while you sit in the seat and the ship is flying.")]),

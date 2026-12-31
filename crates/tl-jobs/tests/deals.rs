@@ -132,7 +132,7 @@ fn a_share_follows_the_goods_even_when_a_friend_gets_them_free() {
     t.offer(ANN, 0, vec![c[0]]).unwrap();
     t.agree(ANN, 1).unwrap();
     t.agree(CAT, 1).unwrap();
-    j.swap(ctx("free"), &t).unwrap();
+    j.swap(ctx("free"), &mut t).unwrap();
     assert_eq!(j.ledger().holder(c[0]).unwrap().owner, CAT);
     assert_eq!(money(&j), [10_000 - 50 - 10, 10_010, 10_000]);
     hand_over(&mut j, BOB, c[1]).unwrap();
@@ -161,13 +161,13 @@ fn a_broken_contract_pays_the_share_of_what_arrived() {
     hand_over(&mut j, BOB, c[0]).unwrap();
     j.pick_up(ctx("up"), BOB, c[1]).unwrap();
     j.abandon(ctx("stop"), BOB, id("post")).unwrap();
-    // Half the flat pay earned, the bond lost, half the least share still promised.
-    assert_eq!(money(&j), [10_000 - 100 - 50 + 60, 10_000 + 100 - 60, 10_000]);
+    // Half the flat pay earned, half the least share still promised. Nothing was destroyed, so the bond goes back.
+    assert_eq!(money(&j), [10_000 - 100 - 50, 10_000 + 100, 10_000]);
     assert_eq!(j.ledger().holder(c[1]), Some(&Holder::new(ANN, Place::Store("corrin.freight".into()))));
     assert_eq!(j.item(c[1]).unwrap().share, None);
     j.fetch(ctx("fetch"), ANN, c[1]).unwrap();
     j.update(1_000 + 40 * 86_400).unwrap();
-    assert_eq!(money(&j), [9_910, 10_090, 10_000]);
+    assert_eq!(money(&j), [9_850, 10_150, 10_000]);
     j.ledger_mut().audit().unwrap();
 }
 
@@ -186,10 +186,11 @@ fn scouts_are_paid_when_the_ore_they_found_is_sold() {
     let shop = npc_account("vantry.clinic");
     j.sell_to_shop(ctx("sale"), ANN, ore, shop, Place::Store("vantry.clinic".into()), 1_000).unwrap();
     assert_eq!(money(&j), [10_000 - 50 + 800, 10_200, 10_000]);
-    j.sold_loose(ctx("loose"), id("post"), 500).unwrap();
+    let sale = Entry::credits(Holder::wallet(shop), Holder::wallet(ANN), 500).to_vec();
+    j.sell_loose(ctx("loose"), id("post"), sale, 500).unwrap();
     assert_eq!(money(&j)[1], 10_300);
     j.update(1_000 + 40 * 86_400).unwrap();
-    assert_eq!(money(&j), [10_700, 10_300, 10_000], "the least is not paid twice");
+    assert_eq!(money(&j), [11_200, 10_300, 10_000], "the least is not paid twice");
 }
 
 #[test]
@@ -236,12 +237,12 @@ fn a_swap_needs_both_to_agree_to_the_same_table() {
     t.offer(BOB, 5, vec![]).unwrap();
     assert_eq!(t.agree(BOB, 2), Err(Refusal::Invalid));
     assert!(!t.agree(BOB, 3).unwrap());
-    assert_eq!(refused(j.swap(ctx("early"), &t)), Refusal::NotAllowed);
+    assert_eq!(refused(j.swap(ctx("early"), &mut t)), Refusal::NotAllowed);
     t.offer(BOB, 500, vec![]).unwrap();
     t.agree(ANN, 4).unwrap();
     assert!(t.agree(BOB, 4).unwrap());
-    j.swap(ctx("swap"), &t).unwrap();
-    j.swap(ctx("swap"), &t).unwrap();
+    j.swap(ctx("swap"), &mut t).unwrap();
+    j.swap(ctx("swap"), &mut t).unwrap();
     assert_eq!(money(&j), [10_500, 9_500, 10_000]);
     assert_eq!(j.ledger().holder(tea).unwrap().owner, BOB);
     for thing in [tea, job.crates[0], ship] {
@@ -249,13 +250,13 @@ fn a_swap_needs_both_to_agree_to_the_same_table() {
         t.offer(ANN, 0, vec![thing]).unwrap();
         t.agree(ANN, 1).unwrap();
         t.agree(BOB, 1).unwrap();
-        assert_eq!(refused(j.swap(ctx(&format!("{thing:?}")), &t)), Refusal::NotAllowed, "not Ann's to give");
+        assert_eq!(refused(j.swap(ctx(&format!("{thing:?}")), &mut t)), Refusal::NotAllowed, "not Ann's to give");
     }
     let mut poor = SwapTable::new(ANN, BOB);
     poor.offer(BOB, 1_000_000, vec![tea]).unwrap();
     poor.agree(ANN, 1).unwrap();
     poor.agree(BOB, 1).unwrap();
-    assert_eq!(refused(j.swap(ctx("poor"), &poor)), Refusal::NotEnoughMoney);
+    assert_eq!(refused(j.swap(ctx("poor"), &mut poor)), Refusal::NotEnoughMoney);
     assert_eq!(j.ledger().holder(tea).unwrap().owner, BOB, "all or nothing");
 }
 
@@ -270,11 +271,11 @@ fn what_is_carried_changes_hands() {
     t.offer(ANN, 0, vec![a]).unwrap();
     t.agree(ANN, 1).unwrap();
     t.agree(BOB, 1).unwrap();
-    assert_eq!(refused(j.swap(ctx("full"), &t)), Refusal::Busy);
+    assert_eq!(refused(j.swap(ctx("full"), &mut t)), Refusal::Busy);
     t.offer(BOB, 0, vec![b]).unwrap();
     t.agree(ANN, 2).unwrap();
     t.agree(BOB, 2).unwrap();
-    j.swap(ctx("both"), &t).unwrap();
+    j.swap(ctx("both"), &mut t).unwrap();
     assert_eq!(j.ledger().holder(a), Some(&Holder::new(BOB, Place::Hands(BOB))));
     assert_eq!(j.ledger().holder(b), Some(&Holder::new(ANN, Place::Hands(ANN))));
 }
@@ -337,7 +338,7 @@ fn new_accounts_can_give_little_away_by_any_road() {
     t.offer(ANN, 101, vec![]).unwrap();
     t.agree(ANN, 1).unwrap();
     t.agree(BOB, 1).unwrap();
-    assert_eq!(refused(j.swap(ctx("e"), &t)), Refusal::NotAllowed);
+    assert_eq!(refused(j.swap(ctx("e"), &mut t)), Refusal::NotAllowed);
     let order = NewOrder { good: "air_filters".into(), site: "corrin.freight".into(), price: 119, crates: 1, hours: 1 };
     assert_eq!(refused(j.order(ctx("f"), ANN, order)), Refusal::NotAllowed);
     j.send_money(at("tomorrow", 1_000 + 86_400), ANN, BOB, 1_000).unwrap();
@@ -352,6 +353,137 @@ fn loose_goods_become_crates_and_back() {
     j.unpack(ctx("open"), ANN, tea).unwrap();
     assert_eq!(j.ledger().balance(&Holder::new(ANN, site("corrin.freight")), &Asset::Bulk("tea_and_coffee".into())), 15);
     j.ledger_mut().audit().unwrap();
+}
+
+// From the independent review: each of these was a way to cheat or to get stuck.
+
+fn haul(j: &mut J, n: usize, flat: i64, bond: i64) -> Vec<ItemId> {
+    let c: Vec<ItemId> = (0..n).map(|i| stock(j, ANN, "tea_and_coffee", "corrin.freight", &format!("tea {i}")).unwrap()).collect();
+    j.post(ctx("post"), ANN, NewContract { bond, ..wanted("contract_haul", c.clone(), flat, terms(0, 0, 0)) }).unwrap();
+    c
+}
+
+#[test]
+fn a_poster_gains_nothing_from_a_haul_that_fails() {
+    let (_, mut j) = three();
+    let c = haul(&mut j, 4, 100, 120);
+    j.sign(ctx("sign"), BOB, id("post"), 1, &[]).unwrap();
+    c[..3].iter().for_each(|c| hand_over(&mut j, BOB, *c).unwrap());
+    j.destroy(ctx("boom"), c[3]).unwrap();
+    // Three quarters of the pay, and a quarter of the bond for one crate worth just as much.
+    assert_eq!(money(&j), [10_000 - 75 + 30, 10_000 + 75 - 30, 10_000]);
+    j.ledger_mut().audit().unwrap();
+}
+
+#[test]
+fn harm_done_before_signing_is_not_the_haulers() {
+    let (_, mut j) = three();
+    let c = haul(&mut j, 1, 1_000, 15);
+    j.knock(c[0], 12.5).unwrap();
+    j.sign(ctx("sign"), BOB, id("post"), 1, &[]).unwrap();
+    hand_over(&mut j, BOB, c[0]).unwrap();
+    assert_eq!(money(&j), [9_000, 11_000, 10_000]);
+
+    let (_, mut j) = three();
+    let c = haul(&mut j, 1, 1_000, 30);
+    j.knock(c[0], 12.5).unwrap();
+    assert_eq!(refused(j.sign(ctx("sign"), BOB, id("post"), 1, &[])), Refusal::Invalid, "the bond is now more than the goods are worth");
+}
+
+#[test]
+fn a_swap_of_money_cannot_be_agreed_twice() {
+    let (_, mut j) = three();
+    let mut t = SwapTable::new(ANN, BOB);
+    t.offer(BOB, 500, vec![]).unwrap();
+    t.agree(ANN, 1).unwrap();
+    t.agree(BOB, 1).unwrap();
+    j.swap(ctx("one"), &mut t).unwrap();
+    assert_eq!(t.agree(ANN, 1), Err(Refusal::Invalid));
+    assert!(!t.agree(ANN, t.rev()).unwrap());
+    assert_eq!(refused(j.swap(ctx("two"), &mut t)), Refusal::NotAllowed);
+    assert_eq!(money(&j), [10_500, 9_500, 10_000]);
+}
+
+#[test]
+fn packing_linked_goods_among_others_does_not_hide_their_price() {
+    let (_, mut j) = three();
+    j.post(ctx("post"), ANN, wanted("contract_scout", vec![], 0, terms(5_000, 50, 0))).unwrap();
+    j.sign(ctx("sign"), BOB, id("post"), 1, &[]).unwrap();
+    let tea = stock(&mut j, ANN, "tea_and_coffee", "corrin.freight", "tea").unwrap();
+    j.link(ctx("link"), id("post"), tea).unwrap();
+    let mut items = vec![tea];
+    items.extend((0..5).map(|i| stock(&mut j, ANN, "air_filters", "corrin.freight", &format!("f{i}")).unwrap()));
+    let back = stock(&mut j, CAT, "tea_and_coffee", "corrin.freight", "back").unwrap();
+    let mut t = SwapTable::new(ANN, CAT);
+    t.offer(ANN, 0, items).unwrap();
+    t.offer(CAT, 1_000, vec![back]).unwrap();
+    t.agree(ANN, 2).unwrap();
+    t.agree(CAT, 2).unwrap();
+    j.swap(ctx("mixed"), &mut t).unwrap();
+    // 1,030 came in, 90 of it for the filters.
+    assert_eq!(money(&j)[1], 10_000 + (1_030 - 90) / 2);
+}
+
+#[test]
+fn time_served_is_paid_and_must_fit() {
+    let (_, mut j) = three();
+    let w = |count, hours| NewContract { hours, ..wanted("contract_guard", vec![], 1_000, Contract { count, ..terms(0, 0, 0) }) };
+    assert_eq!(refused(j.post(ctx("long"), ANN, w(61, 1))), Refusal::Invalid);
+    j.post(ctx("post"), ANN, w(60, 1)).unwrap();
+    j.sign(ctx("sign"), BOB, id("post"), 1, &[]).unwrap();
+    j.did(ctx("guard"), BOB, None, Verb::Guard, "ward", 45).unwrap();
+    j.did(ctx("lost"), BOB, None, Verb::Lose, "ward", 1).unwrap();
+    assert_eq!(money(&j), [9_250, 10_750, 10_000]);
+}
+
+#[test]
+fn one_contract_cannot_take_over_the_share_of_another() {
+    let (_, mut j) = three();
+    let c = stock(&mut j, ANN, "tea_and_coffee", "corrin.freight", "tea").unwrap();
+    j.post(ctx("scout"), ANN, wanted("contract_scout", vec![], 0, terms(5_000, 50, 0))).unwrap();
+    j.sign(ctx("sign scout"), CAT, id("scout"), 1, &[]).unwrap();
+    j.post(ctx("haul"), ANN, wanted("contract_haul", vec![c], 0, terms(5_000, 50, 0))).unwrap();
+    j.sign(ctx("sign haul"), BOB, id("haul"), 1, &[]).unwrap();
+    assert_eq!(refused(j.link(ctx("late"), id("scout"), c)), Refusal::Busy);
+}
+
+#[test]
+fn new_accounts_cannot_give_through_shares_ships_or_lopsided_crews() {
+    let (_, mut j) = fresh();
+    j.new_player(ANN).unwrap();
+    let ship = j.new_player(BOB).unwrap();
+    j.ledger_mut().apply(TxId(5), &Entry::credits(Holder::wallet(MINT), Holder::wallet(ANN), 50_000)).unwrap();
+    assert_eq!(refused(j.post(ctx("share"), ANN, wanted("contract_scout", vec![], 0, terms(9_000, 50, 0)))), Refusal::NotAllowed);
+    let mut t = SwapTable::new(ANN, BOB);
+    t.offer(ANN, 40_000, vec![]).unwrap();
+    t.offer(BOB, 0, vec![ship]).unwrap();
+    t.agree(ANN, 2).unwrap();
+    t.agree(BOB, 2).unwrap();
+    assert_eq!(refused(j.swap(ctx("ship"), &mut t)), Refusal::NotAllowed);
+    play(&mut j, ANN, "first_delivery").unwrap();
+    let filters = offer(&j, ANN, "clinic_filters");
+    assert_eq!(refused(j.accept(ctx("all yours"), ANN, filters, 1, &[CrewMember { who: BOB, weight: 9 }])), Refusal::NotAllowed);
+    // Money that comes back the same day was never given.
+    for n in 0..3 {
+        j.post(ctx(&format!("p{n}")), ANN, wanted("contract_escort", vec![], 1_000, terms(0, 0, 0))).unwrap();
+        j.unpost(ctx(&format!("u{n}")), ANN, id(&format!("p{n}"))).unwrap();
+    }
+    j.send_money(ctx("gift"), ANN, BOB, 1_000).unwrap();
+}
+
+#[test]
+fn a_restart_does_not_stop_deals_from_ending() {
+    let (disk, mut j) = three();
+    let clinic = npc_account("vantry.clinic");
+    let spend = |j: &mut J, n: u128| j.ledger_mut().apply(TxId(n), &Entry::credits(Holder::wallet(clinic), Holder::wallet(MINT), 5_000 * n as i64)).map(drop).unwrap();
+    spend(&mut j, 7);
+    j.update(90_000).unwrap();
+    spend(&mut j, 8);
+    j.send_money(ctx("x"), ANN, BOB, 1).unwrap();
+    j.post(at("post", 90_000), ANN, NewContract { hours: 1, ..wanted("contract_escort", vec![], 100, terms(0, 0, 0)) }).unwrap();
+    let mut j = open(&disk).unwrap();
+    j.update(94_000).unwrap();
+    assert_eq!(j.postings().count(), 0);
 }
 
 /// One long story that uses every call, safe to start again from the top at any moment.
@@ -374,7 +506,7 @@ fn story(j: &mut J) -> Result<(), JobError> {
     let _ = t.offer(ANN, 7, vec![c[1]]);
     let _ = t.offer(CAT, 90, vec![]);
     let _ = (t.agree(ANN, 2), t.agree(CAT, 2));
-    j.swap(ctx("swap"), &t)?;
+    j.swap(ctx("swap"), &mut t)?;
     j.order(ctx("order"), ANN, NewOrder { good: "tea_and_coffee".into(), site: "vantry.pad".into(), price: 33, crates: 2, hours: 10 })?;
     j.fill(ctx("fill"), CAT, id("order"), c[1])?;
     j.cancel_order(ctx("cancel"), ANN, id("order"))?;

@@ -43,7 +43,19 @@ fn every_job_can_be_finished_and_pays_what_it_says() {
 /// Crashes at every single save, both just before and just after it reaches the disk, then restarts
 /// and carries on. The end must be exactly the same as without a crash.
 #[test]
-fn a_crash_at_any_moment_loses_and_copies_nothing() {
+fn a_crash_before_any_save_loses_and_copies_nothing() {
+    sweep(Fault::BeforeCommit);
+}
+#[test]
+fn a_crash_after_any_save_loses_and_copies_nothing() {
+    sweep(Fault::AfterCommit);
+}
+#[test]
+fn a_lost_reply_to_any_save_loses_and_copies_nothing() {
+    sweep(Fault::LostReply);
+}
+
+fn sweep(fault: Fault) {
     // Every open job, and the longest closed one of each kind of work. The rest use the same calls.
     let jobs = content().jobs;
     let swept = |key: &str, d: &JobDef| {
@@ -51,7 +63,7 @@ fn a_crash_at_any_moment_loses_and_copies_nothing() {
         d.open || jobs.iter().filter(|(_, o)| o.work == d.work && !o.open && o.crates <= 12).all(|(k, o)| size(k, o) <= size(key, d))
     };
     for (key, d) in jobs.iter().filter(|(k, d)| swept(k, d)) {
-        for fault in [Fault::BeforeCommit, Fault::AfterCommit, Fault::LostReply] {
+        {
             let mut crashes = 0;
             loop {
                 let (disk, mut j) = prepared(key);

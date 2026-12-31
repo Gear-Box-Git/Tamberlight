@@ -24,6 +24,10 @@ Check with `cargo test -p tl-jobs --test variants --test every_job`: each varian
 - Titles: at most 40 characters and used once in the whole game. Step titles 48, hints 110, warnings 110, summary 200.
 - Text is plain and friendly, in full sentences, with no dashes as punctuation, no arrows, semicolons or exclamation marks. No invented jargon.
 
+- When a `Lose` or `Shatter` mishap takes something from the setup, later steps ask only for what is left. Use `ends: true` if the job makes no sense without it.
+- `deposit` is at most 1,500, which is what a new player has, and one ship load is at most 24 crates.
+- `Do` steps count in any order, so do not ask for the same verb and target twice.
+
 ## What makes a good set of variants
 
 At least ten for each kind of work, from `Beginner` to `Expert`, at least one with `trust: 0`, `crew: 1` that suits the `tern`. Each must ask for a different list of deeds, so that it plays differently: another place, another danger, another choice, not a bigger number.

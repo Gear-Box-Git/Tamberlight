@@ -28,6 +28,7 @@ pub struct Listing {
     pub item: ItemId,
     pub site: String,
     pub price: i64,
+    pub placed: u64,
 }
 
 /// "I will buy this many crates of this, at this price, here." The money is locked.
@@ -38,6 +39,7 @@ pub struct Order {
     pub site: String,
     pub price: i64,
     pub left: u32,
+    pub placed: u64,
     pub ends: u64,
 }
 
@@ -122,10 +124,21 @@ impl<S: Storage> Jobs<S> {
         }
     }
 
+    pub(crate) fn is_new(&self, who: AccountId) -> bool {
+        self.players.get(&who).is_none_or(|p| p.done.values().sum::<u32>() < SETTLED_AFTER_JOBS)
+    }
+
+    /// Something counted by `allow` at `then` came back, so it was no gift after all.
+    pub(crate) fn ungive(&self, c: &mut Change, who: AccountId, amount: i64, then: u64, now: u64) {
+        if let Some(p) = self.player_in(c, who).filter(|p| p.given.0 == now / 86_400 && then / 86_400 == p.given.0) {
+            p.given.1 = (p.given.1 - amount.max(0)).max(0);
+        }
+    }
+
     /// Checks `gift`, what someone gives beyond what they get, against the limit for new accounts.
     pub(crate) fn allow(&self, c: &mut Change, who: AccountId, gift: i64, now: u64) -> Result<(), JobError> {
         let p = self.player_in(c, who).ok_or(Refusal::NotAllowed)?;
-        if gift <= 0 || p.done.values().sum::<u32>() >= SETTLED_AFTER_JOBS {
+        if gift <= 0 || !self.is_new(who) {
             return Ok(());
         }
         let today = now / 86_400;
@@ -165,7 +178,7 @@ impl<S: Storage> Jobs<S> {
     }
 
     /// As `save`, but if the ledger finds too little money, the player hears that.
-    fn save_sale(&mut self, tx: TxId, c: Change) -> Result<Outcome, JobError> {
+    pub(crate) fn save_sale(&mut self, tx: TxId, c: Change) -> Result<Outcome, JobError> {
         match self.save(tx, c) {
             Err(JobError::Ledger(NotHeld { asset: Asset::Credits, .. })) => Err(Refusal::NotEnoughMoney.into()),
             other => other,
@@ -186,8 +199,15 @@ impl<S: Storage> Jobs<S> {
     }
 
     /// Carries out a swap both have agreed to. Things stay where they are and change owner, except
-    /// that what one was carrying goes into the other's hands.
-    pub fn swap(&mut self, ctx: Ctx, table: &SwapTable) -> Result<Outcome, JobError> {
+    /// that what one was carrying goes into the other's hands. Afterwards both must agree afresh.
+    pub fn swap(&mut self, ctx: Ctx, table: &mut SwapTable) -> Result<Outcome, JobError> {
+        let done = self.swap_once(ctx, table)?;
+        table.sides.iter_mut().for_each(|s| s.agreed = false);
+        table.rev += 1;
+        Ok(done)
+    }
+
+    fn swap_once(&mut self, ctx: Ctx, table: &SwapTable) -> Result<Outcome, JobError> {
         if self.repeated(ctx.tx)? {
             return Ok(Outcome::AlreadyApplied);
         }
@@ -197,10 +217,18 @@ impl<S: Storage> Jobs<S> {
         }
         let mut c = Change::with(ctx.records);
         let worth = |s: &Side| s.items.iter().map(|i| self.worth(*i)).sum::<i64>().saturating_add(s.credits);
+        let is_ship = |i: &ItemId| matches!(self.items.get(i).map(|i| &i.kind), Some(ItemKind::Ship { .. }));
+        // A ship has no fixed price, so it cannot excuse a large payment by a new account.
+        let got = |s: &Side| worth(s) - s.items.iter().filter(|i| is_ship(i)).map(|i| self.worth(*i)).sum::<i64>();
+        let linked = |i: &&ItemId| self.items.get(i).is_some_and(|i| i.share.is_some());
         for (giver, taker) in [(a, b), (b, a)] {
-            self.allow(&mut c, giver.who, worth(giver).saturating_sub(worth(taker)), ctx.now)?;
+            self.allow(&mut c, giver.who, worth(giver).saturating_sub(got(taker)), ctx.now)?;
             c.pay(giver.who, taker.who, giver.credits);
             let mut hands = self.ledger.items_at(&Place::Hands(taker.who)).filter(|i| !taker.items.contains(i)).count();
+            // What came in for the goods that owe a share, once everything else is taken at its usual value.
+            let owing = giver.items.iter().filter(linked).count() as i64;
+            let others = giver.items.iter().filter(|i| !linked(i)).map(|i| self.worth(*i)).sum::<i64>().saturating_add(giver.credits);
+            let price = worth(taker).saturating_sub(others).max(0) / owing.max(1);
             for item in &giver.items {
                 let at = self.own(giver.who, *item)?;
                 if matches!(at.place, Place::Store(_)) {
@@ -211,7 +239,7 @@ impl<S: Storage> Jobs<S> {
                 if hands > 1 {
                     return Err(Refusal::Busy.into());
                 }
-                self.sell(*item, at, Holder::new(taker.who, place), taker.credits / giver.items.len() as i64, &mut c);
+                self.sell(*item, at, Holder::new(taker.who, place), price, &mut c);
             }
         }
         self.save_sale(ctx.tx, c)
@@ -301,7 +329,7 @@ impl<S: Storage> Jobs<S> {
         c.entries.extend(Entry::item(at, Holder::new(seller, Place::Store(site.clone())), item));
         c.items.insert(item, self.items.get(&item).map(|i| ItemInfo { listed: true, ..i.clone() }));
         c.notices.push(Notice::CrateGone { item });
-        c.listings.insert(deal_id(ctx.tx), Some(Listing { seller, item, site, price }));
+        c.listings.insert(deal_id(ctx.tx), Some(Listing { seller, item, site, price, placed: ctx.now }));
         self.save(ctx.tx, c)
     }
 
@@ -336,6 +364,7 @@ impl<S: Storage> Jobs<S> {
         c.entries.extend(Entry::item(Holder::new(who, Place::Store(l.site.clone())), Holder::new(who, Place::Site(l.site.clone())), l.item));
         c.items.insert(l.item, self.items.get(&l.item).map(|i| ItemInfo { listed: false, ..i.clone() }));
         c.listings.insert(id, None);
+        self.ungive(&mut c, who, self.worth(l.item) - l.price, l.placed, ctx.now);
         self.put_out(l.item, &l.site, &mut c);
         self.save(ctx.tx, c)
     }
@@ -377,7 +406,7 @@ impl<S: Storage> Jobs<S> {
         self.allow(&mut c, buyer, (price - value).saturating_mul(i64::from(crates)), ctx.now)?;
         c.entries.extend(Entry::credits(Holder::wallet(buyer), Holder::new(buyer, Place::Escrow(id)), locked));
         c.paid.push((buyer, -locked));
-        c.orders.insert(id, Some(Order { buyer, good, site, price, left: crates, ends: ctx.now + u64::from(hours) * 3600 }));
+        c.orders.insert(id, Some(Order { buyer, good, site, price, left: crates, placed: ctx.now, ends: ctx.now + u64::from(hours) * 3600 }));
         self.save_sale(ctx.tx, c)
     }
 
@@ -416,6 +445,8 @@ impl<S: Storage> Jobs<S> {
         }
         let mut c = Change::with(ctx.records);
         refund(id, who, o.price * i64::from(o.left), &mut c);
+        let over = o.price - self.content.goods.get(&o.good).map_or(0, |g| g.value);
+        self.ungive(&mut c, who, over.saturating_mul(i64::from(o.left)), o.placed, ctx.now);
         c.orders.insert(id, None);
         self.save(ctx.tx, c)
     }
