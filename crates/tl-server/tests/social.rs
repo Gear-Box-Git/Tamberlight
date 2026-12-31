@@ -236,6 +236,27 @@ fn someone_blocked_is_not_heard() {
 }
 
 #[test]
+fn someone_blocked_is_not_heard_speaking_either_way() {
+    let mut p = three(&MemoryStorage::new());
+    let ship = p.ship(ANN).1;
+    for (i, (who, _)) in ALL.into_iter().enumerate() {
+        p.game.request(who, TxId(500 + i as u128), Action::LeaveSeat).unwrap();
+        let pos = DVec3::new(-1.0, -2.05, -9.0 + 2.0 * i as f64);
+        p.game.move_person(who, Pose { frame: FrameId::Interior(ship), pos, rot: DQuat::IDENTITY });
+    }
+    p.run(30);
+    let hear = |p: &Play, who| {
+        let mut to = p.game.hearing(&[who])[&who].1.clone();
+        to.sort();
+        to
+    };
+    assert_eq!((hear(&p, ANN), hear(&p, BOB)), (vec![BOB, CAT], vec![ANN, CAT]));
+    p.ask(ANN, SocialAsk::Block { who: Whom::Named("Bob".into()), yes: true }).unwrap();
+    p.run(30);
+    assert_eq!((hear(&p, ANN), hear(&p, BOB), hear(&p, CAT)), (vec![CAT], vec![CAT], vec![ANN, BOB]));
+}
+
+#[test]
 fn blocking_someone_in_the_party_takes_them_out_and_hides_you_from_them() {
     let mut p = three(&MemoryStorage::new());
     p.party(ANN, BOB, "Bob");

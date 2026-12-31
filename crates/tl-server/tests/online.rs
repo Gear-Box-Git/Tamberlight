@@ -315,14 +315,15 @@ fn killing_the_server_loses_nothing() {
     let mut players = [player];
     let mut kills = 0;
     let mut asked = 0.0;
-    run(&mut players, 22.0, |t, players| {
-        if kills < 5 && t > 3.0 * (kills + 1) as f64 {
+    // Far enough apart to get back in: a new server works out its caves first, over a second here.
+    run(&mut players, 30.0, |t, players| {
+        if kills < 5 && t > 4.5 * (kills + 1) as f64 {
             kills += 1;
             server.take().unwrap().kill();
             server = Some(Program::start(&folder.0, addr.port()));
         }
         // Quiet at the end, so that the last balance told is the last there is.
-        if t > asked + 0.25 && t < 18.0 {
+        if t > asked + 0.25 && t < 26.0 {
             asked = t;
             let p = &mut players[0];
             let job = p.active.pop().map(|job| Action::AbandonJob { job });
@@ -332,6 +333,7 @@ fn killing_the_server_loses_nothing() {
             p.client.request(Action::ListJobs);
         }
     });
+    println!("joined {} times, {} requests worked", players[0].joins, players[0].done);
     // Six seconds of silence would mean missing most of these: the new server must say so.
     assert!(players[0].joins >= 5, "joined {} times", players[0].joins);
     assert!(players[0].clock.is_some(), "back in at the end");
@@ -553,4 +555,67 @@ fn a_ship_crosses_to_another_moon() {
     assert_eq!(crossed, 1);
     assert!(far > 1.0e7, "only {far} m away");
     assert!(worst < 1.0, "put right by {worst} m");
+}
+
+#[test]
+fn crewmates_hear_each_other_on_a_bad_connection() {
+    use tl_net::voice::{Microphone, Voices, FRAME};
+    let folder = Folder::new();
+    let ids = [Identity::generate().unwrap(), Identity::generate().unwrap()];
+    launch(&folder.0, &[&ids[0], &ids[1]]);
+    {
+        // Both in the hold of the first one's ship.
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let store = tl_store::SqliteStore::open(folder.0.join("world.tlsave")).unwrap();
+        let mut game = tl_server::game::Game::open(store, tl_jobs::Content::load(&data).unwrap(), [("tern".to_string(), ShipSpec::tern())].into(), 1_000).unwrap();
+        ids.iter().for_each(|id| _ = game.join(id.account(), "Someone").unwrap());
+        let ship = game.ship(game.jobs().player(ids[0].account()).unwrap().first_ship).unwrap().0;
+        for (i, id) in ids.iter().enumerate() {
+            let _ = game.request(id.account(), tl_core::TxId(i as u128 + 1), Action::LeaveSeat);
+            let pos = glam::DVec3::new(-1.0, -2.05, -9.0 + 3.0 * i as f64);
+            game.move_person(id.account(), tl_core::Pose { frame: tl_core::FrameId::Interior(ship), pos, rot: glam::DQuat::IDENTITY });
+        }
+        game.save();
+    }
+    let server = Program::start(&folder.0, 0);
+    let link = BadLink::start(server.addr, Quality::new(150, 20, 3.0)).unwrap();
+    let mut clients = ids.map(|id| Client::connect(ConnectOptions::new(link.addr().to_string(), "Someone", id)).unwrap());
+    let mut you = [None; 2];
+    let mut mic = Microphone::new(48_000.0).unwrap();
+    let mut voices = Voices::default();
+    let (mut loud, mut spoken, mut came) = (0, 0, 0);
+    let mut next = Instant::now();
+    let start = next;
+    while start.elapsed() < Duration::from_secs(6) {
+        for (c, you) in clients.iter_mut().zip(&mut you) {
+            while let Some(e) = c.poll() {
+                if let ClientEvent::Message(ToClient::Welcome { you: id, .. }) = e {
+                    *you = Some(id);
+                }
+            }
+        }
+        while let Some(h) = clients[1].poll_voice() {
+            assert_eq!(Some(h.from), you[0]);
+            voices.hear(h);
+            came += 1;
+        }
+        assert!(clients[0].poll_voice().is_none(), "nobody hears themselves");
+        if Instant::now() >= next {
+            next += Duration::from_millis(20);
+            if (1..5).contains(&start.elapsed().as_secs()) {
+                let tone: Vec<f32> = (0..FRAME).map(|i| (i as f32 * std::f32::consts::TAU * 200.0 / 48_000.0).sin() * 0.3).collect();
+                mic.push(&tone).iter().for_each(|s| clients[0].say_aloud(s));
+                spoken += 1;
+            }
+            let mut out = [0.0; FRAME];
+            if let Some(who) = you[0] {
+                voices.play(who, &mut out);
+            }
+            loud += u32::from(out.iter().map(|s| s * s).sum::<f32>() / FRAME as f32 > 0.01);
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    // How well it plays depends on how busy this computer is; tl-net's own tests judge that.
+    println!("{came} of {spoken} frames came, {loud} heard");
+    assert!(spoken > 180 && came * 10 > spoken * 8 && loud * 2 > spoken, "{came} of {spoken} frames came, {loud} heard");
 }

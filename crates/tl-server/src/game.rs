@@ -33,13 +33,14 @@ use tl_core::{
 use tl_flight::{burn::PlotError, state::Load, wick, ShipSpec, ShipState};
 use tl_foot::{FootInput, FootState};
 use tl_jobs::{Closed, Content, Ctx, Fact, ItemKind, JobError, Jobs, Landing, Notice};
+use tl_net::voice::RANGE;
 use tl_ledger::{Batch, Ledger, Outcome, RecordChange, Storage};
 use tl_sim::{
     bring_in,
     cabin::{cabin, cabin_file, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    plot_burn, balls, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Own,
+    make_room, plot_burn, balls, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Own,
 };
 use tl_world::{body, Environment, World};
 
@@ -64,6 +65,8 @@ const LINGER: u64 = 5 * 60 * SECOND;
 /// Someone who leaves on purpose keeps them only this long.
 const GOODBYE: u64 = 5 * SECOND;
 const HEAR: f64 = 40.0;
+/// The nearest this many voices reach someone. More at once is only noise.
+const MOST_VOICES: usize = 12;
 /// Metres past a door's own reach that still count, since the player may have moved a little.
 const SLACK: f64 = 0.5;
 /// Metres round the middle of a person that a door must not close on.
@@ -122,6 +125,8 @@ pub struct Game<S> {
     work: Work,
     /// Guns, injuries and the law, if switched on.
     fight: Option<Box<Fight>>,
+    /// Crates that players have been told are strapped, in order.
+    strapped: Vec<EntityId>,
     /// The crates no longer match the books, because storage failed. Nobody may move one until they do.
     crates_lost: bool,
     /// The hardest knock each ship has had since crates last felt one, m/s.
@@ -414,6 +419,7 @@ impl<S: Storage> Game<S> {
             doors: AllDoors::default(),
             work,
             fight: None,
+            strapped: Vec::new(),
             crates_lost: false,
             knocks: BTreeMap::new(),
             holds,
@@ -921,7 +927,13 @@ impl<S: Storage> Game<S> {
             (frame, _) => frame,
         };
         let pose = Pose { frame, pos: saved.pose.pos, rot: saved.pose.rot.normalize() };
-        (sound && self.is_there(frame)).then(|| (standing(&pose), ship.zip(saved.seat).map(|(ship, name)| Seat { ship, name })))
+        if !sound || !self.is_there(frame) {
+            return None;
+        }
+        let seat = ship.zip(saved.seat).map(|(ship, name)| Seat { ship, name });
+        let mut foot = standing(&pose);
+        // The place may have been rebuilt since, with a wall where they stood.
+        (seat.is_some() || make_room(&mut foot, &self.around())).then_some((foot, seat))
     }
 
     fn person_record(&self, who: AccountId) -> Option<RecordChange> {
@@ -1320,7 +1332,7 @@ impl<S: Storage> Game<S> {
         if text.trim().eq_ignore_ascii_case(TOW_WORD) {
             return self.ask_for_tow(who);
         }
-        if text.trim().eq_ignore_ascii_case(bring_back::WORD) {
+        if bring_back::WORDS.iter().any(|w| text.trim().eq_ignore_ascii_case(w)) {
             return self.ask_back(who);
         }
         let me = &self.people[&who];
@@ -1734,6 +1746,7 @@ impl<S: Storage> Game<S> {
                 log("reaching a place", e);
             }
         }
+        self.tell_of_straps();
         self.sight = self.list();
         // Spread out, so that players do not all look round on the same tick.
         let looking: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none() && (p.id.0 + tick.0).is_multiple_of(sight::LOOK)).map(|(a, _)| *a).collect();
@@ -2018,6 +2031,20 @@ impl<S: Storage> Game<S> {
         all
     }
 
+    fn tell_of_straps(&mut self) {
+        let mut now: Vec<_> = self.work.crates().filter(|(_, c)| c.strapped).map(|(id, _)| id).collect();
+        now.sort_unstable();
+        if now == self.strapped {
+            return;
+        }
+        let was = std::mem::replace(&mut self.strapped, now);
+        let new: Vec<_> = self.strapped.iter().filter(|id| was.binary_search(id).is_err()).map(|id| (*id, true)).collect();
+        let loose = was.into_iter().filter(|id| self.strapped.binary_search(id).is_err()).map(|id| (id, false));
+        for (id, strapped) in loose.chain(new).collect::<Vec<_>>() {
+            self.send_seen(id, GameEvent::CrateStrapped { id, strapped });
+        }
+    }
+
     /// Tells a player what has come into view and what has gone. Whatever is not in `known` is
     /// never sent, so [`Sight::look`] is the one place that decides what a player may know.
     fn look_around(&mut self, who: AccountId) {
@@ -2067,6 +2094,9 @@ impl<S: Storage> Game<S> {
             } else if let (Some(c), Some(pose)) = (self.work.get(id), self.work.pose(id, &self.near())) {
                 let (item, good) = (c.item, c.good.clone());
                 self.send(who, ToClient::Spawn { id, item: Some(item), kind: EntityKind::Crate { good }, pose });
+                if self.strapped.binary_search(&id).is_ok() {
+                    self.send(who, ToClient::Event(GameEvent::CrateStrapped { id, strapped: true }));
+                }
             } else if let Some((kind, pose)) = self.fight.as_ref().and_then(|f| f.other(id)) {
                 self.send(who, ToClient::Spawn { id, item: None, kind, pose });
                 self.introduce(who, id);
@@ -2102,6 +2132,34 @@ impl<S: Storage> Game<S> {
     /// Which of those things go in this player's snapshot, as places in [`Sight::encode`].
     pub fn picked(&self, who: AccountId) -> Vec<usize> {
         self.people.get(&who).map_or(Vec::new(), |me| self.sight.pick(me.id, &me.known, self.tick))
+    }
+
+    /// For each of these who are speaking: what they are in the world, and who hears them. Both
+    /// must be able to see each other, so a voice never gives away someone hidden, and a hull
+    /// keeps sound in both ways.
+    pub fn hearing(&self, speaking: &[AccountId]) -> HashMap<AccountId, (EntityId, Vec<AccountId>)> {
+        let here = |a: &AccountId| self.people.get(a).filter(|p| p.gone.is_none());
+        let who: HashMap<EntityId, AccountId> = self.people.iter().filter(|(_, p)| p.gone.is_none()).map(|(a, p)| (p.id, *a)).collect();
+        let mut out: HashMap<_, _> = speaking.iter().filter_map(|a| Some((*a, (here(a)?.id, Vec::new())))).collect();
+        let mut heard: HashMap<AccountId, Vec<(f64, AccountId)>> = HashMap::new();
+        for speaker in out.keys() {
+            let me = &self.people[speaker];
+            for (id, a) in me.known.iter().filter(|id| **id != me.id).filter_map(|id| Some((*id, *who.get(id)?))) {
+                let far = self.sight.apart(me.id, id).unwrap_or(f64::INFINITY);
+                if far < RANGE && self.people[&a].known.binary_search(&me.id).is_ok() && !self.blocked(*speaker, a) {
+                    heard.entry(a).or_default().push((far, *speaker));
+                }
+            }
+        }
+        for (listener, mut near) in heard {
+            near.sort_by(|a, b| a.0.total_cmp(&b.0));
+            for (_, speaker) in near.into_iter().take(MOST_VOICES) {
+                if let Some((_, to)) = out.get_mut(&speaker) {
+                    to.push(listener);
+                }
+            }
+        }
+        out
     }
 
     /// A player's snapshot without the things round them.

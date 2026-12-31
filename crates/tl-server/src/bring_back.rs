@@ -1,5 +1,5 @@
 //! "Bring me back": a way out for someone on foot who is stuck, asked for from the menu or with
-//! `/back` in chat.
+//! `/back` or `/stuck` in chat.
 //!
 //! They stop for ten seconds, then stand at the nearest way in of a built place, or in their ship if
 //! that is nearer. Far from both they are fetched home, for the price of a tow. So that it is no way
@@ -9,10 +9,9 @@
 
 use super::*;
 use tl_core::msg::BackNews;
-use tl_sim::first_hit;
 
 /// Typed in chat.
-pub(super) const WORD: &str = "/back";
+pub(super) const WORDS: [&str; 2] = ["/back", "/stuck"];
 /// Seconds of standing still first.
 pub const WAIT: u64 = 10;
 /// Seconds until it can be had again.
@@ -129,8 +128,8 @@ impl<S: Storage> Game<S> {
         // One that has something standing on it is no way in just now.
         let place = |within: f64| {
             places.iter().take_while(|(d, _)| *d < within).find_map(|(_, p)| {
-                let knees = Pose { pos: p.pos + p.up() * 0.4, ..*p };
-                first_hit(&around, &knees, p.up() * 1.1, 0.3).is_none().then(|| standing(p))
+                let mut foot = standing(p);
+                make_room(&mut foot, &around).then_some(foot)
             })
         };
         let last = self.backs.aboard.get(&who).copied();

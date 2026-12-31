@@ -256,4 +256,14 @@ func test_a_lost_job_and_a_refused_course_say_why() -> void:
 	l._on_reply(2, "NotAllowed")
 	l._on_reply(3, "NotAllowed")
 	same(said.slice(2), ["Not enough fuel to get there", "Not enough lampglass to get there", UiWords.REFUSALS["NotAllowed"]], "each in its own words")
+	said.clear()
+	l._courses = {4: "back"}
+	l._on_reply(4, "Busy")
+	l.on_event({"type": "Back", "value": {"type": "Wait", "seconds": 10}})
+	l.on_event({"type": "Back", "value": "Stopped"})
+	l.on_event({"type": "Back", "value": {"type": "Done", "fee": 0}})
+	l.on_event({"type": "Back", "value": {"type": "Done", "fee": 150}})
+	same(said, [UiWords.BACK["Busy"], "Stand still for 10 seconds and you will be brought back",
+		"You moved or were disturbed, so you were not brought back", "You are back",
+		"You were too far out, so you were fetched home. It cost 150 credits"], "being brought back")
 	l.free()

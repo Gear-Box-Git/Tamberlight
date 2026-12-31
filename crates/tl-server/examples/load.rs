@@ -108,7 +108,7 @@ fn alone(scene: &str, players: usize, seconds: f64) {
         game.step(|a, t| control(scene, index[&a], t));
     }
     game.take_out();
-    let (mut steps, mut snaps, mut whole) = (vec![], vec![], vec![]);
+    let (mut steps, mut snaps, mut whole, mut voices) = (vec![], vec![], vec![], vec![]);
     let (mut bytes, mut packets, mut seen, mut events) = (0, 0, 0, 0);
     let begin = Instant::now();
     while begin.elapsed().as_secs_f64() < seconds || steps.len() < 30 {
@@ -133,6 +133,11 @@ fn alone(scene: &str, players: usize, seconds: f64) {
             snap_time = t.elapsed();
             snaps.push(snap_time.as_secs_f64() * 1000.0);
         }
+        if game.tick().0.is_multiple_of(tl_server::host::HEARING_EVERY) {
+            let t = Instant::now();
+            std::hint::black_box(game.hearing(&who[..players.min(30)]));
+            voices.push(t.elapsed().as_secs_f64() * 1000.0);
+        }
         whole.push((step + snap_time).as_secs_f64() * 1000.0);
     }
     let ticks = steps.len() as f64;
@@ -140,6 +145,7 @@ fn alone(scene: &str, players: usize, seconds: f64) {
     show("step", steps);
     show("snapshots", snaps);
     show("whole tick", whole);
+    show("30 speak", voices);
     println!("  each player: {:.0} things and {:.1} packets a snapshot, {:.0} kbit/s, {:.1} messages/s", seen as f64 / sent, packets as f64 / sent, bytes as f64 / sent * f64::from(SNAPSHOT_HZ) * 8.0 / 1000.0, events as f64 / ticks / players as f64 * 30.0);
 }
 

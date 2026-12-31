@@ -369,6 +369,25 @@ fn wanted(g: &mut G) {
 }
 
 #[test]
+fn nobody_is_brought_back_out_of_a_fight_or_from_the_law() {
+    let back = |g: &mut G, who| g.request(who, TxId(rand::random()), Action::BringBack);
+    let mut g = two(&MemoryStorage::new());
+    back(&mut g, BOB).unwrap();
+    g.with_fight(|f, h| f.harm_for_test(h, BOB, Some(ANN), Limb::Chest, 5.0));
+    let at = foot(&g, BOB).pos;
+    rest(&mut g, 330);
+    assert!(foot(&g, BOB).pos.distance(at) < 1.0, "being hurt stops it");
+    assert_eq!(back(&mut g, BOB), Err(Refusal::NotAllowed), "hurt a moment ago");
+    rest(&mut g, 1_600);
+    ask(&mut g, BOB, FightAction::Draw { gun: Some(0) }).unwrap();
+    assert_eq!(back(&mut g, BOB), Err(Refusal::NotAllowed), "gun in hand");
+    ask(&mut g, BOB, FightAction::Draw { gun: None }).unwrap();
+    back(&mut g, BOB).unwrap();
+    wanted(&mut g);
+    assert_eq!(back(&mut g, ANN), Err(Refusal::NotAllowed), "wanted");
+}
+
+#[test]
 fn an_outlaw_who_gives_up_works_off_the_sentence_and_goes_home() {
     let disk = MemoryStorage::new();
     let mut g = two(&disk);

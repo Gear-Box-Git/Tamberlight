@@ -6,6 +6,7 @@ use crate::{
     frames::frame_for,
     hull::AllDoors,
     place::{Block, Doors},
+    rough::{cave_at, rocks_at, Space},
     scene::{indoors, nearby, scene, Built},
     ship::land_under,
 };
@@ -13,7 +14,7 @@ use glam::{DQuat, DVec3};
 use tl_core::{person::Stance, EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_foot::{
     sit,
-    testworld::{Gravity, Solid, TestWorld},
+    testworld::{Gravity, Solid, TestWorld, Water},
     Capsule, Collision, Exit, FootInput, FootState, Hit,
 };
 use tl_world::{Environment, World};
@@ -44,6 +45,8 @@ const SHIP: f64 = 60.0;
 const PLACE: f64 = 3_000.0;
 /// Ships have powered floors.
 const WEIGHT: DVec3 = DVec3::new(0.0, -9.81, 0.0);
+/// Someone this deep in something is stuck in it, metres. Feet rest a little way into floors.
+const OVERLAP: f64 = 0.1;
 /// Lower things than this are stepped over.
 const STEP: f64 = 0.35;
 /// Past the walls of a ship's rooms by this much, someone is outside.
@@ -95,6 +98,36 @@ pub fn bring_in(s: &mut FootState, ship: EntityId, around: &Around) -> bool {
     })
 }
 
+/// Moves someone who is inside something solid, or shut in with no room for a step, to the nearest
+/// clear floor. For places that were rebuilt while they were away. False if there is none near.
+pub fn make_room(s: &mut FootState, around: &Around) -> bool {
+    let fits = |s: &FootState, floor: bool| {
+        let Some(space) = around.near(s) else { return false };
+        let drop = -s.up() * (s.height / 2.0 + 0.3);
+        space.push_out(s.capsule(), s.centre(), s.up()).length() < OVERLAP
+            && open(&space, s)
+            && (!floor || space.ray(s.centre(), drop).is_some_and(|h| h.normal.dot(s.up()) > 0.7))
+    };
+    if fits(s, false) {
+        return true;
+    }
+    let weight = around.near(s).is_some_and(|n| n.surroundings(s.centre()).gravity.length() > 0.1);
+    for far in (1..=24).map(|i| f64::from(i) * 0.25) {
+        for turn in 0..12 {
+            for up in [0.05, 0.5, -0.4, 1.0] {
+                let way = s.basis * DQuat::from_rotation_y(f64::from(turn) * std::f64::consts::FRAC_PI_6) * DVec3::NEG_Z;
+                let mut there = *s;
+                there.pos += way * far + s.up() * up;
+                if fits(&there, weight) {
+                    *s = there;
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 /// The first solid thing a ball meets on its way, as people would. A radius of 0 is a line. Only for
 /// short ways: things more than a few metres off are not looked at.
 pub fn first_hit(around: &Around, from: &Pose, delta: DVec3, radius: f64) -> Option<Hit> {
@@ -108,7 +141,7 @@ pub fn first_hit(around: &Around, from: &Pose, delta: DVec3, radius: f64) -> Opt
 
 /// Whether someone can walk most of a metre from here in some direction. Looking for a clear way is
 /// not enough: a low sill under a dash looks like a step, and has no room above it for one.
-fn open(space: &TestWorld, s: &FootState) -> bool {
+fn open(space: &Space, s: &FootState) -> bool {
     let centre = s.centre() + s.up() * STEP;
     let floating = space.surroundings(s.centre()).gravity.length() < 0.1;
     (0..8).map(|i| f64::from(i) * std::f64::consts::FRAC_PI_4).any(|turn| {
@@ -265,7 +298,7 @@ impl Around<'_> {
     }
 
     /// The solid things within reach, and the weight and air here.
-    fn near(&self, s: &FootState) -> Option<TestWorld> {
+    fn near(&self, s: &FootState) -> Option<Space<'_>> {
         let mid = s.pos + s.up() * 0.9;
         // Someone falling fast covers more ground in a tick.
         let reach = REACH + s.vel.length() * TICK_DT;
@@ -278,7 +311,7 @@ impl Around<'_> {
                 out.solids.extend(close.map(|b| solid(&b, DVec3::ZERO)));
             }
             out.solids.extend(self.crates_near(s.frame, mid, reach));
-            return Some(out);
+            return Some(Space { boxes: out, rough: Vec::new() });
         }
 
         // In the frame's own axes, whichever way the person is turned.
@@ -301,7 +334,15 @@ impl Around<'_> {
         }
         out.rest = self.still_beside(s, env.rest);
         out.solids.extend(self.crates_near(s.frame, mid, reach));
-        if let Some(g) = land_under(self.world, &here, self.tick).filter(|g| g.height < reach) {
+        let mut rough = rocks_at(self.world, &here, reach, self.tick);
+        if let Some(cave) = cave_at(self.world, &here, self.tick) {
+            if let Some((over, up)) = cave.water(mid) {
+                let deep = DVec3::splat(60.0);
+                out.water.push(Water { centre: mid + up * (over - deep.y), half: deep, rot: DQuat::from_rotation_arc(DVec3::Y, up), flow: DVec3::ZERO });
+            }
+            // Its walls join the ground outside, so the slab below is not needed.
+            rough.push(cave);
+        } else if let Some(g) = land_under(self.world, &here, self.tick).filter(|g| g.height < reach) {
             // The land is flat enough across a stride.
             let up = here.pos.normalize_or(DVec3::Y);
             let up = if env.gravity.length() > 0.1 { -env.gravity.normalize() } else { up };
@@ -315,7 +356,7 @@ impl Around<'_> {
             let close = c.solid(ship.doors).filter(|b| b.at.distance(local) < reach + b.half.length());
             out.solids.extend(close.map(|b| Solid { centre: p.pos + p.rot * b.at, half: b.half, rot: p.rot * b.rot, vel: v.linear }));
         }
-        Some(out)
+        Some(Space { boxes: out, rough })
     }
 }
 

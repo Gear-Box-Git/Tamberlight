@@ -166,7 +166,9 @@ fn standing(b: &Built, name: &str) -> Option<Pose> {
         return Some(b.out(s.at, s.rot()));
     }
     let p = b.place.point(name)?;
-    Some(b.out(p.at, DQuat::from_rotation_y(p.yaw.to_radians())))
+    // A seam is marked by its middle, a metre up the rock.
+    let up = if p.kind == "seam" { 1.0 } else { 0.0 };
+    Some(b.out(p.at - DVec3::Y * up, DQuat::from_rotation_y(p.yaw.to_radians())))
 }
 
 impl Berth {

@@ -14,7 +14,6 @@ const BODIES := ["body_m", "body_f", "body_m2", "body_f2"]
 var nodes: Dictionary[int, Node3D] = {}
 var ships: Dictionary[int, ShipModel] = {}
 var people: Dictionary[int, PersonRig] = {}
-var hands: Dictionary[int, PersonHands] = {}
 ## Makes the slate that the player themselves wears, with working screens. Others wear one that only glows.
 var own_slate := Callable()
 var me := -1
@@ -32,6 +31,7 @@ var bases: Dictionary[int, BaseSite] = {}
 ## Seams of ore, by "place/point". The state is `SeamState` of tl-core.
 var seams: Dictionary[String, SeamRock] = {}
 var _appeared: Dictionary[int, float] = {}
+var _tools: Dictionary[int, PersonHands] = {}
 var _lit: Dictionary[int, bool] = {}
 var _helmets: Dictionary[int, bool] = {}
 ## How dark each ship was when last heard of.
@@ -88,6 +88,7 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 		node = crates[id] if crates.has(id) else (FightPeople.pack() if packs.has(id) else _ship(id, kind["model"]))
 	nodes[id] = node
 	add_child(node)
+	_appeared[id] = _now()
 	Game.follow(id, node)
 	if ships.has(id):
 		VfxRoot.current.fit(id, node)
@@ -129,11 +130,11 @@ func _person(id: int) -> void:
 	rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/suit_dray_%s.glb" % body, false)
 	Game.follow_person(id, rig)
 	rig.set_ground_probe(Game.floor_under.bind(id))
-	var arms := PersonHands.new()
-	arms.rig = rig
-	rig.add_child(arms)
-	hands[id] = arms
-	arms.wear_slate(own_slate.call() if id == me and own_slate.is_valid() else UiWristSlate.new().screen_only())
+	var hands := PersonHands.new()
+	hands.rig = rig
+	rig.add_child(hands)
+	_tools[id] = hands
+	hands.wear_slate(own_slate.call() if id == me and own_slate.is_valid() else UiWristSlate.new().screen_only())
 
 
 func _on_state(id: int, state: Dictionary) -> void:
@@ -160,13 +161,17 @@ func _dress(id: int, body: Dictionary) -> void:
 		_helmets[id] = body["helmet_on"]
 		rig.set_helmet(body["helmet_on"])
 	rig.light_layer = ShipModel.INSIDE_LAYER if Game.ship_of(id) >= 0 else ShipModel.OUTSIDE_LAYER
-	hands[id].show_tool(StringName(body["tool"]) if body["tool"] != null else &"", body["tool_on"])
+	_tools[id].show_tool(StringName(body["tool"]) if body["tool"] != null else &"", body["tool_on"])
 	var crate: CargoCrate = crates.get(body["carrying"]) if body["carrying"] != null else null
 	if crate == null:
 		rig.set_hands(null, null)
 	else:
 		var held := Transform3D(Basis(), IN_HANDS)
 		rig.set_hands(held * crate.hand("left"), held * crate.hand("right"))
+
+
+func wears_helmet(id: int) -> bool:
+	return _helmets.get(id, false)
 
 
 ## Rooms have lamps of their own. It is slow to change, so only when someone goes in or out.
@@ -193,7 +198,7 @@ func _remove(id: int) -> void:
 			seams.erase(key)
 	ships.erase(id)
 	people.erase(id)
-	hands.erase(id)
+	_tools.erase(id)
 	seats.erase(id)
 	crates.erase(id)
 	packs.erase(id)
@@ -218,7 +223,11 @@ func _on_event(event: Dictionary) -> void:
 		"BaseChanged" when bases.has(event["id"]):
 			bases[event["id"]].show_modules(event["modules"])
 		"PointChanged" when ships.has(event["target"]):
-			ships[event["target"]].set_door(event["point"], event["open"] > 0.5)
+			var ship := ships[event["target"]]
+			if _now() - _appeared[event["target"]] < SETTLE_SECONDS:
+				ship.set_group(ship.data.door(event["point"])["group"], event["open"])
+			else:
+				ship.set_door(event["point"], event["open"] > 0.5)
 		"Seam" when places.has(event["target"]):
 			_seam(event["target"], event["point"], event["state"])
 		"Seated":
@@ -243,10 +252,14 @@ func _seam(place: int, point: String, state: Dictionary) -> void:
 		seams[key].show_state(state)
 
 
+func slate_of(id: int) -> UiWristSlate:
+	return _tools[id].slate if _tools.has(id) else null
+
+
 ## Holds the tool of this player up while they aim.
 func aim_tool(id: int, on: bool) -> void:
-	if hands.has(id):
-		hands[id].aiming = on
+	if _tools.has(id):
+		_tools[id].aiming = on
 
 
 func _now() -> float:

@@ -87,11 +87,13 @@ def library(release):
 # Models the exported game leaves out, because nothing in it shows them yet. Test mode has everything
 # else switched on, so whatever a preview shows has to be in the download.
 LATER = ["assets/gear/armour/*", "assets/gear/blades/*", "assets/gear/guns/*", "assets/gear/parts/*", "assets/gear/thrown/*"]
+# Ships that players fly today. Their pictures are stored in the best quality.
+SHIPS = ["tern"]
 
 
 def left_out():
     raiders = re.findall(r'model: "(\w+)"', (ROOT / "data/combat/raiders.ron").read_text("utf-8"))
-    ships = [f"assets/ships/{d.name}/*" for d in sorted((CLIENT / "assets/ships").iterdir()) if d.is_dir() and d.name not in ["tern", *raiders]]
+    ships = [f"assets/ships/{d.name}/*" for d in sorted((CLIENT / "assets/ships").iterdir()) if d.is_dir() and d.name not in [*SHIPS, *raiders]]
     return LATER + ships
 
 
@@ -253,6 +255,7 @@ def main():
         licences(out / "licences", g)
         checked([str(out / exe), "--headless", "--", "--smoke"], 120, "SMOKE OK", fresh_player())
         checked([str(out / exe), "--headless", "--", "--walkabout"], 240, "WALKABOUT OK", fresh_player())
+        checked([str(out / exe), "--headless", "--", "--try-all"], 240, "TRY ALL OK", fresh_player())
         log = out / "frame-rate.txt"
         if "Graphics card:" not in log.read_text("utf-8"):
             sys.exit("the frame rate log is empty")
