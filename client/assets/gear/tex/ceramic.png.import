@@ -15,8 +15,8 @@ dest_files=["res://.godot/imported/ceramic.png-b1ca5eeea2dc2dd28d3b67cdfb01b1cc.
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

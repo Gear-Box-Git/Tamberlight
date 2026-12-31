@@ -62,7 +62,7 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(arg.out)
 	world = load("res://world/world.tscn").instantiate()
 	root.add_child(world)
-	world.get_node("OndraLight").light_cull_mask &= ~Place.INDOOR_LAYER
+	world.get_node("OndraLight").light_cull_mask &= ~Look.ROOMS
 	cam.near = 0.05
 	cam.far = 1000000.0
 	cam.keep_aspect = Camera3D.KEEP_WIDTH

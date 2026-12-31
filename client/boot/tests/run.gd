@@ -224,12 +224,76 @@ func _run() -> void:
 	expect(guide.markers(st, all, Vector3.ZERO, -1, false).size(), 1)
 
 	await _outposts()
+	await _warm_up()
+	await _freeze_line()
+	await _speed_test()
 
 	print("boot: %d checks, %d failed" % [checks, failed])
 	quit(1 if failed > 0 or checks < 83 else 0)
 
 
 ## Outposts come and go in flight, so building one must never hold a frame up for long.
+## Everything given to the warm-up is drawn once and thrown away, and says so when it is done.
+func _warm_up() -> void:
+	var warm := WarmUp.new()
+	root.add_child(warm)
+	var fixed := warm.get_child_count()
+	var tree := Node3D.new()
+	for i in 20:
+		var m := MeshInstance3D.new()
+		m.mesh = BoxMesh.new()
+		tree.add_child(m)
+	warm.show_all(tree)
+	tree.free()
+	warm.show_effects()
+	expect(warm.is_done(), false)
+	var frames := 0
+	while not warm.is_done() and frames < 200:
+		await process_frame
+		frames += 1
+	await process_frame
+	expect(warm.is_done(), true)
+	expect(warm.get_child_count(), fixed)
+	expect(warm.find_children("*", "GPUParticles3D", true, false).size(), 0)
+	warm.free()
+
+
+## A slow frame gets a line that names what the game was doing in it.
+func _freeze_line() -> void:
+	var log := FrameLog.begin(self)
+	await process_frame
+	await process_frame
+	var before := log.freezes
+	FrameLog.doing("a slow test")
+	OS.delay_msec(80)
+	await process_frame
+	await process_frame
+	expect(log.freezes > before, true)
+	var text := FileAccess.get_file_as_string("user://" + FrameLog.FILE)
+	var found := Array(text.split("\n")).filter(func(l: String) -> bool: return l.begins_with("freeze") and l.contains("a slow test 8"))
+	expect(found.size(), 1)
+	expect(FrameLog.begin(self) == log, true)
+
+
+## F5 gives one line for each view, and the clock and the view move on while it times.
+func _speed_test() -> void:
+	expect(SpeedTest.SHOW.filter(func(v: String) -> bool: return not SpeedViews.VIEWS.has(v)), [])
+	var test: SpeedTest = load(SpeedTest.SCENE).instantiate()
+	test.views = ["hangar", "ships_22"]
+	test.settle = 0.05
+	test.timed = 0.1
+	test.write_file = false
+	test.back = false
+	root.add_child(test)
+	var report: String = await test.finished
+	var lines := report.strip_edges().split("\n")
+	expect(lines.size(), 4)
+	expect(lines[3].begins_with("ships_22"), true)
+	expect(test._stage.find_children("*", "ShipModel", true, false).size() + test._stage._flames.size(), 22 + 21)
+	await process_frame
+	test.free()
+
+
 func _outposts() -> void:
 	var scenery: Node3D = (load("res://boot/scenery.gd") as GDScript).new()
 	root.add_child(scenery)
