@@ -1,5 +1,10 @@
-// Limits for parties, companies, wars and mentors. All first guesses to test.
+// Limits for friends, parties, companies, wars and mentors. All first guesses to test.
 (
+    friend: (
+        most: 200,
+        asking: 50,       // questions waiting for one person's answer
+        blocked: 500,
+    ),
     party: (
         most: 4,          // 12 once four are proven
         crew: 50,         // people in parties linked under one leader

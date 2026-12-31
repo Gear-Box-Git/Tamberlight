@@ -187,8 +187,6 @@ func _keys(state: Dictionary, dt: float) -> void:
 	letting_go = 0.0
 	if state["person"].get("carrying") != null:
 		return
-	if Input.is_action_just_pressed("tool_head"):
-		_next_gun()
 	if Input.is_action_just_pressed("strap") and not gun().is_empty():
 		ask({"type": "Clear"} if hands["jammed"] else {"type": "Reload", "round": round_kind})
 	if Input.is_action_just_pressed("gun_mode") and spec().get("modes", []).size() > 1:
@@ -209,14 +207,19 @@ func _keys(state: Dictionary, dt: float) -> void:
 			ask({"type": "PatchSuit", "who": me()})
 
 
-## Empty hands, the first gun, the second, and round again.
-func _next_gun() -> void:
-	var n: int = kit["guns"].size()
-	if n == 0:
-		ui.state.notice.emit("You are carrying no gun", "attention")
-		return
-	var next: int = 0 if kit["in_hand"] == null else kit["in_hand"] + 1
-	ask({"type": "Draw", "gun": next if next < n else null})
+## What `ToolChoice` may take out besides tools.
+func guns() -> Array:
+	return kit["guns"] if on else []
+
+
+## The place in `guns` of the one in hand, or -1.
+func in_hand() -> int:
+	return kit["in_hand"] if on and kit["in_hand"] != null else -1
+
+
+## -1 puts it away.
+func draw(which: int) -> void:
+	ask({"type": "Draw", "gun": which if which >= 0 else null})
 
 
 func throw_it() -> void:

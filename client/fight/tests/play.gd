@@ -44,7 +44,7 @@ func _run() -> void:
 	root.add_child(boot)
 	if address != "":
 		game.call("connect_to", address, "Pilot")
-	fight = boot.get("fight")
+	fight = boot.get("guns")
 	await until(func() -> bool: return game.call("local_state").has("id"), 60.0)
 	await wait(1.5)
 	check(fight.get("on"), "the server says fighting is on")

@@ -4,6 +4,7 @@ extends Control
 
 signal course_chosen(place: String)
 signal app_changed(name: String)
+signal go(screen: String) ## ask for a full screen
 
 const SIZE := Vector2(960, 600)
 const APPS: Array[String] = ["Jobs", "Map", "Money", "Crew", "Health", "Ship", "Friends", "News", "Law", "Gear"]
@@ -173,7 +174,8 @@ func _shape_now() -> int:
 		"Jobs": return hash(state.jobs)
 		"Law", "Gear": return FightPages.shape(app, state.fight)
 		"Money": return hash([state.money_log])
-		"Crew": return hash(state.crew)
+		"Crew": return hash([state.crew, state.social.get("open", false)])
+		"Friends": return hash(state.social)
 		"Ship":
 			var parts := []
 			for p in state.ship.get("parts", []):
@@ -199,6 +201,7 @@ func _build() -> void:
 		"Map": _map()
 		"Money": _money()
 		"Crew": _crew()
+		"Friends" when state.social.get("open", false): _friends()
 		"Health": _health()
 		"Ship": _ship()
 		"Law" when not state.fight.is_empty(): FightPages.law(self)
@@ -448,7 +451,29 @@ func _crew() -> void:
 		h.add_child(UiKit.label("Talking" if c.get("talking", false) else ("Online" if on else "Offline"), "Body", "good" if on else "quiet"))
 		v.add_child(h)
 		v.add_child(UiKit.line())
-	_page.add_child(_focus_scroll(v))
+	if state.social.get("open", false):
+		v.add_child(_small("Friends and party", func() -> void: go.emit("people"), "people"))
+		_page.add_child(UiKit.scroll(v))
+	else:
+		_page.add_child(_focus_scroll(v))
+
+
+func _friends() -> void:
+	var v := UiKit.vbox(8)
+	v.add_child(_heading("Friends"))
+	var waiting := UiPeopleScreen.waiting_for(state).size()
+	if waiting > 0:
+		v.add_child(UiKit.wrapped("%s for you." % UiWords.crates(waiting, "question")))
+	v.add_child(_small("Friends and party", func() -> void: go.emit("people"), "people"))
+	var friends: Array = state.social["friends"].duplicate()
+	friends.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["online"] and not b["online"])
+	for f: Dictionary in friends:
+		var h := UiKit.hbox(16)
+		h.add_child(UiKit.wrapped(f["name"], "Row"))
+		h.add_child(UiKit.label("Online" if f["online"] else "Offline", "Body", "good" if f["online"] else "quiet"))
+		v.add_child(h)
+		v.add_child(UiKit.line())
+	_page.add_child(UiKit.scroll(v))
 
 
 static func hurt(v: float) -> Array:

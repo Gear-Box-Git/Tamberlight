@@ -2,7 +2,6 @@ class_name BaseModel
 extends Node3D
 ## Draws a player's base from its list of modules. The base's own frame: the middle of the first plot,
 ## floor at y=0, +Y up. Pieces and how they go together come from art/bases (assets/bases/bases.json).
-## Nothing in the game shows this yet: it waits for the server, behind the unfinished-features switch.
 ##
 ## A module is {key, cell: Vector2i, turn: quarter turns, level, running, health: 0 to 1}, plus `id` if you
 ## want to find it again. Level 0 is still being built.
@@ -13,6 +12,7 @@ const STAIR := Vector2(0.28, 0.2)  ## One tread: along, down.
 const PORCH := 1.4
 const RAMP_SLOPE := 0.24
 const LIGHT_OUT := 90.0  ## Lamps fade out beyond this.
+const SIGHT := 12000.0  ## Metres. A tall mast is about a pixel by then.
 const WARM := Color("#FFC98A")
 const COOL := Color("#E6EEFF")
 
@@ -26,6 +26,8 @@ var wind := 0.6
 var ghost: Material  ## Set to draw everything in one see-through material, while choosing a place.
 
 var laid: Dictionary = {}  ## What `build` drew: piece -> [[Transform3D, Color]].
+var leaves: Dictionary = {}  ## The front door of each module: id -> its node. It slides along its own x.
+var _leaf_of: Array[int] = []
 var _movers: Array = []  # [node, how, module]
 var _clock := 0.0
 
@@ -94,6 +96,8 @@ func build(modules: Array) -> void:
 		remove_child(c)
 		c.queue_free()
 	laid.clear()
+	leaves.clear()
+	_leaf_of.clear()
 	_movers.clear()
 	load_spec()
 	var doors := links(modules)
@@ -124,7 +128,7 @@ func _module(m: Dictionary, doors: Array[Vector2], taken: Dictionary) -> void:
 	if m.level == 0:
 		return
 	for k: Dictionary in s.slots:
-		_slot(k, at, doors, taken, tint, on)
+		_slot(m.get("id", -1), k, at, doors, taken, tint, on)
 	if s.ramp != null:
 		_ramp(at, s.ramp[1], tint)
 	for p: Dictionary in s.moving:
@@ -139,7 +143,7 @@ func _module(m: Dictionary, doors: Array[Vector2], taken: Dictionary) -> void:
 		_lamps(m.key, s, at)
 
 
-func _slot(k: Dictionary, at: Transform3D, doors: Array[Vector2], taken: Dictionary, tint: Color, on: bool) -> void:
+func _slot(module: int, k: Dictionary, at: Transform3D, doors: Array[Vector2], taken: Dictionary, tint: Color, on: bool) -> void:
 	var here := at * Transform3D(Basis(Vector3.UP, deg_to_rad(k.turn)), Vector3(k.place[0], 0, k.place[1]))
 	var edge := at * Vector3(k.at[0], 0, k.at[1])
 	var open := doors.any(func(d: Vector2) -> bool: return d.distance_to(Vector2(edge.x, edge.z)) < 0.1)
@@ -149,6 +153,7 @@ func _slot(k: Dictionary, at: Transform3D, doors: Array[Vector2], taken: Diction
 	# The way in from outside: a shut door, a lamp, a landing, and stairs down to wherever the ground is.
 	var door := at * Transform3D(Basis(Vector3.UP, deg_to_rad(k.turn)), Vector3(k.at[0], 0, k.at[1]))
 	_add("door_leaf", door, tint, on)
+	_leaf_of.append(module)
 	_add("door_lamp", door, tint, on)
 	var out := door * Vector3(0, 0, -0.5 * spec.cell)
 	var cell := Vector2i((Vector2(out.x, out.z) / float(spec.cell) + Vector2.ONE * PLOT_CELLS * 0.5).floor())
@@ -206,6 +211,15 @@ func _add(name: String, xf: Transform3D, tint: Color, lit: bool) -> void:
 
 
 func _draw(name: String, items: Array) -> void:
+	if name == "door_leaf" and ghost == null:
+		for i in items.size():  # each opens by itself
+			var leaf := MeshInstance3D.new()
+			leaf.mesh = piece(name)
+			leaf.transform = items[i][0]
+			leaf.visibility_range_end = SIGHT
+			add_child(leaf)
+			leaves[_leaf_of[i]] = leaf
+		return
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -218,9 +232,8 @@ func _draw(name: String, items: Array) -> void:
 	n.name = name
 	n.multimesh = mm
 	n.material_override = ghost
-	var far: float = spec.far.get(name, 0.0)
-	if far > 0.0:  # things indoors, seen from no further than the base is wide
-		n.visibility_range_end = far + n.get_aabb().size.length() * 0.5
+	var far: float = spec.far.get(name, 0.0)  # for things indoors
+	n.visibility_range_end = (far if far > 0.0 else SIGHT) + n.get_aabb().size.length() * 0.5
 	if name.ends_with("_lit") or name == "foot" or ghost:
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(n)

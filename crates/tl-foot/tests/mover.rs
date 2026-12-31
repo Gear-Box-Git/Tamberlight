@@ -596,9 +596,9 @@ fn floating_moves_turns_and_settles() {
         assert!((sim.s.vel - axis * 3.0).length() < 0.01);
     }
     sim.i.move_dir = DVec3::ZERO;
+    sim.secs(0.5);
+    assert!(sim.s.vel.length() > 1.0, "slows down, not at once");
     sim.secs(1.0);
-    assert!(sim.s.vel.length() > 1.0, "still coasting");
-    sim.secs(10.0);
     assert!(sim.s.vel.length() < 0.01);
     let middle = sim.s.centre();
     sim.i.yaw += 0.15;
@@ -683,6 +683,56 @@ fn weight_comes_and_goes_smoothly() {
         watch(&mut sim, 0.2);
         assert_eq!(sim.s.stance, Stance::Float);
     }
+}
+
+#[test]
+fn dampeners_bring_a_floating_person_to_rest_and_without_them_they_drift() {
+    // Beside a ship on its way.
+    let ship = v(40.0, -5.0, 210.0);
+    let start = |dampeners: bool| {
+        let mut w = TestWorld::new(Gravity::None);
+        w.rest = Some(ship);
+        let mut sim = Sim::new(w, DVec3::ZERO);
+        sim.s.vel = ship;
+        sim.i.dampeners = dampeners;
+        sim.i.move_dir = v(1.0, 0.0, 0.0);
+        (0..60).for_each(|_| step(&mut sim.s, &sim.i, &sim.w, TICK_DT));
+        assert!((sim.s.vel - ship - v(3.0, 0.0, 0.0)).length() < 0.05);
+        sim.i.move_dir = DVec3::ZERO;
+        (0..60).for_each(|_| step(&mut sim.s, &sim.i, &sim.w, TICK_DT));
+        sim
+    };
+    assert!((start(true).s.vel - ship).length() < 1e-9, "at rest");
+    let mut sim = start(false);
+    assert!(
+        (sim.s.vel - ship - v(3.0, 0.0, 0.0)).length() < 0.05,
+        "drifts"
+    );
+    // Switched on again, and turned to push another way: only what is asked for is left.
+    sim.i.dampeners = true;
+    sim.i.move_dir = v(0.0, 1.0, 0.0);
+    (0..60).for_each(|_| step(&mut sim.s, &sim.i, &sim.w, TICK_DT));
+    assert!((sim.s.vel - ship - v(0.0, 3.0, 0.0)).length() < 1e-9);
+    // Far from everything there is nothing to stop beside.
+    sim.w.rest = None;
+    sim.i.move_dir = DVec3::ZERO;
+    let before = sim.s.vel;
+    (0..60).for_each(|_| step(&mut sim.s, &sim.i, &sim.w, TICK_DT));
+    assert_eq!(sim.s.vel, before);
+}
+
+#[test]
+fn positive_roll_tips_a_floating_person_to_their_left() {
+    let mut sim = Sim::new(TestWorld::new(Gravity::None), DVec3::ZERO);
+    sim.i.roll = 1.0;
+    (0..15).for_each(|_| step(&mut sim.s, &sim.i, &sim.w, TICK_DT));
+    // Half a second: the head has gone to the left, and they still face the same way.
+    let (up, ahead) = (sim.s.view_rot() * Y, sim.s.view_rot() * -DVec3::Z);
+    assert!(
+        (up.x.abs() - 0.75_f64.sin()).abs() < 0.02 && up.x < 0.0,
+        "{up}"
+    );
+    assert!((ahead + DVec3::Z).length() < 1e-6);
 }
 
 #[test]

@@ -1,6 +1,6 @@
 use crate::frames::{change_ship_frame, frame_for};
 use crate::hull::{stop_at_walls, AllDoors};
-use crate::scene::indoors;
+use crate::scene::{indoors, inside};
 use glam::DVec3;
 use tl_core::{ship::PilotInput, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_flight::{Ground, ShipSpec, ShipState};
@@ -8,13 +8,23 @@ use tl_world::{Env, Environment, World};
 
 /// Moves a ship from the tick before `tick` to `tick`.
 pub fn step_ship(ship: &mut ShipState, input: &PilotInput, spec: &ShipSpec, world: &World, doors: &AllDoors, tick: Tick) {
+    step_with(ship, spec, world, doors, tick, |ship, env| {
+        tl_flight::step(ship, input, env, spec, TICK_DT);
+        false
+    });
+}
+
+/// One tick with everything round the ship. `fly` moves it, and says whether it has a plot of its own
+/// that only means something in the system's frame.
+pub(crate) fn step_with(ship: &mut ShipState, spec: &ShipSpec, world: &World, doors: &AllDoors, tick: Tick, fly: impl FnOnce(&mut ShipState, &Env) -> bool) {
     let mut env = world.sample(&ship.pose, tick);
     env.ground = land_under(world, &ship.pose, tick);
     indoors(world, &ship.pose, &mut env, tick);
+    inside(doors.1.iter().map(|s| &*s.built), world, &ship.pose, &mut env, tick);
     let from = ship.pose.pos;
-    tl_flight::step(ship, input, &env, spec, TICK_DT);
+    let plotted = fly(ship, &env);
     stop_at_walls(world, doors, ship, from, spec, tick);
-    let to = frame_for(world, &ship.pose, ship.burn.is_some(), tick);
+    let to = frame_for(world, &ship.pose, plotted || ship.burn.is_some(), tick);
     change_ship_frame(world, ship, to, tick);
 }
 
@@ -48,7 +58,7 @@ pub(crate) fn land_under(world: &World, pose: &Pose, tick: Tick) -> Option<Groun
 /// What a ship does with nobody at the controls: levers stay where they were, sticks centre
 /// and the main engines stop.
 pub fn coasting(last: &PilotInput) -> PilotInput {
-    PilotInput { translate: DVec3::ZERO, rotate: DVec3::ZERO, throttle: 0.0, ..*last }
+    PilotInput { translate: DVec3::ZERO, rotate: DVec3::ZERO, throttle: 0.0, aim: DVec3::ZERO, trigger: 0, ..*last }
 }
 
 /// Close enough that the client's guess can stand.

@@ -17,8 +17,15 @@ const SCREENS := {
 	"works": preload("res://ui/screens/works_screen.gd"),
 	"contract": preload("res://ui/screens/contract_screen.gd"),
 	"swap": preload("res://ui/screens/swap_screen.gd"),
+	"bench": preload("res://bases/craft_screen.gd"),
+	"stores": preload("res://bases/stores_screen.gd"),
+	"base": preload("res://bases/base_screen.gd"),
+	"base_stores": preload("res://bases/stores_screen.gd"),
+	"bases": preload("res://bases/homes_screen.gd"),
+	"people": preload("res://ui/screens/people_screen.gd"),
 	"wrist": preload("res://ui/wrist/wrist_flat.gd"),
 	"shelf": preload("res://fight/shelf_screen.gd"),
+	"systems": preload("res://combat/systems_screen.gd"),
 }
 ## Sound bus for each volume setting. Missing buses are skipped.
 const BUSES := {"vol_main": "Master", "vol_effects": "Effects", "vol_speech": "Speech", "vol_music": "Music", "vol_voice": "Voice"}
@@ -63,6 +70,9 @@ func _ready() -> void:
 	get_viewport().gui_focus_changed.connect(_on_focus)
 	hud = UiHud.new()
 	hud.setup(state, link, controls)
+	var fight := CombatHud.make(state)
+	fight.visible_now = func() -> bool: return hud.visible and not hud.quiet
+	add_child(fight)
 	add_child(hud)
 	hud.chat_open.connect(func(on: bool) -> void:
 		_chatting = on
@@ -100,7 +110,7 @@ func _process(dt: float) -> void:
 	if state.connected and get_window().has_focus() \
 			and Quality.shared().watch(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), dt):
 		state.notice.emit("Graphics lowered to %s to keep the game smooth" % UiSettings.LEVEL_WORDS[Quality.shared().preset()], "")
-	controls.context = state.context if state.context in ["foot", "pilot"] else "none"
+	controls.context = state.context if state.context in ["foot", "pilot", "gunner"] else "none"
 	_watch_burn()
 	_watch_hull()
 	state.dampeners = controls.dampeners
@@ -118,7 +128,7 @@ func _process(dt: float) -> void:
 		if leave:
 			if not screen.back():
 				close()
-		elif screen_name == "wrist" and Input.is_action_just_pressed("wrist"):
+		elif screen_name in ["wrist", "systems"] and Input.is_action_just_pressed(screen_name):
 			close()
 	elif not _chatting:
 		if slate != null and slate.raised():
@@ -129,6 +139,8 @@ func _process(dt: float) -> void:
 			open("pause")
 		elif Input.is_action_just_pressed("wrist"):
 			open("wrist")
+		elif Input.is_action_just_pressed("systems") and not state.combat.is_empty():
+			open("systems")
 
 
 ## The lever is still at full when a burn ends, and would carry the ship straight past the place.
@@ -207,6 +219,9 @@ func use_slate(s: UiWristSlate) -> void:
 	slate = s
 	if s != null:
 		s.apps.course_chosen.connect(_set_course)
+		s.apps.go.connect(func(to: String) -> void:
+			s.close()
+			open(to))
 		s.folded.connect(_settle)
 
 
@@ -243,6 +258,8 @@ func _show(name: String, page: String) -> void:
 	screen.setup(state, link, controls)
 	if name == "wrist" and page != "":
 		screen.start_app = page
+	if name == "base_stores":
+		screen.at_base = true
 	screen.closed.connect(close)
 	screen.go.connect(open)
 	match name:
@@ -259,7 +276,7 @@ func _show(name: String, page: String) -> void:
 	add_child(screen)
 	if name == "jobs" and state.connected:
 		link.request({"type": "ListJobs"})
-	elif screen is UiDealScreen and state.connected:
+	elif screen.has_method("first_ask") and state.connected:
 		screen.first_ask()
 	move_child(hud, -1) # speech and danger warnings stay readable over a menu
 	if name == "settings" and page != "":
@@ -305,7 +322,7 @@ func _on_state(part: String) -> void:
 		"retrying":
 			if not state.retrying and state.connected and screen_name == "jobs":
 				link.request({"type": "ListJobs"}) # the board was emptied by the drop
-			elif not state.retrying and state.connected and screen is UiDealScreen:
+			elif not state.retrying and state.connected and screen != null and screen.has_method("first_ask"):
 				screen.first_ask()
 		"context":
 			_settle()

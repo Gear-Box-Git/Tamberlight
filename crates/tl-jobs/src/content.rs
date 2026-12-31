@@ -19,6 +19,8 @@ pub struct Content {
     pub jobs: BTreeMap<String, JobDef>,
     /// What players can ask each other for, by key such as `contract_escort`.
     pub contracts: BTreeMap<String, JobDef>,
+    /// Points to visit, by the job's key.
+    pub marks: BTreeMap<String, Vec<crate::marks::Mark>>,
     /// Ids of the people in `data/characters`, who may be named as targets.
     pub people: BTreeSet<String>,
     pub new_player: NewPlayer,
@@ -540,6 +542,7 @@ impl Content {
             new_player: read(&jobs_dir.join("new_player.ron"))?,
             lines: read_lines(&data.join("dialogue"))?,
             contracts: read(&jobs_dir.join("contracts.ron"))?,
+            marks: read(&jobs_dir.join("marks.ron"))?,
             people,
             jobs,
         };
@@ -575,6 +578,10 @@ impl Content {
         }
         // All at once, so that a writer sees every mistake.
         let wrong: Vec<String> = self.jobs.iter().filter_map(|(key, j)| self.check_job(j, &ports).err().map(|why| format!("job {key}: {why}"))).collect();
+        for (key, marks) in &self.marks {
+            let def = self.jobs.get(key).ok_or_else(|| format!("marks.ron: unknown job {key}"))?;
+            crate::marks::check(def, marks).map_err(|why| format!("marks.ron: {key}: {why}"))?;
+        }
         if !wrong.is_empty() {
             return Err(wrong.join("\n"));
         }

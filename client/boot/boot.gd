@@ -8,6 +8,7 @@ extends Node3D
 ##   -- --outside        start with the view behind the ship
 ##   -- --join=ADDRESS   join a server at once; works with the two above
 
+const FOV := 75.0
 const CHASE := Vector3(14, 9, 34)
 
 @onready var camera: PersonCamera = $Camera
@@ -16,7 +17,10 @@ const CHASE := Vector3(14, 9, 34)
 @onready var entities: Node3D = $Entities
 var ui: UiRoot
 var hands: Hands
-var fight: Fight
+var guns: Fight
+var fight: CombatRoot
+var tools := ToolChoice.new()
+var marks := JobMarks.new()
 ## Seen from behind instead of from the player's own eyes.
 var outside := false
 var _aboard := -1
@@ -47,10 +51,14 @@ func _ready() -> void:
 	ui = preload("res://ui/ui_root.tscn").instantiate()
 	add_child(ui)
 	hands = Hands.new(entities)
-	fight = Fight.new(ui, entities, camera)
+	guns = Fight.new(ui, entities, camera)
+	add_child(guns)
+	hands.more.append(guns.things)
+	tools.guns = guns
+	add_child(Levers.new(ui, tools, guns))
+	fight = CombatRoot.new(ui, entities)
 	add_child(fight)
-	hands.more.append(fight.things)
-	add_child(Levers.new(ui, fight))
+	add_child(marks)
 	add_child(AudioDirector.new())
 	add_child(VfxRoot.new())
 	var look := Look.new()
@@ -93,11 +101,13 @@ func _ready() -> void:
 class Levers:
 	extends Node
 	var ui: UiRoot
-	var fight: Fight
+	var tools: ToolChoice
+	var guns: Fight
 
-	func _init(from: UiRoot, guns: Fight) -> void:
+	func _init(from: UiRoot, held: ToolChoice, armed: Fight) -> void:
 		ui = from
-		fight = guns
+		tools = held
+		guns = armed
 		process_priority = -200
 
 	func _ready() -> void:
@@ -106,9 +116,16 @@ class Levers:
 	func _process(dt: float) -> void:
 		match ui.state.context:
 			"foot":
-				Game.set_foot(fight.foot(ui.controls.foot_input(dt), dt))
+				var me := Game.local_state()
+				var held := tools.input(me)
+				var input := guns.foot(ui.controls.foot_input(dt), dt)
+				# The trigger is the gun's while one is out.
+				input.merge(held, not guns.on or guns.gun().is_empty() and not guns.is_down())
+				Game.set_foot(input)
 			"pilot":
 				Game.set_pilot(ui.controls.pilot_input(dt))
+			"gunner":
+				Game.set_pilot(ui.controls.gunner_input(dt))
 
 
 func _process(dt: float) -> void:
@@ -131,10 +148,18 @@ func _look_from(me: Dictionary, dt: float) -> void:
 	# Seated, the camera is at the eyes of a head that the ship does not know about.
 	entities.nodes[me["id"]].visible = outside or not seated
 	# Behind a parked ship is still inside it for someone who is walking about in there.
-	_go_aboard(-1 if seated and outside else ship)
+	var gunning: bool = me["context"] == "gunner" and fight.is_gunning()
+	_go_aboard(-1 if (seated and outside) or gunning else ship)
+	if not gunning:
+		camera.fov = FOV
 	if seated and outside:
 		camera.global_position = subject * CHASE
 		camera.look_at(subject.origin, subject.basis.y)
+		camera.snap()
+	elif gunning:
+		entities.nodes[me["id"]].visible = false
+		camera.global_transform = fight.gunner_view()
+		camera.fov = lerpf(camera.fov, FOV * (0.4 if ui.controls.strength("gun_slow") > 0.5 else 1.0), minf(dt * 12.0, 1.0))
 		camera.snap()
 	elif seated:
 		camera.global_transform = subject * entities.eye(me["id"], ship)
@@ -166,14 +191,22 @@ func _go_aboard(ship: int) -> void:
 func _use_hands(me: Dictionary) -> void:
 	var ship: int = Game.ship_of(me["id"])
 	var feet: Vector3 = Game.transform_of(me["id"]).origin
-	ui.state.take({"prompts": fight.prompts(hands.look(me, ship, feet, camera.global_transform))})
-	if fight.on and fight.is_down():
+	var prompts := hands.look(me, ship, feet, camera.global_transform)
+	prompts.append_array(tools.prompts(me, entities.seams.values(), camera.global_transform))
+	ui.state.take({"prompts": guns.prompts(prompts)})
+	marks.show_marks(me.get("marks", []))
+	if guns.on and guns.is_down():
 		return
+	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim") and not (guns.on and not guns.gun().is_empty()))
 	var act := hands.press(me, ship, Input.is_action_just_pressed)
-	if act.has("screen"):
+	if act.has("order"):
+		Game.ship_order(act["order"])
+	elif act.has("screen"):
 		ui.open(act["screen"])
+		if act.has("then"):
+			Game.request(act["then"])
 	elif not act.is_empty():
-		fight.sent(act)
+		guns.sent(act)
 		Game.request(act)
 
 

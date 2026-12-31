@@ -5,17 +5,54 @@ use crate::{
     scene::{nearby, scene, Built},
 };
 use glam::{DQuat, DVec3};
-use tl_core::{FrameId, Pose, Tick, Velocity};
+use std::sync::Arc;
+use tl_core::{EntityId, FrameId, Pose, Tick, Velocity};
 use tl_flight::{ShipSpec, ShipState};
 use tl_world::World;
 
-/// The doors of every building in [`scene`], in the same order.
+/// The doors of every building in [`scene`], in the same order, and then whatever players have built.
 #[derive(Clone, Debug)]
-pub struct AllDoors(pub Vec<Doors>);
+pub struct AllDoors(pub Vec<Doors>, pub Vec<Standing>);
+
+/// A base standing in the world.
+#[derive(Clone, Debug)]
+pub struct Standing {
+    pub id: EntityId,
+    pub built: Arc<Built>,
+    pub doors: Doors,
+}
 
 impl Default for AllDoors {
     fn default() -> Self {
-        Self(vec![Doors::default(); scene().len()])
+        Self(vec![Doors::default(); scene().len()], Vec::new())
+    }
+}
+
+impl AllDoors {
+    pub fn buildings(&self) -> impl Iterator<Item = (&Built, &Doors)> {
+        scene().iter().zip(&self.0).chain(self.1.iter().map(|s| (&*s.built, &s.doors)))
+    }
+    /// By place in [`AllDoors::buildings`].
+    pub fn get(&self, i: usize) -> Option<(&Built, &Doors)> {
+        self.0.get(i).map(|d| (&scene()[i], d)).or_else(|| self.1.get(i.checked_sub(self.0.len())?).map(|s| (&*s.built, &s.doors)))
+    }
+    pub fn get_mut(&mut self, i: usize) -> Option<(&Built, &mut Doors)> {
+        let towns = self.0.len();
+        match self.0.get_mut(i) {
+            Some(d) => Some((&scene()[i], d)),
+            None => self.1.get_mut(i.checked_sub(towns)?).map(|s| (&*s.built, &mut s.doors)),
+        }
+    }
+    /// Puts up a base, or puts it up again with other walls. Its doors stay as they were.
+    pub fn stand(&mut self, id: EntityId, built: Built) {
+        let built = Arc::new(built);
+        match self.1.iter_mut().find(|s| s.id == id) {
+            Some(s) => {
+                s.doors.forget_all_but(&built.place);
+                s.built = built;
+            }
+            None => self.1.push(Standing { id, built, doors: Doors::default() }),
+        }
     }
 }
 
@@ -91,8 +128,8 @@ pub(crate) fn stop_at_walls(world: &World, doors: &AllDoors, ship: &mut ShipStat
     if ship.burn.is_some_and(|b| b.elapsed.is_some()) {
         return;
     }
-    for (i, built) in nearby(world, ship.pose, spec.size.max_element(), tick) {
-        let doors = &doors.0[i];
+    let close = nearby(world, ship.pose, spec.size.max_element(), tick).map(|(i, b)| (b, &doors.0[i]));
+    for (built, doors) in close.chain(doors.1.iter().map(|s| (&*s.built, &s.doors))) {
         let Some((here, _)) = world.change_frame(&ship.pose, &Velocity::default(), built.pose.frame, tick) else { continue };
         let inv = built.pose.rot.inverse();
         let pos = inv * (here.pos - built.pose.pos);

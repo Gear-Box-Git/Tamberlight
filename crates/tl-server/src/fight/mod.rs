@@ -1092,10 +1092,13 @@ impl Fight {
         self.hurt(h, on, by, limb, amount, 0.0, Cause::Shot, false, true);
     }
     #[doc(hidden)]
+    pub fn record_of(&self, who: AccountId) -> tl_core::fight::RecordCard {
+        self.law.card(who)
+    }
+    #[doc(hidden)]
     pub fn kit_of(&self, who: AccountId) -> Option<&Kit> {
         self.fighters.get(&who).map(|f| &f.kit)
     }
-    #[doc(hidden)]
     pub fn is_wanted(&self, who: AccountId) -> bool {
         self.law.book.is_outlaw(who)
     }
