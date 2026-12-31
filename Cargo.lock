@@ -1271,6 +1271,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "tl-craft"
+version = "0.0.1"
+dependencies = [
+ "ron",
+ "serde",
+ "serde_json",
+ "tl-core",
+ "tl-gear",
+ "tl-jobs",
+ "tl-ledger",
+ "tl-market",
+ "tl-systems",
+]
+
+[[package]]
 name = "tl-flight"
 version = "0.0.1"
 dependencies = [

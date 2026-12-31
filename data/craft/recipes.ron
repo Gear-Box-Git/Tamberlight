@@ -1,0 +1,50 @@
+// How plans are worked out from the things in data/gear and data/systems, so a new gun has a plan at once.
+//
+// takes    share of the material by weight. Body is the maker's own material, listed under makers.
+// waste    material left on the floor, in hundredths of the finished weight.
+// minutes  for any one, then more for each 1,000 credits it sells for new.
+(
+    recipes: [
+        (class: Gun, waste: 40, minutes: (6, 3), takes: [(Body, 45), (Good("fine_steel"), 45), (Good("copper_wire"), 10)]),
+        (class: GunPart, waste: 60, minutes: (4, 4), takes: [(Good("fine_steel"), 100)]),
+        (class: GunOptic, waste: 60, minutes: (6, 4), takes: [(Good("fine_steel"), 60), (Good("salvaged_circuits"), 40)]),
+        (class: Blade, waste: 50, minutes: (5, 4), takes: [(Good("fine_steel"), 100)]),
+        (class: Thrown, waste: 30, minutes: (4, 4), takes: [(Good("fine_steel"), 60), (Good("resin"), 40)]),
+        (class: Tool, waste: 40, minutes: (8, 4), takes: [(Body, 60), (Good("salvaged_circuits"), 40)]),
+        (class: Suit, waste: 25, minutes: (8, 4), takes: [(Good("suit_cloth"), 90), (Good("copper_wire"), 10)]),
+        (class: Armour, waste: 35, minutes: (6, 4), takes: [(Body, 70), (Good("suit_cloth"), 30)]),
+        (class: ShipPart, waste: 20, minutes: (10, 5), takes: [(Body, 60), (Good("fine_steel"), 20), (Good("copper_wire"), 12), (Good("salvaged_circuits"), 8)]),
+    ],
+    // licence: what the maker is paid for its plan each time, in hundredths of the price new.
+    makers: [
+        (maker: Harrow, body: "hull_plate", licence: 48),
+        (maker: Ostrell, body: "hull_plate", licence: 55),
+        (maker: Reefwright, body: "ceramic", licence: 55),
+        (maker: Dray, body: "hull_plate", licence: 45),
+        (maker: Calloway, body: "resin", licence: 65),
+        (maker: Halloran, body: "resin", licence: 58),
+        (maker: Patchwork, body: "scrap", licence: 42),
+        (maker: Kettle, body: "fine_steel", licence: 50),
+    ],
+    // Parts that fit anyone's gun.
+    any_maker_licence: 45,
+    // The dearest thing that needs each step of trust, and each level of bench, in credits. Above the last: one more.
+    trust_steps: [600, 2000, 5000, 12000],
+    bench_steps: [2500, 9000],
+    // A plan bought outright, in hundredths of what the thing costs new.
+    plan_price: 400,
+    // Things to take apart before the plan is yours: cheap ones, then one more for each trust step.
+    take_apart_at_least: 4,
+    // Weight in kilograms of an ordinary size 1 ship part. Each size up is three times as heavy.
+    ship_part_kg: (reactor: 60, cooler: 40, shield: 45, long_drive: 55, air_plant: 30, scanner: 18, engines: 90, tanks: 50),
+    // Time a job takes at a bench of level 1, 2 and 3, in hundredths.
+    bench_speed: (100, 85, 70),
+    // Quality a person at the bench can add with perfect work, out of 1000.
+    hand_bonus: 50,
+    // The least quality for ship part grades A, B and C. Below that it is a D.
+    grades: (850, 650, 400),
+    // Orders one person can have waiting at one bench.
+    most_orders: 12,
+    // What work already begun gives back when it is stopped, in hundredths of the material.
+    stopped_returns: 40,
+)
