@@ -61,7 +61,7 @@ def fit(ship, wreck):
         for u0, u1, v0, v1 in D.grid((-5, 5), (-66, -56), [STAIR, LIFT]):
             ins.add([(u0, v0, z), (u1, v0, z), (u1, v1, z), (u0, v1, z)], [(0, 1, 2, 3)], "deckdark")
             ins.add([(u0, v1, z-.2), (u1, v1, z-.2), (u1, v0, z-.2), (u0, v0, z-.2)], [(0, 1, 2, 3)], "darkmetal")
-            ship.solid(((u0+u1)/2, (v0+v1)/2, z-.1), (u1-u0, v1-v0, .2), kind="floor")
+            ship.solid(((u0+u1)/2, (v0+v1)/2, z-.1), (u1-u0+.04, v1-v0+.04, .2), kind="floor")  # lapped, so no seam
         for x0, y0, x1, y1 in (STAIR, LIFT):                     # edges of the holes
             for a, b in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))):
                 ins.join(O.beam((*a, z-.1), (*b, z-.1), .06, O.YELLOW, .24))

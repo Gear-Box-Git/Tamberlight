@@ -126,7 +126,7 @@ class Decks:
         if floors:
             for u0, u1, v0, v1 in grid((x0, x1), (y0, y1), floor_holes):
                 ins.add([(u0, v0, z0), (u1, v0, z0), (u1, v1, z0), (u0, v1, z0)], [(0, 1, 2, 3)], floor)
-                ship.solid(((u0+u1)/2, (v0+v1)/2, z0-.1), (u1-u0, v1-v0, .2), kind="floor")
+                ship.solid(((u0+u1)/2, (v0+v1)/2, z0-.1), (u1-u0+.04, v1-v0+.04, .2), kind="floor")
         for u0, u1, v0, v1 in grid((x0, x1), (y0, y1), ceil_holes):
             ins.add([(u0, v1, z1), (u1, v1, z1), (u1, v0, z1), (u0, v0, z1)], [(0, 1, 2, 3)], ceil)
         for u0, u1, v0, v1 in walk:
