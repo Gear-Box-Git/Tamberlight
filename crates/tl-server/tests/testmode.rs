@@ -350,3 +350,33 @@ fn ships_too_big_for_vantrys_pads_are_told_so_and_never_towed_onto_one() {
         assert_eq!(pads.iter().any(near), !big, "{model} is towed to {at:?}");
     }
 }
+
+#[test]
+fn large_ships_towed_to_the_ring_keep_clear_of_each_other() {
+    const BOB: AccountId = AccountId(1001);
+    const CAT: AccountId = AccountId(1002);
+    let mut game = open(&MemoryStorage::new(), true);
+    let mut towed: Vec<(tl_core::ItemId, f64)> = vec![];
+    for (who, model) in [(ANN, "patience"), (BOB, "shoal"), (CAT, "patience")] {
+        if who != ANN {
+            game.join(who, "Mate").unwrap();
+        }
+        let test = |game: &mut World_, t| game.request(who, TxId(rand::random()), Action::Test(t)).unwrap();
+        test(&mut game, TestAsk::Go { to: "pad/7/1".into(), ship: true });
+        test(&mut game, TestAsk::Ship { model: model.into() });
+        let ship = game.jobs().player(who).unwrap().first_ship;
+        game.ship_mut(ship).unwrap().hull = 0.0;
+        game.request(who, TxId(rand::random()), Action::HailTower { station: body::VANTRY }).unwrap();
+        towed.push((ship, tl_sim::cabin::ship_spec(model).unwrap().size.max_element() * 0.5));
+    }
+    let before: Vec<_> = towed.iter().map(|(s, _)| game.ship(*s).unwrap().1.clone()).collect();
+    wait(&mut game, 5.0, None);
+    for (i, (a, long)) in towed.iter().enumerate() {
+        let now = game.ship(*a).unwrap().1;
+        assert_eq!(now.hull, before[i].hull, "it touches nothing");
+        assert!(now.pose.pos.distance(before[i].pose.pos) < 1.0, "it stays where it was put");
+        for (b, other) in &towed[..i] {
+            assert!(now.pose.pos.distance(game.ship(*b).unwrap().1.pose.pos) >= long + other - 1.0);
+        }
+    }
+}

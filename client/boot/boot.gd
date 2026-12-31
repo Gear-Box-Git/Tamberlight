@@ -33,6 +33,7 @@ var story: StoryScene
 ## Seen from behind instead of from the player's own eyes.
 var outside := false
 var _aboard := -1
+var _aboard_model := 0 ## its model, which can change under the same number
 var _behind := ShipView.new()
 var _reading := 0.0
 var _screens: UiCockpitScreens
@@ -257,7 +258,8 @@ func _look_from(me: Dictionary, dt: float) -> void:
 
 ## A ship draws its rooms, lights them and runs its screens only for a camera that is inside.
 func _go_aboard(ship: int) -> void:
-	if ship == _aboard:
+	var model: int = entities.ships[ship].get_instance_id() if entities.ships.has(ship) else 0
+	if ship == _aboard and model == _aboard_model:
 		return
 	if entities.ships.has(_aboard):
 		entities.ships[_aboard].set_aboard(false)
@@ -267,6 +269,7 @@ func _go_aboard(ship: int) -> void:
 		entities.ships[ship].set_aboard(true)
 		_screens = UiCockpitScreens.fit(entities.ships[ship], ui.state)
 	_aboard = ship
+	_aboard_model = model
 
 
 func _use_hands(me: Dictionary) -> void:

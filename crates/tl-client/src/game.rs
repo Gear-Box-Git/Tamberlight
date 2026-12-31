@@ -329,10 +329,12 @@ impl Game {
                 return -1;
             }
         };
-        if let Action::HailTower { station } = action {
-            self.nav.asked(station);
+        let tower = if let Action::HailTower { station } = action { Some(station) } else { None };
+        let seq = self.link.as_mut().and_then(|l| l.request(action));
+        if let Some(station) = tower {
+            self.nav.asked(station, seq);
         }
-        self.link.as_mut().and_then(|l| l.request(action)).map_or(-1, i64::from)
+        seq.map_or(-1, i64::from)
     }
 
     /// Asks something of the ship you are in, shaped like `tl_combat::Ask`, such as
@@ -806,6 +808,9 @@ impl Game {
                 self.signals().despawned().emit(id.0 as i64);
             }
             ToClient::Reply { seq, result } => {
+                if result.is_err() {
+                    self.nav.refused(seq);
+                }
                 let refusal = result.err().map_or(String::new(), |r| format!("{r:?}"));
                 self.signals().replied().emit(i64::from(seq), refusal.as_str());
             }
