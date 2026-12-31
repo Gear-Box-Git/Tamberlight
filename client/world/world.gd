@@ -90,13 +90,15 @@ func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
 	var light := STAR * float(s.sunlight)
 	var through := Color.WHITE
 	_haze_quad.visible = near
+	var lamps := PlaceGlow.material()  # the far lights of towns, seen through the same air
+	lamps.set_shader_parameter("on_planet", 1.0 if near else 0.0)
 	if near:
 		if _dressed != s.planet:
 			_dress(s.planet)
 		var center: Vector3 = s.planet_center
 		var dust: float = s.dust
 		var thick: float = s.air_thickness
-		for m: ShaderMaterial in [_sky, _haze]:
+		for m: ShaderMaterial in [_sky, _haze, lamps]:
 			m.set_shader_parameter("atmo_planet_center", center)
 			m.set_shader_parameter("atmo_camera_altitude", s.altitude)
 			m.set_shader_parameter("atmo_ground_radius", s.planet_radius)
@@ -112,7 +114,7 @@ func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
 		_soil.set_shader_parameter("sun", sun)
 		through = AtmosphereMath.sun_transmittance(s.altitude, sun.dot(-center.normalized()), dust, s.planet_radius, s.scale_height, 2000.0, thick)
 	else:
-		for m: ShaderMaterial in [_sky, _haze]:
+		for m: ShaderMaterial in [_sky, _haze, lamps]:
 			m.set_shader_parameter("atmo_air_scattering", Vector3.ZERO)
 			m.set_shader_parameter("atmo_dust_extinction", Vector3.ZERO)
 			# No ground below, so none of its light on ships either.
