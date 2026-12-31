@@ -48,6 +48,9 @@ fn heard(g: &mut G, who: AccountId) -> Vec<FightEvent> {
     let mine = g.take_out().into_iter().filter(|(a, _)| *a == who);
     mine.filter_map(|(_, m)| if let ToClient::Event(GameEvent::Fight(e)) = m { Some(e) } else { None }).collect()
 }
+fn buy_at(target: EntityId, id: &str) -> Action {
+    Action::Fight(FightAction::Buy { target, point: "term_guns".into(), id: id.into(), count: 1 })
+}
 fn rest(g: &mut G, ticks: u32) {
     for _ in 0..ticks {
         g.step(|_, _| Control::None);
@@ -223,6 +226,39 @@ fn buying_takes_the_money_once_and_only_at_the_counter() {
     let mut g = open(&disk);
     g.join(ANN, "Ann").unwrap();
     assert_eq!(g.fighting().unwrap().kit_of(ANN).unwrap().guns.len(), 2, "bought is bought, even after a kill");
+}
+
+#[test]
+fn a_fast_gun_is_told_of_a_few_shots_at_a_time() {
+    let mut g = two(&MemoryStorage::new());
+    let hangar = g.sight().look(id(&g, ANN), &[]).into_iter().find(|i| g.request(ANN, TxId(9), buy_at(*i, "dray_steward")) == Err(Refusal::TooFar)).unwrap();
+    g.move_person(ANN, scene()[0].out(scene()[0].place.point("term_guns").unwrap().at, DQuat::IDENTITY));
+    rest(&mut g, 2);
+    g.request(ANN, TxId(10), buy_at(hangar, "dray_steward")).unwrap();
+    g.move_person(ANN, floor(12.0));
+    ask(&mut g, ANN, FightAction::Draw { gun: Some(1) }).unwrap();
+    rest(&mut g, 2);
+    ask(&mut g, ANN, FightAction::NextMode).unwrap();
+    rest(&mut g, 30);
+    ask(&mut g, ANN, FightAction::Reload { round: RoundKind::Standard }).unwrap();
+    rest(&mut g, 150);
+    g.take_out();
+    let (mut own, mut told) = (Vec::new(), Vec::new());
+    for i in 0..110u64 {
+        // Past him, into the wall.
+        let c = aim(&g, ANN, foot(&g, BOB).pos + DVec3::Y * 3.5, (40..90).contains(&i));
+        g.step(|w, _| if w == ANN { c.clone() } else { Control::None });
+        for (to, m) in g.take_out() {
+            let ToClient::Event(GameEvent::Fight(FightEvent::Shots { burst, .. })) = m else { continue };
+            let shots = burst.shots.iter().enumerate().map(|(n, s)| (i, burst.seed(n), s.dir()));
+            if to == ANN { own.extend(shots) } else { told.push(shots.collect::<Vec<_>>()) }
+        }
+    }
+    let all: Vec<_> = told.iter().flatten().collect();
+    assert!(own.len() >= 10, "{} shots", own.len());
+    assert_eq!(all.len(), own.len(), "everyone hears of every shot in the end");
+    assert!(all.iter().zip(&own).all(|(a, b)| a.1 == b.1 && a.2 == b.2), "and of the same ones");
+    assert!(told.len() <= 50 / 8 + 3, "{} shots in {} messages", own.len(), told.len());
 }
 
 #[test]

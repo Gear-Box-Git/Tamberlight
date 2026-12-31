@@ -21,7 +21,7 @@ use shots::{Bullet, Remains, Tossed};
 use std::collections::BTreeMap;
 use tl_body::{Body, BodySpec, Cause, Hurt, Life};
 use tl_core::{
-    fight::{FightAction, FightEvent, GunHold, GunMoment, Hands, RoundKind},
+    fight::{Burst, FightAction, FightEvent, Fired, GunHold, GunMoment, Hands, RoundKind},
     msg::{EntityKind, GameEvent, Refusal},
     person::{Limb, Outside, PersonOwn},
     AccountId, EntityId, FrameId, Pose, Tick, TxId, TICK_DT, TICK_HZ,
@@ -45,6 +45,10 @@ const KIND_REMAINS: &str = "remains";
 const KIND_LAW: &str = "law";
 
 const SECOND: u64 = TICK_HZ as u64;
+/// Ticks for which further shots wait to be told of together.
+const BURST: u64 = 8;
+/// Ticks between telling those about that someone was hit.
+const STRUCK: u64 = 6;
 /// Seconds it takes to get up again after being helped, as the animation does.
 const GET_UP: u64 = 2 * SECOND;
 /// Metres within which people see a crime well enough to report it.
@@ -107,6 +111,8 @@ pub enum Say {
     Me(AccountId, GameEvent),
     /// To everyone who can see this.
     Seen(EntityId, GameEvent),
+    /// The same, except to this person, who has been told already.
+    Others(AccountId, EntityId, GameEvent),
 }
 
 /// A shot or shout that the computer's people may hear.
@@ -550,6 +556,10 @@ impl Fight {
         for (who, f) in &mut self.fighters {
             let running = f.input.run && f.foot.grounded;
             f.stamina = (f.stamina + if running { -TICK_DT / 40.0 } else { TICK_DT / 15.0 }).clamp(0.0, 1.0);
+            if tick >= f.tell_at && f.burst.is_some() {
+                self.say.extend(f.tell_burst(*who));
+                f.tell_at = Tick(tick.0 + BURST);
+            }
             let (Some(i), Some(stats)) = (f.in_hand, f.stats) else { continue };
             let s = f.body.symptoms(&self.body);
             let Some(spec) = f.kit.guns.get(i).and_then(|g| self.cat.gun(&g.spec)) else { continue };
@@ -585,8 +595,29 @@ impl Fight {
                 let what = match e {
                     GunEvent::Shot { seed, round: r, kick } => {
                         let (right, up) = f.hold.sway_at(&stats, &holder, tick.0 as f64 * TICK_DT);
-                        let view = f.foot.view_rot() * turned(right, up);
                         let from = f.eye();
+                        let aim = f.foot.view_rot() * turned(right, up) * DVec3::NEG_Z;
+                        // What is judged here is what everyone is told: the same direction, cone and seed.
+                        let new = |tick| (Burst { round: round(r), kick: kick as f32, cone: cone as f32, seed, from, shots: Vec::new() }, tick);
+                        let fits = |b: &Burst| b.round == round(r) && (f64::from(b.cone) - cone).abs() < 0.1 * cone;
+                        if f.burst.as_ref().is_some_and(|(b, _)| !fits(b)) {
+                            self.say.extend(f.tell_burst(*who));
+                        }
+                        let (burst, since) = f.burst.get_or_insert_with(|| new(tick));
+                        let fired = Fired::new((tick.0 - since.0) as u8, aim);
+                        let (seed, cone) = (burst.seed(burst.shots.len()), f64::from(burst.cone));
+                        burst.shots.push(fired);
+                        if f.mind.is_none() {
+                            let one = Burst { seed, from, shots: vec![Fired::new(0, aim)], ..burst.clone() };
+                            self.say.push(Say::Me(*who, GameEvent::Fight(FightEvent::Shots { who: f.id, burst: one })));
+                        }
+                        // The first is told of at once. The rest wait, so that a fast gun does not
+                        // mean a message for every round to everyone about.
+                        if tick >= f.tell_at {
+                            self.say.extend(f.tell_burst(*who));
+                            f.tell_at = Tick(tick.0 + BURST);
+                        }
+                        let view = DQuat::from_rotation_arc(DVec3::NEG_Z, fired.dir());
                         let frame = h.around.open_frame(&f.foot.pose());
                         if let Some(p) = h.around.pose_in(&Pose { frame: f.foot.frame, pos: from, rot: view }, frame) {
                             let late = if f.input.seen.0 == 0 { 0 } else { tick.0.saturating_sub(f.input.seen.0).min(fighter::PAST as u64) };
@@ -612,7 +643,7 @@ impl Fight {
                             }
                             self.noises.push(Noise { by: *who, at: Pose { frame: f.foot.frame, pos: from, rot: DQuat::IDENTITY }, reach: stats.noise_m * self.data.hearing });
                         }
-                        GunMoment::Shot { seed, round: round(r), kick: kick as f32, cone: cone as f32, from, dir: view * DVec3::NEG_Z }
+                        continue;
                     }
                     GunEvent::Empty => GunMoment::Empty,
                     GunEvent::TooHot => GunMoment::TooHot,
@@ -846,7 +877,14 @@ impl Fight {
             f.doing = None;
         }
         f.resting = None;
-        self.say.push(Say::Seen(id, GameEvent::Fight(FightEvent::Struck { who: id, limb, plate })));
+        // Those about need not hear of every round that lands.
+        let event = GameEvent::Fight(FightEvent::Struck { who: id, limb, plate });
+        if tick.0 >= f.struck_at.0 + STRUCK || f.struck_at.0 == 0 {
+            f.struck_at = tick;
+            self.say.push(Say::Seen(id, event));
+        } else if f.mind.is_none() {
+            self.say.push(Say::Me(on, event));
+        }
         if let Some(by) = by {
             self.judge(h, by, on, then == Hurt::Died, lasting);
         }
@@ -981,12 +1019,15 @@ impl Fight {
                 me(FightEvent::Kit(f.kit.card(cat, f.in_hand)));
             }
             let left = if let Life::Down { left } = f.body.life { Some(left as f32) } else { None };
-            let blur = f.body.symptoms(body).blur.max(f64::from(tick < f.blind)) as f32;
+            let s = f.body.symptoms(body);
+            // Someone down is told that by `left`; their legs may be sound.
+            let can_run = s.can_run || !f.body.is_up();
+            let blur = s.blur.max(f64::from(tick < f.blind)) as f32;
             let blood = f.body.blood as f32;
-            let coarse = (f.body.bleeding(), (blood * 50.0) as i32, (blur * 20.0) as i32, left.map_or(-1, |l| l as i32));
+            let coarse = (f.body.bleeding(), (blood * 50.0) as i32, (blur * 20.0) as i32, left.map_or(-1, |l| l as i32), can_run);
             if f.told.hurt != Some(coarse) {
                 f.told.hurt = Some(coarse);
-                me(FightEvent::Hurt { bleeding: coarse.0, blood, blur, left });
+                me(FightEvent::Hurt { bleeding: coarse.0, blood, blur, can_run, left });
             }
             if tick.0.is_multiple_of(3) {
                 let hands = hands(cat, f, body);

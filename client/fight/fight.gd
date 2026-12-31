@@ -16,7 +16,7 @@ const NO_HANDS := {"raised": 0.0, "aimed": 0.0, "sway": 0.0, "cone": 0.0, "heat"
 var on := false
 var kit := {"guns": [], "in_hand": null, "worn": [], "blade": null, "thrown": [], "dressings": 0, "weight_kg": 0.0, "limit_kg": 0.0}
 var hands := NO_HANDS.duplicate()
-var hurt := {"bleeding": [false, false, false, false, false, false], "blood": 1.0, "blur": 0.0, "left": null}
+var hurt := {"bleeding": [false, false, false, false, false, false], "blood": 1.0, "blur": 0.0, "can_run": true, "left": null}
 var record := {}
 var area := {}
 ## {"left": seconds, "block", "dug": []} in the Hale mine.
@@ -76,7 +76,7 @@ func _ready() -> void:
 func _forget() -> void:
 	on = false
 	hands = NO_HANDS.duplicate()
-	hurt = {"bleeding": [false, false, false, false, false, false], "blood": 1.0, "blur": 0.0, "left": null}
+	hurt = {"bleeding": [false, false, false, false, false, false], "blood": 1.0, "blur": 0.0, "can_run": true, "left": null}
 	record = {}
 	area = {}
 	prison = {}
@@ -140,7 +140,8 @@ func foot(input: Dictionary, dt: float) -> Dictionary:
 	input["gun"] = hold
 	input["trigger"] = trigger
 	input["breath"] = hold == "Aiming" and ui.controls.strength("foot_run") > 0.5
-	if hold == "Aiming" or trigger and armed:
+	# The server says no to running too. Asking for it anyway would make the picture jerk back.
+	if hold == "Aiming" or trigger and armed or not hurt["can_run"]:
 		input["run"] = false
 	people.mine(hold, hands, spec())
 	_try_shot(trigger, hold, dt)
@@ -419,6 +420,8 @@ func _on_event(event: Dictionary) -> void:
 			prison = {} if e["left"] == null else {"left": float(e["left"]), "block": e["block"], "dug": e["dug"]}
 		"Gun":
 			_gun_did(e["who"], e["what"], mine)
+		"Shots":
+			_shots(e, mine)
 		"Struck":
 			fx.struck(e["who"], e["limb"], e["plate"])
 			if e["who"] == mine:
@@ -443,20 +446,28 @@ func _on_event(event: Dictionary) -> void:
 	_show()
 
 
-func _gun_did(who: int, what: Variant, mine: int) -> void:
-	var name: String = what if what is String else what["type"]
-	if name == "Shot":
-		var early := who == mine and not _owed.is_empty()
-		if early:
+## Shots told of together are played as far apart as they were fired.
+func _shots(e: Dictionary, mine: int) -> void:
+	var who: int = e["who"]
+	var burst: Dictionary = e["burst"]
+	var gone := 0
+	for s: Dictionary in burst["shots"]:
+		if s["after"] > gone:
+			await get_tree().create_timer((s["after"] - gone) / 30.0).timeout
+			gone = s["after"]
+		if who == mine and not _owed.is_empty():
 			_owed.pop_front()
 		else:
 			fx.fire(who, people.spec_of(who))
 			if who == mine:
-				_kick(what["kick"])
+				_kick(burst["kick"])
 			else:
-				people.jolt(who, what["kick"])
-		fx.paths(who, what.get("paths", []), people.spec_of(who))
-		return
+				people.jolt(who, burst["kick"])
+		fx.paths(who, s.get("paths", []), people.spec_of(who))
+
+
+func _gun_did(who: int, what: Variant, mine: int) -> void:
+	var name: String = what if what is String else what["type"]
 	if who == mine and name == "LeverMoving" and not gun().is_empty():
 		gun()["mode"] = int(what["value"])
 		ui.state.notice.emit(FightWords.MODES.get(spec()["modes"][gun()["mode"]], ""), "")

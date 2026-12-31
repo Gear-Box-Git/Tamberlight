@@ -304,7 +304,8 @@ impl<S: Storage> Game<S> {
         for s in say {
             match s {
                 Say::Me(who, event) => self.send(who, ToClient::Event(event)),
-                Say::Seen(about, event) => self.send_seen(about, event),
+                Say::Seen(about, event) => self.send_seen(about, event, None),
+                Say::Others(told, about, event) => self.send_seen(about, event, Some(told)),
             }
         }
         Some(result)
@@ -538,8 +539,9 @@ impl<S: Storage> Game<S> {
     }
 
     /// To everyone who has been told about `about`.
-    fn send_seen(&mut self, about: EntityId, event: GameEvent) {
-        let to: Vec<_> = self.people.iter().filter(|(_, p)| p.known.binary_search(&about).is_ok()).map(|(a, _)| *a).collect();
+    /// To everyone who can see `about`, but for one who has been told.
+    fn send_seen(&mut self, about: EntityId, event: GameEvent, except: Option<AccountId>) {
+        let to: Vec<_> = self.people.iter().filter(|(a, p)| Some(**a) != except && p.known.binary_search(&about).is_ok()).map(|(a, _)| *a).collect();
         for a in to {
             self.send(a, ToClient::Event(event.clone()));
         }
@@ -632,7 +634,7 @@ impl<S: Storage> Game<S> {
         tl_foot::sit(&mut p.foot, pose);
         p.seat = Some(seat);
         let id = p.id;
-        self.send_seen(id, GameEvent::Seated { who: id, ship, seat: name.into() });
+        self.send_seen(id, GameEvent::Seated { who: id, ship, seat: name.into() }, None);
         if name == PILOT {
             self.report(Fact::Sat { who, ship: item });
         }
@@ -654,7 +656,7 @@ impl<S: Storage> Game<S> {
                 s.levers = coasting(&s.levers);
             }
         }
-        self.send_seen(id, GameEvent::LeftSeat { who: id, ship: seat.ship, seat: seat.name });
+        self.send_seen(id, GameEvent::LeftSeat { who: id, ship: seat.ship, seat: seat.name }, None);
         Ok(())
     }
 
@@ -766,7 +768,7 @@ impl<S: Storage> Game<S> {
     fn tell_ship_doors(&mut self, target: EntityId, names: Vec<String>) {
         for point in names {
             let open = self.ships[&target].doors.heading(&point) as f32;
-            self.send_seen(target, GameEvent::PointChanged { target, point, open });
+            self.send_seen(target, GameEvent::PointChanged { target, point, open }, None);
         }
     }
 
@@ -825,7 +827,7 @@ impl<S: Storage> Game<S> {
         let target = self.buildings[building];
         for point in names {
             let open = self.doors.0[building].heading(&point) as f32;
-            self.send_seen(target, GameEvent::PointChanged { target, point, open });
+            self.send_seen(target, GameEvent::PointChanged { target, point, open }, None);
         }
     }
 
@@ -933,7 +935,7 @@ impl<S: Storage> Game<S> {
         let mut screens = std::collections::BTreeSet::new();
         for n in self.jobs.take_notices() {
             match self.with_crates(|w, jobs, near, next_id| w.notice(&n, jobs, near, next_id)) {
-                Ok(Some((about, event))) => self.send_seen(about, event),
+                Ok(Some((about, event))) => self.send_seen(about, event, None),
                 Ok(None) => {}
                 Err(e) => {
                     log("crates", e);

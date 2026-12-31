@@ -1,11 +1,12 @@
 //! One person as a fighter: their body, what they carry and how they hold it.
 
-use super::npc::Mind;
+use super::{npc::Mind, Say};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use tl_body::{Body, Grade};
 use tl_core::{
-    fight::{Fettle, GunCard, GunHold, Hands, KitCard, PieceCard, RecordCard, Threat, Work},
+    fight::{Burst, Fettle, FightEvent, GunCard, GunHold, Hands, KitCard, PieceCard, RecordCard, Threat, Work},
+    msg::GameEvent,
     person::Outside,
     AccountId, EntityId, Tick,
 };
@@ -276,6 +277,11 @@ pub struct Fighter {
     /// Has changed since it was last saved, and since the player was last told.
     pub unsaved: bool,
     pub untold: bool,
+    /// Shots others have not been told of yet, since when, and when they will be.
+    pub burst: Option<(Burst, Tick)>,
+    pub tell_at: Tick,
+    /// When others were last told that this one was hit.
+    pub struck_at: Tick,
     pub told: Told,
 }
 
@@ -284,7 +290,7 @@ pub struct Fighter {
 pub struct Told {
     pub fettle: Fettle,
     pub holding: (Option<(String, Vec<String>)>, GunHold),
-    pub hurt: Option<([bool; 6], i32, i32, i32)>,
+    pub hurt: Option<([bool; 6], i32, i32, i32, bool)>,
     pub area: Option<(&'static str, Option<Threat>, i64)>,
     pub hands: Hands,
     pub record: RecordCard,
@@ -329,6 +335,9 @@ impl Fighter {
             dead_power: Tick(0),
             unsaved: false,
             untold: true,
+            burst: None,
+            tell_at: Tick(0),
+            struck_at: Tick(0),
             told: Told::default(),
         }
     }
@@ -342,6 +351,12 @@ impl Fighter {
     }
 
     /// On their feet and free to use their hands.
+    /// Whoever sees them hears of the shots that waited. The shooter knows already.
+    pub fn tell_burst(&mut self, who: AccountId) -> Option<Say> {
+        let (burst, _) = self.burst.take()?;
+        Some(Say::Others(who, self.id, GameEvent::Fight(FightEvent::Shots { who: self.id, burst })))
+    }
+
     pub fn able(&self, now: Tick) -> bool {
         self.body.is_up() && self.online && !self.given_up && self.resting.is_none() && now >= self.up_at
     }

@@ -153,8 +153,6 @@ pub struct ShelfRow {
 /// One small thing a gun did, by its name in `tl-gear`'s `GunEvent`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum GunMoment {
-    /// `from` and `dir` are in the shooter's own frame. Pellets and spread follow from `seed`.
-    Shot { seed: u64, round: RoundKind, kick: f32, cone: f32, from: DVec3, dir: DVec3 },
     Empty,
     TooHot,
     LeverMoving(u8),
@@ -169,6 +167,45 @@ pub enum GunMoment {
     Closed,
     ReloadDone,
     NothingToLoad,
+}
+
+/// One shot of a [`Burst`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Fired {
+    /// Ticks since the first shot of its burst.
+    pub after: u8,
+    dir: [i16; 3],
+}
+
+impl Fired {
+    pub fn new(after: u8, dir: DVec3) -> Self {
+        Self { after, dir: (dir.normalize_or(DVec3::NEG_Z) * f64::from(i16::MAX)).round().as_i16vec3().to_array() }
+    }
+    /// Where it went, in the shooter's own frame: within 3 cm at a kilometre of what was asked.
+    /// The server judges hits by this too, so that what is drawn is what hits.
+    pub fn dir(&self) -> DVec3 {
+        DVec3::from(self.dir.map(f64::from)).normalize_or(DVec3::NEG_Z)
+    }
+}
+
+/// Shots told of together, while someone keeps firing.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Burst {
+    pub round: RoundKind,
+    pub kick: f32,
+    /// Degrees by which pellets stray.
+    pub cone: f32,
+    pub seed: u64,
+    /// The shooter's eye at the first of them, in their own frame.
+    pub from: DVec3,
+    pub shots: Vec<Fired>,
+}
+
+impl Burst {
+    /// The pellets and spread of the shot in this place follow from this.
+    pub fn seed(&self, place: usize) -> u64 {
+        self.seed.wrapping_add((place as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -215,7 +252,7 @@ pub enum FightEvent {
     Kit(KitCard),
     Hands(Hands),
     /// Injuries beyond `PersonOwn::limbs`. `left` is how long someone down still has, in seconds.
-    Hurt { bleeding: [bool; 6], blood: f32, blur: f32, left: Option<f32> },
+    Hurt { bleeding: [bool; 6], blood: f32, blur: f32, can_run: bool, left: Option<f32> },
     /// Something that takes time has started, or `None` when it stops or is done.
     Doing { work: Option<Work>, seconds: f32 },
     /// Waking in a bed after this many seconds.
@@ -239,6 +276,8 @@ pub enum FightEvent {
     Wearing { who: EntityId, pieces: Vec<String> },
     Fettle { who: EntityId, how: Fettle },
     Gun { who: EntityId, what: GunMoment },
+    /// The shooter hears of each shot at once, and everyone else of a few at a time.
+    Shots { who: EntityId, burst: Burst },
     /// A shot or blow landed. `plate`: armour took most of it.
     Struck { who: EntityId, limb: Limb, plate: bool },
     Swung { who: EntityId },
@@ -248,4 +287,19 @@ pub enum FightEvent {
     Thrown { id: u64, kind: String, at: Pose, vel: DVec3 },
     /// It went off, or came to rest.
     Went { id: u64, kind: String, at: Pose },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shot_keeps_its_direction_when_sent() {
+        for i in 0..500 {
+            let (a, b) = (f64::from(i) * 0.37, f64::from(i) * 0.11);
+            let dir = DVec3::new(a.sin() * b.cos(), b.sin(), a.cos() * b.cos());
+            let off = Fired::new(0, dir).dir() - dir;
+            assert!(off.length() * 1000.0 < 0.035, "{} m at a kilometre", off.length() * 1000.0);
+        }
+    }
 }

@@ -7,7 +7,7 @@ use glam::{DQuat, DVec3};
 use godot::prelude::*;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use tl_core::fight::{FightEvent, GunMoment};
+use tl_core::fight::FightEvent;
 use tl_core::{EntityId, FrameId, Pose, TICK_DT};
 use tl_gear::catalogue::{Catalogue, FireMode, GunSpec};
 use tl_gear::gun::pellets;
@@ -51,11 +51,13 @@ impl Fight {
                     self.guns.insert(*who, id.clone());
                 }
             }
-            FightEvent::Gun { who, what: GunMoment::Shot { seed, cone, from, dir, .. } } => {
+            FightEvent::Shots { who, burst } => {
                 let Some(spec) = self.guns.get(who).and_then(|g| self.cat.gun(g)) else { return };
                 let Some(frame) = view.latest(*who).map(|s| s.pose.frame) else { return };
-                let aim = Pose { frame, pos: *from, rot: DQuat::from_rotation_arc(DVec3::NEG_Z, dir.normalize_or(DVec3::NEG_Z)) };
-                told["value"]["paths"] = paths(spec, *seed, f64::from(*cone), &aim, around, view);
+                for (i, s) in burst.shots.iter().enumerate() {
+                    let aim = Pose { frame, pos: burst.from, rot: DQuat::from_rotation_arc(DVec3::NEG_Z, s.dir()) };
+                    told["value"]["burst"]["shots"][i]["paths"] = paths(spec, burst.seed(i), f64::from(burst.cone), &aim, around, view);
+                }
             }
             FightEvent::Thrown { id, kind, at, vel } => {
                 let fly = Flying { pos: at.pos, vel: *vel, age: 0.0, fuse: None, stuck: false };
@@ -144,6 +146,7 @@ mod tests {
     use super::*;
     use crate::doors::{Crates, Ships};
     use crate::walker::Nearby;
+    use tl_core::fight::{Burst, Fired};
     use tl_core::msg::EntityState;
     use tl_core::{Tick, Velocity};
     use tl_sim::{scene, AllDoors};
@@ -166,10 +169,10 @@ mod tests {
         let mut none = Value::Null;
         f.hear(&FightEvent::Holding { who, gun: Some(("ostrell_p9".into(), vec![])), hold: Default::default() }, &around, &view, &mut none);
         let down = hangar.pose.rot * DVec3::NEG_Y;
-        let shot = FightEvent::Gun { who, what: GunMoment::Shot { seed: u64::MAX, round: Default::default(), kick: 1.0, cone: 0.1, from: feet.pos, dir: down } };
-        let mut told = json!({ "type": "Fight", "value": {} });
+        let shot = FightEvent::Shots { who, burst: Burst { round: Default::default(), kick: 1.0, cone: 0.1, seed: u64::MAX, from: feet.pos, shots: vec![Fired::new(0, down)] } };
+        let mut told = json!({ "type": "Fight", "value": { "burst": { "shots": [{}] } } });
         f.hear(&shot, &around, &view, &mut told);
-        let path = &told["value"]["paths"][0];
+        let path = &told["value"]["burst"]["shots"][0]["paths"][0];
         let (from, to) = (path["from"]["Vector3"][1].as_f64().unwrap(), path["to"]["Vector3"][1].as_f64().unwrap());
         assert!((0.2..3.0).contains(&(from - to)), "{path}");
         assert!(path["normal"].is_object());

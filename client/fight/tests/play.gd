@@ -100,7 +100,7 @@ func _gun() -> void:
 	click(MOUSE_BUTTON_LEFT, false)
 	await picture("shot", 0.0)
 	await wait(0.6)
-	check(seen.get("Shot", 0) >= 1, "it fires: %s" % seen)
+	check(seen.get("Shots", 0) >= 1, "it fires: %s" % seen)
 	check(fight.call("loaded") < before, "and uses rounds: %d of %d" % [fight.call("loaded"), before])
 	click(MOUSE_BUTTON_RIGHT, true)
 	await wait(0.8)
