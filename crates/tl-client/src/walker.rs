@@ -32,7 +32,7 @@ impl Nearby<'_> {
 
 impl Walker {
     pub fn new(state: FootState) -> Self {
-        Self { world: World::tamber(), predictor: Predictor::new(state), smoother: Smoother::default() }
+        Self { world: World::current(), predictor: Predictor::new(state), smoother: Smoother::default() }
     }
 
     pub fn state(&self) -> &FootState {

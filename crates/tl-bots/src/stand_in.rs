@@ -306,6 +306,7 @@ impl Server {
                         self.jobs.ledger_mut().apply(TxId(derive_id("again", &[self.now.into()])), &again).map_err(crashed)?;
                     }
                 }
+                Notice::JobCount { to, job, stage, done } => self.msg(slot_of(to), ToClient::Event(GameEvent::JobCount { job, stage, done })),
                 Notice::Say { to, line } => self.msg(slot_of(to), ToClient::Event(GameEvent::Guide { line })),
                 Notice::CrateDamaged { item, condition } => {
                     let id = self.crates[&item].0;
@@ -337,7 +338,7 @@ impl Server {
     pub fn join(&mut self, slot: usize) {
         let (you, tick) = (self.people[slot].entity, Tick(self.now));
         self.people[slot].input = InputFrame { tick: Tick(0), control: Control::None };
-        self.msg(slot, ToClient::Welcome { you, tick });
+        self.msg(slot, ToClient::Welcome { you, tick, previews: Vec::new() });
         for i in 0..self.people.len() {
             let (id, pose) = (self.people[i].entity, self.pose(self.people[i].spot));
             self.msg(slot, ToClient::Spawn { id, item: None, kind: EntityKind::Person { name: format!("Bot {i}") }, pose });

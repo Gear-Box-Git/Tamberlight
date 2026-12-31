@@ -5,7 +5,7 @@ use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 8;
+pub const PROTOCOL: u32 = 9;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -77,7 +77,13 @@ pub enum Channel {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ToClient {
     /// Always first. `you` is the body this player controls; its `Spawn` follows.
-    Welcome { you: EntityId, tick: Tick },
+    Welcome {
+        you: EntityId,
+        tick: Tick,
+        /// Unfinished features that are on here, by the names given to `--preview`. Both sides
+        /// must agree on what changes how things move, such as the outposts' walls.
+        previews: Vec<String>,
+    },
     Reply { seq: u32, result: Result<(), Refusal> },
     Spawn { id: EntityId, item: Option<ItemId>, kind: EntityKind, pose: Pose },
     Despawn { id: EntityId },
