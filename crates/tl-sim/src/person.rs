@@ -13,7 +13,7 @@ use glam::{DQuat, DVec3};
 use tl_core::{person::Stance, EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_foot::{
     testworld::{Gravity, Solid, TestWorld},
-    Capsule, Collision, Exit, FootInput, FootState,
+    Capsule, Collision, Exit, FootInput, FootState, Hit,
 };
 use tl_world::{Environment, World};
 
@@ -72,6 +72,17 @@ pub fn leave_seat(s: &mut FootState, around: &Around) -> bool {
         }
     }
     false
+}
+
+/// The first solid thing a ball meets on its way, as people would. A radius of 0 is a line. Only for
+/// short ways: things more than a few metres off are not looked at.
+pub fn first_hit(around: &Around, from: &Pose, delta: DVec3, radius: f64) -> Option<Hit> {
+    let space = around.near(&FootState::new(from.frame, from.pos, from.up(), 0.0))?;
+    if radius > 0.0 {
+        space.sweep(Capsule { radius, height: radius * 2.0 }, from.pos, from.up(), delta)
+    } else {
+        space.ray(from.pos, delta)
+    }
 }
 
 /// Whether someone could walk a metre from here in some direction.
