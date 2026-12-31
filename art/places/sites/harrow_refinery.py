@@ -10,7 +10,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, catenary, rx, ry, smooth_path
 from ..kit.place import Place
-from ..kits.harrow import KIT, OLD, YEL, bake
+from ..kits.harrow import KIT, OLD, YEL, bake, rail, rooms
 from ..kits.station import KIT as STATION
 
 F, G = 1.2, 5.2
@@ -33,51 +33,17 @@ OPEN = {(1, 2, "n"): ("hw_wall_door", "door_bunks"), (3, 2, "n"): "hw_wall_open"
         (5, 3, "s"): ("hw_wall_door", "door_lock_out"), (6, 2, "e"): ("hw_wall_door", "door_furnace"),
         (6, 0, "e"): "hw_wall_window", (6, 1, "e"): "hw_wall_window", (0, 4, "s"): "hw_wall_window", (2, 4, "s"): "hw_wall_window",
         (0, 1, "w"): "hw_wall_window", (0, 3, "w"): "hw_wall_window"}
-SIDES = {"n": (0, -1), "s": (0, 1), "w": (-1, 0), "e": (1, 0)}
-INWARD = {"n": 0, "s": 180, "w": 90, "e": -90}  # yaw that turns a wall's front into the cell
-
 
 def cell(i, j):
     return X0 + 2 + 4 * i, -8.0 + 4 * j
 
 
 def room(i, j):
-    return PLAN[j][i] if 0 <= j < len(PLAN) and 0 <= i < len(PLAN[0]) and PLAN[j][i] != "." else None
+    return PLAN[j][i] if PLAN[j][i] != "." else None
 
 
 def house(p):
-    posts, trim = set(), Mesh()
-    for j in range(len(PLAN)):
-        for i in range(len(PLAN[0])):
-            r = room(i, j)
-            if not r:
-                continue
-            x, z = cell(i, j)
-            p.put(FLOOR.get(r, "hw_floor_grate"), (x, F, z))
-            p.put("hw_ceiling_duct" if r == "C" else "hw_ceiling", (x, G, z))
-            p.put("hw_roof", (x, G + 0.45, z))
-            for s, (di, dj) in SIDES.items():
-                o = room(i + di, j + dj)
-                if o == r or (o and r != "C" and (o == "C" or s in "ne")):
-                    continue  # same room, or the neighbour builds this wall
-                at = (x + 2 * di, F, z + 2 * dj)
-                yaw = INWARD[s]
-                spec = OPEN.get((i, j, s))
-                piece, door = spec if isinstance(spec, tuple) else (spec, None)
-                if not piece:
-                    piece = {"n": "hw_wall_pipes", "s": "hw_wall_gear"}.get(s, "hw_wall") if r == "C" else "hw_wall_grey" if r in "BM" else "hw_wall"
-                p.put(piece, at, yaw)
-                if door:
-                    along = (1.45, 0, 0) if dj else (0, 0, 1.45)
-                    p.moving(door, "door", KIT.pieces["hw_door_leaf"], at, along, 0.9, yaw=yaw, radius=2.2)
-                for q in (-2, 2):
-                    posts.add((x + 2 * di + q * abs(dj), z + 2 * dj + q * abs(di)))
-                if not o:
-                    p.put("hw_skirt", at, yaw + 180)
-                    size = (4.36, 0.62, 0.36) if dj else (0.36, 0.62, 4.36)
-                    trim.box("yellow", size, (at[0], G + 0.25, at[2]), bevel=0.03, color=OLD)
-    for x, z in sorted(posts):
-        p.put("hw_post", (x, F, z))
+    trim = rooms(p, PLAN, X0, -10.0, F, OPEN, FLOOR)
     # things on the roof
     for x, z, s in ((-33, 6, (2.4, 1.3, 1.8)), (-20, -5, (3, 1.6, 2.4)), (-12, -6.5, (1.8, 1.1, 1.8)), (-26, 0.4, (1.4, 0.9, 1.4))):
         trim.box("steel_dark", s, (x, G + 0.45 + s[1] / 2, z), bevel=0.06, solid=True)
@@ -144,22 +110,6 @@ def furnish(p):
     p.put("hp_desk", (-12.4, F, -9.3))
     p.point("term_control", "terminal", (-12.4, F, -8.2), 1.8, label="Furnace control")
     p.put("pr_locker", (-15.4, F, -6.4), 90)
-
-
-def rail(p, x0, x1, z0, z1, y, skip=()):
-    """Rail along a straight edge; `skip` holds (from, to) gaps measured along it."""
-    n = math.hypot(x1 - x0, z1 - z0)
-    d = np.array([(x1 - x0) / n, 0, (z1 - z0) / n])
-    cuts, at = [], 0.0
-    for a, b in sorted(skip):
-        cuts.append((at, a))
-        at = b
-    cuts.append((at, n))
-    for a, b in cuts:
-        k = max(1, round((b - a) / 4))
-        for i in range(k if b - a > 0.05 else 0):
-            c = a + (b - a) * (i + 0.5) / k
-            p.put("hx_rail_4", np.array([x0, y, z0]) + d * c, yaw=math.degrees(math.atan2(-d[2], d[0])), scale=((b - a) / k / 4, 1, 1))
 
 
 def furnace_floor(p):
