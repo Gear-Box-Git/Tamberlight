@@ -25,8 +25,8 @@
   {"name": "engine_lift_2", "pos": [-1.656, -1.2, -1.8], "fires": [0.0, -1.0, 0.0], "radius": 0.29, "kind": "lift", "thrust": 1.0, "bay": null},
   {"name": "engine_lift_3", "pos": [1.656, -1.2, 1.8], "fires": [0.0, -1.0, 0.0], "radius": 0.29, "kind": "lift", "thrust": 1.0, "bay": null},
   {"name": "engine_lift_4", "pos": [-1.656, -1.2, 1.8], "fires": [0.0, -1.0, 0.0], "radius": 0.29, "kind": "lift", "thrust": 1.0, "bay": null},
-  {"name": "engine_small_left", "pos": [-1.52, 0.92, -1.0], "fires": [-1.0, 0.0, 0.0], "radius": 0.05, "kind": "small", "thrust": 1.0, "bay": null},
-  {"name": "engine_small_right", "pos": [1.52, 0.92, -1.0], "fires": [1.0, 0.0, 0.0], "radius": 0.05, "kind": "small", "thrust": 1.0, "bay": null}
+  {"name": "engine_small_left", "pos": [-1.52, 0.92, -2.78], "fires": [-1.0, 0.0, 0.0], "radius": 0.05, "kind": "small", "thrust": 1.0, "bay": null},
+  {"name": "engine_small_right", "pos": [1.52, 0.92, -2.78], "fires": [1.0, 0.0, 0.0], "radius": 0.05, "kind": "small", "thrust": 1.0, "bay": null}
  ],
  "gear": [
   {"name": "gear_front_right", "pos": [1.932, -2.7, -3.0], "group": "gear"},
@@ -39,7 +39,7 @@
   {"name": "bunk", "label": "Engine room and bunk", "min": [-1.2666, -1.0, 0.7], "max": [1.2666, 1.18, 3.55], "deck": 0}
  ],
  "doors": [
-  {"name": "door_entry", "pos": [1.4376, -1.0, -0.2], "size": [0.88, 2.02], "joins": ["cabin", "outside"], "airtight": true, "group": "door_entry", "seconds": 3},
+  {"name": "door_entry", "pos": [1.4376, -1.0, -0.2], "size": [0.88, 2.02], "joins": ["cabin", "outside"], "airtight": true, "group": "door_entry", "seconds": 3, "buttons": [[1.73, -1.22, -1.0]]},
   {"name": "door_bunk", "pos": [0.35, -1.0, 0.7], "size": [0.86, 1.98], "joins": ["bunk", "cabin"], "airtight": false, "group": "door_bunk", "seconds": 0.8}
  ],
  "seats": [
@@ -48,19 +48,19 @@
  ],
  "ladders": [],
  "terms": [
+  {"name": "term_power", "pos": [1.2, 0.1, -1.05], "use": "power", "faces": [-1.0, 0.0, 0.0], "reach": 1.2},
+  {"name": "term_door", "pos": [1.2, 0.1, 0.48], "use": "door_entry", "faces": [-1.0, 0.0, 0.0], "reach": 1.2},
+  {"name": "term_air", "pos": [-1.0, 0.5, -0.6], "use": "air_plant", "faces": [1.0, 0.0, 0.0], "reach": 1.2},
   {"name": "term_crane", "pos": [0.72, -0.2, -3.0], "use": "crane", "faces": [0.0, 0.0, 1.0], "reach": 1.2},
   {"name": "term_locker", "pos": [-1.0, 0.0, 0.28], "use": "locker", "faces": [1.0, 0.0, 0.0], "reach": 1.2},
-  {"name": "term_bunk", "pos": [-0.6, -0.3, 2.0], "use": "bunk", "faces": [1.0, 0.0, 0.0], "reach": 1.2},
-  {"name": "term_reactor", "pos": [-0.1, 0.0, 2.8], "use": "reactor", "faces": [0.0, 0.0, -1.0], "reach": 1.2},
-  {"name": "term_engines", "pos": [0.95, -0.3, 1.38], "use": "engines", "faces": [-1.0, 0.0, 0.0], "reach": 1.2},
-  {"name": "term_cooler", "pos": [0.95, -0.3, 2.1], "use": "cooler", "faces": [-1.0, 0.0, 0.0], "reach": 1.2},
-  {"name": "term_tanks", "pos": [0.95, -0.3, 2.5], "use": "tanks", "faces": [-1.0, 0.0, 0.0], "reach": 1.2},
-  {"name": "term_shield", "pos": [0.85, -0.3, 3.05], "use": "shield", "faces": [0.0, 0.0, -1.0], "reach": 1.2},
-  {"name": "term_drive", "pos": [0.6, 0.3, 3.05], "use": "long_drive", "faces": [0.0, 0.0, -1.0], "reach": 1.2},
-  {"name": "term_air", "pos": [-1.0, 0.5, -0.6], "use": "air_plant", "faces": [1.0, 0.0, 0.0], "reach": 1.2},
   {"name": "term_scanner", "pos": [0.2, -0.2, -3.0], "use": "scanner", "faces": [0.0, 0.0, 1.0], "reach": 1.2},
-  {"name": "term_power", "pos": [1.2, 0.1, -0.95], "use": "power", "faces": [-1.0, 0.0, 0.0], "reach": 1.2},
-  {"name": "term_door", "pos": [1.2, 0.1, 0.4], "use": "door_entry", "faces": [-1.0, 0.0, 0.0], "reach": 1.2}
+  {"name": "term_bunk", "pos": [-0.6, -0.3, 2.0], "use": "bunk", "faces": [1.0, 0.0, 0.0], "reach": 1.2},
+  {"name": "term_reactor", "pos": [-0.1, 0.0, 2.65], "use": "reactor", "faces": [0.0, 0.0, -1.0], "reach": 1.2},
+  {"name": "term_engines", "pos": [0.93, -0.3, 1.3], "use": "engines", "faces": [-1.0, 0.0, 0.0], "reach": 1.2},
+  {"name": "term_cooler", "pos": [0.93, -0.3, 1.97], "use": "cooler", "faces": [-1.0, 0.0, 0.0], "reach": 1.2},
+  {"name": "term_tanks", "pos": [0.93, -0.3, 2.55], "use": "tanks", "faces": [-1.0, 0.0, 0.0], "reach": 1.2},
+  {"name": "term_shield", "pos": [0.85, -0.5, 3.05], "use": "shield", "faces": [0.0, 0.0, -1.0], "reach": 1.2},
+  {"name": "term_drive", "pos": [0.75, 0.4, 3.05], "use": "long_drive", "faces": [0.0, 0.0, -1.0], "reach": 1.2}
  ],
  "lifts": [],
  "bays": [],
@@ -68,10 +68,11 @@
   {"pos": [0.55, -1.0, -0.85], "size": 0.8}
  ],
  "lamps": [
-  {"name": "light_work_1", "pos": [-0.6, 1.74, -2.5], "color": "#FFF4E0", "energy": 3, "range": 60, "group": "landing", "fires": [0.0, -0.45, -1.0]},
-  {"name": "light_work_2", "pos": [0.6, 1.74, -2.5], "color": "#FFF4E0", "energy": 3, "range": 60, "group": "landing", "fires": [0.0, -0.45, -1.0]},
+  {"name": "light_work_1", "pos": [-0.6, 1.8, -2.5], "color": "#FFF4E0", "energy": 3, "range": 60, "group": "landing", "fires": [0.0, -0.45, -1.0]},
+  {"name": "light_work_2", "pos": [0.6, 1.8, -2.5], "color": "#FFF4E0", "energy": 3, "range": 60, "group": "landing", "fires": [0.0, -0.45, -1.0]},
   {"name": "light_nav_left", "pos": [-1.05, 1.5, 0.8], "color": "#FF3A26", "energy": 0.4, "range": 5, "group": "nav", "fires": null},
   {"name": "light_nav_right", "pos": [1.05, 1.5, 0.8], "color": "#54F08A", "energy": 0.4, "range": 5, "group": "nav", "fires": null},
+  {"name": "light_door_entry_button", "pos": [1.82, -1.04, -1.0], "color": "#FFE9C4", "energy": 0.5, "range": 2.2, "group": "cabin", "fires": null},
   {"name": "light_cabin", "pos": [0.1, 0.93, -0.3], "color": "#FFC98A", "energy": 0.7, "range": 4, "group": "cabin", "fires": null},
   {"name": "light_helm", "pos": [0.0, 0.93, -1.7], "color": "#FFF4E0", "energy": 0.45, "range": 4, "group": "cabin", "fires": null},
   {"name": "light_bunk", "pos": [0.0, 0.93, 2.1], "color": "#FFC98A", "energy": 0.7, "range": 4, "group": "cabin", "fires": null}
@@ -120,14 +121,15 @@
   {"pos": [-0.5, -0.5, -2.3], "half": [0.28, 0.3, 0.28], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
   {"pos": [-0.5, -0.45, -3.13], "half": [0.75, 0.35, 0.25], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
   {"pos": [0.68, -0.7, -2.1], "half": [0.28, 0.3, 0.28], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
-  {"pos": [0.72, -0.6, -3.13], "half": [0.45, 0.4, 0.25], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
-  {"pos": [-1.12, -0.55, -0.55], "half": [0.21, 0.45, 0.4], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
-  {"pos": [-1.31, -0.1, 0.28], "half": [0.3, 0.9, 0.2], "quat": [0.0, 0.707107, 0.0, 0.707107], "kind": "furniture", "door": null, "when": null},
-  {"pos": [-0.92, -0.65, 2.05], "half": [0.41, 0.35, 0.9], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
-  {"pos": [-0.15, -0.25, 3.12], "half": [0.4, 0.75, 0.35], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
-  {"pos": [1.3, -0.2, 1.38], "half": [0.36, 0.8, 0.18], "quat": [0.0, -0.707107, 0.0, 0.707107], "kind": "furniture", "door": null, "when": null},
-  {"pos": [1.3, -0.35, 2.25], "half": [0.4, 0.65, 0.18], "quat": [0.0, -0.707107, 0.0, 0.707107], "kind": "furniture", "door": null, "when": null},
-  {"pos": [0.85, -0.15, 3.4], "half": [0.3, 0.85, 0.17], "quat": [0.0, 1.0, 0.0, 0.0], "kind": "furniture", "door": null, "when": null}
+  {"pos": [0.74, -0.6, -3.13], "half": [0.45, 0.4, 0.25], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
+  {"pos": [-1.04, -0.55, -0.56], "half": [0.5, 0.45, 0.3], "quat": [0.0, 0.707107, 0.0, 0.707107], "kind": "furniture", "door": null, "when": null},
+  {"pos": [-1.14, -0.1, 0.3], "half": [0.3, 0.9, 0.19], "quat": [0.0, 0.707107, 0.0, 0.707107], "kind": "furniture", "door": null, "when": null},
+  {"pos": [-0.9, -0.65, 2.03], "half": [0.43, 0.35, 0.91], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
+  {"pos": [-0.15, -0.2, 3.12], "half": [0.4, 0.8, 0.37], "quat": [0.0, 1.0, 0.0, 0.0], "kind": "furniture", "door": null, "when": null},
+  {"pos": [1.13, -0.225, 1.3], "half": [0.36, 0.775, 0.19], "quat": [0.0, -0.707107, 0.0, 0.707107], "kind": "furniture", "door": null, "when": null},
+  {"pos": [1.13, -0.325, 1.97], "half": [0.27, 0.675, 0.19], "quat": [0.0, -0.707107, 0.0, 0.707107], "kind": "furniture", "door": null, "when": null},
+  {"pos": [1.13, -0.325, 2.55], "half": [0.27, 0.675, 0.19], "quat": [0.0, -0.707107, 0.0, 0.707107], "kind": "furniture", "door": null, "when": null},
+  {"pos": [0.85, -0.12, 3.3], "half": [0.3, 0.88, 0.18], "quat": [0.0, 1.0, 0.0, 0.0], "kind": "furniture", "door": null, "when": null}
  ],
  "shape": [
   {"name": "hull", "points": [[0.0, -1.22, 3.8], [1.1182, -1.1471, 3.8], [1.36, -0.0135, 3.8], [1.096, 1.1336, 3.8], [0.0, 1.3, 3.8], [-1.096, 1.1336, 3.8], [-1.36, -0.0135, 3.8], [-1.1182, -1.1471, 3.8], [0.0, -1.36, 3.0], [1.2485, -1.2714, 3.0], [1.5, 0.0076, 3.0], [1.2197, 1.2992, 3.0], [0.0, 1.5, 3.0], [-1.2197, 1.2992, 3.0], [-1.5, 0.0076, 3.0], [-1.2485, -1.2714, 3.0], [0.0, -1.36, -2.5], [1.2597, -1.2655, -2.5], [1.5, 0.0339, -2.5], [1.227, 1.3448, -2.5], [0.0, 1.56, -2.5], [-1.227, 1.3448, -2.5], [-1.5, 0.0339, -2.5], [-1.2597, -1.2655, -2.5], [0.0, -1.32, -3.6], [1.0827, -1.2212, -3.6], [1.34, -0.1191, -3.6], [1.0475, 0.9921, -3.6], [0.0, 1.22, -3.6], [-1.0475, 0.9921, -3.6], [-1.34, -0.1191, -3.6], [-1.0827, -1.2212, -3.6], [0.0, -0.9141, -4.3], [0.5567, -0.8647, -4.3], [0.7215, -0.3208, -4.3], [0.5367, 0.2382, -4.3], [0.0, 0.3598, -4.3], [-0.5367, 0.2382, -4.3], [-0.7215, -0.3208, -4.3], [-0.5567, -0.8647, -4.3]]},
@@ -144,5 +146,6 @@
  "entries": [
   {"name": "entry", "pos": [4.0376, -2.7, -0.2], "group": "door_entry"}
  ],
+ "turrets": [],
  "marks": {"tow_hook": [0.0, 4.6, 5.45], "push_plate": [0.0, -0.78, -5.0]}
 }

@@ -4,15 +4,18 @@ A riveted drum with a tug's wheelhouse on top, a site crane folded along its bac
 on one side and one from an Ostrell on the other, a green tail and a single blue winglet.
 Sizes, feet, lift engines and wing area follow data/ships/magpie.ron.
 """
-from shipkit import Ship
+from shipkit import Ship, set_round
+from stray.patchwork import lean
 from .hull import GROUND, LENGTH, paint
 from .inside import inside
 from .outside import outside
 
 
 def build():
+    set_round(.6)
     ship = Ship("magpie", "Patchwork Union", LENGTH, GROUND, flies=("wings", "vtol"))
-    ship.atlas, reg, sh = paint()
-    outside(ship, reg, sh)
-    inside(ship, reg, sh)
+    ship.atlas, hull, sh, skin = paint()
+    lean(True)
+    outside(ship, hull, sh, skin)
+    inside(ship, sh)
     return ship
