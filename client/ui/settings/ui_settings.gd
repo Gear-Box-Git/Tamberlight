@@ -7,6 +7,8 @@ signal changed(key: String)
 
 const PATH := "user://settings.cfg"
 
+const LEVEL_WORDS := {"low": "Low", "medium": "Medium", "high": "High", "ultra": "Ultra"}
+
 ## key: [page, label, default, kind, extra, plain explanation]
 ## kind "switch"; "range" with [min, max, step, unit]; "choice" with {value: words}.
 const SPEC := {
@@ -49,13 +51,25 @@ const SPEC := {
 	"window": ["Picture", "Window", "borderless", "choice", {"window": "Window", "borderless": "Borderless", "full": "Full screen"}, ""],
 	"vsync": ["Picture", "Match screen refresh", true, "switch", null, ""],
 	"fps_cap": ["Picture", "Frame limit", 0.0, "range", [0.0, 240.0, 10.0, "fps"], "Zero means no limit."],
-	"render_scale": ["Picture", "Render size", 1.0, "range", [0.5, 1.0, 0.05, "%"], "Lower is faster. Text stays sharp."],
 	"show_fps": ["Picture", "Show frame rate", false, "switch", null, ""],
+
+	"graphics": ["Graphics", "Overall quality", "auto", "choice", {"auto": "Choose for me", "low": "Low", "medium": "Medium", "high": "High", "ultra": "Ultra", "custom": "My own"}, "Sets everything below. Changing one of them makes this your own mix. No choice here lets anyone see more of other players."],
+	"render_scale": ["Graphics", "Render size", 1.0, "range", [0.5, 1.5, 0.05, "%"], "The biggest single cost. Lower is faster. Above 100% is sharper still, for powerful cards. Text stays sharp either way."],
+	"smoothing": ["Graphics", "Smooth edges", "smooth", "choice", {"off": "Off", "fast": "Fast", "smooth": "Smooth", "best": "Best"}, "Best looks sharpest when moving and costs the most."],
+	"q_shadows": ["Graphics", "Shadows", "high", "choice", LEVEL_WORDS, "How sharp shadows are and how far away they are drawn."],
+	"q_lighting": ["Graphics", "Light and reflections", "high", "choice", LEVEL_WORDS, "Light bouncing off surfaces, soft shade in corners, and reflections."],
+	"q_sky": ["Graphics", "Sky and air", "high", "choice", LEVEL_WORDS, "How finely clouds, haze and stars are worked out. Cloud is equally thick at every level."],
+	"q_effects": ["Graphics", "Effects", "high", "choice", LEVEL_WORDS, "Engine flames, dust, sparks and smoke. Dust hides the same amount at every level."],
+	"q_detail": ["Graphics", "Detail", "high", "choice", LEVEL_WORDS, "Ground, rocks and small objects. Ships and people are always drawn from the same distance."],
+	"q_textures": ["Graphics", "Surface sharpness", "high", "choice", LEVEL_WORDS, "How crisp surfaces look when seen at a slant."],
 }
 
 static var _shared: UiSettings
 
 var path := PATH
+## What Quality learned about this computer: the best level that ran well, and on which card.
+var auto_level := -1
+var auto_card := ""
 var _values := {}
 
 
@@ -96,6 +110,9 @@ func reset(page := "") -> void:
 	for k in SPEC:
 		if page == "" or SPEC[k][0] == page:
 			set_value(k, SPEC[k][2])
+	if page in ["", SPEC["graphics"][0]]:
+		auto_level = -1
+		set_value("graphics", SPEC["graphics"][2]) # last, because each part above makes it "custom"
 
 
 func load_file() -> void:
@@ -106,6 +123,9 @@ func load_file() -> void:
 		var v: Variant = _clean(k, f.get_value("settings", k))
 		if v != null:
 			_values[k] = v
+	var level: Variant = f.get_value("computer", "graphics_level", -1)
+	auto_level = level if level is int and level < 4 else -1
+	auto_card = str(f.get_value("computer", "graphics_card", ""))
 
 
 func save_file() -> Error:
@@ -113,6 +133,8 @@ func save_file() -> Error:
 	f.load(path) # keep the bindings section
 	for k in SPEC:
 		f.set_value("settings", k, get_value(k))
+	f.set_value("computer", "graphics_level", auto_level)
+	f.set_value("computer", "graphics_card", auto_card)
 	return f.save(path)
 
 

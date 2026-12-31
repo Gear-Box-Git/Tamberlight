@@ -48,6 +48,12 @@ static func settings_reading(root: Node) -> void:
 	s.rows["text_scale"].grab_focus.call_deferred()
 
 
+static func settings_graphics(root: Node) -> void:
+	var s: UiSettingsScreen = _put(root, UiSettingsScreen.new())
+	s.open_page("Graphics")
+	s.rows["graphics"].grab_focus.call_deferred()
+
+
 static func settings_controls(root: Node) -> void:
 	var s: UiSettingsScreen = _put(root, UiSettingsScreen.new())
 	s.open_page(UiSettingsScreen.KEYS_PAGE)

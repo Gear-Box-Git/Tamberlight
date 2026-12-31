@@ -76,6 +76,8 @@ func _ready() -> void:
 	for k in UiSettings.SPEC:
 		if UiSettings.shared().get_value(k) != UiSettings.SPEC[k][2] or k in ["window", "vsync"]:
 			_apply(k)
+	Quality.follow(self, func() -> void: Quality.shared().apply_to(get_viewport()))
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	var game := get_node_or_null("/root/Game")
 	if game != null:
 		link.attach(game)
@@ -86,8 +88,11 @@ func _ready() -> void:
 		open("title")
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
 	sound.look()
+	if state.connected and get_window().has_focus() \
+			and Quality.shared().watch(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), dt):
+		state.notice.emit("Graphics lowered to %s to keep the game smooth" % UiSettings.LEVEL_WORDS[Quality.shared().preset()], "")
 	controls.context = state.context if state.context in ["foot", "pilot"] else "none"
 	if screen is UiSettingsScreen and (screen as UiSettingsScreen).is_listening():
 		return
@@ -261,6 +266,9 @@ func _on_state(part: String) -> void:
 				_show("title", "")
 				if lost:
 					screen.show_status(link.last_reason if link.last_reason != "" else "The connection was lost.", "attention")
+		"retrying":
+			if not state.retrying and state.connected and screen_name == "jobs":
+				link.request({"type": "ListJobs"}) # the board was emptied by the drop
 		"context":
 			_settle()
 		"terminal":
@@ -316,7 +324,9 @@ func _leave() -> void:
 
 
 func _set_course(place: String) -> void:
-	if link.game != null and link.game.has_method("set_course"):
+	if state.retrying:
+		state.notice.emit("Wait until the connection is back.", "attention")
+	elif link.game != null and link.game.has_method("set_course"):
 		link.game.call("set_course", place)
 	else:
 		state.notice.emit("The course computer is not ready.", "attention")
@@ -338,4 +348,3 @@ func _apply(key: String) -> void:
 			if DisplayServer.get_name() != "headless":
 				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if v else DisplayServer.VSYNC_DISABLED)
 		"fps_cap": Engine.max_fps = int(v)
-		"render_scale": get_viewport().scaling_3d_scale = v

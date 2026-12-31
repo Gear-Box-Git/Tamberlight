@@ -7,7 +7,6 @@ const NOTICE_TIME := 5.0
 var _now: Array = []
 var _warn: VBoxContainer
 var _notes: VBoxContainer
-var _was_connected := false
 
 
 static func make(s: UiState) -> UiWarnings:
@@ -72,9 +71,7 @@ static func of(s: UiState) -> Array:
 
 func show_state(s: UiState, quiet := false) -> void:
 	var next := of(s)
-	if s.connected:
-		_was_connected = true
-	elif _was_connected:
+	if s.retrying:
 		next.push_front({"text": "Connection lost. Trying again", "tone": "danger"})
 	if quiet:
 		next = next.filter(func(w: Dictionary) -> bool: return w["tone"] == "danger")
