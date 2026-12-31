@@ -1288,22 +1288,31 @@ impl<S: Storage> Game<S> {
 
     fn leave_seat(&mut self, who: AccountId) -> Result<(), Refusal> {
         let p = self.people.get(&who).ok_or(Refusal::Gone)?;
-        let id = p.id;
         let seat = p.seat.clone().ok_or(Refusal::Invalid)?;
         let mut foot = p.foot;
         // Shut in, by a crate say: out by another seat.
         if !tl_sim::leave_seat(&mut foot, &self.around(), p.back) && !bring_in(&mut foot, seat.ship, &self.around()) {
             return Err(Refusal::NoSpace);
         }
-        let p = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
-        (p.foot, p.seat, p.back) = (foot, None, None);
+        if let Some(p) = self.people.get_mut(&who) {
+            p.foot = foot;
+        }
+        self.empty_seat(who);
+        Ok(())
+    }
+
+    /// Someone is no longer in their seat, wherever they are now.
+    fn empty_seat(&mut self, who: AccountId) {
+        let Some(p) = self.people.get_mut(&who) else { return };
+        let Some(seat) = p.seat.take() else { return };
+        (p.back, p.foot.stance) = (None, if p.foot.stance == Stance::Seated { Stance::Stand } else { p.foot.stance });
+        let id = p.id;
         if seat.name == PILOT {
             if let Some(s) = self.ships.get_mut(&seat.ship) {
                 s.levers = coasting(&s.levers);
             }
         }
         self.send_seen(id, GameEvent::LeftSeat { who: id, ship: seat.ship, seat: seat.name });
-        Ok(())
     }
 
     /// The ship this player is flying.
@@ -2029,7 +2038,8 @@ impl<S: Storage> Game<S> {
             if let Err(e) = self.jobs.ledger_mut().commit(Batch { tx: TxId(rand::random()), entries: Vec::new(), records }) {
                 log("saving where someone was", e);
             }
-            let _ = self.leave_seat(who);
+            // Without a search for somewhere to stand, since they are off.
+            self.empty_seat(who);
             let ctx = Ctx::new(TxId(rand::random()), self.now);
             // Their body waits if the crate they hold cannot be saved yet.
             match self.with_crates(|w, jobs, near, _| w.let_go(jobs, near, ctx, who)) {

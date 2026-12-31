@@ -229,6 +229,8 @@ pub fn first_hit(around: &Around, from: &Pose, delta: DVec3, radius: f64) -> Opt
 /// Whether someone could walk a metre from here in some direction. Tried by walking, as a low
 /// cushion or the side of a seat may stop feet where there is room above.
 fn open(space: &Space, s: &FootState) -> bool {
+    // It is about the spot. Someone hurt, or not at the controls, may be too slow to try it.
+    let s = &FootState { speed_scale: 1.0, ..*s };
     let centre = s.centre() + s.up() * (STEP * 0.5); // so the head stays where it is
     let floating = space.surroundings(s.centre()).gravity.length() < 0.1;
     (0..8).any(|i| {
@@ -803,7 +805,11 @@ mod tests {
             s.wait(10);
             let ship = Aboard { id: EntityId(1), model: "tern", pose: s.ship, vel: Velocity::default(), doors: &s.cabin, air: None };
             let around = Around { world: &s.world, doors: &s.doors, ships: vec![ship], crates: vec![], tick: s.tick };
+            // Who cannot walk gets up in the same place.
+            let mut hurt = FootState { speed_scale: 0.0, ..s.who };
+            assert!(leave_seat(&mut hurt, &around, None));
             assert!(leave_seat(&mut s.who, &around, None), "no way out of {}", seat.name);
+            assert_eq!(hurt.pos, s.who.pos);
             let room = |at: DVec3| tern.room(at + DVec3::Y * 0.3).map(|r| &r.name);
             assert_eq!(room(s.who.pos), room(seat.pos), "through a wall from {}", seat.name);
             s.wait(30);

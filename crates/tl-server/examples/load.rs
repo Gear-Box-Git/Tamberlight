@@ -126,6 +126,10 @@ fn arm(i: usize, tick: u64) -> Option<Action> {
 /// A new world with everybody in place and in view of each other.
 fn begin_scene(scene: &str, who: &[AccountId]) -> Game<MemoryStorage> {
     let mut game = open(MemoryStorage::new());
+    if scene == "gunfight" {
+        // Whoever joins gets their first gun.
+        game.turn_on(Preview::Fight).unwrap();
+    }
     for a in who {
         game.join(*a, "Someone").unwrap();
     }
@@ -138,7 +142,6 @@ fn begin_scene(scene: &str, who: &[AccountId]) -> Game<MemoryStorage> {
         }
     }
     if scene == "gunfight" {
-        game.turn_on(Preview::Fight).unwrap();
         game.step(|_, _| Control::None);
         for (i, a) in who.iter().enumerate() {
             game.request(*a, TxId(i as u128), arm(0, 75).unwrap()).unwrap();
