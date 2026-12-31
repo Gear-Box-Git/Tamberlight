@@ -325,6 +325,11 @@ impl crate::work::Around for Near<'_> {
         let (_, doors) = self.doors.buildings().find(|(b, _)| b.name == place && b.pose == *origin)?;
         Some(doors.open(point))
     }
+    fn over_ground(&self, pose: &Pose) -> f64 {
+        let FrameId::Body(id) = pose.frame else { return f64::INFINITY };
+        let ground = self.world.body(id).filter(|b| b.ground.is_some()).map(|b| b.radius + self.world.height(id, pose.pos.normalize()));
+        ground.map_or(f64::INFINITY, |g| pose.pos.length() - g)
+    }
     fn apart(&self, a: &Pose, b: &Pose) -> f64 {
         if a.frame == b.frame {
             return a.pos.distance(b.pos);
