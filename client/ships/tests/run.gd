@@ -12,6 +12,7 @@ var _told := {}
 
 
 func _initialize() -> void:
+	await process_frame                            # nodes are in the tree only from here on
 	seed(7)
 	var ships := DirAccess.get_directories_at("res://assets/ships")
 	_ship = "all"
@@ -32,7 +33,7 @@ func _all() -> void:
 		return
 	m.free()
 	for t: Callable in [_parts_exist, _no_scale, _poses, _sweeps, _open_and_back, _nose_forward, _gear, _doors,
-			_visible_glides, _covers, _engines, _lamps, _screens, _draw_ranges, _heat, _rooms, _no_leaks]:
+			_visible_glides, _covers, _engines, _lamps, _screens, _draw_ranges, _quality, _heat, _rooms, _no_leaks]:
 		m = ShipModel.create(_ship)
 		t.call(m)
 		m.free()
@@ -464,13 +465,60 @@ func _draw_ranges(m: ShipModel) -> void:
 			_ok(drawn >= 1 and drawn <= 2 and (not aboard or drawn == 1), "%d levels drawn at %d m" % [drawn, metres])
 
 
+func _quality(m: ShipModel) -> void:
+	root.add_child(m)
+	var camera := Camera3D.new()
+	m.add_child(camera)
+	camera.make_current()
+	var last_small := -1.0
+	var far: Array[Array] = []
+	for q in 4:
+		m.set_quality(q, q, q)
+		for aboard: bool in [false, true]:
+			_draw_ranges(m)
+			m.set_aboard(aboard)
+			var cabin := 0
+			for l: Dictionary in _json.lamps:
+				var n := m.find_child(l.name, false, false) as Light3D
+				if n.light_cull_mask == ShipModel.INSIDE_LAYER and n.shadow_enabled:
+					cabin += 1
+					_ok(n.visible, "a dark lamp casts shadows")
+			_ok(cabin == 0 or (aboard and q == 3), "%d cabin lamps cast shadows at level %d" % [cabin, q])
+			if q == 3 and aboard and not _json.rooms.is_empty():
+				_ok(cabin > 0, "no cabin shadows at the top level")
+			var probes := 0
+			for n in m.get_children():
+				probes += int(n is ReflectionProbe and not n.is_queued_for_deletion())
+			_ok(probes == (_json.rooms.size() if q == 3 and aboard else 0), "%d reflection probes at level %d" % [probes, q])
+		# small fittings reach further at each level, 0 meaning any distance
+		for n: GeometryInstance3D in m.find_children("small_*", "GeometryInstance3D", true, false):
+			var reach := INF if n.visibility_range_end == 0.0 else n.visibility_range_end
+			_ok(reach > n.get_aabb().size.length() * 0.5, "%s vanishes while you are in the room" % n.name)
+			if n.name == m.find_children("small_*", "GeometryInstance3D", true, false)[0].name:
+				_ok(reach >= last_small, "%s shows from less far at level %d" % [n.name, q])
+				last_small = reach
+		# seeing a ship first is an advantage, so nothing about the far models or outside lamps may change
+		m.set_aboard(false)
+		var now: Array = []
+		for i in range(1, ShipFiles.load_ship(_ship).outside.size()):
+			var g: GeometryInstance3D = m.find_child("Outside%d" % i, false, false).find_children("*", "GeometryInstance3D", true, false)[0]
+			now.append(g.visibility_range_end)
+		for l: Dictionary in _json.lamps:
+			now.append((m.find_child(l.name, false, false) as Light3D).distance_fade_begin)
+		far.append(now)
+		_ok(far[0] == now, "the ship is seen from another distance at level %d" % q)
+
+
 func _heat(m: ShipModel) -> void:
 	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
 		for i in mi.mesh.get_surface_count():
-			if mi.mesh.surface_get_material(i).resource_name.begins_with("tile"):
+			var raw := mi.mesh.surface_get_material(i) as BaseMaterial3D
+			if raw and (raw.resource_name.begins_with("tile") or (raw.resource_name == "paint" and raw.emission_texture)):
 				var mat := mi.get_surface_override_material(i) as BaseMaterial3D
 				if not _ok(mat != null, "tiles on %s cannot glow" % mi.name):
 					continue
+				# multiplying by a map that is not there gives black
+				_ok((mat.emission_texture != null) == (mat.emission_operator == BaseMaterial3D.EMISSION_OP_MULTIPLY), "tiles on %s mix their glow wrongly" % mi.name)
 				m.apply_visible({skin_temp = 650.0}, 0.0)
 				_ok(mat.emission_energy_multiplier == 0.0, "tiles glow when cool")
 				m.apply_visible({skin_temp = 1100.0}, 0.0)
