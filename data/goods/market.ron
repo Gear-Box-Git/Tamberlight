@@ -81,4 +81,20 @@
         safe_knock: 2.5,
         ruin_knock: 9.0,
     ),
+    "lampstone": (
+        name: "Lampstone",
+        crate_mass_kg: 150.0,
+        crate_edge_m: 0.6,
+        value: 51,
+        safe_knock: 6.0,
+        ruin_knock: 20.0,
+    ),
+    "lampglass": (
+        name: "Lampglass rods",
+        crate_mass_kg: 40.0,
+        crate_edge_m: 0.6,
+        value: 1760,
+        safe_knock: 2.0,
+        ruin_knock: 7.0,
+    ),
 }

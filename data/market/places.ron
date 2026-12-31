@@ -3,8 +3,11 @@
 // trade screen. The rest are first guesses, tuned with crates/tl-market/tests/long_run.rs.
 //
 // Shelf: price falls in a straight line from empty_price (no stock) through price (at stock), up to room.
+//
+// Lampstone and lampglass feed the Wick (docs/WICK_DRIVE.md). A tonne of stone makes one 10 kg rod.
+// Raw stone is banned on Corrin Ring, where its dust would get into everybody's air.
 (
-    freight: (ships: 160, load_kg: 60000, trip_minutes: 240, cost_per_tonne: 50),
+    freight: (ships: 160, load_kg: 60000, trip_minutes: 240, cost_per_tonne: 50, cover_percent: 8),
     places: [
         (
             key: "vantry", name: "Vantry", till: 400000, till_max: 900000,
@@ -19,8 +22,11 @@
                 (good: "ondra_gas", stock: 900000, price: 40, empty_price: 95, room: 1300000),
                 (good: "food", stock: 300000, price: 120, empty_price: 260, room: 480000),
                 (good: "spirits", stock: 20000, price: 300, empty_price: 420, room: 55000),
+                (good: "lampstone", stock: 1750000, price: 340, empty_price: 560, room: 3250000),
+                (good: "lampglass", stock: 2250, price: 44000, empty_price: 60000, room: 6250),
             ],
             makes: [
+                (good: "lampstone", kg_per_day: 1450000),
                 (good: "drinking_water", kg_per_day: 1990000),
                 (good: "food", kg_per_day: 396000),
                 (good: "spirits", kg_per_day: 30000),
@@ -35,6 +41,7 @@
                 (good: "tea_and_coffee", kg_per_day: 110000),
                 (good: "food", kg_per_day: 550000),
                 (good: "spirits", kg_per_day: 15000),
+                (good: "lampglass", kg_per_day: 2750),
             ],
             works: [
                 (name: "Fuel plant", takes: [("ondra_gas", 1000)], gives: [("ondra_fuel", 900)], batches_per_day: 4200),
@@ -53,11 +60,12 @@
                 (good: "tea_and_coffee", stock: 720000, price: 61, empty_price: 120, room: 1200000),
                 (good: "ondra_gas", stock: 1400000, price: 22, empty_price: 60, room: 1900000),
                 (good: "food", stock: 500000, price: 95, empty_price: 210, room: 780000),
+                (good: "lampglass", stock: 3000, price: 46000, empty_price: 62000, room: 7500),
             ],
             makes: [
                 (good: "ondra_gas", kg_per_day: 4630000),
                 (good: "tea_and_coffee", kg_per_day: 250000),
-                (good: "food", kg_per_day: 888000),
+                (good: "food", kg_per_day: 820000),
             ],
             uses: [
                 (good: "drinking_water", kg_per_day: 180000),
@@ -68,11 +76,12 @@
                 (good: "salvaged_circuits", kg_per_day: 14000),
                 (good: "tea_and_coffee", kg_per_day: 60000),
                 (good: "food", kg_per_day: 350000),
+                (good: "lampglass", kg_per_day: 3750),
             ],
             works: [
                 (name: "Medicine works", takes: [("core_ice", 1000), ("ondra_gas", 200)], gives: [("cold_medicine", 600)], batches_per_day: 200),
             ],
-            banned: ["spirits"],
+            banned: ["spirits", "lampstone"],
         ),
         (
             key: "corrin_yards", name: "Corrin Yards", till: 400000, till_max: 900000,
@@ -88,6 +97,7 @@
                 (good: "scrap", stock: 300000, price: 60, empty_price: 130, room: 480000),
                 (good: "food", stock: 60000, price: 150, empty_price: 260, room: 110000),
                 (good: "spirits", stock: 5000, price: 390, empty_price: 520, room: 15000),
+                (good: "lampglass", stock: 1750, price: 50000, empty_price: 66000, room: 5000),
             ],
             makes: [
                 (good: "metal_ore", kg_per_day: 2150000),
@@ -103,6 +113,7 @@
                 (good: "tea_and_coffee", kg_per_day: 15000),
                 (good: "food", kg_per_day: 140000),
                 (good: "spirits", kg_per_day: 8000),
+                (good: "lampglass", kg_per_day: 2000),
             ],
             works: [
                 (name: "Plate mill", takes: [("metal_ore", 1000)], gives: [("hull_plate", 550)], batches_per_day: 2200),
@@ -120,10 +131,11 @@
                 (good: "ondra_fuel", stock: 85000, price: 133, empty_price: 175, room: 250000),
                 (good: "tea_and_coffee", stock: 6000, price: 131, empty_price: 165, room: 20000),
                 (good: "food", stock: 15000, price: 170, empty_price: 250, room: 37000),
+                (good: "lampglass", stock: 750, price: 54000, empty_price: 70000, room: 2250),
             ],
             makes: [
                 (good: "drinking_water", kg_per_day: 910000),
-                (good: "core_ice", kg_per_day: 1070000),
+                (good: "core_ice", kg_per_day: 900000),
             ],
             uses: [
                 (good: "drinking_water", kg_per_day: 150000),
@@ -132,6 +144,7 @@
                 (good: "ondra_fuel", kg_per_day: 120000),
                 (good: "tea_and_coffee", kg_per_day: 8000),
                 (good: "food", kg_per_day: 30000),
+                (good: "lampglass", kg_per_day: 750),
             ],
             works: [
             ],
@@ -145,6 +158,8 @@
                 (good: "drinking_water", stock: 60000, price: 50, empty_price: 75, room: 140000),
                 (good: "ondra_fuel", stock: 300000, price: 98, empty_price: 170, room: 580000),
                 (good: "food", stock: 20000, price: 165, empty_price: 250, room: 47000),
+                (good: "lampstone", stock: 750000, price: 410, empty_price: 620, room: 1500000),
+                (good: "lampglass", stock: 5000, price: 38000, empty_price: 58000, room: 12500),
             ],
             makes: [
             ],
@@ -153,9 +168,11 @@
                 (good: "ondra_fuel", kg_per_day: 250000),
                 (good: "food", kg_per_day: 40000),
                 (good: "hull_plate", kg_per_day: 120000),
+                (good: "lampglass", kg_per_day: 750),
             ],
             works: [
                 (name: "Furnace floor", takes: [("metal_ore", 1000)], gives: [("hull_plate", 580)], batches_per_day: 500),
+                (name: "Glass room", takes: [("lampstone", 1000)], gives: [("lampglass", 10)], batches_per_day: 2500),
             ],
             banned: [],
         ),
@@ -169,8 +186,11 @@
                 (good: "ondra_fuel", stock: 90000, price: 128, empty_price: 180, room: 240000),
                 (good: "food", stock: 12000, price: 185, empty_price: 270, room: 30000),
                 (good: "spirits", stock: 4000, price: 460, empty_price: 600, room: 13000),
+                (good: "lampstone", stock: 150000, price: 330, empty_price: 540, room: 275000),
+                (good: "lampglass", stock: 625, price: 58000, empty_price: 76000, room: 1750),
             ],
             makes: [
+                (good: "lampstone", kg_per_day: 160000),
                 (good: "metal_ore", kg_per_day: 330000),
                 (good: "scrap", kg_per_day: 100000),
             ],
@@ -180,10 +200,12 @@
                 (good: "ondra_fuel", kg_per_day: 120000),
                 (good: "food", kg_per_day: 25000),
                 (good: "spirits", kg_per_day: 6000),
+                (good: "lampglass", kg_per_day: 625),
             ],
             works: [
             ],
             banned: [],
+            stolen_percent: 65,
         ),
     ],
 )

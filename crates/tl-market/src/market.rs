@@ -6,8 +6,6 @@ use tl_core::AccountId;
 use tl_ledger::{Entry, Holder};
 
 const DAY: i64 = 24 * 60;
-/// Shops give half for goods they know are stolen.
-pub const STOLEN_PERCENT: i64 = 50;
 
 /// Every shop's stock and till. A copy of what the ledger holds, kept here for pricing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -137,6 +135,12 @@ impl Market {
         Some(self.shelf(i, good).ok()?.price_at(self.places[i].stock[good]))
     }
 
+    /// Would a patrol here be right to take this? Stolen goods anywhere, and whatever the place bans.
+    pub fn is_contraband(&self, place: &str, good: &str, condition: Condition) -> Result<bool, MarketError> {
+        let p = &self.spec.places[self.index(place)?];
+        Ok(condition == Condition::Stolen || p.banned.iter().any(|b| b == good))
+    }
+
     /// Average price against opening day over every shelf. 1000 means unchanged.
     pub fn price_index(&self) -> i64 {
         let (mut sum, mut n) = (0, 0);
@@ -177,7 +181,7 @@ impl Market {
         }
         let mut gross = shelf.worth_down(stock, stock + kg);
         if condition == Condition::Stolen {
-            gross = gross * STOLEN_PERCENT / 100;
+            gross = gross * self.spec.places[i].stolen_percent / 100;
         }
         if gross > self.places[i].till {
             return Err(MarketError::ShopOutOfMoney);
@@ -424,7 +428,7 @@ impl Market {
                     if kg < 100 {
                         continue;
                     }
-                    let gain = sb.price_at(have + kg) - buy - f.cost_per_tonne;
+                    let gain = sb.price_at(have + kg) - buy - f.cost_per_tonne - buy * f.cover_percent / 100;
                     let score = gain * 1000 / buy.max(1);
                     if gain > 0 && best.as_ref().is_none_or(|x| score > x.0) {
                         best = Some((score, a, b, sa.good.clone(), kg));

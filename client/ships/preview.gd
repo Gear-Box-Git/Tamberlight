@@ -3,7 +3,7 @@ extends Node3D
 ##   godot --path . res://ships/preview.tscn -- ship=tern
 ##   ... -- ship=tern pose=gear:1,door_entry:1 "cam=20,5,-25>0,0,0@40" shot=/tmp/x.png
 ## cam: "x,y,z>x,y,z@fov" in ship axes, or seat:<name or role>, or room:<name>.
-## Also throttle=1 lift=1 temp=1200 lights=nav,landing dark=1 space=1 aboard=0/1 screens=1 quality=0..3.
+## Also throttle=1 lift=1 temp=1200 lights=nav,landing dark=1 space=1 aboard=0/1 screens=1 quality=0..3 crates=12.
 ## With shot= it saves the picture and quits. Without, drag to turn and roll the wheel to come closer.
 
 var _camera := Camera3D.new()
@@ -36,6 +36,17 @@ func _ready() -> void:
 		for s in ship.screen_names():
 			ship.set_screen_texture(s, _test_card())
 
+	var goods := ["cold_medicine", "air_filters", "seed_trays", "ship_parts", "tools", "tea_and_coffee", "vaccine"]
+	var tops := {}
+	for i in mini(int(opt.get("crates", 0)), ship.data.raw.crates.size()):
+		var crate := CargoCrate.create(goods[i % goods.size()])
+		var at: Vector3 = ship.data.raw.crates[i].pos
+		var stack := Vector2(at.x, at.z)
+		crate.position = Vector3(at.x, tops.get(stack, at.y), at.z)     # stacked as the server does
+		tops[stack] = crate.position.y + crate.edge + 0.01
+		crate.set_strapped(i % 2 == 0)
+		ship.add_child(crate)
+		ShipModel.light_inside(crate, true)
 	add_child(_camera)
 	_camera.near = 0.05
 	_camera.far = 20000.0
