@@ -22,6 +22,7 @@ var entities: Node3D
 ## list of {"at", "reach", "text", "action"}.
 var more: Array[Callable] = []
 ## What `use` does now: {"text", "action"} or {"text", "screen"}. Empty when there is nothing.
+## `why` says in words why the server would refuse it, by refusal.
 var use := {}
 var _me := -1
 var _trade := false # shops and trade are switched on here
@@ -111,7 +112,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 		var place: Node3D = entities.places.get(id, entities.bases.get(id))
 		for p: Dictionary in place.points():
 			var words := _point_words(p, place)
-			if words == "" or (p["kind"] == "seat" and not hands_free):
+			if words == "":
 				continue
 			var at: Array = p["at"]
 			var t := {"at": place.global_transform * Vector3(at[0], at[1], at[2]), "reach": p["radius"], "text": words}
@@ -133,7 +134,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				continue
 			var word := "Shut" if model.group_value(d["group"]) > 0.5 else "Open"
 			for at: Vector3 in [d["pos"]] + (d.get("buttons", []) if ship != id else []):
-				out.append({"at": model.global_transform * at, "reach": DOOR_REACH if at == d["pos"] else BUTTON_REACH, "text": word + " the door", "action": _interact(id, d["name"])})
+				out.append({"at": model.global_transform * at, "reach": DOOR_REACH if at == d["pos"] else BUTTON_REACH, "text": word + " the door", "action": _interact(id, d["name"]),
+						"why": {"NotAllowed": "Land before you open this door."}})
 		if ship != id or not hands_free:
 			continue
 		for t: Dictionary in model.data.raw.get("terms", []):
@@ -144,7 +146,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				out.append(panel)
 		for s: Dictionary in model.data.seats:
 			var words := "Take the pilot's seat" if s["role"] == "pilot" else "Sit down"
-			out.append({"at": model.global_transform * s["pos"], "reach": SEAT_REACH, "text": words, "action": _interact(id, s["name"])})
+			out.append({"at": model.global_transform * s["pos"], "reach": SEAT_REACH, "text": words, "action": _interact(id, s["name"]),
+				"why": {"NotAllowed": "This is somebody else's ship."}})
 	if hands_free:
 		for offer: Callable in more:
 			out.append_array(offer.call(feet))
@@ -159,15 +162,13 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 	return out
 
 
-## Empty for things that do nothing yet: offering them would only be refused.
+## Empty for things that do nothing yet, such as benches: offering them would only be refused.
 func _point_words(p: Dictionary, place: Node3D) -> String:
 	match p["kind"]:
 		"door":
 			return "Shut the door" if place.point_open(p["name"]) > 0.5 else "Open the door"
 		"lift":
 			return "Use the lift"
-		"seat":
-			return "Sit down"
 		"terminal" when p["name"].begins_with("term_jobs"):
 			return "Look at the job board"
 		"terminal" when p["name"] == "term_base":
