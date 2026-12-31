@@ -1,4 +1,3 @@
-use glam::DVec3;
 use tl_core::{
     msg::{Action, InputFrame, Snapshot, ToClient},
     EntityId,
@@ -23,11 +22,7 @@ pub enum Incoming {
 }
 
 /// Facts a player needs that `tl_core::msg` cannot carry yet (issue #2). Goes away once it can.
-#[derive(Clone, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub enum Info {
     YourShip(EntityId),
-    /// Offers are numbered from 0 for each player, so this also counts the jobs done.
-    Offer { offer: u64 },
-    Job { job: u64, crate_id: EntityId, deliver_to: DVec3 },
-    Balance(i64),
 }

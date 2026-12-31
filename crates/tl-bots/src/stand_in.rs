@@ -229,9 +229,6 @@ impl Server {
             self.msg(to, ToClient::Event(e.clone()));
         }
     }
-    fn info(&mut self, to: usize, i: Info) {
-        self.out.push((to, Incoming::Info(i)));
-    }
     pub fn take_output(&mut self) -> Vec<(usize, Incoming)> {
         std::mem::take(&mut self.out)
     }
@@ -264,8 +261,7 @@ impl Server {
             let pose = Pose { frame: GRID, pos, rot: DQuat::IDENTITY };
             self.msg(slot, ToClient::Spawn { id, item: Some(ship_item(i)), kind: EntityKind::Ship { model: "tern".into() }, pose });
         }
-        self.info(slot, Info::YourShip(self.ships[slot].entity));
-        self.info(slot, Info::Balance(disk.balance(slot)));
+        self.out.push((slot, Incoming::Info(Info::YourShip(self.ships[slot].entity))));
         for (item, spot) in &disk.data.crates {
             let m = self.spawn_crate(*item, *spot);
             self.msg(slot, m);
@@ -274,22 +270,18 @@ impl Server {
             let ship = self.ships[slot].entity;
             self.msg(slot, ToClient::Event(GameEvent::Seated { who: you, ship, seat: SEAT_POINT.into() }));
         }
-        self.offer_or_job(slot, disk);
+        self.jobs(slot, disk);
     }
     fn spawn_crate(&self, item: ItemId, spot: Spot) -> ToClient {
         ToClient::Spawn { id: self.crates[&item], item: Some(item), kind: EntityKind::Crate { good: "medicine".into() }, pose: self.pose(spot) }
     }
-    fn offer_or_job(&mut self, slot: usize, disk: &Disk) {
+    /// Offers are numbered from 0 for each player, so the open offer also counts the jobs done.
+    fn jobs(&mut self, slot: usize, disk: &Disk) {
         let mine = disk.data.jobs.iter().filter(|(k, _)| k.0 == account(slot));
-        match mine.clone().find(|(_, j)| !j.done) {
-            Some(((_, job), j)) => {
-                // Missing only when a planted bug has lost it.
-                if let Some(crate_id) = self.crates.get(&j.crate_item).copied() {
-                    self.info(slot, Info::Job { job: *job, crate_id, deliver_to: terminal(VANTRY) });
-                }
-            }
-            None => self.info(slot, Info::Offer { offer: mine.count() as u64 }),
-        }
+        let card = |id, crates| JobCard { id, key: "first_delivery".into(), stage: 0, pay: PAY, due: None, crates };
+        let active: Vec<_> = mine.clone().filter(|(_, j)| !j.done).map(|(k, j)| card(k.1, vec![j.crate_item])).collect();
+        let offers = if active.is_empty() { vec![card(mine.count() as u64, vec![])] } else { vec![] };
+        self.msg(slot, ToClient::Event(GameEvent::Jobs { offers, active, balance: disk.balance(slot) }));
     }
 
     pub fn step(&mut self, now: u64, inbox: Vec<(Vec<InputFrame>, Vec<Request>)>, disk: &mut Disk) -> Result<(), Crashed> {
@@ -459,6 +451,10 @@ impl Server {
                 self.msg(slot, ToClient::Event(GameEvent::Tower { station: 0, line }));
                 Ok(())
             }
+            Action::ListJobs => {
+                self.jobs(slot, disk);
+                Ok(())
+            }
             Action::AcceptJob { offer } => {
                 let mine = disk.data.jobs.iter().filter(|(k, _)| k.0 == me);
                 if offer != mine.clone().count() as u64 || mine.clone().any(|(_, j)| !j.done) {
@@ -479,7 +475,7 @@ impl Server {
                     let m = self.spawn_crate(item, spot);
                     self.msg(to, m);
                 }
-                self.offer_or_job(slot, disk);
+                self.jobs(slot, disk);
                 Ok(())
             }
             Action::PickUp { item: entity } => {
@@ -571,7 +567,7 @@ impl Server {
         self.msg(slot, ToClient::Event(GameEvent::JobChanged { job, stage: 1, done: true }));
         let balance = disk.balance(slot);
         self.msg(slot, ToClient::Event(GameEvent::Paid { amount: PAY, balance }));
-        self.offer_or_job(slot, disk);
+        self.jobs(slot, disk);
         Ok(())
     }
 

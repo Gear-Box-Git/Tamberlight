@@ -1,0 +1,63 @@
+extends RefCounted
+## Capture scenes for the menus. Each builds one screen on `root`.
+
+
+static func _put(root: Node, screen: UiScreen) -> UiScreen:
+	var s := UiState.new()
+	UiDemo.fill(s)
+	var c := UiControls.new()
+	root.add_child(c)
+	var l := UiGameLink.new(s)
+	root.add_child(l)
+	screen.setup(s, l, c)
+	root.add_child(screen)
+	if screen.cover > 0.0:
+		var dark := ColorRect.new()
+		dark.color = Color(UiStyle.DARK, screen.cover)
+		dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(dark)
+		root.move_child(dark, screen.get_index())
+	return screen
+
+
+static func title(root: Node) -> void:
+	_put(root, UiTitleScreen.new())
+
+
+static func servers(root: Node) -> void:
+	UiServersScreen.path = "user://test_servers.cfg"
+	UiServersScreen.remember("192.168.1.20", "Sam")
+	UiServersScreen.remember("play.example.org:7000", "Sam")
+	var s: UiServersScreen = _put(root, UiServersScreen.new())
+	s.address_edit.text = "play example"
+	s._join()
+
+
+static func pause(root: Node) -> void:
+	_put(root, UiPauseScreen.new())
+
+
+static func pause_confirm(root: Node) -> void:
+	var p: UiPauseScreen = _put(root, UiPauseScreen.new())
+	p._ask_leave.call_deferred()
+
+
+static func settings_reading(root: Node) -> void:
+	var s: UiSettingsScreen = _put(root, UiSettingsScreen.new())
+	s.rows["text_scale"].grab_focus.call_deferred()
+
+
+static func settings_controls(root: Node) -> void:
+	var s: UiSettingsScreen = _put(root, UiSettingsScreen.new())
+	s.open_page(UiSettingsScreen.KEYS_PAGE)
+	s.rows["talk"].grab_focus.call_deferred()
+	s.listen("talk")
+	var e := InputEventKey.new()
+	e.physical_keycode = KEY_V
+	e.pressed = true
+	s.hear(e)
+
+
+static func credits(root: Node) -> void:
+	_put(root, UiCreditsScreen.new())

@@ -1,0 +1,154 @@
+extends UiTest
+
+
+func _controls(context: String) -> UiControls:
+	var c := UiControls.new()
+	c.context = context
+	tree.root.add_child(c)
+	c.set_process(false)
+	return c
+
+
+func test_every_action_bound_everywhere() -> void:
+	for d in UiBindings.DEVICES:
+		for id in UiActions.ALL:
+			var b := UiBindings.shared().get_binding(id, d)
+			check(not UiBindings.parse(b).is_empty(), "%s on %s: '%s'" % [id, d, b])
+			same(UiBindings.shared().clashes(id, d, b), [] as Array[String], "%s on %s clashes" % [id, d])
+
+
+func test_one_handed_layouts() -> void:
+	# A key may sit in the middle, but no key may be on the far side of the other half.
+	var far := {"left": "YUIOPHJKLNM,./;'[]-=7890", "right": "QWERTASDFGZXCVB12345"}
+	for layout in far:
+		UiBindings.shared().reset("keys", layout)
+		for id in UiActions.ALL:
+			var b := UiBindings.shared().get_binding(id, "keys")
+			check(b.begins_with("key:"), "%s %s needs a mouse" % [layout, id])
+			check(not UiBindings.parse(b).is_empty(), "%s %s: '%s'" % [layout, id, b])
+			var word := UiBindings.describe(b)
+			check(not (word.length() == 1 and word in far[layout] and not (layout == "left" and word == "H")), "%s %s is on the other side: %s" % [layout, id, word])
+			same(UiBindings.shared().clashes(id, "keys", b), [] as Array[String], "%s %s clashes" % [layout, id])
+
+
+func test_foot_axes_match_tl_core() -> void:
+	var c := _controls("foot")
+	c.feed(key(KEY_W))
+	c.poll()
+	same(c.foot_input(0.01)["move_dir"], Vector3(0, 0, -1), "forward is -Z")
+	check(Input.is_action_pressed("foot_forward"), "it is a real Godot action")
+	c.feed(key(KEY_W, false))
+	c.feed(key(KEY_D))
+	c.poll()
+	same(c.foot_input(0.01)["move_dir"], Vector3(1, 0, 0), "right is +X")
+	c.free()
+
+
+func test_quick_tap_is_not_lost() -> void:
+	var c := _controls("foot")
+	c.feed(key(KEY_F))
+	c.feed(key(KEY_F, false))
+	c.poll()
+	check(c.strength("use") > 0.5, "tap seen once")
+	c.poll()
+	same(c.strength("use"), 0.0, "and only once")
+	c.free()
+
+
+func test_pilot_signs() -> void:
+	var c := _controls("pilot")
+	c.feed(axis(JOY_AXIS_LEFT_Y, 1.0))
+	c.feed(axis(JOY_AXIS_LEFT_X, -1.0))
+	c.poll()
+	var r: Vector3 = c.pilot_input(0.01)["rotate"]
+	check(r.x > 0.9, "stick back lifts the nose: %s" % r)
+	check(r.y > 0.9, "left is positive yaw: %s" % r)
+	UiSettings.shared().set_value("invert_pitch", false)
+	check(c.pilot_input(0.01)["rotate"].x < -0.9, "can be flipped")
+	c.free()
+
+
+func test_held_pairs() -> void:
+	var c := _controls("pilot")
+	c.feed(axis(JOY_AXIS_LEFT_Y, -1.0))
+	c.feed(pad_button(JOY_BUTTON_LEFT_SHOULDER))
+	c.poll()
+	same(c.strength("push_forward"), 1.0, "LB + stick slides")
+	same(c.strength("pitch_down"), 0.0, "and does not pitch")
+	c.free()
+
+
+func test_switches_and_throttle() -> void:
+	var c := _controls("pilot")
+	c.feed(key(KEY_G))
+	c.poll()
+	c.poll()
+	same(c.pilot_input(0.0)["gear_down"], false, "one press, one change")
+	c.feed(key(KEY_SHIFT))
+	c.poll()
+	c.pilot_input(5.0)
+	same(c.throttle, 1.0, "full power")
+	c.feed(key(KEY_X))
+	c.poll()
+	same(c.throttle, 0.0, "engines off")
+	c.free()
+
+
+func test_stick_lever_is_absolute() -> void:
+	var c := _controls("pilot")
+	c.feed(axis(3 as JoyAxis, -1.0, false))
+	c.poll()
+	same(c.pilot_input(0.01)["throttle"], 1.0, "lever forward is full power")
+	c.feed(axis(3 as JoyAxis, 1.0, false))
+	c.poll()
+	same(c.pilot_input(0.01)["throttle"], 0.0, "lever back is off")
+	c.free()
+
+
+func test_focus_loss_and_menus_let_go() -> void:
+	var c := _controls("foot")
+	c.feed(key(KEY_W))
+	c.poll()
+	c.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	c.poll()
+	same(c.strength("foot_forward"), 0.0, "released when the window loses focus")
+	c.feed(key(KEY_W))
+	c.blocked = true
+	c.poll()
+	same(c.strength("foot_forward"), 0.0, "released while a menu is open")
+	c.feed(key(KEY_ESCAPE))
+	c.poll()
+	same(c.strength("menu"), 1.0, "menu key still works")
+	c.free()
+
+
+func test_rebinding_and_saving() -> void:
+	var b := UiBindings.shared()
+	same(b.bind("lamp", "keys", "key:F"), ["use"] as Array[String], "takes F from use")
+	same(b.get_binding("use", "keys"), "", "use is now empty")
+	same(b.unbound("keys"), ["use"] as Array[String], "and is listed as such")
+	same(b.bind("lamp", "keys", "key:Escape"), ["menu"] as Array[String], "menu refuses")
+	same(b.get_binding("menu", "keys"), "key:Escape", "menu keeps Esc")
+	b.bind("gear", "keys", "key:F")
+	same(b.get_binding("lamp", "keys"), "key:F", "foot and flying can share a key")
+	b.save_file()
+	UiSettings.shared().set_value("text_scale", 1.4)
+	UiSettings.shared().save_file()
+	var again := UiBindings.new()
+	again.path = b.path
+	again.load_file()
+	same(again.get_binding("lamp", "keys"), "key:F", "binding survives, and saving settings keeps it")
+	var s := UiSettings.new()
+	s.path = b.path
+	s.load_file()
+	same(s.get_value("text_scale"), 1.4, "setting survives")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(b.path))
+
+
+func test_bad_settings_file() -> void:
+	var s := UiSettings.new()
+	check(not s.set_value("text_scale", "big"), "words refused")
+	check(not s.set_value("nonsense", 1), "unknown key refused")
+	check(not s.set_value("fov", NAN), "not a number refused")
+	s.set_value("text_scale", 99.0)
+	same(s.get_value("text_scale"), 2.0, "kept in range")

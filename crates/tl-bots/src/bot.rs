@@ -34,7 +34,8 @@ struct Known {
     tick: Tick,
     seen: HashMap<EntityId, Seen>,
     offer: Option<u64>,
-    job: Option<(u64, EntityId, DVec3)>,
+    /// Crate of the open job.
+    job: Option<ItemId>,
     balance: i64,
     cleared: bool,
     doors: [bool; 2],
@@ -149,6 +150,12 @@ impl Bot {
                     }
                     k.balance = balance;
                 }
+                GameEvent::Jobs { offers, active, balance } => {
+                    k.balance = balance;
+                    k.job = active.first().and_then(|j| j.crates.first().copied());
+                    k.offer = offers.first().map(|o| o.id);
+                    self.done = k.offer.unwrap_or(self.done);
+                }
                 GameEvent::CrateDamaged { .. } => self.faults.push("a crate was damaged".into()),
                 _ => {}
             },
@@ -170,12 +177,6 @@ impl Bot {
             }
             Incoming::Info(i) => match i {
                 Info::YourShip(id) => k.ship = Some(id),
-                Info::Offer { offer } => {
-                    (k.offer, k.job) = (Some(offer), None);
-                    self.done = offer;
-                }
-                Info::Job { job, crate_id, deliver_to } => (k.offer, k.job) = (None, Some((job, crate_id, deliver_to))),
-                Info::Balance(b) => k.balance = b,
             },
         }
     }
@@ -198,9 +199,11 @@ impl Bot {
         let ship_id = k.ship?;
         let ship = k.seen.get(&ship_id)?;
         let here = self.world(k.me?)?;
-        let Some((_, crate_id, drop)) = k.job else {
+        let Some(item) = k.job else {
             return Some(Do("accepting a job", Action::AcceptJob { offer: k.offer? }));
         };
+        let crate_id = *k.seen.iter().find(|(_, s)| s.item == Some(item))?.0;
+        let drop = terminal(VANTRY); // the real one comes from the job's data
         let crate_at = self.world(crate_id)?;
         let aboard = |id: EntityId| k.seen.get(&id).is_some_and(|s| s.pose.frame == FrameId::Interior(ship_id));
         let carrying = me.carrying == Some(crate_id);
