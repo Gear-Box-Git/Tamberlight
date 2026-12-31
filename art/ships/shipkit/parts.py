@@ -372,7 +372,8 @@ def bell(r, length, throat=.32, n=72):
             z = length*t
             m.join(P.lathe([(at(z)*.972, z-.012), (at(z)*.955, z-.006), (at(z)*.955, z+.006), (at(z)*.972, z+.014)], "throat", n).flipped())
         for a in range(6):                                                 # coolant pipes up the outside
-            m.join(P.tube([(at(length*t)+.045, 0, length*t) for t in (.10, .30, .52, .76, .96)], .020, CAST, 8).turned("z", 60*a+15))
+            path = [(at(length*t)+out, 0, length*t) for t, out in ((.05, .012), (.09, .045), (.30, .045), (.52, .045), (.76, .045), (.93, .045), (.97, .012))]
+            m.join(P.tube(path, .020, CAST, 8).turned("z", 60*a+15))      # both ends meet the bell
     m.join(P.lathe([(0, length), (r*throat*.99, length)], "throat", 36).flipped())
     if fine():                                                             # injector face
         for q, c in ((.30, 6), (.58, 12), (.82, 18)):
