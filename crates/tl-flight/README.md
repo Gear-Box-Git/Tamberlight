@@ -23,7 +23,13 @@ How ships fly in space and in air. `step(state, input, env, spec, dt)` moves one
 | Air mode with speed | Stick pulls and banks. Centred, it holds the path. Pulling back on `translate.z` opens the air brakes |
 | Lift engines on, fast | The wings carry what they can and the engines fill in the rest |
 
+Easy settings also protect the ship: `limit_g` eases the throttle when air at speed has heated the hull near its limit, because the main engine alone can melt it on the way up.
+
 With `hold_velocity`, `limit_g` and `prevent_stall` all off, the pilot can stall, over-pull and drift freely.
+
+## How it should feel
+
+A ship answers within half a second and still has weight. For a Tern with full tanks and half a hold: nine tenths of full turn rate in 0.4 s, a 90 degree turn in about 2 s, 100 m/s in under 5 s, and a stop from there in under 9 s on thrusters. Bigger ships take longer. `tests/feel.rs` holds these figures; change them there when a person who has flown it asks for something else. With legs down and the landing assist on, turning is gentler, but only within 60 m of the ground.
 
 ## The fleet
 
