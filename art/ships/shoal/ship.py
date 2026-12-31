@@ -6,7 +6,7 @@ Doors, windows, rails and steps are the same size as on the small ships.
 """
 import functools
 import numpy as np
-from shipkit import Hull, Ship, T, chain, detail, prims as P, rot
+from shipkit import guns, Hull, Ship, T, chain, detail, prims as P, rot
 from fry import reef as R
 
 LENGTH, ORIGIN, GROUND = 140.0, 64.0, -8.98
@@ -89,6 +89,11 @@ def build():
     R.build_wing(ship, FIN, top, top, name="fin", t_flaps=[(.12, .88)], flap="rudder", gills=False, copper=False, c_gill=(.44, .6), c_hinge=.68,
                  rib_r=.16, flap_turn=20)
     outside(ship)
+    for k, (at, side) in enumerate(((23.3, "up"), (0, "down"), (-23.3, "up"))):
+        guns.turret(ship, f"turret_{k+1}", (0, at), "Quill", 6, "Reefwright", side, scale=1.2)
+    # Its walls lean out, and people sit well past the narrowest part.
+    bridge = next(r for r in ship.data["rooms"] if r["name"] == "bridge")
+    bridge["min"][0], bridge["max"][0] = -8.6, 8.6
     return ship
 
 
@@ -144,9 +149,6 @@ def rooms(ship):
         A(n, label, s0, s1, 2.9, D1, 3.0, 1, cx=side*5.0, ribs=2.7, rib=small)
     A("muster", "Muster hall", 104, 112, 5.2, D1, 3.5, 1, ribs=2.6, rib=mid)
     A("bridge", "Bridge", 112, 134, 7, D1+.35, 3.4, 1, cave=R.Inset(HULL, .55, 112, 134, D1+.35), ribs=0, skip=[BROW], lit=1.2)
-    # Its walls lean out, and people sit well past the narrowest part.
-    wide = ship.data["rooms"][-1]
-    wide["min"][0], wide["max"][0] = -8.6, 8.6
     A("engines", "Engine hall", 15, 36, 6.4, D1, 5.0, 1, ribs=4.2, rib=big, sharp=3)
     # upper deck
     A("garden", "Garden", 78, 95, 4.6, D2, 3.0, 2, ribs=3.4, rib=mid, lit=1.6, tint="#FFF1D6")

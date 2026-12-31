@@ -45,7 +45,7 @@ impl Stored {
         match self {
             Stored::Gun(g) => g.made.as_ref(),
             Stored::Piece(p) => p.made.as_ref(),
-            Stored::Part(_) => None,
+            Stored::Part(_) | Stored::Blade(_) => None,
         }
     }
     pub fn item(&self) -> Option<ItemId> {
@@ -56,7 +56,7 @@ impl Stored {
         match self {
             Stored::Gun(g) => g.condition,
             Stored::Piece(p) => p.sides.iter().sum::<f64>() / 4.0,
-            Stored::Part(_) => 1.0,
+            Stored::Part(_) | Stored::Blade(_) => 1.0,
         }
     }
     /// What is fitted to it.
@@ -88,12 +88,12 @@ impl Fight {
         match &mut it {
             Stored::Gun(g) => g.made = made,
             Stored::Piece(p) => p.made = made,
-            Stored::Part(_) => {}
+            Stored::Part(_) | Stored::Blade(_) => {}
         }
         Some(it)
     }
 
-    pub(super) fn take_made(&mut self, h: &mut Here, who: AccountId, item: ItemId) -> Result<(), Refusal> {
+    pub(super) fn take_made(&mut self, h: &mut Here, who: AccountId, tx: TxId, item: ItemId) -> Result<(), Refusal> {
         self.at_a_shelf(h, who)?;
         if h.books.holder(item) != Some(&locker(who)) {
             return Err(Refusal::Gone);
@@ -111,9 +111,9 @@ impl Fight {
                 let off = change_into(&mut kit.worn, &self.cat.armour, p).map_err(|_| Refusal::NotAllowed)?;
                 shop::put_all_by(&mut kit, off)?;
             }
-            Stored::Part(_) => return Err(Refusal::Invalid),
+            Stored::Part(_) | Stored::Blade(_) => return Err(Refusal::Invalid),
         }
-        self.change(h, who, TxId(rand::random()), kit, Vec::new(), Vec::new())
+        self.change(h, who, tx, kit, Vec::new(), Vec::new())
     }
 
     /// Finds out what became of saves that failed without saying whether they were done, once the disk

@@ -161,3 +161,34 @@ fn low_settings_keep_the_ground_near_the_camera_fine() {
         assert!(low.contains(&under), "coarse ground 180 m away");
     }
 }
+
+#[test]
+fn boulders_stay_where_they_are_when_ground_splits() {
+    use tl_world::terrain::{BOULDERS_FROM, BOULDER_TOP, STONE_TOP};
+    let w = World::tamber();
+    for moon in [body::ORU, body::SILL, body::HALE] {
+        let mut seen = 0;
+        for k in 0..6 {
+            let dir = ground::direction(20.0 + 7.0 * k as f64, 40.0 + 11.0 * k as f64);
+            let far = w.piece(moon, PieceId::under(dir, BOULDERS_FROM)).unwrap();
+            let near: Vec<_> = far.id.children().into_iter().flat_map(PieceId::children).map(|id| w.piece(moon, id).unwrap()).collect();
+            assert_eq!(far.id.depth + 2, FINEST);
+            let fine: Vec<_> = near.iter().flat_map(|p| p.boulders.iter().map(|b| (p.origin + b.at.as_dvec3(), b))).collect();
+            assert_eq!(fine.len(), far.boulders.len());
+            for b in &far.boulders {
+                let at = far.origin + b.at.as_dvec3();
+                let same = fine.iter().find(|(p, q)| p.normalize().distance(at.normalize()) * at.length() < 0.6 && q.size == b.size);
+                assert!(same.is_some(), "a boulder goes when the ground under it splits");
+            }
+            for (at, b) in &fine {
+                // The top stands on the finest ground, no higher than a knee.
+                let (h, _) = w.surface(moon, *at).unwrap();
+                let over = (*at + b.up.as_dvec3() * (b.size * STONE_TOP) as f64).length() - (w.body(moon).unwrap().radius + h);
+                assert!((0.05..BOULDER_TOP as f64 + 0.35).contains(&over), "{over}");
+            }
+            seen += fine.len();
+        }
+        assert!(seen > 60, "{seen} on {moon}");
+        println!("moon {moon}: {} boulders on six pieces of 600 m", seen);
+    }
+}

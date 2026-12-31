@@ -24,7 +24,7 @@ const WICK := {
 	"harbour": "Too near the station, fly 10 km out",
 	"broken": "The long drive is damaged",
 	"too_deep": "Too near a moon or its air, climb away",
-	"too_fast": "Too fast, slow to under 200 m/s",
+	"too_fast": "Too fast. Travel mode slows the ship for you",
 	"strayed": "Too far from where you plotted, plot it again",
 	"too_heavy": "Heavier than when you plotted, plot it again",
 	"no_glass": "Not enough lampglass",
@@ -45,6 +45,7 @@ const COURSE := {
 		"Invalid": "No crossing from here to there",
 	},
 }
+const HELMET := {"NotAllowed": "Your helmet stays on where the air is not safe"}
 const BACK := {
 	"Busy": "You were brought back a moment ago. It can be had again five minutes after the last time.",
 	"NotAllowed": "Not while you are in a seat, holding a gun, in a fight, wanted or in prison.",

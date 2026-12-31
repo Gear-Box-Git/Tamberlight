@@ -10,6 +10,7 @@ import numpy as np
 
 from ..kit.mesh import I3, SANS, SERIF, Mesh, catenary, rx, ry, rz
 from ..kit.place import Kit
+from ..kit.seen import keep_seen, outside_shop
 from ..vantry import goods as VG
 
 KIT = Kit("vantry_kit")
@@ -67,6 +68,12 @@ def bay(m, mat="plaster", kind="window", at=(0, 0, 0), rot=I3, color=1.0, trim="
             quad(b, mat, (x0, y, 0), (x1, y, 0), (x1, y, -d), (x0, y, -d), (0, 1, 0), dk)
         glass = "window_warm" if kind == "lit" else "glass_dark"
         quad(b, glass, (x0, y, -d), (x1, y, -d), (x1, y + hh, -d), (x0, y + hh, -d), F)
+        if detail == 1:  # a frame, a cross bar and a sill, as flat as they can be
+            t = 0.07
+            for u0, u1, v0, v1 in ((x0, x0 + t, y, y + hh), (x1 - t, x1, y, y + hh), (cx - t / 2, cx + t / 2, y, y + hh), (x0, x1, y, y + t), (x0, x1, y + hh - t, y + hh),
+                                   (x0, x1, y + hh * 0.62, y + hh * 0.62 + t)):
+                quad(b, trim, (u0, v0, -d + 0.02), (u1, v0, -d + 0.02), (u1, v1, -d + 0.02), (u0, v1, -d + 0.02), F)
+            b.box("concrete", (ww + 0.24, 0.1, 0.16), (cx, y - 0.05, 0.08), bevel=0, skip="-z", color=0.8)
         if detail < 2:
             continue
         if kind not in ("vent", "closed"):  # curtains drawn back to each side, a blind cord's width behind the bars
@@ -114,7 +121,7 @@ def ac_box(m, at=(0, 0, 0), rot=I3):
     """Cooling box on the wall, back at z=0."""
     b = Mesh()
     b.box("white", (0.8, 0.55, 0.32), (0, 0, 0.2), bevel=0.03, color=0.72)
-    b.cyl("black", 0.2, 0.02, (-0.12, 0, 0.36), rx(90), seg=14)
+    b.cyl("black", 0.2, 0.02, (-0.12, 0, 0.36), rx(90), seg=28)
     for i in range(5):
         b.box("wall_panel_dark", (0.42, 0.012, 0.01), (-0.12, -0.16 + 0.08 * i, 0.385), bevel=0)
     for s in (-0.3, 0.3):
@@ -315,6 +322,10 @@ def hang_sign(m, text, w, h, at, rot=I3, mat="blue_grey", ink="#E4D9C2", font=SE
     b.beam("black", (0, 0.35, 0), (0, 0, w * 0.7), 0.018)
     for q in (z - w * 0.35, z + w * 0.35):
         b.rod("black", (0, -0.13, q), (0, 0, q), 0.008, seg=4)
+    for f in (-1, 1):   # a lamp on an arm over each side, for the night
+        b.tube("black", [(0, 0, z), (0.12 * f, 0.2, z), (0.36 * f, 0.22, z), (0.42 * f, 0.14, z)], 0.011, 6)
+        b.lathe("black", [(0.02, 0.09), (0.05, 0.07), (0.12, 0.0), (0.11, 0.0), (0.04, 0.06)], (0.42 * f, 0.06, z), rz(-18 * f), seg=14)
+        b.sphere("lamp_warm", 0.032, (0.42 * f, 0.075, z), 8, 5)
     s = size or h * 0.3
     t = Mesh().text("paint_white", text, s, font=font, depth=0.02, track=0.05)
     lo, hi = t.bounds()
@@ -323,6 +334,12 @@ def hang_sign(m, text, w, h, at, rot=I3, mat="blue_grey", ink="#E4D9C2", font=SE
         r = ry(f)
         b.text("paint_white", text, s, np.array([0, -h / 2 - 0.12 - s / 2, z]) + r @ np.array([0, 0, 0.025]), r, 0.014, font, color=ink, track=0.05)
     return m.merge(b, at, rot)
+
+
+def returns(b, mat, w, h, color, deep=0.4):
+    """The outer ends of a ground floor, for where it stands a little further out than the one beside it."""
+    for s in (-1, 1):
+        quad(b, mat, *[(s * w / 2, y, z) for y, z in ((0, -deep * (s > 0)), (0, -deep * (s < 0)), (h, -deep * (s < 0)), (h, -deep * (s > 0)))][::-s], (s, 0, 0), color)
 
 
 def shopfront(m, w, name, seed, at=(0, 0, 0), rot=I3, h=3.4, depth=2.6, counter="red", board="red", stripes=("#A8392B", "#DDD2BE"), wall="plaster",
@@ -334,8 +351,10 @@ def shopfront(m, w, name, seed, at=(0, 0, 0), rot=I3, h=3.4, depth=2.6, counter=
     c = np.asarray(wcolor, float)
     # shell
     quad(b, wall, (-w / 2, 0, -depth), (w / 2, 0, -depth), (w / 2, oh, -depth), (-w / 2, oh, -depth), (0, 0, 1), c * 0.9)
-    quad(b, wall, (-w / 2, 0, 0), (-w / 2, 0, -depth), (-w / 2, oh, -depth), (-w / 2, oh, 0), (1, 0, 0), c * 0.85)
-    quad(b, wall, (w / 2, 0, -depth), (w / 2, 0, 0), (w / 2, oh, 0), (w / 2, oh, -depth), (-1, 0, 0), c * 0.85)
+    i = w / 2 - 0.01  # a little in from the shop next door, whose wall would share the same plane
+    quad(b, wall, (-i, 0, 0), (-i, 0, -depth), (-i, oh, -depth), (-i, oh, 0), (1, 0, 0), c * 0.85)
+    quad(b, wall, (i, 0, -depth), (i, 0, 0), (i, oh, 0), (i, oh, -depth), (-1, 0, 0), c * 0.85)
+    returns(b, wall, w, h, c)
     quad(b, "timber", (-w / 2, oh, -depth), (w / 2, oh, -depth), (w / 2, oh, 0), (-w / 2, oh, 0), (0, -1, 0), 0.8)
     quad(b, "timber_dark", (-w / 2, 0.01, 0), (w / 2, 0.01, 0), (w / 2, 0.01, -depth), (-w / 2, 0.01, -depth), (0, 1, 0))
     b.box(wall, (w, h - oh, 0.12), (0, (h + oh) / 2, -0.06), color=c, skip="-x+x")
@@ -357,10 +376,10 @@ def shopfront(m, w, name, seed, at=(0, 0, 0), rot=I3, h=3.4, depth=2.6, counter=
         else:
             b.box(counter, sz, at_, bevel=0.005, color=0.8 + 0.2 * g.random())
     b.box("timber_dark", (cw, 0.1, 0.05), (0, 0.05, 0.11), bevel=0.005)
-    b.box("timber_dark", (cw, 0.94, 0.5), (0, 0.47, -0.2), skip="-y+y+z")
+    b.box("timber_dark", (cw, 0.94, 0.27), (0, 0.47, -0.055), skip="-y+y", color=0.5)  # dark behind the gaps between the boards
     VG.fit_out(b if stock_mesh is None else (q := Mesh()), stock, cw, depth, oh, g)
     if stock_mesh is not None:
-        stock_mesh.merge(q, at, rot)
+        stock_mesh.merge(keep_seen(q, outside_shop(w), b), at, rot)  # nobody can get in: the whole shop is solid
     lamps = []
     for i in range(max(2, round(w / 1.6))):
         x = -cw / 2 + cw * (i + 0.5) / max(2, round(w / 1.6))
@@ -370,6 +389,8 @@ def shopfront(m, w, name, seed, at=(0, 0, 0), rot=I3, h=3.4, depth=2.6, counter=
         fascia(b, name, w - 0.1, (0, h - 0.36, 0.02), mat=board)
     if cloth:
         awning(b, w - 0.15, 1.15, (0, h - 0.78, 0.12), c1=stripes[0], c2=stripes[1], rng=g, drop=0.35)
+    high = [(x, y, z) for x in (-9, -3, 0, 3, 9) for y in (4.5, 9, 25) for z in (0.6, 2.5, 4)]  # from windows, steps and the air
+    keep_seen(b, np.vstack([outside_shop(w), high]))
     b.collide((w, h, depth + 0.16), (0, h / 2, -depth / 2 + 0.08))
     m.merge(b, at, rot)
     return [rot @ np.array(q) + np.asarray(at, float) for q in lamps]
@@ -378,25 +399,31 @@ def shopfront(m, w, name, seed, at=(0, 0, 0), rot=I3, h=3.4, depth=2.6, counter=
 def meter(m, at, rot=I3):
     """Electricity meter: dial behind glass, turning disc, warning mark, lead seal and conduit below."""
     b = Mesh()
-    b.box("sign_green", (0.3, 0.42, 0.12), (0, 0, 0.06), bevel=0.012)
-    b.box("sign_green", (0.27, 0.39, 0.012), (0, 0, 0.124), bevel=0.004, color=1.2)
+    b.box("green", (0.3, 0.42, 0.12), (0, 0, 0.06), bevel=0.012, color=1.8)
+    b.box("green", (0.27, 0.39, 0.012), (0, 0, 0.124), bevel=0.004, color=2.2)
     b.cyl("steel", 0.098, 0.02, (0, 0.07, 0.128), rx(90), 20)
     b.cyl(VG.G, 0.085, 0.006, (0, 0.07, 0.147), rx(90), 20, color="#EFE6D0")
     for i in range(5):
         b.box(VG.G, (0.02, 0.026, 0.002), (-0.048 + 0.024 * i, 0.1, 0.154), bevel=0, color="#2B2622" if i < 4 else "#A8392B")
         b.box(VG.G, (0.004, 0.014, 0.002), (-0.048 + 0.024 * i, 0.1, 0.1552), bevel=0, color="#EFE6D0")
-    b.box("steel_bright", (0.1, 0.005, 0.004), (0, 0.055, 0.155), bevel=0)
+    b.box("steel", (0.1, 0.005, 0.004), (0, 0.055, 0.155), bevel=0)
     b.box(VG.G, (0.01, 0.007, 0.005), (0.02, 0.055, 0.1555), bevel=0, color="#A8392B")
     b.text(VG.G, "UNITS USED", 0.0115, (0, 0.024, 0.1535), depth=0, color="#2B2622")
     VG.flat(b, VG.G, [(-0.05, -0.15), (0.05, -0.15), (0, -0.065)], 0.002, (0, 0, 0.13), color="#D9B23A")
     VG.flat(b, VG.G, [(0.006, -0.088), (-0.012, -0.118), (-0.001, -0.118), (-0.006, -0.142), (0.012, -0.112), (0.001, -0.112)], 0.001, (0, 0, 0.132), color="#2B2622")
-    b.rod("steel_bright", (0.115, -0.03, 0.13), (0.115, -0.03, 0.142), 0.012, 8, True)
-    b.rod("steel_dark", (0, -0.21, 0.05), (0, -1.35, 0.05), 0.016, 6)
+    b.rod("steel", (0.115, -0.03, 0.13), (0.115, -0.03, 0.142), 0.012, 8, True)
+    # conduit down into the ground, and up to where it turns into the wall
+    b.rod("steel_dark", (0, -0.21, 0.05), (0, -1.46, 0.05), 0.02, 8)
+    b.tube("steel_dark", [(0, 0.2, 0.05), (0, 1.2, 0.05), (0, 1.34, 0.05), (0, 1.39, 0.035), (0, 1.41, 0.0), (0, 1.41, -0.03)], 0.02, 8)
+    b.cyl("steel_dark", 0.05, 0.02, (0, 1.41, 0.006), rx(90), 14)
+    b.cyl("steel_dark", 0.045, 0.03, (0, -1.44, 0.05), seg=12)
+    for y in (-0.8, 0.55, 1.15):
+        b.box("steel_dark", (0.1, 0.03, 0.04), (0, y, 0.03), bevel=0)
     return m.merge(b, at, rot)
 
 
-def shut_front(m, w, seed, at=(0, 0, 0), rot=I3, h=3.4, mat="plaster", color=1.0, paint="green"):
-    """Closed ground floor: panelled door, barred window, meter box, step."""
+def shut_front(m, w, seed, at=(0, 0, 0), rot=I3, h=3.4, mat="plaster", color=1.0, paint="green", window="grille"):
+    """Closed ground floor: panelled door, barred window (or "blank" wall), meter box, step."""
     g = np.random.default_rng(seed)
     b = Mesh()
     c = np.asarray(color, float)
@@ -404,7 +431,7 @@ def shut_front(m, w, seed, at=(0, 0, 0), rot=I3, h=3.4, mat="plaster", color=1.0
     quad(b, mat, (-w / 2, 0, 0), (dx - 0.55, 0, 0), (dx - 0.55, h, 0), (-w / 2, h, 0), (0, 0, 1), c)
     quad(b, mat, (dx - 0.55, 2.3, 0), (dx + 0.55, 2.3, 0), (dx + 0.55, h, 0), (dx - 0.55, h, 0), (0, 0, 1), c, (0.6, 2.3))
     rest = w - 1.5
-    bay(b, mat, "grille", (dx + 0.55 + rest / 2, 0, 0), color=c, w=rest, h=h, uv0=(1.5, 0))
+    bay(b, mat, window, (dx + 0.55 + rest / 2, 0, 0), color=c, w=rest, h=h, uv0=(1.5, 0))
     b.box(paint, (1.0, 2.25, 0.05), (dx, 1.13, -0.12), bevel=0.01, color=0.7)
     for y, hh in ((0.45, 0.6), (1.2, 0.6), (1.9, 0.5)):
         for s in (-0.23, 0.23):
@@ -419,11 +446,9 @@ def shut_front(m, w, seed, at=(0, 0, 0), rot=I3, h=3.4, mat="plaster", color=1.0
     b.box("gold_foil", (0.26, 0.06, 0.01), (dx, 0.86, -0.066), bevel=0.003)
     b.box("black", (0.21, 0.014, 0.004), (dx, 0.86, -0.06), bevel=0)
     b.text("gold_foil", str(2 + seed % 37), 0.09, (dx, 1.6, -0.07), depth=0.006, font=SERIF)
-    b.box("flagstone", (1.4, 0.16, 0.4), (dx, 0.08, 0.2), bevel=0.02)
+    b.box("concrete", (1.4, 0.16, 0.4), (dx, 0.08, 0.2), bevel=0.02, color=0.55)
     meter(b, (dx + 0.95, 1.45, 0))
-    b.rod("steel_dark", (dx + 0.95, 1.65, 0.05), (dx + 0.95, h, 0.05), 0.02, seg=6)
-    for y in (2.1, 2.9):
-        b.box("steel_dark", (0.1, 0.03, 0.04), (dx + 0.95, y, 0.03), bevel=0)
+    returns(b, mat, w, h, c)
     b.collide((w, h, 0.4), (0, h / 2, -0.2))
     return m.merge(b, at, rot)
 

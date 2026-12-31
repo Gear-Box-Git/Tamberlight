@@ -37,5 +37,5 @@ pub use pads::{berths, pad_fits, pad_target, pads};
 pub use scene::{scene, Built};
 pub use suit::{pressure_at, Suit};
 pub use spacewalk::Way;
-pub use ship::{coasting, ground_under, ships_agree, step_ship};
+pub use ship::{coasting, ground_under, no_room_to_turn, ships_agree, step_ship};
 pub use shot::{through, Struck};

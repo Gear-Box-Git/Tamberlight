@@ -3,7 +3,7 @@ in the keels, so the guests feel nothing. Sizes, feet and lift engines follow da
 import functools
 import math
 import numpy as np
-from shipkit import Atlas, Hull, Mesh, Ship, T, chain, detail, fine, prims as P, rooms, rot
+from shipkit import guns, Atlas, Hull, Mesh, Ship, T, chain, detail, fine, prims as P, rooms, rot
 from shipkit.mats import DARK, pal
 from linnet import calloway as C
 
@@ -592,4 +592,6 @@ def build():
         bridge_deck(ship)
     else:                                                          # only moving outside parts matter from afar
         gangway(ship)
+    for k, (y, side) in enumerate(((22.5, "up"), (-22.5, "down"))):
+        guns.turret(ship, f"turret_{k+1}", (0, y), "Fine Line", 6, "Calloway", side, scale=1.25)
     return C.finish(ship)

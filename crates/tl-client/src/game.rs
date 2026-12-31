@@ -673,10 +673,12 @@ impl Game {
             v["ship"]["height"] = json!(self.view.surroundings(ship.pose).and_then(|(_, h)| h));
         }
         if let Some(p) = &self.flying {
-            let (ship, burn) = p.instruments();
-            let height = v["ship"]["height"].take();
+            let (ship, burn) = p.instruments(self.view.newest());
+            let over_land = v["ship"]["height"].take();
             v["ship"] = ship;
-            v["ship"]["height"] = height;
+            // Close to the ground, from its feet to whatever they would touch.
+            let tick = Tick((self.view.now() / TICK_DT) as u64);
+            v["ship"]["height"] = if over_land.is_null() { over_land } else { p.clearance(tick).map_or(over_land, Value::from) };
             v["burn"] = burn;
             if let Some(wick) = p.wick(self.view.newest()) {
                 v["wick"] = wick;
@@ -756,7 +758,7 @@ impl Game {
         self.buildings.hear(&m, self.view.world());
         self.crates.hear(&m, |good| self.jobs.crate_edge(good));
         self.ships.hear(&m);
-        if let Some(news) = self.combat.hear(&m) {
+        for news in self.combat.hear(&m) {
             self.signals().combat().emit(&to_dict(&news));
         }
         match m {
@@ -810,7 +812,7 @@ impl Game {
             ToClient::Event(GameEvent::Social(news)) => {
                 self.friends.hear(&news);
                 self.friends_shown = to_dict(&self.friends.shown());
-                if let SocialNews::Asked { .. } | SocialNews::CompanyChanged | SocialNews::Lesson(_) = news {
+                if let SocialNews::Asked { .. } | SocialNews::CompanyChanged | SocialNews::Lesson(_) | SocialNews::Wears { .. } = news {
                     self.signals().event().emit(&to_dict(&wire::to_script(&news)));
                 }
             }
