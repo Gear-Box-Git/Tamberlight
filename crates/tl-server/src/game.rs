@@ -2233,6 +2233,7 @@ impl<S: Storage> Game<S> {
             self.wick_news(id, event);
         }
         self.move_doors();
+        self.leave_behind();
         self.let_home();
         self.move_ship_doors();
         self.step_backs(&walks);

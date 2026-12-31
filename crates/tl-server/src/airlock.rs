@@ -11,6 +11,8 @@ use tl_sim::{air::{air_outside, can_float, Asked}, cabin::CabinDoor};
 
 /// Whoever is still in an open doorway after flying home this long is helped over the sill, seconds.
 const SQUEEZE: u64 = 4;
+/// A burn this much faster than the ship's ordinary speed leaves people outside behind, m/s.
+const PULLS_AWAY: f64 = 20.0;
 /// Players hear of the air in a room when it has changed by this much.
 const STEP: f64 = 0.1;
 
@@ -56,6 +58,30 @@ impl<S: Storage> Game<S> {
         }
         self.tell_ship_doors(id, was);
         Ok(())
+    }
+
+    /// A long burn moves only the ship and what is inside. Whoever is out on the hull keeps the ordinary
+    /// speed she had, so she is gone in a moment.
+    pub(super) fn leave_behind(&mut self) {
+        for p in self.people.values_mut() {
+            let beside = if let FrameId::Beside(ship) = p.foot.frame { Some(ship) } else { None };
+            // Or just out of a door, with the ship's speed.
+            let left = p.fell_from.filter(|_| p.foot.frame == FrameId::System).map(|f| f.0);
+            let Some(s) = beside.or(left).and_then(|ship| self.ships.get(&ship)) else { continue };
+            let Some(drift) = s.state.burn.and_then(|b| b.elapsed.map(|t| b.drift(t))) else { continue };
+            if s.state.vel.linear.distance(drift) < PULLS_AWAY {
+                continue;
+            }
+            let (foot, at) = (&mut p.foot, s.state.pose);
+            if beside.is_none() {
+                if foot.vel.distance(drift) > foot.vel.distance(s.state.vel.linear) {
+                    foot.vel = drift;
+                }
+                continue;
+            }
+            (foot.frame, foot.pos, foot.basis) = (at.frame, at.pos + at.rot * foot.pos - (s.state.vel.linear - drift) * TICK_DT, (at.rot * foot.basis).normalize());
+            (foot.vel, foot.floor_vel, foot.holding, foot.carrier) = (drift, DVec3::ZERO, false, None);
+        }
     }
 
     /// Doors open by themselves for whoever has flown home to them.

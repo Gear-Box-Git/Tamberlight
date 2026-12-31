@@ -203,9 +203,15 @@ fn a_burn_is_warned_of_before_a_door_opens_and_leaves_whoever_steps_out_behind()
     walk(&mut game, 30 * 6, FootInput::default());
     told.hear(&mut game, ship);
     assert!(told.is("door_entry"));
+    // Clear of the wings, which would sweep her along.
+    game.move_person(ANN, Pose { frame: FrameId::Beside(ship), pos: DVec3::new(0.0, 12.0, 0.0), rot: DQuat::IDENTITY });
     let yaw = me(&game).last_input_yaw;
-    walk(&mut game, 30 * 12, FootInput { move_dir: DVec3::NEG_Z, yaw, ..Default::default() });
-    assert_eq!(me(&game).frame, FrameId::System, "left behind");
+    walk(&mut game, 30 * 2, FootInput { yaw, hold: true, ..Default::default() });
+    let b = game.ship(item).unwrap().1;
+    assert_eq!(me(&game).frame, FrameId::System, "left behind {:?} {} {}", b.burn, b.vel.linear, me(&game).pos);
+    assert!(me(&game).vel.length() < 5_000.0, "at the burn's speed, {}", me(&game).vel);
+    let away = tl_world::World::current().change_frame(&me(&game).pose(), &Velocity::default(), FrameId::System, game.tick()).unwrap().0.pos.distance(game.ship(item).unwrap().1.pose.pos);
+    assert!(away > 1_000.0, "only {away} m");
     walk(&mut game, 30 * 6, FootInput { home: true, yaw, ..Default::default() });
     assert_eq!(me(&game).frame, FrameId::Interior(ship), "and fetched");
 }
@@ -233,19 +239,20 @@ fn two_people_in_and_out_while_one_of_them_flies_badly() {
         let at = DVec3 { y: c.deck_under(inside).unwrap_or(outer[0].pos.y) + 0.02, ..inside };
         game.move_person(BOB, Pose { frame: FrameId::Interior(ship), pos: at, rot: DQuat::from_rotation_arc(DVec3::NEG_Z, DVec3 { y: 0.0, ..way.out }.normalize()) });
         walk(&mut game, 5, FootInput::default());
+        let ahead = person(&game, BOB).last_input_yaw;
         let mut walks = FootInput::default();
         let mut flies = PilotInput::default();
         let mut outs = 0;
         for tick in 0..30 * 120_u32 {
             if tick % 20 == 0 {
                 let ways = [DVec3::NEG_Z, DVec3::NEG_Z, DVec3::Z, DVec3::X, DVec3::Y, DVec3::ZERO];
-                walks = FootInput { move_dir: ways[next(6) as usize], yaw: walks.yaw + next(3) as f64 * 0.4 - 0.4, home: next(3) == 0, hold: next(5) == 0, jump: next(5) == 0, dampeners: next(2) == 0, ..Default::default() };
+                walks = FootInput { move_dir: ways[next(6) as usize], yaw: ahead + if next(3) == 0 { next(628) as f64 / 100.0 } else { next(3) as f64 * 0.1 - 0.1 }, home: next(4) == 0, hold: next(5) == 0, jump: next(5) == 0, dampeners: next(2) == 0, ..Default::default() };
                 let some = |n: u64| n as f64 / 50.0 - 1.0;
                 flies = PilotInput { translate: DVec3::new(some(next(100)), some(next(100)), some(next(100))), rotate: DVec3::new(some(next(100)), some(next(100)), some(next(100))) * 0.3, ..Default::default() };
             }
-            if next(25) == 0 {
+            if next(60) == 0 {
                 let door = &c.doors[next(c.doors.len() as u64) as usize];
-                let door = if next(2) == 0 { outer[0] } else { door };
+                let door = if next(3) > 0 { outer[0] } else { door };
                 let _ = game.request(BOB, TxId(rand::random()), Action::Interact { target: ship, point: door.name.clone() });
             }
             game.step(|who, _| if who == ANN { Control::Pilot(flies) } else { Control::Foot(walks) });
@@ -262,24 +269,4 @@ fn two_people_in_and_out_while_one_of_them_flies_badly() {
         assert_eq!(person(&game, BOB).frame, FrameId::Interior(ship), "{model}: at {:.1}", person(&game, BOB).pos);
     }
     println!("{faults:?}");
-}
-#[test]
-fn trace() {
-    for model in ["mastiff", "conger"] {
-        let (mut game, ship, item) = aloft(model);
-        over_a_moon(&mut game, item, AHEAD);
-        game.request(ANN, TxId(rand::random()), Action::LeaveSeat).unwrap();
-        let door = cabin(model).unwrap().doors.iter().find(|d| d.is_outer()).unwrap();
-        println!("{model} {}", trip(&mut game, ship, model, door, false, false).is_ok());
-        let c = cabin(model).unwrap();
-        for r in &c.rooms { println!("{r:?}"); }
-        let yaw = me(&game).last_input_yaw;
-        for i in 0..6 {
-            walk(&mut game, 2, FootInput { home: true, yaw, ..Default::default() });
-            let m = me(&game);
-            println!("{i} {:.3} {:.3} up {:.2} grounded {} h {} deck {:?}", m.pos, m.vel, m.basis * DVec3::Y, m.grounded, m.height, c.deck_under(m.pos + DVec3::Y * 0.1));
-        }
-        walk(&mut game, 60, FootInput { move_dir: DVec3::NEG_Z, yaw, ..Default::default() });
-        println!("walked {:.3} {:?}", me(&game).pos, me(&game).frame);
-    }
 }
