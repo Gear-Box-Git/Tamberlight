@@ -48,7 +48,7 @@ static func of(s: UiState) -> Array:
 			elif v["fuel"] < 0.15: mild.append("Fuel low, %s" % UiWords.percent(v["fuel"]))
 		if v.get("gear") != null:
 			if v["gear"] > 0.01 and v["gear"] < 0.99: mild.append("Gear moving")
-			elif v["gear"] <= 0.01 and s.landing.get("state", "") == "cleared" and height != null and height < 300.0:
+			elif v["gear"] <= 0.01 and s.landing.get("state", "") == "cleared" and not s.landing.get("leaving", false) and height != null and height < 300.0:
 				bad.append("Gear is up")
 		if float(v.get("g", 1.0)) > 5.0: mild.append("Turning at %.1f g" % v["g"])
 	elif s.context == "foot":

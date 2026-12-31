@@ -168,6 +168,13 @@ func test_stick_lever_is_absolute() -> void:
 	c.feed(axis(3 as JoyAxis, 1.0, false))
 	c.poll()
 	same(c.pilot_input(0.01)["throttle"], 0.0, "lever back is off")
+	c.feed(axis(3 as JoyAxis, -1.0, false))
+	c.cut_engines()
+	same(c.pilot_input(0.01)["throttle"], 0.0, "cut engines stay off with the lever still forward")
+	c.feed(axis(3 as JoyAxis, 1.0, false))
+	c.pilot_input(0.01)
+	c.feed(axis(3 as JoyAxis, -1.0, false))
+	same(c.pilot_input(0.01)["throttle"], 1.0, "until it has been pulled back once")
 	c.free()
 
 

@@ -52,7 +52,8 @@ var radar: Array = []
 var radar_range := 2000.0
 ## {"to", "state": "plan|align|ready|burning", "off_line": degrees, "total_s", "left_s", "distance", "fuel" 0..1}
 var burn := {}
-## {"station", "pad", "queue", "state": "none|asked|queued|cleared|landed", "distance", "height", "side" m off centre}
+## {"station", "pad", "queue", "state": "none|asked|queued|cleared|landed", "distance", "height", "side" m off centre,
+##  "leaving": cleared to go, not to land}
 var landing := {}
 
 ## Offers and jobs you hold. See README.md for the fields.

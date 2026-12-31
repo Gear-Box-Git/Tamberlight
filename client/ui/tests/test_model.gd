@@ -9,6 +9,7 @@ class FakeGame:
 	func request(a: Variant) -> void: sent.append(a)
 	func local_state() -> Dictionary: return now
 	func ship_of(_id: int) -> int: return 3
+	func trips() -> Dictionary: return {"oru": {"trip_min": 3.6, "fuel": 0.2}, "sill": {"blocked": true}}
 
 
 func _link() -> UiGameLink:
@@ -23,7 +24,7 @@ func test_words() -> void:
 	same(UiWords.distance(6800), "6.8 km", "distance")
 	same(UiWords.time_left(260), "4:20", "time")
 	same(UiWords.speed(12500), ["12.5", "km/s"], "fast")
-	same(UiWords.tower(7, {"type": "Cleared", "pad": 14}), "You're clear for pad 14. Follow the lights, and mind the wind.", "Vantry")
+	same(UiWords.tower(7, {"type": "Cleared", "pad": 13}), "You're clear for pad 14. Follow the lights, and mind the wind.", "Vantry")
 	same(UiWords.tower(5, {"Queue": {"place": 3}}), "All pads are full. You are number 3 in the queue. Please hold where you are.", "Corrin")
 
 
@@ -131,6 +132,33 @@ func test_own_body() -> void:
 	l.pull()
 	same([l.state.person["health"], l.state.person["limbs"]["left_leg"], l.state.person["outside"], l.state.person["air"]], [0.6, 0.2, "thin", 0.5], "health, limb, air")
 	check(l.state.person["helmet"], "and what everyone sees is still there")
+	l.free()
+
+
+func test_leaving_and_landing_are_told_apart() -> void:
+	var l := _link()
+	var at := func(d: float, state := "cleared") -> Dictionary:
+		l.game.now = {"connected": true, "context": "pilot", "landing": {"station": "Vantry", "pad": 0, "state": state, "distance": d}}
+		l.pull()
+		return l.state.landing
+	same(at.call(4.0)["leaving"], true, "cleared on the pad is to leave")
+	same(UiTripPanel.content(l.state)["rows"], [["text", "Cleared to leave", "good"]], "and says so")
+	same(at.call(2000.0)["leaving"], true, "still leaving on the way out")
+	same(at.call(3500.0), {}, "then it is over")
+	l.on_event({"type": "Tower", "station": 7, "line": {"type": "Cleared", "pad": 0}})
+	same([at.call(3500.0)["leaving"], l.state.landing["pad"]], [false, 1], "a new clearance from afar is to land, on the pad signed 1")
+	same(at.call(10.0)["leaving"], false, "and stays so all the way down")
+	l.free()
+
+
+func test_the_course_and_trips_reach_the_map() -> void:
+	var l := _link()
+	l.game.now = {"connected": true, "context": "pilot", "burn": {"to": "Corrin Ring", "state": "align"}}
+	l.pull()
+	same(l.state.route, "corrin", "the plotted burn is the course")
+	l.look_up_trips()
+	same(l.state.places["oru"]["trip_min"], 3.6, "minutes to a place")
+	check(str(l.state.places["sill"]["note"]) != "", "and why there is no way")
 	l.free()
 
 

@@ -42,6 +42,7 @@ var _aim := Vector2.ZERO
 var _run := false
 var _crouch := false
 var _parsed := {}
+var _lever_waits := false # a stick's lever counts again once it has been pulled back
 
 
 func _ready() -> void:
@@ -136,6 +137,12 @@ func release_all() -> void:
 	_run = false
 
 
+## Shuts the engines whatever the lever says.
+func cut_engines() -> void:
+	throttle = 0.0
+	_lever_waits = true
+
+
 ## Fields of tl_core::msg::FootInput. move_dir: +X right, +Y up, -Z forward.
 func foot_input(dt: float) -> Dictionary:
 	var look := _look(dt)
@@ -179,8 +186,10 @@ func pilot_input(dt: float) -> Dictionary:
 		clampf(strength("yaw_left") - strength("yaw_right") - look.x, -1, 1),
 		clampf(strength("roll_left") - strength("roll_right"), -1, 1))
 	var lever := _lever()
+	if lever >= 0.0 and lever < 0.05:
+		_lever_waits = false
 	if lever >= 0.0:
-		throttle = lever
+		throttle = 0.0 if _lever_waits else lever
 	else:
 		throttle = clampf(throttle + (strength("throttle_up") - strength("throttle_down")) * dt * LEVER_SPEED, 0, 1)
 	return {

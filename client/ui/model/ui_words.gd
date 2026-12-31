@@ -55,7 +55,7 @@ static func tower(station: int, line: Variant) -> String:
 	var facts := {}
 	for k in ["pad", "place"]:
 		if v[1] is Dictionary and v[1].has(k):
-			facts[k] = int(v[1][k])
+			facts[k] = int(v[1][k]) + (1 if k == "pad" else 0) # pads count from 0, their signs from 1
 	return text.format(facts)
 
 
