@@ -46,6 +46,29 @@ static func cockpit_3d(root: Window) -> void:
 		if c is ColorRect: c.hide()
 
 
+## The real Tern from the pilot's eye.
+static func cockpit_tern(root: Window) -> void:
+	var ship := ShipModel.create("tern")
+	root.add_child(ship)
+	ship.set_aboard(true)
+	ship.apply_visible({"throttle": 0.0, "lift": 0.0, "skin_temp": 290.0})
+	for g in ship.data.lamps:
+		ship.set_lights(str(g), true)
+	UiCockpitScreens.fit(ship, _state("air"))
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-35, 150, 0)
+	root.add_child(sun)
+	var cam := Camera3D.new()
+	cam.near = 0.05
+	cam.fov = 75
+	cam.transform = ship.data.eye("pilot")
+	if OS.get_environment("UI_LOOK_DOWN") != "":
+		cam.rotate_object_local(Vector3.RIGHT, -deg_to_rad(float(OS.get_environment("UI_LOOK_DOWN"))))
+	root.add_child(cam)
+	for c in root.get_children():
+		if c is ColorRect: c.hide()
+
+
 static func _root(root: Window, scene: String) -> UiRoot:
 	var pic := TextureRect.new()
 	pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
