@@ -332,7 +332,7 @@ impl Arena {
         if missiles::launch_rack(&mut me.sys, rack) {
             let (from, pos, vel) = (me.id, me.now.pos, me.now.vel + nose * m.speed * 0.3);
             let target = Some(self.ships[t].id);
-            self.missiles.push(InFlight { model: m.name.clone(), from, target, pos, vel, hp: m.hp, left: m.burn });
+            self.missiles.push(InFlight { model: m.name.clone(), from, target, pos, vel, base: DVec3::ZERO, hp: m.hp, left: m.burn });
         }
     }
 

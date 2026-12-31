@@ -1,23 +1,12 @@
 extends SceneTree
 ## Photographs one thing from every side a player can reach, in the game's own renderer. See README.md.
 ##   godot --path client -s "$PWD/tools/inspect/look_round.gd" -- subject=ship:tern out=/tmp/look [sets=walk,rooms] [only=text] [level=high] [size=1280x720]
-<<<<<<< HEAD
-## subject: ship:<name>, place:<name>, kit:<file in assets/places>, gun:<name>, model:<res path>,
-##   person:<look in people.json>, armour:<body>:<maker_weight>, base:<kind of module, or a few joined with +>
-## sets, for a ship: orbit, walk, near, under, moves, rooms, states, far. For a place: floors, things. Others have one set.
-## cam=x,y,z,tx,ty,tz,fov takes one picture of your own instead. pose=gear:1,door_side:1 sets a ship's parts for it, and stage=space or ground.
-||||||| merged common ancestors
-## subject: ship:<name>, place:<name>, kit:<file in assets/places>, gun:<name>, model:<res path>,
-##   person:<look in people.json>, armour:<body>:<maker_weight>
-## sets, for a ship: orbit, walk, near, under, moves, rooms, states, far. For a place: floors, things. Others have one set.
-## cam=x,y,z,tx,ty,tz,fov takes one picture of your own instead. pose=gear:1,door_side:1 sets a ship's parts for it, and stage=space or ground.
-=======
 ## subject: ship:<name>, place:<name>, kit:<file in assets/places>, gun:<name>[+part...], model:<res path>,
-##   person:<body>[:<clothes>], armour:<body>:<maker_weight>, animal:<kind>, module:<piece of a base>
+##   person:<body>[:<clothes>], armour:<body>:<maker_weight>, animal:<kind>, module:<piece of a base>,
+##   base:<kind of module, or a few joined with +>
 ## sets, for a ship: orbit, walk, near, under, moves, motion, rooms, states, far. For a place: floors, things.
 ##   For the rest: still, motion, damaged (people and base modules). levels works on all of them, when asked for.
 ## cam=x,y,z,tx,ty,tz,fov takes a picture of your own instead; give more with ; between, each as name@pose@numbers. pose=gear:1,door_side:1 sets a ship's parts for it, and stage=space or ground.
->>>>>>> pr/168
 ## Beside each picture goes a second one for the machine: holes (green) and the backs of surfaces (magenta).
 ## views.json lists every camera with the share of both, so any picture can be taken again.
 
@@ -88,14 +77,8 @@ func _run() -> void:
 		"ship": await _plan_ship(name)
 		"place": await _plan_place(name)
 		"kit": _plan_kit(name)
-<<<<<<< HEAD
 		"base": _plan_base(name)
-		"gun", "model", "person", "armour": await _plan_model(kind, arg.subject.substr(kind.length() + 1))
-||||||| merged common ancestors
-		"gun", "model", "person", "armour": await _plan_model(kind, arg.subject.substr(kind.length() + 1))
-=======
 		"gun", "model", "person", "armour", "animal", "module": await _plan_model(kind, arg.subject.substr(kind.length() + 1))
->>>>>>> pr/168
 		_: push_error("no subject like " + arg.subject)
 	if arg.cam != "":
 		_views = []

@@ -46,7 +46,13 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 			seated.push_front({"action": "tower", "text": "Call the tower"})
 		return seated
 	if me["context"] == "gunner":
-		return [{"action": "gun_leave", "text": "Leave the seat"}]
+		var next: Variant = me["combat"].get("next_turret")
+		var out := [{"action": "gun_leave", "text": "Leave the seat"}]
+		if next != null:
+			out.push_front({"action": "gun_next", "text": "Let go of the turret" if next["order"] == null else "Next turret"})
+		return out
+	if CombatRoot.at_station(me.get("combat", {}), me["context"], me["person"]):
+		return _station(me["combat"])
 	if me["person"]["stance"] == "Seated":
 		use = {"text": "Stand up", "action": {"type": "LeaveSeat"}}
 		return [{"action": "use", "text": use["text"]}]
@@ -72,6 +78,8 @@ func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 		return {"type": "LeaveSeat"} if pressed.call("leave_seat") else {}
 	if me["context"] == "gunner":
 		return {"type": "LeaveSeat"} if pressed.call("gun_leave") else {}
+	if CombatRoot.at_station(me.get("combat", {}), me["context"], me["person"]):
+		return {"type": "LeaveSeat"} if pressed.call("seat_leave") else {}
 	if _carried(me) >= 0:
 		for strap: bool in [true, false]:
 			if pressed.call("strap" if strap else "put_down") and (ship >= 0 or not strap):
@@ -83,6 +91,25 @@ func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 	if use.has("screen"):
 		return {"screen": use["screen"], "then": use["action"]} if use.has("action") else {"screen": use["screen"]}
 	return use["action"]
+
+
+## What somebody in a working seat other than the pilot's can do from it.
+static func _station(c: Dictionary) -> Array:
+	var out := []
+	if c["role"] == "Engineer":
+		out.append({"action": "systems", "text": "Power and damage"})
+	if c.get("load") != null:
+		out.append({"action": "seat_load", "text": "Load a torpedo"})
+	if c["role"] == "Loader" and c.get("tubes", 0) > 0:
+		out.append({"action": "seat_torpedo", "text": "Fire a torpedo" if c["tube_lock"] >= 1.0 else "Fire a torpedo once it has a lock"})
+	if c["role"] != "Engineer" and not CombatHud.hostile(c).is_empty():
+		out.append({"action": "seat_target", "text": "Mark the next ship"})
+	if c["role"] == "Scanner" and not c["incoming"].is_empty():
+		out.append({"action": "seat_decoy", "text": "Throw a decoy"})
+	if c.get("next_turret") != null:
+		out.append({"action": "seat_turret", "text": "Take a turret"})
+	out.append({"action": "seat_leave", "text": "Stand up"})
+	return out
 
 
 func _use_prompt(ship: int, feet: Vector3, camera: Transform3D, hands_free: bool) -> Array:
