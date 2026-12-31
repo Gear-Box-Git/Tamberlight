@@ -10,14 +10,15 @@ import numpy as np
 
 from ..kit.mesh import I3, SANS, SERIF, Mesh, catenary, rx, ry, rz
 from ..kit.place import Kit
+from ..vantry import goods as VG
 
 KIT = Kit("vantry_kit")
 piece = KIT.piece
 W, H = 3.0, 3.0
 WALLS = ["plaster", "plaster_ochre", "plaster_red", "brick", "brick_dark"]
 KINDS = ["blank", "window", "lit", "shutter", "closed", "balcony", "pair", "tall", "vent", "grille"]
-FRUIT = ["#D9822B", "#E0A03A", "#B5442B", "#7E8F3A", "#D8B64A", "#A33A2A"]
-GOODS = ["#B0653A", "#C9A25A", "#5F7F62", "#D9D2C0", "#8E3B2C", "#4F6A74", "#A98A62", "#6D7C4A"]
+FRUIT = ["orange", "lemon", "apple", "pear", "onion", "tomato"]   # names in goods.ITEMS
+CURTAINS = ["#B9A88A", "#8C4A38", "#5F7568", "#A98A4A", "#6B7A88", "#C9BFA8"]
 
 
 def quad(m, mat, a, b, c, d, n, color=1.0, uv0=(0, 0)):
@@ -68,6 +69,12 @@ def bay(m, mat="plaster", kind="window", at=(0, 0, 0), rot=I3, color=1.0, trim="
         quad(b, glass, (x0, y, -d), (x1, y, -d), (x1, y + hh, -d), (x0, y + hh, -d), F)
         if detail < 2:
             continue
+        if kind not in ("vent", "closed"):  # curtains drawn back to each side, a blind cord's width behind the bars
+            q = CURTAINS[int(abs(at[0]) * 7 + abs(at[2]) * 3 + abs(at[1]) * 5) % 6]
+            for s in (-1, 1):
+                k = 0.2 + 0.22 * (int(abs(at[0]) * 3 + at[1] * 2 + s) % 3) / 2
+                b.sheet("cloth", lambda u, v: (cx + s * (ww / 2 - 0.05 - ww * k * u * (1 - 0.35 * math.sin(math.pi * min(1, v * 0.75)))), y + 0.06 + (hh - 0.12) * (1 - v),
+                                               -d + 0.012 + 0.008 * math.sin(19 * u)), 5, 3, q, both=False)
         for s in (-1, 1):
             b.box(trim, (0.07, hh, 0.07), (cx + s * (ww / 2 - 0.035), y + hh / 2, -d + 0.03), bevel=0)
         for yy in (y + 0.035, y + hh - 0.035, y + hh * 0.62):
@@ -225,64 +232,29 @@ def bulb(m, at, drop=0.8, shade=True):
 
 
 def goods(m, x0, x1, y, z, rng, deep=0.26):
-    """Fill a shelf from x0 to x1 with boxes, jars and tins."""
-    x = x0
-    while x < x1 - 0.12:
-        w = 0.12 + 0.2 * rng.random()
-        c = GOODS[rng.integers(len(GOODS))]
-        if x + w > x1:
-            break
-        u = rng.random()
-        if u < 0.55:
-            hh = 0.12 + 0.2 * rng.random()
-            m.box("white", (w, hh, deep * (0.6 + 0.4 * rng.random())), (x + w / 2, y + hh / 2, z), ry(8 * (rng.random() - 0.5)), bevel=0.008, color=c)
-        elif u < 0.88:
-            r = min(w / 2, 0.09)
-            m.lathe("clay" if u < 0.7 else "tile_white", [(0, 0), (r * 0.7, 0), (r, r), (r * 0.9, r * 2), (r * 0.45, r * 2.5), (r * 0.5, r * 2.9), (0, r * 2.9)],
-                    (x + w / 2, y, z), seg=8, color=c)
-        x += w + 0.015 + 0.05 * rng.random()
+    """Mixed groceries along a shelf from x0 to x1."""
+    VG.row(m, x0, x1, y, z, rng, ["jar", "tin", "packet", "bottle", "caddy"])
 
 
-def shelves(m, w, at, rng, n=4, h=2.3, rot=I3):
+def crate_fruit(m, at, rot, rng, kinds, w=0.8, d=0.5, h=0.26, scale=1.0):
+    """Slatted crate of fruit or vegetables; more than one kind gets its own side of a divider."""
     b = Mesh()
-    for s in (-1, 1):
-        for z in (-0.16, 0.16):
-            b.box("timber_dark", (0.05, h, 0.05), (s * w / 2, h / 2, z), bevel=0)
+    kinds = [kinds] if isinstance(kinds, str) else kinds
+    n = max(2, round(h / 0.1))
     for i in range(n):
-        y = 0.25 + i * (h - 0.35) / (n - 0.4)
-        b.box("timber", (w, 0.035, 0.38), (0, y, 0), bevel=0)
-        goods(b, -w / 2 + 0.05, w / 2 - 0.05, y + 0.018, 0, rng)
-    return m.merge(b, at, rot)
-
-
-def heap(m, at, r, n, rng, colors, size=0.045, deep=2):
-    """Pile of round fruit inside radius r (a number, or half sizes x, z)."""
-    rr = np.broadcast_to(np.asarray(r, float), 2)
-    for k in range(deep):
-        for _ in range(int(n * (1 - k / (deep + 0.5)))):
-            q = (rng.random(2) * 2 - 1) * (1 - 0.35 * k)
-            if np.isscalar(r) and q @ q > 1:
-                q /= np.linalg.norm(q)
-            s = size * (0.85 + 0.3 * rng.random())
-            m.sphere("skin_fruit", s, (at[0] + q[0] * rr[0], at[1] + s * 0.8 + k * size * 1.3, at[2] + q[1] * rr[1]), seg=7, rings=4,
-                     squash=0.93, color=colors[rng.integers(len(colors))])
-
-
-def bowl(m, at, r, rng, colors):
-    m.lathe("timber_dark", [(0, 0), (r * 0.6, 0), (r, 0.09), (r * 0.94, 0.09), (r * 0.55, 0.03), (0, 0.03)], at, seg=14)
-    heap(m, (at[0], at[1] + 0.04, at[2]), r * 0.72, 9, rng, colors, 0.045, 2)
-
-
-def crate_fruit(m, at, rot, rng, colors, w=0.8, d=0.5, h=0.26, size=0.05):
-    b = Mesh()
-    for y in (0.06, 0.16, 0.26):
-        if y > h:
-            break
+        y = 0.045 + i * h / n
         for s in (-1, 1):
-            b.box("timber_pale", (w, 0.08, 0.015), (0, y - 0.01, s * d / 2), bevel=0, color=0.85 + 0.2 * rng.random())
-            b.box("timber_pale", (0.015, 0.08, d), (s * w / 2, y - 0.01, 0), bevel=0, color=0.85 + 0.2 * rng.random())
-    b.box("timber_pale", (w, 0.015, d), (0, 0.01, 0), bevel=0)
-    heap(b, (0, h - 0.1, 0), (w / 2 - 0.06, d / 2 - 0.06), int(w * d * 50), rng, colors, size, 2)
+            VG.plank(b, "timber_pale", (w, h / n - 0.018, 0.014), (0, y, s * d / 2), seed=i + s, color=0.8 + 0.25 * rng.random())
+            VG.plank(b, "timber_pale", (0.014, h / n - 0.018, d), (s * w / 2, y, 0), seed=i, color=0.8 + 0.25 * rng.random())
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            b.box("timber_dark", (0.035, h + 0.03, 0.035), (sx * (w / 2 - 0.025), h / 2 + 0.015, sz * (d / 2 - 0.025)), bevel=0.003)
+    b.box("timber_dark", (w - 0.02, 0.012, d - 0.02), (0, h - 0.076, 0), bevel=0)
+    k = len(kinds)
+    for i, q in enumerate(kinds):
+        VG.pile(b, q, (-w / 2 + w * (i + 0.5) / k, h - 0.07, 0), w / k / 2 - 0.03, d / 2 - 0.02, rng, 2, scale, VG.ITEMS[q][0] * 0.95 if q in ("cabbage",) else 0.088)
+        if i:
+            b.box("timber_pale", (0.012, 0.1, d - 0.02), (-w / 2 + w * i / k, h - 0.05, 0), bevel=0)
     return m.merge(b, at, rot)
 
 
@@ -354,7 +326,7 @@ def hang_sign(m, text, w, h, at, rot=I3, mat="blue_grey", ink="#E4D9C2", font=SE
 
 
 def shopfront(m, w, name, seed, at=(0, 0, 0), rot=I3, h=3.4, depth=2.6, counter="red", board="red", stripes=("#A8392B", "#DDD2BE"), wall="plaster",
-              wcolor=1.0, stock="food", cloth=True):
+              wcolor=1.0, stock="spice", cloth=True, stock_mesh=None):
     """Open shop: counter at the front, stocked shelves behind, bulbs, awning and name board. Returns world-less lamp points."""
     g = np.random.default_rng(seed)
     b = Mesh()
@@ -370,40 +342,25 @@ def shopfront(m, w, name, seed, at=(0, 0, 0), rot=I3, h=3.4, depth=2.6, counter=
     for s in (-1, 1):
         b.box("timber_dark", (0.16, oh, 0.2), (s * (w / 2 - 0.08), oh / 2, -0.02), bevel=0.015)
     b.box("timber_dark", (w, 0.14, 0.2), (0, oh - 0.07, -0.02), bevel=0.015)
-    # counter with boarded front
+    # counter with boarded front, a kick board and a rail along the top
     cw = w - 0.34
-    b.box("timber_pale", (cw + 0.06, 0.06, 0.78), (0, 0.98, -0.2), bevel=0.012)
-    n = max(4, round(cw / 0.3))
+    top = max(1, round(cw / 1.4))
+    for i in range(top):
+        for q in range(4):
+            VG.plank(b, "timber_pale", (cw / top - 0.004, 0.05, 0.19), (-cw / 2 + cw / top * (i + 0.5), 0.985, -0.475 + 0.193 * q), seed=int(g.integers(6)), bevel=0.004)
+    b.box("timber_dark", (cw + 0.02, 0.05, 0.03), (0, 0.95, 0.185), bevel=0.008)
+    n = max(4, round(cw / 0.22))
     for i in range(n):
-        b.box(counter, (cw / n - 0.012, 0.94, 0.04), (-cw / 2 + cw / n * (i + 0.5), 0.47, 0.1), bevel=0.006, color=0.85 + 0.2 * g.random())
+        at_, sz = (-cw / 2 + cw / n * (i + 0.5), 0.5, 0.1), (cw / n - 0.008, 0.88, 0.03)
+        if counter.startswith("timber"):
+            VG.plank(b, counter, sz, at_, seed=int(g.integers(6)), color=0.85 + 0.2 * g.random())
+        else:
+            b.box(counter, sz, at_, bevel=0.005, color=0.8 + 0.2 * g.random())
+    b.box("timber_dark", (cw, 0.1, 0.05), (0, 0.05, 0.11), bevel=0.005)
     b.box("timber_dark", (cw, 0.94, 0.5), (0, 0.47, -0.2), skip="-y+y+z")
-    # stock
-    sn = max(1, round(cw / 2.2))
-    for i in range(sn):
-        sw = cw / sn - 0.12
-        shelves(b, sw, (-cw / 2 + cw / sn * (i + 0.5), 0, -depth + 0.24), g)
-    for s in (-1, 1):
-        shelves(b, depth - 0.85, (s * (w / 2 - 0.24), 0, -depth / 2 - 0.36), g, rot=ry(-90 * s))
-    if stock == "food":
-        x = -cw / 2 + 0.28
-        while x < cw / 2 - 0.25:
-            bowl(b, (x, 1.01, -0.12 + 0.1 * (g.random() - 0.5)), 0.17 + 0.05 * g.random(), g, [FRUIT[g.integers(6)], FRUIT[g.integers(6)]])
-            x += 0.45 + 0.35 * g.random()
-        for i in range(max(2, int(w / 1.5))):  # strings of peppers or onions
-            x = -cw / 2 + cw * (i + 0.3 + 0.4 * g.random()) / max(2, int(w / 1.5))
-            b.rod("black", (x, 1.95, -0.45), (x, oh, -0.45), 0.005, seg=3)
-            for k in range(9):
-                a = k * 2.4
-                b.sphere("skin_fruit", 0.036, (x + 0.03 * math.cos(a), 2.2 - k * 0.045, -0.45 + 0.03 * math.sin(a)), seg=6, rings=4, squash=1.3, color="#8E2F1E")
-    elif stock == "tools":
-        for i in range(int(cw / 0.35)):
-            x = -cw / 2 + 0.2 + 0.35 * i
-            goods(b, x, x + 0.3, 1.01, -0.2, g, 0.3)
-            L = 0.35 + 0.3 * g.random()
-            b.rod("steel", (x, 2.5 - L, -0.4), (x, 2.5, -0.4), 0.012, seg=5)
-            b.box("steel_dark", (0.11, 0.05, 0.03), (x, 2.5 - L, -0.4), bevel=0.006)
-    else:
-        goods(b, -cw / 2 + 0.1, cw / 2 - 0.1, 1.01, -0.2, g, 0.36)
+    VG.fit_out(b if stock_mesh is None else (q := Mesh()), stock, cw, depth, oh, g)
+    if stock_mesh is not None:
+        stock_mesh.merge(q, at, rot)
     lamps = []
     for i in range(max(2, round(w / 1.6))):
         x = -cw / 2 + cw * (i + 0.5) / max(2, round(w / 1.6))
@@ -416,6 +373,26 @@ def shopfront(m, w, name, seed, at=(0, 0, 0), rot=I3, h=3.4, depth=2.6, counter=
     b.collide((w, h, depth + 0.16), (0, h / 2, -depth / 2 + 0.08))
     m.merge(b, at, rot)
     return [rot @ np.array(q) + np.asarray(at, float) for q in lamps]
+
+
+def meter(m, at, rot=I3):
+    """Electricity meter: dial behind glass, turning disc, warning mark, lead seal and conduit below."""
+    b = Mesh()
+    b.box("sign_green", (0.3, 0.42, 0.12), (0, 0, 0.06), bevel=0.012)
+    b.box("sign_green", (0.27, 0.39, 0.012), (0, 0, 0.124), bevel=0.004, color=1.2)
+    b.cyl("steel", 0.098, 0.02, (0, 0.07, 0.128), rx(90), 20)
+    b.cyl(VG.G, 0.085, 0.006, (0, 0.07, 0.147), rx(90), 20, color="#EFE6D0")
+    for i in range(5):
+        b.box(VG.G, (0.02, 0.026, 0.002), (-0.048 + 0.024 * i, 0.1, 0.154), bevel=0, color="#2B2622" if i < 4 else "#A8392B")
+        b.box(VG.G, (0.004, 0.014, 0.002), (-0.048 + 0.024 * i, 0.1, 0.1552), bevel=0, color="#EFE6D0")
+    b.box("steel_bright", (0.1, 0.005, 0.004), (0, 0.055, 0.155), bevel=0)
+    b.box(VG.G, (0.01, 0.007, 0.005), (0.02, 0.055, 0.1555), bevel=0, color="#A8392B")
+    VG.lines(b, 0.09, 0.03, 2, (0, 0.028, 0.1535))
+    VG.flat(b, VG.G, [(-0.05, -0.15), (0.05, -0.15), (0, -0.065)], 0.002, (0, 0, 0.13), color="#D9B23A")
+    VG.flat(b, VG.G, [(0.006, -0.088), (-0.012, -0.118), (-0.001, -0.118), (-0.006, -0.142), (0.012, -0.112), (0.001, -0.112)], 0.001, (0, 0, 0.132), color="#2B2622")
+    b.rod("steel_bright", (0.115, -0.03, 0.13), (0.115, -0.03, 0.142), 0.012, 8, True)
+    b.rod("steel_dark", (0, -0.21, 0.05), (0, -1.35, 0.05), 0.016, 6)
+    return m.merge(b, at, rot)
 
 
 def shut_front(m, w, seed, at=(0, 0, 0), rot=I3, h=3.4, mat="plaster", color=1.0, paint="green"):
@@ -435,10 +412,18 @@ def shut_front(m, w, seed, at=(0, 0, 0), rot=I3, h=3.4, mat="plaster", color=1.0
     for s in (-0.55, 0.55):
         b.box("timber_dark", (0.12, 2.3, 0.2), (dx + s, 1.15, -0.02), bevel=0.012)
     b.box("timber_dark", (1.22, 0.14, 0.2), (dx, 2.33, -0.02), bevel=0.012)
-    b.sphere("steel_bright", 0.03, (dx + 0.4, 1.05, -0.06), seg=8, rings=6)
+    # handle and lock plate, letter slot, number, door hood
+    b.box("gold_foil", (0.05, 0.2, 0.008), (dx + 0.4, 1.06, -0.066), bevel=0.002)
+    b.lathe("gold_foil", [(0.01, 0), (0.01, 0.03), (0.028, 0.04), (0.03, 0.055), (0.02, 0.068), (0, 0.07)], (dx + 0.4, 1.1, -0.063), rx(90), 12, crease=60)
+    b.box("black", (0.008, 0.026, 0.003), (dx + 0.4, 1.0, -0.061), bevel=0)
+    b.box("gold_foil", (0.26, 0.06, 0.01), (dx, 0.86, -0.066), bevel=0.003)
+    b.box("black", (0.21, 0.014, 0.004), (dx, 0.86, -0.06), bevel=0)
+    b.text("gold_foil", str(2 + seed % 37), 0.09, (dx, 1.6, -0.07), depth=0.006, font=SERIF)
     b.box("flagstone", (1.4, 0.16, 0.4), (dx, 0.08, 0.2), bevel=0.02)
-    b.box("sign_green", (0.32, 0.45, 0.16), (dx + 0.95, 1.45, 0.08), bevel=0.015)
+    meter(b, (dx + 0.95, 1.45, 0))
     b.rod("steel_dark", (dx + 0.95, 1.65, 0.05), (dx + 0.95, h, 0.05), 0.02, seg=6)
+    for y in (2.1, 2.9):
+        b.box("steel_dark", (0.1, 0.03, 0.04), (dx + 0.95, y, 0.03), bevel=0)
     b.collide((w, h, 0.4), (0, h / 2, -0.2))
     return m.merge(b, at, rot)
 
@@ -451,7 +436,13 @@ def fruit_cart(m, at=(0, 0, 0), rot=I3, seed=3):
     for s in (-1, 1):
         b.box("red", (2.0, 0.24, 0.05), (0, 0.92, s * 0.53), bevel=0.01)
         b.box("red", (0.05, 0.24, 1.05), (s * 1.0, 0.92, 0), bevel=0.01)
-    heap(b, (0, 0.86, 0), (0.9, 0.45), 75, g, FRUIT, 0.052, 3)
+    for i, k in enumerate(("orange", "apple", "pear", "tomato", "lemon")):
+        x = -0.79 + 0.395 * i
+        VG.pile(b, k, (x, 0.9, 0), 0.19, 0.49, g, 2)
+        VG.tag(b, (x, 1.05, 0.56), str(2 + i))
+        if i:
+            b.box("timber", (0.014, 0.2, 1.02), (x - 0.198, 0.93, 0), bevel=0)
+    b.box("timber_dark", (1.94, 0.05, 1.0), (0, 0.865, 0), bevel=0)
     for s in (-1, 1):
         for x in (-0.62,):
             c = np.array([x, 0.42, s * 0.6])
@@ -525,12 +516,13 @@ fruit_cart(KIT.add("va_fruit_cart", Mesh(), 120))
 jar(KIT.add("va_jar", Mesh(), 80), (0, 0, 0))
 ac_box(KIT.add("va_ac", Mesh(), 90))
 plant(KIT.add("va_plant", Mesh(), 60), (0, 0, 0), 1.4, np.random.default_rng(4))
-crate_fruit(KIT.add("va_fruit_crate", Mesh(), 80), (0, 0, 0), I3, np.random.default_rng(5), FRUIT[:3])
+crate_fruit(KIT.add("va_fruit_crate", Mesh(), 80), (0, 0, 0), I3, np.random.default_rng(5), ["apple", "orange"])
 wall_lamp(KIT.add("va_wall_lamp", Mesh(), 160), (0, 0, 0))
 for _i, (_a, _b) in enumerate((("#A8392B", "#DDD2BE"), ("#3F6B58", "#DDD2BE"), ("#B5762F", "#D8C7A4"))):
     awning(KIT.add(f"va_awning_{'abc'[_i]}", Mesh(), 200), 3.0, 1.3, (0, 0, 0), c1=_a, c2=_b)
 for _i in range(3):
-    shopfront(KIT.add(f"va_shop_{'abc'[_i]}", Mesh(), 250), 3.0 + _i, "", 40 + _i, stripes=[("#A8392B", "#DDD2BE"), ("#3F6B58", "#DDD2BE"), ("#B5762F", "#D8C7A4")][_i])
+    shopfront(KIT.add(f"va_shop_{'abc'[_i]}", Mesh(), 250), 3.0 + _i, "", 40 + _i, stock=["spice", "tea", "bread"][_i],
+              stripes=[("#A8392B", "#DDD2BE"), ("#3F6B58", "#DDD2BE"), ("#B5762F", "#D8C7A4")][_i])
 
 
 @piece(far=60)

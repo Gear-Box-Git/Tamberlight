@@ -9,6 +9,8 @@ import numpy as np
 
 from ..kit.mesh import I3, SANS, SERIF, Mesh, catenary, rx, ry, rz, smooth_path
 from ..kits import vantry as V
+from . import gear  # noqa: F401  adds the gunsmith and the outfitter to the trades
+from . import goods as VG
 
 Y = 0.3       # walking level
 GH = 3.4      # ground floor height
@@ -121,7 +123,7 @@ def back_rows(p):
             while x < 92:
                 nb = 2 + int(g.integers(2))
                 V.house(a if x < 64 else b, nb, 3, lo + int(g.integers(4)), V.WALLS[g.integers(5)], int(g.integers(1e6)), 0.85 + 0.25 * g.random(),
-                        detail=1, found=5, at=(x + nb * 1.5, 0, s * z0), rot=S if s < 0 else N)
+                        detail=2 if x == 37.0 else 1, found=5, at=(x + nb * 1.5, 0, s * z0), rot=S if s < 0 else N)
                 x += nb * 3 + (0 if g.random() < 0.6 else 1.5)
     # up the cliff: the real ground rises from (94, -3) to (109, 62), so each row stands just in front of it
     c = Mesh()
@@ -138,8 +140,8 @@ def back_rows(p):
                     at=(x - 1.2 * g.random() * (lvl > 0), y, mid), rot=ry(-90))
             z += nb * 3 + (0 if g.random() < 0.7 else 1.0)
     p.own_mesh("street_back_a", a)
-    p.own_mesh("street_back_b", b)
-    p.own_mesh("street_cliff", c)
+    p.own_mesh("street_back_b", b, shadow=False)
+    p.own_mesh("street_cliff", c, shadow=False)
     # terrace walls that carry the cliff rows, and side walls closing the landing
     w = Mesh()
     for x, y in ((97.2, 14.0), (100.2, 27.0), (103.2, 40.0), (105.9, 52.0)):
@@ -150,13 +152,14 @@ def back_rows(p):
 
 
 def shops(p):
-    front = {0: Mesh(), 1: Mesh()}
+    front, stock = {0: Mesh(), 1: Mesh()}, {}
     lamps = []
 
     def shop(s, x0, w, name, seed, **k):
         off = next(h[6] for h in HOUSES if h[0] == s and h[1] <= x0 + 0.1 and x0 < h[1] + h[2] * 3 - 0.1)
         at, r = side(s, x0 + w / 2, off)
-        L = V.shopfront(front[int(x0 >= 60)], w, name, seed, at, r, GH, **k)
+        stock[f"{s}{int(x0)}"] = Mesh()
+        L = V.shopfront(front[int(x0 >= 60)], w, name, seed, at, r, GH, stock_mesh=stock[f"{s}{int(x0)}"], **k)
         lamps.append((x0, np.mean(L, 0), w))
 
     def shut(s, x0, w, seed, **k):
@@ -168,29 +171,32 @@ def shops(p):
         m.shade(grime)
         front[int(x0 >= 60)].merge(m)
 
-    shop("s", 40.0, 5.0, "ODA'S NOODLES", 1, counter="red", board="red", stripes=RED)
+    shop("s", 40.0, 5.0, "ODA'S NOODLES", 1, counter="red", board="red", stripes=RED, stock="noodles")
     shut("s", 36.0, 4.0, 31, paint="green")
     shut("s", 45.0, 6.0, 33, paint="green")
-    shop("s", 51.0, 4.5, "", 3, counter="sign_green", stripes=RED)
+    shop("s", 51.0, 4.5, "CREWE'S TEA HOUSE", 3, counter="sign_green", board="sign_green", stripes=RED, stock="tea")
     shut("s", 55.5, 4.5, 34, paint="red")
-    shop("s", 60.0, 4.5, "SPICE & SALT", 5, counter="timber", board="sign_green", stripes=OCHRE)
-    shut("s", 64.5, 4.5, 35, paint="teal")
-    shop("s", 69.0, 5.0, "HARL BREAD", 7, counter="timber", board="red", stripes=GREEN)
+    shop("s", 60.0, 4.5, "SPICE & SALT", 5, counter="timber", board="sign_green", stripes=OCHRE, stock="spice")
+    shop("s", 64.5, 4.5, "KETTLE & PIKE", 6, counter="timber_dark", board="timber_dark", stripes=GREEN, stock="guns")
+    shop("s", 69.0, 5.0, "HARL BREAD", 7, counter="timber", board="red", stripes=GREEN, stock="bread")
     shut("s", 74.0, 4.0, 36, paint="timber_dark")
     shut("s", 78.0, 4.5, 37, paint="green")
-    shop("s", 82.5, 4.5, "", 9, counter="blue_grey", stripes=RED, stock="tools")
+    shop("s", 82.5, 4.5, "POTS & PANS", 9, counter="blue_grey", board="blue_grey", stripes=RED, stock="pans")
     shut("s", 87.0, 9.0, 38, paint="red")
     shut("n", 36.0, 3.8, 41, paint="teal")
-    shop("n", 39.8, 5.2, "LAMP & WIRE", 2, counter="timber", board="timber_dark", cloth=False, stock="food")
-    shop("n", 45.0, 4.5, "", 4, counter="timber", stripes=RED, stock="tools")
+    shop("n", 39.8, 5.2, "LAMP & WIRE", 2, counter="timber", board="timber_dark", cloth=False, stock="lamps")
+    shop("n", 45.0, 4.5, "IRON & EDGE", 4, counter="timber", board="timber_dark", stripes=RED, stock="tools")
     shut("n", 49.5, 4.5, 42, paint="green")
-    shop("n", 54.0, 5.0, "SCALES", 6, counter="red", board="blue_grey", stripes=OCHRE, stock="tools")
+    shop("n", 54.0, 5.0, "SCALES", 6, counter="red", board="blue_grey", stripes=OCHRE, stock="scales")
     shut("n", 59.0, 4.0, 43, paint="red")
     shop("n", 75.0, 4.5, "MENDING", 8, counter="sign_green", board="timber_dark", stripes=GREEN, stock="cloth")
     shut("n", 79.5, 4.5, 44, paint="teal")
-    shut("n", 84.0, 12.0, 45, paint="green")
+    shop("n", 84.0, 4.5, "SUITS & SEALS", 9, counter="blue_grey", board="blue_grey", stripes=OCHRE, stock="suits")
+    shut("n", 88.5, 7.5, 45, paint="green")
     for k, v in front.items():
         p.own_mesh(f"street_shops_{k}", v, far=220, shadow=False)
+    for k, v in stock.items():  # small things: drawn only from near by, one shop at a time
+        p.own_mesh(f"street_stock_{k}", v, far=30, shadow=False)
     for x0, q, w in lamps:
         p.light(q + [0, 0.1, 0], "#FFC07A", 2.2, 4.6, far=45, shadow=False)
 
@@ -267,14 +273,57 @@ def overhead(p):
     p.own_mesh("street_lamps", lm, far=300, shadow=False)
 
 
+NOTICES = ["WANTED", "PILOT", "CARGO", "CREW", "PAID", "LOST CAT", "ROOMS", "REPAIRS", "TERN", "TODAY", "GUARD", "SALVAGE", "COOK", "ORE", "TRADE"]
+
+
+def notice(m, i, at, rot, c):
+    """Printed job sheet: a heading, a picture on some, a few lines, tear-off strips on others, two pins."""
+    g = np.random.default_rng(i + 40)
+    w, h = 0.24 + 0.05 * g.random(), 0.29 + 0.03 * g.random()
+    P = lambda x, y, z=0.0015: np.asarray(at, float) + rot @ np.array([x, y, z])
+    VG.card(m, w, h, at, rot, c)
+    ink = ["#2B2622", "#8E2F22", "#2A4A5A"][i % 3]
+    t = Mesh().text(VG.G, NOTICES[i % 15], 0.04, depth=0, font=SANS if i % 2 else SERIF)
+    lo, hi = t.bounds()
+    k = min(1.0, (w - 0.05) / (hi[0] - lo[0]))
+    m.text(VG.G, NOTICES[i % 15], 0.04 * k, P(0, h / 2 - 0.07), rot, 0, SANS if i % 2 else SERIF, color=ink)
+    if i % 4 == 1:
+        VG.card(m, w * 0.62, h * 0.3, P(0, 0.02), rot, "#8C8474")
+        q = Mesh()
+        VG.flat(q, VG.G, [(-0.05, -0.012), (0.03, -0.012), (0.056, 0.0), (0.03, 0.008), (0.012, 0.022), (-0.012, 0.008), (-0.05, 0.02)], 0.0003, color="#2B2622")
+        m.merge(q, P(0, 0.018, 0.002), rot)
+        VG.lines(m, w * 0.75, 0.07, 3, P(0, -0.09), rot, i)
+    else:
+        VG.lines(m, w * 0.78, h * 0.5, 6, P(0, -0.02), rot, i)
+    if i % 4 == 2:
+        for q in range(5):
+            VG.card(m, 0.002, 0.035, P(-w / 2 + w * (q + 0.5) / 5, -h / 2 + 0.018), rot, ink)
+    if i % 5 == 0:  # stamp
+        m.lathe(VG.G, [(0.034, 0), (0.028, 0)], P(w / 2 - 0.05, -h / 2 + 0.055), rot @ rx(90), 16, "#A8392B")
+    for s in (-1, 1):
+        m.sphere(VG.G, 0.008, P(s * (w / 2 - 0.02), h / 2 - 0.015, 0.004), 7, 4, color=["#A8392B", "#D9B23A", "#3E5F78"][(i + s) % 3])
+
+
+def stool(m, at):
+    """Round wooden stool with a ring for the feet."""
+    b = Mesh()
+    b.lathe("timber", [(0, 0.6), (0.15, 0.6), (0.165, 0.615), (0.165, 0.635), (0.15, 0.65), (0, 0.645)], seg=18)
+    for k in range(4):
+        a = math.pi / 4 + k * math.pi / 2
+        c, s = math.cos(a), math.sin(a)
+        b.rod("steel_dark", (0.19 * c, 0, 0.19 * s), (0.11 * c, 0.61, 0.11 * s), 0.013, 7)
+    VG.torus(b, "steel_dark", 0.163, 0.009, (0, 0.21, 0), I3, 16, 5)
+    b.collide((0.32, 0.65, 0.32), (0, 0.325, 0))
+    m.merge(b, at)
+
+
 def props(p):
     g = np.random.default_rng(5)
     m = Mesh()
-    F = V.FRUIT
     zs = -(FACE - 0.55)
     # foreground left, under Oda's counter
-    V.crate_fruit(m, (40.7, Y, zs + 0.12), ry(8), g, ["#E2C48F", "#D9B36C", "#E8CF9B"], 0.9, 0.62, 0.36, 0.07)
-    V.crate_fruit(m, (41.75, Y, zs - 0.02), ry(-12), g, ["#D9A85C", "#C76B3A"], 0.62, 0.5, 0.26, 0.055)
+    V.crate_fruit(m, (40.7, Y, zs + 0.12), ry(8), g, ["cabbage", "onion"], 0.9, 0.62, 0.36)
+    V.crate_fruit(m, (41.75, Y, zs - 0.02), ry(-12), g, ["carrots"], 0.62, 0.5, 0.26)
     V.jar(m, (45.4, Y, zs - 0.1), 1.05)
     V.jar(m, (46.0, Y, zs - 0.2), 0.85, 0.85)
     V.jar(m, (41.1, Y, 1.85), 1.0, 0.95)
@@ -285,17 +334,33 @@ def props(p):
     m.merge(station["pr_drum"], (45.2, Y, 1.95))
     m.merge(station["pr_drum"], (49.0, Y, -1.9))
     m.merge(station["pr_drum"], (59.3, Y, 1.95))
-    V.crate_fruit(m, (54.0, Y, -1.95), ry(3), g, F[:3], 0.9, 0.5, 0.36)
-    V.crate_fruit(m, (54.0, Y + 0.38, -1.95), ry(-4), g, F[2:], 0.9, 0.5, 0.26)
-    V.crate_fruit(m, (56.4, Y, 1.95), ry(2), g, F[1:4], 0.9, 0.5, 0.36)
-    for x, z, s in ((60.9, 1.95, 0.8), (68.2, -1.9, 0.9), (68.8, -1.95, 0.7), (78.4, 1.95, 0.9), (82.0, -1.95, 1.0)):
+    V.crate_fruit(m, (54.0, Y, -1.95), ry(3), g, ["lemon", "orange"], 0.9, 0.5, 0.36)
+    V.crate_fruit(m, (54.0, Y + 0.38, -1.95), ry(-4), g, ["pear", "apple"], 0.9, 0.5, 0.26)
+    V.crate_fruit(m, (56.4, Y, 1.95), ry(2), g, ["tomato", "aubergine"], 0.9, 0.5, 0.36)
+    for x, z, s in ((60.9, 1.95, 0.8), (77.5, -1.9, 0.9), (78.1, -1.95, 0.7), (78.4, 1.95, 0.9), (87.6, -1.95, 1.0)):
         V.jar(m, (x, Y, z), s, 0.8 + 0.3 * g.random())
-    for x, z in ((64.6, 1.72), (73.4, 1.72), (65.9, -1.98), (77.0, -1.98), (86.9, 2.0), (86.9, -2.0)):
+    for x, z in ((64.6, 1.72), (73.4, 1.72), (74.4, -1.98), (88.0, 2.0), (82.1, -2.0)):
         V.plant(m, (x, Y, z), 2.2, g)
         m.collide((0.4, 0.6, 0.4), (x, Y + 0.3, z))
     for (x, z, w, d) in ((41.2, zs, 2.0, 0.7), (45.7, zs - 0.15, 1.3, 0.7), (41.45, 1.92, 1.4, 0.6), (54.0, -1.95, 0.9, 0.5), (56.4, 1.95, 0.9, 0.5),
-                         (68.5, -1.92, 1.3, 0.6)):
+                         (77.8, -1.92, 1.3, 0.6)):
         m.collide((w, 0.8, d), (x, Y + 0.4, z))
+    for x in (43.0, 43.75, 44.5):
+        stool(m, (x, Y, -1.72))
+    # Oda's menu, chalked on a board that stands by the stools
+    b = Mesh()
+    for s in (-1, 1):
+        b.box("timber_dark", (0.56, 0.95, 0.025), (0, 0.5, s * 0.12), rx(-s * 13), bevel=0.006)
+        b.box(VG.G, (0.48, 0.84, 0.028), (0, 0.51, s * 0.12), rx(-s * 13), bevel=0, color="#24282A")
+        r = ry(0 if s > 0 else 180) @ rx(-13)
+        o = np.array([0, 0.51, s * 0.12])
+        b.text(VG.G, "ODA'S", 0.075, o + r @ np.array([0, 0.3, 0.0145]), r, 0, SERIF, color="#EFE6D0")
+        for k, (q, c) in enumerate((("BROTH", "4"), ("EGG", "5"), ("PEPPER", "6"), ("DUMPLINGS", "7"), ("TEA", "1"))):
+            y = 0.17 - 0.105 * k
+            b.text(VG.G, q, 0.043, o + r @ np.array([-0.2, y, 0.0145]), r, 0, SANS, "l", "#EFE6D0")
+            b.text(VG.G, c, 0.043, o + r @ np.array([0.2, y, 0.0145]), r, 0, SANS, "r", "#E0B04A")
+    b.collide((0.56, 1.0, 0.45), (0, 0.5, 0))
+    m.merge(b, (39.6, Y, -1.75), ry(-20))
     # benches
     bench = p.kits[-1].pieces["va_bench"]
     for i, (x, z, r) in enumerate(((62.0, 1.98, N), (76.0, -1.98, S), (81.0, 1.98, N))):
@@ -304,11 +369,12 @@ def props(p):
     # job board
     b = Mesh()
     b.box("timber_dark", (1.9, 1.25, 0.07), (0, 1.55, 0), bevel=0.01)
-    b.box("timber_pale", (1.76, 1.1, 0.02), (0, 1.55, 0.04), bevel=0)
+    b.box(VG.G, (1.76, 1.1, 0.02), (0, 1.55, 0.04), bevel=0, color="#8C6A45")
+    for y in (0.99, 2.11):
+        b.box("timber_dark", (1.86, 0.05, 0.04), (0, y, 0.045), bevel=0.006)
     for i in range(15):
         c = ["#E8E0CC", "#D9CDAE", "#D6DAD4", "#C9B98F"][g.integers(4)]
-        b.box("paint_white", (0.2 + 0.08 * g.random(), 0.24 + 0.08 * g.random(), 0.004), (-0.7 + 0.35 * (i % 5) * 1.0, 1.9 - 0.34 * (i // 5), 0.055),
-              rz(7 * (g.random() - 0.5)), bevel=0, color=c)
+        notice(b, i, (-0.7 + 0.35 * (i % 5), 1.91 - 0.345 * (i // 5), 0.053 + 0.001 * (i % 2)), rz(6 * (g.random() - 0.5)), c)
     b.box("red", (1.9, 0.26, 0.08), (0, 2.32, 0), bevel=0.01)
     b.text("paint_white", "WORK", 0.14, (0, 2.25, 0.04), depth=0.012, font=SERIF, color="#E9DFCB", track=0.1)
     b.box("rust", (2.1, 0.03, 0.4), (0, 2.5, 0.12), rx(12), bevel=0)
@@ -316,9 +382,104 @@ def props(p):
         b.box("timber_dark", (0.09, 2.5, 0.09), (s, 1.25, -0.02))
     b.collide((2.0, 2.4, 0.2), (0, 1.2, 0))
     m.merge(b, (52.0, Y, 2.12), N)
+    p.point("term_gunsmith", "terminal", (66.75, Y, -1.35), 1.8, yaw=0.0, label="Gunsmith")
+    p.point("term_outfitter", "terminal", (86.25, Y, 1.35), 1.8, yaw=180.0, label="Suits and armour")
     p.point("term_jobs_vantry", "terminal", (52.0, Y, 1.2), 1.5, yaw=180.0, label="Job board")
     m.box("lamp_warm", (1.2, 0.03, 0.05), (52.0, Y + 2.42, 1.95), bevel=0)
-    p.own_mesh("street_props", m, far=220)
+    # two halves, so that neither is drawn from the pads or the cutting, behind the houses
+    a, b = Mesh(), Mesh()
+    for k, ps in m.parts.items():
+        for q in ps:
+            (a if q[0][:, 0].mean() < 60 else b).parts.setdefault(k, []).append(q)
+    a.col = m.col
+    p.own_mesh("street_props_0", a, far=36)
+    p.own_mesh("street_props_1", b, far=36)
+
+
+def monitor(m, at, rot, rate):
+    """Bedside monitor on a wall arm: heartbeat trace, breathing trace and big numbers."""
+    b = Mesh()
+    b.box("steel_dark", (0.12, 0.12, 0.02), (0, 0, 0.01), bevel=0.004)
+    b.beam("steel", (0, 0, 0.02), (0, 0, 0.13), 0.04)
+    b.box("paint_white", (0.52, 0.38, 0.07), (0, 0, 0.16), bevel=0.02)
+    b.box("glass_dark", (0.46, 0.27, 0.004), (0, 0.03, 0.1965), bevel=0)
+    xs = np.linspace(-0.21, 0.08, 59)
+    beat = np.interp((xs + 0.21) % 0.095, [0, 0.02, 0.03, 0.036, 0.043, 0.05, 0.056, 0.07, 0.08, 0.095], [0, 0, 0.008, 0, 0.05, -0.02, 0, 0.012, 0, 0])
+    for ys, c in ((0.1 + beat, "#6BE08E"), (0.01 + 0.02 * np.sin(xs * 42), "#6AC4F0")):
+        for i in range(len(xs) - 1):
+            d = np.array([xs[i + 1] - xs[i], ys[i + 1] - ys[i]])
+            n = np.array([-d[1], d[0]]) / np.linalg.norm(d) * 0.0022
+            p_ = [(xs[i] - n[0], ys[i] - n[1]), (xs[i + 1] - n[0], ys[i + 1] - n[1]), (xs[i + 1] + n[0], ys[i + 1] + n[1]), (xs[i] + n[0], ys[i] + n[1])]
+            b.add("screen_lit", [(x, y, 0.199) for x, y in p_], [(0, 0, 1)] * 4, p_, [(0, 1, 2), (0, 2, 3)], c)
+    b.text("screen_lit", str(rate), 0.07, (0.155, 0.08, 0.199), depth=0, color="#6BE08E")
+    b.text("screen_lit", "98", 0.05, (0.155, 0.0, 0.199), depth=0, color="#6AC4F0")
+    b.text("screen_lit", "36.8", 0.028, (0.155, -0.07, 0.199), depth=0, color="#F2C46A")
+    for i in range(5):
+        b.cyl(VG.G, 0.012, 0.008, (-0.17 + 0.05 * i, -0.15, 0.194), rx(90), 10, color="#A8392B" if i == 4 else "#7F8A8C")
+    m.merge(b, at, rot)
+
+
+def drip(m, at):
+    """Drip stand on castors: hooked top, a full bag with a scale, and its tube."""
+    b = Mesh()
+    for k in range(5):
+        a = k * 1.257
+        e = (0.24 * math.cos(a), 0.06, 0.24 * math.sin(a))
+        b.beam("steel", (0, 0.09, 0), e, 0.022)
+        b.sphere("rubber", 0.03, (e[0], 0.03, e[2]), 8, 6)
+    b.rod("steel_bright", (0, 0.08, 0), (0, 1.95, 0), 0.012, 8)
+    for s in (-1, 1):
+        b.tube("steel_bright", [(0, 1.93, 0), (s * 0.08, 1.95, 0), (s * 0.13, 1.93, 0), (s * 0.15, 1.96, 0)], 0.006, 6)
+    b.box(VG.G, (0.11, 0.2, 0.035), (0.13, 1.8, 0), bevel=0.016, color="#D6E4E6")
+    b.box(VG.G, (0.105, 0.12, 0.037), (0.13, 1.76, 0), bevel=0.016, color="#B8D4DC")
+    b.text(VG.G, "SALINE", 0.018, (0.13, 1.83, 0.0195), depth=0, color="#2A5A7A")
+    VG.lines(b, 0.07, 0.05, 4, (0.13, 1.775, 0.0195), color="#2A5A7A")
+    b.tube(VG.G, smooth_path([(0.13, 1.7, 0), (0.13, 1.5, 0.01), (0.1, 1.2, 0.05), (0.14, 0.95, 0.1), (0.3, 0.74, 0.18)]), 0.004, 5, "#DDE8EA")
+    b.collide((0.3, 1.9, 0.3), (0, 0.95, 0))
+    m.merge(b, at)
+
+
+def microscope(m, at):
+    b = Mesh()
+    b.box("black", (0.12, 0.025, 0.17), (0, 0.0125, 0), bevel=0.008)
+    b.tube("paint_white", [(0, 0.02, -0.06), (0, 0.12, -0.075), (0, 0.22, -0.045), (0, 0.25, 0)], 0.018, 8)
+    b.box("black", (0.09, 0.01, 0.09), (0, 0.095, 0.015), bevel=0.003)
+    b.rod("steel_bright", (0, 0.115, 0.015), (0, 0.17, 0.015), 0.009, 8)
+    b.rod("paint_white", (0, 0.17, 0.015), (0, 0.27, 0.02), 0.02, 10, True)
+    b.rod("black", (0, 0.27, 0.02), (0, 0.34, 0.06), 0.014, 10, True)
+    for s in (-1, 1):
+        b.rod("black", (s * 0.015, 0.09, -0.062), (s * 0.04, 0.09, -0.062), 0.018, 10, True)
+    m.merge(b, at)
+
+
+def chair(m, at, rot):
+    """Moulded waiting chair on steel legs."""
+    b = Mesh()
+    shell = lambda u, v: (0.44 * (u - 0.5), 0.45 + 0.03 * (2 * u - 1) ** 2 * (1 - v) - 0.07 * (2 * u - 1) ** 6 * max(0, v - 0.6) / 0.4 + (0.0 if v < 0.45 else 0.42 * ((v - 0.45) / 0.55) ** 1.25) - 0.015 * math.sin(math.pi * min(1, v / 0.5)),
+                          0.22 - 0.42 * min(v, 0.45) / 0.45 - 0.11 * max(0, (v - 0.45) / 0.55) + 0.05 * (2 * u - 1) ** 2 * (v > 0.45))
+    b.sheet(VG.G, shell, 10, 14, "#4F7F78", both=False)
+    under = lambda u, v: tuple(np.add(shell(u, v), (0, -0.014, -0.006)))
+    b.sheet(VG.G, under, 10, 14, "#3C625C", both=True)
+    for sx in (-1, 1):
+        b.tube("steel", [(sx * 0.18, 0.0, 0.19), (sx * 0.17, 0.43, 0.15), (sx * 0.17, 0.43, -0.14), (sx * 0.18, 0.0, -0.2)], 0.011, 7)
+    b.collide((0.46, 0.45, 0.44), (0, 0.225, 0)).collide((0.46, 0.5, 0.08), (0, 0.68, -0.25))
+    m.merge(b, at, rot)
+
+
+def body_chart(m, at, rot):
+    """Wall chart: a framed figure with its parts marked."""
+    b = Mesh()
+    b.box("timber", (0.56, 0.82, 0.02), (0, 0, 0.0), bevel=0.004)
+    VG.card(b, 0.52, 0.78, (0, 0, 0.0105), color="#EFE6D0")
+    b.text(VG.G, "FIRST AID", 0.045, (0, 0.315, 0.011), depth=0, color="#A8392B")
+    c, z = "#C98A6A", 0.011
+    pts = [(0.03, 0.17), (0.085, 0.15), (0.115, 0.02), (0.135, -0.06), (0.115, -0.065), (0.09, 0.0), (0.07, 0.07), (0.062, -0.05), (0.07, -0.18), (0.055, -0.32), (0.02, -0.32), (0.022, -0.18), (0.0, -0.07)]
+    VG.flat(b, VG.G, pts + [(-x, y) for x, y in pts[-2::-1]], 0.0006, (0, 0, z - 0.0004), color=c)
+    VG.flat(b, VG.G, VG.disc(0.042, 16, 0, 0.222), 0.0006, (0, 0, z - 0.0004), color=c)
+    for x0, y0, s in ((0.02, 0.1, 1), (0.1, 0.04, 1), (0.045, -0.24, 1), (-0.01, 0.22, -1), (-0.05, -0.02, -1), (-0.05, -0.15, -1)):
+        VG.card(b, 0.17 - s * x0, 0.003, (s * 0.5 * (0.17 + s * x0), y0, z + 0.0006), color="#A8392B")
+        VG.lines(b, 0.065, 0.03, 2, (s * 0.21, y0, z + 0.0006), seed=int(abs(y0) * 100))
+    m.merge(b, at, rot)
 
 
 def clinic(p):
@@ -375,6 +536,8 @@ def clinic(p):
     p.light((67.2, top - 0.5, z0 + 3.0), "#EEF4FF", 2.4, 6.5, shadow=True, far=40)
     p.light((71.0, top - 0.5, z0 + 3.0), "#EEF4FF", 2.4, 6.5, far=40)
     p.probe(((x0 + x1) / 2, Y + 1.5, (z0 + z1) / 2), (x1 - x0, 3.0, z1 - z0), "#B9C2C0", 0.55)
+    p.own_mesh("clinic", m)   # its walls hide who is inside, so they must always be drawn; what stands in it need not be
+    m = Mesh()
     # delivery counter across the east part, clerk behind it
     cx, cz = 70.4, z0 + 4.3
     m.box("timber_pale", (4.6, 0.06, 0.8), (cx, Y + 1.0, cz), bevel=0.015)
@@ -383,11 +546,17 @@ def clinic(p):
         m.box("paint_white", (0.84, 0.8, 0.02), (cx - 1.8 + 0.9 * i, Y + 0.5, cz - 0.26), bevel=0.01, color=0.9)
     m.box("sign_green", (4.5, 0.1, 0.02), (cx, Y + 0.05, cz - 0.27), bevel=0)
     m.collide((4.6, 1.03, 0.8), (cx, Y + 0.515, cz))
-    m.box("steel_dark", (0.5, 0.36, 0.03), (cx + 0.2, Y + 1.3, cz + 0.02), rx(12) @ ry(0), bevel=0.01)
-    m.box("screen_lit", (0.46, 0.32, 0.008), (cx + 0.2, Y + 1.3, cz + 0.002), rx(12), bevel=0, color=0.6)
-    m.box("steel_dark", (0.14, 0.14, 0.12), (cx + 0.2, Y + 1.08, cz + 0.05))
+    VG.screen(m, (cx + 0.2, Y + 1.24, cz + 0.02), N @ rx(-14), 0.5, 0.34, "DELIVERIES", ["GAUZE     40", "SALINE    12", "SPLINTS    6", "BLOOD  O-  3"], "#7FE0C0")
+    m.beam("steel_dark", (cx + 0.2, Y + 1.03, cz + 0.12), (cx + 0.2, Y + 1.2, cz + 0.05), 0.05)
+    m.box("steel_dark", (0.26, 0.02, 0.18), (cx + 0.2, Y + 1.04, cz + 0.1), bevel=0.006)
     m.box("timber", (0.3, 0.02, 0.4), (cx - 0.8, Y + 1.04, cz - 0.1), ry(12), bevel=0)
     m.box("paint_white", (0.24, 0.006, 0.33), (cx - 0.8, Y + 1.054, cz - 0.1), ry(12), bevel=0)
+    q = Mesh()  # the form on the clipboard, read from the visitor's side
+    q.text(VG.G, "SIGN HERE", 0.022, (0, 0.11, 0), depth=0, color="#2B2622")
+    VG.lines(q, 0.19, 0.18, 8, (0, -0.01, 0))
+    q.box("steel", (0.09, 0.025, 0.012), (0, 0.16, 0.002), bevel=0.003)
+    m.merge(q, (cx - 0.8, Y + 1.0575, cz - 0.1), ry(192) @ rx(-90))
+    m.rod(VG.G, (cx - 0.98, Y + 1.036, cz - 0.02), (cx - 0.95, Y + 1.036, cz - 0.16), 0.005, 6, True, "#2A4A5A")
     m.lathe("steel_bright", [(0, 0), (0.05, 0), (0.05, 0.02), (0.035, 0.05), (0, 0.06)], (cx - 1.5, Y + 1.03, cz - 0.15), seg=14)
     p.point("term_clinic", "terminal", (cx + 0.2, Y, cz - 0.95), 1.6, yaw=180.0, label="Deliveries")
     # where the crate goes: a painted square and a low steel plate
@@ -396,22 +565,63 @@ def clinic(p):
     for a in (-1, 1):
         m.box("yellow", (1.7, 0.012, 0.08), (71.6, Y + 0.008, dz + a * 0.81), bevel=0)
         m.box("yellow", (0.08, 0.012, 1.7), (71.6 + a * 0.81, Y + 0.008, dz), bevel=0)
-    m.text("sign_green", "DELIVERIES", 0.2, (71.6, Y + 1.75, z0 + 5.98), N, 0.02, track=0.05)
+    m.text("sign_green", "DELIVERIES", 0.26, (cx, Y + 0.42, cz - 0.271), N, 0.012, track=0.06)
     p.volume("drop_clinic", "job", (71.6, Y + 0.9, dz), (1.8, 1.8, 1.8))
     p.spawn("npc_clinic", (cx, Y, cz + 1.0), 0.0)
-    # cabinets behind the counter
-    for i in range(4):
-        x = 68.7 + 1.05 * i
-        m.box("paint_white", (1.0, 0.7, 0.35), (x, Y + 2.35, z1 - 0.18), bevel=0.015)
-        m.box("glass_dark" if i % 2 else "paint_white", (0.9, 0.6, 0.02), (x, Y + 2.35, z1 - 0.365), bevel=0.005)
-        m.box("red", (0.12, 0.025, 0.03), (x + 0.3, Y + 2.1, z1 - 0.385), bevel=0)
-        m.box("paint_white", (1.0, 0.85, 0.45), (x, Y + 0.43, z1 - 0.23), bevel=0.015)
-        m.box("steel", (1.02, 0.03, 0.47), (x, Y + 0.87, z1 - 0.23), bevel=0)
-    m.collide((4.3, 0.9, 0.47), (70.3, Y + 0.45, z1 - 0.23))
+    # behind the counter: glazed cupboards with medicine on their shelves, drawers under a steel worktop
     g = np.random.default_rng(8)
-    t = Mesh()
-    V.goods(t, -2.0, 2.0, 0, 0, g, 0.25)
-    m.merge(t, (70.3, Y + 0.885, z1 - 0.22), N)
+    t = Mesh()   # drawn facing +Z, then turned to face the room
+    white = lambda size, at, **k: t.box("paint_white", size, at, **{"bevel": 0.004, **k})
+    for i in range(4):
+        x = -1.575 + 1.05 * i
+        white((1.03, 0.72, 0.02), (x, 2.3, 0.01), color=0.8)
+        for s_ in (-1, 1):
+            white((0.02, 0.72, 0.32), (x + s_ * 0.505, 2.3, 0.17))
+        for y in (1.95, 2.3, 2.65):
+            white((1.03, 0.02, 0.32), (x, y, 0.17))
+        for y in (1.96, 2.31):
+            VG.row(t, x - 0.46, x + 0.46, y, 0.13, g, VG.SHELF["med"][int(y > 2) * 2 + i % 2], 1)
+        for s_ in (-1, 1):  # two glass doors in thin frames
+            c = x + s_ * 0.255
+            for e in (-1, 1):
+                t.box("steel", (0.02, 0.7, 0.016), (c + e * 0.24, 2.3, 0.338), bevel=0.002)
+                t.box("steel", (0.5, 0.02, 0.016), (c, 2.3 + e * 0.34, 0.338), bevel=0.002)
+            t.box("glass", (0.46, 0.66, 0.004), (c, 2.3, 0.336), bevel=0)
+            t.box("steel_bright", (0.012, 0.11, 0.02), (x + s_ * 0.035, 2.16, 0.355), bevel=0.003)
+        white((1.03, 0.84, 0.42), (x, 0.42, 0.22))
+        for k, (y, h_) in enumerate(((0.7, 0.2), (0.46, 0.22), (0.18, 0.28))):
+            white((0.98, h_, 0.016), (x, y, 0.437), color=0.93)
+            t.rod("steel_bright", (x - 0.12, y + 0.03, 0.465), (x + 0.12, y + 0.03, 0.465), 0.007, 6, True)
+            for e in (-0.11, 0.11):
+                t.rod("steel_bright", (x + e, y + 0.03, 0.44), (x + e, y + 0.03, 0.465), 0.005, 5)
+            VG.card(t, 0.1, 0.035, (x - 0.36, y + 0.03, 0.4455))
+            VG.lines(t, 0.08, 0.022, 2, (x - 0.36, y + 0.03, 0.446), seed=i * 3 + k)
+    # worktop with a real basin at the west end
+    W, D, y = 2.12, 0.46, 0.87
+    bx0, bx1, bz0, bz1 = 1.35, 1.87, 0.09, 0.39
+    for x0_, x1_, z0_, z1_ in ((-W, bx0, 0, D), (bx1, W, 0, D), (bx0, bx1, 0, bz0), (bx0, bx1, bz1, D)):
+        t.slab("steel", x0_, x1_, y - 0.03, y + 0.005, z0_, z1_, bevel=0)
+    for (x_, z_, w_, d_) in ((bx0, (bz0 + bz1) / 2, 0.01, bz1 - bz0), (bx1, (bz0 + bz1) / 2, 0.01, bz1 - bz0), ((bx0 + bx1) / 2, bz0, bx1 - bx0, 0.01), ((bx0 + bx1) / 2, bz1, bx1 - bx0, 0.01)):
+        t.box("steel_bright", (w_, 0.17, d_), (x_, y - 0.08, z_), bevel=0)
+    t.box("steel_bright", (bx1 - bx0, 0.01, bz1 - bz0), ((bx0 + bx1) / 2, y - 0.165, (bz0 + bz1) / 2), bevel=0, color=0.7)
+    t.lathe("black", [(0.03, y - 0.158), (0, y - 0.157)], (1.61, 0, 0.24), seg=14)
+    t.tube("steel_bright", [(1.61, y, 0.05), (1.61, y + 0.2, 0.05), (1.61, y + 0.28, 0.09), (1.61, y + 0.28, 0.17), (1.61, y + 0.22, 0.2)], 0.012, 8)
+    for e in (-0.1, 0.1):
+        t.cyl("steel_bright", 0.014, 0.05, (1.61 + e, y, 0.05), seg=10)
+        t.box("steel_bright", (0.012, 0.012, 0.1), (1.61 + e, y + 0.055, 0.08), bevel=0.003)
+    VG.place(t, "gloves", (1.1, y + 0.005, 0.2)), VG.place(t, "bandages", (0.8, y + 0.005, 0.22))
+    VG.place(t, "flask", (0.55, y + 0.005, 0.2)), VG.place(t, "flask", (0.42, y + 0.005, 0.2))
+    t.box("steel_bright", (0.36, 0.015, 0.24), (-0.05, y + 0.012, 0.24), bevel=0.006)  # instrument tray
+    for k in range(4):
+        t.rod("steel_bright", (-0.17 + 0.07 * k, y + 0.026, 0.15), (-0.15 + 0.07 * k, y + 0.026, 0.33), 0.004, 5)
+    microscope(t, (-0.75, y + 0.005, 0.22))
+    VG.row(t, -2.0, -1.1, y + 0.005, 0.18, g, ["med_box", "pills", "gloves"])
+    m.merge(t, (70.3, Y, z1), N)
+    m.collide((4.3, 0.9, 0.47), (70.3, Y + 0.45, z1 - 0.23))
+    # waiting chairs under the east wall, and a poster on how to bandage an arm
+    for k in range(3):
+        chair(m, (66.2 + 0.55 * k, Y, z0 + 0.4), I3)
+    body_chart(m, (x0 + 0.215, Y + 1.72, z0 + 2.95), ry(90))
     # beds along the west end, heads to the wall
     for i, z in enumerate((z0 + 1.5, z0 + 4.4)):
         bx = x0 + 1.15
@@ -419,7 +629,9 @@ def clinic(p):
         m.box("steel_dark", (1.9, 0.06, 0.06), (bx, Y + 0.45, z + 0.4), bevel=0)
         for a in (-0.92, 0.92):
             for c in (-0.4, 0.4):
-                m.rod("steel_bright", (bx + a, Y, z + c), (bx + a, Y + (1.05 if a < 0 else 0.8), z + c), 0.02)
+                m.rod("steel_bright", (bx + a, Y + 0.1, z + c), (bx + a, Y + (1.05 if a < 0 else 0.8), z + c), 0.02)
+                m.lathe("rubber", [(0, -0.014), (0.042, -0.014), (0.048, 0), (0.042, 0.014), (0, 0.014)], (bx + a, Y + 0.048, z + c), rx(90), 14)
+                m.box("steel", (0.03, 0.07, 0.045), (bx + a, Y + 0.09, z + c), bevel=0.004)
             m.rod("steel_bright", (bx + a, Y + (1.05 if a < 0 else 0.8), z - 0.4), (bx + a, Y + (1.05 if a < 0 else 0.8), z + 0.4), 0.02)
         m.box("cloth", (1.86, 0.16, 0.82), (bx, Y + 0.56, z), bevel=0.05, color="#D8D8D0")
         m.box("cloth", (0.42, 0.12, 0.6), (bx - 0.68, Y + 0.68, z), rz(6), bevel=0.05, color="#E8E6DE")
@@ -433,14 +645,17 @@ def clinic(p):
         m.rod("steel_bright", (x0, Y + 2.2, rz_), (x0 + 2.5, Y + 2.2, rz_), 0.012, seg=6)
         cur = lambda u, v, r=rz_: (x0 + 0.08 + 0.9 * u, Y + 2.18 - 1.85 * v, r + 0.05 * math.sin(u * 32) * (0.6 + 0.4 * v))
         m.sheet("cloth", cur, 40, 3, "#C9D6CC", both=False)
-        # monitor
-        m.box("steel_dark", (0.05, 0.35, 0.45), (x0 + 0.08, Y + 1.6, z), bevel=0.01)
-        m.box("screen_lit", (0.008, 0.29, 0.39), (x0 + 0.11, Y + 1.6, z), bevel=0, color=0.35)
-    p.own_mesh("clinic", m)
+        monitor(m, (x0 + 0.02, Y + 1.62, z + (0.0)), ry(90), 72 + 9 * i)
+        drip(m, (x0 + 0.42, Y, z - (0.62 if i == 0 else -0.62)))
+    p.own_mesh("clinic_inside", m, far=36)
     # sliding door, runs behind the wall to the east side of the opening
     d = Mesh()
     d.box("paint_white", (1.7, 2.38, 0.05), (0, 1.19, 0), bevel=0.012)
-    d.box("glass_dark", (1.1, 0.9, 0.06), (0, 1.55, 0), bevel=0.01)
+    d.box("steel", (1.16, 0.96, 0.056), (0, 1.55, 0), bevel=0.008)
+    d.box(VG.G, (1.08, 0.88, 0.06), (0, 1.55, 0), bevel=0, color="#B9CDCB")   # frosted
+    for f in (0, 180):
+        VG.cross(d, 0.34, ry(f) @ np.array([0, 1.55, 0.031]), ry(f), "#3E7F6B")
+        d.text("sign_green", "PUSH" if f else "OPEN DAY AND NIGHT", 0.055, ry(f) @ np.array([0, 0.98, 0.0255]), ry(f), 0.001)
     d.box("sign_green", (1.7, 0.18, 0.055), (0, 0.75, 0), bevel=0)
     for s in (-1, 1):
         d.box("steel_bright", (0.04, 0.5, 0.05), (0.68, 1.1, s * 0.05), bevel=0.01)

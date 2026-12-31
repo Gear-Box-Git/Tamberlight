@@ -7,7 +7,8 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import Mesh, rx, ry, rz
+from ..kit.mesh import I3, Mesh, rx, ry, rz
+from . import goods as VG
 from .canyon import noise
 from .port import WALK, way_in
 
@@ -120,6 +121,197 @@ def boulders(m):
         m.collide((2 * r, 0.9, 2 * r), (cx, 0.45, cz))
 
 
+def stones(m, at, w, d, n, seed, lit=0.15, s=0.16, gem="pane_amber"):
+    """A heap of broken rock, w x d, with a few pieces of raw lampstone in it."""
+    g = np.random.default_rng(seed)
+    for i in range(n):
+        u, v = g.random() * 2 - 1, g.random() * 2 - 1
+        q = s * (0.6 + 0.8 * g.random())
+        y = 0.9 * s * (1 - u * u) * (1 - v * v) + 0.2 * q
+        glow = g.random() < lit
+        m.box(gem if glow else "rock", (q * 1.2, q * 0.8, q), np.add(at, (u * (w - q) / 2, y, v * (d - q) / 2)),
+              ry(360 * g.random()) @ rx(50 * g.random() - 25) @ rz(50 * g.random() - 25), bevel=q * 0.2, color=1.0 if glow else 0.6 + 0.35 * g.random())
+
+
+def pick(m, at, rot):
+    """Miner's pick, 0.95 m, standing on the end of its handle."""
+    b, t = Mesh(), Mesh()
+    t.tube("timber_pale", [(0, 0, 0), (0, 0.5, 0.004), (0, 0.93, 0)], 0.017, 8)
+    b.box("steel_dark", (0.07, 0.06, 0.05), (0, 0.9, 0), bevel=0.01)
+    for s in (-1, 1):
+        a = [np.array([s * x, y, 0]) for x, y in ((0.02, 0.905), (0.14, 0.9), (0.25, 0.865), (0.33, 0.81))]
+        for i, r in enumerate((0.02, 0.016, 0.011)):
+            b.beam("steel_dark", a[i], a[i + 1], 2 * r)
+    b.merge(VG.grain(t))
+    m.merge(b, at, rot)
+
+
+def shovel(m, at, rot):
+    """Round-mouthed shovel standing on its blade, 1.2 m."""
+    b, t = Mesh(), Mesh()
+    t.tube("timber_pale", [(0, 0.27, 0), (0, 0.7, 0.012), (0, 1.12, 0)], 0.016, 8)
+    t.tube("timber_dark", [(-0.06, 1.18, 0), (0.06, 1.18, 0)], 0.014, 8)
+    for s in (-1, 1):
+        b.rod("steel_dark", (0, 1.1, 0), (s * 0.055, 1.18, 0), 0.008, 6)
+    b.rod("steel", (0, 0.24, 0), (0, 0.42, 0.004), 0.02, 8, True)
+    f = lambda u, v: ((0.115 if v > 0.45 else 0.115 * math.sqrt(max(0, 1 - ((0.45 - v) / 0.45) ** 2))) * (2 * u - 1), 0.28 * v, 0.03 * (2 * u - 1) ** 2 - 0.02)
+    b.sheet("steel", f, 8, 9)
+    b.merge(VG.grain(t))
+    m.merge(b, at, rot)
+
+
+def tools(m, at, rot):
+    """A trestle with picks and shovels leaning on both sides, helmets on its top rail."""
+    b, t = Mesh(), Mesh()
+    for s in (-1, 1):
+        for e in (-1, 1):
+            t.beam("timber_dark", (s * 0.95, 0, e * 0.36), (s * 0.95, 1.02, e * 0.03), 0.08)
+        t.beam("timber_dark", (s * 0.95, 0.3, -0.27), (s * 0.95, 0.3, 0.27), 0.06)
+    b.box("timber_dark", (2.2, 0.09, 0.12), (0, 1.02, 0), bevel=0.01)
+    for i, x in enumerate((-0.72, -0.36, 0.0, 0.36, 0.72)):
+        (pick if i % 2 == 0 else shovel)(b, (x, 0.02, 0.4), rx(-20) @ ry(8 * (i % 3 - 1)))
+    for i, x in enumerate((-0.5, 0.05, 0.6)):
+        (shovel if i % 2 == 0 else pick)(b, (x, 0.02, -0.4), ry(180) @ rx(-20))
+    for x, c in ((-0.7, "#D9A32E"), (0.5, "#D9A32E"), (0.86, "#C9C2B2")):
+        h = Mesh()
+        h.lathe(VG.G, [(0.15, 0), (0.152, 0.008), (0.125, 0.014), (0.122, 0.06), (0.1, 0.11), (0.055, 0.14), (0, 0.147)], seg=18, color=c, crease=50)
+        h.box("black", (0.07, 0.05, 0.03), (0, 0.075, 0.122), rx(-12), bevel=0.008)
+        h.lathe("lamp_warm", [(0.02, 0), (0, 0.002)], (0, 0.078, 0.139), rx(78), 10)
+        b.merge(h, (x, 1.065, 0), ry(25 * x))
+    b.collide((2.2, 1.1, 0.9), (0, 0.55, 0))
+    b.merge(VG.grain(t))
+    m.merge(b, at, rot)
+
+
+def barrow(m, at, rot):
+    """Wheelbarrow of broken rock."""
+    b = Mesh()
+    lo, hi = [(-0.2, 0.36, -0.3), (0.2, 0.36, -0.3), (0.2, 0.36, 0.28), (-0.2, 0.36, 0.28)], [(-0.33, 0.68, -0.42), (0.33, 0.68, -0.42), (0.33, 0.62, 0.52), (-0.33, 0.62, 0.52)]
+    L, H = np.array(lo), np.array(hi)
+    b.sheet("steel_dark", lambda u, v: tuple(L[0] * (1 - u) * (1 - v) + L[1] * u * (1 - v) + L[2] * u * v + L[3] * (1 - u) * v), 1, 1)
+    for i in range(4):
+        j = (i + 1) % 4
+        b.sheet("green", lambda u, v: tuple((L[i] * (1 - u) + L[j] * u) * (1 - v) + (H[i] * (1 - u) + H[j] * u) * v), 2, 2)
+        b.rod("steel", H[i], H[j], 0.012, 6)
+    for s in (-1, 1):
+        b.tube("steel_dark", [(s * 0.05, 0.2, 0.72), (s * 0.16, 0.33, 0.35), (s * 0.24, 0.36, -0.3), (s * 0.28, 0.6, -0.95)], 0.017, 7)
+        b.tube("rubber", [(s * 0.271, 0.55, -0.82), (s * 0.282, 0.61, -0.97)], 0.023, 8)
+        b.tube("steel_dark", [(s * 0.22, 0.36, -0.1), (s * 0.24, 0.02, -0.28), (s * 0.24, 0.02, -0.4), (s * 0.24, 0.36, -0.42)], 0.013, 6)
+    VG.torus(b, "rubber", 0.155, 0.045, (0, 0.2, 0.72), rz(90), 20, 8)
+    b.cyl("steel", 0.12, 0.03, (0, 0.2, 0.72), rz(90), seg=16)
+    b.rod("steel", (-0.07, 0.2, 0.72), (0.07, 0.2, 0.72), 0.012, 6)
+    stones(b, (0, 0.5, 0.02), 0.52, 0.72, 34, 4, 0.12, 0.13)
+    b.collide((0.7, 0.75, 1.3), (0, 0.375, 0))
+    m.merge(b, at, rot)
+
+
+def track(m, x0, x1, z):
+    """A short tramway to the east face with a loaded ore tub on it."""
+    t = Mesh()
+    g = np.random.default_rng(9)
+    for x in np.arange(x0, x1, 0.62):
+        m.box("timber_dark", (0.17, 0.07, 1.05), (x, 0.015, z + 0.03 * g.random()), ry(5 * g.random() - 2.5), bevel=0.012, color=0.7 + 0.3 * g.random())
+    for s in (-1, 1):
+        m.box("rust", (x1 - x0, 0.012, 0.07), ((x0 + x1) / 2, 0.056, z + s * 0.31), bevel=0)
+        m.box("steel", (x1 - x0, 0.05, 0.03), ((x0 + x1) / 2, 0.08, z + s * 0.31), bevel=0.004)
+    for x, d in ((x0, 1), (x1, -1)):                      # a timber stop at each end
+        for s in (-1, 1):
+            t.beam("timber", (x, 0, z + s * 0.36), (x, 0.62, z + s * 0.36), 0.13)
+            t.beam("timber", (x - d * 0.5, 0, z + s * 0.36), (x, 0.5, z + s * 0.36), 0.09)
+        m.box("timber", (0.14, 0.2, 1.0), (x + d * 0.08, 0.5, z), bevel=0.012)
+        m.collide((0.4, 0.65, 1.0), (x - d * 0.1, 0.325, z))
+    m.merge(VG.grain(t))
+    tub(m, ((x0 + x1) / 2 - 2.5, 0.105, z))
+
+
+def tub(m, at, gem="pane_amber"):
+    """Steel ore tub, 1.5 m long, riveted, on four flanged wheels."""
+    b = Mesh()
+    out = [(-0.66, 0.42), (-0.42, 0.32), (0.42, 0.32), (0.66, 0.42), (0.75, 1.02), (-0.75, 1.02)]
+    for s in (-1, 1):
+        VG.flat(b, "rust", out if s > 0 else out, 0.025, (0, 0, s * 0.42 - (0.025 if s < 0 else 0)))
+        for x, y in [(-0.6 + 0.2 * i, 0.94) for i in range(7)] + [(-0.36 + 0.18 * i, 0.38) for i in range(5)]:
+            b.sphere("steel_dark", 0.014, (x, y, s * 0.447), 6, 4)
+        b.box("steel_dark", (0.06, 0.62, 0.03), (0, 0.67, s * 0.455), bevel=0.004)
+    for i in range(6):
+        if i == 4:
+            continue                                     # open top
+        p, q = np.array(out[i]), np.array(out[(i + 1) % 6])
+        c, l = (p + q) / 2, np.linalg.norm(q - p)
+        b.box("rust", (l, 0.025, 0.86), (c[0], c[1], 0), rz(math.degrees(math.atan2(q[1] - p[1], q[0] - p[0]))), bevel=0, color=0.85)
+    for a, c in (((-0.77, -0.45), (0.77, -0.45)), ((0.77, -0.45), (0.77, 0.45)), ((0.77, 0.45), (-0.77, 0.45)), ((-0.77, 0.45), (-0.77, -0.45))):
+        b.beam("steel_dark", (a[0], 1.02, a[1]), (c[0], 1.02, c[1]), 0.05)
+    for s in (-1, 1):
+        b.box("steel_dark", (1.3, 0.09, 0.06), (0, 0.25, s * 0.22), bevel=0.006)
+        VG.torus(b, "steel", 0.05, 0.013, (s * 0.72, 0.25, 0), rx(90), 14, 6)
+        for x in (-0.38, 0.38):
+            b.lathe("steel", [(0, -0.03), (0.17, -0.03), (0.17, -0.012), (0.14, -0.008), (0.135, 0.035), (0.11, 0.04), (0.1, 0.018), (0.04, 0.02), (0.035, 0.05), (0, 0.052)],
+                    (x, 0.135, s * 0.31), rx(90 * s), 20)
+    for x in (-0.38, 0.38):
+        b.rod("steel_dark", (x, 0.135, -0.3), (x, 0.135, 0.3), 0.022, 8)
+    stones(b, (0, 0.9, 0), 1.36, 0.8, 70, 6, 0.1, 0.2, gem)
+    b.collide((1.55, 1.05, 0.95), (0, 0.55, 0))
+    m.merge(b, at)
+
+
+def shelter(m, at):
+    """Canvas roof on four poles over the sorting table: sieve, scale, tray of cut lampstone, sacks, lantern."""
+    t = Mesh()
+    b, g = Mesh(), np.random.default_rng(21)
+    W, D = 2.9, 3.8
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            h = 2.75 if sx < 0 else 2.3
+            t.rod("timber_dark", (sx * W / 2, 0, sz * D / 2), (sx * W / 2, h, sz * D / 2), 0.05, 9)
+            b.collide((0.14, 2.3, 0.14), (sx * W / 2, 1.15, sz * D / 2))
+            b.rod("cloth", (sx * W / 2, h - 0.03, sz * D / 2), (sx * (W / 2 + 0.75), 0.02, sz * (D / 2 + 0.55)), 0.007, 5)
+            b.rod("steel_dark", (sx * (W / 2 + 0.74), 0.12, sz * (D / 2 + 0.54)), (sx * (W / 2 + 0.78), -0.05, sz * (D / 2 + 0.57)), 0.014, 6, True)
+    for sx, h in ((-1, 2.71), (1, 2.26)):
+        t.rod("timber_dark", (sx * W / 2, h, -D / 2 - 0.1), (sx * W / 2, h, D / 2 + 0.1), 0.04, 8, True)
+    roof = lambda u, v: ((W + 0.4) * (v - 0.5), 2.545 - 0.45 * (v - 0.5) * (W + 0.4) / W - 0.13 * math.sin(math.pi * v) * (0.5 + 0.5 * math.sin(math.pi * u)) + 0.02 * math.sin(13 * u + 5 * v), (D + 0.4) * (u - 0.5))
+    b.sheet("cloth", roof, 18, 10, "#A9885A")
+    for v, s in ((0.0, -1), (1.0, 1)):                      # loose edges
+        b.sheet("cloth", lambda u, w: tuple(np.add(roof(u, v), (s * 0.03 * w, -(0.17 + 0.03 * math.sin(28 * u)) * w, 0))), 36, 2, "#94744A")
+    # table along Z
+    T, y = 2.7, 0.9
+    for i in range(4):
+        VG.plank(b, "timber", (T, 0.045, 0.21), (-0.33 + 0.22 * i, y - 0.0225, 0), ry(90), seed=i)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            b.box("timber_dark", (0.09, y - 0.045, 0.09), (sx * 0.34, (y - 0.045) / 2, sz * (T / 2 - 0.15)), bevel=0.008)
+        b.box("timber_dark", (0.04, 0.1, T - 0.3), (sx * 0.34, y - 0.1, 0), bevel=0.006)
+    b.collide((0.95, 0.92, T + 0.05), (0, 0.46, 0))
+    # sieve with rock in it
+    for r0, r1, y0, y1 in ((0.27, 0.27, 0.0, 0.11),):
+        b.lathe("timber_pale", [(r0, y0), (r1, y1), (r1 - 0.018, y1), (r0 - 0.018, y0)], (0.02, y, -0.85), seg=28)
+    b.cyl("grating", 0.255, 0.006, (0.02, y + 0.03, -0.85), seg=28)
+    stones(b, (0.02, y + 0.03, -0.85), 0.36, 0.36, 26, 2, 0.35, 0.06)
+    # tray of cut lampstone, sorted by size
+    for z, w in ((-0.36, 0.02), (0.0, 0.014), (0.36, 0.02)):
+        b.box("timber_dark", (0.36, 0.06, w), (-0.1, y + 0.03, z), bevel=0.003)
+    for x in (-0.28, 0.08):
+        b.box("timber_dark", (0.02, 0.06, 0.74), (x, y + 0.03, 0), bevel=0.003)
+    for z0, n, s in ((-0.31, 5, 0.05), (0.05, 6, 0.034)):
+        for i in range(n):
+            for j in range(n - 1):
+                b.box("pane_amber", (s, s * 0.8, s * 0.7), (-0.235 + 0.27 * j / (n - 2), y + s * 0.42, z0 + 0.26 * i / (n - 1)), ry(90 * g.random()), bevel=s * 0.22, color=0.7 + 0.3 * g.random())
+    VG.place(b, "dial_scale", (-0.02, y, 0.68), 90)
+    VG.place(b, "gloves", (0.2, y, 1.1), 60)
+    VG.place(b, "hammer", (0.27, y, 0.2), 80)
+    b.box("timber", (0.24, 0.012, 0.33), (0.24, y + 0.006, -0.32), ry(100), bevel=0.003)
+    q = Mesh()
+    VG.card(q, 0.21, 0.29, (0, 0, 0))
+    VG.lines(q, 0.17, 0.22, 9, (0, 0, 0.001), seed=3)
+    b.merge(q, (0.24, y + 0.0135, -0.32), ry(100) @ rx(-90))
+    VG.place(b, "lantern_lit", (0, 2.02, 0.0), 20)
+    b.rod("steel_dark", (0, 2.3, 0), (0, 2.42, 0), 0.004, 4)
+    for x, z, r in ((-0.98, 1.35, 10), (-0.9, 0.9, 70), (-1.02, -1.3, 40)):
+        VG.place(b, "sack", (x, 0, z), r, "#8A6A4A")
+    b.collide((0.5, 0.6, 0.95), (-0.95, 0.3, 1.12)).collide((0.45, 0.6, 0.45), (-1.02, 0.3, -1.3))
+    b.merge(VG.grain(t))
+    m.merge(b, at)
+
+
 def add(p):
     m = Mesh()
     rock(m)
@@ -144,7 +336,7 @@ def add(p):
     p.collide((X1 - X0 + 2, 1.0, Z1 - Z0 + 2), ((X0 + X1) / 2 + 1, -0.5, (Z0 + Z1) / 2))
     # the way in
     for z in (a - 0.1, b + 0.1):
-        f.beam("timber_dark", (X0 + 0.2, 0, z), (X0 + 0.2, 3.5, z), 0.2)
+        f.merge(VG.grain(Mesh().beam("timber_dark", (X0 + 0.2, 0, z), (X0 + 0.2, 3.5, z), 0.2)))
         p.collide((0.2, 3.5, 0.2), (X0 + 0.2, 1.75, z))
     f.box("timber_dark", (0.12, 0.75, w + 0.9), (X0 + 0.2, 3.35, zc), bevel=0.01)
     f.text("paint_white", "LAMPSTONE CUTTING", 0.3, (X0 + 0.13, 3.2, zc), ry(-90))
@@ -176,5 +368,12 @@ def add(p):
     p.put("pr_crate_orange", (X0 + 1.4, 0, Z0 + 2.2), yaw=8)
     p.put("pr_crate_green", (X0 + 1.4, 0, Z1 - 2.4), yaw=-6)
     p.put("pr_drum", (X0 + 1.1, 0, Z1 - 4.0))
-    p.put("pr_bench", (X0 + 1.3, 0, b + 4.4), yaw=90)
+    p.put("pr_bench", (X0 + 1.3, 0, b + 3.4), yaw=90)
+    k = Mesh()
+    shelter(k, (X0 + 5.6, 0, 59.0))
+    tools(k, (X0 + 3.6, 0, 48.6), ry(35))
+    barrow(k, (X0 + 7.4, 0, 48.4), ry(-150))
+    track(k, X0 + 6.5, X1 - 6.0, 54.6)
+    p.own_mesh("cutting_kit", k, far=120)
+    p.light((X0 + 5.6, 2.2, 59.0), "#FFC98A", 1.6, 5.5, far=60)
     p.view("cutting", (46.0, 1.7, zc), (66, 2.0, zc + 1.5), 75)

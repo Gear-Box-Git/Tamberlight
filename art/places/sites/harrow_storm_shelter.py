@@ -6,6 +6,7 @@ import numpy as np
 from ..kit.mesh import Mesh, catenary, rx, ry
 from ..kit.place import Place
 from ..kits.harrow import KIT, OLD, ROOF_R, YEL, arrive, caged_lamp, ground, landing, lattice, pipe_x, rail, scatter, valve
+from ..vantry import goods as VG
 from ..kits.station import KIT as STATION
 
 F = 0.12
@@ -53,16 +54,21 @@ def vault(p):
         m.box("steel_dark", (0.16, 0.8, 1.1), (x, F + 0.4, 3.1), bevel=0)
     m.collide((3.0, 1.8, 1.3), (3.45, F + 0.9, 3.1))
     m.text("paint_white", "WATER", 0.26, (3.45, F + 1.05, 2.47), ry(180), depth=0.004, track=0.1)
-    m.box("steel", (2.4, 0.04, 0.5), (3.4, F + 1.1, -3.3)).box("steel", (2.4, 0.04, 0.5), (3.4, F + 0.5, -3.3)).box("steel", (2.4, 0.04, 0.5), (3.4, F + 1.7, -3.2))
-    g = np.random.default_rng(2)
-    for y in (0.52, 1.12, 1.72):
-        for i in range(13):
-            m.cyl(("red", "orange", "white", "green")[g.integers(4)], 0.07, 0.17, (2.35 + 0.17 * i, F + y, -3.2 + 0.1 * (i % 2)), seg=10)
-    for x in (2.25, 4.55):
-        m.box("steel_dark", (0.05, 2.1, 0.5), (x, F + 1.05, -3.3), bevel=0)
+    # tap and level glass on the water tank, then the shelf of stores
+    m.rod("gold_foil", (2.2, F + 0.72, 2.5), (2.2, F + 0.72, 2.38), 0.02, 8, True).rod("gold_foil", (2.2, F + 0.72, 2.39), (2.2, F + 0.63, 2.39), 0.016, 8, True).box("red", (0.1, 0.014, 0.02), (2.2, F + 0.76, 2.42), bevel=0.003)
+    for x in (2.6, 3.45, 4.3):
+        m.rod("steel_dark", (x - 0.02, F + 1.15, 3.1), (x + 0.02, F + 1.15, 3.1), 0.632, 20)
+    VG.shelves(m, 2.4, (3.4, F, -3.2), np.random.default_rng(2), [["carton", "battery"], ["tin", "carton", "caddy"], ["tin", "bottle", "packet"], ["lantern", "bandages", "med_box"]], 4, 2.1)
     m.collide((2.4, 2.1, 0.7), (3.4, F + 1.05, -3.4))
     # medical chest
-    m.box("white", (0.9, 1.0, 0.45), (-0.4, F + 0.5, -3.5), bevel=0.03, solid=True).box("red", (0.36, 0.1, 0.01), (-0.4, F + 0.6, -3.27), bevel=0).box("red", (0.1, 0.36, 0.01), (-0.4, F + 0.6, -3.27), bevel=0)
+    m.box("white", (0.9, 1.0, 0.45), (-0.4, F + 0.52, -3.5), bevel=0.03, solid=True)
+    m.box("black", (0.905, 0.012, 0.455), (-0.4, F + 0.82, -3.5), bevel=0).box("black", (0.8, 0.05, 0.36), (-0.4, F + 0.02, -3.5), bevel=0)
+    VG.cross(m, 0.3, (-0.4, F + 0.46, -3.273))
+    for x in (-0.65, -0.15):
+        m.box("steel_bright", (0.07, 0.12, 0.02), (x, F + 0.82, -3.27), bevel=0.005)
+    m.tube("steel_bright", [(-0.5, F + 0.92, -3.275), (-0.5, F + 0.92, -3.23), (-0.3, F + 0.92, -3.23), (-0.3, F + 0.92, -3.275)], 0.01, 7)
+    VG.place(m, "med_box", (-0.62, F + 1.02, -3.5), 12)
+    VG.place(m, "bandages", (-0.25, F + 1.02, -3.48), -10)
     # visitors scratch their names by the door
     for i, (s, z, y) in enumerate((("DAY 3", 3.2, 2.0), ("STILL BLOWING", 3.1, 1.72), ("WE LEFT TEA", 3.15, 1.44))):
         m.text("paint_white", s, 0.13, (5.84, F + y, z), ry(-90), depth=0.002)

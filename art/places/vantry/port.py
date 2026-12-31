@@ -113,13 +113,14 @@ def dress(p):
         p.put(f"pr_crate_{c}", (x, y, z), yaw=w)
     # the street mouth: board overhead, stalls either side
     p.put("pt_board", (32.6, 0, 0), yaw=90, scale=1.0)
-    for i, (z, c) in enumerate(((-9.5, "#A8402E"), (-14.2, "#2F5A44"), (-18.4, "#C2723A"), (13.6, "#D8D2C6"))):
-        p.put("pt_stall_a" if i % 2 else "pt_stall_b", (33.4, 0, z), yaw=-90, tint=c)
+    for z, k in ((-9.5, "fruit"), (-14.2, "veg"), (-18.4, "bread"), (13.6, "wares")):
+        p.put(f"pt_stall_{k}", (33.4, 0, z), yaw=-90)
     for x, z in ((25.5, -21.5), (34.8, -7.2), (34.8, 7.4), (28.0, 23.2)):
         p.put("pt_mast", (x, 0, z), yaw=-90 if abs(z) < 10 else (0 if z < 0 else 180))
     for z in (-6.6, 6.6):
         p.light((33.0, 7.5, z), "#FFC98A", 2.0, 14, far=250)
     p.light((24.8, 3.0, 17.5), "#FFC98A", 1.2, 8, far=120)
+    p.light((27.0, 2.2, 19.5), "#FFC98A", 1.6, 4.0, far=70)  # inside the port office
     for z in (-5.5, 5.0):
         p.put("pr_bench", (28.5, 0, z), yaw=-90)
     for z in (17.0, -23.0):
