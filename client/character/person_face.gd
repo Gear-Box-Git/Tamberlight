@@ -41,7 +41,7 @@ static func wear(rig: Node3D, body: String, who: Variant) -> void:
 				if m.find_blend_shape_by_name(shape) >= 0:
 					m.set("blend_shapes/" + shape, float(face.get(shape, 0.0)))
 		if part.begins_with("hair") and (face.get("bald", false) or style and not part.begins_with(style)):
-			m.mesh = null
+			m.mesh = ArrayMesh.new()        # empty, not null: others dye and count the surfaces of every part
 		elif beard or part.begins_with("hair") or part.begins_with("brows"):
 			_tint(m, Color(face.get("hair", "#ffffff")), face.get("light", 1.0))
 		elif part.begins_with("skin"):
