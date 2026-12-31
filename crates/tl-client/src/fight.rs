@@ -101,6 +101,7 @@ impl Fight {
             "name": g.name, "maker": g.maker.name(), "kind": format!("{:?}", g.kind), "gap": 60.0 / g.rpm.max(1.0),
             "modes": modes, "kick": s.kick, "aim_s": s.aim_s, "zoom": s.zoom, "flash": s.flash, "energy": format!("{:?}", g.ammo.energy()), "noise": s.noise_m, "speed": g.speed,
             "raise_s": s.raise_s, "loose": feel.loose, "back": feel.back, "settle_s": feel.settle_s, "shove": feel.shove, "lag_s": feel.lag_s,
+            "burst": g.modes.iter().find_map(|m| if let FireMode::Burst(n) = m { Some(*n) } else { None }).unwrap_or(0),
             "feed": format!("{:?}", g.feed), "reload": s.reload, "pellets": g.pellets,
             "slots": g.slots.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>(),
         }))

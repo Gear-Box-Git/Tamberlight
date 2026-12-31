@@ -255,6 +255,7 @@ impl Fight {
     /// those who are down or in prison, who could not get on with anything else.
     pub fn clean_slate(&mut self, who: AccountId, anyway: bool) {
         let Some(f) = self.fighters.get_mut(&who) else { return };
+        f.just_here = true;
         if !anyway && f.body.is_up() && self.law.prison.block(who).is_none() {
             return;
         }

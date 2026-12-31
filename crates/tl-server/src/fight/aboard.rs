@@ -1,7 +1,7 @@
 //! Fighting inside a ship: who defends her, and who holds her.
 
 use super::*;
-use tl_sim::cabin::cabin;
+use tl_sim::cabin::{cabin, Cabin};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Holds {
@@ -80,4 +80,63 @@ fn spots(around: &Around, ship: EntityId) -> Vec<Pose> {
     let most = rooms.first().map_or(0, Vec::len);
     let turn = |i: usize| rooms.iter().filter_map(move |r| r.get(i)).copied();
     (0..most).flat_map(turn).map(|pos| Pose { frame, pos, rot: DQuat::IDENTITY }).collect()
+}
+
+/// The way from one place in a ship to another.
+#[derive(Debug, PartialEq)]
+pub(super) enum Next<'a> {
+    /// In the same room.
+    Here,
+    NoWay,
+    /// Through this door. `at` is where to walk now, and `there` the middle of its sill.
+    Door { name: &'a str, at: DVec3, there: DVec3, shut: bool },
+}
+
+/// How far from a door they line up with it, and how far off its middle they may be, metres.
+const BEFORE: f64 = 0.75;
+const LINED_UP: f64 = 0.2;
+
+/// The room someone is in, or the nearest in a doorway.
+fn room(c: &Cabin, at: DVec3) -> Option<usize> {
+    let at = at + DVec3::Y * 0.3;
+    (0..c.rooms.len()).min_by(|a, b| {
+        let far = |i: usize| at.distance(at.clamp(c.rooms[i].min, c.rooms[i].max));
+        far(*a).total_cmp(&far(*b))
+    })
+}
+
+pub(super) fn next_door<'a>(around: &'a Around, ship: EntityId, from: DVec3, to: DVec3) -> Next<'a> {
+    let Some((s, c)) = around.ships.iter().find(|s| s.id == ship).and_then(|s| Some((s, cabin(s.model)?))) else { return Next::NoWay };
+    let (Some(from_room), Some(to_room)) = (room(c, from), room(c, to)) else { return Next::NoWay };
+    if from_room == to_room {
+        return Next::Here;
+    }
+    let index = |name: &str| c.rooms.iter().position(|r| r.name == name);
+    // Back from the goal, so that the first door found on this side is the next one.
+    let mut seen = vec![to_room];
+    let mut i = 0;
+    while let Some(&here) = seen.get(i) {
+        i += 1;
+        for d in c.doors.iter().filter(|d| !d.is_outer()) {
+            let [Some(a), Some(b)] = d.joins.each_ref().map(|r| index(r)) else { continue };
+            let other = if a == here { b } else if b == here { a } else { continue };
+            if other == from_room {
+                // Straight through the wall, whichever way it runs.
+                let (near, far) = (&c.rooms[other], &c.rooms[here]);
+                let mid = |r: &tl_sim::cabin::Room| (r.min + r.max) / 2.0;
+                let gap = (mid(far) - mid(near)).abs() - (far.max - far.min + near.max - near.min) / 2.0;
+                let axis = if gap.z > gap.x { DVec3::Z } else { DVec3::X };
+                let through = axis * (mid(far) - mid(near)).dot(axis).signum();
+                let shut = s.doors.open(&d.name) < 0.8;
+                let off = (from - d.pos).reject_from_normalized(DVec3::Y);
+                let lined_up = off.reject_from_normalized(through).length() < LINED_UP;
+                let at = d.pos + through * if lined_up && !shut { BEFORE } else { -BEFORE };
+                return Next::Door { name: &d.name, at, there: d.pos, shut };
+            }
+            if !seen.contains(&other) {
+                seen.push(other);
+            }
+        }
+    }
+    Next::NoWay
 }

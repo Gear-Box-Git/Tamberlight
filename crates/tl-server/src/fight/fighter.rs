@@ -258,6 +258,9 @@ pub struct Fighter {
     pub stats: Option<Stats>,
     pub doing: Option<Doing>,
     pub given_up: bool,
+    /// Just put here by the test menu, perhaps still looking at a black screen: nobody minds them until
+    /// they walk or shoot.
+    pub just_here: bool,
     /// Getting to their feet until then.
     pub up_at: Tick,
     /// Lying in a bed of this grade.
@@ -343,6 +346,7 @@ impl Fighter {
             next_throw: Tick(0),
             hurt_by: None,
             died_at: None,
+            just_here: false,
             past: VecDeque::new(),
             mind: None,
             blind: Tick(0),

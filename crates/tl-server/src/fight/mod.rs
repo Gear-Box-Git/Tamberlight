@@ -211,6 +211,8 @@ pub struct Fight {
     stung: BTreeMap<AccountId, (Pose, f64)>,
     say: Vec<Say>,
     moves: Vec<(AccountId, Pose)>,
+    /// Doors that the crews of ships want open.
+    opens: Vec<(EntityId, String)>,
 }
 
 fn limb(part: BodyPart) -> Limb {
@@ -311,6 +313,7 @@ impl Fight {
             stung: BTreeMap::new(),
             say: Vec::new(),
             moves: Vec::new(),
+            opens: Vec::new(),
         };
         for (_, row) in rows {
             let mut s: SavedRemains = serde_json::from_slice(&row).map_err(|e| format!("saved pack: {e}"))?;
@@ -324,6 +327,11 @@ impl Fight {
     }
 
     // What the game asks for
+
+    /// Doors of ships that someone of their crew is at and wants open.
+    pub fn take_opens(&mut self) -> Vec<(EntityId, String)> {
+        std::mem::take(&mut self.opens)
+    }
 
     pub fn take_out(&mut self) -> (Vec<Say>, Vec<(AccountId, Pose)>) {
         (std::mem::take(&mut self.say), std::mem::take(&mut self.moves))
@@ -385,6 +393,7 @@ impl Fight {
             }
             i.run &= s.can_run;
             f.input = *i;
+            f.just_here &= i.move_dir == DVec3::ZERO;
         } else {
             f.input = FootInput { yaw: foot.last_input_yaw, pitch: foot.last_input_pitch, ..FootInput::default() };
         }
@@ -785,6 +794,7 @@ impl Fight {
                                     half: stats.far,
                                 });
                             }
+                            f.just_here = false;
                             self.noises.push(Noise { by: *who, at: Pose { frame: f.foot.frame, pos: from, rot: DQuat::IDENTITY }, reach: stats.noise_m * self.data.hearing });
                         }
                         continue;
@@ -971,6 +981,9 @@ impl Fight {
             match effect {
                 Effect::Frag { .. } => {
                     self.noises.push(Noise { by: t.by, at, reach: 150.0 });
+                    if let Some(f) = self.fighters.get_mut(&t.by) {
+                        f.just_here = false;
+                    }
                     self.blast(h, t.by, t.frame, t.fly.pos, &effect);
                 }
                 Effect::Smoke { radius, seconds } => self.smoke.push(Smoke { frame: t.frame, pos: t.fly.pos + DVec3::Y * 1.0, radius, until: until(seconds) }),

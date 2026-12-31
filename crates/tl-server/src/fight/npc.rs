@@ -178,7 +178,7 @@ impl Fight {
         let minds = |a: &AccountId, f: &Fighter| {
             let theirs = f.mind.as_ref().map(|m| self.data.kinds[&m.kind].side);
             let bad = theirs == Some(Side::Outlaw) || self.law.book.is_outlaw(*a) || self.alarm.get(a).is_some_and(|t| *t > tick);
-            *a != who && f.body.is_up() && f.online && !f.given_up && match side {
+            *a != who && f.body.is_up() && f.online && !f.given_up && !f.just_here && match side {
                 Side::Law => bad,
                 Side::Outlaw => theirs != Some(Side::Outlaw) && theirs != Some(Side::Folk) && self.law.prison.left(*a, h.now).is_none(),
                 // Folk only run from whoever is shooting.
@@ -383,6 +383,20 @@ impl Fight {
         }
         let foot = &me.foot;
         let mut stuck = m.stuck;
+        let mut open = None;
+        if let (Of::Ship { ship, .. }, Some(g)) = (m.of, goal.and_then(|g| h.around.pose_in(&g, foot.frame))) {
+            match aboard::next_door(h.around, ship, foot.pos, g.pos) {
+                aboard::Next::Here => {}
+                aboard::Next::NoWay => goal = None,
+                aboard::Next::Door { name, at, there, shut } => {
+                    if shut && foot.pos.distance(there) < 1.8 {
+                        open = Some((ship, name.to_owned()));
+                    }
+                    goal = Some(Pose { frame: foot.frame, pos: at, rot: g.rot }).filter(|_| !shut || foot.pos.distance(at) > 0.4);
+                    look = look.or(Some((there - foot.pos).reject_from_normalized(foot.up())));
+                }
+            }
+        }
         if let Some(to) = goal.and_then(|g| h.around.pose_in(&g, foot.frame)) {
             let way = (to.pos - foot.pos).reject_from_normalized(foot.up());
             let near = if m.foe.is_none() { 0.5 } else if m.plan.way == Way::Open { 1.0 } else { 0.3 };
@@ -429,6 +443,7 @@ impl Fight {
         f.press.clear = f.kit.guns.first().is_some_and(|g| g.jammed);
         f.input = input;
         f.mind.as_mut().expect("just seen").stuck = stuck;
+        self.opens.extend(open);
     }
 }
 

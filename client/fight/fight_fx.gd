@@ -17,6 +17,9 @@ const FAR := Vector2(30.0, 110.0)
 ## A thrown thing that changes its speed by this much at once has bounced, m/s.
 const BOUNCED := 1.8
 const BOUNCE_APART := 0.14 ## seconds
+## A bullet that goes by this near is heard to, metres, and no more often than this, seconds.
+const GOES_BY := 2.5
+const PASS_APART := 0.07
 
 var _entities: Node3D
 var _people: FightPeople
@@ -33,6 +36,7 @@ var _glows: Dictionary[Color, StandardMaterial3D] = {}
 var _hole: Texture2D
 var _aboard: FootVfx # dust in a ship's rooms
 var _origin: Array = []
+var _passed := 0.0
 
 
 func _init(entities: Node3D, people: FightPeople) -> void:
@@ -96,6 +100,7 @@ func _on(ship: int) -> Node3D:
 
 
 func _process(dt: float) -> void:
+	_passed += dt
 	_fly(dt)
 	_toss(dt)
 	for i in range(_brief.size() - 1, -1, -1):
@@ -164,11 +169,30 @@ func paths(who: int, all: Array, spec: Dictionary) -> void:
 			if normal != Vector3.ZERO:
 				_impact(on.to_global(to), on.global_basis * normal, energy, ship, i == 0)
 		var speed: float = spec.get("speed", 0.0)
+		_goes_by(who, on.to_global(from), p["to"], energy)
 		if speed <= 0.0:
 			_beam(on, from, to, COLOURS[energy])
 			land.call()
 		else:
 			_tracers.append({"node": _streak(on, COLOURS[energy]), "on": on, "from": from, "to": to, "at": 0.0, "speed": speed, "then": land})
+
+
+## The snap of a shot that just misses the player.
+func _goes_by(who: int, from: Vector3, to: Vector3, energy: String) -> void:
+	var ears := get_viewport().get_camera_3d()
+	if ears == null or who == _people.me or energy == "Blast" or _passed < PASS_APART:
+		return
+	var at := Geometry3D.get_closest_point_to_segment(ears.global_position, from, to)
+	if at.distance_to(ears.global_position) < GOES_BY and at.distance_to(from) > 4.0 and at.distance_to(to) > 0.3:
+		_passed = 0.0
+		_sound("gun/pass", at)
+
+
+## The player's own shot found someone: heard at the ear, however far away they are.
+func found(plate: bool, fell: bool) -> void:
+	_sound("hit/mark_plate" if plate else "hit/mark", _people.muzzle(_people.me), 0.0, _people.me)
+	if fell:
+		_sound("hit/mark_fell", _people.muzzle(_people.me), 0.0, _people.me)
 
 
 func gun_sound(who: int, event: String) -> void:

@@ -2,7 +2,7 @@ extends SceneTree
 ## Plays through a fight on a real server with a real client, by pressing the player's own keys.
 ##   tamberlight-server --port 28999 --save FOLDER --start flat --preview fight
 ##   godot --path client -s res://fight/tests/play.gd -- --join=127.0.0.1:28999 [--shots=FOLDER]
-## --part=robbers needs a server with --start vantry:84,100, and --part=town one with --start vantry:36,1.
+## --part=robbers needs a server with --start vantry:84,100, --part=gorge one with --test, and --part=town one with --start vantry:36,1.
 ## With --shots it also saves a picture of each step, which needs a screen. Quits with 1 if a step fails.
 
 var game: Node
@@ -91,6 +91,8 @@ func _run() -> void:
 		boot.get("ui").open("wrist", "Law")
 		await wait(0.3)
 		await picture("here_law")
+	if part == "gorge": # needs a server with --test
+		await _gorge()
 	if part == "town":
 		await _town()
 	await _more()
@@ -304,6 +306,74 @@ func _robbers() -> void:
 	await wait(0.5)
 	await picture("woken")
 	print("woke with ", fight.get("kit"), " at ", boot.get("ui").state.place)
+
+
+## The gunfight of the test menu, `--row=` counted from the first: every gun is fired and loaded at the way
+## in, then the rest is fought from behind the rover.
+func _gorge() -> void:
+	var row := 0
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--row="):
+			row = int(a.trim_prefix("--row="))
+	var rows: Array = TryList.ALL.filter(func(r: Dictionary) -> bool: return r["title"].begins_with("A gunfight"))
+	for a: Array in rows[row]["asks"]:
+		game.call("request", TryList.ask(a))
+	await wait(3.0)
+	await picture("gorge")
+	var guns: Array = fight.get("kit")["guns"]
+	check(guns.size() == rows[row]["asks"][1][1].size(), "the guns are there: %s" % [guns.map(func(g: Dictionary) -> String: return g["name"])])
+	for i in guns.size():
+		await tap(KEY_T)
+		await until(func() -> bool: return fight.get("hands")["raised"] > 0.95, 3.0)
+		var name: String = guns[i]["id"]
+		await picture(name + "_ready")
+		var before: int = fight.call("loaded")
+		click(MOUSE_BUTTON_LEFT, true)
+		await wait(0.12)
+		await picture(name + "_shot", 0.0)
+		await wait(0.5)
+		click(MOUSE_BUTTON_LEFT, false)
+		check(fight.call("loaded") < before, "%s fires: %d of %d left" % [name, fight.call("loaded"), before])
+		click(MOUSE_BUTTON_RIGHT, true)
+		await wait(1.0)
+		await picture(name + "_aim")
+		click(MOUSE_BUTTON_RIGHT, false)
+		await wait(0.3)
+		seen.erase("ReloadDone")
+		await tap(KEY_R)
+		var long: float = fight.call("spec")["reload"]
+		for part_way: float in [0.22, 0.45, 0.7]:
+			await wait(long * 0.22)
+			await picture("%s_load_%d" % [name, int(part_way * 100)], 0.0)
+		await until(func() -> bool: return seen.has("ReloadDone"), 16.0)
+		check(seen.has("ReloadDone"), "%s loads" % name)
+	while fight.call("in_hand") != 0:
+		await tap(KEY_T)
+		await wait(0.4)
+	var end := Time.get_ticks_msec() + 45000
+	var hits := 0
+	while Time.get_ticks_msec() < end and not fight.call("is_down"):
+		var foe := nearest(func(id: int) -> bool: return fight.get("people").how(id) == "Up" and fight.get("people").is_wanted(id))
+		if foe < 0:
+			break
+		await face(foe)
+		click(MOUSE_BUTTON_RIGHT, true)
+		await wait(0.4)
+		await shoot()
+		if seen.get("Hit", 0) > hits and hits < 3:
+			hits = seen["Hit"]
+			await picture("hit_%d" % hits, 0.0)
+		if seen.get("Stung", 0) == 1:
+			seen["Stung"] = 2
+			await picture("stung", 0.0)
+		if fight.call("loaded") == 0:
+			click(MOUSE_BUTTON_RIGHT, false)
+			await tap(KEY_R)
+			await wait(1.0)
+	click(MOUSE_BUTTON_RIGHT, false)
+	await picture("after")
+	check(seen.has("Shout"), "they call out")
+	check(seen.has("Hit") or fight.call("is_down"), "somebody is hit: %s" % seen)
 
 
 ## Murders whoever is nearest in the street, and is taken to Hale for it.

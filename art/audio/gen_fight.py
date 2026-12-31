@@ -119,6 +119,16 @@ def plate(name):
     return norm(mix((metal(name, 620, 7000, 9, 0.05, 1.3), 0, 0.8), (thud(name, 110, 0.035), 0, 0.8), (grit(name, [(0, 1), (0.12, 0)], 300, 2000, 8000), 0.005, 0.25)))
 
 
+def goes_by(name):
+    """A bullet that just misses: its crack, then the air it tore closing behind it."""
+    return norm(mix((crack(name, 12000), 0, 0.8), (air(name, [(0, 1), (0.05, 0.5), (0.16, 0)], 900, 5200, 0.05), 0.002, 0.6), (air(name + "low", [(0, 0), (0.03, 1), (0.12, 0)], 200, 900, 0.05), 0.004, 0.4)))
+
+
+def mark(name, f, dec):
+    """A dull knock at the ear: a shot of one's own found somebody."""
+    return norm(mix((thud(name, f, dec, 0.4), 0, 1), (click(name, 1100, 5200, 0.006), 0, 0.35)))
+
+
 def wall(name):
     return norm(mix((burst(name, 0.007, 700, 9000, 0.0002), 0, 1), (thud(name, 160, 0.02), 0, 0.5), (grit(name, [(0, 1), (0.3, 0)], 200, 1200, 7000), 0.012, 0.3)))
 
@@ -259,6 +269,10 @@ add("gun/beam", 4, (beam,), bus="World", radius=5, gain=-9)
 add("gun/rail", 3, (rail,), bus="World", radius=7, gain=-7)
 add("gun/torch", 3, (hiss, 0.18), bus="World", radius=4, gain=-8)
 add("gun/far", 4, (far,), bus="World", radius=30, gain=-11)
+add("gun/pass", 4, (goes_by,), bus="World", radius=3, gain=-9)
+add("hit/mark", 3, (mark, 210, 0.022), bus="Foot", radius=2, peak=-2.5, gain=-13)
+add("hit/mark_plate", 3, (click, 1700, 7600, 0.03), bus="Foot", radius=2, peak=-2.5, gain=-17)
+add("hit/mark_fell", 1, (mark, 95, 0.06), bus="Foot", radius=2, peak=-2.5, gain=-8)
 add("gun/empty", 2, (click, 1500, 8000, 0.007), bus="World", radius=2, gain=-8)
 add("gun/hot", 2, (click, 500, 3000, 0.03), bus="World", radius=2, gain=-8)
 add("gun/lever", 2, (click, 1900, 9000, 0.006), bus="World", radius=2, gain=-10)
