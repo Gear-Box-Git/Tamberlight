@@ -21,7 +21,7 @@ const KEEP: usize = 900;
 /// Beyond this height a moon is only a dot in the sky shader.
 const NEAR_MOON: f64 = 5.0e6;
 
-fn vec(v: DVec3) -> Vector3 {
+pub(crate) fn vec(v: DVec3) -> Vector3 {
     Vector3::new(v.x as f32, v.y as f32, v.z as f32)
 }
 fn vec32(v: Vec3) -> Vector3 {
@@ -122,6 +122,12 @@ impl Drop for TamberWorld {
 
 #[godot_api]
 impl TamberWorld {
+    /// Cuts holes in the ground at cave mouths. Call before the first `look`. See `cave.gd`.
+    #[func]
+    fn open_caves(&self) {
+        self.world.open_caves();
+    }
+
     /// Call once a frame with the camera's place. `frame` is a body id, or -1 for the system frame.
     /// Axes of everything returned are that frame's axes, measured from the camera.
     #[func]
@@ -230,7 +236,7 @@ impl TamberWorld {
     }
 }
 
-fn basis(q: DQuat) -> Basis {
+pub(crate) fn basis(q: DQuat) -> Basis {
     Basis::from_quaternion(Quaternion::new(q.x as f32, q.y as f32, q.z as f32, q.w as f32).normalized())
 }
 

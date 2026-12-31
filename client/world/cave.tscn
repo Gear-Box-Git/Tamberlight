@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/cave.gd" id="1"]
+[ext_resource type="Shader" path="res://world/cave.gdshader" id="2"]
+[ext_resource type="Shader" path="res://world/cave_water.gdshader" id="3"]
+[ext_resource type="Texture2D" path="res://world/ground_noise.png" id="4"]
+[ext_resource type="Shader" path="res://world/cave_line.gdshader" id="5"]
+
+[sub_resource type="ShaderMaterial" id="rock"]
+shader = ExtResource("2")
+shader_parameter/noise = ExtResource("4")
+
+[sub_resource type="ShaderMaterial" id="water"]
+shader = ExtResource("3")
+
+[node name="Caves" type="Node3D"]
+script = ExtResource("1")
+rock = SubResource("rock")
+water = SubResource("water")
+line_shader = ExtResource("5")
+
+[node name="Walls" type="TamberCaves" parent="."]

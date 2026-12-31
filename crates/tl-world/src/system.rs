@@ -33,6 +33,8 @@ struct Seat {
 pub struct World {
     data: SystemData,
     seats: Vec<Seat>,
+    /// Empty unless someone calls `open_caves`.
+    pub(crate) caves: std::sync::OnceLock<crate::cave::Caves>,
 }
 
 fn v((x, y, z): (f64, f64, f64)) -> DVec3 {
@@ -87,7 +89,7 @@ impl World {
                 return Err(format!("storm on unknown body {}", s.body));
             }
         }
-        Ok(Self { data, seats })
+        Ok(Self { data, seats, caves: Default::default() })
     }
 
     pub fn bodies(&self) -> &[Body] {
@@ -188,6 +190,9 @@ impl World {
             let sun = self.sun_direction(b.id, tick);
             (env.pressure, env.temperature, env.air_density) = column(&air, b.gravity.map_or(1.0, |g| g.surface), altitude, up.dot(sun));
             env.wind = weather::wind(self, b, &air, p, tick);
+            if let Some(caves) = self.caves() {
+                env.wind *= caves.wind(self, b.id, p);
+            }
         }
         env
     }

@@ -79,6 +79,9 @@ func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
 		for m: ShaderMaterial in [_sky, _haze]:
 			m.set_shader_parameter("atmo_air_scattering", Vector3.ZERO)
 			m.set_shader_parameter("atmo_dust_extinction", Vector3.ZERO)
+			# No ground below, so none of its light on ships either.
+			m.set_shader_parameter("atmo_ground_albedo", Vector3.ZERO)
+			_dressed = -1
 	_set_sky(s, sun, light)
 	_shine(_sun, sun, Vector3(light.x * through.r, light.y * through.g, light.z * through.b))
 	# Half of Ondra is always lit. She gives a faint warm light, seen at night.

@@ -3,15 +3,24 @@
 //! Everything here is a pure function of position and tick, so the server, the client and the
 //! bots all get the same world without sending it over the network.
 
+pub mod belt;
+pub mod cave;
+mod cave_mesh;
 pub mod data;
 #[cfg(feature = "godot")]
 mod gd;
+#[cfg(feature = "godot")]
+mod gd_belt;
+#[cfg(feature = "godot")]
+mod gd_cave;
 pub mod ground;
 pub mod noise;
+pub mod rock;
 mod system;
 pub mod terrain;
 mod weather;
 
+pub use cave_mesh::Chunk;
 pub use system::{body, World};
 pub use weather::Weather;
 

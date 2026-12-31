@@ -5,7 +5,7 @@
 
 use crate::ground::{self, Cover};
 use crate::World;
-use glam::{DVec3, Vec3};
+use glam::{DVec2, DVec3, Vec3};
 use std::f64::consts::FRAC_PI_4;
 
 /// Squares along one edge of a piece.
@@ -34,12 +34,12 @@ const FACES: [[DVec3; 3]; 6] = [
 ];
 
 /// Face coordinates in -1..=1 to a direction, spread so that pieces are about equal in size.
-fn face_direction(face: u8, u: f64, v: f64) -> DVec3 {
+pub(crate) fn face_direction(face: u8, u: f64, v: f64) -> DVec3 {
     let [right, up, out] = FACES[face as usize];
     (out + right * (u * FRAC_PI_4).tan() + up * (v * FRAC_PI_4).tan()).normalize()
 }
 
-fn face_coordinates(dir: DVec3) -> (u8, f64, f64) {
+pub(crate) fn face_coordinates(dir: DVec3) -> (u8, f64, f64) {
     let face = (0..6u8).max_by(|a, b| dir.dot(FACES[*a as usize][2]).total_cmp(&dir.dot(FACES[*b as usize][2]))).unwrap_or(0);
     let [right, up, out] = FACES[face as usize];
     let w = dir.dot(out);
@@ -77,6 +77,14 @@ impl PieceId {
     fn point(self, i: f64, j: f64) -> DVec3 {
         let step = 2.0 / (1u64 << self.depth) as f64;
         face_direction(self.face, -1.0 + step * (self.x as f64 + i / CELLS as f64), -1.0 + step * (self.y as f64 + j / CELLS as f64))
+    }
+
+    /// Where a direction falls in this piece's grid. Outside 0..=CELLS if it is over another piece.
+    pub(crate) fn locate(self, dir: DVec3) -> DVec2 {
+        let (_, u, v) = face_coordinates(dir);
+        let n = (1u64 << self.depth) as f64;
+        let local = |t: f64, at: u32| (((t + 1.0) * 0.5) * n - at as f64) * CELLS as f64;
+        DVec2::new(local(u, self.x), local(v, self.y))
     }
 
     pub fn middle(self) -> DVec3 {
@@ -120,7 +128,7 @@ pub struct Prop {
 const ROW: usize = CELLS + 1;
 
 /// Which corner points make up the two triangles of a square.
-fn square(i: usize, j: usize) -> [(usize, usize); 6] {
+pub(crate) fn square(i: usize, j: usize) -> [(usize, usize); 6] {
     [(i, j), (i + 1, j), (i + 1, j + 1), (i, j), (i + 1, j + 1), (i, j + 1)]
 }
 
@@ -192,6 +200,9 @@ impl World {
         }
         if id.depth == FINEST {
             scatter(&mut piece);
+            for patch in self.caves().into_iter().flat_map(|c| c.patches(body, id)) {
+                patch.apply(&mut piece);
+            }
         }
         Some(piece)
     }
@@ -215,7 +226,27 @@ impl World {
 
     /// Height above datum and normal of the drawn ground straight below or above a position.
     /// This is the flat triangle itself, so feet placed here touch what the player sees.
+    /// With caves open there is no ground over a mouth, and this gives `None` there.
     pub fn surface(&self, body: u16, pos: DVec3) -> Option<(f64, DVec3)> {
+        if let Some(caves) = self.caves() {
+            let (b, dir) = (self.body(body)?, pos.try_normalize()?);
+            let id = PieceId::under(dir, FINEST);
+            if let Some(cut) = caves.patches(body, id).find_map(|p| p.surface(id.locate(dir), dir)) {
+                return cut.map(|(r, normal)| (r - b.radius, normal));
+            }
+        }
+        self.whole_surface(body, pos)
+    }
+
+    /// A finest-level grid point in the body's frame.
+    pub(crate) fn grid_point(&self, body: u16, id: PieceId, i: usize, j: usize) -> DVec3 {
+        let dir = id.point(i as f64, j as f64);
+        let Some((kind, radius)) = self.body(body).and_then(|b| Some((b.ground?, b.radius))) else { return dir };
+        dir * (radius + ground::land(kind, radius, dir, id.edge(radius) / CELLS as f64).0)
+    }
+
+    /// The ground as it is without caves.
+    pub(crate) fn whole_surface(&self, body: u16, pos: DVec3) -> Option<(f64, DVec3)> {
         let b = self.body(body)?;
         let kind = b.ground?;
         let dir = pos.try_normalize()?;
@@ -293,7 +324,9 @@ pub fn choose(world: &World, body: u16, camera: DVec3, detail: f64, ready: &mut 
         }
         let height = (distance - b.radius).clamp(-1_000.0, 2_500.0);
         let gap = ((middle * (b.radius + height) - camera).length() - edge * 0.71).max(0.0);
-        let split = id.depth < FINEST && gap < edge * detail;
+        // Ground with a cave mouth in it stays fine for longer, so the hole does not come and go.
+        let mouth = || gap < 1_200.0 && world.caves().is_some_and(|c| c.opens(body, id));
+        let split = id.depth < FINEST && (gap < edge * detail || mouth());
         if split {
             let children = id.children();
             let missing: Vec<_> = children.into_iter().filter(|c| !ready(*c)).collect();

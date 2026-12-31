@@ -1,0 +1,29 @@
+// The Grindstone: the asteroid belt round Ondra. Metres, seconds, degrees. See data/world/README.md.
+// Nothing in the game loads this unless it asks for `Belt::grindstone()` or uses `client/world/belt.tscn`.
+// Changing any number moves rocks, and so changes what a saved rock id means.
+(
+    body: 1,
+    seed: 7103,
+    radius: 3.3e7,
+    half_width: 2.0e6,
+    half_thickness: 1.5e5,
+    pole: (0.05, 1.0, 0.03),
+    // The richest stretch, where Grindstone Station is. The rest of the ring is thinner.
+    heart: (0.4, 0.0, -0.9),
+    heart_reach: 35.0,
+    elsewhere: 0.4,
+    // Share of the middle's rocks still found at the outer edge.
+    thin: 0.08,
+    lawless_from: 0.35,
+    clump: 4.5e4,
+    pocket: 1.2e4,
+    still_above: 150.0,
+    // Largest first. `cell` holds at most one rock, and holds all of it.
+    sizes: [
+        (least: 500.0, most: 2500.0, cell: 45000.0, share: 0.6),
+        (least: 120.0, most: 500.0, cell: 10000.0, share: 0.5),
+        (least: 25.0, most: 120.0, cell: 2500.0, share: 0.5),
+        (least: 5.0, most: 25.0, cell: 800.0, share: 0.5),
+        (least: 0.6, most: 5.0, cell: 280.0, share: 0.35),
+    ],
+)

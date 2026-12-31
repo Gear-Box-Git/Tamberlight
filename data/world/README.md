@@ -21,3 +21,45 @@ let (pose, vel) = world.change_frame(&pose, &vel, FrameId::Body(body::ORU), tick
 ```
 
 Air is thickest on Oru, thin on Hale. All three moons have ground: Oru has canyons, dunes and salt flats; Sill has crevasses, a frozen sea and geyser cones; Hale has craters, stepped mine pits and spoil heaps. `weather()` gives dust and storm strength for drawing, scanners and the map.
+
+## The Grindstone (off by default)
+
+`belt.ron` is the asteroid belt round Ondra, for a later step. `World::tamber()` knows nothing about it. To use it, ask for it:
+
+```rust
+let belt = tl_world::belt::Belt::grindstone(&world);          // positions are in the system frame
+let rocks = belt.rocks_near(pos, 3_000.0, 0.0);               // reach, smallest radius
+let rock = belt.rock(rocks[0].id).unwrap();                   // ids stay the same for good
+let (gap, normal) = rock.distance(rock_frame_pos);            // also surface, ray, piece, solid_near
+let hit = belt.ray(from, direction, 5_000.0, seconds);        // first rock in the way
+let zone = belt.zone(pos);                                    // depth, richness, danger: 0 to 1
+let (station, clear) = belt.station();                        // where Grindstone Station goes
+```
+
+- **Rocks turn but never travel**, and only those under 150 m in radius turn. Larger ones hold still so that ships can land. `rock.pose(seconds)` gives the rock's frame.
+- **Each size has its own grid of cubes**, with one rock or none in each. Rocks never touch.
+- **Ore, danger and crowding rise towards the middle** of the ring, and most of all in the stretch round the station. `law_area()` gives `"grindstone"` in the middle and nothing in the outer belt.
+- **Changing `belt.ron` moves rocks**, so saved rock ids stop matching. A test fails when that happens.
+- Searches cost more with the cube of the reach. Ask for a larger smallest radius when looking far.
+## Caves
+
+`caves.ron` holds four caves: Threadneedle (sandstone, Oru), The Long Crack (ice, Sill), Stillwater (flooded, Oru) and Cinder Way (lava tube, Hale). Each has two mouths. Cinder Way takes a rover from one to the other. **They are off in the shipped game.** Until someone opts in, `World` behaves as if the file were not there.
+
+```rust
+let world = World::tamber();
+let caves = world.open_caves();                   // opt in, once, before asking for ground; takes a second or two
+for cave in caves.near(body::HALE, pos, 100.0) {
+    let p = cave.local(pos);                      // everything on a cave is in its own level frame
+    cave.field(p);                                // below 0 in the open, above 0 in rock, about metres to the wall
+    let floor = cave.floor(p);                    // point and normal straight below, if `p` is in the open
+    cave.air(p);                                  // darkness, share of the wind, under water
+    for id in cave.chunks_near(p, 20.0, 0) { caves.chunk(id); } // collide with the first `solid` entries
+}
+caves.inside(&world, body::HALE, pos);            // which cave, if any
+```
+
+`mouths`, `lampstones`, `line` (safety line anchors, some with green markers) and `water` are plain fields.
+
+Once open, `World::piece` cuts a hole at each mouth and fills round it to share every point of the cave's edge, `World::surface` gives `None` over the hole, and `World::sample` has no wind inside. `World::height` is still the uncut land. Someone in a cave has ground above them, so ask `caves.inside` before putting feet on `World::surface`.
+
+A mouth has to open in a slope, make one clean hole, and fit inside one finest ground piece. If land or cave data changes so that it does not, `open_caves` panics with the reason, and `tests/cave.rs` fails.
