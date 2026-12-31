@@ -45,7 +45,7 @@ struct Heard {
 
 /// One tick's worth, measured once for everybody.
 pub struct Noises {
-    all: Vec<Option<Heard>>,
+    all: Vec<Heard>,
     /// Of the far shots, each player is told of one in this many.
     every: usize,
     tick: usize,
@@ -54,15 +54,16 @@ pub struct Noises {
 impl Noises {
     pub fn new(sight: &Sight, noises: impl IntoIterator<Item = Noise>, tick: u64) -> Self {
         let place = |noise: Noise| {
-            let (at, _) = sight.place(noise.ship)?;
+            // Something that has just been blown up is not listed any more. Nowhere is near nobody.
+            let at = sight.place(noise.ship).map_or(DVec3::INFINITY, |(at, _)| at);
             let way = match noise.reach {
-                Reach::Shot(way) => sight.turned(noise.ship, way)?,
+                Reach::Shot(way) => sight.turned(noise.ship, way).unwrap_or(DVec3::ZERO),
                 _ => DVec3::ZERO,
             };
-            Some(Heard { noise, at, way })
+            Heard { noise, at, way }
         };
         let all: Vec<_> = noises.into_iter().map(place).collect();
-        let shots = all.iter().flatten().filter(|h| matches!(h.noise.reach, Reach::Shot(_))).count();
+        let shots = all.iter().filter(|h| matches!(h.noise.reach, Reach::Shot(_))).count();
         Self { all, every: shots.div_ceil(SHARE).max(1), tick: tick as usize }
     }
 
@@ -71,9 +72,9 @@ impl Noises {
     pub fn heard_by<'a>(&'a self, sight: &Sight, viewer: EntityId, known: &'a [EntityId], detail: f64) -> impl Iterator<Item = usize> + 'a {
         let me = sight.place(viewer);
         self.all.iter().enumerate().filter_map(move |(i, h)| {
-            let ((me, mine), h) = (me?, h.as_ref()?);
+            let (me, mine) = me?;
             let own = mine.is_some() && (mine == Some(h.noise.ship) || mine == h.noise.also);
-            let near = |reach: f64| h.at.distance_squared(me) <= reach * reach;
+            let near = |reach: f64| h.at.distance_squared(me) < reach * reach;
             let hears = own
                 || match h.noise.reach {
                     Reach::All => true,
@@ -151,6 +152,14 @@ mod tests {
         for reach in [Reach::All, Reach::Near, Reach::Fine, Reach::Shot(DVec3::X * 9_000.0)] {
             assert!(!hears(&s, &known, 10, Some(MINE), reach), "{reach:?}");
         }
+    }
+
+    #[test]
+    fn the_end_of_a_ship_is_told_after_it_is_gone() {
+        let (s, mut known) = fight([100.0]);
+        known.push(EntityId(99));
+        assert!(hears(&s, &known, 99, None, Reach::All));
+        assert!(!hears(&s, &known, 99, None, Reach::Near));
     }
 
     #[test]
