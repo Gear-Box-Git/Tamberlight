@@ -169,6 +169,7 @@ def licences(out, engine):
 
 
 def main():
+    sys.stdout.reconfigure(errors="replace")  # a Windows build machine cannot print every character Godot does
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for flag in ("run", "smoke", "export", "release"):
         p.add_argument("--" + flag, action="store_true")

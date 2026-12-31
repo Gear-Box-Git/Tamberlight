@@ -69,17 +69,19 @@ def _sets(name, rng):
             k = 2
             e = np.minimum(np.minimum(x * k % 1, 1 - x * k % 1), np.minimum(y * k % 1, 1 - y * k % 1)) / k
             joint = 1 - smooth(0.0004, 0.0016, e)
-            wet = smooth(0.70, 0.76, n(0.30, 0.9))
+            wet = smooth(0.56, 0.72, n(0.30, 0.9))
             r = 0.50 + 0.25 * mid
+            line = 0.5
         else:
-            e, who = cells(rng, 5, 5, 0.9)
-            joint = 1 - smooth(0.008, 0.03, e + 0.02 * (fine - 0.5))
-            a = a * (0.94 + 0.1 * rng.random(25)[who])
-            wet = smooth(0.42, 0.55, n(0.35, 0.9))
+            e, who = cells(rng, 3, 3, 0.9)
+            joint = 1 - smooth(0.002, 0.010, e + 0.008 * (fine - 0.5))
+            a = a * (0.97 + 0.05 * rng.random(9)[who])
+            wet = smooth(0.36, 0.60, n(0.35, 1.3, aniso=(0.7, 1.4)))  # long pools, soft at the edge
             r = 0.75 + 0.25 * mid
-        a = (a - 0.5 * joint) * (1 - 0.42 * wet)
-        r = r * (1 - wet) + 0.07 * wet + 0.3 * joint
-        return grey(a), h * (1 - 0.9 * wet) - 0.8 * joint, r, ao, 0.8
+            line = 0.22
+        a = (a - line * joint) * (1 - 0.5 * wet)
+        r = r * (1 - wet) + 0.05 * wet + 0.3 * joint * (1 - wet)
+        return grey(a), (h - 0.8 * joint) * (1 - wet), r, ao, 0.8
     if name == "terrazzo":
         e, who = cells(rng, 60, 60, 1.0)
         tone = rng.random(3600)[who]
@@ -97,7 +99,7 @@ def _sets(name, rng):
     if name == "plaster":
         big, mid, fine = n(0.6), n(0.15), n(0.02, 0.4)
         run = n(0.3, 0.9, aniso=(7, 0.5))
-        bare = smooth(0.90, 0.93, n(0.25, 0.8))
+        bare = 0.6 * smooth(0.93, 0.98, n(0.25, 0.8))
         a = 0.80 + 0.16 * big - 0.14 * smooth(0.55, 1, run) + 0.06 * (mid - 0.5)
         c = np.stack([a, a * (0.985 - 0.02 * run), a * (0.96 - 0.05 * run)], 2)
         c = c * (1 - bare[..., None]) + np.array([0.62, 0.47, 0.38]) * bare[..., None] * (0.8 + 0.3 * mid[..., None])
@@ -114,10 +116,12 @@ def _sets(name, rng):
         edge, who = rows(rng, 5, 8, 0.0065, 0.45, 0.6)
         t, tilt = rng.random(40)[who], rng.random(40)[who]
         mid, fine = n(0.15), n(0.02, 0.4)
-        wet = smooth(0.45, 0.62, n(0.35, 0.9))
-        a = (0.66 + 0.34 * t) * (0.82 + 0.3 * mid) * (0.35 + 0.65 * edge) * (1 - 0.35 * wet)
-        r = (0.75 + 0.25 * fine) * (1 - wet) + (0.16 + 0.14 * mid) * wet
-        return np.stack([a, a * 0.97, a * 0.95], 2), edge * (0.9 + 0.35 * tilt) + 0.35 * mid + 0.12 * fine, r, 0.45 + 0.55 * edge, 2.4
+        wet = smooth(0.28, 0.46, n(0.35, 0.9))
+        pool = smooth(0.62, 0.74, n(0.3, 0.9))  # standing water hides the stones
+        wet = np.maximum(wet, pool)
+        a = (0.66 + 0.34 * t) * (0.82 + 0.3 * mid) * (0.35 + 0.65 * edge) * (1 - 0.45 * wet)
+        r = (0.75 + 0.25 * fine) * (1 - wet) + (0.15 + 0.14 * mid) * wet  # times 0.34 in flagstone_wet
+        return np.stack([a, a * 0.97, a * 0.95], 2), (edge * (0.9 + 0.35 * tilt) + (0.35 * mid + 0.12 * fine) * (1 - wet)) * (1 - pool), r, 0.45 + 0.55 * edge, 2.4
     if name == "rock":
         layer = n(0.35, 0.7, aniso=(0.25, 1.6))
         band = 0.5 + 0.5 * np.sin(2 * np.pi * (np.mgrid[0:S, 0:S][0] / S * 6 + 1.4 * n(0.6)))
