@@ -671,7 +671,7 @@ impl Game {
             v["ship"]["height"] = json!(self.view.surroundings(ship.pose).and_then(|(_, h)| h));
         }
         if let Some(p) = &self.flying {
-            let (ship, burn) = p.instruments();
+            let (ship, burn) = p.instruments(self.view.newest());
             let height = v["ship"]["height"].take();
             v["ship"] = ship;
             v["ship"]["height"] = height;

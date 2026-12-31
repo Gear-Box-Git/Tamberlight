@@ -5,6 +5,8 @@ extends UiScreen
 
 const DISTANCES := [10, 25, 50, 100, 200, 300]
 const FOV := 60.0
+const TURN := 30.0 ## degrees a second with a stick
+const LOOK_TO := Vector2(24.0, 16.0) ## the walls of the range, degrees
 const HIP := Vector3(0.13, -0.15, -0.30)           # the gun's eye point from the player's eye, held ready
 const VOICES := {"pistol": "pistol", "shortgun": "short", "shotgun": "shotgun", "rifle": "rifle", "longgun": "long", "supportgun": "support", "launcher": "launcher", "blade": "torch"}
 const MOMENTS := {"Empty": "gun/empty", "TooHot": "gun/hot", "LeverMoving": "gun/lever", "Jammed": "gun/jam", "Cleared": "gun/bolt",
@@ -33,6 +35,8 @@ var _ways: HFlowContainer
 var _look := Vector2.ZERO ## where the player points, degrees right and up
 var _push := 0.0 ## the last shots' kick not yet settled, degrees
 var _now := {}
+var _mouse := Vector2.INF ## where it last was
+var _was := {} ## what was held a frame ago
 
 
 func build() -> void:
@@ -69,12 +73,12 @@ func build() -> void:
 	_facts = UiKit.vbox(8)
 	right.add_child(UiKit.scroll(_facts))
 	right.add_child(UiKit.button("New paper", func() -> void: _clear()))
-	hint("", "Fire", "Left mouse")
-	hint("", "Aim", "Right mouse")
-	hint("", "Reload", "R")
+	hint("tool_use", "Fire")
+	hint("tool_aim", "Aim")
+	hint("strap", "Reload")
 	if about.get("modes", 1) > 1:
-		hint("", "Single or automatic", "B")
-	hint("", "Hold your breath", "Shift")
+		hint("gun_mode", "Single or automatic")
+	hint("foot_run", "Hold your breath")
 	hint("menu", "Back")
 	if about.is_empty() or not gun.load(trying["id"], PackedStringArray(trying.get("parts", [])), int(trying.get("seed", 0)), int(trying.get("quality", 500))):
 		_facts.add_child(UiKit.wrapped("Pick a gun at the counter first.", "Quiet"))
@@ -199,16 +203,36 @@ func _process(dt: float) -> void:
 	if model == null:
 		return
 	var over := _box.get_global_rect().has_point(get_global_mouse_position())
-	if over and _box.size.y > 0:
-		var from := (_box.get_local_mouse_position() - _box.size / 2.0) / _box.size.y
+	var mouse := _box.get_local_mouse_position()
+	if over and _box.size.y > 0 and mouse != _mouse:
+		var from := (mouse - _box.size / 2.0) / _box.size.y
 		_look = Vector2(rad_to_deg(atan(from.x * 2.0 * tan(deg_to_rad(FOV) / 2.0))), -rad_to_deg(atan(from.y * 2.0 * tan(deg_to_rad(FOV) / 2.0)))) * 0.6
+	_mouse = mouse
+	_look += Vector2(_held("look_right") - _held("look_left"), _held("look_up") - _held("look_down")) * dt * TURN / maxf(1.0, _zoom())
+	_look = _look.clamp(-LOOK_TO, LOOK_TO)
 	step({
-		"trigger": pressed.get("trigger", over and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)),
-		"aim": pressed.get("aim", Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)),
-		"reload": pressed.get("reload", Input.is_action_just_pressed("strap") or _now.get("loaded", 1) == 0 and not _now.get("reloading", false)),
-		"next_mode": pressed.get("next_mode", Input.is_action_just_pressed("gun_mode")),
-		"breath": pressed.get("breath", Input.is_key_pressed(KEY_SHIFT)),
+		"trigger": pressed.get("trigger", _held("tool_use") > 0.5 and (over or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))),
+		"aim": pressed.get("aim", _held("tool_aim") > 0.5),
+		"reload": pressed.get("reload", _just("strap") or _now.get("loaded", 1) == 0 and not _now.get("reloading", false)),
+		"next_mode": pressed.get("next_mode", _just("gun_mode")),
+		"breath": pressed.get("breath", _held("foot_run") > 0.5),
 	}, dt)
+
+
+## The player's own keys, which the menu otherwise keeps from the game.
+func _held(id: String) -> float:
+	return controls.held(id) if controls != null else 0.0
+
+
+func _just(id: String) -> bool:
+	var down := _held(id) > 0.5
+	var fresh: bool = down and not _was.get(id, true) # not the press that opened the range
+	_was[id] = down
+	return fresh
+
+
+func _zoom() -> float:
+	return lerpf(1.0, maxf(1.25, _now.get("zoom", 1.0)), _now.get("aimed", 0.0))
 
 
 func step(input: Dictionary, dt: float) -> void:

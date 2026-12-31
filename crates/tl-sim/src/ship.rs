@@ -40,6 +40,12 @@ pub(crate) fn step_with(ship: &mut ShipState, spec: &ShipSpec, world: &World, do
 /// Room to leave round a station's own size before a ship turns by itself, metres.
 const ELBOW_ROOM: f64 = 200.0;
 
+/// Whether the computer will not turn the ship here, for want of room.
+pub fn no_room_to_turn(world: &World, ship: &ShipState, spec: &ShipSpec, tick: Tick) -> bool {
+    let env = Env { ground: ground_under(world, &ship.pose, tick), ..Env::default() };
+    crowded(world, ship, &env, spec, tick)
+}
+
 /// Whether the ship could hit something by turning on the spot.
 fn crowded(world: &World, ship: &ShipState, env: &Env, spec: &ShipSpec, tick: Tick) -> bool {
     let length = spec.size.max_element();
