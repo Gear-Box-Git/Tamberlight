@@ -211,7 +211,7 @@ func _run() -> void:
 	tools.prompts(me, [], view)
 	expect(range(5).map(func(_i: int) -> String: return next.call()), ["gun:0", "gun:1", "Cutter", "Drill", ""])
 	tools.guns.free()
-	me["marks"] = [{"position": rock.position, "way": Vector3.UP, "radius": 4.0, "ship": false, "tool": "Scan", "look": "Steam", "next": true}]
+	me["marks"] = [{"position": rock.position, "way": Vector3.UP, "up": Vector3.UP, "radius": 4.0, "ship": false, "hold": false, "tool": "Scan", "look": "Steam", "over": 0.0, "who": 0, "ring": true, "next": true}]
 	var marks := JobMarks.new()
 	all.add_child(marks)
 	marks.show_marks([{"position": Vector3(1, 2, 3), "way": Vector3.FORWARD, "up": Vector3.UP, "radius": 60.0, "ship": true, "hold": false, "tool": null, "look": "", "over": 0.0, "who": 0, "ring": true, "next": true}] + me["marks"])
