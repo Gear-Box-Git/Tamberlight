@@ -149,6 +149,8 @@ jobs:
       - uses: actions/checkout@v7
         with: { ref: "${{ inputs.ref }}" }
       - run: python3 tools/check/budget/budget.py
+      # Everything the game can say or refuse has words on the player's side.
+      - run: python3 tools/check/words/words.py
   # Walks the hangar and Vantry on paper, failing if anything can no longer be reached, and builds
   # test ships with the real kit.
   art:
