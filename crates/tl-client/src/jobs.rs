@@ -4,7 +4,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
-use tl_core::msg::{GameEvent, JobCard};
+use tl_core::{msg::{GameEvent, JobCard}, Pose};
 use tl_jobs::{marks::{next, Mark}, Content, Goal, JobDef, Verb, Work};
 
 #[derive(Default)]
@@ -14,6 +14,8 @@ pub struct Jobs {
     names: BTreeMap<String, String>,
     offers: Vec<JobCard>,
     active: Vec<JobCard>,
+    /// Where the ships of a job are, by its id.
+    spots: BTreeMap<u64, (String, Pose)>,
 }
 
 #[derive(Deserialize)]
@@ -44,14 +46,20 @@ impl Jobs {
     pub fn clear(&mut self) {
         self.offers.clear();
         self.active.clear();
+        self.spots.clear();
     }
 
     pub fn hear(&mut self, e: &GameEvent) {
+        // Told again within a second if they still matter.
+        if let GameEvent::JobChanged { job, .. } = e {
+            self.spots.remove(job);
+        }
         match e {
             GameEvent::Jobs { offers, active, .. } => {
                 self.offers.clone_from(offers);
                 self.active.clone_from(active);
             }
+            GameEvent::JobSpot { job, name, pose } => drop(self.spots.insert(*job, (name.clone(), *pose))),
             GameEvent::JobChanged { job, done: true, .. } => self.active.retain(|c| c.id != *job),
             GameEvent::JobChanged { job, stage, .. } => {
                 for c in self.active.iter_mut().filter(|c| c.id == *job) {
@@ -105,6 +113,37 @@ impl Jobs {
             Some((case.suspects.iter().map(|s| s.name.as_str()).zip(case.people(c.stage, 0.0)).collect(), c.stage == 2))
         };
         self.active.iter().find_map(case)
+    }
+
+    /// The key of the port that the first job in hand goes to next.
+    pub fn bound_for(&self) -> Option<&str> {
+        let c = self.active.first()?;
+        let d = self.content.def(&c.key)?;
+        let station = |site: &str| self.content.sites.get(site).map(|s| s.station.as_str());
+        match &d.steps.get(usize::from(c.stage))?.goal {
+            Goal::Enter(site) => station(site),
+            Goal::Land(port) => Some(port),
+            Goal::Load => station(&d.from),
+            // Its points lead the way, if it has any.
+            Goal::Do(..) if self.content.marks.get(&c.key).is_some_and(|m| m.iter().any(|m| m.step == c.stage)) => None,
+            _ => station(&d.to),
+        }
+    }
+
+    /// The ships to go to.
+    pub fn spots(&self) -> impl Iterator<Item = &(String, Pose)> {
+        self.spots.iter().filter(|(id, _)| self.active.iter().any(|c| c.id == **id)).map(|(_, s)| s)
+    }
+
+    /// Every job behind the switch, by kind, for the test menu.
+    pub fn for_tests(&self) -> Vec<Value> {
+        let mut all: Vec<_> = self.content.jobs.iter().filter(|(_, d)| d.trial).collect();
+        all.sort_by_key(|(key, d)| (format!("{:?}", d.work), d.grade, *key));
+        let station = |d: &JobDef| self.content.sites.get(&d.from).map(|s| s.station.clone());
+        let seated = |d: &JobDef| matches!(d.steps.first().map(|s| &s.goal), Some(Goal::Clearance(_) | Goal::Leave(_)));
+        all.into_iter()
+            .map(|(key, d)| json!({ "key": key, "title": d.title, "line": line(d), "about": d.summary, "station": station(d), "seated": seated(d), "fights": self.content.fights.contains_key(key) }))
+            .collect()
     }
 
     fn site(&self, key: &str) -> String {
@@ -276,6 +315,12 @@ mod tests {
         assert_eq!(v["objective"]["steps"][0]["text"], "Load the medicine");
         assert_eq!(v["jobs"][0]["steps"][0]["done"], true);
         assert_eq!((&v["offers"][0]["guide"], &v["jobs"][0]["goal"]), (&json!(true), &json!("Load")));
+        let mut to = vec![];
+        for stage in 0..9 {
+            jobs.hear(&GameEvent::JobChanged { job: 2, stage, done: false });
+            to.push(jobs.bound_for().unwrap().to_owned());
+        }
+        assert_eq!(to, [["corrin"; 2].as_slice(), &["vantry"; 7]].concat());
 
         jobs.hear(&GameEvent::JobChanged { job: 2, stage: 9, done: true });
         jobs.show(&mut v);

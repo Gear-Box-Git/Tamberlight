@@ -88,6 +88,13 @@ fn read(text: &str) -> Result<SystemData, String> {
     options.from_str(text).map_err(|e| e.to_string())
 }
 
+/// Body, latitude and longitude of everything built on a moon.
+pub(crate) fn settled() -> Vec<(u16, f64, f64)> {
+    let texts = [include_str!("../../../data/world/system.ron"), include_str!("../../../data/world/sites.ron")];
+    let bodies = texts.into_iter().flat_map(|t| read(t).expect("built-in world data is valid").bodies);
+    bodies.filter_map(|b| if let Place::Ground { body, lat, lon, .. } = b.place { Some((body, lat, lon)) } else { None }).collect()
+}
+
 impl Default for World {
     fn default() -> Self {
         Self::tamber()
@@ -288,7 +295,7 @@ impl World {
         (pose.rot.inverse() * (self.body_pose(body::TAMBER, tick).pos - pose.pos)).normalize_or(DVec3::Y)
     }
 
-    fn sample_near(&self, b: &Body, p: DVec3, tick: Tick) -> Env {
+    fn sample_near(&self, b: &Body, p: DVec3, tick: Tick, windy: bool) -> Env {
         let r = p.length();
         let altitude = r - b.radius;
         let mut env = Env::default();
@@ -303,9 +310,11 @@ impl World {
         if let Some(air) = b.air.filter(|a| altitude < a.top) {
             let sun = self.sun_direction(b.id, tick);
             (env.pressure, env.temperature, env.air_density) = column(&air, b.gravity.map_or(1.0, |g| g.surface), altitude, up.dot(sun));
-            env.wind = weather::wind(self, b, &air, p, tick);
-            if let Some(caves) = self.caves() {
-                env.wind *= caves.wind(self, b.id, p);
+            if windy {
+                env.wind = weather::wind(self, b, &air, p, tick);
+                if let Some(caves) = self.caves() {
+                    env.wind *= caves.wind(self, b.id, p);
+                }
             }
         }
         env
@@ -330,11 +339,17 @@ fn column(air: &Air, g: f64, altitude: f64, sun: f64) -> (f64, f64, f64) {
     (pressure, temperature, pressure / (air.gas * temperature))
 }
 
-impl Environment for World {
-    fn sample(&self, pose: &Pose, tick: Tick) -> Env {
+impl World {
+    /// Gravity and air as [`Environment::sample`] gives them, but as if no wind blew, which is what
+    /// takes longest to work out.
+    pub fn calm(&self, pose: &Pose, tick: Tick) -> Env {
+        self.sampled(pose, tick, false)
+    }
+
+    fn sampled(&self, pose: &Pose, tick: Tick, windy: bool) -> Env {
         let still = Velocity::default();
         let (id, in_body) = match pose.frame {
-            FrameId::Interior(_) => return Env::default(),
+            FrameId::Interior(_) | FrameId::Beside(_) => return Env::default(),
             FrameId::Body(id) if self.body(id).is_none() => return Env::default(),
             FrameId::Body(id) if self.data.bodies[id as usize].gravity.is_some() => (id, *pose),
             _ => {
@@ -348,7 +363,7 @@ impl Environment for World {
                 }
             }
         };
-        let mut env = self.sample_near(&self.data.bodies[id as usize], in_body.pos, tick);
+        let mut env = self.sample_near(&self.data.bodies[id as usize], in_body.pos, tick, windy);
 
         // Express it in the caller's frame.
         let from = self.body_pose(id, tick);
@@ -385,6 +400,12 @@ impl Environment for World {
             }
         }
         env
+    }
+}
+
+impl Environment for World {
+    fn sample(&self, pose: &Pose, tick: Tick) -> Env {
+        self.sampled(pose, tick, true)
     }
 
     fn height(&self, body: u16, dir: DVec3) -> f64 {

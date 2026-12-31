@@ -1,6 +1,7 @@
 [
 {"check": "loose", "what": "touches nothing", "part": "lg_lamp_post#0/steel_dark", "at": [-3.2, 2.59, 39.5], "size": [0.4, 0.18, 0.4], "gap": 0.18, "nearest": "lg_lamp_post#0/lamp_warm", "pieces": 1, "times": 4},
-{"check": "loose", "what": "touches nothing", "part": "own:building/concrete", "at": [7.13, 0.86, 40.57], "size": [0.9, 0.66, 0.93], "gap": 0.075, "nearest": "own:building/concrete", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "lg_potting_bench#0/steel_dark", "at": [8.95, 1.16, -3.7], "size": [0.24, 0.3, 0.41], "gap": 0.076, "nearest": "lg_potting_bench#0/timber_pale", "pieces": 2},
 {"check": "loose", "what": "touches nothing", "part": "lg_potting_bench#0/white", "at": [8.66, 1.18, -3.93], "size": [0.09, 0.25, 0.07], "gap": 0.05, "nearest": "lg_potting_bench#0/white", "pieces": 1},
-{"check": "loose", "what": "touches nothing", "part": "lg_potting_bench#0/steel_dark", "at": [8.95, 1.16, -3.7], "size": [0.24, 0.3, 0.41], "gap": 0.076, "nearest": "lg_potting_bench#0/timber_pale", "pieces": 2}
+{"check": "loose", "what": "touches nothing", "part": "own:building/concrete", "at": [7.13, 0.86, 40.57], "size": [0.9, 0.66, 0.93], "gap": 0.075, "nearest": "own:building/concrete", "pieces": 1},
+{"check": "moves", "what": "door goes through it", "part": "own:building/brick", "at": [0.69, 0.06, 36.35], "mover": "own:door_outer", "deep": 0.06, "open": [0.08, 0.17, 1.0], "size": [3.2, 0.03, 34.0], "times": 2}
 ]

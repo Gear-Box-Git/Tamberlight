@@ -12,7 +12,7 @@ use std::{
 };
 use tl_bots::{link::Incoming, pilot::{Pilot, Stage}, sim_link::{Quality, Rng, SimLink, Wire}};
 use tl_combat::Ask;
-use tl_core::{deal::*, make::*, msg::*, person::ToolHead, ship::{FlightMode, PilotInput}, social::*, test::*, AccountId, EntityId, FrameId, ItemId, Pose, TxId};
+use tl_core::{deal::*, fight::{FightAction, RoundKind}, make::*, msg::*, person::ToolHead, ship::{FlightMode, PilotInput}, social::*, story::StoryAsk, test::*, AccountId, EntityId, FrameId, ItemId, Pose, TxId};
 use tl_flight::ShipSpec;
 use tl_bases::{Spot, Survey};
 use tl_jobs::{Content, Ctx, Jobs};
@@ -43,6 +43,7 @@ fn open(disk: &MemoryStorage, on: &[Preview], clock: u64, testing: bool) -> G {
     tl_world::set_outposts(true);
     let mut g = Game::open(disk.clone(), Content::load(&data()).unwrap(), specs().clone(), clock).unwrap();
     g.start = Start::Flat;
+    g.data = Some(data());
     g.market = Some(MarketSpec::standard());
     g.social = Some(tl_social::Rules::load(&data()).unwrap());
     on.iter().for_each(|p| g.turn_on(*p).unwrap());
@@ -75,8 +76,8 @@ fn who(i: usize) -> AccountId {
 fn designs() -> &'static [String] {
     static D: OnceLock<Vec<String>> = OnceLock::new();
     D.get_or_init(|| {
-        let text = std::fs::read_to_string(data().join("gear/guns.ron")).unwrap();
-        let mut all: Vec<String> = text.split("id: \"").skip(1).map(|t| t.split('"').next().unwrap().to_string()).collect();
+        let mut all: Vec<String> = tl_craft::Rules::standard().designs.keys().cloned().collect();
+        all.sort();
         all.extend(["tool".to_string(), "nothing".into()]);
         all
     })
@@ -106,6 +107,10 @@ fn stock(disk: &MemoryStorage, me: AccountId) {
     }
     drop(j);
     let mut l = Ledger::open(disk.clone()).unwrap();
+    let mut crafts = tl_craft::Crafts::open(&mut l, tl_craft::Rules::standard()).unwrap();
+    for (n, design) in designs().iter().filter(|d| d.contains('.')).step_by(5).enumerate() {
+        crafts.teach(&mut l, id("plan", n as u32), me, design, 100).unwrap();
+    }
     let (key, row) = l.records(tl_jobs::KIND_PLAYER).unwrap().into_iter().find(|(_, r)| String::from_utf8_lossy(r).contains(&ship.0.to_string())).unwrap();
     let mut player: serde_json::Value = serde_json::from_slice(&row).unwrap();
     player["done"] = serde_json::json!({ "courier_cake_for_pim": tl_jobs::SETTLED_AFTER_JOBS });
@@ -124,6 +129,25 @@ fn plots() -> &'static [Pose] {
         let mut all: Vec<_> = spots.filter(|p| s.to_places(p) > r.base.from_places).map(|p| (steep(&p), p)).collect();
         all.sort_by(|a, b| a.0.total_cmp(&b.0));
         all.iter().take(3).map(|(_, p)| Pose { frame: FrameId::Body(body::ORU), pos: Survey::place(p, s.level(p, r.base.plot_cells).unwrap(), DVec3::ZERO), rot: p.turn() }).collect()
+    })
+}
+
+/// The names of the files in a folder of the game's data.
+fn names(folder: &str) -> Vec<String> {
+    let mut all: Vec<_> = std::fs::read_dir(data().join(folder)).unwrap().map(|f| f.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "ron")).map(|p| p.file_stem().unwrap().to_string_lossy().into_owned()).collect();
+    all.sort();
+    all
+}
+
+/// Every word in the lists of guns, armour and what goes with them, most of which are things to buy.
+fn gear() -> &'static [String] {
+    static G: OnceLock<Vec<String>> = OnceLock::new();
+    G.get_or_init(|| {
+        let text: String = names("gear").iter().map(|n| std::fs::read_to_string(data().join("gear").join(format!("{n}.ron"))).unwrap()).collect();
+        let mut all: Vec<_> = text.split('"').skip(1).step_by(2).filter(|w| w.contains('_') && w.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')).map(String::from).collect();
+        all.sort();
+        all.dedup();
+        all
     })
 }
 
@@ -152,6 +176,8 @@ struct Fuzz {
     theme: usize,
     /// The crate everybody is after, in theme 6.
     focus: Option<ItemId>,
+    /// Whether a server comes back at once.
+    clock_stands: bool,
     oks: BTreeMap<String, (u32, u32)>,
     whys: BTreeMap<String, u32>,
     slow: BTreeMap<String, f64>,
@@ -178,7 +204,7 @@ impl Fuzz {
         let clock = 1_800_000_000;
         (0..players).for_each(|i| stock(&disk, who(i)));
         let game = open(&disk, on, clock, testing);
-        let mut f = Self { on: on.into(), testing, disk, game, rng: Rng(seed), clock, now: 0, seq: seed << 32, players, online: vec![false; players], held: HashMap::new(), ids: vec![0, 1], named: HashMap::new(), bodies: vec![EntityId(0); players], log: vec![], faults: vec![], gains: BTreeMap::new(), theme: 0, focus: None, oks: BTreeMap::new(), whys: BTreeMap::new(), slow: BTreeMap::new() };
+        let mut f = Self { on: on.into(), testing, disk, game, rng: Rng(seed), clock, now: 0, seq: seed << 32, players, online: vec![false; players], held: HashMap::new(), ids: vec![0, 1], named: HashMap::new(), bodies: vec![EntityId(0); players], log: vec![], faults: vec![], gains: BTreeMap::new(), theme: 0, focus: None, clock_stands: false, oks: BTreeMap::new(), whys: BTreeMap::new(), slow: BTreeMap::new() };
         (0..players).for_each(|i| f.join(i));
         f
     }
@@ -518,6 +544,8 @@ impl Fuzz {
                 Preview::Craft | Preview::Bases => vec![2, 2],
                 Preview::Social => vec![3, 3],
                 Preview::Combat => vec![4, 4],
+                Preview::Fight => vec![7, 7],
+                Preview::Stories => vec![8],
                 _ => vec![0],
             });
         }
@@ -534,7 +562,56 @@ impl Fuzz {
             3 => Action::Social(self.social()),
             4 => Action::Combat(self.combat()),
             5 => Action::Test(self.test()),
+            7 => Action::Fight(self.fight(i)),
+            8 => Action::Story(self.story()),
             _ => self.base(i),
+        }
+    }
+    fn fight(&mut self, i: usize) -> FightAction {
+        let who = if self.chance(0.4) { self.bodies[i] } else { self.body() };
+        let point = self.pick(&["term_guns", "term_wardrobe", "term_gunsmith", "term_outfitter", "term_clinic", "bed", "bed_clinic", "ore_1", "weigh_1", "cook_1", "mend_1", "vent_1", ""]).to_string();
+        let place = self.pick(&["corrin_hangar", "vantry", "hale_prison"]);
+        let target = self.game.building_named(place).unwrap_or(EntityId(1));
+        let (gun, n) = (self.n(4) as u8, self.n(60));
+        let id = self.pick(gear());
+        match self.n(34) {
+            0..=2 => FightAction::Draw { gun: self.pick(&[None, Some(0), Some(0), Some(1), Some(255)]) },
+            3 => FightAction::Reload { round: self.pick(&[RoundKind::Standard, RoundKind::HardTip, RoundKind::Hot]) },
+            4 => FightAction::NextMode,
+            5 => FightAction::Clear,
+            6 | 7 => FightAction::Strike { alive: self.chance(0.5) },
+            8 => FightAction::Throw { kind: id, dir: DVec3::new(self.float(), 0.3, 1.0) },
+            9 => FightAction::Press { on: self.chance(0.7) },
+            10 => FightAction::Flare,
+            11 => FightAction::LetGo,
+            12 => FightAction::Treat { who },
+            13 => FightAction::PatchSuit { who },
+            14 => FightAction::Search { who },
+            15 => FightAction::Rest { target, point },
+            16 => FightAction::Browse { target, point },
+            17..=20 => FightAction::Buy { target, point, id, count: self.pick(&[0, 1, 1, 1, 3, u32::MAX]) },
+            21 => FightAction::Take { stored: n as u16 },
+            22 => FightAction::TakeMade { item: self.item(i) },
+            23 => FightAction::Store { gun },
+            24 => FightAction::FitPart { gun, part: id },
+            25 => FightAction::TakeOff { slot: self.pick(&["chest", "helmet", "arms", "legs", ""]).into() },
+            26 => FightAction::RemovePart { gun, part: id },
+            27 => FightAction::Arrest { who },
+            28 => FightAction::GiveUp,
+            29 => FightAction::PayFines,
+            30 => self.pick(&[FightAction::JoinMarshals, FightAction::Shift { on: true }, FightAction::Shift { on: false }]),
+            31 => FightAction::Stop { who },
+            32 => FightAction::Labour { target, point },
+            _ => FightAction::Favour { to: who, seconds: self.pick(&[0, 60, u32::MAX]) },
+        }
+    }
+    fn story(&mut self) -> StoryAsk {
+        let word = |f: &mut Self, all: &[String]| f.pick(all);
+        match self.n(8) {
+            0 | 1 => StoryAsk::Talk { who: word(self, &names("characters")) },
+            2 | 3 => StoryAsk::Choose { option: self.pick(&["pay", "refuse", "yes", "no", "tell", "keep", ""]).into() },
+            4 | 5 => StoryAsk::Follow { story: word(self, &names("stories")) },
+            _ => StoryAsk::Look,
         }
     }
     fn control(&mut self, i: usize) -> Control {
@@ -656,11 +733,78 @@ impl Fuzz {
     }
     fn kill(&mut self, on: &[Preview]) {
         self.log.push(format!("{}: server killed, back with {on:?}", self.now));
-        self.clock += self.pick(&[5, 600, 90_000, 2_000_000]);
+        self.clock += if self.clock_stands { 5 } else { self.pick(&[5, 600, 90_000, 2_000_000]) };
         self.game = open(&self.disk, on, self.clock, self.testing);
         self.online.fill(false);
         self.held.clear();
         self.audit("after a kill");
+    }
+    /// Every crate has one body, but for those put away in a store.
+    fn books(&mut self) {
+        let jobs = self.game.jobs();
+        let bodies: Vec<ItemId> = self.game.crates().crates().map(|(_, c)| c.item).collect();
+        let mut wrong = vec![];
+        for (item, h) in jobs.ledger().items() {
+            if jobs.item(item).is_some_and(|i| matches!(i.kind, tl_jobs::ItemKind::Crate { .. })) {
+                let n = bodies.iter().filter(|b| **b == item).count();
+                let stored = matches!(h.place, Place::Store(_));
+                if n != usize::from(!stored) {
+                    wrong.push(format!("crate {item:?} at {h:?} has {n} bodies"));
+                }
+            }
+        }
+        self.faults.extend(wrong);
+    }
+    /// Everybody stops, and has to get a metre away somewhere, asking to be brought back if need be.
+    fn free(&mut self) {
+        self.held.clear();
+        for i in 0..self.players {
+            if !self.online[i] {
+                self.join(i);
+            }
+        }
+        self.wait(30);
+        for i in 0..self.players {
+            let mut said = vec![];
+            let mut free = false;
+            for go in 0..4 {
+                if go > 0 {
+                    said.push(format!("up {:?}", self.ask(i, Action::LeaveSeat)));
+                    said.push(format!("let go {:?}", self.ask(i, Action::Fight(FightAction::LetGo))));
+                    let (me, tick) = (who(i), self.game.tick());
+                    let state = |f: &Self| f.game.fighting().map(|x| (x.may_act(me, tick), x.is_wanted(me), x.gun_out(me), x.body_of(me).map(|b| b.life), x.kit_of(me).map(|k| k.worn.can_walk())));
+                    said.push(format!("(able, wanted, gun, life, can walk in that) {:?}", state(self)));
+                    // Hands up are taken down by asking the same again.
+                    if state(self).is_some_and(|s| !s.0) {
+                        let seq = (self.seq, self.seq += 1).0;
+                        let r = self.game.request(me, TxId(derive_id("hands", &[me.0, seq.into()])), Action::Fight(FightAction::GiveUp));
+                        said.push(format!("give up {r:?}"));
+                    }
+                    said.push(format!("back {:?}", self.ask(i, Action::BringBack)));
+                    self.wait(30 * 75);
+                }
+                let at = |f: &Self| match f.game.own_view(who(i)) {
+                    Some((_, Some(tl_sim::Own::Person { state, .. }))) => Some((state.frame, state.pos, state.stance, state.speed_scale)),
+                    _ => None,
+                };
+                let Some(from) = at(self) else { continue };
+                for k in 0..8 {
+                    let way = FootInput { move_dir: DQuat::from_rotation_y(f64::from(k) * std::f64::consts::FRAC_PI_4) * DVec3::NEG_Z, jump: k % 2 == 1, ..Default::default() };
+                    self.held.insert(who(i), Control::Foot(way));
+                    self.wait(45);
+                    // Whoever is badly hurt or overloaded gets away slowly.
+                    free |= at(self).is_some_and(|now| now.0 != from.0 || now.1.distance(from.1) > now.3.clamp(0.05, 1.0));
+                }
+                self.held.clear();
+                said.push(format!("{from:?}"));
+                if free {
+                    break;
+                }
+            }
+            if !free {
+                self.faults.push(format!("player {i} cannot get away: {}\n      {}", said.join("\n      "), self.log[self.log.len().saturating_sub(12)..].join("\n      ")));
+            }
+        }
     }
     /// Puts someone in front of something to use, or in their ship.
     fn wander(&mut self, i: usize) {
@@ -699,6 +843,310 @@ impl Fuzz {
         }
     }
 
+    /// The newest number of this kind that anybody was told of.
+    fn latest(&self, kind: &str) -> u64 {
+        self.named.get(kind).and_then(|l| l.last()).copied().unwrap_or(0)
+    }
+    /// One step of a story: whoever does it stands where it can be done, and now and then the line
+    /// drops, the server dies, somebody else meddles, or everything is saved first.
+    fn act(&mut self, i: usize, at: Pose, a: Action) -> Result<(), Refusal> {
+        match self.n(30) {
+            0 | 1 => {
+                self.clock_stands = true;
+                let on = self.on.clone();
+                self.kill(&on);
+                self.clock_stands = false;
+            }
+            2 => self.game.save(),
+            3 => {
+                self.game.quit(who(i));
+                self.online[i] = false;
+                self.wait(5);
+            }
+            4..=6 => {
+                let k = self.n(self.players);
+                let a = self.action(k);
+                let _ = self.ask(k, a);
+            }
+            _ => {}
+        }
+        for k in 0..self.players {
+            if !self.online[k] {
+                self.join(k);
+            }
+        }
+        // Ships have new numbers after a restart.
+        let at = if matches!(at.frame, FrameId::Interior(_)) { Pose { frame: FrameId::Interior(self.ship(i)), ..at } } else { at };
+        self.game.move_person(who(i), at);
+        self.wait(3);
+        let r = self.ask(i, a);
+        // Nobody may save more than a dozen things a minute.
+        self.wait(150);
+        r
+    }
+    fn me(k: usize) -> Who {
+        Who((derive_id("who", &[who(k).0]) as u64) >> 1)
+    }
+    /// Friends, a party, its pay and marks, a second party that follows, and a company with ranks.
+    fn social_story(&mut self) {
+        use SocialAsk::*;
+        let at = tl_sim::scene()[0].out(DVec3::new(18.0, 0.0, 3.0), DQuat::IDENTITY);
+        let a = self.n(self.players);
+        let (b, c, d) = ((a + 1) % self.players, (a + 2) % self.players, (a + 3) % self.players);
+        let near = |f: &Self, k: usize| Whom::Near(f.bodies[k]);
+        for k in 0..self.players {
+            let _ = self.act(k, at, Action::Social(LeaveParty));
+        }
+        let _ = self.act(a, at, Action::Social(Befriend(near(self, b))));
+        let _ = self.act(b, at, Action::Social(Befriend(near(self, a))));
+        let _ = self.act(a, at, Action::Social(Invite(near(self, b))));
+        let id = self.latest("Invite");
+        let _ = self.act(b, at, Action::Social(AnswerParty { party: id, yes: true }));
+        let _ = self.act(c, at, Action::Social(Invite(near(self, d))));
+        let id = self.latest("Invite");
+        let _ = self.act(d, at, Action::Social(AnswerParty { party: id, yes: true }));
+        let _ = self.act(a, at, Action::Social(Split(vec![(Self::me(a), 1), (Self::me(b), 3)])));
+        let _ = self.act(b, at, Action::Social(Mark(Some(Marked { at, label: "here".into() }))));
+        let _ = self.act(a, at, Action::Social(Lend(true)));
+        let _ = self.act(a, at, Action::Social(Link(near(self, c))));
+        let _ = self.act(c, at, Action::Social(AnswerLink(true)));
+        let _ = self.act(a, at, Action::Social(Unlink(None)));
+        let _ = self.act(a, at, Action::Social(Lead(Self::me(b))));
+        let _ = self.act(b, at, Action::Social(Kick(Self::me(a))));
+
+        let name = format!("Haulers {}", self.seq);
+        let tag = format!("T{}", self.seq % 97);
+        let _ = self.act(a, at, Action::Social(Found { name, tag }));
+        for k in [b, c] {
+            let _ = self.act(a, at, Action::Social(Recruit(near(self, k))));
+            let id = self.latest("Invite");
+            let _ = self.act(k, at, Action::Social(AnswerCompany { company: id, yes: true }));
+        }
+        let _ = self.act(a, at, Action::Social(EditRank { rank: None, to: RankCard { name: "Mate".into(), may: Right::ALL.to_vec(), daily: 500 } }));
+        let _ = self.act(a, at, Action::Social(SetRank { who: Self::me(b), rank: 1 }));
+        let _ = self.act(a, at, Action::Social(PayIn(3_000)));
+        for _ in 0..3 {
+            let _ = self.act(b, at, Action::Social(PayOut { to: Self::me(b), amount: 400 }));
+        }
+        let _ = self.act(b, at, Action::Social(Dismiss(Self::me(c))));
+        let _ = self.act(b, at, Action::Social(LeaveCompany));
+        if self.chance(0.5) {
+            let _ = self.act(a, at, Action::Social(LeaveCompany));
+        }
+        let _ = self.act(a, at, Action::Social(Disband));
+    }
+    /// Things a player owns at a place, as the books say.
+    fn owned(&self, i: usize, there: impl Fn(&Place) -> bool) -> Vec<ItemId> {
+        self.game.jobs().ledger().items().filter(|(_, h)| h.owner == who(i) && there(&h.place)).map(|(i, _)| i).collect()
+    }
+    /// Orders, stalls, contracts and the furnace, with somebody to take them up.
+    fn deal_story(&mut self) {
+        use DealAsk::*;
+        let at = tl_sim::scene()[0].out(DVec3::new(18.0, 0.0, 3.0), DQuat::IDENTITY);
+        let a = self.n(self.players);
+        let b = (a + 1) % self.players;
+        let ashore = |p: &Place| matches!(p, Place::Site(s) if s.starts_with("corrin"));
+        for (k, good) in [(a, "tea_and_coffee"), (b, "tea_and_coffee"), (b, "scrap")] {
+            let _ = self.act(k, at, Action::Deal(Buy { good: good.into(), crates: 1, at_most: i64::MAX, aboard: false }));
+        }
+        for good in ["tea_and_coffee_tonne", "scrap"] {
+            let _ = self.act(a, at, Action::Deal(Order { good: good.into(), price: 400, crates: 1, hours: 24 }));
+        }
+        let _ = self.act(b, at, Action::Deal(Stalls));
+        let orders = self.named.get("OrderCard").cloned().unwrap_or_default();
+        for item in self.owned(b, ashore).into_iter().take(3) {
+            for id in orders.iter().rev().take(2) {
+                let _ = self.act(b, at, Action::Deal(Fill { id: *id, item }));
+            }
+        }
+        for item in self.owned(a, |p| matches!(p, Place::Store(_))).into_iter().take(3) {
+            let _ = self.act(a, at, Action::Deal(Fetch { item }));
+        }
+        if let Some(item) = self.owned(b, ashore).first().copied() {
+            let _ = self.act(b, at, Action::Deal(List { item, price: 40 }));
+            let _ = self.act(a, at, Action::Deal(Stalls));
+            let id = self.latest("ListingCard");
+            let _ = self.act(a, at, Action::Deal(BuyListed { id }));
+        }
+        for item in self.owned(a, ashore).into_iter().take(3) {
+            let form = ContractForm { kind: "contract_haul".into(), about: "tea".into(), count: 1, from: String::new(), to: "vantry.pad".into(), crates: vec![item], flat: 200, share_bp: 0, least_share: 0, costs: 0, bond: self.pick(&[0, 50]), hours: 2 };
+            let _ = self.act(a, at, Action::Deal(Post(form)));
+            let _ = self.act(b, at, Action::Deal(Contracts));
+            let id = self.latest("ContractCard");
+            let _ = self.act(b, at, Action::Deal(Sign { id }));
+            let _ = self.act(b, at, Action::Deal(Shift { items: vec![item], aboard: true }));
+        }
+        let vantry = tl_sim::scene().iter().position(|b| b.name == "vantry").unwrap();
+        let works = tl_sim::scene()[vantry].place.points.iter().find(|p| p.name.starts_with("term_port") || p.name.starts_with("term_shop")).map_or(DVec3::ZERO, |p| p.at);
+        let at = tl_sim::scene()[vantry].out(works, DQuat::IDENTITY);
+        let _ = self.act(a, at, Action::Deal(Buy { good: "lampstone".into(), crates: 2, at_most: i64::MAX, aboard: false }));
+        let _ = self.act(a, at, Action::Deal(Works));
+        let stone = self.owned(a, |p| matches!(p, Place::Site(s) if s.starts_with("vantry")));
+        let method = self.pick(&["slow_leach", "steady_melt", "rush"]);
+        let _ = self.act(a, at, Action::Deal(Melt { method: method.into(), items: stone }));
+        self.later(3 * 86_400);
+        let _ = self.act(a, at, Action::Deal(Works));
+        for aboard in [true, false] {
+            let id = self.latest("BatchCard");
+            let _ = self.act(a, at, Action::Deal(Pour { id, aboard }));
+        }
+    }
+    fn later(&mut self, secs: u64) {
+        self.clock += secs;
+        self.game.set_now(self.clock);
+        self.wait(100);
+    }
+    /// A plan learned and used, a base claimed, built, let to a guest, filled, robbed of its floor and given up.
+    fn make_story(&mut self) {
+        use MakeAsk::*;
+        let at = tl_sim::scene()[0].out(DVec3::new(18.0, 0.0, 3.0), DQuat::IDENTITY);
+        let a = self.n(self.players);
+        let b = (a + 1) % self.players;
+        let _ = self.ask(a, Action::Test(TestAsk::Go { to: format!("pad/{}/0", body::CORRIN), ship: true }));
+        self.wait(200);
+        for good in ["fine_steel", "hull_plate", "ceramic", "salvaged_circuits", "suit_cloth", "copper_wire", "resin"] {
+            let _ = self.act(a, at, Action::Test(TestAsk::Crates { good: good.into(), count: 1 }));
+        }
+        let near = self.owned(a, |p| matches!(p, tl_ledger::Place::Ship(_)));
+        let _ = self.act(a, at, Action::Make(Bring { items: near }));
+        for design in designs().iter().filter(|d| d.contains('.')).step_by(5) {
+            if self.chance(0.4) {
+                let _ = self.act(a, at, Action::Make(BuyPlan { design: design.clone() }));
+                let _ = self.act(a, at, Action::Make(Make { design: design.clone() }));
+            }
+        }
+        let _ = self.act(a, at, Action::Make(Refine { process: "copper_wire".into(), batches: 1 }));
+        self.later(40 * 86_400);
+        let _ = self.act(a, at, Action::Make(Bench));
+        for _ in 0..3 {
+            let order = self.latest("OrderView");
+            let _ = self.act(a, at, Action::Make(Collect { order }));
+        }
+        for item in self.owned(a, |p| matches!(p, tl_ledger::Place::Store(_))).into_iter().take(2) {
+            let _ = self.act(a, at, Action::Make(TakeApart { item }));
+        }
+        if !self.on.contains(&Preview::Bases) {
+            return;
+        }
+        let plot = self.pick(plots());
+        if let Some(s) = self.game.jobs().player(who(a)).map(|p| p.first_ship).and_then(|p| self.game.ship_mut(p)) {
+            (s.pose, s.vel, s.visible.mode, s.visible.gear, s.burn) = (Pose { pos: plot.pos + plot.rot * DVec3::new(75.0, 3.0, 0.0), ..plot }, Default::default(), FlightMode::Air, 1.0, None);
+        }
+        self.wait(60);
+        let _ = self.act(a, plot, Action::Make(Survey { heading: 0.0 }));
+        let _ = self.act(a, plot, Action::Make(Claim { name: "Home".into(), heading: 0.0 }));
+        let _ = self.act(a, plot, Action::Make(Base));
+        for (good, count) in [("hull_plate_tonne", 4), ("suit_cloth", 2), ("copper_wire", 4), ("resin", 2)] {
+            let _ = self.act(a, plot, Action::Test(TestAsk::Crates { good: good.into(), count }));
+        }
+        let aboard = self.owned(a, |p| matches!(p, tl_ledger::Place::Ship(_)));
+        let _ = self.act(a, plot, Action::Make(Bring { items: aboard }));
+        for (module, x, z) in [("tent", 8, 8), ("wind_tower", 5, 8), ("store", 10, 8), ("generator", 5, 11)] {
+            let _ = self.act(a, plot, Action::Make(MakeAsk::Place { module: module.into(), x, z, turn: 0 }));
+        }
+        self.game.move_person(who(b), plot);
+        let _ = self.act(a, plot, Action::Make(Admit { who: self.bodies[b], role: GuestRole::Builder }));
+        let _ = self.act(a, plot, Action::Make(CancelBuild { id: 4 }));
+        self.later(4 * 86_400);
+        let _ = self.act(b, plot, Action::Make(Base));
+        for k in [a, b] {
+            let _ = self.act(k, plot, Action::Make(Upgrade { id: 1 }));
+            let _ = self.act(k, plot, Action::Make(Extend { x: 1, z: 0 }));
+            let _ = self.act(k, plot, Action::Make(Pack { crate_of: "copper_wire".into(), aboard: false }));
+            for item in self.owned(a, |p| matches!(p, tl_ledger::Place::Hands(_))) {
+                let _ = self.act(k, plot, Action::Make(Rack { item }));
+                let _ = self.act(b, plot, Action::Make(Unrack { item }));
+                let _ = self.act(a, plot, Action::Make(Unrack { item }));
+            }
+        }
+        let guest = self.latest("GuestCard");
+        let _ = self.act(a, plot, Action::Make(Dismiss { guest }));
+        let _ = self.act(a, plot, Action::Make(TakeDown { id: 3 }));
+        // Twice, because the first may be lost with the line.
+        for _ in 0..2 {
+            let _ = self.act(a, plot, Action::Make(Abandon));
+        }
+        let _ = self.act(a, at, Action::Make(Reclaim));
+    }
+    /// Two ships face to face: locks, missiles, damage, repairs under way and in port, and a tow.
+    fn fight_story(&mut self) {
+        let (a, b) = (0, 1);
+        let model = self.pick(&["mastiff", "stoat", "evensong"]);
+        let cabin = tl_sim::cabin::cabin(model).unwrap();
+        let chair = cabin.seat("seat_pilot").unwrap().clone();
+        let seat = |f: &Self, k: usize| Pose { frame: FrameId::Interior(f.ship(k)), pos: chair.pos, rot: DQuat::IDENTITY };
+        for i in 0..self.players {
+            self.game.move_person(who(i), tl_sim::scene()[0].out(DVec3::new(18.0, 0.0, 3.0), DQuat::IDENTITY));
+        }
+        for k in [a, b] {
+            self.wait(400);
+            let _ = self.ask(k, Action::Test(TestAsk::EmptyHold));
+            let _ = self.ask(k, Action::Test(TestAsk::Ship { model: model.into() }));
+            if let Some(s) = self.game.jobs().player(who(k)).map(|p| p.first_ship).and_then(|p| self.game.ship_mut(p)) {
+                let rot = if k == 0 { DQuat::IDENTITY } else { DQuat::from_rotation_y(std::f64::consts::PI) };
+                (s.pose, s.vel, s.burn) = (Pose { frame: FrameId::System, pos: DVec3::new(1.0e8, 2.0e7, 5.0e7 - 700.0 * k as f64), rot }, Default::default(), None);
+                s.hull = 1.0;
+            }
+            let trigger = u8::from(self.chance(0.5));
+            self.held.insert(who(k), Control::Pilot(PilotInput { mode: FlightMode::Work, trigger, aim: DVec3::NEG_Z, ..Default::default() }));
+        }
+        // Until each has seen the other.
+        self.wait(90);
+        for (k, on) in [(a, b), (b, a)] {
+            let on = self.ship(on);
+            let _ = self.ask(k, Action::Combat(tl_combat::encode(&Ask::Target(Some(on)))));
+        }
+        for _ in 0..6 {
+            self.wait(300);
+            for k in [a, b] {
+                let _ = self.ask(k, Action::Combat(tl_combat::encode(&Ask::Missile)));
+                let _ = self.ask(k, Action::Combat(tl_combat::encode(&Ask::Torpedo)));
+            }
+        }
+        for k in [a, b] {
+            let _ = self.ask(k, Action::LeaveSeat);
+            let rooms: Vec<DVec3> = tl_sim::cabin::cabin(model).unwrap().rooms.iter().map(|r| ((r.min + r.max) / 2.0).with_y(r.min.y + 0.05)).collect();
+            for pos in rooms {
+                let at = Pose { pos, ..seat(self, k) };
+                let _ = self.act(k, at, Action::Combat(tl_combat::encode(&Ask::FixHere)));
+            }
+        }
+        self.held.clear();
+        self.wait(400);
+        for k in [a, b] {
+            let ship = self.ship(k);
+            let dead = self.chance(0.5);
+            if let Some(s) = self.game.combat_mut().and_then(|c| c.systems_mut(ship)) {
+                s.hull *= if dead { 0.0 } else { 0.5 };
+            }
+        }
+        self.wait(320);
+        for k in [a, b] {
+            let _ = self.act(k, seat(self, k), Action::Combat(tl_combat::encode(&Ask::Tow)));
+            let _ = self.act(k, seat(self, k), Action::Combat(tl_combat::encode(&Ask::Repair)));
+            let _ = self.act(k, seat(self, k), Action::Say { channel: Channel::Nearby, text: "/tow".into() });
+            let _ = self.act(k, seat(self, k), Action::Combat(tl_combat::encode(&Ask::Repair)));
+        }
+    }
+    /// The stories of whatever is switched on, each a few times over.
+    fn stories(&mut self, times: u32) {
+        for _ in 0..times {
+            for p in self.on.clone() {
+                match p {
+                    Preview::Trade => self.deal_story(),
+                    Preview::Bases => self.make_story(),
+                    Preview::Craft if !self.on.contains(&Preview::Bases) => self.make_story(),
+                    Preview::Social => self.social_story(),
+                    Preview::Combat => self.fight_story(),
+                    _ => {}
+                }
+                self.audit(&format!("after a story of {p:?}"));
+            }
+        }
+        self.game.save();
+        self.audit("at the end");
+    }
+
     /// Asks for the lists that name things to ask about.
     fn look(&mut self, i: usize) {
         for a in [Action::Deal(DealAsk::Stalls), Action::Deal(DealAsk::Contracts), Action::Deal(DealAsk::Works), Action::Make(MakeAsk::Bench), Action::Make(MakeAsk::Mine), Action::Make(MakeAsk::Base)] {
@@ -722,7 +1170,7 @@ impl Fuzz {
                 }
             }
             if turn % 80 == 0 {
-                self.theme = self.n(8).min(6);
+                self.theme = [0, 1, 2, 3, 4, 5, 6, 6, 7, 8][self.n(if self.on.contains(&Preview::Fight) { 10 } else { 8 })];
                 self.wander(i);
                 for k in 0..self.players {
                     if !self.online[k] {
@@ -802,8 +1250,9 @@ impl Fuzz {
 
 /// Runs one seed and gives its faults, with what led to a crash.
 fn fuzz(on: &[Preview], testing: bool, seed: u64, turns: u32) -> (Vec<String>, Fuzz) {
-    let mut f = Fuzz::new(on, testing, 3, seed);
-    let end = catch_unwind(AssertUnwindSafe(|| f.run(turns)));
+    // Two parties take four.
+    let mut f = Fuzz::new(on, testing, if turns < 10 { 4 } else { 3 }, seed);
+    let end = catch_unwind(AssertUnwindSafe(|| if turns < 10 { f.stories(turns) } else { f.run(turns) }));
     let mut faults = std::mem::take(&mut f.faults);
     if let Err(e) = end {
         let why = e.downcast_ref::<String>().cloned().or(e.downcast_ref::<&str>().map(|s| (*s).to_string())).unwrap_or_default();
@@ -882,6 +1331,15 @@ fn a_test_world_survives_everything() {
     assert!(faults.is_empty(), "{} faults:\n{}", faults.len(), faults.join("\n"));
 }
 
+/// What random play hardly ever gets to: whole stories of each feature, with everything that can go
+/// wrong between their steps.
+#[test]
+fn whole_stories_survive_meddling() {
+    let seeds = if cfg!(debug_assertions) { 1 } else { size(12).0 };
+    let faults = many(&ALL, true, 300..300 + seeds, 1);
+    assert!(faults.is_empty(), "{} faults:\n{}", faults.len(), faults.join("\n"));
+}
+
 /// The first delivery with everything on, over a good line and a bad one.
 #[test]
 fn the_first_delivery_still_works_with_everything_on() {
@@ -921,6 +1379,54 @@ fn the_first_delivery_still_works_with_everything_on() {
             assert!(pilot.faults.is_empty(), "{:?}", pilot.faults);
         }
     }
+}
+
+/// One world for hours, with everything there is switched on. Counts what is in it as it goes on, and
+/// makes sure that everybody can still walk about.
+///
+///     SEED=1 MINUTES=60 cargo test --release -p tl-bots --test previews one_world -- --ignored --nocapture
+#[test]
+#[ignore = "as long as you like, by hand"]
+fn one_world_for_hours() {
+    let get = |k: &str, d: u64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+    let begun = Instant::now();
+    let mut f = Fuzz::new(&Preview::ALL, false, 6, get("SEED", 1));
+    let (mut round, mut bad) = (0, vec![]);
+    while begun.elapsed().as_secs() < get("MINUTES", 1) * 60 {
+        round += 1;
+        let from = (Instant::now(), f.now);
+        let end = catch_unwind(AssertUnwindSafe(|| {
+            f.run(400);
+            f.books();
+            f.free();
+        }));
+        if let Err(e) = end {
+            let why = e.downcast_ref::<String>().cloned().or(e.downcast_ref::<&str>().map(|s| (*s).to_string())).unwrap_or_default();
+            f.faults.push(format!("crashed: {why}\n      {}", f.log[f.log.len().saturating_sub(12)..].join("\n      ")));
+            f.kill(&Preview::ALL);
+        }
+        for w in std::mem::take(&mut f.faults) {
+            println!("FAULT round {round}: {w}");
+            bad.push(w);
+        }
+        if round % 10 == 1 {
+            let l = f.game.jobs().ledger();
+            let kinds = (l.items().count(), l.holdings().count(), f.game.crates().crates().count(), f.game.people());
+            println!("round {round}, {} s, {} MB, items/holdings/crates/people {kinds:?}, {:.2} ms a tick, worst {:.0} ms", begun.elapsed().as_secs(), memory(), from.0.elapsed().as_secs_f64() * 1e3 / (f.now - from.1) as f64, f.slow.remove("tick").unwrap_or(0.0));
+        }
+        let old = f.log.len().saturating_sub(4_000);
+        f.log.drain(..old);
+    }
+    for (k, (y, n)) in &f.oks {
+        println!("{k:32} yes {y:6} no {n:6} gains {:?} {:.1} ms", f.gains[k], f.slow.get(&format!("ask {k}")).copied().unwrap_or(0.0));
+    }
+    assert!(bad.is_empty(), "{} faults", bad.len());
+}
+
+/// Megabytes this program holds. Only known on Linux.
+fn memory() -> u64 {
+    let text = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    text.lines().find_map(|l| l.strip_prefix("VmRSS:")?.trim().strip_suffix(" kB")?.trim().parse::<u64>().ok()).unwrap_or(0) / 1024
 }
 
 /// Two people swap a crate for money, and one tries to sell the crate or take it apart in between.
@@ -970,4 +1476,22 @@ fn a_swap_moves_each_thing_once() {
         f.audit("after the swap");
         assert!(f.faults.is_empty(), "{:?}", f.faults);
     }
+}
+
+/// A powered suit hardly moves until it is complete, which the locker says. Whoever leaves the locker with
+/// one piece on anyhow, by asking to be brought back or by dying, must still get back to a locker.
+#[test]
+fn part_of_a_powered_suit_does_not_nail_a_player_down() {
+    let mut f = Fuzz::new(&[Preview::Fight], false, 1, 5);
+    f.wait(60);
+    let hangar = tl_sim::scene().iter().position(|b| b.name == "corrin_hangar" && b.place.point("term_wardrobe").is_some()).unwrap();
+    let target = f.game.building_named("corrin_hangar").unwrap();
+    let at = tl_sim::scene()[hangar].out(tl_sim::scene()[hangar].place.point("term_wardrobe").unwrap().at, DQuat::IDENTITY);
+    f.game.move_person(who(0), at);
+    f.wait(5);
+    f.ask(0, Action::Fight(FightAction::Buy { target, point: "term_wardrobe".into(), id: "ostrell_powered_helmet".into(), count: 1 })).unwrap();
+    f.ask(0, Action::BringBack).unwrap();
+    f.wait(600);
+    f.free();
+    assert!(f.faults.is_empty(), "{}", f.faults.join("\n"));
 }

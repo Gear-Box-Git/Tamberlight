@@ -22,6 +22,8 @@ Tamberlight server
   --port N        UDP port (default 28250; 0 picks a free one)
   --bind ADDRESS  network address to listen on (default 0.0.0.0, meaning all)
   --players N     most players at once (default 4)
+  --shards N      copies of the star system to run, each for that many players (default 1).
+                  Copies made earlier are always run, because people's ships are in them
   --start WHERE   where new players begin: flat (default), seat, the pilot's, or vantry:EAST,SOUTH,
                   metres from the middle of that town, to try things there
   --preview NAME  switch on an unfinished feature; may be given more than once
@@ -43,6 +45,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Args>, String>
     let (mut folder, mut data, mut players, mut with_parent) = (PathBuf::from("tamberlight-world"), None, 4, false);
     let (mut start, mut previews) = (Start::default(), BTreeSet::new());
     let mut kind = Kind::default();
+    let mut shards = 1;
     while let Some(flag) = args.next() {
         let mut value = || args.next().ok_or(format!("{flag} needs a value"));
         let number = |v: String| v.parse::<u16>().map_err(|_| format!("{v} is not a number from 0 to 65535"));
@@ -51,6 +54,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Args>, String>
             "--port" => port = number(value()?)?,
             "--bind" => bind = value()?.parse().map_err(|_| "--bind needs an IP address".to_string())?,
             "--players" => players = usize::from(number(value()?)?).max(1),
+            "--shards" => shards = usize::from(number(value()?)?).max(1),
             "--start" => {
                 start = match value()?.as_str() {
                     "flat" => Start::Flat,
@@ -75,20 +79,40 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Args>, String>
     }
     if kind != Kind::Online {
         // Whatever else was asked for, nobody else gets in.
-        (bind, players) = (IpAddr::V4(Ipv4Addr::LOCALHOST), 1);
+        (bind, players, shards) = (IpAddr::V4(Ipv4Addr::LOCALHOST), 1, 1);
     }
     let data = data.unwrap_or_else(|| {
         let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("data")));
         beside.filter(|p| p.is_dir()).unwrap_or_else(|| "data".into())
     });
-    Ok(Some(Args { host: HostOptions { bind: (bind, port).into(), folder, data, players, start, previews, kind }, with_parent }))
+    Ok(Some(Args { host: HostOptions { bind: (bind, port).into(), folder, data, players, shards, start, previews, kind }, with_parent }))
+}
+
+/// The address this computer has on its network. Nothing is sent to find it.
+fn own_address() -> Option<IpAddr> {
+    let probe = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    probe.connect("192.0.2.1:9").ok()?;
+    probe.local_addr().ok().map(|a| a.ip()).filter(|a| !a.is_loopback() && !a.is_unspecified())
+}
+
+/// For the person who started this.
+fn welcome(own: Option<IpAddr>, port: u16) -> String {
+    let typed = |ip: &str| if port == tl_net::DEFAULT_PORT { ip.to_string() } else { format!("{ip}:{port}") };
+    let near = own.map_or(String::new(), |ip| format!("  on your home network:  {}\n", typed(&ip.to_string())));
+    format!(
+        "\nThe server is ready. In the game choose Multiplayer, type the address and press Join.\n\
+         \x20 on this computer:      {}\n{near}\
+         \x20 over the internet:     your public address, once your router sends UDP port {port} here\n\
+         Press Ctrl+C to stop. The world is saved first.\n",
+        typed("127.0.0.1")
+    )
 }
 
 fn run(args: Args) -> Result<(), String> {
     let stop = Arc::new(AtomicBool::new(false));
     let on_signal = stop.clone();
     ctrlc::set_handler(move || on_signal.store(true, Ordering::Relaxed)).map_err(|e| e.to_string())?;
-    let host = Host::start(args.host)?;
+    let mut host = Host::start(args.host)?;
     if args.with_parent {
         let on_close = stop.clone();
         std::thread::spawn(move || {
@@ -97,8 +121,12 @@ fn run(args: Args) -> Result<(), String> {
         });
     }
     let port = host.net().local_addr().map_err(|e| e.to_string())?.port();
+    host.tell = !args.with_parent;
     // The game reads this line to know the server is ready. Keep its form.
     println!("LISTENING port={port} identity={}", host.net().fingerprint());
+    if !args.with_parent {
+        println!("{}", welcome(own_address(), port));
+    }
     host.run(|| stop.load(Ordering::Relaxed));
     println!("STOPPED");
     Ok(())
@@ -119,5 +147,19 @@ fn main() -> ExitCode {
             eprintln!("{e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_welcome_says_what_to_type() {
+        let near = welcome(Some("192.168.1.20".parse().unwrap()), tl_net::DEFAULT_PORT);
+        assert!(near.contains("home network:  192.168.1.20\n"), "{near}");
+        let other = welcome(Some("192.168.1.20".parse().unwrap()), 7000);
+        assert!(other.contains("127.0.0.1:7000") && other.contains("192.168.1.20:7000") && other.contains("UDP port 7000"), "{other}");
+        assert!(!welcome(None, 7000).contains("home network"));
     }
 }

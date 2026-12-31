@@ -20,16 +20,34 @@ func _initialize() -> void:
 	_crates()
 	_ok(ships.size() > 0, "no ships in res://assets/ships")
 	var only := OS.get_cmdline_user_args()           # after --, to check just these
+	var warm := _kinds("tern")
+	for m: Material in warm.values():
+		WarmUp.kin_of(m, warm)
 	for s in ships:
 		if only and s not in only:
 			continue
 		_ship = s
+		var kinds := _kinds(s)
+		for kind: String in kinds:
+			_ok(warm.has(kind), "%s has a material that the title screen does not get ready, so meeting it stops the game (WarmUp.kin_of): %s, %s" % [s, kinds[kind].resource_name, kind])
 		_json = JSON.parse_string(FileAccess.get_file_as_string("res://assets/ships/%s/%s.json" % [s, s]))
 		var before := _fails
 		_all()
 		print("%s: %s" % [s, "ok" if _fails == before else "%d failed" % (_fails - before)])
 	print("%d checks, %d failed" % [_checks, _fails])
 	quit(1 if _fails else 0)
+
+
+## The kinds of material a ship wears, each with one material of that kind.
+func _kinds(ship: String) -> Dictionary:
+	var out := {}
+	var m := ShipModel.create(ship)
+	for part: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+		for i in part.mesh.get_surface_count():
+			for of: Material in [part.mesh.surface_get_material(i), part.get_active_material(i)]:
+				out[WarmUp.kind_of(of)] = of
+	m.free()
+	return out
 
 
 func _crates() -> void:
@@ -419,15 +437,20 @@ func _doors(m: ShipModel) -> void:
 				good = good and n.transform == was[n]
 		_ok(good, "%s drifts or sticks over 1,000 goes" % d.name)
 		# On a station's port only the leaf moves: steps would go through the floor there.
-		var steps := was.keys().filter(func(n: Node3D) -> bool: return n.name.contains("carriage"))
-		if not steps.is_empty():
+		var dock: String = d.group.replace("door_", "dock_")
+		if dock != d.group and m.has_group(dock):
 			m.set_door(d.name, true, true)
 			_run(m, d.seconds + 0.01, 0.1)
-			_ok(steps.all(func(n: Node3D) -> bool: return not n.visible), "%s has its steps in the way when docked" % d.name)
-			_ok(m.group_value(d.group) > 0.3 and m.group_value(d.group) < 0.5, "%s opens wrong when docked" % d.name)
+			_ok(m.group_value(dock) == 1.0 and m.group_value(d.group) == 0.0 and m.door_open(d.group) == 1.0, "%s opens wrong when docked" % d.name)
 			m.set_door(d.name, false)
 			_run(m, d.seconds + 0.01, 0.1)
-			_ok(steps.all(func(n: Node3D) -> bool: return n.visible), "%s lost its steps" % d.name)
+			_ok(m.group_value(dock) == 0.0 and was.keys().all(func(n: Node3D) -> bool: return n.transform == was[n]), "%s shuts wrong after docking" % d.name)
+		else:
+			m.set_door(d.name, true, true)
+			_run(m, d.seconds + 0.01, 0.1)
+			_ok(m.group_value(d.group) == 1.0, "%s stays shut when docked" % d.name)
+			m.set_door(d.name, false)
+			_run(m, d.seconds + 0.01, 0.1)
 
 
 ## 15 updates a second with a third of them lost, drawn at 60 a second.
@@ -582,7 +605,19 @@ func _hidden_rooms(m: ShipModel) -> void:
 	var view := {}                                     # and in one view, by how the doors stand
 	var view_at := {}
 	_loads.clear()
+	var one := PackedByteArray()
+	one.resize(m._room_parts.size())
+	one[0] = 1
+	m._draw_rooms(one)
+	for g: MeshInstance3D in room_of:
+		var shade := g.get_node_or_null(^"Shade") as MeshInstance3D
+		var shown := g.layers != 0 and g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		_ok(shown == (room_of[g] == 0), "%s is drawn %s its room" % [g.name, "without" if shown else "not even with"])
+		_ok(shade.is_visible_in_tree() and shade.layers == ShipModel.INSIDE_LAYER if shade else g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "%s lost its shadow" % g.name)
+	m._draw_rooms(PackedByteArray())
 	for g: MeshInstance3D in m._rooms.find_children("*", "MeshInstance3D", true, false):
+		if g.name == &"Shade":
+			continue                                   # only lamps see it
 		var load_ := Vector2i(0, g.mesh.get_surface_count())
 		for s in load_.y:
 			load_.x += (g.mesh as ArrayMesh).surface_get_array_index_len(s) / 3
@@ -790,7 +825,7 @@ func _folded(m: ShipModel) -> void:
 	var was := m.group_value("gear")
 	var legs := m._parts.filter(func(p: ShipModel.Part) -> bool: return p.behind != null)
 	if _ship == "tern":
-		_ok(legs.size() == 3, "the Tern folds three legs in")
+		_ok(legs.size() == 6, "the Tern folds in three legs and their braces")
 	for up: float in [0.0, 0.05, 1.0, 0.0]:
 		m.set_group("gear", up)
 		_ok(legs.all(func(p: ShipModel.Part) -> bool: return p.nodes.all(func(n: Node3D) -> bool: return n.visible == (up > 0.0))), "legs show wrongly at %.2f" % up)

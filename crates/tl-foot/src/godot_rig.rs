@@ -5,7 +5,10 @@
 //! changes under them. Everything else (feet, hands, detail levels) follows from that.
 
 use crate::{
-    anim::{self, AnimInput, Animator, Bone, Down, Grip, Gun, Hurt, Rig, Shells, ToolPose, BONES},
+    anim::{
+        self, AnimInput, Animator, Blink, Bone, Down, Grip, Gun, Hold, Hurt, Rig, Shells, ToolPose,
+        BONES,
+    },
     Ladder,
 };
 use glam::{DQuat, DVec3, Quat, Vec3};
@@ -51,6 +54,10 @@ struct Body {
     /// Middle of the front of the eyes at rest, from the head joint.
     eye: Vec3,
     head: (Vec3, Quat),
+    /// What moves when the eyes shut, and which of its blend shapes does it.
+    lids: Vec<(Gd<MeshInstance3D>, i32)>,
+    blink: Blink,
+    shut: f32,
 }
 
 struct Part {
@@ -109,6 +116,9 @@ pub struct PersonRig {
     seat_height: f32,
     floor_vel: Vector3,
     hands: [Option<Grip>; 2],
+    /// Floating, and holding on to what is near.
+    holding: bool,
+    hold: Hold,
     tool: ToolPose,
     reading: bool,
     gun: Option<Gun>,
@@ -175,6 +185,27 @@ impl PersonRig {
         }
     }
 
+    /// Adds the meshes called `names` from a model made for this body, such as a beard or a hat, after `set_look()`.
+    /// False, with `get_error()`, if it cannot be used.
+    #[func]
+    pub fn add_parts(&mut self, model: GString, names: PackedStringArray) -> bool {
+        let names: Vec<_> = names.as_slice().iter().map(|n| n.to_string()).collect();
+        let Some(body) = &mut self.body else {
+            return false;
+        };
+        let root = body.root.clone();
+        let read = read_parts(&mut body.skeleton, &root, &model.to_string(), false, &names);
+        match read {
+            Ok(parts) => body.parts.extend(parts),
+            Err(e) => {
+                self.error = (&e).into();
+                return false;
+            }
+        }
+        self.refresh_parts();
+        true
+    }
+
     #[func]
     pub fn get_error(&self) -> GString {
         self.error.clone()
@@ -190,6 +221,27 @@ impl PersonRig {
         if layers != self.light_layer {
             self.light_layer = layers;
             self.refresh_parts();
+        }
+    }
+
+    /// Set to have a helmet on, and wearing something that has one: work clothes do not.
+    #[func]
+    pub fn has_helmet(&self) -> bool {
+        let of_suit = |b: &Body| {
+            b.parts
+                .iter()
+                .any(|p| p.suit && p.name.starts_with("helmet"))
+        };
+        self.helmet
+            && (self.covered.iter().any(|c| c == "helmet")
+                || self.body.as_ref().is_some_and(of_suit))
+    }
+
+    /// Tells the arms how wide the pack is that hangs on the back, in metres from side to side; 0 for none.
+    #[func]
+    pub fn set_pack_width(&mut self, width: f32) {
+        if let Some(b) = &mut self.body {
+            b.animator.set_pack(width * 0.5);
         }
     }
 
@@ -267,6 +319,12 @@ impl PersonRig {
         });
     }
 
+    /// Floating beside something and holding on to it: the hands find it themselves.
+    #[func]
+    pub fn set_holding(&mut self, on: bool) {
+        self.holding = on;
+    }
+
     /// Finds the floor instead of physics rays. Called with `(from, delta)` in the parent's space;
     /// returns what `intersect_ray` does: a dictionary with `position` and `normal`, or an empty one.
     /// An empty callable goes back to physics.
@@ -305,13 +363,14 @@ impl PersonRig {
         if let Some(l) = &mut self.ladder {
             (l.bottom, l.up, l.out) = (dturn * l.bottom + dshift, dturn * l.up, dturn * l.out);
         }
+        self.hold.rebase(dturn, dshift);
         if let Some(b) = &mut self.body {
             b.animator.rebase(dturn, dshift);
         }
         self.place_node();
     }
 
-    /// Between the eyes, with the head's own tilt, global. A camera should take its position from here
+    /// Between the eyes, or at the right one behind a long gun, with the head's own tilt, global. A camera should take its position from here
     /// and its direction from the player's look angles.
     #[func]
     pub fn eye_transform(&self) -> Transform3D {
@@ -321,7 +380,7 @@ impl PersonRig {
         };
         own * Transform3D::new(
             Basis::from_quaternion(gq(b.head.1)),
-            g3(b.head.0 + b.head.1 * b.eye),
+            g3(b.head.0 + b.head.1 * (b.eye + b.animator.eye_shift())),
         )
     }
 
@@ -516,6 +575,7 @@ impl PersonRig {
     }
 
     fn pose(&mut self, dt: f32) {
+        let helmet = self.has_helmet();
         let Some(mut body) = self.body.take() else {
             return;
         };
@@ -532,6 +592,7 @@ impl PersonRig {
             look_yaw: m.look_yaw,
             look_pitch: m.look_pitch,
             ladder: self.ladder,
+            flat_hands: false,
             left_hand: self.hands[0],
             right_hand: self.hands[1],
             seat_height: self.seat_height,
@@ -543,9 +604,20 @@ impl PersonRig {
         };
         let shown = d3(m.pos + self.lag);
         let ground = self.ground();
+        if self.holding && m.stance == Stance::Float {
+            let found = self.hold.step(shown, input.rot, &*ground, dt);
+            // What is carried stays in both hands.
+            if self.hands == [None; 2] {
+                [input.left_hand, input.right_hand] = found;
+                input.flat_hands = true;
+            }
+        } else {
+            self.hold.clear();
+        }
         let mut footfalls = vec![];
         for i in 1..=steps as u32 {
             input.pos = shown - input.vel * f64::from(run_up * (1.0 - i as f32 / steps));
+            body.animator.set_helmet(helmet);
             let posed = body.animator.update(&input, &*ground, run_up / steps);
             footfalls.extend(posed.footfalls);
             if i == steps as u32 {
@@ -564,6 +636,7 @@ impl PersonRig {
             }
         }
         drop(ground);
+        body.close_eyes(self.down == Down::Still, dt);
         self.body = Some(body);
         let own = self.base().get_global_transform();
         for f in footfalls {
@@ -640,56 +713,7 @@ impl PersonRig {
             if path.is_empty() {
                 continue;
             }
-            let base = path.trim_end_matches(".glb");
-            let lods: Vec<_> = (1..=2)
-                .map(|n| format!("{base}_lod{n}.glb"))
-                .take_while(|p| ResourceLoader::singleton().exists(p))
-                .collect();
-            let edge = |i: usize| if i < lods.len() { LOD_FROM[i] } else { 0.0 };
-            for (level, file) in std::iter::once(path)
-                .chain(lods.iter().map(|s| s.as_str()))
-                .enumerate()
-            {
-                // The body's own meshes stay where they are; all others move over to its skeleton.
-                let donor = if level == 0 && !is_suit {
-                    root.clone()
-                } else {
-                    open(file)?
-                };
-                for mut mesh in meshes(donor.clone().upcast()) {
-                    // Read first: Godot renames a mesh that joins another of the same name.
-                    let name = mesh.get_name().to_string();
-                    if level > 0 {
-                        mesh.set_name(&format!("{name}_lod{level}"));
-                    }
-                    if donor != root {
-                        adopt(&mut skeleton, &mut mesh, &donor);
-                    }
-                    if !lods.is_empty() {
-                        mesh.set_visibility_range_begin(if level > 0 {
-                            LOD_FROM[level - 1]
-                        } else {
-                            0.0
-                        });
-                        mesh.set_visibility_range_end(edge(level));
-                        mesh.set_visibility_range_begin_margin(if level > 0 { 0.5 } else { 0.0 });
-                        mesh.set_visibility_range_end_margin(if edge(level) > 0.0 {
-                            0.5
-                        } else {
-                            0.0
-                        });
-                        mesh.set_visibility_range_fade_mode(VisibilityRangeFadeMode::DISABLED);
-                    }
-                    parts.push(Part {
-                        name,
-                        mesh,
-                        suit: is_suit,
-                    });
-                }
-                if donor != root {
-                    donor.free();
-                }
-            }
+            parts.extend(read_parts(&mut skeleton, &root, path, is_suit, &[])?);
         }
         let shells = measure(&rig, &parts, &skeleton, &root);
         let rig = Rig { shells, ..rig };
@@ -712,6 +736,7 @@ impl PersonRig {
             .fold(0.0, f32::min);
         let eye = eye.unwrap_or(Vec3::new(0.0, 0.05, -0.075) * rig.at(Bone::Head).y);
         self.base_mut().add_child(&root);
+        let blink = Blink::new(root.instance_id().to_i64() as u32);
         Ok(Body {
             root,
             skeleton,
@@ -719,6 +744,15 @@ impl PersonRig {
             order,
             joints,
             animator: Animator::new(rig.on_soles((-low).min(0.06))),
+            lids: parts
+                .iter_mut()
+                .filter_map(|p| {
+                    let shut = p.mesh.find_blend_shape_by_name("shut");
+                    (shut >= 0).then(|| (p.mesh.clone(), shut))
+                })
+                .collect(),
+            blink,
+            shut: 0.0,
             parts,
             eye,
             head: (head, Quat::IDENTITY),
@@ -727,6 +761,7 @@ impl PersonRig {
 
     /// Shows the parts this look needs, on the layers this view needs.
     fn refresh_parts(&mut self) {
+        let in_helmet = self.has_helmet();
         let Some(body) = &mut self.body else { return };
         let worn = |name: &str| {
             body.parts
@@ -735,6 +770,7 @@ impl PersonRig {
                 .any(|p| !self.covered.iter().any(|c| p.name.starts_with(c.as_str())))
         };
         let (dressed, gloves) = (worn("suit_pressure") || worn("coverall"), worn("gloves"));
+        let in_other_boots = dressed && !worn("boots");
         for p in &mut body.parts {
             let is = |names: &[&str]| names.iter().any(|n| p.name.starts_with(n));
             let covered = !p.suit
@@ -742,8 +778,13 @@ impl PersonRig {
                 || p.suit && self.covered.iter().any(|n| p.name.starts_with(n.as_str()));
             // A pack would go through the back of the seat.
             let stowed = self.motion.stance == Stance::Seated && p.suit && is(&["pack"]);
+            // Long hair is tucked away inside a helmet, and hats come off.
+            let tucked = in_helmet && (is(&["hair_tail", "hat"]) || p.name.ends_with("_up"));
+            let off = !self.helmet && is(&["helmet", "visor"]);
+            // The trouser legs inside the suit's own boots, for boots that end lower. In its own they would poke out.
+            let booted = p.suit && is(&["ankles"]) && !in_other_boots;
             p.mesh
-                .set_visible(!covered && !stowed && (self.helmet || !is(&["helmet", "visor"])));
+                .set_visible(!covered && !stowed && !tucked && !off && !booted);
             let head = is(&[
                 "skin_head",
                 "eyes",
@@ -753,6 +794,12 @@ impl PersonRig {
                 "teeth",
                 "helmet",
                 "visor",
+                "beard",
+                "moustache",
+                "glasses",
+                "goggles",
+                "lamp",
+                "hat",
             ]);
             p.mesh.set_layer_mask(if head && self.first_person {
                 Self::OWN_HEAD_LAYER
@@ -782,6 +829,69 @@ impl Body {
         }
         self.head = (pos[Bone::Head as usize], rot[Bone::Head as usize]);
     }
+
+    fn close_eyes(&mut self, out: bool, dt: f32) {
+        let shut = self.blink.step(out, dt);
+        if shut != self.shut {
+            self.shut = shut;
+            for (mesh, shape) in &mut self.lids {
+                mesh.set_blend_shape_value(*shape, shut);
+            }
+        }
+    }
+}
+
+/// Reads a model and its `_lod` files, and puts their meshes on `skeleton`. `only`: the names wanted, all if none.
+fn read_parts(
+    skeleton: &mut Gd<Skeleton3D>,
+    root: &Gd<Node3D>,
+    path: &str,
+    suit: bool,
+    only: &[String],
+) -> Result<Vec<Part>, String> {
+    let mut parts = vec![];
+    let base = path.trim_end_matches(".glb");
+    let lods: Vec<_> = (1..=2)
+        .map(|n| format!("{base}_lod{n}.glb"))
+        .take_while(|p| ResourceLoader::singleton().exists(p))
+        .collect();
+    let edge = |i: usize| if i < lods.len() { LOD_FROM[i] } else { 0.0 };
+    for (level, file) in std::iter::once(path)
+        .chain(lods.iter().map(|s| s.as_str()))
+        .enumerate()
+    {
+        // The body's own meshes stay where they are; all others move over to its skeleton.
+        let donor = if level == 0 && !suit && only.is_empty() {
+            root.clone()
+        } else {
+            open(file)?
+        };
+        for mut mesh in meshes(donor.clone().upcast()) {
+            // Read first: Godot renames a mesh that joins another of the same name.
+            let name = mesh.get_name().to_string();
+            if !only.is_empty() && !only.contains(&name) {
+                continue;
+            }
+            if level > 0 {
+                mesh.set_name(&format!("{name}_lod{level}"));
+            }
+            if donor != *root {
+                adopt(skeleton, &mut mesh, &donor);
+            }
+            if !lods.is_empty() {
+                mesh.set_visibility_range_begin(if level > 0 { LOD_FROM[level - 1] } else { 0.0 });
+                mesh.set_visibility_range_end(edge(level));
+                mesh.set_visibility_range_begin_margin(if level > 0 { 0.5 } else { 0.0 });
+                mesh.set_visibility_range_end_margin(if edge(level) > 0.0 { 0.5 } else { 0.0 });
+                mesh.set_visibility_range_fade_mode(VisibilityRangeFadeMode::DISABLED);
+            }
+            parts.push(Part { name, mesh, suit });
+        }
+        if donor != *root {
+            donor.free();
+        }
+    }
+    Ok(parts)
 }
 
 fn open(path: &str) -> Result<Gd<Node3D>, String> {

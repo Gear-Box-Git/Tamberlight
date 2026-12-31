@@ -15,6 +15,9 @@ class Things:
 	var crates := {}
 	var goods := {}
 	var people := {}
+	var players := {}
+	var locks := {}
+	var unseen := {}
 
 
 func _initialize() -> void:
@@ -47,15 +50,43 @@ func _run() -> void:
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Open the door"])
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 1, "point": "door_clinic"})
 	expect(hands.press(me, -1, func(_id: String) -> bool: return false), {})
+	# What a story asks for comes first, also half a metre further off and at eye height. Then the door is there again.
+	var notice := {"act": "Look", "position": door + Vector3(0.5, 1.6, 0), "up": Vector3.UP, "radius": 1.3, "text": "Read the notice"}
+	expect(offer(hands, me.merged({"marks": [notice]}), -1, door + Vector3(0, 0, 1), door), ["Read the notice"])
+	expect(hands.press(me, -1, use), {"type": "Story", "value": "Look"})
+	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Open the door"])
 	vantry.set_point("door_clinic", 1.0, 0.0)
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Shut the door"])
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door + Vector3(0, 0, 9)), [])
+
+	# A fort's gate, by someone who arrives outside it.
+	var fort := Place.new()
+	fort.place = "ostrell_canyon_fort"
+	fort.position = Vector3(0, 0, 3000)
+	all.add_child(fort)
+	all.places[5] = fort
+	expect(offer(hands, me, -1, Vector3(1.5, 0, 3000 - 42.0), Vector3(3.4, 0, 3000 - 37.8)), ["Open the gate"])
+	expect(hands.press(me, -1, use), {"type": "Interact", "target": 5, "point": "bay_gate"})
 
 	# The pilot's seat, only from inside the ship.
 	var seat: Vector3 = tern.global_transform * tern.data.seat("pilot")["pos"]
 	expect(offer(hands, me, 2, seat + Vector3(0, 0, 1), seat), ["Take the pilot's seat"])
 	expect(hands.press(me, 2, use), {"type": "Interact", "target": 2, "point": "seat_pilot"})
 	expect(offer(hands, me, -1, seat + Vector3(0, 0, 1), seat), [])
+
+	# The drawers under the Tern's bench: the one looked at, open and shut, and nothing is asked of the server.
+	for n in [1, 5]:
+		var drawer: Node3D = tern.find_child("drawer_bench_%d" % n, true, false)
+		var eyes := drawer.global_position + Vector3(0, 0.9, 1.0)
+		var looking := Transform3D(Basis.looking_at(drawer.global_position - eyes), eyes)
+		var stand := eyes - Vector3(0, 1.65, 0)
+		expect(hands.look(me, 2, stand, looking).map(func(p: Dictionary) -> String: return p["text"]), ["Open the drawer"])
+		expect(String(hands.use["drawer"]), "drawer_bench_%d" % n)
+		expect(hands.press(me, 2, use), {})
+		tern.set_group("drawer_bench_%d" % n, 1.0)
+		looking = Transform3D(Basis.looking_at(drawer.global_position - eyes), eyes)
+		expect(hands.look(me, 2, stand, looking).map(func(p: Dictionary) -> String: return p["text"]), ["Shut the drawer"])
+		tern.set_group("drawer_bench_%d" % n, 0.0)
 
 	# Nobody can sit on a bench yet, so none is offered.
 	for p: Dictionary in vantry.points():
@@ -69,6 +100,15 @@ func _run() -> void:
 	expect(offer(hands, me, -1, ground, button), ["Open the door"])
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 2, "point": "door_side"})
 	expect(offer(hands, me, 2, ground, button), [])
+
+	# The cargo door from its own button under the wing, and from the foot of its ramp, which is too far from the button.
+	var cargo: Vector3 = tern.global_transform * Vector3(tern.data.door("door_cargo")["buttons"][0])
+	expect(offer(hands, me, -1, cargo - Vector3(1.4, 0, 0), cargo), ["Open the door"])
+	expect(hands.press(me, -1, use), {"type": "Interact", "target": 2, "point": "door_cargo"})
+	for e: Dictionary in tern.data.raw["entries"]:
+		if e["name"] == "cargo_ramp":
+			var foot: Vector3 = tern.global_transform * e["pos"]
+			expect(offer(hands, me, -1, foot - Vector3(1, 0, 0), foot), ["Open the door"])
 	# A ship without one opens from the foot of its steps.
 	var wren := ShipModel.create("wren")
 	wren.position = Vector3(2000, 50, 0)
@@ -80,6 +120,16 @@ func _run() -> void:
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 4, "point": "door_entry"})
 	expect(offer(hands, me, 4, foot + Vector3(0.5, 0, 0), foot), [])
 
+	# In space the door waits for the air, and says so. The hold is only emptied when asked twice.
+	var now := Time.get_ticks_msec() / 1000.0
+	all.locks = {"2/wait_door_side": [1.0, now], "2/air_airlock": [0.4, now]}
+	expect(offer(hands, me, -1, ground, button), ["Stop. The door opens when the pressure matches, air now 40%"])
+	all.locks = {"2/wait_door_side": [0.0, now], "2/air_airlock": [0.4, now]}
+	expect(offer(hands, me, -1, ground, button), ["Open the door"])
+	all.locks = {"2/warn_door_side": [1.0, now]}
+	expect(offer(hands, me, -1, ground, button), ["Press again to let all the air out and open the door to space"])
+	all.locks = {}
+
 	# A crate: lift it, then put it down in front.
 	expect(offer(hands, me, -1, Vector3(500, 0, 0), crate.position), ["Pick up the crate"])
 	expect(hands.press(me, -1, use), {"type": "PickUp", "item": 3})
@@ -89,6 +139,11 @@ func _run() -> void:
 	var down: Dictionary = hands.press(me, -1, func(id: String) -> bool: return id == "put_down")
 	expect(is_equal_approx(down["pose"]["pos"][2], -hands.PUT_DOWN), true)
 	expect(down["strap"], false)
+	# With the head turned a quarter to the left and the feet still ahead, it goes where they look.
+	me["person"]["look_yaw"] = PI / 2
+	down = hands.press(me, -1, func(id: String) -> bool: return id == "put_down")
+	expect(is_equal_approx(down["pose"]["pos"][0], 500.0 - hands.PUT_DOWN) and absf(down["pose"]["pos"][2]) < 0.001, true)
+	me["person"]["look_yaw"] = 0.0
 
 	# Shops and trade, only where they are switched on. A tonne of freight is not for carrying.
 	me["person"]["carrying"] = null
@@ -102,6 +157,8 @@ func _run() -> void:
 	me["deals"] = {"open": true}
 	expect(offer(hands, me, -1, counter + Vector3(0, 0, 1), counter), ["Buy and sell"])
 	expect(hands.press(me, -1, use), {"screen": "trade"})
+	expect(offer(hands, me, -1, other.position + Vector3(0, 0, 2), other.position), []) # a guard
+	all.players[4] = true
 	expect(offer(hands, me, -1, other.position + Vector3(0, 0, 2), other.position), ["Trade with them"])
 	expect(hands.press(me, -1, use), {"type": "Deal", "value": {"type": "Swap", "with": 4}})
 	var freight := CargoCrate.create("food_tonne")
@@ -152,7 +209,48 @@ func _run() -> void:
 	for step: Array in [[0.0, 0.0], [0.4, 0.4], [0.9, 0.9], [0.8, 0.0], [0.0, 0.0]]:
 		entities._wick(8, step[0])
 		expect(is_equal_approx(tern._wick.emission_energy_multiplier, step[1] * 8.0), true)
+	entities.ships.clear()
+
+	# A kind of ship nobody has seen yet loads a little at a time, and then hears what it missed.
+	var fire := VfxRoot.new()
+	root.add_child(fire)
+	entities.scenery = load("res://boot/scenery.gd").new()
+	root.add_child(entities)
+	var fry := {"kind": {"type": "Ship", "model": "fry"}}
+	expect(ShipFiles.is_loaded("fry"), false)
+	entities._bring(20, fry)
+	entities._bring(21, fry)  # goes away before it is there
+	entities._bring(22, fry)
+	entities._on_state(20, {"person": null, "ship": {"gear": 0.0, "dimmed": 0.0}})
+	entities._on_state(20, {"person": null, "ship": {"gear": 1.0, "dimmed": 0.7}})
+	entities._remove(21)
+	expect(entities.ships.size(), 0)
+	for i in 2000:
+		if entities._coming.is_empty():
+			break
+		await process_frame
+	expect(entities.ships.size() == 2 and entities.ships.has_all([20, 22]), true)
+	expect(entities.nodes.size() == 2 and entities.nodes.has_all([20, 22]), true)
+	expect(entities._dimmed.get(20), 0.7)
+	expect(ShipFiles.is_loaded("fry"), true)
+	# A crate on the ground that goes out of sight is remembered. One in a ship is not.
+	var spot := Place.new()
+	root.add_child(spot)
+	spot.position = Vector3(100, 0, 0)
+	entities.places[1] = spot
+	for id: int in [30, 31]:
+		entities.crates[id] = CargoCrate.create("lampstone")
+		entities.nodes[id] = entities.crates[id]
+		entities.goods[id] = "lampstone"
+		entities._lit[id] = id == 31
+		entities.add_child(entities.nodes[id])
+		entities.nodes[id].global_position = Vector3(110, 0, 4)
+		entities._remove(id)
+	expect(entities.unseen, {30: ["lampstone", spot, Vector3(10, 0, 4)]})
+	spot.free()
+	entities.scenery.free()
 	entities.free()
+	fire.free()
 	var ember := Ember.create(30.0)
 	ember._process(5.0)
 	expect(ember.modulate.a, 1.0)
@@ -265,10 +363,29 @@ func _run() -> void:
 	expect(lead.call("Deliver", -1, true), "Clinic")
 	to[0] = "vantry.pad"
 	expect(lead.call("Deliver", -1, true), "Landing pad")
+	to[0] = "corrin.freight"
+	expect(lead.call("Deliver", -1, false), "Your ship") # it is at the other port
+	expect(lead.call("Deliver", 2, false), "Pilot's seat")
+	to[0] = "vantry.pad"
 	expect(lead.call("Shop", -1, false), "Job board")
 	# The points of a job have markers of their own, which were once lost on foot.
 	st.jobs = [{"goal": "Do"}]
 	expect(guide.markers(st, all, Vector3.ZERO, -1, false, [{"name": "1 of 4"}]), [{"name": "1 of 4"}])
+	# What was dug has to be on a pad to be sold, and is not sent there twice.
+	var sell := func(at: Vector3) -> String:
+		st.jobs = [{"goal": "Shop", "wants": ["Sell", "cold_medicine", 90]}]
+		all.nodes[3].position = at
+		return guide.markers(st, all, Vector3(500, 0, 5), -1, false)[0]["name"]
+	expect(sell.call(vantry.global_transform * Vector3(40, 0, 50)), "Crate to bring to the pad")
+	expect(sell.call(vantry.global_transform * Vector3(18, 0, 11)), "Job board")
+	expect(sell.call(vantry.global_transform * Vector3(2, 0, 78)), "Job board")
+	# A crate behind a wall is not sent to us, but the way back to it is still known until we stand there.
+	sell.call(vantry.global_transform * Vector3(40, 0, 50))
+	all.unseen[3] = ["cold_medicine", vantry, Vector3(40, 0, 50)]
+	all.crates.erase(3)
+	expect(guide.markers(st, all, Vector3(500, 0, 5), -1, false)[0]["name"], "Crate to bring to the pad")
+	expect(guide.markers(st, all, vantry.global_transform * Vector3(41, 0, 50), -1, false)[0]["name"], "Job board")
+	expect(guide.markers(st, all, Vector3(500, 0, 5), -1, false)[0]["name"], "Job board")
 	expect(lead.call("Burn", 2, false), "")
 	st.jobs = []
 	expect(guide.markers(st, all, Vector3.ZERO, -1, false), [])

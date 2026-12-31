@@ -5,12 +5,15 @@
 
 use super::*;
 use tl_core::test::{Hour, TestAsk};
+use tl_jobs::Goal;
 use tl_sim::spots::{find_spot, upright, Berth};
 
 /// The name that `Welcome` lists among the unfinished features, so that the client shows its menu.
 pub const NAME: &str = "test";
 /// The most credits in one go.
 const GRANT: i64 = 10_000_000;
+/// The place that stands for wherever the player's story goes on.
+const NEXT: &str = "story";
 /// Steps in which the sun is looked for, seconds.
 const LOOK: u64 = 15;
 
@@ -85,6 +88,25 @@ impl<S: Storage> Game<S> {
                 (me.foot, me.fell_from) = (standing(&at), None);
                 Ok(())
             }
+            TestAsk::Job { key } => {
+                self.clear_jobs(who)?;
+                done("test job", self.jobs.start(ctx, who, &key))
+            }
+            TestAsk::Skip => {
+                let job = self.jobs.jobs_of(who).next().ok_or(Refusal::Gone)?;
+                let (id, def) = (job.id, self.jobs.content().def(&job.def).ok_or(Refusal::Gone)?);
+                let to = match def.steps.get(usize::from(job.stage)).map(|s| &s.goal) {
+                    Some(Goal::Leave(s)) if s == "corrin" => Some("flight/near"),
+                    Some(Goal::Leave(s)) if s == "vantry" => Some("flight/vantry"),
+                    Some(Goal::Land(s)) if s == "corrin" => Some("pad/5/0"),
+                    Some(Goal::Land(s)) if s == "vantry" => Some("pad/7/0"),
+                    _ => None,
+                };
+                if let Some(to) = to {
+                    self.go(who, to, true)?;
+                }
+                done("test skip", self.jobs.skip(ctx, id))
+            }
             TestAsk::Hour(hour) => self.wait_until(who, hour),
             TestAsk::Safe { on } => {
                 test.safe = on;
@@ -106,12 +128,20 @@ impl<S: Storage> Game<S> {
         }
     }
 
+    fn clear_jobs(&mut self, who: AccountId) -> Result<(), Refusal> {
+        let led: Vec<u64> = self.jobs.jobs_of(who).filter(|j| j.leader == who).map(|j| j.id).collect();
+        led.into_iter().try_for_each(|job| done("test job", self.jobs.abandon(Ctx::new(TxId(rand::random()), self.now), who, job)))
+    }
+
     fn own_ship(&self, who: AccountId) -> Option<EntityId> {
         let first = self.jobs.player(who)?.first_ship;
         self.ship(first).map(|(id, _)| id)
     }
 
     fn go(&mut self, who: AccountId, to: &str, by_ship: bool) -> Result<(), Refusal> {
+        if to == NEXT {
+            return self.go_on(who);
+        }
         let spot = find_spot(&self.world, to).ok_or(Refusal::Invalid)?;
         if !by_ship {
             let foot = spot.foot.ok_or(Refusal::Invalid)?;
@@ -123,6 +153,58 @@ impl<S: Storage> Game<S> {
         let id = self.own_ship(who).ok_or(Refusal::Gone)?;
         self.put_ship(id, spot.ship.ok_or(Refusal::Invalid)?)?;
         self.at_the_controls(who, id)
+    }
+
+    /// To wherever the story in hand goes on.
+    fn go_on(&mut self, who: AccountId) -> Result<(), Refusal> {
+        let from = self.visitor(who, &[]).ok_or(Refusal::Gone)?.feet;
+        let full = self.work.carried_by(who).is_some();
+        let next = self.tales.as_ref().and_then(|t| t.next(&self.work, &self.world, self.tick, who, &from, full)).ok_or(Refusal::Invalid)?;
+        let (at, within, person) = match next {
+            tales::Next::Walk { at, within, person } => (at, within, person),
+            tales::Next::Fly(at, way) => {
+                let up = if matches!(at.frame, FrameId::Body(b) if self.world.body(b).is_some_and(|b| b.ground.is_some())) { at.pos.normalize() } else { DVec3::Y };
+                let id = self.own_ship(who).ok_or(Refusal::Gone)?;
+                self.put_ship(id, Berth::There(Pose { rot: tl_flight::state::level(way, up), ..at }))?;
+                return self.at_the_controls(who, id);
+            }
+            tales::Next::Board => {
+                let id = self.own_ship(who).ok_or(Refusal::Gone)?;
+                return self.at_the_controls(who, id);
+            }
+        };
+        let foot = self.room_beside(&at, within, person).ok_or(Refusal::NoSpace)?;
+        self.stand_up(who);
+        let me = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
+        let carrying = (me.foot.carrying, me.foot.speed_scale);
+        (me.foot, me.fell_from) = (foot, None);
+        (me.foot.carrying, me.foot.speed_scale) = carrying;
+        Ok(())
+    }
+
+    /// Somewhere to stand on a floor near `at`, looking at it, with nothing between.
+    fn room_beside(&self, at: &Pose, within: f64, person: bool) -> Option<FootState> {
+        let around = self.around();
+        // A person looks out along their own -Z. A thing is best seen from the front, too.
+        let front = if person { std::f64::consts::PI } else { 0.0 };
+        let turns = [0.0, 1.0, -1.0, 2.0, -2.0, 3.0, -3.0, 4.0].map(|n| front + n * std::f64::consts::FRAC_PI_4);
+        let offs = [1.3, 0.9, 1.8, 2.4].map(|o: f64| o.min(within * 0.8));
+        let try_at = |off: f64, turn: f64| {
+            let rot = at.rot * DQuat::from_rotation_y(turn);
+            let start = Pose { pos: at.pos + rot * DVec3::Z * off + at.up() * 0.3, rot, ..*at };
+            let mut foot = standing(&start);
+            for _ in 0..2 * SECOND {
+                step_person(&mut foot, &FootInput::default(), &around);
+            }
+            let slid = foot.pose().pos - start.pos;
+            let eyes = Pose { pos: foot.pos + foot.up() * 1.5, ..foot.pose() };
+            // Over low things, as it is walls that matter.
+            let aim = at.pos + at.up() * (1.2 - (at.pos - foot.pos).dot(at.up())).max(0.0);
+            let open = tl_sim::first_hit(&around, &eyes, (aim - eyes.pos) * 0.8, 0.0).is_none();
+            let good = foot.frame == at.frame && foot.grounded && (slid - at.up() * slid.dot(at.up())).length() < 0.3 && foot.pos.distance(at.pos) < within && open;
+            good.then_some(foot)
+        };
+        offs.into_iter().flat_map(|off| turns.map(|t| (off, t))).find_map(|(off, turn)| try_at(off, turn))
     }
 
     /// Moves a ship at once, with everyone and everything aboard, as if it had always been there.
@@ -152,7 +234,7 @@ impl<S: Storage> Game<S> {
         let in_air = self.world.sample(&self.ships[&id].state.pose, self.tick).air_density > 0.0;
         let ship = self.ships.get_mut(&id).expect("just seen");
         ship.at = at.map(|a| a.0);
-        ship.was = Was { down: pad.is_some(), burning: false, in_air };
+        ship.was = Was { down: pad.is_some(), burning: false, in_air, docked: false };
         self.record_place(id, at.map(|a| a.0));
         Ok(())
     }
@@ -210,7 +292,7 @@ impl<S: Storage> Game<S> {
             let pose = Pose { pos: was.pose.pos + was.pose.up() * lift, ..was.pose };
             ship.state = ShipState { vel: was.vel, visible: was.visible, on_wings: was.on_wings, mode_wanted: was.mode_wanted, ..ShipState::new(pose, &spec) };
             ship.model = model.into();
-            ship.doors = CabinDoors::default();
+            (ship.doors, ship.air) = (CabinDoors::default(), airlock::filled(model, &[]));
             // A new body, because the client builds a ship once, when it first hears of it.
             let id = self.new_id();
             // Combat finds the new one by itself.

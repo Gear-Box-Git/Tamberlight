@@ -208,6 +208,8 @@ func _run() -> void:
 	_in_the_world()
 	_moves()
 	_wind()
+	_breaking()
+	await _first_use()
 	for t in 40:
 		var b: float = FootS.breath_level(t * 0.3, 0.5, 1.0)
 		ok(b >= 0.0 and b <= 1.0, "breath range")
@@ -225,6 +227,7 @@ class Skies:
 	signal disconnected(why: String)
 	signal event(e: Dictionary)
 	signal origin_moved
+	signal connected(you: int)
 	var at := Transform3D.IDENTITY
 	var middle := [2, 0.0, 200000.0, 0.0, 0.0]
 	func transform_of(_id: int) -> Transform3D: return at
@@ -268,7 +271,7 @@ func _quality() -> void:
 			# What a cloud blocks goes by billows x area x log of what each lets through.
 			cover.append(-log(1.0 - ShipVfxS.billow_density(thick, q)) * ShipVfxS.BILLOWS[q] * pow(ShipVfxS.BILLOW_SIZE[q], 2.0))
 		for q in 4:
-			ok(absf(cover[q] / cover[2] - 1.0) < 0.02, "dust blocks the same at quality %d" % q)
+			ok(absf(cover[q] / cover[2] / ShipVfxS.BILLOW_EXTRA[q] - 1.0) < 0.02 and cover[q] > cover[2] * 0.98, "dust blocks the same at quality %d" % q)
 	var game := Skies.new()
 	root.add_child(game)
 	var all := VfxRoot.new()
@@ -518,7 +521,7 @@ func _moves() -> void:
 	s.game.event.emit(opens)
 	ok(air.call(), "an outer door opened on vacuum does")
 	fx.bursts.forget()
-	fx._states[1] = {"air_density": 0.8}
+	fx._flat[1] = {"air_density": 0.8}
 	s.game.event.emit(opens)
 	ok(not air.call(), "but not where there is air outside")
 
@@ -554,3 +557,145 @@ func _wind() -> void:
 		w.blow(0.05, Vector3(5000, 0, 0), null, Vector3.UP, Vector3.ZERO, 0.0, Color.WHITE)
 	ok(not w.visible, "and are gone when the wind drops")
 	w.free()
+
+
+func _count(fx: VfxRoot) -> int:
+	return fx.find_children("*", "", true, false).size()
+
+
+## Everything that once went wrong in the running game, and what might.
+func _breaking() -> void:
+	var s := Stage.new()
+	root.add_child(s)
+	var fx := s.fx
+	var clean := _count(fx)
+	# The game makes a ship's model before the effects hear of the ship.
+	var tern := ShipModel.create("tern")
+	s.add_child(tern)
+	s.entities.ships[1] = tern
+	fx.fit(1, tern)
+	s.game.spawned.emit(1, {"kind": {"type": "Ship"}})
+	var v := fx.ships[1]
+	ok(v.model() == tern and not v.used_fallback, "flames come from the ship's own engines, whoever hears of it first")
+
+	s.world.surroundings = {"planet": 2, "planet_center": Vector3(0, -200000, 0), "air_density": 0.9, "wind": Vector3(NAN, 0, 0),
+		"dust": 0.0, "altitude": 10.0, "scale_height": 8000.0, "air_thickness": 1.0, "sun_direction": Vector3.DOWN}
+	var hover := report(Vector3.ZERO, {"air_density": 0.9, "height": 6.0, "speed": 0.0}, Vector3.ZERO, {"lift": 0.8, "gear": 1.0})
+	tern.apply_visible({"lift": 1.0}, 0.0)
+	s.game.state_changed.emit(1, hover)
+	fx._process(0.05)
+	ok(v.dust.visible and v.dust_amount > 0.3, "a hovering ship raises dust")
+	v.setup(tern)
+	ok(not v.dust.visible and not v.dust_sheet.visible and v.dust_amount == 0.0, "fitted again, it starts without the old cloud")
+	fx._process(0.05)
+	ok(v.anchor.global_position.is_equal_approx(Vector3(0, -6, 0)), "and the new one lies on the ground")
+
+	# Numbers that are not numbers: the server sends them as null.
+	var bad := report(Vector3(0, 0, -70), {"air_density": NAN, "height": null, "speed": INF}, Vector3.ZERO, {"throttle": NAN, "lift": null, "skin_temp": NAN})
+	bad["vel"]["linear"] = [null, null, null]
+	bad["pose"]["rot"] = [0.0, 0.0, 0.0, 0.0]
+	s.game.state_changed.emit(1, bad)
+	for i in 3:
+		fx._process(0.05)
+	s.game.state_changed.emit(1, hover)
+	fx._process(0.05)
+	for value: float in [v.throttle, v.lift, v.air, v.dust_amount, v._temp, v._streak, v._head.x]:
+		ok(is_finite(value), "no bad number stays behind")
+	fx.steps.step(Vector3.ZERO, Color.WHITE, 1.0, Vector3.ZERO)
+	fx.steps.step(Vector3.ZERO, Color.WHITE, 1.0, Vector3(NAN, 0, 0))
+	fx.steps.step(Vector3(NAN, 0, 0))
+	ok(fx.steps._puffs.all(func(p: GPUParticles3D) -> bool: return p.global_transform.is_finite()), "a step with no up lands somewhere")
+	fx.bursts.sparks(Vector3.ZERO, Vector3(NAN, 0, 0), 1.0, Vector3.ZERO)
+	fx.bursts.dust(Vector3(INF, 0, 0), Vector3.UP, 1.0, 1.0, Color.WHITE)
+	ok(fx.bursts._left.keys().all(func(p: GPUParticles3D) -> bool: return not p.visible), "no burst without a place or a way")
+
+	# Nothing burning costs nothing, and waking up does not bring old air along.
+	s.game.state_changed.emit(1, report(Vector3.ZERO, {"height": 6.0, "speed": 0.0, "air_density": 0.9}))
+	for i in 100:
+		fx._process(0.1)
+	ok(v.resting and v.is_idle(), "a parked ship rests")
+	s.game.state_changed.emit(1, report(Vector3.ZERO, {"height": 9e5, "speed": 0.0, "air_density": 0.0}, Vector3.ZERO, {"throttle": 1.0}))
+	fx._process(0.05)
+	ok(not v.resting and v.throttle > 0.0 and v.throttle < 0.5 and v.air < 0.01, "and lights its engines smoothly, in the air round it now")
+
+	var near := fx.haze_between(Vector3.ZERO, Vector3(50, 0, 0))
+	var far := fx.haze_between(Vector3.ZERO, Vector3(3000, 0, 0))
+	s.world.surroundings.dust = 0.8
+	var storm := fx.haze_between(Vector3.ZERO, Vector3(1000, 0, 0))
+	ok(near * 50.0 < 0.01 and far * 3000.0 > 0.2 and storm * 1000.0 > 1.0, "haze hides far effects, and a storm nearly all")
+	ok(fx._daylight(Vector3.UP) < 0.05 and fx._daylight(Vector3.DOWN) == 1.0, "dust in the airstream does not glow at night")
+
+	var m := fx._moves[1]
+	s.game.state_changed.emit(1, report(Vector3(0, 0, -20)))
+	m.at = fx._now() - VfxRoot.REPORT
+	var there := report(Vector3(0, 0, 1))
+	there["pose"]["pos"] = [5000.0, 0.0, 0.0]
+	s.game.state_changed.emit(1, there)
+	ok(m.knocked == 0.0, "being put down somewhere else is not a knock")
+	var knocks := 0
+	for i in 30: # one second of being thrown about
+		m.at = fx._now() - VfxRoot.REPORT
+		var was := m.knocked
+		s.game.state_changed.emit(1, report(Vector3(0, 0, -20.0 if i % 2 == 0 else 2.0)))
+		knocks += int(m.knocked != was)
+	ok(knocks >= 1 and knocks <= 3, "a ship that grinds along a wall does not restart its sparks each time")
+
+	s.game.at.origin = Vector3(10, 0, 0)
+	fx.bursts.forget()
+	fx.bursts.air(Vector3(12, 0, 0), Vector3.RIGHT, 1.0, fx._place_of.bind(1))
+	var puff: GPUParticles3D = fx.bursts._riding.keys()[0]
+	s.game.at.origin = Vector3(40, 0, 0)
+	fx.bursts._process(0.05)
+	ok(puff.global_position.is_equal_approx(Vector3(42, 0, 0)), "air from a door goes along with a ship under way")
+	s.game.at.origin = Vector3(-960, 0, 0)
+	fx.bursts.shift_origin(Vector3(-1000, 0, 0))
+	fx.bursts._process(0.05)
+	ok(puff.global_position.is_equal_approx(Vector3(-958, 0, 0)), "also when the origin moves")
+
+	fx._tell_all(1, Transform3D(), PackedVector3Array([Vector3.ZERO]), PackedVector3Array([Vector3.ONE]))
+	ok((v.dust.material_override as ShaderMaterial).render_priority < 0, "from a seat, dust is behind the canopy")
+	fx._tell_all(0, Transform3D(), PackedVector3Array(), PackedVector3Array())
+	ok((v.dust.material_override as ShaderMaterial).render_priority > 0, "from outside, it is in front of the windows")
+
+	for i in 60:
+		s.game.spawned.emit(100 + i, {"kind": {"type": "Ship"}})
+		s.game.state_changed.emit(100 + i, hover)
+	for q in 4:
+		fx.set_quality(q)
+		fx._process(0.05)
+	fx.steps.breathe(0.1, true, 0.5, 1.0)
+	var pad := Place.new()
+	pad.data = {"colliders": []}
+	fx._floors_of(pad)
+	pad.free()
+	s.game.disconnected.emit("")
+	ok(fx.ships.is_empty() and fx._leaving.is_empty() and fx._floors.is_empty() and not fx.steps._fog.visible, "leaving takes everything along")
+	s.free()
+	var again := Stage.new()
+	root.add_child(again)
+	ok(_count(again.fx) == clean, "a new game starts with the same nodes")
+	again.free()
+
+
+## The first landing must not be the first time that its dust is drawn.
+func _first_use() -> void:
+	var s := Stage.new()
+	var eye := Camera3D.new()
+	s.add_child(eye)
+	root.add_child(s)
+	eye.make_current()
+	VfxFirstUse._done = false
+	s.game.connected.emit(1)
+	var shown: Array[Node] = eye.get_children()
+	ok(shown.size() == 1, "everything is drawn once behind the curtain")
+	await process_frame
+	await process_frame
+	var v: ShipVfx = shown[0]._ship
+	for n: Node3D in [v.plumes, v.shimmer, v.entry_skin, v.entry_plasma, v.sparks, v.streaks, v.dust, v.dust_sheet, v.main_light, v.lift_light, v._own_panels]:
+		ok(n.visible, "all of it")
+	for i in VfxFirstUse.FRAMES + 2:
+		await process_frame
+	ok(eye.get_child_count() == 0, "and goes away")
+	s.game.connected.emit(1)
+	ok(eye.get_child_count() == 0, "a second game does without")
+	s.free()

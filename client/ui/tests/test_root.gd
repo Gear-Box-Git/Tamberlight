@@ -108,6 +108,10 @@ func test_engines_stop_after_a_crossing() -> void:
 	await wick.call({"to": "Oru", "state": "warming"})
 	await wick.call({"dark_s": 0.0, "trouble": "harbour"})
 	same(said[-1], "The wick went out and its glass is lost. Too near the station, fly 10 km out", "and why, when it went out")
+	await wick.call({"to": "Oru", "state": "warming"})
+	ui.link.game.now = {"connected": true, "context": "foot", "burn": {}}
+	await frames(3)
+	same(said[-1], "The wick went out and its glass is lost. It needs a pilot in the seat", "also when the pilot stands up")
 	ui.free()
 
 
@@ -446,6 +450,11 @@ func test_landing_computer_only_with_a_pad() -> void:
 	await at.call({"state": "landed"})
 	same([ui.controls.autoland, said.size()], [false, 1], "off again once down")
 	same([ui.controls.throttle, ui.controls.gear_down], [0.0, true], "and it does not take off again")
+	await at.call({"state": "cleared", "distance": 5.0, "leaving": false})
+	ui.controls.autoland = true
+	await frames(2)
+	await at.call({"state": "cleared", "distance": 0.1, "leaving": true})
+	same([ui.controls.autoland, said.size()], [false, 1], "and says nothing when a port has caught the ship")
 	ui.free()
 
 
@@ -534,4 +543,31 @@ func test_keys_that_do_nothing_are_not_offered() -> void:
 	check(ui.screen.rows.has("fire"), "the guns are listed")
 	for id in UiActions.NOT_YET:
 		check(UiActions.ALL.has(id) and not ui.screen.rows.has(id), "%s is not" % id)
+	ui.free()
+
+
+func test_a_controller_chooses_and_goes_back() -> void:
+	var ui := _ui()
+	await _join(ui)
+	var press := func(b: JoyButton) -> void:
+		for down in [true, false]:
+			Input.parse_input_event(pad_button(b, down))
+			await frames(3)
+	await press.call(JOY_BUTTON_START)
+	same(ui.screen_name, "pause", "the menu")
+	for i in 12:
+		if (tree.root.gui_get_focus_owner() as Button).text == "Settings": break
+		await press.call(JOY_BUTTON_DPAD_DOWN)
+	await press.call(JOY_BUTTON_A)
+	same(ui.screen_name, "settings", "A presses what has focus")
+	await press.call(JOY_BUTTON_B)
+	same(ui.screen_name, "pause", "B goes back")
+	var crouched: bool = ui.controls._crouch
+	Input.parse_input_event(pad_button(JOY_BUTTON_B))
+	await frames(4)
+	same([ui.screen_name, ui.controls._crouch], ["", crouched], "and out, without crouching")
+	Input.parse_input_event(pad_button(JOY_BUTTON_B, false))
+	await frames(2)
+	await press.call(JOY_BUTTON_B)
+	same(ui.controls._crouch, not crouched, "where the next press does")
 	ui.free()

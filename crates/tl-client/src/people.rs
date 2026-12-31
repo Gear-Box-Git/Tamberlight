@@ -64,6 +64,7 @@ impl Drawn {
         }
         self.from = Some(from);
         let at = transform((pose.pos - from.pos, pose.rot));
+        rig.set_holding(steps.holding);
         rig.set_motion(at.origin, at.basis, vec(steps.vel), steps.stance as i32, steps.look_yaw, steps.look_pitch);
         true
     }
@@ -72,7 +73,7 @@ impl Drawn {
 fn floor_for(last: Option<Pose>, person: Pose) -> Pose {
     let zero = Pose { frame: person.frame, pos: DVec3::ZERO, rot: DQuat::IDENTITY };
     match (person.frame, last) {
-        (FrameId::Interior(_), _) => zero,
+        (FrameId::Interior(_) | FrameId::Beside(_), _) => zero,
         (_, Some(l)) if l.frame == person.frame && l.pos.distance(person.pos) < NEAR => l,
         _ => Pose { pos: person.pos.round(), ..zero },
     }

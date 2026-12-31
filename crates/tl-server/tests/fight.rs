@@ -848,3 +848,26 @@ fn a_bed_wakes_people_only_as_far_away_as_its_grade_reaches() {
     rest(&mut g, 3);
     assert_eq!(wake(&mut g), "the clinic at Vantry", "too far for a cot, and a sick bay is near");
 }
+
+#[test]
+fn townspeople_are_told_apart_from_players() {
+    let mut g = two(&MemoryStorage::new());
+    rest(&mut g, 40);
+    let guard = g.fighting().unwrap().people().into_iter().find(|p| p.2 == "guard").unwrap().3;
+    g.take_out();
+    for (who, off) in [(ANN, 1.0), (BOB, 2.0)] {
+        g.move_person(who, Pose { pos: guard.pos + DVec3::new(off, 0.2, 0.0), ..guard });
+    }
+    rest(&mut g, 10);
+    let bob = id(&g, BOB);
+    let mut told = vec![];
+    for (to, m) in g.take_out() {
+        if let ToClient::Spawn { id, kind: EntityKind::Person { player, .. }, .. } = m {
+            if to == ANN {
+                assert_eq!(player, id == bob, "{id:?}");
+                told.push(player);
+            }
+        }
+    }
+    assert!(told.contains(&false), "{told:?}");
+}

@@ -40,6 +40,8 @@ def build():
 
     with zipfile.ZipFile(out, "w") as z:
         add(PROGRAM, (target / "release" / PROGRAM).read_bytes(), runs=True)
+        commit = subprocess.check_output(["git", "show", "-s", "--format=%cs %h", "HEAD"], cwd=ROOT, text=True).strip()
+        add("version.txt", commit + "\n")
         add("README.md", (HERE / "SELF-HOSTING.md").read_bytes())
         add("start-server.bat", BAT) if WINDOWS else add("start-server.sh", SH, runs=True)
         for f in sorted((ROOT / "data").rglob("*")):

@@ -33,7 +33,7 @@ const MOST_CRATES: usize = 24;
 /// anyone their base.
 const MOST_AWAY: i64 = 24 * 60;
 /// Gear someone owns and is not wearing.
-pub const LOCKER: &str = "locker";
+pub use tl_jobs::LOCKER;
 
 /// Ports with a workshop anyone may use, and the level of its bench.
 const WORKSHOPS: [(&str, u8); 2] = [("corrin", 2), ("vantry", 1)];
@@ -59,6 +59,10 @@ pub trait Land: Town {
     fn heavy_things(&self, at: &Pose) -> Vec<(DVec3, f64)>;
     /// Ships of theirs that stand on the ground, how far off, and the size of crate each bay takes.
     fn ships(&self, who: AccountId) -> Vec<(ItemId, f64, Vec<f64>)>;
+    /// The parts that someone has fitted to a gun that is put away.
+    fn fitted(&self, _gun: ItemId) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// Minutes for workshops and bases. It runs with the world, and goes on for a while when that stops.
@@ -102,10 +106,21 @@ pub(crate) struct Moment<'a> {
     pub ahead: i64,
 }
 
+/// Something a player made.
+pub(crate) struct WorkOf<'a> {
+    pub design: &'a tl_craft::Design,
+    pub quality: i64,
+    pub by: &'a str,
+}
+
 pub struct Making {
     pub(crate) crafts: Crafts,
     pub(crate) homes: Option<Homes>,
     clock: Clock,
+    /// Mentors and students of whoever asks now. They keep out of each other's stores.
+    pub(crate) hands_off: BTreeSet<AccountId>,
+    /// Those of them whom the one asking teaches.
+    pub(crate) students: BTreeSet<AccountId>,
     pub(crate) names: BTreeMap<AccountId, String>,
     new_names: BTreeSet<AccountId>,
     /// Orders ready up to this minute have been announced.
@@ -165,7 +180,7 @@ impl Making {
         let crafts = Crafts::open(l, Rules::standard()).map_err(|e| text(&e))?;
         let homes = if bases { Some(Homes::open(l, secret.into())?) } else { None };
         let told = clock.now(tick);
-        Ok(Self { crafts, homes, clock, names, new_names: BTreeSet::new(), told, out: vec![], moved: vec![] })
+        Ok(Self { crafts, homes, clock, hands_off: BTreeSet::new(), students: BTreeSet::new(), names, new_names: BTreeSet::new(), told, out: vec![], moved: vec![] })
     }
 
     pub fn crafts(&self) -> &Crafts {
@@ -242,7 +257,7 @@ impl Making {
         match ask {
             A::Bring { items } => self.bring(jobs, land, at, &ctx, who, &desk, &items)?,
             A::Pack { crate_of, aboard } => self.pack(jobs, land, ctx, who, &desk, &crate_of, aboard)?,
-            other => self.work(jobs, at, ctx, who, &desk, other)?,
+            other => self.work(jobs, land, at, ctx, who, &desk, other)?,
         }
         match desk.base {
             Some(id) if on_store => self.show_base(jobs, land, at, who, id),
@@ -272,7 +287,8 @@ impl Making {
         Ok(Desk { key, level, base: None, goods, room: (DRAWER - held).max(0), freight: Some(port.freight), may })
     }
 
-    fn work<S: Storage>(&mut self, jobs: &mut Jobs<S>, at: Moment, ctx: Ctx, who: AccountId, desk: &Desk, ask: MakeAsk) -> Result<(), JobError> {
+    #[allow(clippy::too_many_arguments)]
+    fn work<S: Storage>(&mut self, jobs: &mut Jobs<S>, land: &impl Land, at: Moment, ctx: Ctx, who: AccountId, desk: &Desk, ask: MakeAsk) -> Result<(), JobError> {
         let c = tl_craft::Ctx { tx: ctx.tx, now: at.now };
         let bench = Bench { key: &desk.key, level: desk.level };
         let by = Maker { who, goods: &desk.goods };
@@ -294,13 +310,14 @@ impl Making {
                 if l(jobs)? {
                     return Ok(());
                 }
-                let o = self.crafts.order(order).filter(|o| o.owner == who && self.at_bench(&o.bench, desk)).ok_or(Refusal::Gone)?;
+                let o = self.crafts.order(order).filter(|o| self.may_collect(o, desk, who)).ok_or(Refusal::Gone)?;
+                let maker = o.owner;
                 let to = match &o.work {
                     Work::Thing(_) => Holder::new(who, Place::Store(LOCKER.into())),
                     Work::Goods { kg, .. } if *kg > desk.room => return Err(Refusal::NoSpace.into()),
                     Work::Goods { .. } => desk.goods.clone(),
                 };
-                self.crafts.collect(jobs.ledger_mut(), c, who, order, &to)
+                self.crafts.collect(jobs.ledger_mut(), c, maker, order, &to)
             }
             MakeAsk::Stop { order } => {
                 if l(jobs)? {
@@ -323,6 +340,10 @@ impl Making {
                 // Only what is put away here or in their locker, never what someone wears or fires.
                 let put_away = |h: &&Holder| h.owner == who && h.place == Place::Store(LOCKER.into());
                 jobs.ledger().holder(item).filter(put_away).ok_or(Refusal::Gone)?;
+                // They would be lost with the gun.
+                if !land.fitted(item).is_empty() {
+                    return Err(Refusal::Busy.into());
+                }
                 let key = self.crafts.made(item).map(|m| m.item.clone()).ok_or(Refusal::Gone)?;
                 self.crafts.take_apart(jobs.ledger_mut(), ctx.tx, by, item, &key)
             }
@@ -334,9 +355,17 @@ impl Making {
         done.map(drop).map_err(bad_craft)
     }
 
-    /// Orders at a base that is gone can be collected anywhere.
-    fn at_bench(&self, bench: &str, desk: &Desk) -> bool {
-        bench == desk.key || bench.strip_prefix("base.").and_then(|id| id.parse().ok()).is_some_and(|id| self.homes.as_ref().is_some_and(|h| h.bases().base(id).is_none()))
+    /// Whether an order can be collected here. What someone made is theirs, but goods refined at a base were made
+    /// of the base's own, so anyone who works there can put them in its store.
+    fn may_collect(&self, o: &tl_craft::Order, desk: &Desk, who: AccountId) -> bool {
+        let goods = matches!(o.work, Work::Goods { .. });
+        if o.bench == desk.key {
+            return o.owner == who || goods && desk.base.is_some() && desk.may.work;
+        }
+        // Orders at a base that is gone can be collected anywhere, and so can a thing whose maker is no longer let in.
+        let Some(id) = o.bench.strip_prefix("base.").and_then(|id| id.parse().ok()) else { return false };
+        let Some(bases) = self.homes.as_ref().map(|h| h.bases()) else { return false };
+        o.owner == who && (bases.base(id).is_none() || !goods && !bases.may(id, tl_bases::By { who, social: None }, tl_bases::Need::Use))
     }
 
     /// What was left when a base was given up or cleared comes to a port's workshop.
@@ -501,6 +530,13 @@ impl Making {
         goods.into_iter().filter_map(of).collect()
     }
 
+    /// Something a player made, as fighting and stalls know it. `None` for anything else.
+    pub(crate) fn work_of(&self, item: ItemId) -> Option<WorkOf<'_>> {
+        let m = self.crafts.made(item)?;
+        let design = &self.crafts.rules().designs.get(&m.item)?.design;
+        Some(WorkOf { design, quality: m.quality, by: self.names.get(&m.creator).map_or("someone long gone", |n| n) })
+    }
+
     /// What an item is, for a list. `None` for ships.
     pub(crate) fn thing<S: Storage>(&self, jobs: &Jobs<S>, item: ItemId) -> Option<Thing> {
         if let Some(m) = self.crafts.made(item) {
@@ -514,7 +550,7 @@ impl Making {
 
     fn show_bench<S: Storage>(&mut self, jobs: &mut Jobs<S>, land: &impl Land, at: Moment, who: AccountId) -> Result<(), JobError> {
         let desk = self.desk(jobs, land, at, who)?;
-        let orders = self.crafts.orders_of(who).filter(|(_, o)| self.at_bench(&o.bench, &desk)).map(|(id, o)| {
+        let orders = self.crafts.orders().filter(|(_, o)| self.may_collect(o, &desk, who)).map(|(id, o)| {
             let (what, kg) = what(&o.work);
             OrderView { id, what, kg, quality: o.quality_now(), waits: (o.begins - at.now).max(0), left: (o.ready - at.now).max(0), minutes: o.ready - o.begins }
         });

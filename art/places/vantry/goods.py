@@ -139,14 +139,14 @@ def jar(m, c):
     m.lathe(G, [(0, 0), (0.046, 0), (0.05, 0.008), (0.05, 0.1)], seg=12, color=c)
     m.lathe("glass_dark", [(0.05, 0.1), (0.05, 0.112), (0.036, 0.128)], seg=12, color=1.0)
     m.lathe(G, [(0.041, 0.124), (0.041, 0.146), (0.038, 0.149), (0, 0.149)], seg=12, color=BRASS)
-    label_round(m, f"jar_{which('jar', c)}", 0.0508, 0.028, 0.054)
+    label_round(m, f"jar_{which('jar', c)}", 0.0512, 0.028, 0.054)
 
 
 @item(0.095, ["#2E3B22", "#5A2A1C", "#1F2A30", "#7A4A1E"])
 def bottle(m, c):
     m.lathe(G, [(0, 0), (0.038, 0), (0.04, 0.006), (0.04, 0.15), (0.03, 0.18), (0.014, 0.205), (0.013, 0.245)], seg=11, color=c)
     m.lathe(G, [(0.016, 0.24), (0.016, 0.265), (0, 0.267)], seg=8, color="#A8392B")
-    label_round(m, f"bottle_{which('bottle', c)}", 0.0408, 0.045, 0.08)
+    label_round(m, f"bottle_{which('bottle', c)}", 0.0412, 0.045, 0.08, 8)
 
 
 @item(0.14)
@@ -800,8 +800,9 @@ def row(m, x0, x1, y, z, rng, names, deep=1, depth=0.12, gap=0.012):
 def shelves(m, w, at, rng, names, n=4, h=2.3, rot=I3, low=0.25, bread=False):
     """Boarded shelf unit. `names` is one list of goods, or one per shelf from the bottom."""
     b = Mesh()
+    side = low + (n - 1) * (h - low - 0.1) / (n - 0.4) + 0.02  # the ends stop at the top shelf
     for s in (-1, 1):
-        plank(b, "timber_dark", (0.03, h, 0.36), (s * (w / 2 - 0.015), h / 2, 0), seed=int(rng.integers(6)))
+        plank(b, "timber_dark", (0.03, side, 0.36), (s * (w / 2 - 0.015), side / 2, 0), seed=int(rng.integers(6)))
     for i in range(n):
         y = low + i * (h - low - 0.1) / (n - 0.4)
         plank(b, "timber", (w - 0.06, 0.03, 0.36), (0, y - 0.015, 0), seed=int(rng.integers(6)))

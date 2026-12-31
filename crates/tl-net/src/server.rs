@@ -9,10 +9,10 @@ use crate::{
 use quinn::{crypto::rustls::QuicServerConfig, Connection, Endpoint, Incoming, VarInt};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, VecDeque},
     net::SocketAddr,
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc as std_mpsc, Arc, Mutex, MutexGuard,
     },
     time::{Duration, Instant},
@@ -49,13 +49,15 @@ pub enum RefuseReason {
     /// Coming back soon; the client keeps trying.
     Restarting,
     BadName,
-    /// Sent something no honest client sends, or could not keep up.
+    /// Sent something no honest client sends.
     BadData,
+    /// Could not keep up, or never got its greeting through, as on a very bad line. The client keeps trying.
+    TooSlow,
 }
 
 impl RefuseReason {
-    const ALL: [Self; 7] =
-        [Self::WrongVersion, Self::Full, Self::NotAllowed, Self::SignedInElsewhere, Self::Restarting, Self::BadName, Self::BadData];
+    const ALL: [Self; 8] =
+        [Self::WrongVersion, Self::Full, Self::NotAllowed, Self::SignedInElsewhere, Self::Restarting, Self::BadName, Self::BadData, Self::TooSlow];
     pub(crate) fn code(self) -> VarInt {
         VarInt::from_u32(self as u32 + 1)
     }
@@ -231,7 +233,7 @@ impl Server {
     fn queue(&self, account: AccountId, msg: FromServer) {
         if let Some(p) = self.shared.state().peers.get(&account).filter(|p| p.accepted) {
             if let Err(mpsc::error::TrySendError::Full(_)) = p.out.try_send(msg) {
-                p.link.close(RefuseReason::BadData.code(), b"too slow");
+                p.link.close(RefuseReason::TooSlow.code(), b"");
             }
         }
     }
@@ -242,7 +244,10 @@ impl Server {
         session.replies.insert(id.seq, result);
         // Not accepted yet: `accept` sends every remembered reply.
         if let Some(p) = state.peers.get(&account).filter(|p| p.accepted) {
-            let _ = p.out.try_send(FromServer::Msg(ToClient::Reply { seq: id.seq, result }));
+            if let Err(mpsc::error::TrySendError::Full(_)) = p.out.try_send(FromServer::Msg(ToClient::Reply { seq: id.seq, result })) {
+                // It comes again on `accept`, so they do not wait for it for ever.
+                p.link.close(RefuseReason::TooSlow.code(), b"");
+            }
         }
     }
 
@@ -342,20 +347,41 @@ impl quinn::ConnectionIdGenerator for RandomIds {
 }
 
 async fn listen(endpoint: Endpoint, shared: Arc<Shared>, most: usize) {
+    // Connections that have not said who they are, oldest first.
+    let mut strangers: VecDeque<(Arc<AtomicBool>, tokio::task::AbortHandle)> = VecDeque::new();
     while let Some(incoming) = endpoint.accept().await {
+        strangers.retain(|(known, task)| !known.load(Ordering::Relaxed) && !task.is_finished());
         let open = endpoint.open_connections();
-        if open >= most {
+        // Full, but someone who says nothing makes way: a real player takes a moment to say hello.
+        // What was cut off still counts as open for a little while.
+        if open >= most && open < most * 4 && incoming.remote_address_validated() {
+            if let Some((known, silent)) = strangers.pop_front() {
+                // Whoever says hello at this very moment stays.
+                if !known.swap(true, Ordering::AcqRel) {
+                    silent.abort();
+                }
+                strangers.push_back(greet(incoming, &shared));
+                continue;
+            }
+        }
+        if open >= most && (incoming.remote_address_validated() || strangers.is_empty()) {
             incoming.refuse();
         } else if open >= most / 2 && !incoming.remote_address_validated() {
             // Busy: make strangers prove their address before spending effort on them.
             let _ = incoming.retry();
         } else {
-            tokio::spawn(introduce(incoming, shared.clone()));
+            strangers.push_back(greet(incoming, &shared));
         }
     }
 }
 
-async fn introduce(incoming: Incoming, shared: Arc<Shared>) {
+fn greet(incoming: Incoming, shared: &Arc<Shared>) -> (Arc<AtomicBool>, tokio::task::AbortHandle) {
+    let known = Arc::new(AtomicBool::new(false));
+    let task = tokio::spawn(introduce(incoming, shared.clone(), known.clone()));
+    (known, task.abort_handle())
+}
+
+async fn introduce(incoming: Incoming, shared: Arc<Shared>, known: Arc<AtomicBool>) {
     let Ok(Ok(link)) = timeout(INTRODUCTION, async { incoming.await }).await else { return };
     let account = link
         .peer_identity()
@@ -376,7 +402,10 @@ async fn introduce(incoming: Incoming, shared: Arc<Shared>) {
         Ok((tx, rx, hello, name))
     })
     .await
-    .unwrap_or(Err(RefuseReason::BadData));
+    .unwrap_or(Err(RefuseReason::TooSlow));
+    if known.swap(true, Ordering::AcqRel) {
+        return;
+    }
     match hello {
         Ok((tx, rx, hello, name)) => serve(link, account, tx, rx, hello, name, shared).await,
         Err(reason) => link.close(reason.code(), b""),
@@ -478,7 +507,7 @@ async fn serve(
     };
     // Does nothing if the connection is closed already.
     let on_purpose = matches!(link.close_reason(), Some(quinn::ConnectionError::ApplicationClosed(c)) if c.error_code == 0u32.into());
-    link.close(reason.unwrap_or(RefuseReason::BadData).code(), b"");
+    link.close(reason.unwrap_or(RefuseReason::TooSlow).code(), b"");
 
     let mut state = shared.state();
     if state.peers.get(&account).is_some_and(|p| p.conn == conn) {

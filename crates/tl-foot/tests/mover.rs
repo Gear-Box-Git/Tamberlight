@@ -840,7 +840,13 @@ fn a_heavy_crate_slows() {
     let mut sim = Sim::new(ladder_world(), v(0.0, 0.0, 20.0));
     pick_up(&mut sim.s, EntityId(9), 40.0);
     sim.press(0.0, -1.0, true).secs(1.0);
-    assert!((sim.s.vel.length() - 0.9).abs() < 0.01);
+    assert!((sim.s.vel.length() - 1.125).abs() < 0.01);
+    pick_up(&mut sim.s, EntityId(9), 450.0);
+    sim.secs(1.0);
+    assert!(
+        (sim.s.vel.length() - 0.9).abs() < 0.01,
+        "nothing is slower than this"
+    );
     let ladder = sim.w.ladders[0];
     assert!(!grab_ladder(&mut sim.s, ladder));
     assert_eq!(put_down(&mut sim.s), Some(EntityId(9)));

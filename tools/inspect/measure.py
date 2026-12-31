@@ -85,7 +85,9 @@ def pieces(P, names):
     """Splits triangles into pieces joined corner to corner, within one part."""
     part = np.unique(names, return_inverse=True)[1]
     key = np.concatenate([np.round(P.reshape(-1, 3) / 1e-4), np.repeat(part, 3)[:, None]], axis=1).astype(np.int64)
-    v = np.unique(key, axis=0, return_inverse=True)[1].reshape(-1, 3)
+    mix = np.array([0x9E3779B97F4A7C15, 0xC2B2AE3D27D4EB4F, 0x165667B19E3779F9, 0x27D4EB2F165667C5], np.uint64)     # one number for each corner: far quicker to sort
+    key = (key.astype(np.uint64) * mix).sum(1, dtype=np.uint64)
+    v = np.unique(key ^ (key >> np.uint64(29)), return_inverse=True)[1].reshape(-1, 3)
     root = np.arange(v.max() + 1)
 
     def find(x):
@@ -328,63 +330,51 @@ def measure(path, painted=("paint", "lining"), floats=True):
 
 
 def place(name):
-    folder = ROOT / "client/assets/places"
-    d = json.loads((folder / f"{name}.json").read_text())
-    kits, T, piece, label, small = {}, [], [], [], []
-    k = 0
-    for s in d["instances"]:
-        if s["kit"] not in kits:
-            kits[s["kit"]] = load(folder / f"{s['kit']}.glb")
-        P, _, names, _, _, area = kits[s["kit"]]
-        t = P[names == s["piece"]]
-        for f in s["xf"]:
-            f = np.array(f)
-            q = t @ f[:9].reshape(3, 3) + f[9:12]
-            T.append(q)
-            piece.append(np.full(len(q), k))
-            label.append(s["piece"])
-            small.append(np.ptp(q.reshape(-1, 3), axis=0).max() < 3.0)
-            k += 1
-    if d["own"]:
-        P, _, names, _, _, _ = load(folder / f"{name}.glb")
-        for part in np.unique(names):
-            if part.startswith("standin"):
-                continue
-            q = P[names == part]
-            T.append(q)
-            piece.append(np.full(len(q), k))
-            label.append("own " + part)
-            small.append(False)
-            k += 1
-    T, piece = np.concatenate(T), np.concatenate(piece)
-    area = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1) / 2
-    group, gap, lo, hi = touching(T, piece, area)
-    whole = np.bincount(group, np.bincount(piece, area))
+    """Pieces of a place that touch nothing, and small ones pushed into each other. A big town is measured near where people go."""
+    import checks
+    import space
+    s = space.place(name)
+    names, whose = np.unique(s.names.astype(str), return_inverse=True)         # one name for each piece put in the place
+    k = len(names)
+    order = np.argsort(whose, kind="stable")
+    at = np.searchsorted(whose[order], np.arange(k + 1))
+    lo, hi = np.minimum.reduceat(s.lo[order], at[:-1]), np.maximum.reduceat(s.hi[order], at[:-1])
+    size = np.bincount(whose, s.skin)
+    a, b, _, _ = checks.contacts(s, quick=True)
+    a, b = whose[a], whose[b]
+    pairs = np.unique(np.sort(np.c_[a, b][a != b], axis=1), axis=0).reshape(-1, 2)
+    group = checks.groups(k, pairs[:, 0], pairs[:, 1])
+    whole = np.bincount(group, size, minlength=k)
     out = []
     for g in np.unique(group):
-        if g != whole.argmax():
-            of = np.nonzero(group == g)[0]
-            out.append(dict(kind="floating", part=", ".join(sorted({label[i] for i in of}))[:80], at=spot((lo[of].min(0) + hi[of].max(0)) / 2), size=spot(hi[of].max(0) - lo[of].min(0)), gap=round(float(min(gap[of].min(), 9)), 3)))
-    order = np.argsort(piece, kind="stable")
-    at = np.searchsorted(piece[order], np.arange(k + 1))
-    for i in np.nonzero(small)[0]:
-        for j in np.nonzero(((lo < hi[i] - 0.03) & (hi > lo[i] + 0.03)).all(1) & (np.arange(k) > i))[0]:
-            if not small[j]:
+        if g == whole.argmax():
+            continue
+        of = np.flatnonzero(group == g)
+        own = np.isin(whose, of)
+        pts = np.concatenate([s.points(i)[:60] for i in np.flatnonzero(own)[:40]])
+        gap = min(s.cast(pts, d, 3.0, skip=own)[1].min() for d in np.vstack([np.eye(3), -np.eye(3)]))
+        out.append(dict(kind="floating", part=", ".join(sorted({names[i] for i in of}))[:80], at=spot((lo[of].min(0) + hi[of].max(0)) / 2), size=spot(hi[of].max(0) - lo[of].min(0)), gap=round(float(gap), 3)))
+    # a corner of one is inside the other if the first thing it meets each way is the other's back
+    small = ((hi - lo).max(1) < 3) & ~np.char.startswith(names, "own:")
+    for i, j in pairs[small[pairs].all(1)]:
+        if not ((hi[i] > lo[j] + .03) & (hi[j] > lo[i] + .03)).all():
+            continue
+        deep = 0.0
+        for x, y in ((i, j), (j, i)):
+            p = np.concatenate([np.r_[s.points(q), s.T[s.mine(q)].mean(1)] for q in order[at[x]:at[x + 1]]])
+            p = p[((p > lo[y] + .01) & (p < hi[y] - .01)).all(1)]
+            if not len(p):
                 continue
-            a, b = T[order[at[i]:at[i + 1]]], T[order[at[j]:at[j + 1]]]
-            deep = 0.0
-            for x, y in ((a, b), (b, a)):
-                p = spread(x, None, 500)
-                p = p[((p > y.min((0, 1))) & (p < y.max((0, 1)))).all(1)]
-                if len(p) and len(y) < 20000:
-                    dist, side = nearest(p, y)
-                    c = dist.argmin(1)
-                    r = np.arange(len(p))
-                    ins = side[r, c] < 0
-                    if ins.any():
-                        deep = max(deep, dist[r, c][ins].max())
-            if deep > 0.03:
-                out.append(dict(kind="overlap", part=label[i], other=label[j], at=spot((lo[i] + hi[i]) / 2), deep=round(float(deep), 3)))
+            p = p[np.linspace(0, len(p) - 1, min(len(p), 300)).astype(int)]
+            d6 = np.repeat(np.array([(1, 0, 0), (0, 1, 0), (0, 0, 1), (-1, 0, 0), (0, 0, -1)], float), len(p), 0)      # not down: both may stand on the floor
+            h, t = s.cast(np.tile(p, (5, 1)), d6, 3.0, skip=whose == x)
+            q = np.maximum(h, 0)
+            back = (h >= 0) & (whose[s.piece[q]] == y) & ((s.n[q] * d6).sum(1) > 0)
+            inside = back.reshape(5, -1).all(0)
+            if inside.any():
+                deep = max(deep, float(t.reshape(5, -1).min(0)[inside].max()))
+        if deep > .03:
+            out.append(dict(kind="overlap", part=names[i], other=names[j], at=spot((np.maximum(lo[i], lo[j]) + np.minimum(hi[i], hi[j])) / 2), deep=round(deep, 3)))
     return out
 
 

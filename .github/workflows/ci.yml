@@ -3,20 +3,31 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  # By hand, and by train.yml after it has moved main, which starts nothing by itself.
+  workflow_dispatch:
+  # From train.yml, for pull requests merged together on a branch of their own.
+  workflow_call:
+    inputs:
+      ref: { type: string, required: true }
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Other labels start nothing, and must not stop what is running.
+  group: ci-${{ inputs.ref || github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'check' && !inputs.ref && github.run_id || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && !inputs.ref }}
 env:
   CARGO_INCREMENTAL: 0
   # Nobody runs a debugger here, and without its data the caches are less than half the size.
   CARGO_PROFILE_DEV_DEBUG: 0
   CARGO_PROFILE_TEST_DEBUG: 0
-# On a pull request, `changes` asks which jobs the change can affect, and the others do not start.
+# A pull request by itself gets only the quick `budget` job: train.yml runs all the rest on everything that is about
+# to land, once, before main moves. Label it `check` to have the long jobs run on it alone, those that the change can
+# affect. Changes to the workflows always get them, as they are merged by hand.
 # On main everything always runs. Caches are written only on main, so pull requests don't push them out.
 jobs:
   changes:
+    if: inputs.ref || github.event.action != 'labeled' || github.event.label.name == 'check'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -28,12 +39,21 @@ jobs:
       # Only the list of files, not what is in them.
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.ref }}
           fetch-depth: 2
           filter: blob:none
           sparse-checkout: tools/build
       - id: of
+        env:
+          ALL: ${{ inputs.ref }}
+          ALONE: ${{ github.event_name == 'pull_request' && !inputs.ref && !contains(github.event.pull_request.labels.*.name, 'check') }}
         run: |
           touches() { python3 tools/build/touches.py "$@"; }
+          touches workflows .github/
+          if [ "$ALONE" = true ] && ! grep -q '^workflows=' "$GITHUB_OUTPUT"; then
+            echo "The long checks run when this lands. Label it 'check' to have them now."
+            exit
+          fi
           # The tests read data/ and the files of every place, weapon and animal.
           touches rust crates/ tests/ data/ client/assets/places/ client/assets/gear/ client/assets/animals/ tools/build/rust_tests.py Cargo .cargo/ rust-toolchain .gitattributes .github/
           touches client client/ crates/ data/ tools/build/ Cargo .cargo/ .gitattributes .github/
@@ -52,10 +72,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'pull_request' || inputs.ref) && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
         part: [bots, rest]
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.ref }}" }
       - id: cache
         uses: actions/cache/restore@v5
         with:
@@ -68,9 +89,9 @@ jobs:
       - if: matrix.part == 'rest'
         run: cargo clippy --workspace --all-targets -- -D warnings
       # Our own crates are built again every time, so only what they need is worth keeping.
-      - if: github.event_name == 'push' && matrix.part == 'rest' && steps.cache.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && !inputs.ref && matrix.part == 'rest' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace
-      - if: github.event_name == 'push' && matrix.part == 'rest' && steps.cache.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && !inputs.ref && matrix.part == 'rest' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: *built
@@ -87,6 +108,7 @@ jobs:
         os: ${{ fromJSON(needs.changes.outputs.windows && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.ref }}" }
       - id: cache
         uses: actions/cache/restore@v5
         with:
@@ -118,40 +140,46 @@ jobs:
             imported3-${{ matrix.os }}-
             imported2-${{ matrix.os }}-
       - run: python tools/build/build.py --smoke
-      - if: github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --workspace
-      - if: github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && !inputs.ref && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: *client
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      - if: github.event_name == 'push' && steps.imported.outputs.cache-hit != 'true'
+      - if: github.ref == 'refs/heads/main' && !inputs.ref && steps.imported.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: *imported
           key: ${{ steps.imported.outputs.cache-primary-key }}
   # Weighs every model. Takes a second, so it always runs.
   budget:
+    if: inputs.ref || github.event.action != 'labeled' || github.event.label.name == 'check'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.ref }}" }
       - run: python3 tools/check/budget/budget.py
+      # Everything the game can say or refuse has words on the player's side.
+      - run: python3 tools/check/words/words.py
   # Walks the hangar and Vantry on paper, failing if anything can no longer be reached, and builds
   # test ships with the real kit.
   art:
     needs: changes
     if: needs.changes.outputs.art
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+        with: { ref: "${{ inputs.ref }}" }
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: art/*/requirements.txt
       - run: pip install -r art/places/requirements.txt -r art/ships/requirements.txt
-      - run: python -m unittest art.places.test_places art.print.test_print
+      - run: python -m unittest discover -s art/places -t . -p "test_*.py"
+      - run: python -m unittest art.print.test_print
       - run: python tools/check/print/bars.py
       - run: python -m unittest discover -s art/ships/tests

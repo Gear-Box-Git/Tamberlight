@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/stack_needle.glb,24950,0,5,0,0,no,,,,
+whole place,places/stack_needle.glb,24950,0,5,0,0,yes,/mnt/project-files/checks/review/rooms_stack_clinic_needle.jpg,"closed rooms from two spots each, two ways",,
 cabin,places/stack_needle.glb,1634,0,0,0,0,no,,,,
 core,places/stack_needle.glb,5619,0,2,0,0,no,,,,
 door_cabin,places/stack_needle.glb,176,0,0,0,0,no,,,,

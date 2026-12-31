@@ -1,4 +1,4 @@
-"""Bank `ship`: the Tern's engines, air on the hull, mechanisms, hull noises and cockpit warnings.
+"""Bank `ship`: long burns, air on the hull, mechanisms, hull noises and cockpit warnings.
 
 Run: python gen_ship.py                 whole bank and ship.json
      python gen_ship.py air/whistle     only ids that start so, the others left as they are
@@ -205,93 +205,6 @@ def engine(T, name, i, u, size=1.0):
     return (norm(body) * (0.75 + 0.35 * u) + norm(tone) * (1.2 - 0.35 * u) * pulse) * flutter * np.exp(0.12 * slow(T, nm + "sl", 0, .7))
 
 
-def inside(T, name, u, size=1.0, cut=None):
-    parts = [engine(T, name, i, u, size) for i in range(4)]
-    x, cut = pan(parts, [-0.45, -0.15, 0.15, 0.45]), cut or 400 * 3 ** u
-    leak = np.stack([norm(flow(T, name + s, [(500, 0), (1000, -4), (2200, -10)], .25, 3)) for s in "lr"], 1)   # hiss through the frame
-    return norm(hull(x, cut, 0.5 - 0.15 * u)) + (.02 + .02 * u) * leak
-
-
-@loop("dray/engine_idle", gain=-5)
-def _(n): return inside(16, n, 0.0)
-
-
-@loop("dray/engine_mid", gain=-2)
-def _(n): return inside(16, n, 0.5)
-
-
-@loop("dray/engine_full")
-def _(n): return soft(norm(inside(16, n, 1.0)) * 0.3, 1.2)
-
-
-@loop("dray/lift_loop", gain=-1)
-def _(n): return inside(12, n, 0.6, 1.45, 1000)
-
-
-def crackle(T, name, base, shock, cut):
-    """Open-air jet: roar steepened into shocks, with bursts of sharp one-sided cracks on top."""
-    roar = norm(sum(engine(T, name, i, 1.0, base) for i in range(4)))
-    jet = norm(flow(T, name + "j", [(110 * base, 0), (230 * base, 0), (480 * base, -3), (1000, -8), (2200, -14)], 0.25, 5))
-    x = steepen(norm(roar + 0.9 * jet), shock)
-    hits = np.abs(scatter(T, name + "h", 170, 0.75, 0.7))
-    blip = np.exp(-t(T) / 0.0011) - 0.35 * np.exp(-t(T) / 0.0032)
-    hits = np.fft.irfft(np.fft.rfft(hits) * np.fft.rfft(blip), len(hits))
-    return filt(norm(x + 0.32 * norm(hits) * np.exp(0.4 * slow(T, name + "hs", 0.3, 12))), 32, cut)
-
-
-@loop("dray/engine_out_near", "Outside", radius=30)
-def _(n): return soft(crackle(16, n, 1.0, 0.00035, 7000) * 0.22, 1.5)
-
-
-@loop("dray/lift_out", "Outside", radius=20, gain=-2)
-def _(n): return soft(crackle(12, n, 1.45, 0.00025, 8000) * 0.22, 1.5)
-
-
-@loop("dray/engine_out_far", "Outside", radius=250)
-def _(n):
-    x = norm(filt(crackle(16, n, 0.85, 0.0006, 900), 40, 230, 1))
-    return x * np.exp(0.28 * slow(16, n + "wind", 0, 0.8) + 0.12 * slow(16, n + "w2", 1, 6))
-
-
-@sound("dray/engine_start", peak=-2)
-def _(n):
-    T = 6.5
-    x, tt, r = np.zeros(int(T * SR)), t(T), rng(n)
-    for at, f, g in ((0.04, 210, .5), (0.31, 165, .6), (0.47, 240, .35)):          # valves opening
-        put(x, hull(strike(f"{n}{at}", f, 0.8, 0.09, 1800) + 0.7 * thump(f"{n}t{at}", 70, 0.8, 0.05), 1500, .3), at, g)
-    feed = filt(white(T, n + "feed"), 350, 1600, 1) * env(T, [(0, 0), (.3, 0), (.7, .1), (1.5, .16), (2.0, .05), (3, 0), (T, 0)])
-    x += feed * (1 + 0.3 * slow(T, n + "f", 2, 14))
-    at = 0.85
-    while at < 1.72:                                                                 # igniter
-        put(x, filt(white(.05, f"{n}{at}") * decay(.05, .0002, .004), 700, 4500), at, r.uniform(.12, .28)); at += r.uniform(.055, .08)
-    for i, at in enumerate((1.5, 1.62, 1.69, 1.86)):                                # four engines light
-        e = engine(T, n, i, 0.25)
-        x += 0.17 * norm(hull(sweep(e, env(T, [(0, 90), (at, 90), (at + .15, 1100), (at + 1.0, 480), (T, 330)])), 1200)) * \
-            env(T, [(0, 0), (at, 0), (at + .05, 1.5), (at + .5, .75), (at + 1.2, 1), (5.2, .8), (T, 0)])
-        put(x, thump(f"{n}l{i}", 52 * TUNE[i], 1.2, 0.16, .5, .8), at, r.uniform(.45, .75))
-    put(x, rattle(n, 1.2, 420, 30, .3), 1.9, .12)
-    return soft(x * 0.6, 1.2)
-
-
-@sound("dray/engine_stop", peak=-3)
-def _(n):
-    T = 8.0
-    x, r = np.zeros(int(T * SR)), rng(n)
-    for i, off in enumerate((.32, .4, .37, .52)):                                  # each burns out in its own time
-        e = norm(hull(sweep(engine(T, n, i, 0.2), env(T, [(0, 420), (off, 380), (off + .6, 110), (T, 60)])), 900))
-        gate = env(T, [(0, 1), (off, 1), (off + .12, .45), (off + .3, .55), (off + .8, .13), (off + 1.6, 0), (T, 0)])
-        x += 0.16 * e * gate * (1 + 0.5 * env(T, [(0, 0), (off, 1), (T, 1)]) * slow(T, f"{n}s{i}", 5, 22))
-    for at, f, g in ((0.3, 180, .5), (0.55, 230, .4), (1.15, 150, .3)):
-        put(x, hull(strike(f"{n}{at}", f, 0.9, 0.1, 1600) + thump(f"{n}t{at}", 62, .9, .07), 1400, .3), at, g)
-    x += filt(white(T, n + "v"), 500, 2600, 1) * env(T, [(0, 0), (.5, 0), (.7, .11), (1.6, .05), (3.2, .008), (4.5, 0), (T, 0)]) * (1 + .25 * slow(T, n + "vv", 3, 20))
-    at, gap = 1.7, 0.13
-    while at < 7.6:                                                                  # nozzles cooling
-        f = r.choice([1150, 1420, 1730, 2250]) * r.uniform(.93, 1.07)
-        put(x, strike(f"{n}k{at}", f, .25, .035, 4000, .5, 6), at, .11 * r.uniform(.25, 1) * np.exp(-at / 9))
-        at += gap * r.uniform(.4, 1.9); gap *= 1.085
-    return x
-
-
 @sound("ship/burn_start", peak=-2)
 def _(n):
     T = 5.5
@@ -323,11 +236,11 @@ def _(n, i):
     return x
 
 
-@loop("ship/rcs_loop")
+@loop("ship/rcs_loop", gain=-8)
 def _(n):
     T = 8
     gas = flow(T, n, [(85, 0), (160, 0), (320, -2), (650, -5), (1300, -9), (2600, -16)], .2, 6)
-    return hull(gas * np.exp(.22 * slow(T, n + "f", 9, 45)), 1500, .4)
+    return hull(gas * np.exp(.22 * slow(T, n + "f", 9, 45)), 480, .4)
 
 
 def drive(T, n, shaft, mesh, amps, grit, load=.25, cut=2200):
@@ -341,11 +254,11 @@ def drive(T, n, shaft, mesh, amps, grit, load=.25, cut=2200):
     return hull(x, cut, .4)
 
 
-@loop("ship/gear_loop")
+@loop("ship/gear_loop", gain=-3)
 def _(n): return drive(10, n, 87, 310, [1, .8, .55, .5, .3, .22, .15, .1], 45)
 
 
-@loop("ship/panels_loop", rms=-22)
+@loop("ship/panels_loop", rms=-22, gain=-3)
 def _(n): return drive(8, n, 151, 640, [.7, .8, .35, .3, .2, .1], 90, .2, 2800)
 
 
@@ -368,46 +281,46 @@ def latch(n, T, parts, cut, shake=.12, hiss=0):
     return .55 * x + .45 * hull(x, cut, .8) * x.std() / hull(x, cut, .8).std()
 
 
-@sound("ship/gear_lock", peak=-3)
+@sound("ship/gear_lock", peak=-3, gain=-4)
 def _(n): return latch(n, 1.6, [(0, 88, 260, .3), (.13, 54, 145, 1), (.21, 74, 190, .4)], 1500, .14, .09)
 
 
-@sound("ship/gear_up_lock", peak=-3)
+@sound("ship/gear_up_lock", peak=-3, gain=-4)
 def _(n): return latch(n, 1.5, [(0, 63, 175, .75), (.075, 96, 310, .45), (.31, 82, 235, .55)], 1300, .1)
 
 
-@sound("ship/panels_lock", peak=-4)
+@sound("ship/panels_lock", peak=-4, gain=-4)
 def _(n): return latch(n, 1.0, [(0, 125, 390, .5), (.06, 98, 330, .8), (.11, 140, 520, .3)], 2400, .15)
 
 
 # --- rooms of a live ship ------------------------------------------------------------------------------
 
-@loop("ship/reactor", rms=-28, radius=4)
+@loop("ship/reactor", rms=-30, radius=4)
 def _(n):
     T = 16
     hum = buzz(T, 52, n, [.5, 1, .5, .55, .22, .2, .1], 1.6) + .8 * buzz(T, 52.6, n + "2", [.4, .8, .5, .4, .2], 1.6)
     coolant = flow(T, n, [(75, 0), (140, 0), (260, -3), (520, -8), (1100, -14), (2400, -22)], .3, 1.5)
     gurgle = ring(scatter(T, n + "g", 60, .8, .9), [240, 330, 470, 610], 7)
-    return hull(.65 * norm(hum) + .8 * norm(coolant) + .22 * norm(gurgle), 1500, .4)
+    return hull(.65 * norm(hum) + .8 * norm(coolant) + .12 * norm(gurgle), 420, .4)
 
 
-@loop("ship/cabin_air", rms=-28)
+@loop("ship/cabin_air", rms=-32)
 def _(n):
     T = 20
     def side(s):
         x = flow(T, n + s, [(90, -4), (180, -1), (360, -2), (750, -5), (1500, -10), (3000, -16), (6000, -24)], .12, .8)
         return norm(x) + .3 * norm(ring(noise(T, n + s + "d", -3), [167, 312, 498, 905], 6, [1, .8, .5, .3]))
     a, b, c = side("a"), side("b"), side("c")
-    return np.stack([a + .6 * c, b + .6 * c], 1)
+    return filt(np.stack([a + .6 * c, b + .6 * c], 1), None, 380)       # a soft breath, never a hiss
 
 
-@loop("ship/cooler", rms=-28, radius=2)
+@loop("ship/cooler", rms=-32, radius=2)
 def _(n):
     T = 12
     pump = norm(ring(chug(T, 23.5, n, .5, 2) * noise(T, n + "p", -3), [71, 118, 236, 385], 6, [1, 1, .6, .4]))
     hum = norm(buzz(T, 94, n, [1, .6, .3, .25, .1], .9))
     fluid = norm(ring(scatter(T, n + "f", 130, .8, 1.0), [410, 560, 730, 980], 8, [.6, 1, .8, .4]))
-    return filt(pump + .4 * hum + .25 * fluid + .5 * norm(flow(T, n, [(200, 0), (500, -4), (1200, -9), (3000, -17)], .2, 2)), 40, 3000)
+    return filt(pump + .4 * hum + .25 * fluid + .5 * norm(flow(T, n, [(200, 0), (500, -4), (1200, -9), (3000, -17)], .2, 2)), 40, 500)
 
 
 def creak(n, T, r0, r1, f0, bright=1100):
@@ -435,7 +348,7 @@ def _(n, i):
     return .5 * x + .5 * hull(x, bright, .7)
 
 
-@sound("ship/touchdown.1-3", peak=-2.5)
+@sound("ship/touchdown.1-3", peak=-2.5, radius=4)
 def _(n, i):
     T, hits = [(1.8, [(0, 62, .7), (.09, 71, .4)]), (2.2, [(0, 55, .8), (.05, 60, .6), (.46, 68, .7)]),
                (2.4, [(0, 43, 1.1), (.03, 52, .8), (.27, 58, .45)])][i - 1]
@@ -451,7 +364,7 @@ def _(n, i):
     return soft(.55 * x + .45 * hull(x, 1200, .7), 1.1)
 
 
-@sound("ship/clank.1-4", peak=-3)
+@sound("ship/clank.1-4", peak=-3, radius=4)
 def _(n, i):
     body, metal, damp, hits = [(95, 230, .14, [(0, 1)]), (70, 155, .2, [(0, 1), (.09, .35)]),
                                (130, 410, .08, [(0, .7), (.05, 1), (.17, .25)]), (82, 290, .17, [(0, 1), (.21, .5), (.3, .2)])][i - 1]
@@ -470,7 +383,7 @@ def wide(fn, mid=.75):
     return np.stack([a * (1 - mid) ** .5 + c * mid ** .5, b * (1 - mid) ** .5 + c * mid ** .5], 1)
 
 
-@loop("air/roar", "Outside")
+@loop("air/roar", "Outside", gain=-4)
 def _(n):
     T = 16
     bands = [(50, -5), (95, -1), (180, 0), (350, -2), (700, -5), (1400, -9), (2800, -14), (5600, -21)]
@@ -478,7 +391,7 @@ def _(n):
     return wide(lambda s: flow(T, n + s, bands, .33, .7) * np.exp(.1 * slow(T, n + s, 5, 25))) * gust
 
 
-@loop("air/entry", "Outside")
+@loop("air/entry", "Outside", gain=-3)
 def _(n):
     T = 16
     def one(s):
@@ -490,7 +403,7 @@ def _(n):
     return soft(wide(one, .8) * .2, 1.2)
 
 
-@loop("air/buffet", "Outside")
+@loop("air/buffet", "Outside", gain=-3)
 def _(n):
     T = 14
     def one(s):
@@ -505,7 +418,7 @@ def _(n):
     return soft(x * .28, 1.6)
 
 
-@loop("air/whistle", "Outside", rms=-27)
+@loop("air/whistle", "Outside", rms=-27, gain=-2)
 def _(n):
     T = 12
     def one(s):
@@ -519,7 +432,7 @@ def _(n):
     return wide(one, .7)
 
 
-@loop("ship/dust_hiss", "Outside", rms=-24)
+@loop("ship/dust_hiss", "Outside", rms=-24, gain=-3)
 def _(n):
     T = 10
     def one(s):
@@ -544,7 +457,7 @@ def alarm(T, notes, reed=.3):
 
 
 def warning(name, *a, **k):
-    sound("alarm/" + name, "UI", peak=-6, caption="alarm." + name)(lambda n: alarm(*a, **k))
+    sound("alarm/" + name, "UI", peak=-6, gain=-3 if name in ["caution", "fuel"] else 0, caption="alarm." + name)(lambda n: alarm(*a, **k))
 
 
 warning("caution", .75, [(0, .09, 620, .8), (.16, .3, 620, 1)])                                    # short, long
@@ -554,14 +467,15 @@ warning("gear", 1.9, [(0, .8, 311, 1), (.95, .13, 311, .9), (1.2, .13, 311, .9)]
 warning("fuel", 1.7, [(0, .16, 554, 1), (.32, .16, 494, .95), (.8, .4, 415, .9)], reed=.2)         # three falling
 
 
-def save_loop(bank, sid, x, kw):
+def save_loop(bank, sid, x, kw, quality=7):
     """Vorbis adds its own error at each end, which ticks on dark sounds. A loop can start anywhere,
-    so try start points until the decoded file joins as smoothly as the rest of it."""
+    so try start points until the decoded file joins as smoothly as the rest of it. The smoothest need many."""
     best = (9e9, 0)
-    for k in [*range(80), None]:
+    for k in [*range(600), None]:
+        if k is not None and k >= 80 and best[0] < 1.4: continue
         at = best[1] if k is None else int(len(x) * k * 0.618034) % len(x)
         bank.items.pop(sid, None)
-        bank.save(sid, np.roll(x, -at, 0), quality=7, **kw)
+        bank.save(sid, np.roll(x, -at, 0), quality=quality, **kw)
         jump = seam_jump(decode(OUT / f"{sid}.ogg"))
         best = min(best, (jump, at))
         if jump < 0.8: break

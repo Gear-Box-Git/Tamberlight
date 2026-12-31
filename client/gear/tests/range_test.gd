@@ -36,6 +36,42 @@ func _shoot(s: RangeScreen, aim: bool, frames: int) -> void:
 		s.step({"aim": aim, "trigger": i > 30 and i % 12 == 0}, STEP)
 
 
+## With a menu up the game does not hear these buttons, so the range has to.
+func _by_controller() -> void:
+	RangeScreen.trying = {"id": "ostrell_p9", "parts": ["sight_window"], "seed": 3}
+	var s := await _open()
+	var pad := func(axis: JoyAxis, to: float) -> void:
+		var e := InputEventJoypadMotion.new()
+		e.axis = axis
+		e.axis_value = to
+		e.set_meta("pad", true)
+		s.controls.feed(e)
+	s.controls._ready()
+	s.controls.blocked = true
+	pad.call(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	pad.call(JOY_AXIS_RIGHT_X, 1.0)
+	for i in 30:
+		s._process(STEP)
+	_check(s._look.x > 2.0 and s._now["aimed"] > 0.5, "the stick turns and the left trigger aims: %s" % s._look)
+	pad.call(JOY_AXIS_RIGHT_X, 0.0)
+	pad.call(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	for i in 5:
+		s._process(STEP)
+	_check(s.shots > 0, "the right trigger fires")
+	pad.call(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	var key := InputEventJoypadButton.new()
+	key.button_index = JOY_BUTTON_RIGHT_SHOULDER
+	key.pressed = true
+	key.set_meta("pad", true)
+	s._process(STEP)
+	s.controls.feed(key)
+	s._process(STEP)
+	_check(s._now["reloading"], "and the bumper reloads")
+	s.controls.free()
+	s.controls = null
+	s.free()
+
+
 func _range() -> void:
 	RangeScreen.trying = {"id": "ostrell_p9", "parts": ["sight_window"], "seed": 3}
 	var s := await _open()
@@ -56,6 +92,7 @@ func _range() -> void:
 	_check(root.gui_get_focus_owner() != null, "keys have somewhere to start")
 	s.free()
 
+	await _by_controller()
 	RangeScreen.trying = {"id": "ostrell_p9", "parts": ["sight_scope26"], "seed": 3}
 	s = await _open()
 	_shoot(s, true, 40)
@@ -79,7 +116,7 @@ func _looked_through() -> void:
 	var seen := 0
 	for file in ResourceLoader.list_directory("res://assets/gear/guns"):
 		var id := file.get_basename()
-		if not file.ends_with(".glb") or GearBook.bench(id, PackedStringArray(), 0, "", "").is_empty():
+		if not file.ends_with(".glb") or GearBook.bench(id, PackedStringArray(), 0, 500, "", "").is_empty():
 			continue
 		var fits: Array = [""]
 		for p in GearBook.parts_for(id):
@@ -88,7 +125,7 @@ func _looked_through() -> void:
 		for sight: String in fits:
 			var parts := PackedStringArray([sight] if sight != "" else [])
 			var gun := RangeGun.new()
-			if not gun.load(id, parts, 0):
+			if not gun.load(id, parts, 0, 500):
 				continue
 			var zoom: float = gun.step({}, 0.01)["zoom"]
 			if ScopeView.closeness_for(zoom, 1.0) > 0.0:

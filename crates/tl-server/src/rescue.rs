@@ -10,6 +10,8 @@ const LEAVE_SPEED: f64 = 1.0;
 const LEAVE_HEIGHT: f64 = 8.0;
 /// What a whole tank costs. Whoever has no money still gets `TRIP_FUEL`.
 const TANK: f64 = 200.0;
+/// Lower than this a ship is about to land, metres.
+const LANDING: f64 = 12.0;
 /// A pump reaches this far, metres.
 const HOSE: f64 = 150.0;
 
@@ -45,8 +47,8 @@ impl<S: Storage> Game<S> {
     pub(super) fn make_way(&mut self, station: usize) -> bool {
         let st = &self.stations[station];
         let mut found = self.ships.iter().filter(|(id, s)| st.pad_under(&self.world, &s.state.pose, self.tick).is_some() && self.left_behind(**id, s));
-        let Some((id, item)) = found.next().map(|(id, s)| (*id, s.item)) else { return false };
-        let pose = self.berth_outside();
+        let Some((id, item, model)) = found.next().map(|(id, s)| (*id, s.item, &s.model)) else { return false };
+        let pose = self.berth_outside(&self.specs[model]);
         for st in &mut self.stations {
             st.tower.left(item);
         }
@@ -60,9 +62,13 @@ impl<S: Storage> Game<S> {
     }
 
     /// The first berth outside with nothing near it.
-    pub(super) fn berth_outside(&self) -> Pose {
-        let free = |p: &Pose| !self.ships.values().any(|s| s.state.pose.frame == p.frame && s.state.pose.pos.distance(p.pos) < 40.0);
-        (0..=self.ships.len()).map(|n| self.outside(n)).find(free).unwrap_or_else(|| self.outside(self.ships.len()))
+    pub(super) fn berth_outside(&self, spec: &ShipSpec) -> Pose {
+        let half = |s: &ShipSpec| s.size.max_element() * 0.5;
+        let near = |s: &Ship, p: &Pose| s.state.pose.frame == p.frame && s.state.pose.pos.distance(p.pos) < (half(&self.specs[&s.model]) + half(spec)).max(40.0);
+        let free = |p: &Pose| !self.ships.values().any(|s| near(s, p));
+        // The largest ship keeps some thirty of these from others.
+        let last = (self.ships.len() + 1) * 64;
+        (0..=last).map(|n| self.outside(n)).find(free).unwrap_or_else(|| self.outside(last))
     }
 
     /// Puts the ships of someone who comes back on pads again, where they were or else at home.
@@ -72,7 +78,7 @@ impl<S: Storage> Game<S> {
             let there = self.stations.iter().position(|s| s.id == station).unwrap_or(0);
             let spot = [there, 0].into_iter().find_map(|i| {
                 let spot = self.stand_on(i, item, &self.specs[&model]);
-                let spot = spot.or_else(|| self.make_way(i).then(|| self.stand_on(i, item, &self.specs[&model])).flatten());
+                let spot = spot.or_else(|| (self.stations[i].takes(&self.specs[&model]) && self.make_way(i)).then(|| self.stand_on(i, item, &self.specs[&model])).flatten());
                 Some((i, spot?))
             });
             let Some((i, pose)) = spot else { continue }; // full of people who are here: still outside
@@ -107,6 +113,19 @@ impl<S: Storage> Game<S> {
         }
     }
 
+    /// Crates do not stay under the feet of a ship that lands. Whoever left them there finds them beside.
+    pub(super) fn clear_landings(&mut self) {
+        let low = |s: &&Ship| !s.was.down && s.state.visible.gear > 0.5 && ground_under(&self.world, &s.state.pose, self.tick).is_some_and(|g| g.height < LANDING);
+        let feet = |s: &Ship| {
+            let p = s.state.pose;
+            (p.frame, p.up(), self.specs[&s.model].gear.feet.iter().map(|f| p.pos + p.rot * *f).collect::<Vec<_>>())
+        };
+        let coming: Vec<_> = self.ships.values().filter(low).map(feet).collect();
+        for (frame, up, feet) in coming {
+            self.with_crates(|w, _, near, _| w.make_way(near, frame, up, &feet));
+        }
+    }
+
     /// Fills the tank of the nearest ship of theirs that stands within reach of a pump.
     pub(super) fn fill_up(&mut self, who: AccountId, target: EntityId, name: &str) -> Result<(), Refusal> {
         let i = self.building(target).ok_or(Refusal::Invalid)?;
@@ -118,7 +137,7 @@ impl<S: Storage> Game<S> {
         }
         let at = self.in_system(&me.pose());
         let near = |s: &Ship| self.in_system(&s.state.pose).distance(at);
-        let mine = self.ships.iter().filter(|(_, s)| s.state.on_ground() && self.may_fly(who, s.owner) && near(s) < HOSE);
+        let mine = self.ships.iter().filter(|(_, s)| s.state.on_ground() && self.may_fly(who, s.owner) && self.may_take(s.owner, who) && near(s) < HOSE);
         let (id, s) = mine.min_by(|a, b| near(a.1).total_cmp(&near(b.1))).ok_or(Refusal::TooFar)?;
         let (id, tank, had) = (*id, self.specs[&s.model].fuel_capacity, s.state.fuel);
         let empty = 1.0 - had / tank;

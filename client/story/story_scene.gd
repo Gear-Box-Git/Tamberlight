@@ -30,12 +30,15 @@ func _ready() -> void:
 	_game = get_node("/root/Game")
 
 
-## Everyone you could talk to: {"who", "name", "at"}.
+## Everyone you could talk to: {"who", "name", "at"}, and "resident" for one of the many, a number.
 func people() -> Array:
 	var out := []
 	for i: Dictionary in _items:
 		if i["kind"] == "person" and not i.get("gone", false) and _shown.has(i["key"]):
-			out.append({"who": i["key"], "name": i["name"], "at": _shown[i["key"]].global_position})
+			var one := {"who": i["key"], "name": i["name"], "at": _shown[i["key"]].global_position}
+			if i.has("resident"):
+				one["resident"] = i["resident"]
+			out.append(one)
 	return out
 
 
@@ -70,7 +73,7 @@ func _gather(camera: Camera3D) -> void:
 	for i: Dictionary in _items:
 		wanted[i["key"]] = true
 		# Lying down and lamplight belong to the place they were in.
-		var stands := "%s %s" % [i.get("how", ""), i["place"]]
+		var stands := "%s %s %s" % [i.get("how", ""), i["place"], i.get("spot", "")]
 		if _shown.has(i["key"]) and _shown[i["key"]].get_meta("stands") != stands:
 			_shown[i["key"]].queue_free()
 			_shown.erase(i["key"])
@@ -120,6 +123,7 @@ func _person(i: Dictionary, layer: int) -> Node3D:
 		push_warning("story: " + rig.get_error())
 	rig.set_light_layer(layer)
 	Residents.dress(rig, i["dye"])
+	PersonFace.wear(rig, body, i["key"])
 	rig.set_down(1 if i["how"] == "Lie" else 0)
 	return floor_node
 

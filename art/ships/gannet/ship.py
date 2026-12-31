@@ -575,8 +575,10 @@ def docks(ship, dock, hull):
                 for t in (-.2, .2):                                # hangers up into the track
                     p.join(P.box(.02, .06, .10, STEEL, .003, (0, t, 2.15)))
             ship.moves(p, f"door_dock_{side}", slide=e*.72, axis="y")
+            ship.moves(p, f"dock_{side}", slide=e*.72, axis="y")
         ship.door(f"door_dock_{side}", (sd*(x-.25), Y(DOCK_S), F3), (w, 2.1), ("dock", "outside"), True, seconds=2.5)
         ship.solid((sd*(x-.25), Y(DOCK_S), F3+1.05), (.12, w, 2.1), door=f"door_dock_{side}")
+        ship.dock(side, (sd*(x+.42), Y(DOCK_S), F3), (sd, 0, 0), (w, 2.1), f"door_dock_{side}", f"dock_{side}", seconds=3)
         c = ship.part(f"collar_{side}", (sd*x, Y(DOCK_S), F3+1.05))
         k = (6, 3, 1)[detail()]
         r = lambda g, z: [(a, b, z) for a, b in P.rounded(3.0-2*g, 3.0-2*g, .70-g*.7, k)]
@@ -1309,4 +1311,6 @@ def build():
     ship.mark("cam_belly", (0, 0, -12.4))                    # the hand-landing view looks straight down from here
     guns.turret(ship, "turret_1", (0, 17.2), "Pike Single", 6, "Dray", scale=1.45)
     guns.turret(ship, "turret_2", (0, -15), "Pike Single", 6, "Dray", "down", scale=1.45)
+    for k, (side, *at) in enumerate((("right", 16, -4.1), ("left", -10, -4.1))):
+        guns.turret(ship, f"guard_{k+1}", at, "Lash", 4, "Dray", side, scale=1.3)
     return ship

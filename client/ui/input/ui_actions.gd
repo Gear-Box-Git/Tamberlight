@@ -97,7 +97,7 @@ const ALL := {
 
 ## Work, but nothing in the game answers to them yet: no ship can carry stunners, and spacewalks are
 ## on their way. Left out of settings and hints.
-const NOT_YET := ["fire_stun", "gun_stun", "helmet", "grab", "suit_home"]
+const NOT_YET := ["fire_stun", "gun_stun"]
 
 ## Keyboard-only layouts for one hand. A test checks that every action has a key here.
 const LEFT_HAND := {

@@ -698,7 +698,6 @@ fn rude_clients_harm_nobody_for_long() {
 
 /// People who only knock should not keep the others out.
 #[test]
-#[ignore = "known fault: a few dozen silent connections from one address fill the door, and nobody else can join"]
 fn a_silent_crowd_keeps_nobody_out() {
     let folder = Folder::new();
     let program = Program::start(&folder.0, &[]).unwrap();
@@ -859,4 +858,106 @@ fn killed_at_any_moment_the_save_opens_again() {
         drop(program);
         folder.audit().unwrap_or_else(|e| panic!("after kill {n}: {e}"));
     }
+}
+
+/// Couriers who start again as new players whenever they are paid, over lines that keep changing, with
+/// rude clients beside them. With `KILL` the program is stopped dead that often, in seconds. Without,
+/// it shows whether the program keeps growing.
+///
+///     KILL=97 MINUTES=60 cargo test --release -p tl-bots --test nonsense hours -- --ignored --nocapture
+#[test]
+#[ignore = "as long as you like, by hand"]
+fn hours_on_the_real_program() {
+    use tl_bots::{net_link::NetBot, pilot::Stage};
+    use tl_net::badlink::{BadLink, Quality};
+    let get = |k: &str, d: u64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+    let (minutes, kill) = (get("MINUTES", 2), get("KILL", 0));
+    let (folder, args) = (Folder::new(), everything());
+    let mut program = Program::start(&folder.0, &args).unwrap();
+    let addr = program.addr;
+    let bad = BadLink::start(addr, Quality::new(300, 30, 3.0)).unwrap();
+    let over = Arc::new(AtomicBool::new(false));
+    let (rude, stop, start) = (get("RUDE", 1) > 0, over.clone(), Instant::now());
+    let crowd = std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let _in = runtime.enter();
+        let crowd = Crowd { end: Endpoint::client(([127, 0, 0, 1], 0).into()).unwrap(), addr, ins: Arc::default() };
+        // One stranger and three couriers: a fifth ship finds every hangar taken.
+        while rude && !stop.load(Ordering::Relaxed) {
+            let local = tokio::task::LocalSet::new();
+            runtime.block_on(local.run_until(async {
+                let end = Instant::now() + Duration::from_secs(minutes * 60).saturating_sub(start.elapsed());
+                let all: Vec<_> = tricks().into_iter().take(1).map(|(_, f)| tokio::task::spawn_local(f(crowd.clone(), end))).collect();
+                for t in all {
+                    let _ = t.await;
+                }
+            }));
+        }
+    });
+    let mut accounts = vec![];
+    let mut courier = |n: usize| {
+        let id = Identity::generate().unwrap();
+        accounts.push(id.account());
+        NetBot::new(ConnectOptions::new(bad.addr().to_string(), format!("Courier {n}"), id)).unwrap()
+    };
+    let mut bots: Vec<NetBot> = (0..3).map(&mut courier).collect();
+    let mut last_moved = vec![(Instant::now(), None, DVec3::ZERO); bots.len()];
+    let (mut last, mut kills, mut told, mut paid, mut wrong) = (Instant::now(), 0, 0, 0, vec![]);
+    while start.elapsed().as_secs() < minutes * 60 {
+        let dt = last.elapsed().as_secs_f64();
+        last = Instant::now();
+        for (n, b) in bots.iter_mut().enumerate() {
+            b.frame(dt);
+            let (key, at) = (Some((b.pilot.stage, b.pilot.job_stage)), b.pilot.position().map_or(DVec3::ZERO, |p| p.pos));
+            if key != last_moved[n].1 || at.distance(last_moved[n].2) > 2.0 {
+                last_moved[n] = (Instant::now(), key, at);
+            }
+            let stuck = last_moved[n].0.elapsed().as_secs() > 480;
+            let done = b.pilot.stage == Stage::Paid;
+            if done || stuck || b.link.ended.is_some() {
+                paid += usize::from(done);
+                wrong.extend(b.pilot.faults.iter().map(|f| format!("courier {n}: {f}")));
+                if !done {
+                    wrong.push(format!("courier {n} at {:.0} s: stuck {stuck}, {:?}, {:?} at {at:.1}, refused {:?}, ended {:?}", start.elapsed().as_secs_f64(), b.pilot.stage, b.pilot.job_stage, b.pilot.refusals, b.link.ended));
+                    println!("FAULT {}", wrong.last().unwrap());
+                }
+                *b = courier(n);
+                last_moved[n] = (Instant::now(), None, DVec3::ZERO);
+            }
+        }
+        if kill > 0 && start.elapsed().as_secs() > kill * (kills + 1) || !program.alive() {
+            kills += 1;
+            if !program.alive() {
+                wrong.push(format!("the server died: {}", program.said.lock().unwrap()));
+                println!("FAULT {}", wrong.last().unwrap());
+            }
+            wrong.extend(program.said.lock().unwrap().lines().filter(|l| l.contains("panicked")).map(String::from));
+            drop(program);
+            if let Err(e) = folder.audit() {
+                wrong.push(format!("after kill {kills}: {e}"));
+                println!("FAULT {}", wrong.last().unwrap());
+            }
+            let port = addr.port().to_string();
+            let args: Vec<&str> = args.iter().copied().chain(["--port", &port]).collect();
+            program = Program::start(&folder.0, &args).unwrap();
+        }
+        if start.elapsed().as_secs() / 60 > told {
+            told += 1;
+            let line = [Quality::new(300, 30, 3.0), Quality::new(40, 5, 0.0), Quality::new(500, 150, 10.0), Quality::new(150, 40, 1.0)][told as usize % 4];
+            bad.set(line);
+            let size = std::fs::metadata(folder.save()).map_or(0, |m| m.len()) / 1024;
+            println!("{told} min, {kills} kills, {paid} paid, {:.1} MB, save {size} kB: {:?}", program.memory(), bots.iter().map(|b| (b.pilot.stage, b.link.joins)).collect::<Vec<_>>());
+        }
+        std::thread::sleep(Duration::from_millis(8));
+    }
+    over.store(true, Ordering::Relaxed);
+    crowd.join().unwrap();
+    let said = program.said.lock().unwrap().clone();
+    println!("it said {} lines: {}", said.lines().count(), said.chars().take(3000).collect::<String>());
+    drop((bots, program));
+    if let Err(e) = folder.audit() {
+        wrong.push(format!("at the end: {e}"));
+    }
+    println!("{paid} deliveries paid, {} players, {kills} kills", accounts.len());
+    assert_eq!(wrong, Vec::<String>::new());
 }

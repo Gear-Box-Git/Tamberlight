@@ -163,7 +163,7 @@ func fill_choices() -> void:
 	for s: Dictionary in _stored:
 		if s["id"].get_slice("_", 2) == slot:
 			any = true
-			_choice(s, "Put it on", "", "take:%d" % s["index"], true, {"put_on": s, "take_off": ""}, {"type": "Take", "stored": s["index"]})
+			_choice(s, "Put it on", "", "take:%d" % s["index"], true, {"put_on": s, "take_off": ""}, take(s, s["index"]))
 	if not any:
 		list.add_child(UiKit.wrapped("No spare. What you take off is kept here.", "Quiet"))
 	var here := _for_sale.filter(func(r: Dictionary) -> bool: return r["id"].get_slice("_", 2) == slot)
@@ -209,11 +209,13 @@ func preview() -> void:
 		var names: Array = a["off"].filter(func(id: String) -> bool: return id.get_slice("_", 2) != slot).map(func(id: String) -> String: return GearBook.piece(id, null)["name"])
 		said.append("%s will come off with it." % UiWords.list(names))
 	if not a["can_walk"]:
-		said.append("A powered suit only walks with every piece on.")
+		said.append("A powered suit barely moves until every piece is on.")
 	say(said)
 
 
 ## "medium, by Ostrell Heavy, 7.2 kg". The two soft suits come in one weight only.
 func _made(p: Dictionary, about: Dictionary) -> String:
 	var by := "by %s, %.1f kg" % [about["maker"], about["weight_kg"]]
+	if made_by(p) != "":
+		by += ", " + made_by(p).to_lower().replace(p["made"]["by"].to_lower(), p["made"]["by"])
 	return by if about["slot"] in ["pressure", "skin"] else "%s, %s" % [p["id"].get_slice("_", 1), by]

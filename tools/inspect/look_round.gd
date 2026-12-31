@@ -16,7 +16,7 @@ const HIGH := Vector3(0, 400, 0)     ## Ships are looked at on an apron this far
 const FOV := 80.0
 
 var arg := {"subject": "", "out": "/tmp/look", "sets": "", "only": "", "level": "high", "size": "1280x720", "cam": "", "pose": "", "stage": "",
-	"step": "", "checks": "1", "list": "", "time": "0", "ship": "tern", "frames": "4", "warm": "90"}
+	"step": "", "checks": "1", "list": "", "time": "0", "ship": "tern", "frames": "4", "warm": "90", "lamps": "1"}
 var world: Node3D
 var cam := Camera3D.new()
 var _stage: Node3D
@@ -78,7 +78,9 @@ func _run() -> void:
 		"place": await _plan_place(name)
 		"kit": _plan_kit(name)
 		"base": _plan_base(name)
-		"gun", "model", "person", "armour", "animal", "module": await _plan_model(kind, arg.subject.substr(kind.length() + 1))
+		"gun", "model", "person", "armour", "animal", "module", "cargo":
+			for what in _each(kind, arg.subject.substr(kind.length() + 1)):
+				await _plan_model(kind, what)
 		_: push_error("no subject like " + arg.subject)
 	if arg.cam != "":
 		_views = []
@@ -94,6 +96,8 @@ func _run() -> void:
 		_views = _views.filter(func(v: Dictionary) -> bool: return some.search(v.name) != null)
 	print("views ", _views.size())
 	_save_views()                    # so a run that is cut short still has its list
+	if arg.lamps == "0":
+		_views = _views.filter(func(v: Dictionary) -> bool: return v.get("inside", true))
 	if arg.list == "":
 		for v in _views:
 			await _shoot(v)
@@ -126,7 +130,7 @@ func _studio() -> void:
 	sun.light_energy = 2.2
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 60.0 if arg.subject.begins_with("ship") or arg.subject.begins_with("place") else 12.0
+	sun.directional_shadow_max_distance = 60.0 if arg.subject.begins_with("ship") or arg.subject.begins_with("place") or arg.subject.begins_with("base") or arg.subject.begins_with("module") else 12.0
 	root.add_child(sun)
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-15, 50, 0)
@@ -179,6 +183,10 @@ func _shoot(v: Dictionary) -> void:
 			await process_frame
 		RenderingServer.viewport_set_disable_3d(root.get_viewport_rid(), false)
 	for i in int(arg.frames) + (4 if v.has("level") else 0):
+		if arg.lamps == "0":         # what is still bright in a closed room is light that comes through its walls
+			for l in root.find_children("*", "Light3D", true, false):
+				if not l is DirectionalLight3D:
+					l.visible = false
 		await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_jpg("%s/%s.jpg" % [arg.out, v.name], 0.92)
@@ -568,9 +576,24 @@ func _plan_place(name: String) -> void:
 	print("floor spots ", spots.size(), ", walkable ", walk.size())
 	if walk.size() < 12:
 		walk = spots
+	# Rooms behind an airlock or a shut door, which that walk never reaches. Two places in each room are always looked at.
+	var rooms: Array[Vector3] = []
+	for r: Dictionary in _place.data.probes:
+		if not r.interior:
+			continue
+		var room := AABB(Place._v(r.at) - Place._v(r.size) * 0.5, Place._v(r.size)).grow(-0.3)
+		var here: Array[Vector3] = []
+		here.assign(spots.filter(room.has_point))
+		if here.is_empty():
+			print("no floor found in the room at ", r.at)
+		for p in here:
+			if p not in walk:
+				walk.append(p)
+		rooms.append_array(_spread(here, 2))
+	print("in rooms ", rooms.size(), ", walkable with rooms ", walk.size())
 	var sets := _sets(["floors", "things"])
 	if "floors" in sets:
-		var chosen := _spread(walk, 40 if arg.step == "" else 90)
+		var chosen := rooms + _spread(walk, 40 if arg.step == "" else 90)
 		for i in chosen.size():
 			var p := chosen[i]
 			var best := 0.0     # look first the way that sees farthest
@@ -676,6 +699,17 @@ func _plan_kit(name: String) -> void:
 		_turn_round(piece, n, n.mesh.get_aabb())
 
 
+## Several in one run save starting the game for each: names with commas between, or a folder of models.
+func _each(kind: String, what: String) -> PackedStringArray:
+	if kind == "model" and what.ends_with("/"):
+		var out := PackedStringArray()
+		for f in ResourceLoader.list_directory(what):
+			if f.ends_with(".glb"):
+				out.append(what + f)
+		return out
+	return what.split(",")
+
+
 func _plan_model(kind: String, what: String) -> void:
 	_frame = 7
 	_at = HIGH
@@ -701,6 +735,10 @@ func _plan_model(kind: String, what: String) -> void:
 		"animal":
 			n = Animal.build(what)
 			_stage.add_child(n)
+		"cargo":
+			n = CargoCrate.create(what)
+			(n as CargoCrate).set_strapped(true)
+			_stage.add_child(n)
 		"module":
 			n = BaseModel.new()
 			_stage.add_child(n)
@@ -710,6 +748,8 @@ func _plan_model(kind: String, what: String) -> void:
 			var dress := what.get_slice(":", 1)
 			n = (load("res://assets/character/suit_dray_%s.glb" % body) as PackedScene).instantiate()
 			_stage.add_child(n)
+			for hidden: String in ["plates", "pack", "helmet", "visor", "boots"]:      # the suit's own, which armour takes the place of
+				(n.find_child(hidden, true, false) as Node3D).visible = false
 			SuitLook.dress(n, dress.get_slice("_", 0))
 			var bones: Skeleton3D = n.find_children("*", "Skeleton3D", true, false)[0]
 			for slot in ArmourModel.SLOTS:
@@ -717,7 +757,7 @@ func _plan_model(kind: String, what: String) -> void:
 	await process_frame
 	var box := _box_of(n, false)
 	if still:
-		_turn_round(name, n, box, kind == "armour")
+		_turn_round(name, n, box, kind == "armour", kind == "animal")
 	if "motion" in sets:
 		_motion_views(kind, name, n, box)
 	if "damaged" in sets and kind == "module":
@@ -736,7 +776,7 @@ func _motion_views(kind: String, name: String, n: Node3D, box: AABB) -> void:
 	var far := maxf(box.size.length() * 0.95, 0.12)
 	match kind:
 		"gun":
-			for a: Array in [["trigger", "", 0, 0.0], ["shot_early", "Shot", 0, 0.02], ["shot_late", "Shot", 0, 0.06], ["lever", "LeverMoving", 1, 0.3], ["mag_out", "MagazineOut", 0, 0.1], ["mag_in", "MagazineIn", 0, 0.1]]:
+			for a: Array in [["trigger", "", 0, 0.0], ["shot_early", "Shot", 0, 0.02], ["shot_late", "Shot", 0, 0.06], ["lever", "LeverMoving", 1, 0.3], ["by_hand", "Shot", 0, 0.32], ["opened", "Opened", 0, 0.25], ["mag_out", "MagazineOut", 0, 0.1], ["mag_in", "MagazineIn", 0, 0.1]]:
 				for side: float in [70.0, 290.0]:
 					_view("%s_motion_%s_%03d" % [name, a[0], side], c + Vector3.BACK.rotated(Vector3.UP, deg_to_rad(side)) * far, c, {"show": n, "act": _gun_at.bind(n, a[1], a[2], a[3]), "fov": 62.0})
 		"armour":                    # the hard poses, where plates run into each other
@@ -769,7 +809,7 @@ func _gun_at(n: GunModel, event: String, value: int, after: float) -> void:
 	if event == "":
 		n.set_trigger(true)
 		return
-	n.show_event(event, value, 0.12)
+	n.show_event(event, value, 0.12 if after < 0.3 else 0.8)       # slow guns are worked by hand
 	for t: Tween in n._moves.values():
 		if t and t.is_valid():
 			t.pause()
@@ -784,7 +824,11 @@ const ACTS := {
 	"gun_low": [1.4, 0, 0.0, 0.0, 2.0], "gun_aim": [0.0, 0, 0.3, 0.1, 1.5]}
 
 
-## Dressed and moved by the same rig as in the game. clothes: work (as people wear), suit_dray, or none.
+## Dressed and moved by the same rig as in the game. clothes: work (as people wear), suit_dray, a set of armour such as harrow_heavy, or none.
+## Then, if you like, which gun to aim: person:body_m:work:kettle_lever
+var _held := "dray_no20"
+
+
 func _plan_person(what: String, sets: Array, still: bool) -> void:
 	var body := what.get_slice(":", 0)
 	var wear := what.get_slice(":", 1) if ":" in what else "work"
@@ -796,15 +840,25 @@ func _plan_person(what: String, sets: Array, still: bool) -> void:
 	for extra in ["Camera", "Hands"]:
 		rig.get_node(extra).process_mode = Node.PROCESS_MODE_DISABLED
 	var file := "res://assets/character/%s.glb"
-	if not rig.set_look(file % body, file % (wear + "_" + body) if wear != "none" else "", false):
+	var armoured := "_" in wear and wear != "suit_dray"          # harrow_heavy and so on: a whole set over the suit
+	if not rig.set_look(file % body, file % (("suit_dray" if armoured else wear) + "_" + body) if wear != "none" else "", armoured):
 		return
+	if armoured:
+		rig.set_covered(PackedStringArray(["plates", "pack", "helmet", "visor", "boots"]))      # the suit's own, as the game does
+		SuitLook.dress(rig, wear.get_slice("_", 0))
+		for slot in ArmourModel.SLOTS:
+			ArmourModel.wear(rig.get_skeleton(), ArmourModel.BONES, wear.get_slice("_", 0), wear.get_slice("_", 1), slot, [], 0.2, 0.05, body)
 	_person_at(rig, "stand")
 	var name := body + "_" + wear
+	_held = "dray_no20"
+	if what.get_slice_count(":") > 2:
+		_held = what.get_slice(":", 2)
+		name += "_" + _held
 	var tall := 1.75
 	var mid := Vector3(0, tall / 2, 0)
 	if still:
 		for v: Array in [["front", 0.0, 0.1], ["side", 90.0, 0.1], ["back", 180.0, 0.1], ["above", 35.0, 1.0]]:
-			_view("%s_%s" % [name, v[0]], mid + Vector3(0, v[2], -1.9).rotated(Vector3.UP, deg_to_rad(v[1])), mid, {"act": _person_at.bind(rig, "stand"), "fov": 62.0})
+			_view("%s_%s" % [name, v[0]], mid + Vector3(0, v[2], -1.9).rotated(Vector3.UP, deg_to_rad(v[1])), mid, {"show": rig, "act": _person_at.bind(rig, "stand"), "fov": 62.0})
 		for spot: Array in [["face", "head", [0.0, 50.0, 90.0, 180.0], 0.45, Vector3(0, 0.09, -0.04)], ["hand", "hand_r", [20.0, 90.0, 200.0], 0.33, Vector3(0, -0.08, 0)], ["feet", "foot_l", [30.0, 200.0], 0.7, Vector3.ZERO]]:
 			for a: float in spot[2]:
 				_close("%s_%s_%03d" % [name, spot[0], a], rig, "stand", spot[1], a, spot[3], spot[4])
@@ -817,6 +871,8 @@ func _plan_person(what: String, sets: Array, still: bool) -> void:
 				_close("%s_motion_%s_%03d" % [name, act, a], rig, act, "pelvis", a, 2.0, Vector3.ZERO)
 		for joint: Array in [["elbow", "gun_aim", "lowerarm_r"], ["grip", "gun_aim", "hand_l"], ["knee", "run_a", "calf_r"], ["hip", "sit", "pelvis"], ["shoulder", "gun_aim", "upperarm_l"]]:
 			_close("%s_motion_%s_close" % [name, joint[0]], rig, joint[1], joint[2], 50.0, 0.6, Vector3.ZERO)
+		for a: float in [0.0, 50.0, 90.0, 180.0, 270.0]:         # the stock against the cheek, neck and shoulder
+			_close("%s_motion_cheek_%03d" % [name, a], rig, "gun_aim", "neck_01", a, 0.6, Vector3(0, 0.06, 0))
 	if "damaged" in sets:            # hurt people limp and favour an arm, or lie down: no wounds are drawn
 		for act: String in ["hurt_leg", "hurt_arm", "down"]:
 			_close("%s_damaged_%s" % [name, act], rig, act, "pelvis", 60.0, 2.2, Vector3.ZERO)
@@ -830,10 +886,10 @@ func _close(name: String, rig: Node3D, act: String, bone: String, turn: float, f
 		push_warning("no bone " + bone)
 		return
 	var at := bones.global_transform * bones.get_bone_global_pose(i).origin + off
-	_view(name, at + Vector3(0, far * 0.12, -far).rotated(Vector3.UP, deg_to_rad(-turn)), at, {"act": _person_at.bind(rig, act), "fov": 62.0})
+	_view(name, at + Vector3(0, far * 0.12, -far).rotated(Vector3.UP, deg_to_rad(-turn)), at, {"show": rig, "act": _person_at.bind(rig, act, _held), "fov": 62.0})
 
 
-func _person_at(rig: Node3D, act: String) -> void:
+func _person_at(rig: Node3D, act: String, held := _held) -> void:
 	for old in rig.tool_mount().get_children():
 		old.free()
 	rig.clear_gun()
@@ -842,9 +898,9 @@ func _person_at(rig: Node3D, act: String) -> void:
 	if act.begins_with("gun"):
 		var gun := GunModel.new()
 		rig.tool_mount().add_child(gun)
-		gun.build("dray_no20")
+		gun.build(held)
 		var up := 1.0 if act == "gun_aim" else 0.0
-		rig.set_gun(gun.to_local(gun.point("hand_left").global_position), gun.eye(), up, up)
+		rig.set_gun(gun.to_local(gun.point("hand_left").global_position), gun.eye_shouldered(true, rig.has_helmet()), up, up)
 	var frames := roundi(a[4] * 60)
 	var y := 1.0 if a[1] in [2, 4, 5] else 0.0
 	for i in 30:                     # forget what it did before
@@ -858,13 +914,14 @@ func _person_at(rig: Node3D, act: String) -> void:
 		rig.advance(1.0 / 60.0)
 
 
-func _turn_round(name: String, n: Node3D, box: AABB, person := false) -> void:
+func _turn_round(name: String, n: Node3D, box: AABB, person := false, animal := false) -> void:
 	var far := maxf(box.size.length() * 0.85, 0.12)
 	var c := box.get_center()
 	for v: Array in [["front", 0.0, 12.0], ["right", 90.0, 12.0], ["back", 180.0, 12.0], ["left", 270.0, 12.0], ["above", 35.0, 55.0], ["below", 215.0, -50.0]]:
 		var turn: float = v[1] + (180.0 if person else 0.0)       # people face -Z
 		var way := Vector3.BACK.rotated(Vector3.RIGHT, -deg_to_rad(v[2])).rotated(Vector3.UP, deg_to_rad(turn))
-		_view("%s_%s" % [name, v[0]], c + way * far, c, {"show": n, "fov": 62.0})
+		var side: String = {"front": "back", "back": "front"}.get(v[0], v[0]) if animal else v[0]      # so do animals
+		_view("%s_%s" % [name, side], c + way * far, c, {"show": n, "fov": 62.0})
 	if person:                     # a person: the face and the hands, as close as talking to them
 		var head := Vector3(c.x, box.end.y - 0.17, c.z)
 		for a: float in [0.0, 60.0, 180.0, 300.0]:

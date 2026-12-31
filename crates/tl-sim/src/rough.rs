@@ -2,7 +2,7 @@
 
 use glam::{DQuat, DVec3};
 use tl_core::{FrameId, Pose, Tick, Velocity};
-use tl_foot::{testworld::TestWorld, Capsule, Collision, Hit, Surroundings};
+use tl_foot::{testworld::TestWorld, Capsule, Collision, Grip, Hit, Surroundings};
 use tl_world::{cave::Cave, rock::Rock, World};
 
 enum Shape<'a> {
@@ -65,6 +65,16 @@ pub(crate) fn rocks_at<'a>(world: &'a World, here: &Pose, reach: f64, tick: Tick
 }
 
 impl Rough<'_> {
+    /// The same thing for a person whose axes are turned and shifted, and move: `still` takes their
+    /// own motion off a speed at a place, and `spin` is how they turn.
+    pub fn placed(mut self, turn: DQuat, shift: DVec3, still: impl Fn(DVec3, DVec3) -> DVec3, spin: DVec3) -> Self {
+        self.frame.rot *= turn.inverse();
+        self.frame.pos -= self.frame.rot * shift;
+        let middle = self.frame.rot.inverse() * -self.frame.pos;
+        self.vel = Velocity { linear: still(turn * self.vel.linear, middle), angular: turn * self.vel.angular - spin };
+        self
+    }
+
     /// Metres from a point to the surface, less than 0 inside it, and the way out.
     pub fn gap(&self, at: DVec3) -> (f64, DVec3) {
         let p = self.frame.pos + self.frame.rot * at;
@@ -120,6 +130,18 @@ impl Rough<'_> {
         (worst.0 - shape.radius, worst.1, worst.2)
     }
 
+    /// How far the soles of someone coming down are above the floor of a cave, and its normal. Where a
+    /// floor bends, `gap` can find a wall for the lowest ball a little further off than the floor right
+    /// under it. Only for coming down and standing: someone walking would catch on it.
+    fn soles(&self, shape: Capsule, centre: DVec3, up: DVec3) -> Option<(f64, DVec3, DVec3)> {
+        let Shape::Cave(c) = &self.shape else { return None };
+        let sole = centre - up * (shape.height * 0.5).max(shape.radius);
+        let (f, slope) = c.solid(self.world, self.frame.pos + self.frame.rot * sole);
+        let out = self.frame.rot.inverse() * -slope.normalize_or_zero();
+        // Banks and walls are for the balls.
+        (out.dot(up) > 0.7 && slope.length() > 0.05).then(|| (-f / slope.length(), out, sole))
+    }
+
     fn sweep(&self, shape: Capsule, centre: DVec3, up: DVec3, delta: DVec3) -> Option<Hit> {
         const TOUCH: f64 = 1e-4;
         let len = delta.length();
@@ -127,9 +149,13 @@ impl Rough<'_> {
             return None;
         }
         let dir = delta / len;
+        let down = shape.radius > 0.0 && dir.dot(up) < -0.99;
         let mut gone = 0.0;
         for _ in 0..200 {
-            let (gap, normal, point) = self.capsule(shape, centre + dir * gone, up);
+            let (mut gap, mut normal, mut point) = self.capsule(shape, centre + dir * gone, up);
+            if let Some(s) = self.soles(shape, centre + dir * gone, up).filter(|s| down && s.0 < gap) {
+                (gap, normal, point) = s;
+            }
             if gap <= TOUCH && normal.dot(dir) < -1e-6 {
                 return Some(Hit { fraction: gone / len, point, normal, surface_velocity: self.speed(point) });
             }
@@ -149,6 +175,21 @@ pub(crate) struct Space<'a> {
     pub rough: Vec<Rough<'a>>,
 }
 
+impl Space<'_> {
+    /// The nearest solid thing within `reach`, to hold on to.
+    pub fn nearest(&self, at: DVec3, reach: f64) -> Option<Grip> {
+        let rough = self.rough.iter().filter_map(|r| {
+            let (far, normal) = r.gap(at);
+            let spin = match r.shape {
+                Shape::Rock(_) => r.vel.angular,
+                Shape::Cave(_) => DVec3::ZERO,
+            };
+            (far < reach).then(|| Grip { normal, far, vel: r.speed(at - normal * far), spin })
+        });
+        rough.chain(self.boxes.nearest(at, reach)).min_by(|a, b| a.far.total_cmp(&b.far))
+    }
+}
+
 impl Collision for Space<'_> {
     fn sweep(&self, shape: Capsule, centre: DVec3, up: DVec3, delta: DVec3) -> Option<Hit> {
         let hits = self.rough.iter().filter_map(|r| r.sweep(shape, centre, up, delta));
@@ -166,6 +207,9 @@ impl Collision for Space<'_> {
                 let (gap, out, _) = r.capsule(shape, centre + moved + push, up);
                 if gap < -1e-5 {
                     push += out * -gap;
+                }
+                if let Some((gap, out, _)) = r.soles(shape, centre + moved + push, up).filter(|s| s.0 < -1e-3) {
+                    push += up * (-gap / out.dot(up));
                 }
             }
             if push == DVec3::ZERO {

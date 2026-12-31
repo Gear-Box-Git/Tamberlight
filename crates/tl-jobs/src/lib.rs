@@ -10,8 +10,9 @@ mod content;
 mod contracts;
 mod job;
 mod jobs;
-mod testing;
 pub mod cases;
+pub mod fights;
+mod testing;
 pub mod marks;
 mod tower;
 mod trade;
@@ -22,4 +23,4 @@ pub use contracts::{deal_id, Contract, NewContract, Posting, ShareOwed, LEAST_PA
 pub use job::{Closed, CrewMember, ItemInfo, ItemKind, Job, Player, Standing, Why};
 pub use jobs::{Ctx, Fact, JobError, Jobs, Notice, Offer, Purse, KIND_ITEM, KIND_JOB, KIND_LISTING, KIND_ORDER, KIND_PLAYER, KIND_POSTING, KIND_SHARE, MAX_CREW};
 pub use tower::{Landing, Tower, HOLD_SECONDS};
-pub use trade::{bought_id, crate_id, Listing, NewOrder, Order, Side, SwapTable, MOST_ORDERED, MOST_SWAPPED, NEW_ACCOUNT_DAILY, SETTLED_AFTER_JOBS, SOUND};
+pub use trade::{bought_id, crate_id, locker, Listing, NewOrder, Order, Side, SwapTable, MOST_ORDERED, MOST_SWAPPED, LOCKER, NEW_ACCOUNT_DAILY, SETTLED_AFTER_JOBS, SOUND};

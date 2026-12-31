@@ -4,24 +4,35 @@
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, skip_vertex_transform, fog_disabled;
 
+// Seconds. Each instance's matrix is not a turn and a size: its columns are [width, when it began,
+// how long it lasts], the line it lies along, and its velocity. See sparks.gd.
+uniform float clock = 0.0;
+// Of the way to the camera, per metre: a dust storm hides what is far.
+uniform float haze = 0.0;
 uniform float min_pixels = 1.4;
 
 varying vec4 glow;
 
 void vertex() {
 	glow = COLOR;
-	vec3 c = (MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	vec3 a = (MODELVIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+	float age = (clock - MODEL_MATRIX[0].y) / MODEL_MATRIX[0].z;
+	float left = 1.0 - age;
+	vec3 c = (VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz + MODEL_MATRIX[2].xyz * age * MODEL_MATRIX[0].z, 1.0)).xyz;
+	glow.a = clamp(left * 3.0, 0.0, 1.0);
+	vec3 a = mat3(VIEW_MATRIX) * MODEL_MATRIX[1].xyz;
 	vec3 at = c + a * VERTEX.y;
 	vec3 side = normalize(cross(a, at) + vec3(1e-6));
 	float px = 2.0 * max(-at.z, 0.01) / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y);
-	float w = max(length(MODEL_MATRIX[0].xyz), px * min_pixels);
+	float w = max(MODEL_MATRIX[0].x, px * min_pixels);
 	VERTEX = at + side * VERTEX.x * w;
+	if (left <= 0.0) {
+		VERTEX = vec3(0.0); // gone out: nothing to draw
+	}
 }
 
 void fragment() {
 	vec2 q = abs(UV * 2.0 - 1.0);
 	float core = exp(-q.x * q.x * 9.0);
 	ALBEDO = glow.rgb * (0.35 + core);
-	ALPHA = (1.0 - q.x * q.x) * smoothstep(1.0, 0.55, q.y) * glow.a;
+	ALPHA = (1.0 - q.x * q.x) * smoothstep(1.0, 0.55, q.y) * glow.a * exp(-haze * length(VERTEX));
 }

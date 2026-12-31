@@ -8,6 +8,9 @@ uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D loose_close : filter_linear_mipmap_anisotropic, repeat_enable; // Sand, snow or dust.
 uniform sampler2D rock_close : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec3 planet_center = vec3(0.0, -200000.0, 0.0); // From the camera, metres.
+uniform float layered = 1.0; // How plainly beds of rock show on gentle slopes.
+uniform bool rubble_shown = true;
+uniform vec3 sun = vec3(0.0, 1.0, 0.0); // The way to the star.
 uniform vec3 sand : source_color = vec3(0.68, 0.50, 0.36);
 uniform vec3 sand_red : source_color = vec3(0.60, 0.405, 0.285);
 uniform vec3 rock_mid : source_color = vec3(0.66, 0.43, 0.30);
@@ -79,6 +82,22 @@ vec4 blocks(float h, float along, float tall) {
 	return vec4(id, min(side, level), dice(vec3(n, bed, 9.0)) - 0.5, clamp((h - under * tall) / ((over - under) * tall), 0.0, 1.0));
 }
 
+// Rubble too far off to be drawn as stones: at most one dot in each square, `wide` metres across.
+// x: 1 on the dot, y: 1 in its shadow, z and w: which way its side leans. All fade to their average once a square is a few pixels.
+vec4 rubble(vec2 at, float wide, vec2 away_from_sun, float seed, float share, float pixel) {
+	vec2 q = at / wide;
+	vec2 cell = floor(q);
+	float size = dice(vec3(cell, seed));
+	vec2 middle = 0.3 + 0.4 * vec2(dice(vec3(cell, seed + 1.0)), dice(vec3(cell, seed + 2.0)));
+	float is_there = step(dice(vec3(cell, seed + 3.0)), share);
+	float r = mix(0.07, 0.22, size * size);
+	vec2 d = fract(q) - middle;
+	float soft = 0.04 + pixel / wide;
+	float dot_at = 1.0 - smoothstep(r - soft, r + soft, length(d * vec2(1.0, 1.0 + 0.5 * size)));
+	float shade_at = 1.0 - smoothstep(r - soft, r + soft, length(d - away_from_sun * r * 0.9));
+	return vec4(dot_at, shade_at * (1.0 - dot_at), d / r * dot_at) * is_there * (1.0 - smoothstep(0.12, 0.45, pixel / wide));
+}
+
 void fragment() {
 	vec3 n = normalize(body_normal);
 	vec3 w = pow(abs(n), vec3(4.0));
@@ -105,6 +124,16 @@ void fragment() {
 	float rock = clamp(max(COLOR.r * smoothstep(0.985, 0.90, flatness), smoothstep(0.90, 0.72, flatness)), 0.0, 1.0);
 	rock = smoothstep(0.25, 0.75, rock + (wide.r - 0.5) * 0.7 + (near.r - 0.5) * 0.4 * near_fade);
 
+	// Even gentle slopes cut through the beds, and the hard ones stand out as broken bands along the hill.
+	float bands_fade = 1.0 - smoothstep(3000.0, 9000.0, far);
+	float bed_at = place.w + (huge.r - 0.5) * 30.0 + (wide.r - 0.5) * 7.0 + (near.r - 0.5) * 0.8 * near_fade;
+	float hard = texture(noise, vec2(0.37, bed_at / 190.0)).r;
+	float slope = layered * smoothstep(0.9997, 0.992, flatness) * (1.0 - COLOR.g);
+	float band = slope * smoothstep(0.55, 0.66, hard + (wide.g - 0.35) * 0.25) * bands_fade;
+	// Under each band lies what has come off it.
+	float below = slope * smoothstep(0.50, 0.60, texture(noise, vec2(0.37, (bed_at + 5.0) / 190.0)).r) * bands_fade * (1.0 - band);
+	rock = max(rock, band * smoothstep(0.30, 0.55, near.g * near_fade + wide.r * (1.0 - 0.5 * near_fade)) * 0.9);
+
 	// Layers follow height, sagging a little over hundreds of metres but straight along any one wall.
 	float h = place.w + (huge.r - 0.5) * 6.0 + (wide.r - 0.5) * 0.35 + (near.r - 0.5) * 0.12 * near_fade;
 	vec4 thick = textureLod(noise, vec2(0.13, h / 420.0), 2.0);
@@ -114,7 +143,10 @@ void fragment() {
 	vec3 layers = mix(rock_mid, rock_dark, smoothstep(0.48, 0.72, thick.r));
 	layers = mix(layers, rock_pale, smoothstep(0.56, 0.74, thin.r) * 0.6);
 	// Dark undercuts between beds.
-	layers *= 1.0 - 0.45 * smoothstep(0.42, 0.24, beds.r) * beds_fade;
+	// On gentle slopes a hand's height of rock covers many metres, so the lines there are dusty and faint.
+	float steep = mix(0.6, 1.0, smoothstep(0.985, 0.88, flatness));
+	layers *= 1.0 - 0.45 * steep * smoothstep(0.42, 0.24, beds.r) * beds_fade;
+	layers = mix(layers, sand, 0.5 * (1.0 - steep));
 	layers *= mix(1.0, 0.68 + 0.5 * near.g, 0.6 * near_fade);
 	layers *= 0.82 + 0.36 * wide.r;
 
@@ -130,8 +162,8 @@ void fragment() {
 	float broken = smoothstep(0.35, 0.6, wide.g + (huge.g - 0.35) * 0.5);
 	chip_fade *= broken;
 	layers *= 1.0 + ((big.x - 0.5) * 0.28 * block_fade + (chip.x - 0.5) * 0.22 * chip_fade);
-	layers *= 1.0 - 0.5 * (0.4 + 0.6 * broken) * (1.0 - smoothstep(0.05, 0.6 + far * 0.002, big.y)) * block_fade;
-	layers *= 1.0 - 0.4 * (1.0 - smoothstep(0.03, 0.25 + far * 0.002, chip.y)) * chip_fade;
+	layers *= 1.0 - 0.5 * steep * (0.4 + 0.6 * broken) * (1.0 - smoothstep(0.05, 0.6 + far * 0.002, big.y)) * block_fade;
+	layers *= 1.0 - 0.4 * steep * (1.0 - smoothstep(0.03, 0.25 + far * 0.002, chip.y)) * chip_fade;
 
 	// Stone up close: from the side on walls, from above on ledges.
 	vec3 stone_slope = vec3(0.0);
@@ -167,21 +199,48 @@ void fragment() {
 	loose *= 0.90 + 0.2 * mix(0.5, near.r, near_fade * soften);
 	loose *= 1.0 + 1.8 * soft.r;
 	loose = mix(loose, scrub, COLOR.b * smoothstep(0.5, 0.7, near.r * 0.5 + wide.r * 0.5) * 0.45);
+	// Dust gathers dark in the hollows and is blown pale off the crests.
+	float relief = (huge.r - 0.5) * 0.9 + (wide.r - 0.5) * 0.7;
+	loose = mix(loose, rock_mid * 0.85, 0.45 * below);
 	vec3 crust = salt * (0.86 + 0.2 * mix(0.5, near.g, near_fade));
 	loose = mix(loose, crust, COLOR.g);
+	loose *= 1.0 + 0.55 * clamp(relief, -0.45, 0.35);
 
-	ALBEDO = mix(loose, layers, rock);
+	// Salt dries into plates with dirt between them, seen from the air as a net.
+	// Read outside the branch, or the wrong size of picture shows along the salt's edge.
+	float finer = texture(noise, flat_at.xy / 90.0).g;
+	if (COLOR.g > 0.05) {
+		float seams = smoothstep(0.20, 0.03, wide.g) * (1.0 - smoothstep(1500.0, 6000.0, far));
+		seams = max(seams, 0.7 * smoothstep(0.16, 0.02, finer) * (1.0 - smoothstep(400.0, 1500.0, far)));
+		loose = mix(loose, sand * 0.8, 0.5 * seams * COLOR.g);
+	}
+
+	vec3 color = mix(loose, layers, rock);
+	vec2 dome = vec2(0.0);
+	float pixel = far * 0.0012 / max(0.15, abs(dot(normalize(VIEW), NORMAL)));
+	if (rubble_shown && far > 90.0 && pixel < 4.0) {
+		vec2 off = vec2(dot(sun, to_world * east), dot(sun, to_world * north));
+		off = -off / max(length(off), 0.001) * smoothstep(0.0, 0.3, length(off));
+		float field = clamp(0.25 + 0.9 * (wide.r - 0.35) + 0.6 * below + 0.4 * COLOR.r, 0.05, 0.8) * (1.0 - 0.95 * COLOR.g) * smoothstep(90.0, 220.0, far);
+		vec4 dots = rubble(flat_at.xy, 7.0, off, 3.0, field, pixel);
+		vec4 more = rubble(flat_at.xy + 3.7, 19.0, off, 11.0, field, pixel);
+		dots = more.x + more.y > dots.x + dots.y ? more : dots;
+		color = mix(color, mix(rock_mid, sand, 0.3), dots.x * 0.7);
+		dome = dots.zw;
+		color *= 1.0 - 0.55 * dots.y * smoothstep(-0.02, 0.10, dot(sun, up));
+	}
+	ALBEDO = color;
 	ROUGHNESS = mix(0.95, 0.86, rock);
 	SPECULAR = 0.2;
 
 	// Bumps too small for the mesh: tilt the normal by the noise slope.
 	vec2 bump = (near.ba - 0.502) * near_fade * soften * mix(0.5, 1.5, rock) + (wide.ba - 0.502) * mix(0.15, 0.9, rock);
-	float ledge = ((thin.a - 0.502) * 1.8 * (1.0 - smoothstep(2000.0, 9000.0, far)) + (beds.a - 0.502) * 3.0 * beds_fade) * rock;
+	float ledge = steep * max(-0.95, (thin.a - 0.502) * 1.8 * (1.0 - smoothstep(2000.0, 9000.0, far)) + (beds.a - 0.502) * 3.0 * beds_fade) * rock;
 	vec3 side = normalize(cross(world_n, vec3(0.31, 0.2, 0.93)));
 	float lean = rock * block_fade;
 	vec3 face_world = normalize(cross(up, world_n) + vec3(0.0001));
-	vec3 bent = normalize(world_n - side * bump.x - cross(world_n, side) * bump.y + up * (ledge + (big.w - 0.5) * 0.7 * lean) + face_world * (big.z * 0.9 * block_fade + chip.z * 0.5 * chip_fade) * rock);
+	vec3 bent = normalize(world_n - side * bump.x - cross(world_n, side) * bump.y + up * (ledge + (big.w - 0.5) * 0.7 * lean * steep) + face_world * steep * (big.z * 0.9 * block_fade + chip.z * 0.5 * chip_fade) * rock);
 	// Twice, because a slope of 1 is half of what the picture holds.
-	bent = normalize(bent - 2.0 * (to_world * mix(east * soft.b + north * soft.a, stone_slope, rock)));
+	bent = normalize(bent - 2.0 * (to_world * mix(east * soft.b + north * soft.a, stone_slope, rock)) + to_world * (east * dome.x + north * dome.y) * 0.8);
 	NORMAL = normalize((VIEW_MATRIX * vec4(bent, 0.0)).xyz);
 }

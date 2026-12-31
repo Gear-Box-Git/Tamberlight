@@ -138,6 +138,7 @@ fn animate(rig: &Rig, walk: &[Tick], open: &CabinDoors) -> Vec<Frame> {
                 look_yaw: vis.look_yaw,
                 look_pitch: vis.look_pitch,
                 ladder: None,
+                flat_hands: false,
                 left_hand: None,
                 right_hand: None,
                 seat_height: 0.45,
@@ -223,7 +224,8 @@ fn look(level: bool) -> Wrong {
                     if hb < -0.03 {
                         out.sinks.push((-hb, say(format!("sole {:.3} m under the floor", -hb))));
                     }
-                    if ha.abs() < 0.003 && hb.abs() < 0.003 {
+                    // A sole on its way down through the last millimetres is landing, not planted.
+                    if ha.abs() < 0.003 && hb.abs() < 0.003 && (ha - hb).abs() < 0.001 {
                         out.planted += 1;
                         let slide = (b.0 - a.0).reject_from(f.input.rot * DVec3::Y).length() / DT;
                         if slide > 0.5 {
@@ -255,11 +257,5 @@ fn a_real_walk_looks_right_on_level_floors() {
 
 #[test]
 fn a_real_walk_looks_right_on_stairs_and_ramps() {
-    let mut seen = look(false);
-    // Known fault since the Tern became solid as drawn (#172): on the stairs down to her hold, feet
-    // sink up to 9 cm and the man's leg jumps once. Remove this with the fix.
-    let hold_stairs = |what: &str| what.contains("Interior") && what.contains("[-1.");
-    seen.sinks.retain(|(deep, what)| *deep > 0.09 || !hold_stairs(what));
-    seen.jumps.retain(|(far, what)| *far > 0.3 || !hold_stairs(what));
-    seen.check();
+    look(false).check();
 }

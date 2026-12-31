@@ -24,6 +24,8 @@ pub struct PersonVisible {
     pub look_yaw: f32,
     pub look_pitch: f32,
     pub helmet_on: bool,
+    /// Floating with hands on a hull or a rail.
+    pub holding: bool,
     pub carrying: Option<EntityId>,
     pub tool: Option<ToolHead>,
     /// The tool is working now.

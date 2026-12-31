@@ -17,12 +17,13 @@ mod dock;
 mod raiders;
 mod shots;
 mod space;
+pub mod trial;
 mod wire;
 
 pub use dock::Bill;
 pub use shots::time_to_meet;
 pub use raiders::{Lair, RaiderData};
-pub use wire::{decode, encode, Ask, Contact, Docked, Incoming, Look, Mark, Report, Side, Struck, Tell, To};
+pub use wire::{decode, decode_all, encode, Ask, Contact, Docked, Incoming, Look, Mark, Report, Side, Struck, Tell, To};
 
 use crate::{raiders::Raiders, shots::{Flying, Round}, space::{Place, Track}};
 use glam::DVec3;
@@ -33,6 +34,8 @@ use tl_sim::AllDoors;
 use tl_systems::{bots::Crew, guns, spec::Mount, Damage, Event, Hit, Outside, Status, Systems, SystemsSpec};
 use tl_world::World;
 
+/// Two ships further apart than this cannot meet within a tick, metres.
+const FAR: f64 = 3_000.0;
 const SECOND: u64 = TICK_HZ as u64;
 /// How often a crew hears about its own ship.
 const REPORT: u64 = SECOND / 5;
@@ -132,6 +135,8 @@ struct Hull {
     /// Out of action at the last look.
     down: bool,
     /// Scorch marks, newest last, and what everybody was last told of them.
+    /// Multiplies the harm it does and divides what it takes. Always 1 outside [`trial`].
+    worth: f64,
     marks: Vec<Mark>,
     shown: Look,
 }
@@ -158,6 +163,7 @@ impl Hull {
             npc: None,
             told_lost: false,
             down: false,
+            worth: 1.0,
             marks: Vec::new(),
             shown: Look { hull: 100, marks: Vec::new() },
         }
@@ -190,7 +196,7 @@ impl Hull {
     fn side(&self) -> Side {
         match &self.npc {
             None => Side::Player,
-            Some(n) if n.trip.is_some() => Side::Trader,
+            Some(n) if n.trip.is_some() || n.guard => Side::Trader,
             Some(_) => Side::Raider,
         }
     }
@@ -371,9 +377,50 @@ impl Combat {
         self.launch_missiles(world, next_id);
         self.move_missiles(world);
         self.count_losses(world);
-        if tick.0.is_multiple_of(REPORT) {
-            self.report(world);
+        self.report(world);
+    }
+
+    /// Keeps raiders and freighters out of each other and of the players' ships. Call after [`Combat::step`],
+    /// when everything has moved. Gives the players' ships that were hurt, and how hard they were thrown.
+    pub fn part_ships(&mut self, world: &World, doors: &AllDoors, players: &mut [(EntityId, &ShipSpec, &mut ShipState)]) -> Vec<(EntityId, f64)> {
+        let mut knocks = Vec::new();
+        // Taken out, so that two of them can be held at once.
+        let mut npcs: Vec<_> = self.ships.iter_mut().filter_map(|(id, h)| Some((*id, h.npc.take()?))).collect();
+        for i in 0..npcs.len() {
+            let (before, rest) = npcs.split_at_mut(i);
+            let (id, npc) = &mut rest[0];
+            let was = npc.state.hull;
+            for (other, o) in before {
+                let theirs = o.state.hull;
+                tl_sim::keep_apart(world, doors, (&mut o.state, &o.flight), (&mut npc.state, &npc.flight), self.tick);
+                self.bumped(*other, theirs, &mut o.state);
+            }
+            for (player, spec, state) in players.iter_mut() {
+                let (a, b) = (&state.pose, &npc.state.pose);
+                if a.frame == b.frame && a.pos.distance_squared(b.pos) > FAR * FAR {
+                    continue;
+                }
+                let (theirs, vel) = (state.hull, state.vel.linear);
+                tl_sim::keep_apart(world, doors, (state, spec), (&mut npc.state, &npc.flight), self.tick);
+                if self.bumped(*player, theirs, state) {
+                    knocks.push((*player, vel.distance(state.vel.linear)));
+                }
+            }
+            self.bumped(*id, was, &mut npc.state);
         }
+        for (id, npc) in npcs {
+            self.ships.get_mut(&id).expect("just taken from it").npc = Some(npc);
+        }
+        knocks
+    }
+
+    /// A dent becomes damage inside. `was` is the hull before. Whether there was one.
+    fn bumped(&mut self, id: EntityId, was: f64, state: &mut ShipState) -> bool {
+        let lost = was - state.hull;
+        let Some(h) = self.ships.get_mut(&id).filter(|_| lost > 0.0) else { return false };
+        tl_systems::damage::wound(&mut h.sys, &h.spec, lost * h.spec.hull);
+        state.hull = (h.sys.hull / h.spec.hull).clamp(0.0, 1.0);
+        true
     }
 
     fn work_insides(&mut self, world: &World) {
@@ -417,7 +464,7 @@ impl Combat {
             }
             h.down = status != Status::Working;
             if h.npc.is_some() {
-                if h.raider() {
+                if h.raider() || h.guard() {
                     raiders::judge(*id, h, &mut self.happened);
                 } else {
                     hired::judge(*id, h, &|b| players.contains(&b), &mut self.happened);
@@ -469,7 +516,8 @@ impl Combat {
             }
         }
         let mut made = Vec::new();
-        for (id, h) in &self.ships {
+        // Ships take turns, so that a crowd's reports do not all come in one tick.
+        for (id, h) in self.ships.iter().filter(|(id, _)| (id.0 + self.tick.0).is_multiple_of(REPORT)) {
             let manned = |(i, p): (usize, &tl_systems::spec::Hardpoint)| match p.mount {
                 Mount::Crewed(seat) => h.sys.seat_manned(seat),
                 Mount::Remote => h.sys.people.iter().any(|p| p.turret() == Some(i)),

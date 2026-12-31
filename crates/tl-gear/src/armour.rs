@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     catalogue::{Energy, Maker},
     gun::Round,
+    made::{performance, Made},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -171,11 +172,14 @@ pub struct Piece {
     /// left front, left back, right front, right back for arms and legs; left hand, right hand,
     /// left foot, right foot for boots.
     pub sides: [f64; 4],
+    /// `None` for one from a shop.
+    #[serde(default)]
+    pub made: Option<Made>,
 }
 
 impl Piece {
     pub fn new(maker: Maker, weight: Weight, slot: PieceSlot) -> Self {
-        Self { maker, weight, slot, sides: [1.0; 4] }
+        Self { maker, weight, slot, sides: [1.0; 4], made: None }
     }
 
     /// Such as `ostrell_medium_chest`, as the models are named.
@@ -338,8 +342,12 @@ impl Worn {
     }
 
     pub fn can_walk(&self) -> bool {
-        let count = self.pieces.iter().filter(|p| p.weight == Weight::Powered && p.slot > PieceSlot::Pressure).count();
-        !self.powered() || (count == 6 && self.cell > 0.0)
+        !self.powered() || (self.whole() && self.cell > 0.0)
+    }
+
+    /// Every piece of a powered suit is on.
+    fn whole(&self) -> bool {
+        self.pieces.iter().filter(|p| p.weight == Weight::Powered && p.slot > PieceSlot::Pressure).count() == 6
     }
 
     pub fn drain(&mut self, data: &ArmourData, moving: bool, dt: f64) {
@@ -397,10 +405,21 @@ impl Worn {
         t.coldest -= widen;
         let borne = if self.powered() && self.can_walk() { 1.0 - data.powered.carries } else { 1.0 };
         let load = t.weight_kg * borne / data.limit_kg;
-        t.slower = if self.can_walk() { (data.limit_slow * load * load).min(0.75) } else { 1.0 };
+        t.slower = if self.can_walk() {
+            (data.limit_slow * load * load).min(0.75)
+        } else if self.whole() {
+            // Without charge the legs lock.
+            1.0
+        } else {
+            // A few pieces are dead weight. Whoever is taken away from their locker in them can still get back to it.
+            SHUFFLE
+        };
         t
     }
 }
+
+/// Share of running speed lost in part of a powered suit.
+const SHUFFLE: f64 = 0.9;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum BodyPart {
@@ -532,7 +551,8 @@ impl Worn {
             stopped = damage * stops * if through { THROUGH } else { 1.0 };
             burn *= 1.0 - stops;
             // Being hit wears the plate whether or not it stopped much.
-            piece.sides[side] = (piece.sides[side] - damage * 0.4 / (class.plate * m.life)).max(0.0);
+            let life = m.life * piece.made.as_ref().map_or(1.0, |made| performance(made.quality));
+            piece.sides[side] = (piece.sides[side] - damage * 0.4 / (class.plate * life)).max(0.0);
             // A cracked Reefwright band is finished; it cannot be worn down to nothing.
             if m.whole && piece.sides[side] < 0.3 {
                 piece.sides[side] = 0.0;

@@ -63,6 +63,8 @@ To try an unfinished feature, use test mode (below), or start the game with `-- 
 
 `crates/tl-server/tests/testmode.rs` goes to every place there is. `client/test/tests/live.gd` starts every row in the running game, and saves pictures of them with `-- --pictures=FOLDER`.
 
+`client/test/tests/loops.gd` plays a row to its end with real keys and screens, until the crate is paid for or the tent is built: `XDG_DATA_HOME=$(mktemp -d) godot --headless --path client --max-fps 60 -s res://test/tests/loops.gd -- delivery`. The names are its `play_` functions. They take from one to fifteen minutes, so nothing runs them by itself; play the one you changed.
+
 | Call | What it does |
 |---|---|
 | `play_test(player_name, fresh)` | Opens the test world, or begins a new one |

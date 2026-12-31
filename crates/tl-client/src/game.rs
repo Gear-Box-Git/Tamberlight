@@ -4,7 +4,7 @@ use crate::doors::{Buildings, Crates, Ships};
 use crate::fight::Fight;
 use crate::jobs::Jobs;
 use crate::link::{Hosted, HostedOptions, Incoming, Link, Net};
-use crate::nav::Nav;
+use crate::nav::{self, Nav};
 use crate::people::{vec, People};
 use crate::pilot::Pilot;
 use crate::social::Friends;
@@ -290,6 +290,13 @@ impl Game {
         all.iter().map(|(maker, name, model)| to_dict(&json!({ "model": model, "name": name, "maker": maker })).to_variant()).collect()
     }
 
+    /// Jobs that a test world can start: `key`, `title`, `line`, `about`, the port it starts at as
+    /// `station`, `seated` if it starts at the controls, and `fights` if it needs `--preview combat`.
+    #[func]
+    fn test_jobs(&self) -> VarArray {
+        self.jobs.for_tests().iter().map(|j| to_dict(j).to_variant()).collect()
+    }
+
     /// Starts a multiplayer world on this computer and joins it. It is saved and stopped on leaving.
     #[func]
     fn host_local(&mut self, player_name: GString) {
@@ -322,10 +329,12 @@ impl Game {
                 return -1;
             }
         };
-        if let Action::HailTower { station } = action {
-            self.nav.asked(station);
+        let tower = if let Action::HailTower { station } = action { Some(station) } else { None };
+        let seq = self.link.as_mut().and_then(|l| l.request(action));
+        if let Some(station) = tower {
+            self.nav.asked(station, seq);
         }
-        self.link.as_mut().and_then(|l| l.request(action)).map_or(-1, i64::from)
+        seq.map_or(-1, i64::from)
     }
 
     /// Asks something of the ship you are in, shaped like `tl_combat::Ask`, such as
@@ -671,16 +680,18 @@ impl Game {
             v["ship"]["height"] = json!(self.view.surroundings(ship.pose).and_then(|(_, h)| h));
         }
         if let Some(p) = &self.flying {
-            let (ship, burn) = p.instruments();
-            let height = v["ship"]["height"].take();
+            let (ship, burn) = p.instruments(self.view.newest());
+            let over_land = v["ship"]["height"].take();
             v["ship"] = ship;
-            v["ship"]["height"] = height;
+            // Close to the ground, from its feet to whatever they would touch.
+            let tick = Tick((self.view.now() / TICK_DT) as u64);
+            v["ship"]["height"] = if over_land.is_null() { over_land } else { p.clearance(tick).map_or(over_land, Value::from) };
             v["burn"] = burn;
             if let Some(wick) = p.wick(self.view.newest()) {
                 v["wick"] = wick;
             }
         }
-        self.nav.show(&self.view, seat.unwrap_or(me.id), seat.is_some(), &mut v);
+        self.nav.show(&self.view, seat.unwrap_or(me.id), seat.map(|s| self.ships.model(s).unwrap_or_default()), &mut v);
         self.combat.show(&self.view, me.id, &mut v);
         self.jobs.show(&mut v);
         self.show_marks(seat.unwrap_or(me.id), &mut v);
@@ -754,7 +765,7 @@ impl Game {
         self.buildings.hear(&m, self.view.world());
         self.crates.hear(&m, |good| self.jobs.crate_edge(good));
         self.ships.hear(&m);
-        if let Some(news) = self.combat.hear(&m) {
+        for news in self.combat.hear(&m) {
             self.signals().combat().emit(&to_dict(&news));
         }
         match m {
@@ -781,6 +792,11 @@ impl Game {
                 if let Some(item) = item {
                     info["item"] = item.0.to_string().into();
                 }
+                // Which of four alike hangars this is, the scenes tell by where it stands. A station covers
+                // a hundred metres between two pictures, so everything has to be where it is now.
+                if matches!(kind, tl_core::msg::EntityKind::Place { .. }) {
+                    self.place_followers();
+                }
                 self.signals().spawned().emit(id.0 as i64, &to_dict(&info));
             }
             ToClient::Despawn { id } => {
@@ -792,6 +808,9 @@ impl Game {
                 self.signals().despawned().emit(id.0 as i64);
             }
             ToClient::Reply { seq, result } => {
+                if result.is_err() {
+                    self.nav.refused(seq);
+                }
                 let refusal = result.err().map_or(String::new(), |r| format!("{r:?}"));
                 self.signals().replied().emit(i64::from(seq), refusal.as_str());
             }
@@ -805,7 +824,7 @@ impl Game {
             ToClient::Event(GameEvent::Social(news)) => {
                 self.friends.hear(&news);
                 self.friends_shown = to_dict(&self.friends.shown());
-                if let SocialNews::Asked { .. } | SocialNews::CompanyChanged = news {
+                if let SocialNews::Asked { .. } | SocialNews::CompanyChanged | SocialNews::Lesson(_) | SocialNews::Wears { .. } = news {
                     self.signals().event().emit(&to_dict(&wire::to_script(&news)));
                 }
             }
@@ -813,6 +832,11 @@ impl Game {
                 let now = self.tales.hear(&news);
                 self.tales_shown = to_dict(&self.tales.shown());
                 if let Some(now) = now {
+                    self.signals().event().emit(&to_dict(&now));
+                }
+            }
+            ToClient::Event(GameEvent::Local(news)) => {
+                if let Some(now) = self.tales.hear_local(news) {
                     self.signals().event().emit(&to_dict(&now));
                 }
             }
@@ -849,6 +873,11 @@ impl Game {
             let mark = eye + to.normalize_or(DVec3::NEG_Z) * to.length().min(10_000.0);
             json!({ "name": name, "tone": "good", "distance": to.length(), "position": { "Vector3": [mark.x, mark.y, mark.z] } })
         };
+        for (name, pose) in self.jobs.spots() {
+            if let Some((at, _)) = self.view.draw_pose(*pose) {
+                markers.push(marker(name.clone(), at));
+            }
+        }
         let suspects = self.jobs.suspects();
         for (i, (name, m)) in suspects.iter().flat_map(|s| &s.0).enumerate() {
             let naming = suspects.as_ref().is_some_and(|s| s.1);
@@ -884,8 +913,10 @@ impl Game {
         }
         // On foot, client/boot/boot.gd puts these after its own.
         into["leads"] = markers.clone().into();
+        let course = ["burn", "wick"].into_iter().find_map(|k| into.get(k)?.get("to")?.as_str()).map(str::to_owned);
         // Asked for with `get_mut`, because an index would put a null where there is nothing.
         if let Some(all) = into.get_mut("markers").and_then(Value::as_array_mut) {
+            nav::mark_the_way(&self.view, self.view.pose(me).unwrap_or(View::body_origin(0)), course.as_deref(), self.jobs.bound_for(), all);
             all.splice(0..0, markers);
         }
         into["marks"] = shown.into();
@@ -927,6 +958,9 @@ impl Game {
         let ship = self.seat();
         if ship.is_none() {
             self.own_ship = None;
+        }
+        if let Some(p) = &mut self.flying {
+            p.sees(self.ships.others(p.ship(), &self.view));
         }
         if self.flying.as_ref().map(Pilot::ship) != ship {
             if let Some(old) = self.flying.take() {

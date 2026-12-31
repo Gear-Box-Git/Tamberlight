@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/slow_puncture.glb,34734,8,1,1,0,no,,,,
+whole place,places/slow_puncture.glb,34734,8,1,1,0,yes,/mnt/project-files/checks/review/rooms_crop_puncture_stackhouse_tall.jpg,"closed rooms from two spots each, two ways",open gaps at wall corners,
 door_room,places/slow_puncture.glb,172,0,0,0,0,no,,,,
 door_shop,places/slow_puncture.glb,284,0,0,0,0,no,,,,
 door_shop_in,places/slow_puncture.glb,132,0,0,0,0,no,,,,

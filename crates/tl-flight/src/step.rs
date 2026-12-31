@@ -158,6 +158,17 @@ fn parts(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpec, 
     }
 }
 
+/// How a free ship's spin changes along its own axes. It keeps its turning momentum and never gains
+/// energy: plain small steps would, and a tumbling ship would spin up until the numbers broke.
+fn tumble(spin: DVec3, inertia: DVec3, h: f64) -> DVec3 {
+    let momentum = inertia * spin;
+    let half = DQuat::from_scaled_axis(-spin * h * 0.5) * momentum / inertia;
+    let after = DQuat::from_scaled_axis(-half * h) * momentum / inertia;
+    let energy = |s: DVec3| (inertia * s).dot(s);
+    let gain = energy(after) / energy(spin).max(1e-12);
+    if gain > 1.0 { after / gain.sqrt() } else { after }
+}
+
 fn slice(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpec, start: DVec3, h: f64, moved: &mut Moved) {
     let mass = state.mass(spec);
     let inertia = spec.gyration * spec.gyration * mass;
@@ -285,17 +296,19 @@ fn slice(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpec, 
     state.hull = (state.hull - hit.grind * 6.0e-4 * h).max(0.0);
 
     let turning = inv * hit.torque + steer.torque + outside;
-    let gyro = spin.cross(inertia * spin);
-    let spin = spin + (turning - gyro) / inertia * h;
+    let spin = tumble(spin, inertia, h) + turning / inertia * h;
     state.vel.angular = rot * spin;
     state.vel.linear += accel * h;
 
-    let parked = hit.feet_down >= 3
-        && !hit.scraping
+    // On its belly a ship has no brakes, so there it may still creep before the wind.
+    // Grip only builds up with speed, so on her feet with her nose down a slope of 9 degrees she creeps at 0.07.
+    let slow = if hit.scraping { contact::CREEP * 0.5 } else { 0.08 };
+    let settled = if hit.scraping { hit.points >= 3 && state.faults.gear_lost } else { hit.feet_down >= 3 };
+    let parked = settled
         && staying
         && lift < 0.01
         && throttle < 0.01
-        && (state.vel.linear - env.rest).length() < 0.05
+        && (state.vel.linear - env.rest).length() < slow
         && state.vel.angular.length() < 0.02;
     if parked {
         state.vel.linear = env.rest;

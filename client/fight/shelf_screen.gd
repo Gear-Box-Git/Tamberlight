@@ -109,7 +109,7 @@ func _row(r: Dictionary) -> Control:
 	var h := UiKit.hbox(12)
 	var words := UiKit.vbox(2)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	words.add_child(UiKit.label(r["name"], "Row"))
+	words.add_child(UiKit.wrapped(r["name"], "Row"))
 	words.add_child(UiKit.wrapped(str(r["line"]).replace(" · ", ", ")))
 	h.add_child(words)
 	var short: bool = state.money != null and float(state.money) < r["price"]
@@ -166,7 +166,8 @@ func _fill_side() -> void:
 		elif stored[i]["sides"] != null:
 			_side.add_child(UiKit.fact(FightWords.thing(id), UiWords.percent(GearStage.condition(stored[i]))))
 		else:
-			_side.add_child(_mine(FightWords.thing(id), "Take it", "take:%d" % i, func() -> void: _ask({"type": "Take", "stored": i})))
+			var by := GearScreen.made_by(stored[i])
+			_side.add_child(_mine(FightWords.thing(id), by + ". Take it" if by else "Take it", "take:%d" % i, func() -> void: _ask(GearScreen.take(stored[i], i))))
 
 
 func _mine(name: String, line: String, key: String, pressed: Callable) -> Control:

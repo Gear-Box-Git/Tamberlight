@@ -50,8 +50,33 @@ pub struct Surroundings {
     /// How fast whatever a floating person would call still is moving: the ship or station beside
     /// them. `None` far from everything.
     pub rest: Option<DVec3>,
+    /// Where the suit's jets should take someone who asked to be flown back.
+    pub tow: Option<Tow>,
+    /// Something within arm's reach of a floating person who wants to hold on.
+    pub grip: Option<Grip>,
     /// Set when the point is over or in a body of water.
     pub water: Option<Fluid>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tow {
+    /// The velocity to have now.
+    pub vel: DVec3,
+    /// Which way the head should point.
+    pub up: DVec3,
+}
+
+/// A surface in reach, and how it moves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grip {
+    /// Out of the surface, unit length.
+    pub normal: DVec3,
+    /// From the surface to the middle of the body, metres.
+    pub far: f64,
+    /// How fast that thing moves where the person is.
+    pub vel: DVec3,
+    /// How it turns, rad/s.
+    pub spin: DVec3,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

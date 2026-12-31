@@ -3,13 +3,14 @@ extends RefCounted
 ## Finds sounds by id, such as "step/dust_walk". The lists are written by art/audio.
 
 const FOLDER := "res://assets/audio/"
-const LISTS := ["ship", "world", "music", "voice", "more", "combat", "fight"]
+const LISTS := ["ship", "world", "music", "voice", "more", "combat", "fight", "cabin", "engines"]
 
 static var _shared: SoundBank
 
 var items: Dictionary[String, Dictionary] = {}
 var _streams: Dictionary[String, AudioStream] = {}
 var _last: Dictionary[String, int] = {}
+var _ahead: Array[String] = []  # ids whose files may not be loaded yet
 
 
 static func shared() -> SoundBank:
@@ -26,6 +27,7 @@ func _init() -> void:
 				items[id] = data[id]
 		else:
 			push_error("sound list %s.json is missing or broken" % list)
+	_ahead = items.keys()
 
 
 func has(id: String) -> bool:
@@ -45,6 +47,19 @@ func stream(id: String) -> AudioStream:
 			pick += 1
 		_last[id] = pick
 	return _load(files[pick], items[id]["loop"])
+
+
+## Loads a little of what has never been played. Called every frame, it is done while the title still shows,
+## and the first shot of a fight does not wait for the disk.
+func load_ahead() -> void:
+	if _ahead.is_empty():
+		return
+	var item := items[_ahead[-1]]
+	for file: String in item["files"]:
+		if not _streams.has(file):
+			_load(file, item["loop"])
+			return
+	_ahead.pop_back()
 
 
 func _load(file: String, loop: bool) -> AudioStream:

@@ -201,10 +201,14 @@ impl Fight {
             }
             return;
         }
+        // Nobody wakes while they are away, or sooner than the quickest bed allows.
+        let soonest = self.body.beds.iter().map(|b| b.wait).fold(f64::INFINITY, f64::min);
+        if !f.online || (since as f64) < (soonest * f64::from(TICK_HZ)).floor() {
+            return;
+        }
         let bed = self.bed_for(h, who);
         let wait = self.body.bed(bed.grade).wait;
-        // Nobody wakes while they are away.
-        if !f.online || since < (wait * f64::from(TICK_HZ)) as u64 {
+        if since < (wait * f64::from(TICK_HZ)) as u64 {
             return;
         }
         let f = self.fighters.get_mut(&who).expect("just seen");
@@ -236,10 +240,10 @@ pub fn air_at(around: &Around, foot: &FootState) -> Outside {
         let at = b.pose.rot.inverse() * (here - b.pose.pos);
         b.place.volumes("interior").any(|v| v.holds(at))
     });
-    if indoors {
+    if indoors || around.in_collar(foot.frame, here) {
         return Outside::Safe;
     }
-    let air = around.world.sample(&foot.pose(), around.tick).air_density;
+    let air = around.world.calm(&foot.pose(), around.tick).air_density;
     match air {
         a if a <= 0.0 => Outside::None,
         _ if id == body::HALE || air < 0.2 => Outside::Bad,

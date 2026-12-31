@@ -24,6 +24,12 @@ const FLOAT_UNTIL: f64 = 0.35;
 const FLOAT_SPEED: f64 = 3.0;
 const FLOAT_ACCEL: f64 = 3.0;
 const ROLL_RATE: f64 = 1.5;
+/// Running with the jets, and how hard they pull someone home.
+const FLOAT_RUN: f64 = 7.0;
+const HOME_ACCEL: f64 = 5.0;
+/// Hand over hand along a hull, and how far from it the middle of the body hangs.
+const HAUL: f64 = 1.2;
+const ARM: f64 = 0.55;
 /// Most the body turns in one tick when floating. A faster view leads and the body follows.
 const MAX_TURN: f64 = 0.17;
 /// Most that turning may shove the body off a wall in one tick. Past this it does not turn.
@@ -38,7 +44,7 @@ const SWIM_LEVEL: f64 = 1.55;
 const CLIMB: f64 = 0.9;
 const MANTLE: f64 = 2.0;
 /// Loads that bring `speed_scale` under this rule out running, ladders and pulling up.
-const HANDS_FULL: f64 = 0.8;
+const HANDS_FULL: f64 = 0.875;
 const MAX_PITCH: f64 = 1.55;
 
 /// Moves a person by one tick. Call at `TICK_HZ`.
@@ -167,12 +173,13 @@ fn stand_at(state: &mut FootState, space: &dyn Collision, pos: DVec3, yaw: f64) 
     false
 }
 
-/// Speed factor for carrying `mass` kilograms.
+/// Speed factor for carrying `mass` kilograms. The suit takes much of the weight: even the heaviest crate is
+/// carried at 0.9 m/s, because the walk from a clinic to a ship is 80 m and each case is a walk of its own.
 pub fn load_scale(mass: f64) -> f64 {
     if mass.is_finite() {
-        (1.0 - mass.max(0.0) / 100.0).max(0.25)
+        (1.0 - mass.max(0.0) / 160.0).max(0.6)
     } else {
-        0.25
+        0.6
     }
 }
 
@@ -360,6 +367,7 @@ impl Mover<'_> {
         };
         self.s.jump_held = input.jump;
         self.s.landed_at = 0.0;
+        self.s.holding = false;
 
         if self.s.stance == Stance::Seated {
             self.look(dyaw, dpitch);
@@ -397,7 +405,7 @@ impl Mover<'_> {
                 * DQuat::from_rotation_x(dpitch)
                 * DQuat::from_rotation_z(roll);
             let rest = around.rest.filter(|r| r.is_finite());
-            self.float(&wish, turn, rest, input.dampeners);
+            self.float(&wish, turn, rest, input, &around);
             return self.drag(&around);
         };
         self.look(dyaw, dpitch);
@@ -826,7 +834,15 @@ impl Mover<'_> {
         }
     }
 
-    fn float(&mut self, wish: &Wish, turn: DQuat, rest: Option<DVec3>, dampeners: bool) {
+    fn float(
+        &mut self,
+        wish: &Wish,
+        turn: DQuat,
+        rest: Option<DVec3>,
+        input: &FootInput,
+        around: &crate::Surroundings,
+    ) {
+        let dampeners = input.dampeners;
         let s = &mut *self.s;
         if s.stance != Stance::Float {
             s.basis = s.body_rot();
@@ -866,18 +882,42 @@ impl Mover<'_> {
         } else {
             self.s.view_rot() * push
         };
+        if let Some(grip) = around.grip.filter(|_| input.hold) {
+            // Hands on the hull: carried and turned with it.
+            let along = (push * HAUL).reject_from(grip.normal);
+            let reach = grip.normal * ((ARM - grip.far) * 2.0).clamp(-HAUL, HAUL);
+            let want = grip.vel + along + reach;
+            self.s.vel += (want - self.s.vel).clamp_length_max(12.0 * self.dt);
+            self.turn_to(
+                DQuat::from_scaled_axis(grip.spin * self.dt) * self.s.basis,
+                self.s.height,
+                true,
+            );
+            self.s.holding = true;
+            return self.drift();
+        }
+        if let Some(tow) = around.tow.filter(|_| input.home) {
+            self.s.vel += (tow.vel - self.s.vel).clamp_length_max(HOME_ACCEL * self.dt);
+            self.right_up(tow.up, true);
+            return self.drift();
+        }
+        let top = if wish.run { FLOAT_RUN } else { FLOAT_SPEED };
         // Far from everything there is nothing to be still beside, and no speed to be too fast for.
         let from = rest.unwrap_or(self.s.vel);
         let going = self.s.vel - from;
         let going = if dampeners {
             // The jets take out whatever was not asked for.
-            going + (push * FLOAT_SPEED - going).clamp_length_max(accel)
+            going + (push * top - going).clamp_length_max(accel)
         } else if push == DVec3::ZERO {
             going
         } else {
-            (going + push * accel).clamp_length_max(going.length().max(FLOAT_SPEED))
+            (going + push * accel).clamp_length_max(going.length().max(top))
         };
         self.s.vel = from + going;
+        self.drift();
+    }
+
+    fn drift(&mut self) {
         let mut vel = self.s.vel;
         self.slide(vel * self.dt, &mut vel, None);
         self.s.vel = vel;

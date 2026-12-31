@@ -43,6 +43,8 @@ static func content(s: UiState) -> Dictionary:
 			return out
 		if b.get("total_s") != null:
 			out["right"] = UiWords.time_left(b["total_s"])
+		if b.get("no_room", false):
+			out["rows"].append(["todo", "No room to turn here, fly clear first", "attention"])
 		if b.get("off_line") != null:
 			var ok: bool = b["off_line"] <= 1.0
 			out["rows"].append(["done", "Lined up", ""] if ok else ["todo", "Line up, %.1f° off" % b["off_line"], "attention"])
@@ -55,7 +57,7 @@ static func content(s: UiState) -> Dictionary:
 		if b.get("state") == "ready":
 			out["rows"] = [["done", "Ready to burn", "good"]]
 		if not b.get("enough_to_land", true): # said even when ready: there is no way back
-			out["rows"].append(["todo", "Only %s left on arrival, too little to land. Fill the tank first" % UiWords.percent(b.get("fuel_after", 0.0)), "danger"])
+			out["rows"].append(_too_little(b))
 		return out
 	var l := s.landing
 	if LANDING.has(l.get("state", "")):
@@ -87,6 +89,11 @@ static func content(s: UiState) -> Dictionary:
 	return {}
 
 
+## There is no way back from a moon without fuel.
+static func _too_little(trip: Dictionary) -> Array:
+	return ["todo", "Only %s left on arrival, too little to land. Fill the tank first" % UiWords.percent(trip.get("fuel_after", 0.0)), "danger"]
+
+
 ## The minute before a crossing. Whatever stops the wick comes first, because it costs the glass burned.
 static func _crossing(s: UiState) -> Dictionary:
 	var w := s.wick
@@ -96,12 +103,16 @@ static func _crossing(s: UiState) -> Dictionary:
 		out["right"] = UiWords.time_left(w["warm_s"] * (1.0 - warmed))
 	if w.get("state") == "warming":
 		out["bar"] = warmed
-	if str(w.get("trouble", "")) != "":
+	if w.get("trouble") == "too_fast" and s.ship.get("mode", "") == "Travel":
+		out["rows"].append(["todo", "Slowing down to light the Wick", ""]) # the ship brakes by itself
+	elif str(w.get("trouble", "")) != "":
 		out["rows"].append(["todo", UiWords.wick_trouble(w), "danger" if w.get("state") == "warming" else "attention"])
 	if w.get("off_line") != null:
 		out["rows"].append(["done", "Lined up", ""] if w["off_line"] <= 1.0 else ["todo", "Line up, %.1f° off" % w["off_line"], "attention"])
 	if s.ship.get("panels") != null and s.ship["panels"] <= 0.99:
 		out["rows"].append(["todo", "Heat panels opening" if s.ship["panels"] > 0.01 else "Open the heat panels", "attention"])
+	if not w.get("enough_to_land", true):
+		out["rows"].append(_too_little(w))
 	if w.get("state") == "warming":
 		out["rows"].append(["text", "Keep the engine lever open and the stick still", ""])
 	elif w.get("cost") != null and w.get("glass") != null and w.get("trouble") != "no_glass":

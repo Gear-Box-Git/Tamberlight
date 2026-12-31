@@ -30,7 +30,9 @@ const DISMAY: f64 = 0.2;
 /// Seconds between two things one raider says.
 const BREATH: f64 = 9.0;
 /// The best and worst a ship's record can make of it. See [`Raiders::form`].
-const FORM: (f64, f64) = (-2.0, 3.0);
+const FORM: (f64, f64) = (-4.0, 3.0);
+/// Where a ship that has not fought yet begins: against raiders who aim worse and wait longer.
+const START: f64 = -2.0;
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -60,6 +62,10 @@ pub(crate) struct Kind {
 }
 
 impl Kind {
+    /// Somebody who knows what they are doing, for measuring ships against each other.
+    pub fn trial(model: &str, crew: usize) -> Self {
+        Self { model: model.into(), names: Vec::new(), crew, hand: 0.007, bounty: 0, style: Style::Stand, nerve: -9.0, rest: 0.0, dodge: 3.5 }
+    }
     /// A freighter's crew: they can shoot, but it is not what they are for.
     pub fn trader(model: &str, crew: usize) -> Self {
         Self { model: model.into(), names: Vec::new(), crew, hand: 0.04, bounty: 0, style: Style::Stand, nerve: 0.0, rest: 1.5, dodge: 5.0 }
@@ -151,6 +157,8 @@ pub struct Npc {
     pub(crate) tag: Option<u64>,
     /// Where she is bound, for a freighter. Raiders have none.
     pub(crate) trip: Option<Trip>,
+    /// On the other side: fights raiders the way they fight.
+    pub(crate) guard: bool,
     /// Has had somebody to fight.
     met: bool,
     /// Her place in the gang, so that they come from different sides.
@@ -237,13 +245,13 @@ impl Combat {
         let ids: Vec<_> = self.ships.iter().filter(|(_, h)| h.npc.is_some()).map(|(id, _)| *id).collect();
         if self.tick.0.is_multiple_of(SECOND) {
             for id in &ids {
-                if self.ships[id].raider() { self.reconsider(world, *id) } else { self.trader_target(world, *id) }
+                if self.ships[id].guard() { self.guard_target(world, *id) } else if self.ships[id].raider() { self.reconsider(world, *id) } else { self.trader_target(world, *id) }
             }
             self.wake_lairs(world, next_id);
             self.plan_ambush(world, next_id);
         }
         for id in ids {
-            match self.ships.get(&id).map(Hull::raider) {
+            match self.ships.get(&id).map(|h| h.raider() || h.guard()) {
                 Some(true) => self.fly_raider(world, doors, id),
                 Some(false) => self.fly_trader(world, doors, id),
                 None => {}
@@ -256,11 +264,26 @@ impl Combat {
         self.ships.iter().filter(|(_, h)| !h.raider() && !h.track.held && !h.track.burning && !h.docked && h.status() == Status::Working)
     }
 
+    /// The nearest raider still in the fight, sticking with the present one unless another is much closer.
+    fn guard_target(&mut self, world: &World, id: EntityId) {
+        let Some(me) = self.ships.get(&id).and_then(|h| h.track.now()).copied() else { return };
+        let now = self.ships[&id].target;
+        let far = |(i, o): &(&EntityId, &Hull)| {
+            o.track.now().map_or(f64::INFINITY, |p| apart(world, &me.pose, &p.pose, self.tick)) * if now == Some(**i) { 0.6 } else { 1.0 }
+        };
+        let foes = self.ships.iter().filter(|(_, o)| o.raider() && o.status() == Status::Working);
+        let best = foes.min_by(|a, b| far(a).total_cmp(&far(b))).map(|(i, _)| *i);
+        let h = self.ships.get_mut(&id).expect("just read");
+        if h.target != best {
+            (h.target, h.lock, h.tube_lock) = (best, 0.0, 0.0);
+        }
+    }
+
     fn reconsider(&mut self, world: &World, id: EntityId) {
         let Some(h) = self.ships.get(&id) else { return };
         let Some(me) = h.track.now().copied() else { return };
         let far = |o: &Hull| o.track.now().map_or(f64::INFINITY, |p| apart(world, &me.pose, &p.pose, self.tick));
-        let nearest = self.ships.values().filter(|o| o.npc.is_none()).map(far).fold(f64::INFINITY, f64::min);
+        let nearest = self.ships.values().filter(|o| o.npc.is_none() || o.guard()).map(far).fold(f64::INFINITY, f64::min);
         let npc = h.npc.as_ref().expect("a raider");
         let score = |(i, o): &(&EntityId, &Hull)| {
             let liked = if h.target == Some(**i) { 0.6 } else { 1.0 };
@@ -334,7 +357,7 @@ impl Combat {
         for i in from..self.happened.len() {
             let Happened::Beaten { ship, by, .. } = &self.happened[i] else { continue };
             for b in by {
-                let f = self.raiders.form.entry(*b).or_default();
+                let f = self.raiders.form.entry(*b).or_insert(START);
                 *f = (*f + 0.5).min(FORM.1);
             }
             let Some(at) = self.ships.get(ship).and_then(|h| Some(h.track.now()?.pose)) else { continue };
@@ -351,7 +374,7 @@ impl Combat {
 
     /// A player's ship has been stopped by somebody.
     pub(crate) fn stopped(&mut self, id: EntityId) {
-        let f = self.raiders.form.entry(id).or_default();
+        let f = self.raiders.form.entry(id).or_insert(START);
         *f = (*f - 1.0).max(FORM.0);
     }
 
@@ -515,7 +538,7 @@ impl Combat {
     fn fit_gang(&mut self, world: &World, at: &Pose, vel: Velocity, crowd: usize, next_id: &mut impl FnMut() -> EntityId) {
         // Whoever keeps winning gets more of a fight, and whoever keeps losing less of one.
         let near = |(id, h): &(&EntityId, &Hull)| h.npc.is_none() && self.raiders.form.contains_key(id) && h.track.now().is_some_and(|p| apart(world, at, &p.pose, self.tick) < LOST);
-        let form = self.ships.iter().filter(near).map(|(id, _)| self.raiders.form[id]).fold(None, |a: Option<f64>, b| Some(a.map_or(b, |a| a.max(b)))).unwrap_or(0.0);
+        let form = self.ships.iter().filter(near).map(|(id, _)| self.raiders.form[id]).fold(None, |a: Option<f64>, b| Some(a.map_or(b, |a| a.max(b)))).unwrap_or(START);
         let crowd = (crowd.max(1) as i64 + form.trunc().clamp(-1.0, 2.0) as i64).max(1) as usize;
         let gangs = &self.raiders.data.gangs;
         // The hardest that suits them, or the one below.
@@ -557,6 +580,7 @@ impl Combat {
             flight,
             tag: None,
             trip: None,
+            guard: false,
             met: false,
             slot: 0,
             past: false,

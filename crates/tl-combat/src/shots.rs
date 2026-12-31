@@ -15,6 +15,11 @@ use tl_world::World;
 
 /// Guns cross this far out when nothing is marked, metres.
 const CROSS: f64 = 800.0;
+/// How far a player's gun leans by itself from where they aim toward where the marked ship will be,
+/// radians. A steady hand needs none of it. Without it a beginner never hits anything.
+const HELP: f64 = 0.02;
+/// The share of a ship's firepower that is most of it.
+const MOST: f64 = 0.7;
 /// Trigger bits.
 const GUNS: u8 = 1;
 const STUNNERS: u8 = 2;
@@ -162,9 +167,20 @@ impl Combat {
             let bit = if gun.kind == Damage::Stunner { STUNNERS } else { GUNS };
             // A gunner looks from the turret, which on a big ship is a long way from the middle.
             let eye = guns::eye(&h.sys, &h.spec, *who);
-            out.push(Pull { hardpoint: i, who: Some(*who), aim: eye + way * cross - point.at, fire: hands.trigger & bit != 0, lag: hands.seen });
+            let aim = eye + way * cross - point.at;
+            let lead = self.lead(world, h, hands.seen, gun.speed).filter(|l| l.length() < gun.range).map(|l| l - point.at);
+            let aim = lead.filter(|l| l.angle_between(aim) < HELP * 2.0).map_or(aim, |l| guns::toward(aim, l, HELP));
+            out.push(Pull { hardpoint: i, who: Some(*who), aim, fire: hands.trigger & bit != 0, lag: hands.seen });
         }
         out
+    }
+
+    /// Where to aim to hit the marked ship, in the ship's axes, as somebody `lag` ticks behind sees it.
+    fn lead(&self, world: &World, h: &Hull, lag: u8, speed: f64) -> Option<DVec3> {
+        let me = h.track.now()?;
+        let them = self.ships.get(&h.target?)?.track.back(lag)?.seen_from(world, me.pose.frame, self.tick)?;
+        let (gap, drift) = (them.pose.pos - me.pose.pos, them.vel.linear - me.vel.linear);
+        Some(me.pose.rot.inverse() * (gap + drift * time_to_meet(gap, drift, speed)))
     }
 
     fn pull(&mut self, world: &World, id: EntityId, p: &Pull) {
@@ -295,7 +311,9 @@ impl Combat {
     }
 
     pub(crate) fn strike(&mut self, by: EntityId, id: EntityId, hit: &Hit) {
+        let from = self.ships.get(&by).map_or(1.0, |h| h.worth);
         let Some(h) = self.ships.get_mut(&id) else { return };
+        let hit = &Hit { damage: hit.damage * from / h.worth, ..*hit };
         let before = h.status();
         let mut events: Vec<Event> = Vec::new();
         let done: HitResult = tl_systems::hit(&mut h.sys, &h.spec, hit, &mut events);
@@ -449,8 +467,21 @@ pub(crate) fn wander(dice: &mut Dice, hand: &mut DVec3, size: f64) -> DVec3 {
     *hand
 }
 
-/// The fastest working thing a hull can shoot at `far` metres, for a raider's distance keeping.
+/// How near she has to be for most of her firepower to count, metres. Only guns somebody is at: a pilot
+/// alone who keeps to the reach of an empty turret never fires a shot.
 pub(crate) fn reach(h: &Hull) -> f64 {
-    let ranges = h.spec.hardpoints.iter().filter_map(guns::stats).map(|g| g.range);
-    ranges.fold(0.0, f64::max).max(300.0)
+    let manned = |i: &usize| h.sys.people.iter().any(|p| guns::may_use(&h.sys, &h.spec, p.id, *i).is_ok());
+    let mut guns: Vec<_> = (0..h.spec.hardpoints.len())
+        .filter(manned)
+        .filter_map(|i| guns::stats(&h.spec.hardpoints[i]))
+        .map(|g| (g.range, g.damage * g.rate * f64::from(g.pellets.max(1))))
+        .collect();
+    guns.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let all: f64 = guns.iter().map(|g| g.1).sum();
+    let mut sum = 0.0;
+    let far = guns.iter().find(|g| {
+        sum += g.1;
+        sum >= all * MOST
+    });
+    far.map_or(0.0, |g| g.0).max(300.0)
 }

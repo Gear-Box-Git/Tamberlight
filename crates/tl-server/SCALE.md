@@ -10,7 +10,7 @@ target/release/examples/load game battle 500     # the world alone, no network
 target/release/examples/load net battle 500 10   # the real program and 500 real clients
 ```
 
-Scenes are `battle` (everyone's ship within 5 km), `hall` (everyone on foot on one pad), `spread` (groups of ten far apart) and `join`. `TL_SERVER=path` runs another build of the server, to compare.
+Scenes are `battle` (everyone's ship within 5 km), `fight` (the same with every gun firing), `close` (a fight within 500 m), `hall` (everyone on foot on one pad), `stand` (the same with three in four standing still), `spread` (groups of ten far apart), `join`, and two fights on foot with everybody firing: `gunfight` on one pad, `indoors` in one Corrin hangar with automatic guns, and `squads` in groups of twenty kilometres apart. `TL_SERVER=path` runs another build of the server, to compare.
 
 ## Numbers so far
 
@@ -30,15 +30,65 @@ Scenes are `battle` (everyone's ship within 5 km), `hall` (everyone on foot on o
 
 The clients ran on the same four cores as the server, over a connection inside the computer. So these say the program can keep up. They do not say that a real network card, a home line or 500 people behaving like people can.
 
-With the ship combat branch and everybody holding the trigger, 500 connections still get 30 ticks a second, for 1.24 processors. Combat news comes to about 54 kbit/s and 72 shots a second for each player. That battle makes about 1,100 shots a second; `hear.rs` tells each player only of those near them, at them or by them, and a few of the rest.
+With `--preview combat` and everybody holding the trigger, 500 connections still get 30 ticks a second, for 1.4 processors. Combat news comes to about 54 kbit/s and 74 shots a second for each player. That battle makes about 1,100 shots a second; `hear.rs` tells each player only of those near them, at them or by them, and a few of the rest.
 
 Saving 500 ships and players takes 4.4 ms, 6.4 at worst, on this container's disk. It happens every ten seconds.
+
+`load long close 22 36000` plays ten hours as fast as it can. On the combat branch, before it was merged, 22 fighting ships held 21.5 MB at the start, 22.1 after an hour and 22.4 at the end. That run has no network, jobs or trading.
+
+## Fights on foot
+
+The world alone with `--preview fight`, everybody firing, on 31 December 2026 in the same container. These made the difference: wind over land is remembered for a few metres round, a crime needs only one witness so the search stops at the first, from 32 people on, walking and looking are shared between all processors, ships and walls too far away to matter are ruled out by distance, bullets only look at people near their path, all their walls are asked about on all processors, and in a crowd whatever stands still goes in one snapshot of three.
+
+In a crowd each player hears every tick of the nearest 8 shots, any that pass within 3 m, and about 2 of the rest in turn. Reloads and hits go the same way.
+
+| Mean ms a tick | Before | After |
+|---|---|---|
+| 100 on one pad | 24 | 5 |
+| 100 in one hangar, automatic guns | not measured | 5.4 |
+| 500 in groups of twenty | 62 | 12 |
+| 300 on one pad | not measured | 15 |
+| 400 on one pad | not measured | 23 |
+| 500 on one pad | over 250 | 28, and 38 for the slowest in a hundred |
+| 500 on one pad, walking and not fighting | not measured | 23 |
+
+So 100 in one hall and 500 in groups have plenty of room. 500 all shooting on one pad fit on average, with some late ticks.
+
+Over real connections, with the pretend players on the same four cores:
+
+| | Ticks a second (30 wanted) | Processors | Server's memory |
+|---|---|---|---|
+| 100 shooting on one pad | 29.8 | 0.7 | 44 MB |
+| 100 shooting in one hangar | 30 | 0.4 | 43 MB |
+| 500 shooting in groups of twenty | 30 | 1.5 | 83 MB |
+| 300 shooting on one pad | 30 | 1.7 | 86 MB |
+| 400 shooting on one pad | 21 | 1.9 | not noted |
+| 500 walking on one pad | 25 | 2.1 | 89 MB |
+| 500 shooting on one pad | 15 | 1.9 | 197 MB |
+
+Nobody was dropped in any of them. From 400 on one pad the pretend players need more than the other two cores, so a real server would do better. Each player on a packed pad is sent about 300 kbit/s of who is where, and about 240 if three in four stand still.
+
+## Everything on, for a long time
+
+`cargo run --release -p tl-server --example soak -- 500 40` plays 40 minutes with every unfinished feature on. A fifth trade, craft, take jobs and form parties, a fifth fight in ships, a fifth fight on foot in groups of twenty, a fifth walk about Vantry asking after stories, and the rest fly. It prints memory, the save's size, tick times and traffic as it goes.
+
+| 500 players, two minutes | Middle of all ticks | Slowest in a hundred | Slowest |
+|---|---|---|---|
+| Before crowds on foot were made cheap | 28 ms | 40 to 48 ms | not noted |
+| Now, with ships flown side by side | 18 ms | 27 to 32 ms | 61 ms |
+
+A tick may take 33 ms. Each player is sent about 245 kbit/s of who is where and 18 kbit/s of news. The first tick after all 500 join at the same moment takes about half a second.
+
+The 5,000 simulated residents (`residents.rs`) are part of this. Working out where all of them are takes 0.4 ms, once a minute. Players near a town are told who stands there when it changes, and nothing in the snapshots.
+
+- Traffic and the server's own memory hold steady. Memory shown by the program does grow, because the pretend players remember the lists of orders and contracts they are sent.
+- The save grows by about 0.35 MB a minute, some 350 bytes for each transaction. The ledger keeps its history, and two rows for each item that ever was, for good. How long to keep history has not been decided.
 
 ## Still to be shown on a real server machine
 
 - 500 clients on other computers, over the internet. At 497 kbit/s each that is about 250 Mbit/s leaving the server.
 - Hours at full load, for memory and the slowest ticks.
-- A battle with firing, damage and computer-run ships, once those are in.
+- A battle with computer-run ships.
 
 ## How it stays cheap
 
@@ -55,12 +105,18 @@ Walls err towards showing: someone is hidden only if no step, jump or lean by ei
 
 ## Several servers
 
-`crates/tl-match` decides which shard each player goes to, reunites groups, opens copies of crowded halls, and refuses to let anyone change shard, or log out and back in, to escape a fight, stolen cargo or a bounty. It has the rules and their tests only.
+`crates/tl-match` decides which shard each player goes to, reunites groups, opens copies of crowded halls, and refuses to let anyone change shard, or log out and back in, to escape a fight, stolen cargo or a bounty.
 
 Each server has its own save. `Game::pack` and `Game::unpack` (`travel.rs`) take a group out of one and put it into another, with their credits, ships, cargo, jobs and places. `tl_ledger::parcel` makes sure that a crash on either side at any point loses and doubles nothing. Players can only go while their ships stand on the ground, and those who are on a job together or have a deal between them go together.
 
 `Cluster` (`cluster.rs`) runs several shards in one program, each on its own thread and all on the same tick. It asks `tl-match` where to put whoever joins, moves them and theirs there, brings a group together for its leader, and finishes any move that a stop cut short.
 
-Still missing: `Host` does not use `Cluster` yet, and there is no button for the leader, so no player meets any of this. One program can only fill one machine; shards on several machines would need the client to be sent from one address to another.
+`--shards 2` runs two copies behind one address (`host.rs`), each with its own save. Copies made earlier are opened even without the option, because people's ships are in them. Tested with two real players who are moved, with their ships, when they connect. Not measured with full copies.
 
-A module that saves its own records about a player, such as crafting, bases or the price books of `--preview trade`, must also add them to `Game::pack`. Until then `Game::may_leave` refuses to move anyone while trade is on.
+Still missing:
+
+- The server does not know friends, companies or bounties yet (`cluster::Strangers`), so people go to the busiest copy with room, and nothing holds them where they were. Do not run several copies for real players before both are in.
+- There is no button for a group's leader. `Cluster::reunite` is ready for it, but the client has not been tried with being moved while it is connected.
+- One program can only fill one machine. Copies on several machines would need the client to be sent from one address to another.
+
+A feature that saves its own records about a player must add them to `Game::pack`, and then its name to the list in `Game::may_leave`. Until then nobody is moved while it is on. Only `combat` and `outposts` are on that list so far.

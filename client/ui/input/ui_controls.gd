@@ -17,9 +17,19 @@ const ZOOM_STEP := 1.15
 const LOOK_LIMIT := 1.5 ## radians up or down while standing
 
 ## "foot", "pilot", "gunner", "station" (any other working seat) or "none". Actions of the other context stay released.
+## Used by menus to choose and to go back, and by the game for other things.
+const MENU_KEYS: Array[String] = ["key:Enter", "key:Space", "key:Escape", "pad:a", "pad:b", "stick:b0", "stick:b1"]
+
 var context := "foot": set = _set_context
 ## A menu, the wrist device or chat is open: only "any" actions other than looking work.
-var blocked := false
+var blocked := false:
+	set(on):
+		if blocked and not on:
+			# The press that closed the menu must not also crouch or jump.
+			for k in MENU_KEYS:
+				if _held.get(k, 0.0) > 0.0: _stale[k] = true
+				_tapped.erase(k)
+		blocked = on
 ## A text box has the keyboard: every action stays released, so typing "v" cannot change the view.
 var typing := false
 ## Last used: "keys", "pad" or "stick". Key hints follow it.
@@ -258,12 +268,21 @@ func _pressed(id: String) -> void:
 			flight_mode = {"Work": "Travel", "Travel": "Air", "Air": "Work"}[flight_mode]
 
 
+## How hard this is pressed even while a menu is up, for a screen that takes such keys itself.
+func held(id: String) -> float:
+	return 0.0 if typing else _bound(id)
+
+
 func _strength(id: String) -> float:
 	var c: String = UiActions.ALL[id][0]
 	if typing or (c != "any" and (c != context or blocked)):
 		return 0.0
 	if blocked and id.begins_with("look_"):
 		return 0.0
+	return _bound(id)
+
+
+func _bound(id: String) -> float:
 	var best := 0.0
 	for p in _parsed.get(id, []):
 		var s := _raw(p["key"])

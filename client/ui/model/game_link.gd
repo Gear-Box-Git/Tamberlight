@@ -12,6 +12,8 @@ var ships := {} ## EntityId -> {"model", "state": the latest state_changed}
 ## Why the game last ended, as a plain sentence. Empty when the player chose to leave.
 var last_reason := ""
 var _why := {} ## by request number
+var _paid: Array[int] = [0, 0] # in and out, not told of yet
+var _paid_in := 0.0 # seconds until they are told
 var _back := false # the server let us in again, but our body has not arrived yet
 
 ## Nearer than this to a body's middle, it is no moon but a station or a settlement.
@@ -39,6 +41,8 @@ signal answered(refusal: String) ## to any request; empty when the server agreed
 var _leaving: Variant = null # whether the clearance we hold is to leave, once we know
 var _opening := 0 # when the hangar door began to open for us, in ms, or 0
 var spot := Vector3.INF ## where our body is, in whatever it stands in
+var _knocked := {} ## crates damaged in the last second: id to what is left
+var _knocked_for := 0.0
 var _lines: Array = [] # what people in a story still have to say, one after another
 var _line_left := 0.0 # seconds until the next of them
 var _courses := {} ## courses asked for and not answered yet: request number to how
@@ -60,8 +64,22 @@ func attach(g: Object) -> void:
 
 
 func _process(dt: float) -> void:
+	_tell_sums(dt)
 	pull()
 	_speak(dt)
+	_tell_of_crates(dt)
+
+
+## A crash hurts a whole hold in a moment, so its crates are counted and told of together.
+func _tell_of_crates(dt: float) -> void:
+	_knocked_for += dt
+	if _knocked.is_empty() or _knocked_for < 1.0:
+		return
+	var worst: float = _knocked.values().min()
+	var left := UiWords.percent(worst)
+	state.notice.emit("A crate is damaged, %s left" % left if _knocked.size() == 1 else "%d crates are damaged, the worst has %s left" % [_knocked.size(), left],
+		"danger" if worst < 0.5 else "attention")
+	_knocked.clear()
 
 
 func pull() -> void:
@@ -173,7 +191,7 @@ func _on_reply(seq: int, refusal: String) -> void:
 
 func _on_ended(reason: String) -> void:
 	last_reason = reason
-	state.take({"retrying": false})
+	state.take({"retrying": false, "playing": []})
 	_why.clear()
 	names.clear()
 	ships.clear()
@@ -191,8 +209,8 @@ func translate(d: Dictionary) -> Dictionary:
 			and d["objective"].get("title") == d["jobs"][0].get("title") and d["jobs"][0].get("hint", "") != "":
 		out["objective"] = d["objective"].duplicate()
 		out["objective"]["hint"] = d["jobs"][0]["hint"]
-	# A new player starts with no job, so say where the first one is.
-	if d.get("jobs") is Array and d["jobs"].is_empty() and d.get("objective", {}).is_empty() \
+	# A new player starts with no job, so say where the first one is. Not to someone who went elsewhere.
+	if d.get("here", "corrin") == "corrin" and d.get("jobs") is Array and d["jobs"].is_empty() and d.get("objective", {}).is_empty() \
 			and d.get("offers") is Array and d["offers"].any(func(o: Dictionary) -> bool: return o.get("guide", false)):
 		out["objective"] = {"title": "Find work", "steps": [{"text": "Take a job from the job board", "done": false}],
 			"hint": "It is on the wall by the door of your flat."}
@@ -374,6 +392,8 @@ func request(action: Dictionary, why := {}) -> void:
 		if action.get("type") == "AbandonJob":
 			_ended_jobs[action["job"]] = true
 		var seq: Variant = game.call("request", action)
+		if why.is_empty() and action.get("type") == "HailTower":
+			why = {"NoSpace": UiWords.TOO_BIG[UiWords.TOWER_OF.get(action["station"], "corrin")]}
 		if not why.is_empty():
 			_why[seq] = why
 	else:
@@ -389,6 +409,23 @@ func say(text: String, channel: Variant = "Nearby") -> void:
 	var clean := text.strip_edges().left(240)
 	if clean != "":
 		request({"type": "Say", "channel": channel, "text": clean})
+
+
+## Six crates sold at once are six payments but one piece of news, so those that come together are added up.
+func _tell_paid(amount: int) -> void:
+	_paid[0 if amount >= 0 else 1] += absi(amount)
+	_paid_in = 0.3
+
+
+func _tell_sums(dt: float) -> void:
+	_paid_in -= dt
+	if _paid_in > 0.0:
+		return
+	if _paid[0] > 0:
+		state.notice.emit("%s paid to you" % UiWords.credits(_paid[0]), "good")
+	if _paid[1] > 0:
+		state.notice.emit("%s taken" % UiWords.credits(_paid[1]), "")
+	_paid = [0, 0]
 
 
 ## Someone in our party who is too far away to see.
@@ -448,6 +485,10 @@ func on_event(e: Variant) -> void:
 			_miss_jobs(b.get("active", []))
 			if b.has("balance"):
 				state.take({"money": b["balance"]})
+		"Here":
+			state.take({"playing": b["players"]})
+			if int(b["about"]) != you:
+				state.notice.emit(UiWords.came(b), "")
 		"Back":
 			var news := UiWords.back(variant(b["value"]))
 			state.notice.emit(news[0], news[1])
@@ -468,6 +509,9 @@ func on_event(e: Variant) -> void:
 				pass_on(b)
 		"Asked":
 			state.notice.emit("%s %s. See Friends and party in the menu." % [b["by"], UiWords.ASKED.get(b["what"], "asks you something")], "")
+		"Lesson":
+			var words := UiWords.lesson(b["value"])
+			state.notice.emit(words[0], words[1])
 		"CompanyChanged":
 			company_changed.emit()
 		"Suit":
@@ -488,7 +532,7 @@ func on_event(e: Variant) -> void:
 			if b["amount"] == -LANDING_FINE and state.context == "pilot":
 				state.notice.emit("250 credits taken. That is the tower's fine for landing without asking", "attention")
 				return
-			state.notice.emit("%s credits %s" % [UiWords.number(abs(b["amount"])), "paid to you" if b["amount"] >= 0 else "taken"], "good" if b["amount"] >= 0 else "attention")
+			_tell_paid(b["amount"])
 		"JobChanged":
 			if b["done"]:
 				_ended_jobs[b["job"]] = true
@@ -497,4 +541,6 @@ func on_event(e: Variant) -> void:
 			if b["done"] or not state.jobs.any(func(j: Dictionary) -> bool: return j["id"] == b["job"]):
 				request({"type": "ListJobs"})
 		"CrateDamaged":
-			state.notice.emit("A crate is damaged, %s left" % UiWords.percent(b["condition"]), "danger" if b["condition"] < 0.5 else "attention")
+			if _knocked.is_empty():
+				_knocked_for = 0.0
+			_knocked[b["id"]] = float(b["condition"])

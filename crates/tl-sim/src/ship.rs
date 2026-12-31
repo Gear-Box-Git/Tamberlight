@@ -40,6 +40,12 @@ pub(crate) fn step_with(ship: &mut ShipState, spec: &ShipSpec, world: &World, do
 /// Room to leave round a station's own size before a ship turns by itself, metres.
 const ELBOW_ROOM: f64 = 200.0;
 
+/// Whether the computer will not turn the ship here, for want of room.
+pub fn no_room_to_turn(world: &World, ship: &ShipState, spec: &ShipSpec, tick: Tick) -> bool {
+    let env = Env { ground: ground_under(world, &ship.pose, tick), ..Env::default() };
+    crowded(world, ship, &env, spec, tick)
+}
+
 /// Whether the ship could hit something by turning on the spot.
 fn crowded(world: &World, ship: &ShipState, env: &Env, spec: &ShipSpec, tick: Tick) -> bool {
     let length = spec.size.max_element();
@@ -175,7 +181,12 @@ pub fn ships_agree(a: &ShipState, b: &ShipState) -> bool {
         && a.landing.is_some() == b.landing.is_some()
         && a.docking.map(|d| d.let_go) == b.docking.map(|d| d.let_go)
         && a.held == b.held
-        && a.burn.is_some() == b.burn.is_some()
+        && match (&a.burn, &b.burn) {
+            // Another course may have been set meanwhile.
+            (Some(a), Some(b)) => a.to.distance(b.to) < 100.0,
+            (None, None) => true,
+            _ => false,
+        }
 }
 
 #[cfg(test)]
@@ -192,6 +203,19 @@ mod tests {
     }
     fn in_system(world: &World, s: &ShipState, tick: Tick) -> (Pose, Velocity) {
         world.change_frame(&s.pose, &s.vel, FrameId::System, tick).unwrap()
+    }
+
+    /// A player who changed the course from Hale to Oru was shown the way to Hale.
+    #[test]
+    fn another_course_is_not_the_same_ship() {
+        let (world, spec) = (World::current(), ShipSpec::tern());
+        let to = |body: u16| {
+            let mut s = ship(FrameId::Body(body::CORRIN), DVec3::Z * 9_000.0);
+            crate::plot_burn(&world, &mut s, &spec, body, Tick(0)).unwrap();
+            s
+        };
+        assert!(ships_agree(&to(body::HALE), &to(body::HALE)));
+        assert!(!ships_agree(&to(body::HALE), &to(body::VANTRY)));
     }
 
     #[test]
@@ -552,5 +576,38 @@ mod hangar_tests {
             parts.into_iter().map(|p| p.join().unwrap()).sum()
         });
         assert!(wedged <= 1, "{wedged} of 32 wedged");
+    }
+
+    #[test]
+    fn two_ships_in_a_hangar_doorway_stay_out_of_the_walls_and_each_other() {
+        for (what, x, turn, speed, side) in [
+            ("nudged out", 0.0f64, 0.0, 4.0, 0.0f64),
+            ("rammed out", 0.0, 0.0, 40.0, 0.0),
+            ("against the frame", 6.0, 0.6, 25.0, 0.0),
+            ("jammed across", 0.0, 1.5, 40.0, 0.0),
+            ("pinned to the wall", 5.0, 1.5, 0.0, 30.0),
+        ] {
+            let mut y = yard(false, true);
+            let mut a = y.tern(DVec3::new(x, 8.0, -28.0), turn);
+            let mut b = y.tern(DVec3::new(x - side.min(1.0) * 8.0, 8.0, if side > 0.0 { -28.0 } else { 14.0 }), if side > 0.0 { turn } else { 0.0 });
+            let push = y.home.rot * DVec3::new(side, 0.0, -speed);
+            b.vel.linear += push;
+            for n in 0..240 {
+                let go = PilotInput { translate: if n < 120 { b.pose.rot.inverse() * push.normalize() } else { DVec3::ZERO }, ..PilotInput::default() };
+                y.steer(&mut a, &PilotInput::default());
+                y.steer(&mut b, &go);
+                let from = [y.at(&a), y.at(&b)];
+                crate::keep_apart(&y.world, &y.doors, (&mut a, &y.spec), (&mut b, &y.spec), y.tick);
+                for (s, from) in [&a, &b].into_iter().zip(from) {
+                    let frame = scene()[0].pose.frame;
+                    let here = y.world.change_frame(&s.pose, &Velocity::default(), frame, y.tick).unwrap().0;
+                    let deep = crate::hull::deep_in(&scene()[0], &y.doors.0[0], &here, &y.spec);
+                    assert!(deep < 0.3, "{what}: {deep:.2} m into a wall at {} after {n} ticks", y.at(s));
+                    assert!(y.at(s).distance(from) < 2.0, "{what}: thrown {:.1} m in a tick", y.at(s).distance(from));
+                }
+            }
+            println!("{what}: {} and {}, hulls {:.2} {:.2}", y.at(&a), y.at(&b), a.hull, b.hull);
+            assert!(a.hull > 0.5 && b.hull > 0.5, "{what}: {} {}", a.hull, b.hull);
+        }
     }
 }

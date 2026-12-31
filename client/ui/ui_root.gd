@@ -70,6 +70,13 @@ func _ready() -> void:
 		var click := InputEventMouseButton.new()
 		click.button_index = MOUSE_BUTTON_LEFT
 		InputMap.action_add_event("ui_click", click)
+	# Godot gives these two no part in menus.
+	for pair: Array in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
+		var b := InputEventJoypadButton.new()
+		b.button_index = pair[1]
+		b.device = -1
+		if not InputMap.action_has_event(pair[0], b):
+			InputMap.action_add_event(pair[0], b)
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var w := get_window()
@@ -87,6 +94,7 @@ func _ready() -> void:
 	hud.setup(state, link, controls)
 	var fight := CombatHud.make(state)
 	fight.visible_now = func() -> bool: return hud.visible and not hud.quiet
+	fight.avoid = hud.blocks
 	add_child(fight)
 	add_child(hud)
 	hud.chat_open.connect(func(on: bool) -> void:
@@ -167,7 +175,7 @@ func _process(dt: float) -> void:
 		elif state.testing and Input.is_action_just_pressed("test_menu"):
 			open("test")
 		elif Input.is_action_just_pressed("helmet") and state.context == "foot" and not "helmet" in UiActions.NOT_YET:
-			link.request({"type": "Helmet", "on": not state.person.get("helmet", false)})
+			link.request({"type": "Helmet", "on": not state.person.get("helmet", false)}, UiWords.HELMET)
 		elif Input.is_action_just_pressed("systems") and not state.combat.is_empty():
 			open("systems")
 
@@ -211,7 +219,7 @@ func _watch_autoland() -> void:
 			_at_rest()
 		if not _autoland and state.context == "pilot":
 			state.notice.emit("Ask the tower for a pad first (%s)" % UiBindings.shared().glyph("tower", controls.device), "attention")
-		elif state.context == "pilot" and state.landing.get("state", "") != "landed":
+		elif state.context == "pilot" and state.landing.get("state", "") != "landed" and not state.landing.get("leaving", false):
 			state.notice.emit("The landing computer is off, you have no pad now", "attention")
 	_autoland = controls.autoland
 
@@ -234,6 +242,8 @@ func _watch_wick() -> void:
 		else:
 			var why := UiWords.wick_trouble(w)
 			state.notice.emit("The wick went out and its glass is lost" + (". " + why if why != "" else ""), "danger")
+	elif _warming and not warming and state.context == "foot" and not state.retrying:
+		state.notice.emit("The wick went out and its glass is lost. It needs a pilot in the seat", "danger")
 	_warming = warming
 
 

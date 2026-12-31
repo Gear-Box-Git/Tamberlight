@@ -100,6 +100,14 @@ func test_events() -> void:
 	same(said[0]["who"], "Ari", "speaker name")
 	l.game.event.emit({"type": "Paid", "amount": 1200, "balance": 9650})
 	same(l.state.money, 9650, "balance comes from the server")
+	for i in 5:
+		l.game.event.emit({"type": "Paid", "amount": 1, "balance": 9651 + i})
+	l.game.event.emit({"type": "Paid", "amount": -1, "balance": 9654})
+	notes.clear()
+	l._process(1.0)
+	same(notes, ["1,205 credits paid to you", "1 credit taken"], "payments that come together are one notice")
+	l._process(1.0)
+	same(notes.size(), 2, "told once")
 	l.game.event.emit({"Reply": {"seq": 1, "result": {"Err": "TooFar"}}})
 	same(notes[-1], "You are too far away.", "refusal in words")
 	l.game.event.emit({"type": "Speech", "who": "Moss", "text": "Mind the ramp."})
@@ -144,6 +152,9 @@ func test_a_new_player_is_told_to_find_work() -> void:
 	l.game.now = {"connected": true, "context": "foot", "jobs": [], "objective": {}, "offers": [{"id": 1, "guide": true}]}
 	l.pull()
 	same(l.state.objective.get("title"), "Find work", "the first job waits")
+	l.game.now["here"] = "oru"
+	l.pull()
+	same(l.state.objective, {}, "their flat is not on Oru")
 	l.game.now = {"connected": true, "context": "foot", "jobs": [], "objective": {}, "offers": [{"id": 2, "guide": false}]}
 	l.pull()
 	same(l.state.objective, {}, "later on, no nagging")
@@ -283,6 +294,23 @@ func test_a_lost_job_and_a_refused_course_say_why() -> void:
 	l.free()
 
 
+func test_friends_coming_and_going() -> void:
+	var l := _link()
+	var said := []
+	l.state.notice.connect(func(t: String, _k: String) -> void: said.append(t))
+	l._on_connected(9)
+	var both := [{"name": "Sam", "hangar": 0}, {"name": "Ari", "hangar": 1}]
+	l.on_event({"type": "Here", "about": 9, "name": "Sam", "change": "Joined", "players": both.slice(0, 1)})
+	same(said, [], "nobody needs to hear that they came themselves")
+	l.on_event({"type": "Here", "about": 11, "name": "Ari", "change": "Joined", "players": both})
+	same(UiWords.who_is_here(l.state.playing), "Playing now: Sam (hangar 1), Ari (hangar 2)", "the menu")
+	l.on_event({"type": "Here", "about": 11, "name": "Ari", "change": "Lost", "players": [both[0]]})
+	l.on_event({"type": "Here", "about": 11, "name": "Ari", "change": "Joined", "players": [both[0], {"name": "Ari", "hangar": null}]})
+	l.on_event({"type": "Here", "about": 11, "name": "Ari", "change": "Left", "players": [both[0]]})
+	same(said, ["Ari joined. Their ship is in hangar 2 at Corrin Ring", "Ari lost the connection", "Ari joined", "Ari left"], "in plain words")
+	l.free()
+
+
 func test_a_landing_fine_and_a_full_tank_say_so() -> void:
 	var l := _link()
 	var said := []
@@ -292,6 +320,7 @@ func test_a_landing_fine_and_a_full_tank_say_so() -> void:
 	l.state.context = "pilot"
 	l.on_event({"type": "Paid", "amount": -250, "balance": 750})
 	l.on_event({"type": "Paid", "amount": -30, "balance": 720})
+	l._tell_sums(1.0) # payments that come together are told of together, a moment later
 	check(said[0].contains("fine for landing without asking"), "the fine is named")
 	same(said[1], "30 credits taken", "other costs as before")
 	l.state.context = "foot"
@@ -299,6 +328,24 @@ func test_a_landing_fine_and_a_full_tank_say_so() -> void:
 	l._on_reply(9, "NoSpace")
 	same(said[2], "The tank is full already", "at a pump")
 	l.free()
+
+
+func test_a_hold_full_of_damaged_crates_is_one_notice() -> void:
+	var l := _link()
+	var said := []
+	l.state.notice.connect(func(t: String, k: String) -> void: said.append([t, k]))
+	for i in 12:
+		l.on_event({"type": "CrateDamaged", "id": i, "condition": 0.9})
+		l.on_event({"type": "CrateDamaged", "id": i, "condition": 0.8 - i * 0.05})
+	l._tell_of_crates(0.5)
+	same(said, [], "still counting")
+	l._tell_of_crates(0.6)
+	l._tell_of_crates(2.0)
+	same(said, [["12 crates are damaged, the worst has 25% left", "danger"]], "once for all of them")
+	l.on_event({"type": "CrateDamaged", "id": 3, "condition": 0.8})
+	l._tell_of_crates(1.0)
+	same(said[-1], ["A crate is damaged, 80% left", "attention"], "one alone as before")
+
 
 func test_refusals_in_the_words_of_the_asker() -> void:
 	var l := _link()
@@ -308,4 +355,7 @@ func test_refusals_in_the_words_of_the_asker() -> void:
 	l._on_reply(1, "NotAllowed")
 	l._on_reply(1, "NotAllowed")
 	same(told, ["Land first.", UiWords.refusal("NotAllowed")], "for that request only")
+	l.request({"type": "HailTower", "station": 7})
+	l._on_reply(2, "NoSpace")
+	same(told[2], UiWords.TOO_BIG["vantry"], "a ship too big for Vantry hears where to land")
 	l.free()

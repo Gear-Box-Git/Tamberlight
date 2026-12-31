@@ -29,7 +29,7 @@ const SIZE_SMALL := 17
 ## and blue-yellow colour blindness. A word or a shape always goes with the colour.
 const PALETTES := {
 	"standard": [Color("7ccb92"), Color("f19f5c"), Color("e1785b"), Color("facb95")],
-	"red_green": [Color("7cc4f0"), Color("f2d06b"), Color("e8703a"), Color("ffe3a8")],
+	"red_green": [Color("7cc4f0"), Color("f2d06b"), Color("e8703a"), Color("fff4dc")],
 	"blue_yellow": [Color("6fd3c0"), Color("f0a3b0"), Color("e5533d"), Color("f7d4da")],
 }
 
@@ -174,11 +174,14 @@ static func _build(t: Theme) -> void:
 	t.set_stylebox("grabber_area", "HSlider", box(FILL, Color.TRANSPARENT, 0, 0))
 	t.set_stylebox("grabber_area_highlight", "HSlider", box(TEXT, Color.TRANSPARENT, 0, 0))
 	var bar := box(Color(1, 1, 1, 0.05), Color.TRANSPARENT, 0, 0)
-	bar.content_margin_left = 2
+	bar.content_margin_left = 10
 	bar.content_margin_right = 2
+	bar.border_width_left = 8 # a clear gap, so that numbers on the right do not touch it
 	t.set_stylebox("scroll", "VScrollBar", bar)
 	for s in ["grabber", "grabber_highlight", "grabber_pressed"]:
-		t.set_stylebox(s, "VScrollBar", box(Color(FILL, 0.5), Color.TRANSPARENT, 0, 0))
+		var grip := box(Color(FILL, 0.5), Color.TRANSPARENT, 0, 0)
+		grip.border_width_left = 8
+		t.set_stylebox(s, "VScrollBar", grip)
 
 
 static func box(fill: Color, line: Color, width: int, pad := 10) -> StyleBoxFlat:

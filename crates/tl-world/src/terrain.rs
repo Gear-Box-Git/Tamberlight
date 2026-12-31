@@ -14,6 +14,12 @@ pub const CELLS: usize = 64;
 pub const FINEST: u8 = 11;
 /// Ground this close to the camera is always at its finest, whatever the graphics settings.
 pub const ALWAYS_FINE: f64 = 200.0;
+/// The coarsest pieces that carry boulders.
+pub const BOULDERS_FROM: u8 = FINEST - 2;
+/// Nobody bumps into a boulder, so none stands higher than a knee, however wide it is.
+pub const BOULDER_TOP: f32 = 0.6;
+/// How high the drawn stone reaches for a size of 1. The shape is made in `world.gd`.
+pub const STONE_TOP: f32 = 0.98;
 /// Texture coordinates repeat after this many metres. A power of two, so textures tile exactly.
 pub const WRAP: f64 = 4096.0;
 
@@ -115,6 +121,9 @@ pub struct Piece {
     pub triangles: Vec<u32>,
     pub solid: usize,
     pub props: Vec<Prop>,
+    /// Wide low stones, the same ones on the pieces from [`BOULDERS_FROM`] on, so that they can be
+    /// drawn far off and stay where they are when a piece splits.
+    pub boulders: Vec<Prop>,
 }
 
 /// A loose stone or a tuft of scrub. Scenery only: too small to stop a foot or a wheel.
@@ -128,6 +137,25 @@ pub struct Prop {
 }
 
 const ROW: usize = CELLS + 1;
+/// Places tried for a boulder on 100 m by 100 m.
+const BOULDERS: f64 = 45.0;
+
+impl Piece {
+    /// The point of the drawn ground at a place in the grid, on the same triangle as the ground.
+    fn height_at(&self, grid: DVec2) -> Option<Vec3> {
+        let cells = CELLS as f64;
+        // A hair outside is rounding, not another piece.
+        if grid.min_element() < -0.01 || grid.max_element() > cells + 0.01 {
+            return None;
+        }
+        let (x, y) = (grid.x.clamp(0.0, cells), grid.y.clamp(0.0, cells));
+        let (i, j) = ((x as usize).min(CELLS - 1), (y as usize).min(CELLS - 1));
+        let k = j * ROW + i;
+        let (a, b, c, d) = (self.points[k], self.points[k + 1], self.points[k + ROW], self.points[k + ROW + 1]);
+        let (s, t) = ((x - i as f64) as f32, (y - j as f64) as f32);
+        Some(if s >= t { a + (b - a) * s + (d - b) * t } else { a + (c - a) * t + (d - c) * s })
+    }
+}
 
 /// Which corner points make up the two triangles of a square.
 pub(crate) fn square(i: usize, j: usize) -> [(usize, usize); 6] {
@@ -164,6 +192,7 @@ impl World {
             triangles: Vec::with_capacity((CELLS * CELLS + 4 * CELLS) * 6),
             solid: CELLS * CELLS * 6,
             props: Vec::new(),
+            boulders: Vec::new(),
         };
         for j in 0..ROW {
             for i in 0..ROW {
@@ -200,6 +229,12 @@ impl World {
                 piece.triangles.extend([a, c, d, a, d, b]);
             }
         }
+        if id.depth >= BOULDERS_FROM {
+            self.boulders(b, &mut piece);
+            if self.works_near(b, id.middle(), id.edge(b.radius)) {
+                piece.boulders.retain(|p| !self.cleared(b, (origin + p.at.as_dvec3()).normalize()));
+            }
+        }
         if id.depth == FINEST {
             scatter(&mut piece);
             if self.works_near(b, id.middle(), id.edge(b.radius)) {
@@ -210,6 +245,50 @@ impl World {
             }
         }
         Some(piece)
+    }
+
+    /// Whether a boulder lies somewhere, and its size, are asked of the finest ground under it, so
+    /// that every piece over the same spot agrees. Its height is that of the piece it is drawn on.
+    fn boulders(&self, b: &crate::data::Body, piece: &mut Piece) {
+        let id = piece.id;
+        let split = 1u32 << (FINEST - id.depth);
+        let up = piece.origin.normalize().as_vec3();
+        for small in (0..split * split).map(|n| PieceId { depth: FINEST, x: id.x * split + n % split, y: id.y * split + n / split, ..id }) {
+            let mut random = dice(small, 0x5EED);
+            let spacing = small.edge(b.radius) / CELLS as f64;
+            // By area, since the pieces of a small moon are smaller.
+            let tries = (BOULDERS * (small.edge(b.radius) / 100.0).powi(2)).round() as usize;
+            for _ in 0..tries {
+                let (x, y, pick, size, turn) = (random(), random(), random(), random(), random());
+                // They lie in fields, below rock and seldom on salt. Most places are ruled out before the
+                // ground is worked out, which costs far more.
+                let level = small.point(x as f64 * CELLS as f64, y as f64 * CELLS as f64) * b.radius;
+                let field = 0.25 + 0.75 * crate::noise::noise(level / 170.0, 71) + 0.4 * crate::noise::noise(level / 45.0, 72);
+                let wanted = |rock: f64, salt: f64| (field + 0.55 * rock).clamp(0.05, 1.0) * (1.0 - 0.95 * salt);
+                if pick as f64 > wanted(1.0, 0.0) {
+                    continue;
+                }
+                let ground = |dx: f64, dy: f64| {
+                    let dir = small.point(x as f64 * CELLS as f64 + dx, y as f64 * CELLS as f64 + dy);
+                    let (h, cover) = self.land(b, dir, spacing).unwrap_or_default();
+                    (dir * (b.radius + h), cover)
+                };
+                let (at, cover) = ground(0.0, 0.0);
+                if pick as f64 > wanted(cover.rock, cover.salt) {
+                    continue;
+                }
+                let lean = (ground(1.0, 0.0).0 - at).cross(ground(0.0, 1.0).0 - at).normalize().as_vec3();
+                // Nor does one lie on a ledge or in a crack, where it would hang in the air or be buried.
+                let behind = (at - ground(-1.0, 0.0).0).cross(at - ground(0.0, -1.0).0).normalize().as_vec3();
+                if lean.dot(up) < 0.85 || lean.dot(behind) < 0.95 {
+                    continue;
+                }
+                let size = 0.45 + 1.35 * size.powi(2);
+                let Some(on) = piece.height_at(id.locate(at.normalize())) else { continue };
+                let sunk = (size * STONE_TOP - BOULDER_TOP).max(0.0);
+                piece.boulders.push(Prop { at: on - lean * sunk, up: lean, turn: turn * std::f32::consts::TAU, size, scrub: false });
+            }
+        }
     }
 
     /// Finest pieces that reach within `reach` metres of a position, for collision.
@@ -273,18 +352,22 @@ impl World {
     }
 }
 
-/// Stones and scrub, the same on every client because they follow from the piece's own number.
-fn scatter(piece: &mut Piece) {
-    let id = piece.id;
-    let mut seed = (id.x as u64) << 32 | (id.y as u64) << 4 | id.face as u64;
-    let mut random = || {
+/// Random numbers from 0 to 1, always the same for one piece.
+fn dice(id: PieceId, salt: u64) -> impl FnMut() -> f32 {
+    let mut seed = ((id.x as u64) << 32 | (id.y as u64) << 4 | id.face as u64) ^ salt << 48;
+    move || {
         // splitmix64
         seed = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = seed;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
         z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         ((z ^ (z >> 31)) >> 40) as f32 / (1u64 << 24) as f32
-    };
+    }
+}
+
+/// Stones and scrub, the same on every client because they follow from the piece's own number.
+fn scatter(piece: &mut Piece) {
+    let mut random = dice(piece.id, 0);
     let up = piece.origin.normalize().as_vec3();
     for _ in 0..1_600 {
         let (x, y, pick, size, turn) = (random() * CELLS as f32, random() * CELLS as f32, random(), random(), random());
@@ -297,10 +380,7 @@ fn scatter(piece: &mut Piece) {
         if steep > 0.2 || random() > wanted {
             continue;
         }
-        let (a, b, c, d) = (piece.points[k], piece.points[k + 1], piece.points[k + ROW], piece.points[k + ROW + 1]);
-        let (s, t) = (x - i as f32, y - j as f32);
-        // On the same triangle as the ground.
-        let at = if s >= t { a + (b - a) * s + (d - b) * t } else { a + (c - a) * t + (d - c) * s };
+        let Some(at) = piece.height_at(DVec2::new(x as f64, y as f64)) else { continue };
         let size = if is_scrub { 0.25 + 0.5 * size } else { 0.07 + 0.5 * size.powi(4) };
         piece.props.push(Prop { at, up: piece.normals[k], turn: turn * std::f32::consts::TAU, size, scrub: is_scrub });
     }
@@ -327,7 +407,7 @@ pub fn choose(world: &World, body: u16, camera: DVec3, detail: f64, ready: &mut 
         if middle.dot(camera / distance.max(1.0)).clamp(-1.0, 1.0).acos() - half > sight {
             continue;
         }
-        let height = (distance - b.radius).clamp(-1_000.0, 2_500.0);
+        let height = (distance - b.radius).min(2_500.0);
         let gap = ((middle * (b.radius + height) - camera).length() - edge * 0.71).max(0.0);
         // Ground with a cave mouth in it stays fine for longer, so the hole does not come and go.
         // The same for ground under a site, which would poke through its floors if it were coarse.

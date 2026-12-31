@@ -95,6 +95,14 @@ static func keep_out_of(material: ShaderMaterial, count: int, into: Transform3D,
 		material.set_shader_parameter("room_high", high)
 
 
+## Drawn after windows and canopies for a camera outside, or they would show through any cloud; before them for one
+## that looks out through one.
+static func over_glass(material: ShaderMaterial, outside: bool) -> void:
+	var order := 1 if outside else -1
+	if material.render_priority != order:
+		material.render_priority = order
+
+
 static func approach(from: float, to: float, seconds: float, delta: float) -> float:
 	var v := lerpf(from, to, 1.0 - exp(-delta / seconds))
 	return to if absf(v - to) < 0.0005 else v

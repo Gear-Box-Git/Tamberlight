@@ -644,7 +644,7 @@ fn walk(game: &mut Game<MemoryStorage>, who: AccountId, ship: Option<tl_core::It
         let yaw = me.last_input_yaw + (-way.x).atan2(-way.z) - me.look_yaw;
         let input = FootInput { move_dir: DVec3::NEG_Z, yaw, ..Default::default() };
         doors.step(cabin("tern").unwrap(), tl_core::TICK_DT, |_| false);
-        let tern = Aboard { id, model: "tern", pose: s.pose, vel: s.vel, doors };
+        let tern = Aboard { id, model: "tern", pose: s.pose, vel: s.vel, doors, air: None };
         let around = Around { world: &game.world, doors: &AllDoors::default(), ships: vec![tern], crates: vec![], tick: tl_core::Tick(game.tick().0 + 1) };
         step_person(&mut me, &input, &around);
         game.step(|a, _| if a == who { Control::Foot(input) } else { Control::None });
@@ -812,12 +812,17 @@ fn nobody_hops_vantrys_rails_and_steps_lead_back_up() {
 
 #[test]
 fn someone_pushed_out_of_a_ship_in_flight_is_brought_back_in() {
-    for flying in [true, false] {
+    // High over Vantry they fall. In space they float beside the ship, and fly home by themselves.
+    let over = Pose { frame: FrameId::Body(body::VANTRY), pos: DVec3::new(0.0, 3_000.0, 0.0), rot: DQuat::IDENTITY };
+    for (falls, floats) in [(true, false), (false, true), (false, false)] {
         let mut game = open(&MemoryStorage::new());
         game.join(ANN, "Ann").unwrap();
         let item = ship_of(&game, ANN);
         let ship = game.ship(item).unwrap().0;
-        if flying {
+        if falls {
+            game.ship_mut(item).unwrap().pose = over;
+        }
+        if floats {
             game.ship_mut(item).unwrap().pose.pos += DVec3::Y * 5_000.0;
         }
         fly(&mut game, 60, PilotInput { gear_down: true, ..Default::default() });
@@ -830,7 +835,7 @@ fn someone_pushed_out_of_a_ship_in_flight_is_brought_back_in() {
         (0..30).for_each(|_| game.step(|_, _| Control::None));
         assert!(!aboard(&game));
         (0..30 * 3).for_each(|_| game.step(|_, _| Control::None));
-        assert_eq!(aboard(&game), flying, "outside a parked ship is a fine place to be");
+        assert_eq!(aboard(&game), falls, "outside a parked ship is a fine place to be, floats: {floats}");
     }
 }
 
@@ -1041,4 +1046,34 @@ fn someone_saved_where_a_wall_now_stands_wakes_beside_it() {
     let mut game = open(&disk);
     game.join(ANN, "Ann").unwrap();
     assert_eq!(place(&game).pos, was.pos);
+}
+
+#[test]
+fn everyone_hears_who_came_and_who_went() {
+    let mut game = open(&MemoryStorage::new());
+    let news = |game: &mut Game<MemoryStorage>| -> Vec<_> {
+        let to = |(a, m)| if let ToClient::Event(GameEvent::Here { name, change, players, .. }) = m { Some((a, name, change, players)) } else { None };
+        game.take_out().into_iter().filter_map(to).collect()
+    };
+    let (sam, ari) = (AccountId(501), AccountId(502));
+    game.join(sam, "Sam").unwrap();
+    news(&mut game);
+    game.join(ari, "Ari").unwrap();
+    let mut told = news(&mut game);
+    told.sort_by_key(|t| t.0);
+    assert_eq!(told.iter().map(|t| (t.0, t.1.as_str(), t.2)).collect::<Vec<_>>(), [(sam, "Ari", Coming::Joined), (ari, "Ari", Coming::Joined)]);
+    let mut hangars: Vec<_> = told[0].3.iter().map(|p| p.hangar.unwrap()).collect();
+    hangars.dedup();
+    assert_eq!(hangars.len(), 2, "each beside their own hangar");
+    // Taking over a connection is not coming again.
+    game.join(ari, "Ari").unwrap();
+    let told = news(&mut game);
+    assert_eq!((told.len(), told[0].0, told[0].2, told[0].3.len()), (1, ari, Coming::Again, 2));
+    game.leave(ari);
+    let told = news(&mut game);
+    assert_eq!((told.len(), told[0].0, told[0].2, told[0].3.len()), (1, sam, Coming::Lost, 1));
+    game.join(ari, "Ari").unwrap();
+    news(&mut game);
+    game.quit(ari);
+    assert_eq!(news(&mut game)[0].2, Coming::Left);
 }

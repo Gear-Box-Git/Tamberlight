@@ -1,11 +1,11 @@
 //! What crosses the network. The client only asks; the server decides.
 
-use crate::{deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{StoryAsk, StoryNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::{deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{LocalNews, StoryAsk, StoryNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 20;
+pub const PROTOCOL: u32 = 30;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -34,6 +34,10 @@ pub struct FootInput {
     /// Floating only: come to rest beside the nearest ship or station when not pushing. Off, the
     /// person keeps drifting. On unless the player switches it off.
     pub dampeners: bool,
+    /// Floating only: hold on to whatever is within arm's reach, and be carried with it.
+    pub hold: bool,
+    /// Floating only: let the suit's jets fly back to the door of the nearest ship.
+    pub home: bool,
     pub run: bool,
     pub crouch: bool,
     pub jump: bool,
@@ -56,6 +60,8 @@ impl Default for FootInput {
             pitch: 0.0,
             roll: 0.0,
             dampeners: true,
+            hold: false,
+            home: false,
             run: false,
             crouch: false,
             jump: false,
@@ -80,6 +86,8 @@ pub enum Action {
     /// Doors, lifts, seats, ladders, switches, terminals. `point` is the name in the model.
     Interact { target: EntityId, point: String },
     LeaveSeat,
+    /// Helmet on or off by hand. It cannot come off where the air is bad.
+    Helmet { on: bool },
     PickUp { item: EntityId },
     /// Put down or strap the held crate.
     Place { pose: Pose, strap: bool },
@@ -107,6 +115,8 @@ pub enum Action {
     /// Friends, parties and companies.
     Social(SocialAsk),
     Story(StoryAsk),
+    /// Stop one of the residents near you for a word, by their number in [`LocalNews::Here`].
+    Greet(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -130,7 +140,7 @@ pub enum ToClient {
     Spawn { id: EntityId, item: Option<ItemId>, kind: EntityKind, pose: Pose },
     Despawn { id: EntityId },
     Event(GameEvent),
-    /// A `tl_combat::Tell`.
+    /// Everything new about combat this tick, at most one a tick: read it with `tl_combat::decode_all`.
     Combat(Vec<u8>),
 }
 
@@ -165,7 +175,8 @@ pub enum Refusal {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum EntityKind {
-    Person { name: String },
+    /// `player` is false for townspeople, guards and others the server plays.
+    Person { name: String, player: bool },
     /// Key into `data/ships`.
     Ship { model: String },
     /// Key into `data/goods`.
@@ -243,6 +254,8 @@ pub enum GameEvent {
     JobChanged { job: u64, stage: u8, done: bool },
     /// So many of what this stage asks for are done, such as gates or kilograms.
     JobCount { job: u64, stage: u8, done: u32 },
+    /// Where the ships of a job are, about once a second while they matter.
+    JobSpot { job: u64, name: String, pose: Pose },
     Paid { amount: i64, balance: i64 },
     CrateDamaged { id: EntityId, condition: f32 },
     /// Sent when a crate is strapped down or let go, and after the spawn of each one that is strapped.
@@ -260,7 +273,40 @@ pub enum GameEvent {
     Seam { target: EntityId, point: String, state: SeamState },
     Social(SocialNews),
     Story(StoryNews),
+    Local(LocalNews),
     Back(BackNews),
+    /// To the wearer only.
+    Suit(SuitNews),
+    /// Someone came or went. For everyone on a small server, the one who came too.
+    Here { about: EntityId, name: String, change: Coming, players: Vec<Present> },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SuitNews {
+    /// A quarter of the suit's air is left.
+    AirLow,
+    /// None is left. Seconds until the wearer blacks out are few.
+    AirGone,
+    /// They blacked out or were left behind, and someone brought them in.
+    BroughtBack,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Coming {
+    Joined,
+    /// On a new connection before the old one was missed. Only they are told.
+    Again,
+    Left,
+    /// Their connection dropped. They may be back.
+    Lost,
+}
+
+/// Someone who is playing now.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Present {
+    pub name: String,
+    /// Where a ship of theirs stands at Corrin Ring, counted from 0. Their flat is beside it.
+    pub hangar: Option<u16>,
 }
 
 /// About being brought back, for whoever asked.

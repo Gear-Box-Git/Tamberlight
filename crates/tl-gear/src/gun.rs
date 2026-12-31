@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     catalogue::{Ammo, Feed, FireMode, GunSpec, Maker},
     chance::unit,
+    made::Made,
     stats::{kick_now, Stats},
 };
 
@@ -101,8 +102,9 @@ pub struct Gun {
     pub spec: String,
     pub parts: Vec<String>,
     pub seed: u64,
-    /// The player who made it, if one did. Stays with the gun when it is sold.
-    pub made_by: Option<String>,
+    /// `None` for one from a shop.
+    #[serde(default)]
+    pub made: Option<Made>,
     /// What is in it. Tube and break guns use one that never leaves.
     pub mag: Option<Magazine>,
     pub mode: usize,
@@ -201,7 +203,7 @@ impl Gun {
             spec: spec.id.clone(),
             parts: Vec::new(),
             seed,
-            made_by: None,
+            made: None,
             mag: fixed,
             mode: 0,
             shots: 0,

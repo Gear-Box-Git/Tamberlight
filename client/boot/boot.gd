@@ -5,6 +5,7 @@ extends Node3D
 ##   -- --preview=NAME   switch on an unfinished feature in worlds started from here, such as outposts or ships
 ##   -- --walkabout      start at home, walk to the ship and into it with real keys, then quit
 ##   -- --try-all        start every row of the test menu in a new test world, then quit
+##   -- --play-jobs[=WORDS]  play the jobs in a new test world with real keys, or those with a word in their key
 ##   -- --at-home        with --capture, start in the flat instead of the pilot's seat
 ##   -- --capture=PATH   start a world, save one picture, then quit
 ##   -- --fleet=FOLDER  with --preview=ships, borrow every ship in turn, fly it a little, save pictures, then quit
@@ -32,6 +33,7 @@ var story: StoryScene
 ## Seen from behind instead of from the player's own eyes.
 var outside := false
 var _aboard := -1
+var _aboard_model := 0 ## its model, which can change under the same number
 var _behind := ShipView.new()
 var _reading := 0.0
 var _screens: UiCockpitScreens
@@ -48,6 +50,8 @@ func _ready() -> void:
 	var fleet := ""
 	var walkabout := false
 	var try_all := false
+	var play_jobs := false
+	var which: PackedStringArray = []
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--smoke":
 			smoke = true
@@ -58,6 +62,9 @@ func _ready() -> void:
 			_time_views()
 		elif arg == "--try-all":
 			try_all = true
+		elif arg.begins_with("--play-jobs"):
+			play_jobs = true
+			which = arg.trim_prefix("--play-jobs").trim_prefix("=").split(",", false)
 		elif arg == "--at-home":
 			at_home = true
 		elif arg == "--outside":
@@ -128,6 +135,9 @@ func _ready() -> void:
 	elif try_all:
 		var good: bool = await TryAll.new().run(self)
 		await _finish("TRY ALL", good)
+	elif play_jobs:
+		var good: bool = await PlayJobs.new().run(self, which)
+		await _finish("PLAY JOBS", good)
 	elif walkabout:
 		await _joined()
 		var good: bool = await Walkabout.new().run(self)
@@ -248,7 +258,8 @@ func _look_from(me: Dictionary, dt: float) -> void:
 
 ## A ship draws its rooms, lights them and runs its screens only for a camera that is inside.
 func _go_aboard(ship: int) -> void:
-	if ship == _aboard:
+	var model: int = entities.ships[ship].get_instance_id() if entities.ships.has(ship) else 0
+	if ship == _aboard and model == _aboard_model:
 		return
 	if entities.ships.has(_aboard):
 		entities.ships[_aboard].set_aboard(false)
@@ -258,6 +269,7 @@ func _go_aboard(ship: int) -> void:
 		entities.ships[ship].set_aboard(true)
 		_screens = UiCockpitScreens.fit(entities.ships[ship], ui.state)
 	_aboard = ship
+	_aboard_model = model
 
 
 func _use_hands(me: Dictionary) -> void:
@@ -375,7 +387,10 @@ func _smoke_sit() -> bool:
 	_press(KEY_F, true)
 	await get_tree().create_timer(0.2).timeout
 	_press(KEY_F, false)
-	await get_tree().create_timer(1.0).timeout
+	for i in 50: # sitting down takes longer on a busy computer
+		if ui.state.context == "pilot":
+			break
+		await get_tree().create_timer(0.1).timeout
 	print("back in the seat: %s, offered %s" % [ui.state.context, hands.use.get("text", "nothing")])
 	return ui.state.context == "pilot"
 

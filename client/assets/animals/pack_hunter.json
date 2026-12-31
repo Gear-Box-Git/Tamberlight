@@ -1220,7 +1220,7 @@
  "name": "pack_hunter",
  "forward": "-Z",
  "up": "+Y",
- "tris": 64336,
+ "tris": 59000,
  "bounds": [
   [
    -0.186,

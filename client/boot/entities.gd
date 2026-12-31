@@ -14,6 +14,7 @@ const BODIES := ["body_m", "body_f", "body_m2", "body_f2"]
 var nodes: Dictionary[int, Node3D] = {}
 var ships: Dictionary[int, ShipModel] = {}
 var people: Dictionary[int, PersonRig] = {}
+var players: Dictionary[int, bool] = {} # those of them who are not townspeople or guards
 ## Makes the slate that the player themselves wears, with working screens. Others wear one that only glows.
 var own_slate := Callable()
 var me := -1
@@ -22,6 +23,9 @@ var crates: Dictionary[int, CargoCrate] = {}
 var packs: Dictionary[int, String] = {}
 ## What is in each crate, by the good's key.
 var goods: Dictionary[int, String] = {}
+## Crates on the ground that went out of sight, behind a wall as often as not: what is in each, the place it
+## lies at and where there. The guide leads back to them.
+var unseen: Dictionary[int, Array] = {}
 ## Which seat each person is in, by the seat's name in the ship model.
 var seats: Dictionary[int, String] = {}
 ## Places the server has named, so that its messages about doors find them.
@@ -30,6 +34,10 @@ var places: Dictionary[int, Place] = {}
 var bases: Dictionary[int, BaseSite] = {}
 ## Seams of ore, by "place/point". The state is `SeamState` of tl-core.
 var seams: Dictionary[String, SeamRock] = {}
+## The air in ships' rooms and what their doors wait for, by "ship/point": the value and when it came.
+var locks: Dictionary[String, Array] = {}
+## Ships whose models are still loading, by id: what the server has said about each since, to be told again.
+var _coming: Dictionary[int, Array] = {}
 var _appeared: Dictionary[int, float] = {}
 var _tools: Dictionary[int, PersonHands] = {}
 var _lit: Dictionary[int, bool] = {}
@@ -49,6 +57,9 @@ func _ready() -> void:
 func _on_spawned(id: int, info: Dictionary) -> void:
 	_remove(id)
 	var kind: Dictionary = info["kind"]
+	if _has_model(kind.get("model", "")) and not ShipFiles.is_loaded(kind["model"]) and _is_far(id):
+		_bring(id, info)
+		return
 	if kind["type"] == "Place":
 		var place := scenery.find(kind["name"], Game.transform_of(id).origin)
 		if place == null and Game.is_outpost(info.get("body", -1)):
@@ -66,6 +77,8 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 	if kind["type"] == "Missile":
 		return # drawn by CombatRoot
 	if kind["type"] == "Person":
+		if kind["player"]:
+			players[id] = true
 		_person(id)
 		return
 	if kind["type"] == "Ember":
@@ -78,6 +91,7 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 		return
 	if kind["type"] == "Crate":
 		crates[id] = CargoCrate.create(kind["good"])
+		unseen.erase(id)
 		goods[id] = kind["good"]
 	if kind["type"] == "Pack":
 		packs[id] = kind["name"]
@@ -94,8 +108,30 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 		VfxRoot.current.fit(id, node)
 
 
+static func _has_model(ship: String) -> bool:
+	return ResourceLoader.exists("res://assets/ships/%s/%s_in.glb" % [ship, ship])
+
+
+## Nobody notices a ship that far off a second late, but a game that stops for half a second is felt at once.
+func _is_far(id: int) -> bool:
+	var cam := get_viewport().get_camera_3d()
+	return cam != null and nodes.has(me) and Game.transform_of(id).origin.distance_to(cam.global_position) > 150.0
+
+
+func _bring(id: int, info: Dictionary) -> void:
+	var said := []
+	_coming[id] = said
+	await ShipFiles.load_quietly(info["kind"]["model"], get_tree())
+	if not is_inside_tree() or not _coming.has(id) or not is_same(_coming[id], said):
+		return  # it went, or came anew, meanwhile
+	_coming.erase(id)
+	_on_spawned(id, info)
+	for again: Callable in said:
+		again.call()
+
+
 func _ship(id: int, model: String) -> Node3D:
-	if not ResourceLoader.exists("res://assets/ships/%s/%s_in.glb" % [model, model]):
+	if not _has_model(model):
 		return _grey_ship()
 	var ship := ShipModel.create(model)
 	if ship == null:
@@ -132,6 +168,7 @@ func _person(id: int) -> void:
 	people[id] = rig
 	var body := body_of(id)
 	rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/suit_dray_%s.glb" % body, false)
+	PersonFace.wear(rig, body, id)
 	Game.follow_person(id, rig)
 	rig.set_ground_probe(Game.floor_under.bind(id))
 	var hands := PersonHands.new()
@@ -142,6 +179,9 @@ func _person(id: int) -> void:
 
 
 func _on_state(id: int, state: Dictionary) -> void:
+	if _coming.has(id):
+		_coming[id].append(_on_state.bind(id, state))
+		return
 	if people.has(id) and state["person"] != null:
 		_dress(id, state["person"])
 	elif crates.has(id):
@@ -200,10 +240,22 @@ func _remove(id: int) -> void:
 		if key.begins_with("%d/" % id):
 			seams[key].queue_free()
 			seams.erase(key)
+	for key: String in locks.keys():
+		if key.begins_with("%d/" % id):
+			locks.erase(key)
 	ships.erase(id)
 	people.erase(id)
+	players.erase(id)
 	_tools.erase(id)
 	seats.erase(id)
+	if crates.has(id) and not _lit.get(id, false) and nodes.has(id):
+		var at := nodes[id].global_position
+		var near: Place = null
+		for place: Place in places.values():
+			if near == null or place.global_position.distance_to(at) < near.global_position.distance_to(at):
+				near = place
+		if near != null:
+			unseen[id] = [goods.get(id, ""), near, near.global_transform.affine_inverse() * at]
 	crates.erase(id)
 	packs.erase(id)
 	goods.erase(id)
@@ -211,6 +263,7 @@ func _remove(id: int) -> void:
 	_lit.erase(id)
 	_helmets.erase(id)
 	_dimmed.erase(id)
+	_coming.erase(id)
 	if nodes.has(id):
 		nodes[id].queue_free()
 		nodes.erase(id)
@@ -218,6 +271,8 @@ func _remove(id: int) -> void:
 
 func _on_event(event: Dictionary) -> void:
 	match event["type"]:
+		"PointChanged" when _coming.has(event["target"]):
+			_coming[event["target"]].append(_on_event.bind(event))
 		"PointChanged" when places.has(event["target"]):
 			var settling := _now() - _appeared[event["target"]] < SETTLE_SECONDS
 			places[event["target"]].set_point(event["point"], event["open"], 0.0 if settling else -1.0)
@@ -228,7 +283,10 @@ func _on_event(event: Dictionary) -> void:
 			bases[event["id"]].show_modules(event["modules"])
 		"PointChanged" when ships.has(event["target"]):
 			var ship := ships[event["target"]]
-			if _now() - _appeared[event["target"]] < SETTLE_SECONDS:
+			# Air and airlocks: see crates/tl-server/src/airlock.rs for the names.
+			if ship.data.door(event["point"]).is_empty():
+				locks["%d/%s" % [event["target"], event["point"]]] = [float(event["open"]), _now()]
+			elif _now() - _appeared[event["target"]] < SETTLE_SECONDS:
 				ship.set_group(ship.data.door(event["point"])["group"], event["open"])
 			else:
 				ship.set_door(event["point"], event["open"] > 0.5, Game.docked_door(event["target"]) == event["point"])

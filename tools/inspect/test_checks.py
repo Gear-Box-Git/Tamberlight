@@ -4,6 +4,9 @@ import unittest
 import numpy as np
 
 import checks
+import mirrored
+import slits
+import swing
 from space import Space
 
 
@@ -63,6 +66,61 @@ class Ends(unittest.TestCase):
         self.assertEqual(checks.ends(space(collar, (rod((0, 2, -.02), (0, 2, 4), .05), "steel"))), [])
 
 
+    def test_kept_and_left_out(self):
+        """Pipe ends the Tern really had, and the tips of handles and chair legs that are meant."""
+        what = lambda *t: [x["what"] for x in checks.ends(space(*t))]
+        self.assertEqual(what((rod((0, 1, -.02), (0, 1, .5), .012), "steel")), [])
+        self.assertEqual(what((rod((0, 1, -.02), (0, 1, .7), .03), "steel")), ["rail or rod has a bare cut end"])
+        sign = (box((1, .3, .01), (0, 2, .055)), "paint")
+        words = [(rod((-.3 + .1 * i, 2, .06), (-.3 + .1 * i, 2, .065), .03 + .002 * (i % 3), 10 + 2 * (i % 3)), "white") for i in range(7)]
+        self.assertEqual(what(sign, *words, (rod((0, 2, .07), (0, 2, 4.1), .05), "steel"), (box((6, 3, .1), (0, 1.5, 4.05)), "wall")), ["pipe runs into a sign"])
+
+    def test_duct(self):
+        duct = lambda z: (box((.4, .3, z), (0, 2.4, z / 2)), "tin")
+        far = (box((6, 3, .1), (0, 1.5, 3.05)), "wall")
+        self.assertEqual([x["what"] for x in checks.ends(space(duct(2.8), far))], ["duct or boxed beam ends in the air"])
+        self.assertEqual(checks.ends(space(duct(3.02), far)), [])
+
+
+class Moves(unittest.TestCase):
+    def door(self, things, pose, slides=None, hinges=()):
+        s = space((box((1, 2, .05), (0, 1, 1)), "door"), *things)
+        i = np.flatnonzero(s.mat == "door")
+        return [x["part"] for x in checks.moves(s, [swing.Body("leaf", "leaf", i, pose, (), slides, hinges)])]
+
+    def test_slides(self):
+        go = lambda v: (np.eye(3), np.array([1.0, 0, 0]) * v)
+        x = np.array([1.0, 0, 0])
+        self.assertEqual(self.door([(box((.4, .8, .4), (1.2, .4, 1)), "chest")], go, x), ["rooms/chest"])
+        self.assertEqual(self.door([(box((.4, .8, .4), (1.2, .4, 1.3)), "chest")], go, x), [])
+        self.assertEqual(self.door([(box((3, 2.5, .1), (2.05, 1.25, 1)), "lining")], go, x), [])        # into its own wall
+
+    def test_swings(self):
+        o = np.array([-.5, 0, 1])
+
+        def go(v):
+            R = swing.turn((0, 1, 0), -1.5 * v)
+            return R, o - R @ o
+        hinge = [(o, np.array([0, 1.0, 0]))]
+        self.assertEqual(self.door([(rod((0, 0, 1.6), (0, 2, 1.6), .04), "post")], go, None, hinge), ["rooms/post"])
+        self.assertEqual(self.door([(rod((1, 0, 1.6), (1, 2, 1.6), .04), "post")], go, None, hinge), [])
+
+
+class Place(unittest.TestCase):
+    def test_measure(self):
+        """measure.py --place: one box in the air, one pushed into another."""
+        import measure
+        import space as spaces
+        names = ["floor#0", "a#0", "b#0", "c#0"]
+        parts = [box((6, .1, 6), (0, -.05, 3)), box((.5, .5, .5), (0, .25, 1)), box((.5, .5, .5), (.3, .25, 1.1)), box((.3, .3, .3), (2, 1, 2))]
+        s = Space(np.concatenate(parts), np.repeat(names, 12), np.repeat("tin", 48), {}, "place")
+        was, spaces.place = spaces.place, lambda _: s
+        try:
+            self.assertEqual([(r["kind"], r["part"]) for r in measure.place("x")], [("floating", "c#0"), ("overlap", "a#0")])
+        finally:
+            spaces.place = was
+
+
 class Signs(unittest.TestCase):
     def sheet(self):
         x, y = .4, .15
@@ -118,6 +176,28 @@ class List(unittest.TestCase):
             self.assertEqual(assets.bad(), ["test: mug"])
         finally:
             assets.LIST = keep
+
+
+class Mirrored(unittest.TestCase):
+    def test_only_the_turned_over_triangle(self):
+        right = np.array([[(0, 1), (1, 1), (0, 0)]], float)      # as every painted sheet in the ships: counted from the top, seen turned
+        self.assertEqual(mirrored.flipped([("NO STEP", (.2, .6))], right), [])
+        self.assertEqual(mirrored.flipped([("NO STEP", (.2, .6))], right[:, [0, 2, 1]]), [("NO STEP", 0)])
+        self.assertEqual(mirrored.flipped([("NO STEP", (.9, .1))], right[:, [0, 2, 1]]), [])
+
+
+class Slits(unittest.TestCase):
+    def test_finds_the_corner_left_open(self):
+        def closed(gap):
+            walls = [box((4, 3, .1), (0, 1.5, -2)), box((4, 3, .1), (0, 1.5, 2)), box((.1, 3, 4.1), (-2, 1.5, 0)), box((.1, 3, 3.95 - gap), (2, 1.5, gap / 2)),
+                     box((4.2, .1, 4.2), (0, 0, 0)), box((4.2, .1, 4.2), (0, 3, 0))]
+            T = np.concatenate(walls)
+            data = {"probes": [{"at": [0, 1.5, 0], "size": [4, 3, 4], "interior": True}]}
+            return slits.slits(Space(T, np.repeat([f"w{i}" for i in range(len(walls))], 12), np.full(len(T), "x"), data, "place"))
+        self.assertEqual(closed(0), [])
+        found = closed(.1)
+        self.assertEqual(len(found), 1)
+        self.assertLess(np.hypot(found[0]["at"][0] - 2, found[0]["at"][2] + 2), .3)
 
 
 if __name__ == "__main__":
