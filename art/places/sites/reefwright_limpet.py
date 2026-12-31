@@ -62,7 +62,7 @@ def build():
     ((s0, s1),), staff = limpet(p, "staff_shell", 6.6, 5.0, BACK, 12, [(0, 2.0, 2.4)], 2)
     rg.porch(p, "ward", 0, f1 - 0.9, f0 + 2.4, 2.6, 2.6, room=ward)            # airlock, wide enough for a stretcher
     # link between the shells, from the staff shell's front to the back of the ward
-    rg.porch(p, "staff", 0, s1 - 0.7, -BACK[2] - b1 + 0.7, axis=BACK, lock=False, inner=True, room=staff)
+    rg.porch(p, "staff", 0, s1 - 1.25, -BACK[2] - b1 + 0.7, axis=BACK, lock=False, inner=True, room=staff)
 
     for i, a in enumerate((48, 80, 112, -48, -80, -112)):
         p.put("rf_medbed", pol(9.6, a), a + 180)

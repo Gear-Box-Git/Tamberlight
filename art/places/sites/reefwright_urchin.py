@@ -69,7 +69,7 @@ def build():
     at = lambda x, z, y=0.0: X * x + Z * z + [0, FLOOR + y, 0]
     zr, xe = near + 1.75, 3.95
     r.box("blue_grey", (xe - 1.6, 0.24, 1.15), at((xe + 1.6) / 2, zr - 0.5, -0.13), ry(DOOR), bevel=0.05, color=0.75, solid=True)
-    rf.vine(r, rf.SHELL, [at(1.7, zr - 0.5, -0.2), at(2.8, zr - 0.7, -0.5), at(3.0, zr - 2.2, -1.6)], [0.12, 0.16, 0.2], 14, rf.BONE)
+    rf.vine(r, rf.SHELL, [at(1.7, zr - 0.5, -0.2), at(2.8, zr - 0.7, -0.5), at(3.0, 5.4, -1.6)], [0.12, 0.16, 0.2], 14, rf.BONE)
     rf.vine(r, rf.SHELL, np.array([at(x, zr, 1.05) for x in np.linspace(1.65, xe - 0.05, 4)]), 0.05, 12, rf.BONE, exact=True)
     rf.vine(r, rf.SHELL, np.array([at(xe - 0.05, z, 1.05) for z in np.linspace(zr, zr - 0.95, 3)]), 0.05, 12, rf.BONE, exact=True)
     r.collide((xe - 1.6, 1.3, 0.12), at((xe + 1.6) / 2, zr, 0.6), ry(DOOR)).collide((0.12, 1.3, 1.1), at(xe - 0.05, zr - 0.5, 0.6), ry(DOOR))
@@ -87,7 +87,7 @@ def build():
                 rg.solid_along(r, q, [0.20, 0.15, 0.2])
         else:
             ys = y - 1.5
-            s = pol(math.sqrt((R + 0.3) ** 2 - (ys - C[1]) ** 2), a, ys)
+            s = pol(math.sqrt((R - 0.1) ** 2 - (ys - C[1]) ** 2), a, ys)
             e = pol(IN + 1.0, a, y)
             rf.vine(r, rf.SHELL, [s, (s + e) / 2 - [0, 0.35, 0], e], [0.30, 0.16, 0.28], 18, rf.BONE)
     inside = math.sqrt(R ** 2 - (C[1] - FLOOR) ** 2)
@@ -101,7 +101,7 @@ def build():
     r.cyl("steel_bright", 0.42, 9.0, (0, FLOOR, 0), seg=44, color=rf.COPPER)
     r.collide((1.5, 8, 1.5), (0, FLOOR + 4, 0))
     p.own_mesh("ramp", r)
-    rg.porch(p, "relay", DOOR, far - 0.8, near + 0.9, axis=axis, room=ball)
+    rg.porch(p, "relay", DOOR, far - 1.35, near + 0.9, axis=axis, room=ball)
 
     p.put("rf_console_relay", pol(4.4, -110, FLOOR), -110 + 180)
     p.point("term_relay", "terminal", pol(3.2, -110, FLOOR), 1.6, label="Relay")

@@ -53,7 +53,7 @@ def shell(p):
             m.merge(rf.skin(Mesh(), room[3], hole), rot=ry(yaw), scale=s)
             p.own_mesh(f"cut_step_{i}", m)
         else:
-            p.put(f"rf_shell_{'abc'[i % 3]}", yaw=yaw, scale=s, solid=i < LAST)
+            p.put(f"rf_shell_{'abc'[i % 3]}", (0, -rf.DEEP * s, 0), yaw, scale=s, solid=i < LAST)
             if room:
                 p.put({"harbour": "rf_skin_harbour", "hall": "rf_skin", "pass": "rf_skin_pass"}[room[3]], yaw=yaw, scale=s)
         if i == LAST:  # the sealed wall is dished: wall and floor run on behind it
@@ -64,8 +64,8 @@ def shell(p):
         elif i > LAST and i % 2 == 0:  # sealed chambers, clear of the sealed wall: a box for every two steps
             R, r = radius(yaw)
             p.collide((1.5 * r, 1.6 * r, R * 0.70), spot(yaw, 0, LIFT * r), ry(yaw))
-    p.put("rf_lip")
-    p.put("rf_whisker", (0, 1.7, 0))
+    p.put("rf_lip", (0, -rf.DEEP, 0))
+    p.put("rf_whisker", (0, 1.7 - rf.DEEP, 0))
     eye = Mesh()  # the boss that closes the eye of the spiral, and carries the whiskers
     eye.lathe(rf.SHELL, [(0.6, -1.6), (1.5, -1.3), (2.3, -0.5), (2.6, 0.3), (2.3, 1.0), (1.7, 1.45), (1.2, 1.7), (0, 1.75)], seg=48, color=rf.BONE_DIM, crease=80)
     p.own_mesh("eye", eye)
@@ -78,7 +78,7 @@ def doors(p):
         w, h = {"market": (4.4, 4.2), "mending": (3.6, 3.6)}.get(name, (2.2, 2.6))
         R, r = radius(deg)
         t = 0.6 if w > 3 else 0.4
-        p.own_mesh(f"wall_{name}", Mesh().merge(rf.septum(Mesh(), r, w, h, t, n), spot(deg), ry(deg)))
+        p.own_mesh(f"wall_{name}", Mesh().merge(rf.septum(Mesh(), r, w, h, t, n), spot(deg), ry(deg)), far=1500 if name == "market" else 400, indoors=True)
         X, Z = ry(deg)[:, 0], ry(deg)[:, 2]
         track, full = Mesh(), FLOOR_W * r
 
@@ -92,7 +92,7 @@ def doors(p):
     deg = STEP * LAST
     end = rf.septum(Mesh(), radius(deg)[1], 1.8, 2.1, 0.4, 40)
     end.merge(rf.leaf(Mesh(), 1.8, 2.1, 40), (0, 0, 0.3))
-    p.own_mesh("wall_sealed", Mesh().merge(end, spot(deg), ry(deg)))
+    p.own_mesh("wall_sealed", Mesh().merge(end, spot(deg), ry(deg)), far=400, indoors=True)
 
 
 def short_cut(p):

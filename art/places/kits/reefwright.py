@@ -3,7 +3,7 @@
 A station is one tube wound into a spiral around +Y. Each step of STEP degrees is the same shape,
 GROW times smaller, so one shell piece makes the whole station:
 
-    place.put("rf_shell_a", yaw=STEP * i, scale=GROW ** i)
+    place.put("rf_shell_a", (0, -DEEP * GROW ** i, 0), STEP * i, scale=GROW ** i)
 
 Pivots
   whorl pieces  rf_shell_*, rf_skin*, rf_floor*, rf_lip. Built at step 0 around the spiral's own axis.
@@ -346,9 +346,9 @@ for _k in "abc":
     shell(KIT.add(f"rf_shell_{_k}", Mesh()), _k, seed=ord(_k))
 skin(KIT.add("rf_skin", Mesh()))
 skin(KIT.add("rf_skin_pass", Mesh()), "pass")
-skin(KIT.add("rf_skin_harbour", Mesh()), "harbour")
+skin(KIT.add("rf_skin_harbour", Mesh(), 1500), "harbour")
 floor(KIT.add("rf_floor", Mesh()))
-floor(KIT.add("rf_floor_harbour", Mesh()), "concrete", True)
+floor(KIT.add("rf_floor_harbour", Mesh(), 1500), "concrete", True)
 
 
 @piece()
@@ -1289,3 +1289,11 @@ def rf_lantern_low(m):
     m.lathe(SHELL, [(0.03, -0.16), (0.05, -0.08), (0.12, 0.0), (0.22, 0.10)], seg=28, color=BONE, crease=80)
     vine(m, SHELL, [(0, 0.05, 0), (0.01, -0.2, 0), (0, -0.40, 0)], [0.05, 0.028, 0.03], 12, BONE)
     bells(m, -0.42, 0.42, 0.55, 5, 0.10)
+
+
+# The game leaves rooms undrawn from far off, and takes a piece for part of a room when its own origin lies in one. The
+# middle of the spiral does, so the outside of the shell has its origin DEEP metres above: put it that far (times its
+# scale) below where it belongs.
+DEEP = 60.0
+for _n in ("rf_shell_a", "rf_shell_b", "rf_shell_c", "rf_lip", "rf_whisker"):
+    KIT.pieces[_n] = Mesh().merge(KIT.pieces[_n], (0, DEEP, 0))

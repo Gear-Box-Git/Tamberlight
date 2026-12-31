@@ -75,7 +75,7 @@ def build():
     p.put("rf_niches", pol(6.6, -35), -35 + 180)
 
     for a, r_ in ((55, 17), (100, 15), (-70, 16), (-125, 17)):  # wind vanes and masts
-        p.put("rf_whisker", pol(r_, a), a, scale=0.6)
+        p.put("rf_whisker", pol(r_, a, -0.6 * rf.DEEP), a, scale=0.6)
     p.put("ex_dish", pol(14, 150), 150, scale=0.8)
     p.collide((0.45, 3.2, 0.45), pol(14, 150, 1.6))
     p.put("rf_gourd", pol(14.5, -30), -30, scale=0.8)
