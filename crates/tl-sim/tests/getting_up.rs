@@ -4,7 +4,8 @@ use glam::{DQuat, DVec3};
 use tl_core::{EntityId, FrameId, Pose, Tick, Velocity};
 use tl_foot::{sit, FootInput, FootState};
 use tl_sim::cabin::{cabin, CabinDoors};
-use tl_sim::{leave_seat, seat_pose, step_person, Aboard, AllDoors, Around};
+use tl_sim::place::crate_block;
+use tl_sim::{bring_in, leave_seat, seat_pose, step_person, Aboard, AllDoors, Around};
 use tl_world::World;
 
 const SHIP: EntityId = EntityId(1);
@@ -13,7 +14,7 @@ fn aboard(test: impl Fn(&Around)) {
     let (world, all, doors) = (World::tamber(), AllDoors::default(), CabinDoors::default());
     let pose = Pose { frame: FrameId::System, pos: DVec3::X * 5.0e10, rot: DQuat::IDENTITY };
     let ship = Aboard { id: SHIP, model: "tern", pose, vel: Velocity::default(), doors: &doors };
-    test(&Around { world: &world, doors: &all, ships: vec![ship], tick: Tick(1) });
+    test(&Around { world: &world, doors: &all, ships: vec![ship], crates: vec![], tick: Tick(1) });
 }
 
 fn wait(s: &mut FootState, around: &Around, ticks: u32, input: FootInput) {
@@ -74,4 +75,37 @@ fn whoever_is_put_in_a_ceiling_comes_down_and_can_walk() {
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
     });
+}
+
+#[test]
+fn whoever_was_pushed_out_can_be_brought_back_in() {
+    aboard(|around| {
+        let mut s = FootState::new(FrameId::System, DVec3::X * 5.0e10 + DVec3::Y * 40.0, DVec3::Y, 0.0);
+        assert!(bring_in(&mut s, SHIP, around));
+        let yaw = s.last_input_yaw;
+        wait(&mut s, around, 30, FootInput { yaw, ..Default::default() });
+        assert_eq!(problem(&s, around), None);
+    });
+}
+
+#[test]
+fn a_crate_stops_people_and_whoever_is_in_one_gets_out() {
+    let (world, all, doors) = (World::tamber(), AllDoors::default(), CabinDoors::default());
+    let pose = Pose { frame: FrameId::System, pos: DVec3::X * 5.0e10, rot: DQuat::IDENTITY };
+    let floor = Pose { frame: FrameId::Interior(SHIP), pos: DVec3::new(0.0, -2.05, -3.0), rot: DQuat::IDENTITY };
+    for edge in [0.6, 0.8, 1.2] {
+        let ship = Aboard { id: SHIP, model: "tern", pose, vel: Velocity::default(), doors: &doors };
+        let crates = vec![(floor.frame, crate_block(&floor, edge))];
+        let around = Around { world: &world, doors: &all, ships: vec![ship], crates, tick: Tick(1) };
+        let mut s = FootState::new(floor.frame, floor.pos + DVec3::Z * 2.0, DVec3::Y, 0.0);
+        wait(&mut s, &around, 90, FootInput { move_dir: DVec3::NEG_Z, ..Default::default() });
+        let gap = s.pos.z - floor.pos.z - edge * 0.5;
+        assert!((0.25..0.4).contains(&gap), "{gap:.2} m from a crate of {edge} m, at {}", s.pos);
+        // Where a killed server puts down a crate that someone was carrying.
+        for off in [DVec3::ZERO, DVec3::new(0.1, 0.0, 0.05), DVec3::Z * 0.55] {
+            let mut s = FootState::new(floor.frame, floor.pos + off, DVec3::Y, 0.0);
+            wait(&mut s, &around, 60, FootInput::default());
+            assert_eq!(problem(&s, &around), None, "from {off} in a crate of {edge} m");
+        }
+    }
 }
