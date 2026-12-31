@@ -1,0 +1,31 @@
+// Patchwork Union Commons, 160 m workshop ship. A street of sheds on lift engines.
+// Sizes follow the roster in docs/REQUIREMENTS.md. Masses, engines and air figures are ours.
+(
+    name: "Commons",
+    maker: "Patchwork Union",
+    size: (160.0, 34.0, 48.0),
+    dry_mass: 7000000.0,
+    fuel_capacity: 5000000.0,
+    cargo_capacity: 3000000.0,
+    gyration: (38.4, 40.0, 8.075),
+    main: (thrust: 67500000.0, exhaust: 40000.0, nozzle_loss: 0.12, spool: 2.0, boost: 1.5),
+    lift: Some((
+        engine: (thrust: 189000000.0, exhaust: 28000.0, nozzle_loss: 0.05, spool: 0.8, boost: 1.0),
+        nozzles: [(13.7, -10.2, -28.8), (-13.7, -10.2, -28.8), (13.7, -10.2, 28.8), (-13.7, -10.2, 28.8), (13.7, -10.2, -57.6), (-13.7, -10.2, -57.6), (13.7, -10.2, 57.6), (-13.7, -10.2, 57.6)],
+        reserve: 60.0,
+    )),
+    thrusters: (push: (42000000.0, 42000000.0, 60000000.0), torque: (1630000000.0, 1760000000.0, 87900000.0), exhaust: 25000.0),
+    wing: None,
+    hull: (
+        drag_front: 736.0, drag_side: 4730.0, drag_belly: 6690.0,
+        drag_gear: 243.0, drag_panels: 827.0, drag_brake: 772.0,
+        weathercock: 0.01, damping: 0.5,
+    ),
+    heat: (intake: 7.0, off_belly: 1.8, capacity: 20000.0, limit: 1650.0),
+    gear: (
+        feet: [(16.0, -21.0, -48.0), (-16.0, -21.0, -48.0), (16.0, -21.0, 48.0), (-16.0, -21.0, 48.0), (16.0, -21.0, 0.0), (-16.0, -21.0, 0.0)],
+        stroke: 2.0, time: 8.0, time_by_hand: 24.0, max_speed: 130.0, max_sink: 3.5, wheels: false,
+    ),
+    limits: (turn_rate: (0.09, 0.09, 0.11), g: 1.5, panel_time: 10.0, mode_time: 8.0),
+    drive: (speed: 1.0, fuel_rate: 2500.0),
+)

@@ -8,11 +8,11 @@ const STORM_GAIN := 40.0
 
 ## Share of sunlight reaching `altitude` metres; `sun_sin` is the sine of the sun's elevation.
 static func sun_transmittance(altitude: float, sun_sin: float, dust: float,
-		radius := 200000.0, air_h := 8000.0, dust_h := 2000.0) -> Color:
+		radius := 200000.0, air_h := 8000.0, dust_h := 2000.0, thickness := 1.0) -> Color:
 	var h := maxf(altitude, -2000.0)
 	var r := radius + h
-	var d := dust_h * 0.001 * pow(STORM_GAIN, dust) * _chapman(r / dust_h, h / dust_h, sun_sin)
-	var a := air_h * 0.001 * _chapman(r / air_h, h / air_h, sun_sin)
+	var d := thickness * dust_h * 0.001 * pow(STORM_GAIN, dust) * _chapman(r / dust_h, h / dust_h, sun_sin)
+	var a := thickness * air_h * 0.001 * _chapman(r / air_h, h / air_h, sun_sin)
 	var shadow := 1.0
 	if sun_sin < 0.0:
 		var s := sqrt(1.0 - sun_sin * sun_sin)

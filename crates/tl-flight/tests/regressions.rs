@@ -88,7 +88,7 @@ fn a_whisper_of_gravity_does_not_tip_a_station_pad_over() {
     let spec = ShipSpec::tern();
     let pad = |p: DVec3| Env { gravity: DVec3::X * 1e-6, ground: Some(Ground { height: p.y, normal: DVec3::Y }), ..Env::default() };
     let mut s = ShipState::new(Pose { frame: FrameId::System, pos: DVec3::Y * 30.0, rot: DQuat::IDENTITY }, &spec);
-    s.landing = Some(LandingTarget { pos: DVec3::new(40.0, 0.0, -60.0), up: DVec3::Y, heading: DVec3::X });
+    s.landing = Some(LandingTarget::open(DVec3::new(40.0, 0.0, -60.0), DVec3::Y, DVec3::X));
     run(&mut s, &spec, pad, 90.0, |_, _| PilotInput { mode: FlightMode::Work, ..auto_input() });
     assert!(s.on_ground() && s.pose.up().y > 0.99);
 }
@@ -263,4 +263,38 @@ fn a_refused_mode_change_does_not_shorten_the_next() {
     assert_eq!(s.visible.mode, FlightMode::Work);
     run(&mut s, &spec, space, 5.0, |_, _| air());
     assert_eq!(s.visible.mode, FlightMode::Air);
+}
+
+#[test]
+fn small_thrusters_do_not_carry_the_ship_in_air_mode() {
+    // Strong thrusters once held a ship up for nothing, so it never settled on its legs.
+    let mut spec = ShipSpec::tern();
+    spec.thrusters.push *= 4.0;
+    let mut s = above(&spec, 50.0, 0.0, 0.0);
+    s.visible.gear = 1.0;
+    run(&mut s, &spec, oru, 3.0, |_, _| PilotInput { gear_down: true, ..air() });
+    assert!(climb(&s) < -10.0, "held up at {} m", height(&s));
+    let mut s = above(&spec, spec.standing_height(), 0.0, 0.0);
+    s.visible.gear = 1.0;
+    run(&mut s, &spec, oru, 3.0, |_, _| PilotInput { gear_down: true, ..air() });
+    assert!(s.on_ground());
+}
+
+#[test]
+fn the_landing_spot_search_sees_lone_banks() {
+    // Steep blocks 80 m across, scattered over flat land, with one clear stretch.
+    let near = DVec3::Y * RADIUS;
+    let clear = (1200.0, -600.0);
+    for seed in 0..12 {
+        let blocks: Vec<(f64, f64)> = (0..60)
+            .map(|i| {
+                let r = |k: f64| ((i * 61 + seed * 17) as f64 * (0.618 + 0.137 * k)).fract() * 7000.0 - 3500.0;
+                (r(1.0), r(2.0))
+            })
+            .filter(|b| (b.0 - clear.0).hypot(b.1 - clear.1) > 1300.0)
+            .collect();
+        let hit = |p: DVec3, room: f64| blocks.iter().any(|b| (p.x - b.0).abs() < 40.0 + room && (p.z - b.1).abs() < 40.0 + room);
+        let pad = auto::smoothest(near, 2_000.0, |p| if hit(p, 0.0) { 60.0 } else { 0.0 });
+        assert!(!hit(pad.pos, 600.0), "seed {seed}: a bank stands near {}", pad.pos);
+    }
 }

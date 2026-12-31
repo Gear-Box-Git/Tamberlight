@@ -1,0 +1,36 @@
+// Ostrell Stoat, 24 m crew version: pilot, gunner, engineer.
+// Sizes follow the roster in docs/REQUIREMENTS.md. Masses, engines and air figures are ours.
+(
+    name: "Crew Stoat",
+    maker: "Ostrell Heavy",
+    size: (24.0, 5.2, 12.0),
+    dry_mass: 26000.0,
+    fuel_capacity: 11000.0,
+    cargo_capacity: 1500.0,
+    gyration: (5.76, 6.0, 2.04),
+    main: (thrust: 770000.0, exhaust: 40000.0, nozzle_loss: 0.12, spool: 0.8, boost: 1.7),
+    lift: Some((
+        engine: (thrust: 439000.0, exhaust: 14000.0, nozzle_loss: 0.05, spool: 0.4, boost: 1.0),
+        nozzles: [(1.8, -1.56, -4.32), (-1.8, -1.56, -4.32), (1.8, -1.56, 4.32), (-1.8, -1.56, 4.32)],
+        reserve: 0.0,
+    )),
+    thrusters: (push: (231000.0, 173000.0, 308000.0), torque: (1360000.0, 1060000.0, 379000.0), exhaust: 25000.0),
+    wing: Some((
+        area: 88.0, span: 12.0, chord: 8.067,
+        lift_slope: 3.0, lift_zero: 0.08, stall: 0.37,
+        flap_lift: 0.45, flap_drag: 0.045, induced: 0.15,
+        control: (0.35, 0.08, 0.05), flap_travel: 0.45,
+    )),
+    hull: (
+        drag_front: 4.867, drag_side: 72.4, drag_belly: 180.0,
+        drag_gear: 4.8, drag_panels: 16.3, drag_brake: 15.2,
+        weathercock: 0.05, damping: 0.5,
+    ),
+    heat: (intake: 10.0, off_belly: 1.8, capacity: 9000.0, limit: 1650.0),
+    gear: (
+        feet: [(0.0, -2.972, -7.44), (2.1, -2.972, 5.28), (-2.1, -2.972, 5.28)],
+        stroke: 0.36, time: 3.0, time_by_hand: 9.0, max_speed: 145.0, max_sink: 5.0, wheels: true,
+    ),
+    limits: (turn_rate: (0.9, 0.65, 2.0), g: 7.0, panel_time: 5.0, mode_time: 3.0),
+    drive: (speed: 1.0, fuel_rate: 5.5),
+)

@@ -1,0 +1,160 @@
+"""Seamless texture sets made from noise. Albedo is near-white so material colours can tint it.
+Each set is <name>_a.jpg (colour), <name>_n.jpg (normal, OpenGL), <name>_r.jpg (AO, roughness, 0)."""
+import os
+import zlib
+
+import numpy as np
+from PIL import Image
+from scipy.spatial import cKDTree
+
+S = 1024
+
+
+def noise(rng, scale, rough=1.0, size=S, aniso=(1, 1)):
+    """Tileable noise, 0..1. `scale` is the largest feature as a fraction of the tile."""
+    f = np.fft.fftfreq(size) * size
+    fx, fy = np.meshgrid(f / aniso[0], f / aniso[1])
+    r = np.hypot(fx, fy)
+    lo = 1 / scale
+    amp = np.where(r > 0, 1 / np.maximum(r, lo) ** (1 + rough), 0) * np.exp(-(lo / np.maximum(r, 1e-6)) ** 4 * 0.2)
+    z = np.fft.ifft2(np.fft.fft2(rng.standard_normal((size, size))) * amp).real
+    a, b = np.percentile(z, (1, 99))
+    return np.clip((z - a) / (b - a), 0, 1)
+
+
+def smooth(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def cells(rng, nx, ny, jitter=0.8, size=S):
+    """Tileable Voronoi: (distance to the nearest edge in cells, cell number)."""
+    pts = np.array([((i + 0.5 + jitter * (rng.random() - 0.5)), (j + 0.5 + jitter * (rng.random() - 0.5)))
+                    for j in range(ny) for i in range(nx)])
+    y, x = (np.mgrid[0:size, 0:size] + 0.5) / size
+    d, k = cKDTree(pts, boxsize=(nx, ny)).query(np.stack([x * nx, y * ny], 2), 2)
+    return d[..., 1] - d[..., 0], k[..., 0]
+
+
+def rows(rng, nx, ny, gap, bond=0.5, jitter=0.0, size=S):
+    """Bricks or planks: (edge mask 0 in gaps, brick number)."""
+    y, x = np.mgrid[0:size, 0:size] / size
+    r = np.floor(y * ny).astype(int)
+    shift = (np.arange(ny) % 2) * bond + jitter * rng.random(ny)
+    u = x * nx + shift[r]
+    e = np.minimum(np.minimum(u % 1, 1 - u % 1) / nx, np.minimum(y * ny % 1, 1 - y * ny % 1) / ny)
+    return smooth(gap * 0.4, gap, e), (np.floor(u).astype(int) % nx) + r * nx
+
+
+def _sets(name, rng):
+    n = lambda s, r=1.0, **k: noise(rng, s, r, **k)
+    grey = lambda v: np.repeat(np.clip(v, 0, 1)[..., None], 3, 2)
+    if name == "metal_paint":
+        big, fine = n(0.5), n(0.03, 0.6)
+        streak = n(0.25, 0.8, aniso=(5, 0.6))
+        scuff = smooth(0.86, 0.95, n(0.08, 0.7)) * smooth(0.5, 0.8, big)
+        a = 0.90 + 0.10 * big - 0.08 * smooth(0.6, 1, streak) - 0.10 * scuff + 0.03 * (fine - 0.5)
+        return grey(a), 0.25 * fine + 0.15 * big - 0.3 * scuff, 0.80 + 0.2 * big - 0.12 * scuff, np.ones_like(a), 0.2
+    if name in ("concrete", "damp_concrete", "damp_slab"):
+        big, mid, fine = n(0.5), n(0.12), n(0.015, 0.3)
+        pits = smooth(0.93, 0.98, n(0.012, 0.2))
+        a = 0.80 + 0.16 * big + 0.08 * (mid - 0.5) + 0.05 * (fine - 0.5) - 0.18 * pits
+        h, r, ao = 0.2 * mid + 0.12 * fine - 0.4 * pits, 0.9 + 0.1 * mid, 1 - 0.3 * pits
+        if name == "concrete":
+            return grey(a), h, r, ao, 1.2
+        y, x = np.mgrid[0:S, 0:S] / S
+        if name == "damp_concrete":
+            k = 2
+            e = np.minimum(np.minimum(x * k % 1, 1 - x * k % 1), np.minimum(y * k % 1, 1 - y * k % 1)) / k
+            joint = 1 - smooth(0.0004, 0.0016, e)
+            wet = smooth(0.70, 0.76, n(0.30, 0.9))
+            r = 0.50 + 0.25 * mid
+        else:
+            e, who = cells(rng, 5, 5, 0.9)
+            joint = 1 - smooth(0.008, 0.03, e + 0.02 * (fine - 0.5))
+            a = a * (0.94 + 0.1 * rng.random(25)[who])
+            wet = smooth(0.42, 0.55, n(0.35, 0.9))
+            r = 0.75 + 0.25 * mid
+        a = (a - 0.5 * joint) * (1 - 0.42 * wet)
+        r = r * (1 - wet) + 0.07 * wet + 0.3 * joint
+        return grey(a), h * (1 - 0.9 * wet) - 0.8 * joint, r, ao, 0.8
+    if name == "terrazzo":
+        e, who = cells(rng, 60, 60, 1.0)
+        tone = rng.random(3600)[who]
+        chip = smooth(0.15, 0.35, e) * (tone > 0.45)
+        a = 0.93 + 0.05 * n(0.4) - 0.22 * chip * (rng.random(3600)[who] - 0.2)
+        return grey(a), 0 * a, 0.75 + 0.25 * n(0.3), np.ones_like(a), 0.1
+    if name == "wood":
+        edge, who = rows(rng, 1, 6, 0.004, 0.37, 1.0)
+        off = rng.random(6)[who % 6]
+        g = n(0.35, 0.9, aniso=(0.12, 3.0))
+        ring = 0.5 + 0.5 * np.sin(2 * np.pi * (g * 7 + off * 5))
+        fine = n(0.05, 0.4, aniso=(0.05, 2.0))
+        a = (0.72 + 0.14 * ring + 0.14 * fine) * (0.85 + 0.2 * off) * (0.35 + 0.65 * edge)
+        return np.stack([a, a * 0.97, a * 0.93], 2), 0.15 * ring + 0.2 * fine + 0.8 * edge, 0.8 + 0.2 * fine, 0.5 + 0.5 * edge, 1.0
+    if name == "plaster":
+        big, mid, fine = n(0.6), n(0.15), n(0.02, 0.4)
+        run = n(0.3, 0.9, aniso=(7, 0.5))
+        bare = smooth(0.90, 0.93, n(0.25, 0.8))
+        a = 0.80 + 0.16 * big - 0.14 * smooth(0.55, 1, run) + 0.06 * (mid - 0.5)
+        c = np.stack([a, a * (0.985 - 0.02 * run), a * (0.96 - 0.05 * run)], 2)
+        c = c * (1 - bare[..., None]) + np.array([0.62, 0.47, 0.38]) * bare[..., None] * (0.8 + 0.3 * mid[..., None])
+        return c, 0.5 * mid + 0.25 * fine - 0.7 * bare, 0.92 + 0.08 * mid, 1 - 0.15 * bare, 0.8
+    if name == "brick":
+        edge, who = rows(rng, 8, 20, 0.0055)
+        t = rng.random(160)[who]
+        fine, mid = n(0.03, 0.5), n(0.2)
+        a = (0.68 + 0.32 * t) * (0.9 + 0.2 * (fine - 0.5)) * (0.86 + 0.16 * mid)
+        c = np.stack([a, a * 0.96, a * 0.93], 2)
+        mortar = np.array([0.95, 1.0, 1.0]) * (0.68 + 0.15 * mid[..., None])
+        return c * edge[..., None] + mortar * (1 - edge[..., None]), edge * (0.8 + 0.3 * t) + 0.3 * fine, 0.9 + 0.1 * fine, 0.6 + 0.4 * edge, 2.2
+    if name == "flagstone":
+        edge, who = rows(rng, 5, 8, 0.0065, 0.45, 0.6)
+        t, tilt = rng.random(40)[who], rng.random(40)[who]
+        mid, fine = n(0.15), n(0.02, 0.4)
+        wet = smooth(0.45, 0.62, n(0.35, 0.9))
+        a = (0.66 + 0.34 * t) * (0.82 + 0.3 * mid) * (0.35 + 0.65 * edge) * (1 - 0.35 * wet)
+        r = (0.75 + 0.25 * fine) * (1 - wet) + (0.16 + 0.14 * mid) * wet
+        return np.stack([a, a * 0.97, a * 0.95], 2), edge * (0.9 + 0.35 * tilt) + 0.35 * mid + 0.12 * fine, r, 0.45 + 0.55 * edge, 2.4
+    if name == "rock":
+        layer = n(0.35, 0.7, aniso=(0.25, 1.6))
+        band = 0.5 + 0.5 * np.sin(2 * np.pi * (np.mgrid[0:S, 0:S][0] / S * 6 + 1.4 * n(0.6)))
+        big, fine = n(0.3), n(0.03, 0.5)
+        h = 0.9 * layer + 0.5 * big + 0.25 * fine + 0.25 * band
+        a = 0.62 + 0.24 * layer + 0.1 * band + 0.1 * (fine - 0.5)
+        return np.stack([a, a * (0.93 + 0.04 * band), a * (0.88 + 0.07 * band)], 2), h, 0.95 + 0 * a, 0.65 + 0.35 * smooth(0.2, 0.6, layer), 2.0
+    if name == "tile":
+        edge, who = rows(rng, 8, 8, 0.0035, 0.0)
+        a = (0.95 + 0.05 * rng.random(64)[who]) * (0.7 + 0.3 * edge)
+        return grey(a), edge, 0.6 + 0.4 * (1 - edge), 0.7 + 0.3 * edge, 1.0
+    if name == "cloth":
+        y, x = np.mgrid[0:S, 0:S] / S
+        w = 0.5 + 0.25 * np.sin(2 * np.pi * x * 128) + 0.25 * np.sin(2 * np.pi * y * 128)
+        big = n(0.4)
+        return grey(0.84 + 0.10 * big + 0.06 * w), 0.25 * w + 0.6 * big, 0.95 + 0 * w, 1 + 0 * w, 0.8
+    if name == "grating":
+        y, x = np.mgrid[0:S, 0:S] / S
+        bar = np.maximum((x * 32 % 1) < 0.22, (y * 8 % 1) < 0.10).astype(float)
+        return grey(0.85 + 0.1 * n(0.2)), bar * 0.6, 0.9 + 0 * bar, bar, 0.6
+    raise KeyError(name)
+
+
+NAMES = ["metal_paint", "concrete", "damp_concrete", "damp_slab", "terrazzo", "wood", "plaster", "brick",
+         "flagstone", "rock", "tile", "cloth", "grating"]
+
+
+def build(out):
+    os.makedirs(out, exist_ok=True)
+    for name in NAMES:
+        a, h, r, ao, k = _sets(name, np.random.default_rng(zlib.crc32(name.encode())))
+        dx = (np.roll(h, 1, 1) - np.roll(h, -1, 1)) * k * 4
+        dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * k * 4
+        nrm = np.stack([dx, dy, np.ones_like(h)], 2)
+        nrm /= np.linalg.norm(nrm, axis=2, keepdims=True)
+        im = lambda v: Image.fromarray((np.clip(v, 0, 1) * 255 + 0.5).astype(np.uint8))
+        if name == "grating":  # holes live in alpha
+            im(np.dstack([a, ao])).save(f"{out}/{name}_a.png", optimize=True)
+        else:
+            im(a).save(f"{out}/{name}_a.jpg", quality=88)
+        im(nrm * 0.5 + 0.5).save(f"{out}/{name}_n.jpg", quality=92, subsampling=0)
+        im(np.stack([ao, r, 0 * r], 2)).save(f"{out}/{name}_r.jpg", quality=88)

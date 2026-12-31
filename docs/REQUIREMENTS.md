@@ -95,7 +95,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **FLT-014** Three different airs: thick Oru, medium Sill, thin Hale. _Accept:_ Same Tern stalls at three different speeds; Hale landing needs landing engines. (step 5; S21; #places)
 - [x] **FLT-015** **[STEP 1]** Landing engines usable near ground at high fuel cost. _Accept:_ Hover burn rate is measurably higher than winged flight. (step 1; #air) _Evidence:_ `crates/tl-flight/tests/flight.rs`: `hover_holds_height_and_costs_far_more_than_wings`.
 - [ ] **FLT-016** Ship size and shape change feel. _Accept:_ Gust response falls with mass; Volt and Reefwright glide farther than Harrow; VTOL ships feel heavy and steady, not wing-like. (step 6; #air)
-- [ ] **FLT-017** **[STEP 1]** Space silence turns to roar on descent. _Accept:_ Outside audio level follows air density curve. (step 1; #air; brief audio)
+- [x] **FLT-017** **[STEP 1]** Space silence turns to roar on descent. _Accept:_ Outside audio level follows air density curve. (step 1; #air; brief audio) _Evidence:_ `client/audio/tests/run.gd`: "outside level climbs smoothly with air density", "roar only grows on the way down".
 - [ ] **FLT-018** Pirate net laid by hand, seen by a good scanner. _Accept:_ Travellers can go round, cut it or be stopped by it; each path is tested. (step 4; S23)
 
 ## SHP: Ships and fitting
@@ -118,23 +118,23 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 
 - [ ] **SYS-001** Eight reachable parts: reactor, cooler, shield, long drive, air plant, scanner, engines, tanks. _Accept:_ Each sits in a bay a player can walk to, open and pull; flaps and tiles are reached outside. (step 2; S04; brief ship systems)
 - [ ] **SYS-002** Part sizes 0-4, bay sets the limit. _Accept:_ Oversize parts are refused by the server. (step 2; S05)
-- [ ] **SYS-003** Four grades, and the maker is the type. _Accept:_ Ostrell tough, Halloran fast and hot, Reefwright quiet, Harrow heavy and lasting, shown in data and tests. (step 6; S06)
+- [x] **SYS-003** Four grades, and the maker is the type. _Accept:_ Ostrell tough, Halloran fast and hot, Reefwright quiet, Harrow heavy and lasting, shown in data and tests. (step 6; S06) _Test:_ `sys_003_the_maker_is_the_type` in `crates/tl-systems/tests/rules.rs`.
 - [ ] **SYS-004** Shell, beam and stunner guns in five shapes: cannon, rotary, scatter, rail, cutter. _Accept:_ Ammo or heat is visible on the gun model. (step 2; S07)
-- [ ] **SYS-005** Gun sizes 1-8; swivel costs one size, turret two. _Accept:_ Fitting validation tests cover every size. (step 2; S08)
+- [x] **SYS-005** Gun sizes 1-8; swivel costs one size, turret two. _Accept:_ Fitting validation tests cover every size. (step 2; S08) _Test:_ `sys_005_swivels_cost_one_size_and_turrets_two` in `crates/tl-systems/tests/rules.rs`.
 - [ ] **SYS-006** Heat, radar and shape locks, sizes 1-9; torpedoes slow, shootable, crew loaded. _Accept:_ Each lock has a working counter; torpedoes can be shot down. (step 2; S09)
 - [ ] **SYS-007** Crewed, remote and point-defence turrets; crewed ones silent until occupied. _Accept:_ NPC ships obey the same rule: disabled gunner silences the gun. (step 2; S10; #crew)
-- [ ] **SYS-008** Shields in two sides on small ships, four on big; strength can be shifted. _Accept:_ Shift moves strength without creating any. (step 2; S11)
+- [x] **SYS-008** Shields in two sides on small ships, four on big; strength can be shifted. _Accept:_ Shift moves strength without creating any. (step 2; S11) _Test:_ `sys_008_shifting_shields_makes_nothing` in `crates/tl-systems/tests/rules.rs`.
 - [ ] **SYS-009** Armour is real plates that can be lost and salvaged. _Accept:_ Lost plate shows bare metal, adds one-sided drag in air, and exists as an item. (step 2; S12; brief ship systems)
 - [ ] **SYS-010** Power in blocks (24 on Tern), saved set-ups fight, run, work, hide. _Accept:_ One key moves a block; used blocks produce heat. (step 2; S13; #systems)
 - [ ] **SYS-011** Engineer screen over a cutaway of your own ship. _Accept:_ Shows rooms, parts, power, heat and next fix; matches server state within 250 ms. (step 2; S14; brief UI)
 - [ ] **SYS-012** Eight glass fuses per bay, visibly dead, hand swapped. _Accept:_ Dead fuse lowers power; spare from pack restores it. (step 2; S15)
 - [ ] **SYS-013** Fire spreads by room, fought by extinguisher or venting; smoke and doors matter. _Accept:_ Vented room puts fire out and harms anyone without a helmet. (step 2; S16)
 - [ ] **SYS-014** In-flight patching is partial; dock repair is full. _Accept:_ Patched part shows a scar, runs hotter, and only a dock clears it. (step 2; S17; brief ship systems)
-- [ ] **SYS-015** Overheat chain: fuses, then parts, then fire. _Accept:_ Forced overheat gives that order in a simulation test. (step 2; #systems)
-- [ ] **SYS-016** Ships are disabled before they explode. _Accept:_ In 1,000 bot fights nearly all losses pass through a disabled state; share is reported. (step 3; S18; brief ship systems)
+- [x] **SYS-015** Overheat chain: fuses, then parts, then fire. _Accept:_ Forced overheat gives that order in a simulation test. (step 2; #systems) _Test:_ `sys_015_overheating_takes_fuses_then_parts_then_starts_fires` in `crates/tl-systems/tests/rules.rs`.
+- [x] **SYS-016** Ships are disabled before they explode. _Accept:_ In 1,000 bot fights nearly all losses pass through a disabled state; share is reported. (step 3; S18; brief ship systems) _Test:_ `sys_016_ships_are_disabled_before_they_explode` in `crates/tl-systems/tests/battles.rs`.
 - [ ] **SYS-017** One player can fly, fight and land any ship. _Accept:_ Solo bot completes flight and landing in every shipped hull, including the carrier at step 6. (step 2; S25; #crew; brief crew)
 - [ ] **SYS-018** Player ships never have NPC crew. _Accept:_ No code path puts an NPC in a player ship's operating seat. (step 2; #crew; brief crew)
-- [ ] **SYS-019** Crew strength 0.9/2.4/3.7/5 for 1/2/3/4. _Accept:_ Bot tournament results fall within 10% of targets. (step 2; #crew; brief crew)
+- [x] **SYS-019** Crew strength 0.9/2.4/3.7/5 for 1/2/3/4. _Accept:_ Bot tournament results fall within 10% of targets. (step 2; #crew; brief crew) _Test:_ `sys_019_crew_strength` in `crates/tl-systems/tests/battles.rs`.
 - [ ] **SYS-020** Gunner role: turrets, mining or salvage arm aim. _Accept:_ Works in fight, descent and work contexts as listed. (step 2; #crew)
 - [ ] **SYS-021** Engineer role: power, fuses, fires, fuel pumping, range. _Accept:_ Crewed engineer measurably extends survival and range. (step 2; #crew)
 - [ ] **SYS-022** Scanner role: earlier targets, jamming, weak spots, wind and ground reading. _Accept:_ Detection range and jam success rise when seat is filled. (step 2; #crew)
@@ -296,7 +296,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 ## AUD: Audio, music, effects
 
 - [ ] **AUD-001** **[STEP 1]** Sparse music, one theme per place and maker, only at real moments. _Accept:_ Trigger list documented; no looping bed. (step 1; J19; brief audio)
-- [ ] **AUD-002** **[STEP 1]** Only your ship is heard in space. _Accept:_ Other ships' sounds are absent in vacuum. (step 1; #life; brief audio)
+- [x] **AUD-002** **[STEP 1]** Only your ship is heard in space. _Accept:_ Other ships' sounds are absent in vacuum. (step 1; #life; brief audio) _Evidence:_ `client/audio/tests/run.gd`: "another ship is silent in space", "sound needs air at both ends".
 - [ ] **AUD-003** Distinct engine voice per maker. _Accept:_ Blind test names all seven. (step 6; #life; brief audio)
 - [ ] **AUD-004** Convincing storms, fire and weighty animation. _Accept:_ Capture review against artifact passes. (step 5; brief audio)
 

@@ -1,0 +1,42 @@
+{
+ "music/corrin": {
+  "bus": "Music",
+  "files": [
+   "music/corrin.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 95.834
+ },
+ "music/corrin_short": {
+  "bus": "Music",
+  "files": [
+   "music/corrin_short.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 19.868
+ },
+ "music/oru": {
+  "bus": "Music",
+  "files": [
+   "music/oru.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 86.883
+ },
+ "music/oru_short": {
+  "bus": "Music",
+  "files": [
+   "music/oru_short.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 18.003
+ }
+}

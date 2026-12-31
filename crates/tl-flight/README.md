@@ -9,8 +9,9 @@ How ships fly in space and in air. `step(state, input, env, spec, dt)` moves one
 3. Call `step`. Legs and hull against the ground plane are handled here. Walls and other ships are not.
 4. When the ship crosses into or out of a body's frame, call `enter_frame` or `leave_frame`. Both clear the pad and any burn, because those belong to the old frame.
 
-- **Pad:** set `state.landing` when the tower gives one. `auto::guide_line` and `auto::descent` give the HUD its line and its "too steep / too shallow".
+- **Pad:** set `state.landing` when the tower gives one. Fill `clearance` once per pad with `auto::clearance` and the world's `height()`, so the autopilot stays above cliffs until it is over the pad. When the ship is over a built deck, `env.ground` must be the deck, not the land under it. `auto::guide_line` and `auto::descent` give the HUD its line and its "too steep / too shallow".
 - **Long burn:** in `FrameId::System`, call `burn::duration`, look up where the target will be then, then `Burn::plot`, and put the result in `state.burn`. The pilot picks travel mode and pushes the throttle. The ship turns itself onto the route when the stick is centred. The drive will not light in air, and a ship that drifts 30 km before lighting loses its plot, so give each moon's obstacle that much margin.
+- **Dead engines:** `auto::smoothest` finds a place to put down. It looks up about 40,000 heights for a 4 km reach, so call it once, not every tick. Salt flats are safe; about half the glides that ended on dunes or broken ground in tests lost their legs or worse.
 - **Bots:** `auto::land` returns plain stick positions, or set `assists.autoland`.
 
 ## What the controls do
@@ -23,6 +24,42 @@ How ships fly in space and in air. `step(state, input, env, spec, dt)` moves one
 | Lift engines on, fast | The wings carry what they can and the engines fill in the rest |
 
 With `hold_velocity`, `limit_g` and `prevent_stall` all off, the pilot can stall, over-pull and drift freely.
+
+## The fleet
+
+`data/ships` has one file per ship: the 21 on the roster and the crewed Stoat. Only the Tern is in use. Nothing loads the others yet, so they are switched off until a server or client asks for them with `ShipSpec::from_ron`. File names match `data/systems`.
+
+`tests/fleet.rs` flies every one: turning and coasting in space, standing and hovering with a full hold, cruising on wings, a fast re-entry in gusty wind, a dive that burns up, autoland from 100 km, and landing with dead engines. `SHIP=conger cargo test -p tl-flight --test fleet -- --nocapture` runs one ship.
+
+The origin is the centre of mass of the empty ship. Ground is how far the ground lies below it when the legs are out and unloaded. If a model needs other sizes, feet or engine places, change them in the RON file and run the test.
+
+| Ship | Length x width x height, m | Empty / full, t | Air | Ground, m |
+|---|---|---|---|---|
+| Pick | 12 x 7 x 3.6 | 11 / 26.5 | lift only | -2.60 |
+| Drudge | 37 x 18 x 11 | 155 / 300 | lift only | -7.70 |
+| Slow Lorry | 205 x 56 x 42 | 9000 / 25500 | lift only | -25.00 |
+| Stoat | 17 x 9 x 3.6 | 14 / 21 | wings and lift | -2.30 |
+| Crew Stoat | 24 x 12 x 5.2 | 26 / 38.5 | wings and lift | -2.97 |
+| Mastiff | 34 x 20 x 7.2 | 110 / 173 | lift only | -5.70 |
+| Patience | 300 x 90 x 60 | 32000 / 62000 | lift only | -35.00 |
+| Fry | 17 x 16 x 3.2 | 11 / 17.5 | wings and lift | -2.05 |
+| Conger | 30 x 27 x 6 | 42 / 71 | wings and lift | -3.36 |
+| Shoal | 140 x 125 x 18 | 2600 / 4500 | wings and lift | -8.98 |
+| Wren | 14 x 10 x 3.9 | 8 / 13.6 | wings and lift | -2.30 |
+| Gannet | 120 x 34 x 26 | 2800 / 5400 | lift only | -16.00 |
+| Linnet | 15 x 15 x 3.3 | 7.5 / 11.7 | wings and lift | -2.09 |
+| Evensong | 43 x 31 x 8 | 62 / 98 | wings and lift | -4.28 |
+| Nocturne | 180 x 44 x 32 | 6500 / 12300 | lift only | -20.00 |
+| Arc 44 | 19 x 11 x 3.0 | 8.5 / 13.2 | wings and lift | -1.98 |
+| Relay | 30 x 17 x 5 | 26 / 46 | wings and lift | -3.00 |
+| Meridian | 90 x 52 x 13 | 700 / 1260 | wings and lift | -6.68 |
+| Stray | 10 x 6 x 4 | 12 / 19 | lift only | -2.70 |
+| Magpie | 35 x 25 x 9 | 72 / 129 | wings and lift | -4.64 |
+| Commons | 160 x 48 x 34 | 7000 / 15000 | lift only | -21.00 |
+| Tern | 40 x 23 x 8.2 | 62 / 110 | wings and lift | -4.00 |
+
+- Lift-only ships carry a separate landing reserve of 18 to 60 seconds. `auto::land` starts that burn as late as it can.
+- Wide ships bank less near the ground, so a wingtip does not touch.
 
 ## Seeing a flight
 
