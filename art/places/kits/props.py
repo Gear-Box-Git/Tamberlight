@@ -420,7 +420,7 @@ def bins(m, cols=4, rows=2, seed=1):
                 m.prism("plastic", [(-d / 2, 0), (d / 2, 0), (d / 2, 0.045), (d / 2 - 0.05, h), (-d / 2, h)], 0.003, (x + s * w / 2 - (0.003 if s > 0 else 0), y, 0),
                         np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]], float), color=col)
             wall((w, 0.045, 0.003), (x, y + 0.0225, d / 2 - 0.0015))
-            m.box("paper", (0.06, 0.02, 0.001), (x, y + 0.024, d / 2 + 0.0005), bevel=0, color="#E9E0C9")
+            m.box("paper", (0.06, 0.02, 0.008), (x, y + 0.024, d / 2 - 0.003), bevel=0, color="#E9E0C9")
             m.text("plastic", ("M4", "M6", "M8", "FUSE", "SEAL", "PIN", "CLIP", "NUT")[(c + r * cols) % 8], 0.012, (x, y + 0.018, d / 2 + 0.001), depth=0.0004, color=INK)
             heap = lambda u, v, x=x, y=y: (x + (u - 0.5) * (w - 0.006), y + 0.012 + 0.016 * math.sin(math.pi * u) * math.sin(math.pi * v) + 0.004 * math.sin(40 * u + 23 * v), (v - 0.5) * (d - 0.006))
             m.sheet("steel_satin", heap, 9, 9, color=0.35, both=False)
@@ -465,17 +465,30 @@ def rag(m, color="#A5452E", seed=2):
                                    (v - 0.5) * 0.24 * (1 + 0.12 * math.sin(4 * u + q[3]))), 18, 18, color=color)
 
 
+def drawn(m, outline, at, w=0.0013, color="#36566E", mat="plastic"):
+    """A pen line round a flat XZ shape: the shape with itself, a little smaller, cut out."""
+    p = np.asarray(outline, float)
+    if np.sum(p[:, 0] * np.roll(p[:, 1], -1) - np.roll(p[:, 0], -1) * p[:, 1]) < 0:
+        p = p[::-1]
+    e = np.roll(p, -1, axis=0) - p
+    e /= np.linalg.norm(e, axis=1, keepdims=True)
+    n = np.column_stack([-e[:, 1], e[:, 0]])  # inwards
+    n0, e0 = np.roll(n, 1, axis=0), np.roll(e, 1, axis=0)
+    inner = p + w * (n0 + n) / (1 + np.sum(n0 * n, axis=1, keepdims=True))
+    m.prism(mat, p, 0.0003, at, holes=[inner[::-1]], color=color, bottom=False)
+
+
 @put
-def clipboard(m, title="CHECKS", lines=8):
+def clipboard(m, title="CHECKS", lines=("OIL", "AIR", "PINS", "SEALS", "LAMPS", "TYRES", "HORN")):
     """A clipboard lying flat with a filled-in form."""
     m.box("plastic", (0.23, 0.005, 0.32), (0, 0.0025, 0), bevel=0.001, color="#7A5C43")
     m.box("paper", (0.205, 0.001, 0.28), (0, 0.0056, 0.012), bevel=0, color="#E6DFCE")
     flat = rx(-90)
     m.text("plastic", title, 0.016, (-0.09, 0.0062, -0.09), flat, 0.0003, align="l", color=INK)
-    for i in range(lines):
-        z = -0.06 + 0.023 * i
-        m.box("plastic", (0.10 + 0.02 * ((i * 7) % 3), 0.0003, 0.003), (-0.03 + 0.01 * ((i * 7) % 3), 0.0063, z), bevel=0, color="#6A6C6E")
-        m.box("plastic", (0.009, 0.0003, 0.009), (0.082, 0.0063, z), bevel=0, color="#2C5A7A" if i < 5 else "#B9B3A4")
+    for i, word in enumerate(lines):
+        z = -0.055 + 0.027 * i
+        m.text("plastic", word, 0.011, (-0.09, 0.0062, z), flat, 0.0003, align="l", color="#4A4C4E")
+        m.text("plastic", "OK" if i < 5 else "ASK", 0.011, (0.05, 0.0062, z), flat, 0.0003, align="l", color="#2C5A7A")
     m.box("steel_clean", (0.1, 0.012, 0.03), (0, 0.010, -0.143), bevel=0.003)
 
 
@@ -492,8 +505,8 @@ def carton(m, size, color="#A07A4E", label="", seed=0):
     m.box("paper", (lw, lh, 0.001), (x, h * 0.45, d / 2 + 0.0005), bevel=0, color="#ECE6D8")
     s = min(lh * 0.32, lw * 0.85 / max(len(label), 1) / 0.5)
     m.text("plastic", label, s, (x, h * 0.45 + lh * 0.1, d / 2 + 0.001), depth=0.0005, color=INK)
-    for i in range(12):
-        m.box("plastic", (lw * (0.02 + 0.02 * ((i * 5 + seed) % 3)), lh * 0.28, 0.0004), (x - lw * 0.4 + lw * 0.072 * i, h * 0.45 - lh * 0.25, d / 2 + 0.0012), bevel=0, color=INK)
+    small = ("KEEP DRY", "THIS WAY UP", "HANDLE KINDLY")[seed % 3]
+    m.text("plastic", small, lw * 0.055, (x, h * 0.45 - lh * 0.28, d / 2 + 0.001), depth=0.0005, color=INK)
 
 
 @put
@@ -521,7 +534,7 @@ def book(m, at, w, h, d, color, title=""):
     x, y, z = at
     for s in (-1, 1):
         m.box("plastic", (0.0025, h, d), (x + s * (w / 2 - 0.00125), y + h / 2, z), bevel=0.0008, color=color)
-    m.box("plastic", (w, h, 0.004), (x, y + h / 2, z + d / 2 - 0.002), bevel=0.0015, color=color)
+    m.box("plastic", (w, h, 0.007), (x, y + h / 2, z + d / 2 - 0.0035), bevel=0.0015, color=color)
     m.box("paper", (w - 0.005, h - 0.008, d - 0.008), (x, y + h / 2, z - 0.002), bevel=0, color="#D9CDB2")
     for k in (0.12, 0.88):
         m.box("plastic", (w * 0.96, 0.003, 0.0006), (x, y + h * k, z + d / 2 + 0.0002), bevel=0, color="#C8A860")

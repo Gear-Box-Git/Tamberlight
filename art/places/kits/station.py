@@ -424,9 +424,11 @@ def pr_workbench_c(m):
     pp.bench_lamp(m, (0.42, b, -0.27), -25)
     pp.bins(m, (0.85, b, -0.28), 0, 4, 1, 4)
     m.sheet("paper", lambda u, v: (-0.98 + 0.62 * u, b + 0.003 + 0.018 * max(0, 1 - u * 7) ** 2, -0.24 + 0.44 * v), 14, 2, color="#B9CAD6")
-    for i in range(5):  # the pump drawn on it
-        m.box("plastic", (0.05, 0.0004, 0.10 + 0.04 * (i % 3)), (-0.78 + 0.075 * i, b + 0.0038, -0.02), bevel=0, color="#36566E")
-        m.box("paper", (0.044, 0.0004, 0.094 + 0.04 * (i % 3)), (-0.78 + 0.075 * i, b + 0.0042, -0.02), bevel=0, color="#B9CAD6")
+    half = [(0, 0.026), (0.03, 0.026), (0.03, 0.062), (0.05, 0.062), (0.05, 0.05), (0.13, 0.05), (0.13, 0.062), (0.15, 0.062), (0.15, 0.034), (0.18, 0.034), (0.18, 0.013), (0.225, 0.013)]
+    side = np.array(half + [(x, -z) for x, z in half[::-1]]) * 1.25  # the pump drawn on it, from the side and from the end
+    ring = lambda r: np.array([(r * math.cos(t), r * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 40, endpoint=False)])
+    for line, at in ((side, (-0.92, -0.05)), (ring(0.078), (-0.5, -0.05)), (ring(0.042), (-0.5, -0.05)), (ring(0.016), (-0.5, -0.05))):
+        pp.drawn(m, line, (at[0], b + 0.0038, at[1]))
     m.text("plastic", "TRANSFER PUMP", 0.018, (-0.62, b + 0.0038, 0.17), rx(-90), 0.0004, color="#36566E")
     pp.mug(m, (-0.42, b, -0.27), 200, "#B9502A")
     pp.spanner(m, (0.32, b, 0.22), 160, 0.22)
@@ -445,7 +447,7 @@ def cart(m, mat):
         m.box("steel_clean", (0.5, 0.016, 0.012), (0, y + h * 0.18, 0.320), bevel=0.004)
         for x in (-0.23, 0.23):
             m.box("steel_clean", (0.014, 0.014, 0.034), (x, y + h * 0.18, 0.304), bevel=0.002)
-        m.box("paper", (0.07, 0.026, 0.0012), (0.37, y + h * 0.2, 0.2925), bevel=0, color="#E9E0C9")
+        m.box("paper", (0.07, 0.026, 0.008), (0.37, y + h * 0.2, 0.2891), bevel=0, color="#E9E0C9")
         m.text("plastic", ("LARGE", "SOCKET", "SMALL", "PENS")[i], 0.012, (0.37, y + h * 0.2 - 0.006, 0.2933), depth=0.0005, color="#26282A")
     m.box("rubber", (0.97, 0.018, 0.57), (0, 0.968, 0), bevel=0.006)
     for a, b, c, d in ((-0.485, 0.485, -0.285, -0.273), (-0.485, 0.485, 0.273, 0.285), (-0.485, -0.473, -0.285, 0.285), (0.473, 0.485, -0.285, 0.285)):
@@ -522,7 +524,7 @@ def pr_locker(m):
         m.box("blue_grey", (0.384, 1.862, 0.02), (x, 1.05, 0.231), bevel=0.004)
         for y0 in (1.70, 0.22):
             for k in range(5):
-                m.box("black", (0.2, 0.007, 0.003), (x, y0 + 0.032 * k, 0.2405), bevel=0)
+                m.box("black", (0.2, 0.007, 0.008), (x, y0 + 0.032 * k, 0.238), bevel=0)
                 m.box("blue_grey", (0.21, 0.016, 0.004), (x, y0 + 0.013 + 0.032 * k, 0.2475), rx(-32), bevel=0)
         for y in (0.4, 1.05, 1.7):
             m.rod("steel_satin", (x - 0.19, y - 0.03, 0.242), (x - 0.19, y + 0.03, 0.242), 0.006, caps=True)
@@ -564,7 +566,7 @@ def terminal(m, show):
         m.box("plastic", (0.05, 0.026, 0.008), at(-0.22 + 0.075 * i, -0.234, 0.034), r, bevel=0.002, color="#5C6266" if i else "#B5602F")
     m.box("lamp_green", (0.012, 0.012, 0.002), at(0.31, -0.234, 0.0325), r, bevel=0, color=0.35)
     for k in range(6):  # vents behind
-        m.box("black", (0.3, 0.008, 0.002), at(0, 0.10 + 0.022 * k, -0.0425), r, bevel=0)
+        m.box("black", (0.3, 0.008, 0.008), at(0, 0.10 + 0.022 * k, -0.0395), r, bevel=0)
     m.collide((0.72, 1.5, 0.3), (0, 0.75, -0.05))
 
 

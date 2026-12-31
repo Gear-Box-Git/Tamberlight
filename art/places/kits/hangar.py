@@ -556,7 +556,7 @@ def fl_kitchen(m):
         elif kind == 1:
             m.box("steel_clean", (0.07, 0.09, 0.003), (x, 1.27, 0.079), bevel=0.001)
             for k in (-0.018, 0, 0.018):
-                m.box("black", (0.006, 0.055, 0.0004), (x + k, 1.265, 0.0807), bevel=0)
+                m.box("black", (0.006, 0.055, 0.007), (x + k, 1.265, 0.0774), bevel=0)
         else:
             for k in range(3):
                 a = np.linspace(0, 2 * math.pi, 17)
@@ -818,7 +818,7 @@ def fl_trophies(m):
     m.box("timber_dark", (0.3, 0.234, 0.014), (0.68, 1.178, 0.075), rx(-10), bevel=0.004)
     m.box("paper", (0.262, 0.182, 0.002), (0.68, 1.179, 0.0832), rx(-10), bevel=0, color="#E6DEC8")
     m.text("plastic", "PILOT'S LICENCE", 0.021, (0.68, 1.225, 0.0765), rx(-10), 0.0008, color="#24474A")
-    for k in range(4):
-        m.box("plastic", (0.2 - 0.03 * (k % 2), 0.004, 0.001), (0.68, 1.2 - 0.02 * k, 0.0808 + 0.0035 * k), rx(-10), bevel=0, color="#8A8C8E")
+    for k, line in enumerate(("CORRIN HARBOUR BOARD", "One pilot, any ship under forty metres", "Passed at the second attempt", "Keep this where a marshal can see it")):
+        m.text("plastic", line, 0.0075, (0.68, 1.196 - 0.02 * k, 0.0812 + 0.0035 * k), rx(-10), 0.0008, color="#4A4C4E")
     m.cyl("steel_clean", 0.014, 0.001, (0.77, 1.118, 0.0942), rx(80), seg=20, color="#C06030")
     m.collide((2.0, 1.1, 0.27), (0, 1.5, 0.135))
