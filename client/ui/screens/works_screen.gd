@@ -31,6 +31,8 @@ func explain(words: String) -> String:
 		return "Your ship has to stand on a pad here for that." if aboard and group == INSIDE else "Walk up to a shop at a port first."
 	if words == UiWords.REFUSALS["NoSpace"]:
 		return "There is no room for that in your ship."
+	if words == UiWords.REFUSALS["Invalid"] and group == INSIDE:
+		return "It does not need that any more."
 	if words == UiWords.REFUSALS["Busy"]:
 		return "You already have as much in the furnace as one person may." if group == PUT_IN else "It is not ready yet."
 	return words
@@ -155,7 +157,14 @@ func _batch(b: Dictionary) -> void:
 	_detail.add_child(UiKit.fact("Left", _left(b)))
 	var ready: bool = b["left"] <= 0
 	if not ready:
-		_detail.add_child(UiKit.wrapped("It goes on without you, so there is time for a trip.", "Quiet"))
+		if b["more_kg"] > 0:
+			_detail.add_child(UiKit.fact("Care can still add", UiWords.weight(b["more_kg"])))
+		if b["wants"] == null:
+			_detail.add_child(UiKit.wrapped("It burns evenly. It goes on without you, so there is time for a trip.", "Quiet"))
+		else:
+			_detail.add_child(UiKit.wrapped("The melt is dull and thick. It is too cold." if b["wants"] else "The melt is white and spitting. It is too hot."))
+			foot_button("Add fuel", ask.bind({"type": "Tend", "id": b["id"], "hotter": true}))
+			foot_button("Let air in", ask.bind({"type": "Tend", "id": b["id"], "hotter": false}))
 	foot_button("Take it out" if ready else "Not ready yet", func() -> void: ask({"type": "Pour", "id": b["id"], "aboard": aboard}), not ready)
 	if ready:
 		foot_button("Deliver to: my ship" if aboard else "Deliver to: the dock here", func() -> void:

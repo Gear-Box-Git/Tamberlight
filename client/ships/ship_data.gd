@@ -22,6 +22,8 @@ var screens: Array[Dictionary] = []
 var motions: Array[Dictionary] = []
 var engines: Array[Dictionary] = []
 var turrets: Array[Dictionary] = []
+## The smallest box round the whole ship with its gear up, in ship coordinates.
+var box: AABB
 
 
 ## Null, with an error, when there is no such ship.
@@ -116,6 +118,13 @@ func _read(d: Dictionary) -> void:
 	motions.assign(raw.motions)
 	engines.assign(raw.engines)
 	turrets.assign(raw.get("turrets", []))
+	var first := true
+	for part: Dictionary in raw.get("shape", []):
+		for p: Vector3 in part["points"]:
+			box = AABB(p, Vector3.ZERO) if first else box.expand(p)
+			first = false
+	if first:
+		box = AABB(Vector3(-0.3, -0.1, -0.5) * length, Vector3(0.6, 0.2, 1.0) * length)
 
 
 static func _native(v: Variant) -> Variant:
