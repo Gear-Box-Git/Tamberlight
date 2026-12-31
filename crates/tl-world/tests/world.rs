@@ -113,10 +113,12 @@ fn vantry_matches_the_shape_the_city_is_built_to() {
     };
     let middle = |z: f64| -236.0 + 110.0 * (1.0 - (z / 800.0f64).cos());
     // The working area is exact.
-    for z in [-125.0, -60.0, 0.0, 60.0, 125.0] {
+    for z in [-125.0f64, -60.0, 0.0, 60.0, 125.0] {
         for d in [265.0, 280.0, 300.0, 320.0, 328.0] {
             for side in [-1.0, 1.0] {
                 let want = -3.0 + 3.0 * (d - 262.0) / 68.0;
+                // Across from the pads a gully splits the wall from z = 110 on.
+                let z = if side < 0.0 { z.min(109.0) } else { z };
                 let got = ground_y(middle(z) + side * d, z);
                 assert!((got - want).abs() < 0.05, "d {d} z {z}: {got} not {want}");
             }

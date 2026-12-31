@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/ostrell_cold_battery.glb,51996,4,1,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"low sun, night, quality 0 and 3, 150 m, 600 m",,
+whole place,places/ostrell_cold_battery.glb,51996,4,1,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"low sun, night, quality 0 and 3, 150 m, 600 m; closed rooms from two spots each, two ways",open gaps at wall corners,
 battery,places/ostrell_cold_battery.glb,23272,4,1,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"low sun, night, quality 0 and 3, 150 m, 600 m",slab and ramp edges have hairline strips past their solids,outer armour poked into both links
 door_a,places/ostrell_cold_battery.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"half open, both sides",,
 door_b,places/ostrell_cold_battery.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"half open, both sides",,

@@ -191,7 +191,7 @@ func _on_reply(seq: int, refusal: String) -> void:
 
 func _on_ended(reason: String) -> void:
 	last_reason = reason
-	state.take({"retrying": false})
+	state.take({"retrying": false, "playing": []})
 	_why.clear()
 	names.clear()
 	ships.clear()
@@ -485,6 +485,10 @@ func on_event(e: Variant) -> void:
 			_miss_jobs(b.get("active", []))
 			if b.has("balance"):
 				state.take({"money": b["balance"]})
+		"Here":
+			state.take({"playing": b["players"]})
+			if int(b["about"]) != you:
+				state.notice.emit(UiWords.came(b), "")
 		"Back":
 			var news := UiWords.back(variant(b["value"]))
 			state.notice.emit(news[0], news[1])

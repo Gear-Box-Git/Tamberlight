@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/ostrell_motor_pool.glb,38743,0,1,0,0,yes,/mnt/project-files/stations/ostrell_motor_pool.jpg,"low sun, night, quality 0 and 3, 150 m, 600 m",,
+whole place,places/ostrell_motor_pool.glb,38743,0,1,0,0,yes,/mnt/project-files/stations/ostrell_motor_pool.jpg,"low sun, night, quality 0 and 3, 150 m, 600 m; closed rooms from two spots each, two ways",,
 bay_north_1,places/ostrell_motor_pool.glb,560,0,0,0,0,yes,/mnt/project-files/stations/ostrell_motor_pool.jpg,"shut, half, open",,
 bay_north_2,places/ostrell_motor_pool.glb,560,0,0,0,0,yes,/mnt/project-files/stations/ostrell_motor_pool.jpg,"shut, half, open",,
 bay_south_1,places/ostrell_motor_pool.glb,560,0,0,0,0,yes,/mnt/project-files/stations/ostrell_motor_pool.jpg,"shut, half, open",,

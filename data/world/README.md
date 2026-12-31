@@ -22,6 +22,8 @@ let (pose, vel) = world.change_frame(&pose, &vel, FrameId::Body(body::ORU), tick
 
 Air is thickest on Oru, thin on Hale. All three moons have ground: Oru has canyons, dunes and salt flats; Sill has crevasses, a frozen sea and geyser cones; Hale has craters, stepped mine pits and spoil heaps. `weather()` gives dust and storm strength for drawing, scanners and the map.
 
+Out in the open each moon also has patches of broken country: sandstone benches, buttes and dry washes on Oru, tilted slabs, ridges and cracks on Sill, scarps, slumped crater walls and ejecta on Hale. None of it comes within 2 km of a site, cave or Vantry, nor into Vantry's canyon, and it is all there from 3.5 km. A new site in `sites.ron` clears its own surroundings, so look at the place again after adding one, and write `places.json` anew.
+
 ## The Grindstone (off by default)
 
 `belt.ron` is the asteroid belt round Ondra, for a later step. `World::tamber()` knows nothing about it. To use it, ask for it:

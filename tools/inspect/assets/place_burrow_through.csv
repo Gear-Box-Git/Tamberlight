@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/burrow_through.glb,54295,1,2,0,0,yes,/mnt/project-files/stations/burrow_through.jpg,"seen across half-open and open doors, night, low sun at quality 0; not each state for each part",,
+whole place,places/burrow_through.glb,54295,1,2,0,0,yes,/mnt/project-files/stations/burrow_through.jpg,"seen across half-open and open doors, night, low sun at quality 0; not each state for each part; closed rooms from two spots each, two ways",,
 door_lock_in,places/burrow_through.glb,1372,0,1,0,0,yes,/mnt/project-files/stations/burrow_through.jpg,"seen across half-open and open doors, night, low sun at quality 0; not each state for each part",,
 door_lock_out,places/burrow_through.glb,1372,0,1,0,0,yes,/mnt/project-files/stations/burrow_through.jpg,"seen across half-open and open doors, night, low sun at quality 0; not each state for each part",,
 engine,places/burrow_through.glb,4838,0,0,0,0,no,,,,

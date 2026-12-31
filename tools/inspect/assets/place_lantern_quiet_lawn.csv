@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/lantern_quiet_lawn.glb,68873,7,1,0,0,yes,/mnt/project-files/stations/lantern_quiet_lawn.jpg,"day, night",every bed has the same chart,
+whole place,places/lantern_quiet_lawn.glb,68873,7,1,0,0,yes,/mnt/project-files/stations/lantern_quiet_lawn.jpg,"day, night; closed rooms from two spots each, two ways","every bed has the same chart; rocks hang past the edge of the ground, if no real ground is there",
 building,places/lantern_quiet_lawn.glb,51059,6,1,0,0,yes,/mnt/project-files/stations/lantern_quiet_lawn.jpg,"day, night",every bed has the same chart,
 door_herbs,places/lantern_quiet_lawn.glb,1182,0,0,0,0,no,,,,
 door_lawn,places/lantern_quiet_lawn.glb,1182,0,0,0,0,yes,/mnt/project-files/stations/lantern_quiet_lawn.jpg,"day, night",every bed has the same chart,

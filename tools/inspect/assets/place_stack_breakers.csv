@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/stack_breakers.glb,75013,9,1,0,0,yes,/mnt/project-files/stations/stack_breakers.jpg,"day, night, quality 0, void, doors open","thin scrap in the wreck heap is not solid, 1 m2",
+whole place,places/stack_breakers.glb,75013,9,1,0,0,yes,/mnt/project-files/stations/stack_breakers.jpg,"day, night, quality 0, void, doors open; closed rooms from two spots each, two ways","thin scrap in the wreck heap is not solid, 1 m2",
 bunk,places/stack_breakers.glb,934,0,0,0,0,no,,,,
 cutting_bay,places/stack_breakers.glb,13356,0,0,0,0,yes,/mnt/project-files/stations/stack_breakers.jpg,,,
 door_bunk,places/stack_breakers.glb,540,0,0,0,0,no,,,,

@@ -31,7 +31,7 @@ fn the_landing_guide_leads_her_door_to_the_port() {
     let berth = Pose { frame: FrameId::Body(id), pos: d.berth(), rot: d.attitude() };
     let shown = |nav: &Nav, pose: Pose| -> Value {
         let mut out = json!({});
-        nav.show(&seen(pose), SHIP, true, &mut out);
+        nav.show(&seen(pose), SHIP, Some("tern"), &mut out);
         out
     };
     let mut nav = Nav::default();

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Two chapters of "Second Place" with real keys in the real game, in a new test world: a talk with a
-## choice, then work with the hand tool. About a minute.
+## choice, then work with the hand tool. Then a word with one of the residents. About a minute.
 ##
 ##   XDG_DATA_HOME=$(mktemp -d) godot --headless --path client -s res://ui/tests/live_story.gd
 ##
@@ -31,6 +31,7 @@ func _run() -> void:
 	await _until(func() -> bool: return ui.state.connected and ui.state.story.get("open", false), 30)
 	await _warn()
 	await _tune()
+	await _greet()
 	Game_().leave()
 	print("LIVE STORY OK" if ok else "LIVE STORY FAILED")
 	quit(0 if ok else 1)
@@ -97,6 +98,25 @@ func _tune() -> void:
 	await _until(func() -> bool: return _tale()["notes"] != null and not _tale()["notes"].is_empty(), 5)
 	_say(not _tale()["notes"].is_empty(), "found: %s" % [_tale()["notes"]])
 	_say(_tale()["chapter"] != "" and "Vex" in str(ui.state.objective), "on to: %s" % ui.state.objective)
+
+
+func _greet() -> void:
+	print("-- small talk with one of the many")
+	Game_().request({"type": "Test", "value": {"type": "Go", "to": "vantry/npc_street_1", "ship": false}})
+	await create_timer(2.0).timeout
+	var many := func() -> Array: return boot.story.people().filter(func(p: Dictionary) -> bool: return p.has("resident"))
+	await _until(func() -> bool: return many.call().size() >= 3, 30)
+	_say(many.call().size() >= 3, "about: %s" % [many.call().map(func(p: Dictionary) -> String: return p["name"])])
+	if many.call().is_empty():
+		return
+	var me: Vector3 = boot.camera.global_position
+	var all: Array = many.call()
+	all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return me.distance_to(a["at"]) < me.distance_to(b["at"]))
+	await _walk(all[0]["at"], 1.6)
+	_say(_offered("use") == "Talk to " + all[0]["name"], "offered: %s" % _offered("use"))
+	await _tap(KEY_F)
+	await _until(func() -> bool: return ui.screen is UiTalkScreen and not ui.screen.lines.is_empty(), 5)
+	_say(ui.screen is UiTalkScreen and ui.screen.lines[-1]["who"] == all[0]["name"], "says: %s" % [ui.screen.lines if ui.screen is UiTalkScreen else []])
 
 
 func Game_() -> Node:

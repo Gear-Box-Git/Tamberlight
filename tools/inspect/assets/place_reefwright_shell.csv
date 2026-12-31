@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/reefwright_shell.glb,205654,3,20,0,0,yes,/mnt/project-files/stations/reefwright_shell.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,"patterned floors, lamps over the tables, half the triangles, seen from 600 m"
+whole place,places/reefwright_shell.glb,205654,3,20,0,0,yes,/mnt/project-files/stations/reefwright_shell.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m; most closed rooms from two spots each, two ways",,"patterned floors, lamps over the tables, half the triangles, seen from 600 m"
 cut_step_21,places/reefwright_shell.glb,8342,2,1,0,0,yes,/mnt/project-files/stations/reefwright_shell.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
 cut_step_5,places/reefwright_shell.glb,8472,1,0,0,0,yes,/mnt/project-files/stations/reefwright_shell.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
 door_bunks,places/reefwright_shell.glb,7236,0,0,0,0,yes,/mnt/project-files/stations/reefwright_shell.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,

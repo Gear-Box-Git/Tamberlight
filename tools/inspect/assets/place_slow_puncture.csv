@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/slow_puncture.glb,62966,8,1,1,0,yes,/mnt/project-files/stations/slow_puncture.jpg,"doors 0, 0.5 and 1; night; low sun; quality 0 and 3; 150 m and 600 m",,garage sign seen past the rover
+whole place,places/slow_puncture.glb,62966,8,1,1,0,yes,/mnt/project-files/stations/slow_puncture.jpg,"doors 0, 0.5 and 1; night; low sun; quality 0 and 3; 150 m and 600 m; closed rooms from two spots each, two ways",open gaps at wall corners,garage sign seen past the rover
 door_room,places/slow_puncture.glb,712,0,0,0,0,yes,/mnt/project-files/stations/slow_puncture.jpg,0 and 1,,
 door_shop,places/slow_puncture.glb,1528,0,0,0,0,no,,,,
 door_shop_in,places/slow_puncture.glb,320,0,0,0,0,yes,/mnt/project-files/stations/slow_puncture.jpg,0 and 1,,

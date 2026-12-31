@@ -1,35 +1,10 @@
-//! Simulated battles, flown with tl-flight. Full figures:
-//! `cargo run --release -p tl-systems --example tournament`.
+//! Simulated battles, flown with tl-flight, with odds instead of rounds that fly. What each crew is
+//! worth is measured with the real thing, in `crates/tl-combat/tests/strength.rs`.
 
 mod flight;
 
-use flight::{fight, sum, wins, FULL_CREW};
-use tl_systems::{spec::HULLS, SystemsSpec};
-
-/// SYS-019: 1, 2, 3 and 4 people are worth 0.9, 2.4, 3.7 and 5 one-seaters, within a tenth. So a
-/// ship beats a tenth fewer more often than not, and loses to a tenth more.
-#[test]
-fn sys_019_crew_strength() {
-    let targets = [0.9, 2.4, 3.7, 5.0];
-    for ship in [SystemsSpec::stoat_crew(), SystemsSpec::mastiff()] {
-        for (i, target) in targets.iter().take(ship.seats.len()).enumerate() {
-            let (fewer, more) = (wins(&ship, i + 1, target * 0.9, 60), wins(&ship, i + 1, target * 1.1, 60));
-            assert!(fewer > 0.5 && more < 0.5, "{} with {}: won {fewer:.2} and {more:.2}", ship.name, i + 1);
-        }
-    }
-}
-
-/// Every other ship, with all its seats filled, is within a quarter of what `FULL_CREW` says it is worth.
-#[test]
-fn working_ships_have_their_strength() {
-    assert_eq!(FULL_CREW.len() + 3, HULLS.len(), "a ship has no strength to aim for");
-    for (name, target) in FULL_CREW {
-        let ship = SystemsSpec::named(name).unwrap();
-        let crew = ship.seats.len();
-        let (fewer, more) = (wins(&ship, crew, target * 0.75, 24), wins(&ship, crew, target * 1.25, 24));
-        assert!(fewer > 0.5 && more < 0.5, "{name}: won {fewer:.2} and {more:.2}");
-    }
-}
+use flight::{fight, sum, wins};
+use tl_systems::SystemsSpec;
 
 /// SYS-016: nearly every ship lost in 1,000 fights was dead in space before anything worse.
 #[test]

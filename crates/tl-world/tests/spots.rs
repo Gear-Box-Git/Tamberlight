@@ -7,6 +7,9 @@ use tl_world::data::Body;
 use tl_world::ground::{compass, direction, land, vantry};
 use tl_world::{body, World};
 
+/// What the caves are called in the list, in the order of `caves.ron`.
+const CAVES: [&str; 4] = ["Mouth of Threadneedle", "Mouth of the Long Crack", "Mouth of Stillwater", "Mouth of Cinder Way"];
+
 /// A Tern's origin over flat ground, and her feet across and ahead.
 const STANDING: f64 = 4.2;
 const FEET: [(f64, f64); 5] = [(0.0, 17.4), (3.75, -9.0), (-3.75, -9.0), (0.0, 0.0), (0.0, -18.0)];
@@ -121,6 +124,17 @@ fn spots(world: &World) -> Vec<Spot> {
     all.push(hale.spot("Hale", "South pole", direction(-87.0, 0.0), None));
     all.push(hale.spot("Hale", "Highest point", hale.best(|d| hale.height(d)), None));
 
+    let caved = World::tamber();
+    for (c, name) in caved.open_caves().all().iter().zip(CAVES) {
+        let (moon, group) = [(&oru, "Oru"), (&sill, "Sill"), (&hale, "Hale")].into_iter().find(|m| m.0.b.id == c.on).unwrap();
+        // A few steps outside, looking in.
+        let m = &c.mouths[0];
+        let outside = c.body(m.at + m.out * (m.width + 6.0)).normalize();
+        let (east, north) = compass(outside);
+        let inward = c.turn() * -m.out;
+        all.push(moon.spot(group, name, outside, Some(inward.dot(east).atan2(inward.dot(north)).to_degrees().rem_euclid(360.0))));
+    }
+
     let belt = Belt::grindstone(world);
     let home = belt.station().0;
     for (name, least) in [("Beside a giant rock", 900.0), ("Among large rocks", 150.0), ("Among small rocks", 12.0)] {
@@ -158,4 +172,29 @@ fn every_natural_spot_is_safe_on_foot_and_with_a_ship() {
     if let Ok(path) = std::env::var("SPOTS") {
         std::fs::write(path, format!("[\n{}\n]\n", lines.join(",\n"))).unwrap();
     }
+}
+
+/// The floor of Hale's deepest crater lies 3.8 km below the datum, and was drawn so coarsely that people
+/// stood under it and looked out through holes.
+#[test]
+fn the_ground_under_every_spot_is_drawn_at_its_finest() {
+    use tl_world::terrain::{choose, PieceId, FINEST};
+    let w = World::tamber();
+    let mut looked = 0;
+    for line in include_str!("../../../data/world/places.json").lines().filter(|l| l.contains("\"foot\"")) {
+        let after = |key: &str| line.split_once(key).unwrap().1.trim_start_matches([':', ' ', '[']);
+        // Spots by the belt have a body below 0.
+        let Ok(body) = after("\"body\"").split(',').next().unwrap().trim().parse::<u16>() else { continue };
+        if w.body(body).is_none_or(|b| b.ground.is_none()) {
+            continue;
+        }
+        let foot: Vec<f64> = after("\"foot\"").split(']').next().unwrap().split(',').map(|n| n.trim().parse().unwrap()).collect();
+        let foot = DVec3::from_slice(&foot);
+        let eye = foot + foot.normalize() * 1.7;
+        let under = PieceId::under(foot.normalize(), FINEST);
+        let drawn = choose(&w, body, eye, 0.6, &mut |_| true, &mut Vec::new());
+        assert!(drawn.contains(&under), "coarse ground underfoot: {line}");
+        looked += 1;
+    }
+    assert!(looked > 15, "only {looked} spots");
 }

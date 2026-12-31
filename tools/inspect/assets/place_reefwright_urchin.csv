@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/reefwright_urchin.glb,154646,6,10,0,0,yes,/mnt/project-files/stations/reefwright_urchin.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,"inner door back inside its wall, no glow at night"
+whole place,places/reefwright_urchin.glb,154646,6,10,0,0,yes,/mnt/project-files/stations/reefwright_urchin.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m; closed rooms from two spots each, two ways",window hole shows outside its round frame,"inner door back inside its wall, no glow at night"
 ball,places/reefwright_urchin.glb,20773,1,3,0,0,yes,/mnt/project-files/stations/reefwright_urchin.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
 ball_out,places/reefwright_urchin.glb,53749,0,0,0,0,yes,/mnt/project-files/stations/reefwright_urchin.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
 door_relay,places/reefwright_urchin.glb,7236,0,0,0,0,yes,/mnt/project-files/stations/reefwright_urchin.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,

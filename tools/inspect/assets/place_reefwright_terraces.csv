@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/reefwright_terraces.glb,69760,0,4,0,0,yes,/mnt/project-files/stations/reefwright_terraces.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",crop plants lean over the paths and can be walked through,"steps and terrace edges solid as drawn, no glow at night"
+whole place,places/reefwright_terraces.glb,69760,0,4,0,0,yes,/mnt/project-files/stations/reefwright_terraces.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m; closed rooms from two spots each, two ways",crop plants lean over the paths and can be walked through; crease in the floor,"steps and terrace edges solid as drawn, no glow at night"
 door_house,places/reefwright_terraces.glb,7236,0,0,0,0,yes,/mnt/project-files/stations/reefwright_terraces.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
 ground,places/reefwright_terraces.glb,1728,0,0,0,0,yes,/mnt/project-files/stations/reefwright_terraces.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
 ground_pad,places/reefwright_terraces.glb,1728,0,0,0,0,yes,/mnt/project-files/stations/reefwright_terraces.jpg,"doors open, shut and half; day, night, low sun; quality 0 at 150 and 600 m",,
