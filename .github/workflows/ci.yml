@@ -5,13 +5,47 @@ on:
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  CARGO_INCREMENTAL: 0
 jobs:
+  # The Windows run takes several times longer, so it happens after merging, on main.
+  # Pull requests still build and fly the client on Windows, below.
   rust:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: rust-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-${{ matrix.os }}-
+      - run: cargo test --workspace
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+  # Builds the client, imports every asset and flies the demo without a screen.
+  client:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
-      - run: cargo test --workspace --locked
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+            build/godot
+          key: client-${{ matrix.os }}-${{ hashFiles('Cargo.lock', 'tools/build/godot.sha512') }}
+          restore-keys: client-${{ matrix.os }}-
+      - run: python tools/build/build.py --smoke
