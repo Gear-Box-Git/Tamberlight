@@ -1,6 +1,6 @@
 //! The first solid thing on a straight line: walls, doors, ship insides and land.
 
-use crate::{cabin::cabin, person::Around, place::Block, scene::{indoors, scene}, ship::land_under};
+use crate::{cabin::cabin, person::Around, place::Block, rough::boulders_at, scene::{indoors, scene}, ship::land_under};
 use glam::{DQuat, DVec3};
 use tl_core::{EntityId, FrameId, Pose, Velocity};
 use tl_world::Environment;
@@ -126,6 +126,10 @@ impl Around<'_> {
         if start.height > along.length() + STRIDE {
             return None;
         }
+        // Boulders are only on open land.
+        let middle = Pose { frame, pos: from + along * 0.5, rot: DQuat::IDENTITY };
+        let boulders = boulders_at(self.world, self.doors, &middle, along.length() * 0.5, self.tick);
+        let boulder = boulders.iter().filter_map(|b| b.struck(from, along)).min_by(|a, b| a.part.total_cmp(&b.part));
         let steps = (along.length() / STRIDE).ceil().max(1.0);
         let mut above = 0.0;
         for i in 1..=steps as u32 {
@@ -138,9 +142,9 @@ impl Around<'_> {
                 let mid = (above + below) / 2.0;
                 if under(mid)?.height > 0.0 { above = mid } else { below = mid }
             }
-            return Some(Struck { part: above, normal: under(above)?.normal });
+            return boulder.filter(|b| b.part < above).or(Some(Struck { part: above, normal: under(above)?.normal }));
         }
-        None
+        boulder
     }
 
     /// Which way things fall at a spot, and how hard: a moon's pull or a powered floor.

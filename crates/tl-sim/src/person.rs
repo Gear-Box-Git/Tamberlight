@@ -7,7 +7,7 @@ use crate::{
     frames::frame_for,
     hull::AllDoors,
     place::{Block, Doors},
-    rough::{cave_at, rocks_at, Space},
+    rough::{boulders_at, cave_at, rocks_at, Space},
     scene::{indoors, nearby, scene, Built},
     ship::land_under,
 };
@@ -419,6 +419,7 @@ impl Around<'_> {
             // Its walls join the ground outside, so the slab below is not needed.
             rough.push(cave);
         } else if let Some(g) = land_under(self.world, &here, self.tick).filter(|g| g.height < reach) {
+            rough.extend(boulders_at(self.world, self.doors, &here, reach, self.tick));
             // The land is flat enough across a stride.
             let up = here.pos.normalize_or(DVec3::Y);
             let up = if env.gravity.length() > 0.1 { -env.gravity.normalize() } else { up };

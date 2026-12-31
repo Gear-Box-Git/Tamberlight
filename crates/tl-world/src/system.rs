@@ -204,6 +204,11 @@ impl World {
         self.works.iter().any(|w| w.shape(b, dir, 0.0).is_some_and(|(_, kept)| kept < 0.5))
     }
 
+    /// Tells this world from every other one made so far.
+    pub(crate) fn key(&self) -> u64 {
+        self.key
+    }
+
     /// Sites whose ground reaches within `reach` metres of a place on the ground.
     pub(crate) fn works_near(&self, b: &Body, dir: DVec3, reach: f64) -> bool {
         self.works.iter().any(|w| w.body == b.id && w.up.dot(dir) > ((w.reach + reach) / b.radius).min(3.0).cos())

@@ -4,6 +4,7 @@
 //! bots all get the same world without sending it over the network.
 
 pub mod belt;
+pub mod boulder;
 pub mod cave;
 mod cave_mesh;
 pub mod data;

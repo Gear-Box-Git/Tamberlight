@@ -1,13 +1,15 @@
-//! Solid things that are not boxes: the inside of caves, and the rocks of the belt.
+//! Solid things that are not boxes: the inside of caves, the rocks of the belt and boulders on the moons.
 
+use crate::{hull::AllDoors, shot::Struck};
 use glam::{DQuat, DVec3};
 use tl_core::{FrameId, Pose, Tick, Velocity};
 use tl_foot::{testworld::TestWorld, Capsule, Collision, Hit, Surroundings};
-use tl_world::{cave::Cave, rock::Rock, World};
+use tl_world::{boulder::Boulder, cave::Cave, rock::Rock, World};
 
 enum Shape<'a> {
     Cave(&'a Cave),
     Rock(Rock),
+    Boulder(Boulder),
 }
 
 /// One of them, and how to get from a person's axes to its own.
@@ -24,6 +26,14 @@ pub(crate) struct Rough<'a> {
 pub(crate) fn cave_at<'a>(world: &'a World, here: &Pose, tick: Tick) -> Option<Rough<'a>> {
     let caves = world.caves()?;
     let still = Velocity::default();
+    let (id, on) = on_moon(world, here, tick)?;
+    let cave = caves.round(world, id, on.pos)?;
+    let rot = cave.turn().inverse() * on.rot;
+    Some(Rough { world, shape: Shape::Cave(cave), frame: Pose { frame: here.frame, pos: cave.local(on.pos) - rot * here.pos, rot }, vel: still })
+}
+
+/// The moon a place is on, and the same place in that moon's axes.
+fn on_moon(world: &World, here: &Pose, tick: Tick) -> Option<(u16, Pose)> {
     let id = match here.frame {
         // Sites stand on their moon, and moons are where caves are.
         FrameId::Body(id) if world.body(id)?.ground.is_some() => id,
@@ -33,10 +43,27 @@ pub(crate) fn cave_at<'a>(world: &'a World, here: &Pose, tick: Tick) -> Option<R
         },
         _ => return None,
     };
-    let (on, _) = world.change_frame(&Pose { rot: DQuat::IDENTITY, ..*here }, &still, FrameId::Body(id), tick)?;
-    let cave = caves.round(world, id, on.pos)?;
-    let rot = cave.turn().inverse() * on.rot;
-    Some(Rough { world, shape: Shape::Cave(cave), frame: Pose { frame: here.frame, pos: cave.local(on.pos) - rot * here.pos, rot }, vel: still })
+    let (on, _) = world.change_frame(&Pose { rot: DQuat::IDENTITY, ..*here }, &Velocity::default(), FrameId::Body(id), tick)?;
+    Some((id, on))
+}
+
+/// Big boulders within `reach` of a place, less the ones that were cleared away for a base.
+pub(crate) fn boulders_at<'a>(world: &'a World, doors: &AllDoors, here: &Pose, reach: f64, tick: Tick) -> Vec<Rough<'a>> {
+    let Some((id, on)) = on_moon(world, here, tick) else { return Vec::new() };
+    let mut near = world.boulders_near(id, on.pos, reach);
+    if near.is_empty() {
+        return Vec::new();
+    }
+    for base in &doors.1 {
+        if base.built.pose.frame == FrameId::Body(id) {
+            near.retain(|b| !b.gone(base.built.pose.pos, base.built.clear_of()));
+        }
+    }
+    let rough = |b: Boulder| {
+        let rot = b.rot.inverse() * on.rot;
+        Rough { world, frame: Pose { frame: here.frame, pos: b.rot.inverse() * (on.pos - b.at) - rot * here.pos, rot }, shape: Shape::Boulder(b), vel: Velocity::default() }
+    };
+    near.into_iter().map(rough).collect()
 }
 
 /// Rocks of the belt within `reach` of a place.
@@ -70,6 +97,7 @@ impl Rough<'_> {
         let p = self.frame.pos + self.frame.rot * at;
         let (gap, out) = match &self.shape {
             Shape::Rock(r) => r.distance(p),
+            Shape::Boulder(b) => b.distance(p),
             Shape::Cave(c) => {
                 // The nearest wall, found by going straight at it and looking again from there.
                 let (mut q, mut out) = (p, DVec3::Y);
@@ -90,10 +118,17 @@ impl Rough<'_> {
         (gap, self.frame.rot.inverse() * out)
     }
 
+    /// Where a straight line first goes into a boulder.
+    pub fn struck(&self, from: DVec3, along: DVec3) -> Option<Struck> {
+        let Shape::Boulder(b) = &self.shape else { return None };
+        let (part, normal) = b.struck_here(self.frame.pos + self.frame.rot * from, self.frame.rot * along)?;
+        Some(Struck { part, normal: self.frame.rot.inverse() * normal })
+    }
+
     /// How fast a point of the surface moves.
     pub fn speed(&self, at: DVec3) -> DVec3 {
         match self.shape {
-            Shape::Cave(_) => DVec3::ZERO,
+            Shape::Cave(_) | Shape::Boulder(_) => DVec3::ZERO,
             Shape::Rock(_) => self.vel.linear + self.vel.angular.cross(at + self.frame.rot.inverse() * self.frame.pos),
         }
     }
