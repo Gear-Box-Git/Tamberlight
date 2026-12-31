@@ -104,13 +104,11 @@ func _ready() -> void:
 		_smoke()
 	elif try_all:
 		var good: bool = await TryAll.new().run(self)
-		print("TRY ALL OK" if good else "TRY ALL FAILED")
-		get_tree().quit(0 if good else 1)
+		await _finish("TRY ALL", good)
 	elif walkabout:
 		await _joined()
 		var good: bool = await Walkabout.new().run(self)
-		print("WALKABOUT OK" if good else "WALKABOUT FAILED")
-		get_tree().quit(0 if good else 1)
+		await _finish("WALKABOUT", good)
 	elif capture != "":
 		_capture(capture)
 
@@ -221,14 +219,16 @@ func _use_hands(me: Dictionary) -> void:
 	if ui.state.context == "foot":
 		ui.state.take({"markers": Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null)})
 	var act := hands.press(me, ship, Input.is_action_just_pressed)
-	if act.has("order"):
+	if ui.state.retrying and not act.is_empty(): # it would all happen at once on coming back
+		ui.state.notice.emit("Wait until the connection is back.", "attention")
+	elif act.has("order"):
 		Game.ship_order(act["order"])
 	elif act.has("screen"):
 		ui.open(act["screen"])
 		if act.has("then"):
 			Game.request(act["then"])
 	elif not act.is_empty():
-		Game.request(act)
+		ui.link.request(act, hands.use.get("why", {}) if act == hands.use.get("action") else {})
 
 
 func _on_disconnected(reason: String) -> void:
@@ -264,7 +264,17 @@ func _smoke() -> void:
 	var outposts: bool = world.get_node("Ground").site("burrow_old_four") >= 0
 	print("outposts: %s" % outposts)
 	good = good and outposts == ("--preview=outposts" in OS.get_cmdline_user_args())
-	print("SMOKE OK" if good else "SMOKE FAILED")
+	await _finish("SMOKE", good)
+
+
+## Says how a check went and quits. Godot counts a sound that still plays as it closes as an error.
+func _finish(check: String, good: bool) -> void:
+	get_tree().paused = true
+	for kind: String in ["AudioStreamPlayer", "AudioStreamPlayer3D"]:
+		for player in get_tree().root.find_children("*", kind, true, false):
+			player.stop()
+	await get_tree().create_timer(0.5).timeout
+	print(check + (" OK" if good else " FAILED"))
 	get_tree().quit(0 if good else 1)
 
 
