@@ -65,7 +65,7 @@ def templates():
 
 
 def library(release):
-    cmd = ["cargo", "build", "--locked", "-p", "tl-client"] + (["--release"] if release else [])
+    cmd = ["cargo", "build", "-p", "tl-client"] + (["--release"] if release else [])
     subprocess.run(cmd, cwd=ROOT, check=True)
     name = "tl_client.dll" if WINDOWS else "libtl_client.so"
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))

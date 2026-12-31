@@ -26,8 +26,8 @@ jobs:
             target
           key: rust-${{ matrix.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: rust-${{ matrix.os }}-
-      - run: cargo test --workspace --locked
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace
+      - run: cargo clippy --workspace --all-targets -- -D warnings
   # Builds the client, imports every asset and flies the demo without a screen.
   client:
     runs-on: ${{ matrix.os }}

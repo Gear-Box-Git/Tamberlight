@@ -50,13 +50,17 @@ Allowed crate dependencies. A crate may use any layer above its own, never its o
 1. `tl-core`
 2. `tl-flight`, `tl-foot`, `tl-ledger`, `tl-gear`, `tl-systems`, `tl-animals`, `tl-law`
 3. `tl-world`, `tl-jobs`, `tl-market`, `tl-residents`, `tl-store`, `tl-net`
-4. `tl-server`, `tl-client`, `tl-bots`
+4. `tl-sim`: one tick of a ship or person with everything around it, shared by server and client. Owned by D
+5. `tl-server`, `tl-client`, `tl-bots`
 
 ## Rules
 
 1. Branch `track/short-name`, small pull requests, merge your own once checks pass. `main` always starts and plays.
 2. A change to `tl-core` is its own pull request, by A or approved by A. Bump `PROTOCOL` when `msg.rs` changes.
-3. New dependencies go in the root `Cargo.toml`, alphabetical, one per line, so merges stay easy.
+3. New dependencies go in the root `Cargo.toml`, alphabetical, one per line, so merges stay easy. Never reorder lines you didn't add.
+   - After merging `main` into your branch, run `cargo metadata > /dev/null` and commit `Cargo.lock` if it changed. If `Cargo.lock` conflicts, take `main`'s copy first, then do the same.
+   - Two pull requests can each be right and still leave the lock file on `main` missing an entry. Checks therefore let cargo add what is missing; versions already listed stay fixed. The next pull request carries the repaired file.
+   - If `main` turns red for any other reason, whoever merged last fixes it before anything else.
 4. No placeholder waits: if you need something from another track, use a grey box or a fake and carry on.
 5. Tick a requirement in `docs/REQUIREMENTS.md` only with a test or capture linked beside it.
 6. Never write "60 fps" or "feels good" as done without a run on a real PC.
