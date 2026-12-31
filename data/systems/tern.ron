@@ -58,7 +58,7 @@
     ],
     hardpoints: [
         (name: "nose gun", mount: Swivel, size: 2, at: (0.0, -1.43, -18.0), facing: (0.0, 0.0, -1.0), arc: 0.12, fitted: Some((model: "Pike Single", size: 1))),
-        (name: "turret 1", mount: Crewed(1), size: 4, at: (0.0, 4.1, -2.0), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Pike Single", size: 2))),
+        (name: "turret 1", mount: Crewed(1), size: 4, at: (0.0, 3.26, -2.0), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Pike Single", size: 2))),
     ],
     racks: [],
     tubes: [],

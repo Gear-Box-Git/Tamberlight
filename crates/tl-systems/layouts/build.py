@@ -36,7 +36,7 @@ SHIPS = dict(
     conger=("Reefwright", 24, [(2, None)], [("Remote", 4)], 0, 18000, {}),
     shoal=("Reefwright", 72, [], [("Remote", 6)]*3, 2, 30000, {}),
     wren=("Dray", 12, [(1, None)], [], 0, 8000, {}),
-    tern=("Dray", 24, [(2, None)], [("seat_copilot", 4)], 0, 10000, dict(seat_copilot="Gunner")),
+    tern=("Dray", 24, [(2, None)], [("seat_copilot", 4, dict(y=3.26))], 0, 10000, dict(seat_copilot="Gunner")),
     gannet=("Dray", 72, [], [("Remote", 6)]*2, 2, 18000, {}),
     linnet=("Calloway", 12, [(2, None)], [], 0, 9000, {}),
     evensong=("Calloway", 24, [], [("Remote", 5)], 0, 12000, {}),
@@ -223,7 +223,7 @@ def write(ship, model):
         up = more.get("up", 1 if i % 2 == 0 else -1)
         at = more["z"] if "z" in more else -z*.5+(i+.5)*L*.5/len(turrets) if len(turrets) > 1 else -z*.1
         mount = who if who == "Remote" else f"Crewed({[n for n, _, _ in seats].index(who)})"
-        point(more.get("name", f"turret {i+1}"), mount, s, (more.get("x", 0), up*y, at), (0, up, 0), 1.7, more.get("gun", gun), s-2)
+        point(more.get("name", f"turret {i+1}"), mount, s, (more.get("x", 0), more.get("y", up*y), at), (0, up, 0), 1.7, more.get("gun", gun), s-2)
     for i in range(guards):
         side = 1 if i % 2 == 0 else -1
         point(f"guard {i+1}", "PointDefence", 4, (side*x*.9, 0, -z*.7+(i+.5)*L*.7/guards), (side, 0, 0), 1.6, "Lash", 2)
