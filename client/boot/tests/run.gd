@@ -243,7 +243,7 @@ func _run() -> void:
 	await _outposts()
 
 	print("boot: %d checks, %d failed" % [checks, failed])
-	quit(1 if failed > 0 or checks < 73 else 0)
+	quit(1 if failed > 0 or checks < 83 else 0)
 
 
 ## Outposts come and go in flight, so building one must never hold a frame up for long.

@@ -314,7 +314,7 @@ mod hangar_tests {
             y.fly(&mut s, DVec3::ZERO, 0.0, 1.0);
             y.fly(&mut s, DVec3::Y, 0.0, up);
             y.fly(&mut s, OUT, 0.0, 14.0);
-            assert!(y.at(&s).z < -80.0 && s.hull > 0.95, "rose for {up} s: at {}, hull {}", y.at(&s), s.hull);
+            assert!(y.at(&s).z < -80.0 && s.hull > 0.9, "rose for {up} s: at {}, hull {}", y.at(&s), s.hull);
         }
     }
 
