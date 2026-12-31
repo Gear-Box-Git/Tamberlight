@@ -7,11 +7,13 @@ Bots (`crates/tl-bots`) do jobs the way a player's client would.
 
 Delay and loss are each way. The same seed replays the same run.
 
-**What a pass means today.** Jobs, money and crates are the game's own (`tl-jobs`, `tl-ledger`, `data/jobs`), kept in the ledger's in-memory storage. The server around them is a stand-in with grey-box walking and flying, because `tl-server` cannot host a whole delivery yet. So a pass says something about the job and money rules, and nothing about the real server, saving to disk, flight or places.
+**`server.rs`: the real server's game.** Four bots at a time play the whole first delivery: walk to the crate, strap it in, fly to Vantry on the autopilot, carry it to the clinic and get paid. Doors, floors, flight, crates, jobs and money are the game's own. Not covered: a real network or save file (`crates/tl-server/tests/online.rs` has those), people flying by hand, and what it looks like.
 
-`tests/server.rs` runs four bots on the real server's game: job, tower, leaving Corrin, descent and landing, with cut lines and a killed server. It has no real network or save file, and the ship is moved to Oru by hand because the server cannot plot a burn yet.
+    cargo test --release -p tl-bots --test server
 
-`tests/trip.rs` flies the Tern from Corrin Ring to Vantry with the real flight model and world. One of its tests is a known fault, ignored with its issue number: run it with `-- --include-ignored`.
+Use `--release`: 100 players at 150 ms and 3% loss, and 24 rhythms of killing the server while lines drop, take about three minutes on four cores. A debug build, as in CI, runs one case of each.
+
+**`delivery.rs`: the stand-in.** Jobs, money and crates are the game's own (`tl-jobs`, `tl-ledger`, `data/jobs`), kept in the ledger's in-memory storage. The server around them is a grey box, so that storage can fail at any save. A pass says nothing about the real server, flight or places.
 
 `tests/trip.rs` flies the Tern from Corrin Ring to Vantry with the real flight model and world. One of its tests is a known fault, ignored with its issue number: run it with `-- --include-ignored`.
 
