@@ -91,6 +91,7 @@ def helmet(w):
 
     lo, hi = 1.636, 1.692 - 0.008 * n
     with k.on("chest"):
+        k.seat(0.106, "canvas_olive" if n == 1 else DARK, STEEL, 2)
         k.lathe([(1.490, 0.084), (1.490, 0.106), (1.498, 0.112), (1.520, 0.112), (1.526, 0.104), (1.526, 0.084)], STEEL, (0, -0.002, 0), (90, 0, 0), 8 * 5)
         if n:  # neck guard, in flat lengths
             r, top = (0.124, 1.556) if n == 1 else (0.134, 1.590)
@@ -184,8 +185,7 @@ def chest(w):
             for i in range(3):  # vents
                 k.block(BODY, low + 0.036 + i * 0.009, s * (out - 11), top + 0.001, (0.026, 0.0034, 0.0012), "bore", 0, shift=(0, 0, -0.0006))
             # Straps over the shoulder.
-            k.strap([(s * 0.096, 0.114, 1.402), (s * 0.108, 0.084, 1.450), (s * 0.110, 0.020, 1.476), (s * 0.108, -0.060, 1.464), (s * 0.094, -0.128, 1.398)], 0.040, 0.0045, DARK,
-                    lambda p: (p.x * 0.6, p.y, p.z - 1.36))
+            k.harness(s, 0.086, 1.390, 1.360, 0.040, 0.0045, DARK)
             k.block(BODY, 1.418, s * 42, 0.010, (0.044, 0.014, 0.007), "steel", 0.002)
         k.words(BODY, 1.372, 22, top + 0.0036, "117", 0.017, "ink_pale")
         k.words(BODY, 1.376, -22, top + 0.0036, "OSTRELL HEAVY", 0.0065, "ink_pale")
@@ -221,10 +221,10 @@ def chest(w):
         for a in ((-62,), (-34, -62), (-34, 34, -62))[n]:
             pouch(k, BODY, 0.992, a, 0.011, (0.052, 0.066, 0.026))
         # Holster, right side.
-        k.block(BODY, 0.985, 78, 0.010, (0.060, 0.050, 0.012), DARK, 0.004)
-        k.block(BODY, 0.985, 78, 0.022, (0.048, 0.082, 0.026), DARK, 0.007, shift=(0, -0.006, 0))
-        k.block(BODY, 0.985, 78, 0.026, (0.030, 0.050, 0.020), "bore", 0.004, turn=14, shift=(0.010, 0.050, 0))
-        k.block(BODY, 0.985, 78, 0.047, (0.012, 0.060, 0.0035), WEB, 0.001, shift=(0, 0.020, 0))
+        k.block(BODY, 0.985, 94, 0.010, (0.060, 0.050, 0.012), DARK, 0.004)
+        k.block(BODY, 0.985, 94, 0.022, (0.048, 0.082, 0.026), DARK, 0.007, shift=(0, -0.006, 0))
+        k.block(BODY, 0.985, 94, 0.026, (0.030, 0.050, 0.020), "bore", 0.004, turn=14, shift=(0.010, 0.050, 0))
+        k.block(BODY, 0.985, 94, 0.047, (0.012, 0.060, 0.0035), WEB, 0.001, shift=(0, 0.020, 0))
         if n == 2:  # groin and hip lames
             slab(k, BODY, [(0.985, -16, 16), (0.955, -17, 17), (0.932, -10, 10)], GREY, 2, 0.012, 0.012, 0.002, ridge=0.004)
     return k.export("armour")
@@ -247,8 +247,9 @@ def arms(w):
                 t0 = first + i * step
                 h = 0.012 + (count - 1 - i) * (0.003, 0.0045, 0.007)[n]
                 wide = reach - i * 5
-                slab(k, upper, [(t0, 90 - wide * 0.72, 90 + wide * 0.72), (t0 + step * 0.45, 90 - wide, 90 + wide), (t0 + step * 1.02, 90 - wide, 90 + wide), (t0 + step * 1.22, 90 - wide * 0.8, 90 + wide * 0.8)],
-                     GREY, 3, h, thick, 0.002, flare=[-0.022 if i == 0 else 0.0, 0.0, 0.003 + n * 0.003, 0.004 + n * 0.004])
+                with k.on("shoulder" if i == 0 else "upper_arm", s):
+                    slab(k, upper, [(t0, 90 - wide * 0.72, 90 + wide * 0.72), (t0 + step * 0.45, 90 - wide, 90 + wide), (t0 + step * 1.02, 90 - wide, 90 + wide), (t0 + step * 1.22, 90 - wide * 0.8, 90 + wide * 0.8)],
+                         GREY, 3, h, thick, 0.002, flare=[-0.022 if i == 0 else 0.0, 0.0, 0.003 + n * 0.003, 0.004 + n * 0.004])
                 if i:
                     for a in (-0.72, 0.72):
                         hexbolt(k, upper, t0 + step * 0.92, 90 + wide * a, h + thick + 0.003 + n * 0.002, 0.004)
@@ -526,6 +527,9 @@ def bulwark_arms():
     for s in (1, -1):
         upper, fore = limb("upper_arm", s), limb("forearm", s)
         with k.on("upper_arm", s):
+            slab(k, upper, cut(0.36, 0.84, 30, 150, 0.15), GREY, 3, 0.012, 0.022, 0.003)
+            k.band(upper, (0.10, 0.92), RUBBER, 0.004, 0.006, steps=20)
+        with k.on("shoulder", s):
             # Shoulder block: a faceted box over the joint.
             outline = [(0.160, 1.478), (0.215, 1.545), (0.318, 1.520), (0.368, 1.440), (0.362, 1.330), (0.318, 1.322), (0.306, 1.410), (0.270, 1.462)]
             bm = bmesh.new()
@@ -542,8 +546,6 @@ def bulwark_arms():
             k._add(bm, GREY, 0.004, 2, angle=9)
             k.box((s * 0.3665, 0, 1.385), (0.012, 0.110, 0.060), DARK, 0.003, (0, s * 3, 0))
             k.text("04", (s * 0.3745, 0, 1.385), 0.040, "ink_pale", rot=(90, 0, 90 * s))
-            slab(k, upper, cut(0.36, 0.84, 30, 150, 0.15), GREY, 3, 0.012, 0.022, 0.003)
-            k.band(upper, (0.10, 0.92), RUBBER, 0.004, 0.006, steps=20)
         with k.on("forearm", s):
             j = Vector(JOINTS["forearm"])
             motor(k, (s * (j.x + 0.074), j.y, j.z), 0.046, 0.034, s)

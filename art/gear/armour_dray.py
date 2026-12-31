@@ -12,6 +12,7 @@ def helmet(w):
     grow = {"light": 1.0, "medium": 1.03, "heavy": 1.08}[w]
     shell = Ball((0, 0.004, 1.655), (0.138 * grow, 0.158 * grow, 0.150 * grow), 2.15)
     with k.on("chest"):
+        k.seat(0.114, "rubber", "dark_steel")
         k.lathe([(1.492, 0.088), (1.492, 0.114), (1.500, 0.122), (1.524, 0.122), (1.530, 0.112), (1.530, 0.088)], "dark_steel", (0, -0.002, 0), (90, 0, 0), 44)
         for i in range(8):
             q = math.tau * (i + 0.5) / 8
@@ -65,8 +66,7 @@ def chest(w):
             k.line(BODY, [(1.204, a - 9), (1.204, a + 9)], 0.0014, TRIM, top + 0.0024, 6, n=0)
         # Harness straps over the shoulders and round the sides.
         for s in (1, -1):
-            k.strap([(s * 0.092, 0.118, 1.392), (s * 0.108, 0.085, 1.446), (s * 0.112, 0.020, 1.473), (s * 0.110, -0.060, 1.460), (s * 0.095, -0.128, 1.400)], 0.034, 0.004, GREY,
-                    lambda p: (p.x * 0.6, p.y, p.z - 1.36))
+            k.harness(s, 0.084, 1.350, 1.360, 0.034, 0.004, GREY)
         k.band(BODY, (1.205, 1.240), GREY, 0.003, 0.004, (44, 316))
         k.patch(BODY, (1.200, 1.420), (148, 212), GREY, 0.004, 0.007, 5, across=12, along=10)
         if w == "heavy":
@@ -97,11 +97,12 @@ def arms(w):
     thick = {"light": 0.006, "medium": 0.010, "heavy": 0.013}[w]
     for s in (1, -1):
         upper, fore = limb("upper_arm", s), limb("forearm", s)
-        with k.on("upper_arm", s):
+        with k.on("shoulder", s):
             k.patch(upper, (-0.16, 0.42), (30, 150), PALE, 0.012, thick, 4.0, dome=0.006, across=14, along=12, taper=(0.72, 1.0), bevel=0.003, segments=3,
                     lift=lambda u, v: -0.020 * max(0, -v - 0.25) ** 1.5)
             k.line(upper, [(0.24, 42), (0.24, 138)], 0.0022, TRIM, 0.0135 + thick, 6)
             k.words(upper, 0.10, 90, 0.0185 + thick, "DS", 0.026, GREY)
+        with k.on("upper_arm", s):
             k.band(upper, (0.30, 0.36), GREY, 0.003, 0.004, (150, 390))
             if w == "heavy":
                 k.patch(upper, (0.46, 0.80), (38, 142), GREY, 0.008, 0.011, 4.5, across=12, along=8)

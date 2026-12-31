@@ -158,18 +158,23 @@ fn every_armour_piece_has_a_model_on_the_right_part_of_the_body() {
             let need: &[&str] = match piece.slot {
                 PieceSlot::Helmet => &["head"],
                 PieceSlot::Chest => &["chest", "hips"],
-                PieceSlot::Arms => &["upper_arm_r", "upper_arm_l", "forearm_r", "forearm_l"],
+                PieceSlot::Arms => &["forearm_r", "forearm_l"],
                 PieceSlot::Legs => &["thigh_r", "thigh_l", "shin_r", "shin_l"],
                 PieceSlot::Boots => &["foot_r", "foot_l", "hand_r", "hand_l"],
                 _ => &["chest"],
             };
             wrong.extend(need.iter().filter(|n| !m.points.contains_key(**n)).map(|n| format!("{name}: no {n}")));
+            let upper = |side| m.points.contains_key(&format!("shoulder_{side}")[..]) || m.points.contains_key(&format!("upper_arm_{side}")[..]);
+            if piece.slot == PieceSlot::Arms && !(upper("r") && upper("l")) {
+                wrong.push(format!("{name}: nothing above the elbow"));
+            }
             if m.triangles > 24_000 {
                 wrong.push(format!("{name}: {} triangles", m.triangles));
             }
             // On the floor, on top or on the back. Powered suits are bigger all round.
             let ok = match piece.slot {
-                PieceSlot::Boots => m.low[1].abs() < 0.02,
+                // Soles are 22 mm thick, under a bare foot that stands at 0.
+                PieceSlot::Boots => (m.low[1] + 0.022).abs() < 0.008,
                 PieceSlot::Helmet => m.high[1] > 1.75 && m.high[1] < 1.95,
                 PieceSlot::Pack => m.high[2] > 0.18,
                 _ => true,

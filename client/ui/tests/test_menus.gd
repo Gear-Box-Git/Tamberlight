@@ -175,6 +175,20 @@ func test_leaving_needs_an_answer() -> void:
 	_shut(p)
 
 
+func test_leaving_says_what_happens_to_the_world() -> void:
+	for solo in [true, false]:
+		var p: UiPauseScreen = await _open(UiPauseScreen.new())
+		p.state.solo = solo
+		for ask in [p._ask_leave, p._ask_quit]:
+			ask.call()
+			var words := " ".join(p.confirm.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
+			same("carries on without you" in words, not solo, "a shared world goes on, single player: %s" % solo)
+			same("stops until you come back" in words, solo, "our own waits, single player: %s" % solo)
+			UiPauseScreen.Confirm.dismiss(p.confirm)
+			await frames(1)
+		_shut(p)
+
+
 func test_settings_rows() -> void:
 	var s: UiSettingsScreen = await _open(UiSettingsScreen.new())
 	var opts := UiSettings.shared()
