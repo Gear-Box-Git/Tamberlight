@@ -89,7 +89,7 @@ def sand(p):
         def f(u, v):
             x = -10 + 20 * u
             z = z0 + 0.03 + (foot - z0) * v
-            y = top * (1 - v) ** 1.25 + 0.12 * math.sin(x * 0.8 + 4 * v) * v * (1 - v) * 4
+            y = top * (1 - v) ** 1.25 + 0.05 * math.sin(x * 0.8 + 4 * v) * v * (1 - v) * 4
             return x, y + F - 0.1 * v, s * z
 
         def cone(u, v, e):
@@ -110,9 +110,16 @@ def sand(p):
             r = rx(t)
             c = np.array([0, (ya + yb) / 2, s * (za + zb) / 2]) - r @ np.array([0, 0.3, 0])
             m.collide((20.4, 0.6, L + 0.05), c, r)
-            w = 0.45 * (zb - z0 + 0.3)
-            for e in (-1, 1) if ya < 2 else ():  # the dune's ends; a rail keeps people off the high part
-                m.collide((w, 0.6, L + 0.05), c + np.array([e * (10.2 + w / 2), 0, 0]), r)
+        for (za, ya), (zb, yb) in zip(q, q[1:]):  # the dune's ends, a fan of planks; a rail keeps people off the high part
+            for a in np.radians((15, 45, 75)) if ya < 2 else ():
+                for e in (-1, 1):
+                    A, B = (np.array([e * (10 + 0.45 * (zz - z0) * math.sin(a)), yy, s * (z0 + (zz - z0) * math.cos(a))]) for zz, yy in ((za, ya), (zb, yb)))
+                    d = B - A
+                    L = np.linalg.norm(d)
+                    x = np.cross((0, 1, 0), d / L)
+                    x /= np.linalg.norm(x)
+                    r = np.column_stack([x, np.cross(d / L, x), d / L])
+                    m.collide((0.35 * (zb - z0) + 0.2, 0.6, L + 0.1), (A + B) / 2 - r @ np.array([0, 0.3, 0]), r)
     p.own_mesh("sand", m)
     for e in (-1, 1):
         rail(p, e * 9.8, e * 9.8, -2.4, 2.4, F + 4.7)

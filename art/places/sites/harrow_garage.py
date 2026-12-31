@@ -192,7 +192,7 @@ def inside(p):
     x, z = X0, Z0
     p.put("pr_workbench", (x + 2.6, F, z + 0.7)).put("pr_workbench", (x + 9.4, F, z + 0.7))
     p.point("term_repair", "terminal", (x + 3.2, F, z + 1.6), 1.8, label="Repair bench")
-    p.put("pr_tool_cart_red", (x + 5.6, F, z + 0.6)).put("pr_tool_cart_teal", (x + 12.2, F, z + 0.6)).put("pr_locker", (x + 14.6, F, z + 0.6))
+    p.put("pr_tool_cart_red", (x + 5.6, F, z + 0.6)).put("pr_tool_cart_teal", (x + 12.2, F, z + 0.6)).put("pr_locker", (x + 14.6, F, z + 0.45))
     p.put("pr_drum", (x + 0.7, F, z + 3)).put("pr_drum", (x + 0.7, F, z + 3.7)).put("hp_bucket", (x + 7.4, F, z + 4.4)).put("hp_toolbox", (x + 9.7, F, z + 8.0), 30)
     m = Mesh()  # a rover up on stands with its wheels off and its bonnet open, and a wall of tyres
     cx, cz = x + 6, z + 6.0
