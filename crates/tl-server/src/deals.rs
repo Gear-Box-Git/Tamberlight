@@ -12,7 +12,7 @@ use tl_core::{
     msg::Refusal,
     AccountId, EntityId, ItemId, TxId,
 };
-use tl_jobs::{Contract, Ctx, ItemKind, JobError, Jobs, NewContract, NewOrder, Verb, Work, MOST_SWAPPED};
+use tl_jobs::{locker, Contract, Ctx, ItemInfo, ItemKind, JobError, Jobs, NewContract, NewOrder, Verb, Work, MOST_SWAPPED};
 use tl_ledger::{derive_id, Batch, Entry, Holder, Outcome, Place, RecordChange, Storage};
 use tl_market::{seen::PriceBook, world, Condition, Market, MarketError, MarketSpec, MarketState};
 
@@ -63,6 +63,10 @@ pub trait Town {
     fn apart(&self, a: AccountId, b: AccountId) -> f64;
     /// Metres from a person to a crate, infinite if it is behind a counter.
     fn crate_away(&self, who: AccountId, item: ItemId) -> f64;
+    /// Something a player made, as a buyer sees it. `None` for crates, ships and what shops sell.
+    fn gear(&self, _item: ItemId) -> Option<GearCard> {
+        None
+    }
 }
 
 /// Remembered about everyone who trades.
@@ -271,8 +275,13 @@ impl Deals {
             DealAsk::Sell { items, at_least } => self.sell(jobs, town, ctx, who, &items, at_least)?,
             DealAsk::Shift { items, aboard } => self.shift(jobs, town, &ctx, who, &items, aboard)?,
             DealAsk::List { item, price } => {
-                self.at_port_with(jobs, town, who, item)?;
-                jobs.list(ctx, who, item, price)?;
+                if let Some(g) = town.gear(item) {
+                    let info = ItemInfo { condition: g.condition, ..ItemInfo::new(ItemKind::Gear { design: g.design, worth: g.worth }) };
+                    jobs.list_gear(ctx, who, item, here(town, who)?.freight, price, info)?;
+                } else {
+                    self.at_port_with(jobs, town, who, item)?;
+                    jobs.list(ctx, who, item, price)?;
+                }
             }
             DealAsk::BuyListed { id } => {
                 self.at_site(town, who, listed(jobs, id).as_deref())?;
@@ -546,8 +555,13 @@ impl Deals {
     fn show_stalls<S: Storage>(&mut self, jobs: &Jobs<S>, town: &impl Town, who: AccountId) -> Result<(), JobError> {
         let port = here(town, who)?;
         let listings = jobs.listings().filter(|(_, l)| port.has(&l.site)).filter_map(|(id, l)| {
-            let c = own_crate(jobs, l.item)?;
-            Some(ListingCard { id, good: c.good, condition: c.condition, price: l.price, seller: self.name(l.seller), mine: l.seller == who })
+            let info = jobs.item(l.item)?;
+            let good = match &info.kind {
+                ItemKind::Crate { good, .. } => good,
+                ItemKind::Gear { design, .. } => design,
+                ItemKind::Ship { .. } => return None,
+            };
+            Some(ListingCard { id, good: good.clone(), condition: info.condition, price: l.price, seller: self.name(l.seller), mine: l.seller == who, gear: town.gear(l.item) })
         });
         let orders = jobs.orders().filter(|(_, o)| port.has(&o.site)).map(|(id, o)| OrderCard {
             id,
@@ -561,7 +575,11 @@ impl Deals {
         let kept = |h: &Holder| h.owner == who && matches!(&h.place, Place::Store(s) if port.has(s));
         let mut stored: Vec<ItemId> = jobs.ledger().items().filter(|(i, h)| kept(h) && jobs.item(*i).is_some_and(|i| !i.listed)).map(|(i, _)| i).collect();
         stored.sort_unstable();
-        let news = DealNews::Stalls { place: port.market.into(), listings: listings.collect(), orders: orders.collect(), stored: stored.into_iter().filter_map(|i| own_crate(jobs, i)).collect() };
+        let locker = locker(who);
+        let mut gear: Vec<ItemId> = jobs.ledger().items_at(&locker.place).filter(|i| jobs.ledger().holder(*i) == Some(&locker)).collect();
+        gear.sort_unstable();
+        let gear = gear.into_iter().filter_map(|i| town.gear(i)).collect();
+        let news = DealNews::Stalls { place: port.market.into(), listings: listings.collect(), orders: orders.collect(), stored: stored.into_iter().filter_map(|i| own_crate(jobs, i)).collect(), gear };
         self.out.push((who, news));
         Ok(())
     }
