@@ -14,6 +14,9 @@ const BODIES := ["body_m", "body_f", "body_m2", "body_f2"]
 var nodes: Dictionary[int, Node3D] = {}
 var ships: Dictionary[int, ShipModel] = {}
 var people: Dictionary[int, PersonRig] = {}
+## Makes the slate that the player themselves wears, with working screens. Others wear one that only glows.
+var own_slate := Callable()
+var me := -1
 var crates: Dictionary[int, CargoCrate] = {}
 ## What is in each crate, by the good's key.
 var goods: Dictionary[int, String] = {}
@@ -34,6 +37,7 @@ var _dimmed: Dictionary[int, float] = {}
 
 
 func _ready() -> void:
+	Game.connected.connect(func(you: int) -> void: me = you)
 	Game.spawned.connect(_on_spawned)
 	Game.despawned.connect(_remove)
 	Game.state_changed.connect(_on_state)
@@ -74,6 +78,7 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 	var node: Node3D = crates[id] if crates.has(id) else _ship(id, kind["model"])
 	nodes[id] = node
 	add_child(node)
+	_appeared[id] = _now()
 	Game.follow(id, node)
 	if ships.has(id):
 		VfxRoot.current.fit(id, node)
@@ -115,6 +120,7 @@ func _person(id: int) -> void:
 	hands.rig = rig
 	rig.add_child(hands)
 	_tools[id] = hands
+	hands.wear_slate(own_slate.call() if id == me and own_slate.is_valid() else UiWristSlate.new().screen_only())
 
 
 func _on_state(id: int, state: Dictionary) -> void:
@@ -198,7 +204,11 @@ func _on_event(event: Dictionary) -> void:
 		"BaseChanged" when bases.has(event["id"]):
 			bases[event["id"]].show_modules(event["modules"])
 		"PointChanged" when ships.has(event["target"]):
-			ships[event["target"]].set_door(event["point"], event["open"] > 0.5)
+			var ship := ships[event["target"]]
+			if _now() - _appeared[event["target"]] < SETTLE_SECONDS:
+				ship.set_group(ship.data.door(event["point"])["group"], event["open"])
+			else:
+				ship.set_door(event["point"], event["open"] > 0.5)
 		"Seam" when places.has(event["target"]):
 			_seam(event["target"], event["point"], event["state"])
 		"Seated":
@@ -221,6 +231,10 @@ func _seam(place: int, point: String, state: Dictionary) -> void:
 				seams[key] = rock
 	if seams.has(key):
 		seams[key].show_state(state)
+
+
+func slate_of(id: int) -> UiWristSlate:
+	return _tools[id].slate if _tools.has(id) else null
 
 
 ## Holds the tool of this player up while they aim.

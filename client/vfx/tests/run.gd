@@ -5,6 +5,13 @@ const ShipVfxS := preload("res://vfx/ship_vfx.gd")
 const PlaceS := preload("res://vfx/place_vfx.gd")
 const FootS := preload("res://vfx/foot_vfx.gd")
 
+class Errors:
+	extends Logger
+	var seen: Array[String] = []
+	func _log_error(_f: String, file: String, line: int, code: String, why: String, _n: bool, _type: int, _t: Array[ScriptBacktrace]) -> void:
+		seen.append("%s:%d %s %s" % [file, line, code, why])
+
+
 var _bad := 0
 var _checks := 0
 
@@ -75,6 +82,8 @@ func count(v: Node3D, kind: int) -> int:
 
 
 func _run() -> void:
+	var errors := Errors.new()
+	OS.add_logger(errors)
 	for named: bool in [true, false]:
 		var tag := "named" if named else "fallback"
 		var m := ship(named)
@@ -194,9 +203,16 @@ func _run() -> void:
 	ok(FootS.breath_material().shader != null, "breath material")
 	_quality()
 	_real_ship()
+	_every_ship()
+	_dust_by_ship()
+	_in_the_world()
+	_moves()
+	_wind()
 	for t in 40:
 		var b: float = FootS.breath_level(t * 0.3, 0.5, 1.0)
 		ok(b >= 0.0 and b <= 1.0, "breath range")
+	ok(errors.seen.is_empty(), "no errors: " + "\n".join(errors.seen))
+	OS.remove_logger(errors)
 	print("vfx: %d checks, %d failed" % [_checks, _bad])
 	quit(1 if _bad else 0)
 
@@ -207,7 +223,41 @@ class Skies:
 	signal despawned(id: int)
 	signal state_changed(id: int, state: Dictionary)
 	signal disconnected(why: String)
-	func transform_of(_id: int) -> Transform3D: return Transform3D.IDENTITY
+	signal event(e: Dictionary)
+	signal origin_moved
+	var at := Transform3D.IDENTITY
+	var middle := [2, 0.0, 200000.0, 0.0, 0.0]
+	func transform_of(_id: int) -> Transform3D: return at
+	func true_place(_drawn: Vector3) -> Array: return middle.duplicate()
+	func ship_of(_id: int) -> int: return -1
+
+
+class Around:
+	extends Node3D
+	var surroundings := {}
+
+
+class Things:
+	extends Node
+	var ships: Dictionary[int, ShipModel] = {}
+	var people: Dictionary[int, Node3D] = {}
+	var crates: Dictionary[int, Node3D] = {}
+	var places: Dictionary[int, Place] = {}
+
+
+class Stage:
+	extends Node3D
+	var world := Around.new()
+	var entities := Things.new()
+	var game := Skies.new()
+	var fx := VfxRoot.new()
+
+	func _init() -> void:
+		for n: Node in [world, entities, game, fx]:
+			add_child(n)
+
+	func _ready() -> void:
+		fx.listen_to(game) # after it found the real one
 
 
 ## Choosing Low must never let anyone see better through dust. lab/cover.gd checks the same by drawing it.
@@ -263,6 +313,244 @@ func _real_ship() -> void:
 	ok(lit.size() == 4 and v.plumes.multimesh.visible_instance_count == 4, "full throttle burns four engines")
 	ok(lit.all(func(e: Dictionary) -> bool: return e.dir.z > 0.999 and e.pos.z > 10.0), "all at the tail, pointing aft")
 	spin(v, {"lift": 1.0, "air_density": 1.0})
+	ok(v.engines.all(func(e: Dictionary) -> bool: return e.kind != 1 or e.power == 0.0), "no flame through a shut hatch")
+	ok(not v.lift_light.visible, "no light through a shut hatch")
+	tern.apply_visible({"lift": 1.0}, 0.0)
+	spin(v, {"lift": 1.0, "air_density": 1.0})
 	lit = v.engines.filter(func(e: Dictionary) -> bool: return e.power > 0.0)
 	ok(lit.size() == 4 and lit.all(func(e: Dictionary) -> bool: return e.dir.y < -0.999), "four lift engines burn downwards")
 	tern.free()
+
+
+## Triangles of the nearest outside model, each part with its transform in ship axes.
+func skin(model: ShipModel) -> Array:
+	var out := []
+	for g: MeshInstance3D in model.get_node("Outside0").find_children("*", "MeshInstance3D", true, false):
+		var x := g.transform
+		var up := g.get_parent()
+		while up != model:
+			x = (up as Node3D).transform * x
+			up = up.get_parent()
+		# Hatches and gear doors stand open in the way of some lift engines.
+		if g.mesh and not g.name.begins_with("hatch") and not g.name.begins_with("gear"):
+			out.append([x, g.mesh.generate_triangle_mesh()])
+	return out
+
+
+## Metres to the hull from here, INF when nothing is that way.
+func gap(parts: Array, from: Vector3, way: Vector3) -> float:
+	var best := INF
+	for p: Array in parts:
+		var into: Transform3D = p[0].affine_inverse()
+		var hit: Dictionary = p[1].intersect_ray(into * from, (into.basis * way).normalized())
+		if hit:
+			best = minf(best, (p[0] * hit.position).distance_to(from))
+	return best
+
+
+## Flames start at the hull, and point away from it.
+func _every_ship() -> void:
+	for ship_name in ShipData.names():
+		var model := ShipModel.create(ship_name)
+		root.add_child(model)
+		model.apply_visible({"lift": 1.0, "gear": 1.0}, 0.0)
+		var v := fitted(model) as ShipVfx
+		ok(v.engines.size() == model.data.engines.size() and not v.used_fallback, ship_name + " has a flame for each engine")
+		var parts := skin(model)
+		for e: Dictionary in v.engines:
+			var r: float = e.radius
+			var what := "%s %s " % [ship_name, e.node.name]
+			ok(gap(parts, e.pos + e.dir * 0.05, -e.dir) < 4.0 * r + 0.4, what + "starts at the hull")
+			# The mark may lie a little under a cover or in a recess.
+			ok(gap(parts, e.pos + e.dir * (0.5 * r + 0.1), e.dir) > 5.0 * r, what + "fires clear of the hull")
+		for l: OmniLight3D in [v.main_light, v.lift_light]:
+			ok(l.light_cull_mask & ShipModel.INSIDE_LAYER == 0 and l.light_cull_mask & ShipModel.OWN_HULL_LAYER != 0,
+					ship_name + ": engine light reaches the hull and not the rooms")
+		var eye := model.data.eye("pilot").origin
+		var rooms := VfxRoot.rooms_near(model.data, eye)
+		ok(rooms[0].size() == mini(model.data.rooms.size(), VfxRoot.ROOMS), ship_name + ": rooms round the pilot")
+		var held := false
+		for i in rooms[0].size():
+			held = held or AABB(rooms[0][i], rooms[1][i] - rooms[0][i]).has_point(eye)
+		ok(held, ship_name + ": the pilot's eyes are in a room that effects stay out of")
+		v.keep_out_of(rooms[0].size(), Transform3D(), rooms[0], rooms[1])
+		v.keep_out_of(0, Transform3D(), PackedVector3Array(), PackedVector3Array())
+		ok((v.entry_skin.material_override as ShaderMaterial).get_shader_parameter("room_count") == 0, "and may be seen again from outside")
+		for d in model.data.doors:
+			if "outside" in d.joins:
+				var way := VfxRoot.way_out(model.data, d)
+				ok(way != Transform3D() and model.data.room_at(way * Vector3(0, 1.0, 0)) == "", "%s %s leads out" % [ship_name, d.name])
+		model.free()
+		ShipFiles._cache.erase(ship_name) # all of them at once take gigabytes
+
+
+func _dust_by_ship() -> void:
+	var spread: Array[float] = []
+	for ship_name: String in ["stray", "tern", "patience"]:
+		var model := ShipModel.create(ship_name)
+		root.add_child(model)
+		model.apply_visible({"lift": 1.0}, 0.0)
+		var v := fitted(model) as ShipVfx
+		var down := -model.data.ground
+		spin(v, {"lift": 0.8, "air_density": 1.0, "height": down}, 4.0)
+		ok(v.dust_amount > 0.8, ship_name + " raises dust where it stands, however tall it is")
+		ok(v.lift_light.position.y > -down, ship_name + ": engine light stays above the ground")
+		spread.append((v.dust.process_material as ShaderMaterial).get_shader_parameter("ring"))
+		model.free()
+		ShipFiles._cache.erase(ship_name)
+	ok(spread[0] < spread[1] and spread[1] < spread[2], "a bigger ship raises a wider cloud")
+
+
+func _in_the_world() -> void:
+	var s := Stage.new()
+	root.add_child(s)
+	var fx := s.fx
+	# A quarter of the way round the moon, where up is +X.
+	s.game.at.origin = Vector3(10, 0, 0)
+	s.world.surroundings = {"planet": 3, "planet_center": Vector3(-125000, 0, 0), "air_density": 0.9, "dust": 0.0, "wind": Vector3(0, 0, 3)}
+	s.game.spawned.emit(1, {"kind": {"type": "Ship"}})
+	var state := {"ship": {"lift": 0.8}, "air_density": 0.9, "height": 6.0, "speed": 0.0}
+	s.game.state_changed.emit(1, state)
+	var v := fx.ships[1]
+	fx._process(0.05)
+	ok(v.lift > 0.79 and v.dust_amount > 0.3, "a ship that appears with its engines lit is lit at once")
+	ok(v.anchor.global_basis.y.dot(Vector3.RIGHT) > 0.999, "dust lies on the ground, whichever way is down")
+	ok(v.anchor.global_position.is_equal_approx(Vector3(4, 0, 0)), "and at its height")
+	var ice: Color = (v.dust.material_override as ShaderMaterial).get_shader_parameter("colour")
+	ok(ice.b > ice.r - 0.05, "ice is not raised as red dust")
+
+	fx.wind._last = Vector3(3, 0, 0)
+	s.game.origin_moved.emit()
+	var from := v.anchor.global_position
+	s.game.middle = [2, 1500.0, 200000.0, 0.0, 0.0]
+	s.game.origin_moved.emit()
+	ok((v.anchor.global_position - from).is_equal_approx(Vector3(-1500, 0, 0)), "dust stays where it was when the origin moves")
+	ok(fx.wind._last.is_equal_approx(Vector3(-1497, 0, 0)), "and so does the wind")
+	s.game.at.origin.x -= 1500.0
+	fx._process(0.05)
+	ok(v.dust.visible, "dust goes on after the origin moves")
+	s.game.middle[0] = -1
+	s.game.origin_moved.emit()
+	ok(not v.dust.visible and not v.dust_sheet.visible, "no dust is carried into another frame")
+
+	fx._process(0.05)
+	s.game.despawned.emit(1)
+	ok(fx.ships.is_empty() and v.dust.visible and not v.plumes.visible and not v.lift_light.visible, "dust outlives the ship that raised it; its flames do not")
+	for i in 80:
+		fx._process(0.1)
+	ok(fx._leaving.is_empty(), "and is cleared away")
+
+	# On a pad high over the canyon floor.
+	var pad := Place.new()
+	pad.data = {"colliders": [{"at": [0.0, -0.5, 0.0], "half": [20.0, 0.5, 4.0], "rot": [0.0, sin(PI / 8), 0.0, cos(PI / 8)], "point": ""}], "probes": []}
+	pad.is_built = true
+	s.entities.places[9] = pad
+	s.add_child(pad)
+	ok(is_equal_approx(fx.floor_under(Vector3(0, 6, 0), 50.0).get("height", 0.0), 6.0), "a pad is ground")
+	ok(fx.floor_under(Vector3(10, 6, -10), 50.0).has("height") and fx.floor_under(Vector3(10, 6, 10), 50.0).is_empty(), "pads are found turned the right way")
+	ok(fx.floor_under(Vector3(0, -6, 0), 50.0).is_empty(), "a pad overhead is not")
+	var over := {"air_density": 0.9, "height": 95.0}
+	fx._set_scene(over, VfxRoot.Move.new(), Transform3D(Basis(), Vector3(0, 6, 0)))
+	ok(is_equal_approx(over.height, 6.0) and over.dusty < 0.5, "a swept pad gives a little dust, at its own height")
+	pad.data.probes = [{"at": [0.0, 5.0, 0.0], "size": [50.0, 20.0, 50.0], "interior": true}]
+	over = {"air_density": 0.9, "height": 95.0}
+	fx._set_scene(over, VfxRoot.Move.new(), Transform3D(Basis(), Vector3(0, 6, 0)))
+	ok(over.dusty == 0.0, "a hangar gives none")
+	s.free()
+
+
+## What a report about a ship says: velocity, turning and what else is given.
+func report(vel: Vector3, more := {}, spin_now := Vector3.ZERO, ship_state := {}) -> Dictionary:
+	var out := {"ship": ship_state, "pose": {"frame": "System", "rot": [0.0, 0.0, 0.0, 1.0]}, "vel": {"linear": [vel.x, vel.y, vel.z], "angular": [spin_now.x, spin_now.y, spin_now.z]}}
+	out.merge(more)
+	return out
+
+
+func _moves() -> void:
+	var s := Stage.new()
+	root.add_child(s)
+	var fx := s.fx
+	s.game.spawned.emit(1, {"kind": {"type": "Ship"}})
+	var m := fx._moves[1]
+	var tell := func(state: Dictionary) -> void:
+		if m.at > 0.0:
+			m.at = fx._now() - VfxRoot.REPORT
+		m.knocked = -1.0
+		s.game.state_changed.emit(1, state)
+	var sparks := func() -> bool: return fx.bursts._all[BurstVfx.Kind.SPARKS].any(func(p: GPUParticles3D) -> bool: return p.visible)
+	tell.call(report(Vector3(0, 0, -50)))
+	ok(m.push == Vector3.ZERO, "a ship that appears moving has not just been pushed")
+	tell.call(report(Vector3(0.5, 0, -50)))
+	ok(m.push.x > 0.5 and absf(m.push.z) < 0.01, "sliding faster shows the side thrusters")
+	tell.call(report(Vector3(0.5, 0, -50), {}, Vector3(0, 0.05, 0)))
+	ok(m.turn.y > 0.5 and m.push == Vector3.ZERO, "turning faster shows the turning thrusters")
+	tell.call(report(Vector3(0.5, 0, -51), {}, Vector3(0, 0.05, 0), {"throttle": 0.5}))
+	ok(m.push == Vector3.ZERO and m.turn == Vector3.ZERO, "the main engines are not mistaken for thrusters")
+	tell.call(report(Vector3(0.5, -0.4, -51), {"height": 2000.0}))
+	ok(m.push == Vector3.ZERO, "nor is falling")
+	ok(not sparks.call(), "and none of that is a knock")
+	tell.call(report(Vector3(0.5, -0.4, 6)))
+	tell.call(report(Vector3(0.5, -0.4, -1)))
+	ok(sparks.call(), "sparks where a ship hits a wall")
+	var spot := fx.ships[1].touching(Vector3(0, 0, 1))
+	ok(spot.z > 15.0 and spot.z < 21.0 and absf(spot.x) < 0.1, "at the end that hit it")
+	fx.bursts.forget()
+	tell.call(report(Vector3(0, 0, -20), {}, Vector3.ZERO, {"mode": "Travel"}))
+	tell.call(report(Vector3(0, 0, 0.5)))
+	ok(not sparks.call(), "the end of a long burn is not a knock")
+	tell.call(report(Vector3(0, 0, -6)))
+	tell.call(report(Vector3(0, 0, -6), {"pose": {"frame": {"type": "Body", "value": 5}, "rot": [0.0, 0.0, 0.0, 1.0]}, "vel": {"linear": [0, 0, 1], "angular": [0, 0, 0]}}))
+	ok(not sparks.call(), "going from one frame to another is not a knock")
+	tell.call(report(Vector3(0, 0, -6), {"pose": {"frame": "Root", "rot": [0.0, 0.0, 0.0, 1.0]}, "vel": {"linear": [0, 0, 9], "angular": [0, 0, 0]}}))
+	ok(m.frame is String and not sparks.call(), "nor is going to one of another kind")
+
+	var tern := ShipModel.create("tern")
+	s.add_child(tern)
+	s.entities.ships[1] = tern
+	var air := func() -> bool: return fx.bursts._all[BurstVfx.Kind.AIR].any(func(p: GPUParticles3D) -> bool: return p.visible)
+	var opens := {"type": "PointChanged", "target": 1, "point": "door_side", "open": 1.0}
+	fx._since[1] = fx._now()
+	s.game.event.emit(opens)
+	ok(not air.call(), "doors that stood open already let out no air")
+	fx._since[1] = -10.0
+	s.game.event.emit({"type": "PointChanged", "target": 1, "point": "door_hold", "open": 1.0})
+	ok(not air.call(), "nor do doors between rooms")
+	s.game.event.emit(opens)
+	ok(air.call(), "an outer door opened on vacuum does")
+	fx.bursts.forget()
+	fx._states[1] = {"air_density": 0.8}
+	s.game.event.emit(opens)
+	ok(not air.call(), "but not where there is air outside")
+
+	var crate := Node3D.new()
+	s.add_child(crate)
+	s.entities.crates[7] = crate
+	var dust := func() -> bool: return fx.bursts._all[BurstVfx.Kind.DUST].any(func(p: GPUParticles3D) -> bool: return p.visible)
+	s.game.state_changed.emit(3, {"person": {"carrying": 7}})
+	s.game.state_changed.emit(3, {"person": {"carrying": null}})
+	ok(not dust.call(), "a crate put down in vacuum raises no cloud")
+	s.world.surroundings = {"planet": 2, "planet_center": Vector3(0, -200000, 0), "air_density": 1.0}
+	s.game.state_changed.emit(3, {"person": {"carrying": 7}})
+	s.game.state_changed.emit(3, {"person": {"carrying": null}})
+	ok(dust.call(), "one put down in the desert does")
+	s.game.disconnected.emit("")
+	ok(fx.ships.is_empty() and fx._leaving.is_empty() and not dust.call(), "nothing is left after leaving")
+	s.free()
+
+
+func _wind() -> void:
+	ok(WindVfx.strength(3.0, 0.0, 1.0) == 0.0, "a light wind lifts nothing")
+	ok(WindVfx.strength(26.0, 1.0, 1.0) == 1.0 and WindVfx.strength(14.0, 0.0, 1.0) > 0.1, "a strong one does")
+	var w := WindVfx.new()
+	root.add_child(w)
+	for i in 100:
+		w.blow(0.05, Vector3.ZERO, Vector3(0, -1.6, 0), Vector3.UP, Vector3(10, 0, 0), 1.0, Color.WHITE)
+	var before := w._run
+	w.shift_origin(Vector3(5000, 0, 0))
+	w.blow(0.0, Vector3(5000, 0, 0), null, Vector3.UP, Vector3(10, 0, 0), 1.0, Color.WHITE)
+	ok(w._run.is_equal_approx(before), "grains do not jump when the origin moves")
+	w.blow(0.05, Vector3(5000, 0, 0), null, Vector3.UP, Vector3.ZERO, 0.0, Color.WHITE)
+	for i in 200:
+		w.blow(0.05, Vector3(5000, 0, 0), null, Vector3.UP, Vector3.ZERO, 0.0, Color.WHITE)
+	ok(not w.visible, "and are gone when the wind drops")
+	w.free()

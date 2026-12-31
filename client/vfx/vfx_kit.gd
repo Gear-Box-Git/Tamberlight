@@ -86,6 +86,15 @@ static func volume(mesh: Mesh, mat: Material) -> MeshInstance3D:
 	return m
 
 
+## See shaders/rooms.gdshaderinc. For materials whose shader has it.
+static func keep_out_of(material: ShaderMaterial, count: int, into: Transform3D, low: PackedVector3Array, high: PackedVector3Array) -> void:
+	material.set_shader_parameter("room_count", count)
+	if count > 0:
+		material.set_shader_parameter("to_rooms", into)
+		material.set_shader_parameter("room_low", low)
+		material.set_shader_parameter("room_high", high)
+
+
 static func approach(from: float, to: float, seconds: float, delta: float) -> float:
 	var v := lerpf(from, to, 1.0 - exp(-delta / seconds))
 	return to if absf(v - to) < 0.0005 else v
