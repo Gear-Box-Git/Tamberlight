@@ -23,6 +23,12 @@ struct Flight {
     lowest: f64,
 }
 
+fn target(world: &World, pos: DVec3, up: DVec3, heading: DVec3) -> LandingTarget {
+    let mut t = LandingTarget::open(pos, up, heading);
+    t.clearance = auto::clearance(&t, |p| world.surface(body::ORU, p).unwrap().0 + 2.0e5 - pos.length());
+    t
+}
+
 /// The main pad in Oru's frame.
 fn pad(world: &World) -> LandingTarget {
     let at = |p: DVec3| {
@@ -30,7 +36,7 @@ fn pad(world: &World) -> LandingTarget {
         world.change_frame(&pose, &Velocity::default(), FrameId::Body(body::ORU), Tick(0)).unwrap().0
     };
     let origin = at(DVec3::ZERO);
-    LandingTarget { pos: origin.pos, up: origin.up(), heading: origin.rot * DVec3::Z }
+    target(world, origin.pos, origin.up(), origin.rot * DVec3::Z)
 }
 
 impl Flight {
@@ -122,7 +128,6 @@ fn autoland_reaches_the_vantry_pad_when_the_canyon_is_left_out() {
 }
 
 #[test]
-#[ignore = "known fault, issue #25: autoland flies into the canyon rim from every direction"]
 fn autoland_reaches_the_vantry_pad() {
     assert_eq!(approaches(false), Vec::<String>::new());
 }
@@ -135,7 +140,6 @@ fn the_whole_way_from_corrin_ring_to_vantry() {
     let oru = world.body_pose(body::ORU, Tick(0)).pos;
     let start = ring + (oru - ring).normalize() * 2000.0;
     let mut f = Flight::new(FrameId::System, start, DQuat::IDENTITY, 0);
-    f.flat = true; // until issue #25 is fixed
 
     // Come out of the burn 100 km short of the pad and 100 km up, moving with the ground below.
     let above = |tick| {
@@ -162,33 +166,25 @@ fn the_whole_way_from_corrin_ring_to_vantry() {
     assert!(f.good(), "{}", f.report());
 }
 
-/// The five smoothest fields among 900 within 60 km of Vantry: least rise and fall within 800 m.
-fn smooth_fields(world: &World) -> Vec<(f64, LandingTarget)> {
-    let up0 = pad(world).up;
-    let (east, north) = tl_world::ground::compass(up0);
+/// Where a pilot with dead engines would aim, starting from five places around Vantry.
+fn fields(world: &World) -> Vec<LandingTarget> {
+    let up = pad(world).up;
+    let (east, north) = tl_world::ground::compass(up);
+    let places = [(40e3, 0.0), (-40e3, 10e3), (30e3, 60e3), (-60e3, -50e3), (10e3, -30e3)];
     let height = |p: DVec3| world.surface(body::ORU, p).unwrap().0;
-    let mut all = vec![];
-    for i in 0..900 {
-        let (x, z) = (f64::from(i % 30) * 4000.0 - 58_000.0, f64::from(i / 30) * 4000.0 - 58_000.0);
-        let up = (up0 * 2.0e5 + east * x + north * z).normalize();
-        let pos = up * (2.0e5 + height(up));
-        let around = (0..24).map(|k| {
-            let (s, c) = (f64::from(k) * 0.785).sin_cos();
-            height(pos + (east * s + north * c) * f64::from(k / 8 + 1) * 266.0)
-        });
-        let (low, high) = around.fold((f64::MAX, f64::MIN), |(l, h), y| (l.min(y), h.max(y)));
-        all.push((high - low, LandingTarget { pos, up, heading: north }));
-    }
-    all.sort_by(|a, b| a.0.total_cmp(&b.0));
-    all.truncate(5);
-    all
+    let on_ground = |(x, z): (f64, f64)| {
+        let up = (up * 2.0e5 + east * x + north * z).normalize();
+        up * (2.0e5 + height(up))
+    };
+    places.map(|p| auto::smoothest(on_ground(p), 20_000.0, height)).to_vec()
 }
 
 fn glides(flat: bool) -> Vec<String> {
     let mut bad = vec![];
-    for (rise, field) in smooth_fields(&World::tamber()) {
+    for (n, field) in fields(&World::tamber()).into_iter().enumerate() {
+        let world = World::tamber();
+        let ground = world.surface(body::ORU, field.pos).unwrap().0;
         for degrees in [0.0, 90.0, 180.0, 270.0] {
-            let ground = field.pos.length() - 2.0e5;
             let mut f = Flight::approaching(field, degrees, 20_000.0, 10_000.0 + ground, 200.0);
             f.flat = flat;
             f.flat_height = ground;
@@ -196,7 +192,7 @@ fn glides(flat: bool) -> Vec<String> {
             f.ship.faults.engines_dead = true;
             f.land(1500.0);
             if f.ship.hull < 1.0 || !f.ship.on_ground() {
-                bad.push(format!("field with {rise:.0} m of rise and fall, heading {degrees}: {}", f.report()));
+                bad.push(format!("field {n}, heading {degrees}: {}", f.report()));
             }
         }
     }
