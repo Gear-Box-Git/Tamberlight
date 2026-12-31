@@ -21,6 +21,8 @@ var _path := []
 var _round := [] # ships to keep clear of, as [their axes, half width, half length]
 var _firing := false
 var _laden := false # a crate in both hands needs more room
+var _cell := CELL
+var _whole := true # the way last found goes all the way
 var _fights := false # this job is one of those
 var _asked := 0 # people named so far who had nothing to do with it
 var _path_to := Vector3.INF
@@ -96,8 +98,10 @@ func _step(goal: String, step: String) -> void:
 	var said := 0.0
 	var so_far := ""
 	while here.call():
-		if _job()["now"] != so_far:
-			so_far = _job()["now"]
+		# A crate picked up or put down counts as getting on, since loading is one step however many there are.
+		var now_at := "%s %s" % [_job()["now"], Game.local_state()["person"]["carrying"]]
+		if now_at != so_far:
+			so_far = now_at
 			end = Time.get_ticks_msec() + PATIENCE * 1000.0
 		if OS.has_environment("PLAY_JOBS_TALK") and Time.get_ticks_msec() > said:
 			said = Time.get_ticks_msec() + 5000.0
@@ -286,9 +290,13 @@ func _further_in() -> void:
 ## Walks round things to a point in a ship's axes.
 func _to(ship: Node3D, at: Vector3, near: float) -> bool:
 	var end := Time.get_ticks_msec() + 200000
+	var said := 0
 	while _flat(ship.global_transform * at).length() > near and fault == "":
 		if Time.get_ticks_msec() > end:
 			fault = "could not get to %s of the ship: %s" % [at, _where()]
+		if OS.has_environment("PLAY_JOBS_TALK") and Time.get_ticks_msec() > said:
+			said = Time.get_ticks_msec() + 5000
+			print("        on the way: %s, next %s" % [_where(), _flat(_anchor() * _path[0]) if not _path.is_empty() else Vector3.ZERO])
 		_walk(ship.global_transform * at, near)
 		await _wait(0.05)
 	_hold(KEY_W, false)
@@ -297,7 +305,7 @@ func _to(ship: Node3D, at: Vector3, near: float) -> bool:
 
 ## The same without looking for a way round, as for a ramp.
 func _straight(ship: Node3D, at: Vector3) -> bool:
-	var end := Time.get_ticks_msec() + 9000
+	var end := Time.get_ticks_msec() + 25000
 	while _flat(ship.global_transform * at).length() > 0.4:
 		if Time.get_ticks_msec() > end:
 			fault = "could not walk straight to %s of the ship: %s, there %s" % [at, _where(), ship.global_transform.affine_inverse() * _feet()]
@@ -454,7 +462,7 @@ func _walk(to: Vector3, near: float) -> void:
 		_hold(KEY_W, false)
 		return
 	var feet := _feet()
-	_still = 0.0 if feet.distance_to(_was_at) > 0.06 else _still + 0.05
+	_still = 0.0 if feet.distance_to(_was_at) > 0.015 else _still + 0.05
 	_was_at = feet
 	# The drawn world moves with the player, so the way is kept in the axes of the nearest building.
 	var by := _anchor()
@@ -492,19 +500,32 @@ func _path_point(from: Vector3, turn: float, far: float) -> Vector3:
 
 ## A way round the walls, metre by metre, as someone who can see would choose. Straight there if none is found.
 func _find(to: Vector3, near: float) -> Array:
+	_laden = Game.local_state()["person"]["carrying"] != null
+	var way := _look_for(to, near)
+	if _laden and not _whole: # through a doorway, then
+		_laden = false
+		way = _look_for(to, near)
+	if not _whole: # a narrow door can lie between two steps
+		_cell = CELL / 2.0
+		way = _look_for(to, near)
+		_cell = CELL
+	return way
+
+
+func _look_for(to: Vector3, near: float) -> Array:
+	_whole = true
 	var up := _up()
 	var right := up.cross(Vector3.FORWARD if absf(up.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT).normalized()
 	var ahead := up.cross(right)
 	var feet := _feet()
-	var at := func(c: Vector2i) -> Vector3: return feet + right * c.x * CELL + ahead * c.y * CELL
-	var goal := Vector2(_flat(to).dot(right), _flat(to).dot(ahead)) / CELL
+	var at := func(c: Vector2i) -> Vector3: return feet + right * c.x * _cell + ahead * c.y * _cell
+	var goal := Vector2(_flat(to).dot(right), _flat(to).dot(ahead)) / _cell
 	var open := {0: [Vector2i.ZERO]} # by how promising, so the best is found at once
 	var least := 0
 	var best := Vector2i.ZERO # as near as we know how to come
 	var cost := {Vector2i.ZERO: 0.0}
 	var from := {}
 	_round = _ships_between(to)
-	_laden = Game.local_state()["person"]["carrying"] != null
 	var began := Time.get_ticks_msec()
 	while not open.is_empty() and Time.get_ticks_msec() - began < 5000:
 		while not open.has(least):
@@ -512,7 +533,7 @@ func _find(to: Vector3, near: float) -> Array:
 		var c: Vector2i = open[least].pop_back()
 		if open[least].is_empty():
 			open.erase(least)
-		if Vector2(c).distance_to(goal) < maxf(near / CELL, 0.8):
+		if Vector2(c).distance_to(goal) < maxf(near / _cell, 0.8):
 			return _steps(c, from, at) + [to]
 		if Vector2(c).distance_to(goal) < Vector2(best).distance_to(goal):
 			best = c
@@ -527,6 +548,7 @@ func _find(to: Vector3, near: float) -> Array:
 				var f := maxi(int((g + Vector2(n).distance_to(goal) * 1.3 - goal.length()) * 2.0), 0)
 				least = mini(least, f)
 				open.get_or_add(f, []).append(n)
+	_whole = false
 	if OS.has_environment("PLAY_JOBS_TALK"):
 		print("        no whole way found over %d spots, going %s of %s" % [cost.size(), best, goal])
 	return _steps(best, from, at) if best != Vector2i.ZERO else [to]
@@ -546,7 +568,7 @@ func _clear(a: Vector3, b: Vector3, up: Vector3) -> bool:
 		var p: Vector3 = box[0] * b
 		if absf(p.x) < box[1] and absf(p.z) < box[2]:
 			return false
-	return Game.clear_way(a + up * 0.5, b - a, 0.25) >= 1.0 and Game.clear_way(a + up * 1.3, b - a, 0.6 if _laden else 0.32) >= 1.0
+	return Game.clear_way(a + up * 0.5, b - a, 0.25) >= 1.0 and Game.clear_way(a + up * 1.3, b - a, 0.5 if _laden else 0.32) >= 1.0
 
 
 func _ships_between(to: Vector3) -> Array:
@@ -621,7 +643,7 @@ func _foe() -> Dictionary:
 	return {}
 
 
-## Marks it, turns the nose to the lead with the mouse, and holds the trigger once it is in range.
+## Marks it, turns the nose to the lead, and holds the trigger once it is in range.
 func _shoot(ship: Transform3D, foe: Dictionary) -> void:
 	if boot.ui.state.combat["target"] != foe["id"]:
 		_trigger(false)
@@ -629,22 +651,17 @@ func _shoot(ship: Transform3D, foe: Dictionary) -> void:
 		return
 	var at: Vector3 = foe["lead"] if foe["lead"] != null else foe["position"]
 	var way := (ship.affine_inverse() * at).normalized()
-	for key: Key in [KEY_O, KEY_J, KEY_K, KEY_I]:
-		_hold(key, false)
-	if way.z > 0.3:
-		_hold(KEY_O, way.x >= 0.0)
-		_hold(KEY_J, way.x < 0.0)
-	else:
-		var e := InputEventMouseMotion.new()
-		var stick: Vector2 = Vector2(way.x, -way.y).limit_length(0.4) * 2.5
-		e.relative = (stick - boot.ui.controls._aim) / UiControls.AIM_PER_PIXEL
-		Input.parse_input_event(e)
+	var behind := way.z > 0.0
+	_hold(KEY_O, way.x > 0.012 or behind and way.x >= 0.0)
+	_hold(KEY_J, way.x < -0.012 or behind and way.x < 0.0)
+	_hold(KEY_K, way.y > 0.012)
+	_hold(KEY_I, way.y < -0.012)
 	if OS.has_environment("PLAY_JOBS_TALK") and randf() < 0.02:
 		var s: Dictionary = boot.ui.state.combat
 		print("        %s %s at %.0f m, in range %s, way %s, firing %s, target %s, held %s, guns %s" % [foe["name"], foe["status"], foe["far"], foe["in_range"], way, _firing, s["target"] == foe["id"], s["held"], s["guns"].map(func(g: Dictionary) -> Array: return [g["name"], g["rounds"], g["mine"], g["hot"]])])
-	_hold(KEY_W, way.z < -0.9 and foe["far"] > 500.0)
-	_hold(KEY_S, foe["far"] < 300.0)
-	_trigger(foe["in_range"] and foe["lead"] != null and way.z < -0.985)
+	_hold(KEY_W, way.z < -0.9 and foe["far"] > 700.0)
+	_hold(KEY_S, foe["far"] < 450.0)
+	_trigger(foe["in_range"] and foe["lead"] != null and way.z < -0.997)
 	await _wait(0.03)
 
 

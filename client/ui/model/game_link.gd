@@ -11,6 +11,8 @@ var me := -1 ## our own body
 var ships := {} ## EntityId -> {"model", "state": the latest state_changed}
 ## Why the game last ended, as a plain sentence. Empty when the player chose to leave.
 var last_reason := ""
+var _paid: Array[int] = [0, 0] # in and out, not told of yet
+var _paid_in := 0.0 # seconds until they are told
 var _back := false # the server let us in again, but our body has not arrived yet
 
 ## Nearer than this to a body's middle, it is no moon but a station or a settlement.
@@ -51,7 +53,8 @@ func attach(g: Object) -> void:
 			g.connect(pair[0], pair[1])
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	_tell_sums(dt)
 	pull()
 
 
@@ -318,6 +321,23 @@ func say(text: String, channel: Variant = "Nearby") -> void:
 		request({"type": "Say", "channel": channel, "text": clean})
 
 
+## Six crates sold at once are six payments but one piece of news, so those that come together are added up.
+func _tell_paid(amount: int) -> void:
+	_paid[0 if amount >= 0 else 1] += absi(amount)
+	_paid_in = 0.3
+
+
+func _tell_sums(dt: float) -> void:
+	_paid_in -= dt
+	if _paid_in > 0.0:
+		return
+	if _paid[0] > 0:
+		state.notice.emit("%s paid to you" % UiWords.credits(_paid[0]), "good")
+	if _paid[1] > 0:
+		state.notice.emit("%s taken" % UiWords.credits(_paid[1]), "attention")
+	_paid = [0, 0]
+
+
 ## Someone in our party who is too far away to see.
 func _mate(body: int) -> String:
 	for p: Dictionary in state.social.get("parties", []):
@@ -390,7 +410,7 @@ func on_event(e: Variant) -> void:
 			var log: Array = state.money_log.duplicate()
 			log.push_front({"text": "Payment" if b["amount"] >= 0 else "Cost", "amount": b["amount"], "when": state.clock})
 			state.take({"money_log": log.slice(0, 50)})
-			state.notice.emit("%s credits %s" % [UiWords.number(abs(b["amount"])), "paid to you" if b["amount"] >= 0 else "taken"], "good" if b["amount"] >= 0 else "attention")
+			_tell_paid(b["amount"])
 		"JobChanged":
 			if b["done"]:
 				state.notice.emit("Job finished", "good")

@@ -38,7 +38,7 @@ const SWIM_LEVEL: f64 = 1.55;
 const CLIMB: f64 = 0.9;
 const MANTLE: f64 = 2.0;
 /// Loads that bring `speed_scale` under this rule out running, ladders and pulling up.
-const HANDS_FULL: f64 = 0.8;
+const HANDS_FULL: f64 = 0.875;
 const MAX_PITCH: f64 = 1.55;
 
 /// Moves a person by one tick. Call at `TICK_HZ`.
@@ -162,12 +162,13 @@ fn stand_at(state: &mut FootState, space: &dyn Collision, pos: DVec3, yaw: f64) 
     false
 }
 
-/// Speed factor for carrying `mass` kilograms.
+/// Speed factor for carrying `mass` kilograms. The suit takes much of the weight: even the heaviest crate is
+/// carried at 0.9 m/s, because the walk from a clinic to a ship is 80 m and each case is a walk of its own.
 pub fn load_scale(mass: f64) -> f64 {
     if mass.is_finite() {
-        (1.0 - mass.max(0.0) / 100.0).max(0.25)
+        (1.0 - mass.max(0.0) / 160.0).max(0.6)
     } else {
-        0.25
+        0.6
     }
 }
 
