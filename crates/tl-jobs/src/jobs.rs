@@ -291,6 +291,10 @@ impl<S: Storage> Jobs<S> {
         std::mem::take(&mut self.notices)
     }
 
+    pub(crate) fn tell(&mut self, n: Notice) {
+        self.notices.push(n);
+    }
+
     fn offer_id(&self, def: &str, who: AccountId, p: &Player) -> u64 {
         let n = p.taken.get(def).copied().unwrap_or(0);
         // 63 bits, because Godot's whole numbers are signed.

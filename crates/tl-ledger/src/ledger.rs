@@ -210,6 +210,10 @@ impl<S: Storage> Ledger<S> {
     pub fn items(&self) -> impl Iterator<Item = (ItemId, &Holder)> + '_ {
         self.items.iter().map(|(i, h)| (*i, h))
     }
+    /// Every balance that is not zero, in no particular order.
+    pub fn holdings(&self) -> impl Iterator<Item = (&Holder, &Asset, i64)> + '_ {
+        self.balances.iter().map(|((h, a), n)| (h, a, *n))
+    }
     /// How often everything was read from storage. Anything cached beside the ledger is out of date
     /// when this changes.
     pub fn reloads(&self) -> u64 {
