@@ -2,6 +2,9 @@ class_name UiMarkers
 extends Control
 ## Names and distances over places, ships and people, with a pointer for those out of view.
 
+## Metres. Further than this is another world.
+const FAR := 1.0e6
+
 var fov := 75.0
 var pitch := 0.0
 var heading := 0.0
@@ -21,13 +24,19 @@ static func make() -> UiMarkers:
 
 
 func show_state(s: UiState, cam: Camera3D, vertical_fov: float) -> void:
-	items = s.markers
+	items = s.markers.filter(func(m: Dictionary) -> bool: return wanted(m, s))
 	camera = cam
 	fov = vertical_fov
 	heading = s.heading
 	pitch = float(s.ship.get("pitch", 0.0)) if s.context == "pilot" and s.ship.get("pitch") != null else 0.0
 	dot = s.context == "foot" and s.prompts.any(func(p: Dictionary) -> bool: return p.get("action") == "use" and str(p.get("off", "")) == "")
 	queue_redraw()
+
+
+## Other worlds are only in the way at a port or near the ground, unless you are setting off for one.
+static func wanted(m: Dictionary, s: UiState) -> bool:
+	return s.context != "pilot" or float(m.get("distance", 0.0)) < FAR or s.here == "" \
+		or s.ship.get("mode", "") == "Travel" or str(m.get("name", "")) == str(s.burn.get("to", "-"))
 
 
 ## {"at": place, "seen": bool, "way": direction for the pointer}, or empty when unknown.

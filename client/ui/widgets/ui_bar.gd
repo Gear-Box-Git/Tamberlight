@@ -28,6 +28,9 @@ func colour() -> Color:
 
 func _draw() -> void:
 	draw_rect(Rect2(0, 0, size.x, 4), UiStyle.TRACK)
+	# An empty bar would only look faint, so it gets a red outline.
+	if value <= 0.005 and not plain:
+		draw_rect(Rect2(-1, -3, size.x + 2, 10), UiStyle.danger(), false, 2)
 	draw_rect(Rect2(0, 0, size.x * value, 4), colour())
 	if mark >= 0.0:
 		draw_rect(Rect2(size.x * clampf(mark, 0, 1) - 1, -4, 2, 12), UiStyle.TEXT)

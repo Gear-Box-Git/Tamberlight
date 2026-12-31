@@ -100,4 +100,7 @@ static func ship_notes(s: Dictionary) -> Array:
 	var a := ["", ""]
 	if not worst.is_empty():
 		a = ["%s %s" % [worst.get("name", "Part"), UiWords.percent(worst["state"])], "danger" if worst["state"] < 0.3 else "attention"]
-	return [a, ["", ""], ["", ""]]
+	var b := ["", ""]
+	if s.get("hull") != null and s["hull"] < 0.5:
+		b = ["Hull %s" % UiWords.percent(s["hull"]) if s["hull"] > 0.0 else "Wrecked", "danger" if s["hull"] < 0.25 else "attention"]
+	return [a, b, ["", ""]]

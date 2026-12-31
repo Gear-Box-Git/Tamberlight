@@ -1,0 +1,62 @@
+class_name UiFlightHints
+extends RefCounted
+## The next key to press while leaving, burning or landing, as prompts, and the dampeners' switch,
+## which also says how it is set.
+
+
+static func dampeners(s: UiState) -> Array:
+	if s.context != "pilot" and not (s.context == "foot" and s.person.get("stance", "") == "Float"):
+		return []
+	if s.context == "pilot" and s.ship.get("hull") != null and s.ship["hull"] <= 0.0:
+		return [] # nothing to damp with
+	return [_hint("dampeners", "Inertial dampeners %s" % ("on" if s.dampeners else "off"))]
+
+
+static func of(s: UiState, c: UiControls) -> Array:
+	if s.context != "pilot" or c == null:
+		return []
+	if s.ship.get("hull") != null and s.ship["hull"] <= 0.0:
+		return [_hint("tower", "Call for a tow")]
+	if s.landing.get("state", "") == "cleared":
+		return _leaving(s, c) if s.landing.get("leaving", false) else _landing(s, c)
+	if s.burn.get("state", "") in ["align", "ready"]:
+		return _burn(s, c)
+	return []
+
+
+static func _leaving(s: UiState, c: UiControls) -> Array:
+	if float(s.landing.get("distance", 0.0)) > 60.0:
+		return [_hint("gear", "Landing gear up")] if c.gear_down else []
+	if not c.lift_engines:
+		return [_hint("lift_engines", "Lift engines")]
+	if float(s.landing.get("door_s", 0.0)) > 0.0:
+		return [_hint("push_up", "Rise a little")]
+	return [_hint("push_up", "Rise a little"), _hint("push_forward", "Fly out slowly")]
+
+
+static func _burn(s: UiState, c: UiControls) -> Array:
+	var out := []
+	if float(s.ship.get("panels", 1.0)) < 0.01 and not c.panels_open:
+		out.append(_hint("panels", "Open the heat panels"))
+	if c.flight_mode != "Travel":
+		out.append(_hint("flight_mode", "Travel mode"))
+	elif c.throttle < 0.6:
+		out.append(_hint("throttle_up", "Engines to full"))
+	return out
+
+
+static func _landing(s: UiState, c: UiControls) -> Array:
+	var out := []
+	if c.panels_open:
+		out.append(_hint("panels", "Shut the heat panels"))
+	if c.flight_mode != "Air":
+		out.append(_hint("flight_mode", "Air mode"))
+	elif not c.autoland:
+		out.append(_hint("autoland", "Land for me"))
+	if not c.gear_down:
+		out.append(_hint("gear", "Landing gear"))
+	return out
+
+
+static func _hint(action: String, text: String) -> Dictionary:
+	return {"action": action, "text": text}

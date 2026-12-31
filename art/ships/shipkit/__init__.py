@@ -7,4 +7,4 @@ from .mesh import Mesh, T, rot, chain, detail, set_lod, fine, seg
 from .loft import Hull, pchip
 from .paint import Atlas
 from .ship import Ship
-from . import prims, mats, rooms
+from . import prims, mats, rooms, guns

@@ -140,6 +140,42 @@ func test_trip_panel() -> void:
 	same(UiTripPanel.side_words(-35.0), "35 m left of centre", "side")
 
 
+func test_a_wreck_says_so() -> void:
+	var c := UiControls.new()
+	var s := UiState.new()
+	var warned := func() -> Array: return UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"])
+	s.context = "pilot"
+	s.here = "corrin"
+	s.ship = {"hull": 0.8}
+	same(warned.call(), [], "a scratch is no warning")
+	s.ship = {"hull": 0.4}
+	same(warned.call(), ["Hull badly damaged, 40%"], "low")
+	s.ship = {"hull": 0.1}
+	same(warned.call(), ["Hull nearly gone, 10%. Slow down"], "very low")
+	s.ship = {"hull": 0.0}
+	s.landing = {"station": "Corrin Ring", "state": "cleared", "distance": 34.0, "leaving": false}
+	same(warned.call(), ["Ship wrecked. Engines dead"], "gone")
+	same(UiTripPanel.content(s)["title"], "Ship wrecked", "not the landing panel")
+	same(UiFlightHints.of(s, c), [{"action": "tower", "text": "Call for a tow"}], "and what to do")
+	same(UiStatusBlock.ship_notes(s.ship)[1], ["Wrecked", "danger"], "by the hull bar too")
+	c.free()
+
+
+func test_other_worlds_only_when_setting_off() -> void:
+	var s := UiState.new()
+	var oru := {"name": "Oru", "distance": 1.4e7}
+	s.context = "pilot"
+	s.here = "corrin"
+	s.ship = {"mode": "Work"}
+	check(not UiMarkers.wanted(oru, s), "not in the hangar")
+	check(UiMarkers.wanted({"name": "Pad", "distance": 900.0}, s), "near things always")
+	s.ship = {"mode": "Travel"}
+	check(UiMarkers.wanted(oru, s), "in travel mode")
+	s.ship = {"mode": "Work"}
+	s.burn = {"to": "Oru"}
+	check(UiMarkers.wanted(oru, s), "with a course set")
+
+
 func test_horizon_directions() -> void:
 	var l := UiLadder.make()
 	l.size = Vector2(1440, 810)
@@ -187,6 +223,49 @@ func test_hints_follow_state() -> void:
 	check(not h.markers.dot, "no dot when it cannot")
 	same(h.hints.find_children("*", "HBoxContainer", true, false).size(), 1, "unknown actions left out")
 	made[0].free()
+
+
+func test_flying_shows_the_next_key() -> void:
+	var c := UiControls.new()
+	var s := UiState.new()
+	var next := func() -> Array: return UiFlightHints.of(s, c).map(func(p: Dictionary) -> String: return p["action"])
+	s.context = "pilot"
+	same(next.call(), [], "nothing to do, nothing said")
+	s.landing = {"state": "cleared", "leaving": true, "distance": 4.0}
+	same(next.call(), ["lift_engines"], "first the lift engines")
+	c.lift_engines = true
+	same(next.call(), ["push_up", "push_forward"], "then up and out")
+	s.landing["distance"] = 90.0
+	same(next.call(), ["gear"], "then the gear")
+	s.landing = {}
+	s.burn = {"to": "Oru", "state": "align"}
+	s.ship = {"panels": 0.0}
+	same(next.call(), ["panels", "flight_mode"], "getting ready to burn")
+	c.panels_open = true
+	c.flight_mode = "Travel"
+	same(next.call(), ["throttle_up"], "and going")
+	s.burn = {}
+	c.gear_down = false
+	s.landing = {"state": "cleared", "leaving": false, "distance": 9000.0}
+	same(next.call(), ["panels", "flight_mode", "gear"], "coming down")
+	c.flight_mode = "Air"
+	same(next.call(), ["panels", "autoland", "gear"], "the ship can land itself once in air mode")
+	for id in ["lift_engines", "push_up", "push_forward", "gear", "panels", "flight_mode", "throttle_up", "autoland"]:
+		check(UiActions.ALL.has(id), "%s is a real action" % id)
+	c.free()
+
+
+func test_dampeners_show_in_ship_and_suit() -> void:
+	var s := UiState.new()
+	var line := func() -> Array: return UiFlightHints.dampeners(s).map(func(p: Dictionary) -> String: return p["text"])
+	s.context = "foot"
+	same(line.call(), [], "nothing while walking")
+	s.person = {"stance": "Float"}
+	same(line.call(), ["Inertial dampeners on"], "floating")
+	s.context = "pilot"
+	s.dampeners = false
+	same(line.call(), ["Inertial dampeners off"], "flying")
+	check(UiWarnings.of(s).any(func(w: Dictionary) -> bool: return w["text"] == "Inertial dampeners off"), "and a reminder while they are off")
 
 
 func test_chat() -> void:

@@ -36,7 +36,6 @@ const SPEC := {
 	"hold_crouch": ["Controls", "Hold to crouch", false, "switch", null, ""],
 	"rumble": ["Controls", "Controller rumble", 1.0, "range", [0.0, 1.0, 0.1, "%"], ""],
 
-	"assist_hold": ["Flying", "Stop drifting", true, "switch", null, "Small thrusters cancel sideways movement."],
 	"assist_g": ["Flying", "Limit turning force", true, "switch", null, "Keeps you awake in hard turns."],
 	"assist_stall": ["Flying", "Prevent stalls", true, "switch", null, "Lowers the nose before the wings let go."],
 
