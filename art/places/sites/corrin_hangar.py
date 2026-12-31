@@ -324,7 +324,7 @@ def hull(p, g):
         for z in (-41.2, -38.4, -36.2):
             m.cyl("steel_dark", 0.1, 0.25, (x, 0, z), seg=8)
             m.sphere("lamp_green" if x > 0 else "lamp_red", 0.12, (x, 0.32, z), seg=10, rings=6)
-    p.collide((36.2, 0.5, 6.5), (0, -0.25, -38.43))
+    p.collide((36, 0.5, 6.4), (0, -0.25, -38.4))
     # lift shaft on the +X side: skin, corner posts, a goods hatch to dock at, its number
     lx, ly0, ly1, a, b = LX1 + 0.8, -1.6, 9.9, LZ0 - 1, LZ1 + 1
     m.slab("hull_white", LX1 + 0.3, lx, ly0, ly1, a, b, bevel=0)
