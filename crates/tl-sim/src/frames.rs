@@ -1,11 +1,14 @@
 use tl_core::{FrameId, Pose, Tick, Velocity};
 use tl_flight::ShipState;
+use tl_world::data::{Body, Kind};
 use tl_world::{body, Environment, World};
 
 /// Metres from a station at which ships start and stop using its frame. The gap keeps a ship on
 /// the edge from switching every tick. Towns are not here: near one, ships stay in the moon's
 /// frame, because the flight model finds "down" from its centre.
 const STATIONS: [(u16, f64, f64); 1] = [(body::CORRIN, 6_000.0, 8_000.0)];
+/// The same for outposts in open space, metres past their edge.
+const OUTPOST: (f64, f64) = (2_000.0, 3_000.0);
 /// The same for moons, metres above the top of the air.
 const MOON: (f64, f64) = (5_000.0, 20_000.0);
 
@@ -23,6 +26,14 @@ pub fn frame_for(world: &World, pose: &Pose, burning: bool, tick: Tick) -> Frame
         if distance(id) < reach(id, enter, leave) {
             return FrameId::Body(id);
         }
+    }
+    // Outposts in open space: small, and far from any moon.
+    let outpost = |b: &&Body| {
+        let reach = b.radius + reach(b.id, OUTPOST.0, OUTPOST.1);
+        b.scene.is_some() && b.kind == Kind::Station && world.anchor(b.id).is_some_and(|a| a.pos.distance_squared(sys.pos) < reach * reach)
+    };
+    if let Some(b) = world.bodies().iter().find(outpost) {
+        return FrameId::Body(b.id);
     }
     world
         .bodies()

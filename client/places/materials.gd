@@ -51,6 +51,17 @@ static func get_material(name: String) -> StandardMaterial3D:
 	return m
 
 
+## The pictures a material still has to read from disk, so that they can be read on another thread.
+static func textures(name: String) -> Array[String]:
+	var out: Array[String] = []
+	if not _is_known(name) or _made.has(name) or _spec[name].tex == null:
+		return out
+	var base: String = DIR + "tex/" + _spec[name].tex
+	for end: String in ["_a.png" if _spec[name].get("cut", false) else "_a.jpg", "_n.jpg", "_r.jpg"]:
+		out.append(base + end)
+	return out
+
+
 ## Swaps the plain colours stored in a model for the full materials, by name.
 static func dress(mesh: Mesh) -> Mesh:
 	for i in mesh.get_surface_count():
