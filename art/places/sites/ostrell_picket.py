@@ -67,6 +67,7 @@ def build():
     sl(m, "deck", -0.9, 0.9, -0.2, 0, -35.0, -32.7, bevel=0, solid=True)
     for s in (-1, 1):
         m.collide((0.3, 2.6, 2.2), (s * 1.1, 1.2, -34.0))
+    p.light((0, 2.2, -34.0), "#FFC98A", 1.0, 4, far=60)  # the way across to a docked ship is not black
     p.point("bay_collar", "bay", (0, 0, -34.0), 2.0, label="Docking collar")
     # scan booth hull, glass towards the lane
     shell(m, g, 6.6, 14.6, -8, 4, -0.7, 4.3, sides="nse", base=0.5, top=0.7, foot=0,
