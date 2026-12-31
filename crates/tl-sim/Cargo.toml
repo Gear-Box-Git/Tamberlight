@@ -8,6 +8,7 @@ glam.workspace = true
 postcard.workspace = true
 ron.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 tl-core.workspace = true
 tl-flight.workspace = true
 tl-world.workspace = true

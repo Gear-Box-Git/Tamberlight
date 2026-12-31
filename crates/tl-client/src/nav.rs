@@ -1,0 +1,181 @@
+//! Where you are, what is near, and how a landing is going, in the interface's words.
+
+use crate::view::View;
+use glam::DVec3;
+use serde_json::{json, Value};
+use tl_core::msg::{GameEvent, TowerLine};
+use tl_core::{EntityId, FrameId, Pose};
+use tl_sim::pads;
+use tl_world::body;
+use tl_world::data::Kind;
+
+/// Closer to a place than this, its marker is only in the way.
+const HERE: f64 = 1_500.0;
+/// Further than this from a landing pad, the pad's height and side mean nothing.
+const APPROACH: f64 = 20_000.0;
+/// Once this far away again after landing, the landing is over.
+const GONE: f64 = 300.0;
+
+/// What a tower last told this player.
+#[derive(Clone, Copy)]
+struct Told {
+    station: u16,
+    pad: Option<u16>,
+    queue: Option<u16>,
+    state: &'static str,
+}
+
+#[derive(Default)]
+pub struct Nav {
+    told: Option<Told>,
+}
+
+impl Nav {
+    pub fn asked(&mut self, station: u16) {
+        if self.told.is_none_or(|t| t.station != station || t.state == "landed") {
+            self.told = Some(Told { station, pad: None, queue: None, state: "asked" });
+        }
+    }
+
+    pub fn hear(&mut self, e: &GameEvent) {
+        let GameEvent::Tower { station, line } = *e else { return };
+        let before = self.told.filter(|t| t.station == station);
+        let pad = before.and_then(|t| t.pad);
+        let (pad, queue, state) = match line {
+            TowerLine::Cleared { pad } => (Some(pad), None, "cleared"),
+            TowerLine::Queue { place } => (None, Some(place), "queued"),
+            TowerLine::Landed => (pad, None, "landed"),
+            TowerLine::TooFast => return,
+        };
+        self.told = Some(Told { station, pad, queue, state });
+    }
+
+    /// The `place`, `here`, `markers` and `landing` keys. `subject` is your ship, or you.
+    pub fn show(&self, view: &View, subject: EntityId, flying: bool, into: &mut Value) {
+        let Some(at) = view.pose(subject) else { return };
+        let (place, here) = where_is(view, at);
+        into["place"] = place.into();
+        into["here"] = here.into();
+        into["markers"] = if flying { markers(view, at) } else { json!([]) };
+        into["landing"] = self.landing(view, at).unwrap_or_else(|| json!({}));
+    }
+
+    fn landing(&self, view: &View, at: Pose) -> Option<Value> {
+        let t = self.told?;
+        let mut v = json!({ "station": view.name(t.station)?, "state": t.state });
+        if let Some(q) = t.queue {
+            v["queue"] = q.into();
+        }
+        let Some(pad) = t.pad else { return Some(v) };
+        v["pad"] = pad.into();
+        let there = *pads(t.station).get(usize::from(pad))?;
+        // Along the pad's own axes: x to its right, y above it.
+        let from = there.rot.inverse() * (view.seen_from(at, there.frame)?.pos - there.pos);
+        if t.state == "landed" && from.length() > GONE {
+            return None;
+        }
+        v["distance"] = from.length().into();
+        if from.length() < APPROACH {
+            v["height"] = from.y.into();
+            v["side"] = from.x.into();
+        }
+        Some(v)
+    }
+}
+
+/// Its name, and its id on the map.
+fn where_is(view: &View, at: Pose) -> (String, String) {
+    let frame = view.outside(at, 0).map(|p| p.frame);
+    let id = match frame {
+        Some(FrameId::Body(body::CORRIN_RIM)) => Some(body::CORRIN),
+        Some(FrameId::Body(b)) => Some(b),
+        _ => view.pulled_by(at),
+    };
+    let Some(name) = id.and_then(|b| view.name(b)) else { return ("Open space".into(), String::new()) };
+    let key = if id == Some(body::VANTRY) { "Oru" } else { name };
+    (name.into(), key.to_lowercase().split(' ').next().unwrap_or_default().into())
+}
+
+/// Ports and moons, nearest first. A port shows only once you are at its moon.
+fn markers(view: &View, at: Pose) -> Value {
+    let (_, here) = where_is(view, at);
+    let mut found: Vec<(f64, Value)> = vec![];
+    for b in view.bodies() {
+        let wanted = match b.kind {
+            Kind::Moon => b.id != body::ORU || here != "oru",
+            Kind::Station => b.id != body::CORRIN_RIM,
+            Kind::Site => here == "oru",
+            Kind::Star | Kind::Giant => false,
+        };
+        let Some(from) = view.seen_from(at, FrameId::Body(b.id)) else { continue };
+        let away = from.pos.length();
+        if !wanted || away < HERE {
+            continue;
+        }
+        let Some((pos, _)) = view.draw_pose(View::body_origin(b.id)) else { continue };
+        // A point 100 million km off would be lost to rounding, so mark the way there instead.
+        let Some((eye, _)) = view.draw_pose(at) else { continue };
+        let way = (pos - eye).normalize_or(DVec3::NEG_Z) * away.min(10_000.0);
+        let mark = eye + way;
+        found.push((away, json!({ "name": b.name, "tone": "", "distance": (away - surface(b.kind, b.radius)).max(0.0), "position": { "Vector3": [mark.x, mark.y, mark.z] } })));
+    }
+    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    found.into_iter().take(4).map(|f| f.1).collect()
+}
+
+/// Distance to a moon means to its ground.
+fn surface(kind: Kind, radius: f64) -> f64 {
+    if kind == Kind::Moon {
+        radius
+    } else {
+        0.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glam::DQuat;
+    use tl_core::msg::EntityState;
+    use tl_core::{Tick, Velocity};
+
+    fn ship_at(frame: u16, pos: DVec3) -> View {
+        let mut v = View::default();
+        let pose = Pose { frame: FrameId::Body(frame), pos, rot: DQuat::IDENTITY };
+        v.spawn(EntityState { id: EntityId(1), pose, vel: Velocity::default(), ship: None, person: None }, Tick(0));
+        v.heard(Tick(0));
+        v.centre_on(EntityId(1));
+        v
+    }
+
+    fn shown(nav: &Nav, v: &View) -> Value {
+        let mut out = json!({});
+        nav.show(v, EntityId(1), true, &mut out);
+        out
+    }
+
+    #[test]
+    fn names_the_place_and_marks_the_rest() {
+        let out = shown(&Nav::default(), &ship_at(body::CORRIN, DVec3::Z * 700.0));
+        assert_eq!((&out["place"], &out["here"]), (&json!("Corrin Ring"), &json!("corrin")));
+        let names: Vec<_> = out["markers"].as_array().unwrap().iter().map(|m| m["name"].as_str().unwrap()).collect();
+        assert!(names.contains(&"Oru") && !names.contains(&"Vantry") && !names.contains(&"Corrin Ring"), "{names:?}");
+        let out = shown(&Nav::default(), &ship_at(body::VANTRY, DVec3::new(0.0, 4_000.0, 0.0)));
+        assert_eq!((&out["place"], &out["here"], &out["markers"][0]["name"]), (&json!("Vantry"), &json!("oru"), &json!("Vantry")));
+    }
+
+    #[test]
+    fn a_landing_runs_from_the_call_to_the_pad() {
+        let mut nav = Nav::default();
+        nav.asked(body::VANTRY);
+        let pad = pads(body::VANTRY)[1];
+        let v = ship_at(body::VANTRY, pad.pos + pad.rot * DVec3::new(5.0, 200.0, 0.0));
+        assert_eq!(shown(&nav, &v)["landing"]["state"], "asked");
+        nav.hear(&GameEvent::Tower { station: body::VANTRY, line: TowerLine::Cleared { pad: 1 } });
+        let l = shown(&nav, &v)["landing"].clone();
+        assert_eq!((&l["pad"], l["height"].as_f64().unwrap().round(), l["side"].as_f64().unwrap().round()), (&json!(1), 200.0, 5.0));
+        nav.hear(&GameEvent::Tower { station: body::VANTRY, line: TowerLine::Landed });
+        assert_eq!(shown(&nav, &v)["landing"]["state"], "landed");
+        assert_eq!(shown(&nav, &ship_at(body::CORRIN, DVec3::ZERO))["landing"], json!({}));
+    }
+}

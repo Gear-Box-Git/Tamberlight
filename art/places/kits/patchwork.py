@@ -15,6 +15,7 @@ import numpy as np
 from ..kit.materials import linear
 from ..kit.mesh import I3, SANS, Mesh, _layout, _rgb, catenary, rx, ry, rz
 from ..kit.place import Kit
+from .station import stairs
 
 KIT = Kit("patchwork")
 piece = KIT.piece
@@ -335,10 +336,10 @@ def pw_fuel_pump(m):
     m.collide((2.7, 2.4, 1.5), (0, 1.2, -0.2))
 
 
-def heap(m, seed, r=2.2, h=1.7, n=46):
+def heap(m, seed, r=2.2, h=1.7, n=46, core=1.0):
     """Scrap pile."""
     g = np.random.default_rng(seed)
-    m.lathe("rust", [(r, 0), (r * 0.7, h * 0.4), (r * 0.3, h * 0.75), (0, h * 0.85)], seg=9, color=0.5)
+    m.lathe("rust", [(r * core, 0), (r * 0.7 * core, h * 0.4 * core), (r * 0.3 * core, h * 0.75 * core), (0, h * 0.85 * core)], seg=9, color=0.5)
     for _ in range(n):
         d = r * math.sqrt(g.random())
         a, y = g.random() * 360, h * 0.9 * (1 - d / r) + 0.08
@@ -650,6 +651,45 @@ tunnel(KIT.add("pw_tunnel_b", Mesh()), 2)
 tunnel(KIT.add("pw_tunnel_blind", Mesh()), 3, window=False)
 
 
+# ---------------------------------------------------------------- whole rooms, for sites
+def room(p, donor, x0, x1, z0, z1, y=0.0, rows=1, doors=None, no_floor=(), no_ceiling=(), ceiling=None, upper=None, skip=()):
+    """Line a box with one maker's walls, floor and ceiling. `doors` maps (side, coordinate) to a doorway size."""
+    doors = dict(doors or {})
+    ends = {"x-": (x0, 90, z0, z1), "x+": (x1, -90, z0, z1), "z-": (z0, 0, x0, x1), "z+": (z1, 180, x0, x1)}
+    for side, (c, yaw, a, b) in ends.items():
+        for i in range(round((b - a) / 4)):
+            t = a + 2 + 4 * i
+            for j in range(rows):
+                if (side, j) in skip:
+                    continue
+                at = (c, y + 4 * j, t) if side[0] == "x" else (t, y + 4 * j, c)
+                size = doors.pop((side, t), None) if j == 0 else None
+                if size:
+                    w = donor_wall(Mesh(), donor, door=size)
+                    p.own_mesh(f"wall_{len(p.own)}", Mesh().merge(w, at, ry(yaw)))
+                else:
+                    p.put(f"pw_{upper if j and upper else donor}_wall", at, yaw)
+    assert not doors, doors
+    for i in range(round((x1 - x0) / 4)):
+        for k in range(round((z1 - z0) / 4)):
+            c = (x0 + 2 + 4 * i, z0 + 2 + 4 * k)
+            if c not in no_floor:
+                p.put(f"pw_{donor}_floor", (c[0], y, c[1]))
+            if c not in no_ceiling:
+                p.put(f"pw_{ceiling or donor}_ceiling", (c[0], y + 4 * rows, c[1]))
+                p.collide((4, 0.2, 4), (c[0], y + 4 * rows + 0.1, c[1]))
+
+
+def leaf(p, name, donor, at, yaw, seconds, up=False):
+    w, h = DOORS[donor][:2]
+    m, r = door_leaf(donor), ry(yaw)
+    at = np.asarray(at, float)
+    if donor == "calloway":  # hung on its left edge
+        p.moving(name, "door", m, at + r @ np.array([-w / 2, 0, 0]), (0, 0, 0), seconds, yaw, use_at=at, rot_deg=90.0)
+    else:
+        p.moving(name, "door", m, at, (0, h, 0) if up else tuple(r @ np.array([w + 0.05, 0, 0])), seconds, yaw, use_at=at)
+
+
 # ---------------------------------------------------------------- props
 def _odd_parts(m, g, x0, x1, y, z, n):
     """Loose ship parts along a shelf."""
@@ -838,6 +878,11 @@ def pw_console(m):
     for i in range(26):
         m.cyl(["red", "yellow", "white", "teal"][g.integers(4)], 0.018, 0.03, (g.uniform(-1.4, 1.4), 0.81, g.uniform(0.1, 0.3)), seg=8)
     m.collide((3.04, 1.2, 0.75), (0, 0.6, 0))
+
+
+def stairs_for(rise, run, width=1.1):
+    """The station kit's stair as a new mesh."""
+    return stairs(Mesh(), rise, run, width)
 
 
 def ladder(m, h):

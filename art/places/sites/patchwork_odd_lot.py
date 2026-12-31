@@ -16,7 +16,7 @@ import numpy as np
 from ..kit.mesh import Mesh, catenary, rx, ry, rz
 from ..kit.place import Place
 from ..kits import patchwork as pw
-from ..kits.patchwork import CREAM, DOORS, KIT, ORANGE, PAINT, hand, paint
+from ..kits.patchwork import CREAM, DOORS, KIT, ORANGE, PAINT, hand, leaf, paint, room
 from ..kits.station import KIT as STATION, stairs
 
 AX, AY, AR = 0.0, 3.0, 9.0            # middle hull
@@ -28,44 +28,6 @@ HOLD = -6.0
 TUNNELS = (2.0, 19.0)
 TUNNEL_HOLE = (2.4, 2.6)
 WHEEL = np.array([0.0, 3.0, 10.0])
-
-
-def room(p, donor, x0, x1, z0, z1, y=0.0, rows=1, doors=None, no_floor=(), no_ceiling=(), ceiling=None, upper=None, skip=()):
-    """Line a box with one maker's walls, floor and ceiling. `doors` maps (side, coordinate) to a doorway size."""
-    doors = dict(doors or {})
-    ends = {"x-": (x0, 90, z0, z1), "x+": (x1, -90, z0, z1), "z-": (z0, 0, x0, x1), "z+": (z1, 180, x0, x1)}
-    for side, (c, yaw, a, b) in ends.items():
-        for i in range(round((b - a) / 4)):
-            t = a + 2 + 4 * i
-            for j in range(rows):
-                if (side, j) in skip:
-                    continue
-                at = (c, y + 4 * j, t) if side[0] == "x" else (t, y + 4 * j, c)
-                size = doors.pop((side, t), None) if j == 0 else None
-                if size:
-                    w = pw.donor_wall(Mesh(), donor, door=size)
-                    p.own_mesh(f"wall_{len(p.own)}", Mesh().merge(w, at, ry(yaw)))
-                else:
-                    p.put(f"pw_{upper if j and upper else donor}_wall", at, yaw)
-    assert not doors, doors
-    for i in range(round((x1 - x0) / 4)):
-        for k in range(round((z1 - z0) / 4)):
-            c = (x0 + 2 + 4 * i, z0 + 2 + 4 * k)
-            if c not in no_floor:
-                p.put(f"pw_{donor}_floor", (c[0], y, c[1]))
-            if c not in no_ceiling:
-                p.put(f"pw_{ceiling or donor}_ceiling", (c[0], y + 4 * rows, c[1]))
-                p.collide((4, 0.2, 4), (c[0], y + 4 * rows + 0.1, c[1]))
-
-
-def leaf(p, name, donor, at, yaw, seconds, up=False):
-    w, h = DOORS[donor][:2]
-    m, r = pw.door_leaf(donor), ry(yaw)
-    at = np.asarray(at, float)
-    if donor == "calloway":  # hung on its left edge
-        p.moving(name, "door", m, at + r @ np.array([-w / 2, 0, 0]), (0, 0, 0), seconds, yaw, use_at=at, rot_deg=90.0)
-    else:
-        p.moving(name, "door", m, at, (0, h, 0) if up else tuple(r @ np.array([w + 0.05, 0, 0])), seconds, yaw, use_at=at)
 
 
 # ---------------------------------------------------------------- hulls

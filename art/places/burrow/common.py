@@ -1,0 +1,292 @@
+"""What every Burrow & Daughters place needs: rock with holes in it, pads, locks, stairs and rooms."""
+import math
+
+import numpy as np
+
+from ..kit.mesh import Mesh, align_y, rx, ry
+from ..kits import burrow as B
+
+WARM_LIGHT = "#FFC98A"
+FLAT = rx(-90)
+
+
+def facing(d):
+    """Rotation that turns +Z to direction d."""
+    return align_y(d) @ rx(-90)
+
+
+def surface_nets(f, lo, hi, h):
+    """Mesh of f = 0 on a grid of size h: (points, triangles)."""
+    n = np.ceil((np.asarray(hi) - lo) / h).astype(int) + 1
+    ax = [lo[i] + h * np.arange(n[i]) for i in range(3)]
+    v = np.stack([f(np.stack(np.meshgrid([x], ax[1], ax[2], indexing="ij"), 3))[0] for x in ax[0]])
+    neg = v < 0
+    tot, cnt = np.zeros((*(n - 1), 3)), np.zeros(n - 1)
+    cr = [(a >> 0 & 1, a >> 1 & 1, a >> 2 & 1) for a in range(8)]
+    cut = lambda o: tuple(slice(o[i], n[i] - 1 + o[i]) for i in range(3))
+    for a in cr:
+        for k in range(3):
+            if a[k]:
+                continue
+            b = tuple(a[i] + (i == k) for i in range(3))
+            va, vb = v[cut(a)], v[cut(b)]
+            hit = neg[cut(a)] != neg[cut(b)]
+            t = np.where(hit, va / np.where(hit, va - vb, 1), 0)
+            for i in range(3):
+                tot[..., i] += np.where(hit, a[i] + (t if i == k else 0), 0)
+            cnt += hit
+    has = cnt > 0
+    ids = np.full(n - 1, -1)
+    ids[has] = np.arange(has.sum())
+    P = (np.argwhere(has) + tot[has] / cnt[has][:, None]) * h + lo
+    T = []
+    for k in range(3):
+        u, w = (k + 1) % 3, (k + 2) % 3
+        s0, s1 = [slice(1, n[i] - 1) for i in range(3)], [slice(1, n[i] - 1) for i in range(3)]
+        s0[k], s1[k] = slice(0, n[k] - 1), slice(1, n[k])
+        e = np.argwhere(neg[tuple(s0)] != neg[tuple(s1)])
+        o = np.ones(3, int)
+        o[k] = 0
+        e = e + o
+        q = []
+        for du, dw in ((1, 1), (0, 1), (0, 0), (1, 0)):
+            c = e.copy()
+            c[:, u] -= du
+            c[:, w] -= dw
+            q.append(ids[tuple(c.T)])
+        q = np.stack(q, 1)
+        T += [q[:, [0, 1, 2]], q[:, [0, 2, 3]]]
+    return P, np.vstack(T)
+
+
+# ---------------------------------------------------------------- rock made from distance fields
+def ell(p, c, s):
+    """Rough distance to an ellipsoid. Negative is inside."""
+    q = (p - np.asarray(c, float)) / s
+    r = np.linalg.norm(q, axis=-1)
+    return (r - 1) * r / np.maximum(np.linalg.norm(q / s, axis=-1), 1e-6)
+
+
+def slab(p, lo, hi, soft=0.0):
+    """Distance to a box, with rounded corners if `soft`."""
+    lo, hi = np.asarray(lo, float), np.asarray(hi, float)
+    q = np.abs(p - (lo + hi) / 2) - (hi - lo) / 2 + soft
+    return np.linalg.norm(np.maximum(q, 0), axis=-1) + np.minimum(q.max(-1), 0) - soft
+
+
+def rough(p, amp, size, seed):
+    return amp * (B.fbm(p / size, 3, seed) - 0.5)
+
+
+class Rock:
+    """Rock where f(points) < 0, inside the box lo..hi."""
+
+    def __init__(self, f, lo, hi):
+        self.f, self.lo, self.hi = f, np.asarray(lo, float), np.asarray(hi, float)
+
+    def mesh(self, cell=1.5, tint=B.GREY, mat=B.STONE, tile=5.0, seed=80):
+        P, T = surface_nets(self.f, self.lo, self.hi, cell)
+        e = np.eye(3) * cell * 0.6
+        N = np.stack([self.f(P + e[i]) - self.f(P - e[i]) for i in range(3)], 1)
+        N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+        col = np.clip((0.55 + 0.7 * B.fbm(P / 7.0, 3, seed))[:, None] * tint * 1.05, 0, 1)
+        m = Mesh()
+        side = np.argmax(np.abs(N[T].sum(1)), 1)
+        for s, uv in ((0, [2, 1]), (1, [0, 2]), (2, [0, 1])):
+            use, inv = np.unique(T[side == s], return_inverse=True)
+            if len(use):
+                m.add(mat, P[use], N[use], P[use][:, uv] / tile, inv.reshape(-1, 3), col[use])
+        return m
+
+    def solids(self, p, cell=4.0, keep_out=()):
+        """Coarse boxes that stay under the surface. `keep_out` lists boxes (lo, hi) of rooms with walls of their own."""
+        n = np.ceil((self.hi - self.lo) / cell).astype(int)
+        c = np.stack(np.meshgrid(*[self.lo[i] + cell * (np.arange(n[i]) + 0.5) for i in range(3)], indexing="ij"), 3)
+        on = self.f(c) < -0.75 * cell
+        for a, b in keep_out:
+            on &= ~np.all((c + cell / 2 > np.asarray(a) - 0.4) & (c - cell / 2 < np.asarray(b) + 0.4), axis=3)
+        for i, j, k in np.argwhere(on):
+            if not on[i, j, k]:
+                continue
+            i1, j1, k1 = i + 1, j + 1, k + 1
+            while i1 < n[0] and on[i1, j, k]:
+                i1 += 1
+            while k1 < n[2] and on[i:i1, j, k1].all():
+                k1 += 1
+            while j1 < n[1] and on[i:i1, j1, k:k1].all():
+                j1 += 1
+            on[i:i1, j:j1, k:k1] = False
+            q0, q1 = self.lo + cell * np.array([i, j, k]), self.lo + cell * np.array([i1, j1, k1])
+            p.collide(q1 - q0, (q0 + q1) / 2)
+
+    def hit(self, at, d):
+        """First point of the surface from `at` along `d`, and the way it faces."""
+        at, d = np.asarray(at, float), np.asarray(d, float) / np.linalg.norm(d)
+        q = at + d * np.arange(0, 260, 0.25)[:, None]
+        k = np.nonzero(self.f(q) < 0)[0]
+        assert len(k), "missed the rock"
+        q = q[k[0]]
+        n = np.array([self.f(q + e) - self.f(q - e) for e in np.eye(3) * 1.5])
+        return q, n / np.linalg.norm(n)
+
+    def stand(self, p, piece, at, d, scale=1.0, sink=0.5, turn=0.0, lean=None, solid=True):
+        """Stand a piece on the surface. `lean` replaces the surface's own direction."""
+        q, n = self.hit(at, d)
+        n = n if lean is None else np.asarray(lean, float) / np.linalg.norm(lean)
+        p.put(piece, q - n * sink, scale=scale, rot=align_y(n) @ ry(turn), solid=solid)
+        return q, n
+
+
+# ---------------------------------------------------------------- parts of places
+def doorway(p, name, at, yaw=0, mat="orange_panel", label=""):
+    """Bulkhead with a sliding leaf in a tunnel."""
+    p.put("bw_bulkhead", at, yaw)
+    p.moving(name, "door", B.door_leaf(mat, label), at, ry(yaw) @ np.array([-1.32, 0, 0]), 0.9, yaw=yaw, radius=1.8)
+
+
+def family_room(p, at, yaw, i, beds):
+    """Two bunk beds, a dresser and a rug in a 6 m room whose arch faces +Z before `yaw`."""
+    q, at = ry(yaw), np.array(at, float)
+    put = lambda n, x, z, a=0, y=0.0, **k: p.put(n, q @ np.array([x, y, z]) + at, yaw + a, **k)
+    p.put("bw_room_6", at, yaw)
+    put("bw_bunk_" + "abc"[i % 3], -1.5, -2.9)
+    put("bw_bunk_" + "abc"[(i + 1) % 3], 1.3, -2.9)
+    put("bw_dresser", 2.92, 0.6, -90)
+    put("bw_rug", -0.2, 0.2, 90 if i % 2 else 0)
+    put("bw_chair", -2.2, 1.7, 130)
+    put("bw_lamp", 0, 0, y=3.7)
+    p.light(q @ np.array([0, 2.7, 0.2]) + at, "#FFC080", 2.2, 7, far=40)
+    p.probe(at + [0, 1.9, 0], (6.6, 4, 6.6), "#A08468", 0.45)
+    for n, x in zip(beds, (-1.5, 1.3)):
+        p.point(n, "bed", q @ np.array([x, 0, -1.5]) + at, 1.3, label="Sleep")
+
+
+def lock(p, name, at, yaw=0, out="white_panel", inside="orange_panel"):
+    """Airlock 4 m long, centred on `at`. Its outer door is at the -Z end before `yaw`."""
+    at, q = np.asarray(at, float), ry(yaw)
+    p.put("bw_lock_4", at, yaw)
+    doorway(p, f"door_{name}_out", at + q @ np.array([0, 0, -1.55]), yaw, out)
+    doorway(p, f"door_{name}_in", at + q @ np.array([0, 0, 1.55]), yaw, inside)
+    p.light(at + [0, 2.3, 0], "#FFE3C0", 1.6, 5, far=40)
+    size = np.abs(q @ np.array([3.6, 3.4, 3.1]))
+    p.volume(f"interior_{name}", "interior", at + [0, 1.6, 0], size)
+
+
+def tunnel_run(p, a, b, lamps=True, y=0.0):
+    """Tunnels from (x, z) to (x, z) in a straight line along x or z. The length is a multiple of 2 m."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    L = np.linalg.norm(b - a)
+    t, yaw = (b - a) / L, 0 if abs(b[0] - a[0]) < 0.01 else 90
+    s, i = 0.0, 0
+    while L - s > 1.9:
+        k = 4 if L - s > 3.9 else 2
+        c = a + t * (s + k / 2)
+        p.put("bw_tunnel_2" if k == 2 else f"bw_tunnel_4{'abc'[i % 3]}", (c[0], y, c[1]), yaw)
+        if lamps and k == 4:
+            p.put("bw_bulk_lamp", (c[0], y + 2.93, c[1]), rot=ry(yaw) @ rx(90))
+            p.light((c[0], y + 2.45, c[1]), WARM_LIGHT, 1.6, 6.5, far=45)
+        s, i = s + k, i + 1
+
+
+def pad(p, x, z, y=0.0, number="1", nx=4, nz=11, r=11.0):
+    """Landing deck of 8 x 4 m pieces, centred on (x, z), with a marked ring. A Tern needs 4 x 11 of them."""
+    for i in range(nx):
+        for j in range(nz):
+            p.put("bw_deck", (x + 8 * (i - (nx - 1) / 2), y, z + 4 * (j - (nz - 1) / 2)))
+    m = Mesh()
+    for i in range(72):
+        if i % 6 != 5:
+            t = math.radians(5 * i)
+            m.box("yellow", (0.3, 0.008, 0.93 * r / 11), (x + r * math.cos(t), y + 0.004, z + r * math.sin(t)), ry(-5 * i), bevel=0)
+    m.text("paint_white", number, 4.0, (x, y + 0.002, z + 2), FLAT, 0.006, color=0.85)
+    for sx in (-1, 1):
+        for j in range(3):
+            c = (x + sx * (4 * nx - 0.5), y, z + (j - 1) * (2 * nz - 0.6))
+            m.cyl("steel_dark", 0.12, 0.35, c, seg=8)
+            m.sphere("lamp_green" if sx > 0 else "lamp_red", 0.13, np.array(c) + [0, 0.42, 0], seg=10, rings=6)
+    p.own_mesh(f"pad_marks_{number}", m)
+    p.volume(f"pad_{number}", "pad", (x, y + 5, z), (8 * nx, 10, 4 * nz))
+    p.spawn(f"ship_pad_{number}", (x, y, z), 0)
+
+
+def rails(p, a, b, y=0.0):
+    """Guard rail from (x, z) to (x, z)."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    L = np.linalg.norm(b - a)
+    n = max(1, round(L / 2.2))
+    yaw = math.degrees(math.atan2(-(b - a)[1], (b - a)[0]))
+    for i in range(n):
+        c = a + (b - a) * (i + 0.5) / n
+        p.put("st_rail_2", (c[0], y, c[1]), yaw, scale=(L / n / 2, 1, 1))
+
+
+def wall(m, w, h, holes, rot, at, mat=B.STONE, color=B.WARM, t=0.4, rings=True):
+    """Flat wall, face at local z=0 looking to +Z, from x=-w/2 to w/2 and y=0 to h, with tunnel arches at (x, y)."""
+    q = Mesh()
+    out = np.array([(w / 2, 0), (w / 2, h), (-w / 2, h), (-w / 2, 0)], float)
+    low = [k for k in holes if k[1] == 0]
+    if low:
+        out = np.vstack([out, *[(B.ARCH + [x, 0])[::-1] for x, _ in sorted(low)]])
+    B.upright(q, mat, out, t, (0, 0, -t), holes=[B.ARCH + [x, y] for x, y in holes if y > 0], color=color)
+    for i, (x, y) in enumerate(holes if rings else ()):
+        g = Mesh()
+        B.hoop(g, B.ARCH, 0.5, 0.34, 0.06, seed=3 + i)
+        q.merge(g, (x, y, -0.05))
+    B.wall_boxes(q, -w / 2, w / 2, 0, h, [(x + B.ARCH_HOLE[0], x + B.ARCH_HOLE[1], y, y + B.ARCH_HOLE[3]) for x, y in holes], -t, 0)
+    m.merge(q, at, rot)
+
+
+def stairwell(p, name, at, yaw=0, storeys=3):
+    """Rock stairwell, 3.6 x 7.8 m inside, going up 4 m a storey. You come in at the +Z end.
+    With an odd number of storeys you leave at the -Z end, otherwise at the +Z end."""
+    H, W, D = 4.0 * storeys + 3.4, 3.6, 7.8
+    m, q, at = Mesh(), ry(yaw), np.asarray(at, float)
+    s = Mesh()
+    top = 4.0 * storeys
+    wall(s, W, H, [(0, 0)] + ([(0, top)] if storeys % 2 == 0 else []), ry(180), (0, 0, D / 2), rings=False)
+    wall(s, W, H, [(0, top)] if storeys % 2 else [], ry(0), (0, 0, -D / 2), rings=False)
+    for x, a in ((-W / 2, 90), (W / 2, -90)):
+        wall(s, D, H, [], ry(a), (x, 0, 0))
+    s.box(B.STONE, (W, 0.4, D), (0, H + 0.2, 0), bevel=0, color=B.WARM, solid=True)
+    s.box("concrete", (W, 0.3, D), (0, -0.15, 0), bevel=0, color=(0.62, 0.52, 0.42))
+    s.collide((W + 0.2, 0.3, D + 0.2), (0, -0.15, 0))
+    a = math.degrees(math.atan2(4.0, 5.1))
+    for i in range(storeys):
+        e = -1 if i % 2 == 0 else 1  # which way this flight climbs
+        p.put("st_stair_4", at + q @ np.array([-0.85 * e, 4 * i, -2.55 * e]), yaw + (0 if e < 0 else 180), scale=(1, 1, 1.0625))
+        s.box("grating", (W, 0.05, 1.38), (0, 4 * i + 3.975, e * 3.23), bevel=0)
+        s.box("steel_dark", (W, 0.2, 0.1), (0, 4 * i + 3.86, e * 2.58), bevel=0)
+        s.collide((W, 0.2, 1.38), (0, 4 * i + 3.9, e * 3.23))
+        for x, w in ((0, 0.06), (-1.75, 0.3), (1.75, 0.3)):  # handrail, and the slot between the stair and each wall
+            s.collide((w, 0.8, 6.4), (x, 4 * i + 2.75, 0), rx(-a * e))
+        s.box("lamp_warm", (0.06, 0.12, 0.6), (-W / 2 + 0.06, 4 * i + 2.6, 0), bevel=0.01)
+        p.light(at + q @ np.array([0, 4 * i + 2.9, 0]), WARM_LIGHT, 2.0, 7, far=40)
+    e = -1 if storeys % 2 else 1
+    g = at + q @ np.array([0.88 * e, top, 2.52 * e])  # rail at the top, over the flight below
+    p.put("st_rail_2", g, yaw, scale=(0.88, 1, 1), solid=False)
+    s.collide((1.76, 1.1, 0.3), (0.88 * e, top + 0.55, 2.5 * e))
+    m.merge(s, at, q)
+    p.own_mesh(name, m)
+
+
+def signs(p, items, name="signs"):
+    """Painted boards: (text, at, yaw, size)."""
+    m = Mesh()
+    for text, at, yaw, size in items:
+        m.merge(B.sign(text, size=size), at, ry(yaw))
+    p.own_mesh(name, m, solid=False)
+
+
+def yard(p, x0, x1, z0, z1):
+    """Slab collider just under the levelled land, so that a walk check has ground to stand on."""
+    p.collide((x1 - x0, 0.4, z1 - z0), ((x0 + x1) / 2, -0.42, (z0 + z1) / 2))
+
+
+def big_arch(m, w, h, pr, z=0.0, turn=0.0, mat=B.STONE, color=B.WARM, t=0.4, at=(0, 0, 0)):
+    """Flat wall w x h with one big arch in the middle, looking to +Z before `turn`."""
+    q = Mesh()
+    out = np.vstack([[(w / 2, 0), (w / 2, h), (-w / 2, h), (-w / 2, 0)], pr[::-1]])
+    B.upright(q, mat, out, t, (0, 0, -t), color=color)
+    x, y = np.abs(pr[:, 0]).max(), pr[:, 1].max()
+    B.wall_boxes(q, -w / 2, w / 2, 0, h, [(-x, x, 0, y)], -t, 0)
+    m.merge(q, ry(turn) @ np.array([0, 0, z]) + at, ry(turn))

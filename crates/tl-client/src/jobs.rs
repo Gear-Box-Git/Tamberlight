@@ -1,0 +1,223 @@
+//! Turns the server's job cards into what the job board shows. The words come from `data/`.
+
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::path::Path;
+use tl_core::msg::{GameEvent, JobCard};
+use tl_jobs::{Content, JobDef, Work};
+
+#[derive(Default)]
+pub struct Jobs {
+    content: Content,
+    /// Character id to name.
+    names: BTreeMap<String, String>,
+    offers: Vec<JobCard>,
+    active: Vec<JobCard>,
+}
+
+#[derive(Deserialize)]
+struct Named {
+    id: String,
+    name: String,
+}
+
+impl Jobs {
+    pub fn load(data: &Path) -> Result<Self, String> {
+        let content = Content::load(data).map_err(|e| e.to_string())?;
+        let mut names = BTreeMap::new();
+        for id in &content.people {
+            let path = data.join("characters").join(format!("{id}.ron"));
+            let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let who: Named = ron::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+            names.insert(who.id, who.name);
+        }
+        Ok(Self { content, names, ..Self::default() })
+    }
+
+    /// Forget the last server's jobs.
+    pub fn clear(&mut self) {
+        self.offers.clear();
+        self.active.clear();
+    }
+
+    pub fn hear(&mut self, e: &GameEvent) {
+        match e {
+            GameEvent::Jobs { offers, active, .. } => {
+                self.offers.clone_from(offers);
+                self.active.clone_from(active);
+            }
+            GameEvent::JobChanged { job, done: true, .. } => self.active.retain(|c| c.id != *job),
+            GameEvent::JobChanged { job, stage, .. } => {
+                for c in self.active.iter_mut().filter(|c| c.id == *job) {
+                    c.stage = *stage;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// A guide line as the event the interface speaks aloud and shows as a subtitle.
+    pub fn speech(&self, line: &str) -> Option<Value> {
+        let l = self.content.lines.get(line)?;
+        let who = self.names.get(&l.who).unwrap_or(&l.who);
+        Some(json!({ "type": "Speech", "who": who, "text": l.text, "line": l.id }))
+    }
+
+    /// The `offers`, `jobs` and `objective` keys of the interface's state.
+    pub fn show(&self, into: &mut Value) {
+        let known = |c: &JobCard| Some((c.clone(), self.content.def(&c.key)?));
+        let offers: Vec<_> = self.offers.iter().filter_map(known).map(|(c, d)| self.offer(&c, d)).collect();
+        let jobs: Vec<_> = self.active.iter().filter_map(known).map(|(c, d)| self.job(&c, d)).collect();
+        into["objective"] = jobs.first().map_or_else(|| json!({}), |j| json!({ "title": j["title"], "steps": [{ "text": j["stage"], "done": false }] }));
+        into["offers"] = offers.into();
+        into["jobs"] = jobs.into();
+    }
+
+    fn site(&self, key: &str) -> String {
+        self.content.sites.get(key).map_or_else(|| key.to_owned(), |s| s.name.clone())
+    }
+
+    fn offer(&self, c: &JobCard, d: &JobDef) -> Value {
+        json!({
+            "id": c.id,
+            "title": d.title,
+            "line": line(d),
+            "group": group(d.work),
+            "pay": c.pay,
+            "danger": format!("{:?}", d.danger),
+            "can_take": true,
+            "why_not": "",
+            "by_player": false,
+            "off_record": d.illegal,
+            "about": d.summary,
+            "route": [{ "name": self.site(&d.from) }, { "name": self.site(&d.to) }],
+            "terms": self.terms(d),
+        })
+    }
+
+    fn job(&self, c: &JobCard, d: &JobDef) -> Value {
+        let stage = usize::from(c.stage);
+        let steps: Vec<_> = d.steps.iter().enumerate().map(|(i, s)| json!({ "text": s.title, "done": i < stage })).collect();
+        json!({
+            "id": c.id,
+            "title": d.title,
+            "line": line(d),
+            "pay": c.pay,
+            "progress": stage as f64 / d.steps.len().max(1) as f64,
+            "stage": d.steps.get(stage).map_or("", |s| s.title.as_str()),
+            "hint": d.steps.get(stage).map_or("", |s| s.hint.as_str()),
+            "steps": steps,
+        })
+    }
+
+    fn terms(&self, d: &JobDef) -> Value {
+        let mut t = vec![];
+        if let Some(client) = self.content.clients.get(&d.client) {
+            t.push(["Posted by".to_owned(), client.name.clone()]);
+        }
+        if d.crates > 0 {
+            t.push(["Room needed".into(), count(d.crates, "crate")]);
+        }
+        if d.crew > 1 {
+            t.push(["Best with".into(), format!("{} people", d.crew)]);
+        }
+        if d.deposit > 0 {
+            t.push(["Held until done".into(), format!("{} credits", d.deposit)]);
+        }
+        if let (Some(m), 1..) = (d.due_minutes, d.late_loses) {
+            t.push([format!("After {m} min"), format!("Lose {}%", d.late_loses)]);
+        }
+        if let Some(m) = d.expires_minutes {
+            t.push(["Ends unpaid after".into(), format!("{m} min")]);
+        }
+        if d.damage_loses > 0 {
+            t.push(["If every crate is ruined".into(), format!("Lose {}%", d.damage_loses)]);
+        }
+        json!(t)
+    }
+}
+
+fn count(n: u8, what: &str) -> String {
+    format!("{n} {what}{}", if n == 1 { "" } else { "s" })
+}
+
+fn line(d: &JobDef) -> String {
+    let mut parts = vec![words(d.work).to_owned()];
+    if d.crates > 0 {
+        parts.push(count(d.crates, "crate"));
+    }
+    parts.push(d.due_minutes.map_or("no hurry".into(), |m| format!("due in {m} min")));
+    parts.join(", ")
+}
+
+fn words(w: Work) -> &'static str {
+    match w {
+        Work::Racing => "Racing",
+        Work::Hauling => "Hauling",
+        Work::Courier => "Courier",
+        Work::Trading => "Trading",
+        Work::Surveying => "Surveying",
+        Work::FuelSkimming => "Fuel skimming",
+        Work::Smuggling => "Smuggling",
+        Work::Mining => "Mining",
+        Work::Salvage => "Salvage",
+        Work::Repair => "Repair",
+        Work::BountyHunting => "Bounty",
+        Work::Escort => "Escort",
+        Work::Piracy => "Piracy",
+        Work::HiredSoldier => "Hired soldier",
+        Work::Passengers => "Passengers",
+        Work::MedicalRescue => "Medical rescue",
+        Work::Investigation => "Investigation",
+    }
+}
+
+/// The job board's headings.
+fn group(w: Work) -> &'static str {
+    match w {
+        Work::Racing => "Race",
+        Work::Hauling | Work::Courier | Work::Trading | Work::Smuggling => "Carry things",
+        Work::FuelSkimming | Work::Mining | Work::Salvage | Work::Repair => "Cut and fix",
+        Work::Escort | Work::Piracy => "Ship guns",
+        Work::Surveying | Work::Investigation => "Scan and hide",
+        Work::Passengers | Work::MedicalRescue => "Look after people",
+        Work::BountyHunting | Work::HiredSoldier => "Fight on foot",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn card(id: u64, key: &str, stage: u8) -> JobCard {
+        JobCard { id, key: key.into(), stage, pay: 2400, due: None, crates: vec![] }
+    }
+
+    #[test]
+    fn the_first_delivery_reads_well_and_moves_on() {
+        let mut jobs = Jobs::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"))).unwrap();
+        let key = "first_delivery";
+        jobs.hear(&GameEvent::Jobs { offers: vec![card(1, key, 0)], active: vec![card(2, key, 0)], balance: 0 });
+        jobs.hear(&GameEvent::JobChanged { job: 2, stage: 1, done: false });
+        let mut v = json!({});
+        jobs.show(&mut v);
+        assert_eq!(v["offers"][0]["line"], "Hauling, 1 crate, no hurry");
+        assert_eq!(v["offers"][0]["terms"][0], json!(["Posted by", "Vantry Clinic"]));
+        assert_eq!(v["objective"]["steps"][0]["text"], "Load the medicine");
+        assert_eq!(v["jobs"][0]["steps"][0]["done"], true);
+
+        jobs.hear(&GameEvent::JobChanged { job: 2, stage: 9, done: true });
+        jobs.show(&mut v);
+        assert_eq!((&v["jobs"], &v["objective"]), (&json!([]), &json!({})));
+    }
+
+    #[test]
+    fn every_step_of_the_first_delivery_can_be_spoken() {
+        let jobs = Jobs::load(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data"))).unwrap();
+        for step in &jobs.content.def("first_delivery").unwrap().steps {
+            let said = jobs.speech(step.say.as_ref().unwrap()).unwrap();
+            assert!(said["who"].as_str().unwrap().contains(char::is_uppercase), "{said}");
+        }
+    }
+}

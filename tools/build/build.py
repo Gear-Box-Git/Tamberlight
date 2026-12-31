@@ -3,14 +3,14 @@
 
   build.py              debug build, then let Godot import new files
   build.py --run        the same, then start the game
-  build.py --smoke      the same, then start without a screen, fly the demo, run every
+  build.py --smoke      the same, then start without a screen, fly on a real server, run every
                         client/*/tests/run.gd, and fail on any error
   build.py --capture P  the same, then save one picture to P (needs xvfb-run and a Vulkan driver)
   build.py --export     release build and a playable folder in build/<system>
 
 Godot is taken from $GODOT, then PATH, then downloaded to build/godot.
 """
-import argparse, hashlib, os, platform, shutil, stat, subprocess, sys, urllib.request, zipfile
+import argparse, atexit, hashlib, json, os, platform, re, shutil, stat, subprocess, sys, tempfile, urllib.request, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -65,22 +65,78 @@ def templates():
 
 
 def library(release):
-    cmd = ["cargo", "build", "-p", "tl-client"] + (["--release"] if release else [])
+    cmd = ["cargo", "build", "-p", "tl-client", "-p", "tl-server"] + (["--release"] if release else [])
     subprocess.run(cmd, cwd=ROOT, check=True)
-    name = "tl_client.dll" if WINDOWS else "libtl_client.so"
+    names = ["tl_client.dll", "tamberlight-server.exe"] if WINDOWS else ["libtl_client.so", "tamberlight-server"]
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
     (CLIENT / "bin").mkdir(exist_ok=True)
-    shutil.copy2(target / ("release" if release else "debug") / name, CLIENT / "bin" / name)
+    for name in names:
+        # Replace the file rather than write into it, in case a game is still using the old one.
+        new = CLIENT / "bin" / (name + ".new")
+        shutil.copy2(target / ("release" if release else "debug") / name, new)
+        os.replace(new, CLIENT / "bin" / name)
 
 
-def checked(cmd, seconds, must_say=None):
+def fresh_player():
+    """Checks start as a new player, and never touch the real one's identity or saved world."""
+    home = tempfile.mkdtemp(prefix="tamberlight-check-")
+    atexit.register(shutil.rmtree, home, ignore_errors=True)
+    return dict(os.environ, **{"APPDATA" if WINDOWS else "XDG_DATA_HOME": home})
+
+
+def checked(cmd, seconds, must_say=None, env=None):
     """Godot often reports errors and still exits with 0, so read what it says."""
-    out = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=seconds, encoding="utf-8", errors="replace")
+    try:
+        out = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=seconds, env=env, encoding="utf-8", errors="replace")
+    except subprocess.TimeoutExpired as e:
+        print((e.stdout or b"").decode("utf-8", "replace"), flush=True)
+        sys.exit(f"failed: still running after {seconds} seconds")
     print(out.stdout, flush=True)
     # "Unreferenced static string" and leak notes at exit are Godot's own.
     bad = [l for l in out.stdout.splitlines() if "SCRIPT ERROR" in l or "Parse Error" in l or l.startswith("ERROR:") or "panicked" in l]
     if out.returncode or bad or (must_say and must_say not in out.stdout):
         sys.exit(f"failed: exit code {out.returncode}, {len(bad)} error lines" + (f", expected '{must_say}'" if must_say else ""))
+
+
+# Any one of these alone lets us ship a crate with its notice kept.
+FREE = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "0BSD", "CC0-1.0", "Unlicense", "Unicode-3.0",
+        "Apache-2.0 WITH LLVM-exception", "BSL-1.0", "CDLA-Permissive-2.0", "MIT-0", "MPL-2.0"}
+
+
+def allowed(expression):
+    """True if a choice in this SPDX expression needs only licences in FREE."""
+    text = expression.replace("/", " OR ")
+    for name in sorted(FREE, key=len, reverse=True):
+        text = re.sub(rf"(?<![\w.-]){re.escape(name)}(?![\w.-])(?! WITH)", "True", text)
+    text = re.sub(r"[\w.-]*[A-Z][\w.-]*( WITH [\w.-]+)?", lambda m: m[0] if m[0] in ("True", "OR", "AND") else "False", text)
+    return bool(eval(text.replace("OR", "or").replace("AND", "and"), {"__builtins__": {}}))
+
+
+def licences(out, engine):
+    """Writes the notices that must travel with the game, and stops if a crate's terms are not ones we accept."""
+    out.mkdir()
+    shutil.copy2(ROOT / "docs/LICENCES.md", out / "overview.md")
+    for f in (CLIENT / "assets/fonts").glob("OFL*"):
+        shutil.copy2(f, out)
+    said = subprocess.run([engine, "--headless", "--path", str(CLIENT), "-s", str(ROOT / "tools/build/engine_licences.gd")], capture_output=True, encoding="utf-8", errors="replace", timeout=120).stdout
+    if "END OF LICENCES" not in said:
+        sys.exit("could not read the engine's licences")
+    (out / "godot.txt").write_text(said[said.index("GODOT ENGINE"):], encoding="utf-8")
+    host = next(l.split()[1] for l in subprocess.check_output(["rustc", "-vV"], text=True).splitlines() if l.startswith("host:"))
+    meta = json.loads(subprocess.check_output(["cargo", "metadata", "--format-version", "1", "--filter-platform", host], cwd=ROOT, encoding="utf-8"))
+    parts, bad = [], []
+    for c in meta["packages"]:
+        if c["source"] is None:
+            continue
+        terms = c["license"] or "none given"
+        if not c["license"] or not allowed(terms):
+            bad.append(f"{c['name']} {c['version']}: {terms}")
+        folder = Path(c["manifest_path"]).parent
+        texts = [f.read_text("utf-8", "replace") for f in sorted(folder.iterdir()) if f.is_file() and re.match("(licen[cs]e|copying|notice|unlicense)", f.name, re.I)]
+        parts.append("\n".join([f"{c['name']} {c['version']}", f"Licence: {terms}", f"Source: {c['repository'] or 'crates.io'}", f"Authors: {', '.join(c['authors'])}", ""] + texts))
+    if bad:
+        sys.exit("these crates need a decision before we ship them:\n" + "\n".join(bad))
+    (out / "rust-crates.txt").write_text(("\n\n" + "=" * 80 + "\n\n").join(parts), encoding="utf-8")
 
 
 def main():
@@ -98,13 +154,13 @@ def main():
         listed.write_text("res://tamberlight.gdextension\n")
     checked([g, "--headless", "--path", str(CLIENT), "--import"], 1200)
     if a.smoke:
-        checked([g, "--headless", "--path", str(CLIENT), "--", "--smoke"], 120, "SMOKE OK")
+        checked([g, "--headless", "--path", str(CLIENT), "--", "--smoke"], 120, "SMOKE OK", fresh_player())
         # Any folder can have tests/run.gd: a SceneTree script that quits with 1 on failure.
         for test in sorted(CLIENT.glob("*/tests/run.gd")):
             checked([g, "--headless", "--path", str(CLIENT), "-s", "res://" + test.relative_to(CLIENT).as_posix()], 300)
     if a.capture:
         out = Path(a.capture).resolve()
-        checked(["xvfb-run", "-a", g, "--path", str(CLIENT), "--resolution", "1280x720", "--audio-driver", "Dummy", "--", f"--capture={out}"], 600, "CAPTURED")
+        checked(["xvfb-run", "-a", g, "--path", str(CLIENT), "--resolution", "1280x720", "--audio-driver", "Dummy", "--", f"--capture={out}"], 600, "CAPTURED", fresh_player())
     if a.export:
         templates()
         system, exe = ("windows", "Tamberlight.exe") if WINDOWS else ("linux", "Tamberlight.x86_64")
@@ -114,7 +170,18 @@ def main():
         checked([g, "--headless", "--path", str(CLIENT), "--export-release", system, str(out / exe)], 1200)
         if not (out / exe).exists():
             sys.exit("export made no program")
-        checked([str(out / exe), "--headless", "--", "--smoke"], 120, "SMOKE OK")
+        server = "tamberlight-server" + (".exe" if WINDOWS else "")
+        shutil.copy2(CLIENT / "bin" / server, out / server)
+        shutil.copytree(ROOT / "data", out / "data")
+        shutil.copy2(ROOT / "tools/build/how_to_play.txt", out / "HOW TO PLAY.txt")
+        commit = subprocess.check_output(["git", "log", "-1", "--format=%cs %h"], cwd=ROOT, text=True).strip()
+        (out / "version.txt").write_text(commit + "\n")
+        licences(out / "licences", g)
+        checked([str(out / exe), "--headless", "--", "--smoke"], 120, "SMOKE OK", fresh_player())
+        log = out / "frame-rate.txt"
+        if "Graphics card:" not in log.read_text("utf-8"):
+            sys.exit("the frame rate log is empty")
+        log.unlink()
         print("playable build in", out)
     if a.run:
         subprocess.run([g, "--path", str(CLIENT)], check=True)
