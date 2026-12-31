@@ -2,6 +2,7 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, cull_front, depth_test_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 #include "common.gdshaderinc"
+#include "rooms.gdshaderinc"
 
 uniform sampler2D screen_tex : hint_screen_texture, repeat_disable, filter_linear;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
@@ -26,7 +27,7 @@ void fragment() {
 	float mask = smoothstep(1.0, 0.25, length(p.xy)) * smoothstep(0.0, 0.08, p.z) * smoothstep(1.0, 0.4, p.z);
 	float hit = t * length(wpos - CAMERA_POSITION_WORLD);
 	mask *= step(hit, scene_distance(depth_tex, SCREEN_UV, INV_PROJECTION_MATRIX)) * power;
-	if (mask < 0.01) {
+	if (mask < 0.01 || in_a_room(CAMERA_POSITION_WORLD + (wpos - CAMERA_POSITION_WORLD) * t)) {
 		discard;
 	}
 	vec3 q = vec3(p.xy * 1.3, p.z * 2.2 - TIME * 1.6);

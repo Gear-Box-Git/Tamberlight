@@ -16,6 +16,7 @@ class FakeGame:
 	func connect_to(a: String, n: String) -> void: calls.append(["connect_to", a, n])
 	func leave() -> void: calls.append(["leave"])
 	func set_course(p: String) -> void: calls.append(["set_course", p])
+	func set_crossing(p: String) -> void: calls.append(["set_crossing", p])
 
 
 func _ui() -> UiRoot:
@@ -71,6 +72,27 @@ func test_engines_stop_when_a_burn_ends() -> void:
 	await burn.call({"to": "Oru", "state": "burning"})
 	await burn.call({})
 	same([ui.controls.throttle, said.size()], [0.0, 1], "lever shut, or the ship flies on past")
+	ui.free()
+
+
+func test_engines_stop_after_a_crossing() -> void:
+	var ui := _ui()
+	await _join(ui)
+	var said := []
+	ui.state.notice.connect(func(t: String, _k: String) -> void: said.append(t))
+	var wick := func(w: Dictionary) -> void:
+		ui.link.game.now = {"connected": true, "context": "pilot", "burn": {}, "wick": w}
+		ui.controls.throttle = 1.0
+		await frames(3)
+	await wick.call({"to": "Oru", "state": "align"})
+	await wick.call({"trouble": ""})
+	same([ui.controls.throttle, said], [1.0, []], "giving up before it is lit costs nothing")
+	await wick.call({"to": "Oru", "state": "warming"})
+	await wick.call({"dark_s": 8.0})
+	same([ui.controls.throttle, said], [0.0, ["You are across"]], "lever shut on arrival")
+	await wick.call({"to": "Oru", "state": "warming"})
+	await wick.call({"dark_s": 0.0, "trouble": "harbour"})
+	same(said[-1], "The wick went out and its glass is lost. Too near the station, fly 10 km out", "and why, when it went out")
 	ui.free()
 
 
@@ -168,6 +190,8 @@ func test_wrist_toggles() -> void:
 	ui.open("wrist")
 	ui.screen.course_chosen.emit("oru")
 	same(ui.link.game.calls[-1], ["set_course", "oru"], "course reaches the game")
+	ui._set_course("oru", "set_crossing")
+	same(ui.link.game.calls[-1], ["set_crossing", "oru"], "and a crossing")
 	ui.free()
 
 

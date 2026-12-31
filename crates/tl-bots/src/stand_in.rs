@@ -306,6 +306,7 @@ impl Server {
                         self.jobs.ledger_mut().apply(TxId(derive_id("again", &[self.now.into()])), &again).map_err(crashed)?;
                     }
                 }
+                Notice::JobCount { to, job, stage, done } => self.msg(slot_of(to), ToClient::Event(GameEvent::JobCount { job, stage, done })),
                 Notice::Say { to, line } => self.msg(slot_of(to), ToClient::Event(GameEvent::Guide { line })),
                 Notice::CrateDamaged { item, condition } => {
                     let id = self.crates[&item].0;

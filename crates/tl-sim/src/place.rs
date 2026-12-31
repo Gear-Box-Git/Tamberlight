@@ -267,6 +267,10 @@ impl Doors {
             self.turn(place, door, 0.0, told);
         }
     }
+    /// Forgets doors that are no longer there.
+    pub(crate) fn forget_all_but(&mut self, place: &Place) {
+        self.0.retain(|name, _| place.point(name).is_some());
+    }
     pub fn at_rest(&self) -> bool {
         self.0.values().all(|d| d.open == d.heading)
     }

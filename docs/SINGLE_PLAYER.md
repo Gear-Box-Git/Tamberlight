@@ -18,6 +18,8 @@ There is no way to bring anything across, in either direction. Two things hold t
 - the identities differ, so an account in one world owns nothing in the other;
 - the server marks a single-player save when it is begun. Without `--solo` it refuses to open one, and with `--solo` it refuses any other.
 
+The test world (`docs/CLIENT.md`, "Test mode") is a third one, with its own identity and save in `test/`. The server gives things away there, so it refuses to open any other save with `--test`, or that save without it.
+
 Keep it so: never add an import, an export or a shared unlock. Rewards for playing, cosmetic ones included, stay in the world they were earned in. The save file belongs to the player, who can change it, which is one more reason why no server may trust it.
 
 The world stops when you leave and goes on from the same moment. It does not stop while a menu is open.

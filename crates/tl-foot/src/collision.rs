@@ -47,6 +47,9 @@ pub struct Surroundings {
     pub air_density: f64,
     /// Wind, m/s.
     pub wind: DVec3,
+    /// How fast whatever a floating person would call still is moving: the ship or station beside
+    /// them. `None` far from everything.
+    pub rest: Option<DVec3>,
     /// Set when the point is over or in a body of water.
     pub water: Option<Fluid>,
 }

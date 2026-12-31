@@ -1,8 +1,6 @@
 //! What goes on inside a ship: power, heat, fuses, fire, air, shields, armour, damage, repair,
 //! ship guns and crew stations. Pure functions: no clock, no network, no global state.
 //!
-//! Nothing on `main` uses this crate yet. It is step 2 work, built and tested ahead of time.
-//!
 //! The server keeps one [`Systems`] per ship next to its flight state and each tick:
 //! 1. turns people's requests into [`order`] calls,
 //! 2. calls [`step`] with what flight says about the outside,

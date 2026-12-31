@@ -25,6 +25,35 @@ def why_not(root, base, link):
     return None if TEST.search(f.read_text(encoding="utf-8", errors="replace")) else "is neither a test nor a capture"
 
 
+def named_evidence(root, text):
+    """Reasons against evidence written as _Test:_ `name` in `path` or _Evidence:_ `path`: `name`.
+
+    None if there is none written that way. An empty list means it holds."""
+    m = re.search(r"\b_?(?:Test|Evidence):_?\s(.*)", text)
+    if not m:
+        return None
+    code = re.findall(r"`([^`]+)`", m[1])
+    paths = [w for c in code for w in c.split() if "/" in w and re.search(r"\.\w+$", w)]
+    names = [c for c in code if re.fullmatch(r"[a-z]\w*_\w+", c)]
+    if not paths:
+        return ["names no file"]
+    reasons, texts, last, proof = [], [], None, False
+    for p in paths:
+        # `tests/b.rs` after `crates/x/tests/a.rs` is short for a file of the same crate.
+        f = repo_file(root, p) or next(
+            (f for d in (last.parents if last else ()) if d.is_relative_to(root.resolve()) and (f := repo_file(root, d / p))), None)
+        if not f:
+            reasons.append(f"{p} does not exist in the repository")
+            continue
+        last = f
+        texts.append(f.read_text(encoding="utf-8", errors="replace"))
+        proof |= bool(f.name.startswith("check") or "tests" in f.relative_to(root.resolve()).parts[:-1] or TEST.search(texts[-1]))
+    if not proof and not reasons:
+        reasons.append(" ".join(paths) + " is neither a test nor a check")
+    return reasons + [f"{n} is not in the named files" for n in names
+                      if not any(re.search(rf"\b{n}\b", t) for t in texts)]
+
+
 def check(root, doc):
     """Returns (boxes, ticked, problems)."""
     lines, boxes, ticked, problems = doc.read_text(encoding="utf-8").splitlines(), 0, 0, []
@@ -39,9 +68,10 @@ def check(root, doc):
                 break
             text += " " + more
         reasons = [(k, why_not(root, doc.parent, k)) for k in LINK.findall(text)]
-        if not any(r is None for _, r in reasons):
+        named = named_evidence(root, text)
+        if named or (named is None and not any(r is None for _, r in reasons)):
             name = re.search(r"\b[A-Z]{3}-\d{3}\b", line)
-            detail = "; ".join(f"{k} {r}" for k, r in reasons) or "no link beside it"
+            detail = "; ".join(named or [f"{k} {r}" for k, r in reasons]) or "no link beside it"
             problems.append(f"line {i + 1}, {name[0] if name else line.strip()[:60]}: {detail}")
     return boxes, ticked, problems
 

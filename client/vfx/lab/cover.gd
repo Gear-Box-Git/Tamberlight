@@ -16,6 +16,7 @@ const MOST_DIFFERENCE := 0.05
 
 var _env := Environment.new()
 var _patch: Array[int] = []
+var _floor := MeshInstance3D.new()
 
 
 func _ready() -> void:
@@ -32,9 +33,17 @@ func _ready() -> void:
 	var bare := Node3D.new()
 	ship.add_child(bare)
 	ship.setup(bare)
+	# Dust only lies where there is ground, so there is some, in the colour of whatever is behind it.
+	_floor.mesh = PlaneMesh.new()
+	_floor.mesh.size = Vector2(4000, 4000)
+	_floor.material_override = StandardMaterial3D.new()
+	_floor.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	add_child(_floor)
 	var good := true
 	for view: String in VIEWS:
 		var seen: Dictionary[int, Vector3] = {}
+		_floor.visible = VIEWS[view][0].has("height")
+		_floor.position.y = -float(VIEWS[view][0].get("height", 0.0))
 		for level: int in [2, 0, 1, 3]:
 			ship.quality = level
 			ship.update({}, 0.0)
@@ -60,6 +69,7 @@ func _measure(ship: ShipVfx, state: Dictionary) -> Vector3:
 		var both: Array[Image] = []
 		for back in [0.0, GREY]:
 			_env.background_color = Color(back, back, back).linear_to_srgb()
+			_floor.material_override.albedo_color = _env.background_color
 			get_tree().paused = true
 			await RenderingServer.frame_post_draw
 			await RenderingServer.frame_post_draw

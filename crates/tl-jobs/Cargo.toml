@@ -8,4 +8,5 @@ ron.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tl-core.workspace = true
+glam.workspace = true
 tl-ledger.workspace = true

@@ -6,7 +6,7 @@
 //! Loose goods, things and credits are only ever in the ledger. [`Survey`] answers for the ground and
 //! the weather.
 //!
-//! Not used by the server yet: this is step 7 work running ahead. Nothing here can be bought with
+//! The server uses it only when started with `--preview bases`. Nothing here can be bought with
 //! real money: no plots, modules, storage, or building time.
 //!
 //! Units: whole minutes, watts, grams inside a base and kilograms in the ledger.
@@ -18,6 +18,6 @@ pub mod rules;
 pub mod view;
 
 pub use base::{Base, Build, Cell, Job, Link, Module, News, Owner, Role, Tally, Trouble, STEP};
-pub use bases::{raiders, BaseError, Bases, By, Ctx, Fault, Need};
+pub use bases::{raiders, BaseError, Bases, By, Ctx, Fault, Need, LOST};
 pub use ground::{Sky, Spot, Survey, Under, Weather};
 pub use rules::Rules;

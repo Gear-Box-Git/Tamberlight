@@ -102,7 +102,7 @@ def inside(p):
     g = np.random.default_rng(4)
     for i, x in enumerate((-26, -14, 2, 18)):  # floor stacks waiting by the docks
         for k in range(4):
-            p.put(f"pr_crate_{('orange', 'white', 'green', 'teal')[g.integers(4)]}", (x + 1.35 * (k % 2), F + 1.25 * (k // 3), 1.0 + 1.35 * (k // 2 % 2)), g.random() * 8 - 4, tint=0.8)
+            p.put(f"pr_crate_{('orange', 'white', 'green', 'teal')[g.integers(4)]}", (x + 1.35 * (k % 3 % 2), F + 1.25 * (k // 3), 1.0 + 1.35 * (k % 3 // 2)), g.random() * 5 - 2.5, tint=0.8)
     p.put("hp_scale", (-2, F, 3.5))
     p.point("term_scale", "terminal", (-2, F, 4.6), 1.8, label="Public scale")
     for x in (-16, 0, 16):
@@ -138,7 +138,7 @@ def office(p):
     p.point("term_jobs", "terminal", (-39.0, F, -11.2), 1.6, label="Job board")
     p.put("hp_desk", (-40.4, F, -2.8), 180)
     p.point("term_manifest", "terminal", (-40.4, F, -3.9), 1.8, label="Cargo manifest")
-    p.put("pr_locker", (-36.9, F, -2.6), 180)
+    p.put("pr_locker", (-36.9, F, -2.48), 180)
 
 
 def outside(p):

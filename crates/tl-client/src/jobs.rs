@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
 use tl_core::msg::{GameEvent, JobCard};
-use tl_jobs::{Content, Goal, JobDef, Work};
+use tl_jobs::{marks::{next, Mark}, Content, Goal, JobDef, Verb, Work};
 
 #[derive(Default)]
 pub struct Jobs {
@@ -55,7 +55,12 @@ impl Jobs {
             GameEvent::JobChanged { job, done: true, .. } => self.active.retain(|c| c.id != *job),
             GameEvent::JobChanged { job, stage, .. } => {
                 for c in self.active.iter_mut().filter(|c| c.id == *job) {
-                    c.stage = *stage;
+                    (c.stage, c.done) = (*stage, 0);
+                }
+            }
+            GameEvent::JobCount { job, stage, done } => {
+                for c in self.active.iter_mut().filter(|c| c.id == *job) {
+                    (c.stage, c.done) = (*stage, *done);
                 }
             }
             _ => {}
@@ -74,9 +79,19 @@ impl Jobs {
         let known = |c: &JobCard| Some((c.clone(), self.content.def(&c.key)?));
         let offers: Vec<_> = self.offers.iter().filter_map(known).map(|(c, d)| self.offer(&c, d)).collect();
         let jobs: Vec<_> = self.active.iter().filter_map(known).map(|(c, d)| self.job(&c, d)).collect();
-        into["objective"] = jobs.first().map_or_else(|| json!({}), |j| json!({ "title": j["title"], "steps": [{ "text": j["stage"], "done": false }] }));
+        into["objective"] = jobs.first().map_or_else(|| json!({}), |j| json!({ "title": j["title"], "steps": [{ "text": j["now"], "done": false }] }));
         into["offers"] = offers.into();
         into["jobs"] = jobs.into();
+    }
+
+    /// The points of the step in hand, from the next one on, and how many it had.
+    pub fn marks(&self) -> Option<(Vec<&Mark>, u32, u32)> {
+        let to_do = |c: &JobCard| {
+            let all = self.content.marks.get(&c.key)?;
+            let (_, n, of) = next(all, c.stage, c.done)?;
+            Some((all.iter().filter(|m| m.step == c.stage).skip(n as usize).collect(), n, of))
+        };
+        self.active.iter().find_map(to_do)
     }
 
     fn site(&self, key: &str) -> String {
@@ -112,6 +127,7 @@ impl Jobs {
             "pay": c.pay,
             "progress": stage as f64 / d.steps.len().max(1) as f64,
             "stage": d.steps.get(stage).map_or("", |s| s.title.as_str()),
+            "now": d.steps.get(stage).map_or(String::new(), |s| so_far(&s.title, &s.goal, c.done)),
             "hint": d.steps.get(stage).map_or("", |s| s.hint.as_str()),
             "good": d.good,
             "cargo": self.content.goods.get(&d.good).map_or("", |g| g.name.as_str()),
@@ -144,6 +160,15 @@ impl Jobs {
             t.push(["If every crate is ruined".into(), format!("Lose {}%", d.damage_loses)]);
         }
         json!(t)
+    }
+}
+
+/// The step's title and, once it has begun, how far along it is: `Crack 3 seams: 1 done`.
+fn so_far(title: &str, goal: &Goal, done: u32) -> String {
+    match goal {
+        Goal::Do(Verb::Buy | Verb::Sell | Verb::Refine, ..) if done > 0 => format!("{title}: {done} kg done"),
+        Goal::Do(..) if done > 0 => format!("{title}: {done} done"),
+        _ => title.to_owned(),
     }
 }
 
@@ -216,7 +241,7 @@ mod tests {
     use super::*;
 
     fn card(id: u64, key: &str, stage: u8) -> JobCard {
-        JobCard { id, key: key.into(), stage, pay: 2400, due: None, crates: vec![] }
+        JobCard { id, key: key.into(), stage, done: 0, pay: 2400, due: None, crates: vec![] }
     }
 
     #[test]

@@ -26,6 +26,7 @@ pub struct BaseRules {
     pub from_places: f64,
     pub from_bases: f64,
     pub least_rock: f64,
+    pub yard: i64,
     pub returns: i64,
     pub broken: i64,
     pub ruin: i64,
@@ -175,7 +176,6 @@ impl Rules {
         let goods = [
             include_str!("../../../data/goods/goods.ron"),
             include_str!("../../../data/goods/market.ron"),
-            include_str!("../../../data/craft/materials.ron"),
         ];
         Self::new(include_str!("../../../data/bases/rules.ron"), include_str!("../../../data/bases/modules.ron"), &goods).unwrap_or_else(|e| panic!("data/bases: {e}"))
     }

@@ -3,6 +3,7 @@ extends UiScreen
 ## The system map: where things are, what the trip costs, and "Set course".
 
 signal course_chosen(place: String)
+signal crossing_chosen(place: String) ## with the Wick drive; empty gives it up
 
 const UNKNOWN := "Not known"
 
@@ -12,9 +13,12 @@ var _facts: VBoxContainer
 var _titles: VBoxContainer
 var _legend_box: VBoxContainer
 var _go: Button
+var _cross: Button
+var _plotted := "" # how the course is set: "burn", "wick" or ""
 var _sub: Label
 var _hint_jobs: UiKeyHint
 var _hint_crew: UiKeyHint
+var _hint_cross: UiKeyHint
 
 
 func _init() -> void:
@@ -65,6 +69,8 @@ func build() -> void:
 	hint("", "Set course", "Enter")
 	_hint_jobs = UiKeyHint.make("", "Show jobs", null, false, "J")
 	_hint_crew = UiKeyHint.make("", "Show crew", null, false, "C")
+	_hint_cross = UiKeyHint.make("", "Cross with the Wick", null, false, "X")
+	hints.add_child(_hint_cross)
 	hints.add_child(_hint_jobs)
 	hints.add_child(_hint_crew)
 	hints.add_child(UiKit.space())
@@ -89,6 +95,8 @@ func first_focus() -> void:
 
 func _process(_dt: float) -> void:
 	link.look_up_trips()
+	if _how() != _plotted:
+		_fill()
 	var where := "You are at %s" % state.place
 	if state.place == "": where = "Your position is not known"
 	elif state.here == "": where = "You are in open space"
@@ -100,8 +108,9 @@ func _on_device(d: String) -> void:
 	(hints.get_child(0) as UiKeyHint).refresh()
 	_hint_jobs.fixed = "J" if d == "keys" else "X"
 	_hint_crew.fixed = "C" if d == "keys" else "Y"
-	for h: UiKeyHint in [_hint_jobs, _hint_crew]:
-		h.visible = d != "stick"
+	_hint_cross.fixed = "X" if d == "keys" else "RB"
+	for h: UiKeyHint in [_hint_jobs, _hint_crew, _hint_cross]:
+		h.visible = d != "stick" and (h != _hint_cross or _can_cross())
 		h.refresh()
 
 
@@ -148,11 +157,12 @@ func _fit() -> void:
 	var s := _facts.get_node_or_null("scroll") as ScrollContainer
 	if s != null:
 		var want: float = s.get_child(0).get_combined_minimum_size().y
-		s.custom_minimum_size.y = minf(want, room - (UiStyle.px(UiStyle.SIZE_ROW) + 60.0) - (128.0 if _facts.has_node("picture") else 0.0))
+		s.custom_minimum_size.y = minf(want, room - (UiStyle.px(UiStyle.SIZE_ROW) + 60.0) * (2.0 if _cross != null else 1.0) - (128.0 if _facts.has_node("picture") else 0.0))
 
 
 func _fill() -> void:
 	var had := _go != null and _go.has_focus()
+	var had_cross := _cross != null and _cross.has_focus()
 	UiKit.clear(_facts)
 	var id := view.current
 	var live: Dictionary = state.places.get(id, {})
@@ -187,17 +197,32 @@ func _fill() -> void:
 	for side in ["left", "right", "top", "bottom"]:
 		foot.add_theme_constant_override("margin_" + side, 20 if side in ["left", "right"] else 14)
 	_facts.add_child(foot)
+	var buttons := UiKit.vbox(8)
+	foot.add_child(buttons)
 	_go = UiKit.button("Set course", _choose)
-	foot.add_child(_go)
+	buttons.add_child(_go)
+	_plotted = _how()
+	_cross = null
+	if live.has("wick") and id != state.here:
+		_cross = UiKit.button("Cross with the Wick", _choose_crossing)
+		if _plotted == "wick" and id == state.route:
+			_cross.text = "Give up the crossing"
+		else:
+			_cross.disabled = str(live["wick"].get("trouble", "")) != ""
+		buttons.add_child(_cross)
+	if _hint_cross != null:
+		_hint_cross.visible = _can_cross() and (controls == null or controls.device != "stick")
 	if id == state.here:
 		_go.text = "You are here"
 		_go.disabled = true
-	elif id == state.route:
+	elif id == state.route and _plotted != "wick":
 		_go.text = "Course is set"
 		_go.disabled = true
 	if had and not _go.disabled:
 		_go.grab_focus()
-	elif had:
+	elif had_cross and _cross != null and not _cross.disabled:
+		_cross.grab_focus()
+	elif had or had_cross:
 		view.grab_focus()
 	# Wrapped lines only know their height once they have a width.
 	_fit.call_deferred()
@@ -215,6 +240,15 @@ func facts(id: String) -> Array:
 		var have: Variant = state.ship.get("fuel")
 		var short: bool = need != null and have != null and float(need) > float(have)
 		out.append(["Fuel needed", UNKNOWN if need == null else UiWords.percent(float(need)) + (", you have %s" % UiWords.percent(float(have)) if short else ""), "danger" if short else ""])
+	if live.has("wick") and id != state.here:
+		var w: Dictionary = live["wick"]
+		if w.get("cost") != null:
+			var lacking: bool = w.get("trouble", "") == "no_glass"
+			var warm: Variant = state.wick.get("warm_s")
+			out.append(["Wick crossing", UiWords.minutes(float(warm) / 60.0) if warm != null else UNKNOWN, ""])
+			out.append(["Lampglass needed", UiWords.glass(w["cost"]) + (", you have %s" % UiWords.glass(state.wick.get("glass", 0.0)) if lacking else ""), "danger" if lacking else ""])
+		else:
+			out.append(["Wick crossing", "Something is in the way", "attention"])
 	out.append(["Weather", str(live.get("weather", UNKNOWN)), str(live.get("weather_tone", ""))])
 	out.append(["Law", str(live.get("law", UNKNOWN)), ""])
 	if live.has("crew"):
@@ -222,13 +256,31 @@ func facts(id: String) -> Array:
 	return out
 
 
+func _how() -> String:
+	return "wick" if state.wick.get("to", "") != "" else ("burn" if state.burn.get("to", "") != "" else "")
+
+
+func _can_cross() -> bool:
+	return _cross != null and not _cross.disabled
+
+
+func _choose_crossing() -> void:
+	if _can_cross():
+		crossing_chosen.emit("" if _plotted == "wick" and view.current == state.route else view.current)
+
+
 func _choose() -> void:
-	if view.current != state.here and view.current != state.route:
+	if view.current != state.here and (view.current != state.route or _how() == "wick"):
 		course_chosen.emit(view.current)
 
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not is_visible_in_tree() or not e.is_pressed() or e.is_echo():
+		return
+	if (e is InputEventKey and e.keycode == KEY_X) or (e is InputEventJoypadButton and e.button_index == JOY_BUTTON_RIGHT_SHOULDER):
+		if _can_cross():
+			get_viewport().set_input_as_handled()
+			_choose_crossing()
 		return
 	var to := ""
 	if e is InputEventKey:
