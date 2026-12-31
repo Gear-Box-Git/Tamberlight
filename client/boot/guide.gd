@@ -18,6 +18,9 @@ const NOT_THERE := 3.0
 const FOOT := 2.0
 const CHEST := Vector3(0, 1.2, 0)
 
+## They have been to the foot of the ramp, so the way on is up it.
+static var _at_ramp := false
+
 
 ## Something the next step is at, further off than this, is reached by ship.
 const FLY := 1500.0
@@ -145,7 +148,9 @@ static func _hold(entities: Node, feet: Vector3, ship: int, me: Dictionary) -> D
 	for e: Dictionary in model.data.raw.get("entries", []):
 		if e.get("group") == ramp[0]["group"]:
 			var off := model.global_transform.affine_inverse() * feet - (e["pos"] as Vector3)
-			if off.y < 0.5 and Vector2(off.x, off.z).length() > FOOT:
+			var away := Vector2(off.x, off.z).length()
+			_at_ramp = away < (3.0 * FOOT if _at_ramp else FOOT)
+			if off.y < 0.5 and not _at_ramp:
 				to["position"] = model.global_transform * (e["pos"] + CHEST)
 				to["name"] = "Your ship's ramp"
 	return to

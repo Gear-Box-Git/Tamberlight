@@ -16,8 +16,10 @@ use tl_core::Pose;
 const CELL: f64 = 0.25;
 /// Boxes are filed by squares this wide.
 const FILE: f64 = 2.0;
-/// Someone walks up this much without a jump, and hops down this much.
+/// Someone walks up this much without a jump, or this much on to a ramp, whose side is in the way higher up,
+/// and hops down this much.
 const UP: f64 = 0.42;
+const UP_RAMP: f64 = 0.2;
 const DOWN: f64 = 0.7;
 /// Room is felt for at these heights over the floor, this far round.
 const BODY: [f64; 3] = [0.72, 1.1, 1.5];
@@ -78,8 +80,14 @@ pub struct Ways {
     doors: Vec<Doorway>,
     links: Vec<Link>,
     /// Heights to stand at, by square.
-    floors: HashMap<(i32, i32), Vec<f64>>,
+    floors: HashMap<(i32, i32), Vec<Floor>>,
     roomy: HashMap<Node, bool>,
+}
+
+#[derive(Clone, Copy)]
+struct Floor {
+    y: f64,
+    ramp: bool,
 }
 
 type Node = (i32, i32, u8);
@@ -162,26 +170,33 @@ impl Ways {
         })
     }
 
-    fn floors(&mut self, c: (i32, i32)) -> &[f64] {
+    fn floors(&mut self, c: (i32, i32)) -> &[Floor] {
         if !self.floors.contains_key(&c) {
             let (x, z) = (f64::from(c.0) * CELL, f64::from(c.1) * CELL);
-            let mut all: Vec<f64> = self.near(x, z).filter_map(|b| Block { half: b.half + SOLE, ..b.clone() }.top(x, z)).collect();
-            all.sort_by(f64::total_cmp);
-            all.dedup_by(|a, b| (*a - *b).abs() < 0.02);
-            all.retain(|y| BODY.iter().all(|h| self.clear(DVec3::new(x, y + h, z), ROUND)));
+            let one = |b: &Block| {
+                let y = Block { half: b.half + SOLE, ..b.clone() }.top(x, z)?;
+                // Straight up is one of its own sides, unless it leans.
+                let up = (b.rot.inverse() * DVec3::Y).abs().max_element();
+                Some(Floor { y, ramp: up < 0.999 })
+            };
+            let mut all: Vec<Floor> = self.near(x, z).filter_map(one).collect();
+            all.sort_by(|a, b| a.y.total_cmp(&b.y));
+            all.dedup_by(|a, b| (a.y - b.y).abs() < 0.02);
+            all.retain(|f| BODY.iter().all(|h| self.clear(DVec3::new(x, f.y + h, z), ROUND)));
             self.floors.insert(c, all);
         }
         &self.floors[&c]
     }
 
     fn at(&mut self, n: Node) -> DVec3 {
-        let y = self.floors((n.0, n.1))[usize::from(n.2)];
+        let y = self.floors((n.0, n.1))[usize::from(n.2)].y;
         DVec3::new(f64::from(n.0) * CELL, y, f64::from(n.1) * CELL)
     }
 
     /// The floor in a square that someone at this height steps on to.
-    fn step(&mut self, c: (i32, i32), from: f64) -> Option<u8> {
-        let ok = |y: &f64| *y <= from + UP && *y >= from - DOWN;
+    fn step(&mut self, c: (i32, i32), from: Floor) -> Option<u8> {
+        let up = |f: &Floor| if f.ramp && !from.ramp { UP_RAMP } else { UP };
+        let ok = |f: &Floor| f.y <= from.y + up(f) && f.y >= from.y - DOWN;
         self.floors(c).iter().rposition(ok).map(|k| k as u8)
     }
 
@@ -202,7 +217,7 @@ impl Ways {
         let mut best: Option<(f64, Node)> = None;
         for x in c.0 - far..=c.0 + far {
             for z in c.1 - far..=c.1 + far {
-                let Some(k) = self.step((x, z), feet.y + 0.1) else { continue };
+                let Some(k) = self.step((x, z), Floor { y: feet.y + 0.1, ramp: true }) else { continue };
                 // On the same floor first: beside a stair is not on it.
                 let off = self.at((x, z, k)) - feet;
                 let away = (off * DVec3::new(1.0, 4.0, 1.0)).length();
@@ -275,6 +290,7 @@ impl Ways {
                 break n;
             }
             let so_far = came[&n].0;
+            let floor = self.floors((n.0, n.1))[usize::from(n.2)];
             let mut offer = |m: Node, by: Option<By>, cost: f64, p: DVec3| {
                 let total = so_far + cost;
                 if came.get(&m).is_none_or(|c| total < c.0 - 1e-9) {
@@ -285,10 +301,10 @@ impl Ways {
             for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
                 let c = (n.0 + dx, n.1 + dz);
                 // No cutting corners.
-                if dx != 0 && dz != 0 && (self.step((n.0 + dx, n.1), at.y).is_none() || self.step((n.0, n.1 + dz), at.y).is_none()) {
+                if dx != 0 && dz != 0 && (self.step((n.0 + dx, n.1), floor).is_none() || self.step((n.0, n.1 + dz), floor).is_none()) {
                     continue;
                 }
-                let Some(k) = self.step(c, at.y) else { continue };
+                let Some(k) = self.step(c, floor) else { continue };
                 let m = (c.0, c.1, k);
                 let p = self.at(m);
                 let sill: f64 = sills.get(&c).map_or(0.0, |s| s.iter().filter(|s| (s.0 - p.y).abs() < 1.0).map(|s| s.1).fold(0.0, f64::max));
@@ -312,12 +328,12 @@ impl Ways {
     fn straight(&mut self, a: DVec3, b: DVec3, tight: usize) -> bool {
         let way = (b - a).with_y(0.0);
         let steps = (way.length() / (CELL * 0.5)).ceil().max(1.0);
-        let (mut y, mut brushed, mut last) = (a.y, 0, None);
+        let (mut on, mut brushed, mut last) = (Floor { y: a.y, ramp: false }, 0, None);
         for i in 1..=steps as u32 {
             let p = a + way * (f64::from(i) / steps);
             let c = cell(p);
-            let Some(k) = self.step(c, y) else { return false };
-            y = self.floors(c)[usize::from(k)];
+            let Some(k) = self.step(c, on) else { return false };
+            on = self.floors(c)[usize::from(k)];
             if last.replace(c) != Some(c) && !self.roomy((c.0, c.1, k)) {
                 brushed += 1;
                 if brushed > tight {
@@ -325,7 +341,7 @@ impl Ways {
                 }
             }
         }
-        (y - b.y).abs() < 0.05
+        (on.y - b.y).abs() < 0.05
     }
 
     /// Only the corners of a path, and what it goes through.

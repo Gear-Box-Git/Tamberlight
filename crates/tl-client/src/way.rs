@@ -19,11 +19,11 @@ use tl_sim::{
 const AGAIN: Duration = Duration::from_millis(500);
 /// Something that has moved this far is somewhere else, metres.
 const MOVED: f64 = 1.5;
-/// A corner this near has been reached.
-const REACHED: f64 = 1.1;
-/// A doorway this near is behind them, near enough.
-const IN_DOOR: f64 = 0.5;
-/// Corners just before a door are not worth a word: the door is.
+/// A corner this near has been reached. Any sooner, and what is behind it would be cut off.
+const REACHED: f64 = 0.45;
+/// Someone this near to a line is walking along it.
+const ON_IT: f64 = 0.3;
+/// A door, lift or ladder this near along the way is worth a word.
 const BEFORE: f64 = 2.5;
 /// On a lift there is no floor to start from, so the last way counts for this long.
 const KEPT: Duration = Duration::from_secs(12);
@@ -38,6 +38,8 @@ pub struct WayOnFoot {
     asked: Option<(DVec3, usize, Receiver<Found>)>,
     /// Where to, in which building's axes, by which stops, and when that was found.
     got: Option<(DVec3, usize, Vec<Stop>, Instant)>,
+    /// How many of those stops are behind them. It never goes back, or the marker would jump between two.
+    done: usize,
     last: Option<Instant>,
     /// There was no way when it was last looked for, so it is looked for less often.
     lost: bool,
@@ -55,6 +57,7 @@ impl WayOnFoot {
                 Ok(found) => {
                     self.lost = found.is_none();
                     if let Some(stops) = found {
+                        self.done = 0;
                         self.got = Some((*for_, *at, stops, Instant::now()));
                     }
                 }
@@ -76,13 +79,14 @@ impl WayOnFoot {
 
     fn shown(&mut self, n: usize, home: &Built, feet: DVec3, goal: DVec3) -> Option<Leg> {
         let (_, _, stops, _) = self.got.as_ref().filter(|g| g.1 == n && g.0.distance(goal) <= MOVED && g.3.elapsed() < KEPT)?;
-        let left = ahead(feet, stops);
+        self.done = self.done.max(stops.len() - ahead(feet, stops).len());
+        let left = &stops[self.done..];
         let out = |p: DVec3| home.out(p, glam::DQuat::IDENTITY).pos;
         let far = route::length(feet, left) + left.last().map_or(0.0, |s| (goal - s.at).with_y(0.0).length());
         // The last stop is where to stand, which matters less than what is there.
-        let next = left.iter().enumerate().take_while(|(i, _)| route::length(feet, &left[..=*i]) < BEFORE).map(|(_, s)| s).find(|s| s.by.is_some());
-        let next = next.or(left.first()).filter(|_| left.len() > 1);
-        Some(Leg { next: next.map(|s| out(s.at)), by: next.and_then(|s| s.by), far, trail: trail(feet, left).into_iter().map(out).collect() })
+        let next = left.first().filter(|_| left.len() > 1);
+        let door = left.iter().enumerate().take_while(|(i, _)| route::length(feet, &left[..=*i]) < BEFORE).find_map(|(_, s)| s.by);
+        Some(Leg { next: next.map(|s| out(s.at)), by: next.and_then(|_| door), far, trail: trail(feet, left).into_iter().map(out).collect() })
     }
 }
 
@@ -113,16 +117,16 @@ impl Leg {
 fn ahead(feet: DVec3, stops: &[Stop]) -> &[Stop] {
     let near = |s: &Stop| {
         let off = s.at - feet;
-        off.with_y(0.0).length() < if s.by.is_some() { IN_DOOR } else { REACHED } && off.y.abs() < 1.0
+        off.with_y(0.0).length() < REACHED && off.y.abs() < 1.0
     };
-    let away = |ends: &[Stop]| {
+    let on = |ends: &[Stop]| {
         let way = ends[1].at - ends[0].at;
         let t = ((feet - ends[0].at).dot(way) / way.length_squared().max(1e-9)).clamp(0.0, 1.0);
-        feet.distance(ends[0].at + way * t)
+        ((feet - ends[0].at - way * t) * DVec3::new(1.0, 2.0, 1.0)).length() < ON_IT
     };
-    // On whichever part of the way they are nearest to, so that a way found a moment ago does not lead back.
-    let part = stops.windows(2).map(away).enumerate().min_by(|a, b| a.1.total_cmp(&b.1));
-    let mut from = part.map_or(0, |p| p.0 + 1);
+    // The part of the way they are walking, so that a way found a moment ago does not lead back. Beside a ramp
+    // is not on it.
+    let mut from = stops.windows(2).rposition(on).map_or(usize::from(stops.len() > 1 && stops[0].by.is_none()), |i| i + 1);
     while from + 1 < stops.len() && near(&stops[from]) && matches!(stops[from].by, None | Some(By::Door | By::Ship)) {
         from += 1;
     }
