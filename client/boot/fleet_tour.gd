@@ -46,17 +46,17 @@ func _visit(ship: String) -> void:
 		return
 	var model: ShipModel = boot.entities.ships[id]
 	boot.outside = false
-	var entry: Dictionary = model.data.raw["entries"].filter(func(e: Dictionary) -> bool: return e.get("group") != null)[0]
-	await _wait(0.5)
+	var feet: Array = model.data.raw["entries"].map(func(e: Dictionary) -> Variant: return e.get("group"))
+	var ways := model.data.doors.filter(func(d: Dictionary) -> bool: return "outside" in d["joins"] and d["group"] in feet)
+	await _wait(1.0)
 	if boot.hands.use.get("text", "") != "Open the door":
 		_faults.append("no door offered at the way in, but %s" % boot.hands.use.get("text", "nothing"))
 	else:
 		_press(KEY_F)
-	await _wait(3.0)
+	var slowest: float = ways.map(func(d: Dictionary) -> float: return d["seconds"]).max()
+	if not await _until(func() -> bool: return ways.any(func(d: Dictionary) -> bool: return model.group_value(d["group"]) > 0.98), slowest + 4.0):
+		_faults.append("the way in did not open")
 	await _picture(ship, "door")
-	var opened: bool = model.data.doors.any(func(d: Dictionary) -> bool: return model.group_value(d["group"]) > 0.5)
-	if not opened:
-		_faults.append("no door opened by %s" % entry["name"])
 
 	# At the controls, on the ground and then in the air.
 	id = await _borrow(ship, " fly")
@@ -124,12 +124,19 @@ func _borrow(ship: String, how: String) -> int:
 	return found[0]
 
 
+## Without a screen the rest is still tried, in a tenth of the time.
 func _picture(ship: String, what: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	RenderingServer.render_loop_enabled = true
 	for i in 6:
 		await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/%s_%s.png" % [folder, ship, what])
 	RenderingServer.render_loop_enabled = false
+	# Drawing may have held everything up for seconds. Let the game catch up with the server.
+	var end := _now() + 2.0
+	while _now() < end:
+		await get_tree().process_frame
 
 
 func _until(done: Callable, seconds: float) -> bool:
