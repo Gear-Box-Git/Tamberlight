@@ -205,7 +205,7 @@ def breaker():
     k.empty("mount_sight", (0, 0.075, 0.1062))
     k.empty("mount_muzzle", (0, 0.602, bore))
     k.empty("mount_barrel", (0, 0.166, bore))
-    k.empty("mount_light", (0, 0.530, 0.034), (0, 180, 0))
+    k.empty("mount_light", (0, 0.530, 0.044), (0, 180, 0))
     k.empty("mount_stock", (0, -0.060, bore))
     k.empty("mount_handle", (0, 0, 0))
     k.empty("muzzle", (0, 0.630, bore))

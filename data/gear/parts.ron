@@ -23,7 +23,7 @@
 
     // Barrels
     (id: "barrel_long", name: "Long barrel", slot: Barrel, sizes: (2, 4), line: "Hits harder and further", damage: 1.07, reach: 1.25, pierce: 1.12, spread: 0.92, aim: 1.12, weight_g: 420, length_mm: 160, price: 1300),
-    (id: "barrel_short", name: "Short barrel", slot: Barrel, sizes: (2, 4), line: "Quick through a hatch", aim: 0.86, damage: 0.93, reach: 0.72, pierce: 0.88, noise: 1.12, weight_g: -360, length_mm: -170, price: 900),
+    (id: "barrel_short", name: "Short barrel", slot: Barrel, sizes: (3, 4), line: "Quick through a hatch", aim: 0.86, damage: 0.93, reach: 0.72, pierce: 0.88, noise: 1.12, weight_g: -360, length_mm: -170, price: 900),
     (id: "barrel_heavy", name: "Heavy barrel", slot: Barrel, sizes: (3, 4), line: "Stays true when it is hot", spread: 0.84, kick: 0.92, heat: 0.80, aim: 1.12, weight_g: 900, price: 1650),
     (id: "barrel_thin", name: "Thin barrel", slot: Barrel, sizes: (1, 4), line: "Saves weight, warms fast", aim: 0.94, spread: 1.12, heat: 1.25, weight_g: -240, price: 640),
     (id: "barrel_lined", name: "Lined barrel", slot: Barrel, sizes: (1, 4), line: "Dust hardly bothers it", dirt: 0.55, spread: 1.05, weight_g: 80, price: 980),

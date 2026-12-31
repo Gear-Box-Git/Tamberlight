@@ -1,5 +1,6 @@
 ## Development only: takes still pictures of gear models for review.
-## godot --path client -s res://gear/dev/shot.gd -- out.png model.glb[,yaw,pitch,zoom] ...
+## godot --path client -s res://gear/dev/shot.gd -- out.png model.glb[,yaw,pitch,zoom,wear,dirt] ...
+## Or a gun with parts: ostrell_p9+muzzle_hush34+sight_scope26,90,8
 ## Several models are laid out in a grid, each turned by yaw and pitch degrees.
 extends SceneTree
 
@@ -15,12 +16,17 @@ func _initialize() -> void:
 	var view := _studio(cell)
 	for i in shots.size():
 		var bits := shots[i].split(",")
-		var model := (load("res://assets/gear/" + bits[0]) as PackedScene).instantiate() as Node3D
+		var model := _open(bits[0])
 		var num := func(at: int, other: float) -> float: return float(bits[at]) if bits.size() > at else other
-		GearLook.dress(model, [], num.call(4, 0.35), num.call(5, 0.08))
 		var turn := Node3D.new()
 		turn.add_child(model)
 		view.add_child(turn)
+		if model is GunModel:
+			var fit: Array[String] = []
+			fit.assign(bits[0].split("+").slice(1))
+			(model as GunModel).build(bits[0].get_slice("+", 0), fit, [], num.call(4, 0.35), num.call(5, 0.08))
+		else:
+			GearLook.dress(model, [], num.call(4, 0.35), num.call(5, 0.08))
 		var box := _bounds(model)
 		model.position = -box.get_center()
 		turn.rotation_degrees = Vector3(num.call(2, 12.0), num.call(1, 90.0), 0)
@@ -41,9 +47,18 @@ func _initialize() -> void:
 	quit()
 
 
+## A model file, or gun_id+part+part for a gun with parts fitted.
+func _open(what: String) -> Node3D:
+	if what.ends_with(".glb"):
+		return (load("res://assets/gear/" + what) as PackedScene).instantiate() as Node3D
+	return GunModel.new()
+
+
 func _bounds(root: Node3D) -> AABB:
 	var box := AABB()
 	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if not mesh.is_visible_in_tree():
+			continue
 		var t := mesh.transform
 		var up := mesh.get_parent()
 		while up is Node3D and up != root:
