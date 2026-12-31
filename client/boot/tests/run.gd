@@ -57,6 +57,11 @@ func _run() -> void:
 	expect(hands.press(me, 2, use), {"type": "Interact", "target": 2, "point": "seat_pilot"})
 	expect(offer(hands, me, -1, seat + Vector3(0, 0, 1), seat), [])
 
+	# Nobody can sit on a bench yet, so none is offered.
+	for p: Dictionary in vantry.points():
+		if p["kind"] == "seat":
+			expect(hands._point_words(p, vantry), "")
+
 	# The button beside the entry steps, from the ground but not from inside.
 	var button: Vector3 = tern.global_transform * Vector3(tern.data.door("door_side")["buttons"][0])
 	var ground := button + Vector3(1.4, 0, 0)
