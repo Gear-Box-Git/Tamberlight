@@ -855,12 +855,18 @@ impl<S: Storage> Game<S> {
             self.job_call(who)?;
         }
         let apart = self.circles.as_ref().map(|c| c.social().hands_off(who, self.now)).unwrap_or_default();
+        let before = self.jobs.ledger().credits(who);
         let done = self.with_making(|m, jobs, town, world, tick| {
             m.students = apart.1.iter().copied().collect();
             m.hands_off = apart.0.into_iter().chain(apart.1).collect();
             m.ask(jobs, town, world, tick, ctx, who, ask)
         }).unwrap_or(Err(Refusal::Invalid.into()));
         self.stand_bases();
+        // Plans, makers' fees, ground and rent.
+        let balance = self.jobs.ledger().credits(who);
+        if balance != before {
+            self.send(who, ToClient::Event(GameEvent::Paid { amount: balance - before, balance }));
+        }
         done.map_err(|e| refusal("make", e))
     }
 

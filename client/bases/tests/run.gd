@@ -47,6 +47,8 @@ func _run() -> void:
 	_damage_shows()
 	await _base_screen()
 	await _craft_screen()
+	await _supply()
+	await _bare_ground()
 	await _live_screens()
 	for e in errors.seen:
 		check(false, e)
@@ -261,6 +263,12 @@ func _craft_screen() -> void:
 	s.craft = Demo.craft()
 	s.asked.connect(func(r: Dictionary) -> void: asked.append(r))
 	await _show(s)
+	check(s.group == CraftScreen.REACH and s.listed()[0] in ["gun.ostrell_p9", "gun.harrow_torch", "gun.dray_plain"], "it opens on the plans you have, got %s" % [s.listed()])
+	check(s.listed().any(func(k: String) -> bool: return k == "part.handle_cord") and not "gun.patch_bucket" in s.listed(), "then those you can buy")
+	s.craft = {"bench": 2, "money": 1500, "trust": {}, "known": {}, "stock": {}}
+	check(s.listed()[0] == "part.handle_cord" and "Plan, 160 credits" in _texts(s) and "Tie it on yourself" in _texts(s), "a new player sees what is cheapest first, and what it does: %s" % [s.listed()])
+	s.craft = Demo.craft()
+	_press(s, "group:Guns")
 	check(s.listed().size() == 28, "all the guns are listed, got %d" % s.listed().size())
 	s._choose("gun.ostrell_p9")
 	check(s.why_not("gun.ostrell_p9") == "" and "Up " in _texts(s), "better steel shows as better")
@@ -280,6 +288,49 @@ func _craft_screen() -> void:
 		check(not s.listed().is_empty(), g + " is not empty")
 	s.craft = {}
 	check("no power" in _texts(s), "with nothing known it still opens")
+	s.queue_free()
+	await process_frame
+
+
+## Material is bought once, brought in, and never asked for twice.
+func _supply() -> void:
+	var state := UiState.new()
+	state.money = 1500
+	state.deals = {"open": true, "shop": {"place": "Corrin Ring", "crates": [], "shelves": [{"good": "fine_steel", "crate_kg": 400, "buy": [165, 331]}, {"good": "resin", "crate_kg": 180, "buy": []}]}}
+	state.making = {"open": true, "bench": {"bench": "works.corrin", "level": 2, "goods": [{"good": "copper_wire", "kg": 5, "quality": 500, "crates": []}], "crates": [], "things": [], "orders": [], "known": [], "trust": []}}
+	var s := CraftScreen.new()
+	s.setup(state, UiGameLink.new(state), null)
+	root.add_child(s)
+	await process_frame
+	var p := s.supply.plan([["fine_steel", 401], ["copper_wire", 5], ["resin", 1]])
+	check(p.buy == [["fine_steel", 2, 800, 331]] and p.cost == 331 and p.lacks == ["resin"] and p.bring.is_empty(), "two crates of steel, the wire is there, and resin is sold out: %s" % [p])
+	s.supply.fetch([["fine_steel", 1]])
+	check(s.supply.busy and s.supply._bought.has("fine_steel"), "it buys")
+	s.supply._asked = ""
+	s.supply._next()
+	check(s.supply.busy and s.supply._asked == "", "and waits for the crate rather than buying again")
+	state.making["bench"]["crates"] = [{"item": "7", "good": "fine_steel", "kg": 400, "quality": 500}]
+	s.supply._next()
+	check(not s.supply.busy and s.desk.waiting, "then empties it into the store")
+	state.making["bench"]["bench"] = "base.9"
+	check(s.supply.plan([["resin", 1]]).buy.is_empty(), "a base has no shop")
+	s.queue_free()
+	await process_frame
+	check(HomesScreen.first_takes().map(func(t: Array) -> int: return int(t[1])) == [60, 3340, 120], "what a first base takes: %s" % [HomesScreen.first_takes()])
+
+
+func _bare_ground() -> void:
+	var s := BaseScreen.new()
+	s.base = Demo.base().merged({"modules": [], "queue": [], "stock": {}, "aboard": {}, "yard_room": 1000, "may_build": true,
+		"crates": [{"item": "1", "good": "hull_plate", "kg": 700}, {"item": "2", "good": "hull_plate", "kg": 400}, {"item": "3", "good": "suit_cloth", "kg": 60}]}, true)
+	s.asked.connect(func(r: Dictionary) -> void: asked.append(r))
+	asked.clear()
+	await _show(s)
+	check("Nothing stands here yet" in _texts(s) and not _press(s, "tent"), "bare ground says what to do, and that the goods are still in the crates")
+	check(_press(s, "Bring") and asked == [{"type": "Bring", "items": ["1", "3"]}], "the drones unload what there is room for, got %s" % [asked])
+	s.base = s.base.merged({"crates": [], "aboard": {"hull_plate": {"kg": 700, "quality": 500}, "suit_cloth": {"kg": 60, "quality": 500}}}, true)
+	check(_press(s, "tent") and s.plan.placing == "tent", "then a tent is one press away")
+	asked.clear()
 	s.queue_free()
 	await process_frame
 
