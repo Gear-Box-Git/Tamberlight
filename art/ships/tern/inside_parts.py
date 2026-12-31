@@ -6,7 +6,7 @@ Props stand on z = 0 and face -Y (aft) unless their comment says otherwise. `Kit
 import functools
 import math
 import numpy as np
-from shipkit import Mesh, prims as P, rooms
+from shipkit import Mesh, fine, prims as P, rooms
 from shipkit.mats import BLACK, BRASS, DARK, GREEN, GREY, ORANGE, RED, STEEL, WHITE, YELLOW, pal
 from .dims import HULL, Y
 
@@ -254,10 +254,19 @@ def front(w, h, mat=None, handle="top", grip=None, vent=False):
     return m
 
 
-def label(w=.16, h=.07, lines=2, mat=None, ink=None):
-    """Plate with dark lines standing in for lettering, centred, back on y = 0."""
+def label(w=.16, h=.07, lines=2, mat=None, ink=None, text=""):
+    """Plate with printing on it, centred, back on y = 0. One line is a sign and carries only `text`.
+    With more, `text` is the heading and dark lines stand in for the small print."""
     m = P.box(w, .006, h, mat or WHITE, 0, (0, -.003, 0))
-    for k in range(lines):
+    if text and fine():
+        from .cockpit_parts import _glyphs
+        v, f = _glyphs(text.upper())
+        half = max(abs(a) for a, _, _ in v)
+        k = min((.62 if lines == 1 else .20)*h/.7, w*.44/half)
+        m.join(Mesh().add([(a*k, -.0068, b*k+(0 if lines == 1 else h*.34)) for a, b, _ in v], f, ink or INK))
+    if text and lines == 1:
+        return m
+    for k in range(1 if text else 0, lines):
         l = w*(.8, .55, .7, .4)[k % 4]
         m.join(P.box(l, .002, h*.42/lines, ink or INK, 0, (-(w*.84-l)/2, -.007, h*.5-h*(k+.75)/(lines+.5))))
     return m
@@ -569,17 +578,18 @@ def rack_unit(w, h, d, name_col=GREEN, lights=("lightgreen",), fins=False):
 
 
 def hatch(r=.55):
-    """Round docking hatch facing -Y, centred."""
-    m = P.lathe([(r+.12, 0), (r+.12, .05), (r+.02, .09), (r, .04)], GREY, 40).join(P.lathe([(r, .04), (r*.93, .075), (r*.55, .10), (0, .11)], CREAM, 40))
+    """Round docking hatch facing -Y, centred: the ring on the wall, and the leaf that swings."""
+    ring = P.lathe([(r+.12, 0), (r+.12, .05), (r+.02, .09), (r, .04), (r, -.02)], GREY, 40)
+    m = P.cyl(r-.01, .02, GREY, 40).at(z=.02).join(P.lathe([(r, .04), (r*.93, .075), (r*.55, .10), (0, .11)], CREAM, 40))
     m.join(P.lathe([(r-.09, .072), (r-.09, .087), (r-.05, .085), (r-.05, .07)][::-1], GREEN, 40))
     for k in range(8):
         a = math.radians(45*k+22.5)
         m.join(P.box(.1, .07, .05, STEEL, .01, (r+.03, 0, .09)).turned("z", math.degrees(a)))
-        m.join(P.cyl(.014, .02, DARK, 6).at((r+.09)*math.cos(a+.2), (r+.09)*math.sin(a+.2), .06))
+        ring.join(P.cyl(.014, .02, DARK, 6).at((r+.09)*math.cos(a+.2), (r+.09)*math.sin(a+.2), .06))
     m.join(P.lathe([(.12, .1), (.12, .13), (.10, .135)], STEEL, 20)).join(P.cyl(.1, .01, "glass", 20).at(0, 0, .122))
     m = m.turned("x", 90)
     w = valve(.17, YELLOW).at(0, -.12, -.26)
     m.join(w)
     for s in (-1, 1):
         m.join(P.handle(.22, YELLOW, .014, .06).turned("x", 90).turned("y", 90).at(s*.3, -.095, 0))
-    return m
+    return ring.turned("x", 90), m

@@ -118,6 +118,22 @@ class Mesh:
         self.f = [(i, mat, s, u) for i, _, s, u in self.f]
         return self
 
+    def pieces(self):
+        """Which loose piece each face belongs to, as numbers. Corners in the same place join faces."""
+        _, at = np.unique(np.round(np.asarray(self.v), 4), axis=0, return_inverse=True)
+        at = at.ravel()
+        up = list(range(int(at.max())+1))
+        def top(i):
+            while up[i] != i:
+                up[i] = up[up[i]]
+                i = up[i]
+            return i
+        for idx, *_ in self.f:
+            a = top(at[idx[0]])
+            for k in idx[1:]:
+                up[top(at[k])] = a
+        return np.array([top(at[idx[0]]) for idx, *_ in self.f])
+
     def tris(self):
         return sum(len(i) - 2 for i, *_ in self.f)
 
