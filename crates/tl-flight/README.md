@@ -29,7 +29,7 @@ With `hold_velocity`, `limit_g` and `prevent_stall` all off, the pilot can stall
 
 ## How it should feel
 
-A ship answers within half a second and still has weight. For a Tern with full tanks and half a hold: nine tenths of full turn rate in 0.4 s, a 90 degree turn in about 2 s, 100 m/s in under 5 s, and a stop from there in under 9 s on thrusters. Bigger ships take longer. `tests/feel.rs` holds these figures; change them there when a person who has flown it asks for something else. With legs down and the landing assist on, turning is gentler, but only within 60 m of the ground.
+A ship answers within half a second and still has weight. For a Tern with full tanks and half a hold: nine tenths of full turn rate in 0.4 s, a 65 degree turn, stopped, in about 2 s, 100 m/s in under 5 s, and a stop from there in under 9 s on thrusters. Bigger ships take longer. `tests/feel.rs` holds these figures; change them there when a person who has flown it asks for something else. With legs down and the landing assist on, turning is gentler, but only within 60 m of the ground.
 
 ## The fleet
 

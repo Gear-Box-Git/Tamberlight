@@ -29,7 +29,7 @@ fn until(s: &mut ShipState, spec: &ShipSpec, input: PilotInput, done: impl Fn(&S
 }
 
 struct Feel {
-    /// Seconds to turn the nose 90 degrees and stop there, by pitch.
+    /// Seconds to turn the nose about 65 degrees and stop there, by pitch.
     turn: f64,
     /// Seconds from pressing to nine tenths of full turn rate, for pitch, yaw and roll.
     bite: [f64; 3],
