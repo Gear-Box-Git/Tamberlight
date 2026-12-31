@@ -75,6 +75,7 @@ func _ready() -> void:
 	add_child(controls)
 	link = UiGameLink.new(state)
 	add_child(link)
+	add_child(UiSuitLamp.make(controls, link))
 	sound = UiSound.new(state)
 	get_viewport().gui_focus_changed.connect(_on_focus)
 	hud = UiHud.new()
@@ -155,6 +156,8 @@ func _process(dt: float) -> void:
 			open("wrist")
 		elif state.testing and Input.is_action_just_pressed("test_menu"):
 			open("test")
+		elif Input.is_action_just_pressed("helmet") and state.context == "foot" and not "helmet" in UiActions.NOT_YET:
+			link.request({"type": "Helmet", "on": not state.person.get("helmet", false)})
 		elif Input.is_action_just_pressed("systems") and not state.combat.is_empty():
 			open("systems")
 

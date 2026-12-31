@@ -12,6 +12,17 @@ static func dampeners(s: UiState) -> Array:
 	return [_hint("dampeners", "Inertial dampeners %s" % ("on" if s.dampeners else "off"))]
 
 
+## Out in a suit: how to hold on, get back and turn.
+static func floating(s: UiState) -> Array:
+	if s.context != "foot" or s.person.get("stance", "") != "Float":
+		return []
+	var out := []
+	if not "grab" in UiActions.NOT_YET:
+		out = [_hint("suit_home", "Fly back to the ship"), _hint("grab", "Hold on")]
+		for p in out: p["hold"] = true
+	return out + [_hint("foot_roll_left", "Roll left"), _hint("foot_roll_right", "Roll right")]
+
+
 static func of(s: UiState, c: UiControls) -> Array:
 	if s.context != "pilot" or c == null:
 		return []

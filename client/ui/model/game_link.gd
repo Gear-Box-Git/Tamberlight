@@ -415,6 +415,10 @@ func on_event(e: Variant) -> void:
 			state.notice.emit("%s %s. See Friends and party in the menu." % [b["by"], UiWords.ASKED.get(b["what"], "asks you something")], "")
 		"CompanyChanged":
 			company_changed.emit()
+		"Suit":
+			var news: Array = UiWords.SUIT.get(variant(b.get("news", b.get("value")))[0], [])
+			if not news.is_empty():
+				state.notice.emit(news[0], news[1])
 		"EmberRead":
 			state.notice.emit("This ember leads to %s" % BODIES.get(int(b["to"]), "a place not on your map"), "")
 		"SwapAsked":

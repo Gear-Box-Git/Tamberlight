@@ -240,6 +240,8 @@ func _layout(_air: bool) -> void:
 	if tips.visible:
 		tips.fit(minf(room, 560.0))
 		var tip := tips.get_combined_minimum_size()
+		if state.context == "foot" and not state.fight.is_empty():
+			y = minf(y, h - 146.0) # the rounds left and the mine's count stand below (FightHud)
 		if y - tip.y < h * 0.5 or tip.x > room:
 			tips.visible = false # no space for it now
 		else:
