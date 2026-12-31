@@ -619,7 +619,8 @@ CAR_W, CAR_D, CAR_H = 2.3, 2.3, 2.5       # inside a car
 DOOR_W, DOOR_H = 1.5, 2.2
 
 
-def car(m, title):
+@piece(far=90)
+def cc_car(m):
     """Inside of a lift car, the same at both ends. Origin in the middle of its floor, door to +Z. The slot in its back wall shows
     the lamps of the shaft going by; `run_lamps` makes those."""
     w, d, h, t = CAR_W, CAR_D, CAR_H, 0.06
@@ -665,7 +666,6 @@ def car(m, title):
     # controls beside the slot: one button, because there is one other place to go
     m.box("steel_clean", (0.26, 0.5, 0.012), (-0.35, 1.3, -d / 2 + 0.006), bevel=0.004)
     m.box("screen_page", (0.2, 0.12, 0.004), (-0.35, 1.45, -d / 2 + 0.013), bevel=0)
-    m.text("screen_ink", title, 0.036, (-0.35, 1.435, -d / 2 + 0.0156), depth=0.0)
     m.cyl("steel_dark", 0.05, 0.012, (-0.35, 1.25, -d / 2 + 0.012), rx(90), seg=24)
     m.cyl("lamp_green", 0.036, 0.008, (-0.35, 1.25, -d / 2 + 0.024), rx(90), seg=24, color=0.3)
     m.text("black", "GO", 0.03, (-0.35, 1.135, -d / 2 + 0.0125), depth=0.0)
@@ -699,10 +699,10 @@ def car_leaf(side, lettered=""):
 def add_ride(p, name, at, rot, yaw, title, label):
     """A lift car standing in place `p` with its floor's middle `at` and its door the way `yaw` points +Z. Names: see tl_sim::ride."""
     at = np.asarray(at, float)
-    m = Mesh()
-    car(m, title)
-    q = Mesh().merge(m, at, rot)
-    p.own_mesh(f"car_{name}", q)
+    p.put("cc_car", at, rot=rot)
+    words = Mesh()
+    words.text("screen_ink", title, 0.028, at + rot @ np.array([-0.35, 1.435, -CAR_D / 2 + 0.0156]), rot, 0.0)
+    p.own_mesh(f"car_{name}", words, far=20, shadow=False)
     z = CAR_D / 2 + 0.115
     use = at + rot @ np.array([0, 0, z])
     for side, n in ((-1, "a"), (1, "b")):

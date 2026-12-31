@@ -138,7 +138,9 @@ def gunsmith(p, i):
             c = ("#5F6B4A", "#8C6A3E", "#3C4650", "#A5452E", "#B8923A")[int(g.integers(5))]
             m.box("plastic", (w, h, 0.22), (x + w / 2, y + 0.015 + h / 2, 2.7), bevel=0.006, color=c)
             m.box("plastic", (w + 0.006, 0.02, 0.226), (x + w / 2, y + 0.015 + h * 0.82, 2.7), bevel=0.003, color=c)
-            m.box("paint_white", (w * 0.6, h * 0.34, 0.002), (x + w / 2, y + 0.015 + h * 0.42, 2.589), bevel=0)
+            what, load = (("9 MM", "50"), ("12 GAUGE", "25"), (".44 LONG", "20"), ("CELLS", "4"), (".308", "20"), ("SLUGS", "10"))[int(w * 1000) % 6]
+            m.text("sign_ink", what, w * 0.17, (x + w / 2, y + 0.015 + h * 0.42, 2.588), ry(180), 0.0)
+            m.text("sign_ink", load, w * 0.13, (x + w / 2, y + 0.015 + h * 0.14, 2.588), ry(180), 0.0)
             x += w + g.uniform(0.02, 0.09)
     for x in (10.85, 12.4, 13.95):
         m.box("steel_dark", (0.05, 2.1, 0.34), (x, 1.05, 2.7), bevel=0.004)

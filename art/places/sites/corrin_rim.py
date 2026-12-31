@@ -177,6 +177,8 @@ def hall_hull(m, panes):
     for s in (-1, 1):  # shut ends, and a drum to the next part of the wheel
         q.box("hull_white", (x1 - x0, y1 - y0, 0.3), ((x0 + x1) / 2, (y0 + y1) / 2, s * 48.1), bevel=0)
         q.collide((x1 - x0, y1 - y0, 0.4), ((x0 + x1) / 2, (y0 + y1) / 2, s * 48.2))
+    # bolt heads only at the windows' side and the shops' side: nobody comes near the wheel's own top and underside
+    q.parts["steel~80"] = [b for b in q.parts["steel~80"] if y0 < b[0][:, 1].mean() < y1]
     at = np.array([FLOOR, -2.5, 0.0])
     m.merge(curve(q), at, TO_WHEEL)
     panes.merge(curve(v), at, TO_WHEEL)

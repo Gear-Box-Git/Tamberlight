@@ -916,7 +916,7 @@ def lights(p):
 
 
 def build():
-    p = Place("corrin_hangar", [STATION, HANGAR])
+    p = Place("corrin_hangar", [STATION, HANGAR, concourse.KIT])
     g = np.random.default_rng(117)
     p.spawn("hangar", (-18, 0, 26), -30)
     shell(p, g)
