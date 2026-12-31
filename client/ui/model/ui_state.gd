@@ -4,13 +4,15 @@ extends RefCounted
 ## with the real game, the demo and the tests. A missing fact stays null or empty and the
 ## screens leave it out: never show a made-up number.
 
-signal changed(part: String) ## "jobs", "money", "crew", "places", "context", "party"
+signal changed(part: String) ## "jobs", "money", "crew", "places", "context", "party", "connected", "retrying"
 signal said(line: Dictionary) ## {"who", "text", "channel", "kind": "speech|chat|sound|system"}
 signal notice(text: String, tone: String)
 
 ## "menu", "foot" or "pilot"
 var context := "menu"
 var connected := false
+## The connection dropped and is being retried. Everything else keeps its last value meanwhile.
+var retrying := false
 var ping_ms := 0
 ## The game sets this while you stand at a terminal: "jobs" or "map". It opens that screen.
 var terminal := ""
@@ -86,3 +88,4 @@ func take(from: Dictionary) -> void:
 			"context": changed.emit("context")
 			"terminal": changed.emit("terminal")
 			"connected": changed.emit("connected")
+			"retrying": changed.emit("retrying")

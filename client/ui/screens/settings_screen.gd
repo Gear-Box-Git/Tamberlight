@@ -518,7 +518,10 @@ class Row:
 		var extra: Variant = UiSettings.SPEC[key][4]
 		match kind:
 			"switch": show_value("On" if v else "Off")
-			"choice": show_value(extra[v])
+			"choice":
+				show_value(extra[v])
+				if key == "graphics" and v == "auto":
+					show_value("Chosen for you: %s" % extra[Quality.shared().preset()])
 			"range":
 				_value.custom_minimum_size.x = UiStyle.px(62)
 				_bar.value = inverse_lerp(extra[0], extra[1], v)

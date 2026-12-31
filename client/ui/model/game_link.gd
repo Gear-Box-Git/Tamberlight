@@ -9,6 +9,7 @@ var names := {} ## EntityId -> person's name
 var ships := {} ## EntityId -> {"model", "state": the latest state_changed}
 ## Why the game last ended, as a plain sentence. Empty when the player chose to leave.
 var last_reason := ""
+var _back := false # the server let us in again, but our body has not arrived yet
 
 signal ended(reason: String)
 
@@ -20,7 +21,8 @@ func _init(s: UiState = null) -> void:
 func attach(g: Object) -> void:
 	game = g
 	for pair in [["event", on_event], ["spawned", _on_spawned], ["despawned", _on_despawned],
-			["state_changed", _on_state], ["replied", _on_reply], ["disconnected", _on_ended]]:
+			["state_changed", _on_state], ["replied", _on_reply], ["disconnected", _on_ended],
+			["connection_lost", _on_lost], ["connected", _on_connected]]:
 		if g.has_signal(pair[0]):
 			g.connect(pair[0], pair[1])
 
@@ -33,7 +35,22 @@ func pull() -> void:
 	if game != null and game.has_method("local_state"):
 		var d: Variant = game.call("local_state")
 		if d is Dictionary:
+			if state.retrying:
+				# Until our body is back, Game has nothing new, and says so with connected = false.
+				if not _back or not d.get("connected", false):
+					return
+				state.take({"retrying": false})
+				state.notice.emit("Connected again", "good")
 			state.take(translate(d))
+
+
+func _on_lost() -> void:
+	_back = false
+	state.take({"retrying": true, "ping_ms": 0})
+
+
+func _on_connected(_you: int) -> void:
+	_back = true
 
 
 func _on_spawned(id: int, info: Dictionary) -> void:
@@ -61,6 +78,7 @@ func _on_reply(_seq: int, refusal: String) -> void:
 
 func _on_ended(reason: String) -> void:
 	last_reason = reason
+	state.take({"retrying": false})
 	names.clear()
 	ships.clear()
 	ended.emit(reason)
@@ -179,7 +197,9 @@ static func _turn(pose: Dictionary) -> Quaternion:
 
 ## `action` is a tl_core::msg::Action with its name under "type": {"type": "AcceptJob", "offer": 3}.
 func request(action: Dictionary) -> void:
-	if game != null and game.has_method("request"):
+	if state.retrying:
+		state.notice.emit("Wait until the connection is back.", "attention")
+	elif game != null and game.has_method("request"):
 		game.call("request", action)
 	else:
 		state.notice.emit("You are not connected to a game.", "attention")

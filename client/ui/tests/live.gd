@@ -1,45 +1,164 @@
 extends SceneTree
-## Plays the interface against the real Game node, from title to flying and back.
-## godot --headless --path client -s res://ui/tests/live.gd [-- OUT.png]
-## Needs the built client library. run.gd does not include it.
+## Plays the interface against real servers: a full server, a silent address, a dropped
+## connection, a server that never comes back, a different server at the same address, being
+## signed in twice, and playing here. Takes about three minutes; `-- quick` leaves out the
+## two minute wait for a server that never comes back.
+##
+##   XDG_DATA_HOME=$(mktemp -d) godot --headless --path client -s res://ui/tests/live.gd
+##
+## It needs both programs in client/bin (tools/build/build.py puts them there) and an empty
+## player folder, because it makes several players. run.gd does not include it.
+
+const PORT := 28311
+const ADDRESS := "127.0.0.1:28311"
+
+var ui: UiRoot
+var game: Node
+var ok := true
+var _servers: Array[int] = []
+
 
 func _initialize() -> void:
 	_run.call_deferred()
 
 
 func _run() -> void:
+	if FileAccess.file_exists("user://identity.txt"):
+		print("FAIL  Set XDG_DATA_HOME to an empty folder first. This one belongs to a real player.")
+		quit(1)
+		return
 	UiSettings.shared().path = "user://test_settings.cfg"
 	UiBindings.shared().path = "user://test_settings.cfg"
-	var game := root.get_node("Game")
-	var ui: UiRoot = load("res://ui/ui_root.tscn").instantiate()
+	game = root.get_node("Game")
+	ui = load("res://ui/ui_root.tscn").instantiate()
 	root.add_child(ui)
 	await _wait(0.3)
-	var ok := _say(ui.screen_name == "title", "title screen first")
+	_say(ui.screen_name == "title", "title screen first")
+
+	print("-- a full server")
+	var server := _serve("a", 1)
+	await _wait(1.5)
+	var other: Node = ClassDB.instantiate("GameLink")
+	root.add_child(other)
+	other.connect_to(ADDRESS, "Ari")
+	await _until(func() -> bool: return other.local_state().get("connected", false), 10)
+	DirAccess.rename_absolute("user://identity.txt", "user://ari.txt") # so that we are someone else
 	ui.open("servers")
-	ui.screen.join.emit("example.org", "Sam")
-	await _wait(0.2)
-	ok = _say(ui.screen_name == "servers" and ui.screen.status.text != "" and not ui.screen.busy, "refused join: " + ui.screen.status.text) and ok
+	_try(ADDRESS)
+	await _until(func() -> bool: return not ui.screen.busy, 15)
+	_say(ui.screen_name == "servers" and ui.screen.status.text == "The server is full.", "told: " + ui.screen.status.text)
+	other.leave()
+
+	print("-- joining")
+	# Someone who leaves keeps their place for a while, so start again with more room.
+	OS.kill(server)
+	server = _serve("a", 4)
+	await _wait(1.5)
+	_try(ADDRESS)
+	await _until(_playing, 15)
+	_say(_playing() and ui.hud.visible, "in the game, HUD up, context %s, screen says: %s" % [ui.state.context, _status()])
+	_say(not ui.state.ship.is_empty(), "ship: %s" % ui.state.ship)
+
+	print("-- the server dies and comes back")
+	ui.open("jobs")
+	OS.kill(server)
+	await _until(func() -> bool: return ui.state.retrying, 15)
+	_say(ui.state.retrying and ui.state.connected and ui.screen_name == "jobs", "told it is being retried, still where we were")
+	server = _serve("a", 4)
+	var seen := {}
+	ui.screen_changed.connect(func(n: String) -> void: seen[n] = true)
+	await _until(func() -> bool: return not ui.state.retrying, 20)
+	_say(ui.state.connected and not ui.state.retrying and not seen.has("title"), "back in the game without a trip to the title")
+	_say("Connected again" in ui.hud.warnings.notices(), "and told so")
+	await _wait(1.0)
+	_say(ui.state.context in ["foot", "pilot"], "context " + ui.state.context)
+
+	print("-- signed in from somewhere else")
+	other.connect_to(ADDRESS, "Sam")
+	await _until(func() -> bool: return ui.screen_name == "title", 10)
+	_say(ui.screen_name == "title", "title says: " + _status())
+	other.leave()
+	other.free()
+	await _wait(1.0)
+
+	if not "quick" in OS.get_cmdline_user_args():
+		print("-- the server dies for good")
+		ui.open("servers")
+		_try(ADDRESS)
+		await _until(_playing, 15)
+		OS.kill(server)
+		await _until(func() -> bool: return ui.screen_name == "title", 150)
+		_say(ui.screen_name == "title" and not ui.state.retrying, "title says: " + _status())
+
+	print("-- nobody at the address")
+	OS.kill(server)
+	ui.open("servers")
+	_try(ADDRESS)
+	await _until(func() -> bool: return not ui.screen.busy, 20)
+	_say(ui.screen.status.text == "The server did not answer.", "told: " + ui.screen.status.text)
+
+	print("-- a different server at the same address")
+	server = _serve("b", 4)
+	await _wait(1.5)
+	_try(ADDRESS)
+	await _until(func() -> bool: return not ui.screen.busy, 15)
+	_say(ui.screen.status.text.contains("different server"), "told: " + ui.screen.status.text)
+
+	print("-- giving up while waiting, then a clean join")
+	OS.kill(server)
+	_try("127.0.0.1:1")
+	ui.screen._stop()
+	await _wait(0.5)
+	_say(not ui.screen.busy and ui.screen.status.text == "Stopped.", "stopped")
+
+	print("-- playing here")
 	ui.close()
 	ui.screen.play_here.emit("Sam")
-	await _wait(1.5)
-	ok = _say(ui.screen_name == "" and ui.hud.visible, "in the game, HUD up, context " + ui.state.context) and ok
-	ok = _say(not ui.state.ship.is_empty(), "ship: %s" % ui.state.ship) and ok
-	var out := OS.get_cmdline_user_args()
-	if not out.is_empty():
-		await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_png(out[0])
+	await _until(_playing, 20)
+	_say(_playing(), "in the game, context " + ui.state.context)
 	ui.open("pause")
 	ui.screen.leave_game.emit()
 	await _wait(0.3)
-	ok = _say(ui.screen_name == "title" and not ui.screen.status.text.contains("lost"), "left cleanly") and ok
-	ok = _say(not game.local_state().get("connected", false), "game stopped") and ok
+	_say(ui.screen_name == "title" and _status() == "", "left cleanly")
+	_say(not game.local_state().get("connected", false), "game stopped")
+	for pid in _servers:
+		OS.kill(pid)
+	print("LIVE OK" if ok else "LIVE FAILED")
 	quit(0 if ok else 1)
+
+
+func _serve(world: String, players: int) -> int:
+	var exe := ProjectSettings.globalize_path("res://bin/tamberlight-server" + (".exe" if OS.has_feature("windows") else ""))
+	var pid := OS.create_process(exe, ["--port", str(PORT), "--bind", "127.0.0.1", "--players", str(players),
+		"--save", OS.get_user_data_dir().path_join("server_" + world), "--data", ProjectSettings.globalize_path("res://../data")])
+	_servers.append(pid)
+	return pid
+
+
+func _try(address: String) -> void:
+	ui.screen.name_edit.text = "Sam"
+	ui.screen.address_edit.text = address
+	ui.screen._join()
+
+
+func _playing() -> bool:
+	return ui.state.connected and ui.screen_name == ""
+
+
+func _status() -> String:
+	return ui.screen.status.text if ui.screen != null and "status" in ui.screen and ui.screen.status.visible else ""
+
+
+func _until(what: Callable, seconds: float) -> void:
+	var end := Time.get_ticks_msec() + seconds * 1000.0
+	while not what.call() and Time.get_ticks_msec() < end:
+		await process_frame
 
 
 func _wait(s: float) -> void:
 	await create_timer(s).timeout
 
 
-func _say(good: bool, what: String) -> bool:
+func _say(good: bool, what: String) -> void:
 	print("ok    " if good else "FAIL  ", what)
-	return good
+	ok = ok and good
