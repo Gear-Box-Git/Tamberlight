@@ -241,6 +241,26 @@ func test_chat_is_trimmed() -> void:
 	l.free()
 
 
+func test_a_lost_job_and_a_refused_course_say_why() -> void:
+	var l := _link()
+	var said := []
+	l.state.notice.connect(func(t: String, _k: String) -> void: said.append(t))
+	var held := func(ids: Array) -> void:
+		l.game.now = {"connected": true, "context": "pilot", "jobs": ids.map(func(i: int) -> Dictionary: return {"id": i, "title": "Job %d" % i})}
+		l.pull()
+	held.call([5, 6, 7])
+	l.request({"type": "AbandonJob", "job": 6})
+	l.on_event({"type": "JobChanged", "job": 7, "stage": 9, "done": true})
+	l.on_event({"type": "Jobs", "offers": [], "active": []})
+	same(said, ["Job finished", "Job over without pay: Job 5"], "only the one nobody ended")
+	l._courses = {1: "set_course", 2: "set_crossing"}
+	l._on_reply(1, "NotAllowed")
+	l._on_reply(2, "NotAllowed")
+	l._on_reply(3, "NotAllowed")
+	same(said.slice(2), ["Not enough fuel to get there", "Not enough lampglass to get there", UiWords.REFUSALS["NotAllowed"]], "each in its own words")
+	l.free()
+
+
 func test_refusals_in_the_words_of_the_asker() -> void:
 	var l := _link()
 	var told: Array = []

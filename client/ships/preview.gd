@@ -3,7 +3,7 @@ extends Node3D
 ##   godot --path . res://ships/preview.tscn -- ship=tern
 ##   ... -- ship=tern pose=gear:1,door_entry:1 "cam=20,5,-25>0,0,0@40" shot=/tmp/x.png
 ## cam: "x,y,z>x,y,z@fov" in ship axes, or seat:<name or role>, or room:<name>.
-## Also throttle=1 lift=1 temp=1200 lights=nav,landing dark=1 space=1 aboard=0/1 screens=1 quality=0..3 dimmed=0.5 wick=1 crates=12 sight=1 "aim=0.3,0.2,-1".
+## Also throttle=1 lift=1 temp=1200 lights=nav,landing dark=1 space=1 aboard=0/1 screens=1 quality=0..3 dimmed=0.5 wick=1 crates=12 sight=1 solids=1 "aim=0.3,0.2,-1".
 ## With shot= it saves the picture and quits. Without, drag to turn and roll the wheel to come closer.
 
 var _camera := Camera3D.new()
@@ -55,6 +55,24 @@ func _ready() -> void:
 		crate.set_strapped(i % 2 == 0)
 		ship.add_child(crate)
 		ShipModel.light_inside(crate, true)
+	if opt.has("solids"):                       # what people bump into, over the picture; solids=2 without it
+		for s: Dictionary in ship.data.raw.solids:
+			var on: bool = s.door == null or (ship.group_value(s.door) > 0.8) == (s.when == "open")
+			if not on:
+				continue
+			var box := MeshInstance3D.new()
+			box.mesh = BoxMesh.new()
+			box.mesh.size = Vector3(s.half) * 2.0
+			box.transform = Transform3D(Basis(s.quat), s.pos)
+			var skin := StandardMaterial3D.new()
+			skin.albedo_color = Color.from_hsv(fposmod(float(hash(s.pos)) * 0.618, 1.0), 0.6, 0.9, 0.55 if opt.solids == "1" else 1.0)
+			skin.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA if opt.solids == "1" else BaseMaterial3D.TRANSPARENCY_DISABLED
+			box.material_override = skin
+			ship.add_child(box)
+		if opt.solids == "2":
+			for part: Node in ship.find_children("*", "MeshInstance3D", true, false):
+				if not part.mesh is BoxMesh:
+					part.visible = false
 	add_child(_camera)
 	_camera.near = 0.05
 	_camera.far = 20000.0

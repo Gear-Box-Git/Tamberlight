@@ -1,4 +1,4 @@
-//! Caves. Nothing here touches the shipped world until someone calls [`World::open_caves`].
+//! Caves. In the world only after [`World::open_caves`], which [`World::current`] calls.
 //!
 //! A cave is a graph of tunnels turned into one number for every point: below zero in the open, above
 //! zero in rock, and roughly metres to the wall. Meshes, collision and tests all come from that field.
@@ -11,6 +11,7 @@ use crate::{ground, World};
 use glam::{DMat3, DQuat, DVec2, DVec3};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 pub enum CaveKind {
@@ -118,6 +119,8 @@ const FAR: f64 = 1e9;
 
 pub struct Cave {
     pub id: u16,
+    /// Tells this cave from the same one in another world.
+    serial: u64,
     pub name: String,
     pub kind: CaveKind,
     pub on: u16,
@@ -183,16 +186,34 @@ impl World {
     /// Opts in to caves: from now on the ground has holes at their mouths and the wind drops inside.
     /// Takes a moment the first time. Call it before asking for any ground.
     pub fn open_caves(&self) -> &Caves {
-        self.caves.get_or_init(|| Caves::from_ron(self, include_str!("../../../data/world/caves.ron")).expect("built-in cave data is valid"))
+        self.caves.get_or_init(|| Caves::built_in(self).into())
     }
 
     /// The caves, if they have been opened.
     pub fn caves(&self) -> Option<&Caves> {
-        self.caves.get()
+        self.caves.get().map(|c| &**c)
+    }
+
+    /// Like [`World::surface`], but as if nothing was cut away at the mouths of caves.
+    pub fn surface_over_caves(&self, body: u16, pos: DVec3) -> Option<(f64, DVec3)> {
+        self.whole_surface(body, pos)
     }
 }
 
 impl Caves {
+    pub(crate) fn built_in(world: &World) -> Self {
+        Self::from_ron(world, include_str!("../../../data/world/caves.ron")).expect("built-in cave data is valid")
+    }
+
+    /// The cave that shapes what is solid at a place in a body's frame: one it is inside of, or whose
+    /// mouth is a few steps away. See [`Cave::solid`].
+    pub fn round(&self, world: &World, body: u16, pos: DVec3) -> Option<&Cave> {
+        self.near(body, pos, 0.0).find(|c| {
+            let p = c.local(pos);
+            c.by_mouth(p) || c.inside(world, p)
+        })
+    }
+
     pub fn from_ron(world: &World, text: &str) -> Result<Self, String> {
         let options = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
         let file: File = options.from_str(text).map_err(|e| e.to_string())?;
@@ -254,8 +275,10 @@ impl Cave {
             let (_, (x, y, z), half, height) = d.nodes[i];
             Stop { at: DVec3::new(x, y, z), half, height, depth: FAR }
         };
+        static SERIAL: AtomicU64 = AtomicU64::new(1);
         let mut cave = Cave {
             id,
+            serial: SERIAL.fetch_add(1, Relaxed),
             name: d.name.clone(),
             kind: d.kind,
             on: d.body,
@@ -418,6 +441,48 @@ impl Cave {
         p.length_squared() < self.reach * self.reach && self.field(p) < 0.0 && (!self.at_mouth(p) || self.above(world, p) < 0.0)
     }
 
+    fn by_mouth(&self, p: DVec3) -> bool {
+        self.mouths.iter().any(|m| m.at.distance_squared(p) < (m.width + m.height + 4.0).powi(2))
+    }
+
+    /// Below zero in the open and above zero in the rock, with the open air outside counted as open.
+    /// Read between the same points as the drawn walls are, a voxel apart, so boots meet what is seen.
+    /// Also the slope, which is about 1 metre for a metre.
+    pub fn solid(&self, world: &World, p: DVec3) -> (f64, DVec3) {
+        let q = p / self.voxel;
+        let low = q.floor();
+        let f = q - low;
+        let c = [0, 1, 2, 3, 4, 5, 6, 7].map(|i| self.corner(world, [low.x as i32 + (i & 1), low.y as i32 + (i >> 1 & 1), low.z as i32 + (i >> 2)]));
+        let x = [0, 2, 4, 6].map(|i| (lerp(c[i], c[i + 1], f.x), c[i + 1] - c[i]));
+        let y = [0, 2].map(|i| (lerp(x[i].0, x[i + 1].0, f.y), lerp(x[i].1, x[i + 1].1, f.y), x[i + 1].0 - x[i].0));
+        let slope = DVec3::new(lerp(y[0].1, y[1].1, f.z), lerp(y[0].2, y[1].2, f.z), y[1].0 - y[0].0) / self.voxel;
+        (lerp(y[0].0, y[1].0, f.z), slope)
+    }
+
+    /// `solid` at one of the points. Someone walking asks for the same few hundred tick after tick.
+    fn corner(&self, world: &World, at: [i32; 3]) -> f64 {
+        type Known = HashMap<(u64, [i32; 3]), f32>;
+        thread_local!(static KNOWN: std::cell::RefCell<Known> = std::cell::RefCell::default());
+        let key = (self.serial, at);
+        if let Some(v) = KNOWN.with_borrow(|k| k.get(&key).copied()) {
+            return v.into();
+        }
+        let p = DVec3::new(at[0].into(), at[1].into(), at[2].into()) * self.voxel;
+        let mut v = self.field(p);
+        if self.at_mouth(p) {
+            let out = -self.above(world, p);
+            v = v.min(out);
+        }
+        KNOWN.with_borrow_mut(|k| {
+            // A few megabytes.
+            if k.len() > 100_000 {
+                k.clear();
+            }
+            k.insert(key, v as f32);
+        });
+        v as f32 as f64
+    }
+
     fn at_mouth(&self, p: DVec3) -> bool {
         self.mouths.iter().any(|m| m.at.distance_squared(p) < (m.width + m.height + 8.0).powi(2))
     }
@@ -462,6 +527,11 @@ impl Cave {
         // The mouth shrinks with the square of the distance, and bends cut off what is left.
         let light = (-depth / (4.0 * high)).exp() / (1.0 + (depth / (0.8 * high)).powi(2));
         Air { darkness: 1.0 - light, wind: 1.0 - smoothstep(0.0, 1.5 * high, depth), under_water: self.under_water(p) }
+    }
+
+    /// Along the middle of the floor of the main way through, from the first mouth to the last.
+    pub fn way_through(&self) -> impl Iterator<Item = DVec3> + '_ {
+        self.tunnels[0].iter().map(|s| s.at)
     }
 
     /// Metres of tunnel to the nearest mouth.

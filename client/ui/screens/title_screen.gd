@@ -70,7 +70,7 @@ func build() -> void:
 	body.add_child(s)
 	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_END
-	UiPauseScreen.menu_hints(self, [["Enter", "A", "Choose"]])
+	show_hints([["Enter", "A", "Choose"]])
 	hints.add_child(UiKit.space())
 	hints.add_child(UiKit.label("Playing as %s" % UiServersScreen.saved_name(), "HudQuiet"))
 	var version: String = str(ProjectSettings.get_setting("application/config/version", ""))

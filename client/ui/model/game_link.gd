@@ -36,6 +36,8 @@ signal answered(refusal: String) ## to any request; empty when the server agreed
 
 var _leaving: Variant = null # whether the clearance we hold is to leave, once we know
 var _opening := 0 # when the hangar door began to open for us, in ms, or 0
+var _courses := {} ## courses asked for and not answered yet: request number to how
+var _ended_jobs := {} ## jobs that were paid or given up, so their going needs no words
 var _trips_due := 0 # when to ask again how far every place is, in ms
 
 
@@ -118,8 +120,14 @@ func _on_reply(seq: int, refusal: String) -> void:
 	var why: Dictionary = _why.get(seq, {})
 	_why.erase(seq)
 	answered.emit(refusal)
-	if refusal != "":
-		state.notice.emit(why.get(refusal, UiWords.refusal(refusal)), "attention")
+	var how: String = _courses.get(seq, "")
+	_courses.erase(seq)
+	if refusal == "":
+		return
+	var words: String = why.get(refusal, UiWords.refusal(refusal))
+	if how != "":
+		words = "Only the pilot can set a course, from the pilot's seat" if state.context != "pilot" else UiWords.COURSE[how].get(refusal, words)
+	state.notice.emit(words, "attention")
 
 
 func _on_ended(reason: String) -> void:
@@ -301,12 +309,25 @@ static func _turn(pose: Dictionary) -> Quaternion:
 	return Quaternion(r[0], r[1], r[2], r[3]).normalized() if r is Array and r.size() == 4 else Quaternion.IDENTITY
 
 
+## Plots a burn ("set_course") or a crossing ("set_crossing"); an empty place gives it up. False when
+## the game cannot do it.
+func set_course(place: String, how: String) -> bool:
+	if game == null or not game.has_method(how):
+		return false
+	var seq: Variant = game.call(how, place)
+	if seq is int and seq >= 0:
+		_courses[seq] = how
+	return true
+
+
 ## `action` is a tl_core::msg::Action with its name under "type": {"type": "AcceptJob", "offer": 3}.
 ## `why` has better words than the usual ones for some refusals: {"NotAllowed": "Land first."}.
 func request(action: Dictionary, why := {}) -> void:
 	if state.retrying:
 		state.notice.emit("Wait until the connection is back.", "attention")
 	elif game != null and game.has_method("request"):
+		if action.get("type") == "AbandonJob":
+			_ended_jobs[action["job"]] = true
 		var seq: Variant = game.call("request", action)
 		if not why.is_empty():
 			_why[seq] = why
@@ -345,6 +366,15 @@ static func variant(v: Variant) -> Array:
 	return [str(v), {}]
 
 
+## A job that ran out or lost its cargo is just missing from the next list, so say that it is gone.
+func _miss_jobs(active: Array) -> void:
+	var held := active.map(func(c: Dictionary) -> int: return int(c["id"]))
+	for j in state.jobs:
+		if not int(j["id"]) in held and not _ended_jobs.has(j["id"]) and state.connected:
+			_ended_jobs[j["id"]] = true
+			state.notice.emit("Job over without pay: %s" % j.get("title", ""), "danger")
+
+
 ## A tl_core::msg::ToClient or GameEvent as a dictionary.
 func on_event(e: Variant) -> void:
 	if not (e is Dictionary) or e.is_empty():
@@ -370,6 +400,7 @@ func on_event(e: Variant) -> void:
 		"Speech": # a guide or character line, already looked up
 			state.said.emit({"who": str(b.get("who", "")), "text": str(b.get("text", "")), "channel": "Radio", "kind": "speech"})
 		"Jobs":
+			_miss_jobs(b.get("active", []))
 			if b.has("balance"):
 				state.take({"money": b["balance"]})
 		"Tower":
@@ -400,6 +431,7 @@ func on_event(e: Variant) -> void:
 			state.notice.emit("%s credits %s" % [UiWords.number(abs(b["amount"])), "paid to you" if b["amount"] >= 0 else "taken"], "good" if b["amount"] >= 0 else "attention")
 		"JobChanged":
 			if b["done"]:
+				_ended_jobs[b["job"]] = true
 				state.notice.emit("Job finished", "good")
 			# A job just taken comes with nothing but its number, and a finished one opens others.
 			if b["done"] or not state.jobs.any(func(j: Dictionary) -> bool: return j["id"] == b["job"]):

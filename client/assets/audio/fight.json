@@ -1,0 +1,381 @@
+{
+ "blast/flash": {
+  "bus": "World",
+  "files": [
+   "blast/flash.1.ogg",
+   "blast/flash.2.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 25,
+  "seconds": 3.577
+ },
+ "blast/frag": {
+  "bus": "World",
+  "files": [
+   "blast/frag.1.ogg",
+   "blast/frag.2.ogg",
+   "blast/frag.3.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 30,
+  "seconds": 3.575
+ },
+ "blast/pulse": {
+  "bus": "World",
+  "files": [
+   "blast/pulse.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 15,
+  "seconds": 1.838
+ },
+ "blast/smoke": {
+  "bus": "World",
+  "files": [
+   "blast/smoke.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 5,
+  "seconds": 2.6
+ },
+ "gun/beam": {
+  "bus": "World",
+  "files": [
+   "gun/beam.1.ogg",
+   "gun/beam.2.ogg",
+   "gun/beam.3.ogg",
+   "gun/beam.4.ogg"
+  ],
+  "gain": -3,
+  "loop": false,
+  "radius": 8,
+  "seconds": 0.763
+ },
+ "gun/bolt": {
+  "bus": "World",
+  "files": [
+   "gun/bolt.1.ogg",
+   "gun/bolt.2.ogg",
+   "gun/bolt.3.ogg"
+  ],
+  "gain": -4,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.27
+ },
+ "gun/close": {
+  "bus": "World",
+  "files": [
+   "gun/close.1.ogg",
+   "gun/close.2.ogg"
+  ],
+  "gain": -4,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.21
+ },
+ "gun/empty": {
+  "bus": "World",
+  "files": [
+   "gun/empty.1.ogg",
+   "gun/empty.2.ogg"
+  ],
+  "gain": -8,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.042
+ },
+ "gun/far": {
+  "bus": "World",
+  "files": [
+   "gun/far.1.ogg",
+   "gun/far.2.ogg",
+   "gun/far.3.ogg",
+   "gun/far.4.ogg"
+  ],
+  "gain": -6,
+  "loop": false,
+  "radius": 60,
+  "seconds": 4.053
+ },
+ "gun/hot": {
+  "bus": "World",
+  "files": [
+   "gun/hot.1.ogg",
+   "gun/hot.2.ogg"
+  ],
+  "gain": -8,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.18
+ },
+ "gun/jam": {
+  "bus": "World",
+  "files": [
+   "gun/jam.1.ogg",
+   "gun/jam.2.ogg"
+  ],
+  "gain": -3,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.225
+ },
+ "gun/launcher": {
+  "bus": "World",
+  "files": [
+   "gun/launcher.1.ogg",
+   "gun/launcher.2.ogg",
+   "gun/launcher.3.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 12,
+  "seconds": 1.316
+ },
+ "gun/lever": {
+  "bus": "World",
+  "files": [
+   "gun/lever.1.ogg",
+   "gun/lever.2.ogg"
+  ],
+  "gain": -10,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.036
+ },
+ "gun/long": {
+  "bus": "World",
+  "files": [
+   "gun/long.1.ogg",
+   "gun/long.2.ogg",
+   "gun/long.3.ogg",
+   "gun/long.4.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 14,
+  "seconds": 2.407
+ },
+ "gun/mag_in": {
+  "bus": "World",
+  "files": [
+   "gun/mag_in.1.ogg",
+   "gun/mag_in.2.ogg"
+  ],
+  "gain": -4,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.25
+ },
+ "gun/mag_out": {
+  "bus": "World",
+  "files": [
+   "gun/mag_out.1.ogg",
+   "gun/mag_out.2.ogg"
+  ],
+  "gain": -6,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.287
+ },
+ "gun/open": {
+  "bus": "World",
+  "files": [
+   "gun/open.1.ogg",
+   "gun/open.2.ogg"
+  ],
+  "gain": -5,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.33
+ },
+ "gun/pistol": {
+  "bus": "World",
+  "files": [
+   "gun/pistol.1.ogg",
+   "gun/pistol.2.ogg",
+   "gun/pistol.3.ogg",
+   "gun/pistol.4.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 14,
+  "seconds": 0.964
+ },
+ "gun/rail": {
+  "bus": "World",
+  "files": [
+   "gun/rail.1.ogg",
+   "gun/rail.2.ogg",
+   "gun/rail.3.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 14,
+  "seconds": 2.09
+ },
+ "gun/rifle": {
+  "bus": "World",
+  "files": [
+   "gun/rifle.1.ogg",
+   "gun/rifle.2.ogg",
+   "gun/rifle.3.ogg",
+   "gun/rifle.4.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 14,
+  "seconds": 1.454
+ },
+ "gun/round_in": {
+  "bus": "World",
+  "files": [
+   "gun/round_in.1.ogg",
+   "gun/round_in.2.ogg",
+   "gun/round_in.3.ogg"
+  ],
+  "gain": -7,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.204
+ },
+ "gun/short": {
+  "bus": "World",
+  "files": [
+   "gun/short.1.ogg",
+   "gun/short.2.ogg",
+   "gun/short.3.ogg",
+   "gun/short.4.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 14,
+  "seconds": 0.879
+ },
+ "gun/shotgun": {
+  "bus": "World",
+  "files": [
+   "gun/shotgun.1.ogg",
+   "gun/shotgun.2.ogg",
+   "gun/shotgun.3.ogg",
+   "gun/shotgun.4.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 14,
+  "seconds": 1.656
+ },
+ "gun/support": {
+  "bus": "World",
+  "files": [
+   "gun/support.1.ogg",
+   "gun/support.2.ogg",
+   "gun/support.3.ogg",
+   "gun/support.4.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 14,
+  "seconds": 1.386
+ },
+ "gun/torch": {
+  "bus": "World",
+  "files": [
+   "gun/torch.1.ogg",
+   "gun/torch.2.ogg",
+   "gun/torch.3.ogg"
+  ],
+  "gain": -8,
+  "loop": false,
+  "radius": 4,
+  "seconds": 0.18
+ },
+ "hit/body": {
+  "bus": "World",
+  "files": [
+   "hit/body.1.ogg",
+   "hit/body.2.ogg",
+   "hit/body.3.ogg",
+   "hit/body.4.ogg"
+  ],
+  "gain": -2,
+  "loop": false,
+  "radius": 4,
+  "seconds": 0.315
+ },
+ "hit/fall": {
+  "bus": "World",
+  "files": [
+   "hit/fall.1.ogg",
+   "hit/fall.2.ogg"
+  ],
+  "gain": -1,
+  "loop": false,
+  "radius": 4,
+  "seconds": 0.315
+ },
+ "hit/plate": {
+  "bus": "World",
+  "files": [
+   "hit/plate.1.ogg",
+   "hit/plate.2.ogg",
+   "hit/plate.3.ogg",
+   "hit/plate.4.ogg"
+  ],
+  "gain": -1,
+  "loop": false,
+  "radius": 5,
+  "seconds": 0.3
+ },
+ "hit/wall": {
+  "bus": "World",
+  "files": [
+   "hit/wall.1.ogg",
+   "hit/wall.2.ogg",
+   "hit/wall.3.ogg",
+   "hit/wall.4.ogg",
+   "hit/wall.5.ogg"
+  ],
+  "gain": -5,
+  "loop": false,
+  "radius": 5,
+  "seconds": 0.312
+ },
+ "melee/flare": {
+  "bus": "World",
+  "files": [
+   "melee/flare.ogg"
+  ],
+  "gain": -3,
+  "loop": false,
+  "radius": 12,
+  "seconds": 1.663
+ },
+ "melee/swing": {
+  "bus": "World",
+  "files": [
+   "melee/swing.1.ogg",
+   "melee/swing.2.ogg",
+   "melee/swing.3.ogg"
+  ],
+  "gain": -9,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.22
+ },
+ "melee/throw": {
+  "bus": "World",
+  "files": [
+   "melee/throw.1.ogg",
+   "melee/throw.2.ogg"
+  ],
+  "gain": -10,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.22
+ }
+}
