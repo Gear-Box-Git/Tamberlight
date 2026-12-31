@@ -23,9 +23,10 @@ WING = R.Wing([(0, 1.74, y(11.0), y(1.6), .05, .62), (.12, 2.2, y(10.75), y(1.75
                (.55, 5.4, y(8.75), y(2.5), .26, .16), (.78, 6.95, y(6.6), y(2.2), .46, .10), (.92, 7.7, y(4.2), y(1.4), .66, .06),
                (1, 8.0, y(1.5), y(.3), .84, .025)], [0, .17, .30, .43, .56, .69, .82, .93, 1], .55)
 FIN_M = chain(T(1.25, y(2.3), .92), rot("y", -62))
-FIN = R.Wing([(0, 0, 1.5, -1.0, 0, .10), (.5, .65, .75, -1.25, 0, .07), (1, 1.32, -.25, -1.75, 0, .025)], [0, .25, .5, .75, 1], .16, FIN_M)
+FIN = R.Wing([(0, 0, 1.5, -1.0, 0, .10), (.5, .65, .75, -1.25, 0, .07), (1, 1.32, -.25, -1.75, 0, .025)], [0, .25, .5, .75, 1], .16, FIN_M).root(HULL, 0.12)
 
 DOOR = (11.45, 12.70, HULL.q_at(12.07, FLOOR-.02), HULL.q_at(12.07, 1.28))
+NOSE, NAME = 15.93, ("FRY", 10.2, .30, .34)                 # where the burnt nose begins; text, s, q, height
 BROW = (14.05, 15.95, .355, .645)
 PORT = (11.6, 12.5, 1-HULL.q_at(12.05, .85), 1-HULL.q_at(12.05, .15))
 
@@ -37,7 +38,7 @@ def scales():
 @functools.cache
 def paint():
     body, wing = scales()
-    return R.picture(HULL, body, wing, name="FRY", lettering=[(10.2, .30, 60), (10.2, .70, 60)], dark_from=15.95, seed=11, per_m=180,
+    return R.picture(HULL, body, wing, dark_from=NOSE, seed=11, per_m=180,
                      wing_cells=(9, 22))
 
 
@@ -64,12 +65,12 @@ def build():
     # legs, folding aft into covered wells
     q = lambda s, x: next(v for v in np.linspace(0, .25, 600) if HULL.point(s, v)[0] >= x)
     b.well("gear_door_nose", "gear", (11.6, 13.15, -.032, .032), "v1", 95, .34, 0, .3)
-    R.leg(ship, "nose", 0, 5.27, -.97, GROUND, 90, .19, .11, .045)
+    R.leg(ship, "nose", 0, 5.27, -1.0, GROUND, 93.5, .137, .10, .045, bay=.27)
     for sx, w in ((1, "right"), (-1, "left")):
         a, c = q(3.2, 1.42), q(3.2, 1.90)
         cell = (2.35, 4.05, a, c) if sx > 0 else (2.35, 4.05, 1-c, 1-a)
         b.well("gear_door_"+w, "gear", cell, "v1" if sx > 0 else "v0", 100, .36, 0, .3)
-        R.leg(ship, w, sx*1.68, -3.74, -.89, GROUND, 90, .23, .15, .055, 1)
+        R.leg(ship, w, sx*1.68, -3.74, -.89, GROUND, 105, .22, .14, .055, 1, bay=.20)
 
     # rooms: one long hollow, cut in three by ribs
     ins = R.Inside(ship, ORIGIN, HULL)
@@ -86,7 +87,9 @@ def build():
     ins.finish()
     R.fits(ship, ins, HULL, [WING])
 
-    b.finish(.35, 56, body, .035)
+    b.finish(.35, 72, body, .035, R.name_cells(HULL, *NAME), NOSE)
+    R.name_on(ship, HULL, *NAME)
+    R.button_on(ship, HULL, "door_entry", 13.08, -.70)
     R.build_wing(ship, WING, top, under, name="wing", t_flaps=[(.17, .43), (.56, .82)], scales=wing, scale_h=.03, rib_r=.045)
     R.build_wing(ship, FIN, top, top, name="fin", t_flaps=[(.15, .85)], flap="rudder", gills=False, copper=False, c_gill=(.44, .6), c_hinge=.66,
                  rib_r=.03, flap_turn=24)
@@ -98,7 +101,7 @@ def build():
         R.jets(ship, f"jet_nose_{w}", HULL.point, 13.55, m(.31), .3, (sd, 0, .2), .05)
         R.jets(ship, f"jet_tail_{w}", HULL.point, 1.5, m(.33), .3, (sd, 0, .3), .05)
         R.jets(ship, f"jet_belly_{w}", HULL.point, 10.2, m(.10), .3, (0, 0, -1), .045)
-        R.lens(ship, HULL.point, 13.4, m(.405), .13)
+        R.lens(ship, HULL.point, 13.4, m(.405), .13, .035)
         tip = WING.point(.35, .985, 0, 1, sd)
         out.join(P.nav_light("lightgreen" if sd > 0 else "lightred", .05).at(*tip))
         ship.lamp(f"nav_{w}", tip, "#54F08A" if sd > 0 else "#FF3A26", .5, 4, "nav")
@@ -124,20 +127,24 @@ def furnish(ship):
     R.seat(ship, "seat_pilot", (0, y(13.75), F), "pilot", eye=.86)
     R.console(ship, 0, y(14.8), F, 1.7, [("screen_left", -.48, .36, .23), ("screen_main", 0, .44, .26), ("screen_right", .48, .36, .23)], h=.62)
     ship.term("term_pilot", (.55, y(14.4), F+.8), "controls", (0, -1, 0), 1.6)
-    # cabin
+    # cabin: watch seat and scanner to port, bed and locker to starboard
     R.seat(ship, "seat_scanner", (-.72, y(8.75), F), "scanner", turn=90)
-    R.screen(ship, "screen_scanner", (-1.32, y(8.75), F+1.15), .62, .42, turn=90, tilt=8, stalk=.3)
-    R.bunk(ship, .92, y(9.35), F, 1.95, .72, 1)
+    R.screen(ship, "screen_scanner", (-1.32, y(8.75), F+1.15), .62, .42, turn=90, tilt=8)
+    R.bunk(ship, 1.02, y(8.95), F, 1.95, .76, 1)
     R.organ(ship, "scanner", -.95, y(10.1), F, .75, 90, (1, 0, 0))
+    R.locker(ship, 1.30, y(10.55), F, (-1, 0, 0), .66, .46, 1.72)
     ship.term("term_locker", (1.2, y(10.6), F+1), "locker", (-1, 0, 0), 1.5)
-    ship.term("term_door", (1.25, y(11.25), F+1.1), "door_entry", (-1, 0, 0), 1.5)
+    R.term_pod(ship, "term_door", (1.0, y(11.18), F+1.2), "door_entry", (-1, 0, 0), 1.5)
+    R.dress(ship, "cabin", .80)
     # engine room: seven parts in two rows with a path between them
     for kind, sx, s in (("reactor", -1, 6.75), ("cooler", 1, 6.75), ("shield", -1, 5.55), ("air", 1, 5.55), ("drive", -1, 4.35), ("tanks", 1, 4.35),
                         ("engines", -1, 3.2)):
         R.organ(ship, kind, sx*.92, y(s), F, .78, 90*sx, (-sx, 0, 0))
     ship.term("term_power", (0, y(2.45), F+1.1), "power", (0, 1, 0), 1.3)
+    R.wall_fit(ship, R.pod("power"), (.55, y(2.9), F+1.2), (0, -1, 0))
     R.screen(ship, "screen_power", (.0, y(2.52), F+1.25), .6, .42, turn=180)
+    R.dress(ship, "works", .82, False)
     ins.join(P.crate("#6E675A", .62, .6).at(.75, y(3.1), F))
     ship.crate_slot((.75, y(3.1), F), .62)
     ship.solid((.75, y(3.1), F+.3), (.62, .62, .6), kind="furniture")
-    ins.join(P.extinguisher().at(.55, y(12.5), F))
+    R.extinguisher(ship, -.95, y(12.3), F, (0, -1, 0))
