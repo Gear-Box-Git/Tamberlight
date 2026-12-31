@@ -94,6 +94,8 @@ Something people bump into also goes in `Game::around`, which `step_person` gets
 
 - Leaving a seat or a ship: `leave_seat`. Taking a seat: `sit`.
 - Connection lost: `leave`. The body stays for five minutes, so do not clean up yet.
+- Ship of someone who has gone: it may be moved out of its hangar (`make_way` in `rescue.rs`) when others wait for one, and comes back when they join.
+- Whether people can walk out of a ship: ask `can_leave`, not `on_ground`, because a wreck may have no legs.
 - Body removed: the first lines of `step`. Close whatever they had open here.
 
 ## Friends, parties and companies

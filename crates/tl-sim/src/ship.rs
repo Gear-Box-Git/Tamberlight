@@ -380,6 +380,18 @@ mod hangar_tests {
     }
 
     #[test]
+    fn a_dead_ship_on_its_side_stays_on_the_floor() {
+        for (roll, pitch) in [(0.6, 0.0), (-0.9, 0.0), (1.4, 0.0), (3.0, 0.0), (0.0, 0.5), (0.5, -0.4)] {
+            let mut y = yard(false, false);
+            let mut s = y.tern(DVec3::Y * 6.0, 0.0);
+            s.pose.rot *= DQuat::from_euler(glam::EulerRot::XYZ, pitch, 0.0, roll);
+            (s.hull, s.fuel) = (0.0, 0.0);
+            y.fly(&mut s, DVec3::ZERO, 0.0, 10.0);
+            assert!(y.at(&s).y > 0.5 && y.at(&s).length() < 25.0, "rolled {roll}, nose {pitch}: at {}", y.at(&s));
+        }
+    }
+
+    #[test]
     fn sliding_along_a_wall_and_leaning_on_it_costs_next_to_nothing() {
         let mut y = yard(false, false);
         let mut s = y.tern(DVec3::Y * 8.0, 0.0);
