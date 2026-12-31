@@ -1,4 +1,5 @@
 use crate::{
+    cluster::{Cluster, Strangers},
     game::{Game, Start},
     preview::Preview,
     save::{claim, Kind},
@@ -13,6 +14,7 @@ use tl_core::{msg::Refusal, AccountId, SNAPSHOT_HZ, TICK_HZ};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_market::MarketSpec;
+use tl_match::{Limits, ShardId};
 use tl_net::{Identity, RefuseReason, Server, ServerEvent, ServerOptions};
 use tl_store::SqliteStore;
 
@@ -22,7 +24,10 @@ pub struct HostOptions {
     pub folder: PathBuf,
     /// The game's `data` folder.
     pub data: PathBuf,
+    /// Most at once in each copy of the system.
     pub players: usize,
+    /// How many copies of the system to run.
+    pub shards: usize,
     pub start: Start,
     /// Unfinished features to switch on.
     pub previews: BTreeSet<Preview>,
@@ -32,14 +37,17 @@ pub struct HostOptions {
 
 /// A game that is online.
 pub struct Host {
-    pub game: Game<SqliteStore>,
+    games: Cluster<SqliteStore>,
     net: Server,
     online: HashSet<AccountId>,
-    players: usize,
 }
 
 /// Ticks between working out who can hear whom, while the same people speak.
 pub const HEARING_EVERY: u64 = 6;
+
+/// Players feel a tick this long, so the log tells of it, but not over and over.
+const SLOW: Duration = Duration::from_millis(200);
+const SLOW_AGAIN: Duration = Duration::from_secs(1);
 
 fn unix_now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
@@ -59,44 +67,73 @@ fn load_ships(folder: &Path) -> Result<std::collections::HashMap<String, ShipSpe
     Ok(ships)
 }
 
+/// The save of one copy of the system. The first has the name every server's save has.
+fn save_file(folder: &Path, n: usize) -> PathBuf {
+    folder.join(if n == 0 { "world.tlsave".into() } else { format!("world-{}.tlsave", n + 1) })
+}
+
+fn open(options: &HostOptions, n: usize, now: u64) -> Result<Game<SqliteStore>, String> {
+    let testing = options.kind == Kind::Test;
+    // The save is opened first: its lock is what stops a second server on one folder.
+    let mut store = SqliteStore::open(save_file(&options.folder, n)).map_err(|e| e.to_string())?;
+    claim(&mut store, options.kind)?;
+    let content = Content::load(&options.data).map_err(|e| e.0)?;
+    let mut game = Game::open(store, content, load_ships(&options.data.join("ships"))?, now)?;
+    game.start = options.start;
+    let path = options.data.join("market/places.ron");
+    let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    game.market = Some(MarketSpec::from_ron(&text)?);
+    if options.previews.contains(&Preview::Social) {
+        game.social = Some(tl_social::Rules::load(&options.data)?);
+    }
+    game.data = Some(options.data.clone());
+    for preview in &options.previews {
+        match game.turn_on(*preview) {
+            // Not every name has something behind it yet.
+            Err(why) if testing => eprintln!("{why}"),
+            result => result?,
+        }
+    }
+    if testing {
+        game.allow_tests();
+    }
+    Ok(game)
+}
+
+/// Some places are kept for friends and for strangers, once there is somewhere else to go.
+fn limits(players: usize, shards: usize) -> Limits {
+    let part = |n: usize| if shards > 1 { players / n } else { 0 };
+    Limits { players, spare: part(10), strangers: part(5), over: part(50), ..Limits::default() }
+}
+
 impl Host {
     pub fn start(mut options: HostOptions) -> Result<Self, String> {
-        if options.previews.contains(&Preview::Stories) && !options.previews.contains(&Preview::Outposts) {
+        fs::create_dir_all(&options.folder).map_err(|e| format!("{}: {e}", options.folder.display()))?;
+        // Copies that were run before stay open, since people's ships are in them.
+        let before = (0..).take_while(|n| save_file(&options.folder, *n).exists()).count();
+        let shards = options.shards.max(before).max(1);
+        let now = unix_now();
+        if options.kind == Kind::Test {
+            // Everything unfinished is there to be tried.
+            options.previews = Preview::ALL.into();
+        }
+        if options.previews.contains(&Preview::Stories) {
             options.previews.insert(Preview::Outposts);
         }
-        fs::create_dir_all(&options.folder).map_err(|e| format!("{}: {e}", options.folder.display()))?;
-        // The save is opened first: its lock is what stops a second server on one folder.
-        let mut store = SqliteStore::open(options.folder.join("world.tlsave")).map_err(|e| e.to_string())?;
-        claim(&mut store, options.kind)?;
-        let testing = options.kind == Kind::Test;
-        // Everything unfinished is there to be tried.
-        let previews = if testing { Preview::ALL.into() } else { options.previews };
-        let content = Content::load(&options.data).map_err(|e| e.0)?;
-        tl_world::set_outposts(previews.contains(&Preview::Outposts));
-        let mut game = Game::open(store, content, load_ships(&options.data.join("ships"))?, unix_now())?;
-        game.start = options.start;
-        let path = options.data.join("market/places.ron");
-        let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        game.market = Some(MarketSpec::from_ron(&text)?);
-        if previews.contains(&Preview::Social) {
-            game.social = Some(tl_social::Rules::load(&options.data)?);
-        }
-        game.data = Some(options.data.clone());
-        for preview in previews {
-            match game.turn_on(preview) {
-                // Not every name has something behind it yet.
-                Err(why) if testing => eprintln!("{why}"),
-                result => result?,
-            }
-        }
-        if testing {
-            game.allow_tests();
-        }
+        tl_world::set_outposts(options.previews.contains(&Preview::Outposts));
+        let games = (0..shards).map(|n| open(&options, n, now)).collect::<Result<_, _>>()?;
+        let mut games = Cluster::new(games, limits(options.players, shards));
+        games.set_now(now);
         let identity = Identity::load_or_create(&options.folder.join("server.key")).map_err(|e| e.to_string())?;
-        let net = ServerOptions { bind: options.bind, identity, max_connections: options.players * 2 + 16 };
+        let net = ServerOptions { bind: options.bind, identity, max_connections: options.players * shards * 2 + 16 };
         let net = Server::start(net).map_err(|e| format!("{}: {e}", options.bind))?;
-        net.finished(game.tick());
-        Ok(Self { game, net, online: HashSet::new(), players: options.players })
+        net.finished(games.tick());
+        Ok(Self { games, net, online: HashSet::new() })
+    }
+
+    /// The only copy of the system, or the first of them.
+    pub fn game(&mut self) -> &mut Game<SqliteStore> {
+        self.games.game_mut(ShardId(0)).expect("there is always one")
     }
 
     pub fn net(&self) -> &Server {
@@ -105,20 +142,16 @@ impl Host {
 
     /// One tick: what players asked for, then the world, then what they see.
     pub fn tick(&mut self) {
-        self.game.set_now(unix_now());
+        self.games.set_now(unix_now());
         while let Some(event) = self.net.poll() {
             match event {
                 ServerEvent::Join { account, conn, name } => {
-                    // Someone who dropped out has a body here still, and keeps their place.
-                    if !self.game.has(account) && self.game.people() >= self.players && !self.game.free_a_place() {
-                        self.net.refuse(account, RefuseReason::Full);
-                        continue;
-                    }
-                    match self.game.join(account, &name) {
+                    match self.games.join(account, &name, &Strangers) {
                         Ok(_) => {
-                            self.net.accept(account, conn, self.game.tick());
+                            self.net.accept(account, conn, self.games.tick());
                             self.online.insert(account);
                         }
+                        Err(Refusal::NoSpace) => self.net.refuse(account, RefuseReason::Full),
                         Err(Refusal::NotAllowed) => self.net.refuse(account, RefuseReason::NotAllowed),
                         // Something here is broken for now; their client will try again.
                         Err(_) => self.net.refuse(account, RefuseReason::Restarting),
@@ -126,17 +159,14 @@ impl Host {
                 }
                 ServerEvent::Leave { account, on_purpose } => {
                     self.online.remove(&account);
-                    if on_purpose {
-                        self.game.quit(account);
-                    } else {
-                        self.game.leave(account);
-                    }
+                    self.games.leave(account, on_purpose);
                 }
                 ServerEvent::Request { account, id, tx, action } => {
-                    let result = self.game.request(account, tx, action);
+                    let result = self.games.request(account, tx, action);
                     self.deliver();
                     self.net.reply(account, id, result);
-                    if self.game.take_jump() {
+                    // Only test worlds do this, and they have one copy.
+                    if self.game().take_jump() {
                         for who in &self.online {
                             self.net.refuse(*who, RefuseReason::Restarting);
                         }
@@ -147,27 +177,35 @@ impl Host {
             self.deliver();
         }
         let net = &self.net;
-        self.game.step(|who, tick| net.take_input(who, tick));
-        let tick = self.game.tick();
+        self.games.step(|who, tick| net.take_input(who, tick));
+        let tick = self.games.tick();
         self.net.finished(tick);
         self.deliver();
         let (speaking, new) = self.net.speaking();
         if new || tick.0.is_multiple_of(HEARING_EVERY) {
-            self.net.set_hearing(self.game.hearing(&speaking));
+            let mut hearing = std::collections::HashMap::new();
+            for (_, game) in self.games.games() {
+                let here: Vec<_> = speaking.iter().copied().filter(|a| game.has(*a)).collect();
+                hearing.extend(game.hearing(&here));
+            }
+            self.net.set_hearing(hearing);
         }
         if tick.0.is_multiple_of(u64::from(TICK_HZ / SNAPSHOT_HZ)) {
-            let packed = self.game.sight().encode();
-            for who in &self.online {
-                if let Some((mut snap, own)) = self.game.own_view(*who) {
-                    let seen: Vec<_> = self.game.picked(*who).into_iter().filter_map(|i| packed[i].as_ref()).collect();
-                    self.net.snapshot_packed(*who, &mut snap, &seen, own.map(|o| o.to_bytes()).as_deref());
+            for (_, game) in self.games.games() {
+                let packed = game.sight().encode();
+                let here: Vec<_> = self.online.iter().copied().filter(|w| game.has(*w)).collect();
+                for (who, picked) in here.iter().zip(game.picked(&here)) {
+                    if let Some((mut snap, own)) = game.own_view(*who) {
+                        let seen: Vec<_> = picked.into_iter().filter_map(|i| packed[i].as_ref()).collect();
+                        self.net.snapshot_packed(*who, &mut snap, &seen, own.map(|o| o.to_bytes()).as_deref());
+                    }
                 }
             }
         }
     }
 
     fn deliver(&mut self) {
-        for (to, msg) in self.game.take_out() {
+        for (to, msg) in self.games.take_out() {
             self.net.send(to, msg);
         }
     }
@@ -177,6 +215,7 @@ impl Host {
         let step = Duration::from_secs(1) / TICK_HZ;
         let mut next = Instant::now();
         let mut complained = Instant::now();
+        let mut slow = complained.checked_sub(SLOW_AGAIN).unwrap_or(complained);
         while !stop() {
             let now = Instant::now();
             if now < next {
@@ -190,13 +229,18 @@ impl Host {
                 next = now;
             }
             self.tick();
+            let took = now.elapsed();
+            if took > SLOW && slow.elapsed() > SLOW_AGAIN {
+                eprintln!("tick {} took {} ms with {} online", self.game().tick().0, took.as_millis(), self.online.len());
+                slow = Instant::now();
+            }
             next += step;
         }
         self.stop();
     }
 
     pub fn stop(mut self) {
-        self.game.save();
+        self.games.save();
         self.net.shutdown();
     }
 }

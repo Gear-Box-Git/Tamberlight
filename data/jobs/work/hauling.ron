@@ -91,7 +91,7 @@
     ),
     "hauling_half_here_half_there": (
         title: "Half here, half there",
-        summary: "Dray and Sons needs eight crates from Rosa's dock and six old pumps from the Patchwork Wheel. Pick the right pumps from a pile of wrong ones.",
+        summary: "Dray & Sons needs eight crates from Rosa's dock and six old pumps from the Patchwork Wheel. Pick the right pumps from a pile of wrong ones.",
         work: Hauling,
         grade: Skilled,
         ships: ["tern", "magpie"],

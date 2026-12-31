@@ -8,6 +8,7 @@ import math
 import numpy as np
 
 from ..kit.mesh import I3, SANS, SERIF, Mesh, catenary, rx, ry, rz, smooth_path
+from ..kit.seen import keep_seen
 from ..kits import vantry as V
 from . import gear  # noqa: F401  adds the gunsmith and the outfitter to the trades
 from . import goods as VG
@@ -78,11 +79,11 @@ def ground(p):
         m.rod("black", (88.2, Y + 1.0, z), (94.2, 4.0, z), 0.025)
         for t in (0, 0.33, 0.66, 1):
             m.rod("black", (88.2 + 6 * t, Y + 2.7 * t, z), (88.2 + 6 * t, Y + 1.0 + 2.7 * t, z), 0.02)
-    p.own_mesh("street_ground", m)
+    p.own_mesh("street_ground", m, shadow=False)
 
 
 def houses(p):
-    """Upper floors and the plain sides; ground floors are added by shops()."""
+    """Upper floors and the plain sides, by side and half of the street; shops() adds the ground floors and puts them out."""
     blocks = {}
     for s, x0, nb, fl, mat, col, off, seed in HOUSES:
         w = nb * 3.0
@@ -107,10 +108,9 @@ def houses(p):
         z = (-(FACE + off) + 0.1) if s == "s" else (FACE + off - 0.1)
         top = Y + GH + fl * 3
         pipes = Mesh()
-        V.pipe(pipes, [(px, top, z), (px, 0.5, z)], 0.06, ["steel", "rust"][seed % 2], 3.0)
+        V.pipe(pipes, [(px, top, z), (px, Y + 0.03, z)], 0.06, ["steel", "rust"][seed % 2], 3.0)
         blocks[(s, int(x0 >= 60))].merge(pipes)
-    for (s, k), m in blocks.items():
-        p.own_mesh(f"street_houses_{s}{k}", m)
+    return blocks
 
 
 def back_rows(p):
@@ -139,19 +139,18 @@ def back_rows(p):
             V.house(c, nb, 3, fl, mat, int(g.integers(1e6)), c0, detail=1 if abs(mid) < 9 and lvl < 3 else int(not lvl), lit=0.45 if abs(mid) < 9 else 0.14, found=9 if lvl else 3,
                     at=(x - 1.2 * g.random() * (lvl > 0), y, mid), rot=ry(-90))
             z += nb * 3 + (0 if g.random() < 0.7 else 1.0)
-    p.own_mesh("street_back_a", a)
+    p.own_mesh("street_back_a", a, shadow=False)
+    p.own_mesh("street_back_shade", a.shade_boxes(), shadow="only", solid=False)
     p.own_mesh("street_back_b", b, shadow=False)
-    p.own_mesh("street_cliff", c, shadow=False)
     # terrace walls that carry the cliff rows, and side walls closing the landing
-    w = Mesh()
     for x, y in ((97.2, 14.0), (100.2, 27.0), (103.2, 40.0), (105.9, 52.0)):
-        w.box("plaster", (1.0, 5.0, 82.0), (x, y - 2.4, 0), color=1.1)
-        w.box("concrete", (1.6, 0.25, 82.0), (x - 0.1, y + 0.05, 0), color=0.8)
-    p.own_mesh("street_terraces", w)
+        c.box("plaster", (1.0, 5.0, 82.0), (x, y - 2.4, 0), color=1.1)
+        c.box("concrete", (1.6, 0.25, 82.0), (x - 0.1, y + 0.05, 0), color=0.8)
+    p.own_mesh("street_cliff", c, shadow=False)
 
 
 
-def shops(p):
+def shops(p, blocks):
     front, stock = {0: Mesh(), 1: Mesh()}, {}
     lamps = []
 
@@ -169,7 +168,7 @@ def shops(p):
         q.merge(Mesh(), (0, 0, 0))
         m = Mesh().merge(q, at, r)
         m.shade(grime)
-        front[int(x0 >= 60)].merge(m)
+        blocks[(s, int(x0 >= 60))].merge(m)  # the same walls and wood as the house above
 
     shop("s", 40.0, 5.0, "ODA'S NOODLES", 1, counter="red", board="red", stripes=RED, stock="noodles")
     shut("s", 36.0, 4.0, 31, paint="green")
@@ -186,13 +185,18 @@ def shops(p):
     shut("n", 36.0, 3.8, 41, paint="teal")
     shop("n", 39.8, 5.2, "LAMP & WIRE", 2, counter="timber", board="timber_dark", cloth=False, stock="lamps")
     shop("n", 45.0, 4.5, "IRON & EDGE", 4, counter="timber", board="timber_dark", stripes=RED, stock="tools")
-    shut("n", 49.5, 4.5, 42, paint="green")
+    shut("n", 49.5, 4.5, 42, paint="green", window="blank")  # the job board stands here
     shop("n", 54.0, 5.0, "SCALES", 6, counter="red", board="blue_grey", stripes=OCHRE, stock="scales")
     shut("n", 59.0, 4.0, 43, paint="red")
     shop("n", 75.0, 4.5, "MENDING", 8, counter="sign_green", board="timber_dark", stripes=GREEN, stock="cloth")
     shut("n", 79.5, 4.5, 44, paint="teal")
     shop("n", 84.0, 4.5, "SUITS & SEALS", 9, counter="blue_grey", board="blue_grey", stripes=OCHRE, stock="suits")
     shut("n", 88.5, 7.5, 45, paint="green")
+    shade = Mesh()  # a house with all its bars and sills would be drawn again for every shadow
+    for (s, k), v in blocks.items():
+        p.own_mesh(f"street_houses_{s}{k}", v, shadow=False)
+        shade.merge(v.shade_boxes())
+    p.own_mesh("street_shade", shade, shadow="only", solid=False)
     for k, v in front.items():
         p.own_mesh(f"street_shops_{k}", v, far=220, shadow=False)
     for k, v in stock.items():  # small things: drawn only from near by, one shop at a time
@@ -208,6 +212,8 @@ def signs(p):
         off = next(q[6] for q in HOUSES if q[0] == s and q[1] <= x < q[1] + q[2] * 3)
         at, r = side(s, x, off, y)
         V.hang_sign(m, text, w, h, at, r, mat, ink, **k)
+        for f in (-1, 1):
+            p.light(np.asarray(at) + r @ np.array([0.48 * f, 0.02, 0.22 + w / 2]), "#FFC98A", 0.9, 2.2, far=45)
 
     hang("s", 45.8, 4.95, "ROOMS", 1.15, 1.35, "blue_grey", "#C9BC9F")
     hang("s", 50.6, 4.7, "TEA", 0.85, 0.75, "sign_green")
@@ -345,19 +351,22 @@ def props(p):
     for s in (-0.9, 0.9):
         b.box("timber_dark", (0.09, 2.5, 0.09), (s, 1.25, -0.02))
     b.collide((2.0, 2.4, 0.2), (0, 1.2, 0))
-    m.merge(b, (52.0, Y, 2.12), N)
+    m.merge(b, (50.85, Y, 2.12), N)
     p.point("term_gunsmith", "terminal", (66.75, Y, -1.35), 1.8, yaw=0.0, label="Gunsmith")
     p.point("term_outfitter", "terminal", (86.25, Y, 1.35), 1.8, yaw=180.0, label="Suits and armour")
-    p.point("term_jobs_vantry", "terminal", (52.0, Y, 1.2), 1.5, yaw=180.0, label="Job board")
-    m.box("lamp_warm", (1.2, 0.03, 0.05), (52.0, Y + 2.42, 1.95), bevel=0)
+    p.point("term_jobs_vantry", "terminal", (50.85, Y, 1.2), 1.5, yaw=180.0, label="Job board")
+    m.box("lamp_warm", (1.2, 0.03, 0.05), (50.85, Y + 2.42, 1.95), bevel=0)
+    eyes = [(x, Y + y, z) for x in range(37, 92) for y in (0.6, 1.2, 1.8, 2.6) for z in (-2.2, -1.1, 0.0, 1.1, 2.2)]
+    m = keep_seen(m, np.array(eyes, float), only=VG.G, near=3.5)
     # two halves, so that neither is drawn from the pads or the cutting, behind the houses
     a, b = Mesh(), Mesh()
     for k, ps in m.parts.items():
         for q in ps:
             (a if q[0][:, 0].mean() < 60 else b).parts.setdefault(k, []).append(q)
     a.col = m.col
-    p.own_mesh("street_props_0", a, far=36)
-    p.own_mesh("street_props_1", b, far=36)
+    p.own_mesh("street_props_0", a, far=36, shadow=False)
+    p.own_mesh("street_props_1", b, far=36, shadow=False)
+    p.own_mesh("street_props_shade", a.shade_boxes(0.03), far=36, shadow="only", solid=False)
 
 
 def monitor(m, at, rot, rate):
@@ -527,7 +536,8 @@ def clinic(p):
     for a in (-1, 1):
         m.box("yellow", (1.7, 0.012, 0.08), (71.6, Y + 0.008, dz + a * 0.81), bevel=0)
         m.box("yellow", (0.08, 0.012, 1.7), (71.6 + a * 0.81, Y + 0.008, dz), bevel=0)
-    m.text("sign_green", "DELIVERIES", 0.26, (cx, Y + 0.42, cz - 0.271), N, 0.012, track=0.06)
+    m.box("sign_green", (2.5, 0.4, 0.024), (cx, Y + 0.54, cz - 0.28), bevel=0.004)
+    m.text("paint_white", "DELIVERIES", 0.22, (cx, Y + 0.43, cz - 0.292), N, 0.004, track=0.06)
     p.volume("drop_clinic", "job", (71.6, Y + 0.9, dz), (1.8, 1.8, 1.8))
     p.spawn("npc_clinic", (cx, Y, cz + 1.0), 0.0)
     # behind the counter: glazed cupboards with medicine on their shelves, drawers under a steel worktop
@@ -639,7 +649,7 @@ def residents(p):
 def add(p):
     if V.KIT not in p.kits:
         p.kits.append(V.KIT)
-    for f in (ground, houses, back_rows, shops, signs, overhead, props, clinic, residents):
+    for f in (ground, back_rows, lambda q: shops(q, houses(q)), signs, overhead, props, clinic, residents):
         f(p)
     p.probe((62.0, 3.0, 0), (54.0, 7.0, 5.0), "#8C6F58", 0.42, interior=False)
     p.probe((47.0, 2.2, 0), (22.0, 6.0, 5.4), "#8C6F58", 0.42, interior=False)

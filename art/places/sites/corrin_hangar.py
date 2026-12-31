@@ -85,6 +85,7 @@ def shell(p, g):
     m.box("steel_dark", (2 * X, 17.5, 0.05), (0, 8.75, Z + 0.1), bevel=0)
     for s in (-1, 1):
         m.slab("steel_dark", *sorted((s * DOOR_W, s * X)), 0, 17.5, -Z - 0.13, -Z - 0.07, bevel=0)
+        m.slab("steel_dark", *sorted((s * (X + 0.02), s * (X + 0.07))), 0, 17.5, -35.2, -Z + 0.3, bevel=0)  # the end of the door pocket, and the back of the corner
     # the painted dado runs on past the flat's door and under its window
     for z0, z1 in ((13.0, 13.805), (15.445, 16.25), (19.5, 26.0)):
         m.slab("blue_grey", X - 0.004, X, 0, 0.88 if z0 > 19 else 0.98, z0, z1, bevel=0, color=0.95)
@@ -188,6 +189,7 @@ def markings(p):
     for s in (-1, 1):
         m.slab("yellow", *sorted((s * DOOR_W, s * (DOOR_W + 0.75))), 0, DOOR_H + 0.75, -Z - 0.5, -Z + 0.3, bevel=0.03)
         p.collide((0.75, DOOR_H, 0.8), (s * (DOOR_W + 0.375), DOOR_H / 2, -Z - 0.1))
+        p.collide((1.2, DOOR_H + 1.35, 0.8), (s * (DOOR_W + 0.6), DOOR_H / 2 + 0.475, -35.9))  # the orange jamb outside
         for y in (3.2, 6.5):
             m.box("yellow", (0.3, 0.3, 0.7), (s * (DOOR_W + 0.95), y, -Z + 0.1), bevel=0.02)
         m.cyl("steel_dark", 0.14, 0.12, (s * (DOOR_W + 0.35), DOOR_H + 0.75, -Z), seg=12)
@@ -238,6 +240,13 @@ def hull(p, g):
         gaps = ((-0.6, 7.1, -2, 9.9), (12.8, 27.8, -2, 3.9)) if s > 0 else ()  # where the blocks stand
         def clear(z, y):
             return not any(a - 0.5 < z < b + 0.5 and c < y < d for a, b, c, d in gaps)
+        def runs(z, y, size=8.0):
+            """The stretches of a trim along the side that stay clear of the blocks: the flat and the lift are rooms behind it."""
+            spans = [(z - size / 2, z + size / 2)]
+            for a, b, c, d in gaps:
+                if c < y < d:
+                    spans = [t for lo, hi in spans for t in ((lo, min(hi, a)), (max(lo, b), hi)) if t[1] - t[0] > 0.05]
+            return [((lo + hi) / 2, hi - lo) for lo, hi in spans]
         for i, z in enumerate(fz):
             hw.frame(m, (x, y0 if clear(z, 0) else 4.0 if clear(z, 5) else 10.0, z), (x, y1, z), out)
             if i % 2 == 0 and clear(z, 12):
@@ -245,17 +254,18 @@ def hull(p, g):
         for i in range(8):
             z, w = (fz[i] + fz[i + 1]) / 2, 8.63 - 1.0
             for y in (6.7, 12.7):  # stringers
-                if clear(z, y):
-                    m.box("hull_grey", (0.3, 0.34, 8.0), (x + 0.12 * s, y, z), bevel=0.04)
-            if clear(z, 0):
-                m.box("hull_dark", (0.5, 2.3, 8.0), (x + 0.2 * s, -0.4, z), bevel=0.06)
-                m.box("hull_orange", (0.02, 0.22, 8.0), (x + 0.455 * s, 0.35, z), bevel=0)
+                for c, size in runs(z, y):
+                    m.box("hull_grey", (0.3, 0.34, size), (x + 0.12 * s, y, c), bevel=0.04)
+            for c, size in runs(z, 0):
+                m.box("hull_dark", (0.5, 2.3, size), (x + 0.17 * s, -0.4, c), bevel=0.06)
+                m.box("hull_orange", (0.02, 0.22, size), (x + 0.425 * s, 0.35, c), bevel=0)
             for t, (a, b) in enumerate(tiers):
                 kind = plan[s][t].split()[i]
                 if kind == "sign":
                     continue
-                if kind != "." and clear(z, a + 0.2):
-                    hw.fit(m if kind in ("windows", "windows2", "radiator", "plate") else low, kind, (x, (a + b) / 2, z), rot, w, b - a, i + 3 * t)
+                room = max(runs(z, a + 0.2, w), key=lambda r: r[1], default=(0, 0))  # what the blocks leave of the bay
+                if kind != "." and clear(z, a + 0.2) and room[1] > 3:
+                    hw.fit(m if kind in ("windows", "windows2", "radiator", "plate") else low, kind, (x, (a + b) / 2, room[0]), rot, room[1], b - a, i + 3 * t)
         n = [i for i, kind in enumerate(plan[s][1].split()) if kind == "sign"][::s and -s]  # read from the left as you look at it
         for i, word, size, y in ((n[0], "CORRIN", 1.75, 8.85), (n[1], "07", 3.1, 8.15)):  # one word to a bay, clear of the frames
             m.text("black", word, size, (x + 0.02 * s, y, (fz[i] + fz[i + 1]) / 2), rot, 0.0, track=0.05)
@@ -293,7 +303,7 @@ def hull(p, g):
             m.box("hull_grey", (48, 0.9, 0.9), (0, y, z), bevel=0.2)
     # the front: a deep door surround, wide jambs with a number, a ladder and lamps, a lit name over the door
     w, h = DOOR_W, DOOR_H + 0.2
-    m.slab("steel_dark", -w, w, h, 17.4, -35.2, -33.0, bevel=0)
+    m.slab("steel_dark", -w, w, h + 0.01, 17.4, -35.2, -33.0, bevel=0)
     m.slab("hull_white", -23.6, 23.6, h + 0.95, y1 - 0.4, -35.85, -35.2, bevel=0)
     back = ry(180)
     for sx in (-1, 1):
@@ -334,10 +344,10 @@ def hull(p, g):
     # lift shaft on the +X side: skin, corner posts, a goods hatch to dock at, its number
     lx, ly0, ly1, a, b = LX1 + 0.8, -1.6, 9.9, LZ0 - 1, LZ1 + 1
     m.slab("hull_white", LX1 + 0.3, lx, ly0, ly1, a, b, bevel=0)
-    m.slab("hull_grey", 23.5, lx, 9.2, ly1, a, b, bevel=0)
+    m.slab("hull_grey", 23.5, lx + 0.02, 9.2, ly1 + 0.02, a - 0.02, b + 0.02, bevel=0)  # the grey bands lie on the white skin
     m.slab("hull_white", 23.5, lx, ly0, 9.4, a, a + 0.5, bevel=0)
     m.slab("hull_white", 23.5, lx, ly0, 9.4, b - 0.5, b, bevel=0)
-    m.slab("hull_grey", 23.5, lx, ly0, -1.0, a, b, bevel=0)
+    m.slab("hull_grey", 23.5, lx + 0.02, ly0 - 0.02, -1.0, a - 0.02, b + 0.02, bevel=0)
     for z, o in ((a, -1), (b, 1)):
         m.box("hull_grey", (0.7, ly1 - ly0 + 0.5, 0.7), (lx - 0.1, (ly0 + ly1) / 2, z), bevel=0.12)
         hw.pipes(low, (26.6, 7.4, z), ry(90 - 90 * o), 5.0, 3, 2 + o)
@@ -413,7 +423,7 @@ def gallery(p):
     p.put("st_rail_2", (22.25, GY, z0), scale=(0.22, 1, 1))
     p.put("st_stair_4", (21.35, 0, z0 - 4.8), 180)
     p.own_mesh("gallery", m)
-    p.put("pr_terminal_lift", (22.2, GY, -0.6), -90)
+    p.put("pr_terminal_lift", (22.2, GY, -1.75), -90)  # clear of the wall column
 
 
 def lift(p):
@@ -462,14 +472,16 @@ def lift(p):
     for y in (3.0, 7.6):
         m.box("lamp_warm", (0.05, 0.25, 1.4), (LX1 - 0.08, y, cz), bevel=0.01)
         m.box("steel_dark", (0.04, 0.4, 1.6), (LX1 - 0.03, y, cz), bevel=0)
+    for y0, y1 in ((3.2, 7.4), (7.8, top)):  # the lamps' wire, clipped behind the buffers
+        m.rod("steel_satin", (LX1 - 0.014, y0, cz + 0.3), (LX1 - 0.014, y1, cz + 0.3), 0.012, seg=8)
     p.own_mesh("lift_shaft", m, indoors=True)
     q = Mesh()
-    w, d = LX1 - LX0 + 0.38, LZ1 - LZ0 - 0.55
-    q.box("steel_dark", (w, 0.16, d), (-0.19, -0.085, 0), bevel=0)
-    q.box("wall_panel_dark", (w - 0.5, 0.01, d - 0.5), (-0.19, 0.0, 0), bevel=0)
+    w, d = LX1 - LX0 - 0.06, LZ1 - LZ0 - 0.55  # inside the shaft: the wall between the floors is in the way of anything wider
+    q.box("steel_dark", (w, 0.16, d), (0, -0.085, 0), bevel=0)
+    q.box("wall_panel_dark", (w - 0.5, 0.01, d - 0.5), (0, 0.0, 0), bevel=0)
     for i in range(15):  # chequer plate: raised bars, turned about
         for j in range(12):
-            x, z = -w / 2 + 0.25 + (w - 0.9) * i / 14, -d / 2 + 0.45 + (d - 0.9) * j / 11
+            x, z = -w / 2 + 0.45 + (w - 0.9) * i / 14, -d / 2 + 0.45 + (d - 0.9) * j / 11
             q.box("steel", (0.13, 0.004, 0.022), (x, 0.006, z), ry(45 if (i + j) % 2 else -45), bevel=0, color=0.7)
     q.slab("paint_white", -1.72, -1.66, 0.008, 0.0095, -1.75, 1.75, bevel=0)
     q.slab("paint_white", 1.66, 1.72, 0.008, 0.0095, -1.75, 1.75, bevel=0)
@@ -478,15 +490,15 @@ def lift(p):
     q.text("paint_white", "DROP OFF", 0.42, (0.05, 0.009, 0), ry(-90) @ rx(-90), 0.001)
     q.text("paint_white", "LEAVE CRATES INSIDE THE LINE", 0.13, (0.55, 0.009, 0), ry(-90) @ rx(-90), 0.001)
     for s in (-1, 1):
-        q.slab("yellow", -w / 2 - 0.19, w / 2 - 0.19, -0.004, 0.008, *sorted((s * (d / 2 - 0.22), s * d / 2)), bevel=0)
-        q.box("yellow", (0.1, 1.1, 0.06), (w / 2 - 0.35, 0.55, s * (d / 2 - 0.06)))
+        q.slab("yellow", -w / 2, w / 2, -0.004, 0.008, *sorted((s * (d / 2 - 0.22), s * d / 2)), bevel=0)
+        q.box("yellow", (0.1, 1.1, 0.06), (w / 2 - 0.16, 0.55, s * (d / 2 - 0.06)))
         for y in (0.55, 1.08):
-            q.rod("yellow", (-w / 2 - 0.05, y, s * (d / 2 - 0.06)), (w / 2 - 0.35, y, s * (d / 2 - 0.06)), 0.024)
-        q.rod("yellow", (-w / 2 - 0.05, 0, s * (d / 2 - 0.06)), (-w / 2 - 0.05, 1.08, s * (d / 2 - 0.06)), 0.024)
-        q.collide((w - 0.3, 1.1, 0.06), (-0.19, 0.55, s * (d / 2 - 0.05)))
-    q.collide((w, 0.16, d), (-0.19, -0.08, 0))
+            q.rod("yellow", (-w / 2 + 0.05, y, s * (d / 2 - 0.06)), (w / 2 - 0.16, y, s * (d / 2 - 0.06)), 0.024)
+        q.rod("yellow", (-w / 2 + 0.05, 0, s * (d / 2 - 0.06)), (-w / 2 + 0.05, 1.08, s * (d / 2 - 0.06)), 0.024)
+        q.collide((w - 0.1, 1.1, 0.06), (0, 0.55, s * (d / 2 - 0.05)))
+    q.collide((w, 0.16, d), (0, -0.08, 0))
     # control post on the platform: a box with two buttons, a stop and a small screen, turned to the rider
-    cp = np.array([-w / 2 + 0.05, 0, d / 2 - 0.3])
+    cp = np.array([-w / 2 + 0.24, 0, d / 2 - 0.3])
     q.box("yellow", (0.1, 0.95, 0.1), cp + (0, 0.475, 0), bevel=0.006)
     q.box("steel_dark", (0.2, 0.02, 0.2), cp + (0, 0.012, 0), bevel=0.003)
     q.box("yellow", (0.2, 0.34, 0.14), cp + (0, 1.1, 0), bevel=0.012)
@@ -604,9 +616,27 @@ def flat(p):
     m.merge(garment("m", "#8A5A2C", "jacket"), (27.12, 1.82, pz + 0.125), ry(0), (0.8, 1, 0.9))
     m.merge(garment("f", "#3E4F60", "jacket"), (27.765, 1.82, pz + 0.125), ry(0), (0.8, 1, 0.9))
     # rug, window seat
-    m.slab("cloth", 25.4, 28.8, 0.021, 0.032, 18.6, 21.8, bevel=0, color="#6E3B2C")
-    m.slab("cloth", 25.6, 28.6, 0.031, 0.036, 18.8, 21.6, bevel=0, color="#8A6A4C")
-    m.slab("satin", 29.9, FX1 - 0.03, 0.02, 0.5, 22.02, 22.7, bevel=0.006)  # side table with the big plant
+    # a striped rug, woven across, with a fringe at both ends
+    m.slab("cloth", 25.4, 28.8, 0.021, 0.030, 18.6, 21.8, bevel=0, color="#6E3B2C")
+    x = 25.5
+    for w_, c in ((0.16, "#8A6A4C"), (0.05, "#C9B48A"), (0.1, "#3F5A66"), (0.05, "#C9B48A"), (0.3, "#8A6A4C"), (0.08, "#B5602F"), (0.04, "#C9B48A"), (0.36, "#7C5C42"),
+                  (0.04, "#C9B48A"), (0.1, "#3F5A66"), (0.1, "#B5602F"), (0.1, "#3F5A66"), (0.04, "#C9B48A"), (0.36, "#7C5C42"), (0.04, "#C9B48A"), (0.08, "#B5602F"),
+                  (0.3, "#8A6A4C"), (0.05, "#C9B48A"), (0.1, "#3F5A66"), (0.05, "#C9B48A"), (0.16, "#8A6A4C")):
+        w_ *= 3.2 / 2.66
+        m.slab("cloth", x, x + w_, 0.028, 0.034, 18.68, 21.72, bevel=0, color=c)
+        x += w_
+    g = np.random.default_rng(4)
+    for x in (25.4, 28.8):
+        for k in range(80):
+            z, s_ = 18.62 + 3.16 * k / 79, np.sign(x - 27)
+            m.rod("cloth", (x, 0.026, z), (x + s_ * 0.07, 0.023, z + float(g.uniform(-0.016, 0.016))), 0.0035, seg=5, color="#C9B48A")
+    m.slab("satin", 29.9, FX1 - 0.03, 0.08, 0.5, 22.02, 22.7, bevel=0.006)  # side table with the big plant: a cupboard with one door
+    m.slab("black", 29.94, FX1 - 0.03, 0.02, 0.08, 22.06, 22.66, bevel=0)
+    m.box("black", (0.004, 0.4, 0.664), (29.899, 0.29, 22.36), bevel=0)
+    m.box("satin", (0.016, 0.39, 0.65), (29.89, 0.29, 22.36), bevel=0.004)
+    m.rod("steel_clean", (29.858, 0.3, 22.1), (29.858, 0.42, 22.1), 0.006, seg=10, caps=True)
+    for y in (0.315, 0.405):
+        m.rod("steel_clean", (29.858, y, 22.1), (29.885, y, 22.1), 0.005)
     m.slab("timber_pale", 29.88, FX1 - 0.03, 0.5, 0.53, 22.0, 22.72, bevel=0.005)
     p.collide((0.7, 0.53, 0.7), (30.22, 0.265, 22.36))
     pp.plant(m, (30.2, 0.53, 22.36), 0, 1.9, 5, 26)
@@ -625,6 +655,22 @@ def flat(p):
     m.lathe("enamel", [(0, 0), (0.045, 0), (0.07, 0.02), (0.072, 0.024), (0.045, 0.008), (0, 0.008)], (FX0 + 0.24, 0.905, 17.35), seg=26, color="#2F5A5C", crease=60)
     m.rod("steel_clean", (FX0 + 0.21, 0.915, 17.33), (FX0 + 0.27, 0.925, 17.38), 0.003, caps=True)  # keys in a dish
     p.collide((0.42, 0.92, 1.6), (FX0 + 0.26, 0.46, 17.2))
+    # the screen's cable, sockets by the skirting, a switch and a vent
+    m.tube("rubber", smooth_path([(FX0 + 0.075, 1.12, 17.5), (FX0 + 0.078, 1.0, 17.52), (FX0 + 0.078, 0.9, 17.5)], 4), 0.006, 7)
+    def plate(at, rot, holes=2):
+        at, rot = np.asarray(at, float), np.asarray(rot, float)
+        m.box("plastic", (0.075 * holes + 0.02, 0.09, 0.01), at + rot @ np.array([0, 0, 0.005]), rot, bevel=0.003, color="#D8D2C4")
+        for k in range(holes):
+            c = rot @ np.array([(k - (holes - 1) / 2) * 0.075, 0, 0.0])
+            m.cyl("black", 0.02, 0.001, at + c + rot @ np.array([0, 0, 0.0102]), rot @ rx(90), seg=18)
+    for z in (18.55, 26.05):
+        plate((FX0 + 0.06, 0.32, z), ry(90))
+    plate((25.75, 0.32, FZ1 - 0.03), ry(180))
+    m.box("steel_dark", (0.012, 0.2, 0.42), (FX0 + 0.066, 2.55, 18.6), bevel=0.003)
+    for k in range(6):
+        m.box("steel_satin", (0.012, 0.016, 0.38), (FX0 + 0.074, 2.475 + 0.03 * k, 18.6), rz(-35), bevel=0)
+    p.put("fl_heater", (FX0 + 0.06, 0.02, 22.75), 90)
+    p.put("fl_fridge", (25.4, 0.02, FZ0 + 0.05))
     # boots on a tray by the door, a coat on a hook above them
     m.box("rubber", (0.42, 0.012, 0.42), (FX0 + 0.3, 0.026, 15.95), bevel=0.004)
     m.merge(boots(), (FX0 + 0.31, 0.031, 15.95), ry(-86))

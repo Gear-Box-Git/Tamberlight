@@ -5,10 +5,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use tl_body::{Body, Grade};
 use tl_core::{
-    fight::{Burst, Fettle, FightEvent, GunCard, GunHold, Hands, KitCard, MadeCard, Paint, PieceCard, RecordCard, Threat, Work},
-    msg::GameEvent,
+    fight::{Burst, Fettle, GunCard, GunHold, Hands, KitCard, MadeCard, Paint, PieceCard, RecordCard, Threat, Work},
     person::Outside,
-    AccountId, EntityId, ItemId, Tick,
+    AccountId, EntityId, FrameId, ItemId, Tick,
 };
 use tl_foot::{FootInput, FootState};
 use tl_gear::{
@@ -31,6 +30,7 @@ pub enum Stored {
     Gun(Gun),
     Piece(Piece),
     Part(String),
+    Blade(String),
 }
 
 /// What dying does not take, what it does, and what waits at home.
@@ -283,6 +283,10 @@ pub struct Fighter {
     /// Has changed since it was last saved, and since the player was last told.
     pub unsaved: bool,
     pub untold: bool,
+    /// When others hear how worn their plates have become.
+    pub worn_waits: Option<Tick>,
+    /// How hard things fall where they stand, in g, until this tick and while in this frame.
+    pull: (Tick, FrameId, f64),
     /// Shots others have not been told of yet, since when, and when they will be.
     pub burst: Option<(Burst, Tick)>,
     pub tell_at: Tick,
@@ -342,6 +346,8 @@ impl Fighter {
             dead_power: Tick(0),
             unsaved: false,
             untold: true,
+            worn_waits: None,
+            pull: (Tick(0), foot.frame, 1.0),
             burst: None,
             tell_at: Tick(0),
             struck_at: Tick(0),
@@ -361,7 +367,7 @@ impl Fighter {
     /// Whoever sees them hears of the shots that waited. The shooter knows already.
     pub fn tell_burst(&mut self, who: AccountId) -> Option<Say> {
         let (burst, _) = self.burst.take()?;
-        Some(Say::Others(who, self.id, GameEvent::Fight(FightEvent::Shots { who: self.id, burst })))
+        Some(Say::Shots(who, self.id, burst))
     }
 
     pub fn able(&self, now: Tick) -> bool {
@@ -388,6 +394,15 @@ impl Fighter {
     pub fn wearing(&self) -> (Vec<(String, u8)>, Paint) {
         let worn = |p: &Piece| ((1.0 - p.sides.iter().sum::<f64>() / 4.0) * 10.0).round() as u8;
         (self.kit.worn.pieces.iter().map(|p| (p.id(), worn(p))).collect(), self.kit.paint)
+    }
+
+    /// Changes slowly and is slow to work out, so it is kept for half a second.
+    pub fn pull(&mut self, around: &tl_sim::Around) -> f64 {
+        if around.tick >= self.pull.0 || self.foot.frame != self.pull.1 {
+            let g = around.weight(self.foot.frame, self.foot.pos).length() / 9.81;
+            self.pull = (Tick(around.tick.0 + 15), self.foot.frame, g);
+        }
+        self.pull.2
     }
 
     /// The guns on their back or hip.

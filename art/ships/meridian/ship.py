@@ -6,7 +6,7 @@ stair hall, crew quarters, cockpit.
 import functools
 import math
 import numpy as np
-from shipkit import Atlas, Hull, Mesh, Ship, T, chain, detail, fine, prims as P, rooms, rot
+from shipkit import guns, Atlas, Hull, Mesh, Ship, T, chain, detail, fine, prims as P, rooms, rot
 from shipkit.mats import BLACK, COPPER, DARK, STEEL, pal
 from arc_44 import volt as V
 
@@ -120,6 +120,10 @@ def build():
     cockpit(ship, skin)
     outside(ship, skin, wing_uv, fin_uv)
     skin.close()
+    guns.turret(ship, "turret_1", (0, 13.2), "Lash", 6, "Halloran", scale=1.3)
+    guns.turret(ship, "turret_2", (0, -11.2), "Lash", 6, "Halloran", "down", scale=1.3)
+    for k, (side, *at) in enumerate((("right", -6, -1),)):
+        guns.turret(ship, f"guard_{k+1}", at, "Lash", 4, "Halloran", side, scale=1.3)
     return ship
 
 

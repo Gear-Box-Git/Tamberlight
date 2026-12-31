@@ -198,7 +198,7 @@ def hg_leaf(m):
     m.box("glass", (w - 0.7, 4.2, 0.05), (0, 2.68, 0), bevel=0)
     m.box("glass", (w - 0.7, 4.8, 0.05), (0, 7.42, 0), bevel=0)
     for i in range(8):
-        m.box("yellow" if i % 2 else "black", (0.6, 0.22, 0.01), (-2.05 + 0.585 * i, 0.32, 0.113), rz(0), bevel=0)
+        m.box("yellow" if i % 2 else "black", (0.585, 0.22, 0.01), (-2.05 + 0.585 * i, 0.32, 0.113), rz(0), bevel=0)
     m.box("yellow", (0.05, 0.6, 0.1), (w / 2 - 0.3, 1.3, 0.16), bevel=0.01)
     for x in (-1.8, 1.8):
         m.rod("steel_dark", (x - 0.06, 0.02, 0), (x + 0.06, 0.02, 0), 0.12, seg=12, caps=True)
@@ -299,7 +299,8 @@ def hg_engine(m):
     for x in (-1.5, 0.1, 1.6):
         m.beam("yellow", (x, 0.25, -0.62), (x, 0.25, 0.62), 0.1)
     m.box("rubber", (0.12, 0.1, 1.3), (-1.2, 0.64, 0), bevel=0.02)
-    m.collide((3.7, 2.9, 2.3), (-0.2, 1.45, 0))
+    for x0, x1, high, wide in ((-2.05, -1.05, 2.9, 2.26), (-1.05, 0.0, 2.7, 1.8), (0.0, 1.76, 2.5, 1.5)):  # narrower towards the frame, as it is drawn
+        m.collide((x1 - x0, high, wide), ((x0 + x1) / 2, high / 2, 0))
 
 
 @piece(far=250)
@@ -640,6 +641,8 @@ def fl_bed(m):
         x = -0.7 + 0.7 * i
         m.box("black", (0.7, 0.262, 0.004), (x, 0.215, 1.061), bevel=0)
         m.box("satin", (0.674, 0.25, 0.016), (x, 0.215, 1.069), bevel=0.004)
+        if i == 0:
+            continue  # the head end is a fixed panel: the gun wall's bench stands before it
         m.box("steel_clean", (0.18, 0.012, 0.012), (x, 0.28, 1.094), bevel=0.003)
         for s in (-0.075, 0.075):
             m.box("steel_clean", (0.01, 0.01, 0.022), (x + s, 0.28, 1.084), bevel=0)
@@ -670,8 +673,11 @@ def fl_bed(m):
     for x in (-1.06, 1.06):  # brackets from the wall
         m.rod("steel_clean", (x, 2.3, 0), (x, 2.3, 1.21), 0.008)
         m.cyl("steel_clean", 0.022, 0.006, (x, 2.3, 0), rx(90), seg=14)
-    hang = lambda u, v: (0.78 + 0.30 * u + 0.004 * math.sin(40 * u) * v, 2.272 - 2.0 * v, 1.21 + (0.028 + 0.016 * v) * math.sin(u * 50 + 0.5 * math.sin(4 * v)) * (0.75 + 0.25 * math.sin(3 * u + 2 * v)))
-    m.sheet("linen", hang, 150, 12, color=0.85)
+    fold = lambda u, v: math.sin(6.5 * 2 * math.pi * u + 0.5 * math.sin(3 * v + 5 * u))  # drawn back into deep folds that open towards the hem
+    def hang(u, v):
+        f, deep = fold(u, v), (0.022 + 0.04 * min(1, v * 5)) * (0.8 + 0.2 * math.sin(9 * u + 2 * v))
+        return (0.80 + (0.27 + 0.05 * v) * u + 0.012 * math.cos(13 * math.pi * u) * min(1, v * 5), 2.272 - 2.0 * v, 1.21 + deep * math.copysign(abs(f) ** 0.7, f))
+    m.sheet("linen", hang, 170, 14, color=lambda u, v: np.full(3, 0.62 + 0.14 * (1 + fold(u, v))))  # darker down in the folds
     a = np.linspace(0, 2 * math.pi, 13)
     for i in range(9):
         x = 0.79 + 0.034 * i
@@ -703,6 +709,42 @@ def hanger(m, x, y, z=0.3, w=0.4):
     for s in (-1, 1):
         q = smooth_path([(x, y - 0.075, z), (x, y - 0.088, z + s * w * 0.2), (x, y - 0.118, z + s * w * 0.42), (x, y - 0.14, z + s * w * 0.5)], 4)
         m.tube("timber_pale", q, 0.008, 7)
+
+
+@piece(far=40)
+def fl_fridge(m):
+    """Fridge 0.68 x 1.86 x 0.66 m with the freezer below. Back at z=0, front to +Z."""
+    for x in (-0.28, 0.28):
+        for z in (0.08, 0.54):
+            m.cyl("rubber", 0.022, 0.03, (x, 0, z), seg=10)
+    m.box("wall_panel_dark", (0.66, 1.82, 0.57), (0, 0.94, 0.295), bevel=0.012)
+    m.box("black", (0.6, 0.07, 0.01), (0, 0.075, 0.582), bevel=0)
+    for k in range(9):  # grille over the motor
+        m.box("steel_dark", (0.012, 0.05, 0.008), (-0.24 + 0.06 * k, 0.075, 0.59), bevel=0)
+    for y, h in ((0.41, 0.56), (1.275, 1.15)):
+        m.box("rubber", (0.64, h - 0.02, 0.014), (0, y, 0.587), bevel=0)
+        m.box("enamel", (0.68, h, 0.062), (0, y, 0.624), bevel=0.014, color="#C9C2B0")
+    for y0, y1 in ((0.42, 0.64), (0.78, 1.2)):
+        m.rod("steel_clean", (-0.27, y0, 0.7), (-0.27, y1, 0.7), 0.009, seg=10, caps=True)
+        for y in (y0 + 0.03, y1 - 0.03):
+            m.rod("steel_clean", (-0.27, y, 0.65), (-0.27, y, 0.7), 0.007, seg=8)
+    m.box("steel_clean", (0.11, 0.022, 0.003), (0.22, 1.79, 0.6565), bevel=0.001)
+    m.text("black", "KEEPWELL", 0.011, (0.22, 1.7845, 0.6585), depth=0.001)
+    m.collide((0.68, 1.86, 0.68), (0, 0.93, 0.34))
+
+
+@piece(far=40)
+def fl_heater(m):
+    """Low room heater 1.8 m wide, two pipes down into the floor. Back at z=0."""
+    m.box("satin", (1.8, 0.5, 0.018), (0, 0.45, 0.06), bevel=0.006)
+    m.box("satin", (1.8, 0.03, 0.09), (0, 0.7, 0.045), bevel=0.006)
+    for k in range(36):
+        m.box("satin", (0.018, 0.42, 0.014), (-0.8575 + 0.049 * k, 0.45, 0.074), bevel=0.004)
+    for x in (-0.86, 0.86):
+        m.rod("steel_satin", (x, -0.005, 0.04), (x, 0.22, 0.04), 0.012, seg=12)
+        m.cyl("steel_satin", 0.028, 0.012, (x, 0.018, 0.04), seg=16)
+    m.cyl("steel_clean", 0.02, 0.05, (0.86, 0.17, 0.04), rx(90), seg=16)
+    m.collide((1.8, 0.72, 0.1), (0, 0.36, 0.05))
 
 
 @piece(far=40)

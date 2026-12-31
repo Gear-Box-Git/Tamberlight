@@ -5,10 +5,10 @@
 //! Positions and encoded states are worked out once for everybody, so the cost of one more
 //! player is comparing distances and copying bytes.
 
-use crate::walls::{Spots, Walls};
+use crate::{game::side_by_side, walls::{Spots, Walls}};
 use glam::{DQuat, DVec3};
 use std::collections::BTreeMap;
-use tl_core::{msg::EntityState, EntityId, FrameId, Pose, Tick};
+use tl_core::{msg::EntityState, person::PersonVisible, ship::ShipVisible, EntityId, FrameId, Pose, Tick};
 use tl_net::PackedEntity;
 use tl_sim::AllDoors;
 use tl_world::{Environment, World};
@@ -19,6 +19,7 @@ use crate::wicks::SEE_EMBER;
 const SEE_PLACE: f64 = 30_000.0;
 const SEE_SHIP: f64 = 100_000.0;
 const SEE_PERSON: f64 = 500.0;
+const SEE_FARTHEST: f64 = if SEE_SHIP > SEE_EMBER { SEE_SHIP } else { SEE_EMBER };
 /// The pilot shows through the windscreen this far away, metres.
 const GLASS: f64 = 200.0;
 /// Whoever and whatever else is in a ship shows this far away, and only while a way in is open.
@@ -37,6 +38,11 @@ const CLOSE: f64 = 3_000.0;
 const ROOM: f64 = 15.0;
 /// Further away things move slowly across the view: once in this many snapshots.
 const TURNS: u64 = 8;
+/// Among more than `FEW` things, what has not stirred for `SETTLED` ticks goes in one snapshot of
+/// `RESTS` until it does. Clients take something for lost after four.
+const FEW: usize = 20;
+const SETTLED: u8 = 8;
+const RESTS: u64 = 3;
 /// The nearest this many are never thinned out,
 pub const DETAIL: usize = 50;
 /// and everything past them shares about this many places in each snapshot.
@@ -75,6 +81,8 @@ struct Thing {
     hull: Option<(EntityId, f64)>,
     /// Shown only to these people and whoever is aboard these ships, in order.
     only: Option<Vec<EntityId>>,
+    /// Ticks for which nothing about it has changed, up to `SETTLED`.
+    still: u8,
     /// Where it may be seen, if there are buildings about that could hide it.
     spots: Option<Spots>,
 }
@@ -94,14 +102,14 @@ pub struct Sight {
 impl Sight {
     /// `state.pose` may be in any frame. Ids must be unique.
     pub fn add(&mut self, kind: Kind, state: EntityState) {
-        self.things.push(Thing { kind, state, at: DVec3::INFINITY, hull: None, only: None, spots: None });
+        self.things.push(Thing { kind, state, at: DVec3::INFINITY, hull: None, only: None, still: 0, spots: None });
     }
 
     /// Something hidden, such as a ship lying in wait, that only the people and the ships' crews
     /// in `to` have found. They still have to be near enough.
     pub fn add_hidden(&mut self, kind: Kind, state: EntityState, mut to: Vec<EntityId>) {
         to.sort_unstable();
-        self.things.push(Thing { kind, state, at: DVec3::INFINITY, hull: None, only: Some(to), spots: None });
+        self.things.push(Thing { kind, state, at: DVec3::INFINITY, hull: None, only: Some(to), still: 0, spots: None });
     }
 
     /// Call once everything has been added.
@@ -140,15 +148,29 @@ impl Sight {
         self.frames = frames;
         self.tick = tick;
         self.walls = Walls::now(world, doors, tick);
-        for t in self.things.iter_mut().filter(|t| t.hull.is_none() && t.at.is_finite()) {
-            t.spots = match t.kind {
-                Kind::Person { .. } => self.walls.standing(t.at, over_ground(&self.frames, &t.state)),
-                Kind::Crate => self.walls.lying(t.at, over_ground(&self.frames, &t.state)),
+        let spots = side_by_side(&self.things, |t| {
+            let vel = || over_ground(&self.frames, &t.state);
+            match t.kind {
+                _ if t.hull.is_some() || !t.at.is_finite() => None,
+                Kind::Person { .. } => self.walls.standing(t.at, vel()),
+                Kind::Crate => self.walls.lying(t.at, vel()),
                 _ => None,
-            };
-        }
+            }
+        });
+        self.things.iter_mut().zip(spots).for_each(|(t, s)| t.spots = s);
         let big = world.bodies().iter().filter(|b| b.gravity.is_some());
         self.moons = big.map(|b| (world.body_pose(b.id, tick).pos, b.radius * SOLID)).collect();
+    }
+
+    /// Notes what has not changed since the list before this one. Call after [`Sight::finish`].
+    pub fn compare(&mut self, before: &Sight) {
+        let mut old = before.things.iter().peekable();
+        for t in &mut self.things {
+            while old.next_if(|o| o.state.id < t.state.id).is_some() {}
+            if let Some(o) = old.next_if(|o| settled(&o.state, &t.state)) {
+                t.still = if self.tick == before.tick { o.still } else { (o.still + 1).min(SETTLED) };
+            }
+        }
     }
 
     pub(crate) fn find(&self, id: EntityId) -> Option<usize> {
@@ -175,6 +197,15 @@ impl Sight {
         }
     }
 
+    /// A direction in the frame a thing is in, as seen from the star.
+    pub(crate) fn unframed(&self, id: EntityId, way: DVec3) -> Option<DVec3> {
+        match self.state(id)?.pose.frame {
+            FrameId::System => Some(way),
+            FrameId::Body(b) => Some(self.frames.get(&b)?.rot * way),
+            FrameId::Interior(ship) | FrameId::Beside(ship) => self.turned(ship, way),
+        }
+    }
+
     /// How far off the last ship is that `viewer` sees in full detail, metres.
     pub fn detail(&self, viewer: EntityId, known: &[EntityId]) -> f64 {
         let Some(me) = self.find(viewer).map(|i| self.things[i].at) else { return 0.0 };
@@ -196,6 +227,8 @@ impl Sight {
     pub fn look(&self, viewer: EntityId, known: &[EntityId]) -> Vec<EntityId> {
         let Some(me) = self.find(viewer).map(|i| &self.things[i]) else { return Vec::new() };
         let eyes = self.walls.viewer(me.at, over_ground(&self.frames, &me.state), me.hull.is_some());
+        // A moon further off than anything can be seen hides nothing.
+        let moons: Vec<_> = self.moons.iter().copied().filter(|m| m.0.distance_squared(me.at) < (SEE_FARTHEST * LINGER + m.1).powi(2)).collect();
         let mut known = known.iter().copied().peekable();
         let mut out = Vec::new();
         for t in &self.things {
@@ -205,7 +238,7 @@ impl Sight {
             // Whoever is in view is checked for having gone behind something about twice a second.
             // Whoever is not is checked every time, so that they appear at once.
             let trust = slack > 1.0 && !(id.0 + viewer.0 + self.tick.0 / LOOK).is_multiple_of(3);
-            if self.may_see(me, t, slack) && (trust || !self.behind_walls(me, eyes.as_ref(), t)) {
+            if self.may_see(me, t, slack, &moons) && (trust || !self.behind_walls(me, eyes.as_ref(), t)) {
                 out.push(id);
             }
         }
@@ -217,7 +250,7 @@ impl Sight {
         t.at.distance_squared(me.at) > BESIDE * BESIDE && self.walls.hide(eyes, spots)
     }
 
-    fn may_see(&self, me: &Thing, t: &Thing, slack: f64) -> bool {
+    fn may_see(&self, me: &Thing, t: &Thing, slack: f64, moons: &[(DVec3, f64)]) -> bool {
         let id = t.state.id;
         let mine = me.hull.map(|(ship, _)| ship);
         if id == me.state.id || mine == Some(id) || (mine.is_some() && mine == t.hull.map(|(ship, _)| ship)) {
@@ -243,7 +276,7 @@ impl Sight {
         let reach = t.hull.map_or(reach, |(_, shows)| reach.min(shows)) * slack;
         // Written so that a place nobody can work out counts as out of sight.
         let near = t.at.distance_squared(me.at) < reach * reach;
-        near && (reach <= SEE_PERSON * LINGER || !self.moons.iter().any(|m| blocks(*m, me.at, t.at)))
+        near && (reach <= SEE_PERSON * LINGER || !moons.iter().any(|m| blocks(*m, me.at, t.at)))
     }
 
     /// Encodes everything that moves, once, for [`Sight::pick`] to choose from.
@@ -267,6 +300,7 @@ impl Sight {
             }
         }
         let order = |a: &(f64, usize), b: &(f64, usize)| a.0.total_cmp(&b.0);
+        let many = near.len() > FEW;
         let crowd = near.len().saturating_sub(DETAIL);
         if crowd > 0 {
             near.select_nth_unstable_by(DETAIL, order);
@@ -282,7 +316,11 @@ impl Sight {
                     Kind::Crate => *far >= ROOM * ROOM,
                     _ => false,
                 };
-                let calm = if calm { TURNS } else { 1 };
+                let calm = match self.things[*i].still {
+                    _ if calm => TURNS,
+                    SETTLED if many => RESTS,
+                    _ => 1,
+                };
                 turn(*i, if *place < DETAIL { calm } else { calm.max(every) })
             })
             .map(|(_, t)| t)
@@ -302,6 +340,32 @@ impl Sight {
 }
 
 /// How fast something goes across the body it is measured from, in the star's axes.
+/// Whether so little changed in a tick that nobody would notice it missing from a snapshot or two.
+fn settled(a: &EntityState, b: &EntityState) -> bool {
+    let near = |a: f32, b: f32, by: f32| (a - b).abs() < by;
+    a.id == b.id
+        && a.pose.frame == b.pose.frame
+        && a.pose.pos.distance_squared(b.pose.pos) < 1e-6
+        && a.pose.rot.dot(b.pose.rot).abs() > 1.0 - 1e-9
+        && a.vel.linear.distance_squared(b.vel.linear) < 1e-4
+        && a.vel.angular.distance_squared(b.vel.angular) < 1e-6
+        && match (&a.ship, &b.ship) {
+            (Some(a), Some(b)) => {
+                // Cooling down after a landing takes minutes.
+                let cooled = ShipVisible { skin_temp: b.skin_temp, ..*a };
+                near(a.skin_temp, b.skin_temp, 1.0) && cooled == *b
+            }
+            (a, b) => a.is_none() && b.is_none(),
+        }
+        && match (&a.person, &b.person) {
+            (Some(a), Some(b)) => {
+                let turned = PersonVisible { look_yaw: b.look_yaw, look_pitch: b.look_pitch, ..*a };
+                near(a.look_yaw, b.look_yaw, 1e-3) && near(a.look_pitch, b.look_pitch, 1e-3) && turned == *b
+            }
+            (a, b) => a.is_none() && b.is_none(),
+        }
+}
+
 fn over_ground(frames: &BTreeMap<u16, Pose>, s: &EntityState) -> DVec3 {
     match s.pose.frame {
         FrameId::Body(b) => frames.get(&b).map_or(DVec3::ZERO, |f| f.rot * s.vel.linear),
@@ -433,5 +497,29 @@ mod tests {
             assert!(shot < 20 || last[1..].iter().all(|l| shot - l < 16), "someone waited over a second");
         }
         assert!(most <= DETAIL + SHARE + 5, "{most} in one snapshot");
+    }
+
+    #[test]
+    fn what_stands_still_is_sent_less_until_it_stirs() {
+        let world = World::tamber();
+        let known: Vec<_> = (1..=30).map(EntityId).collect();
+        let mut last = Sight::default();
+        let mut sent = Vec::new();
+        for tick in 1..=80u64 {
+            let mut s = Sight::default();
+            s.add(PERSON, at(1, CORRIN, 0.0));
+            s.add(PERSON, at(2, CORRIN, if tick < 61 { 5.0 } else { 5.0 + tick as f64 * 0.1 }));
+            (3..=30).for_each(|i| s.add(PERSON, at(i, CORRIN, i as f64)));
+            s.finish(&world, &AllDoors::default(), Tick(tick));
+            s.compare(&last);
+            if tick % 2 == 0 && s.states(&s.pick(ME, &known, Tick(tick))).any(|e| e.id.0 == 2) {
+                sent.push(tick);
+            }
+            last = s;
+        }
+        assert!(sent.windows(2).all(|w| w[1] - w[0] <= 6), "{sent:?}");
+        assert!(sent.iter().filter(|t| **t <= 60).count() < 16, "{sent:?}");
+        assert_eq!(last.pick(ME, &known[..5], Tick(80)).len(), 5, "a few are always sent");
+        assert!((62..=80).step_by(2).all(|t| sent.contains(&t)), "{sent:?}");
     }
 }

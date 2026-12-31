@@ -117,7 +117,7 @@
             (when: Lose, what: "wanderer", ends: true, warning: "If you leave Sill without every child, you have not finished the job."),
         ],
         steps: [
-            (goal: Do(Board, "child", 10), title: "Count ten children aboard", hint: "Count them again. One of them was the pilot's seat a moment ago."),
+            (goal: Do(Board, "child", 10), title: "Count ten children aboard", hint: "Count them again. One of them was in the pilot's seat a moment ago."),
             (goal: Do(Seat, "child", 10), title: "Strap in all ten", hint: "Best friends together, except for the two at the back."),
             (goal: Air("sill"), title: "Come down through Sill's thin air", hint: "It gets bumpy near the ground. Tell them that it is meant to."),
             (goal: Do(Scan, "geyser", 3), title: "Fly past three geysers", hint: "Each one has its own timing. Pass on the upwind side, or it will rain ice on you."),

@@ -1,8 +1,9 @@
 //! Bullets, beams and thrown things in flight, and which part of whom they meet.
 
 use super::fighter::Fighter;
-use glam::DVec3;
-use tl_core::{AccountId, EntityId, FrameId, Pose, Tick};
+use glam::{DQuat, DVec3};
+use std::collections::{BTreeMap, HashMap};
+use tl_core::{AccountId, EntityId, FrameId, Pose, Tick, TICK_DT};
 use tl_gear::{
     armour::{BodyPart, Side, Spot},
     catalogue::Energy,
@@ -27,6 +28,13 @@ pub struct Bullet {
     /// Full damage to here, and half from there.
     pub near: f64,
     pub half: f64,
+}
+
+impl Bullet {
+    /// How far it flies in a tick.
+    pub fn along(&self) -> DVec3 {
+        (self.vel * TICK_DT).clamp_length_max(self.most - self.far)
+    }
 }
 
 pub struct Tossed {
@@ -87,30 +95,54 @@ pub fn body_hit(from: DVec3, along: DVec3, height: f64, lying: bool) -> Option<(
     Some((s, Spot { part, side: across, tip }))
 }
 
+/// Nobody is touched by a line that passes further than this from their feet, metres.
+const ARM: f64 = 2.5;
+
 /// Meets a line with one fighter as they were at `when`.
-pub fn meets(around: &Around, f: &Fighter, when: Tick, frame: FrameId, from: DVec3, along: DVec3) -> Option<(f64, Spot)> {
+fn meets(around: &Around, f: &Fighter, when: Tick, frame: FrameId, from: DVec3, along: DVec3) -> Option<(f64, Spot)> {
     let foot = f.at(when);
     let pose = around.pose_in(&foot.pose(), frame)?;
-    if pose.pos.distance_squared(from + along * 0.5) > (along.length() * 0.5 + 2.5).powi(2) {
-        return None;
-    }
     let inv = pose.rot.inverse();
     let height = if f.seated { 1.35 } else { foot.height };
     body_hit(inv * (from - pose.pos), inv * along, height, !f.body.is_up() && !f.seated)
 }
 
-/// The first person on a line.
-pub fn first<'a>(
-    around: &Around,
-    all: impl Iterator<Item = (&'a AccountId, &'a Fighter)>,
-    but: AccountId,
-    when: Tick,
-    frame: FrameId,
-    from: DVec3,
-    along: DVec3,
-) -> Option<(f64, AccountId, Spot)> {
-    let met = all.filter(|(who, f)| **who != but && !f.body.is_dead()).filter_map(|(who, f)| meets(around, f, when, frame, from, along).map(|(s, spot)| (s, *who, spot)));
-    met.min_by(|a, b| a.0.total_cmp(&b.0))
+/// Where everybody stood, worked out once for all the shots of a tick that ask about the same
+/// moment and frame.
+#[derive(Default)]
+pub struct Stood(HashMap<(FrameId, Tick), Vec<(AccountId, DVec3)>>);
+
+impl Stood {
+    /// The first person on a line.
+    #[allow(clippy::too_many_arguments)]
+    pub fn first(
+        &mut self,
+        around: &Around,
+        all: &BTreeMap<AccountId, Fighter>,
+        but: AccountId,
+        when: Tick,
+        frame: FrameId,
+        from: DVec3,
+        along: DVec3,
+    ) -> Option<(f64, AccountId, Spot)> {
+        let stood = self.0.entry((frame, when)).or_insert_with(|| {
+            let feet = |f: &Fighter| {
+                let foot = f.at(when);
+                around.pose_in(&Pose { frame: foot.frame, pos: foot.pos, rot: DQuat::IDENTITY }, frame).map(|p| p.pos)
+            };
+            all.iter().filter_map(|(who, f)| Some((*who, feet(f)?))).collect()
+        });
+        let part = 1.0 / along.length_squared().max(1e-9);
+        let near = stood.iter().filter(|(_, at)| {
+            let to = *at - from;
+            (to - along * (to.dot(along) * part).clamp(0.0, 1.0)).length_squared() < ARM * ARM
+        });
+        let met = near.filter(|(who, _)| *who != but).filter_map(|(who, _)| {
+            let f = all.get(who).filter(|f| !f.body.is_dead())?;
+            meets(around, f, when, frame, from, along).map(|(s, spot)| (s, *who, spot))
+        });
+        met.min_by(|a, b| a.0.total_cmp(&b.0))
+    }
 }
 
 /// Something lying in the world that belongs to nobody alive.

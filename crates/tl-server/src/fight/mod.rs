@@ -14,6 +14,7 @@ mod prison;
 mod shop;
 mod shots;
 mod stuck;
+mod tally;
 
 use beds::Supplies;
 use cameras::Camera;
@@ -47,7 +48,7 @@ use tl_jobs::locker;
 use tl_law::book::Witness;
 use tl_ledger::{npc_account, Batch, Entry, Ledger, LedgerError, Outcome, RecordChange, Storage};
 use tl_sim::{scene, Around};
-use tl_world::{body, Environment};
+use tl_world::body;
 
 const KIND_FIGHTER: &str = "fighter";
 const KIND_STOCK: &str = "gear_stock";
@@ -138,12 +139,18 @@ impl Here<'_, '_> {
     }
 }
 
+/// Ticks that others wait to hear how worn someone's plates are.
+const WORN: u64 = 45;
+
 pub enum Say {
     Me(AccountId, GameEvent),
     /// To everyone who can see this.
     Seen(EntityId, GameEvent),
-    /// The same, except to this person, who has been told already.
-    Others(AccountId, EntityId, GameEvent),
+    /// The same, of something small, such as a magazine going in: in a crowd only of the nearest.
+    /// This other person always hears if they see it.
+    Near(EntityId, Option<AccountId>, GameEvent),
+    /// Shots by this person, who knows already, to those near enough to hear.
+    Shots(AccountId, EntityId, Burst),
 }
 
 /// A shot or shout that the computer's people may hear.
@@ -432,7 +439,7 @@ impl Fight {
 
     /// People and packs that only this module knows: what they are, where, and how they move.
     pub fn others(&self) -> impl Iterator<Item = (EntityId, EntityKind, Pose, Option<&FootState>)> {
-        let people = self.fighters.values().filter(|f| f.is_npc()).map(|f| (f.id, EntityKind::Person { name: f.name.clone() }, f.foot.pose(), Some(&f.foot)));
+        let people = self.fighters.values().filter(|f| f.is_npc()).map(|f| (f.id, EntityKind::Person { name: f.name.clone(), player: false }, f.foot.pose(), Some(&f.foot)));
         people.chain(self.remains.iter().map(|r| (r.entity, EntityKind::Pack { name: r.name.clone() }, r.pose, None)))
             .chain(self.stuck.iter().map(|s| (s.id, s.kind(), s.pose, None)))
     }
@@ -444,9 +451,11 @@ impl Fight {
     /// What someone who has just caught sight of a person must be told.
     pub fn intro(&self, id: EntityId) -> Vec<GameEvent> {
         let Some((who, f)) = self.fighters.iter().find(|(_, f)| f.id == id) else { return Vec::new() };
+        // What everyone was told last is quicker to copy than to work out, and is true unless news waits.
+        let ((pieces, paint), guns) = if f.untold { (f.wearing(), f.slung()) } else { (f.told.wearing.clone(), f.told.slung.clone()) };
         let mut out = vec![
-            FightEvent::Wearing { who: id, pieces: f.wearing().0, paint: f.kit.paint },
-            FightEvent::Slung { who: id, guns: f.slung() },
+            FightEvent::Wearing { who: id, pieces, paint },
+            FightEvent::Slung { who: id, guns },
             FightEvent::Fettle { who: id, how: f.fettle() },
         ];
         if f.told.holding.0.is_some() {
@@ -563,13 +572,13 @@ impl Fight {
             A::Rest { target, point } => self.rest(h, who, target, &point),
             A::Browse { target, point } => self.browse(h, who, target, &point),
             A::Buy { target, point, id, count } => self.buy(h, who, tx, target, &point, &id, count),
-            A::Take { stored } => self.take(h, who, stored.into()),
-            A::TakeMade { item } => self.take_made(h, who, item),
-            A::Store { gun } => self.store(h, who, gun.into()),
-            A::FitPart { gun, part } => self.fit_part(h, who, gun.into(), &part),
-            A::TakeOff { slot } => self.take_off(h, who, &slot),
-            A::RemovePart { gun, part } => self.remove_part(h, who, gun.into(), &part),
-            A::Paint { paint } => self.paint(h, who, paint),
+            A::Take { stored } => self.take(h, who, tx, stored.into()),
+            A::TakeMade { item } => self.take_made(h, who, tx, item),
+            A::Store { gun } => self.store(h, who, tx, gun.into()),
+            A::FitPart { gun, part } => self.fit_part(h, who, tx, gun.into(), &part),
+            A::TakeOff { slot } => self.take_off(h, who, tx, &slot),
+            A::RemovePart { gun, part } => self.remove_part(h, who, tx, gun.into(), &part),
+            A::Paint { paint } => self.paint(h, who, tx, paint),
             A::Arrest { who: on } => self.arrest(h, who, tx, on),
             A::PayFines => self.pay_fines(h, who, tx),
             A::JoinMarshals => self.join_marshals(h, who),
@@ -691,9 +700,10 @@ impl Fight {
             let dead = tick < f.dead_power && matches!(spec.ammo.energy(), Energy::Beam | Energy::Rail);
             let press = std::mem::take(&mut f.press);
             let input = GunInput { trigger: f.input.trigger && usable && f.hold.can_fire() && !dead, ..press };
+            let gravity = f.pull(h.around);
             let g = &mut f.kit.guns[i];
             let dt = if g.reloading() { TICK_DT / s.slow_hands } else { TICK_DT };
-            let events = g.step(spec, &stats, &input, &mut f.kit.pouch, &gun::Around { gravity: h.around.weight(f.foot.frame, f.foot.pos).length() / 9.81, dust: 0.0 }, dt);
+            let events = g.step(spec, &stats, &input, &mut f.kit.pouch, &gun::Around { gravity, dust: 0.0 }, dt);
             let cone = f.kit.guns[i].cone(&stats, f.hold.aimed);
             for e in events {
                 let what = match e {
@@ -766,7 +776,7 @@ impl Fight {
                     GunEvent::Cycled | GunEvent::Charging(_) | GunEvent::ModeReady(_) => continue,
                 };
                 f.untold |= matches!(what, GunMoment::ReloadDone | GunMoment::Jammed);
-                self.say.push(Say::Seen(f.id, GameEvent::Fight(FightEvent::Gun { who: f.id, what })));
+                self.say.push(Say::Near(f.id, None, GameEvent::Fight(FightEvent::Gun { who: f.id, what })));
             }
         }
         self.bullets.extend(shots);
@@ -775,10 +785,13 @@ impl Fight {
     fn fly(&mut self, h: &mut Here) {
         let tick = h.tick();
         let mut going = Vec::new();
-        for mut b in std::mem::take(&mut self.bullets) {
-            let along = (b.vel * TICK_DT).clamp_length_max(b.most - b.far);
-            let wall = h.around.struck(b.frame, b.pos, along);
-            let met = shots::first(h.around, self.fighters.iter(), b.by, Tick(tick.0.saturating_sub(b.late)), b.frame, b.pos, along);
+        let mut stood = shots::Stood::default();
+        let bullets = std::mem::take(&mut self.bullets);
+        // Walls do not change while this tick's bullets fly, so each can be asked about on its own.
+        let walls = crate::game::side_by_side(&bullets, |b| h.around.struck(b.frame, b.pos, b.along()));
+        for (mut b, wall) in bullets.into_iter().zip(walls) {
+            let along = b.along();
+            let met = stood.first(h.around, &self.fighters, b.by, Tick(tick.0.saturating_sub(b.late)), b.frame, b.pos, along);
             let met = met.filter(|m| wall.is_none_or(|w| m.0 < w.part));
             let part = met.map(|m| m.0).or(wall.map(|w| w.part));
             if b.energy == Energy::Blast {
@@ -1011,7 +1024,7 @@ impl Fight {
         let event = GameEvent::Fight(FightEvent::Struck { who: id, limb, plate });
         if tick.0 >= f.struck_at.0 + STRUCK || f.struck_at.0 == 0 {
             f.struck_at = tick;
-            self.say.push(Say::Seen(id, event));
+            self.say.push(Say::Near(id, by, event));
         } else if f.mind.is_none() {
             self.say.push(Say::Me(on, event));
         }
@@ -1045,19 +1058,30 @@ impl Fight {
 
     /// Whether the law minds, and who saw.
     fn judge(&mut self, h: &mut Here, by: AccountId, on: AccountId, died: bool, lasting: bool) {
-        if by == on || self.side(by).is_some() {
+        if by == on || self.side(by).is_some() || self.posts.iter().any(|p| npc_account(&p.key) == by) {
             return;
         }
         let outlaw = self.side(on) == Some(Side::Outlaw);
         let Self { fighters, law, .. } = self;
-        let (Some(a), Some(b)) = (fighters.get(&by), fighters.get(&on)) else { return };
+        let Some(b) = fighters.get(&on) else { return };
+        // Whoever left the game before their victim bled to death still answers for it.
+        let a = fighters.get(&by).unwrap_or(b);
         let area = law::area(h.around.outside_frame(&outside(h.around, &b.foot.pose())));
-        let filmed = cameras::seen(&self.cameras, &self.stuck, &self.smoke, h.around, [&a.foot, &b.foot]);
+        // One is enough, so who is quick to ask goes first: who was hurt, the cameras, then everyone near.
         let witnesses = || {
-            let near = fighters.iter().filter(|(w, f)| **w != by && f.online && (f.body.is_up() || **w == on && !died));
-            let near = near.filter(|(w, f)| **w == on || f.mind.as_ref().is_none_or(|m| self.data.kinds[&m.kind].side != Side::Outlaw));
-            let near = near.filter(|(w, f)| **w == on || (apart(h.around, &f.foot.pose(), &b.foot.pose()) < WITNESS && (in_view(h.around, &f.foot, &a.foot) || in_view(h.around, &f.foot, &b.foot)))).map(|_| (Witness::Person, false));
-            near.chain(filmed.then_some((Witness::Camera, false))).collect()
+            if b.online && !died {
+                return vec![(Witness::Person, false)];
+            }
+            if cameras::seen(&self.cameras, &self.stuck, &self.smoke, h.around, [&a.foot, &b.foot]) {
+                return vec![(Witness::Camera, false)];
+            }
+            let saw = |(w, f): (&AccountId, &Fighter)| {
+                *w != by && *w != on && f.online && f.body.is_up()
+                    && f.mind.as_ref().is_none_or(|m| self.data.kinds[&m.kind].side != Side::Outlaw)
+                    && apart(h.around, &f.foot.pose(), &b.foot.pose()) < WITNESS
+                    && (in_view(h.around, &f.foot, &a.foot) || in_view(h.around, &f.foot, &b.foot))
+            };
+            fighters.iter().any(saw).then_some((Witness::Person, false)).into_iter().collect()
         };
         let (warn, crime) = law.harmed(by, on, died, lasting, outlaw, area, witnesses, h.now);
         self.accuse(h, by, on, warn, crime);
@@ -1071,7 +1095,7 @@ impl Fight {
         if let Some((id, crime)) = crime {
             self.alarm.insert(by, Tick(h.tick().0 + ALARM));
             if crime == tl_law::Crime::Assault {
-                let name = self.fighters[&by].name.clone();
+                let name = self.fighters.get(&by).map_or("Someone who has left".into(), |f| f.name.clone());
                 self.me(on, FightEvent::Wronged { by: name, crime: id });
             }
         }
@@ -1135,12 +1159,22 @@ impl Fight {
                 f.told.wanted = wanted;
                 seen(FightEvent::Wanted { who: id, wanted });
             }
-            if f.untold {
+            if f.untold || f.worn_waits.is_some_and(|t| tick >= t) {
                 let wearing = f.wearing();
-                if wearing != f.told.wearing {
+                let was = &f.told.wearing;
+                // In a fight plates wear with every hit. That can wait a little, other clothes cannot.
+                let dressed = wearing.1 != was.1 || !wearing.0.iter().map(|p| &p.0).eq(was.0.iter().map(|p| &p.0));
+                if wearing == *was {
+                    f.worn_waits = None;
+                } else if dressed || f.worn_waits.is_some_and(|t| tick >= t) {
+                    f.worn_waits = None;
                     f.told.wearing.clone_from(&wearing);
                     seen(FightEvent::Wearing { who: id, pieces: wearing.0, paint: wearing.1 });
+                } else if f.worn_waits.is_none() {
+                    f.worn_waits = Some(Tick(tick.0 + WORN));
                 }
+            }
+            if f.untold {
                 let guns = f.slung();
                 if guns != f.told.slung {
                     f.told.slung.clone_from(&guns);
@@ -1196,8 +1230,25 @@ impl Fight {
         self.take_in(h, on);
     }
 
+    pub fn charge_for_test(&mut self, h: &Here, crime: tl_law::Crime, by: AccountId, on: AccountId) {
+        self.law.report(crime, by, Some(on), "vantry", vec![(Witness::Person, false)], h.now);
+    }
+
+    /// Seconds they still have to serve.
+    pub fn sentence_left(&self, who: AccountId, now: i64) -> Option<i64> {
+        self.law.prison.left(who, now)
+    }
+
     pub fn give_supplies_for_test(&mut self, who: AccountId, n: u32) {
         self.fighters.get_mut(&who).expect("joined").kit.supplies += n;
+    }
+    /// This gun in hand, set to keep firing, with twelve magazines.
+    #[doc(hidden)]
+    pub fn arm_for_test(&mut self, who: AccountId, gun: &str) {
+        let f = self.fighters.get_mut(&who).expect("joined");
+        f.kit.arm(&self.cat, gun, 12);
+        f.draw(&self.cat, Some(f.kit.guns.len() - 1));
+        f.press.next_mode = true;
     }
     #[doc(hidden)]
     pub fn record_of(&self, who: AccountId) -> tl_core::fight::RecordCard {

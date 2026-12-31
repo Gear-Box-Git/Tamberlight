@@ -49,13 +49,15 @@ pub enum RefuseReason {
     /// Coming back soon; the client keeps trying.
     Restarting,
     BadName,
-    /// Sent something no honest client sends, or could not keep up.
+    /// Sent something no honest client sends.
     BadData,
+    /// Could not keep up, or never got its greeting through, as on a very bad line. The client keeps trying.
+    TooSlow,
 }
 
 impl RefuseReason {
-    const ALL: [Self; 7] =
-        [Self::WrongVersion, Self::Full, Self::NotAllowed, Self::SignedInElsewhere, Self::Restarting, Self::BadName, Self::BadData];
+    const ALL: [Self; 8] =
+        [Self::WrongVersion, Self::Full, Self::NotAllowed, Self::SignedInElsewhere, Self::Restarting, Self::BadName, Self::BadData, Self::TooSlow];
     pub(crate) fn code(self) -> VarInt {
         VarInt::from_u32(self as u32 + 1)
     }
@@ -231,7 +233,7 @@ impl Server {
     fn queue(&self, account: AccountId, msg: FromServer) {
         if let Some(p) = self.shared.state().peers.get(&account).filter(|p| p.accepted) {
             if let Err(mpsc::error::TrySendError::Full(_)) = p.out.try_send(msg) {
-                p.link.close(RefuseReason::BadData.code(), b"too slow");
+                p.link.close(RefuseReason::TooSlow.code(), b"");
             }
         }
     }
@@ -242,7 +244,10 @@ impl Server {
         session.replies.insert(id.seq, result);
         // Not accepted yet: `accept` sends every remembered reply.
         if let Some(p) = state.peers.get(&account).filter(|p| p.accepted) {
-            let _ = p.out.try_send(FromServer::Msg(ToClient::Reply { seq: id.seq, result }));
+            if let Err(mpsc::error::TrySendError::Full(_)) = p.out.try_send(FromServer::Msg(ToClient::Reply { seq: id.seq, result })) {
+                // It comes again on `accept`, so they do not wait for it for ever.
+                p.link.close(RefuseReason::TooSlow.code(), b"");
+            }
         }
     }
 
@@ -397,7 +402,7 @@ async fn introduce(incoming: Incoming, shared: Arc<Shared>, known: Arc<AtomicBoo
         Ok((tx, rx, hello, name))
     })
     .await
-    .unwrap_or(Err(RefuseReason::BadData));
+    .unwrap_or(Err(RefuseReason::TooSlow));
     if known.swap(true, Ordering::AcqRel) {
         return;
     }
@@ -502,7 +507,7 @@ async fn serve(
     };
     // Does nothing if the connection is closed already.
     let on_purpose = matches!(link.close_reason(), Some(quinn::ConnectionError::ApplicationClosed(c)) if c.error_code == 0u32.into());
-    link.close(reason.unwrap_or(RefuseReason::BadData).code(), b"");
+    link.close(reason.unwrap_or(RefuseReason::TooSlow).code(), b"");
 
     let mut state = shared.state();
     if state.peers.get(&account).is_some_and(|p| p.conn == conn) {

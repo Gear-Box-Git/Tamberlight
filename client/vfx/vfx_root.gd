@@ -445,6 +445,20 @@ func _knock(id: int, turn: Quaternion, m: Move, change: Vector3, gone: float) ->
 	return true
 
 
+## Two ships ran into each other: sparks between them, once. ShipKnocks finds it out.
+func ships_met(a: int, b: int, into: float) -> void:
+	if not ships.has(a) or not ships.has(b) or _now() - maxf(_moves[a].knocked, _moves[b].knocked) < 0.4:
+		return
+	_moves[a].knocked = _now()
+	_moves[b].knocked = _now()
+	var at: Transform3D = _game.call("transform_of", a)
+	var other: Transform3D = _game.call("transform_of", b)
+	var away := (at.origin - other.origin).normalized()
+	var on := (at * ships[a].touching(at.basis.inverse() * -away) + other * ships[b].touching(other.basis.inverse() * away)) * 0.5
+	bursts.haze = _haze_at(on)
+	bursts.sparks(on, away, 0.3 + smoothstep(0.3, 8.0, into), up_at(on) * -6.0 if _world().has("planet") else Vector3.ZERO, _place_of.bind(a))
+
+
 # --- people, crates and doors ----------------------------------------------
 
 ## A crate let go out of doors, on something that has dust to give.

@@ -46,7 +46,7 @@
         pay: 4300, deposit: 300, due_minutes: 40, late_loses: 60, damage_loses: 80, after: "first_delivery",
         steps: [
             (goal: Load, title: "Carry 8 blocks aboard", hint: "They wait by the freight lift. Put the first ones at the front of the hold."),
-            (goal: Do(Stow, "core_ice", 8), title: "Strap down every block", hint: "Choose strap it down when you set a block on the deck."),
+            (goal: Do(Stow, "core_ice", 8), title: "Strap down every block", hint: "Choose Strap it down when you set a block on the deck."),
             (goal: Leave("corrin"), title: "Leave Corrin", hint: "Call the tower, then lift off."),
             (goal: Burn, title: "Start the long burn", hint: "Line up with the marker, open the heat panels, then go."),
             (goal: Air("oru"), title: "Come down through the air", hint: "Close the heat panels and follow the guide line."),
@@ -81,8 +81,8 @@
         pay: 3900, damage_loses: 100, expires_minutes: 32, after: "first_delivery",
         steps: [
             (goal: Load, title: "Take both boxes aboard", hint: "They are in your hangar. Every second counts from now."),
-            (goal: Do(Stow, "blood_plasma", 2), title: "Strap both boxes down", hint: "Choose strap it down when you set a box on the deck."),
-            (goal: Clearance("corrin"), title: "Call the tower", hint: "Ask for permission to leave. A fine would cost you time as well."),
+            (goal: Do(Stow, "blood_plasma", 2), title: "Strap both boxes down", hint: "Choose Strap it down when you set a box on the deck."),
+            (goal: Clearance("corrin"), title: "Call the tower", hint: "Ask for permission to leave. The hangar door stays shut until you do."),
             (goal: Leave("corrin"), title: "Leave Corrin", hint: "Lift off and follow the lights out."),
             (goal: Air("oru"), title: "Come down through the air", hint: "Fast is good. Broken boxes are not."),
             (goal: Land("vantry"), title: "Land at Vantry", hint: "Take the pad you are given. Every pad is close to the street."),
@@ -98,7 +98,7 @@
         pay: 1900, due_minutes: 60, late_loses: 20, damage_loses: 100, after: "first_delivery",
         steps: [
             (goal: Load, title: "Carry both cases to your ship", hint: "They stand in the clinic, at the end of the street."),
-            (goal: Do(Stow, "sample_cores", 2), title: "Strap both cases down", hint: "Choose strap it down when you set a case on the deck."),
+            (goal: Do(Stow, "sample_cores", 2), title: "Strap both cases down", hint: "Choose Strap it down when you set a case on the deck."),
             (goal: Leave("vantry"), title: "Leave Vantry", hint: "Call the tower, then lift off."),
             (goal: Burn, title: "Start the long burn", hint: "Line up with the marker, open the heat panels, then go."),
             (goal: Land("corrin"), title: "Land at Corrin", hint: "Set her down softly. The cases feel every knock."),
@@ -348,7 +348,7 @@
         steps: [
             (goal: Clearance("vantry"), title: "Call the tower", hint: "Ask for permission to leave before the engines are warm."),
             (goal: Leave("vantry"), title: "Leave Vantry", hint: "Climb straight up. The markers are above the canyon."),
-            (goal: Do(Scoop, "clean_air", 1000), title: "Scoop 1000 kg of air", hint: "Hold still for twelve seconds at each marker. Come in slowly, because stopping takes longer up here."),
+            (goal: Do(Scoop, "clean_air", 1000), title: "Scoop 1,000 kg of air", hint: "Hold still for twelve seconds at each marker. Come in slowly, because stopping takes longer up here."),
         ],
     ),
 
@@ -444,7 +444,7 @@
         ],
         mishaps: [(when: Accuse, what: "innocent", loses: 40, warning: "Naming the wrong person costs you two fifths of the pay each time.")],
         steps: [
-            (goal: Do(Scan, "clue", 4), title: "Scan 4 clues", hint: "Start by the fence at the end of the street and work back to the pads."),
+            (goal: Do(Scan, "clue", 4), title: "Scan 4 clues", hint: "Start by the fence at the cutting, east of the pads, and work back to pad one."),
             (goal: Do(Compare, "statement", 5), title: "Question 5 people", hint: "Scan each of the five. Listen for the cough and the whistling."),
             (goal: Do(Accuse, "culprit", 1), title: "Name who did it", hint: "Check all four clues first. Then hold the scanner on that person for five seconds."),
         ],
@@ -460,7 +460,7 @@
         from: "vantry.pad", to: "corrin.freight", pay: 1700, damage_loses: 50, after: "repair_four_leaks",
         setup: [(tag: "cart", what: "dead_power_cart", at: "vantry.pad", count: 2), (tag: "panel", what: "cart_panel", at: "vantry.pad", count: 4)],
         steps: [
-            (goal: Do(Isolate, "cart", 2), title: "Make 2 carts safe", hint: "Hold the patch head on each cart until the last charge is gone."),
+            (goal: Do(Isolate, "cart", 2), title: "Make 2 carts safe", hint: "Hold the sealer on each cart until the last charge is gone."),
             (goal: Do(Cut, "panel", 4), title: "Cut out 4 panels", hint: "Change to the cutter. There are two panels in each cart."),
             (goal: Load, title: "Load 2 crates", hint: "The pieces are packed and waiting by pad one. Carry them aboard and strap them down."),
             (goal: Leave("vantry"), title: "Leave Vantry", hint: "Call the tower, then lift off."),
@@ -477,7 +477,7 @@
         from: "vantry.pad", to: "corrin.freight", pay: 2700, damage_loses: 50, after: "salvage_old_power_carts",
         setup: [(tag: "wagon", what: "worn_fuel_wagon", at: "vantry.pad", count: 2), (tag: "seam", what: "wagon_seam", at: "vantry.pad", count: 6)],
         steps: [
-            (goal: Do(Scan, "wagon", 2), title: "Check 2 wagons for fuel", hint: "Never cut a tank before you have scanned it. One wagon is on each of the end pads."),
+            (goal: Do(Scan, "wagon", 2), title: "Check 2 wagons for fuel", hint: "Never cut a tank before you have scanned it. One wagon is on pad two and the other is on pad three."),
             (goal: Do(Cut, "seam", 6), title: "Cut 6 seams", hint: "Hold the cutter on each mark for six seconds. Follow the sparks."),
             (goal: Load, title: "Have 4 tonnes loaded", hint: "Open the shop from the job board, choose Job cargo and have it loaded."),
             (goal: Leave("vantry"), title: "Leave Vantry", hint: "The ship is heavy now. Give the engines time to lift her."),
@@ -542,7 +542,7 @@
     ),
     "bounty_a_deserter_in_a_stoat": (
         title: "A deserter in a Stoat",
-        summary: "A pilot left the Conclave without giving back the ship. A Stoat is small, fast and well armed, so bring a gunner.",
+        summary: "A pilot left Ostrell Bastion without giving back the ship. A Stoat is small, fast and well armed, so bring a gunner.",
         work: BountyHunting, grade: Skilled, trial: true, ships: ["tern"],
         client: "harbour_board", danger: High, from: "corrin.freight", to: "corrin.freight", pay: 2800, after: "bounty_the_scrap_thief",
         setup: [(tag: "last_seen", what: "empty_space", at: "corrin.freight"), (tag: "raider", what: "raider_ship", at: "corrin.freight")],

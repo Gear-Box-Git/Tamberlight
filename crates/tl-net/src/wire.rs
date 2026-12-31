@@ -2,14 +2,14 @@
 
 use crate::voice::Heard;
 use glam::{DQuat, DVec3};
+use std::f32::consts::TAU;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tl_core::{
     fight::FightAction,
     deal::DealAsk,
     make::MakeAsk,
     msg::{Action, EntityState, InputFrame, Request, Snapshot, ToClient, PROTOCOL},
-    person::PersonVisible,
-    person::PersonOwn,
+    person::{PersonOwn, PersonVisible, Stance, ToolHead},
     ship::{FlightMode, ShipOwn, ShipVisible},
     test::TestAsk,
     social::{Right, SocialAsk, Whom},
@@ -18,7 +18,7 @@ use tl_core::{
 };
 
 /// Bump when this crate's own format changes. `tl_core::msg::PROTOCOL` covers the messages.
-const FORMAT: u32 = 4;
+const FORMAT: u32 = 5;
 
 /// What both ends must agree on.
 pub const fn version() -> u32 {
@@ -195,7 +195,7 @@ pub(crate) fn pack(head: &Snapshot, entities: &[&PackedEntity], own: Option<&[u8
     }
 }
 
-/// An entity in about 50 bytes instead of 170. Positions to the millimetre anywhere in the
+/// An entity in about 50 bytes instead of 170, or 32 for a person. Positions to the millimetre anywhere in the
 /// system, directions to a few millionths of a radian.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Packed {
@@ -206,8 +206,25 @@ pub(crate) struct Packed {
     /// Centimetres a second, and ten-thousandths of a radian a second. Small numbers take few bytes.
     linear: [i64; 3],
     angular: Option<[i32; 3]>,
-    ship: Option<PackedShip>,
-    person: Option<PersonVisible>,
+    what: What,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+enum What {
+    Thing,
+    Person(PackedPerson),
+    Ship(PackedShip),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct PackedPerson {
+    stance: Stance,
+    /// Yaw and pitch, each as a share of a whole turn.
+    look: [[u8; 2]; 2],
+    /// 1 for a helmet, 2 for holding on, 4 for a tool that is working.
+    does: u8,
+    /// Most hands are empty.
+    hands: Option<(Option<EntityId>, Option<ToolHead>)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -225,6 +242,14 @@ struct PackedShip {
 const SPEED: f64 = 100.0;
 const SPIN: f64 = 10_000.0;
 
+fn pack_turn(v: f32) -> [u8; 2] {
+    (((v / TAU).rem_euclid(1.0) * 65_536.0).round() as u32 as u16).to_le_bytes()
+}
+
+fn unpack_turn(v: [u8; 2]) -> f32 {
+    f32::from(i16::from_le_bytes(v)) / 65_536.0 * TAU
+}
+
 fn unit(v: f32) -> u8 {
     (v.clamp(0.0, 1.0) * 255.0).round() as u8
 }
@@ -239,17 +264,25 @@ impl Packed {
             rot: pack_rot(e.pose.rot),
             linear: e.vel.linear.to_array().map(|v| (v * SPEED).round() as i64),
             angular: (angular != [0; 3]).then_some(angular),
-            ship: e.ship.map(|s| PackedShip {
-                mode: s.mode,
-                throttle: unit(s.throttle),
-                lift: unit(s.lift),
-                gear: unit(s.gear),
-                panels: unit(s.panels),
-                flaps: s.flaps.map(|f| (f * 10_000.0).round() as i16),
-                skin_temp: s.skin_temp.round() as u16,
-                dimmed: unit(s.dimmed),
-            }),
-            person: e.person,
+            what: match (&e.person, &e.ship) {
+                (Some(p), _) => What::Person(PackedPerson {
+                    stance: p.stance,
+                    look: [p.look_yaw, p.look_pitch].map(pack_turn),
+                    does: u8::from(p.helmet_on) | u8::from(p.holding) << 1 | u8::from(p.tool_on) << 2,
+                    hands: (p.carrying.is_some() || p.tool.is_some()).then_some((p.carrying, p.tool)),
+                }),
+                (None, Some(s)) => What::Ship(PackedShip {
+                    mode: s.mode,
+                    throttle: unit(s.throttle),
+                    lift: unit(s.lift),
+                    gear: unit(s.gear),
+                    panels: unit(s.panels),
+                    flaps: s.flaps.map(|f| (f * 10_000.0).round() as i16),
+                    skin_temp: s.skin_temp.round() as u16,
+                    dimmed: unit(s.dimmed),
+                }),
+                _ => What::Thing,
+            },
         }
     }
 
@@ -265,7 +298,7 @@ impl Packed {
                 linear: DVec3::from_array(self.linear.map(|v| v as f64 / SPEED)),
                 angular: self.angular.map_or(DVec3::ZERO, |a| DVec3::from_array(a.map(|v| f64::from(v) / SPIN))),
             },
-            ship: self.ship.as_ref().map(|s| ShipVisible {
+            ship: if let What::Ship(s) = &self.what { Some(ShipVisible {
                 mode: s.mode,
                 throttle: s.throttle as f32 / 255.0,
                 lift: s.lift as f32 / 255.0,
@@ -274,8 +307,15 @@ impl Packed {
                 flaps: s.flaps.map(|f| f as f32 / 10_000.0),
                 skin_temp: s.skin_temp as f32,
                 dimmed: s.dimmed as f32 / 255.0,
-            }),
-            person: self.person,
+            }) } else { None },
+            person: if let What::Person(p) = &self.what {
+                let [look_yaw, look_pitch] = p.look.map(unpack_turn);
+                let (carrying, tool) = p.hands.unwrap_or_default();
+                let does = |bit| p.does & bit != 0;
+                Some(PersonVisible { stance: p.stance, look_yaw, look_pitch, helmet_on: does(1), holding: does(2), carrying, tool, tool_on: does(4) })
+            } else {
+                None
+            },
         }
     }
 }
@@ -392,6 +432,7 @@ fn social_ok(ask: &SocialAsk) -> bool {
         SocialAsk::Split(parts) => parts.len() <= MAX_ITEMS,
         SocialAsk::Mark(Some(m)) => m.label.len() <= MAX_LABEL && m.at.pos.is_finite() && m.at.rot.is_finite(),
         SocialAsk::Found { name, tag } => name.len() <= MAX_LABEL && tag.len() <= MAX_LABEL,
+        SocialAsk::WearLook { look, .. } => look.len() <= MAX_LABEL,
         SocialAsk::EditRank { to, .. } => to.name.len() <= MAX_LABEL && to.may.len() <= Right::ALL.len(),
         _ => true,
     }
@@ -447,6 +488,7 @@ mod tests {
         both(mark(MAX_LABEL, 1.0), mark(MAX_LABEL + 1, 1.0));
         both(mark(0, 1.0), mark(0, f64::NAN));
         both(SocialAsk::Found { name: long(3), tag: long(3) }, SocialAsk::Found { name: long(3), tag: long(MAX_LABEL + 1) });
+        both(SocialAsk::WearLook { look: long(MAX_LABEL), on: true }, SocialAsk::WearLook { look: long(MAX_LABEL + 1), on: true });
         let rank = |n: usize, rights: usize| SocialAsk::EditRank { rank: None, to: RankCard { name: long(n), may: vec![Right::Use; rights], daily: 0 } };
         both(rank(3, Right::ALL.len()), rank(3, Right::ALL.len() + 1));
         both(rank(3, 0), rank(MAX_LABEL + 1, 0));
@@ -487,6 +529,24 @@ mod tests {
             assert!((back.vel.angular - e.vel.angular).abs().max_element() < 0.0001);
         }
         assert!(encode(&Packed::new(&entity(300))).len() < 65);
+    }
+
+    #[test]
+    fn a_person_is_small_and_comes_back_the_same() {
+        let mut e = entity(300);
+        (e.ship, e.vel) = (None, Velocity { linear: DVec3::new(1.5, -0.2, 2.0), angular: DVec3::ZERO });
+        e.pose = Pose { frame: FrameId::Body(7), pos: DVec3::new(-250.0, 3.0, 60.0), ..e.pose };
+        for (yaw, pitch, on) in [(-2.0, 1.5, true), (0.0, 0.0, false), (3.1, -1.5, true)] {
+            let hands = on.then_some((Some(EntityId(77)), Some(ToolHead::Cutter)));
+            let (carrying, tool) = hands.unwrap_or_default();
+            let was = PersonVisible { stance: Stance::Crouch, look_yaw: yaw, look_pitch: pitch, helmet_on: on, holding: !on, carrying, tool, tool_on: on };
+            e.person = Some(was);
+            let is = Packed::new(&e).unpack().person.unwrap();
+            assert!((is.look_yaw - yaw).abs() < 1e-4 && (is.look_pitch - pitch).abs() < 1e-4);
+            assert_eq!(PersonVisible { look_yaw: yaw, look_pitch: pitch, ..is }, was);
+            let size = PackedEntity::new(&e).0.len();
+            assert!(size <= if on { 36 } else { 32 }, "{size}");
+        }
     }
 
     #[test]

@@ -49,6 +49,9 @@ MATERIALS = {
     "apron": _m("#6E6A64", 0.8, 0.0, "damp_slab", 14.0, spec=1.0),
     "pad_slab": _m("#6E6A64", 0.75, 0.0, "damp_slab", 24.0, spec=1.0),
     "cliff": _m("#A8714F", 0.95, 0.0, "rock", 60.0),
+    "strata": _m("#CC9E75", 0.95, 0.0, "strata", 60.0),  # canyon wall
+    "strata_near": _m("#C08A62", 0.95, 0.0, "strata", 18.0),  # the same beds for rock at arm's length
+    "dust": _m("#A8714F", 0.95, 0.0, "concrete", 5.0),  # trodden or weathered rock seen from above
     "terrazzo": _m("#C9C3BB", 0.3, 0.0, "terrazzo", 2.0),
     "timber": _m("#7A5C43", 0.6, 0.0, "wood", 1.5),
     "timber_dark": _m("#4A3526", 0.7, 0.0, "wood", 1.5),
@@ -94,6 +97,7 @@ MATERIALS = {
     "lamp_cool": _m("#F2F5FF", 0.5, emit=7.0),
     "lamp_warm": _m("#FFC98A", 0.5, emit=6.0),
     "window_warm": _m("#FFCE93", 0.4, emit=1.4),
+    "window_dusk": _m("#FFCE93", 0.4, emit=0.1),  # give it a dark vertex colour: a dark pane by day, a lit one by night
     "pane_amber": _m("#C9792E", 0.4, emit=0.8),
     "glow_dull": _m("#B02A16", 0.7, emit=0.9),   # radiator walls
     "glow_hot": _m("#FF6A1E", 0.6, emit=3.0),    # furnace mouths

@@ -36,7 +36,7 @@ const FLOORS := {
 		[AABB(Vector3(62.8, 0, 2.3), Vector3(12, 4.5, 7.5)), "tile"],
 		[AABB(Vector3(35.8, -0.3, -2.9), Vector3(65, 5, 5.8)), "stone"],
 		[AABB(Vector3(24, -0.3, 52), Vector3(20.2, 1, 2.6)), "grate"],
-		[AABB(Vector3(44.2, -0.3, 43), Vector3(24, 8, 23)), "stone"],
+		[AABB(Vector3(44.2, -0.3, 43), Vector3(24, 8, 23)), "dust"],
 		[AABB(Vector3(20.9, -0.3, -66), Vector3(3.8, 0.6, 42)), "grate"],
 		[AABB(Vector3(20.9, -0.3, 24), Vector3(3.8, 0.6, 42)), "grate"],
 		[AABB(Vector3(20.9, -0.3, 92), Vector3(3.8, 0.6, 38)), "grate"]],
@@ -52,13 +52,16 @@ class Near:
 	var stance := -1
 	var at := Vector3.ZERO
 	var vel := Vector3.ZERO
+	var went := Vector3.ZERO ## `vel` a moment ago, while floating.
 	var drop := 0.0 ## Downward speed a moment ago, metres a second.
 	var climbed := 0.0
 	var stroke := 0.0
 	var pushed := 0.0 ## Its smoothed change of speed while floating, m/s².
+	var puffed := 0.0 ## Seconds until the jets are heard again.
 	var quiet := 0.0 ## Seconds in which steps are part of a landing already heard.
 	var down := false
 	var helmet: Variant
+	var holding := false
 	var tool: Variant
 	var loop: LoopLayer
 	var loop_id := ""
@@ -272,14 +275,23 @@ func _follow(n: Near, dt: float) -> void:
 				n.stroke -= 1.0
 				_play(n, "swim/stroke", _hips(n), lerpf(-14.0, 0.0, smoothstep(0.1, 0.9, n.vel.length())))
 		FLOAT:
-			if n.quiet <= 0.0 and n.age > SETTLE and (n.vel - was).length() > 0.7:
+			# Being stopped is drawn over a few frames. The jets would take far longer.
+			n.went = n.went.lerp(n.vel, minf(dt * 7.0, 1.0))
+			var lost := (n.went - n.vel).length()
+			if n.quiet <= 0.0 and n.age > SETTLE and lost > 0.7:
 				n.quiet = 0.5
-				_play(n, "foot/grab", _hips(n), lerpf(-10.0, 0.0, clampf((n.vel - was).length() / 3.0, 0.0, 1.0)))
+				n.went = n.vel
+				_play(n, "foot/grab", _hips(n), lerpf(-10.0, 0.0, clampf(lost / 3.0, 0.0, 1.0)))
 			# A steady push in mid air can only be the jets.
 			n.pushed = lerpf(n.pushed, (n.vel - was).length() / dt if dt > 0.0 else 0.0, minf(dt * 4.0, 1.0))
-			if n.quiet <= 0.0 and n.age > SETTLE and n.pushed > JETS:
-				n.quiet = 0.4
+			n.puffed -= dt
+			if n.quiet <= 0.0 and n.puffed <= 0.0 and n.age > SETTLE and n.pushed > JETS:
+				n.puffed = 0.4
 				_play(n, "suit/jet", _hips(n))
+				if VfxRoot.current:
+					# Cold gas from the pack, away from where it pushes.
+					var pack := _hips(n) + n.rig.global_basis.z * 0.3
+					VfxRoot.current.steps.step(pack, Color(0.85, 0.88, 0.92), 0.25, was - n.vel)
 	var down: bool = n.rig.is_down()
 	if down != n.down:
 		n.down = down
@@ -312,6 +324,7 @@ func _change(n: Near, before: int, rise: float) -> void:
 			_play(n, "swim/splash", feet, clampf(remap(n.drop, 0.0, 6.0, -14.0, 0.0), -14.0, 0.0))
 		FLOAT:
 			n.quiet = 0.5
+			n.went = n.vel
 
 
 ## Helmet and hand tool, from what the server says.
@@ -321,6 +334,13 @@ func _wear(n: Near, body: Dictionary, dt: float) -> void:
 		n.helmet = body["helmet_on"]
 		if not fresh:
 			_play(n, "foot/helmet_on" if n.helmet else "foot/helmet_off", n.rig.eye_transform().origin)
+	var holding: bool = body.get("holding", false)
+	if holding != n.holding:
+		n.holding = holding
+		var heard := fresh or n.quiet > 0.0
+		n.quiet = 0.5
+		if not heard:
+			_play(n, "foot/grab" if holding else "foot/cloth", _hips(n), -3.0)
 	var tool: Variant = body.get("tool")
 	if tool != n.tool:
 		if not fresh:

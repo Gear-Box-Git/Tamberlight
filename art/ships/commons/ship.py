@@ -6,7 +6,7 @@ No wings: eight lift engines, following data/ships/commons.ron. plan.py holds th
 """
 import functools
 import numpy as np
-from shipkit import Atlas, Ship
+from shipkit import guns, Atlas, Ship
 from stray import patchwork as W
 from .inside import inside
 from .outside import outside
@@ -56,6 +56,10 @@ def build():
     ship = Ship("commons", "Patchwork Union", LENGTH, GROUND, flies=("vtol",))
     ship.atlas, hull, sh = paint()
     outside(ship, hull, sh)
+    for k, (at, side) in enumerate((((-10, 26), "up"), ((0, 0), "down"), ((-4, -59), "up"))):    # the upper ones clear of the crane
+        guns.turret(ship, f"turret_{k+1}", at, "Mender", 6, "Patchwork", side, scale=1.25, uneven=True)
+    for k, (side, *at) in enumerate((("right", 34, -9), ("left", -28, 3))):
+        guns.turret(ship, f"guard_{k+1}", at, "Lash", 4, "Patchwork", side, scale=1.3, uneven=True)
     inside(ship, sh)
     for lamp in ship.data["lamps"]:                          # big rooms, high ceilings
         if lamp["group"] == "cabin":

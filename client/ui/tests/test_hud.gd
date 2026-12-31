@@ -161,12 +161,15 @@ func test_a_crossing_says_what_to_do() -> void:
 		if why != "too_fast": same(UiFlightHints.of(s, c), [], "and before any key")
 	s.wick = UiDemo.wick(0.0, "too_fast")
 	var next := func() -> String: return UiFlightHints.of(s, c)[0]["action"]
-	c.throttle = 1.0
-	same(next.call(), "throttle_cut", "engines off first")
+	same(next.call(), "flight_mode", "too fast, and travel mode does the braking")
+	s.ship["mode"] = "Travel"
+	c.flight_mode = "Travel"
 	c.throttle = 0.0
-	same(next.call(), "push_back", "then slow down")
-	s.ship["path"] = Vector2(170, 0)
-	same(next.call(), "push_forward", "which is the other way when flying backwards")
+	same(rows.call()[0], "Slowing down to light the Wick", "which it says")
+	same(next.call(), "throttle_up", "then the engines")
+	s.wick = {}
+	s.burn = {"to": "Oru", "state": "align", "off_line": 90.0, "no_room": true}
+	same([rows.call()[0], next.call()], ["No room to turn here, fly clear first", "push_forward"], "beside a station the ship will not turn itself")
 	c.free()
 	s.wick = {"dark_s": 7.2, "glass": 64.0}
 	same(rows.call(), ["Engines back in 8 s"], "dark after it")
@@ -368,3 +371,9 @@ func test_a_burn_that_leaves_too_little_fuel_warns() -> void:
 	same(rows[-1], ["todo", "Only 20% left on arrival, too little to land. Fill the tank first", "danger"], "before it is lit")
 	s.burn["enough_to_land"] = true
 	same(UiTripPanel.content(s)["rows"].size(), 1, "and only then")
+	s.burn = {}
+	s.wick = UiDemo.wick()
+	var before: int = UiTripPanel.content(s)["rows"].size()
+	s.wick.merge({"fuel_after": 0.1, "enough_to_land": false})
+	rows = UiTripPanel.content(s)["rows"]
+	same([rows.size(), rows.any(func(r: Array) -> bool: return r[1].begins_with("Only 10% left on arrival"))], [before + 1, true], "a crossing too")

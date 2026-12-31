@@ -7,7 +7,7 @@ use tl_flight::{ShipSpec, ShipState};
 use tl_jobs::Content;
 use tl_ledger::MemoryStorage;
 use tl_server::game::{Game, Start, PILOT};
-use tl_world::body;
+use tl_world::{body, Environment as _};
 
 type Play = Game<MemoryStorage>;
 const ANN: AccountId = AccountId(1000);
@@ -360,4 +360,69 @@ fn the_cargo_door_warns_before_it_empties_the_hold() {
     run(&mut g, 1);
     assert_eq!(heard(&mut g, "door_cargo"), [0.0]);
     assert_eq!(door(&mut g), Err(Refusal::NotAllowed));
+}
+
+#[test]
+fn a_crate_let_go_of_in_the_sky_goes_back_but_one_dropped_off_a_roof_lands_below() {
+    let mut g = open(&MemoryStorage::new());
+    g.join(ANN, "Ann").unwrap();
+    let (id, began) = with_crate(&mut g);
+    let world = tl_world::World::tamber();
+    let way = DVec3::new(0.2, 1.0, 0.3).normalize();
+    let ground = world.body(body::ORU).unwrap().radius + world.height(body::ORU, way);
+    // Whichever way up she floats.
+    let over = |high: f64| Pose { frame: FrameId::Body(body::ORU), pos: way * (ground + high), rot: DQuat::from_rotation_x(2.0) };
+    let falling = over(60_000.0);
+    g.move_person(ANN, falling);
+    let front = Pose { pos: falling.pos + falling.forward(), ..falling };
+    assert_eq!(ask(&mut g, ANN, Action::Place { pose: front, strap: false }), Err(Refusal::NotAllowed), "she holds on to it");
+    g.quit(ANN);
+    run(&mut g, 10);
+    let c = g.crates().get(id).unwrap();
+    let site = |g: &Play| g.jobs().ledger().holder(c.item).unwrap().place.clone();
+    assert!(c.held.is_none() && c.pose.frame == began.frame && site(&g) == tl_ledger::Place::Site("corrin.hangar".into()), "{:?} {:?}", c.pose, site(&g));
+
+    g.join(ANN, "Ann").unwrap();
+    g.move_person(ANN, c_pose(&g, id));
+    ask(&mut g, ANN, Action::PickUp { item: id }).unwrap();
+    let falling = over(20.0);
+    g.move_person(ANN, falling);
+    ask(&mut g, ANN, Action::Place { pose: Pose { pos: falling.pos + falling.forward(), ..falling }, strap: false }).unwrap();
+    let at = c_pose(&g, id);
+    let high = at.pos.length() - ground;
+    assert!(at.frame == FrameId::Body(body::ORU) && high.abs() < 0.5 && at.up().dot(way) > 0.99, "{high} m up, {at:?}");
+}
+fn c_pose(g: &Play, id: EntityId) -> Pose {
+    g.crates().get(id).unwrap().pose
+}
+
+#[test]
+fn the_first_crate_comes_to_the_hangar_its_owner_lands_in() {
+    let mut g = open(&MemoryStorage::new());
+    let all: Vec<_> = (2_001..=2_005).map(AccountId).collect();
+    for who in &all {
+        g.join(*who, "Someone").unwrap();
+    }
+    run(&mut g, 1);
+    let eve = all[4];
+    assert!(!on_a_pad(&g, eve, body::CORRIN), "the hangars are full");
+    let offer = g.jobs().offers(eve).into_iter().find(|o| o.def == "first_delivery").unwrap().id;
+    ask(&mut g, eve, Action::AcceptJob { offer }).unwrap();
+    run(&mut g, 1);
+    let crate_ = |g: &Play| g.crates().crates().map(|(_, c)| c.pose.pos).next().unwrap();
+    let began = crate_(&g);
+    // Someone in another hangar than the crate's flies off, and she lands there.
+    let pads: Vec<_> = all[..4].iter().map(|w| ship(&g, *w).1.pose).collect();
+    let far = (0..4).max_by(|a, b| pads[*a].pos.distance(began).total_cmp(&pads[*b].pos.distance(began))).unwrap();
+    let (theirs, hers) = (item(&g, all[far]), item(&g, eve));
+    let away = ship(&g, eve).1.pose;
+    g.ship_mut(theirs).unwrap().pose = Pose { pos: away.pos + DVec3::Y * 300.0, ..away };
+    let parked = pads[far];
+    let state = g.ship_mut(hers).unwrap();
+    (state.pose, state.vel) = (parked, Default::default());
+    run(&mut g, 2);
+    let now = crate_(&g);
+    assert!(now.distance(parked.pos) < 40.0 && now.distance(began) > 50.0, "{began} to {now}, she is at {}", parked.pos);
+    run(&mut g, 2);
+    assert_eq!(crate_(&g), now, "and it stays there");
 }
