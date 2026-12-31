@@ -1,12 +1,13 @@
 //! Flies the player's own ship at once, without waiting for the server to answer.
 
+use crate::nav::map_id;
 use glam::DVec3;
 use serde_json::{json, Value};
 use tl_core::ship::PilotInput;
 use tl_core::{EntityId, Pose, Tick};
-use tl_flight::{burn::LINE_UP, ShipSpec, ShipState};
+use tl_flight::{burn::{PlotError, LINE_UP}, ShipSpec, ShipState};
 use tl_net::{Correction, Predictor, Smoother};
-use tl_sim::{ships_agree, step_ship, AllDoors};
+use tl_sim::{plot_burn, ships_agree, step_ship, AllDoors};
 use tl_world::data::{Body, Kind};
 use tl_world::World;
 
@@ -20,7 +21,7 @@ pub struct Pilot {
 
 impl Pilot {
     pub fn new(ship: EntityId, state: ShipState) -> Self {
-        Self { ship, spec: ShipSpec::tern(), world: World::tamber(), predictor: Predictor::new(state), smoother: Smoother::default() }
+        Self { ship, spec: ShipSpec::tern(), world: World::current(), predictor: Predictor::new(state), smoother: Smoother::default() }
     }
 
     pub fn ship(&self) -> EntityId {
@@ -57,9 +58,29 @@ impl Pilot {
                 "total_s": b.duration,
                 "left_s": (b.duration - gone).max(0.0),
                 "distance": s.pose.pos.distance(b.to),
+                "fuel": b.fuel(&self.spec) / self.spec.fuel_capacity,
             })
         });
         (ship, burn)
+    }
+
+    /// Minutes and share of a full tank to every place a burn can reach from here, by map id.
+    pub fn trips(&self, tick: Tick) -> Value {
+        let mut out = serde_json::Map::new();
+        for b in self.world.bodies().iter().filter(|b| matches!(b.kind, Kind::Moon | Kind::Station)) {
+            // As if the tank were full, so that the map can say how much is missing.
+            let mut there = ShipState { fuel: self.spec.fuel_capacity, burn: None, ..self.state().clone() };
+            let trip = match plot_burn(&self.world, &mut there, &self.spec, b.id, tick) {
+                Err(PlotError::Blocked(_)) => json!({ "blocked": true }),
+                Err(_) => continue,
+                Ok(()) => there.burn.map_or(Value::Null, |b| {
+                    json!({ "trip_min": b.duration / 60.0, "fuel": b.fuel(&self.spec) / self.spec.fuel_capacity })
+                }),
+            };
+            // Corrin's rim comes after the ring itself and shares its name.
+            out.entry(map_id(b.id, &b.name)).or_insert(trip);
+        }
+        Value::Object(out)
     }
 
     /// What the end of a burn is called: the port or moon closest to it.

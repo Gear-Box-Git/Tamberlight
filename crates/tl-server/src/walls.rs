@@ -68,8 +68,9 @@ struct Site {
 }
 
 fn sites() -> &'static [Site] {
-    static SITES: OnceLock<Vec<Site>> = OnceLock::new();
-    SITES.get_or_init(|| {
+    // One for the world without outposts and one with, as `scene()` has.
+    static SITES: [OnceLock<Vec<Site>>; 2] = [const { OnceLock::new() }; 2];
+    SITES[usize::from(tl_world::outposts_open())].get_or_init(|| {
         let mut all: Vec<Site> = Vec::new();
         for (i, b) in scene().iter().enumerate() {
             let panes = b.place.opaque.iter().map(|o| {

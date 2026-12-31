@@ -31,7 +31,7 @@ fn neighbouring_pieces_share_their_edges_exactly_even_across_cube_corners() {
 #[test]
 fn triangles_face_up_and_normals_agree() {
     let w = World::tamber();
-    for dir in [DVec3::X, DVec3::Y, DVec3::NEG_Z, DVec3::new(-0.4, -0.7, 0.5).normalize(), ground::direction(22.0, 0.0)] {
+    for dir in [DVec3::X, DVec3::Y, DVec3::NEG_Z, DVec3::new(-0.4, -0.7, 0.5).normalize(), ground::direction(ground::vantry::LAT, 0.0)] {
         let p = w.piece(body::ORU, PieceId::under(dir, FINEST)).unwrap();
         let up = p.origin.normalize().as_vec3();
         for t in p.triangles[..p.solid].chunks(3) {
@@ -60,7 +60,7 @@ fn feet_rest_on_the_triangles_that_are_drawn() {
 fn the_drawn_ground_stays_close_to_the_height_function() {
     let w = World::tamber();
     // On the exact shelf at Vantry, where people walk between buildings.
-    let up = ground::direction(22.0, 0.0);
+    let up = ground::direction(ground::vantry::LAT, 0.0);
     let (_, north) = ground::compass(up);
     for k in -20..=20 {
         let at = up * 199_810.0 + north * (k as f64 * 5.0);
@@ -88,7 +88,7 @@ fn collision_pieces_cover_everything_within_reach() {
 #[test]
 fn drawing_has_no_holes_overlaps_or_runaway_counts() {
     let w = World::tamber();
-    for (dir, altitude) in [(ground::direction(22.0, 0.0), -180.0), (ground::direction(45.0, 45.0), 3_000.0), (DVec3::Y, 60_000.0), (DVec3::X, 1_500_000.0)] {
+    for (dir, altitude) in [(ground::direction(ground::vantry::LAT, 0.0), -180.0), (ground::direction(45.0, 45.0), 3_000.0), (DVec3::Y, 60_000.0), (DVec3::X, 1_500_000.0)] {
         let camera = dir * (200_000.0 + altitude);
         // Load a few at a time, as the game does.
         let mut loaded: HashSet<PieceId> = HashSet::new();

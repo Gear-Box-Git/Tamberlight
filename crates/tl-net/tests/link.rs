@@ -67,8 +67,8 @@ fn hello_messages_inputs_and_goodbye() {
         }
         e => panic!("{e:?}"),
     }
-    server.send(account, ToClient::Welcome { you: EntityId(7), tick: Tick(100) });
-    assert_eq!(next(&mut client, "welcome"), ClientEvent::Message(ToClient::Welcome { you: EntityId(7), tick: Tick(100) }));
+    server.send(account, ToClient::Welcome { you: EntityId(7), tick: Tick(100), previews: vec!["outposts".into()] });
+    assert_eq!(next(&mut client, "welcome"), ClientEvent::Message(ToClient::Welcome { you: EntityId(7), tick: Tick(100), previews: vec!["outposts".into()] }));
 
     server.finished(Tick(100));
     let control = Control::Foot(FootInput { run: true, ..Default::default() });

@@ -23,9 +23,10 @@ Rules that let any piece go with any other:
 
 `suit_look.gd` gives the shared pressure suit and skin suit each maker's own cloth.
 
-Known faults: with the arms hanging straight down, 24 of 225 chest and arm pairs touch by up to 9 mm. Deep squats and raised arms let cloth fold over the edge of some plates. Harrow's air hoses do not bend.
+Known faults: with the arms hanging straight down, 2 of 225 chest and arm pairs, both of different makers, touch by up to 5 mm. Deep squats and raised arms let cloth fold over the edge of some plates.
 
 In the game:
 - **Neck:** `ArmourModel.wear` adds a cloth hood (`NeckSeal`) with every helmet, cut from the wearer's own neck, so no skin shows when they look down.
 - **First person:** give a helmet's nodes `PersonRig.OWN_HEAD_LAYER` with `ArmourModel.set_layer`, or the wearer sees the inside of it.
 - **Sitting:** `PackStow` hangs the pack on the rear of the seat. `seat_room.py` measures the room behind every ship seat into `client/gear/seat_room.json`; run it again when a cabin changes. `client/gear/dev/seated.gd` takes pictures of someone sitting down.
+- **Hoses:** `HoseSwing` swings the `hose` node between its fixed ends, `hose_in` and `hose_out`, and moves it out of the way of a raised or aiming arm. `ArmourModel.wear` adds it.
