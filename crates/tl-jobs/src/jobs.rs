@@ -97,6 +97,8 @@ pub enum Notice {
     CrateAppeared { item: ItemId, good: String, site: String },
     /// Taken behind the counter, called back or destroyed: remove it from the world.
     CrateGone { item: ItemId },
+    /// Passed from hand to hand, or packed aboard a ship: look in the ledger for where it is.
+    CrateMoved { item: ItemId },
     /// 0 to 1000.
     CrateDamaged { item: ItemId, condition: u16 },
     /// Storage failed and everything was read again. Earlier notices may be missing, so compare the
@@ -784,23 +786,35 @@ impl<S: Storage> Jobs<S> {
 
     /// A crate was hit or dropped at `speed` metres a second. Returns its condition, 0 to 1000.
     pub fn knock(&mut self, item: ItemId, speed: f64) -> Result<u16, JobError> {
+        self.knock_all(&[(item, speed)])?;
+        self.items.get(&item).map(|i| i.condition).ok_or(Refusal::Gone.into())
+    }
+
+    /// Several crates hit at once, such as those in a ship that lands hard. Saved together.
+    pub fn knock_all(&mut self, hits: &[(ItemId, f64)]) -> Result<(), JobError> {
         self.ready()?;
-        self.crate_job(item)?;
-        let mut info = self.items[&item].clone();
-        let ItemKind::Crate { good, .. } = &info.kind else { return Err(Refusal::Gone.into()) };
-        let Some(g) = self.content.goods.get(good) else { return Ok(info.condition) };
-        let harm = ((speed - g.safe_knock) / (g.ruin_knock - g.safe_knock)).clamp(0.0, 1.0);
-        let harm = (harm * 1000.0).round() as u16; // NaN becomes 0.
-        if harm == 0 || info.condition == 0 {
-            return Ok(info.condition);
+        let mut c = Change::default();
+        let mut parts = Vec::new();
+        for (item, speed) in hits {
+            self.crate_job(*item)?;
+            let mut info = self.items[item].clone();
+            let ItemKind::Crate { good, .. } = &info.kind else { return Err(Refusal::Gone.into()) };
+            let Some(g) = self.content.goods.get(good) else { continue };
+            let harm = ((speed - g.safe_knock) / (g.ruin_knock - g.safe_knock)).clamp(0.0, 1.0);
+            let harm = (harm * 1000.0).round() as u16; // NaN becomes 0.
+            if harm == 0 || info.condition == 0 || c.items.contains_key(item) {
+                continue;
+            }
+            info.condition = info.condition.saturating_sub(harm);
+            info.knocks += 1;
+            parts.extend([item.0, info.knocks.into()]);
+            c.notices.push(Notice::CrateDamaged { item: *item, condition: info.condition });
+            c.items.insert(*item, Some(info));
         }
-        info.condition = info.condition.saturating_sub(harm);
-        info.knocks += 1;
-        let condition = info.condition;
-        let tx = TxId(derive_id("knock", &[item.0, info.knocks.into()]));
-        let notices = vec![Notice::CrateDamaged { item, condition }];
-        self.save(tx, Change { items: BTreeMap::from([(item, Some(info))]), notices, ..Change::default() })?;
-        Ok(condition)
+        if parts.is_empty() {
+            return Ok(());
+        }
+        self.save(TxId(derive_id("knock", &parts)), c).map(drop)
     }
 
     /// A crate is gone for good, for example burnt up. If it was the last one still out, the job ends

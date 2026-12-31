@@ -64,7 +64,7 @@
         (
             goal: Deliver,
             title: "Carry the crate to the clinic",
-            hint: "Unstrap the crate, walk down the street and set it on the counter.",
+            hint: "Unstrap the crate, walk down the street and set it on the marked square in the clinic.",
             say: "fd_deliver",
         ),
     ],
