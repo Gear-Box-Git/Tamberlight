@@ -37,6 +37,16 @@ def paint(rgb, fn=None):
     return lambda U, V: np.clip((np.ones_like(U) if fn is None else fn(U, V))[..., None] * np.array(rgb), 0, 1)
 
 
+def solid_rim(m, P, at, deep, high):
+    """Solid boxes under a flat top whose outline is P (closed, seen from above), each reaching `deep` in from it."""
+    for a0, a1 in zip(P, P[1:]):
+        d = a1 - a0
+        L, z = np.linalg.norm(d), d / np.linalg.norm(d)
+        x = np.array([z[2], 0, -z[0]])
+        x *= np.sign(x @ ((a0 + a1) / 2 - at))
+        m.collide((deep, high, L + 0.02), (a0 + a1) / 2 - x * deep / 2 - [0, high / 2, 0], np.column_stack([x, [0, 1, 0], np.cross(x, [0, 1, 0])]))
+
+
 def slab(p, name, rx_, rz_, at=(0, 0, 0), tone=(0.62, 0.60, 0.55), mat="concrete", seed=1, wobble=0.05):
     """Flat grown ground with a soft edge, rx_ by rz_ metres from the middle."""
     a = np.linspace(0, 360, 97)
@@ -50,16 +60,9 @@ def slab(p, name, rx_, rz_, at=(0, 0, 0), tone=(0.62, 0.60, 0.55), mat="concrete
     m = Mesh()
     rings = lambda U, V: 0.9 + 0.07 * np.sin(U * 40 + 2 * np.sin(np.radians(V) * 3)) + 0.05 * _wave(U * 9, seed)
     surf(m, mat, f, np.array([0, .15, .3, .45, .6, .75, .9, 1, 1.3, 2]), a, at - [0, 60, 0], color=paint(tone, rings), flat=(0, 2))
-    q = np.linspace(0, 360, 65)  # solid ground: strips inside, and along the edge boxes that follow the outline
-    P = f(np.full(65, 1.06), q)
-    P[:, 1] = at[1]
-    for a0, a1 in zip(P, P[1:]):
-        d = a1 - a0
-        L, z = np.linalg.norm(d), d / np.linalg.norm(d)
-        x = np.array([z[2], 0, -z[0]])
-        x *= np.sign(x @ ((a0 + a1) / 2 - at))
-        deep = min(8.0, rx_ * 0.6)
-        m.collide((deep, 4, L + 0.06), (a0 + a1) / 2 - x * deep / 2 - [0, 2, 0], np.column_stack([x, [0, 1, 0], np.cross(x, [0, 1, 0])]))
+    surf(m, mat, lambda U, V: at + (f(0 * U + 2, V) - at) * np.stack([U, 0 * U + 1, U], -1), np.array([0, 1.0]), a, at + [0, 60, 0], color=0.4)      # an underside
+    P = f(np.ones(97), a)      # solid ground: strips inside, and along the edge boxes that follow the outline as drawn
+    solid_rim(m, P, at, min(8.0, rx_ * 0.6), 4)
     n = max(5, round(2 * rz_ / 5))
     e = np.linspace(-1, 1, n + 1) * (rz_ - 2.5)
     out = P - at
@@ -143,26 +146,27 @@ def crust(m, fn, u, v, centre, t=0.35, out=(0.72, 0.70, 0.64), ins=(0.46, 0.50, 
     for hole in windows:
         glass(m, fn, outer, hole, centre, skins)
     for hole, (a, w, h, ax) in zip(doors, arches):
-        P = _arch_on(fn, hole, a, w, h, np.asarray(ax, float))
         lo = max(hole[0], u[0])
         mid, half = np.array([lo, (hole[2] + hole[3]) / 2]), np.array([hole[1] - lo, (hole[3] - hole[2]) / 2])
-        d = (P - mid) / half
-        Q = mid + d / np.maximum(np.abs(d).max(1), 1e-6)[:, None] * half
-        for corner in ((hole[1], hole[2]), (hole[1], hole[3])):  # the two top corners must be met exactly
-            Q[np.argmin(np.abs((Q - corner) / half).max(1))] = corner
-        Q = mid + (Q - mid) * 1.03  # laps over the edge of the hole, so no hairline shows between two curves
-        for f, mat, inward, rgb, tone in skins:
+        for skin, lap in zip(skins, (0.12, 0.3)):  # the outside stands further from the middle, so it needs a tighter arch
+            P = _arch_on(fn, hole, a, w, h, np.asarray(ax, float), lap)
+            d = (P - mid) / half
+            Q = mid + d / np.maximum(np.abs(d).max(1), 1e-6)[:, None] * half
+            for corner in ((hole[1], hole[2]), (hole[1], hole[3])):  # the two top corners must be met exactly
+                Q[np.argmin(np.abs((Q - corner) / half).max(1))] = corner
+            Q = mid + (Q - mid) * 1.03  # laps over the edge of the hole, so no hairline shows between two curves
+            f, mat, inward, rgb, tone = skin
             at = lambda S, K: (P[K.astype(int)] * (1 - S[..., None]) + Q[K.astype(int)] * S[..., None])
             surf(m, mat, lambda S, K: f(at(S, K)[..., 0], at(S, K)[..., 1]), np.linspace(0, 1, 6), np.arange(len(P)), centre, inward,
                  color=lambda S, K: paint(rgb, tone)(at(S, K)[..., 0], at(S, K)[..., 1]))
     return m
 
 
-def _arch_on(fn, hole, a, w, h, axis):
+def _arch_on(fn, hole, a, w, h, axis, lap=0.3):
     """Where a porch's arch, seen square on, falls on a shell: (u, v) for each point from one foot over to the other."""
     H = _mouth(w, h, seed=1)
     k = np.maximum(np.abs(H), np.abs(H[::-1]))  # the tunnel may come from either side, so allow for its mirror image
-    H = np.sign(H) * k * [1 + 0.3 / w, 1 + 0.2 / h]
+    H = np.sign(H) * k * [1 + lap / w, 1 + lap / 1.5 / h]
     X = ry(a)[:, 0]
     u, v = np.full(len(H), (max(hole[0], 0) + hole[1]) / 2), np.full(len(H), float(a))
     for _ in range(40):
@@ -195,7 +199,7 @@ def glass(m, fn, outer, hole, centre, skins, mat="glass", rim=0.11):
     mid, half = np.array([(a0 + a1) / 2, (b0 + b1) / 2]), np.array([(a1 - a0) / 2, (b1 - b0) / 2])
     P = np.column_stack([sq(s), sq(c)]) * 0.98
     Q = P / np.abs(P).max(1)[:, None]          # the square hole, point for point
-    P, Q = mid + P * half, mid + Q * half
+    P, Q = mid + P * half, mid + Q * half * 1.025      # laps over the edge of the hole, so no hairline shows
     k = np.arange(len(e))
     at = lambda S, K: (P[K.astype(int)] * (1 - S[..., None]) + Q[K.astype(int)] * S[..., None])
     for f, skin, inward, rgb, tone in skins:
@@ -208,6 +212,13 @@ def glass(m, fn, outer, hole, centre, skins, mat="glass", rim=0.11):
          lambda S, K: np.broadcast_to(hub, (*np.shape(S), 3)), True, color=BONE_DIM)
     pane = lambda A, B: (fn(A, B) + outer(A, B)) / 2
     surf(m, mat, lambda S, K: pane(mid[0] + (P[K.astype(int), 0] - mid[0]) * S, mid[1] + (P[K.astype(int), 1] - mid[1]) * S), np.linspace(0, 1, 4), k, hub * [0, 1, 0])
+
+
+def indoors(p, name, at, size):
+    """The volume that counts as inside a round room: crossed boxes that stay within its wall. The first bears the name."""
+    x, y, z = size
+    for i, (a, b) in enumerate(((0.92, 0.42), (0.42, 0.92), (0.70, 0.70))):
+        p.volume(name if i == 0 else f"{name}_{i + 1}", "interior", at, (x * a, y, z * b))
 
 
 def door_hole(fn, a, w, h, axis=(0, 0, 0)):
@@ -290,7 +301,7 @@ def porch(p, name, a, r0, r1, w=2.0, h=2.4, axis=(0, 0, 0), lock=True, inner=Tru
         for mat, d, r, c in (("steel_dark", 0.004, 0.030, 0.5), ("screen_lit", 0.034, 0.016, 1.0)):
             vine(m, mat, np.column_stack([H + n * d, np.full(33, q)])[1:-1], r, 9, c, exact=True)
     L = r1 - r0
-    m.box("blue_grey", (w + 0.3, 0.1, L + 0.3), mid * [0, 0, 1] + [0, -0.045, 0], bevel=0, color=0.8)
+    m.box("blue_grey", (w + 0.6, 0.1, L + 0.3), mid * [0, 0, 1] + [0, -0.045, 0], bevel=0, color=0.8)
     m.collide((w + 0.6, 0.3, L + 0.3), mid * [0, 0, 1] + [0, -0.15, 0])
     for s in (-1, 1):
         m.collide((0.3, h + 0.4, L + 0.2), (s * (w / 2 + 0.15), h / 2 + 0.2, mid[2]))
@@ -338,10 +349,14 @@ def ramp(m, r_out, width, y0, y1, a0, a1, rail=(True, False), step=8.0, mat="blu
         c = at((u0 + u1) / 2, 0.5)
         yaw = a0 + (a1 - a0) * (u0 + u1) / 2
         L = r_out(y0 + (y1 - y0) * u0) * math.radians(abs(a1 - a0) / n) * 1.04
-        m.collide((L, 0.42, width), c - [0, 0.21, 0], ry(yaw))
         for V, on in ((1, rail[0]), (0, rail[1])):
             if on and k:
                 m.collide((L, 1.3, 0.25), at((u0 + u1) / 2, V + (0.13 if V else -0.13) / width, 0.6), ry(yaw))
+    n *= 3  # the floor in steps too low to feel
+    for k in range(n):
+        u = (k + 0.5) / n
+        L = r_out(y0 + (y1 - y0) * k / n) * math.radians(abs(a1 - a0) / n) * 1.03
+        m.collide((L, 0.42, width), at(u, 0.5) - [0, 0.21, 0], ry(a0 + (a1 - a0) * u))
     return m
 
 

@@ -26,12 +26,10 @@ def terrace(p, k):
     y, at = RISE * (k + 1), np.array([0, 0, z])
     m = Mesh()
     a = np.linspace(-180, 180, 97)
-    f = lambda U, V: at + pol(edge(k, V) * np.minimum(U, 1) + 0.5 * np.clip(U - 1, 0, 1), V, y - (RISE + 0.1) * np.clip(U - 1, 0, 1) ** 0.8)
+    f = lambda U, V: at + pol(edge(k, V) * np.minimum(U, 1) + 0.2 * np.clip(U - 1, 0, 1), V, y - (RISE + 0.1) * np.clip(U - 1, 0, 1) ** 0.8)
     u = np.array([0, .25, .5, .75, .9, 1, 1.2, 1.5, 2])
     rf.surf(m, "concrete", f, u, a, at - [0, 60, 0], flat=(0, 2), color=rg.paint((0.74, 0.64, 0.52), lambda U, V: 0.88 + 0.1 * np.sin(U * 50) - 0.3 * (U > 1)))
-    for q in range(0, 360, 10):
-        L = float(edge(k, q)) + 0.2
-        m.collide((2 * L * math.tan(math.radians(5)), RISE, L), at + pol(L / 2, q, y - RISE / 2), ry(q))
+    rg.solid_rim(m, f(np.ones(49), a[::2]), at, 0.9 * R, RISE)
     # crescent pools either side of the steps, between this edge and the next step up
     if k < 3:
         R2, z2 = LEVELS[k + 1]
@@ -62,11 +60,12 @@ def terrace(p, k):
         h = RISE * (i + 1) / 4
         m.box("concrete", (3.4, h, 0.5 if i < 3 else 2.4), (0, y - RISE + h / 2 - (0.012 if i == 3 else 0), front + 1.75 - 0.5 * i - (0.95 if i == 3 else 0)), bevel=0.06, color=(0.80, 0.70, 0.58), solid=True)
     for s in (-1, 1):
-        cheek = np.array([(s * 1.9, y - RISE, front + 2.1), (s * 1.95, y - RISE + 0.9, front + 1.2), (s * 1.9, y + 0.25, front - 0.4)])
+        cheek = np.array([(s * 1.9, y - RISE - 0.2, front + 2.1), (s * 1.95, y - RISE + 0.9, front + 1.2), (s * 1.9, y + 0.25, front - 0.4)])
         rf.vine(m, rf.SHELL, cheek, [0.3, 0.22, 0.12], 20, rf.BONE)
-        for i in range(4):  # level blocks, so that nobody stands on a slope
-            top = RISE * (i + 1) / 4 + 0.22
-            m.collide((0.42, top, 0.62), (s * 1.92, y - RISE + top / 2, front + 1.75 - 0.6 * i))
+        run = rf.smooth_path(np.column_stack([cheek, [0.3, 0.22, 0.12]]), 6)
+        for c in run[2:-1]:  # level blocks, so that nobody stands on a slope
+            top = c[1] + c[3] - 0.14 - (y - RISE)
+            m.collide((1.3 * c[3], top, 0.26), (c[0], y - RISE + top / 2, c[2]))
     p.own_mesh(f"terrace_{k + 1}", m)
 
 
@@ -78,8 +77,9 @@ def house(p):
     m = Mesh()
     ridge = lambda U, V: 0.75 + 0.25 * np.cos(np.radians(V) * 14)
     panes = [(0.24, 0.46, a - 12, a + 12) for a in (-52, 52)]
-    rg.crust(m, fn, (0, 0.995), (-180, 180), axis - [0, 0.8, 0], 0.4, out=(0.86, 0.62, 0.50), out_fn=ridge, ins=(0.78, 0.66, 0.54), bu=7, bv=20,
+    rg.crust(m, fn, (0, 1), (-180, 180), axis - [0, 0.8, 0], 0.4, out=(0.86, 0.62, 0.50), out_fn=ridge, ins=(0.78, 0.66, 0.54), bu=7, bv=20,
              doors=[hole], arches=[(0, 2.0, 2.4, axis)], windows=panes, mats=(rf.SHELL, rf.SHELL), low=3)
+    m.cyl(rf.SHELL, 0.14, 0.42, axis + [0, 5.36, 0], seg=16, color=rf.BONE_DIM, bevel=0.03)      # plug at the crown
     p.own_mesh("house", m)
     rg.porch(p, "house", 0, far - 0.6, near + 0.8, axis=axis, inner=False, room=fn)
     at = lambda r, a: axis + pol(r, a)
@@ -93,7 +93,7 @@ def house(p):
         p.put("rf_stool", at(0.4, 0) + pol(1.12, a), a)
     p.light(axis + [0, 3.6, 0], "#FFD9A6", 5, 9, shadow=True, far=60)
     p.probe(axis + [0, 2.6, 0], (11, 5.4, 11), "#A89478", 0.4)
-    p.volume("interior_house", "interior", axis + [0, 2.7, 0], (11, 5.4, 12))
+    rg.indoors(p, "interior_house", axis + [0, 2.7, 0], (10.6, 5.4, 10.6))
     return axis
 
 

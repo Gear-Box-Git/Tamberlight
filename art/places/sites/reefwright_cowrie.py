@@ -39,6 +39,7 @@ def build():
         q = fn(u, 0 * u + a)
         rf.vine(m, rf.SHELL, c + (q - c) * 1.075, np.linspace(0.30, 0.06, 7), 16, rf.BONE)
         rg.solid_along(m, c + (q - c) * 1.075, np.linspace(0.30, 0.06, 7))
+    m.cyl(rf.SHELL, 0.12, 0.42, (0, 4.55, 0), seg=16, color=rf.BONE_DIM, bevel=0.03)      # plug at the crown
     p.own_mesh("shell", m)
     rg.porch(p, "main", 0, far - 0.6, near + 1.9, 1.7, 2.3, room=fn)
 
@@ -63,7 +64,7 @@ def build():
     p.light(pol(9, -15, 4), "#FFC98A", 3, 12, far=120)
     p.probe((0, 2.3, 0), (15, 5, 10), "#A89880", 0.4)
     p.spawn("front", pol(12, 0), 0)
-    p.volume("interior_shelter", "interior", (0, 2.4, 0.6), (15, 4.8, 12))
+    rg.indoors(p, "interior_shelter", (0, 2.4, 0.3), (14.2, 4.8, 11))
     p.view("outside", (12, 5, 19), (-0.5, 2, 0), 65)
     p.view("inside", (3.4, 1.7, 2.6), (-3.4, 1.1, -1.8), 88)
     return p

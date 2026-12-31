@@ -61,7 +61,7 @@ def shell(p):
             p.put("rf_floor", yaw=yaw, scale=s, solid=False)
         if room:
             p.put("rf_floor_harbour" if room[0] == "harbour" else "rf_floor", yaw=yaw, scale=s)
-        elif i % 2 == 1:  # sealed chambers: two crossed boxes for every two steps
+        elif i > LAST and i % 2 == 0:  # sealed chambers, clear of the sealed wall: a box for every two steps
             R, r = radius(yaw)
             p.collide((1.5 * r, 1.6 * r, R * 0.70), spot(yaw, 0, LIFT * r), ry(yaw))
     p.put("rf_lip")

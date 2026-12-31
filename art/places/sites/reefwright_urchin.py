@@ -29,7 +29,7 @@ def build():
     panes = [(0.47, 0.60, a - 11, a + 11) for a in (-170, -130, -90, -50, -10, 30, 150)]
     m = Mesh()
     plates = lambda U, V: 0.62 + 0.2 * np.abs(np.cos(np.radians(V) * 10)) + 0.12 * np.sin(U * 90)
-    rg.crust(m, ball, (0.01, 0.99), (-180, 180), C, 0.4, out=(0.62, 0.52, 0.50), out_fn=plates, bu=10, bv=16, doors=[hole], arches=[(DOOR, 2.0, 2.4, axis)], windows=panes)
+    rg.crust(m, ball, (0.01, 1), (-180, 180), C, 0.4, out=(0.62, 0.52, 0.50), out_fn=plates, bu=10, bv=16, doors=[hole], arches=[(DOOR, 2.0, 2.4, axis)], windows=panes)
     g = np.random.default_rng(4)
     n = 90
     for i in range(n):  # spines, evenly spread, kept off windows, door and ramp

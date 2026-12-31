@@ -43,7 +43,7 @@ def build():
         ear = rf.smooth_path([[0, 0.8, 0, 1.8], [s * 4, 1.6, -0.6, 1.3], [s * 8.5, 0.9, 0.2, 0.5]], 8)
         rf.vine(m, rf.SHELL, HINGE + ear[:, :3], ear[:, 3], 32, rf.BONE, exact=True)
         rg.solid_along(m, HINGE + ear[::2, :3], ear[::2, 3])
-    m.collide((16, 2.6, 2.4), HINGE + [0, 1.3, -0.2])
+    m.collide((16, 2.6, 1.6), HINGE + [0, 1.3, -0.35])
     for q in np.linspace(-SPAN, SPAN, RIBS + 1)[1:-1:2]:  # light along the valleys of the roof
         line = valve(np.linspace(0.3, 0.94, 40), np.full(40, q))
         rf.vine(m, rf.SHELL, line, 0.10, 12, rf.BONE_DIM)

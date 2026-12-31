@@ -34,6 +34,8 @@ def build():
     m = Mesh()
     streak = lambda U, V: 0.78 + 0.22 * np.abs(np.sin(math.pi * (U * H / PITCH - V / 360))) + 0.10 * rf._wave(U * 60 + V / 30, 3)
     rg.crust(m, wall, (0, 0.985), (-180, 180), (0, 14, 0), 0.4, out_fn=streak, ins_fn=streak, bu=26, bv=18, doors=[hole], arches=[(0, 2.0, 2.4, (0, 0, 0))], windows=panes)
+    m.cyl(rf.SHELL, 0.85, 0.12, (0, H * 0.985 - 0.15, 0), seg=20, color=rf.BONE_DIM)      # stops the tip, inside and out
+    m.sphere(rf.SHELL, 0.85, (0, H * 0.985 - 0.1, 0), 20, 8, color=rf.BONE)
     y = np.linspace(1.5, H * 0.97, 230)  # the seam that winds up the outside
     seam = pol(radius(y) + 0.42, y / PITCH * 360 % 360, y)
     rf.vine(m, rf.SHELL, seam, 0.30 * np.clip(1 - y / H, 0.12, 1), 14, rf.BONE)
@@ -76,7 +78,6 @@ def build():
         p.put("rf_whisker", pol(r_, a), a, scale=0.6)
     p.put("ex_dish", pol(14, 150), 150, scale=0.8)
     p.collide((0.45, 3.2, 0.45), pol(14, 150, 1.6))
-    p.collide((1, 3, 1), pol(14, 150, 1.5))
     p.put("rf_gourd", pol(14.5, -30), -30, scale=0.8)
     p.put("rg_beacon", pol(20, 75), 0)
     p.put("rg_lamp", pol(12, 14), 194)

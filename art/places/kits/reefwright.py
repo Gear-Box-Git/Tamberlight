@@ -125,8 +125,9 @@ def _ring_boxes(m, ph0, ph1, n, sub, skip=None, t=1.0):
     for k in range(n):
         if skip and skip(k):
             continue
-        for s in range(sub):
-            a, b = TH * s / sub, TH * (s + 1) / sub
+        parts = 2 * sub if n == ROWS and k in (0, n - 1) else sub       # finer where people walk along it
+        for s in range(parts):
+            a, b = TH * s / parts, TH * (s + 1) / parts
             p, q = ph0 + (ph1 - ph0) * k / n, ph0 + (ph1 - ph0) * (k + 1) / n
             c = np.array([[skin_at(x, y, 1.0) for y in (p, q)] for x in (a, b)])
             along, across = c[1].mean(0) - c[0].mean(0), c[:, 1].mean(0) - c[:, 0].mean(0)
@@ -216,11 +217,12 @@ def _rib(m, mat, color):
         for k in (0, 0.07, 0.18, 0.33, 0.50):
             p = FLOOR_A + k
             p = math.pi - p if side else p
-            w, d = float(wide(p)) * 0.9, float(deep(p)) + 0.026
-            a, b = skin_at(0, p, 1.03), skin_at(0, p, 1.03 - d)
-            x = (b - a) / np.linalg.norm(b - a)
-            z = np.array([0, 0, 1.0])
-            m.collide((np.linalg.norm(b - a), 0.17 * K * R0, 2 * w * abs(b[0])), (a + b) / 2, np.column_stack([x, np.cross(z, x), z]))
+            for part, share in ((0.5, 1.0), (0.75, 0.75), (0.93, 0.45)):  # the rib is round: deep in the middle, thin at its sides
+                w, d = float(wide(p)) * part, (float(deep(p)) + 0.026) * share
+                a, b = skin_at(0, p, 1.03), skin_at(0, p, 1.03 - d)
+                x = (b - a) / np.linalg.norm(b - a)
+                z = np.array([0, 0, 1.0])
+                m.collide((np.linalg.norm(b - a), 0.17 * K * R0, 2 * w * abs(b[0])), (a + b) / 2, np.column_stack([x, np.cross(z, x), z]))
     q = ph[1:-1]  # along the vertices of the rib, so that it lies true on it
     for s in (-1, 1):  # light let into a groove on each flank, ending in a bone cup at either foot
         run = lambda p, k=math.sin(math.pi * 3 / 8): at(np.asarray(p, float), np.full(np.shape(p), s * k))
@@ -336,7 +338,7 @@ def floor(m, mat="blue_grey", pale=False):
         R, r = radius(math.degrees(a))
         half = FLOOR_W * r
         c = (skin_at(a, 0, 0) + skin_at(b, 0, 0)) / 2
-        m.collide((2 * half + 0.6, 0.4, (R + half) * TH / 3 + 0.4), (c[0], -0.2, c[2]), ry(math.degrees((a + b) / 2)))
+        m.collide((2 * half + 1.8, 0.4, (R + half) * TH / 3 + 0.4), (c[0], -0.2, c[2]), ry(math.degrees((a + b) / 2)))
     return m
 
 
@@ -1079,7 +1081,7 @@ def rf_arm(m):
     a = p[-1] + e @ np.array([0, 0.06, -0.21])  # work lamp in a collar
     m.lathe("steel_satin", [(0.03, -0.06), (0.06, -0.05), (0.075, 0.03), (0.068, 0.03)], a + e @ [0, 0, -0.06], e, 20, COPPER)
     m.lathe("lamp_amber", [(0.068, 0.025), (0.04, 0.04), (0, 0.045)], a + e @ [0, 0, -0.06], e, 18, crease=80)
-    m.collide((2.0, 0.7, 2.0), (0, 0.35, -0.12)).collide((1.5, 2.4, 1.6), (0, 1.5, -0.7)).collide((1.25, 3.0, 1.3), (0, 4.0, -0.95))
+    m.collide((1.8, 0.65, 1.8), (0, 0.32, -0.05)).collide((1.4, 2.6, 1.6), (0, 1.35, -0.55)).collide((1.25, 3.0, 1.3), (0, 4.0, -0.95))
 
 
 @piece(far=150, tol=0.0025)

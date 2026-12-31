@@ -41,6 +41,8 @@ def limpet(p, name, R, H, axis, ridges, doors, seed):
     e = np.linspace(0, 360, 49)
     ring = fn(0 * e + 0.93, e)
     rf.vine(m, rf.SHELL, ring, 0.028 * R, 20, rf.BONE)
+    over = ring + (ring - c) / np.linalg.norm(ring - c, axis=1, keepdims=True) * 0.52
+    rf.surf(m, rf.SHELL, lambda U, V: ring[V.astype(int)] * (1 - U[..., None]) + over[V.astype(int)] * U[..., None], np.array([-0.05, 1.0]), np.arange(49), ring.mean(0), True, color=rf.BONE_DIM)
     hub = ring.mean(0) + [0, 0.045 * R, 0]
     for k in range(0, 48, 12):  # bars that carry the lamp
         rf.vine(m, rf.SHELL, [ring[k], (ring[k] + hub) / 2 + [0, 0.012 * R, 0], hub], [0.07, 0.05, 0.06], 12, rf.BONE)
@@ -99,8 +101,8 @@ def build():
     p.probe((0, 4, 0), (26, 9, 26), "#A8B2B4", 0.8)
     p.spawn("front", pol(24, 0), 0)
     p.spawn("npc_medic", pol(6.0, 100), 280)
-    p.volume("interior_ward", "interior", (0, 4.2, 0.5), (25, 8.4, 28))
-    p.volume("interior_staff", "interior", BACK + [0, 2.6, 2], (13, 5.2, 17))
+    rg.indoors(p, "interior_ward", (0, 4.2, 0), (26, 8.4, 26))
+    rg.indoors(p, "interior_staff", BACK + [0, 2.6, 0], (12.6, 5.2, 12.6))
     p.view("outside", (25, 11, 36), (-1, 3, -4), 68)
     p.view("inside", pol(9.5, 14, 1.7), (-1.5, 2.6, -4), 85)
     p.view("staff", BACK + [0.6, 1.7, 4.0], BACK + [-1, 1.2, -4], 85)
