@@ -545,3 +545,64 @@ fn a_tick_with_everyone_stays_cheap() {
     println!("{each:.2} ms a tick");
     assert!(each < 200.0, "{each} ms, even unoptimised");
 }
+
+#[test]
+fn the_air_outside_is_told_truly_with_fighting_off() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let ships = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
+    let mut g = Game::open(MemoryStorage::new(), Content::load(&data).unwrap(), ships, 1_000_000).unwrap();
+    g.start = Start::Flat;
+    g.join(ANN, "Ann").unwrap();
+    rest(&mut g, 12);
+    let outside = |g: &G| g.snapshot(ANN).unwrap().0.own_person.unwrap().outside;
+    assert_eq!(outside(&g), tl_core::person::Outside::Safe);
+    let up = DVec3::new(0.3, 0.8, 0.5).normalize();
+    g.move_person(ANN, Pose { frame: FrameId::Body(body::HALE), pos: up * 90_300.0, rot: DQuat::from_rotation_arc(DVec3::Y, up) });
+    rest(&mut g, 12);
+    assert_ne!(outside(&g), tl_core::person::Outside::Safe, "Hale has nothing to breathe");
+}
+
+#[test]
+fn a_camera_is_a_witness_until_it_is_shot_out() {
+    let prison = scene().iter().find(|b| b.name == "hale_prison").unwrap();
+    let at = |x: f64| prison.out(prison.place.spawn("arrive_1").unwrap().at + DVec3::new(x, 0.02, 0.0), DQuat::IDENTITY);
+    for shot_out in [false, true] {
+        let mut g = open(&MemoryStorage::new());
+        for (who, x) in [(ANN, 3.0), (BOB, 1.5)] {
+            g.join(who, "Someone").unwrap();
+            g.move_person(who, at(x));
+        }
+        rest(&mut g, 10);
+        assert_eq!(g.fighting().unwrap().cameras().len(), 6);
+        if shot_out {
+            ask(&mut g, ANN, FightAction::Draw { gun: Some(0) }).unwrap();
+            for i in 0..240 {
+                let near = g.fighting().unwrap().cameras().into_iter().map(|c| c.1).filter(|p| p.frame == at(0.0).frame).min_by(|a, b| a.pos.distance(at(0.0).pos).total_cmp(&b.pos.distance(at(0.0).pos)));
+                let Some(cam) = near else { break };
+                let c = aim(&g, ANN, cam.pos + cam.up() * 0.08, i > 60 && i % 20 < 3);
+                g.step(|w, _| if w == ANN { c.clone() } else { Control::None });
+            }
+            assert_eq!(g.fighting().unwrap().cameras().len(), 5, "shot out");
+        }
+        g.with_fight(|f, h| f.harm_for_test(h, BOB, Some(ANN), Limb::Head, 400.0));
+        rest(&mut g, 5);
+        assert_eq!(g.fighting().unwrap().is_wanted(ANN), !shot_out, "shot out: {shot_out}");
+    }
+}
+
+#[test]
+fn a_bed_wakes_people_only_as_far_away_as_its_grade_reaches() {
+    let mut g = open(&MemoryStorage::new());
+    g.join(ANN, "Ann").unwrap();
+    rest(&mut g, 3);
+    let flat = scene()[0].place.point("bed_1").unwrap().at;
+    g.move_person(ANN, scene()[0].out(flat, DQuat::IDENTITY));
+    rest(&mut g, 3);
+    let hangar = g.sight().look(id(&g, ANN), &[]).into_iter().find(|i| ask(&mut g, ANN, FightAction::Rest { target: *i, point: "bed_1".into() }).is_ok());
+    assert!(hangar.is_some());
+    assert_eq!(wake(&mut g), "your flat at Corrin", "the bed she chose, close by");
+    let vantry = scene().iter().find(|b| b.name == "vantry").unwrap();
+    g.move_person(ANN, vantry.out(vantry.place.spawn("npc_street_3").unwrap().at, DQuat::IDENTITY));
+    rest(&mut g, 3);
+    assert_eq!(wake(&mut g), "the clinic at Vantry", "too far for a cot, and a sick bay is near");
+}

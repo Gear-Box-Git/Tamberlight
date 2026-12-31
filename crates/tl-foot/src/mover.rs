@@ -23,7 +23,6 @@ const FLOAT_BELOW: f64 = 0.30;
 const FLOAT_UNTIL: f64 = 0.35;
 const FLOAT_SPEED: f64 = 3.0;
 const FLOAT_ACCEL: f64 = 3.0;
-const FLOAT_DAMP: f64 = 0.6;
 const ROLL_RATE: f64 = 1.5;
 /// Most the body turns in one tick when floating. A faster view leads and the body follows.
 const MAX_TURN: f64 = 0.17;
@@ -392,7 +391,8 @@ impl Mover<'_> {
             let turn = DQuat::from_rotation_y(dyaw)
                 * DQuat::from_rotation_x(dpitch)
                 * DQuat::from_rotation_z(roll);
-            self.float(&wish, turn);
+            let rest = around.rest.filter(|r| r.is_finite());
+            self.float(&wish, turn, rest, input.dampeners);
             return self.drag(&around);
         };
         self.look(dyaw, dpitch);
@@ -821,7 +821,7 @@ impl Mover<'_> {
         }
     }
 
-    fn float(&mut self, wish: &Wish, turn: DQuat) {
+    fn float(&mut self, wish: &Wish, turn: DQuat, rest: Option<DVec3>, dampeners: bool) {
         let s = &mut *self.s;
         if s.stance != Stance::Float {
             s.basis = s.body_rot();
@@ -855,17 +855,24 @@ impl Mover<'_> {
         self.uncurl();
 
         let push = (wish.dir + DVec3::Y * wish.lift).clamp_length_max(1.0);
-        if push.length() < 0.05 {
-            self.s.vel *= 1.0 - (FLOAT_DAMP * self.dt).min(1.0);
+        let accel = FLOAT_ACCEL * self.s.speed_scale * self.dt;
+        let push = if push.length() < 0.05 {
+            DVec3::ZERO
         } else {
-            let cap = self
-                .s
-                .vel
-                .length()
-                .max(FLOAT_SPEED * push.length().max(0.3));
-            let accel = FLOAT_ACCEL * self.s.speed_scale * self.dt;
-            self.s.vel = (self.s.vel + self.s.view_rot() * push * accel).clamp_length_max(cap);
-        }
+            self.s.view_rot() * push
+        };
+        // Far from everything there is nothing to be still beside, and no speed to be too fast for.
+        let from = rest.unwrap_or(self.s.vel);
+        let going = self.s.vel - from;
+        let going = if dampeners {
+            // The jets take out whatever was not asked for.
+            going + (push * FLOAT_SPEED - going).clamp_length_max(accel)
+        } else if push == DVec3::ZERO {
+            going
+        } else {
+            (going + push * accel).clamp_length_max(going.length().max(FLOAT_SPEED))
+        };
+        self.s.vel = from + going;
         let mut vel = self.s.vel;
         self.slide(vel * self.dt, &mut vel, None);
         self.s.vel = vel;

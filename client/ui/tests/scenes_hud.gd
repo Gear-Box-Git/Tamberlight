@@ -22,6 +22,15 @@ static func hud_wreck(root: Node) -> UiHud:
 	return h
 
 
+static func hud_wick(root: Node) -> UiHud:
+	var h := _make(root, "space", ["Moss", "Lamps are going out. Hold her still."])
+	h.state.take({"burn": {}, "prompts": [], "wick": UiDemo.wick(0.45),
+		"objective": {"title": "First delivery", "steps": [{"text": "Cross to Oru", "done": false}]}})
+	h.controls.flight_mode = "Travel"
+	h.controls.throttle = 1.0
+	return h
+
+
 static func hud_busy(root: Node) -> UiHud:
 	var h := _make(root, "air", ["Juno", "Wind is picking up. Keep it under the rim."])
 	h.state.said.emit({"who": "Tower", "text": "You are cleared to land on pad 14. Follow the lights.", "channel": "Radio", "kind": "speech"})

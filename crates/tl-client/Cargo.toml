@@ -12,6 +12,7 @@ godot.workspace = true
 ron.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tl-combat.workspace = true
 tl-core.workspace = true
 tl-flight.workspace = true
 tl-foot = { workspace = true, features = ["godot"] }
@@ -20,4 +21,5 @@ tl-jobs.workspace = true
 tl-market.workspace = true
 tl-net.workspace = true
 tl-sim.workspace = true
+tl-systems.workspace = true
 tl-world = { workspace = true, features = ["godot"] }

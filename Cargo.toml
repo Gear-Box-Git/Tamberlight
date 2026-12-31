@@ -22,6 +22,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 tl-bases = { path = "crates/tl-bases" }
+tl-combat = { path = "crates/tl-combat" }
 tl-body = { path = "crates/tl-body" }
 tl-core = { path = "crates/tl-core" }
 tl-craft = { path = "crates/tl-craft" }
@@ -32,6 +33,7 @@ tl-jobs = { path = "crates/tl-jobs" }
 tl-law = { path = "crates/tl-law" }
 tl-ledger = { path = "crates/tl-ledger" }
 tl-market = { path = "crates/tl-market" }
+tl-match = { path = "crates/tl-match" }
 tl-net = { path = "crates/tl-net" }
 tl-sim = { path = "crates/tl-sim" }
 tl-social = { path = "crates/tl-social" }

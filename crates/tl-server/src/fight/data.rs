@@ -54,6 +54,15 @@ pub struct BedPoint {
     pub stock: Option<(u32, f64)>,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CameraSpot {
+    pub place: String,
+    pub spot: String,
+    pub way: (f64, f64),
+    pub high: f64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum Ware {
     Guns,
@@ -85,6 +94,7 @@ pub struct FightData {
     pub kinds: BTreeMap<String, KindSpec>,
     pub groups: Vec<Group>,
     pub beds: Vec<BedPoint>,
+    pub cameras: Vec<CameraSpot>,
     pub shelves: Vec<Shelf>,
     pub dressing_price: i64,
     pub ammo_price: f64,

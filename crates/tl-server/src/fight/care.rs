@@ -224,8 +224,9 @@ pub(super) fn nth(i: usize) -> usize {
     scene()[..i].iter().filter(|b| b.name == scene()[i].name).count()
 }
 
-/// The air round someone who has no helmet on.
-fn air_at(around: &Around, foot: &FootState) -> Outside {
+/// The air round someone who has no helmet on. The game uses this too, so it is right even with
+/// fighting switched off.
+pub fn air_at(around: &Around, foot: &FootState) -> Outside {
     let FrameId::Body(id) = foot.frame else {
         return if matches!(foot.frame, FrameId::Interior(_)) { Outside::Safe } else { Outside::None };
     };

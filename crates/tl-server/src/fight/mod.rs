@@ -3,7 +3,8 @@
 //! ask, and hands back what to tell them and where to put them.
 
 mod beds;
-mod care;
+mod cameras;
+pub mod care;
 mod data;
 pub mod fighter;
 mod law;
@@ -14,6 +15,7 @@ mod shots;
 mod stuck;
 
 use beds::Supplies;
+use cameras::Camera;
 use data::{FightData, Side};
 use fighter::{piece_id, Fighter, Kit, Pack, SavedFighter};
 use glam::{DQuat, DVec3};
@@ -156,6 +158,7 @@ pub struct Fight {
     /// Supplies left at each medical bed that has been used, and when that was counted.
     supplies: BTreeMap<String, Supplies>,
     stuck: Vec<Stuck>,
+    cameras: Vec<Camera>,
     growing: Vec<Growing>,
     noises: Vec<Noise>,
     remains: Vec<Remains>,
@@ -215,6 +218,7 @@ impl Fight {
         let mut read = |kind| h.books.rows(kind).map_err(|e| e.to_string());
         let law = Law::open(read(KIND_LAW)?.first().map(|(_, v)| v.as_slice()), h.now)?;
         let rows = read(KIND_REMAINS)?;
+        let cameras = cameras::hang(h.around, &data)?;
         let supplies = read(KIND_SUPPLIES)?.into_iter().map(|(k, v)| Ok((k, serde_json::from_slice(&v)?))).collect::<Result<_, serde_json::Error>>().map_err(|e| format!("supplies: {e}"))?;
         let mut fight = Self {
             body: BodySpec::standard(),
@@ -227,6 +231,7 @@ impl Fight {
             smoke: Vec::new(),
             supplies,
             stuck: Vec::new(),
+            cameras,
             growing: Vec::new(),
             noises: Vec::new(),
             remains: Vec::new(),
@@ -878,6 +883,7 @@ impl Fight {
         }
         self.smoke.retain(|s| s.until > tick);
         self.set_foam(h.around, tick);
+        self.mend_cameras(h);
     }
 
     fn blast(&mut self, h: &mut Here, by: AccountId, frame: FrameId, at: DVec3, effect: &Effect) {
@@ -968,10 +974,12 @@ impl Fight {
         let Self { fighters, law, .. } = self;
         let (Some(a), Some(b)) = (fighters.get(&by), fighters.get(&on)) else { return };
         let area = law::area(h.around.outside_frame(&outside(h.around, &b.foot.pose())));
+        let filmed = cameras::seen(&self.cameras, &self.stuck, &self.smoke, h.around, [&a.foot, &b.foot]);
         let witnesses = || {
             let near = fighters.iter().filter(|(w, f)| **w != by && f.online && (f.body.is_up() || **w == on && !died));
             let near = near.filter(|(w, f)| **w == on || f.mind.as_ref().is_none_or(|m| self.data.kinds[&m.kind].side != Side::Outlaw));
-            near.filter(|(w, f)| **w == on || (apart(h.around, &f.foot.pose(), &b.foot.pose()) < WITNESS && (in_view(h.around, &f.foot, &a.foot) || in_view(h.around, &f.foot, &b.foot)))).map(|_| (Witness::Person, false)).collect()
+            let near = near.filter(|(w, f)| **w == on || (apart(h.around, &f.foot.pose(), &b.foot.pose()) < WITNESS && (in_view(h.around, &f.foot, &a.foot) || in_view(h.around, &f.foot, &b.foot)))).map(|_| (Witness::Person, false));
+            near.chain(filmed.then_some((Witness::Camera, false))).collect()
         };
         let (warn, crime) = law.harmed(by, on, died, lasting, outlaw, area, witnesses, h.now);
         self.accuse(h, by, on, warn, crime);
@@ -1105,10 +1113,13 @@ impl Fight {
         self.fighters.get_mut(&who).expect("joined").kit.supplies += n;
     }
     #[doc(hidden)]
+    pub fn record_of(&self, who: AccountId) -> tl_core::fight::RecordCard {
+        self.law.card(who)
+    }
+    #[doc(hidden)]
     pub fn kit_of(&self, who: AccountId) -> Option<&Kit> {
         self.fighters.get(&who).map(|f| &f.kit)
     }
-    #[doc(hidden)]
     pub fn is_wanted(&self, who: AccountId) -> bool {
         self.law.book.is_outlaw(who)
     }

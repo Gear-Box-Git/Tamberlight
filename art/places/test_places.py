@@ -1,5 +1,6 @@
 """python -m unittest art.places.test_places     Needs only the committed files, not a rebuild."""
 import functools
+import importlib
 import json
 import math
 import os
@@ -7,11 +8,15 @@ import unittest
 
 import numpy as np
 
-from .check import rot, tern, walk
-from .kit.place import OUT
+from . import faults
+from .check import CELL, rot, tern, walk
+from .kit.mesh import Mesh
+from .kit.place import OUT, Kit, Place
 
 PLACES = ["corrin_hangar", "vantry"] + ["reefwright_" + n for n in (
     "shell", "spire", "terraces", "fan", "limpet", "cowrie", "urchin", "husk")]
+
+LOOKED_OVER = ["corrin_hangar"]  # places gone over up close; add yours when faults.py finds nothing in it
 
 
 def read(file):
@@ -54,6 +59,38 @@ class Places(unittest.TestCase):
                 for body, want in ((2, goals), (1, doors)):  # a crate is wider than a person
                     bad = walk(n, verbose=False, extra=boxes, goals=want, body=body)[0]
                     self.assertEqual([b for b in bad if any(b.startswith(g[0]) for g in want)], [])
+
+    def test_a_careful_player_finds_no_faults(self):
+        """No holes in floors or walls, nothing loose, floating, passing through something else or hollow. See faults.py."""
+        for n in LOOKED_OVER:
+            for kind, lines in faults.look(n).items():
+                with self.subTest(n, kind=kind):
+                    self.assertEqual(lines, [])
+
+    def test_every_work_stand_can_be_climbed(self):
+        stood = set()
+        walk("corrin_hangar", verbose=False, stood=stood)
+        stands = [at for (_, piece, _), items in importlib.import_module("art.places.sites.corrin_hangar").build().inst.items()
+                  if piece == "hg_stand" for _, at, _ in items]
+        self.assertGreater(len(stands), 1)
+        for at in stands:
+            with self.subTest(at=list(at)):
+                self.assertTrue(any(abs(y - 3) < 0.1 and abs(x * CELL - at[0]) < 1 and abs(z * CELL - at[2]) < 1 for (x, z), y in stood))
+
+    def test_the_fault_finder_finds_faults(self):
+        """A floating shelf, a prop off the wall, one through another and a loose part must all be reported."""
+        kit = Kit("t")
+        kit.piece("pr_locker")(lambda m: m.box("steel", (1, 2, 0.5), (0, 1, 0), solid=True))
+        kit.piece("pr_loose")(lambda m: m.box("steel", (1, 1, 1), (0, 0.5, 0)).box("steel", (0.1, 0.1, 0.1), (0, 1.08, 0)))
+        p = Place("corrin_hangar", [kit])
+        p.own_mesh("room", Mesh().box("concrete", (20, 0.2, 20), (0, -0.1, 0)).box("concrete", (20, 3, 0.2), (0, 1.5, -5.1)))
+        p.put("pr_locker", (0, 0, -4.74)).put("pr_locker", (3, 0, -4.5)).put("pr_locker", (6, 0.1, -4.74)).put("pr_loose", (3, 0, -4.2))
+        off = faults.floating(p)
+        self.assertEqual(len(off), 2, off)
+        self.assertEqual(len(faults.through(p)), 1)
+        self.assertEqual(len(faults.loose(kit.pieces["pr_loose"])), 1)
+        self.assertEqual(faults.loose(kit.pieces["pr_locker"]), [])
+        self.assertEqual(len(faults.hollow(p)), 1)
 
     def test_solid_boxes_have_a_size(self):
         for file in sorted(os.listdir(OUT)):

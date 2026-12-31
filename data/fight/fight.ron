@@ -41,6 +41,16 @@
         (place: "vantry", point: "bed_clinic_1", name: "the clinic at Vantry", grade: SickBay, stock: Some((6, 120.0))),
         (place: "vantry", point: "bed_clinic_2", name: "the clinic at Vantry", grade: SickBay, stock: Some((6, 120.0))),
     ],
+    // Police cameras. Each hangs on the first wall met going `way` (x, z) from `high` metres above
+    // the spot, and looks back at it.
+    cameras: [
+        (place: "vantry", spot: "npc_street_2", way: (-0.2, 1.0), high: 4.4),
+        (place: "vantry", spot: "npc_street_4", way: (-0.3, -1.0), high: 4.4),
+        (place: "vantry", spot: "npc_street_6", way: (-0.3, 1.0), high: 4.4),
+        (place: "vantry", spot: "npc_clinic", way: (-1.0, 0.1), high: 2.2),
+        (place: "vantry", spot: "npc_port_1", way: (1.0, 0.3), high: 3.0),
+        (place: "hale_prison", spot: "arrive_1", way: (-1.0, 0.4), high: 2.4),
+    ],
     shelves: [
         (place: "corrin_hangar", point: "term_guns", sells: [Guns, Parts, Ammo, Blades, Thrown]),
         (place: "corrin_hangar", point: "term_wardrobe", sells: [Armour]),

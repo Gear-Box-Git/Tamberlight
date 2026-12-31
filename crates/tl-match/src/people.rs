@@ -54,6 +54,13 @@ impl Contacts {
         self.met.get(&who).map(|m| if m.worked { Tie::Contact } else { Tie::Seen })
     }
 
+    /// Everyone worked with, latest first.
+    pub fn worked(&self) -> Vec<AccountId> {
+        let mut all: Vec<_> = self.met.iter().filter(|(_, m)| m.worked).map(|(w, m)| (std::cmp::Reverse(m.last), *w)).collect();
+        all.sort_unstable();
+        all.into_iter().map(|(_, w)| w).collect()
+    }
+
     fn note(&mut self, who: AccountId, worked: bool, now: u64) {
         let m = self.met.entry(who).or_insert(Met { worked, last: now });
         (m.worked, m.last) = (m.worked || worked, m.last.max(now));
