@@ -32,8 +32,9 @@ func build() -> void:
 	left.add_child(_facts)
 
 	var right := UiKit.vbox(8)
-	right.custom_minimum_size.x = 420
-	h.add_child(right)
+	var scroll := UiKit.scroll(right) # large text needs more height than there is
+	scroll.custom_minimum_size.x = 420
+	h.add_child(scroll)
 	right.add_child(UiKit.label("Power", "Heading"))
 	var sets := UiKit.hbox(8)
 	right.add_child(sets)
@@ -54,7 +55,7 @@ func build() -> void:
 	right.add_child(_dock)
 	_tow = UiKit.button("Ask for a tow to Corrin, 400 credits", func() -> void: Game.ship_order({"type": "Tow"}))
 	right.add_child(_tow)
-	UiPauseScreen.menu_hints(self, [["Enter", "A", "Choose"], ["Esc", "B", "Back"]])
+	menu_hints([["Enter", "A", "Choose"], ["Esc", "B", "Back"]])
 	_refresh()
 
 

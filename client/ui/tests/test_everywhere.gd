@@ -1,6 +1,9 @@
 extends UiTest
 ## Every screen, in every state we can think of, at every window shape and text size.
 
+const Fight := preload("res://ui/tests/test_combat.gd")
+const Bases := preload("res://bases/tests/demo.gd")
+
 const SIZES: Array[Vector2i] = [Vector2i(1440, 810), Vector2i(1024, 768), Vector2i(1280, 1024), Vector2i(1920, 1200), Vector2i(2560, 1080), Vector2i(3840, 1080)]
 const TEXTS: Array[float] = [1.0, 0.8, 2.0]
 const LONG := "Bartholomew Featherstonehaugh"
@@ -216,3 +219,65 @@ func test_hud_everywhere() -> void:
 					told[at[0]] = true
 					check(false, "%s, %s, text %s: %s" % [at[0], dims, text, bad])
 				box.free()
+
+
+func test_people_everywhere() -> void:
+	_setup()
+	await _sweep("People", UiPeopleScreen.new, func(s: UiPeopleScreen, f: String) -> Array:
+		if f != "no facts":
+			s.link.names = {11: "Sam", 12: "Ari" if f == "normal" else LONG, 14: "Teo"}
+			s.link.me = 11
+			s.state.take({"social": UiDemo.social()})
+		return [UiPeopleScreen.WAITING, UiPeopleScreen.PARTY, UiPeopleScreen.FRIENDS, UiPeopleScreen.NEAR, UiPeopleScreen.MET, UiPeopleScreen.COMPANY, UiPeopleScreen.RANKS, UiPeopleScreen.BLOCKED].map(func(g: String) -> Array:
+			return [g, func() -> void:
+				s.group = g
+				s.refresh()
+				s.first_focus()]))
+
+
+func test_systems_everywhere() -> void:
+	_setup()
+	await _sweep("Systems", UiSystemsScreen.new, func(s: UiSystemsScreen, f: String) -> Array:
+		if f != "no facts" and s.state.combat.is_empty():
+			s.state.combat = Fight.fight()
+			s.state.combat["role"] = "Engineer"
+			s.state.combat["docked"] = {"price": 1234 if f == "normal" else 98765432, "seconds": 40, "left": null}
+		return [["", s.first_focus]])
+
+
+## What the server says of one base and its workbench.
+static func making(base_name: String) -> Dictionary:
+	var card := {"id": 9, "name": base_name, "body": 2, "lat": 36.0, "lon": -18.0, "rent_minutes": 5000, "last": [3, "NoFuel"]}
+	var goods := ["copper_wire", "hull_plate", "metal_ore", "fine_steel"].map(func(g: String) -> Dictionary: return {"good": g, "kg": 8400, "quality": 500, "crates": [{"kind": g, "kg": 40, "by_hand": true}]})
+	return {"open": true, "bases": true, "mine": [card],
+		"base": {"card": card, "may": {"build": true, "own": true}, "plots": [[0, 0]], "modules": [{"id": 1, "kind": "tent", "x": 8, "z": 8, "turn": 0, "level": 1, "running": true, "on": true, "health": 900}],
+			"queue": [], "power": [0, 0, 0, 0, 0], "air": true, "goods": goods, "room": 50000, "yard": [], "yard_room": 100, "racks": 4, "things": [], "crates": [],
+			"guests": [{"id": 5, "name": base_name, "role": "Builder"}], "ore_left": 0, "log": [[3, "NoFuel"]]},
+		"bench": {"bench": "base.9", "level": 0, "goods": goods, "crates": [], "things": [], "orders": [], "known": [], "trust": []}}
+
+
+func test_bases_everywhere() -> void:
+	_setup()
+	var fill := func(s: UiScreen, f: String) -> void:
+		if f != "no facts": s.state.take({"making": making("Dust & Tea" if f == "normal" else LONG)})
+	await _sweep("Bases", HomesScreen.new, func(s: HomesScreen, f: String) -> Array:
+		fill.call(s, f)
+		return [HomesScreen.MINE, HomesScreen.GROUND].map(func(g: String) -> Array: return [g, s._pick_group.bind(g)]))
+	var at_base := func() -> StoresScreen:
+		var s := StoresScreen.new()
+		s.at_base = true
+		return s
+	await _sweep("Stores", at_base, func(s: StoresScreen, f: String) -> Array:
+		fill.call(s, f)
+		return [StoresScreen.STORE, StoresScreen.YARD, StoresScreen.CRATES, StoresScreen.THINGS, StoresScreen.RACKS, StoresScreen.PEOPLE].map(func(g: String) -> Array: return [g, s._pick_group.bind(g)]))
+	await _sweep("Workbench", CraftScreen.new, func(s: CraftScreen, f: String) -> Array:
+		if f != "no facts": s.craft = Bases.craft()
+		return CraftScreen.GROUPS.map(func(g: String) -> Array: return [g, func() -> void:
+			s.group = g
+			s.refresh()
+			s.first_focus()]))
+	await _sweep("Base", BaseScreen.new, func(s: BaseScreen, f: String) -> Array:
+		if f != "no facts": s.base = Bases.base()
+		return ["running", "build"].map(func(p: String) -> Array: return [p, func() -> void:
+			s.open(p)
+			s.first_focus()]))
