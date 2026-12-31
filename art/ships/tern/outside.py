@@ -145,6 +145,23 @@ def _inside(x, s, poly):
     return c
 
 
+def panel_well(w, ln, deep=.28):
+    """What a heat panel lies over: a pale tray with the pipes that feed it. The skin is at z = 0. No bare metal, which is black in space."""
+    m = drop_faces(P.box(w, ln, deep+.02, INNER).flipped().at(0, 0, .01-deep/2), np.array([0, 0, -1.0]))
+    if detail() == 2:
+        return m
+    pipe, z = pal("#A0643F", .5), .055-deep
+    for y in (-ln/2+.14, ln/2-.14):                                        # one pipe in, one out
+        m.join(P.tube([(-w/2, y, z+.02), (w/2-.12, y, z+.02)], .036, pipe, 6))
+    for x in np.linspace(-w/2+.24, w/2-.2, 6 if fine() else 4):
+        m.join(P.tube([(x, -ln/2+.14, z), (x, ln/2-.14, z)], .024, pipe, 5))
+    for y in (-ln/6, ln/6):                                                # clamps across them
+        m.join(P.box(w-.24, .06, .07, DARK).at(0, y, z))
+    if fine():
+        m.join(P.cyl(.06, .05, RED, 6).at(-w/2+.12, ln/2-.14, z+.06))
+    return m
+
+
 def blister():
     """Cover round a lift engine, one unit long each way: blunt in front, clear of the cargo ramp and of the covers below."""
     prof = [(0, -1), (.35, -.93), (.72, -.62), (.95, -.25), (1, 0), (.99, .2), (.94, .38), (.86, .485), (.5, .503), (0, .505)]
@@ -216,9 +233,8 @@ def wing(ship, art, side):
     green = lambda g, ox=0, oy=0: K.cut(g, "paint:"+DGREEN, ((1, 0, 0), 9.7-ox), ((-1, 0, 0), -10.7+ox), ((0, -1, 0), -Y(9.5)+oy))
     m.join(wing_lines(inner, [(a, b, *PANEL_X) for a, b in PANELS]))
     m.join(sheet(inner, lift+[GEAR_BAY], bot, "tile", None, False))
-    for a, b in PANELS:                                                    # shallow well under each heat panel
-        c = P.box(PANEL_X[1]-PANEL_X[0], b-a, .16, COPPER).flipped().at(sum(PANEL_X)/2, Y((a+b)/2), top(6.5, 7)-.06)
-        m.join(drop_faces(c, np.array([0, 0, -1.0])))
+    for a, b in PANELS:
+        m.join(panel_well(PANEL_X[1]-PANEL_X[0], b-a).at(sum(PANEL_X)/2, Y((a+b)/2), top(6.5, 7)))
     for s0, s1, x0, x1 in lift:
         m.join(open_bay(s0, s1, x0, x1, bot, -2.02, .05))
         sm = (s0+s1)/2
