@@ -65,14 +65,17 @@ pub fn step_person(s: &mut FootState, input: &FootInput, around: &Around) {
 pub fn leave_seat(s: &mut FootState, around: &Around) -> bool {
     let Some(space) = around.near(s) else { return false };
     let ways = [DVec3::NEG_Z, DVec3::X, DVec3::NEG_X, DVec3::Z];
-    for far in [0.6, 0.8, 1.0, 1.2] {
-        for way in ways {
-            let mut up = *s;
-            let exit = Exit { pos: s.pos + s.basis * way * far, yaw: 0.0 };
-            // `leave_seat` looks further by itself if this spot is taken; those count only if open too.
-            if tl_foot::leave_seat(&mut up, &space, &[exit]) && open(&space, &up) {
-                *s = up;
-                return true;
+    // Somewhere to stand if there is any, even if a spot to crouch is nearer: it may lead nowhere.
+    for low in [false, true] {
+        for far in [0.6, 0.8, 1.0, 1.2] {
+            for way in ways {
+                let mut up = *s;
+                let exit = Exit { pos: s.pos + s.basis * way * far, yaw: 0.0 };
+                // `leave_seat` looks further by itself if this spot is taken; those count only if open too.
+                if tl_foot::leave_seat(&mut up, &space, &[exit]) && (low || up.height >= FootState::STAND_HEIGHT) && open(&space, &up) {
+                    *s = up;
+                    return true;
+                }
             }
         }
     }
