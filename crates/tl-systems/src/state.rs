@@ -412,7 +412,10 @@ impl Systems {
         let fuses = &mut self.parts[kind as usize].fuses;
         if *fuses != 0 {
             *fuses &= *fuses - 1;
-            events.push(Event::FuseBlew(kind));
+            // A hot bay blows one after another. The first, the middle and the last are news.
+            if matches!(fuses.count_ones(), 7 | 4 | 0) {
+                events.push(Event::FuseBlew(kind));
+            }
         }
     }
 
@@ -432,3 +435,19 @@ impl Systems {
 pub const SIDE_LIMIT: f64 = 1.6;
 /// Fire dies below this much air.
 pub const NO_FIRE: f64 = 0.25;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// In one long fight "Fuse blown: Engines" came up ten times, seconds apart.
+    #[test]
+    fn a_hot_bay_does_not_report_every_fuse() {
+        let spec = SystemsSpec::named("tern").unwrap();
+        let (mut s, mut told) = (Systems::new(&spec, 1), Vec::new());
+        for _ in 0..20 {
+            s.blow_fuse(PartKind::Engines, &mut told);
+        }
+        assert_eq!((s.part(PartKind::Engines).fuses, told.len()), (0, 3));
+    }
+}

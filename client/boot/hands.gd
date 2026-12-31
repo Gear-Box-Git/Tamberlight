@@ -105,7 +105,7 @@ func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 	if _carried(me) >= 0:
 		for strap: bool in [true, false]:
 			if pressed.call("strap" if strap else "put_down") and (ship >= 0 or not strap):
-				return {"type": "Place", "pose": _in_front(me["pose"]), "strap": strap}
+				return {"type": "Place", "pose": _in_front(me["pose"], me["person"].get("look_yaw", 0.0)), "strap": strap}
 	if use.is_empty() or not pressed.call("use"):
 		return {}
 	if use.has("drawer"): # nothing is kept in them, so only this player's own picture changes
@@ -281,11 +281,14 @@ static func _carried(me: Dictionary) -> int:
 	return body["carrying"] if body is Dictionary and body.get("carrying") != null else -1
 
 
-static func _in_front(pose: Dictionary) -> Dictionary:
+## Where they look, `turn` from where the body faces: someone who stands still turns the head a long way
+## before the feet follow, and a crate has to land on the square they are looking at.
+static func _in_front(pose: Dictionary, turn: float) -> Dictionary:
 	var p: Array = pose["pos"]
 	var r: Array = pose["rot"]
-	var ahead := Quaternion(r[0], r[1], r[2], r[3]) * Vector3(0, 0, -PUT_DOWN)
-	return {"frame": pose["frame"], "pos": [p[0] + ahead.x, p[1] + ahead.y, p[2] + ahead.z], "rot": r}
+	var to := Quaternion(r[0], r[1], r[2], r[3]) * Quaternion(Vector3.UP, turn)
+	var ahead := to * Vector3(0, 0, -PUT_DOWN)
+	return {"frame": pose["frame"], "pos": [p[0] + ahead.x, p[1] + ahead.y, p[2] + ahead.z], "rot": [to.x, to.y, to.z, to.w]}
 
 
 func _wrecked(me: Dictionary) -> bool:

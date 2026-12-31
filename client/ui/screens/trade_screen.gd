@@ -5,6 +5,7 @@ extends UiDealScreen
 
 const ALL := "On sale here"
 const MINE := "What you have"
+const GEAR := "Gear in your locker"
 const CARGO := "Job cargo"
 const STALLS := "Sold by players"
 const WANTED := "Wanted by players"
@@ -33,6 +34,8 @@ func explain(words: String) -> String:
 		return "Your ship has to stand on a pad here for that." if aboard and form == "" else "Walk up to a shop at a port first."
 	if words == UiWords.REFUSALS["NoSpace"]:
 		return "There is no room for that many."
+	if words == UiWords.REFUSALS["NotAllowed"] and group == GEAR:
+		return "You are new here, so you cannot sell things for far less than they are worth."
 	if words == UiWords.REFUSALS["PriceMoved"]:
 		link.request({"type": "Deal", "value": "Shop"})
 	return words
@@ -78,6 +81,7 @@ func listed(name: String) -> Array:
 			from = shop().get("shelves", []).filter(func(s: Dictionary) -> bool: return not owned(s["good"]).is_empty())
 			return from.map(func(s: Dictionary) -> Array: return [str(s["good"]), s])
 		CARGO: from = shop().get("cargo", [])
+		GEAR: from = stalls.get("gear", [])
 		KEPT: from = stalls.get("stored", [])
 		STALLS: from = stalls.get("listings", [])
 		WANTED: from = stalls.get("orders", [])
@@ -92,9 +96,9 @@ func fill_lists() -> void:
 	_title.text = "Buy and sell"
 	var s := shop()
 	_sub.text = "%s, %s of each sale goes to the port" % [s["place"], UiWords.percent(s["tax"])] if not s.is_empty() else "Shop"
-	for g: String in [ALL, MINE, CARGO, STALLS, WANTED, KEPT]:
+	for g: String in [ALL, MINE, GEAR, CARGO, STALLS, WANTED, KEPT]:
 		var n := listed(g).size()
-		if n > 0 or not g in [CARGO, KEPT]:
+		if n > 0 or not g in [GEAR, CARGO, KEPT]:
 			group_row(g, n, g == group, _pick_group.bind(g))
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 20
@@ -138,10 +142,39 @@ func _row(key: String, r: Dictionary) -> void:
 			list_row(key, r["name"], line, facts, on, pick)
 		CARGO, KEPT:
 			list_row(key, r["name"], _state_of(r), [], on, pick)
+		GEAR:
+			list_row(key, Making.thing(r["design"]), _work(r), [["worth about", UiWords.number(r["worth"])]], on, pick)
 		STALLS:
-			list_row(key, r["name"], "%s, sold by %s" % [_state_of(r), "you" if r["mine"] else r["seller"]], [["a crate", UiWords.number(r["price"])]], on, pick)
+			var gear := _is_gear(r)
+			var line := _work(r["gear"]) if r.get("gear") != null else _state_of(r)
+			list_row(key, _name(r), "%s. Sold by %s" % [line, "you" if r["mine"] else r["seller"]] if gear else "%s, sold by %s" % [line, "you" if r["mine"] else r["seller"]],
+				[["price" if gear else "a crate", UiWords.number(r["price"])]], on, pick)
 		WANTED:
 			list_row(key, r["name"], "%s wanted by %s" % [UiWords.crates(r["left"]), "you" if r["mine"] else r["buyer"]], [["a crate", UiWords.number(r["price"])]], on, pick)
+
+
+## What a stall sells by the piece rather than by the crate: something a player made.
+func _is_gear(r: Dictionary) -> bool:
+	return BaseBook.all().designs.has(r.get("good", ""))
+
+
+func _name(r: Dictionary) -> String:
+	return Making.thing(r["good"]) if _is_gear(r) else r["name"]
+
+
+## "Made by Ann, excellent, 80% left"
+func _work(g: Dictionary) -> String:
+	var words := "Made by %s, %s" % [g["maker"], BaseBook.quality_word(g["quality"]).to_lower()]
+	return words + (", %s left" % UiWords.percent(g["condition"]) if g["condition"] < 0.995 else "")
+
+
+func _gear_facts(g: Dictionary) -> void:
+	_detail.add_child(UiKit.fact("Made by", g["maker"]))
+	_detail.add_child(UiKit.fact("Quality", BaseBook.quality_word(g["quality"])))
+	if g["condition"] < 0.995:
+		_detail.add_child(UiKit.fact("Left of it", UiWords.percent(g["condition"])))
+	if not g["parts"].is_empty():
+		_detail.add_child(UiKit.fact("Fitted, and sold with it", UiWords.list(g["parts"].map(func(p: String) -> String: return GearBook.part(p).get("name", p)))))
 
 
 func _money_or(v: Variant, otherwise: String) -> String:
@@ -158,8 +191,21 @@ func fill_detail() -> void:
 	if found.is_empty():
 		return
 	var r: Dictionary = found[0][1]
-	_detail.add_child(UiKit.wrapped(r["name"], "Heading"))
+	_detail.add_child(UiKit.wrapped(Making.thing(r["design"]) if group == GEAR else _name(r), "Heading"))
 	match group:
+		GEAR:
+			_gear_facts(r)
+			_detail.add_child(UiKit.wrapped("Whoever buys it finds it in their own locker, with the maker's name still on it.", "Quiet"))
+			if form == "stall":
+				_price("Your price", r["worth"])
+				foot_button("Put it up for %s" % UiWords.number(price), func() -> void:
+					form = ""
+					ask({"type": "List", "item": r["item"], "price": price}))
+				foot_button("Never mind", _open_form.bind(""))
+			else:
+				foot_button("Sell it to players", func() -> void:
+					price = 0
+					_open_form("stall"))
 		ALL, MINE:
 			_good(r)
 		CARGO:
@@ -173,7 +219,10 @@ func fill_detail() -> void:
 			_detail.add_child(UiKit.wrapped("This is yours. It waits behind the counter until you want it."))
 			foot_button("Bring it out", ask.bind({"type": "Fetch", "item": r["item"]}))
 		STALLS:
-			_detail.add_child(UiKit.wrapped(_state_of(r)))
+			if r.get("gear") != null:
+				_gear_facts(r["gear"])
+			else:
+				_detail.add_child(UiKit.wrapped(_state_of(r)))
 			_detail.add_child(UiKit.fact("Price", "%s credits" % UiWords.number(r["price"])))
 			if r["mine"]:
 				foot_button("Take it down", ask.bind({"type": "Unlist", "id": r["id"]}))

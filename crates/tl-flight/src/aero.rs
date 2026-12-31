@@ -94,7 +94,8 @@ pub fn forces(flow: &Flow, spin: DVec3, shape: &Shape, env: &Env, spec: &ShipSpe
     let volume = spec.size.x * spec.size.x * spec.size.z / 10.0;
     let facing = flow.q * volume * h.weathercock;
     let slow = 0.5 * half_rho * flow.speed * volume * h.damping;
-    let torque = DVec3::new(-facing * flow.attack.sin(), -facing * flow.slip.sin(), 0.0)
+    // Straight towards the airflow, by the shortest way, so that a tumbling ship gains no spin from it.
+    let torque = DVec3::new(-facing * flow.attack.sin() * flow.slip.cos(), -facing * flow.slip.sin(), 0.0)
         - slow * spin * DVec3::new(spec.size.x, spec.size.x, spec.size.z);
     AirForces { force, torque }
 }

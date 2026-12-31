@@ -312,3 +312,71 @@ fn big_ships_hardly_notice_a_gust() {
         assert!(small > medium && medium > large && large > 0.0, "{sizes:?}");
     }
 }
+
+/// What may be wrong with a ship when "Land for me" is pressed.
+type Trouble = (&'static str, fn(&mut ShipState, &ShipSpec));
+const TROUBLES: &[Trouble] = &[
+    ("fine", |_, _| ()),
+    ("lift 60%", |s, _| s.condition.lift = 0.6),
+    ("main 30%", |s, _| s.condition.main = 0.3),
+    ("main dead", |s, _| s.condition.main = 0.0),
+    ("thrusters 40%", |s, _| s.condition.thrusters = 0.4),
+    ("flap jam", |s, _| s.faults.flap_jam[0] = Some(0.3)),
+    ("side drag", |s, sp| s.condition.side_drag[1] = sp.hull.drag_front),
+    ("tiles 30%", |s, _| s.condition.tiles_lost = 0.3),
+    ("leak", |s, sp| s.condition.fuel_leak = sp.fuel_capacity / 1200.0),
+    ("fuel 20%", |s, sp| s.fuel = sp.fuel_capacity * 0.2),
+    ("gear lost", |s, _| s.faults.gear_lost = true),
+    ("full cargo aft", |s, sp| { s.cargo.mass = sp.cargo_capacity; s.cargo.at = DVec3::Z * sp.size.x * 0.05; }),
+    ("upside down", |s, _| s.pose.rot *= DQuat::from_rotation_z(3.1)),
+    ("spinning", |s, _| s.vel.angular = DVec3::new(0.8, 0.5, 1.0)),
+    ("sideways 150", |s, _| s.vel.linear += s.pose.rot * DVec3::X * 150.0),
+    ("backwards 150", |s, _| s.vel.linear += s.pose.rot * DVec3::Z * 150.0),
+    ("falling 250", |s, _| s.vel.linear += -s.pose.pos.normalize() * 250.0),
+];
+/// Vantry in the dust season.
+fn storm(p: DVec3) -> Env {
+    let e = oru(p);
+    Env { wind: p.normalize().any_orthonormal_vector() * 24.0 * e.air_density.min(1.0), ..e }
+}
+#[test]
+fn all_land_with_something_wrong() {
+    each(|file, spec| {
+        for (name, harm) in TROUBLES {
+            for (h, range, world) in [(94_000.0, 0.0, oru as fn(DVec3) -> Env), (6_000.0, 20_000.0, oru), (3_000.0, 1_000.0, storm)] {
+                let mut s = above(spec, h, 0.0, 0.0);
+                s.landing = Some(pad_ahead(range));
+                harm(&mut s, spec);
+                let mut t = 0.0;
+                // Without legs it lies on its belly with everything off.
+                let down = |s: &ShipState| s.telemetry.feet_down > 0 || s.faults.gear_lost && s.visible.lift < 0.01 && height(s) < 60.0;
+                while t < 1500.0 && s.hull > 0.0 && !(down(&s) && s.vel.linear.length() < 0.3) {
+                    run(&mut s, spec, world, 2.0, |_, _| auto());
+                    t += 2.0;
+                }
+                // Short of fuel it may put down elsewhere, but never hard.
+                let near = miss(&s, spec) < 6.0 || s.fuel < spec.fuel_capacity * 0.04;
+                assert!(s.hull > 0.98 && near && t < 1500.0, "{file}, {name}, from {h}: hull {:.2}, missed {:.0} m, {t} s, fuel {:.0}", s.hull, miss(&s, spec), s.fuel);
+            }
+        }
+    });
+}
+
+// Out of fuel and tumbling through thin air, its spin once grew until the numbers broke.
+#[test]
+fn all_tumble_without_spinning_up() {
+    each(|file, spec| {
+        let mut s = above(spec, 80_000.0, 0.0, 0.0);
+        s.fuel = 0.0;
+        s.reserve = 0.0;
+        s.vel.linear = s.pose.rot * DVec3::new(300.0, 200.0, 400.0);
+        s.vel.angular = DVec3::new(1.0, 2.0, 1.5);
+        let mut most: f64 = 0.0;
+        run(&mut s, spec, oru, 120.0, |s, _| {
+            most = most.max(s.vel.angular.length());
+            air()
+        });
+        println!("{file}: {most:.1} rad/s");
+        assert!(most < 4.0, "{file} {most}");
+    });
+}

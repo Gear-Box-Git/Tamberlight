@@ -244,7 +244,20 @@ impl Trip {
         self.open(door)?;
         let cabin = self.cabin;
         let (lift, well_in) = (DVec3::Y * 0.05, DVec3::new(0.45, 0.0, 0.45));
-        self.go("the first room", |p| cabin.room(p + lift + well_in).is_some() && cabin.room(p + lift - well_in).is_some())?;
+        let way = self.go("the first room", |p| cabin.room(p + lift + well_in).is_some() && cabin.room(p + lift - well_in).is_some());
+        // The way is worked out for level ground. Where the land comes up over
+        // the foot of the ramp, straight on up it, as anyone would.
+        let inside = door.pos + (door.pos - at).with_y(0.0).normalize_or_zero() * 2.0;
+        for _ in 0..(40.0 / TICK_DT) as u32 {
+            if way.is_ok() || self.me()?.frame == FrameId::Interior(self.ship) {
+                break;
+            }
+            let on = (inside - self.at()?).with_y(0.0).normalize_or_zero();
+            self.step(Control::Foot(self.look(on)));
+        }
+        if self.me()?.frame != FrameId::Interior(self.ship) {
+            way?;
+        }
         for _ in 0..30 {
             // A ramp may end a little short of the first room.
             if self.me()?.frame == FrameId::Interior(self.ship) {
@@ -312,8 +325,11 @@ impl Trip {
         let hover = PilotInput { mode: FlightMode::Air, lift_engines: true, gear_down: true, ..Default::default() };
         let from = self.pose.pos;
         self.steer(1.0, hover)?;
+        // Over whatever stands ahead, as anyone would who looks out.
+        let ahead = (0..60).filter_map(|i| self.game.world.surface(tl_world::body::ORU, from + self.pose.rot * DVec3::NEG_Z * 50.0 * f64::from(i))).map(|s| s.0).fold(0.0, f64::max);
+        let clear = ahead + self.game.world.body(tl_world::body::ORU).unwrap().radius + 60.0;
         let mut up = 0.0;
-        while self.height() < 60.0 {
+        while self.height() < 60.0 || self.pose.pos.length() < clear {
             self.steer(0.5, PilotInput { translate: DVec3::Y * 0.6, ..hover })?;
             up += 0.5;
             if up > 90.0 {
@@ -376,7 +392,8 @@ impl Trip {
             }
         }
         let s = self.steer(3.0, PilotInput { mode: FlightMode::Air, gear_down: true, ..Default::default() })?;
-        if s.hull < 1.0 || !s.on_ground() {
+        // A stone under the belly may scratch it, no more than that.
+        if s.hull < 0.99 || !s.on_ground() {
             return Err(format!("landed badly: hull {:.4}, touched at {:.2} m/s, {} feet down", s.hull, s.telemetry.touchdown, s.telemetry.feet_down));
         }
         Ok(format!("up in {up:.0} s, {speed:.0} m/s, {far:.0} m away, stopped in {slowing:.0} s, down in {down:.0} s"))

@@ -41,10 +41,12 @@ impl Deals {
         match news {
             DealNews::Open => self.shown["open"] = true.into(),
             DealNews::Shop(s) => self.shown["shop"] = self.shop(s),
-            DealNews::Stalls { place, listings, orders, stored } => {
-                let listings: Vec<_> = listings.iter().map(|l| json!({ "id": l.id, "name": self.good(&l.good), "condition": part(l.condition), "price": l.price, "seller": l.seller, "mine": l.mine })).collect();
+            DealNews::Stalls { place, listings, orders, stored, gear } => {
+                // Scripts know the names of designs.
+                let made = |g: &GearCard| json!({ "item": g.item, "design": g.design, "quality": g.quality, "maker": g.maker, "condition": part(g.condition), "parts": g.parts, "worth": g.worth });
+                let listings: Vec<_> = listings.iter().map(|l| json!({ "id": l.id, "name": self.good(&l.good), "condition": part(l.condition), "price": l.price, "seller": l.seller, "mine": l.mine, "good": l.good, "gear": l.gear.as_ref().map(made) })).collect();
                 let orders: Vec<_> = orders.iter().map(|o| json!({ "id": o.id, "good": o.good, "name": self.good(&o.good), "price": o.price, "left": o.left, "buyer": o.buyer, "mine": o.mine, "ends": o.ends })).collect();
-                self.shown["stalls"] = json!({ "place": self.place(place), "listings": listings, "orders": orders, "stored": self.crates(stored) });
+                self.shown["stalls"] = json!({ "place": self.place(place), "listings": listings, "orders": orders, "stored": self.crates(stored), "gear": gear.iter().map(made).collect::<Vec<_>>() });
             }
             DealNews::Contracts { open, sites } => {
                 let open: Vec<_> = open.iter().map(|c| self.contract(c)).collect();

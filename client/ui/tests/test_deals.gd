@@ -136,6 +136,26 @@ func test_stall_and_order() -> void:
 	_shut(s)
 
 
+func test_made_gear_is_sold_under_its_makers_name() -> void:
+	var s := UiTradeScreen.new()
+	var g: FakeGame = await _deal(s)
+	var said := func() -> String: return " ".join(s._detail.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
+	s._pick_group(UiTradeScreen.GEAR)
+	check("Ari" in said.call() and "80%" in said.call(), "who made it and how worn it is: %s" % said.call())
+	_button(s, "Sell it").pressed.emit()
+	_set_amount(s, "Your price", 900)
+	_button(s, "Put it up").pressed.emit()
+	same(g.asked[-1], {"type": "List", "item": "702", "price": 900}, "gear on a stall")
+	s.state.take({"deals": UiDemo.deals().merged({"n": 1})})
+	s._pick_group(UiTradeScreen.STALLS)
+	s._pick("7")
+	s.refresh()
+	check("Juno" in said.call() and "Fitted" in said.call(), "a buyer sees the maker and the parts: %s" % said.call())
+	_button(s, "Buy it").pressed.emit()
+	same(g.asked[-1], {"type": "BuyListed", "id": 7}, "buying it")
+	_shut(s)
+
+
 func test_post_and_sign() -> void:
 	var s := UiContractScreen.new()
 	var g: FakeGame = await _deal(s)

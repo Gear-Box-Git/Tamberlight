@@ -44,6 +44,19 @@ func _process(dt: float) -> void:
 			m["decal"].emission_energy = 6.0 * m["hot"] * m["hot"]
 
 
+## A cold mark, for anything else that is burnt. The caller gives it a size and a place: it looks along its own -y.
+static func soot() -> Decal:
+	if _burnt == null:
+		_paint()
+	var d := Decal.new()
+	d.texture_albedo = _burnt
+	d.normal_fade = 0.35
+	d.upper_fade = 0.05
+	d.lower_fade = 0.05
+	d.distance_fade_enabled = true
+	return d
+
+
 func _decal(m: Dictionary) -> Decal:
 	if _burnt == null:
 		_paint()
