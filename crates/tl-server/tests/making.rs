@@ -380,3 +380,73 @@ fn a_crash_while_drones_unload_a_ship_loses_and_copies_nothing() {
         assert_eq!((kg(&b.yard, "hull_plate"), b.crates.len()), (had, 0), "{skip}");
     }
 }
+
+#[test]
+fn a_base_stands_in_the_world_and_opens_to_its_own_people() {
+    let disk = MemoryStorage::new();
+    stock(&disk, ANN, &[("hull_plate", 6), ("suit_cloth", 1)]);
+    stock(&disk, BOB, &[]);
+    let mut now = START;
+    let mut g = open(&disk, now);
+    join(&mut g, ANN, "Ann", hangar());
+    let ship = g.jobs().player(ANN).unwrap().first_ship;
+    for item in items(&bench(&mut g, ANN).crates) {
+        g.give(TxId(item.0 ^ 1), &Entry::item(Holder::new(ANN, Place::Site("corrin.freight".into())), Holder::new(ANN, Place::Ship(ship)), item));
+    }
+    g = later(g, &disk, &mut now, 0);
+    ship_out(&mut g);
+    g.move_person(ANN, oru_pose(0.0));
+    join(&mut g, BOB, "Bob", oru_pose(12.0));
+    ask(&mut g, ANN, "claim", MakeAsk::Claim { name: "Dust & Tea".into(), heading: 0.0 }).unwrap();
+    let all = items(&base(&mut g, ANN).crates);
+    ask(&mut g, ANN, "bring", MakeAsk::Bring { items: all }).unwrap();
+
+    // The first Bob hears of it is the empty plot, and then each change.
+    let hears = |g: &mut G| -> Vec<ToClient> {
+        (0..6).for_each(|_| g.step(|_, _| Control::None));
+        g.take_out().into_iter().filter(|(a, _)| *a == BOB).map(|(_, m)| m).collect()
+    };
+    let seen = hears(&mut g);
+    let spawned = seen.iter().find_map(|m| match m {
+        ToClient::Spawn { id, kind: EntityKind::Base { name, modules }, .. } => Some((*id, name.clone(), modules.len())),
+        _ => None,
+    });
+    let (id, name, n) = spawned.expect("Bob sees the base");
+    assert_eq!((name.as_str(), n), ("Dust & Tea", 0));
+    // Her ship stands 75 m east, which is on the next plot: joined on, nothing can go under it.
+    ask(&mut g, ANN, "extend", MakeAsk::Extend { x: 1, z: 0 }).unwrap();
+    let put = |x| MakeAsk::Place { module: "tent".into(), x, z: 8, turn: 0 };
+    assert_eq!(ask(&mut g, ANN, "under the ship", put(23)), Err(Refusal::NoSpace));
+    ask(&mut g, ANN, "tent", put(8)).unwrap();
+    let changes: Vec<_> = hears(&mut g).into_iter().filter_map(|m| if let ToClient::Event(GameEvent::BaseChanged { id, modules }) = m { Some((id, modules)) } else { None }).collect();
+    assert!(changes.len() == 1 && changes[0].0 == id && changes[0].1[0].level == 0, "{changes:?}");
+
+    // Built. The door faces -z, 2.5 m from the middle of the tent at (2.5, 2.5).
+    let mut g = later(g, &disk, &mut now, 360);
+    let there = |g: &G, x: f64, z: f64| {
+        let spot = g.making().unwrap().homes().unwrap().bases().bases().next().map(|(_, b)| (b.spot.turn(), b.level)).unwrap();
+        Pose { frame: FrameId::Body(body::ORU), pos: spot.0 * DVec3::new(x, spot.1, z), rot: spot.0 }
+    };
+    let (out, inside) = (there(&g, 2.5, -1.0), there(&g, 2.5, 2.0));
+    g.move_person(BOB, out);
+    g.join(BOB, "Bob").unwrap();
+    let seen = hears(&mut g);
+    let (id, module) = seen
+        .iter()
+        .find_map(|m| if let ToClient::Spawn { id, kind: EntityKind::Base { modules, .. }, .. } = m { Some((*id, modules[0].id)) } else { None })
+        .unwrap();
+    let door = |g: &mut G, who| g.request(who, TxId(rand::random()), Action::Interact { target: id, point: format!("door_{module}") });
+    assert_eq!(door(&mut g, BOB), Err(Refusal::NotAllowed));
+    g.move_person(ANN, out);
+    assert_eq!(door(&mut g, ANN), Ok(()));
+    let news = hears(&mut g);
+    assert!(news.iter().any(|m| matches!(m, ToClient::Event(GameEvent::PointChanged { target, open, .. }) if *target == id && *open == 1.0)), "{news:?}");
+    // Whoever is shut in can always get out.
+    (0..40).for_each(|_| g.step(|_, _| Control::None));
+    g.move_person(BOB, inside);
+    assert_eq!(door(&mut g, BOB), Ok(()));
+
+    // Given up, it is gone from the world too.
+    ask(&mut g, ANN, "leave", MakeAsk::Abandon).unwrap();
+    assert!(hears(&mut g).iter().any(|m| matches!(m, ToClient::Despawn { id: gone } if *gone == id)));
+}

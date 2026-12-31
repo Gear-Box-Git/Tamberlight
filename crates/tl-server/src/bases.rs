@@ -7,9 +7,10 @@ use crate::{
 use glam::DVec3;
 use std::collections::{BTreeMap, BTreeSet};
 use tl_bases::{Base, BaseError, Bases, By, Cell, Fault, Need, News, Owner, Role, Rules, Sky, Spot, Survey, Trouble, Weather, STEP};
-use tl_core::{make::*, msg::Refusal, AccountId, ItemId, TxId};
+use tl_core::{make::*, msg::{EntityKind, Refusal}, AccountId, EntityId, FrameId, ItemId, Pose, TxId};
 use tl_jobs::{Ctx, ItemKind, JobError, Jobs, Notice};
 use tl_ledger::{derive_id, Asset, Holder, Ledger, Outcome, Place, RecordChange, Storage};
+use tl_sim::{base, place::Point, AllDoors};
 use tl_world::{Environment, World};
 
 pub const KIND_LOG: &str = "base_log";
@@ -37,6 +38,14 @@ pub struct Homes {
     last: u64,
     /// The minute rent was last looked at.
     swept: i64,
+    /// How each base stands in the world now.
+    shown: BTreeMap<u64, Shown>,
+}
+
+struct Shown {
+    id: EntityId,
+    name: String,
+    modules: Vec<ModuleLook>,
 }
 
 /// The weather in the world, for a clock that is ahead of it.
@@ -85,6 +94,11 @@ fn by(who: AccountId) -> By<'static> {
     // Companies come with the social preview.
     By { who, social: None }
 }
+/// A module as anyone passing by sees it.
+fn look(r: &Rules, id: u32, m: &tl_bases::Module) -> ModuleLook {
+    let health = (m.strength(r) / 10).clamp(0, 10) as u8;
+    ModuleLook { id, kind: m.kind.clone(), x: m.at.x, z: m.at.z, turn: m.turn, level: m.level, running: m.running, health }
+}
 fn guest_id(base: u64, who: AccountId) -> u64 {
     derive_id("base.guest", &[base.into(), who.0]) as u64
 }
@@ -121,7 +135,7 @@ impl Homes {
                 logs.insert(id, log);
             }
         }
-        Ok(Self { bases, logs, dirty: BTreeSet::new(), last: 0, swept: 0 })
+        Ok(Self { bases, logs, dirty: BTreeSet::new(), last: 0, swept: 0, shown: BTreeMap::new() })
     }
 
     pub fn bases(&self) -> &Bases {
@@ -145,6 +159,58 @@ impl Homes {
     pub(crate) fn heap_with<S: Storage>(&self, l: &Ledger<S>, id: u64, good: &str, kg: i64) -> Option<Holder> {
         let has = |h: &Holder| l.balance(h, &Asset::Bulk(good.into())) >= kg;
         [self.bases.holder(id)?, self.bases.yard(id)?].into_iter().find(has)
+    }
+
+    /// Puts every base in the world as it is now. Gives those that look different, and whether any wall
+    /// has changed.
+    pub(crate) fn stand(&mut self, world: &World, doors: &mut AllDoors, next_id: &mut u64) -> (Vec<(EntityId, Vec<ModuleLook>)>, bool) {
+        let (r, mut changed, mut walls) = (self.bases.rules(), Vec::new(), false);
+        self.shown.retain(|base, s| {
+            let stays = self.bases.base(*base).is_some();
+            if !stays {
+                doors.1.retain(|b| b.id != s.id);
+                walls = true;
+            }
+            stays
+        });
+        for (base, b) in self.bases.bases() {
+            // Nothing is drawn or solid in the belt until it can be flown to.
+            let Spot::Moon { body, .. } = b.spot else { continue };
+            let modules: Vec<_> = b.modules.iter().map(|(id, m)| look(r, *id, m)).collect();
+            let was = self.shown.get(&base);
+            if was.is_some_and(|s| s.modules == modules && s.name == b.name) {
+                continue;
+            }
+            let id = was.map_or_else(
+                || {
+                    *next_id += 1;
+                    EntityId(*next_id - 1)
+                },
+                |s| s.id,
+            );
+            if was.is_none_or(|s| !base::same_walls(&s.modules, &modules)) {
+                let turn = b.spot.turn();
+                let pose = Pose { frame: FrameId::Body(body), pos: turn * DVec3::Y * b.level, rot: turn };
+                doors.stand(id, base::put_up(world, pose, &modules));
+                walls = true;
+            }
+            if was.is_some_and(|s| s.modules != modules) {
+                changed.push((id, modules.clone()));
+            }
+            self.shown.insert(base, Shown { id, name: b.name.clone(), modules });
+        }
+        (changed, walls)
+    }
+
+    /// What to draw for one of them.
+    pub(crate) fn looks(&self, id: EntityId) -> Option<EntityKind> {
+        self.shown.values().find(|s| s.id == id).map(|s| EntityKind::Base { name: s.name.clone(), modules: s.modules.clone() })
+    }
+
+    /// The doors of a base open from outside only to its own people. Anyone can get out.
+    pub(crate) fn keeps_out(&self, id: EntityId, who: AccountId, at: DVec3, door: &Point) -> bool {
+        let Some((base, _)) = self.shown.iter().find(|(_, s)| s.id == id) else { return false };
+        !self.bases.friend(*base, by(who)) && base::outside(at, door)
     }
 
     /// The base someone is standing at.
@@ -339,7 +405,17 @@ impl Making {
                 let guest = b.guests.keys().copied().find(|g| guest_id(id, *g) == guest).ok_or(Refusal::Gone)?;
                 change!(self, jobs, at, tx, set_guest(by(who), id, guest, None))?;
             }
-            A::Place { module, x, z, turn } => drop(change!(self, jobs, at, tx, place(by(who), id, &module, Cell { x, z }, turn, &store))?),
+            A::Place { module, x, z, turn } => {
+                let b = h.bases.base(id).ok_or(Refusal::Gone)?;
+                let Spot::Moon { body, .. } = b.spot else { return Err(Refusal::Invalid.into()) };
+                let turned = b.spot.turn();
+                let here = Pose { frame: FrameId::Body(body), pos: turned * DVec3::Y * b.level, rot: turned };
+                let new = ModuleLook { id: 0, kind: module.clone(), x, z, turn, level: 1, running: false, health: 10 };
+                if land.heavy_things(&here).into_iter().any(|(at, r)| base::in_the_way(&new, at, r)) {
+                    return Err(Refusal::NoSpace.into());
+                }
+                change!(self, jobs, at, tx, place(by(who), id, &module, Cell { x, z }, turn, &store))?;
+            }
             A::Upgrade { id: module } => drop(change!(self, jobs, at, tx, upgrade(by(who), id, module, &store))?),
             A::CancelBuild { id: module } => drop(change!(self, jobs, at, tx, cancel(by(who), id, module))?),
             A::TakeDown { id: module } => drop(change!(self, jobs, at, tx, take_down(by(who), id, module))?),

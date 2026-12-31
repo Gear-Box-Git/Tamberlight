@@ -10,7 +10,7 @@ use crate::{
 };
 use glam::DVec3;
 use std::collections::{BTreeMap, BTreeSet};
-use tl_core::{make::*, msg::Refusal, AccountId, ItemId, Tick, TxId, TICK_HZ};
+use tl_core::{make::*, msg::Refusal, AccountId, ItemId, Pose, Tick, TxId, TICK_HZ};
 use tl_craft::{Bench, CraftError, Crafts, Fault, Maker, Rules, Work};
 use tl_gear::catalogue::Maker as Brand;
 use tl_jobs::{crate_id, Ctx, ItemKind, JobError, Jobs, Notice};
@@ -55,6 +55,8 @@ const TRUSTED_BY: [(Brand, &str); 8] = [
 pub trait Land: Town {
     /// Where someone's feet are in a moon's own frame, on foot or aboard a ship standing on the ground.
     fn stands(&self, who: AccountId, body: u16) -> Option<DVec3>;
+    /// Ships and loose crates as balls, in the axes of `at`: middle and radius.
+    fn heavy_things(&self, at: &Pose) -> Vec<(DVec3, f64)>;
     /// Ships of theirs that stand on the ground, how far off, and the size of crate each bay takes.
     fn ships(&self, who: AccountId) -> Vec<(ItemId, f64, Vec<f64>)>;
 }
@@ -171,6 +173,9 @@ impl Making {
     }
     pub fn homes(&self) -> Option<&Homes> {
         self.homes.as_ref()
+    }
+    pub(crate) fn homes_mut(&mut self) -> Option<&mut Homes> {
+        self.homes.as_mut()
     }
     /// Minutes, on the clock that orders and bases go by.
     pub fn minute(&self, tick: Tick) -> i64 {

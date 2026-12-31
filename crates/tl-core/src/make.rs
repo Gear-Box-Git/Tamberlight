@@ -170,6 +170,20 @@ pub struct ModuleView {
     pub health: u16,
 }
 
+/// A module as anyone passing by sees it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ModuleLook {
+    pub id: u32,
+    pub kind: String,
+    pub x: i32,
+    pub z: i32,
+    pub turn: u8,
+    pub level: u8,
+    pub running: bool,
+    /// Tenths.
+    pub health: u8,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BuildView {
     pub module: u32,
