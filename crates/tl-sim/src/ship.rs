@@ -1,10 +1,10 @@
-use crate::frames::{change_ship_frame, frame_for};
+use crate::frames::{change_ship_frame, frame_for_ship};
 use crate::hull::{stop_at_rocks, stop_at_walls, AllDoors};
 use crate::scene::{indoors, inside};
 use glam::DVec3;
 use tl_core::{ship::PilotInput, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_flight::{Ground, ShipSpec, ShipState};
-use tl_world::{Env, Environment, World};
+use tl_world::{data::Kind, Env, Environment, World};
 
 /// Moves a ship from the tick before `tick` to `tick`.
 pub fn step_ship(ship: &mut ShipState, input: &PilotInput, spec: &ShipSpec, world: &World, doors: &AllDoors, tick: Tick) {
@@ -23,8 +23,9 @@ pub(crate) fn step_with(ship: &mut ShipState, spec: &ShipSpec, world: &World, do
     indoors(world, &ship.pose, &mut env, tick);
     inside(doors.1.iter().map(|s| &*s.built), world, &ship.pose, &mut env, tick);
     if env.ground == land {
-        env.ground = land.map(|g| under_feet(world, &ship.pose, spec, g, tick));
+        env.ground = land.map(|g| if spec.size.x < LONG { under_feet(world, &ship.pose, spec, g, tick) } else { land_below(world, &ship.pose, spec, tick).unwrap_or(g) });
     }
+    env.crowded = crowded(world, ship, &env, spec, tick);
     let from = ship.pose;
     let plotted = fly(ship, &env);
     stop_at_walls(world, doors, ship, from, spec, tick);
@@ -32,8 +33,22 @@ pub(crate) fn step_with(ship: &mut ShipState, spec: &ShipSpec, world: &World, do
     if !plotted {
         stop_at_rocks(world, ship, from.pos, spec, tick);
     }
-    let to = frame_for(world, &ship.pose, plotted || ship.burn.is_some(), tick);
+    let to = frame_for_ship(world, ship, plotted, tick);
     change_ship_frame(world, ship, to, tick);
+}
+
+/// Room to leave round a station's own size before a ship turns by itself, metres.
+const ELBOW_ROOM: f64 = 200.0;
+
+/// Whether the ship could hit something by turning on the spot.
+fn crowded(world: &World, ship: &ShipState, env: &Env, spec: &ShipSpec, tick: Tick) -> bool {
+    let length = spec.size.max_element();
+    if env.ground.is_some_and(|g| g.height < length) {
+        return true;
+    }
+    let Some((here, _)) = world.change_frame(&ship.pose, &Velocity::default(), FrameId::System, tick) else { return false };
+    let mut stations = world.bodies().iter().filter(|b| b.kind == Kind::Station);
+    stations.any(|b| world.body_pose(b.id, tick).pos.distance(here.pos) < b.radius + length + ELBOW_ROOM)
 }
 
 /// Higher than this and nobody needs to know what is below.
@@ -114,6 +129,32 @@ fn under_feet(world: &World, pose: &Pose, spec: &ShipSpec, middle: Ground, tick:
     Ground { height: middle.height + (height - middle.height) * near, normal: up.lerp(normal, near).normalize() }
 }
 
+/// Ships at least this long stand on the lie of the land under all their feet, metres.
+const LONG: f64 = 60.0;
+
+/// The land under a ship. The slope at its middle says little about what is 150 m off, and carried
+/// on that far it would strike a carrier crossing a hill with plenty of room.
+fn land_below(world: &World, pose: &Pose, spec: &ShipSpec, tick: Tick) -> Option<Ground> {
+    let near = land_under(world, pose, tick)?;
+    let half = spec.gear.feet.iter().fold(DVec3::ZERO, |a, f| a.max(f.abs()));
+    if half.x < 1.0 || half.z < 1.0 {
+        return Some(near);
+    }
+    let still = Velocity::default();
+    let (sys, _) = world.change_frame(pose, &still, FrameId::System, tick)?;
+    let (here, _) = world.change_frame(pose, &still, FrameId::Body(world.nearest_body(sys.pos, tick)?), tick)?;
+    let up = here.rot.inverse() * here.pos.normalize();
+    let ways = [DVec3::X * half.x, DVec3::Z * half.z].map(|w| w.reject_from_normalized(up));
+    let drop = |way: DVec3| {
+        let there = Pose { pos: pose.pos + pose.rot * way, ..*pose };
+        Some(way - up * land_under(world, &there, tick)?.height)
+    };
+    let (right, left) = (drop(ways[0])?, drop(-ways[0])?);
+    let (back, front) = (drop(ways[1])?, drop(-ways[1])?);
+    let normal = (back - front).cross(right - left).normalize();
+    Some(Ground { height: -(right + left + back + front).dot(up) / 4.0, normal: pose.rot * normal })
+}
+
 /// What a ship does with nobody at the controls: levers stay where they were, sticks centre
 /// and the main engines stop.
 pub fn coasting(last: &PilotInput) -> PilotInput {
@@ -132,13 +173,15 @@ pub fn ships_agree(a: &ShipState, b: &ShipState) -> bool {
         && a.faults == b.faults
         && a.visible.mode == b.visible.mode
         && a.landing.is_some() == b.landing.is_some()
+        && a.docking.map(|d| d.let_go) == b.docking.map(|d| d.let_go)
+        && a.held == b.held
         && a.burn.is_some() == b.burn.is_some()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pad_target;
+    use crate::{frame_for, pad_target};
     use crate::scene;
     use glam::DQuat;
     use tl_flight::LandingTarget;
@@ -174,6 +217,30 @@ mod tests {
         assert_eq!(frames, [FrameId::System, FrameId::Body(body::ORU)]);
         // The pad came along: still at Oru's centre.
         assert!(s.landing.unwrap().pos.length() < 0.01);
+    }
+
+    #[test]
+    fn a_plotted_ship_does_not_turn_or_light_inside_a_station() {
+        let (world, spec) = (World::tamber(), ShipSpec::tern());
+        let home = crate::pads(body::CORRIN)[0];
+        let out = home.pos.normalize();
+        for (pose, free) in [
+            (Pose { pos: home.pos + home.up() * spec.standing_height(), ..home }, false),
+            (Pose { pos: home.pos + home.up() * 8.0, ..home }, false),
+            (Pose { pos: out * 400.0, ..home }, false),
+            (Pose { pos: out * 1_500.0, ..home }, true),
+        ] {
+            let mut s = ShipState::new(pose, &spec);
+            crate::plot_burn(&world, &mut s, &spec, body::VANTRY, Tick(0)).unwrap();
+            let start = s.pose.rot;
+            let input = PilotInput { mode: tl_core::ship::FlightMode::Travel, panels_open: true, throttle: 1.0, gear_down: true, ..Default::default() };
+            for t in 1..=30 * 30 {
+                step_ship(&mut s, &input, &spec, &world, &AllDoors::default(), Tick(t));
+            }
+            let turned = start.angle_between(s.pose.rot);
+            assert_eq!(s.burn.unwrap().elapsed.is_some(), free, "{}: turned {turned}", pose.pos);
+            assert!(s.hull > 0.999 && (free || turned < 0.05), "{}: hull {}, turned {turned}", pose.pos, s.hull);
+        }
     }
 
     #[test]
@@ -259,6 +326,25 @@ mod tests {
             assert!(nearest > 34.0, "at {speed} m/s it got to {nearest}");
             assert!(speed < 100.0 || s.hull < 0.2, "a hard crash hurts: {}", s.hull);
         }
+    }
+
+    #[test]
+    fn a_pad_can_be_given_from_high_above_its_moon() {
+        let world = World::tamber();
+        let (pad, oru) = (pad_target(&world, body::VANTRY, 0).unwrap(), FrameId::Body(body::ORU));
+        let up = |r: f64| Pose { frame: FrameId::System, pos: world.body_pose(body::ORU, Tick(0)).pos + DVec3::X * r, rot: DQuat::IDENTITY };
+        // Where a crossing ends is far outside the air.
+        let mut s = ShipState::new(up(391_000.0), &ShipSpec::tern());
+        assert_eq!(frame_for(&world, &s.pose, false, Tick(0)), FrameId::System);
+        assert!(crate::give_pad(&world, &mut s, pad, oru, Tick(0)));
+        assert_eq!((s.pose.frame, s.landing.is_some()), (oru, true));
+        assert_eq!(frame_for_ship(&world, &s, false, Tick(0)), oru);
+        // A plot for somewhere else, or no pad any more, lets it go.
+        assert_eq!(frame_for_ship(&world, &s, true, Tick(0)), FrameId::System);
+        s.landing = None;
+        assert_eq!(frame_for_ship(&world, &s, false, Tick(0)), FrameId::System);
+        let mut far = ShipState::new(up(2_000_000.0), &ShipSpec::tern());
+        assert!(!crate::give_pad(&world, &mut far, pad, oru, Tick(0)) && far.landing.is_none());
     }
 
     #[test]

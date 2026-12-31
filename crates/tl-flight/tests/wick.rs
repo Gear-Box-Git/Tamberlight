@@ -170,8 +170,8 @@ fn every_ship_reaches_every_moon_and_can_leave_again() {
     let wells = wells(&world);
     let all: Vec<Obstacle> = wells.iter().map(|w| w.1).collect();
     let near = |id: u16, from: DVec3, roll: f64| match wells.iter().find(|w| w.0 == id) {
-        Some((_, o)) => arrival(o.pos, o.radius, from, [roll, -roll]),
-        None => arrival(world.body_pose(id, Tick(0)).pos, 40_000.0, from, [roll, -roll]),
+        Some((_, o)) => arrival(o.pos, o.radius, from, None, [roll, -roll]),
+        None => arrival(world.body_pose(id, Tick(0)).pos, 40_000.0, from, None, [roll, -roll]),
     };
     let places = [body::CORRIN, body::ORU, body::SILL, body::HALE, body::ONDRA];
     for (id, o) in &wells {
@@ -219,8 +219,8 @@ fn a_tern_crosses_from_the_ring_to_oru_for_real() {
     let (spec, drive) = tern();
     let all: Vec<_> = wells(&world);
     let oru = all.iter().find(|w| w.0 == body::ORU).unwrap().1;
-    let from = arrival(world.body_pose(body::CORRIN, Tick(0)).pos, 20_000.0, oru.pos, [0.0, 0.0]);
-    let to = arrival(oru.pos, oru.radius, from, [0.3, -0.8]);
+    let from = arrival(world.body_pose(body::CORRIN, Tick(0)).pos, 20_000.0, oru.pos, None, [0.0, 0.0]);
+    let to = arrival(oru.pos, oru.radius, from, None, [0.3, -0.8]);
     let (mut w, mut s) = ready(&spec, &drive, from, to);
     let obstacles: Vec<_> = all.iter().map(|w| w.1).collect();
     w.crossing = Some(Crossing::plot(from, to, s.mass(&spec), &drive, w.glass, &obstacles).unwrap());
@@ -290,5 +290,33 @@ fn every_ship_takes_a_minute_whichever_way_it_faced() {
         let (e, t) = until_event(&mut w, &mut s, &spec, &drive, 300.0, |_, _| (input, None, Env::default()));
         assert!(matches!(e, Some(Event::Crossed(_))) && t < 60.5, "{file}: {e:?} after {t}");
         assert!(drive.rest < 90.0, "{file} only moves the wait");
+    }
+}
+
+#[test]
+fn a_ship_that_is_too_fast_slows_itself_and_then_goes() {
+    let (spec, drive) = tern();
+    for v in [DVec3::NEG_Z * 450.0, DVec3::new(300.0, 200.0, 100.0)] {
+        let (mut w, mut s) = ready(&spec, &drive, DVec3::ZERO, TO);
+        s.vel.linear = v;
+        let (e, t) = until_event(&mut w, &mut s, &spec, &drive, 200.0, |_, _| (go(), None, Env::default()));
+        println!("{v}: {t:.0} s");
+        assert!(matches!(e, Some(Event::Crossed(_))) && t < 60.0 + 35.0, "{e:?} after {t}");
+    }
+}
+
+#[test]
+fn a_ship_comes_out_over_the_town_or_as_near_as_it_can_see() {
+    let (moon, from) = (DVec3::new(1.0e7, 0.0, 0.0), DVec3::ZERO);
+    let well = Obstacle { pos: moon, radius: 390_000.0 };
+    for degrees in (0..=180).step_by(10) {
+        let a = f64::from(degrees).to_radians();
+        let town = moon + DVec3::new(-a.cos(), a.sin(), 0.0) * 200_000.0;
+        for scatter in [[0.0, 0.0], [1.0, 1.0], [-1.0, 1.0], [1.0, -1.0]] {
+            let end = arrival(moon, well.radius, from, Some(town), scatter);
+            let round = (end - moon).angle_between(town - moon);
+            assert!(round < (a - 1.3).max(0.0) + 0.1, "{degrees}: {round}");
+            Crossing::plot(from, end, 60_000.0, &tern().1, f64::INFINITY, &[well]).expect("a clear line");
+        }
     }
 }

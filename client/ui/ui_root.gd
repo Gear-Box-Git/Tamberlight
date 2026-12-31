@@ -27,6 +27,9 @@ const SCREENS := {
 	"test": preload("res://test/test_screen.gd"),
 	"shelf": preload("res://fight/shelf_screen.gd"),
 	"systems": preload("res://combat/systems_screen.gd"),
+	"suit_locker": preload("res://gear/locker/suit_locker.gd"),
+	"workbench": preload("res://gear/locker/workbench.gd"),
+	"range": preload("res://gear/locker/range_screen.gd"),
 }
 const MOVES: Array[String] = ["ui_up", "ui_down", "ui_left", "ui_right", "ui_accept", "ui_focus_next", "ui_focus_prev"]
 ## Sound bus for each volume setting. Missing buses are skipped.
@@ -121,6 +124,8 @@ func _process(dt: float) -> void:
 			and Quality.shared().watch(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), dt):
 		state.notice.emit("Graphics lowered to %s to keep the game smooth" % UiSettings.LEVEL_WORDS[Quality.shared().preset()], "")
 	controls.context = state.context if state.context in ["foot", "pilot", "gunner"] else "none"
+	if CombatRoot.at_station(state.combat, state.context, state.person):
+		controls.context = "station"
 	_watch_burn()
 	_watch_autoland()
 	_watch_wick()
@@ -270,7 +275,7 @@ func _stuck_on_foot(dt: float) -> void:
 	_stuck += dt
 	if _stuck >= 8.0:
 		_stuck = -60.0
-		state.notice.emit("Stuck? Type /stuck in chat (%s) to be back home or aboard your ship" % UiBindings.shared().glyph("chat", controls.device), "attention")
+		state.notice.emit("Stuck? Type /back in chat (%s) or choose Bring me back in the menu" % UiBindings.shared().glyph("chat", controls.device), "attention")
 
 
 ## Opens a screen by name. `page` picks a wrist app or a settings page.
@@ -388,6 +393,7 @@ func _show(name: String, page: String) -> void:
 			screen.stop.connect(_give_up)
 		"pause":
 			screen.leave_game.connect(_leave)
+			screen.bring_back.connect(func() -> void: link.request({"type": "BringBack"}, UiWords.BACK))
 		"map", "wrist":
 			screen.course_chosen.connect(_set_course)
 			if screen.has_signal("crossing_chosen"):

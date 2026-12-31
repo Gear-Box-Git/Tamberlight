@@ -13,6 +13,13 @@ You start in your flat, beside the hangar. The job board there has a first deliv
 which can be played to the end. The Tern's side door opens from the lit button on
 the hull beside it. The way to the pilot's seat is up the steps and the stairs. A saved game goes on from where you left it.
 
+Test mode on the title screen opens a separate world for trying things out. It never
+touches your saved games. F2 opens its menu there: go to any place, take another ship,
+repair, get money, change the time of day, or start any way to play under "Try this".
+
+Something looks wrong? Press F8 while you see it. It saves a picture
+and the notes that go with it. Please send both.
+
   Shift, Ctrl       engines up, engines down
   X                 engines off
   R (hold)          extra thrust
@@ -25,8 +32,11 @@ the hull beside it. The way to the pilot's seat is up the steps and the stairs. 
   Mouse wheel       outside view closer, or further off
   M                 work, travel or air mode
   G, P, L           landing gear, heat panels, lift engines
-  T                 call the tower, to have the hangar door opened
+  Z                 inertial dampeners: on, the ship stops drifting when you let go
+  N                 land for me, once the tower has given you a pad
+  T                 call the tower, to have the hangar door opened, or for a tow if she is wrecked
   F                 leave the seat
+  Tab               wrist slate: jobs, map, money, crew and more
   Escape            menu, with settings
 
 To play with friends: one of you chooses Multiplayer, then Host a game. The menu
@@ -37,6 +47,10 @@ On foot:
   W A S D, mouse    walk, look
   Shift, Space, Ctrl  run, jump, crouch
   F                 use doors, seats and crates
+  R, G              strap a crate down in the ship, put it down
+  Q, E              roll while floating; Z turns the suit's dampeners on or off
+  Left mouse, T     use the tool, change its head
+  Tab               raise the slate on your arm
   V, X              outside view, and over the other shoulder
   Middle mouse, wheel  look around, and closer or further off
 
@@ -50,5 +64,9 @@ minute, the picture will flicker, and it writes look-cost.txt beside the game.
 Please send that file with frame-rate.txt. The best three places to press it are
 in the pilot's seat in the hangar, standing in the Tern's hold, and on foot on the
 hangar floor.
+
+For a speed test, press F5 on the title screen. It shows nine fixed views for about
+a minute and a half in all and writes speed-test.txt beside the game. Please send
+that too. Leave the mouse and keys alone while it runs; Esc stops it.
 
 Licences for everything used are in the licences folder.

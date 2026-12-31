@@ -45,12 +45,21 @@ impl Cabin {
 
     /// Whether a spot is in or just outside a way out that is open.
     pub fn in_doorway(&self, doors: &CabinDoors, at: DVec3) -> bool {
+        self.by_door(doors, at, (-1.5, PORCH))
+    }
+
+    /// Whether a spot is on the inside of an open way out.
+    pub fn past_door(&self, doors: &CabinDoors, at: DVec3) -> bool {
+        self.by_door(doors, at, (-1.5, -0.6))
+    }
+
+    fn by_door(&self, doors: &CabinDoors, at: DVec3, reach: (f64, f64)) -> bool {
         self.doors.iter().filter(|d| d.is_outer() && doors.open(&d.name) >= WIDE).any(|d| {
             self.way_out(d).is_some_and(|w| {
                 let off = at - w.at;
                 let along = off.dot(w.out);
                 let side = off.dot(w.out.cross(DVec3::Y)).abs();
-                (-1.5..PORCH).contains(&along) && side < d.size[0] * 0.5 + 0.2 && off.y.abs() < d.size[1] * 0.5 + 0.4
+                (reach.0..reach.1).contains(&along) && side < d.size[0] * 0.5 + 0.2 && off.y.abs() < d.size[1] * 0.5 + 0.4
             })
         })
     }

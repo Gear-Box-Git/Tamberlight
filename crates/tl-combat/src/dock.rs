@@ -109,6 +109,7 @@ pub fn mended(was: &Systems, spec: &SystemsSpec) -> Systems {
 pub fn renew(h: &mut Hull) {
     h.sys = mended(&h.sys, &h.spec);
     h.mending = None;
+    h.marks.clear();
     h.target = None;
     h.hurt_by.clear();
 }

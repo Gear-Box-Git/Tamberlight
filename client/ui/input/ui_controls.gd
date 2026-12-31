@@ -16,7 +16,7 @@ const ZOOMS := [0.4, 3.0] ## nearest and furthest outside view, times the usual 
 const ZOOM_STEP := 1.15
 const LOOK_LIMIT := 1.5 ## radians up or down while standing
 
-## "foot", "pilot", "gunner" or "none". Actions of the other context stay released.
+## "foot", "pilot", "gunner", "station" (any other working seat) or "none". Actions of the other context stay released.
 var context := "foot": set = _set_context
 ## A menu, the wrist device or chat is open: only "any" actions other than looking work.
 var blocked := false

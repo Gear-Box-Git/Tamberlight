@@ -742,7 +742,12 @@ def side_ramp(ship, hull, hole, floor, inside_room, uv, width, treads=7, open_de
             for e in (-1, 1):
                 p.join(P.box(.16, .02, .12, YELLOW, .004, (run*t+.02, e*width*.42, -drop*t+.05)).moved(back))
     d = math.degrees(math.atan2(drop, run))
-    ship.solid((a[0]+run/2, y, floor-drop/2), (ln, width, .06), rot("y", d), "ramp", name, "open")
+    if d < 45:
+        ship.solid((a[0]+run/2, y, floor-drop/2), (ln, width, .06), rot("y", d), "ramp", name, "open")
+    else:                                                       # too steep to walk up as a slope
+        n = max(treads, int(run/.153))                          # a person covers two of these at a time
+        for i in range(n):
+            ship.solid((a[0]+run*(i+.5)/n, y, floor-drop*i/n-.03), (run/n+.03, width, .06), kind="ramp", door=name, when="open")
     ship.solid((a[0], y, floor+1.0), (.12, width, 2.0), door=name)
     ship.door(name, (a[0], y, floor), (width, float(b[2]-floor)), (inside_room, "outside"), airtight=True, seconds=3)
     ship.entry("entry", (a[0]+run+.5, y, ship.data["ground"]), name)

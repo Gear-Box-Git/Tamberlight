@@ -14,6 +14,7 @@ var vantry := Place.new()
 ## Under Hale, and only built once someone is there to see it.
 var prison: Place
 var _tram := Tram.new()
+var _traffic := Traffic.new()
 var _outposts: Dictionary[String, Place] = {}
 
 
@@ -22,6 +23,7 @@ func _ready() -> void:
 	vantry.place = "vantry"
 	add_child(vantry)
 	vantry.add_child(_tram)
+	vantry.add_child(_traffic)
 	vantry.show_group("standin_terrain", false)
 	Game.follow_body(CORRIN, ring)
 	Game.follow_body(VANTRY, vantry)
@@ -37,6 +39,7 @@ func run_to(seconds: float, eye: Vector3) -> void:
 			h.run_to(seconds, eye)
 	if vantry.visible:
 		_tram.run_to(seconds)
+		_traffic.run_to(seconds)
 		vantry.run_to(seconds, eye)
 
 

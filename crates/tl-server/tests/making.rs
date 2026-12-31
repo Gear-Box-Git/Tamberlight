@@ -8,7 +8,7 @@ use tl_flight::ShipSpec;
 use tl_jobs::{Content, Ctx, Jobs};
 use tl_ledger::{derive_id, Asset, Entry, Fault, Holder, Ledger, MemoryStorage, Place, MINT};
 use tl_server::{game::Game, preview::Preview};
-use tl_world::{body, World};
+use tl_world::{body, Environment, World};
 
 const ANN: AccountId = AccountId(1000);
 const BOB: AccountId = AccountId(1001);
@@ -449,4 +449,97 @@ fn a_base_stands_in_the_world_and_opens_to_its_own_people() {
     // Given up, it is gone from the world too.
     ask(&mut g, ANN, "leave", MakeAsk::Abandon).unwrap();
     assert!(hears(&mut g).iter().any(|m| matches!(m, ToClient::Despawn { id: gone } if *gone == id)));
+}
+
+/// Ann's base on Oru with Bob as a builder, and enough in the yard for anything.
+fn shared(disk: &MemoryStorage) -> G {
+    stock(disk, ANN, &[("hull_plate", 1)]);
+    stock(disk, BOB, &[]);
+    let mut g = open(disk, START);
+    join(&mut g, ANN, "Ann", oru_pose(0.0));
+    let bob = join(&mut g, BOB, "Bob", oru_pose(2.0));
+    ask(&mut g, ANN, "claim", MakeAsk::Claim { name: "Dust & Tea".into(), heading: 0.0 }).unwrap();
+    ask(&mut g, ANN, "admit", MakeAsk::Admit { who: bob, role: GuestRole::Builder }).unwrap();
+    let homes = g.making().unwrap().homes().unwrap().bases();
+    let yard = homes.yard(homes.bases().next().unwrap().0).unwrap();
+    for good in ["hull_plate", "fine_steel", "copper_wire", "suit_cloth", "resin", "ceramic", "lampglass", "ondra_fuel", "salvaged_circuits"] {
+        g.give(tx(good), &Entry::transfer(Holder::wallet(MINT), yard.clone(), Asset::Bulk(good.into()), if good == "hull_plate" { 5_500 } else { 500 }));
+    }
+    g
+}
+fn put(module: &str, x: i32, z: i32, turn: u8) -> MakeAsk {
+    MakeAsk::Place { module: module.into(), x, z, turn }
+}
+fn at_base(g: &G, at: DVec3) -> Pose {
+    let (turn, level) = g.making().unwrap().homes().unwrap().bases().bases().next().map(|(_, b)| (b.spot.turn(), b.level)).unwrap();
+    Pose { frame: FrameId::Body(body::ORU), pos: turn * (at + DVec3::Y * level), rot: turn }
+}
+
+#[test]
+fn two_builders_at_once_get_and_pay_for_one_of_each_thing() {
+    let disk = MemoryStorage::new();
+    let mut g = shared(&disk);
+    let mut now = START;
+    let had = kg(&base(&mut g, ANN).yard, "hull_plate");
+    // Both want the same spot, or spots that overlap, in the same tick.
+    ask(&mut g, ANN, "ann", put("tent", 9, 9, 0)).unwrap();
+    let one = had - kg(&base(&mut g, ANN).yard, "hull_plate");
+    assert_eq!(ask(&mut g, BOB, "bob", put("tent", 9, 9, 0)), Err(Refusal::NoSpace));
+    assert_eq!(ask(&mut g, BOB, "bob 2", put("living", 9, 8, 0)), Err(Refusal::NoSpace));
+    assert_eq!(kg(&base(&mut g, ANN).yard, "hull_plate"), had - one, "only the first is paid for");
+    // Something that would leave the tent with no way in, and the same a little further off.
+    assert_eq!(ask(&mut g, BOB, "block", put("generator", 9, 8, 0)), Err(Refusal::NoSpace));
+    ask(&mut g, BOB, "clear", put("generator", 9, 5, 0)).unwrap();
+    ask(&mut g, BOB, "hall", put("living", 5, 9, 1)).unwrap();
+
+    g = later(g, &disk, &mut now, 600);
+    g.move_person(ANN, oru_pose(0.0));
+    g.move_person(BOB, oru_pose(2.0));
+    let b = base(&mut g, BOB);
+    let id = |key: &str| b.modules.iter().find(|m| m.kind == key).unwrap().id;
+    assert!(b.modules.len() == 3 && b.modules.iter().all(|m| m.level == 1), "{:?}", b.modules);
+    ask(&mut g, ANN, "up", MakeAsk::Upgrade { id: id("living") }).unwrap();
+    assert!(ask(&mut g, BOB, "up too", MakeAsk::Upgrade { id: id("living") }).is_err());
+    // One takes it down while the other is still building on it, and both try to take down one thing.
+    let _ = ask(&mut g, BOB, "down", MakeAsk::TakeDown { id: id("living") });
+    ask(&mut g, ANN, "down generator", MakeAsk::TakeDown { id: id("generator") }).unwrap();
+    let after = kg(&base(&mut g, ANN).yard, "hull_plate") + kg(&base(&mut g, ANN).goods, "hull_plate");
+    assert!(ask(&mut g, BOB, "down generator too", MakeAsk::TakeDown { id: id("generator") }).is_err());
+    assert_eq!(kg(&base(&mut g, ANN).yard, "hull_plate") + kg(&base(&mut g, ANN).goods, "hull_plate"), after, "nothing comes back twice");
+    assert!(base(&mut g, ANN).modules.iter().all(|m| m.kind != "generator"));
+}
+
+#[test]
+fn a_crate_falls_to_the_ground_when_the_floor_under_it_goes() {
+    let disk = MemoryStorage::new();
+    let mut g = shared(&disk);
+    let mut now = START;
+    ask(&mut g, ANN, "hall", put("living", 8, 8, 0)).unwrap();
+    g = later(g, &disk, &mut now, 600);
+    // One on the floor, and one on top of it.
+    let height = |g: &G, p: &Pose| {
+        let up = p.pos.normalize();
+        p.pos.length() - g.world.body(body::ORU).unwrap().radius - g.world.height(body::ORU, up)
+    };
+    for (name, y) in [("a", 0.05), ("b", 0.8)] {
+        g.move_person(ANN, at_base(&g, DVec3::new(2.5, 0.1, 6.5)));
+        ask(&mut g, ANN, name, MakeAsk::Pack { crate_of: "copper_wire".into(), aboard: false }).unwrap();
+        let pose = at_base(&g, DVec3::new(2.5, y, 5.3));
+        g.request(ANN, tx(&format!("put {name}")), Action::Place { pose, strap: false }).unwrap();
+    }
+    let lie = |g: &G| {
+        let mut all: Vec<f64> = g.crates().crates().filter(|(_, c)| c.good == "copper_wire").map(|(_, c)| height(g, &c.pose)).collect();
+        all.sort_by(f64::total_cmp);
+        all
+    };
+    let before = lie(&g);
+    assert!(before.len() == 2 && before[0] > 0.8 && before[1] > before[0] + 0.3, "{before:?}");
+    let module = base(&mut g, ANN).modules[0].id;
+    ask(&mut g, ANN, "down", MakeAsk::TakeDown { id: module }).unwrap();
+    let after = lie(&g);
+    assert!(after[0].abs() < 0.1 && after[1] > after[0] + 0.3 && after[1] < after[0] + 1.0, "{before:?} then {after:?}");
+    // And there they still are after a restart.
+    let g = later(g, &disk, &mut now, 1);
+    let again = lie(&g);
+    assert!(again.iter().zip(&after).all(|(a, b)| (a - b).abs() < 0.01), "{after:?} then {again:?}");
 }

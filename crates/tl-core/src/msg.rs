@@ -5,7 +5,7 @@ use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 15;
+pub const PROTOCOL: u32 = 20;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -104,6 +104,8 @@ pub enum Action {
     Fight(FightAction),
     /// Trade and contracts.
     Deal(DealAsk),
+    /// Stuck on foot: back to the nearest place to stand, after a wait. Answered with [`GameEvent::Back`].
+    BringBack,
     /// Only for test worlds, where someone looks for faults.
     Test(TestAsk),
     /// Ship combat and crew work: a `tl_combat::Ask`. Refused when the server has combat off.
@@ -228,6 +230,8 @@ pub struct JobCard {
     pub due: Option<u64>,
     /// Still to be handed over. Empty for an offer.
     pub crates: Vec<ItemId>,
+    /// What the crew has found out so far, and how much of the pay is lost.
+    pub notes: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -262,6 +266,7 @@ pub enum GameEvent {
     /// A seam of ore in the wall of a built place: `point` is its name there.
     Seam { target: EntityId, point: String, state: SeamState },
     Social(SocialNews),
+    Back(BackNews),
     /// To the wearer only.
     Suit(SuitNews),
 }
@@ -274,6 +279,17 @@ pub enum SuitNews {
     AirGone,
     /// They blacked out or were left behind, and someone brought them in.
     BroughtBack,
+}
+
+/// About being brought back, for whoever asked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BackNews {
+    /// Stay still this long.
+    Wait { seconds: u32 },
+    /// They moved, were hurt or got into trouble.
+    Stopped,
+    /// `fee` is 0 for the short way.
+    Done { fee: i64 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

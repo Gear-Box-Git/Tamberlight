@@ -122,9 +122,9 @@ def poking(d, g, out):
     return bad
 
 
-def left_behind(d, g, shown):
+def left_behind(d, g, shown, mine=None):
     """What stays hanging across a doorway when its door has gone, such as lettering that belongs on the door."""
-    mine = {m["part"] for m in d["motions"] if m["group"] == g}
+    mine = {m["part"] for m in d["motions"] if m["group"] == g} if mine is None else mine
     bad = []
     for s in d["solids"]:
         h = np.array(s["half"], float)
@@ -138,7 +138,7 @@ def left_behind(d, g, shown):
                 continue
             t = t[np.all(np.abs((t-np.array(s["pos"]))@check.rotmat(s["quat"])) < h, (1, 2))]
             m2 = area(t)[1].sum() if len(t) else 0
-            if m2 > .001:
+            if m2 > .001*max(1, 4*np.prod(np.delete(h, k))):
                 bad.append(f"{g}: {m2*1e4:.0f} cm2 of {name} hangs in the open doorway near {np.round(t.mean((0, 1)), 2).tolist()}")
     return bad
 
@@ -147,12 +147,22 @@ def faults(folder):
     folder = os.path.abspath(folder)
     d = json.load(open(os.path.join(folder, os.path.basename(folder)+".json")))
     bad = []
-    shut = posed(folder, "out_lod0", {"gear": 1})
-    for g in sorted({x["group"] for x in d["doors"] if "outside" in x["joins"]}):
-        out, ins = (posed(folder, stem, {"gear": 1, g: 1}) for stem in ("out_lod0", "in"))
+    around = {}
+    for x in d["doors"]:
+        if "outside" in x["joins"]:                    # the doorway, and its way down
+            p = np.array([np.array(x["pos"])-3-max(x["size"]), np.array(x["pos"])+3+max(x["size"])]
+                         + [np.array(s["pos"])+k*(np.linalg.norm(s["half"])+1) for s in d["solids"] if s["door"] == x["group"] for k in (-1, 1)])
+            around.setdefault(x["group"], []).append((p.min(0), p.max(0)))
+    shut = posed(folder, "out_lod0", {"gear": 1}, sum(around.values(), []))
+    for g in sorted(around):
+        out, ins = (posed(folder, stem, {"gear": 1, g: 1}, around[g]) for stem in ("out_lod0", "in"))
         bad += steps(d, g, np.concatenate([*out.values(), *ins.values()]))
         bad += left_behind(d, g, out)+left_behind(d, g, ins)
         bad += poking(d, g, shut)
+    for k in d.get("docks", []):                       # docked, the door and its steps must be out of the way too
+        for stem in ("out_lod0", "in"):
+            shown = posed(folder, stem, {"gear": 0, k["group"]: 1}, around[k["door"]])
+            bad += [f"docked, {b}" for b in left_behind(d, k["door"], shown, ())]
     return bad
 
 

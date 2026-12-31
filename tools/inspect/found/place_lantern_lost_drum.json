@@ -1,0 +1,16 @@
+[
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "ld_stove#0/black", "at": [-7.44, 3.5, 27.01], "thick": 0.16, "long": 2.51, "points": [-0.0, 1.0, -0.0], "free": 2.51},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:camp/steel", "at": [5.0, 2.65, 18.3], "thick": 0.06, "long": 2.65, "points": [-0.0, 1.0, -0.0], "free": 3.0, "times": 2},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:camp/steel", "at": [8.4, 5.0, 2.7], "thick": 0.1, "long": 5.0, "points": [0.0, 1.0, 0.0], "free": 3.0},
+{"check": "loose", "what": "touches nothing", "part": "ld_tank#0/sign_green", "at": [-11.84, 1.6, -12.58], "size": [0.01, 0.4, 0.22], "gap": 0.022, "nearest": "ld_tank#0/white_panel", "pieces": 1, "times": 3},
+{"check": "loose", "what": "touches nothing", "part": "ld_tank#0/sign_green", "at": [-11.84, 1.6, -11.48], "size": [0.01, 0.4, 0.35], "gap": 0.022, "nearest": "ld_tank#0/white_panel", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "ld_still#0/steel", "at": [-6.41, 1.11, 32.34], "size": [0.99, 1.42, 1.7], "gap": 0.04, "nearest": "ld_still#0/steel_dark", "pieces": 3},
+{"check": "loose", "what": "touches nothing", "part": "own:camp/paint_white", "at": [-1.48, 3.91, 2.0], "size": [0.17, 0.31, 0.0], "gap": 0.01, "nearest": "own:camp/plate_rust", "pieces": 1, "times": 13},
+{"check": "loose", "what": "touches nothing", "part": "own:camp/paint_white", "at": [-1.09, 3.9, 2.0], "size": [0.06, 0.3, 0.0], "gap": 0.01, "nearest": "own:camp/plate_rust", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "own:camp/paint_white", "at": [-0.06, 3.74, 2.0], "size": [0.05, 0.11, 0.0], "gap": 0.01, "nearest": "own:camp/plate_rust", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "own:camp/lamp_cool", "at": [6.0, 2.6, 18.3], "size": [1.6, 0.05, 0.2], "gap": 0.897, "nearest": "lg_bed_tomato#0/cloth", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "own:camp/black", "at": [8.54, 4.24, 2.56], "size": [0.12, 0.21, 0.01], "gap": 0.015, "nearest": "own:camp/yellow", "pieces": 1, "times": 16},
+{"check": "loose", "what": "touches nothing", "part": "own:camp/black", "at": [8.87, 4.78, 2.56], "size": [0.32, 0.57, 0.01], "gap": 0.015, "nearest": "own:camp/yellow", "pieces": 1, "times": 5},
+{"check": "loose", "what": "touches nothing", "part": "own:camp/black", "at": [9.49, 4.04, 2.56], "size": [0.04, 0.04, 0.01], "gap": 0.015, "nearest": "own:camp/yellow", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "own:camp/black", "at": [9.83, 4.65, 2.56], "size": [0.16, 0.55, 0.01], "gap": 0.015, "nearest": "own:camp/yellow", "pieces": 1}
+]

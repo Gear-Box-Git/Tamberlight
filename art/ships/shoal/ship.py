@@ -144,6 +144,9 @@ def rooms(ship):
         A(n, label, s0, s1, 2.9, D1, 3.0, 1, cx=side*5.0, ribs=2.7, rib=small)
     A("muster", "Muster hall", 104, 112, 5.2, D1, 3.5, 1, ribs=2.6, rib=mid)
     A("bridge", "Bridge", 112, 134, 7, D1+.35, 3.4, 1, cave=R.Inset(HULL, .55, 112, 134, D1+.35), ribs=0, skip=[BROW], lit=1.2)
+    # Its walls lean out, and people sit well past the narrowest part.
+    wide = ship.data["rooms"][-1]
+    wide["min"][0], wide["max"][0] = -8.6, 8.6
     A("engines", "Engine hall", 15, 36, 6.4, D1, 5.0, 1, ribs=4.2, rib=big, sharp=3)
     # upper deck
     A("garden", "Garden", 78, 95, 4.6, D2, 3.0, 2, ribs=3.4, rib=mid, lit=1.6, tint="#FFF1D6")

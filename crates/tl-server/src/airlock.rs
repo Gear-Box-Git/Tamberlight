@@ -29,9 +29,15 @@ pub(super) fn missing(s: &Ship) -> Vec<(String, f64)> {
 }
 
 impl<S: Storage> Game<S> {
+    /// How much air there is outside a ship. On a port, the station's own.
+    fn air_beyond(&self, s: &Ship) -> f64 {
+        if s.port().is_some() { 1.0 } else { air_outside(&self.world, &s.state.pose, self.tick) }
+    }
+
     /// Whether an outside door may be open now: people can walk out, or the ship drifts in space.
-    fn may_open_out(&self, s: &Ship, outside: f64) -> bool {
-        self.can_leave(s)
+    fn may_open_out(&self, s: &Ship, door: &str, outside: f64) -> bool {
+        s.may_open(door)
+            || self.can_leave(s)
             || outside < SPACE
                 && s.state.burn.is_none_or(|b| b.elapsed.is_none())
                 && ground_under(&self.world, &s.state.pose, self.tick).is_none_or(|g| g.height > LOW)
@@ -40,8 +46,8 @@ impl<S: Storage> Game<S> {
     pub(super) fn ask_ship_door(&mut self, who: AccountId, id: EntityId, door: &CabinDoor) -> Result<(), Refusal> {
         let ship = &self.ships[&id];
         let cabin = cabin(&ship.model).ok_or(Refusal::Invalid)?;
-        let outside = air_outside(&self.world, &ship.state.pose, self.tick);
-        if ship.doors.heading(&door.name) == 0.0 && door.is_outer() && !self.may_open_out(ship, outside) {
+        let outside = self.air_beyond(ship);
+        if ship.doors.heading(&door.name) == 0.0 && door.is_outer() && !self.may_open_out(ship, &door.name, outside) {
             return Err(Refusal::NotAllowed);
         }
         let was = self.ship_doors(id);
@@ -82,15 +88,13 @@ impl<S: Storage> Game<S> {
                 continue;
             };
             let was = self.ship_doors(id);
-            let outside = air_outside(&self.world, &s.state.pose, self.tick);
+            let outside = self.air_beyond(s);
             let (mut doors, mut air) = (s.doors.clone(), s.air.clone());
-            if !self.may_open_out(s, outside) {
-                // Taking off shuts whatever leads outside.
-                for d in cabin.doors.iter().filter(|d| d.is_outer()) {
-                    air.forget(&d.name);
-                    if s.doors.heading(&d.name) > 0.0 {
-                        doors.set(&d.name, false);
-                    }
+            // Taking off shuts whatever leads outside, and so does leaving a port.
+            for d in cabin.doors.iter().filter(|d| d.is_outer() && !self.may_open_out(s, &d.name, outside)) {
+                air.forget(&d.name);
+                if s.doors.heading(&d.name) > 0.0 {
+                    doors.set(&d.name, false);
                 }
             }
             let people: Vec<DVec3> = self.people.values().filter_map(|p| self.aboard(&p.pose(), id, s)).collect();

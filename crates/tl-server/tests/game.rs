@@ -751,6 +751,66 @@ fn new_players_wake_in_the_flat_by_their_own_hangar_and_never_twice() {
 }
 
 #[test]
+fn whoever_falls_off_vantry_is_put_back_at_the_port() {
+    let mut game = open(&MemoryStorage::new());
+    game.join(ANN, "Ann").unwrap();
+    let mut from = |x: f64, y: f64, z: f64| {
+        game.move_person(ANN, Pose { frame: FrameId::Body(body::VANTRY), pos: DVec3::new(x, y, z), rot: DQuat::IDENTITY });
+        for _ in 0..12 * tl_core::TICK_HZ {
+            game.step(|_, _| Control::None);
+        }
+        match game.snapshot(ANN).unwrap().1 {
+            Some(Own::Person { state, .. }) => *state,
+            other => panic!("{other:?}"),
+        }
+    };
+    // Someone who came by ship may walk about down there.
+    let me = from(-30.0, -80.0, -33.0);
+    assert!(me.grounded && me.pos.y < -10.0, "{me:?}");
+    // On pad 1, then over the canyon beside it.
+    from(0.0, 0.1, -20.0);
+    let me = from(0.0, 0.5, -33.0);
+    assert!(me.grounded && me.pos.y.abs() < 0.5 && me.pos.x > 20.0, "back at the port: {me:?}");
+    // On the ground behind the port there are steps, so she is left there.
+    let me = from(33.0, 0.0, -30.0);
+    assert!(me.grounded && me.pos.y < -2.0 && me.pos.y > -4.0 && (me.pos.x - 33.0).abs() < 1.0, "{me:?}");
+}
+
+#[test]
+fn nobody_hops_vantrys_rails_and_steps_lead_back_up() {
+    let mut game = open(&MemoryStorage::new());
+    game.join(ANN, "Ann").unwrap();
+    // Running that way for ten seconds, jumping whenever there is ground to jump from or not at all.
+    let mut run = |at: DVec3, way: DVec3, hop: bool| {
+        let rot = DQuat::from_rotation_y((-way.x).atan2(-way.z));
+        game.move_person(ANN, Pose { frame: FrameId::Body(body::VANTRY), pos: at, rot });
+        let (mut low, mut last) = (f64::MAX, DVec3::ZERO);
+        for t in 0..10 * tl_core::TICK_HZ {
+            let input = FootInput { move_dir: DVec3::NEG_Z, run: true, jump: hop && t % 40 < 25, ..Default::default() };
+            game.step(|_, _| Control::Foot(input));
+            let Some(Own::Person { state, .. }) = game.snapshot(ANN).unwrap().1 else { panic!("not on foot") };
+            (low, last) = (low.min(state.pos.y), state.pos);
+        }
+        (low, last)
+    };
+    for (at, way) in [
+        (DVec3::new(-10.0, 0.1, -20.0), DVec3::NEG_Z),             // pad 1, over the canyon
+        (DVec3::new(-20.0, 0.1, 5.0), DVec3::NEG_X),
+        (DVec3::new(30.0, 0.1, 18.0), DVec3::Z),                   // the apron, clear of its crates
+        (DVec3::new(22.0, 0.1, -40.0), DVec3::X),                  // the walkway to pad 3, both sides
+        (DVec3::new(24.0, 0.1, -40.0), DVec3::NEG_X),
+        (DVec3::new(-5.0, 0.1, 85.0), DVec3::NEG_X),               // pad 2
+    ] {
+        let (low, last) = run(at, way, true);
+        assert!(low > -0.5, "from {at} over the rail to {last}, {low} m down");
+    }
+    for z in [33.7, -33.7] {
+        let (_, up) = run(DVec3::new(31.0, -2.5, z), DVec3::NEG_X, false);
+        assert!(up.y > -0.1 && up.x < 25.0, "up the steps, got to {up}");
+    }
+}
+
+#[test]
 fn someone_pushed_out_of_a_ship_in_flight_is_brought_back_in() {
     for flying in [true, false] {
         let mut game = open(&MemoryStorage::new());

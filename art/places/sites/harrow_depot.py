@@ -134,7 +134,7 @@ def office(p):
     p.put("hp_bunk", (-42.0, F, -13.3))
     p.point("bed_1", "bed", (-42.0, F, -12.4), 1.4, label="Bunk")
     p.put("hp_table", (-37.4, F, -12.2)).put("hp_stove", (-33.0, F, -13.0), 20)
-    p.put("hp_job_board", (-39.8, F, -12), 90)
+    p.put("hp_job_board_depot", (-39.8, F, -12), 90)
     p.point("term_jobs", "terminal", (-39.0, F, -11.2), 1.6, label="Job board")
     p.put("hp_desk", (-40.4, F, -2.8), 180)
     p.point("term_manifest", "terminal", (-40.4, F, -3.9), 1.8, label="Cargo manifest")

@@ -5,6 +5,7 @@ pub mod deals;
 pub mod doors;
 mod fight;
 mod game;
+pub mod gear;
 pub mod jobs;
 pub mod link;
 pub mod nav;

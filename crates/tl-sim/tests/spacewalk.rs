@@ -13,6 +13,7 @@ use tl_world::World;
 const SHIP: EntityId = EntityId(1);
 
 struct Space {
+    model: &'static str,
     world: World,
     walls: AllDoors,
     doors: CabinDoors,
@@ -32,11 +33,11 @@ impl Space {
         who.vel = vel.linear + (ship.rot * vel.angular).cross(ship.rot * swung);
         who.stance = Stance::Float;
         who.grounded = false;
-        Self { world: World::tamber(), walls: AllDoors::default(), doors: CabinDoors::default(), ship, vel, tick: Tick(1000), who }
+        Self { model: "tern", world: World::tamber(), walls: AllDoors::default(), doors: CabinDoors::default(), ship, vel, tick: Tick(1000), who }
     }
     fn open(mut self, door: &str) -> Self {
         self.doors.set(door, true);
-        self.doors.step(cabin("tern").unwrap(), f64::INFINITY, |_| false);
+        self.doors.step(cabin(self.model).unwrap(), f64::INFINITY, |_| false);
         self
     }
     fn step(&mut self, input: &FootInput) {
@@ -44,7 +45,7 @@ impl Space {
         // Ships go first, as on the server.
         self.ship.pos += self.vel.linear * TICK_DT;
         self.ship.rot = (self.ship.rot * DQuat::from_scaled_axis(self.vel.angular * TICK_DT)).normalize();
-        let ship = Aboard { id: SHIP, model: "tern", pose: self.ship, vel: self.vel, doors: &self.doors, air: None };
+        let ship = Aboard { id: SHIP, model: self.model, pose: self.ship, vel: self.vel, doors: &self.doors, air: None };
         let around = Around { world: &self.world, doors: &self.walls, ships: vec![ship], crates: vec![], tick: self.tick };
         step_person(&mut self.who, input, &around);
     }

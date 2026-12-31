@@ -10,7 +10,7 @@ use tl_core::{FrameId, Pose, Tick, Velocity};
 use tl_flight::{LandingTarget, ShipSpec, ShipState};
 use tl_foot::FootState;
 use tl_sim::place::{Block, Nearest};
-use tl_sim::{frame_for, ground_under, pad_target, pads, scene, ship_in_way, step_person, step_ship, AllDoors, Around, Built};
+use tl_sim::{berths, dock_target, frame_for, ground_under, pad_target, pads, ports, scene, ship_in_way, step_person, step_ship, AllDoors, Around, Built};
 use tl_world::data::Kind;
 use tl_world::World;
 
@@ -71,7 +71,7 @@ fn every_outpost_is_built_and_has_a_pad() {
     let (world, all) = open();
     let sites = world.bodies().iter().filter(|b| b.scene.is_some()).count();
     assert_eq!(all.len(), sites);
-    each(&all, |b| (!pads(id(b)).is_empty() || b.name == "ostrell_picket").then_some(()).ok_or("no pad".into()));
+    each(&all, |b| (!berths(id(b)).is_empty()).then_some(()).ok_or("no pad and no port".into()));
 }
 
 #[test]
@@ -94,8 +94,20 @@ fn ships_land_at_every_outpost_on_the_ground() {
 #[test]
 fn ships_get_in_and_land_at_every_station() {
     let (world, mut all) = open();
-    all.retain(|b| world.body(id(b)).unwrap().kind == Kind::Station && b.name != "ostrell_picket");
+    all.retain(|b| world.body(id(b)).unwrap().kind == Kind::Station);
     each(&all, |b| {
+        // Some are docked at instead. More of that in docks.rs.
+        if let Some(port) = ports().iter().find(|p| p.pose.frame == b.pose.frame) {
+            let spec = ShipSpec::tern();
+            let d = dock_target(port, &spec).ok_or("no ship fits the port")?;
+            let gate = Pose { frame: b.pose.frame, pos: d.gate() + d.out * 100.0, rot: d.attitude() };
+            let mut s = ShipState::new(gate, &spec);
+            s.docking = Some(d);
+            let mut input = PilotInput::default();
+            input.assists.autoland = true;
+            (0..30 * 300).for_each(|t| step_ship(&mut s, &input, &spec, &world, &AllDoors::default(), Tick(t)));
+            return s.is_down().then_some(()).ok_or(format!("not docked: {:?} off", d.off(&s.pose)));
+        }
         // The torn hull at False Bottom is 21 m wide inside: small ships only.
         let spec = if b.name == "false_bottom" { ShipSpec::from_ron(include_str!("../../../data/ships/wren.ron")).unwrap() } else { ShipSpec::tern() };
         let pad = pads(id(b))[0];

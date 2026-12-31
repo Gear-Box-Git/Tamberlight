@@ -279,3 +279,13 @@ fn whoever_holds_on_goes_along_until_she_lets_go() {
     assert_eq!(after.frame, FrameId::Beside(ship));
     assert!(after.pos.distance(at.pos) < 0.3, "{} to {}", at.pos, after.pos);
 }
+
+#[test]
+fn whoever_flies_home_to_a_shut_door_is_let_in_in_the_end() {
+    let (mut game, ship) = outside(&MemoryStorage::new());
+    let home = FootInput { home: true, ..Default::default() };
+    walk(&mut game, 30 * 60, home);
+    assert_eq!(person(&game, ANN).frame, FrameId::Beside(ship), "she waits at the door first");
+    walk(&mut game, 30 * 20, home);
+    assert_eq!(person(&game, ANN).frame, FrameId::Interior(ship));
+}

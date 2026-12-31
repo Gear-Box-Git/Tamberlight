@@ -458,7 +458,7 @@ func test_pushing_against_a_wall_tells_of_stuck() -> void:
 		ui._watch_stuck(3.0)
 	same(said, [], "still getting somewhere")
 	ui._watch_stuck(5.0)
-	check(said.size() == 1 and "/stuck" in said[0], "told how to get out")
+	check(said.size() == 1 and "/back" in said[0], "told how to get out")
 	ui.free()
 
 

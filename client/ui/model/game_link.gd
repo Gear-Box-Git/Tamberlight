@@ -11,6 +11,7 @@ var me := -1 ## our own body
 var ships := {} ## EntityId -> {"model", "state": the latest state_changed}
 ## Why the game last ended, as a plain sentence. Empty when the player chose to leave.
 var last_reason := ""
+var _why := {} ## by request number
 var _back := false # the server let us in again, but our body has not arrived yet
 
 ## Nearer than this to a body's middle, it is no moon but a station or a settlement.
@@ -119,11 +120,13 @@ func _on_state(id: int, now: Dictionary) -> void:
 
 func _on_reply(seq: int, refusal: String) -> void:
 	answered.emit(refusal)
+	var why: Dictionary = _why.get(seq, {})
+	_why.erase(seq)
 	var how: String = _courses.get(seq, "")
 	_courses.erase(seq)
 	if refusal == "":
 		return
-	var words := UiWords.refusal(refusal)
+	var words: String = why.get(refusal, UiWords.refusal(refusal))
 	if how != "":
 		words = "Only the pilot can set a course, from the pilot's seat" if state.context != "pilot" else UiWords.COURSE[how].get(refusal, words)
 	elif refusal == "NoSpace" and state.prompts.any(func(p: Dictionary) -> bool: return str(p.get("text", "")).begins_with("Fill the ship's tank")):
@@ -134,6 +137,7 @@ func _on_reply(seq: int, refusal: String) -> void:
 func _on_ended(reason: String) -> void:
 	last_reason = reason
 	state.take({"retrying": false})
+	_why.clear()
 	names.clear()
 	ships.clear()
 	ended.emit(reason)
@@ -212,6 +216,8 @@ func _landing(l: Dictionary) -> Dictionary:
 	elif l.get("state", "") != "cleared" or l.get("distance") == null:
 		_leaving = null
 		return out
+	if l.has("leaving"): # at a dock it can tell
+		_leaving = l["leaving"]
 	if _leaving == null:
 		_leaving = l["distance"] < ON_PAD
 	if _leaving and l.get("distance", 0.0) > LEFT:
@@ -322,13 +328,16 @@ func set_course(place: String, how: String) -> bool:
 
 
 ## `action` is a tl_core::msg::Action with its name under "type": {"type": "AcceptJob", "offer": 3}.
-func request(action: Dictionary) -> void:
+## `why` has better words than the usual ones for some refusals: {"NotAllowed": "Land first."}.
+func request(action: Dictionary, why := {}) -> void:
 	if state.retrying:
 		state.notice.emit("Wait until the connection is back.", "attention")
 	elif game != null and game.has_method("request"):
 		if action.get("type") == "AbandonJob":
 			_ended_jobs[action["job"]] = true
-		game.call("request", action)
+		var seq: Variant = game.call("request", action)
+		if not why.is_empty():
+			_why[seq] = why
 	else:
 		state.notice.emit("You are not connected to a game.", "attention")
 
@@ -401,6 +410,9 @@ func on_event(e: Variant) -> void:
 			_miss_jobs(b.get("active", []))
 			if b.has("balance"):
 				state.take({"money": b["balance"]})
+		"Back":
+			var news := UiWords.back(variant(b["value"]))
+			state.notice.emit(news[0], news[1])
 		"Tower":
 			var at := int(b.get("station", 5))
 			_leaving = null

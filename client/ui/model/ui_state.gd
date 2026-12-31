@@ -67,7 +67,7 @@ var burn := {}
 ## "distance", "cost": kg}
 var wick := {}
 ## {"station", "pad", "queue", "state": "none|asked|queued|cleared|landed", "distance", "height", "side" m off centre,
-##  "leaving": cleared to go, not to land, "door_s": seconds until the hangar door is open}
+##  "dock": a docking port, not a pad, "leaving": cleared to go, not to land, "door_s": seconds until the hangar door is open}
 var landing := {}
 
 ## Offers and jobs you hold. See README.md for the fields.

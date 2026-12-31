@@ -194,7 +194,7 @@ impl<S: Storage> Game<S> {
             let pose = Pose { pos: was.pose.pos + was.pose.up() * lift, ..was.pose };
             ship.state = ShipState { vel: was.vel, visible: was.visible, on_wings: was.on_wings, mode_wanted: was.mode_wanted, ..ShipState::new(pose, &spec) };
             ship.model = model.into();
-            ship.doors = CabinDoors::default();
+            (ship.doors, ship.air) = (CabinDoors::default(), airlock::filled(model, &[]));
             // A new body, because the client builds a ship once, when it first hears of it.
             let id = self.new_id();
             // Combat finds the new one by itself.

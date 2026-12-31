@@ -83,6 +83,11 @@ pub struct Ships {
 }
 
 impl Ships {
+    /// Which kind of ship this is.
+    pub fn model(&self, ship: EntityId) -> Option<&str> {
+        self.all.get(&ship).map(|(model, ..)| model.as_str())
+    }
+
     pub fn hear(&mut self, m: &ToClient) {
         match m {
             ToClient::Spawn { id, kind: EntityKind::Ship { model }, .. } => {

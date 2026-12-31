@@ -119,10 +119,20 @@ impl<'a> Survey<'a> {
         Some(p.length() - self.surface(spot, p)?)
     }
 
-    /// Heights of the ground under the middle of each cell of a plot, from the floor down.
+    /// How far down the ground is under the cell with its middle at x, z. If ground anywhere in it comes up
+    /// through the floor, as far as could be told from its corners, that is what counts.
+    pub fn cell_depth(&self, spot: &Spot, level: f64, x: f64, z: f64) -> Option<f64> {
+        let middle = self.depth(spot, level, x, z)?;
+        let h = CELL / 2.0;
+        let corners = [(-h, -h), (h, -h), (-h, h), (h, h)].map(|(a, b)| self.depth(spot, level, x + a, z + b));
+        let highest = corners.into_iter().try_fold(middle, |m, d| Some(f64::min(m, d?)))?;
+        Some(if highest < 0.0 { highest } else { middle })
+    }
+
+    /// [`Self::cell_depth`] for each cell of a plot.
     pub fn depths(&self, spot: &Spot, level: f64, plot: (i32, i32), cells: i32) -> Option<Vec<f64>> {
         let at = |plot: i32, k: i32| (f64::from(plot * cells + k) - f64::from(cells) / 2.0 + 0.5) * CELL;
-        (0..cells * cells).map(|k| self.depth(spot, level, at(plot.0, k % cells), at(plot.1, k / cells))).collect()
+        (0..cells * cells).map(|k| self.cell_depth(spot, level, at(plot.0, k % cells), at(plot.1, k / cells))).collect()
     }
 
     /// The floor height for a new base: just clear of the highest ground in its first plot.

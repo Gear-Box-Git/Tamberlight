@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://4l6rginkeayj"
-path="res://.godot/imported/b4c58d13965a.jpg-62879110e3f24a2ceb9fbebb0f81c4f0.ctex"
+path.s3tc="res://.godot/imported/b4c58d13965a.jpg-62879110e3f24a2ceb9fbebb0f81c4f0.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/character/tex/b4c58d13965a.jpg"
-dest_files=["res://.godot/imported/b4c58d13965a.jpg-62879110e3f24a2ceb9fbebb0f81c4f0.ctex"]
+dest_files=["res://.godot/imported/b4c58d13965a.jpg-62879110e3f24a2ceb9fbebb0f81c4f0.s3tc.ctex"]
 
 [params]
 

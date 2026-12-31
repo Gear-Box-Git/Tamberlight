@@ -77,3 +77,12 @@ The origin is the centre of mass of the empty ship. Ground is how far the ground
 `TRACE=1 cargo test -p tl-flight --test descent -- --nocapture` prints height, speed, heat, fuel and attitude through each landing.
 
 All numbers in `data/ships` are chosen for play and tested only by computer so far. No person has flown this yet.
+
+## Docking
+
+Put a `Dock` in `ShipState::docking` (`tl_sim::dock_target` makes one). With `autoland` on, `dock::fly`
+goes round the station to a point in front of the port, turns, and comes in at under 1 m/s on the thrusters
+alone. Autopilot or not, a ship whose door is within 0.3 m and 3 degrees of the port at under 0.5 m/s is
+`held`: nothing moves it, and gear, panels and mode stay as they are. Pushing the throttle, or the sticks that
+slide the ship, lets go. A throttle that was already open when she docked must be shut first.
+Ports are listed in `crates/tl-sim/src/docks.rs`; ship doors come from `docks` in the ship model's file.

@@ -9,17 +9,28 @@ tl-core.workspace = true
 tl-flight.workspace = true
 tl-jobs.workspace = true
 tl-ledger.workspace = true
+tl-sim.workspace = true
 tl-net.workspace = true
 tl-world.workspace = true
 
 [dev-dependencies]
+postcard.workspace = true
+quinn.workspace = true
 rand.workspace = true
+rcgen.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 tl-foot.workspace = true
 tl-bases.workspace = true
+tl-combat.workspace = true
 tl-market.workspace = true
 tl-server = { path = "../tl-server" }
 tl-sim.workspace = true
+tl-social.workspace = true
 tl-store.workspace = true
+tl-systems.workspace = true
+tokio.workspace = true
 
 [[test]]
 name = "delivery"
@@ -48,3 +59,27 @@ path = "../../tests/traders.rs"
 [[test]]
 name = "makers"
 path = "../../tests/makers.rs"
+
+[[test]]
+name = "explore"
+path = "../../tests/explore.rs"
+
+[[test]]
+name = "careless"
+path = "../../tests/careless.rs"
+
+[[test]]
+name = "words"
+path = "../../tests/words.rs"
+
+[[test]]
+name = "abuse"
+path = "../../tests/abuse.rs"
+
+[[test]]
+name = "previews"
+path = "../../tests/previews.rs"
+
+[[test]]
+name = "nonsense"
+path = "../../tests/nonsense.rs"

@@ -14,7 +14,7 @@ const CAPTIONS := {
 ## Bus, and the bus it feeds. Effects, Speech, Music and Voice are the player's volume settings.
 const BUSES := [["Effects", "Master"], ["Speech", "Master"], ["Music", "Master"], ["Voice", "Master"],
 	["Ship", "Effects"], ["Outside", "Effects"], ["World", "Effects"], ["Foot", "Effects"], ["UI", "Effects"]]
-const TOWERS := {5: "corrin", 6: "corrin", 7: "vantry"}
+const TOWERS := {5: "corrin", 6: "corrin", 7: "vantry", 51: "picket"} # nothing is recorded for the last yet
 const ONE_SHOTS := 24
 
 static var current: AudioDirector

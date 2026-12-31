@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://pypikj2pnsxh"
-path="res://.godot/imported/f4f76ad96a72.jpg-aebb96d58f999935982292c27f917c57.ctex"
+path.s3tc="res://.godot/imported/f4f76ad96a72.jpg-aebb96d58f999935982292c27f917c57.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/character/tex/f4f76ad96a72.jpg"
-dest_files=["res://.godot/imported/f4f76ad96a72.jpg-aebb96d58f999935982292c27f917c57.ctex"]
+dest_files=["res://.godot/imported/f4f76ad96a72.jpg-aebb96d58f999935982292c27f917c57.s3tc.ctex"]
 
 [params]
 

@@ -11,8 +11,8 @@ use tl_systems::{
     crew::fix_first,
     guns::{stats, Catalogue, GunStats},
     parts::Consumer,
-    spec::Mount,
-    Damage, Job, PartKind, Role, Status, SystemsSpec,
+    spec::{Hardpoint, Mount},
+    Damage, Job, PartKind, Person, Role, Status, Systems, SystemsSpec,
 };
 
 /// Most ticks the server will wind back for a shot. The same as in `tl-net`.
@@ -64,8 +64,9 @@ impl Combat {
     fn told(&mut self, t: Tell) -> Option<Value> {
         Some(match t {
             Tell::Contact(c) => {
-                self.contacts.insert(c.ship, c);
-                return None;
+                let id = c.ship;
+                self.contacts.insert(id, c);
+                self.look(id)?
             }
             Tell::Report(r) => {
                 self.report = Some(*r);
@@ -120,8 +121,33 @@ impl Combat {
                 json!({ "type": "Happened", "ship": ship.0, "what": name, "text": text, "tone": tone })
             }
             Tell::Decoy { ship, kind } => json!({ "type": "Decoy", "ship": ship.0, "kind": format!("{kind:?}") }),
+            Tell::Look { ship, look: l } => {
+                let c = self.contacts.get_mut(&ship)?;
+                c.look = l;
+                self.look(ship)?
+            }
+            Tell::Says { ship, text } => json!({ "type": "Says", "ship": ship.0, "who": self.contacts.get(&ship)?.name, "text": text }),
+            Tell::Runs { ship } => {
+                self.contacts.get_mut(&ship)?.running = true;
+                return None;
+            }
+            Tell::Away { name, share } => json!({ "type": "Away", "text": format!("{name} got away. {share} credits for seeing her off"), "tone": "good" }),
             Tell::MissileGone { id, burst } => json!({ "type": "MissileGone", "id": id.0, "burst": burst }),
         })
+    }
+
+    /// How hurt a ship looks. Each mark sits on the box round her, `out` is away from her there, `deep`
+    /// is how far in the hull can be, and `size` is metres across.
+    fn look(&self, ship: EntityId) -> Option<Value> {
+        let (l, half) = (&self.contacts.get(&ship)?.look, self.spec(ship)?.half);
+        let mark = |m: &tl_combat::Mark| {
+            let part = DVec3::from(m.at.map(f64::from)) / 127.0;
+            let axis = (0..3).max_by(|a, b| part[*a].abs().total_cmp(&part[*b].abs())).unwrap_or(0);
+            let out = DVec3::AXES[axis] * part[axis].signum();
+            json!({ "at": vec3(part * half), "out": vec3(out), "deep": half[axis], "size": f64::from(m.size) / 10.0 })
+        };
+        let marks: Vec<_> = l.marks.iter().map(mark).collect();
+        Some(json!({ "type": "Look", "ship": ship.0, "hull": f64::from(l.hull) / 100.0, "marks": marks }))
     }
 
     fn spec(&self, ship: EntityId) -> Option<&SystemsSpec> {
@@ -135,17 +161,13 @@ impl Combat {
         (r.ship == ship).then_some((r, self.spec(ship)?))
     }
 
+    /// The first of the guns this player works. The others turn with it.
     fn mine(&self, view: &View, you: EntityId) -> Option<(Mine, Role)> {
         let (r, spec) = self.aboard(view, you)?;
         let me = r.systems.person(you)?;
         let seat = me.seat()?;
         let role = spec.seats.get(seat)?.role;
-        let hardpoint = spec.hardpoints.iter().enumerate().position(|(i, h)| match h.mount {
-            Mount::Fixed | Mount::Swivel => role == Role::Pilot,
-            Mount::Crewed(s) => s == seat,
-            Mount::Remote => me.turret() == Some(i),
-            Mount::PointDefence => false,
-        })?;
+        let hardpoint = (0..spec.hardpoints.len()).find(|i| works(&spec.hardpoints[*i], *i, me, seat, role))?;
         Some((Mine { hardpoint, gun: stats(&spec.hardpoints[hardpoint])? }, role))
     }
 
@@ -201,7 +223,7 @@ impl Combat {
             let aim = view.draw_pose(Pose { pos: pose.pos + lead, ..pose });
             let way = pose.rot.inverse() * lead;
             contacts.push(json!({
-                "id": c.ship.0, "name": c.name, "raider": c.side == Side::Raider, "status": format!("{:?}", c.status), "far": far,
+                "id": c.ship.0, "name": c.name, "raider": c.side == Side::Raider, "trader": c.side == Side::Trader, "status": format!("{:?}", c.status), "running": c.running, "far": far,
                 "position": vec3(at.0), "lead": aim.map(|a| vec3(a.0)), "off": way.angle_between(DVec3::NEG_Z), "x": way.x, "y": -way.z,
                 "in_range": mine.as_ref().is_some_and(|m| far < m.0.gun.range),
             }));
@@ -215,8 +237,7 @@ impl Combat {
             .enumerate()
             .filter_map(|(i, (h, g))| {
                 let stat = stats(h)?;
-                let pilots = matches!(h.mount, Mount::Fixed | Mount::Swivel);
-                let mine = turret == Some(i) || (role == Some(Role::Pilot) && pilots);
+                let mine = me.is_some_and(|p| p.seat().is_some_and(|seat| works(h, i, p, seat, spec.seats[seat].role)));
                 let most = stat.rounds;
                 Some(json!({
                     "name": h.name, "model": h.fitted.as_ref()?.model, "kind": kind(stat.kind), "rounds": (most > 0).then_some(g.rounds), "most": most,
@@ -227,6 +248,10 @@ impl Combat {
             .collect();
 
         let room = me.map(|p| p.room);
+        // A loader works the tubes in their own room without getting up.
+        let load = s.tubes.iter().zip(&spec.tubes).position(|(t, at)| {
+            role == Some(Role::Loader) && Some(at.room) == room && !t.loaded && t.spares > 0 && me.is_some_and(|p| p.task().is_none())
+        });
         let free = |job| !s.people.iter().any(|p| p.id != you && Some(p.room) == room && p.task().is_some_and(|t| t.0 == job));
         let standing = role.is_none();
         let fix = room.filter(|_| standing).and_then(|here| fix_first(s, spec, here).into_iter().find(|f| f.room == here && free(f.job)));
@@ -302,6 +327,12 @@ impl Combat {
             "guns": guns,
             "missiles": s.racks.iter().sum::<u16>(),
             "missile": missile,
+            "torpedo": spec.tubes.first().map(|t| t.torpedo.as_str()),
+            "tubes": s.tubes.iter().filter(|t| t.loaded).count(),
+            "spares": s.tubes.iter().map(|t| t.spares).sum::<u16>(),
+            "tube_lock": r.tube_lock,
+            "load": load,
+            "next_turret": me.and_then(|p| next_turret(s, spec, p)),
             "decoys": { "Flare": s.decoys[0], "Chaff": s.decoys[1], "Blinder": s.decoys[2] },
             "shield": shield,
             "hull": s.hull / spec.hull,
@@ -329,6 +360,35 @@ impl Combat {
         let (Some((_, aims)), Some(spec)) = (self.aims.get(&ship), self.spec(ship)) else { return Vec::new() };
         let turrets = spec.hardpoints.iter().zip(aims).filter(|(h, a)| h.mount.is_turret() && **a != [0.0; 3]);
         turrets.map(|(h, a)| (h.name.as_str(), *a)).collect()
+    }
+}
+
+/// Whether somebody in `seat` works that gun.
+fn works(h: &Hardpoint, i: usize, me: &Person, seat: usize, role: Role) -> bool {
+    match h.mount {
+        Mount::Fixed | Mount::Swivel => role == Role::Pilot,
+        Mount::Crewed(s) => s == seat,
+        Mount::Remote => me.turret() == Some(i),
+        Mount::PointDefence => false,
+    }
+}
+
+/// What the button for changing turrets asks for: the next free one, and after the last, to let go.
+/// A gunner goes round again instead. `None` where there is nothing to change to.
+fn next_turret(s: &Systems, spec: &SystemsSpec, me: &Person) -> Option<Value> {
+    let seat = me.seat()?;
+    let role = spec.seats[seat].role;
+    if role == Role::Pilot || spec.hardpoints.iter().any(|h| h.mount == Mount::Crewed(seat)) {
+        return None;
+    }
+    let free = |i: &usize| spec.hardpoints[*i].mount == Mount::Remote && !s.people.iter().any(|p| p.turret() == Some(*i));
+    let from = me.turret().map_or(0, |t| t + 1);
+    let next = (from..spec.hardpoints.len()).find(free);
+    let next = next.or_else(|| (0..from).find(free).filter(|_| role == Role::Gunner));
+    match (next, me.turret()) {
+        (Some(i), _) => Some(json!({ "order": i, "name": spec.hardpoints[i].name })),
+        (None, Some(_)) if role != Role::Gunner => Some(json!({ "order": null, "name": null })),
+        _ => None,
     }
 }
 
@@ -428,12 +488,12 @@ mod tests {
             assert_eq!(c.hear(&ToClient::Spawn { id, item: None, kind: EntityKind::Ship { model: model.into() }, pose }), None);
         }
         let tell = |c: &mut Combat, t: Tell| c.hear(&ToClient::Combat(encode(&t)));
-        tell(&mut c, Tell::Contact(Contact { ship: RAIDER, name: "Loose Tooth".into(), model: "stray".into(), side: Side::Raider, status: Status::Working }));
+        tell(&mut c, Tell::Contact(Contact { ship: RAIDER, name: "Loose Tooth".into(), model: "stray".into(), side: Side::Raider, status: Status::Working, running: false, look: Default::default() }));
         let spec = SystemsSpec::tern();
         let mut systems = Systems::new(&spec, 0);
         systems.board(ME, spec.seats[seat].room);
         order(&mut systems, &spec, ME, Order::Sit(seat)).unwrap();
-        let report = Report { ship: SHIP, systems, target: Some(RAIDER), lock: 0.0, incoming: vec![], held: false, docked: None };
+        let report = Report { ship: SHIP, systems, target: Some(RAIDER), lock: 0.0, tube_lock: 0.0, incoming: vec![], held: false, docked: None };
         tell(&mut c, Tell::Report(Box::new(report)));
         (c, v)
     }
@@ -462,6 +522,40 @@ mod tests {
         assert_eq!((&k["contacts"][0]["name"], &k["contacts"][0]["raider"], &k["target"]), (&json!("Loose Tooth"), &json!(true), &json!(3)));
         assert_eq!((&k["guns"][0]["mine"], &k["guns"][1]["mine"]), (&json!(false), &json!(true)));
         assert_eq!(out["ship"]["hull"], json!(1.0));
+    }
+
+    #[test]
+    fn a_seat_goes_round_the_free_turrets_and_lets_go() {
+        let asked = |v: Value| crate::wire::from_script::<tl_combat::Ask>(json!({ "type": "Order", "value": { "type": "Turret", "value": v } })).unwrap();
+        for model in ["commons", "magpie", "relay", "patience", "drudge", "tern"] {
+            let spec = SystemsSpec::named(model).unwrap();
+            let remotes: Vec<_> = (0..spec.hardpoints.len()).filter(|i| spec.hardpoints[*i].mount == Mount::Remote).collect();
+            for (seat, at) in spec.seats.iter().enumerate() {
+                let mut s = Systems::new(&spec, 0);
+                s.board(ME, at.room);
+                order(&mut s, &spec, ME, Order::Sit(seat)).unwrap();
+                let own = spec.hardpoints.iter().any(|h| h.mount == Mount::Crewed(seat));
+                if at.role == Role::Pilot || own || remotes.is_empty() {
+                    assert_eq!(next_turret(&s, &spec, s.person(ME).unwrap()), None, "{model} {}", at.name);
+                    continue;
+                }
+                let mut seen = vec![];
+                for _ in 0..=remotes.len() {
+                    let next = next_turret(&s, &spec, s.person(ME).unwrap());
+                    let Some(next) = next else { break };
+                    let tl_combat::Ask::Order(o) = asked(next["order"].clone()) else { panic!() };
+                    order(&mut s, &spec, ME, o).unwrap();
+                    seen.push(s.person(ME).unwrap().turret());
+                }
+                let mut want: Vec<_> = remotes.iter().map(|i| Some(*i)).collect();
+                match at.role {
+                    Role::Gunner if remotes.len() == 1 => {}
+                    Role::Gunner => want.push(Some(remotes[0])),
+                    _ => want.push(None),
+                }
+                assert_eq!(seen, want, "{model} {}", at.name);
+            }
+        }
     }
 
     #[test]

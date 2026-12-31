@@ -165,7 +165,7 @@ def boots(mat=INK, seed=1):
 
 def boot_tray(w=.62, d=.36, mat=DARK):
     """Rubber tray with a rim, for wet boots."""
-    m = P.box(w, d, .008, mat, 0, (0, 0, .004))
+    m = P.box(w-.01, d-.01, .008, mat, 0, (0, 0, .004))
     for a, b, x, y in ((w, .014, 0, d/2-.007), (w, .014, 0, -d/2+.007), (.014, d, w/2-.007, 0), (.014, d, -w/2+.007, 0)):
         m.join(P.box(a, b, .026, mat, .004, (x, y, .013)))
     for k in range(int(w/.06)-1):
@@ -331,9 +331,9 @@ def bottle(r=.09, h=.7, mat=P.GREEN):
     """Air bottle with a valve, a hand knob and an outlet. Thinner than .05 it is a medicine bottle with a label and a cap."""
     if r < .05:
         m = P.lathe([(r*.9, 0), (r, .003), (r, h*.66), (r*.92, h*.74), (r*.55, h*.82), (r*.55, h*.86)], mat, 18, True)
-        m.join(P.lathe([(r+.0006, h*.14), (r+.0006, h*.58)], PAPER, 18))
+        m.join(P.lathe([(r+.0010, h*.14), (r+.0010, h*.58)], PAPER, 18))
         for k in range(3):
-            m.join(P.lathe([(r+.001, h*(.50-.10*k)), (r+.001, h*(.53-.10*k))], (RED, INK, INK)[k], 5, arc=(110, 90, 70)[k]).turned("z", 215))
+            m.join(P.lathe([(r+.0018, h*(.50-.10*k)), (r+.0018, h*(.53-.10*k))], (RED, INK, INK)[k], 5, arc=(110, 90, 70)[k]).turned("z", 215))
         return m.join(P.lathe([(r*.70, h*.84), (r*.72, h*.85), (r*.72, h*.98), (r*.66, h), (0, h)], WHITE if mat != WHITE else DARK, 16, True))
     brass = pal("#A98B4C", .35, .9)
     m = P.lathe([(r*.55, .006), (r*.82, 0), (r*.97, .014), (r, .035), (r, h-r*1.15), (r*.95, h-r*.82), (r*.80, h-r*.50), (r*.55, h-r*.26), (r*.33, h-r*.14), (r*.30, h)], mat, 24, True, True)
