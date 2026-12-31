@@ -75,6 +75,11 @@ func _run() -> void:
 	game.leave()
 	await _wait(0.5)
 	say(not DirAccess.dir_exists_absolute("user://solo"), "the single-player world was not touched")
+	# A sound that still plays when Godot closes counts as an error, so everything goes first.
+	report = null
+	ui = null
+	boot.queue_free()
+	await _wait(0.5)
 	print("TEST MODE OK" if ok else "TEST MODE FAILED")
 	quit(0 if ok else 1)
 
