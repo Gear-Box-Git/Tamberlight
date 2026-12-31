@@ -31,7 +31,7 @@ signal company_changed() ## what we know of our company is out of date
 signal answered(refusal: String) ## to any request; empty when the server agreed
 
 var _leaving: Variant = null # whether the clearance we hold is to leave, once we know
-var _cleared_at := 0 # when the tower last spoke, in ms
+var _opening := 0 # when the hangar door began to open for us, in ms, or 0
 var _trips_due := 0 # when to ask again how far every place is, in ms
 
 
@@ -196,8 +196,13 @@ func _landing(l: Dictionary) -> Dictionary:
 	if _leaving and l.get("distance", 0.0) > LEFT:
 		return {}
 	out["leaving"] = _leaving
+	# The tower clears a ship to leave only once the door is fully open.
 	if _leaving and DOOR_SECONDS.has(l.get("station")):
-		out["door_s"] = maxf(0.0, DOOR_SECONDS[l["station"]] - (Time.get_ticks_msec() - _cleared_at) / 1000.0)
+		out["door_s"] = 0.0
+		if l.get("opening", false):
+			if _opening == 0:
+				_opening = Time.get_ticks_msec()
+			out["door_s"] = maxf(1.0, DOOR_SECONDS[l["station"]] - (Time.get_ticks_msec() - _opening) / 1000.0)
 	return out
 
 
@@ -355,7 +360,7 @@ func on_event(e: Variant) -> void:
 		"Tower":
 			var at := int(b.get("station", 5))
 			_leaving = null
-			_cleared_at = Time.get_ticks_msec()
+			_opening = 0
 			state.said.emit({"who": UiWords.tower_name(at), "text": UiWords.tower(at, b["line"]), "channel": "Radio", "kind": "speech"})
 		"Make":
 			state.take({"making": Making.heard(state.making, b["value"])})

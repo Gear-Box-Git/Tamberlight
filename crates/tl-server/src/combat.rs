@@ -123,7 +123,7 @@ impl<S: Storage> Game<S> {
         }
         let s = &self.ships[&id];
         let spec = &self.specs[&s.model];
-        let mut state = ShipState::new(self.berth(spec), spec);
+        let mut state = ShipState::new(self.berth(item, spec), spec);
         state.fuel = s.state.fuel.max(spec.fuel_capacity * TOPPED);
         state.cargo = s.state.cargo;
         let pad = self.stations[0].pad_under(&self.world, &state.pose, self.tick);
