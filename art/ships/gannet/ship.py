@@ -962,6 +962,8 @@ def build():
     outside(ship)
     guns.turret(ship, "turret_1", (0, 17.2), "Pike Single", 6, "Dray", scale=1.45)
     guns.turret(ship, "turret_2", (0, -15), "Pike Single", 6, "Dray", "down", scale=1.45)
+    for k, (side, *at) in enumerate((("right", 16, -4.1), ("left", -10, -4.1))):
+        guns.turret(ship, f"guard_{k+1}", at, "Lash", 4, "Dray", side, scale=1.3)
     inside(ship)
     if fine():
         furnish(ship, Decks(ship, HULL))

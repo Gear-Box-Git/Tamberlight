@@ -594,4 +594,6 @@ def build():
         gangway(ship)
     for k, (y, side) in enumerate(((22.5, "up"), (-22.5, "down"))):
         guns.turret(ship, f"turret_{k+1}", (0, y), "Fine Line", 6, "Calloway", side, scale=1.25)
+    for k, (side, *at) in enumerate((("right", 47.2, -8), ("left", 15.8, -8), ("right", -15.8, -8), ("left", -47.2, -8))):
+        guns.turret(ship, f"guard_{k+1}", at, "Lash", 4, "Calloway", side, scale=1.3)
     return C.finish(ship)
