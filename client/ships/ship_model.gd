@@ -33,6 +33,9 @@ const SMALL_REACH := [3.0, 9.0, INF, INF]        # metres beyond the room at whi
 const NEAR_MODEL := [0.6, 0.8, 1.0, 1.5]         # how far out the most detailed outside is kept
 const CABIN_SHADOWS := [0, 0, 1, 3]              # nearest cabin lamps that cast shadows
 const OUTSIDE_SHADOWS := [0, 1, 1, 2]
+const WICK_ROD := &"wick_rod"
+const WICK_COLD := Color("a8a69e")
+const WICK_LIT := Color("facb95")
 const SETTLE := 10                               # looks round before rooms out of sight go dark
 const PROBES_FROM := 3                           # "lighting" level at which rooms reflect themselves
 const QUALITY := "res://ui/settings/quality.gd"
@@ -124,6 +127,10 @@ var _swinging := false
 var _throttle: Mover
 var _lift: Mover
 var _heat: Mover
+var _dim: Mover
+var _dimmed := 0.0
+var _ends: Vector2                          # z of the tail and of the nose
+var _wick: StandardMaterial3D
 var _covers: Array[Mover] = []
 var _flaps: Array[Mover] = [null, null]
 var _flap_max: Array[float] = [1.0, 1.0]
@@ -204,6 +211,7 @@ func apply_visible(v: Variant, seconds := 0.1) -> void:
 	_follow(_throttle, v.get("throttle"), seconds)
 	_follow(_lift, v.get("lift"), seconds)
 	_follow(_heat, v.get("skin_temp"), seconds)
+	_follow(_dim, v.get("dimmed"), seconds)
 	_follow(_movers.get(&"gear"), v.get("gear"), seconds)
 	_follow(_movers.get(&"panels"), v.get("panels"), seconds)
 	x = v.get("flaps")
@@ -427,6 +435,32 @@ func _show_lamp(i: int) -> void:
 	var room := _lamp_room[i]
 	var group := StringName(data.lamps[i].group)
 	_lamps[i].visible = _lights_on[group] and (group != BLINKING or _blink_lit) and (room < 0 or _in_sight[room] == 1)
+	var energy: float = data.lamps[i].energy * _still_lit(data.lamps[i].pos.z)
+	if room >= 0 and _in_sight.has(0):
+		energy *= _make_up[room]
+	_lamps[i].light_energy = energy
+	_lamps[i].visible = _lamps[i].visible and energy > 0.0
+
+
+## 1 for lamps at this z that the Wick leaves alone, 0 for those it has put out, and between as they fail.
+func _still_lit(z: float) -> float:
+	var place := clampf((_ends.x - z) / (_ends.x - _ends.y), 0.0, 1.0)
+	return clampf((place - _dimmed * 1.05) / 0.05 + 1.0, 0.0, 1.0)
+
+
+func _set_dimmed(v: float) -> void:
+	_dimmed = v
+	for f in _lamp_faces:
+		f.set_shader_parameter(&"dimmed", v)
+	for i in _lamps.size():
+		_show_lamp(i)
+
+
+## The rod of a Wick drive: 0 plain grey glass, 1 as bright as it gets. Ships without one ignore it.
+func set_wick(level: float) -> void:
+	if _wick:
+		_wick.albedo_color = WICK_COLD.lerp(WICK_LIT, minf(level * 4.0, 1.0))
+		_wick.emission_energy_multiplier = level * 8.0
 
 
 ## Several times a second while aboard.
@@ -449,11 +483,8 @@ func _see(rooms: PackedByteArray) -> void:
 	if rooms == _in_sight:
 		return
 	_in_sight = rooms
-	var some_dark := rooms.has(0)
 	for i in _lamps.size():
 		_show_lamp(i)
-		if _lamp_room[i] >= 0:
-			_lamps[i].light_energy = data.lamps[i].energy * (_make_up[_lamp_room[i]] if some_dark else 1.0)
 	for i in _probes.size():
 		_probes[i].visible = _in_sight[i] == 1
 	_place_shadows()
@@ -633,6 +664,7 @@ func _build(d: ShipData, files: ShipFiles) -> void:
 	_throttle = _level_mover(func(v: float) -> void: set_engine_level(&"main", v), 1.0)
 	_lift = _level_mover(func(v: float) -> void: set_engine_level(&"lift", v), 1.0)
 	_heat = _level_mover(_set_heat, INF)
+	_dim = _level_mover(_set_dimmed, 1.0)
 	set_aboard(false)
 	set_process(false)
 
@@ -710,6 +742,9 @@ func _build_engines() -> void:
 
 func _build_lamps() -> void:
 	_plan = ShipRooms.new(data)
+	_ends = Vector2(0.0, -0.01)
+	for l in data.lamps:
+		_ends = Vector2(maxf(_ends.x, l.pos.z), minf(_ends.y, l.pos.z))
 	_in_sight.resize(data.rooms.size())
 	_in_sight.fill(1)
 	_lamp_levels.resize(MAX_LAMPS)
@@ -769,6 +804,14 @@ func _build_surfaces() -> void:
 	for s in data.screens:
 		_screens[StringName(s.name)] = _blank_screen()
 	for mi: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		if mi.name == WICK_ROD:
+			_wick = StandardMaterial3D.new()
+			_wick.roughness = 0.15
+			_wick.emission_enabled = true
+			_wick.emission = WICK_LIT
+			mi.material_override = _wick
+			set_wick(0.0)
+			continue
 		for i in mi.mesh.get_surface_count():
 			var m := mi.mesh.surface_get_material(i)
 			if m == null:
@@ -825,6 +868,8 @@ func _lamp_face(m: BaseMaterial3D, home: Vector3) -> ShaderMaterial:
 	out.set_shader_parameter(&"count", at.size())
 	out.set_shader_parameter(&"lamps", at)
 	out.set_shader_parameter(&"levels", _lamp_levels)
+	out.set_shader_parameter(&"home", home)
+	out.set_shader_parameter(&"ends", _ends)
 	_lamp_faces.append(out)
 	return out
 

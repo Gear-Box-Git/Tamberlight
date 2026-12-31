@@ -2,16 +2,15 @@
 //! runs in this process and faster than life, so there is no real network and no save file:
 //! `crates/tl-server/tests/online.rs` covers those.
 //!
-//! Covers what the server hosts so far: from the hangar at Corrin to the pad at Vantry.
+//! They play the first delivery from waking up in the flat to being paid at the clinic.
 
 use std::{collections::HashMap, path::Path};
-use tl_bots::{link::Incoming, pilot::{Pilot, Stage}, sim_link::{Quality, Rng, SimLink, Wire}, trader::{self, Trader}};
+use tl_bots::{link::Incoming, courier::Courier, sim_link::{Quality, Rng, SimLink, Wire}};
 use tl_core::{msg::*, AccountId, TxId};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::{derive_id, MemoryStorage, Place};
-use tl_server::{game::{Game, Start}, preview::Preview};
-use tl_world::body;
+use tl_server::game::{Game, Start};
 
 #[derive(Clone, Copy, Debug)]
 struct Case {
@@ -21,22 +20,16 @@ struct Case {
     /// Kill the server without a last save, this often.
     kill_every_s: Option<u64>,
     seed: u64,
-    /// Carry freight: buy it at Corrin and sell it at Vantry.
-    trade: bool,
 }
 
 const BAD: Quality = Quality { delay_ms: 150.0, jitter_ms: 30.0, loss: 0.03 };
 const WORSE: Quality = Quality { delay_ms: 200.0, jitter_ms: 60.0, loss: 0.05 };
 
-fn open(disk: &MemoryStorage, trade: bool) -> Game<MemoryStorage> {
+fn open(disk: &MemoryStorage, start: Start) -> Game<MemoryStorage> {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let ships = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
     let mut game = Game::open(disk.clone(), Content::load(&data).unwrap(), ships, 1_800_000_000).unwrap();
-    game.start = Start::Seat;
-    if trade {
-        game.market = Some(tl_market::MarketSpec::standard());
-        game.turn_on(Preview::Trade).unwrap();
-    }
+    game.start = start;
     game
 }
 fn audit(disk: &MemoryStorage) -> Result<(), String> {
@@ -46,28 +39,20 @@ fn account(slot: usize) -> AccountId {
     AccountId(1000 + slot as u128)
 }
 
-/// Vantry has three pads. With more ships than that, the last is told to wait above.
-fn done(pilots: &[Pilot]) -> bool {
-    let landed = pilots.iter().filter(|p| p.stage == Stage::Landed).count();
-    let waiting = pilots.iter().filter(|p| p.stage == Stage::Queueing).count();
-    landed == pilots.len().min(tl_sim::pads(body::VANTRY).len()) && landed + waiting == pilots.len()
-}
-
 fn play(c: Case) -> Vec<String> {
     let disk = MemoryStorage::new();
-    let mut game = open(&disk, c.trade);
-    let mut traders: Vec<Trader> = (0..c.players).map(|_| Trader::default()).collect();
+    let mut game = open(&disk, Start::Flat);
     let mut rng = Rng(c.seed);
     let mut wires: Vec<Wire> = (0..c.players).map(|_| Wire::new(c.line, rng.bits())).collect();
     let mut seqs = vec![0; c.players];
-    let mut pilots: Vec<Pilot> = (0..c.players).map(|_| Pilot::default()).collect();
+    let mut bots: Vec<Courier> = (0..c.players as u64).map(Courier::new).collect();
     let mut held: Vec<InputFrame> = vec![InputFrame { tick: tl_core::Tick(0), control: Control::None }; c.players];
     let mut faults = vec![];
     let mut now = 0;
-    while now < 30 * 2400 && !(done(&pilots) && (!c.trade || traders.iter().zip(&pilots).all(|(t, p)| t.brought.is_some() || p.stage == Stage::Queueing))) {
+    while now < 30 * 2400 && !bots.iter().all(|b| b.done) {
         now += 1;
         if c.kill_every_s.is_some_and(|s| now % (s * 30) == 0) {
-            game = open(&disk, c.trade);
+            game = open(&disk, Start::Flat);
             if let Err(e) = audit(&disk) {
                 faults.push(format!("after a kill: {e}"));
             }
@@ -76,13 +61,10 @@ fn play(c: Case) -> Vec<String> {
         for slot in 0..c.players {
             let mut joined = false;
             let was_up = wires[slot].up;
-            let mut link = SimLink { now, wire: &mut wires[slot], seq: &mut seqs[slot], joined: &mut joined };
-            if c.trade {
-                traders[slot].step(&mut pilots[slot], now, &mut link);
-            } else {
-                pilots[slot].step(now, &mut link);
-            }
+            bots[slot].step(now, &mut SimLink { now, wire: &mut wires[slot], seq: &mut seqs[slot], joined: &mut joined });
             if joined && !was_up {
+                // The server forgets the inputs of a connection that is gone.
+                held[slot].control = Control::None;
                 game.join(account(slot), &format!("Bot {slot}")).unwrap();
             }
             let (inputs, requests) = wires[slot].at_server(now);
@@ -118,17 +100,14 @@ fn play(c: Case) -> Vec<String> {
         }
     }
     let content = game.jobs().content().new_player.clone();
-    let steps = &game.jobs().content().jobs["first_delivery"].steps;
-    println!("{:.0} s, {} saves, stages {:?} of {}", f64::from(now as u32) / 30.0, disk.commits(), pilots.iter().map(|p| p.job_stage).collect::<Vec<_>>(), steps.len());
-    for (slot, p) in pilots.iter().enumerate() {
-        faults.extend(p.faults.iter().map(|f| format!("bot {slot}: {f}")));
+    let (pay, steps) = (game.jobs().content().jobs["first_delivery"].pay, &game.jobs().content().jobs["first_delivery"].steps);
+    println!("{:.0} s, {} saves, stages {:?} of {}", f64::from(now as u32) / 30.0, disk.commits(), bots.iter().map(|b| b.pilot.job_stage).collect::<Vec<_>>(), steps.len());
+    for (slot, b) in bots.iter().enumerate() {
+        faults.extend(b.pilot.faults.iter().map(|f| format!("bot {slot}: {f}")));
         let item = game.jobs().player(account(slot)).unwrap().first_ship;
         let ship = game.ship(item).unwrap().1;
-        if p.stage == Stage::Queueing && done(&pilots) {
-            continue;
-        }
-        if p.stage != Stage::Landed {
-            faults.push(format!("bot {slot}: stuck {:?} at {:?}; refused {:?}", p.stage, ship.pose, p.refusals));
+        if !b.done {
+            faults.push(format!("bot {slot}: stuck {}; last refused {:?}", b.state(), b.pilot.refusals.iter().rev().take(3).collect::<Vec<_>>()));
             continue;
         }
         if ship.hull < 1.0 {
@@ -139,17 +118,8 @@ fn play(c: Case) -> Vec<String> {
             faults.push(format!("bot {slot}: ship is on the books at {place:?}"));
         }
         let credits = game.jobs().ledger().credits(account(slot));
-        let t = &traders[slot];
-        faults.extend(t.faults.iter().map(|f| format!("trader {slot}: {f}")));
-        let mut gain = t.brought.unwrap_or(0) - t.cost.unwrap_or(0);
-        if c.trade && gain < 50 {
-            faults.push(format!("trader {slot}: a load that cost {:?} brought {:?}; refused {:?}", t.cost, t.brought, t.refusals));
-        }
-        if c.trade {
-            gain += game.jobs().content().jobs[trader::JOB].pay;
-        }
-        if credits != content.credits + gain {
-            faults.push(format!("bot {slot}: has {credits} credits, not {}", content.credits + gain));
+        if credits != content.credits + pay {
+            faults.push(format!("bot {slot}: has {credits} credits, not {}", content.credits + pay));
         }
     }
     drop(game);
@@ -160,29 +130,51 @@ fn play(c: Case) -> Vec<String> {
 }
 
 #[test]
-fn four_players_leave_corrin_and_land_at_vantry() {
+fn four_players_each_deliver_a_crate_and_are_paid() {
     for line in [Quality::GOOD, BAD] {
-        assert_eq!(play(Case { players: 4, line, cut_every_s: 0.0, kill_every_s: None, seed: 1, trade: false }), Vec::<String>::new());
+        assert_eq!(play(Case { players: 4, line, cut_every_s: 0.0, kill_every_s: None, seed: 1 }), Vec::<String>::new());
     }
 }
 
 #[test]
-fn they_still_land_on_a_worse_line_that_keeps_dropping() {
-    assert_eq!(play(Case { players: 4, line: WORSE, cut_every_s: 60.0, kill_every_s: None, seed: 2, trade: false }), Vec::<String>::new());
+fn they_still_deliver_on_a_worse_line_that_keeps_dropping() {
+    assert_eq!(play(Case { players: 4, line: WORSE, cut_every_s: 60.0, kill_every_s: None, seed: 2 }), Vec::<String>::new());
 }
 
 #[test]
-fn they_still_land_when_the_server_is_killed_again_and_again() {
-    assert_eq!(play(Case { players: 4, line: BAD, cut_every_s: 0.0, kill_every_s: Some(47), seed: 3, trade: false }), Vec::<String>::new());
+fn they_still_deliver_when_the_server_is_killed_again_and_again() {
+    assert_eq!(play(Case { players: 4, line: BAD, cut_every_s: 0.0, kill_every_s: Some(47), seed: 3 }), Vec::<String>::new());
 }
 
-/// Ten tonnes each, bought before leaving, carried through the air and sold for more than they cost.
+/// The milestone's own test. Takes about ten minutes, so it is for the nightly run:
+/// `cargo test -p tl-bots --test server -- --ignored`
 #[test]
-fn traders_carry_freight_to_vantry_and_come_out_ahead() {
-    assert_eq!(play(Case { players: 3, line: BAD, cut_every_s: 0.0, kill_every_s: None, seed: 4, trade: true }), Vec::<String>::new());
-}
-
-#[test]
-fn traders_lose_nothing_when_the_line_drops_and_the_server_is_killed() {
-    assert_eq!(play(Case { players: 3, line: WORSE, cut_every_s: 60.0, kill_every_s: Some(47), seed: 5, trade: true }), Vec::<String>::new());
+#[ignore = "takes about ten minutes"]
+fn a_hundred_deliveries_in_a_row() {
+    let next = std::sync::atomic::AtomicU64::new(0);
+    let failed = std::sync::Mutex::new(vec![]);
+    std::thread::scope(|s| {
+        for _ in 0..std::thread::available_parallelism().map_or(2, |n| n.get()) {
+            s.spawn(|| loop {
+                let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if seed >= 100 {
+                    break;
+                }
+                let c = Case { players: 1, line: BAD, cut_every_s: 0.0, kill_every_s: None, seed: seed + 100 };
+                let c = match seed % 4 {
+                    0 => Case { line: Quality::GOOD, ..c },
+                    1 => c,
+                    2 => Case { line: WORSE, cut_every_s: 60.0, ..c },
+                    // A different interval each time, so that the kills fall at different moments.
+                    _ => Case { kill_every_s: Some(37 + seed % 61), ..c },
+                };
+                let faults = play(c);
+                if !faults.is_empty() {
+                    failed.lock().unwrap().push((c, faults));
+                }
+            });
+        }
+    });
+    let failed = failed.into_inner().unwrap();
+    assert!(failed.is_empty(), "{} of 100 failed: {failed:#?}", failed.len());
 }

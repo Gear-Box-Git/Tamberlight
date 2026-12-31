@@ -27,3 +27,7 @@ path = "../../tests/trip.rs"
 [[test]]
 name = "server"
 path = "../../tests/server.rs"
+
+[[test]]
+name = "traders"
+path = "../../tests/traders.rs"

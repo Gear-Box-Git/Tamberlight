@@ -78,6 +78,8 @@ func _box(held: Node3D) -> AABB:
 
 
 func _look(person: Skeleton3D, held: Array[Node3D], name: String) -> void:
+	if name.ends_with("helmet"):
+		_check(held.any(func(h: Node3D) -> bool: return h.name.get_slice("_", 1) == "chest"), "%s: nothing closes the neck between helmet and collar" % name)
 	for h in held:
 		var box := _box(h)
 		var middle := box.get_center()

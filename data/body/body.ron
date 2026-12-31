@@ -1,0 +1,35 @@
+// How people are hurt, treated and brought back. First guesses, to be tuned by play.
+// Harm runs from 0 to 100 in each of six parts. Times are in seconds.
+(
+    // Harm at which each step of injury begins: hurt, bad, useless.
+    steps: (15.0, 45.0, 80.0),
+    // Share of all blood lost each second for each point of harm from a bullet or blade.
+    bleed: 0.00012,
+    // Blood left at which someone goes down, and at which they die.
+    faint_at: 0.45,
+    dead_at: 0.10,
+    // Blood made again each second once nothing bleeds.
+    refill: 0.0010,
+    // Harm in the head or chest that kills outright, counting shots taken while down.
+    kill: 190.0,
+    // How long someone down lasts with nobody's help, and how much slower that goes while a wound is pressed.
+    down: 180.0,
+    pressed: 0.35,
+    // Harm left in the head or chest of someone helped up.
+    revived: 60.0,
+    // Seconds of care: closing a wound with a dressing, helping someone up.
+    dress: 4.0,
+    revive: 6.0,
+    // The hand tool's med head cannot bring a part below this much harm. That takes a bed.
+    field_limit: 30.0,
+    // Speed of a landing that starts to hurt, m/s, and harm to each leg for every m/s beyond it.
+    fall_from: 8.0,
+    fall_harm: 11.0,
+    // reach: how far away someone can die and still wake here, metres. heals: harm mended each second.
+    // limit: harm it cannot get below. wait: seconds before waking. uses: medical supplies for each waking.
+    beds: [
+        (grade: Cot,      reach: 50000.0,     heals: 1.0, limit: 30.0, wait: 12.0, uses: 1),
+        (grade: SickBay,  reach: 5000000.0,   heals: 2.5, limit: 10.0, wait: 10.0, uses: 1),
+        (grade: Hospital, reach: 1.0e12,      heals: 6.0, limit: 0.0,  wait: 8.0,  uses: 1),
+    ],
+)

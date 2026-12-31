@@ -36,9 +36,9 @@ pub struct Pilot {
     pub job_stage: Option<u8>,
     pub refusals: Vec<String>,
     pub faults: Vec<String>,
-    me: Option<EntityId>,
-    ship: Option<EntityId>,
-    seen: HashMap<EntityId, (Pose, DVec3)>,
+    pub(crate) me: Option<EntityId>,
+    pub(crate) ship: Option<EntityId>,
+    pub(crate) seen: HashMap<EntityId, (Pose, DVec3)>,
     /// Hangars, and when each was told that its main door is opening.
     hangars: HashMap<EntityId, (Pose, Option<u64>)>,
     now: u64,
@@ -46,8 +46,8 @@ pub struct Pilot {
     moving: u64,
     plotted: bool,
     tick: Tick,
-    offers: Vec<JobCard>,
-    job: Option<u64>,
+    pub(crate) offers: Vec<JobCard>,
+    pub(crate) job: Option<u64>,
     /// Station whose tower has cleared us, since we last joined.
     cleared: Option<u16>,
     queued: Option<u16>,
@@ -91,22 +91,31 @@ impl Pilot {
             link.connect();
             return;
         }
-        self.now = now;
         for m in link.poll() {
-            self.learn(now, m);
+            self.hear(now, m);
         }
+        let (input, ask) = self.decide();
+        // Neutral levers would drop a ship out of its burn, so say nothing until we can see it.
+        self.act(now, link, input.map_or(Control::None, Control::Pilot), ask);
+    }
+
+    pub(crate) fn hear(&mut self, now: u64, m: Incoming) {
+        self.now = now;
+        self.learn(now, m);
+    }
+
+    /// Sends this tick's controls, and a request unless one is still waiting for its answer.
+    pub(crate) fn act(&mut self, now: u64, link: &mut impl Link, control: Control, ask: Option<(&'static str, Action)>) {
+        self.now = now;
         if let Some((_, what, since)) = self.pending {
             if now > since + 20 * u64::from(TICK_HZ) {
                 self.faults.push(format!("no answer to \"{what}\" in 20 s"));
                 self.pending = None;
             }
         }
-        let (input, ask) = self.decide();
         if let Some((what, action)) = ask.filter(|_| self.pending.is_none() && now >= self.wait_until) {
             self.pending = Some((link.request(action), what, now));
         }
-        // Neutral levers would drop a ship out of its burn, so say nothing until we can see it.
-        let control = input.map_or(Control::None, Control::Pilot);
         link.send_input(InputFrame { tick: Tick(now), control });
     }
 
@@ -179,7 +188,7 @@ impl Pilot {
         }
     }
 
-    fn decide(&mut self) -> (Option<PilotInput>, Option<(&'static str, Action)>) {
+    pub(crate) fn decide(&mut self) -> (Option<PilotInput>, Option<(&'static str, Action)>) {
         let Some((pose, vel)) = self.ship.and_then(|s| self.seen.get(&s)).copied().filter(|_| self.tick.0 > 0) else { return (None, None) };
         // Our jobs are not known yet, just after joining. Neutral levers would end a burn under way.
         if self.job.is_none() && self.offers.is_empty() {
@@ -211,17 +220,19 @@ impl Pilot {
                 if at.z < -70.0 {
                     return (PilotInput { translate: DVec3::NEG_Z, ..idle }, None);
                 }
-                // On the floor, or hovering just off it, until the way out is open.
-                let parked = PilotInput { gear_down: true, ..idle };
+                // On the floor until the way out is open. If the server was killed on our way out, stay in the air.
+                let flying = at.y > 4.5;
+                let up = ((HOVER - at.y) * 0.4).clamp(-0.3, 0.3);
+                let hover = DVec3::new((-at.x * 0.3).clamp(-0.3, 0.3), up, 0.0);
+                let parked = PilotInput { gear_down: true, lift_engines: flying, translate: if flying { hover } else { DVec3::ZERO }, ..idle };
                 if self.cleared != Some(body::CORRIN) {
                     return (parked, Some(("calling Corrin tower", Action::HailTower { station: body::CORRIN })));
                 }
                 if opening.is_none_or(|t| self.now < t + DOOR_TICKS) {
                     return (parked, None);
                 }
-                let up = ((HOVER - at.y) * 0.4).clamp(-0.3, 0.3);
                 let on = if at.y > HOVER - 0.5 { -0.3 } else { 0.0 };
-                (PilotInput { translate: DVec3::new((-at.x * 0.3).clamp(-0.3, 0.3), up, on), lift_engines: true, ..parked }, None)
+                (PilotInput { translate: hover.with_z(on), lift_engines: true, ..parked }, None)
             }
             FrameId::Body(body::ORU) => {
                 // Hover until there is a pad, or the ship falls.
