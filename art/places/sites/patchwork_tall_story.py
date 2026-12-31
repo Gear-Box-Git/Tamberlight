@@ -1,0 +1,123 @@
+"""Tall Story: relay on a crater rim on Hale. Three hulls stood on end, with a floor in each and a stair between.
+
+Frame: origin on the ground floor in the middle, door at +Z towards the pad.
+"""
+import numpy as np
+
+from ..kit.mesh import Mesh, align_y, rx, ry
+from ..kit.place import Place
+from ..kits import patchwork as pw, patchwork_land as pl
+from ..kits.patchwork import CREAM, DOORS, GREEN, ORANGE, PAINT, hand, leaf, paint, room, stairs_for
+from ..kits.station import KIT as STATION
+
+SITE = dict(body=4, lat=-48.988, lon=75.166, heading=180.0, radius=51.0, type="relay")
+H = 4.4           # floor to floor
+RUN = 5.75
+LEVELS = ("patch", "calloway", "volt")
+DIRT = dict(mat="apron", color=0.8)
+
+
+def build():
+    p = Place("tall_story", [pw.KIT, pl.KIT, STATION])
+    g = Mesh()
+    pl.footing(g, [(-10, 10, -10, 11), (-13, 13, 11, 37)], holes=[(-4, 4, -4, 4)], **DIRT)
+    pl.ramp(g, 0, 37, 0, 6, **DIRT)
+    pl.ramp(g, -10, 0, -90, 4, **DIRT)
+    pl.pad(p, g, "pad_1", 0, 24, 10)
+    p.own_mesh("ground", g)
+    m = Mesh()
+    top = H * 3
+    pl.drum(m, 6.45, -0.6, H - 0.2, 21, cuts=[((0.4, -2, 3), (3.6, 3.1, 9))], windows=0.12)
+    pl.drum(m, 6.2, H - 0.2, 2 * H - 0.2, 35, windows=0.3)
+    pl.drum(m, 6.45, 2 * H - 0.2, top - 0.1, 47, windows=0.22)
+    for y, r, mat in ((H - 0.2, 6.75, "yellow"), (2 * H - 0.2, 6.75, "rust"), (top - 0.1, 6.8, "yellow")):
+        m.lathe(mat, [(r - 0.6, -0.25), (r, -0.25), (r, 0.25), (r - 0.6, 0.25)], (0, y, 0), seg=32)
+    pl.porch(m, (2, 0, 4.0), 0, 2.9)
+    for a in range(3):  # guy wires
+        d = ry(120 * a + 60)
+        foot = d @ np.array([9.3, 0, 0])
+        m.rod("black", foot, d @ np.array([1.0, 27, 0]), 0.045, seg=5)
+        m.rod("black", foot, d @ np.array([6.6, 13.6, 0]), 0.045, seg=5)
+        m.box("concrete", (1.3, 0.7, 1.3), foot + [0, 0.35, 0], d, bevel=0.05, solid=True)
+    m.box(PAINT, (1.7, 10.4, 0.1), (-2.6, 8.2, 6.9), bevel=0.02, color=paint("#1F4A38"))
+    for y in (4.4, 8.8, 12.6):
+        m.box("steel_dark", (0.2, 0.2, 1.6), (-2.6, y, 6.1), bevel=0)
+    for k, c in enumerate("TALL STORY"):
+        hand(m, c, 0.8, (-2.6, 12.35 - 0.98 * k, 6.95), seed=8 + k, color=CREAM if k < 4 else ORANGE)
+    p.own_mesh("tower", m)
+
+    f = Mesh()
+    side = lambda n: -1 if n % 2 == 0 else 1  # stair n climbs on this side, towards side * Z
+    for n, donor in enumerate(LEVELS):
+        y = H * n
+        s_up, s_dn = side(n), side(n - 1)
+        doors = {("z+", 2): DOORS["patch"][:2]} if n == 0 else {}
+        room(p, donor, -4, 4, -4, 4, y=y, doors=doors, no_ceiling={(2 * s_up, -2), (2 * s_up, 2)},
+             no_floor={(2 * s_dn, -2), (2 * s_dn, 2)} if n else ())
+        # stair up, with the hole over it
+        q = ry(0 if s_up < 0 else 180)
+        f.merge(stairs_for(H, RUN), np.array([s_up * 3.35, y, -s_up * RUN / 2]), q)
+        hx = sorted((s_up * 2.72, s_up * 3.98))
+        hz = sorted((-s_up * 0.7, s_up * (RUN / 2)))
+        half = sorted((0, s_up * 4))
+        pl.holed_floor(f, y + 4.1, *half, -4, 4, *hx, *hz, t=0.1, color=paint("#8B8578"))
+        if n < 2:
+            pl.holed_floor(f, y + H, *half, -4, 4, *hx, *hz)
+        else:
+            pl.holed_floor(f, y + H, -4.6, 4.6, -4.6, 4.6, *hx, *hz, color=paint("#6E6A62"))
+        x = s_up * 2.6
+        pl.rail(f, (x, y + H, hz[0]), (x, y + H, hz[1]))
+        e = -s_up * 0.78
+        pl.rail(f, (x, y + H, e), (s_up * 3.9, y + H, e))
+    for a in range(4):
+        q = ry(90 * a)
+        pl.rail(f, q @ np.array([-4.5, top, 4.5]), q @ np.array([4.5, top, 4.5]))
+    p.own_mesh("floors", f)
+    leaf(p, "door_foot", "patch", (2, 0, 4), 180, 1.8)
+
+    # ground: power. middle: somebody's cabin. top: the radio room.
+    p.put("pw_reactor", (1.9, 0, -2.2), scale=0.8)
+    p.put("pr_workbench", (0.4, 0, -3.5))
+    p.put("pr_drum", (3.5, 0, 0.4))
+    p.point("term_power", "terminal", (0.4, 0, -2.6), 1.6, label="Relay power")
+    p.put("pw_bunk", (0.6, H, 3.5), 180)
+    p.point("bed_1", "bed", (0.6, H, 2.6), 1.5, label="Sleep")
+    p.put("pw_table", (0.5, H, -0.6), 15, scale=(0.85, 1, 0.85))
+    p.put("pw_galley", (-3.6, H, 1.9), 90, scale=(0.8, 1, 1))
+    p.put("pr_locker", (-1.0, H, 3.7), 180)
+    p.put("pl_radio_rack", (3.65, 2 * H, -1.7), -90)
+    p.put("pl_radio_rack", (3.65, 2 * H, -3.1), -90, tint="#D8C8B0")
+    p.put("pl_radio_rack", (0.4, 2 * H, 3.65), 180)
+    p.put("pw_console", (0.6, 2 * H, -3.5))
+    p.point("term_relay", "terminal", (0.6, 2 * H, -2.5), 1.6, label="Relay traffic")
+    p.point("seat_relay", "seat", (0.6, 2 * H, -2.3), 1.3)
+    # roof: mast and dishes pointing at three different things
+    mast = Mesh()
+    t = pw.lattice(Mesh(), 0.7, 14, chord=0.14, web=0.08, bays=8, seed=9, solid=False)
+    mast.merge(t, (0, top + 7, 0), rx(-90))
+    mast.collide((1.6, 14, 1.6), (0, top + 7, 0))
+    mast.sphere("lamp_red", 0.3, (0, top + 14.3, 0), seg=10, rings=6)
+    for y, yaw in ((top + 9.5, 20), (top + 11.5, 140), (top + 8, 250)):
+        mast.box(PAINT, (0.3, 1.8, 0.5), ry(yaw) @ np.array([0.95, 0, 0]) + [0, y, 0], ry(yaw), color=paint(GREEN))
+    p.own_mesh("mast", mast)
+    for y, yaw, k in ((top + 5.0, 35, 0.75), (top + 7.0, 160, 0.6), (top + 4.2, 280, 0.95)):
+        d = ry(yaw) @ np.array([1.0, 0.25, 0])
+        p.put("ex_dish", ry(yaw) @ np.array([0.7, 0, 0]) + [0, y, 0], rot=align_y(d), scale=k, solid=False)
+    p.put("ex_solar_wing", (-4.0, 1.3, -7.6), rot=rx(52), scale=(0.34, 1, 0.6))
+    for x, z, c in ((-7.6, 8.4, "teal"), (-7.6, 6.9, "orange"), (7.8, 8.8, "green")):
+        p.put(f"pr_crate_{c}", (x, 0, z), 5)
+
+    p.spawn("pad", (0, 0, 20), 0)
+    p.spawn("cabin", (-2, H, -1), 0)
+    for n, (c, e) in enumerate((("#FFB070", 2.4), ("#FFC98A", 2.4), ("#CFE0FF", 2.2))):
+        p.light((0, H * n + 3.4, 0.4), c, e, 8, shadow=n == 1, far=50)
+        p.probe((0, H * n + 2, 0), (8, 4, 8), ("#A08C74", "#B09A80", "#8890A0")[n], 0.7)
+        p.volume(f"interior_{n + 1}", "interior", (0, H * n + 2, 0), (8.6, 4.4, 8.6))
+    p.light((2, 3.2, 8.2), "#FFC98A", 2.0, 9, far=120)
+    p.light((-2.6, 13.8, 9.2), "#FFE2BC", 6, 14, far=200)
+    p.view("outside", (-22, 7, 30), (0, 12, 0), 74)
+    p.view("power", (-1.2, 1.7, 3.4), (1.2, 1.3, -3), 86)
+    p.view("cabin", (-3.0, H + 1.7, 3.4), (1.6, H + 1.1, -3), 86)
+    p.view("radio", (-3.4, 2 * H + 1.7, 3.3), (2.4, 2 * H + 1.3, -2.4), 86)
+    p.view("roof", (3.9, top + 1.7, 3.9), (-3, top + 2.4, -4), 80)
+    return p
