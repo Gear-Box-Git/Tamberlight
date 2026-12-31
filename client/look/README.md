@@ -34,8 +34,8 @@ graphics settings through `Quality`.
 - Shadow map sizes, edge smoothing and render size belong to `ui/settings/quality.gd`.
 - The sky and the haze outdoors belong to `world`.
 
-A ship's room probes need their own ambient colour. Without it, light from the sky shines through walls, and
-rooms beside Ondra turn orange.
+Every room needs a reflection probe with its own ambient colour, at every level. Without one, light from the sky
+shines through walls, and rooms beside Ondra turn orange.
 
 ## Taking pictures
 
