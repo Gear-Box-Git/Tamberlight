@@ -50,7 +50,7 @@ To try an unfinished feature, use test mode (below), or start the game with `-- 
 **Every feature that can be played adds its row.** That is all it takes for someone to try it:
 
 - A way to play: a row in `client/test/try_list.gd`. With `needs`, it says "Not in this version yet" until that preview is on.
-- A place: a line in `crates/tl-sim/src/spots.rs`. New outposts are listed by themselves.
+- A place: a line in `crates/tl-sim/src/spots.rs`, or in `data/world/places.json` for one out in the country. New outposts are listed by themselves.
 - Something new to ask of the server: a variant of `TestAsk` in `crates/tl-core/src/test.rs`, answered in `crates/tl-server/src/testmode.rs`.
 - A state kept beside each ship, as ship systems and drives have: make it good again under `TestAsk::Mend`, and pass it on in `swap_ship`.
 - Models that only a preview shows must not be on the list of what the download leaves out, in `tools/build/build.py`.

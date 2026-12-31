@@ -1,11 +1,25 @@
 //! Every place that someone in a test world can jump to. The client lists them, the server takes
 //! people there. Outposts are among them once they are open.
 
-use crate::{frame_for, ground_under, pads, scene, Built};
+use crate::{frame_for, ground_under, pads, scene, step_ship, AllDoors, Built};
 use glam::{DQuat, DVec3};
-use tl_core::{ship::FlightMode, FrameId, Pose, Tick, Velocity};
+use tl_core::{ship::{Assists, FlightMode, PilotInput}, FrameId, Pose, Tick, Velocity, TICK_HZ};
 use tl_flight::{state::level, ShipSpec, ShipState};
 use tl_world::{body, data::Kind, ground, Environment, World};
+
+/// A natural place in `data/world/places.json`. Heading is clockwise from north, in degrees. `air`
+/// means that the ground is too rough to stand a ship on.
+#[derive(serde::Deserialize)]
+struct Wild {
+    id: String,
+    group: String,
+    name: String,
+    body: u16,
+    foot: DVec3,
+    ship: DVec3,
+    heading: f64,
+    air: bool,
+}
 
 pub struct Spot {
     /// What a player asks for.
@@ -32,6 +46,8 @@ pub enum Berth {
     High { body: u16, lat: f64, lon: f64, up: f64, speed: f64, mode: FlightMode },
     /// Ten kilometres short of Cutter's Shelf, where raiders wait (`data/combat/raiders.ron`).
     Raiders,
+    /// Out in the country of a moon, in its frame: heading in degrees, and whether it hovers.
+    Wild { body: u16, at: DVec3, heading: f64, air: bool },
     /// Over the middle of Oru's dust storm, metres up. It moves.
     Storm(f64),
 }
@@ -108,11 +124,29 @@ pub fn spots(world: &World) -> Vec<Spot> {
         let ship = room.then_some(Berth::Pad { station: b.id, pad: 0 });
         all.push(Spot { foot, ship, ..spot(built.name, b.name.as_str(), group) });
     }
+    let wild: Vec<Wild> = serde_json::from_str(include_str!("../../../data/world/places.json")).expect("built-in places are valid");
+    for w in wild {
+        let group = match w.group.as_str() {
+            "Oru" => "Out on Oru",
+            "Sill" => "Out on Sill",
+            _ => "Out on Hale",
+        };
+        let foot = Pose { frame: FrameId::Body(w.body), pos: w.foot, rot: facing(w.foot, w.heading) };
+        let ship = Berth::Wild { body: w.body, at: w.ship, heading: w.heading, air: w.air };
+        all.push(Spot { foot: Some(foot), ship: Some(ship), ..spot(format!("wild/{}", w.id), w.name, group) });
+    }
     all
 }
 
 pub fn find_spot(world: &World, id: &str) -> Option<Spot> {
     spots(world).into_iter().find(|s| s.id == id)
+}
+
+/// Upright on a moon, looking this many degrees clockwise from north.
+fn facing(at: DVec3, heading: f64) -> DQuat {
+    let up = at.normalize();
+    let ((east, north), (s, c)) = (ground::compass(up), heading.to_radians().sin_cos());
+    level(north * c + east * s, up)
 }
 
 fn for_people(spawn: &str) -> bool {
@@ -146,6 +180,21 @@ impl Berth {
                 return Some(s);
             }
             Self::NearRing(away) => (Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::NEG_Z * away, rot: level(DVec3::Z, DVec3::Y) }, 0.0, FlightMode::Work),
+            Self::Wild { body, at, heading, air } => {
+                let mut s = ShipState::new(Pose { frame: FrameId::Body(body), pos: at, rot: facing(at, heading) }, spec);
+                if !air {
+                    upright(world, &mut s, spec, tick);
+                    // On rough ground no leg may reach it yet, and thrusters would hold her there.
+                    let let_go = PilotInput { gear_down: true, assists: Assists { hold_velocity: false, ..Assists::default() }, ..PilotInput::default() };
+                    for _ in 0..3 * TICK_HZ {
+                        step_ship(&mut s, &let_go, spec, world, &AllDoors::default(), tick);
+                    }
+                    s.fuel = spec.fuel_capacity;
+                }
+                s.visible.gear = if air { 0.0 } else { 1.0 };
+                settle(world, &mut s, tick);
+                return Some(s);
+            }
             Self::Raiders => (Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::new(0.0, 9_000.0, -16_000.0), rot: DQuat::IDENTITY }, 0.0, FlightMode::Work),
             Self::Between(share) => {
                 let (from, to) = (world.body_pose(body::CORRIN, tick).pos, world.body_pose(body::ORU, tick).pos);

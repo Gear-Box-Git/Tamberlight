@@ -54,6 +54,8 @@ func _run() -> void:
 		var body: int = game.true_place(boot.camera.global_position)[0]
 		await _until(func() -> bool: return boot.scenery.find(id, boot.camera.global_position) != null, 10)
 		say(ui.state.context == "foot" and game.is_outpost(body) and boot.scenery.find(id, boot.camera.global_position) != null, "standing in %s, and it is drawn" % id)
+	for id: String in ["wild/canyon_floor_south_of_vantry", "wild/southern_ice_plain", "wild/crater_rim"]:
+		await _do("on foot at " + id, [["ship", id], ["foot", id]])
 	await _do("by ship to Hale", [["ship", "harrow_depot"]])
 	say(ui.state.context == "pilot", "at the controls")
 	await _do("into the air", [["ship", "flight/sill"]])
@@ -94,7 +96,7 @@ func _picture(name: String) -> void:
 	RenderingServer.render_loop_enabled = true
 	for i in 6:
 		await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png(pictures.path_join(name.replace(" ", "_") + ".png"))
+	root.get_texture().get_image().save_png(pictures.path_join(name.replace(" ", "_").replace("/", "_") + ".png"))
 	RenderingServer.render_loop_enabled = false
 
 

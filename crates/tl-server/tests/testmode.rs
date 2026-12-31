@@ -1,7 +1,7 @@
 //! Test worlds: every place can be reached, everything can be had, and nowhere else.
 
 use std::{collections::HashMap, path::Path, sync::Once};
-use tl_core::{msg::*, person::Stance, ship::PilotInput, test::{Hour, TestAsk}, AccountId, FrameId, Tick, TxId};
+use tl_core::{msg::*, person::Stance, ship::PilotInput, test::{Hour, TestAsk}, AccountId, FrameId, Tick, TxId, Velocity};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::MemoryStorage;
@@ -52,6 +52,10 @@ fn all() -> Vec<Spot> {
     spots(&World::current())
 }
 
+fn stands(b: Berth) -> bool {
+    matches!(b, Berth::Pad { .. } | Berth::Wild { air: false, .. })
+}
+
 #[test]
 fn every_other_world_refuses_all_of_it() {
     let mut game = open(&MemoryStorage::new(), false);
@@ -85,6 +89,7 @@ fn the_list_has_every_place_once() {
 
 #[test]
 fn on_foot_every_place_has_a_floor() {
+    let world = World::current();
     let mut game = open(&MemoryStorage::new(), true);
     let mut bad = Vec::new();
     for s in all().iter().filter(|s| s.foot.is_some()) {
@@ -92,6 +97,8 @@ fn on_foot_every_place_has_a_floor() {
         go(&mut game, &s.id, false);
         wait(&mut game, 2.0, None);
         let at = me(&game);
+        // Near a town its frame takes over.
+        let to = world.change_frame(&to, &Velocity::default(), at.pose.frame, game.tick()).map_or(to, |t| t.0);
         let off = at.pose.pos.distance(to.pos);
         let stance = at.person.unwrap().stance;
         if at.pose.frame != to.frame || off > 1.5 || !matches!(stance, Stance::Stand | Stance::Crouch) {
@@ -106,7 +113,7 @@ fn a_ship_put_on_any_pad_stands_there() {
     let mut game = open(&MemoryStorage::new(), true);
     let mut bad = Vec::new();
     let world = World::current();
-    for s in all().iter().filter(|s| matches!(s.ship, Some(Berth::Pad { .. }))) {
+    for s in all().iter().filter(|s| s.ship.is_some_and(stands)) {
         ask(&mut game, TestAsk::Mend).unwrap();
         go(&mut game, &s.id, true);
         let (_, was) = game.ship(item(&game)).map(|(i, s)| (i, s.clone())).unwrap();
@@ -126,7 +133,7 @@ fn a_ship_put_on_any_pad_stands_there() {
 fn a_ship_put_in_the_air_or_in_space_flies_on() {
     let mut game = open(&MemoryStorage::new(), true);
     let mut bad = Vec::new();
-    for s in all().iter().filter(|s| s.ship.is_some_and(|b| !matches!(b, Berth::Pad { .. }))) {
+    for s in all().iter().filter(|s| s.ship.is_some_and(|b| !stands(b))) {
         go(&mut game, &s.id, true);
         let v = game.ship(item(&game)).unwrap().1.visible;
         let p = PilotInput { mode: v.mode, throttle: v.throttle.into(), gear_down: false, ..Default::default() };
