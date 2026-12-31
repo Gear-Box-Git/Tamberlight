@@ -10,6 +10,8 @@ signal engine_level_changed(kind: StringName, level: float)
 ## Put people and things aboard on it with light_inside().
 const INSIDE_LAYER := 1 << 10
 const OUTSIDE_LAYER := 1
+## The outside of the ship you are aboard, so a belly camera can leave it out and still show other ships.
+const OWN_HULL_LAYER := 1 << 11
 ## A 40 m ship changes detail at these distances. Longer ships change farther off.
 const LEVEL_ENDS := [120.0, 600.0]
 const LEVEL_OVERLAP := 1.04
@@ -24,6 +26,15 @@ const BLINKING := &"nav"
 const ALARM := &"alarm"
 const BLINK_ON := 0.15
 const BLINK_OFF := 1.1
+## Parts of the inside with this start are small fittings, one part for each room.
+const SMALL := "small_"
+## By quality level, 0 to 3. Two is the look the ships were made for.
+const SMALL_REACH := [3.0, 9.0, INF, INF]        # metres beyond the room at which small fittings appear
+const NEAR_MODEL := [0.6, 0.8, 1.0, 1.5]         # how far out the most detailed outside is kept
+const CABIN_SHADOWS := [0, 0, 0, 3]              # nearest cabin lamps that cast shadows
+const OUTSIDE_SHADOWS := [0, 1, 1, 2]
+const PROBES_FROM := 3                           # "lighting" level at which rooms reflect themselves
+const QUALITY := "res://ui/settings/quality.gd"
 const LAMP_SHADER := preload("lamp.gdshader")
 const THROAT_SHADER := preload("throat.gdshader")
 const MAX_LAMPS := 96
@@ -92,6 +103,11 @@ var _parts: Array[Part] = []
 var _levels: Array[Node3D] = []
 var _rooms: Node3D
 var _aboard := false
+var _detail := 2
+var _shadows := 2
+var _lighting := 2
+var _probes: Array[ReflectionProbe] = []
+var _nearest: Timer
 var _seen := false
 
 var _throttle: Mover
@@ -310,15 +326,27 @@ func set_lights(group: StringName, on: bool) -> void:
 	_light(group, on)
 
 
-## How many lamps may cast shadows, first in the file first. Each one is costly.
+## How many lamps may cast shadows: inside the ones nearest the camera, outside the first in the file. Each is costly.
 func set_lamp_shadows(inside: int, outside: int) -> void:
+	var rooms: Array[Light3D] = []
 	for l in _lamps:
 		if l.light_cull_mask == INSIDE_LAYER:
-			l.shadow_enabled = inside > 0
-			inside -= 1
+			l.shadow_enabled = false
+			if l.visible:
+				rooms.append(l)
 		else:
 			l.shadow_enabled = outside > 0
 			outside -= 1
+	if inside <= 0 or not is_inside_tree():
+		return
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	var eye := to_local(camera.global_position)
+	rooms.sort_custom(func(a: Light3D, b: Light3D) -> bool:
+		return a.position.distance_squared_to(eye) < b.position.distance_squared_to(eye))
+	for l in rooms.slice(0, inside):
+		l.shadow_enabled = true
 
 
 ## Put a person or thing on the rooms' lamps when it comes aboard, and back when it leaves.
@@ -371,6 +399,52 @@ func set_screen_texture(screen: StringName, texture: Texture2D) -> void:
 
 # ---------------------------------------------------------------- what is drawn
 
+## Graphics settings, each 0 (low) to 3 (ultra). The hull's outline, lamps and open doors show from as far at every level.
+func set_quality(shadows: int, lighting: int, detail: int) -> void:
+	_shadows = clampi(shadows, 0, 3)
+	_lighting = clampi(lighting, 0, 3)
+	_detail = clampi(detail, 0, 3)
+	set_aboard(_aboard)
+
+
+func _ready() -> void:
+	if ResourceLoader.exists(QUALITY):
+		load(QUALITY).follow(self, _read_quality)
+
+
+func _read_quality() -> void:
+	var q: Variant = load(QUALITY)
+	set_quality(q.level("shadows"), q.level("lighting"), q.level("detail"))
+
+
+func _place_shadows() -> void:
+	set_lamp_shadows(CABIN_SHADOWS[_shadows] if _aboard else 0, OUTSIDE_SHADOWS[_shadows])
+
+
+## One reflection probe for each room, made only when wanted. Each is drawn once, so moving things are not in it.
+func _place_probes() -> void:
+	var wanted := _aboard and _lighting >= PROBES_FROM
+	if wanted == not _probes.is_empty():
+		return
+	for p in _probes:
+		p.queue_free()
+	_probes.clear()
+	if not wanted:
+		return
+	for r in data.rooms:
+		var p := ReflectionProbe.new()
+		p.name = "Probe_" + String(r.name)
+		p.position = (r.min + r.max) * 0.5
+		p.size = r.max - r.min + Vector3.ONE * 0.4
+		p.interior = true
+		p.box_projection = true
+		p.cull_mask = INSIDE_LAYER
+		p.reflection_mask = INSIDE_LAYER
+		p.max_distance = 20.0
+		add_child(p)
+		_probes.append(p)
+
+
 ## The camera is aboard: keep the rooms and the most detailed outside on, whatever the distance.
 func set_aboard(aboard: bool) -> void:
 	_aboard = aboard
@@ -378,15 +452,29 @@ func set_aboard(aboard: bool) -> void:
 	for i in _levels.size():
 		var from: float = 0.0 if i == 0 else LEVEL_ENDS[i - 1] * size
 		var last := i == _levels.size() - 1 or i >= LEVEL_ENDS.size()
-		var to: float = 0.0 if last else LEVEL_ENDS[i] * size * LEVEL_OVERLAP
+		if i == 1:
+			from *= NEAR_MODEL[_detail]
+		var to: float = 0.0 if last else LEVEL_ENDS[i] * size * LEVEL_OVERLAP * (NEAR_MODEL[_detail] if i == 0 else 1.0)
 		_levels[i].visible = i == 0 or not aboard
 		_range(_levels[i], 0.0 if aboard else from, 0.0 if aboard else to)
+		for g: GeometryInstance3D in _levels[i].find_children("*", "GeometryInstance3D", true, false):
+			var others := g.layers & ~(OUTSIDE_LAYER | OWN_HULL_LAYER)       # doors are on the rooms' layer too
+			g.layers = others | (OWN_HULL_LAYER if aboard else OUTSIDE_LAYER)
 	if _rooms:
 		_range(_rooms, 0.0, 0.0 if aboard else ShipFiles.INSIDE_NEAR + data.length * 0.5)
 		for g: GeometryInstance3D in _rooms.find_children("*", "GeometryInstance3D", true, false):
 			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if aboard else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if g.name.begins_with(SMALL) and SMALL_REACH[_detail] < INF:      # measured from the middle of the part
+				g.visibility_range_end = SMALL_REACH[_detail] + g.get_aabb().size.length() * 0.5
 	for g in _panes:
 		g.set_instance_shader_parameter(&"clear", 1.0 if aboard else 0.0)
+	_place_shadows()
+	_place_probes()
+	_nearest.autostart = _aboard and CABIN_SHADOWS[_shadows] > 0      # for when it is not in the tree yet
+	if not _nearest.autostart:
+		_nearest.stop()
+	elif _nearest.is_inside_tree() and _nearest.is_stopped():
+		_nearest.start()
 
 
 func is_aboard() -> bool:
@@ -524,7 +612,10 @@ func _build_lamps() -> void:
 		add_child(l)
 		_lamps.append(l)
 		_lights_on[StringName(d.group)] = (inside and d.group != ALARM) or _lights_on.get(StringName(d.group), false)
-	set_lamp_shadows(0, 1)
+	_nearest = Timer.new()                    # follows the camera from room to room
+	_nearest.wait_time = 0.5
+	_nearest.timeout.connect(_place_shadows)
+	add_child(_nearest)
 	if _lights_on.has(BLINKING):
 		_blink = Timer.new()
 		_blink.one_shot = true
@@ -556,10 +647,12 @@ func _build_surfaces() -> void:
 				mi.set_surface_override_material(i, _throat(m, _home(mi)))
 			elif m.resource_name.begins_with("light"):
 				mi.set_surface_override_material(i, _lamp_face(m, _home(mi)))
-			elif m.resource_name in HEATED:
+			elif m.resource_name in HEATED or (m.resource_name == "paint" and m.emission_texture != null):
 				if not tiles.has(m):
 					tiles[m] = m.duplicate()
 					tiles[m].emission_enabled = true
+					if m.emission_texture:                 # painted tiles come with a map of where they glow
+						tiles[m].emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 					tiles[m].emission_energy_multiplier = 0.0
 					_tiles.append(tiles[m])
 				mi.set_surface_override_material(i, tiles[m])
