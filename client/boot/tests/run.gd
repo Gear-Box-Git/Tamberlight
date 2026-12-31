@@ -18,6 +18,7 @@ class Things:
 	var players := {}
 	var locks := {}
 	var unseen := {}
+	var prizes := {}
 
 
 func _initialize() -> void:
