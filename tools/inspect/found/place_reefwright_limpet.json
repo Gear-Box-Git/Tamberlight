@@ -1,0 +1,23 @@
+[
+{"check": "loose", "what": "touches nothing", "part": "rf_medbed#1/ceramic_bone", "at": [10.17, 1.5, 0.83], "size": [0.2, 0.71, 0.59], "gap": 0.051, "nearest": "rf_medbed#1/screen_lit", "pieces": 5},
+{"check": "loose", "what": "touches nothing", "part": "rf_medbed#1/screen_lit", "at": [10.11, 1.35, 0.82], "size": [0.05, 0.05, 0.23], "gap": 0.01, "nearest": "rf_medbed#1/teal", "pieces": 1, "times": 7},
+{"check": "loose", "what": "touches nothing", "part": "rf_screen#0/screen_lit", "at": [-4.88, 1.2, -8.45], "size": [0.24, 0.05, 0.15], "gap": 0.01, "nearest": "rf_screen#0/teal", "pieces": 1, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "rf_medbed#2/ceramic_bone", "at": [9.06, 1.5, -4.69], "size": [0.28, 0.71, 0.56], "gap": 0.043, "nearest": "rf_medbed#2/steel_dark", "pieces": 5},
+{"check": "loose", "what": "touches nothing", "part": "rf_lantern#0/window_warm", "at": [0.41, 2.16, -0.26], "size": [0.2, 0.06, 0.19], "gap": 0.012, "nearest": "rf_lantern#0/ceramic_bone", "pieces": 1, "times": 6},
+{"check": "loose", "what": "touches nothing", "part": "rf_medbed#0/ceramic_bone", "at": [8.19, 1.5, 6.09], "size": [0.43, 0.71, 0.47], "gap": 0.051, "nearest": "rf_medbed#0/screen_lit", "pieces": 5},
+{"check": "loose", "what": "touches nothing", "part": "rf_bunk#2/lamp_warm", "at": [-0.8, 1.25, -27.52], "size": [0.11, 0.11, 0.1], "gap": 0.244, "nearest": "rf_bunk#2/ceramic_bone", "pieces": 1, "times": 3},
+{"check": "loose", "what": "touches nothing", "part": "rf_scale_stack#0/ceramic_bone", "at": [-17.45, 0.86, -3.08], "size": [0.56, 1.47, 1.23], "gap": 0.144, "nearest": "rf_scale_stack#0/steel_bright", "pieces": 1, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "rf_scale_stack#0/ceramic_bone", "at": [-18.21, 0.83, -3.22], "size": [0.72, 1.42, 1.24], "gap": 0.178, "nearest": "rf_scale_stack#0/ceramic_bone", "pieces": 1, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "rf_scale_stack#0/ceramic_bone", "at": [-18.39, 0.82, -3.28], "size": [0.76, 1.4, 1.24], "gap": 0.185, "nearest": "rf_scale_stack#0/ceramic_bone", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "rf_medbed#1/screen_lit", "at": [10.16, 1.66, 0.83], "size": [0.06, 0.05, 0.26], "gap": 0.01, "nearest": "rf_medbed#1/teal", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "rf_medbed#3/screen_lit", "at": [-6.87, 1.35, 7.46], "size": [0.16, 0.05, 0.18], "gap": 0.011, "nearest": "rf_medbed#3/teal", "pieces": 1, "times": 4},
+{"check": "loose", "what": "touches nothing", "part": "rf_scale_stack#0/ceramic_bone", "at": [-17.83, 0.85, -3.15], "size": [0.64, 1.45, 1.23], "gap": 0.179, "nearest": "rf_scale_stack#0/ceramic_bone", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "rf_scale_stack#0/steel_bright", "at": [-17.97, 0.28, -2.71], "size": [1.62, 0.48, 0.36], "gap": 0.041, "nearest": "own:ground/concrete", "pieces": 1, "times": 2},
+{"check": "ends", "what": "pipe ends in the air", "part": "rf_bunk#0/ceramic_bone", "at": [5.14, 0.37, -21.25], "thick": 0.12, "long": 3.18, "points": [0.39, -0.92, 0.05], "free": 0.4, "times": 4},
+{"check": "ends", "what": "pipe ends in the air", "part": "rf_medbed#0/ceramic_bone", "at": [6.54, 1.72, 6.63], "thick": 0.1, "long": 2.34, "points": [-0.74, -0.13, -0.66], "free": 3.0, "times": 12},
+{"check": "ends", "what": "pipe ends in the air", "part": "rg_lamp#0/ceramic_bone", "at": [4.84, -0.2, 19.41], "thick": 0.34, "long": 5.49, "points": [0.05, -1.0, -0.02], "free": 3.0, "times": 2},
+{"check": "ends", "what": "short arm, hose or strut has a bare end", "part": "rf_medbed#2/ceramic_bone", "at": [9.19, 0.4, -4.74], "thick": 0.1, "long": 0.86, "points": [0.04, -1.0, -0.02], "free": 0.4, "times": 12},
+{"check": "ends", "what": "post stops short", "part": "rf_gourd#0/rubber", "at": [16.69, 0.04, -1.16], "thick": 0.119, "long": 3.69, "points": [0.17, -0.99, 0.03], "free": 0.04},
+{"check": "ends", "what": "post stops short", "part": "rf_gourd#1/rubber", "at": [17.08, 0.04, -5.27], "thick": 0.105, "long": 3.26, "points": [0.17, -0.99, -0.01], "free": 0.04},
+{"check": "ends", "what": "pipe ends in the air", "part": "rf_scale_stack#0/steel_bright", "at": [-17.19, 0.3, -2.57], "thick": 0.09, "long": 1.73, "points": [0.47, 0.88, 0.08], "free": 3.0, "times": 4}
+]

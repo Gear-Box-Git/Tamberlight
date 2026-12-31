@@ -135,8 +135,7 @@ def _sets(name, rng):
             k = 2
             e = np.minimum(np.minimum(x * k % 1, 1 - x * k % 1), np.minimum(y * k % 1, 1 - y * k % 1)) / k
             joint = 1 - smooth(0.0004, 0.0016, e)
-            pool = n(0.38, 1.6, aniso=(0.55, 1.6))
-            wet, near = smooth(0.60, 0.80, pool), smooth(0.52, 0.66, pool)  # a few long pools with a soft damp rim
+            wet = smooth(0.55, 0.92, n(0.38, 1.7, aniso=(0.55, 1.6)))  # thin damp patches that fade out
             r = 0.52 + 0.22 * mid
             line = 0.5
         else:
@@ -147,6 +146,10 @@ def _sets(name, rng):
             wet, near = smooth(0.36, 0.60, pool), smooth(0.27, 0.44, pool)  # long pools, soft at the edge
             r = 0.86 + 0.14 * mid
             line = 0.22
+        if name == "damp_concrete":
+            a = (a - line * joint) * (1 - 0.24 * wet)
+            r = r * (1 - wet) + 0.13 * wet + 0.3 * joint * (1 - wet)
+            return grey(a), (h - 0.8 * joint) * (1 - wet) ** 3, r, ao, 0.8
         a = (a - line * joint) * (1 - 0.42 * near - 0.08 * wet)  # damp, so dark and flat, a little before the water starts
         gloss = smooth(0.46, 0.54, wet)  # half-gloss mirrors the sun as a white band, so keep that part thin
         r = r * (1 - gloss) + 0.05 * gloss + 0.3 * joint * (1 - gloss)

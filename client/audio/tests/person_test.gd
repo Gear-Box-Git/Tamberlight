@@ -16,7 +16,9 @@ class FakeGame:
 	extends Node
 	signal state_changed(id: int, state: Dictionary)
 	var ships := {1: -1, 2: -1, 3: -1}
+	var people: Dictionary
 	func ship_of(id: int) -> int: return ships[id]
+	func transform_of(id: int) -> Transform3D: return people[id].global_transform
 
 
 class FakeStage:
@@ -38,7 +40,7 @@ class FakeBoot:
 class Ear:
 	extends AudioDirector
 	var heard: Array[Dictionary] = []
-	func play_at(id: String, at: Vector3, extra_db := 0.0, _spread := 0.04) -> void: heard.append({"id": id, "at": at, "db": extra_db})
+	func play_at(id: String, at: Vector3, extra_db := 0.0, _spread := 0.04, _own := false) -> void: heard.append({"id": id, "at": at, "db": extra_db})
 	func play(id: String, extra_db := 0.0) -> void: heard.append({"id": id, "at": Vector3.ZERO, "db": extra_db})
 
 
@@ -105,6 +107,7 @@ func _run() -> void:
 	boot.add_child(ear)
 	ear.set_process(false)
 	ear._game = game
+	game.people = boot.entities.people
 	ear.air_here = AudioMix.SEA_AIR
 	part = ear.parts.filter(func(p: SoundPart) -> bool: return p is PersonSound)[0]
 	var camera := Camera3D.new()
@@ -125,7 +128,7 @@ func _run() -> void:
 	SoundBank._shared = null
 	ok(errors.seen.is_empty(), "no errors: " + "\n".join(errors.seen))
 	print("%s %d checks, %d failed" % ["OK" if bad == 0 else "BAD", checks, bad])
-	await create_timer(0.3).timeout # the mixer lets go of what was playing
+	await Ears.let_go(self)
 	quit(1 if bad > 0 else 0)
 
 
@@ -173,6 +176,12 @@ func _moves() -> void:
 	ok(go(1, 1.0, Vector3(0, 2.5, 0), 3, "foot/ladder").is_empty(), "no rungs when pulling up over an edge")
 	ok(go(1, 3.0, Vector3(0, 0, -1), 5).is_empty(), "no steps when floating")
 	ok(go(1, 0.1, Vector3(0, 0, 0.5), 5, "foot/grab").size() == 1, "a hand on the wall that stops you")
+	go(1, 1.0, Vector3.ZERO, 5)
+	ok(go(1, 1.0, Vector3(0, 0, 0.2), 5, "suit/").is_empty(), "drifting needs no jets")
+	var puffs := 0
+	for i in 10:
+		puffs += go(1, 0.1, Vector3(0, 0, 0.2 + 0.3 * i), 5, "suit/jet").size()
+	ok(puffs in [2, 3], "a push in mid air is a few puffs")
 	boot.entities.people[1].set_motion(Vector3.ZERO, Basis(), Vector3.ZERO, 0, 0.0, 0.0)
 	ok(go(1, 1.0, Vector3.ZERO, 0, "foot/mag").size() == 1, "boots take hold when weight comes back")
 

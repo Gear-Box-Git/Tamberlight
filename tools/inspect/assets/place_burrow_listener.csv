@@ -1,0 +1,11 @@
+asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
+whole place,places/burrow_listener.glb,54235,3,4,0,0,no,,,,
+desk,places/burrow_listener.glb,5150,3,0,0,0,no,,,,
+dish,places/burrow_listener.glb,10452,0,0,0,0,no,,,,
+door_lock_in,places/burrow_listener.glb,340,0,1,0,0,no,,,,
+door_lock_out,places/burrow_listener.glb,340,0,1,0,0,no,,,,
+door_rim_lock_in,places/burrow_listener.glb,340,0,1,0,0,no,,,,
+door_rim_lock_out,places/burrow_listener.glb,340,0,1,0,0,no,,,,
+pad_marks_1,places/burrow_listener.glb,1633,0,0,0,0,no,,,,
+rock,places/burrow_listener.glb,35160,0,0,0,0,no,,,,
+stairs,places/burrow_listener.glb,480,0,0,0,0,no,,,,

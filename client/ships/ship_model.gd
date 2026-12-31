@@ -33,8 +33,9 @@ const BLINK_ON := 0.15
 const BLINK_OFF := 1.1
 ## Parts of the inside with this start are small fittings, one part for each room.
 const SMALL := "small_"
-## A part called one of these and then a room's name is drawn only while that room is in sight.
-const ROOM_PARTS: Array[String] = [SMALL, "room_"]
+## And parts with this start are the rest of a room. Older models have none, and are always drawn whole.
+const ROOM := "room_"
+const VIEW_EDGE := 0.05                          # rooms this far beyond the edge of the picture are drawn too, as a share of it
 ## By quality level, 0 to 3. Two is the look the ships were made for.
 const SMALL_REACH := [3.0, 9.0, 16.0, INF]       # metres beyond the room at which small fittings appear
 const NEAR_MODEL := [0.6, 0.8, 1.0, 1.5]         # how far out the most detailed outside is kept
@@ -50,6 +51,8 @@ const LAMP_SHADER := preload("lamp.gdshader")
 const THROAT_SHADER := preload("throat.gdshader")
 const MAX_LAMPS := 96
 const MAX_ENGINES := 48
+## How far a door's group moves to open the leaf alone, for models with no motion of their own for it.
+const LEAF := 0.42
 
 
 ## A value on its way somewhere: a motion group, or an engine or heat level.
@@ -97,6 +100,8 @@ class Part:
 	var nodes: Array[Node3D] = []
 	var origin: Vector3
 	var motions: Array[Motion] = []
+	## Wheels and legs that fold in behind doors: out of sight, and not drawn, while this stands at 0.
+	var behind: Mover
 
 
 var data: ShipData
@@ -124,10 +129,21 @@ var _all_rooms: ReflectionProbe
 var _look: Timer
 var _looks := 0
 var _plan: ShipRooms
-## Parts that belong to one room, by its number: hidden while the room is out of sight.
-var _room_parts: Dictionary[int, Array] = {}
+## Small fittings by the number of their room, on models that do not come apart by rooms: hidden while it is out of sight.
+var _small_parts: Dictionary[int, Array] = {}
 ## Rooms the camera can see, in the order of data.rooms.
 var _in_sight := PackedByteArray()
+## Draw every room, whatever is in sight. For pictures taken by a camera that is not the player's.
+var draw_every_room := false:
+	set(on):
+		draw_every_room = on
+		_hide_rooms()
+## Parts of each room, in the order of data.rooms. Empty if this model does not come apart by rooms.
+var _room_parts: Array[Array] = []
+## Rooms being drawn.
+var _drawn := PackedByteArray()
+var _drawn_for := Vector3.INF
+var _drawn_view := PackedVector3Array()
 var _lamp_room := PackedInt32Array()
 var _make_up := PackedFloat32Array()
 var _seen := false
@@ -201,13 +217,25 @@ func move_group(group: StringName, target: float, seconds: float) -> void:
 
 
 ## Open or shut a door in the time its data gives, less if it is already part way.
-func set_door(door_name: String, open: bool) -> void:
+## `docked`: on a station's port, where only the leaf opens. The steps stay folded, out of the way.
+func set_door(door_name: String, open: bool, docked := false) -> void:
 	var d := data.door(door_name)
 	if d.is_empty():
 		push_warning("%s has no door '%s'" % [data.name, door_name])
 		return
-	var to := 1.0 if open else 0.0
+	var to := 0.0 if not open else LEAF if docked else 1.0
+	_show_steps(d.group, not (docked and open))
 	move_group(d.group, to, d.seconds * absf(to - group_value(d.group)))
+
+
+## Folded steps stand in the doorway, on a carriage that slides them out.
+func _show_steps(group: StringName, on: bool) -> void:
+	if not _movers.has(group):
+		return
+	for i in _movers[group].parts:
+		for n in _parts[i].nodes:
+			if n.name.contains("carriage"):
+				n.visible = on
 
 
 ## Take what the server says everyone can see: a Dictionary or object with the fields of ShipVisible.
@@ -328,6 +356,7 @@ func _send(m: Mover, target: float, seconds: float, smooth: bool, wait := 0.0) -
 
 
 func _show(m: Mover) -> void:
+	_drawn_for = Vector3.INF                    # a door may show or hide a room
 	for i in m.parts:
 		_pose(_parts[i])
 	if m.changed.is_valid():
@@ -346,6 +375,8 @@ func _pose(p: Part) -> void:
 	var t := Transform3D(Basis(q), at)
 	for n in p.nodes:
 		n.transform = t
+		if p.behind:
+			n.visible = p.behind.value > 0.001
 
 
 func _move_covers(seconds: float) -> void:
@@ -492,7 +523,60 @@ func _look_round() -> void:
 
 ## Light the rooms in sight of a point in ship coordinates: its own, and those through doors that are not shut.
 func see_rooms_from(point: Vector3) -> void:
-	_see(_plan.seen_from(point, func(door: StringName) -> bool: return group_value(door) > 0.0))
+	_see(_plan.seen_from(point, _ajar))
+
+
+## A door can also stand open because the ship is docked at it: door_side and dock_side.
+func _ajar(door: StringName) -> bool:
+	return group_value(door) > 0.0 or group_value(door.replace("door_", "dock_")) > 0.0
+
+
+## Draw only the rooms in sight of a point in ship coordinates. Those out of sight still cast shadows.
+## view: corners of the picture, ahead of the point, to leave out what is beyond its edges too.
+func draw_rooms_from(point: Vector3, view := PackedVector3Array()) -> void:
+	if _room_parts.is_empty() or (point == _drawn_for and view == _drawn_view):
+		return
+	_drawn_for = point
+	_drawn_view = view
+	_draw_rooms(_plan.drawn_from(point, func(door: StringName) -> bool: return group_value(door) > 0.0, view))
+
+
+## Just before each picture, so a room is there the moment a door starts to open or the camera turns to it.
+func _hide_rooms() -> void:
+	if _room_parts.is_empty():
+		return
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if draw_every_room or not _aboard or _looks <= SETTLE or camera == null:
+		_draw_rooms(PackedByteArray())
+		return
+	var here := global_transform.affine_inverse()
+	var view := PackedVector3Array()
+	if camera.projection == Camera3D.PROJECTION_PERSPECTIVE:
+		var size := get_viewport().get_visible_rect().size
+		for corner: Vector2 in [Vector2(-VIEW_EDGE, -VIEW_EDGE), Vector2(1 + VIEW_EDGE, -VIEW_EDGE), Vector2(1 + VIEW_EDGE, 1 + VIEW_EDGE), Vector2(-VIEW_EDGE, 1 + VIEW_EDGE)]:
+			view.append(here * (camera.global_position + camera.project_ray_normal(corner * size)))
+	draw_rooms_from(here * camera.global_position, view)
+
+
+## rooms: 1 for each to draw. Empty for all.
+func _draw_rooms(rooms: PackedByteArray) -> void:
+	if rooms.is_empty():
+		_drawn_for = Vector3.INF
+		rooms.resize(data.rooms.size())
+		rooms.fill(1)
+	if rooms == _drawn:
+		return
+	for i in _room_parts.size():
+		if _drawn.is_empty() or _drawn[i] != rooms[i]:
+			for g: GeometryInstance3D in _room_parts[i]:
+				g.cast_shadow = _shadow(rooms[i] == 1)
+	_drawn = rooms
+
+
+func _shadow(drawn: bool) -> GeometryInstance3D.ShadowCastingSetting:
+	if not drawn:
+		return GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	return GeometryInstance3D.SHADOW_CASTING_SETTING_ON if _aboard else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _see(rooms: PackedByteArray) -> void:
@@ -503,8 +587,8 @@ func _see(rooms: PackedByteArray) -> void:
 		_show_lamp(i)
 	for i in _probes.size():
 		_probes[i].visible = _in_sight[i] == 1
-	for i: int in _room_parts:
-		for g: GeometryInstance3D in _room_parts[i]:
+	for i: int in _small_parts:
+		for g: GeometryInstance3D in _small_parts[i]:
 			g.visible = _in_sight[i] == 1
 	_place_shadows()
 
@@ -595,6 +679,8 @@ func _place_probes() -> void:
 			if data.room_at(data.seat("pilot").get("pos", Vector3.INF)) == r.name:
 				_probes[-1].ambient_color_energy = COCKPIT_SOFT
 			_probes[-1].visible = _in_sight[_probes.size() - 1] == 1
+		_looks = 0                                # each is drawn once, so with every room there
+		_draw_rooms(PackedByteArray())
 
 
 func _probe(called: String, box: AABB) -> ReflectionProbe:
@@ -636,9 +722,16 @@ func set_aboard(aboard: bool) -> void:
 	if _rooms:
 		_range(_rooms, 0.0, 0.0 if aboard else ShipFiles.INSIDE_NEAR + data.length * 0.5)
 		for g: GeometryInstance3D in _rooms.find_children("*", "GeometryInstance3D", true, false):
-			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if aboard else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			g.cast_shadow = _shadow(true)
 			if g.name.begins_with(SMALL) and SMALL_REACH[_detail] < INF:      # measured from the middle of the part
 				g.visibility_range_end = SMALL_REACH[_detail] + g.get_aabb().size.length() * 0.5
+		_drawn = PackedByteArray()
+		_draw_rooms(_drawn)
+		if aboard != RenderingServer.frame_pre_draw.is_connected(_hide_rooms):
+			if aboard:
+				RenderingServer.frame_pre_draw.connect(_hide_rooms)
+			else:
+				RenderingServer.frame_pre_draw.disconnect(_hide_rooms)
 	for g in _panes:
 		g.set_instance_shader_parameter(&"clear", 1.0 if aboard else 0.0)
 	_place_shadows()
@@ -718,6 +811,7 @@ func _build(d: ShipData, files: ShipFiles) -> void:
 	_build_engines()
 	_build_lamps()
 	_build_surfaces()
+	_build_rooms()
 	_throttle = _level_mover(func(v: float) -> void: set_engine_level(&"main", v), 1.0)
 	_lift = _level_mover(func(v: float) -> void: set_engine_level(&"lift", v), 1.0)
 	_heat = _level_mover(_set_heat, INF)
@@ -764,6 +858,17 @@ func _build_motions() -> void:
 		_parts[index[m.part]].motions.append(k)
 		if not g.parts.has(index[m.part]):
 			g.parts.append(index[m.part])
+	if _movers.has(&"gear"):  # on the Tern the legs are a fifth of the outside
+		var legs: Array[Part] = []
+		var doors := false
+		for i in _movers[&"gear"].parts:
+			var part := String(_parts[i].nodes[0].name)
+			doors = doors or part.begins_with("gear_door")
+			if part.begins_with("gear") and not part.contains("door"):  # the lever in the cockpit moves with them
+				legs.append(_parts[i])
+		if doors:
+			for p in legs:
+				p.behind = _movers[&"gear"]
 	for p in _parts:
 		_pose(p)
 	for i in 2:
@@ -781,6 +886,44 @@ func _build_motions() -> void:
 	for c in covers:
 		if _movers.has(c):
 			_covers.append(_movers[c])
+
+
+## Sorts the parts of the inside by room, so those out of sight can be left out.
+func _build_rooms() -> void:
+	if _rooms == null or not _plan.measured or _rooms.find_children(ROOM + "*", "", true, false).is_empty():
+		return
+	var names := data.rooms.map(func(r: Dictionary) -> String: return r.name)
+	var doors: Dictionary[StringName, StringName] = {}
+	for d in data.doors:
+		for m in data.motions_of(d.group):
+			doors[m.part] = StringName(d.group)
+	_small_parts.clear()
+	_room_parts.assign(names.map(func(_n: String) -> Array: return []))
+	var panes: Dictionary[StringName, AABB] = {}
+	for mi: MeshInstance3D in _rooms.find_children("*", "MeshInstance3D", true, false):
+		var at := Transform3D.IDENTITY
+		var up: Node3D = mi
+		var door := &""
+		while up != self:
+			at = up.transform * at
+			door = doors.get(up.name, door)
+			up = up.get_parent()
+		var called := String(mi.name).trim_prefix(ROOM).trim_prefix(SMALL)
+		if called != mi.name:
+			_room_parts[names.find(called)].append(mi)
+		elif door != &"":
+			for i in mi.mesh.get_surface_count():
+				var m := mi.mesh.surface_get_material(i)
+				if m and m.resource_name in ShipFiles.GLASS:
+					var box := AABB()
+					for v: Vector3 in mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
+						box = AABB(at * v, Vector3.ZERO) if box.position == Vector3.ZERO and box.size == Vector3.ZERO else box.expand(at * v)
+					panes[door] = panes[door].merge(box) if panes.has(door) else box
+		else:                                     # levers, screens, fuses: with the room they stand well inside
+			var room := _plan.home_of(at * mi.get_aabb())
+			if room >= 0:
+				_room_parts[room].append(mi)
+	_plan.add_doors(data, panes)
 
 
 func _build_engines() -> void:
@@ -840,10 +983,9 @@ func _build_lamps() -> void:
 	_make_up = _plan.make_up(data.lamps, homes)
 	if _rooms:
 		for i in data.rooms.size():
-			for start: String in ROOM_PARTS:
-				var part := _rooms.find_child(start + String(data.rooms[i].name), true, false) as GeometryInstance3D
-				if part:
-					_room_parts.get_or_add(i, []).append(part)
+			var part := _rooms.find_child(SMALL + String(data.rooms[i].name), true, false) as GeometryInstance3D
+			if part:
+				_small_parts.get_or_add(i, []).append(part)
 	_look = Timer.new()                       # follows the camera from room to room
 	_look.wait_time = 0.1
 	_look.timeout.connect(_look_round)

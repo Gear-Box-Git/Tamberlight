@@ -1,4 +1,4 @@
-use crate::{burn::Burn, spec::ShipSpec};
+use crate::{burn::Burn, dock::Dock, spec::ShipSpec};
 use glam::{DMat3, DQuat, DVec3};
 use serde::{Deserialize, Serialize};
 use tl_core::{ship::{FlightMode, ShipOwn, ShipVisible}, FrameId, Pose, Velocity};
@@ -31,6 +31,12 @@ pub struct ShipState {
     pub cruise: Option<f64>,
     /// Where to land. The server sets it when the tower gives a pad.
     pub landing: Option<LandingTarget>,
+    /// The port to dock at, and the one the ship is held at. The server sets it, as above.
+    #[serde(default)]
+    pub docking: Option<Dock>,
+    /// Docked: nothing moves the ship until its pilot pushes off.
+    #[serde(default)]
+    pub held: bool,
     /// The long burn, from plotting to arrival.
     pub burn: Option<Burn>,
     pub telemetry: Telemetry,
@@ -153,6 +159,8 @@ impl ShipState {
             condition: Condition::default(),
             cruise: None,
             landing: None,
+            docking: None,
+            held: false,
             burn: None,
             telemetry: Telemetry::default(),
         }
@@ -184,6 +192,11 @@ impl ShipState {
         self.telemetry.feet_down >= 2
     }
 
+    /// Standing on its legs, or held at a dock.
+    pub fn is_down(&self) -> bool {
+        self.on_ground() || self.held
+    }
+
     /// Moves the ship from its present frame into `frame`, a body or station whose pose and velocity
     /// are given in the present frame. Nothing about the ship's real motion changes.
     pub fn enter_frame(&mut self, frame: FrameId, body: &Pose, body_vel: &Velocity) {
@@ -208,6 +221,8 @@ impl ShipState {
     /// Pads and burns are plotted in one frame and mean nothing in another.
     fn leave_plans_behind(&mut self) {
         self.landing = None;
+        self.docking = None;
+        self.held = false;
         self.burn = None;
     }
 }

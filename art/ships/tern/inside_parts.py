@@ -7,7 +7,7 @@ import functools
 import itertools
 import math
 import numpy as np
-from shipkit import Mesh, borrow, fine, prims as P, rooms, things
+from shipkit import Mesh, borrow, fine, prims as P, rooms, things, workshop as W
 from shipkit.print import paper_colour, printed, size as paper_size, spine
 from shipkit.mats import BLACK, BRASS, DARK, GREEN, GREY, ORANGE, RED, STEEL, WHITE, YELLOW, pal
 from shipkit.things import boots, bottle, bracket, coat, gauge, lift_handle, peg, plant, pot, stool, toolbox, towel  # noqa: F401  used as I.name
@@ -20,6 +20,7 @@ BLUE, SAGE, TOWEL = pal("#50627A", .92), pal("#6E8A74", .8), pal("#B8602C", .92)
 SHEET, WORKTOP, SOIL = pal("#CFC8B8", .92), pal("#4A4947", .35, .5), pal("#3A2A1E", .95)
 LEAF, LEAF2, MUG = pal("#4F6B3C", .7), pal("#3C5630", .7), pal("#A8321F", .35)
 PAPER, PAPER2, NAVY = pal("#E3DDCB", .85), pal("#C8B98E", .85), pal("#2C3948", .8)
+PLATE = pal("#7C7B74", .68, .15)                        # painted backing plate, not bare steel
 PORCELAIN, CUSHION, CHROME = pal("#E8E6E0", .2), pal("#5B6570", .85), pal("#B9B8B4", .2, 1)
 
 
@@ -156,7 +157,7 @@ class Kit:
     def strips(self, xs, ss, z, length=.9):
         for x in xs:
             for s in ss:
-                self.put(P.box(.2, length+.1, .05, GREY, .012, (0, 0, -.02)).join(P.box(.13, length, .012, "light", 0, (0, 0, -.047))), x, s, z)
+                self.put(P.box(.2, length+.1, .05, GREY, .012, (0, 0, -.024)).join(P.box(.13, length, .012, "light", 0, (0, 0, -.051))), x, s, z)
 
     def alarm_light(self, x, s, z, room=None, along="x"):
         a, b = (.5, .06) if along == "x" else (.06, .5)
@@ -343,25 +344,59 @@ def valve(r=.09, mat=RED):
     for k in range(3):
         t = math.pi*k/3
         m.join(P.rod((-r*math.cos(t), -r*math.sin(t), 0), (r*math.cos(t), r*math.sin(t), 0), .008, mat, 6))
-    m.join(P.cyl(.02, .06, STEEL, 8).at(0, 0, -.05))
+    m.join(P.cyl(.02, .07, STEEL, 8).at(0, 0, -.06))
     return m.turned("x", 90).at(0, -.06, 0)
 
 
 TITLES = ("tern_manual", "hats", "winds", "patience", "soup", "strike", "rocks", "ghost", "knots", "law", "love", "race", "garden", "medic", "stars", "cards")
 
 
-def books(n=6, seed=1, deep=.13):
-    """A row of books along X from 0, spines facing -Y. No title comes twice in a row of them."""
+def books(n=6, seed=1, deep=.13, rack=True):
+    """A row of books along X from 0, spines facing -Y, some leaning on their neighbours, in a steel rack with a bar across the front.
+    No title comes twice in a row of them. rack=False only for a shelf that has a rail and ends of its own."""
     rng = np.random.default_rng(seed)
-    m, x = Mesh(), 0
-    for t in rng.permutation(TITLES)[:n]:
+    m, x, z = Mesh(), 0, .002 if rack else 0
+    lean = {n-1} if n < 5 else {n-1, n-2} if rng.random() < .6 else {n-1}    # the last ones have room to tip
+    angle, tall = 0, 0
+    for i, t in enumerate(rng.permutation(TITLES)[:n]):
         w, h = paper_size("tern", "book_"+t)
         h *= rng.uniform(.85, 1.1)
-        c = pal(paper_colour("tern", "book_"+t), .8)
-        m.join(P.box(w*.96, deep, h, c, .002, (x+w/2, 0, h/2)))
-        m.join(P.box(w*.7, deep*.94, .010, PAPER, 0, (x+w/2, 0, h-.004)))
-        m.join(spine("tern", "book_"+t, w*.96-.005, h-.005).at(x+w/2, -deep/2-.0006, .0025))
-        x += w
+        d = deep*rng.uniform(.88, 1)
+        one = book(t, w*.96, h, d).at(w*.48, (deep-d)/2-.004*rng.random(), 0)
+        if i in lean:                                       # its top corner rests on the book before it
+            if not angle:
+                angle = math.radians(rng.uniform(7, 13))
+                x += min(tall, h*math.cos(angle))*math.tan(angle)
+            m.join(one.turned("y", -math.degrees(angle)).at(x, 0, z))
+            x += w*.965/math.cos(angle)
+        else:
+            m.join(one.at(x, 0, z))
+            x += w
+        tall = h
+    return m.join(book_rack(x+.006, deep)) if rack else m
+
+
+def book(title, w, h, deep=.13):
+    """One book, centred on X and Y, standing on z = 0 with its spine to -Y: two boards, a spine, and a block of pages set in from them."""
+    c, t = pal(paper_colour("tern", "book_"+title), .8), .0026
+    m = Mesh()
+    for s in (-1, 1):
+        m.join(P.box(t, deep-.006, h, c, 0, (s*(w/2-t/2), .003, h/2)))
+    m.join(P.box(w, .0055, h, c, .0022, (0, -deep/2+.00275, h/2)))
+    m.join(P.box(w-2*t-.0004, deep-.013, h-.009, PAPER, 0, (0, -.0008, h/2)))
+    return m.join(spine("tern", "book_"+title, w-.0055, h-.006).at(0, -deep/2-.0008, .003))
+
+
+def book_rack(length, deep=.13, mat=None, h=.115):
+    """Folded steel tray for a row of books from x = 0 to `length`: base, two ends, a back lip and a bar in front to hold them in a turn."""
+    mat = mat or pal("#4B4E4C", .55, .4)
+    m = P.box(length+.004, deep+.004, .002, mat, 0, (length/2, 0, .001))
+    y0, y1 = -deep/2-.012, deep/2+.002
+    for x in (-.002, length+.002):
+        side = [(y0, 0), (y1, 0), (y1, h), (y0+.045, h), (y0+.018, h-.010), (y0, h-.045)]
+        m.join(P.slab(side, -.0012, .0012, mat).moved(np.array([[0, 0, 1, x], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]])))
+    m.join(P.box(length+.004, .002, .030, mat, 0, (length/2, y1-.001, .016)))
+    m.join(P.tube([(-.006, y0+.005, .052), (length+.006, y0+.005, .052)], .0032, CHROME, 8))
     return m
 
 
@@ -455,7 +490,7 @@ def suit(stripe=ORANGE):
     for k, c in enumerate((RED, GREEN, YELLOW)):
         m.join(P.cyl(.013, .012, c, 8).turned("x", 90).at(-.07+.05*k, -.205, 1.24))
     m.join(P.box(.12, .006, .05, INK, 0, (.03, -.207, 1.16)))
-    m.join(P.tube([(.09, -.2, 1.15), (.19, -.24, 1.05), (.2, -.05, 1.3), (.15, .14, 1.35)], .014, DARK, 8, .08))
+    m.join(P.tube([(.09, -.2, 1.15), (.19, -.24, 1.05), (.2, -.05, 1.3), (.13, .085, 1.35)], .014, DARK, 8, .08))
     m.join(P.box(.36, .17, .56, pal("#CFCABD", .6), .04, (0, .21, 1.2)))
     return m.join(helmet(body).at(0, 0, 1.48))
 
@@ -500,26 +535,34 @@ def trolley():
     return m.join(P.rod((-.2, -.56, 1.02), (.2, -.56, 1.02), .024, "rubber", 10))
 
 
-_unit = itertools.count(1)
-
-
-def rack_unit(w, h, d, name_col=GREEN, lights=("lightgreen",), fins=False):
-    """Boxed machine that slides out on rails. Front on y = 0, body to +Y, centred in x and z."""
+def rack_unit(w, h, d, name, name_col=GREEN, lights=("lightgreen",), fins=False):
+    """Boxed machine that slides out on rails. Front on y = 0, body to +Y, centred in x and z. fins: an air grille, else dials."""
     m = P.box(w, d, h, pal("#A9A69E", .5, .2), .012, (0, d/2, 0))
-    m.join(P.box(w*.94, .02, h*.9, PANEL, .006, (0, -.006, 0)))
-    if fins:
-        for k in range(int(w*.9/.035)):
-            m.join(P.box(.008, .03, h*.42, DARK, 0, (-w*.43+.035*k, -.022, -h*.14)))
+    m.join(P.box(w*.985, .012, h*.96, PANEL, .003, (0, -.006, 0)))
+    m.join(P.box(w*.985, .003, .036, name_col, 0, (0, -.0135, h*.40)))
+    m.join(label(.26, .056, CREAM, text=name).at(-w*.27, -.012, h*.22))
+    if fins:                                                 # louvres in a sunk frame
+        gw, gh, gx, gz = w*.52, h*.40, w*.10, -h*.17
+        m.join(P.box(gw, .002, gh, INK, 0, (gx, -.013, gz)))
+        for x, z, a, b in ((0, gh/2, gw+.03, .016), (0, -gh/2, gw+.03, .016), (-gw/2, 0, .016, gh), (gw/2, 0, .016, gh)):
+            m.join(P.box(a, .014, b, GREY, .002, (gx+x, -.018, gz+z)))
+        for k in range(int(gh/.024)):
+            m.join(P.box(gw-.01, .014, .0025, GREY, 0).turned("x", 38).at(gx, -.019, gz-gh/2+.018+.024*k))
     else:
-        for k in range(4):
-            m.join(P.box(w*.45, .006, .01, INK, 0, (-w*.16, -.018, -h*.3+.03*k)))
-        m.join(gauge(.035).at(w*.28, -.015, -h*.12))
-    m.join(P.box(w*.94, .008, .03, name_col, 0, (0, -.018, h*.38)))
+        for k, x in enumerate((-.02, .16)):
+            m.join(gauge(.052, turn=(35, -40)[k]).at(x, -.012, -h*.14))
+        for k in range(3):
+            m.join(W.switch(k != 1).at(.27+.045*k, -.012, -h*.10)).join(W.lamp(("lightgreen", "lightgreen", "lightamber")[k], .006).at(.27+.045*k, -.012, -h*.02))
+        for k in range(2):
+            m.join(W.knob(.018, (20, -50)[k]).at(.285+.06*k, -.012, -h*.26))
+    m.join(W.lamp("lightgreen", .010).at(-w*.355, -.012, -h*.10))
+    m.join(W.knob(.022, 0, RED).at(-w*.27, -.012, -h*.24))
     for k, c in enumerate(lights):
-        m.join(P.box(.05, .012, .018, c, 0, (w*.38-.07*k, -.02, h*.24)))
-    m.join(label(.15, .05, text=f"Unit {next(_unit)}").at(-w*.27, -.016, h*.22))
+        m.join(P.box(.05, .006, .018, c, 0, (w*.38-.07*k, -.015, h*.24))).join(P.box(.058, .004, .026, DARK, 0, (w*.38-.07*k, -.014, h*.24)))
     for s in (-1, 1):
-        m.join(P.handle(h*.5, RED, .011, .045).turned("x", 90).turned("y", 90).at(s*w*.44, -.012, -h*.08))
+        m.join(W.pull(h*.44, .045).turned("y", 90).at(s*w*.455, -.012, -h*.08))
+        for z in (-h*.42, h*.34):
+            m.join(P.lathe([(.011, 0), (.011, .010), (.009, .012), (0, .012)], STEEL, 10).turned("x", 90).at(s*w*.455, -.012, z))
     return m
 
 

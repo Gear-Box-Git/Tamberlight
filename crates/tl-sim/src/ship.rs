@@ -173,6 +173,8 @@ pub fn ships_agree(a: &ShipState, b: &ShipState) -> bool {
         && a.faults == b.faults
         && a.visible.mode == b.visible.mode
         && a.landing.is_some() == b.landing.is_some()
+        && a.docking.map(|d| d.let_go) == b.docking.map(|d| d.let_go)
+        && a.held == b.held
         && a.burn.is_some() == b.burn.is_some()
 }
 

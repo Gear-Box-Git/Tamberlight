@@ -1,0 +1,19 @@
+[
+{"check": "loose", "what": "touches nothing", "part": "own:spine_signs/white", "at": [17.69, 2.84, 3.78], "size": [0.13, 0.24, 0.01], "gap": 0.015, "nearest": "own:spine/white", "pieces": 1, "times": 24},
+{"check": "loose", "what": "touches nothing", "part": "sk_counter#0/white", "at": [25.4, 1.2, -0.7], "size": [0.42, 0.29, 0.11], "gap": 0.034, "nearest": "sk_counter#0/steel", "pieces": 2},
+{"check": "loose", "what": "touches nothing", "part": "sk_bunk#1/timber_pale", "at": [-23.4, 1.72, -2.37], "size": [2.0, 0.24, 0.24], "gap": 0.05, "nearest": "own:home/timber_pale", "pieces": 6, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "own:footing/white", "at": [40.01, -1.53, -0.57], "size": [0.44, 0.35, 0.49], "gap": 0.05, "nearest": "own:footing/white", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "own:spine_signs/white", "at": [17.33, 2.84, 3.78], "size": [0.04, 0.24, 0.01], "gap": 0.015, "nearest": "own:spine/white", "pieces": 1, "times": 3},
+{"check": "loose", "what": "touches nothing", "part": "own:yard/white", "at": [27.4, 1.52, 19.6], "size": [1.54, 1.0, 1.07], "gap": 0.042, "nearest": "own:yard/white", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "sk_bunk#1/white", "at": [-22.6, 1.19, -2.31], "size": [0.1, 0.12, 0.12], "gap": 0.05, "nearest": "own:home/timber_pale", "pieces": 2, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "sk_kitchenette#0/white", "at": [-26.4, 1.85, -2.41], "size": [1.8, 0.5, 0.32], "gap": 0.05, "nearest": "own:home/timber_pale", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "own:tube_fit_4/white", "at": [15.8, 1.1, 15.6], "size": [0.1, 1.08, 1.65], "gap": 0.043, "nearest": "own:tube_fit_4/glass_dark", "pieces": 1, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "own:yard/white", "at": [27.4, 1.52, 20.8], "size": [1.52, 1.0, 1.02], "gap": 0.049, "nearest": "own:yard/white", "pieces": 1},
+{"check": "ends", "what": "pipe ends in the air", "part": "sk_fish_tank#4/steel", "at": [15.1, 1.3, 13.6], "thick": 0.07, "long": 1.83, "points": [0.48, -0.87, 0.0], "free": 0.19, "times": 6},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:tube_fit_4/white", "at": [15.8, 0.6, 16.4], "thick": 0.1, "long": 1.98, "points": [-0.0, -0.53, 0.85], "free": 0.16, "times": 4},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:spine_signs/white", "at": [-21.0, 2.95, 0.45], "thick": 0.1, "long": 42.0, "points": [-1.0, -0.0, -0.0], "free": 0.8, "times": 2},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:spine_signs/steel", "at": [-21.0, 2.8, 0.45], "thick": 0.1, "long": 42.0, "points": [-1.0, -0.0, -0.0], "free": 0.8, "times": 2},
+{"check": "room", "what": "drawer: cannot open", "part": "pr_tool_cart_teal#0/teal", "at": [10.8, 0.33, 3.59], "size": [0.88, 0.17], "faces": [0.0, 0.0, 1.0], "opens": 0.2, "by": "own:spine/white", "times": 2},
+{"check": "room", "what": "drawer: cannot open", "part": "pr_tool_cart_teal#0/teal", "at": [10.8, 0.67, 3.59], "size": [0.88, 0.15], "faces": [0.0, 0.0, 1.0], "opens": 0.2, "by": "own:spine/white", "times": 2},
+{"check": "moves", "what": "door goes through it", "part": "own:tube_2/white", "at": [-6.95, 2.43, 4.24], "mover": "own:door_tube_2", "deep": 0.05, "open": [0.92, 0.92, 0.92], "size": [1.89, 2.49, 0.28], "times": 2}
+]

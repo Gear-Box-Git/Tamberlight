@@ -1,5 +1,6 @@
 use tl_core::{FrameId, ItemId, Pose, Tick, Velocity};
-use tl_flight::LandingTarget;
+use tl_flight::{LandingTarget, ShipSpec, ShipState};
+use tl_sim::{dock_target, Port};
 use tl_jobs::Tower;
 use tl_world::{body, World};
 
@@ -10,8 +11,9 @@ pub struct Station {
     pub key: &'static str,
     /// Where a ship standing here is, for jobs.
     pub site: &'static str,
-    /// On the floor, facing out.
+    /// On the floor, facing out. Docking ports come last, and have their sill here.
     pub pads: Vec<Pose>,
+    ports: Vec<&'static Port>,
     /// The same pads as the autopilot wants them, in the frame ships there use.
     targets: Vec<LandingTarget>,
     pub tower: Tower,
@@ -25,12 +27,16 @@ const LEFT: f64 = 400.0;
 impl Station {
     pub fn all(world: &World) -> Vec<Station> {
         let make = |id, key, site| {
-            let pads = tl_sim::pads(id);
-            let targets = (0..pads.len() as u16).filter_map(|p| tl_sim::pad_target(world, id, p)).collect();
+            let pads = tl_sim::berths(id);
+            let targets = (0..tl_sim::pads(id).len() as u16).filter_map(|p| tl_sim::pad_target(world, id, p)).collect();
             let tower = Tower::new(pads.len() as u16);
-            Station { id, key, site, pads, targets, tower }
+            let ports = tl_sim::ports().iter().filter(|p| p.pose.frame == FrameId::Body(id)).collect();
+            Station { id, key, site, pads, ports, targets, tower }
         };
-        vec![make(body::CORRIN, "corrin", "corrin.hangar"), make(body::VANTRY, "vantry", "vantry.pad")]
+        let mut all = vec![make(body::CORRIN, "corrin", "corrin.hangar"), make(body::VANTRY, "vantry", "vantry.pad")];
+        // Of the outposts, those that ships dock at have a tower.
+        all.extend(world.site("ostrell_picket").map(|b| make(b.id, "ostrell_picket", "ostrell_picket.dock")));
+        all
     }
 
     /// The nearest pad and its distance, for a ship in any frame.
@@ -45,8 +51,26 @@ impl Station {
     pub fn is_away(&self, world: &World, ship: &Pose, tick: Tick) -> bool {
         self.nearest(world, ship, tick).is_none_or(|n| n.1 > LEFT)
     }
+    /// Tells a ship's autopilot where its pad or port is. Far away in another frame that would mean
+    /// nothing yet: the pilot hails again when closer.
+    pub fn point_out(&self, pad: u16, ship: &mut ShipState, spec: &ShipSpec) {
+        if ship.pose.frame != self.target_frame() || ship.held {
+            return;
+        }
+        (ship.landing, ship.docking) = match self.port(pad) {
+            Some(port) => (None, dock_target(port, spec)),
+            None => (self.target(pad), None),
+        };
+    }
     pub fn target(&self, pad: u16) -> Option<LandingTarget> {
         self.targets.get(usize::from(pad)).copied()
+    }
+    pub fn port(&self, pad: u16) -> Option<&'static Port> {
+        self.ports.get(usize::from(pad).checked_sub(self.targets.len())?).copied()
+    }
+    /// Whether there is anywhere here for this ship at all.
+    pub fn takes(&self, spec: &ShipSpec) -> bool {
+        !self.targets.is_empty() || self.ports.iter().any(|p| dock_target(p, spec).is_some())
     }
     /// The frame `target` is in.
     pub fn target_frame(&self) -> FrameId {

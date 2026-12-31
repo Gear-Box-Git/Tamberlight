@@ -30,6 +30,8 @@ var places: Dictionary[int, Place] = {}
 var bases: Dictionary[int, BaseSite] = {}
 ## Seams of ore, by "place/point". The state is `SeamState` of tl-core.
 var seams: Dictionary[String, SeamRock] = {}
+## The air in ships' rooms and what their doors wait for, by "ship/point": the value and when it came.
+var locks: Dictionary[String, Array] = {}
 var _appeared: Dictionary[int, float] = {}
 var _tools: Dictionary[int, PersonHands] = {}
 var _lit: Dictionary[int, bool] = {}
@@ -200,6 +202,9 @@ func _remove(id: int) -> void:
 		if key.begins_with("%d/" % id):
 			seams[key].queue_free()
 			seams.erase(key)
+	for key: String in locks.keys():
+		if key.begins_with("%d/" % id):
+			locks.erase(key)
 	ships.erase(id)
 	people.erase(id)
 	_tools.erase(id)
@@ -228,10 +233,13 @@ func _on_event(event: Dictionary) -> void:
 			bases[event["id"]].show_modules(event["modules"])
 		"PointChanged" when ships.has(event["target"]):
 			var ship := ships[event["target"]]
-			if _now() - _appeared[event["target"]] < SETTLE_SECONDS:
+			# Air and airlocks: see crates/tl-server/src/airlock.rs for the names.
+			if ship.data.door(event["point"]).is_empty():
+				locks["%d/%s" % [event["target"], event["point"]]] = [float(event["open"]), _now()]
+			elif _now() - _appeared[event["target"]] < SETTLE_SECONDS:
 				ship.set_group(ship.data.door(event["point"])["group"], event["open"])
 			else:
-				ship.set_door(event["point"], event["open"] > 0.5)
+				ship.set_door(event["point"], event["open"] > 0.5, Game.docked_door(event["target"]) == event["point"])
 		"Seam" when places.has(event["target"]):
 			_seam(event["target"], event["point"], event["state"])
 		"Seated":

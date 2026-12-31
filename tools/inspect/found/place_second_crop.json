@@ -1,0 +1,21 @@
+[
+{"check": "loose", "what": "touches nothing", "part": "own:glasshouse_4/white_panel", "at": [6.67, 2.67, -7.34], "size": [0.27, 0.39, 0.27], "gap": 0.014, "nearest": "own:glasshouse_4/white_panel", "pieces": 2},
+{"check": "loose", "what": "touches nothing", "part": "own:glasshouse_4/white_panel", "at": [7.42, 2.66, -6.59], "size": [0.13, 0.32, 0.13], "gap": 0.014, "nearest": "own:glasshouse_4/white_panel", "pieces": 1, "times": 18},
+{"check": "loose", "what": "touches nothing", "part": "own:glasshouse_1/white_panel", "at": [0.01, 2.69, 9.91], "size": [0.2, 0.34, 0.01], "gap": 0.01, "nearest": "own:glasshouse_1/white_panel", "pieces": 1, "times": 5},
+{"check": "loose", "what": "touches nothing", "part": "pl_stove#0/steel", "at": [20.6, 0.06, 2.6], "size": [1.57, 0.04, 1.57], "gap": 0.038, "nearest": "pw_calloway_floor#5/timber", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "pw_galley#0/teal", "at": [12.1, 1.55, -3.65], "size": [0.09, 0.09, 0.09], "gap": 0.04, "nearest": "pw_galley#0/lamp_warm", "pieces": 1, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "own:glasshouse_5/white_panel", "at": [-6.86, 2.68, -7.15], "size": [0.16, 0.35, 0.16], "gap": 0.014, "nearest": "own:glasshouse_5/white_panel", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "pw_stall#0/steel_dark", "at": [-8.1, 1.12, -3.55], "size": [0.11, 0.3, 0.4], "gap": 0.03, "nearest": "pw_stall#0/white_panel", "pieces": 2},
+{"check": "loose", "what": "touches nothing", "part": "own:glasshouse_4/lamp_cool", "at": [12.73, 2.68, -12.73], "size": [0.44, 0.04, 0.44], "gap": 0.185, "nearest": "pl_glass_4#14/white", "pieces": 1, "times": 12},
+{"check": "loose", "what": "touches nothing", "part": "pw_galley#0/white", "at": [12.34, 1.55, -3.65], "size": [0.09, 0.09, 0.09], "gap": 0.04, "nearest": "pw_galley#0/lamp_warm", "pieces": 1, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "own:glasshouse_1/lamp_cool", "at": [0.0, 2.68, 23.0], "size": [0.5, 0.04, 0.12], "gap": 0.26, "nearest": "pl_glass_4#3/glass", "pieces": 1, "times": 3},
+{"check": "loose", "what": "touches nothing", "part": "pw_galley#0/orange", "at": [12.58, 1.55, -3.65], "size": [0.09, 0.09, 0.09], "gap": 0.04, "nearest": "pw_galley#0/lamp_warm", "pieces": 1, "times": 2},
+{"check": "ends", "what": "pipe ends in the air", "part": "pw_reef_ceiling#4/white_panel", "at": [-14.0, 3.97, -2.5], "thick": 0.26, "long": 4.02, "points": [-1.0, 0.0, 0.0], "free": 3.0, "times": 13},
+{"check": "ends", "what": "pipe ends in the air", "part": "pl_stove#0/rust", "at": [20.6, 1.5, 2.6], "thick": 0.3, "long": 2.51, "points": [0.0, 1.0, 0.0], "free": 2.41},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:glasshouse_2/teal", "at": [7.21, 2.8, 7.21], "thick": 0.08, "long": 15.67, "points": [-0.71, -0.0, -0.71], "free": 0.12, "times": 8},
+{"check": "ends", "what": "short arm, hose or strut has a bare end", "part": "pw_galley#0/steel_bright", "at": [14.15, 1.18, -3.6], "thick": 0.036, "long": 0.43, "points": [0.0, -0.62, 0.78], "free": 1.89},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:glasshouse_1/teal", "at": [0.0, 2.8, 10.2], "thick": 0.08, "long": 15.6, "points": [-0.0, -0.0, -1.0], "free": 0.12, "times": 2},
+{"check": "room", "what": "door door_glass_4: no space for a person on one side", "part": "", "at": [7.09, -0.01, -7.09]},
+{"check": "moves", "what": "door goes through it", "part": "pl_glass_4#0/white_panel", "at": [2.94, -0.01, 10.01], "mover": "own:door_glass_1", "deep": 0.66, "open": [1.0, 1.0, 1.0], "size": [0.12, 0.7, 4.0]},
+{"check": "moves", "what": "door goes through it", "part": "pl_glass_4#4/white_panel", "at": [9.24, 0.64, 4.92], "mover": "own:door_glass_2", "deep": 0.66, "open": [1.0, 1.0, 1.0], "size": [2.9, 0.7, 2.9], "times": 4}
+]

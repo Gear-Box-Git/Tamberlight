@@ -60,7 +60,10 @@ fn load_ships(folder: &Path) -> Result<std::collections::HashMap<String, ShipSpe
 }
 
 impl Host {
-    pub fn start(options: HostOptions) -> Result<Self, String> {
+    pub fn start(mut options: HostOptions) -> Result<Self, String> {
+        if options.previews.contains(&Preview::Stories) && !options.previews.contains(&Preview::Outposts) {
+            options.previews.insert(Preview::Outposts);
+        }
         fs::create_dir_all(&options.folder).map_err(|e| format!("{}: {e}", options.folder.display()))?;
         // The save is opened first: its lock is what stops a second server on one folder.
         let mut store = SqliteStore::open(options.folder.join("world.tlsave")).map_err(|e| e.to_string())?;
@@ -78,6 +81,7 @@ impl Host {
         if previews.contains(&Preview::Social) {
             game.social = Some(tl_social::Rules::load(&options.data)?);
         }
+        game.data = Some(options.data.clone());
         for preview in previews {
             match game.turn_on(preview) {
                 // Not every name has something behind it yet.
@@ -106,7 +110,7 @@ impl Host {
             match event {
                 ServerEvent::Join { account, conn, name } => {
                     // Someone who dropped out has a body here still, and keeps their place.
-                    if !self.game.has(account) && self.game.people() >= self.players {
+                    if !self.game.has(account) && self.game.people() >= self.players && !self.game.free_a_place() {
                         self.net.refuse(account, RefuseReason::Full);
                         continue;
                     }

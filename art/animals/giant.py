@@ -10,9 +10,11 @@ PH = dict(HL=0.0, ML=1 / 3, FL=2 / 3, HR=0.5, MR=5 / 6, FR=1 / 6)     # wave fro
 
 
 def build():
-    c = Creature("sill_giant", 0.21, 42000, 6)
+    c = Creature("sill_giant", 0.17, 46000, 6)
     c.meta["size"] = 52.0
-    c.spread = 18
+    c.spread = 20
+    c.meta["look"] = dict(grain="hide", grain_size=3.4, grain_depth=0.75, grain_shade=0.65, iris="#3F6474", iris_rim="#0B151B", white="#2B353B",
+                          iris_size=0.88, pupil=[0.70, 0.26], lid="#39434A", through="#5E90A6")
     B = c.bone
     B("body", "root", (0, 21.5, 0)); B("ribs", "body", (0, 20, 1))
     B("chest", "body", (0, 21.5, -7)); B("hips", "body", (0, 21.0, 8))
@@ -27,44 +29,55 @@ def build():
                 c.blob("ribs", (s * 6.25 * math.cos(a) * (1 - 0.0035 * (z - 1) ** 2), 20.2 + 5.6 * math.sin(a), z + 0.8 * a), (0.42, 0.75, 0.34), 0.7)
     trunk = [v3(0, 22.5, -13.5), v3(0, 21.4, -17.5), v3(0, 18.8, -20.8), v3(0, 15.6, -22.8), v3(0, 12.2, -23.9), v3(0, 9.0, -24.4), v3(0, 6.2, -24.6)]
     t = c.chain("trunk", "chest", trunk)
-    c.tube(["chest"] + t, [v3(0, 21.8, -10)] + trunk + [v3(0, 4.0, -24.6)], [4.7, 3.5, 2.75, 2.1, 1.65, 1.32, 1.1, 1.0, 1.25], 1.6, (0.9, 1, 1))
+    line, girth = [v3(0, 21.8, -10)] + trunk + [v3(0, 4.0, -24.6)], [4.7, 3.5, 2.75, 2.1, 1.65, 1.32, 1.1, 1.0, 1.25]
+    from scipy.interpolate import CubicSpline, PchipInterpolator
+    way, wide = CubicSpline(range(9), np.array(line)), PchipInterpolator(range(9), girth)
+    at = np.linspace(0, 8, 8 * 8 + 1)
+    c.tube([(["chest"] + t)[int(x)] for x in at[:-1]], [way(x) for x in at],                     # skin gathered in rings
+           [wide(x) * (1 + 0.032 * (-1) ** i * min(1, x / 1.5)) for i, x in enumerate(at)], 1.2, (0.9, 1, 1))
     c.blob(t[0], (0, 23.6, -15.6), (2.7, 1.9, 2.6), 1.5)                    # brow over the trunk root
     for s in (-1, 1):
         for i in range(3):                                                  # three small eyes a side
-            c.ball(t[0], (3.02 * s - 0.10 * i * s, 23.1 - 0.62 * i, -15.3 - 0.75 * i), 0.27 - 0.04 * i, srgb("#0B0F12"), 0.05)
+            q = v3(3.02 * s - 0.10 * i * s, 23.1 - 0.62 * i, -15.3 - 0.75 * i)
+            c.eye(t[0], q, 0.36 - 0.05 * i, (s, 0.05, -0.45), 1, opening=(0.95, 0.58), lid=0.62, tint=0.6, stick=(q, -0.13, (s, 0.05, -0.45)))
         c.blob(t[0], (2.55 * s, 23.9, -15.6), (0.8, 0.45, 1.6), 0.6)
     for i in range(16):                                                     # frost on the crown
         q = v3(c.rng.normal(0, 0.9), 0, c.rng.uniform(-16.8, -11.5)); q[1] = 25.6 - 0.16 * q[0] ** 2 - 0.12 * max(0, -13.5 - q[2]) ** 2 - 0.5
         L = c.rng.uniform(0.7, 2.0)
-        c.horn(t[0] if q[2] < -13 else "chest", [q - v3(0, 0.6, 0), q + v3(0, 0.6 * L, 0.2 * L), q + v3(0, L, 0.4 * L)], [0.6, 0.42, 0.06], ICE, 5, 0.14, 0.2, 0.7, 0.0, True)
+        c.horn(t[0] if q[2] < -13 else "chest", [q - v3(0, 0.6, 0), q + v3(0, 0.6 * L, 0.2 * L), q + v3(0, L, 0.4 * L)], [0.6, 0.42, 0.06], ICE, 6, 0.14, 0.2, 0.7, 0.0, True, detail=0.12, thin=0.9)
     for i in range(5):                                                      # lips
         a = 2 * math.pi * i / 5
         d = v3(math.cos(a), 0, math.sin(a))
         pt = v3(0, 4.3, -24.6) + d * 0.75
         q = B(f"lip{i + 1}", t[-1], pt)
-        c.tube([q], [pt, pt + d * 0.55 + v3(0, -1.35, 0), pt + d * 0.25 + v3(0, -2.25, 0)][:2], [0.62, 0.34], 0.25)
+        c.tube([q], [pt, pt + d * 0.38 + v3(0, -0.75, 0), pt + d * 0.45 + v3(0, -1.40, 0)], [0.66, 0.56, 0.34], 0.35)
+        for k in range(3):                                                  # ridges that grip
+            c.blob(q, pt + d * (0.02 + 0.10 * k) + v3(0, -0.75 - 0.30 * k, 0), (0.30, 0.09, 0.30), 0.12)
     tl = c.chain("tail", "hips", [(0, 20.4, 15.2), (0, 18.2, 17.8), (0, 15.4, 19.2), (0, 12.6, 19.8)])
     c.tube(tl, [c.head(b) for b in tl] + [v3(0, 9.6, 20.0)], [2.6, 1.6, 1.05, 0.75, 0.55], 1.2)
     for s, S in ((-1, "L"), (1, "R")):
-        for q, z, par, kz in (("F", -8.5, "chest", 1.4), ("M", 0.8, "body", -1.2), ("H", 9.8, "hips", -1.6)):
-            pts = [v3(4.3 * s, 19.5, z), v3(6.1 * s, 12.0, z + kz), v3(6.3 * s, 3.4, z)]
+        for q, z, par, kz in (("F", -9.9, "chest", 1.4), ("M", 0.8, "body", -1.2), ("H", 11.2, "hips", -1.6)):
+            w = 0.6 if q == "M" else -0.4                                   # the middle pair stands wider, clear of the others
+            pts = [v3(4.3 * s, 19.5, z * 0.95), v3((6.1 + w) * s, 12.0, z + kz), v3((6.3 + w) * s, 3.4, z)]
             n = q + S
             b = [B(f"{n}_upper", par, pts[0])]
             b.append(B(f"{n}_lower", b[0], pts[1])); b.append(B(f"{n}_foot", b[1], pts[2]))
             c.tube(b[:2], pts, [3.1, 1.95, 1.60], 1.3, (0.9, 1, 1))
             c.blob(b[1], pts[1], (1.95, 2.0, 2.0), 0.9)
             c.tube([b[2]], [pts[2] + v3(0, 0.3, 0), pts[2] * v3(1, 0, 1) + v3(0, 1.35, 0)], [1.65, 2.05], 0.6)
-            c.blob(b[2], pts[2] * v3(1, 0, 1) + v3(0, 0.95, -0.2), (2.45, 0.98, 2.6), 0.6)
+            c.blob(b[2], pts[2] * v3(1, 0, 1) + v3(0, 0.95, -0.2), (2.25, 0.98, 2.35), 0.6)
             for k in range(5):
                 a = -math.pi / 2 + (k - 2) * 0.52
                 d = v3(math.cos(a), 0, math.sin(a))
-                o = pts[2] * v3(1, 0, 1) + d * 2.1
-                c.horn(b[2], [o + v3(0, 1.0, 0), o + d * 0.55 + v3(0, 0.75, 0), o + d * 1.0 + v3(0, 0.05, 0)], [0.60, 0.46, 0.08], BLACK, 9, 0.5, 0.6)
+                o = pts[2] * v3(1, 0, 1) + d * 1.75
+                c.blob(b[2], o + d * 0.22 + v3(0, 0.80, 0), (0.62, 0.62, 0.62), 0.30)       # toe
+                c.nail(b[2], [o + d * 0.55 + v3(0, 0.90, 0), o + d * 0.95 + v3(0, 0.80, 0), o + d * 1.22 + v3(0, 0.45, 0), o + d * 1.32 + v3(0, 0.10, 0)], [0.44, 0.42, 0.31, 0.12],
+                       lambda V, t: mix(mix(BLACK, HIDE, 0.35 * (1 - t)), BLACK * 0.6, 0.5 + 0.5 * noise(V, 0.6, 3)), 0.24, 15, ridges=(5, 0.05), rough=0.5, bump=0.6, detail=0.2)
             for k in range(7):                                              # icicles behind the knee
                 a = c.rng.uniform(0.2, math.pi - 0.2)
                 o = pts[1] + v3(1.75 * math.cos(a), -0.6, 1.75 * math.sin(a))
                 L = c.rng.uniform(0.8, 2.4)
-                c.horn(b[0], [o + v3(0, 0.5, 0), o - v3(0, 0.5 * L, 0), o - v3(0, L, 0)], [0.24, 0.14, 0.02], ICE, 6, 0.12, 0.1)
+                c.horn(b[0], [o + v3(0, 0.5, 0), o - v3(0, 0.5 * L, 0), o - v3(0, L, 0)], [0.24, 0.14, 0.02], ICE, 8, 0.12, 0.1, detail=0.1, thin=0.9)
             c.leg(n, b, pts[2] * v3(1, 0, 1))
     r = c.rng
     for i in range(150):                                                    # a ridge of old ice along the back
@@ -76,12 +89,12 @@ def build():
         L = r.uniform(1.4, 5.6) * math.exp(-2.6 * a * a) * (0.45 + 0.55 * math.exp(-((z - 1) / 8) ** 2))
         b = "chest" if z < -4 else "body" if z < 5 else "hips"
         w = r.uniform(0.6, 1.5)
-        c.horn(b, [p - up * 0.9, p + up * 0.62 * L, p + up * L], [w, w * 0.66, w * 0.10], mix(ICE, FROST, r.random()), int(r.integers(4, 7)), 0.14, 0.2, r.uniform(0.45, 0.9), 0.0, True)
+        c.horn(b, [p - up * 0.9, p + up * 0.62 * L, p + up * L], [w, w * 0.66, w * 0.10], mix(ICE, FROST, r.random()), int(r.integers(5, 8)), 0.14, 0.2, r.uniform(0.45, 0.9), 0.0, True, detail=0.12, thin=0.9)
     for i in range(46):                                                     # icicles along the belly
         z = r.uniform(-9, 12); s = 1 if i % 2 else -1
         o = v3(s * r.uniform(3.6, 5.4), 0, z); o[1] = 20.2 - 5.5 * math.sqrt(max(0.05, 1 - (o[0] / 6.3) ** 2 - ((z - 1) / 14) ** 2)) + 0.2
         L = r.uniform(0.7, 3.0)
-        c.horn("ribs", [o + v3(0, 0.5, 0), o - v3(0, 0.5 * L, 0), o - v3(0, L, 0)], [0.24, 0.13, 0.02], ICE, 6, 0.12, 0.1)
+        c.horn("ribs", [o + v3(0, 0.5, 0), o - v3(0, 0.5 * L, 0), o - v3(0, L, 0)], [0.24, 0.13, 0.02], ICE, 8, 0.12, 0.1, detail=0.1, thin=0.9)
     clips(c, t, tl)
     return c
 
@@ -117,10 +130,10 @@ def clips(c, trunk, tail):
             return legs(p, u, T, duty, v, w)
         return f
     for nm, w in (("walk", 0), ("walk_left", 0.05), ("walk_right", -0.05)):
-        add_clip(c, nm, 11.0, walk(11.0, 0.72, 1.1, w), speed=1.1, turn=w, contacts=contacts(c, PH, 0.72), cycle="walk",
+        add_clip(c, nm, 11.0, walk(11.0, 0.62, 1.1, w), speed=1.1, turn=w, contacts=contacts(c, PH, 0.62), cycle="walk",
                  events=[["step", round(((PH[n]) % 1) * 11, 3), n] for n in PH])
     for nm, w in (("turn_left", 0.045), ("turn_right", -0.045)):
-        add_clip(c, nm, 11.0, walk(11.0, 0.72, 0, w), turn=w, contacts=contacts(c, PH, 0.72), cycle="turn")
+        add_clip(c, nm, 11.0, walk(11.0, 0.62, 0, w), turn=w, contacts=contacts(c, PH, 0.62), cycle="turn")
 
     REACH = (0.13, 0.15, 0.12, 0.02, -0.06, -0.06, -0.02)
 
@@ -157,7 +170,7 @@ def clips(c, trunk, tail):
     add_clip(c, "shake", 5.5, shake, False, contacts=planted(c), events=[["ice_falls", 1.5]])
 
 
-def paint(V, N, W):
+def paint(c, V, N, W):
     x, y, z = V.T
     n1, n2 = noise(V, 0.05, 13), noise(V, 0.22, 14)
     col = mix(HIDE, BLACK, np.clip(0.35 + 0.5 * n1 + 0.25 * n2 - (y - 14) / 40, 0, 0.85))
@@ -165,7 +178,9 @@ def paint(V, N, W):
     col = mix(col, FROST, 0.85 * frost)
     salt = np.clip((2.2 - y) / 2.0, 0, 1)
     col = mix(col, FROST * 0.8, 0.45 * salt)
-    return dict(col=col, rough=0.86 - 0.35 * frost, bump=1.0)
+    hole = np.clip(1.5 - np.hypot(x, z + 24.6) / 0.62, 0, 1) * (y < 4.6)
+    col = mix(col, srgb("#3A2A2C"), hole)                                  # the throat between the lips
+    return dict(col=col, rough=0.88 - 0.22 * frost - 0.3 * hole, bump=0.7, detail=1 - 0.35 * frost)
 
 
-DETAIL = dict(cells=1.1, folds=0.55, depth=0.14, stretch=(1, 0.7, 1), cell_mix=0.6, fold_mix=1.1, dirt=0.5, blotch=0.12, blotch_mix=0.3)
+DETAIL = dict(cells=1.1, folds=0.55, depth=0.07, stretch=(1, 0.7, 1), cell_mix=0.6, fold_mix=1.1, dirt=0.3, blotch=0.12, blotch_mix=0.3)

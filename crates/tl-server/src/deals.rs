@@ -84,6 +84,8 @@ pub struct Deals {
     /// Seconds since the market last moved.
     waited: i64,
     pub(crate) works: Works,
+    /// Who may not take from whoever asks now, and whom they may not take from.
+    pub(crate) hands_off: (Vec<AccountId>, Vec<AccountId>),
     /// Unix seconds at the last request.
     pub(crate) now: u64,
     pub(crate) out: Vec<(AccountId, DealNews)>,
@@ -137,7 +139,7 @@ impl Deals {
         }
         let works = Works::open(jobs)?;
         let loaded = jobs.ledger().reloads();
-        Ok(Self { market, loaded, traders, dirty: BTreeSet::new(), tables: vec![], asked: vec![], waited: 0, works, now: 0, out: vec![] })
+        Ok(Self { market, loaded, traders, dirty: BTreeSet::new(), tables: vec![], asked: vec![], waited: 0, works, hands_off: Default::default(), now: 0, out: vec![] })
     }
 
     fn saved<S: Storage>(jobs: &mut Jobs<S>) -> Result<Option<MarketState>, JobError> {
@@ -218,6 +220,7 @@ impl Deals {
         // has to tell the job.
         let again = !matches!(ask, DealAsk::Buy { .. }) && jobs.ledger_mut().applied(ctx.tx)?.is_some();
         if !again {
+            self.fair(jobs, town, who, &ask)?;
             self.act(jobs, town, ctx, who, ask)?;
         }
         show(self, jobs, town, who)?;
@@ -225,6 +228,33 @@ impl Deals {
             self.show_shop(jobs, town, who)?; // the crate or the money moved there too
         }
         Ok(())
+    }
+
+    /// Refuses what would pass something from a student to their mentor, or could at the wrong price.
+    fn fair<S: Storage>(&self, jobs: &Jobs<S>, town: &impl Town, who: AccountId, ask: &DealAsk) -> Result<(), JobError> {
+        let (from_me, from_them) = &self.hands_off;
+        if from_me.is_empty() && from_them.is_empty() {
+            return Ok(());
+        }
+        let either = |other: Option<AccountId>| other.is_some_and(|o| from_me.contains(&o) || from_them.contains(&o));
+        let gives = |giver: AccountId, taker: AccountId| if giver == who { from_me.contains(&taker) } else { from_them.contains(&giver) };
+        let wrong = match ask {
+            DealAsk::BuyListed { id } => either(jobs.listings().find(|(i, _)| i == id).map(|(_, l)| l.seller)),
+            DealAsk::Fill { id, .. } => either(jobs.orders().find(|(i, _)| i == id).map(|(_, o)| o.buyer)),
+            DealAsk::Sign { id } => either(jobs.postings().find(|(i, _)| i == id).map(|(_, p)| p.poster)),
+            DealAsk::Pay { to, .. } => town.account(*to).is_some_and(|to| from_me.contains(&to)),
+            DealAsk::Offer { credits, items } => (*credits > 0 || !items.is_empty()) && self.across(who).is_some_and(|o| from_me.contains(&o)),
+            // The lesson may have begun with things on the table.
+            DealAsk::Agree { .. } => self.table(who).is_some_and(|i| {
+                let [a, b] = self.tables[i].sides();
+                [(a, b), (b, a)].into_iter().any(|(giver, taker)| (giver.credits > 0 || !giver.items.is_empty()) && gives(giver.who, taker.who))
+            }),
+            _ => false,
+        };
+        if wrong { Err(Refusal::NotAllowed.into()) } else { Ok(()) }
+    }
+    fn across(&self, who: AccountId) -> Option<AccountId> {
+        self.tables[self.table(who)?].sides().iter().map(|s| s.who).find(|w| *w != who)
     }
 
     fn act<S: Storage>(&mut self, jobs: &mut Jobs<S>, town: &impl Town, ctx: Ctx, who: AccountId, ask: DealAsk) -> Result<(), JobError> {

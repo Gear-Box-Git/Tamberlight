@@ -49,6 +49,17 @@ const BACK := {
 	"Busy": "You were brought back a moment ago. It can be had again five minutes after the last time.",
 	"NotAllowed": "Not while you are in a seat, holding a gun, in a fight, wanted or in prison.",
 }
+## Why a burn or its plan ended. See "burn_ended" in UiState.ship.
+const BURN_ENDED := {
+	"no_fuel": "No fuel", "broken": "The engines, the long drive or the heat panels failed", "air": "You met air",
+	"dropped": "You left travel mode", "strayed": "The ship drifted too far, set it again on the map",
+}
+## News of your own suit: a tl_core SuitNews.
+const SUIT := {
+	"AirLow": ["Air is running low. Get back aboard", "attention"],
+	"AirGone": ["The air is gone. Get inside now", "danger"],
+	"BroughtBack": ["You passed out and were brought back aboard", "attention"],
+}
 const MODES := {"Work": "Space", "Travel": "Travel", "Air": "Air"}
 
 
@@ -64,6 +75,35 @@ static func back(news: Array) -> Array:
 
 static func refusal(why: String) -> String:
 	return REFUSALS.get(why, REFUSALS["Invalid"])
+
+
+## What mentors earn, by its key.
+const LOOKS := {
+	"patch_first_lesson": "First lesson patch",
+	"paint_training_stripes": "Training stripes paint",
+	"jacket_instructor": "Instructor's jacket",
+	"patch_still_flying": "Still flying patch",
+	"paint_wingman_white": "Wingman white paint",
+	"jacket_flight_school": "Flight school jacket",
+}
+
+
+## News of a lesson: [words, tone].
+static func lesson(news: Dictionary) -> Array:
+	match news["type"]:
+		"Began":
+			return ["Your lesson with %s has begun. It counts after %d minutes" % [news["with"], news["minutes"]] if news["teaching"] else "%s is your mentor now. They cannot take money, cargo or ships from you" % news["with"], "good"]
+		"NotYet":
+			return ["You and %s have work to finish that one of you pays the other for. The lesson can begin after it" % news["with"], ""]
+		"Counts":
+			return ["Your lesson with %s counts now" % news["with"], "good"]
+		"Over":
+			if news["teaching"]:
+				return ["Your lesson with %s is over%s" % [news["with"], "" if news["counted"] else ". It was too short to count"], ""]
+			return ["Your lesson with %s is over. %s" % [news["with"], "Say what you thought of it under Friends and party" if news["counted"] else "You can ask for a mentor again there"], ""]
+		"Earned":
+			return ["You earned something for teaching: %s" % LOOKS.get(news["look"], news["look"]), "good"]
+	return ["", ""]
 
 
 const ASKED := {
@@ -88,6 +128,13 @@ const TOWER := {
 		"Landed": "You are down. Welcome to Corrin Ring.",
 		"Fined": "You landed without asking. That is a fine. Do call next time.",
 	},
+	"picket": {
+		"Cleared": "Picket 9. The arm is yours. Come in slowly, right side to us.",
+		"Queue": "The arm is taken. You are number {place}. Hold well off.",
+		"TooFast": "Too fast. Slow down or turn away.",
+		"Landed": "You are fast to the arm. Open up when you are ready.",
+		"Fined": "You docked without asking. That is a fine.",
+	},
 	"vantry": {
 		"Cleared": "You're clear for pad {pad}. Follow the lights, and mind the wind.",
 		"Queue": "Full house down here. You're number {place} in the queue. Hold where you are.",
@@ -96,8 +143,8 @@ const TOWER := {
 		"Fined": "You never called, so that's a fine. Say hello next time, it's cheaper.",
 	},
 }
-const TOWER_OF := {5: "corrin", 6: "corrin", 7: "vantry"}
-const TOWER_NAMES := {"corrin": "Corrin tower", "vantry": "Vantry tower"}
+const TOWER_OF := {5: "corrin", 6: "corrin", 7: "vantry", 51: "picket"}
+const TOWER_NAMES := {"corrin": "Corrin tower", "vantry": "Vantry tower", "picket": "Picket 9"}
 
 
 static func tower_name(station: int) -> String:

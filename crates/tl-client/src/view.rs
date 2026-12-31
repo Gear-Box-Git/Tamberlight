@@ -224,7 +224,7 @@ impl View {
     /// Steps out of ships until the pose is measured from a body or the star.
     pub fn outside(&self, mut pose: Pose, depth: u8) -> Option<Pose> {
         let mut left = 8u8.checked_sub(depth)?;
-        while let FrameId::Interior(ship) = pose.frame {
+        while let FrameId::Interior(ship) | FrameId::Beside(ship) = pose.frame {
             left = left.checked_sub(1)?;
             pose = pose.out_of(&self.pose(ship)?);
         }
@@ -250,7 +250,7 @@ impl View {
         match frame {
             FrameId::System => Some(sys),
             FrameId::Body(b) => Some(sys.into_frame(&self.world.body_pose_at(b, self.now), frame)),
-            FrameId::Interior(ship) => {
+            FrameId::Interior(ship) | FrameId::Beside(ship) => {
                 let parent = self.system(self.outside(self.pose(ship)?, depth + 1)?);
                 Some(sys.into_frame(&parent, frame))
             }

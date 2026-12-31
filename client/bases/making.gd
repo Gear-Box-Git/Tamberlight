@@ -25,6 +25,8 @@ static func heard(was: Dictionary, news: Dictionary) -> Dictionary:
 		"Open":
 			out["open"] = true
 			out["bases"] = news["bases"]
+			if news["bases"]:
+				BaseModel.piece("tent")  # reads them all, while the screen is still dark and nobody sees it wait
 		"Bench": out["bench"] = news
 		"Base": out["base"] = news
 		"Ground": out["ground"] = news

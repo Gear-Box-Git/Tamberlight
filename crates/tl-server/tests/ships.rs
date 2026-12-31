@@ -63,9 +63,10 @@ fn walks(game: &mut Game<MemoryStorage>, who: AccountId) -> f64 {
         _ => panic!("not on foot"),
     };
     let mut best: f64 = 0.0;
-    for turn in 0..4 {
+    let ahead = at(game).last_input_yaw;
+    for turn in 0..8 {
         let from = at(game);
-        let yaw = from.last_input_yaw + f64::from(turn) * 1.6;
+        let yaw = ahead + f64::from(turn) * std::f64::consts::FRAC_PI_4;
         for _ in 0..30 {
             game.step(|_, _| Control::Foot(FootInput { yaw, move_dir: DVec3::NEG_Z, ..Default::default() }));
         }

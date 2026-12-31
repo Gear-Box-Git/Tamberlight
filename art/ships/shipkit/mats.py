@@ -18,7 +18,7 @@ TILE = {
     "lining":   ("#D9D6CF", .55, 0, 1.2, "cloud"),     # painted wall panel
     "deck":     ("#6E6E6C", .60, .1, 1.2, "deck"),     # floor plates with seams
     "ribbed":   ("#CFCCC4", .55, 0, 0.6, "ribs"),      # pressed ribbed wall
-    "grate":    ("#4A4A48", .55, .7, 0.4, "grate"),    # floor grating, opaque
+    "grate":    ("#74746F", .58, .45, 0.4, "grate"),    # floor grating, opaque
     "tile":     ("#2B2927", .82, 0, 1.6, "tiles"),     # black heat tile
     "tilegrey": ("#57534E", .80, 0, 1.6, "tiles"),     # grey heat tile
     "bare":     ("#8A8884", .38, .95, 1.0, "brushed"), # bare metal
@@ -30,7 +30,7 @@ TILE = {
     "woolsage": ("#6A806E", .95, 0, 0.4, "wool"),
     "woolrust": ("#9C5337", .95, 0, 0.4, "wool"),
     "leather":  ("#6B3B26", .55, 0, 0.5, "leather"),
-    "wood":     ("#A9814F", .45, 0, 1.0, "wood"),
+    "wood":     ("#A27A4B", .48, 0, 1.0, "wood"),      # oiled oak in glued staves, grain along the longer side of each piece
     "rubber":   ("#1C1C1B", .85, 0, 0.5, "cloud"),
     "walnut":   ("#5B3322", .32, 0, 1.2, "grain"),    # polished panel
     "parquet":  ("#64392A", .38, 0, 1.2, "planks"),   # walnut floorboards
@@ -89,8 +89,42 @@ def _cells(x, y, k, rng):
     return second-first, tone[(cy+near % 3-1) % k, (cx+near//3-1) % k]
 
 
+def _streaks(n, along, across, rng):
+    """Tiling noise drawn out along x: blotches `along` by `across` pixels, spread 1."""
+    fy, fx = np.meshgrid(np.fft.fftfreq(n), np.fft.fftfreq(n), indexing="ij")
+    a = np.fft.ifft2(np.fft.fft2(rng.standard_normal((n, n)))*np.exp(-2*((fx*along)**2+(fy*across)**2)*np.pi)).real
+    return (a-a.mean())/a.std()
+
+
+def _oak(n, rng, rough, base):
+    """Oak staves glued edge to edge, grain along x. A tile is 1 m, so a pixel is about 1 mm."""
+    mm = n/1000
+    edges = np.array([0, 118, 251, 366, 502, 613, 748, 871, 1000])/1000        # stave edges
+    y = (np.arange(n)+.5)/n
+    row = np.searchsorted(edges, y, side="right")-1
+    slow, wander = _streaks(n, 260*mm, 26*mm, rng), _streaks(n, 420*mm, 60*mm, rng)
+    rings, fine_, pores, fleck = np.zeros((n, n)), _streaks(n, 90*mm, max(1, .8*mm), rng), _streaks(n, 16*mm, max(.6, .5*mm), rng), _streaks(n, 700*mm, 5*mm, rng)
+    tone = np.zeros((n, 1))
+    for k in range(len(edges)-1):                                              # every stave is cut from another board
+        at = row == k
+        mid = rng.uniform(-.3, 1.3)                                            # where the heart of the tree lies across it
+        u = np.abs((y[at]-edges[k])/(edges[k+1]-edges[k])-mid)[:, None]
+        shift = int(rng.integers(n))
+        q = 5.5*u**.8*(1+.25*rng.random())+.38*np.roll(slow, shift, 1)[at]+.45*np.roll(wander, shift, 1)[at]
+        rings[at] = ((q*2.2) % 1)**2.2                                         # slow growth darkens, then a sharp edge
+        tone[at] = rng.uniform(-1, 1)
+    d = np.min(np.abs(y[:, None]-edges[None]), 1)[:, None]*1000                # mm from a glue line
+    glue = np.exp(-(d/.9)**2)*np.ones((1, n))
+    dark = np.clip(pores-1.15, 0, 1.5)
+    shade = (1+.085*tone)*(1-.15*(rings-.3))*(1+.045*fine_+.020*fleck)*(1-.20*dark)*(1-.38*glue)
+    warm = (.35*tone+.8*(rings-.3))[..., None]*np.array([.010, -.004, -.022])  # late wood is redder
+    return shade, .02*fine_-.10*dark-.05*rings-.35*glue, rough+.05*rings+.14*dark+.03*fine_, warm
+
+
 def make_tile(name, folder, n=512):
     color, rough, metal, size, kind = TILE[name]
+    if kind in ("wood", "grain") and n == 512:
+        n = 1024                                               # fine grain needs a pixel per millimetre
     rng = np.random.default_rng(sum(map(ord, name)))
     y, x = np.mgrid[0:n, 0:n]/n
     cloud, grain = periodic_noise(n, n, n/2, rng), periodic_noise(n, n, 6, rng, .6)
@@ -142,8 +176,7 @@ def make_tile(name, folder, n=512):
         c = periodic_noise(n, n, 18, rng, 1.0)
         shade, h, r = shade*(1+.22*c), h+1.2*c, r-.15*c
     elif kind == "wood":
-        w = np.sin(2*np.pi*(y*9+.35*periodic_noise(n, n, n, rng, 2)))
-        shade = shade*(1+.10*w)
+        shade, h, r, tint = _oak(n, rng, rough, rgb(color))
     elif kind == "cells":
         edge, tone = _cells(x, y, 14, rng)
         g = np.clip(1-edge/.10, 0, 1)
@@ -154,9 +187,11 @@ def make_tile(name, folder, n=512):
             g = np.maximum(g, a*np.clip(1-_cells(x, y, k, rng)[0]/w, 0, 1))
         shade, h = shade*(1-.5*g)*(1+.10*cloud), h+2*g
     elif kind == "grain":                                      # fine upright figure, no obvious repeat
-        c = periodic_noise(n, n, n, rng, 1.8)
-        w = np.sin(2*np.pi*(x*14+1.6*c))*.6+np.sin(2*np.pi*(x*47+3*c))*.4
-        shade = shade*(1+.13*w+.10*cloud)
+        mm = n/1000/size
+        q = 7*x+.55*_streaks(n, 500*mm, 45*mm, rng).T+.10*_streaks(n, 160*mm, 14*mm, rng).T
+        rings, fine_ = (q*2.4 % 1)**1.8, _streaks(n, 110*mm, max(1, 1.4*mm), rng).T
+        dark = np.clip(_streaks(n, 14*mm, max(.6, .6*mm), rng).T-1.2, 0, 1.5)
+        shade, h, r = (1-.22*(rings-.35))*(1+.07*fine_+.05*cloud)*(1-.22*dark), .01*fine_-.05*dark, r+.10*dark
     elif kind == "planks":                                     # boards along y, ends staggered
         row = np.floor(x*8)
         off = rng.random(8)[row.astype(int)]

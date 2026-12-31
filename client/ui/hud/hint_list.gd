@@ -27,7 +27,7 @@ func show_state(s: UiState) -> void:
 		# Both are null with empty hands.
 		if s.person.get("carrying"): tool = "Carrying %s" % s.person["carrying"]
 		elif s.person.get("tool"): tool = str(s.person["tool"])
-	var next_keys := UiFlightHints.of(s, controls)
+	var next_keys := UiFlightHints.of(s, controls) + UiFlightHints.floating(s)
 	var said := next_keys.map(func(p: Dictionary) -> String: return p["action"])
 	var prompts := next_keys + s.prompts.filter(func(p: Dictionary) -> bool: return not p.get("action", "") in said) + UiFlightHints.dampeners(s)
 	var next := [tool, prompts]

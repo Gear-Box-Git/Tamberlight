@@ -4,9 +4,11 @@
 //! the air, the ground underneath, and moving between frames. Nothing here knows about players
 //! or the network.
 
+pub mod air;
 mod burn;
 pub mod base;
 pub mod cabin;
+mod docks;
 mod frames;
 mod hull;
 mod outposts;
@@ -18,15 +20,20 @@ mod rough;
 mod scene;
 mod ship;
 mod shot;
+mod spacewalk;
 pub mod spots;
+mod suit;
 pub mod wick;
 
 pub use burn::{clear_burn, plot_burn};
+pub use docks::{dock_target, mated, ports, ship_docks, Mated, Port, ShipDock};
 pub use frames::{change_ship_frame, frame_for, give_pad};
 pub use hull::{balls, ship_in_way, AllDoors, Standing};
 pub use own::Own;
 pub use person::{bring_in, first_hit, leave_seat, make_room, people_agree, seat_pose, step_person, Aboard, Around};
-pub use pads::{pad_target, pads};
+pub use pads::{berths, pad_target, pads};
 pub use scene::{scene, Built};
+pub use suit::{pressure_at, Suit};
+pub use spacewalk::Way;
 pub use ship::{coasting, ground_under, ships_agree, step_ship};
 pub use shot::{through, Struck};

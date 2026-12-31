@@ -76,6 +76,7 @@ func _on_state(id: int, state: Dictionary) -> void:
 		_holds[id] = now
 		if now != before and before >= 0:
 			_sound("crate/set", before)
+			_places.erase(before) # where it was lifted from
 		if now != before and now >= 0:
 			_sound("crate/lift", now)
 	elif state.get("ship") == null and state.get("pose") is Dictionary:

@@ -62,3 +62,21 @@ static func hud_crowd(root: Node) -> UiHud:
 		if at[0] == "crowded air":
 			(at[2] as Callable).call(h)
 	return h
+
+
+## The longest tip of each kind, as a new player meets it.
+static func hud_tip(root: Node) -> UiHud:
+	return _tip(_make(root, "foot", ["Juno", "Hold on."]), "around_foot")
+
+
+static func hud_tip_ship(root: Node) -> UiHud:
+	return _tip(_make(root, "space", ["Juno", "Hold on."]), "around_ship")
+
+
+static func _tip(h: UiHud, id: String) -> UiHud:
+	UiSettings.shared().tips_seen.clear()
+	h.tips._looked = true
+	h.tips.showing = id
+	h.tips._left = 1.0e6
+	h.tips._ripe[id] = 1.0
+	return h

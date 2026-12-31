@@ -1,0 +1,81 @@
+"""Plants faults in a small room and checks that each is found. Run: python3 -m unittest discover tools/check/solid"""
+import unittest
+
+import numpy as np
+
+import shapes
+import solid
+
+FACES = [(0, 1, 3), (0, 3, 2), (4, 7, 5), (4, 6, 7), (0, 4, 5), (0, 5, 1), (2, 3, 7), (2, 7, 6), (0, 2, 6), (0, 6, 4), (1, 5, 7), (1, 7, 3)]
+
+
+def box(at, half):
+    corners = np.array([[(-1, 1)[i >> a & 1] * half[a] + at[a] for a in range(3)] for i in range(8)], float)
+    return corners[np.array(FACES)]
+
+
+class Room:
+    """A floor and four walls, 6 m by 6 m, drawn and solid."""
+    BASE = {"floor": ((0, -0.1, 0), (3, 0.1, 3)), "east": ((3.1, 1.2, 0), (0.1, 1.2, 3)), "west": ((-3.1, 1.2, 0), (0.1, 1.2, 3)),
+            "south": ((0, 1.2, 3.1), (3, 1.2, 0.1)), "north": ((0, 1.2, -3.1), (3, 1.2, 0.1))}
+
+    def __init__(self, drawn=None, hard=None, without=()):
+        self.drawn = {**{k: v for k, v in self.BASE.items() if k not in without}, **(drawn or {})}
+        self.hard = {**self.BASE, **(hard or {})}
+
+    def look(self, hollow=()):
+        d = shapes.Drawn()
+        for name, (at, half) in self.drawn.items():
+            d.add(name, box(at, half))
+        b = shapes.Boxes([(at, half, np.eye(3), name) for name, (at, half) in self.hard.items()])
+        found, _ = solid.look(d.done(), b, np.array([[0.0, 0, 0]]), hollow)
+        return {(f["kind"], f["what"]) for f in found if not f["soft"]}
+
+
+CRATE = ((1, 0.6, 1), (0.6, 0.6, 0.6))
+
+
+class Tests(unittest.TestCase):
+    def test_a_sound_room_has_nothing_wrong(self):
+        self.assertEqual(Room().look(), set())
+        self.assertEqual(Room(drawn={"crate": CRATE}, hard={"crate": CRATE}).look(), set())
+
+    def test_a_crate_that_is_only_drawn(self):
+        self.assertEqual(Room(drawn={"crate": CRATE}).look(), {("ghost", "crate")})
+
+    def test_plants_may_be_walked_through(self):
+        self.assertEqual(Room(drawn={"pot/foliage": CRATE}).look(), set())
+
+    def test_something_solid_that_nobody_sees(self):
+        tall = ((1, 1, 1), (0.6, 1, 0.6))
+        self.assertEqual(Room(hard={"crate": tall}).look(), {("unseen", "crate")})
+
+    def test_a_drawn_floor_with_nothing_under_it(self):
+        room = Room(drawn={"floor": ((1, -0.1, 0), (4, 0.1, 3))}, without=("east",))
+        del room.hard["east"]
+        self.assertIn(("hole", "floor"), room.look())
+
+    def test_a_floor_nobody_sees(self):
+        self.assertEqual(Room(without=("floor",)).look(), {("air", "floor")})
+
+    def test_a_door_without_a_box(self):
+        self.assertEqual(Room().look(hollow=["door_flat"]), {("door", "door_flat")})
+
+    def test_the_outline_is_the_servers(self):
+        rust = (shapes.ROOT / "crates/tl-sim/src/hull.rs").read_text()
+        for sum_ in ("high * 0.8", "high * 0.25", "long * 0.3", "(long - body) * (i as f64 / 3.0 - 1.0)", "[0.5, 0.75, 1.0]", "wide * reach - tip"):
+            self.assertIn(sum_, rust, "hull.rs changed: change balls() here too")
+        self.assertEqual(len(solid.balls((40, 8, 23))), 13)
+
+    def test_worse_leaves_room_for_scatter_but_not_for_new_faults(self):
+        self.assertEqual(solid.worse({"ghost": 10.4, "pokes_m": 8.0}, {"ghost": 10.0, "pokes_m": 8.0}), [])
+        self.assertEqual(len(solid.worse({"ghost": 12.0, "hole": 1.0}, {"ghost": 10.0})), 2)
+
+    def test_everything_reads(self):
+        """The smallest place and ship, from their real files."""
+        for found, numbers in (solid.look(*shapes.place("keel_up")), solid.look(*shapes.ship("stray"))):
+            self.assertGreater(numbers["floor"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

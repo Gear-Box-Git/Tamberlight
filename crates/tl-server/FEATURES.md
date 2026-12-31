@@ -18,7 +18,7 @@ pub struct Game<S> { .., deals: Option<Deals> }
 
 ## Switching it on and off
 
-Unfinished features are off unless the server is started with `--preview NAME`. Names are in `src/preview.rs`: `trade`, `combat`, `fight`, `outposts`, `wick`, `craft`, `bases` (which brings `craft` with it), `social`, `ships`. Do not add a flag of your own.
+Unfinished features are off unless the server is started with `--preview NAME`. Names are in `src/preview.rs`: `trade`, `combat`, `fight`, `outposts`, `wick`, `craft`, `bases` (which brings `craft` with it), `social`, `ships`, `stories` (which brings `outposts` with it). Do not add a flag of your own.
 
 `Game::turn_on` gets the name right after `open`, before anyone joins. Replace your part of its `match`: read your records, then set your field. It is an error until you do, so nobody switches on something that is not there. Every client is told the names on joining, in `ToClient::Welcome`; `tl-client` hears it before anything else, in `Game::on_message`. To try a feature in the game, start it with `-- --preview=NAME`: the worlds it opens then have it on.
 
@@ -95,12 +95,15 @@ Something people bump into also goes in `Game::around`, which `step_person` gets
 - Leaving a seat or a ship: `leave_seat`. Taking a seat: `sit`.
 - Connection lost: `leave`. The body stays for five minutes, so do not clean up yet.
 - Ship of someone who has gone: it may be moved out of its hangar (`make_way` in `rescue.rs`) when others wait for one, and comes back when they join.
+- Ship doors and the air behind them: `airlock.rs`, with the rules in `tl_sim::air`. Never set a door of a ship yourself; use `ask_ship_door`.
 - Whether people can walk out of a ship: ask `can_leave`, not `on_ground`, because a wreck may have no legs.
 - Body removed: the first lines of `step`. Close whatever they had open here.
 
 ## Friends, parties and companies
 
 `src/circle.rs`, switched on with `--preview social`. Without it, `Game::blocked` is false and `Game::crew` is only the player, so call them without asking whether it is on.
+
+Mentors come with it (`Circles::teach`). A lesson begins when someone who offers to teach, and has finished ten jobs, sits down in the ship of a player who asked for a mentor, with that player aboard. It ends when they are more than 300 m apart, or one is away, for two minutes. While it lasts and for `hands_off_days` after it, `Social::hands_off` and `may_take` say who may take nothing from whom. Trade (`Deals::fair`), bases (`Making::hands_off`), shared pay, companies, lent ships, fuel, repairs and the packs of the dead all ask, and no lesson begins while the two are paid for work together (`Jobs::owe_each_other`). Only new players can ask for a mentor. Anything new that passes money, goods or ships between players has to ask too. Earned looks are kept and listed, but cannot be worn yet.
 
 - `Game::blocked(a, b)`: ask before one player's words, voice, request or trade reaches another. When the other did the blocking, answer as if they were not there.
 - `Game::crew(who)`: everyone in their party and those linked with it.

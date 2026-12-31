@@ -304,7 +304,7 @@ class Kit:
             world_v += [v.co.copy() for v in me.vertices]
             if not ob.get("ghost"):  # lettering and thin lines cast no shade
                 world_f += [[base + i for i in p.vertices] for p in me.polygons]
-            nodes.setdefault(node, []).append((me, ob["value"], ob.get("plain", False)))
+            nodes.setdefault(node, []).append((me, ob["value"], ob.get("plain", False), ob.get("least_shade", 0.0)))
         tree = BVHTree.FromPolygons(world_v, world_f)
         rng = random.Random(3)
         dirs = []
@@ -317,8 +317,8 @@ class Kit:
         for name, pieces in nodes.items():
             pivot, _ = self.pivots[name]
             objs = []
-            for me, value, plain in pieces:
-                self._bake(me, value, plain, tree, dirs, reach)
+            for me, value, plain, least in pieces:
+                self._bake(me, value, plain, tree, dirs, reach, least)
                 me.transform(Matrix.Translation(-pivot))
                 ob = bpy.data.objects.new(name, me)
                 bpy.context.scene.collection.objects.link(ob)
@@ -357,8 +357,9 @@ class Kit:
         print(f"{path.relative_to(ROOT)}: {tris} triangles")
         return tris
 
-    def _bake(self, me, value, plain, tree, dirs, reach):
-        """Vertex colours: edge wear from how tightly the surface bends outward, shade from short rays."""
+    def _bake(self, me, value, plain, tree, dirs, reach, least=0.0):
+        """Vertex colours: edge wear from how tightly the surface bends outward, shade from short rays. `least` keeps a coarse
+        shell from showing, as dark teeth, the corners that lie buried under a piece on top of it."""
         bm = bmesh.new()
         bm.from_mesh(me)
         bm.normal_update()
@@ -386,7 +387,7 @@ class Kit:
                 total += w
                 if hit[0] is not None:
                     hits += w * (1 - hit[3] / reach) ** 0.5
-            shade = 1 - 0.85 * hits / max(total, 1e-6)
+            shade = max(least, 1 - 0.85 * hits / max(total, 1e-6))
             edge = max(0.0, min(1.0, (bend - 200) / 300))
             colours.append((edge, shade, value, 1.0))
         bm.free()

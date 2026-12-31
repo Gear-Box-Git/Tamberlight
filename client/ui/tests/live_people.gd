@@ -77,6 +77,10 @@ func _ann() -> void:
 	ui.link.say("Ready?", "Party")
 	await _until(func() -> bool: return ["Bob", "Ready."] in heard)
 	_say(["Bob", "Ready."] in heard, "party talk both ways: %s" % [heard])
+	_group(UiPeopleScreen.LESSONS)
+	_press("Ask for a mentor")
+	await _until(func() -> bool: return ui.state.social["lessons"]["asking"] and not s.waiting)
+	_say(ui.state.social["lessons"]["asking"] and not ui.state.social["lessons"]["may_teach"], "Ann waits for a mentor, and is too new to teach")
 
 
 func _bob() -> void:

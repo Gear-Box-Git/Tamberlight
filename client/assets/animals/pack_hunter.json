@@ -1,5 +1,21 @@
 {
  "size": 1.9,
+ "look": {
+  "grain": "coat",
+  "grain_size": 0.16,
+  "grain_depth": 0.55,
+  "grain_shade": 0.75,
+  "iris": "#C98A2B",
+  "iris_rim": "#3A1C08",
+  "white": "#5A4A38",
+  "combed": true,
+  "iris_size": 0.84,
+  "pupil": [
+   0.2,
+   0.62
+  ],
+  "lid": "#4A403A"
+ },
  "clips": {
   "idle": {
    "seconds": 4.0,
@@ -1204,17 +1220,17 @@
  "name": "pack_hunter",
  "forward": "-Z",
  "up": "+Y",
- "tris": 32504,
+ "tris": 64336,
  "bounds": [
   [
    -0.186,
-   0.004,
-   -1.127
+   0.001,
+   -1.128
   ],
   [
-   0.186,
-   1.102,
-   1.644
+   0.187,
+   1.127,
+   1.647
   ]
  ]
 }

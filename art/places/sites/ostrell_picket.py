@@ -139,7 +139,7 @@ def build():
     inside(p, "hall", -6, 6, -8, 4, energy=2.8)
     inside(p, "booth", 6.6, 14.6, -8, 4, color="#CFE4EA", energy=2.4)
     inside(p, "holding", -6, 6, 4.6, 12.6, color="#F4E9D4", energy=2.0)
-    p.volume("gravity_arm", "gravity", (0, 1.5, -20.6), (4.4, 4.4, 24.8), (0, -9.81, 0))
+    p.volume("gravity_arm", "gravity", (0, 1.5, -21.7), (4.4, 4.4, 27.0), (0, -9.81, 0))  # to the end of the collar
     p.volume("gravity_body", "gravity", (4.3, 1.5, 2.3), (21, 4.4, 21), (0, -9.81, 0))
     p.volume("scan_lane", "job", (LANE, 0, 0), (2 * HW, 2 * HT, 12))
     for s in (-1, 1):

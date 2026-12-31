@@ -1,0 +1,7 @@
+[
+{"check": "loose", "what": "touches nothing", "part": "rf_screen#0/screen_lit", "at": [-2.57, 1.64, 2.86], "size": [0.21, 0.05, 0.18], "gap": 0.011, "nearest": "rf_screen#0/teal", "pieces": 1, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "rf_bunk#2/lamp_warm", "at": [-5.82, 1.25, 1.0], "size": [0.1, 0.11, 0.11], "gap": 0.244, "nearest": "rf_bunk#2/ceramic_bone", "pieces": 1, "times": 3},
+{"check": "ends", "what": "pipe ends in the air", "part": "rf_bunk#0/ceramic_bone", "at": [-0.35, 0.37, -3.64], "thick": 0.12, "long": 3.18, "points": [0.05, -0.92, -0.39], "free": 0.4, "times": 6},
+{"check": "ends", "what": "pipe ends in the air", "part": "rg_lamp#0/ceramic_bone", "at": [-3.09, -0.2, 9.51], "thick": 0.34, "long": 5.48, "points": [0.0, -1.0, -0.05], "free": 3.0},
+{"check": "moves", "what": "door goes through it", "part": "own:porch_main/ceramic_bone", "at": [1.07, 0.99, 4.03], "mover": "own:door_main_in", "deep": 0.04, "open": [0.42, 0.42, 0.42], "size": [2.48, 3.12, 0.47]}
+]

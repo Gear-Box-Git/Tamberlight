@@ -1,0 +1,19 @@
+[
+{"check": "loose", "what": "touches nothing", "part": "rf_bunk#0/lamp_warm", "at": [-5.7, 1.25, 2.36], "size": [0.11, 0.11, 0.11], "gap": 0.221, "nearest": "rf_bunk#0/ceramic_bone", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "rf_console#0/screen_lit", "at": [1.39, 19.34, -0.76], "size": [0.17, 0.05, 0.24], "gap": 0.01, "nearest": "rf_console#0/teal", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "rf_console#0/screen_lit", "at": [1.45, 19.63, -0.81], "size": [0.23, 0.05, 0.3], "gap": 0.013, "nearest": "rf_console#0/teal", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "rf_screen#0/screen_lit", "at": [1.57, 1.2, 2.96], "size": [0.24, 0.05, 0.14], "gap": 0.01, "nearest": "rf_screen#0/teal", "pieces": 1, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "rf_console#0/screen_lit", "at": [-0.03, 19.63, -1.66], "size": [0.29, 0.05, 0.04], "gap": 0.009, "nearest": "rf_console#0/teal", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "rf_console#0/screen_lit", "at": [0.64, 19.63, -1.1], "size": [0.34, 0.05, 0.2], "gap": 0.011, "nearest": "rf_console#0/teal", "pieces": 1, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "rf_console#0/screen_lit", "at": [-0.04, 19.34, -1.59], "size": [0.29, 0.05, 0.05], "gap": 0.01, "nearest": "rf_console#0/teal", "pieces": 1},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:ramp/ceramic_bone", "at": [5.87, -0.12, 3.39], "thick": 0.34, "long": 26.04, "points": [-0.45, -0.11, 0.89], "free": 3.0},
+{"check": "ends", "what": "hose or pipe on the floor has a bare end", "part": "own:ramp/ceramic_bone", "at": [7.82, -0.12, 4.51], "thick": 0.34, "long": 30.88, "points": [-0.45, -0.08, 0.89], "free": 3.0},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:ramp/ceramic_bone", "at": [6.27, 1.15, 2.53], "thick": 0.1, "long": 26.32, "points": [-0.32, -0.11, 0.94], "free": 3.0, "times": 2},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:shell/ceramic_bone", "at": [-3.64, 19.8, 3.64], "thick": 0.32, "long": 3.91, "points": [0.16, 0.98, -0.13], "free": 1.84, "times": 3},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:shell/blue_grey", "at": [4.34, 19.8, -2.02], "thick": 0.32, "long": 75.71, "points": [0.0, 1.0, -0.03], "free": 2.46, "times": 6},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:shell/ceramic_bone", "at": [-0.45, 19.8, 5.11], "thick": 0.32, "long": 3.81, "points": [0.01, -0.98, 0.19], "free": 1.86, "times": 5},
+{"check": "ends", "what": "post stops short", "part": "rf_gourd#0/rubber", "at": [-7.61, 0.04, 13.74], "thick": 0.112, "long": 3.48, "points": [0.12, -0.99, -0.12], "free": 0.04},
+{"check": "ends", "what": "pipe ends in the air", "part": "rg_lamp#0/ceramic_bone", "at": [2.9, -0.2, 11.64], "thick": 0.34, "long": 5.48, "points": [0.01, -1.0, -0.05], "free": 3.0},
+{"check": "ends", "what": "pipe ends in the air", "part": "rf_bunk#0/ceramic_bone", "at": [-5.7, 0.37, 2.82], "thick": 0.12, "long": 3.0, "points": [-0.37, -0.92, 0.15], "free": 0.4, "times": 2},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:shell/ceramic_bone", "at": [4.77, 19.8, 1.28], "thick": 0.32, "long": 3.67, "points": [-0.01, -1.0, -0.03], "free": 1.0, "times": 2}
+]

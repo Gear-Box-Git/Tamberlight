@@ -172,6 +172,20 @@ fn a_pilot_and_a_gunner_beat_a_raider_and_share_the_bounty() {
 }
 
 #[test]
+fn everybody_knows_the_ships_they_see_and_the_damage_on_them() {
+    let mut p = Play::crewed(&MemoryStorage::new());
+    let ship = p.ship();
+    let names = |p: &Play, who| p.tells(who).filter_map(|t| match t { Tell::Contact(c) if c.ship == ship => Some(c.name), _ => None }).last();
+    for who in [ANN, BOB] {
+        assert!(names(&p, who).is_some_and(|n| n.starts_with("Ann's")), "{:?}", names(&p, who));
+    }
+    p.game.combat_mut().unwrap().harm(EntityId(1), ship, 700.0);
+    p.run(35);
+    let marks = |p: &Play, who| p.tells(who).filter_map(|t| match t { Tell::Look { ship: s, look } if s == ship => Some(look.marks), _ => None }).last();
+    assert!(marks(&p, ANN).is_some_and(|m| m.len() == 1) && marks(&p, ANN) == marks(&p, BOB));
+}
+
+#[test]
 fn a_raider_nobody_has_found_is_never_sent() {
     let mut p = Play::crewed(&MemoryStorage::new());
     let id = p.raider(DVec3::new(0.0, 0.0, 60_000.0));
@@ -294,6 +308,20 @@ fn a_wreck_and_a_tow_bring_everybody_home() {
     }
 }
 
+/// The button that a wreck's pilot is shown asks the tower, not the engineer's screen.
+#[test]
+fn a_wreck_towed_by_the_tower_can_fly_again() {
+    let mut p = Play::crewed(&MemoryStorage::new());
+    let (ship, item) = (p.ship(), p.item());
+    p.game.combat_mut().unwrap().systems_mut(ship).unwrap().hull = 0.0;
+    p.run(30);
+    assert_eq!(p.game.ship(item).unwrap().1.hull, 0.0);
+    p.ask(ANN, Action::HailTower { station: tl_world::body::CORRIN }).unwrap();
+    p.run(60);
+    let s = p.game.ship(item).unwrap().1.clone();
+    assert!(s.hull >= 0.4 && !s.faults.engines_dead && s.on_ground(), "{s:?}");
+}
+
 #[test]
 fn damage_goes_along_to_another_server() {
     for on in [true, false] {
@@ -315,4 +343,50 @@ fn damage_goes_along_to_another_server() {
         assert_eq!(b.item(), item);
         assert!((b.hull() - hull).abs() < 1.0 && hull < tl_systems::SystemsSpec::tern().hull - 1.0, "{hull} there, {} here", b.hull());
     }
+}
+
+#[test]
+fn a_hit_holds_the_wick_and_the_dark_has_no_guns_or_shields() {
+    let mut p = Play::new(open(&MemoryStorage::new(), true));
+    p.game.turn_on(Preview::Wick).unwrap();
+    p.game.join(ANN, "Ann").unwrap();
+    p.fly_to(EMPTY);
+    p.run(60);
+    let ship = p.ship();
+    let hold = |p: &mut Play| p.game.wicks_mut().unwrap().get(ship).unwrap().hold;
+    assert_eq!(hold(&mut p), None);
+
+    // Shooting at somebody and missing holds nobody. Hitting them does.
+    let id = p.raider(DVec3::new(0.0, 0.0, -300.0));
+    let mut fired = false;
+    for _ in 0..30 * 20 {
+        let Some(at) = p.game.combat_mut().unwrap().npc(id).map(|n| n.1.pose.pos) else { break };
+        let me = p.game.ship(p.item()).unwrap().1.pose;
+        let aim = me.rot.inverse() * (at - me.pos);
+        p.hands.insert(ANN, PilotInput { aim, trigger: 1, rotate: DVec3::ZERO, ..Default::default() });
+        p.run(1);
+        fired |= p.tells(ANN).any(|t| matches!(t, Tell::Fired(_)));
+        if p.tells(ANN).any(|t| matches!(t, Tell::Hit { .. })) {
+            break;
+        }
+    }
+    p.run(2);
+    assert!(fired && hold(&mut p) == Some(tl_flight::wick::Hold::Fight), "{:?}", hold(&mut p));
+
+    // Just through: nothing fires, and what hits her goes straight to the plates.
+    p.game.combat_mut().unwrap().remove(id);
+    p.run(90);
+    p.told.clear();
+    p.game.wicks_mut().unwrap().get_mut(ship).unwrap().wick.dark = 3.0;
+    p.run(3);
+    p.told.clear();
+    p.hands.insert(ANN, PilotInput { aim: DVec3::NEG_Z * 500.0, trigger: 1, ..Default::default() });
+    p.run(30);
+    assert!(!p.tells(ANN).any(|t| matches!(t, Tell::Fired(_))), "dark");
+    let shield = |p: &mut Play| p.game.combat_mut().unwrap().systems(ship).unwrap().0.shield.sides.clone();
+    let before = shield(&mut p);
+    p.hurt(50.0);
+    assert_eq!(shield(&mut p), before, "the shield is not up to stop anything");
+    p.run(90);
+    assert!(p.tells(ANN).any(|t| matches!(t, Tell::Fired(_))), "and then she can fight again");
 }

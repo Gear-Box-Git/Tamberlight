@@ -3,10 +3,10 @@
 use crate::place::Block;
 use glam::{BVec3, DMat3, DQuat, DVec3};
 use serde::Deserialize;
-use std::{collections::BTreeMap, sync::OnceLock};
+use std::{collections::BTreeMap, sync::{Arc, OnceLock}};
 use tl_core::{EntityId, FrameId, Pose};
 use tl_flight::ShipSpec;
-use tl_foot::Ladder;
+use tl_foot::{testworld::{Convex, Side}, Ladder};
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Cabin {
@@ -15,6 +15,8 @@ pub struct Cabin {
     pub rooms: Vec<Room>,
     /// Where crates stand in the hold, bottom ones first.
     pub crates: Vec<CrateSpot>,
+    #[serde(default)]
+    pub terms: Vec<Term>,
     /// Where people on the ground come aboard.
     pub entries: Vec<Entry>,
     pub ladders: Vec<Rungs>,
@@ -22,6 +24,16 @@ pub struct Cabin {
     #[serde(skip)]
     pub reach: f64,
     solids: Vec<Solid>,
+    /// The outside of the hull, as pieces with no hollows.
+    #[serde(default)]
+    shape: Vec<Piece>,
+    #[serde(skip)]
+    hull: OnceLock<Vec<Arc<[Side]>>>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct Piece {
+    points: Vec<DVec3>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -36,6 +48,8 @@ pub struct CabinDoor {
     pub name: String,
     /// Middle of its sill.
     pub pos: DVec3,
+    /// How wide and high the way through is.
+    pub size: [f64; 2],
     /// The rooms on either side, or `outside`.
     pub joins: [String; 2],
     /// What moves with it, which is how an [`Entry`] names it.
@@ -55,6 +69,23 @@ pub struct Room {
 pub struct CrateSpot {
     pub pos: DVec3,
     pub size: f64,
+}
+
+/// Something on a wall to use. `pos` is at hand height.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Term {
+    pub name: String,
+    pub pos: DVec3,
+    /// Out of the wall.
+    pub faces: DVec3,
+    pub reach: f64,
+}
+
+impl Term {
+    /// Every ship's builder names its sick bay's beds alike.
+    pub fn heals(&self) -> bool {
+        self.name.starts_with("term_med")
+    }
 }
 
 /// The foot of a ramp or stair, or a place on the ground to climb from.
@@ -95,7 +126,7 @@ enum When {
 }
 
 /// A door lets people through once it is this far open, and its ramp bears them.
-const WIDE: f64 = 0.8;
+pub(crate) const WIDE: f64 = 0.8;
 /// How near someone must be to use a door or seat, metres.
 const REACH: f64 = 2.0;
 /// The same for someone on the ground, from the foot of the ramp.
@@ -299,6 +330,15 @@ impl Cabin {
     pub fn room(&self, at: DVec3) -> Option<&Room> {
         self.rooms.iter().find(|r| at.cmpge(r.min).all() && at.cmple(r.max).all())
     }
+    /// The sides of each piece of the hull.
+    pub fn hull(&self) -> &[Arc<[Side]>] {
+        self.hull.get_or_init(|| self.shape.iter().map(|p| Convex::round(&p.points)).collect())
+    }
+    /// The box round the whole hull.
+    pub fn extent(&self) -> (DVec3, DVec3) {
+        let points = || self.shape.iter().flat_map(|p| &p.points);
+        points().fold((DVec3::ZERO, DVec3::ZERO), |(lo, hi), p| (lo.min(*p), hi.max(*p)))
+    }
     pub fn all_open(&self) -> CabinDoors {
         CabinDoors(self.doors.iter().map(|d| (d.name.clone(), (1.0, 1.0))).collect())
     }
@@ -310,7 +350,13 @@ impl Cabin {
     }
     /// Every solid box, with the doors as they are now.
     pub fn solid<'a>(&'a self, doors: &'a CabinDoors) -> impl Iterator<Item = Block> + 'a {
-        let there = |s: &&Solid| match (&s.door, s.when) {
+        self.solid_docked(doors, None)
+    }
+    /// Every solid box, with one door on a station's port: its steps stay folded away, because there is a
+    /// floor where they would go.
+    pub fn solid_docked<'a>(&'a self, doors: &'a CabinDoors, docked: Option<&'a str>) -> impl Iterator<Item = Block> + 'a {
+        let there = move |s: &&Solid| match (&s.door, s.when) {
+            (Some(d), Some(_)) if s.kind == "ramp" && docked == Some(d) => false,
             (Some(d), Some(when)) => (when == When::Open) == (doors.open(d) >= WIDE),
             _ => true,
         };
@@ -424,14 +470,14 @@ mod tests {
         let tern = cabin("tern").unwrap();
         let mut doors = CabinDoors::default();
         let sill = tern.door("door_cargo").unwrap().pos + DVec3::Y;
-        let wall =
-            |d: &CabinDoors| tern.solid(d).any(|b| matches!(b.nearest(sill), crate::place::Nearest::Inside { .. }));
-        assert!(wall(&doors));
-        let shut = tern.solid(&doors).count();
+        let there = |d: &CabinDoors, at: DVec3| tern.solid(d).any(|b| matches!(b.nearest(at), crate::place::Nearest::Inside { .. }));
+        let wall = |d: &CabinDoors| there(d, sill);
+        let ramp = |d: &CabinDoors| [DVec3::new(-3.6, -2.05, -9.0), DVec3::new(-6.5, -3.0, -9.0)].map(|at| there(d, at));
+        assert!(wall(&doors) && ramp(&doors) == [false; 2]);
         doors.set("door_cargo", true);
         (0..30 * 7).for_each(|_| drop(doors.step(tern, 1.0 / 30.0, |_| false)));
         assert!(!wall(&doors) && doors.open("door_cargo") == 1.0);
-        assert_eq!(tern.solid(&doors).count(), shut + 1, "one wall gone, two pieces of ramp");
+        assert_eq!(ramp(&doors), [true; 2]);
         doors.set("door_cargo", false);
         let told = (0..30 * 7).filter(|_| !doors.step(tern, 1.0 / 30.0, |_| true).is_empty()).count();
         assert_eq!((told, doors.open("door_cargo")), (1, 1.0));

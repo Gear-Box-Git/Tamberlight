@@ -28,6 +28,7 @@ var guns: Fight
 var fight: CombatRoot
 var tools := ToolChoice.new()
 var marks := JobMarks.new()
+var story: StoryScene
 ## Seen from behind instead of from the player's own eyes.
 var outside := false
 var _aboard := -1
@@ -84,6 +85,9 @@ func _ready() -> void:
 	add_child(fight)
 	add_child(marks)
 	entities.own_slate = func() -> UiWristSlate: return UiWristSlate.make(ui.state, ui.link)
+	story = StoryScene.new(scenery)
+	add_child(story)
+	hands.scene = story
 	add_child(AudioDirector.new())
 	add_child(VfxRoot.new())
 	add_child(VoiceChat.new(ui, entities))
@@ -123,13 +127,11 @@ func _ready() -> void:
 		_smoke()
 	elif try_all:
 		var good: bool = await TryAll.new().run(self)
-		print("TRY ALL OK" if good else "TRY ALL FAILED")
-		get_tree().quit(0 if good else 1)
+		await _finish("TRY ALL", good)
 	elif walkabout:
 		await _joined()
 		var good: bool = await Walkabout.new().run(self)
-		print("WALKABOUT OK" if good else "WALKABOUT FAILED")
-		get_tree().quit(0 if good else 1)
+		await _finish("WALKABOUT", good)
 	elif capture != "":
 		_capture(capture)
 	elif fleet != "":
@@ -197,6 +199,7 @@ func _process(dt: float) -> void:
 	_look_from(me, dt)
 	_use_hands(me)
 	scenery.run_to(me["time"], camera.global_position)
+	story.run_to(me["time"], camera, dt)
 	var place: Array = Game.true_place(camera.global_position)
 	for part: Node3D in [world, caves, belt]:
 		part.global_position = camera.global_position
@@ -264,15 +267,20 @@ func _use_hands(me: Dictionary) -> void:
 	var feet: Vector3 = Game.transform_of(me["id"]).origin
 	var prompts := hands.look(me, ship, feet, camera.global_transform)
 	prompts.append_array(tools.prompts(me, entities.seams.values(), camera.global_transform))
+	if ui.state.tale().get("ask") != null:
+		prompts.push_front({"action": "answer", "text": "Answer"})
 	ui.state.take({"prompts": guns.prompts(prompts)})
 	marks.show_marks(me.get("marks", []))
 	if guns.on and guns.is_down():
 		return
 	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim") and not (guns.on and not guns.gun().is_empty()))
 	if ui.state.context == "foot":
-		ui.state.take({"markers": Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null)})
+		# "markers" has the way of a story too, "leads" only that of a job.
+		ui.state.take({"markers": Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null, me.get("markers", me.get("leads", [])))})
 	var act := hands.press(me, ship, Input.is_action_just_pressed)
-	if act.has("order"):
+	if ui.state.retrying and not act.is_empty(): # it would all happen at once on coming back
+		ui.state.notice.emit("Wait until the connection is back.", "attention")
+	elif act.has("order"):
 		Game.ship_order(act["order"])
 	elif act.has("screen"):
 		ui.open(act["screen"])
@@ -280,7 +288,7 @@ func _use_hands(me: Dictionary) -> void:
 			Game.request(act["then"])
 	elif not act.is_empty():
 		guns.sent(act)
-		Game.request(act)
+		ui.link.request(act, hands.use.get("why", {}) if act == hands.use.get("action") else {})
 
 
 func _on_disconnected(reason: String) -> void:
@@ -316,7 +324,17 @@ func _smoke() -> void:
 	var outposts: bool = world.get_node("Ground").site("burrow_old_four") >= 0
 	print("outposts: %s" % outposts)
 	good = good and outposts == ("--preview=outposts" in OS.get_cmdline_user_args())
-	print("SMOKE OK" if good else "SMOKE FAILED")
+	await _finish("SMOKE", good)
+
+
+## Says how a check went and quits. Godot counts a sound that still plays as it closes as an error.
+func _finish(check: String, good: bool) -> void:
+	get_tree().paused = true
+	for kind: String in ["AudioStreamPlayer", "AudioStreamPlayer3D"]:
+		for player in get_tree().root.find_children("*", kind, true, false):
+			player.stop()
+	await get_tree().create_timer(0.5).timeout
+	print(check + (" OK" if good else " FAILED"))
 	get_tree().quit(0 if good else 1)
 
 

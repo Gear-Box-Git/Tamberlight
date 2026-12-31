@@ -1,0 +1,21 @@
+[
+{"check": "loose", "what": "touches nothing", "part": "ob_p_fuel#0/black", "at": [17.13, 1.51, -13.39], "size": [0.02, 0.12, 0.06], "gap": 0.026, "nearest": "ob_p_fuel#0/black", "pieces": 1, "times": 4},
+{"check": "loose", "what": "touches nothing", "part": "ob_p_chair#1/red", "at": [0.0, 36.58, -8.56], "size": [0.06, 0.05, 0.03], "gap": 0.01, "nearest": "ob_p_chair#1/cloth", "pieces": 1, "times": 3},
+{"check": "loose", "what": "touches nothing", "part": "ob_wall_door#1/steel_dark", "at": [-5.33, 38.4, -0.4], "size": [0.08, 0.1, 0.3], "gap": 0.01, "nearest": "ob_wall_door#1/orange", "pieces": 2, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "ob_p_fuel#0/red", "at": [17.04, 1.2, -14.0], "size": [0.04, 0.32, 0.32], "gap": 0.092, "nearest": "ob_p_fuel#0/wall_panel", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "ob_bulkhead_door#0/yellow", "at": [-1.08, 1.35, 1.51], "size": [0.04, 0.9, 0.04], "gap": 0.072, "nearest": "ob_bulkhead_door#0/black", "pieces": 1, "times": 4},
+{"check": "loose", "what": "touches nothing", "part": "ob_p_bunk#0/orange", "at": [3.77, 36.65, 0.22], "size": [0.29, 0.03, 0.02], "gap": 0.272, "nearest": "ob_p_bunk#0/orange", "pieces": 1, "times": 3},
+{"check": "loose", "what": "touches nothing", "part": "ob_wall_door#0/steel_dark", "at": [0.0, 2.4, -5.73], "size": [0.3, 0.1, 0.08], "gap": 0.01, "nearest": "ob_wall_door#0/orange", "pieces": 2},
+{"check": "loose", "what": "touches nothing", "part": "ob_p_chair#0/cloth", "at": [-4.09, 36.82, -8.41], "size": [0.11, 0.53, 0.28], "gap": 0.011, "nearest": "ob_p_chair#0/cloth", "pieces": 1, "times": 6},
+{"check": "loose", "what": "touches nothing", "part": "own:tower/steel_dark", "at": [-7.47, 38.65, -0.4], "size": [0.24, 0.14, 0.5], "gap": 0.055, "nearest": "own:tower/orange", "pieces": 2, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "ob_p_fuel#0/steel_dark", "at": [17.15, 1.55, -14.0], "size": [0.09, 0.3, 0.5], "gap": 0.028, "nearest": "ob_p_fuel#0/wall_panel", "pieces": 2},
+{"check": "ends", "what": "duct or boxed beam ends in the air", "part": "ob_ceiling#14/wall_panel_dark", "at": [6.2, 39.19, 1.49], "thick": 0.22, "long": 4.0, "points": [1.0, 0.01, -0.01], "free": 0.62},
+{"check": "ends", "what": "pipe ends in the air", "part": "ob_ceiling#5/steel_dark", "at": [2.8, 3.1, 1.6], "thick": 0.1, "long": 4.0, "points": [0.0, 0.0, 1.0], "free": 3.0, "times": 6},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "ob_bulkhead_door#0/yellow", "at": [-1.08, 0.9, 1.51], "thick": 0.036, "long": 0.9, "points": [0.0, -1.0, 0.0], "free": 0.9, "times": 8},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "ob_p_bunk#0/orange", "at": [4.4, 37.78, 0.26], "thick": 0.032, "long": 0.78, "points": [1.0, 0.0, -0.0], "free": 1.17},
+{"check": "ends", "what": "pipe ends in the air", "part": "ob_p_fuel#0/rubber", "at": [16.94, 0.85, -13.4], "thick": 0.16, "long": 1.16, "points": [-1.0, -0.0, -0.0], "free": 3.0, "times": 2},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "ob_wall_rail#0/orange", "at": [5.47, 1.97, 1.6], "thick": 0.044, "long": 4.0, "points": [-0.0, -0.0, 1.0], "free": 3.0, "times": 2},
+{"check": "ends", "what": "pipe ends in the air", "part": "ob_wall_service#0/orange", "at": [-5.8, 0.47, -2.4], "thick": 0.07, "long": 4.0, "points": [0.0, 0.0, 1.0], "free": 3.0},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "ob_wall_service#0/steel_dark", "at": [-5.8, 0.58, -2.4], "thick": 0.05, "long": 4.0, "points": [0.0, -0.0, 1.0], "free": 3.0},
+{"check": "ends", "what": "pipe ends in the air", "part": "ob_wall_service#0/steel", "at": [-5.8, 0.32, -2.4], "thick": 0.1, "long": 4.0, "points": [0.0, -0.0, 1.0], "free": 3.0}
+]

@@ -23,6 +23,10 @@ pub const REACH: f64 = 2.5;
 const TO_BAY: f64 = 2.0;
 /// A crate let go of drops to whatever is under it, if that is no further down than this.
 const DROP: f64 = 3.0;
+/// No part of a base is further than this from its middle, metres.
+const BASE_REACH: f64 = 160.0;
+/// Half the width of a ship's foot, metres.
+const FOOT: f64 = 0.5;
 /// How much of a knock to the ship a strapped crate feels.
 const STRAPPED: f64 = 0.25;
 
@@ -186,10 +190,42 @@ impl Work {
         Ok(Self { towns: built.len(), built, crates: BTreeMap::new(), gone: BTreeSet::new(), fresh: BTreeSet::new(), due: BTreeMap::new() })
     }
 
-    /// The bases that stand now, in place of those before.
-    pub fn bases_are<'a>(&mut self, bases: impl Iterator<Item = (&'a Place, Pose)>) {
-        self.built.truncate(self.towns);
+    /// The bases that stand now, in place of those before. A crate whose floor has gone falls to the next
+    /// one or to the ground, and one that something was built into comes to lie on top of it. `ground` says
+    /// how far a place is above the ground.
+    pub fn bases_are<'a>(&mut self, bases: impl Iterator<Item = (&'a Place, Pose)>, ground: impl Fn(&Pose) -> Option<f64>) {
+        let mut round: Vec<Pose> = self.built.drain(self.towns..).map(|b| b.origin).collect();
         self.built.extend(bases.map(|(place, origin)| Built::new(place.clone(), origin)));
+        round.extend(self.built[self.towns..].iter().map(|b| b.origin));
+        let by_a_base = |p: &Pose| round.iter().any(|b| b.frame == p.frame && b.pos.distance(p.pos) < BASE_REACH);
+        let loose = self.crates.iter().filter(|(_, c)| c.held.is_none() && by_a_base(&c.pose));
+        // The lowest first, so that what is stacked on it follows it down.
+        let mut loose: Vec<(EntityId, f64)> = loose.filter_map(|(id, c)| Some((*id, ground(&c.pose)?))).collect();
+        loose.sort_by(|a, b| a.1.total_cmp(&b.1));
+        for (id, above) in loose {
+            let (was, edge, item) = (self.crates[&id].pose, self.crates[&id].edge, self.crates[&id].item);
+            let up = was.up();
+            let solids = self.solids_round(&was, above.max(DROP) + edge * 2.0, Some(id));
+            let free = |p: &Pose| solids.iter().all(|b| gap(b, middle(p, edge)) > edge * 0.45);
+            let raised = (0..60).map(|i| Pose { pos: was.pos + up * (f64::from(i) * 0.05), ..was }).find(free).unwrap_or(was);
+            let mut pose = raised;
+            // It looks down by a little at a time, so further falls take a few goes.
+            for _ in 0..8 {
+                let left = ground(&pose).unwrap_or(0.0);
+                if left < 0.05 {
+                    break;
+                }
+                let fall = falls(&solids, &pose, edge).unwrap_or(DROP).min(left);
+                pose.pos -= up * fall;
+                if fall < DROP - 0.03 {
+                    break;
+                }
+            }
+            if pose.pos.distance(was.pos) > 0.03 {
+                self.crates.get_mut(&id).unwrap().pose = pose;
+                self.fresh.insert(item);
+            }
+        }
     }
 
     pub fn crates(&self) -> impl Iterator<Item = (EntityId, &Crate)> + '_ {
@@ -286,7 +322,7 @@ impl Work {
         let (edge, item) = (self.crates[&id].edge, self.crates[&id].item);
         let kept = |p: &Pose| match p.frame {
             FrameId::Interior(ship) => around.ship_item(ship).is_some(),
-            FrameId::System => false,
+            FrameId::System | FrameId::Beside(_) => false,
             FrameId::Body(_) => p.pos.is_finite(),
         };
         let pose = around.person(who).unwrap_or(self.crates[&id].pose);
@@ -294,10 +330,12 @@ impl Work {
         let from = jobs.item(item).and_then(|i| if let ItemKind::Crate { job, .. } = &i.kind { *job } else { None }).and_then(|j| jobs.job(j)).map(|j| j.from.clone());
         let back = || self.appear(jobs.content(), from.as_deref(), None, around, edge).or_else(|| self.appear(jobs.content(), None, None, around, edge));
         let pose = if kept(&pose) { pose } else { back().ok_or(Refusal::NoSpace)? };
+        // On the floor and not inside another crate, if there is room anywhere near.
+        let free = self.free_spot(around, &self.upright(&pose), edge, |_| true);
         match pose.frame {
             // It must go somewhere, so a full hold does not matter here.
-            FrameId::Interior(_) => self.put_aboard(jobs, around, ctx, who, id, pose, false, usize::MAX),
-            _ => self.put_down(jobs, around, ctx, who, id, self.settled(&self.upright(&pose), edge)),
+            FrameId::Interior(_) => self.put_aboard(jobs, around, ctx, who, id, free.unwrap_or(pose), false, usize::MAX),
+            _ => self.put_down(jobs, around, ctx, who, id, free.unwrap_or_else(|| self.settled(&self.upright(&pose), edge))),
         }
     }
 
@@ -597,10 +635,13 @@ impl Work {
 
     /// Solid things that could touch a crate at this pose.
     fn solids(&self, pose: &Pose, reach: f64) -> Vec<Block> {
+        self.solids_round(pose, reach, None)
+    }
+    fn solids_round(&self, pose: &Pose, reach: f64, but: Option<EntityId>) -> Vec<Block> {
         let near = |b: &Block| b.at.distance(pose.pos) < reach + b.half.length();
         // Doors and lifts move, so they cannot hold anything up or keep anything out.
         let walls = self.built.iter().filter(|b| b.origin.frame == pose.frame).flat_map(|b| &b.walls).filter(|b| near(b)).cloned();
-        let crates = self.crates.values().filter(|c| c.held.is_none() && c.pose.frame == pose.frame).map(Crate::block);
+        let crates = self.crates.iter().filter(|(id, c)| Some(**id) != but && c.held.is_none() && c.pose.frame == pose.frame).map(|(_, c)| c.block());
         walls.chain(crates.filter(near)).collect()
     }
     /// What keeps an arm from getting through: walls and shut doors, but not crates.
@@ -632,6 +673,33 @@ impl Work {
     /// Lowers a crate on to what is under it.
     fn settled(&self, pose: &Pose, edge: f64) -> Pose {
         lowered(self.solids(pose, DROP + edge * 2.0), pose, edge)
+    }
+
+    /// The nearest place to stand a crate on the floor by `near`, there itself if it is free.
+    fn free_spot(&self, around: &impl Around, near: &Pose, edge: f64, ok: impl Fn(&Pose) -> bool) -> Option<Pose> {
+        let hold = if let FrameId::Interior(ship) = near.frame { Some(around.hold(ship)?) } else { None };
+        let ring = (1..=12).flat_map(|far| (0..12).map(move |turn| (f64::from(far) * 0.5, f64::from(turn) * std::f64::consts::FRAC_PI_6)));
+        std::iter::once((0.0, 0.0)).chain(ring).find_map(|(far, turn)| {
+            let pose = Pose { pos: near.pos + near.rot * (DQuat::from_rotation_y(turn) * DVec3::NEG_Z * far), ..*near };
+            let pose = match hold {
+                Some(hold) => self.on_deck(hold, &pose, edge)?,
+                None => Some(self.settled(&pose, edge)).filter(|p| self.fits(p, edge))?,
+            };
+            ok(&pose).then_some(pose)
+        })
+    }
+
+    /// Moves crates from under the feet of a ship that is coming down. `feet` are in `frame`.
+    pub fn make_way(&mut self, around: &impl Around, frame: FrameId, up: DVec3, feet: &[DVec3]) {
+        // The way a foot still has to go in the next moments, and its own width.
+        let under = |b: &Block| feet.iter().any(|f| [0.0, 0.5, 1.0, 1.5, 2.0].iter().any(|down| gap(b, *f - up * *down) < FOOT));
+        let hit: Vec<_> = self.crates.iter().filter(|(_, c)| c.held.is_none() && !c.strapped && c.pose.frame == frame && under(&c.block())).map(|(id, c)| (*id, c.item, c.pose, c.edge)).collect();
+        for (id, item, pose, edge) in hit {
+            if let Some(spot) = self.free_spot(around, &pose, edge, |p| !under(&crate_block(p, edge))) {
+                self.rests(id, spot, false);
+                self.fresh.insert(item);
+            }
+        }
     }
 
     /// The free bay nearest to where a crate was asked to go. Crates stack from the floor up.
@@ -666,11 +734,16 @@ impl Work {
         let mut pose = lowered(solids, pose, edge);
         // The cargo bays are sunk a little into the floor.
         pose.pos.y = pose.pos.y.max(room.min.y - 0.25);
-        self.fits(&pose, edge).then_some(pose)
+        let clear = hold.blocks().all(|b| gap(&b, middle(&pose, edge)) > edge * 0.4);
+        (clear && self.fits(&pose, edge)).then_some(pose)
     }
 }
 
 fn lowered(solids: Vec<Block>, pose: &Pose, edge: f64) -> Pose {
+    Pose { pos: pose.pos - pose.up() * falls(&solids, pose, edge).unwrap_or(0.0), ..*pose }
+}
+/// How far down something would hold it up. `None` if that is further than it looks.
+fn falls(solids: &[Block], pose: &Pose, edge: f64) -> Option<f64> {
     let up = pose.up();
     let mid = middle(pose, edge);
     let lands = |down: f64| {
@@ -681,8 +754,7 @@ fn lowered(solids: Vec<Block>, pose: &Pose, edge: f64) -> Pose {
         })
     };
     let steps = (DROP / 0.02) as u32;
-    let down = (0..steps).map(|i| f64::from(i) * 0.02).find(|d| lands(*d));
-    Pose { pos: pose.pos - up * down.unwrap_or(0.0), ..*pose }
+    (0..steps).map(|i| f64::from(i) * 0.02).find(|d| lands(*d))
 }
 /// The same place and heading, with this way up.
 fn level(pose: &Pose, up: DVec3) -> Pose {

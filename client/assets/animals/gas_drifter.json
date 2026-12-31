@@ -5,6 +5,17 @@
   0.62,
   0.32
  ],
+ "look": {
+  "grain": "bag",
+  "grain_size": 1.7,
+  "grain_depth": 0.45,
+  "grain_shade": 0.4,
+  "iris": "#7A4A22",
+  "iris_rim": "#241208",
+  "white": "#3A2A24",
+  "lid": "#8E6E50",
+  "through": "#C07A4A"
+ },
  "clips": {
   "drift": {
    "seconds": 5.0,
@@ -214,15 +225,15 @@
  "name": "gas_drifter",
  "forward": "-Z",
  "up": "+Y",
- "tris": 36496,
+ "tris": 75372,
  "bounds": [
   [
-   -4.915,
+   -4.917,
    -7.983,
-   -7.14
+   -7.141
   ],
   [
-   4.915,
+   4.917,
    3.071,
    8.704
   ]

@@ -1,0 +1,13 @@
+[
+{"check": "loose", "what": "touches nothing", "part": "pr_locker#0/blue_grey", "at": [2.6, 1.09, 13.49], "size": [1.2, 1.99, 0.51], "gap": 0.104, "nearest": "own:core/timber", "pieces": 112},
+{"check": "loose", "what": "touches nothing", "part": "sk_bunk#0/timber_pale", "at": [2.37, 9.72, 21.0], "size": [0.24, 0.24, 2.0], "gap": 0.05, "nearest": "own:cabin/timber_pale", "pieces": 6, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "sk_bunk#1/white", "at": [2.31, 9.19, 24.4], "size": [0.12, 0.12, 0.1], "gap": 0.05, "nearest": "own:cabin/timber_pale", "pieces": 2, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "sk_kitchenette#0/white", "at": [2.41, 9.85, 17.6], "size": [0.32, 0.5, 1.8], "gap": 0.05, "nearest": "own:cabin/timber_pale", "pieces": 1},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:roof/white", "at": [-2.6, 17.2, 10.05], "thick": 0.048, "long": 12.58, "points": [1.0, 0.0, 0.0], "free": 3.0, "times": 2},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:core/white", "at": [-2.25, 5.1, 11.96], "thick": 0.048, "long": 5.25, "points": [-1.0, -0.0, -0.0], "free": 3.0, "times": 2},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:roof/white", "at": [4.85, 13.1, 7.05], "thick": 0.048, "long": 10.68, "points": [-1.0, -0.0, -0.0], "free": 3.0},
+{"check": "ends", "what": "pipe ends in the air", "part": "sk_stair_4#2/white", "at": [-2.25, 13.0, 10.27], "thick": 0.048, "long": 6.65, "points": [-0.8, 0.61, 0.0], "free": 3.0, "times": 15},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:core/white", "at": [1.25, 12.0, 11.96], "thick": 0.052, "long": 1.1, "points": [-0.0, -1.0, -0.0], "free": 2.87, "times": 7},
+{"check": "ends", "what": "post stops short", "part": "sk_box_rooms_a#0/white", "at": [5.2, 3.99, -1.89], "thick": 0.056, "long": 3.32, "points": [-0.0, -1.0, -0.0], "free": 0.05, "times": 4},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:roof/white", "at": [4.85, 13.1, 9.0], "thick": 0.048, "long": 5.15, "points": [-1.0, -0.0, -0.0], "free": 3.0}
+]

@@ -10,7 +10,7 @@ use tl_bases::{Base, BaseError, Bases, By, Cell, Fault, Need, News, Owner, Role,
 use tl_core::{make::*, msg::{EntityKind, Refusal}, AccountId, EntityId, FrameId, ItemId, Pose, TxId};
 use tl_jobs::{Ctx, ItemKind, JobError, Jobs, Notice};
 use tl_ledger::{derive_id, Asset, Holder, Ledger, Outcome, Place, RecordChange, Storage};
-use tl_sim::{base, place::Point, AllDoors};
+use tl_sim::{base, AllDoors};
 use tl_world::{Environment, World};
 
 pub const KIND_LOG: &str = "base_log";
@@ -175,8 +175,8 @@ impl Homes {
         });
         for (base, b) in self.bases.bases() {
             // Nothing is drawn or solid in the belt until it can be flown to.
-            let Spot::Moon { body, .. } = b.spot else { continue };
-            let modules: Vec<_> = b.modules.iter().map(|(id, m)| look(r, *id, m)).collect();
+            let Some(here) = pose(b) else { continue };
+            let modules = looks_of(b, r);
             let was = self.shown.get(&base);
             if was.is_some_and(|s| s.modules == modules && s.name == b.name) {
                 continue;
@@ -189,9 +189,7 @@ impl Homes {
                 |s| s.id,
             );
             if was.is_none_or(|s| !base::same_walls(&s.modules, &modules)) {
-                let turn = b.spot.turn();
-                let pose = Pose { frame: FrameId::Body(body), pos: turn * DVec3::Y * b.level, rot: turn };
-                doors.stand(id, base::put_up(world, pose, &modules));
+                doors.stand(id, base::put_up(world, here, &modules));
                 walls = true;
             }
             if was.is_some_and(|s| s.modules != modules) {
@@ -208,9 +206,9 @@ impl Homes {
     }
 
     /// The doors of a base open from outside only to its own people. Anyone can get out.
-    pub(crate) fn keeps_out(&self, id: EntityId, who: AccountId, at: DVec3, door: &Point) -> bool {
+    pub(crate) fn keeps_out(&self, id: EntityId, who: AccountId, at: DVec3, place: &tl_sim::place::Place) -> bool {
         let Some((base, _)) = self.shown.iter().find(|(_, s)| s.id == id) else { return false };
-        !self.bases.friend(*base, by(who)) && base::outside(at, door)
+        !self.bases.friend(*base, by(who)) && base::outside(at, place)
     }
 
     /// The base someone is standing at.
@@ -326,6 +324,9 @@ impl Making {
         h.bases.ready(jobs.ledger_mut()).map_err(why)?;
         let Some(id) = h.at(land, who).filter(|id| h.bases.friend(*id, by(who))) else { return Ok(None) };
         let (Some(b), Some(goods)) = (h.bases.base(id), h.bases.holder(id)) else { return Ok(None) };
+        if self.hands_off.iter().any(|a| b.owner == Owner::Person(*a)) || people(b).any(|a| self.students.contains(&a)) {
+            return Err(Refusal::NotAllowed.into());
+        }
         let r = h.bases.rules();
         Ok(Some(Desk { key: Bases::bench_key(id), level: b.bench(r), base: Some(id), goods, room: h.space(jobs, id, b).0, freight: None, may: h.may(id, who) }))
     }
@@ -344,11 +345,13 @@ impl Making {
         let tx = ctx.tx;
         let h = self.homes.as_mut().ok_or(Refusal::Invalid)?;
         h.bases.ready(jobs.ledger_mut()).map_err(why)?;
+        let apart = |h: &Homes, id: u64| h.bases.base(id).is_some_and(|b| self.hands_off.iter().any(|a| b.owner == Owner::Person(*a)));
         match ask {
             A::Mine => {
                 self.show_mine(at, who);
                 return Ok(());
             }
+            A::PayRent { base, .. } if apart(h, base) => return Err(Refusal::NotAllowed.into()),
             A::PayRent { base, days } => {
                 change!(self, jobs, at, tx, pay_rent(by(who), base, days.into()))?;
                 self.show_mine(at, who);
@@ -375,7 +378,7 @@ impl Making {
         let again = jobs.ledger_mut().applied(tx)?.is_some();
         let Some(id) = h.at(land, who) else { return if again { Ok(()) } else { Err(Refusal::TooFar.into()) } };
         let may = h.may(id, who);
-        if !h.bases.friend(id, by(who)) {
+        if !h.bases.friend(id, by(who)) || (apart(h, id) && !matches!(ask, A::Base | A::Ground)) {
             return Err(Refusal::NotAllowed.into());
         }
         // Anything left on the way by a crash comes in first.
@@ -387,6 +390,10 @@ impl Making {
         }
         let h = self.homes.as_mut().ok_or(Refusal::Invalid)?;
         let store = h.bases.holder(id).ok_or(Refusal::Gone)?;
+        // In a third person's base a student may have left things that their mentor could carry off.
+        if matches!(ask, A::Unrack { .. }) && h.bases.base(id).is_some_and(|b| people(b).any(|a| self.students.contains(&a))) {
+            return Err(Refusal::NotAllowed.into());
+        }
         match ask {
             _ if again => {}
             A::Base => {}
@@ -395,6 +402,9 @@ impl Making {
             A::Rename { name } => drop(change!(self, jobs, at, tx, rename(by(who), id, &name))?),
             A::Admit { who: guest, role: r } => {
                 let guest = land.account(guest).filter(|g| *g != who).ok_or(Refusal::Gone)?;
+                if self.hands_off.contains(&guest) {
+                    return Err(Refusal::NotAllowed.into());
+                }
                 if land.apart(who, guest) > TALK {
                     return Err(Refusal::TooFar.into());
                 }
@@ -407,18 +417,30 @@ impl Making {
             }
             A::Place { module, x, z, turn } => {
                 let b = h.bases.base(id).ok_or(Refusal::Gone)?;
-                let Spot::Moon { body, .. } = b.spot else { return Err(Refusal::Invalid.into()) };
-                let turned = b.spot.turn();
-                let here = Pose { frame: FrameId::Body(body), pos: turned * DVec3::Y * b.level, rot: turned };
+                let here = pose(b).ok_or(Refusal::Invalid)?;
                 let new = ModuleLook { id: 0, kind: module.clone(), x, z, turn, level: 1, running: false, health: 10 };
                 if land.heavy_things(&here).into_iter().any(|(at, r)| base::in_the_way(&new, at, r)) {
+                    return Err(Refusal::NoSpace.into());
+                }
+                // Also keeps a place millions of cells away out of the sums below.
+                h.bases.fits(b, &survey(at.world), &module, Cell { x, z }, turn).map_err(|e| why(e.into()))?;
+                let looks = looks_of(b, h.bases.rules());
+                if shuts_in(at.world, &here, &looks, looks.iter().cloned().chain([new]).collect()) {
                     return Err(Refusal::NoSpace.into());
                 }
                 change!(self, jobs, at, tx, place(by(who), id, &module, Cell { x, z }, turn, &store))?;
             }
             A::Upgrade { id: module } => drop(change!(self, jobs, at, tx, upgrade(by(who), id, module, &store))?),
             A::CancelBuild { id: module } => drop(change!(self, jobs, at, tx, cancel(by(who), id, module))?),
-            A::TakeDown { id: module } => drop(change!(self, jobs, at, tx, take_down(by(who), id, module))?),
+            A::TakeDown { id: module } => {
+                let b = h.bases.base(id).ok_or(Refusal::Gone)?;
+                let looks = looks_of(b, h.bases.rules());
+                let rest = looks.iter().filter(|m| m.id != module).cloned().collect();
+                if pose(b).is_some_and(|here| shuts_in(at.world, &here, &looks, rest)) {
+                    return Err(Refusal::NoSpace.into());
+                }
+                change!(self, jobs, at, tx, take_down(by(who), id, module))?;
+            }
             A::Switch { id: module, on } => drop(change!(self, jobs, at, tx, switch(by(who), id, module, on))?),
             A::Rack { item } => self.rack(jobs, land, at, tx, who, id, item)?,
             A::Unrack { item } => self.unrack(jobs, land, at, tx, who, id, item)?,
@@ -565,6 +587,24 @@ impl Homes {
         let yard = (r.base.yard - sum(self.bases.in_yard(jobs.ledger(), id))).max(0);
         ((b.room(r) - sum(self.bases.stock(jobs.ledger(), id))).max(0) + yard, yard)
     }
+}
+
+fn looks_of(b: &Base, r: &Rules) -> Vec<ModuleLook> {
+    b.modules.iter().map(|(id, m)| look(r, *id, m)).collect()
+}
+
+/// Where a base stands. `None` on a rock, where none can stand yet.
+fn pose(b: &Base) -> Option<Pose> {
+    let Spot::Moon { body, .. } = b.spot else { return None };
+    let turned = b.spot.turn();
+    Some(Pose { frame: FrameId::Body(body), pos: turned * DVec3::Y * b.level, rot: turned })
+}
+
+/// Whether a change leaves a room with no way in from outside that had one before.
+fn shuts_in(world: &World, here: &Pose, was: &[ModuleLook], new: Vec<ModuleLook>) -> bool {
+    let shut = |all: &[ModuleLook]| base::shut_in(all, |x, z| base::depth(world, here, x, z).unwrap_or(1.5));
+    let before = shut(was);
+    shut(&new).iter().any(|id| !before.contains(id))
 }
 
 fn locker() -> Place {

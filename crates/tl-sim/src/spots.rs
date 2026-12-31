@@ -1,20 +1,21 @@
 //! Every place that someone in a test world can jump to. The client lists them, the server takes
 //! people there. Outposts are among them once they are open.
 
-use crate::{frame_for, ground_under, pads, scene, step_ship, AllDoors, Built};
+use crate::{frame_for, ground_under, pads, ports, scene, step_ship, AllDoors, Built};
 use glam::{DQuat, DVec3};
 use tl_core::{ship::{Assists, FlightMode, PilotInput}, FrameId, Pose, Tick, Velocity, TICK_HZ};
 use tl_flight::{state::level, ShipSpec, ShipState};
 use tl_world::{body, data::Kind, ground, Environment, World};
 
 /// A natural place in `data/world/places.json`. Heading is clockwise from north, in degrees. `air`
-/// means that the ground is too rough to stand a ship on.
+/// means that the ground is too rough to stand a ship on. In the belt the body is -1, and `foot` is
+/// what a ship there looks at.
 #[derive(serde::Deserialize)]
 struct Wild {
     id: String,
     group: String,
     name: String,
-    body: u16,
+    body: i32,
     foot: DVec3,
     ship: DVec3,
     heading: f64,
@@ -36,6 +37,8 @@ pub struct Spot {
 pub enum Berth {
     /// Down on a pad of this station, or on the next free one.
     Pad { station: u16, pad: u16 },
+    /// Metres out from this station's docking port, looking at it.
+    OffPort { station: u16, out: f64 },
     /// Metres from the middle of Corrin Ring, looking at it.
     NearRing(f64),
     /// In open space between Corrin Ring and Oru, this share of the way.
@@ -48,6 +51,8 @@ pub enum Berth {
     Raiders,
     /// Out in the country of a moon, in its frame: heading in degrees, and whether it hovers.
     Wild { body: u16, at: DVec3, heading: f64, air: bool },
+    /// Lying still among the rocks of the belt, looking at a place.
+    Belt { at: DVec3, look: DVec3 },
     /// Over the middle of Oru's dust storm, metres up. It moves.
     Storm(f64),
 }
@@ -121,18 +126,23 @@ pub fn spots(world: &World) -> Vec<Spot> {
         let foot = rooms.first().and_then(|s| standing(built, &s.name));
         // False Bottom's pad is too small for a Tern, so nothing larger than a Wren gets in there.
         let room = built.place.volumes("pad").next().is_some_and(|v| v.half.x.max(v.half.z) > TERN);
-        let ship = room.then_some(Berth::Pad { station: b.id, pad: 0 });
+        let port = ports().iter().any(|p| p.pose.frame == FrameId::Body(b.id)).then_some(Berth::OffPort { station: b.id, out: 400.0 });
+        let ship = room.then_some(Berth::Pad { station: b.id, pad: 0 }).or(port);
         all.push(Spot { foot, ship, ..spot(built.name, b.name.as_str(), group) });
     }
     let wild: Vec<Wild> = serde_json::from_str(include_str!("../../../data/world/places.json")).expect("built-in places are valid");
     for w in wild {
+        let Ok(body) = u16::try_from(w.body) else {
+            all.push(Spot { ship: Some(Berth::Belt { at: w.ship, look: w.foot }), ..spot(format!("wild/{}", w.id), w.name, "The belt") });
+            continue;
+        };
         let group = match w.group.as_str() {
             "Oru" => "Out on Oru",
             "Sill" => "Out on Sill",
             _ => "Out on Hale",
         };
-        let foot = Pose { frame: FrameId::Body(w.body), pos: w.foot, rot: facing(w.foot, w.heading) };
-        let ship = Berth::Wild { body: w.body, at: w.ship, heading: w.heading, air: w.air };
+        let foot = Pose { frame: FrameId::Body(body), pos: w.foot, rot: facing(w.foot, w.heading) };
+        let ship = Berth::Wild { body, at: w.ship, heading: w.heading, air: w.air };
         all.push(Spot { foot: Some(foot), ship: Some(ship), ..spot(format!("wild/{}", w.id), w.name, group) });
     }
     all
@@ -188,7 +198,12 @@ impl Berth {
                 settle(world, &mut s, tick);
                 return Some(s);
             }
+            Self::OffPort { station, out } => {
+                let port = ports().iter().find(|p| p.pose.frame == FrameId::Body(station))?.pose;
+                (Pose { pos: port.pos + port.forward() * out, rot: level(-port.forward(), port.up()), ..port }, 0.0, FlightMode::Work)
+            }
             Self::NearRing(away) => (Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::NEG_Z * away, rot: level(DVec3::Z, DVec3::Y) }, 0.0, FlightMode::Work),
+            Self::Belt { at, look } => (Pose { frame: FrameId::System, pos: at, rot: level(look - at, DVec3::Y) }, 0.0, FlightMode::Work),
             Self::Wild { body, at, heading, air } => {
                 let mut s = ShipState::new(Pose { frame: FrameId::Body(body), pos: at, rot: facing(at, heading) }, spec);
                 if !air {
