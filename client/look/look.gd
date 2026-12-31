@@ -1,0 +1,205 @@
+class_name Look
+extends Node
+## The shared look of the game: grade, exposure, glow, corner shadows, reflections, light in the
+## air and bounce light. Add one after the world scene and set `world`. See README.md.
+##
+## It finds places by itself. At each quality level it changes how smooth and rich the
+## picture is, never how far a player can see: air is equally thick at every level.
+
+## Layers that hold rooms. The glow of Ondra has no shadow, so it must not reach them.
+const ROOMS := Place.INDOOR_LAYER | ShipModel.INSIDE_LAYER
+
+## Environment values that are the same at every level.
+const ALWAYS := {
+	"tonemap_mode": Environment.TONE_MAPPER_AGX,
+	"tonemap_agx_contrast": 1.3,
+	"adjustment_enabled": true,
+	"adjustment_saturation": 0.97,
+	"glow_enabled": true,
+	"glow_normalized": false,
+	"glow_blend_mode": Environment.GLOW_BLEND_MODE_SCREEN,
+	"glow_intensity": 2.0,
+	"glow_strength": 1.0,
+	"glow_hdr_threshold": 1.0,
+	"glow_hdr_scale": 1.0,
+	"glow_hdr_luminance_cap": 14.0,
+	"ssao_radius": 1.6,
+	"ssao_intensity": 3.0,
+	"ssao_power": 1.6,
+	"ssao_detail": 0.6,
+	"ssao_light_affect": 0.25,
+	"ssao_ao_channel_affect": 0.0,
+	"ssil_radius": 6.0,
+	"ssil_intensity": 1.1,
+	"ssr_fade_in": 0.1,
+	"ssr_fade_out": 2.0,
+	"ssr_depth_tolerance": 0.4,
+	"sdfgi_use_occlusion": true,
+	"sdfgi_read_sky_light": false,
+	"sdfgi_cascades": 4,
+	"sdfgi_min_cell_size": 0.2,
+	"sdfgi_bounce_feedback": 0.4,
+	"sdfgi_energy": 1.0,
+	"volumetric_fog_density": 0.0,
+	"volumetric_fog_length": 90.0,
+	"volumetric_fog_detail_spread": 1.6,
+	"volumetric_fog_anisotropy": 0.35,
+	"volumetric_fog_gi_inject": 0.6,
+	"volumetric_fog_sky_affect": 0.0,
+}
+
+## Environment values by level of "lighting" (Low, Medium, High, Ultra).
+const LIGHTING := {
+	"ssao_enabled": [true, true, true, true],
+	"ssil_enabled": [false, false, true, true],
+	"ssr_enabled": [false, false, true, true],
+	"ssr_max_steps": [16, 32, 56, 128],
+}
+## Glow in more sizes: the wide ones are what reads as light in the air round a lamp.
+const GLOW := [
+	[0.0, 0.7, 0.5, 0.0, 0.0, 0.0, 0.0],
+	[0.0, 0.7, 0.5, 0.25, 0.0, 0.0, 0.0],
+	[0.0, 0.6, 0.5, 0.35, 0.2, 0.0, 0.0],
+	[0.2, 0.6, 0.5, 0.35, 0.25, 0.12, 0.0],
+]
+const CORNERS := [RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, RenderingServer.ENV_SSAO_QUALITY_LOW,
+	RenderingServer.ENV_SSAO_QUALITY_MEDIUM, RenderingServer.ENV_SSAO_QUALITY_HIGH]
+
+## Sun shadows by level of "shadows". Splits are shares of the distance.
+const SUN_FAR := [300.0, 900.0, 1500.0, 3000.0]
+## In a closed room, most of the drawing would be the Sun's shadows of things nobody can see.
+const ROOM_SUN_FAR := 60.0
+const SUN_SPLITS := [[0.06, 0.2, 0.45], [0.04, 0.16, 0.4], [0.03, 0.12, 0.35], [0.02, 0.08, 0.3]]
+
+## Light in the air by level of "effects": cells across and in depth.
+const AIR_CELLS := [[0, 0], [64, 48], [96, 64], [160, 128]]
+
+## How much a metre of room air hides.
+const ROOM_AIR := 0.0045
+const STREET_AIR := 0.006
+const AIR_COLOR := Color(0.93, 0.95, 0.98)
+
+## Eyes open up in a place's rooms, over about a second.
+const EXPOSURE := 0.6
+const ROOM_EXPOSURE := 0.75
+
+const AIR_AMBIENT := 1.0
+const SPACE_AMBIENT := 0.45
+
+var world: Node3D
+
+var _env: Environment
+var _sun: DirectionalLight3D
+var _lens: LookLens
+var _rooms: Array[LookRooms] = []
+var _air := false
+
+
+func _ready() -> void:
+	var holder: WorldEnvironment = world.get_node("Environment")
+	_env = holder.environment
+	_sun = world.get_node("Sun")
+	var glow: DirectionalLight3D = world.get_node("OndraLight")
+	glow.light_cull_mask &= ~ROOMS
+	glow.light_volumetric_fog_energy = 0.0  # it has no shadow, so it would light the air indoors
+	for key: String in ALWAYS:
+		_env.set(key, ALWAYS[key])
+	_env.adjustment_color_correction = LookGrade.table()
+	var eye := CameraAttributesPractical.new()
+	eye.auto_exposure_enabled = false
+	holder.camera_attributes = eye
+	_lens = LookLens.new()
+	add_child(_lens)
+	get_tree().node_added.connect(_found)
+	_search(get_tree().root)
+	Quality.follow(self, apply)
+	UiSettings.shared().changed.connect(func(_key: String) -> void: _comfort())
+	_comfort()
+
+
+func apply() -> void:
+	var light := Quality.level("lighting")
+	for key: String in LIGHTING:
+		_env.set(key, LIGHTING[key][light])
+	for i in 7:
+		_env.set_glow_level(i, GLOW[light][i])
+	RenderingServer.environment_set_ssao_quality(CORNERS[light], light < 3, 0.5, 2, 60.0, 400.0)
+	RenderingServer.environment_set_ssil_quality(CORNERS[light] as int as RenderingServer.EnvironmentSSILQuality, true, 0.5, 4, 60.0, 400.0)
+	RenderingServer.environment_set_ssr_half_size(light < 3)
+	RenderingServer.environment_glow_set_use_bicubic_upscale(light >= 2)
+	RenderingServer.gi_set_use_half_resolution(true)
+
+	var shade := Quality.level("shadows")
+	_sun.directional_shadow_split_1 = SUN_SPLITS[shade][0]
+	_sun.directional_shadow_split_2 = SUN_SPLITS[shade][1]
+	_sun.directional_shadow_split_3 = SUN_SPLITS[shade][2]
+	_sun.shadow_contact_shadows_allow = shade >= 2
+
+	var cells: Array = AIR_CELLS[Quality.level("effects")]
+	_air = cells[0] > 0
+	if _air:
+		RenderingServer.environment_set_volumetric_fog_volume_size(cells[0], cells[1])
+		RenderingServer.environment_set_volumetric_fog_filter_active(true)
+	for r in _rooms:
+		r.show_air(_air)
+
+
+func _comfort() -> void:
+	var opts := UiSettings.shared()
+	_lens.grain = opts.get_value("grain")
+	_env.glow_intensity = ALWAYS.glow_intensity * (0.4 if opts.get_value("flashes") else 1.0)
+
+
+func _search(node: Node) -> void:
+	_found(node)
+	for child in node.get_children():
+		_search(child)
+
+
+func _found(node: Node) -> void:
+	if node is Place and not node.has_node("LookRooms"):
+		_fit.call_deferred(node)
+
+
+func _fit(node: Place) -> void:
+	if not is_instance_valid(node) or not node.is_inside_tree() or node.has_node("LookRooms"):
+		return
+	var r := LookRooms.new()
+	r.name = "LookRooms"
+	node.add_child(r)
+	r.fit(node)
+	r.show_air(_air)
+	_rooms.append(r)
+	r.tree_exiting.connect(func() -> void: _rooms.erase(r))
+
+
+func _process(dt: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var thick := 0.0
+	var tint := Color.BLACK
+	var indoors := false
+	for r in _rooms:
+		r.look_from(cam.global_position)
+		if r.air_here > thick:
+			thick = r.air_here
+			tint = r.air_tint
+		indoors = indoors or r.in_room
+	_env.volumetric_fog_enabled = _air and thick > 0.0
+	# Without light in the air, plain fog hides as much. It stops thickening where the cells do.
+	_env.fog_enabled = not _air and thick > 0.0
+	if _env.fog_enabled:
+		var far: float = ALWAYS.volumetric_fog_length
+		_env.fog_mode = Environment.FOG_MODE_DEPTH
+		_env.fog_depth_begin = 0.0
+		_env.fog_depth_end = far
+		_env.fog_density = 1.0 - exp(-thick * far)
+		_env.fog_light_color = tint
+		_env.fog_sky_affect = 0.0
+	_sun.directional_shadow_max_distance = ROOM_SUN_FAR if indoors else SUN_FAR[Quality.level("shadows")]
+	var open := ROOM_EXPOSURE if indoors else EXPOSURE
+	_env.tonemap_exposure = lerpf(open, _env.tonemap_exposure, exp(-dt * 3.0))
+	# In space only a planet's face lights the shadows, and the pictures keep them near black.
+	_env.ambient_light_energy = AIR_AMBIENT if (world.surroundings as Dictionary).has("planet") else SPACE_AMBIENT
+	_env.sdfgi_enabled = indoors and Quality.level("lighting") == 3
