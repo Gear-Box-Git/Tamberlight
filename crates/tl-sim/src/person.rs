@@ -290,7 +290,9 @@ impl Around<'_> {
             let at = turn * (s.pos - p.pos);
             // Or on the sill of a doorway.
             let on_deck = || inside(c, at + DVec3::Y * 0.1, SILL) && c.deck_under(at + DVec3::Y * 0.1).is_some_and(|y| at.y - y < 0.2);
-            if inside(c, at + DVec3::Y * 0.1, 0.0) || on_deck() {
+            // Or between a station's port and a door that is set back from it.
+            let on_lip = || ship.docked().is_some_and(|d| c.docks.iter().any(|k| k.door == d && k.on_lip(at)));
+            if inside(c, at + DVec3::Y * 0.1, 0.0) || on_deck() || on_lip() {
                 s.vel = turn * (s.vel - v.linear) - v.angular.cross(at);
                 s.pos = at;
                 s.basis = (turn * s.basis).normalize();

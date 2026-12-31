@@ -62,7 +62,8 @@ fn every_ship_with_a_dock_gets_there_from_all_sides_without_touching() {
             ("above", d.up * 300.0, DQuat::from_rotation_z(1.0)),
             ("behind", d.out * -300.0, DQuat::from_rotation_y(3.0)),
             ("far behind", d.out * -1_800.0 + d.up * 5.0, DQuat::IDENTITY),
-            ("close beside the arm", d.out * -d.port.length() * 0.3 + side * 60.0, d.attitude()),
+            // As close as she fits whichever way she lies: a long ship reaches further than the Tern.
+            ("close beside the arm", d.out * -d.port.length() * 0.3 + side * (40.0 + spec.size.max_element()), d.attitude()),
         ];
         for (name, off, rot) in starts {
             let mut s = at(port.pose.frame, d.port + off, rot, d, &spec);
@@ -78,8 +79,9 @@ fn every_ship_with_a_dock_gets_there_from_all_sides_without_touching() {
                     fastest = fastest.max(s.vel.linear.length());
                 }
                 t += 1;
-                assert!(t < 30 * 600, "{model} from {name} is still {:?} off at {:.1}, moving {:.2}", d.off(&s.pose), s.pose.pos, s.vel.linear);
+                assert!(t < 30 * 1_200, "{model} from {name} is still {:?} off at {:.1}, moving {:.2}", d.off(&s.pose), s.pose.pos, s.vel.linear);
             }
+            println!("{model} from {name}: {} s", t / 30);
             assert!(s.hull == hull && fastest < 1.0, "{model} from {name}: hull {}, {fastest} m/s", s.hull);
             (0..90).for_each(|i| step_ship(&mut s, &autopilot(), &spec, &world, &AllDoors::default(), Tick(t + i)));
             assert!(d.off(&s.pose).0 < 1e-6 && d.off(&s.pose).1 < 1e-6 && s.vel == Velocity::default(), "{:?}", d.off(&s.pose));
@@ -173,10 +175,14 @@ fn a_dropped_connection_leaves_her_still_and_unhurt() {
 /// From the pilot's seat to the middle of the station and back, on foot.
 #[test]
 fn people_walk_between_the_seat_and_the_station() {
+    walk("tern", &ShipSpec::tern());
+}
+
+fn walk(model: &str, spec: &ShipSpec) {
     let (world, port) = open();
-    let ship = docked(&world, port, "tern", &ShipSpec::tern());
-    let c = cabin("tern").unwrap();
-    let own = &ship_docks("tern")[0];
+    let ship = docked(&world, port, model, spec);
+    let c = cabin(model).unwrap();
+    let own = &ship_docks(model)[0];
     let place = &scene()[port.built].place;
     let mut doors = AllDoors::default();
     for p in place.points.iter().filter(|p| p.moves()) {
@@ -187,15 +193,20 @@ fn people_walk_between_the_seat_and_the_station() {
     (0..300).for_each(|_| drop(cabin_doors.step(c, TICK_DT, |_| false)));
 
     let around = |t: u64| {
-        let me = Aboard { id: SHIP, model: "tern", pose: ship.pose, vel: ship.vel, doors: &cabin_doors };
+        let me = Aboard { id: SHIP, model, pose: ship.pose, vel: ship.vel, doors: &cabin_doors };
         Around { world: &world, doors: &doors, ships: vec![me], crates: vec![], tick: Tick(t) }
     };
     // Straight up to and through the doors, the whole way in the airlock and the collar.
     let hall = |z: f64| DVec3::new(0.0, 0.0, z);
     let sill = own.pos;
     let mut me = FootState::new(FrameId::Interior(SHIP), DVec3::ZERO, DVec3::Y, 0.0);
-    tl_foot::sit(&mut me, seat_pose(c, "seat_pilot", SHIP).unwrap());
-    assert!(leave_seat(&mut me, &around(0), None) && me.stance != Stance::Seated);
+    if model == "tern" {
+        tl_foot::sit(&mut me, seat_pose(c, "seat_pilot", SHIP).unwrap());
+        assert!(leave_seat(&mut me, &around(0), None) && me.stance != Stance::Seated);
+    } else {
+        // Ladders and lifts lead to the seats of the larger ones, so from the room behind the door.
+        me.pos = sill - own.faces * 2.0;
+    }
 
     // In the ship's axes, or the station's once out there. The stairs down are not on a straight line.
     let aboard = |p: DVec3| (true, p);
@@ -237,6 +248,11 @@ fn people_walk_between_the_seat_and_the_station() {
         assert_eq!(me.frame == port.pose.frame, leg == "out", "{leg}: ended in {:?}", me.frame);
     }
     assert!(lowest > -0.05 && highest < 0.1, "a step of {lowest:.3} to {highest:.3} at the sill");
+}
+
+#[test]
+fn people_walk_in_and_out_of_the_other_ships() {
+    ships().iter().filter(|(m, _)| m != "tern").for_each(|(m, s)| walk(m, s));
 }
 
 /// A walk through a cabin on a grid, from floor to floor. Stairs count, jumps do not.

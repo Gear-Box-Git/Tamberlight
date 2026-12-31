@@ -1,6 +1,6 @@
 //! The inside of a ship, from the file its builder writes. Everything is in the ship's own axes.
 
-use crate::place::Block;
+use crate::{docks::{self, ShipDock}, place::Block};
 use glam::{DQuat, DVec3};
 use serde::Deserialize;
 use std::{collections::BTreeMap, sync::OnceLock};
@@ -18,6 +18,9 @@ pub struct Cabin {
     /// Where people on the ground come aboard.
     pub entries: Vec<Entry>,
     pub ladders: Vec<Rungs>,
+    /// Doors that fit a station's port, best first.
+    #[serde(default)]
+    pub docks: Vec<ShipDock>,
     /// How far its walls and ramps go from its middle, metres.
     #[serde(skip)]
     pub reach: f64,
@@ -148,6 +151,9 @@ ships!(
 
 fn read(model: &str) -> Cabin {
     let mut cabin: Cabin = serde_json::from_str(cabin_file(model).unwrap_or_default()).unwrap_or_else(|e| panic!("{model}.json: {e}"));
+    if cabin.docks.is_empty() {
+        cabin.docks = docks::not_in_file(model);
+    }
     cabin.reach = cabin.solids.iter().map(|s| s.pos.length() + s.half.length()).fold(0.0, f64::max);
     cabin
 }
@@ -212,17 +218,21 @@ impl Cabin {
     /// Every solid box, with one door on a station's port: its steps stay folded away, because there is a
     /// floor where they would go.
     pub fn solid_docked<'a>(&'a self, doors: &'a CabinDoors, docked: Option<&'a str>) -> impl Iterator<Item = Block> + 'a {
+        let port = docked.and_then(|d| self.docks.iter().find(|k| k.door == d));
+        // Steps and their rails stay folded in at a port.
+        let folded = move |s: &Solid| s.when == Some(When::Open) && port.is_some_and(|k| s.door.as_ref() == Some(&k.door) && (s.kind == "ramp" || (s.pos - k.pos).dot(k.faces) > 0.0));
         let there = move |s: &&Solid| match (&s.door, s.when) {
-            (Some(d), Some(_)) if s.kind == "ramp" && docked == Some(d) => false,
+            _ if folded(s) => false,
             (Some(d), Some(when)) => (when == When::Open) == (doors.open(d) >= WIDE),
             _ => true,
         };
-        self.solids.iter().filter(there).map(|s| Block {
+        let solids = self.solids.iter().filter(there).map(|s| Block {
             at: s.pos,
             half: s.half,
             rot: s.quat.normalize(),
             point: None,
-        })
+        });
+        solids.chain(port.map(ShipDock::lip))
     }
 }
 
