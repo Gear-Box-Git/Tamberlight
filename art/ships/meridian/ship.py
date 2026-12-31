@@ -31,7 +31,7 @@ def box_hull(x):
 
 NARROW, WIDE = box_hull(3.4), box_hull(5.0)
 WQ = (Q(40, .22), Q(40, .72))                                           # the window line, by distance round the hull
-ROWS = [29.0+1.15*k for k in range(18)]
+ROWS = [28.75+1.18*k for k in range(18)]                                # leaves 72 cm to get in between the rows
 WINDOWS = [18.9, 20.2, 21.5, 22.8]+[s-.1 for s in ROWS]+[51.4, 52.7, 54.0, 55.3, 58.9, 60.2, 61.5]
 WW = .34
 RAMP = (56.0, 62.2, 1.5)
@@ -375,7 +375,7 @@ PAD, PIPE = pal("#2F2E2D", .95), pal(V.RED, .8)
 
 def bench_seat():
     """A ferry seat on a floor rail, facing +Y: shell, two pads, a red head strip. Kept cheap."""
-    m = P.box(.50, .46, .10, PAD, .03, (0, .03, .43))
+    m = P.box(.50, .38, .10, PAD, .03, (0, -.01, .43))
     m.join(P.box(.50, .05, .84, "composite", 0).turned("x", 9).at(0, -.29, .82))
     m.join(P.box(.46, .07, .62, PAD, .03).turned("x", 9).at(0, -.235, .78))
     m.join(P.box(.40, .075, .15, PIPE, .03).turned("x", 9).at(0, -.30, 1.17))
@@ -451,7 +451,7 @@ def upper(ship, skin):
     for k, s in enumerate(ROWS):
         for j, x in enumerate((-3.0, 0, 3.0)):
             ins.join(row, T(x, y(s), UP))
-            ship.solid((x, y(s)-.05, UP+.5), (1.84, .58, 1.0), kind="furniture")
+            ship.solid((x, y(s)-.13, UP+.5), (1.84, .46, 1.0), kind="furniture")
             for i, dx in enumerate((-.6, 0, .6)):
                 ship.seat(f"seat_{k+1}{'ABCDEFGHJ'[j*3+i]}", (x+dx, y(s), UP+.50), (x+dx, y(s)+.05, UP+1.22), "passenger")
     mid, length = y((CABIN+HALL)/2), HALL-CABIN-.4
