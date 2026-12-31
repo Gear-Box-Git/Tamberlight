@@ -195,9 +195,8 @@ impl Around<'_> {
             let turn = p.rot * was.rot.inverse();
             (s.frame, s.pos, s.vel, s.basis, s.floor_vel) = (to, p.pos, v.linear, p.rot, turn * s.floor_vel);
         }
-        for ship in &self.ships {
+        for (ship, p, v) in self.ships_near(s) {
             let Some(c) = cabin(ship.model) else { continue };
-            let Some((p, v)) = self.near_ship(ship, s) else { continue };
             let turn = p.rot.inverse();
             let at = turn * (s.pos - p.pos);
             if inside(c, at + DVec3::Y * 0.1, 0.0) {
@@ -213,9 +212,8 @@ impl Around<'_> {
 
     /// How fast something still beside this person moves. That is a ship nearby, or the place or moon
     /// they are measured from: whichever they move with most, so a ship flying past drags nobody along.
-    fn still_beside(&self, s: &FootState, air: DVec3) -> Option<DVec3> {
-        let ships = self.ships.iter().filter_map(|ship| self.near_ship(ship, s));
-        let ships = ships.map(|(p, v)| v.linear + (p.rot * v.angular).cross(s.pos - p.pos));
+    fn still_beside(&self, s: &FootState, ships: &[(&Aboard, Pose, Velocity)], air: DVec3) -> Option<DVec3> {
+        let ships = ships.iter().map(|(_, p, v)| v.linear + (p.rot * v.angular).cross(s.pos - p.pos));
         let place = match s.frame {
             FrameId::System => (air != DVec3::ZERO).then_some(air),
             _ => Some(DVec3::ZERO),
@@ -223,8 +221,27 @@ impl Around<'_> {
         ships.chain(place).min_by(|a, b| a.distance_squared(s.vel).total_cmp(&b.distance_squared(s.vel)))
     }
 
-    fn near_ship(&self, ship: &Aboard, s: &FootState) -> Option<(Pose, Velocity)> {
-        self.seen_from(ship, s.frame).filter(|(p, _)| p.pos.distance_squared(s.pos) < SHIP * SHIP)
+    /// Ships close by, as they are in this person's frame.
+    fn ships_near(&self, s: &FootState) -> Vec<(&Aboard<'_>, Pose, Velocity)> {
+        let place = |frame: FrameId| match frame {
+            FrameId::Body(id) => self.world.body_pose(id, self.tick),
+            _ => Pose { frame: FrameId::System, pos: DVec3::ZERO, rot: DQuat::IDENTITY },
+        };
+        let here = place(s.frame);
+        let mid = here.pos + here.rot * s.pos;
+        // Hundreds of ships may be about, and nearly all of them far off: rule those out cheaply. The
+        // metre is for rounding, which is worse this far from the frame's own origin.
+        let close = self.ships.iter().filter(|ship| {
+            if ship.pose.frame == s.frame {
+                return true;
+            }
+            let from = place(ship.pose.frame);
+            (from.pos + from.rot * ship.pose.pos).distance_squared(mid) < (SHIP + 1.0).powi(2)
+        });
+        close.filter_map(|ship| {
+            let (p, v) = self.seen_from(ship, s.frame)?;
+            (p.pos.distance_squared(s.pos) < SHIP * SHIP).then_some((ship, p, v))
+        }).collect()
     }
 
     /// What someone out in the open here is measured from.
@@ -292,7 +309,8 @@ impl Around<'_> {
                 building(&mut out, &base.built, &base.doors, &p, v.linear, mid, reach);
             }
         }
-        out.rest = self.still_beside(s, env.rest);
+        let ships = self.ships_near(s);
+        out.rest = self.still_beside(s, &ships, env.rest);
         out.solids.extend(self.crates_near(s.frame, mid, reach));
         if let Some(g) = land_under(self.world, &here, self.tick).filter(|g| g.height < reach) {
             // The land is flat enough across a stride.
@@ -301,9 +319,8 @@ impl Around<'_> {
             let at = here.pos - up * g.height;
             out.solids.push(Solid { centre: at - g.normal * 2.0, half: DVec3::new(6.0, 2.0, 6.0), rot: DQuat::from_rotation_arc(DVec3::Y, g.normal), vel: DVec3::ZERO });
         }
-        for ship in &self.ships {
+        for (ship, p, v) in ships {
             let Some(c) = cabin(ship.model) else { continue };
-            let Some((p, v)) = self.near_ship(ship, s) else { continue };
             let local = p.rot.inverse() * (mid - p.pos);
             let close = c.solid(ship.doors).filter(|b| b.at.distance(local) < reach + b.half.length());
             out.solids.extend(close.map(|b| Solid { centre: p.pos + p.rot * b.at, half: b.half, rot: p.rot * b.rot, vel: v.linear }));

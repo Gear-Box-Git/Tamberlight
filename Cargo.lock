@@ -1450,7 +1450,9 @@ version = "0.0.1"
 dependencies = [
  "ctrlc",
  "glam 0.30.10",
+ "postcard",
  "rand 0.9.5",
+ "rusqlite",
  "serde",
  "serde_json",
  "tl-bases",

@@ -19,6 +19,7 @@ use crate::wicks::SEE_EMBER;
 const SEE_PLACE: f64 = 30_000.0;
 const SEE_SHIP: f64 = 100_000.0;
 const SEE_PERSON: f64 = 500.0;
+const SEE_FARTHEST: f64 = if SEE_SHIP > SEE_EMBER { SEE_SHIP } else { SEE_EMBER };
 /// The pilot shows through the windscreen this far away, metres.
 const GLASS: f64 = 200.0;
 /// Whoever and whatever else is in a ship shows this far away, and only while a way in is open.
@@ -195,6 +196,8 @@ impl Sight {
     pub fn look(&self, viewer: EntityId, known: &[EntityId]) -> Vec<EntityId> {
         let Some(me) = self.find(viewer).map(|i| &self.things[i]) else { return Vec::new() };
         let eyes = self.walls.viewer(me.at, over_ground(&self.frames, &me.state), me.hull.is_some());
+        // A moon further off than anything can be seen hides nothing.
+        let moons: Vec<_> = self.moons.iter().copied().filter(|m| m.0.distance_squared(me.at) < (SEE_FARTHEST * LINGER + m.1).powi(2)).collect();
         let mut known = known.iter().copied().peekable();
         let mut out = Vec::new();
         for t in &self.things {
@@ -204,7 +207,7 @@ impl Sight {
             // Whoever is in view is checked for having gone behind something about twice a second.
             // Whoever is not is checked every time, so that they appear at once.
             let trust = slack > 1.0 && !(id.0 + viewer.0 + self.tick.0 / LOOK).is_multiple_of(3);
-            if self.may_see(me, t, slack) && (trust || !self.behind_walls(me, eyes.as_ref(), t)) {
+            if self.may_see(me, t, slack, &moons) && (trust || !self.behind_walls(me, eyes.as_ref(), t)) {
                 out.push(id);
             }
         }
@@ -216,7 +219,7 @@ impl Sight {
         t.at.distance_squared(me.at) > BESIDE * BESIDE && self.walls.hide(eyes, spots)
     }
 
-    fn may_see(&self, me: &Thing, t: &Thing, slack: f64) -> bool {
+    fn may_see(&self, me: &Thing, t: &Thing, slack: f64, moons: &[(DVec3, f64)]) -> bool {
         let id = t.state.id;
         let mine = me.hull.map(|(ship, _)| ship);
         if id == me.state.id || mine == Some(id) || (mine.is_some() && mine == t.hull.map(|(ship, _)| ship)) {
@@ -242,7 +245,7 @@ impl Sight {
         let reach = t.hull.map_or(reach, |(_, shows)| reach.min(shows)) * slack;
         // Written so that a place nobody can work out counts as out of sight.
         let near = t.at.distance_squared(me.at) < reach * reach;
-        near && (reach <= SEE_PERSON * LINGER || !self.moons.iter().any(|m| blocks(*m, me.at, t.at)))
+        near && (reach <= SEE_PERSON * LINGER || !moons.iter().any(|m| blocks(*m, me.at, t.at)))
     }
 
     /// Encodes everything that moves, once, for [`Sight::pick`] to choose from.

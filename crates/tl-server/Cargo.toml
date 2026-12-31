@@ -30,3 +30,7 @@ tl-social.workspace = true
 tl-store.workspace = true
 tl-systems.workspace = true
 tl-world.workspace = true
+
+[dev-dependencies]
+postcard.workspace = true
+rusqlite.workspace = true
