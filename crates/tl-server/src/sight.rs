@@ -38,8 +38,9 @@ const CLOSE: f64 = 3_000.0;
 const ROOM: f64 = 15.0;
 /// Further away things move slowly across the view: once in this many snapshots.
 const TURNS: u64 = 8;
-/// What has not stirred for `SETTLED` ticks goes in one snapshot of `RESTS` until it does. Clients
-/// take something for lost after four.
+/// Among more than `FEW` things, what has not stirred for `SETTLED` ticks goes in one snapshot of
+/// `RESTS` until it does. Clients take something for lost after four.
+const FEW: usize = 20;
 const SETTLED: u8 = 8;
 const RESTS: u64 = 3;
 /// The nearest this many are never thinned out,
@@ -299,6 +300,7 @@ impl Sight {
             }
         }
         let order = |a: &(f64, usize), b: &(f64, usize)| a.0.total_cmp(&b.0);
+        let many = near.len() > FEW;
         let crowd = near.len().saturating_sub(DETAIL);
         if crowd > 0 {
             near.select_nth_unstable_by(DETAIL, order);
@@ -316,7 +318,7 @@ impl Sight {
                 };
                 let calm = match self.things[*i].still {
                     _ if calm => TURNS,
-                    SETTLED => RESTS,
+                    SETTLED if many => RESTS,
                     _ => 1,
                 };
                 turn(*i, if *place < DETAIL { calm } else { calm.max(every) })
@@ -500,21 +502,24 @@ mod tests {
     #[test]
     fn what_stands_still_is_sent_less_until_it_stirs() {
         let world = World::tamber();
+        let known: Vec<_> = (1..=30).map(EntityId).collect();
         let mut last = Sight::default();
         let mut sent = Vec::new();
         for tick in 1..=80u64 {
             let mut s = Sight::default();
             s.add(PERSON, at(1, CORRIN, 0.0));
             s.add(PERSON, at(2, CORRIN, if tick < 61 { 5.0 } else { 5.0 + tick as f64 * 0.1 }));
+            (3..=30).for_each(|i| s.add(PERSON, at(i, CORRIN, i as f64)));
             s.finish(&world, &AllDoors::default(), Tick(tick));
             s.compare(&last);
-            if tick % 2 == 0 && s.states(&s.pick(ME, &[ME, EntityId(2)], Tick(tick))).any(|e| e.id.0 == 2) {
+            if tick % 2 == 0 && s.states(&s.pick(ME, &known, Tick(tick))).any(|e| e.id.0 == 2) {
                 sent.push(tick);
             }
             last = s;
         }
         assert!(sent.windows(2).all(|w| w[1] - w[0] <= 6), "{sent:?}");
         assert!(sent.iter().filter(|t| **t <= 60).count() < 16, "{sent:?}");
+        assert_eq!(last.pick(ME, &known[..5], Tick(80)).len(), 5, "a few are always sent");
         assert!((62..=80).step_by(2).all(|t| sent.contains(&t)), "{sent:?}");
     }
 }

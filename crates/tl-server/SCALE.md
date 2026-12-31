@@ -38,7 +38,7 @@ Saving 500 ships and players takes 4.4 ms, 6.4 at worst, on this container's dis
 
 ## Fights on foot
 
-The world alone with `--preview fight`, everybody firing, on 31 December 2026 in the same container. These made the difference: wind over land is remembered for a few metres round, a crime needs only one witness so the search stops at the first, from 32 people on, walking and looking are shared between all processors, ships and walls too far away to matter are ruled out by distance, and whatever stands still goes in one snapshot of three.
+The world alone with `--preview fight`, everybody firing, on 31 December 2026 in the same container. These made the difference: wind over land is remembered for a few metres round, a crime needs only one witness so the search stops at the first, from 32 people on, walking and looking are shared between all processors, ships and walls too far away to matter are ruled out by distance, and in a crowd whatever stands still goes in one snapshot of three.
 
 | Mean ms a tick | Before | After |
 |---|---|---|
