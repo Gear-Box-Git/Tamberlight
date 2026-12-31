@@ -24,7 +24,7 @@ $World.set_view(frame_id, x, y, z, seconds)
 
 ## How it works
 
-`TamberWorld` (`crates/tl-world/src/gd.rs`) works out where everything is and builds ground on worker threads. `ground.gdshader` paints it, `atmosphere.gdshader` lays haze over everything solid, and `sky.gdshader` ray-traces far bodies. `atmosphere_math.gd` repeats the haze sums for the sun's colour, so change both together. Colours were tuned with AgX at exposure 0.6.
+`TamberWorld` (`crates/tl-world/src/gd.rs`) works out where everything is and builds ground on worker threads. `ground.gdshader` paints it, `atmosphere.gdshader` lays haze over everything solid, and `sky.gdshader` ray-traces far bodies. `atmosphere_math.gd` repeats the haze sums for the sun's colour, so change both together. `make_ground.py` makes the four close-up pictures of sand, snow, dust and rock, and `make_noise.py` the broad noise; run them again after changing them. Colours were tuned with AgX at exposure 0.6.
 
 ## Captures without the rest of the game
 

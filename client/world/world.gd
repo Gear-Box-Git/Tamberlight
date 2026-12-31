@@ -21,6 +21,8 @@ const LOOKS := {
 		"haze": Vector3(0.95, 0.90, 0.82), "rim": Vector3(0.95, 0.88, 0.76), "plain": Vector3(0.21, 0.20, 0.19)},
 }
 
+const CLOSE_UP := {2: preload("ground_sand.png"), 3: preload("ground_snow.png"), 4: preload("ground_dust.png")}
+
 ## Graphics settings, Low to Ultra. High is the look everything was tuned at. Haze thickness, and
 ## ground within 200 m of the camera, are the same at every level.
 ## Soft light from the stars on open ground, the same at every graphics level so that nobody sees
@@ -42,7 +44,7 @@ var surroundings := {}
 var _sky: ShaderMaterial
 var _haze: ShaderMaterial
 var _soil: ShaderMaterial
-var _stone_skin: StandardMaterial3D
+var _stone_skin := ShaderMaterial.new()
 var _dressed := -1
 
 @onready var _ground: Node3D = $Ground
@@ -55,7 +57,10 @@ func _ready() -> void:
 	_sky = ($Environment as WorldEnvironment).environment.sky.sky_material
 	_haze = _haze_quad.material_override
 	_soil = _ground.ground_material
-	_ground.stone_mesh = _stone()
+	_stone_skin.shader = preload("stone.gdshader")
+	_stone_skin.set_shader_parameter("rock_close", preload("ground_rock.png"))
+	_ground.stone_mesh = _stone(14)
+	_ground.pebble_mesh = _stone(6)
 	_ground.scrub_mesh = _scrub()
 	# The settings live with the interface, which the lab does not have.
 	if ResourceLoader.exists(QUALITY):
@@ -122,7 +127,9 @@ func _dress(planet: int) -> void:
 	var look: Dictionary = LOOKS[planet]
 	for key: String in ["sand", "sand_red", "rock_mid", "rock_dark", "rock_pale", "salt"]:
 		_soil.set_shader_parameter(key, look[key])
-	_stone_skin.albedo_color = look.stone
+	_soil.set_shader_parameter("loose_close", CLOSE_UP[planet])
+	_stone_skin.set_shader_parameter("stone", look.stone)
+	_stone_skin.set_shader_parameter("dust", look.sand)
 	for m: ShaderMaterial in [_sky, _haze]:
 		m.set_shader_parameter("atmo_dust_albedo", look.haze)
 		m.set_shader_parameter("atmo_space_tint", look.rim)
@@ -157,50 +164,67 @@ func _shine(lamp: DirectionalLight3D, from: Vector3, color: Vector3) -> void:
 		lamp.basis = Basis.looking_at(-from, Vector3.UP if absf(from.y) < 0.95 else Vector3.RIGHT)
 
 
-func _stone() -> Mesh:
+## A broken boulder, sunk a little into the ground: a ball with flat pieces struck off it. `fine` is how
+## many sides it has round the middle.
+func _stone(fine: int) -> Mesh:
 	var ball := SphereMesh.new()
 	ball.radius = 1.0
 	ball.height = 2.0
-	ball.radial_segments = 6
-	ball.rings = 3
-	var lumps := FastNoiseLite.new()
-	lumps.frequency = 0.8
+	ball.radial_segments = fine
+	ball.rings = fine / 2
 	var from := SurfaceTool.new()
 	from.create_from(ball, 0)
 	var arrays := from.commit_to_arrays()
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var cuts: Array[Plane] = []
+	for i in 13:
+		var out := Vector3(rng.randfn(), rng.randfn() * 0.8, rng.randfn()).normalized()
+		cuts.append(Plane(out, rng.randf_range(0.52, 0.86)))
 	for i in points.size():
 		var p := points[i]
-		p *= 0.85 + 0.55 * lumps.get_noise_3dv(p)
-		points[i] = Vector3(p.x, p.y * 0.62 + 0.18, p.z * 0.8)
+		for cut in cuts:
+			p -= cut.normal * maxf(cut.distance_to(p), 0.0)
+		points[i] = Vector3(p.x * 1.15, p.y * 0.78 + 0.16, p.z * 0.9)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# Unshared corners give flat broken faces.
 	for i: int in arrays[Mesh.ARRAY_INDEX]:
 		st.add_vertex(points[i])
 	st.generate_normals()
-	_stone_skin = StandardMaterial3D.new()
-	_stone_skin.roughness = 0.95
 	st.set_material(_stone_skin)
 	return st.commit()
 
 
+## A tussock: stiff blades that bend over, dry at the tips.
 func _scrub() -> Mesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	for i in 26:
+	for i in 24:
 		var a := rng.randf() * TAU
 		var out := Vector3(cos(a), 0.0, sin(a))
-		var side := out.cross(Vector3.UP) * 0.035
-		var tip := out * rng.randf_range(0.3, 0.8) + Vector3.UP * rng.randf_range(0.4, 0.95)
-		var foot := out * 0.08
-		for p: Vector3 in [foot - side, tip, foot + side]:
-			st.set_normal((Vector3.UP * 0.8 + out * 0.4).normalized())
-			st.add_vertex(p)
+		var side := out.cross(Vector3.UP).rotated(Vector3.UP, rng.randf_range(-0.7, 0.7)) * rng.randf_range(0.012, 0.022)
+		var foot := out * rng.randf_range(0.02, 0.14) + Vector3.DOWN * 0.04
+		var lean := rng.randf_range(0.15, 0.75)
+		var tall := rng.randf_range(0.45, 0.95) * (1.1 - lean * 0.5)
+		var bend := foot + out * lean * 0.35 + Vector3.UP * tall * 0.62
+		var tip := foot + out * lean + Vector3.UP * tall * rng.randf_range(0.75, 1.0)
+		var root := Color(0.30, 0.27, 0.15)
+		var middle := Color(0.45, 0.41, 0.22).lerp(Color(0.40, 0.45, 0.24), rng.randf())
+		var dry := Color(0.74, 0.62, 0.38)
+		var up := (Vector3.UP * 0.8 + out * 0.4).normalized()
+		for corner: Array in [[foot - side, root], [bend - side * 0.8, middle], [foot + side, root],
+				[foot + side, root], [bend - side * 0.8, middle], [bend + side * 0.8, middle],
+				[bend - side * 0.8, middle], [tip, dry], [bend + side * 0.8, middle]]:
+			st.set_normal(up)
+			st.set_color(corner[1])
+			st.add_vertex(corner[0])
 	var skin := StandardMaterial3D.new()
-	skin.albedo_color = Color("6d6640")
+	skin.vertex_color_use_as_albedo = true
+	skin.vertex_color_is_srgb = true
 	skin.roughness = 1.0
 	skin.cull_mode = BaseMaterial3D.CULL_DISABLED
 	st.set_material(skin)

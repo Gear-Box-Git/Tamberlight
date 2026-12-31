@@ -25,6 +25,8 @@ const SHADE: f32 = 0.35;
 /// Stones smaller than this are gone sooner, when they are a few pixels across. Most are.
 const PEBBLE: f32 = 0.18;
 const PEBBLES: &str = "pebbles";
+/// How far off the larger stones cast shadows, metres from the middle of their piece of ground.
+const STONE_SHADOWS: f32 = 90.0;
 /// Pieces kept after they stop being drawn, so turning round is free.
 const KEEP: usize = 900;
 /// Beyond this height a moon is only a dot in the sky shader.
@@ -164,6 +166,9 @@ struct TamberWorld {
     ground_material: Option<Gd<Material>>,
     #[export]
     stone_mesh: Option<Gd<Mesh>>,
+    /// The same for stones too small to look at closely, with fewer corners.
+    #[export]
+    pebble_mesh: Option<Gd<Mesh>>,
     #[export]
     scrub_mesh: Option<Gd<Mesh>>,
     /// Higher draws finer ground further out.
@@ -198,6 +203,7 @@ impl INode3D for TamberWorld {
             base,
             ground_material: None,
             stone_mesh: None,
+            pebble_mesh: None,
             scrub_mesh: None,
             detail: 1.3,
             stones_reach: 350.0,
@@ -544,7 +550,7 @@ impl TamberWorld {
             node.add_child(&caster);
         }
         if piece.id.depth == FINEST {
-            for (scrub, small, mesh) in [(false, false, &self.stone_mesh), (false, true, &self.stone_mesh), (true, false, &self.scrub_mesh)] {
+            for (scrub, small, mesh) in [(false, false, &self.stone_mesh), (false, true, &self.pebble_mesh), (true, false, &self.scrub_mesh)] {
                 let Some(mesh) = mesh else { continue };
                 let buffer: PackedFloat32Array = piece.props.iter().filter(|p| p.scrub == scrub && small == (!scrub && p.size < PEBBLE)).flat_map(|p| {
                     let side = p.up.any_orthonormal_vector();
@@ -569,6 +575,19 @@ impl TamberWorld {
                     holder.add_to_group(PEBBLES);
                 }
                 node.add_child(&holder);
+                // Without a shadow a stone seems to float. A rough shape is enough for it, and only close by.
+                if let Some(rough) = self.pebble_mesh.as_ref().filter(|_| !small && !scrub) {
+                    let mut same = MultiMesh::new_gd();
+                    same.set_transform_format(TransformFormat::TRANSFORM_3D);
+                    same.set_mesh(rough);
+                    same.set_instance_count((buffer.len() / 12) as i32);
+                    same.set_buffer(&buffer);
+                    let mut caster = MultiMeshInstance3D::new_alloc();
+                    caster.set_multimesh(&same);
+                    caster.set_cast_shadows_setting(ShadowCastingSetting::SHADOWS_ONLY);
+                    caster.set_visibility_range_end(STONE_SHADOWS);
+                    holder.add_child(&caster);
+                }
             }
         }
         node
