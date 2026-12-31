@@ -16,7 +16,7 @@ use tl_core::{
 
 /// Inside this distance the ship slows to a hover and comes down on its lift engines, metres.
 const HOVER_RANGE: f64 = 2500.0;
-/// Height of the line where hovering starts, metres above the pad.
+/// Lowest height of the line where hovering starts, metres above the pad.
 const GATE_HEIGHT: f64 = 150.0;
 /// Dead-engine circles round the pad: radius, and the height at which to turn in. Metres.
 const CIRCLE: f64 = 4000.0;
@@ -58,12 +58,71 @@ fn bearing(pos: DVec3, frame: FrameId, gravity: DVec3, pad: &LandingTarget) -> B
     }
 }
 
+/// Height above a pad that clears the land within hovering range of it, with room to spare. `height`
+/// gives the height of the ground at a position, measured from the pad's level. Work it out once per
+/// pad and keep it.
+pub fn clearance(pad: &LandingTarget, height: impl Fn(DVec3) -> f64) -> f64 {
+    let ahead = pad.attitude() * DVec3::NEG_Z;
+    let right = ahead.cross(pad.up);
+    let mut tallest: f64 = 0.0;
+    for ring in 1..=40 {
+        for k in 0..48 {
+            let (s, c) = (k as f64 / 48.0 * std::f64::consts::TAU).sin_cos();
+            tallest = tallest.max(height(pad.pos + (ahead * c + right * s) * (ring as f64 * HOVER_RANGE * 1.2 / 40.0)));
+        }
+    }
+    tallest + 80.0
+}
+
+/// The smoothest place to put down without engines, within `reach` metres of a position on a moon.
+/// `height` gives the height of the ground, from any fixed level, at a position. Returns the middle of
+/// the smoothest stretch about 2 km across; put it in `state.landing` and `land` glides to it.
+pub fn smoothest(near: DVec3, reach: f64, height: impl Fn(DVec3) -> f64) -> LandingTarget {
+    let up = near.normalize();
+    let ahead = up.any_orthonormal_vector();
+    let right = ahead.cross(up);
+    let place = |a: f64, r: f64| (near + (ahead * a + right * r)).normalize() * near.length();
+    const HALF: i32 = 6;
+    let grid = reach / HALF as f64;
+    let roughness = |a: f64, r: f64| {
+        // Bumps matter more than a steady slope: compare neighbours along eight spokes.
+        let mut worst: f64 = 0.0;
+        for k in 0..8 {
+            let (s, c) = (k as f64 * std::f64::consts::FRAC_PI_4).sin_cos();
+            let mut last = height(place(a, r));
+            for i in 1..=40 {
+                let d = i as f64 * 25.0;
+                let now = height(place(a + c * d, r + s * d));
+                worst = worst.max((now - last).abs() / 25.0);
+                last = now;
+            }
+        }
+        worst
+    };
+    let (mut best, mut at) = (f64::INFINITY, (0.0, 0.0));
+    for i in -HALF..=HALF {
+        for j in -HALF..=HALF {
+            let (a, r) = (i as f64 * grid, j as f64 * grid);
+            if a.hypot(r) <= reach {
+                let rough = roughness(a, r);
+                if rough < best {
+                    (best, at) = (rough, (a, r));
+                }
+            }
+        }
+    }
+    let flat = place(at.0, at.1);
+    let up = flat.normalize();
+    let level = near.length() - height(near);
+    LandingTarget::open(up * (level + height(flat)), up, ahead.reject_from_normalized(up).normalize())
+}
+
 /// The recommended height above the pad at a distance over the ground, metres.
-pub fn line_height(range: f64) -> f64 {
+pub fn line_height(pad: &LandingTarget, range: f64) -> f64 {
     let far = (range - HOVER_RANGE).max(0.0);
     let glide = far.min(80_000.0) * 0.12;
     let entry = (far - 80_000.0).max(0.0) * 0.3;
-    GATE_HEIGHT + glide + entry.min(60_000.0)
+    pad.clearance.max(GATE_HEIGHT) + glide + entry.min(60_000.0)
 }
 
 /// The recommended level speed at a distance and height, m/s.
@@ -115,7 +174,7 @@ pub fn descent(state: &ShipState, env: &Env, spec: &ShipSpec) -> Option<Descent>
     Some(Descent {
         range: b.range,
         height: b.height,
-        off_line: b.height - line_height(b.range),
+        off_line: b.height - line_height(&pad, b.range),
         speed: line_speed(b.range, b.height),
         verdict,
     })
@@ -132,7 +191,7 @@ pub fn guide_line(state: &ShipState, env: &Env, count: usize) -> Vec<DVec3> {
         .map(|i| {
             let range = b.range * (1.0 - i as f64 / steps as f64);
             // The last stretch drops from the gate to the pad.
-            let height = line_height(range).min(range * GATE_HEIGHT / 300.0);
+            let height = line_height(&pad, range).min(range * GATE_HEIGHT / 30.0);
             if round {
                 let radius = pad.pos.length();
                 let back = pad.pos.normalize();
@@ -190,9 +249,9 @@ pub fn land(state: &ShipState, env: &Env, spec: &ShipSpec, held: &PilotInput) ->
     if near || spec.wing.is_none() && b.range < HOVER_RANGE * 2.0 {
         settle(state, env, spec, &pad, &b, &mut out);
     } else if share > 1.4 && b.height > 60.0 {
-        cruise(state, env, spec, &b, &flow, &mut out);
+        cruise(state, env, spec, &pad, &b, &flow, &mut out);
     } else {
-        carry(state, env, spec, &b, &mut out);
+        carry(state, env, spec, &pad, &b, &mut out);
     }
     Some(out)
 }
@@ -205,7 +264,7 @@ fn yaw_to(state: &ShipState, spec: &ShipSpec, up: DVec3, towards: DVec3) -> f64 
 }
 
 /// Thin air or low speed: upright on the lift engines, moving along the line.
-fn carry(state: &ShipState, env: &Env, spec: &ShipSpec, b: &Bearing, out: &mut PilotInput) {
+fn carry(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b: &Bearing, out: &mut PilotInput) {
     out.lift_engines = true;
     out.assists.landing = false;
     out.gear_down = false;
@@ -214,9 +273,9 @@ fn carry(state: &ShipState, env: &Env, spec: &ShipSpec, b: &Bearing, out: &mut P
     let forward = vel.dot(nose);
     let facing = nose.dot(b.towards).max(0.0);
     let want = line_speed(b.range, b.height) * smooth((facing - 0.7) / 0.25);
-    let over = b.height - line_height(b.range);
+    let over = b.height - line_height(pad, b.range);
     // Never drop faster than can be stopped above the line's lowest point.
-    let safe = (2.0 * 3.0 * (b.height - GATE_HEIGHT * 0.6).max(0.0)).sqrt();
+    let safe = (2.0 * 3.0 * (b.height - pad.clearance.max(GATE_HEIGHT) * 0.6).max(0.0)).sqrt();
     let climb = (-over * 0.04).clamp(-250.0_f64.min(safe), 60.0);
     out.translate.y = (climb / climb_range(false, env)).clamp(-1.0, 1.0);
     let ask = (want - forward) * 0.4;
@@ -251,11 +310,19 @@ fn bank_to(vel: DVec3, up: DVec3, towards: DVec3, gravity: f64, limit: f64) -> f
 }
 
 /// On the wings, down the line towards the pad.
-fn cruise(state: &ShipState, env: &Env, spec: &ShipSpec, b: &Bearing, flow: &Flow, out: &mut PilotInput) {
+fn cruise(
+    state: &ShipState,
+    env: &Env,
+    spec: &ShipSpec,
+    pad: &LandingTarget,
+    b: &Bearing,
+    flow: &Flow,
+    out: &mut PilotInput,
+) {
     let vel = state.vel.linear - env.rest;
     let speed = vel.length().max(1.0);
     let ahead = b.range.min(speed * 12.0);
-    let want_height = line_height(b.range - ahead);
+    let want_height = line_height(pad, b.range - ahead);
     // The ground curves away, so flying level means dipping the path a little.
     let climb = ((want_height - b.height) / ahead.max(500.0)).atan().clamp(-0.45, 0.25);
     // Up high, come down no faster than the thin air can slow the ship.
@@ -297,7 +364,13 @@ fn settle(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b:
     let over_pad = b.range < 1.5 && vel.reject_from_normalized(b.up).length() < 0.6;
     let turned = state.pose.forward().dot(pad.heading) > 0.99;
     let last = over_pad && turned && state.visible.gear >= 1.0;
-    let gate = if last { 0.0 } else { 12.0 + GATE_HEIGHT * smooth(b.range / HOVER_RANGE) };
+    let gate = if last {
+        0.0
+    } else {
+        // Among cliffs, stay above them until over the pad.
+        let open = 12.0 + GATE_HEIGHT * smooth(b.range / HOVER_RANGE);
+        if b.range > 8.0 { open.max(pad.clearance) } else { 12.0 }
+    };
     let gap = gate - height;
     let climb = if gap > 0.0 {
         (gap * 0.4).min(12.0)
@@ -380,7 +453,10 @@ fn glide(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, flo
     // Flare: sink dies away with height.
     if feet < 90.0 {
         bank = 0.0;
-        climb = -(0.6 + feet.max(0.0) * 0.2) / flow.speed.max(20.0);
+        // Follow the ground if it rises or falls ahead.
+        let track = vel.reject_from_normalized(b.up).normalize_or_zero();
+        let rise = env.ground.map_or(0.0, |g| -track.dot(g.normal) / b.up.dot(g.normal).max(0.5)).clamp(-0.15, 0.15);
+        climb = rise - (0.6 + feet.max(0.0) * 0.2) / flow.speed.max(20.0);
     }
     fly(state, spec, b.up, flow, climb, bank, out);
 }
