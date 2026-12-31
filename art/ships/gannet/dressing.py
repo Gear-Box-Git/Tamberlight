@@ -12,6 +12,7 @@ TEAL_LIT = pal("#1F5A57", .3)
 
 def furnish(ship, k):
     signs(k)
+    halls(k)
     triage(k)
     suits(k)
     docks(k)
@@ -180,10 +181,16 @@ def signs(k):
         k.put(D.sign("BEDS FIRST", .08, YELLOW, BLACK), 4.53, 77.4, z+1.78, 90, solid=False)
 
 
+def halls(k):
+    for z in (F1, F2, F3, F4):
+        k.put(chairs(4), 4.45, 79.9, z, 90)
+        k.put(bin_(WHITE), 4.2, 78.3, z)
+
+
 def triage(k):
     z = F1
-    for sd in (-1, 1):                                     # waiting area forward of the ramp
-        k.put(chairs(4), sd*2.2, 67.4 if sd < 0 else 66.9, z, 90*sd)
+    for sd in (-1, 1):                                     # waiting chairs, backs to the ramp rail
+        k.put(chairs(4), sd*2.62, 62.0, z, -90*sd)
     k.put(status_wall(), -5.4, 69.9, z+1.55, 180, solid=False)
     k.put(trolley(WHITE, 0), -4.6, 47.0, z, -90)
     k.put(trolley(ORANGE, 1), 4.6, 50.6, z, 90)
@@ -195,7 +202,7 @@ def triage(k):
     k.put(bin_(YELLOW), 6.6, 55.2, z)
     k.put(bin_(WHITE), 6.6, 54.7, z)
     k.put(reel(), -7.2, 60.6, z+1.3, -90, solid=False)
-    k.put(D.letters("AMBULANCE RAMP", .34, pal("#D8D4CA", .7)).turned("x", 90).turned("z", 180), 0, 55.0, z+.008, 180, solid=False)
+    k.put(D.letters("AMBULANCE RAMP", .34, pal("#D8D4CA", .7)).turned("x", 90).turned("z", 180), 0, 55.0, z+.008, 0, solid=False)
 
 
 def suits(k):
