@@ -29,6 +29,10 @@ pub struct Cabin {
     shape: Vec<Piece>,
     #[serde(skip)]
     hull: OnceLock<Vec<Arc<[Side]>>>,
+    #[serde(skip)]
+    ramps: OnceLock<Vec<Arc<[Side]>>>,
+    #[serde(skip)]
+    pub(crate) routes: OnceLock<Vec<crate::spacewalk::Route>>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -347,6 +351,17 @@ impl Cabin {
         let floors = self.solids.iter().filter(|s| s.kind == "floor" && s.quat.xyz().length() < 1e-3);
         let under = floors.filter(|s| (at.x - s.pos.x).abs() <= s.half.x && (at.z - s.pos.z).abs() <= s.half.z);
         under.map(|s| s.pos.y + s.half.y).filter(|y| *y <= at.y + 0.05).max_by(f64::total_cmp)
+    }
+    /// What sticks out of the hull: rails, and the ramps and stairs of the ways out, let down.
+    pub(crate) fn ramps(&self) -> &[Arc<[Side]>] {
+        self.ramps.get_or_init(|| {
+            let down = self.solids.iter().filter(|s| s.kind == "rail" || s.kind == "ramp" && s.when == Some(When::Open));
+            down.map(|s| {
+                let sides = [(DVec3::X, s.half.x), (DVec3::Y, s.half.y), (DVec3::Z, s.half.z)].into_iter().flat_map(|(n, h)| [(n, h), (-n, h)]);
+                let turned = sides.map(|(n, h)| (s.quat.normalize() * n, h));
+                turned.map(|(n, h)| (n, h + n.dot(s.pos))).collect()
+            }).collect()
+        })
     }
     /// Every solid box, with the doors as they are now.
     pub fn solid<'a>(&'a self, doors: &'a CabinDoors) -> impl Iterator<Item = Block> + 'a {

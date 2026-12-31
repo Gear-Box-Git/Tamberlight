@@ -34,6 +34,7 @@ const fn door(of: Whose, name: &'static str, ticks: u64) -> Door {
 }
 const COCKPIT: Door = door(Whose::Ship, "door_cockpit", 40);
 const HOLD: Door = door(Whose::Ship, "door_hold", 40);
+const AIRLOCK: Door = door(Whose::Ship, "door_airlock", 40);
 const RAMP: Door = door(Whose::Ship, "door_cargo", 200);
 const CLINIC: Door = door(Whose::Town, "door_clinic", 45);
 
@@ -54,8 +55,11 @@ const INSIDE: [(Spot, Option<Door>); 12] = [
 ];
 /// Beside the ramp, on the deck of the hold.
 const DECK: usize = 9;
+/// Outside the airlock, and in it. No way leads through there, but somebody lost may be shut in.
+const DOCKSIDE: usize = 6;
+const LOCK: Spot = (0.6, -2.05, -15.0);
 /// Round the outside, clear of the wings and inside the fence of a pad.
-const ROUND: [(f64, f64); 7] = [(-12.0, -9.0), (-12.0, 17.0), (0.0, 22.3), (14.5, 15.4), (14.5, -17.0), (0.0, -22.3), (-12.0, -17.0)];
+const ROUND: [(f64, f64); 7] = [(-12.0, -9.0), (-12.0, 17.0), (0.0, 22.3), (12.8, 16.5), (14.5, -17.0), (0.0, -22.3), (-12.0, -17.0)];
 /// From the flat where new players start to the hangar floor, in the hangar's axes.
 const FLAT: [(Spot, Option<Door>); 3] = [((26.4, 0.0, 20.0), None), ((24.2, 0.0, 14.6), Some(door(Whose::Hangar, "door_flat", 30))), ((20.5, 0.0, 14.6), None)];
 /// The fenced road at Vantry from the far pads to the near end of the street, north and south.
@@ -214,6 +218,8 @@ impl Walker {
         let inside = map.chain(INSIDE.iter().map(|(p, d)| (out(at(*p)), *d)));
         let aisle = map.chain([-8.0, -5.0, -1.8, 1.0].map(|z| (out(DVec3::new(0.0, -2.05, z)), None)));
         map.link(inside.start + DECK, aisle.start, None);
+        map.spots.push(out(at(LOCK)));
+        map.link(map.spots.len() - 1, inside.start + DOCKSIDE, Some(AIRLOCK));
         let ring = map.chain(ROUND.iter().map(|(x, z)| (out(DVec3::new(*x, -4.0, *z)), None)));
         map.link(ring.start, ring.end - 1, None);
         map.link(ring.start, inside.end - 1, None);
@@ -249,8 +255,8 @@ impl Walker {
             }
             Goal::Crate { at, aboard } => {
                 let beside = if aboard { map.nearest(aisle, at, self.side % 3) } else {
-                    // Left lying in the flat or its doorway.
-                    let indoors = flat.clone().filter(|i| map.spots[*i].distance(at) < 6.0);
+                    // Left lying in the flat or its doorway. The spot outside it is clear of the things round the ship.
+                    let indoors = flat.clone().filter(|i| *i + 1 == flat.end || map.spots[*i].distance(at) < 6.0);
                     map.nearest(ground.clone().chain(indoors), at, self.side % 3)
                 };
                 let to = map.spots[beside] - at;

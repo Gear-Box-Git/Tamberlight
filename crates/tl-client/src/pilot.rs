@@ -8,7 +8,7 @@ use tl_core::{EntityId, Pose, Tick};
 use tl_flight::{auto::LANDING_FUEL, burn::{self, BurnEnd, PlotError, LINE_UP}, wick, ShipSpec, ShipState};
 use tl_net::{Correction, Predictor, Smoother};
 use tl_sim::wick::{quote_crossing, step_fitted, trouble, wicks_agree, Fitted};
-use tl_sim::{cabin::ship_spec, plot_burn, ships_agree, step_ship, AllDoors};
+use tl_sim::{cabin::ship_spec, plot_burn, ships_agree, step_ship, stop_at_ships, AllDoors, Other};
 use tl_world::data::{Body, Kind};
 use tl_world::World;
 
@@ -20,13 +20,14 @@ struct Craft {
 }
 
 impl Craft {
-    fn step(&mut self, input: &PilotInput, spec: &ShipSpec, world: &World, doors: &AllDoors, tick: Tick) {
+    fn step(&mut self, input: &PilotInput, spec: &ShipSpec, world: &World, doors: &AllDoors, others: &[Other], tick: Tick) {
         match &mut self.wick {
             Some(w) => {
                 step_fitted(&mut self.ship, w, input, spec, world, doors, tick);
             }
             None => step_ship(&mut self.ship, input, spec, world, doors, tick),
         }
+        stop_at_ships(world, &mut self.ship, spec, others, tick);
     }
 
     fn agrees(&self, other: &Self) -> bool {
@@ -47,13 +48,15 @@ pub struct Pilot {
     smoother: Smoother,
     /// How the last burn went, until the next is plotted.
     ended: Option<BurnEnd>,
+    /// The other ships in sight.
+    others: Vec<Other>,
 }
 
 impl Pilot {
     /// `model` is which kind of ship it is, as the server flies each kind by its own numbers.
     pub fn new(ship: EntityId, model: &str, state: ShipState, wick: Option<Fitted>) -> Self {
         let spec = ship_spec(model).cloned().unwrap_or_else(ShipSpec::tern);
-        Self { ship, spec, world: World::current(), predictor: Predictor::new(Craft { ship: state, wick }), smoother: Smoother::default(), ended: None }
+        Self { ship, spec, world: World::current(), predictor: Predictor::new(Craft { ship: state, wick }), smoother: Smoother::default(), ended: None, others: Vec::new() }
     }
 
     pub fn ship(&self) -> EntityId {
@@ -200,10 +203,15 @@ impl Pilot {
         }
     }
 
+    /// Tells it which other ships are about, so that it does not fly through them.
+    pub fn sees(&mut self, others: Vec<Other>) {
+        self.others = others;
+    }
+
     pub fn predict(&mut self, tick: Tick, input: PilotInput, doors: &AllDoors) {
         let before = self.state().clone();
-        let (spec, world) = (&self.spec, &self.world);
-        self.predictor.predict(tick, (tick, input), |s, i| s.step(&i.1, spec, world, doors, i.0));
+        let (spec, world, others) = (&self.spec, &self.world, &self.others[..]);
+        self.predictor.predict(tick, (tick, input), |s, i| s.step(&i.1, spec, world, doors, others, i.0));
         self.watch_burn(&before);
     }
 
@@ -211,8 +219,8 @@ impl Pilot {
     pub fn correct(&mut self, tick: Tick, truth: ShipState, wick: Option<Fitted>, doors: &AllDoors) -> Option<f64> {
         let before = self.state().clone();
         let old = before.pose;
-        let (spec, world) = (&self.spec, &self.world);
-        let done = self.predictor.correct(tick, Craft { ship: truth, wick }, Craft::agrees, |s, i| s.step(&i.1, spec, world, doors, i.0));
+        let (spec, world, others) = (&self.spec, &self.world, &self.others[..]);
+        let done = self.predictor.correct(tick, Craft { ship: truth, wick }, Craft::agrees, |s, i| s.step(&i.1, spec, world, doors, others, i.0));
         if done == Correction::None {
             return None;
         }
@@ -232,7 +240,7 @@ impl Pilot {
     pub fn drawn(&mut self, part: f64, dt: f64, next: Tick, input: PilotInput, doors: &AllDoors) -> Pose {
         let now = self.state().pose;
         let mut ahead = self.predictor.state().clone();
-        ahead.step(&input, &self.spec, &self.world, doors, next);
+        ahead.step(&input, &self.spec, &self.world, doors, &self.others, next);
         let ahead = ahead.ship.pose;
         // A crossing is over in one tick: do not draw the ship halfway to another moon.
         let (pos, rot) = if ahead.frame == now.frame && ahead.pos.distance(now.pos) < wick::MIN_DISTANCE / 2.0 {
