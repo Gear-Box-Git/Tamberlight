@@ -10,6 +10,7 @@ const STEP := 1.0 / 60.0
 ## name: [bone, offset of what is looked at in the person's axes, where the camera is from there].
 const CLOSE_UPS := {
 	face = ["head", Vector3(0, 0.08, 0), Vector3(-0.08, 0, -0.55)],
+	cheek = ["head", Vector3(0.03, 0.03, -0.05), Vector3(0.3, 0.05, -0.32)],
 	face34 = ["head", Vector3(0, 0.08, 0), Vector3(-0.4, 0.05, -0.4)],
 	face_side = ["head", Vector3(0, 0.08, 0), Vector3(0.55, 0, 0)],
 	head_back = ["head", Vector3(0, 0.08, 0), Vector3(0.15, 0.1, 0.55)],

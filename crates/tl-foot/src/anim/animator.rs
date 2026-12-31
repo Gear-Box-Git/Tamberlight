@@ -211,9 +211,9 @@ const EASE: f32 = 0.99;
 /// From the head joint to between the eyes, for a body of ordinary size.
 const EYE: Vec3 = Vec3::new(0.0, 0.06, -0.08);
 /// From there to the right eye.
-const EYE_SIDE: Vec3 = Vec3::new(0.032, 0.0, 0.0);
+const EYE_SIDE: Vec3 = Vec3::new(0.034, 0.0, 0.0);
 /// How far the head tips over to a stock.
-const CHEEK_ROLL: f32 = 0.22;
+const CHEEK_ROLL: f32 = 0.36;
 /// From the palm to the middle of a grip held in it.
 const GRIP_DEPTH: f32 = 0.03;
 /// From the bones of the palm to its skin, or a glove over it.
