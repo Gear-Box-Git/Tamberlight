@@ -6,7 +6,7 @@ extends UiScreen
 signal done ## chosen: back into the game
 
 const FIRST := "Try this"
-const LAST: Array[String] = ["Ships", "Repairs and supplies", "Time of day"]
+const LAST: Array[String] = ["Jobs", "Ships", "Repairs and supplies", "Time of day"]
 const REFUSED := "Not in this version yet"
 
 ## The page last used, so that going from place to place is quick.
@@ -77,6 +77,7 @@ func open_page(p: String) -> void:
 	(_list.get_parent() as ScrollContainer).scroll_vertical = 0
 	match p:
 		FIRST: _try()
+		"Jobs": _jobs()
 		"Ships": _ships()
 		"Repairs and supplies": _supplies()
 		"Time of day": _hours()
@@ -107,6 +108,19 @@ func _go_to(group: String) -> void:
 			if p["ship"]:
 				ways.append(["In your ship", _do.bind([["ship", p["id"]]])])
 			_row(p["name"], "", ways)
+
+
+func _jobs() -> void:
+	if not _has("trade"):
+		_row("Jobs", REFUSED, [])
+		return
+	_list.add_child(UiKit.wrapped("Starting a job gives up the one you have. Skipping leaves out the step you are on, such as a long flight, and moves your ship if the step does. Crates still have to be loaded and handed over.", "Quiet"))
+	_row("Skip this step", state.jobs[0]["now"] if not state.jobs.is_empty() else "You have no job.", [["Skip it", _do.bind([["skip"]])]] if not state.jobs.is_empty() else [])
+	for j: Dictionary in link.game.call("test_jobs"):
+		if j["fights"] and not _has("combat"):
+			_row(j["title"], REFUSED, [])
+		else:
+			_row(j["title"], "%s. %s" % [j["line"], j["about"]], [["Start", _do.bind(TryList.job(j))]])
 
 
 func _ships() -> void:

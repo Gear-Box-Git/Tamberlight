@@ -62,6 +62,12 @@ func _run() -> void:
 	var ground := button + Vector3(1.4, 0, 0)
 	ground.y = tern.global_position.y + tern.data.ground
 	expect(offer(hands, me, -1, ground, button), ["Open the door"])
+	# The cargo door has none: it opens from where the foot of its ramp will be, and no further off.
+	var sill: Vector3 = tern.data.door("door_cargo")["pos"]
+	var foot: Vector3 = tern.global_transform * Vector3(sill.x - 6.6, tern.data.ground, sill.z)
+	expect(offer(hands, me, -1, foot, tern.global_transform * sill), ["Open the door"])
+	expect(hands.press(me, -1, use), {"type": "Interact", "target": 2, "point": "door_cargo"})
+	expect(offer(hands, me, -1, foot - tern.global_basis.x, tern.global_transform * sill), [])
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 2, "point": "door_side"})
 	expect(offer(hands, me, 2, ground, button), [])
 
@@ -221,8 +227,9 @@ func _run() -> void:
 	var st := UiState.new()
 	st.context = "foot"
 	all.goods[3] = "cold_medicine"
+	var to := ["vantry.clinic"]
 	var lead := func(goal: String, ship: int, carrying: bool) -> String:
-		st.jobs = [{"goal": goal, "good": "cold_medicine", "cargo": "Medicine"}]
+		st.jobs = [{"goal": goal, "good": "cold_medicine", "cargo": "Medicine", "to": to[0]}]
 		var m: Array = guide.markers(st, all, Vector3(500, 0, 5), ship, carrying)
 		return m[0]["name"] if m.size() == 1 and m[0]["distance"] > 0.0 else ""
 	expect(lead.call("Load", -1, false), "Medicine")
@@ -230,6 +237,9 @@ func _run() -> void:
 	expect(lead.call("Sit", -1, false), "Your ship")
 	expect(lead.call("Sit", 2, false), "Pilot's seat")
 	expect(lead.call("Deliver", -1, true), "Clinic")
+	to[0] = "vantry.pad"
+	expect(lead.call("Deliver", -1, true), "Landing pad")
+	expect(lead.call("Shop", -1, false), "Job board")
 	expect(lead.call("Burn", 2, false), "")
 	st.jobs = []
 	expect(guide.markers(st, all, Vector3.ZERO, -1, false), [])

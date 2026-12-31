@@ -317,7 +317,7 @@ impl<S: Storage> Jobs<S> {
         self.notices.push(n);
     }
 
-    fn offer_id(&self, def: &str, who: AccountId, p: &Player) -> u64 {
+    pub(crate) fn offer_id(&self, def: &str, who: AccountId, p: &Player) -> u64 {
         let n = p.taken.get(def).copied().unwrap_or(0);
         // 63 bits, because Godot's whole numbers are signed.
         (derive_id(&format!("offer:{def}"), &[who.0, u128::from(n)]) as u64) >> 1
@@ -443,6 +443,11 @@ impl<S: Storage> Jobs<S> {
         let Some(Offer { id, def: key }) = self.offers(leader).into_iter().find(|o| o.id == offer) else {
             return Err(Refusal::Gone.into());
         };
+        self.take(ctx, leader, id, key, leader_weight, party)
+    }
+
+    /// The rest of `accept`, once it is known that the job is on offer.
+    pub(crate) fn take(&mut self, ctx: Ctx, leader: AccountId, id: u64, key: String, leader_weight: u16, party: &[CrewMember]) -> Result<Outcome, JobError> {
         if self.jobs.contains_key(&id) {
             return Err(Refusal::Gone.into());
         }

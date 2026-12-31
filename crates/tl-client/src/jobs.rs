@@ -120,6 +120,17 @@ impl Jobs {
         self.spots.iter().filter(|(id, _)| self.active.iter().any(|c| c.id == **id)).map(|(_, s)| s)
     }
 
+    /// Every job behind the switch, by kind, for the test menu.
+    pub fn for_tests(&self) -> Vec<Value> {
+        let mut all: Vec<_> = self.content.jobs.iter().filter(|(_, d)| d.trial).collect();
+        all.sort_by_key(|(key, d)| (format!("{:?}", d.work), d.grade, *key));
+        let station = |d: &JobDef| self.content.sites.get(&d.from).map(|s| s.station.clone());
+        let seated = |d: &JobDef| matches!(d.steps.first().map(|s| &s.goal), Some(Goal::Clearance(_) | Goal::Leave(_)));
+        all.into_iter()
+            .map(|(key, d)| json!({ "key": key, "title": d.title, "line": line(d), "about": d.summary, "station": station(d), "seated": seated(d), "fights": self.content.fights.contains_key(key) }))
+            .collect()
+    }
+
     fn site(&self, key: &str) -> String {
         self.content.sites.get(key).map_or_else(|| key.to_owned(), |s| s.name.clone())
     }
@@ -156,8 +167,11 @@ impl Jobs {
             "now": d.steps.get(stage).map_or(String::new(), |s| so_far(&s.title, &s.goal, c.done)),
             "hint": d.steps.get(stage).map_or("", |s| s.hint.as_str()),
             "good": d.good,
+            "from": d.from,
+            "to": d.to,
             "cargo": self.content.goods.get(&d.good).map_or("", |g| g.name.as_str()),
             "goal": d.steps.get(stage).map_or("", |s| goal(&s.goal)),
+            "wants": d.steps.get(stage).and_then(|s| if let Goal::Do(verb, what, n) = &s.goal { Some(json!([format!("{verb:?}"), what, n])) } else { None }),
             "steps": steps,
             "notes": c.notes,
         })
@@ -211,6 +225,8 @@ fn goal(g: &Goal) -> &'static str {
         Goal::Air(_) => "Air",
         Goal::Land(_) => "Land",
         Goal::Deliver => "Deliver",
+        Goal::Do(Verb::Buy | Verb::Sell | Verb::Refine, ..) => "Shop",
+        Goal::Do(Verb::Sample | Verb::Crack, what, _) if what == "lampstone" => "Seam",
         Goal::Do(..) => "Do",
     }
 }

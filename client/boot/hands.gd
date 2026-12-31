@@ -10,6 +10,8 @@ const DOOR_REACH := 2.0
 const SEAT_REACH := 1.3
 ## From the feet to a button on a hull, which hangs at chest height.
 const BUTTON_REACH := 2.4
+## The server allows 7.5 m, and the Tern's ramp ends 6.6 m from its door.
+const RAMP_REACH := 7.0
 ## The server lets people trade up to 4 m apart.
 const TRADE_REACH := 3.0
 ## Where a crate goes down: this far in front of the feet.
@@ -156,6 +158,13 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			if ship != id and not "outside" in d["joins"]:
 				continue
 			var word := "Shut" if model.group_value(d["group"]) > 0.5 else "Open"
+			if ship != id and d.get("buttons", []).is_empty():
+				# A door with a ramp and no button outside works from the ground, as far off as the ramp's foot.
+				var up := model.global_basis.y
+				var sill: Vector3 = model.global_transform * d["pos"]
+				if (sill - feet).dot(up) > 0.0:
+					out.append({"at": sill - up * (sill - feet).dot(up), "reach": RAMP_REACH, "text": word + " the door", "action": _interact(id, d["name"])})
+					continue
 			for at: Vector3 in [d["pos"]] + (d.get("buttons", []) if ship != id else []):
 				out.append({"at": model.global_transform * at, "reach": DOOR_REACH if at == d["pos"] else BUTTON_REACH, "text": word + " the door", "action": _interact(id, d["name"])})
 		if ship != id or not hands_free:

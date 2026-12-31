@@ -20,6 +20,12 @@ pub enum TestAsk {
     EmptyHold,
     /// Moves time on until it is this time of day where you are. Everyone is connected again.
     Hour(Hour),
+    /// Takes this job, a key into `data/jobs/work`, whether or not it is on offer. Jobs you lead already
+    /// are given up first.
+    Job { key: String },
+    /// Counts the step in hand of your job as done. Leaving or landing puts you there in your ship.
+    /// Loading and handing over cannot be skipped.
+    Skip,
     /// While on, ships take no damage and burn no fuel.
     Safe { on: bool },
 }

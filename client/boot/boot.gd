@@ -5,6 +5,7 @@ extends Node3D
 ##   -- --preview=NAME   switch on an unfinished feature in worlds started from here, such as outposts
 ##   -- --walkabout      start at home, walk to the ship and into it with real keys, then quit
 ##   -- --try-all        start every row of the test menu in a new test world, then quit
+##   -- --play-jobs[=WORDS]  play the jobs in a new test world with real keys, or those with a word in their key
 ##   -- --at-home        with --capture, start in the flat instead of the pilot's seat
 ##   -- --capture=PATH   start a world, save one picture, then quit
 ##   -- --outside        start with the view behind the ship
@@ -41,6 +42,8 @@ func _ready() -> void:
 	var at_home := false
 	var walkabout := false
 	var try_all := false
+	var play_jobs := false
+	var which: PackedStringArray = []
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--smoke":
 			smoke = true
@@ -49,6 +52,9 @@ func _ready() -> void:
 			at_home = true
 		elif arg == "--try-all":
 			try_all = true
+		elif arg.begins_with("--play-jobs"):
+			play_jobs = true
+			which = arg.trim_prefix("--play-jobs").trim_prefix("=").split(",", false)
 		elif arg == "--at-home":
 			at_home = true
 		elif arg == "--outside":
@@ -105,6 +111,10 @@ func _ready() -> void:
 	elif try_all:
 		var good: bool = await TryAll.new().run(self)
 		print("TRY ALL OK" if good else "TRY ALL FAILED")
+		get_tree().quit(0 if good else 1)
+	elif play_jobs:
+		var good: bool = await PlayJobs.new().run(self, which)
+		print("PLAY JOBS OK" if good else "PLAY JOBS FAILED")
 		get_tree().quit(0 if good else 1)
 	elif walkabout:
 		await _joined()
@@ -219,7 +229,9 @@ func _use_hands(me: Dictionary) -> void:
 	marks.show_marks(me.get("marks", []))
 	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim"))
 	if ui.state.context == "foot":
-		ui.state.take({"markers": Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null)})
+		var ways := Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null)
+		ways.append_array(me.get("leads", []))
+		ui.state.take({"markers": ways})
 	var act := hands.press(me, ship, Input.is_action_just_pressed)
 	if act.has("order"):
 		Game.ship_order(act["order"])

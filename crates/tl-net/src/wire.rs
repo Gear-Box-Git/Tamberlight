@@ -304,7 +304,7 @@ pub(crate) fn sizes_ok(action: &Action) -> bool {
         Action::Say { text, .. } => !text.trim().is_empty() && text.len() <= MAX_SAY,
         Action::Combat(bytes) => bytes.len() <= MAX_COMBAT,
         Action::Deal(ask) => deal_ok(ask),
-        Action::Test(TestAsk::Go { to: key, .. } | TestAsk::Ship { model: key } | TestAsk::Crates { good: key, .. }) => key.len() <= MAX_POINT,
+        Action::Test(TestAsk::Go { to: key, .. } | TestAsk::Ship { model: key } | TestAsk::Crates { good: key, .. } | TestAsk::Job { key }) => key.len() <= MAX_POINT,
         Action::Social(ask) => social_ok(ask),
         Action::Make(ask) => make_ok(ask),
         _ => true,

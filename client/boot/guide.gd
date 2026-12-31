@@ -2,7 +2,14 @@ class_name Guide
 extends RefCounted
 ## Where to walk next for the job in hand, as a marker for the HUD. Flying, the map and tower lead the way.
 
-const CLINIC := Vector3(71.6, 1.2, 4.95) ## drop_clinic in vantry.ron
+## Where crates are handed over: the middle of each `drop` in data/jobs/spots.ron, or a clear part of its area.
+const DROPS := {
+	"corrin.hangar": ["corrin_hangar", "Hangar floor", Vector3(18.4, 1.2, 3.2)],
+	"corrin.freight": ["corrin_hangar", "Freight lift", Vector3(25.7, 1.2, 3.25)],
+	"vantry.pad": ["vantry", "Landing pad", Vector3(18.0, 1.2, 8.0)],
+	"vantry.clinic": ["vantry", "Clinic", Vector3(71.6, 1.2, 4.95)],
+}
+const PAD := 21.0 ## from the middle of a landing pad to its edge
 const CHEST := Vector3(0, 1.2, 0)
 
 
@@ -21,16 +28,24 @@ static func _next(state: UiState, entities: Node, feet: Vector3, ship: int, carr
 	if state.jobs.is_empty():
 		return _board(entities, feet) if state.offers.any(func(o: Dictionary) -> bool: return o.get("guide", false)) else {}
 	var job: Dictionary = state.jobs[0]
+	# Tonnes are loaded and unloaded by the dock hands, who are asked at a job board.
+	var by_hand: bool = not str(job.get("good", "")).ends_with("_tonne")
 	match job.get("goal", ""):
+		"Shop":
+			return _goods(entities, feet, job, carrying)
+		"Load", "Deliver" when not by_hand:
+			return _board(entities, feet)
+		"Seam":
+			return _seam(entities, feet)
 		"Load":
 			return _door(entities, feet) if carrying else _crate(entities, feet, job, false)
 		"Sit":
 			return _seat(entities, ship) if ship >= 0 else _door(entities, feet)
 		"Deliver":
 			if carrying:
-				return _clinic(entities, feet)
+				return _drop(entities, feet, job)
 			var crate := _crate(entities, feet, job, true)
-			return crate if not crate.is_empty() else _clinic(entities, feet)
+			return crate if not crate.is_empty() else _drop(entities, feet, job)
 	return {}
 
 
@@ -66,11 +81,44 @@ static func _seat(entities: Node, ship: int) -> Dictionary:
 	return {"name": "Pilot's seat", "position": model.global_transform * model.data.seat("pilot")["pos"]} if model else {}
 
 
-static func _clinic(entities: Node, feet: Vector3) -> Dictionary:
+static func _drop(entities: Node, feet: Vector3, job: Dictionary) -> Dictionary:
 	var best := {}
+	var to: Array = DROPS.get(job.get("to", ""), [])
 	for place: Place in entities.places.values():
-		if place.place == "vantry":
-			best = _nearer(best, "Clinic", place.global_transform * CLINIC, feet)
+		if not to.is_empty() and place.place == to[0]:
+			best = _nearer(best, to[1], place.global_transform * to[2], feet)
+	return best
+
+
+## To the shop, by way of what has to be sold or melted there: crates on a landing pad count, and those in a
+## ship, but not those lying where they were dug.
+static func _goods(entities: Node, feet: Vector3, job: Dictionary, carrying: bool) -> Dictionary:
+	var wants: Variant = job.get("wants")
+	if wants == null or wants[0] == "Buy":
+		return _board(entities, feet)
+	if carrying:
+		return _drop(entities, feet, {"to": "vantry.pad"})
+	var best := {}
+	for id: int in entities.crates:
+		if entities.goods.get(id) == wants[1] and Game.ship_of(id) < 0 and not _on_a_pad(entities, entities.nodes[id].global_position):
+			best = _nearer(best, "Crate to bring to the pad", entities.nodes[id].global_position + Vector3(0, 0.6, 0), feet)
+	return best if not best.is_empty() else _board(entities, feet)
+
+
+static func _on_a_pad(entities: Node, at: Vector3) -> bool:
+	for place: Place in entities.places.values():
+		var here := place.global_transform.affine_inverse() * at
+		for p: Dictionary in place.points():
+			if p["name"].begins_with("pad_") and absf(here.x - p["at"][0]) < PAD and absf(here.z - p["at"][2]) < PAD:
+				return true
+	return false
+
+
+static func _seam(entities: Node, feet: Vector3) -> Dictionary:
+	var best := {}
+	for s: SeamRock in entities.seams.values():
+		if not s.state["gone"]:
+			best = _nearer(best, "Seam", s.global_position, feet)
 	return best
 
 

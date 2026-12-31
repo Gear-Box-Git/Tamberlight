@@ -220,6 +220,13 @@ impl Game {
         all.iter().map(|(maker, name, model)| to_dict(&json!({ "model": model, "name": name, "maker": maker })).to_variant()).collect()
     }
 
+    /// Jobs that a test world can start: `key`, `title`, `line`, `about`, the port it starts at as
+    /// `station`, `seated` if it starts at the controls, and `fights` if it needs `--preview combat`.
+    #[func]
+    fn test_jobs(&self) -> VarArray {
+        self.jobs.for_tests().iter().map(|j| to_dict(j).to_variant()).collect()
+    }
+
     /// Starts a multiplayer world on this computer and joins it. It is saved and stopped on leaving.
     #[func]
     fn host_local(&mut self, player_name: GString) {
@@ -680,6 +687,8 @@ impl Game {
                 shown.push(it);
             }
         }
+        // On foot, client/boot/boot.gd puts these after its own.
+        into["leads"] = markers.clone().into();
         if let Some(all) = into["markers"].as_array_mut() {
             all.splice(0..0, markers);
         }
