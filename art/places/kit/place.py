@@ -61,7 +61,7 @@ class Kit:
 class Place:
     def __init__(self, name, kits=()):
         self.name, self.kits = name, list(kits)
-        self.inst, self.own, self.parent = {}, {}, {}
+        self.inst, self.own, self.parent, self.how = {}, {}, {}, {}
         self.colliders, self.points, self.spawns, self.volumes = [], [], [], []
         self.lights, self.probes, self.views = [], [], []
 
@@ -83,8 +83,11 @@ class Place:
                 self.colliders.append((r @ (np.asarray(c) * s) + at, np.asarray(h) * s, r @ q, None))
         return self
 
-    def own_mesh(self, name, mesh, group="", solid=True):
-        """A one-off model already in place coordinates."""
+    def own_mesh(self, name, mesh, group="", solid=True, far=0.0, shadow=True):
+        """A one-off model already in place coordinates. `far` hides it beyond that distance.
+        Turn `shadow` off for busy small things, which would otherwise be drawn up to five times."""
+        if far or not shadow:
+            self.how[name] = {"far": far, "shadow": shadow}
         assert name not in self.own, name
         self.own[name], self.parent[name] = mesh, group
         if solid:
@@ -151,6 +154,8 @@ class Place:
 
     def save(self, out=OUT):
         os.makedirs(out, exist_ok=True)
+        for c, h, _, point in self.colliders:
+            assert min(h) > 0, f"{self.name}: solid box at {_r(c)} {point or ''} has half size {_r(h)}"
         if self.own:  # Godot refuses a model file with nothing in it
             glb.write(f"{out}/{self.name}.glb", self.own)
         inst = []
@@ -159,6 +164,7 @@ class Place:
                          "xf": [_r(np.column_stack([b, a]).T) for b, a, _ in items],
                          "tint": [_tint(t) for *_, t in items] if any(t is not None for *_, t in items) else []})
         doc = {"name": self.name, "own": bool(self.own), "instances": inst, "groups": {n: g for n, g in self.parent.items() if g},
+               "how": self.how,
                "points": [{"name": p["name"], "kind": p["kind"], "at": _r(p["at"]), "radius": p["radius"], "label": p["label"],
                            "origin": _r(p["origin"]), "yaw": p["yaw"], "travel": _r(p["travel"]), "turn": p["turn"],
                            "seconds": p["seconds"], "moves": p["moves"]} for p in self.points],

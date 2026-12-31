@@ -189,7 +189,7 @@ def shops(p):
     shut("n", 79.5, 4.5, 44, paint="teal")
     shut("n", 84.0, 12.0, 45, paint="green")
     for k, v in front.items():
-        p.own_mesh(f"street_shops_{k}", v)
+        p.own_mesh(f"street_shops_{k}", v, far=220, shadow=False)
     for x0, q, w in lamps:
         p.light(q + [0, 0.1, 0], "#FFC07A", 2.2, 4.6, far=45, shadow=False)
 
@@ -214,7 +214,7 @@ def signs(p):
     hang("n", 82.0, 4.8, "KEYS CUT", 1.0, 0.45, "red", font=SANS)
     hang("s", 81.5, 5.6, "OLD STAIR HOTEL", 1.3, 0.7, "blue_grey")
     hang("n", 64.3, 4.6, "CLINIC", 1.15, 0.6, "sign_green", "#F2EFE6", font=SANS)
-    p.own_mesh("street_signs", m)
+    p.own_mesh("street_signs", m, far=300, shadow=False)
 
 
 def overhead(p):
@@ -255,14 +255,14 @@ def overhead(p):
     V.cloth_line(m, (63.0, 13.5, -2.3), (62.0, 14.2, 2.3), g, 0.3, big=True)
     V.cloth_line(m, (73.5, 8.0, -2.3), (73.0, 8.6, 2.3), g, 0.3, big=True)
     V.cloth_line(m, (84.0, 7.4, -2.3), (85.0, 7.4, 2.3), g, 0.3)
-    p.own_mesh("street_overhead", m)
+    p.own_mesh("street_overhead", m, far=600)
     lm = Mesh()
     for s, x, y in (("n", 53.2, 4.35), ("s", 56.0, 4.6), ("n", 72.8, 4.5), ("s", 77.0, 4.4), ("n", 86.0, 4.6)):
         off = next(q[6] for q in HOUSES if q[0] == s and q[1] <= x < q[1] + q[2] * 3)
         at, r = side(s, x, off, y)
         V.wall_lamp(lm, at, r)
         p.light(at + r @ np.array([0, -0.25, 0.9]), "#FFC688", 3.0, 7.5, far=70)
-    p.own_mesh("street_lamps", lm)
+    p.own_mesh("street_lamps", lm, far=300, shadow=False)
 
 
 def props(p):
@@ -316,7 +316,7 @@ def props(p):
     m.merge(b, (52.0, Y, 2.12), N)
     p.point("term_jobs_vantry", "terminal", (52.0, Y, 1.2), 1.5, yaw=180.0, label="Job board")
     m.box("lamp_warm", (1.2, 0.03, 0.05), (52.0, Y + 2.42, 1.95), bevel=0)
-    p.own_mesh("street_props", m)
+    p.own_mesh("street_props", m, far=220)
 
 
 def clinic(p):
