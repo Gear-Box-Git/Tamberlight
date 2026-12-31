@@ -221,3 +221,31 @@ fn nothing_of_a_loan_is_saved_or_charged_whatever_else_is_on() {
     assert!(matches!(game.own_view(ANN), Some((_, Some(Own::Ship { wick: Some(_), .. })))), "a loan has its Wick drive");
     assert_eq!((count(&mut game), game.jobs().ledger().credits(ANN)), before);
 }
+
+#[test]
+fn two_ships_that_meet_in_space_bounce_and_both_are_dented() {
+    for fighting in [false, true] {
+        let mut game = open(&MemoryStorage::new(), false);
+        if fighting {
+            game.turn_on(Preview::Combat).unwrap();
+        }
+        game.join(ANN, "Ann").unwrap();
+        game.join(BOB, "Bob").unwrap();
+        wait(&mut game, 3);
+        let nowhere = DVec3::new(3.0e8, 4.0e8, 5.0e8);
+        for ((_, s), side) in game.ships_mut().zip([1.0, -1.0]) {
+            s.pose = Pose { frame: FrameId::System, pos: nowhere + DVec3::X * side * 30.0, rot: DQuat::IDENTITY };
+            s.vel.linear = DVec3::NEG_X * side * 25.0;
+        }
+        let mut nearest = f64::MAX;
+        for _ in 0..90 {
+            wait(&mut game, 1);
+            let at: Vec<_> = game.ships_mut().map(|(_, s)| s.pose.pos).collect();
+            assert_eq!(at.len(), 2);
+            assert!(at[0].x > at[1].x, "one flew through the other, fighting {fighting}");
+            nearest = nearest.min(at[0].distance(at[1]));
+        }
+        let hulls: Vec<_> = game.ships_mut().map(|(_, s)| s.hull).collect();
+        assert!(nearest < 25.0 && hulls.iter().all(|h| (0.5..1.0).contains(h)), "{nearest} {hulls:?}, fighting {fighting}");
+    }
+}

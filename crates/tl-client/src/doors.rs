@@ -7,10 +7,10 @@ use tl_core::msg::{EntityKind, GameEvent, ToClient};
 use tl_core::{EntityId, FrameId, Pose, TICK_DT};
 use crate::view::View;
 use tl_sim::air::Air;
-use tl_sim::cabin::{cabin, CabinDoors};
+use tl_sim::cabin::{cabin, ship_spec, CabinDoors};
 use tl_world::World;
 use tl_sim::place::{box_block, Block};
-use tl_sim::{base, scene, AllDoors, Aboard};
+use tl_sim::{base, scene, AllDoors, Aboard, Other};
 
 #[derive(Default)]
 pub struct Buildings {
@@ -132,6 +132,15 @@ impl Ships {
             Some(Aboard { id: *id, model, pose: view.pose(*id)?, vel: view.latest(*id)?.vel, doors, air: Some(air) })
         };
         self.all.iter().filter_map(one).collect()
+    }
+
+    /// Those that `me` could bump into.
+    pub fn others(&self, me: EntityId, view: &View) -> Vec<Other> {
+        let one = |(id, (model, _)): (&EntityId, &(String, CabinDoors))| {
+            let s = view.latest(*id)?;
+            Some(Other { pose: s.pose, vel: s.vel, spec: ship_spec(model)? })
+        };
+        self.all.iter().filter(|(id, _)| **id != me).filter_map(one).collect()
     }
 }
 
