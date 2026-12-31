@@ -120,7 +120,9 @@ class Decks:
             wins = [(w[1], w[3], w[2], w[4]) for w in windows if w[0] == side]
             opens = [(w[1], w[3], w[2], w[4]) for w in openings if w[0] == side]
             face = line-s*WALL
-            seen = lambda a: max(a0+WALL, min(a1-WALL, a))       # between the faces of the walls either side
+            o = "y" if axis == "x" else "x"                      # stop short at a corner that a door slides past
+            short = [WALL*any(d["n"] == o and abs(d[o]-e) < .15 and abs(d[axis]-line) < d["w"]*1.6+.1 and z0-.1 < d["z"] < z1 for d in self.doors) for e in (a0, a1)]
+            seen = lambda a: max(a0+short[0], min(a1-short[1], a))
             pt = lambda a, z, d=0.0: (face-s*d, seen(a), z) if axis == "x" else (seen(a), face-s*d, z)
             ccw = (s > 0) == (axis == "x")                       # winding that faces the room
             quad = lambda q, m: ins.add(q[::-1] if ccw else q, [(0, 1, 2, 3)], m)

@@ -126,6 +126,7 @@ def fit(ship, wreck):
     dk.rail((hatch[0]-.05, hatch[3]+.05), (hatch[2], hatch[3]+.05), z=CAP)
     for hole, z in ((WELL, CAP), (hatch, CAP), (WELL, BRIDGE), ((-2, -61.9, -.8, -60.6), BRIDGE)):
         rim(ins, hole, z, .25)
+    ins.join(P.box(.13, 1.36, .28, O.YELLOW, 0, (-1.955, -61.25, BRIDGE-.146)))     # over the top of the landing's wall
     ins.join(K.ladder(CAP-D2+1.1).turned("z", -90).at(4.8, -61.2, D2))
     ship.ladder("ladder_shaft", (4.35, -61.2, D2), (3.2, -61.2, CAP), (1, 0, 0))
     ins.join(K.ladder(BRIDGE-CAP+1.1).turned("z", 90).at(-1.80, -61.2, CAP))
@@ -140,6 +141,28 @@ def fit(ship, wreck):
     bridge(ship, dk, put, wreck)
     dk.hang_doors()
     dk.dress()
+    plain(ship)
+
+
+def plain(ship, most=10.0):
+    """Where a room has only a few square metres of a metal or cloth, plain colour does: every material in a room is one more thing to draw."""
+    to = {"bare": pal("#8A8884", .38, .95), "darkmetal": pal("#33322F", .5, .8), "canvas": pal("#A39A84", .92)}
+    m, v = ship.inside, np.array(ship.inside.v)
+    rooms = [(np.array(r["min"]), np.array(r["max"])) for r in ship.data["rooms"]]
+    found = {}
+    for i, f in enumerate(m.f):
+        if f[1] in to:
+            p = v[list(f[0])]
+            c = p.mean(0)[[0, 2, 1]]*(1, 1, -1)
+            k = f[1], min(range(len(rooms)), key=lambda j: np.abs(c-np.clip(c, *rooms[j])).sum())
+            a = sum(np.linalg.norm(np.cross(p[j]-p[0], p[j+1]-p[0]))/2 for j in range(1, len(p)-1))
+            q = found.setdefault(k, [0.0, []])
+            q[0] += a
+            q[1].append(i)
+    for (name, _), (area, faces) in found.items():
+        if area < most:
+            for i in faces:
+                m.f[i] = (m.f[i][0], to[name], *m.f[i][2:])
 
 
 def flight_sign():
@@ -153,8 +176,11 @@ def flight_sign():
 def rim(ins, hole, z, deep):
     """The four edges of a hole in a deck, so it is as thick as a deck is."""
     x0, y0, x1, y1 = hole
-    for a, b in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))):
-        ins.join(D.bar((*a, z-deep/2+.004), (*b, z-deep/2+.004), .06, O.YELLOW, deep+.012) if a[1] == b[1] else D.bar((*a, z-deep/2+.004), (*b, z-deep/2+.004), deep+.012, O.YELLOW, .06))
+    c, h = z-deep/2+.004, deep+.012
+    for x in (x0, x1):
+        ins.join(P.box(.06, y1-y0+.06, h, O.YELLOW, 0, (x, (y0+y1)/2, c)))
+    for y in (y0, y1):
+        ins.join(P.box(x1-x0-.06, .06, h, O.YELLOW, 0, ((x0+x1)/2, y, c)))
 
 
 def suit_hooks():
