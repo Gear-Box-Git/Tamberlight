@@ -117,10 +117,18 @@ pub fn step_fitted(ship: &mut ShipState, fitted: &mut Fitted, input: &PilotInput
 pub fn wicks_agree(a: &Fitted, b: &Fitted) -> bool {
     a.drive == b.drive
         && a.hold == b.hold
-        && a.wick.crossing.is_some() == b.wick.crossing.is_some()
+        && same_course(a.wick.crossing, b.wick.crossing)
         && (a.wick.glass - b.wick.glass).abs() < 0.01
         && (a.wick.rest - b.wick.rest).abs() < 0.1
         && (a.wick.dark - b.wick.dark).abs() < 0.1
+}
+
+fn same_course(a: Option<Crossing>, b: Option<Crossing>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => a.to.distance(b.to) < 1.0 && (a.warmed - b.warmed).abs() < 0.01,
+        (None, None) => true,
+        _ => false,
+    }
 }
 
 #[cfg(test)]

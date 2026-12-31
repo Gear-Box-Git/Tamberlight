@@ -177,6 +177,18 @@ impl Game {
         self.link.as_mut().and_then(|l| l.request(Action::PlotBurn { to })).map_or(-1, i64::from)
     }
 
+    /// Plots a crossing with the Wick drive, for a ship that carries one. Works like `set_course`, and
+    /// takes the place of any burn, as a burn does of a crossing.
+    #[func]
+    fn set_crossing(&mut self, place: GString) -> i64 {
+        let place = place.to_string();
+        let to = self.view.body_named(&place);
+        if to.is_none() && !place.is_empty() {
+            return -1;
+        }
+        self.link.as_mut().and_then(|l| l.request(Action::PlotWick { to })).map_or(-1, i64::from)
+    }
+
     /// Any `PilotInput` fields. Fields left out keep their value.
     #[func]
     fn set_pilot(&mut self, input: VarDictionary) {
@@ -305,6 +317,14 @@ impl Game {
             v["ship"] = ship;
             v["ship"]["height"] = height;
             v["burn"] = burn;
+            if let Some((wick, places)) = p.wick(self.view.newest()) {
+                v["wick"] = wick;
+                for (body, quote) in places {
+                    if let Some(name) = self.view.place_id(body) {
+                        v["places"][name] = json!({ "wick": quote });
+                    }
+                }
+            }
         }
         self.nav.show(&self.view, seat.unwrap_or(me.id), seat.is_some(), &mut v);
         self.jobs.show(&mut v);
@@ -425,7 +445,7 @@ impl Game {
             }
         }
         match own.and_then(|b| Own::from_bytes(&b)) {
-            Some(Own::Ship { id, state }) => {
+            Some(Own::Ship { id, state, wick }) => {
                 if let (Some(_), Some(you)) = (self.walking.take(), self.you) {
                     self.view.predict_person(you, None);
                 }
@@ -433,7 +453,7 @@ impl Game {
                     return;
                 }
                 match &mut self.flying {
-                    Some(p) => p.correct(s.tick, *state, &self.buildings.doors),
+                    Some(p) => p.correct(s.tick, *state, wick.map(|w| *w), &self.buildings.doors),
                     None => {
                         // Take the levers as they stand, or the ship would jump to where the last ones were.
                         let v = state.visible;
@@ -445,7 +465,7 @@ impl Game {
                             lift_engines: v.lift > 0.01,
                             ..Default::default()
                         };
-                        self.flying = Some(Pilot::new(id, *state));
+                        self.flying = Some(Pilot::new(id, *state, wick.map(|w| *w)));
                         let levers = to_dict(&wire::to_script(&self.pilot));
                         self.signals().took_levers().emit(&levers);
                     }
