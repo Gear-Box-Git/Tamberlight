@@ -115,7 +115,7 @@ fn a_gun_laid_over_a_crate_is_steady() {
     let mut g = at_the_gorge();
     let camp = tl_sim::scene().iter().find(|b| b.name == "gorge_camp").unwrap();
     g.request(ANN, TxId(rand::random()), Action::Fight(FightAction::Draw { gun: Some(0) })).unwrap();
-    let mut rests = |g: &mut G, x: f64, z: f64, crouch: bool| {
+    let rests = |g: &mut G, x: f64, z: f64, crouch: bool| {
         g.move_person(ANN, camp.out(DVec3::new(x, 0.9, z), DQuat::IDENTITY));
         let yaw = foot(g).last_input_yaw;
         (0..60).for_each(|_| g.step(|_, _| Control::Foot(FootInput { yaw, crouch, gun: GunHold::Aiming, ..FootInput::default() })));
