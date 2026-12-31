@@ -294,6 +294,13 @@ pub(crate) fn touches(built: &Built, foot: DVec3, rot: DQuat) -> bool {
     deepest(built, &Doors::default(), &balls(&spec), foot + rot * DVec3::Y * spec.standing_height(), rot, None).is_some()
 }
 
+/// How deep a ship is in a building's walls, metres.
+#[cfg(test)]
+pub(crate) fn deep_in(built: &Built, doors: &Doors, ship: &Pose, spec: &ShipSpec) -> f64 {
+    let inv = built.pose.rot.inverse();
+    deepest(built, doors, &balls(spec), inv * (ship.pos - built.pose.pos), inv * ship.rot, None).map_or(0.0, |t| t.depth)
+}
+
 /// Whether a ship is where a box of this building is about to be.
 pub fn ship_in_way(world: &World, built: &Built, block: &Block, ship: &Pose, spec: &ShipSpec, tick: Tick) -> bool {
     if matches!(ship.frame, FrameId::Interior(_) | FrameId::Beside(_)) {

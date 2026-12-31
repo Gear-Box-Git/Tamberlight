@@ -173,3 +173,53 @@ fn a_ray_meets_the_hull_where_it_is() {
     let hit = world.ray(DVec3::X * 100.0 + DVec3::Y * 20.0, DVec3::Y * -40.0).unwrap();
     assert!((hit.point.y - 3.2).abs() < 0.3 && hit.normal.y > 0.9, "{hit:?}");
 }
+
+/// Every ship there is: in through each of her outside doors by the jets, wherever someone starts, and out again on foot.
+#[test]
+fn every_ship_lets_people_out_and_home() {
+    let mut faults = Vec::new();
+    for model in tl_sim::cabin::SHIPS {
+        let c = cabin(model).unwrap();
+        for door in c.doors.iter().filter(|d| d.is_outer()) {
+            let way = c.way_out(door).unwrap();
+            let mut s = Space::new(DVec3::ZERO, Velocity::default());
+            s.model = model;
+            s = s.open(&door.name);
+            // Out: from just inside, straight on.
+            let floor = c.deck_under(way.at - way.out * 0.9).unwrap_or(door.pos.y);
+            s.who = FootState::new(FrameId::Interior(SHIP), DVec3 { y: floor + 0.02, ..way.at - way.out * 0.9 }, DVec3::Y, 0.0);
+            s.who.basis = DQuat::from_rotation_arc(DVec3::NEG_Z, way.out);
+            s.step(&FootInput::default());
+            for _ in 0..30 * 8 {
+                s.step(&FootInput { move_dir: DVec3::NEG_Z, ..Default::default() });
+            }
+            if s.who.frame != FrameId::Beside(SHIP) {
+                faults.push(format!("{model} {}: does not get out, at {:.1} from {:.1}", door.name, s.local(), way.at));
+            }
+        }
+        // Home, with the door she is flown to open, whichever it is.
+        let reach = c.extent().0.abs().max(c.extent().1.abs());
+        for i in 0..54 {
+            // From every side and corner, near and far.
+            let from = DVec3::new(f64::from(i % 3) - 1.0, f64::from(i / 3 % 3) - 1.0, f64::from(i / 9 % 3) - 1.0);
+            if from == DVec3::ZERO {
+                continue;
+            }
+            let from = if i < 27 { from.normalize() * (reach.length() + 20.0) } else { from * (reach + 1.5) };
+            let mut s = Space::new(from, Velocity::default());
+            s.model = model;
+            for d in c.doors.iter().filter(|d| d.is_outer()) {
+                s = s.open(&d.name);
+            }
+            let mut left = 30 * 90;
+            while !matches!(s.who.frame, FrameId::Interior(_)) && left > 0 {
+                s.step(&FootInput { home: true, ..Default::default() });
+                left -= 1;
+            }
+            if left == 0 {
+                faults.push(format!("{model}: from {from}, not home but at {:.1} {:?} {:?}", s.local(), s.who.stance, s.who.frame));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{} faults:\n{}", faults.len(), faults.join("\n"));
+}
