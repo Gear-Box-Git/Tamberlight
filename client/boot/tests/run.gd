@@ -240,6 +240,14 @@ func _run() -> void:
 	to[0] = "vantry.pad"
 	expect(lead.call("Deliver", -1, true), "Landing pad")
 	expect(lead.call("Shop", -1, false), "Job board")
+	# What was dug has to be on a pad to be sold, and is not sent there twice.
+	var sell := func(at: Vector3) -> String:
+		st.jobs = [{"goal": "Shop", "wants": ["Sell", "cold_medicine", 90]}]
+		all.nodes[3].position = at
+		return guide.markers(st, all, Vector3(500, 0, 5), -1, false)[0]["name"]
+	expect(sell.call(vantry.global_transform * Vector3(40, 0, 50)), "Crate to bring to the pad")
+	expect(sell.call(vantry.global_transform * Vector3(18, 0, 11)), "Job board")
+	expect(sell.call(vantry.global_transform * Vector3(2, 0, 78)), "Job board")
 	expect(lead.call("Burn", 2, false), "")
 	st.jobs = []
 	expect(guide.markers(st, all, Vector3.ZERO, -1, false), [])

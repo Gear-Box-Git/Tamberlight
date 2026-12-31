@@ -9,7 +9,7 @@ extends RefCounted
 const TRAVEL := ["Clearance", "Leave", "Burn", "Air", "Land", "Enter", "Sit"]
 const CELL := 0.8
 ## Longest that one step may take, seconds.
-const PATIENCE := 90.0
+const PATIENCE := 150.0
 
 var boot: Node
 var refused: Array[String] = []
@@ -209,7 +209,7 @@ func _carry(goal: String, here: Callable) -> void:
 	if boot.hands.use.get("text", "") == "Pick up the crate" and not carrying and _flat(to["position"]).length() < 2.0:
 		await _tap(KEY_F, 0.6)
 		return
-	if carrying and goal != "Load" and _flat(to["position"]).length() < 0.8:
+	if carrying and goal != "Load" and _flat(to["position"]).length() < (3.0 if to["name"] == "Landing pad" else 0.8): # a pad has room, and crates in the middle
 		await _tap(KEY_G, 0.6)
 		return
 	if goal == "Deliver" and not carrying and not inside:
@@ -466,22 +466,24 @@ func _dig(here: Callable) -> void:
 func _walk(to: Vector3, near: float) -> void:
 	if not _door.is_empty():
 		var at: Vector3 = _door["place"].global_transform * _door["at"]
-		if _door["place"].point_open(_door["name"]) > 0.9 or Time.get_ticks_msec() > _door["until"]:
+		if _door["place"].point_open(_door["name"]) > 0.9 or Time.get_ticks_msec() > _door["until"] or Game.ship_of(Game.local_state()["id"]) >= 0:
 			_hold(KEY_F, false)
 			_door = {}
 			_path = []
+			_tried_doors = false
 			return
 		if _flat(at).length() > _door["near"]:
 			_stroll(at, _door["near"])
 			return
 		_hold(KEY_W, false)
 		_look_at(at)
-		var asked: bool = _door.get("asked", false)
-		_hold(KEY_F, not asked and boot.hands.use.get("text", "") == "Open the door")
-		_door["asked"] = asked or down.get(KEY_F, false)
+		var again: bool = Time.get_ticks_msec() > _door.get("again", 0)
+		_hold(KEY_F, again and boot.hands.use.get("text", "") == "Open the door")
+		if down.get(KEY_F, false):
+			_door["again"] = Time.get_ticks_msec() + 4000
 		return
 	_stroll(to, near)
-	if not _whole and _path.is_empty() == false and not _tried_doors:
+	if not _whole and not _path.is_empty() and not _tried_doors and Game.ship_of(Game.local_state()["id"]) < 0:
 		_tried_doors = true
 		_door = _shut_door(to)
 		if not _door.is_empty():
@@ -495,7 +497,7 @@ func _shut_door(to: Vector3) -> Dictionary:
 	var all := []
 	for place: Node3D in boot.entities.places.values():
 		for p: Dictionary in place.points():
-			if p["kind"] != "door" or place.point_open(p["name"]) > 0.5:
+			if p["kind"] != "door" or p["name"].begins_with("door_main") or place.point_open(p["name"]) > 0.5:
 				continue
 			var at := Vector3(p["at"][0], p["at"][1], p["at"][2])
 			var there: Vector3 = place.global_transform * at
@@ -762,7 +764,7 @@ func _look_at(to: Vector3) -> void:
 
 func _where() -> String:
 	var s: Dictionary = Game.local_state()
-	return "%s at %s, marker %s, offered %s, holds %s, %d to go by, still %.1f, speed %.0f" % [boot.ui.state.context, Game.true_place(boot.camera.global_position), _lead().get("name", "none") + " %.1f m" % _lead().get("distance", 0.0), boot.hands.use.get("text", "nothing"), s["person"].get("carrying") if s["person"] is Dictionary else null, _path.size(), _still, s.get("ship", {}).get("speed", 0.0) if s.get("ship") is Dictionary else 0.0]
+	return ("" if _door.is_empty() else "door %s " % _door["name"]) + "%s at %s, marker %s, offered %s, holds %s, %d to go by, still %.1f, speed %.0f" % [boot.ui.state.context, Game.true_place(boot.camera.global_position), _lead().get("name", "none") + " %.1f m" % _lead().get("distance", 0.0), boot.hands.use.get("text", "nothing"), s["person"].get("carrying") if s["person"] is Dictionary else null, _path.size(), _still, s.get("ship", {}).get("speed", 0.0) if s.get("ship") is Dictionary else 0.0]
 
 
 func _ask(a: Array) -> void:

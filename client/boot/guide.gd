@@ -9,7 +9,9 @@ const DROPS := {
 	"vantry.pad": ["vantry", "Landing pad", Vector3(18.0, 1.2, 8.0)],
 	"vantry.clinic": ["vantry", "Clinic", Vector3(71.6, 1.2, 4.95)],
 }
-const PAD := 21.0 ## from the middle of a landing pad to its edge
+## Where goods for sale can lie at Vantry, as in data/jobs/spots.ron, and how far each reaches from its middle.
+const PADS: Array[String] = ["pad_1", "pad_2", "pad_3"]
+const PAD := 21.0
 const CHEST := Vector3(0, 1.2, 0)
 
 
@@ -108,8 +110,8 @@ static func _goods(entities: Node, feet: Vector3, job: Dictionary, carrying: boo
 static func _on_a_pad(entities: Node, at: Vector3) -> bool:
 	for place: Place in entities.places.values():
 		var here := place.global_transform.affine_inverse() * at
-		for p: Dictionary in place.points():
-			if p["name"].begins_with("pad_") and absf(here.x - p["at"][0]) < PAD and absf(here.z - p["at"][2]) < PAD:
+		for p: Dictionary in place.data.get("spawns", []):
+			if p["name"] in PADS and absf(here.x - p["at"][0]) < PAD and absf(here.z - p["at"][2]) < PAD:
 				return true
 	return false
 
