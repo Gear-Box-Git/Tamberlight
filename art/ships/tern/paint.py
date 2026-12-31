@@ -57,14 +57,17 @@ def paint():
             hull.line([(s, base), (s, q(s, belly_z(s), port))], 1, "#121110", height=-3, alpha=.6)
         for k in range(1, 20):
             hull.line([(s, base+(q(s, belly_z(s), port)-base)*k/20) for s in np.linspace(1.3, 39.4, 40)], 1, "#121110", height=-3, alpha=.6)
+        for k in range(10):                                                       # hottest along the keel
+            strip = lambda j: [(s, base+(q(s, belly_z(s), port)-base)*j/10) for s in np.linspace(1.3, 40, 40)]
+            hull.poly(strip(k)+strip(k+1)[::-1], heat=1-.65*(k/9)**1.5)
         for _ in range(110):
             s, t = rng.uniform(1.5, 38), rng.uniform(0, .95)
             b = base+(q(s, belly_z(s), port)-base)*t
             w = (q(s, belly_z(s), port)-base)/20
             hull.rect(s, min(b, b+w), s+.3, max(b, b+w), "#524E48" if rng.random() < .4 else "#1A1918", alpha=.6)
-    hull.rect(36.3, 0, 36.9, 1, DGREEN, rough=.45)                                # collar
+    hull.rect(36.3, 0, 36.9, 1, DGREEN, rough=.45, heat=0)                                # collar
     hull.text("117", 36.6, q(36.6, .1), 24, OFFWHITE); hull.text("117", 36.6, q(36.6, .1, True), 24, OFFWHITE, turn=True)
-    hull.rect(38.75, 0, 40, 1, "#4A4743", rough=.75)                              # nose cap
+    hull.rect(38.75, 0, 40, 1, "#4A4743", rough=.75, heat=.75)                              # nose cap
     for b in np.linspace(0, 1, 13):
         hull.seam([(38.75, b), (40, b)])
     hull.seam([(38.75, 0), (38.75, 1)], 2)
