@@ -32,7 +32,7 @@ func build() -> void:
 	s.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	s.custom_minimum_size.x = 420
 	body.add_child(s)
-	menu_hints([["Enter", "A", "Choose"], ["Esc", "B", "Back to game"]])
+	show_hints([["Enter", "A", "Choose"], ["Esc", "B", "Back to game"]])
 
 
 func back() -> bool:
@@ -129,3 +129,8 @@ class Confirm:
 			c._back_to.grab_focus()
 		c.queue_free()
 		return true
+
+
+## The older way to call `show_hints`, for screens outside this folder.
+static func menu_hints(screen: UiScreen, rows: Array) -> void:
+	screen.show_hints(rows)

@@ -55,7 +55,7 @@ func build() -> void:
 	right.add_child(_dock)
 	_tow = UiKit.button("Ask for a tow to Corrin, 400 credits", func() -> void: Game.ship_order({"type": "Tow"}))
 	right.add_child(_tow)
-	menu_hints([["Enter", "A", "Choose"], ["Esc", "B", "Back"]])
+	show_hints([["Enter", "A", "Choose"], ["Esc", "B", "Back"]])
 	_refresh()
 
 
