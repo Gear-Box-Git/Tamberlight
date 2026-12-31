@@ -65,9 +65,8 @@ func _ready() -> void:
 	var look := Look.new()
 	look.world = world
 	add_child(look)
-	var log := FrameLog.new()
+	var log := FrameLog.begin(get_tree())
 	log.place = _where
-	add_child(log)
 	add_child(FaultReport.new(ui, _where))
 	var measure := LookMeasure.new(look)
 	measure.place = log.place

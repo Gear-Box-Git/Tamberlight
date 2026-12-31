@@ -25,6 +25,21 @@ Pictures: 4096 for a ship's hull paint, 2048 for people, 1024 for tiling materia
 3. **Things nobody can see.** Say so in code or data: `Place.show_inside`, `ShipRooms`, a piece's `far`.
 4. Triangles come last.
 
+## Freezes
+
+The first time the card draws a new kind of surface it needs a small program, or shader. Making a hundred of them takes seconds, and the frame waits. So `client/boot/warm_up.gd` draws each thing once behind the loading curtain.
+
+- Show anything new and heavy to it from `client/boot/start.gd`. Shaders are thrown away with the last material that uses them, so `start.gd` keeps what it loads.
+- Setting Godot's soft shadow filter, even to the value it has, throws every shader away. `Quality.apply_to` therefore only sets it when it changes.
+- The first use anywhere of light under a surface (skin), or of a reflection probe, makes every shader again. The warm-up uses both before anything loads.
+
+`frame-rate.txt` has a line starting with "freeze" for every frame over 50 ms: how long, how many shaders were made (menu, loading, first drawn, drawn, special cases), memory, and what the game was doing. The third number should stay near 0 once the title shows.
+
+| Shaders made at once, High, counted here | Before | After |
+|---|---|---|
+| First frame of the title | 125 | 7 |
+| Entering the game | 301 | 81 |
+
 ## Counting a view
 
     xvfb-run -a godot --fixed-fps 30 --path client -s res://look/lab/view_costs.gd -- shots=hangar,hold
