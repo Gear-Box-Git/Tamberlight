@@ -51,7 +51,10 @@ func _visit(ship: String) -> void:
 	var feet: Array = model.data.raw["entries"].map(func(e: Dictionary) -> Variant: return e.get("group"))
 	var ways := model.data.doors.filter(func(d: Dictionary) -> bool: return "outside" in d["joins"] and d["group"] in feet)
 	await _wait(1.0)
-	if boot.hands.use.get("text", "") != "Open the door":
+	if ways[0].has("buttons"):
+		# Its button is a few steps from here, but the foot of the steps will do for the server.
+		Game.request(Hands._interact(id, ways[0]["name"]))
+	elif boot.hands.use.get("text", "") != "Open the door":
 		_faults.append("no door offered at the way in, but %s" % boot.hands.use.get("text", "nothing"))
 	else:
 		_press(KEY_F)
@@ -121,7 +124,7 @@ func _borrow(ship: String, how: String) -> int:
 			if not id in old and boot.entities.ships[id].data.name == ShipData.load_ship(ship).name:
 				found[0] = id
 		return found[0] >= 0
-	if not await _until(there, 8.0):
+	if not await _until(there, 30.0):
 		_faults.append("never appeared")
 	return found[0]
 

@@ -148,6 +148,8 @@ func _look_from(me: Dictionary, dt: float) -> void:
 	entities.nodes[me["id"]].visible = outside or not seated
 	# Behind a parked ship is still inside it for someone who is walking about in there.
 	_go_aboard(-1 if seated and outside else ship)
+	if seated and entities.people.has(me["id"]):
+		entities.people[me["id"]].auto_update = true  # moved on here only while it carries the camera
 	if seated and outside:
 		var length: float = entities.ships[ship].data.length if entities.ships.has(ship) else 40.0
 		camera.global_transform = _behind.place(subject, length, ui.controls.around, ui.controls.zoom, dt, Game.clear_outside.bind(ship))
