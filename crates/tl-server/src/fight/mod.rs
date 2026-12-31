@@ -143,8 +143,8 @@ pub enum Say {
     Me(AccountId, GameEvent),
     /// To everyone who can see this.
     Seen(EntityId, GameEvent),
-    /// The same, except to this person, who has been told already.
-    Others(AccountId, EntityId, GameEvent),
+    /// Shots by this person, who knows already, to those near enough to hear.
+    Shots(AccountId, EntityId, Burst),
 }
 
 /// A shot or shout that the computer's people may hear.

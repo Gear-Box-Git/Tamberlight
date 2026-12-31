@@ -3,6 +3,9 @@
 //! ship does, and of a few of the rest, so that a fight far away still looks like one.
 //!
 //! Nothing is told about a ship the player has not been shown.
+//!
+//! Shots from guns in the hand go the same way, see [`Gunfire`]. A crowd can stand on one pad, so
+//! there it is the nearest few that everybody is told of, however near the rest are.
 
 use crate::sight::Sight;
 use glam::DVec3;
@@ -34,6 +37,50 @@ pub struct Noise {
     /// Another crew that always hears if they know of `ship`: whoever hit it, say.
     pub also: Option<EntityId>,
     pub reach: Reach,
+}
+
+/// A shot from a gun in the hand is always told to whoever it passes this near, metres.
+const BY_EAR: f64 = 3.0;
+/// The nearest shooters that each player is told of in a tick,
+pub const NEAREST: usize = 8;
+/// and how many of the rest, about.
+const REST: usize = 2;
+
+/// One tick's shots from guns in the hand.
+pub struct Gunfire {
+    shots: Vec<(EntityId, DVec3, Vec<DVec3>)>,
+    tick: usize,
+}
+
+impl Gunfire {
+    /// Who fired, and which way, in the frame they stand in.
+    pub fn new(sight: &Sight, shots: impl IntoIterator<Item = (EntityId, Vec<DVec3>)>, tick: u64) -> Self {
+        let shots = shots.into_iter().map(|(who, ways)| {
+            let at = sight.place(who).map_or(DVec3::INFINITY, |(at, _)| at);
+            (who, at, ways.into_iter().filter_map(|w| sight.unframed(who, w)).collect())
+        });
+        Self { shots: shots.collect(), tick: tick as usize }
+    }
+
+    /// Which of them `viewer` is told of, by their place in the list and in that order. `known` is
+    /// in order of id.
+    pub fn heard_by(&self, sight: &Sight, viewer: EntityId, known: &[EntityId]) -> Vec<usize> {
+        let mut told: Vec<_> = (0..self.shots.len()).filter(|i| known.binary_search(&self.shots[*i].0).is_ok()).collect();
+        let Some((me, _)) = sight.place(viewer).filter(|_| told.len() > NEAREST) else { return told };
+        let mut far: Vec<_> = told.iter().map(|i| (self.shots[*i].1.distance_squared(me), *i)).collect();
+        far.select_nth_unstable_by(NEAREST - 1, |a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        let every = (far.len() - NEAREST).div_ceil(REST);
+        let by = |i: usize| {
+            let (_, at, ways) = &self.shots[i];
+            let to = me - *at;
+            ways.iter().any(|w| (to - *w * to.dot(*w).max(0.0)).length_squared() < BY_EAR * BY_EAR)
+        };
+        let turn = |n: usize| (n + viewer.0 as usize + self.tick).is_multiple_of(every);
+        let rest = far[NEAREST..].iter().enumerate().filter(|(n, (_, i))| turn(*n) || by(*i)).map(|(_, f)| f.1);
+        told = far[..NEAREST].iter().map(|f| f.1).chain(rest).collect();
+        told.sort_unstable();
+        told
+    }
 }
 
 struct Heard {
@@ -182,5 +229,42 @@ mod tests {
             told.extend(heard);
         }
         assert_eq!(told.len(), 40, "every gun gets its turn");
+    }
+
+    /// Me, and people on foot this far along x.
+    fn crowd(people: impl IntoIterator<Item = f64>) -> (Sight, Vec<EntityId>) {
+        let (mut s, mut known) = (Sight::default(), vec![ME]);
+        let mut add = |id, x| s.add(Kind::Person { at_glass: false }, still(EntityId(id), Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::X * x, rot: DQuat::from_rotation_y(1.0) }));
+        add(1, 0.0);
+        for (i, x) in people.into_iter().enumerate() {
+            add(10 + i as u64, x);
+            known.push(EntityId(10 + i as u64));
+        }
+        s.finish(&World::tamber(), &AllDoors::default(), Tick(90));
+        (s, known)
+    }
+
+    #[test]
+    fn a_few_guns_in_the_hand_are_all_heard_and_only_of_people_shown() {
+        let (s, mut known) = crowd((0..8).map(|i| 400.0 + f64::from(i)));
+        let shots = || (0..8).map(|i| (EntityId(10 + i), vec![DVec3::X]));
+        assert_eq!(Gunfire::new(&s, shots(), 5).heard_by(&s, ME, &known).len(), 8);
+        known.retain(|id| *id != EntityId(12));
+        assert_eq!(Gunfire::new(&s, shots(), 5).heard_by(&s, ME, &known), [0, 1, 3, 4, 5, 6, 7]);
+    }
+
+    #[test]
+    fn in_a_crowd_a_player_hears_the_nearest_guns_and_what_flies_past_and_the_rest_in_turn() {
+        let (s, known) = crowd((0..60).map(|i| 5.0 + f64::from(i)));
+        let mut told = std::collections::BTreeSet::new();
+        for tick in 0..60 {
+            // The last of them fires right at me. The others fire away.
+            let shots = (0..60).map(|i| (EntityId(10 + i), vec![if i == 59 { DVec3::NEG_X } else { DVec3::X }]));
+            let heard = Gunfire::new(&s, shots, tick).heard_by(&s, ME, &known);
+            assert!(heard.starts_with(&[0, 1, 2, 3, 4, 5, 6, 7]) && heard.ends_with(&[59]), "{heard:?}");
+            assert!(heard.len() <= NEAREST + REST + 1 && heard.is_sorted(), "{heard:?}");
+            told.extend(heard);
+        }
+        assert_eq!(told.len(), 60, "every gun gets its turn");
     }
 }
