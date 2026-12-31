@@ -130,8 +130,8 @@ impl Sight {
         self.walls = Walls::now(world, doors, tick);
         for t in self.things.iter_mut().filter(|t| t.hull.is_none() && t.at.is_finite()) {
             t.spots = match t.kind {
-                Kind::Person { .. } => self.walls.standing(t.at),
-                Kind::Crate => self.walls.lying(t.at),
+                Kind::Person { .. } => self.walls.standing(t.at, over_ground(&self.frames, &t.state)),
+                Kind::Crate => self.walls.lying(t.at, over_ground(&self.frames, &t.state)),
                 _ => None,
             };
         }
@@ -183,7 +183,7 @@ impl Sight {
     /// Everything `viewer` may know of, in order of id. `known` is the answer they had last time.
     pub fn look(&self, viewer: EntityId, known: &[EntityId]) -> Vec<EntityId> {
         let Some(me) = self.find(viewer).map(|i| &self.things[i]) else { return Vec::new() };
-        let eyes = self.walls.viewer(me.at, me.hull.is_some());
+        let eyes = self.walls.viewer(me.at, over_ground(&self.frames, &me.state), me.hull.is_some());
         let mut known = known.iter().copied().peekable();
         let mut out = Vec::new();
         for t in &self.things {
@@ -285,6 +285,14 @@ impl Sight {
     /// Sorts new arrivals so that whatever others stand in comes first.
     pub fn in_order(&self, ids: &mut [EntityId]) {
         ids.sort_by_key(|id| self.find(*id).map(|i| self.things[i].kind));
+    }
+}
+
+/// How fast something goes across the body it is measured from, in the star's axes.
+fn over_ground(frames: &BTreeMap<u16, Pose>, s: &EntityState) -> DVec3 {
+    match s.pose.frame {
+        FrameId::Body(b) => frames.get(&b).map_or(DVec3::ZERO, |f| f.rot * s.vel.linear),
+        _ => DVec3::ZERO,
     }
 }
 
