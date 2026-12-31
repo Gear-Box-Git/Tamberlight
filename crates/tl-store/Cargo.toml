@@ -1,0 +1,12 @@
+[package]
+name = "tl-store"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+rusqlite.workspace = true
+tl-core.workspace = true
+tl-ledger.workspace = true
+
+[dev-dependencies]
+rand.workspace = true

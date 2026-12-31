@@ -1,0 +1,151 @@
+use crate::pads::above_deck;
+use crate::frames::{change_ship_frame, frame_for};
+use glam::DVec3;
+use tl_core::{ship::PilotInput, FrameId, Pose, Tick, Velocity, TICK_DT};
+use tl_flight::{Ground, ShipSpec, ShipState};
+use tl_world::{Environment, World};
+
+/// Moves a ship from the tick before `tick` to `tick`.
+pub fn step_ship(ship: &mut ShipState, input: &PilotInput, spec: &ShipSpec, world: &World, tick: Tick) {
+    let mut env = world.sample(&ship.pose, tick);
+    env.ground = ground_under(world, &ship.pose, tick);
+    tl_flight::step(ship, input, &env, spec, TICK_DT);
+    let to = frame_for(world, &ship.pose, ship.burn.is_some(), tick);
+    change_ship_frame(world, ship, to, tick);
+}
+
+/// Higher than this and nobody needs to know what is below.
+const NEAR: f64 = 5_000.0;
+
+/// What is below a pose, in the pose's own frame: a pad's deck if there is one, else the ground,
+/// as the same triangles the client draws.
+pub fn ground_under(world: &World, pose: &Pose, tick: Tick) -> Option<Ground> {
+    let still = Velocity::default();
+    if let Some(deck) = above_deck(world, pose, tick) {
+        return Some(deck);
+    }
+    let (sys, _) = world.change_frame(pose, &still, FrameId::System, tick)?;
+    let id = world.nearest_body(sys.pos, tick)?;
+    let moon = world.body(id)?;
+    let (here, _) = world.change_frame(pose, &still, FrameId::Body(id), tick)?;
+    let altitude = here.pos.length() - moon.radius;
+    // No land is this tall, so skip the slow lookup.
+    if moon.ground.is_none() || altitude > NEAR * 4.0 {
+        return None;
+    }
+    let (land, normal) = world.surface(id, here.pos)?;
+    let height = altitude - land;
+    (height < NEAR).then(|| Ground { height, normal: (pose.rot * here.rot.inverse() * normal).normalize() })
+}
+
+/// What a ship does with nobody at the controls: levers stay where they were, sticks centre
+/// and the main engines stop.
+pub fn coasting(last: &PilotInput) -> PilotInput {
+    PilotInput { translate: DVec3::ZERO, rotate: DVec3::ZERO, throttle: 0.0, ..*last }
+}
+
+/// Close enough that the client's guess can stand.
+pub fn ships_agree(a: &ShipState, b: &ShipState) -> bool {
+    a.pose.frame == b.pose.frame
+        && a.pose.pos.distance(b.pose.pos) < 0.01
+        && a.vel.linear.distance(b.vel.linear) < 0.01
+        && a.vel.angular.distance(b.vel.angular) < 0.001
+        && a.pose.rot.dot(b.pose.rot).abs() > 1.0 - 1.0e-7
+        && (a.fuel - b.fuel).abs() < 1.0
+        && a.visible.mode == b.visible.mode
+        && a.landing.is_some() == b.landing.is_some()
+        && a.burn.is_some() == b.burn.is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pad_target;
+    use glam::DQuat;
+    use tl_flight::LandingTarget;
+    use tl_world::body;
+
+    fn ship(frame: FrameId, pos: DVec3) -> ShipState {
+        ShipState::new(Pose { frame, pos, rot: DQuat::from_rotation_y(0.7) }, &ShipSpec::tern())
+    }
+    fn in_system(world: &World, s: &ShipState, tick: Tick) -> (Pose, Velocity) {
+        world.change_frame(&s.pose, &s.vel, FrameId::System, tick).unwrap()
+    }
+
+    #[test]
+    fn crossing_frames_never_moves_the_ship() {
+        let (world, spec) = (World::tamber(), ShipSpec::tern());
+        // From open space down towards Oru, past the edge of its frame.
+        let start = Tick(1000);
+        let moon = world.body_pose(body::ORU, start);
+        let mut s = ship(FrameId::System, moon.pos + DVec3::X * 2.966e5);
+        s.vel.linear = DVec3::NEG_X * 3000.0;
+        s.landing = Some(LandingTarget::open(moon.pos, DVec3::X, DVec3::Y));
+        let mut frames = vec![s.pose.frame];
+        for t in 1001..1200 {
+            let before = in_system(&world, &s, Tick(t - 1));
+            step_ship(&mut s, &PilotInput::default(), &spec, &world, Tick(t));
+            let after = in_system(&world, &s, Tick(t));
+            let moved = after.0.pos - before.0.pos;
+            assert!((moved - before.1.linear * TICK_DT).length() < 2.0, "tick {t} moved {moved}");
+            if *frames.last().unwrap() != s.pose.frame {
+                frames.push(s.pose.frame);
+            }
+        }
+        assert_eq!(frames, [FrameId::System, FrameId::Body(body::ORU)]);
+        // The pad came along: still at Oru's centre.
+        assert!(s.landing.unwrap().pos.length() < 0.01);
+    }
+
+    #[test]
+    fn autoland_comes_down_on_the_deck_at_vantry() {
+        let (world, spec) = (World::tamber(), ShipSpec::tern());
+        let mut tick = Tick(9_000);
+        let up = pad_target(&world, body::VANTRY, 1).unwrap();
+        let start = up.pos + up.up * 3_000.0 + up.heading * -6_000.0;
+        let mut s = ShipState::new(Pose { frame: FrameId::Body(body::ORU), pos: start, rot: up.attitude() }, &spec);
+        s.vel.linear = up.heading * 120.0;
+        s.visible.mode = tl_core::ship::FlightMode::Air;
+        s.landing = Some(up);
+        let mut input = PilotInput { mode: s.visible.mode, gear_down: true, lift_engines: true, ..Default::default() };
+        input.assists.autoland = true;
+        for _ in 0..30 * 400 {
+            tick.0 += 1;
+            step_ship(&mut s, &input, &spec, &world, tick);
+            if s.on_ground() && s.vel.linear.length() < 0.05 {
+                break;
+            }
+        }
+        assert!(s.on_ground(), "still flying at {}", s.pose.pos.distance(up.pos));
+        assert!(s.pose.pos.distance(up.pos) < 6.0, "missed by {}", s.pose.pos.distance(up.pos));
+        assert!(s.hull > 0.999);
+    }
+
+    #[test]
+    fn hovering_on_an_edge_does_not_flicker() {
+        let world = World::tamber();
+        let near = |frame, r: f64| Pose { frame, pos: DVec3::X * r, rot: DQuat::IDENTITY };
+        let hub = FrameId::Body(body::CORRIN);
+        assert_eq!(frame_for(&world, &near(hub, 7_000.0), false, Tick(0)), hub);
+        assert_eq!(frame_for(&world, &near(hub, 9_000.0), false, Tick(0)), FrameId::System);
+        assert_eq!(frame_for(&world, &near(hub, 100.0), true, Tick(0)), FrameId::System);
+        let hub_pos = world.body_pose(body::CORRIN, Tick(0)).pos;
+        let outside = Pose { frame: FrameId::System, pos: hub_pos + DVec3::X * 7_000.0, rot: DQuat::IDENTITY };
+        assert_eq!(frame_for(&world, &outside, false, Tick(0)), FrameId::System);
+    }
+
+    #[test]
+    fn the_ground_is_the_same_from_any_frame() {
+        let (world, tick) = (World::tamber(), Tick(5000));
+        let above = Pose { frame: FrameId::Body(body::VANTRY), pos: DVec3::new(900.0, 1500.0, -400.0), rot: DQuat::IDENTITY };
+        let here = ground_under(&world, &above, tick).unwrap();
+        for frame in [FrameId::Body(body::ORU), FrameId::System] {
+            let (p, _) = world.change_frame(&above, &Velocity::default(), frame, tick).unwrap();
+            let there = ground_under(&world, &p, tick).unwrap();
+            assert!((here.height - there.height).abs() < 0.01, "{} {}", here.height, there.height);
+            let turned = p.rot.inverse() * there.normal;
+            assert!(turned.distance(here.normal) < 1e-3, "{turned} {}", here.normal);
+        }
+        assert!(here.normal.y > 0.3);
+    }
+}

@@ -1,0 +1,166 @@
+// Armour. Eight pieces: skin suit, pressure suit, helmet, chest, arms, legs, boots with gloves, pack.
+// Every maker uses the same mounting points, so any piece goes with any other.
+//
+// A plate stops `protect` of its weight class times its maker's number for that kind of harm.
+// An Ostrell plate at 1.0 stops exactly the listed 20, 30 or 40% of gunfire.
+(
+    // Kilograms a person carries before tiring, and share of running speed lost at that limit.
+    limit_kg: 45.0,
+    limit_slow: 0.316,
+    // turn: g of turning tolerance a full set costs. litres: what the pack holds. loops: places on the chest.
+    classes: [
+        (weight: Light, protect: 0.20, turn: 0.25, litres: 22, loops: 8, plate: 90.0),
+        (weight: Medium, protect: 0.30, turn: 0.65, litres: 48, loops: 12, plate: 150.0),
+        (weight: Heavy, protect: 0.40, turn: 1.30, litres: 85, loops: 16, plate: 230.0),
+        (weight: Powered, protect: 0.55, turn: 2.60, litres: 60, loops: 16, plate: 420.0),
+    ],
+    // Powered suits carry themselves while charged. Without charge the legs lock.
+    powered: (cell: 1800.0, drain_still: 0.25, drain_moving: 1.0, carries: 0.75),
+    // hot, cold: safe range of each piece in degrees C. climb: climbing speed. noise: how far steps are heard.
+    // life: damage a plate takes before it is spent. whole: a cracked piece fails at once and is replaced whole.
+    makers: [
+        (maker: Harrow, gun: 0.55, beam: 0.90, blast: 1.20, rock: 1.60, hot: 130.0, cold: -30.0, turn: 1.15, climb: 0.90, noise: 1.30, life: 1.50, whole: false),
+        (maker: Ostrell, gun: 1.00, beam: 0.80, blast: 1.00, rock: 0.90, hot: 62.0, cold: -38.0, turn: 1.00, climb: 0.80, noise: 1.10, life: 1.20, whole: false),
+        (maker: Reefwright, gun: 0.82, beam: 1.15, blast: 0.70, rock: 0.65, hot: 78.0, cold: -55.0, turn: 0.70, climb: 1.00, noise: 0.60, life: 0.80, whole: true),
+        (maker: Calloway, gun: 0.65, beam: 1.00, blast: 0.60, rock: 0.55, hot: 55.0, cold: -70.0, turn: 0.60, climb: 0.98, noise: 0.80, life: 0.80, whole: false),
+        (maker: Dray, gun: 0.80, beam: 0.85, blast: 0.80, rock: 0.95, hot: 70.0, cold: -45.0, turn: 0.65, climb: 0.96, noise: 1.00, life: 1.00, whole: false),
+    ],
+    // The two soft layers. widen: degrees the skin suit adds at both ends. turn: g of tolerance a fitted suit gives back.
+    layers: [
+        (maker: Harrow, pressure: (name: "Canvas 9", weight_g: 6200, price: 900, turn: 0.0), skin: (name: "Drip line", weight_g: 800, price: 260, widen: 10.0)),
+        (maker: Ostrell, pressure: (name: "Field cloth 4", weight_g: 4900, price: 1300, turn: 0.2), skin: (name: "Under grey", weight_g: 700, price: 340, widen: 10.0)),
+        (maker: Reefwright, pressure: (name: "Second skin", weight_g: 3600, price: 2100, turn: 0.4), skin: (name: "Inner skin", weight_g: 500, price: 700, widen: 10.0)),
+        (maker: Calloway, pressure: (name: "Travelling suit", weight_g: 4100, price: 5200, turn: 0.5), skin: (name: "Silk line", weight_g: 450, price: 1500, widen: 10.0)),
+        (maker: Dray, pressure: (name: "Flight grey", weight_g: 4300, price: 650, turn: 0.6), skin: (name: "Everyday line", weight_g: 650, price: 150, widen: 10.0)),
+    ],
+    sets: [
+        (maker: Harrow, weight: Light, name: "Surface shift", pieces: [
+            (slot: Helmet, name: "Lamp cap", weight_g: 2600, price: 310),
+            (slot: Chest, name: "Bib plate", weight_g: 4300, price: 520),
+            (slot: Arms, name: "Short sleeves", weight_g: 1500, price: 230),
+            (slot: Legs, name: "Knee plates", weight_g: 2400, price: 280),
+            (slot: Boots, name: "Yard boots", weight_g: 2300, price: 190),
+            (slot: Pack, name: "Single hose", weight_g: 1300, price: 240),
+        ]),
+        (maker: Harrow, weight: Medium, name: "Day shift", pieces: [
+            (slot: Helmet, name: "Cage", weight_g: 3400, price: 560),
+            (slot: Chest, name: "Rock plate", weight_g: 7600, price: 980),
+            (slot: Arms, name: "Shoulder boards", weight_g: 2700, price: 420),
+            (slot: Legs, name: "Shin boards", weight_g: 4500, price: 520),
+            (slot: Boots, name: "Treads", weight_g: 3000, price: 330),
+            (slot: Pack, name: "Side hose", weight_g: 1900, price: 420),
+        ]),
+        (maker: Harrow, weight: Heavy, name: "Deep shift", pieces: [
+            (slot: Helmet, name: "Lantern", weight_g: 4200, price: 920),
+            (slot: Chest, name: "Boilerplate", weight_g: 11400, price: 1750),
+            (slot: Arms, name: "Collier arms", weight_g: 4100, price: 740),
+            (slot: Legs, name: "Collier legs", weight_g: 6800, price: 960),
+            (slot: Boots, name: "Stamper", weight_g: 3900, price: 510),
+            (slot: Pack, name: "Twin hoses", weight_g: 2600, price: 650),
+        ]),
+        (maker: Ostrell, weight: Light, name: "Scout", pieces: [
+            (slot: Helmet, name: "Slit 1", weight_g: 1700, price: 640),
+            (slot: Chest, name: "Vest 1", weight_g: 3800, price: 1100),
+            (slot: Arms, name: "Guard 1 arms", weight_g: 1200, price: 480),
+            (slot: Legs, name: "Guard 1 legs", weight_g: 2000, price: 560),
+            (slot: Boots, name: "Step 1", weight_g: 1900, price: 360),
+            (slot: Pack, name: "Ruck 1", weight_g: 1100, price: 390),
+        ]),
+        (maker: Ostrell, weight: Medium, name: "Line", pieces: [
+            (slot: Helmet, name: "Slit 2", weight_g: 2500, price: 1150),
+            (slot: Chest, name: "Vest 2", weight_g: 7200, price: 2100),
+            (slot: Arms, name: "Guard 2 arms", weight_g: 2400, price: 880),
+            (slot: Legs, name: "Guard 2 legs", weight_g: 4100, price: 1040),
+            (slot: Boots, name: "Step 2", weight_g: 2600, price: 620),
+            (slot: Pack, name: "Ruck 2", weight_g: 1900, price: 690),
+        ]),
+        (maker: Ostrell, weight: Heavy, name: "Breach", pieces: [
+            (slot: Helmet, name: "Slit 3", weight_g: 3600, price: 1900),
+            (slot: Chest, name: "Vest 3", weight_g: 11800, price: 3700),
+            (slot: Arms, name: "Guard 3 arms", weight_g: 4000, price: 1500),
+            (slot: Legs, name: "Guard 3 legs", weight_g: 6600, price: 1800),
+            (slot: Boots, name: "Step 3", weight_g: 3500, price: 980),
+            (slot: Pack, name: "Ruck 3", weight_g: 2900, price: 1100),
+        ]),
+        (maker: Reefwright, weight: Light, name: "Shallows", pieces: [
+            (slot: Helmet, name: "Bubble", weight_g: 1300, price: 980),
+            (slot: Chest, name: "Loose bands", weight_g: 2700, price: 1700),
+            (slot: Arms, name: "Wrist bands", weight_g: 900, price: 720),
+            (slot: Legs, name: "Calf bands", weight_g: 1500, price: 830),
+            (slot: Boots, name: "Fins", weight_g: 1300, price: 540),
+            (slot: Pack, name: "Float", weight_g: 900, price: 600),
+        ]),
+        (maker: Reefwright, weight: Medium, name: "Shelf", pieces: [
+            (slot: Helmet, name: "Hood", weight_g: 1900, price: 1650),
+            (slot: Chest, name: "Rib bands", weight_g: 5100, price: 3000),
+            (slot: Arms, name: "Arm bands", weight_g: 1800, price: 1250),
+            (slot: Legs, name: "Leg bands", weight_g: 3100, price: 1480),
+            (slot: Boots, name: "Claws", weight_g: 1800, price: 860),
+            (slot: Pack, name: "Gill", weight_g: 1500, price: 980),
+        ]),
+        (maker: Reefwright, weight: Heavy, name: "Trench", pieces: [
+            (slot: Helmet, name: "Shell", weight_g: 2900, price: 2700),
+            (slot: Chest, name: "Closed bands", weight_g: 9000, price: 5100),
+            (slot: Arms, name: "Full arm bands", weight_g: 3200, price: 2100),
+            (slot: Legs, name: "Full leg bands", weight_g: 5400, price: 2500),
+            (slot: Boots, name: "Holdfasts", weight_g: 2700, price: 1350),
+            (slot: Pack, name: "Lung", weight_g: 2400, price: 1550),
+        ]),
+        (maker: Calloway, weight: Light, name: "Promenade", pieces: [
+            (slot: Helmet, name: "Globe", weight_g: 1400, price: 2400),
+            (slot: Chest, name: "Twin panels", weight_g: 2600, price: 4200),
+            (slot: Arms, name: "Cuffs", weight_g: 900, price: 1700),
+            (slot: Legs, name: "Hip panels", weight_g: 1600, price: 2100),
+            (slot: Boots, name: "Walking boots", weight_g: 1500, price: 1500),
+            (slot: Pack, name: "Slim case", weight_g: 1000, price: 1600),
+        ]),
+        (maker: Calloway, weight: Medium, name: "Excursion", pieces: [
+            (slot: Helmet, name: "Globe and collar", weight_g: 2000, price: 3900),
+            (slot: Chest, name: "Fitted panels", weight_g: 5000, price: 7000),
+            (slot: Arms, name: "Sleeve panels", weight_g: 1800, price: 2800),
+            (slot: Legs, name: "Long panels", weight_g: 3100, price: 3400),
+            (slot: Boots, name: "Field boots", weight_g: 2000, price: 2300),
+            (slot: Pack, name: "Day case", weight_g: 1700, price: 2500),
+        ]),
+        (maker: Calloway, weight: Heavy, name: "Expedition", pieces: [
+            (slot: Helmet, name: "Great globe", weight_g: 3000, price: 6200),
+            (slot: Chest, name: "Full front", weight_g: 8900, price: 11500),
+            (slot: Arms, name: "Pauldrons", weight_g: 3200, price: 4600),
+            (slot: Legs, name: "Full panels", weight_g: 5400, price: 5600),
+            (slot: Boots, name: "Mountain boots", weight_g: 2800, price: 3600),
+            (slot: Pack, name: "Trunk", weight_g: 2600, price: 3900),
+        ]),
+        (maker: Dray, weight: Light, name: "First suit", pieces: [
+            (slot: Helmet, name: "Clearview", weight_g: 1600, price: 180),
+            (slot: Chest, name: "Front plate", weight_g: 3300, price: 290),
+            (slot: Arms, name: "Arm plates", weight_g: 1100, price: 130),
+            (slot: Legs, name: "Leg plates", weight_g: 1900, price: 160),
+            (slot: Boots, name: "Work boots", weight_g: 1700, price: 110),
+            (slot: Pack, name: "Day pack", weight_g: 1200, price: 140),
+        ]),
+        (maker: Dray, weight: Medium, name: "Work suit", pieces: [
+            (slot: Helmet, name: "Clearview 2", weight_g: 2300, price: 340),
+            (slot: Chest, name: "Padded front", weight_g: 6100, price: 620),
+            (slot: Arms, name: "Padded arms", weight_g: 2100, price: 260),
+            (slot: Legs, name: "Padded legs", weight_g: 3700, price: 320),
+            (slot: Boots, name: "Site boots", weight_g: 2400, price: 200),
+            (slot: Pack, name: "Site pack", weight_g: 1900, price: 260),
+        ]),
+        (maker: Dray, weight: Heavy, name: "Freight suit", pieces: [
+            (slot: Helmet, name: "Clearview 3", weight_g: 3300, price: 640),
+            (slot: Chest, name: "Double front", weight_g: 10200, price: 1180),
+            (slot: Arms, name: "Double arms", weight_g: 3600, price: 490),
+            (slot: Legs, name: "Double legs", weight_g: 6100, price: 610),
+            (slot: Boots, name: "Dock boots", weight_g: 3300, price: 360),
+            (slot: Pack, name: "Freight pack", weight_g: 2900, price: 470),
+        ]),
+        (maker: Ostrell, weight: Powered, name: "Bulwark", pieces: [
+            (slot: Helmet, name: "Bulwark helmet", weight_g: 6500, price: 5200),
+            (slot: Chest, name: "Bulwark hull", weight_g: 28000, price: 16500),
+            (slot: Arms, name: "Bulwark arms", weight_g: 11000, price: 6400),
+            (slot: Legs, name: "Bulwark legs", weight_g: 21000, price: 8200),
+            (slot: Boots, name: "Bulwark feet", weight_g: 9500, price: 3600),
+            (slot: Pack, name: "Bulwark cell", weight_g: 12000, price: 7800),
+        ]),
+    ],
+)

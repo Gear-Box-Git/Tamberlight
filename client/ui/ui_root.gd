@@ -69,6 +69,9 @@ func _ready() -> void:
 	_backdrop.visible = false
 	add_child(_backdrop)
 	state.changed.connect(_on_state)
+	link.ended.connect(func(reason: String) -> void:
+		if _joining and reason != "" and not state.connected:
+			join_failed(reason))
 	UiSettings.shared().changed.connect(_apply)
 	for k in UiSettings.SPEC:
 		if UiSettings.shared().get_value(k) != UiSettings.SPEC[k][2] or k in ["window", "vsync"]:
@@ -257,7 +260,7 @@ func _on_state(part: String) -> void:
 				var lost := not _joining
 				_show("title", "")
 				if lost:
-					screen.show_status("The connection was lost.", "attention")
+					screen.show_status(link.last_reason if link.last_reason != "" else "The connection was lost.", "attention")
 		"context":
 			_settle()
 		"terminal":

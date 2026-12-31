@@ -15,6 +15,8 @@ Boot adds one node, `res://ui/ui_root.tscn`. It finds the `Game` autoload, opens
 
 All optional. Methods: `request(action)`, `local_state()`, `connect_to(address, name)`, `host_local(name)`, `leave()`, `set_course(place_id)`. Signal: `event(dictionary)`. When a join fails, call `join_failed("A plain sentence.")` on the `UiRoot`.
 
+`UiGameLink` also listens to `spawned`, `state_changed`, `replied` and `disconnected`, and works out heading, pitch, roll and the flight path from poses measured from a body.
+
 `local_state()` returns a dictionary, read every frame. The keys are the fields of `UiState`, described in `model/ui_state.gd`. Two more are understood: `ship_visible` and `own_ship`, holding `ShipVisible` and `ShipOwn` from tl-core. Leave out what is not known: screens hide a missing fact and never invent one.
 
 Besides the tl-core events, `{"type": "Speech", "who", "text"}` shows a character line that has already been looked up in `data/dialogue`. Opening the job board sends `{"type": "ListJobs"}`.
@@ -42,6 +44,8 @@ godot --headless --path client --import
 godot --headless --path client -s res://ui/tests/run.gd
 xvfb-run -a godot --path client --rendering-driver opengl3 --resolution 1440x810 -s res://ui/tests/capture.gd -- root_foot out.png
 ```
+
+`tests/live.gd` plays the interface against the real `Game` node, from the title to flying and back. It needs the client library built with `tools/build/build.py`.
 
 A third argument to the capture sets text size, such as `2.0`.
 

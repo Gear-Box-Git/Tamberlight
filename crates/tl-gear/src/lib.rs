@@ -5,4 +5,12 @@
 //!
 //! Only [`tool`] is used by milestone 1. Everything else waits for step 4.
 
+pub mod armour;
+pub mod catalogue;
+mod chance;
+pub mod gun;
+pub mod hold;
+pub mod melee;
+pub mod stats;
+pub mod thrown;
 pub mod tool;
