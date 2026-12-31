@@ -183,7 +183,7 @@ func _watch_stuck(dt: float) -> void:
 	# On its legs with the lift engines off, or behind a shut door, the ship is not stuck: the hints say what to do.
 	var free: bool = state.context == "pilot" and controls.lift_engines and state.landing.get("state", "") in ["cleared", "none", ""] \
 			and float(state.landing.get("door_s", 0.0)) <= 0.0 and float(state.ship.get("hull", 1.0)) > 0.0
-	if not (pushing and free and state.ship.get("speed") != null and state.ship["speed"] < 0.5 and state.place != ""):
+	if not (pushing and free and state.ship.get("speed") != null and state.ship["speed"] < 0.5 and state.here != ""):
 		_stuck = 0.0
 		return
 	_stuck += dt

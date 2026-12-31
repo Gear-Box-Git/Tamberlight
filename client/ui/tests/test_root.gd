@@ -116,7 +116,7 @@ func test_a_stuck_ship_hears_of_the_tow() -> void:
 	await _join(ui)
 	var said := []
 	ui.state.notice.connect(func(t: String, _k: String) -> void: said.append(t))
-	ui.link.game.now = {"connected": true, "context": "pilot", "place": "Corrin Ring", "ship": {"hull": 0.9, "speed": 0.0}, "landing": {"state": "cleared"}}
+	ui.link.game.now = {"connected": true, "context": "pilot", "here": "corrin", "ship": {"hull": 0.9, "speed": 0.0}, "landing": {"state": "cleared"}}
 	await frames(2)
 	ui.controls.throttle = 1.0
 	ui._watch_stuck(11.0)
