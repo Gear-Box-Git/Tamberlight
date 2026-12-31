@@ -18,6 +18,7 @@ const SCREENS := {
 	"contract": preload("res://ui/screens/contract_screen.gd"),
 	"swap": preload("res://ui/screens/swap_screen.gd"),
 	"wrist": preload("res://ui/wrist/wrist_flat.gd"),
+	"test": preload("res://test/test_screen.gd"),
 }
 ## Sound bus for each volume setting. Missing buses are skipped.
 const BUSES := {"vol_main": "Master", "vol_effects": "Effects", "vol_speech": "Speech", "vol_music": "Music", "vol_voice": "Voice"}
@@ -117,7 +118,7 @@ func _process(dt: float) -> void:
 		if leave:
 			if not screen.back():
 				close()
-		elif screen_name == "wrist" and Input.is_action_just_pressed("wrist"):
+		elif screen_name in ["wrist", "test"] and Input.is_action_just_pressed({"wrist": "wrist", "test": "test_menu"}[screen_name]):
 			close()
 	elif not _chatting:
 		if slate != null and slate.raised():
@@ -128,6 +129,8 @@ func _process(dt: float) -> void:
 			open("pause")
 		elif Input.is_action_just_pressed("wrist"):
 			open("wrist")
+		elif state.testing and Input.is_action_just_pressed("test_menu"):
+			open("test")
 
 
 ## The lever is still at full when a burn ends, and would carry the ship straight past the place.
@@ -247,6 +250,9 @@ func _show(name: String, page: String) -> void:
 	match name:
 		"title":
 			screen.play_here.connect(_play_solo)
+			screen.test_here.connect(_play_test)
+		"test":
+			screen.done.connect(close_all)
 		"servers":
 			screen.join.connect(_join)
 			screen.host.connect(_host)
@@ -295,6 +301,8 @@ func _on_state(part: String) -> void:
 			if state.connected:
 				_joining = false
 				close_all()
+				if state.testing:
+					state.notice.emit("Test world. %s opens the test menu" % UiBindings.shared().glyph("test_menu", controls.device), "")
 			else:
 				_trail.clear()
 				var lost := not _joining
@@ -331,6 +339,11 @@ func _play_solo(player: String) -> void:
 	_start("play_solo", [player], "Starting your system.")
 
 
+func _play_test(player: String, fresh: bool) -> void:
+	TestScreen.safe = false
+	_start("play_test", [player, fresh], "Starting the test world.")
+
+
 func _host(player: String) -> void:
 	_start("host_local", [player], "Starting a server on this computer.")
 
@@ -339,7 +352,7 @@ func _start(method: String, args: Array, words: String) -> void:
 	if link.game == null or not link.game.has_method(method):
 		_say("This build has no game to join yet.", "attention")
 		return
-	_player = args[-1]
+	_player = args[1] if method == "connect_to" else args[0]
 	_joining = true
 	_say(words)
 	link.game.callv(method, args)

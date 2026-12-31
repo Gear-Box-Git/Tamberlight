@@ -5,7 +5,7 @@ pub mod deals;
 pub mod game;
 pub mod host;
 pub mod preview;
-mod save;
+pub mod save;
 pub mod hear;
 pub mod sight;
 mod stations;

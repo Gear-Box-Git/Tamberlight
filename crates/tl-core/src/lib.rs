@@ -9,6 +9,7 @@ pub mod id;
 pub mod msg;
 pub mod person;
 pub mod ship;
+pub mod test;
 
 pub use frame::{FrameId, Pose, Velocity};
 pub use id::{AccountId, EntityId, ItemId, TxId};

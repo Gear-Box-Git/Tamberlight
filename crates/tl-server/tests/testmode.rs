@@ -1,0 +1,260 @@
+//! Test worlds: every place can be reached, everything can be had, and nowhere else.
+
+use std::{collections::HashMap, path::Path, sync::Once};
+use tl_core::{msg::*, person::Stance, ship::PilotInput, test::{Hour, TestAsk}, AccountId, FrameId, Tick, TxId};
+use tl_flight::ShipSpec;
+use tl_jobs::Content;
+use tl_ledger::MemoryStorage;
+use tl_server::game::{Game, Start, PILOT};
+use tl_sim::{ground_under, spots::{spots, Berth, Spot}};
+use tl_world::{body, Environment, World};
+
+const ANN: AccountId = AccountId(1000);
+type World_ = Game<MemoryStorage>;
+
+fn open(disk: &MemoryStorage, testing: bool) -> World_ {
+    static OUTPOSTS: Once = Once::new();
+    OUTPOSTS.call_once(|| tl_world::set_outposts(true));
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let mut ships = HashMap::new();
+    for f in std::fs::read_dir(data.join("ships")).unwrap().map(|f| f.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "ron")) {
+        ships.insert(f.file_stem().unwrap().to_string_lossy().into_owned(), ShipSpec::from_ron(&std::fs::read_to_string(&f).unwrap()).unwrap());
+    }
+    let mut game = Game::open(disk.clone(), Content::load(&data).unwrap(), ships, 1_000).unwrap();
+    game.start = Start::Flat;
+    if testing {
+        game.allow_tests();
+    }
+    game.join(ANN, "Ann").unwrap();
+    game
+}
+
+fn ask(game: &mut World_, ask: TestAsk) -> Result<(), Refusal> {
+    game.request(ANN, TxId(rand::random()), Action::Test(ask))
+}
+fn go(game: &mut World_, to: &str, ship: bool) {
+    ask(game, TestAsk::Go { to: to.into(), ship }).unwrap_or_else(|e| panic!("{to}: {e:?}"));
+}
+/// Hands off, unless `p` says otherwise.
+fn wait(game: &mut World_, seconds: f64, p: Option<PilotInput>) {
+    for _ in 0..(seconds * 30.0) as u32 {
+        game.step(|_, _| p.map_or(Control::None, Control::Pilot));
+    }
+}
+fn item(game: &World_) -> tl_core::ItemId {
+    game.jobs().player(ANN).unwrap().first_ship
+}
+fn me(game: &World_) -> EntityState {
+    let snap = game.snapshot(ANN).unwrap().0;
+    snap.entities.into_iter().find(|e| e.person.is_some()).unwrap()
+}
+fn all() -> Vec<Spot> {
+    spots(&World::current())
+}
+
+#[test]
+fn every_other_world_refuses_all_of_it() {
+    let mut game = open(&MemoryStorage::new(), false);
+    let was = game.jobs().ledger().credits(ANN);
+    for a in [
+        TestAsk::Go { to: "corrin_hangar/hangar".into(), ship: false },
+        TestAsk::Ship { model: "tern".into() },
+        TestAsk::Mend,
+        TestAsk::Upright,
+        TestAsk::Money { amount: 5 },
+        TestAsk::Crates { good: "tea_and_coffee".into(), count: 1 },
+        TestAsk::EmptyHold,
+        TestAsk::Hour(Hour::Noon),
+        TestAsk::Safe { on: true },
+    ] {
+        assert_eq!(ask(&mut game, a.clone()), Err(Refusal::NotAllowed), "{a:?}");
+    }
+    assert_eq!(game.jobs().ledger().credits(ANN), was);
+    assert!(!game.take_jump());
+}
+
+#[test]
+fn the_list_has_every_place_once() {
+    let all = all();
+    let ids: std::collections::BTreeSet<_> = all.iter().map(|s| &s.id).collect();
+    assert_eq!(ids.len(), all.len());
+    assert!(all.iter().all(|s| s.foot.is_some() || s.ship.is_some()));
+    let outposts = all.iter().filter(|s| s.group.starts_with("Outposts") || s.group == "Stations in space");
+    assert_eq!(outposts.filter(|s| s.foot.is_some()).count(), 56, "each outpost can be walked round");
+}
+
+#[test]
+fn on_foot_every_place_has_a_floor() {
+    let mut game = open(&MemoryStorage::new(), true);
+    let mut bad = Vec::new();
+    for s in all().iter().filter(|s| s.foot.is_some()) {
+        let to = s.foot.unwrap();
+        go(&mut game, &s.id, false);
+        wait(&mut game, 2.0, None);
+        let at = me(&game);
+        let off = at.pose.pos.distance(to.pos);
+        let stance = at.person.unwrap().stance;
+        if at.pose.frame != to.frame || off > 1.5 || !matches!(stance, Stance::Stand | Stance::Crouch) {
+            bad.push(format!("{} ({}): {stance:?}, {off:.1} m away in {:?}", s.id, s.name, at.pose.frame));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+#[test]
+fn a_ship_put_on_any_pad_stands_there() {
+    let mut game = open(&MemoryStorage::new(), true);
+    let mut bad = Vec::new();
+    let world = World::current();
+    for s in all().iter().filter(|s| matches!(s.ship, Some(Berth::Pad { .. }))) {
+        ask(&mut game, TestAsk::Mend).unwrap();
+        go(&mut game, &s.id, true);
+        let (_, was) = game.ship(item(&game)).map(|(i, s)| (i, s.clone())).unwrap();
+        wait(&mut game, 3.0, Some(PilotInput { gear_down: true, ..Default::default() }));
+        let now = game.ship(item(&game)).unwrap().1;
+        let moved = if now.pose.frame == was.pose.frame { now.pose.pos.distance(was.pose.pos) } else { f64::NAN };
+        let tilt = now.pose.up().angle_between(was.pose.up()).to_degrees();
+        if moved.is_nan() || moved > 1.0 || tilt > 5.0 || now.hull < 1.0 || !now.on_ground() {
+            let g = ground_under(&world, &now.pose, game.tick()).map(|g| g.height);
+            bad.push(format!("{} ({}): moved {moved:.2} m, leans {tilt:.0}, hull {:.2}, down {}, ground {g:?}", s.id, s.name, now.hull, now.on_ground()));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+#[test]
+fn a_ship_put_in_the_air_or_in_space_flies_on() {
+    let mut game = open(&MemoryStorage::new(), true);
+    let mut bad = Vec::new();
+    for s in all().iter().filter(|s| s.ship.is_some_and(|b| !matches!(b, Berth::Pad { .. }))) {
+        go(&mut game, &s.id, true);
+        let v = game.ship(item(&game)).unwrap().1.visible;
+        let p = PilotInput { mode: v.mode, throttle: v.throttle.into(), gear_down: false, ..Default::default() };
+        wait(&mut game, 15.0, Some(p));
+        let now = game.ship(item(&game)).unwrap().1;
+        let air = World::current().sample(&now.pose, game.tick());
+        println!("{}: {:.0} m/s, hull {}, density {:.4}, up {:.2}, skin {:.0}", s.id, now.vel.linear.length(), now.hull, air.air_density, now.pose.up().dot(-air.gravity.normalize_or(-now.pose.up())), now.visible.skin_temp);
+        if now.hull < 1.0 || now.on_ground() {
+            bad.push(format!("{}: hull {}", s.id, now.hull));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+#[test]
+fn going_by_ship_takes_the_pilots_seat_and_going_on_foot_leaves_it() {
+    let mut game = open(&MemoryStorage::new(), true);
+    game.take_out();
+    go(&mut game, "pad/7/1", true);
+    let ship = game.ship(item(&game)).unwrap().0;
+    let told = |game: &mut World_| game.take_out().into_iter().map(|(_, m)| m).collect::<Vec<_>>();
+    assert!(told(&mut game).iter().any(|m| matches!(m, ToClient::Event(GameEvent::Seated { seat, .. }) if seat == PILOT)));
+    assert_eq!(me(&game).pose.frame, FrameId::Interior(ship));
+    assert_eq!(game.jobs().ledger().holder(item(&game)).unwrap().place, tl_ledger::Place::Site("vantry.pad".into()), "the books know");
+    // The tower lets it go like any other ship there.
+    game.request(ANN, TxId(1), Action::HailTower { station: body::VANTRY }).unwrap();
+    assert!(told(&mut game).iter().any(|m| matches!(m, ToClient::Event(GameEvent::Tower { line: TowerLine::Cleared { pad: 1 }, .. }))));
+
+    go(&mut game, "vantry/npc_clinic", false);
+    assert!(told(&mut game).iter().any(|m| matches!(m, ToClient::Event(GameEvent::LeftSeat { .. }))));
+    assert_eq!(me(&game).pose.frame, FrameId::Body(body::VANTRY));
+    assert_eq!(ask(&mut game, TestAsk::Go { to: "nowhere".into(), ship: true }), Err(Refusal::Invalid));
+    assert_eq!(ask(&mut game, TestAsk::Go { to: "vantry/npc_clinic".into(), ship: true }), Err(Refusal::Invalid));
+}
+
+#[test]
+fn a_wrecked_empty_ship_on_its_back_is_made_good() {
+    let mut game = open(&MemoryStorage::new(), true);
+    go(&mut game, "pad/7/0", true);
+    let id = item(&game);
+    let s = game.ship_mut(id).unwrap();
+    s.pose.rot *= glam::DQuat::from_rotation_z(3.0);
+    (s.hull, s.fuel, s.faults.gear_lost) = (0.0, 0.0, true);
+    ask(&mut game, TestAsk::Mend).unwrap();
+    ask(&mut game, TestAsk::Upright).unwrap();
+    wait(&mut game, 5.0, Some(PilotInput { gear_down: true, ..Default::default() }));
+    let s = game.ship(id).unwrap().1;
+    assert!(s.hull > 0.95 && s.fuel > 100.0 && !s.faults.gear_lost && s.on_ground(), "{s:?}");
+}
+
+#[test]
+fn nothing_hurts_while_safe() {
+    let mut game = open(&MemoryStorage::new(), true);
+    ask(&mut game, TestAsk::Safe { on: true }).unwrap();
+    go(&mut game, "flight/sill", true);
+    let down = PilotInput { throttle: 1.0, rotate: glam::DVec3::NEG_X, mode: tl_core::ship::FlightMode::Air, ..Default::default() };
+    wait(&mut game, 60.0, Some(down));
+    let id = item(&game);
+    let s = game.ship(id).unwrap().1;
+    assert_eq!((s.hull, s.fuel), (1.0, ShipSpec::tern().fuel_capacity));
+}
+
+#[test]
+fn money_and_crates_come_from_nothing_once_and_survive() {
+    let disk = MemoryStorage::new();
+    let mut game = open(&disk, true);
+    let was = game.jobs().ledger().credits(ANN);
+    for _ in 0..2 {
+        game.request(ANN, TxId(77), Action::Test(TestAsk::Money { amount: 50_000 })).unwrap(); // sent twice, counted once
+        game.request(ANN, TxId(78), Action::Test(TestAsk::Crates { good: "tea_and_coffee".into(), count: 3 })).unwrap();
+    }
+    for amount in [-5, 0, i64::MAX] {
+        assert_eq!(ask(&mut game, TestAsk::Money { amount }), Err(Refusal::Invalid));
+    }
+    assert_eq!(ask(&mut game, TestAsk::Crates { good: "tea_and_coffee".into(), count: 255 }), Err(Refusal::NoSpace));
+    assert_eq!(ask(&mut game, TestAsk::Crates { good: "moonbeams".into(), count: 1 }), Err(Refusal::Invalid));
+    // They go where the ship goes.
+    go(&mut game, "pad/7/0", true);
+    wait(&mut game, 1.0, None);
+    game.save();
+    drop(game);
+    let mut game = open(&disk, true);
+    assert_eq!(game.jobs().ledger().credits(ANN), was + 50_000);
+    assert_eq!(game.crates().crates().count(), 3);
+    let ship = game.ship(item(&game)).unwrap().0;
+    assert!(game.crates().crates().all(|(_, c)| c.pose.frame == FrameId::Interior(ship)));
+    ask(&mut game, TestAsk::EmptyHold).unwrap();
+    assert_eq!(game.crates().crates().count(), 0);
+}
+
+#[test]
+fn every_ship_that_is_ready_can_be_had() {
+    let mut game = open(&MemoryStorage::new(), true);
+    let ready: Vec<String> = std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/ships")).unwrap()
+        .filter_map(|f| Some(f.unwrap().path().file_stem()?.to_string_lossy().into_owned())).filter(|m| tl_sim::cabin::cabin(m).is_some()).collect();
+    assert!(ready.contains(&"tern".to_string()));
+    for m in &ready {
+        ask(&mut game, TestAsk::Ship { model: m.clone() }).unwrap_or_else(|e| panic!("{m}: {e:?}"));
+        wait(&mut game, 1.0, None);
+        let ship = game.ship(item(&game)).unwrap().0;
+        assert_eq!(me(&game).pose.frame, FrameId::Interior(ship), "{m}");
+    }
+    assert_eq!(ask(&mut game, TestAsk::Ship { model: "teapot".into() }), Err(Refusal::Invalid));
+}
+
+#[test]
+fn the_sun_stands_where_asked_and_time_never_goes_back() {
+    let mut game = open(&MemoryStorage::new(), true);
+    go(&mut game, "vantry/arrive_1", false);
+    let world = World::current();
+    let height = |tick: Tick| {
+        let at = world.body_pose(body::VANTRY, tick);
+        at.up().dot(-at.pos.normalize())
+    };
+    for hour in [Hour::Morning, Hour::Noon, Hour::Evening, Hour::Night, Hour::Noon] {
+        let was = game.tick();
+        ask(&mut game, TestAsk::Hour(hour)).unwrap();
+        assert!(game.take_jump() && !game.take_jump());
+        let (now, soon) = (game.tick(), Tick(game.tick().0 + 1800));
+        assert!(now > was && now.0 - was.0 <= (9_000 + 60) * 30, "within a day");
+        let (h, rising) = (height(now), height(soon) > height(now));
+        println!("{hour:?}: {h:.2}, rising {rising}");
+        match hour {
+            Hour::Morning => assert!(h > 0.05 && h < 0.5 && rising),
+            Hour::Noon => assert!(h > 0.7),
+            Hour::Evening => assert!(h > 0.05 && h < 0.5 && !rising),
+            Hour::Night => assert!(h < -0.5),
+        }
+        wait(&mut game, 0.5, None);
+    }
+}

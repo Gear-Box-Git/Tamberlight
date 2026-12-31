@@ -8,6 +8,7 @@ use tl_core::{
     person::PersonVisible,
     person::PersonOwn,
     ship::{FlightMode, ShipOwn, ShipVisible},
+    test::TestAsk,
     EntityId, FrameId, Pose, Tick, Velocity,
 };
 
@@ -294,6 +295,7 @@ pub(crate) fn sizes_ok(action: &Action) -> bool {
         Action::Interact { point, .. } => point.len() <= MAX_POINT,
         Action::Say { text, .. } => !text.trim().is_empty() && text.len() <= MAX_SAY,
         Action::Deal(ask) => deal_ok(ask),
+        Action::Test(TestAsk::Go { to: key, .. } | TestAsk::Ship { model: key } | TestAsk::Crates { good: key, .. }) => key.len() <= MAX_POINT,
         _ => true,
     }
 }

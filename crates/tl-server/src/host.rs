@@ -1,7 +1,7 @@
 use crate::{
     game::{Game, Start},
     preview::Preview,
-    save::claim,
+    save::{claim, Kind},
 };
 use std::{
     collections::{BTreeSet, HashSet},
@@ -26,8 +26,8 @@ pub struct HostOptions {
     pub start: Start,
     /// Unfinished features to switch on.
     pub previews: BTreeSet<Preview>,
-    /// A single-player world. Its save and an online one are never opened as each other.
-    pub solo: bool,
+    /// Online, single player or for tests. No save is ever opened as another kind.
+    pub kind: Kind,
 }
 
 /// A game that is online.
@@ -61,16 +61,26 @@ impl Host {
         fs::create_dir_all(&options.folder).map_err(|e| format!("{}: {e}", options.folder.display()))?;
         // The save is opened first: its lock is what stops a second server on one folder.
         let mut store = SqliteStore::open(options.folder.join("world.tlsave")).map_err(|e| e.to_string())?;
-        claim(&mut store, options.solo)?;
+        claim(&mut store, options.kind)?;
+        let testing = options.kind == Kind::Test;
+        // Everything unfinished is there to be tried.
+        let previews = if testing { Preview::ALL.into() } else { options.previews };
         let content = Content::load(&options.data).map_err(|e| e.0)?;
-        tl_world::set_outposts(options.previews.contains(&Preview::Outposts));
+        tl_world::set_outposts(previews.contains(&Preview::Outposts));
         let mut game = Game::open(store, content, load_ships(&options.data.join("ships"))?, unix_now())?;
         game.start = options.start;
         let path = options.data.join("market/places.ron");
         let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         game.market = Some(MarketSpec::from_ron(&text)?);
-        for preview in options.previews {
-            game.turn_on(preview)?;
+        for preview in previews {
+            match game.turn_on(preview) {
+                // Not every name has something behind it yet.
+                Err(why) if testing => eprintln!("{why}"),
+                result => result?,
+            }
+        }
+        if testing {
+            game.allow_tests();
         }
         let identity = Identity::load_or_create(&options.folder.join("server.key")).map_err(|e| e.to_string())?;
         let net = ServerOptions { bind: options.bind, identity, max_connections: options.players * 2 + 16 };
@@ -116,6 +126,11 @@ impl Host {
                     let result = self.game.request(account, tx, action);
                     self.deliver();
                     self.net.reply(account, id, result);
+                    if self.game.take_jump() {
+                        for who in &self.online {
+                            self.net.refuse(*who, RefuseReason::Restarting);
+                        }
+                    }
                 }
             }
             // In order, so a `Leave` never overtakes what was said before it.

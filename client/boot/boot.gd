@@ -55,6 +55,7 @@ func _ready() -> void:
 	var log := FrameLog.new()
 	log.place = _where
 	add_child(log)
+	add_child(FaultReport.new(ui, _where))
 	var measure := LookMeasure.new(look)
 	measure.place = log.place
 	add_child(measure)

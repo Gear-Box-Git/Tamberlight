@@ -402,6 +402,53 @@ fn single_player_and_online_worlds_never_open_as_each_other() {
 }
 
 #[test]
+fn a_test_world_never_opens_as_any_other_and_no_other_as_one() {
+    let (test, alone, online) = (Folder::new(), Folder::new(), Folder::new());
+    Program::start_with(&test.0, 0, &["--test"]).close();
+    Program::start_with(&alone.0, 0, &["--solo"]).close();
+    Program::start(&online.0, 0).close();
+    assert!(refusal(&test.0, &[]).contains("test world"));
+    assert!(refusal(&test.0, &["--solo"]).contains("test world"));
+    assert!(refusal(&alone.0, &["--test"]).contains("single-player world"));
+    assert!(refusal(&online.0, &["--test"]).contains("online world"));
+    Program::start_with(&test.0, 0, &["--test"]).close();
+    Program::start_with(&alone.0, 0, &["--solo"]).close();
+    Program::start(&online.0, 0).close();
+}
+
+#[test]
+fn after_time_jumps_the_same_client_is_let_in_again_at_the_new_time() {
+    use tl_core::test::{Hour, TestAsk};
+    let folder = Folder::new();
+    let server = Program::start_with(&folder.0, 0, &["--test"]);
+    let mut me = Client::connect(ConnectOptions::new(server.addr.to_string(), "Sam", Identity::generate().unwrap())).unwrap();
+    let mut wait_for = |found: &dyn Fn(&ClientEvent) -> bool, asked: Option<Action>| {
+        if let Some(a) = asked {
+            me.request(a).unwrap();
+        }
+        let end = Instant::now() + Duration::from_secs(20);
+        loop {
+            match me.poll() {
+                Some(ClientEvent::Ended(why)) => panic!("{why:?}"),
+                Some(e) if found(&e) => return e,
+                Some(_) => {}
+                None => std::thread::sleep(Duration::from_millis(5)),
+            }
+            assert!(Instant::now() < end, "nothing came");
+        }
+    };
+    let welcome = |e: &ClientEvent| matches!(e, ClientEvent::Message(ToClient::Welcome { .. }));
+    let ClientEvent::Message(ToClient::Welcome { you, tick, previews }) = wait_for(&welcome, None) else { unreachable!() };
+    assert!(previews.contains(&"test".to_string()));
+    wait_for(&|e| matches!(e, ClientEvent::Message(ToClient::Reply { result: Ok(()), .. })), Some(Action::Test(TestAsk::Go { to: "vantry/arrive_1".into(), ship: false })));
+    let ClientEvent::Message(ToClient::Welcome { you: again, tick: later, .. }) = wait_for(&welcome, Some(Action::Test(TestAsk::Hour(Hour::Night)))) else { unreachable!() };
+    assert_eq!(you, again, "still the same body");
+    assert!(later.0 > tick.0 + 1_000, "{tick:?} {later:?}");
+    drop(me);
+    server.close();
+}
+
+#[test]
 fn a_single_player_world_lets_in_one_player_from_this_computer() {
     let folder = Folder::new();
     // Even when asked for more.

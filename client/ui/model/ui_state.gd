@@ -13,6 +13,8 @@ var context := "menu"
 var connected := false
 ## Playing alone, in a world that stops when we leave it.
 var solo := false
+## In the test world, where the test menu opens and nothing counts.
+var testing := false
 ## The port friends can join at, when this computer runs the game for them. 0 when it does not.
 var open_port := 0
 ## The connection dropped and is being retried. Everything else keeps its last value meanwhile.

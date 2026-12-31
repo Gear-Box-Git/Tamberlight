@@ -1,0 +1,231 @@
+//! Test worlds: going anywhere at once, any ship, repairs, money, crates and the time of day.
+//!
+//! Only a server started with `--test` has this, and only on a save begun that way. Everywhere else
+//! `Game::test` is `None` and all of it is refused.
+
+use super::*;
+use tl_core::test::{Hour, TestAsk};
+use tl_sim::spots::{find_spot, upright, Berth};
+
+/// The name that `Welcome` lists among the unfinished features, so that the client shows its menu.
+pub const NAME: &str = "test";
+/// The most credits in one go.
+const GRANT: i64 = 10_000_000;
+/// Steps in which the sun is looked for, seconds.
+const LOOK: u64 = 15;
+
+#[derive(Default)]
+pub(super) struct TestWorld {
+    safe: bool,
+    /// Time has jumped, so every client has to join again to hear of it.
+    jumped: bool,
+}
+
+impl<S: Storage> Game<S> {
+    /// Makes this a test world. Call right after `open`, before anyone joins.
+    pub fn allow_tests(&mut self) {
+        self.test = Some(TestWorld::default());
+        self.previews.push(NAME.into());
+    }
+
+    /// Whether time has just jumped. [`Host`](crate::host::Host) then drops every connection, and the
+    /// clients come back by themselves.
+    pub fn take_jump(&mut self) -> bool {
+        self.test.as_mut().is_some_and(|t| std::mem::take(&mut t.jumped))
+    }
+
+    pub(super) fn test_ask(&mut self, who: AccountId, ctx: Ctx, ask: TestAsk) -> Result<(), Refusal> {
+        let test = self.test.as_mut().ok_or(Refusal::NotAllowed)?;
+        match ask {
+            TestAsk::Go { to, ship } => self.go(who, &to, ship),
+            TestAsk::Ship { model } => self.swap_ship(who, ctx, &model),
+            TestAsk::Mend => {
+                let s = self.own_ship(who).and_then(|id| self.ships.get_mut(&id)).ok_or(Refusal::Gone)?;
+                mend(&mut s.state, &self.specs[&s.model]);
+                Ok(())
+            }
+            TestAsk::Upright => {
+                let s = self.own_ship(who).and_then(|id| self.ships.get_mut(&id)).ok_or(Refusal::Gone)?;
+                upright(&self.world, &mut s.state, &self.specs[&s.model], self.tick);
+                Ok(())
+            }
+            TestAsk::Money { amount } if amount > GRANT => Err(Refusal::Invalid),
+            TestAsk::Money { amount } => done("test money", self.jobs.grant(ctx, who, amount)),
+            TestAsk::Crates { good, count } => {
+                let s = self.own_ship(who).map(|id| &self.ships[&id]).ok_or(Refusal::Gone)?;
+                let edge = self.jobs.content().goods.get(&good).ok_or(Refusal::Invalid)?.crate_edge_m;
+                let bays = self.holds.get(&s.model).map_or(0, |h| h.bays.iter().filter(|b| b.size >= edge).count());
+                done("test crates", self.jobs.stock(ctx, who, &good, count, s.item, bays))
+            }
+            TestAsk::EmptyHold => {
+                let ship = self.own_ship(who).map(|id| self.ships[&id].item).ok_or(Refusal::Gone)?;
+                let aboard: Vec<ItemId> = self.jobs.ledger().items_at(&tl_ledger::Place::Ship(ship)).collect();
+                aboard.into_iter().try_for_each(|item| done("test hold", self.jobs.destroy(Ctx::new(TxId(rand::random()), self.now), item)))
+            }
+            TestAsk::Hour(hour) => self.wait_until(who, hour),
+            TestAsk::Safe { on } => {
+                test.safe = on;
+                Ok(())
+            }
+        }
+    }
+
+    /// Undoes this tick's damage and fuel use, if the world is set so.
+    pub(super) fn keep_safe(&mut self) {
+        if self.test.as_ref().is_some_and(|t| t.safe) {
+            for s in self.ships.values_mut() {
+                mend(&mut s.state, &self.specs[&s.model]);
+            }
+        }
+    }
+
+    fn own_ship(&self, who: AccountId) -> Option<EntityId> {
+        let first = self.jobs.player(who)?.first_ship;
+        self.ship(first).map(|(id, _)| id)
+    }
+
+    fn go(&mut self, who: AccountId, to: &str, by_ship: bool) -> Result<(), Refusal> {
+        let spot = find_spot(&self.world, to).ok_or(Refusal::Invalid)?;
+        if !by_ship {
+            let foot = spot.foot.ok_or(Refusal::Invalid)?;
+            self.stand_up(who);
+            let me = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
+            (me.foot, me.fell_from) = (standing(&foot), None);
+            return Ok(());
+        }
+        let id = self.own_ship(who).ok_or(Refusal::Gone)?;
+        self.put_ship(id, spot.ship.ok_or(Refusal::Invalid)?)?;
+        self.at_the_controls(who, id)
+    }
+
+    /// Moves a ship at once, with everyone and everything aboard, as if it had always been there.
+    fn put_ship(&mut self, id: EntityId, berth: Berth) -> Result<(), Refusal> {
+        let berth = self.free_berth(id, berth).ok_or(Refusal::NoSpace)?;
+        let ship = self.ships.get_mut(&id).ok_or(Refusal::Gone)?;
+        if !berth.fits(&self.specs[&ship.model]) {
+            return Err(Refusal::NoSpace);
+        }
+        let state = berth.ship(&self.world, &self.specs[&ship.model], self.tick).ok_or(Refusal::Invalid)?;
+        let v = state.visible;
+        ship.levers = PilotInput { mode: v.mode, gear_down: v.gear > 0.5, throttle: v.throttle.into(), ..PilotInput::default() };
+        ship.state = ShipState { fuel: ship.state.fuel, hull: ship.state.hull, faults: ship.state.faults, condition: ship.state.condition, cargo: ship.state.cargo, ..state };
+        ship.excused = false;
+        let (item, pad) = (ship.item, if let Berth::Pad { station, pad } = berth { Some((station, pad)) } else { None });
+        for st in &mut self.stations {
+            st.tower.left(item);
+        }
+        // Only ports with a tower keep count of their pads.
+        let at = pad.and_then(|(station, pad)| Some((self.stations.iter().position(|s| s.id == station)?, pad)));
+        if let Some((i, pad)) = at {
+            self.stations[i].park(item, pad);
+        }
+        let in_air = self.world.sample(&self.ships[&id].state.pose, self.tick).air_density > 0.0;
+        let ship = self.ships.get_mut(&id).expect("just seen");
+        ship.at = at.map(|a| a.0);
+        ship.was = Was { down: pad.is_some(), burning: false, in_air };
+        self.record_place(id, at.map(|a| a.0));
+        Ok(())
+    }
+
+    /// The berth asked for, or the next pad there that no other ship stands on.
+    fn free_berth(&self, id: EntityId, berth: Berth) -> Option<Berth> {
+        let Berth::Pad { station, pad } = berth else { return Some(berth) };
+        let pads = tl_sim::pads(station);
+        let taken = |p: &Pose| {
+            self.ships.iter().filter(|(other, _)| **other != id).any(|(_, s)| {
+                self.world.change_frame(&s.state.pose, &Velocity::default(), p.frame, self.tick).is_some_and(|(at, _)| at.pos.distance(p.pos) < 25.0)
+            })
+        };
+        let n = pads.len();
+        (0..n).map(|i| (usize::from(pad) + i) % n).find(|i| !taken(&pads[*i])).map(|i| Berth::Pad { station, pad: i as u16 })
+    }
+
+    fn stand_up(&mut self, who: AccountId) {
+        let Some(me) = self.people.get_mut(&who) else { return };
+        let (id, Some(seat)) = (me.id, me.seat.take()) else { return };
+        if let Some(s) = self.ships.get_mut(&seat.ship).filter(|_| seat.name == PILOT) {
+            s.levers = coasting(&s.levers);
+        }
+        self.send_seen(id, GameEvent::LeftSeat { who: id, ship: seat.ship, seat: seat.name });
+    }
+
+    fn at_the_controls(&mut self, who: AccountId, ship: EntityId) -> Result<(), Refusal> {
+        if self.flying(who) == Some(ship) {
+            return Ok(());
+        }
+        // Hands are needed for flying, so whatever they carry stays where they were.
+        let ctx = Ctx::new(TxId(rand::random()), self.now);
+        self.with_crates(|w, jobs, near, _| w.let_go(jobs, near, ctx, who)).map_err(|e| refusal("letting go", e))?;
+        self.stand_up(who);
+        let me = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
+        (me.foot, me.fell_from) = (standing(&Pose { frame: FrameId::Interior(ship), pos: DVec3::ZERO, rot: DQuat::IDENTITY }), None);
+        self.sit(who, ship, PILOT)
+    }
+
+    fn swap_ship(&mut self, who: AccountId, ctx: Ctx, model: &str) -> Result<(), Refusal> {
+        let old = self.own_ship(who).ok_or(Refusal::Gone)?;
+        // Only ships whose inside is known can be sat in.
+        let spec = self.specs.get(model).filter(|_| cabin(model).is_some_and(|c| c.seat(PILOT).is_some())).ok_or(Refusal::Invalid)?.clone();
+        if self.ships[&old].model != model {
+            let item = self.ships[&old].item;
+            if self.people.iter().any(|(a, p)| *a != who && p.foot.frame == FrameId::Interior(old)) {
+                return Err(Refusal::Busy);
+            }
+            self.jobs.remodel(ctx, item, model).map_err(|e| refusal("another ship", e))?;
+            self.stand_up(who);
+            let mut ship = self.ships.remove(&old).expect("just seen");
+            // Legs differ in length, so one that stands somewhere has to stand there again.
+            let lift = if ship.state.on_ground() { spec.standing_height() - self.specs[&ship.model].standing_height() } else { 0.0 };
+            let was = ship.state.clone();
+            let pose = Pose { pos: was.pose.pos + was.pose.up() * lift, ..was.pose };
+            ship.state = ShipState { vel: was.vel, visible: was.visible, on_wings: was.on_wings, mode_wanted: was.mode_wanted, ..ShipState::new(pose, &spec) };
+            ship.model = model.into();
+            ship.doors = CabinDoors::default();
+            // A new body, because the client builds a ship once, when it first hears of it.
+            let id = self.new_id();
+            self.ships.insert(id, ship);
+            self.record_place(id, self.ships[&id].at);
+            // Too large for the hangar it would stand in: outside instead.
+            let pad = Berth::Pad { station: body::CORRIN, pad: 0 };
+            if self.ships[&id].at.is_some_and(|i| self.stations[i].id == body::CORRIN) && !pad.fits(&spec) {
+                self.put_ship(id, Berth::NearRing(3_000.0))?;
+            }
+            return self.at_the_controls(who, id);
+        }
+        self.at_the_controls(who, old)
+    }
+
+    /// Time only ever goes on, so this skips to the next time the sun stands right.
+    fn wait_until(&mut self, who: AccountId, hour: Hour) -> Result<(), Refusal> {
+        let here = self.in_system(&self.people.get(&who).ok_or(Refusal::Gone)?.pose());
+        let moon = self.world.nearest_body(here, self.tick).filter(|b| self.world.body(*b).is_some_and(|b| b.day > 0.0)).ok_or(Refusal::Invalid)?;
+        let still = Velocity::default();
+        let at = Pose { frame: FrameId::System, pos: here, rot: DQuat::IDENTITY };
+        let (spot, _) = self.world.change_frame(&at, &still, FrameId::Body(moon), self.tick).ok_or(Refusal::Invalid)?;
+        let up = spot.pos.normalize_or(DVec3::Y);
+        // How high the sun stands, as a sine. The star is the system's origin.
+        let sun = |tick: u64| {
+            let body = self.world.body_pose(moon, Tick(tick));
+            (body.rot * up).dot(-body.pos.normalize())
+        };
+        let day = (self.world.body(moon).ok_or(Refusal::Invalid)?.day / LOOK as f64).ceil() as u64;
+        let times: Vec<(u64, f64)> = (0..=day).map(|i| self.tick.0 + (i * LOOK + 1) * SECOND).map(|t| (t, sun(t))).collect();
+        let (low, high) = times.iter().fold((f64::MAX, f64::MIN), |(l, h), (_, s)| (l.min(*s), h.max(*s)));
+        // A quarter of the way up the sky that this place gets.
+        let quarter = low.max(0.0) + (high - low.max(0.0)) * 0.25;
+        let found = match hour {
+            Hour::Noon => times.iter().max_by(|a, b| a.1.total_cmp(&b.1)),
+            Hour::Night => times.iter().min_by(|a, b| a.1.total_cmp(&b.1)),
+            Hour::Morning => times.windows(2).find(|w| w[0].1 < quarter && w[1].1 >= quarter).map(|w| &w[1]),
+            Hour::Evening => times.windows(2).find(|w| w[0].1 > quarter && w[1].1 <= quarter).map(|w| &w[1]),
+        };
+        self.tick = Tick(found.ok_or(Refusal::Invalid)?.0);
+        self.test.as_mut().ok_or(Refusal::NotAllowed)?.jumped = true;
+        Ok(())
+    }
+}
+
+fn mend(s: &mut ShipState, spec: &ShipSpec) {
+    let new = ShipState::new(s.pose, spec);
+    (s.hull, s.faults, s.condition, s.fuel, s.reserve) = (new.hull, new.faults, new.condition, new.fuel, new.reserve);
+}
