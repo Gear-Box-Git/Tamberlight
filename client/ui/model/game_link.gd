@@ -18,6 +18,8 @@ const SITES := [7]
 
 ## Cleared this close to the pad, you are on it and leaving, not landing.
 const ON_PAD := 300.0
+## Seconds the hangar door takes, for towers that have one. The same as in corrin_hangar.
+const DOOR_SECONDS := {"Corrin Ring": 14.0}
 ## Metres from the pad after which a ship that is leaving has left.
 const LEFT := 3000.0
 const LIMBS: Array[String] = ["head", "chest", "left_arm", "right_arm", "left_leg", "right_leg"]
@@ -25,6 +27,7 @@ const LIMBS: Array[String] = ["head", "chest", "left_arm", "right_arm", "left_le
 signal ended(reason: String)
 
 var _leaving: Variant = null # whether the clearance we hold is to leave, once we know
+var _cleared_at := 0 # when the tower last spoke, in ms
 var _trips_due := 0 # when to ask again how far every place is, in ms
 
 
@@ -174,14 +177,19 @@ func _landing(l: Dictionary) -> Dictionary:
 	var out := l.duplicate()
 	if l.get("pad") != null:
 		out["pad"] = int(l["pad"]) + 1
-	if l.get("state", "") != "cleared" or l.get("distance") == null:
+	if l.get("state", "") == "leaving": # the game has told them apart itself
+		out["state"] = "cleared"
+		_leaving = true
+	elif l.get("state", "") != "cleared" or l.get("distance") == null:
 		_leaving = null
 		return out
 	if _leaving == null:
 		_leaving = l["distance"] < ON_PAD
-	if _leaving and l["distance"] > LEFT:
+	if _leaving and l.get("distance", 0.0) > LEFT:
 		return {}
 	out["leaving"] = _leaving
+	if _leaving and DOOR_SECONDS.has(l.get("station")):
+		out["door_s"] = maxf(0.0, DOOR_SECONDS[l["station"]] - (Time.get_ticks_msec() - _cleared_at) / 1000.0)
 	return out
 
 
@@ -325,6 +333,7 @@ func on_event(e: Variant) -> void:
 		"Tower":
 			var at := int(b.get("station", 5))
 			_leaving = null
+			_cleared_at = Time.get_ticks_msec()
 			state.said.emit({"who": UiWords.tower_name(at), "text": UiWords.tower(at, b["line"]), "channel": "Radio", "kind": "speech"})
 		"SwapAsked":
 			state.notice.emit("%s would like to trade. Walk up to them to answer." % names.get(int(b["by"]), "Someone"), "")
