@@ -11,6 +11,7 @@ var me := -1 ## our own body
 var ships := {} ## EntityId -> {"model", "state": the latest state_changed}
 ## Why the game last ended, as a plain sentence. Empty when the player chose to leave.
 var last_reason := ""
+var _why := {} ## by request number
 var _back := false # the server let us in again, but our body has not arrived yet
 
 ## Nearer than this to a body's middle, it is no moon but a station or a settlement.
@@ -118,12 +119,14 @@ func _on_state(id: int, now: Dictionary) -> void:
 
 
 func _on_reply(seq: int, refusal: String) -> void:
+	var why: Dictionary = _why.get(seq, {})
+	_why.erase(seq)
 	answered.emit(refusal)
 	var how: String = _courses.get(seq, "")
 	_courses.erase(seq)
 	if refusal == "":
 		return
-	var words := UiWords.refusal(refusal)
+	var words: String = why.get(refusal, UiWords.refusal(refusal))
 	if how == "back":
 		words = UiWords.BACK.get(refusal, words)
 	elif how != "":
@@ -136,6 +139,7 @@ func _on_reply(seq: int, refusal: String) -> void:
 func _on_ended(reason: String) -> void:
 	last_reason = reason
 	state.take({"retrying": false})
+	_why.clear()
 	names.clear()
 	ships.clear()
 	ended.emit(reason)
@@ -326,7 +330,8 @@ func set_course(place: String, how: String) -> bool:
 
 
 ## `action` is a tl_core::msg::Action with its name under "type": {"type": "AcceptJob", "offer": 3}.
-func request(action: Dictionary) -> void:
+## `why` has better words than the usual ones for some refusals: {"NotAllowed": "Land first."}.
+func request(action: Dictionary, why := {}) -> void:
 	if state.retrying:
 		state.notice.emit("Wait until the connection is back.", "attention")
 	elif game != null and game.has_method("request"):
@@ -335,6 +340,8 @@ func request(action: Dictionary) -> void:
 		var seq: Variant = game.call("request", action)
 		if action.get("type") == "BringBack" and seq is int and seq >= 0:
 			_courses[seq] = "back"
+		if not why.is_empty():
+			_why[seq] = why
 	else:
 		state.notice.emit("You are not connected to a game.", "attention")
 

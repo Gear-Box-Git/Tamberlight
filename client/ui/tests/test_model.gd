@@ -6,7 +6,9 @@ class FakeGame:
 	signal event(e: Dictionary)
 	var sent: Array = []
 	var now := {}
-	func request(a: Variant) -> void: sent.append(a)
+	func request(a: Variant) -> int:
+		sent.append(a)
+		return sent.size()
 	func local_state() -> Dictionary: return now
 	func ship_of(_id: int) -> int: return 3
 	func trips() -> Dictionary: return {"oru": {"trip_min": 3.6, "fuel": 0.2}, "sill": {"blocked": true, "wick": {"cost": 30.0, "trouble": ""}}}
@@ -296,4 +298,15 @@ func test_a_landing_fine_and_a_full_tank_say_so() -> void:
 	l.state.prompts = [{"action": "use", "text": "Fill the ship's tank, up to 200 credits"}]
 	l._on_reply(9, "NoSpace")
 	same(said[2], "The tank is full already", "at a pump")
+	l.free()
+
+
+func test_refusals_in_the_words_of_the_asker() -> void:
+	var l := _link()
+	var told: Array = []
+	l.state.notice.connect(func(text: String, _tone: String) -> void: told.append(text))
+	l.request({"type": "Interact"}, {"NotAllowed": "Land first."})
+	l._on_reply(1, "NotAllowed")
+	l._on_reply(1, "NotAllowed")
+	same(told, ["Land first.", UiWords.refusal("NotAllowed")], "for that request only")
 	l.free()

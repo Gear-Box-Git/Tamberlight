@@ -1,0 +1,24 @@
+# Tests that take too long for every pull request. See tests/README.md.
+name: long tests
+on:
+  schedule:
+    - cron: "47 16 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  # 100 players on a bad line, and the game killed in 24 rhythms.
+  crowd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo test --locked --release -p tl-bots
+  # The real server program over a bad line, killed every 97 seconds. In real time.
+  online:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo build --locked --release -p tl-server
+      - run: cargo test --locked --release -p tl-bots --test online -- --ignored --nocapture
