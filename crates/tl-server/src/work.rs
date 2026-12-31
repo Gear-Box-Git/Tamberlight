@@ -25,6 +25,8 @@ const TO_BAY: f64 = 2.0;
 const DROP: f64 = 3.0;
 /// No part of a base is further than this from its middle, metres.
 const BASE_REACH: f64 = 160.0;
+/// Half the width of a ship's foot, metres.
+const FOOT: f64 = 0.5;
 /// How much of a knock to the ship a strapped crate feels.
 const STRAPPED: f64 = 0.25;
 
@@ -586,6 +588,9 @@ impl Work {
             }
             _ => None,
         };
+        // One that was in somebody's hands when the server died was saved where they stood.
+        let stray = |b: &(Pose, bool, Option<AccountId>)| saved.is_some() && old.is_none() && !b.1 && b.2.is_none();
+        let body = body.map(|b| if stray(&b) { (self.free_spot(around, &b.0, edge, |_| true).unwrap_or(b.0), b.1, b.2) } else { b });
         match body {
             Some((pose, strapped, held)) => {
                 self.gone.remove(&item);
@@ -669,6 +674,33 @@ impl Work {
     /// Lowers a crate on to what is under it.
     fn settled(&self, pose: &Pose, edge: f64) -> Pose {
         lowered(self.solids(pose, DROP + edge * 2.0), pose, edge)
+    }
+
+    /// The nearest place to stand a crate on the floor by `near`, there itself if it is free.
+    fn free_spot(&self, around: &impl Around, near: &Pose, edge: f64, ok: impl Fn(&Pose) -> bool) -> Option<Pose> {
+        let hold = if let FrameId::Interior(ship) = near.frame { Some(around.hold(ship)?) } else { None };
+        let ring = (1..=12).flat_map(|far| (0..12).map(move |turn| (f64::from(far) * 0.5, f64::from(turn) * std::f64::consts::FRAC_PI_6)));
+        std::iter::once((0.0, 0.0)).chain(ring).find_map(|(far, turn)| {
+            let pose = Pose { pos: near.pos + near.rot * (DQuat::from_rotation_y(turn) * DVec3::NEG_Z * far), ..*near };
+            let pose = match hold {
+                Some(hold) => self.on_deck(hold, &pose, edge)?,
+                None => Some(self.settled(&pose, edge)).filter(|p| self.fits(p, edge))?,
+            };
+            ok(&pose).then_some(pose)
+        })
+    }
+
+    /// Moves crates from under the feet of a ship that is coming down. `feet` are in `frame`.
+    pub fn make_way(&mut self, around: &impl Around, frame: FrameId, up: DVec3, feet: &[DVec3]) {
+        // The way a foot still has to go in the next moments, and its own width.
+        let under = |b: &Block| feet.iter().any(|f| [0.0, 0.5, 1.0, 1.5, 2.0].iter().any(|down| gap(b, *f - up * *down) < FOOT));
+        let hit: Vec<_> = self.crates.iter().filter(|(_, c)| c.held.is_none() && !c.strapped && c.pose.frame == frame && under(&c.block())).map(|(id, c)| (*id, c.item, c.pose, c.edge)).collect();
+        for (id, item, pose, edge) in hit {
+            if let Some(spot) = self.free_spot(around, &pose, edge, |p| !under(&crate_block(p, edge))) {
+                self.rests(id, spot, false);
+                self.fresh.insert(item);
+            }
+        }
     }
 
     /// The free bay nearest to where a crate was asked to go. Crates stack from the floor up.

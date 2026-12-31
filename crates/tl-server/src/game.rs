@@ -2049,6 +2049,9 @@ impl<S: Storage> Game<S> {
         }
         self.step_combat();
         self.let_out();
+        if tick.0.is_multiple_of(5) {
+            self.clear_landings();
+        }
         if tick.0.is_multiple_of(SECOND) {
             for i in 0..self.stations.len() {
                 for (item, line) in self.stations[i].tower.update(self.now) {

@@ -233,3 +233,48 @@ fn someone_who_dropped_out_makes_room_on_a_full_server_but_may_come_back_first()
     assert!(g.has(ANN) && !g.has(BOB));
     g.join(BOB, "Bob").unwrap();
 }
+
+/// Ann with the crate of her first job in her hands, and where it was.
+fn with_crate(g: &mut Play) -> (EntityId, Pose) {
+    let offer = g.jobs().offers(ANN).into_iter().find(|o| o.def == "first_delivery").unwrap().id;
+    ask(g, ANN, Action::AcceptJob { offer }).unwrap();
+    let (id, at) = g.crates().crates().map(|(id, c)| (id, c.pose)).next().unwrap();
+    g.move_person(ANN, at);
+    ask(g, ANN, Action::PickUp { item: id }).unwrap();
+    (id, at)
+}
+
+#[test]
+fn a_crate_under_a_landing_ship_is_moved_aside() {
+    let mut g = open(&MemoryStorage::new());
+    g.join(ANN, "Ann").unwrap();
+    let (id, _) = with_crate(&mut g);
+    let s = item(&g, ANN);
+    let stand = ship(&g, ANN).1.pose;
+    let foot = ShipSpec::tern().gear.feet.iter().max_by(|a, b| a.z.total_cmp(&b.z)).copied().unwrap();
+    g.ship_mut(s).unwrap().pose.pos += stand.up() * 5.0;
+    let under = stand.pos + stand.rot * foot;
+    g.move_person(ANN, Pose { pos: under + stand.rot * DVec3::Z * 1.3, ..stand });
+    ask(&mut g, ANN, Action::Place { pose: Pose { pos: under + stand.up() * 0.3, ..stand }, strap: false }).unwrap();
+    run(&mut g, 12);
+    assert!(ship(&g, ANN).1.on_ground());
+    let c = g.crates().get(id).unwrap().pose;
+    let far = c.pos.distance(under);
+    assert!((0.7..4.0).contains(&far) && (c.pos - under).dot(stand.up()).abs() < 0.3, "{far} m off, at {}", c.pos);
+}
+
+#[test]
+fn a_crate_in_hand_when_the_server_dies_stands_on_the_floor_after() {
+    let disk = MemoryStorage::new();
+    let mut g = open(&disk);
+    g.join(ANN, "Ann").unwrap();
+    let (_, floor) = with_crate(&mut g);
+    // In the middle of a jump.
+    g.move_person(ANN, Pose { pos: floor.pos + floor.up() * 0.9, ..floor });
+    g.save();
+    let rests = floor.pos;
+    drop(g);
+    let g = open(&disk);
+    let c = g.crates().crates().next().unwrap().1.pose;
+    assert!((c.pos - rests).dot(floor.up()).abs() < 0.1, "{} but the floor is at {rests}", c.pos);
+}
