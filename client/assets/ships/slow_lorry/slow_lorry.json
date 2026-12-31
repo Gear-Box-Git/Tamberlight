@@ -127,7 +127,7 @@
   {"name": "engine_hall", "label": "Engineer's hall", "min": [-9.0, -16.5, 64.1], "max": [9.0, -10.6, 88.0], "deck": 1}
  ],
  "doors": [
-  {"name": "door_boarding", "pos": [0.0, -20.5, -82.0], "size": [2.8, 2.6], "joins": ["hold", "outside"], "airtight": true, "group": "door_boarding", "seconds": 6, "buttons": [[2.05, -23.5, -89.22]]},
+  {"name": "door_boarding", "pos": [0.0, -20.5, -82.0], "size": [2.8, 2.6], "joins": ["hold", "outside"], "airtight": true, "group": "door_boarding", "seconds": 6, "buttons": [[2.05, -23.5, -89.196]]},
   {"name": "door_suit", "pos": [0.0, -16.5, -75.25], "size": [1.2, 2.05], "joins": ["corridor_1", "suit_room"], "airtight": true, "group": "door_suit", "seconds": 0.8},
   {"name": "door_workshop", "pos": [2.95, -12.5, -75.25], "size": [0.95, 2.05], "joins": ["stair", "workshop"], "airtight": true, "group": "door_workshop", "seconds": 0.8},
   {"name": "door_sick", "pos": [1.55, -12.5, -74.55], "size": [0.95, 2.05], "joins": ["stair", "sick_bay"], "airtight": true, "group": "door_sick", "seconds": 0.8},
@@ -213,7 +213,7 @@
   {"pos": [6.2, -20.5, -89.3], "size": 1.2}
  ],
  "lamps": [
-  {"name": "light_door_boarding_button", "pos": [2.05, -23.32, -89.31], "color": "#FFE9C4", "energy": 0.5, "range": 2.2, "group": "cabin", "fires": null},
+  {"name": "light_door_boarding_button", "pos": [2.05, -23.32, -89.286], "color": "#FFE9C4", "energy": 0.5, "range": 2.2, "group": "cabin", "fires": null},
   {"name": "light_nav_right", "pos": [27.2, -7.0, 0.0], "color": "#54F08A", "energy": 3, "range": 30, "group": "nav", "fires": null},
   {"name": "light_nav_left", "pos": [-27.2, -7.0, 0.0], "color": "#FF3A26", "energy": 3, "range": 30, "group": "nav", "fires": null},
   {"name": "light_nav_tail", "pos": [0.0, 7.0, 92.0], "color": "#FFFFFF", "energy": 3, "range": 30, "group": "nav", "fires": null},
@@ -688,7 +688,7 @@
   {"name": "boarding", "pos": [0.0, -25.0, -90.0147], "group": "door_boarding"}
  ],
  "turrets": [
-  {"name": "turret_1", "turn": "turret_1_turn", "gun": "turret_1_gun", "pivot": [2.4, 13.32, -84.0], "arm": [0.0, 0.0, 0.0], "muzzle": 3.7125, "rest": [0.0, 0.0, 1.0], "up": [0.0, 1.0, 0.0], "low": -0.1222, "high": 1.5708, "guns": [{"name": "turret_1", "at": [0.0, 0.0, 0.0]}]},
+  {"name": "turret_1", "turn": "turret_1_turn", "gun": "turret_1_gun", "pivot": [2.4, 12.52, -84.0], "arm": [0.0, 0.0, 0.0], "muzzle": 3.7125, "rest": [0.0, 0.0, 1.0], "up": [0.0, 1.0, 0.0], "low": -0.1222, "high": 1.5708, "guns": [{"name": "turret_1", "at": [0.0, 0.0, 0.0]}]},
   {"name": "turret_2", "turn": "turret_2_turn", "gun": "turret_2_gun", "pivot": [0.0, -22.44, 0.0], "arm": [0.0, 0.0, 0.0], "muzzle": 3.7125, "rest": [0.0, 0.0, 1.0], "up": [0.0, -1.0, 0.0], "low": -0.1222, "high": 1.5708, "guns": [{"name": "turret_2", "at": [0.0, 0.0, 0.0]}]},
   {"name": "turret_3", "turn": "turret_3_turn", "gun": "turret_3_gun", "pivot": [0.0, 7.94, 79.0], "arm": [0.0, 0.0, 0.0], "muzzle": 3.7125, "rest": [0.0, 0.0, 1.0], "up": [0.0, 1.0, 0.0], "low": -0.1222, "high": 1.5708, "guns": [{"name": "turret_3", "at": [0.0, 0.0, 0.0]}]}
  ],

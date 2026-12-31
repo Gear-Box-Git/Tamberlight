@@ -85,16 +85,16 @@ def markings(ship):
     o = ship.outside
     for port in (False, True):
         sd = -1 if port else 1
-        H.say(ship, BOW, "HARROW", S(89.6), BOW.face(H.SIDE, .40, port), port, 1.75, out=.03)
-        H.say(ship, BOW, "SLOW LORRY", S(89.6), BOW.face(H.SIDE, .23, port), port, 1.0, out=.03)
-        H.say(ship, STERN, "SL 205", S(-73.5), STERN.face(H.SIDE, .72, port), port, 1.15, out=.03)
-        H.warn(ship, BOW, S(80), BOW.face(H.SIDE, .528, port), 31.6, .62, port, 1.2, out=.03)
-        H.warn(ship, STERN, S(-77.5), STERN.face(H.SIDE, .965, port), 28.6, .72, port, 1.2, out=.03)
+        H.say(ship, BOW, "HARROW", S(89.6), BOW.face(H.SIDE, .40, port), port, 1.75, out=.0055)
+        H.say(ship, BOW, "SLOW LORRY", S(89.6), BOW.face(H.SIDE, .23, port), port, 1.0, out=.0055)
+        H.say(ship, STERN, "SL 205", S(-73.5), STERN.face(H.SIDE, .72, port), port, 1.15, out=.0055)
+        H.warn(ship, BOW, S(80), BOW.face(H.SIDE, .528, port), 31.6, .62, port, 1.2, out=.0055)
+        H.warn(ship, STERN, S(-77.5), STERN.face(H.SIDE, .965, port), 28.6, .72, port, 1.2, out=.0055)
         if detail() < 2:
             for y, t, h in ((-41.7, "HARROW", .80), (-2.8, "NO STEP", .42), (2.8, "KEEP CLEAR", .42), (58.3, "SLOW LORRY", .50)):      # between the runner's ribs
-                on_x(o, H.words(t, h), sd, RUN["x1"]+.020, y, -8.6)
+                on_x(o, H.words(t, h), sd, RUN["x1"]+.017, y, -8.6)
     if detail() < 2:
-        o.join(H.stripes(15.8, .9, 1.1, H.INK), chain(T(0, 102.508, -7.6), rot("z", 180), rot("x", 90)))
+        o.join(H.stripes(15.8, .9, 1.1, H.INK), chain(T(0, 102.5055, -7.6), rot("z", 180), rot("x", 90)))
 
 
 def face(reg, p, q=None):
@@ -134,7 +134,7 @@ def containers(ship, boxes):
                     if k > 1 or b == BAYS-1:
                         p.join(face(end, [(x1, y1, z0), (x0, y1, z0), (x0, y1, z1), (x1, y1, z1)]))
                         p.join(face(end, [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)]))
-                if fine() and (i in (0, 7) or gone(i, k+1)):       # corner castings
+                if fine() and k and (k > 1 or b == BAYS-1) and (i in (0, 7) or gone(i, k+1)):       # corner castings
                     for x in (x0, x1):
                         for y in (y0, y1):
                             p.join(P.box(.2, .22, .2, DARK, 0, (x+(.08 if x == x0 else -.08)*1, y, z1-.08)))
@@ -152,7 +152,7 @@ def bays(ship):
             if detail() < 2:
                 o.join(P.box(.05, .7, 5.6, DARK, 0, (sd*13.02, y, .5)))
                 o.join(P.box(.5, 1.5, .5, DARK, .03, (sd*12.8, y, -5.7)))
-                o.join(P.box(.12, .34, .2, "light", 0, (sd*13.1, y, 4.6)))
+                o.join(P.box(.12, .34, .2, "light", 0, (sd*13.04, y, 4.6)))
             if b < BAYS and fine():                              # tie rods across each bay
                 y1 = y+PITCH
                 for a, c in ((y, y1), (y1, y)):
@@ -171,7 +171,7 @@ def runners(ship, strips):
         H.runner(ship, **RUN, side=sd, lifts=[(LIFT_X, y) for y in LIFT_Y], feet=[(FOOT_X, y) for y in FOOT_Y],
                  r=LIFT_R, pad=2.9, taper=5, chine=2.2)
         x1, zt = RUN["x1"], RUN["z1"]
-        H.walkway(ship, [(13.3, 74.6), (x1-1.2, 74.6), (x1-1.2, -74.6), (13.3, -74.6)], zt, sd, posts=(2.0 if fine() else 6))
+        H.walkway(ship, [(13.0, 74.6), (x1-1.2, 74.6), (x1-1.2, -74.6), (13.0, -74.6)], zt, sd, posts=(2.0 if fine() else 6))
         if detail() < 2:
             for y in np.arange(-70, 71, 20):                     # lockers, valves and lamps along the walkway
                 o.join(P.box(1.1, 2.6, 1.3, H.GREYWALL, .04, (sd*24.6, y, zt+.65)))
@@ -179,7 +179,7 @@ def runners(ship, strips):
                 o.join(P.box(.06, .5, .22, "light", 0, (sd*(x1+.05), y+4, zt-1.4)))
         if fine():
             for z, r, m in ((zt+.35, .2, H.LAG), (zt+.8, .14, H.PIPERED), (zt+1.15, .1, STEEL)):
-                o.join(H.pipe([(sd*13.45, -62, z), (sd*13.45, 63, z)], r, m, 6.2, False))
+                o.join(H.pipe([(sd*12.98, -64.7, z), (sd*13.45, -64.7, z), (sd*13.45, 64.8, z), (sd*12.98, 64.8, z)], r, m, 6.2, corner=.3))
         for i, y in enumerate((-67.5, -22.5, 22.5)):             # painted outer face
             x = sd*(x1+.012)
             p = [(x, y, -10.36), (x, y+45, -10.36), (x, y+45, -6.9), (x, y, -6.9)]
@@ -277,9 +277,23 @@ def bow(ship, reg, front):
     # loading door on each side, painted over long ago, and a ladder up the side
     if fine():
         for sd in (1, -1):
-            o.join(P.ladder(16.5, .5, H.YELLOW, .35, .35).turned("z", 90*sd).at(sd*13.35, 65.9, -5.9))
+            side_ladder(o, sd, 66.25)
     H.small_thrusters(ship, BOW, [(S(93), BOW.face(H.SIDE, t, p)) for t in (.09, .7) for p in (False, True)], .3, .85)
     tower(ship)
+
+
+def side_ladder(o, sd, y, w=.5):
+    """From the walkway up the side and over the shoulder to the roof."""
+    way = [(13.35, RUN["z1"]-.01), (13.35, 1.17), (10.2, 5.37), (9.6, 5.37), (9.6, 4.98)]
+    for a in (-w/2, w/2):
+        o.join(P.tube([(sd*x, y+a, z) for x, z in way], .03, H.YELLOW, 6, .12))
+        for x, z, u, v in ((13.35, -4.6, 1, 0), (13.35, -2.2, 1, 0), (13.35, .2, 1, 0), (12.56, 2.22, .8, .6), (11.0, 4.30, .8, .6)):
+            o.join(P.rod((sd*x, y+a, z), (sd*(x-.36*u), y+a, z-.36*v), .025, H.YELLOW, 6))
+    for (x0, z0), (x1, z1) in zip(way[:2], way[1:3]):
+        ln = math.hypot(x1-x0, z1-z0)
+        for d in np.arange(.32, ln-.05, .33):
+            x, z = x0+(x1-x0)*d/ln, z0+(z1-z0)*d/ln
+            o.join(P.rod((sd*x, y-w/2, z), (sd*x, y+w/2, z), .018, H.YELLOW, 6))
 
 
 def wall(o, a, b, z0, z1, mat, holes=(), out=1):
@@ -356,7 +370,7 @@ def tower(ship):
         for sd in (1, -1):
             o.join(P.box(.05, .7, 1.3, DARK, .02, (sd*(X+1.2), yb+.4, 9.0)))
             o.join(P.rod((sd*X, yb+.2, 9.8), (sd*(X+1.2), yb+.4, 9.5), .04, DARK, 6))
-        rail = [(X, ya), (X, 90), (-X, 90), (-X, ya), (X, ya)]
+        rail = [(X, 80), (X, 90), (-X, 90), (-X, ya), (X, ya), (X, 80)]
         H.walkway(ship, rail, zr, 1, 3)
         for sd in (1, -1):                                       # none in front, where it would cross the pilot's view
             H.walkway(ship, [(s-.2, y0+.9), (s-.2, y1-1.2), (s-1.3, y1-.15), (4.6, y1-.15)], 7.1, sd, 3)
@@ -371,9 +385,9 @@ def tower(ship):
     o.join(P.cyl(.35, 1.8, H.YELLOW, 12).at(1.2, 76, zr))
     if fine():
         o.join(P.box(3, 2.4, 1.3, H.GREYWALL, .05, (-2.5, 79, zr+.65)))
-        o.join(P.box(2, 3.4, .8, H.GREYWALL, .05, (3.2, 81.5, zr+.4)))
+        o.join(P.box(2, 3.4, .8, H.GREYWALL, .05, (-4.6, 82.5, zr+.4)))
         for sd in (-1, 1):                                       # louvres and lifting eyes on the roof plant
-            o.join(H.on_side(H.scaled(H.louvre(1.0, .50), 1.6), sd).at(-2.5+1.5*sd, 79, zr+.62)).join(H.on_side(H.scaled(H.louvre(1.4, .34), 1.6), sd).at(3.2+1.0*sd, 81.5, zr+.40))
+            o.join(H.on_side(H.scaled(H.louvre(1.0, .50), 1.6), sd).at(-2.5+1.5*sd, 79, zr+.62)).join(H.on_side(H.scaled(H.louvre(1.4, .34), 1.6), sd).at(-4.6+1.0*sd, 82.5, zr+.40))
         for q in (78.2, 79.8):
             o.join(P.lathe([(.55, 0), (.55, .16), (.48, .18), (.46, .06), (0, .05)], H.CAST, 18).at(-2.5, q-.0, zr+1.3))
 
@@ -407,8 +421,8 @@ def ramp(ship):
     n = rot("x", tilt)[:3, :3] @ (0, 0, 1)
     ship.solid(c-n*.1, (2*hw, np.linalg.norm(d), .2), rot("x", tilt), "ramp", "door_boarding", "open")
     post = (2.05, y+ln-.9)                                        # works the ramp from the ground
-    ship.outside.join(P.box(.14, .12, 2.25, H.YELLOW, .012, (*post, BELLY-1.12))).join(P.box(.36, .34, .03, H.CAST, .005, (*post, BELLY-.012)))
-    H.F.door_button(ship, "door_boarding", (post[0], post[1]+.09, GROUND+1.5), (0, 1, 0), bracket=0)
+    ship.outside.join(P.box(.14, .12, 2.9, H.YELLOW, .012, (*post, BELLY-1.45))).join(P.box(.36, .34, .03, H.CAST, .005, (*post, BELLY-.012)))
+    H.door_button(ship, "door_boarding", (post[0], post[1]+.066, GROUND+1.5), (0, 1, 0), bracket=0)
     ship.entry("boarding", (0, y+e[1]+1.2, GROUND), "door_boarding")
 
 
@@ -429,11 +443,12 @@ def tank(r, ln, mat, bands=5):
     k = 6 if fine() else 3
     pr = [(r*math.sin(a), -ln/2+d-d*math.cos(a)) for a in np.linspace(0, math.pi/2, k)]
     pr += [(x, -z) for x, z in pr[::-1]]
-    m = P.lathe(pr, mat, 28)
+    n = 28 if fine() else 20
+    m = P.lathe(pr, mat, n)
     if detail() < 2:
         for i in range(bands):
             z = -ln/2+d+(ln-2*d)*(i+.5)/bands
-            m.join(P.lathe([(r, z-.22), (r+.09, z-.2), (r+.09, z+.2), (r, z+.22)], H.YELLOW if mat != H.YELLOW else DARK, 28))
+            m.join(P.lathe([(r, z-.22), (r+.09, z-.2), (r+.09, z+.2), (r, z+.22)], H.YELLOW if mat != H.YELLOW else DARK, n))
     return m.turned("x", -90)
 
 
@@ -443,7 +458,8 @@ def stern(ship, reg):
     o.join(STERN.ends(H.GREYWALL))
     end_plate(o, STERN, STERN.s1, False)
     for s in RIBS_STERN:
-        o.join(H.hoop(STERN, s, STERN.face(H.SIDE), STERN.face(H.SIDE, 0, True), .5, .3, bolt=1.6))
+        for a, b, d in ((STERN.face(H.SIDE), STERN.face(H.ROOF, .02), .3), (STERN.face(H.ROOF, .02), STERN.face(H.ROOF, .02, True), .14), (STERN.face(H.ROOF, .02, True), STERN.face(H.SIDE, 0, True), .3)):
+            o.join(H.hoop(STERN, s, a, b, .5, d, bolt=1.6))      # low over the roof, under the heat panels
     for sd in (1, -1):
         for z, m in ((-3.0, pal("#6A4632", .7, .2)), (2.2, H.YELLOW), (-8.3+.0, None)):
             if m is None:
@@ -473,7 +489,8 @@ def stern(ship, reg):
         for k, y in enumerate((-80.5, -69.5)):
             p = ship.part(f"panel_{'right' if sd > 0 else 'left'}_{k+1}", (sd*9.7, y, 6.86))
             p.join(P.box(8.8, 10, .22, H.YPLATE, .03, (-sd*4.6, 0, 0)))
-            p.join(P.box(8.5, 9.7, .06, pal("#6B2A1E", .75, .2), 0, (-sd*4.6, 0, -.13)))
+            if detail() < 2:                                     # from far off it would show through the plate
+                p.join(P.box(8.5, 9.7, .06, pal("#6B2A1E", .75, .2), 0, (-sd*4.6, 0, -.13)))
             if detail() < 2:
                 p.join(H.stripes(9.8, 1.1, 1.1, H.INK).turned("z", 90).at(-sd*8.4, 0, .115))
             if detail() < 2:
@@ -520,6 +537,22 @@ def shapes(ship):
         ship.shape("runner_"+("right" if sd > 0 else "left"), box(sd*13, sd*27, -80, 80, -9, -6)+box(sd*13, sd*25, -75, 75, -12.6, -12.6))
 
 
+def plain(ship):
+    """Small dark fittings, straps and seals in the palette's own colours, so that each room draws fewer surfaces."""
+    to = {"darkmetal": DARK, "canvas": pal("#8C8064", .95), "rubber": H.BLACK}
+    timber = [(-6, 6, 7.5), (.6, WALL_X, DECKS[2]), (1, WALL_X, DECKS[4]), (.6, WALL_X, DECKS[3])]      # rooms with wooden tables
+    for p in ship.parts:
+        if p.where == "inside":
+            f = []
+            for i, m, s, u in p.f:
+                if m == "wood":
+                    x, y, z = np.add(np.mean([p.v[k] for k in i], 0), p.pivot)
+                    if not any(a < x < b and y > 75.2 and c-.1 < z < c+3 for a, b, c in timber):
+                        m = pal("#7A5A38", .8)
+                f.append((i, to.get(m, m), s, u))
+            p.f = f
+
+
 def build():
     ship = Ship("slow_lorry", "Harrow", LENGTH, GROUND, flies=("vtol",))
     H.set_round(.42)
@@ -536,11 +569,13 @@ def build():
     shapes(ship)
     for n, x, y, z, c in (("right", 27.2, 0, -7, "#54F08A"), ("left", -27.2, 0, -7, "#FF3A26"), ("tail", 0, -92, 7, "#FFFFFF")):
         ship.lamp("light_nav_"+n, (x, y, z), c, 3, 30, "nav")
-        ship.outside.join(P.box(.25, .6, .3, {"right": "lightgreen", "left": "lightred"}.get(n, "light"), 0, (x, y, z)))
+        ship.outside.join(P.box(.30, .6, .3, {"right": "lightgreen", "left": "lightred"}.get(n, "light"), 0, (x-math.copysign(.1, x)*(x != 0), y, z)))
+    ship.outside.join(H.beam((0, -91.3, 5.3), (0, -91.95, 6.9), .16, .16, H.YELLOW))
     for x in (-6, 6):
         ship.lamp(f"light_land_{'l' if x < 0 else 'r'}", (x, 102.8, -9.4), "#FFF4E0", 20, 160, "landing", (0, 1, -.5))
     ship.mark("centre", (0, 0, 0))
     inside.build(ship)
+    plain(ship)
     if detail() == 2:                                            # far away, one surface for each moving part
         for p in ship.parts:
             if p.where == "outside" and p.f and p.name != "hull" and not p.name.startswith("cargo"):

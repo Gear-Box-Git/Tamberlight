@@ -103,7 +103,7 @@ def stairwell(ship):
             ship.inside.join(P.tube([(m, y1-land, z+.95), (m, y0+land, z+2.95), (m, y0+land-.12, z+2.95), (m, y1-land, z+4.9)], .022, H.YELLOW, 10, .05))
             for t in (.02, .5, .98):
                 y = y1-land-run*t
-                ship.inside.join(P.rod((m, y, z+2*t-.1), (m, y, z+2*t+.95), .016, H.YELLOW, 8))
+                ship.inside.join(P.rod((m, y, z+2*t-.1), (m, y, z+2*t+.95), .016, H.YELLOW, 8)).join(P.box(.16, .06, .04, H.YELLOW, 0, (m-.05, y, z+2*t-.10)))
             for x, s, za, zb in ((x0, 1, z+.95, z+2.95), (x1, -1, z+4.95, z+2.95)):
                 p = [(x+s*.07, y1-land-run*t, za+(zb-za)*t) for t in (.04, .96)]
                 ship.inside.join(P.rod(*p, .020, H.YELLOW, 10))
@@ -112,7 +112,7 @@ def stairwell(ship):
                     ship.inside.join(P.tube([(x, q[1], q[2]-.07), (q[0], q[1], q[2]-.07), q], .010, STEEL, 6, .02)).join(P.box(.008, .07, .09, STEEL, 0, (x+s*.004, q[1], q[2]-.07)))
         bulb(ship, f"light_stair_{k+1}", (SX, y0+.35, z+3.7), 1.1, 6)
         bulb(ship, f"light_landing_{k+1}", (SX+.5, y1-.35, z+3.9), .7, 5)
-        ship.inside.join(P.box(.42, .20, .10, "harrow_grey", 0, (SX, y0+.10, z+3.75))).join(P.box(.42, .20, .10, "harrow_grey", 0, (SX+.5, y1-.10, z+3.95)))
+        ship.inside.join(P.box(.42, .46, .10, "harrow_grey", 0, (SX, y0+.23, z+3.75))).join(P.box(.42, .46, .10, "harrow_grey", 0, (SX+.5, y1-.23, z+3.95)))
         number(ship, k+1, "-x", x1, LY, z+1.55)
     landing(ship, x0, x1, y1-land, y1, DECKS[-1])
     number(ship, len(DECKS), "-x", x1, LY, DECKS[-1]+1.55)
@@ -165,9 +165,11 @@ def hold(ship):
         ins.join(H.stripes(r["long"]+.2, .11, .34, H.INK, 0).turned("z", 90).at(s*(r["half"]+.12), r["y"]+r["long"]/2, z+.016))
         ins.join(P.box(2*r["half"]+.10, .14, .012, H.YELLOW, 0, (0, r["y"]+r["long"]/2+s*(r["long"]/2+.12), z+.006)))
         ins.join(H.stripes(2*r["half"]+.08, .11, .34, H.INK, 0).at(0, r["y"]+r["long"]/2+s*(r["long"]/2+.12), z+.016))
-    b = P.box(.05, 12.9, .16, H.YELLOW, 0, (0, 84.15, top-.21))                      # hoist rail over the ramp
+    b = P.box(.05, y1-y0, .16, H.YELLOW, 0, (0, 84.15, top-.21))                      # hoist rail over the ramp
     for q in (-.30, -.115):
-        b.join(P.box(.14, 12.9, .024, H.YELLOW, 0, (0, 84.15, top+q)))
+        b.join(P.box(.14, y1-y0, .024, H.YELLOW, 0, (0, 84.15, top+q)))
+    for y in (y0+.01, y1-.01):
+        b.join(P.box(.30, .02, .32, H.CAST, 0, (0, y, top-.20)))
     for y in (78.9, 81.4, 86.7, 89.4):
         b.join(P.box(.26, .16, .104, H.CAST, .006, (0, y, top-.052)))
     ins.join(b)
@@ -205,6 +207,8 @@ def deck_one(ship, st):
     rail = [(st[0]-.06, st[3]-.1), (st[0]-.06, st[1]), (st[2]+.06, st[1]), (st[2]+.06, st[3]-.1)]
     ship.inside.join(P.rail([(a, b, z+1) for a, b in rail], .022, H.YELLOW, True, z))
     ship.inside.join(P.tube([(a, b, z+.5) for a, b in rail], .016, H.YELLOW, 10, .04))
+    for a, b in rail[1:3]:
+        ship.inside.join(P.cyl(.034, .06, H.YELLOW, 8).at(a, b, z+.965))
     for s in (st[0]-.06, st[2]+.06):
         ship.solid((s, (st[1]+st[3])/2, z+.5), (.04, st[3]-st[1], 1.0), kind="rail")
     ship.solid(((st[0]+st[2])/2, st[1]-.02, z+.5), (st[2]-st[0], .04, 1.0), kind="rail")
@@ -335,7 +339,7 @@ def mess(ship):
         stand(ship, H.galley(), "-y", y1, 3.4, z)
         stand(ship, H.fridge(), "-y", y1, 1.35, z)
         stand(ship, H.fridge(mat=H.OLIVE), "-y", y1, 5.45, z)
-        hang(ship, H.board(1.5, .8), "+y", FORE, 8.4, z+1.55)
+        hang(ship, H.pinned(1.5, .8, "harrow", [("h_cook", -.50, .12, 2), ("h_boots", -.16, .06, -3), ("h_sell", .20, .14, 1), ("h_safety", .53, .04, -2), ("h_meet", -.44, -.20, -1), ("h_rock", .22, -.21, 3)]), "+y", FORE, 8.4, z+1.55)
         hang(ship, H.gauges(2, .08), "+y", FORE, 1.35, z+1.7)
         hang(ship, H.intercom(), "+y", FORE, 4.0, z+1.45)
         hang(ship, H.radiator(1.4, .5), "+y", FORE, 8.4, z+.45)
@@ -366,7 +370,7 @@ def bunks(ship):
     for i, x in enumerate((1.5, 4.1, 6.7, 9.3)):
         m = Mesh()
         for k, q in enumerate((0, 1.15)):
-            m.join(H.bunk(2.0, .85, (H.RUST, H.PIPEBLUE, H.OLIVE)[(i+k) % 3], 10+2*i+k, 0 if k else 2).at(0, 0, q))
+            m.join(H.bunk(2.0, .85, (H.RUST, H.PIPEBLUE, H.OLIVE)[(i+k) % 3], 10+2*i+k, 0 if k else 2, blind=(0,)).at(0, 0, q))
             if fine():
                 m.join(H.curtain(1.96, .5, (.72, .98)[k], (H.OLIVE, pal("#7A3B2A", .95))[i % 2], 2*i+k).turned("z", -90).at(.525, .98, (1.24, 2.44)[k]))
         for sx in (-.46, .46):
@@ -386,7 +390,7 @@ def bunks(ship):
     if fine():
         ins.join(H.mug(RED).turned("z", 40).at(8.2, 78.5, z+.76)).join(H.mug(H.CREAM).turned("z", 160).at(9.1, 78.2, z+.76))
         hang(ship, H.radiator(1.4, .5), "+y", FORE, 6.4, z+.45)
-        hang(ship, H.board(1.0, .7), "+y", FORE, 6.4, z+1.55)
+        hang(ship, H.pinned(1.0, .7, "harrow", [("h_lorry", -.24, .10, -2), ("h_meet", .16, .07, 3), ("h_sell", -.08, -.20, 1)]), "+y", FORE, 6.4, z+1.55)
         for k in range(2):
             hang(ship, H.coat((H.OLIVE, H.YELLOW, H.PIPEBLUE)[k], seed=30+k), "+y", FORE, 8.0+.66*k, z+1.75)
         hang(ship, H.intercom(), "+y", FORE, 4.0, z+1.45)
@@ -417,7 +421,7 @@ def washroom(ship):
         ship.solid((x0+.60, y+.625, z+1.05), (1.2, .05, 2.1))
         if fine():
             hang(ship, H.shower(1.0), "+x", x0, y, z+1.05)
-            ins.join(H.curtain(1.16, .35, 1.85, pal("#B9B4A0", .95), 50+k).turned("z", 90).at(x0+1.2, y-.58, z+2.04))
+            ins.join(H.curtain(1.22, .35, 1.85, pal("#B9B4A0", .95), 50+k).turned("z", 90).at(x0+1.2, y-.613, z+2.04))
     skirt(ship, "-x", x1, y0, 74.0, z, rub=0)
     b = P.box(2.64, .50, .74, H.WHITE, .010, (0, -.25, .44)).join(H.cupboards(2.6, .70, 5, H.WHITE).at(0, -.50, .10))
     b.join(P.box(2.7, .56, .035, H.STEEL, .006, (0, -.28, .8275)))
@@ -441,7 +445,9 @@ def washroom(ship):
             ins.join(P.box(.05, .05, .18, STEEL, 0, (x, y, z+.09)))
         ship.solid((x1-.625, y, z+1.05), (1.25, .05, 2.1))
     for y in (70.87, 72.02):
-        ins.join(P.box(.035, .10, 1.85, "harrow_grey", 0, (x1-1.24, y+.06, z+1.10))).join(P.box(.035, .42, 1.80, H.OLIVE, .004, (x1-1.24, y+.34, z+1.10)).turned("z", 0))
+        ins.join(P.box(.035, .10, 1.85, "harrow_grey", 0, (x1-1.24, y+.06, z+1.10))).join(P.box(.035, .42, 1.80, H.OLIVE, .004, (x1-1.24, y+.34, z+1.10)))
+        for q in (.45, 1.75):
+            ins.join(P.box(.045, .07, .10, STEEL, 0, (x1-1.24, y+.115, z+q)))
     if fine():
         hang(ship, H.towel(.6, .55, pal("#B0652F", .95)), "-y", y1, -2.4, z+1.3)
         hang(ship, H.towel(.6, .55, H.CREAM), "-y", y1, -1.6, z+1.3)
@@ -472,7 +478,7 @@ def captain(ship):
         c.join(H.mug(H.CREAM).at(-.9, -.2, 1.113)).join(H.bottle(.045, .20, pal("#2E4A3A", .2), H.CREAM, False).at(-.6, -.2, 1.113)).join(H.kettle(STEEL).turned("z", 30).at(.8, -.2, 1.113))
         ins.join(H.mug(RED).turned("z", 120).at(8.55, 80.25, z+.763)).join(lamp().turned("z", -30).at(8.6, 78.7, z+.763))
         ins.join(P.box(.42, .60, .012, pal("#2D3A2E", .9), .004, (8.95, 79.5, z+.769)))
-        hang(ship, H.board(1.2, .8, WOOD), "+y", FORE, 8.6, z+1.55)
+        hang(ship, H.pinned(1.2, .8, "harrow", [("h_oreboat", -.30, .10, 1), ("h_lorry", .06, .12, -2), ("h_breaker", .34, -.08, 2)], WOOD), "+y", FORE, 8.6, z+1.55)
         hang(ship, H.radiator(1.3, .5), "+y", FORE, 8.6, z+.45)
         hang(ship, H.gauges(3, .09), "+x", x0, 80.0, z+1.6)
         hang(ship, H.intercom(), "+y", FORE, 4.0, z+1.45)
@@ -582,7 +588,7 @@ def bridge(ship):
         H.screen(ship, "screen_flight" if s < 0 else "screen_radar", (X, 90.42, z+1.13), .52, .39, 15)
         ins.join(P.box(.10, .06, .20, H.CAST, .004, (X, 90.46, z+.88))).join(P.box(.26, .20, .015, H.CAST, .003, (X, 90.44, z+.7875)))
         ins.join(H.switches(5, 4, .08, 20+s).at(X-.75, 90.05, z+.78))
-        ins.join(H.gauges(3, .07).turned("x", 60).at(X+.8, 90.38, z+.90)).join(P.box(.50, .10, .13, H.CAST, .004, (X+.8, 90.45, z+.845)))
+        ins.join(H.gauges(3, .07).join(P.box(.50, .12, .06, H.CAST, 0, (0, 0, -.02))).turned("x", 60).at(X+.8, 90.38, z+.90)).join(P.box(.50, .10, .13, H.CAST, .004, (X+.8, 90.45, z+.845)))
         if fine():
             ins.join(H.mug((RED, H.CREAM)[s > 0]).turned("z", 50*s).at(X+.35, 89.98, z+.78))
     # engineer's board on the starboard side
@@ -615,7 +621,7 @@ def bridge(ship):
     if fine():
         hang(ship, H.wall_cupboard(1.6, .55, .28, H.OLIVE), "+x", -x, 80.3, z+1.65)
         hang(ship, H.radiator(1.4, .5), "+x", -x, 80.3, z+.45)
-        hang(ship, H.board(1.3, .8), "+x", -x, 82.4, z+1.5)
+        hang(ship, H.pinned(1.3, .8, "harrow", [("h_safety", -.42, .12, -1), ("h_lorry", -.08, .08, 2), ("h_welder", .32, .11, -2), ("h_oreboat", -.24, -.20, 2)]), "+x", -x, 82.4, z+1.5)
         stand(ship, H.sofa(1.6), "+y", y0, -.9, z, (1.7, .66, .9))
         stand(ship, H.extinguisher(), "+y", y0, 1.8, z+.45)
         hang(ship, H.intercom(), "+y", y0, 4.0, z+1.45)
@@ -637,7 +643,7 @@ def desk(ship, x, y, z, w):
     """Work desk along X on two chests of drawers, with a dark cloth top; sat at from -Y."""
     m = P.box(w+.04, .74, .045, H.CAST, .010, (0, 0, .7575)).join(P.box(w-.1, .03, .5, H.GREYWALL, 0, (0, .33, .48)))
     for s in (-1, 1):
-        m.join(P.box(.52, .66, .66, H.GREYWALL, .008, (s*(w/2-.27), 0, .405))).join(P.box(.46, .60, .08, SOOT, 0, (s*(w/2-.27), 0, .04)))
+        m.join(P.box(.52, .66, .66, H.GREYWALL, .008, (s*(w/2-.27), 0, .405))).join(P.box(.46, .60, .12, SOOT, 0, (s*(w/2-.27), 0, .06)))
         for k in range(3) if fine() else ():
             m.join(H.drawer(.48, .19, H.OLIVE).at(s*(w/2-.27), -.33, .19+.205*k))
     put(ship, m, x, y, z, (w, .7, .78))
@@ -692,8 +698,8 @@ def hall_pipes(ship, i, c, z, top, y0, y1, ys):
     ins.join(P.box(.40, far-y0, .012, "grate", 0, (.82, (y0+far)/2, top-.215)))
     for y in ys:
         ins.join(P.box(.45, .03, .012, H.CAST, 0, (.82, y+.10, top-.227))).join(P.box(.014, .014, .22, STEEL, 0, (.606, y+.10, top-.11))).join(P.box(.014, .014, .22, STEEL, 0, (1.034, y+.10, top-.11)))
-    for j, m in enumerate((H.HOSE, H.PIPERED, H.HOSE, H.PIPEBLUE)):
-        ins.join(H.cable([(.68+.09*j+.012*math.sin(2*j+q+i), q, top-.19) for q in np.linspace(y0, far, 6)], .024, m, 4, 1))
+    for j, m in enumerate((H.HOSE, H.PIPERED, H.PIPEBLUE)):
+        ins.join(H.cable([(.70+.12*j+.012*math.sin(2*j+q+i), q, top-.19) for q in np.linspace(y0, far, 5)], .024, m, 4, 1))
     ins.join(H.pipe([(1.27, y0, top-.24), (1.27, far, top-.24)], .07, H.YELLOW, 4.5, to=(0, 0, .24)))
 
 
@@ -777,7 +783,7 @@ def hall(ship):
     # engineer's desk
     desk(ship, 3.2, -65.2, z, 2.2)
     ins.join(H.switches(8, 4, .09, 4).at(2.75, -65.30, z+.78))
-    ins.join(H.gauges(5, .10).turned("x", 70).at(3.2, -64.98, z+.95)).join(P.box(1.24, .10, .12, H.CAST, .004, (3.2, -64.92, z+.84)))
+    ins.join(H.gauges(5, .10).join(P.box(1.24, .16, .06, H.CAST, 0, (0, 0, -.02))).turned("x", 70).at(3.2, -64.98, z+.95)).join(P.box(1.24, .10, .12, H.CAST, .004, (3.2, -64.92, z+.84)))
     put(ship, H.seat(), 3.2, -66.4, z, (.6, .6, .6))
     ship.seat("seat_hall", (3.2, -66.4, z+.52), (3.2, -66.3, z+1.28), "engineer")
     ship.term("term_hall", (3.2, -65.6, z+.9), "power", (0, -1, 0))
@@ -788,7 +794,7 @@ def hall(ship):
         for k in range(3):
             stand(ship, H.locker(.9, .5, 2.0, (H.OLIVE, H.YELLOW, H.OLIVE)[k]), "-y", hi[1], -3.0-.93*k, z)
         hang(ship, H.radiator(1.4, .5), "-y", hi[1], 6.6, z+.45)
-        hang(ship, H.board(1.6, .9), "-y", hi[1], 6.6, z+1.65)
+        hang(ship, H.pinned(1.6, .9, "harrow", [("h_safety", -.56, .14, 1), ("h_welder", -.20, .10, -2), ("h_breaker", .16, .16, 2), ("h_boots", .52, .06, -1), ("h_rock", -.38, -.22, -2), ("h_cook", .30, -.20, 3)]), "-y", hi[1], 6.6, z+1.65)
         hang(ship, H.hose_coil(.32), "-y", hi[1], 1.45, z+1.5)
         # aft wall: the thrust wall, with the engines' controls in reach
         for s in (-1, 1):
