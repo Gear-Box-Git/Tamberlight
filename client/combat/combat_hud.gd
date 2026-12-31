@@ -50,8 +50,8 @@ func _draw() -> void:
 			_sight(mid, UiStyle.TEXT)
 		else:
 			_sight(_ahead(cam), UiStyle.TEXT)
-		_guns(mid + Vector2(150, 30))
-		_ship(mid + Vector2(-150, 30))
+		_guns(mid + Vector2(230, 60))
+		_ship(mid + Vector2(-230, 60))
 	for m: Dictionary in _s["incoming"]:
 		_missile(cam, m)
 	if _s["doing"] != null:
@@ -72,7 +72,7 @@ func _on_screen(cam: Camera3D, p: Vector3) -> Vector2:
 
 func _sight(at: Vector2, colour: Color) -> void:
 	for way in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-		UiHudDraw.stroke(self, PackedVector2Array([at + way * 9, at + way * 18]), colour, 1.5)
+		UiHudDraw.stroke(self, PackedVector2Array([at + way * 20, at + way * 30]), colour, 1.5)
 	draw_circle(at, 1.5, colour, true, -1, true)
 
 
@@ -100,16 +100,16 @@ func _mark(cam: Camera3D, c: Dictionary) -> void:
 				var p := at + Vector2(sx * r, sy * r)
 				UiHudDraw.stroke(self, PackedVector2Array([p - Vector2(sx * k, 0), p, p - Vector2(0, sy * k)]), colour, 2.5 if chosen else 1.5)
 	if chosen or c["far"] < 1500.0:
-		UiHudDraw.text(self, at + Vector2(0, r + 14), words, UiStyle.SIZE_SMALL, colour if not chosen else UiStyle.TEXT, 0, chosen)
+		UiHudDraw.text(self, at + Vector2(0, maxf(r, 32.0) + 14), words, UiStyle.SIZE_SMALL, colour if not chosen else UiStyle.TEXT, 0, chosen)
 	if not chosen:
 		return
 	if c["lead"] != null and not gone and not cam.is_position_behind(c["lead"]):
-		# Shoot here. Hollow while the shot would fall short.
+		# Shoot here. Open in the middle, so it never hides a small ship. Four ticks once in range.
 		var p := _on_screen(cam, c["lead"])
-		draw_arc(p, 7, 0, TAU, 24, Color(0, 0, 0, 0.5), 4.0, true)
-		draw_arc(p, 7, 0, TAU, 24, UiStyle.best(), 2.0, true)
+		draw_arc(p, 11, 0, TAU, 32, UiStyle.best(), 1.5, true)
 		if c["in_range"]:
-			draw_circle(p, 3, UiStyle.best(), true, -1, true)
+			for way in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+				UiHudDraw.stroke(self, PackedVector2Array([p + way * 11, p + way * 17]), UiStyle.best(), 2.5)
 	if _s["missiles"] > 0 and not gone:
 		var lock: float = _s["lock"]
 		if lock > 0.0:

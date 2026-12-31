@@ -148,6 +148,7 @@ class Blocks extends Control:
 
 	func _init() -> void:
 		custom_minimum_size = Vector2(170, 24)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 	func _draw() -> void:
 		var w := size.x / maxf(now[2], 1.0)

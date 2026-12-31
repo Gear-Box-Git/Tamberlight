@@ -19,6 +19,8 @@ const SECOND: u64 = TICK_HZ as u64;
 const BEATEN: f64 = 12.0;
 /// A wreck nobody is near is cleared away after this long, seconds.
 const WRECK: f64 = 600.0;
+/// A lair's raiders start at least this far from every player, metres.
+const ROOM: f64 = 5_000.0;
 /// Raiders further than this from every player go home, metres.
 const LOST: f64 = 40_000.0;
 /// Hull left at which they run.
@@ -221,7 +223,7 @@ impl Combat {
                 let drift = them.vel.linear - s.vel.linear;
                 let phase = (npc.weave / 3.5).floor();
                 let around = DQuat::from_axis_angle(ahead, phase * 2.4) * ahead.any_orthonormal_vector();
-                let near = (range * 0.35).clamp(250.0, 600.0) + length + h.spec.half.z;
+                let near = (range * 0.2).clamp(140.0, 320.0) + length + h.spec.half.z;
                 let closing = ((gap.length() - near) / 300.0).clamp(-1.0, 1.0);
                 let want = if npc.leaving { -ahead } else { (ahead * closing + around * (1.0 - 0.7 * closing.abs())).normalize_or(ahead) };
                 let nose = if npc.leaving { -ahead } else { gap + drift * time_to_meet(gap, drift, 1300.0) };
@@ -291,9 +293,25 @@ impl Combat {
             if !self.prey().any(|(_, h)| near(h)) {
                 continue;
             }
-            self.raiders.asleep[i] = Tick(self.tick.0 + (lair.again * SECOND as f64) as u64);
+            // The last lot are still about.
+            if self.ships.values().any(|h| h.npc.is_some() && near(h)) {
+                continue;
+            }
             let crowd = self.crowd(world, &at, lair.wakes);
-            self.gang(world, &at, Velocity::default(), crowd, next_id);
+            // They come from a way off, never out of nowhere beside somebody who is already here.
+            let clear = |at: &Pose, s: &Self| s.prey().all(|(_, h)| h.track.now().is_none_or(|p| apart(world, at, &p.pose, s.tick) > ROOM));
+            let mut from = at;
+            for far in 1..=16 {
+                if clear(&from, self) {
+                    break;
+                }
+                from.pos = lair.at + self.dice.way() * ROOM * (1.0 + 0.2 * far as f64);
+            }
+            if !clear(&from, self) {
+                continue;
+            }
+            self.raiders.asleep[i] = Tick(self.tick.0 + (lair.again * SECOND as f64) as u64);
+            self.gang(world, &from, Velocity::default(), crowd, next_id);
         }
     }
 

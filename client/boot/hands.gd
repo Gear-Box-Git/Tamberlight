@@ -118,8 +118,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			continue
 		for t: Dictionary in model.data.raw.get("terms", []):
 			if t["name"] == "term_fuses" and not fight.is_empty():
-				var p: Array = t["pos"]
-				var panel := {"at": model.global_transform * Vector3(p[0], p[1], p[2]), "reach": 1.8, "text": "Work the fuse panel", "screen": "systems"}
+				var panel := {"at": model.global_transform * t["pos"], "reach": 1.8, "text": "Work the fuse panel", "screen": "systems"}
 				if fight["role"] != "Engineer": # using it again would let go of it
 					panel["action"] = _interact(id, t["name"])
 				out.append(panel)

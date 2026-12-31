@@ -275,6 +275,10 @@ impl<S: Storage> Game<S> {
             entities.push(EntityState { id, pose: p.pose, vel: p.vel, ship: None, person: None });
         }
     }
+    /// Every player's ship, for rehearsals and tests that need them somewhere else.
+    pub fn ships_mut(&mut self) -> impl Iterator<Item = (EntityId, &mut ShipState)> {
+        self.ships.iter_mut().map(|(id, s)| (*id, &mut s.state))
+    }
 
     /// For tests and moderators' tools.
     pub fn combat_mut(&mut self) -> Option<&mut Combat> {
