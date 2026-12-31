@@ -384,7 +384,7 @@ dependencies = [
 name = "tl-bots"
 version = "0.0.1"
 dependencies = [
- "glam",
+ "glam 0.30.10",
  "tl-core",
 ]
 
@@ -433,6 +433,16 @@ version = "0.0.1"
 dependencies = [
  "ron",
  "serde",
+]
+
+[[package]]
+name = "tl-systems"
+version = "0.0.1"
+dependencies = [
+ "glam 0.30.10",
+ "ron",
+ "serde",
+ "tl-core",
 ]
 
 [[package]]
