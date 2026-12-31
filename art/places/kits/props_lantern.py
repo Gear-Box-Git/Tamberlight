@@ -7,11 +7,13 @@ import math
 
 import numpy as np
 
+from ..kit import leaves
 from ..kit.mesh import I3, SANS, Mesh, _font, _layout, _rgb, align_y, rx, ry, rz, smooth_path
 from ..kit.screens import PAGES
 from .props import INK, put
 
 LEAF = "lantern_leaf"
+PRINTED = "lantern_leaf_cut"     # leaves whose outline and veins come from the sheet in kit/leaves.py
 FAR = False         # while `afar` runs, plants are made with few triangles, for the copies drawn from a distance
 SOIL = "#4A3829"
 BARK = "timber_dark"
@@ -71,6 +73,16 @@ SHAPES = {
 }
 
 
+# The same leaves for PRINTED: a little larger all round than the outline on the sheet, which does the rest.
+_CARD = (np.array([(0, 0, 0), (0.2, -0.5, 0.1), (0.72, -0.5, 0.1), (1.02, 0, 0), (0.72, 0.5, 0.1), (0.2, 0.5, 0.1)], float),
+         np.array([(0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 5)]))
+CARDS = {"oval": ("oval", _CARD), "strap": ("long", _CARD), "long": ("long", _CARD),
+         "chard": ("oval", _strip([(0.2, 0.5, -0.05), (0.5, 0.5, 0.1), (0.8, 0.42, -0.06)])),
+         "ruffle": ("frill", _strip([(0.3, 0.42, 0.1), (0.66, 0.6, -0.05), (1.02, 0.6, 0.1)], tip=False)),
+         "cup": ("frill", _strip([(0.3, 0.42, 0.06), (0.7, 0.6, 0.2), (1.02, 0.6, 0.27)], tip=False)),
+         "sprig": ("sprig", (np.array([(0, -0.55, 0), (0, 0.55, 0), (1.02, -0.5, -0.1), (1.02, 0.5, -0.1)], float), np.array([(0, 2, 1), (1, 2, 3)])))}
+
+
 def foliage(m, at, out, size, rng, colors, shape="oval", width=0.6, droop=0.15, jitter=0.0, shade=1.0, vary=0.18, rib=1.3, up=0.35, mat=LEAF, face=None, soft=0.4, vein=None):
     """Leaves of one shape, one per row of `at`, growing along `out`. `size` is the length, `width` its width over length.
     `droop` bends the tip down, `shade` darkens each leaf (inside a plant), `rib` lightens the middle, `face` is where the
@@ -78,7 +90,13 @@ def foliage(m, at, out, size, rng, colors, shape="oval", width=0.6, droop=0.15, 
     at = np.asarray(at, float).reshape(-1, 3)
     n = len(at)
     thin = FAR and shape != "blade"
-    v, t = SHAPES["far" if thin else shape]
+    printed = mat == LEAF and not FAR and shape in CARDS and np.min(width) >= 0.2  # narrower ones are blades and reeds
+    cell = None
+    if printed:
+        cell, (v, t) = CARDS[shape]
+        mat, rib = PRINTED, 1.0
+    else:
+        v, t = SHAPES["far" if thin else shape]
     d = np.broadcast_to(np.asarray(out, float), (n, 3)) + (rng.normal(0, jitter, (n, 3)) if jitter else 0)
     d = d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-6)
     f = np.broadcast_to(np.asarray((0, 1, 0) if face is None else face, float), (n, 3)) + rng.normal(0, 0.22, (n, 3))
@@ -95,6 +113,8 @@ def foliage(m, at, out, size, rng, colors, shape="oval", width=0.6, droop=0.15, 
     pal = np.array([_rgb(c) for c in colors])
     c = pal[rng.integers(len(pal), size=n)] * (rng.uniform(1 - vary, 1 + vary, n) * np.broadcast_to(shade, n))[:, None]
     tone = np.where(v[:, 1] == 0, rib, 1.0) * (0.72 + 0.34 * v[:, 0]) if shape != "blade" else 0.55 + 0.55 * v[:, 0]
+    if printed:
+        tone = tone * 1.2  # the sheet is a little darker than white
     C = np.clip(c[:, None] * tone[None, :, None], 0, 1)
     k = len(v)
     if FAR and n > 3:           # every other leaf, larger about its own middle
@@ -102,7 +122,7 @@ def foliage(m, at, out, size, rng, colors, shape="oval", width=0.6, droop=0.15, 
         P = P.mean(1, keepdims=True) + (P - P.mean(1, keepdims=True)) * (1.4 if thin else 1.8)
         n = len(P)
     I = (np.arange(n)[:, None, None] * k + t[None]).reshape(-1, 3)
-    m.add(mat, P.reshape(-1, 3), N.reshape(-1, 3), np.tile(v[:, :2] * 0.05, (n, 1)), I, C.reshape(-1, 3))
+    m.add(mat, P.reshape(-1, 3), N.reshape(-1, 3), np.tile(leaves.place(cell, v[:, 0], v[:, 1]) if printed else v[:, :2] * 0.05, (n, 1)), I, C.reshape(-1, 3))
     if vein and not FAR:
         t = np.unique(v[v[:, 1] == 0, 0])
         t = np.append(t[:-1], 0.95 * t[-1])

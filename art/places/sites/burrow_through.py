@@ -40,8 +40,17 @@ def build():
     rock.solids(p, 5, [((-11, -1, -40), (11, 10, 40)), ((9, -1, -14), (34, 6, 14))])
     for x in (-1, 1):  # sides of the sawn faces
         for z in (-1, 1):
-            p.collide((1.6, 2.6, 3.6), (12.3 * x, 1.2, 22.2 * z))
+            for w, at in ((1.0, 11.95), (1.2, 13.0), (1.2, 14.2), (1.2, 15.4), (1.2, 16.6), (1.2, 17.8)):  # each as deep as the rock is there
+                q = np.arange(20.4, 30, 0.1)
+                q = q[f(np.column_stack([np.full(len(q), at * x), np.full(len(q), 1.0), q * z])) < 0]
+                if len(q) and q[-1] > 20.8:
+                    p.collide((w, 2.6, q[-1] - 20.45), (at * x, 1.2, z * (q[-1] + 20.25) / 2))
     rock.skin(p, 2.6, lambda q: (q[:, 1] > -1.5) & (np.abs(q[:, 2]) > 10), [((-11, -1, -40), (11, 8, 40)), ((9, -1, -14), (34, 6, 14)), ((36, -4, -26), (43, 1, -19))], sink=0.3)
+    zs = np.arange(-27, -14, 0.1)
+    for x in np.arange(35.5, 44, 1.0):  # upright blocks at the foot of the rock, where tilted slabs would leave a pit
+        rockface = zs[f(np.column_stack([np.full(len(zs), x), np.full(len(zs), 1.0), zs])) < 0]
+        if len(rockface):
+            p.collide((1.0, 3.0, 3.0), (x, 1.2, rockface[0] + 1.65))
     p.spawn("road", (0, 0, 4), 0)
     pad(p, 0, -46)
     yard(p, -60, 60, -70, -20)

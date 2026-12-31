@@ -16,10 +16,10 @@
   "unseen": 10.6
  },
  "burrow_hollow": {
-  "air": 485.1,
-  "ghost": 14.2,
-  "hole": 1.3,
-  "unseen": 428.6
+  "air": 485.3,
+  "ghost": 15.2,
+  "hole": 2.9,
+  "unseen": 241.4
  },
  "burrow_ledges": {
   "ghost": 6.5,
@@ -27,8 +27,8 @@
   "unseen": 7.9
  },
  "burrow_listener": {
-  "ghost": 1.7,
-  "unseen": 206.4
+  "ghost": 1.4,
+  "unseen": 8.3
  },
  "burrow_old_four": {
   "air": 518.3,
@@ -40,8 +40,8 @@
   "unseen": 10.3
  },
  "burrow_through": {
-  "ghost": 27.2,
-  "unseen": 15.3
+  "ghost": 13.5,
+  "unseen": 16.0
  },
  "commons": {
   "bare_share": 0.8,
@@ -155,16 +155,16 @@
   "hole": 1.8
  },
  "lantern_long_acre": {
-  "ghost": 0.5,
-  "hole": 2.6
+  "ghost": 0.6,
+  "hole": 1.9
  },
  "lantern_lost_drum": {
   "unseen": 7.4
  },
  "lantern_quiet_lawn": {
   "ghost": 0.3,
-  "hole": 2.2,
-  "unseen": 0.3
+  "hole": 1.9,
+  "unseen": 0.2
  },
  "lantern_seed_vault": {
   "air": 2.5,
@@ -174,9 +174,9 @@
  },
  "lantern_sunken_acre": {
   "air": 9.7,
-  "ghost": 2.1,
-  "hole": 11.2,
-  "unseen": 4.9
+  "ghost": 2.2,
+  "hole": 10.2,
+  "unseen": 4.7
  },
  "lantern_warm_pools": {
   "ghost": 1.4,
@@ -221,7 +221,7 @@
   "unseen": 58.7
  },
  "ostrell_bastion": {
-  "unseen": 0.9
+  "unseen": 0.7
  },
  "ostrell_canyon_fort": {
   "hole": 1.3,
@@ -339,8 +339,8 @@
   "unseen": 0.4
  },
  "stack_breakers": {
-  "ghost": 0.9,
-  "unseen": 66.1
+  "ghost": 1.9,
+  "unseen": 22.1
  },
  "stack_clinic": {
   "ghost": 0.2,

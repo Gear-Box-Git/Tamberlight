@@ -55,7 +55,8 @@ static func get_material(name: String) -> StandardMaterial3D:
 	if s.get("cut", false):
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.next_pass = _closed(m)
+		if not s.get("open", false):  # leaves stay leaves at any distance
+			m.next_pass = _closed(m)
 	if s.get("double", false):
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_made[name] = m

@@ -738,5 +738,15 @@
   "tile": 2.0,
   "emit": 0.0,
   "double": true
+ },
+ "lantern_leaf_cut": {
+  "color": "#FFFFFF",
+  "rough": 1.0,
+  "metal": 0.0,
+  "tex": "leaves",
+  "tile": 1.0,
+  "emit": 0.0,
+  "cut": true,
+  "open": true
  }
 }

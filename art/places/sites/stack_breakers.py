@@ -102,7 +102,9 @@ def wreck(m, at, yaw, tilt, colour, seed, cut=12.0):
         y += h
     Q.facets(b, "white", tri, np.tile(np.asarray(Q._rgb(c)) * 0.85, (len(tri), 1)))
     b.shade(lambda v: 0.75 + 0.25 * np.clip(v[:, 1] / 2, 0, 1))
-    b.collide((L, 3.6, 4.0), (0, 1.75, 0))
+    # as open as it looks: floor, roof, the sheets that are left and the bare corner post
+    b.collide((L, 0.24, 4.0), (0, 0.11, 0)).collide((L * 0.72, 0.16, 4.0), (-L * 0.13, 3.47, 0)).collide((L, 3.4, 0.2), (0, 1.8, -1.92))
+    b.collide((0.2, 3.4, 4.0), (-L / 2, 1.8, 0)).collide((k, 3.4, 0.2), (-L / 2 + k / 2, 1.8, 1.92)).collide((0.2, 3.4, 0.2), (L / 2, 1.8, 1.9))
     m.merge(b, at, r)
 
 
