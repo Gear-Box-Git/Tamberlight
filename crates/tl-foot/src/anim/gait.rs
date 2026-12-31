@@ -30,6 +30,10 @@ pub struct Swing {
     pub t: f32,
     /// Seconds it takes when no stride sets the time.
     last: f32,
+    /// Extra height in the middle, to clear the edges of steps on the way.
+    hump: f32,
+    /// How steep it was at the start: how long it goes straight up first.
+    steep: f32,
     /// Coming down from a fall or a swim: takes its own time, whatever the stride.
     pub arriving: bool,
 }
@@ -47,6 +51,12 @@ pub struct Gait {
     pub vel: Vec3,
     /// Smoothed speed for a body of ordinary size.
     pub pace: f32,
+    /// How fast the body goes up, metres a second, and where it last was. Measured, because on
+    /// stairs the speed it is told is often level.
+    climb: f32,
+    was: DVec3,
+    /// 0 on the level, 1 on stairs or a steep slope.
+    pub steep: f32,
     /// How bad each leg is, 0..1.
     pub limp: [f32; 2],
 }
@@ -70,6 +80,31 @@ fn table(x: f32, points: &[(f32, f32)]) -> f32 {
             a.1 + (b.1 - a.1) * (x - a.0) / (b.0 - a.0)
         }
     }
+}
+
+/// Where a foot stands if its ankle is to be over `at`: on the higher of the floors under its ankle
+/// and its ball, so that it stands on a step and never in it.
+fn tread(at: DVec3, dir: DVec3, up: DVec3, size: f64, ground: Ground) -> Option<(DVec3, DVec3)> {
+    let look = |p: DVec3| ground(p + up * 0.6, up * -1.3);
+    let (mut p, mut n) = look(at)?;
+    // How far the floor under some part of the foot is above the floor under the ankle.
+    let above = |p: DVec3, n: DVec3, ahead: f64| {
+        let q = p + dir.reject_from(n).normalize_or(dir) * ahead * size;
+        look(q).map(|(h, m)| ((h - q).dot(up), m))
+    };
+    match above(p, n, 0.155) {
+        Some((high, m)) if high > 0.03 => (p, n) = (p + up * high, m),
+        // Toes against the next step: stand further back.
+        _ if above(p, n, 0.22).is_some_and(|a| a.0 > 0.03) => {
+            if let Some((q, m)) = look(at - dir * 0.07 * size) {
+                if (q - p).dot(up).abs() < 0.03 {
+                    (p, n) = (q, m);
+                }
+            }
+        }
+        _ => {}
+    }
+    Some((p, n))
 }
 
 /// Strides per second, and the share of a stride each foot spends on the ground.
@@ -120,6 +155,9 @@ impl Gait {
             moving: false,
             vel: Vec3::ZERO,
             pace: 0.0,
+            climb: 0.0,
+            was: input.pos,
+            steep: 0.0,
             limp: [0.0; 2],
         };
         for i in 0..2 {
@@ -177,7 +215,7 @@ impl Gait {
                     arriving: true,
                     ..Swing::new(foot)
                 });
-            } else if let Some((p, n)) = ground(at + up * 0.4, up * -0.8) {
+            } else if let Some((p, n)) = tread(at, dir, up, leg as f64 / 0.92, ground) {
                 (foot.at, foot.normal) = (p, n);
             }
         }
@@ -214,6 +252,11 @@ impl Gait {
         local.y = 0.0;
         self.vel += (local - self.vel) * ease(0.06, dt);
         let speed = local.length();
+        let rise = ((input.pos - self.was).dot(up) / dt as f64 - input.floor_vel.dot(up)) as f32;
+        self.climb += (rise.clamp(-3.0, 3.0) - self.climb) * ease(0.08, dt);
+        self.was = input.pos;
+        let want = ramp(0.12, 0.4, self.climb.abs() / speed.max(0.4));
+        self.steep += (want - self.steep) * ease(0.15, dt);
         // Short legs take quicker steps: the same gait at the same speed over the root of leg length.
         let size = (0.92 / build.leg).sqrt();
         self.pace += (speed * size - self.pace) * ease(0.08, dt);
@@ -231,7 +274,9 @@ impl Gait {
         self.moving = speed > if was_moving { 0.12 } else { 0.2 };
         self.turn_hips(local, speed, dt);
         let (f, duty) = cadence(self.pace, crouch);
-        let f = f * size;
+        // Quicker, shorter steps on stairs, and all the more at a run.
+        let steep = self.steep;
+        let f = f * size * (1.0 + steep * (0.49 + 0.33 * ramp(1.5, 3.0, self.pace)));
         if self.moving {
             if !was_moving {
                 self.start(input, duty);
@@ -239,6 +284,7 @@ impl Gait {
             self.phase = (self.phase + f * self.hurry(self.phase, duty) * dt).fract();
         }
 
+        let stature = build.leg as f64 / 0.92;
         let mut falls = vec![];
         for i in 0..2 {
             let p = (self.phase + 0.5 * i as f32).fract();
@@ -246,7 +292,7 @@ impl Gait {
             let dir = turn(input.rot * DVec3::NEG_Z, up, self.hips);
             // Middle of the coming stance, as seen from the body, is home; so land ahead of it.
             // Runners land closer under themselves and push off further behind.
-            let ahead = input.vel - input.floor_vel;
+            let ahead = (input.vel - input.floor_vel).reject_from(up) + up * self.climb as f64;
             let mut foot = self.feet[i];
             if self.moving {
                 // Left far behind, by a sudden start or a turn: go early.
@@ -296,12 +342,23 @@ impl Gait {
                 };
                 let mut goal = home + ahead * lead as f64;
                 let mut normal = up;
+                // On steps it makes up its mind early, as the next step is another height.
+                if s.goal.is_none() {
+                    s.steep = steep;
+                }
+                let settle = 0.06 / (1.02 - s.t) * (1.0 + 5.0 * steep * ramp(0.25, 0.5, s.t));
                 if let Some(old) = s.goal {
                     goal = old
-                        + (goal - old).reject_from(up) * ease(0.06 / (1.02 - s.t), dt) as f64
+                        + (goal - old).reject_from(up) * ease(settle, dt) as f64
                         + up * (goal - old).dot(up);
                 }
-                if let Some((q, n)) = ground(goal + up * 0.6, up * -1.3) {
+                if let Some((mut q, mut n)) = tread(goal, dir, up, stature, ground) {
+                    // Too late to change to another step: stay with the one it was going for.
+                    if let (Some(old), true) = (s.goal, s.t > 0.4) {
+                        if (q - old).dot(up).abs() > 0.08 {
+                            (q, n) = tread(old, dir, up, stature, ground).unwrap_or((q, n));
+                        }
+                    }
                     (goal, normal) = (q, n);
                 }
                 if let (Some(old), true) = (s.goal, s.t < 1.0) {
@@ -314,20 +371,44 @@ impl Gait {
                 let onward = (input.rot.inverse() * dir)
                     .as_vec3()
                     .dot(self.vel.normalize_or_zero());
-                let running = ramp(1.9, 3.2, self.pace) * ramp(0.6, 0.95, onward);
-                let e = gentle(s.t) as f64;
-                let to_go = 1.0 - s.t;
-                // Its last speed goes in the final instant, so that it touches down at rest.
-                let rest = (1.0 - s.t.powf(2.4) * (3.0 - 2.0 * s.t)) * to_go / to_go.hypot(0.121);
-                let e = e + ((1.0 - rest) as f64 - e) * running as f64;
-                let flat = s.from.lerp(goal, e);
-                // Go up before going over a step, and over before going down.
-                let climb = if rise > 0.0 {
-                    smooth(s.t * 1.7)
-                } else {
-                    smooth(s.t * 1.7 - 0.7)
-                } as f64;
-                foot.at = flat - up * (flat - s.from).dot(up) + up * (rise * climb);
+                let running = ramp(1.9, 3.2, self.pace) * ramp(0.6, 0.95, onward) * (1.0 - steep);
+                // How far along at some moment, and how far up: up before going over a step, and over
+                // before going down.
+                let along = |t: f32| {
+                    // Straight up first, if a step is in the way.
+                    let wait = if rise > 0.0 { 0.35 * s.steep } else { 0.0 };
+                    let e = gentle(((t - wait) / (1.0 - wait)).max(0.0)) as f64;
+                    let to_go = 1.0 - t;
+                    // Its last speed goes in the final instant, so that it touches down at rest.
+                    let rest = (1.0 - t.powf(2.4) * (3.0 - 2.0 * t)) * to_go / to_go.hypot(0.121);
+                    let e = e + ((1.0 - rest) as f64 - e) * running as f64;
+                    let climb = if rise > 0.0 {
+                        smooth(t * 1.92)
+                    } else {
+                        smooth(t * 1.05 - 0.05)
+                    };
+                    (e, climb as f64)
+                };
+                let from = s.from;
+                let path = |t: f32| {
+                    let (e, climb) = along(t);
+                    let flat = from.lerp(goal, e);
+                    flat - up * (flat - from).dot(up) + up * (rise * climb)
+                };
+                let arc = |t: f32| (PI * t).sin();
+                // Only an uneven floor has edges to look for.
+                let mut hump = 0.0f32;
+                if rise.abs() > 0.05 {
+                    for t in [0.15, 0.3, 0.45, 0.6, 0.75, 0.88] {
+                        let q = path(t);
+                        if let Some((h, _)) = tread(q, dir, up, stature, ground) {
+                            hump = hump.max(((h - q).dot(up) as f32 + 0.01) / arc(t));
+                        }
+                    }
+                }
+                s.hump += (hump.min(0.22 * build.leg) - s.hump) * ease(0.057, dt);
+                let e = along(s.t).0;
+                foot.at = path(s.t) + up * (s.hump * arc(s.t)) as f64;
                 foot.yaw_dir = s.from_dir.lerp(dir, e).reject_from(up).normalize_or(dir);
                 foot.normal = s.from_normal.lerp(normal, e).normalize_or(up);
                 foot.swing = Some(s);
@@ -373,6 +454,7 @@ impl Gait {
     }
 
     pub fn rebase(&mut self, turn: DQuat, shift: DVec3) {
+        self.was = turn * self.was + shift;
         for f in &mut self.feet {
             f.at = turn * f.at + shift;
             f.yaw_dir = turn * f.yaw_dir;
@@ -396,6 +478,8 @@ impl Swing {
             goal: None,
             t: 0.0,
             last: 0.34,
+            hump: 0.0,
+            steep: 0.0,
             arriving: false,
         }
     }

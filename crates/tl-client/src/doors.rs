@@ -3,10 +3,11 @@
 use std::collections::HashMap;
 use tl_core::make::ModuleLook;
 use tl_core::msg::{EntityKind, GameEvent, ToClient};
-use tl_core::{EntityId, Pose, TICK_DT};
+use tl_core::{EntityId, FrameId, Pose, TICK_DT};
 use crate::view::View;
 use tl_sim::cabin::{cabin, CabinDoors};
 use tl_world::World;
+use tl_sim::place::{crate_block, Block};
 use tl_sim::{base, scene, AllDoors, Aboard};
 
 #[derive(Default)]
@@ -114,6 +115,32 @@ impl Ships {
     pub fn aboard<'a>(&'a self, view: &View) -> Vec<Aboard<'a>> {
         let one = |(id, (model, doors)): (&EntityId, &'a (String, CabinDoors))| {
             Some(Aboard { id: *id, model, pose: view.pose(*id)?, vel: view.latest(*id)?.vel, doors })
+        };
+        self.all.iter().filter_map(one).collect()
+    }
+}
+
+/// The crates in view and how long their sides are, metres.
+#[derive(Default)]
+pub struct Crates {
+    all: HashMap<EntityId, f64>,
+}
+
+impl Crates {
+    /// `edge` gives the size of a crate of some good.
+    pub fn hear(&mut self, m: &ToClient, edge: impl Fn(&str) -> f64) {
+        match m {
+            ToClient::Spawn { id, kind: EntityKind::Crate { good }, .. } => drop(self.all.insert(*id, edge(good))),
+            ToClient::Despawn { id } => drop(self.all.remove(id)),
+            _ => {}
+        }
+    }
+
+    /// Those nobody is carrying.
+    pub fn solid(&self, view: &View) -> Vec<(FrameId, Block)> {
+        let one = |(id, edge): (&EntityId, &f64)| {
+            let pose = view.latest(*id).filter(|_| view.carrier(*id).is_none())?.pose;
+            Some((pose.frame, crate_block(&pose, *edge)))
         };
         self.all.iter().filter_map(one).collect()
     }

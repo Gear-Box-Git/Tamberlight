@@ -132,10 +132,18 @@ class Walk:
             if s["door"] and s["when"] == "shut":
                 continue
             m = rotmat(s["quat"])
-            p, v, h = (o-np.array(s["pos"])) @ m, np.array([0, 1.0, 0]) @ m, np.array(s["half"])
+            v, h = np.array([0, 1.0, 0]) @ m, np.array(s["half"])
             if s["kind"] not in ("floor", "ramp"):         # or a thin rail would slip between the grid's points
                 h = np.where(np.abs(v) < .7, np.maximum(h, self.CELL/2+.001), h)
-            near, far = np.full(len(o), -np.inf), np.full(len(o), np.inf)
+            # only the columns under it
+            reach = np.abs(m) @ h+.001
+            (i0, i1), (j0, j1) = ((max(0, int(np.ceil((s["pos"][k]-reach[k]-lo[k])/self.CELL))), min(n-1, int(np.floor((s["pos"][k]+reach[k]-lo[k])/self.CELL))))
+                                  for k, n in ((0, self.nx), (2, self.nz)))
+            if i1 < i0 or j1 < j0:
+                continue
+            at = (np.arange(i0, i1+1)[:, None]*self.nz+np.arange(j0, j1+1)).ravel()
+            p = (o[at]-np.array(s["pos"])) @ m
+            near, far = np.full(len(at), -np.inf), np.full(len(at), np.inf)
             for k in range(3):
                 if abs(v[k]) < 1e-9:
                     out = np.abs(p[:, k]) > h[k]
@@ -144,7 +152,7 @@ class Walk:
                     a, b = (-h[k]-p[:, k])/v[k], (h[k]-p[:, k])/v[k]
                     near, far = np.maximum(near, np.minimum(a, b)), np.minimum(far, np.maximum(a, b))
             for i in np.nonzero(far-near > 1e-6)[0]:
-                spans[i].append((near[i], far[i]))
+                spans[at[i]].append((float(near[i]), float(far[i])))
         g = d["ground"]
         self.spans = [sorted(s+[(g-1, g)]) for s in spans]
         self.stand = [[float(b) for a, b in s if not any(c < b+self.TALL and e > b+.05 for c, e in s)] for s in self.spans]
