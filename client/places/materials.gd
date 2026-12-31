@@ -1,0 +1,66 @@
+class_name PlaceMaterials
+## Full materials for places, looked up by the names used in the models.
+
+const DIR := "res://assets/places/"
+static var _spec: Dictionary = {}
+static var _made: Dictionary = {}
+
+
+static func get_material(name: String) -> StandardMaterial3D:
+	if _made.has(name):
+		return _made[name]
+	if _spec.is_empty():
+		_spec = JSON.parse_string(FileAccess.get_file_as_string(DIR + "materials.json"))
+	if not _spec.has(name):
+		push_warning("No place material called " + name)
+		return null
+	var s: Dictionary = _spec[name]
+	var m := StandardMaterial3D.new()
+	m.resource_name = name
+	m.albedo_color = Color(s.color as String)
+	m.roughness = s.rough
+	m.metallic = s.metal
+	m.vertex_color_use_as_albedo = true
+	if s.tex != null:
+		var base: String = DIR + "tex/" + s.tex
+		m.albedo_texture = load(base + ("_a.png" if s.get("cut", false) else "_a.jpg"))
+		m.normal_enabled = true
+		m.normal_texture = load(base + "_n.jpg")
+		m.normal_scale = s.get("bump", 1.0)
+		var orm: Texture2D = load(base + "_r.jpg")
+		m.roughness_texture = orm
+		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+		m.ao_enabled = true
+		m.ao_texture = orm
+		m.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+		m.uv1_scale = Vector3.ONE / float(s.tile)
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if s.emit > 0.0:
+		m.emission_enabled = true
+		m.emission = m.albedo_color
+		m.emission_energy_multiplier = s.emit
+	if s.has("alpha"):
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color.a = s.alpha
+	if s.get("cut", false):
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if s.get("double", false):
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_made[name] = m
+	return m
+
+
+## Swaps the plain colours stored in a model for the full materials, by name.
+static func dress(mesh: Mesh) -> Mesh:
+	for i in mesh.get_surface_count():
+		var old := mesh.surface_get_material(i)
+		if old and _is_known(old.resource_name):
+			mesh.surface_set_material(i, get_material(old.resource_name))
+	return mesh
+
+
+static func _is_known(name: String) -> bool:
+	if _spec.is_empty():
+		_spec = JSON.parse_string(FileAccess.get_file_as_string(DIR + "materials.json"))
+	return _spec.has(name)

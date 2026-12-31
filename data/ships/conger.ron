@@ -1,0 +1,36 @@
+// Reefwright Conger, 30 m explorer. A manta that rides the air instead of fighting it.
+// Sizes follow the roster in docs/REQUIREMENTS.md. Masses, engines and air figures are ours.
+(
+    name: "Conger",
+    maker: "Reefwright",
+    size: (30.0, 6.0, 27.0),
+    dry_mass: 42000.0,
+    fuel_capacity: 20000.0,
+    cargo_capacity: 9000.0,
+    gyration: (7.2, 7.5, 4.59),
+    main: (thrust: 852000.0, exhaust: 40000.0, nozzle_loss: 0.12, spool: 0.8, boost: 1.5),
+    lift: Some((
+        engine: (thrust: 809000.0, exhaust: 14000.0, nozzle_loss: 0.05, spool: 0.4, boost: 1.0),
+        nozzles: [(2.52, -1.8, -5.4), (-2.52, -1.8, -5.4), (2.52, -1.8, 5.4), (-2.52, -1.8, 5.4)],
+        reserve: 0.0,
+    )),
+    thrusters: (push: (227000.0, 227000.0, 320000.0), torque: (2290000.0, 1650000.0, 1700000.0), exhaust: 25000.0),
+    wing: Some((
+        area: 280.0, span: 27.0, chord: 11.4,
+        lift_slope: 3.5, lift_zero: 0.08, stall: 0.35,
+        flap_lift: 0.45, flap_drag: 0.045, induced: 0.075,
+        control: (0.35, 0.08, 0.05), flap_travel: 0.45,
+    )),
+    hull: (
+        drag_front: 5.141, drag_side: 104.0, drag_belly: 315.0,
+        drag_gear: 8.4, drag_panels: 28.6, drag_brake: 26.7,
+        weathercock: 0.05, damping: 0.5,
+    ),
+    heat: (intake: 10.0, off_belly: 1.6, capacity: 9000.0, limit: 1700.0),
+    gear: (
+        feet: [(0.0, -3.36, -9.3), (2.94, -3.36, 6.6), (-2.94, -3.36, 6.6)],
+        stroke: 0.45, time: 4.0, time_by_hand: 12.0, max_speed: 130.0, max_sink: 4.0, wheels: true,
+    ),
+    limits: (turn_rate: (0.6, 0.4, 1.1), g: 4.0, panel_time: 5.0, mode_time: 4.0),
+    drive: (speed: 1.0, fuel_rate: 10.0),
+)

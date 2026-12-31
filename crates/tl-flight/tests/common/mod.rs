@@ -55,7 +55,7 @@ pub fn pad_ahead(range: f64) -> LandingTarget {
     let turn = range / RADIUS;
     let up = DVec3::new(0.0, turn.cos(), -turn.sin());
     let heading = level(DVec3::NEG_Z, up) * DVec3::NEG_Z;
-    LandingTarget { pos: up * RADIUS, up, heading }
+    LandingTarget::open(up * RADIUS, up, heading)
 }
 
 pub fn height(s: &ShipState) -> f64 {

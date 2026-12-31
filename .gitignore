@@ -4,3 +4,5 @@ target/
 __pycache__/
 .env
 /build/
+client/bin/
+client/android/

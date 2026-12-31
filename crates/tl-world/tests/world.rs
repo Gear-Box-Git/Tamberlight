@@ -213,3 +213,26 @@ fn answers_repeat_exactly_and_odd_questions_are_safe() {
     }
     assert_eq!(a.height(body::CORRIN, DVec3::Y), 0.0);
 }
+
+#[test]
+fn nothing_jumps_on_the_way_down_from_orbit_to_the_pad() {
+    let w = World::tamber();
+    let from = DVec3::new(-90_000.0, 320_000.0, -120_000.0);
+    let started = std::time::Instant::now();
+    let (n, mut last) = (12_000u64, None::<tl_world::Env>);
+    for k in 0..=n {
+        // Quick high up, slow near the ground, like a real approach.
+        let left = (1.0 - k as f64 / n as f64).powi(3);
+        let pos = from * left + DVec3::new(-200.0 * left.sqrt(), 40.0, 0.0);
+        let speed = (from.length() * 3.0 * (1.0 - k as f64 / n as f64).powi(2) / n as f64).max(1.0);
+        let e = w.sample(&at(VANTRY, pos), Tick(k));
+        if let Some(l) = last {
+            assert!((e.gravity - l.gravity).length() < 0.004 * speed.max(1.0), "pull jumps at {pos}");
+            assert!((e.air_density - l.air_density).abs() < 0.001 * speed.max(1.0), "air jumps at {pos}");
+            // Wind starts at the top of the air, where there is nothing to feel it with.
+            assert!(l.air_density == 0.0 || (e.wind - l.wind).length() < 2.0 + 0.05 * speed, "wind jumps by {} at {pos}", (e.wind - l.wind).length());
+        }
+        last = Some(e);
+    }
+    println!("{:.1} µs a sample", started.elapsed().as_secs_f64() * 1e6 / n as f64);
+}

@@ -1,0 +1,8 @@
+// Four ways to refine. Recovery is thousandths of the metal in the ore; cost is credits per tonne of ore.
+// No method beats another on yield, cost and speed at once. A test holds this to be true.
+[
+    (key: "slow_leach", name: "Slow leach", recovery: 920, cost: 26, base_minutes: 90, minutes_per_tonne: 3, quality: 60),
+    (key: "steady_melt", name: "Steady melt", recovery: 820, cost: 18, base_minutes: 35, minutes_per_tonne: 2, quality: 0),
+    (key: "cold_crush", name: "Cold crush", recovery: 700, cost: 7, base_minutes: 60, minutes_per_tonne: 2, quality: -40),
+    (key: "rush", name: "Rush", recovery: 620, cost: 40, base_minutes: 6, minutes_per_tonne: 1, quality: -120),
+]

@@ -1,0 +1,36 @@
+// Dray & Sons Wren, 14 m runabout. A small Tern: same habits, lighter in every gust.
+// Sizes follow the roster in docs/REQUIREMENTS.md. Masses, engines and air figures are ours.
+(
+    name: "Wren",
+    maker: "Dray & Sons",
+    size: (14.0, 3.9, 10.0),
+    dry_mass: 8000.0,
+    fuel_capacity: 3600.0,
+    cargo_capacity: 2000.0,
+    gyration: (3.36, 3.5, 1.7),
+    main: (thrust: 190000.0, exhaust: 40000.0, nozzle_loss: 0.12, spool: 0.8, boost: 1.5),
+    lift: Some((
+        engine: (thrust: 155000.0, exhaust: 14000.0, nozzle_loss: 0.05, spool: 0.4, boost: 1.0),
+        nozzles: [(1.08, -1.17, -2.52), (-1.08, -1.17, -2.52), (1.08, -1.17, 2.52), (-1.08, -1.17, 2.52)],
+        reserve: 0.0,
+    )),
+    thrusters: (push: (43500.0, 43500.0, 61200.0), torque: (126000.0, 94300.0, 64700.0), exhaust: 25000.0),
+    wing: Some((
+        area: 48.0, span: 10.0, chord: 5.28,
+        lift_slope: 3.2, lift_zero: 0.08, stall: 0.33,
+        flap_lift: 0.45, flap_drag: 0.045, induced: 0.12,
+        control: (0.35, 0.08, 0.05), flap_travel: 0.45,
+    )),
+    hull: (
+        drag_front: 2.022, drag_side: 31.7, drag_belly: 63.0,
+        drag_gear: 1.68, drag_panels: 5.712, drag_brake: 5.334,
+        weathercock: 0.05, damping: 0.5,
+    ),
+    heat: (intake: 10.0, off_belly: 1.8, capacity: 9000.0, limit: 1650.0),
+    gear: (
+        feet: [(0.0, -2.304, -4.34), (1.26, -2.304, 3.08), (-1.26, -2.304, 3.08)],
+        stroke: 0.35, time: 4.0, time_by_hand: 12.0, max_speed: 130.0, max_sink: 4.0, wheels: true,
+    ),
+    limits: (turn_rate: (0.8, 0.55, 1.6), g: 4.5, panel_time: 5.0, mode_time: 4.0),
+    drive: (speed: 1.0, fuel_rate: 1.8),
+)
