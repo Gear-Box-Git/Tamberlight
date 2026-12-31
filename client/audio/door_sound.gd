@@ -134,11 +134,8 @@ func _place_door(id: int, place: Place, point: String, goal: float) -> void:
 
 func _ship_door(id: int, ship: ShipModel, point: String, goal: float) -> void:
 	var d := ship.data.door(point)
-	# Docked, only the leaf opens, as drawn.
-	if goal > 0.5 and director._game.has_method("docked_door") and director._game.call("docked_door", id) == point:
-		goal = ShipModel.LEAF
 	var key := "%d %s" % [id, point]
-	if d.is_empty() or _turned(key, goal) or ship.group_value(d.group) == goal:
+	if d.is_empty() or _turned(key, goal) or ship.door_open(d.group) == goal:
 		return
 	var outer: bool = "outside" in d.joins
 	var area: float = d.size.x * d.size.y
@@ -159,7 +156,7 @@ func _ship_door(id: int, ship: ShipModel, point: String, goal: float) -> void:
 		_play(SHIP["open"], ship.to_global(at), loss.call())  # the seal lets go first
 	if kind == SHIP: # one step from your ears, in a quiet cabin
 		db = -4.0 if d.airtight else -8.0
-	_begin(key, kind, ship, ship.to_global(at), goal, ship.group_value.bind(StringName(d.group)), loss, db, pitch)
+	_begin(key, kind, ship, ship.to_global(at), goal, ship.door_open.bind(StringName(d.group)), loss, db, pitch)
 
 
 ## True if the door is already on its way: it is turned round, or this is another leaf of it.
