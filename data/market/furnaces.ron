@@ -1,0 +1,7 @@
+// Where ore can be melted, and what each place adds to the method's cost, in credits per tonne of ore.
+// Vantry digs its own stone, so its furnace charges more for it. Without that, nobody would fly to the
+// refinery. Corrin Ring has no furnace: everybody there lives on the same air.
+[
+    (place: "harrow_refinery", takes: [("lampstone", 0), ("metal_ore", 0)]),
+    (place: "vantry", takes: [("lampstone", 140), ("metal_ore", 0)]),
+]

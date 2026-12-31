@@ -229,7 +229,7 @@ class Worn(Kit):
 
     def on(self, part, side=1):
         name = part + ("_r" if side > 0 else "_l") if part in SIDED else part
-        j = JOINTS[part]
+        j = JOINTS["chest" if part == "hose" else part]
         return self.node(name, (j[0] * (side if part in SIDED else 1), j[1], j[2]), None)
 
     def patch(self, skin, t, a, mat, off=0.004, thick=0.006, shape=5.0, dome=0.0, across=10, along=10, taper=(1.0, 1.0),

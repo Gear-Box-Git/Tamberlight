@@ -15,4 +15,5 @@ pub mod pilot;
 pub mod run;
 pub mod sim_link;
 pub mod stand_in;
+pub mod trader;
 pub mod walker;

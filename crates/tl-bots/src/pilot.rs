@@ -26,6 +26,8 @@ pub enum Stage {
     /// Every pad is taken: told to wait.
     Queueing,
     Landing,
+    /// As far as it goes if it was told only to fly.
+    Landed,
     Delivering,
     Paid,
 }
@@ -46,6 +48,8 @@ const HOVER: f64 = 5.0;
 
 pub struct Pilot {
     pub stage: Stage,
+    /// Leaves the crate alone and stays in its seat, for bots with other business.
+    pub only_fly: bool,
     pub balance: Option<i64>,
     /// Stage of the first delivery, as last told.
     pub job_stage: Option<u8>,
@@ -79,13 +83,14 @@ pub struct Pilot {
     cleared: Option<u16>,
     queued: Option<u16>,
     pending: Option<(u32, &'static str, u64)>,
-    wait_until: u64,
+    pub(crate) wait_until: u64,
 }
 
 impl Default for Pilot {
     fn default() -> Self {
         Self {
             stage: Stage::Joining,
+            only_fly: false,
             balance: None,
             job_stage: None,
             refusals: vec![],
@@ -118,6 +123,11 @@ impl Default for Pilot {
 }
 
 impl Pilot {
+    /// For bots with other business than the first delivery.
+    pub fn only_flying() -> Self {
+        Self { only_fly: true, ..Self::default() }
+    }
+
     /// Where it last saw itself.
     pub fn position(&self) -> Option<Pose> {
         self.seen.get(&self.me?).map(|s| s.0)
@@ -128,7 +138,8 @@ impl Pilot {
             // What was seen is out of date; what was done is not.
             let old = std::mem::take(self);
             *self = Self {
-                stage: if old.stage == Stage::Paid { Stage::Paid } else { Stage::Joining },
+                stage: if matches!(old.stage, Stage::Paid | Stage::Landed) { old.stage } else { Stage::Joining },
+                only_fly: old.only_fly,
                 refusals: old.refusals,
                 faults: old.faults,
                 balance: old.balance,
@@ -217,22 +228,28 @@ impl Pilot {
                 }
                 GameEvent::Tower { station, line: TowerLine::Cleared { .. } } => (self.cleared, self.queued) = (Some(station), None),
                 GameEvent::Tower { station, line: TowerLine::Queue { .. } } => self.queued = Some(station),
-                GameEvent::Tower { line: TowerLine::Landed, .. } => self.cleared = None,
+                GameEvent::Tower { station, line: TowerLine::Landed } => {
+                    self.cleared = None;
+                    if self.only_fly && station == body::VANTRY {
+                        self.stage = Stage::Landed;
+                    }
+                }
                 GameEvent::Jobs { offers, active, balance } => {
                     self.balance = Some(balance);
-                    self.offers = offers;
+                    // There may be other jobs, which are somebody else's business.
+                    self.offers = offers.into_iter().filter(|j| j.key == JOB).collect();
                     self.knows_jobs = true;
-                    let job = active.first();
+                    let job = active.iter().find(|j| j.key == JOB);
                     self.job = job.map(|j| j.id);
                     if let Some(j) = job {
                         self.job_stage = Some(j.stage);
                         self.crates = j.crates.clone();
                         self.before.get_or_insert(balance);
-                    } else if self.before.is_some_and(|b| balance > b) {
+                    } else if !self.only_fly && self.before.is_some_and(|b| balance > b) {
                         self.stage = Stage::Paid; // while we were away
                     }
                 }
-                GameEvent::JobChanged { job, stage, done } => {
+                GameEvent::JobChanged { job, stage, done } if self.job == Some(job) || self.offers.iter().any(|o| o.id == job) => {
                     (self.job, self.job_stage) = ((!done).then_some(job), Some(stage));
                     if done {
                         self.stage = Stage::Paid;
@@ -282,7 +299,7 @@ impl Pilot {
         let looks = self.looks?;
         let seated = looks.stance == Stance::Seated;
         let still = if seated { Control::Pilot(PilotInput { gear_down: true, ..Default::default() }) } else { Control::Foot(self.walker.stand()) };
-        if self.stage == Stage::Paid {
+        if matches!(self.stage, Stage::Paid | Stage::Landed) {
             return Some((still, None));
         }
         if self.job.is_none() {
@@ -291,7 +308,7 @@ impl Pilot {
             return Some((still, offer.map(|offer| ("accepting the job", Action::AcceptJob { offer }))));
         }
         let step = self.job_stage?;
-        if step > LOAD && step < DELIVER && seated {
+        if (self.only_fly || step > LOAD && step < DELIVER) && seated {
             let (input, ask) = self.fly(pose);
             return Some((Control::Pilot(input), ask));
         }

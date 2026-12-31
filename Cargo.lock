@@ -1266,6 +1266,7 @@ dependencies = [
  "tl-foot",
  "tl-jobs",
  "tl-ledger",
+ "tl-market",
  "tl-net",
  "tl-server",
  "tl-sim",
@@ -1286,6 +1287,7 @@ dependencies = [
  "tl-flight",
  "tl-foot",
  "tl-jobs",
+ "tl-market",
  "tl-net",
  "tl-sim",
  "tl-world",
@@ -1374,6 +1376,7 @@ name = "tl-ledger"
 version = "0.0.1"
 dependencies = [
  "serde",
+ "serde_json",
  "tl-core",
 ]
 
@@ -1435,6 +1438,7 @@ dependencies = [
  "tl-foot",
  "tl-jobs",
  "tl-ledger",
+ "tl-market",
  "tl-net",
  "tl-sim",
  "tl-store",
