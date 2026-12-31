@@ -110,6 +110,14 @@ impl Identity {
     pub fn account(&self) -> AccountId {
         self.fingerprint().account()
     }
+    /// Secret bytes for one purpose, the same every time this identity is loaded.
+    pub(crate) fn secret(&self, purpose: &str) -> [u8; 32] {
+        let mut h = Sha256::new();
+        h.update((purpose.len() as u64).to_le_bytes());
+        h.update(purpose);
+        h.update(&self.key);
+        h.finalize().into()
+    }
     pub(crate) fn chain(&self) -> Vec<CertificateDer<'static>> {
         vec![CertificateDer::from(self.cert.clone())]
     }

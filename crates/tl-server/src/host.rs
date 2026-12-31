@@ -1,0 +1,148 @@
+use crate::game::Game;
+use std::{
+    collections::HashSet,
+    fs,
+    path::{Path, PathBuf},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+use tl_core::{msg::Refusal, AccountId, SNAPSHOT_HZ, TICK_HZ};
+use tl_flight::ShipSpec;
+use tl_jobs::Content;
+use tl_net::{Identity, RefuseReason, Server, ServerEvent, ServerOptions};
+use tl_store::SqliteStore;
+
+pub struct HostOptions {
+    pub bind: std::net::SocketAddr,
+    /// Holds the save and the server's identity.
+    pub folder: PathBuf,
+    /// The game's `data` folder.
+    pub data: PathBuf,
+    pub players: usize,
+}
+
+/// A game that is online.
+pub struct Host {
+    pub game: Game<SqliteStore>,
+    net: Server,
+    online: HashSet<AccountId>,
+    players: usize,
+}
+
+fn unix_now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+fn load_ships(folder: &Path) -> Result<std::collections::HashMap<String, ShipSpec>, String> {
+    let bad = |p: &Path, e: String| format!("{}: {e}", p.display());
+    let mut ships = std::collections::HashMap::new();
+    for entry in fs::read_dir(folder).map_err(|e| bad(folder, e.to_string()))? {
+        let path = entry.map_err(|e| bad(folder, e.to_string()))?.path();
+        if path.extension().is_some_and(|e| e == "ron") {
+            let text = fs::read_to_string(&path).map_err(|e| bad(&path, e.to_string()))?;
+            let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            ships.insert(name, ShipSpec::from_ron(&text).map_err(|e| bad(&path, e))?);
+        }
+    }
+    Ok(ships)
+}
+
+impl Host {
+    pub fn start(options: HostOptions) -> Result<Self, String> {
+        fs::create_dir_all(&options.folder).map_err(|e| format!("{}: {e}", options.folder.display()))?;
+        // The save is opened first: its lock is what stops a second server on one folder.
+        let store = SqliteStore::open(options.folder.join("world.tlsave")).map_err(|e| e.to_string())?;
+        let content = Content::load(&options.data).map_err(|e| e.0)?;
+        let game = Game::open(store, content, load_ships(&options.data.join("ships"))?, unix_now())?;
+        let identity = Identity::load_or_create(&options.folder.join("server.key")).map_err(|e| e.to_string())?;
+        let net = ServerOptions { bind: options.bind, identity, max_connections: options.players * 2 + 16 };
+        let net = Server::start(net).map_err(|e| format!("{}: {e}", options.bind))?;
+        net.finished(game.tick());
+        Ok(Self { game, net, online: HashSet::new(), players: options.players })
+    }
+
+    pub fn net(&self) -> &Server {
+        &self.net
+    }
+
+    /// One tick: what players asked for, then the world, then what they see.
+    pub fn tick(&mut self) {
+        self.game.set_now(unix_now());
+        while let Some(event) = self.net.poll() {
+            match event {
+                ServerEvent::Join { account, conn, name } => {
+                    // Someone who dropped out has a body here still, and keeps their place.
+                    if !self.game.has(account) && self.game.people() >= self.players {
+                        self.net.refuse(account, RefuseReason::Full);
+                        continue;
+                    }
+                    match self.game.join(account, &name) {
+                        Ok(_) => {
+                            self.net.accept(account, conn, self.game.tick());
+                            self.online.insert(account);
+                        }
+                        Err(Refusal::NotAllowed) => self.net.refuse(account, RefuseReason::NotAllowed),
+                        // Something here is broken for now; their client will try again.
+                        Err(_) => self.net.refuse(account, RefuseReason::Restarting),
+                    }
+                }
+                ServerEvent::Leave { account } => {
+                    self.online.remove(&account);
+                    self.game.leave(account);
+                }
+                ServerEvent::Request { account, id, tx, action } => {
+                    let result = self.game.request(account, tx, action);
+                    self.deliver();
+                    self.net.reply(account, id, result);
+                }
+            }
+            // In order, so a `Leave` never overtakes what was said before it.
+            self.deliver();
+        }
+        let net = &self.net;
+        self.game.step(|who, tick| net.take_input(who, tick));
+        let tick = self.game.tick();
+        self.net.finished(tick);
+        self.deliver();
+        if tick.0.is_multiple_of(u64::from(TICK_HZ / SNAPSHOT_HZ)) {
+            for who in &self.online {
+                if let Some((mut snap, own)) = self.game.snapshot(*who) {
+                    self.net.snapshot(*who, &mut snap, own.map(|o| o.to_bytes()).as_deref());
+                }
+            }
+        }
+    }
+
+    fn deliver(&mut self) {
+        for (to, msg) in self.game.take_out() {
+            self.net.send(to, msg);
+        }
+    }
+
+    /// Runs at the right speed until `stop` says so, then saves and tells everyone.
+    pub fn run(mut self, stop: impl Fn() -> bool) {
+        let step = Duration::from_secs(1) / TICK_HZ;
+        let mut next = Instant::now();
+        let mut complained = Instant::now();
+        while !stop() {
+            let now = Instant::now();
+            if now < next {
+                std::thread::sleep(next - now);
+            } else if now - next > Duration::from_millis(500) {
+                // Too far behind to catch up: let the world run slow instead of in jumps.
+                if complained.elapsed() > Duration::from_secs(10) {
+                    eprintln!("running behind by {} ms", (now - next).as_millis());
+                    complained = now;
+                }
+                next = now;
+            }
+            self.tick();
+            next += step;
+        }
+        self.stop();
+    }
+
+    pub fn stop(mut self) {
+        self.game.save();
+        self.net.shutdown();
+    }
+}

@@ -7,12 +7,14 @@ edition = "2021"
 version = "0.0.1"
 
 [workspace.dependencies]
+ctrlc = { version = "3", features = ["termination"] }
 glam = { version = "0.30", features = ["serde"] }
 godot = "0.5.6"
 postcard = { version = "1", features = ["alloc", "use-std"] }
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 rand = "0.9"
 rcgen = { version = "0.14", default-features = false, features = ["ring"] }
+ring = "0.17"
 ron = "0.10"
 rusqlite = { version = "0.44", features = ["backup", "bundled"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
@@ -25,6 +27,8 @@ tl-gear = { path = "crates/tl-gear" }
 tl-jobs = { path = "crates/tl-jobs" }
 tl-ledger = { path = "crates/tl-ledger" }
 tl-net = { path = "crates/tl-net" }
+tl-sim = { path = "crates/tl-sim" }
+tl-store = { path = "crates/tl-store" }
 tl-world = { path = "crates/tl-world" }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
 

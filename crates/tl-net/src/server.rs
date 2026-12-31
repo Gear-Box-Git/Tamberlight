@@ -163,7 +163,8 @@ impl Server {
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).thread_name("tl-net").enable_all().build()?;
         let endpoint = {
             let _in = runtime.enter();
-            Endpoint::server(config, options.bind)?
+            let socket = std::net::UdpSocket::bind(options.bind)?;
+            Endpoint::new(endpoint_config(&options.identity), Some(config), socket, Arc::new(quinn::TokioRuntime))?
         };
         let (tx, rx) = std_mpsc::channel();
         let shared = Arc::new(Shared {
@@ -270,6 +271,32 @@ impl Server {
         self.runtime.block_on(async {
             let _ = timeout(Duration::from_secs(1), self.endpoint.wait_idle()).await;
         });
+    }
+}
+
+/// After a crash, the new server gets packets for connections it knows nothing about. With a key
+/// that outlives it, it can prove to those clients that they should start again at once, rather
+/// than leaving them to time out.
+fn endpoint_config(identity: &Identity) -> quinn::EndpointConfig {
+    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &identity.secret("reset"));
+    let mut config = quinn::EndpointConfig::new(Arc::new(key));
+    config.cid_generator(|| Box::new(RandomIds));
+    config
+}
+
+/// The usual generator marks its ids with a key made at each start, and ignores ids without its
+/// mark. That would silence the reset above.
+struct RandomIds;
+
+impl quinn::ConnectionIdGenerator for RandomIds {
+    fn generate_cid(&mut self) -> quinn::ConnectionId {
+        quinn::ConnectionId::new(&rand::random::<[u8; 8]>())
+    }
+    fn cid_len(&self) -> usize {
+        8
+    }
+    fn cid_lifetime(&self) -> Option<Duration> {
+        None
     }
 }
 
