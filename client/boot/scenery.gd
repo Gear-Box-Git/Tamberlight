@@ -32,11 +32,6 @@ func run_to(seconds: float, eye: Vector3) -> void:
 		_tram.run_to(seconds)
 
 
-## True inside a closed room of any place that is near enough to matter.
-func is_indoors(eye: Vector3) -> bool:
-	return _all().any(func(p: Place) -> bool: return p.is_visible_in_tree() and p.is_indoors(eye))
-
-
 ## The place called `file` standing nearest to `at`. Home hangars all share one file.
 func find(file: String, at: Vector3) -> Place:
 	var best: Place = null
