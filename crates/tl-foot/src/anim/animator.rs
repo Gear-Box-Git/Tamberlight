@@ -13,6 +13,7 @@ pub struct Animator {
     rig: Rig,
     m: Measures,
     mem: Option<Memory>,
+    helmet: bool,
 }
 
 /// What carries over from frame to frame.
@@ -386,7 +387,13 @@ impl Animator {
             m: Measures::new(&rig),
             rig,
             mem: None,
+            helmet: false,
         }
+    }
+
+    /// A helmet keeps the cheek off a stock, so the head stays upright beside it.
+    pub fn set_helmet(&mut self, on: bool) {
+        self.helmet = on;
     }
 
     /// Call when the person's `FrameId` changes (boarding a ship): `turn` and `shift` take old
@@ -1381,12 +1388,13 @@ impl Animator {
         rot[Spine3 as usize] = plan.chest;
         // Behind a long gun's sights the head goes forward and over to the stock.
         let cheek = mem.cheek();
+        let tip = if self.helmet { 0.0 } else { cheek };
         let over = |roll: f32, nod: f32| {
-            let lean = Quat::from_rotation_z(-roll * cheek) * pitch(-nod * cheek);
+            let lean = Quat::from_rotation_z(-roll * tip) * pitch(-nod * cheek);
             plan.head * lean * plan.head.inverse()
         };
         rot[Neck as usize] = over(0.6, 0.30) * plan.chest.slerp(plan.head, 0.45);
-        rot[Head as usize] = plan.head * Quat::from_rotation_z(-CHEEK_ROLL * cheek);
+        rot[Head as usize] = plan.head * Quat::from_rotation_z(-CHEEK_ROLL * tip);
         for i in 0..2 {
             let f = &plan.feet[i];
             let joint = plan.hips + self.hip_offset(i, plan.hips_rot);
