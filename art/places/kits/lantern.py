@@ -60,10 +60,24 @@ def ball(rng, n, r, at, squash=1.0, shell=0.55):
     return np.asarray(at) + d * [1, squash, 1] * (r * rng.uniform(shell, 1, (n, 1))), d
 
 
-L.tree(KIT.add("lg_tree_orange", Mesh()), 3.6, 1.35, 1, "orange")
-L.tree(KIT.add("lg_tree_apple", Mesh()), 4.4, 1.6, 2, "apple", ("#5F8340", "#4E7236", "#7C984C"))
-L.tree(KIT.add("lg_tree_broad", Mesh()), 7.0, 2.7, 3, colors=CANOPY, blobs=14, per=9, leaf=0.32)
-L.tree(KIT.add("lg_tree_slim", Mesh()), 6.4, 1.2, 4, colors=("#7F9A4C", "#94AB59", "#69883F"), leaf=0.22, width=0.8, mound=0.36)
+NEAR = 6            # full plants are drawn up to here (measured from the edge of their 48 m cell), simple copies beyond
+
+
+def grown(name, fn, *a, far=0, **k):
+    """A plant twice: with every leaf for close by, and `name`_far for the rest. put_plant() places both."""
+    fn(KIT.add(name, Mesh(), NEAR), *a, **k)
+    L.afar(fn, KIT.add(name + "_far", Mesh(), far, near=NEAR - 0.6), *a, **k)
+
+
+def put_plant(p, name, at, yaw=0.0, scale=1.0, tint=None, solid=True):
+    p.put(name, at, yaw, scale, tint=tint, solid=solid)
+    p.put(name + "_far", at, yaw, scale, tint=tint, solid=False)
+
+
+grown("lg_tree_orange", L.tree, 3.6, 1.35, 1, "orange")
+grown("lg_tree_apple", L.tree, 4.4, 1.6, 2, "apple", ("#5F8340", "#4E7236", "#7C984C"))
+grown("lg_tree_broad", L.tree, 7.0, 2.7, 3, colors=CANOPY, blobs=14, leaf=0.42)
+grown("lg_tree_slim", L.tree, 6.4, 1.2, 4, colors=("#7F9A4C", "#94AB59", "#69883F"), leaf=0.28, width=0.82, mound=0.36)
 
 
 BED_L, BED_W, BED_H = 6.4, 1.15, 0.5
@@ -80,8 +94,8 @@ def bed(m, fine, kind, seed):
     L.drip(fine, -L_ / 2 - 0.06, L_ / 2 - 0.12, y + 0.01, {"lettuce": 0.175, "tomato": 0.12, "bean": 0.12}.get(kind, 0.0), 0.0)
     x = L_ / 2 - 0.2
     L.stick(fine, "timber_pale", (x, y - 0.05, W / 2 - 0.09), (x, y + 0.2, W / 2 - 0.09), 0.02, 0.012, 0.002)
-    fine.box("paper", (0.19, 0.075, 0.01), (x, y + 0.2, W / 2 - 0.08), bevel=0.002, color="#D8CDB4")
-    fine.text("black", {"berry": "BERRIES", "bean": "BEANS", "tomato": "TOMATO"}.get(kind, kind.upper()), 0.034, (x, y + 0.184, W / 2 - 0.0746), depth=0.0004)
+    fine.box("paper", (0.19, 0.075, 0.01), (x, y + 0.2, W / 2 - 0.08), bevel=0, color="#D8CDB4")
+    L.print_label(fine, "paper", {"berry": "BERRIES", "bean": "BEANS", "tomato": "TOMATO"}.get(kind, kind.upper()), 0.034, (x, y + 0.184, W / 2 - 0.0746), color="#1C1C1A")
     m.collide((L_, H, W), (0, H / 2, 0))
     if kind in ("tomato", "bean"):
         m.collide((L_ - 0.2, 1.8, 0.3), (0, H + 0.9, 0))
@@ -90,17 +104,19 @@ def bed(m, fine, kind, seed):
 
 CROPS = ("lettuce", "tomato", "chard", "wheat", "bean", "cabbage", "berry")
 for _i, _k in enumerate(CROPS):
-    bed(KIT.add(f"lg_bed_{_k}", Mesh(), 150), KIT.add(f"lg_bed_{_k}_fine", Mesh(), 16), _k, 50 + _i)
+    bed(KIT.add(f"lg_bed_{_k}", Mesh(), NEAR), KIT.add(f"lg_bed_{_k}_fine", Mesh(), 2, shadow=False), _k, 50 + _i)
+    L.afar(bed, KIT.add(f"lg_bed_{_k}_far", Mesh(), 150, near=NEAR - 0.6), Mesh(), _k, 50 + _i)
 
 
-def put_bed(p, crop, at, yaw=0.0, scale=1.0, tint=None):
-    """A crop bed in a place, with its screws, watering line, stalks and name, which are drawn only from nearby."""
-    p.put(f"lg_bed_{crop}", at, yaw, scale, tint=tint)
-    p.put(f"lg_bed_{crop}_fine", at, yaw, scale, tint=tint, solid=False)
+def put_bed(p, crop, at, yaw=0.0, scale=1.0, tint=None, fine=True):
+    """A crop bed in a place, with its screws, watering line, stalks and name, which are drawn only from nearby.
+    `fine`: False leaves those out, for a bed nobody can come close to."""
+    put_plant(p, f"lg_bed_{crop}", at, yaw, scale, tint)
+    if fine:
+        p.put(f"lg_bed_{crop}_fine", at, yaw, scale, tint=tint, solid=False)
 
 
-@piece(far=60)
-def lg_hedge(m):
+def hedge(m):
     """Clipped hedge 4 m along X, 1 m high: a dark twiggy middle, short clipped shoots all over, stems going into earth."""
     g = np.random.default_rng(6)
     c = L._rgb("#1D2B17")
@@ -114,7 +130,7 @@ def lg_hedge(m):
         x = -1.8 + 0.3 * i
         L.limb(m, [(x, -0.02, g.normal(0, 0.04)), (x + g.normal(0, 0.05), 0.2, g.normal(0, 0.05))], 0.02, 0.014, 5)
     L.soil(m, 4.0, 0.56, 0.015, 6, nx=16, nz=4, amp=0.012, clods=10)
-    n = 2000
+    n = 1150
     f = g.random(n)
     x = g.uniform(-1.97, 1.97, n)
     y = g.uniform(0.08, 0.92, n)
@@ -129,8 +145,11 @@ def lg_hedge(m):
     F = np.column_stack([np.zeros(n), np.full(n, 0.45), np.sign(P[:, 2])])
     F[t] = (0, 1, 0)
     F[e] = np.column_stack([np.sign(x[e]), np.full(e.sum(), 0.45), np.zeros(e.sum())])
-    L.foliage(m, P, D * [1, 1, 0.45] + [0, 0.25, 0], 0.12, g, CANOPY, "oval", 0.72, 0.1, 0.35, g.uniform(0.7, 1.2, n), face=F)
+    L.foliage(m, P, D * [1, 1, 0.45] + [0, 0.25, 0], 0.16, g, CANOPY, "oval", 0.76, 0.1, 0.35, g.uniform(0.7, 1.2, n), face=F)
     m.collide((4, 1, 0.6), (0, 0.5, 0))
+
+
+grown("lg_hedge", hedge)
 
 
 @piece(far=45)
@@ -241,8 +260,8 @@ def cap(m, door):
         for r in (0.52, 0.8):
             if door and abs(pt(a, R * r)[0]) < 3.4 and pt(a, R * r)[1] < 0:
                 continue
-            m.box("steel", (0.75, 0.75, 0.12), pt(a + 5, R * r) + [0, 0, -0.55], rz(a + 5), bevel=0.04)
-            m.box("lamp_warm", (0.5, 0.5, 0.05), pt(a + 5, R * r) + [0, 0, -0.63], rz(a + 5), bevel=0.02)
+            m.box("steel", (0.75, 0.75, 0.12), pt(a + 5, R * r) + [0, 0, -0.55], rz(a + 5), bevel=0)
+            m.box("lamp_warm", (0.5, 0.5, 0.05), pt(a + 5, R * r) + [0, 0, -0.63], rz(a + 5), bevel=0)
     for i in range(12):    # ribs on the garden side
         if door and 7 <= i <= 10:
             continue            # leaves the airlock clear
@@ -263,13 +282,13 @@ def cap(m, door):
         if len(q) < 3:
             continue
         L.limb(m, q, 0.016, 0.005, 3, color=0.8)
-        n = int(8 * top)
+        n = int(5.5 * top)
         f = g.random(n) ** 0.85 * (len(q) - 1)
         k = np.minimum(f.astype(int), len(q) - 2)
         A.append(q[k] + (q[k + 1] - q[k]) * (f - k)[:, None] + np.column_stack([g.normal(0, 0.13, n), g.normal(0, 0.05, n), g.uniform(0.01, 0.07, n)]))
         D.append(np.column_stack([g.normal(0, 0.8, n), np.full(n, -0.5), np.full(n, 0.55)]))
     A, D = np.vstack(A), np.vstack(D)
-    L.foliage(m, A, D, 0.2, g, CANOPY, "oval", 0.9, 0.1, 0.1, face=(0, 0.35, 1))
+    L.foliage(m, A, D, 0.25, g, CANOPY, "oval", 0.92, 0.1, 0.1, face=(0, 0.35, 1))
     if door:                # the hub ring stops on the airlock's roof instead of hanging across the door
         t = np.radians(np.linspace(-27, 207, 27))
         c = R * 0.22 * np.column_stack([np.cos(t), np.sin(t), 0 * t]) + [0, 0, 0.25]
@@ -317,8 +336,8 @@ def lg_deck(m):
             y, x = -2.4 - 2.2 * j, s * (12.6 - 2.0 * j)
             m.box("steel_dark", (3.0, 0.16, BAY - 0.6), (x, y, 0), bevel=0)
             m.box("cloth", (2.7, 0.1, BAY - 0.9), (x, y + 0.13, 0), bevel=0, color="#38542A")
-            p = np.column_stack([x + g.uniform(-1.4, 1.4, 260), np.full(260, y + 0.15), g.uniform(-3.5, 3.5, 260)])
-            leaves(m, p, (0, 1, 0), 0.55, g, GREENS, 0.6, 0.2, 0.7)
+            p = np.column_stack([x + g.uniform(-1.4, 1.4, 120), np.full(120, y + 0.15), g.uniform(-3.5, 3.5, 120)])
+            leaves(m, p, (0, 1, 0), 0.8, g, GREENS, 0.6, 0.2, 0.7)
             m.box("lamp_warm", (0.1, 0.06, BAY - 1), (x, y + 1.7, 0), bevel=0)
             for z in (-3.4, 3.4):
                 m.rod("steel", (x, y, z), (x, -0.4, z), 0.04, seg=6)
@@ -334,12 +353,12 @@ def lg_farm_low(m):
         for s in (-1, 1):
             c = GREENS if g.random() < 0.7 else ("#B99B55", "#A98C4A")
             m.box("cloth", (8.5, 0.7, 1.5), (s * 8, 0.35, z), bevel=0.15, color=c[0])
-            n = 200
+            n = 90
             p = np.column_stack([s * 8 + g.uniform(-4.2, 4.2, n), np.full(n, 0.65), z + g.uniform(-0.7, 0.7, n)])
-            leaves(m, p, (0, 1, 0), 0.7, g, c, 0.5)
+            leaves(m, p, (0, 1, 0), 1.0, g, c, 0.55)
     for s in (-1, 1):
-        p, d = ball(g, 260, 1.7, (s * 2.6, 3.4, g.uniform(-2, 2)), 0.9)
-        leaves(m, p, d, 0.8, g, CANOPY, 0.7)
+        p, d = ball(g, 130, 1.7, (s * 2.6, 3.4, g.uniform(-2, 2)), 0.9)
+        leaves(m, p, d, 1.1, g, CANOPY, 0.75)
     m.box("flagstone", (3, 0.04, BAY), (0, 0.02, 0), bevel=0)
 
 
@@ -375,10 +394,10 @@ def lg_path(m):
 def lg_path_slim(m):
     """Side walk 2 x 4 m of boards."""
     for i in range(16):
-        m.box("timber_pale", (1.96, 0.05, 0.232), (0, 0.01, -1.875 + 0.25 * i), bevel=0.006, color=0.85 + 0.15 * ((i * 7) % 5) / 5)
+        m.box("timber_pale", (1.96, 0.05, 0.232), (0, 0.01, -1.875 + 0.25 * i), bevel=0, skip="-y", color=0.85 + 0.15 * ((i * 7) % 5) / 5)
 
 
-def turf(m, w, d, seed, n):
+def turf(m, w, d, seed, n, fine):
     """Lawn: an uneven sod with a cut earth edge, and blades one triangle each, thicker in some places than others."""
     g = np.random.default_rng(seed)
     q = g.random(6) * 6.28
@@ -386,18 +405,24 @@ def turf(m, w, d, seed, n):
     # the pattern repeats over 4 m so that tiles meet whichever way they are turned
     k = 2 * math.pi / w
     f = lambda x, z: (math.sin(2 * k * x + q[0]) * math.sin(2 * k * z + q[1]) + 0.7 * math.sin(5 * k * x + q[2]) * math.sin(4 * k * z + q[3])) / 1.7
-    m.sheet("lantern_leaf", lambda u, v: ((u - 0.5) * w, 0.025, (0.5 - v) * d), 14, 14,
+    m.sheet("lantern_leaf", lambda u, v: ((u - 0.5) * w, 0.025, (0.5 - v) * d), 8, 8,
             color=lambda u, v: c * (0.72 + 0.22 * f((u - 0.5) * w, (0.5 - v) * d)) * (1 if 0 < u < 1 and 0 < v < 1 else 0.95), both=False)
     m.box("clay", (w, 0.05, d), (0, 0, 0), bevel=0, skip="-y+y", color=L.SOIL)
     x, z = g.uniform(-w / 2, w / 2, 2 * n), g.uniform(-d / 2, d / 2, 2 * n)
     keep = np.array([0.55 + 0.45 * f(a, b) for a, b in zip(x, z)]) > g.random(2 * n) * 0.95
     x, z = x[keep][:n], z[keep][:n]
     o = np.column_stack([x, np.full(len(x), 0.02), z])
-    L.foliage(m, o, np.column_stack([g.normal(0, 0.75, len(x)), np.ones(len(x)), g.normal(0, 0.75, len(x))]), 0.1, g,
-              ("#5E8038", "#6F9145", "#4F7230", "#7C9A50"), "blade", 0.17, 0.3, 0, 1.15, 0.25)
+    L.foliage(fine, o, np.column_stack([g.normal(0, 0.75, len(x)), np.ones(len(x)), g.normal(0, 0.75, len(x))]), 0.115, g,
+              ("#5E8038", "#6F9145", "#4F7230", "#7C9A50"), "blade", 0.24, 0.3, 0, 1.15, 0.25)
 
 
-turf(KIT.add("lg_lawn", Mesh()), 4, 4, 20, 5000)
+turf(KIT.add("lg_lawn", Mesh()), 4, 4, 20, 3000, KIT.add("lg_lawn_blades", Mesh(), 14, shadow=False))
+
+
+def put_lawn(p, at, yaw=0.0, solid=True):
+    """4 m square of lawn; the blades are drawn only from nearby."""
+    p.put("lg_lawn", at, yaw, solid=solid)
+    p.put("lg_lawn_blades", at, yaw, solid=False)
 
 
 @piece(far=140)
@@ -568,7 +593,7 @@ def lg_cottage(m):
     m.collide((2.44, 0.97, 0.64), (1.5, 0.485, -2.0))
 
 
-@piece(far=40)
+@piece(far=6)
 def lg_cottage_inside(m):
     """What stands in the cottage. Apart so that it is drawn only from nearby; put_cottage() places both."""
     g = np.random.default_rng(31)
@@ -632,9 +657,9 @@ def lg_cottage_inside(m):
         m.beam("steel_dark", (x, 1.6, -2.325), (x, 1.73, -2.17), 0.016)
     for i, (c, t) in enumerate((("#A8602C", "HONEY"), ("#7D8A3C", "SAGE"), ("#A83A2A", "PLUM"), ("#C9A25A", "OATS"))):
         L.goods_jar(m, (-2.62 + 0.13 * i, 1.765, -2.235), 8 * (-1) ** i, c, t)
-    for i, (c, h) in enumerate((("#4F6A74", 0.2), ("#8E3B2C", 0.23), ("#5F7F62", 0.19), ("#B08A4A", 0.22))):
+    for i, (c, h) in enumerate((("#4F6A74", 0.214), ("#8E3B2C", 0.222), ("#5F7F62", 0.213), ("#B08A4A", 0.218))):
         m.box("paper", (0.028, h, 0.145), (-1.98 + 0.031 * i, 1.765 + h / 2, -2.24), bevel=0.003, color=c)
-        m.box("paper", (0.022, h - 0.012, 0.004), (-1.98 + 0.031 * i, 1.765 + h / 2, -2.166), bevel=0, color="#D8CDB4" if i % 2 else c)
+        m.printed("forms", f"cottage_{i + 1}", at=(-1.98 + 0.031 * i, 1.765 + h / 2, -2.1665), hold="flat", shadow=False)
     L.clay_pot(m, (-1.5, 1.765, -2.23), 0, 0.055, 0.1, "fern", 1)
     L.rug(m, (-0.1, y, 0.35), 0, 1.9, 1.3)
     # clothes hooks and a coat by the door
@@ -961,19 +986,24 @@ def lg_lamp_post(m):
     m.collide((0.16, 2.5, 0.16), (0, 1.25, 0))
 
 
+def path_light(p, at, energy=2.6, reach=9.0):
+    """What a lamp post, or a pair of them, throws on the ground round it. No shadow. `at` is the ground between them."""
+    p.light(np.asarray(at, float) + [0, 2.75, 0], "#FFC98A", energy, reach, far=70)
+
+
 @piece(far=140)
 def lg_rail(m):
     """Timber hand rail, 4 m along X, on steel posts with foot plates and three taut wires."""
     for x in (-1.96, 0, 1.96):
-        m.box("steel_dark", (0.045, 0.99, 0.012), (x, 0.5, -0.016), bevel=0.002)
-        m.box("steel_dark", (0.045, 0.99, 0.012), (x, 0.5, 0.016), bevel=0.002)
-        m.box("steel_dark", (0.075, 0.01, 0.14), (x, 0.005, 0), bevel=0.002)
-        m.box("steel_dark", (0.07, 0.012, 0.08), (x, 0.992, 0), bevel=0.002)
+        m.box("steel_dark", (0.045, 0.99, 0.012), (x, 0.5, -0.016), bevel=0, skip="-y+y")
+        m.box("steel_dark", (0.045, 0.99, 0.012), (x, 0.5, 0.016), bevel=0, skip="-y+y")
+        m.box("steel_dark", (0.075, 0.01, 0.14), (x, 0.005, 0), bevel=0, skip="-y")
+        m.box("steel_dark", (0.07, 0.012, 0.08), (x, 0.992, 0), bevel=0, skip="+y")
         for y in (0.3, 0.55, 0.8):
-            m.rod("steel_bright", (x - 0.03, y, 0), (x + 0.03, y, 0), 0.011, seg=6, caps=True)
+            m.rod("steel_bright", (x - 0.03, y, 0), (x + 0.03, y, 0), 0.011, seg=5)
     m.box("timber", (4, 0.055, 0.11), (0, 1.0255, 0), bevel=0.018)
     for y in (0.3, 0.55, 0.8):
-        m.rod("steel_bright", (-2, y, 0), (2, y, 0), 0.004, seg=5)
+        m.rod("steel_bright", (-2, y, 0), (2, y, 0), 0.004, seg=4)
     m.collide((4, 1.08, 0.1), (0, 0.54, 0))
 
 

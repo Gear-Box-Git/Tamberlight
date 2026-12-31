@@ -12,7 +12,7 @@ from ..kit.place import Place
 from ..kits import lantern_domes as ld
 from ..kits import props
 from ..kits import props_lantern as L
-from ..kits.lantern import KIT as GARDEN
+from ..kits.lantern import KIT as GARDEN, path_light
 from ..kits.lantern_domes import CREAM
 from ..kits.station import KIT as STATION
 
@@ -143,7 +143,7 @@ def build():
         p.point(f"bed_{k + 1}", "bed", (-2.7, 0, z), 1.3, label="Sleep")
     p.put("ld_table", (1.7, 0.03, 19.6), 90)
     ld.stove(p, m, (3.45, 0.03, 17.4), -90, 3.72, False)
-    p.put("pr_locker", (3.95, 0.03, 21.6), -90, tint="#C8D4C4")
+    p.put("pr_locker", (4.19, 0.03, 21.6), -90, tint="#C8D4C4")
     L.rug(m, (-0.75, 0.03, 20.6), 90, 3.6, 2.2)
     p.point("term_radio", "terminal", (3.2, 0, 22.3), 1.4, label="Radio")
     for x, w in ((0.0, 0.8),):          # radio table between the locker and the bunk
@@ -200,7 +200,10 @@ def build():
         m.tube("steel", [b + ry(60 * i) @ np.array([0.625 * math.cos(a), 1.9 + 0.625 * math.sin(a), 0]) for a in t], 0.012, 8, color=ld.BRONZE)
     m.sphere("lamp_warm", 0.6, b + [0, 1.9, 0], seg=36, rings=18)
     m.collide((0.8, 2.4, 0.8), b + [0, 1.2, 0])
-    p.light(b + [0, 1.9, 0], "#FFC98A", 6.0, 24, far=600)
+    p.light(b + [0, 1.9, 0], "#FFC98A", 12.0, 28, far=600)
+    for x, y in ((20.4, 0.0), (6.1, TOP - 0.03)):       # the foot and the head of the steps
+        p.put("lg_lamp_post", (x, y, 12.6))
+        p.light((x - 0.3, y + 2.75, 13.4), "#FFC98A", 3.2, 10, far=90)
     p.point("term_beacon", "terminal", b + [1.3, 0, 0], 1.5, label="Beacon")
     for z in range(5):
         for s in (-1, 1):
@@ -208,6 +211,7 @@ def build():
             m.collide((0.06, 1.6, 0.06), (s * 2.6, 0.8, 34.3 + 1.0 * z))
     for s in (-1, 1):
         p.put("lg_lamp_post", (s * 3.4, 0, 35.0))
+    path_light(p, (0, 0, 35.6), 3.4, 10)
     p.put("ld_mast", (-15, 0, 34), 10)
     p.put("lg_fuel_post", (15.8, 0, PAD_Z), -90)
     p.point("term_fuel", "terminal", (14.7, 0, PAD_Z), 1.8, label="Fuel pump")

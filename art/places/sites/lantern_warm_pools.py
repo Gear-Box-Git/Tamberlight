@@ -11,7 +11,7 @@ from ..kit.place import Place
 from ..kits import lantern_domes as ld
 from ..kits import props
 from ..kits import props_lantern as L
-from ..kits.lantern import KIT as GARDEN
+from ..kits.lantern import KIT as GARDEN, path_light
 from ..kits.lantern_domes import CREAM, side
 from ..kits.station import KIT as STATION
 
@@ -212,6 +212,7 @@ def build():
     p.put("ld_mast", (17, 0, 10), 40)
     for s in (-1, 1):
         p.put("lg_lamp_post", (2.0 * s, 0, 17.2))
+    path_light(p, (0, 0, 17.2), 3.4, 10)
     p.put("lg_fuel_post", (-15.8, 0, PAD_Z), 90)
     p.point("term_fuel", "terminal", (-14.7, 0, PAD_Z), 1.8, label="Fuel pump")
     p.own_mesh("building", m)

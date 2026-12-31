@@ -7,7 +7,7 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import I3, SANS, SERIF, Mesh, _font, _layout, rx, ry, rz, smooth_path
+from ..kit.mesh import I3, SANS, SERIF, Mesh, _font, _layout, align_y, rx, ry, rz, smooth_path
 from ..kit import screens
 from ..kit.place import Kit
 from . import props
@@ -130,6 +130,8 @@ def bowl(m, r, depth, neck, y=0.0, at=(0, 0, 0), seed=1, windows=True):
                 r = q @ rx(tilt)
                 m.prism("white_panel" if g.random() < 0.85 else "wall_panel_dark", [(-w0, -y), (w0, -y), (w1, y), (-w1, y)], 0.1, at + q @ mid - r @ np.array([0, 0, 0.05]), r @ rx(90),
                         bottom=False, color=0.75 + 0.25 * g.random())
+            else:
+                continue
             if windows and k == 0 and i % 2:
                 m.box("window_warm", (w * 0.5, ln * 0.35, 0.05), at + q @ (mid + [0, 0, 0.07]), q @ rx(tilt), bevel=0, skip="-z")
     m.lathe("steel_dark", [(neck * 0.35, pr[-1][1] - neck * 2.2), (neck * 0.9, pr[-1][1] - 0.4), (neck, pr[-1][1] + 0.3)], at, seg=20)
@@ -206,7 +208,7 @@ def pad(m, r=17.0, number="1", at=(0, 0, 0), yaw=0.0, solid=True, edge=True):
 def stone(m, at, r, g, mat="rock", color="#A8714F", squash=0.7):
     """A weathered stone: lumps, a flat or two and a darker foot. Bigger ones get more faces."""
     at, ph = np.asarray(at, float), g.random(5) * 6.28
-    nu, nv = (14, 8) if r > 0.25 else (9, 5) if r > 0.08 else (6, 3)
+    nu, nv = (11, 6) if r > 0.25 else (8, 4) if r > 0.08 else (5, 3)
     cut = [(d / np.linalg.norm(d), g.uniform(0.62, 0.85)) for d in g.normal(0, 1, (4, 3))]
 
     def f(u, v):
@@ -390,16 +392,16 @@ def ld_sick_bed(m):
         m.box("enamel", (0.03, 0.06, 1.98), (s * 0.45, 0.4, 0), bevel=0.008, color=c)
         for z in (-0.86, 0.86):
             m.rod("steel_satin", (s * 0.42, 0.11, z), (s * 0.42, 0.4, z), 0.017, seg=10)
-            m.rod("rubber", (s * 0.42 - 0.014, 0.05, z + 0.015), (s * 0.42 + 0.014, 0.05, z + 0.015), 0.05, seg=16, caps=True)
+            m.rod("rubber", (s * 0.42 - 0.014, 0.05, z + 0.015), (s * 0.42 + 0.014, 0.05, z + 0.015), 0.05, seg=12, caps=True)
             for e in (-0.02, 0.02):
-                m.box("steel_satin", (0.004, 0.09, 0.035), (s * 0.42 + e, 0.08, z + 0.008), bevel=0.001)
-            m.box("steel_satin", (0.044, 0.006, 0.04), (s * 0.42, 0.122, z + 0.005), bevel=0.001)
+                m.box("steel_satin", (0.004, 0.09, 0.035), (s * 0.42 + e, 0.08, z + 0.008), bevel=0)
+            m.box("steel_satin", (0.044, 0.006, 0.04), (s * 0.42, 0.122, z + 0.005), bevel=0)
         # folded-down side rail
         for y in (0.34, 0.47):
             m.rod("steel_satin", (s * 0.485, y, -0.45), (s * 0.485, y, 0.35), 0.009, seg=8, caps=True)
         for z in (-0.42, -0.05, 0.32):
             m.rod("steel_satin", (s * 0.485, 0.34, z), (s * 0.485, 0.47, z), 0.007, seg=6)
-            m.rod("steel_satin", (s * 0.46, 0.4, z), (s * 0.485, 0.4, z), 0.01, seg=6)
+            m.rod("steel_satin", (s * 0.46, 0.4, z), (s * 0.485, 0.4, z), 0.01, seg=5)
     m.box("enamel", (0.88, 0.04, 1.94), (0, 0.435, 0), bevel=0.006, color=c)
     for s in (-1, 1):
         m.rod("steel_satin", (s * 0.435, 0.435, -1.03), (s * 0.435, 0.435, 1.03), 0.014, seg=8)
@@ -408,10 +410,10 @@ def ld_sick_bed(m):
     L.soft_pillow(m, (0, 0.592, -0.74), 3, 0.6, 0.38, 0.12, "#DDD8CC", 2)
     for z, h in ((-1.03, 1.0), (1.03, 0.72)):       # curved ends with a grip
         for s in (-1, 1):
-            m.tube("steel_satin", smooth_path([(s * 0.44, 0.38, z), (s * 0.44, h - 0.08, z), (s * 0.4, h, z), (s * 0.3, h + 0.01, z), (0, h + 0.01, z)], 4), 0.015, 8, caps=False)
+            m.tube("steel_satin", smooth_path([(s * 0.44, 0.38, z), (s * 0.44, h - 0.08, z), (s * 0.4, h, z), (s * 0.3, h + 0.01, z), (0, h + 0.01, z)], 3), 0.015, 6, caps=False)
         m.box("timber_pale", (0.865, h - 0.52, 0.018), (0, (h + 0.42) / 2, z), bevel=0.006)
     m.box("plastic", (0.2, 0.27, 0.006), (0.12, 0.6, 1.047), bevel=0.002, color="#7A5C43")       # chart on the foot
-    m.box("paper", (0.17, 0.22, 0.002), (0.12, 0.59, 1.0512), bevel=0, color="#E6DFCE")
+    m.printed("forms", "sick_chart", at=(0.12, 0.59, 1.0502), hold="flat", shadow=False)
     m.box("steel_clean", (0.07, 0.02, 0.01), (0.12, 0.725, 1.052), bevel=0.002)
     m.tube("plastic", [(0.02, 0.49, 1.055), (0.05, 0.52, 1.055), (0.05, 0.63, 1.055)], 0.003, 5, color="#2C5A7A")
     # cabinet: drawer, door, water and flowers
@@ -434,7 +436,7 @@ def ld_sick_bed(m):
     for i in range(5):
         d = ry(72 * i) @ np.array([0.2, 0, 0])
         m.beam("steel_satin", (x, 0.075, z), (x + d[0], 0.055, z + d[2]), 0.022)
-        m.sphere("rubber", 0.024, (x + d[0], 0.024, z + d[2]), seg=8, rings=6)
+        m.sphere("rubber", 0.024, (x + d[0], 0.024, z + d[2]), seg=6, rings=4)
     m.rod("steel_satin", (x, 0.06, z), (x, 1.92, z), 0.013, seg=10)
     m.tube("steel_satin", [(x - 0.12, 1.95, z), (x - 0.1, 1.92, z), (x + 0.1, 1.92, z), (x + 0.12, 1.95, z)], 0.006, 6)
     m.merge(Mesh().lathe("enamel", [(0, 0), (0.028, 0.012), (0.05, 0.05), (0.05, 0.15), (0.03, 0.18), (0, 0.185)], seg=14, color="#C9DAD8", crease=70), (x - 0.1, 1.735, z), scale=(1, 1, 0.45))
@@ -522,13 +524,9 @@ def ld_table(m):
     m.collide((3.2, 0.8, 0.95), (0, 0.4, 0))
 
 
-SEEDS = {   # what is written on the drawers of each aisle, four to six letters so that it can be read
-    "grains": ("RYE", "OATS", "EMMER", "SPELT", "TEFF", "BARLEY", "RICE", "WHEAT", "MILLET", "MAIZE", "DURUM"),
-    "roots": ("BEET", "YAM", "TARO", "TURNIP", "CARROT", "RADISH", "LEEK", "ONION", "GARLIC", "SWEDE", "CELERY"),
-    "leaves": ("KALE", "SORREL", "CHARD", "CRESS", "ENDIVE", "SAGE", "MINT", "BASIL", "DILL", "PARSLEY", "ROCKET"),
-    "fruit": ("PLUM", "QUINCE", "PEAR", "FIG", "MELON", "GRAPE", "CHERRY", "APPLE", "SLOE", "MEDLAR", "GUAVA"),
-    "trees": ("OAK", "ASH", "BIRCH", "ALDER", "HAZEL", "YEW", "ROWAN", "LARCH", "ELM", "WILLOW", "LIME"),
-    "flowers": ("POPPY", "ASTER", "LILY", "VIOLET", "IRIS", "COSMOS", "SQUILL", "BORAGE", "TULIP", "PEONY", "YARROW"),
+SEEDS = {   # which of the 88 printed labels (art/print, set "lantern") each aisle's drawers carry, several drawers to a kind
+    "grains": range(1, 34), "roots": range(44, 59), "leaves": [*range(34, 44), *range(71, 78)],
+    "fruit": [*range(59, 71), 85], "trees": range(78, 85), "flowers": (86, 87, 88, 27, 29, 31, 30),
 }
 SHELF_X = [-1.05 + 0.3 * i for i in range(8)]
 SHELF_Y = [0.235 + 0.215 * j for j in range(11)]
@@ -537,7 +535,7 @@ SHELF_OUT = {(1, 4): 0.16, (5, 6): 0.09, (6, 2): 0.05}
 
 @piece(far=70)
 def ld_seed_shelf(m):
-    """Seed library: 2.4 m of drawers, 2.6 m high, front to +Z, one or two left open. The names are apart, in ld_seed_names_*."""
+    """Seed library: 2.4 m of drawers, 2.6 m high, front to +Z, one or two left open. The labels are apart, in ld_seed_names_*."""
     g = np.random.default_rng(8)
     m.box("timber_dark", (2.32, 0.1, 0.36), (0, 0.05, -0.04), bevel=0.004)
     m.box("timber", (2.36, 2.48, 0.012), (0, 1.35, -0.234), bevel=0)
@@ -558,7 +556,6 @@ def ld_seed_shelf(m):
                     m.box("paper", (0.11, 0.14, 0.004), (x - 0.06 + 0.12 * (k % 2), y - 0.012 + 0.01 * (k % 3), 0.178 + 0.02 * k), rx(-6), bevel=0, color=("#D8CDB4", "#C9B98A", "#B9C4A4")[k % 3])
             z = 0.193 + out
             m.box("steel", (0.144, 0.056, 0.003), (x, y + 0.035, z + 0.0017), bevel=0, skip="-z", color=BRONZE)
-            m.box("paper", (0.13, 0.043, 0.001), (x, y + 0.035, z + 0.0058), bevel=0, skip="-z", color="#E9E0C9")
             a = [(0.034, 0.0), (0.03, 0.017), (0.0, 0.024), (-0.03, 0.017), (-0.034, 0.0)]     # cup pull
             for (x0, d0), (x1, d1) in zip(a, a[1:]):
                 n = np.array([d1 - d0, 0.0, x0 - x1])
@@ -571,13 +568,10 @@ def ld_seed_shelf(m):
 
 
 for _aisle, _names in SEEDS.items():
-    _m = KIT.add(f"ld_seed_names_{_aisle}", Mesh(), 8)
-    _k = 0
+    _m, _k = KIT.add(f"ld_seed_names_{_aisle}", Mesh(), 70, shadow=False), 0
     for _j, _y in enumerate(SHELF_Y[::-1]):
         for _i, _x in enumerate(SHELF_X):
-            _s = _names[(_k * 7 + _j) % len(_names)]
-            _o = SHELF_OUT.get((_i, 10 - _j), 0.0)
-            L.print_label(_m, "black", _s, min(0.024, 0.115 / len(_s) / 0.5), (_x, _y + 0.026, 0.2 + _o))
+            _m.printed("lantern", f"seed_{_names[_k * len(_names) // 88]:02d}", at=(_x, _y + 0.035, 0.1965 + SHELF_OUT.get((_i, 10 - _j), 0.0)), hold="flat", shadow=False)
             _k += 1
 
 
@@ -643,6 +637,10 @@ def ld_mast(m):
             m.rod("steel", d + [0, i, 0], e + [0, i + 1, 0], 0.016, seg=4)
         f = ry(120 * k) @ np.array([5, 0, 0])
         m.rod("steel_bright", f, (0, 11, 0), 0.012, seg=4)
+        e = [0, 11, 0] - f        # a yellow sleeve as high as a person, and solid
+        e /= np.linalg.norm(e)
+        m.rod("yellow", f + e * 0.3, f + e * 2.7, 0.03, seg=8, caps=True)
+        m.collide((0.07, 2.7, 0.07), f + e * 1.35, align_y(e))
         m.box("concrete", (0.5, 0.3, 0.5), f + [0, 0.1, 0], bevel=0.03)
     m.rod("steel", (-1.4, 12.4, 0), (1.4, 12.4, 0), 0.03, seg=6)
     for i in range(3):
