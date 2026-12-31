@@ -46,3 +46,7 @@ The clients ran on the same four cores as the server, over a connection inside t
 ## What is never sent
 
 People and crates inside a shut ship, except the pilot from within 200 m. Ships behind a moon. Things added with `Sight::add_hidden`, except to those who found them. Not yet covered: people behind the walls of buildings.
+
+## Several servers
+
+`crates/tl-match` decides which shard each player goes to, reunites groups, opens copies of crowded halls, and refuses to let anyone change shard, or log out and back in, to escape a fight, stolen cargo or a bounty. It has the rules and their tests only. Nothing runs several servers yet, so no player meets it.
