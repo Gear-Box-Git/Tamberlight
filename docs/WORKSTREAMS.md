@@ -25,6 +25,7 @@ Eighteen tracks. A to K build milestone 1. L to R run ahead of it, and nothing t
 | **N. Markets and law** | `crates/tl-market`, `crates/tl-law`, `data/market`, `data/law` |
 | **O. Stories** | `crates/tl-residents`, `data/stories`, `data/characters` |
 | **P. Animals** | `crates/tl-animals`, `data/animals`, `art/animals`, `client/assets/animals`, `client/animals` |
+| **R. Foot combat and law** | `crates/tl-body`, `crates/tl-server/src/fight`, `crates/tl-sim/src/shot.rs`, `crates/tl-core/src/fight.rs`, `client/fight`, `data/body`, `data/fight` |
 | **Q. Look** | `client/look`, `tools/look` |
 | **R. Bases and crafting** | `crates/tl-bases`, `crates/tl-craft`, `data/bases`, `data/craft`, `art/bases`, `client/bases`, `client/assets/bases` |
 | **S. Crews and ship combat** | `crates/tl-combat`, `crates/tl-server/src/combat.rs`, `crates/tl-client/src/combat.rs`, `client/combat`, `data/combat`, `art/audio/gen_combat.py` |
@@ -51,7 +52,7 @@ All shared types are in `crates/tl-core`, which compiles today. Each track expos
 Allowed crate dependencies. A crate may use any layer above its own, never its own layer or below:
 
 1. `tl-core`
-2. `tl-flight`, `tl-foot`, `tl-ledger`, `tl-gear`, `tl-systems`, `tl-animals`, `tl-law`
+2. `tl-flight`, `tl-foot`, `tl-ledger`, `tl-gear`, `tl-systems`, `tl-animals`, `tl-law`, `tl-body`
 3. `tl-world`, `tl-jobs`, `tl-social`, `tl-market`, `tl-residents`, `tl-store`, `tl-net`
 4. `tl-craft`, then `tl-bases`, which may use it: what players make and build
 5. `tl-sim`: one tick of a ship or person with everything around it, shared by server and client. Owned by D

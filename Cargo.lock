@@ -1247,6 +1247,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tl-body"
+version = "0.0.1"
+dependencies = [
+ "ron",
+ "serde",
+ "tl-core",
+]
+
+[[package]]
 name = "tl-bots"
 version = "0.0.1"
 dependencies = [

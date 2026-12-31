@@ -7,7 +7,7 @@ import unittest
 
 import numpy as np
 
-from .check import tern, walk
+from .check import rot, tern, walk
 from .kit.place import OUT
 
 PLACES = ["corrin_hangar", "vantry"] + ["reefwright_" + n for n in (
@@ -116,6 +116,38 @@ class Places(unittest.TestCase):
                     for h in (0.5, 1.0, 1.6):
                         hit = np.flatnonzero(inside(p + (0, h, 0), np.array([0.22, 0, 0.22])))
                         self.assertEqual([box[i]["at"] for i in hit], [], f"{n}: something solid at {p}")
+
+    def test_only_what_hides_people_is_opaque(self):
+        from .kit import opaque
+        from .kit.mesh import Mesh
+        from .kit.place import Place
+        m = Mesh()
+        m.box("concrete", (2.5, 3, 0.3), (-1.75, 0, 0))
+        m.box("concrete", (2.5, 3, 0.3), (1.75, 0, 0))
+        m.box("glass", (1, 1.5, 0.1), (0, 0.75, 0))
+        m.box("grating", (1, 1.5, 0.1), (0, -0.75, 0))
+        m.collide((6, 3, 0.3), (0, 0, 0))
+        found = opaque.find(Place("t").own_mesh("wall", m))
+        self.assertEqual(sorted(int(np.sign(at[0])) for at, *_ in found), [-1, 1])
+        for at, half, r, _ in found:
+            self.assertGreater(abs(at[0]) - (np.abs(r) @ half)[0], 0.49, "the window counts as wall")
+
+    def test_people_in_the_open_can_see_each_other(self):
+        import re
+        for name in ("vantry", "corrin_hangar"):
+            num = r"\(([^)]*)\)"
+            part = read(name + ".ron").split("opaque: [")[1]
+            sheets = [[np.array([float(x) for x in g.split(",")]) for g in m] for m in
+                      re.findall(f"at: {num}, half: {num}, rot: {num}", part)]
+            self.assertGreater(len(sheets), 30)
+            for who in json.loads(read(name + ".json"))["residents"]:
+                for a, b in zip(who["stops"], who["stops"][1:]):
+                    a, b = np.array(a[:3]) + (0, 1.6, 0), np.array(b[:3]) + (0, 1.6, 0)
+                    for at, half, q in sheets:
+                        o, e = (a - at) @ rot(q), (b - at) @ rot(q)
+                        if o[2] * e[2] < 0 and min(abs(o[2]), abs(e[2])) > half[2]:
+                            m = o + (e - o) * o[2] / (o[2] - e[2])
+                            self.assertFalse((np.abs(m[:2]) < half[:2]).all(), f"{name}: {at} hides {b} from {a}")
 
     def test_four_pads_with_room_for_a_tern(self):
         import re

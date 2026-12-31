@@ -687,11 +687,11 @@ impl PersonRig {
                 .iter()
                 .any(|p| p.suit && p.name.starts_with(name))
         };
-        let (pressure, gloves) = (worn("suit_pressure"), worn("gloves"));
+        let (dressed, gloves) = (worn("suit_pressure") || worn("coverall"), worn("gloves"));
         for p in &mut body.parts {
             let is = |names: &[&str]| names.iter().any(|n| p.name.starts_with(n));
             let covered =
-                !p.suit && (pressure && is(&["suit_skin"]) || gloves && is(&["skin_hands"]));
+                !p.suit && (dressed && is(&["suit_skin"]) || gloves && is(&["skin_hands"]));
             p.mesh
                 .set_visible(!covered && (self.helmet || !is(&["helmet", "visor"])));
             let head = is(&[
