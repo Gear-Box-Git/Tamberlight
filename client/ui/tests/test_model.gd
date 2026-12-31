@@ -109,6 +109,31 @@ func test_ship_facts_stated_in_our_keys_win() -> void:
 	l.free()
 
 
+func test_a_job_just_taken_shows_up() -> void:
+	var l := _link()
+	l.on_event({"type": "JobChanged", "job": 5, "stage": 0, "done": false})
+	same(l.game.sent, [{"type": "ListJobs"}], "asks for the details of a job we do not know")
+	var job := {"id": 5, "title": "Medicine for Vantry", "hint": "Take the lift from your flat."}
+	l.game.now = {"connected": true, "context": "foot", "jobs": [job], "objective": {"title": "Medicine for Vantry", "steps": []}}
+	l.pull()
+	same(l.state.objective.get("hint"), "Take the lift from your flat.", "the hint reaches the HUD")
+	l.on_event({"type": "JobChanged", "job": 5, "stage": 1, "done": false})
+	same(l.game.sent.size(), 1, "a step of a known job needs no asking")
+	l.on_event({"type": "JobChanged", "job": 5, "stage": 9, "done": true})
+	same(l.game.sent.size(), 2, "a finished job opens new offers")
+	l.free()
+
+
+func test_own_body() -> void:
+	var l := _link()
+	l.game.now = {"connected": true, "id": 9, "pose": {"frame": {"type": "Interior", "value": 3}}, "person": {"stance": "Stand", "helmet_on": true},
+		"own_person": {"limbs": [0.9, 0.6, 1.0, 1.0, 0.2, 1.0], "air": 0.5, "outside": "Thin", "suit_leak": true, "temperature": 280.0}}
+	l.pull()
+	same([l.state.person["health"], l.state.person["limbs"]["left_leg"], l.state.person["outside"], l.state.person["air"]], [0.6, 0.2, "thin", 0.5], "health, limb, air")
+	check(l.state.person["helmet"], "and what everyone sees is still there")
+	l.free()
+
+
 func test_attitude_signs() -> void:
 	# On the equator at +X, up is +X, north is +Y, east is -Z.
 	var level := Basis(Vector3(0, 0, -1), Vector3.RIGHT, Vector3(0, -1, 0))

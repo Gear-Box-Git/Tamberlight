@@ -78,12 +78,44 @@ func _in_the_world() -> void:
 	for c: float in clear:
 		ok(absf(c - clear[0]) < 0.01, "the air hides as much at every level: %s" % [clear])
 
+	await _measure(look, env, sun)
+
 	var glow := env.glow_intensity
 	settings.set_value("flashes", true)
 	ok(env.glow_intensity < glow, "softer flashes means softer glow")
 	hangar.free()
 	await _frames(2)  # a place that is gone must not break the next frame
 	ok(look._rooms.is_empty(), "a place that is gone is forgotten")
+
+
+## Timing the effects must leave the picture and the settings as they were.
+func _measure(look: Look, env: Environment, sun: DirectionalLight3D) -> void:
+	var settings := UiSettings.shared()
+	settings.set_value("graphics", "high")
+	settings.set_value("q_effects", "low")
+	await _frames(2)
+	var keys: Array = Look.ALWAYS.keys() + Look.LIGHTING.keys()
+	var before := keys.map(func(k: String) -> Variant: return env.get(k))
+	var shade := [sun.shadow_enabled, sun.light_angular_distance, sun.directional_shadow_blend_splits, sun.shadow_contact_shadows_allow]
+	var m := LookMeasure.new(look)
+	m.settle = 1
+	m.timed = 1
+	m.write_file = false
+	root.add_child(m)
+	await m.run()
+	await _frames(2)
+	ok(keys.map(func(k: String) -> Variant: return env.get(k)) == before, "timing the effects puts the light back")
+	ok([sun.shadow_enabled, sun.light_angular_distance, sun.directional_shadow_blend_splits, sun.shadow_contact_shadows_allow] == shade, "and the Sun")
+	ok(world_parts_visible(look), "and the haze and the lens")
+	ok(settings.get_value("graphics") == "custom" and settings.get_value("q_effects") == "low" and settings.get_value("q_lighting") == "high", "and the player's own settings")
+	settings.set_value("graphics", "auto")
+	await m.run()
+	ok(settings.get_value("graphics") == "auto", "and the automatic choice")
+	m.free()
+
+
+func world_parts_visible(look: Look) -> bool:
+	return look._lens.visible and look.world.get_node("Haze").visible
 
 
 func _frames(n: int) -> void:

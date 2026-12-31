@@ -1,9 +1,10 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://boot/boot.gd" id="1"]
 [ext_resource type="Script" path="res://boot/entities.gd" id="2"]
 [ext_resource type="PackedScene" path="res://world/world.tscn" id="3"]
 [ext_resource type="Script" path="res://boot/scenery.gd" id="4"]
+[ext_resource type="Script" path="res://character/person_camera.gd" id="5"]
 
 [node name="Boot" type="Node3D"]
 script = ExtResource("1")
@@ -18,6 +19,7 @@ scenery = NodePath("../Scenery")
 [node name="World" parent="." instance=ExtResource("3")]
 
 [node name="Camera" type="Camera3D" parent="."]
-near = 0.1
+script = ExtResource("5")
+handle_keys = false
 far = 1000000.0
 fov = 70.0

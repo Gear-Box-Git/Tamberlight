@@ -4,6 +4,7 @@ extends SceneTree
 ## `level` is low, medium, high or ultra. `look=off` leaves client/look out.
 ## `cam=x,y,z,tx,ty,tz,fov` tries another camera on the first shot. `env=ssr_enabled:false,...` tries Environment values, `sun=` the
 ## Sun's, and `off=Sun,OndraLight` puts those lights out.
+## `cost=1` also times each effect, with LookMeasure. Without a graphics card the times only hint at what is heavy.
 ## Needs the Rust library and a Vulkan driver.
 
 ## place: files in assets/places. frame, at: where the place's origin is in the world. cam, to, fov: across, 16:9.
@@ -32,8 +33,9 @@ const SHOTS := {
 		"ship": {"name": "tern", "at": Vector3.ZERO, "yaw": 90.0, "gear": 1.0}},
 }
 
-var arg := {"out": "/tmp/shots", "shots": "", "level": "ultra", "look": "on", "size": "1280x720", "cam": "", "env": "", "sun": "", "time": "", "frames": "10", "tag": "", "off": ""}
+var arg := {"out": "/tmp/shots", "shots": "", "level": "ultra", "look": "on", "size": "1280x720", "cam": "", "env": "", "sun": "", "time": "", "frames": "10", "tag": "", "off": "", "cost": ""}
 var world: Node3D
+var _cost: LookMeasure
 var cam := Camera3D.new()
 
 
@@ -66,6 +68,12 @@ func _run() -> void:
 		var look: Node = load("res://look/look.gd").new()
 		look.world = world
 		root.add_child(look)
+		if arg.cost != "":
+			_cost = LookMeasure.new(look)
+			_cost.settle = 5
+			_cost.timed = 5
+			_cost.write_file = false
+			root.add_child(_cost)
 	_try(world.get_node("Environment").environment, arg.env)
 	_try(world.get_node("Sun"), arg.sun)
 	for lamp in arg.off.split(",", false):  # lights that should not reach anything
@@ -109,6 +117,9 @@ func _shot(name: String) -> void:
 	root.get_texture().get_image().save_png(file)
 	print(file, "  draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 		"  triangles ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+	if _cost:
+		_cost.place = func() -> String: return name
+		await _cost.run()
 	stage.free()
 
 

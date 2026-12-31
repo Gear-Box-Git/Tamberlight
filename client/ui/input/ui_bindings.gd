@@ -195,11 +195,20 @@ func load_file() -> void:
 	var f := ConfigFile.new()
 	if f.load(path) != OK:
 		return
+	var fresh := [] # actions added to the game since this file was saved
 	for d in DEVICES:
+		if not f.has_section("bind_" + d):
+			continue
 		for id in UiActions.ALL:
-			var v: Variant = f.get_value("bind_" + d, id, null)
+			if not f.has_section_key("bind_" + d, id):
+				fresh.append([d, id])
+				continue
+			var v: Variant = f.get_value("bind_" + d, id)
 			if v is String and (v == "" or not parse(v).is_empty()):
 				_map[d][id] = v
+	for n: Array in fresh:
+		var usual := UiActions.default_for(n[1], n[0], UiSettings.shared().get_value("layout"))
+		_map[n[0]][n[1]] = usual if clashes(n[1], n[0], usual).is_empty() else "" # never take a key the player chose
 	if _map["keys"]["menu"] == "":
 		_map["keys"]["menu"] = UiActions.default_for("menu", "keys")
 	changed.emit()
