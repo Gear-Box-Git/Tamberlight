@@ -492,6 +492,11 @@ impl JobDef {
 }
 
 impl Content {
+    /// How long the sides of a crate of something are, metres.
+    pub fn crate_edge(&self, good: &str) -> f64 {
+        self.goods.get(good).map_or(0.6, |g| g.crate_edge_m)
+    }
+
     /// `data` is the repository's `data` folder.
     pub fn load(data: &Path) -> Result<Self, ContentError> {
         let jobs_dir = data.join("jobs");
