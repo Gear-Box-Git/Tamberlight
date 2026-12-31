@@ -353,21 +353,8 @@ def entry(ship, hull):
         p, n = normal(s, Q(s, -.6))
         leaf.join(P.lathe([(.16, 0), (.18, .03), (.16, .06)], RED, 16).moved(W.P.between(p-h, p-h+n)))
     ship.moves(leaf, "door_entry", turn=-100, axis="y", end=.4)
-    x0, w, run = HULL.half_width(s, FLOOR)-.02, .8, 2.7
-    rise = FLOOR-GROUND
-    ang = 180-np.degrees(np.arctan2(run, rise))
-    up = ship.part("step_entry", (x0, y(s), FLOOR))
-    up.join(P.steps(rise/2, run/2, w, 7, rails=False).at(0, -run/2, -rise/2).turned("z", 90))
-    ship.moves(up, "door_entry", turn=ang, axis="y", start=.35, end=.8, rest=1)
-    lo = ship.part("step_entry_lower", (x0+run/2, y(s), FLOOR-rise/2), parent="step_entry")
-    lo.join(P.steps(rise/2, run/2, w, 7, rails=False).at(0, -run/2, -rise/2).turned("z", 90))
-    ship.moves(lo, "door_entry", turn=180, axis="y", start=.6, end=1, rest=1)
-    if fine():
-        for part in (up, lo):
-            for k in (-1, 1):
-                part.join(P.tube([(.02, k*w/2, 0), (.02, k*w/2, .85), (run/2-.02, k*w/2, .85-rise/2), (run/2-.02, k*w/2, -rise/2)], .016, YELLOW, 6, .05))
-    for i in range(14):
-        ship.solid((x0+run*(14-i-.5)/14, y(s), GROUND+rise*(i+1)/14-.03), (run/14*1.05, w, .06), kind="ramp", door="door_entry", when="open")
+    x0, run = HULL.half_width(s, FLOOR)-.02, 3.1
+    W.airstair(ship, "step_entry", (x0, y(s), FLOOR), GROUND, .9, run, "door_entry")
     ship.door("door_entry", (x0, y(s), FLOOR), (1.0, 2.05), ("lobby", "outside"), airtight=True, seconds=4)
     ship.solid((x0+.2, y(s), FLOOR+1.05), (.12, 1.0, 2.1), door="door_entry")
     ship.solid((x0-.1, y(s), FLOOR-.06), (.4, 1.0, .12), kind="floor")

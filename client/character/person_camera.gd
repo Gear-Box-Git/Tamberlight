@@ -128,7 +128,8 @@ func _eye(body: Transform3D, stance: int, dt: float) -> Vector3:
 	var k := 1.0 - exp(-dt / (0.5 if slow else 0.07))
 	_steady = _steady.lerp(eye, k)
 	_steadier = _steadier.lerp(_steady, k)
-	return _steadier.lerp(eye, bob)
+	# Sights line up only with the true eye.
+	return _steadier.lerp(eye, maxf(bob, rig.get_aimed()))
 
 
 func _behind(eye: Vector3, view: Basis, up: Vector3, dt: float) -> Vector3:

@@ -35,8 +35,8 @@ def build():
     O.bulkhead(ship, HULL, 2.35, FLOOR, CEIL)
     O.bulkhead(ship, HULL, 9.8, FLOOR, CEIL, [dict(name="door_cockpit", x=0, w=.82, h=1.96, joins=("engine_bay", "cockpit"), airtight=True)])
     O.bay(ship, "reactor", 0, -1.0, FLOOR, (.62, 1.0, .85), 180)
-    O.bay(ship, "cooler", 1.08, -2.0, FLOOR, (.7, .62, 1.0), -90)
-    O.bay(ship, "shield", -1.08, -2.0, FLOOR, (.7, .62, 1.0), 90)
+    O.bay(ship, "cooler", 1.22, -2.0, FLOOR, (.7, .34, 1.0), -90)          # flat to the walls, to leave a way past the reactor
+    O.bay(ship, "shield", -1.22, -2.0, FLOOR, (.7, .34, 1.0), 90)
     O.bay(ship, "long_drive", 0, -3.6, FLOOR, (.62, 1.3, .62), 180)
     O.bay(ship, "tanks", 0, -3.6, .56, (.62, 1.3, .42), 180, solid=False, reach=1.6)
     O.bay(ship, "engines", 0, -5.72, FLOOR, (1.5, .62, 1.0), 180)

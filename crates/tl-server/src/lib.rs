@@ -5,5 +5,6 @@ pub mod game;
 pub mod host;
 pub mod preview;
 mod save;
+pub mod sight;
 mod stations;
 pub mod work;

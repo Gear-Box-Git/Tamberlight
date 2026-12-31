@@ -418,7 +418,7 @@ def stair(ship, foot, top, width, side=YELLOW, rails=True, where=None, group=Non
     """Open stair between two floor points that differ in x or y only (and in z). Each tread is a box to walk on."""
     f, t = np.asarray(foot, float), np.asarray(top, float)
     rise, run = t[2]-f[2], float(np.hypot(*(t-f)[:2]))
-    n = max(2, math.ceil(rise/.22))
+    n = max(2, math.ceil(rise/(.22 if rise < .8*run else .17)))       # steep stairs need lower steps to be walkable
     ang = math.degrees(math.atan2(-(t-f)[0], (t-f)[1]))
     m = P.steps(rise, run, width, n, side=side, rails=rails)
     (where or ship.inside).join(m, chain(T(*f), rot("z", ang)))
@@ -430,21 +430,31 @@ def stair(ship, foot, top, width, side=YELLOW, rails=True, where=None, group=Non
     return n
 
 
-def airstair(ship, name, sill, ground, width, run, group, start=.45):
-    """Steps that stand folded in a starboard doorway and swing down to the ground. sill: (x, y, floor height)."""
+def airstair(ship, name, sill, ground, width, run, group, start=.35, rail=.6, wire=YELLOW):
+    """Steps in a starboard doorway that swing down, then slide out to twice the length. sill: (x, y, floor height).
+    People walk up slopes of 45 degrees at most, so run must be no shorter than the drop."""
     x, y, z = sill
     rise = z-ground
-    part = ship.part(name, (x, y, z), where="outside")
-    n = math.ceil(rise/.25)
-    d = P.steps(rise, run, width, n, rails=False)            # climbs along +Y from its own foot
-    part.join(d.at(0, -run, -rise).turned("z", 90))          # now climbs inboard to the sill
-    if fine():
-        for s in (-1, 1):                                    # wire handrail
-            q = [(.0, s*width/2, .0), (.0, s*width/2, .5), (run-.1, s*width/2, .5-rise), (run-.1, s*width/2, -rise+.05)]
-            part.join(P.tube(q, .014, STEEL, 6, .05))
-    ship.moves(part, group, turn=180-math.degrees(math.atan2(run, rise)), axis="y", start=start, rest=1)
+    k = math.ceil(rise/2/.17)                                # low steps: two of them ahead still count as a step up, not a wall
+    turn = 180-math.degrees(math.atan2(run, rise))+2
+    # stowed, the top step stands .26 m further in than it does when open, clear of the door leaf: that fixes the pivot
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    px, pz = np.linalg.solve([[1-c, s], [-s, 1-c]], [-.26, .06])
+    up = ship.part(name, (x+px, y, z+pz), where="outside")
+    lo = ship.part(name+"_lower", (x+run/2, y, z-rise/2), where="outside", parent=name)
+    for part, dx, dz, w in ((up, -px, -pz, width), (lo, 0, 0, width-.1)):
+        m = P.steps(rise/2, run/2, w, k, rails=False).at(0, -run/2, -rise/2).turned("z", 90)     # climbs inboard to its pivot
+        if fine():
+            for sg in (-1, 1):                               # wire handrail
+                q = [(.02, sg*w/2, 0), (.02, sg*w/2, rail), (run/2-.02, sg*w/2, rail-rise/2), (run/2-.02, sg*w/2, -rise/2)]
+                m.join(P.tube(q, .015, wire, 6, .05))
+        part.join(m.at(dx, 0, dz))
+    span = 1-start
+    ship.moves(up, group, turn=turn, axis="y", start=start, end=start+.65*span, rest=1)
+    ship.moves(lo, group, slide=math.hypot(run, rise)/2, axis=(run, 0, -rise), start=start+.5*span, end=1, rest=1)
+    n = 2*k
     for i in range(n):
-        ship.solid((x+run*(n-i-.5)/n, y, ground+rise*(i+1)/n-.03), (run/n*1.05, width, .06), kind="ramp", door=group, when="open")
+        ship.solid((x+run*(n-i-.5)/n, y, ground+rise*(i+1)/n-.03), (run/n+.03, width-.1*(i < k), .06), kind="ramp", door=group, when="open")
 
 
 # ---------------------------------------------------------------- things in rooms
