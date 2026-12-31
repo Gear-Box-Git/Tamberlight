@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-cave_crab,animals/cave_crab.glb,28920,,,,,no,,,,
+cave_crab,animals/cave_crab.glb,28920,,,,,yes,/mnt/project-files/checks/review/animal_cave_crab_overview.jpg,every clip,,
 dune_grazer,animals/dune_grazer.glb,29302,,,,,no,,,,
 gas_drifter,animals/gas_drifter.glb,36496,,,,,no,,,,
 ice_eel,animals/ice_eel.glb,37904,,,,,no,,,,

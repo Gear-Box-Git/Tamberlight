@@ -76,7 +76,9 @@ func _run() -> void:
 		"ship": await _plan_ship(name)
 		"place": await _plan_place(name)
 		"kit": _plan_kit(name)
-		"gun", "model", "person", "armour", "animal", "module": await _plan_model(kind, arg.subject.substr(kind.length() + 1))
+		"gun", "model", "person", "armour", "animal", "module", "cargo":
+			for what in _each(kind, arg.subject.substr(kind.length() + 1)):
+				await _plan_model(kind, what)
 		_: push_error("no subject like " + arg.subject)
 	if arg.cam != "":
 		_views = []
@@ -674,6 +676,17 @@ func _plan_kit(name: String) -> void:
 		_turn_round(piece, n, n.mesh.get_aabb())
 
 
+## Several in one run save starting the game for each: names with commas between, or a folder of models.
+func _each(kind: String, what: String) -> PackedStringArray:
+	if kind == "model" and what.ends_with("/"):
+		var out := PackedStringArray()
+		for f in ResourceLoader.list_directory(what):
+			if f.ends_with(".glb"):
+				out.append(what + f)
+		return out
+	return what.split(",")
+
+
 func _plan_model(kind: String, what: String) -> void:
 	_frame = 7
 	_at = HIGH
@@ -698,6 +711,10 @@ func _plan_model(kind: String, what: String) -> void:
 				GearLook.dress(n, [], 0.2, 0.05)
 		"animal":
 			n = Animal.build(what)
+			_stage.add_child(n)
+		"cargo":
+			n = CargoCrate.create(what)
+			(n as CargoCrate).set_strapped(true)
 			_stage.add_child(n)
 		"module":
 			n = BaseModel.new()
@@ -734,7 +751,7 @@ func _motion_views(kind: String, name: String, n: Node3D, box: AABB) -> void:
 	var far := maxf(box.size.length() * 0.95, 0.12)
 	match kind:
 		"gun":
-			for a: Array in [["trigger", "", 0, 0.0], ["shot_early", "Shot", 0, 0.02], ["shot_late", "Shot", 0, 0.06], ["lever", "LeverMoving", 1, 0.3], ["mag_out", "MagazineOut", 0, 0.1], ["mag_in", "MagazineIn", 0, 0.1]]:
+			for a: Array in [["trigger", "", 0, 0.0], ["shot_early", "Shot", 0, 0.02], ["shot_late", "Shot", 0, 0.06], ["lever", "LeverMoving", 1, 0.3], ["by_hand", "Shot", 0, 0.32], ["opened", "Opened", 0, 0.25], ["mag_out", "MagazineOut", 0, 0.1], ["mag_in", "MagazineIn", 0, 0.1]]:
 				for side: float in [70.0, 290.0]:
 					_view("%s_motion_%s_%03d" % [name, a[0], side], c + Vector3.BACK.rotated(Vector3.UP, deg_to_rad(side)) * far, c, {"show": n, "act": _gun_at.bind(n, a[1], a[2], a[3]), "fov": 62.0})
 		"armour":                    # the hard poses, where plates run into each other
@@ -767,7 +784,7 @@ func _gun_at(n: GunModel, event: String, value: int, after: float) -> void:
 	if event == "":
 		n.set_trigger(true)
 		return
-	n.show_event(event, value, 0.12)
+	n.show_event(event, value, 0.12 if after < 0.3 else 0.8)       # slow guns are worked by hand
 	for t: Tween in n._moves.values():
 		if t and t.is_valid():
 			t.pause()
@@ -783,6 +800,10 @@ const ACTS := {
 
 
 ## Dressed and moved by the same rig as in the game. clothes: work (as people wear), suit_dray, or none.
+## Then, if you like, which gun to aim: person:body_m:work:kettle_lever
+var _held := "dray_no20"
+
+
 func _plan_person(what: String, sets: Array, still: bool) -> void:
 	var body := what.get_slice(":", 0)
 	var wear := what.get_slice(":", 1) if ":" in what else "work"
@@ -798,6 +819,9 @@ func _plan_person(what: String, sets: Array, still: bool) -> void:
 		return
 	_person_at(rig, "stand")
 	var name := body + "_" + wear
+	if what.get_slice_count(":") > 2:
+		_held = what.get_slice(":", 2)
+		name += "_" + _held
 	var tall := 1.75
 	var mid := Vector3(0, tall / 2, 0)
 	if still:
@@ -840,7 +864,7 @@ func _person_at(rig: Node3D, act: String) -> void:
 	if act.begins_with("gun"):
 		var gun := GunModel.new()
 		rig.tool_mount().add_child(gun)
-		gun.build("dray_no20")
+		gun.build(_held)
 		var up := 1.0 if act == "gun_aim" else 0.0
 		rig.set_gun(gun.to_local(gun.point("hand_left").global_position), gun.eye(), up, up)
 	var frames := roundi(a[4] * 60)
