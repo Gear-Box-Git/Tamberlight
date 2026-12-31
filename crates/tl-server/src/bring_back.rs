@@ -96,9 +96,7 @@ impl<S: Storage> Game<S> {
             let ctx = Ctx::new(TxId(rand::random()), self.now);
             self.with_crates(|w, jobs, near, _| w.let_go(jobs, near, ctx, who)).map_err(|e| log("letting go before going home", e)).ok()?;
             let had = self.jobs.ledger().credits(who);
-            if let Err(e) = self.jobs.fine(Ctx::new(TxId(rand::random()), self.now), who, TOW_FEE) {
-                log("fee for being fetched", e);
-            }
+            self.fee(who, "fee for being fetched");
             fee = had - self.jobs.ledger().credits(who);
         }
         let me = self.people.get_mut(&who)?;
