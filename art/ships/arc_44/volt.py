@@ -681,7 +681,7 @@ def heat_panel(ship, name, blade, sign, flip, u0, u1, c0, c1, uv, turn=38):
 def paint_heat(reg, blade, map_, u0, u1, c0, c1, ribs=14):
     """The red ribbed face of a heat panel."""
     at = lambda u, c: map_(*blade.local(u, c))
-    reg.poly([at(u0, c0), at(u1, c0), at(u1, c1), at(u0, c1)], RED, rough=.5, metal=.1)
+    reg.poly([at(u0, c0), at(u1, c0), at(u1, c1), at(u0, c1)], RED, rough=.5, metal=.1, heat=.8)
     for k in range(ribs):
         c = c0+(c1-c0)*(k+.5)/ribs
         reg.line([at(u0, c), at(u1, c)], 2.2, "#3E0A0A", height=-3, alpha=.8)
