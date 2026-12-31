@@ -291,6 +291,24 @@ def bun(m, c):
         m.box(G, (0.005, 0.0016, 0.003), (x, y, z), ry(360 * g.random()), bevel=0, color="#F0E2BE")
 
 
+def screen(m, at, rot, w, h, title, rows, color="#7FE0C0", mat="screen"):
+    """Flat panel with a working page: a title bar, lines of text and a status dot. Faces +Z before `rot`."""
+    at = np.asarray(at, float)
+    P = lambda x, y, z: at + rot @ np.array([x, y, z])
+    m.box("steel_dark", (w, h, 0.03), at, rot, bevel=0.008)
+    m.box("glass_dark", (w - 0.03, h - 0.03, 0.004), P(0, 0, 0.0155), rot, bevel=0)
+    s = min(0.055, h * 0.1)
+    card(m, w - 0.05, s * 1.7, P(0, h / 2 - 0.02 - s, 0.0182), rot, color, "screen_lit")
+    m.text("glass_dark", title, s, P(-w / 2 + 0.04, h / 2 - 0.02 - s * 1.5, 0.0186), rot, 0, SANS, "l")
+    first = h / 2 - 0.02 - s * 3.3
+    step = min(1.75 * s, (first + h / 2 - 0.03) / max(1, len(rows) - 1))
+    for k, q in enumerate(rows):
+        a, _, b = q.partition("  ")
+        y = first - step * k
+        m.text("screen_lit", a, s * 0.95, P(-w / 2 + 0.04, y, 0.0186), rot, 0, SANS, "l", color)
+        m.text("screen_lit", b.strip(), s * 0.95, P(w / 2 - 0.04, y, 0.0186), rot, 0, SANS, "r", "#F2C46A")
+
+
 def basket(m, at, w=0.5, d=0.36, h=0.14, rot=I3):
     """Woven tray: bent staves between a base and a thick rim."""
     b = Mesh()

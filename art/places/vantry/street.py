@@ -396,24 +396,6 @@ def props(p):
     p.own_mesh("street_props_1", b, far=36)
 
 
-def screen(m, at, rot, w, h, title, rows, color="#7FE0C0", mat="screen"):
-    """Flat panel with a working page: a title bar, lines of text and a status dot. Faces +Z before `rot`."""
-    at = np.asarray(at, float)
-    P = lambda x, y, z: at + rot @ np.array([x, y, z])
-    m.box("steel_dark", (w, h, 0.03), at, rot, bevel=0.008)
-    m.box("glass_dark", (w - 0.03, h - 0.03, 0.004), P(0, 0, 0.0155), rot, bevel=0)
-    s = min(0.055, h * 0.1)
-    VG.card(m, w - 0.05, s * 1.7, P(0, h / 2 - 0.02 - s, 0.0182), rot, color, "screen_lit")
-    m.text("glass_dark", title, s, P(-w / 2 + 0.04, h / 2 - 0.02 - s * 1.5, 0.0186), rot, 0, SANS, "l")
-    first = h / 2 - 0.02 - s * 3.3
-    step = min(1.75 * s, (first + h / 2 - 0.03) / max(1, len(rows) - 1))
-    for k, q in enumerate(rows):
-        a, _, b = q.partition("  ")
-        y = first - step * k
-        m.text("screen_lit", a, s * 0.95, P(-w / 2 + 0.04, y, 0.0186), rot, 0, SANS, "l", color)
-        m.text("screen_lit", b.strip(), s * 0.95, P(w / 2 - 0.04, y, 0.0186), rot, 0, SANS, "r", "#F2C46A")
-
-
 def monitor(m, at, rot, rate):
     """Bedside monitor on a wall arm: heartbeat trace, breathing trace and big numbers."""
     b = Mesh()
@@ -564,7 +546,7 @@ def clinic(p):
         m.box("paint_white", (0.84, 0.8, 0.02), (cx - 1.8 + 0.9 * i, Y + 0.5, cz - 0.26), bevel=0.01, color=0.9)
     m.box("sign_green", (4.5, 0.1, 0.02), (cx, Y + 0.05, cz - 0.27), bevel=0)
     m.collide((4.6, 1.03, 0.8), (cx, Y + 0.515, cz))
-    screen(m, (cx + 0.2, Y + 1.24, cz + 0.02), N @ rx(-14), 0.5, 0.34, "DELIVERIES", ["GAUZE     40", "SALINE    12", "SPLINTS    6", "BLOOD  O-  3"], "#7FE0C0")
+    VG.screen(m, (cx + 0.2, Y + 1.24, cz + 0.02), N @ rx(-14), 0.5, 0.34, "DELIVERIES", ["GAUZE     40", "SALINE    12", "SPLINTS    6", "BLOOD  O-  3"], "#7FE0C0")
     m.beam("steel_dark", (cx + 0.2, Y + 1.03, cz + 0.12), (cx + 0.2, Y + 1.2, cz + 0.05), 0.05)
     m.box("steel_dark", (0.26, 0.02, 0.18), (cx + 0.2, Y + 1.04, cz + 0.1), bevel=0.006)
     m.box("timber", (0.3, 0.02, 0.4), (cx - 0.8, Y + 1.04, cz - 0.1), ry(12), bevel=0)

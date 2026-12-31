@@ -121,7 +121,7 @@ def boulders(m):
         m.collide((2 * r, 0.9, 2 * r), (cx, 0.45, cz))
 
 
-def stones(m, at, w, d, n, seed, lit=0.15, s=0.16):
+def stones(m, at, w, d, n, seed, lit=0.15, s=0.16, gem="pane_amber"):
     """A heap of broken rock, w x d, with a few pieces of raw lampstone in it."""
     g = np.random.default_rng(seed)
     for i in range(n):
@@ -129,7 +129,7 @@ def stones(m, at, w, d, n, seed, lit=0.15, s=0.16):
         q = s * (0.6 + 0.8 * g.random())
         y = 0.9 * s * (1 - u * u) * (1 - v * v) + 0.2 * q
         glow = g.random() < lit
-        m.box("pane_amber" if glow else "rock", (q * 1.2, q * 0.8, q), np.add(at, (u * (w - q) / 2, y, v * (d - q) / 2)),
+        m.box(gem if glow else "rock", (q * 1.2, q * 0.8, q), np.add(at, (u * (w - q) / 2, y, v * (d - q) / 2)),
               ry(360 * g.random()) @ rx(50 * g.random() - 25) @ rz(50 * g.random() - 25), bevel=q * 0.2, color=1.0 if glow else 0.6 + 0.35 * g.random())
 
 
@@ -224,7 +224,7 @@ def track(m, x0, x1, z):
     tub(m, ((x0 + x1) / 2 - 2.5, 0.105, z))
 
 
-def tub(m, at):
+def tub(m, at, gem="pane_amber"):
     """Steel ore tub, 1.5 m long, riveted, on four flanged wheels."""
     b = Mesh()
     out = [(-0.66, 0.42), (-0.42, 0.32), (0.42, 0.32), (0.66, 0.42), (0.75, 1.02), (-0.75, 1.02)]
@@ -249,7 +249,7 @@ def tub(m, at):
                     (x, 0.135, s * 0.31), rx(90 * s), 20)
     for x in (-0.38, 0.38):
         b.rod("steel_dark", (x, 0.135, -0.3), (x, 0.135, 0.3), 0.022, 8)
-    stones(b, (0, 0.9, 0), 1.36, 0.8, 70, 6, 0.1, 0.2)
+    stones(b, (0, 0.9, 0), 1.36, 0.8, 70, 6, 0.1, 0.2, gem)
     b.collide((1.55, 1.05, 0.95), (0, 0.55, 0))
     m.merge(b, at)
 
