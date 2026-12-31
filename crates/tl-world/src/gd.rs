@@ -1,0 +1,383 @@
+//! The world as Godot sees it. Used by `client/world/world.gd` and nothing else.
+
+use crate::data::Kind;
+use crate::terrain::{choose, Piece, PieceId, FINEST};
+use crate::{body, Environment, World};
+use glam::{DQuat, DVec3, Vec3};
+use godot::builtin::{Array, Basis, Color, PackedColorArray, PackedFloat32Array, PackedInt32Array, PackedVector3Array, Quaternion, VarDictionary, Variant, Vector3};
+use godot::classes::geometry_instance_3d::ShadowCastingSetting;
+use godot::classes::mesh::{ArrayFormat, ArrayType, PrimitiveType};
+use godot::classes::multi_mesh::TransformFormat;
+use godot::classes::{ArrayMesh, INode3D, Material, Mesh, MeshInstance3D, MultiMesh, MultiMeshInstance3D, Node3D};
+use godot::prelude::*;
+use std::collections::{HashMap, HashSet};
+use std::sync::{mpsc, Arc, Condvar, Mutex};
+use tl_core::{FrameId, Pose, Tick, Velocity, TICK_HZ};
+
+/// Pieces turned into meshes per frame, so loading never causes a hitch.
+const UPLOADS: usize = 4;
+/// Pieces kept after they stop being drawn, so turning round is free.
+const KEEP: usize = 900;
+/// Beyond this height a moon is only a dot in the sky shader.
+const NEAR_MOON: f64 = 5.0e6;
+
+fn vec(v: DVec3) -> Vector3 {
+    Vector3::new(v.x as f32, v.y as f32, v.z as f32)
+}
+fn vec32(v: Vec3) -> Vector3 {
+    Vector3::new(v.x, v.y, v.z)
+}
+
+struct Queue {
+    wanted: Mutex<(u16, Vec<PieceId>, bool)>,
+    wake: Condvar,
+}
+
+struct Drawn {
+    node: Gd<Node3D>,
+    origin: DVec3,
+    last_used: u64,
+}
+
+/// Works out what is around the camera and streams in the ground.
+#[derive(GodotClass)]
+#[class(base = Node3D)]
+struct TamberWorld {
+    base: Base<Node3D>,
+    #[export]
+    ground_material: Option<Gd<Material>>,
+    #[export]
+    stone_mesh: Option<Gd<Mesh>>,
+    #[export]
+    scrub_mesh: Option<Gd<Mesh>>,
+    /// Higher draws finer ground further out.
+    #[export]
+    detail: f64,
+    world: Arc<World>,
+    queue: Arc<Queue>,
+    done: mpsc::Receiver<(u16, PieceId, Option<Piece>)>,
+    building: HashSet<PieceId>,
+    pieces: HashMap<PieceId, Drawn>,
+    ground: u16,
+    /// Pieces are placed relative to this point, which jumps now and then to keep numbers small.
+    anchor: DVec3,
+    frame: u64,
+    unfinished: usize,
+}
+
+#[godot_api]
+impl INode3D for TamberWorld {
+    fn init(base: Base<Node3D>) -> Self {
+        let world = Arc::new(World::tamber());
+        let queue = Arc::new(Queue { wanted: Mutex::new((body::ORU, Vec::new(), false)), wake: Condvar::new() });
+        let (send, done) = mpsc::channel();
+        let threads = std::thread::available_parallelism().map_or(2, |n| n.get().saturating_sub(2).clamp(1, 4));
+        for _ in 0..threads {
+            let (world, queue, send) = (world.clone(), queue.clone(), send.clone());
+            std::thread::spawn(move || loop {
+                let (on, id) = {
+                    let mut w = queue.wanted.lock().unwrap();
+                    loop {
+                        if w.2 {
+                            return;
+                        }
+                        if let Some(id) = w.1.pop() {
+                            break (w.0, id);
+                        }
+                        w = queue.wake.wait(w).unwrap();
+                    }
+                };
+                if send.send((on, id, world.piece(on, id))).is_err() {
+                    return;
+                }
+            });
+        }
+        Self {
+            base,
+            ground_material: None,
+            stone_mesh: None,
+            scrub_mesh: None,
+            detail: 1.3,
+            world,
+            queue,
+            done,
+            building: HashSet::new(),
+            pieces: HashMap::new(),
+            ground: body::ORU,
+            anchor: DVec3::ZERO,
+            frame: 0,
+            unfinished: 0,
+        }
+    }
+}
+
+impl Drop for TamberWorld {
+    fn drop(&mut self) {
+        if let Ok(mut w) = self.queue.wanted.lock() {
+            w.2 = true;
+        }
+        self.queue.wake.notify_all();
+    }
+}
+
+#[godot_api]
+impl TamberWorld {
+    /// Call once a frame with the camera's place. `frame` is a body id, or -1 for the system frame.
+    /// Axes of everything returned are that frame's axes, measured from the camera.
+    #[func]
+    fn look(&mut self, frame: i64, x: f64, y: f64, z: f64, seconds: f64) -> VarDictionary {
+        let to = u16::try_from(frame).map_or(FrameId::System, FrameId::Body);
+        let here = Pose { frame: to, pos: DVec3::new(x, y, z), rot: DQuat::IDENTITY };
+        let tick = Tick((seconds.max(0.0) * TICK_HZ as f64) as u64);
+        let own = match to {
+            FrameId::Body(id) => self.world.body_pose_at(id, seconds),
+            _ => Pose { frame: FrameId::System, pos: DVec3::ZERO, rot: DQuat::IDENTITY },
+        };
+        let turn = own.rot.inverse();
+        // Camera to a body's centre. Exact enough for the ground because Vantry sits on Oru.
+        let world = self.world.clone();
+        let toward = |id: u16| turn * (world.body_pose_at(id, seconds).pos - own.pos) - here.pos;
+
+        let mut out = VarDictionary::new();
+        let sun = toward(body::TAMBER).normalize_or(DVec3::Y);
+        out.set("sun_direction", vec(sun));
+        out.set("sunlight", self.sunlight(sun, &toward));
+        let ondra = toward(body::ONDRA);
+        let ondra_pose = self.world.body_pose_at(body::ONDRA, seconds);
+        let day = self.world.body(body::ONDRA).map_or(1.0, |b| b.day);
+        out.set("ondra_position", vec(ondra / 1.0e6));
+        out.set("ondra_pole", vec(turn * ondra_pose.up()));
+        out.set("ondra_spin", (seconds % day) / day * std::f64::consts::TAU);
+
+        let mut near = None;
+        let (mut positions, mut radii, mut ids) = (PackedVector3Array::new(), PackedFloat32Array::new(), PackedInt32Array::new());
+        for b in self.world.bodies().iter().filter(|b| b.kind == Kind::Moon) {
+            let c = toward(b.id);
+            if c.length() - b.radius < NEAR_MOON {
+                near = Some((b.clone(), c));
+            } else {
+                positions.push(vec(c / 1.0e6));
+                radii.push((b.radius / 1.0e6) as f32);
+                ids.push(b.id as i32);
+            }
+        }
+        out.set("moon_position", &positions);
+        out.set("moon_radius", &radii);
+        out.set("moon_id", &ids);
+
+        self.frame += 1;
+        let mut density = 0.0;
+        match &near {
+            Some((b, c)) => {
+                let altitude = c.length() - b.radius;
+                let env = self.world.sample(&here, tick);
+                density = env.air_density;
+                out.set("planet", b.id as i64);
+                out.set("planet_center", vec(*c));
+                out.set("has_ground", b.ground.is_some());
+                out.set("planet_radius", b.radius);
+                out.set("altitude", altitude);
+                let (air, g) = (b.air, b.gravity.map_or(1.0, |g| g.surface));
+                out.set("air_top", air.map_or(1.0, |a| a.top));
+                out.set("scale_height", air.map_or(1.0, |a| a.gas * a.temperature / g));
+                // Against Oru's 1.6 kg/m³, which the shader was tuned to.
+                out.set("air_thickness", air.map_or(0.0, |a| a.pressure / (a.gas * a.temperature) / 1.6));
+                let into = self.world.body_pose_at(b.id, seconds).rot.inverse() * own.rot;
+                let camera = into * -*c;
+                let w = self.world.weather(b.id, camera, tick);
+                out.set("dust", w.dust);
+                out.set("wind", vec(env.wind));
+                if b.ground.is_some() {
+                    self.stream(b.id, camera, into.inverse());
+                } else {
+                    self.clear();
+                }
+            }
+            None => self.clear(),
+        }
+        out.set("air_density", density);
+        out.set("unfinished", self.unfinished as i64);
+        out
+    }
+
+    /// Where a body or station is, seen from a place: `position` from the camera and `basis`.
+    /// For putting Corrin Ring or Vantry in the scene from any frame.
+    #[func]
+    fn place_of(&self, id: i64, frame: i64, x: f64, y: f64, z: f64, seconds: f64) -> Transform3D {
+        let own = match u16::try_from(frame) {
+            Ok(f) => self.world.body_pose_at(f, seconds),
+            Err(_) => Pose { frame: FrameId::System, pos: DVec3::ZERO, rot: DQuat::IDENTITY },
+        };
+        let it = self.world.body_pose_at(u16::try_from(id).unwrap_or(0), seconds);
+        let turn = own.rot.inverse();
+        Transform3D::new(basis(turn * it.rot), vec(turn * (it.pos - own.pos) - DVec3::new(x, y, z)))
+    }
+
+    /// Moves a camera between frames: returns x, y, z there as full-precision numbers.
+    #[func]
+    fn convert(&self, from: i64, x: f64, y: f64, z: f64, to: i64, seconds: f64) -> Array<f64> {
+        let id = |f: i64| u16::try_from(f).map_or(FrameId::System, FrameId::Body);
+        let pose = Pose { frame: id(from), pos: DVec3::new(x, y, z), rot: DQuat::IDENTITY };
+        let tick = Tick((seconds.max(0.0) * TICK_HZ as f64).round() as u64);
+        let p = self.world.change_frame(&pose, &Velocity::default(), id(to), tick).map_or(pose.pos, |(p, _)| p.pos);
+        [p.x, p.y, p.z].into_iter().collect()
+    }
+
+    /// Ground height above datum under a point in the body's own frame.
+    #[func]
+    fn ground_height(&self, body: i64, x: f64, y: f64, z: f64) -> f64 {
+        u16::try_from(body).ok().and_then(|b| self.world.surface(b, DVec3::new(x, y, z))).map_or(0.0, |s| s.0)
+    }
+}
+
+fn basis(q: DQuat) -> Basis {
+    Basis::from_quaternion(Quaternion::new(q.x as f32, q.y as f32, q.z as f32, q.w as f32).normalized())
+}
+
+impl TamberWorld {
+    /// 1 in the open, 0 when Ondra covers the star.
+    fn sunlight(&self, sun: DVec3, toward: &dyn Fn(u16) -> DVec3) -> f64 {
+        let ondra = toward(body::ONDRA);
+        let (reach, star) = (self.world.body(body::ONDRA).map_or(0.0, |b| b.radius), 0.009);
+        let away = ondra.length().max(reach);
+        let apart = sun.dot(ondra / away).clamp(-1.0, 1.0).acos();
+        let size = (reach / away).asin();
+        crate::noise::smoothstep(size - star, size + star, apart)
+    }
+
+    fn clear(&mut self) {
+        for (_, d) in self.pieces.drain() {
+            d.node.free();
+        }
+        self.unfinished = 0;
+    }
+
+    fn stream(&mut self, on: u16, camera: DVec3, turn: DQuat) {
+        if on != self.ground {
+            self.clear();
+            self.building.clear();
+            self.ground = on;
+        }
+        if (camera - self.anchor).length() > 1_500.0 {
+            self.anchor = camera;
+            for d in self.pieces.values_mut() {
+                d.node.set_position(vec(d.origin - camera));
+            }
+        }
+        let place = Transform3D::new(basis(turn), vec(turn * (self.anchor - camera)));
+        self.base_mut().set_transform(place);
+
+        for _ in 0..UPLOADS {
+            let Ok((body, id, piece)) = self.done.try_recv() else { break };
+            if body != self.ground {
+                continue;
+            }
+            self.building.remove(&id);
+            if let Some(piece) = piece.filter(|_| !self.pieces.contains_key(&id)) {
+                let mut node = self.build(&piece);
+                node.set_position(vec(piece.origin - self.anchor));
+                node.set_visible(false);
+                self.base_mut().add_child(&node);
+                self.pieces.insert(id, Drawn { node, origin: piece.origin, last_used: self.frame });
+            }
+        }
+
+        let mut wanted = Vec::new();
+        let frame = self.frame;
+        let world = self.world.clone();
+        let pieces = &mut self.pieces;
+        let mut ready = |id: PieceId| {
+            pieces.get_mut(&id).is_some_and(|d| {
+                d.last_used = frame;
+                true
+            })
+        };
+        let draw: HashSet<PieceId> = choose(&world, on, camera, self.detail, &mut ready, &mut wanted).into_iter().collect();
+        for (id, d) in &mut self.pieces {
+            let show = draw.contains(id);
+            if d.node.is_visible() != show {
+                d.node.set_visible(show);
+            }
+        }
+        self.unfinished = wanted.len();
+        // Workers take from the end, and each keeps the one it has started.
+        wanted.retain(|id| !self.building.contains(id));
+        wanted.reverse();
+        {
+            let mut q = self.queue.wanted.lock().unwrap();
+            if q.0 == on {
+                for left in q.1.drain(..) {
+                    self.building.remove(&left);
+                }
+            } else {
+                q.1.clear();
+            }
+            // Everything handed over counts as being built until it comes back or is withdrawn.
+            q.0 = on;
+            q.1 = wanted.clone();
+        }
+        self.building.extend(wanted);
+        self.queue.wake.notify_all();
+
+        if self.pieces.len() > KEEP {
+            let mut old: Vec<(u64, PieceId)> = self.pieces.iter().filter(|(_, d)| d.last_used + 60 < frame).map(|(id, d)| (d.last_used, *id)).collect();
+            old.sort_unstable();
+            for (_, id) in old.into_iter().take(self.pieces.len() - KEEP) {
+                if let Some(d) = self.pieces.remove(&id) {
+                    d.node.free();
+                }
+            }
+        }
+    }
+
+    fn build(&self, piece: &Piece) -> Gd<Node3D> {
+        let points: PackedVector3Array = piece.points.iter().map(|p| vec32(*p)).collect();
+        let normals: PackedVector3Array = piece.normals.iter().map(|p| vec32(*p)).collect();
+        let colors: PackedColorArray = piece.cover.iter().map(|c| Color::from_rgba(c[0], c[1], c[2], c[3])).collect();
+        let custom: PackedFloat32Array = piece.texture.iter().zip(&piece.cover).flat_map(|(t, c)| [t.x, t.y, t.z, c[4]]).collect();
+        // Godot wants clockwise.
+        let order: PackedInt32Array = piece.triangles.chunks(3).flat_map(|t| [t[0] as i32, t[2] as i32, t[1] as i32]).collect();
+        let mut arrays = godot::builtin::VarArray::new();
+        arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
+        arrays.set(ArrayType::VERTEX.ord() as usize, &points.to_variant());
+        arrays.set(ArrayType::NORMAL.ord() as usize, &normals.to_variant());
+        arrays.set(ArrayType::COLOR.ord() as usize, &colors.to_variant());
+        arrays.set(ArrayType::CUSTOM0.ord() as usize, &custom.to_variant());
+        arrays.set(ArrayType::INDEX.ord() as usize, &order.to_variant());
+        // Custom format 7 is four floats.
+        let format = ArrayFormat::from_ord(7 << ArrayFormat::CUSTOM0_SHIFT.ord());
+        let mut mesh = ArrayMesh::new_gd();
+        mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays).flags(format).done();
+        let mut node = MeshInstance3D::new_alloc();
+        node.set_mesh(&mesh);
+        if let Some(m) = &self.ground_material {
+            node.set_material_override(m);
+        }
+        if piece.id.depth == FINEST {
+            for (scrub, mesh) in [(false, &self.stone_mesh), (true, &self.scrub_mesh)] {
+                let Some(mesh) = mesh else { continue };
+                let buffer: PackedFloat32Array = piece.props.iter().filter(|p| p.scrub == scrub).flat_map(|p| {
+                    let side = p.up.any_orthonormal_vector();
+                    let (s, c) = p.turn.sin_cos();
+                    let x = (side * c + p.up.cross(side) * s) * p.size;
+                    let (y, z) = (p.up * p.size, x.cross(p.up));
+                    [x.x, y.x, z.x, p.at.x, x.y, y.y, z.y, p.at.y, x.z, y.z, z.z, p.at.z]
+                }).collect();
+                if buffer.is_empty() {
+                    continue;
+                }
+                let mut many = MultiMesh::new_gd();
+                many.set_transform_format(TransformFormat::TRANSFORM_3D);
+                many.set_mesh(mesh);
+                many.set_instance_count((buffer.len() / 12) as i32);
+                many.set_buffer(&buffer);
+                let mut holder = MultiMeshInstance3D::new_alloc();
+                holder.set_multimesh(&many);
+                holder.set_cast_shadows_setting(ShadowCastingSetting::OFF);
+                holder.set_visibility_range_end(350.0);
+                node.add_child(&holder);
+            }
+        }
+        node.upcast()
+    }
+}

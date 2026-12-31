@@ -15,7 +15,7 @@ import numpy as np
 BUDGET = {"out_lod0": 260_000, "out_lod1": 60_000, "out_lod2": 12_000, "in": 320_000}
 SURFACES = {"out_lod0": 220, "out_lod1": 110, "out_lod2": 60, "in": 200}
 BANNED = re.compile(r"intake|turbofan|ducted|\bfan\b", re.I)
-GROUPS = re.compile(r"^(gear|panels|crane|dock|flap_\w+|rudder_\w+|door_\w+|hatch_\w+|bay_\w+|lift_\w+|stick|lever_\w+|wheel_\w+|legs|arm|turret_\w+|wingtips|lift)$")
+GROUPS = re.compile(r"^(gear|panels|crane|dock|flap_\w+|rudder_\w+|door_\w+|hatch_\w+|bay_\w+|lift_\w+|stick(_\w+)?|lever_\w+|wheel_\w+|legs|arm|turret_\w+|wingtips|lift)$")
 
 
 def load(path):

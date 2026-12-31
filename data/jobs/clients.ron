@@ -1,0 +1,6 @@
+// Computer-run owners. Credits are what each starts with when a server is first set up.
+{
+    "vantry.clinic": (name: "Vantry Clinic", credits: 2000000),
+    "corrin.canteen": (name: "Corrin Ring Canteen", credits: 2000000),
+    "corrin.port": (name: "Corrin Port Office", credits: 0),
+}

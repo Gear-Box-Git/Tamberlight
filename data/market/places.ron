@@ -1,0 +1,189 @@
+// Shops, what they stock, and what each place makes and uses. Kilograms, credits, credits per tonne.
+// Stock and price for Vantry, Corrin Ring, Corrin Yards and Sill camp are the figures on the artifact's
+// trade screen. The rest are first guesses, tuned with crates/tl-market/tests/long_run.rs.
+//
+// Shelf: price falls in a straight line from empty_price (no stock) through price (at stock), up to room.
+(
+    freight: (ships: 160, load_kg: 60000, trip_minutes: 240, cost_per_tonne: 50),
+    places: [
+        (
+            key: "vantry", name: "Vantry", till: 400000, till_max: 900000,
+            shelves: [
+                (good: "drinking_water", stock: 940000, price: 18, empty_price: 60, room: 1200000),
+                (good: "core_ice", stock: 60000, price: 112, empty_price: 130, room: 240000),
+                (good: "cold_medicine", stock: 25000, price: 410, empty_price: 560, room: 60000),
+                (good: "hull_plate", stock: 410000, price: 240, empty_price: 420, room: 790000),
+                (good: "ondra_fuel", stock: 3100000, price: 74, empty_price: 160, room: 4900000),
+                (good: "salvaged_circuits", stock: 18000, price: 330, empty_price: 480, room: 45000),
+                (good: "tea_and_coffee", stock: 150000, price: 88, empty_price: 180, room: 250000),
+                (good: "ondra_gas", stock: 900000, price: 40, empty_price: 95, room: 1300000),
+                (good: "food", stock: 300000, price: 120, empty_price: 260, room: 480000),
+                (good: "spirits", stock: 20000, price: 300, empty_price: 420, room: 55000),
+            ],
+            makes: [
+                (good: "drinking_water", kg_per_day: 1990000),
+                (good: "food", kg_per_day: 396000),
+                (good: "spirits", kg_per_day: 30000),
+            ],
+            uses: [
+                (good: "drinking_water", kg_per_day: 2000000),
+                (good: "core_ice", kg_per_day: 300000),
+                (good: "cold_medicine", kg_per_day: 40000),
+                (good: "hull_plate", kg_per_day: 280000),
+                (good: "ondra_fuel", kg_per_day: 1500000),
+                (good: "salvaged_circuits", kg_per_day: 16000),
+                (good: "tea_and_coffee", kg_per_day: 110000),
+                (good: "food", kg_per_day: 550000),
+                (good: "spirits", kg_per_day: 15000),
+            ],
+            works: [
+                (name: "Fuel plant", takes: [("ondra_gas", 1000)], gives: [("ondra_fuel", 900)], batches_per_day: 4200),
+            ],
+            banned: [],
+        ),
+        (
+            key: "corrin_ring", name: "Corrin Ring", till: 400000, till_max: 900000,
+            shelves: [
+                (good: "drinking_water", stock: 22000, price: 64, empty_price: 80, room: 83000),
+                (good: "core_ice", stock: 180000, price: 96, empty_price: 150, room: 400000),
+                (good: "cold_medicine", stock: 140000, price: 385, empty_price: 620, room: 260000),
+                (good: "hull_plate", stock: 95000, price: 262, empty_price: 380, room: 200000),
+                (good: "ondra_fuel", stock: 1200000, price: 81, empty_price: 150, room: 2100000),
+                (good: "salvaged_circuits", stock: 12000, price: 352, empty_price: 470, room: 35000),
+                (good: "tea_and_coffee", stock: 720000, price: 61, empty_price: 120, room: 1200000),
+                (good: "ondra_gas", stock: 1400000, price: 22, empty_price: 60, room: 1900000),
+                (good: "food", stock: 500000, price: 95, empty_price: 210, room: 780000),
+            ],
+            makes: [
+                (good: "ondra_gas", kg_per_day: 4630000),
+                (good: "tea_and_coffee", kg_per_day: 250000),
+                (good: "food", kg_per_day: 888000),
+            ],
+            uses: [
+                (good: "drinking_water", kg_per_day: 180000),
+                (good: "core_ice", kg_per_day: 120000),
+                (good: "cold_medicine", kg_per_day: 30000),
+                (good: "hull_plate", kg_per_day: 120000),
+                (good: "ondra_fuel", kg_per_day: 900000),
+                (good: "salvaged_circuits", kg_per_day: 14000),
+                (good: "tea_and_coffee", kg_per_day: 60000),
+                (good: "food", kg_per_day: 350000),
+            ],
+            works: [
+                (name: "Medicine works", takes: [("core_ice", 1000), ("ondra_gas", 200)], gives: [("cold_medicine", 600)], batches_per_day: 200),
+            ],
+            banned: ["spirits"],
+        ),
+        (
+            key: "corrin_yards", name: "Corrin Yards", till: 400000, till_max: 900000,
+            shelves: [
+                (good: "drinking_water", stock: 310000, price: 41, empty_price: 75, room: 570000),
+                (good: "core_ice", stock: 35000, price: 104, empty_price: 125, room: 150000),
+                (good: "cold_medicine", stock: 4000, price: 520, empty_price: 640, room: 14000),
+                (good: "hull_plate", stock: 1900000, price: 148, empty_price: 300, room: 3000000),
+                (good: "ondra_fuel", stock: 640000, price: 92, empty_price: 170, room: 1100000),
+                (good: "salvaged_circuits", stock: 70000, price: 298, empty_price: 520, room: 120000),
+                (good: "tea_and_coffee", stock: 9000, price: 126, empty_price: 170, room: 27000),
+                (good: "metal_ore", stock: 1600000, price: 42, empty_price: 90, room: 2500000),
+                (good: "scrap", stock: 300000, price: 60, empty_price: 130, room: 480000),
+                (good: "food", stock: 60000, price: 150, empty_price: 260, room: 110000),
+                (good: "spirits", stock: 5000, price: 390, empty_price: 520, room: 15000),
+            ],
+            makes: [
+                (good: "metal_ore", kg_per_day: 2150000),
+                (good: "scrap", kg_per_day: 250000),
+            ],
+            uses: [
+                (good: "drinking_water", kg_per_day: 300000),
+                (good: "core_ice", kg_per_day: 90000),
+                (good: "cold_medicine", kg_per_day: 10000),
+                (good: "hull_plate", kg_per_day: 500000),
+                (good: "ondra_fuel", kg_per_day: 700000),
+                (good: "salvaged_circuits", kg_per_day: 12000),
+                (good: "tea_and_coffee", kg_per_day: 15000),
+                (good: "food", kg_per_day: 140000),
+                (good: "spirits", kg_per_day: 8000),
+            ],
+            works: [
+                (name: "Plate mill", takes: [("metal_ore", 1000)], gives: [("hull_plate", 550)], batches_per_day: 2200),
+                (name: "Circuit bench", takes: [("scrap", 1000)], gives: [("salvaged_circuits", 200)], batches_per_day: 320),
+            ],
+            banned: [],
+        ),
+        (
+            key: "sill_camp", name: "Sill camp", till: 250000, till_max: 600000,
+            shelves: [
+                (good: "drinking_water", stock: 2400000, price: 9, empty_price: 24, room: 3400000),
+                (good: "core_ice", stock: 1150000, price: 38, empty_price: 85, room: 1800000),
+                (good: "cold_medicine", stock: 2000, price: 560, empty_price: 680, room: 8000),
+                (good: "hull_plate", stock: 20000, price: 290, empty_price: 360, room: 60000),
+                (good: "ondra_fuel", stock: 85000, price: 133, empty_price: 175, room: 250000),
+                (good: "tea_and_coffee", stock: 6000, price: 131, empty_price: 165, room: 20000),
+                (good: "food", stock: 15000, price: 170, empty_price: 250, room: 37000),
+            ],
+            makes: [
+                (good: "drinking_water", kg_per_day: 910000),
+                (good: "core_ice", kg_per_day: 1070000),
+            ],
+            uses: [
+                (good: "drinking_water", kg_per_day: 150000),
+                (good: "cold_medicine", kg_per_day: 5000),
+                (good: "hull_plate", kg_per_day: 25000),
+                (good: "ondra_fuel", kg_per_day: 120000),
+                (good: "tea_and_coffee", kg_per_day: 8000),
+                (good: "food", kg_per_day: 30000),
+            ],
+            works: [
+            ],
+            banned: [],
+        ),
+        (
+            key: "harrow_refinery", name: "Harrow refinery", till: 400000, till_max: 900000,
+            shelves: [
+                (good: "metal_ore", stock: 500000, price: 88, empty_price: 150, room: 900000),
+                (good: "hull_plate", stock: 420000, price: 205, empty_price: 330, room: 700000),
+                (good: "drinking_water", stock: 60000, price: 50, empty_price: 75, room: 140000),
+                (good: "ondra_fuel", stock: 300000, price: 98, empty_price: 170, room: 580000),
+                (good: "food", stock: 20000, price: 165, empty_price: 250, room: 47000),
+            ],
+            makes: [
+            ],
+            uses: [
+                (good: "drinking_water", kg_per_day: 80000),
+                (good: "ondra_fuel", kg_per_day: 250000),
+                (good: "food", kg_per_day: 40000),
+                (good: "hull_plate", kg_per_day: 120000),
+            ],
+            works: [
+                (name: "Furnace floor", takes: [("metal_ore", 1000)], gives: [("hull_plate", 580)], batches_per_day: 500),
+            ],
+            banned: [],
+        ),
+        (
+            key: "grindstone_station", name: "Grindstone Station", till: 200000, till_max: 500000,
+            shelves: [
+                (good: "metal_ore", stock: 700000, price: 30, empty_price: 75, room: 1000000),
+                (good: "scrap", stock: 160000, price: 38, empty_price: 95, room: 230000),
+                (good: "cold_medicine", stock: 2000, price: 620, empty_price: 760, room: 8200),
+                (good: "drinking_water", stock: 25000, price: 72, empty_price: 95, room: 79000),
+                (good: "ondra_fuel", stock: 90000, price: 128, empty_price: 180, room: 240000),
+                (good: "food", stock: 12000, price: 185, empty_price: 270, room: 30000),
+                (good: "spirits", stock: 4000, price: 460, empty_price: 600, room: 13000),
+            ],
+            makes: [
+                (good: "metal_ore", kg_per_day: 330000),
+                (good: "scrap", kg_per_day: 100000),
+            ],
+            uses: [
+                (good: "cold_medicine", kg_per_day: 5000),
+                (good: "drinking_water", kg_per_day: 50000),
+                (good: "ondra_fuel", kg_per_day: 120000),
+                (good: "food", kg_per_day: 25000),
+                (good: "spirits", kg_per_day: 6000),
+            ],
+            works: [
+            ],
+            banned: [],
+        ),
+    ],
+)
