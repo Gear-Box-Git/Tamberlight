@@ -33,7 +33,7 @@ class Atlas:
     def __init__(self, w=4096, h=4096, base="#E4DDD2", rough=0.55, seed=1, scale=None):
         """scale below 1 paints a smaller picture for quick tests; layout is unchanged."""
         scale = scale or (0.25 if os.environ.get("SHIPKIT_QUICK") else 1.0)
-        self.k = scale
+        self.k, self.base = scale, base
         self.w, self.h = int(w*scale), int(h*scale)
         self.full = (w, h)
         self.rng = np.random.default_rng(seed)

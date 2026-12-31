@@ -34,7 +34,7 @@ pub struct Cover {
 /// so changing a number here means moving buildings.
 pub mod vantry {
     use super::*;
-    pub const LAT: f64 = 22.0;
+    pub const LAT: f64 = 13.0;
     pub const LON: f64 = 0.0;
     /// The pad's height above datum.
     pub const ELEVATION: f64 = -190.0;
