@@ -497,7 +497,7 @@ fn look_from(sight: &Sight, me: &Person) -> (Vec<EntityId>, f64) {
 
 /// The same work for each of many, shared between processors once there are enough to be worth it.
 /// Answers come in the same order either way.
-fn side_by_side<T: Sync, R: Send>(all: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+pub(crate) fn side_by_side<T: Sync, R: Send>(all: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
     const WORTH_IT: usize = 32;
     if all.len() < WORTH_IT {
         return all.iter().map(work).collect();
@@ -2634,6 +2634,7 @@ impl<S: Storage> Game<S> {
         }
         self.list_combat(&mut all);
         all.finish(&self.world, &self.doors, self.tick);
+        all.compare(&self.sight);
         all
     }
 

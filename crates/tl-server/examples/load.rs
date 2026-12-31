@@ -9,8 +9,10 @@
 //! `long` plays that many seconds of game time as fast as it can, saving to disk as the server does,
 //! and says how much memory it holds as it goes. Every five minutes one player leaves and returns.
 //! Scenes: `battle` is everyone's ship within 5 km, `fight` the same with every gun firing, `close`
-//! a fight within 500 m, `hall` everyone on foot on one pad at Vantry, `gunfight` the same with
-//! guns in hand and every trigger held, one in four of them level and the rest over people's heads, `squads` the same in groups of twenty kilometres apart on Oru,
+//! a fight within 500 m, `hall` everyone on foot on one pad at Vantry,
+//! `stand` the same with three in four of them standing still, `gunfight` the same with
+//! guns in hand and every trigger held, one in four of them level and the rest over people's heads,
+//! `squads` the same in groups of twenty kilometres apart on Oru,
 //! `spread` groups of ten far apart, `join` just as they arrive.
 
 use glam::{DQuat, DVec3};
@@ -64,7 +66,7 @@ fn arrange<S: Storage>(game: &mut Game<S>, scene: &str, who: &[AccountId]) {
                 }
                 group + in_ball(&mut rng, 1_000.0)
             }
-            "hall" | "gunfight" => {
+            "hall" | "stand" | "gunfight" => {
                 // Standing in rows on pad 1 at Vantry, until there is a hall this big.
                 let hub = tl_sim::scene().iter().find(|b| b.name == "vantry").unwrap();
                 let (x, z) = (i % 10, i / 10);
@@ -109,6 +111,9 @@ fn control(scene: &str, i: usize, tick: Tick) -> Control {
     if scene == "hall" {
         let yaw = (t * 0.3).sin() * 3.0;
         return Control::Foot(FootInput { move_dir: DVec3::NEG_Z, yaw, ..Default::default() });
+    }
+    if scene == "stand" {
+        return Control::Foot(FootInput { move_dir: if i.is_multiple_of(4) { DVec3::NEG_Z } else { DVec3::ZERO }, ..Default::default() });
     }
     let rotate = DVec3::new((t * 0.7).sin(), (t * 0.4).cos(), 0.0) * 0.5;
     let throttle = if (t * 0.2).sin() > 0.0 { 0.4 } else { 0.0 };
