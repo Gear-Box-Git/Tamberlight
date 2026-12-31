@@ -256,7 +256,7 @@ impl Combat {
         for (id, t) in near.beside(from, step.length()) {
             let h = &self.ships[id];
             // Raiders look where they shoot.
-            if *id == r.by || (r.side == Side::Raider && h.npc.is_some()) {
+            if *id == r.by || (r.side == Side::Raider && h.raider()) {
                 continue;
             }
             let drift = if quick { DVec3::ZERO } else { t.vel.linear * TICK_DT };

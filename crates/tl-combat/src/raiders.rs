@@ -1,7 +1,7 @@
 //! Ships run by the computer. They fly the same flight model with the same controls, sit in the same
 //! seats and mend by the same rules as players. Never aboard a player's ship.
 
-use crate::{after_flight, before_flight, man, shots::{reach, time_to_meet, wander, Pull}, space::{apart, held}, Combat, Happened, Hull, Side};
+use crate::{after_flight, before_flight, hired::Trip, man, shots::{reach, time_to_meet, wander, Pull}, space::{apart, held}, Combat, Happened, Hull, Tell, To};
 use glam::{DQuat, DVec3};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
@@ -23,8 +23,14 @@ const WRECK: f64 = 600.0;
 const ROOM: f64 = 5_000.0;
 /// Raiders further than this from every player go home, metres.
 const LOST: f64 = 40_000.0;
-/// Hull left at which they run.
-const COWED: f64 = 0.3;
+/// The part of a bounty paid for a raider who was hurt, ran and got away.
+const SEEN_OFF: f64 = 0.4;
+/// How much sooner a raider runs for each friend lost, in hull left.
+const DISMAY: f64 = 0.2;
+/// Seconds between two things one raider says.
+const BREATH: f64 = 9.0;
+/// The best and worst a ship's record can make of it. See [`Raiders::form`].
+const FORM: (f64, f64) = (-2.0, 3.0);
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -33,16 +39,54 @@ pub struct RaiderData {
     gangs: Vec<Gang>,
     pub lairs: Vec<Lair>,
     ambush: Ambush,
+    lines: BTreeMap<Moment, Vec<String>>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Kind {
-    model: String,
+pub(crate) struct Kind {
+    pub model: String,
     names: Vec<String>,
     crew: usize,
     hand: f64,
     bounty: i64,
+    style: Style,
+    /// Hull left at which they run.
+    nerve: f64,
+    /// Seconds between bursts.
+    rest: f64,
+    /// Seconds between changes of direction.
+    dodge: f64,
+}
+
+impl Kind {
+    /// A freighter's crew: they can shoot, but it is not what they are for.
+    pub fn trader(model: &str, crew: usize) -> Self {
+        Self { model: model.into(), names: Vec::new(), crew, hand: 0.04, bounty: 0, style: Style::Stand, nerve: 0.0, rest: 1.5, dodge: 5.0 }
+    }
+}
+
+/// How a raider fights.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub(crate) enum Style {
+    /// Goes round and round, guns on you.
+    Circle,
+    /// Comes in fast, goes past, runs out and turns for another go.
+    Passes,
+    /// Hangs back near the end of her reach.
+    Stand,
+    /// Comes in close and stays there.
+    Close,
+}
+
+/// When a raider has something to say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+enum Moment {
+    Found,
+    Hurt,
+    Friend,
+    Run,
+    Stopped,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -84,6 +128,9 @@ impl RaiderData {
                 return Err(format!("{name}: {} seats and {} names", spec.seats.len(), k.names.len()));
             }
         }
+        if [Moment::Found, Moment::Hurt, Moment::Friend, Moment::Run, Moment::Stopped].iter().any(|m| d.lines.get(m).is_none_or(Vec::is_empty)) {
+            return Err("every moment needs a line".into());
+        }
         if !d.gangs.iter().any(|g| g.from <= 1) || d.gangs.iter().any(|g| g.kinds.iter().any(|k| !d.kinds.contains_key(k))) {
             return Err("every gang needs known kinds, and one must suit a lone player".into());
         }
@@ -98,25 +145,48 @@ impl RaiderData {
 pub struct Npc {
     pub state: ShipState,
     pub crew: Crew,
-    flight: ShipSpec,
-    hand: f64,
-    bounty: i64,
+    pub(crate) flight: ShipSpec,
+    kind: Kind,
+    /// The job she is part of.
+    pub(crate) tag: Option<u64>,
+    /// Where she is bound, for a freighter. Raiders have none.
+    pub(crate) trip: Option<Trip>,
+    /// Has had somebody to fight.
+    met: bool,
+    /// Her place in the gang, so that they come from different sides.
+    pub(crate) slot: usize,
+    /// Going past or running out, for those who fight in passes.
+    past: bool,
+    /// Friends lost since it began.
+    lost: usize,
+    said: Vec<Moment>,
+    /// Seconds before she can say anything more.
+    breath: f64,
     /// Aim error of the moment.
     drift: DVec3,
-    weave: f64,
+    pub(crate) weave: f64,
     /// Seconds out of action.
-    out_for: f64,
-    beaten: bool,
+    pub(crate) out_for: f64,
+    pub(crate) beaten: bool,
     /// Had enough, or done what they came for.
     leaving: bool,
+    /// Leaving because it hurt.
+    cowed: bool,
     /// Seconds with nobody to fight.
     idle: f64,
-    grudge: Option<EntityId>,
+    pub(crate) grudge: Option<EntityId>,
 }
 
 impl Npc {
     pub fn provoked_by(&mut self, by: EntityId) {
         self.grudge = Some(by);
+    }
+    pub fn running(&self) -> bool {
+        self.leaving && !self.beaten
+    }
+    /// Seconds between bursts.
+    pub(crate) fn rest(&self) -> f64 {
+        self.kind.rest
     }
 }
 
@@ -126,16 +196,28 @@ pub struct Raiders {
     asleep: Vec<Tick>,
     /// Seconds each ship has been loitering.
     loitering: BTreeMap<EntityId, f64>,
+    /// How each ship has done lately. A raider beaten is worth half a point and being stopped costs
+    /// one. Those who keep winning meet harder gangs with steadier hands, and those who keep losing
+    /// get an easier time.
+    form: BTreeMap<EntityId, f64>,
 }
 
 impl Raiders {
     pub fn new(data: RaiderData) -> Self {
-        Self { asleep: vec![Tick(0); data.lairs.len()], data, loitering: BTreeMap::new() }
+        Self { asleep: vec![Tick(0); data.lairs.len()], data, loitering: BTreeMap::new(), form: BTreeMap::new() }
     }
+}
+
+/// The ships that did a raider harm, most first.
+pub(crate) fn culprits(h: &Hull) -> Vec<EntityId> {
+    let mut by: Vec<_> = h.hurt_by.iter().map(|(i, d)| (*i, *d)).collect();
+    by.sort_by(|a, b| b.1.total_cmp(&a.1));
+    by.into_iter().map(|b| b.0).collect()
 }
 
 /// Notices a raider being out of the fight, once.
 pub fn judge(id: EntityId, h: &mut Hull, happened: &mut Vec<Happened>) {
+    let by = culprits(h);
     let status = h.status();
     let npc = h.npc.as_mut().expect("only raiders are judged");
     if status == Status::Working && npc.crew.alive() {
@@ -147,9 +229,7 @@ pub fn judge(id: EntityId, h: &mut Hull, happened: &mut Vec<Happened>) {
         return;
     }
     npc.beaten = true;
-    let mut by: Vec<_> = h.hurt_by.iter().map(|(i, d)| (*i, *d)).collect();
-    by.sort_by(|a, b| b.1.total_cmp(&a.1));
-    happened.push(Happened::Beaten { ship: id, model: h.model.clone(), bounty: npc.bounty, by: by.into_iter().map(|b| b.0).collect() });
+    happened.push(Happened::Beaten { ship: id, model: h.model.clone(), bounty: npc.kind.bounty, by, tag: npc.tag });
 }
 
 impl Combat {
@@ -157,19 +237,23 @@ impl Combat {
         let ids: Vec<_> = self.ships.iter().filter(|(_, h)| h.npc.is_some()).map(|(id, _)| *id).collect();
         if self.tick.0.is_multiple_of(SECOND) {
             for id in &ids {
-                self.reconsider(world, *id);
+                if self.ships[id].raider() { self.reconsider(world, *id) } else { self.trader_target(world, *id) }
             }
             self.wake_lairs(world, next_id);
             self.plan_ambush(world, next_id);
         }
         for id in ids {
-            self.fly_raider(world, doors, id);
+            match self.ships.get(&id).map(Hull::raider) {
+                Some(true) => self.fly_raider(world, doors, id),
+                Some(false) => self.fly_trader(world, doors, id),
+                None => {}
+            }
         }
     }
 
-    /// Players' ships that are worth a raider's while.
+    /// Ships that are worth a raider's while.
     fn prey(&self) -> impl Iterator<Item = (&EntityId, &Hull)> {
-        self.ships.iter().filter(|(_, h)| h.npc.is_none() && !h.track.held && !h.track.burning && !h.docked && h.status() == Status::Working)
+        self.ships.iter().filter(|(_, h)| !h.raider() && !h.track.held && !h.track.burning && !h.docked && h.status() == Status::Working)
     }
 
     fn reconsider(&mut self, world: &World, id: EntityId) {
@@ -181,23 +265,94 @@ impl Combat {
         let score = |(i, o): &(&EntityId, &Hull)| {
             let liked = if h.target == Some(**i) { 0.6 } else { 1.0 };
             let owed = if npc.grudge == Some(**i) { 0.5 } else { 1.0 };
-            far(o) * liked * owed
+            // They spread out over the ships there are, rather than all jump on the nearest.
+            let others = self.ships.iter().filter(|(n, x)| **n != id && x.npc.as_ref().is_some_and(|x| !x.leaving) && x.target == Some(**i)).count();
+            far(o) * liked * owed * (1.0 + 0.7 * others as f64)
         };
         let best = self.prey().filter(|(_, o)| far(o) < h.spec.scan_range.max(12_000.0)).min_by(|a, b| score(a).total_cmp(&score(b))).map(|(i, _)| *i);
-        let hurt = h.sys.hull < h.spec.hull * COWED;
+        // The worst of the hull: a raider with no friends left thinks again.
+        let hurt = h.sys.hull < h.spec.hull * (npc.kind.nerve + DISMAY * npc.lost as f64).min(0.7);
+        let close = best.and_then(|t| self.ships.get(&t)).is_some_and(|o| far(o) < 5_000.0);
+        let stopped = self.ships.values().any(|o| !o.raider() && o.status() == Status::Disabled && o.hurt_by.contains_key(&id) && far(o) < 8_000.0);
         let port = held(world, &me.pose, self.tick);
         let h = self.ships.get_mut(&id).expect("just read");
         if h.target != best {
             (h.target, h.lock, h.tube_lock) = (best, 0.0, 0.0);
         }
         let npc = h.npc.as_mut().expect("a raider");
-        npc.idle = if best.is_some() { 0.0 } else { npc.idle + 1.0 };
+        npc.met |= best.is_some();
+        // One who is part of a job waits for as long as it takes.
+        let waiting = npc.tag.is_some() && !npc.met;
+        npc.idle = if best.is_some() || waiting { 0.0 } else { npc.idle + 1.0 };
         // Once they have stopped you there is nothing more to gain from killing you.
+        npc.cowed |= hurt && !npc.leaving;
+        let was = npc.leaving;
         npc.leaving |= hurt || port || npc.idle > 20.0;
-        let done = if npc.beaten { npc.out_for > WRECK && nearest > 3_000.0 } else { npc.leaving && nearest > 15_000.0 };
-        if done || nearest > LOST {
-            self.ships.remove(&id);
+        let turned = npc.running() && !was;
+        let moment = match () {
+            _ if npc.beaten => None,
+            _ if npc.cowed => Some(Moment::Run),
+            _ if stopped => Some(Moment::Stopped),
+            _ if npc.leaving => None,
+            _ if npc.lost > 0 => Some(Moment::Friend),
+            _ if h.sys.hull < h.spec.hull * 0.75 => Some(Moment::Hurt),
+            _ if close => Some(Moment::Found),
+            _ => None,
+        };
+        npc.breath -= 1.0;
+        let say = moment.filter(|m| !npc.said.contains(m) && npc.breath <= 0.0 && npc.crew.alive());
+        if let Some(m) = say {
+            npc.said.push(m);
+            npc.breath = BREATH;
         }
+        let done = if npc.beaten { npc.out_for > WRECK && nearest > 3_000.0 } else { npc.leaving && nearest > 15_000.0 };
+        let (ran, by) = (npc.running() && npc.cowed, culprits(h));
+        if turned {
+            self.out.push((To::Seers(id), Tell::Runs { ship: id }));
+        }
+        if let Some(m) = say {
+            let lines = &self.raiders.data.lines[&m];
+            let text = lines[(self.dice.next() % lines.len() as u64) as usize].clone();
+            self.out.push((To::Seers(id), Tell::Says { ship: id, text }));
+        }
+        if done || (nearest > LOST && !waiting) {
+            let h = self.ships.remove(&id).expect("just read");
+            let npc = h.npc.expect("a raider");
+            if !npc.beaten {
+                let seen_off = ran && !by.is_empty();
+                let bounty = if seen_off { (npc.kind.bounty as f64 * SEEN_OFF) as i64 } else { 0 };
+                for ship in by.iter().filter(|_| seen_off) {
+                    self.out.push((To::Crew(*ship), Tell::Away { name: h.name.clone(), share: bounty / by.len() as i64 }));
+                }
+                self.happened.push(Happened::Away { ship: id, model: h.model, bounty, by, tag: npc.tag });
+            }
+        }
+    }
+
+    /// Keeps the score from the news since `from`, and lets a gang know when one of theirs is out of it.
+    pub(crate) fn keep_score(&mut self, world: &World, from: usize) {
+        for i in from..self.happened.len() {
+            let Happened::Beaten { ship, by, .. } = &self.happened[i] else { continue };
+            for b in by {
+                let f = self.raiders.form.entry(*b).or_default();
+                *f = (*f + 0.5).min(FORM.1);
+            }
+            let Some(at) = self.ships.get(ship).and_then(|h| Some(h.track.now()?.pose)) else { continue };
+            let ship = *ship;
+            for (id, h) in &mut self.ships {
+                let near = h.track.now().is_some_and(|p| apart(world, &at, &p.pose, self.tick) < LOST);
+                if let Some(n) = h.npc.as_mut().filter(|n| n.trip.is_none() && *id != ship && near) {
+                    n.lost += 1;
+                }
+            }
+        }
+        self.raiders.form.retain(|id, _| self.ships.contains_key(id));
+    }
+
+    /// A player's ship has been stopped by somebody.
+    pub(crate) fn stopped(&mut self, id: EntityId) {
+        let f = self.raiders.form.entry(id).or_default();
+        *f = (*f - 1.0).max(FORM.0);
     }
 
     fn fly_raider(&mut self, world: &World, doors: &AllDoors, id: EntityId) {
@@ -221,14 +376,30 @@ impl Combat {
                 let gap = them.pose.pos - s.pose.pos;
                 let ahead = gap.normalize_or(DVec3::NEG_Z);
                 let drift = them.vel.linear - s.vel.linear;
-                let phase = (npc.weave / 3.5).floor();
-                let around = DQuat::from_axis_angle(ahead, phase * 2.4) * ahead.any_orthonormal_vector();
-                let near = (range * 0.2).clamp(140.0, 320.0) + length + h.spec.half.z;
+                let phase = (npc.weave / npc.kind.dodge).floor();
+                let around = DQuat::from_axis_angle(ahead, phase * 2.4 + npc.slot as f64 * 2.1) * ahead.any_orthonormal_vector();
+                let sizes = length + h.spec.half.z;
+                let near = sizes + match npc.kind.style {
+                    Style::Circle => (range * 0.2).clamp(140.0, 320.0),
+                    Style::Passes => 90.0,
+                    Style::Stand => (range * 0.6).min(1_200.0),
+                    Style::Close => 110.0,
+                };
+                if npc.kind.style == Style::Passes {
+                    npc.past = if npc.past { gap.length() < near + 500.0 } else { gap.length() < near + 60.0 };
+                }
+                let away = npc.leaving || npc.past;
                 let closing = ((gap.length() - near) / 300.0).clamp(-1.0, 1.0);
-                let want = if npc.leaving { -ahead } else { (ahead * closing + around * (1.0 - 0.7 * closing.abs())).normalize_or(ahead) };
-                let nose = if npc.leaving { -ahead } else { gap + drift * time_to_meet(gap, drift, 1300.0) };
+                let want = match () {
+                    _ if npc.leaving => -ahead,
+                    _ if npc.past => (around * 0.8 - ahead).normalize_or(-ahead),
+                    // Straight in, but never in a line that is easy to hit.
+                    _ if npc.kind.style == Style::Passes => (ahead + around * 0.45).normalize_or(ahead),
+                    _ => (ahead * closing + around * (1.0 - 0.7 * closing.abs())).normalize_or(ahead),
+                };
+                let nose = if away { want } else { gap + drift * time_to_meet(gap, drift, 1300.0) };
                 // Coming in from far off they hurry.
-                let hurry = if npc.leaving { 4.0 } else { 1.0 + (gap.length() / 3_000.0).min(3.0) };
+                let hurry = if npc.leaving { 4.0 } else if npc.kind.style == Style::Passes { 1.4 } else { 1.0 + (gap.length() / 3_000.0).min(3.0) };
                 PilotInput { panels_open: true, ..steer(s, &npc.flight, nose, want, them.vel.linear, hurry, assists) }
             }
             // Nobody about: away along the nose.
@@ -262,7 +433,7 @@ impl Combat {
             let aim = lead.normalize_or(point.facing);
             let aim = aim + npc.drift * guns::wander(&h.sys, &h.spec);
             // Bursts, with a breath between, so that there is a moment to answer in.
-            let burst = (npc.weave + i as f64 * 0.7) % 2.6 < 1.5;
+            let burst = (npc.weave + i as f64 * 0.7) % (1.5 + npc.rest()) < 1.5;
             let on = h.sys.guns[i].aim.angle_between(aim) < 0.03;
             out.push(Pull { hardpoint: i, who: Some(who), aim, fire: burst && on && gap.length() < gun.range * 0.9, lag: 0 });
         }
@@ -272,7 +443,8 @@ impl Combat {
     pub(crate) fn shake_hands(&mut self) {
         for h in self.ships.values_mut() {
             if let Some(npc) = &mut h.npc {
-                wander(&mut self.dice, &mut npc.drift, npc.hand * 3.0);
+                let size = npc.kind.hand * 3.0;
+                wander(&mut self.dice, &mut npc.drift, size);
             }
         }
     }
@@ -294,7 +466,7 @@ impl Combat {
                 continue;
             }
             // The last lot are still about.
-            if self.ships.values().any(|h| h.npc.is_some() && near(h)) {
+            if self.ships.values().any(|h| h.raider() && near(h)) {
                 continue;
             }
             let crowd = self.crowd(world, &at, lair.wakes);
@@ -311,7 +483,7 @@ impl Combat {
                 continue;
             }
             self.raiders.asleep[i] = Tick(self.tick.0 + (lair.again * SECOND as f64) as u64);
-            self.gang(world, &from, Velocity::default(), crowd, next_id);
+            self.fit_gang(world, &from, Velocity::default(), crowd, next_id);
         }
     }
 
@@ -323,7 +495,7 @@ impl Combat {
             // Only in open space, and one gang at a time.
             let sys = world.change_frame(&p.pose, &p.vel, FrameId::System, self.tick).map(|(s, _)| s.pos);
             let open = p.pose.frame == FrameId::System && sys.is_some_and(|s| world.nearest_body(s, self.tick).is_none());
-            let busy = self.ships.values().any(|h| h.npc.is_some() && h.track.now().is_some_and(|n| apart(world, &p.pose, &n.pose, self.tick) < LOST));
+            let busy = self.ships.values().any(|h| h.raider() && h.track.now().is_some_and(|n| apart(world, &p.pose, &n.pose, self.tick) < LOST));
             let waited = self.raiders.loitering.entry(id).or_default();
             if !open || busy {
                 *waited = 0.0;
@@ -336,12 +508,15 @@ impl Combat {
             *waited = 0.0;
             let at = Pose { pos: p.pose.pos + self.dice.way() * from, ..p.pose };
             let crowd = self.crowd(world, &p.pose, 5_000.0);
-            self.gang(world, &at, p.vel, crowd, next_id);
+            self.fit_gang(world, &at, p.vel, crowd, next_id);
         }
     }
 
-    fn gang(&mut self, world: &World, at: &Pose, vel: Velocity, crowd: usize, next_id: &mut impl FnMut() -> EntityId) {
-        let crowd = crowd.max(1);
+    fn fit_gang(&mut self, world: &World, at: &Pose, vel: Velocity, crowd: usize, next_id: &mut impl FnMut() -> EntityId) {
+        // Whoever keeps winning gets more of a fight, and whoever keeps losing less of one.
+        let near = |(id, h): &(&EntityId, &Hull)| h.npc.is_none() && self.raiders.form.contains_key(id) && h.track.now().is_some_and(|p| apart(world, at, &p.pose, self.tick) < LOST);
+        let form = self.ships.iter().filter(near).map(|(id, _)| self.raiders.form[id]).fold(None, |a: Option<f64>, b| Some(a.map_or(b, |a| a.max(b)))).unwrap_or(0.0);
+        let crowd = (crowd.max(1) as i64 + form.trunc().clamp(-1.0, 2.0) as i64).max(1) as usize;
         let gangs = &self.raiders.data.gangs;
         // The hardest that suits them, or the one below.
         let top = gangs.iter().map(|g| g.from).filter(|f| *f <= crowd).max().unwrap_or(1);
@@ -349,13 +524,22 @@ impl Combat {
         let pick = fit[(self.dice.next() % fit.len() as u64) as usize].clone();
         for (n, kind) in pick.kinds.iter().enumerate() {
             let pose = Pose { pos: at.pos + DVec3::X * 180.0 * n as f64, ..*at };
-            self.raider(world, kind, &pose, vel, next_id);
+            let Some(id) = self.raider(world, kind, &pose, vel, next_id) else { continue };
+            let npc = self.ships.get_mut(&id).and_then(|h| h.npc.as_mut()).expect("just made");
+            npc.slot = n;
+            npc.kind.hand *= 1.0 - 0.1 * form;
+            npc.kind.rest *= 1.0 - 0.1 * form;
         }
     }
 
     /// Puts one raider in the world. `kind` is a name in `data/combat/raiders.ron`.
     pub fn raider(&mut self, world: &World, kind: &str, at: &Pose, vel: Velocity, next_id: &mut impl FnMut() -> EntityId) -> Option<EntityId> {
         let k = self.raiders.data.kinds.get(kind)?.clone();
+        let name = k.names[(self.dice.next() % k.names.len() as u64) as usize].clone();
+        self.npc_ship(world, k, &name, at, vel, next_id)
+    }
+
+    pub(crate) fn npc_ship(&mut self, world: &World, k: Kind, name: &str, at: &Pose, vel: Velocity, next_id: &mut impl FnMut() -> EntityId) -> Option<EntityId> {
         let (spec, flight) = (SystemsSpec::named(&k.model)?, self.flight.get(&k.model)?.clone());
         let mut state = ShipState::new(*at, &flight);
         state.vel.linear = vel.linear;
@@ -365,24 +549,30 @@ impl Combat {
         sys.use_preset(&spec, Preset::Fight);
         let crew = man(&mut sys, &spec, next_id, k.crew);
         let id = next_id();
-        let name = &k.names[(self.dice.next() % k.names.len() as u64) as usize];
         let mut h = Hull::new(name, &k.model, spec, sys);
         h.track.push(self.tick, &state, held(world, at, self.tick));
         h.npc = Some(Box::new(Npc {
             state,
             crew,
             flight,
-            hand: k.hand,
-            bounty: k.bounty,
+            tag: None,
+            trip: None,
+            met: false,
+            slot: 0,
+            past: false,
+            lost: 0,
+            said: Vec::new(),
+            breath: 0.0,
+            kind: k,
             drift: DVec3::ZERO,
             weave: self.dice.unit() * 100.0,
             out_for: 0.0,
             beaten: false,
             leaving: false,
+            cowed: false,
             idle: 0.0,
             grudge: None,
         }));
-        debug_assert_eq!(h.side(), Side::Raider);
         self.ships.insert(id, h);
         Some(id)
     }
@@ -390,7 +580,7 @@ impl Combat {
 
 /// Keeps the nose where it is wanted and moves with main engines and thrusters, using only the
 /// controls a player has. `want` is a direction to go, `with` the velocity to go relative to.
-fn steer(s: &ShipState, spec: &ShipSpec, nose: DVec3, want: DVec3, with: DVec3, hurry: f64, assists: Assists) -> PilotInput {
+pub(crate) fn steer(s: &ShipState, spec: &ShipSpec, nose: DVec3, want: DVec3, with: DVec3, hurry: f64, assists: Assists) -> PilotInput {
     let (inv, mass) = (s.pose.rot.inverse(), s.mass(spec));
     let side = spec.thrusters.push / mass;
     // What six seconds of thrusters can build up, so that every ship can change its mind.

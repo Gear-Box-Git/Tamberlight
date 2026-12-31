@@ -93,6 +93,8 @@ func on_news(e: Dictionary) -> void:
 		"Hit": _hit(e)
 		"Happened": _happened(e)
 		"Decoy": _decoy(e["ship"])
+		"Says": ui.state.said.emit({"who": e["who"], "text": e["text"], "kind": "speech", "channel": "Radio"})
+		"Away": ui.state.notice.emit(e["text"], e["tone"])
 		"MissileGone":
 			if missiles.has(e["id"]):
 				var at: Vector3 = Game.transform_of(e["id"]).origin
@@ -246,7 +248,7 @@ func _buttons() -> void:
 	if ui.controls.blocked:
 		return
 	if Input.is_action_just_pressed("next_target") or Input.is_action_just_pressed("gun_target") or Input.is_action_just_pressed("seat_target"):
-		_mark(_next())
+		_mark(_next(true))
 	elif state["target"] == null and state["role"] in ["Pilot", "Gunner"] and (Input.is_action_just_pressed("fire") or Input.is_action_just_pressed("gun_fire")):
 		var near := _next()
 		if near >= 0:
@@ -279,9 +281,11 @@ func _mark(id: int) -> void:
 
 
 ## The raider nearest the middle of the view, or the one after it if that is marked already.
-func _next() -> int:
+func _next(honest_too := false) -> int:
 	var cam := get_viewport().get_camera_3d()
 	var all: Array = state["contacts"].filter(func(c: Dictionary) -> bool: return c["raider"] and c["status"] != "Destroyed")
+	if all.is_empty() and honest_too: # only when asked for by name, so that nobody fires on one by mistake
+		all = state["contacts"].filter(func(c: Dictionary) -> bool: return c.get("trader", false) and c["status"] == "Working")
 	if cam == null or all.is_empty():
 		return -1
 	var off := func(c: Dictionary) -> float: return (-cam.global_basis.z).angle_to(c["position"] - cam.global_position)

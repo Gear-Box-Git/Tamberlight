@@ -120,6 +120,12 @@ impl Combat {
                 json!({ "type": "Happened", "ship": ship.0, "what": name, "text": text, "tone": tone })
             }
             Tell::Decoy { ship, kind } => json!({ "type": "Decoy", "ship": ship.0, "kind": format!("{kind:?}") }),
+            Tell::Says { ship, text } => json!({ "type": "Says", "ship": ship.0, "who": self.contacts.get(&ship)?.name, "text": text }),
+            Tell::Runs { ship } => {
+                self.contacts.get_mut(&ship)?.running = true;
+                return None;
+            }
+            Tell::Away { name, share } => json!({ "type": "Away", "text": format!("{name} got away. {share} credits for seeing her off"), "tone": "good" }),
             Tell::MissileGone { id, burst } => json!({ "type": "MissileGone", "id": id.0, "burst": burst }),
         })
     }
@@ -197,7 +203,7 @@ impl Combat {
             let aim = view.draw_pose(Pose { pos: pose.pos + lead, ..pose });
             let way = pose.rot.inverse() * lead;
             contacts.push(json!({
-                "id": c.ship.0, "name": c.name, "raider": c.side == Side::Raider, "status": format!("{:?}", c.status), "far": far,
+                "id": c.ship.0, "name": c.name, "raider": c.side == Side::Raider, "trader": c.side == Side::Trader, "status": format!("{:?}", c.status), "running": c.running, "far": far,
                 "position": vec3(at.0), "lead": aim.map(|a| vec3(a.0)), "off": way.angle_between(DVec3::NEG_Z), "x": way.x, "y": -way.z,
                 "in_range": mine.as_ref().is_some_and(|m| far < m.0.gun.range),
             }));
@@ -462,7 +468,7 @@ mod tests {
             assert_eq!(c.hear(&ToClient::Spawn { id, item: None, kind: EntityKind::Ship { model: model.into() }, pose }), None);
         }
         let tell = |c: &mut Combat, t: Tell| c.hear(&ToClient::Combat(encode(&t)));
-        tell(&mut c, Tell::Contact(Contact { ship: RAIDER, name: "Loose Tooth".into(), model: "stray".into(), side: Side::Raider, status: Status::Working }));
+        tell(&mut c, Tell::Contact(Contact { ship: RAIDER, name: "Loose Tooth".into(), model: "stray".into(), side: Side::Raider, status: Status::Working, running: false }));
         let spec = SystemsSpec::tern();
         let mut systems = Systems::new(&spec, 0);
         systems.board(ME, spec.seats[seat].room);

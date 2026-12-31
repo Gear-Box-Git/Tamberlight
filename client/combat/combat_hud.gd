@@ -84,6 +84,7 @@ func _mark(cam: Camera3D, c: Dictionary) -> void:
 	var colour := UiStyle.SECONDARY if gone else (UiStyle.danger() if c["raider"] else UiStyle.good())
 	var words := "%s  %s" % [c["name"], UiWords.distance(c["far"])]
 	if c["status"] == "Disabled": words += "  dead in space"
+	elif c.get("running", false): words += "  running"
 	var at := _on_screen(cam, there)
 	if cam.is_position_behind(there) or not Rect2(Vector2.ZERO, size).grow(-30).has_point(at):
 		if chosen or (c["raider"] and not gone):

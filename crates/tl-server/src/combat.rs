@@ -214,7 +214,7 @@ impl<S: Storage> Game<S> {
             w.hit(*victim, self.tick);
         }
         match what {
-            Happened::Beaten { bounty, by, .. } => {
+            Happened::Beaten { bounty, by, .. } | Happened::Away { bounty, by, .. } => {
                 let crew: Vec<_> = self.people.iter().filter(|(_, p)| matches!(p.foot.frame, FrameId::Interior(s) if by.contains(&s))).map(|(a, _)| *a).collect();
                 let share = bounty / (crew.len() as i64).max(1);
                 if crew.is_empty() || share <= 0 {
@@ -237,6 +237,8 @@ impl<S: Storage> Game<S> {
                     s.state.faults = Default::default();
                 }
             }
+            // For the jobs that asked for them.
+            Happened::Arrived { .. } | Happened::Stopped { .. } | Happened::ConvoyLost { .. } => {}
             // For the injuries and law work, which is switched on by itself.
             Happened::Hurt { .. } | Happened::Struck { .. } => {}
         }
