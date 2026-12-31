@@ -449,4 +449,80 @@
             (goal: Do(Accuse, "culprit", 1), title: "Name who did it", hint: "Check all four clues first. Then hold the scanner on that person for five seconds."),
         ],
     ),
+
+    // Salvage
+
+    "salvage_old_power_carts": (
+        title: "Two dead power carts",
+        summary: "Two old power carts by the pads will never start again, but the circuits inside are fine. A shop on the Ring wants them.",
+        work: Salvage, grade: Beginner, trial: true, ships: ["tern"],
+        client: "harbour_board", danger: Low, good: "salvaged_circuits", crates: 2, crates_at_step: 2,
+        from: "vantry.pad", to: "corrin.freight", pay: 1700, damage_loses: 50, after: "repair_four_leaks",
+        setup: [(tag: "cart", what: "dead_power_cart", at: "vantry.pad", count: 2), (tag: "panel", what: "cart_panel", at: "vantry.pad", count: 4)],
+        steps: [
+            (goal: Do(Isolate, "cart", 2), title: "Make 2 carts safe", hint: "Hold the patch head on each cart until the last charge is gone."),
+            (goal: Do(Cut, "panel", 4), title: "Cut out 4 panels", hint: "Change to the cutter. There are two panels in each cart."),
+            (goal: Load, title: "Load 2 crates", hint: "The pieces are packed and waiting by pad one. Carry them aboard and strap them down."),
+            (goal: Leave("vantry"), title: "Leave Vantry", hint: "Call the tower, then lift off."),
+            (goal: Burn, title: "Start the long burn", hint: "Line up with the marker, open the heat panels, then go."),
+            (goal: Land("corrin"), title: "Land at Corrin", hint: "Call the tower for a pad and put the gear down softly. Circuits crack."),
+            (goal: Deliver, title: "Hand over the circuits", hint: "Carry both crates to the freight lift and put them down."),
+        ],
+    ),
+    "salvage_two_fuel_wagons": (
+        title: "Two worn out fuel wagons",
+        summary: "The fuel wagons on pads two and three leak and have to go. Cut them up and take four tonnes of good steel to the Ring.",
+        work: Salvage, grade: Skilled, trial: true, ships: ["tern"],
+        client: "harbour_board", danger: Medium, good: "scrap_tonne", crates: 4, crates_at_step: 2,
+        from: "vantry.pad", to: "corrin.freight", pay: 2700, damage_loses: 50, after: "salvage_old_power_carts",
+        setup: [(tag: "wagon", what: "worn_fuel_wagon", at: "vantry.pad", count: 2), (tag: "seam", what: "wagon_seam", at: "vantry.pad", count: 6)],
+        steps: [
+            (goal: Do(Scan, "wagon", 2), title: "Check 2 wagons for fuel", hint: "Never cut a tank before you have scanned it. One wagon is on each of the end pads."),
+            (goal: Do(Cut, "seam", 6), title: "Cut 6 seams", hint: "Hold the cutter on each mark for six seconds. Follow the sparks."),
+            (goal: Load, title: "Have 4 tonnes loaded", hint: "Open the shop from the job board, choose Job cargo and have it loaded."),
+            (goal: Leave("vantry"), title: "Leave Vantry", hint: "The ship is heavy now. Give the engines time to lift her."),
+            (goal: Burn, title: "Start the long burn", hint: "Line up with the marker, open the heat panels, then go."),
+            (goal: Land("corrin"), title: "Land at Corrin", hint: "Slow down early. Four tonnes take longer to stop."),
+            (goal: Deliver, title: "Hand over the scrap", hint: "Open the shop, choose Job cargo and have it unloaded."),
+        ],
+    ),
+
+    // Smuggling
+
+    "smuggling_spirits_up_the_canyon": (
+        title: "Spirits for a quiet party",
+        summary: "Two crates of spirits need to reach Vantry without a stamp. The watchtower cannot see into the canyon, so come in that way.",
+        work: Smuggling, grade: Skilled, trial: true, illegal: true, ships: ["tern"],
+        client: "ice_bar", danger: Medium, good: "spirits", crates: 2, from: "corrin.freight", to: "vantry.pad",
+        pay: 2900, damage_loses: 60, after: "racing_down_the_canyon",
+        setup: [(tag: "watchtower", what: "watchtower_lookout", at: "vantry.pad")],
+        mishaps: [(when: Seen, what: "watchtower", loses: 20, warning: "Each time you climb above the town on the way in, a bribe costs you a fifth of the pay.")],
+        steps: [
+            (goal: Load, title: "Load 2 crates", hint: "They are marked as lamp oil. Carry them aboard yourself and say nothing."),
+            (goal: Clearance("corrin"), title: "Call the tower", hint: "Ask for permission to leave, as you always would."),
+            (goal: Leave("corrin"), title: "Leave Corrin", hint: "Fly slowly. An ordinary flight is the best disguise."),
+            (goal: Burn, title: "Start the long burn", hint: "Line up with the marker, open the heat panels, then go."),
+            (goal: Air("oru"), title: "Come down through the air", hint: "Close the heat panels and head for the far end of the canyon."),
+            (goal: Do(SlipPast, "watchtower", 7), title: "Fly 7 gates up the canyon", hint: "Once you are in, stay lower than the town. Slow down for the bends."),
+            (goal: Land("vantry"), title: "Land at Vantry", hint: "Call the tower for a pad. Sound bored."),
+            (goal: Deliver, title: "Hand over the spirits", hint: "Set both crates down on the landing pad. Somebody will fetch them."),
+        ],
+    ),
+    "smuggling_plain_boxes_out_of_town": (
+        title: "Three plain boxes",
+        summary: "Three boxes with no label must leave Vantry unseen. Nobody will tell you what is in them, and you did not ask.",
+        work: Smuggling, grade: Expert, trial: true, illegal: true, ships: ["tern"],
+        client: "ice_bar", danger: High, good: "unlabelled_box", crates: 3, from: "vantry.pad", to: "corrin.freight",
+        pay: 3600, damage_loses: 60, after: "smuggling_spirits_up_the_canyon",
+        setup: [(tag: "watchtower", what: "watchtower_lookout", at: "vantry.pad")],
+        mishaps: [(when: Seen, what: "watchtower", loses: 25, warning: "Each time you climb above the town before the last gate, it costs you a quarter of the pay.")],
+        steps: [
+            (goal: Load, title: "Load 3 boxes", hint: "Carry them aboard yourself. Do not shake them."),
+            (goal: Leave("vantry"), title: "Leave Vantry", hint: "Call the tower, lift off and drop into the canyon."),
+            (goal: Do(SlipPast, "watchtower", 7), title: "Fly 7 gates down the canyon", hint: "From the first gate to the last, stay lower than the town."),
+            (goal: Burn, title: "Start the long burn", hint: "Climb out, line up with the marker, open the heat panels, then go."),
+            (goal: Land("corrin"), title: "Land at Corrin", hint: "Call the tower for a pad and put the gear down."),
+            (goal: Deliver, title: "Hand over the boxes", hint: "Carry them to the freight lift and put them down."),
+        ],
+    ),
 }

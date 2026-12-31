@@ -40,6 +40,8 @@ pub struct Marks {
     /// Seconds spent at the point in hand, by job.
     spent: HashMap<u64, f64>,
     clocks: HashMap<u64, u64>,
+    /// Jobs whose ship is up where it is seen.
+    high: HashSet<u64>,
 }
 
 impl Marks {
@@ -47,17 +49,28 @@ impl Marks {
         let saved = jobs.ledger_mut().records(KIND_CLOCK)?;
         let read = |(k, v): (String, Vec<u8>)| Some((k.parse().ok()?, serde_json::from_slice(&v).ok()?));
         let clocks: HashMap<u64, u64> = saved.into_iter().filter_map(read).filter(|(job, _)| jobs.job(*job).is_some()).collect();
-        Ok(Self { spent: HashMap::new(), clocks })
+        Ok(Self { clocks, ..Self::default() })
     }
 
-    /// Every tick. `into` gives a pose in another frame.
-    pub fn step<S: Storage>(&mut self, jobs: &mut Jobs<S>, visitors: &HashMap<AccountId, Visitor>, into: impl Fn(&Pose, FrameId) -> Option<Pose>, now: u64, dt: f64) {
+    /// Every tick. `into` gives a pose in another frame. Returns the crews who have just lost pay.
+    pub fn step<S: Storage>(&mut self, jobs: &mut Jobs<S>, visitors: &HashMap<AccountId, Visitor>, into: impl Fn(&Pose, FrameId) -> Option<Pose>, now: u64, dt: f64) -> Vec<AccountId> {
         let mut on = HashSet::new();
         let mut due = Vec::new();
+        let mut high = HashSet::new();
+        let mut seen = Vec::new();
         let content = jobs.content();
         for job in jobs.with_marks() {
             let Some((mark, n, of)) = next(&content.marks[&job.def], job.stage, job.count()) else { continue };
             let there = mark.pose();
+            if let Some(under) = mark.under.filter(|_| n > 0) {
+                let up = |v: &Visitor| v.ship.as_ref().and_then(|p| into(p, there.frame)).is_some_and(|p| p.pos.y > under);
+                if let Some(c) = job.crew.iter().find(|c| visitors.get(&c.who).is_some_and(up)) {
+                    high.insert(job.id);
+                    if !self.high.contains(&job.id) {
+                        seen.push((c.who, job.id, job.crew.iter().map(|c| c.who).collect::<Vec<_>>()));
+                    }
+                }
+            }
             let is_there = |p: &Pose| into(p, there.frame).is_some_and(|p| p.pos.distance(there.pos) < mark.radius);
             let reaches = |v: &Visitor| match mark.by {
                 By::Ship => v.ship.as_ref().is_some_and(is_there),
@@ -82,11 +95,22 @@ impl Marks {
         }
         // Leave a point early and it starts again.
         self.spent.retain(|job, _| on.contains(job));
+        self.high = high;
+        let mut told = Vec::new();
+        for (who, job, crew) in seen {
+            let by = jobs.job(job).and_then(|j| jobs.content().jobs[&j.def].mishaps.iter().find(|m| m.when == Verb::Seen)).map(|m| m.what.clone());
+            let Some(by) = by else { continue };
+            match jobs.did(Ctx::new(TxId(rand::random()), now), who, Some(job), Verb::Seen, &by, 1) {
+                Ok(_) => told.extend(crew),
+                Err(e) => eprintln!("marks: {e}"),
+            }
+        }
         for (who, job, verb, target, place, counts, timed) in due {
             if let Err(e) = self.reached(jobs, who, job, (verb, &target), place, counts, timed, now) {
                 eprintln!("marks: {e}");
             }
         }
+        told
     }
 
     #[allow(clippy::too_many_arguments)]

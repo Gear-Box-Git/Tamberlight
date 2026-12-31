@@ -2,7 +2,7 @@
 //! `data/jobs/marks.ron` maps a job's key to its points. A step's points are visited in order, so how
 //! many are done also says which is next. The server watches for them and the client shows them.
 
-use crate::{Goal, JobDef};
+use crate::{Goal, JobDef, Verb};
 use glam::DVec3;
 use serde::Deserialize;
 use tl_core::{person::ToolHead, FrameId, Pose};
@@ -51,6 +51,10 @@ pub struct Mark {
     pub counts: u32,
     #[serde(default)]
     pub look: Option<Look>,
+    /// On the way here from the point before, a ship higher than this is seen, metres. Each climb above
+    /// it is the job's `Seen` mishap once.
+    #[serde(default)]
+    pub under: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -116,6 +120,9 @@ pub(crate) fn check(def: &JobDef, marks: &[Mark]) -> Result<(), String> {
         }
         if m.counts == 0 || m.radius <= 0.0 || m.seconds < 0.0 {
             return Err("impossible numbers".into());
+        }
+        if m.under.is_some() && !def.mishaps.iter().any(|h| h.when == Verb::Seen) {
+            return Err("being seen has no price".into());
         }
     }
     Ok(())

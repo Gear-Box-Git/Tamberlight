@@ -31,7 +31,7 @@ pub struct Suspect {
 impl Case {
     /// Everybody as a point of a step that scans them.
     pub fn people(&self, step: u8, seconds: f64) -> impl Iterator<Item = Mark> + '_ {
-        let mark = move |s: &Suspect| Mark { step, by: By::Tool(ToolHead::Scan), near: self.near, at: s.at, radius: NEAR, seconds, counts: 1, look: Some(Look::Person) };
+        let mark = move |s: &Suspect| Mark { step, by: By::Tool(ToolHead::Scan), near: self.near, at: s.at, radius: NEAR, seconds, counts: 1, look: Some(Look::Person), under: None };
         self.suspects.iter().map(mark)
     }
 

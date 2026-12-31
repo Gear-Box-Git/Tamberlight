@@ -1235,11 +1235,14 @@ impl<S: Storage> Game<S> {
         let (world, tick) = (&self.world, self.tick);
         let into = |p: &Pose, frame| world.change_frame(p, &Velocity::default(), frame, tick).map(|(p, _)| p);
         let told = self.cases.as_mut().map(|c| c.step(&mut self.jobs, &visitors, into, self.now, 1.0 / SECOND as f64));
-        marks.step(&mut self.jobs, &visitors, into, self.now, 1.0 / SECOND as f64);
+        let mut lost = marks.step(&mut self.jobs, &visitors, into, self.now, 1.0 / SECOND as f64);
         match told {
-            Some(Ok(crew)) => crew.into_iter().for_each(|who| self.send_screen(who)),
+            Some(Ok(crew)) => lost.extend(crew),
             Some(Err(e)) => log("investigations", e),
             None => {}
+        }
+        for who in lost {
+            self.send_screen(who);
         }
     }
 

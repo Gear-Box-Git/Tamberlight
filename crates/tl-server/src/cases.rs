@@ -109,7 +109,7 @@ impl Cases {
         let GameEvent::Jobs { active, .. } = screen else { return };
         for card in active {
             if let (Some(case), Some(job)) = (jobs.content().cases.get(&card.key), jobs.job(card.id)) {
-                card.notes = self.notes(case, job);
+                card.notes.splice(0..0, self.notes(case, job));
             }
         }
     }

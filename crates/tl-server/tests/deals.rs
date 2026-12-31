@@ -15,12 +15,20 @@ const BOB: AccountId = AccountId(1001);
 type G = Game<MemoryStorage>;
 
 fn shut(disk: &MemoryStorage) -> G {
+    shut_with(disk, |_| {})
+}
+fn shut_with(disk: &MemoryStorage, change: impl Fn(&mut Content)) -> G {
     static CONTENT: std::sync::OnceLock<Content> = std::sync::OnceLock::new();
     let content = CONTENT.get_or_init(|| Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")).unwrap());
-    Game::open(disk.clone(), content.clone(), HashMap::from([("tern".to_string(), ShipSpec::tern())]), 1_000).unwrap()
+    let mut content = content.clone();
+    change(&mut content);
+    Game::open(disk.clone(), content, HashMap::from([("tern".to_string(), ShipSpec::tern())]), 1_000).unwrap()
 }
 fn open(disk: &MemoryStorage) -> G {
-    let mut g = shut(disk);
+    open_with(disk, |_| {})
+}
+fn open_with(disk: &MemoryStorage, change: impl Fn(&mut Content)) -> G {
+    let mut g = shut_with(disk, change);
     g.market = Some(MarketSpec::standard());
     g.turn_on(Preview::Trade).unwrap();
     g
@@ -386,7 +394,7 @@ fn work_on_trial_can_be_done_between_the_two_ports() {
     join(&mut g, ANN, "Ann", hangar(0));
     let content = g.jobs().content().clone();
     let trials: Vec<_> = content.jobs.iter().filter(|(_, d)| d.trial).collect();
-    assert!(trials.len() >= 31);
+    assert!(trials.len() >= 35);
     let market = MarketSpec::standard();
     let sells = |station: &str, good: &str| {
         let place = if station == "corrin" { "corrin_ring" } else { station };
@@ -565,4 +573,106 @@ fn a_furnace_loses_nothing_when_the_disk_fails_at_any_save() {
             check(&mut g);
         }
     }
+}
+
+/// Cut out by hand, packed into crates that were not there before, loaded and handed over on the Ring.
+#[test]
+fn salvage_is_cut_out_and_shipped() {
+    for (def, crates) in [("salvage_old_power_carts", 2), ("salvage_two_fuel_wagons", 4)] {
+        let mut g = open_with(&MemoryStorage::new(), |c| c.jobs.get_mut(def).unwrap().after = None);
+        join(&mut g, ANN, "Ann", hangar(1));
+        set_down_at_vantry(&mut g, ANN);
+        let job = g.jobs().offers(ANN).into_iter().find(|o| o.def == def).unwrap().id;
+        g.request(ANN, tx("accept"), Action::AcceptJob { offer: job }).unwrap();
+        let marks = g.jobs().content().marks[def].clone();
+        for m in &marks {
+            assert!(g.jobs().job(job).unwrap().crates.is_empty(), "nothing is packed yet");
+            let tl_jobs::marks::By::Tool(head) = m.by else { unreachable!() };
+            let at = m.aim();
+            let before = (g.jobs().job(job).unwrap().stage, g.jobs().job(job).unwrap().count());
+            let done = [DVec3::Z, DVec3::NEG_Z, DVec3::X, DVec3::NEG_X].into_iter().any(|side| {
+                let feet = Pose { pos: (at.pos + side * 2.4).with_y(0.1), ..at };
+                g.move_person(ANN, feet);
+                let look = at.pos - (feet.pos + DVec3::Y * 1.5);
+                let input = tl_foot::FootInput { tool: Some(head), trigger: true, yaw: (-look.x).atan2(-look.z), pitch: (look.y / look.length()).asin(), ..Default::default() };
+                for _ in 0..(m.seconds * 30.0) as u32 + 15 {
+                    g.step(|_, _| Control::Foot(input));
+                }
+                let j = g.jobs().job(job).unwrap();
+                (j.stage, j.count()) != before
+            });
+            assert!(done, "{def}: nobody can reach {m:?}");
+        }
+        let packed = g.jobs().job(job).unwrap().crates.clone();
+        assert_eq!(packed.len(), crates);
+        assert!(packed.iter().all(|c| g.jobs().ledger().holder(*c).unwrap().place == Place::Site("vantry.pad".into())));
+        g.move_person(ANN, vantry());
+        let cargo: Vec<ItemId> = shop(&mut g, ANN).cargo.iter().map(|c| c.item).collect();
+        if g.jobs().content().goods[&g.jobs().content().jobs[def].good].by_hand {
+            assert!(cargo.is_empty(), "small enough to carry");
+            continue;
+        }
+        ask(&mut g, ANN, "load", DealAsk::Shift { items: cargo.clone(), aboard: true }).unwrap();
+        assert_eq!(g.jobs().job(job).unwrap().stage, 3, "{def}");
+        check(&mut g);
+    }
+}
+
+/// Up the canyon with crates aboard. Every climb into sight of the town costs once, and only between the
+/// first gate and the last.
+#[test]
+fn smugglers_who_climb_are_seen() {
+    let def = "smuggling_spirits_up_the_canyon";
+    // By the tonne, so that the dock hands can load it.
+    let mut g = open_with(&MemoryStorage::new(), |c| {
+        let d = c.jobs.get_mut(def).unwrap();
+        (d.after, d.good) = (None, "spirits_tonne".into());
+    });
+    join(&mut g, ANN, "Ann", hangar(1));
+    let job = g.jobs().offers(ANN).into_iter().find(|o| o.def == def).unwrap().id;
+    g.request(ANN, tx("accept"), Action::AcceptJob { offer: job }).unwrap();
+    let cargo: Vec<ItemId> = shop(&mut g, ANN).cargo.iter().map(|c| c.item).collect();
+    ask(&mut g, ANN, "load", DealAsk::Shift { items: cargo.clone(), aboard: true }).unwrap();
+    let ship = g.jobs().player(ANN).unwrap().first_ship;
+    let id = g.ship(ship).unwrap().0;
+    let seat = tl_sim::cabin::cabin("tern").unwrap().seat("seat_pilot").unwrap().pos;
+    g.move_person(ANN, Pose { frame: FrameId::Interior(id), pos: seat, rot: DQuat::IDENTITY });
+    g.request(ANN, tx("sit"), Action::Interact { target: id, point: "seat_pilot".into() }).unwrap();
+    for fact in [tl_jobs::Fact::Cleared { ship, station: "corrin" }, tl_jobs::Fact::Left { ship, station: "corrin" }, tl_jobs::Fact::Burning { ship }, tl_jobs::Fact::InAir { ship, body: "oru" }] {
+        g.tell_jobs(fact);
+    }
+    assert_eq!(g.jobs().job(job).unwrap().stage, 5);
+    let fly = |g: &mut G, at: Pose, up: f64| {
+        let s = g.ship_mut(ship).unwrap();
+        (s.pose, s.vel) = (Pose { pos: at.pos + DVec3::Y * up, ..at }, Default::default());
+        g.step(|_, _| Control::None);
+    };
+    let gates = g.jobs().content().marks[def].clone();
+    fly(&mut g, gates[0].pose(), 400.0);
+    assert_eq!(g.jobs().job(job).unwrap().lost, 0, "nobody looks that far down the canyon");
+    for m in &gates[..3] {
+        fly(&mut g, m.pose(), 0.0);
+    }
+    for (i, lost) in [20, 40].into_iter().enumerate() {
+        g.take_out();
+        for _ in 0..5 {
+            fly(&mut g, gates[3].pose(), 200.0);
+        }
+        assert_eq!(g.jobs().job(job).unwrap().lost, lost);
+        let note = g.take_out().into_iter().find_map(|(_, m)| if let ToClient::Event(GameEvent::Jobs { active, .. }) = m { active[0].notes.first().cloned() } else { None });
+        assert_eq!(note.unwrap(), format!("You have lost {lost} percent of the pay so far."));
+        fly(&mut g, gates[2 + i].pose(), 0.0);
+    }
+    for m in &gates[3..] {
+        fly(&mut g, m.pose(), 0.0);
+    }
+    fly(&mut g, gates[6].pose(), 400.0);
+    let j = g.jobs().job(job).unwrap();
+    assert_eq!((j.stage, j.lost), (6, 40), "past the last gate the town may look");
+    let before = money(&g, ANN);
+    set_down_at_vantry(&mut g, ANN);
+    ask(&mut g, ANN, "unload", DealAsk::Shift { items: cargo, aboard: false }).unwrap();
+    assert!(g.jobs().job(job).is_none());
+    let full = g.jobs().content().jobs[def].pay;
+    assert!((full * 5 / 10..=full * 6 / 10).contains(&(money(&g, ANN) - before)), "{}", money(&g, ANN) - before);
 }

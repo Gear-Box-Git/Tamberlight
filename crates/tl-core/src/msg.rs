@@ -167,7 +167,7 @@ pub struct JobCard {
     pub due: Option<u64>,
     /// Still to be handed over. Empty for an offer.
     pub crates: Vec<ItemId>,
-    /// What the crew has found out so far, for a job with clues.
+    /// What the crew has found out so far, and how much of the pay is lost.
     pub notes: Vec<String>,
 }
 

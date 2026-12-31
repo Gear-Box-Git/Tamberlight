@@ -59,6 +59,7 @@ fn every_point_is_in_the_clear() {
                     let far = tl_sim::scene().iter().filter(|b| b.pose.frame == at.frame && b.name != "vantry").map(|b| b.pose.pos.distance(at.pos)).fold(f64::INFINITY, f64::min);
                     assert!(far > 280.0 + m.radius, "{key} {i}: {far} m from a building");
                     assert!(ground.is_none_or(|g| g.height > m.radius + 40.0), "{key} {i}: {ground:?}");
+                    assert!(m.under.is_none_or(|y| y > at.pos.y + m.radius), "{key} {i}: seen while going through it");
                     if let Some(o) = marks[..i].last() {
                         let apart = o.pose().pos.distance(at.pos);
                         assert!((m.radius * 2.0..1_600.0).contains(&apart), "{key} {i}: {apart} m from the last");
@@ -161,7 +162,7 @@ fn a_ship_has_to_stay_for_a_survey() {
 #[test]
 fn work_with_the_hand_tool_is_done_point_by_point() {
     let all = content();
-    let by_hand = all.marks.iter().filter(|(k, m)| m.iter().all(|m| matches!(m.by, By::Tool(_) | By::Foot)) && !all.cases.contains_key(*k));
+    let by_hand = all.marks.iter().filter(|(k, m)| m.iter().all(|m| matches!(m.by, By::Tool(_) | By::Foot)) && !all.cases.contains_key(*k) && all.jobs[*k].crates == 0);
     let mut played = 0;
     for (def, marks) in by_hand {
         let mut g = open(&MemoryStorage::new(), 1_000);
@@ -403,7 +404,8 @@ fn a_case_is_solved_from_what_was_found_out() {
         hold(&mut g, &at[wrong], 12.0);
         let loses = all.jobs[def].mishaps[0].loses;
         assert_eq!(g.jobs().job(job).unwrap().lost, loses, "{def}: once for each person");
-        assert!(notes(&mut g).unwrap().last().unwrap().contains(&case.suspects[wrong].name));
+        let known = notes(&mut g).unwrap();
+        assert!(known.iter().any(|n| *n == format!("It was not {}.", case.suspects[wrong].name)) && known.last().unwrap().contains(&format!("lost {loses} percent")), "{known:?}");
         hold(&mut g, &at[culprit], 5.5);
         assert!(g.jobs().job(job).is_none(), "{def}");
         assert_eq!(g.jobs().ledger().credits(ANN) - before, all.jobs[def].pay * i64::from(100 - loses) / 100);
