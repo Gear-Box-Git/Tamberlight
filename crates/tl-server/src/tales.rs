@@ -34,6 +34,8 @@ const TOGETHER: f64 = 60.0;
 const FETCH: f64 = 60.0;
 /// Seconds before crates that were lost are put out again.
 const AGAIN: u64 = 30;
+/// A crate this far from its owner and from where it belongs is lost once they are back for another, metres.
+const LOST: f64 = 1000.0;
 /// Things found that are kept for each story.
 const MOST_NOTES: usize = 24;
 
@@ -256,6 +258,7 @@ impl Tales {
         tale.following = Some(id.into());
         tale.clock = None;
         self.put(jobs, now, v.who, tale, Vec::new())?;
+        self.start_over(v.who);
         self.tell(v.who);
         // Whoever offered it goes straight on.
         if self.beside(world, tick, v, &first) && self.now(v.who).is_some_and(|(s, r, _)| r.beat == s.start) {
@@ -276,8 +279,15 @@ impl Tales {
         tale.following = Some(story.into());
         tale.clock = None;
         self.put(jobs, now, who, tale, Vec::new())?;
+        self.start_over(who);
         self.tell(who);
         Ok(spot)
+    }
+
+    /// Time spent and crates put out belong to the story followed until now.
+    fn start_over(&mut self, who: AccountId) {
+        self.spent.remove(&who);
+        self.fetched.remove(&who);
     }
 
     // What happens in the world
@@ -433,9 +443,18 @@ impl Tales {
             }
             return Ok(());
         }
+        let fetching = away(world, tick, &v.feet, from) <= FETCH;
+        let goal = to.pose(world, &v.feet, tick);
+        // Left on another moon or in a ship that is somewhere else, it would never be put out again.
+        let lost = |pose: &Pose| around.apart(pose, &v.feet) > LOST && goal.is_none_or(|g| around.apart(pose, &g) > LOST);
+        if let Some((_, item, ..)) = mine.iter().find(|(_, _, _, held, pose)| fetching && !held && lost(pose)) {
+            jobs.destroy(ctx(Vec::new()), *item)?;
+            self.fetched.remove(&v.who);
+            return Ok(());
+        }
         let missing = crates.saturating_sub(brought + mine.len() as u32);
         let lately = self.fetched.get(&v.who).is_some_and(|t| now < t + AGAIN) && !mine.is_empty();
-        if missing == 0 || lately || away(world, tick, &v.feet, from) > FETCH {
+        if missing == 0 || lately || !fetching {
             return Ok(());
         }
         let Some(spot) = from.pose(world, &v.feet, tick) else { return Ok(()) };

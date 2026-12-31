@@ -2369,7 +2369,8 @@ impl<S: Storage> Game<S> {
         if self.tales.is_none() || !self.tick.0.is_multiple_of(EVERY) {
             return;
         }
-        let visitors: Vec<_> = self.people.keys().filter_map(|who| self.visitor(*who, workers)).collect();
+        let up = |who: &&AccountId| self.fight.as_ref().is_none_or(|f| f.may_act(**who, self.tick));
+        let visitors: Vec<_> = self.people.keys().filter(up).filter_map(|who| self.visitor(*who, workers)).collect();
         let Some(tales) = self.tales.as_mut() else { return };
         tales.step(&mut self.jobs, &self.world, self.tick, self.now, EVERY as f64 / SECOND as f64, &visitors);
         if self.tick.0.is_multiple_of(SECOND / 2) && !self.crates_lost {
@@ -2392,9 +2393,13 @@ impl<S: Storage> Game<S> {
         if Tales::saves(&ask) {
             self.job_call(who)?;
         }
+        let up = |who: AccountId| self.fight.as_ref().is_none_or(|f| f.may_act(who, self.tick));
+        if !up(who) {
+            return Err(Refusal::NotAllowed);
+        }
         let v = self.visitor(who, &[]).ok_or(Refusal::Gone)?;
         // Only what is done by hand counts for friends as well.
-        let all: Vec<_> = if ask == StoryAsk::Look { v.crew.iter().filter_map(|w| self.visitor(*w, &[])).collect() } else { Vec::new() };
+        let all: Vec<_> = if ask == StoryAsk::Look { v.crew.iter().filter(|w| up(**w)).filter_map(|w| self.visitor(*w, &[])).collect() } else { Vec::new() };
         let tales = self.tales.as_mut().ok_or(Refusal::Invalid)?;
         let done = tales.ask(&mut self.jobs, &self.world, self.tick, ctx, &v, &all, ask);
         self.pass_on_stories();

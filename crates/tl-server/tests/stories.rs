@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
     sync::LazyLock,
 };
-use tl_core::{msg::*, social::*, story::*, AccountId, FrameId, Pose, TxId};
+use tl_core::{msg::*, social::*, story::*, AccountId, EntityId, FrameId, Pose, TxId};
 use tl_flight::ShipSpec;
 use tl_foot::FootInput;
 use tl_jobs::Content;
@@ -488,4 +488,165 @@ impl Play {
         self.g.join(who, "Bob").unwrap();
         self.listen();
     }
+}
+
+// Things players do that no writer asked for.
+
+/// The crates of Ann's story that lie about or are in her hands.
+fn story_crates(p: &Play) -> Vec<(EntityId, Pose, bool)> {
+    p.g.crates().crates().filter(|(_, c)| c.good.starts_with("story_")).map(|(id, c)| (id, c.pose, c.held.is_some())).collect()
+}
+
+fn pick_one_up(p: &mut Play) -> EntityId {
+    let (id, pose, _) = story_crates(p).into_iter().find(|c| !c.2).expect("a crate to pick up");
+    for i in 0..8 {
+        let turn = DQuat::from_rotation_y(f64::from(i) * std::f64::consts::FRAC_PI_4);
+        p.g.move_person(p.who, Pose { pos: pose.pos + turn * DVec3::Z * 0.9 + DVec3::Y * 0.2, ..pose });
+        p.run(5);
+        if p.g.request(p.who, TxId(rand::random()), Action::PickUp { item: id }).is_ok() {
+            return id;
+        }
+    }
+    panic!("crate {id:?} cannot be picked up");
+}
+
+/// At the breakers with four plates to carry, and the story ready for them.
+fn at_the_plates(p: &mut Play) -> Task {
+    let all = &p.g.tales().unwrap().stages.beats["slow_lorry"];
+    let (beat, step) = all.iter().find_map(|(beat, s)| Some((beat.clone(), s.tasks.iter().position(|t| matches!(t.act, Act::Bring { .. }))?))).unwrap();
+    let pose = p.g.play_story(ANN, "slow_lorry", &beat).unwrap();
+    p.g.move_person(ANN, pose);
+    p.run(5);
+    let tasks = p.g.tales().unwrap().stages.of("slow_lorry", &beat).unwrap().tasks.clone();
+    for t in &tasks[..step] {
+        p.task(t);
+    }
+    let Act::Bring { from, .. } = &tasks[step].act else { unreachable!() };
+    p.stand(from, 0.0, 1.5);
+    p.run(400);
+    assert_eq!(p.card().step as usize, step);
+    tasks[step].clone()
+}
+
+fn wanted(t: &Task) -> usize {
+    if let Act::Bring { crates, .. } = t.act { crates as usize } else { panic!("{t:?}") }
+}
+
+#[test]
+fn a_crate_left_on_another_world_is_put_out_again() {
+    let mut p = Play::new();
+    let t = at_the_plates(&mut p);
+    let Act::Bring { from, .. } = &t.act else { unreachable!() };
+    assert_eq!(story_crates(&p).len(), wanted(&t));
+    let id = pick_one_up(&mut p);
+    // Off to Vantry with it, and put down there.
+    let there = Spot { near: tl_residents::stage::Near::Place("vantry".into()), at: (26.6, 0.0, 6.6), yaw: 0.0 };
+    p.stand(&there, 0.0, 1.0);
+    let me = p.me();
+    p.g.request(ANN, TxId(rand::random()), Action::Place { pose: Pose { pos: me.pos + me.rot * DVec3::NEG_Z * 0.8, ..me }, strap: false }).unwrap();
+    p.run(60);
+    assert_eq!(story_crates(&p).len(), wanted(&t), "nothing is taken from somebody who is not back yet");
+    p.stand(from, 0.0, 1.5);
+    p.run(1200);
+    let all = story_crates(&p);
+    assert_eq!(all.len(), wanted(&t));
+    assert!(all.iter().all(|c| c.0 != id && c.1.frame == p.me().frame), "{all:?}");
+    p.task(&t);
+}
+
+#[test]
+fn a_crate_left_in_a_ship_far_away_is_put_out_again_but_not_one_in_the_ship_beside() {
+    let mut p = Play::new();
+    let t = at_the_plates(&mut p);
+    let Act::Bring { from, .. } = &t.act else { unreachable!() };
+    let item = p.g.jobs().player(ANN).unwrap().first_ship;
+    let (ship, _) = p.g.ship(item).unwrap();
+    let store = p.at(from);
+    let near = Pose { pos: store.pos + DVec3::Y * 60.0, ..store };
+    let park = |p: &mut Play, at: Pose, ticks: u32| {
+        for _ in 0..ticks {
+            let s = p.g.ship_mut(item).unwrap();
+            (s.pose, s.vel) = (at, Default::default());
+            p.run(1);
+        }
+    };
+    let id = pick_one_up(&mut p);
+    let hold = Pose { frame: FrameId::Interior(ship), pos: DVec3::new(0.0, -2.0, -4.0), rot: DQuat::IDENTITY };
+    park(&mut p, near, 1);
+    p.g.move_person(ANN, hold);
+    park(&mut p, near, 30);
+    let me = p.me();
+    p.g.request(ANN, TxId(rand::random()), Action::Place { pose: Pose { pos: me.pos + DVec3::NEG_Z * 0.8, ..me }, strap: false }).unwrap();
+    p.stand(from, 0.0, 1.5);
+    park(&mut p, near, 1200);
+    assert!(story_crates(&p).iter().any(|c| c.0 == id), "it waits in her hold");
+    assert_eq!(story_crates(&p).len(), wanted(&t));
+    park(&mut p, Pose { pos: store.pos + DVec3::Y * 5000.0, ..store }, 1200);
+    let all = story_crates(&p);
+    assert!(all.len() == wanted(&t) && all.iter().all(|c| c.0 != id), "{all:?}");
+}
+
+#[test]
+fn leaving_with_a_crate_in_hand_loses_neither_the_crate_nor_the_story() {
+    let mut p = Play::new();
+    let t = at_the_plates(&mut p);
+    pick_one_up(&mut p);
+    let was = p.card();
+    p.g.quit(ANN);
+    p.run(30);
+    p.g.join(ANN, "Ann").unwrap();
+    p.run(60);
+    assert_eq!(p.card(), was);
+    if !story_crates(&p).iter().any(|c| c.2) {
+        pick_one_up(&mut p);
+    }
+    // The server is killed with one in her hands.
+    p.again();
+    p.run(60);
+    assert_eq!((p.card(), story_crates(&p).len()), (was, wanted(&t)));
+    p.task(&t);
+    assert_ne!(p.card().step, 0);
+}
+
+#[test]
+fn another_story_in_the_middle_of_a_job_leaves_nothing_behind() {
+    let mut p = Play::new();
+    let t = at_the_plates(&mut p);
+    let was = p.card();
+    pick_one_up(&mut p);
+    // Dropped half way for another story, and taken up again.
+    let pose = p.g.play_story(ANN, "second_place", "warn").unwrap();
+    p.run(60);
+    assert_eq!(story_crates(&p).iter().filter(|c| !c.2).count(), 0, "those on the floor are cleared away");
+    p.g.move_person(ANN, pose);
+    p.run(30);
+    p.ask(StoryAsk::Follow { story: "slow_lorry".into() }).unwrap();
+    assert_eq!(p.card(), was);
+    let Act::Bring { from, .. } = &t.act else { unreachable!() };
+    p.stand(from, 0.0, 1.5);
+    p.run(400);
+    assert_eq!(story_crates(&p).len(), wanted(&t));
+}
+
+#[test]
+fn nobody_does_a_step_or_talks_while_they_are_down() {
+    let mut p = Play::new();
+    p.g.turn_on(Preview::Fight).unwrap();
+    p.g.quit(ANN);
+    p.run(400);
+    p.g.join(ANN, "Ann").unwrap();
+    p.run(30);
+    let look = |p: &Play| p.g.tales().unwrap().stages.beats["second_place"].iter().find_map(|(b, s)| Some((b.clone(), s.tasks.iter().position(|t| t.act == Act::Look)?))).unwrap();
+    let (beat, step) = look(&p);
+    p.g.play_story(ANN, "second_place", &beat).unwrap();
+    p.run(1);
+    let tasks = p.g.tales().unwrap().stages.of("second_place", &beat).unwrap().tasks.clone();
+    for t in &tasks[..step] {
+        p.task(t);
+    }
+    p.stand(&tasks[step].spot, 0.0, 0.8);
+    p.g.with_fight(|f, h| f.harm_for_test(h, ANN, None, tl_core::person::Limb::Head, 400.0)).unwrap();
+    assert!(!p.g.fighting().unwrap().may_act(ANN, p.g.tick()));
+    assert_eq!(p.ask(StoryAsk::Look), Err(Refusal::NotAllowed));
+    assert_eq!(p.card().step as usize, step);
 }
