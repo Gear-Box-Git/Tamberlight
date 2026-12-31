@@ -9,7 +9,8 @@ If Windows asks about network access for tamberlight-server, you can say no:
 playing alone stays on this computer.
 
 What works: play alone from the title screen and fly the Tern near Corrin Ring.
-You start in the pilot's seat. Walking isn't in this build.
+You start in the pilot's seat. You can get up and walk about, but people don't
+move their arms and legs yet.
 
   Shift, Ctrl       engines up, engines down
   X                 engines off
@@ -20,7 +21,14 @@ You start in the pilot's seat. Walking isn't in this build.
   V                 view from the seat, or from behind
   M                 work, travel or air mode
   G, P, L           landing gear, heat panels, lift engines
+  T                 call the tower, to have the hangar door opened
+  F                 leave the seat
   Escape            menu, with settings
+
+On foot:
+  W A S D, mouse    walk, look
+  Shift, Space, Ctrl  run, jump, crouch
+  F                 use doors, seats and crates
 
 frame-rate.txt appears in this folder while you play. It lists your graphics
 card, processor, memory and how fast the game ran. Please send it back.

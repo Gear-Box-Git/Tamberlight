@@ -27,6 +27,13 @@ jobs:
           name: tamberlight-${{ matrix.system }}
           path: build/${{ matrix.system }}
           retention-days: 14
+      # The server by itself, for people who host their own. Also unzips it and starts it twice.
+      - run: python crates/tl-server/package.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: server-${{ matrix.system }}
+          path: build/tamberlight-server-${{ matrix.system }}.zip
+          retention-days: 14
   release:
     if: inputs.tag != ''
     needs: build
@@ -45,6 +52,7 @@ jobs:
           cd builds
           chmod +x tamberlight-linux/Tamberlight.x86_64 tamberlight-linux/tamberlight-server
           for b in tamberlight-*; do mv "$b" "Tamberlight-${b#tamberlight-}"; zip -qr "Tamberlight-${b#tamberlight-}.zip" "Tamberlight-${b#tamberlight-}"; done
+          mv server-*/*.zip .
           gh release create "$TAG" *.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Tamberlight $TAG, early test build" \
             --notes "Unzip, then open Tamberlight. Read HOW TO PLAY.txt for the controls and what works."
