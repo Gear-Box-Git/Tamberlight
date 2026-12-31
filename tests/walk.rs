@@ -139,6 +139,11 @@ fn animate(rig: &Rig, walk: &[Tick], open: &CabinDoors) -> Vec<Frame> {
                 left_hand: None,
                 right_hand: None,
                 seat_height: 0.45,
+                tool: Default::default(),
+                reading: false,
+                gun: None,
+                down: Default::default(),
+                hurt: Default::default(),
             };
             let pose = a.update(&input, &ground, DT as f32);
             let up = input.rot * DVec3::Y;
@@ -201,11 +206,14 @@ fn look(level: bool) -> Wrong {
             let height = |t: &Tick| t.0.pos.dot(part[0].0.up());
             for (n, w) in shown.windows(3).enumerate().skip(30) {
                 let near = &part[(n / DRAWN).saturating_sub(30)..(n / DRAWN + 30).min(part.len())];
-                if level != near.iter().all(|t| (height(t) - height(&near[0])).abs() < 0.02) {
+                let f = &w[1];
+                // A sill or kerb under a foot makes it a step, even if the person stays level.
+                let up = f.input.rot * DVec3::Y;
+                let flat = f.soles.iter().flatten().all(|(at, h)| h.is_none_or(|h| ((*at - f.input.pos).dot(up) - h).abs() < 0.03));
+                if level != (flat && near.iter().all(|t| (height(t) - height(&near[0])).abs() < 0.02)) {
                     continue;
                 }
                 out.seconds += DT;
-                let f = &w[1];
                 let speed = f.input.vel.length();
                 let say = |what: String| format!("{name}, {:?} {:.2} at {speed:.1} m/s: {what}", part[0].0.frame, f.input.pos);
                 for (a, b) in w[0].soles.iter().flatten().zip(f.soles.iter().flatten()) {

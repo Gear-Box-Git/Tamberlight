@@ -248,6 +248,14 @@ impl Walker {
         };
         let start = if s.aboard { map.nearest(0..ground.start, s.me.pos, self.blocked) } else { map.nearest((inside.end - 2..inside.end).chain(ground), s.me.pos, self.blocked) };
         self.legs = map.way(start, end);
+        // Part of the way along already: no going back to where it starts.
+        if let (0, [Leg::Go(a), Leg::Go(b), ..]) = (self.blocked, &self.legs[..]) {
+            let along = *b - *a;
+            let t = (s.me.pos - *a).dot(along) / along.length_squared().max(1e-6);
+            if t > 0.0 && t < 1.0 && s.me.pos.distance(*a + along * t) < 0.5 {
+                self.legs.remove(0);
+            }
+        }
     }
 }
 

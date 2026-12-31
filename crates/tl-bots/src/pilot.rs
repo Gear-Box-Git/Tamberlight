@@ -334,7 +334,8 @@ impl Pilot {
                 let Some((hangar, home)) = near else { return (idle, None) };
                 let opening = self.open.get(&(hangar, "door_main_3".into())).copied();
                 let at = home.rot.inverse() * (pose.pos - home.pos);
-                if at.z < -70.0 {
+                // The tail is out of the door, which may have shut behind it.
+                if at.z < -56.0 {
                     return (PilotInput { translate: DVec3::NEG_Z, ..idle }, None);
                 }
                 // On the floor, or hovering just off it, until the way out is open.
