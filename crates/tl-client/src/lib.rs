@@ -5,9 +5,11 @@ mod game;
 pub mod jobs;
 pub mod link;
 pub mod nav;
+mod people;
 pub mod pilot;
 mod variant;
 pub mod view;
+pub mod walker;
 pub mod wire;
 
 use godot::prelude::*;

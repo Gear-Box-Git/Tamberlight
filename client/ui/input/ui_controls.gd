@@ -8,10 +8,13 @@ extends Node
 
 signal device_changed(device: String)
 
+const LEVER_SPEED := 2.5 ## of the whole engine lever, per second while its key is held
+const AIM_PER_PIXEL := 0.008 ## how far the mouse moves the flight stick: 125 pixels is all the way
+const AIM_RETURN := 4.0 ## how fast that stick springs back, per second
 const LOOK_LIMIT := 1.5 ## radians up or down while standing
 
 ## "foot", "pilot" or "none". Actions of the other context stay released.
-var context := "foot"
+var context := "foot": set = _set_context
 ## A menu, the wrist device or chat is open: only "any" actions other than looking work.
 var blocked := false
 ## A text box has the keyboard: every action stays released, so typing "v" cannot change the view.
@@ -31,6 +34,7 @@ var pitch := 0.0
 var floating := false
 
 var _held := {} # "key:W" -> strength
+var _stale := {} # held since before the controls changed, so waiting to be let go
 var _tapped := {} # pressed and let go before the next poll
 var _live := {}
 var _mouse := Vector2.ZERO
@@ -89,6 +93,8 @@ func feed(event: InputEvent) -> void:
 		return
 	var key := "%s:%s" % [kind, r["input"]]
 	_held[key] = r["strength"]
+	if r["strength"] <= 0.0:
+		_stale.erase(key)
 	if r["strength"] > 0.0:
 		_tapped[key] = true
 		_use_device("keys" if kind in ["key", "mouse"] else kind)
@@ -119,6 +125,7 @@ func strength(id: String) -> float:
 
 func release_all() -> void:
 	_held.clear()
+	_stale.clear()
 	_tapped.clear()
 	_mouse = Vector2.ZERO
 	_aim = Vector2.ZERO
@@ -175,13 +182,13 @@ func pilot_input(dt: float) -> Dictionary:
 	if lever >= 0.0:
 		throttle = lever
 	else:
-		throttle = clampf(throttle + (strength("throttle_up") - strength("throttle_down")) * dt * 0.7, 0, 1)
+		throttle = clampf(throttle + (strength("throttle_up") - strength("throttle_down")) * dt * LEVER_SPEED, 0, 1)
 	return {
 		"translate": Vector3(
 			strength("push_right") - strength("push_left"),
 			strength("push_up") - strength("push_down"),
 			strength("push_back") - strength("push_forward")),
-		"rotate": rot, "throttle": throttle, "mode": flight_mode,
+		"rotate": rot, "throttle": throttle, "boost": strength("boost") > 0.5, "mode": flight_mode,
 		"gear_down": gear_down, "panels_open": panels_open, "lift_engines": lift_engines,
 		"assists": {
 			"hold_velocity": opts.get_value("assist_hold"), "limit_g": opts.get_value("assist_g"),
@@ -227,7 +234,20 @@ func _strength(id: String) -> float:
 	return best
 
 
+## The key that sat you down must not also stand you up again, so whatever is held as the controls
+## change between walking and flying only counts once it has been let go. Levers are where they are.
+func _set_context(to: String) -> void:
+	if to != context and "pilot" in [to, context] and "foot" in [to, context]:
+		_tapped.clear()
+		for key: String in _held:
+			if _held[key] > 0.0 and not (key.ends_with("+") or key.ends_with("-")):
+				_stale[key] = true
+	context = to
+
+
 func _raw(key: String) -> float:
+	if _stale.has(key):
+		return 0.0
 	return maxf(_held.get(key, 0.0), 1.0 if _tapped.has(key) else 0.0)
 
 
@@ -280,8 +300,8 @@ func _look(dt: float, flying := false) -> Vector2:
 	if blocked:
 		return Vector2.ZERO
 	if flying:
-		# The mouse moves a stick that slowly comes back to the middle.
-		_aim = (_aim * exp(-1.5 * dt) + mouse * 0.004).limit_length(1.0)
+		# The mouse moves a stick that springs back to the middle.
+		_aim = (_aim * exp(-AIM_RETURN * dt) + mouse * AIM_PER_PIXEL).limit_length(1.0)
 		return _aim
 	var stick := Vector2(strength("look_right") - strength("look_left"), strength("look_down") - strength("look_up"))
 	return mouse * 0.0025 + stick * dt * 2.6 * float(opts.get_value("stick_look"))

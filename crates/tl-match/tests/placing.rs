@@ -1,13 +1,13 @@
 use rand::{rngs::StdRng, Rng, SeedableRng};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use tl_core::AccountId;
 use tl_match::*;
 
 #[derive(Default)]
 struct Town {
-    ties: BTreeMap<(u128, u128), Tie>,
-    company: BTreeMap<u128, u32>,
-    blocks: BTreeSet<(u128, u128)>,
+    ties: HashMap<(u128, u128), Tie>,
+    company: HashMap<u128, u32>,
+    blocks: HashSet<(u128, u128)>,
     held: BTreeMap<u128, Why>,
     busy: BTreeSet<u128>,
 }
@@ -193,7 +193,7 @@ fn random_crowds_never_split_groups_or_overfill() {
     assert!(open <= 8, "{open} shards for {total}");
 
     // People come and go, about two thirds of them on at any time.
-    for now in 0..4_000 {
+    for now in 0..10_000 {
         let g = &groups[rng.random_range(0..groups.len())];
         if s.shard_of(g[0]).is_some() {
             if rng.random_bool(0.5) {
