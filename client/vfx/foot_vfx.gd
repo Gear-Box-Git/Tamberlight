@@ -3,11 +3,13 @@ extends Node3D
 ## Dust from footsteps, and breath on a helmet visor. Add one to the world for each walker near the
 ## camera and call step() when a foot lands.
 
-const POOL := 4
+const POOL := 8
 
 var _puffs: Array[GPUParticles3D] = []
 var _left: Array[float] = []
 var _next := 0
+var _fog: ColorRect
+var _clock := 0.0
 
 
 func _init() -> void:
@@ -39,16 +41,17 @@ func _init() -> void:
 
 
 ## A foot lands at a world position. strength 0-1: about 0.4 for a walk, 1 for a landing.
-func step(at: Vector3, colour := Color(0.659, 0.443, 0.310), strength := 0.4) -> void:
+## `up` is away from the ground, which on a moon can be any way.
+func step(at: Vector3, colour := Color(0.659, 0.443, 0.310), strength := 0.4, up := Vector3.UP) -> void:
 	if strength <= 0.02 or not is_inside_tree():
 		return
 	var g := _puffs[_next]
 	_left[_next] = g.lifetime * 1.2
 	_next = (_next + 1) % POOL
-	g.global_position = at + Vector3(0, 0.02, 0)
+	g.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, up)), at + up * 0.02)
 	var m := g.material_override as ShaderMaterial
-	m.set_shader_parameter("colour", colour.lerp(Color(0.74, 0.66, 0.57), 0.4))
-	m.set_shader_parameter("density", 0.12 + 0.30 * clampf(strength, 0, 1))
+	m.set_shader_parameter("colour", colour.lightened(0.2))
+	m.set_shader_parameter("density", 0.15 + 0.50 * clampf(strength, 0, 1))
 	g.amount_ratio = clampf(0.4 + strength * 0.6, 0.1, 1.0)
 	g.visible = true
 	g.restart()
@@ -65,6 +68,25 @@ func _process(delta: float) -> void:
 			_left[i] -= delta
 			if _left[i] <= 0.0:
 				_puffs[i].visible = false
+
+
+## Call every frame for the player's own visor. Under the interface, and gone when there is no helmet.
+func breathe(dt: float, on: bool, effort: float, cold: float) -> void:
+	if on and _fog == null:
+		var layer := CanvasLayer.new()
+		_fog = ColorRect.new()
+		_fog.material = breath_material()
+		_fog.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_fog.set_anchors_preset(Control.PRESET_FULL_RECT)
+		layer.add_child(_fog)
+		add_child(layer)
+	if _fog == null:
+		return
+	# The clock runs at the pace of the breathing, so that a change of effort does not skip a breath.
+	_clock = fposmod(_clock + dt * lerpf(1.0, 4.2 / 1.7, clampf(effort, 0.0, 1.0)), 4.2)
+	var level := breath_level(_clock, 0.0, cold) if on else 0.0
+	_fog.visible = level > 0.01
+	_fog.material.set_shader_parameter("fog", level)
 
 
 ## Material for a full-screen ColorRect. Drive "fog" 0-1 with breath_level().

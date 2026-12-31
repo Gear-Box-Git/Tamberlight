@@ -64,6 +64,10 @@ static func get_material(name: String) -> StandardMaterial3D:
 ## The pictures a material still has to read from disk, so that they can be read on another thread.
 static func textures(name: String) -> Array[String]:
 	var out: Array[String] = []
+	if PrintPaper.is_print(name):
+		if name != PrintPaper.SHADOW and not PrintPaper._made.has(name):
+			out.append(PrintPaper.DIR + name.trim_prefix("print_") + ".png")
+		return out
 	if not _is_known(name) or _made.has(name) or _spec[name].tex == null:
 		return out
 	var base: String = DIR + "tex/" + _spec[name].tex

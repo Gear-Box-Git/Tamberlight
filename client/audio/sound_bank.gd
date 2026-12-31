@@ -3,7 +3,7 @@ extends RefCounted
 ## Finds sounds by id, such as "step/dust_walk". The lists are written by art/audio.
 
 const FOLDER := "res://assets/audio/"
-const LISTS := ["ship", "world", "music", "voice", "combat"]
+const LISTS := ["ship", "world", "music", "voice", "more", "combat"]
 
 static var _shared: SoundBank
 

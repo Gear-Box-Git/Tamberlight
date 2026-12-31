@@ -62,7 +62,7 @@ With somebody walking beside the camera, as in play, which makes every shadow la
 | Hangar | 2,898 draws, 4.06 million triangles | 2,666 draws, 2.71 million |
 | Cockpit, in the hangar | 1,092 draws, 3.89 million | 862 draws, 3.00 million |
 | Tern's hold, in the hangar | 1,855 draws, 4.24 million | 1,635 draws, 3.36 million, still over |
-| 22 Terns under way beside Corrin | 7,097 draws, 8.52 million | 4,385 draws, 7.59 million, still over |
+| 22 Terns under way beside Corrin | 7,097 draws, 8.52 million | 4,182 draws, 7.12 million, still over |
 
 The cockpit and the hold were counted with whoever happened to walk near by, not with a walker of their own at first, so compare those two with care.
 

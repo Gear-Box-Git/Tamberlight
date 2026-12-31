@@ -6,7 +6,7 @@ extends Node3D
 ## State keys, all optional: mode (0 work, 1 travel, 2 air, or the tl-core name), throttle, lift, gear, panels, flaps,
 ## skin_temp (K), air_density (kg/m3), height (m, model origin above ground), speed (m/s),
 ## velocity (ship axes), rcs_translate, rcs_rotate (right-hand turns about ship axes),
-## ground_colour, dusty (0-1), up (world up, for round planets). gear and flaps change nothing here:
+## ground_colour, dusty (0-1), up (world up, for round planets), wind (world, m/s). gear and flaps change nothing here:
 ## flaps catch the entry glow by themselves because it follows the hull surface.
 ##
 ## Engines come from the ship's EnginePoint marks. A bare model is read by name instead: engine_* (exhaust along the node's +Z), engine_lift* (along its -Y), rcs_* (along
@@ -17,11 +17,21 @@ const MAX_PANELS := 4
 const TERN_AABB := AABB(Vector3(-11.5, -3.0, -20), Vector3(23, 8.2, 40))
 const TERN_MAIN: Array[Vector3] = [Vector3(-1.05, 1.0, 20), Vector3(1.05, 1.0, 20), Vector3(-1.05, -1.0, 20), Vector3(1.05, -1.0, 20)]
 const TERN_LIFT: Array[Vector3] = [Vector3(-3.6, -2.6, -9), Vector3(3.6, -2.6, -9), Vector3(-4.2, -2.6, 9), Vector3(4.2, -2.6, 9)]
+## Height of a Tern above which its lift engines raise no dust. Everything about dust grows with `reach`.
 const DUST_CEILING := 40.0
+## As in shaders/plume.gdshader: how far up its bell a flame begins, in nozzle radii.
+const IN_BELL := 1.2
+## Everything but the rooms of the ship the camera is in, which engine light would reach through the hull.
+const LIT := 0xFFFFF & ~ShipModel.INSIDE_LAYER
+## Hull heat, K, from which air over the hull shimmers.
+const HAZE_FROM := 420.0
+const HAZE_FULL := 900.0
+## Dust that falls this far behind a ship starts again under it.
+const LEFT_BEHIND := 400.0
 ## Everything indexed by quality: 0 low, 1 medium, 2 high, 3 ultra.
 ## Dust must hide the same amount at every level, or players would choose Low to see through it.
 ## So fewer billows are made larger, and billow_density() makes up the rest.
-const BILLOWS := [240, 400, 620, 900]
+const BILLOWS := [300, 400, 620, 900]
 const BILLOW_SIZE := [1.3, 1.14, 1.0, 0.9]
 const SPARKS := [60, 130, 240, 360]
 const STREAKS := [50, 100, 160, 220]
@@ -62,7 +72,13 @@ var entry := 0.0
 var dust_amount := 0.0
 var panel_heat := 0.0
 var _shown_heat := -1.0
+## Size of the lift engines beside a Tern's. A small ship raises a small cloud.
+var reach := 1.0
 
+var _fresh := true
+var _stand := 0.0  ## Height of the ship's middle when it stands on its gear.
+var _shut: Array[StringName] = []
+var _seen_by_camera: Array[GeometryInstance3D] = []
 var _ready_done := false
 var _model: Node3D
 var _marked := false
@@ -99,8 +115,10 @@ func setup(model: Node3D) -> void:
 			_add_engine(p, Vector3.DOWN, 0.5, 1, null)
 	if engines.filter(func(e: Dictionary) -> bool: return e.kind == 2).is_empty():
 		_default_thrusters()
+	_measure()
 	_build()
 	_ready_done = true
+	_fresh = true
 	_apply_quality()
 	update({}, 0.0)
 
@@ -111,10 +129,55 @@ func shift_origin(offset: Vector3) -> void:
 		anchor.global_position += offset
 
 
+## Call when the world is drawn from another place altogether, so that no dust hangs in the sky there.
+func forget_dust() -> void:
+	if _ready_done:
+		dust_amount = 0.0
+		_dust_left = 0.0
+		dust.emitting = false
+		dust.visible = false
+		dust_sheet.visible = false
+
+
+## The ship is gone. Its flames go with it; dust it raised is left to settle. Free this once is_idle().
+func let_go() -> void:
+	throttle = 0.0
+	lift = 0.0
+	entry = 0.0
+	panel_heat = 0.0
+	_streak = 0.0
+	_temp = 280.0
+	_spark_left = 0.0
+	engines.clear()
+	_shut.clear()
+	_panel_overlaid.clear()
+	_panel_clones.clear()
+	_model = null
+	update({}, 0.0)
+
+
+## Where the hull would touch something that lies this way. Both in ship axes.
+func touching(way: Vector3) -> Vector3:
+	var half := hull_aabb.size * 0.5
+	# An ellipsoid rather than a box, whose corners are far from any hull.
+	return hull_aabb.get_center() + half * (way * half).normalized()
+
+
+## Draws nothing inside these rooms: `count` boxes in the axes of `into`, which leads from the world to their ship.
+func keep_out_of(count: int, into: Transform3D, low: PackedVector3Array, high: PackedVector3Array) -> void:
+	for n in _seen_by_camera:
+		if n.is_visible_in_tree() or count == 0:
+			VfxKit.keep_out_of(n.material_override, count, into, low, high)
+
+
 func update(state: Dictionary, delta: float) -> void:
 	if not _ready_done:
 		return
 	delta = clampf(delta, 0.0, 0.1)
+	if _fresh and not state.is_empty():
+		# It may come into view with its engines already burning.
+		_fresh = false
+		delta = 60.0
 	var rho := maxf(float(state.get("air_density", 0.0)), 0.0)
 	var vel: Vector3 = state.get("velocity", Vector3.ZERO)
 	var speed := float(state.get("speed", vel.length()))
@@ -292,6 +355,22 @@ func _clear() -> void:
 	_ready_done = false
 
 
+## How big the lift engines are, and which hatches stand in front of them.
+func _measure() -> void:
+	var area := 0.0
+	var lifts := engines.filter(func(e: Dictionary) -> bool: return e.kind == 1)
+	for e: Dictionary in lifts if not lifts.is_empty() else engines.filter(func(e: Dictionary) -> bool: return e.kind == 0):
+		area += e.radius * e.radius
+	reach = clampf(sqrt(area), 0.3, 4.0) if area > 0.0 else 1.0
+	_stand = -_model.data.ground if _model is ShipModel else -hull_aabb.position.y
+	_shut.clear()
+	if _model is ShipModel:
+		for d in _model.data.engines_of("lift"):
+			var bay := StringName(d.bay) if d.bay else &"lift"
+			if _model.has_group(bay) and not _shut.has(bay):
+				_shut.append(bay)
+
+
 func _multi(count: int, mat: ShaderMaterial) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -312,14 +391,13 @@ func _build() -> void:
 	var n3 := VfxKit.noise3()
 	var n2 := VfxKit.noise2()
 	plumes = _multi(engines.size(), VfxKit.material("plume", {"noise3": n3}))
-	shimmer = _multi(2, VfxKit.material("shimmer", {"noise3": n3}))
+	shimmer = _multi(3, VfxKit.material("shimmer", {"noise3": n3}))
 	(shimmer.material_override as ShaderMaterial).render_priority = -3
 
 	var box := BoxMesh.new()
 	box.size = hull_aabb.size + Vector3.ONE
 	var half := hull_aabb.size * 0.5
-	entry_skin = VfxKit.volume(box, VfxKit.material("entry_skin", {"noise3": n3, "half_size": box.size * 0.5,
-			"cabin": Vector3(minf(half.x, 2.7), half.y * 0.92, half.z * 0.97)}))
+	entry_skin = VfxKit.volume(box, VfxKit.material("entry_skin", {"noise3": n3, "half_size": box.size * 0.5}))
 	entry_skin.position = hull_aabb.get_center()
 	(entry_skin.material_override as ShaderMaterial).render_priority = -2
 	var unit := BoxMesh.new()
@@ -335,14 +413,14 @@ func _build() -> void:
 	streaks.explosiveness = 0.9
 	streaks.position = hull_aabb.get_center()
 
-	main_light = _light(26.0)
-	lift_light = _light(20.0)
 	var mid := Vector3.ZERO
 	var mains := engines.filter(func(e: Dictionary) -> bool: return e.kind == 0)
 	for e: Dictionary in mains:
 		mid += e.pos + e.dir * e.radius * 3.0
+	var wide_open := sqrt(mains.reduce(func(sum: float, e: Dictionary) -> float: return sum + e.radius * e.radius, 0.0))
+	main_light = _light(26.0 * clampf(wide_open / 1.8, 0.4, 5.0))
+	lift_light = _light(20.0 * clampf(reach, 0.4, 5.0))
 	main_light.position = mid / maxf(mains.size(), 1)
-	lift_light.position = Vector3(hull_aabb.get_center().x, hull_aabb.position.y - 1.5, hull_aabb.get_center().z)
 
 	anchor = Node3D.new()
 	anchor.name = "GroundAnchor"
@@ -364,6 +442,7 @@ func _build() -> void:
 		p.emitting = false
 	dust.visible = false
 	dust_sheet.visible = false
+	_seen_by_camera = [plumes, shimmer, entry_skin, entry_plasma, sparks, streaks, dust, dust_sheet]
 	_build_panels(n3)
 
 
@@ -371,6 +450,7 @@ func _light(reach: float) -> OmniLight3D:
 	var l := OmniLight3D.new()
 	l.omni_range = reach
 	l.shadow_enabled = false
+	l.light_cull_mask = LIT
 	l.light_specular = 0.3
 	return l
 
@@ -440,6 +520,11 @@ func _update_plumes(state: Dictionary, delta: float) -> void:
 	var n := 0
 	var centre := hull_aabb.get_center()
 	var heat := [AABB(), AABB()]
+	# No flame through a hatch that is still shut.
+	var open := 1.0
+	for hatch in _shut:
+		open = minf(open, _model.group_value(hatch))
+	var lifting := lift * smoothstep(0.4, 0.9, open)
 	for e in engines:
 		var pos: Vector3 = e.pos
 		var dir: Vector3 = e.dir
@@ -450,7 +535,7 @@ func _update_plumes(state: Dictionary, delta: float) -> void:
 			want = clampf(want, 0, 1) if want > 0.05 else 0.0
 			e.power = VfxKit.approach(e.power, want, 0.03 if want > e.power else 0.09, delta)
 		else:
-			e.power = throttle if e.kind == 0 else lift
+			e.power = throttle if e.kind == 0 else lifting
 		if e.power <= 0.002:
 			continue
 		if e.node and is_instance_valid(e.node):
@@ -475,6 +560,8 @@ func _update_plumes(state: Dictionary, delta: float) -> void:
 			var g: int = e.kind
 			var tip := AABB(pos, Vector3.ZERO).expand(pos + dir * length * r * 1.25).grow(r * 1.6)
 			heat[g] = tip if heat[g].size == Vector3.ZERO else heat[g].merge(tip)
+			pos -= dir * r * IN_BELL
+			length += IN_BELL
 		mm.set_instance_transform(n, Transform3D(_facing(dir).scaled_local(Vector3(width * r, width * r, length * r)), pos))
 		mm.set_instance_custom_data(n, Color(power, width, length, 1.0 if e.kind == 2 else 0.0))
 		n += 1
@@ -497,16 +584,27 @@ func _update_plumes(state: Dictionary, delta: float) -> void:
 				sh.set_instance_transform(k, Transform3D(_facing(Vector3.DOWN).scaled_local(Vector3(b.size.x * 0.5, b.size.z * 0.5, b.size.y)), Vector3(c.x, b.end.y, c.z)))
 			sh.set_instance_custom_data(k, Color(air * (throttle if g == 0 else lift * 0.7), 0, 0, 0))
 			k += 1
+	# A hull still hot from entry heats the air above it.
+	var haze := smoothstep(HAZE_FROM, HAZE_FULL, _temp) * air * (1.0 - smoothstep(40.0, 150.0, float(state.get("speed", 0.0))))
+	if quality > 0 and haze > 0.02:
+		var half := hull_aabb.size * 0.5
+		var top := hull_aabb.get_center() + Vector3(0, half.y * 0.2, 0)
+		sh.set_instance_transform(k, Transform3D(Basis(Vector3(minf(half.x, 5.0), 0, 0), Vector3(0, 0, half.z), Vector3(0, half.y + 4.0, 0)), top))
+		sh.set_instance_custom_data(k, Color(haze * 0.6, 0, 0, 0))
+		k += 1
 	sh.visible_instance_count = k
 	shimmer.visible = k > 0
 
 	var tint := Color(0.80, 0.82, 1.0).lerp(Color(1.0, 0.66, 0.38), air)
 	main_light.visible = throttle > 0.01
 	main_light.light_color = tint
-	main_light.light_energy = throttle * lerpf(2.2, 3.0, air)
-	lift_light.visible = lift > 0.01
+	main_light.light_energy = throttle * lerpf(2.2, 5.0, air)
+	lift_light.visible = lifting > 0.01
 	lift_light.light_color = tint
-	lift_light.light_energy = lift * lerpf(1.6, 2.4, air)
+	lift_light.light_energy = lifting * lerpf(1.6, 6.0, air)
+	# Near the ground it stays above it, or the ground would go dark as the ship sets down.
+	var belly := hull_aabb.position.y - 1.5
+	lift_light.position = Vector3(hull_aabb.get_center().x, maxf(belly, 0.8 - float(state.get("height", 1.0e6))), hull_aabb.get_center().z)
 
 
 ## Basis whose +Z is dir.
@@ -573,30 +671,39 @@ func _update_dust(state: Dictionary, rho: float, delta: float) -> void:
 	# Main engines count for more the further they point at the ground.
 	var aim := maxf((here.basis.z).normalized().dot(-up), 0.0)
 	var thrust := maxf(lift, throttle * (0.25 + 0.75 * aim))
-	var near := clampf(1.0 - height / DUST_CEILING, 0.0, 1.0)
+	# As high as a Tern would be with the same effect, counted from a ship standing on the ground.
+	var clear := maxf(height - _stand, 0.0)
+	var like := 4.0 + clear / reach
+	var near := clampf(1.0 - like / DUST_CEILING, 0.0, 1.0)
 	var want := 0.0 if rho <= 0.0 else pow(near, 0.75) * smoothstep(0.03, 0.6, thrust) * (1.0 - exp(-rho / 0.12)) * dusty
-	dust_amount = VfxKit.approach(dust_amount, want, 0.35, delta) if height < DUST_CEILING and rho > 0.0 else 0.0
-	var on := dust_amount > 0.01
+	dust_amount = VfxKit.approach(dust_amount, want, 0.35, delta)
+	var on := dust_amount > 0.01 and height < 1.0e5
 	var ground := here.origin - up * height
+	if on and dust.visible and is_inside_tree() and ground.distance_to(anchor.global_position) > LEFT_BEHIND:
+		forget_dust()
 	if on:
 		if not dust.visible and is_inside_tree():
 			anchor.global_transform = Transform3D(_level(up), ground)
 		var at := anchor.global_transform.affine_inverse() * ground if is_inside_tree() else Vector3.ZERO
 		# Fine dust in the air is paler than the ground it came from.
-		var pale := _colour.lerp(Color(0.74, 0.66, 0.57), 0.4)
-		var ring := 6.5 + height * 0.30
+		var pale := _colour.lightened(0.15)
+		var size := sqrt(reach)
+		var ring := 6.5 * reach + clear * 0.30
 		var pm := dust.process_material as ShaderMaterial
 		pm.set_shader_parameter("source", at)
 		pm.set_shader_parameter("ring", ring)
-		pm.set_shader_parameter("push", lerpf(12.0, 34.0, dust_amount))
-		pm.set_shader_parameter("size", lerpf(5.0, 10.5, dust_amount) * BILLOW_SIZE[quality])
+		pm.set_shader_parameter("push", lerpf(12.0, 34.0, dust_amount) * minf(size, reach))
+		pm.set_shader_parameter("wind", anchor.global_basis.inverse() * Vector3(state.get("wind", Vector3.ZERO)) if is_inside_tree() else Vector3.ZERO)
+		pm.set_shader_parameter("size", lerpf(5.0, 10.5, dust_amount) * BILLOW_SIZE[quality] * reach)
 		_param(dust, "colour", pale)
 		_param(dust, "density", billow_density(lerpf(0.10, 0.42, dust_amount), quality))
+		_param(dust, "soft", 2.0 * size)
 		dust.amount_ratio = clampf(0.25 + dust_amount, 0.1, 1.0)
-		dust.visibility_aabb = AABB(at + Vector3(-110, -10, -110), Vector3(220, 60, 220)).merge(AABB(Vector3(-110, -10, -110), Vector3(220, 60, 220)))
-		var radius := 34.0 + 22.0 * dust_amount
+		var room := AABB(Vector3(-110, -10, -110), Vector3(220, 60, 220)).grow(60.0 * maxf(reach - 1.0, 0.0))
+		dust.visibility_aabb = AABB(room.position + at, room.size).merge(room)
+		var radius := (34.0 + 22.0 * dust_amount) * reach
 		dust_sheet.transform = Transform3D(Basis.from_scale(Vector3(radius, 1, radius)), at + Vector3(0, 0.25, 0))
-		_flow += delta * lerpf(0.5, 1.1, dust_amount)
+		_flow += delta * lerpf(0.5, 1.1, dust_amount) / size
 		_param(dust_sheet, "flow", fmod(_flow, 1.0))
 		_param(dust_sheet, "ring", ring / radius)
 		_param(dust_sheet, "amount", dust_amount)

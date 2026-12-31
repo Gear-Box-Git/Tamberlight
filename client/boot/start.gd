@@ -24,6 +24,9 @@ func _ready() -> void:
 	FrameLog.begin(get_tree())
 	add_child(_curtain)
 	add_child(_warm)
+	# Without a graphics card, most of a picture's time went into drawing this. boot.gd draws again.
+	if Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool: return a.begins_with("--capture=")):
+		RenderingServer.render_loop_enabled = false
 	for c: Dictionary in ProjectSettings.get_global_class_list():
 		if SCRIPTS.any(func(folder: String) -> bool: return c["path"].begins_with(folder)):
 			_jobs.append(_keep.bind(c["path"]))
