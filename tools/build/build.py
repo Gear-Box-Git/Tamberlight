@@ -91,7 +91,8 @@ LATER = ["assets/gear/armour/*", "assets/gear/blades/*", "assets/gear/guns/*", "
 
 def left_out():
     raiders = re.findall(r'model: "(\w+)"', (ROOT / "data/combat/raiders.ron").read_text("utf-8"))
-    ships = [f"assets/ships/{d.name}/*" for d in sorted((CLIENT / "assets/ships").iterdir()) if d.is_dir() and d.name not in ["tern", *raiders]]
+    stories = [m for f in (ROOT / "data/stories/stage").glob("*.ron") for m in re.findall(r'"ship:(\w+)"', f.read_text("utf-8"))]
+    ships = [f"assets/ships/{d.name}/*" for d in sorted((CLIENT / "assets/ships").iterdir()) if d.is_dir() and d.name not in ["tern", *raiders, *stories]]
     return LATER + ships
 
 

@@ -8,6 +8,7 @@ use crate::nav::Nav;
 use crate::people::{vec, People};
 use crate::pilot::Pilot;
 use crate::social::Friends;
+use crate::tales::Tales;
 use crate::variant::{from_dict, to_dict, to_variant};
 use crate::view::View;
 use crate::walker::{Nearby, Walker};
@@ -69,6 +70,9 @@ pub struct Game {
     friends_shown: VarDictionary,
     /// `Deals::shown`, made once for each change because it is read every frame.
     deals_shown: VarDictionary,
+    tales: Tales,
+    /// `Tales::shown`, made once for each change.
+    tales_shown: VarDictionary,
     nav: Nav,
     combat: Combat,
     buildings: Buildings,
@@ -124,6 +128,10 @@ impl INode for Game {
         match Deals::load(&folders().1) {
             Ok(d) => self.deals = d,
             Err(e) => godot_error!("The shops have no words: {e}"),
+        }
+        match Tales::load(&folders().1) {
+            Ok(t) => self.tales = t,
+            Err(e) => godot_error!("The stories have no words: {e}"),
         }
     }
 
@@ -554,6 +562,27 @@ impl Game {
         self.view.drawn(EntityId(id as u64)).map_or(Transform3D::IDENTITY, transform)
     }
 
+    /// Everyone and everything a story puts near the player. Ask now and then; `story_poses` says where
+    /// each is drawn, in the same order, every frame. Those with a key in `keep` stay until left out of it.
+    #[func]
+    fn story_scene(&mut self, keep: PackedStringArray) -> VarArray {
+        let keep: Vec<_> = keep.as_slice().iter().map(ToString::to_string).collect();
+        let found = self.you.map(|me| self.tales.gather(&self.view, me, &keep)).unwrap_or_default();
+        found.iter().map(|v| to_dict(v).to_variant()).collect()
+    }
+
+    #[func]
+    fn story_poses(&self) -> Array<Transform3D> {
+        self.tales.poses(&self.view).into_iter().map(transform).collect()
+    }
+
+    /// Marks the way to whoever begins this story. Empty for none.
+    #[func]
+    fn seek_story(&mut self, id: GString) {
+        self.tales.seek(&id.to_string());
+        self.tales_shown = to_dict(&self.tales.shown());
+    }
+
     /// Where a drawn point really is: frame (a body id, or -1 for the star system), x, y, z and the
     /// server time in seconds. Made for `World.set_view`.
     #[func]
@@ -656,9 +685,11 @@ impl Game {
         self.jobs.show(&mut v);
         self.show_marks(seat.unwrap_or(me.id), &mut v);
         self.friends.show(&self.view, me.id, &mut v);
+        self.tales.show(&self.view, me.id, seat.is_some(), &mut v);
         let mut state = to_dict(&v);
         state.set("deals", &self.deals_shown);
         state.set("social", &self.friends_shown);
+        state.set("story", &self.tales_shown);
         state
     }
 }
@@ -698,6 +729,8 @@ impl Game {
         self.deals_shown = VarDictionary::new();
         self.friends = Friends::default();
         self.friends_shown = VarDictionary::new();
+        self.tales.forget();
+        self.tales_shown = VarDictionary::new();
         self.nav = Nav::default();
         self.combat = Combat::default();
         self.buildings = Buildings::default();
@@ -740,6 +773,7 @@ impl Game {
             ToClient::Spawn { id, item, kind, pose } => {
                 let state = EntityState { id, pose, vel: Velocity::default(), ship: None, person: None };
                 self.view.spawn(state, self.view.newest());
+                self.tales.spawned(id, &kind);
                 let mut info = json!({ "kind": wire::to_script(&kind) });
                 if let FrameId::Body(b) = pose.frame {
                     info["body"] = b.into();
@@ -751,6 +785,7 @@ impl Game {
             }
             ToClient::Despawn { id } => {
                 self.view.despawn(id);
+                self.tales.despawned(id);
                 self.voices.forget(id);
                 self.followers.remove(&id);
                 self.people.remove(id);
@@ -772,6 +807,13 @@ impl Game {
                 self.friends_shown = to_dict(&self.friends.shown());
                 if let SocialNews::Asked { .. } | SocialNews::CompanyChanged = news {
                     self.signals().event().emit(&to_dict(&wire::to_script(&news)));
+                }
+            }
+            ToClient::Event(GameEvent::Story(news)) => {
+                let now = self.tales.hear(&news);
+                self.tales_shown = to_dict(&self.tales.shown());
+                if let Some(now) = now {
+                    self.signals().event().emit(&to_dict(&now));
                 }
             }
             ToClient::Event(e) => {
@@ -840,7 +882,8 @@ impl Game {
                 shown.push(it);
             }
         }
-        if let Some(all) = into["markers"].as_array_mut() {
+        // Asked for with `get_mut`, because an index would put a null where there is nothing.
+        if let Some(all) = into.get_mut("markers").and_then(Value::as_array_mut) {
             all.splice(0..0, markers);
         }
         into["marks"] = shown.into();

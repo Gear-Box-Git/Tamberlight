@@ -99,7 +99,7 @@ func _next(me: Dictionary) -> String:
 
 ## The head that a job asks for comes first. The others that are of no use are left out.
 func _heads(me: Dictionary) -> Array:
-	var heads: Array = HEADS.duplicate()
+	var heads: Array = HEADS.duplicate() if me.get("deals", {}).get("open", false) else []
 	for m: Dictionary in me.get("marks", []):
 		if m["next"] and m["tool"] != null:
 			heads.erase(m["tool"])
@@ -123,9 +123,9 @@ static func _free(me: Dictionary) -> bool:
 	return me.get("context") == "foot" and body is Dictionary and body.get("carrying") == null and body.get("stance") != "Seated"
 
 
-## Seams come with shops and trade, and both hands must be free.
+## Seams come with shops and trade, and jobs and stories bring their own work. Both hands must be free.
 static func _can_hold(me: Dictionary) -> bool:
-	return _free(me) and me.get("deals", {}).get("open", false)
+	return _free(me) and (me.get("deals", {}).get("open", false) or me.get("marks", []).any(func(m: Dictionary) -> bool: return m["next"] and m["tool"] != null))
 
 
 static func _aimed_at(seams: Array, camera: Transform3D) -> SeamRock:

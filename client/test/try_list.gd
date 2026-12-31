@@ -42,6 +42,43 @@ const ALL: Array[Dictionary] = [
 		"then": "Fly somewhere level, survey it and claim it from the menu."},
 	{"title": "The Wick drive", "about": "In open space, far enough from Corrin Ring, with a full rack of glass.", "needs": "wick", "asks": [["mend"], ["ship", "flight/far"]],
 		"then": "Plot a crossing, keep the nose on it while the drive warms, and go."},
+	# Stories. The journal in the menu says what to do next, and Y answers someone who is not in front of you.
+	{"title": "Story: Second Place", "about": "A rival pilot who wants to beat you.", "needs": "stories",
+		"asks": [["mend"], ["ship", "pad/7/0"], ["story", "second_place", ""]],
+		"then": "Vex and Fitz are in front of you at the race office. Talk to Vex, then fly the canyon."},
+	{"title": "How it ends: Second Place", "about": "The last choice of the story, or close to it.", "needs": "stories",
+		"asks": [["mend"], ["story", "second_place", "line"], ["ship", "flight/near"]],
+		"then": "Vex is just ahead. Fly up beside him, then answer."},
+	{"title": "Story: Cold Hands", "about": "The ice cutters of Sill are falling ill.", "needs": "stories",
+		"asks": [["mend"], ["ship", "harrow_ice_rig"], ["story", "cold_hands", ""]],
+		"then": "Talk to Noor in her clinic at the ice rig."},
+	{"title": "How it ends: Cold Hands", "about": "The last choice of the story, or close to it.", "needs": "stories",
+		"asks": [["mend"], ["ship", "pad/7/0"], ["story", "cold_hands", "last"]],
+		"then": "Pick up the notices by the wall, then answer."},
+	{"title": "Story: Dace Orrin, Alive", "about": "Bring in the man who killed a marshal, or hear him out.", "needs": "stories",
+		"asks": [["mend"], ["ship", "pad/5/0"], ["story", "dace_orrin", ""]],
+		"then": "Talk to the marshal at the back of the hangar."},
+	{"title": "How it ends: Dace Orrin, Alive", "about": "The last choice of the story, or close to it.", "needs": "stories",
+		"asks": [["mend"], ["ship", "pad/5/0"], ["story", "dace_orrin", "verdict"]],
+		"then": "Talk to the marshal, then answer."},
+	{"title": "Story: Lights Still On", "about": "A wreck that has kept its lights on for nine years.", "needs": "stories",
+		"asks": [["mend"], ["ship", "odd_lot"], ["story", "lights_on", ""]],
+		"then": "Talk to Bek at the bench."},
+	{"title": "How it ends: Lights Still On", "about": "The last choice of the story, or close to it.", "needs": "stories",
+		"asks": [["mend"], ["ship", "keel_up"], ["story", "lights_on", "choose"]],
+		"then": "Talk to those on board, then answer."},
+	{"title": "Story: Find the Marrow", "about": "Three clues to a survey ship that is five weeks late.", "needs": "stories",
+		"asks": [["mend"], ["ship", "pad/7/0"], ["story", "marrow", ""]],
+		"then": "Talk to Sefa at the noodle counter."},
+	{"title": "How it ends: Find the Marrow", "about": "The last choice of the story, or close to it.", "needs": "stories",
+		"asks": [["mend"], ["ship", "pad/5/0"], ["story", "marrow", "name"]],
+		"then": "Read the founding grant and the accounts, then answer."},
+	{"title": "Story: Walk the Slow Lorry Home", "about": "A freighter captain's last run before the breakers.", "needs": "stories",
+		"asks": [["mend"], ["ship", "harrow_breakers"], ["story", "slow_lorry", ""]],
+		"then": "Talk to Abel in the breakers' yard."},
+	{"title": "How it ends: Walk the Slow Lorry Home", "about": "The last choice of the story, or close to it.", "needs": "stories",
+		"asks": [["mend"], ["ship", "harrow_breakers"], ["story", "slow_lorry", "last"]],
+		"then": "Find Abel, then answer."},
 ]
 
 
@@ -61,6 +98,7 @@ static func ask(a: Array) -> Dictionary:
 		"empty": value = "EmptyHold"
 		"money": value = {"type": "Money", "amount": a[1]}
 		"crates": value = {"type": "Crates", "good": a[1], "count": a[2]}
+		"story": value = {"type": "Story", "story": a[1], "chapter": a[2]}
 		"hour": value = {"type": "Hour", "value": a[1]}
 		"safe": value = {"type": "Safe", "on": a[1]}
 	return {"type": "Test", "value": value}

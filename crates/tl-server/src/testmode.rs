@@ -78,6 +78,13 @@ impl<S: Storage> Game<S> {
                 let aboard: Vec<ItemId> = self.jobs.ledger().items_at(&tl_ledger::Place::Ship(ship)).collect();
                 aboard.into_iter().try_for_each(|item| done("test hold", self.jobs.destroy(Ctx::new(TxId(rand::random()), self.now), item)))
             }
+            TestAsk::Story { story, chapter } => {
+                let at = self.play_story(who, &story, &chapter)?;
+                self.stand_up(who);
+                let me = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
+                (me.foot, me.fell_from) = (standing(&at), None);
+                Ok(())
+            }
             TestAsk::Hour(hour) => self.wait_until(who, hour),
             TestAsk::Safe { on } => {
                 test.safe = on;

@@ -65,11 +65,11 @@ impl Friends {
                 crew.push(json!({ "name": m.name, "where": place, "doing": doing, "online": m.body.is_some(), "leader": p.leader == m.who, "you": is_me }));
                 if let Some(at) = at.filter(|_| !is_me && m.body.is_some()) {
                     let head = Pose { pos: at.pos + at.up() * HEAD, ..at };
-                    marks.extend(marker(view, me, head, &m.name, ""));
+                    marks.extend(marker(view, me, head, &m.name, "", HERE));
                 }
                 if let Some(mark) = seen.and_then(|w| w.mark.as_ref()) {
                     let name = if mark.label.is_empty() { format!("{}'s mark", m.name) } else { mark.label.clone() };
-                    marks.extend(marker(view, me, mark.at, &name, "best"));
+                    marks.extend(marker(view, me, mark.at, &name, "best", HERE));
                 }
             }
         }
@@ -91,15 +91,15 @@ fn doing(d: Doing) -> &'static str {
     }
 }
 
-/// `None` for someone beside the player, or in the same ship.
-fn marker(view: &View, me: EntityId, to: Pose, name: &str, tone: &str) -> Option<Value> {
+/// `None` for something nearer than `here` metres, or in the same ship.
+pub fn marker(view: &View, me: EntityId, to: Pose, name: &str, tone: &str, here: f64) -> Option<Value> {
     let mine = view.pose(me)?;
     if matches!(to.frame, FrameId::Interior(_)) && to.frame == mine.frame {
         return None;
     }
     let to = view.outside(to, 0)?;
     let away = view.seen_from(mine, to.frame)?.pos.distance(to.pos);
-    if away < HERE {
+    if away < here {
         return None;
     }
     let ((there, _), (eye, _)) = (view.draw_pose(to)?, view.draw_pose(mine)?);

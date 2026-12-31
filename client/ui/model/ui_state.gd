@@ -4,7 +4,7 @@ extends RefCounted
 ## with the real game, the demo and the tests. A missing fact stays null or empty and the
 ## screens leave it out: never show a made-up number.
 
-signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "social", "context", "party", "connected", "retrying"
+signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "social", "story", "context", "party", "connected", "retrying"
 signal said(line: Dictionary) ## {"who", "text", "channel", "kind": "speech|chat|sound|system"}
 signal notice(text: String, tone: String)
 
@@ -93,7 +93,18 @@ var making := {}
 ## Friends, party and company, as crates/tl-client/src/social.rs makes it: "open" once the server has them
 ## switched on, the fields of `Circle` in crates/tl-core/src/social.rs, and "roster" once asked for.
 var social := {}
+## The stories, as crates/tl-client/src/tales.rs makes it: "open" once the server has them switched on,
+## then "following", "seeking" and "stories".
+var story := {}
 var raiders: Array = [] ## [[from id, to id]]
+
+
+## The story being followed, or {}.
+func tale() -> Dictionary:
+	for s: Dictionary in story.get("stories", []):
+		if s["id"] == story.get("following"):
+			return s
+	return {}
 
 
 ## Copies known keys. Unknown keys are ignored so the game can send more than we show.
@@ -121,6 +132,7 @@ func take(from: Dictionary) -> void:
 			"deals": changed.emit("deals")
 			"making": changed.emit("making")
 			"social": changed.emit("social")
+			"story": changed.emit("story")
 			"connected": changed.emit("connected")
 			"retrying": changed.emit("retrying")
 

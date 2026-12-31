@@ -18,6 +18,8 @@ pub enum TestAsk {
     Crates { good: String, count: u8 },
     /// Destroys every crate in your ship's hold. Another model can only be had with an empty one.
     EmptyHold,
+    /// Starts a story over at one of its chapters, or at its beginning for an empty one, and stands you there.
+    Story { story: String, chapter: String },
     /// Moves time on until it is this time of day where you are. Everyone is connected again.
     Hour(Hour),
     /// While on, ships take no damage and burn no fuel.
