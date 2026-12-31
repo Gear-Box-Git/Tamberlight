@@ -134,7 +134,12 @@ impl Plant<'_> {
             let inv = self.state.pose.rot.inverse();
             let v = inv * (self.state.vel.linear - self.env.rest);
             let known = self.air + inv * self.weight_now() * self.mass;
-            let hold = -v * self.mass - known;
+            let mut hold = -v * self.mass - known;
+            if self.state.visible.mode == FlightMode::Air && self.env.has_weight() {
+                // Carrying the ship is the work of wings and lift engines, not of the small thrusters.
+                let up = inv * self.env.up();
+                hold -= up * hold.dot(up).max(0.0);
+            }
             // Sideways and up-down drift is always unwanted; forward speed is kept unless it is a crawl.
             let idle = |axis: f64| axis.abs() < 0.02;
             if idle(input.translate.x) {

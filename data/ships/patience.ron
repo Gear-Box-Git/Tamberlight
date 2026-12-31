@@ -1,0 +1,31 @@
+// Ostrell Patience, 300 m carrier. Can come down through air, at a frightening price in fuel.
+// Sizes follow the roster in docs/REQUIREMENTS.md. Masses, engines and air figures are ours.
+(
+    name: "Patience",
+    maker: "Ostrell Heavy",
+    size: (300.0, 60.0, 90.0),
+    dry_mass: 32000000.0,
+    fuel_capacity: 22000000.0,
+    cargo_capacity: 8000000.0,
+    gyration: (72.0, 75.0, 15.3),
+    main: (thrust: 248000000.0, exhaust: 40000.0, nozzle_loss: 0.12, spool: 2.0, boost: 1.5),
+    lift: Some((
+        engine: (thrust: 781000000.0, exhaust: 30000.0, nozzle_loss: 0.05, spool: 0.8, boost: 1.0),
+        nozzles: [(25.9, -18.0, -54.0), (-25.9, -18.0, -54.0), (25.9, -18.0, 54.0), (-25.9, -18.0, 54.0), (25.9, -18.0, -108.0), (-25.9, -18.0, -108.0), (25.9, -18.0, 108.0), (-25.9, -18.0, 108.0)],
+        reserve: 55.0,
+    )),
+    thrusters: (push: (174000000.0, 174000000.0, 248000000.0), torque: (14500000000.0, 15800000000.0, 787000000.0), exhaust: 25000.0),
+    wing: None,
+    hull: (
+        drag_front: 1640.0, drag_side: 15700.0, drag_belly: 23800.0,
+        drag_gear: 864.0, drag_panels: 2940.0, drag_brake: 2740.0,
+        weathercock: 0.01, damping: 0.5,
+    ),
+    heat: (intake: 6.0, off_belly: 1.8, capacity: 24000.0, limit: 1650.0),
+    gear: (
+        feet: [(30.2, -35.0, -90.0), (-30.2, -35.0, -90.0), (30.2, -35.0, 90.0), (-30.2, -35.0, 90.0), (30.2, -35.0, 0.0), (-30.2, -35.0, 0.0)],
+        stroke: 2.0, time: 8.0, time_by_hand: 24.0, max_speed: 130.0, max_sink: 3.5, wheels: false,
+    ),
+    limits: (turn_rate: (0.05, 0.05, 0.06), g: 1.5, panel_time: 10.0, mode_time: 8.0),
+    drive: (speed: 1.0, fuel_rate: 11000.0),
+)

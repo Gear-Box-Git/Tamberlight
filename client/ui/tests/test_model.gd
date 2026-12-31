@@ -22,8 +22,20 @@ func test_words() -> void:
 	same(UiWords.distance(6800), "6.8 km", "distance")
 	same(UiWords.time_left(260), "4:20", "time")
 	same(UiWords.speed(12500), ["12.5", "km/s"], "fast")
-	for line in ["TooFast", "Landed", {"Cleared": {"pad": 14}}, {"type": "Queue", "place": 3}]:
-		check(UiWords.tower(line) != "", "tower line %s has words" % line)
+	same(UiWords.tower(7, {"type": "Cleared", "pad": 14}), "You're clear for pad 14. Follow the lights, and mind the wind.", "Vantry")
+	same(UiWords.tower(5, {"Queue": {"place": 3}}), "All pads are full. You are number 3 in the queue. Please hold where you are.", "Corrin")
+
+
+func test_tower_words_match_the_voices() -> void:
+	var path := ProjectSettings.globalize_path("res://").path_join("../data/dialogue/tower.ron")
+	var file := FileAccess.get_file_as_string(path)
+	check(file != "", "found %s" % path)
+	var find := RegEx.create_from_string('id: "tower_([a-z]+)_([a-z_]+)".*text: "([^"]*)"')
+	var n := 0
+	for m in find.search_all(file):
+		same(UiWords.TOWER[m.get_string(1)].get(m.get_string(2).to_pascal_case()), m.get_string(3), m.get_string(1) + " " + m.get_string(2))
+		n += 1
+	same(n, UiWords.TOWER["corrin"].size() + UiWords.TOWER["vantry"].size(), "every line compared")
 
 
 func test_every_refusal_has_words() -> void:

@@ -22,17 +22,41 @@ static func refusal(why: String) -> String:
 	return REFUSALS.get(why, REFUSALS["Invalid"])
 
 
+## The same words the recorded voices say, copied from data/dialogue/tower.ron, which is outside
+## the Godot project. A test compares the two, so they cannot drift apart.
+const TOWER := {
+	"corrin": {
+		"Cleared": "You are clear. Pad {pad}. Follow the lights.",
+		"Queue": "All pads are full. You are number {place} in the queue. Please hold where you are.",
+		"TooFast": "You are coming in too fast. Slow down, please, or go round.",
+		"Landed": "You are down. Welcome to Corrin Ring.",
+		"Fined": "You landed without asking. That is a fine. Do call next time.",
+	},
+	"vantry": {
+		"Cleared": "You're clear for pad {pad}. Follow the lights, and mind the wind.",
+		"Queue": "Full house down here. You're number {place} in the queue. Hold where you are.",
+		"TooFast": "Too fast! Slow down or go round again, the canyon isn't going anywhere.",
+		"Landed": "And you're down. Welcome to Vantry.",
+		"Fined": "You never called, so that's a fine. Say hello next time, it's cheaper.",
+	},
+}
+const TOWER_OF := {5: "corrin", 6: "corrin", 7: "vantry"}
+const TOWER_NAMES := {"corrin": "Corrin tower", "vantry": "Vantry tower"}
+
+
+static func tower_name(station: int) -> String:
+	return TOWER_NAMES[TOWER_OF.get(station, "corrin")]
+
+
 ## `line` is a tl_core TowerLine, such as "Landed" or {"type": "Cleared", "pad": 14}.
-static func tower(line: Variant) -> String:
+static func tower(station: int, line: Variant) -> String:
 	var v := UiGameLink.variant(line)
-	match v[0]:
-		"Cleared": return "You are cleared to land on pad %d. Follow the lights." % int(v[1]["pad"])
-		"Queue":
-			var n := int(v[1]["place"])
-			return "Please hold. You are next." if n <= 1 else "Please hold. You are number %d in the queue." % n
-		"TooFast": return "You are too fast. Slow down."
-		"Landed": return "Good landing. Welcome in."
-	return ""
+	var text: String = TOWER[TOWER_OF.get(station, "corrin")].get(v[0], "")
+	var facts := {}
+	for k in ["pad", "place"]:
+		if v[1] is Dictionary and v[1].has(k):
+			facts[k] = int(v[1][k])
+	return text.format(facts)
 
 
 static func number(n: float) -> String:
