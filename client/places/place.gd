@@ -301,8 +301,15 @@ func _copies(set: Dictionary) -> void:
 				_clutter.append([n, n.visibility_range_end])
 		if meshes(set.kit).has(set.piece + "_far"):
 			var plain := n.duplicate() as MultiMeshInstance3D
-			plain.multimesh = mm.duplicate()
+			plain.multimesh = MultiMesh.new()  # not duplicate(), which copies a buffer that is not there without a screen
+			plain.multimesh.transform_format = mm.transform_format
+			plain.multimesh.use_colors = mm.use_colors
 			plain.multimesh.mesh = meshes(set.kit)[set.piece + "_far"]
+			plain.multimesh.instance_count = mm.instance_count
+			for j in mm.instance_count:
+				plain.multimesh.set_instance_transform(j, mm.get_instance_transform(j))
+				if mm.use_colors:
+					plain.multimesh.set_instance_color(j, mm.get_instance_color(j))
 			plain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			plain.visibility_range_begin = PLAIN_FROM + k[0] * 0.5
 			n.visibility_range_end = plain.visibility_range_begin
