@@ -214,7 +214,7 @@ fn glass_burned_stays_burned_after_a_kill() {
     ask(&mut game, ANN, Action::PlotWick { to: Some(body::ORU) }).unwrap();
     until_crossed(&mut game);
     let left = game.wicks_mut().unwrap().get(ann).unwrap().wick;
-    assert!(left.glass < full - 10.0 && left.rest > 100.0);
+    assert!(left.glass < full - 10.0 && left.rest > 30.0);
     game.save();
     drop(game);
 

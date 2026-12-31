@@ -281,7 +281,6 @@ mod tests {
             }
         }
         assert!(me.state().pose.pos.distance(truth.pose.pos) < 0.05 && truth.pose.pos.distance(end) < 60_000.0);
-        states.retain(|s| s != "ready"); // held from the start, the throttle can skip it
-        assert_eq!(states, ["", "align", "warming", ""]);
+        assert_eq!(states, ["", "warming", ""]); // the throttle was open from the start
     }
 }

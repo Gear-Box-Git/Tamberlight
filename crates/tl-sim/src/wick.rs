@@ -137,7 +137,7 @@ mod tests {
     use super::*;
     use crate::{plot_burn, step_ship};
     use tl_core::ship::FlightMode;
-    use tl_flight::wick::fits;
+    use tl_flight::wick::{fits, LINE_UP_BY};
 
     fn tern(world: &World, off: f64) -> (ShipState, Fitted) {
         let hub = world.body_pose(body::CORRIN, Tick(0));
@@ -247,8 +247,8 @@ mod tests {
                 let mut e = None;
                 while e.is_none() && tick.0 < 30 * 200 {
                     e = until_event(&world, &mut s, &mut f, go(), &mut tick, 1);
-                    // It warms only while the nose is on the line.
-                    if let Some(c) = f.wick.crossing.filter(|c| c.warmed > 0.0) {
+                    // Past the first part it warms only while the nose is on the line.
+                    if let Some(c) = f.wick.crossing.filter(|c| c.warmed > LINE_UP_BY) {
                         let off = s.pose.forward().angle_between(c.to - s.pose.pos).to_degrees();
                         assert!(off < 5.0, "{off} degrees off at {tick:?}");
                     }

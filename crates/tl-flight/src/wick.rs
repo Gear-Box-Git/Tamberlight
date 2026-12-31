@@ -33,6 +33,8 @@ pub const DARK_SECONDS: f64 = 8.0;
 /// Seconds the pilot may let go or wander while warming before the wick goes out. A stumble in the
 /// connection must not cost a crossing.
 pub const GRACE: f64 = 1.0;
+/// Share of the warm-up in which the ship may still be turning onto its line and opening its panels.
+pub const LINE_UP_BY: f64 = 0.65;
 /// Seconds the ember stays at the place a ship left.
 pub const EMBER_SECONDS: f64 = 120.0;
 /// The same for anyone wanted by the law, with or without a bounty.
@@ -242,10 +244,11 @@ impl Wick {
 
 /// Moves a ship that carries a Wick on by `dt` seconds. Use it instead of `tl_flight::step`.
 ///
-/// With a crossing plotted and travel mode on, a centred stick lets the computer point the ship. Once
-/// it is lined up with the panels open, holding the throttle past half warms the wick. Letting go,
-/// steering off the line for longer than [`GRACE`], or any [`Trouble`], puts it out: the glass burned so far is lost and the
-/// crossing must be plotted again.
+/// With a crossing plotted and travel mode on, holding the throttle past half warms the wick, and a
+/// centred stick lets the computer point the ship meanwhile. It must be on the line with its panels
+/// open by [`LINE_UP_BY`], or the wick waits there. Letting go, or after that steering off the line,
+/// for longer than [`GRACE`] puts it out, and so does any [`Trouble`]: the glass burned so far is
+/// lost and the crossing must be plotted again.
 ///
 /// As with a long burn, keep the pose in `FrameId::System` while a crossing is plotted.
 #[allow(clippy::too_many_arguments)]
@@ -283,12 +286,18 @@ pub fn step(
         if travel {
             turn_to_line(&mut input, off, spec);
         }
-        // Once warming, allow a little more wobble than it takes to start.
-        let lined_up = off.length() < if c.warmed > 0.0 { LINE_UP * 2.0 } else { LINE_UP };
-        let set = travel && ship.visible.mode == FlightMode::Travel && ship.visible.panels >= 1.0 && lined_up;
+        let part = c.warmed / LINE_UP_BY;
+        // Once past that, allow a little more wobble than it takes to get there.
+        let lined_up = off.length() < if part > 1.0 { LINE_UP * 2.0 } else { LINE_UP };
+        let set = ship.visible.mode == FlightMode::Travel && ship.visible.panels >= 1.0 && lined_up;
         let trouble = wick.trouble(ship, env, spec, hold);
-        if set && input.throttle > 0.5 && trouble.is_none() {
-            let share = (dt / drive.warm.max(1.0)).min(1.0 - c.warmed);
+        let lit = travel && input.throttle > 0.5 && trouble.is_none();
+        if lit && (set || part <= 1.0) {
+            let mut share = (dt / drive.warm.max(1.0)).min(1.0 - c.warmed);
+            if !set {
+                // It waits there for a ship that is slow to turn.
+                share = share.min(LINE_UP_BY - c.warmed).max(0.0);
+            }
             c.warmed += share;
             c.slipped = 0.0;
             wick.glass = (wick.glass - c.glass * share).max(0.0);
