@@ -180,20 +180,20 @@ def tightest(tri):
     up /= max(np.linalg.norm(up), 1e-12)
     e = tri[:, [1, 2, 0]]-tri
     e = e.reshape(-1, 3)
-    e = e[np.argsort(-np.linalg.norm(e, axis=1))[:3]]
-    for u in (up, big):
-        for w in (*e, np.array([0, 0, 1.0]), np.array([1.0, 0, 0]), np.array([0, 1.0, 0])):
-            w = w-u*(w@u)
-            if np.linalg.norm(w) > 1e-3:
-                w = w/np.linalg.norm(w)
-                frames.append(np.stack([w, np.cross(u, w), u], 1))
+    e = e[np.argsort(-(e*e).sum(1))[:3]]
+    u = np.repeat([up, big], 6, 0)
+    w = np.concatenate([e, np.eye(3)[[2, 0, 1]]]*2)
+    w = w-u*(w*u).sum(1)[:, None]
+    long = np.sqrt((w*w).sum(1))
+    u, w = u[long > 1e-3], w[long > 1e-3]/long[long > 1e-3, None]
+    side = u[:, [1, 2, 0]]*w[:, [2, 0, 1]]-u[:, [2, 0, 1]]*w[:, [1, 2, 0]]
+    R = np.concatenate([np.array(frames), np.stack([w, side, u], 2)])
+    q = v@R
+    lo, hi = q.min(1), q.max(1)
     best = None
-    for R in frames:
-        q = v@R
-        lo, hi = q.min(0), q.max(0)
-        size = float(np.prod(np.maximum(hi-lo, .04)))
+    for i, size in enumerate(np.maximum(hi-lo, .04).prod(1).tolist()):
         if best is None or size < best[0]*.98:
-            best = size, R, lo, hi
+            best = size, R[i], lo[i], hi[i]
     return Box(*best[1:])
 
 
@@ -273,13 +273,13 @@ def doorways(d):
     """Points all through every doorway, a little inside its frame, closer together than the thinnest box."""
     out = []
     for s in d["solids"]:
-        if s["door"] and s["when"] == "shut" and s["kind"] == "wall":
+        if s["door"] and s["when"] == "shut" and s["kind"] not in MADE:
             h = np.array(s["half"], float)
             k = int(np.argmin(h))
-            if k == 1 or min(h[1], np.delete(h, k).min()) < .3:
+            if np.delete(h, k).min() < .3:
                 continue
             h = np.maximum(h-.05, .05)
-            h[k] = .60
+            h[k] = .60 if k != 1 else .25                      # a ramp or hatch lies flat, with floors close by
             g = np.stack(np.meshgrid(*[np.linspace(-a, a, int(np.ceil(2*a/.06))+1) for a in h]), -1).reshape(-1, 3)
             g = g@check.rotmat(s["quat"]).T+np.array(s["pos"])
             out.append((g, g.min(0), g.max(0)))
@@ -316,24 +316,57 @@ def fit(tri, tol, out, space, depth=0):
 
 class Cover:
     """All boxes so far, to ask how far points are from the nearest."""
+    BLOCK = 3.0
+
     def __init__(self, solids):
-        self.at, self.half, self.R, self.rad = [], [], [], []
+        self.n = 0
+        self.at, self.half, self.R, self.rad = np.zeros((256, 3)), np.zeros((256, 3)), np.zeros((256, 3, 3)), np.zeros(256)
         for s in solids:
             self.add(np.array(s["pos"], float), np.array(s["half"], float), check.rotmat(s["quat"]))
 
     def add(self, at, half, R):
-        self.at.append(at), self.half.append(half), self.R.append(R), self.rad.append(np.linalg.norm(half))
+        if self.n == len(self.at):
+            for k in ("at", "half", "R", "rad"):
+                v = getattr(self, k)
+                setattr(self, k, np.concatenate([v, np.zeros_like(v)]))
+        i = self.n
+        self.at[i], self.half[i], self.R[i], self.rad[i] = at, half, R, np.linalg.norm(half)
+        self.n += 1
+
+    def leave(self, i, there):
+        """Count box i, or act as if it were not there."""
+        self.rad[i] = np.linalg.norm(self.half[i]) if there else -1e9
+
+    def keep(self, which):
+        """Only these boxes, in this order."""
+        for k in ("at", "half", "R", "rad"):
+            v = getattr(self, k)
+            v[:len(which)] = v[which]
+        self.n = len(which)
 
     def far(self, p, limit):
         best = np.full(len(p), np.inf)
-        if not self.at or not len(p):
+        if not self.n or not len(p):
             return best
-        mid = (p.min(0)+p.max(0))/2
-        r = np.linalg.norm(p-mid, axis=1).max()
-        for i in np.flatnonzero(np.linalg.norm(np.array(self.at)-mid, axis=1) < r+np.array(self.rad)+limit):
-            q = np.abs((p-self.at[i])@self.R[i])-self.half[i]
-            best = np.minimum(best, np.linalg.norm(np.maximum(q, 0), axis=1))
-        return best
+        lo, hi = p.min(0), p.max(0)
+        if len(p) > 200 and (hi-lo).max() > self.BLOCK*1.5:      # block by block, each with the few boxes near it
+            k = ((p-lo)/self.BLOCK).astype(np.int64)
+            n = k.max(0)+1
+            key = k[:, 0]*n[1]*n[2]+k[:, 1]*n[2]+k[:, 2]
+            order = np.argsort(key, kind="stable")
+            for g in np.split(order, np.flatnonzero(np.diff(key[order]))+1):
+                best[g] = self.near(p[g], limit)
+            return best
+        return self.near(p, limit)
+
+    def near(self, p, limit):
+        best = np.full(len(p), np.inf)
+        lo, hi = p.min(0), p.max(0)
+        gap = np.maximum(np.maximum(lo-self.at[:self.n], self.at[:self.n]-hi), 0)
+        for i in np.flatnonzero((gap*gap).sum(1) < np.maximum(self.rad[:self.n]+limit, 0)**2):
+            q = np.maximum(np.abs((p-self.at[i])@self.R[i])-self.half[i], 0)
+            best = np.minimum(best, (q*q).sum(1))
+        return np.sqrt(best)
 
 
 def cover(tris, tol, have, space, kind, door=None, when="shut", close=CLOSE):
@@ -361,15 +394,21 @@ def cover(tris, tol, have, space, kind, door=None, when="shut", close=CLOSE):
             have.add(b.at, b.half, b.R)
             made.append((b, q))
     # drop those that the rest make needless, smallest first
-    first = len(have.at)-len(made)
+    first = have.n-len(made)
+    gone = []
     for i in sorted(range(len(made)), key=lambda i: np.prod(made[i][0].half)):
-        have.rad[first+i] = -1e9
-        if have.far(made[i][1], close*2).max() > close:
-            have.rad[first+i] = np.linalg.norm(made[i][0].half)
+        b, q = made[i]
+        reach = np.linalg.norm(b.half)+close
+        lean = [g[b.far(g) <= close] for mid, r, g in gone if np.linalg.norm(mid-b.at) < reach+r]
+        have.leave(first+i, False)
+        # what it covers itself, and what it covers for those already dropped
+        if any(len(g) and have.far(g, close*2).max() > close for g in (q, *lean)):
+            have.leave(first+i, True)
+        else:
+            mid = (q.min(0)+q.max(0))/2
+            gone.append((mid, np.linalg.norm(q-mid, axis=1).max(), q))
     kept = [i for i in range(len(made)) if have.rad[first+i] > 0]
-    for k in ("at", "half", "R", "rad"):
-        v = getattr(have, k)
-        setattr(have, k, v[:first]+[v[first+i] for i in kept])
+    have.keep([*range(first), *(first+i for i in kept)])
     return [made[i][0].entry(kind, door, when) for i in kept]
 
 
@@ -461,7 +500,7 @@ def clear_way(d, hand, made):
     return made
 
 
-def bare(folder, far=.20, room=.30, cell=.18):
+def bare(folder, far=.20, room=.30, cell=.10):
     """Places where a person would pass through something they can see: [(middle, m2)], doors shut, wheels down.
     far: metres from the nearest solid. room: smallest patch, m2, that lets a person in."""
     folder = os.path.abspath(folder)

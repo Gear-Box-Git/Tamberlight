@@ -175,7 +175,7 @@ def wing(ship, art, side):
         m.join(drop_faces(well(s0, s1, x0, x1, -2.62, -2.02), np.array([0, 0, 1.0])))
         sm = (s0+s1)/2
         if sm > 20:                                                        # blister that houses the bells
-            m.join(P.lathe([(0, -1), (.35, -.93), (.72, -.62), (.95, -.25), (1, 0), (.95, .25), (.72, .62), (.35, .93), (0, 1)], PALE, 20)
+            m.join(P.lathe([(0, -1), (.35, -.93), (.72, -.62), (.95, -.25), (1, 0), (.99, .2), (.94, .38), (.86, .485), (.5, .503), (0, .505)], PALE, 20)   # blunt in front, clear of the cargo ramp
                    .moved(chain(T((x0+x1)/2, Y(sm), -2.2), np.diag([.50, 1.9, .40, 1]), rot("x", -90))))
         for k in (-.6, 0, .6):
             m.join(P.bell(.26, .34, hoops=3, n=24).at((x0+x1)/2, Y(sm+k), -2.46))
@@ -535,7 +535,7 @@ def door_button(ship, door, at):
     """Lit box hung under the edge of the hull beside a door, at chest height for someone on the ground. Starboard side."""
     x, y, z = at
     g = P.box(.26, .11, .42, YELLOW, .014, (0, .055, 0)).join(P.box(.22, .012, .38, DARK, .006, (0, -.002, 0)))
-    g.join(P.box(.16, .20, .05, STEEL, .008, (0, .16, .20))).join(P.box(.16, .05, .26, STEEL, .008, (0, .125, .24)))      # bracket up to the hull
+    g.join(P.box(.16, .05, .52, STEEL, .008, (0, .10, .37)))                          # bracket up into the hull
     g.join(P.cyl(.058, .022, STEEL, 24, bevel=.004).turned("x", 90).at(0, -.006, .005))
     g.join(P.cyl(.045, .016, "lightgreen", 24, bevel=.004).turned("x", 90).at(0, -.026, .005))
     g.join(P.box(.24, .10, .018, YELLOW, .005, (0, -.045, .222))).join(P.box(.17, .035, .012, "light", .002, (0, -.045, .209)))
@@ -551,7 +551,7 @@ def door_button(ship, door, at):
         for a in (-.095, .095):
             for b in (-.175, .175):
                 g.join(P.cyl(.007, .006, STEEL, 6).turned("x", 90).at(a, -.006, b))
-        g.join(P.tube([(.05, .06, -.2), (.05, .06, -.25), (.05, .22, -.25), (.05, .22, -.05)], .011, BLACK, 8, .04))
+        g.join(P.tube([(.05, .06, -.2), (.05, .06, -.25), (.05, .15, -.25), (.05, .15, .60)], .011, BLACK, 8, .04))
     ship.outside.join(g.turned("z", 90).at(x, y, z))
     ship.button(door, (x+.03, y, z))
     ship.lamp("light_"+door+"_button", (x+.12, y, z+.18), "#FFE9C4", .5, 2.2, "cabin")
@@ -614,7 +614,7 @@ def side_stair(ship, x0):
     d, nrm, L = np.array([ca, 0, -sa]), np.array([sa, 0, ca]), (LOW-GROUND)/sa+.05
     ship.solid(tuple(top+d*L/2-nrm*.03), (L, W, .06), rot("y", ang), "ramp", "door_side", "open")
     ship.solid(((x0-.2+top[0])/2, y0, LOW-.05), (top[0]-x0+.2, W, .1), kind="ramp", door="door_side", when="open")
-    ship.solid((x0-.10, y0, LOW-.05), (.36, 1.0, .1), kind="floor")            # stops short of the slope, or its edge trips people
+    ship.solid((x0-.06, y0, LOW-.05), (.36, 1.0, .1), kind="floor")            # stops short of the slope, or its edge trips people
     return foot_x
 
 
@@ -623,7 +623,7 @@ def doors(ship, art):
     # boarding door: swings forward, stair unfolds from inside it
     hinge = np.array(HULL.point(SIDE_DOOR[1], (SIDE_DOOR[2]+SIDE_DOOR[3])/2))
     d = ship.part("door_side", tuple(hinge))
-    d.join(HULL.patch(*SIDE_DOOR, "paint", uv, thick=.07), T(*-hinge))
+    d.join(HULL.patch(*SIDE_DOOR, "paint", uv, thick=.07, step=.12), T(*-hinge))
     if fine():
         d.join(P.handle(.22, YELLOW), T(*-hinge) @ on_hull(31.85, Q(32, -.95)) @ rot("z", 90))
         d.join(P.window(.26, .26, STEEL, "glass", .03, .05, .035), T(*-hinge) @ on_hull(32.2, Q(32.2, -.45), .01))
@@ -636,7 +636,7 @@ def doors(ship, art):
     foot = side_stair(ship, x0)
     door_button(ship, "door_side", (2.50, Y(33.12), -2.58))
     ship.entry("side_stair", (foot+.8, Y(32.2), GROUND), "door_side")
-    ship.outside.join(HULL.jamb(*SIDE_DOOR, .16, YELLOW))
+    ship.outside.join(HULL.jamb(*SIDE_DOOR, .16, YELLOW, step=.12))
 
     # cargo door: folds down level over the wing root, then two ramp leaves unfold to the ground
     s0, s1, q0, q1 = CARGO_DOOR
@@ -644,7 +644,7 @@ def doors(ship, art):
     hz = LOW
     hinge = np.array([-HULL.half_width(sm, hz), Y(sm), hz])
     d = ship.part("door_cargo", tuple(hinge))
-    d.join(HULL.patch(*CARGO_DOOR, "paint", uv, thick=.05, inner="grate"), T(*-hinge))
+    d.join(HULL.patch(*CARGO_DOOR, "paint", uv, thick=.05, step=.12, inner="grate"), T(*-hinge))
     H = .10-LOW
     d.join(P.box(.05, s1-s0-.1, H-.12, "grate", .01, (.03, 0, H/2)))
     ship.moves(d, "door_cargo", turn=-90, axis="y", start=0, end=.45)
@@ -673,7 +673,7 @@ def doors(ship, art):
     ship.solid(tuple(c), (2*LEAF+.1, w, .08), m, "ramp", "door_cargo", "open")
     end = np.array([ex, 0, ez])+d_*2*LEAF
     ship.entry("cargo_ramp", (end[0]-.9, hinge[1], GROUND), "door_cargo")
-    ship.outside.join(HULL.jamb(*CARGO_DOOR, .16, YELLOW))
+    ship.outside.join(HULL.jamb(*CARGO_DOOR, .16, YELLOW, step=.12))
 
 
 # ------------------------------------------------------------------ nose leg and small things
