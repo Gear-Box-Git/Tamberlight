@@ -19,6 +19,7 @@ const SCREENS := {
 	"swap": preload("res://ui/screens/swap_screen.gd"),
 	"wrist": preload("res://ui/wrist/wrist_flat.gd"),
 }
+const MOVES: Array[String] = ["ui_up", "ui_down", "ui_left", "ui_right", "ui_accept", "ui_focus_next", "ui_focus_prev"]
 ## Sound bus for each volume setting. Missing buses are skipped.
 const BUSES := {"vol_main": "Master", "vol_effects": "Effects", "vol_speech": "Speech", "vol_music": "Music", "vol_voice": "Voice"}
 
@@ -26,8 +27,10 @@ var state := UiState.new()
 var link: UiGameLink
 var sound: UiSound
 var controls: UiControls
+var quit := func() -> void: get_tree().quit()
 var _burning := false
 var _warming := false
+var _stuck := 0.0 # seconds of pushing without moving; below 0 for a while after saying so
 var _hull := -1.0 # as last spoken of; below 0 when there is none
 var hud: UiHud
 var screen: UiScreen
@@ -104,12 +107,15 @@ func _process(dt: float) -> void:
 	_watch_burn()
 	_watch_wick()
 	_watch_hull()
+	_watch_stuck(dt)
 	state.dampeners = controls.dampeners
 	if screen is UiSettingsScreen and (screen as UiSettingsScreen).is_listening():
 		return
 	if hud.chat_closed_frame == Engine.get_process_frames():
 		return
 	if screen != null:
+		if get_viewport().gui_get_focus_owner() == null and MOVES.any(func(a: String) -> bool: return Input.is_action_just_pressed(a)):
+			screen.first_focus() # a click beside a text field takes the focus away
 		controls.typing = get_viewport().gui_get_focus_owner() is LineEdit
 		var leave := Input.is_action_just_pressed("menu") or Input.is_action_just_pressed("ui_cancel")
 		if leave and screen_name != "title":
@@ -168,10 +174,28 @@ func _watch_hull() -> void:
 			state.notice.emit("The hull took a knock, %s left" % UiWords.percent(now), "danger" if now < 0.25 else "attention")
 
 
+## The server tows a ship that stands still near a port when asked in chat, but nobody would guess that.
+func _watch_stuck(dt: float) -> void:
+	if _stuck < 0.0:
+		_stuck = minf(_stuck + dt, 0.0)
+		return
+	var pushing := controls.throttle > 0.5 or ["push_forward", "push_back", "push_left", "push_right", "push_up"].any(func(a: String) -> bool: return controls.strength(a) > 0.5)
+	# On its legs with the lift engines off, or behind a shut door, the ship is not stuck: the hints say what to do.
+	var free: bool = state.context == "pilot" and controls.lift_engines and state.landing.get("state", "") in ["cleared", "none", ""] \
+			and float(state.landing.get("door_s", 0.0)) <= 0.0 and float(state.ship.get("hull", 1.0)) > 0.0
+	if not (pushing and free and state.ship.get("speed") != null and state.ship["speed"] < 0.5 and state.place != ""):
+		_stuck = 0.0
+		return
+	_stuck += dt
+	if _stuck >= 10.0:
+		_stuck = -60.0
+		state.notice.emit("Stuck? Type /tow in chat (%s) to be towed to a pad, for 150 credits" % UiBindings.shared().glyph("chat", controls.device), "attention")
+
+
 ## Opens a screen by name. `page` picks a wrist app or a settings page.
 func open(name: String, page := "") -> void:
 	if name == "quit":
-		get_tree().quit()
+		quit.call()
 		return
 	if name == "controls":
 		open("settings", "keys")

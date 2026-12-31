@@ -100,7 +100,7 @@ static func weight(kg: float) -> String:
 
 
 static func glass(kg: float) -> String:
-	return "%d kg" % ceili(kg)
+	return "%s kg" % number(ceilf(kg))
 
 
 static func wick_trouble(w: Dictionary) -> String:

@@ -93,6 +93,17 @@ func test_nothing_cut_at_double_text() -> void:
 		_shut(s)
 
 
+func test_hints_name_the_device_in_hand() -> void:
+	var s := await _open(UiSettingsScreen.new())
+	var caps := func() -> Array: return s.hints.get_children().filter(func(c: Node) -> bool: return c is UiKeyHint and c.visible).map(func(k: UiKeyHint) -> String: return k.fixed)
+	same(caps.call(), ["Enter", "Left / Right", "Page Up / Down", "Esc"], "keyboard")
+	s.controls._use_device("pad")
+	same(caps.call(), ["A", "D-pad", "LB / RB", "B"], "controller")
+	s.controls._use_device("stick")
+	same(caps.call(), ["Button 1", "Hat", "Button 2"], "flight stick")
+	_shut(s)
+
+
 func test_title_words() -> void:
 	var t: UiTitleScreen = await _open(UiTitleScreen.new())
 	var went := []
