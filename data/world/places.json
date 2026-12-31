@@ -1,0 +1,23 @@
+[
+  {"id": "canyon_floor_south_of_vantry", "group": "Oru", "name": "Canyon floor south of Vantry", "body": 2, "foot": [195101.65, 41970.894, -179.89], "ship": [195099.603, 41998.752, -166.986], "heading": 0, "air": false},
+  {"id": "canyon_rim_above_vantry", "group": "Oru", "name": "Canyon rim above Vantry", "body": 2, "foot": [194734.162, 45573.691, 433.503], "ship": [194731.997, 45601.668, 446.428], "heading": 90, "air": false},
+  {"id": "broken_peaks", "group": "Oru", "name": "Broken peaks", "body": 2, "foot": [190531.856, 59304.498, 139.346], "ship": [190529.166, 59334.73, 162.103], "heading": 0, "air": false},
+  {"id": "dune_sea", "group": "Oru", "name": "Dune sea", "body": 2, "foot": [15121.075, -196529.721, 37554.062], "ship": [15127.102, -196608.056, 37569.031], "heading": 60, "air": true},
+  {"id": "salt_flat", "group": "Oru", "name": "Salt flat", "body": 2, "foot": [-161731.319, 96171.37, -64819.564], "ship": [-161717.597, 96197.572, -64827.926], "heading": 150, "air": false},
+  {"id": "scrubland", "group": "Oru", "name": "Scrubland", "body": 2, "foot": [-6171.062, 192580.343, -50099.588], "ship": [-6155.178, 192592.17, -50075.918], "heading": 0, "air": false},
+  {"id": "cliff_top", "group": "Oru", "name": "Cliff top", "body": 2, "foot": [131818.606, 137848.251, 61216.524], "ship": [131871.237, 137903.29, 61240.966], "heading": 60, "air": true},
+  {"id": "foot_of_a_cliff", "group": "Oru", "name": "Foot of a cliff", "body": 2, "foot": [-181182.683, -50386.319, 68548.943], "ship": [-181255.08, -50406.452, 68576.333], "heading": 150, "air": true},
+  {"id": "highest_butte", "group": "Oru", "name": "Highest butte", "body": 2, "foot": [-19644.499, -194797.605, 49966.048], "ship": [-19693.101, -194794.556, 49971.189], "heading": 210, "air": false},
+  {"id": "far_north", "group": "Oru", "name": "Far north", "body": 2, "foot": [13076.657, 199006.472, -4759.514], "ship": [13055.434, 199012.853, -4738.065], "heading": 150, "air": false},
+  {"id": "far_side", "group": "Oru", "name": "Far side", "body": 2, "foot": [-197116.848, -34757.019, -0.0], "ship": [-197195.612, -34770.907, -0.0], "heading": 0, "air": true},
+  {"id": "frozen_sea", "group": "Sill", "name": "Frozen sea", "body": 3, "foot": [-4203.992, -75813.619, -99182.103], "ship": [-4191.933, -75794.071, -99202.689], "heading": 0, "air": false},
+  {"id": "pressure_ridge", "group": "Sill", "name": "Pressure ridge", "body": 3, "foot": [78242.758, 49220.964, -84055.319], "ship": [78292.845, 49252.472, -84109.127], "heading": 0, "air": true},
+  {"id": "edge_of_a_crevasse", "group": "Sill", "name": "Edge of a crevasse", "body": 3, "foot": [74787.833, 21418.154, 98078.496], "ship": [74835.615, 21431.838, 98141.158], "heading": 270, "air": true},
+  {"id": "broken_ice_blocks", "group": "Sill", "name": "Broken ice blocks", "body": 3, "foot": [122117.359, 14994.933, -21579.394], "ship": [122126.944, 14984.543, -21550.811], "heading": 270, "air": false},
+  {"id": "southern_ice_plain", "group": "Sill", "name": "Southern ice plain", "body": 3, "foot": [10845.256, -123013.004, -18784.534], "ship": [10814.851, -123019.536, -18789.439], "heading": 0, "air": false},
+  {"id": "crater_rim", "group": "Hale", "name": "Crater rim", "body": 4, "foot": [-78006.168, 532.076, 45349.632], "ship": [-78001.73, 560.833, 45364.355], "heading": 240, "air": false},
+  {"id": "floor_of_a_deep_crater", "group": "Hale", "name": "Floor of a deep crater", "body": 4, "foot": [951.294, -57945.034, 63838.069], "ship": [952.176, -57998.786, 63897.287], "heading": 90, "air": true},
+  {"id": "steps_of_an_old_mine_pit", "group": "Hale", "name": "Steps of an old mine pit", "body": 4, "foot": [36539.59, 47822.179, 67053.093], "ship": [36572.025, 47864.629, 67112.614], "heading": 210, "air": true},
+  {"id": "south_pole", "group": "Hale", "name": "South pole", "body": 4, "foot": [4730.155, -90256.736, 0.0], "ship": [4780.386, -90257.876, 20.753], "heading": 240, "air": false},
+  {"id": "highest_point", "group": "Hale", "name": "Highest point", "body": 4, "foot": [39362.748, 29232.092, 77881.331], "ship": [39395.172, 29189.113, 77881.355], "heading": 30, "air": false}
+]

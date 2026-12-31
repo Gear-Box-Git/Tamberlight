@@ -27,7 +27,7 @@ fn main() {
         players: 8,
         start: Start::Seat,
         previews: [Preview::Combat].into(),
-        solo: false,
+        kind: tl_server::save::Kind::Online,
     })
     .unwrap();
     println!("LISTENING port={port}");
