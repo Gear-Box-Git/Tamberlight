@@ -964,7 +964,7 @@ impl<S: Storage> Game<S> {
         let (saved, state) = saved.map_or((None, None), |(s, state)| (Some(s), Some(state)));
         let spec = spec.clone();
         let spec = &spec;
-        if state.is_none() && self.stand_on(0, item, spec).is_none() {
+        if state.is_none() && self.stations[0].takes(spec) && self.stand_on(0, item, spec).is_none() {
             self.make_way(0);
         }
         let mut state = state.unwrap_or_else(|| ShipState::new(self.berth(item, spec), spec));
@@ -1018,6 +1018,9 @@ impl<S: Storage> Game<S> {
     /// Standing on a pad of a station that no other ship is on or has been promised.
     fn stand_on(&self, station: usize, item: ItemId, spec: &ShipSpec) -> Option<Pose> {
         let st = &self.stations[station];
+        if !st.takes(spec) {
+            return None;
+        }
         let others = || self.ships.values().filter(|s| s.item != item);
         let mut taken: HashSet<u16> = others().filter_map(|s| st.pad_under(&self.world, &s.state.pose, self.tick)).collect();
         taken.extend(others().filter_map(|s| st.tower.pad(s.item)));
