@@ -57,8 +57,10 @@ def fewer(rows, by=.0045):
 def lathe(profile, mat, n=24, *a, **k):
     if spare() and fine() and isinstance(mat, str):
         profile = [profile[i] for i in fewer([[(r, z)] for r, z in profile], .005)]
-        m = P.lathe(profile, mat, max(cnt(n), min(n, 18), int(42*max(r for r, _ in profile)**.5)), *a, **k)
-        return held(m) if max(r for r, _ in profile) < .06 else m
+        big = max(r for r, _ in profile)
+        if big < .06:
+            return held(P.lathe(profile, mat, min(n, 9 if big < .015 else 12 if big < .035 else 15), *a, **k))
+        return P.lathe(profile, mat, max(cnt(n), min(n, 18), int(42*big**.5)), *a, **k)
     return P.lathe(profile, mat, cnt(n), *a, **k)
 
 
@@ -167,7 +169,7 @@ def limb(points, radii, mat, n=10, bend=12, ends=True):
     big = float(np.max(r))
     if mat == "bone" and big < .06:
         mat = IVORY
-    n = 6 if str(mat).startswith("light") else 8 if spare() and big < .01 else round_seg(max(n, 10), big) if fine() else (6, 4)[detail()-1]
+    n = 6 if str(mat).startswith("light") else (5 if big < .006 else 6 if big < .014 else 8) if spare() and big < .03 else round_seg(max(n, 10), big) if fine() else (6, 4)[detail()-1]
     shut = len(p) > 3 and np.linalg.norm(p[0]-p[-1]) < 1e-6
     d = np.gradient(p, axis=0) if not shut else np.roll(np.r_[p[:-1], p[:1]], -1, 0)-np.roll(np.r_[p[:-1], p[:1]], 1, 0)
     if shut:
@@ -494,25 +496,56 @@ def stool(ship, x, y, z, r=.36, h=.46):
     ship.solid((x, y, z+h/2), (r*1.8, r*1.8, h), kind="furniture")
 
 
+def settle(ship, x, y, z, length, faces=1, colour=BLANKET):
+    """A long seat grown out of an end wall, with soft cushions. (x, y) is on the wall, faces +1 looks along +Y."""
+    d, n = .54, max(1, round(length/.8))
+    m = plate(length, d+.10, .34, "grown", 6, .05, .07, n=40).at(0, d/2-.05)
+    w = (length-.10)/n
+    for k in range(n):
+        c = (k-(n-1)/2)*w
+        m.join(pebble(w-.012, d-.02, .14, colour, 6, 2.6, n=28, rows=9).at(c, d/2+.02, .385))
+        m.join(pebble(w-.03, .15, .44, colour, 5, 3, n=28, rows=9).turned("x", -7).at(c, .075, .70))
+    m.join(limb([(-length/2+.04, .02, .55), (-length/2+.10, .03, .93), (0, .03, .975), (length/2-.10, .03, .93), (length/2-.04, .02, .55)], .045, IVORY))
+    ship.inside.join(m.turned("z", 0 if faces > 0 else 180).at(x, y, z))
+    ship.solid((x, y+faces*d/2, z+.23), (length, d, .46), kind="furniture")
+
+
+def pendant(ship, x, y, z, top, r=.34):
+    """A wide glowing shade on a stalk from the ceiling at height top."""
+    m = lathe([(r*.80, .0), (r, .03), (r*.96, .075), (r*.6, .15), (r*.2, .21), (.018, .26)], IVORY, 32).join(lathe([(0, -.02), (r*.5, -.015), (r*.81, .004)], "lightwarm", 32))
+    m.join(limb([(0, 0, .22), (0, 0, (top-z)*.6), (0, 0, top-z+.05)], [.022, .018, .05], IVORY))
+    ship.inside.join((held(m) if spare() else m).at(x, y, z))
+
+
+def shelf(ship, x, y, z, length, side, things=5):
+    """A shelf along the wall on `side`, with crockery."""
+    m = plate(.24, length, .035, IVORY, 6, .012)
+    for a in (-.36, 0, .36):
+        far = reach(ship, (x, y+a*length, z-.04), (side, 0, 0))+.04
+        m.join(limb([(0, a*length, .015), (side*far*.6, a*length, -.05), (side*far, a*length, -.10)], [.018, .022, .04], IVORY))
+    for k in range(things):
+        m.join((mug((TEAL, PEARL, COPPER)[k % 3]) if k % 3 else bowl(PEARL, .08)).turned("z", 90+50*k).at(0, ((k+.5)/things-.5)*length*.9, .034))
+    ship.inside.join(m.at(x, y, z))
+
+
 SEAT = [(.31, .425), (.20, .452), (.03, .432), (-.15, .440), (-.262, .515), (-.302, .70), (-.336, .95), (-.366, 1.17), (-.392, 1.42)]
 
 
 def seat(ship, name, pos, role="crew", turn=0, eye=.73):
     """A shell on a stem, with cushions, harness and arm rests. pos is on the floor."""
     x, y, z = pos
-    m = lathe([(.30, 0), (.295, .012), (.25, .030), (.14, .055), (.085, .10), (.066, .20), (.070, .28), (.12, .355), (.20, .398), (.21, .41), (0, .412)], "bone", 28)
+    m = lathe([(.30, 0), (.295, .012), (.25, .030), (.14, .055), (.085, .10), (.066, .20), (.070, .28), (.12, .355), (.20, .398), (.21, .41), (.13, .432), (0, .432)], "bone", 28)
     if not spare():
         m.join(lathe([(.069, .185), (.080, .19), (.080, .215), (.069, .22)], INK, 24))
     m.join(limb([(.06, .02, .24), (.17, .03, .27), (.24, .04, .28)], [.008, .007, .009], INK)).join(pebble(.03, .05, .03, AMBER, 2, n=12, rows=5).at(.25, .04, .281))
-    m.join(shell(SEAT, [.155, .235, .275, .285, .285, .275, .255, .205, .14], .016, IVORY, [.02, .045, .07, .085, .105, .105, .08, .05, .035], n=24))
+    m.join(shell(SEAT, [.155, .235, .275, .285, .285, .275, .255, .205, .14], .016, IVORY, [-.02, -.045, -.07, -.085, -.105, -.105, -.08, -.05, -.035], n=24))
     lift = lambda a, b, o: [(p[0]-t[1]*o, p[1]+t[0]*o) for p, t in ((np.array(SEAT[i]), (lambda v: v/np.linalg.norm(v))(np.subtract(SEAT[min(i+1, 8)], SEAT[max(i-1, 0)]))) for i in range(a, b))]
-    rev = lambda q: q                                          # SEAT runs from the knees to the head: its left is the sitter's side
-    m.join(shell(rev(lift(0, 4, -.046)), [.14, .200, .225, .20], .026, CUSHION, [.02, .035, .05, .06], n=20))
-    m.join(shell(rev(lift(4, 8, -.046)), [.18, .215, .205, .16], .026, CUSHION, [.07, .08, .06, .04], n=20))
-    m.join(pebble(.26, .075, .17, CUSHION, 3, 2.2, n=22).turned("x", 7).at(0, -.335, 1.36))
+    m.join(shell(lift(0, 4, -.046), [.14, .200, .225, .20], .026, CUSHION, [-.02, -.035, -.05, -.06], n=20))
+    m.join(shell(lift(4, 8, -.046), [.18, .215, .205, .16], .026, CUSHION, [-.07, -.08, -.06, -.04], n=20))
+    m.join(pebble(.26, .075, .17, CUSHION, 3, 2.2, n=22).turned("x", 7).at(0, -.342, 1.36))
     for s in (-1, 1):
-        m.join(shell(lift(4, 8, -.078), [.020]*4, .003, "canvas", x=s*.085, n=8))
-        m.join(shell([(p[0], p[1]) for p in lift(1, 4, -.078)], [.018]*3, .003, "canvas", x=s*.115, n=8))
+        m.join(shell(lift(4, 8, -.085), [.020]*4, .003, "canvas", x=s*.085, n=8))
+        m.join(shell([(p[0], p[1]) for p in lift(1, 4, -.082)], [.018]*3, .003, "canvas", x=s*.115, n=8))
         m.join(limb([(s*.268, -.165, .55), (s*.312, -.14, .620), (s*.33, -.05, .645), (s*.33, .15, .645)], [.020, .024, .022, .018], IVORY))
         m.join(pebble(.075, .30, .042, CUSHION, 3, 2.4, n=20, rows=7).at(s*.33, .02, .672))
     m.join(pebble(.075, .065, .03, INK, 2.6, n=16, rows=6).turned("x", 8).at(0, .035, .522)).join(lathe([(.017, 0), (.014, .006), (0, .008)], pal("#9A2F22", .4), 14).at(0, .035, .536))
@@ -614,7 +647,7 @@ def table(ship, x, y, z, r=.55, h=.74, things=2):
     for k in range(things if fine() else 0):
         a = 2.2*k+.6
         m.join((mug() if k % 2 == 0 else bowl()).turned("z", 70*k).at(r*.60*math.cos(a), r*.60*math.sin(a), h-.002))
-    ship.inside.join((held(m) if spare() and r > 1 else m).at(x, y, z))
+    ship.inside.join((held(m) if spare() and r > .5 else m).at(x, y, z))
     ship.solid((x, y, z+h/2), (r*1.5, r*1.5, h), kind="furniture")
 
 
@@ -718,7 +751,7 @@ def counter(ship, x, y, z, w, d, h=.9, kind="plain", front=None):
     L, D = (d, w) if abs(f[0]) > .5 else (w, d)
     r = .11
     shape = lambda i: P.rounded(L-2*i, D-2*i, max(.02, r-i), 8)
-    m = rise(shape, [(.055, 0), (.055, .07), (.045, .085), (0, .105), (0, h-.06)], "grown", False, False)
+    m = rise(shape, [(.055, 0), (.055, .07), (.045, .085), (0, .105), (0, h-.045)], "grown", False, False)
     sink = kind == "galley" and L > 1.2
     top = [(.03, h-.062), (-.012, h-.055), (-.020, h-.040), (-.020, h-.018), (-.014, h-.005), (0, h)]
     m.join(rise(shape, top, IVORY, False, False))
@@ -788,7 +821,7 @@ def suit(ship, x, y, z, faces, colour="#8B8578"):
         m.join(limb([(s*.20, 0, 1.36), (s*.275, .0, 1.24), (s*.30, -.02, 1.06), (s*.285, -.07, .86)], [.075, .070, .058, .048], dark))
         m.join(pebble(.085, .10, .15, band, 2.4, n=20).at(s*.283, -.08, .79))
         for v, r in ((.66, .098), (.60, .092), (.36, .076), (.30, .072))[::2 if spare() else 1]:
-            m.join(lathe([(r*.96, -.03), (r*1.06, -.024), (r*1.08, .018), (r*.97, .03)], band, 20).at(s*.125, 0, v))
+            m.join(lathe([(r*.80, -.03), (r*1.06, -.024), (r*1.08, .018), (r*.80, .03)], band, 20).at(s*.125, 0, v))
         for t in (0, 1, 2):
             m.join(pebble(.19-.02*t, .20-.02*t, .07, band, 2.4, n=20, rows=7).turned("y", s*-28).at(s*(.225+.025*t), 0, 1.36-.055*t))
     for k in range(6):
@@ -797,7 +830,7 @@ def suit(ship, x, y, z, faces, colour="#8B8578"):
     m.join(limb([(-.16, -.115, 1.33), (-.02, -.150, 1.16), (.13, -.125, 1.00)], .014, COPPER))
     m.join(pebble(.13, .06, .10, IVORY, 2.6, n=20).at(0, -.135, 1.20)).join(led("lightgreen", .007), chain(T(-.025, -.166, 1.21), FRONT)).join(led("lightamber", .007), chain(T(.025, -.166, 1.21), FRONT))
     m.join(lathe([(.135, 1.40), (.142, 1.415), (.142, 1.44), (.13, 1.45)], COPPER, 28)).join(pebble(.30, .31, .32, IVORY, 2.1, n=32, rows=13).at(0, .012, 1.575))
-    m.join(pebble(.235, .24, .215, pal("#12191B", .06), 2.2, n=30, rows=12).at(0, -.055, 1.58)).join(limb([(a, -.135-.035*(1-(a/.12)**2), 1.58+b) for a, b in egg(.225, .19, 2.4, 20)+[egg(.225, .19, 2.4, 20)[0]]], .009, COPPER))
+    m.join(pebble(.235, .24, .215, pal("#12191B", .06), 2.2, n=30, rows=12).at(0, -.055, 1.58)).join(limb([(a, -.056-.12*math.sqrt(max(0, 1-(a/.1175)**2-(b/.1075)**2)), 1.58+b) for a, b in egg(.186, .166, 2.2, 20)+[egg(.186, .166, 2.2, 20)[0]]], .009, COPPER))
     m.join(pebble(.30, .15, .46, IVORY, 3, 2.6, n=28).at(0, .185, 1.18)).join(vein([(.08, .16, 1.40), (.17, .06, 1.42), (.13, -.10, 1.33), (.05, -.125, 1.24)], .011, HOSE))
     ship.inside.join(m.turned("z", turn).at(x, y, z))
     ship.solid((x, y, z+.9), (.6, .5, 1.8), kind="furniture")
@@ -809,7 +842,7 @@ def extinguisher(ship, x, y, z, faces):
     c = np.array([x, y, z+.60])
     c = c+back*(reach(ship, c, back)-.15)
     turn = math.degrees(math.atan2(faces[0], -faces[1]))
-    m = P.extinguisher().at(0, 0, -.25)
+    m = held(P.extinguisher().at(0, 0, -.25))
     for v in (-.14, .10):
         far = reach(ship, c+[0, 0, v], back)+.04
         m.join(limb([(-.075, -.04, v), (-.092, .02, v), (-.05, .085, v), (0, .105, v), (.05, .085, v), (.092, .02, v), (.075, -.04, v)], .010, IVORY))
@@ -820,7 +853,7 @@ def extinguisher(ship, x, y, z, faces):
 
 def desk(ship, x, y, z, turn=0, name=None, w=.6, h=.42, high=1.2):
     """A work place on one foot: a sloping key panel facing -Y before turning, and over it an oval screen if it has a name."""
-    m = lathe([(.27, 0), (.265, .012), (.20, .035), (.10, .09), (.075, .25), (.075, .50), (.12, .62), (.20, .665)], "bone", 28)
+    m = held(lathe([(.27, 0), (.265, .012), (.20, .035), (.10, .09), (.075, .25), (.075, .50), (.12, .62), (.20, .665), (.14, .675), (.09, .692), (0, .692)], "bone", 28))
     top = lambda a, b, o=0.0: (a, b, .72+.22*b+o)
     n, keep = (30, held) if spare() else (40, lambda q: q)
     m.join(keep(loft([[top(a*(1-i), b*(1-i), o) for a, b in egg(.86, .46, 3.2, n)] for i, o in ((.10, -.06), (.03, -.052), (0, -.035), (0, -.015), (.012, -.004), (.03, 0), (.05, 0))], IVORY, (0, 0, .69), cap0=True)))
@@ -854,12 +887,14 @@ def planter(ship, x, y, z, seed=0, r=.85):
         dark, light = (pal(s, .65) for s in kinds[(k+seed) % 3])
         h = rng.uniform(.35, .85)*(1.15-.08*k)
         lean = np.array([math.cos(a), math.sin(a), 0])*.16
-        m.join(limb([c, c+lean*.3+[0, 0, h*.5], c+lean+[0, 0, h]], [.012, .009, .004], dark, bend=30, ends=False))
         J = 5 if spare() else 8
+        ts = [0]+[.25+.75*(j+1)/J for j in range(J)]
+        m.join(limb([c+lean*t*t+[0, 0, h*t] for t in ts], [.012-.008*t for t in ts], dark, bend=0, ends=False))
         for j in range(J):
             t = .25+.75*(j+1)/J
             b, ln = c+lean*t*t+[0, 0, h*t], rng.uniform(.13, .22)*(1.25-.6*t)
-            m.join(leaf(b, 2.4*j+k, ln, ln*.42, light if j % 2 else dark, .5-t*.2+.5*(j == J-1)))
+            g = leaf(b, 2.4*j+k, ln, ln*.42, light if j % 2 else dark, .5-t*.2+.5*(j == J-1))
+            m.join(held(g) if spare() else g)
     ship.inside.join(m.at(x, y, z))
     ship.solid((x, y, z+.3), (r*1.76, r*1.76, .6), kind="furniture")
 
@@ -919,7 +954,7 @@ def console(ship, x, y, z, w, screens, h=.72, d=.5):
         up = lambda p: frame(p, (0, -.33, 1), (0, 1, 0))
         for k in range(18):                                    # keys in groups of three
             u = -.86+.72*(k//3)/2.1+.055*(k % 3)
-            if abs(u) < .92:
+            if abs(u) < .84:
                 m.join(stud(.009, ("lightgreen", AMBER, PEARL, PEARL, "lightamber", PEARL)[k*5 % 6]), up(lip(u, -.135, .001)))
         for u in (-.42, .42):                                  # gauges between the screens
             m.join(gauge(.028, .4+.3*u), up(lip(u*1.02, -.055, .002)))
@@ -1080,7 +1115,7 @@ def _scanner(m):
     m.join(lathe([(.16, -.10), (.17, -.07), (.15, .01), (.08, .035)], "bone", 28), M).join(lathe([(0, -.115), (.13, -.112), (.16, -.10)], "bone", 28), M)
     m.join(limb([(0, .10, .07), (0, .16, .35), (0, .17, .62), (0, .10, .88)], [.17, .085, .075, .105], "bone"))
     m.join(lathe([(.098, .60), (.108, .605), (.108, .645), (.098, .65)], INK, 24).at(0, .168))
-    m.join(P.rod((-.20, .07, .90), (.20, .07, .90), .035, STEEL, 18))
+    m.join(P.rod((-.216, .07, .90), (.216, .07, .90), .035, STEEL, 18))
     for s in (-1, 1):
         m.join(lathe([(.075, 0), (.072, .03), (.05, .045), (0, .048)], IVORY, 20).turned("y", 90*s).at(s*.17, .07, .90))
         m.join(vein([(s*.09, .13, .96), (s*.20, .26, .85), (s*.17, .30, .45), (s*.14, .26, .09)], .013, HOSE))
@@ -1102,7 +1137,7 @@ def _tanks(m):
     for s in (-1, 1):
         m.join(limb([(s*.141, .33, .09), (s*.141, .335, .65), (s*.141, .33, 1.05)], .028, IVORY))
     m.join(vein([(-.20, 0, 1.31), (-.10, -.03, 1.315), (0, -.04, 1.32), (.10, -.03, 1.315), (.20, 0, 1.31)], .018, COPPER)).join(pebble(.09, .08, .08, IVORY, 2.4, n=18).at(0, -.04, 1.32))
-    m.join(vein([(0, -.01, 1.32), (0, .16, 1.33), (0, .36, 1.16), (0, .39, .60), (0, .34, .08)], .022, COPPER)).join(gauge(.040, .72), chain(T(0, -.080, 1.32), FRONT))
+    m.join(vein([(0, -.01, 1.32), (0, .16, 1.33), (0, .36, 1.16), (0, .39, .60), (0, .34, .08)], .022, COPPER)).join(gauge(.040, .72), chain(T(0, -.072, 1.32), FRONT))
 
 
 def _engines(m):
@@ -1151,7 +1186,7 @@ def organ(ship, kind, x, y, z, k=1.0, turn=0, faces=None, name=None, roots=True)
     m.join(grip(.34, IVORY, .014, .05), chain(T(0, -.452, .065), FRONT))
     p = chain(T(-.43, -.38, .09), rot("z", -12))                                                                                    # status panel on its stalk
     h = HIGH[kind]
-    m.join(limb([(0, .02, 0), (0, .035, h*.5), (0, .01, h)], [.032, .018, .022], IVORY), p)
+    m.join(limb([(0, .02, 0), (0, .035, h*.5), (0, .01, h+.035)], [.032, .018, .022], IVORY), p)
     q = chain(p, T(0, -.012, h+.06), frame((0, 0, 0), (0, -.80, .60)))
     m.join(pebble(.20, .16, .07, IVORY, 2.8, 2.6, n=26, rows=9), q).join(gauge(.036, .3+.1*len(kind) % .7), chain(q, T(-.042, .012, .034)))
     for j, c in enumerate(("lightgreen", "lightgreen", "lightamber")):
@@ -1224,7 +1259,7 @@ def dress(ship, name, high=.80, hatches=True, sides=(1, -1), every=1.0):
             if (k+(side > 0)) % 2:
                 ins.join(patch(surf, w, h, "grown", .12, .012, .006))
                 for u in (-1, 1):
-                    ins.join(lathe([(.020, -.001), (.018, .005), (.011, .007), (0, .004)], IVORY, 16), at(u*(w/2-.05), h/2-.07)).join(lathe([(.020, -.001), (.018, .005), (.011, .007), (0, .004)], IVORY, 16), at(u*(w/2-.05), -h/2+.07))
+                    ins.join(lathe([(.020, -.014), (.018, .005), (.011, .007), (0, .004)], IVORY, 16), at(u*(w/2-.05), h/2-.07)).join(lathe([(.020, -.014), (.018, .005), (.011, .007), (0, .004)], IVORY, 16), at(u*(w/2-.05), -h/2+.07))
                 ins.join(pull(.12, IVORY, .008), at(0, -h*.18)).join(led("lightgreen", .006), at(0, h*.28))
             else:
-                ins.join(drape(vent(min(.40, w), .17), surf, .12)).join(drape(grip(.26), surf, -.18))
+                ins.join(drape(vent(min(.40, w), .17), surf, .12)).join(drape(grip(.26).at(z=-.018), surf, -.18))

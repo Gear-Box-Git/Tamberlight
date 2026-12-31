@@ -32,7 +32,7 @@ PORT = (11.6, 12.5, 1-HULL.q_at(12.05, .85), 1-HULL.q_at(12.05, .15))
 
 
 def scales():
-    return (R.rows(16.0, 1.0, .17, .83, 13, 9, 5), R.rows(.03, .46, .1, .97, 4, 13, 6))
+    return (R.rows(16.0, 1.0, .17, .83, 13, 9, 5), R.rows(.03, .369, .1, .97, 4, 13, 6))
 
 
 @functools.cache
@@ -57,19 +57,19 @@ def build():
         q = next(v for v in np.linspace(0, .25, 400) if HULL.point(s, v)[0] >= 1.44)
         q = q if sx > 0 else 1-q
         dq = .3/HULL.perimeter(s)
-        b.well(f"lift_cover_{i+1}", "lift", (s-.32, s+.32, q-dq, q+dq), "u0", 105, .22, sharp=2.4)
+        b.well(f"lift_cover_{i+1}", "lift", (s-.32, s+.32, q-dq, q+dq), "u1" if yy < 0 else "u0", 105, .22, sharp=2.4)
         R.rocket(ship, f"engine_lift_{i+1}", (sx*1.44, yy, R.tuck(HULL, s, 1.44, .2, .03)), .2, .1, .25, "lift", "lift")
     R.belly_eye(ship, HULL.point, 13.75, 0.09)
     b.tail(.45)
 
     # legs, folding aft into covered wells
     q = lambda s, x: next(v for v in np.linspace(0, .25, 600) if HULL.point(s, v)[0] >= x)
-    b.well("gear_door_nose", "gear", (11.6, 13.15, -.032, .032), "v1", 95, .34, 0, .3)
-    R.leg(ship, "nose", 0, 5.27, -1.0, GROUND, 93.5, .137, .10, .045, bay=.27)
+    b.well("gear_door_nose", "gear", (11.6, 13.15, -.032, .032), "v1", 95, .375, 0, .3)
+    R.leg(ship, "nose", 0, 5.27, -1.0, GROUND, 92, .137, .10, .045, bay=.27)
     for sx, w in ((1, "right"), (-1, "left")):
         a, c = q(3.2, 1.42), q(3.2, 1.90)
         cell = (2.35, 4.05, a, c) if sx > 0 else (2.35, 4.05, 1-c, 1-a)
-        b.well("gear_door_"+w, "gear", cell, "v1" if sx > 0 else "v0", 100, .36, 0, .3)
+        b.well("gear_door_"+w, "gear", cell, "v1" if sx > 0 else "v0", 100, .60, 0, .3, lean=sx*.05)
         R.leg(ship, w, sx*1.68, -3.74, -.89, GROUND, 105, .22, .14, .055, 1, bay=.20)
 
     # rooms: one long hollow, cut in three by ribs
@@ -90,7 +90,7 @@ def build():
     b.finish(.35, 72, body, .035, R.name_cells(HULL, *NAME), NOSE)
     R.name_on(ship, HULL, *NAME)
     R.button_on(ship, HULL, "door_entry", 13.08, -.70)
-    R.build_wing(ship, WING, top, under, name="wing", t_flaps=[(.17, .43), (.56, .82)], scales=wing, scale_h=.03, rib_r=.045)
+    R.build_wing(ship, WING, top, under, name="wing", t_flaps=[(.17, .43), (.56, .82)], scales=wing, scale_h=.03, rib_r=.045, hull=HULL)
     R.build_wing(ship, FIN, top, top, name="fin", t_flaps=[(.15, .85)], flap="rudder", gills=False, copper=False, c_gill=(.44, .6), c_hinge=.66,
                  rib_r=.03, flap_turn=24)
 
@@ -124,23 +124,23 @@ def furnish(ship):
         return
     ins, F = ship.inside, FLOOR
     # cockpit
-    R.seat(ship, "seat_pilot", (0, y(13.75), F), "pilot", eye=.86)
+    R.seat(ship, "seat_pilot", (0, y(13.88), F), "pilot", eye=.86)
     R.console(ship, 0, y(14.8), F, 1.7, [("screen_left", -.48, .36, .23), ("screen_main", 0, .44, .26), ("screen_right", .48, .36, .23)], h=.62)
     ship.term("term_pilot", (.55, y(14.4), F+.8), "controls", (0, -1, 0), 1.6)
     # cabin: watch seat and scanner to port, bed and locker to starboard
-    R.seat(ship, "seat_scanner", (-.72, y(8.75), F), "scanner", turn=90)
-    R.screen(ship, "screen_scanner", (-1.32, y(8.75), F+1.15), .62, .42, turn=90, tilt=8)
+    R.seat(ship, "seat_scanner", (-.63, y(8.75), F), "scanner", turn=90)
+    R.desk(ship, -1.38, y(8.75), F, 90, "screen_scanner", .6, .42, 1.16)
     R.bunk(ship, 1.02, y(8.95), F, 1.95, .76, 1)
     R.organ(ship, "scanner", -.95, y(10.1), F, .75, 90, (1, 0, 0))
     R.locker(ship, 1.30, y(10.55), F, (-1, 0, 0), .66, .46, 1.72)
-    ship.term("term_locker", (1.2, y(10.6), F+1), "locker", (-1, 0, 0), 1.5)
+    ship.term("term_locker", (1.03, y(10.6), F+1), "locker", (-1, 0, 0), 1.5)
     R.term_pod(ship, "term_door", (1.0, y(11.18), F+1.2), "door_entry", (-1, 0, 0), 1.5)
     R.dress(ship, "cabin", .80)
     # engine room: seven parts in two rows with a path between them
     for kind, sx, s in (("reactor", -1, 6.75), ("cooler", 1, 6.75), ("shield", -1, 5.55), ("air", 1, 5.55), ("drive", -1, 4.35), ("tanks", 1, 4.35),
                         ("engines", -1, 3.2)):
         R.organ(ship, kind, sx*.92, y(s), F, .78, 90*sx, (-sx, 0, 0))
-    ship.term("term_power", (0, y(2.45), F+1.1), "power", (0, 1, 0), 1.3)
+    ship.term("term_power", (0, y(2.68), F+1.1), "power", (0, 1, 0), 1.3)
     R.wall_fit(ship, R.pod("power"), (.55, y(2.9), F+1.2), (0, -1, 0))
     R.screen(ship, "screen_power", (.0, y(2.52), F+1.25), .6, .42, turn=180)
     R.dress(ship, "works", .82, False)

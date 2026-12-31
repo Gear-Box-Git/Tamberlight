@@ -26,7 +26,14 @@ def sheet(surf, us, vs, mat, uv=None, out=0.0, smooth=True, ref=None):
     q = [(i*n+j, i*n+j+1, (i+1)*n+j+1, (i+1)*n+j) for i in range(len(us)-1) for j in range(n-1)]
     uvs = [[uv(us[k//n], vs[k % n]) for k in face] for face in q] if uv else None
     m = Mesh().add(v, q, mat, uvs, smooth)
-    return facing(m, surf(us[len(us)//2], vs[n//2], -1.0) if ref is None else ref)
+    if ref is not None:
+        return facing(m, ref)
+    s = 0.0                                                    # each face is held against the way out right there
+    for (idx, *_), (i, j) in zip(m.f, [(i, j) for i in range(len(us)-1) for j in range(n-1)]):
+        a, b, c = (np.asarray(m.v[k], float) for k in (idx[0], idx[1], idx[2]))
+        t = (us[i]+us[i+1])/2, (vs[j]+vs[j+1])/2
+        s += float(np.dot(np.cross(b-a, c-a), np.subtract(surf(*t, .1), surf(*t, 0))))
+    return m if s > 0 else m.flipped()
 
 
 def strip(a, b, mat, ref, away=False, smooth=True, closed=True, uv=None):
@@ -119,9 +126,13 @@ class Opening:
     def leaf(self, mat, uv, thick=.06, inner="bone"):
         """A door that fits the hole: outside, inside and edge."""
         m = self.disc(mat, 0, uv=uv)
+        if detail() == 1 and spare():                          # all in one material from afar
+            inner = mat
         if detail() < 2:
-            m.join(self.disc(inner, -thick, away=False))
-            m.join(strip(self.ring(.985), self.ring(.985, -thick), inner, self.surf(*self.mid, -thick/2), True))
+            tint = uv if inner == mat else None
+            e = [uv(*self.uvw(p, .985*self.scale)) for p in self.loop]*2 if tint else None
+            m.join(self.disc(inner, -thick, uv=tint, away=False))
+            m.join(strip(self.ring(.985), self.ring(.985, -thick), inner, self.surf(*self.mid, -thick/2), True, uv=e))
         if fine():                                             # stiff rim inside
             q = self.ring(.90, -thick)
             m.join(limb([*q, q[0]], thick*.40, "bone"))
@@ -285,7 +296,7 @@ class Wing:
 
 
 def build_wing(ship, w, top, under, *, name, t_flaps, c_gill=(.44, .68), c_hinge=.82, scales=(), scale_h=.03, rib_r=.05,
-               flap="flap", gills=True, copper=True, only=None, flap_turn=28, gill_turn=-42, lag=.4):
+               flap="flap", gills=True, copper=True, only=None, flap_turn=28, gill_turn=-42, lag=.4, hull=None):
     """A pair of wings: ceramic front, heat gills that lift, copper skin, ribs and flaps.
     top and under are the painted regions, (c, t) in 0..1."""
     lod = detail()
@@ -302,7 +313,7 @@ def build_wing(ship, w, top, under, *, name, t_flaps, c_gill=(.44, .68), c_hinge
         tt = w.ts(0, 1, dt)
         mid = w.point(.4, .5, 0, 1, side)
         for f in (up, dn):                                     # the burnt leading edge, one clean line
-            O.join(sheet(f, lead, tt, "paint:"+EDGE, lambda c, t: top.uv(c+.10, t), ref=w.point(.3, .5, 0, 0, side)))
+            O.join(sheet(f, lead, tt, "paint:"+EDGE, lambda c, t: top.uv(c+.10, t)))
         O.join(sheet(up, cs, tt, "paint", top.uv))
         O.join(sheet(up, aft, tt, skin, None if copper else top.uv))
         O.join(sheet(dn, list(cs)+list(aft)[1:], tt, "paint", under.uv))
@@ -332,8 +343,35 @@ def build_wing(ship, w, top, under, *, name, t_flaps, c_gill=(.44, .68), c_hinge
             for k, (a, b) in enumerate(zip(r, r[1:])):
                 if b > .93:
                     continue
-                m = (b-a)*.07
-                _gill(ship, w, side, f"panel_{word}_{k+1}", a+m, b-m, c_gill, top, scale_h, gill_turn, k/len(r)*lag, 1-lag+k/len(r)*lag)
+                m = max((b-a)*.07, (b-a)*rib_r*1.35/abs(w.point(.4, b)[0]-w.point(.4, a)[0]))      # clear of the ribs
+                a, b = _clear_of(hull, w, a+m, b-m, c_gill, scale_h, gill_turn), b-m
+                if a is None:
+                    continue
+                _gill(ship, w, side, f"panel_{word}_{k+1}", a, b, c_gill, top, scale_h, gill_turn, k/len(r)*lag, 1-lag+k/len(r)*lag)
+
+
+def _gill_hinge(w, side, c, t0, t1):
+    """The leading edge of a gill cover bows forward: its axis lies under the foremost point, so that no part of it dips."""
+    pv, ax = _hinge(w, side, c, t0, t1, 1)
+    e = np.asarray(ax)/np.linalg.norm(ax)
+    f = np.array([-e[1], e[0], 0])/math.hypot(*e[:2])          # forward along the wing
+    ahead = max(float((np.asarray(w.point(c, t, 0, 1, side))-pv) @ f) for t in np.linspace(t0, t1, 9))
+    return tuple(np.asarray(pv)+f*max(0, ahead)), ax
+
+
+def _clear_of(hull, w, t0, t1, c, h, turn):
+    """Where the inner edge of a gill cover must start so that it stays outside the hull all the way up.
+    None if hardly any of it would be left."""
+    if hull is None or w.point(c[0], t0)[0] > max(hull.half_width(s, .3) for s in np.linspace(hull.s0, hull.s1, 20))+1:
+        return t0
+    for t in np.arange(t0, t0+(t1-t0)*.7, (t1-t0)*.02):
+        pv, ax = _gill_hinge(w, 1, c[0], t, t1)
+        ps = np.array([w.point(q, t, o, 1)-np.array(pv) for q in np.linspace(*c, 6) for o in (0, h*1.3)])
+        ax = np.asarray(ax)/np.linalg.norm(ax)
+        far = lambda p: p[0]-hull.half_width(p[1]+hull.o, p[2])
+        if all(far(p) > .03+h for a in np.linspace(0, turn, 9) for p in ps @ np.asarray(rot(ax, a))[:3, :3].T+pv):
+            return float(t)
+    return None
 
 
 def _rib(w, t, side, c0, c1, r):
@@ -375,7 +413,7 @@ def _flap(ship, w, side, name, group, t0, t1, c0, dt, skin, top, under, rib_r, t
 
 def _gill(ship, w, side, name, t0, t1, c, top, h, turn, start, end):
     """A ceramic cover that lifts to let the copper below shed heat. The veins under it glow only when it is open."""
-    pv, ax = _hinge(w, side, c[0], t0, t1, 1)
+    pv, ax = _gill_hinge(w, side, c[0], t0, t1)
     part = ship.part(name, pv)
     nt, nc = ((17, 4), (4, 3), (2, 2))[detail()]
     up = w.surf(1, side)
@@ -410,7 +448,7 @@ class Body:
     """Collects openings in the hull, then makes the skin round them."""
 
     def __init__(self, ship, hull, reg):
-        self.ship, self.hull, self.reg, self.holes = ship, hull, reg, []
+        self.ship, self.hull, self.reg, self.holes, self.bare = ship, hull, reg, [], []
 
     def cut(self, cell, sharp=4, scale=.92, count=48):
         if cell[2] < 0:                                        # across the keel, where q wraps round
@@ -443,14 +481,14 @@ class Body:
             ins.join(limb([*(p := i.ring(1.03, -.02)), p[0]], frame*1.15, "bone", 12))
         return o
 
-    def well(self, name, group, cell, hinge, turn, depth, start=0.0, end=1.0, sharp=5, leaves=1, cap="darkmetal"):
-        """A covered hollow in the belly for a leg or a lift engine. hinge: the edge 'u0', 'u1', 'v0' or 'v1'."""
+    def well(self, name, group, cell, hinge, turn, depth, start=0.0, end=1.0, sharp=5, lean=0.0, cap="darkmetal"):
+        """A covered hollow in the belly for a leg or a lift engine. hinge: the edge 'u0', 'u1', 'v0' or 'v1'. lean: how far its roof lies to starboard of its mouth."""
         o = self.cut(cell, sharp)
         O, h = self.ship.outside, self.hull
         O.join(o.collar("paint", self.uv, .02, .05, "darkmetal"))
         if detail() < 2:
             low, z = o.ring(1, -.05), o.surf(*o.mid)[2]+depth
-            top = [(x*.98+.02*o.surf(*o.mid)[0], y, z) for x, y, _ in low]
+            top = [(x*.98+.02*o.surf(*o.mid)[0]+lean, y, z) for x, y, _ in low]
             c = np.mean(low+top, 0)
             O.join(strip(low, top, "darkmetal", c))
             O.join(fill(top, cap, c, False))
@@ -462,7 +500,7 @@ class Body:
                     O.join(limb([*(q := [a+(c-a)*.012 for a in p]), q[0]], r, "bone", 8, 25))
                 for k in (0, len(top)//2):
                     a, b, e = (np.asarray(top[(k+j) % len(top)]) for j in (-len(top)//9, 0, len(top)//9))
-                    O.join(vein([v+(c-v)*g-np.array([0, 0, r*q]) for v, g, q in ((a, .10, -1), (a, .12, 2.5), (b, .12, 3), (e, .12, 2.5), (e, .10, -1))], r*.7, COPPER))
+                    O.join(vein([v+(c-v)*[g, g, 0]-np.array([0, 0, r*q]) for v, g, q in ((a, .10, 0), (a, .12, 2.5), (b, .12, 3), (e, .12, 2.5), (e, .10, 0))], r*.7, COPPER))
         u0, u1, v0, v1 = cell
         e = {"u0": ((u0, v0), (u0, v1)), "u1": ((u1, v0), (u1, v1)), "v0": ((u0, v0), (u1, v0)), "v1": ((u0, v1), (u1, v1))}[hinge]
         a, b = (np.asarray(o.surf(*p)) for p in e)
@@ -480,9 +518,7 @@ class Body:
                     p = (u0+(u1-u0)*t, o.mid[1]) if hinge[0] == "v" else (o.mid[0], v0+(v1-v0)*t)
                     off = np.asarray(o.surf(*p, deep))-mid
                     lift = np.array([0, 0, 1.0])*far
-                    g.join(vein([mid+off, (mid+off+q)/2+lift*.14, q+(mid+off-q)*.12+lift*.22, q+(mid+off-q)*.02+lift*.16], r, IVORY))
-                q = a*.5+b*.5
-                g.join(vein([mid+(q-mid)*.1, mid+(q-mid)*.45+lift*.22, q+(mid-q)*.1+lift*.36], r*.6, STEEL))
+                    g.join(vein([mid+off, (mid+off+q)/2+lift*.05, q+(mid+off-q)*.12+lift*.09, q+(mid+off-q)*.02+lift*.06], r, IVORY))
             leaf.join(g.at(*[-q for q in pv]))
         ax = (b-a)/np.linalg.norm(b-a)
         mid = np.asarray(o.surf(*o.mid))-pv                   # open downwards, whichever way the edge runs
@@ -495,7 +531,7 @@ class Body:
         a row of dark plates covers that line, so its edge is a real one."""
         d, h, hull = detail(), self.holes, self.hull
         hull.cuts = ()
-        keep = clear(clear(scales, plain), h, .05, .004)
+        keep = clear(clear(scales, list(plain)+self.bare), h, .05, .004)
         if nose:                                               # its edge lies under the first row of dark plates
             first = [s for s in keep if s.u0 > nose]
             lead = min((s.u0-.55*(s.u0-s.u1) for s in first), default=nose)
@@ -516,7 +552,7 @@ class Body:
                 a = hull.s1-.1-ds*i
                 lo, hi = belly-.030, belly+.012+rng.uniform(-.004, .012)
                 row.append(Scale(a, max(hull.s0, a-ds*1.9), *((lo, hi) if not port else (1-hi, 1-lo)), 0, True))
-            O.join(lay(hull.point, clear(row, h, .02, .002), lambda s, q: self.uv(s, q+(.16 if q < .5 else -.16)), height*.8, "paint:#5F5B55", end=hull.s0))
+            O.join(lay(hull.point, clear(row, h+self.bare, .02, .002), lambda s, q: self.uv(s, q+(.16 if q < .5 else -.16)), height*.8, "paint:#5F5B55", end=hull.s0))
 
     def tail(self, depth, mat="darkmetal"):
         """Closes the open end at the tail with a shallow bowl."""
@@ -532,15 +568,28 @@ class Body:
         self.ship.outside.join(fill(prev, mat, (c[0], c[1]-50, c[2]), False))
 
 
-def spine(ship, hull, s0, s1, r, step):
-    """The seam along the back where the two halves grew together: a low ridge of knuckles."""
+def spine(ship, hull, s0, s1, r, step, bare=()):
+    """The seam along the back where the two halves grew together: a low ridge of knuckles. bare: stretches (s, s) left smooth."""
     if detail() == 2:
         return
     n = int((s1-s0)/step)
     for k in range(n):
         s, e = s0+step*k, .5+.5*math.sin(math.pi*(k+.5)/n)
+        if any(s < b and s+step > a for a, b in bare):
+            continue
         pts = [hull.point(s+step*v, .5, r*e*.15) for v in (.06, .3, .7, .94)]
         ship.outside.join(limb(pts, [r*.45*e, r*e, r*.9*e, r*.4*e], "bone", 8, bend=0 if spare() else 12))
+
+
+def pad(ship, hull, y, r, height, side=1):
+    """A flat ceramic bed for a turret of radius r on the middle of the roof, or of the belly with side -1. It is as high in every
+    level of detail. height: how far the plates round it stand up."""
+    v, s0, s1 = 0 if side < 0 else .5, y+hull.o-3.2*r, y+hull.o+2*r
+    top = max(hull.point(s, v)[2]*side for s in np.linspace(s0, s1, 9))+height+.05*r
+    n = (48, 32, 24)[detail()]
+    loop = [(math.copysign(abs(math.cos(t))**.4, math.cos(t)), math.copysign(abs(math.sin(t))**.4, math.sin(t))) for t in np.linspace(0, 2*math.pi, n, endpoint=False)]
+    row = lambda k, z: [(a*(1.6*r+k), y-.6*r+b*(3.1*r+k), z*side) for a, b in loop]
+    ship.outside.join(loft([row(.40*r, top-.75*r), row(.22*r, top-.18*r), row(.10*r, top-.04*r), row(0, top)], "bone", (0, y, (top-3*r)*side), cap1=True))
 
 
 def rocket(ship, name, pos, r, length, share, kind="main", bay=None):
@@ -551,6 +600,10 @@ def rocket(ship, name, pos, r, length, share, kind="main", bay=None):
         n = 44 if spare() and fine() else n
         c = [(r*1.10, length*.33), (r*1.14, length*.315), (r*1.20, length*.33), (r*1.30, length*.42), (r*1.39, length*.60), (r*1.42, length*.80), (r*1.38, length*1.15), (r*1.3, length*1.5)]
         m.join(P.lathe(c, "bone", n))
+        if fine() and not spare():                             # rings the cooling pipes run between
+            for t in (.10, .95):
+                a = r*(.32+.68*(1-t)**.62)
+                m.join(P.lathe([(a-.01, length*t-.030), (a+.050, length*t-.028), (a+.074, length*t-.012), (a+.074, length*t+.012), (a+.050, length*t+.028), (a-.01, length*t+.030)], "darkmetal", n))
         m.join(P.lathe([(r*.86, length*.5), (r*1.04, length*.37), (r*1.10, length*.33)], "bone", n).flipped())
         if fine():                                             # feed pipes from the collar into the bell
             for a in range(4 if spare() else 8):
@@ -625,7 +678,7 @@ def leg(ship, name, x, y, z, ground, turn, r, w, strut, wheels=2, start=.25, bay
     b = bay or strut*5.5
     if fine():
         for s in (-1, 1):
-            ship.outside.join(limb([(x+s*strut*2.75, y, z), (x+s*max(strut*3.4, b*.8), y, z+strut*.2), (x+s*b*1.04, y, z+strut*.9)], [strut*1.25, strut*1.1, strut*1.9], "bone"))
+            ship.outside.join(limb([(x+s*strut*3.2, y, z), (x+s*max(strut*3.6, b*.85), y, z+strut*.2), (x+s*b*1.22, y, z+strut*.9)], [strut*1.25, strut*1.1, strut*1.9], "bone"))
     ship.moves(p, "gear", turn=turn, axis="x", start=start, end=1, rest=1)
     ship.foot("gear_"+name, (x, y, ground))
 
@@ -668,10 +721,15 @@ class Inset:
         return self.hull.lines(*a, **k)
 
 
-def arch(w, h, n, sharp=3.2, square=False):
-    """Doorway outline from the right foot over the top to the left foot: (x, z)."""
-    out = []
-    for t in angles(math.pi, n):
+def arch(w, h, n, sharp=3.2, square=False, even=False):
+    """Doorway outline from the right foot over the top to the left foot: (x, z). even: the points are spaced so that a curved wall
+    is followed as closely up the sides as over the top."""
+    out, ts = [], angles(math.pi, n)
+    if even:
+        up = round((n-1)*h/(2*h+w))
+        a = [math.atan2(k/up, 1) for k in range(up)]
+        ts = a+[math.atan2(1, 1-2*k/(n-1-2*up)) for k in range(n-2*up)]+[math.pi-t for t in a[::-1]]
+    for t in ts:
         c, s = math.cos(t), max(0, math.sin(t))
         k = max(abs(c), s)
         if square:
@@ -683,10 +741,43 @@ def arch(w, h, n, sharp=3.2, square=False):
 
 
 def _even(pts, n):
-    """n points spaced evenly along a line."""
+    """n points spaced evenly along a line, and its corners."""
     p = np.asarray(pts, float)
-    d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
-    return [tuple(np.interp(t, d, p[:, k]) for k in range(3)) for t in np.linspace(0, d[-1], n)]
+    p = p[np.r_[True, np.linalg.norm(np.diff(p, axis=0), axis=1) > 1e-6]]
+    way = np.diff(p, axis=0)
+    long = np.linalg.norm(way, axis=1)
+    way /= long[:, None]
+    d = np.r_[0, np.cumsum(long)]
+    turns = d[1:-1][(way[:-1]*way[1:]).sum(1) < .9]
+    ts = [t for t in np.linspace(0, d[-1], n) if not len(turns) or min(abs(turns-t)) > d[-1]/n*.2]
+    return [tuple(np.interp(t, d, p[:, k]) for k in range(3)) for t in sorted([*ts, *turns])]
+
+
+def _between(pts, lo, hi):
+    """The part of a line from height lo to hi, cut exactly there."""
+    out = []
+    for a, b in zip(pts, pts[1:]):
+        out += [a] if lo <= a[2] <= hi else []
+        cut = [(v-a[2])/(b[2]-a[2]) for v in (lo, hi) if min(a[2], b[2]) < v < max(a[2], b[2])]
+        out += [tuple(np.add(a, np.subtract(b, a)*t)) for t in sorted(cut)]
+    return out+([pts[-1]] if lo <= pts[-1][2] <= hi else [])
+
+
+def _inward(rim, inner, c):
+    """For each point of the rim the place where its line to c crosses inner, so the band between them never folds."""
+    r = np.asarray(inner, float)
+    a, b = r[:-1][:, [0, 2]]-c, r[1:][:, [0, 2]]-c
+    e, out = b-a, []
+    for p in rim:
+        d = np.array([p[0]-c[0], max(p[2]-c[1], 0)])
+        den = d[0]*e[:, 1]-d[1]*e[:, 0]
+        ok = np.abs(den) > 1e-12
+        q = np.where(ok, den, 1)
+        t, u = (a[:, 0]*e[:, 1]-a[:, 1]*e[:, 0])/q, (a[:, 0]*d[1]-a[:, 1]*d[0])/q
+        hit = t[ok & (t > 0) & (u >= -1e-6) & (u <= 1+1e-6)]
+        k = float(hit.max()) if len(hit) else None
+        out.append((c[0]+d[0]*k, r[0][1], c[1]+d[1]*k) if k else tuple(min(inner, key=lambda w: math.hypot(w[0]-p[0], w[2]-p[2]))))
+    return out
 
 
 class Inside:
@@ -697,11 +788,11 @@ class Inside:
         ship.caves, ship.caves_o = self.c, origin_s
 
     def add(self, name, label, s0, s1, hw, z0, h, deck=0, cx=0.0, ribs=2.4, cave=None, wall="grown", floor="resin",
-            floor_hole=None, lit=1.0, rib=(.34, .16), sharp=2.6, skip=(), decks=None, tint=COOL):
-        """floor_hole: (s0, s1, x0, x1). ribs: spacing in metres, 0 for none. skip: cells cut from the lining."""
+            floor_hole=None, lit=1.0, rib=(.34, .16), sharp=2.6, skip=(), decks=None, tint=COOL, glow=1.0):
+        """floor_hole: (s0, s1, x0, x1). ribs: spacing in metres, 0 for none. skip: cells cut from the lining. glow: how broad its light lines are."""
         cv = cave or Cave(self.o, s0, s1, hw, z0, h, cx, sharp=sharp)
         self.c[name] = dict(name=name, label=label, s0=s0, s1=s1, z0=z0, deck=deck, cave=cv, ribs=ribs, wall=wall, floor=floor,
-                            hole=floor_hole, holes=list(skip), cuts=[], lit=lit, rib=rib, ends={}, decks=decks, tint=tint)
+                            hole=floor_hole, holes=list(skip), cuts=[], lit=lit, rib=rib, ends={}, decks=decks, tint=tint, glow=glow)
         return cv
 
     # -- doorways
@@ -722,12 +813,12 @@ class Inside:
         sh, (x, y, z) = self.ship, centre
         if not leaf:
             return
-        o = arch(w-.02, h-.01, some(49))
+        o = arch(w+.008, h+.004, some(49))           # its edge runs in the frame, so no slit shows
         for s, word in ((1, "a"), (-1, "b")):
             p = sh.part(name+"_"+word, centre, where="inside")
             half = [q for q in o if q[0]*s >= -1e-6]
-            half = [(.003*s, half[-1][1] if s > 0 else half[0][1])]+(half[::-1] if s > 0 else half)
-            half += [(a, 0) for a in np.linspace(half[-1][0], .003*s, 6 if not spare() else 3)[1:]]+[(.003*s, c) for c in np.linspace(0, half[0][1], 14 if not spare() else 5)[1:-1]]
+            half = [(-.002*s, half[-1][1] if s > 0 else half[0][1])]+(half[::-1] if s > 0 else half)
+            half += [(a, 0) for a in np.linspace(half[-1][0], -.002*s, 6 if not spare() else 3)[1:]]+[(-.002*s, c) for c in np.linspace(0, half[0][1], 14 if not spare() else 5)[1:-1]]
             mid = np.mean([(min(c[0] for c in half), 0), (max(c[0] for c in half), h)], 0)
             inset = lambda i: [(a+(mid[0]-a)*min(1, i/(w*.25)), c+(mid[1]-c)*min(1, i/(h*.5))) for a, c in half]
             g = Mesh()
@@ -739,7 +830,10 @@ class Inside:
                 g.join(loft([put(inset(i), o) for i, o in np.array(((.012, .030), (.045, .030), (.052, .034), (.066, .044), (.09, .050), (w*.12, .054), (w*.18, .056), (w*.25, .057)))[list(keep)]], "grown", back))
                 if fine():
                     at = frame(put([(s*.075, 1.02)], .049)[0], put([(0, 0)], 1)[0])
-                    g.join(pull(.26, IVORY, .009, .036).turned("z", 90), at)
+                    grab = pull(.26, IVORY, .009, .010).turned("z", 90)
+                    if spare():                                # one surface less on every leaf
+                        grab.f = [(i, "bone", *q) for i, _, *q in grab.f]
+                    g.join(held(grab) if spare() else grab, at)
                     if not spare():
                         g.join(led("lightcool", .006), at @ T(0, .20, 0))
             p.join(g)
@@ -772,7 +866,7 @@ class Inside:
         y += d*gap
         edge = self._outline(R, s+d*gap, some(61))
         if fine():                                             # a round bead where wall meets lining
-            r, zm = .035 if cv.hw < 3 else .06, z0+cv.h*.45
+            r, zm = .035 if cv.hw < 3 else .06 if cv.hw < 6 else .10, z0+cv.h*.45
             rows = []
             for t in np.radians((-20, 15, 50, 85, 120)):
                 u, v = r*math.sin(t), r*math.cos(t)            # u into the room, v towards its middle
@@ -786,10 +880,10 @@ class Inside:
         for k, (x, w, h, zd) in enumerate(doors):
             lo = z0-1 if k == 0 else zd
             hi = doors[k+1][3] if k+1 < len(doors) else top+1
-            band = [p for p in o if lo <= p[2] <= hi]
+            band = _between(o, lo, hi)
             if zd > z0+.5 and k == 0:                           # nothing opens at the bottom: close it
-                low = [p for p in o if p[2] <= zd]
-                band = [p for p in o if zd <= p[2] <= hi]
+                low = _between(o, z0-9, zd)
+                band = _between(o, zd, hi)
                 self.ship.inside.join(fill(low, R["wall"], (cv.cx, y+d*3, z0+1), False))
                 self.ship.solid((cv.cx, y-d*.04, (z0+zd)/2), (2*W, .12, zd-z0))
             elif zd > z0+.05 and k == 0:                        # a raised sill: wall below the doorway too
@@ -815,22 +909,25 @@ class Inside:
         look = (x, y+d*5, zd+1)
         ins = self.ship.inside
         lip = [(1.42, .0), (1.36, .012), (1.29, .035), (1.23, .062), (1.17, .080), (1.10, .084), (1.05, .074), (1.015, .050), (1.0, .015)]
-        ins.join(strip(rim, loop(1.42, 0), R["wall"], look, closed=False))
-        ins.join(loft([loop(k, d*o) for k, o in lip], "bone", (x, y-d*3, zd+1), True, False))
+        ins.join(strip(rim, _inward(rim, loop(1.38, 0), (x, zd)), R["wall"], look, closed=False))
+        ring = loft([loop(k, d*o) for k, o in lip], "bone", (x, y-d*3, zd+1), True, False)
+        ins.join(held(ring) if spare() else ring)
         ins.join(strip(loop(1.0, d*.015), loop(1.0, -d*.07), "bone", (x, y, zd+1), closed=False))
         ins.join(facing(Mesh().add([(x-w*.62, y-d*.07, zd+.004), (x+w*.62, y-d*.07, zd+.004), (x+w*.62, y+d*.085, zd+.004), (x-w*.62, y+d*.085, zd+.004)],
                                    [(0, 1, 2, 3)], "darkmetal"), (x, y, zd+5), False))
 
-    def mouth(self, R, at, g, q0, q1, n):
+    def mouth(self, R, at, g, h, q0, q1, n, even=True):
         """Lining from the square cut in a wall to a doorway with a round head; returns the edge of the round hole."""
         cv, mid = R["cave"], (R["s0"]+R["s1"])/2
         per = (cv.hull if isinstance(cv, Inset) else cv).perimeter(mid)
-        flat = [[(at+a*(1-t)+c*t, q0+(q1-q0)*(b*(1-t)+d*t)) for (a, b), (c, d) in zip(arch(2*g, 1, n, square=True), arch(2*g, 1, n, 3.0))] for t in (0, .35, .7, 1)]
-        flat = [[(at+(s-at)*1.05, q+(q-(q0+q1)/2)*.05) for s, q in flat[0]]]+flat     # tucked behind the wall round it
-        rows = [[cv.point(*p, 0 if k else .012) for p in r] for k, r in enumerate(flat)]
+        flat = [[(at+a*(1-t)+c*t, q0+(q1-q0)*(b*(1-t)+d*t)/h) for (a, b), (c, d) in zip(arch(2*g, h, n, square=True, even=even), arch(2*g, h, n, 3.0, even=even))] for t in (0, .35, .7, 1)]
+        under = [(.05, .012), (0, 0)] if not spare() else [(.18, .020), (.03, .003)]
+        flat = [[(at+(s-at)*(1+k), q+(q-(q0+q1)/2)*k) for s, q in flat[0]] for k, _ in under]+flat[1:]     # tucked behind the wall round it
+        rows = [[cv.point(*p, under[k][1] if k < 2 else 0) for p in r] for k, r in enumerate(flat)]
         uvs = [[(s/1.6, q*per/1.6) for s, q in r] for r in flat]
         for p, q, u, v in zip(rows, rows[1:], uvs, uvs[1:]):
-            self.ship.inside.join(strip(p, q, R["wall"], (cv.cx, at-self.o, R["z0"]+1), closed=False, uv=u+v))
+            g = strip(p, q, R["wall"], (cv.cx, at-self.o, R["z0"]+1), closed=False, uv=u+v)
+            self.ship.inside.join(held(g) if spare() else g)
         return rows[-1]
 
     def _side(self, name, A, B, w, h, at, leaf, airtight):
@@ -846,12 +943,13 @@ class Inside:
             q0, q1 = cv.q_at(at, z-.2, port), cv.q_at(at, min(z+h+.12, z+cv.h*.93), port)
             R["holes"].append((at-g, at+g, min(q0, q1), max(q0, q1)))
             R["cuts"].append((at-w/2-.05, at+w/2+.05, port))
-            hole = self.mouth(R, at, g, q0, q1, n)
-            loop = lambda k, dx: [(xm+dx, y+a*k, z+c*(1+(k-1)*.5)) for a, c in arch(w, h, n)]
+            hole = self.mouth(R, at, g, h, q0, q1, n)
+            loop = lambda k, dx: [(xm+dx, y+a*k, z+c*(1+(k-1)*.5)) for a, c in arch(w, h, n, even=True)]
             c = (xm+d*.4, y, z+1)
             first = [np.asarray(p) for p in loop(1.16, d*.115)]
             ease = [[p*(1-t)+q*t+np.array([d*.030*math.sin(math.pi*t), 0, 0]) for p, q in zip(map(np.asarray, hole), first)] for t in (0, .12, .3, .55, .8, 1)]
-            ins.join(loft(ease+[loop(k, d*o) for k, o in ((1.11, .118), (1.06, .108), (1.02, .085), (1.0, .05), (1.0, 0))], "bone", (xm-d*3, y, z+1), True, False))
+            ring = loft(ease+[loop(k, d*o) for k, o in ((1.11, .118), (1.06, .108), (1.02, .085), (1.0, .05), (1.0, 0))], "bone", (xm-d*3, y, z+1), True, False)
+            ins.join(held(ring) if spare() else ring)
             edge = cv.cx-d*cv.half_width(at, z)                # floor from room to doorway
             x0, x1 = sorted((edge+d*.03, xm))
             v = [(x0, y-g-.1, z-.006), (x1, y-g-.1, z-.006), (x1, y+g+.1, z-.006), (x0, y+g+.1, z-.006)]
@@ -872,15 +970,16 @@ class Inside:
         y = lambda s: s-self.o
         mid = (s0+s1)/2
         q0, q1 = cv.q_at(mid, z0-.2), cv.q_at(mid, z0-.2, True)
-        ss = cv.lines(1.2 if spare() else .6, [e for h in R["holes"] for e in h[:2]], s0, s1)
+        ss = cv.lines(1.2 if spare() else .6, [s0+.06, s1-.06]+[e for h in R["holes"] for e in h[:2]], s0, s1)
         qs = Hull.lines(Hull.__new__(Hull), (q1-q0)/some(49 if cv.hw < 4 else 73), [q for h in R["holes"] for q in h[2:] if q0 < q < q1], q0, q1)
         per = cv.hull.perimeter(mid) if isinstance(cv, Inset) else cv.perimeter(mid)
         m = Hull.skin(cv, ss, qs, R["wall"], lambda s, q: (s/1.6, q*per/1.6), R["holes"])
-        ins.join(m.flipped())
+        ins.join(held(m.flipped()) if spare() and R["holes"] else m.flipped())   # doorways are let into it, so its edges stay
         self._floor(R)
         for s, d in ((s0, 1), (s1, -1)):
             self._end_wall(R, s, d)
         w = min(cv.half_width(s, z0+.4, .15) for s in (s0+.02, mid, s1-.02))
+        w = max(w, cv.hw-.5) if not isinstance(cv, Inset) else w                             # the soft light reaches .6 m past it
         top = max(cv.point(s, .5)[2] for s in (s0+.05, mid))
         sh.room(R["name"], R["label"], (cv.cx-w, y(s0), z0), (cv.cx+w, y(s1), top), R["deck"])
         # walls people bump into, leaving the doorways open
@@ -918,7 +1017,7 @@ class Inside:
             s = s0+(s1-s0)*(k+.5)/n
             for j, zf in enumerate(R["decks"] or [z0]):         # brighter in wide rooms, one per gallery in tall ones
                 x = cv.cx if not R["decks"] else cv.cx+cv.hw*.72*(1 if (k+j) % 2 else -1)
-                sh.lamp(f"light_{R['name']}_{k+1}"+(f"_{j+1}" if j else ""), (x, y(s), min(cv.point(s, .5)[2]-.35, zf+3.0)), R["tint"],
+                sh.lamp(f"light_{R['name']}_{k+1}"+(f"_{j+1}" if j else ""), (x, y(s), min(cv.point(s, .5)[2]-.35-1.6*R["rib"][1]*bool(R["ribs"]), zf+3.0)), R["tint"],
                         round(R["lit"]*max(1, cv.hw/1.7)**1.25, 2), max(6, cv.hw*2.5))
 
     def _floor(self, R):
@@ -926,7 +1025,8 @@ class Inside:
         m = Mesh()
         ss = cv.lines(.6, h[:2] if h else (), R["s0"], R["s1"])
         for a, b in zip(ss, ss[1:]):
-            wa, wb = cv.half_width(a, z0)+.03, cv.half_width(b, z0)+.03
+            past = .03+.3*getattr(cv, "gap", 0)               # under the foot of the wall
+            wa, wb = cv.half_width(a, z0)+past, cv.half_width(b, z0)+past
             cuts = [(cv.cx-wa, cv.cx+wa, cv.cx-wb, cv.cx+wb)]
             if h and h[0]-1e-6 < (a+b)/2 < h[1]+1e-6:
                 cuts = [(cv.cx-wa, h[2], cv.cx-wb, h[2]), (h[3], cv.cx+wa, h[3], cv.cx+wb)]
@@ -954,7 +1054,7 @@ class Inside:
                 continue
             m = []
             prof = [(-.62, -.10), (-.56, .30), (-.47, .62), (-.33, .87), (-.15, .985), (0, 1), (.15, .985), (.33, .87), (.47, .62), (.56, .30), (.62, -.10)]
-            prof = [prof[k] for k in (0, 1, 3, 5, 7, 9, 10)] if spare() else prof
+            prof = [prof[k] for k in (0, 2, 5, 8, 10)] if spare() else prof
             for k, q in enumerate(r):
                 t = abs(2*(q-q0)/(q1-q0)-1)                    # 1 at the foot, 0 overhead
                 cut = min(1, .15+.35*min(k if r[0] > q0+1e-6 else 9, len(r)-1-k if r[-1] < q1-1e-6 else 9))
@@ -964,13 +1064,14 @@ class Inside:
                     w, d = W*(.75+.35*t**5)*(.4+.6*cut)*(.55+.45*e), D*.75*cut*math.sin(e*math.pi/2)-.05*(1-e)
                 m.append([cv.point(s+w*u, q, .02-d*e) for u, e in prof])
             c = (cv.cx, s-self.o, R["z0"]+1.1)
-            self.ship.inside.join(loft(m, "bone", c, False, False))
+            g = loft(m, "bone", c, False, False)
+            self.ship.inside.join(held(g) if spare() else g)
         for a, b in ((.10, .40), (.90, .60)):                  # light lines
             g = [q0+(q1-q0)*v for v in np.linspace(a, b, 12)]
             if not any(h[2] < q < h[3] for h in near for q in g):
                 at = lambda k, u, o: cv.point(s+W*(.66+.22*math.sin(math.pi*k/11))+u*(.2+.8*math.sin(math.pi*min(1, .08+.84*k/11))), g[k], -o)
                 if spare():                                    # half a round bar, open towards the wall
-                    self.ship.inside.join(held(loft([[at(k, u, o) for k in range(12)] for u, o in ((-.015, .004), (0, .034), (.015, .004))], "lightcool", (cv.cx, s-self.o, R["z0"]+1.2), False, False)))
+                    self.ship.inside.join(held(loft([[at(k, u, o) for k in range(12)] for u, o in ((-.021*R["glow"], .004), (0, .036), (.021*R["glow"], .004))], "lightcool", (cv.cx, s-self.o, R["z0"]+1.2), False, False)))
                 else:
                     self.ship.inside.join(limb([at(k, 0, .02) for k in range(12)], [.007]+[.013]*10+[.007], "lightcool"))
         for v in (.44, .56):                                   # lamp blisters either side of the crown
@@ -1072,10 +1173,21 @@ def name_on(ship, hull, text, s, q, high, color=EDGE):
     if detail() < 2:
         m = parts.letters(text, high, pal(color, .5))
         if spare():
-            bend(m, high*.35)
+            skirt(bend(m, high*.35), .05)
         for port in (False, True):
             g = parts.on_skin(m, hull, s, 1-q if port else q, port, .03 if spare() else .005 if fine() else .02)
             ship.outside.join(held(g) if spare() else g)
+
+
+def skirt(m, deep):
+    """Flat letters with sides that go down into the skin."""
+    count = {}
+    for f in m.f:
+        for a, b in zip(f[0], f[0][1:]+f[0][:1]):
+            count[a, b] = f[1]
+    n, m.v = len(m.v), list(m.v)+[(x, y, z-deep) for x, y, z in m.v]
+    m.f = m.f+[((b, a, a+n, b+n), mat, False, None) for (a, b), mat in count.items() if (b, a) not in count]
+    return m
 
 
 def bend(m, most):
@@ -1095,6 +1207,7 @@ def bend(m, most):
             m.v.append(tuple((p+q)/2 for p, q in zip(m.v[a], m.v[b])))
         todo += [(a, mids[key], c), (mids[key], b, c)]
     m.f = [(f, *mat) for f in done]
+    return m
 
 
 def name_cells(hull, text, s, q, high):
@@ -1133,7 +1246,10 @@ def ramp_door(ship, body, inside, name, room, cell, at, w, h, floor, ground, ton
     hull, R = body.hull, inside.c[room]
     cv, o = R["cave"], inside.o
     op = body.cut(cell, 6, .95, 64)
+    low = oval(14, len(op.loop))[0]                            # square feet, so that the lip stays out of the way
+    op.loop = [q if p[1] < 0 else p for p, q in zip(op.loop, low)]
     ship.outside.join(op.collar("paint", body.uv, .03, .05))
+    body.bare.append((cell[0]-.08, cell[1]+.08, cell[2]-.45/hull.perimeter(at), cell[2]))        # the open leaf lies against the skin there
     y = at-o
     a, b = hull.point(cell[0], cell[2]), hull.point(cell[1], cell[2])
     hinge = (min(a[0], b[0])-.01, y, floor-.02)
@@ -1144,7 +1260,7 @@ def ramp_door(ship, body, inside, name, room, cell, at, w, h, floor, ground, ton
     R["cuts"].append((at-w/2-.05, at+w/2+.05, False))
     if fine():
         n = 61
-        inner = inside.mouth(R, at, g, q0, q1, n)
+        inner = inside.mouth(R, at, g, h, q0, q1, n, False)
         zc = [hull.q_at(at, floor+c) for _, c in arch(w, h, n)]
         outer = [hull.point(at+u, q, -.055) for (u, _), q in zip(arch(w, h, n), zc)]
         c = (hinge[0]-.2, y, floor+1)
@@ -1179,6 +1295,11 @@ def ramp_door(ship, body, inside, name, room, cell, at, w, h, floor, ground, ton
                 g_.join(limb([(-width*.40, v, .026), (width*.40, v, .026)], .014, INK))
         return g_.moved(m)
     leaf.join(deck(reach*.93, reach*.485, .03, w*.84, "resin"))
+    if detail() < 2:                                           # its sides go down to the curved leaf
+        rim = [(a, b+reach*.485) for a, b in egg(w*.82, reach*.92, 7, 56)]
+        up = [np.array([0, a, 0])+d*b+nrm*.02 for a, b in rim]
+        low_ = [np.array(hull.point(at+p[1], hull.q_at(at+p[1], p[2]+hinge[2]), -.06))-hinge for p in up]
+        leaf.join(strip(up, low_, "bone", d*reach/2, True))
     ship.moves(leaf, name, turn=90+drop-lean, axis="y", start=0, end=.7 if tongue else 1)
     if tongue:
         t = ship.part(name+"_tongue", hinge, parent=name)
@@ -1201,24 +1322,25 @@ def belly_ramp(ship, body, inside, name, room, s0, s1, w, ground):
     hull, o, R = body.hull, inside.o, inside.c[room]
     z0, y0, y1 = R["z0"], s0-o, s1-o
     dq = (w/2+.15)/hull.perimeter((s0+s1)/2)
-    op = body.cut((s0-.15, s1+.15, -dq, dq), 9, .985, 40)
-    ship.outside.join(op.collar("paint", body.uv, .04, .1, "darkmetal"))
     zb = hull.point((s0+s1)/2, 0)[2]
+    dip = z0-(zb+.18)
+    pre = math.degrees(math.atan2(dip, s1-s0))
+    full = math.degrees(math.asin((z0-ground)/math.hypot(s1-s0, dip)))
+    k = (z0-zb+.10)*math.tan(math.radians(full-pre))+.24       # the end below the hinge slopes, or it would swing into the hull ahead
+    op = body.cut((s0-.15, s1-k, -dq, dq), 9, .985, 40)
+    ship.outside.join(op.collar("paint", body.uv, .04, .1, "darkmetal"))
     if fine():                                                 # sides of the hole
         up = [(w/2, y0, z0), (w/2, y1, z0), (-w/2, y1, z0), (-w/2, y0, z0)]
-        dn = [(a*1.02, b, zb+.05) for a, b, _ in up]
+        dn = [(a*1.02, b if b == y0 else b-k, zb+.05) for a, b, _ in up]
         ship.inside.join(strip(up, dn, "darkmetal", (0, (y0+y1)/2, z0-.4), smooth=False))
         ship.inside.join(limb([*[(a*1.03, b+(.06 if b > y0 else -.06), z0) for a, b, _ in up], (w/2*1.03, y0-.06, z0)], .06, "bone", bend=0))
     pv = (0, y1, z0)
     L = s1-s0
-    dip = z0-(zb+.18)
-    pre = math.degrees(math.atan2(dip, L))
-    full = math.degrees(math.asin((z0-ground)/math.hypot(L, dip)))
     leaf = ship.part(name, pv)
     g = op.leaf("paint", body.uv, .08).at(*[-q for q in pv])
     if detail() < 2:
-        k = w/2-.06
-        top, low = [(k, 0, 0), (k, -L, -dip), (-k, -L, -dip), (-k, 0, 0)], [(k, 0, zb+.05-z0), (k, -L, zb+.05-z0), (-k, -L, zb+.05-z0), (-k, 0, zb+.05-z0)]
+        k, aft = w/2-.06, k+.06
+        top, low = [(k, 0, 0), (k, -L, -dip), (-k, -L, -dip), (-k, 0, 0)], [(k, -aft, zb+.05-z0), (k, -L, zb+.05-z0), (-k, -L, zb+.05-z0), (-k, -aft, zb+.05-z0)]
         g.join(strip(top, low, "bone", (0, -L/2, -dip*.7), True, smooth=False))
         g.join(facing(Mesh().add(top, [(0, 1, 2, 3)], "resin"), (0, -L/2, -9)))
         for j in range(int(L/.45)):
@@ -1253,7 +1375,7 @@ def door_button(ship, door, at, faces, root=None):
             g2 = limb([r+[0, 0, .05], r*.7+b*.3-f*.10, r*.25+b*.75-f*.10, b+[0, 0, .05]-f*.02, b-[0, 0, .10]], [.10, .055, .045, .05, .035], "bone")
             post = ship.part("gear_post_"+door, tuple(r))
             post.join(g2.join(bud(.07, "bone"), frame(r, (0, 0, -1))).join(g.moved(M)).at(*-r))
-            ship.moves(post, "gear", turn=88, axis="x", start=.3, rest=1)
+            ship.moves(post, "gear", turn=78, axis="x", start=.3, rest=1)
         else:
             ship.outside.join(g.moved(M))
     ship.button(door, tuple(p+f*.09))
