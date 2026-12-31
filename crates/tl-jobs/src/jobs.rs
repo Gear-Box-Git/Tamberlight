@@ -5,7 +5,7 @@ use std::{
     fmt,
 };
 use tl_core::{msg::{GameEvent, JobCard, Refusal}, AccountId, ItemId, TxId};
-use tl_ledger::{derive_id, npc_account, Batch, Entry, Holder, Ledger, LedgerError, Outcome, Place, RecordChange, Storage, MINT, SCRAP};
+use tl_ledger::{derive_id, npc_account, Batch, Entry, Holder, Ledger, LedgerError, Outcome, Place, RecordChange, Storage, AWAY, MINT, SCRAP};
 
 pub const KIND_JOB: &str = "job";
 pub const KIND_ITEM: &str = "item";
@@ -328,7 +328,7 @@ impl<S: Storage> Jobs<S> {
         if let Some(p) = self.players.get(&who) {
             return Ok(p.first_ship);
         }
-        if who == MINT || who == SCRAP || self.content.clients.keys().any(|k| npc_account(k) == who) {
+        if matches!(who, MINT | SCRAP | AWAY) || self.content.clients.keys().any(|k| npc_account(k) == who) {
             return Err(Refusal::NotAllowed.into());
         }
         let n = self.content.new_player.clone();
