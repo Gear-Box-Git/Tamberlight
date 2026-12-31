@@ -1,0 +1,306 @@
+class_name UiRoot
+extends CanvasLayer
+## The whole interface. Boot adds res://ui/ui_root.tscn once and leaves it there.
+## It finds the Game autoload by itself and decides which screen is up.
+
+signal screen_changed(name: String) ## "" when only the HUD shows
+
+const SCREENS := {
+	"title": preload("res://ui/screens/title_screen.gd"),
+	"servers": preload("res://ui/screens/servers_screen.gd"),
+	"pause": preload("res://ui/screens/pause_screen.gd"),
+	"settings": preload("res://ui/screens/settings_screen.gd"),
+	"credits": preload("res://ui/screens/credits_screen.gd"),
+	"map": preload("res://ui/screens/map_screen.gd"),
+	"jobs": preload("res://ui/screens/jobs_screen.gd"),
+	"wrist": preload("res://ui/wrist/wrist_flat.gd"),
+}
+## Sound bus for each volume setting. Missing buses are skipped.
+const BUSES := {"vol_main": "Master", "vol_effects": "Effects", "vol_speech": "Speech", "vol_music": "Music", "vol_voice": "Voice"}
+
+var state := UiState.new()
+var link: UiGameLink
+var controls: UiControls
+var hud: UiHud
+var screen: UiScreen
+var screen_name := ""
+## The 3D slate on the player's arm, once the character has one. Until then a flat one shows.
+var slate: UiWristSlate
+
+var _backdrop: ColorRect
+var _trail: Array[String] = [] # screens to return to
+var _player := "Pilot"
+var _joining := false
+var _chatting := false
+
+
+func _ready() -> void:
+	layer = 10
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var w := get_window()
+	w.content_scale_size = Vector2i(UiStyle.REF)
+	w.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	w.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+	controls = UiControls.new()
+	add_child(controls)
+	link = UiGameLink.new(state)
+	add_child(link)
+	hud = UiHud.new()
+	hud.setup(state, link, controls)
+	add_child(hud)
+	hud.chat_open.connect(func(on: bool) -> void:
+		_chatting = on
+		_settle())
+	_backdrop = ColorRect.new()
+	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://ui/theme/backdrop.gdshader")
+	_backdrop.material = m
+	_backdrop.visible = false
+	add_child(_backdrop)
+	state.changed.connect(_on_state)
+	UiSettings.shared().changed.connect(_apply)
+	for k in UiSettings.SPEC:
+		if UiSettings.shared().get_value(k) != UiSettings.SPEC[k][2] or k in ["window", "vsync"]:
+			_apply(k)
+	var game := get_node_or_null("/root/Game")
+	if game != null:
+		link.attach(game)
+		link.pull()
+	if state.connected:
+		_settle()
+	else:
+		open("title")
+
+
+func _process(_dt: float) -> void:
+	controls.context = state.context if state.context in ["foot", "pilot"] else "none"
+	if screen is UiSettingsScreen and (screen as UiSettingsScreen).is_listening():
+		return
+	if hud.chat_closed_frame == Engine.get_process_frames():
+		return
+	if screen != null:
+		controls.typing = get_viewport().gui_get_focus_owner() is LineEdit
+		var leave := Input.is_action_just_pressed("menu") or Input.is_action_just_pressed("ui_cancel")
+		if leave:
+			if not screen.back():
+				close()
+		elif screen_name == "wrist" and Input.is_action_just_pressed("wrist"):
+			close()
+	elif not _chatting:
+		if slate != null and slate.raised():
+			if Input.is_action_just_pressed("wrist") or (Input.is_action_just_pressed("menu") and not slate.apps.back()):
+				slate.close()
+				_settle()
+		elif Input.is_action_just_pressed("menu"):
+			open("pause")
+		elif Input.is_action_just_pressed("wrist"):
+			open("wrist")
+
+
+## Opens a screen by name. `page` picks a wrist app or a settings page.
+func open(name: String, page := "") -> void:
+	if name == "quit":
+		get_tree().quit()
+		return
+	if name == "controls":
+		open("settings", "keys")
+		return
+	if name == "crew":
+		open("wrist", "Crew")
+		return
+	if name == "wrist" and slate != null:
+		_drop()
+		_trail.clear()
+		slate.apps.open_app(page if page != "" else "Jobs")
+		slate.open()
+		_settle()
+		return
+	if not SCREENS.has(name):
+		push_warning("No screen called %s" % name)
+		return
+	if screen_name != "" and screen_name != name:
+		_trail.append(screen_name)
+	_show(name, page)
+
+
+## Leaves the current screen for the one before it, or for the game.
+func close() -> void:
+	if screen_name == "title":
+		return
+	if _joining:
+		_give_up()
+	if not _trail.is_empty():
+		_show(_trail.pop_back(), "")
+	elif state.connected:
+		_drop()
+		_settle()
+	else:
+		_show("title", "")
+
+
+func close_all() -> void:
+	_trail.clear()
+	_drop()
+	_settle()
+
+
+## The character calls this when its arm has a slate. Pass null when the body goes away.
+func use_slate(s: UiWristSlate) -> void:
+	slate = s
+	if s != null:
+		s.apps.course_chosen.connect(_set_course)
+		s.folded.connect(_settle)
+
+
+func _input(event: InputEvent) -> void:
+	if slate != null and slate.raised() and screen == null:
+		if event is InputEventMouse:
+			var cam := get_viewport().get_camera_3d()
+			if cam != null and slate.send_mouse(cam, event):
+				get_viewport().set_input_as_handled()
+		elif slate.send_event(event):
+			get_viewport().set_input_as_handled()
+
+
+func _show(name: String, page: String) -> void:
+	_drop()
+	screen_name = name
+	screen = SCREENS[name].new()
+	screen.setup(state, link, controls)
+	if name == "wrist" and page != "":
+		screen.start_app = page
+	screen.closed.connect(close)
+	screen.go.connect(open)
+	match name:
+		"title":
+			screen.play_here.connect(_host)
+		"servers":
+			screen.join.connect(_join)
+			screen.host.connect(_host)
+			screen.stop.connect(_give_up)
+		"pause":
+			screen.leave_game.connect(_leave)
+		"map", "wrist":
+			screen.course_chosen.connect(_set_course)
+	add_child(screen)
+	move_child(hud, -1) # speech and danger warnings stay readable over a menu
+	if name == "settings" and page != "":
+		screen.open_page(page)
+	_settle()
+
+
+func _drop() -> void:
+	if screen != null:
+		remove_child(screen)
+		screen.queue_free()
+	screen = null
+	screen_name = ""
+
+
+## Makes the mouse, backdrop and controls agree with what is open.
+func _settle() -> void:
+	var menu := screen != null
+	var busy := menu or (slate != null and slate.raised())
+	controls.blocked = busy or _chatting
+	controls.typing = _chatting
+	hud.quiet = busy
+	hud.visible = state.context != "menu" and screen_name != "title"
+	_backdrop.visible = menu and screen.cover > 0.0
+	if menu:
+		(_backdrop.material as ShaderMaterial).set_shader_parameter("cover", screen.cover)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if busy or _chatting or not state.connected else Input.MOUSE_MODE_CAPTURED
+	screen_changed.emit(screen_name)
+
+
+func _on_state(part: String) -> void:
+	match part:
+		"connected":
+			if state.connected:
+				_joining = false
+				close_all()
+			else:
+				_trail.clear()
+				var lost := not _joining
+				_show("title", "")
+				if lost:
+					screen.show_status("The connection was lost.", "attention")
+		"context":
+			_settle()
+		"terminal":
+			if state.terminal in ["jobs", "map"]:
+				open(state.terminal)
+			elif state.terminal == "" and screen_name in ["jobs", "map"] and _trail.is_empty():
+				close_all()
+
+
+func _join(address: String, player: String) -> void:
+	_start("connect_to", [address, player], "Connecting to %s." % address)
+
+
+func _host(player: String) -> void:
+	_start("host_local", [player], "Starting your system.")
+
+
+func _start(method: String, args: Array, words: String) -> void:
+	if link.game == null or not link.game.has_method(method):
+		_say("This build has no game to join yet.", "attention")
+		return
+	_player = args[-1]
+	_joining = true
+	_say(words)
+	link.game.callv(method, args)
+
+
+## Boot calls this when a connection attempt fails. `why` is a plain sentence.
+func join_failed(why: String) -> void:
+	_joining = false
+	_say(why, "danger")
+	if screen is UiServersScreen:
+		screen.set_busy(false)
+
+
+func _say(text: String, tone := "") -> void:
+	if screen != null and screen.has_method("show_status"):
+		screen.show_status(text, tone)
+
+
+func _give_up() -> void:
+	_joining = false
+	if link.game != null and link.game.has_method("leave"):
+		link.game.call("leave")
+
+
+func _leave() -> void:
+	_joining = true # so the title does not say the connection was lost
+	if link.game != null and link.game.has_method("leave"):
+		link.game.call("leave")
+	state.take({"connected": false, "context": "menu"})
+	_joining = false
+
+
+func _set_course(place: String) -> void:
+	if link.game != null and link.game.has_method("set_course"):
+		link.game.call("set_course", place)
+	else:
+		state.notice.emit("The course computer is not ready.", "attention")
+
+
+func _apply(key: String) -> void:
+	var v: Variant = UiSettings.shared().get_value(key)
+	if BUSES.has(key):
+		var i := AudioServer.get_bus_index(BUSES[key])
+		if i >= 0:
+			AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.0001)))
+			AudioServer.set_bus_mute(i, v <= 0.0)
+		return
+	match key:
+		"window":
+			if DisplayServer.get_name() != "headless":
+				get_window().mode = {"window": Window.MODE_WINDOWED, "borderless": Window.MODE_FULLSCREEN, "full": Window.MODE_EXCLUSIVE_FULLSCREEN}[v]
+		"vsync":
+			if DisplayServer.get_name() != "headless":
+				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if v else DisplayServer.VSYNC_DISABLED)
+		"fps_cap": Engine.max_fps = int(v)
+		"render_scale": get_viewport().scaling_3d_scale = v
