@@ -26,5 +26,6 @@ godot --path client -- --join=127.0.0.1:28400
 
 - Your own shots appear after a round trip to the server. They are judged by what you saw, so aim is fair, but at 150 ms it can be felt.
 - Patches, holes and lost plates do not show on the ship's model. Fires aboard show on the systems screen and in the warnings, not in the room.
+- A badly hurt raider runs, and one that gets away pays no bounty. The game does not say so yet.
 - Beaten raiders drift off and vanish. There is nothing to board or salvage.
 - Harm to people aboard and police answers are passed on by `tl-combat` and wait for the injury and law work.

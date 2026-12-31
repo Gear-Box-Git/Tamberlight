@@ -147,6 +147,14 @@ fn a_pilot_and_a_gunner_beat_a_raider_and_share_the_bounty() {
     for _ in 0..30 * 240 {
         let Some(s) = p.game.combat_mut().unwrap().npc(id).map(|n| n.1.clone()) else { break };
         let me = p.game.ship(p.item()).unwrap().1.clone();
+        // A raider that has had enough runs, and one that gets away pays nothing: she keeps up.
+        if s.pose.pos.distance(me.pose.pos) > 1_500.0 {
+            let item = p.item();
+            let mine = p.game.ship_mut(item).unwrap();
+            (mine.pose.pos, mine.vel) = (s.pose.pos + DVec3::Y * 500.0, Velocity { linear: s.vel.linear, ..mine.vel });
+            p.run(1);
+            continue;
+        }
         let (gap, drift) = (s.pose.pos - me.pose.pos, s.vel.linear - me.vel.linear);
         let aim = me.pose.rot.inverse() * (gap + drift * gap.length() / 1100.0);
         let (axis, angle) = DQuat::from_rotation_arc(DVec3::NEG_Z, aim.normalize()).to_axis_angle();
@@ -218,12 +226,24 @@ fn sys_014_bob_patches_her_in_flight_and_a_dock_does_the_rest_once() {
         (s.pose, s.vel, s.visible.gear) = (pose, Velocity::default(), 1.0);
     }
     p.hands.insert(ANN, PilotInput { gear_down: true, ..Default::default() });
-    p.run(60);
-    let quote = p.report(ANN).docked.expect("standing in the hangar").quote;
-    assert!(quote.price > 0 && quote.seconds > 1);
+    // Hits land at random, so the bill is set here. She can fly, so a bill she cannot pay is refused.
+    let hull_at = |p: &mut Play, share: f64, parts: f64| {
+        let ship = p.ship();
+        let sys = p.game.combat_mut().unwrap().systems_mut(ship).unwrap();
+        sys.parts.iter_mut().for_each(|p| p.health = parts as _);
+        sys.hull = tl_systems::SystemsSpec::tern().hull * share;
+        p.run(60);
+        p.report(ANN).docked.expect("standing in the hangar").quote
+    };
     let before = p.money(ANN);
+    let dear = hull_at(&mut p, 0.5, 0.6);
+    assert!(dear.price > before, "{} for {before}", dear.price);
+    assert_eq!(p.combat(ANN, Ask::Repair), Err(Refusal::NotAllowed));
+    assert_eq!(p.money(ANN), before);
+    let quote = hull_at(&mut p, 0.95, 1.0);
+    assert!(quote.price > 0 && quote.price <= before && quote.seconds > 1);
     let tx = TxId(rand::random());
-    let price = quote.price.min(before);
+    let price = quote.price;
     p.game.request(ANN, tx, Action::Combat(encode(&Ask::Repair))).unwrap();
     assert_eq!(p.game.request(ANN, tx, Action::Combat(encode(&Ask::Repair))), Err(Refusal::Busy));
     assert_eq!(p.money(ANN), before - price);
