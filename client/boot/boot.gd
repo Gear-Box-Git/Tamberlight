@@ -48,6 +48,9 @@ func _ready() -> void:
 	var log := FrameLog.new()
 	log.place = func() -> String: return ui.state.place if ui.state.connected else "title"
 	add_child(log)
+	var measure := LookMeasure.new(look)
+	measure.place = log.place
+	add_child(measure)
 	Game.disconnected.connect(_on_disconnected)
 	if join != "":
 		Game.connect_to(join, "Pilot")
