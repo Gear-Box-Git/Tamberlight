@@ -1,17 +1,24 @@
 // Thin fast sheet of dust racing outward over the ground from under a ship.
 shader_type spatial;
 render_mode blend_mix, cull_disabled, depth_draw_never, shadows_disabled, specular_disabled;
+#include "common.gdshaderinc"
+#include "rooms.gdshaderinc"
 
 uniform sampler2D noise2 : repeat_enable, filter_linear_mipmap;
 uniform vec4 colour : source_color = vec4(0.66, 0.44, 0.31, 1.0);
 uniform float amount : hint_range(0.0, 1.0) = 0.0;
 uniform float ring = 0.25; // where the jet meets the ground, as a part of the disc radius
+uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform float flow = 0.0; // distance the sheet has run, advanced by the client
 
 varying vec2 pos;
+varying vec3 world;
+varying flat vec3 up;
 
 void vertex() {
 	pos = VERTEX.xz;
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	up = normalize(MODEL_MATRIX[1].xyz);
 }
 
 void fragment() {
@@ -31,5 +38,10 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(dir.x * 0.12, 1.0, dir.y * 0.12, 0.0)).xyz);
 	ALBEDO = colour.rgb * (0.85 + 0.3 * n);
 	ROUGHNESS = 1.0;
+	// It needs ground under it: none hangs in the air past the edge of a pad or over a hollow.
+	float d = textureLod(depth_tex, SCREEN_UV, 0.0).r;
+	vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0);
+	float gap = dot(world - (INV_VIEW_MATRIX * vec4(v.xyz / v.w, 1.0)).xyz, up);
+	a *= smoothstep(3.0, 1.0, gap) * float(!in_a_room(world));
 	ALPHA = clamp(a * amount, 0.0, 0.85);
 }
