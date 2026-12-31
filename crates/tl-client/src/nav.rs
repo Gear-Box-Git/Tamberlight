@@ -19,9 +19,6 @@ const ON_PAD: f64 = 25.0;
 /// Once this far away again after landing, the landing is over.
 const GONE: f64 = 300.0;
 
-/// The ship players fly.
-const MODEL: &str = "tern";
-
 /// What a tower last told this player.
 #[derive(Clone, Copy)]
 struct Told {
@@ -69,20 +66,21 @@ impl Nav {
     }
 
     /// The `place`, `here`, `tower`, `markers` and `landing` keys. `subject` is your ship, or you.
-    pub fn show(&self, view: &View, subject: EntityId, flying: bool, into: &mut Value) {
+    /// `flying` is what kind of ship it is.
+    pub fn show(&self, view: &View, subject: EntityId, flying: Option<&str>, into: &mut Value) {
         let Some(at) = view.pose(subject) else { return };
         let (place, here) = where_is(view, at);
-        into["landing"] = self.landing(view, at, &here).unwrap_or_else(|| json!({}));
+        into["landing"] = self.landing(view, at, &here, flying.unwrap_or_default()).unwrap_or_else(|| json!({}));
         into["tower"] = tower_at(view, &here).into();
         into["place"] = place.into();
         into["here"] = here.into();
         // On foot, client/boot/guide.gd points the way.
-        if flying {
+        if flying.is_some() {
             into["markers"] = markers(view, at);
         }
     }
 
-    fn landing(&self, view: &View, at: Pose, here: &str) -> Option<Value> {
+    fn landing(&self, view: &View, at: Pose, here: &str, model: &str) -> Option<Value> {
         // A clearance ends when you leave: the next tower must be asked afresh.
         let mut t = self.told.get().filter(|t| t.state != "cleared" || here == map_id(t.station, view.name(t.station).unwrap_or("")))?;
         // Along the pad's own axes: x to its right, y above it.
@@ -91,7 +89,7 @@ impl Nav {
             let mut ship = view.seen_from(at, there.frame)?;
             if usize::from(p) >= pads(t.station).len() {
                 // It is her door that has to be there, not her middle.
-                ship.pos += ship.rot * ship_docks(MODEL).first()?.pos;
+                ship.pos += ship.rot * ship_docks(model).first()?.pos;
             }
             Some(there.rot.inverse() * (ship.pos - there.pos))
         };
@@ -120,7 +118,7 @@ impl Nav {
         if usize::from(pad) >= pads(t.station).len() {
             v["dock"] = true.into();
             let there = berths(t.station).get(usize::from(pad))?.frame;
-            let mating = view.seen_from(at, there).is_some_and(|ship| mated(MODEL, &ship).is_some());
+            let mating = view.seen_from(at, there).is_some_and(|ship| mated(model, &ship).is_some());
             v["leaving"] = (matches!(t.state, "cleared" | "leaving") && mating).into();
         }
         let from = from?;
@@ -217,7 +215,7 @@ mod tests {
 
     fn shown(nav: &Nav, v: &View) -> Value {
         let mut out = json!({});
-        nav.show(v, EntityId(1), true, &mut out);
+        nav.show(v, EntityId(1), Some("tern"), &mut out);
         out
     }
 

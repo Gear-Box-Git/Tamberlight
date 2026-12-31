@@ -76,6 +76,43 @@ fn people_walk_through_every_dry_cave_on_its_floor() {
     }
 }
 
+/// Feet on what is drawn wherever someone comes down, not only along the way through. One place in
+/// The Long Crack had them 4 cm in the ice.
+#[test]
+fn nobody_sinks_into_the_floor_of_a_cave() {
+    let world = World::current();
+    let drop = |cave: &Cave, at: DVec3| {
+        let mut w = Walker::new(&world, cave, at);
+        (0..40).for_each(|_| w.step(&FootInput::default()));
+        let (rock, _) = cave.solid(&world, w.at());
+        assert!(!w.me.grounded || rock < 0.02, "{}: {rock:.3} m in the floor at {:.2}", cave.name, w.at());
+    };
+    let round = |k: i32, n: i32| DVec3::new(f64::from(k % n) - f64::from(n - 1) / 2.0, 0.0, f64::from(k / n) - f64::from(n - 1) / 2.0);
+    for cave in world.caves().unwrap().all().iter().filter(|c| c.kind != CaveKind::Flooded) {
+        if cave.name == "The Long Crack" {
+            (0..400).for_each(|k| drop(cave, DVec3::new(10.3, -5.7, -8.1) + round(k, 20) * 0.05));
+        }
+        for at in cave.way_through() {
+            (0..9).for_each(|k| drop(cave, at + DVec3::Y * 0.5 + round(k, 3) * 0.4));
+        }
+    }
+}
+
+/// Keeping feet out of the floor must not make them catch on it: the tightest cave, from other starts.
+#[test]
+fn nobody_catches_on_the_walls_of_the_tightest_cave() {
+    let world = World::current();
+    let cave = world.caves().unwrap().all().iter().find(|c| c.name == "The Long Crack").unwrap();
+    for k in 0..12 {
+        let aside = DVec3::new(f64::from(k) * 0.052, 2.0, f64::from(k * 7 % 12) * 0.044);
+        let mut w = Walker::new(&world, cave, cave.mouths[0].at + cave.mouths[0].out * 3.0 + aside);
+        (0..90).for_each(|_| w.step(&FootInput::default()));
+        for to in cave.way_through() {
+            w.walk(to, 0.8).unwrap_or_else(|e| panic!("start {k}: {e}"));
+        }
+    }
+}
+
 #[test]
 fn people_swim_in_the_flooded_cave_and_not_in_the_valley_outside() {
     let world = World::current();
