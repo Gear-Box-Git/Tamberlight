@@ -882,6 +882,8 @@ impl Game {
                 shown.push(it);
             }
         }
+        // On foot, client/boot/boot.gd puts these after its own.
+        into["leads"] = markers.clone().into();
         // Asked for with `get_mut`, because an index would put a null where there is nothing.
         if let Some(all) = into.get_mut("markers").and_then(Value::as_array_mut) {
             all.splice(0..0, markers);
