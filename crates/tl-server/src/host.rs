@@ -230,7 +230,7 @@ impl Host {
             self.tick();
             let took = now.elapsed();
             if took > SLOW && slow.elapsed() > SLOW_AGAIN {
-                eprintln!("tick {} took {} ms with {} online", self.game.tick().0, took.as_millis(), self.online.len());
+                eprintln!("tick {} took {} ms with {} online", self.game().tick().0, took.as_millis(), self.online.len());
                 slow = Instant::now();
             }
             next += step;
