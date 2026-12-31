@@ -5,7 +5,12 @@ extends Node
 
 var state: UiState
 var game: Object
-var names := {} ## EntityId -> person or station name
+var names := {} ## EntityId -> person's name
+var ships := {} ## EntityId -> {"model", "state": the latest state_changed}
+## Why the game last ended, as a plain sentence. Empty when the player chose to leave.
+var last_reason := ""
+
+signal ended(reason: String)
 
 
 func _init(s: UiState = null) -> void:
@@ -14,8 +19,10 @@ func _init(s: UiState = null) -> void:
 
 func attach(g: Object) -> void:
 	game = g
-	if g.has_signal("event"):
-		g.connect("event", on_event)
+	for pair in [["event", on_event], ["spawned", _on_spawned], ["despawned", _on_despawned],
+			["state_changed", _on_state], ["replied", _on_reply], ["disconnected", _on_ended]]:
+		if g.has_signal(pair[0]):
+			g.connect(pair[0], pair[1])
 
 
 func _process(_dt: float) -> void:
@@ -29,17 +36,100 @@ func pull() -> void:
 			state.take(translate(d))
 
 
-## Adds what we can work out from tl-core's ShipVisible and ShipOwn.
-static func translate(d: Dictionary) -> Dictionary:
-	if not (d.get("ship_visible") is Dictionary or d.get("own_ship") is Dictionary):
-		return d
+func _on_spawned(id: int, info: Dictionary) -> void:
+	var k := variant(info.get("kind"))
+	if k[0] == "Person":
+		names[id] = k[1]["name"]
+	elif k[0] == "Ship":
+		ships[id] = {"model": k[1]["model"], "state": {}}
+
+
+func _on_despawned(id: int) -> void:
+	names.erase(id)
+	ships.erase(id)
+
+
+func _on_state(id: int, now: Dictionary) -> void:
+	if ships.has(id):
+		ships[id]["state"] = now
+
+
+func _on_reply(_seq: int, refusal: String) -> void:
+	if refusal != "":
+		state.notice.emit(UiWords.refusal(refusal), "attention")
+
+
+func _on_ended(reason: String) -> void:
+	last_reason = reason
+	names.clear()
+	ships.clear()
+	ended.emit(reason)
+
+
+## Turns what Game.local_state() gives into UiState fields. Anything Game states in our own
+## keys wins; the rest is worked out from tl-core values and poses when they are there.
+func translate(d: Dictionary) -> Dictionary:
 	var out := d.duplicate()
-	var ship: Dictionary = (d.get("ship", {}) as Dictionary).duplicate()
-	var vis: Variant = d.get("ship_visible")
+	var raw: bool = d.has("pose") or d.get("ship_visible") is Dictionary or d.get("own_ship") is Dictionary
+	if not d.has("context") and not d.has("pose"):
+		out["context"] = "menu" # connected, but our body has not arrived yet
+	if not raw:
+		return out
+	var given: Dictionary = d["ship"] if d.get("ship") is Dictionary else {}
+	var body: Variant = d.get("person")
+	if not d.has("context"):
+		out["context"] = "pilot" if body is Dictionary and body.get("stance") == "Seated" else "foot"
+	if body is Dictionary:
+		var person: Dictionary = body.duplicate()
+		if body.has("helmet_on"):
+			person["helmet"] = body["helmet_on"]
+		person.erase("carrying") # an EntityId, not a name
+		out["person"] = person
+	var aboard: int = game.call("ship_of", d["id"]) if game != null and game.has_method("ship_of") and d.has("id") else -1
+	var view: Variant = d.get("pose")
+	if ships.has(aboard):
+		var now: Dictionary = ships[aboard]["state"]
+		out["ship"] = _ship(ships[aboard]["model"], now, d.get("ship_visible"), d.get("own_ship"))
+		out["ship"].merge(given, true)
+		if out["context"] == "pilot" and now.has("pose"):
+			view = now["pose"]
+	elif d.get("ship_visible") is Dictionary or d.get("own_ship") is Dictionary:
+		out["ship"] = _ship(str(given.get("model", "ship")), {}, d.get("ship_visible"), d.get("own_ship"))
+		out["ship"].merge(given, true)
+	else:
+		out["ship"] = {}
+	if view == null:
+		return out
+	var turn: Variant = attitude(view)
+	if not d.has("heading_known"):
+		out["heading_known"] = turn != null or d.has("heading")
+	if turn != null and not d.has("heading"):
+		out["heading"] = turn["heading"]
+	return out
+
+
+static func _ship(model: String, now: Dictionary, seen: Variant, own: Variant) -> Dictionary:
+	var ship := {"model": model, "name": model.capitalize()}
+	var vis: Variant = seen if seen is Dictionary else now.get("ship")
 	if vis is Dictionary:
 		for k in ["mode", "throttle", "lift", "gear", "panels", "flaps", "skin_temp"]:
 			if vis.has(k): ship[k] = vis[k]
-	var own: Variant = d.get("own_ship")
+	if now.has("speed"):
+		ship["speed"] = now["speed"]
+	# Game sends 0 for both until the world is joined up, so 0 of each means "not known".
+	if float(now.get("height", 0.0)) != 0.0 or float(now.get("air_density", 0.0)) != 0.0:
+		ship["height"] = now["height"]
+	if now.has("pose"):
+		var turn: Variant = attitude(now["pose"])
+		if turn != null:
+			ship["pitch"] = turn["pitch"]
+			ship["roll"] = turn["roll"]
+		var v := _vector(now.get("vel", {}).get("linear"))
+		if v.length() > 1.0:
+			var local := _turn(now["pose"]).inverse() * v
+			ship["path"] = Vector2(rad_to_deg(atan2(local.x, -local.z)), rad_to_deg(atan2(local.y, Vector2(local.x, local.z).length())))
+			if turn != null:
+				ship["climb"] = v.dot(turn["up"])
 	if own is Dictionary:
 		var most := float(own.get("fuel_max", 0.0))
 		if most > 0.0:
@@ -48,8 +138,43 @@ static func translate(d: Dictionary) -> Dictionary:
 		ship["reserve_kg"] = own.get("reserve", 0.0)
 		ship["heat"] = own.get("heat", 0.0)
 		ship["stalling"] = own.get("stalling", false)
-	out["ship"] = ship
-	return out
+	return ship
+
+
+## Heading, pitch and roll in degrees of a pose measured from a body, whose north is +Y.
+## Null in open space, where there is no up.
+static func attitude(pose: Variant) -> Variant:
+	if not (pose is Dictionary) or variant(pose.get("frame"))[0] != "Body":
+		return null
+	var up := _vector(pose.get("pos"))
+	if up.length() < 1.0:
+		return null
+	up = up.normalized()
+	var north := Vector3.UP - up * up.y
+	if north.length() < 0.001:
+		return null
+	north = north.normalized()
+	var east := north.cross(up)
+	var q := _turn(pose)
+	var nose := q * Vector3.FORWARD
+	var right := q * Vector3.RIGHT
+	return {
+		"up": up,
+		"heading": fposmod(rad_to_deg(atan2(nose.dot(east), nose.dot(north))), 360.0),
+		"pitch": rad_to_deg(asin(clampf(nose.dot(up), -1, 1))),
+		"roll": rad_to_deg(atan2(right.dot(up), (q * Vector3.UP).dot(up))),
+	}
+
+
+static func _vector(v: Variant) -> Vector3:
+	if v is Vector3: return v
+	return Vector3(v[0], v[1], v[2]) if v is Array and v.size() == 3 else Vector3.ZERO
+
+
+static func _turn(pose: Dictionary) -> Quaternion:
+	var r: Variant = pose.get("rot")
+	if r is Quaternion: return r
+	return Quaternion(r[0], r[1], r[2], r[3]).normalized() if r is Array and r.size() == 4 else Quaternion.IDENTITY
 
 
 ## `action` is a tl_core::msg::Action with its name under "type": {"type": "AcceptJob", "offer": 3}.

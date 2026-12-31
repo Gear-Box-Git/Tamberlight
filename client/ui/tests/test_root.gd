@@ -143,6 +143,15 @@ func test_slate_replaces_flat_wrist() -> void:
 	slate.free()
 
 
+func test_refused_join_from_the_game() -> void:
+	var ui := _ui()
+	ui.open("servers")
+	ui.screen.join.emit("example.org", "Sam")
+	ui.link._on_ended("That server is full.")
+	same(ui.screen.status.text, "That server is full.", "the game's own reason")
+	ui.free()
+
+
 func test_lost_connection() -> void:
 	var ui := _ui()
 	await _join(ui)
