@@ -1,0 +1,23 @@
+[
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:door_west/steel_bright", "at": [-10.09, 1.07, -0.5], "thick": 0.036, "long": 0.4, "points": [0.0, -1.0, 0.0], "free": 0.95, "times": 4},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "hp_bunk#0/yellow", "at": [-8.8, 1.87, -2.56], "thick": 0.036, "long": 1.65, "points": [-1.0, -0.0, -0.0], "free": 0.41, "times": 3},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "hp_bunk#0/yellow", "at": [-7.45, 0.47, -2.53], "thick": 0.032, "long": 0.3, "points": [-1.0, -0.0, 0.0], "free": 1.77, "times": 12},
+{"check": "ends", "what": "pipe ends in the air", "part": "hp_stove#0/steel_dark", "at": [-1.2, 4.05, 3.0], "thick": 0.24, "long": 2.77, "points": [-0.0, 1.0, 0.0], "free": 3.0},
+{"check": "ends", "what": "short arm, hose or strut has a bare end", "part": "own:shelter/red", "at": [0.64, 3.12, -2.76], "thick": 0.032, "long": 0.44, "points": [0.16, -0.99, -0.0], "free": 3.0, "times": 2},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:door_lock_in/steel_bright", "at": [5.91, 1.07, -0.5], "thick": 0.036, "long": 0.4, "points": [0.0, -1.0, 0.0], "free": 0.94, "times": 4},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:door_lock_out/steel_bright", "at": [9.91, 1.07, -0.5], "thick": 0.036, "long": 0.4, "points": [0.0, -1.0, 0.0], "free": 0.94, "times": 4},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:beacon/yellow", "at": [14.0, 2.4, 3.5], "thick": 0.1, "long": 2.4, "points": [0.0, 1.0, 0.0], "free": 3.0, "times": 7},
+{"check": "signs", "what": "something covers it", "part": "own:shelter/paint_white", "at": [5.84, 1.62, 3.15], "size": [0.8, 0.13], "hidden": 0.63, "faces": [-1.0, -0.0, -0.0], "by": "own:shelter/blue_grey", "by_at": [3.45, 1.27, 3.1], "views": 1},
+{"check": "signs", "what": "something covers it", "part": "own:shelter/paint_white", "at": [5.84, 1.91, 3.09], "size": [0.91, 0.13], "hidden": 0.32, "faces": [-1.0, -0.0, -0.0], "by": "own:shelter/yellow", "by_at": [5.83, 1.59, 3.4], "views": 1},
+{"check": "signs", "what": "something covers it", "part": "own:shelter/paint_white", "at": [5.84, 2.18, 3.2], "size": [0.35, 0.13], "hidden": 0.13, "faces": [-1.0, -0.0, -0.0], "by": "own:shelter/yellow", "by_at": [5.83, 1.59, 3.4], "views": 1},
+{"check": "loose", "what": "touches nothing", "part": "hw_wall_door#0/steel_dark", "at": [-10.2, 1.37, -1.05], "size": [0.07, 0.24, 0.16], "gap": 0.02, "nearest": "hw_wall_door#0/concrete", "pieces": 2, "times": 6},
+{"check": "loose", "what": "touches nothing", "part": "own:shelter/steel_dark", "at": [-7.0, 4.28, 0.0], "size": [0.2, 0.27, 0.2], "gap": 0.195, "nearest": "hw_vault_4#0/wall_panel_dark", "pieces": 8, "times": 4},
+{"check": "loose", "what": "touches nothing", "part": "own:shelter/steel", "at": [3.4, 1.17, -3.25], "size": [2.4, 2.1, 0.6], "gap": 0.12, "nearest": "own:yard@standin_terrain/cliff", "pieces": 44},
+{"check": "loose", "what": "touches nothing", "part": "own:shelter/paint_white", "at": [3.02, 1.3, 2.47], "size": [0.14, 0.26, 0.0], "gap": 0.013, "nearest": "own:shelter/blue_grey", "pieces": 1, "times": 3},
+{"check": "loose", "what": "touches nothing", "part": "own:shelter/paint_white", "at": [3.6, 1.3, 2.47], "size": [0.16, 0.26, 0.0], "gap": 0.013, "nearest": "own:shelter/blue_grey", "pieces": 1, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "own:shelter/paint_white", "at": [5.84, 1.62, 2.79], "size": [0.0, 0.13, 0.11], "gap": 0.014, "nearest": "own:shelter/paint_white", "pieces": 1, "times": 16},
+{"check": "loose", "what": "touches nothing", "part": "own:shelter/paint_white", "at": [5.84, 1.91, 2.79], "size": [0.0, 0.13, 0.02], "gap": 0.015, "nearest": "own:shelter/paint_white", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "own:shelter/lamp_amber", "at": [10.4, 3.32, 2.2], "size": [0.12, 0.3, 0.3], "gap": 0.1, "nearest": "own:shelter/black", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "own:shelter/yellow", "at": [10.51, 3.77, 0.03], "size": [0.02, 0.41, 0.21], "gap": 0.01, "nearest": "own:shelter/black", "pieces": 1, "times": 12},
+{"check": "loose", "what": "touches nothing", "part": "own:beacon/cloth", "at": [14.7, 2.05, 9.5], "size": [0.9, 0.6, 0.24], "gap": 0.058, "nearest": "own:beacon/yellow", "pieces": 1, "times": 4}
+]

@@ -1,0 +1,17 @@
+[
+{"check": "ends", "what": "pipe ends in the air", "part": "lg_tree_orange#1/timber_dark", "at": [-5.2, 1.12, -12.56], "thick": 0.18, "long": 1.22, "points": [-0.0, 1.0, -0.0], "free": 0.89, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "own:building/lamp_warm", "at": [-19.31, 2.8, -3.06], "size": [0.17, 0.18, 0.17], "gap": 0.476, "nearest": "own:building/white", "pieces": 1, "times": 14},
+{"check": "loose", "what": "touches nothing", "part": "lg_stall#0/timber_pale", "at": [-15.94, 1.08, -3.14], "size": [0.76, 0.18, 0.9], "gap": 0.02, "nearest": "lg_stall#0/timber_pale", "pieces": 4, "times": 8},
+{"check": "loose", "what": "touches nothing", "part": "lg_stall#0/skin_fruit", "at": [-16.08, 1.21, -2.97], "size": [0.09, 0.09, 0.09], "gap": 0.055, "nearest": "lg_stall#0/skin_fruit", "pieces": 1, "times": 14},
+{"check": "loose", "what": "touches nothing", "part": "lg_stall#0/skin_fruit", "at": [-15.9, 1.16, -3.23], "size": [0.42, 0.22, 0.46], "gap": 0.023, "nearest": "lg_stall#0/skin_fruit", "pieces": 23},
+{"check": "loose", "what": "touches nothing", "part": "lg_stall#0/skin_fruit", "at": [-15.93, 1.12, -2.81], "size": [0.2, 0.12, 0.14], "gap": 0.026, "nearest": "lg_stall#0/timber_pale", "pieces": 5, "times": 4},
+{"check": "loose", "what": "touches nothing", "part": "lg_stall#0/skin_fruit", "at": [-15.72, 1.16, -4.11], "size": [0.34, 0.2, 0.47], "gap": 0.009, "nearest": "lg_stall#0/skin_fruit", "pieces": 18},
+{"check": "loose", "what": "touches nothing", "part": "lg_stall#0/skin_fruit", "at": [-15.67, 1.11, -3.69], "size": [0.19, 0.12, 0.18], "gap": 0.039, "nearest": "lg_stall#0/skin_fruit", "pieces": 3},
+{"check": "loose", "what": "touches nothing", "part": "lg_stall#0/skin_fruit", "at": [-15.5, 1.16, -4.7], "size": [0.49, 0.2, 0.44], "gap": 0.025, "nearest": "lg_stall#0/skin_fruit", "pieces": 22},
+{"check": "loose", "what": "touches nothing", "part": "lg_stall#0/skin_fruit", "at": [-15.6, 1.17, -3.81], "size": [0.11, 0.09, 0.17], "gap": 0.022, "nearest": "lg_stall#0/skin_fruit", "pieces": 2},
+{"check": "loose", "what": "touches nothing", "part": "lg_stall#0/skin_fruit", "at": [-15.23, 1.17, -5.65], "size": [0.5, 0.2, 0.6], "gap": 0.011, "nearest": "lg_stall#0/skin_fruit", "pieces": 23},
+{"check": "loose", "what": "touches nothing", "part": "lg_stall#0/screen_lit", "at": [-14.99, 1.05, -6.38], "size": [0.18, 0.19, 0.32], "gap": 0.045, "nearest": "lg_stall#0/timber_pale", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "lg_lamp_post#5/steel_dark", "at": [-12.0, 2.59, 1.9], "size": [0.4, 0.18, 0.4], "gap": 0.18, "nearest": "lg_lamp_post#5/lamp_warm", "pieces": 1, "times": 8},
+{"check": "loose", "what": "touches nothing", "part": "lg_gun_locker#0/steel_dark", "at": [-2.12, 2.2, 23.54], "size": [0.04, 0.3, 1.92], "gap": 0.06, "nearest": "lg_gun_locker#0/green", "pieces": 23},
+{"check": "loose", "what": "touches nothing", "part": "own:building/window_warm", "at": [50.28, -0.97, 1.28], "size": [0.3, 0.34, 1.27], "gap": 0.226, "nearest": "own:building/steel_dark", "pieces": 1}
+]
