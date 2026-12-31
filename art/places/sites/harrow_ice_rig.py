@@ -32,7 +32,6 @@ def platform(p):
     deck(hx1, wx - 1.5, HZ, hz1)
     deck(wx + 1.5, X1, HZ, hz1)
     deck(wx - 1.5, wx + 1.5, HZ, wz - 1.5)
-    deck(wx - 1.5, wx + 1.5, wz + 1.5, hz1)
     for i in range(NX + 1):
         x = X0 + 4 * i
         m.beam("steel_dark", (x, P - 0.35, Z0), (x, P - 0.35, Z1), 0.16, 0.3)

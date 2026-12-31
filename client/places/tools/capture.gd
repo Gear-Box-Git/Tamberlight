@@ -2,9 +2,11 @@ extends SceneTree
 ## Saves pictures of a place from the cameras listed in its .json file.
 ##   godot --path client -s res://places/tools/capture.gd -- place=vantry out=/tmp/shots [views=a,b] [size=1280x720] [open=door_a,door_b] [hide=group] [show=standin_ship]
 ##   world=1 uses the real ground, sky and sun from client/world (needs the Rust library); time=<seconds>.
+##   quality=0 to 3 sets the place's graphics level, from Low to Ultra.
+##   ship=tern parks the real ship, gear down and doors open, on ship_tern and pad_1.
 ##   place=corrin_ring shows hub, wheel and hangars together. cam=x,y,z,tx,ty,tz,fov adds a camera of your own.
 
-var arg := {"place": "kit_yard", "out": "/tmp/shots", "views": "", "size": "1280x720", "open": "", "hide": "", "show": "standin_ship", "cam": "", "world": "", "time": "0"}
+var arg := {"place": "kit_yard", "out": "/tmp/shots", "views": "", "size": "1280x720", "open": "", "hide": "", "show": "standin_ship", "cam": "", "world": "", "ship": "", "quality": "", "time": "0"}
 
 const FRAMES := {"vantry": [7, Vector3.ZERO], "corrin_ring": [5, Vector3.ZERO], "corrin_hangar": [5, Vector3(0, 60, -63)]}
 
@@ -34,6 +36,13 @@ func _run() -> void:
 		views = [{"name": "cam", "at": [c[0], c[1], c[2]], "look": [c[3], c[4], c[5]], "fov": c[6]}]
 	for g in arg.show.split(",", false):
 		p.show_group(g, true)
+	if arg.quality != "":
+		p.set_quality(int(arg.quality), int(arg.quality), int(arg.quality))
+	if arg.ship != "":
+		p.show_group("standin_ship", false)
+		for sp: Dictionary in p.data.get("spawns", []):
+			if sp.name in ["ship_tern", "pad_1"]:
+				_park(p, sp)
 	var world: Node3D = null
 	if arg.world != "":
 		world = load("res://world/world.tscn").instantiate()
@@ -68,6 +77,15 @@ func _run() -> void:
 	if world:  # the world's threads can hold up a normal quit
 		OS.kill(OS.get_process_id())
 	quit()
+
+
+func _park(p: Place, spot: Dictionary) -> void:
+	var ship := ShipModel.create(arg.ship)
+	p.add_child(ship)
+	ship.position = Place._v(spot.at) + Vector3.UP * -ShipData.load_ship(arg.ship).ground
+	ship.rotation_degrees.y = spot.yaw
+	for g: StringName in [&"gear", &"door_side", &"door_cargo"]:
+		ship.set_group(g, 1.0)
 
 
 ## Waits, without drawing, until the ground round the camera is built.
