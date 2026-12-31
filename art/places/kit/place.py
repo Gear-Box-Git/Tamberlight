@@ -15,7 +15,7 @@ from .mesh import I3, Mesh, half_size, ry
 
 OUT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../client/assets/places"))
 POINT_KINDS = {"door", "lift", "seat", "ladder", "terminal", "bay", "bed", "seam"}
-VOLUME_KINDS = {"gravity", "interior", "job", "pad", "nofly", "keep_clear"}
+VOLUME_KINDS = {"gravity", "interior", "job", "pad", "nofly", "keep_clear", "car"}
 
 
 def quat(r):

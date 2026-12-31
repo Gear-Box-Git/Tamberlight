@@ -54,6 +54,8 @@ use tl_world::{body, Environment, World};
 mod airlock;
 #[path = "rescue.rs"]
 mod rescue;
+#[path = "rides.rs"]
+mod rides;
 #[path = "travel.rs"]
 mod travel;
 /// A way out for people who are stuck.
@@ -138,6 +140,8 @@ pub struct Game<S> {
     /// One for each building in `scene()`, and its doors.
     buildings: Vec<EntityId>,
     doors: AllDoors,
+    /// Lifts to the arrivals hall that are on their way, by place in `tl_sim::ride::rides`.
+    rides: BTreeMap<usize, rides::Ride>,
     work: Work,
     /// Guns, injuries and the law, if switched on.
     fight: Option<Box<Fight>>,
@@ -510,6 +514,7 @@ impl<S: Storage> Game<S> {
             ships: BTreeMap::new(),
             buildings: Vec::new(),
             doors: AllDoors::default(),
+            rides: BTreeMap::new(),
             work,
             fight: None,
             strapped: Vec::new(),
@@ -1781,6 +1786,12 @@ impl<S: Storage> Game<S> {
         if self.making.as_ref().and_then(|m| m.homes()).is_some_and(|h| h.keeps_out(target, who, here, &built.place)) {
             return Err(Refusal::NotAllowed);
         }
+        let pose = me.pose();
+        if let Some((ride, end)) = self.ride_at(i, name) {
+            if self.use_ride(ride, end, name, &pose)? {
+                return Ok(());
+            }
+        }
         let told = self.doors.get_mut(i).map_or(vec![], |(built, doors)| doors.use_point(&built.place, name));
         self.tell_points(target, told);
         Ok(())
@@ -2110,6 +2121,7 @@ impl<S: Storage> Game<S> {
             self.wick_news(id, event);
         }
         self.move_doors();
+        self.step_rides();
         self.move_ship_doors();
         self.step_backs(&walks);
         self.limit_people(&mut walks);

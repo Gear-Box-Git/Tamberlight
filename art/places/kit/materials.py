@@ -53,6 +53,11 @@ MATERIALS = {
     "timber": _m("#7A5C43", 0.6, 0.0, "wood", 1.5),
     "timber_dark": _m("#4A3526", 0.7, 0.0, "wood", 1.5),
     "timber_pale": _m("#A88A66", 0.6, 0.0, "wood", 1.5),
+    "plaster_white": _m("#E4E2DC", 0.8, 0.0, "plaster", 4.0, bump=0.25),   # walls and vaults of Corrin's public rooms
+    "bronze": _m("#FFFFFF", 0.42, 0.9),              # statues; the colour is in the mesh
+    "sign_ink": _m("#F1EEE6", 0.4, emit=0.9),       # letters of lit signs: white, amber and green
+    "sign_amber": _m("#F0B23A", 0.4, emit=0.9),
+    "sign_go": _m("#6FD39A", 0.4, emit=0.9),
     "plaster": _m("#CDBfA6".upper(), 0.9, 0.0, "plaster", 4.0),
     "plaster_ochre": _m("#A67F62", 0.9, 0.0, "plaster", 4.0),
     "plaster_red": _m("#8E5E4A", 0.9, 0.0, "plaster", 4.0),

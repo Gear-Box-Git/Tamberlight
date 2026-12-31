@@ -352,6 +352,47 @@
   "tile": 1.5,
   "emit": 0.0
  },
+ "plaster_white": {
+  "color": "#E4E2DC",
+  "rough": 0.8,
+  "metal": 0.0,
+  "tex": "plaster",
+  "tile": 4.0,
+  "emit": 0.0,
+  "bump": 0.25
+ },
+ "bronze": {
+  "color": "#FFFFFF",
+  "rough": 0.42,
+  "metal": 0.9,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.0
+ },
+ "sign_ink": {
+  "color": "#F1EEE6",
+  "rough": 0.4,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.9
+ },
+ "sign_amber": {
+  "color": "#F0B23A",
+  "rough": 0.4,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.9
+ },
+ "sign_go": {
+  "color": "#6FD39A",
+  "rough": 0.4,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.9
+ },
  "plaster": {
   "color": "#CDBFA6",
   "rough": 0.9,

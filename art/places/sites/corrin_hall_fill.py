@@ -1,0 +1,570 @@
+"""What stands in the arrivals hall: the shops, the lifts, the Long Table, seats and trees, signs, lamps and people.
+Shops are drawn flat, each round the middle of its own bay, facing the hall (-X), and rolled round the wheel with it."""
+import math
+
+import numpy as np
+
+from ..kit.borrow import garment, gear
+from ..kit.mesh import I3, SERIF, Mesh, rx, ry, rz
+from ..kits import concourse as cc
+from ..kits import props as pp
+from ..kits.concourse import BAY, GX, GY, PX, SPRING, SX, WL, WR, curve, stand
+from ..vantry import goods as gd
+from .corrin_hall import CAFE, END, add, mid, put, spot
+
+OUT, IN = ry(-90), ry(90)     # facing the hall, and facing away from it
+BACK = WR - 0.05              # the shops' back wall
+
+
+def bay(p, name, m, i, far=0.0, shadow=True):
+    """A mesh drawn round the middle of bay i, rolled round the wheel and put there."""
+    at, rot = stand(mid(i))
+    p.own_mesh(name, Mesh().merge(curve(m), at, rot), far=far, shadow=shadow)
+
+
+def lamp(p, s, x, y, *a, aim=None, **k):
+    at, rot = stand(s, x, y)
+    if aim is not None:
+        k["aim"] = rot @ np.asarray(aim, float)
+    p.light(at, *a, **k)
+
+
+def point(p, name, kind, s, x, radius, label):
+    p.point(name, kind, spot(s, x), radius, label=label)
+
+
+def counter(m, x, z0, z1, top="timber_pale", front="white_panel", h=0.98, d=0.62):
+    """Shop counter along z: a kick, a panelled front to the hall, and a top that overhangs."""
+    c, w = (z0 + z1) / 2, z1 - z0
+    m.box(front, (d - 0.06, h - 0.14, w), (x + 0.02, 0.1 + (h - 0.14) / 2, c), bevel=0.008)
+    m.box("steel_dark", (d - 0.16, 0.1, w - 0.04), (x + 0.04, 0.05, c), bevel=0)
+    m.box(top, (d + 0.06, 0.04, w + 0.06), (x, h - 0.02, c), bevel=0.01)
+    n = max(1, round(w / 0.7))
+    for i in range(1, n):
+        m.box("steel_dark", (0.004, h - 0.2, 0.012), (x - d / 2 + 0.049, 0.1 + (h - 0.14) / 2, z0 + w * i / n), bevel=0)
+    k = max(1, round(w / 2))
+    for i in range(k):
+        m.collide((d + 0.06, h, w / k), (x, h / 2, z0 + w * (i + 0.5) / k))
+
+
+def till(m, x, z, h=0.98):
+    """A till: a tilted screen for the seller and a pad for the buyer."""
+    m.box("steel_dark", (0.22, 0.05, 0.3), (x + 0.05, h + 0.025, z), bevel=0.01)
+    q = ry(90) @ rx(-25)
+    m.box("steel_dark", (0.36, 0.25, 0.02), (x + 0.02, h + 0.2, z), q, bevel=0.006)
+    m.box("screen_page", (0.32, 0.21, 0.002), np.array([x + 0.02, h + 0.2, z]) + q @ np.array([0, 0, 0.0115]), q, bevel=0)
+    m.text("screen_ink", "READY", 0.04, np.array([x + 0.02, h + 0.2, z]) + q @ np.array([0, -0.02, 0.013]), q, 0.0)
+    m.box("steel_dark", (0.05, 0.16, 0.05), (x + 0.05, h + 0.1, z), bevel=0.004)
+
+
+def shop(p, i, key, name, board, ink, base):
+    """The shell of shop i: front, side walls' lamps, and its light."""
+    bay(p, f"front_{key}", cc.shop_front(name, board, ink, base), i)
+    lamp(p, mid(i), 11.2, 3.4, "#FFF0DC", 2.6, 6.5, far=70)
+    m = Mesh()
+    for x in (9.6, 12.6):
+        for z in (-1.4, 1.4):
+            m.cyl("white_panel", 0.09, 0.02, (x, GY - 0.42, z), seg=20)
+            m.cyl("lamp_warm", 0.065, 0.004, (x, GY - 0.424, z), seg=20, color=0.6)
+    bay(p, f"spots_{key}", m, i, far=60, shadow=False)
+
+
+def outfitter(p, i):
+    shop(p, i, "outfitter", "Tully & Daughter, Outfitters", "teal", "sign_ink", "teal")
+    m, g = Mesh(), np.random.default_rng(1)
+    counter(m, 12.6, -2.3, -0.4)
+    till(m, 12.6, -1.9)
+    gd.place(m, "folded", (12.55, 0.98, -0.9), -90, "#4C5A66")
+    gd.shelves(m, 2.4, (BACK - 0.02, 0, -1.5), g, ["folded", "boots", "folded", "bolt"], rot=OUT)
+    # two rails of work clothes down the side wall
+    for z, dyes in ((2.35, ("#4C5A66", "#8C6A3E", "#5F6B4A", "#7A3B2C", "#3C4650", "#B08A4A", "#6B6F72", "#39505C")),):
+        m.rod("steel_clean", (11.0, 1.72, z), (14.6, 1.72, z), 0.016, seg=10, caps=True)
+        for x in (11.05, 12.8, 14.55):
+            m.rod("steel_clean", (x, 0.02, z), (x, 1.72, z), 0.016, seg=10)
+            m.box("steel_dark", (0.07, 0.02, 0.5), (x, 0.01, z), bevel=0.004)
+        for k, dye in enumerate(dyes):
+            x = 11.4 + 0.4 * k
+            m.rod("timber", (x, 1.52, z - 0.19), (x, 1.6, z), 0.009, seg=6)
+            m.rod("timber", (x, 1.6, z), (x, 1.52, z + 0.19), 0.009, seg=6)
+            m.tube("steel_clean", [(x, 1.6, z), (x, 1.69, z), (x, 1.738, z + 0.01), (x, 1.725, z + 0.028)], 0.003, 5)
+            m.merge(garment("mf"[k % 2], dye, "jacket" if k % 3 == 1 else "coverall", 2), (x, 1.6, z), ry(90))
+        m.collide((3.7, 1.75, 0.5), (12.8, 0.87, z))
+    m.box("steel_dark", (0.04, 1.9, 0.7), (BACK - 0.03, 1.15, 0.75), bevel=0.006)   # mirror
+    m.box("steel_bright", (0.006, 1.8, 0.6), (BACK - 0.053, 1.15, 0.75), bevel=0)
+    bay(p, "stock_outfitter", m, i, far=45, shadow=False)
+    q = Mesh()
+    for k, (z, kind) in enumerate(((-1.85, "dray_light"), (-0.55, "reefwright_medium"))):  # suits on stands in the window
+        for part in ("chest", "helmet", "arms", "legs"):
+            q.merge(gear(f"armour/{kind}_{part}"), (9.15, 0.24, z), ry(90), col=False)
+        q.rod("steel_dark", (9.15, 0.06, z), (9.15, 1.2, z), 0.02, seg=10)
+        q.cyl("white_panel", 0.42, 0.06, (9.15, 0.0, z), seg=36, bevel=0.01)
+        q.collide((0.6, 1.9, 0.6), (9.15, 0.95, z))
+    bay(p, "suits_outfitter", q, i, far=28, shadow=False)
+    point(p, "term_outfitter", "terminal", mid(i) - 1.4, 11.7, 1.8, "Suits and clothes")
+    p.spawn("npc_outfitter", spot(mid(i) - 1.4, 13.6), 90)
+
+
+def gunsmith(p, i):
+    shop(p, i, "gunsmith", "Ring Gunsmith", "black", "sign_ink", "steel_dark")
+    m, g = Mesh(), np.random.default_rng(2)
+    counter(m, 12.4, -2.4, 0.9, top="timber_dark", front="timber")
+    till(m, 12.4, 0.5)
+    m.box("timber_dark", (0.05, 2.0, 4.6), (BACK - 0.03, 1.75, -0.4), bevel=0.006)
+    for y in (0.95, 1.45, 1.95, 2.45):
+        m.box("steel_dark", (0.03, 0.03, 4.4), (BACK - 0.07, y, -0.4), bevel=0)
+    for k in range(6):  # drawers under the wall of guns
+        m.box("timber", (0.4, 0.62, 0.74), (BACK - 0.22, 0.36, -2.3 + 0.76 * k), bevel=0.008)
+        for y in (0.2, 0.5):
+            m.box("steel_clean", (0.014, 0.016, 0.2), (BACK - 0.43, y, -2.3 + 0.76 * k), bevel=0.003)
+    m.collide((0.44, 0.7, 4.6), (BACK - 0.22, 0.35, -0.4))
+    m.box("green", (0.7, 0.5, 0.46), (9.4, 0.25, -2.4), bevel=0.02)
+    m.box("white_panel", (0.5, 0.5, 2.6), (9.3, 0.62, -1.0), bevel=0.01)   # a lit case behind the window
+    m.box("glass_clear", (0.46, 0.34, 2.56), (9.3, 1.04, -1.0), bevel=0, skip="-y")
+    m.box("cloth", (0.44, 0.01, 2.5), (9.3, 0.876, -1.0), bevel=0, color="#5A2A28")
+    m.collide((0.72, 1.2, 2.7), (9.3, 0.6, -1.05))
+    bay(p, "stock_gunsmith", m, i, far=45, shadow=False)
+    q = Mesh()
+    side = ry(-90) @ ry(90)
+    for name, y, z in (("ostrell_lr9", 2.26, -1.2), ("kettle_twelve", 1.76, -1.7), ("volt_spark", 1.76, 0.4), ("cal_sporting", 1.26, -0.9)):
+        b = gear(f"guns/{name}")
+        q.merge(b, (BACK - 0.13, y, z), I3)
+    for name, z in (("dray_courier", -1.9), ("cal_regent", -1.2), ("ostrell_p9", -0.5)):
+        q.merge(gear(f"guns/{name}"), (9.3, 0.92, z), rz(90))
+    bay(p, "guns", q, i, far=22, shadow=False)
+    point(p, "term_gunsmith", "terminal", mid(i) - 0.6, 11.5, 1.8, "Guns and parts")
+    p.spawn("npc_gunsmith", spot(mid(i) - 0.6, 13.4), 90)
+
+
+def market(p, i):
+    shop(p, i, "market", "Ring Stores", "red", "sign_ink", "timber")
+    m, g = Mesh(), np.random.default_rng(3)
+    counter(m, 12.5, -2.3, 0.3)
+    till(m, 12.5, -0.1)
+    gd.place(m, "dial_scale", (12.5, 0.98, -0.75), -90)
+    food = [["sack", "carton", "crate" if "crate" in gd.ITEMS else "carton"], ["tin", "jar", "packet"], ["packet", "caddy", "tin"], ["bottle", "jar", "tin"]]
+    food[0] = ["carton"]
+    gd.shelves(m, 2.7, (BACK - 0.02, 0, -1.45), g, food, rot=OUT)
+    gd.shelves(m, 2.4, (13.3, 0, 2.85), g, [["paint_tin"], ["battery", "toolbox"], ["bulb_box", "reel"], ["lantern", "caddy"]], rot=ry(180))
+    gd.shelves(m, 1.9, (9.9, 0, -2.88), g, food, rot=ry(0))
+    for k, (f, c) in enumerate((("apple", 0), ("orange", 1), ("tomato", 2))):  # fruit behind the window
+        z = -1.7 + 0.72 * k
+        gd.basket(m, (8.95, 0.62, z), 0.62, 0.46, 0.14, ry(90))
+        gd.pile(m, f, (8.95, 0.66, z), 0.19, 0.27, g)
+    m.box("timber", (0.62, 0.05, 2.3), (8.95, 0.595, -0.98), bevel=0.008)
+    for z in (-2.05, 0.1):
+        m.box("timber", (0.54, 0.57, 0.05), (8.95, 0.285, z), bevel=0.006)
+    m.collide((0.64, 0.8, 2.34), (8.95, 0.4, -0.98))
+    bay(p, "stock_market", m, i, far=45, shadow=False)
+    point(p, "term_port_1", "terminal", mid(i) - 0.9, 11.6, 1.8, "Buy and sell goods")
+    p.spawn("npc_market", spot(mid(i) - 0.9, 13.5), 90)
+
+
+def freight(p, i):
+    """Freight desk: open to the hall over two bays, so that crates can be carried straight in to the marked floor."""
+    m = Mesh()
+    m.box("blue_grey", (0.2, 0.86, 5.0), (SX - 0.02, GY - 0.83, 0), bevel=0.012)
+    m.text("sign_ink", "Freight Desk", 0.34, (SX - 0.122, GY - 0.97, 0), OUT, 0.012, track=0.03)
+    m.collide((0.2, 0.9, 5.0), (SX, GY - 0.85, 0))
+    for z in (-2.42, 2.42):  # the shutter's guides, and the shutter rolled up
+        m.box("steel_dark", (0.1, 2.94, 0.1), (SX + 0.06, 1.47, z), bevel=0.006)
+        m.collide((0.12, 2.94, 0.12), (SX + 0.06, 1.47, z))
+    m.rod("steel_satin", (SX + 0.3, 3.1, -2.4), (SX + 0.3, 3.1, 2.4), 0.2, seg=20, caps=True)
+    # the floor that things are handed over on: 3.2 m square, hatched at its edge, crates beside it
+    for a, b, c, d in ((8.55, 11.75, -2.3, -2.2), (8.55, 11.75, 0.9, 1.0), (8.55, 8.65, -2.2, 0.9), (11.65, 11.75, -2.2, 0.9)):
+        m.box("yellow", (b - a, 0.004, d - c), ((a + b) / 2, 0.002, (c + d) / 2), bevel=0, skip="-y")
+    m.text("yellow", "HAND OVER HERE", 0.2, (10.6, 0.002, -0.65), OUT @ rx(-90), 0.0, track=0.05)
+    counter(m, 12.9, -2.4, 1.0, top="steel_satin", front="blue_grey")
+    till(m, 12.9, 0.6)
+    pp.clipboard(m, (12.85, 0.98, -0.4), -80, "deliveries")
+    pp.clipboard(m, (12.9, 0.98, -1.5), -95, "deliveries")
+    g = np.random.default_rng(5)
+    for n, y in enumerate((0.35, 1.25, 2.15)):  # racking behind the counter
+        m.box("orange", (0.05, 0.1, 5.4), (BACK - 0.72, y, 0), bevel=0.003)
+        m.box("orange", (0.05, 0.1, 5.4), (BACK - 0.08, y, 0), bevel=0.003)
+        m.box("timber_pale", (0.72, 0.03, 5.4), (BACK - 0.4, y + 0.06, 0), bevel=0)
+        z = -2.6
+        while z < 2.4:
+            w = g.uniform(0.4, 0.62)
+            if g.random() < 0.6:
+                pp.carton(m, (BACK - 0.4, y + 0.075, z + w / 2), -90, (w, g.uniform(0.3, 0.55), 0.5), "#A07A4E", ("AIR FILTERS", "TEA", "SEALS", "SEED TRAYS", "LAMP GLASS")[int(g.integers(5))], int(z * 10) + n * 100 + 500)
+            else:
+                pp.tote(m, (BACK - 0.4, y + 0.075, z + w / 2), -90, (w, 0.36, 0.5), ("#2F5A5C", "#3F4A52", "#7A2F24")[int(g.integers(3))], ("BOOKED", "TO ORU", "TO HALE")[int(g.integers(3))])
+            z += w + 0.08
+    for z in (-2.72, 0, 2.72):
+        for x in (BACK - 0.74, BACK - 0.06):
+            m.box("blue_grey", (0.07, 2.9, 0.07), (x, 1.45, z), bevel=0.003)
+    m.collide((0.8, 2.9, 5.5), (BACK - 0.4, 1.45, 0))
+    for y, x, z, c, a in ((0, 9.0, 1.75, "teal", 3), (0, 9.75, 1.8, "green", -2), (0, 10.5, 1.72, "orange", 1), (0, 9.05, 2.42, "white", -3), (0, 9.8, 2.45, "teal", 2), (1, 9.4, 1.8, "white", 8)):
+        pass
+    bay(p, "freight_desk", m, i)
+    lamp(p, mid(i), 11.0, 3.4, "#F2F5FF", 2.6, 6.5, far=70)
+    point(p, "term_port_freight", "terminal", mid(i) - 0.6, 12.05, 1.7, "Freight desk")
+    p.volume("freight_floor", "job", spot(mid(i) - 0.65, 10.15, 1.2), (3.2, 2.6, 3.2))
+    p.spawn("crate_freight", spot(mid(i) - 0.65, 10.15), 90)
+    p.spawn("npc_freight", spot(mid(i) - 0.6, 13.75), 90)
+    p.spawn("crates_beside", spot(mid(i) + 1.95, 10.2), 90)
+
+
+def waiting(p, i):
+    """Bay beside the freight desk: seats, a drinking fountain and a plan of the Ring."""
+    m = Mesh()
+    z0 = 2.0
+    m.box("white_panel", (0.06, 1.7, 2.6), (BACK - 0.05, 1.75, -0.5), bevel=0.008)
+    q = lambda x, y, d=0.034: np.array([BACK - 0.05 - d, y, -0.5 + x])
+    m.text("black", "Corrin Ring", 0.16, q(-1.2, 2.38), OUT, 0.0, align="l")
+    c = q(-0.35, 1.65, 0.032)
+    m.lathe("teal", [(0.5, 0), (0.62, 0)], c, OUT @ rx(90), seg=64)
+    m.lathe("teal", [(0, 0), (0.09, 0)], c, OUT @ rx(90), seg=32)
+    for k in range(6):
+        d = OUT @ rz(60 * k) @ np.array([1.0, 0, 0])
+        m.box("teal", (0.42, 0.028, 0.001), c + d * 0.295, OUT @ rz(60 * k), bevel=0)
+    a = OUT @ rz(-30) @ np.array([0.56, 0, 0])
+    m.cyl("sign_amber", 0.055, 0.002, c + a, OUT @ rx(90), seg=24)
+    for k, (t, s) in enumerate((("You are here", "Arrivals, on the rim"), ("Hangars 1 to 4", "By lift, 20 seconds"), ("Docks A to F", "Straight on"), ("The Long Table", "Follow the smell of bread"))):
+        m.text("black", t, 0.085, q(0.45, 2.1 - 0.29 * k), OUT, 0.0, align="l")
+        m.text("steel_dark", s, 0.052, q(0.45, 2.01 - 0.29 * k), OUT, 0.0, align="l")
+    m.box("steel_clean", (0.36, 0.86, 0.5), (BACK - 0.2, 0.43, 2.1), bevel=0.03)   # fountain
+    m.lathe("steel_bright", [(0, 0.02), (0.1, 0.03), (0.15, 0.06), (0.17, 0.065)], (BACK - 0.22, 0.81, 2.1), seg=28)
+    m.tube("steel_bright", [(BACK - 0.1, 0.86, 2.1), (BACK - 0.1, 0.96, 2.1), (BACK - 0.13, 0.99, 2.1), (BACK - 0.16, 0.985, 2.1)], 0.01, 8)
+    m.collide((0.4, 0.9, 0.5), (BACK - 0.2, 0.45, 2.1))
+    bay(p, "waiting", m, i, far=60, shadow=False)
+    s = mid(i)
+    for z in (-1.6, 1.35):
+        put(p, "cc_seats", s + z * 0.9, 12.6, yaw=-90)
+    lamp(p, s, 11.0, 3.4, "#F2F5FF", 2.0, 6.5, far=70)
+
+
+def jobs(p, i):
+    """The hiring wall: two job screens under a board that says so."""
+    s = mid(i)
+    m = Mesh()
+    m.box("black", (0.2, 0.86, 5.0), (SX - 0.02, GY - 0.83, 0), bevel=0.012)
+    m.text("sign_amber", "Work", 0.4, (SX - 0.122, GY - 1.0, 0), OUT, 0.012, track=0.03)
+    m.collide((0.2, 0.9, 5.0), (SX, GY - 0.85, 0))
+    m.box("timber", (0.06, 2.3, 5.3), (13.2, 1.45, 0), bevel=0.008)
+    m.box("white_panel", (0.2, GY - 0.4, 5.7), (13.33, (GY - 0.4) / 2, 0), bevel=0)
+    m.box("steel_clean", (0.012, 0.12, 5.7), (13.224, 0.06, 0), bevel=0)
+    for z in (-1.9, 1.9):
+        m.collide((0.3, GY - 0.4, 1.9), (13.33, (GY - 0.4) / 2, z))
+    m.collide((0.3, GY - 0.4, 1.9), (13.33, (GY - 0.4) / 2, 0))
+    m.text("sign_ink", "Pick one. Do it well. Come back.", 0.13, (13.165, 2.3, 0), OUT, 0.0)
+    bay(p, "work_wall", m, i)
+    for n, z in ((1, -1.3), (2, 1.3)):
+        put(p, "pr_terminal", s + z, 12.95, yaw=-90)
+        point(p, f"term_jobs_{n}", "terminal", s + z, 12.05, 1.5, "Jobs")
+    lamp(p, s, 10.6, 3.4, "#FFF0DC", 2.4, 6.5, far=70)
+    for z in (-1.9, 1.9):
+        put(p, "cc_rail_seat", s + z, 9.7)
+
+
+def lifts(p):
+    """Four lifts in the middle of the hall, one to each home hangar."""
+    X = 11.6
+    xs = X + 0.15 + cc.CAR_D / 2
+    for i in (7, 8):
+        m = Mesh()
+        cars = [(-1.5, 1, 2), (1.5, 3, 4)][0:0]
+        zs = (-1.5, 1.5)
+        edges = [-2.9 if i == 7 else -3.0, *[z + d for z in zs for d in (-cc.DOOR_W / 2, cc.DOOR_W / 2)], 3.0 if i == 7 else 2.9]
+        for a, b in ((edges[0], edges[1]), (edges[2], edges[3]), (edges[4], edges[5])):
+            m.box("white_panel", (0.12, GY - 0.4, b - a), (X + 0.06, (GY - 0.4) / 2, (a + b) / 2), bevel=0)
+            m.box("steel_clean", (0.012, 0.12, b - a), (X - 0.006, 0.06, (a + b) / 2), bevel=0)
+            m.collide((0.12, GY - 0.4, b - a), (X + 0.06, (GY - 0.4) / 2, (a + b) / 2))
+        for k, z in enumerate(zs):
+            n = 1 + k + 2 * (i - 7)
+            h = GY - 0.4 - cc.DOOR_H
+            m.box("white_panel", (0.12, h, cc.DOOR_W), (X + 0.06, cc.DOOR_H + h / 2, z), bevel=0)
+            m.collide((0.12, h, cc.DOOR_W), (X + 0.06, cc.DOOR_H + h / 2, z))
+            for s in (-1, 1):
+                m.box("steel_clean", (0.17, cc.DOOR_H + 0.05, 0.08), (X + 0.045, (cc.DOOR_H + 0.05) / 2, z + s * (cc.DOOR_W / 2 + 0.02)), bevel=0.006)
+            m.box("steel_clean", (0.17, 0.08, cc.DOOR_W + 0.12), (X + 0.045, cc.DOOR_H + 0.03, z), bevel=0.006)
+            m.box("black", (0.08, 0.5, 2.0), (X - 0.04, 2.72, z), bevel=0.01)
+            m.box("sign_amber", (0.004, 0.36, 0.36), (X - 0.082, 2.72, z - 0.74), bevel=0)
+            m.text("black", str(n), 0.24, (X - 0.0855, 2.6, z - 0.74), OUT, 0.0)
+            m.text("sign_ink", f"Hangar {n}", 0.17, (X - 0.0815, 2.635, z - 0.46), OUT, 0.0, align="l")
+            m.box("steel_clean", (0.012, 0.2, 0.1), (X - 0.006, 1.2, z + cc.DOOR_W / 2 + 0.28), bevel=0.003)
+            m.cyl("lamp_green", 0.022, 0.006, (X - 0.012, 1.22, z + cc.DOOR_W / 2 + 0.28), OUT @ rx(90), seg=16, color=0.35)
+        m.box("black", (0.2, 0.86, 5.0), (SX - 0.02, GY - 0.83, 0), bevel=0.012)
+        m.text("sign_ink", "Lifts to the hub", 0.34, (SX - 0.122, GY - 0.97, 0), OUT, 0.012, track=0.03)
+        m.collide((0.2, 0.9, 5.0), (SX, GY - 0.85, 0))
+        bay(p, f"lift_wall_{i - 6}", m, i)
+        for k, z in enumerate(zs):
+            n = 1 + k + 2 * (i - 7)
+            at, rot = stand(mid(i) + z, xs)
+            cc.add_ride(p, str(n), at, rot @ OUT, -90, "TO HANGAR %d" % n, "Go up to the hangar")
+        lamp(p, mid(i), 9.9, 3.4, "#F2F5FF", 2.4, 6.5, far=70)
+
+
+def long_table(p):
+    """The Long Table: open to the hall over four bays. One table, sixty seats, a kitchen along the back wall."""
+    middle = (CAFE[0] + CAFE[1]) / 2
+    X = 10.35
+    g = np.random.default_rng(12)
+    for k, i in enumerate((10, 11, 12, 13)):
+        put(p, "cc_floor_boards", mid(i))
+        m = Mesh()
+        m.box("timber_dark", (0.2, 0.86, 5.0), (SX - 0.02, GY - 0.83, 0), bevel=0.012)
+        m.collide((0.2, 0.9, 5.0), (SX, GY - 0.85, 0))
+        words = ("The Long Table", "One table", "Sixty seats", "The Long Table")[k]
+        m.text("sign_amber" if k in (0, 3) else "sign_ink", words, 0.36, (SX - 0.122, GY - 0.98, 0), OUT, 0.012, font=SERIF, track=0.02)
+        # the kitchen: counter, back shelf, tiles
+        m.box("tile_white", (0.03, 1.5, 5.98), (BACK - 0.015, 1.7, 0), bevel=0, skip="+x-z+z")
+        counter(m, 13.0, -3.0 + (0.9 if k == 0 else 0), 3.0 - (0.9 if k == 3 else 0), top="timber_pale", front="tile_white")
+        m.box("steel_satin", (0.6, 0.9, 5.7), (BACK - 0.32, 0.45, 0), bevel=0.008)
+        m.box("steel_clean", (0.64, 0.03, 5.8), (BACK - 0.33, 0.915, 0), bevel=0.006)
+        for z in (-1.9, 0, 1.9):
+            m.collide((0.66, 0.93, 1.94), (BACK - 0.33, 0.465, z))
+        for z in np.linspace(-2.5, 2.5, 6):
+            m.box("steel_dark", (0.004, 0.7, 0.01), (BACK - 0.6225, 0.45, z), bevel=0)
+            m.box("steel_clean", (0.014, 0.014, 0.4), (BACK - 0.63, 0.74, z - 0.45), bevel=0.003) if z > -2.4 else None
+        for y in (1.75, 2.2):
+            m.box("timber", (0.3, 0.035, 5.4), (BACK - 0.18, y, 0), bevel=0.006)
+            for z in (-2.3, 0, 2.3):
+                m.box("steel_dark", (0.26, 0.03, 0.03), (BACK - 0.17, y - 0.03, z), bevel=0)
+            gd.row(m, -2.6, 2.6, y + 0.018, 0.0, g, []) if False else None
+            z = -2.55
+            while z < 2.45:
+                name = ("jar", "plates", "bowls", "caddy", "bottle", "teapot", "cup", "tin")[int(g.integers(8))]
+                w = gd.ITEMS[name][0]
+                gd.place(m, name, (BACK - 0.17, y + 0.018, z + w / 2), -90, gd.ITEMS[name][1][int(g.integers(len(gd.ITEMS[name][1])))])
+                z += w + 0.05
+        for name, x, y, z in (("pot", BACK - 0.33, 0.93, -1.9), ("kettle", BACK - 0.33, 0.93, -1.3), ("pot", BACK - 0.33, 0.93, 0.6), ("loaf", 13.0, 0.98, -1.7), ("loaf", 13.0, 0.98, -1.35),
+                              ("bun", 13.0, 0.98, 0.3), ("bun", 13.05, 0.98, 0.45), ("teapot", 12.95, 0.98, 1.5), ("bowls", 13.0, 0.98, 1.95)):
+            gd.place(m, name, (x, y, z), -90)
+        till(m, 13.0, -0.5) if k in (1, 2) else None
+        bay(p, f"kitchen_{k + 1}", m, i, far=70)
+        lamp(p, mid(i), 12.6, 3.3, "#FFDFB4", 2.0, 6.0, far=70)
+        for z in (-2.25, -0.75, 0.75, 2.25):
+            if abs(mid(i) + z - middle) < 9:
+                put(p, "cc_pendant", mid(i) + z, X, GY - 0.4, solid=False)
+    m = Mesh()   # the menu, over the kitchen in the middle, both sides of the bay's edge
+    m.box("black", (0.05, 0.95, 3.4), (12.55, 3.2, 0), bevel=0.01)
+    m.text("sign_amber", "TODAY", 0.13, (12.522, 3.48, -1.58), OUT, 0.0, align="l")
+    for k, (a, b) in enumerate((("Vegetable stew, bread", "8"), ("Fried rice, egg", "7"), ("Noodles in broth", "6"), ("Two eggs, anything", "5"), ("Tea, all you can hold", "1"), ("Yesterday's cake", "2"))):
+        z, y = (-1.58, 0.05) if k < 3 else (0.12, 1.55)
+        yy = 3.29 - 0.15 * (k % 3) - 0.02
+        m.text("sign_ink", a, 0.085, (12.522, yy, -1.58 if k < 3 else 0.12), OUT, 0.0, align="l")
+        m.text("sign_amber", b, 0.085, (12.522, yy, -0.08 if k < 3 else 1.58), OUT, 0.0, align="r")
+    for z in (-1.4, 1.4):
+        m.rod("steel_dark", (12.55, 3.66, z), (12.55, GY - 0.4, z), 0.012, seg=6)
+    at, rot = stand(middle)
+    p.own_mesh("menu", Mesh().merge(curve(m), at, rot), far=50, shadow=False)
+    for k in (-1, 0, 1):
+        put(p, "cc_long_table", middle + 6 * k, X)
+    things = Mesh()
+    for k in range(30):
+        s = middle - 9 + 0.3 + 0.6 * k
+        for side in (-1, 1):
+            off = 0.12 * (g.random() - 0.5) + (0.1 if g.random() < 0.3 else 0)
+            put(p, "cc_stool", s + 0.05 * (g.random() - 0.5), X + side * (0.86 + off), yaw=360 * g.random())
+            q = Mesh()
+            cc.place_setting(q, 0, side, g)
+            add(things, q, s, X)
+        if k % 5 == 2:
+            q = Mesh()
+            gd.place(q, "jar", (0, 0.761, 0), 90 * k)
+            gd.place(q, "bottle", (0.02, 0.761, 0.13), 90)
+            add(things, q, s, X)
+        if k in (6, 21):
+            q = Mesh()
+            pp.bowl_of_fruit(q, (0, 0.761, 0), 0)
+            add(things, q, s, X)
+    p.own_mesh("on_the_table", things, far=26, shadow=False)
+    for s in (middle - 6, middle, middle + 6):
+        lamp(p, s, X, 2.3, "#FFC98A", 1.7, 5.0, far=60)
+    # Benno's coat, on a hook at the end of the counter
+    m = Mesh()
+    m.box("timber", (0.7, 0.09, 0.02), (11.4, 1.72, 0.12), bevel=0.004)
+    for x in (11.2, 11.4, 11.6):
+        m.tube("steel_clean", [(x, 1.7, 0.13), (x, 1.69, 0.18), (x, 1.72, 0.2)], 0.006, 6)
+    m.merge(garment("m", "#E8E4DA", "coverall", 1), (11.4, 1.71, 0.24), ry(180))
+    at, rot = stand(CAFE[0])
+    p.own_mesh("cook_coat", Mesh().merge(curve(m), at, rot), far=40, shadow=False)
+    p.spawn("coat_hook", spot(CAFE[0] + 0.9, 11.4), 0)
+    p.spawn("npc_benno", spot(middle, 13.75), 90)
+    p.spawn("long_table", spot(middle, 8.9), -90)
+
+
+def signs(p):
+    """Black signs over the way through. Names of places are straight on; the lifts and the table are at the side of the shops."""
+    top = 9.4
+    from_plus = [(-2.55, "arrow", 0), (-2.2, "left", "Docks A to F"), (0.02, "badge", "C"), (0.42, "left", "Customs"), (1.42, "left", "Lifts"), (2.5, "arrow", -90)]
+    from_minus = [(-2.5, "arrow", 90), (-2.15, "left", "Lifts"), (-0.9, "badge", "L"), (-0.5, "left", "The Long Table"), (2.0, "arrow", 0)]
+    for k, s in enumerate((20.0, -16.0)):
+        m = Mesh()
+        a = from_plus if k == 0 else [(-1.9, "arrow", 0), (-1.5, "left", "Docks A to F"), (0.75, "badge", "C"), (1.15, "left", "Customs")]
+        b = [(-1.9, "arrow", 0), (-1.5, "left", "Ring road"), (0.45, "amber", "Way out")] if k == 0 else from_minus
+        cc.hanging(m, 5.6, 0.62, (a, b), 4.7)
+        q = Mesh()
+        add(q, m, s, 1.2, top - 0.02)
+        p.own_mesh(f"sign_{k + 1}", q, solid=False, shadow=False)
+    for s, yaw in ((23.0, 0), (22.8, 180), (-24.0, 0), (-24.2, 180)):
+        put(p, "cc_arrivals", s, -3.6, 8.3, yaw=yaw, solid=False)
+
+
+def seats(p):
+    g = np.random.default_rng(9)
+    for i in range(16):
+        s = mid(i)
+        if i in (0, 15):
+            continue
+        if i % 2:
+            put(p, f"cc_planter_{'abc'[(i // 2) % 3]}", s, -7.85, yaw=180 * (i // 2 % 2))
+        else:
+            for z in (-1.45, 1.45):
+                put(p, "cc_seats", s + z, -8.0, yaw=90)
+    for s in (-27, 3, 27):
+        put(p, "cc_bin", s + 3.1, -7.6, yaw=90)
+    for s, x, c, a in ((-39.6, -7.2, "red", 20), (-20.9, -7.3, "blue", -30), (-4.6, -7.1, "grey", 80), (9.4, -7.2, "red", 100), (9.9, -7.25, "blue", 65), (32.8, -7.1, "grey", 10), (-11.2, 11.7, "red", -70), (-13.9, 11.6, "blue", -110)):
+        put(p, f"cc_case_{c}", s, x, yaw=a)
+    # upstairs: places to sit and look down, and a table or two
+    for s in (-33, -21, -9, 9, 21, 33):
+        put(p, "cc_rail_seat", s, 8.3, GY)
+        put(p, "cc_table", s + 4.2, 12.2, GY)
+        for a in (0, 120, 240):
+            q = np.array([math.sin(math.radians(a)), math.cos(math.radians(a))]) * 0.68
+            put(p, "cc_chair", s + 4.2 + q[1], 12.2 + q[0], GY, yaw=a + 180)
+    for s in (-27, -3, 15, 27):
+        put(p, f"cc_planter_{'cab'[int(s) % 3]}", s, 13.6, GY)
+
+
+def statue(p):
+    """Aurel Corrin, who is said to have finished the Ring. He looks along the hall at whoever has just come in."""
+    m = Mesh()
+    m.box("terrazzo", (2.6, 0.18, 2.6), (0, 0.09, 0), bevel=0.02, color=0.42)
+    m.box("terrazzo", (2.2, 0.18, 2.2), (0, 0.27, 0), bevel=0.02, color=0.42)
+    m.box("terrazzo", (1.3, 1.1, 1.3), (0, 0.91, 0), bevel=0.02, color=0.55)
+    m.box("terrazzo", (1.42, 0.08, 1.42), (0, 1.5, 0), bevel=0.02, color=0.42)
+    m.merge(cc.figure(), (0, 1.56, 0), ry(180), 1.55)
+    for q in (I3, ry(180)):
+        f = q @ np.array([0, 0, 0.6525])
+        m.box("bronze", (0.9, 0.5, 0.01), f + [0, 0.98, 0], q, bevel=0.003, color="#7A5B36")
+        f = q @ np.array([0, 0, 0.6585])
+        m.text("bronze", "AUREL CORRIN", 0.1, f + [0, 1.04, 0], q, 0.003, font=SERIF, color="#E8CF9A")
+        m.text("bronze", "Steward. He finished the Ring.", 0.045, f + [0, 0.92, 0], q, 0.003, font=SERIF, color="#E8CF9A")
+        m.text("bronze", "Year 33", 0.045, f + [0, 0.83, 0], q, 0.003, font=SERIF, color="#E8CF9A")
+    m.collide((2.6, 0.18, 2.6), (0, 0.09, 0)).collide((2.2, 0.18, 2.2), (0, 0.27, 0)).collide((1.3, 1.3, 1.3), (0, 0.9, 0)).collide((0.9, 2.9, 0.7), (0, 2.9, 0))
+    q = Mesh()
+    add(q, m, 0.0, -1.6)
+    p.own_mesh("statue", q)
+
+
+def customs(p):
+    """Two desks across the way to the docks, with belts to queue between."""
+    s0 = -36.0
+    for k, x in enumerate((-2.9, 2.1)):
+        m = Mesh()
+        m.box("white_panel", (1.0, 1.02, 2.2), (0, 0.55, 0), bevel=0.02)
+        m.box("steel_dark", (0.9, 0.06, 2.1), (0, 0.03, 0), bevel=0)
+        m.box("timber_pale", (1.1, 0.05, 2.3), (0, 1.085, 0), bevel=0.012)
+        m.box("glass_clear", (0.016, 0.7, 2.2), (0.46, 1.46, 0), bevel=0, skip="-y")
+        m.box("sign_amber", (0.012, 0.34, 0.34), (-0.507, 0.62, -0.7), bevel=0)
+        m.box("sign_amber", (0.012, 0.34, 0.34), (0.507, 0.62, 0.7), bevel=0)
+        m.text("black", "C", 0.22, (-0.5145, 0.51, -0.7), OUT, 0.0)
+        m.text("black", "C", 0.22, (0.5145, 0.51, 0.7), IN, 0.0)
+        m.text("black", "Customs", 0.17, (-0.502, 0.56, 0.05), OUT, 0.0)
+        m.text("black", "Customs", 0.17, (0.502, 0.56, -0.05), IN, 0.0)
+        r = ry(90) @ rx(-20)
+        m.box("steel_dark", (0.44, 0.3, 0.03), (-0.2, 1.36, 0.5), ry(-90) @ ry(180) @ rx(-10), bevel=0.006)
+        m.box("steel_dark", (0.06, 0.2, 0.06), (-0.22, 1.2, 0.5), bevel=0.004)
+        pp.clipboard(m, (-0.1, 1.11, -0.5), 80, "deliveries")
+        m.collide((1.1, 1.8, 2.3), (0, 0.9, 0))
+        q = Mesh()
+        add(q, m, s0, x)
+        p.own_mesh(f"customs_{k + 1}", q)
+    for x in (-1.2, 4.0):
+        for n in range(3):
+            put(p, "cc_queue", s0 + 1.6 + 2.0 * n, x, yaw=-90)
+    p.spawn("npc_customs", spot(s0, -1.9), 90)
+
+
+def lamps(p):
+    """The strips light the hall. Four lamps in its length may cast shadows; the rest are for the light between them."""
+    for i in range(16):
+        s = mid(i)
+        if i % 2 == 0:
+            lamp(p, s + 3, 0.5, 8.2, "#F4F6FF", 9.0, 13.5, spot=70, aim=(0, -1, 0), shadow=i % 4 == 0, far=110)
+        else:
+            lamp(p, s + 3 if i < 15 else s, -6.8, 6.0, "#F4F6FF", 3.0, 10.0, far=90)
+    for s in (-39, -21, -3, 15, 33):
+        lamp(p, s, 11.5, 7.0, "#F4F6FF", 2.4, 9.5, far=80)
+    for k in (-1, 0, 1):
+        at = spot(32 * k, (WL + WR) / 2, 4.4)
+        p.probe(at, (WR - WL + 0.4, 13.5 if k else 11.0, 32.0), "#D6D8DA", 0.95)
+
+
+PEOPLE = "mfmf"
+
+
+def people(p):
+    """Travellers, hands off shift and staff. Drawn by client/places/residents.gd, which knows the floor is round."""
+    g = np.random.default_rng(77)
+    dyes = ("#4C5A66", "#8C6A3E", "#5F6B4A", "#7A3B2C", "#3C4650", "#B08A4A", "#6B6F72", "#39505C", "#C9CDD0", "#8FA6B8", "#A5682E", "#54465A")
+    who = lambda k: dict(body=("m", "f", "m2", "f2")[int(g.integers(4))], dye=dyes[int(g.integers(len(dyes)))], wear="dray" if g.random() < 0.18 else "work", speed=float(g.uniform(1.05, 1.45)))
+    stop = lambda s, x, t, yaw: (*spot(s, x), t, yaw)
+
+    def walk(*marks, **k):
+        """marks: (s, x, seconds, yaw). Long legs get corners in between, so that feet follow the floor."""
+        out = []
+        for a, b in zip(marks, marks[1:]):
+            out.append(stop(*a))
+            n = int(abs(b[0] - a[0]) // 4)
+            for j in range(1, n + 1):
+                u = j / (n + 1)
+                out.append(stop(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, 0, 0))
+        out.append(stop(*marks[-1]))
+        p.resident(*out, **{**who(0), **k})
+    # staff
+    for name, s, x in (("outfitter", mid(2) - 1.4, 13.6), ("gunsmith", mid(3) - 0.6, 13.4), ("market", mid(4) - 0.9, 13.5), ("freight", mid(5) - 0.6, 13.75)):
+        p.resident(stop(s, x, 60, 90), **who(0))
+    walk((mid(11), 13.9, 24, 90), (mid(12), 13.9, 16, 90), (mid(12) + 2, 13.9, 9, -90), body="f", dye="#E8E4DA", wear="work")
+    for x in (-1.95, 3.05):
+        p.resident(stop(-36.0, x, 60, 90 if x < 0 else 90), **who(0))
+    # through the hall, both ways
+    for k in range(14):
+        x = float(g.uniform(-4.6, 4.8))
+        a, b = float(g.uniform(-45, -39)), float(g.uniform(24, 46))
+        x = x if abs(x + 1.6) > 1.9 else x + 3.9
+        if g.random() < 0.5:
+            a, b = b, a
+        lane = lambda s: x if s > -30 else (-0.4 if x < 0.6 else 5.0)
+        marks = [(a, lane(a), float(g.uniform(6, 20)), float(g.uniform(0, 360)))]
+        via = sorted((-39.0, -33.0, -30.0), reverse=a > b)
+        marks += [(s, lane(s), 0, 0) for s in via if min(a, b) < s < max(a, b)]
+        marks += [(b, lane(b), float(g.uniform(6, 20)), float(g.uniform(0, 360)))]
+        walk(*marks)
+    # from the lifts to the shops, the table and the seats
+    for s0, x0, s1, x1, yaw in ((-4.5, 10.4, mid(2) - 1.2, 11.5, -90), (-1.5, 10.4, mid(4) - 1.0, 11.4, -90), (1.5, 10.4, mid(9) - 1.3, 11.9, -90), (4.5, 10.4, mid(10), 8.7, -90)):
+        z1 = mid(2) + 1.6 if s1 < mid(3) else mid(4) + 1.6 if s1 < 0 else s1
+        walk((s0, x0, 12, 90), (s0, 5.6, 0, 0), (z1, 5.6, 0, 0), (z1, 9.4, 0, 0), (s1, x1, 25, yaw))
+    # standing about
+    for s, x, yaw in ((8.6, -4.9, 200), (9.5, -4.6, 60), (9.3, -5.6, 320), (-18.0, 3.4, 90), (-18.9, 3.9, 300), (30.5, 4.8, 40), (31.3, 4.6, 230), (19.0, -4.2, 5), (-22.0, -4.4, 180), (2.5, -3.2, 120),
+                      (-30.6, -1.2, 0), (-32.2, -1.2, 0), (-31.0, 4.0, 0), (mid(5) - 0.6, 11.3, -90)):
+        p.resident(stop(s, x, 60, yaw), **who(0))
+    # at the table, on the far side of the benches, waiting to be served
+    for s in (mid(10) + 1.0, mid(11) + 1.9, mid(12) + 0.4, mid(13) - 0.7):
+        p.resident(stop(s, 12.2, 60, -90), **who(0))
+    # up on the gallery, looking down
+    for s in (-29, -14, 2, 17, 29):
+        p.resident((*stand(s, 6.85, GY)[0], 60, 90), **who(0))
+
+
+def fill(p):
+    outfitter(p, 2)
+    gunsmith(p, 3)
+    market(p, 4)
+    freight(p, 5)
+    waiting(p, 6)
+    lifts(p)
+    jobs(p, 9)
+    long_table(p)
+    for s in [mid(i) - 3 for i in (2, 3, 4, 5, 6, 7, 9, 10, 14)]:
+        put(p, "cc_party", s)
+    signs(p)
+    seats(p)
+    statue(p)
+    customs(p)
+    lamps(p)
+    people(p)
+    p.spawn("arrive", spot(0.0, 9.6), 90)
+    p.spawn("hall", spot(12.0, 2.0), 0)
