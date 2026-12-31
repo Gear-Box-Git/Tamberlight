@@ -17,6 +17,7 @@ Keep the `data` folder beside the program. It prints `LISTENING port=28250 ident
 | `--bind ADDRESS` | Network address to listen on | 0.0.0.0 |
 | `--players N` | Most players at once | 4 |
 | `--start WHERE` | Where new players begin: `seat`, the pilot's, or `flat`, beside the hangar | `seat` |
+| `--shards N` | Copies of the star system to run, each for `--players` players, see [SCALE.md](SCALE.md) | 1 |
 | `--preview NAME` | Switch on an unfinished feature, see [FEATURES.md](FEATURES.md) | none |
 | `--data FOLDER` | The game's data folder | beside the program |
 | `--with-parent` | Stop when standard input closes | off |
@@ -26,6 +27,7 @@ For friends outside your home network, forward the **UDP** port on your router t
 ## The save folder
 
 - `world.tlsave` holds everything. Copy it only while the server is stopped.
+- `world-2.tlsave` and so on are the other copies made with `--shards`. Every player is in exactly one of these files, so copy or restore them all together.
 - `server.key` is how players' games recognise this server. Keep it secret and keep it with the save. If it is lost, players are warned that the server has changed.
 
 Only one server can use a folder at a time. If the server is killed, money, items and jobs are exactly as they were; a ship in flight can go back by up to ten seconds.

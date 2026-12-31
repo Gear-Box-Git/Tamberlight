@@ -57,12 +57,18 @@ Walls err towards showing: someone is hidden only if no step, jump or lean by ei
 
 ## Several servers
 
-`crates/tl-match` decides which shard each player goes to, reunites groups, opens copies of crowded halls, and refuses to let anyone change shard, or log out and back in, to escape a fight, stolen cargo or a bounty. It has the rules and their tests only.
+`crates/tl-match` decides which shard each player goes to, reunites groups, opens copies of crowded halls, and refuses to let anyone change shard, or log out and back in, to escape a fight, stolen cargo or a bounty.
 
 Each server has its own save. `Game::pack` and `Game::unpack` (`travel.rs`) take a group out of one and put it into another, with their credits, ships, cargo, jobs and places. `tl_ledger::parcel` makes sure that a crash on either side at any point loses and doubles nothing. Players can only go while their ships stand on the ground, and those who are on a job together or have a deal between them go together.
 
 `Cluster` (`cluster.rs`) runs several shards in one program, each on its own thread and all on the same tick. It asks `tl-match` where to put whoever joins, moves them and theirs there, brings a group together for its leader, and finishes any move that a stop cut short.
 
-Still missing: `Host` does not use `Cluster` yet, and there is no button for the leader, so no player meets any of this. One program can only fill one machine; shards on several machines would need the client to be sent from one address to another.
+`--shards 2` runs two copies behind one address (`host.rs`), each with its own save. Copies made earlier are opened even without the option, because people's ships are in them. Tested with two real players who are moved, with their ships, when they connect. Not measured with full copies.
+
+Still missing:
+
+- The server does not know friends, companies or bounties yet (`cluster::Strangers`), so people go to the busiest copy with room, and nothing holds them where they were. Do not run several copies for real players before both are in.
+- There is no button for a group's leader. `Cluster::reunite` is ready for it, but the client has not been tried with being moved while it is connected.
+- One program can only fill one machine. Copies on several machines would need the client to be sent from one address to another.
 
 A module that saves its own records about a player, such as crafting, bases or the price books of `--preview trade`, must also add them to `Game::pack`. Until then `Game::may_leave` refuses to move anyone while trade is on.
