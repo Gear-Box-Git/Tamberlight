@@ -48,8 +48,13 @@ static func fact(name: String, value: String, tone := "") -> VBoxContainer:
 	var v := vbox(5)
 	var h := hbox(16)
 	h.add_child(label(name, "Body"))
-	h.add_child(space())
-	h.add_child(label(value, "Strong", tone))
+	# A long value takes more lines, not a wider panel.
+	var l := wrapped(value, "Strong")
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	l.custom_minimum_size.x = minf(UiStyle.font(true).get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.px(UiStyle.SIZE_BODY)).x + 4.0, UiStyle.px(120))
+	if tone != "":
+		l.add_theme_color_override("font_color", UiStyle.tone(tone))
+	h.add_child(l)
 	v.add_child(h)
 	v.add_child(line())
 	return v

@@ -30,6 +30,21 @@ const WICK := {
 	"no_glass": "Not enough lampglass",
 	"resting": "The drive is resting",
 }
+## Refusals of a course mean something else than at a counter. How it was asked, then the refusal.
+const COURSE := {
+	"set_course": {
+		"Busy": "Leave travel mode to end this burn first",
+		"NotAllowed": "Not enough fuel to get there",
+		"NoSpace": "Something is in the way, fly clear of it first",
+		"Invalid": "Too close for a long burn, fly there yourself",
+	},
+	"set_crossing": {
+		"Busy": "Leave travel mode to end this burn first",
+		"NotAllowed": "Not enough lampglass to get there",
+		"NoSpace": "Something is in the way, fly clear of it first",
+		"Invalid": "No crossing from here to there",
+	},
+}
 const MODES := {"Work": "Space", "Travel": "Travel", "Air": "Air"}
 
 
@@ -108,7 +123,7 @@ static func weight(kg: float) -> String:
 
 
 static func glass(kg: float) -> String:
-	return "%d kg" % ceili(kg)
+	return "%s kg" % number(ceilf(kg))
 
 
 static func wick_trouble(w: Dictionary) -> String:

@@ -3,6 +3,7 @@ extends VBoxContainer
 ## Subtitles, typed messages and sound descriptions, top left, name in bold.
 
 const MOST := 5
+const SMALLEST := 14
 
 var state: UiState
 ## Over a menu the plate is always there.
@@ -81,14 +82,25 @@ func tick(dt: float) -> void:
 
 
 ## Hides the oldest lines until the rest fit. The newest always shows.
+## Older lines go first. A newest line too long for the room, as typed ones can be, gets smaller letters.
 func fit(height: float) -> void:
 	var total := 0.0
 	for i in range(get_child_count() - 1, -1, -1):
 		var c := get_child(i) as RichTextLabel
-		total += 6.0 + UiHudDraw.wrapped_height(c.get_parsed_text(), size.x - 12.0, UiStyle.SIZE_BODY)
-		if UiSettings.shared().get_value("subtitle_plate"):
-			total += 12.0
+		var letters := UiStyle.px(UiStyle.SIZE_BODY)
+		if i == get_child_count() - 1:
+			while _height(c, letters) > height and letters > SMALLEST:
+				letters -= 1
+		for k in ["normal_font_size", "bold_font_size"]:
+			if c.get_theme_font_size(k) != letters:
+				c.add_theme_font_size_override(k, letters)
+		total += _height(c, letters)
 		c.visible = total <= height or i == get_child_count() - 1
+
+
+func _height(c: RichTextLabel, letters: int) -> float:
+	var tall := 6.0 + UiStyle.font(true).get_multiline_string_size(c.get_parsed_text(), HORIZONTAL_ALIGNMENT_LEFT, maxf(size.x - 12.0, 40.0), letters).y
+	return tall + 12.0 if UiSettings.shared().get_value("subtitle_plate") else tall
 
 
 func restyle() -> void:

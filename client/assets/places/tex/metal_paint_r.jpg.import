@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://btbtwgvwcxwlx"
-path="res://.godot/imported/metal_paint_r.jpg-09e9d927c3511672652e858ea4db973d.ctex"
+path.s3tc="res://.godot/imported/metal_paint_r.jpg-09e9d927c3511672652e858ea4db973d.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/places/tex/metal_paint_r.jpg"
-dest_files=["res://.godot/imported/metal_paint_r.jpg-09e9d927c3511672652e858ea4db973d.ctex"]
+dest_files=["res://.godot/imported/metal_paint_r.jpg-09e9d927c3511672652e858ea4db973d.s3tc.ctex"]
 
 [params]
 

@@ -7,9 +7,10 @@ import functools
 import itertools
 import math
 import numpy as np
-from shipkit import Mesh, fine, prims as P, rooms
+from shipkit import Mesh, borrow, fine, prims as P, rooms, things
 from shipkit.print import paper_colour, printed, size as paper_size, spine
 from shipkit.mats import BLACK, BRASS, DARK, GREEN, GREY, ORANGE, RED, STEEL, WHITE, YELLOW, pal
+from shipkit.things import boots, bottle, bracket, coat, gauge, lift_handle, peg, plant, pot, stool, toolbox, towel  # noqa: F401  used as I.name
 from .dims import HULL, Y
 
 COPPER = pal("#87583C", .45, .8)
@@ -335,27 +336,15 @@ def panel_box(w, h, d=.09, mat=None, lights=("lightgreen",), knobs=2, screen=Fal
     return m
 
 
-def gauge(r=.05):
-    m = P.cyl(r, .035, DARK, 16, bevel=.004).turned("x", 90)
-    m.join(P.cyl(r*.85, .002, PAPER, 16).turned("x", 90).at(0, -.035, 0))
-    return m.join(P.box(.004, .003, r*.8, RED, 0, (0, -.038, r*.3)).turned("y", 35))
-
-
 def valve(r=.09, mat=RED):
     """Hand wheel facing -Y."""
     a = np.linspace(0, 2*math.pi, 17)[:-1]
-    m = P.lathe([(r-.011, 0), (r, -.011), (r+.011, 0), (r, .011), (r-.011, 0)][::-1], mat, 18)
+    m = P.lathe([(r-.011, 0), (r, -.011), (r+.011, 0), (r, .011), (r-.011, 0)], mat, 24)
     for k in range(3):
         t = math.pi*k/3
         m.join(P.rod((-r*math.cos(t), -r*math.sin(t), 0), (r*math.cos(t), r*math.sin(t), 0), .008, mat, 6))
     m.join(P.cyl(.02, .06, STEEL, 8).at(0, 0, -.05))
     return m.turned("x", 90).at(0, -.06, 0)
-
-
-def bottle(r=.09, h=.7, mat=GREEN):
-    m = P.lathe([(r*.9, 0), (r, .03), (r, h-.14), (r*.75, h-.06), (r*.3, h-.02), (r*.3, h)], mat, 16, True, True)
-    m.join(P.cyl(.02, .06, BRASS, 8).at(z=h))
-    return m.join(P.lathe([(r+.006, h*.3), (r+.006, h*.3+.035)], DARK, 16)).join(P.lathe([(r+.006, h*.7), (r+.006, h*.7+.035)], DARK, 16))
 
 
 TITLES = ("tern_manual", "hats", "winds", "patience", "soup", "strike", "rocks", "ghost", "knots", "law", "love", "race", "garden", "medic", "stars", "cards")
@@ -383,152 +372,65 @@ def clipboard(name):
     return m.join(P.box(.07, .014, .025, STEEL, .004, (0, -.014, h/2-.004)))
 
 
-def lift_handle(h=.35, mat=YELLOW):
-    """Upright grab handle, centred, back on y = 0."""
-    return P.handle(h, mat, .014, .055).turned("x", 90).turned("y", 90)
+def mug(mat=MUG, full=True):
+    return things.mug(mat, full)
 
 
-def _twosided(v, f, mat):
-    m = Mesh().add(v, f, mat, smooth=True)
-    return m.join(m.flipped())
+def jar(label, fill):
+    """Glass storage jar with a wooden lid and a paper label, full nearly to the top. `label` is the word on it."""
+    h, r = .17, .052
+    m = borrow.prop("jar", label, fill)
+    m.v = [(x, y, z+.115*h) if math.hypot(x, y) < r-.005 and .70*h < z < .78*h else (x, y, z) for x, y, z in m.v]
+    m.join(P.lathe([(r-.0068, h*.925), (r-.0050, h*.945), (r-.0050, h+.001)], pal("#C9D2CF", .1), 22))      # thick rim of the glass
+    return m.join(P.lathe([(r-.004, .0005), (r+.0004, .006), (r+.0004, .010), (r-.0002, .012)], pal("#B4BFBC", .1), 22)).moved(np.diag([.95, .95, .95, 1]))
 
 
-def cloth(w, h, waves=5, amp=.03, mat="canvas", flare=1.0, seed=0, hem=0):
-    """Hanging cloth across X from z = 0 down to -h, folds along Y."""
-    rng = np.random.default_rng(seed)
-    nu, nv = waves*6+1, 5
-    ph = rng.uniform(0, 6)
-    v = []
-    for j in range(nv):
-        t = j/(nv-1)
-        for i in range(nu):
-            u = i/(nu-1)
-            a = 2*math.pi*waves*u+ph
-            v.append(((u-.5)*w*(1+(flare-1)*t)+.012*math.sin(a*.5+t*2), amp*(.55+.45*t)*(math.sin(a)+.3*math.sin(a*.37+2*t)), -h*t-hem*math.sin(3*u)))
-    return _twosided(v, [(j*nu+i, (j+1)*nu+i, (j+1)*nu+i+1, j*nu+i+1) for j in range(nv-1) for i in range(nu-1)], mat)
+def read_lamp():
+    """Reading lamp on a short bent arm, back on y = 0, shining down and out."""
+    m = P.cyl(.030, .010, GREY, 18, bevel=.002).turned("x", 90)
+    m.join(P.cyl(.006, .012, RED, 10).turned("x", 90).at(0, -.010, -.014))
+    m.join(P.tube([(0, -.008, .008), (0, -.050, .020), (0, -.075, .070), (0, -.110, .080)], .0055, CHROME, 8, .03))
+    shade = P.lathe([(0, .053), (.018, .050), (.026, .030), (.040, 0), (.038, 0), (.024, .028), (0, .034)], [CREAM]*4+["bare"]*2, 20).flipped()
+    return m.join(shade.join(P.cyl(.026, .004, "lightwarm", 14).at(0, 0, .010)).turned("x", -24).at(0, -.122, .036))
 
 
-def coat(mat, h=.9):
-    """Coat on a peg: collar at z = 0, back towards y = 0, open front to -Y."""
-    n = 26
-    rows = [(0, .055, .05), (-.04, .09, .05), (-.09, .19, .06), (-.3, .185, .075), (-h*.6, .19, .08), (-h, .215, .09)]
-    v = []
-    for j, (z, rx, ry) in enumerate(rows):
-        for i in range(n):
-            a = 2*math.pi*i/n
-            w = 1+(.09*math.sin(6*a+.6) if j > 2 else 0)
-            v.append((rx*math.cos(a)*w, -.10+ry*math.sin(a)*w, z))
-    f = [((j+1)*n+i, (j+1)*n+(i+1) % n, j*n+(i+1) % n, j*n+i) for j in range(len(rows)-1) for i in range(n)]
-    m = Mesh().add(v, f, mat, smooth=True)
-    for s in (-1, 1):
-        m.join(P.tube([(s*.15, -.10, -.11), (s*.215, -.11, -.25), (s*.225, -.14, -.42), (s*.22, -.16, -min(.62, h*.75))], .052, mat, 10, .08))
-    m.join(P.box(.012, .012, h*.8, INK, 0, (0, -.182, -h*.5)))
-    m.join(P.box(.13, .06, .05, mat, .02, (0, -.12, 0)))
-    for z in (.3, .45, .6):
-        m.join(P.box(.02, .012, .02, BRASS, 0, (.03, -.185, -h*z)))
-    return m
-
-
-def pillow(w=.55, d=.34, h=.12, mat=SHEET):
-    """Soft pad lying on z = 0."""
-    n, k = 12, 8
-    v = []
-    for j in range(k+1):
-        for i in range(n+1):
-            x, y = 2*i/n-1, 2*j/k-1
-            r = max(0, (1-abs(x)**4))**.5*max(0, (1-abs(y)**4))**.5
-            v.append((x*w/2*(1-.05*abs(y)), y*d/2*(1-.05*abs(x)), .3*h+.7*h*r))
-    m = Mesh().add(v, [(j*(n+1)+i, j*(n+1)+i+1, (j+1)*(n+1)+i+1, (j+1)*(n+1)+i) for j in range(k) for i in range(n)], mat, smooth=True)
-    return m.join(P.box(w*.94, d*.92, .32*h, mat, .01, (0, 0, .16*h)))
-
-
-def blanket(L, W, drop, mat=BLUE, seed=0, cuff=True):
-    """Blanket along Y on z = 0, falling over the -X edge by `drop`. Centred on the bed."""
-    rng = np.random.default_rng(seed)
-    ph = rng.uniform(0, 6, 6)
-    us = list(np.linspace(0, 1, 11))+[1.03, 1.12, 1.25]
-    ny = 18
-    v = []
-    for j in range(ny+1):
-        t = j/ny
-        for u in us:
-            x = W/2-min(u, 1.0)*W-(max(0, u-1)*.1)
-            z = .045+.010*math.sin(5*u+9*t+ph[0])+.010*math.sin(17*t+4*u+ph[1])+.012*math.sin(11*u-6*t+ph[2])
-            if u > 1:
-                z = .035-(u-1)/.25*drop*(1+.12*math.sin(9*t+ph[3]))
-                x -= .012*math.sin(26*t+ph[4])*(u-1)/.25+.012
-            y = (t-.5)*L*(1-.02*u)+.02*math.sin(6*u+ph[5])*(t > .9)
-            v.append((x, y, z))
-    n = len(us)
-    m = _twosided(v, [(j*n+i, j*n+i+1, (j+1)*n+i+1, (j+1)*n+i)[::-1] for j in range(ny) for i in range(n-1)], mat)
-    if cuff:
-        m.join(P.box(W*.99, .16, .035, SHEET, .015, (0, L/2-.05, .028)))
-    return m
-
-
-def mug(mat=MUG):
-    m = P.lathe([(.033, 0), (.038, .008), (.040, .088), (.036, .088), (.033, .012), (0, .012)], mat, 14, cap0=True)
-    return m.join(P.tube([(.036, 0, .072), (.066, 0, .066), (.066, 0, .028), (.036, 0, .02)], .006, mat, 6, .02))
-
-
-def kettle(mat=RED):
-    m = P.lathe([(.085, 0), (.095, .02), (.09, .08), (.06, .13), (.03, .145), (0, .147)], mat, 20, cap0=True)
-    m.join(P.cyl(.012, .025, BLACK, 8).at(z=.145))
-    m.join(P.tube([(.075, 0, .05), (.12, 0, .08), (.14, 0, .125)], .014, mat, 8, .03))
-    return m.join(P.tube([(-.07, 0, .10), (-.075, 0, .22), (.05, 0, .22), (.055, 0, .13)], .009, BLACK, 6, .05))
-
-
-def pot(r=.1, h=.1):
-    m = P.lathe([(r, 0), (r, h), (r-.006, h), (r-.006, .01), (0, .01)], CHROME, 18, cap0=True)
-    return m.join(P.box(.17, .022, .014, BLACK, .004, (r+.08, 0, h-.02)))
-
-
-def plant(r=.07, seed=3):
-    rng = np.random.default_rng(seed)
-    m = P.lathe([(r*.75, 0), (r, .1), (r*1.08, .1), (r*1.08, .12), (r*.95, .12), (r*.9, .1), (0, .1)],
-                [pal("#9A4A2C", .8)]*5+[SOIL], 14, cap0=True)
-    for k in range(20):
-        a, L, up = rng.uniform(0, 6.28), rng.uniform(.13, .22), rng.uniform(.4, 1.3)
-        w = .018
-        v = []
-        for t in (0, .35, .7, 1):
-            d, z = L*t*math.cos(up*.6), .1+L*(t*math.sin(up)-.55*t*t)+.05*t
-            ww = w*(1.1*math.sin(math.pi*(.18+.8*t)))
-            for s in (-1, 1):
-                v.append((d*math.cos(a)-s*ww*math.sin(a), d*math.sin(a)+s*ww*math.cos(a), z))
-        m.join(_twosided(v, [(2*i, 2*i+1, 2*i+3, 2*i+2) for i in range(3)], (LEAF, LEAF2)[k % 2]))
-    return m
-
-
-def stool(h=.46):
-    m = P.lathe([(.17, 0), (.17, .012), (.05, .03), (.028, .05), (.028, h-.09), (.09, h-.06)], STEEL, 20, cap0=True)
-    return m.join(P.lathe([(.12, h-.065), (.165, h-.05), (.175, h-.02), (.15, h), (0, h+.004)], CUSHION, 24, cap0=True))
-
-
-def boots(mat=INK):
-    m = Mesh()
-    for x in (-.075, .075):
-        m.join(P.box(.1, .27, .085, mat, .02, (x, -.03, .045)))
-        m.join(P.lathe([(.05, .07), (.055, .2), (.06, .32), (.052, .32), (.05, .22), (0, .2)], mat, 12).at(x, .055, 0))
-    return m
+def paper_roll(mat=WHITE):
+    """Toilet roll on its side along X, centred."""
+    return P.lathe([(.022, -.05), (.052, -.05), (.053, -.048), (.053, .048), (.052, .05), (.022, .05), (.022, -.05)], [mat]*5+[pal("#A07A4E", .9)], 20).turned("y", 90)
 
 
 def helmet(shell=WHITE):
     """Space helmet standing on z = 0, visor to -Y."""
     r = .165
-    a = np.linspace(-1.05, 1.57, 9)
-    m = P.lathe([(max(0, r*math.cos(t)), .155+r*math.sin(t)) for t in a], shell, 20, cap0=True)
-    v = []
-    for j in range(6):
-        for i in range(9):
-            th, ph = math.radians(-55+110*i/8), math.radians(-28+66*j/5)
-            q = r+.012*(1 if 0 < i < 8 and 0 < j < 5 else .3)
-            v.append((q*math.sin(th)*math.cos(ph), -q*math.cos(th)*math.cos(ph), .155+q*math.sin(ph)))
-    m.join(Mesh().add(v, [(j*9+i, j*9+i+1, (j+1)*9+i+1, (j+1)*9+i) for j in range(5) for i in range(8)], pal("#6E4A22", .12, .8), smooth=True))
-    m.join(P.lathe([(.12, 0), (.135, .015), (.135, .04), (.12, .05)], STEEL, 20, cap0=True))
+    a = np.linspace(-1.05, 1.57, 11)
+    m = P.lathe([(max(0, r*math.cos(t)), .155+r*math.sin(t)) for t in a], shell, 28, cap0=True)
+    gold = pal("#6E4A22", .12, .8)
+    def at(i, j, q):                                         # a point on the visor's own bigger ball, i and j from 0 to 1
+        th, ph = math.radians(-57+114*i), math.radians(-29+68*j)
+        th *= 1-.10*(2*j-1)**2
+        return (q*math.sin(th)*math.cos(ph), -q*math.cos(th)*math.cos(ph), .155+q*math.sin(ph))
+    nx, nz = 12, 8
+    v = [at(i/nx, j/nz, r+.013) for j in range(nz+1) for i in range(nx+1)]
+    m.join(Mesh().add(v, [(j*(nx+1)+i, j*(nx+1)+i+1, (j+1)*(nx+1)+i+1, (j+1)*(nx+1)+i) for j in range(nz) for i in range(nx)], gold, smooth=True))
+    rim = [(i/8, 0) for i in range(8)]+[(1, j/5) for j in range(5)]+[(1-i/8, 1) for i in range(8)]+[(0, 1-j/5) for j in range(6)]
+    m.join(P.tube([at(i, j, r+.009) for i, j in rim], .0075, DARK, 7))
+    m.join(P.lathe([(.120, 0), (.136, .004), (.138, .018), (.130, .022), (.130, .030), (.138, .034), (.136, .046), (.120, .050)], STEEL, 28, cap0=True))
     for s in (-1, 1):
-        m.join(P.cyl(.035, .03, GREY, 12).turned("y", 90*s).at(s*(r-.008), 0, .15))
+        m.join(P.lathe([(.040, 0), (.040, .016), (.034, .024), (.018, .026), (0, .026)], GREY, 18).turned("y", 90*s).at(s*(r-.010), 0, .15))
+        m.join(P.box(.006, .010, .050, RED, .002, (s*(r+.018), -.004, .150)))
+    if fine():                                               # lamp on the crown
+        m.join(P.box(.060, .040, .022, GREY, .005, (0, -.075, .305)).join(P.box(.046, .003, .012, "bare", 0, (0, -.0955, .306))))
     return m
+
+
+def glove(mat, side=1):
+    """Heavy glove hanging fingers down from z = 0, palm towards +Y, for the arm on `side`."""
+    m = P.lathe([(.046, 0), (.048, -.006), (.044, -.030), (.047, -.050), (.050, -.080), (.044, -.102), (.028, -.112), (0, -.114)][::-1], mat, 14).moved(np.diag([.95, .62, 1, 1.0]))
+    for k in range(4):
+        x = (-.031+.0205*k)
+        L = (.052, .064, .062, .048)[k]
+        m.join(P.tube([(x, 0, -.092), (x*1.08, -.004, -.098-L*.45), (x*1.05, -.022, -.096-L)], .0125, mat, 6))
+    return m.join(P.tube([(-side*.034, -.006, -.040), (-side*.058, -.018, -.072), (-side*.056, -.030, -.100)], .0140, mat, 6))
 
 
 def suit(stripe=ORANGE):
@@ -536,18 +438,19 @@ def suit(stripe=ORANGE):
     body, soft = pal("#DDD8CC", .8), pal("#C7C1B3", .9)
     m = Mesh()
     ell = np.diag([1, .72, 1, 1.0])
-    m.join(P.lathe([(.17, .80), (.2, .86), (.19, .98), (.205, 1.12), (.225, 1.3), (.2, 1.42), (.13, 1.48), (.1, 1.5)], body, 18, True, True).moved(ell))
-    m.join(P.lathe([(.205, .95), (.212, .96), (.212, 1.0), (.205, 1.01)], DARK, 18).moved(ell))
+    m.join(P.lathe([(.17, .80), (.2, .86), (.19, .98), (.205, 1.12), (.225, 1.3), (.2, 1.42), (.13, 1.48), (.1, 1.5)], body, 26, True, True).moved(ell))
+    m.join(P.lathe([(.205, .95), (.212, .96), (.212, 1.0), (.205, 1.01)], DARK, 26).moved(ell))
     for s in (-1, 1):
-        m.join(P.lathe([(.075, .1), (.085, .2), (.078, .42), (.09, .47), (.078, .52), (.1, .7), (.105, .86)], body, 12, True, True).at(s*.105, 0, 0))
-        m.join(P.box(.13, .3, .12, GREY, .03, (s*.105, -.03, .06)))
+        m.join(P.lathe([(.075, .1), (.085, .2), (.078, .42), (.09, .47), (.078, .52), (.1, .7), (.105, .86)], body, 18, True, True).at(s*.105, 0, 0))
+        shoe = things._boot(GREY, 5, laces=False).moved(np.diag([1.45, 1.22, .92, 1.0]))
+        m.join((shoe if s > 0 else shoe.mirrored()).turned("z", 6*s).at(s*.105, -.040, 0))
         m.join(P.lathe([(.088, .45), (.096, .47), (.088, .5)], stripe, 12).at(s*.105, 0, 0))
         arm = [(s*.2, 0, 1.38), (s*.29, -.01, 1.2), (s*.30, -.04, 1.02), (s*.28, -.12, .82)]
-        m.join(P.tube(arm, .062, body, 10, .1))
+        m.join(P.tube(arm, .062, body, 14, .1))
         m.join(P.lathe([(.075*math.cos(t), .075*math.sin(t)) for t in np.linspace(-1.5, 1.5, 7)], body, 12).at(s*.195, 0, 1.365))
         m.join(P.tube([(s*.292, -.012, 1.19), (s*.298, -.026, 1.12)], .068, stripe, 10))
         m.join(P.lathe([(.055, 0), (.055, .03)], STEEL, 10, True, True).at(s*.28, -.12, .80))
-        m.join(P.box(.075, .06, .14, soft, .025, (s*.28, -.13, .73)))
+        m.join(glove(soft, s).turned("z", 90*s).at(s*.28, -.12, .805))
     m.join(P.box(.26, .08, .2, GREY, .02, (0, -.165, 1.2)))
     for k, c in enumerate((RED, GREEN, YELLOW)):
         m.join(P.cyl(.013, .012, c, 8).turned("x", 90).at(-.07+.05*k, -.205, 1.24))
@@ -571,24 +474,15 @@ def jump_seat():
     return m.join(P.box(.07, .03, .06, STEEL, .008, (0, -.12, .56)))
 
 
-def toolbox(mat=RED):
-    m = P.box(.42, .2, .18, mat, .015, (0, 0, .09))
-    m.join(P.box(.43, .21, .02, DARK, 0, (0, 0, .13)))
-    return m.join(P.tube([(-.1, 0, .18), (-.1, 0, .24), (.1, 0, .24), (.1, 0, .18)], .01, BLACK, 6, .02))
-
-
-def towel(w=.3, h=.42, mat=TOWEL, seed=0):
-    """Hangs from a bar at z = 0, in front of y = 0."""
-    return cloth(w, h, 2, .014, mat, .95, seed).at(0, -.03, 0).join(P.rod((-w*.62, -.03, 0), (w*.62, -.03, 0), .008, CHROME))
-
-
 def strap_coil(mat=YELLOW):
     """Cargo strap hung on a hook, facing -Y."""
     m = Mesh()
     for k in range(3):
         r = .07+.012*k
         m.join(P.tube([(-r, -.03-.012*k, 0), (-r*.8, -.03, -.3-.02*k), (0, -.035, -.36-.02*k), (r*.8, -.03, -.3-.02*k), (r, -.03-.012*k, 0), (0, -.03, .05), (-r, -.03-.012*k, 0)], .011, mat, 5, .05))
-    return m.join(P.box(.05, .03, .09, STEEL, .006, (.06, -.06, -.18)))
+    m.join(P.box(.032, .005, .075, STEEL, 0, (0, -.0025, .050))).join(P.tube([(0, -.004, .042), (0, -.066, .034), (0, -.076, .062)], .006, STEEL, 7, .015))
+    m.join(P.box(.050, .012, .09, STEEL, .003, (.062, -.058, -.18))).join(P.box(.036, .012, .060, DARK, .003, (.062, -.068, -.165)))   # ratchet
+    return m.join(P.tube([(.040, -.074, -.142), (.084, -.074, -.142)], .005, STEEL, 6))
 
 
 def trolley():
@@ -597,7 +491,9 @@ def trolley():
     m.join(P.box(.62, .97, .012, "rubber", 0, (0, 0, .236)))
     for x in (-.27, .27):
         for y in (-.4, .4):
-            m.join(P.wheel(.08, .045).at(x, y, .08))
+            m.join(P.cyl(.08, .045, "rubber", 20, bevel=.010).at(0, 0, -.0225).turned("y", 90).at(x, y, .08)).join(P.cyl(.045, .049, STEEL, 14).at(0, 0, -.0245).turned("y", 90).at(x, y, .08))
+            for d in (-.030, .030):
+                m.join(P.box(.005, .036, .100, STEEL, 0, (x+d, y, .125)))
             m.join(P.box(.06, .08, .06, STEEL, .008, (x, y, .15)))
     m.join(P.tube([(-.31, -.48, .22), (-.31, -.56, 1.02), (.31, -.56, 1.02), (.31, -.48, .22)], .018, DARK, 8, .08))
     m.join(P.rod((-.31, -.515, .6), (.31, -.515, .6), .014, DARK))

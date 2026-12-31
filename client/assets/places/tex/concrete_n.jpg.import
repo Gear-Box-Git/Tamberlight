@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dwfjy5vaxft1d"
-path="res://.godot/imported/concrete_n.jpg-867db728e8fdcd4deb211e26d215fe20.ctex"
+path.s3tc="res://.godot/imported/concrete_n.jpg-867db728e8fdcd4deb211e26d215fe20.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/places/tex/concrete_n.jpg"
-dest_files=["res://.godot/imported/concrete_n.jpg-867db728e8fdcd4deb211e26d215fe20.ctex"]
+dest_files=["res://.godot/imported/concrete_n.jpg-867db728e8fdcd4deb211e26d215fe20.s3tc.ctex"]
 
 [params]
 

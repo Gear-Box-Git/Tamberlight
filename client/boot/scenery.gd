@@ -11,6 +11,8 @@ const SIGHT := 200_000.0
 
 var ring := CorrinRing.new()
 var vantry := Place.new()
+## Under Hale, and only built once someone is there to see it.
+var prison: Place
 var _tram := Tram.new()
 var _outposts: Dictionary[String, Place] = {}
 
@@ -61,6 +63,10 @@ func shut(place: Place) -> void:
 
 ## The place called `file` standing nearest to `at`. Home hangars all share one file.
 func find(file: String, at: Vector3) -> Place:
+	if file == "hale_prison" and prison == null:
+		prison = Place.new()
+		prison.place = file
+		add_child(prison)
 	var best: Place = null
 	for p in _all():
 		if p.place == file and (best == null or p.global_position.distance_to(at) < best.global_position.distance_to(at)):
@@ -71,5 +77,7 @@ func find(file: String, at: Vector3) -> Place:
 func _all() -> Array[Place]:
 	var all: Array[Place] = [ring.hub, ring.rim, vantry]
 	all.append_array(ring.hangars)
+	if prison != null:
+		all.append(prison)
 	all.append_array(_outposts.values())
 	return all

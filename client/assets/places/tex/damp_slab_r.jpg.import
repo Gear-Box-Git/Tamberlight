@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c23vmgarqawvg"
-path="res://.godot/imported/damp_slab_r.jpg-8c12630df440a6e48e8b444c9a50c986.ctex"
+path.s3tc="res://.godot/imported/damp_slab_r.jpg-8c12630df440a6e48e8b444c9a50c986.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/places/tex/damp_slab_r.jpg"
-dest_files=["res://.godot/imported/damp_slab_r.jpg-8c12630df440a6e48e8b444c9a50c986.ctex"]
+dest_files=["res://.godot/imported/damp_slab_r.jpg-8c12630df440a6e48e8b444c9a50c986.s3tc.ctex"]
 
 [params]
 

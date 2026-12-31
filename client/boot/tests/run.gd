@@ -185,6 +185,23 @@ func _run() -> void:
 	expect(hints.call(), ["Take out the scanner"])
 	expect(tools.input(me, change, trigger), {"tool": "Scan", "trigger": true})
 	expect(hints.call(), ["Scan it (hold)", "Take out the cutter"])
+	# Guns share the button. They come first, unless there is work for a tool here.
+	tools.guns = Guns.new()
+	tools.head = ""
+	var next := func() -> String:
+		var what := tools._next(me)
+		tools.head = "" if what.begins_with("gun:") else what
+		tools.guns.hand = int(what.trim_prefix("gun:")) if what.begins_with("gun:") else -1
+		return what
+	expect(range(6).map(func(_i: int) -> String: return next.call()), ["Scan", "Cutter", "Drill", "gun:0", "gun:1", ""])
+	tools.guns.hand = 0
+	expect(tools.input(me, nothing, trigger), {"tool": null, "trigger": false})
+	tools.guns.hand = -1
+	me["marks"] = []
+	tools.prompts(me, [], view)
+	expect(range(5).map(func(_i: int) -> String: return next.call()), ["gun:0", "gun:1", "Cutter", "Drill", ""])
+	tools.guns.free()
+	me["marks"] = [{"position": rock.position, "way": Vector3.UP, "radius": 4.0, "ship": false, "tool": "Scan", "look": "Steam", "next": true}]
 	var marks := JobMarks.new()
 	all.add_child(marks)
 	marks.show_marks([{"position": Vector3(1, 2, 3), "way": Vector3.FORWARD, "radius": 60.0, "ship": true, "tool": null, "look": "", "next": true}] + me["marks"])
@@ -333,3 +350,19 @@ func expect(got: Variant, want: Variant) -> void:
 	if got != want:
 		failed += 1
 		push_error("check %d: got %s, wanted %s" % [checks, got, want])
+
+
+## As much of `Fight` as `ToolChoice` asks about.
+class Guns:
+	extends Node
+	var on := true
+	var hand := -1
+
+	func guns() -> Array:
+		return [{"name": "Courier"}, {"name": "Steward"}]
+
+	func in_hand() -> int:
+		return hand
+
+	func is_down() -> bool:
+		return false

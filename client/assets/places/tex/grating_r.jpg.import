@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d1s6dkv5yeim0"
-path="res://.godot/imported/grating_r.jpg-25405d28e9205d6bbdb163ee8b0e0b7e.ctex"
+path.s3tc="res://.godot/imported/grating_r.jpg-25405d28e9205d6bbdb163ee8b0e0b7e.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/places/tex/grating_r.jpg"
-dest_files=["res://.godot/imported/grating_r.jpg-25405d28e9205d6bbdb163ee8b0e0b7e.ctex"]
+dest_files=["res://.godot/imported/grating_r.jpg-25405d28e9205d6bbdb163ee8b0e0b7e.s3tc.ctex"]
 
 [params]
 
