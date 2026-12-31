@@ -23,6 +23,7 @@ The origin is the centre of mass of the empty ship. `ground` is the height of th
 |---|---|
 | `Hull` (`loft.py`) | A smooth hull from a table of sections. `skin` with real holes, `patch` for the door that fits a hole, `jamb` for its edges, `half_width` to fit things inside. `n` in the table sets the corners: 2 round, 6 boxy, 12 slab-sided |
 | `prims.py` | Boxes, pipes, rails, stairs, ladders, windows, doors, lamps, seats, crates, wheels, legs, thruster blocks, rocket bells |
+| `parts.py` | Fittings made for arm's length: wheels, legs with torque links and hoses, bay doors with frames and arms, thruster clusters, air probe, big hinges, engine bells, and lettering as real shapes. Prefer these to the plain ones in `prims.py` |
 | `rooms.py` | Rooms, floors and partitions cut to the hull, with sliding doors and the boxes people bump into |
 | `Atlas` (`paint.py`) | One painted picture per ship: panels, seams, rivets, bands, lettering, heat tiles, dirt, chips |
 | `mats.py` | Shared surfaces. Use `pal("#colour", rough, metal)` for small plain parts: all of them cost one draw call together. `bone`, `grown`, `resin`, `copperskin` and `lightcool` suit grown ceramic interiors |
@@ -44,6 +45,8 @@ Motion groups: `gear`, `panels`, `lift` (covers over the lift engines), `dock`, 
 `flap_left` and `flap_right`: a positive value is trailing edge **up**, as the flight model sends it. With `axis="x"` that means a negative `turn`. The checker refuses the other way round.
 
 `ship.turret(name, turn, gun, muzzle)` adds a gun the game aims: one part that swings round, one inside it that tilts. Model it folded away. If it also has motions in a group of the same name, the game plays those to bring it out. The Tern's `turret()` in `tern/outside.py` is an example. Use the name in `data/systems`, with `_` for spaces.
+
+The painted picture is about 1 cm a dot, so edges and letters in it blur when a player stands beside the ship. Cut colour areas into the mesh instead: `Hull.colour_area("paint:#RRGGBB", ...)` for a hull, `parts.cut` for any other mesh. Lay lettering and thin lines on with `parts.on_skin` and `Hull.skin(..., out=.003)`. Keep the picture for panel shades and dirt. `tern/paint.py` and `markings()` in `tern/outside.py` show how. `art/ships/grain.py` paints the fine scuffs the game lays over all ships' paint at High and Ultra.
 
 Heat tiles glow on a hot entry. `tile` and `tilegrey` surfaces do it by themselves; for tiles painted on the hull picture, `Region.tiles` marks them, or pass `heat=` (0 to 1) to `poly` or `rect`.
 

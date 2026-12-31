@@ -137,7 +137,7 @@ def build():
     p.light((-8, 2.6, 12), "#FFB468", 1.8, 8, far=40).light((1, 2.4, 12), "#FFE3C0", 1.6, 6, far=40).light((-17, 2.2, 12.6), "#FFB468", 1.5, 6, far=40)
     p.point("term_fuel", "terminal", (9.6, 0, -20), 1.6, label="Fuel").point("term_repair", "terminal", (-6.0, 0, -8.0), 1.6, label="Repair")
     p.point("term_fence", "terminal", (5.0, 0, -6.6), 1.5, label="No questions").point("term_vault", "terminal", (0.6, 0, 12), 1.6, label="Vault").point("bed_1", "bed", (-17, 0, 10.5), 1.3, label="Rest")
-    p.volume("gravity_deck", "gravity", (0, 5, -20), (32, 11, 46), (0, -9.81, 0)).volume("gravity_in", "gravity", (-8, 2.5, 11.5), (26, 6, 15), (0, -9.81, 0))
+    p.volume("gravity_deck", "gravity", (0, 5, -19.5), (32, 11, 47), (0, -9.81, 0)).volume("gravity_in", "gravity", (-8, 2.5, 11.5), (26, 6, 15), (0, -9.81, 0))
     p.volume("interior_home", "interior", (-8, 2.5, 13.2), (26, 6, 11.4))
     p.view("outside", (-58, 40, -112), (0, 6, -20), 56).view("camp", (-3, 1.7, -19), (0.6, 2.6, 0), 80).view("mouth", (3, 1.8, -2), (0, 9, -44), 80)
     p.view("vault", (-1.4, 1.7, 13.4), (2.6, 0.9, 10.8), 85)

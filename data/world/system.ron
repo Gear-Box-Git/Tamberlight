@@ -11,7 +11,7 @@
         // The three moons keep a pole pointed at Ondra, so Ondra never sets in their northern
         // halves while the sun rises in the east and sets in the west.
         (id: 2, name: "Oru", kind: Moon, radius: 2.0e5,
-            place: Facing(pos: (4.0e8, 1.5e6, 1.6e7), body: 1), day: 9000.0, phase: 125.0,
+            place: Facing(pos: (4.0e8, 1.5e6, 1.6e7), body: 1), day: 9000.0, phase: 118.0,
             gravity: Some((surface: 6.0, full_to: 1.0e5, zero_at: 3.0e5)),
             air: Some((pressure: 7.68e4, temperature: 290.0, gas: 165.5, lapse: 0.004, floor_temperature: 200.0, fade_from: 7.0e4, top: 9.0e4, day_swing: 18.0, wind: 7.0)),
             ground: Some(Oru)),
@@ -33,7 +33,7 @@
         // Origin on the surface of the main pad, +Y up, +Z north up the canyon towards Ondra, -X out
         // over the drop. The pad is on the west wall, so it gets the morning sun.
         (id: 7, name: "Vantry", kind: Site, radius: 3000.0,
-            place: Ground(body: 2, lat: 22.0, lon: 0.0, elevation: -190.0, heading: 180.0)),
+            place: Ground(body: 2, lat: 13.0, lon: 0.0, elevation: -190.0, heading: 180.0)),
     ],
     storms: [
         // The southern basin dust storm.
