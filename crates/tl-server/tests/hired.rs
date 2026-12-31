@@ -109,6 +109,12 @@ impl Play {
                 continue;
             };
             let (at, vel) = self.near_corrin(&s.pose, &s.vel);
+            if at.length() > 40_000.0 {
+                // Running for her life. She counts as driven off once nobody follows, so stop following.
+                self.put(DVec3::new(0.0, 3000.0, -9000.0), DVec3::ZERO);
+                self.run(30);
+                continue;
+            }
             let me = self.g.ship(self.item()).unwrap().1.clone();
             let (mine, _) = self.near_corrin(&me.pose, &me.vel);
             if mine.distance(at) > 700.0 || mine.distance(at) < 60.0 {
@@ -126,7 +132,8 @@ impl Play {
             self.hands.insert(BOB, PilotInput { aim, trigger: 1, ..Default::default() });
             self.run(1);
         }
-        panic!("{}: still at stage {:?} after a long fight", self.def, self.stage());
+        let left: Vec<_> = self.others().iter().map(|id| format!("{:?}", self.g.combat_mut().unwrap().npc(*id).map(|n| n.1.pose.clone()))).collect();
+        panic!("{}: still at stage {:?} after a long fight, with {left:?}", self.def, self.stage());
     }
     fn paid(&self) -> bool {
         self.told.iter().any(|e| matches!(e, GameEvent::JobChanged { job, done: true, .. } if *job == self.job))
