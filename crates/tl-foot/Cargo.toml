@@ -1,0 +1,20 @@
+[package]
+name = "tl-foot"
+edition.workspace = true
+version.workspace = true
+
+[features]
+# Adds the Godot class `PersonRig`. Off for the server.
+godot = ["dep:godot"]
+
+[dependencies]
+glam.workspace = true
+godot = { workspace = true, optional = true }
+serde.workspace = true
+tl-core.workspace = true
+
+# The person and a keyboard walker as a Godot library of its own, for client/character/demo.
+[[example]]
+name = "foot_ext"
+crate-type = ["cdylib"]
+required-features = ["godot"]

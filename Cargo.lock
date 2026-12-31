@@ -1276,6 +1276,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tl-foot"
+version = "0.0.1"
+dependencies = [
+ "glam 0.30.10",
+ "godot",
+ "serde",
+ "tl-core",
+]
+
+[[package]]
 name = "tl-gear"
 version = "0.0.1"
 dependencies = [
@@ -1361,6 +1371,7 @@ dependencies = [
  "serde_json",
  "tl-core",
  "tl-flight",
+ "tl-foot",
  "tl-jobs",
  "tl-ledger",
  "tl-net",
@@ -1380,6 +1391,7 @@ dependencies = [
  "serde_json",
  "tl-core",
  "tl-flight",
+ "tl-foot",
  "tl-world",
 ]
 

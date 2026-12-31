@@ -23,6 +23,7 @@ serde_json = "1"
 sha2 = "0.10"
 tl-core = { path = "crates/tl-core" }
 tl-flight = { path = "crates/tl-flight" }
+tl-foot = { path = "crates/tl-foot" }
 tl-gear = { path = "crates/tl-gear" }
 tl-jobs = { path = "crates/tl-jobs" }
 tl-ledger = { path = "crates/tl-ledger" }
