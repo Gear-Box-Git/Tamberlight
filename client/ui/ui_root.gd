@@ -96,6 +96,7 @@ func _process(dt: float) -> void:
 		state.notice.emit("Graphics lowered to %s to keep the game smooth" % UiSettings.LEVEL_WORDS[Quality.shared().preset()], "")
 	controls.context = state.context if state.context in ["foot", "pilot"] else "none"
 	_watch_burn()
+	state.dampeners = controls.dampeners
 	if screen is UiSettingsScreen and (screen as UiSettingsScreen).is_listening():
 		return
 	if hud.chat_closed_frame == Engine.get_process_frames():

@@ -28,6 +28,9 @@ var gear_down := true
 var panels_open := false
 var lift_engines := false
 var autoland := false
+## Inertial dampeners: let go and the ship, or you in your suit, comes to rest. One switch for both.
+## On every time the game starts.
+var dampeners := true
 var yaw := 0.0
 var pitch := 0.0
 ## Set while the player floats without weight, so that they can turn all the way over.
@@ -164,7 +167,8 @@ func foot_input(dt: float) -> Dictionary:
 	if Vector2(m.x, m.z).length() < 0.1 and not hold_run:
 		_run = false
 	return {
-		"move_dir": m.limit_length(1.0), "yaw": yaw, "pitch": pitch,
+		"move_dir": m.limit_length(1.0), "yaw": yaw, "pitch": pitch, "dampeners": dampeners,
+		"roll": strength("foot_roll_left") - strength("foot_roll_right") if floating else 0.0,
 		"run": strength("foot_run") > 0.5 if hold_run else _run,
 		"crouch": strength("foot_down") > 0.5 if hold_crouch else _crouch,
 		"jump": strength("foot_up") > 0.5,
@@ -200,7 +204,7 @@ func pilot_input(dt: float) -> Dictionary:
 		"rotate": rot, "throttle": throttle, "boost": strength("boost") > 0.5, "mode": flight_mode,
 		"gear_down": gear_down, "panels_open": panels_open, "lift_engines": lift_engines,
 		"assists": {
-			"hold_velocity": opts.get_value("assist_hold"), "limit_g": opts.get_value("assist_g"),
+			"hold_velocity": dampeners, "limit_g": opts.get_value("assist_g"),
 			"prevent_stall": opts.get_value("assist_stall"), "autoland": autoland,
 		},
 	}
@@ -216,9 +220,9 @@ func _pressed(id: String) -> void:
 		"panels": panels_open = not panels_open
 		"lift_engines": lift_engines = not lift_engines
 		"autoland": autoland = not autoland
-		"assist_drift":
-			var s := UiSettings.shared()
-			s.set_value("assist_hold", not s.get_value("assist_hold"))
+		"dampeners":
+			if not blocked and (context == "pilot" or floating):
+				dampeners = not dampeners
 		"flight_mode":
 			flight_mode = {"Work": "Travel", "Travel": "Air", "Air": "Work"}[flight_mode]
 

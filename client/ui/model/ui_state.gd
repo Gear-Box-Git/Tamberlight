@@ -49,6 +49,8 @@ var person := {}
 ##  "cargo": {"crates", "room", "kg", "balance" -1..1}, "parts": [{"name", "state" 0..1, "note"}],
 ##  "power": {"used", "total"}}
 var ship := {}
+## Inertial dampeners, for the ship and the suit.
+var dampeners := true
 ## [{"name", "tone", "x": right m, "y": ahead m}]
 var radar: Array = []
 var radar_range := 2000.0

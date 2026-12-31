@@ -70,6 +70,54 @@ func test_new_actions_reach_old_settings_files() -> void:
 	DirAccess.remove_absolute("user://test_old.cfg")
 
 
+func test_older_settings_get_the_dampeners_key() -> void:
+	var f := ConfigFile.new()
+	for pair in [["assist_drift", "key:B"], ["talk", "key:Z"], ["tool_head", "key:Q"], ["gear", "key:H"]]:
+		f.set_value("bind_keys", pair[0], pair[1])
+	f.set_value("bind_pad", "assist_drift", "pad:rb+b") # chosen by the player
+	f.save("user://test_old.cfg")
+	var b := UiBindings.new()
+	b.path = "user://test_old.cfg"
+	b.load_file()
+	same(["dampeners", "talk", "tool_head", "foot_roll_left", "gear"].map(func(id: String) -> String: return b.get_binding(id, "keys")),
+		["key:Z", "key:B", "key:T", "key:Q", "key:H"], "Z for dampeners, and what was on Z and Q makes room")
+	same(b.get_binding("dampeners", "pad"), "pad:rb+b", "a button the player chose for it stays")
+	b.bind("talk", "keys", "key:Z")
+	b.save_file()
+	b.load_file()
+	same([b.get_binding("talk", "keys"), b.get_binding("dampeners", "keys")], ["key:Z", ""], "but it moves only once")
+	DirAccess.remove_absolute("user://test_old.cfg")
+
+
+func test_dampeners_and_rolling() -> void:
+	var press := func(c: UiControls, k: Key) -> void:
+		c.feed(key(k))
+		c.poll()
+		c.feed(key(k, false))
+		c.poll()
+	var c := _controls("pilot")
+	check(c.pilot_input(0.0)["assists"]["hold_velocity"], "on to begin with")
+	press.call(c, KEY_Z)
+	check(not c.pilot_input(0.0)["assists"]["hold_velocity"], "Z switches them off in the ship")
+	c.context = "foot"
+	c.floating = true
+	check(not c.foot_input(0.0)["dampeners"], "and the suit follows the same switch")
+	press.call(c, KEY_Z)
+	check(c.foot_input(0.0)["dampeners"], "Z works in the suit too")
+	c.feed(key(KEY_Q))
+	c.poll()
+	same(c.foot_input(0.0)["roll"], 1.0, "Q rolls left")
+	c.feed(key(KEY_Q, false))
+	c.feed(key(KEY_E))
+	c.poll()
+	same(c.foot_input(0.0)["roll"], -1.0, "E rolls right")
+	c.floating = false
+	same(c.foot_input(0.0)["roll"], 0.0, "not while standing")
+	press.call(c, KEY_Z)
+	check(c.foot_input(0.0)["dampeners"], "and walking about does not touch the switch")
+	c.free()
+
+
 func test_floating_turns_all_the_way_over() -> void:
 	var c := _controls("foot")
 	c.feed(key(KEY_UP))

@@ -62,6 +62,7 @@ static func of(s: UiState) -> Array:
 		if p.get("temperature") != null:
 			if p["temperature"] < 268.0: mild.append("Too cold, %d°C" % roundi(p["temperature"] - 273.15))
 			elif p["temperature"] > 318.0: mild.append("Too hot, %d°C" % roundi(p["temperature"] - 273.15))
+	if not s.dampeners and not UiFlightHints.dampeners(s).is_empty(): mild.append("Inertial dampeners off")
 	if s.connected and s.ping_ms > 250: mild.append("Slow connection, %d ms" % s.ping_ms)
 	var out := []
 	for t in bad: out.append({"text": t, "tone": "danger"})

@@ -1,6 +1,13 @@
 class_name UiFlightHints
 extends RefCounted
-## The next key to press while leaving, burning or landing, as prompts. Nothing when there is no step to take.
+## The next key to press while leaving, burning or landing, as prompts, and the dampeners' switch,
+## which also says how it is set.
+
+
+static func dampeners(s: UiState) -> Array:
+	if s.context != "pilot" and not (s.context == "foot" and s.person.get("stance", "") == "Float"):
+		return []
+	return [_hint("dampeners", "Inertial dampeners %s" % ("on" if s.dampeners else "off"))]
 
 
 static func of(s: UiState, c: UiControls) -> Array:

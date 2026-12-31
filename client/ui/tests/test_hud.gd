@@ -219,6 +219,19 @@ func test_flying_shows_the_next_key() -> void:
 	c.free()
 
 
+func test_dampeners_show_in_ship_and_suit() -> void:
+	var s := UiState.new()
+	var line := func() -> Array: return UiFlightHints.dampeners(s).map(func(p: Dictionary) -> String: return p["text"])
+	s.context = "foot"
+	same(line.call(), [], "nothing while walking")
+	s.person = {"stance": "Float"}
+	same(line.call(), ["Inertial dampeners on"], "floating")
+	s.context = "pilot"
+	s.dampeners = false
+	same(line.call(), ["Inertial dampeners off"], "flying")
+	check(UiWarnings.of(s).any(func(w: Dictionary) -> bool: return w["text"] == "Inertial dampeners off"), "and a reminder while they are off")
+
+
 func test_chat() -> void:
 	var made := _hud("hud_foot")
 	var h: UiHud = made[1]
