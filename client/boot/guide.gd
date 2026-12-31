@@ -12,6 +12,8 @@ const DROPS := {
 ## Where goods for sale can lie at Vantry, as in data/jobs/spots.ron, and how far each reaches from its middle.
 const PADS: Array[String] = ["pad_1", "pad_2", "pad_3"]
 const PAD := 21.0
+## A crate that cannot be seen from this near is not there any more.
+const NOT_THERE := 3.0
 const CHEST := Vector3(0, 1.2, 0)
 
 
@@ -109,6 +111,15 @@ static func _goods(entities: Node, feet: Vector3, job: Dictionary, carrying: boo
 	for id: int in entities.crates:
 		if entities.goods.get(id) == wants[1] and Game.ship_of(id) < 0 and not _on_a_pad(entities, entities.nodes[id].global_position):
 			best = _nearer(best, "Crate to bring to the pad", entities.nodes[id].global_position + Vector3(0, 0.6, 0), feet)
+	for id: int in entities.unseen.keys():
+		var last: Array = entities.unseen[id]
+		if last[0] != wants[1] or not last[1] in entities.places.values():
+			continue
+		var at: Vector3 = last[1].global_transform * last[2]
+		if at.distance_to(feet) < NOT_THERE: # near enough to see that it has gone
+			entities.unseen.erase(id)
+		elif not _on_a_pad(entities, at):
+			best = _nearer(best, "Crate to bring to the pad", at + Vector3(0, 0.6, 0), feet)
 	return best if not best.is_empty() else _board(entities, feet)
 
 

@@ -368,7 +368,8 @@ func _shop(here: Callable) -> void:
 		if boot.hands.use.get("text", "") == "Look at the job board":
 			await _tap(KEY_F, 0.5)
 		elif _lead().is_empty():
-			fault = "nothing leads to the shop: %s" % _where()
+			if not await _until(func() -> bool: return not _lead().is_empty(), 3.0):
+				fault = "nothing leads to the shop: %s" % _where()
 		else:
 			_walk(_lead()["position"], 0.6)
 			await _wait(0.05)
@@ -402,7 +403,7 @@ func _shop(here: Callable) -> void:
 			return
 		var row: Array = s.works().get("melts", []).filter(func(m: Dictionary) -> bool: return m["good"] == wants[1] and not m["fee"].is_empty())
 		if row.is_empty():
-			fault = "nothing to melt"
+			fault = "nothing to melt: %s, crates about %s" % [s.works(), boot.entities.crates.keys().map(func(id: int) -> Array: return [boot.entities.goods.get(id), Game.ship_of(id), (_anchor().affine_inverse() * boot.entities.nodes[id].global_position).snappedf(0.1)])]
 			return
 		s.chosen = row[0]["key"]
 		s.refresh()
@@ -554,6 +555,9 @@ func _stroll(to: Vector3, near: float) -> void:
 		if _still > 1.0: # caught on something too low to have been seen
 			_path.push_front(_path_point(feet, randf() * TAU, 1.5))
 			_still = 0.0
+		if OS.has_environment("PLAY_JOBS_TALK") and Game.ship_of(Game.local_state()["id"]) >= 0:
+			var hold: Transform3D = _hold_door()[0].global_transform.affine_inverse()
+			print("        in the ship at %s to %s by %s, crates %s" % [(hold * feet).snappedf(0.1), (hold * (boot.camera.global_position + _flat(to))).snappedf(0.1), _path.map(func(p: Vector3) -> Vector3: return (hold * p).snappedf(0.1)), boot.entities.crates.keys().map(func(id: int) -> Vector3: return (hold * boot.entities.nodes[id].global_position).snappedf(0.1))])
 		_path = _path.map(func(p: Vector3) -> Vector3: return by.affine_inverse() * p)
 	while not _path.is_empty() and _flat(by * _path[0]).length() < (0.35 if _path.size() > 1 else minf(near, 0.35)):
 		_path.pop_front()
