@@ -51,7 +51,7 @@ pub struct Pilot {
     cleared: Option<u16>,
     queued: Option<u16>,
     pending: Option<(u32, &'static str, u64)>,
-    wait_until: u64,
+    pub(crate) wait_until: u64,
 }
 
 impl Default for Pilot {

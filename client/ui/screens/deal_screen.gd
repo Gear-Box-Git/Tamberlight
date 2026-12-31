@@ -291,6 +291,8 @@ func back() -> bool:
 
 
 func first_focus() -> void:
+	if not is_inside_tree():
+		return
 	for box: Control in [_rows, _side]:
 		for on: bool in [true, false]:
 			for c in box.get_children():

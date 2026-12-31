@@ -12,6 +12,7 @@ tl-ledger.workspace = true
 tl-world.workspace = true
 
 [dev-dependencies]
+tl-market.workspace = true
 tl-server = { path = "../tl-server" }
 tl-sim.workspace = true
 

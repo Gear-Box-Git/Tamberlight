@@ -107,6 +107,8 @@ func _exit_tree() -> void:
 
 
 func first_focus() -> void:
+	if not is_inside_tree():
+		return
 	for r in _rows.get_children():
 		if r is UiFillButton and str(r.get_meta("key")) == str(chosen):
 			r.grab_focus()
