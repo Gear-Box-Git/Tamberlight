@@ -1046,7 +1046,16 @@ def hooks(m, W, people, hats, shoes):
     for x, c, a in hats:
         b.hard_hat(m, (x, 2.212, 0.155), a, c)
     for x, a in shoes:
-        m.merge(b.boots(2), (x, 0.0, 0.19), ry(180 + a))
+        q, lid = b.boots(2), Mesh()
+        for mat, parts in q.parts.items():  # the model closes the shaft with a pale fan: make it the dark inside instead
+            for k, (pos, nrm, uv, col, idx) in enumerate(parts):
+                t = pos[idx]
+                n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+                up = (t[..., 1].min(1) > 0.2) & (np.abs(n[:, 1]) > 0.6 * np.linalg.norm(n, axis=1))
+                lid.add("rubber", pos, np.tile([0.0, 1.0, 0.0], (len(pos), 1)), uv, idx[up], np.full((len(pos), 3), 0.07))
+                parts[k] = (pos, nrm, uv, col, idx[~up])
+        q.merge(lid)
+        m.merge(q, (x, 0.0, 0.19), ry(180 + a))
 
 
 @lean(far=70)

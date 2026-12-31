@@ -111,8 +111,9 @@ class Rock:
             on = (k < 1) & (-q[:, 2] > r0) & (-q[:, 2] < r1)
             T = T[~on[T].all(1)]
             q[on, 0], q[on, 1] = x[on] / np.maximum(k[on], 0.05), h[on] / np.maximum(k[on], 0.05) / 1.2 + y + 1.5
-            c = q[T].mean(1)
-            T = T[~((np.abs(c[:, 0]) < 1.6) & (np.abs(c[:, 1] - y - 1.5) < 1.4) & (-c[:, 2] > r0) & (-c[:, 2] < r1))]
+            w = np.array([(i, j, 6 - i - j) for i in range(7) for j in range(7 - i)]) / 6.0
+            c = np.einsum("kv,tvi->tki", w, q[T])  # a face may cross the tunnel with all its corners outside
+            T = T[~((np.abs(c[..., 0]) < 1.74) & (c[..., 1] > y + 0.03) & (c[..., 1] < y + 2.9) & (-c[..., 2] > r0) & (-c[..., 2] < r1)).any(1)]
             P = q @ ry(yaw).T
         e = np.eye(3) * cell * 0.6
         N = np.stack([self.f(P + e[i]) - self.f(P - e[i]) for i in range(3)], 1)

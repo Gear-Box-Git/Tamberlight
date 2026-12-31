@@ -34,7 +34,7 @@ def build():
             d = np.maximum(d, -slab(q, (-90, y - 0.9, -20), (90, 60, z + 0.5)))
             for x in xs:  # passages and rooms
                 d = np.maximum(d, -slab(q, (x - 2.6, y - 0.9, z - 2), (x + 2.6, y + 3.6, z + 6)))
-                d = np.maximum(d, -slab(q, (x - 4.9, y - 0.9, z + 4), (x + 4.9, y + 5.6, z + 13.4)))
+                d = np.maximum(d, -slab(q, (x - 4.9, y - 1.6, z + 4), (x + 4.9, y + 5.6, z + 13.4)))
         return np.maximum(d, -4 - q[..., 1])
     rock = Rock(f, (-58, -5, -2), (62, 28, 72))
     p.own_mesh("cliff", rock.mesh(1.4, SAND, "rock", clear=[barrel(x, z + 2, y=y, half=2.6) for y, z, xs in ((0, 0, LOW), (4, 4, MID), (8, 8, TOP)) for x in xs]), solid=False)

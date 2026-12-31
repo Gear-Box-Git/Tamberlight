@@ -85,9 +85,10 @@ def build():
         for i, d in enumerate(ds):
             yaw = 180 - d  # local +Z looks to the middle
             wall(m, 4.0, 3.7, [(0, 0)], ry(-d), spot(d, WALL, y), "white", ICE * 0.95)
-            for c, size in (((-2.05, 1.85, -1.24), (0.08, 3.7, 1.7)), ((2.05, 1.85, -1.24), (0.08, 3.7, 1.7)), ((0, 3.66, -1.24), (4.0, 0.08, 1.7)), ((0, -0.12, -1.24), (4.0, 0.1, 1.7))):
+            for c, size in (((-2.05, 1.85, -1.24), (0.08, 3.7, 1.7)), ((2.05, 1.85, -1.24), (0.08, 3.7, 1.7)), ((0, 3.7, -1.24), (4.18, 0.08, 1.7)), ((0, -0.1, -1.24), (4.18, 0.14, 1.7))):
                 m.box("white", size, spot(d, WALL, y) + ry(-d) @ np.array(c), ry(-d), bevel=0, color=ICE * 0.95)  # and back to the ice behind it
             p.put("bw_tunnel_2", spot(d, WALL + 1.2, y), yaw)
+            m.box("black", (4.6, 0.05, 5.0), spot(d, WALL + 1.4, y) - [0, 0.24, 0], ry(-d), bevel=0)  # so that no joint in the floor shows the sky
             k += 1
             family_room(p, spot(d, WALL + 5.2, y), -d, k, (f"bed_{2 * k - 1}", f"bed_{2 * k}"))
             doorway(p, f"door_room_{k}", spot(d, WALL + 1.2, y), -d, ("sign_green", "orange_panel", "blue_grey", "yellow")[k % 4], f"ROOM {k}")
@@ -142,8 +143,11 @@ def build():
         for e in (-9, 9):
             p.put("bw_lamp", spot(d + e, 17.4, UP - 0.08), d)
     p.probe((0, 11, 0), (41, 27, 41), "#9A9AA0", 0.5)
-    under = Mesh().cyl("black", 30, 0.05, (0, -0.47, 0), seg=40)  # round, or its corners would come out of the ice
-    under.box("black", (4.4, 0.05, 8), (0, -0.45, -30.5), bevel=0, skip="-x+x-z+z")
+    under = Mesh()  # in strips, or its corners would come out of the ice
+    for z in (-34.9, *range(-31, 34, 4)):
+        w = math.sqrt(38.5 ** 2 - max(abs(z), abs(z + 4)) ** 2)
+        under.box("black", (2 * w, 0.05, 4), (0, -0.45, z + 2), bevel=0, skip="-x+x-z+z")
+    under.box("black", (6, 0.05, 6), (0, -0.52, -34.5), bevel=0, skip="-x+x-z+z")  # below the sill of the outer lock
     p.own_mesh("underfloor", under, solid=False, shadow=False)
     # pad on a girder frame in front of the ice
     pad(p, 0, FACE - 22)

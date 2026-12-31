@@ -42,7 +42,7 @@ def build():
     p.own_mesh("mound", rock.mesh(1.2, LAND * 0.95, tile=4.0, clear=[barrel(0, 2)]), solid=False)
     rooms = [((-29, -1, -3), (29, 6, 52))]
     rock.solids(p, 3, rooms)
-    rock.skin(p, 3.4, lambda q: (q[:, 1] > -1.5) & (q[:, 2] > 1.5))
+    rock.skin(p, 3.4, lambda q: (q[:, 1] > -1.5) & (q[:, 2] > 1.5), [((-3, -1, -2), (3, 3.6, 4))])
     p.spawn("home", (0, 0, 8), 0)
     underfloor(p, -28, 21, 1, 45)
     pad(p, 0, -26)

@@ -27,22 +27,22 @@
   "unseen": 5.0
  },
  "burrow_listener": {
-  "ghost": 39.5,
-  "unseen": 235.2
+  "ghost": 1.4,
+  "unseen": 211.9
  },
  "burrow_old_four": {
-  "air": 748.5,
-  "ghost": 53.2,
-  "hole": 3.1,
-  "unseen": 197.0
+  "air": 518.3,
+  "ghost": 19.4,
+  "hole": 0.1,
+  "unseen": 182.6
  },
  "burrow_prospect": {
   "ghost": 1.6,
   "unseen": 0.4
  },
  "burrow_through": {
-  "ghost": 197.4,
-  "unseen": 118.7
+  "ghost": 27.1,
+  "unseen": 15.5
  },
  "commons": {
   "bare_share": 0.8,
