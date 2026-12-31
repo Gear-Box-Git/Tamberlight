@@ -588,14 +588,19 @@ fn crewmates_hear_each_other_on_a_bad_connection() {
     let mut voices = Voices::default();
     let (mut loud, mut spoken, mut came) = (0, 0, 0);
     let mut next = Instant::now();
-    let start = next;
-    while start.elapsed() < Duration::from_secs(6) {
+    // They talk once both are in: on this line a lost packet or two can hold up joining for seconds.
+    let (start, mut both) = (next, None::<Instant>);
+    while both.is_none_or(|b| b.elapsed() < Duration::from_secs(6)) {
+        assert!(both.is_some() || start.elapsed() < Duration::from_secs(20), "only {you:?} got in");
         for (c, you) in clients.iter_mut().zip(&mut you) {
             while let Some(e) = c.poll() {
                 if let ClientEvent::Message(ToClient::Welcome { you: id, .. }) = e {
                     *you = Some(id);
                 }
             }
+        }
+        if you.iter().all(Option::is_some) {
+            both.get_or_insert_with(Instant::now);
         }
         while let Some(h) = clients[1].poll_voice() {
             assert_eq!(Some(h.from), you[0]);
@@ -605,7 +610,7 @@ fn crewmates_hear_each_other_on_a_bad_connection() {
         assert!(clients[0].poll_voice().is_none(), "nobody hears themselves");
         if Instant::now() >= next {
             next += Duration::from_millis(20);
-            if (1..5).contains(&start.elapsed().as_secs()) {
+            if both.is_some_and(|b| (1..5).contains(&b.elapsed().as_secs())) {
                 let tone: Vec<f32> = (0..FRAME).map(|i| (i as f32 * std::f32::consts::TAU * 200.0 / 48_000.0).sin() * 0.3).collect();
                 mic.push(&tone).iter().for_each(|s| clients[0].say_aloud(s));
                 spoken += 1;
