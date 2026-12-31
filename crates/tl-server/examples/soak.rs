@@ -2,15 +2,16 @@
 //!
 //! `cargo run --release -p tl-server --example soak -- 500 [minutes of game time]`
 //!
-//! A fifth of the players trade, craft, take jobs and form parties at the ports, a fifth fight, and
-//! the rest cruise. Each port player asks for something every three seconds, and somebody leaves
+//! A fifth of the players trade, craft, take jobs and form parties at the ports, a fifth fight in
+//! ships, a fifth fight on foot on Oru in groups of twenty, a fifth walk about at Vantry and take part in
+//! the stories, and the rest cruise. Each port player asks for something every three seconds, and somebody leaves
 //! or comes back every second. Every feature that can be switched on is. The world is saved to disk
 //! as the server does. One line is printed for each twentieth of the run, and then what grew.
 
 use glam::{DQuat, DVec3};
 use rand::{rngs::StdRng, seq::IndexedRandom, Rng, SeedableRng};
 use std::{collections::{BTreeMap, HashMap}, path::Path, time::Instant};
-use tl_core::{deal::*, make::*, msg::*, ship::PilotInput, social::*, AccountId, EntityId, FrameId, Pose, Tick, TxId};
+use tl_core::{deal::*, make::*, msg::*, ship::PilotInput, fight::{FightEvent, GunHold}, social::*, story::StoryAsk, AccountId, EntityId, FrameId, Pose, Tick, TxId};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::{Batch, Entry, Holder, RecordChange, Storage, MINT};
@@ -217,6 +218,7 @@ fn main() {
     settle(&file);
     let mut game = open(START);
     game.market = Some(MarketSpec::standard());
+    game.data = Some(data.clone());
     game.social = Some(tl_social::Rules::load(&data).unwrap());
     for p in Preview::ALL {
         if let Err(why) = game.turn_on(p) {
@@ -226,11 +228,27 @@ fn main() {
     let mut rng = StdRng::seed_from_u64(1);
     let index: HashMap<_, _> = who.iter().enumerate().map(|(i, a)| (*a, i)).collect();
     let (ports, fighters) = (players / 5, players / 5);
+    let (gunmen, walkers) = (ports + fighters..ports + 2 * fighters, ports + 2 * fighters..ports + 3 * fighters);
     let mut all: Vec<Player> = who.iter().map(|_| Player { here: true, ..Default::default() }).collect();
     for (i, a) in who.iter().enumerate() {
         game.join(*a, &name(i)).unwrap();
         if i < ports {
             game.move_person(*a, stand(i));
+            continue;
+        }
+        if gunmen.contains(&i) {
+            let world = tl_world::World::tamber();
+            let up = tl_world::ground::direction((i / 20) as f64 * 2.0 - 25.0, 0.3);
+            let (east, north) = tl_world::ground::compass(up);
+            let r = world.body(body::ORU).unwrap().radius;
+            let up = (up * r + east * (i % 5) as f64 * 6.0 + north * (i % 20 / 5) as f64 * 6.0).normalize();
+            let ground = world.surface(body::ORU, up * r).unwrap().0;
+            game.move_person(*a, Pose { frame: FrameId::Body(body::ORU), pos: up * (r + ground + 0.05), rot: DQuat::from_rotation_arc(DVec3::Y, up) });
+            continue;
+        }
+        if walkers.contains(&i) {
+            let pad = tl_sim::scene().iter().find(|b| b.name == "vantry").unwrap();
+            game.move_person(*a, pad.out(DVec3::new((i % 10) as f64 * 1.5 - 7.0, 0.05, (i / 10 % 10) as f64 * 1.5 - 7.0), DQuat::IDENTITY));
             continue;
         }
         let spread = |rng: &mut StdRng, r: f64| DVec3::new(rng.random_range(-r..r), rng.random_range(-r..r), rng.random_range(-r..r));
@@ -243,7 +261,16 @@ fn main() {
         if i < ports {
             return Control::Foot(FootInput::default());
         }
+        let fires = (t.0 + i as u64) % 8 < 4;
         let t = t.0 as f64 / 30.0 + i as f64;
+        let yaw = (t * 0.3).sin() * 3.0;
+        if gunmen.contains(&i) {
+            let pitch = if i.is_multiple_of(4) { 0.0 } else { 0.6 };
+            return Control::Foot(FootInput { yaw, pitch, gun: GunHold::Aiming, trigger: fires, ..Default::default() });
+        }
+        if walkers.contains(&i) {
+            return Control::Foot(FootInput { move_dir: DVec3::NEG_Z, yaw, ..Default::default() });
+        }
         // Round in circles, so that nobody gets far.
         Control::Pilot(PilotInput { throttle: 0.0, rotate: DVec3::new((t * 0.7).sin(), 0.5, 0.0), aim: DVec3::NEG_Z, trigger: u8::from(i < ports + fighters), seen: 4, ..Default::default() })
     };
@@ -252,6 +279,7 @@ fn main() {
     let mut refused = BTreeMap::new();
     let (mut first, mut away) = (BTreeMap::new(), Vec::new());
     let (mut ms, mut sent, mut news, mut slow) = (Vec::with_capacity(ticks as usize / 20 + 1), 0usize, 0usize, 0.0f64);
+    let mut shots = 0u64;
     println!("  minute   memory MB   save MB   tick ms: middle   99%   worst   slowest ask   news kbit/s   places and movement kbit/s, each player");
     for n in 0..ticks {
         game.set_now(START + n / 30);
@@ -288,19 +316,34 @@ fn main() {
             let d = done.entry(what).or_default();
             *(if ok { &mut d.0 } else { &mut d.1 }) += 1;
         }
+        // The stories: whoever walks starts one, and talks to and looks at whatever is there.
+        for i in walkers.clone().skip(n as usize % 90).step_by(90).filter(|i| all[*i].here) {
+            let ask = match rng.random_range(0..3) {
+                0 => StoryAsk::Follow { story: ["cold_hands", "dace_orrin", "lights_on", "marrow", "second_place", "slow_lorry"][i % 6].into() },
+                1 => StoryAsk::Look,
+                _ => StoryAsk::Talk { who: "oda".into() },
+            };
+            let answer = game.request(who[i], TxId(rng.random()), Action::Story(ask));
+            let ok = answer.is_ok();
+            if let Err(why) = answer {
+                *refused.entry(format!("story {why:?}")).or_insert(0u64) += 1;
+            }
+            let d = done.entry("story").or_default();
+            *(if ok { &mut d.0 } else { &mut d.1 }) += 1;
+        }
         let t = Instant::now();
         game.step(control);
         let out = game.take_out();
         let mut spent = t.elapsed().as_secs_f64();
         for (to, m) in out {
+            shots += u64::from(matches!(m, ToClient::Event(GameEvent::Fight(FightEvent::Shots { .. }))));
             news += postcard::to_allocvec(&m).map_or(0, |b| b.len());
             hear(&mut all[index[&to]], m);
         }
         if n % 2 == 0 {
             let t = Instant::now();
             let packed = game.sight().encode();
-            for (i, a) in who.iter().enumerate().filter(|(i, _)| all[*i].here) {
-                let _ = i;
+            for a in who.iter().zip(&all).filter(|(_, p)| p.here).map(|(a, _)| a) {
                 let Some((head, own)) = game.own_view(*a) else { continue };
                 let things: Vec<_> = game.picked(*a).into_iter().filter_map(|i| packed[i].as_ref()).collect();
                 sent += tl_net::packed_size(&head, &things, own.map(|o| o.to_bytes()).as_deref(), 1_150).1;
@@ -329,6 +372,7 @@ fn main() {
     let mut why: Vec<_> = refused.into_iter().collect();
     why.sort_by_key(|w| std::cmp::Reverse(w.1));
     println!("commonest refusals: {:?}", &why[..why.len().min(12)]);
+    println!("shots on foot heard, by all players: {shots}");
     println!("saved rows: after a fifth of the run, at the end");
     saved(&folder).iter().for_each(|(k, n)| println!("  {k:<18} {:7} {n:7}", first.get(k).copied().unwrap_or(0)));
     drop(game);
