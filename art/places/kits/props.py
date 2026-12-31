@@ -474,8 +474,8 @@ def clipboard(m, sheet="gear_check"):
 
 
 @put
-def carton(m, size, color="#A07A4E", label="", seed=0):
-    """Cardboard box, size (x, y, z), shut with tape, with a printed label on the front."""
+def carton(m, size, color="#A07A4E", label="", seed=0, code=True):
+    """Cardboard box, size (x, y, z), shut with tape, with a printed label on the front. code: small print under the words."""
     w, h, d = size
     m.box("paper", (w, h, d), (0, h / 2, 0), bevel=0.004, color=color)
     m.box("plastic", (w + 0.0014, 0.0008, 0.05), (0, h, 0), bevel=0, color="#C7AE84")
@@ -485,9 +485,10 @@ def carton(m, size, color="#A07A4E", label="", seed=0):
     x = (-0.18 if seed % 2 else 0.18) * w
     m.box("paper", (lw, lh, 0.001), (x, h * 0.45, d / 2 + 0.0005), bevel=0, color="#ECE6D8")
     s = min(lh * 0.32, lw * 0.85 / max(len(label), 1) / 0.56)
-    m.text("plastic", label, s, (x, h * 0.45 + lh * 0.1, d / 2 + 0.001), depth=0.0005, color=INK)
-    small = ("KEEP DRY", "THIS WAY UP", "HANDLE KINDLY", "ONE OF TWO", "DO NOT STACK")[seed % 5]
-    m.text("plastic", small, min(lh * 0.17, lw * 0.85 / len(small) / 0.5), (x, h * 0.45 - lh * 0.3, d / 2 + 0.001), depth=0.0005, color=INK)
+    m.text("plastic", label, s, (x, h * 0.45 + lh * (0.1 if code else -0.14), d / 2 + 0.001), depth=0.0005, color=INK)
+    if code:
+        small = ("KEEP DRY", "THIS WAY UP", "HANDLE KINDLY", "ONE OF TWO", "DO NOT STACK")[seed % 5]
+        m.text("plastic", small, min(lh * 0.17, lw * 0.85 / len(small) / 0.5), (x, h * 0.45 - lh * 0.3, d / 2 + 0.001), depth=0.0005, color=INK)
 
 
 @put

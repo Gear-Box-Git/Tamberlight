@@ -67,3 +67,25 @@ static func settings_controls(root: Node) -> void:
 
 static func credits(root: Node) -> void:
 	_put(root, UiCreditsScreen.new())
+
+
+## The longest facts the server allows, on the screens with the most of them.
+static func far_jobs(root: Node) -> void:
+	_extreme(root, UiJobsScreen.new())
+
+
+static func far_map(root: Node) -> void:
+	_extreme(root, UiMapScreen.new())
+
+
+static func far_wrist(root: Node) -> void:
+	var w := UiWristFlat.new()
+	w.start_app = "Crew"
+	_extreme(root, w)
+
+
+static func _extreme(root: Node, screen: UiScreen) -> void:
+	_put(root, screen)
+	preload("res://ui/tests/test_everywhere.gd").extreme(screen.state)
+	screen.state.changed.emit("jobs")
+	screen.state.changed.emit("places")

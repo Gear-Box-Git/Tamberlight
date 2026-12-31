@@ -1,0 +1,160 @@
+//! Natural places worth a visit, for the test mode, each with a safe spot on foot and with a ship.
+//! `SPOTS=/path/places.json cargo test -p tl-world --test spots` writes the list.
+
+use glam::DVec3;
+use tl_world::belt::Belt;
+use tl_world::data::Body;
+use tl_world::ground::{compass, direction, land, vantry};
+use tl_world::{body, World};
+
+/// A Tern's origin over flat ground, and her feet across and ahead.
+const STANDING: f64 = 4.2;
+const FEET: [(f64, f64); 5] = [(0.0, 17.4), (3.75, -9.0), (-3.75, -9.0), (0.0, 0.0), (0.0, -18.0)];
+
+struct Spot {
+    group: &'static str,
+    name: &'static str,
+    body: i32,
+    foot: DVec3,
+    ship: DVec3,
+    heading: f64,
+    air: bool,
+}
+
+struct Moon<'a> {
+    world: &'a World,
+    b: &'a Body,
+}
+
+impl Moon<'_> {
+    fn height(&self, dir: DVec3) -> f64 {
+        self.world.surface(self.b.id, dir).unwrap().0
+    }
+    fn level(&self, dir: DVec3) -> f64 {
+        self.world.surface(self.b.id, dir).unwrap().1.dot(dir)
+    }
+    /// So many metres from a spot, towards a compass heading in degrees.
+    fn off(&self, dir: DVec3, heading: f64, far: f64) -> DVec3 {
+        let (east, north) = compass(dir);
+        let (s, c) = heading.to_radians().sin_cos();
+        (dir * self.b.radius + (east * s + north * c) * far).normalize()
+    }
+    /// The heading in which the ground falls (or rises) the most within `far` metres.
+    fn view(&self, dir: DVec3, far: f64, down: bool) -> (f64, f64) {
+        let here = self.height(dir);
+        (0..12).map(|k| f64::from(k) * 30.0).map(|h| (h, (self.height(self.off(dir, h, far)) - here) * if down { -1.0 } else { 1.0 })).max_by(|a, b| a.1.total_cmp(&b.1)).unwrap()
+    }
+    /// The best of many places all over the moon, then of many round that one.
+    fn best(&self, score: impl Fn(DVec3) -> f64) -> DVec3 {
+        let all = (0..2_400).map(|k| {
+            // Not at the poles, which have no north.
+            let y = (1.0 - (f64::from(k) + 0.5) / 1_200.0) * 0.98;
+            let (s, c) = (f64::from(k) * 2.399963).sin_cos();
+            DVec3::new((1.0 - y * y).sqrt() * c, y, (1.0 - y * y).sqrt() * s)
+        });
+        let pick = |i: Box<dyn Iterator<Item = DVec3> + '_>| i.map(|d| (score(d), d)).max_by(|a, b| a.0.total_cmp(&b.0)).unwrap().1;
+        let mut at = pick(Box::new(all));
+        for wide in [2_000.0, 300.0] {
+            at = pick(Box::new((0..400).map(move |k| self.off(at, f64::from(k) * 137.5, wide * (f64::from(k) / 400.0).sqrt()))));
+        }
+        at
+    }
+    fn spot(&self, group: &'static str, name: &'static str, near: DVec3, heading: Option<f64>) -> Spot {
+        // On foot: level enough to stand on.
+        let ring = |step: f64, n: u32| (0..n).map(move |k| (f64::from(k) * 137.5, step * f64::from(k).sqrt()));
+        let foot = ring(1.5, 400).map(|(h, d)| self.off(near, h, d)).find(|d| self.level(*d) > 0.97).unwrap_or_else(|| panic!("{name}: nowhere to stand"));
+        let r = self.b.radius;
+        // A ship: all feet on one slope of at most 5 degrees, near but not on top of the person.
+        let flat = |d: DVec3| {
+            let plane = FEET.iter().map(|(x, z)| self.height(self.off(self.off(d, 90.0, *x), 0.0, *z)));
+            let (low, high) = plane.fold((f64::MAX, f64::MIN), |(a, b), h| (a.min(h), b.max(h)));
+            high - low < 1.2 && self.level(d) > 0.996
+        };
+        let park = ring(6.0, 500).filter(|(_, d)| *d > 30.0).map(|(h, d)| self.off(foot, h, d)).find(|d| flat(*d));
+        let ship = match park {
+            Some(d) => d * (r + self.height(d) + STANDING),
+            None => foot * (r + self.height(foot) + 80.0),
+        };
+        let heading = heading.unwrap_or_else(|| self.view(foot, 150.0, true).0);
+        Spot { group, name, body: i32::from(self.b.id), foot: foot * (r + self.height(foot) + 0.02), ship, heading, air: park.is_none() }
+    }
+}
+
+fn spots(world: &World) -> Vec<Spot> {
+    let moon = |id: u16| Moon { world, b: world.body(id).unwrap() };
+    let (oru, sill, hale) = (moon(body::ORU), moon(body::SILL), moon(body::HALE));
+    let mut all = Vec::new();
+
+    let vantry = direction(vantry::LAT, vantry::LON);
+    // Vantry's own x runs west and z north.
+    let canyon = |x: f64, z: f64| {
+        let (east, north) = compass(vantry);
+        (vantry * oru.b.radius - east * x + north * z).normalize()
+    };
+    all.push(oru.spot("Oru", "Canyon floor south of Vantry", canyon(vantry::middle(-3_000.0), -3_000.0), Some(0.0)));
+    all.push(oru.spot("Oru", "Canyon rim above Vantry", canyon(vantry::middle(600.0) + 640.0, 600.0), Some(90.0)));
+    all.push(oru.spot("Oru", "Broken peaks", canyon(vantry::middle(15_000.0), 15_000.0), Some(0.0)));
+    let cover = |m: &Moon, d: DVec3| land(m.b.ground.unwrap(), m.b.radius, d, 2.4).1;
+    let relief = |m: &Moon, d: DVec3, far: f64| m.view(d, far, true).1 + m.view(d, far, false).1;
+    all.push(oru.spot("Oru", "Dune sea", oru.best(|d| { let c = cover(&oru, d); if c.rock > 0.01 || c.salt > 0.01 || c.scrub > 0.0 { -1.0 } else { relief(&oru, d, 70.0).min(30.0) } }), None));
+    all.push(oru.spot("Oru", "Salt flat", oru.best(|d| cover(&oru, d).salt - relief(&oru, d, 300.0) * 0.01), None));
+    all.push(oru.spot("Oru", "Scrubland", oru.best(|d| cover(&oru, d).scrub - relief(&oru, d, 100.0) * 0.005), None));
+    all.push(oru.spot("Oru", "Cliff top", oru.best(|d| if oru.level(d) < 0.98 { -1.0 } else { oru.view(d, 60.0, true).1 }), None));
+    let foot = oru.best(|d| if oru.level(d) < 0.98 { -1.0 } else { oru.view(d, 60.0, false).1 });
+    all.push(oru.spot("Oru", "Foot of a cliff", foot, Some(oru.view(foot, 60.0, false).0)));
+    all.push(oru.spot("Oru", "Highest butte", oru.best(|d| oru.height(d)), None));
+    all.push(oru.spot("Oru", "Far north", direction(86.0, 20.0), None));
+    all.push(oru.spot("Oru", "Far side", direction(-10.0, vantry::LON + 180.0), None));
+
+    all.push(sill.spot("Sill", "Frozen sea", sill.best(|d| cover(&sill, d).salt - relief(&sill, d, 200.0) * 0.05), None));
+    let ridge = sill.best(|d| { let c = cover(&sill, d); if c.salt < 0.02 || c.rock > 0.1 { -1.0 } else { sill.view(d, 90.0, false).1 } });
+    all.push(sill.spot("Sill", "Pressure ridge", ridge, Some(sill.view(ridge, 90.0, false).0)));
+    all.push(sill.spot("Sill", "Edge of a crevasse", sill.best(|d| if sill.level(d) < 0.98 { -1.0 } else { sill.view(d, 30.0, true).1 }), None));
+    all.push(sill.spot("Sill", "Broken ice blocks", sill.best(|d| { let c = cover(&sill, d); if c.rock < 0.45 || c.rock > 0.51 { -1.0 } else { 10.0 - relief(&sill, d, 300.0) * 0.05 } }), None));
+    all.push(sill.spot("Sill", "Southern ice plain", direction(-80.0, 60.0), None));
+
+    all.push(hale.spot("Hale", "Crater rim", hale.best(|d| if hale.level(d) < 0.95 { -1.0 } else { hale.view(d, 400.0, true).1 - hale.view(d, 400.0, false).1.max(0.0) }), None));
+    all.push(hale.spot("Hale", "Floor of a deep crater", hale.best(|d| -hale.height(d)), None));
+    let step = hale.best(|d| { let c = cover(&hale, d); if hale.level(d) < 0.97 { -1.0 } else { c.rock * 20.0 + hale.view(d, 60.0, true).1.min(60.0) } });
+    all.push(hale.spot("Hale", "Steps of an old mine pit", step, None));
+    all.push(hale.spot("Hale", "South pole", direction(-87.0, 0.0), None));
+    all.push(hale.spot("Hale", "Highest point", hale.best(|d| hale.height(d)), None));
+
+    let belt = Belt::grindstone(world);
+    let home = belt.station().0;
+    for (name, least) in [("Beside a giant rock", 900.0), ("Among large rocks", 150.0), ("Among small rocks", 12.0)] {
+        let size = belt.data().sizes.iter().position(|s| s.least <= least && s.most > least).unwrap();
+        let reach = if least > 500.0 { 300_000.0 } else { 40.0 * least + 20_000.0 };
+        let rock = belt.rocks_of_size(size, home, reach).into_iter().find(|r| r.radius >= least).unwrap_or_else(|| panic!("no rock for {name}"));
+        // On the sunny side: the star is in the middle of the system.
+        let sun = -rock.centre.normalize();
+        let at = |far: f64| (0..200).map(|k| rock.centre + sun * (rock.radius * 1.3 + far + f64::from(k) * 25.0)).find(|p| belt.rocks_near(*p, 35.0, 0.0).is_empty()).unwrap();
+        all.push(Spot { group: "The belt", name, body: -1, foot: at(20.0), ship: at(120.0), heading: 0.0, air: true });
+    }
+    all
+}
+
+#[test]
+fn every_natural_spot_is_safe_on_foot_and_with_a_ship() {
+    let world = World::tamber();
+    let all = spots(&world);
+    let belt = Belt::grindstone(&world);
+    let mut lines = Vec::new();
+    for s in &all {
+        if let Ok(id) = u16::try_from(s.body) {
+            let r = world.body(id).unwrap().radius;
+            let over = |p: DVec3| p.length() - r - world.surface(id, p).unwrap().0;
+            assert!((0.0..0.1).contains(&over(s.foot)), "{}: feet {} up", s.name, over(s.foot));
+            let (h, clear) = (over(s.ship), s.ship.distance(s.foot));
+            assert!(if s.air { h > 50.0 } else { (h - STANDING).abs() < 0.1 && clear > 25.0 }, "{}: ship {h} up, {clear} away", s.name);
+        } else {
+            assert!(belt.rocks_near(s.foot, 5.0, 0.0).is_empty() && belt.rocks_near(s.ship, 30.0, 0.0).is_empty(), "{}", s.name);
+        }
+        let list = |p: DVec3| format!("[{:.3}, {:.3}, {:.3}]", p.x, p.y, p.z);
+        let id = s.name.to_lowercase().replace(' ', "_");
+        lines.push(format!("  {{\"id\": \"{id}\", \"group\": \"{}\", \"name\": \"{}\", \"body\": {}, \"foot\": {}, \"ship\": {}, \"heading\": {:.0}, \"air\": {}}}", s.group, s.name, s.body, list(s.foot), list(s.ship), s.heading, s.air));
+    }
+    if let Ok(path) = std::env::var("SPOTS") {
+        std::fs::write(path, format!("[\n{}\n]\n", lines.join(",\n"))).unwrap();
+    }
+}

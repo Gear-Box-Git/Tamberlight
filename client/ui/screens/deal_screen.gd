@@ -33,8 +33,8 @@ func build() -> void:
 	v.add_child(top)
 	var titles := UiKit.vbox(0)
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_title = UiKit.label("", "Title")
-	_sub = UiKit.label("")
+	_title = UiKit.wrapped("", "Title")
+	_sub = UiKit.wrapped("")
 	titles.add_child(_title)
 	titles.add_child(_sub)
 	top.add_child(titles)

@@ -1,11 +1,11 @@
 //! What crosses the network. The client only asks; the server decides.
 
-use crate::{deal::{DealAsk, DealNews}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::{deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 13;
+pub const PROTOCOL: u32 = 15;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -43,8 +43,13 @@ pub struct FootInput {
     pub jump: bool,
     /// Head turned to the front of the hand tool, or `None` with the tool put away.
     pub tool: Option<ToolHead>,
-    /// Tool trigger held.
+    /// Trigger held, of the tool or of a gun in hand.
     pub trigger: bool,
+    pub gun: GunHold,
+    /// Holding their breath to aim.
+    pub breath: bool,
+    /// Server time of the picture the player is looking at, so that shots are judged by what they saw.
+    pub seen: Tick,
 }
 
 impl Default for FootInput {
@@ -62,6 +67,9 @@ impl Default for FootInput {
             jump: false,
             tool: None,
             trigger: false,
+            gun: GunHold::default(),
+            breath: false,
+            seen: Tick(0),
         }
     }
 }
@@ -93,6 +101,7 @@ pub enum Action {
     /// Plot a crossing with the Wick drive instead, for ships that carry one. `None` clears it.
     PlotWick { to: Option<u16> },
     Say { channel: Channel, text: String },
+    Fight(FightAction),
     /// Trade and contracts.
     Deal(DealAsk),
     /// Only for test worlds, where someone looks for faults.
@@ -166,6 +175,11 @@ pub enum EntityKind {
     Ship { model: String },
     /// Key into `data/goods`.
     Crate { good: String },
+    /// What someone who died was carrying.
+    Pack { name: String },
+    /// Something thrown that stayed where it landed, a key into `data/gear/thrown.ron`. The pose is
+    /// the middle of its underside. Foam is a solid box of this size, metres; a light has none.
+    Stuck { kind: String, size: [f32; 3] },
     /// Built places with doors, lifts and desks. A file name in `client/assets/places`.
     /// Its `Spawn` is followed by a `PointChanged` for every point that is not shut.
     Place { name: String },
@@ -236,6 +250,7 @@ pub enum GameEvent {
     CrateDamaged { id: EntityId, condition: f32 },
     /// Sent when a crate is strapped down or let go, and after the spawn of each one that is strapped.
     CrateStrapped { id: EntityId, strapped: bool },
+    Fight(FightEvent),
     Deal(DealNews),
     /// Sent to everyone who sees the ship, and again to those who see it arrive.
     Wick { ship: EntityId, news: WickNews },

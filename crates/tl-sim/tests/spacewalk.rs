@@ -44,7 +44,7 @@ impl Space {
         // Ships go first, as on the server.
         self.ship.pos += self.vel.linear * TICK_DT;
         self.ship.rot = (self.ship.rot * DQuat::from_scaled_axis(self.vel.angular * TICK_DT)).normalize();
-        let ship = Aboard { id: SHIP, model: "tern", pose: self.ship, vel: self.vel, doors: &self.doors };
+        let ship = Aboard { id: SHIP, model: "tern", pose: self.ship, vel: self.vel, doors: &self.doors, air: None };
         let around = Around { world: &self.world, doors: &self.walls, ships: vec![ship], crates: vec![], tick: self.tick };
         step_person(&mut self.who, input, &around);
     }
@@ -151,7 +151,7 @@ fn stepping_out_keeps_the_ships_speed_and_shuts_the_helmet() {
     let yaw = s.who.last_input_yaw;
     for _ in 0..30 * 6 {
         s.step(&FootInput { move_dir: DVec3::NEG_Z, yaw, ..Default::default() });
-        let ship = Aboard { id: SHIP, model: "tern", pose: s.ship, vel: s.vel, doors: &s.doors };
+        let ship = Aboard { id: SHIP, model: "tern", pose: s.ship, vel: s.vel, doors: &s.doors, air: None };
         let around = Around { world: &s.world, doors: &s.walls, ships: vec![ship], crates: vec![], tick: s.tick };
         suit.step(pressure_at(&around, &s.who), false);
         assert_eq!(suit.helmet, s.who.frame != FrameId::Interior(SHIP));

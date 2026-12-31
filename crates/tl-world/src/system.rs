@@ -55,7 +55,9 @@ pub struct World {
     /// Ground reshaped for sites. Empty in the shipped world.
     works: Vec<Works>,
     /// Empty unless someone calls `open_caves`.
-    pub(crate) caves: std::sync::OnceLock<crate::cave::Caves>,
+    pub(crate) caves: std::sync::OnceLock<std::sync::Arc<crate::cave::Caves>>,
+    /// Empty unless someone calls `open_belt`.
+    pub(crate) belt: std::sync::OnceLock<crate::belt::Belt>,
 }
 
 /// Everything in a tick asks where the same few bodies are, thousands of times over, so each
@@ -98,9 +100,16 @@ impl World {
         Self::from_ron(include_str!("../../../data/world/system.ron")).expect("built-in world data is valid")
     }
 
-    /// The world this program plays in: with outposts if they are open.
+    /// The world this program plays in: with caves, the belt, and outposts if they are open.
     pub fn current() -> Self {
-        if outposts_open() { Self::with_sites() } else { Self::tamber() }
+        // Working out where cave walls meet the ground takes a second or two, so it is done once. No
+        // site reshapes the ground near a cave, so it is the same with and without outposts.
+        static CAVES: std::sync::OnceLock<std::sync::Arc<crate::cave::Caves>> = std::sync::OnceLock::new();
+        let world = if outposts_open() { Self::with_sites() } else { Self::tamber() };
+        let caves = CAVES.get_or_init(|| std::sync::Arc::new(crate::cave::Caves::built_in(&world)));
+        let _ = world.caves.set(caves.clone());
+        world.open_belt();
+        world
     }
 
     /// The shipped system plus every outpost in `data/world/sites.ron`, each a frame of its own,
@@ -157,7 +166,7 @@ impl World {
             }
         }
         static WORLDS: AtomicU64 = AtomicU64::new(1);
-        Ok(Self { key: WORLDS.fetch_add(1, Ordering::Relaxed), data, seats, works, caves: Default::default() })
+        Ok(Self { key: WORLDS.fetch_add(1, Ordering::Relaxed), data, seats, works, caves: Default::default(), belt: Default::default() })
     }
 
     pub fn bodies(&self) -> &[Body] {
@@ -402,6 +411,16 @@ mod tests {
             let id = (i % world.bodies().len() as u64) as u16;
             assert_eq!(world.body_pose(id, tick), world.body_pose_at(id, tick.0 as f64 * TICK_DT));
             assert_eq!(world.body_velocity(id, tick), world.find_velocity(id, tick));
+        }
+    }
+
+    #[test]
+    fn no_site_reshapes_the_ground_near_a_cave() {
+        // `World::current` shares one set of caves on the strength of this.
+        let world = World::with_sites();
+        for c in world.open_caves().all() {
+            let b = world.body(c.on).unwrap();
+            assert!(!world.works_near(b, c.body(DVec3::ZERO).normalize(), c.reach + 50.0), "{}", c.name);
         }
     }
 }

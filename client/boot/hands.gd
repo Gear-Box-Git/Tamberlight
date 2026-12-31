@@ -6,10 +6,12 @@ extends RefCounted
 ## A thing a little to the side is still what you mean; one behind you is not.
 const FACING := 0.35
 const CRATE_REACH := 2.2
+## As long as the server waits for the second ask.
+const WARN_SECONDS := 6.0
 const DOOR_REACH := 2.0
 const SEAT_REACH := 1.3
 ## From the feet to a button on a hull, which hangs at chest height.
-const BUTTON_REACH := 2.4
+const BUTTON_REACH := 3.0
 ## The server lets people trade up to 4 m apart.
 const TRADE_REACH := 3.0
 ## Where a crate goes down: this far in front of the feet.
@@ -18,6 +20,9 @@ const PUT_DOWN := 0.9
 const TOWERS := {"corrin": 5, "oru": 7}
 
 var entities: Node3D
+## Other parts of the game add what can be done near the feet here: functions from the feet to a
+## list of {"at", "reach", "text", "action"}.
+var more: Array[Callable] = []
 ## What `use` does now: {"text", "action"} or {"text", "screen"}. Empty when there is nothing.
 var use := {}
 var _me := -1
@@ -116,7 +121,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				t["screen"] = "jobs"
 			elif p["name"] in ["term_base", "term_bench"]:
 				t["screen"] = p["name"].trim_prefix("term_")
-			elif p["kind"] == "terminal":
+			elif p["kind"] == "terminal" and not _is_pump(p["name"]):
 				t["screen"] = "trade"
 			else:
 				t["action"] = _interact(id, p["name"])
@@ -128,9 +133,9 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 		for d: Dictionary in model.data.doors:
 			if ship != id and not "outside" in d["joins"]:
 				continue
-			var word := "Shut" if model.group_value(d["group"]) > 0.5 else "Open"
+			var words := _door_words(id, d)
 			for at: Vector3 in [d["pos"]] + (d.get("buttons", []) if ship != id else []):
-				out.append({"at": model.global_transform * at, "reach": DOOR_REACH if at == d["pos"] else BUTTON_REACH, "text": word + " the door", "action": _interact(id, d["name"])})
+				out.append({"at": model.global_transform * at, "reach": DOOR_REACH if at == d["pos"] else BUTTON_REACH, "text": words, "action": _interact(id, d["name"])})
 		if ship != id or not hands_free:
 			continue
 		for t: Dictionary in model.data.raw.get("terms", []):
@@ -143,6 +148,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			var words := "Take the pilot's seat" if s["role"] == "pilot" else "Sit down"
 			out.append({"at": model.global_transform * s["pos"], "reach": SEAT_REACH, "text": words, "action": _interact(id, s["name"])})
 	if hands_free:
+		for offer: Callable in more:
+			out.append_array(offer.call(feet))
 		for id: int in entities.crates:
 			if entities.crates[id] is CargoCrate and entities.crates[id].edge >= CargoCrate.FREIGHT_EDGE:
 				continue # a tonne; dock hands shift those
@@ -165,6 +172,8 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			return "Sit down"
 		"terminal" when p["name"].begins_with("term_jobs"):
 			return "Look at the job board"
+		"terminal" when _is_pump(p["name"]):
+			return "Fill the ship's tank, up to 200 credits"
 		"terminal" when p["name"] == "term_base":
 			return "See to the base"
 		"terminal" when p["name"] == "term_bench":
@@ -192,3 +201,27 @@ static func _in_front(pose: Dictionary) -> Dictionary:
 
 func _wrecked(me: Dictionary) -> bool:
 	return me.get("ship", {}).get("hull", 1.0) <= 0.0
+
+
+## The same names as `is_pump` in crates/tl-server/src/rescue.rs.
+static func _is_pump(point: String) -> bool:
+	return point.begins_with("term_fuel") or point == "term_ship"
+
+
+## The air in a room of a ship, 0 to 1.
+func _air(ship: int, room: String) -> float:
+	return entities.locks.get("%d/air_%s" % [ship, room], [1.0, 0.0])[0]
+
+
+## What using a ship's door would do, or what it is doing.
+func _door_words(ship: int, door: Dictionary) -> String:
+	var key := "%%d/%%s_%s" % door["name"]
+	if entities.locks.get(key % [ship, "wait"], [0.0, 0.0])[0] > 0.5:
+		var room: String = door["joins"][0]
+		for r: String in door["joins"]:
+			if r != "outside" and _air(ship, r) < _air(ship, room):
+				room = r
+		return "Stop. The door opens when the pressure matches, air now %d%%" % roundi(_air(ship, room) * 100.0)
+	if Time.get_ticks_msec() / 1000.0 - entities.locks.get(key % [ship, "warn"], [0.0, -100.0])[1] < WARN_SECONDS:
+		return "Press again to let all the air out and open the door to space"
+	return ("Shut" if entities.ships[ship].group_value(door["group"]) > 0.5 else "Open") + " the door"

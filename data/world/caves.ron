@@ -1,4 +1,4 @@
-// Caves, switched off until someone calls `World::open_caves`. See data/world/README.md.
+// Caves. `World::current()` opens them, on the server and the client. See data/world/README.md.
 // Metres in the cave's own level frame: at heading 0, +X is east, +Y up and +Z south.
 // nodes: name, middle of the floor, half width, height. The first tunnel is the main way through and
 // carries the safety line. Mouth nodes sit just outside, in front of the slope the tunnel enters.

@@ -63,6 +63,27 @@ func hint(id: String, text: String, literal := "") -> void:
 	hints.add_child(UiKeyHint.make(id, text, controls, false, literal))
 
 
+## Hints for menu keys, which are fixed: rows of [keyboard, controller, verb]. A flight stick follows from the controller.
+func show_hints(rows: Array) -> void:
+	for r in rows:
+		var k := UiKeyHint.make("", r[2], null, false, r[0])
+		k.set_meta("caps", r)
+		hints.add_child(k)
+	if controls != null:
+		controls.device_changed.connect(_relabel)
+		_relabel(controls.device)
+
+
+func _relabel(device: String) -> void:
+	for k in hints.get_children():
+		if k is UiKeyHint and k.has_meta("caps"):
+			k.fixed = k.get_meta("caps")[0 if device == "keys" else 1]
+			if device == "stick":
+				k.fixed = {"A": "Button 1", "B": "Button 2", "D-pad": "Hat"}.get(k.fixed, "")
+			k.visible = k.fixed != "" # with a stick, other pages are reached through their list
+			k.refresh()
+
+
 ## Return true when the screen used "back" itself, such as leaving a sub-page.
 func back() -> bool:
 	return false

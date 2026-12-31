@@ -1,13 +1,15 @@
 //! Which doors and lifts are open, so that what this player controls stops at the shut ones.
 
+use glam::{DVec3, Vec3};
 use std::collections::HashMap;
 use tl_core::make::ModuleLook;
 use tl_core::msg::{EntityKind, GameEvent, ToClient};
 use tl_core::{EntityId, FrameId, Pose, TICK_DT};
 use crate::view::View;
+use tl_sim::air::Air;
 use tl_sim::cabin::{cabin, CabinDoors};
 use tl_world::World;
-use tl_sim::place::{crate_block, Block};
+use tl_sim::place::{box_block, Block};
 use tl_sim::{base, scene, AllDoors, Aboard};
 
 #[derive(Default)]
@@ -75,7 +77,7 @@ impl Buildings {
 /// The ships in view and their own doors.
 #[derive(Default)]
 pub struct Ships {
-    all: HashMap<EntityId, (String, CabinDoors)>,
+    all: HashMap<EntityId, (String, CabinDoors, Air)>,
     /// As in `Buildings`.
     fresh: Option<EntityId>,
 }
@@ -84,11 +86,19 @@ impl Ships {
     pub fn hear(&mut self, m: &ToClient) {
         match m {
             ToClient::Spawn { id, kind: EntityKind::Ship { model }, .. } => {
-                self.all.insert(*id, (model.clone(), CabinDoors::default()));
+                let air = cabin(model).map_or(Air::default(), Air::new);
+                self.all.insert(*id, (model.clone(), CabinDoors::default(), air));
                 self.fresh = Some(*id);
             }
             ToClient::Event(GameEvent::PointChanged { target, point, open }) => {
-                let Some((model, doors)) = self.all.get_mut(target) else { return };
+                let Some((model, doors, air)) = self.all.get_mut(target) else { return };
+                if let (Some(room), Some(c)) = (point.strip_prefix("air_"), cabin(model)) {
+                    air.set(c, room, f64::from(*open));
+                }
+                // The rest is about the air: see `airlock.rs` in tl-server.
+                if cabin(model).is_none_or(|c| c.door(point).is_none()) {
+                    return;
+                }
                 doors.set(point, *open > 0.5);
                 if self.fresh == Some(*target) {
                     if let Some(c) = cabin(model) {
@@ -105,7 +115,7 @@ impl Ships {
     }
 
     pub fn step(&mut self) {
-        for (model, doors) in self.all.values_mut() {
+        for (model, doors, _) in self.all.values_mut() {
             if let Some(c) = cabin(model) {
                 doors.step(c, TICK_DT, |_| false);
             }
@@ -113,24 +123,27 @@ impl Ships {
     }
 
     pub fn aboard<'a>(&'a self, view: &View) -> Vec<Aboard<'a>> {
-        let one = |(id, (model, doors)): (&EntityId, &'a (String, CabinDoors))| {
-            Some(Aboard { id: *id, model, pose: view.pose(*id)?, vel: view.latest(*id)?.vel, doors })
+        let one = |(id, (model, doors, air)): (&EntityId, &'a (String, CabinDoors, Air))| {
+            Some(Aboard { id: *id, model, pose: view.pose(*id)?, vel: view.latest(*id)?.vel, doors, air: Some(air) })
         };
         self.all.iter().filter_map(one).collect()
     }
 }
 
-/// The crates in view and how long their sides are, metres.
+/// The crates and set foam in view, and their sizes, metres.
 #[derive(Default)]
 pub struct Crates {
-    all: HashMap<EntityId, f64>,
+    all: HashMap<EntityId, DVec3>,
 }
 
 impl Crates {
     /// `edge` gives the size of a crate of some good.
     pub fn hear(&mut self, m: &ToClient, edge: impl Fn(&str) -> f64) {
         match m {
-            ToClient::Spawn { id, kind: EntityKind::Crate { good }, .. } => drop(self.all.insert(*id, edge(good))),
+            ToClient::Spawn { id, kind: EntityKind::Crate { good }, .. } => drop(self.all.insert(*id, DVec3::splat(edge(good)))),
+            ToClient::Spawn { id, kind: EntityKind::Stuck { size, .. }, .. } if size[0] > 0.0 => {
+                self.all.insert(*id, Vec3::from_array(*size).as_dvec3());
+            }
             ToClient::Despawn { id } => drop(self.all.remove(id)),
             _ => {}
         }
@@ -138,9 +151,9 @@ impl Crates {
 
     /// Those nobody is carrying.
     pub fn solid(&self, view: &View) -> Vec<(FrameId, Block)> {
-        let one = |(id, edge): (&EntityId, &f64)| {
+        let one = |(id, size): (&EntityId, &DVec3)| {
             let pose = view.latest(*id).filter(|_| view.carrier(*id).is_none())?.pose;
-            Some((pose.frame, crate_block(&pose, *edge)))
+            Some((pose.frame, box_block(&pose, *size)))
         };
         self.all.iter().filter_map(one).collect()
     }

@@ -38,7 +38,7 @@ static func _leaving(s: UiState, c: UiControls) -> Array:
 
 static func _burn(s: UiState, c: UiControls) -> Array:
 	var out := []
-	if float(s.ship.get("panels", 1.0)) < 0.01 and not c.panels_open:
+	if float(s.ship.get("panels", 1.0)) < 0.01 and not c.panels_open and not s.ship.get("panels_lost", false):
 		out.append(_hint("panels", "Open the heat panels"))
 	if c.flight_mode != "Travel":
 		out.append(_hint("flight_mode", "Travel mode"))
@@ -63,7 +63,9 @@ static func _landing(s: UiState, c: UiControls) -> Array:
 		out.append(_hint("flight_mode", "Air mode"))
 	elif not c.autoland:
 		out.append(_hint("autoland", "Land for me"))
-	if not c.gear_down:
+	if c.autoland:
+		out.push_front(_hint("autoland", "Landing by itself. Take over"))
+	if not c.gear_down and not s.ship.get("gear_lost", false):
 		out.append(_hint("gear", "Landing gear"))
 	return out
 

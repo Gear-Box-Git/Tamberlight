@@ -24,7 +24,7 @@ $World.set_view(frame_id, x, y, z, seconds)
 
 ## How it works
 
-`TamberWorld` (`crates/tl-world/src/gd.rs`) works out where everything is and builds ground on worker threads. `ground.gdshader` paints it, `atmosphere.gdshader` lays haze over everything solid, and `sky.gdshader` ray-traces far bodies. `atmosphere_math.gd` repeats the haze sums for the sun's colour, so change both together. Colours were tuned with AgX at exposure 0.6.
+`TamberWorld` (`crates/tl-world/src/gd.rs`) works out where everything is and builds ground on worker threads. `ground.gdshader` paints it, `atmosphere.gdshader` lays haze over everything solid, and `sky.gdshader` ray-traces far bodies. `atmosphere_math.gd` repeats the haze sums for the sun's colour, so change both together. `make_ground.py` makes the four close-up pictures of sand, snow, dust and rock, and `make_noise.py` the broad noise; run them again after changing them. Colours were tuned with AgX at exposure 0.6.
 
 ## Captures without the rest of the game
 
@@ -36,22 +36,24 @@ xvfb-run -a -s "-screen 0 1280x720x24" $GODOT --path client res://world/lab/worl
 
 Needs Vulkan. In the cloud container, `apt install mesa-vulkan-drivers` first, or Godot quietly uses OpenGL and the haze is wrong.
 
-## The asteroid belt (off by default)
+## The asteroid belt
 
-`belt.tscn` draws the Grindstone. `world.tscn` does not contain it. To switch it on, add it next to the world and call both with the same numbers:
+`belt.tscn` draws the Grindstone. `client/boot/boot.gd` puts it next to the world and calls both with the same numbers:
 
 ```gdscript
 $Belt.position = $World.position
 $Belt.set_view(frame_id, x, y, z, seconds)
 ```
 
+- The rocks are solid on both sides: `crates/tl-sim` asks the same `World::belt()`, which `World::current()` opens.
 - It uses the light and sky of `world.tscn`, and starts its worker threads only when the camera nears the belt.
 - `$Belt.surroundings` holds `richness`, `danger` and `area`. `$Belt/Rocks.station()` is where Grindstone Station goes.
 - `TamberBelt` (`crates/tl-world/src/gd_belt.rs`) draws tiny rocks as points, larger ones as copies of 12 shared forms, and big rocks close by in pieces, like ground. `belt_band.gdshader` is the glow of the whole ring from afar, and fades out in air.
 - Captures: `lab/belt_lab.tscn`, used like `lab/world_lab.tscn`.
+
 ## Caves
 
-`cave.tscn` draws the caves in `data/world/caves.ron`. It is not in `world.tscn` or in the game. To switch it on, put it beside the world scene, move its root to the camera too, and:
+`cave.tscn` draws the caves in `data/world/caves.ron`. `client/boot/boot.gd` puts it beside the world scene, moves its root to the camera too, and calls:
 
 ```gdscript
 $Caves.open($World)                                # once, before the first set_view; cuts the holes in the ground
@@ -59,9 +61,9 @@ $World.set_view(frame_id, x, y, z, seconds)
 $Caves.set_view(frame_id, x, y, z, seconds)        # after the world's
 ```
 
-- The server must call `World::open_caves` as well, or it will collide with ground that is not drawn.
+- `World::current()` opens the caves on server and client, so people and ships in `crates/tl-sim` meet the walls that are drawn. A world made any other way must call `World::open_caves` itself.
 - `$Caves.surroundings` has `near`, `unfinished`, and when inside a cave `cave`, `darkness`, `wind` and `under_water`.
-- The scene brings no lamp. Walls take daylight only near a mouth, so without one it is black inside.
+- Walls take daylight only near a mouth. `$Caves.light_way(camera.global_basis, on_foot)` shines a suit lamp that comes on by itself in the dark.
 - `TamberCaves` (`crates/tl-world/src/gd_cave.rs`) builds chunks at three levels of detail on two threads. `cave.gdshader` paints all four kinds and darkens what is seen through water; `cave_water.gdshader` mirrors what is on screen.
 
 `lab/cave_lab.tscn` saves stills the same way as `world_lab.tscn`, with a suit lamp.

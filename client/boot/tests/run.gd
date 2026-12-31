@@ -15,6 +15,7 @@ class Things:
 	var crates := {}
 	var goods := {}
 	var people := {}
+	var locks := {}
 
 
 func _initialize() -> void:
@@ -64,6 +65,16 @@ func _run() -> void:
 	expect(offer(hands, me, -1, ground, button), ["Open the door"])
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 2, "point": "door_side"})
 	expect(offer(hands, me, 2, ground, button), [])
+
+	# In space the door waits for the air, and says so. The hold is only emptied when asked twice.
+	var now := Time.get_ticks_msec() / 1000.0
+	all.locks = {"2/wait_door_side": [1.0, now], "2/air_airlock": [0.4, now]}
+	expect(offer(hands, me, -1, ground, button), ["Stop. The door opens when the pressure matches, air now 40%"])
+	all.locks = {"2/wait_door_side": [0.0, now], "2/air_airlock": [0.4, now]}
+	expect(offer(hands, me, -1, ground, button), ["Open the door"])
+	all.locks = {"2/warn_door_side": [1.0, now]}
+	expect(offer(hands, me, -1, ground, button), ["Press again to let all the air out and open the door to space"])
+	all.locks = {}
 
 	# A crate: lift it, then put it down in front.
 	expect(offer(hands, me, -1, Vector3(500, 0, 0), crate.position), ["Pick up the crate"])
@@ -185,6 +196,23 @@ func _run() -> void:
 	expect(hints.call(), ["Take out the scanner"])
 	expect(tools.input(me, change, trigger), {"tool": "Scan", "trigger": true})
 	expect(hints.call(), ["Scan it (hold)", "Take out the cutter"])
+	# Guns share the button. They come first, unless there is work for a tool here.
+	tools.guns = Guns.new()
+	tools.head = ""
+	var next := func() -> String:
+		var what := tools._next(me)
+		tools.head = "" if what.begins_with("gun:") else what
+		tools.guns.hand = int(what.trim_prefix("gun:")) if what.begins_with("gun:") else -1
+		return what
+	expect(range(6).map(func(_i: int) -> String: return next.call()), ["Scan", "Cutter", "Drill", "gun:0", "gun:1", ""])
+	tools.guns.hand = 0
+	expect(tools.input(me, nothing, trigger), {"tool": null, "trigger": false})
+	tools.guns.hand = -1
+	me["marks"] = []
+	tools.prompts(me, [], view)
+	expect(range(5).map(func(_i: int) -> String: return next.call()), ["gun:0", "gun:1", "Cutter", "Drill", ""])
+	tools.guns.free()
+	me["marks"] = [{"position": rock.position, "way": Vector3.UP, "radius": 4.0, "ship": false, "tool": "Scan", "look": "Steam", "next": true}]
 	var marks := JobMarks.new()
 	all.add_child(marks)
 	marks.show_marks([{"position": Vector3(1, 2, 3), "way": Vector3.FORWARD, "radius": 60.0, "ship": true, "tool": null, "look": "", "next": true}] + me["marks"])
@@ -224,12 +252,56 @@ func _run() -> void:
 	expect(guide.markers(st, all, Vector3.ZERO, -1, false).size(), 1)
 
 	await _outposts()
+	await _warm_up()
+	await _freeze_line()
 
 	print("boot: %d checks, %d failed" % [checks, failed])
 	quit(1 if failed > 0 or checks < 83 else 0)
 
 
 ## Outposts come and go in flight, so building one must never hold a frame up for long.
+## Everything given to the warm-up is drawn once and thrown away, and says so when it is done.
+func _warm_up() -> void:
+	var warm := WarmUp.new()
+	root.add_child(warm)
+	var fixed := warm.get_child_count()
+	var tree := Node3D.new()
+	for i in 20:
+		var m := MeshInstance3D.new()
+		m.mesh = BoxMesh.new()
+		tree.add_child(m)
+	warm.show_all(tree)
+	tree.free()
+	warm.show_effects()
+	expect(warm.is_done(), false)
+	var frames := 0
+	while not warm.is_done() and frames < 200:
+		await process_frame
+		frames += 1
+	await process_frame
+	expect(warm.is_done(), true)
+	expect(warm.get_child_count(), fixed)
+	expect(warm.find_children("*", "GPUParticles3D", true, false).size(), 0)
+	warm.free()
+
+
+## A slow frame gets a line that names what the game was doing in it.
+func _freeze_line() -> void:
+	var log := FrameLog.begin(self)
+	await process_frame
+	await process_frame
+	var before := log.freezes
+	FrameLog.doing("a slow test")
+	OS.delay_msec(80)
+	await process_frame
+	await process_frame
+	expect(log.freezes > before, true)
+	var text := FileAccess.get_file_as_string("user://" + FrameLog.FILE)
+	var found := Array(text.split("\n")).filter(func(l: String) -> bool: return l.begins_with("freeze") and l.contains("a slow test 8"))
+	expect(found.size(), 1)
+	expect(FrameLog.begin(self) == log, true)
+
+
 func _outposts() -> void:
 	var scenery: Node3D = (load("res://boot/scenery.gd") as GDScript).new()
 	root.add_child(scenery)
@@ -269,3 +341,19 @@ func expect(got: Variant, want: Variant) -> void:
 	if got != want:
 		failed += 1
 		push_error("check %d: got %s, wanted %s" % [checks, got, want])
+
+
+## As much of `Fight` as `ToolChoice` asks about.
+class Guns:
+	extends Node
+	var on := true
+	var hand := -1
+
+	func guns() -> Array:
+		return [{"name": "Courier"}, {"name": "Steward"}]
+
+	func in_hand() -> int:
+		return hand
+
+	func is_down() -> bool:
+		return false

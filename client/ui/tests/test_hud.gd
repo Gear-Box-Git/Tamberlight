@@ -281,6 +281,10 @@ func test_flying_shows_the_next_key() -> void:
 	same(next.call(), ["panels", "flight_mode", "gear"], "coming down")
 	c.flight_mode = "Air"
 	same(next.call(), ["panels", "autoland", "gear"], "the ship can land itself once in air mode")
+	c.autoland = true
+	same(next.call(), ["autoland", "panels", "gear"], "and says so while it does")
+	s.ship["gear_lost"] = true
+	same(next.call(), ["autoland", "panels"], "no asking for legs that are gone")
 	for id in ["lift_engines", "push_up", "push_forward", "gear", "panels", "flight_mode", "throttle_up", "autoland"]:
 		check(UiActions.ALL.has(id), "%s is a real action" % id)
 	c.free()
@@ -343,3 +347,12 @@ class FakeGame:
 	extends RefCounted
 	var sent: Array = []
 	func request(a: Dictionary) -> void: sent.append(a)
+
+
+func test_every_ship_fault_has_a_warning() -> void:
+	var s := UiState.new()
+	s.context = "pilot"
+	for f: Array in [["too_hot", "Hull too hot"], ["too_fast_for_gear", "Too fast for the landing gear"], ["sinking_fast", "Coming down too fast"],
+			["gear_lost", "Landing gear torn off"], ["panels_lost", "Heat panels torn off"], ["flap_jammed", "A flap is jammed"]]:
+		s.ship = {f[0]: true, "gear": 0.0, "panels": 0.0}
+		same(UiWarnings.of(s).map(func(w: Dictionary) -> bool: return w["text"].begins_with(f[1])), [true], f[0])

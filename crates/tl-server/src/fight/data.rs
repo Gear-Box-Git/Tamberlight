@@ -1,0 +1,112 @@
+//! `data/fight/fight.ron`, built into the program.
+
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use tl_body::Grade;
+use tl_gear::{
+    armour::Weight,
+    catalogue::{Catalogue, Maker},
+};
+use tl_sim::scene;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum Side {
+    Law,
+    Folk,
+    Outlaw,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KindSpec {
+    pub side: Side,
+    pub names: Vec<String>,
+    pub gun: Option<String>,
+    pub armour: Option<(Maker, Weight)>,
+    pub miss: f64,
+    pub react: f64,
+    pub sees: f64,
+    pub bounty: i64,
+    pub back: i64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Group {
+    pub kind: String,
+    pub place: String,
+    #[serde(default)]
+    pub spots: Vec<String>,
+    #[serde(default)]
+    pub camp: Vec<(f64, f64)>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BedPoint {
+    pub place: String,
+    pub point: String,
+    pub name: String,
+    pub grade: Grade,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum Ware {
+    Guns,
+    Parts,
+    Ammo,
+    Blades,
+    Thrown,
+    Armour,
+    Care,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shelf {
+    pub place: String,
+    pub point: String,
+    pub sells: Vec<Ware>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FightData {
+    pub air: f64,
+    pub pack_waits: i64,
+    pub hearing: f64,
+    pub again: i64,
+    pub dead_percent: i64,
+    pub kinds: BTreeMap<String, KindSpec>,
+    pub groups: Vec<Group>,
+    pub beds: Vec<BedPoint>,
+    pub shelves: Vec<Shelf>,
+    pub dressing_price: i64,
+    pub ammo_price: f64,
+}
+
+impl FightData {
+    pub fn standard() -> Self {
+        ron::from_str(include_str!("../../../../data/fight/fight.ron")).expect("data/fight/fight.ron")
+    }
+
+    /// Every name in the file must exist.
+    pub fn check(&self, cat: &Catalogue) -> Result<(), String> {
+        let point = |place: &str, name: &str| scene().iter().any(|b| b.name == place && b.place.point(name).is_some());
+        for g in &self.groups {
+            self.kinds.get(&g.kind).ok_or(format!("no kind {}", g.kind))?;
+            let place = scene().iter().find(|b| b.name == g.place).ok_or(format!("no place {}", g.place))?;
+            if let Some(s) = g.spots.iter().find(|s| place.place.spawn(s).is_none()) {
+                return Err(format!("no spot {s} in {}", g.place));
+            }
+        }
+        if let Some(k) = self.kinds.values().find(|k| k.names.is_empty() || k.gun.as_ref().is_some_and(|g| cat.gun(g).is_none())) {
+            return Err(format!("no names or no such gun: {k:?}"));
+        }
+        let points = self.beds.iter().map(|b| (&b.place, &b.point)).chain(self.shelves.iter().map(|s| (&s.place, &s.point)));
+        match points.into_iter().find(|(place, p)| !point(place, p)) {
+            Some((place, p)) => Err(format!("no point {p} in {place}")),
+            None => Ok(()),
+        }
+    }
+}

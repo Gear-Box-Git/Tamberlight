@@ -32,6 +32,9 @@ def main():
         t = time.time()
         set_lod(lod)
         print(f"lod {lod}:", mod.build().export(out), f"{time.time()-t:.0f}s", flush=True)
+    if o.lods == "0,1,2":
+        import solids
+        print("solids:", solids.fill(out), flush=True)
     if not o.no_check:
         import check
         sys.exit(check.main([out]))

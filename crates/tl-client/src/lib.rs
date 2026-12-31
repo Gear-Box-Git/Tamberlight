@@ -3,6 +3,7 @@
 pub mod combat;
 pub mod deals;
 pub mod doors;
+mod fight;
 mod game;
 pub mod jobs;
 pub mod link;
@@ -21,5 +22,23 @@ use tl_world as _;
 
 struct Tamberlight;
 
+/// Works out where the caves meet the ground, which takes a second or two, while the loading screen is up.
+static CAVES: std::sync::Mutex<Option<std::thread::JoinHandle<()>>> = std::sync::Mutex::new(None);
+
 #[gdextension]
-unsafe impl ExtensionLibrary for Tamberlight {}
+unsafe impl ExtensionLibrary for Tamberlight {
+    fn on_stage_init(stage: InitStage) {
+        if stage == InitStage::Scene {
+            *CAVES.lock().unwrap() = Some(std::thread::spawn(|| drop(tl_world::World::current())));
+        }
+    }
+
+    fn on_stage_deinit(stage: InitStage) {
+        // The library is closed next, and code that is still running would go with it.
+        if stage == InitStage::Scene {
+            if let Some(t) = CAVES.lock().unwrap().take() {
+                let _ = t.join();
+            }
+        }
+    }
+}
