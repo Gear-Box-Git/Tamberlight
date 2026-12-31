@@ -57,6 +57,20 @@ func _run() -> void:
 	expect(hands.press(me, 2, use), {"type": "Interact", "target": 2, "point": "seat_pilot"})
 	expect(offer(hands, me, -1, seat + Vector3(0, 0, 1), seat), [])
 
+	# The drawers under the Tern's bench: the one looked at, open and shut, and nothing is asked of the server.
+	for n in [1, 5]:
+		var drawer: Node3D = tern.find_child("drawer_bench_%d" % n, true, false)
+		var eyes := drawer.global_position + Vector3(0, 0.9, 1.0)
+		var looking := Transform3D(Basis.looking_at(drawer.global_position - eyes), eyes)
+		var stand := eyes - Vector3(0, 1.65, 0)
+		expect(hands.look(me, 2, stand, looking).map(func(p: Dictionary) -> String: return p["text"]), ["Open the drawer"])
+		expect(String(hands.use["drawer"]), "drawer_bench_%d" % n)
+		expect(hands.press(me, 2, use), {})
+		tern.set_group("drawer_bench_%d" % n, 1.0)
+		looking = Transform3D(Basis.looking_at(drawer.global_position - eyes), eyes)
+		expect(hands.look(me, 2, stand, looking).map(func(p: Dictionary) -> String: return p["text"]), ["Shut the drawer"])
+		tern.set_group("drawer_bench_%d" % n, 0.0)
+
 	# Nobody can sit on a bench yet, so none is offered.
 	for p: Dictionary in vantry.points():
 		if p["kind"] == "seat":
