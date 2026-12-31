@@ -9,9 +9,9 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import Mesh, rx, ry
+from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
-from ..kits.ostrell import H, KIT as OSTRELL, TALL, armour, bx, mc, mouth, on_quad, plate, quad_frame, sl, slits, teeth
+from ..kits.ostrell import _bars, H, KIT as OSTRELL, TALL, armour, bx, mc, mouth, on_quad, plate, quad_frame, sl, slits, teeth
 from ..kits.station import KIT as STATION
 from ..ostrell.common import bxbeam, cut, door, lift, ring, room, side, sign
 
@@ -146,7 +146,7 @@ def hull(p):
 def hangar(p):
     g = np.random.default_rng(41)
     m = Mesh()
-    m.slab("concrete", -HX, HX, -0.4, 0, HZ0 - 0.6, HZ1, bevel=0, solid=True, color=0.5)
+    m.slab("concrete", -HX, HX, -0.4, 0, HZ0 - 0.6, HZ1 + 0.12, bevel=0, solid=True, color=0.5)
     for s in (-1, 1):
         x = s * HX
         z0, z1 = (HZ1, HZ0) if s > 0 else (HZ0, HZ1)
@@ -160,12 +160,25 @@ def hangar(p):
             r = ry(180) if s > 0 else np.eye(3)
             plate(m, "mid", o, 0.7, (x, 0, z + 0.35 * s), r)
             for y in (0.9, 3.0, 5.2):
-                m.box("black", (0.02, 0.5, 0.34), (x - s * (0.95 if y < 1 else 0.68), y, z), bevel=0)
+                at = lambda h: float(np.interp(h, (0, 1.2, 6.2, HH), (1.0, 0.7, 0.55, 3.6)))  # how far the frame stands out
+                lean = np.degrees(np.arctan2(at(y + 0.25) - at(y - 0.25), 0.5))
+                m.box("black", (0.02, 0.5, 0.34), (x - s * at(y), y, z), rz(s * lean), bevel=0)
             m.collide((1.0, HH, 0.7), (x - s * 0.5, HH / 2, z))
-            m.box("lamp_red", (0.12, 0.18, 0.3), (x - s * 1.0, 6.6, z), bevel=0)
-        m.rod("yellow", (x - s * 0.95, 1.15, HZ0 + 1), (x - s * 0.95, 1.15, HZ1), 0.035, seg=8)
+            m.box("lamp_red", (0.16, 0.18, 0.3), (x - s * at(6.6), 6.6, z), bevel=0.02)
+        for i in (3, 4) if s > 0 else (4,):  # hand rails where no gear stands, from frame to frame
+            z = HZ0 + 3.6 + 6.8 * i
+            for y in (0.6, 1.15):
+                m.rod("yellow", (x - s * 0.75, y, z + 0.3), (x - s * 0.75, y, z + 6.5), 0.03, seg=14)
+            for t in (2.3, 4.5):
+                m.rod("yellow", (x - s * 0.75, 0, z + t), (x - s * 0.75, 1.15, z + t), 0.03, seg=14)
+                m.cyl("steel_dark", 0.07, 0.014, (x - s * 0.75, 0, z + t), seg=18)
+            m.collide((0.1, 1.2, 6.2), (x - s * 0.75, 0.6, z + 3.4))
         for k, (y, r, c) in enumerate(((7.4, 0.22, "steel_dark"), (8.0, 0.12, "orange"), (8.4, 0.12, "steel"))):
-            m.rod(c, (x - s * 0.45, y, HZ0), (x - s * 0.45, y, HZ1), r, seg=10)
+            m.rod(c, (x - s * 0.45, y, HZ0), (x - s * 0.45, y, HZ1), r, seg=20)
+        # shut the slot between the mouth of the bay and the wall, and the one beside the door to the passage
+        sl(m, "cream", *sorted((x - s * 0.01, x + s * 0.4)), -0.3, MH, HZ0 - 0.75, HZ0 + 0.3, bevel=0)
+        m.collide((0.5, MH, 6), (x + s * 0.25, MH / 2, HZ0 - 2.6))
+        sl(m, "grey", *sorted((s * 1.95, s * 2.4)), -0.3, H + 0.1, HZ1 - 0.015, HZ1 + 0.13, bevel=0, solid=True)
     # roof: beams, square lamps, crane rails
     sl(m, "roof", -HX, HX, HH, HH + 0.6, HZ0, HZ1, bevel=0)
     m.collide((2 * HX, 0.6, HZ1 - HZ0), (0, HH + 0.3, (HZ0 + HZ1) / 2))
@@ -190,6 +203,8 @@ def hangar(p):
         bx(m, "mid", (0.18, 2.4, 0.5), (-7 + 2 * i, 6.6, HZ1 - 0.2))
     bx(m, "mid", (14.6, 0.35, 0.9), (0, 5.3, HZ1 - 0.35), bevel=0.05)
     bx(m, "mid", (14.6, 0.35, 0.9), (0, 7.95, HZ1 - 0.35), bevel=0.05)
+    for x, y, w, h in ((0, 9.55, 11.6, 1.9), (0, 3.02, 4.6, 0.36), (-14, 6.2, 4.6, 1.2), (14, 6.2, 5.6, 1.2)):  # boards the words are on
+        bx(m, "belly", (w, h, 0.13), (x, y, HZ1 - 0.055), bevel=0.02)
     m.text("paint_white", "OSTRELL 04", 1.3, (0, 9.1, HZ1 - 0.12), ry(180), depth=0.03, track=0.1)
     m.text("paint_white", "ALL PERSONS WILL BE SCANNED", 0.2, (0, 2.95, HZ1 - 0.12), ry(180), depth=0.01, track=0.08)
     for s, t in ((-1, "FUEL"), (1, "REPAIR")):
@@ -224,26 +239,26 @@ def hangar(p):
             a, b = edge[i], edge[i + 1]
             for z in (-0.27, 0.27):
                 off = 0.35 if up_ else -0.35
-                d.beam("yellow" if i % 2 else "black", (a[0], a[1] + off, z), (b[0], b[1] + off, z), 0.45, 0.05)
+                d.beam("yellow" if i % 2 else "black", (a[0], a[1] + off, z), (b[0], b[1] + off, z), 0.45, 0.05 + 0.012 * (i % 2), bevel=0)
         lo, hi = (5.5, MH + 0.8) if up_ else (-0.5, 5.5)
-        d.collide((2 * HX, hi - lo, 0.5), (0, (hi + lo) / 2, 0))
+        d.collide((2 * HX, hi - lo, 0.84), (0, (hi + lo) / 2, 0))
         p.moving(name, "bay", d, (0, 0, HZ0 + 0.8), (0, 5.9 if up_ else -6.6, 0), 9.0, radius=4.0, use_at=(-19.5, 0, HZ0 + 5))
     # working gear
     p.put("ob_p_fuel", (-19.2, 0, -44), 90)
     p.point("term_fuel", "terminal", (-17.4, 0, -44), 1.8, label="Fuel")
     p.put("ob_p_repair", (17.6, 0, -47), -90)
-    p.put("pr_terminal", (16.4, 0, -41.8), -90)
+    p.put("ob_p_terminal_repair", (16.4, 0, -41.8), -90)
     p.point("term_repair", "terminal", (15.5, 0, -41.8), 1.8, label="Repair")
-    p.put("pr_terminal", (-15.6, 0, -34), 90)
+    p.put("pr_terminal_ship", (-15.6, 0, -34), 90)
     p.point("term_ship", "terminal", (-14.7, 0, -34), 1.8, label="Ship")
     for x, yaw in ((-3.4, 180), (3.4, 180), (-5.8, 180), (5.8, 180)):
         p.put("ob_p_barrier", (x, 0, -30.4), yaw)
-    for i, z in enumerate((-65.6, -58.8, -52.0)):
-        p.put("ob_p_lockers", (21.55, 0, z + 0.2), -90)
-        p.put("ob_p_lockers", (21.55, 0, z - 1.7), -90)
+    for i, z in enumerate((-68.0, -61.2, -54.4)):  # one bay each, between the wall frames
+        p.put("ob_p_lockers", (21.6, 0, z + 0.98), -90)
+        p.put(("ob_p_lockers_kit", "ob_p_shelf_b", "ob_p_shelf")[i], (21.6, 0, z - 0.98), -90)
         p.put("ob_p_gunrack", (-21.6, 0, z), 90)
     for c, x, y, z, a in (("green", 19.2, 0, -33.2, 4), ("white", 19.2, 0, -31.7, -3), ("green", 19.1, 1.25, -32.4, 8), ("orange", 17.6, 0, -32.2, 0),
-                          ("green", -19.4, 0, -53, 2), ("teal", -19.4, 0, -54.6, -4), ("green", -19.0, 0, -37.2, 12)):
+                          ("green", -19.8, 0, -47.0, 2), ("teal", -19.8, 0, -48.6, -4), ("green", -19.0, 0, -37.2, 12)):
         p.put(f"pr_crate_{c}", (x, y, z), a, tint="#C9CEC4")
     p.put("pr_workbench", (17, 0, -28), 180)
     p.put("pr_tool_cart_yellow", (14.8, 0, -51), 60)
@@ -261,6 +276,7 @@ def decks(p):
     room(p, -2, 2, -26.4, 1.6, run=True, doors=(("w", 2), ("e", 2), ("w", 5), ("e", 5)),
          special={("n", 0): "ob_bulkhead_door", ("s", 0): "ob_bulkhead_door", ("w", 1): "ob_wall_service", ("e", 3): "ob_wall_service",
                   ("w", 3): "ob_wall_rail", ("e", 1): "ob_wall_rail", ("w", 6): "ob_wall_service", ("e", 4): "ob_wall_rail", ("w", 4): "ob_wall_rail"})
+    p.put("ob_bulkhead_door", (0, 0, HZ1), 180)  # the same door seen from the hangar
     door(p, "door_scan", (0, 0, -26.7))
     p.put("ob_p_scan_gate", (0, 0, -23.4))
     p.put("ob_p_jumpseat", (-1.62, 0, -9.4), 90)
@@ -278,20 +294,17 @@ def decks(p):
     # stores: Nash's counter and racks
     room(p, -14.6, -2.6, -22.4, -10.4, doors=(("e", 1),), special={("n", 2): "ob_wall_service", ("s", 0): "ob_wall_rail"})
     p.put("ob_p_counter", (-8.6, 0, -16.4), 90)
-    sl(m, "mid", -8.75, -8.45, 0, 1.05, -22.0, -18.45, solid=True)
-    for i in range(12):  # wire cage each side of the counter
-        for z0, z1 in ((-22.0, -18.45), (-14.35, -12.2)):
-            z = z0 + (z1 - z0) * i / 11
-            m.rod("steel_dark", (-8.6, 1.0 if z0 < -20 else 0, z), (-8.6, H, z), 0.012, seg=6)
-    for y in (0.4, 1.7, 2.4):
-        m.rod("steel_dark", (-8.6, y, -14.35), (-8.6, y, -12.2), 0.016, seg=6)
-        if y > 1:
-            m.rod("steel_dark", (-8.6, y, -22), (-8.6, y, -18.45), 0.016, seg=6)
-    m.collide((0.1, H, 2.15), (-8.6, H / 2, -13.27)).collide((0.1, H - 1, 3.55), (-8.6, 1 + (H - 1) / 2, -20.2))
-    for z in (-20.4, -18.2, -14.6, -12.4):
-        p.put("ob_p_shelf", (-14.6 + TALL + 0.28, 0, z), 90)
-    p.put("ob_p_shelf", (-11.6, 0, -22.4 + TALL + 0.28))
-    p.put("ob_p_table", (-5.2, 0, -20.6), 0)
+    sl(m, "mid", -8.72, -8.48, 0, 1.0, -22.36, -18.65, solid=True)
+    cage = Mesh()  # bars from the counter to the wall on one side, and to the keeper's way through on the other
+    _bars(cage, 18.6, 22.36, lean1=True)
+    _bars(cage, 12.2, 14.2)
+    m.merge(cage, (-8.6, 0, 0), ry(90))
+    for z in (-18.6, -14.2, -12.2):
+        bx(m, "yellow", (0.07, H, 0.07), (-8.6, H / 2, z), bevel=0.006)
+    for z, k in ((-20.4, "ob_p_shelf"), (-18.2, "ob_p_shelf_b"), (-14.6, "ob_p_shelf_parts"), (-12.4, "ob_p_shelf")):
+        p.put(k, (-14.6 + TALL + 0.28, 0, z), 90)
+    p.put("ob_p_shelf_b", (-11.6, 0, -22.4 + TALL + 0.28))
+    p.put("ob_p_table_b", (-5.2, 0, -20.6), 0)
     p.put("ob_p_lockers", (-5.4, 0, -10.7), 180)
     p.put("pr_crate_green", (-10.6, 0, -11.6), 5)
     p.point("term_shop", "terminal", (-7.7, 0, -16.4), 1.8, label="Stores")
@@ -304,11 +317,11 @@ def decks(p):
     p.put("ob_p_jobs", (8.6, 0, -22.4 + TALL + 0.1))
     p.point("term_jobs", "terminal", (8.6, 0, -20.9), 1.8, label="Bounties and jobs")
     p.put("ob_p_memorial", (14.6 - TALL - 0.06, 0, -16.4), -90)
-    for z in (-17.9, -14.9):
-        p.put("ob_p_table", (9.6, 0, z))
+    for z, k in ((-17.9, "ob_p_table"), (-14.9, "ob_p_table_b")):
+        p.put(k, (9.6, 0, z))
     p.put("ob_p_gunrack", (6.2, 0, -10.7), 180)
     p.put("ob_p_gunrack", (8.6, 0, -10.7), 180)
-    p.put("ob_p_lockers", (11.4, 0, -10.7), 180)
+    p.put("ob_p_lockers_kit", (11.4, 0, -10.7), 180)
     for z in (-20.6, -19.7):
         p.put("ob_p_jumpseat", (3.0, 0, z), 90)
     p.put("ob_p_plot", (5.0, 0, -19.4), scale=0.75)
@@ -319,10 +332,10 @@ def decks(p):
     # barracks
     room(p, -14.6, -2.6, -6.4, 1.6, doors=(("e", 0),), special={("n", 2): "ob_wall_service", ("w", 0): "ob_wall_rail", ("w", 1): "ob_wall_rail"})
     for i, x in enumerate((-12.9, -10.3, -7.7)):
-        p.put("ob_p_bunk", (x, 0, -6.4 + TALL + 0.5))
+        p.put("ob_p_bunk_b" if i == 1 else "ob_p_bunk", (x, 0, -6.4 + TALL + 0.5))
         if i < 2:
             p.put("ob_p_bunk", (x, 0, 1.6 - TALL - 0.5), 180)
-    p.put("ob_p_lockers", (-7.4, 0, 1.3), 180)
+    p.put("ob_p_lockers_kit", (-7.4, 0, 1.3), 180)
     p.put("ob_p_lockers", (-5.4, 0, 1.3), 180)
     p.put("pr_bench", (-6.4, 0, -0.6))
     p.point("bed_1", "bed", (-7.7, 0, -4.4), 1.5, label="Sleep")
@@ -337,8 +350,8 @@ def decks(p):
     for i, x in enumerate((6.4, 9.0)):
         p.put("ob_p_medbed", (x, 0, 1.6 - TALL - 1.1), 180)
         p.point(f"bed_med_{i + 1}", "bed", (x - 1.1, 0, -0.4), 1.5, label="Medical bed")
-    p.put("ob_p_lockers", (7.6, 0, -6.1), tint="#F2F4F0")
-    p.put("ob_p_console", (9.75, 0, -4.3), -90)
+    p.put("ob_p_lockers_med", (7.2, 0, -6.1))
+    p.put("ob_p_console_med", (9.75, 0, -4.3), -90)
     p.put("ob_p_chair", (8.75, 0, -4.3), 90)
     p.spawn("clinic", (4.4, 0.04, -2.4), 180)
     p.light((6.6, 2.7, -2.4), "#F4F8FF", 3.4, 10, far=45)
@@ -360,9 +373,9 @@ def command(p):
     sl(m, "mid", -12, 12, b, y + H, z0 - 0.3, z0, bevel=0.02, solid=True)
     for s in (-1, 1):
         sl(m, "mid", *sorted((s * hw, s * 12)), a, b, z0 - 0.3, z0, bevel=0.02, solid=True)
-        sl(m, "belly", *sorted((s * hw, s * (hw + 0.3))), a - 0.1, b + 0.1, z0 - 2.2, z0 - 0.25, bevel=0)
-    sl(m, "belly", -hw, hw, a - 0.2, a, z0 - 2.3, z0 - 0.2, bevel=0)
-    sl(m, "belly", -hw, hw, b, b + 0.2, z0 - 1.9, z0 - 0.2, bevel=0)
+        sl(m, "belly", *sorted((s * hw, s * (hw + 0.3))), a, b, z0 - 2.2, z0 - 0.3, bevel=0)
+    sl(m, "belly", -hw, hw, a - 0.2, a, z0 - 2.3, z0 - 0.3, bevel=0)
+    sl(m, "belly", -hw, hw, b, b + 0.2, z0 - 1.9, z0 - 0.3, bevel=0)
     m.box("glass", (2 * hw, b - a, 0.03), (0, (a + b) / 2, z0 - 0.7), bevel=0)
     m.collide((2 * hw, b - a, 0.2), (0, (a + b) / 2, z0 - 0.7))
     for i in range(7):
@@ -378,15 +391,15 @@ def command(p):
         m.rod("orange", (s * 3.5, y + 1.15, -6.5), (s * 3.5, y + 1.15, -2.7), 0.024, seg=8, caps=True)
         m.collide((0.08, 1.0, 3.9), (s * 3.5, y + 0.68, -4.6))
     p.own_mesh("command_room", m)
-    for x in (-8.4, -5.2, -2.0, 2.0, 5.2, 8.4):
-        p.put("ob_p_console", (x, y, z0 + 0.5))
+    for x, k in ((-8.4, "_b"), (-5.2, ""), (-2.0, "_c"), (2.0, ""), (5.2, "_b"), (8.4, "_c")):
+        p.put("ob_p_console" + k, (x, y, z0 + 0.5))
         p.put("ob_p_chair", (x, y, z0 + 1.75), 180)
     for s in (-1, 1):
         for zz in (-12.4, -10.0):
-            p.put("ob_p_console", (s * 11.2, y, zz), -90 * s)
+            p.put("ob_p_console_b" if s > 0 else "ob_p_console_c", (s * 11.2, y, zz), -90 * s)
             p.put("ob_p_chair", (s * 9.95, y, zz), 90 * s)
-        p.put("ob_p_lockers", (s * 11.7, y, -2.4), -90 * s)
-        p.put("ob_p_shelf", (s * 6.6, y, 1.6 - TALL - 0.28), 180)
+        p.put("ob_p_lockers_kit" if s > 0 else "ob_p_lockers", (s * 11.7, y, -2.4), -90 * s)
+        p.put("ob_p_shelf_b" if s > 0 else "ob_p_shelf", (s * 6.6, y, 1.6 - TALL - 0.28), 180)
     p.put("ob_p_plot", (0, y, -10.6))
     p.put("ob_p_console", (0, y + 0.18, -6.0), 0)
     p.put("ob_p_chair", (0, y + 0.18, -4.7), 180)

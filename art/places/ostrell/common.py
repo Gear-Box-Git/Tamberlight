@@ -4,7 +4,8 @@ import math
 import numpy as np
 
 from ..kit.mesh import Mesh, rx, ry
-from ..kits.ostrell import H, KIT as OSTRELL, armour, bx, mc, on_quad, portal, sl
+from ..kit.screens import page
+from ..kits.ostrell import H, KIT as OSTRELL, armour, bx, mc, on_quad, portal, sl, DOOR, oct_door, plate
 
 UP = np.array([0.0, 1.0, 0.0])
 OUT = {"n": (np.array([0, 0, -1.0]), 180), "s": (np.array([0, 0, 1.0]), 0),
@@ -55,7 +56,12 @@ def door(p, name, at, yaw=0.0):
 
 def sign(m, s, at, yaw):
     r = ry(yaw)
-    bx(m, "belly", (0.115 * len(s) + 0.3, 0.26, 0.05), at, r)
+    w = 0.115 * len(s) + 0.3
+    bx(m, "belly", (w, 0.26, 0.05), at, r, bevel=0.008)
+    for x in (-w / 2 + 0.12, w / 2 - 0.12):  # brackets back to the wall
+        bx(m, "steel_dark", (0.05, 0.06, 0.24), np.asarray(at) + r @ np.array([x, -0.05, -0.13]), r, bevel=0)
+        for y in (-0.09, 0.09):
+            m.cyl("steel_satin", 0.009, 0.004, np.asarray(at) + r @ np.array([x - np.sign(x) * -0.07, y, 0.025]), r @ rx(90), seg=10)
     m.text("paint_white", s, 0.13, np.asarray(at) + r @ np.array([0, -0.065, 0.026]), r, depth=0.003, track=0.1)
 
 
@@ -74,11 +80,21 @@ def lift(p, z, CY, name, seconds, low, high):
         y = 2.9 + 4 * k
         for s in (-1, 1):
             sl(m, "belly", *sorted((s * r, s * (r - 0.06))), y, y + 0.3, z - r, z + r, bevel=0)
-            m.box("lamp_cool", (0.04, 0.12, 1.2), (s * (r - 0.03), y + 1.4, z), bevel=0)
+            m.box("steel_dark", (0.03, 0.22, 1.32), (s * (r - 0.015), y + 1.4, z), bevel=0)
+            m.box("lamp_cool", (0.012, 0.12, 1.2), (s * (r - 0.036), y + 1.4, z), bevel=0, color=0.6)
     for s in (-1, 1):
         m.box("steel", (0.12, top, 0.16), (s * 0.9, top / 2 - 0.3, z + r - 0.08), bevel=0)
     for y in (0, CY):  # sills between the doorways and the platform
         sl(m, "deck", -r, r, y - 0.3, y, z - 2.25, z - 1.76, bevel=0, solid=True)
+    for y, h in ((0, H + 0.02), (CY, H + 0.62)):  # the shaft side of each doorway, so that nobody looks past the door
+        w, dh = DOOR
+        plate(m, "mid", [(-2.1, 0), (2.1, 0), (2.1, h), (-2.1, h)], 0.12, (0, y, z - 2.12), holes=[[(a, max(b, 0.001)) for a, b in oct_door(w + 0.02, dh + 0.01)]])
+        rim = oct_door(w + 0.16, dh + 0.08, 0.3)
+        hole = oct_door(w + 0.02, dh + 0.01)
+        plate(m, "orange", [rim[0], hole[0], *hole[:1:-1], hole[1], *rim[1:]], 0.02, (0, y, z - 2.0))
+        for s in (-1, 1):
+            m.collide((1.4, h, 0.12), (s * 1.4, y + h / 2, z - 2.06))
+        m.collide((1.4, h - dh, 0.12), (0, y + (h + dh) / 2, z - 2.06))
     p.own_mesh("shaft", m)
     d = Mesh()
     sl(d, "deck", -1.74, 1.74, -0.2, 0, -1.74, 1.74, bevel=0.02)
@@ -87,13 +103,18 @@ def lift(p, z, CY, name, seconds, low, high):
         sl(d, "yellow" if i % 2 else "black", -1.74 + 0.29 * i, -1.45 + 0.29 * i, 0, 0.004, -1.72, -1.52, bevel=0)
     for s in (-1, 1):
         for y in (0.55, 1.05):
-            d.rod("orange", (s * 1.6, y, -1.4), (s * 1.6, y, 1.6), 0.024, seg=8, caps=True)
+            d.rod("orange", (s * 1.6, y, -1.4), (s * 1.6, y, 1.6), 0.024, seg=16, caps=True)
         for zz in (-1.4, 0.1, 1.6):
-            d.rod("steel_dark", (s * 1.6, 0, zz), (s * 1.6, 1.05, zz), 0.022, seg=8)
+            d.rod("steel_dark", (s * 1.6, 0, zz), (s * 1.6, 1.05, zz), 0.022, seg=16)
+            d.cyl("steel_dark", 0.05, 0.012, (s * 1.6, 0, zz), seg=20)
         d.collide((0.08, 1.1, 3.1), (s * 1.6, 0.55, 0.1))
-    bx(d, "belly", (0.5, 1.15, 0.12), (0, 0.57, 1.62), bevel=0.02)
-    d.box("lamp_amber", (0.3, 0.05, 0.02), (0, 1.02, 1.55), bevel=0)
-    d.box("screen_lit", (0.3, 0.16, 0.02), (0, 0.86, 1.55), bevel=0, color=0.5)
+    bx(d, "belly", (0.5, 1.28, 0.12), (0, 0.64, 1.62), bevel=0.02)
+    bx(d, "steel_dark", (0.4, 0.44, 0.02), (0, 1.0, 1.555), bevel=0.005)
+    page(d, "ostrell_lift", (0.32, 0.2), (0, 1.09, 1.5435), ry(180))
+    for x, c in ((0.08, "#4F7566"), (-0.08, "#9A3B2C")):  # up and stop
+        d.cyl("steel_satin", 0.034, 0.008, (x, 0.88, 1.546), rx(-90), seg=22)
+        d.cyl("plastic", 0.026, 0.016, (x, 0.88, 1.54), rx(-90), seg=22, bevel=0.004, color=c)
+    d.collide((0.5, 1.28, 0.12), (0, 0.64, 1.62))
     p.moving(name, "lift", d, (0, 0, z), (0, CY, 0), seconds, radius=2.2)
     door(p, low, (0, 0, z - 2.3))
     door(p, high, (0, CY, z - 2.3))
@@ -166,8 +187,8 @@ def outer_door(p, m, name, sd, x, z, y=0.0, depth=1.45):
     t = Mesh()
     portal(t, 0.36, depth)
     sl(t, "deck", -0.95, 0.95, -0.3, 0, 0.0, depth + 0.3, bevel=0, solid=True)
-    bx(t, "belly", (0.5, 0.12, 0.24), (0, 2.66, depth + 0.02))
-    t.box("lamp_amber", (0.4, 0.03, 0.18), (0, 2.6, depth + 0.02), bevel=0)
+    bx(t, "belly", (0.5, 0.1, 0.3), (0, 2.575, depth + 0.02))
+    t.box("lamp_amber", (0.4, 0.03, 0.11), (0, 2.523, depth + 0.09), bevel=0)
     m.merge(t, at, r)
     door(p, name, at + out * 0.3, yaw)
     p.light(at + out * (depth + 0.7) + UP * 2.5, "#FFC98A", 1.4, 6, far=120)
@@ -178,7 +199,7 @@ def slab(m, x0, x1, z0, z1, y=0.0, depth=3.0, mat="concrete", color=0.8, edge=No
     m.slab(mat, x0, x1, y - depth, y - 0.01, z0, z1, bevel=0, color=color)  # room floors at y win
     m.collide((x1 - x0, depth, z1 - z0), ((x0 + x1) / 2, y - depth / 2, (z0 + z1) / 2))
     if edge:
-        for a, b, c, d in ((x0, x1, z0, z0 + 0.25), (x0, x1, z1 - 0.25, z1), (x0, x0 + 0.25, z0, z1), (x1 - 0.25, x1, z0, z1)):
+        for a, b, c, d in ((x0, x1, z0, z0 + 0.25), (x0, x1, z1 - 0.25, z1), (x0, x0 + 0.25, z0 + 0.25, z1 - 0.25), (x1 - 0.25, x1, z0 + 0.25, z1 - 0.25)):
             m.slab(edge, a, b, y, y + 0.006, c, d, bevel=0)
 
 
@@ -197,9 +218,10 @@ def rail(m, a, b, paint="yellow", h=1.08, solid=True):
     L = np.linalg.norm(b - a)
     for i in range(max(2, round(L / 2)) + 1):
         q = a + (b - a) * i / max(2, round(L / 2))
-        m.rod(paint, q, q + UP * h, 0.024, seg=6)
+        m.rod(paint, q, q + UP * h, 0.024, seg=12)
+        m.cyl("steel_dark", 0.055, 0.012, q, seg=16)
     for y in (0.55, h):
-        m.rod(paint, a + UP * y, b + UP * y, 0.024, seg=6)
+        m.rod(paint, a + UP * y, b + UP * y, 0.024, seg=12, caps=True)
     if solid:
         d = (b - a) / L
         m.collide((L, h, 0.12), (a + b) / 2 + UP * h / 2, np.column_stack([d, UP, np.cross(d, UP)]))
@@ -246,9 +268,13 @@ def pad(p, m, name, cx, cz, w, d, number, y=0.0):
     """Landing marks and the volume the tower hands out."""
     for s in (-1, 1):
         m.slab("yellow", cx + s * w / 2 - 0.15, cx + s * w / 2 + 0.15, y, y + 0.008, cz - d / 2, cz + d / 2, bevel=0)
-        m.slab("yellow", cx - w / 2, cx + w / 2, y, y + 0.008, cz + s * d / 2 - 0.15, cz + s * d / 2 + 0.15, bevel=0)
+        m.slab("yellow", cx - w / 2 + 0.15, cx + w / 2 - 0.15, y, y + 0.008, cz + s * d / 2 - 0.15, cz + s * d / 2 + 0.15, bevel=0)
         for t in (-1, 1):
-            m.box("lamp_amber", (0.3, 0.1, 0.3), (cx + s * w / 2, y + 0.05, cz + t * d / 2), bevel=0)
+            at = (cx + s * w / 2, y, cz + t * d / 2)  # flush pad light: a bolted ring round a low lens
+            m.lathe("steel_dark", [(0.0, 0), (0.24, 0), (0.23, 0.03), (0.17, 0.045), (0.15, 0.04)], at, seg=28)
+            m.lathe("lamp_amber", [(0.155, 0.035), (0.13, 0.075), (0.07, 0.095), (0, 0.1)], at, seg=24, crease=70, color=0.6)
+            for i in range(6):
+                m.cyl("steel_satin", 0.014, 0.01, np.array(at) + ry(60 * i) @ np.array([0.2, 0.034, 0]), seg=6)
     m.text("paint_white", number, min(w, d) * 0.2, (cx, y + 0.002, cz + min(w, d) * 0.1), rx(-90), depth=0.006)
     p.volume(name, "pad", (cx, y + 0.5, cz), (w, 1, d))
     p.volume("clear_" + name, "keep_clear", (cx, y + 5, cz), (w, 9.6, d))

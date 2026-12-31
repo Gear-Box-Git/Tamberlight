@@ -9,7 +9,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
-from ..kits.ostrell import KIT as OSTRELL, TALL, armour, bx, plate, teeth
+from ..kits.ostrell import KIT as OSTRELL, TALL, armour, bx, mc, plate, teeth
 from ..kits.station import KIT as STATION, stairs
 from ..ostrell.common import DOOR_HOLE, UP, door, drum, ground, inside, octagon, outer_door, pad, rail, ramp, room, shell, sign, slab
 
@@ -37,17 +37,21 @@ def ramparts(p, g):
             armour(m, face(-GATE, GATE, 3.5, 5.2, A + 2.6 - 5.5 * slope, A), g, **kw)
             for s in (-1, 1):  # cheeks and the bridge over the gate
                 c = P(s * (GATE + 0.2), A - 1.6, 1.0)
-                bx(m, "mid", (0.4, 5, 6.8), c, r, bevel=0.05, solid=True)
+                bx(m, "mid", (0.4, 5, 6.86), c, r, bevel=0.05, solid=True)
                 for i in range(4):
-                    bx(m, "yellow" if i % 2 else "black", (0.5, 0.5, 0.06), P(s * (GATE + 0.2), A + 1.9, 0.6 + 0.5 * i), r, bevel=0)
-            bx(m, "mid", (2 * GATE, 0.5, WALK), P(0, A - WALK / 2, TOP - 0.25), r, bevel=0, solid=True)
+                    bx(m, "yellow" if i % 2 else "black", (0.5, 0.5, 0.06), P(s * (GATE + 0.2), A + 1.81, 0.6 + 0.5 * i), r, bevel=0)
+            bx(m, "mid", (2 * GATE, 0.5, WALK), P(0, A - WALK / 2, TOP - 0.3), r, bevel=0, solid=True)
+            q = r @ ry(180) @ rx(-19.8)
+            bx(m, "belly", (6.4, 1.3, 0.3), P(0, A + 1.2, 3.95) + q @ np.array([0, 0.3, -0.148]), q, bevel=0.03)
             m.text("paint_white", "RIMWATCH", 0.8, P(0, A + 1.2, 3.95), r @ ry(180) @ rx(-19.8), depth=0.03, track=0.12)
         else:
             armour(m, face(None, None, -4, 5.2, A + 3.3, A), g, **kw)
             armour(m, inner(-w, w, 0, TOP), g, tone=(0.4, 0.7), **{**kw, "studs": 0})
         # walk, parapet with firing notches
         for a, b in ((-A * T, -GATE), (-GATE, GATE), (GATE, A * T)):
-            bx(m, "deck", (b - a, 0.3, WALK - 0.4), P((a + b) / 2, A - WALK / 2 - 0.3, TOP - 0.15), r, bevel=0)
+            e = lambda c, d: c if abs(c) == GATE else math.copysign(d * T, c)  # mitred at the corners of the fort
+            o = [P(e(c, d), d, 0)[[0, 2]] for c, d in ((a, A - 0.4), (b, A - 0.4), (b, A - WALK - 0.035), (a, A - WALK - 0.035))]
+            m.prism("steel_dark", o, 0.3, (0, TOP - 0.3, 0), color=mc("deck")[1])
         m.collide((2 * (A - 0.4) * T, 0.4, WALK), P(0, A - WALK / 2, TOP - 0.2), r)
         L = 2 * (A - 6.5) * T
         n = 12
@@ -62,13 +66,13 @@ def ramparts(p, g):
         for a, b in (((-e, -gap), (gap, e)) if gap else ((-e, e),)):
             rail(m, P(a, A - WALK + 0.1, TOP), P(b, A - WALK + 0.1, TOP))
         if gap:
-            m.merge(stairs(Mesh(), TOP, 6.0, 2.2, "steel_dark"), P(0, A - WALK - 6.0, 0), r)
+            m.merge(stairs(Mesh(), TOP, 6.0, 2.2, "steel_dark"), P(0, A - WALK - 6.05, 0), r)
         p.put("ob_ex_flood", P(-11, A - WALK - 0.6, 0), 72 * k)
         p.light(P(-11, A - WALK - 2.4, 6.6), "#FFE2B4", 4.5, 22, spot=62, aim=-out * 0.8 - UP, far=260)
         p.collide((2 * w, 1.0, A - WALK / 2), P(0, (A - WALK / 2) / 2, -0.5), r)
         # corner towers
         v = ry(72 * k + 36) @ np.array([0, 0, -1.0]) * (A / math.cos(math.radians(36)) + 2.5)
-        drum(m, g, v[0], v[2], ((8.8, -4), (7.2, TOP)), 0.6)
+        drum(m, g, v[0], v[2], ((8.8, -4), (7.2, TOP + 0.02)), 0.6)
         ringpts = octagon(7.0, TOP, v[0], v[2])
         for i in range(8):
             a, b = ringpts[i], ringpts[(i + 1) % 8]
@@ -93,8 +97,8 @@ def ramparts(p, g):
             bx(d, "grey", (1.5, 2.9, 0.12), (-3.6 + 1.8 * i, 1.72, z), bevel=0.04)
         e = teeth(-GATE, GATE, 1.7, 6, 0.4)
         for i in range(12):
-            d.beam("yellow" if i % 2 else "black", (*e[i], z * 1.3), (*e[i + 1], z * 1.3), 0.3, 0.03)
-    d.collide((2 * GATE, 3.45, 0.5), (0, 1.72, 0))
+            d.beam("yellow" if i % 2 else "black", (*e[i], z * 1.3), (*e[i + 1], z * 1.3), 0.3, 0.03 + 0.012 * (i % 2), bevel=0)
+    d.collide((2 * GATE, 3.45, 0.66), (0, 1.72, 0))
     p.moving("bay_gate", "bay", d, (0, 0, -A + 2.6), (2 * GATE + 0.3, 0, 0), 6.0, radius=4.0, use_at=(3.4, 0, -A + 6.2))
 
 
@@ -110,19 +114,20 @@ def keep(p, g):
     for i, (x, h) in enumerate(((-1.5, 0.45), (1.6, 0.3))):
         p.put("ob_ex_mast", (x, 9.6, 18), 30 * i, h)
     p.put("ob_ex_array", (0, 9.6, 15.6), 180, 0.45)
-    sign(m, "CELLS", (0, 2.75, 16.5), 180)
+    sign(m, "CELLS", (0, 2.75, 15.95), 180)
     p.own_mesh("keep", m)
     p.put("ob_p_counter", (-3.0, 0, 13.4), 0, 0.8)
     p.put("ob_p_jobs", (3.6, 0, 16.6 - TALL - 0.1), 180, 0.9)
     p.put("ob_p_gunrack", (4.4, 0, 8.9))
-    p.put("ob_p_lockers", (-4.4, 0, 8.9))
+    p.put("ob_p_lockers_kit", (-4.4, 0, 8.9))
     p.put("ob_p_table", (3.4, 0, 12.2))
     p.point("term_shop", "terminal", (-3.0, 0, 12.2), 1.6, label="Fort stores")
     p.point("term_jobs", "terminal", (3.6, 0, 14.8), 1.7, label="Bounties")
     for s in (-1, 1):  # cells each side of a clear middle
-        p.put("ob_p_cell", (s * 2.2, 0, 23.2 - 2), 90)
-        p.put("ob_p_bunk", (s * 4.6, 0, 25.2 - TALL - 0.5), 180)
-    p.put("pr_terminal", (-1.2, 0, 18.4), 0)
+        p.put("ob_p_cell", (s * 2.2, 0, 23.2), 90)
+        p.put("ob_p_cell_side", (s * 4.1, 0, 21.2), 90 - 90 * s)
+        p.put("ob_p_bunk" if s < 0 else "ob_p_bunk_b", (s * 4.6, 0, 25.2 - TALL - 0.5), 180)
+    p.put("ob_p_terminal_hold", (-1.2, 0, 18.4), 0)
     p.point("term_prisoner", "terminal", (-0.6, 0, 19.4), 1.6, label="Hand over a prisoner")
     p.point("bed_1", "bed", (4.6, 0, 23.0), 1.6, label="Sleep")
     p.spawn("npc_keeper", (-3.0, 0, 14.4), 0)

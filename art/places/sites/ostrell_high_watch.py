@@ -42,7 +42,9 @@ def build():
     R, cz = 14.0, -2.0
     o = octagon(R, Y, 0, cz)
     mat, c = mc("mid")
-    m.prism(mat, o[:, [0, 2]], 0.5, (0, Y - 0.5, 0), holes=[[(-2.2, 2.2), (2.2, 2.2), (2.2, 6.4), (-2.2, 6.4)]], color=c)
+    # a little below the room floors, and cut away under them, so that nothing flickers
+    m.prism(mat, o[:, [0, 2]], 0.488, (0, Y - 0.5, 0), holes=[[(-5.98, -10.38), (5.98, -10.38), (5.98, 1.62), (2.2, 1.62), (2.2, 6.4), (-2.2, 6.4), (-2.2, 1.62), (-5.98, 1.62)]], color=c)
+    m.slab(mat, -6.1, 6.1, Y - 0.49, Y - 0.32, -10.5, 1.7, bevel=0, color=c)
     w = R * np.cos(np.radians(22.5))
     h = R * np.sin(np.radians(22.5))
     for x0, x1, z0, z1 in ((-w, -2.1, cz - h, cz + h), (2.1, w, cz - h, cz + h), (-2.1, 2.1, cz - w, 2.0), (-h, -2.1, cz - w, cz + w),
@@ -53,7 +55,7 @@ def build():
         for sz in (-1, 1):  # corner boards inside the slanted edges
             q = np.array([sx * (w + h) / 2, 0, sz * (w + h) / 2 + cz]) - np.array([sx, 0, sz]) * 0.7071 * k / 2
             m.collide((2 * h, 0.5, k), (q[0], Y - 0.25, q[2]), ry(45 * sx * sz))
-    inner = octagon(R - 0.35, Y, 0, cz)
+    inner = octagon(R - 0.35, Y - 0.012, 0, cz)
     for i in range(8):
         rail(m, inner[i], inner[(i + 1) % 8], "orange", 1.15)
         a, b = o[i], o[(i + 1) % 8]
@@ -67,9 +69,10 @@ def build():
             bx(m, "belly", (3.6, 1.6, 3.6), foot + [0, 0.5, 0], bevel=0.2)
             for j in range(7):  # each leg solid in short steps
                 a, b = foot + (top - foot) * j / 7, foot + (top - foot) * (j + 1) / 7
-                m.collide((1.9, abs(b[1] - a[1]), 1.9), (a + b) / 2)
+                w = 1.9 if j else 2.8
+                m.collide((w, abs(b[1] - a[1]), w), (a + b) / 2)
             out = np.array([sx * 19.0, 0, sz * 13 + (0 if sz > 0 else 7)])
-            m.tube("steel_dark", catenary(out, [sx * 9.5, Y - 0.5, sz * 9.5 + cz], 0.6, 8), 0.05, 5)
+            m.tube("steel_dark", catenary(out, [sx * 9.5, Y - 0.5, sz * 9.5 + cz], 0.6, 8), 0.05, 12)
             bx(m, "mid", (1, 0.7, 1), out + UP * 0.35, bevel=0.1, solid=True)
     P = lambda sx, sz, t: np.array([sx * (11.5 - 5.3 * t), -1 + (Y + 0.5) * t, sz * (11.5 - 5.3 * t) + cz])
     for t0, t1 in ((0.3, 0.52), (0.52, 0.74), (0.74, 0.96)):
@@ -77,6 +80,10 @@ def build():
             m.beam("steel_dark", P(*a, t0), P(*b, t0), 0.45)
             m.beam("steel_dark", P(*a, t0), P(*b, t1), 0.3)
             m.beam("steel_dark", P(*b, t0), P(*a, t1), 0.3)
+    for t in (0.62, 0.8):  # arms the two dishes stand on
+        q = P(-1, -1, t)
+        m.beam("steel_dark", q, q + [-1.05, 0, -1.05], 0.22)
+        bx(m, "belly", (0.5, 0.12, 0.5), q + [-1.0, 0, -1.0], ry(45), bevel=0.02)
     p.own_mesh("tower", m)
     # aerials
     p.put("ob_ex_mast", (0, Y + 4.2, -3), 0, 0.95)
@@ -88,18 +95,18 @@ def build():
     for s in (-1, 1):
         p.put("ex_nav_light", (s * 12.4, Y, cz))
     # fittings
-    p.put("ob_p_generator", (-4.0, 0, 0.6), 180)
-    p.put("ob_p_generator", (4.0, 0, 0.6), 180)
-    p.put("ob_p_shelf", (-3.8, 0, -6.4 + TALL + 0.28))
+    p.put("ob_p_generator", (-4.0, 0, 0.45), 180)
+    p.put("ob_p_generator", (4.0, 0, 0.45), 180)
+    p.put("ob_p_shelf_parts", (-3.8, 0, -6.4 + TALL + 0.28))
     p.put("ob_p_lockers", (3.9, 0, -6.1))
     p.put("pr_crate_green", (5.0, 0, -2.6), 8)
     p.point("term_power", "terminal", (-4.0, 0, -0.9), 1.6, label="Power")
-    for x in (-4, 0, 4):
-        p.put("ob_p_console", (x, Y, -9.7))
+    for x, k in ((-4, ""), (0, "_b"), (4, "_c")):
+        p.put("ob_p_console" + k, (x, Y, -9.7))
         p.put("ob_p_chair", (x, Y, -8.4), 180)
     p.put("ob_p_plot", (0, Y, -4.4), 0, 0.8)
     p.put("ob_p_bunk", (4.6, Y, 1.6 - TALL - 0.5), 180)
-    p.put("ob_p_lockers", (-3.6, Y, 1.3), 180)
+    p.put("ob_p_lockers_kit", (-3.6, Y, 1.3), 180)
     p.point("term_relay", "terminal", (0, Y, -8.0), 1.6, label="Relay desk")
     p.point("term_jobs", "terminal", (4, Y, -8.0), 1.6, label="Jobs")
     p.point("bed_1", "bed", (4.6, Y, -0.4), 1.6, label="Sleep")

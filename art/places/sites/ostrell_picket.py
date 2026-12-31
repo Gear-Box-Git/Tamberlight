@@ -58,7 +58,9 @@ def build():
     wins = [("e", -26.6, 1.9, 1.3, 3.1), ("w", -18.6, 1.9, 1.3, 3.1), ("e", -18.6, 1.9, 1.3, 3.1)]
     shell(m, g, -2, 2, *ends, -0.7, 3.8, holes=[(s, z, hw, lo + 0.7, hi + 0.7) for s, z, hw, lo, hi in wins], sides="we", base=0.5, top=0.5, foot=0)
     armour(m, [(-2.5, -0.7, ends[0]), (2.5, -0.7, ends[0]), (2.5, -0.7, ends[1]), (-2.5, -0.7, ends[1])], g, 2, (2, 5), (0.05, 0.2), paint="belly")
-    armour(m, [(2.5, -0.7, ends[0] - 0.4), (-2.5, -0.7, ends[0] - 0.4), (-2.5, 3.8, ends[0] - 0.4), (2.5, 3.8, ends[0] - 0.4)], g, 1.5, (1.5, 3), (0.04, 0.1))
+    for x0, x1, y0, y1 in ((-2.5, -0.72, -0.7, 2.26), (0.72, 2.5, -0.7, 2.26), (-2.5, 2.5, 2.26, 3.8), (-0.72, 0.72, -0.7, -0.2)):  # round the door
+        z = ends[0] - 0.4
+        armour(m, [(x1, y0, z), (x0, y0, z), (x0, y1, z), (x1, y1, z)], g, 1.5, (1.5, 3), (0.04, 0.1))
     # collar: the outer door opens straight into a docked ship
     m.merge(STATION.pieces["ex_dock_collar"], (0, 1.25, -35.0), ry(180), 1.05, col=False)
     sl(m, "deck", -0.9, 0.9, -0.2, 0, -35.0, -32.7, bevel=0, solid=True)
@@ -100,35 +102,39 @@ def build():
         a, b = np.array([3.0, y * 0.75, 1.0]), np.array([LANE - HW - 4.6, y, 0])
         m.beam(mc("mid")[0], a, b, 2.4, 2.0, color=mc("mid")[1])
         m.collide((np.linalg.norm(b - a), 2.4, 2.4), (a + b) / 2, rz(np.degrees(np.arctan2(b[1] - a[1], b[0] - a[0]))))
+    bx(m, "belly", (14.5, 3.4, 0.7), (LANE, HT + 2.27, -2.6), bevel=0.05)
+    bx(m, "belly", (11.5, 1.7, 0.7), (LANE, -HT - 2.6, -2.61), bevel=0.05)
     m.text("paint_white", "PICKET 9", 2.4, (LANE, HT + 1.4, -3.0), ry(180), depth=0.1, track=0.15)
     m.text("lamp_amber", "HOLD FOR SCAN", 1.1, (LANE, -HT - 3.0, -3.0), ry(180), depth=0.08, track=0.12)
     p.own_mesh("picket", m)
     p.put("ob_ex_turret", (-1, 19.2, 1), 150, 0.62)
     p.put("ob_ex_turret", (-1, -15.2, 1), rot=rz(180) @ ry(30), scale=0.58)
     for s in (-1, 1):
-        p.put("ob_ex_radiator", (-12, 2.0 + 0 * s, 1 + s * 7), rot=rz(-90) @ ry(90), scale=(0.75, 0.9, 0.75))
+        p.put("ob_ex_radiator", (-11.0, 2.0 + 0 * s, 1 + s * 7), rot=rz(-90) @ ry(90), scale=(0.75, 0.9, 0.75))
     p.put("ob_ex_mast", (LANE + HW + 2.5, HT + 5.4, 0), 0, 0.5)
     p.put("ob_ex_mast", (LANE - HW - 2.5, HT + 5.4, 0), 0, 0.4)
     # hall: papers, search benches, scan gate
     p.put("ob_p_scan_gate", (0, 0, -11.6))
-    p.put("ob_p_counter", (-3.2, 0, -0.6), 0, 0.85)
+    p.put("ob_p_counter_papers", (-3.2, 0, -0.6), 0, 0.85)
     p.point("term_customs", "terminal", (-3.2, 0, -2.2), 1.7, label="Papers and fines")
-    p.put("ob_p_table", (3.4, 0, -5.4))
+    p.put("ob_p_table_b", (3.4, 0, -5.4))
     p.put("pr_crate_white", (4.6, 0, 1.6), 6)
     p.put("pr_crate_orange", (4.4, 0, 2.95), -4, 0.8)
     p.put("ob_p_jobs", (-3.8, 0, 4 - TALL - 0.1), 180, 0.85)
     p.point("term_jobs", "terminal", (-3.8, 0, 2.2), 1.6, label="Bounties and escorts")
-    p.put("ob_p_lockers", (-4.2, 0, -7.7))
+    p.put("ob_p_lockers_kit", (-4.2, 0, -7.7))
     # booth
-    for z in (-6, -2, 2):
-        p.put("ob_p_console", (13.9, 0, z), -90)
+    for z, k in ((-6, "_b"), (-2, ""), (2, "_c")):
+        p.put("ob_p_console" + k, (13.9, 0, z), -90)
         p.put("ob_p_chair", (12.6, 0, z), 90)
     p.put("ob_p_shelf", (8.4, 0, -8 + TALL + 0.28), 0)
     p.point("term_scan", "terminal", (12.0, 0, -2), 1.6, label="Lane scanner")
     # holding cell, bunks
-    p.put("ob_p_cell", (-2.2, 0, 10.6 - 2), 90)
+    p.put("ob_p_cell", (-2.2, 0, 10.6), 90)
+    p.put("ob_p_cell_side", (-4.1, 0, 8.6), 180)
+    p.put("ob_p_lockers", (-4.1, 0, 4.9))
     p.put("ob_p_bunk", (-4.4, 0, 12.6 - TALL - 0.5), 180)
-    p.put("ob_p_bunk", (4.6, 0, 12.6 - TALL - 0.5), 180)
+    p.put("ob_p_bunk_b", (4.6, 0, 12.6 - TALL - 0.5), 180)
     p.put("ob_p_medbed", (4.2, 0, 6.4), 90)
     p.put("ob_p_gunrack", (5.7, 0, 9.4), -90, 0.9)
     p.point("bed_1", "bed", (3.4, 0, 10.4), 1.6, label="Sleep")
