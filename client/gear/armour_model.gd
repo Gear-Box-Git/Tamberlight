@@ -10,7 +10,7 @@ const SOLE := 0.022
 const SLOTS: Array[String] = ["helmet", "chest", "arms", "legs", "boots", "pack"]
 ## The game's own skeleton (art/character), for `wear`.
 const BONES := {
-	"hips": "pelvis", "spine": "spine_01", "chest": "spine_03", "head": "head",
+	"hips": "pelvis", "spine": "spine_01", "chest": "spine_03", "hose": "spine_03", "head": "head",
 	"shoulder_r": "upperarm_r", "upper_arm_r": "upperarm_r", "forearm_r": "lowerarm_r", "hand_r": "hand_r", "thigh_r": "thigh_r", "shin_r": "calf_r", "foot_r": "foot_r",
 	"shoulder_l": "upperarm_l", "upper_arm_l": "upperarm_l", "forearm_l": "lowerarm_l", "hand_l": "hand_l", "thigh_l": "thigh_l", "shin_l": "calf_l", "foot_l": "foot_l",
 }
@@ -51,8 +51,20 @@ static func wear(skeleton: Skeleton3D, bones: Dictionary, maker: String, weight:
 		node.reparent(hold, false)
 		node.transform = skeleton.get_bone_global_rest(bone).affine_inverse() * place(skeleton, bones, part, slot, body)
 		out.append(hold)
+	if slot == "helmet":
+		var seal := NeckSeal.make(skeleton, maker)
+		if seal:
+			out.append(seal)
 	piece.free()
 	return out
+
+
+## Which lights and cameras see these pieces. The wearer's own camera leaves out PersonRig.OWN_HEAD_LAYER, so in
+## first person give a helmet that layer and the rest the rig's `light_layer`.
+static func set_layer(held: Array[Node3D], layer: int) -> void:
+	for h in held:
+		for m: VisualInstance3D in h.find_children("*", "VisualInstance3D", true, false) + ([h] if h is VisualInstance3D else []):
+			m.layers = layer
 
 
 ## Where a part belongs on this skeleton at rest, in the skeleton's own space.
@@ -86,7 +98,7 @@ static func place(skeleton: Skeleton3D, bones: Dictionary, part: String, slot :=
 			var high := (at.y + SOLE) / (BodyFit.JOINTS["foot"].y + SOLE)
 			return Transform3D(Basis.from_scale(Vector3(fit["foot"], high, fit["foot"])), at)
 		# Collars and packs keep their size and sit at the neck and against the back.
-		if limb == "chest" and slot in ["helmet", "pack"]:
+		if limb in ["chest", "hose"] and slot in ["helmet", "pack"]:
 			var spot: Array = fit["neck" if slot == "helmet" else "back"]
 			return Transform3D(Basis.IDENTITY, Vector3(spot[0], spot[1], spot[2]))
 		if fit.has(limb):

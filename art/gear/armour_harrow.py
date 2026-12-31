@@ -503,10 +503,11 @@ def front_hose(k, s, start, r):
     foot = BODY.at(1.195, 33 * s, 0.040)
     over = [start, (s * 0.205, -0.185, 1.590), (s * 0.217, -0.080, 1.655), (s * 0.220, 0.040, 1.640), (s * 0.216, 0.140, 1.545),
             (s * 0.196, 0.196, 1.420), (s * 0.160, 0.206, 1.300), (foot.x + s * 0.010, foot.y + 0.012, 1.222)]
-    k.hose(over, r, rib=0.0068, sides=10)
-    end = (foot.x, foot.y - 0.004, foot.z)
-    coupling(k, end, over[-1], r)
-    k.lathe([(-0.014, 0), (-0.014, r * 1.35), (0.004, r * 1.35), (0.007, r * 1.1), (0.007, 0)], DARK, tuple(BODY.at(1.188, 33 * s, 0.033)), _out(BODY.normal(1.188, 33 * s)), 22)
+    with k.on("hose"):  # a node of its own, put away while the wearer sits and the pack hangs on the seat
+        k.hose(over, r, rib=0.0068, sides=10)
+        end = (foot.x, foot.y - 0.004, foot.z)
+        coupling(k, end, over[-1], r)
+        k.lathe([(-0.014, 0), (-0.014, r * 1.35), (0.004, r * 1.35), (0.007, r * 1.1), (0.007, 0)], DARK, tuple(BODY.at(1.188, 33 * s, 0.033)), _out(BODY.normal(1.188, 33 * s)), 22)
 
 
 def _out(z):
