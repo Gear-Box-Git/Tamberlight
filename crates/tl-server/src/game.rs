@@ -9,6 +9,7 @@ use crate::{
     fleet::{self, Fleet},
     preview::Preview,
     save::{key, SavedPerson, SavedShip, KEY_TICK, KIND_PERSON, KIND_SHIP, KIND_WORLD},
+    hear::Gunfire,
     sight::{self, Kind, Sight},
     stations::Station,
     tales::{self, Tales},
@@ -652,16 +653,46 @@ impl<S: Storage> Game<S> {
         let (say, moves) = fight.take_out();
         self.fight = Some(fight);
         for (who, pose) in moves {
+            self.drop_crate(who);
             self.move_person(who, pose);
         }
+        let mut shots = self.who_hears(&say).into_iter();
         for s in say {
             match s {
                 Say::Me(who, event) => self.send(who, ToClient::Event(event)),
                 Say::Seen(about, event) => self.send_seen(about, event),
-                Say::Others(told, about, event) => self.send_seen_but(about, event, Some(told)),
+                Say::Shots(_, id, burst) => {
+                    for who in shots.next().unwrap_or_default() {
+                        self.send(who, ToClient::Event(GameEvent::Fight(tl_core::fight::FightEvent::Shots { who: id, burst: burst.clone() })));
+                    }
+                }
             }
         }
         Some(result)
+    }
+    /// Everybody but the shooter who is told of each of these shots.
+    fn who_hears(&self, say: &[Say]) -> Vec<Vec<AccountId>> {
+        let shots: Vec<_> = say.iter().filter_map(|s| if let Say::Shots(by, id, burst) = s { Some((*by, *id, burst)) } else { None }).collect();
+        let mut to = vec![Vec::new(); shots.len()];
+        if shots.is_empty() {
+            return to;
+        }
+        let all = Gunfire::new(&self.sight, shots.iter().map(|(_, id, b)| (*id, b.shots.iter().map(|s| s.dir()).collect())), self.tick.0);
+        for (who, p) in self.people.iter().filter(|(_, p)| p.gone.is_none()) {
+            for i in all.heard_by(&self.sight, p.id, &p.known) {
+                if shots[i].0 != *who {
+                    to[i].push(*who);
+                }
+            }
+        }
+        to
+    }
+    /// What they carry stays where they are.
+    fn drop_crate(&mut self, who: AccountId) {
+        let ctx = Ctx::new(TxId(rand::random()), self.now);
+        if let Err(e) = self.with_crates(|w, jobs, near, _| w.let_go(jobs, near, ctx, who)) {
+            log("letting go of a crate", e);
+        }
     }
     fn with_crates<R>(&mut self, f: impl FnOnce(&mut Work, &mut Jobs<S>, &Near, &mut u64) -> R) -> R {
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
@@ -1182,11 +1213,7 @@ impl<S: Storage> Game<S> {
 
     /// To everyone who has been told about `about`.
     fn send_seen(&mut self, about: EntityId, event: GameEvent) {
-        self.send_seen_but(about, event, None);
-    }
-    /// The same, but for one who has heard already.
-    fn send_seen_but(&mut self, about: EntityId, event: GameEvent, except: Option<AccountId>) {
-        let to: Vec<_> = self.people.iter().filter(|(a, p)| Some(**a) != except && p.known.binary_search(&about).is_ok()).map(|(a, _)| *a).collect();
+        let to: Vec<_> = self.people.iter().filter(|(_, p)| p.known.binary_search(&about).is_ok()).map(|(a, _)| *a).collect();
         for a in to {
             self.send(a, ToClient::Event(event.clone()));
         }
@@ -2153,6 +2180,12 @@ impl<S: Storage> Game<S> {
                 feet.iter().for_each(|(who, foot)| f.moved(*who, foot));
                 f.after(h);
             });
+            let carriers: Vec<_> = self.work.crates().filter_map(|(_, c)| c.held).collect();
+            for who in carriers {
+                if self.fight.as_ref().is_some_and(|f| !f.at_controls(who)) {
+                    self.drop_crate(who);
+                }
+            }
         }
         self.use_tools(&walks);
         let ids: Vec<_> = self.ships.keys().copied().collect();
