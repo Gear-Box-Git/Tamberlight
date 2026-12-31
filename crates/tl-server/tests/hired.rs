@@ -132,7 +132,7 @@ impl Play {
             self.hands.insert(BOB, PilotInput { aim, trigger: 1, ..Default::default() });
             self.run(1);
         }
-        let left: Vec<_> = self.others().iter().map(|id| format!("{:?}", self.g.combat_mut().unwrap().npc(*id).map(|n| n.1.pose.clone()))).collect();
+        let left: Vec<_> = self.others().iter().map(|id| format!("{:?}", self.g.combat_mut().unwrap().npc(*id).map(|n| n.1.pose))).collect();
         panic!("{}: still at stage {:?} after a long fight, with {left:?}", self.def, self.stage());
     }
     fn paid(&self) -> bool {
