@@ -12,6 +12,7 @@ import numpy as np
 from .materials import MATERIALS
 from .mesh import ry
 
+SEE_THROUGH = {"alpha", "cut"}  # glass, and gratings with holes in them
 SMALL = 1.0      # metres: nothing narrower than this is worth writing
 PITCH = 0.1      # metres between looks, so a hole wider than this is always found
 SLACK = 0.3      # how far outside its solid box a wall may be drawn
@@ -27,7 +28,7 @@ def drawn(place):
 
     def take(mesh, m, at):
         for mat, parts in mesh.parts.items():
-            if "alpha" not in MATERIALS[mat]:
+            if not SEE_THROUGH & MATERIALS[mat].keys():
                 tris.extend(np.asarray(p)[i] @ np.asarray(m).T + at for p, _, _, _, i in parts)
 
     moves = {p["name"]: p for p in place.points if p["moves"]}
