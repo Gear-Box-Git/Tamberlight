@@ -36,6 +36,8 @@ const FETCH: f64 = 60.0;
 const AGAIN: u64 = 30;
 /// A crate this far from its owner and from where it belongs is lost once they are back for another, metres.
 const LOST: f64 = 1000.0;
+/// The test mode puts a ship this far short of a gate, metres.
+const SHORT: f64 = 60.0;
 /// Things found that are kept for each story.
 const MOST_NOTES: usize = 24;
 
@@ -51,6 +53,15 @@ pub struct Visitor {
     pub works: Option<(ToolHead, Pose)>,
     /// Everyone in their party.
     pub crew: Vec<AccountId>,
+}
+
+/// Where a story goes on.
+pub enum Next {
+    /// On foot, near enough to `at`. A person is met from the front.
+    Walk { at: Pose, within: f64, person: bool },
+    /// At the controls there, looking that way.
+    Fly(Pose, DVec3),
+    Board,
 }
 
 /// One player's stories, as saved.
@@ -288,6 +299,35 @@ impl Tales {
     fn start_over(&mut self, who: AccountId) {
         self.spent.remove(&who);
         self.fetched.remove(&who);
+    }
+
+    /// Where the next thing in the story in hand is, for the test mode. `full` if they carry a crate.
+    pub fn next(&self, work: &Work, world: &World, tick: Tick, who: AccountId, from: &Pose, full: bool) -> Option<Next> {
+        let (story, run, stage) = self.now(who)?;
+        let Some(task) = stage.tasks.get(run.step as usize).filter(|_| !run.asking) else {
+            let whom = &run.beat(story)?.goal.1;
+            let there = self.cast(who).into_iter().find(|(w, _)| w == whom).map(|(_, spot)| spot);
+            return Some(Next::Walk { at: there.unwrap_or(&stage.spot).pose(world, from, tick)?, within: TALK, person: there.is_some() });
+        };
+        match &task.act {
+            Act::Aboard => Some(Next::Board),
+            Act::Fly => {
+                let gate = |i: usize| stage.tasks.get(i).filter(|t| t.act == Act::Fly)?.spot.pose(world, from, tick);
+                let (i, at) = (run.step as usize, gate(run.step as usize)?);
+                // Just short of it, coming from the gate before, or ready to go on to the next.
+                let way = i.checked_sub(1).and_then(gate).map(|p| at.pos - p.pos).or_else(|| Some(gate(i + 1)?.pos - at.pos)).unwrap_or(at.forward()).normalize_or(at.forward());
+                let short = if task.seconds > 0.0 { 0.0 } else { task.radius + SHORT };
+                Some(Next::Fly(Pose { pos: at.pos - way * short, ..at }, way))
+            }
+            Act::Bring { from: store, .. } if !full => {
+                let store = store.pose(world, from, tick)?;
+                // Beside a crate that waits there, once they are out.
+                let out = work.crates().filter(|(id, c)| self.known.get(&who).is_some_and(|k| k.contains(id)) && c.held.is_none() && c.pose.frame == store.frame);
+                let near = out.map(|(_, c)| c.pose).filter(|p| p.pos.distance(store.pos) < LOST).min_by(|a, b| a.pos.distance(store.pos).total_cmp(&b.pos.distance(store.pos)));
+                Some(Next::Walk { at: near.unwrap_or(store), within: 3.0, person: false })
+            }
+            _ => Some(Next::Walk { at: task.spot.pose(world, from, tick)?, within: task.radius, person: false }),
+        }
     }
 
     // What happens in the world

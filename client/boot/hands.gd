@@ -5,6 +5,9 @@ extends RefCounted
 
 ## A thing a little to the side is still what you mean; one behind you is not.
 const FACING := 0.35
+## What a story asks to be looked at comes before a board, a person or a door right beside it, which are
+## there again once it is done, metres.
+const STORY_FIRST := 3.0
 const CRATE_REACH := 2.2
 ## As long as the server waits for the second ask.
 const WARN_SECONDS := 6.0
@@ -150,9 +153,10 @@ func _use_prompt(ship: int, feet: Vector3, camera: Transform3D, hands_free: bool
 		var flat := to.slide(up)
 		var ahead := (-camera.basis.z).slide(up)
 		var facing := 1.0 if flat.length() < 0.4 or ahead.length() < 0.1 else flat.normalized().dot(ahead.normalized())
-		if facing < FACING or away - facing > best:
+		var score: float = away - facing - t.get("first", 0.0)
+		if facing < FACING or score > best:
 			continue
-		best = away - facing
+		best = score
 		use = t
 	return [] if use.is_empty() else [{"action": "use", "text": use["text"]}]
 
@@ -237,7 +241,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 		for m: Dictionary in _marks:
 			if m.get("act", "") == "Look":
 				var words: String = m["text"]
-				out.append({"at": m["position"], "reach": m["radius"], "text": words if words.length() <= LONGEST else "Look closer", "action": _story("Look")})
+				out.append({"at": m["position"], "reach": m["radius"], "text": words if words.length() <= LONGEST else "Look closer", "action": _story("Look"), "first": STORY_FIRST})
 		if scene != null:
 			for p: Dictionary in scene.people():
 				out.append({"at": p["at"], "reach": TALK_REACH, "text": "Talk to " + p["name"], "action": _story({"type": "Talk", "who": p["who"]})})

@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
     sync::LazyLock,
 };
-use tl_core::{msg::*, social::*, story::*, AccountId, EntityId, FrameId, Pose, TxId};
+use tl_core::{msg::*, social::*, story::*, test::TestAsk, AccountId, EntityId, FrameId, Pose, TxId};
 use tl_flight::ShipSpec;
 use tl_foot::FootInput;
 use tl_jobs::Content;
@@ -649,4 +649,96 @@ fn nobody_does_a_step_or_talks_while_they_are_down() {
     assert!(!p.g.fighting().unwrap().may_act(ANN, p.g.tick()));
     assert_eq!(p.ask(StoryAsk::Look), Err(Refusal::NotAllowed));
     assert_eq!(p.card().step as usize, step);
+}
+
+/// "Take me to the next step" of the test menu: from there everything can be done without another step.
+/// Set `STORY` for only one story.
+#[test]
+fn the_test_menu_leads_through_every_chapter() {
+    let mut wrong = Vec::new();
+    let mut p = Play::new();
+    p.g.allow_tests();
+    let mut go = |p: &mut Play, what: &str| {
+        let r = p.g.request(ANN, TxId(rand::random()), Action::Test(TestAsk::Go { to: "story".into(), ship: false }));
+        p.run(45);
+        if let Err(e) = r {
+            wrong.push(format!("{what}: {e:?}"));
+        }
+        r.is_ok()
+    };
+    let mut missed = Vec::new();
+    let only = std::env::var("STORY").unwrap_or_default();
+    let beats: Vec<_> = p.g.tales().unwrap().stages.beats.iter().filter(|(s, _)| s.contains(&only)).flat_map(|(s, b)| b.keys().map(move |b| (s.clone(), b.clone()))).collect();
+    assert!(beats.len() > 5);
+    for (story, beat) in beats {
+        p.g.request(ANN, TxId(rand::random()), Action::Test(TestAsk::Story { story: story.clone(), chapter: beat.clone() })).unwrap();
+        p.run(2);
+        let tasks = p.g.tales().unwrap().stages.of(&story, &beat).unwrap().tasks.clone();
+        for (i, t) in tasks.iter().enumerate() {
+            let name = format!("{story}/{beat} {i} {}", t.text);
+            let was = p.card();
+            let on = |p: &Play| p.following.is_none() || p.card().beat != was.beat || p.card().step != was.step || p.card().asking;
+            match &t.act {
+                Act::Bring { crates, .. } => {
+                    for _ in 0..*crates {
+                        if !go(&mut p, &name) {
+                            break;
+                        }
+                        p.run(60);
+                        let me = p.me();
+                        let near = story_crates(&p).into_iter().filter(|c| !c.2).min_by(|a, b| a.1.pos.distance(me.pos).total_cmp(&b.1.pos.distance(me.pos)));
+                        let Some((id, ..)) = near else { break };
+                        let up = p.g.request(ANN, TxId(rand::random()), Action::PickUp { item: id });
+                        go(&mut p, &format!("{name}, set down"));
+                        let me = p.me();
+                        let down = [0.8, 1.1, 0.6].into_iter().any(|off| [0.0, 0.7, -0.7, 1.4, -1.4].into_iter().any(|turn| {
+                            let pos = me.pos + me.rot * DQuat::from_rotation_y(turn) * DVec3::NEG_Z * off;
+                            p.g.request(ANN, TxId(rand::random()), Action::Place { pose: Pose { pos, ..me }, strap: false }).is_ok()
+                        }));
+                        if up.is_err() || !down {
+                            missed.push(format!("{name}: picked up {up:?}, set down {down}"));
+                        }
+                        p.run(60);
+                    }
+                }
+                Act::Fly => {
+                    go(&mut p, &name);
+                    // Straight on, as the ship points.
+                    let item = p.g.jobs().player(ANN).unwrap().first_ship;
+                    for _ in 0..(t.seconds * 30.0) as u32 + 400 {
+                        if on(&p) {
+                            break;
+                        }
+                        let s = p.g.ship_mut(item).unwrap();
+                        s.vel.linear = if t.seconds > 0.0 { DVec3::ZERO } else { s.pose.forward() * 30.0 };
+                        p.g.step(|_, _| Control::None);
+                        p.listen();
+                    }
+                }
+                Act::Tool(head) => {
+                    go(&mut p, &name);
+                    let (at, me) = (p.at(&t.spot), p.me());
+                    let to = me.rot.inverse() * (at.pos - me.pos);
+                    let (yaw, pitch) = ((-to.x).atan2(-to.z), (to.y - 1.6).atan2(to.x.hypot(to.z)));
+                    p.input((t.seconds * 30.0) as u32 + 10, FootInput { yaw, pitch, tool: Some(*head), trigger: true, ..Default::default() });
+                    p.input(1, FootInput::default());
+                }
+                Act::Look => {
+                    go(&mut p, &name);
+                    let _ = p.ask(StoryAsk::Look);
+                    p.run(150);
+                }
+                Act::Go | Act::Aboard => {
+                    go(&mut p, &name);
+                    p.run((t.seconds * 30.0) as u32 + 10);
+                }
+            }
+            if !on(&p) {
+                missed.push(format!("{name}: not done from there"));
+                break;
+            }
+        }
+    }
+    wrong.extend(missed);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
