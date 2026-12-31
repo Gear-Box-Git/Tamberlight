@@ -13,6 +13,12 @@ const SHOTS := {
 	"hangar": {"like": "b_hangar", "place": "corrin_hangar", "frame": 5, "at": Vector3(0, 60, -63),
 		"cam": Vector3(-20.4, 1.9, 27.3), "to": Vector3(1.5, 5.6, -6.0), "fov": 72.0, "time": 0.0,
 		"ship": {"name": "tern", "at": Vector3(3, 0, 0), "yaw": 180.0, "gear": 1.0}},
+	# Eye-level close-ups, where flat light and missing contact shows most.
+	"bench": {"like": "b_hangar", "place": "corrin_hangar", "frame": 5, "at": Vector3(0, 60, -63),
+		"cam": Vector3(12.0, 1.62, 29.6), "to": Vector3(10.2, 0.95, 31.6), "fov": 75.0, "time": 0.0},
+	"wet": {"like": "b_hangar", "place": "corrin_hangar", "frame": 5, "at": Vector3(0, 60, -63),
+		"cam": Vector3(-14.0, 1.62, 16.0), "to": Vector3(0.0, 0.6, 0.0), "fov": 75.0, "time": 0.0,
+		"ship": {"name": "tern", "at": Vector3(3, 0, 0), "yaw": 180.0, "gear": 1.0}},
 	"pad": {"like": "a_dray", "place": "vantry", "frame": 7, "at": Vector3.ZERO,
 		"cam": Vector3(-24.0, 13.5, -33.0), "to": Vector3(0.0, 1.0, 2.0), "fov": 62.0, "time": 0.0,
 		"ship": {"name": "tern", "at": Vector3.ZERO, "yaw": 90.0, "gear": 1.0}},

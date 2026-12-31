@@ -378,6 +378,49 @@ fn a_market_sale_scraps_the_crate_and_pays_the_share_once() {
     assert_eq!((after.credits, after.items), (minted - 2, items - 1));
 }
 
+/// What a shop in Vantry hands over for some crates of tea at 100 each.
+fn tea_from_the_shop(who: AccountId, crates: i64) -> Vec<Entry> {
+    let shelf = Holder::new(npc_account("shop"), Place::Store("vantry.pad".into()));
+    let mut sale = Entry::transfer(shelf, Holder::wallet(MINT), Asset::Bulk("tea_and_coffee".into()), 30 * crates).to_vec();
+    sale.extend(Entry::credits(Holder::wallet(who), Holder::wallet(npc_account("shop")), 100 * crates));
+    sale
+}
+fn fill_the_shop(j: &mut J) -> Result<(), JobError> {
+    let shelf = Holder::new(npc_account("shop"), Place::Store("vantry.pad".into()));
+    let goods = Entry::transfer(Holder::wallet(MINT), shelf, Asset::Bulk("tea_and_coffee".into()), 3_000);
+    Ok(j.ledger_mut().apply(TxId(derive_id("fill the shop", &[])), &goods)?)
+}
+
+#[test]
+fn a_market_purchase_makes_crates_once() {
+    let (_, mut j) = three();
+    fill_the_shop(&mut j).unwrap();
+    let items = j.ledger_mut().audit().unwrap().items;
+    let buy = |j: &mut J, name: &str, good: &str, n: u32, at: &str, gross| j.buy_from_market(ctx(name), ANN, good, n, site(at), tea_from_the_shop(ANN, n.into()), gross);
+    for (good, n, at, gross) in [("tea_and_coffee", 0, "vantry.pad", 0), ("tea_and_coffee", 25, "vantry.pad", 2_500), ("tea_and_coffee", 1, "nowhere", 100), ("moon_dust", 1, "vantry.pad", 100), ("tea_and_coffee", 1, "vantry.pad", -1)] {
+        assert_eq!(refused(buy(&mut j, "bad", good, n, at, gross)), Refusal::Invalid);
+    }
+    for want in [tl_ledger::Outcome::Applied, tl_ledger::Outcome::AlreadyApplied] {
+        assert_eq!(buy(&mut j, "three", "tea_and_coffee", 3, "vantry.pad", 300).unwrap(), want);
+    }
+    let paid = j.take_notices().into_iter().filter(|n| matches!(n, Notice::Paid { amount: -300, balance: 9_700, .. })).count();
+    assert_eq!((money(&j)[0], paid), (9_700, 1));
+    for n in 0..3 {
+        let item = bought_id(ctx("three").tx, n);
+        assert_eq!(j.ledger().holder(item), Some(&Holder::new(ANN, site("vantry.pad"))));
+        assert_eq!(j.item(item).unwrap().kind, ItemKind::Crate { good: "tea_and_coffee".into(), job: None });
+    }
+    assert_eq!(j.ledger_mut().audit().unwrap().items, items + 3);
+    let ship = j.player(ANN).unwrap().first_ship;
+    j.buy_from_market(ctx("aboard"), ANN, "tea_and_coffee", 1, Place::Ship(ship), tea_from_the_shop(ANN, 1), 100).unwrap();
+    assert_eq!(j.ledger().holder(bought_id(ctx("aboard").tx, 0)).unwrap().place, Place::Ship(ship));
+    let items = items + 1;
+    // More than she has.
+    let dear = Entry::credits(Holder::wallet(ANN), Holder::wallet(npc_account("shop")), 9_601).to_vec();
+    assert_eq!(refused(j.buy_from_market(ctx("dear"), ANN, "tea_and_coffee", 1, site("vantry.pad"), dear, 9_601)), Refusal::NotEnoughMoney);
+    assert_eq!(j.ledger_mut().audit().unwrap().items, items + 3);
+}
+
 // From the independent review: each of these was a way to cheat or to get stuck.
 
 fn haul(j: &mut J, n: usize, flat: i64, bond: i64) -> Vec<ItemId> {
@@ -534,6 +577,8 @@ fn story(j: &mut J) -> Result<(), JobError> {
     j.fill(ctx("fill"), CAT, id("order"), c[1])?;
     j.cancel_order(ctx("cancel"), ANN, id("order"))?;
     j.send_money(ctx("send"), CAT, ANN, 12)?;
+    fill_the_shop(j)?;
+    j.buy_from_market(ctx("shop"), CAT, "tea_and_coffee", 2, site("vantry.pad"), tea_from_the_shop(CAT, 2), 200)?;
     j.post(late("again"), ANN, wanted("contract_guard", vec![], 100, terms(1_000, 60, 0)))?;
     j.update(90_000 + 40 * 86_400)
 }

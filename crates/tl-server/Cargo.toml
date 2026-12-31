@@ -18,6 +18,7 @@ tl-flight.workspace = true
 tl-foot.workspace = true
 tl-jobs.workspace = true
 tl-ledger.workspace = true
+tl-market.workspace = true
 tl-net.workspace = true
 tl-sim.workspace = true
 tl-store.workspace = true

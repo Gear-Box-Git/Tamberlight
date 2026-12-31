@@ -132,6 +132,12 @@ WALK_X0 = math.sqrt(R * R - APRON_Z ** 2) - 0.8
 WALK = (WALK_X0 + (APRON_X - WALK_X0) / 5, WALK_X0 + (APRON_X - WALK_X0) * 2 / 5)  # x range of the walkways
 
 
+def way_in():
+    """The stretch of pad 2's walkway, as (z, z), whose outer rail is left out for the path to the cutting."""
+    e, q = SIDE_Z - (math.sqrt((SIDE_R - 0.35) ** 2 - (WALK[1] - SIDE_X) ** 2) - 0.6), 11
+    return tuple(APRON_Z + (e - APRON_Z) * i / q for i in (7, 8))
+
+
 def side_pads(p):
     """Pads 2 (north), 3 (south) and 4 (past pad 2), smaller than the main one and reached by railed walkways.
     Four, because one server holds four players and all of them must be able to land at once."""
@@ -183,6 +189,9 @@ def side_pads(p):
             e, b = cz - edge, z0 if num < 4 else SIDE_Z + edge
             q = round((e - b) / 3.87)
             for i in range(q):
+                if num == 2 and x == WALK[1] and i == 7:  # way_in()
+                    assert q == 11
+                    continue
                 p.put("pt_rail", (x + (0.15 if x == WALK[0] else -0.15), 0, s * (b + (e - b) * (i + 0.5) / q)), yaw=90 if x == WALK[0] else -90,
                       scale=((e - b) / q / 3.87, 1, 1))
         for i in range(20):
@@ -207,12 +216,12 @@ def people_and_use(p):
 
 def residents(p):
     """People on the pads and at the street mouth. Nobody goes nearer than 15 m to the middle line of pad 1."""
-    p.resident((0.2, 0, -16.8, 14, 180), (-5.2, 0, -17.0, 9, 170), body="m", suit="#D8A24A")
-    p.resident((11.6, 0, -17.4, 20, 190), (4.4, 0, -16.9, 8, 0), body="f", suit="#C9CDD0")
-    p.resident((31.6, 0, -11.6, 16, 180), (30.4, 0, -8, 0, 0), (30.4, 0, 6, 0, 0), (29.6, 0, 11.4, 12, 200), body="f2")
-    p.resident((30.0, 0, -17.2, 22, -90), (26.4, 0, -10.5, 9, 90), body="m2", suit="#A9B7A4")
-    p.resident((29.2, 0, 1.2, 25, 60), body="f", suit="#8FA6B8")
-    p.resident((28.2, 0, 0.6, 25, -120), body="m")
+    p.resident((0.2, 0, -16.8, 14, 180), (-5.2, 0, -17.0, 9, 170), body="m", wear="dray", dye="#D8A24A")
+    p.resident((11.6, 0, -17.4, 20, 190), (4.4, 0, -16.9, 8, 0), body="f", dye="#C9CDD0")
+    p.resident((31.6, 0, -11.6, 16, 180), (30.4, 0, -8, 0, 0), (30.4, 0, 6, 0, 0), (29.6, 0, 11.4, 12, 200), body="f2", dye="#5E6B72")
+    p.resident((30.0, 0, -17.2, 22, -90), (26.4, 0, -10.5, 9, 90), body="m2", dye="#A9B7A4")
+    p.resident((29.2, 0, 1.2, 25, 60), body="f", wear="dray", dye="#8FA6B8")
+    p.resident((28.2, 0, 0.6, 25, -120), body="m", dye="#6B5442")
 
 
 def ship_box(p):

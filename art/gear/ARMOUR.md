@@ -6,7 +6,7 @@ Built by `armour_<maker>.py [slot...]` on top of `worn.py`. `armour_dray.py` is 
 Rules that let any piece go with any other:
 
 - Lay plates on the shared skins in `worn.py` (`TORSO_SKIN`, `limb()`, `shoulder()`), never at hand-typed places, which are measured from the game's own person in a pressure suit by `measure.py`. Run it again, then rebuild, if the people or their suit change.
-- Everything is on the node of the bone it rides on: `head chest spine hips` and, for each side, `shoulder upper_arm forearm hand thigh shin foot`. Nothing crosses a joint unless it is on the bone above and stands clear of the one below.
+- Everything is on the node of the bone it rides on: `head chest spine hips`, `hose` (Harrow's air hoses, which ride on the chest) and, for each side, `shoulder upper_arm forearm hand thigh shin foot`. Nothing crosses a joint unless it is on the bone above and stands clear of the one below.
 - Shoulder caps go on `shoulder`, which turns only half as far forward as the arm (`shoulder_cap.gd`), so a cap stays on top when aiming. Plates lower on the arm go on `upper_arm`.
 - Straps over the shoulder use `harness()`, which lies on the measured suit and passes outside its neck ring. Belts and straps right round a limb use `band()`, which rides over pockets and the fullest of the four bodies.
 - A helmet's collar stands on the suit's neck ring through `seat()`. Hide the shared suit's `plates`, `pack`, `helmet`, `visor` and `boots` when armour is worn, and keep `suit_pressure`, `gloves` and `ring_neck`.
@@ -24,3 +24,8 @@ Rules that let any piece go with any other:
 `suit_look.gd` gives the shared pressure suit and skin suit each maker's own cloth.
 
 Known faults: with the arms hanging straight down, 24 of 225 chest and arm pairs touch by up to 9 mm. Deep squats and raised arms let cloth fold over the edge of some plates. Harrow's air hoses do not bend.
+
+In the game:
+- **Neck:** `ArmourModel.wear` adds a cloth hood (`NeckSeal`) with every helmet, cut from the wearer's own neck, so no skin shows when they look down.
+- **First person:** give a helmet's nodes `PersonRig.OWN_HEAD_LAYER` with `ArmourModel.set_layer`, or the wearer sees the inside of it.
+- **Sitting:** `PackStow` hangs the pack on the rear of the seat. `seat_room.py` measures the room behind every ship seat into `client/gear/seat_room.json`; run it again when a cabin changes. `client/gear/dev/seated.gd` takes pictures of someone sitting down.
