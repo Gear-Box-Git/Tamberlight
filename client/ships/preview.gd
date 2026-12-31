@@ -3,7 +3,7 @@ extends Node3D
 ##   godot --path . res://ships/preview.tscn -- ship=tern
 ##   ... -- ship=tern pose=gear:1,door_entry:1 "cam=20,5,-25>0,0,0@40" shot=/tmp/x.png
 ## cam: "x,y,z>x,y,z@fov" in ship axes, or seat:<name or role>, or room:<name>.
-## Also throttle=1 lift=1 temp=1200 lights=nav,landing dark=1 space=1 aboard=0/1 screens=1.
+## Also throttle=1 lift=1 temp=1200 lights=nav,landing dark=1 space=1 aboard=0/1 screens=1 quality=0..3.
 ## With shot= it saves the picture and quits. Without, drag to turn and roll the wheel to come closer.
 
 var _camera := Camera3D.new()
@@ -44,6 +44,8 @@ func _ready() -> void:
 	_orbit()
 	if opt.has("cam"):
 		_place(ship.data, opt.cam)
+	if opt.has("quality"):
+		ship.set_quality(int(opt.quality), int(opt.quality), int(opt.quality))
 	ship.set_aboard(opt.aboard == "1" if opt.has("aboard") else ship.data.room_at(_camera.position) != "")
 	if opt.has("shot"):
 		for i in 4:
