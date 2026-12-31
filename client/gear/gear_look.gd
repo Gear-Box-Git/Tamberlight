@@ -96,6 +96,14 @@ const CHEST_NUMBERS := {
 }
 const SHOULDER_NUMBER := [0.035, 0.5, 0.5]
 
+## Shoulders whose largest flat piece is a poor place for a patch: [the way it faces, its middle, how wide].
+const PATCH_PLACES := {
+	# The plate under the lames, which are too narrow.
+	"calloway_heavy": [Vector3.LEFT, Vector3(-0.112, -0.170, 0.0), 0.054],
+	# Above the raised number.
+	"ostrell_powered": [Vector3(-0.8485, 0.5292, 0.0), Vector3(-0.151, 0.054, -0.013), 0.060],
+}
+
 static var _cache := {}
 
 
@@ -109,8 +117,12 @@ static func dress(root: Node, paint: Array[Color] = [], wear := 0.3, dirt := 0.0
 				mesh.set_surface_override_material(i, surface(mat.resource_name, paint, wear, dirt))
 
 
-## Paint a number from 0 to 999 on this part of a piece that is already dressed, if that part carries one.
-static func number(part: Node3D, slot: String, value: int, maker: String, weight: String) -> void:
+## Paint a number from 0 to 999 on this part of a piece that is already dressed, if that part carries one, and what
+## the wearer earned by teaching: a patch in place of the number on the left shoulder, and the stripes of a scheme.
+static func number(part: Node3D, slot: String, value: int, maker: String, weight: String, looks := []) -> void:
+	var scheme := EarnedLooks.one(looks, "paint")
+	var pattern := EarnedLooks.pattern(scheme, slot, part.name)
+	var patch := EarnedLooks.one(looks, "patch") if slot == "arms" and part.name == "shoulder_l" else ""
 	var where := []
 	var side := Vector3.BACK
 	var set_name := "%s_%s" % [maker, weight]
@@ -123,8 +135,11 @@ static func number(part: Node3D, slot: String, value: int, maker: String, weight
 		"arms/shoulder_l", "arms/shoulder_r":
 			where = SHOULDER_NUMBER
 			side = Vector3.LEFT if part.name.ends_with("_l") else Vector3.RIGHT
-	if where.is_empty() or value < 0:
+	var numbered := not where.is_empty() and value >= 0 and patch == ""
+	if not numbered and patch == "" and pattern == 0:
 		return
+	if where.is_empty():
+		where = [0.0, 0.5, 0.5]
 	var meshes := part.find_children("*", "MeshInstance3D", true, false)
 	if part is MeshInstance3D:
 		meshes.append(part)
@@ -134,6 +149,14 @@ static func number(part: Node3D, slot: String, value: int, maker: String, weight
 	# Across is what lies to the right of someone facing it.
 	var across := Vector3.UP.cross(side)
 	var spot: Vector3 = box.get_center() + across * (where[1] - 0.5) * absf(across.dot(box.size)) + Vector3.UP * (where[2] - 0.5) * box.size.y
+	var up := Vector3.UP
+	var wide := 0.0
+	if patch:
+		var flat: Array = PATCH_PLACES.get(set_name, _flattest(part, meshes, side))
+		side = flat[0]
+		spot = flat[1]
+		wide = flat[2]
+		up = side.cross(Vector3.UP.cross(side).normalized())
 	# Light figures on dark armour and dark on light, one colour for the whole number.
 	var biggest := 0
 	var under := Color.WHITE
@@ -152,20 +175,77 @@ static func number(part: Node3D, slot: String, value: int, maker: String, weight
 			var plain := m.get_surface_override_material(i) as ShaderMaterial
 			if plain.shader != SHADER:
 				continue
-			var key := [plain, part.name, slot, value, box, ink]
+			var striped := pattern if LOOKS[plain.resource_name][9] == 1 else 0
+			var key := [plain, part.name, slot, value if numbered else -1, box, ink, striped, scheme, patch]
 			if not _cache.has(key):
 				var mat := plain.duplicate() as ShaderMaterial
-				var text := str(value)
+				var text := str(value) if numbered else "0"
 				mat.shader = NUMBERED
 				mat.set_shader_parameter("digits", load(DIGITS))
 				mat.set_shader_parameter("figures", Vector3i(int(text[0]), int(text[1]) if text.length() > 1 else 0, int(text[2]) if text.length() > 2 else 0))
-				mat.set_shader_parameter("count", text.length())
+				mat.set_shader_parameter("count", text.length() if numbered else 0)
+				mat.set_shader_parameter("pattern", striped)
+				if striped:
+					mat.set_shader_parameter("stripe", EarnedLooks.stripe(scheme))
+				if patch:
+					mat.set_shader_parameter("patch", load(EarnedLooks.FILES % patch + ".png"))
+					mat.set_shader_parameter("patch_wide", wide)
 				mat.set_shader_parameter("spot", spot)
 				mat.set_shader_parameter("side", side)
+				mat.set_shader_parameter("up", up)
 				mat.set_shader_parameter("tall", where[0])
 				mat.set_shader_parameter("ink", ink)
 				_cache[key] = mat
 			m.set_surface_override_material(i, _cache[key])
+
+
+## Where on a shoulder a patch lies best: [the way it faces, its middle, how wide it may be]. The largest nearly flat
+## piece of painted surface that faces outwards.
+static func _flattest(part: Node3D, meshes: Array, out: Vector3) -> Array:
+	var from: String = part.scene_file_path if part.scene_file_path else str(meshes[0].mesh.get_rid().get_id())
+	var key := ["flat", from, out]
+	if _cache.has(key):
+		return _cache[key]
+	var faces: Array[Vector3] = []
+	var middles: Array[Vector3] = []
+	var sizes: Array[float] = []
+	for m: MeshInstance3D in meshes:
+		for i in m.mesh.get_surface_count():
+			if LOOKS[m.mesh.surface_get_material(i).resource_name][9] == 0:
+				continue
+			var arrays := m.mesh.surface_get_arrays(i)
+			var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			for t in range(0, index.size(), 3):
+				var a := at[index[t]]
+				var n := (at[index[t + 2]] - a).cross(at[index[t + 1]] - a)
+				if n.length() > 1e-8 and n.normalized().dot(out) > 0.2:
+					faces.append(n.normalized())
+					middles.append((a + at[index[t + 1]] + at[index[t + 2]]) / 3.0)
+					sizes.append(n.length() * 0.5)
+	var best := [out, Vector3.ZERO, 0.0]
+	var most := 0.0
+	for tilt: float in [0.0, 0.3, 0.6, 0.9, 1.1]:
+		for turn: float in [-0.35, 0.0, 0.35]:
+			var way := out.rotated(Vector3.UP, turn)
+			way = (way * cos(tilt) + Vector3.UP * sin(tilt)).normalized()
+			# By depth, 12 mm at a time, because plates often lie one over the other.
+			var layers := {}
+			for f in faces.size():
+				if faces[f].dot(way) > 0.93:
+					var layer := floori(middles[f].dot(way) / 0.012)
+					for l: int in [layer, layer + 1]:
+						var sum: Array = layers.get_or_add(l, [0.0, Vector3.ZERO])
+						sum[0] += sizes[f]
+						sum[1] += middles[f] * sizes[f]
+			for l: int in layers:
+				var area: float = layers[l][0]
+				# Seen from the side is better than from above.
+				if area * (0.4 + way.dot(out)) > most:
+					most = area * (0.4 + way.dot(out))
+					best = [way, layers[l][1] / area, clampf(sqrt(area) * 0.95, 0.04, 0.075)]
+	_cache[key] = best
+	return best
 
 
 ## The three colours as the server sends them: `[r, g, b]` from 0 to 255, or null for the maker's own.
