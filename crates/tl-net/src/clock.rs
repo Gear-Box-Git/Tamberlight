@@ -19,6 +19,9 @@ pub struct InputClock {
 const WANTED: f64 = 2.0;
 /// Further out than this and it is quicker to jump than to drift.
 const JUMP: i32 = 20;
+/// This many reports in a row of late inputs, and it jumps however small the error. Early inputs
+/// only cost a little delay, but late ones are thrown away: the player's controls do nothing.
+const LATE: usize = 3;
 /// Never run more than this many ticks for one frame, however long the frame took.
 const MOST_PER_FRAME: u64 = 8;
 
@@ -56,7 +59,8 @@ impl InputClock {
         }
         let worst = self.recent.iter().map(|(_, m)| *m).min().unwrap_or(margin);
         let best = self.recent.iter().map(|(_, m)| *m).max().unwrap_or(margin);
-        if best < -JUMP || worst > JUMP {
+        let ignored = self.recent.len() >= LATE && self.recent.iter().rev().take(LATE).all(|(_, m)| *m < 0);
+        if best < -JUMP || worst > JUMP || ignored {
             // Forward jumps skip ticks. Backward ones just pause, so no tick is simulated twice.
             self.time += WANTED - margin as f64;
             self.recent.clear();
@@ -117,12 +121,12 @@ mod tests {
     use super::*;
 
     /// Plays a whole conversation with delays and returns how many inputs came too late in the
-    /// second half, and the final margin.
-    fn converge(start_error: i64, delay_ticks: u64, jitter: u64) -> (u32, i32) {
+    /// second half, how many ticks passed before they first came in time, and the final margin.
+    fn converge(start_error: i64, delay_ticks: u64, jitter: u64) -> (u32, u64, i32) {
         let mut clock = InputClock::new(Tick((1000 + start_error) as u64), 0.0);
         let mut to_server: Vec<(u64, u64)> = vec![];
         let mut to_client: Vec<(u64, u64, i32)> = vec![];
-        let (mut newest, mut late, mut margin) = (0u64, 0, 0);
+        let (mut newest, mut late, mut margin, mut in_time) = (0u64, 0, 0, None);
         for now in 1000u64..3000 {
             let wobble = (now * 7919 % 13) % (jitter + 1);
             for t in clock.advance(1.0 / 30.0) {
@@ -135,6 +139,9 @@ mod tests {
                 *at > now
             });
             margin = (newest as i64 - now as i64) as i32;
+            if margin >= 0 {
+                in_time.get_or_insert(now - 1000);
+            }
             if now > 2000 && margin < 0 {
                 late += 1;
             }
@@ -148,15 +155,26 @@ mod tests {
                 *at > now
             });
         }
-        (late, margin)
+        (late, in_time.unwrap_or(u64::MAX), margin)
     }
 
     #[test]
     fn inputs_arrive_just_in_time_from_any_start() {
         for (start, delay, jitter) in [(0, 1, 0), (0, 5, 2), (-15, 5, 0), (12, 3, 3), (-300, 4, 1), (300, 4, 1)] {
-            let (late, margin) = converge(start, delay, jitter);
+            let (late, _, margin) = converge(start, delay, jitter);
             assert!(late <= 2, "start {start} delay {delay} jitter {jitter}: {late} late");
             assert!((0..=9).contains(&margin), "start {start} delay {delay}: margin {margin}");
+        }
+    }
+
+    /// Drifting alone once left a player's controls dead for over two seconds after joining.
+    #[test]
+    fn controls_work_within_a_second_of_a_late_start() {
+        for start in [-5, -10, -15, -19, -25] {
+            for (delay, jitter) in [(1, 0), (3, 1), (5, 2)] {
+                let (_, in_time, _) = converge(start, delay, jitter);
+                assert!(in_time < TICK_HZ as u64, "start {start} delay {delay}: {in_time} ticks");
+            }
         }
     }
 

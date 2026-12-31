@@ -87,6 +87,8 @@ struct Player {
     corrected: u32,
     worst: f64,
     flown: f64,
+    /// Seconds spent at the controls.
+    flying: f64,
     /// Guess with the wrong engine power, to show that corrections happen when they should.
     wrong: bool,
     balance: Option<i64>,
@@ -113,6 +115,7 @@ impl Player {
             corrected: 0,
             worst: 0.0,
             flown: 0.0,
+            flying: 0.0,
             wrong: false,
             balance: None,
             offers: vec![],
@@ -180,6 +183,7 @@ impl Player {
                 let guess = PilotInput { throttle: if self.wrong { 0.0 } else { input.throttle }, ..input };
                 me.predict(t, guess, |s, i| step_ship(s, i, &self.spec, &self.world, t));
                 self.flown += me.state().vel.linear.length() * tl_core::TICK_DT;
+                self.flying += tl_core::TICK_DT;
             }
         }
     }
@@ -204,6 +208,15 @@ fn run(players: &mut [Player], secs: f64, mut each: impl FnMut(f64, &mut [Player
     }
 }
 
+/// Until every player has had the controls for this long in all.
+fn fly_for(players: &mut [Player], secs: f64) {
+    let start = Instant::now();
+    while players.iter().any(|p| p.flying < secs) {
+        assert!(start.elapsed() < Duration::from_secs(40), "someone never got to fly");
+        run(players, 0.1, |_, _| ());
+    }
+}
+
 #[test]
 fn four_players_fly_together_on_a_bad_connection() {
     let folder = Folder::new();
@@ -211,17 +224,14 @@ fn four_players_fly_together_on_a_bad_connection() {
     let link = BadLink::start(server.addr, Quality::new(150, 15, 3.0)).unwrap();
     let mut players: Vec<Player> = ["Ann", "Bob", "Cy", "Di"].iter().map(|n| Player::new(link.addr(), n).0).collect();
     players[3].wrong = true;
-    let mut settled = false;
-    run(&mut players, 14.0, |t, players| {
-        if t > 5.0 && !settled {
-            settled = true;
-            for p in players {
-                (p.checked, p.corrected, p.worst) = (0, 0, 0.0);
-            }
-        }
-    });
+    // Timed from when each has the controls: a lost packet can make joining take seconds.
+    fly_for(&mut players, 4.0);
+    for p in &mut players {
+        (p.checked, p.corrected, p.worst) = (0, 0, 0.0);
+    }
+    fly_for(&mut players, 13.0);
     for p in &players {
-        println!("{} snapshots, {} corrections, worst {:.3} m, flew {:.0} m", p.checked, p.corrected, p.worst, p.flown);
+        println!("{} snapshots, {} corrections, worst {:.3} m, flew {:.0} m in {:.1} s", p.checked, p.corrected, p.worst, p.flown, p.flying);
         assert_eq!((p.joins, p.lost), (1, 0));
         assert_eq!(p.known.len(), 8, "four people and four ships");
         assert!(p.checked > 90, "{}", p.checked);
