@@ -14,7 +14,7 @@ const HELPLESS := ["Down", "Pressing", "Still"]
 const NO_HANDS := {"raised": 0.0, "aimed": 0.0, "sway": 0.0, "cone": 0.0, "heat": 0.0, "loaded": 0, "spare": 0, "jammed": false, "reloading": false, "winded": 0.0}
 
 var on := false
-var kit := {"guns": [], "in_hand": null, "worn": [], "blade": null, "thrown": [], "dressings": 0, "weight_kg": 0.0, "limit_kg": 0.0}
+var kit := {"guns": [], "in_hand": null, "worn": [], "blade": null, "thrown": [], "dressings": 0, "supplies": 0, "weight_kg": 0.0, "limit_kg": 0.0}
 var hands := NO_HANDS.duplicate()
 var hurt := {"bleeding": [false, false, false, false, false, false], "blood": 1.0, "blur": 0.0, "can_run": true, "left": null}
 var record := {}
@@ -320,6 +320,12 @@ func things(feet: Vector3) -> Array:
 			var what := _point(place, id, p)
 			if not what.is_empty():
 				say.call(place.global_transform * Vector3(p["at"][0], p["at"][1], p["at"][2]), p["radius"], what[0], what[1])
+	var ship := Game.ship_of(mine)
+	if _entities.ships.has(ship):
+		for t: Dictionary in _entities.ships[ship].data.raw.get("terms", []):
+			if t["name"].begins_with("term_med"):
+				var text := "Stock the sick bay and lie down" if kit["supplies"] > 0 else "Lie down and mend"
+				say.call(Game.transform_of(ship) * (t["pos"] + t["faces"] * 1.1 - Vector3.UP), t["reach"] + 0.3, text, {"type": "Rest", "target": ship, "point": t["name"]})
 	return out
 
 
@@ -393,6 +399,10 @@ func _on_event(event: Dictionary) -> void:
 		"Died":
 			wakes_in = e["wakes_in"]
 			ui.close_all()
+		"Bed":
+			var left: Variant = e["left"]
+			if left != null:
+				ui.state.notice.emit("Supplies here for %d more to wake, of %d" % [left[0], left[1]] if left[0] > 0 else "No medical supplies here. Nobody can wake in this bed", "" if left[0] > 0 else "attention")
 		"Woke":
 			wakes_in = -1.0
 			ui.state.notice.emit("You wake in %s" % e["place"], "")

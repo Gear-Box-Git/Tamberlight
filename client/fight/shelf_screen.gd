@@ -130,6 +130,8 @@ func _fill_side() -> void:
 	for t: Array in kit["thrown"]:
 		_side.add_child(UiKit.fact(FightWords.thing(t[0]), str(t[1])))
 	_side.add_child(UiKit.fact("Dressings", str(kit["dressings"])))
+	if kit["supplies"] > 0:
+		_side.add_child(UiKit.fact("Medical supplies", str(kit["supplies"])))
 	_side.add_child(UiKit.label("Stored here", "Heading"))
 	var stored: Array = state.shelf.get("stored", [])
 	if stored.is_empty():

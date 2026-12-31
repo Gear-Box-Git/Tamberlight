@@ -314,6 +314,53 @@ fn foam_sets_where_it_lands_and_can_be_shot_away_and_a_light_stays() {
     assert!(cleared, "shot away");
 }
 
+/// Kills her and waits until she is up again. Says where she woke.
+fn wake(g: &mut G) -> String {
+    g.take_out();
+    g.with_fight(|f, h| f.harm_for_test(h, ANN, None, Limb::Head, 400.0));
+    for _ in 0..30 * 16 {
+        rest(g, 1);
+        let woke = heard(g, ANN).into_iter().find_map(|e| if let FightEvent::Woke { place } = e { Some(place) } else { None });
+        if let Some(place) = woke {
+            return place;
+        }
+    }
+    panic!("never woke");
+}
+
+#[test]
+fn a_ships_sick_bay_wakes_people_only_while_it_has_supplies() {
+    let disk = MemoryStorage::new();
+    let mut g = open(&disk);
+    g.join(ANN, "Ann").unwrap();
+    rest(&mut g, 3);
+    let mut out = g.take_out().into_iter();
+    let ship = out.find_map(|(_, m)| if let ToClient::Spawn { id, kind: EntityKind::Ship { .. }, .. } = m { Some(id) } else { None }).unwrap();
+    let bay = Pose { frame: FrameId::Interior(ship), pos: DVec3::new(0.2, 0.27, 2.4), rot: DQuat::IDENTITY };
+    let lie = |g: &mut G| {
+        g.move_person(ANN, bay);
+        rest(g, 3);
+        g.take_out();
+        ask(g, ANN, FightAction::Rest { target: ship, point: "term_medical".into() }).unwrap();
+        rest(g, 1);
+        heard(g, ANN).into_iter().find_map(|e| if let FightEvent::Bed { left, .. } = e { Some(left) } else { None }).unwrap()
+    };
+    assert_eq!(lie(&mut g), Some((0, 6)), "a ship carries none until they are brought");
+    assert_ne!(wake(&mut g), "the ship's sick bay", "an empty one wakes nobody");
+    g.with_fight(|f, _| f.give_supplies_for_test(ANN, 2));
+    assert_eq!(lie(&mut g), Some((2, 6)));
+    assert_eq!(g.fighting().unwrap().kit_of(ANN).unwrap().supplies, 0);
+    assert_eq!(wake(&mut g), "the ship's sick bay");
+    assert_eq!(foot(&g, ANN).frame, FrameId::Interior(ship));
+    drop(g);
+    // Ships get new numbers when the server starts again, and the cupboard goes with the ship.
+    let mut g = open(&disk);
+    g.join(ANN, "Ann").unwrap();
+    rest(&mut g, 3);
+    assert_eq!(wake(&mut g), "the ship's sick bay");
+    assert_ne!(wake(&mut g), "the ship's sick bay", "both used up");
+}
+
 #[test]
 fn robbers_shoot_travellers_and_a_bounty_is_paid_once() {
     let mut g = open(&MemoryStorage::new());

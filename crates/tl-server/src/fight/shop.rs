@@ -8,6 +8,7 @@ use tl_gear::{armour::Piece, catalogue::Feed, stats::fit};
 use tl_ledger::Holder;
 
 const MOST_DRESSINGS: u32 = 10;
+const MOST_SUPPLIES: u32 = 6;
 /// Nobody can buy ammunition beyond this load, kilograms.
 const MOST_KG: f64 = 40.0;
 const MOST_STORED: usize = 60;
@@ -39,6 +40,7 @@ impl Fight {
                 Ware::Blades => out.extend(self.cat.blades.iter().map(|b| row(b.id.clone(), &b.name, "blade", b.price, b.maker.name().into()))),
                 Ware::Thrown => out.extend(self.cat.thrown.iter().map(|t| row(t.id.clone(), &t.name, "thrown", t.price, t.maker.name().into()))),
                 Ware::Care => out.push(row("dressing".into(), "Dressing", "care", self.data.dressing_price, "Closes one wound".into())),
+                Ware::Supplies => out.push(row("supplies".into(), "Medical supplies", "care", self.data.supply_price, "Lets one person wake in a ship's sick bay · 1.5 kg".into())),
                 Ware::Ammo => {
                     let mut seen = Vec::new();
                     for spec in mine.iter().filter_map(|g| self.cat.gun(&g.spec)) {
@@ -122,8 +124,9 @@ impl Fight {
                 }
             }
             "care" => {
-                kit.dressings += count;
-                if kit.dressings > MOST_DRESSINGS {
+                let (have, most) = if id == "supplies" { (&mut kit.supplies, MOST_SUPPLIES) } else { (&mut kit.dressings, MOST_DRESSINGS) };
+                *have += count;
+                if *have > most {
                     return Err(Refusal::NoSpace);
                 }
             }

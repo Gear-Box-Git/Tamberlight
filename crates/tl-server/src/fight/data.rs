@@ -48,6 +48,10 @@ pub struct BedPoint {
     pub point: String,
     pub name: String,
     pub grade: Grade,
+    /// The most supplies it holds, and the seconds until the town brings one more. A first aid box
+    /// at home never runs out, so that everyone always has somewhere to wake.
+    #[serde(default)]
+    pub stock: Option<(u32, f64)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -59,6 +63,7 @@ pub enum Ware {
     Thrown,
     Armour,
     Care,
+    Supplies,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -83,6 +88,9 @@ pub struct FightData {
     pub shelves: Vec<Shelf>,
     pub dressing_price: i64,
     pub ammo_price: f64,
+    /// One medical supply, and how many a ship's sick bay holds.
+    pub supply_price: i64,
+    pub ship_stock: u32,
 }
 
 impl FightData {

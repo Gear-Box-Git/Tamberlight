@@ -2,6 +2,7 @@
 //! with `--preview fight`. [`Fight`] never sees the game: it is told where people are and what they
 //! ask, and hands back what to tell them and where to put them.
 
+mod beds;
 mod care;
 mod data;
 pub mod fighter;
@@ -12,6 +13,7 @@ mod shop;
 mod shots;
 mod stuck;
 
+use beds::Supplies;
 use data::{FightData, Side};
 use fighter::{piece_id, Fighter, Kit, Pack, SavedFighter};
 use glam::{DQuat, DVec3};
@@ -26,7 +28,7 @@ use tl_core::{
     fight::{Burst, FightAction, FightEvent, Fired, GunHold, GunMoment, Hands, RoundKind},
     msg::{EntityKind, GameEvent, Refusal},
     person::{Limb, Outside, PersonOwn},
-    AccountId, EntityId, FrameId, Pose, Tick, TxId, TICK_DT, TICK_HZ,
+    AccountId, EntityId, FrameId, ItemId, Pose, Tick, TxId, TICK_DT, TICK_HZ,
 };
 use tl_foot::{load_scale, FootInput, FootState};
 use tl_gear::{
@@ -44,6 +46,7 @@ use tl_world::{body, Environment};
 
 const KIND_FIGHTER: &str = "fighter";
 const KIND_REMAINS: &str = "remains";
+const KIND_SUPPLIES: &str = "supplies";
 const KIND_LAW: &str = "law";
 
 const SECOND: u64 = TICK_HZ as u64;
@@ -95,6 +98,8 @@ pub struct Here<'a, 'w> {
     pub ids: &'a mut u64,
     /// The entity of each building in `scene()`.
     pub buildings: &'a [EntityId],
+    /// Which ship an entity is, by the number that outlives the server.
+    pub hull: &'a dyn Fn(EntityId) -> Option<ItemId>,
     /// Unix seconds.
     pub now: i64,
 }
@@ -148,6 +153,8 @@ pub struct Fight {
     bullets: Vec<Bullet>,
     tossed: Vec<Tossed>,
     smoke: Vec<Smoke>,
+    /// Supplies left at each medical bed that has been used, and when that was counted.
+    supplies: BTreeMap<String, Supplies>,
     stuck: Vec<Stuck>,
     growing: Vec<Growing>,
     noises: Vec<Noise>,
@@ -208,6 +215,7 @@ impl Fight {
         let mut read = |kind| h.books.rows(kind).map_err(|e| e.to_string());
         let law = Law::open(read(KIND_LAW)?.first().map(|(_, v)| v.as_slice()), h.now)?;
         let rows = read(KIND_REMAINS)?;
+        let supplies = read(KIND_SUPPLIES)?.into_iter().map(|(k, v)| Ok((k, serde_json::from_slice(&v)?))).collect::<Result<_, serde_json::Error>>().map_err(|e| format!("supplies: {e}"))?;
         let mut fight = Self {
             body: BodySpec::standard(),
             posts: npc::posts(h, &data),
@@ -217,6 +225,7 @@ impl Fight {
             bullets: Vec::new(),
             tossed: Vec::new(),
             smoke: Vec::new(),
+            supplies,
             stuck: Vec::new(),
             growing: Vec::new(),
             noises: Vec::new(),
@@ -1090,6 +1099,10 @@ impl Fight {
     #[doc(hidden)]
     pub fn harm_for_test(&mut self, h: &mut Here, on: AccountId, by: Option<AccountId>, limb: Limb, amount: f64) {
         self.hurt(h, on, by, limb, amount, 0.0, Cause::Shot, false, true);
+    }
+    #[doc(hidden)]
+    pub fn give_supplies_for_test(&mut self, who: AccountId, n: u32) {
+        self.fighters.get_mut(&who).expect("joined").kit.supplies += n;
     }
     #[doc(hidden)]
     pub fn kit_of(&self, who: AccountId) -> Option<&Kit> {

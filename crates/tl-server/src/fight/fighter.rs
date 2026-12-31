@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use tl_body::{Body, Grade};
 use tl_core::{
+    ItemId,
     fight::{Burst, Fettle, FightEvent, GunCard, GunHold, Hands, KitCard, PieceCard, RecordCard, Threat, Work},
     msg::GameEvent,
     person::Outside,
@@ -42,6 +43,9 @@ pub struct Kit {
     pub pouch: Pouch,
     pub thrown: BTreeMap<String, u32>,
     pub dressings: u32,
+    /// Medical supplies for a ship's sick bay.
+    #[serde(default)]
+    pub supplies: u32,
     pub stored: Vec<Stored>,
 }
 
@@ -149,7 +153,7 @@ impl Kit {
         let mags: f64 = mags.map(|m| 110.0 + f64::from(m.count) * m.ammo.round_g()).sum();
         let loose: f64 = self.pouch.loose.iter().map(|((a, _), n)| f64::from(*n) * a.round_g()).sum();
         let thrown: f64 = self.thrown.iter().map(|(k, n)| cat.thrown.iter().find(|t| t.id == *k).map_or(0.0, |t| t.weight_g) * f64::from(*n)).sum();
-        (guns + mags + loose + thrown + 60.0 * f64::from(self.dressings)) / 1000.0
+        (guns + mags + loose + thrown + 60.0 * f64::from(self.dressings) + 1500.0 * f64::from(self.supplies)) / 1000.0
     }
 
     pub fn card(&self, cat: &Catalogue, in_hand: Option<usize>) -> KitCard {
@@ -177,6 +181,7 @@ impl Kit {
             blade: self.blade.clone(),
             thrown: self.thrown.iter().filter(|(_, n)| **n > 0).map(|(k, n)| (k.clone(), *n)).collect(),
             dressings: self.dressings,
+            supplies: self.supplies,
             weight_kg: totals.weight_kg as f32,
             limit_kg: totals.limit_kg as f32,
         }
@@ -209,7 +214,10 @@ pub struct Doing {
 /// Where someone wakes after dying.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Bed {
+    /// A building, or empty for a bed aboard `ship`.
     pub place: String,
+    #[serde(default)]
+    pub ship: Option<ItemId>,
     /// Which of the buildings of that name.
     #[serde(default)]
     pub nth: usize,
