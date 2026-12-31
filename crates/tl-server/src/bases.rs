@@ -410,6 +410,8 @@ impl Making {
                 if land.heavy_things(&here).into_iter().any(|(at, r)| base::in_the_way(&new, at, r)) {
                     return Err(Refusal::NoSpace.into());
                 }
+                // Also keeps a place millions of cells away out of the sums below.
+                h.bases.fits(b, &survey(at.world), &module, Cell { x, z }, turn).map_err(|e| why(e.into()))?;
                 let looks = looks_of(b, h.bases.rules());
                 if shuts_in(at.world, &here, &looks, looks.iter().cloned().chain([new]).collect()) {
                     return Err(Refusal::NoSpace.into());
