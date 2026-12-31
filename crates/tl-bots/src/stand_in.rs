@@ -629,7 +629,7 @@ impl Server {
         }
         entities.extend(self.crates.values().map(|(id, spot)| still(*id, self.pose(*spot))));
         for slot in 0..self.people.len() {
-            let snap = Snapshot { tick: Tick(self.now), acked_input: self.people[slot].input.tick, entities: entities.clone(), own_ship: None };
+            let snap = Snapshot { tick: Tick(self.now), acked_input: self.people[slot].input.tick, entities: entities.clone(), own_ship: None, own_person: None };
             self.out.push((slot, Incoming::Snapshot(snap)));
         }
     }

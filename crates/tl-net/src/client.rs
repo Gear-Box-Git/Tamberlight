@@ -330,7 +330,7 @@ impl Worker {
                 let event = match msg {
                     FromServer::Accepted { .. } => return,
                     FromServer::Own { tick, acked_input, state } => {
-                        let snap = Snapshot { tick, acked_input, entities: vec![], own_ship: None };
+                        let snap = Snapshot { tick, acked_input, entities: vec![], own_ship: None, own_person: None };
                         // The margin travels in the datagrams of the same tick.
                         let _ = self.snapshots.try_send(ClientEvent::Snapshot { snap, own: Some(state), margin: 2 });
                         continue;
