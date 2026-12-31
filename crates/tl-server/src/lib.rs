@@ -2,6 +2,7 @@
 //! drive it directly. [`host::Host`] puts it online.
 
 pub mod fight;
+pub mod deals;
 pub mod game;
 pub mod host;
 pub mod preview;
@@ -11,3 +12,4 @@ pub mod sight;
 mod stations;
 mod walls;
 pub mod work;
+mod works;

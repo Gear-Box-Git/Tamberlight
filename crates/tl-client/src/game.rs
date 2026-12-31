@@ -1,3 +1,4 @@
+use crate::deals::Deals;
 use crate::doors::{Buildings, Crates, Ships};
 use crate::fight::Fight;
 use crate::jobs::Jobs;
@@ -49,6 +50,9 @@ pub struct Game {
     walking: Option<Walker>,
     jobs: Jobs,
     fight: Fight,
+    deals: Deals,
+    /// `Deals::shown`, made once for each change because it is read every frame.
+    deals_shown: VarDictionary,
     nav: Nav,
     buildings: Buildings,
     crates: Crates,
@@ -67,6 +71,10 @@ impl INode for Game {
         match Jobs::load(&folders().1) {
             Ok(j) => self.jobs = j,
             Err(e) => godot_error!("The job board has no words: {e}"),
+        }
+        match Deals::load(&folders().1) {
+            Ok(d) => self.deals = d,
+            Err(e) => godot_error!("The shops have no words: {e}"),
         }
     }
 
@@ -347,7 +355,9 @@ impl Game {
         }
         self.nav.show(&self.view, seat.unwrap_or(me.id), seat.is_some(), &mut v);
         self.jobs.show(&mut v);
-        to_dict(&v)
+        let mut state = to_dict(&v);
+        state.set("deals", &self.deals_shown);
+        state
     }
 }
 
@@ -381,6 +391,8 @@ impl Game {
         let ids = self.view.ids();
         self.view = View::default();
         self.jobs.clear();
+        self.deals.clear();
+        self.deals_shown = VarDictionary::new();
         self.nav = Nav::default();
         self.buildings = Buildings::default();
         self.crates = Crates::default();
@@ -427,6 +439,13 @@ impl Game {
             ToClient::Reply { seq, result } => {
                 let refusal = result.err().map_or(String::new(), |r| format!("{r:?}"));
                 self.signals().replied().emit(i64::from(seq), refusal.as_str());
+            }
+            ToClient::Event(GameEvent::Deal(news)) => {
+                let now = self.deals.hear(&news);
+                self.deals_shown = to_dict(self.deals.shown());
+                if let Some(now) = now {
+                    self.signals().event().emit(&to_dict(&now));
+                }
             }
             ToClient::Event(e) => {
                 self.jobs.hear(&e);

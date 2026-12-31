@@ -52,6 +52,8 @@ func _run() -> void:
 	for c in boot.get_children(): # it waits for a steady picture, which never comes here
 		if c is Curtain:
 			c.free()
+	if shots != "": # taking the curtain up turns drawing on again
+		RenderingServer.render_loop_enabled = false
 	if part in ["", "gun"]:
 		await picture("start")
 

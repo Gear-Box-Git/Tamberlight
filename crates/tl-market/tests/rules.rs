@@ -210,3 +210,51 @@ fn taking_apart_teaches_once_and_never_profits() {
         assert_eq!(known.of(&plan.item), craft::FULL_PLAN);
     }
 }
+
+#[test]
+fn a_saved_market_opens_with_new_data_and_the_books_still_agree() {
+    let mut books: std::collections::BTreeMap<(Holder, Asset), i64> = Default::default();
+    let mut m = market();
+    let mut enter = |entries: Vec<tl_ledger::Entry>| {
+        for e in entries {
+            *books.entry((e.holder, e.asset)).or_default() += e.amount;
+        }
+        books.clone()
+    };
+    enter(m.opening());
+    for _ in 0..60 {
+        enter(m.step(10));
+    }
+    assert!(!m.shipments().is_empty());
+    assert_eq!(Market::resume(m.spec().clone(), m.state()), (m.clone(), vec![]), "the same data changes nothing");
+
+    let mut spec = m.spec().clone();
+    let gone = m.shipments()[0].to.clone();
+    let moved = spec.places.iter().position(|p| p.key != gone && p.key != "vantry").unwrap();
+    // One place closes, one opens under another name, one drops a shelf and shrinks another.
+    spec.places[moved].key = "somewhere_new".into();
+    spec.places.retain(|p| p.key != gone);
+    let vantry = spec.places.iter_mut().find(|p| p.key == "vantry").unwrap();
+    vantry.shelves.retain(|s| s.good != "salvaged_circuits");
+    vantry.uses.retain(|s| s.good != "salvaged_circuits");
+    let water = vantry.shelves.iter_mut().find(|s| s.good == "drinking_water").unwrap();
+    (water.stock, water.room) = (150_000, 200_000);
+    spec.check().unwrap();
+    let (mut m, entries) = Market::resume(spec, m.state());
+    let mut now = enter(entries);
+    for day in 0..2 {
+        for p in &m.spec().places {
+            assert_eq!(now[&(till(&p.key), Asset::Credits)], m.till(&p.key).unwrap(), "{} on day {day}", p.key);
+            for s in &p.shelves {
+                let held = now.get(&(warehouse(&p.key), Asset::Bulk(s.good.clone()))).copied().unwrap_or(0);
+                assert_eq!(held, m.stock(&p.key, &s.good).unwrap(), "{} at {}", s.good, p.key);
+                assert!(held <= s.room);
+            }
+        }
+        let shops = |h: &Holder| h.owner == till(&gone).owner || h.owner == till("harrow_refinery").owner && m.till("harrow_refinery").is_none();
+        assert!(now.iter().all(|((h, _), n)| *n == 0 || !shops(h)), "nothing is left in a shop that closed");
+        for _ in 0..144 {
+            now = enter(m.step(10));
+        }
+    }
+}
