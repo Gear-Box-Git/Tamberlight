@@ -114,6 +114,11 @@ func _run() -> void:
 	var down: Dictionary = hands.press(me, -1, func(id: String) -> bool: return id == "put_down")
 	expect(is_equal_approx(down["pose"]["pos"][2], -hands.PUT_DOWN), true)
 	expect(down["strap"], false)
+	# With the head turned a quarter to the left and the feet still ahead, it goes where they look.
+	me["person"]["look_yaw"] = PI / 2
+	down = hands.press(me, -1, func(id: String) -> bool: return id == "put_down")
+	expect(is_equal_approx(down["pose"]["pos"][0], 500.0 - hands.PUT_DOWN) and absf(down["pose"]["pos"][2]) < 0.001, true)
+	me["person"]["look_yaw"] = 0.0
 
 	# Shops and trade, only where they are switched on. A tonne of freight is not for carrying.
 	me["person"]["carrying"] = null
@@ -177,7 +182,33 @@ func _run() -> void:
 	for step: Array in [[0.0, 0.0], [0.4, 0.4], [0.9, 0.9], [0.8, 0.0], [0.0, 0.0]]:
 		entities._wick(8, step[0])
 		expect(is_equal_approx(tern._wick.emission_energy_multiplier, step[1] * 8.0), true)
+	entities.ships.clear()
+
+	# A kind of ship nobody has seen yet loads a little at a time, and then hears what it missed.
+	var fire := VfxRoot.new()
+	root.add_child(fire)
+	entities.scenery = load("res://boot/scenery.gd").new()
+	root.add_child(entities)
+	var fry := {"kind": {"type": "Ship", "model": "fry"}}
+	expect(ShipFiles.is_loaded("fry"), false)
+	entities._bring(20, fry)
+	entities._bring(21, fry)  # goes away before it is there
+	entities._bring(22, fry)
+	entities._on_state(20, {"person": null, "ship": {"gear": 0.0, "dimmed": 0.0}})
+	entities._on_state(20, {"person": null, "ship": {"gear": 1.0, "dimmed": 0.7}})
+	entities._remove(21)
+	expect(entities.ships.size(), 0)
+	for i in 2000:
+		if entities._coming.is_empty():
+			break
+		await process_frame
+	expect(entities.ships.size() == 2 and entities.ships.has_all([20, 22]), true)
+	expect(entities.nodes.size() == 2 and entities.nodes.has_all([20, 22]), true)
+	expect(entities._dimmed.get(20), 0.7)
+	expect(ShipFiles.is_loaded("fry"), true)
+	entities.scenery.free()
 	entities.free()
+	fire.free()
 	var ember := Ember.create(30.0)
 	ember._process(5.0)
 	expect(ember.modulate.a, 1.0)

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     catalogue::{Energy, Maker},
     gun::Round,
+    made::{performance, Made},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -171,11 +172,14 @@ pub struct Piece {
     /// left front, left back, right front, right back for arms and legs; left hand, right hand,
     /// left foot, right foot for boots.
     pub sides: [f64; 4],
+    /// `None` for one from a shop.
+    #[serde(default)]
+    pub made: Option<Made>,
 }
 
 impl Piece {
     pub fn new(maker: Maker, weight: Weight, slot: PieceSlot) -> Self {
-        Self { maker, weight, slot, sides: [1.0; 4] }
+        Self { maker, weight, slot, sides: [1.0; 4], made: None }
     }
 
     /// Such as `ostrell_medium_chest`, as the models are named.
@@ -532,7 +536,8 @@ impl Worn {
             stopped = damage * stops * if through { THROUGH } else { 1.0 };
             burn *= 1.0 - stops;
             // Being hit wears the plate whether or not it stopped much.
-            piece.sides[side] = (piece.sides[side] - damage * 0.4 / (class.plate * m.life)).max(0.0);
+            let life = m.life * piece.made.as_ref().map_or(1.0, |made| performance(made.quality));
+            piece.sides[side] = (piece.sides[side] - damage * 0.4 / (class.plate * life)).max(0.0);
             // A cracked Reefwright band is finished; it cannot be worn down to nothing.
             if m.whole && piece.sides[side] < 0.3 {
                 piece.sides[side] = 0.0;

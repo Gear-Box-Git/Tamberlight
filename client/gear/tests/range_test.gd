@@ -79,7 +79,7 @@ func _looked_through() -> void:
 	var seen := 0
 	for file in ResourceLoader.list_directory("res://assets/gear/guns"):
 		var id := file.get_basename()
-		if not file.ends_with(".glb") or GearBook.bench(id, PackedStringArray(), 0, "", "").is_empty():
+		if not file.ends_with(".glb") or GearBook.bench(id, PackedStringArray(), 0, 500, "", "").is_empty():
 			continue
 		var fits: Array = [""]
 		for p in GearBook.parts_for(id):
@@ -88,7 +88,7 @@ func _looked_through() -> void:
 		for sight: String in fits:
 			var parts := PackedStringArray([sight] if sight != "" else [])
 			var gun := RangeGun.new()
-			if not gun.load(id, parts, 0):
+			if not gun.load(id, parts, 0, 500):
 				continue
 			var zoom: float = gun.step({}, 0.01)["zoom"]
 			if ScopeView.closeness_for(zoom, 1.0) > 0.0:
