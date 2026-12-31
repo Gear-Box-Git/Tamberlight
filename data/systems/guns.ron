@@ -1,0 +1,28 @@
+// Every ship gun and missile. Figures are for the smallest size of each; see GunModel::at.
+// Shell guns run out of rounds, beam guns run hot, stunners switch things off.
+(
+    guns: [
+        (name: "Pike Single", maker: "Kettle & Pike", kind: Shell, shape: Cannon, sizes: (1, 6), damage: 34.0, rate: 1.3, pellets: 1, spread: 0.004, range: 2200.0, speed: 1100.0, rounds: 260, hot_after: 30.0, mass: 140.0),
+        (name: "Pattern 20", maker: "Ostrell Heavy", kind: Shell, shape: Cannon, sizes: (2, 8), damage: 24.0, rate: 2.2, pellets: 1, spread: 0.005, range: 2000.0, speed: 1200.0, rounds: 420, hot_after: 24.0, mass: 260.0),
+        (name: "Pattern 60", maker: "Ostrell Heavy", kind: Shell, shape: Rotary, sizes: (2, 7), damage: 4.7, rate: 12.0, pellets: 1, spread: 0.007, range: 1500.0, speed: 1300.0, rounds: 2600, hot_after: 14.0, mass: 300.0),
+        (name: "Gravel", maker: "Harrow", kind: Shell, shape: Scatter, sizes: (1, 6), damage: 5.0, rate: 1.6, pellets: 10, spread: 0.045, range: 800.0, speed: 900.0, rounds: 320, hot_after: 26.0, mass: 190.0),
+        (name: "Bolt Driver", maker: "Harrow", kind: Shell, shape: Rail, sizes: (3, 8), damage: 150.0, rate: 0.5, pellets: 1, spread: 0.002, range: 3400.0, speed: 3800.0, rounds: 90, hot_after: 16.0, mass: 620.0),
+        (name: "Torch", maker: "Harrow", kind: Beam, shape: Cutter, sizes: (1, 6), damage: 14.0, rate: 5.0, pellets: 1, spread: 0.003, range: 500.0, speed: 0.0, rounds: 0, hot_after: 20.0, mass: 210.0),
+        (name: "Quill", maker: "Reefwright", kind: Beam, shape: Cannon, sizes: (1, 6), damage: 17.0, rate: 2.4, pellets: 1, spread: 0.004, range: 1800.0, speed: 0.0, rounds: 0, hot_after: 20.0, mass: 110.0),
+        (name: "Lash", maker: "Halloran Volt", kind: Beam, shape: Rotary, sizes: (1, 5), damage: 5.0, rate: 11.0, pellets: 1, spread: 0.008, range: 1500.0, speed: 0.0, rounds: 0, hot_after: 8.0, mass: 90.0),
+        (name: "Fine Line", maker: "Calloway & Finch", kind: Beam, shape: Rail, sizes: (2, 6), damage: 70.0, rate: 0.7, pellets: 1, spread: 0.0015, range: 3000.0, speed: 0.0, rounds: 0, hot_after: 12.0, mass: 170.0),
+        (name: "Hush", maker: "Reefwright", kind: Stunner, shape: Cannon, sizes: (1, 6), damage: 20.0, rate: 1.8, pellets: 1, spread: 0.006, range: 1400.0, speed: 1500.0, rounds: 0, hot_after: 18.0, mass: 130.0),
+        (name: "Static", maker: "Halloran Volt", kind: Stunner, shape: Scatter, sizes: (1, 5), damage: 4.0, rate: 2.0, pellets: 8, spread: 0.05, range: 700.0, speed: 1500.0, rounds: 0, hot_after: 14.0, mass: 100.0),
+        (name: "Mender", maker: "Patchwork Union", kind: Shell, shape: Rotary, sizes: (1, 5), damage: 4.6, rate: 11.0, pellets: 1, spread: 0.012, range: 1300.0, speed: 1100.0, rounds: 1800, hot_after: 17.0, mass: 150.0),
+    ],
+    // Heat seekers fear flares, radar seekers chaff, shape seekers a blinding flash.
+    missiles: [
+        (name: "Ember", maker: "Halloran Volt", size: 1, lock: Heat, torpedo: false, damage: 90.0, hp: 6.0, speed: 650.0, turn: 320.0, burn: 10.0, lock_time: 1.5, range: 2500.0),
+        (name: "Tally", maker: "Ostrell Heavy", size: 2, lock: Radar, torpedo: false, damage: 170.0, hp: 12.0, speed: 600.0, turn: 220.0, burn: 14.0, lock_time: 2.5, range: 4000.0),
+        (name: "Likeness", maker: "Calloway & Finch", size: 3, lock: Shape, torpedo: false, damage: 280.0, hp: 16.0, speed: 560.0, turn: 200.0, burn: 16.0, lock_time: 3.5, range: 3500.0),
+        (name: "Long Tally", maker: "Ostrell Heavy", size: 4, lock: Radar, torpedo: false, damage: 420.0, hp: 25.0, speed: 620.0, turn: 160.0, burn: 24.0, lock_time: 4.0, range: 8000.0),
+        (name: "Doorknock", maker: "Ostrell Heavy", size: 6, lock: Radar, torpedo: true, damage: 1800.0, hp: 60.0, speed: 220.0, turn: 40.0, burn: 60.0, lock_time: 6.0, range: 9000.0),
+        (name: "Undertow", maker: "Reefwright", size: 7, lock: Heat, torpedo: true, damage: 2400.0, hp: 70.0, speed: 200.0, turn: 35.0, burn: 70.0, lock_time: 7.0, range: 9000.0),
+        (name: "Last Word", maker: "Ostrell Heavy", size: 9, lock: Shape, torpedo: true, damage: 6000.0, hp: 140.0, speed: 170.0, turn: 25.0, burn: 90.0, lock_time: 9.0, range: 12000.0),
+    ],
+)

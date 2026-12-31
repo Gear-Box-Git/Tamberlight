@@ -1,0 +1,67 @@
+// Ostrell Mastiff, 34 m gunship: pilot, gunner, engineer, scanner.
+(
+    name: "Mastiff",
+    half: (10.0, 3.6, 17.0),
+    hull: 1950.0,
+    structure: 900.0,
+    // Columns: guns, shield, engines, long drive, air, cooling.
+    power: (
+        blocks: 32,
+        normal: (8, 8, 6, 3, 2, 5),
+        most: (12, 12, 10, 5, 3, 9),
+        fight: (9, 8, 6, 0, 2, 7),
+        run: (0, 7, 10, 4, 2, 9),
+        work: (5, 6, 6, 4, 2, 7),
+        hide: (0, 0, 4, 0, 2, 4),
+    ),
+    shield: (sides: 4, strength: 1000.0, regen: 195.0),
+    rooms: [
+        (name: "cockpit", at: (0.0, 1.2, -13.0), half: (1.6, 1.1, 2.2)), // 0
+        (name: "bridge", at: (0.0, 1.2, -8.0), half: (2.2, 1.1, 2.6)), // 1
+        (name: "ready room", at: (0.0, 1.2, -1.5), half: (2.6, 1.1, 3.6)), // 2
+        (name: "missile room", at: (0.0, -1.4, -6.0), half: (2.6, 1.1, 4.0)), // 3
+        (name: "engine bay", at: (0.0, 0.0, 8.0), half: (3.0, 1.8, 6.0)), // 4
+    ],
+    doors: [(0, 1), (1, 2), (2, 3), (2, 4)],
+    bays: [
+        (part: Reactor, room: 4, at: (0.0, -0.4, 4.0), size: 3, fitted: (maker: Ostrell, grade: C, size: 3)),
+        (part: Cooler, room: 4, at: (2.2, 0.0, 6.0), size: 3, fitted: (maker: Ostrell, grade: C, size: 3)),
+        (part: Shield, room: 2, at: (2.0, 0.8, 0.0), size: 3, fitted: (maker: Ostrell, grade: C, size: 3)),
+        (part: LongDrive, room: 4, at: (0.0, -1.2, 9.0), size: 3, fitted: (maker: Ostrell, grade: C, size: 3)),
+        (part: AirPlant, room: 2, at: (-2.0, 0.4, -1.0), size: 2, fitted: (maker: Ostrell, grade: C, size: 2)),
+        (part: Scanner, room: 2, at: (0.0, 0.6, 1.0), size: 3, fitted: (maker: Ostrell, grade: C, size: 3)),
+        (part: Engines, room: 4, at: (0.0, 0.0, 13.0), size: 3, fitted: (maker: Ostrell, grade: C, size: 3)),
+        (part: Tanks, room: 4, at: (-2.0, 0.8, 8.0), size: 3, fitted: (maker: Ostrell, grade: C, size: 3)),
+    ],
+    plates: [
+        (name: "nose", at: (0.0, 0.0, -17.0), hp: 260.0, stops: 0.45, mass: 620.0, drag: 2.4),
+        (name: "tail", at: (0.0, 0.0, 17.0), hp: 208.0, stops: 0.45, mass: 620.0, drag: 2.4),
+        (name: "left bow", at: (-10.0, 0.0, -8.5), hp: 260.0, stops: 0.45, mass: 620.0, drag: 2.4),
+        (name: "right bow", at: (10.0, 0.0, -8.5), hp: 260.0, stops: 0.45, mass: 620.0, drag: 2.4),
+        (name: "left quarter", at: (-10.0, 0.0, 8.5), hp: 260.0, stops: 0.45, mass: 620.0, drag: 2.4),
+        (name: "right quarter", at: (10.0, 0.0, 8.5), hp: 260.0, stops: 0.45, mass: 620.0, drag: 2.4),
+        (name: "back", at: (0.0, 3.6, 0.0), hp: 260.0, stops: 0.45, mass: 620.0, drag: 2.4),
+        (name: "belly", at: (0.0, -3.6, 0.0), hp: 260.0, stops: 0.45, mass: 620.0, drag: 2.4),
+    ],
+    seats: [
+        (name: "pilot", role: Pilot, room: 0),
+        (name: "gunner", role: Gunner, room: 1),
+        (name: "engineer", role: Engineer, room: 4),
+        (name: "scanner", role: Scanner, room: 1),
+    ],
+    hardpoints: [
+        (name: "left gun", mount: Swivel, size: 2, at: (-3.4, -0.6, -11.0), facing: (0.0, 0.0, -1.0), arc: 0.12, fitted: Some((model: "Pike Single", size: 1))),
+        (name: "right gun", mount: Swivel, size: 2, at: (3.4, -0.6, -11.0), facing: (0.0, 0.0, -1.0), arc: 0.12, fitted: Some((model: "Pike Single", size: 1))),
+        (name: "top turret left", mount: Crewed(1), size: 7, at: (-0.6, 3.4, 2.0), facing: (0.0, 1.0, 0.0), arc: 1.75, fitted: Some((model: "Pattern 60", size: 5))),
+        (name: "top turret right", mount: Crewed(1), size: 7, at: (0.6, 3.4, 2.0), facing: (0.0, 1.0, 0.0), arc: 1.75, fitted: Some((model: "Pattern 60", size: 5))),
+        (name: "belly turret", mount: Remote, size: 7, at: (0.0, -3.4, 2.0), facing: (0.0, -1.0, 0.0), arc: 1.75, fitted: Some((model: "Pattern 60", size: 5))),
+        (name: "rear turret", mount: Remote, size: 7, at: (0.0, 3.4, 10.0), facing: (0.0, 1.0, 0.0), arc: 1.75, fitted: Some((model: "Pattern 60", size: 5))),
+        (name: "tail guard", mount: PointDefence, size: 3, at: (0.0, 2.4, 14.0), facing: (0.0, 0.0, 1.0), arc: 1.9, fitted: Some((model: "Lash", size: 1))),
+    ],
+    racks: [(missile: "Tally", count: 6, size: 3, at: (0.0, -3.0, -3.0))],
+    tubes: [(torpedo: "Doorknock", size: 6, room: 3, spares: 2)],
+    scan_range: 15000.0,
+    decoys: 16,
+    // Only for simulated battles. Real flight is tl-flight's.
+    handling: (push: 22.0, turn: 0.6, speed: 150.0),
+)

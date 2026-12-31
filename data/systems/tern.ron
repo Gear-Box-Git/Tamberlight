@@ -1,0 +1,66 @@
+// Dray & Sons Tern, 40 m all-rounder. Rooms from docs/STYLE_GUIDE.md section 8. Room for a small turret, unfitted as given away.
+(
+    name: "Tern",
+    half: (11.5, 4.1, 20.0),
+    hull: 800.0,
+    structure: 700.0,
+    // Columns: guns, shield, engines, long drive, air, cooling.
+    power: (
+        blocks: 24,
+        normal: (4, 5, 6, 4, 2, 5),
+        most: (6, 8, 10, 6, 3, 8),
+        fight: (5, 6, 6, 0, 2, 5),
+        run: (0, 4, 8, 4, 2, 6),
+        work: (2, 3, 6, 4, 2, 6),
+        hide: (0, 0, 4, 0, 2, 4),
+    ),
+    shield: (sides: 2, strength: 300.0, regen: 26.0),
+    rooms: [
+        (name: "cockpit", at: (0.0, 1.4, -16.5), half: (1.8, 1.2, 2.5)), // 0
+        (name: "lobby", at: (0.0, 1.4, -11.0), half: (2.2, 1.1, 2.4)), // 1
+        (name: "bunks", at: (0.0, 1.4, -6.4), half: (2.2, 1.1, 2.0)), // 2
+        (name: "galley", at: (0.0, 1.4, -2.0), half: (2.2, 1.1, 2.2)), // 3
+        (name: "washroom", at: (0.0, 1.4, 1.4), half: (2.2, 1.1, 1.0)), // 4
+        (name: "sick bay", at: (0.0, 1.4, 4.6), half: (2.2, 1.1, 2.0)), // 5
+        (name: "suit room", at: (0.0, 1.4, 8.6), half: (2.2, 1.1, 1.8)), // 6
+        (name: "docking lobby", at: (0.0, -1.5, -11.0), half: (2.4, 1.2, 1.2)), // 7
+        (name: "hold", at: (0.0, -1.5, -3.0), half: (2.8, 1.3, 6.3)), // 8
+        (name: "engineer's bay", at: (0.0, -1.5, 5.6), half: (2.6, 1.3, 1.8)), // 9
+    ],
+    doors: [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (1, 7), (7, 8), (8, 9), (6, 9)],
+    bays: [
+        (part: Reactor, room: 9, at: (0.0, -1.8, 5.4), size: 2, fitted: (maker: Dray, grade: C, size: 2)),
+        (part: Cooler, room: 9, at: (1.8, -1.4, 5.0), size: 2, fitted: (maker: Dray, grade: C, size: 2)),
+        (part: Shield, room: 9, at: (-1.8, -1.4, 5.0), size: 2, fitted: (maker: Dray, grade: C, size: 2)),
+        (part: LongDrive, room: 9, at: (0.0, -2.2, 6.8), size: 2, fitted: (maker: Dray, grade: C, size: 2)),
+        (part: AirPlant, room: 6, at: (1.6, 1.0, 8.6), size: 2, fitted: (maker: Dray, grade: C, size: 2)),
+        (part: Scanner, room: 7, at: (0.0, -2.0, -12.0), size: 2, fitted: (maker: Dray, grade: C, size: 2)),
+        (part: Engines, room: 9, at: (1.0, -1.4, 7.2), size: 2, fitted: (maker: Dray, grade: C, size: 2)),
+        (part: Tanks, room: 9, at: (-1.0, -1.4, 7.2), size: 2, fitted: (maker: Dray, grade: C, size: 2)),
+    ],
+    plates: [
+        (name: "nose", at: (0.0, 0.0, -20.0), hp: 90.0, stops: 0.25, mass: 260.0, drag: 2.8),
+        (name: "tail", at: (0.0, 0.0, 20.0), hp: 72.0, stops: 0.25, mass: 260.0, drag: 2.8),
+        (name: "left bow", at: (-11.5, 0.0, -10.0), hp: 90.0, stops: 0.25, mass: 260.0, drag: 2.8),
+        (name: "right bow", at: (11.5, 0.0, -10.0), hp: 90.0, stops: 0.25, mass: 260.0, drag: 2.8),
+        (name: "left quarter", at: (-11.5, 0.0, 10.0), hp: 90.0, stops: 0.25, mass: 260.0, drag: 2.8),
+        (name: "right quarter", at: (11.5, 0.0, 10.0), hp: 90.0, stops: 0.25, mass: 260.0, drag: 2.8),
+        (name: "back", at: (0.0, 4.1, 0.0), hp: 90.0, stops: 0.25, mass: 260.0, drag: 2.8),
+        (name: "belly", at: (0.0, -4.1, 0.0), hp: 90.0, stops: 0.25, mass: 260.0, drag: 2.8),
+    ],
+    seats: [
+        (name: "pilot", role: Pilot, room: 0),
+        (name: "gunner", role: Gunner, room: 0),
+        (name: "engineer", role: Engineer, room: 9),
+    ],
+    hardpoints: [
+        (name: "nose gun", mount: Fixed, size: 2, at: (0.0, -1.4, -18.0), facing: (0.0, 0.0, -1.0), arc: 0.03, fitted: Some((model: "Pike Single", size: 2))),
+        (name: "top turret", mount: Crewed(1), size: 4, at: (0.0, 4.0, -4.0), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: None),
+    ],
+    racks: [],
+    tubes: [],
+    scan_range: 10000.0,
+    decoys: 6,
+    // Only for simulated battles. Real flight is tl-flight's.
+    handling: (push: 14.0, turn: 0.45, speed: 140.0),
+)
