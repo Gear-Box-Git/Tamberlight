@@ -26,6 +26,8 @@ void fragment() {
 	ALBEDO = base.rgb;
 	ROUGHNESS = roughness;
 	METALLIC = 0.3;
-	float heat = level * mix(0.04, 1.0, depth * depth);
-	EMISSION = mix(vec3(1.0, 0.06, 0.01), vec3(1.0, 0.55, 0.22), heat) * heat * 10.0;
+	// the wall stays dark: only the throat is white hot, with a thin dull red rim round it
+	float core = level * smoothstep(0.80, 0.97, depth);
+	float rim = level * pow(depth, 5.0);
+	EMISSION = vec3(1.0, 0.16, 0.03) * rim * 0.5 + vec3(1.0, 0.86, 0.68) * core * 9.0;
 }
