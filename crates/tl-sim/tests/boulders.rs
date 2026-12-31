@@ -77,13 +77,22 @@ fn a_ship_let_down_on_a_boulder_or_flown_into_one_stays_out_of_it() {
     let (world, doors, spec) = (World::with_sites(), AllDoors::default(), ShipSpec::tern());
     let balls = tl_sim::balls(&spec);
     for moon in MOONS {
-        for b in &some(&world, moon)[..3] {
+        // On land that is nearly level: down a slope she slides away from it, which is another matter.
+        let level = |b: &Boulder| {
+            let up = b.at.normalize();
+            let round = (0..8).map(|k| b.at + DQuat::from_axis_angle(up, f64::from(k) * 0.785) * up.any_orthonormal_vector() * 9.0);
+            round.chain([b.at]).all(|p| world.surface(moon, p).is_some_and(|(_, lie)| lie.dot(up) > 0.965))
+        };
+        let all: Vec<_> = some(&world, moon).into_iter().filter(level).take(3).collect();
+        assert!(!all.is_empty(), "none on level land of {moon}");
+        for b in &all {
             let up = b.at.normalize();
             let side = up.any_orthonormal_vector();
             let gap = |s: &ShipState| balls.iter().map(|(at, r)| b.gap(s.pose.pos + s.pose.rot * *at).0 - r).fold(f64::MAX, f64::min);
             let down = PilotInput { gear_down: true, assists: Assists { hold_velocity: false, ..Assists::default() }, ..PilotInput::default() };
+            // From just above it. A long drop hurts her legs on the land beside it, boulder or none.
             for off in [0.0, 4.0] {
-                let mut s = ShipState::new(Pose { frame: FrameId::Body(moon), pos: b.at + up * 12.0 + side * off, rot: ahead(b.at, b.at + side) }, &spec);
+                let mut s = ShipState::new(Pose { frame: FrameId::Body(moon), pos: b.at + up * (spec.standing_height() + b.size + 1.0) + side * off, rot: ahead(b.at, b.at + side) }, &spec);
                 s.visible.gear = 1.0;
                 let mut speeds = Vec::new();
                 for t in 0..1200 {

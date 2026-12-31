@@ -25,6 +25,8 @@ const TRIES: f64 = 4.0;
 const APART: f64 = 25.0;
 const FROM_CAVES: f64 = 60.0;
 const FROM_SPOTS: f64 = 60.0;
+/// How far the land round a boulder's foot may lie off a flat patch, as a part of its size.
+const BENDS: f64 = 0.3;
 /// Ground steeper than this would not hold them.
 const STEEPEST: f64 = 0.88;
 /// Pieces of ground whose boulders are kept, for each thread.
@@ -231,6 +233,13 @@ impl World {
                 continue;
             }
             let at = dir * (b.radius + height);
+            // Nor on a ledge or in a crack, where one side would hang in the air or be buried.
+            let side = up.any_orthonormal_vector();
+            let foot = |k: usize| at + DQuat::from_axis_angle(up, k as f64 * TAU / 6.0) * side * size;
+            let off = |p: DVec3| self.whole_surface(b.id, p).map_or(f64::MAX, |(h, _)| (p.length() - b.radius - h) * up.dot(dir));
+            if (0..6).any(|k| off(foot(k)).abs() > size * BENDS) {
+                continue;
+            }
             let caves = self.caves().is_some_and(|c| c.near(b.id, at, FROM_CAVES).next().is_some());
             let spot = spots().iter().any(|(on, p)| *on == i32::from(b.id) && p.distance(at) < FROM_SPOTS);
             if caves || spot || self.works_near(b, dir, APART) {
