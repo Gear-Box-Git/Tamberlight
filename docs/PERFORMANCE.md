@@ -87,31 +87,3 @@ The cockpit and the hold were counted with whoever happened to walk near by, not
 A lamp's `shadow_caster_mask` leaves out only things that are on no other layer. The station's wheel was on two, so every hangar lamp drew all of it.
 
 Each picture in a place or ship is stored on the card at a quarter of its former size or less, and has smaller copies for distance, which the places' pictures had not.
-
-## Crowds shooting on foot, on the server
-
-A server step has 33 ms. Measured on 31 December 2026 with `crates/tl-server/examples/load.rs`, on 4 shared 2.3 GHz processors with no graphics. Everybody stands with a gun in hand, holds the trigger half the time and reloads, one in four aiming level. No real players have tried this yet.
-
-The world alone (`load -- game <scene> <players>`), so all 4 processors are the server's:
-
-| Scene | People | Step, mean | 99 in 100 under | Sent to each player |
-|---|---|---|---|---|
-| `indoors`: one Corrin hangar, automatic guns | 100 | 5.4 ms | 8.4 ms | 420 kbit/s |
-| `squads`: groups of 20 on a moon | 500 | 12 ms | 15 ms | 135 kbit/s |
-| `gunfight`: all on one landing pad | 300 | 15 ms | 22 ms | 430 kbit/s |
-| `gunfight` | 400 | 23 ms | 31 ms | 450 kbit/s |
-| `gunfight` | 500 | 28 ms | 38 ms | 480 kbit/s |
-
-With the real server and that many real connections (`load -- net`), the pretend players take half the same 4 processors:
-
-| Scene | People | Steps a second, 30 wanted |
-|---|---|---|
-| `indoors`, with pistols | 100 | 30 |
-| `squads` | 500 | 30 |
-| `gunfight` | 300 | 30 |
-| `gunfight` | 400 | 21 |
-| `gunfight` | 500 | 15 |
-
-So 100 in one hall and 500 in groups run at full speed. On one pad, 300 is the most shown to work with real connections. 500 fit on average only when the server has the processors to itself, and then with some late steps.
-
-In a crowd each player hears every tick of the nearest 8 shots, any that pass within 3 m, and about 2 of the rest in turn. Reloads and hits go the same way.

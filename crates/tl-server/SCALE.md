@@ -10,7 +10,7 @@ target/release/examples/load game battle 500     # the world alone, no network
 target/release/examples/load net battle 500 10   # the real program and 500 real clients
 ```
 
-Scenes are `battle` (everyone's ship within 5 km), `fight` (the same with every gun firing), `close` (a fight within 500 m), `hall` (everyone on foot on one pad), `stand` (the same with three in four standing still), `spread` (groups of ten far apart), `join`, and two fights on foot with everybody firing: `gunfight` on one pad and `squads` in groups of twenty kilometres apart. `TL_SERVER=path` runs another build of the server, to compare.
+Scenes are `battle` (everyone's ship within 5 km), `fight` (the same with every gun firing), `close` (a fight within 500 m), `hall` (everyone on foot on one pad), `stand` (the same with three in four standing still), `spread` (groups of ten far apart), `join`, and two fights on foot with everybody firing: `gunfight` on one pad, `indoors` in one Corrin hangar with automatic guns, and `squads` in groups of twenty kilometres apart. `TL_SERVER=path` runs another build of the server, to compare.
 
 ## Numbers so far
 
@@ -38,27 +38,35 @@ Saving 500 ships and players takes 4.4 ms, 6.4 at worst, on this container's dis
 
 ## Fights on foot
 
-The world alone with `--preview fight`, everybody firing, on 31 December 2026 in the same container. These made the difference: wind over land is remembered for a few metres round, a crime needs only one witness so the search stops at the first, from 32 people on, walking and looking are shared between all processors, ships and walls too far away to matter are ruled out by distance, and in a crowd whatever stands still goes in one snapshot of three.
+The world alone with `--preview fight`, everybody firing, on 31 December 2026 in the same container. These made the difference: wind over land is remembered for a few metres round, a crime needs only one witness so the search stops at the first, from 32 people on, walking and looking are shared between all processors, ships and walls too far away to matter are ruled out by distance, bullets only look at people near their path, all their walls are asked about on all processors, and in a crowd whatever stands still goes in one snapshot of three.
+
+In a crowd each player hears every tick of the nearest 8 shots, any that pass within 3 m, and about 2 of the rest in turn. Reloads and hits go the same way.
 
 | Mean ms a tick | Before | After |
 |---|---|---|
-| 100 on one pad | 24 | 6 |
-| 500 in groups of twenty | 62 | 18 |
-| 500 on one pad | over 250 | 37 |
+| 100 on one pad | 24 | 5 |
+| 100 in one hangar, automatic guns | not measured | 5.4 |
+| 500 in groups of twenty | 62 | 12 |
+| 300 on one pad | not measured | 15 |
+| 400 on one pad | not measured | 23 |
+| 500 on one pad | over 250 | 28, and 38 for the slowest in a hundred |
 | 500 on one pad, walking and not fighting | not measured | 23 |
 
-So 500 people walking about on one pad fit in a tick on this machine, and 500 all shooting there do not quite. Most of what is left is the bullets and telling everyone of them.
+So 100 in one hall and 500 in groups have plenty of room. 500 all shooting on one pad fit on average, with some late ticks.
 
 Over real connections, with the pretend players on the same four cores:
 
 | | Ticks a second (30 wanted) | Processors | Server's memory |
 |---|---|---|---|
 | 100 shooting on one pad | 29.8 | 0.7 | 44 MB |
-| 500 shooting in groups of twenty | 30 | 1.6 | 83 MB |
+| 100 shooting in one hangar | 30 | 0.4 | 43 MB |
+| 500 shooting in groups of twenty | 30 | 1.5 | 83 MB |
+| 300 shooting on one pad | 30 | 1.7 | 86 MB |
+| 400 shooting on one pad | 21 | 1.9 | not noted |
 | 500 walking on one pad | 25 | 2.1 | 89 MB |
-| 500 shooting on one pad | 11 | 1.8 | 194 MB |
+| 500 shooting on one pad | 15 | 1.9 | 197 MB |
 
-Nobody was dropped in any of them. In the last two the pretend players need more than the other two cores, so a real server would do better. Each player on a packed pad is sent about 300 kbit/s of who is where, and about 240 if three in four stand still.
+Nobody was dropped in any of them. From 400 on one pad the pretend players need more than the other two cores, so a real server would do better. Each player on a packed pad is sent about 300 kbit/s of who is where, and about 240 if three in four stand still.
 
 ## Everything on, for a long time
 
