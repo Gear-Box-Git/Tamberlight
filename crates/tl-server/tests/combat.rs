@@ -308,6 +308,20 @@ fn a_wreck_and_a_tow_bring_everybody_home() {
     }
 }
 
+/// The button that a wreck's pilot is shown asks the tower, not the engineer's screen.
+#[test]
+fn a_wreck_towed_by_the_tower_can_fly_again() {
+    let mut p = Play::crewed(&MemoryStorage::new());
+    let (ship, item) = (p.ship(), p.item());
+    p.game.combat_mut().unwrap().systems_mut(ship).unwrap().hull = 0.0;
+    p.run(30);
+    assert_eq!(p.game.ship(item).unwrap().1.hull, 0.0);
+    p.ask(ANN, Action::HailTower { station: tl_world::body::CORRIN }).unwrap();
+    p.run(60);
+    let s = p.game.ship(item).unwrap().1.clone();
+    assert!(s.hull >= 0.4 && !s.faults.engines_dead && s.on_ground(), "{s:?}");
+}
+
 #[test]
 fn damage_goes_along_to_another_server() {
     for on in [true, false] {
