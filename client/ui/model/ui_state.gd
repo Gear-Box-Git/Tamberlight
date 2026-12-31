@@ -18,6 +18,8 @@ var clock := "" ## "14:22"
 var place := "" ## "Corrin Ring"
 var player_name := ""
 
+## False in open space, where there is no north.
+var heading_known := true
 var heading := 0.0 ## degrees, 0 north, clockwise
 ## {"name", "tone", "position": Vector3 in the scene, "distance": m, "note", "bearing": degrees}
 var markers: Array = []

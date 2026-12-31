@@ -53,7 +53,7 @@ def _sets(name, rng):
         big, fine = n(0.5), n(0.03, 0.6)
         streak = n(0.25, 0.8, aniso=(5, 0.6))
         scuff = smooth(0.86, 0.95, n(0.08, 0.7)) * smooth(0.5, 0.8, big)
-        a = 0.90 + 0.10 * big - 0.08 * smooth(0.6, 1, streak) - 0.10 * scuff + 0.03 * (fine - 0.5)
+        a = 0.93 + 0.07 * big - 0.04 * smooth(0.6, 1, streak) - 0.07 * scuff + 0.03 * (fine - 0.5)
         return grey(a), 0.25 * fine + 0.15 * big - 0.3 * scuff, 0.80 + 0.2 * big - 0.12 * scuff, np.ones_like(a), 0.2
     if name in ("concrete", "damp_concrete", "damp_slab"):
         big, mid, fine = n(0.5), n(0.12), n(0.015, 0.3)

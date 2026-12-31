@@ -1,0 +1,211 @@
+extends SceneTree
+## godot --headless --path client -s res://animals/tests/run.gd
+## Add `-- cave_crab` to run only some. Plays every animal the way the game does, blends included, and measures what moves.
+
+const DT := 1.0 / 60.0
+
+## Acts that start from standing, or are left at once.
+const FREE: Array[String] = ["Stand", "Alert", "Call", "Threat", "Attack", "Feed", "Vent", "Shake", "Hurt"]
+## Poses with their own way in and out, in the order the server plays them.
+const CHAINS: Array[Array] = [
+	["GrazeStart", "Graze", "GrazeStop"],
+	["LieDown", "Rest", "GetUp"],
+	["Tuck", "Tucked", "Untuck"],
+	["DrinkStart", "Drink", "DrinkStop"],
+]
+
+var faults: Array[String] = []
+var checked := 0
+
+
+func _initialize() -> void:
+	_check("switched off in the project", not Animal.enabled())
+	_check("nothing is made while switched off", Animal.create("dune_grazer") == null)
+	_check("unknown kinds are refused", Animal.build("dragon") == null)
+	await process_frame  # nothing animates before the tree is running
+	var only := OS.get_cmdline_user_args()
+	for kind in Animal.KINDS:
+		if only and kind not in only:
+			continue
+		var a := Animal.build(kind)
+		root.add_child(a)
+		a.set_process(false)
+		_gaits(a)
+		_changes(a)
+		_cues(a)
+		a.free()
+	for f in faults.slice(0, 60):
+		printerr("FAULT ", f)
+	print("animals: %d checks, %d faults" % [checked, faults.size()])
+	quit(1 if faults else 0)
+
+
+func _check(what: String, fine: bool) -> void:
+	checked += 1
+	if not fine:
+		faults.append(what)
+
+
+func _has(a: Animal, act: String) -> bool:
+	return act == "Stand" or a._clip_for(act) != "idle"
+
+
+## Each gait at three speeds, straight and turning: right clip, forwards, and planted feet still.
+func _gaits(a: Animal) -> void:
+	for gait: String in a._groups:
+		var clip: Dictionary = a._clips[gait]
+		if not clip.has("cycle"):
+			continue
+		var most: float = a._groups[gait]["turn"]
+		for pace: float in [0.8, 1.0, 1.2]:
+			for lean: float in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+				if lean != 0.0 and most == 0.0:
+					continue
+				var act := "Stalk" if gait == "stalk" else "Snap" if gait == "run_bite" else "Go"
+				var s := {"act": act, "act_for": 0.0, "speed": clip["speed"] * pace, "slip": clip["side"] * pace,
+						"turn": (most * lean if most else clip["turn"]) * pace}
+				a.show_state({"act": "Stand", "act_for": 0.0, "speed": 0.0, "slip": 0.0, "turn": 0.0})
+				_run(a, 0.5)
+				a.show_state(s)
+				_run(a, 0.5)
+				var name := "%s %s x%.1f lean %.1f" % [a.kind, gait, pace, lean]
+				_check(name + ": plays " + a.playing, a.playing == gait)
+				_check(name + ": runs backwards", a._rate > 0.0)
+				var was := _bones(a)
+				_run(a, clip["seconds"] * 0.25)
+				_check(name + ": does not move", _apart(was, _bones(a)) > 0.01 * a.size)
+				_feet(a, name, clip, s)
+
+
+func _feet(a: Animal, name: String, clip: Dictionary, s: Dictionary) -> void:
+	var feet: Dictionary = clip.get("contacts", {})
+	var worst := 0.0
+	var drop := 0.0
+	var last := {}
+	for i in int(clip["seconds"] / a._rate / DT) + 2:
+		a.advance(DT)
+		for foot: String in feet:
+			var from: float = feet[foot]["down"]
+			var share := fposmod(feet[foot]["up"] - from, 1.0)
+			var into := fposmod(a._phase - from, 1.0)
+			var at := a.foot_at(foot)
+			# leave out the frame that lands and the frame that lifts, and the clip's own last key
+			var edge: float = DT * (a._rate + 1.0) / clip["seconds"]
+			if into > edge and into < share - edge:
+				if last.has(foot):
+					# How the ground under this foot moves past an animal that stands at the origin.
+					var ground := Vector3(-s["slip"], 0, s["speed"]) - Vector3(0, s["turn"], 0).cross(at)
+					worst = maxf(worst, ((at - last[foot]) / DT - ground).length())
+				drop = maxf(drop, absf(at.y))
+				last[foot] = at
+			else:
+				last.erase(foot)
+	var speed := maxf(maxf(absf(s["speed"]), absf(s["slip"])), absf(s["turn"]) * a.size * 0.4)
+	_check("%s: feet slide %.2f m/s" % [name, worst], worst <= maxf(0.1, speed * 0.1))
+	_check("%s: feet %.3f m off the ground" % [name, drop], drop <= 0.015 + 0.004 * a.size)
+
+
+## Every change the server can ask for, asked at the start, middle and end of what plays now.
+func _changes(a: Animal) -> void:
+	var states: Array[Dictionary] = []
+	for act in FREE:
+		if _has(a, act):
+			states.append(_still(act))
+	var moves: Array[Dictionary] = []
+	for gait: String in a._groups:
+		var c: Dictionary = a._clips[gait]
+		if c.has("cycle"):
+			moves.append({"act": "Stalk" if gait == "stalk" else "Snap" if gait == "run_bite" else "Go",
+					"act_for": 0.0, "speed": c["speed"], "slip": c["side"], "turn": c["turn"]})
+	states.append_array(moves)
+	for from in states:
+		for to in states:
+			if from != to:
+				_change(a, from, to)
+		_change(a, from, _still("Dead"))
+	for chain in CHAINS:
+		if _has(a, chain[0]):
+			_change(a, _still("Stand"), _still(chain[0]))
+			_change(a, _still(chain[0]), _still(chain[1]), [1.0])
+			_change(a, _still(chain[1]), _still(chain[2]))
+			_change(a, _still(chain[2]), _still("Stand"), [1.0])
+
+
+func _still(act: String) -> Dictionary:
+	return {"act": act, "act_for": 0.0, "speed": 0.0, "slip": 0.0, "turn": 0.0}
+
+
+func _change(a: Animal, from: Dictionary, to: Dictionary, moments := [0.0, 0.5, 1.0]) -> void:
+	for moment: float in moments:
+		a.show_state(_still("Stand"))
+		_run(a, 0.4)
+		a.show_state(from)
+		a.advance(DT)
+		var length: float = a._clips[a.playing]["seconds"]
+		_run(a, maxf(length * moment, 0.0 if moment == 0.0 else 0.3))
+		var before := _bones(a)
+		a.advance(DT)
+		var start := _bones(a)
+		var step := _apart(before, start)
+		a.show_state(to)
+		var jump := 0.0
+		var steps: Array[float] = []
+		for i in 24:
+			a.advance(DT)
+			var now := _bones(a)
+			jump = _apart(start, now)
+			steps.append(jump)
+			start = now
+		steps.append(step)
+		# A cut shows as one frame far quicker than the frames round it.
+		var worst := steps.slice(0, 16).max() as float
+		var limit := maxf(0.05 * a.size, 4.0 * DT) + 1.6 * maxf(steps[22], step)
+		_check("%s %s > %s at %.1f: jumps %.3f m, limit %.3f" % [a.kind, from["act"], to["act"], moment, worst, limit], worst <= limit)
+
+
+func _cues(a: Animal) -> void:
+	var heard: Array[String] = []
+	var steps := [0]
+	a.cue.connect(func(what: String) -> void: heard.append(what))
+	a.stepped.connect(func(_foot: String, _at: Vector3) -> void: steps[0] += 1)
+	for act: String in ["Threat", "Call", "Attack"]:
+		if not _has(a, act):
+			continue
+		a.show_state(_still("Stand"))
+		_run(a, 0.5)
+		heard.clear()
+		a.show_state(_still(act))
+		var clip: Dictionary = a._clips[a._clip_for(act)]
+		_run(a, clip["seconds"] + 0.1)
+		var want: Array[String] = []
+		for e: Array in clip["events"]:
+			want.append(e[0])
+		_check("%s %s says %s, should say %s" % [a.kind, act, heard, want], heard == want)
+	var walk: Dictionary = a._clips.get("walk", {})
+	if walk:
+		a.show_state(_still("Stand"))
+		_run(a, 0.5)
+		a.show_state({"act": "Go", "speed": walk["speed"]} if walk["speed"] else {})
+		steps[0] = 0
+		_run(a, walk["seconds"] * 2.0)
+		var feet: int = walk["contacts"].size() * 2
+		_check("%s: %d footfalls in two steps, should be %d" % [a.kind, steps[0], feet], absi(steps[0] - feet) <= 1)
+
+
+func _run(a: Animal, seconds: float) -> void:
+	for i in int(round(seconds / DT)):
+		a.advance(DT)
+
+
+func _bones(a: Animal) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for b in a.skeleton.get_bone_count():
+		out.append(a.skeleton.get_bone_global_pose(b).origin)
+	return out
+
+
+func _apart(x: PackedVector3Array, y: PackedVector3Array) -> float:
+	var most := 0.0
+	for i in x.size():
+		most = maxf(most, x[i].distance_to(y[i]))
+	return most

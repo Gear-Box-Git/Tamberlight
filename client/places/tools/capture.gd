@@ -1,8 +1,9 @@
 extends SceneTree
 ## Saves pictures of a place from the cameras listed in its .json file.
-##   godot --path client -s res://places/tools/capture.gd -- place=vantry out=/tmp/shots [views=a,b] [size=1280x720] [open=door_a,door_b] [hide=group]
+##   godot --path client -s res://places/tools/capture.gd -- place=vantry out=/tmp/shots [views=a,b] [size=1280x720] [open=door_a,door_b] [hide=group] [show=standin_ship]
+##   place=corrin_ring shows hub, wheel and hangars together. cam=x,y,z,tx,ty,tz,fov adds a camera of your own.
 
-var arg := {"place": "kit_yard", "out": "/tmp/shots", "views": "", "size": "1280x720", "open": "", "hide": ""}
+var arg := {"place": "kit_yard", "out": "/tmp/shots", "views": "", "size": "1280x720", "open": "", "hide": "", "show": "standin_ship", "cam": ""}
 
 
 func _initialize() -> void:
@@ -18,8 +19,18 @@ func _run() -> void:
 	root.size = Vector2i(int(wh[0]), int(wh[1]))
 	root.content_scale_size = root.size
 	var p := Place.new()
-	p.place = arg.place
-	root.add_child(p)
+	var views: Array = []
+	if arg.place == "corrin_ring":
+		root.add_child(CorrinRing.new())
+	else:
+		p.place = arg.place
+		root.add_child(p)
+		views = p.data.views
+	if arg.cam != "":
+		var c: PackedFloat64Array = arg.cam.split_floats(",")
+		views = [{"name": "cam", "at": [c[0], c[1], c[2]], "look": [c[3], c[4], c[5]], "fov": c[6]}]
+	for g in arg.show.split(",", false):
+		p.show_group(g, true)
 	_sky(arg.place.begins_with("vantry"))
 	for d in arg.open.split(",", false):
 		p.set_point(d, 1.0, 0.0)
@@ -31,7 +42,7 @@ func _run() -> void:
 	root.add_child(cam)
 	cam.current = true
 	DirAccess.make_dir_recursive_absolute(arg.out)
-	for v: Dictionary in p.data.views:
+	for v: Dictionary in views:
 		if arg.views != "" and not arg.views.split(",").has(v.name):
 			continue
 		cam.fov = v.fov
@@ -71,7 +82,7 @@ func _sky(air: bool) -> void:
 		e.ambient_light_energy = 0.8
 		e.fog_enabled = true
 		e.fog_light_color = Color("#bfa48f")
-		e.fog_density = 0.0011
+		e.fog_density = 0.00055
 		e.fog_sky_affect = 0.3
 		sun.light_color = Color("#ffdcb4")
 		sun.light_energy = 2.2

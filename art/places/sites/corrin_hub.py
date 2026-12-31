@@ -8,7 +8,7 @@ from ..kit.mesh import Mesh, align_y, rx, ry, rz
 from ..kit.place import Kit, Place
 from ..kits.station import KIT as STATION, drum_dark, module
 
-HANGAR = (0.0, 60.0, -60.0)
+HANGAR = (0.0, 60.0, -63.0)  # any closer and the corners of the four homes touch
 KIT = Kit("corrin_hub_parts")
 UP = rx(-90)  # turns a module's length onto Y
 
@@ -97,19 +97,19 @@ def tail(m):
 
 
 def neck(m):
-    """Joins the home hangar's back wall (z = -26, y 58..82) to the mast."""
-    m.slab("wall_panel_dark", -13, 13, 57.5, 79, -26.0, -11, bevel=0.3)
+    """Joins the home hangar's back wall (z = -29, y 58..82) to the mast."""
+    m.slab("wall_panel_dark", -13, 13, 57.5, 79, -29.0, -11, bevel=0.3)
     for i in range(6):
         for s in (-1, 1):
-            m.slab("white_panel", s * 13 - 0.35, s * 13 + 0.35, 58 + 3.5 * i, 61.2 + 3.5 * i, -25.4, -12, bevel=0.1)
+            m.slab("white_panel", s * 13 - 0.35, s * 13 + 0.35, 58 + 3.5 * i, 61.2 + 3.5 * i, -28.4, -12, bevel=0.1)
     for i in range(6):
         for y, t in ((79.1, 0.5), (57.4, 0.5)):
-            m.slab("white_panel" if i != 2 else "orange_panel", -12.9 + 4.3 * i, -8.9 + 4.3 * i, y - t / 2, y + t / 2, -25.4, -12, bevel=0.1)
+            m.slab("white_panel" if i != 2 else "orange_panel", -12.9 + 4.3 * i, -8.9 + 4.3 * i, y - t / 2, y + t / 2, -28.4, -12, bevel=0.1)
     for s in (-1, 1):  # raking struts and pipes
         for y in (62, 76):
-            m.rod("steel", (s * 24, y, -25.9), (s * 9, y, -10), 0.7, seg=10)
-        m.rod("orange_panel", (s * 14.4, 80, -26), (s * 9, 86, -8), 0.5, seg=10)
-    m.collide((26, 21.5, 16), (0, 68.25, -18.5))
+            m.rod("steel", (s * 24, y, -28.9), (s * 9, y, -10), 0.7, seg=10)
+        m.rod("orange_panel", (s * 14.4, 80, -29), (s * 9, 86, -8), 0.5, seg=10)
+    m.collide((26, 21.5, 18), (0, 68.25, -20))
     return m
 
 
@@ -208,11 +208,17 @@ dock_arm(KIT.add("hub_dock_arm_a", Mesh()), 1)
 dock_arm(KIT.add("hub_dock_arm_b", Mesh()), 2)
 
 
+neck(KIT.add("hub_hangar_neck", Mesh()))
+HOMES = (0, 90, 180, 270)  # one home hangar per player, turned about +Y
+
+
 def add(p):
-    for n, f in (("hub_mast", mast), ("hub_tail", tail), ("hub_hangar_neck", neck)):
+    for n, f in (("hub_mast", mast), ("hub_tail", tail)):
         p.own_mesh(n, f(Mesh()))
-    # Blocks level with ours to the other three sides, and two more above them at the back.
-    for a, r, y in ((90, 66, 60), (180, 66, 60), (270, 66, 60), (135, 64, 90), (225, 64, 90)):
+    for a in HOMES:
+        p.put("hub_hangar_neck", yaw=a)
+    # Shut hangars above, turned half way between.
+    for a, r, y in ((135, 64, 90), (225, 64, 90)):
         at = ry(a) @ np.array([0, y, -r])
         p.put("hub_hangar_block", at, yaw=a)
     # Arms point away from -Z, where ships come and go.
@@ -226,9 +232,13 @@ def build():
     add(p)
     hx, hy, hz = HANGAR
     p.spawn("hangar_origin", HANGAR)
+    for i, a in enumerate(HOMES):
+        p.spawn(f"hangar_origin_{i + 1}", ry(a) @ np.array(HANGAR), yaw=a)
     for i, x in enumerate((-90, 0, 90)):
         p.spawn(f"queue_{i + 1}", (x, hy + 20, hz - 635), yaw=180)
-    p.volume("hangar_approach", "keep_clear", (0, hy + 14, -347.5), (60, 40, 505))
+    for i, a in enumerate(HOMES):
+        size = (505, 40, 60) if a % 180 else (60, 40, 505)
+        p.volume(f"hangar_approach_{i + 1}", "keep_clear", ry(a) @ np.array([0, hy + 14, -350.5]), size)
     p.volume("hub_nofly", "nofly", (0, 20, 30), (240, 320, 240))
     p.view("mast", (170, 130, -260), (0, 55, 0), 60)
     return p

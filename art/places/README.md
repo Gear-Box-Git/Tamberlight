@@ -38,3 +38,5 @@ In Godot: add a `Place` node, set `place = "<name>"`. `set_point("door_main", 1.
 ## Gravity on Corrin Ring
 
 The rim turns twice a minute and gives real weight. The hub mast does not turn, so ships can dock. The home hangar sits on the hub mast and has normal weight from powered floor plates, which stop at the door line. Plates need a lot of power, which is why the rest of the station spins instead. Cut the power and the weight goes, as aboard a disabled ship.
+
+Air: a curtain of moving air at each hangar's door line holds the pressure in while the door is open, so the `interior` volume ends exactly there. Hub hangars are numbered 1 to 4 (`hangar_origin_1`..`_4` in `corrin_hub.ron`), one per player home.

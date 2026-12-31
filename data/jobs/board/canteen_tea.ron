@@ -1,6 +1,7 @@
 (
     title: "Tea for the Ring",
     summary: "The canteen on Corrin Ring has run out of tea and coffee. Bring six crates up from Vantry.",
+    open: true,
     client: "corrin.canteen",
     danger: Low,
     good: "tea_and_coffee",

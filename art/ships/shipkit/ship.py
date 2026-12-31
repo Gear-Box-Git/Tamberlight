@@ -1,0 +1,297 @@
+"""A ship: named parts, the numbers the game needs, and the export."""
+import json
+import math
+import os
+import shutil
+import tempfile
+import numpy as np
+from .mesh import Mesh, T, detail
+from . import mats
+from .mats import TILE, PLAIN, Palette
+
+
+def game(p):
+    """Build axes to game axes."""
+    return [round(float(p[0]), 4)+0.0, round(float(p[2]), 4)+0.0, round(-float(p[1]), 4)+0.0]
+
+
+class Part(Mesh):
+    def __init__(self, name, pivot, parent, where):
+        super().__init__()
+        self.name, self.pivot, self.parent, self.where = name, tuple(pivot), parent, where
+
+
+class Ship:
+    """
+    ship = Ship("tern", "Dray & Sons", length=40, ground=-3.8)
+    ship.outside / ship.inside   static geometry, in ship coordinates
+    ship.part(...)               anything that moves: geometry relative to its own pivot
+    """
+
+    def __init__(self, name, maker, length, ground, flies=("wings",)):
+        self.name = name
+        self.parts = []
+        self.outside = self.part("hull", where="outside")
+        self.inside = self.part("rooms", where="inside")
+        self.atlas = None
+        self.data = {
+            "format": 1, "name": name, "maker": maker, "length": length, "ground": ground,
+            "flies": list(flies), "motions": [], "engines": [], "gear": [], "rooms": [], "doors": [],
+            "seats": [], "ladders": [], "terms": [], "lifts": [], "bays": [], "crates": [], "lamps": [],
+            "solids": [], "shape": [], "screens": [], "entries": [], "marks": {},
+        }
+
+    # ------------------------------------------------------------ building
+    def part(self, name, pivot=(0, 0, 0), parent=None, where="outside"):
+        if any(p.name == name for p in self.parts):
+            raise ValueError(f"two parts called {name}")
+        p = Part(name, pivot, parent, where)
+        self.parts.append(p)
+        return p
+
+    def moves(self, part, group, turn=None, slide=None, axis="x", start=0.0, end=1.0, rest=0):
+        """Tell the game how a part moves as `group` goes 0 (stowed, shut) to 1 (out, open).
+        rest: which end you modelled it at. Legs are easiest drawn hanging down, so rest=1.
+        turn: degrees about axis at the pivot. slide: metres along axis.
+        start and end say when in the group's travel it happens, so doors open before legs drop."""
+        ax = {"x": (1, 0, 0), "y": (0, 1, 0), "z": (0, 0, 1)}.get(axis, axis) if isinstance(axis, str) else axis
+        ax = np.asarray(ax, float)/np.linalg.norm(ax)
+        self.data["motions"].append({
+            "part": part.name, "group": group, "kind": "turn" if turn is not None else "slide",
+            "axis": game(ax), "amount": round(math.radians(turn) if turn is not None else slide, 5),
+            "start": start, "end": end, "rest": rest})
+
+    def engine(self, name, pos, fires, r, kind="main", thrust=1.0, bay=None):
+        """fires: direction the flame goes. kind: main, lift or small. thrust: share within its kind.
+        bay: motion group that must be open first."""
+        self.data["engines"].append({"name": name, "pos": game(pos), "fires": game(np.asarray(fires, float)/np.linalg.norm(fires)),
+                                     "radius": r, "kind": kind, "thrust": thrust, "bay": bay})
+
+    def foot(self, name, pos, group="gear"):
+        """Where a wheel or pad touches the ground, gear down."""
+        self.data["gear"].append({"name": name, "pos": game(pos), "group": group})
+
+    def room(self, name, label, lo, hi, deck):
+        self.data["rooms"].append({"name": name, "label": label, "min": [min(a, b) for a, b in zip(game(lo), game(hi))],
+                                   "max": [max(a, b) for a, b in zip(game(lo), game(hi))], "deck": deck})
+
+    def door(self, name, pos, size, joins, airtight=False, group=None, seconds=0.8):
+        """pos: middle of the opening at floor height. size: width, height. joins: two room names, or 'outside'."""
+        self.data["doors"].append({"name": name, "pos": game(pos), "size": list(size), "joins": list(joins),
+                                   "airtight": airtight, "group": group or name, "seconds": seconds})
+
+    def seat(self, name, pos, eye, role="crew", faces=(0, 1, 0)):
+        """pos: hip point. eye: where the camera goes."""
+        self.data["seats"].append({"name": name, "pos": game(pos), "eye": game(eye), "faces": game(faces), "role": role})
+
+    def ladder(self, name, foot, top, faces):
+        self.data["ladders"].append({"name": name, "foot": game(foot), "top": game(top), "faces": game(faces)})
+
+    def term(self, name, pos, use, faces=(0, -1, 0), reach=1.2):
+        """Something a person uses: a switch, locker, screen or part bay."""
+        self.data["terms"].append({"name": name, "pos": game(pos), "use": use, "faces": game(faces), "reach": reach})
+
+    def crate_slot(self, pos, size=1.2):
+        """Floor-centre of a crate place in the hold."""
+        self.data["crates"].append({"pos": game(pos), "size": size})
+
+    def lamp(self, name, pos, color="#FFF4E0", energy=1.0, reach=6.0, group="cabin", spot=None):
+        """A real light for the game to create. spot: direction, for lamps that point."""
+        self.data["lamps"].append({"name": name, "pos": game(pos), "color": color, "energy": energy,
+                                   "range": reach, "group": group, "fires": game(spot) if spot else None})
+
+    def screen(self, name, part, size):
+        """A part whose 'screen' material the interface draws on. size in metres."""
+        self.data["screens"].append({"name": name, "part": part.name, "size": list(size)})
+
+    def solid(self, center, size, m=None, kind="wall", door=None, when="shut"):
+        """A box people bump into. m: optional extra rotation (4x4) about the centre.
+        door: motion group it belongs to; the box exists only while that group is `when`
+        ("shut" for a door leaf, "open" for a ramp)."""
+        from_m = np.eye(3) if m is None else np.asarray(m)[:3, :3]
+        c = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)     # build to game
+        r = c @ from_m @ c.T
+        self.data["solids"].append({"pos": game(center), "half": [round(size[0]/2, 4), round(size[2]/2, 4), round(size[1]/2, 4)],
+                                    "quat": _quat(r), "kind": kind, "door": door,
+                                    "when": when if door else None})
+
+    def shape(self, name, points):
+        """A convex lump of the outside, for ship-to-world contact."""
+        self.data["shape"].append({"name": name, "points": [game(p) for p in points]})
+
+    def entry(self, name, pos, group=None):
+        """Where a person on the ground starts when boarding. group: what must be open first."""
+        self.data["entries"].append({"name": name, "pos": game(pos), "group": group})
+
+    def mark(self, name, pos):
+        self.data["marks"][name] = game(pos)
+
+    # ------------------------------------------------------------ export
+    def export(self, folder, fast=False):
+        """Write <name>_out_lodN.glb and, at full detail, <name>_in.glb and <name>.json."""
+        import bpy
+        os.makedirs(folder, exist_ok=True)
+        tmp = tempfile.mkdtemp()
+        lod = detail()
+        files = {}
+        try:
+            for where, stem in (("outside", f"{self.name}_out_lod{lod}"), ("inside", f"{self.name}_in")):
+                parts = [p for p in self.parts if p.where == where and p.f]
+                if not parts or (where == "inside" and lod):
+                    continue
+                bpy.ops.wm.read_factory_settings(use_empty=True)
+                path = os.path.join(folder, stem+".glb")
+                self._write(bpy, parts, path, tmp, fast, lod)
+                files[stem] = sum(p.tris() for p in parts)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        if lod == 0:
+            with open(os.path.join(folder, self.name+".json"), "w") as f:
+                f.write(_tidy(self.data))
+        return files
+
+    def _write(self, bpy, parts, path, tmp, fast, lod):
+        pal, used, objs = Palette(), {}, {}
+        mats_ = {}
+
+        def slot(name):
+            key = "palette" if name.startswith("pal:") else name
+            if key not in mats_:
+                mats_[key] = bpy.data.materials.new(key)
+            return mats_[key]
+        for p in parts:
+            me = bpy.data.meshes.new(p.name)
+            v = np.asarray(p.v)
+            me.from_pydata([tuple(q) for q in v], [], [i for i, *_ in p.f])
+            names = []
+            uvl = me.uv_layers.new(name="UVMap")
+            uvs = np.zeros((sum(len(i) for i, *_ in p.f), 2), np.float32)
+            mi, sm, k = [], [], 0
+            for idx, mat, smooth, uv in p.f:
+                m = slot(mat)
+                if m.name not in names:
+                    names.append(m.name)
+                    me.materials.append(m)
+                mi.append(names.index(m.name))
+                sm.append(smooth)
+                n = len(idx)
+                if mat.startswith("pal:"):
+                    uvs[k:k+n] = pal.uv(mat)
+                elif uv is not None:
+                    uvs[k:k+n] = uv
+                elif mat in TILE:
+                    uvs[k:k+n] = _boxmap(v[list(idx)], TILE[mat][3])
+                elif mat == "screen":
+                    uvs[k:k+n] = [(0, 0), (1, 0), (1, 1), (0, 1)][:n]
+                k += n
+            uvl.data.foreach_set("uv", uvs.ravel())
+            me.polygons.foreach_set("material_index", mi)
+            me.polygons.foreach_set("use_smooth", sm)
+            me.update()
+            if len(me.polygons) != len(p.f):
+                raise ValueError(f"{p.name}: Blender dropped faces")
+            me.set_sharp_from_angle(angle=math.radians(38))
+            ob = bpy.data.objects.new(p.name, me)
+            bpy.context.scene.collection.objects.link(ob)
+            objs[p.name] = ob
+        for p in parts:
+            ob = objs[p.name]
+            par = objs.get(p.parent)
+            base = next((q.pivot for q in self.parts if q.name == p.parent), (0, 0, 0)) if par else (0, 0, 0)
+            ob.parent = par
+            ob.location = tuple(np.subtract(p.pivot, base))
+        psets = pal.save(tmp)
+        for key, m in mats_.items():
+            if key == "palette":
+                _material(bpy, m, psets)
+            elif key == "paint":
+                tex = self.atlas.files(self.name)
+                if lod:                                          # smaller pictures far away
+                    from PIL import Image
+                    small = {}
+                    for c, q in tex.items():
+                        im = Image.open(q)
+                        small[c] = os.path.join(tmp, f"l{lod}_{c}.jpg")
+                        im.resize((im.width >> (lod*2-1), im.height >> (lod*2-1)), Image.LANCZOS).save(small[c], quality=88)
+                    tex = small
+                _material(bpy, m, tex)
+            elif key in TILE:
+                _material(bpy, m, mats.make_tile(key, tmp, 512 if lod == 0 else 128))
+            elif key in PLAIN:
+                _plain(bpy, m, *PLAIN[key])
+            else:
+                raise ValueError(f"no material called {key!r}; add it to shipkit/mats.py")
+        bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True, export_apply=False,
+                                  export_animations=False, export_image_format="AUTO", export_extras=False,
+                                  export_materials="EXPORT", export_cameras=False, export_lights=False)
+
+
+def _boxmap(p, size):
+    n = np.cross(p[1]-p[0], p[2]-p[0])
+    a = int(np.argmax(np.abs(n)))
+    if a == 2:
+        uv = p[:, [0, 1]]
+    elif a == 1:
+        uv = p[:, [0, 2]]
+    else:
+        uv = p[:, [1, 2]]
+    return uv/size
+
+
+def _material(bpy, m, tex):
+    m.use_nodes = True
+    nt = m.node_tree
+    b = nt.nodes["Principled BSDF"]
+
+    def image(path, data):
+        i = nt.nodes.new("ShaderNodeTexImage")
+        i.image = bpy.data.images.load(path)
+        if data:
+            i.image.colorspace_settings.name = "Non-Color"
+        return i
+    nt.links.new(image(tex["col"], False).outputs["Color"], b.inputs["Base Color"])
+    s = nt.nodes.new("ShaderNodeSeparateColor")
+    nt.links.new(image(tex["orm"], True).outputs["Color"], s.inputs["Color"])
+    nt.links.new(s.outputs["Green"], b.inputs["Roughness"])
+    nt.links.new(s.outputs["Blue"], b.inputs["Metallic"])
+    if "nrm" in tex:
+        n = nt.nodes.new("ShaderNodeNormalMap")
+        nt.links.new(image(tex["nrm"], True).outputs["Color"], n.inputs["Color"])
+        nt.links.new(n.outputs["Normal"], b.inputs["Normal"])
+    m.use_backface_culling = True
+
+
+def _plain(bpy, m, color, rough, metal, glow, alpha):
+    m.use_nodes = True
+    b = m.node_tree.nodes["Principled BSDF"]
+    lin = [c/12.92 if c <= .04045 else ((c+.055)/1.055)**2.4 for c in mats.rgb(color).tolist()]
+    b.inputs["Base Color"].default_value = (*lin, 1)
+    b.inputs["Roughness"].default_value = rough
+    b.inputs["Metallic"].default_value = metal
+    b.inputs["Alpha"].default_value = alpha
+    if glow:
+        b.inputs["Emission Color"].default_value = (*lin, 1)
+        b.inputs["Emission Strength"].default_value = glow
+    if alpha < 1:
+        m.surface_render_method = "BLENDED"
+    m.use_backface_culling = alpha >= 1
+
+
+def _quat(r):
+    """Rotation matrix to [x, y, z, w]."""
+    w = math.sqrt(max(0, 1+r[0][0]+r[1][1]+r[2][2]))/2
+    x = math.copysign(math.sqrt(max(0, 1+r[0][0]-r[1][1]-r[2][2]))/2, r[2][1]-r[1][2])
+    y = math.copysign(math.sqrt(max(0, 1-r[0][0]+r[1][1]-r[2][2]))/2, r[0][2]-r[2][0])
+    z = math.copysign(math.sqrt(max(0, 1-r[0][0]-r[1][1]+r[2][2]))/2, r[1][0]-r[0][1])
+    return [round(float(q), 6)+0.0 for q in (x, y, z, w)]
+
+
+def _tidy(d):
+    """JSON with one entry per line, so changes show up clearly in git."""
+    out = []
+    for k, v in d.items():
+        if isinstance(v, list) and v and isinstance(v[0], dict):
+            out.append(f' {json.dumps(k)}: [\n  ' + ",\n  ".join(json.dumps(i) for i in v) + "\n ]")
+        else:
+            out.append(f" {json.dumps(k)}: {json.dumps(v)}")
+    return "{\n" + ",\n".join(out) + "\n}\n"

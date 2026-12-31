@@ -1219,6 +1219,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
+name = "tl-animals"
+version = "0.0.1"
+dependencies = [
+ "glam 0.30.10",
+ "ron",
+ "serde",
+ "serde_json",
+ "tl-core",
+]
+
+[[package]]
 name = "tl-bots"
 version = "0.0.1"
 dependencies = [
@@ -1266,6 +1277,7 @@ dependencies = [
 name = "tl-gear"
 version = "0.0.1"
 dependencies = [
+ "glam 0.30.10",
  "ron",
  "serde",
  "serde_json",
