@@ -5,6 +5,8 @@ extends Node3D
 
 ## Rounds are drawn this long, seconds of flight.
 const STREAK := 0.022
+## The same words are not said again within this time, milliseconds.
+const REPEAT := 15000
 
 var ui: UiRoot
 var entities: Node3D
@@ -18,12 +20,15 @@ var _vel: Dictionary[int, Vector3] = {}
 var _turrets: Dictionary[int, Array] = {}
 var _origin: Array = []
 var _spit := 0.0
+var _edge := ShaderMaterial.new()
+var _told := {} # words to when they were last said
 
 
 func _init(root: UiRoot, all: Node3D) -> void:
 	ui = root
 	entities = all
 	add_child(sparks)
+	_edge.shader = preload("res://combat/shaders/edge.gdshader")
 
 
 func _ready() -> void:
@@ -56,6 +61,7 @@ func _process(dt: float) -> void:
 	for id: int in missiles:
 		_trail(id, dt)
 	_turn_turrets()
+	_show_up()
 	_wrecks(dt)
 	_buttons()
 
@@ -75,6 +81,8 @@ func _on_origin() -> void:
 
 
 func on_news(e: Dictionary) -> void:
+	if e.has("ship") and not _where.has(e["ship"]):
+		return # not placed here yet
 	match e["type"]:
 		"Fired": _fired(e)
 		"Hit": _hit(e)
@@ -161,7 +169,9 @@ func _happened(e: Dictionary) -> void:
 		sparks.burst(at, drift, 110, 160.0, 3.0, CombatSparks.ORANGE)
 		sparks.burst(at, drift, 60, 60.0, 5.0, CombatSparks.YELLOW)
 		_sound("combat/blast", at)
-	if e["text"] != "" and e["ship"] == state.get("ship", -1):
+	# Holes and fires have a warning of their own that stays up.
+	if not e["text"].begins_with("Hole in") and not e["text"].begins_with("Fire in") and e["text"] != "" and e["ship"] == state.get("ship", -1) and Time.get_ticks_msec() - _told.get(e["text"], -REPEAT) >= REPEAT:
+		_told[e["text"]] = Time.get_ticks_msec()
 		ui.state.notice.emit(e["text"], e["tone"])
 
 
@@ -197,6 +207,17 @@ func _turn_turrets() -> void:
 		for gun: String in now:
 			model.call("aim_turret", gun, now[gun])
 		_turrets[id] = now.keys()
+
+
+## The glass picks out what the scanner has found, or a ship in shadow is black on black.
+func _show_up() -> void:
+	for c: Dictionary in state["contacts"]:
+		var model: ShipModel = entities.ships.get(c["id"])
+		if model == null or model.has_meta("picked_out"):
+			continue
+		model.set_meta("picked_out", true)
+		for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			part.material_overlay = _edge
 
 
 ## Ships that are dead in space spit sparks, so that anyone can see it.

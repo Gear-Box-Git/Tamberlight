@@ -343,6 +343,22 @@ fn a_lair_wakes_when_somebody_comes_and_sleeps_after() {
 }
 
 #[test]
+fn a_lair_never_wakes_on_top_of_a_ship_that_is_already_there() {
+    for seed in 0..8 {
+        let mut s = Sim::new("tern", 40 + seed);
+        let lair = RaiderData::builtin().lairs[0].clone();
+        s.ship.pose = Pose { frame: FrameId::Body(lair.body), pos: lair.at, rot: DQuat::IDENTITY };
+        s.secs(1.5);
+        let me = s.ship.pose;
+        for (_, name, n) in s.combat.npcs() {
+            assert_eq!(n.pose.frame, me.frame);
+            assert!(n.pose.pos.distance(me.pos) > 4_500.0, "{name} came out of nowhere");
+        }
+        assert_eq!(s.combat.npcs().count(), 1);
+    }
+}
+
+#[test]
 fn words_on_the_wire_survive_and_rubbish_is_refused() {
     let ask = Ask::Order(Order::Start(Job::PatchPart(PartKind::Cooler)));
     let bytes = encode(&ask);
@@ -374,4 +390,61 @@ fn blowing_up_is_told_once_and_the_insurer_makes_her_whole() {
     s.secs(1.0);
     assert_eq!(s.sys().hull, hull());
     assert_eq!(s.sys().people.len(), 1);
+}
+
+/// How crews do against each gang. For setting the numbers in raiders.ron:
+/// cargo test --release -p tl-combat --test fights -- --ignored --nocapture balance
+#[test]
+#[ignore = "prints a table"]
+fn balance() {
+    const CAT: EntityId = EntityId(12);
+    let gangs: [&[&str]; 8] = [&["scrap"], &["digger"], &["wren"], &["scrap", "digger"], &["magpie"], &["wren", "scrap"], &["drudge", "scrap"], &["magpie", "wren"]];
+    for gang in gangs {
+        for crew in 1..=3 {
+            let runs: Vec<_> = std::thread::scope(|scope| {
+                let jobs: Vec<_> = (0..6)
+                    .map(|seed| {
+                        scope.spawn(move || {
+                            let mut s = Sim::new("tern", seed);
+                            s.people.push((BOB, DVec3::new(0.0, 2.0, -17.0), Some("seat_copilot")));
+                            s.people.push((CAT, DVec3::new(0.0, -2.0, 4.0), None));
+                            s.people.truncate(crew);
+                            for (n, kind) in gang.iter().enumerate() {
+                                s.raider(kind, DVec3::new(200.0 * n as f64, 100.0, -5000.0));
+                            }
+                            s.step();
+                            s.combat.ask(TERN, ANN, Ask::Order(Order::Preset(Preset::Fight))).unwrap();
+                            for i in 0..30 * 300 {
+                                let left = s.combat.npcs().filter(|n| s.combat.systems(n.0).is_some_and(|(s, spec)| s.status(spec) == Status::Working)).map(|n| n.0).min_by_key(|id| s.gap(*id).unwrap().0.length() as u64);
+                                let Some(id) = left else { return (true, i / 30, s.sys().hull) };
+                                let (mine, spec) = s.combat.systems(TERN).unwrap();
+                                if mine.status(spec) != Status::Working {
+                                    return (false, i / 30, 0.0);
+                                }
+                                let (gap, drift) = s.gap(id).unwrap();
+                                let nose = (s.ship.pose.rot.inverse() * (gap + drift * gap.length() / 1100.0)).normalize();
+                                let (axis, angle) = DQuat::from_rotation_arc(DVec3::NEG_Z, nose).to_axis_angle();
+                                s.levers.rotate = (axis * angle * 3.0 / s.spec.limits.turn_rate).clamp(DVec3::NEG_ONE, DVec3::ONE);
+                                let side = if i / 90 % 2 == 0 { 1.0 } else { -1.0 };
+                                s.levers.translate = DVec3::new(side, if i / 60 % 2 == 0 { 1.0 } else { -1.0 }, 0.0);
+                                let hands = PilotInput { aim: nose, trigger: 1, ..s.levers };
+                                s.combat.control(TERN, ANN, &hands);
+                                s.combat.control(TERN, BOB, &hands);
+                                if crew == 3 && i % 30 == 0 {
+                                    let _ = s.combat.ask(TERN, CAT, Ask::FixHere);
+                                }
+                                s.step();
+                            }
+                            (false, 300, s.sys().hull)
+                        })
+                    })
+                    .collect();
+                jobs.into_iter().map(|j| j.join().unwrap()).collect()
+            });
+            let won: Vec<_> = runs.iter().filter(|r| r.0).collect();
+            let secs = |all: &[&(bool, i32, f64)]| all.iter().map(|r| r.1).sum::<i32>() / all.len().max(1) as i32;
+            let lost: Vec<_> = runs.iter().filter(|r| !r.0).collect();
+            println!("{:28} crew {crew}: won {}/6 in {:3} s with hull {:4.0}, else down in {:3} s", gang.join("+"), won.len(), secs(&won), won.iter().map(|r| r.2).sum::<f64>() / won.len().max(1) as f64, secs(&lost));
+        }
+    }
 }

@@ -6,6 +6,7 @@ extends Node3D
 ##   -- --outside        start with the view behind the ship
 ##   -- --join=ADDRESS   join a server at once; works with the two above
 
+const FOV := 75.0
 const CHASE := Vector3(14, 9, 34)
 
 @onready var camera: PersonCamera = $Camera
@@ -124,6 +125,8 @@ func _look_from(me: Dictionary, dt: float) -> void:
 	# Behind a parked ship is still inside it for someone who is walking about in there.
 	var gunning: bool = me["context"] == "gunner" and fight.is_gunning()
 	_go_aboard(-1 if (seated and outside) or gunning else ship)
+	if not gunning:
+		camera.fov = FOV
 	if seated and outside:
 		camera.global_position = subject * CHASE
 		camera.look_at(subject.origin, subject.basis.y)
@@ -131,6 +134,7 @@ func _look_from(me: Dictionary, dt: float) -> void:
 	elif gunning:
 		entities.nodes[me["id"]].visible = false
 		camera.global_transform = fight.gunner_view()
+		camera.fov = lerpf(camera.fov, FOV * (0.4 if ui.controls.strength("gun_slow") > 0.5 else 1.0), minf(dt * 12.0, 1.0))
 		camera.snap()
 	elif seated:
 		camera.global_transform = subject * entities.eye(me["id"], ship)

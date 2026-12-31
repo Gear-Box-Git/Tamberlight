@@ -256,7 +256,7 @@ func _strength(id: String) -> float:
 ## The key that sat you down must not also stand you up again, so whatever is held as the controls
 ## change between walking and flying only counts once it has been let go. Levers are where they are.
 func _set_context(to: String) -> void:
-	if to != context and "pilot" in [to, context] and "foot" in [to, context]:
+	if to != context and not "none" in [to, context]:
 		_tapped.clear()
 		for key: String in _held:
 			if _held[key] > 0.0 and not (key.ends_with("+") or key.ends_with("-")):

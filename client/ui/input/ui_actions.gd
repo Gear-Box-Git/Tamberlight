@@ -68,7 +68,7 @@ const ALL := {
 	"gun_fire": ["gunner", "Fire", "mouse:left", "pad:rt+", "stick:b0"],
 	"gun_stun": ["gunner", "Fire stunners", "mouse:right", "pad:lt+", "stick:b11"],
 	"gun_target": ["gunner", "Mark the next ship", "mouse:middle", "pad:y", "stick:b4"],
-	"gun_slow": ["gunner", "Aim finely", "key:Shift", "pad:lb", "stick:b2"],
+	"gun_slow": ["gunner", "Look closer", "key:Shift", "pad:lb", "stick:b2"],
 	"gun_leave": ["gunner", "Leave the seat", "key:F", "pad:x", "stick:b1+b10"],
 }
 
