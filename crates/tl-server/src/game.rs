@@ -20,6 +20,7 @@ use crate::{
 mod combat;
 
 use glam::{DQuat, DVec3};
+use rayon::prelude::*;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fmt::Display,
@@ -176,6 +177,8 @@ pub struct Game<S> {
     combat: Option<tl_combat::Combat>,
     /// Names of the unfinished features that are on.
     previews: Vec<String>,
+    /// What it has to say this tick, until everybody has been moved.
+    tells: Vec<(tl_combat::To, tl_combat::Tell)>,
     /// `None` in every world but one for tests.
     test: Option<testmode::TestWorld>,
     backs: bring_back::Backs,
@@ -195,6 +198,8 @@ struct Person {
     /// What this player has been sent a `Spawn` for.
     /// In order.
     known: Vec<EntityId>,
+    /// How far off the last ship shown in full detail is, metres.
+    detail: f64,
     job_calls: Vec<Tick>,
     /// The ship they came out of while it was flying, and when.
     fell_from: Option<(EntityId, Tick)>,
@@ -483,6 +488,23 @@ fn log(what: &str, e: impl Display) {
     eprintln!("{what}: {e}");
 }
 
+/// What someone can see now, and how far off they are told details.
+fn look_from(sight: &Sight, me: &Person) -> (Vec<EntityId>, f64) {
+    let seen = sight.look(me.id, &me.known);
+    let detail = sight.detail(me.id, &seen);
+    (seen, detail)
+}
+
+/// The same work for each of many, shared between processors once there are enough to be worth it.
+/// Answers come in the same order either way.
+fn side_by_side<T: Sync, R: Send>(all: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    const WORTH_IT: usize = 32;
+    if all.len() < WORTH_IT {
+        return all.iter().map(work).collect();
+    }
+    all.par_iter().with_min_len(8).map(&work).collect()
+}
+
 impl<S: Storage> Game<S> {
     pub fn open(storage: S, content: Content, specs: HashMap<String, ShipSpec>, now: u64) -> Result<Self, String> {
         let mut ledger = Ledger::open(storage).map_err(|e| e.to_string())?;
@@ -531,6 +553,7 @@ impl<S: Storage> Game<S> {
             tales: None,
             data: None,
             previews: Vec::new(),
+            tells: Vec::new(),
             test: None,
             backs: Default::default(),
             fleet: None,
@@ -996,7 +1019,7 @@ impl<S: Storage> Game<S> {
                     (standing(&middle), Some(Seat { ship, name: PILOT.into() }))
                 }
             };
-            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), job_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), astray: None, homing: None, tool: None, outside: Outside::Safe };
+            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), detail: 0.0, job_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), astray: None, homing: None, tool: None, outside: Outside::Safe };
             self.people.insert(who, person);
             if let Some(seat) = seat {
                 // Taken by someone else: stay standing beside it.
@@ -1305,22 +1328,31 @@ impl<S: Storage> Game<S> {
 
     fn leave_seat(&mut self, who: AccountId) -> Result<(), Refusal> {
         let p = self.people.get(&who).ok_or(Refusal::Gone)?;
-        let id = p.id;
         let seat = p.seat.clone().ok_or(Refusal::Invalid)?;
         let mut foot = p.foot;
         // Shut in, by a crate say: out by another seat.
         if !tl_sim::leave_seat(&mut foot, &self.around(), p.back) && !bring_in(&mut foot, seat.ship, &self.around()) {
             return Err(Refusal::NoSpace);
         }
-        let p = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
-        (p.foot, p.seat, p.back) = (foot, None, None);
+        if let Some(p) = self.people.get_mut(&who) {
+            p.foot = foot;
+        }
+        self.empty_seat(who);
+        Ok(())
+    }
+
+    /// Someone is no longer in their seat, wherever they are now.
+    fn empty_seat(&mut self, who: AccountId) {
+        let Some(p) = self.people.get_mut(&who) else { return };
+        let Some(seat) = p.seat.take() else { return };
+        (p.back, p.foot.stance) = (None, if p.foot.stance == Stance::Seated { Stance::Stand } else { p.foot.stance });
+        let id = p.id;
         if seat.name == PILOT {
             if let Some(s) = self.ships.get_mut(&seat.ship) {
                 s.levers = coasting(&s.levers);
             }
         }
         self.send_seen(id, GameEvent::LeftSeat { who: id, ship: seat.ship, seat: seat.name });
-        Ok(())
     }
 
     /// The ship this player is flying.
@@ -2046,7 +2078,8 @@ impl<S: Storage> Game<S> {
             if let Err(e) = self.jobs.ledger_mut().commit(Batch { tx: TxId(rand::random()), entries: Vec::new(), records }) {
                 log("saving where someone was", e);
             }
-            let _ = self.leave_seat(who);
+            // Without a search for somewhere to stand, since they are off.
+            self.empty_seat(who);
             let ctx = Ctx::new(TxId(rand::random()), self.now);
             // Their body waits if the crate they hold cannot be saved yet.
             match self.with_crates(|w, jobs, near, _| w.let_go(jobs, near, ctx, who)) {
@@ -2172,10 +2205,12 @@ impl<S: Storage> Game<S> {
         }
         self.tell_of_straps();
         self.sight = self.list();
+        self.tell_combat();
         // Spread out, so that players do not all look round on the same tick.
-        let looking: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none() && (p.id.0 + tick.0).is_multiple_of(sight::LOOK)).map(|(a, _)| *a).collect();
-        for who in looking {
-            self.look_around(who);
+        let looking: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none() && (p.id.0 + tick.0).is_multiple_of(sight::LOOK)).collect();
+        let seen = side_by_side(&looking, |(who, p)| (**who, look_from(&self.sight, p)));
+        for (who, (seen, detail)) in seen {
+            self.saw(who, seen, detail);
         }
         self.pass_on_notices();
         if tick.0.is_multiple_of(SAVE_EVERY) && !self.people.is_empty() {
@@ -2344,22 +2379,19 @@ impl<S: Storage> Game<S> {
 
     fn move_people(&mut self, walks: &HashMap<AccountId, FootInput>) {
         let around = self.around();
-        let moved: Vec<_> = self
-            .people
-            .iter()
-            .map(|(who, p)| {
-                let mut foot = p.foot;
-                // The view turns by the change in these, so someone who is not there keeps theirs.
-                let still = FootInput { yaw: foot.last_input_yaw, pitch: foot.last_input_pitch, ..Default::default() };
-                let input = walks.get(who).unwrap_or(&still);
-                step_person(&mut foot, input, &around);
-                let homing = input.home && foot.stance == Stance::Float;
-                let lost = homing && around.home_away(&foot).is_none();
-                let look = (self.tick.0 + p.id.0).is_multiple_of(10);
-                let outside = if look { air_at(&around, &foot) } else { p.outside };
-                (*who, foot, outside, pressure_at(&around, &foot), input.run, homing, lost)
-            })
-            .collect();
+        let people: Vec<_> = self.people.iter().collect();
+        let moved = side_by_side(&people, |(who, p)| {
+            let mut foot = p.foot;
+            // The view turns by the change in these, so someone who is not there keeps theirs.
+            let still = FootInput { yaw: foot.last_input_yaw, pitch: foot.last_input_pitch, ..Default::default() };
+            let input = walks.get(who).unwrap_or(&still);
+            step_person(&mut foot, input, &around);
+            let homing = input.home && foot.stance == Stance::Float;
+            let lost = homing && around.home_away(&foot).is_none();
+            let look = (self.tick.0 + p.id.0).is_multiple_of(10);
+            let outside = if look { air_at(&around, &foot) } else { p.outside };
+            (**who, foot, outside, pressure_at(&around, &foot), input.run, homing, lost)
+        });
         let mut told = Vec::new();
         let aloft: HashSet<_> = self.ships.iter().filter(|(_, s)| !s.state.held && !self.can_leave(s)).map(|(id, _)| *id).collect();
         for (who, foot, outside, pressure, puffing, homing, lost) in moved {
@@ -2613,8 +2645,14 @@ impl<S: Storage> Game<S> {
     /// Tells a player what has come into view and what has gone. Whatever is not in `known` is
     /// never sent, so [`Sight::look`] is the one place that decides what a player may know.
     fn look_around(&mut self, who: AccountId) {
+        let Some(me) = self.people.get(&who) else { return };
+        let (seen, detail) = look_from(&self.sight, me);
+        self.saw(who, seen, detail);
+    }
+
+    fn saw(&mut self, who: AccountId, seen: Vec<EntityId>, detail: f64) {
         let Some(me) = self.people.get_mut(&who) else { return };
-        let seen = self.sight.look(me.id, &me.known);
+        me.detail = detail;
         if seen == me.known {
             return;
         }

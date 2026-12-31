@@ -1052,12 +1052,21 @@ impl Fight {
         let Self { fighters, law, .. } = self;
         let (Some(a), Some(b)) = (fighters.get(&by), fighters.get(&on)) else { return };
         let area = law::area(h.around.outside_frame(&outside(h.around, &b.foot.pose())));
-        let filmed = cameras::seen(&self.cameras, &self.stuck, &self.smoke, h.around, [&a.foot, &b.foot]);
+        // One is enough, so who is quick to ask goes first: who was hurt, the cameras, then everyone near.
         let witnesses = || {
-            let near = fighters.iter().filter(|(w, f)| **w != by && f.online && (f.body.is_up() || **w == on && !died));
-            let near = near.filter(|(w, f)| **w == on || f.mind.as_ref().is_none_or(|m| self.data.kinds[&m.kind].side != Side::Outlaw));
-            let near = near.filter(|(w, f)| **w == on || (apart(h.around, &f.foot.pose(), &b.foot.pose()) < WITNESS && (in_view(h.around, &f.foot, &a.foot) || in_view(h.around, &f.foot, &b.foot)))).map(|_| (Witness::Person, false));
-            near.chain(filmed.then_some((Witness::Camera, false))).collect()
+            if b.online && !died {
+                return vec![(Witness::Person, false)];
+            }
+            if cameras::seen(&self.cameras, &self.stuck, &self.smoke, h.around, [&a.foot, &b.foot]) {
+                return vec![(Witness::Camera, false)];
+            }
+            let saw = |(w, f): (&AccountId, &Fighter)| {
+                *w != by && *w != on && f.online && f.body.is_up()
+                    && f.mind.as_ref().is_none_or(|m| self.data.kinds[&m.kind].side != Side::Outlaw)
+                    && apart(h.around, &f.foot.pose(), &b.foot.pose()) < WITNESS
+                    && (in_view(h.around, &f.foot, &a.foot) || in_view(h.around, &f.foot, &b.foot))
+            };
+            fighters.iter().any(saw).then_some((Witness::Person, false)).into_iter().collect()
         };
         let (warn, crime) = law.harmed(by, on, died, lasting, outlaw, area, witnesses, h.now);
         self.accuse(h, by, on, warn, crime);
