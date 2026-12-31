@@ -118,6 +118,21 @@ pub enum ToClient {
     Combat(Vec<u8>),
 }
 
+/// What anyone looking at a seam can see of it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SeamState {
+    /// 0 is cold. At 1 it bursts.
+    pub heat: f32,
+    /// Key of the good inside, once somebody has tested it.
+    pub tested: Option<String>,
+    /// How far the drill has got, 0 to 1.
+    pub drilled: f32,
+    /// Hot enough to crack, and not too hot.
+    pub ready: bool,
+    /// Worked out. It grows back later.
+    pub gone: bool,
+}
+
 /// Why the server said no. The interface turns these into words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Refusal {
@@ -180,6 +195,8 @@ pub struct JobCard {
     /// File name in `data/jobs/board`, which holds the words, route, penalties and steps.
     pub key: String,
     pub stage: u8,
+    /// How many of what this stage asks for are done, if it counts.
+    pub done: u32,
     pub pay: i64,
     /// Unix seconds. Later than this pays less.
     pub due: Option<u64>,
@@ -201,6 +218,8 @@ pub enum GameEvent {
     /// Play a guide line: an id in `data/dialogue`.
     Guide { line: String },
     JobChanged { job: u64, stage: u8, done: bool },
+    /// So many of what this stage asks for are done, such as gates or kilograms.
+    JobCount { job: u64, stage: u8, done: u32 },
     Paid { amount: i64, balance: i64 },
     CrateDamaged { id: EntityId, condition: f32 },
     /// Sent when a crate is strapped down or let go, and after the spawn of each one that is strapped.
@@ -213,6 +232,8 @@ pub enum GameEvent {
     Make(MakeNews),
     /// A base looks different now. Doors that are still there stay as they were.
     BaseChanged { id: EntityId, modules: Vec<ModuleLook> },
+    /// A seam of ore in the wall of a built place: `point` is its name there.
+    Seam { target: EntityId, point: String, state: SeamState },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

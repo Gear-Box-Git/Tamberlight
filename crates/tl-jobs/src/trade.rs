@@ -464,6 +464,24 @@ impl<S: Storage> Jobs<S> {
         self.save_sale(ctx.tx, c)
     }
 
+    /// A new crate out of the ground for whoever dug it, lying at a site or anywhere else (`None`). Its id is [`bought_id`] 0 of the
+    /// request. Give the server's record of where it lies with `ctx`.
+    pub fn dug(&mut self, ctx: Ctx, who: AccountId, good: &str, site: Option<&str>) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        if !self.content.goods.contains_key(good) || !self.players.contains_key(&who) {
+            return Err(Refusal::Invalid.into());
+        }
+        let place = self.at(site)?;
+        let item = bought_id(ctx.tx, 0);
+        let mut c = Change::with(ctx.records);
+        c.entries.extend(Entry::item(Holder::wallet(MINT), Holder::new(who, place), item));
+        c.items.insert(item, Some(ItemInfo::new(ItemKind::Crate { good: good.to_owned(), job: None })));
+        c.notices.push(Notice::CrateMoved { item });
+        self.save(ctx.tx, c)
+    }
+
     /// Dock hands carry a crate from the quay into a ship, or out of it to a site, for someone who
     /// could have carried it. `ship` comes with how many crates it can hold. Two saves: repeating the
     /// request finishes a half-done one, unless the server restarted and put the crate down in between.

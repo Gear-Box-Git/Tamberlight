@@ -21,10 +21,14 @@ use tl_core::person::{PersonOwn, Stance};
 use tl_core::ship::{PilotInput, ShipOwn};
 use tl_core::{EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_foot::PersonRig;
+use tl_jobs::marks::By;
 use tl_net::InputClock;
 use tl_sim::{first_hit, Own};
 
 /// The one door between scripts and the game. See `docs/CLIENT.md`.
+/// Points of a job further off than this are not drawn, metres.
+const MARKS_SEEN: f64 = 20_000.0;
+
 #[derive(GodotClass)]
 #[class(init, base=Node, rename=GameLink)]
 pub struct Game {
@@ -398,6 +402,7 @@ impl Game {
         self.nav.show(&self.view, seat.unwrap_or(me.id), seat.is_some(), &mut v);
         self.combat.show(&self.view, me.id, &mut v);
         self.jobs.show(&mut v);
+        self.show_marks(seat.unwrap_or(me.id), &mut v);
         let mut state = to_dict(&v);
         state.set("deals", &self.deals_shown);
         state
@@ -513,6 +518,41 @@ impl Game {
             }
             ToClient::Combat(_) => {}
         }
+    }
+
+    /// The next points of a job, nearest in turn: `marks` for drawing them, and a marker that leads
+    /// to the first.
+    fn show_marks(&self, me: EntityId, into: &mut serde_json::Value) {
+        into["marks"] = json!([]);
+        let Some((marks, done, of)) = self.jobs.marks() else { return };
+        let Some((eye, _)) = self.view.latest(me).and_then(|s| self.view.draw_pose(s.pose)) else { return };
+        let mut shown = Vec::new();
+        for (i, m) in marks.iter().enumerate().take(3) {
+            let mut pose = m.pose();
+            // A gate faces the way through it: on from the last one, or towards the next.
+            let way = marks.get(i + 1).map(|n| n.pose().pos - pose.pos).or_else(|| Some(pose.pos - marks.get(i.checked_sub(1)?)?.pose().pos));
+            pose.rot = DQuat::from_rotation_arc(DVec3::Z, way.and_then(DVec3::try_normalize).unwrap_or(DVec3::Z));
+            let Some((at, rot)) = self.view.draw_pose(pose) else { return };
+            let to = at - eye;
+            if i == 0 {
+                // Far off, a point would be lost to rounding, so mark the way there instead.
+                let mark = eye + to.normalize_or(DVec3::NEG_Z) * to.length().min(10_000.0);
+                let marker = json!({ "name": format!("{} of {of}", done + 1), "tone": "good", "distance": to.length(), "position": { "Vector3": [mark.x, mark.y, mark.z] } });
+                if let Some(all) = into["markers"].as_array_mut() {
+                    all.insert(0, marker);
+                }
+            }
+            if to.length() > MARKS_SEEN {
+                break;
+            }
+            let axis = rot * DVec3::Z;
+            let tool = if let By::Tool(t) = m.by { json!(t) } else { Value::Null };
+            shown.push(json!({
+                "position": { "Vector3": [at.x, at.y, at.z] }, "way": { "Vector3": [axis.x, axis.y, axis.z] }, "radius": m.radius,
+                "ship": m.by == By::Ship && m.seconds == 0.0, "tool": tool, "look": m.look.map(|l| format!("{l:?}")).unwrap_or_default(), "next": i == 0,
+            }));
+        }
+        into["marks"] = shown.into();
     }
 
     fn on_snapshot(&mut self, s: Snapshot, own: Option<Vec<u8>>, margin: i32) {

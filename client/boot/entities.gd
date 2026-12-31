@@ -21,7 +21,10 @@ var seats: Dictionary[int, String] = {}
 var places: Dictionary[int, Place] = {}
 ## Bases that players have built.
 var bases: Dictionary[int, BaseSite] = {}
+## Seams of ore, by "place/point". The state is `SeamState` of tl-core.
+var seams: Dictionary[String, SeamRock] = {}
 var _appeared: Dictionary[int, float] = {}
+var _tools: Dictionary[int, PersonHands] = {}
 var _lit: Dictionary[int, bool] = {}
 var _helmets: Dictionary[int, bool] = {}
 ## How dark each ship was when last heard of.
@@ -105,6 +108,10 @@ func _person(id: int) -> void:
 	rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/suit_dray_%s.glb" % body, false)
 	Game.follow_person(id, rig)
 	rig.set_ground_probe(Game.floor_under.bind(id))
+	var hands := PersonHands.new()
+	hands.rig = rig
+	rig.add_child(hands)
+	_tools[id] = hands
 
 
 func _on_state(id: int, state: Dictionary) -> void:
@@ -131,6 +138,7 @@ func _dress(id: int, body: Dictionary) -> void:
 		_helmets[id] = body["helmet_on"]
 		rig.set_helmet(body["helmet_on"])
 	rig.light_layer = ShipModel.INSIDE_LAYER if Game.ship_of(id) >= 0 else ShipModel.OUTSIDE_LAYER
+	_tools[id].show_tool(body["tool"] if body["tool"] != null else "", body["tool_on"])
 	var crate: CargoCrate = crates.get(body["carrying"]) if body["carrying"] != null else null
 	if crate == null:
 		rig.set_hands(null, null)
@@ -157,6 +165,11 @@ func _remove(id: int) -> void:
 	scenery.shut(places.get(id))
 	places.erase(id)
 	bases.erase(id)
+	for key: String in seams.keys():
+		if key.begins_with("%d/" % id):
+			seams[key].queue_free()
+			seams.erase(key)
+	_tools.erase(id)
 	ships.erase(id)
 	people.erase(id)
 	seats.erase(id)
@@ -182,12 +195,34 @@ func _on_event(event: Dictionary) -> void:
 			bases[event["id"]].show_modules(event["modules"])
 		"PointChanged" when ships.has(event["target"]):
 			ships[event["target"]].set_door(event["point"], event["open"] > 0.5)
+		"Seam" when places.has(event["target"]):
+			_seam(event["target"], event["point"], event["state"])
 		"Seated":
 			seats[event["who"]] = event["seat"]
 		"LeftSeat":
 			seats.erase(event["who"])
 		"CrateStrapped" when crates.has(event["id"]):
 			crates[event["id"]].set_strapped(event["strapped"])
+
+
+func _seam(place: int, point: String, state: Dictionary) -> void:
+	var key := "%d/%s" % [place, point]
+	if not seams.has(key):
+		for p: Dictionary in places[place].points():
+			if p["name"] == point:
+				var rock := SeamRock.create(hash(point))
+				rock.position = Vector3(p["at"][0], p["at"][1], p["at"][2])
+				rock.rotation.y = deg_to_rad(p["yaw"])
+				places[place].add_child(rock)
+				seams[key] = rock
+	if seams.has(key):
+		seams[key].show_state(state)
+
+
+## Holds the tool of this player up while they aim.
+func aim_tool(id: int, on: bool) -> void:
+	if _tools.has(id):
+		_tools[id].aiming = on
 
 
 func _now() -> float:

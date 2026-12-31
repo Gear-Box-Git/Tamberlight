@@ -18,6 +18,8 @@ const CHASE := Vector3(14, 9, 34)
 var ui: UiRoot
 var hands: Hands
 var fight: CombatRoot
+var tools := ToolChoice.new()
+var marks := JobMarks.new()
 ## Seen from behind instead of from the player's own eyes.
 var outside := false
 var _aboard := -1
@@ -47,10 +49,11 @@ func _ready() -> void:
 			Game.preview(arg.trim_prefix("--preview="))
 	ui = preload("res://ui/ui_root.tscn").instantiate()
 	add_child(ui)
-	add_child(Levers.new(ui))
+	add_child(Levers.new(ui, tools))
 	hands = Hands.new(entities)
 	fight = CombatRoot.new(ui, entities)
 	add_child(fight)
+	add_child(marks)
 	add_child(AudioDirector.new())
 	add_child(VfxRoot.new())
 	var look := Look.new()
@@ -93,9 +96,11 @@ func _ready() -> void:
 class Levers:
 	extends Node
 	var ui: UiRoot
+	var tools: ToolChoice
 
-	func _init(from: UiRoot) -> void:
+	func _init(from: UiRoot, held: ToolChoice) -> void:
 		ui = from
+		tools = held
 		process_priority = -200
 
 	func _ready() -> void:
@@ -104,7 +109,9 @@ class Levers:
 	func _process(dt: float) -> void:
 		match ui.state.context:
 			"foot":
-				Game.set_foot(ui.controls.foot_input(dt))
+				var input := ui.controls.foot_input(dt)
+				input.merge(tools.input(Game.local_state()))
+				Game.set_foot(input)
 			"pilot":
 				Game.set_pilot(ui.controls.pilot_input(dt))
 			"gunner":
@@ -174,7 +181,11 @@ func _go_aboard(ship: int) -> void:
 func _use_hands(me: Dictionary) -> void:
 	var ship: int = Game.ship_of(me["id"])
 	var feet: Vector3 = Game.transform_of(me["id"]).origin
-	ui.state.take({"prompts": hands.look(me, ship, feet, camera.global_transform)})
+	var prompts := hands.look(me, ship, feet, camera.global_transform)
+	prompts.append_array(tools.prompts(me, entities.seams.values(), camera.global_transform))
+	ui.state.take({"prompts": prompts})
+	marks.show_marks(me.get("marks", []))
+	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim"))
 	var act := hands.press(me, ship, Input.is_action_just_pressed)
 	if act.has("order"):
 		Game.ship_order(act["order"])
