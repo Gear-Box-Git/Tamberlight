@@ -8,6 +8,7 @@ use tl_core::{
     person::PersonVisible,
     person::PersonOwn,
     ship::{FlightMode, ShipOwn, ShipVisible},
+    social::{Right, SocialAsk, Whom},
     EntityId, FrameId, Pose, Tick, Velocity,
 };
 
@@ -279,8 +280,10 @@ fn unpack_rot(bytes: [u8; 6]) -> DQuat {
 pub(crate) const MAX_NAME: usize = 32;
 pub(crate) const MAX_POINT: usize = 64;
 pub(crate) const MAX_SAY: usize = 400;
-/// Crates in one request.
+/// Crates or people in one request.
 pub(crate) const MAX_ITEMS: usize = 64;
+/// Short words people make up, in bytes.
+pub(crate) const MAX_LABEL: usize = 128;
 
 /// Trims a player's name to something safe to print, or refuses it.
 pub(crate) fn clean_name(name: &str) -> Option<String> {
@@ -294,6 +297,7 @@ pub(crate) fn sizes_ok(action: &Action) -> bool {
         Action::Interact { point, .. } => point.len() <= MAX_POINT,
         Action::Say { text, .. } => !text.trim().is_empty() && text.len() <= MAX_SAY,
         Action::Deal(ask) => deal_ok(ask),
+        Action::Social(ask) => social_ok(ask),
         _ => true,
     }
 }
@@ -306,6 +310,19 @@ fn deal_ok(ask: &DealAsk) -> bool {
         DealAsk::Sell { items, .. } | DealAsk::Shift { items, .. } | DealAsk::Offer { items, .. } => items.len() <= MAX_ITEMS,
         DealAsk::Melt { method, items } => key(method) && items.len() <= MAX_ITEMS,
         DealAsk::Post(f) => key(&f.kind) && key(&f.from) && key(&f.to) && f.about.len() <= MAX_SAY && f.crates.len() <= MAX_ITEMS,
+        _ => true,
+    }
+}
+
+/// The rules check what names and numbers mean; this only keeps what is stored and searched small.
+fn social_ok(ask: &SocialAsk) -> bool {
+    let whom = |w: &Whom| !matches!(w, Whom::Named(n) if n.len() > MAX_NAME);
+    match ask {
+        SocialAsk::Befriend(w) | SocialAsk::Block { who: w, .. } | SocialAsk::Invite(w) | SocialAsk::Link(w) | SocialAsk::Recruit(w) => whom(w),
+        SocialAsk::Split(parts) => parts.len() <= MAX_ITEMS,
+        SocialAsk::Mark(Some(m)) => m.label.len() <= MAX_LABEL && m.at.pos.is_finite() && m.at.rot.is_finite(),
+        SocialAsk::Found { name, tag } => name.len() <= MAX_LABEL && tag.len() <= MAX_LABEL,
+        SocialAsk::EditRank { to, .. } => to.name.len() <= MAX_LABEL && to.may.len() <= Right::ALL.len(),
         _ => true,
     }
 }

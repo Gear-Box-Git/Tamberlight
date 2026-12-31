@@ -1,0 +1,217 @@
+//! Friends, parties and companies, as they cross the network.
+
+use crate::{EntityId, Pose};
+use serde::{Deserialize, Serialize};
+
+/// A player, in the way other players are told of them. Not their account, which stays on the server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct Who(pub u64);
+
+/// Someone picked out by a player.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Whom {
+    /// Someone in a list.
+    Known(Who),
+    /// Someone in sight.
+    Near(EntityId),
+    /// Someone online, by their full name.
+    Named(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum SocialAsk {
+    /// Answered with `SocialNews::Company`.
+    ShowCompany,
+    /// Asks to be friends, or says yes to someone who asked.
+    Befriend(Whom),
+    /// Ends a friendship, says no to someone who asked, or takes back your own question.
+    Unfriend(Who),
+    Block { who: Whom, yes: bool },
+    /// Whether people in your party may fly your ships.
+    Lend(bool),
+
+    Invite(Whom),
+    AnswerParty { party: u64, yes: bool },
+    LeaveParty,
+    Kick(Who),
+    Lead(Who),
+    /// Everyone's part of the pay beside the others', from the next job on.
+    Split(Vec<(Who, u16)>),
+    Mark(Option<Marked>),
+    /// Asks the leader of another party to follow yours.
+    Link(Whom),
+    AnswerLink(bool),
+    /// Your own party goes its own way, or sends away one that follows it.
+    Unlink(Option<u64>),
+
+    Found { name: String, tag: String },
+    Recruit(Whom),
+    AnswerCompany { company: u64, yes: bool },
+    LeaveCompany,
+    Dismiss(Who),
+    SetRank { who: Who, rank: u8 },
+    /// Changes a rank, or with `None` adds one above the lowest.
+    EditRank { rank: Option<u8>, to: RankCard },
+    PayIn(i64),
+    PayOut { to: Who, amount: i64 },
+    Disband,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum SocialNews {
+    /// Everything about you and the people you know. Sent on joining, only by servers that have this
+    /// switched on, and again after every change.
+    Circle(Box<Circle>),
+    /// Where the others in your party and those linked with it are. Every second while it changes.
+    Crew(Vec<Whereabouts>),
+    Company(Option<Box<CompanyCard>>),
+    /// The company's card is out of date. Ask again if it is on screen.
+    CompanyChanged,
+    /// Someone asks you something. The question itself is in `Circle`.
+    Asked { by: String, what: Asking },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Asking {
+    Friend,
+    Party,
+    Link,
+    Company,
+    War,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Circle {
+    pub you: Who,
+    pub friends: Vec<Contact>,
+    /// Who would like to be your friend.
+    pub asking: Vec<Contact>,
+    /// Lately in a party with you, and not a friend.
+    pub played_with: Vec<Contact>,
+    pub blocked: Vec<Contact>,
+    pub lends: bool,
+    /// Yours first, then those linked with it. Empty when you are on your own.
+    pub parties: Vec<PartyCard>,
+    pub invites: Vec<Invite>,
+    /// Another party's leader asks yours to follow them.
+    pub link: Option<Invite>,
+    pub company: Option<CompanyTag>,
+    pub offers: Vec<Invite>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Contact {
+    pub who: Who,
+    pub name: String,
+    /// Only ever true for a friend.
+    pub online: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Invite {
+    /// The party or company.
+    pub id: u64,
+    /// The leader's name, or the company's.
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PartyCard {
+    pub id: u64,
+    pub leader: Who,
+    /// Follows the first of the linked parties.
+    pub follows: bool,
+    pub members: Vec<Mate>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Mate {
+    pub who: Who,
+    pub name: String,
+    /// Their body in the world, while they are online.
+    pub body: Option<EntityId>,
+    /// Their part of the pay beside the others'.
+    pub share: u16,
+    /// The party may fly their ships.
+    pub lends: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Marked {
+    pub at: Pose,
+    pub label: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Whereabouts {
+    pub who: Who,
+    /// Never inside a ship: then it is the ship's own place.
+    pub at: Option<Pose>,
+    pub doing: Doing,
+    pub mark: Option<Marked>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Doing {
+    #[default]
+    Offline,
+    OnFoot,
+    Aboard,
+    Flying,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CompanyTag {
+    pub id: u64,
+    pub name: String,
+    pub tag: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CompanyCard {
+    pub company: CompanyTag,
+    pub bank: i64,
+    /// Highest first. The first is the head's.
+    pub ranks: Vec<RankCard>,
+    pub members: Vec<Colleague>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Colleague {
+    pub who: Who,
+    pub name: String,
+    pub rank: u8,
+    pub online: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RankCard {
+    pub name: String,
+    pub may: Vec<Right>,
+    /// The most credits one person of this rank can take from the bank in a day.
+    pub daily: i64,
+}
+
+/// What a rank in a company allows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Right {
+    Invite,
+    Dismiss,
+    /// Move people between ranks below their own, and change those ranks.
+    Ranks,
+    /// Take money from the bank, up to the rank's daily limit.
+    Spend,
+    /// Fly the company's ships and use its goods. The server asks before it lets someone in the seat.
+    Use,
+    /// Take ships and goods out of the company for good.
+    Remove,
+    Paint,
+    /// Manage the company's station.
+    Station,
+    /// Offer, sign and give up wars.
+    War,
+}
+
+impl Right {
+    pub const ALL: [Right; 9] = [Right::Invite, Right::Dismiss, Right::Ranks, Right::Spend, Right::Use, Right::Remove, Right::Paint, Right::Station, Right::War];
+}

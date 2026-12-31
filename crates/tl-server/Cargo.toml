@@ -21,5 +21,6 @@ tl-ledger.workspace = true
 tl-market.workspace = true
 tl-net.workspace = true
 tl-sim.workspace = true
+tl-social.workspace = true
 tl-store.workspace = true
 tl-world.workspace = true

@@ -1,21 +1,24 @@
-//! Rules between people: parties, companies, agreed wars and mentors. No clock and no network: the
+//! Rules between people: friends, parties, companies, agreed wars and mentors. No clock and no network: the
 //! caller passes the time in Unix seconds, and an id for every request.
 //!
 //! Everything is saved through the one ledger, in the same transaction as any money or goods that
 //! move, so a crash never leaves half a deal. A repeated request id does nothing.
 //!
-//! Not used by the server yet. Parties belong to step 1, mentors to step 2, companies and wars to 7.
+//! The server uses friends, parties and companies when started with `--preview social`. Mentors and
+//! wars are not joined to it yet.
 
 mod company;
+mod friend;
 mod mentor;
 mod party;
 mod rules;
 mod war;
 
-pub use company::{company_account, Company, Member, Rank, Right};
+pub use company::{company_account, Company, Member, Rank};
 pub use mentor::{Lesson, Person};
 pub use party::{Marker, Party};
-pub use rules::{CompanyRules, MentorRules, PartyRules, Rules, WarRules};
+pub use rules::{CompanyRules, FriendRules, MentorRules, PartyRules, Rules, WarRules};
+pub use tl_core::social::{Asking, Right};
 pub use war::{Goal, Phase, Side, Stake, Terms, War};
 
 use serde::{de::DeserializeOwned, Serialize};
@@ -26,7 +29,7 @@ use tl_ledger::{derive_id, Asset, Batch, Entry, Ledger, LedgerError, Outcome, Re
 pub const KIND_PARTY: &str = "party";
 pub const KIND_COMPANY: &str = "company";
 pub const KIND_WAR: &str = "war";
-pub const KIND_PERSON: &str = "person";
+pub const KIND_PERSON: &str = "social_person";
 
 #[derive(Clone, Copy, Debug)]
 pub struct Ctx {
@@ -79,8 +82,9 @@ impl std::error::Error for SocialError {}
 /// What to tell people. Collect with [`Social::take_notices`] after each call.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Notice {
-    /// Someone asks this person to join their party, company or war side.
-    Invited { to: AccountId, by: AccountId, id: u64 },
+    Asked { to: AccountId, by: AccountId, what: Asking },
+    /// Someone's friends, or which party or company they are in, changed.
+    PersonChanged { who: AccountId },
     PartyChanged { party: u64 },
     CompanyChanged { company: u64 },
     WarChanged { war: u64 },

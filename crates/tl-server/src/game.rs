@@ -1,4 +1,5 @@
 use crate::{
+    circle::{self, Circles},
     deals::{Deals, Town},
     preview::Preview,
     save::{key, SavedPerson, SavedShip, KEY_TICK, KIND_PERSON, KIND_SHIP, KIND_WORLD},
@@ -16,6 +17,7 @@ use tl_core::{
     msg::{Action, Channel, Control, EntityKind, EntityState, GameEvent, Refusal, Snapshot, ToClient, TowerLine},
     person::{PersonOwn, PersonVisible},
     ship::PilotInput,
+    social::{Doing, SocialAsk},
     AccountId, EntityId, FrameId, ItemId, Pose, Tick, TxId, Velocity, TICK_DT, TICK_HZ,
 };
 use tl_flight::{burn::PlotError, state::Load, ShipSpec, ShipState};
@@ -97,6 +99,10 @@ pub struct Game<S> {
     deals: Option<Deals>,
     /// What the shops sell and make, for when trade is switched on.
     pub market: Option<tl_market::MarketSpec>,
+    /// Friends, parties and companies. `None` unless switched on.
+    circles: Option<Circles>,
+    /// Their limits, for when they are switched on.
+    pub social: Option<tl_social::Rules>,
     sight: Sight,
     out: Vec<(AccountId, ToClient)>,
 }
@@ -260,6 +266,28 @@ impl Town for Streets<'_> {
     }
 }
 
+impl circle::Town for Near<'_> {
+    fn body(&self, who: AccountId) -> Option<EntityId> {
+        self.people.get(&who).filter(|p| p.gone.is_none()).map(|p| p.id)
+    }
+    fn name(&self, who: AccountId) -> Option<String> {
+        self.people.get(&who).map(|p| p.name.clone())
+    }
+    fn seen(&self, by: AccountId, body: EntityId) -> Option<AccountId> {
+        self.people.get(&by)?.known.binary_search(&body).ok()?;
+        self.people.iter().find(|(_, p)| p.id == body).map(|(a, _)| *a)
+    }
+    fn online(&self) -> Vec<AccountId> {
+        self.people.iter().filter(|(_, p)| p.gone.is_none()).map(|(a, _)| *a).collect()
+    }
+    fn whereabouts(&self, who: AccountId) -> (Option<Pose>, Doing) {
+        let Some(p) = self.people.get(&who).filter(|p| p.gone.is_none()) else { return (None, Doing::Offline) };
+        let FrameId::Interior(ship) = p.foot.frame else { return (Some(p.pose()), Doing::OnFoot) };
+        let flying = p.seat.as_ref().is_some_and(|s| s.name == PILOT);
+        (self.ships.get(&ship).map(|s| s.state.pose), if flying { Doing::Flying } else { Doing::Aboard })
+    }
+}
+
 fn log(what: &str, e: impl Display) {
     eprintln!("{what}: {e}");
 }
@@ -297,6 +325,8 @@ impl<S: Storage> Game<S> {
             holds,
             deals: None,
             market: None,
+            circles: None,
+            social: None,
             sight: Sight::default(),
             out: Vec::new(),
         };
@@ -329,6 +359,11 @@ impl<S: Storage> Game<S> {
                 let spec = self.market.take().ok_or("the market's data is missing")?;
                 self.deals = Some(Deals::open(&mut self.jobs, spec).map_err(|e| e.to_string())?);
                 self.jobs.offer_trials(true);
+                Ok(())
+            }
+            Preview::Social => {
+                let rules = self.social.take().ok_or("the limits for parties are missing")?;
+                self.circles = Some(Circles::open(&mut self.jobs, rules).map_err(|e| e.to_string())?);
                 Ok(())
             }
             Preview::Combat | Preview::Fight | Preview::Outposts => Err(format!("{} is not in this version yet", preview.name())),
@@ -381,6 +416,78 @@ impl<S: Storage> Game<S> {
         }
         let done = self.with_deals(|d, jobs, town| d.ask(jobs, town, ctx, who, ask)).unwrap_or(Err(Refusal::Invalid.into()));
         done.map_err(|e| refusal("deal", e))
+    }
+
+    fn with_circles<R>(&mut self, f: impl FnOnce(&mut Circles, &mut Jobs<S>, &Near) -> R) -> Option<R> {
+        let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, doors: &self.doors };
+        let circles = self.circles.as_mut()?;
+        let r = f(circles, &mut self.jobs, &near);
+        for (to, news) in circles.take_out() {
+            self.send(to, ToClient::Event(GameEvent::Social(news)));
+        }
+        Some(r)
+    }
+
+    fn social(&mut self, who: AccountId, tx: TxId, ask: SocialAsk) -> Result<(), Refusal> {
+        if self.circles.is_none() {
+            return Err(Refusal::Invalid);
+        }
+        if Circles::saves(&ask) {
+            self.job_call(who)?;
+        }
+        let ctx = tl_social::Ctx::new(tx, self.now);
+        let had: Vec<_> = self.people.keys().map(|a| (*a, self.jobs.ledger().credits(*a))).collect();
+        let paid_in = matches!(ask, SocialAsk::PayIn(_)); // the jobs tell of that one
+        let done = self.with_circles(|c, jobs, near| c.ask(jobs, near, ctx, who, ask)).unwrap_or(Err(Refusal::Invalid.into()));
+        for (to, before) in had.into_iter().filter(|_| !paid_in) {
+            let balance = self.jobs.ledger().credits(to);
+            if balance != before {
+                self.send(to, ToClient::Event(GameEvent::Paid { amount: balance - before, balance }));
+            }
+        }
+        done.map_err(|e| match e {
+            tl_social::SocialError::Refused(r) => r,
+            e => {
+                log("social", e);
+                Refusal::Busy
+            }
+        })
+    }
+
+    /// Whether either of two people wants nothing to do with the other. Ask before passing on what one
+    /// says to the other, in text or voice.
+    pub fn blocked(&self, a: AccountId, b: AccountId) -> bool {
+        self.circles.as_ref().is_some_and(|c| c.blocked(a, b))
+    }
+    /// Everyone in this person's party and those linked with it, themselves included.
+    pub fn crew(&self, who: AccountId) -> Vec<AccountId> {
+        self.circles.as_ref().map_or_else(|| vec![who], |c| c.crew(who))
+    }
+    fn may_fly(&self, who: AccountId, owner: AccountId) -> bool {
+        who == owner || self.circles.as_ref().is_some_and(|c| c.may_fly(who, owner, self.now))
+    }
+
+    /// The leader's part of a new job's pay, and the others who share it. Pay that comes out of nowhere
+    /// is never shared, or throwaway accounts could earn it for someone.
+    fn shares(&self, who: AccountId, offer: u64) -> (u16, Vec<tl_jobs::CrewMember>) {
+        let Some(c) = &self.circles else { return (1, Vec::new()) };
+        let minted = self.jobs.offers(who).iter().any(|o| o.id == offer && self.jobs.content().jobs[&o.def].paid_by_mint);
+        if minted { (1, Vec::new()) } else { c.split(who, &self.near(), self.now) }
+    }
+
+    /// Asks for a borrowed ship back once it is no longer lent. Not in flight: the borrower lands first.
+    fn end_loans(&mut self) {
+        if self.circles.is_none() {
+            return;
+        }
+        let over = |(who, p): (&AccountId, &Person)| {
+            let ship = self.ships.get(&p.seat.as_ref().filter(|s| s.name == PILOT)?.ship)?;
+            (ship.state.on_ground() && !self.may_fly(*who, ship.owner)).then_some(*who)
+        };
+        let over: Vec<_> = self.people.iter().filter_map(over).collect();
+        for who in over {
+            let _ = self.leave_seat(who); // tried again in a second if there is no room to stand
+        }
     }
 
     pub fn tick(&self) -> Tick {
@@ -521,6 +628,10 @@ impl<S: Storage> Game<S> {
         }
         self.repeat_clearance(who);
         self.pass_on_notices();
+        let ctx = tl_social::Ctx::new(TxId(rand::random()), self.now);
+        if let Some(Err(e)) = self.with_circles(|c, jobs, near| c.joined(jobs, near, ctx, who)) {
+            log("remembering a name", e);
+        }
         Ok(you)
     }
 
@@ -573,6 +684,7 @@ impl<S: Storage> Game<S> {
         if let Some(p) = self.people.get_mut(&who) {
             p.gone = Some(Tick(self.tick.0 + LINGER));
         }
+        self.with_circles(|c, _, _| c.left(who));
     }
 
     /// They chose to go, so their place is free for a friend after a few seconds.
@@ -580,6 +692,7 @@ impl<S: Storage> Game<S> {
         if let Some(p) = self.people.get_mut(&who) {
             p.gone = Some(Tick(self.tick.0 + GOODBYE));
         }
+        self.with_circles(|c, _, _| c.left(who));
     }
 
     fn send(&mut self, to: AccountId, msg: ToClient) {
@@ -612,10 +725,14 @@ impl<S: Storage> Game<S> {
                 self.send(who, ToClient::Event(self.jobs.screen(who)));
                 Ok(())
             }
-            Action::AcceptJob { offer } => self.job_call(who).and_then(|()| done("accept", self.jobs.accept(ctx, who, offer, 1, &[]))),
+            Action::AcceptJob { offer } => self.job_call(who).and_then(|()| {
+                let (own, others) = self.shares(who, offer);
+                done("accept", self.jobs.accept(ctx, who, offer, own, &others))
+            }),
             Action::AbandonJob { job } => self.job_call(who).and_then(|()| done("abandon", self.jobs.abandon(ctx, who, job))),
             Action::HailTower { station } => self.hail(who, station),
             Action::Deal(ask) => self.deal(who, ctx, ask),
+            Action::Social(ask) => self.social(who, tx, ask),
             Action::Say { channel, text } => self.say(who, channel, text.trim()),
             Action::Interact { target, point } if self.ships.contains_key(&target) => {
                 self.use_ship_door(who, target, &point)
@@ -662,8 +779,7 @@ impl<S: Storage> Game<S> {
         let Some(s) = self.ships.get(&ship) else { return Err(Refusal::Gone) };
         let item = s.item;
         let pose = cabin(&s.model).and_then(|c| seat_pose(c, name, ship)).ok_or(Refusal::Invalid)?;
-        // Lending a ship to friends comes with parties.
-        if name == PILOT && s.owner != who {
+        if name == PILOT && !self.may_fly(who, s.owner) {
             return Err(Refusal::NotAllowed);
         }
         if self.people.iter().any(|(a, p)| *a != who && p.seat.as_ref() == Some(&seat)) {
@@ -764,9 +880,10 @@ impl<S: Storage> Game<S> {
         let to: Vec<_> = match channel {
             Channel::Nearby => self.people.iter().filter(|(_, p)| self.in_system(&p.pose()).distance(here) < HEAR).map(|(a, _)| *a).collect(),
             Channel::Radio(_) => self.people.keys().copied().collect(),
+            Channel::Party if self.circles.is_some() => self.crew(who),
             Channel::Party => return Err(Refusal::Invalid),
         };
-        for a in to {
+        for a in to.into_iter().filter(|a| !self.blocked(who, *a)).collect::<Vec<_>>() {
             self.send(a, ToClient::Event(GameEvent::Said { who: id, channel, text: text.into() }));
         }
         Ok(())
@@ -1097,6 +1214,11 @@ impl<S: Storage> Game<S> {
             if let Some(Err(e)) = self.with_deals(|d, jobs, town| d.step(jobs, town)) {
                 log("the market", e);
             }
+            let now = self.now;
+            if let Some(Err(e)) = self.with_circles(|c, jobs, near| c.step(jobs, near, now)) {
+                log("parties", e);
+            }
+            self.end_loans();
         }
         if tick.0.is_multiple_of(SECOND / 2) {
             self.find_crates();
@@ -1240,7 +1362,8 @@ impl<S: Storage> Game<S> {
         if verdict == Landing::Unauthorised && !excused {
             let fine = self.jobs.content().new_player.landing_fine;
             let tx = TxId(rand::random());
-            if let Err(e) = self.jobs.fine(Ctx::new(tx, self.now), owner, fine) {
+            let pilot = self.people.iter().find(|(_, p)| p.seat.as_ref().is_some_and(|s| s.ship == id && s.name == PILOT)).map_or(owner, |(a, _)| *a);
+            if let Err(e) = self.jobs.fine(Ctx::new(tx, self.now), pilot, fine) {
                 log("landing fine", e);
             }
         }

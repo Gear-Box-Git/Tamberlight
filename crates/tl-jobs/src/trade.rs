@@ -200,7 +200,19 @@ impl<S: Storage> Jobs<S> {
         if self.repeated(ctx.tx)? {
             return Ok(Outcome::AlreadyApplied);
         }
-        if amount <= 0 || from == to || !self.players.contains_key(&to) {
+        if !self.players.contains_key(&to) {
+            return Err(Refusal::Invalid.into());
+        }
+        self.pay_into(ctx, from, to, amount)
+    }
+
+    /// As `send_money`, into an account that belongs to no one player, such as a company's bank. It
+    /// counts as a gift all the same, since others can take it out.
+    pub fn pay_into(&mut self, ctx: Ctx, from: AccountId, to: AccountId, amount: i64) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        if amount <= 0 || from == to {
             return Err(Refusal::Invalid.into());
         }
         let mut c = Change::with(ctx.records);

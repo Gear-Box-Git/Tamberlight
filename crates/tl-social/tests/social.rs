@@ -855,3 +855,65 @@ fn a_crash_at_any_save_loses_and_copies_nothing() {
         }
     }
 }
+
+// Friends
+
+#[test]
+fn friendship_needs_two_and_blocking_ends_it() {
+    let (disk, mut w) = world();
+    let World { l, s } = &mut w;
+    s.named(l, at("name", T0), ANN, "Ann").unwrap();
+    s.befriend(l, at("ask", T0), ANN, BOB).unwrap();
+    assert!(!s.friends(ANN, BOB) && s.person(BOB).unwrap().asked_by.contains(&ANN));
+    assert!(s.take_notices().contains(&Notice::Asked { to: BOB, by: ANN, what: Asking::Friend }));
+    s.befriend(l, at("ask again", T0), ANN, BOB).unwrap();
+    assert!(!s.take_notices().iter().any(|n| matches!(n, Notice::Asked { .. })), "asking twice does not nag");
+    s.befriend(l, at("yes", T0), BOB, ANN).unwrap();
+    assert!(s.friends(ANN, BOB) && s.friends(BOB, ANN));
+    assert!(s.person(BOB).unwrap().asked_by.is_empty());
+    assert_eq!(refused(s.befriend(l, at("already", T0), ANN, BOB)), Refusal::Invalid);
+
+    let w = open(&disk).unwrap();
+    assert!(w.s.friends(ANN, BOB) && w.s.person(ANN).unwrap().name == "Ann", "kept through a restart");
+    let World { mut l, mut s } = w;
+    s.invite(&mut l, at("party", T0), BOB, ANN).unwrap();
+    s.block(&mut l, at("block", T0), ANN, BOB, true).unwrap();
+    assert!(!s.friends(ANN, BOB) && !s.friends(BOB, ANN));
+    assert_eq!(s.invites(ANN, T0).count(), 0);
+    assert_eq!(refused(s.befriend(&mut l, at("blocked", T0), BOB, ANN)), Refusal::NotAllowed);
+    s.block(&mut l, at("unblock", T0), ANN, BOB, false).unwrap();
+    s.befriend(&mut l, at("sorry", T0), BOB, ANN).unwrap();
+    s.unfriend(&mut l, at("no", T0), ANN, BOB).unwrap();
+    assert!(s.person(ANN).unwrap().asked_by.is_empty());
+    assert_eq!(refused(s.unfriend(&mut l, at("nothing", T0), ANN, BOB)), Refusal::Gone);
+}
+
+#[test]
+fn a_ship_is_lent_to_the_party_only_and_ties_are_closest_first() {
+    use tl_match::{Tie, Ties};
+    let (_, mut w) = world();
+    assert_eq!(w.s.tie(ANN, BOB), None);
+    w.party(ANN, &[BOB]).unwrap();
+    let World { l, s } = &mut w;
+    assert!(s.may_fly(ANN, ANN, T0) && !s.may_fly(BOB, ANN, T0));
+    s.lend(l, at("lend", T0), ANN, true).unwrap();
+    assert!(s.may_fly(BOB, ANN, T0) && !s.may_fly(CAT, ANN, T0) && !s.may_fly(ANN, BOB, T0));
+    assert_eq!(s.tie(BOB, ANN), Some(Tie::Group));
+    s.leave_party(l, at("bye", T0), BOB).unwrap();
+    assert!(!s.may_fly(BOB, ANN, T0));
+    assert_eq!((s.tie(ANN, BOB), s.tie(BOB, ANN)), (Some(Tie::Contact), Some(Tie::Contact)));
+    s.befriend(l, at("f1", T0), ANN, BOB).unwrap();
+    s.befriend(l, at("f2", T0), BOB, ANN).unwrap();
+    assert_eq!(s.tie(ANN, BOB), Some(Tie::Friend));
+}
+
+#[test]
+fn an_invitation_can_be_refused() {
+    let (_, mut w) = world();
+    let World { l, s } = &mut w;
+    s.invite(l, at("i", T0), ANN, BOB).unwrap();
+    assert_eq!(s.invites(BOB, T0).map(|i| i.0).collect::<Vec<_>>(), [id("i")]);
+    s.refuse_party(l, at("no", T0), BOB, id("i")).unwrap();
+    assert!(s.party(id("i")).is_none(), "nobody left to wait for");
+    assert_eq!(refused(s.join(l, at("late", T0), BOB, id("i"))), Refusal::Gone);
+}

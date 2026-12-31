@@ -68,6 +68,9 @@ impl Host {
         let path = options.data.join("market/places.ron");
         let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         game.market = Some(MarketSpec::from_ron(&text)?);
+        if options.previews.contains(&Preview::Social) {
+            game.social = Some(tl_social::Rules::load(&options.data)?);
+        }
         for preview in options.previews {
             game.turn_on(preview)?;
         }

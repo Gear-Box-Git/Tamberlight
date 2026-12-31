@@ -3,7 +3,7 @@
 use crate::{Change, Ctx, Notice, Social, SocialError};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use tl_core::{msg::Refusal, AccountId, Pose, TxId};
+use tl_core::{msg::Refusal, social::Asking, AccountId, Pose, TxId};
 use tl_ledger::{derive_id, Ledger, Outcome, Storage};
 
 /// A point everyone in the party sees. Each member has one.
@@ -40,6 +40,13 @@ impl Party {
 impl Social {
     pub fn party(&self, id: u64) -> Option<&Party> {
         self.parties.get(&id)
+    }
+    /// Parties that wait for this person's answer.
+    pub fn invites(&self, who: AccountId, now: u64) -> impl Iterator<Item = (u64, &Party)> + '_ {
+        self.parties.iter().filter(move |(_, p)| p.invited.get(&who).is_some_and(|until| *until > now)).map(|(id, p)| (*id, p))
+    }
+    pub fn parties(&self) -> impl Iterator<Item = (u64, &Party)> + '_ {
+        self.parties.iter().map(|(id, p)| (*id, p))
     }
     pub fn party_of(&self, who: AccountId) -> Option<(u64, &Party)> {
         self.parties.iter().find(|(_, p)| p.has(who)).map(|(id, p)| (*id, p))
@@ -82,7 +89,7 @@ impl Social {
             }
             p.invited.insert(who, ctx.now + s.rules.party.invite_seconds);
             c.parties.insert(id, Some(p));
-            c.notices.push(Notice::Invited { to: who, by, id });
+            c.notices.push(Notice::Asked { to: who, by, what: Asking::Party });
             Ok(())
         })
     }
@@ -102,9 +109,28 @@ impl Social {
             if let Some(Some(q)) = c.parties.get(&party) {
                 p.follows = q.follows;
             }
+            for (mate, _) in &p.members {
+                s.person_in(c, who).met.worked_with(*mate, ctx.now);
+                s.person_in(c, *mate).met.worked_with(who, ctx.now);
+            }
             p.members.push((who, 1));
             c.parties.insert(party, Some(p));
             c.notices.push(Notice::PartyChanged { party });
+            Ok(())
+        })
+    }
+
+    pub fn refuse_party<S: Storage>(&mut self, l: &mut Ledger<S>, ctx: Ctx, who: AccountId, party: u64) -> Result<Outcome, SocialError> {
+        self.act(l, ctx.tx, |s, _, c| {
+            let mut p = s.parties.get(&party).cloned().ok_or(Refusal::Gone)?;
+            p.invited.remove(&who).ok_or(Refusal::Gone)?;
+            c.notices.push(Notice::PersonChanged { who });
+            if p.over(ctx.now) {
+                s.end_party(party, c);
+            } else {
+                c.parties.insert(party, Some(p));
+                c.notices.push(Notice::PartyChanged { party });
+            }
             Ok(())
         })
     }
@@ -177,7 +203,7 @@ impl Social {
                 return Err(Refusal::NotAllowed);
             }
             let q = Party { link_offer: Some((id, ctx.now + s.rules.party.invite_seconds)), ..q.clone() };
-            c.notices.push(Notice::Invited { to: q.leader, by: leader, id });
+            c.notices.push(Notice::Asked { to: q.leader, by: leader, what: Asking::Link });
             c.parties.insert(theirs, Some(q));
             Ok(())
         })
@@ -198,6 +224,10 @@ impl Social {
             c.notices.extend([Notice::PartyChanged { party: id }, Notice::PartyChanged { party: head }]);
             Ok(())
         })
+    }
+
+    pub fn refuse_link<S: Storage>(&mut self, l: &mut Ledger<S>, ctx: Ctx, leader: AccountId) -> Result<Outcome, SocialError> {
+        self.change_party(l, ctx, leader, |p| p.link_offer.take().map(drop).ok_or(Refusal::Gone))
     }
 
     /// A linked party goes its own way again: the leader's own, or `follower`, one that follows it.
@@ -235,6 +265,7 @@ impl Social {
         let Some((party, p)) = self.party_of(who) else { return false };
         let mut p = p.clone();
         p.members.retain(|m| m.0 != who);
+        c.notices.push(Notice::PersonChanged { who });
         p.markers.remove(&who);
         if p.members.is_empty() || p.over(now) {
             self.end_party(party, c);
@@ -250,6 +281,8 @@ impl Social {
 
     fn end_party(&self, party: u64, c: &mut Change) {
         c.parties.insert(party, None);
+        let there = self.parties.get(&party).into_iter().flat_map(|p| p.members.iter().map(|m| &m.0).chain(p.invited.keys()));
+        c.notices.extend(there.map(|who| Notice::PersonChanged { who: *who }));
         for (id, q) in self.parties.iter().filter(|(_, q)| q.follows == Some(party)) {
             c.parties.insert(*id, Some(Party { follows: None, ..q.clone() }));
             c.notices.push(Notice::PartyChanged { party: *id });
