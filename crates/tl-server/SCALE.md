@@ -10,7 +10,7 @@ target/release/examples/load game battle 500     # the world alone, no network
 target/release/examples/load net battle 500 10   # the real program and 500 real clients
 ```
 
-Scenes are `battle` (everyone's ship within 5 km), `hall` (everyone on foot on one pad), `spread` (groups of ten far apart) and `join`. `TL_SERVER=path` runs another build of the server, to compare.
+Scenes are `battle` (everyone's ship within 5 km), `fight` (the same with every gun firing), `close` (a fight within 500 m), `hall` (everyone on foot on one pad), `spread` (groups of ten far apart) and `join`. `TL_SERVER=path` runs another build of the server, to compare.
 
 ## Numbers so far
 
@@ -30,15 +30,17 @@ Scenes are `battle` (everyone's ship within 5 km), `hall` (everyone on foot on o
 
 The clients ran on the same four cores as the server, over a connection inside the computer. So these say the program can keep up. They do not say that a real network card, a home line or 500 people behaving like people can.
 
-With the ship combat branch and everybody holding the trigger, 500 connections still get 30 ticks a second, for 1.24 processors. Combat news comes to about 54 kbit/s and 72 shots a second for each player. That battle makes about 1,100 shots a second; `hear.rs` tells each player only of those near them, at them or by them, and a few of the rest.
+With `--preview combat` and everybody holding the trigger, 500 connections still get 30 ticks a second, for 1.4 processors. Combat news comes to about 54 kbit/s and 74 shots a second for each player. That battle makes about 1,100 shots a second; `hear.rs` tells each player only of those near them, at them or by them, and a few of the rest.
 
 Saving 500 ships and players takes 4.4 ms, 6.4 at worst, on this container's disk. It happens every ten seconds.
+
+`load long close 22 36000` plays ten hours as fast as it can. On the combat branch, before it was merged, 22 fighting ships held 21.5 MB at the start, 22.1 after an hour and 22.4 at the end. That run has no network, jobs or trading.
 
 ## Still to be shown on a real server machine
 
 - 500 clients on other computers, over the internet. At 497 kbit/s each that is about 250 Mbit/s leaving the server.
 - Hours at full load, for memory and the slowest ticks.
-- A battle with firing, damage and computer-run ships, once those are in.
+- A battle with computer-run ships.
 
 ## How it stays cheap
 

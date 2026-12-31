@@ -5,7 +5,7 @@ use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 11;
+pub const PROTOCOL: u32 = 13;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -116,7 +116,7 @@ pub enum ToClient {
     Spawn { id: EntityId, item: Option<ItemId>, kind: EntityKind, pose: Pose },
     Despawn { id: EntityId },
     Event(GameEvent),
-    /// A `tl_combat::Tell`.
+    /// Everything new about combat this tick, at most one a tick: read it with `tl_combat::decode_all`.
     Combat(Vec<u8>),
 }
 
