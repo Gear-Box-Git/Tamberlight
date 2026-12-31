@@ -33,6 +33,11 @@ static func grade(quality: float) -> String:
 	return "D"
 
 
+## What one crate of this kind holds.
+static func crate_kg(kind: String) -> float:
+	return 1000.0 if kind.ends_with("_tonne") else float(all().goods.get(kind, {}).get("crate_kg", 0.0))
+
+
 static func kilos(kg: float) -> String:
 	return "%s t" % String.num(kg / 1000.0, 1) if kg >= 10000.0 else "%s kg" % UiWords.number(kg)
 

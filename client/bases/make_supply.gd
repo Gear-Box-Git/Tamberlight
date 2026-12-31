@@ -1,17 +1,19 @@
 class_name MakeSupply
 extends Node
-## Gets the material a plan is short of, in one press: buys crates at the port's shop into the player's ship,
-## then empties them into the store at the bench. The shop's own rules and prices hold for every crate.
+## Gets the goods for something in one press: buys crates at the port's shop into the player's ship and, at a
+## bench, empties them into the store there. The shop's own rules and prices hold for every crate.
 
 signal changed ## something new to show
 signal failed(why: String)
 
 const WAIT_S := 8.0
+const PORTS: Array[String] = ["Corrin Ring", "Vantry"] ## with a shop, by `UiState.place`
 
 var state: UiState
 var link: UiGameLink
 var desk: MakeDesk
 var busy := false
+var at_bench := true ## Else the goods are for somewhere else, and stay in the ship.
 var _takes: Array = []
 var _bought := {} # goods asked for already, so that a slow answer never buys twice
 var _asked := "" # the good that is being bought
@@ -31,14 +33,26 @@ static func join(screen: UiScreen, desk_: MakeDesk) -> MakeSupply:
 
 
 func at_port() -> bool:
-	return str(state.making.get("bench", {}).get("bench", "")).begins_with("works.")
+	return str(state.making.get("bench", {}).get("bench", "")).begins_with("works.") if at_bench else state.place in PORTS
+
+
+## Asks what the shop here has, and what of the player's is within its reach.
+func look() -> void:
+	if not _looked and at_port() and state.deals.get("open", false):
+		_looked = true
+		link.request({"type": "Deal", "value": "Shop"})
+
+
+## Whether the shop here has answered. What another port said is of no use.
+func ready_here() -> bool:
+	return at_port() and state.deals.get("shop", {}).get("place", "") == state.place
 
 
 ## What would have to be done for `takes`, a list of [good, kg]:
-## {bring: [crates], buy: [[good, crates, kg, credits]], cost, lacks: [goods that neither the player nor the shop has]}
+## {bring: [crates], bring_kg: [the same with their goods], buy: [[good, crates, kg, credits]], cost, lacks: [goods that neither the player nor the shop has]}
 func plan(takes: Array) -> Dictionary:
-	var out := {"bring": [], "buy": [], "cost": 0, "lacks": []}
-	var bench: Dictionary = state.making.get("bench", {})
+	var out := {"bring": [], "bring_kg": [], "buy": [], "cost": 0, "lacks": []}
+	var bench: Dictionary = state.making.get("bench", {}) if at_bench else {"crates": _in_ship()}
 	var stock := Making.stock(bench.get("goods", []))
 	var shelves: Array = state.deals.get("shop", {}).get("shelves", []) if at_port() else []
 	for t: Array in takes:
@@ -46,6 +60,7 @@ func plan(takes: Array) -> Dictionary:
 		for c: Dictionary in bench.get("crates", []):
 			if short > 0 and c["good"] == t[0]:
 				out.bring.append(c["item"])
+				out.bring_kg.append(c)
 				short -= c["kg"]
 		if short <= 0:
 			continue
@@ -59,6 +74,12 @@ func plan(takes: Array) -> Dictionary:
 		if not found:
 			out.lacks.append(t[0])
 	return out
+
+
+## The crates in the player's ship here, as `BenchView::crates` has them.
+func _in_ship() -> Array:
+	var mine: Array = state.deals.get("shop", {}).get("crates", []).filter(func(c: Dictionary) -> bool: return c["aboard"])
+	return mine.map(func(c: Dictionary) -> Dictionary: return {"item": c["item"], "good": c["good"], "kg": BaseBook.crate_kg(c["kind"])})
 
 
 func fetch(takes: Array) -> void:
@@ -82,11 +103,11 @@ func _next() -> void:
 			link.request({"type": "Deal", "value": {"type": "Buy", "good": b[0], "crates": b[1], "at_most": ceili(b[3] * 1.05), "aboard": true}})
 			changed.emit()
 			return
-	if not p.buy.is_empty():
+	if not p.buy.is_empty() and at_bench:
 		desk.look() # bought, but the bench has not told of the crates yet
 		return
 	busy = false
-	if not p.bring.is_empty():
+	if at_bench and not p.bring.is_empty():
 		desk.ask({"type": "Bring", "items": p.bring})
 	changed.emit()
 
@@ -95,12 +116,14 @@ func _on_changed(part: String) -> void:
 	if part == "deals":
 		if busy and _asked != "":
 			_asked = ""
-			desk.look()
+			if at_bench:
+				desk.look()
+			else:
+				_next()
 		changed.emit()
 	elif part == "making":
-		if not _looked and at_port() and state.deals.get("open", false):
-			_looked = true
-			link.request({"type": "Deal", "value": "Shop"})
+		if at_bench:
+			look()
 		if busy and _asked == "":
 			_next()
 

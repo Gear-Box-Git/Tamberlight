@@ -4,12 +4,16 @@ extends UiDealScreen
 
 const MINE := "Your bases"
 const GROUND := "The ground here"
+## What a first base is made of: a bed, power, and a store with a lock.
+const START: Array[String] = ["tent", "wind_tower", "store"]
 
 var group := MINE
 var chosen := ""
 var name_edit: LineEdit
 var sure := false ## Giving a base up is asked twice.
 var desk: MakeDesk
+var supply: MakeSupply
+var _asked := "" # what kind of thing was asked for last
 
 
 func build() -> void:
@@ -19,14 +23,23 @@ func build() -> void:
 		desk.answered.connect(func(why: String) -> void:
 			waiting = false
 			answer = explain(why)
+			if why == "" and _asked == "Claim":
+				go.emit("base") # on with it: the ground is theirs
+				return
 			if why == "":
 				desk.look()
+			refresh())
+		supply = MakeSupply.join(self, desk)
+		supply.at_bench = false
+		supply.changed.connect(refresh)
+		supply.failed.connect(func(why: String) -> void:
+			answer = why
 			refresh())
 
 
 func first_ask() -> void:
 	desk.look()
-	_look_down()
+	supply.look()
 
 
 func _look_down() -> void:
@@ -38,6 +51,7 @@ func ask(what: Variant) -> void:
 		return
 	waiting = true
 	answer = ""
+	_asked = what["type"] if what is Dictionary else str(what)
 	desk.ask(what)
 	refresh()
 
@@ -66,7 +80,7 @@ func fill_lists() -> void:
 		_rows.add_child(UiKit.wrapped("A base stands on a plot of 80 by 80 metres with you in the middle. Its front faces the way you look. Drones build it while you are away. Rent is %s credits a day for each plot." % UiWords.number(BaseBook.all().base.rent)))
 		return
 	if mine().is_empty():
-		_rows.add_child(UiKit.wrapped("You have none yet. Fly to a moon, get out where the ground is fairly flat, and look at the ground here.", "Quiet"))
+		_rows.add_child(UiKit.wrapped("You have none yet. Load your ship at a port, fly to a moon, get out where the ground is fairly flat, and look at the ground here.", "Quiet"))
 	var keys := mine().map(func(c: Dictionary) -> String: return str(c["id"]))
 	if chosen not in keys:
 		chosen = keys[0] if not keys.is_empty() else ""
@@ -97,6 +111,52 @@ func fill_detail() -> void:
 	for c: Dictionary in mine():
 		if str(c["id"]) == chosen:
 			_base(c)
+	if mine().is_empty():
+		_first()
+
+
+## What to bring for a first base, and at a port a way to load it.
+func _first() -> void:
+	var takes := first_takes()
+	var ship := {}
+	if supply != null and supply.ready_here():
+		for c: Dictionary in supply.plan(takes).bring_kg:
+			ship[c["good"]] = ship.get(c["good"], 0.0) + c["kg"]
+	_detail.add_child(UiKit.label("What to bring first", "Heading"))
+	_detail.add_child(UiKit.wrapped("For %s. The drones build them in under two hours, and you need not wait." % " and ".join([", ".join(START.slice(0, -1).map(_a)), _a(START[-1])])))
+	for t: Array in takes:
+		var have: float = ship.get(t[0], 0.0)
+		var words := "" if supply == null or not supply.ready_here() else "In your ship" if have >= t[1] else "%s in your ship" % BaseBook.kilos(have) if have > 0 else "Not in your ship"
+		_detail.add_child(UiKit.fact("%s, %s" % [BaseBook.good(t[0]), BaseBook.kilos(t[1])], words, "good" if words == "In your ship" else ""))
+	_detail.add_child(UiKit.fact("Claiming the ground", "%s credits" % UiWords.number(BaseBook.all().base.claim_fee)))
+	if supply == null or not supply.ready_here():
+		return
+	if supply.busy:
+		foot_button("Loading your ship", func() -> void: pass, true)
+		return
+	var p := supply.plan(takes)
+	if not p.buy.is_empty():
+		var left: float = float(state.money) - p.cost - BaseBook.all().base.claim_fee if state.money != null else 0.0
+		if left < 0:
+			var l := UiKit.wrapped("With the ground to pay for, you are %s credits short of a base. Work pays for the rest." % UiWords.number(-left))
+			l.add_theme_color_override("font_color", UiStyle.attention())
+			_detail.add_child(l)
+		foot_button("Load it into your ship, %s credits" % UiWords.number(p.cost), func() -> void:
+			answer = ""
+			supply.fetch(takes), state.money == null or state.money < p.cost)
+
+
+static func _a(key: String) -> String:
+	return "a " + Making.module(key)
+
+
+## [good, kg] for all of START.
+static func first_takes() -> Array:
+	var kg := {}
+	for key in START:
+		for c: Array in BaseBook.all().modules[key].levels[0].cost:
+			kg[c[0]] = kg.get(c[0], 0) + c[1]
+	return kg.keys().map(func(g: String) -> Array: return [g, kg[g]])
 
 
 func _base(c: Dictionary) -> void:

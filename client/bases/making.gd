@@ -145,6 +145,7 @@ static func base(state: UiState) -> Dictionary:
 		"modules": modules, "power": {"made": p[0], "used": p[1], "wanted": p[2], "charge": p[3], "battery": p[4]},
 		"stock": stock(b["goods"]), "aboard": stock(b["yard"]), "held": held, "room": b["room"], "things": b["things"].size(), "racks": b["racks"],
 		"rent_days": maxi(0, _whole(card["rent_minutes"])), "queue": b["queue"].map(func(q: Dictionary) -> Dictionary: return {"id": q["module"], "left": q["left"], "minutes": q["minutes"]}),
+		"crates": b["crates"], "yard_room": b["yard_room"],
 		"news": news, "may_build": b["may"]["build"], "air": b["air"], "depths": depths(state.making.get("ground", {}), card["id"])}
 
 
