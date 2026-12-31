@@ -4,7 +4,7 @@
 use crate::{company_account, good_key, Change, Ctx, Notice, Right, Social, SocialError};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use tl_core::{msg::Refusal, AccountId, ItemId, TxId};
+use tl_core::{msg::Refusal, social::Asking, AccountId, ItemId, TxId};
 use tl_ledger::{derive_id, Entry, Holder, Ledger, Outcome, Place, Storage};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -274,7 +274,7 @@ impl Social {
             }
             w.sides[i].asked.insert(who);
             c.wars.insert(war, Some(w));
-            c.notices.push(Notice::Invited { to: who, by, id: war });
+            c.notices.push(Notice::Asked { to: who, by, what: Asking::War });
             Ok(())
         })
     }

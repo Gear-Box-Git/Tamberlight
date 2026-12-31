@@ -204,6 +204,13 @@ func _sitting() -> void:
 	var hips := (skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("pelvis"))).origin
 	check(absf(hips.z) < 0.05 and hips.y > 0.5, "sits with the hips over the seat (%s)" % hips)
 	check(before and not seated and shown.call(0), "the pack comes off to sit and goes back on")
+	var boots: Array = rig.get_skeleton().find_children("boots*", "MeshInstance3D", true, false)
+	rig.set_covered(PackedStringArray(["boots", "pack"]))
+	rig.set_first_person(true)
+	rig.set_first_person(false)
+	var under: bool = not boots.is_empty() and not (boots + pack).any(func(m): return m.visible)
+	rig.set_covered(PackedStringArray())
+	check(under and boots.any(func(m): return m.visible) and shown.call(0), "suit parts stay hidden under armour, and come back")
 	rig.free()
 
 

@@ -1,0 +1,585 @@
+//! Bases in the running game: who stands at which, what they ask of it, and time passing at all of them.
+//! Switched on with `--preview bases`. The rules are in `tl-bases`.
+
+use crate::{
+    make::{bad_craft, Desk, Land, Making, Moment},
+};
+use glam::DVec3;
+use std::collections::{BTreeMap, BTreeSet};
+use tl_bases::{Base, BaseError, Bases, By, Cell, Fault, Need, News, Owner, Role, Rules, Sky, Spot, Survey, Trouble, Weather, STEP};
+use tl_core::{make::*, msg::{EntityKind, Refusal}, AccountId, EntityId, FrameId, ItemId, Pose, TxId};
+use tl_jobs::{Ctx, ItemKind, JobError, Jobs, Notice};
+use tl_ledger::{derive_id, Asset, Holder, Ledger, Outcome, Place, RecordChange, Storage};
+use tl_sim::{base, place::Point, AllDoors};
+use tl_world::{Environment, World};
+
+pub const KIND_LOG: &str = "base_log";
+
+/// Someone this near a plot is at the base, metres.
+const NEAR: f64 = 60.0;
+/// Higher above the floor, or further below it, is somewhere else.
+const TALL: f64 = 60.0;
+/// People this near can be let in, metres.
+const TALK: f64 = 4.0;
+/// Bases brought up to date in one second. Each needs it every ten minutes, so this is enough for
+/// thousands, and after a day away they catch up in a few seconds.
+const A_SECOND: usize = 8;
+/// Things that happened at a base, kept for its people.
+const MOST_LOGGED: usize = 30;
+
+type Log = Vec<(i64, Happening)>;
+
+pub struct Homes {
+    bases: Bases,
+    logs: BTreeMap<u64, Log>,
+    /// Logs to save, or to delete.
+    dirty: BTreeSet<u64>,
+    /// The last base brought up to date, so that all get their turn.
+    last: u64,
+    /// The minute rent was last looked at.
+    swept: i64,
+    /// How each base stands in the world now.
+    shown: BTreeMap<u64, Shown>,
+}
+
+struct Shown {
+    id: EntityId,
+    name: String,
+    modules: Vec<ModuleLook>,
+}
+
+/// The weather in the world, for a clock that is ahead of it.
+struct Here<'a> {
+    survey: Survey<'a>,
+    ahead: i64,
+}
+impl Weather for Here<'_> {
+    fn sky(&self, spot: &Spot, minute: i64) -> Sky {
+        self.survey.sky(spot, minute - self.ahead)
+    }
+}
+
+/// Nobody can fly to the belt's big rocks yet, so only the moons have ground to claim.
+fn survey(world: &World) -> Survey<'_> {
+    Survey { world, belt: None }
+}
+
+fn why(e: Fault) -> JobError {
+    use BaseError as B;
+    match e {
+        Fault::Ledger(e) => JobError::Ledger(e),
+        Fault::BadRecord(e) => JobError::BadRecord(e),
+        Fault::No(e) => JobError::Refused(match e {
+            B::Unknown | B::NotEnoughGoods => Refusal::Gone,
+            B::NotAllowed | B::TooMany | B::TopLevel | B::RentOwed | B::Guarded => Refusal::NotAllowed,
+            B::BadGround | B::TooSteep | B::TooNear | B::OffPlot | B::Taken | B::NoAir | B::NoRoom => Refusal::NoSpace,
+            B::Busy => Refusal::Busy,
+            B::BadAmount => Refusal::Invalid,
+            B::NotEnoughMoney => Refusal::NotEnoughMoney,
+        }),
+    }
+}
+
+/// Runs one change to a base with everything it needs.
+macro_rules! change {
+    ($making:expr, $jobs:expr, $at:expr, $tx:expr, $what:ident($($arg:expr),*)) => {{
+        let weather = Here { survey: survey($at.world), ahead: $at.ahead };
+        let ctx = tl_bases::Ctx { tx: $tx, now: $at.now, survey: &weather.survey, weather: &weather };
+        let homes = $making.homes.as_mut().ok_or(Refusal::Invalid)?;
+        homes.bases.$what($jobs.ledger_mut(), &mut $making.crafts, ctx, $($arg),*).map_err(why)
+    }};
+}
+
+fn by(who: AccountId) -> By<'static> {
+    // Companies come with the social preview.
+    By { who, social: None }
+}
+/// A module as anyone passing by sees it.
+fn look(r: &Rules, id: u32, m: &tl_bases::Module) -> ModuleLook {
+    let health = (m.strength(r) / 10).clamp(0, 10) as u8;
+    ModuleLook { id, kind: m.kind.clone(), x: m.at.x, z: m.at.z, turn: m.turn, level: m.level, running: m.running, health }
+}
+fn guest_id(base: u64, who: AccountId) -> u64 {
+    (derive_id("base.guest", &[base.into(), who.0]) as u64) >> 1
+}
+fn role(r: GuestRole) -> Role {
+    match r {
+        GuestRole::Visitor => Role::Visitor,
+        GuestRole::Helper => Role::Helper,
+        GuestRole::Keeper => Role::Keeper,
+        GuestRole::Builder => Role::Builder,
+    }
+}
+fn role_shown(r: Role) -> GuestRole {
+    match r {
+        Role::Visitor => GuestRole::Visitor,
+        Role::Helper => GuestRole::Helper,
+        Role::Keeper => GuestRole::Keeper,
+        Role::Builder => GuestRole::Builder,
+    }
+}
+
+/// Everyone who should hear about a base.
+fn people(b: &Base) -> impl Iterator<Item = AccountId> + '_ {
+    let owner = if let Owner::Person(p) = b.owner { Some(p) } else { None };
+    owner.into_iter().chain(b.guests.keys().copied())
+}
+
+impl Homes {
+    pub(crate) fn open<S: Storage>(l: &mut Ledger<S>, secret: u128) -> Result<Self, String> {
+        let bases = Bases::open(l, Rules::standard(), secret).map_err(|e| e.to_string())?;
+        let mut logs = BTreeMap::new();
+        for (k, v) in l.records(KIND_LOG).map_err(|e| e.to_string())? {
+            // A lost log is a pity, not a reason to stay shut.
+            if let (Ok(id), Ok(log)) = (k.parse(), serde_json::from_slice(&v)) {
+                logs.insert(id, log);
+            }
+        }
+        Ok(Self { bases, logs, dirty: BTreeSet::new(), last: 0, swept: 0, shown: BTreeMap::new() })
+    }
+
+    pub fn bases(&self) -> &Bases {
+        &self.bases
+    }
+
+    pub(crate) fn records(&mut self) -> Vec<RecordChange> {
+        let one = |id: u64| match self.logs.get(&id) {
+            Some(log) => RecordChange::put(KIND_LOG, id.to_string(), serde_json::to_vec(log).expect("plain data")),
+            None => RecordChange::delete(KIND_LOG, id.to_string()),
+        };
+        std::mem::take(&mut self.dirty).into_iter().map(one).collect()
+    }
+
+    /// Where goods are for the moment between a crate and a base's own store.
+    pub(crate) fn on_the_way(who: AccountId) -> Holder {
+        Holder::new(who, Place::Store("base.arriving".into()))
+    }
+
+    /// The base's store, or its yard, whichever has this much.
+    pub(crate) fn heap_with<S: Storage>(&self, l: &Ledger<S>, id: u64, good: &str, kg: i64) -> Option<Holder> {
+        let has = |h: &Holder| l.balance(h, &Asset::Bulk(good.into())) >= kg;
+        [self.bases.holder(id)?, self.bases.yard(id)?].into_iter().find(has)
+    }
+
+    /// Puts every base in the world as it is now. Gives those that look different, and whether any wall
+    /// has changed.
+    pub(crate) fn stand(&mut self, world: &World, doors: &mut AllDoors, next_id: &mut u64) -> (Vec<(EntityId, Vec<ModuleLook>)>, bool) {
+        let (r, mut changed, mut walls) = (self.bases.rules(), Vec::new(), false);
+        self.shown.retain(|base, s| {
+            let stays = self.bases.base(*base).is_some();
+            if !stays {
+                doors.1.retain(|b| b.id != s.id);
+                walls = true;
+            }
+            stays
+        });
+        for (base, b) in self.bases.bases() {
+            // Nothing is drawn or solid in the belt until it can be flown to.
+            let Spot::Moon { body, .. } = b.spot else { continue };
+            let modules: Vec<_> = b.modules.iter().map(|(id, m)| look(r, *id, m)).collect();
+            let was = self.shown.get(&base);
+            if was.is_some_and(|s| s.modules == modules && s.name == b.name) {
+                continue;
+            }
+            let id = was.map_or_else(
+                || {
+                    *next_id += 1;
+                    EntityId(*next_id - 1)
+                },
+                |s| s.id,
+            );
+            if was.is_none_or(|s| !base::same_walls(&s.modules, &modules)) {
+                let turn = b.spot.turn();
+                let pose = Pose { frame: FrameId::Body(body), pos: turn * DVec3::Y * b.level, rot: turn };
+                doors.stand(id, base::put_up(world, pose, &modules));
+                walls = true;
+            }
+            if was.is_some_and(|s| s.modules != modules) {
+                changed.push((id, modules.clone()));
+            }
+            self.shown.insert(base, Shown { id, name: b.name.clone(), modules });
+        }
+        (changed, walls)
+    }
+
+    /// What to draw for one of them.
+    pub(crate) fn looks(&self, id: EntityId) -> Option<EntityKind> {
+        self.shown.values().find(|s| s.id == id).map(|s| EntityKind::Base { name: s.name.clone(), modules: s.modules.clone() })
+    }
+
+    /// The doors of a base open from outside only to its own people. Anyone can get out.
+    pub(crate) fn keeps_out(&self, id: EntityId, who: AccountId, at: DVec3, door: &Point) -> bool {
+        let Some((base, _)) = self.shown.iter().find(|(_, s)| s.id == id) else { return false };
+        !self.bases.friend(*base, by(who)) && base::outside(at, door)
+    }
+
+    /// The base someone is standing at.
+    pub fn at(&self, land: &impl Land, who: AccountId) -> Option<u64> {
+        let mut feet: BTreeMap<u16, Option<DVec3>> = BTreeMap::new();
+        self.bases.bases().find_map(|(id, b)| {
+            let Spot::Moon { body, .. } = b.spot else { return None };
+            let at = (*feet.entry(body).or_insert_with(|| land.stands(who, body)))?;
+            self.covers(b, at).then_some(id)
+        })
+    }
+
+    fn covers(&self, b: &Base, at: DVec3) -> bool {
+        let p = b.spot.turn().inverse() * at - DVec3::Y * b.level;
+        let r = self.bases.rules();
+        let n = r.base.plot_cells;
+        p.y.abs() < TALL
+            && b.plots.iter().any(|(x, z)| {
+                let (low, high) = (Base::metres(r, (x * n).into(), (z * n).into()), Base::metres(r, ((x + 1) * n).into(), ((z + 1) * n).into()));
+                (low.0 - NEAR..high.0 + NEAR).contains(&p.x) && (low.1 - NEAR..high.1 + NEAR).contains(&p.z)
+            })
+    }
+
+    fn may(&self, id: u64, who: AccountId) -> Leave {
+        let ok = |need| self.bases.may(id, by(who), need);
+        Leave { work: ok(Need::Use), take: ok(Need::Take), build: ok(Need::Build), own: ok(Need::Own) }
+    }
+
+    fn happening(&self, id: u64, n: News) -> Option<Happening> {
+        let kind = |m: u32| self.bases.base(id).and_then(|b| b.modules.get(&m)).map(|m| m.kind.clone());
+        Some(match n {
+            News::Built { module, level } => Happening::Built { module: kind(module)?, level },
+            News::Broken { module } => Happening::Broken { module: kind(module)? },
+            News::Trouble(t) => match t {
+                Trouble::NoPower => Happening::NoPower,
+                Trouble::NoFuel => Happening::NoFuel,
+                Trouble::NoWater => Happening::NoWater,
+                Trouble::StoreFull => Happening::StoreFull,
+                Trouble::OreGone => Happening::OreGone,
+                Trouble::NoPlate => Happening::NoPlate,
+            },
+            News::Raid { held: true, .. } => Happening::RaidersHeld,
+            News::Raid { taken, .. } => Happening::Raided { taken },
+            News::RentDue { days } => Happening::RentDue { days },
+            // Only for bases that are watched, and none are until ships can fight here.
+            News::RaidersComing { .. } => return None,
+        })
+    }
+
+    fn card(&self, id: u64, now: i64) -> Option<BaseCard> {
+        let b = self.bases.base(id)?;
+        let Spot::Moon { body, lat, lon, .. } = b.spot else { return None };
+        let last = self.logs.get(&id).and_then(|l| l.last()).map(|(m, h)| (now - m, h.clone()));
+        Some(BaseCard { id, name: b.name.clone(), body, lat, lon, rent_minutes: b.paid - now, last })
+    }
+}
+
+impl Making {
+    /// Brings a few bases up to date, clears those nobody pays for, and passes on what happened.
+    pub(crate) fn run_bases<S: Storage>(&mut self, jobs: &mut Jobs<S>, at: Moment) -> Result<(), JobError> {
+        let Some(h) = &mut self.homes else { return Ok(()) };
+        h.bases.ready(jobs.ledger_mut()).map_err(why)?;
+        self.crafts.ready(jobs.ledger_mut()).map_err(bad_craft)?;
+        let behind = |(_, b): &(u64, &Base)| at.now >= b.at + STEP;
+        let mut due: Vec<u64> = h.bases.bases().filter(behind).map(|(id, _)| id).collect();
+        due.sort_unstable_by_key(|id| (*id <= h.last, *id));
+        let mut result = Ok(());
+        due.truncate(A_SECOND);
+        h.last = due.last().copied().unwrap_or(h.last);
+        for id in due {
+            // One base that cannot be worked out must not stop the others.
+            result = result.and(change!(self, jobs, at, TxId(0), pass(id)).map(drop));
+            self.pass_on_news(at.now);
+        }
+        self.sweep(jobs, at)?;
+        result
+    }
+
+    fn sweep<S: Storage>(&mut self, jobs: &mut Jobs<S>, at: Moment) -> Result<(), JobError> {
+        let Some(h) = self.homes.as_mut().filter(|h| at.now > h.swept) else { return Ok(()) };
+        h.swept = at.now;
+        let told: BTreeMap<u64, (String, Vec<AccountId>)> = h.bases.bases().filter(|(_, b)| b.dormant(at.now)).map(|(id, b)| (id, (b.name.clone(), people(b).collect()))).collect();
+        for id in change!(self, jobs, at, TxId(0), sweep())? {
+            self.forget(id);
+            for (name, who) in told.get(&id).into_iter().flat_map(|(n, all)| all.iter().map(move |w| (n, w))) {
+                self.out.push((*who, MakeNews::Happened { base: id, name: name.clone(), what: Happening::Cleared }));
+            }
+        }
+        Ok(())
+    }
+
+    fn forget(&mut self, id: u64) {
+        if let Some(h) = &mut self.homes {
+            h.logs.remove(&id);
+            h.dirty.insert(id);
+        }
+    }
+
+    fn pass_on_news(&mut self, now: i64) {
+        let Some(h) = &mut self.homes else { return };
+        for (id, n) in h.bases.take_news() {
+            let (Some(what), Some(b)) = (h.happening(id, n), h.bases.base(id)) else { continue };
+            self.out.extend(people(b).map(|w| (w, MakeNews::Happened { base: id, name: b.name.clone(), what: what.clone() })));
+            let log = h.logs.entry(id).or_default();
+            log.push((now, what));
+            log.drain(..log.len().saturating_sub(MOST_LOGGED));
+            h.dirty.insert(id);
+        }
+    }
+
+    pub(crate) fn base_desk<S: Storage>(&mut self, jobs: &mut Jobs<S>, land: &impl Land, _: Moment, who: AccountId) -> Result<Option<Desk>, JobError> {
+        let Some(h) = &mut self.homes else { return Ok(None) };
+        h.bases.ready(jobs.ledger_mut()).map_err(why)?;
+        let Some(id) = h.at(land, who).filter(|id| h.bases.friend(*id, by(who))) else { return Ok(None) };
+        let (Some(b), Some(goods)) = (h.bases.base(id), h.bases.holder(id)) else { return Ok(None) };
+        let r = h.bases.rules();
+        Ok(Some(Desk { key: Bases::bench_key(id), level: b.bench(r), base: Some(id), goods, room: h.space(jobs, id, b).0, freight: None, may: h.may(id, who) }))
+    }
+
+    /// Hands what this person has just unpacked to the base.
+    pub(crate) fn hand_in<S: Storage>(&mut self, jobs: &mut Jobs<S>, at: Moment, who: AccountId, id: u64) -> Result<(), JobError> {
+        let from = Homes::on_the_way(who);
+        for h in self.heaps(jobs, &from) {
+            change!(self, jobs, at, TxId(rand::random()), bring(by(who), id, &from, &h.good, h.kg))?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn ask_base<S: Storage>(&mut self, jobs: &mut Jobs<S>, land: &impl Land, at: Moment, ctx: Ctx, who: AccountId, ask: MakeAsk) -> Result<(), JobError> {
+        use MakeAsk as A;
+        let tx = ctx.tx;
+        let h = self.homes.as_mut().ok_or(Refusal::Invalid)?;
+        h.bases.ready(jobs.ledger_mut()).map_err(why)?;
+        match ask {
+            A::Mine => {
+                self.show_mine(at, who);
+                return Ok(());
+            }
+            A::PayRent { base, days } => {
+                change!(self, jobs, at, tx, pay_rent(by(who), base, days.into()))?;
+                self.show_mine(at, who);
+                return Ok(());
+            }
+            A::Survey { heading } => {
+                let spot = spot_at(land, h.bases.rules(), at.world, who, heading)?;
+                let view = self.look_over(at, who, spot)?;
+                self.out.push((who, MakeNews::Survey(view)));
+                return Ok(());
+            }
+            A::Claim { name, heading } => {
+                // Asked again after a lost reply, the ground is taken: by this very claim.
+                if jobs.ledger_mut().applied(tx)?.is_none() {
+                    let spot = spot_at(land, h.bases.rules(), at.world, who, heading)?;
+                    change!(self, jobs, at, tx, claim(by(who), Owner::Person(who), &name, spot))?;
+                }
+                let id = Bases::id_of(tx);
+                return self.show_base(jobs, land, at, who, id);
+            }
+            _ => {}
+        }
+        // Asked again: the base may be gone, as asked.
+        let again = jobs.ledger_mut().applied(tx)?.is_some();
+        let Some(id) = h.at(land, who) else { return if again { Ok(()) } else { Err(Refusal::TooFar.into()) } };
+        let may = h.may(id, who);
+        if !h.bases.friend(id, by(who)) {
+            return Err(Refusal::NotAllowed.into());
+        }
+        // Anything left on the way by a crash comes in first.
+        if may.work {
+            match self.hand_in(jobs, at, who, id) {
+                Err(JobError::Refused(_)) | Ok(()) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        let h = self.homes.as_mut().ok_or(Refusal::Invalid)?;
+        let store = h.bases.holder(id).ok_or(Refusal::Gone)?;
+        match ask {
+            _ if again => {}
+            A::Base => {}
+            A::Ground => return self.show_ground(at, who, id),
+            A::Extend { x, z } => drop(change!(self, jobs, at, tx, extend(by(who), id, (x, z)))?),
+            A::Rename { name } => drop(change!(self, jobs, at, tx, rename(by(who), id, &name))?),
+            A::Admit { who: guest, role: r } => {
+                let guest = land.account(guest).filter(|g| *g != who).ok_or(Refusal::Gone)?;
+                if land.apart(who, guest) > TALK {
+                    return Err(Refusal::TooFar.into());
+                }
+                change!(self, jobs, at, tx, set_guest(by(who), id, guest, Some(role(r))))?;
+            }
+            A::Dismiss { guest } => {
+                let b = h.bases.base(id).ok_or(Refusal::Gone)?;
+                let guest = b.guests.keys().copied().find(|g| guest_id(id, *g) == guest).ok_or(Refusal::Gone)?;
+                change!(self, jobs, at, tx, set_guest(by(who), id, guest, None))?;
+            }
+            A::Place { module, x, z, turn } => {
+                let b = h.bases.base(id).ok_or(Refusal::Gone)?;
+                let Spot::Moon { body, .. } = b.spot else { return Err(Refusal::Invalid.into()) };
+                let turned = b.spot.turn();
+                let here = Pose { frame: FrameId::Body(body), pos: turned * DVec3::Y * b.level, rot: turned };
+                let new = ModuleLook { id: 0, kind: module.clone(), x, z, turn, level: 1, running: false, health: 10 };
+                if land.heavy_things(&here).into_iter().any(|(at, r)| base::in_the_way(&new, at, r)) {
+                    return Err(Refusal::NoSpace.into());
+                }
+                change!(self, jobs, at, tx, place(by(who), id, &module, Cell { x, z }, turn, &store))?;
+            }
+            A::Upgrade { id: module } => drop(change!(self, jobs, at, tx, upgrade(by(who), id, module, &store))?),
+            A::CancelBuild { id: module } => drop(change!(self, jobs, at, tx, cancel(by(who), id, module))?),
+            A::TakeDown { id: module } => drop(change!(self, jobs, at, tx, take_down(by(who), id, module))?),
+            A::Switch { id: module, on } => drop(change!(self, jobs, at, tx, switch(by(who), id, module, on))?),
+            A::Rack { item } => self.rack(jobs, land, at, tx, who, id, item)?,
+            A::Unrack { item } => self.unrack(jobs, land, at, tx, who, id, item)?,
+            A::Abandon => {
+                change!(self, jobs, at, tx, leave(by(who), id))?;
+                self.forget(id);
+                self.show_mine(at, who);
+                return Ok(());
+            }
+            _ => return Err(Refusal::Invalid.into()),
+        }
+        self.pass_on_news(at.now);
+        self.show_base(jobs, land, at, who, id)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn rack<S: Storage>(&mut self, jobs: &mut Jobs<S>, land: &impl Land, at: Moment, tx: TxId, who: AccountId, id: u64, item: ItemId) -> Result<(), JobError> {
+        let is_crate = jobs.item(item).is_some();
+        // Gear comes from their locker, and never from what they wear.
+        let fine = if is_crate {
+            Self::near_crate(jobs, land, who, item).is_some()
+        } else {
+            self.crafts.made(item).is_some() && jobs.ledger().holder(item).is_some_and(|h| h.place == locker())
+        };
+        if !fine {
+            return Err(Refusal::Gone.into());
+        }
+        if change!(self, jobs, at, tx, rack(by(who), id, item))? == Outcome::Applied && is_crate {
+            self.moved.push(Notice::CrateMoved { item });
+        }
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn unrack<S: Storage>(&mut self, jobs: &mut Jobs<S>, land: &impl Land, at: Moment, tx: TxId, who: AccountId, id: u64, item: ItemId) -> Result<(), JobError> {
+        let good = jobs.item(item).and_then(|i| if let ItemKind::Crate { good, .. } = &i.kind { jobs.content().goods.get(good) } else { None });
+        let to = match good {
+            None => locker(),
+            Some(g) if g.by_hand && jobs.ledger().items_at(&Place::Hands(who)).next().is_none() => Place::Hands(who),
+            // Too heavy, or their hands are full: the drones take it to their ship.
+            Some(g) => Place::Ship(Self::ship_room(jobs, land, who, g.crate_edge_m)?),
+        };
+        let crated = good.is_some();
+        if change!(self, jobs, at, tx, unrack(by(who), id, item, &Holder::new(who, to)))? == Outcome::Applied && crated {
+            self.moved.push(Notice::CrateMoved { item });
+        }
+        Ok(())
+    }
+
+    // Showing
+
+    fn look_over(&self, at: Moment, who: AccountId, spot: Spot) -> Result<SurveyView, JobError> {
+        let b = &self.homes.as_ref().ok_or(Refusal::Invalid)?.bases;
+        let s = survey(at.world);
+        let under = s.under(b.rules(), &spot).ok_or(Refusal::NoSpace)?;
+        let why_not = match b.could_claim(&s, by(who), Owner::Person(who), &spot) {
+            Ok(_) => None,
+            Err(BaseError::TooMany) => Some(NoClaim::TooMany),
+            Err(BaseError::TooSteep) => Some(NoClaim::TooSteep),
+            Err(BaseError::TooNear) => Some(NoClaim::TooNear),
+            Err(_) => Some(NoClaim::BadGround),
+        };
+        let fee = b.rules().base.claim_fee;
+        Ok(SurveyView { fit: why_not.is_none(), why_not, fee, water: under.water, ore: under.ore, quality: under.quality, danger: under.danger })
+    }
+
+    fn show_mine(&mut self, at: Moment, who: AccountId) {
+        let Some(h) = &self.homes else { return };
+        let mine = h.bases.bases().filter(|(id, _)| h.bases.friend(*id, by(who))).filter_map(|(id, _)| h.card(id, at.now)).collect();
+        self.out.push((who, MakeNews::Bases(mine)));
+    }
+
+    fn show_ground(&mut self, at: Moment, who: AccountId, id: u64) -> Result<(), JobError> {
+        let bases = &self.homes.as_ref().ok_or(Refusal::Invalid)?.bases;
+        let b = bases.base(id).ok_or(Refusal::Gone)?;
+        let s = survey(at.world);
+        let cm = |d: f64| (d * 100.0).clamp(-32_000.0, 32_000.0) as i16;
+        // The plots there are, and those that could be joined on.
+        let mut plots = b.plots.clone();
+        plots.extend(b.plots.iter().flat_map(|(x, z)| [(x + 1, *z), (x - 1, *z), (*x, z + 1), (*x, z - 1)]));
+        let of = |p: (i32, i32)| Some((p.0, p.1, s.depths(&b.spot, b.level, p, bases.rules().base.plot_cells)?.into_iter().map(cm).collect()));
+        self.out.push((who, MakeNews::Ground { base: id, plots: plots.into_iter().filter_map(of).collect() }));
+        Ok(())
+    }
+
+    pub(crate) fn show_base<S: Storage>(&mut self, jobs: &mut Jobs<S>, land: &impl Land, at: Moment, who: AccountId, id: u64) -> Result<(), JobError> {
+        let h = self.homes.as_ref().ok_or(Refusal::Invalid)?;
+        let (b, r) = (h.bases.base(id).ok_or(Refusal::Gone)?, h.bases.rules());
+        let here = Here { survey: survey(at.world), ahead: at.ahead };
+        let p = b.power(r, here.sky(&b.spot, at.now));
+        let module = |(id, m): (&u32, &tl_bases::Module)| ModuleView {
+            id: *id,
+            kind: m.kind.clone(),
+            x: m.at.x,
+            z: m.at.z,
+            turn: m.turn,
+            level: m.level,
+            on: m.on,
+            running: m.running,
+            health: (m.strength(r) * 10).clamp(0, 1000) as u16,
+        };
+        let queue = b.queue.iter().map(|q| {
+            let minutes = b.modules.get(&q.module).map_or(q.minutes_left, |m| m.spec(r).levels[usize::from(q.level) - 1].minutes);
+            BuildView { module: q.module, level: q.level, left: q.minutes_left, minutes }
+        });
+        let store = h.bases.holder(id).ok_or(Refusal::Gone)?;
+        let yard = h.bases.yard(id).ok_or(Refusal::Gone)?;
+        let mut things: Vec<ItemId> = jobs.ledger().items_at(&store.place).collect();
+        things.sort_unstable();
+        let (_, yard_room) = h.space(jobs, id, b);
+        let named = |w: &AccountId| self.names.get(w).cloned().unwrap_or_default();
+        let guests = b.guests.iter().map(|(w, r)| GuestCard { id: guest_id(id, *w), name: named(w), role: role_shown(*r) }).collect();
+        let air = matches!(b.spot, Spot::Moon { body, .. } if at.world.body(body).is_some_and(|x| x.air.is_some()));
+        let log = h.logs.get(&id).into_iter().flatten().rev().map(|(m, x)| (at.now - m, x.clone())).collect();
+        let view = BaseView {
+            card: h.card(id, at.now).ok_or(Refusal::Gone)?,
+            may: h.may(id, who),
+            plots: b.plots.iter().copied().collect(),
+            modules: b.modules.iter().map(module).collect(),
+            queue: queue.collect(),
+            power: [p.made, p.used, p.wanted, p.charge, p.battery],
+            air,
+            goods: self.heaps(jobs, &store),
+            room: b.room(r),
+            yard: self.heaps(jobs, &yard),
+            yard_room,
+            racks: b.racks(r) as u32,
+            things: things.into_iter().filter_map(|i| self.thing(jobs, i)).collect(),
+            crates: self.near_crates(jobs, land, who),
+            guests,
+            ore_left: h.bases.ore_left(id, &here.survey).map_or(0, |o| o.1),
+            log,
+        };
+        self.out.push((who, MakeNews::Base(Box::new(view))));
+        Ok(())
+    }
+}
+
+impl Homes {
+    /// Kilograms that could still be brought, and how many of them would lie in the yard.
+    fn space<S: Storage>(&self, jobs: &Jobs<S>, id: u64, b: &Base) -> (i64, i64) {
+        let r = self.bases.rules();
+        let sum = |m: BTreeMap<String, i64>| m.values().sum::<i64>();
+        let yard = (r.base.yard - sum(self.bases.in_yard(jobs.ledger(), id))).max(0);
+        ((b.room(r) - sum(self.bases.stock(jobs.ledger(), id))).max(0) + yard, yard)
+    }
+}
+
+fn locker() -> Place {
+    Place::Store(crate::make::LOCKER.into())
+}
+
+/// The ground under someone's feet, or under the ship they stand in.
+fn spot_at(land: &impl Land, r: &Rules, world: &World, who: AccountId, heading: f32) -> Result<Spot, JobError> {
+    let on = r.base.grounds.iter().find_map(|g| {
+        let at = land.stands(who, g.body)?;
+        let up = at.normalize_or_zero();
+        let height = at.length() - world.body(g.body)?.radius - world.height(g.body, up);
+        (height.abs() < TALL).then_some((g.body, at))
+    });
+    let (body, at) = on.ok_or(Refusal::TooFar)?;
+    let spot = Spot::under(body, at, f64::from(heading));
+    if spot.sound() { Ok(spot) } else { Err(Refusal::Invalid.into()) }
+}

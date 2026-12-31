@@ -28,6 +28,16 @@ pub struct PilotInput {
     /// Extra main thrust for more fuel and heat.
     pub boost: bool,
     pub assists: Assists,
+    /// Where this person points the guns their seat works, ship axes from the ship's middle. Zero is
+    /// straight ahead. Every seat sends it; only the pilot's other controls do anything.
+    #[serde(default)]
+    pub aim: DVec3,
+    /// One bit for each trigger held: 1 guns, 2 stunners.
+    #[serde(default)]
+    pub trigger: u8,
+    /// How many ticks behind their own ship this person's picture of everything else is.
+    #[serde(default)]
+    pub seen: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -66,6 +76,8 @@ pub struct ShipVisible {
     pub flaps: [f32; 2],
     /// Hottest part of the hull, kelvin.
     pub skin_temp: f32,
+    /// How many of the ship's lights are out, 0..=1: up while its Wick drive warms, down after arriving.
+    pub dimmed: f32,
 }
 
 /// What only the people flying the ship are told, for prediction and cockpit screens.

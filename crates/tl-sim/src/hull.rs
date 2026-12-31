@@ -5,24 +5,82 @@ use crate::{
     scene::{nearby, scene, Built},
 };
 use glam::{DQuat, DVec3};
-use tl_core::{FrameId, Pose, Tick, Velocity};
+use std::sync::Arc;
+use tl_core::{EntityId, FrameId, Pose, Tick, Velocity};
 use tl_flight::{ShipSpec, ShipState};
 use tl_world::World;
 
-/// The doors of every building in [`scene`], in the same order.
+/// The doors of every building in [`scene`], in the same order, and then whatever players have built.
 #[derive(Clone, Debug)]
-pub struct AllDoors(pub Vec<Doors>);
+pub struct AllDoors(pub Vec<Doors>, pub Vec<Standing>);
+
+/// A base standing in the world.
+#[derive(Clone, Debug)]
+pub struct Standing {
+    pub id: EntityId,
+    pub built: Arc<Built>,
+    pub doors: Doors,
+}
 
 impl Default for AllDoors {
     fn default() -> Self {
-        Self(vec![Doors::default(); scene().len()])
+        Self(vec![Doors::default(); scene().len()], Vec::new())
+    }
+}
+
+impl AllDoors {
+    pub fn buildings(&self) -> impl Iterator<Item = (&Built, &Doors)> {
+        scene().iter().zip(&self.0).chain(self.1.iter().map(|s| (&*s.built, &s.doors)))
+    }
+    /// By place in [`AllDoors::buildings`].
+    pub fn get(&self, i: usize) -> Option<(&Built, &Doors)> {
+        self.0.get(i).map(|d| (&scene()[i], d)).or_else(|| self.1.get(i.checked_sub(self.0.len())?).map(|s| (&*s.built, &s.doors)))
+    }
+    pub fn get_mut(&mut self, i: usize) -> Option<(&Built, &mut Doors)> {
+        let towns = self.0.len();
+        match self.0.get_mut(i) {
+            Some(d) => Some((&scene()[i], d)),
+            None => self.1.get_mut(i.checked_sub(towns)?).map(|s| (&*s.built, &mut s.doors)),
+        }
+    }
+    /// Puts up a base, or puts it up again with other walls. Its doors stay as they were.
+    pub fn stand(&mut self, id: EntityId, built: Built) {
+        let built = Arc::new(built);
+        match self.1.iter_mut().find(|s| s.id == id) {
+            Some(s) => {
+                s.doors.forget_all_but(&built.place);
+                s.built = built;
+            }
+            None => self.1.push(Standing { id, built, doors: Doors::default() }),
+        }
     }
 }
 
 /// Bumps slower than this leave no mark, m/s.
-const SAFE: f64 = 2.0;
-/// Hull lost for each m/s past that.
-const DENT: f64 = 0.02;
+const SAFE: f64 = 6.0;
+/// A bump this much faster than that wrecks a whole ship, m/s.
+const WRECK: f64 = 100.0;
+/// The most anyone does by mistake in and round a hangar, m/s. Bumps up to this never wreck a ship:
+/// they stop at `SCRAPED`.
+const CLUMSY: f64 = 45.0;
+const SCRAPED: f64 = 0.25;
+/// Boxes shorter than this each way from their middle, metres, and smaller than this, m³, are rails,
+/// steps and furniture. They would hook a wing tip and hold a whole ship.
+const FITTING: f64 = 2.5;
+const SMALL: f64 = 2.0;
+/// A ship deeper than this in a wall cannot stay there, metres.
+const WEDGED: f64 = 0.05;
+/// Slower than this, m/s, a ship pushing at an edge slides round it if one of these distances to one
+/// side would clear it, metres, by this much a tick.
+const CREEP: f64 = 3.0;
+const ROUND: [f64; 3] = [1.5, 3.0, 5.0];
+const SLIP: f64 = 0.08;
+
+/// The hull left after hitting something at this speed.
+fn dented(hull: f64, into: f64) -> f64 {
+    let left = hull - ((into - SAFE).max(0.0) / WRECK).powf(1.5);
+    if into <= CLUMSY { left.max(hull.min(SCRAPED)) } else { left.max(0.0) }
+}
 /// Fast ships are checked at least this often along their way, metres.
 const STRIDE: f64 = 2.0;
 /// A surface facing up more than this is a floor.
@@ -67,6 +125,9 @@ fn deepest(built: &Built, doors: &Doors, outline: &[(DVec3, f64)], pos: DVec3, r
     let reach = outline.iter().map(|(at, r)| at.length() + r).fold(0.0, f64::max);
     let mut worst: Option<Touch> = None;
     for (i, block) in built.place.colliders.iter().enumerate() {
+        if block.half.max_element() < FITTING && 8.0 * block.half.element_product() < SMALL {
+            continue;
+        }
         let moved = block.point.as_ref().and_then(|n| built.place.point(n)).map(|p| p.moved(block, doors.open(&p.name)));
         let b = moved.as_ref().unwrap_or(block);
         let (_, size) = built.round[i];
@@ -86,13 +147,14 @@ fn deepest(built: &Built, doors: &Doors, outline: &[(DVec3, f64)], pos: DVec3, r
     worst
 }
 
-/// Keeps a ship that has just moved from `from` out of walls and shut doors.
-pub(crate) fn stop_at_walls(world: &World, doors: &AllDoors, ship: &mut ShipState, from: DVec3, spec: &ShipSpec, tick: Tick) {
+/// Keeps a ship that has just moved from `from` out of walls and shut doors. A ship that was free
+/// always ends up free, so nothing can wedge it where it cannot back out the way it came.
+pub(crate) fn stop_at_walls(world: &World, doors: &AllDoors, ship: &mut ShipState, from: Pose, spec: &ShipSpec, tick: Tick) {
     if ship.burn.is_some_and(|b| b.elapsed.is_some()) {
         return;
     }
-    for (i, built) in nearby(world, ship.pose, spec.size.max_element(), tick) {
-        let doors = &doors.0[i];
+    let close = nearby(world, ship.pose, spec.size.max_element(), tick).map(|(i, b)| (b, &doors.0[i]));
+    for (built, doors) in close.chain(doors.1.iter().map(|s| (&*s.built, &s.doors))) {
         let Some((here, _)) = world.change_frame(&ship.pose, &Velocity::default(), built.pose.frame, tick) else { continue };
         let inv = built.pose.rot.inverse();
         let pos = inv * (here.pos - built.pose.pos);
@@ -104,29 +166,60 @@ pub(crate) fn stop_at_walls(world: &World, doors: &AllDoors, ship: &mut ShipStat
         // Turns the building's axes into the ship's frame.
         let turn = ship.pose.rot * rot.inverse();
         let outline = balls(spec);
-        let went = turn.inverse() * (ship.pose.pos - from);
+        let went = turn.inverse() * (ship.pose.pos - from.pos);
+        let old_rot = turn.inverse() * from.rot;
         let steps = (went.length() / STRIDE).ceil().clamp(1.0, 200.0);
         let hit = (1..=steps as u32).find_map(|i| {
             let at = pos - went * (1.0 - f64::from(i) / steps);
             deepest(built, doors, &outline, at, rot).map(|t| (at, t))
         });
-        let Some((mut at, mut t)) = hit else { continue };
-        // In a corner, getting out of one wall can mean going into another.
-        for _ in 0..4 {
-            at += t.normal * t.depth;
-            let normal = turn * t.normal;
+        let Some((at, first)) = hit else { continue };
+        // Pushed out of what it hit, turned as it wants to be; if there is no room for that, as it was
+        // turned before; and if there is none for that either, back where it came from.
+        let free = |at, rot| deepest(built, doors, &outline, at, rot).is_none_or(|t| t.depth < WEDGED);
+        let mut hits = Vec::new();
+        let start = at;
+        let settled = [rot, old_rot].into_iter().find_map(|rot| {
+            let (mut at, mut touched) = (start, Vec::new());
+            // In a corner, getting out of one wall can mean going into another.
+            for _ in 0..8 {
+                match deepest(built, doors, &outline, at, rot) {
+                    Some(t) if t.depth > 1e-3 => {
+                        at += t.normal * t.depth;
+                        touched.push(t.normal);
+                    }
+                    _ => break,
+                }
+            }
+            if hits.is_empty() {
+                hits = touched;
+            }
+            free(at, rot).then_some((at, rot))
+        });
+        let old = pos - went;
+        let (mut at, rot) = settled.unwrap_or(if free(old, old_rot) { (old, old_rot) } else { (start + first.normal * first.depth, rot) });
+        ship.pose.rot = (turn * rot).normalize();
+        // Pushing slowly against an edge, such as the beam over a hangar door, slides round it.
+        if let Some(way) = hits.first().map(|n| -*n).filter(|_| ship.vel.linear.length() < CREEP) {
+            let up = DVec3::Y;
+            let side = way.cross(up).normalize_or_zero();
+            let clear = |by: f64| [up, -up, side, -side].into_iter().find(|d| free(at + *d * by + way * 0.5, rot));
+            if let Some(next) = ROUND.into_iter().find_map(clear).map(|d| at + d * SLIP).filter(|next| free(*next, rot)) {
+                at = next;
+            }
+        }
+        let mut hardest = 0.0f64;
+        for normal in hits {
+            let normal = turn * normal;
             let into = -ship.vel.linear.dot(normal);
             if into > 0.0 {
                 ship.vel.linear += normal * into * 1.1;
                 ship.vel.linear *= 0.98;
                 ship.vel.angular *= 0.8;
-                ship.hull = (ship.hull - (into - SAFE).max(0.0) * DENT).max(0.0);
-            }
-            match deepest(built, doors, &outline, at, rot) {
-                Some(next) if next.depth > 1e-3 => t = next,
-                _ => break,
+                hardest = hardest.max(into);
             }
         }
+        ship.hull = dented(ship.hull, hardest);
         ship.pose.pos += turn * (at - pos);
     }
 }

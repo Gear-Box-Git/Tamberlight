@@ -79,6 +79,12 @@ class Coverage(Base):
                 self.assertIn("PROBLEM " + path, self.text)
                 (self.root / path).unlink()
 
+    def test_each_key_of_a_map_counts(self):
+        self.put("data/jobs/all.ron", '{ "a": (to: "x: {", pay: [("k", 1)]), // "no": 1\n "b": (at: { "in": 2 }) }')
+        self.cover()
+        self.assertIn("UNTESTED job:all/a\nUNTESTED job:all/b\n", self.text)
+        self.assertIn("job 2,", self.text)
+
     def test_warns_when_one_file_seems_to_hold_many(self):
         self.put("data/ships/all.ron", 'Ships(list: [(id: "a"), (id: "b")])')
         self.cover()
@@ -106,6 +112,16 @@ class Ticks(Base):
             with self.subTest(rest=rest):
                 self.assertEqual(self.tick(f"- [x] **ABC-001** {rest}\n"), 1)
                 self.assertIn("ABC-001", self.text)
+
+    def test_evidence_by_name(self):
+        self.put("crates/a/src/t.rs", "#[test]\nfn it_works() {}")
+        self.put("crates/a/tests/u.rs", "#[test]\nfn so_does_it() {}")
+        for text, code in (("_Test:_ `it_works` in `crates/a/src/t.rs`.", 0), ("_Evidence:_ `crates/a/src/t.rs`: `it_works`.", 0),
+                           ("_Evidence:_ `crates/a/src/t.rs`: `it_works`; `tests/u.rs`: `so_does_it`", 0),
+                           ("_Test:_ `it_worked` in `crates/a/src/t.rs`.", 1), ("_Test:_ `it_works` in `crates/a/gone.rs`.", 1),
+                           ("_Test:_ `it_works`.", 1), ("_Evidence:_ someone looked", 1)):
+            with self.subTest(text=text):
+                self.assertEqual(self.tick(f"- [x] **ABC-001** done {text}\n"), code, self.text)
 
     def test_unticked_and_changed_format(self):
         self.assertEqual(self.tick("- [ ] **ABC-001** tick with `[x]`\n"), 0)

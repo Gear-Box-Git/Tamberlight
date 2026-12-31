@@ -1,0 +1,82 @@
+extends UiTest
+## Marks, warnings, buttons and the systems screen from made-up reports of a fight.
+
+
+## What `Game.local_state()["combat"]` holds in the middle of a fight.
+static func fight() -> Dictionary:
+	var raider := {"id": 7, "name": "Loose Tooth", "raider": true, "status": "Working", "far": 900.0, "position": Vector3(40, 10, -900), "lead": Vector3(60, 10, -900), "off": 0.05, "x": 40.0, "y": 900.0, "in_range": true}
+	return {
+		"ship": 1, "role": "Pilot", "turret": null, "eye": null, "held": false, "lock": 0.6, "target": 7,
+		"contacts": [raider, raider.merged({"id": 8, "name": "Short Shift", "status": "Disabled", "far": 1400.0, "position": Vector3(-300, 60, -1300)}, true)],
+		"incoming": [{"id": 9, "far": 800.0, "model": "Tally", "answer": "Chaff", "position": Vector3(200, 0, -600)}, {"id": 10, "far": 1900.0, "model": "Ember", "answer": "Flare", "position": null}],
+		"guns": [{"name": "nose gun", "model": "Pike Single", "kind": "shell", "rounds": 212, "most": 260, "heat": 0.4, "hot": false, "mine": true, "aim": Vector3.FORWARD, "at": Vector3.ZERO, "range": 2200.0, "crew": true}],
+		"missiles": 2, "missile": "Tally", "decoys": {"Flare": 6, "Chaff": 2, "Blinder": 7},
+		"shield": [0.0, 0.7], "hull": 0.62, "status": "Working",
+		"power": [{"id": "Guns", "name": "Guns", "blocks": 5, "normal": 4, "most": 6}, {"id": "Shield", "name": "Shield", "blocks": 6, "normal": 5, "most": 8}, {"id": "Engines", "name": "Engines", "blocks": 6, "normal": 6, "most": 10},
+			{"id": "LongDrive", "name": "Long drive", "blocks": 0, "normal": 4, "most": 6}, {"id": "Air", "name": "Air", "blocks": 2, "normal": 2, "most": 3}, {"id": "Cooling", "name": "Cooling", "blocks": 5, "normal": 5, "most": 8}],
+		"spare": 2,
+		"parts": [{"name": "Reactor", "state": 1.0, "note": "", "at": Vector3(-0.6, -1.05, 4.3), "room": 0}, {"name": "Cooler", "state": 0.3, "note": "3 of 8 fuses, hot", "at": Vector3(1.58, -1.72, 5.4), "room": 0}, {"name": "Scanner", "state": 0.7, "note": "patched", "at": Vector3(0, 1.93, -17.16), "room": 10}],
+		"rooms": [
+			{"name": "engine room", "at": Vector3(0, -0.97, 4.1), "half": Vector3(2.56, 1.07, 1.8), "fire": 0.6, "air": 0.9, "smoke": 0.3, "breach": false, "vent": false, "people": 1},
+			{"name": "hold", "at": Vector3(0, -0.97, -4.1), "half": Vector3(2.56, 1.07, 6.4), "fire": 0.0, "air": 0.8, "smoke": 0.0, "breach": true, "vent": false, "people": 0},
+			{"name": "galley", "at": Vector3(0, 1.4, -2.7), "half": Vector3(2.6, 1.15, 1.5), "fire": 0.0, "air": 1.0, "smoke": 0.0, "breach": false, "vent": false, "people": 0},
+			{"name": "cockpit", "at": Vector3(0, 2.26, -16.7), "half": Vector3(2.48, 1.11, 2.3), "fire": 0.0, "air": 1.0, "smoke": 0.0, "breach": false, "vent": false, "people": 2}],
+		"half": Vector3(11.65, 4.1, 20.0), "stores": {"fuses": 9, "patches": 12}, "runaway": null, "fix": null, "doing": null, "docked": null,
+	}
+
+
+func test_decoys_and_sights() -> void:
+	var f := fight()
+	check(CombatRoot.best_decoy(f) == "Chaff", "the nearest missile decides the decoy")
+	check(CombatRoot.best_decoy(f.merged({"incoming": []}, true)) == "Blinder", "with none coming, what we have most of")
+	check(CombatHud.armed(f) and CombatHud.hostile(f).size() == 1, "one raider still fights")
+	check(not CombatHud.armed(f.merged({"role": null}, true)), "no sights for somebody walking about")
+
+
+func test_warnings_name_the_danger() -> void:
+	var f := fight()
+	var s := UiState.new()
+	s.take({"connected": true, "context": "pilot", "combat": f})
+	var said := UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"])
+	check(str(said[0]).begins_with("Missile coming"), "the missile comes first: %s" % [said])
+	check("Fire in the engine room" in said and "Hole in the hold" in said, "rooms are named: %s" % [said])
+
+
+func test_a_gunner_turns_the_gun_and_not_the_ship() -> void:
+	# A gunner turns the gun with the mouse and nothing they press flies the ship.
+	var c := UiControls.new()
+	c.context = "gunner"
+	tree.root.add_child(c)
+	c.set_process(false)
+	var push := InputEventMouseMotion.new()
+	push.relative = Vector2(200, -100)
+	c.feed(push)
+	var shoot := InputEventMouseButton.new()
+	shoot.button_index = MOUSE_BUTTON_LEFT
+	shoot.pressed = true
+	c.feed(shoot)
+	c.poll()
+	var g := c.gunner_input(0.02)
+	check(g["aim"].x > 0.1 and g["aim"].y > 0.1 and g["trigger"] == 1, "right, up and firing: %s" % g)
+	check(g.keys() == ["aim", "trigger"], "flying is left alone")
+	c.blocked = true
+	c.poll()
+	check(c.gunner_input(0.02)["trigger"] == 0, "a menu lets go of the trigger")
+	c.free()
+
+
+func test_only_the_engineer_moves_single_blocks() -> void:
+	var f := fight()
+	var s := UiState.new()
+	s.take({"connected": true, "context": "pilot", "combat": f})
+	# The screen follows the reports and gives the engineer alone the single blocks.
+	var screen := UiSystemsScreen.new()
+	screen.setup(s, UiGameLink.new(s), null)
+	tree.root.add_child(screen)
+	await frames()
+	check(screen._rows["Guns"].more.disabled and not screen._presets["Fight"].disabled, "a pilot has the presets only")
+	s.take({"combat": f.merged({"role": "Engineer", "status": "Disabled", "docked": {"price": 1234, "seconds": 40, "left": null}}, true)})
+	await frames()
+	check(not screen._rows["Guns"].more.disabled and screen._rows["LongDrive"].less.disabled, "the engineer has both")
+	check("1,234" in screen._dock.text and screen._tow.visible, "bill and tow show: %s" % screen._dock.text)
+	screen.free()

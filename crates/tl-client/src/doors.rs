@@ -1,12 +1,14 @@
 //! Which doors and lifts are open, so that what this player controls stops at the shut ones.
 
 use std::collections::HashMap;
+use tl_core::make::ModuleLook;
 use tl_core::msg::{EntityKind, GameEvent, ToClient};
 use tl_core::{EntityId, FrameId, Pose, TICK_DT};
 use crate::view::View;
 use tl_sim::cabin::{cabin, CabinDoors};
+use tl_world::World;
 use tl_sim::place::{crate_block, Block};
-use tl_sim::{scene, AllDoors, Aboard};
+use tl_sim::{base, scene, AllDoors, Aboard};
 
 #[derive(Default)]
 pub struct Buildings {
@@ -15,11 +17,31 @@ pub struct Buildings {
     /// The building that has just appeared. The messages straight after say how its doors
     /// already stand, so those doors must not be seen to swing.
     fresh: Option<EntityId>,
+    /// The bases in view.
+    looks: HashMap<EntityId, Vec<ModuleLook>>,
 }
 
 impl Buildings {
-    pub fn hear(&mut self, m: &ToClient) {
+    pub fn hear(&mut self, m: &ToClient, world: &World) {
         match m {
+            ToClient::Spawn { id, kind: EntityKind::Base { modules, .. }, pose, .. } => {
+                self.doors.1.retain(|b| b.id != *id);
+                self.doors.stand(*id, base::put_up(world, *pose, modules));
+                self.looks.insert(*id, modules.clone());
+                self.fresh = Some(*id);
+            }
+            ToClient::Event(GameEvent::BaseChanged { id, modules }) => {
+                let Some(was) = self.looks.insert(*id, modules.clone()) else { return };
+                let pose = self.doors.1.iter().find(|b| b.id == *id).map(|b| b.built.pose);
+                if let Some(pose) = pose.filter(|_| !base::same_walls(&was, modules)) {
+                    self.doors.stand(*id, base::put_up(world, pose, modules));
+                }
+            }
+            ToClient::Despawn { id } => {
+                self.doors.1.retain(|b| b.id != *id);
+                self.looks.remove(id);
+                self.fresh = None;
+            }
             ToClient::Spawn { id, kind: EntityKind::Place { name }, pose, .. } => {
                 if let Some(i) = built(name, pose) {
                     self.which.insert(*id, i);
@@ -27,8 +49,10 @@ impl Buildings {
                 self.fresh = Some(*id);
             }
             ToClient::Event(GameEvent::PointChanged { target, point, open }) => {
-                let Some(&i) = self.which.get(target) else { return };
-                let (doors, place) = (&mut self.doors.0[i], &scene()[i].place);
+                let base = || Some(scene().len() + self.doors.1.iter().position(|b| b.id == *target)?);
+                let Some(i) = self.which.get(target).copied().or_else(base) else { return };
+                let Some((built, doors)) = self.doors.get_mut(i) else { return };
+                let place = &built.place;
                 if self.fresh == Some(*target) {
                     doors.put(place, point, *open > 0.5);
                 } else {
@@ -40,8 +64,10 @@ impl Buildings {
     }
 
     pub fn step(&mut self) {
-        for (doors, b) in self.doors.0.iter_mut().zip(scene()) {
-            doors.step(&b.place, TICK_DT, |_| false);
+        for i in 0..self.doors.0.len() + self.doors.1.len() {
+            if let Some((b, doors)) = self.doors.get_mut(i) {
+                doors.step(&b.place, TICK_DT, |_| false);
+            }
         }
     }
 }
@@ -128,22 +154,41 @@ fn built(name: &str, pose: &Pose) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tl_world::Environment;
 
     #[test]
     fn doors_open_at_once_on_arrival_and_slowly_after() {
-        let mut b = Buildings::default();
+        let (mut b, world) = (Buildings::default(), World::tamber());
         let hangars: Vec<_> = scene().iter().enumerate().filter(|(_, b)| b.name == "corrin_hangar").collect();
         let (i, second) = hangars[1];
         let id = EntityId(9);
         let door = |open| ToClient::Event(GameEvent::PointChanged { target: id, point: "door_main_1".into(), open });
-        b.hear(&ToClient::Spawn { id, item: None, kind: EntityKind::Place { name: second.name.into() }, pose: second.pose });
-        b.hear(&door(1.0));
+        b.hear(&ToClient::Spawn { id, item: None, kind: EntityKind::Place { name: second.name.into() }, pose: second.pose }, &world);
+        b.hear(&door(1.0), &world);
         assert_eq!(b.doors.0[i].open("door_main_1"), 1.0);
-        b.hear(&ToClient::Despawn { id: EntityId(1) });
-        b.hear(&door(0.0));
+        b.hear(&ToClient::Despawn { id: EntityId(1) }, &world);
+        b.hear(&door(0.0), &world);
         b.step();
         let now = b.doors.0[i].open("door_main_1");
         assert!(now > 0.9 && now < 1.0, "{now}");
         assert_eq!(b.doors.0[hangars[0].0].open("door_main_1"), 0.0);
+    }
+
+    #[test]
+    fn a_base_keeps_its_open_door_while_more_is_built() {
+        let (mut b, world, id) = (Buildings::default(), World::tamber(), EntityId(9));
+        let up = glam::DVec3::new(0.8, 0.1, 0.6).normalize();
+        let r = world.body(2).unwrap().radius + world.height(2, up) + 2.0;
+        let pose = Pose { frame: tl_core::FrameId::Body(2), pos: up * r, rot: glam::DQuat::from_rotation_arc(glam::DVec3::Y, up) };
+        let part = |id, x, level| ModuleLook { id, kind: "tent".into(), x, z: 8, turn: 0, level, running: true, health: 10 };
+        b.hear(&ToClient::Spawn { id, item: None, kind: EntityKind::Base { name: "Home".into(), modules: vec![part(1, 8, 1)] }, pose }, &world);
+        b.hear(&ToClient::Event(GameEvent::PointChanged { target: id, point: "door_1".into(), open: 1.0 }), &world);
+        let walls = |b: &Buildings| b.doors.1[0].built.place.colliders.len();
+        let (was, open) = (walls(&b), |b: &Buildings| b.doors.1[0].doors.open("door_1"));
+        assert_eq!(open(&b), 1.0);
+        b.hear(&ToClient::Event(GameEvent::BaseChanged { id, modules: vec![part(1, 8, 1), part(2, 12, 1)] }), &world);
+        assert!(walls(&b) > was && open(&b) == 1.0);
+        b.hear(&ToClient::Despawn { id }, &world);
+        assert!(b.doors.1.is_empty());
     }
 }

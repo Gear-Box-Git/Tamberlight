@@ -151,6 +151,11 @@ impl Shards {
         Ok(to)
     }
 
+    /// Someone is on this shard, whatever was decided: their ship could not be moved, say.
+    pub fn stay(&mut self, who: AccountId, on: ShardId) {
+        self.put(&[who], on);
+    }
+
     /// Moves someone who is playing to a shard of their choice.
     pub fn switch(&mut self, who: AccountId, to: ShardId, people: &impl Standing, now: u64) -> Result<(), Refused> {
         let target = self.shards.get(&to).ok_or(Refused::NoSuchShard)?;

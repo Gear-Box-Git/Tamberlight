@@ -9,6 +9,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 PARTS = ("door", "seat", "ladder", "lift", "bay", "term")
 KINDS = ("ship", "job", *PARTS)
+NOT_THINGS = {"data/ships/drives", "data/jobs/clients.ron", "data/jobs/sites.ron", "data/jobs/spots.ron"}  # facts about ships and jobs
 RON_SKIP = re.compile(r'("(?:\\.|[^"\\])*")|//[^\n]*|/\*.*?\*/|#!\[[^\]]*\]', re.S)
 
 
@@ -22,14 +23,27 @@ def glb_nodes(path):
     return [n.get("name", "") for n in json.loads(data[20:20 + size]).get("nodes", [])]
 
 
+def map_keys(text):
+    """The keys of a RON map such as { "tern": (...), "stray": (...) }."""
+    keys, depth, last = [], 0, None
+    for t in re.findall(r'"(?:\\.|[^"\\])*"|[^\s"]', text):
+        if depth == 1 and t == ":" and last and last[0] == '"':
+            keys.append(last[1:-1])
+        depth += (t in "([{") - (t in ")]}")
+        last = t
+    return keys
+
+
 def ron_items(path, name):
-    """One file is one item, unless the file is a list or map: then each `id: "..."` is one."""
+    """One file is one item, unless it is a map (each key is one) or a list (each `id: "..."` is one)."""
     text = RON_SKIP.sub(lambda m: m[1] or " ", path.read_text(encoding="utf-8")).strip()
     if not text:
         raise ValueError("empty file")
     ids = sorted(set(re.findall(r'\bid\s*:\s*"([^"]+)"', text)))
     if text[0] not in "[{":
         return [name], len(ids)
+    if text[0] == "{" and (keys := map_keys(text)):
+        return [f"{name}/{k}" for k in keys], 0
     if not ids:
         raise ValueError('a list with no id: "..." entries, so its contents cannot be counted')
     return [f"{name}/{i}" for i in ids], 0
@@ -41,7 +55,8 @@ def find_items(root):
     for kind, folder in (("ship", root / "data/ships"), ("job", root / "data/jobs")):
         for p in sorted(folder.rglob("*")):
             rel = p.relative_to(root).as_posix()
-            if not p.is_file() or p.name.startswith(".") or p.suffix == ".md":
+            if not p.is_file() or p.name.startswith(".") or p.suffix == ".md" or any(
+                    rel == n or rel.startswith(n + "/") for n in NOT_THINGS):
                 continue
             if p.suffix != ".ron":
                 notes.append(f"ignored, not .ron: {rel}")
