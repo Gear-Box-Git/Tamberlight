@@ -6,7 +6,9 @@ class FakeGame:
 	signal event(e: Dictionary)
 	var sent: Array = []
 	var now := {}
-	func request(a: Variant) -> void: sent.append(a)
+	func request(a: Variant) -> int:
+		sent.append(a)
+		return sent.size()
 	func local_state() -> Dictionary: return now
 	func ship_of(_id: int) -> int: return 3
 	func trips() -> Dictionary: return {"oru": {"trip_min": 3.6, "fuel": 0.2}, "sill": {"blocked": true, "wick": {"cost": 30.0, "trouble": ""}}}
@@ -236,4 +238,15 @@ func test_chat_is_trimmed() -> void:
 	l.say("   ")
 	l.say(" hi ")
 	same(l.game.sent, [{"type": "Say", "channel": "Nearby", "text": "hi"}], "only real text is sent")
+	l.free()
+
+
+func test_refusals_in_the_words_of_the_asker() -> void:
+	var l := _link()
+	var told: Array = []
+	l.state.notice.connect(func(text: String, _tone: String) -> void: told.append(text))
+	l.request({"type": "Interact"}, {"NotAllowed": "Land first."})
+	l._on_reply(1, "NotAllowed")
+	l._on_reply(1, "NotAllowed")
+	same(told, ["Land first.", UiWords.refusal("NotAllowed")], "for that request only")
 	l.free()
