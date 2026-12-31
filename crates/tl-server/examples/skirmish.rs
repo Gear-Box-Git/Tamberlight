@@ -15,7 +15,14 @@ use tl_server::{game::Start, host::{Host, HostOptions}, preview::Preview};
 fn main() {
     let mut args = std::env::args().skip(1);
     let port: u16 = args.next().map_or(28400, |a| a.parse().expect("a port"));
-    let mut kinds: Vec<String> = args.collect();
+    // `--preview NAME` among the kinds turns on something else as well, such as ships to borrow.
+    let (mut kinds, mut previews) = (Vec::<String>::new(), vec![Preview::Combat]);
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--preview" => previews.push(Preview::from_name(&args.next().expect("a name")).unwrap()),
+            _ => kinds.push(a),
+        }
+    }
     if kinds.is_empty() {
         kinds.push("scrap".into());
     }
@@ -26,7 +33,7 @@ fn main() {
         data: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"),
         players: 8,
         start: Start::Seat,
-        previews: [Preview::Combat].into(),
+        previews: previews.into_iter().collect(),
         kind: tl_server::save::Kind::Online,
     })
     .unwrap();

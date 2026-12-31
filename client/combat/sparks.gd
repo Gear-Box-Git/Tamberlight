@@ -1,6 +1,7 @@
 class_name CombatSparks
 extends Node3D
 ## Everything small, bright and brief in a ship fight, and smoke, drawn in three calls however many there are.
+## Each one is written once, when it starts. The shaders move it, fade it and hide it when its time is up.
 ## Positions are drawn-world ones, so call `shift` when the game moves its origin.
 
 const MOST := 1536
@@ -10,22 +11,18 @@ const ORANGE := Color(4.0, 1.5, 0.35)
 const SHIELD := Color(0.7, 1.9, 2.4)
 const STUN := Color(1.6, 2.2, 4.5)
 
-## Each is [position, velocity, seconds left, full life, length or size, width, colour, node to stay on].
-var dashes: Array[Array] = []
-var flashes: Array[Array] = []
-var puffs: Array[Array] = []
-var _dash: MultiMesh
-var _flash: MultiMesh
-var _smoke: MultiMesh
+var _dash: Batch
+var _flash: Batch
+var _smoke: Batch
 
 
 func _ready() -> void:
-	_dash = _batch("dash")
-	_flash = _batch("flash")
-	_smoke = _batch("smoke")
+	_dash = _batch("dash", MOST)
+	_flash = _batch("flash", MOST)
+	_smoke = _batch("smoke", MOST / 4)
 
 
-func _batch(shader: String) -> MultiMesh:
+func _batch(shader: String, most: int) -> Batch:
 	var mesh := QuadMesh.new()
 	mesh.size = Vector2(2, 1) if shader == "dash" else Vector2(2, 2)
 	var paint := ShaderMaterial.new()
@@ -35,37 +32,35 @@ func _batch(shader: String) -> MultiMesh:
 	m.transform_format = MultiMesh.TRANSFORM_3D
 	m.use_colors = true
 	m.mesh = mesh
-	m.instance_count = MOST
+	m.instance_count = most
 	m.visible_instance_count = 0
-	var at := MultiMeshInstance3D.new()
+	var at := Batch.new()
 	at.multimesh = m
 	at.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	at.custom_aabb = AABB(Vector3.ONE * -30000, Vector3.ONE * 60000)
+	at.paint = paint
 	add_child(at)
-	return m
+	return at
 
 
 ## A round or spark that flies.
 func dash(at: Vector3, vel: Vector3, life: float, length: float, width: float, colour: Color) -> void:
-	if dashes.size() < MOST:
-		dashes.append([at, vel, life, life, length, width, colour])
+	_dash.add(at, vel, life, width, (vel.normalized() if vel.length_squared() > 0.01 else Vector3.UP) * length, colour)
 
 
 ## A beam that is there at once and fades.
 func beam(from: Vector3, to: Vector3, width: float, colour: Color) -> void:
-	if dashes.size() < MOST and from.distance_to(to) > 0.1:
-		dashes.append([(from + to) / 2.0, Vector3.ZERO, 0.12, 0.12, from.distance_to(to), width, colour, (to - from).normalized()])
+	if from.distance_to(to) > 0.1:
+		_dash.add((from + to) / 2.0, Vector3.ZERO, 0.12, width, to - from, colour)
 
 
 func flash(at: Vector3, vel: Vector3, life: float, size: float, colour: Color) -> void:
-	if flashes.size() < MOST:
-		flashes.append([at, vel, life, life, size, 0.0, colour])
+	_flash.add(at, vel, life, size, Vector3.UP, colour)
 
 
 ## Smoke: spreads to three times its size and thins out. The alpha of `colour` is how thick it starts.
 func smoke(at: Vector3, vel: Vector3, life: float, size: float, colour: Color) -> void:
-	if puffs.size() < MOST / 4:
-		puffs.append([at, vel, life, life, size, 0.0, colour])
+	_smoke.add(at, vel, life, size, Vector3.UP, colour)
 
 
 func burst(at: Vector3, vel: Vector3, count: int, speed: float, life: float, colour: Color, toward := Vector3.ZERO) -> void:
@@ -75,59 +70,56 @@ func burst(at: Vector3, vel: Vector3, count: int, speed: float, life: float, col
 
 
 func shift(by: Vector3) -> void:
-	for d in dashes:
-		d[0] += by
-	for f in flashes + puffs:
-		f[0] += by
+	for b: Batch in [_dash, _flash, _smoke]:
+		if b.multimesh.visible_instance_count > 0:
+			b.position += by
 
 
 func clear() -> void:
-	dashes.clear()
-	flashes.clear()
-	puffs.clear()
+	for b: Batch in [_dash, _flash, _smoke]:
+		b.clear()
+
+
+## How many are drawn, counting those that have gone out since the last quiet moment.
+func count() -> int:
+	return _dash.multimesh.visible_instance_count + _flash.multimesh.visible_instance_count + _smoke.multimesh.visible_instance_count
 
 
 func _process(dt: float) -> void:
-	if _dash.visible_instance_count == 0 and _flash.visible_instance_count == 0 and dashes.is_empty() and flashes.is_empty() \
-			and _smoke.visible_instance_count == 0 and puffs.is_empty():
-		return
-	dashes = _age(dashes, dt)
-	flashes = _age(flashes, dt)
-	for i in dashes.size():
-		var d := dashes[i]
-		var vel: Vector3 = d[1]
-		var way: Vector3 = d[7] if d.size() > 7 else (vel.normalized() if vel.length_squared() > 0.01 else Vector3.UP)
-		var side := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
-		_dash.set_instance_transform(i, Transform3D(Basis(side * d[5], way * d[4], side.cross(way) * d[5]), d[0]))
-		var c: Color = d[6]
-		c.a = clampf(d[2] / d[3] * 3.0, 0, 1)
-		_dash.set_instance_color(i, c)
-	for i in flashes.size():
-		var f := flashes[i]
-		var left: float = f[2] / f[3]
-		var size: float = f[4] * (1.0 + (1.0 - left) * 0.7)
-		_flash.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * size), f[0]))
-		var c: Color = f[6]
-		c.a = left * left
-		_flash.set_instance_color(i, c)
-	puffs = _age(puffs, dt)
-	for i in puffs.size():
-		var p := puffs[i]
-		var left: float = p[2] / p[3]
-		_smoke.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * p[4] * (3.0 - 2.0 * left)), p[0]))
-		var c: Color = p[6]
-		c.a *= minf(left, (1.0 - left) * 8.0)
-		_smoke.set_instance_color(i, c)
-	_smoke.visible_instance_count = puffs.size()
-	_dash.visible_instance_count = dashes.size()
-	_flash.visible_instance_count = flashes.size()
+	for b: Batch in [_dash, _flash, _smoke]:
+		b.step(dt)
 
 
-func _age(from: Array[Array], dt: float) -> Array[Array]:
-	var out: Array[Array] = []
-	for d in from:
-		d[2] -= dt
-		if d[2] > 0.0:
-			d[0] += d[1] * dt
-			out.append(d)
-	return out
+## One kind of them. When it is full the oldest makes way.
+class Batch:
+	extends MultiMeshInstance3D
+	var paint: ShaderMaterial
+	var _clock := 0.0
+	## When the last of them goes out.
+	var _until := 0.0
+	var _next := 0
+
+	func add(at: Vector3, vel: Vector3, life: float, width: float, along: Vector3, colour: Color) -> void:
+		var m := multimesh
+		# Not a real basis: the shaders read [width, start, life], the line and the velocity out of it.
+		m.set_instance_transform(_next, Transform3D(Vector3(width, _clock, life), along, vel, at - position))
+		m.set_instance_color(_next, colour)
+		_next += 1
+		m.visible_instance_count = maxi(m.visible_instance_count, _next)
+		_next %= m.instance_count
+		_until = maxf(_until, _clock + life)
+
+	func clear() -> void:
+		multimesh.visible_instance_count = 0
+		position = Vector3.ZERO
+		_clock = 0.0
+		_until = 0.0
+		_next = 0
+
+	func step(dt: float) -> void:
+		if multimesh.visible_instance_count == 0:
+			return
+		_clock += dt
+		if _clock > _until:
+			clear()
+		paint.set_shader_parameter("clock", _clock)

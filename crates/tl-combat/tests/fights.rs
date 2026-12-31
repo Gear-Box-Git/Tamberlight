@@ -398,10 +398,12 @@ fn blowing_up_is_told_once_and_the_insurer_makes_her_whole() {
 
 /// How crews do against each gang. For setting the numbers in raiders.ron:
 /// cargo test --release -p tl-combat --test fights -- --ignored --nocapture balance
+/// `CLUMSY=0.05` is a beginner: aims that wide, turns half as well, and flies straight.
 #[test]
 #[ignore = "prints a table"]
 fn balance() {
     const CAT: EntityId = EntityId(12);
+    let clumsy: f64 = std::env::var("CLUMSY").map_or(0.0, |c| c.parse().unwrap());
     let gangs: [&[&str]; 10] = [&["scrap"], &["digger"], &["wren"], &["stoat"], &["stoat", "scrap"], &["scrap", "digger"], &["magpie"], &["wren", "scrap"], &["drudge", "scrap"], &["magpie", "wren"]];
     for gang in gangs {
         for crew in 1..=3 {
@@ -419,6 +421,10 @@ fn balance() {
                             s.step();
                             s.combat.ask(TERN, ANN, Ask::Order(Order::Preset(Preset::Fight))).unwrap();
                             for i in 0..30 * 300 {
+                                if i % 30 == 0 {
+                                    let mark = s.combat.npcs().map(|n| n.0).filter(|id| s.combat.systems(*id).is_some_and(|(s, spec)| s.status(spec) == Status::Working)).min_by_key(|id| s.gap(*id).unwrap().0.length() as u64);
+                                    let _ = s.combat.ask(TERN, ANN, Ask::Target(mark));
+                                }
                                 let left = s.combat.npcs().filter(|n| s.combat.systems(n.0).is_some_and(|(s, spec)| s.status(spec) == Status::Working)).map(|n| n.0).min_by_key(|id| s.gap(*id).unwrap().0.length() as u64);
                                 let Some(id) = left else { return (true, i / 30, s.sys().hull) };
                                 let (mine, spec) = s.combat.systems(TERN).unwrap();
@@ -426,11 +432,17 @@ fn balance() {
                                     return (false, i / 30, 0.0);
                                 }
                                 let (gap, drift) = s.gap(id).unwrap();
-                                let nose = (s.ship.pose.rot.inverse() * (gap + drift * gap.length() / 1100.0)).normalize();
+                                let t = i as f64 / 30.0;
+                                let wide = DVec3::new((t * 1.1 + seed as f64).sin(), (t * 1.7).sin(), 0.0) * clumsy;
+                                let nose = ((s.ship.pose.rot.inverse() * (gap + drift * gap.length() / 1100.0)).normalize() + wide).normalize();
                                 let (axis, angle) = DQuat::from_rotation_arc(DVec3::NEG_Z, nose).to_axis_angle();
-                                s.levers.rotate = (axis * angle * 3.0 / s.spec.limits.turn_rate).clamp(DVec3::NEG_ONE, DVec3::ONE);
+                                let quick = if clumsy > 0.0 { 1.5 } else { 3.0 };
+                                s.levers.rotate = (axis * angle * quick / s.spec.limits.turn_rate).clamp(DVec3::NEG_ONE, DVec3::ONE);
                                 let side = if i / 90 % 2 == 0 { 1.0 } else { -1.0 };
                                 s.levers.translate = DVec3::new(side, if i / 60 % 2 == 0 { 1.0 } else { -1.0 }, 0.0);
+                                if clumsy > 0.0 {
+                                    s.levers.translate = DVec3::ZERO;
+                                }
                                 let hands = PilotInput { aim: nose, trigger: 1, ..s.levers };
                                 s.combat.control(TERN, ANN, &hands);
                                 s.combat.control(TERN, BOB, &hands);
@@ -615,6 +627,44 @@ fn raiders_spread_out_over_the_ships_there_are() {
     assert_eq!((after(TERN, &s), after(friend, &s)), (2, 2));
 }
 
+/// A hand that wanders 0.03 radians hit nothing and always lost, until the guns leaned to the mark.
+#[test]
+fn a_beginner_who_marks_the_raider_hits_it() {
+    let hits = |marked: bool| {
+        let mut s = Sim::new("tern", 3);
+        let id = s.raider("scrap", DVec3::NEG_Z * 500.0);
+        s.step();
+        if marked {
+            s.combat.ask(TERN, ANN, Ask::Target(Some(id))).unwrap();
+        }
+        for _ in 0..30 * 10 {
+            let Some((gap, drift)) = s.gap(id) else { break };
+            let lead = s.ship.pose.rot.inverse() * (gap + drift * gap.length() / 1100.0);
+            let aim = lead.normalize() + DVec3::X * 0.025;
+            s.combat.control(TERN, ANN, &PilotInput { aim, trigger: 1, ..Default::default() });
+            s.step();
+        }
+        s.told.iter().filter(|(_, t)| matches!(t, Tell::Hit { ship, .. } if *ship == id)).count()
+    };
+    let (helped, alone) = (hits(true), hits(false));
+    assert!(helped > alone * 2 + 1, "{helped} {alone}");
+}
+
+/// Only gunners and scanners could, so an engineer in a turret had nothing to aim by.
+#[test]
+fn an_engineer_marks_a_ship_once_they_have_a_turret() {
+    let (model, turret) = ("magpie", 1);
+    let spec = tl_systems::SystemsSpec::named(model).unwrap();
+    let seat = spec.seats.iter().find(|s| s.role == tl_systems::Role::Engineer).unwrap();
+    let mut s = Sim::new(model, 3);
+    s.people = vec![(BOB, spec.rooms[seat.room].at, Some(&*seat.name.clone().leak()))];
+    let id = s.raider("scrap", DVec3::NEG_Z * 900.0);
+    s.step();
+    s.combat.ask(TERN, BOB, Ask::Target(Some(id))).unwrap_err();
+    s.combat.ask(TERN, BOB, Ask::Order(Order::Turret(Some(turret)))).unwrap();
+    s.combat.ask(TERN, BOB, Ask::Target(Some(id))).unwrap();
+}
+
 #[test]
 fn the_gangs_grow_with_a_ship_that_wins_and_shrink_with_one_that_loses() {
     let size = |form: i32| {
@@ -642,8 +692,9 @@ fn the_gangs_grow_with_a_ship_that_wins_and_shrink_with_one_that_loses() {
         }
         total
     };
-    let (low, even, high) = (size(-1), size(0), size(6));
-    assert!(low < even && even < high, "{low} {even} {high}");
+    // A new ship begins gently, and four wins make it even.
+    let (lost, new, even, high) = (size(-1), size(0), size(4), size(10));
+    assert!(lost <= new && new < even && even < high, "{lost} {new} {even} {high}");
 }
 
 impl Sim {

@@ -27,6 +27,8 @@ func _run() -> void:
 		if a.begins_with("--seconds="): pilot.left = float(a.trim_prefix("--seconds="))
 		if a.begins_with("--only="): pilot.only = a.trim_prefix("--only=").split(",")
 		if a == "--gunner": pilot.gunner = true
+		if a.begins_with("--ship="): pilot.ship = a.trim_prefix("--ship=")
+		if a.begins_with("--seat="): pilot.seat = a.trim_prefix("--seat=")
 	RenderingServer.render_loop_enabled = pilot.shots == ""
 	var boot: Node = load("res://boot/boot.tscn").instantiate()
 	root.add_child(boot)
@@ -34,12 +36,40 @@ func _run() -> void:
 	pilot.game = game
 	game.combat.connect(pilot.on_news)
 	root.add_child(pilot)
+	if pilot.ship != "":
+		while boot.ui.state.combat.is_empty():
+			await process_frame
+		var old: int = boot.ui.state.combat["ship"]
+		game.request({"type": "Say", "channel": "Nearby", "text": "/ship %s fly" % pilot.ship})
+		var wait := 10.0
+		while wait > 0.0 and boot.ui.state.combat.get("ship", old) == old:
+			wait -= 0.1
+			await create_timer(0.1).timeout
+		if wait <= 0.0:
+			printerr("no %s to borrow" % pilot.ship)
+			quit(1)
+			return
 	if pilot.gunner:
 		while boot.ui.state.combat.is_empty():
 			await process_frame
 		game.request({"type": "LeaveSeat"})
 		await create_timer(0.7).timeout
-		game.request({"type": "Interact", "target": boot.ui.state.combat["ship"], "point": "seat_copilot"})
+		# Straight across the room, asking for the seat until it is in reach.
+		var tries := 40
+		pilot.walking = true
+		while tries > 0 and boot.ui.state.combat["role"] == null:
+			tries -= 1
+			game.request({"type": "Interact", "target": boot.ui.state.combat["ship"], "point": pilot.seat})
+			await create_timer(0.3).timeout
+		pilot.walking = false
+		if boot.ui.state.combat["role"] == null:
+			printerr("could not reach %s from %s" % [pilot.seat, boot.get_node("Entities").ships[boot.ui.state.combat["ship"]].global_transform.affine_inverse() * game.transform_of(game.local_state()["id"]).origin])
+			quit(1)
+			return
+		await create_timer(1.0).timeout
+		# Seats without a turret of their own take a free one, as a player would.
+		if boot.ui.state.context != "gunner":
+			pilot._key(KEY_C)
 
 
 ## After the controls and before Game, as Levers are.
@@ -51,9 +81,13 @@ class Pilot:
 	## Which news gets a picture.
 	var only: PackedStringArray = ["Fired theirs", "Hit theirs", "Hit ours", "view"]
 	var gunner := false
+	## A ship to borrow first, which needs a server with `--preview ships`, and the seat to fight from.
+	var ship := ""
+	var seat := "seat_copilot"
 	var left := 60.0
 	var seen := {}
 	var taken := {}
+	var walking := false
 	var _said := 0.0
 	var _down := false
 	var _mark := 0.0
@@ -74,6 +108,13 @@ class Pilot:
 	func _process(dt: float) -> void:
 		var s: Dictionary = boot.ui.state.combat
 		if s.is_empty():
+			return
+		if walking:
+			var model: ShipModel = boot.get_node("Entities").ships[s["ship"]]
+			for x: Dictionary in model.data.seats:
+				if x["name"] == seat:
+					var to: Vector3 = x["pos"] - model.global_transform.affine_inverse() * game.transform_of(game.local_state()["id"]).origin
+					game.set_foot({"yaw": atan2(-to.x, -to.z), "move_dir": [sin(Time.get_ticks_msec() * 0.002) * 1.4, 0, -1]}) # around what is in the way
 			return
 		left -= dt
 		_said -= dt
