@@ -4,7 +4,10 @@
 //! carries requests, replies and events, which must all arrive exactly once even if the
 //! connection drops and comes back.
 //!
-//! * Client half: [`Client`], [`InputClock`], [`Predictor`], [`RemoteView`].
+//! Voice goes in datagrams of its own, straight from one player to those who may hear them.
+//!
+//! * Client half: [`Client`], [`InputClock`], [`Predictor`], [`RemoteView`],
+//!   [`voice::Microphone`], [`voice::Voices`].
 //! * Server half: [`Server`], [`InputBuffer`].
 //! * Testing: [`badlink::BadLink`], a UDP relay that delays, drops, repeats and reorders.
 //!
@@ -20,6 +23,7 @@ mod input;
 mod predict;
 mod server;
 mod view;
+pub mod voice;
 pub mod wire;
 
 pub use client::{Client, ClientEvent, ConnectOptions, EndReason, LinkStats};

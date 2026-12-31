@@ -94,6 +94,8 @@ Something people bump into also goes in `Game::around`, which `step_person` gets
 
 - Leaving a seat or a ship: `leave_seat`. Taking a seat: `sit`.
 - Connection lost: `leave`. The body stays for five minutes, so do not clean up yet.
+- Ship of someone who has gone: it may be moved out of its hangar (`make_way` in `rescue.rs`) when others wait for one, and comes back when they join.
+- Whether people can walk out of a ship: ask `can_leave`, not `on_ground`, because a wreck may have no legs.
 - Body removed: the first lines of `step`. Close whatever they had open here.
 
 ## Friends, parties and companies
@@ -106,6 +108,10 @@ Something people bump into also goes in `Game::around`, which `step_person` gets
 - Players see where someone is only inside a party, and whether they are online only as a friend, in the party or in the company.
 
 Known limits: nobody moves to another copy of the star system while this is on. A borrower who never lands keeps a lent ship until the owner comes aboard. Contracts between players are not shared with the party. Two players can have the same name, and then neither can be found by it.
+
+## Voice
+
+`tl_net` passes speech on as it arrives, by what `Game::hearing` says once every six ticks and whenever someone new speaks: people within 30 m who can see each other and have not blocked each other. A rule about who may hear whom goes in that function. Sound is never kept.
 
 ## Tests that every feature needs
 

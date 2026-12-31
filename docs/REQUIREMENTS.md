@@ -154,15 +154,15 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **CHR-006** Three pack sizes with weight; removable and shareable. _Accept:_ Over-limit load tires faster and jumps lower; light chest refuses heavy pack. (step 3; C06)
 - [ ] **CHR-007** Suits show warmth, air and dose; coldest and hottest piece both count. _Accept:_ Wrong suit gives minutes, not instant death, on Sill and Vantry midday. (step 5; C07; P09)
 - [ ] **CHR-008** Slow hunger and thirst; hot meal gives small long stamina boost. _Accept:_ About one meal per several-hour session; galley works. (step 7; C08)
-- [ ] **CHR-009** Six body parts, three injury steps, armour shows damage. _Accept:_ Each part and step has a symptom test. (step 4; C09; brief on foot)
+- [x] **CHR-009** Six body parts, three injury steps, armour shows damage. _Accept:_ Each part and step has a symptom test. (step 4; C09; brief on foot) _Evidence:_ `crates/tl-body/tests/body.rs`: `every_part_and_step_has_a_symptom`; the locker and the Gear page list what is left of each plate (`client/fight/tests/run.gd`).
 - [ ] **CHR-010** Three grades of medical bed; ship sick bay is middle grade and needs stock. _Accept:_ Respawn range follows grade; empty stock blocks it. (step 4; C10; brief on foot)
 - [ ] **CHR-011** Downed state: talk, light flare, press one wound, be rescued. _Accept:_ Each action slows or signals as designed. (step 4; C11; brief on foot)
-- [ ] **CHR-012** Equipped gear returns worn; backpack items stay on the body. _Accept:_ Item totals before and after death are equal. (step 4; C12; brief failure)
+- [x] **CHR-012** Equipped gear returns worn; backpack items stay on the body. _Accept:_ Item totals before and after death are equal. (step 4; C12; brief failure) _Evidence:_ `crates/tl-server/tests/fight.rs`: `shots_go_through_armour_put_someone_down_and_death_loses_nothing`.
 - [ ] **CHR-013** Armour lowers turning tolerance, shown per piece. _Accept:_ Blackout threshold falls by the displayed amount. (step 4; C13)
 - [ ] **CHR-014** Nine clothing kinds with local shop styles. _Accept:_ Eyewear, footwear, gloves, headgear, legwear, outerwear, shirts, belts, patches all sold. (step 5; C14)
 - [ ] **CHR-015** Maker colours plus free paint of two colours, trim, wear, number; crew schemes. _Accept:_ Saved scheme applies to all crew. (step 4; C15)
 - [x] **CHR-016** Five armour makers, three weights each, readable by outline. _Accept:_ Harrow, Ostrell, Reefwright, Calloway & Finch, Dray & Sons pass a silhouette test. (step 4; C16; #people) _Evidence:_ `python art/gear/check_armour.py outline`: all 15 sets matched to their maker from five angles they were not learned at, 64 pixels tall. No person has been asked yet.
-- [ ] **CHR-017** Suit locker screen as pictured. _Accept:_ Shows weight, protection, heat range and flying effect live. (step 4; #people; brief UI)
+- [x] **CHR-017** Suit locker screen as pictured. _Accept:_ Shows weight, protection, heat range and flying effect live. (step 4; #people; brief UI) _Evidence:_ `crates/tl-gear/tests/locker.rs`: `the_locker_lines_say_what_changes_and_whether_it_is_good`; `client/gear/tests/locker_screen_test.gd` for the screen; `client/fight/tests/play.gd` wears and removes a piece on a real server. Behind the `fight` preview.
 - [x] **CHR-018** **[STEP 1]** Walk, run, climb, swim and zero-g movement. _Accept:_ All pass the ANI checks at every speed and direction. (step 1; brief on foot) _Evidence:_ `crates/tl-foot/tests/mover.rs` for the movement; `crates/tl-foot/src/anim/tests.rs` for the animation, with the tests under ANI-001 and ANI-002 and `every_change_of_stance_is_smooth_whenever_it_happens`.
 
 ## GUN: Guns on foot
@@ -172,7 +172,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **GUN-003** Bullets, rail, beam and cutting heat. _Accept:_ Bullets weigh and kick more in low gravity; energy guns use batteries and heat. (step 4; G03)
 - [ ] **GUN-004** Eight part places on a rifle, plus handle and finish. _Accept:_ Sight, muzzle, barrel, shroud, front grip, light, stock, magazine; size and maker limits enforced. (step 4; G04)
 - [x] **GUN-005** About 40 functional parts. _Accept:_ At least 40 parts, none colour-only. (step 4; G05; brief on foot) _Evidence:_ `crates/tl-gear/tests/data.rs`: `every_part_gains_and_costs` over 44 parts; each has a model (`tests/models.rs`: `every_part_has_a_model`).
-- [ ] **GUN-006** Every part has a gain and a cost, shown before buying. _Accept:_ Data test fails any part without both; seven bars shown. (step 4; G06; brief on foot; #guns)
+- [x] **GUN-006** Every part has a gain and a cost, shown before buying. _Accept:_ Data test fails any part without both; seven bars shown. (step 4; G06; brief on foot; #guns) _Evidence:_ `crates/tl-gear/tests/data.rs`: `every_part_gains_and_costs`; `client/gear/tests/locker_screen_test.gd` for the bars. Behind the `fight` preview.
 - [ ] **GUN-007** Per-gun fire modes with a moving lever, charge rail, held cutter. _Accept:_ Lever animates before mode changes. (step 4; G07)
 - [ ] **GUN-008** Magazines keep count, pack reload is longer, three round types. _Accept:_ Rounds are conserved through every reload and refill. (step 4; G08)
 - [ ] **GUN-009** One handling sum from weight, length, stock, grip. _Accept:_ Long guns swing slower in corridors. (step 4; G09)
@@ -183,7 +183,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **GUN-014** **[STEP 1]** One Dray & Sons multi-tool with beam, cutter, drill, med, patch, scan. _Accept:_ Tool exists at step 1 with beam, patch and scan working; other heads open with their jobs. (step 1; G14)
 - [ ] **GUN-015** Craft guns from maker plans; better ore, better barrel; maker's name on it. _Accept:_ Creator name persists through trade. (step 7; G15)
 - [ ] **GUN-016** Dust and ice slow guns; warning sound well before a jam; quick clear. _Accept:_ Warning always precedes first jam. (step 4; G16)
-- [ ] **GUN-017** Workbench screen and firing range before purchase. _Accept:_ Part change preview equals actual stats; range test needs no purchase. (step 4; #guns; brief UI)
+- [x] **GUN-017** Workbench screen and firing range before purchase. _Accept:_ Part change preview equals actual stats; range test needs no purchase. (step 4; #guns; brief UI) _Evidence:_ `crates/tl-gear/tests/locker.rs`: `the_workbench_preview_is_the_gun_you_get`; `crates/tl-gear/tests/range.rs`: `every_gun_can_be_tried_and_reloaded_for_nothing`; `client/gear/tests/range_test.gd`. Behind the `fight` preview.
 
 ## WLD: World
 

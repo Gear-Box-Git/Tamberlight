@@ -604,11 +604,56 @@ func _draw_ranges(m: ShipModel) -> void:
 			_ok(drawn >= 1 and drawn <= 2 and (not aboard or drawn == 1), "%d levels drawn at %d m" % [drawn, metres])
 
 
+## Far off, one level casts the shadow, and it is the plainest. Aboard and at Ultra each level casts its own.
+func _far_shadows(m: ShipModel) -> void:
+	var casts := func(level: int) -> bool:
+		return m._levels[level].find_children("*", "GeometryInstance3D", true, false).any(func(g: GeometryInstance3D) -> bool:
+			return not g in m._shades and g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	var shades := func() -> bool: return not m._shades.is_empty() and m._shades.all(func(s: MeshInstance3D) -> bool: return s.visible)
+	m.set_quality(2, 2, 2)
+	m.set_aboard(false)
+	_ok(shades.call() and casts.call(0) and not casts.call(1), "far off the plain outside casts the shadow")
+	m.set_quality(3, 2, 2)
+	_ok(not shades.call() and casts.call(1), "at Ultra each outside casts its own shadow")
+	m.set_quality(2, 2, 2)
+	m.set_aboard(true)
+	_ok(not shades.call(), "aboard there is no second shadow")
+	m.set_aboard(false)
+	var near := m._levels[0].find_children("*", "GeometryInstance3D", true, false)
+	_ok(near.all(func(g: GeometryInstance3D) -> bool: return g.layers & (ShipModel.DETAIL_LAYER | ShipModel.OUTSIDE_LAYER) == ShipModel.DETAIL_LAYER), "a place's lamps take the plain shadow near by")
+	m.set_quality(3, 2, 2)
+	_ok(near.all(func(g: GeometryInstance3D) -> bool: return g.layers & (ShipModel.DETAIL_LAYER | ShipModel.OUTSIDE_LAYER) == ShipModel.OUTSIDE_LAYER), "and the exact one at Ultra")
+	m.set_quality(2, 2, 2)
+	m.set_aboard(false)
+
+
+## Small fittings of a room behind a shut door are not drawn, and shadows are not switched off and on in between.
+func _out_of_sight(m: ShipModel) -> void:
+	m.set_quality(2, 2, 2)
+	m.set_aboard(true)
+	for r: Dictionary in _json.rooms:
+		m.see_rooms_from(m.data.room(r.name).min.lerp(m.data.room(r.name).max, 0.5))
+		for k in m.data.rooms.size():
+			var part := m.find_child("small_" + String(m.data.rooms[k].name), true, false) as Node3D
+			if part:
+				_ok(part.visible == (m._in_sight[k] == 1), "%s seen from %s" % [part.name, r.name])
+	var before := m._lamps.map(func(l: Light3D) -> bool: return l.shadow_enabled)
+	m.set_lamp_shadows(1, 1)
+	_ok(m._lamps.map(func(l: Light3D) -> bool: return l.shadow_enabled) == before, "asking again changes no shadows")
+	for l in m._lamps:
+		_ok(l.shadow_caster_mask & ShipModel.INSIDE_LAYER == l.light_cull_mask & ShipModel.INSIDE_LAYER, "%s draws shadows of what it lights" % l.name)
+	m.set_aboard(false)
+	for n: Node3D in m.find_children("small_*", "GeometryInstance3D", true, false):
+		_ok(n.visible, "%s is back for someone outside" % n.name)
+
+
 func _quality(m: ShipModel) -> void:
 	root.add_child(m)
 	var camera := Camera3D.new()
 	m.add_child(camera)
 	camera.make_current()
+	_out_of_sight(m)
+	_far_shadows(m)
 	var last_small := -1.0
 	var far: Array[Array] = []
 	for q in 4:
@@ -656,16 +701,16 @@ func _own_hull(m: ShipModel) -> void:
 		outside.append_array(m.find_child("Outside%d" % i, false, false).find_children("*", "GeometryInstance3D", true, false))
 	for g: GeometryInstance3D in outside:
 		before[g] = g.layers
-		_ok(g.layers & ShipModel.OUTSIDE_LAYER != 0, "%s is not with the rest of the world" % g.name)
+		_ok(g.layers & (ShipModel.OUTSIDE_LAYER | ShipModel.DETAIL_LAYER | ShipModel.SHADE_LAYER) != 0, "%s is not with the rest of the world" % g.name)
 	m.set_aboard(true)
 	for g: GeometryInstance3D in m.find_children("*", "GeometryInstance3D", true, false):
-		_ok(g.layers & ~skip == 0, "%s shows in a camera that leaves out its own ship" % g.name)
+		_ok(g.layers & ~skip == 0 or g in m._shades, "%s shows in a camera that leaves out its own ship" % g.name)
 	for g: GeometryInstance3D in outside:
 		_ok(g.layers & ShipModel.INSIDE_LAYER == before[g] & ShipModel.INSIDE_LAYER, "%s lost its indoor side" % g.name)
 		for l: Dictionary in _json.lamps:
 			var n := m.find_child(l.name, false, false) as Light3D
 			if n.light_cull_mask != ShipModel.INSIDE_LAYER:
-				_ok(n.light_cull_mask & g.layers != 0, "%s misses %s while aboard" % [n.name, g.name])
+				_ok(n.light_cull_mask & g.layers != 0 or g in m._shades, "%s misses %s while aboard" % [n.name, g.name])
 	m.set_aboard(false)
 	for g: GeometryInstance3D in outside:
 		_ok(g.layers == before[g], "%s does not go back" % g.name)
@@ -685,6 +730,8 @@ func _print(m: ShipModel) -> void:
 
 func _heat(m: ShipModel) -> void:
 	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+		if mi in m._shades:  # never seen, only its shadow
+			continue
 		for i in mi.mesh.get_surface_count():
 			var raw := mi.mesh.surface_get_material(i) as BaseMaterial3D
 			if raw and (raw.resource_name.begins_with("tile") or (raw.resource_name == "paint" and raw.emission_texture)):

@@ -22,7 +22,7 @@ static func make(l: UiGameLink) -> UiChatBox:
 	h.add_child(b._to)
 	b.edit = LineEdit.new()
 	b.edit.max_length = 240
-	b.edit.placeholder_text = "Type, then Enter"
+	b.edit.placeholder_text = "Type, then Enter. Lost? /stuck. Ship stuck? /tow"
 	b.edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.edit.keep_editing_on_text_submit = false
 	h.add_child(b.edit)

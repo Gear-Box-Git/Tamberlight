@@ -65,7 +65,7 @@ def furnish(p):
     for x in (-33.0, -28.6):
         p.put("hp_table", (x, F, 6.6), 90)
     p.put("hp_stove", (-24.9, F, 8.9), -135)
-    p.put("hp_job_board", (-30, F, 9.8), 180)
+    p.put("hp_job_board_refinery", (-30, F, 9.8), 180)
     p.point("term_jobs", "terminal", (-30, F, 8.9), 1.8, label="Job board")
     p.put("pr_locker", (-35.52, F, 8.8), 90)
     p.put("hp_bucket", (-25.0, F, 3.0))

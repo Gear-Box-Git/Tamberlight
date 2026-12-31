@@ -7,7 +7,9 @@ extends Node
 ## picture is, never how far a player can see: air is equally thick at every level.
 
 ## Layers that hold rooms. The glow of Ondra has no shadow, so it must not reach them.
-const ROOMS := Place.INDOOR_LAYER | ShipModel.INSIDE_LAYER
+const ROOMS := Place.INDOOR_LAYER | Place.SHUT_LAYER | ShipModel.INSIDE_LAYER
+
+const ALL_LAYERS := 0xFFFFFFFF & ~ShipModel.SHADE_LAYER
 
 ## Environment values that are the same at every level.
 const ALWAYS := {
@@ -190,12 +192,15 @@ func _process(dt: float) -> void:
 	var thick := 0.0
 	var tint := Color.BLACK
 	var indoors := false
+	var sunny := true  # the Sun can shine into the room the camera is in
 	for r in _rooms:
 		r.look_from(cam.global_position)
 		if r.air_here > thick:
 			thick = r.air_here
 			tint = r.air_tint
-		indoors = indoors or r.in_room
+		if r.in_room:
+			indoors = true
+			sunny = r.place.lets_in(_sun.global_basis.z)
 	_env.volumetric_fog_enabled = _air and thick > 0.0
 	# Without light in the air, plain fog hides as much. It stops thickening where the cells do.
 	_env.fog_enabled = not _air and thick > 0.0
@@ -208,6 +213,17 @@ func _process(dt: float) -> void:
 		_env.fog_light_color = tint
 		_env.fog_sky_affect = 0.0
 	_sun.directional_shadow_max_distance = ROOM_SUN_FAR if indoors else SUN_FAR[Quality.level("shadows")]
+	# Under a place's roof the hull keeps the Sun off a ship's rooms, so they need not be drawn into its shadows.
+	# Nor, from out in space, do a station's walls let it reach the things in its rooms.
+	var hidden := 0
+	if indoors:
+		hidden = ShipModel.INSIDE_LAYER
+	elif not (world.surroundings as Dictionary).has("planet"):
+		hidden = Place.INDOOR_LAYER | Place.SHUT_LAYER
+	_sun.shadow_caster_mask = ALL_LAYERS & ~hidden
+	# Where it cannot reach, it lights nothing in the room, so there are no shadows to draw. Skins outside stay lit.
+	_sun.shadow_enabled = sunny
+	_sun.light_cull_mask = ALL_LAYERS if sunny else Place.HULL_LAYER
 	var open := ROOM_EXPOSURE if indoors else EXPOSURE
 	_env.tonemap_exposure = lerpf(open, _env.tonemap_exposure, exp(-dt * 3.0))
 	# In space only a planet's face lights the shadows, and the pictures keep them near black.

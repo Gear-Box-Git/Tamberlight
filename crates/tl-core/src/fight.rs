@@ -1,0 +1,339 @@
+//! Messages about fighting on foot, injuries and the law. All of them travel inside
+//! `Action::Fight` and `GameEvent::Fight`, and a server without `--fighting` refuses them.
+//!
+//! Guns, parts, armour and thrown things go by their names in `data/gear`.
+
+use crate::{person::Limb, EntityId, Pose};
+use glam::DVec3;
+use serde::{Deserialize, Serialize};
+
+/// How a player holds what is in their hands, sent with every input.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GunHold {
+    #[default]
+    Lowered,
+    Ready,
+    Aiming,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RoundKind {
+    #[default]
+    Standard,
+    HardTip,
+    Hot,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum FightAction {
+    /// Take a gun in hand, by its place in `FightEvent::Kit`, or put it away.
+    Draw { gun: Option<u8> },
+    Reload { round: RoundKind },
+    NextMode,
+    /// Free a jammed gun.
+    Clear,
+    /// A swing of the blade. From behind someone who has not noticed it takes them down: dead, or
+    /// out cold but alive.
+    Strike { alive: bool },
+    Throw { kind: String, dir: DVec3 },
+    /// Press the wound that bleeds most, or stop. For someone who is down.
+    Press { on: bool },
+    /// A light that everyone near can see and that shows on friends' maps. For someone who is down.
+    Flare,
+    /// Stop waiting for help.
+    LetGo,
+    /// Dress wounds, then help up. The person themselves, or someone within reach.
+    Treat { who: EntityId },
+    /// Seal a torn suit by hand.
+    PatchSuit { who: EntityId },
+    /// Take what lies with a body.
+    Search { who: EntityId },
+    /// Lie down in a bed: it mends, and it is where they wake after dying.
+    Rest { target: EntityId, point: String },
+    /// Ask what a locker or counter holds. Answered with `FightEvent::Shelf`.
+    Browse { target: EntityId, point: String },
+    Buy { target: EntityId, point: String, id: String, count: u32 },
+    /// Wear or put away a stored piece, or carry or store a gun, by its place in `Shelf::stored`.
+    Take { stored: u16 },
+    Store { gun: u8 },
+    FitPart { gun: u8, part: String },
+    /// Take off a worn piece by its place, such as `chest`, with whatever hangs from it. Stored.
+    TakeOff { slot: String },
+    RemovePart { gun: u8, part: String },
+    /// Paint what is worn. Each piece uses the colours it has a place for.
+    Paint { paint: Paint },
+    /// Bring in someone who is wanted and helpless or has given up.
+    Arrest { who: EntityId },
+    GiveUp,
+    PayFines,
+    Forgive { crime: u64 },
+    JoinMarshals,
+    Shift { on: bool },
+    /// Stop someone as a marshal. The server looks for the cause itself.
+    Stop { who: EntityId },
+    /// In the Hale mine: dig, weigh, mend, cook, or try the way out, at a point there.
+    Labour { target: EntityId, point: String },
+    Favour { to: EntityId, seconds: u32 },
+}
+
+/// How someone looks to everyone near.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Fettle {
+    #[default]
+    Up,
+    Down,
+    /// Down, with a hand on the wound.
+    Pressing,
+    /// Out cold or dead: nobody can tell from a distance.
+    Still,
+    GivenUp,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Paint {
+    /// Main, second and trim, as red, green and blue. `None` leaves the maker's own colour.
+    pub colours: [Option<[u8; 3]>; 3],
+    /// Painted on the chest, shoulders and pack. Up to `Paint::HIGHEST`.
+    pub number: Option<u16>,
+}
+
+impl Paint {
+    pub const HIGHEST: u16 = 999;
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GunCard {
+    pub id: String,
+    pub name: String,
+    pub parts: Vec<String>,
+    pub loaded: u32,
+    pub capacity: u32,
+    /// Rounds that fit it, on the belt, in the pack and loose.
+    pub spare: u32,
+    pub mode: u8,
+    pub modes: u8,
+    /// 0 to 1.
+    pub condition: f32,
+    pub dirt: f32,
+    /// Some makers' guns each differ a little, by this number.
+    pub seed: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PieceCard {
+    /// Such as `ostrell_medium_chest`: maker, weight and place.
+    pub id: String,
+    pub name: String,
+    /// What is left of each side, 0 to 1.
+    pub sides: [f32; 4],
+}
+
+/// Everything on the player's own person.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct KitCard {
+    pub guns: Vec<GunCard>,
+    pub in_hand: Option<u8>,
+    pub worn: Vec<PieceCard>,
+    pub paint: Paint,
+    pub blade: Option<String>,
+    pub thrown: Vec<(String, u32)>,
+    pub dressings: u32,
+    pub weight_kg: f32,
+    pub limit_kg: f32,
+}
+
+/// The gun in hand at this moment, for the crosshair and the counter.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Hands {
+    pub raised: f32,
+    pub aimed: f32,
+    /// Degrees either side that the sights wander.
+    pub sway: f32,
+    /// Half angle of the shot cone, degrees.
+    pub cone: f32,
+    pub heat: f32,
+    pub loaded: u32,
+    pub spare: u32,
+    pub jammed: bool,
+    pub reloading: bool,
+    /// Breath spent, 0 to 1.
+    pub winded: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ShelfRow {
+    pub id: String,
+    pub name: String,
+    /// `gun`, `part`, `armour`, `ammo`, `thrown`, `blade` or `care`.
+    pub kind: String,
+    pub price: i64,
+    pub line: String,
+    /// `None` where it never runs out.
+    pub left: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StoredCard {
+    pub id: String,
+    /// What is left of each side of an armour piece, 0 to 1.
+    pub sides: Option<[f32; 4]>,
+    /// The parts on a gun.
+    pub parts: Vec<String>,
+}
+
+/// One small thing a gun did, by its name in `tl-gear`'s `GunEvent`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum GunMoment {
+    Empty,
+    TooHot,
+    LeverMoving(u8),
+    Rough,
+    Jammed,
+    Cleared,
+    ReloadStarted { from_pack: bool },
+    MagazineOut,
+    MagazineIn,
+    Opened,
+    RoundIn,
+    Closed,
+    ReloadDone,
+    NothingToLoad,
+}
+
+/// One shot of a [`Burst`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Fired {
+    /// Ticks since the first shot of its burst.
+    pub after: u8,
+    dir: [i16; 3],
+}
+
+impl Fired {
+    pub fn new(after: u8, dir: DVec3) -> Self {
+        Self { after, dir: (dir.normalize_or(DVec3::NEG_Z) * f64::from(i16::MAX)).round().as_i16vec3().to_array() }
+    }
+    /// Where it went, in the shooter's own frame: within 3 cm at a kilometre of what was asked.
+    /// The server judges hits by this too, so that what is drawn is what hits.
+    pub fn dir(&self) -> DVec3 {
+        DVec3::from(self.dir.map(f64::from)).normalize_or(DVec3::NEG_Z)
+    }
+}
+
+/// Shots told of together, while someone keeps firing.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Burst {
+    pub round: RoundKind,
+    pub kick: f32,
+    /// Degrees by which pellets stray.
+    pub cone: f32,
+    pub seed: u64,
+    /// The shooter's eye at the first of them, in their own frame.
+    pub from: DVec3,
+    pub shots: Vec<Fired>,
+}
+
+impl Burst {
+    /// The pellets and spread of the shot in this place follow from this.
+    pub fn seed(&self, place: usize) -> u64 {
+        self.seed.wrapping_add((place as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Work {
+    Dressing,
+    HelpingUp,
+    PatchingSuit,
+    Digging,
+    Mending,
+    Cooking,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Threat {
+    Calm,
+    Watch,
+    Crackdown,
+    Lockdown,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CrimeCard {
+    pub id: u64,
+    /// As in `tl-law`, such as `Murder`.
+    pub crime: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct RecordCard {
+    pub wanted: bool,
+    pub crimes: Vec<CrimeCard>,
+    pub fines: i64,
+    pub bounty: i64,
+    /// Seconds in the Hale mine if caught now.
+    pub sentence: i64,
+    /// `None` without a badge.
+    pub rank: Option<String>,
+    pub on_shift: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum FightEvent {
+    // About the player themselves.
+    Kit(KitCard),
+    Hands(Hands),
+    /// Injuries beyond `PersonOwn::limbs`. `left` is how long someone down still has, in seconds.
+    Hurt { bleeding: [bool; 6], blood: f32, blur: f32, can_run: bool, left: Option<f32> },
+    /// Something that takes time has started, or `None` when it stops or is done.
+    Doing { work: Option<Work>, seconds: f32 },
+    /// Waking in a bed after this many seconds.
+    Died { by: Option<EntityId>, wakes_in: f32 },
+    Woke { place: String },
+    /// What a locker or counter sells, and what is stored there.
+    Shelf { rows: Vec<ShelfRow>, stored: Vec<StoredCard> },
+    Record(RecordCard),
+    /// A shot that did no lasting harm hit someone it should not have.
+    Warning,
+    /// A marshal has stopped the player.
+    Stopped { by: EntityId },
+    /// This crime against the player can be forgiven.
+    Wronged { by: String, crime: u64 },
+    /// The law where the player is now. `None` where there is none.
+    Area { name: String, threat: Option<Threat>, tax_bp: i64 },
+    /// Seconds left in the Hale mine and grams dug by each block. `None` on walking free.
+    Prison { left: Option<i64>, block: u8, dug: Vec<i64> },
+    // About someone in sight.
+    Holding { who: EntityId, gun: Option<(String, Vec<String>)>, hold: GunHold },
+    /// Each piece with how worn it is, in tenths.
+    Wearing { who: EntityId, pieces: Vec<(String, u8)>, paint: Paint },
+    /// Guns they carry and do not hold, with their parts.
+    Slung { who: EntityId, guns: Vec<(String, Vec<String>)> },
+    Fettle { who: EntityId, how: Fettle },
+    Gun { who: EntityId, what: GunMoment },
+    /// The shooter hears of each shot at once, and everyone else of a few at a time.
+    Shots { who: EntityId, burst: Burst },
+    /// A shot or blow landed. `plate`: armour took most of it.
+    Struck { who: EntityId, limb: Limb, plate: bool },
+    Swung { who: EntityId },
+    /// Wanted for a serious crime, or no longer.
+    Wanted { who: EntityId, wanted: bool },
+    /// Something thrown, flare included. It flies by the rules in `tl-gear`.
+    Thrown { id: u64, kind: String, at: Pose, vel: DVec3 },
+    /// It went off, or came to rest.
+    Went { id: u64, kind: String, at: Pose },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shot_keeps_its_direction_when_sent() {
+        for i in 0..500 {
+            let (a, b) = (f64::from(i) * 0.37, f64::from(i) * 0.11);
+            let dir = DVec3::new(a.sin() * b.cos(), b.sin(), a.cos() * b.cos());
+            let off = Fired::new(0, dir).dir() - dir;
+            assert!(off.length() * 1000.0 < 0.035, "{} m at a kilometre", off.length() * 1000.0);
+        }
+    }
+}

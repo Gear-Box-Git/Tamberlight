@@ -87,12 +87,14 @@ def library(release):
 # Models the exported game leaves out, because nothing in it shows them yet. Test mode has everything
 # else switched on, so whatever a preview shows has to be in the download.
 LATER = ["assets/gear/armour/*", "assets/gear/blades/*", "assets/gear/guns/*", "assets/gear/parts/*", "assets/gear/thrown/*"]
+# Ships that players fly today. Their pictures are stored in the best quality.
+SHIPS = ["tern"]
 
 
 def left_out():
     raiders = re.findall(r'model: "(\w+)"', (ROOT / "data/combat/raiders.ron").read_text("utf-8"))
     stories = [m for f in (ROOT / "data/stories/stage").glob("*.ron") for m in re.findall(r'"ship:(\w+)"', f.read_text("utf-8"))]
-    ships = [f"assets/ships/{d.name}/*" for d in sorted((CLIENT / "assets/ships").iterdir()) if d.is_dir() and d.name not in ["tern", *raiders, *stories]]
+    ships = [f"assets/ships/{d.name}/*" for d in sorted((CLIENT / "assets/ships").iterdir()) if d.is_dir() and d.name not in [*SHIPS, *raiders, *stories]]
     return LATER + ships
 
 
@@ -105,6 +107,24 @@ def export(g, *how):
         checked(["xvfb-run", "-a", g, "--path", str(CLIENT), "--rendering-driver", "vulkan", "--audio-driver", "Dummy", *how], 1500, "baking_shaders")
     finally:
         presets.write_text(before, "utf-8")
+
+
+def pack_pictures():
+    """Godot unpacks the pictures inside ship and cargo models, with import settings that git does not hold. Makes
+    sure each is stored compressed on the graphics card (a quarter of the memory or less, and faster to draw),
+    and with the best compression for the ship that players live in. True if Godot must import again."""
+    changed = 0
+    for f in CLIENT.glob("assets/*/*/*.jpg.import"):
+        old = f.read_text("utf-8")
+        if 'importer="texture"' not in old or "generator_parameters" not in old:
+            continue
+        new = old.replace("compress/mode=0", "compress/mode=2")
+        if f.parent.name == "tern":  # BC7 takes 50 times as long to make as BC1, so not for every ship
+            new = new.replace("compress/high_quality=false", "compress/high_quality=true")
+        if new != old:
+            f.write_text(new, "utf-8")
+            changed += 1
+    return changed > 0
 
 
 def fresh_player():
@@ -192,7 +212,10 @@ def main():
         listed.parent.mkdir(exist_ok=True)
         listed.write_text("res://tamberlight.gdextension\n")
     if not a.pack:
-        checked([g, "--headless", "--path", str(CLIENT), "--import"], 1200)
+        for again in range(2):
+            checked([g, "--headless", "--path", str(CLIENT), "--import"], 1200)
+            if not pack_pictures():
+                break
     if a.smoke:
         checked([g, "--headless", "--path", str(CLIENT), "--", "--smoke"], 120, "SMOKE OK", fresh_player())
         checked([g, "--headless", "--path", str(CLIENT), "--", "--smoke", "--preview=outposts"], 120, "SMOKE OK", fresh_player())

@@ -1,7 +1,7 @@
 class_name ToolChoice
 extends RefCounted
-## Which head of the hand tool the player has out, and what to do with it on the rock in front of
-## them. The server decides what the tool does.
+## What the player has out, a head of the hand tool or a gun, and what to do with the tool on the
+## rock in front of them. One button goes through all of it. The server decides what the tool does.
 
 ## Those that do something so far, in the order the button goes through them.
 const HEADS := ["Cutter", "Drill"]
@@ -16,30 +16,36 @@ const HOT := 0.75
 
 ## "" with the tool put away.
 var head := ""
+## The `Fight`, or null. Not typed, because the tests load this before there is a Game.
+var guns: Node
+## There is work for a tool here, so tools come before guns.
+var _work_here := false
 
 
 ## `tool` and `trigger` of `FootInput`. Call once a frame.
 func input(me: Dictionary, pressed := Input.is_action_just_pressed, held := Input.is_action_pressed) -> Dictionary:
-	if not _can_hold(me):
+	if pressed.call("tool_head") and _free(me) and not (guns != null and guns.is_down()):
+		_take_out(_next(me))
+	if not _can_hold(me) or _gun() >= 0:
 		return {"tool": null, "trigger": false}
-	if pressed.call("tool_head"):
-		head = _next(me)
 	return {"tool": head if head != "" else null, "trigger": head != "" and held.call("tool_use")}
 
 
 func prompts(me: Dictionary, seams: Array, camera: Transform3D) -> Array:
+	_work_here = false
 	if not _can_hold(me):
 		return []
 	var rock := _aimed_at(seams, camera)
 	var out := []
 	var wanted := _wanted_at(me, camera)
+	_work_here = rock != null or wanted != ""
 	if wanted != "" and head == wanted:
 		out = [_use(DEEDS[head])]
 	elif rock != null and head in HEADS:
 		out = _work(rock.state)
 	if rock != null or wanted != "" or head != "":
 		var after := _next(me)
-		out.append({"action": "tool_head", "text": "Put the tool away" if after == "" else "Take out the " + NAMES[after]})
+		out.append({"action": "tool_head", "text": _name(after)})
 	return out
 
 
@@ -60,33 +66,66 @@ static func _use(text: String, off := "") -> Dictionary:
 	return {"action": "tool_use", "text": text, "hold": true, "off": off}
 
 
-## The head that a job asks for comes first. The others that are of no use are left out.
+func _gun() -> int:
+	return guns.in_hand() if guns != null else -1
+
+
+func _name(what: String) -> String:
+	if what == "":
+		return "Put the tool away" if _gun() < 0 else "Put the gun away"
+	if what.begins_with("gun:"):
+		return "Take out the " + guns.guns()[int(what.trim_prefix("gun:"))]["name"]
+	return "Take out the " + NAMES[what]
+
+
+func _take_out(what: String) -> void:
+	var empty := head == "" and _gun() < 0
+	var gun := int(what.trim_prefix("gun:")) if what.begins_with("gun:") else -1
+	head = what if gun < 0 else ""
+	if gun != _gun():
+		guns.draw(gun)
+	elif what == "" and empty and guns != null and guns.on:
+		guns.ui.state.notice.emit("You are carrying no gun", "attention")
+
+
+## What comes after what is out now. "" is empty hands, and guns are `gun:0` and so on.
 func _next(me: Dictionary) -> String:
+	var tools := _heads(me) if _can_hold(me) else []
+	var armed := range(guns.guns().size() if guns != null else 0).map(func(i: int) -> String: return "gun:%d" % i)
+	var all: Array = tools + armed if _work_here else armed + tools
+	var i := all.find("gun:%d" % _gun() if _gun() >= 0 else head) + 1
+	return all[i] if i < all.size() else ""
+
+
+## The head that a job asks for comes first. The others that are of no use are left out.
+func _heads(me: Dictionary) -> Array:
 	var heads: Array = HEADS.duplicate() if me.get("deals", {}).get("open", false) else []
 	for m: Dictionary in me.get("marks", []):
 		if m["next"] and m["tool"] != null:
 			heads.erase(m["tool"])
 			heads.push_front(m["tool"])
-	var i := heads.find(head) + 1
-	return heads[i] if i < heads.size() else ""
+	return heads
 
 
 ## The tool for the next point of a job, if that is in front of the camera and near enough. As in
 ## marks.rs on the server.
 static func _wanted_at(me: Dictionary, camera: Transform3D) -> String:
 	for m: Dictionary in me.get("marks", []):
-		var to: Vector3 = m["position"] - camera.origin
+		var to: Vector3 = m["aim"] - camera.origin
 		if m["next"] and m["tool"] != null and to.length() < m["radius"] and to.normalized().dot(-camera.basis.z) > 0.9:
 			return m["tool"]
 	return ""
 
 
+## On foot with nothing in their arms.
+static func _free(me: Dictionary) -> bool:
+	var body: Variant = me.get("person")
+	return me.get("context") == "foot" and body is Dictionary and body.get("carrying") == null and body.get("stance") != "Seated"
+
+
 ## Seams come with shops and trade, and jobs and stories bring their own work. Both hands must be free.
 static func _can_hold(me: Dictionary) -> bool:
-	var body: Variant = me.get("person")
-	var work: bool = me.get("deals", {}).get("open", false) or me.get("marks", []).any(func(m: Dictionary) -> bool: return m["next"] and m["tool"] != null)
-	return me.get("context") == "foot" and work and body is Dictionary \
-		and body.get("carrying") == null and body.get("stance") != "Seated"
+	return _free(me) and (me.get("deals", {}).get("open", false) or me.get("marks", []).any(func(m: Dictionary) -> bool: return m["next"] and m["tool"] != null))
 
 
 static func _aimed_at(seams: Array, camera: Transform3D) -> SeamRock:

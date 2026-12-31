@@ -7,13 +7,14 @@ signal app_changed(name: String)
 signal go(screen: String) ## ask for a full screen
 
 const SIZE := Vector2(960, 600)
-const APPS: Array[String] = ["Jobs", "Map", "Money", "Crew", "Health", "Ship", "Friends", "News", "Law"]
+const APPS: Array[String] = ["Jobs", "Map", "Money", "Crew", "Health", "Ship", "Friends", "News", "Law", "Gear"]
 ## Text is read at arm's length, so it is larger than on a full screen.
 const TEXT_BOOST := 1.35
 const LIMBS := [["head", "Head"], ["chest", "Chest"], ["left_arm", "Left arm"], ["right_arm", "Right arm"], ["left_leg", "Left leg"], ["right_leg", "Right leg"]]
 const LATER := {
 	"Friends": "Friends lists are not in the game yet. Your crew is under Crew.",
 	"News": "There is no news service yet.",
+	"Gear": "Guns and armour are not in the game yet.",
 }
 
 var state: UiState
@@ -171,6 +172,7 @@ func refresh() -> void:
 func _shape_now() -> int:
 	match app:
 		"Jobs": return hash(state.jobs)
+		"Law", "Gear": return FightPages.shape(app, state.fight)
 		"Money": return hash([state.money_log])
 		"Crew": return hash([state.crew, state.social.get("open", false)])
 		"Friends": return hash(state.social)
@@ -202,6 +204,8 @@ func _build() -> void:
 		"Friends" when state.social.get("open", false): _friends()
 		"Health": _health()
 		"Ship": _ship()
+		"Law" when not state.fight.is_empty(): FightPages.law(self)
+		"Gear" when not state.fight.is_empty(): FightPages.gear(self)
 		"Law": _plain("Law", "Your law record: %s. Wanted lists and fines come later." % state.law if state.law != "" else "The law service is not in the game yet.")
 		_: _plain(app, LATER[app])
 	for l: Callable in _live:
@@ -317,6 +321,9 @@ func _job(j: Dictionary) -> Control:
 	v.add_child(UiKit.wrapped(str(j.get("line", ""))))
 	if str(j.get("stage", "")) != "":
 		v.add_child(UiKit.wrapped("Next: %s" % j["stage"], "Quiet"))
+	# What you have found out so far, in an investigation.
+	for note: String in j.get("notes", []):
+		v.add_child(UiKit.wrapped(note))
 	if j.get("progress") != null:
 		var b := UiBar.make(100.0, true)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -28,7 +28,10 @@ Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real
 | `ship_order(ask) -> int` | Something about the guns or systems of the ship you are in: an `Ask` from `crates/tl-combat`, such as `{"type": "Repair"}`. Answers like `request` |
 | `turrets_of(ship) -> Dictionary` | Gun name to where it points in the ship's axes, for turrets that somebody works |
 | `follow_body(body, node)` | The same for a moon or a station, so what you put in the node stands on it |
+| `talk(sound, rate)`, `stop_talking()` | Sends what the microphone hears to people near. `client/audio/voice_chat.gd` calls these while the `talk` key is held |
+| `talkers()`, `voice_of(id, frames)`, `voice_level(metres)`, `mute_person(id, muted)` | Who is talking, their sound at 48,000 a second, how loud it is from that far, and silencing someone |
 | `true_place(position) -> Array` | A drawn position as `[frame, x, y, z, seconds]`, with 64-bit numbers |
+| `gun(id, parts)`, `sway(degrees)`, `thrown()`, `way_from(id, direction)` | For `client/fight`: a gun's numbers with those parts on it, how far the sights have wandered now, where thrown things are drawn, and a direction as it is drawn |
 | `transform_of(id)`, `ship_of(id)` | Where it is drawn; which ship it is inside, or -1 |
 
 | Signal | Carries |
@@ -65,6 +68,10 @@ To try an unfinished feature, use test mode (below), or start the game with `-- 
 | `play_test(player_name, fresh)` | Opens the test world, or begins a new one |
 | `is_testing() -> bool`, `has_preview(name) -> bool` | About the world being played |
 | `test_places() -> Array`, `test_ships() -> Array` | What the menu lists |
+
+## Stuck players
+
+"Bring me back" in the menu, or `/back` or `/stuck` in chat, is the way out for someone on foot who fell off or got shut in: `Action::BringBack`, answered with `GameEvent::Back`. The rules and their limits are in `crates/tl-server/src/bring_back.rs`. It puts people on the marks (`spawns`) that a building's file has for people, so a new building needs at least one with room to walk; `crates/tl-server/tests/bring_back.rs` tries every one of them, and every place of the test menu.
 
 ## Shape of the dictionaries
 

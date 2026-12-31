@@ -266,7 +266,7 @@ impl Tales {
                 // A gate faces the way through it: towards the next, or on from the last.
                 let next = drawn(n + 1).map(|(_, p)| p - here).or_else(|| Some(here - drawn(n.checked_sub(1)?)?.1));
                 let way = next.filter(|_| t.seconds == 0.0).unwrap_or(here - eye).normalize_or(DVec3::Z);
-                out.push(json!({ "position": { "Vector3": here.to_array() }, "way": { "Vector3": way.to_array() }, "radius": t.radius, "ship": true, "tool": null, "look": "", "next": n == i, "act": "Fly" }));
+                out.push(json!({ "position": { "Vector3": here.to_array() }, "aim": { "Vector3": here.to_array() }, "way": { "Vector3": way.to_array() }, "up": { "Vector3": way.to_array() }, "over": 0.0, "radius": t.radius, "ship": true, "hold": false, "tool": null, "look": "", "who": 0, "ring": true, "next": n == i, "act": "Fly" }));
             }
             return out;
         }
@@ -280,7 +280,7 @@ impl Tales {
             Act::Fly | Act::Aboard => return out,
         };
         if here.distance(eye) < NEAR {
-            out.push(json!({ "position": { "Vector3": here.to_array() }, "way": { "Vector3": up.to_array() }, "radius": task.radius - SURE, "size": size, "ship": false, "tool": tool, "look": "", "next": true, "act": act, "text": task.text }));
+            out.push(json!({ "position": { "Vector3": here.to_array() }, "aim": { "Vector3": here.to_array() }, "way": { "Vector3": up.to_array() }, "up": { "Vector3": up.to_array() }, "over": 0.0, "radius": task.radius - SURE, "size": size, "ship": false, "hold": false, "tool": tool, "look": "", "who": 0, "ring": true, "next": true, "act": act, "text": task.text }));
         }
         out
     }

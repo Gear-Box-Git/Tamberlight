@@ -51,7 +51,7 @@ func _run() -> void:
 	if arg.world != "":
 		world = load("res://world/world.tscn").instantiate()
 		root.add_child(world)
-		world.get_node("OndraLight").light_cull_mask &= ~Place.INDOOR_LAYER
+		world.get_node("OndraLight").light_cull_mask &= ~Look.ROOMS
 		if arg.look != "":
 			UiSettings.shared().set_value("graphics", ["low", "medium", "high", "ultra"][int(arg.quality)])
 			Quality.shared().apply_to(root)

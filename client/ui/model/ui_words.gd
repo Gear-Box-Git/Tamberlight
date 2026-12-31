@@ -30,7 +30,36 @@ const WICK := {
 	"no_glass": "Not enough lampglass",
 	"resting": "The drive is resting",
 }
+## Refusals of a course mean something else than at a counter. How it was asked, then the refusal.
+const COURSE := {
+	"set_course": {
+		"Busy": "Leave travel mode to end this burn first",
+		"NotAllowed": "Not enough fuel to get there. A pump in the hangar or at Vantry fills the tank",
+		"NoSpace": "Something is in the way, fly clear of it first",
+		"Invalid": "Too close for a long burn, fly there yourself",
+	},
+	"set_crossing": {
+		"Busy": "Leave travel mode to end this burn first",
+		"NotAllowed": "Not enough lampglass to get there",
+		"NoSpace": "Something is in the way, fly clear of it first",
+		"Invalid": "No crossing from here to there",
+	},
+}
+const BACK := {
+	"Busy": "You were brought back a moment ago. It can be had again five minutes after the last time.",
+	"NotAllowed": "Not while you are in a seat, holding a gun, in a fight, wanted or in prison.",
+}
 const MODES := {"Work": "Space", "Travel": "Travel", "Air": "Air"}
+
+
+## News of being brought back: the words and how they look.
+static func back(news: Array) -> Array:
+	match news[0]:
+		"Wait": return ["Stand still for %d seconds and you will be brought back" % int(news[1]["seconds"]), ""]
+		"Done":
+			var fee := int(news[1]["fee"])
+			return ["You were too far out, so you were fetched home. It cost %d credits" % fee if fee > 0 else "You are back", "good"]
+	return ["You moved or were disturbed, so you were not brought back", "attention"]
 
 
 static func refusal(why: String) -> String:
@@ -108,7 +137,7 @@ static func weight(kg: float) -> String:
 
 
 static func glass(kg: float) -> String:
-	return "%d kg" % ceili(kg)
+	return "%s kg" % number(ceilf(kg))
 
 
 static func wick_trouble(w: Dictionary) -> String:

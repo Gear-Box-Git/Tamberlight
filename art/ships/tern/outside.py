@@ -610,7 +610,7 @@ def side_stair(ship, x0):
     d, nrm, L = np.array([ca, 0, -sa]), np.array([sa, 0, ca]), (LOW-GROUND)/sa+.05
     ship.solid(tuple(top+d*L/2-nrm*.03), (L, W, .06), rot("y", ang), "ramp", "door_side", "open")
     ship.solid(((x0-.2+top[0])/2, y0, LOW-.05), (top[0]-x0+.2, W, .1), kind="ramp", door="door_side", when="open")
-    ship.solid((x0-.02, y0, LOW-.05), (.36, 1.0, .1), kind="floor")
+    ship.solid((x0-.10, y0, LOW-.05), (.36, 1.0, .1), kind="floor")            # stops short of the slope, or its edge trips people
     return foot_x
 
 
@@ -716,7 +716,11 @@ def HULL_Q(s, x):
 def markings(ship, sl, ql, holes):
     """Lettering, stripes, panel gaps and service hatches as thin shapes on the skin, so they stay sharp at arm's length."""
     out, ink, paper, red, gold = ship.outside, pal("#2A2927", .5), pal(OFFWHITE, .5), pal("#9A2F22", .5), pal("#B8923A", .5)
-    say = lambda text, s, z, port, high, mat: out.join(K.on_skin(K.letters(text, high, mat), HULL, s, Q(s, z, port), port))
+    cargo = next(p for p in ship.parts if p.name == "door_cargo")                 # its lettering goes down with it
+
+    def say(text, s, z, port, high, mat, door=None):
+        m = K.on_skin(K.letters(text, high, mat), HULL, s, Q(s, z, port), port)
+        door.join(m, T(*-np.array(door.pivot))) if door else out.join(m)
     if detail() == 2:
         return
     say("DRAY & SONS", 26.45, .95, False, .235, paper)
@@ -724,7 +728,7 @@ def markings(ship, sl, ql, holes):
     for port, s in ((False, 15.6), (True, 18.6)):
         say("117", s, -.05, port, .43, ink)
         say("117", 36.6, .10, port, .17, paper)
-    say("CARGO 24", 26, -.45, True, .15, ink)
+    say("CARGO 24", 26, -.45, True, .15, ink, cargo)
     if not fine():
         return
     # panel gaps, 6 mm wide, on the lines the picture is painted to
@@ -764,7 +768,7 @@ def markings(ship, sl, ql, holes):
         ln, sn = (np.linspace(u, v, max(2, round((v-u)*k/.12)+1)) for u, v, k in ((c, d, p), (a, b, 1)))
         out.join(HULL.skin(list(sn), list(ln), gold, None, out=.003))
     out.join(K.on_skin(K.letters("EXIT", .075, paper), HULL, 32.2, q1+(e+w+.075)/p))
-    say("KEEP CLEAR OF RAMP", 26, -1.86, True, .075, red)
+    say("KEEP CLEAR OF RAMP", 26, -1.86, True, .075, red, cargo)
     # service hatches
     rng = np.random.default_rng(117)
     names = ["VENT", "EARTH", "FUEL FILL", "NO STEP", "LIFT HERE", "TEST", "WATER", "OXYGEN"]
