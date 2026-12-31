@@ -219,27 +219,23 @@ def bell(r, length, throat=.32, outer="darkmetal", hoops=5, n=40):
 
 
 def thruster_block(rows=2, cols=2, pitch=.2, r=.07):
-    """Small thruster ports in a plate, firing along +Z. Plate on z = 0."""
-    w, h = cols*pitch+.1, rows*pitch+.1
-    m = box(w, h, .03, GREY, .008, (0, 0, .015))
-    for i in range(cols):
-        for j in range(rows):
-            c = T((i-(cols-1)/2)*pitch, (j-(rows-1)/2)*pitch, .03)
-            m.join(lathe([(r*1.2, 0), (r*1.2, .015), (r, .018)], STEEL, 16), c)
-            m.join(lathe([(r*.45, -.02), (r, .018)], "throat", 16).flipped(), c)
-            m.join(lathe([(0, -.0199), (r*.45, -.02)], "throat", 16).flipped(), c)
-    return m
+    """Small thruster nozzles on a fairing, firing along +Z. Foot on z = 0."""
+    from . import parts
+    return parts.thrusters(cols, rows, pitch, r)
 
 
 # ---------------------------------------------------------------- landing gear
 def wheel(r=.45, w=.32, hub=GREY):
     """Tyre and hub, axle along X."""
+    if detail() < 2 and r > .15:                                # small ones are for trolleys
+        from . import parts
+        return parts.wheel(r, w, hub)
     b = w*.28
     p = [(r*.62, -w/2), (r-b, -w/2), (r, -w/2+b), (r, w/2-b), (r-b, w/2), (r*.62, w/2)]
     m = lathe(p, "rubber", 28)
     h = [(0, -w*.30), (r*.3, -w*.32), (r*.34, -w*.2), (r*.54, -w*.18), (r*.62, -w/2)]
-    m.join(lathe([(a, z) for a, z in h], hub, 28).flipped())
-    m.join(lathe([(a, -z) for a, z in h], hub, 28))
+    m.join(lathe([(a, z) for a, z in h], hub, 28))
+    m.join(lathe([(a, -z) for a, z in h], hub, 28).flipped())
     if fine():
         for k in range(6):
             t = math.radians(60*k)
@@ -251,6 +247,9 @@ def wheel(r=.45, w=.32, hub=GREY):
 def gear_leg(length, wheels=2, r=.45, w=.32, strut=.09, track=None):
     """Leg hanging from its pivot at the origin; wheel bottoms at z = -length."""
     track = track or w*1.9
+    if detail() < 2:
+        from . import parts
+        return parts.leg(length, r, w, strut, track, wheels=wheels)
     ax = -length+r
     m = cyl(strut*1.35, length*.45, pal("#D8D4CA", .5), 16, bevel=.01).at(z=-length*.45)
     m.join(cyl(strut, abs(ax)-length*.4, STEEL, 16).at(z=ax))
