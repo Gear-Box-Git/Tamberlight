@@ -102,7 +102,7 @@ def sand(p):
         for e in (-1, 1):
             m.sheet("cliff", lambda u, v, e=e: cone(u, v, e), 8, 10, color=(0.8, 0.72, 0.62))
             m.box("concrete", (0.3, top + 0.5, 1.6), (e * 10.15, top / 2, s * 4.6), bevel=0.04, color=0.7, solid=True)
-        n = 5  # solid slope in short straight pieces that follow the curve
+        n = 12  # solid slope in short straight pieces that follow the curve
         q = [(z0 + 0.03 + (foot - z0) * k / n, top * (1 - k / n) ** 1.25 + F - 0.1 * k / n) for k in range(n + 1)]
         for (za, ya), (zb, yb) in zip(q, q[1:]):
             L = math.hypot(zb - za, yb - ya)
