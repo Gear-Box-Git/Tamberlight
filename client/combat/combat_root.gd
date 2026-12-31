@@ -245,16 +245,33 @@ func _wrecks(dt: float) -> void:
 func _buttons() -> void:
 	if ui.controls.blocked:
 		return
-	if Input.is_action_just_pressed("next_target") or Input.is_action_just_pressed("gun_target"):
+	if Input.is_action_just_pressed("next_target") or Input.is_action_just_pressed("gun_target") or Input.is_action_just_pressed("seat_target"):
 		_mark(_next())
 	elif state["target"] == null and state["role"] in ["Pilot", "Gunner"] and (Input.is_action_just_pressed("fire") or Input.is_action_just_pressed("gun_fire")):
 		var near := _next()
 		if near >= 0:
 			_mark(near)
-	if Input.is_action_just_pressed("missile") and state["missiles"] > 0:
-		Game.ship_order({"type": "Missile"})
-	if Input.is_action_just_pressed("decoy"):
+	# One button for both: whichever is locked, the quick ones first.
+	if Input.is_action_just_pressed("missile") and state["missiles"] + state.get("tubes", 0) > 0:
+		Game.ship_order({"type": "Torpedo" if tube_next(state) else "Missile"})
+	if Input.is_action_just_pressed("seat_torpedo") and state.get("tubes", 0) > 0:
+		Game.ship_order({"type": "Torpedo"})
+	if Input.is_action_just_pressed("seat_load") and state.get("load") != null:
+		Game.ship_order({"type": "Order", "value": {"type": "Start", "value": {"type": "LoadTube", "value": state["load"]}}})
+	if Input.is_action_just_pressed("decoy") or (Input.is_action_just_pressed("seat_decoy") and state["role"] == "Scanner"):
 		Game.ship_order({"type": "Decoy", "value": best_decoy(state)})
+	if (Input.is_action_just_pressed("seat_turret") or Input.is_action_just_pressed("gun_next")) and state.get("next_turret") != null:
+		Game.ship_order({"type": "Order", "value": {"type": "Turret", "value": state["next_turret"]["order"]}})
+
+
+## Whether the pilot's missile button lets go a torpedo.
+static func tube_next(s: Dictionary) -> bool:
+	return s.get("tubes", 0) > 0 and (s["missiles"] == 0 or (s["lock"] < 1.0 and s["tube_lock"] >= 1.0))
+
+
+## Whether somebody sits at one of the ship's stations that has neither the levers nor a gun.
+static func at_station(s: Dictionary, context: String, person: Dictionary) -> bool:
+	return context == "foot" and s.get("role") != null and person.get("stance") == "Seated"
 
 
 func _mark(id: int) -> void:

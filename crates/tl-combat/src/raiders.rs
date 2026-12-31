@@ -188,7 +188,7 @@ impl Combat {
         let port = held(world, &me.pose, self.tick);
         let h = self.ships.get_mut(&id).expect("just read");
         if h.target != best {
-            (h.target, h.lock) = (best, 0.0);
+            (h.target, h.lock, h.tube_lock) = (best, 0.0, 0.0);
         }
         let npc = h.npc.as_mut().expect("a raider");
         npc.idle = if best.is_some() { 0.0 } else { npc.idle + 1.0 };

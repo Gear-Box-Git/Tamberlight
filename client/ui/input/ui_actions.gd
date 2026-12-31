@@ -68,7 +68,7 @@ const ALL := {
 	"fire": ["pilot", "Fire", "mouse:left", "pad:rb+rt+", "stick:b0"],
 	"fire_stun": ["pilot", "Fire stunners", "mouse:right", "pad:rb+lt+", "stick:b11"],
 	"next_target": ["pilot", "Mark the next ship", "key:3", "pad:rb+y", "stick:b1+b12"],
-	"missile": ["pilot", "Launch a missile", "key:1", "pad:rb+x", "stick:b1+b8"],
+	"missile": ["pilot", "Launch a missile or torpedo", "key:1", "pad:rb+x", "stick:b1+b8"],
 	"decoy": ["pilot", "Throw a decoy", "key:2", "pad:rb+b", "stick:b12"],
 
 	"gun_fire": ["gunner", "Fire", "mouse:left", "pad:rt+", "stick:b0"],
@@ -76,6 +76,14 @@ const ALL := {
 	"gun_target": ["gunner", "Mark the next ship", "key:3", "pad:y", "stick:b4"],
 	"gun_slow": ["gunner", "Look closer", "key:Shift", "pad:lb", "stick:b2"],
 	"gun_leave": ["gunner", "Leave the seat", "key:F", "pad:x", "stick:b1+b10"],
+	"gun_next": ["gunner", "Next turret, or let go of it", "key:C", "pad:a", "stick:b3"],
+
+	"seat_leave": ["station", "Stand up", "key:F", "pad:x", "stick:b0"],
+	"seat_turret": ["station", "Take a turret", "key:C", "pad:a", "stick:b3"],
+	"seat_target": ["station", "Mark the next ship", "key:3", "pad:y", "stick:b4"],
+	"seat_decoy": ["station", "Throw a decoy", "key:2", "pad:b", "stick:b12"],
+	"seat_torpedo": ["station", "Fire a torpedo", "key:1", "pad:rt+", "stick:b8"],
+	"seat_load": ["station", "Load a torpedo", "key:G", "pad:down", "stick:b9"],
 }
 
 ## Keyboard-only layouts for one hand. A test checks that every action has a key here.
@@ -94,7 +102,8 @@ const LEFT_HAND := {
 	"gear": "key:2", "panels": "key:3", "lift_engines": "key:4", "dampeners": "key:5",
 	"autoland": "key:F4", "tower": "key:F5", "leave_seat": "key:CapsLock",
 	"systems": "key:F9", "fire": "key:QuoteLeft", "fire_stun": "key:F6", "next_target": "key:6", "missile": "key:F7", "decoy": "key:F8",
-	"gun_fire": "key:Space", "gun_stun": "key:X", "gun_target": "key:R", "gun_slow": "key:Shift", "gun_leave": "key:CapsLock",
+	"gun_fire": "key:Space", "gun_stun": "key:X", "gun_target": "key:R", "gun_slow": "key:Shift", "gun_leave": "key:CapsLock", "gun_next": "key:C",
+	"seat_leave": "key:E", "seat_turret": "key:C", "seat_target": "key:R", "seat_decoy": "key:X", "seat_torpedo": "key:Space", "seat_load": "key:Q",
 }
 const RIGHT_HAND := {
 	"wrist": "key:Backspace", "menu": "key:Delete", "chat": "key:Enter", "talk": "key:Insert", "view": "key:End",
@@ -111,10 +120,11 @@ const RIGHT_HAND := {
 	"gear": "key:8", "panels": "key:9", "lift_engines": "key:0", "dampeners": "key:Minus",
 	"autoland": "key:Equal", "tower": "key:Period", "leave_seat": "key:Slash",
 	"systems": "key:F12", "fire": "key:BracketRight", "fire_stun": "key:BackSlash", "next_target": "key:6", "missile": "key:F10", "decoy": "key:F11",
-	"gun_fire": "key:Space", "gun_stun": "key:M", "gun_target": "key:P", "gun_slow": "key:N", "gun_leave": "key:Slash",
+	"gun_fire": "key:Space", "gun_stun": "key:M", "gun_target": "key:P", "gun_slow": "key:N", "gun_leave": "key:Slash", "gun_next": "key:K",
+	"seat_leave": "key:O", "seat_turret": "key:K", "seat_target": "key:P", "seat_decoy": "key:M", "seat_torpedo": "key:Space", "seat_load": "key:U",
 }
 
-const CONTEXT_WORDS := {"any": "Everywhere", "foot": "On foot", "pilot": "Flying", "gunner": "At a turret"}
+const CONTEXT_WORDS := {"any": "Everywhere", "foot": "On foot", "pilot": "Flying", "gunner": "At a turret", "station": "In another seat aboard"}
 
 
 static func words(id: String) -> String:

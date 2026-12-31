@@ -111,6 +111,8 @@ func _process(dt: float) -> void:
 			and Quality.shared().watch(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), dt):
 		state.notice.emit("Graphics lowered to %s to keep the game smooth" % UiSettings.LEVEL_WORDS[Quality.shared().preset()], "")
 	controls.context = state.context if state.context in ["foot", "pilot", "gunner"] else "none"
+	if CombatRoot.at_station(state.combat, state.context, state.person):
+		controls.context = "station"
 	_watch_burn()
 	_watch_wick()
 	_watch_hull()

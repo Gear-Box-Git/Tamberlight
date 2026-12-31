@@ -106,6 +106,9 @@ struct Hull {
     lock: f64,
     /// The pilot has pressed the button.
     launch: bool,
+    /// The same two for the torpedo tubes.
+    tube_lock: f64,
+    launch_tube: bool,
     /// Seconds since it last fired or was hit.
     quiet: f64,
     /// Damage taken from each ship, for the bounty.
@@ -130,6 +133,8 @@ impl Hull {
             target: None,
             lock: 0.0,
             launch: false,
+            tube_lock: 0.0,
+            launch_tube: false,
             quiet: FRESH,
             hurt_by: BTreeMap::new(),
             docked: false,
@@ -388,6 +393,7 @@ impl Combat {
                 systems: crew::shown(&h.sys),
                 target: h.target,
                 lock: h.lock.clamp(0.0, 1.0) as f32,
+                tube_lock: h.tube_lock.clamp(0.0, 1.0) as f32,
                 incoming,
                 held: h.track.held,
                 docked: h.docked.then(|| dock::docked(h)),

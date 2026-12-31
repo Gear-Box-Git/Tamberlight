@@ -18,6 +18,8 @@ pub enum Ask {
     Repair,
     /// Pay to be brought home when she cannot get there herself.
     Tow,
+    /// Fires a loaded tube at the marked ship. Needs a full lock of its own.
+    Torpedo,
 }
 
 /// What people are told. Never says anything about a ship they have not been shown.
@@ -68,6 +70,8 @@ pub struct Report {
     pub target: Option<EntityId>,
     /// 0 to 1, where 1 is locked.
     pub lock: f32,
+    /// The same for the torpedo tubes.
+    pub tube_lock: f32,
     pub incoming: Vec<Incoming>,
     /// Too near a port to fire.
     pub held: bool,
