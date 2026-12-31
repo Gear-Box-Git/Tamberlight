@@ -1182,6 +1182,42 @@ def decimate(m, target):
                 tris=inv.reshape(-1, 3))
 
 
+def ride_on(line, cloth, was, spare=0.0015, most=0.012):
+    """Lifts a cord until it lies on the cloth `cloth` as high as it did on `was`: with fewer triangles the two part ways."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+
+    def tree(ms):
+        off = np.cumsum([0] + [len(m["pos"]) for m in ms[:-1]])
+        return BVHTree.FromPolygons(np.concatenate([m["pos"] for m in ms]).tolist(),
+                                    np.concatenate([m["tris"] + k for m, k in zip(ms, off)]).tolist())
+
+    def over(t, p):
+        at, n, _, _ = t.find_nearest(Vector(p))
+        return (Vector(p) - at).dot(n), n
+
+    old, new = tree(was), tree(cloth)
+    w, t = weld(line["pos"]), line["tris"]
+    _, first = np.unique(w, return_index=True)
+    pos, t = line["pos"][first], w[t]
+    high = np.array([over(old, p)[0] for p in pos]) + spare
+    way = np.array([over(new, p)[1] for p in pos])
+    up = np.zeros(len(pos))
+    spots = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [.5, .5, 0], [0, .5, .5], [.5, 0, .5], [1 / 3] * 3])
+    for _ in range(8):
+        now = pos + way * up[:, None]
+        need = np.zeros(len(pos))
+        for tri in t:
+            for share in spots:
+                short = share @ high[tri] - over(new, share @ now[tri])[0]
+                k = tri[share > 0]
+                need[k] = np.maximum(need[k], short)
+        if need.max() < 1e-4:
+            break
+        up = np.minimum(up + need, most)
+    return {**line, "pos": line["pos"] + (way * up[:, None])[w]}
+
+
 LODS = {"": dict(skin_hands=5400, tex=1),
         "_lod1": dict(skin_head=3400, skin_hands=900, main=950, side=360, boot=360, red=260, silver=380, seam=0,
                       eyes=300, lashes=0, wet=0, tex=0.5),
@@ -1243,6 +1279,9 @@ def build(name, cloth):
 
         lodded = {n: m if n not in want else decimate(m, want[n]) for n, m in parts.items()
                   if want.get(n, 1)}
+        if lod and "red" in lodded:
+            for n in ("red", "silver"):
+                lodded[n] = ride_on(lodded[n], [lodded[k] for k in ("main", "side")], [parts[k] for k in ("main", "side")])
         lodded["hair"] = hair[lod]
         if not lod:             # from further off nobody sees a blink
             for n, strand in (("skin_head", 0), ("lashes", 8), ("wet", 0)):
