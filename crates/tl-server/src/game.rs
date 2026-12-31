@@ -1,7 +1,7 @@
 use crate::{
     save::{key, SavedPerson, SavedShip, KEY_TICK, KIND_PERSON, KIND_SHIP, KIND_WORLD},
     stations::Station,
-    work::{Bay, Hold, Room, Work},
+    work::{Hold, Work},
 };
 use glam::{DQuat, DVec3};
 use std::{
@@ -19,7 +19,7 @@ use tl_foot::{FootInput, FootState};
 use tl_jobs::{Closed, Content, Ctx, Fact, ItemKind, JobError, Jobs, Landing, Notice};
 use tl_ledger::{Batch, Ledger, Outcome, RecordChange, Storage};
 use tl_sim::{
-    cabin::{cabin, Cabin, CabinDoors},
+    cabin::{cabin, cabin_file, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
     plot_burn, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Own,
@@ -73,6 +73,10 @@ pub struct Game<S> {
     buildings: Vec<EntityId>,
     doors: AllDoors,
     work: Work,
+    /// The crates no longer match the books, because storage failed. Nobody may move one until they do.
+    crates_lost: bool,
+    /// The hardest knock each ship has had since crates last felt one, m/s.
+    knocks: BTreeMap<EntityId, f64>,
     /// Cargo room by ship model.
     holds: HashMap<String, Hold>,
     out: Vec<(AccountId, ToClient)>,
@@ -138,6 +142,7 @@ struct Near<'a> {
     people: &'a BTreeMap<AccountId, Person>,
     ships: &'a BTreeMap<EntityId, Ship>,
     holds: &'a HashMap<String, Hold>,
+    doors: &'a AllDoors,
 }
 
 impl Near<'_> {
@@ -169,6 +174,10 @@ impl crate::work::Around for Near<'_> {
     fn hands_free(&self, who: AccountId) -> bool {
         self.people.get(&who).is_some_and(|p| p.seat.is_none() && p.gone.is_none())
     }
+    fn open(&self, place: &str, origin: &Pose, point: &str) -> Option<f64> {
+        let i = scene().iter().position(|b| b.name == place && b.pose == *origin)?;
+        Some(self.doors.0[i].open(point))
+    }
     fn apart(&self, a: &Pose, b: &Pose) -> f64 {
         if a.frame == b.frame {
             return a.pos.distance(b.pos);
@@ -195,7 +204,7 @@ impl<S: Storage> Game<S> {
         let world = World::tamber();
         let places = scene().iter().map(|b| (b.place.clone(), b.pose)).collect();
         let work = Work::new(jobs.content(), places)?;
-        let holds = specs.keys().filter_map(|m| Some((m.clone(), hold(cabin(m)?)))).collect();
+        let holds = specs.keys().filter_map(|m| Some((m.clone(), Hold::from_json(cabin_file(m)?).unwrap_or_else(|e| panic!("{m}.json: {e}"))))).collect();
         let mut game = Self {
             stations: Station::all(&world),
             world,
@@ -209,6 +218,8 @@ impl<S: Storage> Game<S> {
             buildings: Vec::new(),
             doors: AllDoors::default(),
             work,
+            crates_lost: false,
+            knocks: BTreeMap::new(),
             holds,
             out: Vec::new(),
         };
@@ -235,14 +246,14 @@ impl<S: Storage> Game<S> {
     }
 
     fn near(&self) -> Near<'_> {
-        Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds }
+        Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, doors: &self.doors }
     }
     fn around(&self) -> Around<'_> {
         let ships = self.ships.iter().map(|(id, s)| Aboard { id: *id, model: &s.model, pose: s.state.pose, vel: s.state.vel, doors: &s.doors }).collect();
         Around { world: &self.world, doors: &self.doors, ships, tick: self.tick }
     }
     fn with_crates<R>(&mut self, f: impl FnOnce(&mut Work, &mut Jobs<S>, &Near, &mut u64) -> R) -> R {
-        let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds };
+        let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, doors: &self.doors };
         f(&mut self.work, &mut self.jobs, &near, &mut self.next_id)
     }
 
@@ -468,6 +479,7 @@ impl<S: Storage> Game<S> {
                 self.use_ship_door(who, target, &point)
             }
             Action::Interact { target, point } => self.use_point(who, target, &point),
+            Action::PickUp { .. } | Action::Place { .. } if self.crates_lost => Err(Refusal::Busy),
             Action::PickUp { item } => self.with_crates(|w, jobs, near, _| w.pick_up(jobs, near, ctx, who, item)).map_err(|e| refusal("pick up", e)),
             Action::Place { pose, strap } => {
                 self.with_crates(|w, jobs, near, _| w.place(jobs, near, ctx, who, pose, strap)).map_err(|e| refusal("place", e))
@@ -795,7 +807,11 @@ impl<S: Storage> Game<S> {
             match self.with_crates(|w, jobs, near, next_id| w.notice(&n, jobs, near, next_id)) {
                 Ok(Some((about, event))) => self.send_seen(about, event),
                 Ok(None) => {}
-                Err(e) => log("crates", e),
+                Err(e) => {
+                    log("crates", e);
+                    self.crates_lost = true;
+                    self.find_crates();
+                }
             }
             let (to, event) = match n {
                 Notice::JobChanged { to, job, stage } => (to, GameEvent::JobChanged { job, stage, done: false }),
@@ -816,6 +832,15 @@ impl<S: Storage> Game<S> {
                 Notice::Setup { .. } | Notice::CrateAppeared { .. } | Notice::CrateGone { .. } | Notice::CrateMoved { .. } | Notice::CrateDamaged { .. } => continue,
             };
             self.send(to, ToClient::Event(event));
+        }
+    }
+
+    fn find_crates(&mut self) {
+        if self.crates_lost {
+            match self.with_crates(|w, jobs, near, next_id| w.reload(jobs, near, next_id)) {
+                Ok(()) => self.crates_lost = false,
+                Err(e) => log("reading crates again", e),
+            }
         }
     }
 
@@ -892,6 +917,8 @@ impl<S: Storage> Game<S> {
             }
         }
         if tick.0.is_multiple_of(SECOND / 2) {
+            self.find_crates();
+            self.feel_knocks();
             self.weigh_cargo();
             let online: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none()).map(|(a, _)| *a).collect();
             if let Err(e) = self.with_crates(|w, jobs, near, _| w.watch(jobs, near, online)) {
@@ -982,8 +1009,16 @@ impl<S: Storage> Game<S> {
     }
 
     fn jolt(&mut self, ship: EntityId, speed: f64) {
-        if let Err(e) = self.with_crates(|w, jobs, _, _| w.jolt(jobs, ship, speed)) {
-            log("damage to crates", e);
+        let hardest = self.knocks.entry(ship).or_default();
+        *hardest = hardest.max(speed);
+    }
+
+    /// Each knock that hurts a crate is a save, so they are gathered up.
+    fn feel_knocks(&mut self) {
+        for (ship, speed) in std::mem::take(&mut self.knocks) {
+            if let Err(e) = self.with_crates(|w, jobs, _, _| w.jolt(jobs, ship, speed)) {
+                log("damage to crates", e);
+            }
         }
     }
 
@@ -1164,13 +1199,6 @@ fn person_in_way(b: &Block, feet: DVec3) -> bool {
 
 fn person_key(who: AccountId) -> String {
     format!("{:016x}", who.0)
-}
-
-fn hold(c: &Cabin) -> Hold {
-    Hold {
-        bays: c.crates.iter().map(|b| Bay { pos: b.pos, size: b.size }).collect(),
-        rooms: c.rooms.iter().map(|r| Room { min: r.min, max: r.max }).collect(),
-    }
 }
 
 fn done(what: &str, r: Result<Outcome, JobError>) -> Result<(), Refusal> {
