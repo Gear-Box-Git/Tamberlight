@@ -2,11 +2,11 @@ extends Node3D
 ## Starts the game: puts up the interface, passes the controls on, and follows the player with
 ## the camera. Also runs the automatic checks.
 ##   -- --smoke          start a world, fly for a moment without a screen, then quit
+##   -- --preview=NAME   switch on an unfinished feature in worlds started from here, such as outposts or ships
 ##   -- --at-home        with --capture, start in the flat instead of the pilot's seat
 ##   -- --capture=PATH   start a world, save one picture, then quit
 ##   -- --fleet=FOLDER  with --preview=ships, borrow every ship in turn, fly it a little, save pictures, then quit
 ##   -- --outside        start with the view behind the ship
-##   -- --preview=NAME  switch on an unfinished feature in worlds started here, such as ships
 ##   -- --join=ADDRESS   join a server at once; works with the two above
 
 ## Behind the Tern, which is 40 m long. Further for longer ships.
@@ -45,10 +45,10 @@ func _ready() -> void:
 			capture = arg.trim_prefix("--capture=")
 		elif arg.begins_with("--fleet="):
 			fleet = arg.trim_prefix("--fleet=")
-		elif arg.begins_with("--preview="):
-			Game.previews += " " + arg.trim_prefix("--preview=")
 		elif arg.begins_with("--join="):
 			join = arg.trim_prefix("--join=")
+		elif arg.begins_with("--preview="):  # an unfinished feature, for worlds started here
+			Game.preview(arg.trim_prefix("--preview="))
 	ui = preload("res://ui/ui_root.tscn").instantiate()
 	add_child(ui)
 	add_child(Levers.new(ui))
@@ -208,6 +208,10 @@ func _smoke() -> void:
 		and drawn.global_position.is_equal_approx(Game.transform_of(ship).origin)
 	print("ship moved %.1f m, %d states, reply %s, %d hangar doors opening, landing %s" % [moved, seen["states"], seen["reply"], opening, ui.state.landing])
 	good = await _smoke_walk() and good
+	# The server says on joining whether there are outposts, and the drawn ground has to agree.
+	var outposts: bool = world.get_node("Ground").site("burrow_old_four") >= 0
+	print("outposts: %s" % outposts)
+	good = good and outposts == ("--preview=outposts" in OS.get_cmdline_user_args())
 	print("SMOKE OK" if good else "SMOKE FAILED")
 	get_tree().quit(0 if good else 1)
 

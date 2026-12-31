@@ -54,14 +54,15 @@ impl Nav {
     pub fn show(&self, view: &View, subject: EntityId, flying: bool, into: &mut Value) {
         let Some(at) = view.pose(subject) else { return };
         let (place, here) = where_is(view, at);
+        into["landing"] = self.landing(view, at, &here).unwrap_or_else(|| json!({}));
         into["place"] = place.into();
         into["here"] = here.into();
         into["markers"] = if flying { markers(view, at) } else { json!([]) };
-        into["landing"] = self.landing(view, at).unwrap_or_else(|| json!({}));
     }
 
-    fn landing(&self, view: &View, at: Pose) -> Option<Value> {
-        let t = self.told?;
+    fn landing(&self, view: &View, at: Pose, here: &str) -> Option<Value> {
+        // A clearance ends when you leave: the next tower must be asked afresh.
+        let t = self.told.filter(|t| t.state != "cleared" || here == map_id(t.station, view.name(t.station).unwrap_or("")))?;
         let mut v = json!({ "station": view.name(t.station)?, "state": t.state });
         if let Some(q) = t.queue {
             v["queue"] = q.into();
@@ -92,8 +93,13 @@ fn where_is(view: &View, at: Pose) -> (String, String) {
         _ => view.pulled_by(at),
     };
     let Some(name) = id.and_then(|b| view.name(b)) else { return ("Open space".into(), String::new()) };
-    let key = if id == Some(body::VANTRY) { "Oru" } else { name };
-    (name.into(), key.to_lowercase().split(' ').next().unwrap_or_default().into())
+    (name.into(), map_id(id.unwrap_or_default(), name))
+}
+
+/// A place's id on the map, where a town is part of its moon.
+pub fn map_id(body: u16, name: &str) -> String {
+    let key = if body == body::VANTRY { "Oru" } else { name };
+    key.to_lowercase().split(' ').next().unwrap_or_default().into()
 }
 
 /// Ports and moons, nearest first. A port shows only once you are at its moon.
@@ -174,6 +180,8 @@ mod tests {
         nav.hear(&GameEvent::Tower { station: body::VANTRY, line: TowerLine::Cleared { pad: 1 } });
         let l = shown(&nav, &v)["landing"].clone();
         assert_eq!((&l["pad"], l["height"].as_f64().unwrap().round(), l["side"].as_f64().unwrap().round()), (&json!(1), 200.0, 5.0));
+        let gone = ship_at(body::CORRIN, DVec3::Z * 700.0);
+        assert_eq!(shown(&nav, &gone)["landing"], json!({}), "Vantry's clearance means nothing at Corrin");
         nav.hear(&GameEvent::Tower { station: body::VANTRY, line: TowerLine::Landed });
         assert_eq!(shown(&nav, &v)["landing"]["state"], "landed");
         assert_eq!(shown(&nav, &ship_at(body::CORRIN, DVec3::ZERO))["landing"], json!({}));

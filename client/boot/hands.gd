@@ -8,6 +8,8 @@ const FACING := 0.35
 const CRATE_REACH := 2.2
 const DOOR_REACH := 2.0
 const SEAT_REACH := 1.3
+## From the feet to a button on a hull, which hangs at chest height.
+const BUTTON_REACH := 2.4
 ## The server lets people trade up to 4 m apart.
 const TRADE_REACH := 3.0
 ## From the foot of a ramp or stair, whose door is up out of reach.
@@ -110,8 +112,10 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				continue
 			var word := "Shut" if model.group_value(d["group"]) > 0.5 else "Open"
 			var act := _interact(id, d["name"])
-			out.append({"at": model.global_transform * d["pos"], "reach": DOOR_REACH, "text": word + " the door", "action": act})
-			if ship != id:
+			for at: Vector3 in [d["pos"]] + (d.get("buttons", []) if ship != id else []):
+				out.append({"at": model.global_transform * at, "reach": DOOR_REACH if at == d["pos"] else BUTTON_REACH, "text": word + " the door", "action": act})
+			# Ships without a button outside open from the foot of the ramp.
+			if ship != id and not d.has("buttons"):
 				for e: Dictionary in model.data.raw["entries"]:
 					if e.get("group") == d["group"]:
 						out.append({"at": model.global_transform * e["pos"], "reach": FOOT_REACH, "text": word + " the door", "action": act})

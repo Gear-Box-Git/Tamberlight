@@ -31,12 +31,11 @@ pub struct Game {
     link: Option<Box<dyn Link>>,
     /// The world being played, or last played, is the single-player one.
     solo: bool,
+    /// Unfinished features for worlds started from here.
+    previews: Vec<String>,
     /// New players in a world started here begin in the pilot's seat, not in their flat. For checks and pictures.
     #[var]
     start_seated: bool,
-    /// Unfinished features to switch on in a world started here, by the server's names for them, with spaces between.
-    #[var]
-    previews: GString,
     view: View,
     you: Option<EntityId>,
     own_ship: Option<ShipOwn>,
@@ -135,6 +134,12 @@ impl Game {
     #[signal]
     fn origin_moved();
 
+    /// Switches on an unfinished feature in every world started from here on.
+    #[func]
+    fn preview(&mut self, name: GString) {
+        self.previews.push(name.to_string());
+    }
+
     /// Plays alone on this computer. The same game, but its world and the player's identity in it
     /// have a folder of their own, so nothing passes between it and any multiplayer world.
     #[func]
@@ -190,6 +195,13 @@ impl Game {
             return -1;
         }
         self.link.as_mut().and_then(|l| l.request(Action::PlotBurn { to })).map_or(-1, i64::from)
+    }
+
+    /// Minutes and fuel to each place on the map, for the ship you are flying. Plots every trip, so
+    /// ask now and then, not every frame.
+    #[func]
+    fn trips(&self) -> VarDictionary {
+        to_dict(&self.flying.as_ref().map_or_else(|| json!({}), |p| p.trips(Tick((self.view.now() / TICK_DT) as u64))))
     }
 
     /// Any `PilotInput` fields. Fields left out keep their value.
@@ -259,6 +271,18 @@ impl Game {
             self.fixed.push((b, node.instance_id()));
             self.place_followers();
         }
+    }
+
+    /// Whether a frame is an outpost's: something that is built when it comes into view.
+    #[func]
+    fn is_outpost(&self, body: i64) -> bool {
+        self.view.is_outpost(body)
+    }
+
+    /// Whether a body is a town or outpost on a moon, not one in open space.
+    #[func]
+    fn is_on_ground(&self, body: i64) -> bool {
+        self.view.is_on_ground(body)
     }
 
     /// Where `id` is drawn this frame.
@@ -335,7 +359,7 @@ impl Game {
         self.leave();
         self.solo = solo;
         let (program, data) = folders();
-        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, open: !solo, seated: self.start_seated, previews: self.previews.to_string() }));
+        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, open: !solo, seated: self.start_seated, previews: self.previews.clone() }));
     }
 
     fn join<L: Link + 'static>(&mut self, link: Result<L, String>) {
@@ -384,7 +408,13 @@ impl Game {
         self.crates.hear(&m, |good| self.jobs.crate_edge(good));
         self.ships.hear(&m);
         match m {
-            ToClient::Welcome { you, tick } => {
+            ToClient::Welcome { you, tick, previews } => {
+                let outposts = previews.iter().any(|p| p == "outposts");
+                if outposts != tl_world::outposts_open() {
+                    tl_world::set_outposts(outposts);
+                    self.view = View::default();
+                    self.buildings = Buildings::default();
+                }
                 self.you = Some(you);
                 self.view.heard(tick);
                 self.signals().connected().emit(you.0 as i64);
@@ -393,6 +423,9 @@ impl Game {
                 let state = EntityState { id, pose, vel: Velocity::default(), ship: None, person: None };
                 self.view.spawn(state, self.view.newest());
                 let mut info = json!({ "kind": wire::to_script(&kind) });
+                if let FrameId::Body(b) = pose.frame {
+                    info["body"] = b.into();
+                }
                 if let Some(item) = item {
                     info["item"] = item.0.to_string().into();
                 }

@@ -6,8 +6,6 @@ use crate::noise::{lerp, smoothstep};
 use crate::terrain::{PieceId, CELLS, FINEST};
 use glam::{DQuat, DVec3};
 
-/// How far under a site's origin the level ground lies.
-const UNDER: f64 = 0.2;
 /// Distance over which level ground runs out into the hills.
 const EASE: f64 = 60.0;
 
@@ -22,6 +20,7 @@ pub(crate) struct Works {
     z: DVec3,
     level: Vec<Patch>,
     cuts: Vec<Cut>,
+    under: f64,
     /// Longest side of a finest-level triangle. Edges are moved out by this much, so that the flat
     /// triangles between points keep to the plan too.
     grid: f64,
@@ -47,13 +46,14 @@ impl Works {
             z: rot * DVec3::Z,
             level: site.level.clone(),
             cuts: site.cuts.clone(),
+            under: site.under,
             grid: edge / CELLS as f64 * 1.5,
         };
         works.elevation = elevation.unwrap_or_else(|| {
             // The middle height, so that about as much is filled as dug.
             let mut heights = works.heights(ground);
             heights.sort_by(f64::total_cmp);
-            heights.get(heights.len() / 2).map_or(0.0, |h| h + UNDER)
+            heights.get(heights.len() / 2).map_or(0.0, |h| h + site.under)
         });
         works
     }
@@ -83,7 +83,7 @@ impl Works {
         let (x, z) = (dir.dot(self.x) * far, dir.dot(self.z) * far);
         let away = self.level.iter().map(|p| outside(p.x, p.z, x, z)).fold(f64::INFINITY, f64::min);
         let kept = smoothstep(self.grid, self.grid + EASE, away);
-        let pit = self.cuts.iter().filter(|c| outside(c.x, c.z, x, z) <= self.grid).map(|c| c.depth).fold(UNDER, f64::max);
+        let pit = self.cuts.iter().filter(|c| outside(c.x, c.z, x, z) <= self.grid).map(|c| c.depth).fold(self.under, f64::max);
         let flat = (on.radius + self.elevation - pit) / straight - on.radius;
         (kept < 1.0).then(|| (lerp(flat, h, kept), kept))
     }

@@ -411,9 +411,9 @@ def pike(k=1.0, length=1.3):
     return m.join(P.cyl(.055*k, .14*k, BLACK, 10).moved(chain(T(0, (length+.12)*k, 0), f)))
 
 
-def turret(ship, name, at, w, guns, k, down=False, h=None, facing=0):
-    """Faceted turret on the roof, or under the belly. guns: x offsets. Turns with turret_<name>_yaw and
-    raises its guns with turret_<name>_pitch."""
+def turret(ship, name, at, w, guns, k, down=False, h=None, facing=0, points=None, low=-10):
+    """Faceted turret on the roof, or under the belly. guns: x offsets. points: the hardpoint in data/systems
+    for each gun, or None. The game aims it: see ship.turret."""
     x, y, z = at
     s = -1 if down else 1
     h = h or w*.42
@@ -429,12 +429,12 @@ def turret(ship, name, at, w, guns, k, down=False, h=None, facing=0):
         body.join(P.box(w*.18, .05, h*.18, "glass", .01, (0, L*.80, s*h*.74)))
     f = rot("z", facing)
     base.join(body.moved(f))
-    ship.moves(base, f"turret_{name}_yaw", turn=360, axis="z")
     piv = (f @ np.array([0, L*.66, s*h*.45, 1]))[:3]
     g = ship.part(f"turret_{name}_guns", tuple(np.add(at, piv)), base.name)
     for gx in guns:
         g.join(rotary(k).at(gx, 0, 0).moved(f))
-    ship.moves(g, f"turret_{name}_pitch", turn=80*s, axis=tuple((f @ np.array([1, 0, 0, 0]))[:3]))
+    named = [(p.replace(" ", "_"), tuple((f @ np.array([x, 0, 0, 0]))[:3])) for p, x in zip(points or [name], guns) if p]
+    ship.turret(f"turret_{name}", base, g, 1.72*k, rest=tuple((f @ np.array([0, 1, 0, 0]))[:3]), up=(0, 0, s), low=low, guns=named)
     return base
 
 

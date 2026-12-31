@@ -23,6 +23,11 @@ const LOOKS := {
 
 ## Graphics settings, Low to Ultra. High is the look everything was tuned at. Haze thickness, and
 ## ground within 200 m of the camera, are the same at every level.
+## Soft light from the stars on open ground, the same at every graphics level so that nobody sees
+## more at night by turning settings down. More where the ground is darker, and
+## greyer on orange ground, which swallows blue. Gone at STARLIGHT_TOP metres.
+const STARLIGHT := {2: Vector3(0.27, 0.27, 0.27), 3: Vector3(0.040, 0.050, 0.069), 4: Vector3(0.173, 0.216, 0.300)}
+const STARLIGHT_TOP := 30000.0
 const HAZE_STEPS: Array[int] = [6, 8, 12, 16]
 const SKY_OCTAVES: Array[int] = [3, 4, 5, 7]
 const SKY_LIGHT := [Sky.RADIANCE_SIZE_64, Sky.RADIANCE_SIZE_128, Sky.RADIANCE_SIZE_128, Sky.RADIANCE_SIZE_256]
@@ -103,6 +108,7 @@ func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
 			# No ground below, so none of its light on ships either.
 			m.set_shader_parameter("atmo_ground_albedo", Vector3.ZERO)
 			_dressed = -1
+	_sky.set_shader_parameter("starlight", STARLIGHT.get(s.planet, Vector3.ZERO) * (1.0 - smoothstep(5000.0, STARLIGHT_TOP, s.altitude)) if near else Vector3.ZERO)
 	_set_sky(s, sun, light)
 	_shine(_sun, sun, Vector3(light.x * through.r, light.y * through.g, light.z * through.b))
 	# Half of Ondra is always lit. She gives a faint warm light, seen at night.

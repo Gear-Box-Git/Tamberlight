@@ -27,16 +27,19 @@ func show_state(s: UiState) -> void:
 		# Both are null with empty hands.
 		if s.person.get("carrying"): tool = "Carrying %s" % s.person["carrying"]
 		elif s.person.get("tool"): tool = str(s.person["tool"])
-	var next := [tool, s.prompts]
+	var next_keys := UiFlightHints.of(s, controls)
+	var said := next_keys.map(func(p: Dictionary) -> String: return p["action"])
+	var prompts := next_keys + s.prompts.filter(func(p: Dictionary) -> bool: return not p.get("action", "") in said) + UiFlightHints.dampeners(s)
+	var next := [tool, prompts]
 	if next == _seen:
 		return
-	_seen = [tool, s.prompts.duplicate(true)]
+	_seen = [tool, prompts.duplicate(true)]
 	UiKit.clear(self)
 	if tool != "":
 		_tool = UiKit.label(tool, "HudSmall")
 		_tool.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		add_child(_tool)
-	for p in s.prompts:
+	for p in prompts:
 		if not UiActions.ALL.has(p.get("action", "")):
 			continue
 		var k := UiKeyHint.make(p["action"], words(p), controls, true)

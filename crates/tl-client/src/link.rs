@@ -112,10 +112,10 @@ pub struct HostedOptions {
     pub solo: bool,
     /// Other computers can join, at the usual port.
     pub open: bool,
+    /// Names of unfinished features to switch on.
+    pub previews: Vec<String>,
     /// New players start in the pilot's seat instead of at home.
     pub seated: bool,
-    /// Names for the server's `--preview`, with spaces between.
-    pub previews: String,
 }
 
 /// A server program run by this game, for playing alone or letting friends join.
@@ -139,9 +139,11 @@ impl Hosted {
         let (port, bind) = if open { (DEFAULT_PORT, "0.0.0.0") } else { (0, "127.0.0.1") };
         command.args(["--port", &port.to_string(), "--bind", bind, "--with-parent", "--save"]).arg(folder.join("world")).arg("--data").arg(data);
         command.args(["--start", if options.seated { "seat" } else { "flat" }]);
-        command.args(options.previews.split_whitespace().flat_map(|p| ["--preview", p]));
         if options.solo {
             command.arg("--solo");
+        }
+        for name in &options.previews {
+            command.args(["--preview", name]);
         }
         #[cfg(windows)]
         {
