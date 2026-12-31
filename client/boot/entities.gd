@@ -14,6 +14,7 @@ const BODIES := ["body_m", "body_f", "body_m2", "body_f2"]
 var nodes: Dictionary[int, Node3D] = {}
 var ships: Dictionary[int, ShipModel] = {}
 var people: Dictionary[int, PersonRig] = {}
+var players: Dictionary[int, bool] = {} # those of them who are not townspeople or guards
 ## Makes the slate that the player themselves wears, with working screens. Others wear one that only glows.
 var own_slate := Callable()
 var me := -1
@@ -76,6 +77,8 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 	if kind["type"] == "Missile":
 		return # drawn by CombatRoot
 	if kind["type"] == "Person":
+		if kind["player"]:
+			players[id] = true
 		_person(id)
 		return
 	if kind["type"] == "Ember":
@@ -241,6 +244,7 @@ func _remove(id: int) -> void:
 			locks.erase(key)
 	ships.erase(id)
 	people.erase(id)
+	players.erase(id)
 	_tools.erase(id)
 	seats.erase(id)
 	if crates.has(id) and not _lit.get(id, false) and nodes.has(id):

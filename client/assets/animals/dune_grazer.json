@@ -968,7 +968,7 @@
  "name": "dune_grazer",
  "forward": "-Z",
  "up": "+Y",
- "tris": 60440,
+ "tris": 59000,
  "bounds": [
   [
    -0.494,

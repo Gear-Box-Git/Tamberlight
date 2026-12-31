@@ -152,6 +152,9 @@ func test_a_new_player_is_told_to_find_work() -> void:
 	l.game.now = {"connected": true, "context": "foot", "jobs": [], "objective": {}, "offers": [{"id": 1, "guide": true}]}
 	l.pull()
 	same(l.state.objective.get("title"), "Find work", "the first job waits")
+	l.game.now["here"] = "oru"
+	l.pull()
+	same(l.state.objective, {}, "their flat is not on Oru")
 	l.game.now = {"connected": true, "context": "foot", "jobs": [], "objective": {}, "offers": [{"id": 2, "guide": false}]}
 	l.pull()
 	same(l.state.objective, {}, "later on, no nagging")
@@ -309,6 +312,24 @@ func test_a_landing_fine_and_a_full_tank_say_so() -> void:
 	same(said[2], "The tank is full already", "at a pump")
 	l.free()
 
+
+func test_a_hold_full_of_damaged_crates_is_one_notice() -> void:
+	var l := _link()
+	var said := []
+	l.state.notice.connect(func(t: String, k: String) -> void: said.append([t, k]))
+	for i in 12:
+		l.on_event({"type": "CrateDamaged", "id": i, "condition": 0.9})
+		l.on_event({"type": "CrateDamaged", "id": i, "condition": 0.8 - i * 0.05})
+	l._tell_of_crates(0.5)
+	same(said, [], "still counting")
+	l._tell_of_crates(0.6)
+	l._tell_of_crates(2.0)
+	same(said, [["12 crates are damaged, the worst has 25% left", "danger"]], "once for all of them")
+	l.on_event({"type": "CrateDamaged", "id": 3, "condition": 0.8})
+	l._tell_of_crates(1.0)
+	same(said[-1], ["A crate is damaged, 80% left", "attention"], "one alone as before")
+
+
 func test_refusals_in_the_words_of_the_asker() -> void:
 	var l := _link()
 	var told: Array = []
@@ -317,4 +338,7 @@ func test_refusals_in_the_words_of_the_asker() -> void:
 	l._on_reply(1, "NotAllowed")
 	l._on_reply(1, "NotAllowed")
 	same(told, ["Land first.", UiWords.refusal("NotAllowed")], "for that request only")
+	l.request({"type": "HailTower", "station": 7})
+	l._on_reply(2, "NoSpace")
+	same(told[2], UiWords.TOO_BIG["vantry"], "a ship too big for Vantry hears where to land")
 	l.free()

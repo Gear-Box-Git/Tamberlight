@@ -125,6 +125,10 @@ impl Fight {
     /// Where they wake: the bed they chose if it reaches this far and has supplies, else the best
     /// that does, else home, whatever the distance.
     pub(super) fn bed_for(&self, h: &Here, who: AccountId) -> Berth {
+        if let Some(pose) = self.cell_of(who) {
+            let bed = Bed { place: "hale_prison".into(), ship: None, nth: 0, point: String::new() };
+            return Berth { bed, pose, name: "your cell on Hale".into(), grade: Grade::SickBay, stock: None };
+        }
         let f = &self.fighters[&who];
         let here = outside(h.around, &f.foot.pose());
         let mine = |b: &Berth| f.bed.as_ref() == Some(&b.bed);

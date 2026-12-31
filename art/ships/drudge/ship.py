@@ -8,7 +8,7 @@ import math
 import numpy as np
 from drudge import harrow as H
 from drudge.harrow import BELLY, SHOULDER, SIDE, ROOF, YELLOW, SOOT, STEEL, section
-from shipkit import Atlas, Ship, T, chain, detail, fine, prims as P, rot
+from shipkit import guns, Atlas, Ship, T, chain, detail, fine, prims as P, rot
 from shipkit.mats import BLACK, DARK, GREY, RED, pal
 from shipkit.mesh import Mesh
 
@@ -812,6 +812,7 @@ def build():
     nose(ship)
     flaps(ship, lid)
     arm(ship)
+    guns.turret(ship, "turret_1", (0, -9), "Gravel", 4, "Harrow")
     lower(ship)
     upper(ship)
     ship.shape("hull", [HULL.point(s, q) for s in (HULL.ss[0], HULL.ss[2], HULL.ss[3]) for q in HULL.corners()[:-1]])

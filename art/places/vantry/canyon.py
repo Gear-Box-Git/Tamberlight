@@ -12,6 +12,9 @@ from ..kits.canyon import KIT, craft, tram_car
 PROFILE = np.array([(0, -262), (80, -258), (140, -205), (150, -160), (195, -154), (207, -92), (250, -86), (262, -3), (330, 0),
                     (345, 62), (385, 68), (400, 130), (430, 135), (450, 172), (600, 185), (1500, 235)], float)
 END = 1500.0
+FACES = [(195, 207, 62), (250, 262, 83), (330, 345, 62), (385, 400, 62), (430, 450, 37)]  # steep faces: (foot d, top d, height)
+GULLIES = [(-1, 150), (-1, -290), (-1, 790), (-1, -530)]  # (side, z) where the wall is left open, 40 m each way, for the ground's own gullies
+PADS = [(-1, 60, 1), (-1, 250, 2), (-1, 420, 0), (1, 300, 2), (1, 470, 1), (-1, 700, 2), (1, -260, 2), (-1, -200, 1), (-1, -430, 2), (1, -520, 1)]  # small pads: (side, z, terrace)
 # terrace: (front d, back d, height at the front)
 TERRACES = [(150, 195, -160), (207, 250, -92), (262, 330, -3), (345, 385, 62), (400, 430, 130)]
 
@@ -53,7 +56,7 @@ def noise(x, y, z):
 
 
 def terrain(p):
-    zs = np.concatenate([np.arange(-2500, -600, 38), np.arange(-600, 600, 12), np.arange(600, 2501, 38)])
+    zs = np.concatenate([np.arange(-2500, -600, 76), np.arange(-600, 600, 24), np.arange(600, 2501, 76)])
     ds = [0, 40, 80, 100, 120, 140]
     for a, b in zip(PROFILE[3:-1], PROFILE[4:]):
         steep = b[1] - a[1] > 20
@@ -225,6 +228,11 @@ def _heading(path):
 
 
 # ---------------------------------------------------------------- city
+def in_gully(side, z, half):
+    """Whether something reaching `half` metres each way along the canyon would stand in a gully."""
+    return any(s == side and abs(z - q) < 40 + half for s, q in GULLIES)
+
+
 def city(p):
     g = np.random.default_rng(12)
     keep_out = [(1, 78, 60, 2)] + [(s, b[0], 12, None) for s in (-1, 1) for b in BRIDGES]
@@ -241,31 +249,87 @@ def city(p):
                     if -200 < z < 0:  # stop short of the street, then start again beyond it
                         for zz, nm in ((-140, "cy_block_c"), (-73, "cy_block_short"), (112, "cy_block_short"), (160, "cy_block_b")):
                             if zz == -140 or zz > -80:
-                                _block(p, nm, side, zz, d0 + 9, y)
+                                _block(p, nm + "_near", side, zz, d0 + 9, y)
                         z = 190 + 20
                         continue
-                if g.random() < (0.97 if near < 300 or abs(z) < 350 else 0.85):
+                if in_gully(side, z + half, half):
+                    if d1 - d0 >= 35 and not in_gully(side, z + 18, 18):  # room for a short one before the gully
+                        _block(p, "cy_block_short", side, z + 18, d0 + (9 if t == 2 else 2.5), y, 0.95 + 0.25 * g.random())
+                        z += 26
+                    z += 10
+                    continue
+                if g.random() < (0.97 if near < 300 or abs(z) < 350 or in_gully(side, z + half, 200) else 0.85):
                     _block(p, name, side, z + half, d0 + (9 if t == 2 else 2.5), y, 0.92 + 0.2 * g.random())
                 z += 2 * half + gap
-        for t, (d0, d1, h) in enumerate([(195, 207, 62), (250, 262, 83), (330, 345, 62), (385, 400, 62), (430, 450, 37)]):
-            for i, z in enumerate(np.arange(-1430, 1431, 130) + (0 if t % 2 else 65)):  # rock faces in front of the plain ground
+        for t, (d0, d1, h) in enumerate(FACES):
+            rows_ = [(float(z), 1.0) for z in np.arange(-1430, 1431, 130) + (0 if t % 2 else 65)]
+            for s, q in GULLIES:  # the panels that reach into a gully are moved up to its two sides instead
+                if s == side:
+                    rows_ = [(z, k) for z, k in rows_ if abs(z - q) > 40 + 75]
+                    lo, hi = max(z for z, _ in rows_ if z < q) + 65, min(z for z, _ in rows_ if z > q) - 65
+                    rows_ += [((a + b) / 2, (b - a + 12) / 150) for a, b in ((lo, q - 46), (q + 46, hi)) if b - a > 12]
+            for z, wide in rows_:  # rock faces in front of the plain ground
                 if side > 0 and t == 2 and abs(z) < 125:
                     continue
                 p.put("cy_cliff_" + "abc"[g.integers(3)], (float(centre(z)) + side * d0, float(ground(d0)), z), yaw=facing(side, z),
-                      scale=(1, (h - 9 if side > 0 and t == 1 and abs(z) < 175 else h) / 62, (d1 - d0) / 15), tint=(0.86 + 0.14 * g.random(),) * 3, solid=False)
+                      scale=(wide, (h - 9 if side > 0 and t == 1 and abs(z) < 175 else h) / 62, (d1 - d0) / 15), tint=(0.86 + 0.14 * g.random(),) * 3, solid=False)
+        perches(p, side)
+        z = -1380.0
+        while z < 1400:  # the rim is worn into blocks, so that it does not end in one straight line
+            d = 462 + 26 * g.random()
+            at, turn, tall, name = (float(centre(z)) + side * d, float(ground(d)), z), 30 * (g.random() - 0.5), 0.6 + 0.8 * g.random(), "cy_butte_" + "abc"[g.integers(3)]
+            if not in_gully(side, z, 45):
+                p.put(name, at, yaw=facing(side, z) + turn, scale=(1, tall, 1), solid=False)
+            z += 45 + 120 * g.random() ** 2
         for i in range(14):
             z = -1000 + 150 * i + 20 * g.random()
             t = int(g.integers(0, 4))
             d1, y1 = TERRACES[t][1], ground(TERRACES[t][1])
-            if side > 0 and t == 2 and abs(z) < 70:
+            if side > 0 and t == 2 and abs(z) < 70 or in_gully(side, z, 8):
                 continue
             p.put("cy_cliff_stair", (float(centre(z)) + side * (d1 - 5), y1, z), yaw=facing(side, z), solid=False)
-    for side, z, t in ((-1, 60, 1), (-1, 250, 2), (-1, 420, 0), (1, 300, 2), (1, 470, 1), (-1, 700, 2), (1, -260, 2), (-1, -200, 1), (-1, -430, 2), (1, -520, 1)):
+    for side, z, t in PADS:
         d = TERRACES[t][0] - 12
         x = float(centre(z)) + side * d
         p.put("cy_bracket_pad", (x, TERRACES[t][2] + 2.5, z), yaw=facing(side, z))
         if (z // 10) % 4:  # somebody is in
             p.put("cy_craft_" + "abc"[(z // 10) % 3], (x, TERRACES[t][2] + 2.5, z), yaw=facing(side, z) + 40 + z % 70, solid=False)
+
+
+def perches(p, side):
+    """Houses that climb the rock between the terraces, thickest beside the bridges and on both sides of a gully."""
+    g = np.random.default_rng(40 + side)
+    climb(p, side)
+    for t, (d0, d1, h) in enumerate(FACES[:4]):
+        z = -1250 + 60 * g.random()
+        while z < 1250:
+            near = min(abs(z - b[0]) for b in BRIDGES)
+            clear = near > 24 and all(abs(z - q) > 50 for s, q, u in PADS if s == side and u in (t, t + 1))
+            if side > 0 and (t == 1 and abs(z) < 190 or t == 2 and abs(z) < 140):
+                clear = False  # the port and its struts
+            if clear and not in_gully(side, z, 18):
+                f = 0.2 + (0.6 if t == 1 else 0.5) * g.random()
+                y = float(ground(d0)) + h * f
+                p.put("cy_perch_" + "abc"[g.integers(3)], (float(centre(z)) + side * (d0 + (d1 - d0) * f - 15), y, z), yaw=facing(side, z))
+            z += (12 + 45 * g.random() ** 2 if t == 1 else (26 if near < 200 or g.random() < 0.35 else 60) + 50 * g.random())  # 83 m of bare rock needs most
+
+
+def climb(p, side):
+    """Clusters on the shoulders of each gully: rows of houses and towers, one above the other, that lean away from it."""
+    g = np.random.default_rng(60 + side)
+    for s, q in GULLIES:
+        for way in (-1, 1) if s == side else ():
+            for t, (d0, d1, h) in enumerate(FACES[:4]):
+                rows = 4 if h > 70 else 3
+                for r in range(rows):
+                    f = 0.12 + 0.68 * (r + 0.3 * g.random()) / rows
+                    for k in range(int(g.integers(2, 5)) - (r == rows - 1)):
+                        z = q + way * (58 + 26 * k + 9 * r + 8 * g.random())
+                        if any(abs(z - b[0]) < 24 for b in BRIDGES) or any(a == side and u in (t, t + 1) and abs(z - c) < 34 for a, c, u in PADS):
+                            continue
+                        y = float(ground(d0)) + h * f
+                        name = "cy_perch_" + ("de"[g.integers(2)] if r < rows - 1 and g.random() < 0.5 else "abc"[g.integers(3)])
+                        p.put(name, (float(centre(z)) + side * (d0 + (d1 - d0) * f - 15), y, z), yaw=facing(side, z))
 
 
 def _block(p, name, side, z, d, y, tall=1.0):

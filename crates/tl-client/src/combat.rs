@@ -5,7 +5,7 @@ use crate::view::View;
 use glam::DVec3;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use tl_combat::{decode, time_to_meet, Contact, Report, Side, Tell};
+use tl_combat::{decode_all, time_to_meet, Contact, Report, Side, Tell};
 use tl_core::{msg::ToClient, ship::PilotInput, EntityId, Pose, Tick, TICK_DT};
 use tl_systems::{
     crew::fix_first,
@@ -42,8 +42,8 @@ struct Mine {
 }
 
 impl Combat {
-    /// What scripts should hear of it, if anything.
-    pub fn hear(&mut self, m: &ToClient) -> Option<Value> {
+    /// What scripts should hear of it, in order.
+    pub fn hear(&mut self, m: &ToClient) -> Vec<Value> {
         match m {
             ToClient::Welcome { .. } => *self = Self::default(),
             ToClient::Spawn { id, kind: tl_core::msg::EntityKind::Ship { model }, .. } => {
@@ -55,10 +55,10 @@ impl Combat {
                 self.models.remove(id);
                 self.aims.remove(id);
             }
-            ToClient::Combat(bytes) => return self.told(decode(bytes)?),
+            ToClient::Combat(bytes) => return decode_all(bytes).unwrap_or_default().into_iter().filter_map(|t| self.told(t)).collect(),
             _ => {}
         }
-        None
+        Vec::new()
     }
 
     fn told(&mut self, t: Tell) -> Option<Value> {
@@ -485,7 +485,7 @@ mod tests {
         v.centre_on(ME);
         for (id, model) in [(SHIP, "tern"), (RAIDER, "stray")] {
             let pose = Pose { frame: FrameId::System, pos: at, rot: DQuat::IDENTITY };
-            assert_eq!(c.hear(&ToClient::Spawn { id, item: None, kind: EntityKind::Ship { model: model.into() }, pose }), None);
+            assert_eq!(c.hear(&ToClient::Spawn { id, item: None, kind: EntityKind::Ship { model: model.into() }, pose }), Vec::<Value>::new());
         }
         let tell = |c: &mut Combat, t: Tell| c.hear(&ToClient::Combat(encode(&t)));
         tell(&mut c, Tell::Contact(Contact { ship: RAIDER, name: "Loose Tooth".into(), model: "stray".into(), side: Side::Raider, status: Status::Working, running: false, look: Default::default() }));
@@ -562,9 +562,9 @@ mod tests {
     fn a_burst_becomes_lines_to_draw_and_nothing_shows_without_combat() {
         let (mut c, v) = scene(0, DVec3::NEG_Z * 900.0);
         let f = tl_systems::guns::FireEvent { ship: SHIP, hardpoint: 0, tick: Tick(4), aim: DVec3::NEG_Z, rounds: 3, seed: 9 };
-        let heard = c.hear(&ToClient::Combat(encode(&Tell::Fired(f)))).unwrap();
+        let heard = c.hear(&ToClient::Combat(encode(&Tell::Fired(f)))).remove(0);
         assert_eq!((heard["type"].as_str(), heard["ways"].as_array().unwrap().len(), heard["kind"].as_str()), (Some("Fired"), 3, Some("shell")));
-        assert_eq!(c.hear(&ToClient::Combat(vec![255; 9])), None, "rubbish is ignored");
+        assert_eq!(c.hear(&ToClient::Combat(vec![255; 9])), Vec::<Value>::new(), "rubbish is ignored");
         let mut out = json!({ "context": "pilot" });
         Combat::default().show(&v, ME, &mut out);
         assert_eq!(out, json!({ "context": "pilot" }));

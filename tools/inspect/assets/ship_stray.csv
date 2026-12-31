@@ -1,9 +1,9 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-outside,ships/stray/stray_out_lod0.glb,31546,4,12,0,0,no,,,,
+outside,ships/stray/stray_out_lod0.glb,31546,4,5,0,0,no,,,,
 outside from afar 1,ships/stray/stray_out_lod1.glb,8528,,,,,no,,,,
 outside from afar 2,ships/stray/stray_out_lod2.glb,2610,,,,,no,,,,
 "inside, whole",ships/stray/stray_in.glb,11760,0,0,0,0,no,,,,
-cabin,ships/stray/stray_in.glb,,9,4,0,0,no,,,,
+cabin,ships/stray/stray_in.glb,,9,3,0,0,no,,,,
 bunk,ships/stray/stray_in.glb,,0,4,0,0,no,,,,
 moves: crane,ships/stray/stray.json,,,,,,no,,,,
 moves: door_bunk,ships/stray/stray.json,,,,,,no,,,,

@@ -329,3 +329,24 @@ fn every_story_can_be_started_at_any_chapter() {
     assert_eq!(ask(&mut game, start("second_place", "nowhere")), Err(Refusal::Invalid));
     assert_eq!(ask(&mut game, start("nothing", "")), Err(Refusal::Invalid));
 }
+
+#[test]
+fn ships_too_big_for_vantrys_pads_are_told_so_and_never_towed_onto_one() {
+    let too_big = ["commons", "gannet", "meridian", "nocturne", "patience", "shoal", "slow_lorry"];
+    let pads = tl_sim::pads(body::VANTRY);
+    for model in tl_sim::cabin::SHIPS {
+        let mut game = open(&MemoryStorage::new(), true);
+        go(&mut game, "pad/7/1", true);
+        ask(&mut game, TestAsk::Ship { model: (*model).into() }).unwrap();
+        let big = too_big.contains(model);
+        let told = game.request(ANN, TxId(1), Action::HailTower { station: body::VANTRY });
+        assert_eq!(told, if big { Err(Refusal::NoSpace) } else { Ok(()) }, "{model}");
+        let ship = item(&game);
+        game.ship_mut(ship).unwrap().hull = 0.0;
+        game.request(ANN, TxId(2), Action::HailTower { station: body::VANTRY }).unwrap_or_else(|e| panic!("{model}: {e:?}"));
+        assert!(game.ship(ship).unwrap().1.hull > 0.0, "{model} is not towed");
+        let at = game.ship(item(&game)).unwrap().1.pose;
+        let near = |p: &tl_core::Pose| World::current().change_frame(&at, &Velocity::default(), p.frame, game.tick()).is_some_and(|(s, _)| s.pos.distance(p.pos) < 60.0);
+        assert_eq!(pads.iter().any(near), !big, "{model} is towed to {at:?}");
+    }
+}
