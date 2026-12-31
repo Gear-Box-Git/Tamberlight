@@ -277,7 +277,7 @@ def cap(m, door):
             m.box("steel", (0.75, 0.75, 0.12), pt(a + 5, R * r) + [0, 0, -0.55], rz(a + 5), bevel=0.04)
             m.box("lamp_warm", (0.5, 0.5, 0.05), pt(a + 5, R * r) + [0, 0, -0.63], rz(a + 5), bevel=0.02)
     for i in range(12):    # ribs on the garden side
-        if door and i in (8, 9):
+        if door and 7 <= i <= 10:
             continue            # leaves the airlock clear
         m.box("white", (R * 0.72, 0.2, 0.22), pt(30 * i + 15, R * 0.6) + [0, 0, 0.2], rz(30 * i + 15), bevel=0, color=CREAM)
     g = np.random.default_rng(14)      # ivy climbing the garden side
