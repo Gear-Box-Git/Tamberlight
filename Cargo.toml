@@ -10,6 +10,7 @@ version = "0.0.1"
 tl-core = { path = "crates/tl-core" }
 tl-flight = { path = "crates/tl-flight" }
 tl-world = { path = "crates/tl-world" }
+tl-ledger = { path = "crates/tl-ledger" }
 glam = { version = "0.30", features = ["serde"] }
 godot = "0.5.6"
 ron = "0.10"
