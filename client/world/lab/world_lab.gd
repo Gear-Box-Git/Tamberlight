@@ -70,7 +70,8 @@ func _take(shot: String, s: Array, folder: String) -> void:
 		quiet = quiet + 1 if _world.surroundings.unfinished == 0 else 0
 		await get_tree().process_frame
 	RenderingServer.viewport_set_disable_3d(get_viewport().get_viewport_rid(), false)
-	for i in 3:
+	# The light from the sky builds up over many frames, and at night there is little else.
+	for i in 24 if shot == "night" else 3:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(folder.path_join(shot + ".png"))

@@ -536,7 +536,7 @@
     volumes: [
         (name: "pad_1", kind: "pad", at: (0.0, 5.0, -24.0), half: (12.0, 5.0, 18.0), down: (0.0, 0.0, 0.0)),
         (name: "interior_lock", kind: "interior", at: (-8.0, 1.6, 6.0), half: (1.8, 1.7, 1.55), down: (0.0, 0.0, 0.0)),
-        (name: "gravity_deck", kind: "gravity", at: (0.0, 5.0, -20.0), half: (16.0, 5.5, 23.0), down: (0.0, -9.81, 0.0)),
+        (name: "gravity_deck", kind: "gravity", at: (0.0, 5.0, -19.5), half: (16.0, 5.5, 23.5), down: (0.0, -9.81, 0.0)),
         (name: "gravity_in", kind: "gravity", at: (-8.0, 2.5, 11.5), half: (13.0, 3.0, 7.5), down: (0.0, -9.81, 0.0)),
         (name: "interior_home", kind: "interior", at: (-8.0, 2.5, 13.2), half: (13.0, 3.0, 5.7), down: (0.0, 0.0, 0.0)),
     ],
