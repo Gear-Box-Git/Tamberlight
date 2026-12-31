@@ -1,0 +1,7 @@
+// Named spots where crates wait or are handed over. The world and server tracks place them.
+{
+    "corrin.hangar": (name: "Your hangar, Corrin Ring", station: "corrin"),
+    "corrin.freight": (name: "Freight lift, Corrin Ring", station: "corrin"),
+    "vantry.pad": (name: "Landing pad, Vantry", station: "vantry"),
+    "vantry.clinic": (name: "Clinic counter, Vantry", station: "vantry"),
+}
