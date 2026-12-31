@@ -239,6 +239,9 @@ impl<S: Storage> Jobs<S> {
                 if hands > 1 {
                     return Err(Refusal::Busy.into());
                 }
+                if place == Place::Hands(taker.who) {
+                    c.notices.push(Notice::CrateMoved { item: *item });
+                }
                 self.sell(*item, at, Holder::new(taker.who, place), price, &mut c);
             }
         }
@@ -265,6 +268,8 @@ impl<S: Storage> Jobs<S> {
         c.items.insert(item, Some(ItemInfo::new(ItemKind::Crate { good: good.to_owned(), job: None })));
         if let Some(site) = site {
             c.notices.push(Notice::CrateAppeared { item, good: good.to_owned(), site });
+        } else {
+            c.notices.push(Notice::CrateMoved { item });
         }
         self.save(ctx.tx, c)
     }

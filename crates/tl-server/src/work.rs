@@ -6,13 +6,13 @@
 use crate::save::key;
 use glam::{DMat3, DQuat, DVec3};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tl_core::{
     msg::{GameEvent, Refusal},
     AccountId, EntityId, FrameId, ItemId, Pose, TxId,
 };
 use tl_jobs::{Area, Content, Ctx, Fact, Goal, ItemKind, JobError, Jobs, Notice};
-use tl_ledger::{Place as Held, RecordChange, Storage};
+use tl_ledger::{Outcome, Place as Held, RecordChange, Storage};
 use tl_sim::place::{Block, Nearest, Place};
 
 pub const KIND_CRATE: &str = "crate_at";
@@ -38,6 +38,11 @@ pub trait Around {
     fn hands_free(&self, who: AccountId) -> bool;
     /// Metres between two poses in any frames. Infinite if one is nowhere.
     fn apart(&self, a: &Pose, b: &Pose) -> f64;
+    /// How far open a door or lift of the place standing at `origin` is, 0 to 1. `None` if unknown,
+    /// and then it is taken to be out of the way.
+    fn open(&self, _place: &str, _origin: &Pose, _point: &str) -> Option<f64> {
+        None
+    }
 }
 
 /// The part of `client/assets/ships/<model>/<model>.json` that matters for cargo.
@@ -47,6 +52,15 @@ pub struct Hold {
     #[serde(rename = "crates")]
     pub bays: Vec<Bay>,
     pub rooms: Vec<Room>,
+    #[serde(default)]
+    solids: Vec<Solid>,
+}
+#[derive(Clone, Debug, Deserialize)]
+struct Solid {
+    pos: DVec3,
+    half: DVec3,
+    quat: DQuat,
+    door: Option<String>,
 }
 #[derive(Clone, Copy, Debug, Deserialize)]
 pub struct Bay {
@@ -67,17 +81,37 @@ impl Hold {
     fn room(&self, pos: DVec3) -> Option<&Room> {
         self.rooms.iter().find(|r| pos.cmpge(r.min - 0.3).all() && pos.cmple(r.max).all())
     }
+    /// Without the doors: which are open is not known here.
+    fn blocks(&self) -> impl Iterator<Item = Block> + '_ {
+        self.solids.iter().filter(|s| s.door.is_none()).map(|s| Block { at: s.pos, half: s.half, rot: s.quat.normalize(), point: None })
+    }
 }
 
 /// A built place, standing at `origin`. Corrin has four hangars built from one file.
 struct Built {
     place: Place,
     origin: Pose,
+    /// Everything that never moves, in the frame of `origin`.
+    walls: Vec<Block>,
 }
 
 impl Built {
     fn local(&self, pose: &Pose) -> Option<Pose> {
         (pose.frame == self.origin.frame).then(|| pose.into_frame(&self.origin, pose.frame))
+    }
+    fn out(&self, b: &Block) -> Block {
+        let at = Pose { frame: self.origin.frame, pos: b.at, rot: b.rot }.out_of(&self.origin);
+        Block { at: at.pos, rot: at.rot, ..b.clone() }
+    }
+    /// True on a lift or in its shaft, where nothing can be left.
+    fn on_lift(&self, pose: &Pose) -> bool {
+        let Some(p) = self.local(pose) else { return false };
+        self.place.points.iter().filter(|q| q.kind == "lift" && q.moves()).any(|lift| {
+            self.place.colliders.iter().filter(|c| c.point.as_ref() == Some(&lift.name)).any(|c| {
+                let (low, high) = (c.at.min(c.at + lift.travel) - c.half, c.at.max(c.at + lift.travel) + c.half);
+                p.pos.cmpge(low - 0.1).all() && p.pos.cmple(high + 0.3).all()
+            })
+        })
     }
 }
 
@@ -109,18 +143,34 @@ struct Saved {
     strapped: bool,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Use {
+    /// Someone walks in.
+    Visit,
+    /// A crate stands there, and has not been handed over.
+    Wait,
+    /// A crate is put down there.
+    HandOver,
+}
+
 pub struct Work {
     built: Vec<Built>,
     crates: BTreeMap<EntityId, Crate>,
     /// Crates whose saved place can be deleted.
-    gone: Vec<ItemId>,
+    gone: BTreeSet<ItemId>,
+    /// Crates that appeared, or were put somewhere here, since the last save.
+    fresh: BTreeSet<ItemId>,
 }
 
 impl Work {
     /// `places` says where each built place stands, as often as it stands somewhere. Call `reload`
     /// once the ships are in the world.
     pub fn new(content: &Content, places: Vec<(Place, Pose)>) -> Result<Self, String> {
-        let built: Vec<Built> = places.into_iter().map(|(place, origin)| Built { place, origin }).collect();
+        let built: Vec<Built> = places.into_iter().map(|(place, origin)| Built { place, origin, walls: Vec::new() }).collect();
+        let mut built = built;
+        for b in &mut built {
+            b.walls = b.place.colliders.iter().filter(|c| c.point.is_none()).map(|c| b.out(c)).collect();
+        }
         for (key, spot) in &content.spots {
             for b in built.iter().filter(|b| b.place.name == spot.place) {
                 for area in spot.area.iter().chain(&spot.drop) {
@@ -128,7 +178,7 @@ impl Work {
                 }
             }
         }
-        Ok(Self { built, crates: BTreeMap::new(), gone: Vec::new() })
+        Ok(Self { built, crates: BTreeMap::new(), gone: BTreeSet::new(), fresh: BTreeSet::new() })
     }
 
     pub fn crates(&self) -> impl Iterator<Item = (EntityId, &Crate)> + '_ {
@@ -158,9 +208,7 @@ impl Work {
         }
         let c = self.crates.get(&id).ok_or(Refusal::Gone)?;
         let me = around.person(who).filter(|_| around.hands_free(who)).ok_or(Refusal::NotAllowed)?;
-        if around.apart(&me, &c.pose) > REACH {
-            return Err(Refusal::TooFar.into());
-        }
+        self.reaches(around, &me, middle(&c.pose, c.edge), &c.pose)?;
         // Where it was, in case the server stops while it is in someone's hands.
         ctx.records.push(record(c.item, &c.pose, false, around));
         jobs.pick_up(ctx, who, c.item)?;
@@ -182,35 +230,78 @@ impl Work {
             return Err(Refusal::Invalid.into());
         }
         let pose = Pose { rot: pose.rot.normalize(), ..pose };
-        if around.apart(&me, &pose) > REACH {
-            return Err(Refusal::TooFar.into());
-        }
         let edge = self.crates[&id].edge;
         match pose.frame {
             FrameId::Interior(ship) => {
                 let hold = around.hold(ship).ok_or(Refusal::NotAllowed)?;
+                self.reaches(around, &me, middle(&pose, edge), &pose)?;
                 let pose = if strap { self.bay(ship, hold, &pose, edge) } else { self.on_deck(hold, &pose, edge) }.ok_or(Refusal::NoSpace)?;
                 self.put_aboard(jobs, around, ctx, who, id, pose, strap, hold.bays.len())
             }
+            // Nothing stays put in open space.
+            FrameId::System => Err(Refusal::NotAllowed.into()),
             _ if strap => Err(Refusal::Invalid.into()),
             _ => {
                 let pose = self.upright(&pose);
+                self.reaches(around, &me, middle(&pose, edge), &pose)?;
                 if !self.fits(&pose, edge) {
                     return Err(Refusal::NoSpace.into());
                 }
-                self.put_down(jobs, around, ctx, who, id, self.settled(&pose, edge))
+                let pose = self.settled(&pose, edge);
+                let handed_over = self.job_ends_at(jobs, id).is_some_and(|to| self.at_site(jobs.content(), &to, &pose, Use::HandOver));
+                if !handed_over && self.built.iter().any(|b| b.on_lift(&pose)) {
+                    return Err(Refusal::NoSpace.into());
+                }
+                self.put_down(jobs, around, ctx, who, id, pose)
             }
         }
     }
 
     /// Someone drops out for good, dies or lets go: what they carry stays where they are.
     pub fn let_go<S: Storage>(&mut self, jobs: &mut Jobs<S>, around: &impl Around, ctx: Ctx, who: AccountId) -> Result<(), JobError> {
+        if jobs.ledger_mut().applied(ctx.tx)?.is_some() {
+            return Ok(());
+        }
         let Some(id) = self.carried_by(who) else { return Ok(()) };
+        let (edge, item) = (self.crates[&id].edge, self.crates[&id].item);
+        let kept = |p: &Pose| match p.frame {
+            FrameId::Interior(ship) => around.ship_item(ship).is_some(),
+            FrameId::System => false,
+            FrameId::Body(_) => p.pos.is_finite(),
+        };
         let pose = around.person(who).unwrap_or(self.crates[&id].pose);
+        // Adrift in space, or in a ship that is gone, it would be lost: back to where its job began.
+        let from = jobs.item(item).and_then(|i| if let ItemKind::Crate { job, .. } = &i.kind { *job } else { None }).and_then(|j| jobs.job(j)).map(|j| j.from.clone());
+        let back = || self.appear(jobs.content(), from.as_deref(), None, around, edge).or_else(|| self.appear(jobs.content(), None, None, around, edge));
+        let pose = if kept(&pose) { pose } else { back().ok_or(Refusal::NoSpace)? };
         match pose.frame {
             // It must go somewhere, so a full hold does not matter here.
             FrameId::Interior(_) => self.put_aboard(jobs, around, ctx, who, id, pose, false, usize::MAX),
-            _ => self.put_down(jobs, around, ctx, who, id, self.settled(&self.upright(&pose), self.crates[&id].edge)),
+            _ => self.put_down(jobs, around, ctx, who, id, self.settled(&self.upright(&pose), edge)),
+        }
+    }
+
+    /// Refuses what is out of reach or behind a wall. Reaching from a ship to the ground outside it
+    /// would go through the hull, so both must be in the same frame.
+    fn reaches(&self, around: &impl Around, me: &Pose, at: DVec3, thing: &Pose) -> Result<(), Refusal> {
+        // Written so that a distance that is not a number is refused too.
+        let near = me.frame == thing.frame && me.pos.distance(thing.pos) <= REACH;
+        if !near {
+            return Err(Refusal::TooFar);
+        }
+        let walls = self.walls(around, me, REACH * 2.0);
+        // Over a low table, or under a low beam.
+        let clear = [1.5, 0.9].into_iter().any(|height| {
+            let eye = me.pos + me.up() * height;
+            let steps = (eye.distance(at) / 0.05).ceil().max(1.0);
+            (0..steps as u32).all(|i| walls.iter().all(|w| gap(w, eye.lerp(at, f64::from(i) / steps)) > 0.0))
+        });
+        if clear { Ok(()) } else { Err(Refusal::TooFar) }
+    }
+    fn job_ends_at<S: Storage>(&self, jobs: &Jobs<S>, id: EntityId) -> Option<String> {
+        match &jobs.item(self.crates.get(&id)?.item)?.kind {
+            ItemKind::Crate { job, .. } => Some(jobs.job((*job)?)?.to.clone()),
+            _ => None,
         }
     }
 
@@ -220,17 +311,19 @@ impl Work {
         let ship = around.ship_item(ship).ok_or(Refusal::Gone)?;
         let item = self.crates[&id].item;
         ctx.records.push(record(item, &pose, strapped, around));
-        jobs.load(ctx, who, item, ship, room)?;
-        self.rests(id, pose, strapped);
+        if jobs.load(ctx, who, item, ship, room)? == Outcome::Applied {
+            self.rests(id, pose, strapped);
+        }
         Ok(())
     }
 
     fn put_down<S: Storage>(&mut self, jobs: &mut Jobs<S>, around: &impl Around, mut ctx: Ctx, who: AccountId, id: EntityId, pose: Pose) -> Result<(), JobError> {
         let item = self.crates[&id].item;
         ctx.records.push(record(item, &pose, false, around));
-        let site = self.site_at(jobs.content(), &pose, true);
-        jobs.set_down(ctx, who, item, site.as_deref())?;
-        self.rests(id, pose, false);
+        let site = self.site_at(jobs.content(), &pose);
+        if jobs.set_down(ctx, who, item, site.as_deref())? == Outcome::Applied {
+            self.rests(id, pose, false);
+        }
         Ok(())
     }
 
@@ -247,12 +340,12 @@ impl Work {
         let Some(c) = self.crates.get(&id) else { return Ok(()) };
         jobs.knock(c.item, speed).map(drop)
     }
-    /// The ship hit something, or landed hard. Straps take most of it.
+    /// The ship hit something, or landed hard. Straps take most of it. A ship scraping along hits
+    /// something every tick: report only the hardest knock each half second.
     pub fn jolt<S: Storage>(&self, jobs: &mut Jobs<S>, ship: EntityId, speed: f64) -> Result<(), JobError> {
-        for c in self.crates.values().filter(|c| c.held.is_none() && c.pose.frame == FrameId::Interior(ship)) {
-            jobs.knock(c.item, if c.strapped { speed * STRAPPED } else { speed })?;
-        }
-        Ok(())
+        let aboard = self.crates.values().filter(|c| c.held.is_none() && c.pose.frame == FrameId::Interior(ship));
+        let hits: Vec<_> = aboard.map(|c| (c.item, if c.strapped { speed * STRAPPED } else { speed })).collect();
+        jobs.knock_all(&hits)
     }
 
     // Jobs
@@ -268,7 +361,7 @@ impl Work {
                 .collect();
             let Some(pose) = around.person(who).filter(|_| !wanted.is_empty()) else { continue };
             for site in wanted {
-                if self.at_site(jobs.content(), &site, &pose, false) {
+                if self.at_site(jobs.content(), &site, &pose, Use::Visit) {
                     jobs.report(Fact::Entered { who, site: &site })?;
                 }
             }
@@ -276,23 +369,24 @@ impl Work {
         Ok(())
     }
 
-    /// True if this pose is at the site: in its area, or where its crates go. Floors are at the very
+    /// True if this pose is at the site for this use. Floors are at the very
     /// edge of most areas, hence the margin.
-    fn at_site(&self, content: &Content, site: &str, pose: &Pose, crates: bool) -> bool {
+    fn at_site(&self, content: &Content, site: &str, pose: &Pose, what: Use) -> bool {
         let Some(spot) = content.spots.get(site) else { return false };
-        let areas = match &spot.drop {
-            Some(drop) if crates => std::slice::from_ref(drop),
-            _ => &spot.area,
+        let areas: Vec<&Area> = match (&spot.drop, what) {
+            (Some(drop), Use::HandOver) => vec![drop],
+            (Some(drop), Use::Wait) => spot.area.iter().chain([drop]).collect(),
+            _ => spot.area.iter().collect(),
         };
         self.built.iter().filter(|b| b.place.name == spot.place).filter_map(|b| Some((b, b.local(pose)?))).any(|(b, p)| {
-            areas.iter().filter_map(|a| bounds(&b.place, a)).any(|(at, half)| (p.pos - at).abs().cmple(half + 0.1).all())
+            areas.iter().copied().filter_map(|a| bounds(&b.place, a)).any(|(at, half)| (p.pos - at).abs().cmple(half + 0.1).all())
         })
     }
-    fn site_at(&self, content: &Content, pose: &Pose, crates: bool) -> Option<String> {
+    fn site_at(&self, content: &Content, pose: &Pose) -> Option<String> {
         // Those with a counter of their own first: the freight lift is inside the hangar's area.
         let mut sites: Vec<_> = content.spots.iter().collect();
         sites.sort_by_key(|(_, s)| s.drop.is_none());
-        sites.into_iter().map(|(k, _)| k).find(|k| self.at_site(content, k, pose, crates)).cloned()
+        sites.into_iter().map(|(k, _)| k).find(|k| self.at_site(content, k, pose, Use::HandOver)).cloned()
     }
 
     // Keeping up with the ledger
@@ -300,12 +394,12 @@ impl Work {
     /// Call for every notice from the jobs. Returns what to tell everyone who can see the crate.
     pub fn notice<S: Storage>(&mut self, n: &Notice, jobs: &mut Jobs<S>, around: &impl Around, next_id: &mut u64) -> Result<Option<(EntityId, GameEvent)>, JobError> {
         match n {
-            Notice::CrateAppeared { item, .. } => self.sync(jobs, around, next_id, *item, None),
+            Notice::CrateAppeared { item, .. } | Notice::CrateMoved { item } => self.sync(jobs, around, next_id, *item, None),
             Notice::CrateGone { item } => {
                 if let Some(id) = self.id_of(*item) {
                     self.crates.remove(&id);
                 }
-                self.gone.push(*item);
+                self.gone.insert(*item);
             }
             Notice::CrateDamaged { item, condition } => {
                 return Ok(self.id_of(*item).map(|id| (id, GameEvent::CrateDamaged { id, condition: f32::from(*condition) / 1000.0 })));
@@ -338,19 +432,26 @@ impl Work {
     }
 
     /// After a restart nobody is there to hold anything, so carried crates go down where they were
-    /// last known to be. Call after the first `reload`.
+    /// last known to be. Call after the first `reload`. One that fails does not hold up the rest.
     pub fn drop_all<S: Storage>(&mut self, jobs: &mut Jobs<S>, around: &impl Around, now: u64) -> Result<(), JobError> {
         let held: Vec<AccountId> = self.crates.values().filter_map(|c| c.held).collect();
+        let mut result = Ok(());
         for who in held {
-            self.let_go(jobs, around, Ctx::new(TxId(rand::random()), now), who)?;
+            result = result.and(self.let_go(jobs, around, Ctx::new(TxId(rand::random()), now), who));
         }
-        Ok(())
+        result
     }
 
-    /// Where carried crates are now, and saved places nobody needs. Save these with the ships.
+    /// Where carried and newly appeared crates are now, and saved places nobody needs. Save these with
+    /// the ships.
     pub fn records(&mut self, around: &impl Around) -> Vec<RecordChange> {
-        let mut out: Vec<_> = self.gone.drain(..).map(|i| RecordChange::delete(KIND_CRATE, key(i))).collect();
-        out.extend(self.crates.values().filter_map(|c| Some(record(c.item, &around.person(c.held?)?, false, around))));
+        let (gone, fresh) = (std::mem::take(&mut self.gone), std::mem::take(&mut self.fresh));
+        let live: BTreeSet<ItemId> = self.crates.values().map(|c| c.item).collect();
+        let mut out: Vec<_> = gone.difference(&live).map(|i| RecordChange::delete(KIND_CRATE, key(*i))).collect();
+        out.extend(self.crates.values().filter_map(|c| match c.held {
+            Some(who) => around.person(who).filter(|p| p.frame != FrameId::System).map(|p| record(c.item, &p, false, around)),
+            None => fresh.contains(&c.item).then(|| record(c.item, &c.pose, c.strapped, around)),
+        }));
         out
     }
 
@@ -379,7 +480,7 @@ impl Work {
                 known.filter(|k| k.0.frame == frame).or_else(free).map(|(p, s)| (p, s, None))
             }),
             Some(Held::Site(site)) => {
-                let right = |k: &(Pose, bool)| self.at_site(jobs.content(), &site, &k.0, true);
+                let right = |k: &(Pose, bool)| self.at_site(jobs.content(), &site, &k.0, Use::Wait);
                 let pose = known.filter(right).map(|k| k.0).or_else(|| self.appear(jobs.content(), Some(&site), near, around, edge));
                 pose.map(|p| (p, false, None))
             }
@@ -392,6 +493,10 @@ impl Work {
         };
         match body {
             Some((pose, strapped, held)) => {
+                self.gone.remove(&item);
+                if known.is_none_or(|k| k.0 != pose) || saved.is_none() {
+                    self.fresh.insert(item);
+                }
                 let id = old.unwrap_or_else(|| {
                     *next_id += 1;
                     EntityId(*next_id - 1)
@@ -420,26 +525,40 @@ impl Work {
             Pose { frame: b.origin.frame, pos, rot: DQuat::IDENTITY }.out_of(&b.origin)
         };
         // Middle first, then outwards, then on top.
-        let ring = [0, 1, -1, 2, -2];
+        let ring = [0, 1, -1, 2, -2, 3, -3, 4, -4];
+        let around_it = self.solids(&at(0, 0, 0), step * 8.0);
         let spots = (0..3).flat_map(|y| ring.into_iter().flat_map(move |z| ring.into_iter().map(move |x| (x, y, z))));
         let mut poses = spots.map(|(x, y, z)| at(x, y, z));
-        let free = poses.find(|p| self.fits(p, edge) && site.is_none_or(|s| self.at_site(content, s, p, true)));
+        let clear = |p: &Pose| around_it.iter().all(|b| gap(b, middle(p, edge)) > edge * 0.45);
+        let free = poses.find(|p| clear(p) && !b.on_lift(p) && site.is_none_or(|s| self.at_site(content, s, p, Use::Wait)));
         Some(free.unwrap_or_else(|| at(0, 0, 0)))
     }
 
     /// Solid things that could touch a crate at this pose.
     fn solids(&self, pose: &Pose, reach: f64) -> Vec<Block> {
         let near = |b: &Block| b.at.distance(pose.pos) < reach + b.half.length();
-        let walls = self.built.iter().filter(|b| b.origin.frame == pose.frame).flat_map(|b| {
-            // Doors and lifts move, so they cannot hold anything up or keep anything out.
-            let still = b.place.colliders.iter().filter(|c| c.point.is_none());
-            still.map(|c| {
-                let at = Pose { frame: pose.frame, pos: c.at, rot: c.rot }.out_of(&b.origin);
-                Block { at: at.pos, rot: at.rot, ..c.clone() }
-            })
-        });
+        // Doors and lifts move, so they cannot hold anything up or keep anything out.
+        let walls = self.built.iter().filter(|b| b.origin.frame == pose.frame).flat_map(|b| &b.walls).filter(|b| near(b)).cloned();
         let crates = self.crates.values().filter(|c| c.held.is_none() && c.pose.frame == pose.frame).map(Crate::block);
-        walls.chain(crates).filter(near).collect()
+        walls.chain(crates.filter(near)).collect()
+    }
+    /// What keeps an arm from getting through: walls and shut doors, but not crates.
+    fn walls(&self, around: &impl Around, pose: &Pose, reach: f64) -> Vec<Block> {
+        let near = |b: &Block| b.at.distance(pose.pos) < reach + b.half.length();
+        if let FrameId::Interior(ship) = pose.frame {
+            return around.hold(ship).map(|h| h.blocks().filter(near).collect()).unwrap_or_default();
+        }
+        let mut out = Vec::new();
+        for b in self.built.iter().filter(|b| b.origin.frame == pose.frame) {
+            out.extend(b.walls.iter().filter(|w| near(w)).cloned());
+            for c in &b.place.colliders {
+                let Some(p) = c.point.as_ref().and_then(|n| b.place.point(n)) else { continue };
+                if let Some(open) = around.open(&b.place.name, &b.origin, &p.name) {
+                    out.extend([b.out(&p.moved(c, open))].into_iter().filter(near));
+                }
+            }
+        }
+        out
     }
     fn fits(&self, pose: &Pose, edge: f64) -> bool {
         self.solids(pose, edge * 2.0).iter().all(|b| gap(b, middle(pose, edge)) > edge * 0.45)
@@ -451,19 +570,7 @@ impl Work {
     }
     /// Lowers a crate on to what is under it.
     fn settled(&self, pose: &Pose, edge: f64) -> Pose {
-        let solids = self.solids(pose, DROP + edge * 2.0);
-        let up = pose.up();
-        let mid = middle(pose, edge);
-        let lands = |down: f64| {
-            let at = mid - up * down;
-            solids.iter().any(|b| match b.nearest(at) {
-                Nearest::Outside(p) => p.distance(at) < edge * 0.5 && (at - p).dot(up) > edge * 0.4,
-                Nearest::Inside { .. } => true,
-            })
-        };
-        let steps = (DROP / 0.02) as u32;
-        let down = (0..steps).map(|i| f64::from(i) * 0.02).find(|d| lands(*d));
-        Pose { pos: pose.pos - up * down.unwrap_or(0.0), ..*pose }
+        lowered(self.solids(pose, DROP + edge * 2.0), pose, edge)
     }
 
     /// The free bay nearest to where a crate was asked to go. Crates stack from the floor up.
@@ -493,13 +600,29 @@ impl Work {
     fn on_deck(&self, hold: &Hold, pose: &Pose, edge: f64) -> Option<Pose> {
         let pose = &level(pose, DVec3::Y);
         let room = hold.room(pose.pos)?;
-        let floor = Pose { pos: pose.pos.with_y(room.min.y.min(pose.pos.y)), ..*pose };
-        let settled = self.settled(pose, edge);
-        let pose = if settled.pos.y < pose.pos.y { settled } else { floor };
+        let mut solids = self.solids(pose, DROP + edge * 2.0);
+        solids.extend(hold.blocks());
+        let mut pose = lowered(solids, pose, edge);
+        // The cargo bays are sunk a little into the floor.
+        pose.pos.y = pose.pos.y.max(room.min.y - 0.25);
         self.fits(&pose, edge).then_some(pose)
     }
 }
 
+fn lowered(solids: Vec<Block>, pose: &Pose, edge: f64) -> Pose {
+    let up = pose.up();
+    let mid = middle(pose, edge);
+    let lands = |down: f64| {
+        let at = mid - up * down;
+        solids.iter().any(|b| match b.nearest(at) {
+            Nearest::Outside(p) => p.distance(at) < edge * 0.5 && (at - p).dot(up) > edge * 0.4,
+            Nearest::Inside { .. } => true,
+        })
+    };
+    let steps = (DROP / 0.02) as u32;
+    let down = (0..steps).map(|i| f64::from(i) * 0.02).find(|d| lands(*d));
+    Pose { pos: pose.pos - up * down.unwrap_or(0.0), ..*pose }
+}
 /// The same place and heading, with this way up.
 fn level(pose: &Pose, up: DVec3) -> Pose {
     let across = pose.forward().cross(up);
