@@ -5,7 +5,7 @@
    "gun/bolt.1.ogg",
    "gun/bolt.2.ogg"
   ],
-  "gain": -10.0,
+  "gain": -8.9,
   "loop": false,
   "radius": 2,
   "seconds": 0.546
@@ -16,7 +16,7 @@
    "gun/close.1.ogg",
    "gun/close.2.ogg"
   ],
-  "gain": 0.0,
+  "gain": 1.1,
   "loop": false,
   "radius": 2,
   "seconds": 0.403
@@ -28,7 +28,7 @@
    "gun/empty.2.ogg",
    "gun/empty.3.ogg"
   ],
-  "gain": -4.0,
+  "gain": -2.9,
   "loop": false,
   "radius": 2,
   "seconds": 0.197
@@ -52,7 +52,7 @@
    "gun/jam.1.ogg",
    "gun/jam.2.ogg"
   ],
-  "gain": -5.0,
+  "gain": -3.9,
   "loop": false,
   "radius": 2,
   "seconds": 0.317
@@ -101,7 +101,7 @@
    "gun/mag_in.1.ogg",
    "gun/mag_in.2.ogg"
   ],
-  "gain": -8.0,
+  "gain": -6.9,
   "loop": false,
   "radius": 2,
   "seconds": 0.417
@@ -112,7 +112,7 @@
    "gun/mag_out.1.ogg",
    "gun/mag_out.2.ogg"
   ],
-  "gain": -7.0,
+  "gain": -5.9,
   "loop": false,
   "radius": 2,
   "seconds": 0.337
@@ -123,7 +123,7 @@
    "gun/open.1.ogg",
    "gun/open.2.ogg"
   ],
-  "gain": -2.0,
+  "gain": -0.8999999999999999,
   "loop": false,
   "radius": 2,
   "seconds": 0.597
@@ -148,7 +148,7 @@
    "gun/pistol_in.2.ogg",
    "gun/pistol_in.3.ogg"
   ],
-  "gain": -3.0,
+  "gain": -1.9,
   "loop": false,
   "radius": 2,
   "seconds": 0.442
@@ -160,7 +160,7 @@
    "gun/pistol_out.2.ogg",
    "gun/pistol_out.3.ogg"
   ],
-  "gain": -5.0,
+  "gain": -3.9,
   "loop": false,
   "radius": 2,
   "seconds": 0.747
@@ -173,7 +173,7 @@
    "gun/pump.3.ogg",
    "gun/pump.4.ogg"
   ],
-  "gain": -9.0,
+  "gain": -7.9,
   "loop": false,
   "radius": 2,
   "seconds": 0.647
@@ -211,7 +211,7 @@
    "gun/round_in.2.ogg",
    "gun/round_in.3.ogg"
   ],
-  "gain": -3.0,
+  "gain": -1.9,
   "loop": false,
   "radius": 2,
   "seconds": 0.637
@@ -222,7 +222,7 @@
    "gun/shell_in.1.ogg",
    "gun/shell_in.2.ogg"
   ],
-  "gain": -3.0,
+  "gain": -1.9,
   "loop": false,
   "radius": 2,
   "seconds": 0.848
@@ -260,10 +260,10 @@
    "gun/slide.2.ogg",
    "gun/slide.3.ogg"
   ],
-  "gain": -4.0,
+  "gain": -2.9,
   "loop": false,
   "radius": 2,
-  "seconds": 0.401
+  "seconds": 0.451
  },
  "gun/support": {
   "bus": "World",
@@ -285,7 +285,7 @@
    "gun/turnbolt.2.ogg",
    "gun/turnbolt.3.ogg"
   ],
-  "gain": -10.0,
+  "gain": -8.9,
   "loop": false,
   "radius": 2,
   "seconds": 1.5
@@ -297,7 +297,7 @@
    "gun/work_lever.2.ogg",
    "gun/work_lever.3.ogg"
   ],
-  "gain": -5.0,
+  "gain": -3.9,
   "loop": false,
   "radius": 2,
   "seconds": 0.697

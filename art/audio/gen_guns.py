@@ -22,10 +22,10 @@ SHOTS = {
 HANDS = {
     "pistol_out": (-5.0, 1, 0), "pistol_in": (-3.0, 1, 0), "slide": (-4.0, 1, 0), "mag_out": (-7.0, 1, 0), "mag_in": (-8.0, 1, 0),
     "bolt": (-10.0, 1, 0), "turnbolt": (-10.0, 1, 0), "pump": (-9.0, 1, 0), "work_lever": (-5.0, 1, 0), "shell_in": (-3.0, 1, 0),
-    "round_in": (-3.0, 1, -4), "open": (-2.0, 1, 0), "close": (0.0, 0.94, -4), "empty": (-4.0, 1, 0), "jam": (-5.0, 1, 0),
+    "round_in": (-3.0, 1, -4), "open": (-2.0, 1, 0), "close": (0.0, 0.94, -6), "empty": (-4.0, 1, 0), "jam": (-5.0, 1, 0),
 }
 # The game asks for these as the magazine seats or the slide slams, so that must come this soon after the start, seconds.
-LEAD = {"pistol_in": 0.07, "mag_in": 0.07, "slide": 0.12, "bolt": 0.16, "shell_in": 0.08, "round_in": 0.08, "close": 0.06}
+LEAD = {"pistol_in": 0.07, "mag_in": 0.07, "slide": 0.17, "bolt": 0.16, "shell_in": 0.08, "round_in": 0.08, "close": 0.06}
 FROM = {"mag_out": "rifle_out", "mag_in": "rifle_in"}
 
 
@@ -83,5 +83,5 @@ if __name__ == "__main__":
     save("gun/launcher", [fade(clean(shot(read(p), 1.6, 0.55, 6.0, 5), 38, 1500), 1.1) for p in takes("launcher")], radius=6, gain=-4.0)
     save("gun/far", [fade(clean(soft(read(p), 5.0), 40, 1100), 3.2, 0.7) for p in takes("far")], radius=30, gain=-9.5)
     for kind, (gain, pitch, top) in HANDS.items():
-        save("gun/" + kind, [led(hands(read(p), pitch, top), LEAD.get(kind)) for p in takes(FROM.get(kind, kind))], radius=2, gain=gain)
+        save("gun/" + kind, [led(hands(read(p), pitch, top), LEAD.get(kind)) for p in takes(FROM.get(kind, kind))], peak=-3.6, radius=2, gain=gain + 1.1)
     B.close()
