@@ -7,6 +7,7 @@
 mod frames;
 mod own;
 mod pads;
+pub mod place;
 mod ship;
 
 pub use frames::{change_ship_frame, frame_for};

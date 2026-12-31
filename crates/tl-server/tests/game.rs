@@ -148,6 +148,12 @@ fn land_at_vantry(cleared: bool) -> (Game<MemoryStorage>, Vec<ToClient>, i64) {
     if cleared {
         ask(&mut game, ANN, Action::HailTower { station: body::VANTRY }).unwrap();
         assert!(game.ship(item).unwrap().1.landing.is_some());
+        // Dropping out on the way down must not lose the pad.
+        game.leave(ANN);
+        game.take_out();
+        game.join(ANN, "Ann").unwrap();
+        let again = |m: &ToClient| matches!(m, ToClient::Event(GameEvent::Tower { station: body::VANTRY, line: TowerLine::Cleared { .. } }));
+        assert!(events(&mut game, ANN).iter().any(again));
     }
     for _ in 0..60 {
         fly(&mut game, 30, down);

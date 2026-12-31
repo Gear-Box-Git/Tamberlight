@@ -58,6 +58,18 @@ class Shapes(unittest.TestCase):
                 self.assertEqual(p[0] < 0, port)
 
 
+class Surfaces(unittest.TestCase):
+    def test_grown_surfaces_repeat_without_a_seam(self):
+        import numpy as np
+        from PIL import Image
+        from shipkit.mats import TILE, make_tile
+        with tempfile.TemporaryDirectory() as d:
+            for name in (n for n, t in TILE.items() if t[4] in ("cells", "veins")):
+                a = np.asarray(Image.open(make_tile(name, d, 256)["col"]).convert("L"), float)
+                for wrap, inner in ((a[0]-a[-1], np.diff(a, axis=0)), (a[:, 0]-a[:, -1], np.diff(a, axis=1))):
+                    self.assertLess(np.abs(wrap).mean(), 2.5*np.abs(inner).mean()+1, name)
+
+
 class SampleShip(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

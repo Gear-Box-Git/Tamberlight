@@ -28,7 +28,15 @@ TILE = {
     "leather":  ("#6B3B26", .55, 0, 0.5, "leather"),
     "wood":     ("#A9814F", .45, 0, 1.0, "wood"),
     "rubber":   ("#1C1C1B", .85, 0, 0.5, "cloud"),
+    "walnut":   ("#5B3322", .32, 0, 1.2, "grain"),    # polished panel
+    "parquet":  ("#64392A", .38, 0, 1.2, "planks"),   # walnut floorboards
+    "slats":    ("#50291B", .42, 0, 0.6, "ribs"),     # upright walnut battens
+    "rug":      ("#38433F", .95, 0, 1.6, "rings"),    # dark carpet with thin copper rings
     "plate":    ("#9A8A5C", .60, .3, 1.5, "plates"),   # bolted plate for heavy makers
+    "bone":     ("#B4AF9C", .62, 0, 1.2, "cells"),     # grown ceramic: ribs, arches, frames
+    "grown":    ("#56605E", .50, 0, 1.6, "cells"),     # darker grown wall between ribs
+    "resin":    ("#5B6062", .32, 0, 2.4, "cells"),     # smooth grown floor
+    "copperskin": ("#9C5C38", .42, .6, 1.6, "veins"),  # thin copper heat skin
     "composite":("#252424", .40, .1, 0.4, "twill"),    # bare woven black composite
     "foil":     ("#C79A45", .28, .95, 0.5, "crinkle"), # gold insulating foil
     "heatred":  ("#6E1212", .55, .2, 0.4, "ribs"),     # ribbed red heat panel
@@ -37,7 +45,9 @@ PLAIN = {
     # name: colour, roughness, metal, emission strength, alpha
     "glass":      ("#0B1012", .06, 0, 0, .55),          # from outside: dark, from inside: clear enough
     "glassclear": ("#C8D4D4", .05, 0, 0, .12),
+    "glasscopper":("#4A2411", .05, 0, 0, .42),          # copper tint, Calloway & Finch
     "light":      ("#FFF4E0", .5, 0, 6, 1),             # white lamps
+    "lightcool":  ("#DDF0F2", .5, 0, 4, 1),            # dim cool white, for lines that follow ribs
     "lightwarm":  ("#FFC98A", .5, 0, 5, 1),
     "lightred":   ("#FF3A26", .5, 0, 5, 1),
     "lightgreen": ("#54F08A", .5, 0, 4, 1),
@@ -54,13 +64,28 @@ def _norm(h, px_mm):
     return n/np.linalg.norm(n, axis=-1, keepdims=True)*.5+.5
 
 
+def _cells(x, y, k, rng):
+    """Tiling cell pattern: distance to the nearest border (0 at it, in cells) and a shade per cell."""
+    pts, tone = rng.random((k, k, 2))*.8+.1, rng.random((k, k))
+    cx, cy = np.floor(x*k).astype(int), np.floor(y*k).astype(int)
+    d = []
+    for i in (-1, 0, 1):
+        for j in (-1, 0, 1):
+            q = pts[(cy+j) % k, (cx+i) % k]
+            d.append(np.hypot(cx+i+q[..., 0]-x*k, cy+j+q[..., 1]-y*k))
+    d = np.stack(d)
+    near = d.argmin(0)
+    first, second = np.partition(d, 1, axis=0)[:2]
+    return second-first, tone[(cy+near % 3-1) % k, (cx+near//3-1) % k]
+
+
 def make_tile(name, folder, n=512):
     color, rough, metal, size, kind = TILE[name]
     rng = np.random.default_rng(sum(map(ord, name)))
     y, x = np.mgrid[0:n, 0:n]/n
     cloud, grain = periodic_noise(n, n, n/2, rng), periodic_noise(n, n, 6, rng, .6)
     shade, h, r = 1+.07*cloud+.04*grain, .15*grain, np.full((n, n), rough)+.10*cloud+.05*grain
-    met = np.full((n, n), float(metal))
+    met, tint = np.full((n, n), float(metal)), 0
     def gap(u, w):                                             # 1 on lines at whole numbers
         return (np.abs((u+.5) % 1-.5) < w).astype(float)
     if kind == "deck":
@@ -101,11 +126,38 @@ def make_tile(name, folder, n=512):
     elif kind == "wood":
         w = np.sin(2*np.pi*(y*9+.35*periodic_noise(n, n, n, rng, 2)))
         shade = shade*(1+.10*w)
+    elif kind == "cells":
+        edge, tone = _cells(x, y, 14, rng)
+        g = np.clip(1-edge/.10, 0, 1)
+        shade, h, r = shade*(1-.16*g)*(1+.07*(tone-.5)), h-1.6*g+.5*np.minimum(edge, .5), r+.1*g
+    elif kind == "veins":
+        g = np.zeros((n, n))
+        for k, w, a in ((4, .05, 1), (11, .06, .45)):
+            g = np.maximum(g, a*np.clip(1-_cells(x, y, k, rng)[0]/w, 0, 1))
+        shade, h = shade*(1-.5*g)*(1+.10*cloud), h+2*g
+    elif kind == "grain":                                      # fine upright figure, no obvious repeat
+        c = periodic_noise(n, n, n, rng, 1.8)
+        w = np.sin(2*np.pi*(x*14+1.6*c))*.6+np.sin(2*np.pi*(x*47+3*c))*.4
+        shade = shade*(1+.13*w+.10*cloud)
+    elif kind == "planks":                                     # boards along y, ends staggered
+        row = np.floor(x*8)
+        off = rng.random(8)[row.astype(int)]
+        g = np.maximum(gap(x*8, .02), gap(y+off, .002))
+        tone = rng.random((8, 2))[row.astype(int), (np.floor((y+off) % 1*2)).astype(int)]
+        w = np.sin(2*np.pi*(x*40+1.5*periodic_noise(n, n, n, rng, 2)))
+        shade, h = shade*(1-.6*g)*(1+.30*(tone-.5)+.05*w), h-3*g
+    elif kind == "rings":
+        d = np.hypot(x-.5, y-.5)
+        g = np.zeros((n, n))
+        for ring in (.13, .24, .36):
+            g = np.maximum(g, np.abs(d-ring) < .005)
+        tint = g[..., None]*(rgb("#9C5C38")-rgb(color))*.8
+        shade = shade*(1+.05*np.sin(2*np.pi*x*64)*np.sin(2*np.pi*y*64))
     elif kind == "plates":
         g = np.maximum(gap(x*2, .006), gap(y*2, .006))
         bolt = (np.hypot((x*2 % 1*8 % 1)-.5, (y*2 % 1)-.06) < .05).astype(float)
         shade, h = shade*(1-.5*g), h-4*g+3*bolt
-    col = rgb(color)[None, None]*shade[..., None]
+    col = (rgb(color)[None, None]+tint)*shade[..., None]
     orm = np.stack([np.ones_like(r), r, met], -1)
     out = {}
     for key, a in (("col", col), ("orm", orm), ("nrm", _norm(h, size*1000/n))):

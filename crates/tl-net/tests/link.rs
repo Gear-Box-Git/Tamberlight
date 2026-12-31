@@ -74,7 +74,7 @@ fn hello_messages_inputs_and_goodbye() {
     let control = Control::Foot(FootInput { run: true, ..Default::default() });
     client.send_input(InputFrame { tick: Tick(103), control: control.clone() });
     until("input", || {
-        let mut snap = Snapshot { tick: Tick(100), acked_input: Tick(0), entities: vec![], own_ship: None };
+        let mut snap = Snapshot { tick: Tick(100), acked_input: Tick(0), entities: vec![], own_ship: None, own_person: None };
         server.snapshot(account, &mut snap, Some(&[1, 2, 3]));
         match next(&mut client, "snapshot") {
             ClientEvent::Snapshot { own, margin, .. } => {
@@ -249,7 +249,7 @@ fn prediction_holds_on_a_bad_connection() {
                     ship: None,
                     person: None,
                 };
-                let mut snap = Snapshot { tick, acked_input: Tick(0), entities: vec![entity], own_ship: None };
+                let mut snap = Snapshot { tick, acked_input: Tick(0), entities: vec![entity], own_ship: None, own_person: None };
                 server.snapshot(a, &mut snap, Some(&pack(&truth)));
             }
         }

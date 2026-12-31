@@ -93,6 +93,7 @@ impl Link for Demo {
                     acked_input: self.acked,
                     entities: Self::states(self.tick),
                     own_ship: Some(ShipOwn { fuel: 900.0, fuel_max: 1200.0, reserve: 60.0, heat: 0.2, stalling: false }),
+                    own_person: None,
                 }));
             }
         }

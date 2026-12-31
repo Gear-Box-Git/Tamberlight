@@ -1,0 +1,42 @@
+# Ships on screen
+
+Shows any ship in `res://assets/ships/<name>/`, driven only by its files. No ship or part is named in the code.
+
+```gdscript
+var ship := ShipModel.create("tern")      # null, with an error listing the ships there are, if it is missing
+add_child(ship)                           # origin is the centre of mass, nose towards -Z
+ship.apply_visible(v)                     # each server update: Dictionary or object with the fields of ShipVisible
+ship.set_door("door_entry", true)
+ship.set_aboard(true)                     # when the camera goes in, false when it leaves
+```
+
+A new ship has everything shut and stowed, room lamps on and outside lamps off.
+
+| For | Use |
+|---|---|
+| Moving parts | `set_group(group, value)` jumps, `move_group(group, target, seconds)` glides, `group_value`, `has_group`. Groups a ship lacks are ignored |
+| Server updates | `apply_visible(v, seconds = 0.1)`. `seconds` is how long to glide: a little more than the gap between updates, so pass more for distant ships. The first call jumps, and so does `seconds = 0` |
+| Lift covers | Open by themselves while `lift` is above 0 or `lift_armed` is true, and shut 2 s after |
+| Flames, dust, sound | `engine_points("main" / "lift" / "small")`: `EnginePoint` markers, -Z along the flame, with `radius` and `thrust`. `engine_level(kind)` and the signal `engine_level_changed(kind, level)`. The server sends nothing for `small`: call `set_engine_level` |
+| Lamps | `set_lights(group, on)`, `light_groups()`. `nav` blinks. `alarm` starts off; a part named `lamps_<group>` shows only while its group is on. `set_lamp_shadows(inside, outside)` caps shadows (0 and 1) |
+| Screens | `set_screen_texture(name, texture)`, `screen_material(name)`, `screen_names()`. Null goes back to blank |
+| Numbers | `ship.data` or `ShipData.load_ship(name)`: `seat("pilot")`, `eye("pilot")`, `room_at(point)`, `door`, `lamps`, `engines_of`, `motions_of`, and `raw` for the rest. Lists of 2, 3 or 4 numbers are already Vector2, Vector3, Quaternion |
+
+## Rules to know
+- **People aboard:** call `ShipModel.light_inside(person, true)` when they board and `false` when they leave. Room lamps light only their own layer (`INSIDE_LAYER`), or they would shine through the hull. Without this, people look dark indoors.
+- **Values:** groups run 0 (shut) to 1 (open). `flap_*`, `rudder_*` and `stick*` run -1 to 1 when their motion has start 0 and rest 0. `apply_visible` turns flap radians into that by dividing by the flap's own travel. It drives only `flap_left` and `flap_right`; use `set_group` for `flap_body`, rudders, sticks and levers.
+- **Several motions on one part** add up in file order: slides along the ship's axes, turns about the part's own pivot.
+- **Distance:** detail changes at 120 m and 600 m for a 40 m ship, in proportion for others. Rooms show within 60 m plus half the ship's length, and window glass turns solid by 60 m.
+- **Glow:** nozzles (`throat`) follow the nearest engine. Lamp faces (`light*`) follow the nearest lamp within 1.5 m, or stay lit. `tile` and `tilegrey` surfaces glow above 700 K; tiles painted into the hull picture do not.
+- Part names must not end in `_col`, `_wheel`, `_rigid` or the like: Godot's importer changes such parts into something else.
+
+## Look and test
+```sh
+godot --headless --path client --import       # once, and after adding files
+godot --path client res://ships/preview.tscn -- ship=tern
+xvfb-run -a timeout -k 2 90 godot --path client res://ships/preview.tscn -- ship=tern pose=gear:1 "cam=30,8,-40>0,0,0@40" shot=/tmp/x.png
+godot --headless --path client -s res://ships/tests/run.gd
+```
+More options are at the top of `preview.gd`. Keep the `timeout`: with the software renderer Godot sometimes hangs while quitting, after the picture is saved.
+
+The tests run over every ship present and exit with 1 on any failure. `tests/rig/ship.py` builds a test ship with parts the sample lacks; build it into a throwaway project, not the repository.

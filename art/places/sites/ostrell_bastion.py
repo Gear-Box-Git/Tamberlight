@@ -13,6 +13,7 @@ from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
 from ..kits.ostrell import H, KIT as OSTRELL, TALL, armour, bx, mc, mouth, on_quad, plate, quad_frame, sl, slits, teeth
 from ..kits.station import KIT as STATION
+from ..ostrell.common import bxbeam, cut, door, lift, ring, room, side, sign
 
 # level: height, half width, half depth, corner cut
 BELLY, LOW, BAND, SLOPE = (-30, 52, 36, 14), (-4, 100, 80, 38), (14, 100, 80, 38), (34, 74, 54, 28)
@@ -20,25 +21,8 @@ MID0, MID1 = (34, 54, 34, 20), (50, 49, 29, 18)
 TOP0, TOP1 = (50, 35, 21.5, 12), (62, 31, 17.5, 10)
 HX, HZ0, HZ1, HH = 22.0, -75.0, -27.0, 12.4  # main hangar
 MW, MH = 44.0, 11.0                           # its mouth
-CY, SHAFT = 52.0, (0.0, 4.2)                  # command floor, lift centre (x, z)
+CY, SHAFT = 52.0, 4.2                         # command floor, lift centre z
 SLIT = (53.2, 54.7, 11.0)                     # command window: bottom, top, half width
-
-
-def ring(level):
-    """Eight corners, going round so that each side reads left to right from outside."""
-    y, x, z, c = level
-    return [np.array(p, float) for p in ((x - c, y, -z), (c - x, y, -z), (-x, y, c - z), (-x, y, z - c),
-                                         (c - x, y, z), (x - c, y, z), (x, y, z - c), (x, y, c - z))]
-
-
-def side(lo, hi, i):
-    a, b = ring(lo), ring(hi)
-    j = (i + 1) % 8
-    return a[i], a[j], b[j], b[i]
-
-
-def cut(q, s0, s1, t0, t1):
-    return [on_quad(q, s, t) for s, t in ((s0, t0), (s1, t0), (s1, t1), (s0, t1))]
 
 
 def deck(m, outer, inner=None):
@@ -158,11 +142,6 @@ def hull(p):
         p.put("ex_nav_light", q * [1.005, 1, 1.005])
 
 
-def bxbeam(m, a, b, w):
-    mat, c = mc("mid")
-    m.beam(mat, a, b, w, color=c)
-
-
 # ---------------------------------------------------------------- hangar
 def hangar(p):
     g = np.random.default_rng(41)
@@ -276,37 +255,6 @@ def hangar(p):
 
 
 # ---------------------------------------------------------------- rooms
-def room(p, x0, x1, z0, z1, y=0.0, doors=(), special=None, run=False):
-    """Leaning-wall room on the 4 m grid. `special` maps (side, module) to a piece, or to None for a gap."""
-    special = dict(special or {})
-    special.update({d: "ob_wall_door" for d in doors})
-    nx, nz = round((x1 - x0) / 4), round((z1 - z0) / 4)
-    for i in range(nx):
-        for k in range(nz):
-            at = (x0 + 2 + 4 * i, y, z0 + 2 + 4 * k)
-            p.put("ob_floor" if run else "ob_floor_plain", at)
-            p.put("ob_ceiling_run" if run else "ob_ceiling", at)
-    for sd, n, yaw, f in (("n", nx, 0, lambda i: (x0 + 2 + 4 * i, y, z0)), ("s", nx, 180, lambda i: (x0 + 2 + 4 * i, y, z1)),
-                          ("w", nz, 90, lambda i: (x0, y, z0 + 2 + 4 * i)), ("e", nz, -90, lambda i: (x1, y, z0 + 2 + 4 * i))):
-        for i in range(n):
-            pc = special.get((sd, i), "ob_wall")
-            if pc:
-                p.put(pc, f(i), yaw)
-    p.collide((x1 - x0, 0.2, z1 - z0), ((x0 + x1) / 2, y + H + 0.1, (z0 + z1) / 2))
-    p.probe(((x0 + x1) / 2, y + H / 2, (z0 + z1) / 2), (x1 - x0 + 0.6, H + 0.3, z1 - z0 + 0.6), "#B2B5B0", 0.85)
-
-
-def door(p, name, at, yaw=0.0):
-    r = ry(yaw)
-    p.moving(name, "door", Mesh().merge(OSTRELL.pieces["ob_door_leaf"]), at, r @ np.array([1.5, 0, 0]), 0.7, yaw=yaw, radius=2.0)
-
-
-def sign(m, s, at, yaw):
-    r = ry(yaw)
-    bx(m, "belly", (0.115 * len(s) + 0.3, 0.26, 0.05), at, r)
-    m.text("paint_white", s, 0.13, np.asarray(at) + r @ np.array([0, -0.065, 0.026]), r, depth=0.003, track=0.1)
-
-
 def decks(p):
     m = Mesh()
     # passage
@@ -397,48 +345,6 @@ def decks(p):
     p.own_mesh("signs", m)
 
 
-def lift(p):
-    m = Mesh()
-    x, z = SHAFT
-    r, top = 1.8, CY + H + 0.6
-    # shaft walls, open to the passage below and to command above
-    sl(m, "mid", -r - 0.3, -r, -0.6, top, z - r - 0.2, z + r + 0.3, bevel=0, solid=True)
-    sl(m, "mid", r, r + 0.3, -0.6, top, z - r - 0.2, z + r + 0.3, bevel=0, solid=True)
-    sl(m, "mid", -r, r, -0.6, top, z + r, z + r + 0.3, bevel=0, solid=True)
-    sl(m, "mid", -r, r, H, CY - 0.3, z - r - 0.3, z - r, bevel=0, solid=True)
-    sl(m, "belly", -r, r, -0.9, -0.6, z - r, z + r, bevel=0, solid=True)
-    sl(m, "belly", -r, r, top, top + 0.3, z - r, z + r, bevel=0, solid=True)
-    for k in range(13):
-        y = 2.9 + 4 * k
-        for s in (-1, 1):
-            sl(m, "belly", *sorted((s * r, s * (r - 0.06))), y, y + 0.3, z - r, z + r, bevel=0)
-            m.box("lamp_cool", (0.04, 0.12, 1.2), (s * (r - 0.03), y + 1.4, z), bevel=0)
-    for s in (-1, 1):
-        m.box("steel", (0.12, top, 0.16), (s * 0.9, top / 2 - 0.3, z + r - 0.08), bevel=0)
-    for y in (0, CY):  # sills between the doorways and the platform
-        sl(m, "deck", -r, r, y - 0.3, y, 1.95, z - 1.76, bevel=0, solid=True)
-    p.own_mesh("shaft", m)
-    d = Mesh()
-    sl(d, "deck", -1.74, 1.74, -0.2, 0, -1.74, 1.74, bevel=0.02)
-    d.collide((3.56, 0.2, 3.56), (0, -0.1, 0))
-    for i in range(12):
-        sl(d, "yellow" if i % 2 else "black", -1.74 + 0.29 * i, -1.45 + 0.29 * i, 0, 0.004, -1.72, -1.52, bevel=0)
-    for s in (-1, 1):
-        for y in (0.55, 1.05):
-            d.rod("orange", (s * 1.6, y, -1.4), (s * 1.6, y, 1.6), 0.024, seg=8, caps=True)
-        for zz in (-1.4, 0.1, 1.6):
-            d.rod("steel_dark", (s * 1.6, 0, zz), (s * 1.6, 1.05, zz), 0.022, seg=8)
-        d.collide((0.08, 1.1, 3.1), (s * 1.6, 0.55, 0.1))
-    bx(d, "belly", (0.5, 1.15, 0.12), (0, 0.57, 1.62), bevel=0.02)
-    d.box("lamp_amber", (0.3, 0.05, 0.02), (0, 1.02, 1.55), bevel=0)
-    d.box("screen_lit", (0.3, 0.16, 0.02), (0, 0.86, 1.55), bevel=0, color=0.5)
-    p.moving("lift_command", "lift", d, (x, 0, z), (0, CY, 0), 16.0, radius=2.2)
-    door(p, "door_lift_low", (0, 0, 1.9))
-    door(p, "door_lift_high", (0, CY, 1.9))
-    p.light((0, 3.6, z), "#EEF2F4", 1.0, 6, far=40)
-    p.light((0, CY + 2.9, z), "#EEF2F4", 1.0, 6, far=40)
-
-
 def command(p):
     y, z0 = CY, -18.4
     room(p, -12, 12, z0, 1.6, y, special={**{("n", i): None for i in range(6)}, ("s", 2): None, ("s", 3): None,
@@ -511,7 +417,7 @@ def build():
     hull(p)
     hangar(p)
     decks(p)
-    lift(p)
+    lift(p, SHAFT, CY, "lift_command", 16.0, "door_lift_low", "door_lift_high")
     command(p)
     lights(p)
     p.spawn("ship_tern", (0, 0, -51), 0)

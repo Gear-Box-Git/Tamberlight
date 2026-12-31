@@ -5,6 +5,7 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tl_core::{
     msg::{Action, EntityState, InputFrame, Request, Snapshot, ToClient, PROTOCOL},
     person::PersonVisible,
+    person::PersonOwn,
     ship::{FlightMode, ShipOwn, ShipVisible},
     EntityId, FrameId, Pose, Tick, Velocity,
 };
@@ -93,6 +94,7 @@ pub(crate) struct SnapPacket {
     /// Newest input received minus the server's tick: how early inputs are arriving.
     pub margin: i32,
     pub own_ship: Option<ShipOwn>,
+    pub own_person: Option<PersonOwn>,
     pub own: Option<Vec<u8>>,
     pub entities: Vec<Packed>,
 }
@@ -100,7 +102,7 @@ pub(crate) struct SnapPacket {
 impl SnapPacket {
     pub fn unpack(self) -> (Snapshot, Option<Vec<u8>>, i32) {
         let entities = self.entities.iter().map(Packed::unpack).collect();
-        let snap = Snapshot { tick: self.tick, acked_input: self.acked_input, entities, own_ship: self.own_ship };
+        let snap = Snapshot { tick: self.tick, acked_input: self.acked_input, entities, own_ship: self.own_ship, own_person: self.own_person };
         (snap, self.own, self.margin)
     }
 }
@@ -108,19 +110,19 @@ impl SnapPacket {
 /// Splits a snapshot into datagrams of at most `room` bytes. Each stands alone, so losing one
 /// loses only the things in it. Returns the exact state too if it needs the stream instead.
 pub(crate) fn pack(snap: &Snapshot, own: Option<&[u8]>, margin: i32, room: usize) -> (Vec<Vec<u8>>, bool) {
-    // Tick, acked and margin as the longest varints, option tags, ShipOwn and the list length.
-    const HEAD: usize = 10 + 10 + 5 + 2 + 20 + 3;
+    // Tick, acked and margin as the longest varints, option tags, ShipOwn, PersonOwn and the list length.
+    const HEAD: usize = 10 + 10 + 5 + 3 + 20 + 34 + 3;
     let own_fits = own.is_none_or(|o| HEAD + 3 + o.len() <= room);
     let own = own.filter(|_| own_fits);
-    let packet = |own_ship, own, entities| SnapPacket { tick: snap.tick, acked_input: snap.acked_input, margin, own_ship, own, entities };
+    let packet = |own_ship, own_person, own, entities| SnapPacket { tick: snap.tick, acked_input: snap.acked_input, margin, own_ship, own_person, own, entities };
     let mut out = vec![];
-    let mut current = packet(snap.own_ship, own.map(<[u8]>::to_vec), vec![]);
+    let mut current = packet(snap.own_ship, snap.own_person, own.map(<[u8]>::to_vec), vec![]);
     let mut size = HEAD + own.map_or(0, |o| o.len() + 3);
     for e in &snap.entities {
         let e = Packed::new(e);
         let len = encode(&e).len();
         if size + len > room && (!current.entities.is_empty() || current.own.is_some()) {
-            out.push(encode(&std::mem::replace(&mut current, packet(None, None, vec![]))));
+            out.push(encode(&std::mem::replace(&mut current, packet(None, None, None, vec![]))));
             size = HEAD;
         }
         size += len;
@@ -290,7 +292,7 @@ mod tests {
 
     #[test]
     fn every_packet_fits_and_nothing_is_missed() {
-        let snap = Snapshot { tick: Tick(u64::MAX), acked_input: Tick(u64::MAX), own_ship: Some(ShipOwn::default()), entities: (0..100).map(entity).collect() };
+        let snap = Snapshot { tick: Tick(u64::MAX), acked_input: Tick(u64::MAX), own_ship: Some(ShipOwn::default()), own_person: None, entities: (0..100).map(entity).collect() };
         for own in [0usize, 300, 1000, 5000] {
             let state = vec![7u8; own];
             let (packets, by_stream) = pack(&snap, Some(&state), i32::MIN, 1150);
