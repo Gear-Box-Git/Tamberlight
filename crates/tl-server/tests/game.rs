@@ -413,3 +413,62 @@ fn a_server_killed_during_an_autopilot_landing_still_lands_the_ship() {
     assert!(game.ship(item).unwrap().1.hull > 0.999);
     assert_eq!(game.jobs().ledger().holder(item).unwrap().place, tl_ledger::Place::Site("vantry.pad".into()));
 }
+
+#[test]
+fn ship_doors_and_seats_work_for_those_near_them() {
+    let mut game = open(&MemoryStorage::new());
+    let ann = game.join(ANN, "Ann").unwrap();
+    game.join(BOB, "Bob").unwrap();
+    let (ship, item) = (game.ship(ship_of(&game, ANN)).unwrap().0, ship_of(&game, ANN));
+    fly(&mut game, 60, PilotInput { gear_down: true, ..Default::default() });
+    let press = |g: &mut Game<MemoryStorage>, who, point: &str| {
+        ask(g, who, Action::Interact { target: ship, point: point.into() })
+    };
+    let stand = |g: &mut Game<MemoryStorage>, who, x: f64, y: f64, z: f64| {
+        g.move_person(who, Pose { frame: FrameId::Interior(ship), pos: DVec3::new(x, y, z), rot: DQuat::IDENTITY });
+    };
+    let wait = |g: &mut Game<MemoryStorage>, ticks| (0..ticks).for_each(|_| g.step(|_, _| Control::None));
+
+    assert_eq!(press(&mut game, ANN, "door_cargo"), Err(Refusal::Busy), "strapped in");
+    ask(&mut game, ANN, Action::LeaveSeat).unwrap();
+    assert_eq!(press(&mut game, ANN, "door_cargo"), Err(Refusal::TooFar));
+    stand(&mut game, ANN, -1.5, -2.05, -9.0);
+    game.take_out();
+    press(&mut game, ANN, "door_cargo").unwrap();
+    assert_eq!(heading(&events(&mut game, BOB), ship, "door_cargo"), Some(1.0), "Bob sees it from his own ship");
+    wait(&mut game, 30 * 7);
+
+    // Bob walks to the foot of the ramp and shuts it from there.
+    let outside = game.ship(item).unwrap().1.pose;
+    game.move_person(BOB, Pose { pos: outside.pos + outside.rot * DVec3::new(-9.2, -4.0, -9.0), ..outside });
+    press(&mut game, BOB, "door_cargo").unwrap();
+    // Ann is in the doorway, so it opens again.
+    stand(&mut game, ANN, -2.6, -2.05, -9.0);
+    wait(&mut game, 30 * 7);
+    assert_eq!(heading(&events(&mut game, ANN), ship, "door_cargo"), Some(1.0));
+
+    // A guest may sit beside the pilot but not at the controls.
+    stand(&mut game, BOB, 0.0, 1.15, -16.5);
+    assert_eq!(press(&mut game, BOB, "seat_pilot"), Err(Refusal::NotAllowed));
+    press(&mut game, BOB, "seat_copilot").unwrap();
+    stand(&mut game, ANN, 0.0, 1.15, -16.5);
+    assert_eq!(press(&mut game, ANN, "seat_nowhere"), Err(Refusal::Invalid));
+    assert_eq!(press(&mut game, ANN, "seat_copilot"), Err(Refusal::Busy));
+    press(&mut game, ANN, "seat_pilot").unwrap();
+    assert!(
+        events(&mut game, BOB)
+            .iter()
+            .any(|m| matches!(m, ToClient::Event(GameEvent::Seated { who, .. }) if *who == ann))
+    );
+
+    // Taking off shuts the ramp, and it stays shut in flight.
+    let up = PilotInput { translate: DVec3::Y * 0.12, lift_engines: true, gear_down: true, ..Default::default() };
+    game.step(|who, _| if who == ANN { Control::Pilot(up) } else { Control::None });
+    for _ in 0..40 {
+        game.step(|who, _| if who == ANN { Control::Pilot(up) } else { Control::None });
+    }
+    assert!(!game.ship(item).unwrap().1.on_ground());
+    assert_eq!(heading(&events(&mut game, ANN), ship, "door_cargo"), Some(0.0));
+    stand(&mut game, BOB, -1.5, -2.05, -9.0);
+    assert_eq!(press(&mut game, BOB, "door_cargo"), Err(Refusal::NotAllowed));
+}

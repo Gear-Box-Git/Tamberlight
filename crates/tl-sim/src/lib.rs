@@ -5,6 +5,7 @@
 //! or the network.
 
 mod burn;
+pub mod cabin;
 mod frames;
 mod hull;
 mod own;

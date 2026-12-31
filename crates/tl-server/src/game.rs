@@ -17,6 +17,7 @@ use tl_flight::{burn::PlotError, ShipSpec, ShipState};
 use tl_jobs::{Closed, Content, Ctx, Fact, ItemKind, JobError, Jobs, Landing, Notice};
 use tl_ledger::{Batch, Ledger, Outcome, RecordChange, Storage};
 use tl_sim::{
+    cabin::{cabin, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
     plot_burn, scene, ship_in_way, step_ship, AllDoors, Built, Own,
@@ -46,6 +47,8 @@ const SLACK: f64 = 0.5;
 const GIRTH: f64 = 0.4;
 /// A ship this far from its hangar no longer needs the door, metres.
 const CLEAR: f64 = 200.0;
+/// How far from a ship's outside door someone on the ground can call it, metres.
+const RAMP: f64 = 7.5;
 /// The hangar door, by its first leaf.
 const MAIN_DOOR: &str = "door_main_1";
 /// Each accepted job adds to the save for good, so they are limited: this many a minute.
@@ -96,6 +99,7 @@ struct Ship {
     /// The station whose pads this ship is among, by place in `stations`.
     at: Option<usize>,
     was: Was,
+    doors: CabinDoors,
     /// In flight when the server stopped, which forgets clearances: its next landing is free.
     excused: bool,
 }
@@ -240,7 +244,10 @@ impl<S: Storage> Game<S> {
         let set = PilotInput { mode: state.visible.mode, gear_down: state.visible.gear > 0.5, ..PilotInput::default() };
         let levers = saved.as_ref().and_then(SavedShip::levers).unwrap_or(set);
         let id = self.new_id();
-        self.ships.insert(id, Ship { item, owner, model, state, levers, at, was, excused: saved.is_some() });
+        self.ships.insert(
+            id,
+            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), excused: saved.is_some() },
+        );
         Ok(())
     }
 
@@ -264,7 +271,7 @@ impl<S: Storage> Game<S> {
             let person = Person {
                 id,
                 name: name.into(),
-                pose: seat_pose(ship),
+                pose: seat_pose(&self.ships[&ship].model, ship, PILOT),
                 vel: Velocity::default(),
                 seat: None,
                 gone: None,
@@ -345,6 +352,9 @@ impl<S: Storage> Game<S> {
             Action::HailTower { station } => self.hail(who, station),
             Action::Say { channel, text } => self.say(who, channel, text.trim()),
             // Doors, lifts and carrying need places to do them in.
+            Action::Interact { target, point } if self.ships.contains_key(&target) => {
+                self.use_ship_door(who, target, &point)
+            }
             Action::Interact { target, point } => self.use_point(who, target, &point),
             Action::PickUp { .. } | Action::Place { .. } => Err(Refusal::Invalid),
         };
@@ -368,9 +378,9 @@ impl<S: Storage> Game<S> {
         if person.pose.frame != FrameId::Interior(ship) {
             return Err(Refusal::TooFar);
         }
-        // A list of real seats comes with the ship models.
-        if name != PILOT {
-            return Err(Refusal::Invalid);
+        let place = self.cabin(ship).and_then(|c| c.seat(name)).ok_or(Refusal::Invalid)?.pos;
+        if !Cabin::in_reach(person.pose.pos, place) {
+            return Err(Refusal::TooFar);
         }
         self.sit(who, ship, name)
     }
@@ -379,6 +389,7 @@ impl<S: Storage> Game<S> {
         let seat = Seat { ship, name: name.into() };
         let Some(s) = self.ships.get(&ship) else { return Err(Refusal::Gone) };
         let item = s.item;
+        let pose = seat_pose(&s.model, ship, name);
         // Lending a ship to friends comes with parties.
         if name == PILOT && s.owner != who {
             return Err(Refusal::NotAllowed);
@@ -393,7 +404,7 @@ impl<S: Storage> Game<S> {
         if p.seat.is_some() {
             return Err(Refusal::Busy);
         }
-        p.pose = seat_pose(ship);
+        p.pose = pose;
         p.vel = Velocity::default();
         p.seat = Some(seat);
         let id = p.id;
@@ -484,6 +495,75 @@ impl<S: Storage> Game<S> {
         Ok(())
     }
 
+    // Ship doors
+
+    fn cabin(&self, ship: EntityId) -> Option<&'static Cabin> {
+        cabin(&self.ships.get(&ship)?.model)
+    }
+
+    /// Where a person is in a ship's own axes, inside it or out.
+    fn aboard(&self, pose: &Pose, id: EntityId, ship: &Ship) -> Option<DVec3> {
+        if pose.frame == FrameId::Interior(id) {
+            return Some(pose.pos);
+        }
+        let to = ship.state.pose;
+        let (p, _) = self.world.change_frame(pose, &Velocity::default(), to.frame, self.tick)?;
+        Some(to.rot.inverse() * (p.pos - to.pos))
+    }
+
+    fn use_ship_door(&mut self, who: AccountId, id: EntityId, name: &str) -> Result<(), Refusal> {
+        let me = &self.people[&who];
+        let ship = &self.ships[&id];
+        let door = cabin(&ship.model).and_then(|c| c.door(name)).ok_or(Refusal::Invalid)?;
+        if me.seat.is_some() {
+            return Err(Refusal::Busy);
+        }
+        let at = self.aboard(&me.pose, id, ship).ok_or(Refusal::TooFar)?;
+        // From the ground, the foot of the ramp is well below and beyond the sill.
+        let outside = door.is_outer() && at.y < door.pos.y && DVec3 { y: door.pos.y, ..at }.distance(door.pos) < RAMP;
+        if !outside && !Cabin::in_reach(at, door.pos) {
+            return Err(Refusal::TooFar);
+        }
+        let open = ship.doors.heading(name) == 0.0;
+        if open && door.is_outer() && !ship.state.on_ground() {
+            return Err(Refusal::NotAllowed);
+        }
+        self.ships.get_mut(&id).ok_or(Refusal::Gone)?.doors.set(name, open);
+        self.tell_ship_doors(id, vec![name.to_owned()]);
+        Ok(())
+    }
+
+    fn tell_ship_doors(&mut self, target: EntityId, names: Vec<String>) {
+        for point in names {
+            let open = self.ships[&target].doors.heading(&point) as f32;
+            self.send_seen(target, GameEvent::PointChanged { target, point, open });
+        }
+    }
+
+    fn move_ship_doors(&mut self) {
+        let ids: Vec<_> =
+            self.ships.iter().filter(|(_, s)| s.doors.not_shut().next().is_some()).map(|(id, _)| *id).collect();
+        for id in ids {
+            let s = &self.ships[&id];
+            let Some(cabin) = cabin(&s.model) else {
+                continue;
+            };
+            let mut doors = s.doors.clone();
+            let mut told = Vec::new();
+            if !s.state.on_ground() {
+                // Taking off shuts whatever leads outside.
+                for d in cabin.doors.iter().filter(|d| d.is_outer() && s.doors.heading(&d.name) > 0.0) {
+                    doors.set(&d.name, false);
+                    told.push(d.name.clone());
+                }
+            }
+            let people: Vec<DVec3> = self.people.values().filter_map(|p| self.aboard(&p.pose, id, s)).collect();
+            told.extend(doors.step(cabin, TICK_DT, |b| people.iter().any(|p| person_in_way(b, *p))));
+            self.ships.get_mut(&id).expect("just seen").doors = doors;
+            self.tell_ship_doors(id, told);
+        }
+    }
+
     // Buildings
 
     fn use_point(&mut self, who: AccountId, target: EntityId, name: &str) -> Result<(), Refusal> {
@@ -534,12 +614,7 @@ impl<S: Storage> Game<S> {
     }
 
     fn in_way(&self, built: &Built, b: &Block, people: &[DVec3]) -> bool {
-        let close = |at: DVec3| match b.nearest(at) {
-            Nearest::Outside(p) => p.distance(at) < GIRTH,
-            Nearest::Inside { .. } => true,
-        };
-        // Feet and chest: people's positions are at their feet.
-        people.iter().any(|p| close(*p + DVec3::Y * (GIRTH + 0.05)) || close(*p + DVec3::Y * 1.3))
+        people.iter().any(|p| person_in_way(b, *p))
             || self.ships.values().any(|s| ship_in_way(&self.world, built, b, &s.state.pose, &self.specs[&s.model], self.tick))
     }
 
@@ -646,6 +721,7 @@ impl<S: Storage> Game<S> {
             step_ship(&mut s.state, &s.levers, &self.specs[&s.model], &self.world, &self.doors, tick);
         }
         self.move_doors();
+        self.move_ship_doors();
         let ids: Vec<_> = self.ships.keys().copied().collect();
         for id in ids {
             self.watch_ship(id);
@@ -817,6 +893,10 @@ impl<S: Storage> Game<S> {
             } else if let Some(s) = self.ships.get(&id) {
                 let kind = EntityKind::Ship { model: s.model.clone() };
                 self.send(who, ToClient::Spawn { id, item: Some(s.item), kind, pose: s.state.pose });
+                let open: Vec<_> = self.ships[&id].doors.not_shut().map(|(n, h)| (n.to_owned(), h as f32)).collect();
+                for (point, open) in open {
+                    self.send(who, ToClient::Event(GameEvent::PointChanged { target: id, point, open }));
+                }
             } else if let Some(p) = self.people.values().find(|p| p.id == id) {
                 let spawn = ToClient::Spawn { id, item: None, kind: EntityKind::Person { name: p.name.clone() }, pose: p.pose };
                 let seat = p.seat.clone();
@@ -853,8 +933,18 @@ impl<S: Storage> Game<S> {
     }
 }
 
-fn seat_pose(ship: EntityId) -> Pose {
-    Pose { frame: FrameId::Interior(ship), pos: DVec3::ZERO, rot: DQuat::IDENTITY }
+/// Whether someone standing at `feet` is where a box is.
+fn person_in_way(b: &Block, feet: DVec3) -> bool {
+    [GIRTH + 0.05, 1.3].into_iter().any(|up| match b.nearest(feet + DVec3::Y * up) {
+        Nearest::Outside(p) => p.distance(feet + DVec3::Y * up) < GIRTH,
+        Nearest::Inside { .. } => true,
+    })
+}
+
+/// A model whose inside has not been built yet has everyone at its middle.
+fn seat_pose(model: &str, ship: EntityId, seat: &str) -> Pose {
+    let still = Pose { frame: FrameId::Interior(ship), pos: DVec3::ZERO, rot: DQuat::IDENTITY };
+    cabin(model).and_then(|c| c.seat(seat)).map_or(still, |s| s.pose(ship))
 }
 
 
