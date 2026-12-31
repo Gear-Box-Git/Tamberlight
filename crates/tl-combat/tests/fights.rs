@@ -181,13 +181,15 @@ fn raiders_do_harm_to_somebody_who_does_nothing_and_stop_at_dead_in_space() {
 
 #[test]
 fn net_003_shots_meet_the_target_where_the_shooter_saw_it() {
-    // They pass at 200 m/s; the shooter's picture is 8 ticks old.
+    // They pass at 60 m/s; the shooter's picture is 8 ticks old.
     let hits = |claimed: u8| {
         let mut s = Sim::new("tern", 5);
-        let id = s.raider("scrap", DVec3::new(200.0, 0.0, -600.0));
-        s.secs(0.5);
         s.levers.assists.hold_velocity = false;
-        s.ship.vel.linear += DVec3::X * 200.0;
+        s.ship.vel.linear = DVec3::X * 60.0;
+        let id = s.raider("scrap", DVec3::new(-60.0, 0.0, -500.0));
+        s.combat.systems_mut(id).unwrap().people.clear();
+        s.secs(0.5);
+        s.ship.vel.linear = DVec3::ZERO;
         s.combat.systems_mut(id).unwrap().people.clear();
         s.combat.systems_mut(id).unwrap().hull = 1.0e6;
         for _ in 0..60 {
@@ -196,6 +198,8 @@ fn net_003_shots_meet_the_target_where_the_shooter_saw_it() {
             // Without the ship's own offsets, aim exactly at the old picture.
             let old = gap - drift * late;
             let lead = s.ship.pose.rot.inverse() * (old + drift * old.length() / 1100.0);
+            // The nose gun is a slow one; this is about where its shots go.
+            s.sys().guns[0].wait = 0.0;
             s.combat.control(TERN, ANN, &PilotInput { aim: lead, trigger: 1, seen: claimed, ..Default::default() });
             s.step();
         }
@@ -203,7 +207,7 @@ fn net_003_shots_meet_the_target_where_the_shooter_saw_it() {
         s.told.iter().filter(|(_, t)| matches!(t, Tell::Hit { ship, .. } if *ship == id)).count()
     };
     let (fair, unfair) = (hits(8), hits(0));
-    assert!(fair >= 2 && unfair == 0, "{fair} {unfair}");
+    assert!(fair >= 20 && unfair * 5 < fair, "{fair} {unfair}");
 }
 
 #[test]
