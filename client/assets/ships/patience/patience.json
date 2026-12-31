@@ -373,7 +373,15 @@
   {"name": "light_bridge_3_3", "pos": [5.7333, 29.5, 53.1667], "color": "#F4F6FF", "energy": 1.9800000000000002, "range": 7.0, "group": "cabin", "fires": null}
  ],
  "solids": [
+  {"pos": [43.0, -16.4, 31.0], "half": [1.1, 0.1, 22.0], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "floor", "door": null, "when": null},
+  {"pos": [43.0, -10.65, 9.9], "half": [1.1, 5.65, 0.1], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
+  {"pos": [43.0, -10.65, 52.1], "half": [1.1, 5.65, 0.1], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
+  {"pos": [43.0, -4.9, 31.0], "half": [1.1, 0.1, 22.0], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
   {"pos": [44.2, -10.65, 31.0], "half": [0.5, 6.15, 22.0], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": "door_hangar_right", "when": "shut"},
+  {"pos": [-43.0, -16.4, 31.0], "half": [1.1, 0.1, 22.0], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "floor", "door": null, "when": null},
+  {"pos": [-43.0, -10.65, 9.9], "half": [1.1, 5.65, 0.1], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
+  {"pos": [-43.0, -10.65, 52.1], "half": [1.1, 5.65, 0.1], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
+  {"pos": [-43.0, -4.9, 31.0], "half": [1.1, 0.1, 22.0], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
   {"pos": [-44.2, -10.65, 31.0], "half": [0.5, 6.15, 22.0], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": "door_hangar_left", "when": "shut"},
   {"pos": [0.0, -25.9, 34.7055], "half": [4.9, 0.15, 20.5], "quat": [-0.231934, 0.0, 0.0, 0.972731], "kind": "ramp", "door": "door_ramp", "when": "open"},
   {"pos": [0.0, -16.6, 32.5], "half": [5.0, 0.1, 20.5], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "floor", "door": "door_ramp", "when": "shut"},

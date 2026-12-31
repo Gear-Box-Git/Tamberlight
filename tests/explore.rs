@@ -916,17 +916,11 @@ fn survey_ships() {
     files.sort();
     for f in files {
         let name = f.file_name().unwrap().to_str().unwrap().to_owned();
-        let Ok(text) = std::fs::read_to_string(f.join(format!("{name}.json"))) else { continue };
         if !wanted(&name) {
             continue;
         }
-        let c: Cabin = match serde_json::from_str(&text) {
-            Ok(c) => c,
-            Err(e) => {
-                println!("{name}: {e}");
-                continue;
-            }
-        };
+        // As the game loads it, with the ceilings.
+        let Some(c) = tl_sim::cabin::cabin(&name).cloned() else { continue };
         let site = Alone::cabin(&c);
         // From the middle of the deck of the roomiest room.
         let spots = c.rooms.iter().flat_map(|r| {
@@ -940,6 +934,24 @@ fn survey_ships() {
         };
         let r = look(&site, &[(0, *first)], &How { outdoors: false, size: 0.4, thorough: false, most: 100_000 });
         say(&name, &r);
+        let mut spots = std::collections::BTreeMap::new();
+        for (_, i) in &r.found.gone {
+            let p = r.found.states[*i as usize].pos;
+            *spots.entry(((p.x / 4.0).round() as i32 * 4, (p.y / 1.5).round() as i32 * 15, (p.z / 6.0).round() as i32 * 6)).or_insert(0) += 1;
+        }
+        println!("  SPOTS {name} {spots:?}");
+        // Ways out of the rooms themselves.
+        let inside = |p: DVec3| c.rooms.iter().any(|q| (p + DVec3::Y * 0.4).cmpge(q.min - DVec3::splat(0.3)).all() && (p + DVec3::Y * 0.4).cmple(q.max + DVec3::splat(0.3)).all());
+        let mut outs = std::collections::BTreeMap::new();
+        for i in 0..r.found.states.len() {
+            if let Some((j, _, m)) = r.found.from[i] {
+                let (p, q) = (r.found.states[j as usize].pos, r.found.states[i].pos);
+                if inside(p) && !inside(q) {
+                    outs.entry(((p.x / 3.0).round() as i32 * 3, (p.y / 1.5).round() as i32 * 15, (p.z / 4.0).round() as i32 * 4)).or_insert_with(|| format!("{m:?} {p:.2} to {q:.2}"));
+                }
+            }
+        }
+        outs.values().for_each(|o| println!("  OUT {name} {o}"));
         // The way there from the start, for the first and the last place where someone gets out.
         for (_, i) in r.found.gone.first().into_iter().chain(r.found.gone.last()) {
             println!("  FALLS OUT after {}", r.found.path(&site, *i));

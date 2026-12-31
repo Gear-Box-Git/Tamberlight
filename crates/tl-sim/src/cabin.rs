@@ -202,6 +202,8 @@ fn shell(cabin: &Cabin) -> Vec<Solid> {
     /// Walls stand no further than this outside the narrowest part of a room.
     const SLOPE: f64 = 3.5;
     const WALL: f64 = 0.2;
+    /// Between a ceiling and the deck of the room on top of it, at most.
+    const DECK: f64 = 1.2;
     let extra = |pos: DVec3, half: DVec3, quat: DQuat| Solid { pos, half, quat, kind: "ceiling".into(), door: None, when: None };
     let mut out = Vec::new();
     for room in &cabin.rooms {
@@ -225,7 +227,7 @@ fn shell(cabin: &Cabin) -> Vec<Solid> {
         let ladders = cabin.ladders.iter().filter(|l| l.foot.y < top && l.top.y > top - 0.5);
         let ladders = ladders.map(|l| (l.foot.min(l.top) - HATCH, l.foot.max(l.top) + HATCH));
         // The deck of a room higher up closes the way itself where it should.
-        let others = cabin.rooms.iter().filter(|r| r.max.y > top + 0.05);
+        let others = cabin.rooms.iter().filter(|r| r.max.y > top + 0.05 && r.min.y < top + DECK);
         let others = others.flat_map(|r| [DVec3::X, DVec3::Z].map(|a| (r.min - a * WALL, r.max + a * WALL)));
         let open: Vec<_> = others.chain(ladders).collect();
         let stairs = cabin.solids.iter().filter(|s| (s.kind == "floor" || s.kind == "ramp") && s.door.is_none());
@@ -260,8 +262,18 @@ fn shell(cabin: &Cabin) -> Vec<Solid> {
             let end = s.pos.y + s.half.y;
             let along = DVec3::X + DVec3::Z - out_of.abs();
             // Another tier of it goes on from here, further in or out.
-            let next = |(w, o): &(&Solid, DVec3)| o == out_of && w.pos.y - w.half.y < end + 0.15 && w.pos.y + w.half.y > end + 0.2 && ((w.pos - s.pos) * along).length() < w.half.dot(along) + 0.05;
-            if walls.iter().any(next) {
+            let next = |(w, o): &&(&Solid, DVec3)| o == out_of && w.pos.y - w.half.y < end + 0.15 && w.pos.y + w.half.y > end + 0.2 && ((w.pos - s.pos) * along).length() < w.half.dot(along) + 0.05;
+            let mut tiers = walls.iter().filter(next).peekable();
+            if tiers.peek().is_some() {
+                for (w, _) in tiers {
+                    let step = ((w.pos - s.pos) * out_of.abs()).length();
+                    if step > 0.3 {
+                        // Nothing closes the step between them.
+                        let half = s.half * along + out_of.abs() * (step * 0.5) + along * 0.05;
+                        let pos = (s.pos + (w.pos - s.pos) * out_of.abs() * 0.5).with_y(end - 0.05);
+                        out.push(extra(pos, half.with_y(0.05), DQuat::IDENTITY));
+                    }
+                }
                 continue;
             }
             let beyond = s.pos + *out_of * 0.7;

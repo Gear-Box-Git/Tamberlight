@@ -446,6 +446,10 @@ def hangar_doors(ship, wreck):
         x = s*42.6
         ship.door(f"door_hangar_{tag}", (x, mid, zb), (y1-y0, zt-zb), ("hangar", "outside"), airtight=True, seconds=12)
         ship.solid((s*44.2, mid, (zb+zt)/2), (1.0, y1-y0+2, zt-zb+1), door=f"door_hangar_{tag}")
+        for z, kind in ((zb-.1, "floor"), (zt+.1, "wall")):      # the way through the side, round the leaves
+            ship.solid((s*43, mid, z), (2.2, y1-y0+2, .2), kind=kind)
+        for y in (y0-.1, y1+.1):
+            ship.solid((s*43, y, (zb+zt)/2), (2.2, .2, zt-zb))
         if not (wreck and port):
             ship.outside.join(HULL.jamb(*DOORS[port], 2.6, "armourdark"))
         for z in (zb-.9, zt+.9):                                 # rails the leaves run on
