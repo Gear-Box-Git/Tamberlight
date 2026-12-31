@@ -322,7 +322,7 @@ impl Work {
         let (edge, item) = (self.crates[&id].edge, self.crates[&id].item);
         let kept = |p: &Pose| match p.frame {
             FrameId::Interior(ship) => around.ship_item(ship).is_some(),
-            FrameId::System => false,
+            FrameId::System | FrameId::Beside(_) => false,
             FrameId::Body(_) => p.pos.is_finite(),
         };
         let pose = around.person(who).unwrap_or(self.crates[&id].pose);

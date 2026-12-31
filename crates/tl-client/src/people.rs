@@ -72,7 +72,7 @@ impl Drawn {
 fn floor_for(last: Option<Pose>, person: Pose) -> Pose {
     let zero = Pose { frame: person.frame, pos: DVec3::ZERO, rot: DQuat::IDENTITY };
     match (person.frame, last) {
-        (FrameId::Interior(_), _) => zero,
+        (FrameId::Interior(_) | FrameId::Beside(_), _) => zero,
         (_, Some(l)) if l.frame == person.frame && l.pos.distance(person.pos) < NEAR => l,
         _ => Pose { pos: person.pos.round(), ..zero },
     }

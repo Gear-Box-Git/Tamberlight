@@ -15,6 +15,7 @@ class Things:
 	var crates := {}
 	var goods := {}
 	var people := {}
+	var locks := {}
 
 
 func _initialize() -> void:
@@ -93,6 +94,16 @@ func _run() -> void:
 	expect(offer(hands, me, -1, foot + Vector3(0.5, 0, 0), foot), ["Open the door"])
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 4, "point": "door_entry"})
 	expect(offer(hands, me, 4, foot + Vector3(0.5, 0, 0), foot), [])
+
+	# In space the door waits for the air, and says so. The hold is only emptied when asked twice.
+	var now := Time.get_ticks_msec() / 1000.0
+	all.locks = {"2/wait_door_side": [1.0, now], "2/air_airlock": [0.4, now]}
+	expect(offer(hands, me, -1, ground, button), ["Stop. The door opens when the pressure matches, air now 40%"])
+	all.locks = {"2/wait_door_side": [0.0, now], "2/air_airlock": [0.4, now]}
+	expect(offer(hands, me, -1, ground, button), ["Open the door"])
+	all.locks = {"2/warn_door_side": [1.0, now]}
+	expect(offer(hands, me, -1, ground, button), ["Press again to let all the air out and open the door to space"])
+	all.locks = {}
 
 	# A crate: lift it, then put it down in front.
 	expect(offer(hands, me, -1, Vector3(500, 0, 0), crate.position), ["Pick up the crate"])

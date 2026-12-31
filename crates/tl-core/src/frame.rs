@@ -12,6 +12,9 @@ pub enum FrameId {
     Body(u16),
     /// The inside of a ship or other moving structure.
     Interior(EntityId),
+    /// The same axes, for someone floating outside that ship. She can turn and speed along under
+    /// their hands without a tick between them.
+    Beside(EntityId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
