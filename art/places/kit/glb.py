@@ -28,7 +28,7 @@ def write(path, meshes):
     for name, m in meshes.items():
         prims = []
         for mat, (p, n, uv, c, i) in sorted(m.packed().items()):
-            if mat not in MATERIALS:
+            if mat not in MATERIALS and not mat.startswith("print_"):
                 raise KeyError(f"{name}: unknown material {mat}")
             raw = np.zeros(len(p), dtype=[("p", "<f4", 3), ("n", "<f4", 3), ("u", "<f4", 2), ("c", "u1", 4)])
             raw["p"], raw["n"], raw["u"] = p, n, uv

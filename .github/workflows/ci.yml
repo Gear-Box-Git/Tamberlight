@@ -120,7 +120,7 @@ jobs:
         with:
           fetch-depth: 2
       - id: change
-        run: python3 tools/build/touches.py art/places/ art/ships/ client/assets/places/ client/assets/ships/ .github/
+        run: python3 tools/build/touches.py art/places/ art/ships/ art/print/ tools/check/print/ client/assets/places/ client/assets/ships/ client/assets/gear/ client/assets/print/ .github/
       - if: steps.change.outputs.yes
         uses: actions/setup-python@v6
         with:
@@ -130,6 +130,8 @@ jobs:
       - if: steps.change.outputs.yes
         run: pip install -r art/places/requirements.txt -r art/ships/requirements.txt
       - if: steps.change.outputs.yes
-        run: python -m unittest art.places.test_places
+        run: python -m unittest art.places.test_places art.print.test_print
+      - if: steps.change.outputs.yes
+        run: python tools/check/print/bars.py
       - if: steps.change.outputs.yes
         run: python -m unittest discover -s art/ships/tests
