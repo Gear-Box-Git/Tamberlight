@@ -88,7 +88,7 @@ fn a_whisper_of_gravity_does_not_tip_a_station_pad_over() {
     let spec = ShipSpec::tern();
     let pad = |p: DVec3| Env { gravity: DVec3::X * 1e-6, ground: Some(Ground { height: p.y, normal: DVec3::Y }), ..Env::default() };
     let mut s = ShipState::new(Pose { frame: FrameId::System, pos: DVec3::Y * 30.0, rot: DQuat::IDENTITY }, &spec);
-    s.landing = Some(LandingTarget { pos: DVec3::new(40.0, 0.0, -60.0), up: DVec3::Y, heading: DVec3::X });
+    s.landing = Some(LandingTarget::open(DVec3::new(40.0, 0.0, -60.0), DVec3::Y, DVec3::X));
     run(&mut s, &spec, pad, 90.0, |_, _| PilotInput { mode: FlightMode::Work, ..auto_input() });
     assert!(s.on_ground() && s.pose.up().y > 0.99);
 }

@@ -5,6 +5,7 @@ use crate::terrain::{choose, Piece, PieceId, FINEST};
 use crate::{body, Environment, World};
 use glam::{DQuat, DVec3, Vec3};
 use godot::builtin::{Array, Basis, Color, PackedColorArray, PackedFloat32Array, PackedInt32Array, PackedVector3Array, Quaternion, VarDictionary, Variant, Vector3};
+use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::mesh::{ArrayFormat, ArrayType, PrimitiveType};
 use godot::classes::multi_mesh::TransformFormat;
 use godot::classes::{ArrayMesh, INode3D, Material, Mesh, MeshInstance3D, MultiMesh, MultiMeshInstance3D, Node3D};
@@ -96,7 +97,7 @@ impl INode3D for TamberWorld {
             ground_material: None,
             stone_mesh: None,
             scrub_mesh: None,
-            detail: 1.6,
+            detail: 1.3,
             world,
             queue,
             done,
@@ -173,6 +174,7 @@ impl TamberWorld {
                 density = env.air_density;
                 out.set("planet", b.id as i64);
                 out.set("planet_center", vec(*c));
+                out.set("has_ground", b.ground.is_some());
                 out.set("planet_radius", b.radius);
                 out.set("altitude", altitude);
                 let (air, g) = (b.air, b.gravity.map_or(1.0, |g| g.surface));
@@ -371,6 +373,8 @@ impl TamberWorld {
                 many.set_buffer(&buffer);
                 let mut holder = MultiMeshInstance3D::new_alloc();
                 holder.set_multimesh(&many);
+                holder.set_cast_shadows_setting(ShadowCastingSetting::OFF);
+                holder.set_visibility_range_end(350.0);
                 node.add_child(&holder);
             }
         }
