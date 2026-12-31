@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-outside,ships/tern/tern_out_lod0.glb,242855,7,16,0,0,no,,,,
+outside,ships/tern/tern_out_lod0.glb,242855,7,16,0,0,yes,/mnt/project-files/checks/review/tern_outside_overview_1.jpg | /mnt/project-files/checks/review/tern_outside_overview_2.jpg | /mnt/project-files/checks/review/tern_engine_rods_close.jpg | /mnt/project-files/checks/review/tern_fin_foot_hole.jpg | /mnt/project-files/checks/review/tern_side_door_edge_gap.jpg | /mnt/project-files/checks/review/tern_door_button_bracket.jpg | /mnt/project-files/checks/review/tern_ramp_wing_bulge_and_sill_words.jpg | /mnt/project-files/checks/review/tern_nose_tiles_pinch_to_a_point.jpg,32 sides in plain daylight | belly and gear bays not judged,rods round the engine bells end in the air | triangular hole at the foot of the fin | gap at one lower edge of the shut side door | door button bracket and hook end in the air | wing bulge cuts into the cargo ramp and the sill words float | nose tiles pinch to long wedges | pod tails are flat black discs,
 outside from afar 1,ships/tern/tern_out_lod1.glb,54980,,,,,no,,,,
 outside from afar 2,ships/tern/tern_out_lod2.glb,9316,,,,,no,,,,
 "inside, whole",ships/tern/tern_in.glb,441088,1,0,0,0,no,,,,

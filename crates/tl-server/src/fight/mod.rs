@@ -582,6 +582,11 @@ impl Fight {
         }
     }
 
+    /// Whose pack this is.
+    pub(crate) fn pack_of(&self, id: EntityId) -> Option<AccountId> {
+        self.remains.iter().find(|r| r.entity == id).map(|r| r.owner)
+    }
+
     fn take_pack(&mut self, h: &mut Here, tx: TxId, id: EntityId, who: AccountId) -> Result<(), Refusal> {
         let i = self.remains.iter().position(|r| r.entity == id).ok_or(Refusal::Gone)?;
         let r = &self.remains[i];
@@ -1133,6 +1138,10 @@ impl Fight {
         self.hurt(h, on, by, limb, amount, 0.0, Cause::Shot, false, true);
     }
     #[doc(hidden)]
+    pub fn take_in_for_test(&mut self, h: &mut Here, on: AccountId) {
+        self.take_in(h, on);
+    }
+
     pub fn give_supplies_for_test(&mut self, who: AccountId, n: u32) {
         self.fighters.get_mut(&who).expect("joined").kit.supplies += n;
     }

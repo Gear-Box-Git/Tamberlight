@@ -17,6 +17,9 @@ const TRADE_REACH := 3.0
 ## From the foot of a ramp or stair, whose door is up out of reach.
 const FOOT_REACH := 2.5
 const LADDER_REACH := 1.6
+## Drawers are close together, so it is the one looked straight at, from the eyes.
+const DRAWER_REACH := 1.9
+const DRAWER_AIM := 0.95
 ## The same for talking to people in stories.
 const TALK_REACH := 3.0
 ## Longer words than this do not fit beside a key.
@@ -80,6 +83,10 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 	if use.is_empty() and fight.get("fix") != null and fight.get("doing") == null:
 		use = {"text": fight["fix"], "order": {"type": "FixHere"}}
 		return [{"action": "use", "text": use["text"]}]
+	if use.is_empty() and entities.ships.has(ship):
+		use = _drawer(entities.ships[ship], camera)
+		if not use.is_empty():
+			return [{"action": "use", "text": use["text"]}]
 	return here
 
 
@@ -100,6 +107,10 @@ func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 			if pressed.call("strap" if strap else "put_down") and (ship >= 0 or not strap):
 				return {"type": "Place", "pose": _in_front(me["pose"]), "strap": strap}
 	if use.is_empty() or not pressed.call("use"):
+		return {}
+	if use.has("drawer"): # nothing is kept in them, so only this player's own picture changes
+		var model: ShipModel = entities.ships[ship]
+		model.move_group(use["drawer"], 0.0 if model.group_value(use["drawer"]) > 0.5 else 1.0, 0.45)
 		return {}
 	if use.has("order"):
 		return {"order": use["order"]}
@@ -144,6 +155,22 @@ func _use_prompt(ship: int, feet: Vector3, camera: Transform3D, hands_free: bool
 		best = away - facing
 		use = t
 	return [] if use.is_empty() else [{"action": "use", "text": use["text"]}]
+
+
+## The drawer the eyes are on, or {}. Doors, seats and crates come first.
+func _drawer(model: ShipModel, camera: Transform3D) -> Dictionary:
+	var out := {}
+	var best := DRAWER_AIM
+	for m: Dictionary in model.data.motions:
+		if not String(m["group"]).begins_with("drawer_"):
+			continue
+		var front := model.find_child(m["part"], true, false) as Node3D
+		var to := front.global_position - camera.origin
+		var aim := to.normalized().dot(-camera.basis.z)
+		if to.length() < DRAWER_REACH and aim > best:
+			best = aim
+			out = {"drawer": StringName(m["group"]), "text": "Shut the drawer" if model.group_value(m["group"]) > 0.5 else "Open the drawer"}
+	return out
 
 
 func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:

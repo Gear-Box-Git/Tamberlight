@@ -805,7 +805,7 @@ impl Game {
             ToClient::Event(GameEvent::Social(news)) => {
                 self.friends.hear(&news);
                 self.friends_shown = to_dict(&self.friends.shown());
-                if let SocialNews::Asked { .. } | SocialNews::CompanyChanged = news {
+                if let SocialNews::Asked { .. } | SocialNews::CompanyChanged | SocialNews::Lesson(_) = news {
                     self.signals().event().emit(&to_dict(&wire::to_script(&news)));
                 }
             }
@@ -882,6 +882,8 @@ impl Game {
                 shown.push(it);
             }
         }
+        // On foot, client/boot/boot.gd puts these after its own.
+        into["leads"] = markers.clone().into();
         // Asked for with `get_mut`, because an index would put a null where there is nothing.
         if let Some(all) = into.get_mut("markers").and_then(Value::as_array_mut) {
             all.splice(0..0, markers);

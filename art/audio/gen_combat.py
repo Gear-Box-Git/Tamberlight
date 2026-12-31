@@ -11,7 +11,7 @@ from tl_audio import SR, Bank, noise, soft, t
 g.MAKERS.clear()  # keep the tools, not the ship's sounds
 
 
-@sound("combat/gun.1-4", peak=-4, gain=-4)
+@sound("combat/gun.1-4", peak=-4, radius=20, gain=-8)
 def _(n, i):
     x = np.zeros(int(.75 * SR))
     put(x, thump(f"{n}{i}", 74 + 3 * i, .5, .075, .7, .7), 0, 1)
@@ -21,7 +21,7 @@ def _(n, i):
     return soft(x, 1.7)
 
 
-@sound("combat/beam.1-3", peak=-5, gain=-5)
+@sound("combat/beam.1-3", peak=-5, radius=15, gain=-7)
 def _(n, i):
     T = .62
     x = np.zeros(int(T * SR))
@@ -33,7 +33,7 @@ def _(n, i):
     return soft(x, 1.4)
 
 
-@sound("combat/shield_hit.1-4", peak=-4, gain=-4)
+@sound("combat/shield_hit.1-4", peak=-4, radius=12, gain=-7)
 def _(n, i):
     x = np.zeros(int(.9 * SR))
     put(x, thump(f"{n}{i}", 52 + 2 * i, .8, .14, .5, .35), 0, .5)
@@ -42,7 +42,7 @@ def _(n, i):
     return soft(x, 1.4)
 
 
-@sound("combat/hull_hit.1-5", peak=-2.6)
+@sound("combat/hull_hit.1-5", peak=-2.6, radius=15, gain=-6)
 def _(n, i):
     x = np.zeros(int(1.3 * SR))
     put(x, thump(f"{n}{i}", 61 + 4 * i, .8, .11, .8, .9), 0, 1)
@@ -52,7 +52,7 @@ def _(n, i):
     return soft(x, 2.0)
 
 
-@sound("combat/missile_launch", peak=-3)
+@sound("combat/missile_launch", peak=-3, radius=30, gain=-7)
 def _(n):
     x = np.zeros(int(2.2 * SR))
     put(x, strike(n + "clamp", 190, .4, .05, 2000), 0, .5)
@@ -62,7 +62,7 @@ def _(n):
     return soft(x, 1.5)
 
 
-@sound("combat/blast.1-2", peak=-2.5)
+@sound("combat/blast.1-2", peak=-2.5, radius=80, gain=-6)
 def _(n, i):
     x = np.zeros(int(3.2 * SR))
     put(x, thump(f"{n}{i}", 38 + 3 * i, 2.0, .34, .9, .9), 0, 1)
@@ -72,7 +72,7 @@ def _(n, i):
     return soft(x, 1.9)
 
 
-@sound("combat/decoy", peak=-5)
+@sound("combat/decoy", peak=-5, radius=10, gain=-3)
 def _(n):
     x = np.zeros(int(.95 * SR))
     for k in range(3):
@@ -91,7 +91,7 @@ def _(n):
 
 
 # Fast and high, unlike every other warning: five quick pairs.
-sound("alarm/missile", "UI", peak=-5, caption="alarm.missile")(
+sound("alarm/missile", "UI", peak=-5, gain=-3, caption="alarm.missile")(
     lambda n: alarm(1.3, [(i * .24 + d, .07, f, 1) for i in range(5) for d, f in ((0, 740), (.1, 880))], reed=.45))
 
 

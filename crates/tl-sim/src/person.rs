@@ -136,7 +136,7 @@ pub fn leave_seat(s: &mut FootState, around: &Around, back: Option<DVec3>) -> bo
     let indoors = |at: DVec3| ship.is_none_or(|c| inside(c, at + up * 0.3, 0.1));
     if let Some(pos) = back {
         let mut stood = *s;
-        if tl_foot::leave_seat(&mut stood, &space, &[Exit { pos: pos + up * 0.01, yaw: 0.0 }]) && stood.pos.distance(pos) < 0.05 {
+        if tl_foot::get_up_at(&mut stood, &space, &Exit { pos: pos + up * 0.01, yaw: 0.0 }) && stood.pos.distance(pos) < 0.05 {
             *s = stood;
             return true;
         }
@@ -159,8 +159,7 @@ pub fn leave_seat(s: &mut FootState, around: &Around, back: Option<DVec3>) -> bo
                 let Some(floor) = space.ray(chest + way * far, up * (-high - 1.1)).filter(|h| h.normal.dot(up) > 0.7 && (h.point.dot(up) - deck).abs() < level) else { continue };
                 let mut stood = *s;
                 let pos = floor.point + up * 0.01;
-                // `leave_seat` looks further by itself if this spot is taken, and this does that better.
-                if tl_foot::leave_seat(&mut stood, &space, &[Exit { pos, yaw: 0.0 }]) && stood.pos.distance(pos) < 0.05 && (low || stood.height >= FootState::STAND_HEIGHT) && indoors(pos) && (!free || open(&ajar, &stood)) {
+                if tl_foot::get_up_at(&mut stood, &space, &Exit { pos, yaw: 0.0 }) && stood.pos.distance(pos) < 0.05 && (low || stood.height >= FootState::STAND_HEIGHT) && indoors(pos) && (!free || open(&ajar, &stood)) {
                     *s = stood;
                     return true;
                 }

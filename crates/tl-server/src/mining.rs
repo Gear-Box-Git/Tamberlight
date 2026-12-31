@@ -82,7 +82,7 @@ impl Mining {
             heat: ((s.now.heat * 50.0).round() / 50.0) as f32,
             tested: s.now.tested.then(|| GOOD.to_owned()),
             drilled: ((s.now.drilled * 10.0).round() / 10.0) as f32,
-            ready: self.rules.is_ready(s.now.heat),
+            ready: if s.now.drilled > 0.0 { self.rules.is_ready(s.now.heat) } else { self.rules.stays_ready(s.now.heat) },
             gone: s.back > now,
         }
     }

@@ -228,7 +228,7 @@ def curtain(w, h, pleats=6, mat="canvas", amp=.024, seed=0, rail=.010, drop=.045
     for j in range(pleats+1):
         x = (j/pleats-.5)*w
         R = rail+.0045
-        m.join(P.lathe([(R-.0025, 0), (R, -.0025), (R+.0025, 0), (R, .0025), (R-.0025, 0)], ring, 12).turned("y", 90).turned("x", float(g.uniform(-9, 9))).at(x, 0, -.003))
+        m.join(P.lathe([(R-.0025, 0), (R, -.0025), (R+.0025, 0), (R, .0025), (R-.0025, 0)], ring, 7).turned("y", 90).turned("x", float(g.uniform(-9, 9))).at(x, 0, -.003))
         m.join(P.tube([(x, 0, -R-.004), (x, -.004, -R-.013), (x, 0, -drop-.008)], .0016, ring, 5))
     return m
 
@@ -242,7 +242,7 @@ def rail(length, r=.010, stand=.05, mat=CHROME, middle=False):
         m.join(P.tube([(x, 0, 0), (x, stand, 0)], .006, mat, 8))
         m.join(P.box(.026, .005, .056, mat, .002, (x, stand-.0025, 0)))
         for z in (-.019, .019):
-            m.join(P.cyl(.004, .003, DARK, 8).turned("x", 90).at(x, stand-.005, z))
+            m.join(P.cyl(.004, .003, DARK, 5).turned("x", 90).at(x, stand-.005, z))
     return m
 
 
@@ -253,13 +253,13 @@ def grab(length=.25, stand=.06, r=.012, mat=CHROME, plate=(.058, .026), screws=T
     n = 5 if fine() else 2
     pts += [(-h+b-b*math.cos(a), 0, stand-b+b*math.sin(a)) for a in np.linspace(0, math.pi/2, n)]
     pts += [(h-b+b*math.sin(a), 0, stand-b+b*math.cos(a)) for a in np.linspace(0, math.pi/2, n)]
-    m = P.tube(pts+[(h, 0, .004)], r, mat, 12)
+    m = P.tube(pts+[(h, 0, .004)], r, mat, 8)
     for x in (-h, h):
         m.join(P.box(plate[0], plate[1], .005, mat, .002, (x, 0, .0025)))
-        m.join(P.lathe([(r+.005, .004), (r-.001, .011)], mat, 12).at(x, 0, 0))
+        m.join(P.lathe([(r+.005, .004), (r-.001, .011)], mat, 8).at(x, 0, 0))
         if screws and fine():
             for s in (-1, 1):
-                m.join(P.cyl(.0042, .002, DARK, 8).at(x+s*(plate[0]/2-.008), 0, .0045))
+                m.join(P.cyl(.0042, .002, DARK, 5).at(x+s*(plate[0]/2-.008), 0, .0045))
     return m
 
 

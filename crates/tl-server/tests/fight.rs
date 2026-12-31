@@ -670,6 +670,36 @@ fn the_vent_leads_out_and_makes_things_worse() {
     assert_eq!(ask(&mut g, ANN, FightAction::PayFines), Err(Refusal::NotAllowed), "no paying your way out of that");
 }
 
+/// Nobody is charged a second time when someone dies of wounds that were already answered for.
+#[test]
+fn a_death_from_wounds_already_answered_for_is_no_new_crime() {
+    for jailed in [false, true] {
+        let mut g = two(&MemoryStorage::new());
+        g.join(CAT, "Cat").unwrap();
+        g.move_person(CAT, floor(11.0));
+        rest(&mut g, 5);
+        g.with_fight(|f, h| {
+            f.harm_for_test(h, BOB, Some(ANN), Limb::Chest, 105.0);
+            f.harm_for_test(h, BOB, Some(ANN), Limb::LeftLeg, 60.0);
+        });
+        assert!(!g.fighting().unwrap().record_of(ANN).crimes.is_empty());
+        if jailed {
+            g.with_fight(|f, h| f.take_in_for_test(h, ANN));
+            assert!(g.fighting().unwrap().record_of(ANN).crimes.is_empty());
+        }
+        for _ in 0..30 * 120 {
+            rest(&mut g, 1);
+            if body(&g, BOB).is_dead() {
+                break;
+            }
+        }
+        assert!(body(&g, BOB).is_dead(), "bled out");
+        rest(&mut g, 2);
+        let murder = g.fighting().unwrap().record_of(ANN).crimes.iter().any(|c| c.crime == "Murder");
+        assert_eq!(murder, !jailed, "jailed: {jailed}");
+    }
+}
+
 /// In a test world nobody has to serve their time, or lie dead, before trying the next thing.
 #[test]
 fn going_somewhere_in_a_test_world_frees_and_heals() {

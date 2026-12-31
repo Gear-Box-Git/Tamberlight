@@ -71,6 +71,8 @@ const SECOND: u64 = TICK_HZ as u64;
 const SAVE_EVERY: u64 = 10 * SECOND;
 /// Someone who drops out keeps their body and place this long.
 const LINGER: u64 = 5 * 60 * SECOND;
+/// On a full server, only this long.
+const BACK_SOON: u64 = 60 * SECOND;
 /// Someone who leaves on purpose keeps them only this long.
 const GOODBYE: u64 = 5 * SECOND;
 const HEAR: f64 = 40.0;
@@ -111,10 +113,10 @@ const JOB_CALLS: usize = 12;
 /// Where someone starts the first time they join.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Start {
-    /// In the flat beside their ship's hangar. The default once the client on main can walk.
+    /// In the flat beside their ship's hangar.
+    #[default]
     Flat,
     /// At the controls of their ship.
-    #[default]
     Seat,
     /// On the land this many metres east and south of the middle of Vantry, for trying things out there.
     /// Their ship stays at Corrin.
@@ -442,6 +444,17 @@ impl circle::Town for Near<'_> {
         let flying = p.seat.as_ref().is_some_and(|s| s.name == PILOT);
         (self.ships.get(&ship).map(|s| s.state.pose), if flying { Doing::Flying } else { Doing::Aboard })
     }
+    fn rides_with(&self, who: AccountId) -> Option<AccountId> {
+        let here = |a: &AccountId| self.people.get(a).filter(|p| p.gone.is_none());
+        let seat = here(&who)?.seat.as_ref().filter(|s| s.name != PILOT)?;
+        let owner = self.ships.get(&seat.ship)?.owner;
+        (owner != who && here(&owner)?.foot.frame == FrameId::Interior(seat.ship)).then_some(owner)
+    }
+    fn apart(&self, a: AccountId, b: AccountId) -> f64 {
+        let outside = |w| circle::Town::whereabouts(self, w).0;
+        let (Some(a), Some(b)) = (outside(a), outside(b)) else { return f64::INFINITY };
+        crate::work::Around::apart(self, &a, &b)
+    }
 }
 
 fn log(what: &str, e: impl Display) {
@@ -556,7 +569,7 @@ impl<S: Storage> Game<S> {
             }
             Preview::Social => {
                 let rules = self.social.take().ok_or("the limits for parties are missing")?;
-                self.circles = Some(Circles::open(&mut self.jobs, rules).map_err(|e| e.to_string())?);
+                self.circles = Some(Circles::open(&mut self.jobs, rules, self.now).map_err(|e| e.to_string())?);
             }
             Preview::Stories => {
                 let data = self.data.as_ref().ok_or("the stories are missing")?;
@@ -652,10 +665,15 @@ impl<S: Storage> Game<S> {
                 return Err(Refusal::Gone);
             }
         }
+        // A mentor takes nothing from a student, for some days after the lesson too.
+        let apart = self.circles.as_ref().map(|c| c.social().hands_off(who, self.now)).unwrap_or_default();
         if Deals::saves(&ask) {
             self.job_call(who)?;
         }
-        let done = self.with_deals(|d, jobs, town| d.ask(jobs, town, ctx, who, ask)).unwrap_or(Err(Refusal::Invalid.into()));
+        let done = self.with_deals(|d, jobs, town| {
+            d.hands_off = apart;
+            d.ask(jobs, town, ctx, who, ask)
+        }).unwrap_or(Err(Refusal::Invalid.into()));
         done.map_err(|e| refusal("deal", e))
     }
 
@@ -706,7 +724,12 @@ impl<S: Storage> Game<S> {
         if Making::saves(&ask) {
             self.job_call(who)?;
         }
-        let done = self.with_making(|m, jobs, town, world, tick| m.ask(jobs, town, world, tick, ctx, who, ask)).unwrap_or(Err(Refusal::Invalid.into()));
+        let apart = self.circles.as_ref().map(|c| c.social().hands_off(who, self.now)).unwrap_or_default();
+        let done = self.with_making(|m, jobs, town, world, tick| {
+            m.students = apart.1.iter().copied().collect();
+            m.hands_off = apart.0.into_iter().chain(apart.1).collect();
+            m.ask(jobs, town, world, tick, ctx, who, ask)
+        }).unwrap_or(Err(Refusal::Invalid.into()));
         self.stand_bases();
         done.map_err(|e| refusal("make", e))
     }
@@ -756,6 +779,10 @@ impl<S: Storage> Game<S> {
     pub fn crew(&self, who: AccountId) -> Vec<AccountId> {
         self.circles.as_ref().map_or_else(|| vec![who], |c| c.crew(who))
     }
+    /// False for a mentor and what belongs to their student.
+    fn may_take(&self, taker: AccountId, owner: AccountId) -> bool {
+        self.circles.as_ref().is_none_or(|c| c.social().may_take(taker, owner, self.now))
+    }
     fn may_fly(&self, who: AccountId, owner: AccountId) -> bool {
         who == owner || self.circles.as_ref().is_some_and(|c| c.may_fly(who, owner, self.now))
     }
@@ -801,6 +828,15 @@ impl<S: Storage> Game<S> {
     /// Players connected, and bodies waiting for one to come back.
     pub fn people(&self) -> usize {
         self.people.len()
+    }
+    /// Gives the place of whoever dropped out longest ago to someone new. False if everyone is here
+    /// or may still be on their way back.
+    pub fn free_a_place(&mut self) -> bool {
+        let sure = Tick(self.tick.0 + LINGER - BACK_SOON);
+        let gone = self.people.values_mut().filter(|p| p.gone.is_some_and(|until| until < sure));
+        let Some(p) = gone.min_by_key(|p| p.gone.map(|t| t.0)) else { return false };
+        p.gone = Some(Tick(0)); // saved and removed by the next step
+        true
     }
     pub fn has(&self, who: AccountId) -> bool {
         self.people.contains_key(&who)
@@ -1124,6 +1160,8 @@ impl<S: Storage> Game<S> {
             return Err(Refusal::NotAllowed);
         }
         let result = match action {
+            // A mentor does not search the pack of a student who died.
+            Action::Fight(tl_core::fight::FightAction::Search { who: pack }) if self.fight.as_ref().and_then(|f| f.pack_of(pack)).is_some_and(|owner| !self.may_take(who, owner)) => Err(Refusal::NotAllowed),
             Action::Fight(a) => self.fight(|f, h| f.ask(h, who, tx, a)).unwrap_or(Err(Refusal::Invalid)),
             Action::PlotBurn { to } => self.plot(who, to),
             Action::PlotWick { to } => self.plot_wick(who, to),
@@ -1248,7 +1286,8 @@ impl<S: Storage> Game<S> {
         let id = p.id;
         let seat = p.seat.clone().ok_or(Refusal::Invalid)?;
         let mut foot = p.foot;
-        if !tl_sim::leave_seat(&mut foot, &self.around(), p.back) {
+        // Shut in, by a crate say: out by another seat.
+        if !tl_sim::leave_seat(&mut foot, &self.around(), p.back) && !bring_in(&mut foot, seat.ship, &self.around()) {
             return Err(Refusal::NoSpace);
         }
         let p = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
@@ -1768,7 +1807,19 @@ impl<S: Storage> Game<S> {
 
     fn in_way(&self, built: &Built, b: &Block, people: &[DVec3]) -> bool {
         people.iter().any(|p| person_in_way(b, *p))
+            || self.crate_in_way(built.pose.frame, |c| built.pose.rot.inverse() * (c - built.pose.pos), b)
             || self.ships.values().any(|s| ship_in_way(&self.world, built, b, &s.state.pose, &self.specs[&s.model], self.tick))
+    }
+
+    /// Whether a crate lies where a door is about to be. `local` turns the crate's frame into the door's.
+    fn crate_in_way(&self, frame: FrameId, local: impl Fn(DVec3) -> DVec3, door: &Block) -> bool {
+        self.work.solid().filter(|(f, _)| *f == frame).any(|(_, c)| {
+            let at = local(c.at);
+            match door.nearest(at) {
+                Nearest::Outside(p) => p.distance(at) < c.half.x * 0.9,
+                Nearest::Inside { .. } => true,
+            }
+        })
     }
 
     /// Doors are not saved and load shut. Any that would shut on a ship load open, and so does the
@@ -2052,6 +2103,9 @@ impl<S: Storage> Game<S> {
         }
         self.step_combat();
         self.let_out();
+        if tick.0.is_multiple_of(5) {
+            self.clear_landings();
+        }
         if tick.0.is_multiple_of(SECOND) {
             for i in 0..self.stations.len() {
                 for (item, line) in self.stations[i].tower.update(self.now) {

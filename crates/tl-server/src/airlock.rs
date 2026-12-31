@@ -99,7 +99,7 @@ impl<S: Storage> Game<S> {
                 }
             }
             let people: Vec<DVec3> = self.people.values().filter_map(|p| self.aboard(&p.pose(), id, s)).collect();
-            doors.step(cabin, TICK_DT, |b| people.iter().any(|p| person_in_way(b, *p)));
+            doors.step(cabin, TICK_DT, |b| people.iter().any(|p| person_in_way(b, *p)) || self.crate_in_way(FrameId::Interior(id), |c| c, b));
             air.step(cabin, &mut doors, outside, TICK_DT);
             let s = self.ships.get_mut(&id).expect("just seen");
             (s.doors, s.air) = (doors, air);

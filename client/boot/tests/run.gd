@@ -39,7 +39,7 @@ func _run() -> void:
 	all.nodes[3] = crate
 	all.crates[3] = "cold_medicine"
 	await process_frame
-	var hands := Hands.new(all)
+	var hands: RefCounted = load("res://boot/hands.gd").new(all) # naming the class would load it before the Game node is known
 	var me := {"context": "foot", "person": {"carrying": null, "stance": "Stand"}, "pose": {"frame": {"Body": 7}, "pos": [500.0, 0.0, 0.0], "rot": [0.0, 0.0, 0.0, 1.0]}}
 	var use := func(id: String) -> bool: return id == "use"
 
@@ -57,6 +57,20 @@ func _run() -> void:
 	expect(offer(hands, me, 2, seat + Vector3(0, 0, 1), seat), ["Take the pilot's seat"])
 	expect(hands.press(me, 2, use), {"type": "Interact", "target": 2, "point": "seat_pilot"})
 	expect(offer(hands, me, -1, seat + Vector3(0, 0, 1), seat), [])
+
+	# The drawers under the Tern's bench: the one looked at, open and shut, and nothing is asked of the server.
+	for n in [1, 5]:
+		var drawer: Node3D = tern.find_child("drawer_bench_%d" % n, true, false)
+		var eyes := drawer.global_position + Vector3(0, 0.9, 1.0)
+		var looking := Transform3D(Basis.looking_at(drawer.global_position - eyes), eyes)
+		var stand := eyes - Vector3(0, 1.65, 0)
+		expect(hands.look(me, 2, stand, looking).map(func(p: Dictionary) -> String: return p["text"]), ["Open the drawer"])
+		expect(String(hands.use["drawer"]), "drawer_bench_%d" % n)
+		expect(hands.press(me, 2, use), {})
+		tern.set_group("drawer_bench_%d" % n, 1.0)
+		looking = Transform3D(Basis.looking_at(drawer.global_position - eyes), eyes)
+		expect(hands.look(me, 2, stand, looking).map(func(p: Dictionary) -> String: return p["text"]), ["Shut the drawer"])
+		tern.set_group("drawer_bench_%d" % n, 0.0)
 
 	# Nobody can sit on a bench yet, so none is offered.
 	for p: Dictionary in vantry.points():
@@ -97,8 +111,8 @@ func _run() -> void:
 	me["person"]["carrying"] = 3
 	expect(offer(hands, me, 2, Vector3(500, 0, 0), crate.position), ["Strap it down", "Put down"])
 	expect(offer(hands, me, -1, Vector3(500, 0, 0), crate.position), ["Put down"])
-	var down := hands.press(me, -1, func(id: String) -> bool: return id == "put_down")
-	expect(is_equal_approx(down["pose"]["pos"][2], -Hands.PUT_DOWN), true)
+	var down: Dictionary = hands.press(me, -1, func(id: String) -> bool: return id == "put_down")
+	expect(is_equal_approx(down["pose"]["pos"][2], -hands.PUT_DOWN), true)
 	expect(down["strap"], false)
 
 	# Shops and trade, only where they are switched on. A tonne of freight is not for carrying.
@@ -264,8 +278,9 @@ func _run() -> void:
 	var st := UiState.new()
 	st.context = "foot"
 	all.goods[3] = "cold_medicine"
+	var to := ["vantry.clinic"]
 	var lead := func(goal: String, ship: int, carrying: bool) -> String:
-		st.jobs = [{"goal": goal, "good": "cold_medicine", "cargo": "Medicine"}]
+		st.jobs = [{"goal": goal, "good": "cold_medicine", "cargo": "Medicine", "to": to[0]}]
 		var m: Array = guide.markers(st, all, Vector3(500, 0, 5), ship, carrying)
 		return m[0]["name"] if m.size() == 1 and m[0]["distance"] > 0.0 else ""
 	expect(lead.call("Load", -1, false), "Medicine")
@@ -273,6 +288,12 @@ func _run() -> void:
 	expect(lead.call("Sit", -1, false), "Your ship")
 	expect(lead.call("Sit", 2, false), "Pilot's seat")
 	expect(lead.call("Deliver", -1, true), "Clinic")
+	to[0] = "vantry.pad"
+	expect(lead.call("Deliver", -1, true), "Landing pad")
+	expect(lead.call("Shop", -1, false), "Job board")
+	# The points of a job have markers of their own, which were once lost on foot.
+	st.jobs = [{"goal": "Do"}]
+	expect(guide.markers(st, all, Vector3.ZERO, -1, false, [{"name": "1 of 4"}]), [{"name": "1 of 4"}])
 	expect(lead.call("Burn", 2, false), "")
 	st.jobs = []
 	expect(guide.markers(st, all, Vector3.ZERO, -1, false), [])
@@ -378,7 +399,7 @@ func _outposts() -> void:
 	expect(scenery.find("harrow_garage", Vector3.ZERO), null)
 
 
-func offer(hands: Hands, me: Dictionary, ship: int, feet: Vector3, at: Vector3) -> Array:
+func offer(hands: RefCounted, me: Dictionary, ship: int, feet: Vector3, at: Vector3) -> Array:
 	var eyes := feet + Vector3(0, 1.6, 0)
 	var camera := Transform3D(Basis(), eyes).looking_at(at + Vector3(0, 1.0, 0))
 	return hands.look(me, ship, feet, camera).map(func(p: Dictionary) -> String: return p["text"])

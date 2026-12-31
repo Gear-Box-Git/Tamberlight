@@ -1,7 +1,7 @@
 """Tern upper deck: suit room, sick bay, washroom, galley, bunks, lobby and the steps to the cockpit."""
 import math
 import numpy as np
-from shipkit import Mesh, borrow, prims as P, rooms, rot, soft, things
+from shipkit import Mesh, borrow, pipes, prims as P, rooms, rot, soft, things
 from shipkit.mats import BLACK, BRASS, DARK, GREEN, GREY, ORANGE, RED, STEEL, WHITE, YELLOW, pal
 from .dims import (CAB, CAB_DOOR_S, CAB_STEPS, DOOR_H, DOOR_W, HULL, STAIR, STAIR_HOLE, UP, UP_TOP, UPPER,
                    UPPER_DOOR_X, WINDOWS, WINDOWS_PORT, Y)
@@ -67,11 +67,16 @@ def shell(k):
             end = SLOPE[0][0] if lobby else s1
             k.b(x-.012, x+.012, s0+.05, end-.05, UP_TOP-.012, UP_TOP+.01, GREY, 0)
         # cable duct along the port shoulder and a warm air pipe to starboard, through every room
-        k.tube([(1.60, s0, 2.44), (1.60, SLOPE[0][0]-.1 if lobby else s1, 2.44)], .062, pal("#A5A29A", .5), 14)
+        # In the lobby the ceiling starts to climb, so there they turn up through it
+        up = lambda x, z, d: [(x, s0, z)]+([(x, 29.12+d, z), (x, 29.12+d, UP_TOP+.01)] if lobby else [(x, s1, z)])
+        k.tube(up(1.60, 2.44, 0), .062, pal("#A5A29A", .5), 14, .09)
         for s in np.linspace(s0+.35, (SLOPE[0][0] if lobby else s1)-.35, 2):
             k.ins.join(P.cyl(.074, .05, DARK, 14).turned("x", 90).at(1.60, Y(s)+.025, 2.44))
-        k.tube([(-1.62, s0, 2.45), (-1.62, SLOPE[0][0]-.1 if lobby else s1, 2.45)], .035, RED, 10)
-        k.tube([(-1.54, s0, 2.49), (-1.54, SLOPE[0][0]-.1 if lobby else s1, 2.49)], .022, COPPER, 8)
+        k.tube(up(-1.62, 2.45, 0), .035, RED, 10, .06)
+        k.tube(up(-1.54, 2.49, .03), .022, COPPER, 8, .035)
+        if lobby:
+            for x, d, r in ((1.60, 0, .062), (-1.62, 0, .035), (-1.54, .03, .022)):
+                k.put(pipes.collar(r).turned("x", 90), x, 29.12+d, UP_TOP)
         # hand rail down the passage
         a, b = (s0+.2, 27.6) if lobby else (s0+.2, s1-.2)
         x = -wx((a+b)/2, 1.17)+.085
@@ -191,7 +196,7 @@ def suits(k):
         k.put(I.bottle(.085, .62, (GREEN, WHITE, GREEN, ORANGE)[i]), 2.27, s, 1.05)
         for z in (1.18, 1.43):
             k.put(I.bracket(.085, wx(s, z)-2.27, YELLOW), 2.27, s, z, -90)
-    k.put(I.boots(), 1.72, 12.72, Z, -78)
+    k.put(I.boots(), 1.86, 11.81, Z, -88)                  # between the suit rack and the drawers
     k.put(I.helmet(pal("#D9A23A", .4)), 2.1, 12.8, Z+.52, -60)
     # port: slim gear lockers
     k.fit(-1, 2.12, 11.2, 12.1, Z, 1.02, CREAM)
@@ -239,7 +244,8 @@ def sickbay(k):
     k.put(I.books(5, 7), 2.33, 14.79, 1.21, -90)
     k.put(I.mug(WHITE), 2.3, 15.0, 1.21)
     # monitor on an arm over the bed head, on the forward wall
-    k.tube([(1.75, 16.14, 1.9), (1.75, 15.95, 1.9), (1.6, 15.8, 1.82)], .02, STEEL, 8, .06)
+    k.tube([(1.75, 16.155, 1.9), (1.75, 15.95, 1.9), (1.535, 15.79, 1.82), (1.525, 15.77, 1.82)], .02, STEEL, 8, .03)
+    k.put(P.cyl(.05, .010, STEEL, 16).turned("x", 90), 1.75, 16.15, 1.9)
     scr = P.box(.62, .05, .4, DARK, .012).join(P.box(.57, .004, .35, BLACK, 0, (0, -.027, 0)))
     for i, (c, z) in enumerate((("lightgreen", .1), ("lightamber", 0), ("light", -.1))):
         pts = [(-.24+.034*j, -.031, z+(.0 if (j+i) % 4 else .055)-(.03 if (j+i) % 4 == 1 else 0)) for j in range(11)]
@@ -252,8 +258,9 @@ def sickbay(k):
     k.rod((1.05, 15.85, Z), (1.05, 15.85, 2.2), .012, CHROME)
     k.rod((.95, 15.85, 2.2), (1.15, 15.85, 2.2), .008, CHROME)
     k.put(P.box(.1, .03, .18, pal("#C9D3CE", .15), .012), .96, 15.85, 2.08)
-    k.tube([(.96, 15.85, 2.0), (.98, 15.8, 1.4), (1.35, 15.5, .95)], .005, pal("#C9D3CE", .3), 5, .2)
-    k.tube([(1.45, 14.3, UP_TOP), (1.45, 14.3, 2.35), (1.35, 14.75, 2.28), (1.4, 14.9, 2.2)], .018, GREY, 8, .08)
+    k.rod((.96, 15.85, 2.16), (.96, 15.85, 2.2), .004, CHROME)
+    k.tube([(.96, 15.85, 2.0), (.98, 15.8, 1.4), (1.40, 15.5, .90)], .005, pal("#C9D3CE", .3), 5, .2)
+    k.tube([(1.45, 14.3, UP_TOP), (1.45, 14.3, 2.35), (1.37, 14.80, 2.28), (1.4, 14.92, 2.16)], .018, GREY, 8, .08)
     k.put(P.lathe([(.13, 0), (.14, .03), (.06, .08), (0, .08)], CREAM, 20).join(P.cyl(.12, .006, "light", 20).at(z=-.0)), 1.4, 14.92, 2.1)
     # tall cupboards on the aft wall, worktop with drawers on the forward wall
     k.bs(-.3, 1.0, 13.15, 13.55, Z, 2.4, CREAM, .01)
@@ -322,7 +329,7 @@ def washroom(k):
     k.b(-.47, .58, s1-.02, s1, Z+.1, 2.4, pal("#B9C4C0", .3), 0)
     k.b(.55, .59, 17.36, s1, Z, 2.35, PANEL, .008)
     k.solid(.55, .59, 17.36, s1, Z, 2.35)
-    k.tube([(.05, s1-.02, 1.3), (.05, s1-.05, 2.15), (.05, s1-.3, 2.2)], .012, CHROME, 8, .06)
+    k.tube([(.05, s1-.02, 1.3), (.05, s1-.05, 2.22), (.05, s1-.3, 2.22), (.05, s1-.3, 2.18)], .012, CHROME, 8, .03)
     k.put(P.lathe([(.07, 0), (.075, .02), (.015, .045)], CHROME, 18, True), .05, s1-.3, 2.15)
     k.put(I.valve(.035, CHROME), -.05, s1-.02, 1.35)
     k.put(I.valve(.035, RED), .15, s1-.02, 1.35)
@@ -359,13 +366,13 @@ def washroom(k):
     k.put(P.lathe([(.0, .004), (.020, .004), (.022, 0), (.034, 0), (.036, -.006)][::-1], CHROME, 20).join(P.lathe([(0, 0), (0, 0)], CHROME, 6)).turned("x", 90), 2.118, 17.2, .92, -90)
     k.b(2.0, 2.14, 17.02, 17.38, Z, .72, PORCELAIN, .02)
     k.solid(1.63, 2.15, 17.0, 17.4, Z, .72)
-    k.tube([(2.1, 16.8, 1.0), (1.85, 16.8, 1.0), (1.85, 16.8, .85)], .013, CHROME, 8, .05)
+    k.tube([(2.13, 16.8, 1.0), (1.85, 16.8, 1.0), (1.85, 16.8, .80), (2.13, 16.8, .80)], .013, CHROME, 8, .05)
     k.put(I.plant(.055, 8), 2.3, 17.55, 1.18)
     k.put(I.books(4, 3), 2.3, 16.90, 1.18, -90)
     for i in range(3):
         k.put(I.paper_roll().turned("y", 90), 1.45, 18.06, Z+.066+.1*i)
-    k.put(P.lathe([(.075, 0), (.075, .010), (.06, .014), (.009, .015)], STEEL, 20, True).join(P.cyl(.008, .44, CHROME, 10)), 1.45, 18.06, Z)
-    k.put(I.paper_roll(), 1.70, 16.32, .92, 180)
+    k.put(P.lathe([(.075, 0), (.075, .010), (.06, .014), (.009, .015)], STEEL, 20, True).join(P.cyl(.008, .44, CHROME, 10)).join(P.lathe([(.008, .435), (.014, .441), (.015, .448), (.010, .456), (0, .458)], CHROME, 12)), 1.45, 18.06, Z)
+    k.put(I.paper_roll(), 1.70, 16.32, .9045, 180)
     k.put(P.tube([(-.075, -.0, .0), (.075, -.0, 0), (.075, .072, 0)], .006, CHROME, 8, .02).join(P.cyl(.02, .005, CHROME, 12).turned("x", 90).at(.075, .072, 0)), 1.70, 16.32, .92, 180)
     # port wall of the passage: laundry and stores nets
     k.fit(-1, 2.15, 17.35, 18.1, Z, 1.0, CREAM)
@@ -539,7 +546,8 @@ def bunks(k):
     k.put(I.mug(), 2.1, 21.7, 1.055, 130)
     k.put(I.books(7, 9), 2.3, 21.975, 1.055, -90)
     k.put(P.lathe([(.062, 0), (.064, .006), (.058, .014), (.014, .020), (.0055, .026), (.0055, .175)], DARK, 20, True)
-          .join(P.lathe([(.084, .150), (.086, .150), (.056, .250), (.030, .262), (.028, .262), (.028, .255), (.052, .243), (.083, .151)], [RED]*4+[CREAM]*3, 22)).join(P.lathe([(0, .160), (.018, .166), (.026, .186), (.018, .208), (0, .214)], "lightwarm", 12)), 2.3, 21.58, 1.055)
+          .join(P.lathe([(.084, .150), (.086, .150), (.056, .250), (.030, .262), (.028, .262), (.028, .255), (.052, .243), (.083, .151)], [RED]*4+[CREAM]*3, 22)).join(P.lathe([(0, .160), (.018, .166), (.026, .186), (.018, .208), (0, .214)], "lightwarm", 12))
+          .join(P.rod((-.081, 0, .157), (.081, 0, .157), .002, DARK, 5)).join(P.rod((0, -.081, .157), (0, .081, .157), .002, DARK, 5)), 2.3, 21.58, 1.055)
     k.put(I.helmet(CREAM), -2.33, 21.5, 1.055, 80)
     k.put(I.books(5, 2), -2.32, 21.85, 1.055, 90)
     k.put(I.stool(.44), 1.35, 21.75, Z)
@@ -640,7 +648,12 @@ def lobby(k):
     k.frontx(30.52, -2.2, -1.75, 1.0, 2.05, mat=PANEL, handle="right", vent=True)
     k.frontx(30.52, -1.75, -1.33, 1.0, 2.05, mat=PANEL, handle="left")
     k.put(I.panel_box(.3, .34, .03, CREAM, ("lightgreen", "lightgreen", "lightamber", "lightgreen"), 3, True), -1.32, 30.9, 1.6, 90)
-    k.put(P.extinguisher(), -1.24, 31.15, .5, 90)
+    # low cupboard that fills the corner between those and the steps, or people fall into it and stay there
+    k.b(-1.318, -.625, 30.62, 31.30, Z, 1.36, CREAM, .008)
+    k.b(-1.318, -.615, 30.60, 31.30, 1.36, 1.39, WORKTOP, .006)
+    k.solid(-1.32, -.60, 30.60, 31.32, Z, 1.39, "furniture")
+    k.frontx(30.62, -1.30, -.64, Z+.08, 1.34, handle="left")
+    k.put(P.extinguisher(), -1.15, 31.1, 1.39)
     k.wall_panels(31.35, False, [(-1.28, -.66), (.66, 1.4)], [(.35, 1.1), (1.15, 1.85)])
     k.b(-.62, .92, 24.95, 29.6, Z-.002, Z+.012, "rubber", .004)          # runner on the floor
     for x in (-.60, .88):

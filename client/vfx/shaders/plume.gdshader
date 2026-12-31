@@ -111,7 +111,10 @@ void fragment() {
 	}
 	float flicker = 0.95 + 0.05 * sin(TIME * 47.0 + seed * 40.0) * sin(TIME * 31.0 + seed * 17.0);
 	vec3 glow = min(sum * inst.x * gain * flicker, vec3(6.0));
-	ALBEDO = glow;
-	// Thick gas in air hides some of a bright sky, or the flame would wash out by day.
-	ALPHA = (1.0 - exp(-dot(glow, vec3(0.5, 0.6, 0.3)) * 1.1)) * 0.75 * air * (1.0 - step(0.5, inst.w));
+	float clear = through_haze(t0 * len);
+	ALBEDO = glow * clear;
+	// The bright core hides some of the sky behind it. The thin gas round it hides nothing, or it would be a
+	// black edge by day.
+	float bright = dot(glow, vec3(0.3, 0.5, 0.2));
+	ALPHA = 0.5 * (1.0 - exp(-0.6 * max(bright - 1.2, 0.0))) * air * (1.0 - step(0.5, inst.w)) * clear;
 }

@@ -135,7 +135,7 @@ func _bench() -> void:
 	s.show_guns([], [], [])
 	await _wait()
 	s.open_slot("")
-	_check(s.list.get_child_count() == 1, "with no gun it says so")
+	_check(s.list.get_child(0) is Label and s.list.get_child_count() == 2, "with no gun it says so, and offers the way back")
 	s.free()
 
 

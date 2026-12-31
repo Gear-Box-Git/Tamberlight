@@ -63,3 +63,9 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	ALPHA = clamp(a, 0.0, 1.0);
 }
+
+// Light goes through a haze of grains, so the side away from the sun is not black.
+void light() {
+	float w = dot(NORMAL, LIGHT) * 0.5 + 0.5;
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION / PI * (0.3 + 0.7 * w * w);
+}

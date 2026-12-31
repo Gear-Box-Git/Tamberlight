@@ -80,8 +80,7 @@ def label(text, h=.012, mat=INK, x=0, y=0, z=.0014):
 
 def rivet(r=.006, mat=FRAME):
     a = [(r*math.cos(t), r*math.sin(t)) for t in np.linspace(0, 2*math.pi, 5, endpoint=False)]
-    v = [(x, y, 0) for x, y in a]+[(x*.55, y*.55, r*.55) for x, y in a]
-    return Mesh().add(v, [(k, (k+1) % 5, 5+(k+1) % 5, 5+k) for k in range(5)]+[(5, 6, 7, 8, 9)], mat, smooth=True)
+    return Mesh().add([(x, y, 0) for x, y in a]+[(0, 0, r*.6)], [(k, (k+1) % 5, 5) for k in range(5)], mat, smooth=True)    # there are over a thousand
 
 
 def rivets(a, b, normal, pitch=.07, r=.006, mat=FRAME, ends=.5):
@@ -325,9 +324,9 @@ def pilot_seat(seed=1):
         m.join(P.box(.03, .7, .012, STEEL, 0, (s*.17, .02, .036)))
         m.join(P.box(.075, .12, .04, DARK, .008, (s*.17, .2, .055))).join(P.box(.075, .12, .04, DARK, .008, (s*.17, -.18, .055)))
         m.join(P.rod((s*.17, .2, .06), (s*.17, -.1, .36), .016, "darkmetal")).join(P.rod((s*.17, -.18, .06), (s*.17, .12, .36), .016, "darkmetal"))
-    m.join(P.rod((-.17, .01, .21), (.17, .01, .21), .013, "darkmetal"))
+    m.join(P.rod((-.17, .01, .25), (.17, .01, .25), .013, "darkmetal"))
     m.join(P.box(.46, .46, .05, SHELL, .012, (0, .01, .375)))
-    m.join(P.tube([(.1, .22, .33), (.1, .33, .32), (.2, .34, .32)], .008, DARK, 6, .02)).join(P.cyl(.013, .05, RUSSET, 8).turned("y", 90).at(.18, .34, .32))
+    m.join(P.tube([(.1, .20, .36), (.1, .24, .32), (.1, .33, .32), (.2, .34, .32)], .008, DARK, 6, .02)).join(P.cyl(.013, .05, RUSSET, 8).turned("y", 90).at(.18, .34, .32))
     # cushion
     m.join(pillow(.50, .53, .135, "cloth", .34, 28, 10, .006, seed).at(0, .025, .455))
     m.join(pillow(.485, .15, .115, "cloth", .5, 22, 9, .01, seed+4).at(0, .235, .462))
