@@ -50,6 +50,8 @@ The painted picture is about 1 cm a dot, so edges and letters in it blur when a 
 
 Heat tiles glow on a hot entry. `tile` and `tilegrey` surfaces do it by themselves; for tiles painted on the hull picture, `Region.tiles` marks them, or pass `heat=` (0 to 1) to `poly` or `rect`.
 
+Whatever belongs to one room alone is split into `room_<room>` when you export, and holes between rooms are found and written to `openings` in the JSON, so the game can skip rooms out of sight. Walls between rooms stay in `rooms`, which is always drawn. You need do nothing, but close the cracks: if one room shows through a gap in another, `client/ships/tests/run.gd` says from where.
+
 Loose pieces under 0.3 m inside the rooms are split into one `small_<room>` part per room when you export, so low graphics settings can leave them out at a distance. You need do nothing. Anything a person must see to find a switch or a way out should be larger than that, or a part of its own.
 
 ## Rules the checker enforces

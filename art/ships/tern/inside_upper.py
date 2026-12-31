@@ -122,6 +122,7 @@ def lobby_front(k):
     s = CAB_DOOR_S
     rooms.partition(ship, HULL, s, UP, CAB)
     rooms.partition(ship, HULL, s, CAB, 3.25, [dict(name="door_cockpit", x=0, w=DOOR_W, h=DOOR_H, joins=("lobby", "cockpit"), leaf=False)])
+    ins.join(P.box(DOOR_W+.02, .05, .03, STEEL, 0, (0, Y(s-.025), CAB-.015)))       # sill between the top step and the cockpit floor
     for side, n in ((-1, "door_cockpit"), (1, "door_cockpit_right")):
         leaf = ship.part(n, (side*DOOR_W/4, Y(s), CAB), where="inside")
         leaf.join(P.box(DOOR_W/2-.004, .05, DOOR_H-.01, "lining", .01, (0, 0, DOOR_H/2)))
