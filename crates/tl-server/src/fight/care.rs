@@ -240,7 +240,7 @@ pub fn air_at(around: &Around, foot: &FootState) -> Outside {
         let at = b.pose.rot.inverse() * (here - b.pose.pos);
         b.place.volumes("interior").any(|v| v.holds(at))
     });
-    if indoors {
+    if indoors || around.in_collar(foot.frame, here) {
         return Outside::Safe;
     }
     let air = around.world.calm(&foot.pose(), around.tick).air_density;

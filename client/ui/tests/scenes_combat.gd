@@ -8,7 +8,9 @@ static func combat_hud(root: Node) -> void:
 	_space(root)
 	var s := _state(root)
 	var h := UiHud.new().setup(s, UiGameLink.new(s), UiControls.new())
-	root.add_child(CombatHud.make(s))
+	var f := CombatHud.make(s)
+	f.avoid = h.blocks
+	root.add_child(f)
 	root.add_child(h)
 
 

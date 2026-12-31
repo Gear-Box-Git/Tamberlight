@@ -111,7 +111,7 @@ func _row(r: Dictionary) -> Control:
 	var h := UiKit.hbox(12)
 	var words := UiKit.vbox(2)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	words.add_child(UiKit.label(r["name"], "Row"))
+	words.add_child(UiKit.wrapped(r["name"], "Row"))
 	words.add_child(UiKit.wrapped(str(r["line"]).replace(" · ", ", ")))
 	h.add_child(words)
 	var short: bool = state.money != null and float(state.money) < r["price"]
