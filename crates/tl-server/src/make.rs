@@ -310,13 +310,14 @@ impl Making {
                 if l(jobs)? {
                     return Ok(());
                 }
-                let o = self.crafts.order(order).filter(|o| o.owner == who && self.at_bench(&o.bench, desk)).ok_or(Refusal::Gone)?;
+                let o = self.crafts.order(order).filter(|o| self.may_collect(o, desk, who)).ok_or(Refusal::Gone)?;
+                let maker = o.owner;
                 let to = match &o.work {
                     Work::Thing(_) => Holder::new(who, Place::Store(LOCKER.into())),
                     Work::Goods { kg, .. } if *kg > desk.room => return Err(Refusal::NoSpace.into()),
                     Work::Goods { .. } => desk.goods.clone(),
                 };
-                self.crafts.collect(jobs.ledger_mut(), c, who, order, &to)
+                self.crafts.collect(jobs.ledger_mut(), c, maker, order, &to)
             }
             MakeAsk::Stop { order } => {
                 if l(jobs)? {
@@ -354,9 +355,17 @@ impl Making {
         done.map(drop).map_err(bad_craft)
     }
 
-    /// Orders at a base that is gone can be collected anywhere.
-    fn at_bench(&self, bench: &str, desk: &Desk) -> bool {
-        bench == desk.key || bench.strip_prefix("base.").and_then(|id| id.parse().ok()).is_some_and(|id| self.homes.as_ref().is_some_and(|h| h.bases().base(id).is_none()))
+    /// Whether an order can be collected here. What someone made is theirs, but goods refined at a base were made
+    /// of the base's own, so anyone who works there can put them in its store.
+    fn may_collect(&self, o: &tl_craft::Order, desk: &Desk, who: AccountId) -> bool {
+        let goods = matches!(o.work, Work::Goods { .. });
+        if o.bench == desk.key {
+            return o.owner == who || goods && desk.base.is_some() && desk.may.work;
+        }
+        // Orders at a base that is gone can be collected anywhere, and so can a thing whose maker is no longer let in.
+        let Some(id) = o.bench.strip_prefix("base.").and_then(|id| id.parse().ok()) else { return false };
+        let Some(bases) = self.homes.as_ref().map(|h| h.bases()) else { return false };
+        o.owner == who && (bases.base(id).is_none() || !goods && !bases.may(id, tl_bases::By { who, social: None }, tl_bases::Need::Use))
     }
 
     /// What was left when a base was given up or cleared comes to a port's workshop.
@@ -541,7 +550,7 @@ impl Making {
 
     fn show_bench<S: Storage>(&mut self, jobs: &mut Jobs<S>, land: &impl Land, at: Moment, who: AccountId) -> Result<(), JobError> {
         let desk = self.desk(jobs, land, at, who)?;
-        let orders = self.crafts.orders_of(who).filter(|(_, o)| self.at_bench(&o.bench, &desk)).map(|(id, o)| {
+        let orders = self.crafts.orders().filter(|(_, o)| self.may_collect(o, &desk, who)).map(|(id, o)| {
             let (what, kg) = what(&o.work);
             OrderView { id, what, kg, quality: o.quality_now(), waits: (o.begins - at.now).max(0), left: (o.ready - at.now).max(0), minutes: o.ready - o.begins }
         });
