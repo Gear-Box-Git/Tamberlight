@@ -408,6 +408,7 @@ dependencies = [
  "ron",
  "serde",
  "tl-core",
+ "tl-world",
 ]
 
 [[package]]
