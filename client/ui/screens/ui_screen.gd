@@ -64,7 +64,7 @@ func hint(id: String, text: String, literal := "") -> void:
 
 
 ## Hints for menu keys, which are fixed: rows of [keyboard, controller, verb]. A flight stick follows from the controller.
-func menu_hints(rows: Array) -> void:
+func show_hints(rows: Array) -> void:
 	for r in rows:
 		var k := UiKeyHint.make("", r[2], null, false, r[0])
 		k.set_meta("caps", r)

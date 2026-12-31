@@ -37,7 +37,7 @@ func build() -> void:
 	_scroll.add_theme_stylebox_override("focus", UiStyle.box(Color.TRANSPARENT, UiStyle.FILL, 1, 0))
 	_scroll.gui_input.connect(_scroll_keys)
 	cols.add_child(_scroll)
-	menu_hints([["Arrows", "D-pad", "Choose and scroll"], ["Esc", "B", "Back"]])
+	show_hints([["Arrows", "D-pad", "Choose and scroll"], ["Esc", "B", "Back"]])
 	open_page(PAGES[0])
 
 
