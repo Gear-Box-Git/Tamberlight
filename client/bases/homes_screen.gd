@@ -23,11 +23,11 @@ func build() -> void:
 		desk.answered.connect(func(why: String) -> void:
 			waiting = false
 			answer = explain(why)
-			if why == "" and _asked == "Claim":
-				go.emit("base") # on with it: the ground is theirs
-				return
 			if why == "":
 				desk.look()
+				if _asked == "Claim":
+					go.emit("base") # on with it: the ground is theirs
+					return
 			refresh())
 		supply = MakeSupply.join(self, desk)
 		supply.at_bench = false

@@ -547,8 +547,10 @@ func play_base() -> void:
 		return
 	button("Claim it")
 	await until(func() -> bool: return not ui.state.making["mine"].is_empty(), 10)
-	if not say(ui.state.making["mine"].size() == 1, "claimed. %s" % ui.screen.answer):
+	if not say(ui.state.making["mine"].size() == 1, "claimed"):
 		return
+	await until(func() -> bool: return ui.screen_name == "base", 5)
+	say(ui.screen_name == "base", "and the new base comes up by itself")
 	ui.close_all()
 	await wait(2.0)
 	say(boot.entities.bases.size() == 1, "it stands in the world")
