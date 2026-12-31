@@ -1,6 +1,6 @@
 class_name BeltView
 extends Node3D
-## Draws the Grindstone round one camera, next to world.tscn. Off unless a scene adds belt.tscn.
+## Draws the Grindstone round one camera, next to world.tscn.
 ## See README.md in this folder.
 
 ## The last answer: richness, danger and area ("grindstone" where no law holds) at the camera.

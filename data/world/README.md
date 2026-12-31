@@ -43,7 +43,7 @@ let (station, clear) = belt.station();                        // where Grindston
 - Searches cost more with the cube of the reach. Ask for a larger smallest radius when looking far.
 ## Caves
 
-`caves.ron` holds four caves: Threadneedle (sandstone, Oru), The Long Crack (ice, Sill), Stillwater (flooded, Oru) and Cinder Way (lava tube, Hale). Each has two mouths. Cinder Way takes a rover from one to the other. **They are off in the shipped game.** Until someone opts in, `World` behaves as if the file were not there.
+`caves.ron` holds four caves: Threadneedle (sandstone, Oru), The Long Crack (ice, Sill), Stillwater (flooded, Oru) and Cinder Way (lava tube, Hale). Each has two mouths. Cinder Way takes a rover from one to the other. `World::current()` opens them, on the server and the client. Any other `World` behaves as if the file were not there until someone asks.
 
 ```rust
 let world = World::tamber();
