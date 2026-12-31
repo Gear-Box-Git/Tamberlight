@@ -47,6 +47,37 @@ So each milestone needs one session on a real gaming PC: run the built-in benchm
 
 Until then, builders keep to a budget per view: at most 2,000 draw calls, 3 million triangles, 3 GB of textures, 8 shadowed lights. These are starting guesses, to be corrected by the first real measurement.
 
+## Setting up a cloud container
+
+These are the steps that worked on Ubuntu 24.04. Run downloads and builds outside the repository folder.
+
+```sh
+# Godot 4.8
+curl -sSLo godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+unzip -q godot.zip      # gives Godot_v4.8-stable_linux.x86_64
+
+# Drawing without a graphics card
+sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb
+
+# Blender as a Python package (Python 3.13)
+python3 -m venv venv && venv/bin/pip install bpy==5.3.1
+
+# Rust library for Windows, built on Linux
+rustup target add x86_64-pc-windows-gnu && sudo apt-get install -y mingw-w64
+```
+
+Import once, then run with a virtual screen:
+
+```sh
+$GODOT --headless --path client --import
+xvfb-run -a -s "-screen 0 1280x720x24" $GODOT --path client
+```
+
+- `--headless` draws nothing. Use `xvfb-run` for captures, and save them from a script with `get_viewport().get_texture().get_image().save_png(path)`.
+- Errors about ALSA or audio drivers are expected: the container has no sound card.
+- Frames are slow, so capture a few stills, not video.
+- `download.blender.org` is blocked here. PyPI has the same Blender version.
+
 ## How it works
 
 **Frames.** A position always names what it is measured from: the star system, a body or station, or the inside of a ship (`tl_core::FrameId`). People walk in their ship's own frame, so rolling and burning cannot throw them through walls unless the game means to. The client draws everything relative to the camera, so Godot only ever sees small numbers.
