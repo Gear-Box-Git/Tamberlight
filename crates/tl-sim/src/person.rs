@@ -483,22 +483,34 @@ impl Around<'_> {
         far.min_by(f64::total_cmp).filter(|d| *d < HOMING)
     }
 
+    /// Where a moon or place is in the whole system. Its `frame` is the moon's or place's own.
+    fn origin(&self, frame: FrameId) -> Pose {
+        match frame {
+            FrameId::Body(id) => Pose { frame, ..self.world.body_pose(id, self.tick) },
+            _ => Pose { frame, pos: DVec3::ZERO, rot: DQuat::IDENTITY },
+        }
+    }
+
+    /// Where a spot measured from a moon, a place or nothing is in the whole system.
+    pub(crate) fn whole(&self, at: &Pose) -> DVec3 {
+        let from = self.origin(at.frame);
+        from.pos + from.rot * at.pos
+    }
+
     /// Ships within `reach` of this person or big enough to be close all the same, as they are in this
     /// person's frame. `then` gives where they were a tick ago.
     fn ships_near<'a>(&'a self, s: &FootState, reach: f64, then: bool) -> impl Iterator<Item = (&'a Aboard<'a>, Pose, Velocity)> + use<'a> {
-        let place = |frame: FrameId| match frame {
-            FrameId::Body(id) => self.world.body_pose(id, self.tick),
-            _ => Pose { frame: FrameId::System, pos: DVec3::ZERO, rot: DQuat::IDENTITY },
-        };
-        let (frame, at, here) = (s.frame, s.pos, place(s.frame));
-        let mid = here.pos + here.rot * at;
+        let (frame, at, mid) = (s.frame, s.pos, self.whole(&Pose { frame: s.frame, pos: s.pos, rot: DQuat::IDENTITY }));
         let far = move |ship: &Aboard| cabin(ship.model).map_or(reach, |c| reach.max(c.reach + REACH));
+        // Most ships are measured from the same few places.
+        let mut last: Option<Pose> = None;
         self.ships.iter().filter_map(move |ship| {
             // Hundreds of ships may be about, and nearly all of them far off: rule those out cheaply.
             // The metre is for rounding, which is worse this far from the frame's own origin.
             if ship.pose.frame != frame {
-                let from = place(ship.pose.frame);
                 let room = far(ship) + 1.0 + ship.vel.linear.length() * TICK_DT;
+                let from = last.filter(|p| p.frame == ship.pose.frame).unwrap_or_else(|| self.origin(ship.pose.frame));
+                last = Some(from);
                 if (from.pos + from.rot * ship.pose.pos).distance_squared(mid) > room * room {
                     return None;
                 }

@@ -20,6 +20,7 @@ use crate::{
 mod combat;
 
 use glam::{DQuat, DVec3};
+use rayon::prelude::*;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     fmt::Display,
@@ -463,6 +464,23 @@ impl circle::Town for Near<'_> {
 
 fn log(what: &str, e: impl Display) {
     eprintln!("{what}: {e}");
+}
+
+/// What someone can see now, and how far off they are told details.
+fn look_from(sight: &Sight, me: &Person) -> (Vec<EntityId>, f64) {
+    let seen = sight.look(me.id, &me.known);
+    let detail = sight.detail(me.id, &seen);
+    (seen, detail)
+}
+
+/// The same work for each of many, shared between processors once there are enough to be worth it.
+/// Answers come in the same order either way.
+fn side_by_side<T: Sync, R: Send>(all: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    const WORTH_IT: usize = 32;
+    if all.len() < WORTH_IT {
+        return all.iter().map(work).collect();
+    }
+    all.par_iter().with_min_len(8).map(&work).collect()
 }
 
 impl<S: Storage> Game<S> {
@@ -2164,9 +2182,10 @@ impl<S: Storage> Game<S> {
         self.sight = self.list();
         self.tell_combat();
         // Spread out, so that players do not all look round on the same tick.
-        let looking: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none() && (p.id.0 + tick.0).is_multiple_of(sight::LOOK)).map(|(a, _)| *a).collect();
-        for who in looking {
-            self.look_around(who);
+        let looking: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none() && (p.id.0 + tick.0).is_multiple_of(sight::LOOK)).collect();
+        let seen = side_by_side(&looking, |(who, p)| (**who, look_from(&self.sight, p)));
+        for (who, (seen, detail)) in seen {
+            self.saw(who, seen, detail);
         }
         self.pass_on_notices();
         if tick.0.is_multiple_of(SAVE_EVERY) && !self.people.is_empty() {
@@ -2314,22 +2333,19 @@ impl<S: Storage> Game<S> {
 
     fn move_people(&mut self, walks: &HashMap<AccountId, FootInput>) {
         let around = self.around();
-        let moved: Vec<_> = self
-            .people
-            .iter()
-            .map(|(who, p)| {
-                let mut foot = p.foot;
-                // The view turns by the change in these, so someone who is not there keeps theirs.
-                let still = FootInput { yaw: foot.last_input_yaw, pitch: foot.last_input_pitch, ..Default::default() };
-                let input = walks.get(who).unwrap_or(&still);
-                step_person(&mut foot, input, &around);
-                let homing = input.home && foot.stance == Stance::Float;
-                let lost = homing && around.home_away(&foot).is_none();
-                let look = (self.tick.0 + p.id.0).is_multiple_of(10);
-                let outside = if look { air_at(&around, &foot) } else { p.outside };
-                (*who, foot, outside, pressure_at(&around, &foot), input.run, homing, lost)
-            })
-            .collect();
+        let people: Vec<_> = self.people.iter().collect();
+        let moved = side_by_side(&people, |(who, p)| {
+            let mut foot = p.foot;
+            // The view turns by the change in these, so someone who is not there keeps theirs.
+            let still = FootInput { yaw: foot.last_input_yaw, pitch: foot.last_input_pitch, ..Default::default() };
+            let input = walks.get(who).unwrap_or(&still);
+            step_person(&mut foot, input, &around);
+            let homing = input.home && foot.stance == Stance::Float;
+            let lost = homing && around.home_away(&foot).is_none();
+            let look = (self.tick.0 + p.id.0).is_multiple_of(10);
+            let outside = if look { air_at(&around, &foot) } else { p.outside };
+            (**who, foot, outside, pressure_at(&around, &foot), input.run, homing, lost)
+        });
         let mut told = Vec::new();
         let aloft: HashSet<_> = self.ships.iter().filter(|(_, s)| !s.state.held && !self.can_leave(s)).map(|(id, _)| *id).collect();
         for (who, foot, outside, pressure, puffing, homing, lost) in moved {
@@ -2583,9 +2599,14 @@ impl<S: Storage> Game<S> {
     /// Tells a player what has come into view and what has gone. Whatever is not in `known` is
     /// never sent, so [`Sight::look`] is the one place that decides what a player may know.
     fn look_around(&mut self, who: AccountId) {
+        let Some(me) = self.people.get(&who) else { return };
+        let (seen, detail) = look_from(&self.sight, me);
+        self.saw(who, seen, detail);
+    }
+
+    fn saw(&mut self, who: AccountId, seen: Vec<EntityId>, detail: f64) {
         let Some(me) = self.people.get_mut(&who) else { return };
-        let seen = self.sight.look(me.id, &me.known);
-        me.detail = self.sight.detail(me.id, &seen);
+        me.detail = detail;
         if seen == me.known {
             return;
         }

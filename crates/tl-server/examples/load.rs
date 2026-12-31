@@ -10,7 +10,7 @@
 //! and says how much memory it holds as it goes. Every five minutes one player leaves and returns.
 //! Scenes: `battle` is everyone's ship within 5 km, `fight` the same with every gun firing, `close`
 //! a fight within 500 m, `hall` everyone on foot on one pad at Vantry, `gunfight` the same with
-//! guns in hand and every trigger held, one in four of them level and the rest over people's heads,
+//! guns in hand and every trigger held, one in four of them level and the rest over people's heads, `squads` the same in groups of twenty kilometres apart on Oru,
 //! `spread` groups of ten far apart, `join` just as they arrive.
 
 use glam::{DQuat, DVec3};
@@ -72,6 +72,16 @@ fn arrange<S: Storage>(game: &mut Game<S>, scene: &str, who: &[AccountId]) {
                 game.move_person(*a, hub.out(pos, DQuat::IDENTITY));
                 continue;
             }
+            "squads" => {
+                let world = tl_world::World::tamber();
+                let up = tl_world::ground::direction((i / 20) as f64 * 2.0 - 25.0, 0.3);
+                let (east, north) = tl_world::ground::compass(up);
+                let r = world.body(body::ORU).unwrap().radius;
+                let up = (up * r + east * (i % 5) as f64 * 6.0 + north * (i % 20 / 5) as f64 * 6.0).normalize();
+                let ground = world.surface(body::ORU, up * r).unwrap().0;
+                game.move_person(*a, Pose { frame: FrameId::Body(body::ORU), pos: up * (r + ground + 0.05), rot: DQuat::from_rotation_arc(DVec3::Y, up) });
+                continue;
+            }
             _ => continue,
         };
         let turn = DQuat::from_euler(glam::EulerRot::YXZ, rng.random_range(-3.0..3.0), rng.random_range(-1.0..1.0), 0.0);
@@ -84,9 +94,14 @@ fn fights(scene: &str) -> bool {
     matches!(scene, "fight" | "close")
 }
 
+/// Whether everybody fires a gun in their hands.
+fn guns(scene: &str) -> bool {
+    matches!(scene, "gunfight" | "squads")
+}
+
 fn control(scene: &str, i: usize, tick: Tick) -> Control {
     let t = tick.0 as f64 / 30.0 + i as f64;
-    if scene == "gunfight" {
+    if guns(scene) {
         // Let go now and then, as guns that fire once a pull need.
         let pitch = if i.is_multiple_of(4) { 0.0 } else { 0.6 };
         return Control::Foot(FootInput { yaw: (t * 0.3).sin() * 3.0, pitch, gun: GunHold::Aiming, trigger: (tick.0 + i as u64) % 8 < 4, ..Default::default() });
@@ -126,7 +141,7 @@ fn arm(i: usize, tick: u64) -> Option<Action> {
 /// A new world with everybody in place and in view of each other.
 fn begin_scene(scene: &str, who: &[AccountId]) -> Game<MemoryStorage> {
     let mut game = open(MemoryStorage::new());
-    if scene == "gunfight" {
+    if guns(scene) {
         // Whoever joins gets their first gun.
         game.turn_on(Preview::Fight).unwrap();
     }
@@ -141,7 +156,7 @@ fn begin_scene(scene: &str, who: &[AccountId]) -> Game<MemoryStorage> {
             game.request(*a, TxId(i as u128), ready()).unwrap();
         }
     }
-    if scene == "gunfight" {
+    if guns(scene) {
         game.step(|_, _| Control::None);
         for (i, a) in who.iter().enumerate() {
             game.request(*a, TxId(i as u128), arm(0, 75).unwrap()).unwrap();
@@ -173,7 +188,7 @@ fn alone(scene: &str, players: usize, seconds: f64) {
             game = begin_scene(scene, &who);
         }
         let t0 = Instant::now();
-        if scene == "gunfight" {
+        if guns(scene) {
             for (i, a) in who.iter().enumerate() {
                 if let Some(ask) = arm(i, game.tick().0) {
                     refused += u32::from(game.request(*a, TxId(rand::random()), ask).is_err());
@@ -226,7 +241,7 @@ fn alone(scene: &str, players: usize, seconds: f64) {
     show("whole tick", whole);
     show("30 speak", voices);
     println!("  each player: {:.0} things and {:.1} packets a snapshot, {:.0} kbit/s, {:.1} messages/s, {:.0} kbit/s of combat", seen as f64 / sent, packets as f64 / sent, bytes as f64 / sent * f64::from(SNAPSHOT_HZ) * 8.0 / 1000.0, events as f64 / ticks / players as f64 * 30.0, told as f64 / ticks / players as f64 * 30.0 * 8.0 / 1000.0);
-    if scene == "gunfight" {
+    if guns(scene) {
         println!("  {:.1} bundles of shots each a second, {deaths} deaths, {refused} asks refused, in {:.0} s of play", f64::from(bursts) / ticks / players as f64 * 30.0, ticks / 30.0);
     }
 }
@@ -318,7 +333,7 @@ fn online(scene: &str, players: usize, seconds: f64) {
     let beside = || std::env::current_exe().unwrap().parent().unwrap().parent().unwrap().join("tamberlight-server");
     let program = std::env::var_os("TL_SERVER").map_or_else(beside, PathBuf::from);
     let mut server = Command::new(program)
-        .args(if fights(scene) { &["--preview", "combat"][..] } else { &[] })
+        .args(if fights(scene) { &["--preview", "combat"][..] } else if guns(scene) { &["--preview", "fight"][..] } else { &[] })
         .args(["--port", "0", "--bind", "127.0.0.1", "--with-parent", "--players", &players.to_string(), "--save"])
         .arg(&folder)
         .arg("--data")
@@ -379,11 +394,19 @@ fn online(scene: &str, players: usize, seconds: f64) {
                         told += b.len();
                         shots += tl_combat::decode_all::<Tell>(&b).unwrap().iter().filter(|t| matches!(t, Tell::Fired(_))).count();
                     }
-                    ClientEvent::Message(_) => {}
+                    ClientEvent::Message(m) => {
+                        if let (true, ToClient::Event(GameEvent::Fight(e))) = (counting.is_some(), &m) {
+                            told += postcard::to_stdvec(&m).unwrap().len();
+                            shots += usize::from(matches!(e, FightEvent::Shots { .. }));
+                        }
+                    }
                 }
             }
             if let Some(c) = clock {
                 for t in c.advance(dt) {
+                    if let Some(ask) = arm(i, t.0).filter(|_| guns(scene)) {
+                        client.request(ask);
+                    }
                     client.send_input(InputFrame { tick: t, control: control(scene, i, t) });
                 }
             }
