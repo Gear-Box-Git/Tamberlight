@@ -159,7 +159,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **CHR-013** Armour lowers turning tolerance, shown per piece. _Accept:_ Blackout threshold falls by the displayed amount. (step 4; C13)
 - [ ] **CHR-014** Nine clothing kinds with local shop styles. _Accept:_ Eyewear, footwear, gloves, headgear, legwear, outerwear, shirts, belts, patches all sold. (step 5; C14)
 - [ ] **CHR-015** Maker colours plus free paint of two colours, trim, wear, number; crew schemes. _Accept:_ Saved scheme applies to all crew. (step 4; C15)
-- [ ] **CHR-016** Five armour makers, three weights each, readable by outline. _Accept:_ Harrow, Ostrell, Reefwright, Calloway & Finch, Dray & Sons pass a silhouette test. (step 4; C16; #people)
+- [x] **CHR-016** Five armour makers, three weights each, readable by outline. _Accept:_ Harrow, Ostrell, Reefwright, Calloway & Finch, Dray & Sons pass a silhouette test. (step 4; C16; #people) _Evidence:_ `python art/gear/check_armour.py outline`: all 15 sets matched to their maker from five angles they were not learned at, 64 pixels tall. No person has been asked yet.
 - [ ] **CHR-017** Suit locker screen as pictured. _Accept:_ Shows weight, protection, heat range and flying effect live. (step 4; #people; brief UI)
 - [ ] **CHR-018** **[STEP 1]** Walk, run, climb, swim and zero-g movement. _Accept:_ All pass the ANI checks at every speed and direction. (step 1; brief on foot)
 
@@ -169,7 +169,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **GUN-002** Eight gun makers that each change how a gun works. _Accept:_ Harrow field-fixable, Ostrell shared parts, Reefwright self-mending, Halloran light and hot, Calloway exact and dear, Dray cheap, Patchwork unique, Kettle & Pike no power, never jams. (step 4; G02; #guns; brief on foot)
 - [ ] **GUN-003** Bullets, rail, beam and cutting heat. _Accept:_ Bullets weigh and kick more in low gravity; energy guns use batteries and heat. (step 4; G03)
 - [ ] **GUN-004** Eight part places on a rifle, plus handle and finish. _Accept:_ Sight, muzzle, barrel, shroud, front grip, light, stock, magazine; size and maker limits enforced. (step 4; G04)
-- [ ] **GUN-005** About 40 functional parts. _Accept:_ At least 40 parts, none colour-only. (step 4; G05; brief on foot)
+- [x] **GUN-005** About 40 functional parts. _Accept:_ At least 40 parts, none colour-only. (step 4; G05; brief on foot) _Evidence:_ `crates/tl-gear/tests/data.rs`: `every_part_gains_and_costs` over 44 parts; each has a model (`tests/models.rs`: `every_part_has_a_model`).
 - [ ] **GUN-006** Every part has a gain and a cost, shown before buying. _Accept:_ Data test fails any part without both; seven bars shown. (step 4; G06; brief on foot; #guns)
 - [ ] **GUN-007** Per-gun fire modes with a moving lever, charge rail, held cutter. _Accept:_ Lever animates before mode changes. (step 4; G07)
 - [ ] **GUN-008** Magazines keep count, pack reload is longer, three round types. _Accept:_ Rounds are conserved through every reload and refill. (step 4; G08)

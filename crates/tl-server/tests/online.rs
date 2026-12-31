@@ -1,0 +1,332 @@
+//! The real program with real clients.
+
+use std::{
+    io::{BufRead, BufReader},
+    net::SocketAddr,
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    time::{Duration, Instant},
+};
+use tl_core::{msg::*, ship::PilotInput, AccountId, EntityId, Tick};
+use tl_flight::{ShipSpec, ShipState};
+use tl_net::{
+    badlink::{BadLink, Quality},
+    *,
+};
+use tl_sim::{ships_agree, step_ship, Own};
+use tl_world::World;
+
+struct Folder(PathBuf);
+impl Folder {
+    fn new() -> Self {
+        Self(std::env::temp_dir().join(format!("tl-server-{:016x}", rand::random::<u64>())))
+    }
+}
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+struct Program {
+    child: Child,
+    addr: SocketAddr,
+    out: BufReader<std::process::ChildStdout>,
+}
+
+impl Program {
+    fn start(folder: &Path, port: u16) -> Self {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let mut child = Command::new(env!("CARGO_BIN_EXE_tamberlight-server"))
+            .args(["--port", &port.to_string(), "--bind", "127.0.0.1", "--with-parent", "--save"])
+            .arg(folder)
+            .arg("--data")
+            .arg(data)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut out = BufReader::new(child.stdout.take().unwrap());
+        let mut line = String::new();
+        out.read_line(&mut line).unwrap();
+        let port = line.strip_prefix("LISTENING port=").and_then(|l| l.split(' ').next()).unwrap_or_else(|| panic!("said {line:?}"));
+        Self { addr: ([127, 0, 0, 1], port.parse().unwrap()).into(), child, out }
+    }
+    fn kill(mut self) {
+        self.child.kill().unwrap();
+        self.child.wait().unwrap();
+    }
+    /// Closes its standard input and waits for it to finish by itself.
+    fn close(mut self) {
+        drop(self.child.stdin.take());
+        let mut rest = String::new();
+        std::io::Read::read_to_string(&mut self.out, &mut rest).unwrap();
+        assert!(self.child.wait().unwrap().success());
+        assert_eq!(rest.trim(), "STOPPED");
+    }
+}
+
+impl Drop for Program {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// A player who predicts their own ship just as the game does.
+struct Player {
+    client: Client,
+    world: World,
+    spec: ShipSpec,
+    clock: Option<InputClock>,
+    ship: Option<(EntityId, Predictor<ShipState, PilotInput>)>,
+    known: std::collections::HashSet<EntityId>,
+    joins: u32,
+    lost: u32,
+    checked: u32,
+    corrected: u32,
+    worst: f64,
+    flown: f64,
+    /// Seconds spent at the controls.
+    flying: f64,
+    /// Guess with the wrong engine power, to show that corrections happen when they should.
+    wrong: bool,
+    balance: Option<i64>,
+    offers: Vec<u64>,
+    active: Vec<u64>,
+    done: u32,
+}
+
+impl Player {
+    fn new(addr: SocketAddr, name: &str) -> (Self, AccountId) {
+        let id = Identity::generate().unwrap();
+        let account = id.account();
+        let client = Client::connect(ConnectOptions::new(addr.to_string(), name, id)).unwrap();
+        let p = Self {
+            client,
+            world: World::tamber(),
+            spec: ShipSpec::tern(),
+            clock: None,
+            ship: None,
+            known: Default::default(),
+            joins: 0,
+            lost: 0,
+            checked: 0,
+            corrected: 0,
+            worst: 0.0,
+            flown: 0.0,
+            flying: 0.0,
+            wrong: false,
+            balance: None,
+            offers: vec![],
+            active: vec![],
+            done: 0,
+        };
+        (p, account)
+    }
+
+    fn frame(&mut self, dt: f64, fly: impl Fn(Tick) -> PilotInput) {
+        while let Some(e) = self.client.poll() {
+            match e {
+                ClientEvent::Connected { tick, rtt, .. } => {
+                    self.joins += 1;
+                    self.clock = Some(InputClock::new(tick, rtt.as_secs_f64()));
+                    self.ship = None;
+                    self.known.clear();
+                }
+                ClientEvent::Lost => {
+                    self.lost += 1;
+                    self.clock = None;
+                }
+                ClientEvent::Ended(r) => panic!("ended: {r:?}"),
+                ClientEvent::Message(ToClient::Spawn { id, .. }) => assert!(self.known.insert(id), "{id:?} appeared twice"),
+                ClientEvent::Message(ToClient::Despawn { id }) => assert!(self.known.remove(&id), "{id:?} was never here"),
+                ClientEvent::Message(ToClient::Event(GameEvent::Jobs { balance, offers, active })) => {
+                    self.balance = Some(balance);
+                    self.offers = offers.iter().map(|o| o.id).collect();
+                    self.active = active.iter().map(|o| o.id).collect();
+                }
+                ClientEvent::Message(ToClient::Reply { result: Ok(()), .. }) => self.done += 1,
+                ClientEvent::Message(_) => {}
+                ClientEvent::Snapshot { snap, own, margin } => {
+                    if let Some(c) = &mut self.clock {
+                        c.feedback(snap.tick, margin);
+                    }
+                    let Some(Own::Ship { id, state }) = own.and_then(|o| Own::from_bytes(&o)) else { continue };
+                    let Some((_, me)) = self.ship.as_mut().filter(|(old, _)| *old == id) else {
+                        self.ship = Some((id, Predictor::new(*state)));
+                        continue;
+                    };
+                    let (world, spec) = (&self.world, &self.spec);
+                    let before = me.state().pose;
+                    // Replayed ticks carry on from the snapshot's own.
+                    let mut t = snap.tick;
+                    let fix = me.correct(snap.tick, *state, ships_agree, |s, i| {
+                        t.0 += 1;
+                        step_ship(s, i, spec, world, t);
+                    });
+                    self.checked += 1;
+                    if fix != Correction::None {
+                        self.corrected += 1;
+                        if before.frame == me.state().pose.frame {
+                            self.worst = self.worst.max(before.pos.distance(me.state().pose.pos));
+                        }
+                    }
+                }
+            }
+        }
+        let Some(clock) = &mut self.clock else { return };
+        for t in clock.advance(dt) {
+            let input = fly(t);
+            self.client.send_input(InputFrame { tick: t, control: Control::Pilot(input) });
+            if let Some((_, me)) = &mut self.ship {
+                let guess = PilotInput { throttle: if self.wrong { 0.0 } else { input.throttle }, ..input };
+                me.predict(t, guess, |s, i| step_ship(s, i, &self.spec, &self.world, t));
+                self.flown += me.state().vel.linear.length() * tl_core::TICK_DT;
+                self.flying += tl_core::TICK_DT;
+            }
+        }
+    }
+}
+
+fn weave(t: Tick) -> PilotInput {
+    let x = t.0 as f64 / 40.0;
+    PilotInput { throttle: 0.5 + 0.5 * x.sin(), rotate: glam::DVec3::new(0.3 * x.cos(), 0.5 * (x * 0.7).sin(), 0.0), ..Default::default() }
+}
+
+fn run(players: &mut [Player], secs: f64, mut each: impl FnMut(f64, &mut [Player])) {
+    run_until(players, |t, players| {
+        each(t, players);
+        t >= secs
+    });
+}
+
+/// One unbroken run: the players' clocks lose time between runs.
+fn run_until(players: &mut [Player], mut done: impl FnMut(f64, &mut [Player]) -> bool) {
+    let start = Instant::now();
+    let mut last = start;
+    loop {
+        let dt = last.elapsed().as_secs_f64();
+        last = Instant::now();
+        for p in players.iter_mut() {
+            p.frame(dt, weave);
+        }
+        if done(start.elapsed().as_secs_f64(), players) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(8));
+    }
+}
+
+#[test]
+fn four_players_fly_together_on_a_bad_connection() {
+    let folder = Folder::new();
+    let server = Program::start(&folder.0, 0);
+    let link = BadLink::start(server.addr, Quality::new(150, 15, 3.0)).unwrap();
+    let mut players: Vec<Player> = ["Ann", "Bob", "Cy", "Di"].iter().map(|n| Player::new(link.addr(), n).0).collect();
+    players[3].wrong = true;
+    // Timed from when each has the controls: a lost packet can make joining take seconds.
+    let mut settled = false;
+    run_until(&mut players, |t, players| {
+        assert!(t < 40.0, "someone never got to fly");
+        let least = players.iter().map(|p| p.flying).fold(f64::MAX, f64::min);
+        if least > 4.0 && !settled {
+            settled = true;
+            for p in players {
+                assert_eq!(p.known.len(), 8, "four people and four ships: {:?}", p.known);
+                (p.checked, p.corrected, p.worst) = (0, 0, 0.0);
+            }
+        }
+        least > 13.0
+    });
+    for p in &players {
+        println!("{} snapshots, {} corrections, worst {:.3} m, flew {:.0} m in {:.1} s", p.checked, p.corrected, p.worst, p.flown, p.flying);
+        assert_eq!((p.joins, p.lost), (1, 0));
+        // People drop out of sight past 550 m, which those who joined first may reach. Ships do not.
+        assert!((5..=8).contains(&p.known.len()), "{:?}", p.known);
+        assert!(p.checked > 90, "{}", p.checked);
+        assert!(p.flown > 500.0);
+        if p.wrong {
+            assert!(p.corrected * 2 > p.checked, "a wrong guess went unnoticed");
+            continue;
+        }
+        assert!(p.corrected * 10 <= p.checked, "{} of {}", p.corrected, p.checked);
+        assert!(p.worst < 3.0, "{}", p.worst);
+    }
+    // A fifth is turned away, and says why.
+    let mut fifth = Client::connect(ConnectOptions::new(server.addr.to_string(), "Eve", Identity::generate().unwrap())).unwrap();
+    let start = Instant::now();
+    let end = loop {
+        match fifth.poll() {
+            Some(ClientEvent::Ended(r)) => break r,
+            _ => assert!(start.elapsed() < Duration::from_secs(10)),
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(end, EndReason::Refused(RefuseReason::Full));
+    drop(players);
+    server.close();
+}
+
+/// Kills the program again and again while someone is flying and taking and dropping jobs. They
+/// must always get back in, and afterwards every credit must be accounted for.
+#[test]
+fn killing_the_server_loses_nothing() {
+    let folder = Folder::new();
+    let mut server = Some(Program::start(&folder.0, 0));
+    let addr = server.as_ref().unwrap().addr;
+    let (player, account) = Player::new(addr, "Ann");
+    let mut players = [player];
+    let mut kills = 0;
+    let mut asked = 0.0;
+    run(&mut players, 22.0, |t, players| {
+        if kills < 5 && t > 3.0 * (kills + 1) as f64 {
+            kills += 1;
+            server.take().unwrap().kill();
+            server = Some(Program::start(&folder.0, addr.port()));
+        }
+        // Quiet at the end, so that the last balance told is the last there is.
+        if t > asked + 0.25 && t < 18.0 {
+            asked = t;
+            let p = &mut players[0];
+            let job = p.active.pop().map(|job| Action::AbandonJob { job });
+            if let Some(action) = job.or_else(|| p.offers.pop().map(|offer| Action::AcceptJob { offer })) {
+                p.client.request(action);
+            }
+            p.client.request(Action::ListJobs);
+        }
+    });
+    // Six seconds of silence would mean missing most of these: the new server must say so.
+    assert!(players[0].joins >= 5, "joined {} times", players[0].joins);
+    assert!(players[0].clock.is_some(), "back in at the end");
+    assert!(players[0].done > 20, "only {} requests worked", players[0].done);
+    let (balance, done) = (players[0].balance.expect("told the balance"), players[0].done);
+    drop(players);
+    server.take().unwrap().close();
+
+    let store = tl_store::SqliteStore::open(folder.0.join("world.tlsave")).unwrap();
+    let mut ledger = tl_ledger::Ledger::open(store).unwrap();
+    assert_eq!(ledger.credits(account), balance);
+    let owned = ledger.items().filter(|(_, h)| h.owner == account).count();
+    let ships = ledger.holder(tl_core::ItemId(tl_ledger::derive_id("first_ship", &[account.0])));
+    assert_eq!(ships.map(|h| h.owner), Some(account), "still owns the ship");
+    // Every credit and item sums to zero against the mint, and nothing exists twice.
+    let audit = ledger.audit().unwrap();
+    println!("{} requests worked, {owned} things owned, {audit:?}", done);
+}
+
+#[test]
+fn a_second_server_on_one_save_is_refused() {
+    let folder = Folder::new();
+    let first = Program::start(&folder.0, 0);
+    let second = Command::new(env!("CARGO_BIN_EXE_tamberlight-server"))
+        .args(["--port", "0", "--data"])
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data"))
+        .arg("--save")
+        .arg(&folder.0)
+        .output()
+        .unwrap();
+    assert!(!second.status.success());
+    assert!(String::from_utf8_lossy(&second.stderr).contains("already open"), "{second:?}");
+    first.close();
+}

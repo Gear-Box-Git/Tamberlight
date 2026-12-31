@@ -143,3 +143,41 @@ fn every_part_has_a_model() {
         }
     }
 }
+
+#[test]
+fn every_armour_piece_has_a_model_on_the_right_part_of_the_body() {
+    use tl_gear::armour::{PieceSlot, Weight};
+    let mut wrong = Vec::new();
+    for set in Catalogue::builtin().armour.sets {
+        let maker = format!("{:?}", set.maker).to_lowercase();
+        let weight = format!("{:?}", set.weight).to_lowercase();
+        for piece in &set.pieces {
+            let slot = format!("{:?}", piece.slot).to_lowercase();
+            let name = format!("{maker}_{weight}_{slot}");
+            let m = model(&format!("armour/{name}.glb"));
+            let need: &[&str] = match piece.slot {
+                PieceSlot::Helmet => &["head"],
+                PieceSlot::Chest => &["chest", "hips"],
+                PieceSlot::Arms => &["upper_arm_r", "upper_arm_l", "forearm_r", "forearm_l"],
+                PieceSlot::Legs => &["thigh_r", "thigh_l", "shin_r", "shin_l"],
+                PieceSlot::Boots => &["foot_r", "foot_l", "hand_r", "hand_l"],
+                _ => &["chest"],
+            };
+            wrong.extend(need.iter().filter(|n| !m.points.contains_key(**n)).map(|n| format!("{name}: no {n}")));
+            if m.triangles > 24_000 {
+                wrong.push(format!("{name}: {} triangles", m.triangles));
+            }
+            // On the floor, on top or on the back. Powered suits are bigger all round.
+            let ok = match piece.slot {
+                PieceSlot::Boots => m.low[1].abs() < 0.02,
+                PieceSlot::Helmet => m.high[1] > 1.75 && m.high[1] < 1.95,
+                PieceSlot::Pack => m.high[2] > 0.18,
+                _ => true,
+            };
+            if !ok && set.weight != Weight::Powered {
+                wrong.push(format!("{name}: from {:?} to {:?}", m.low, m.high));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}

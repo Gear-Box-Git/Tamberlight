@@ -1,0 +1,17 @@
+[package]
+name = "tl-net"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+glam.workspace = true
+postcard.workspace = true
+quinn.workspace = true
+rand.workspace = true
+rcgen.workspace = true
+ring.workspace = true
+rustls.workspace = true
+serde.workspace = true
+sha2.workspace = true
+tl-core.workspace = true
+tokio.workspace = true
