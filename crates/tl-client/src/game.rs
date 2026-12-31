@@ -294,6 +294,7 @@ impl Game {
         let mut v = json!({
             "connected": true,
             "solo": self.solo,
+            "open_port": self.link.as_ref().and_then(|l| l.open_port()).unwrap_or(0),
             "context": if seat.is_some() { "pilot" } else { "foot" },
             "id": me.id.0,
             "pose": wire::to_script(&me.pose),
@@ -337,7 +338,7 @@ impl Game {
         self.leave();
         self.solo = solo;
         let (program, data) = folders();
-        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, previews: previews() }));
+        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, open: !solo, previews: previews() }));
     }
 
     fn join<L: Link + 'static>(&mut self, link: Result<L, String>) {
@@ -585,10 +586,10 @@ fn folders() -> (PathBuf, PathBuf) {
     (program.to_string().into(), data.to_string().into())
 }
 
-/// Unfinished features asked for with `tamberlight -- --preview NAME`, for testing.
+/// Unfinished features asked for with `tamberlight -- --preview=NAME`, for testing.
 fn previews() -> Vec<String> {
-    let args: Vec<String> = Os::singleton().get_cmdline_user_args().as_slice().iter().map(|a| a.to_string()).collect();
-    args.windows(2).filter(|w| w[0] == "--preview").map(|w| w[1].clone()).collect()
+    let args = Os::singleton().get_cmdline_user_args();
+    args.as_slice().iter().filter_map(|a| a.to_string().strip_prefix("--preview=").map(String::from)).collect()
 }
 
 fn user_folder() -> PathBuf {

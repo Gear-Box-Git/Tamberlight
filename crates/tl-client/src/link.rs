@@ -30,6 +30,10 @@ pub trait Link {
     fn ping(&self) -> f64 {
         0.0
     }
+    /// The port others can join at, when this computer runs a world open to them.
+    fn open_port(&self) -> Option<u16> {
+        None
+    }
 }
 
 /// A real server.
@@ -106,6 +110,8 @@ impl Link for Net {
 pub struct HostedOptions {
     /// The single-player world, which never opens as an online one.
     pub solo: bool,
+    /// Other computers can join, at the usual port.
+    pub open: bool,
     /// Unfinished features to switch on, by the server's names for them.
     pub previews: Vec<String>,
 }
@@ -118,6 +124,8 @@ pub struct Hosted {
     net: Option<Net>,
     name: String,
     folder: PathBuf,
+    open: bool,
+    port: Option<u16>,
 }
 
 impl Hosted {
@@ -125,7 +133,9 @@ impl Hosted {
     pub fn start(program: &Path, data: &Path, folder: &Path, name: &str, options: HostedOptions) -> Result<Self, String> {
         let program = program.join(format!("tamberlight-server{}", std::env::consts::EXE_SUFFIX));
         let mut command = Command::new(&program);
-        command.args(["--port", "0", "--bind", "127.0.0.1", "--with-parent", "--save"]).arg(folder.join("world")).arg("--data").arg(data);
+        let open = options.open && !options.solo;
+        let (port, bind) = if open { (DEFAULT_PORT, "0.0.0.0") } else { (0, "127.0.0.1") };
+        command.args(["--port", &port.to_string(), "--bind", bind, "--with-parent", "--save"]).arg(folder.join("world")).arg("--data").arg(data);
         if options.solo {
             command.arg("--solo");
         }
@@ -152,7 +162,7 @@ impl Hosted {
                 }
             }
         });
-        Ok(Self { child, said, net: None, name: name.into(), folder: folder.into() })
+        Ok(Self { child, said, net: None, name: name.into(), folder: folder.into(), open, port: None })
     }
 
     /// Joins once the server says where it is listening.
@@ -160,9 +170,13 @@ impl Hosted {
         let line = match self.said.try_recv() {
             Ok(line) => line,
             Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) if self.open => {
+                return Some(Incoming::Closed(format!("The world server stopped before it was ready. Another server on this computer may be using port {DEFAULT_PORT}.")))
+            }
             Err(TryRecvError::Disconnected) => return Some(Incoming::Closed("The world server stopped before it was ready.".into())),
         };
         let (port, identity) = listening(&line)?;
+        self.port = Some(port);
         match Net::connect(&format!("127.0.0.1:{port}"), &self.name, &self.folder, Some(Trust::Only(identity))) {
             Ok(net) => {
                 self.net = Some(net);
@@ -196,6 +210,9 @@ impl Link for Hosted {
     }
     fn ping(&self) -> f64 {
         self.net.as_ref().map_or(0.0, |n| n.ping())
+    }
+    fn open_port(&self) -> Option<u16> {
+        self.port.filter(|_| self.open)
     }
 }
 

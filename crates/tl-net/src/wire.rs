@@ -11,7 +11,7 @@ use tl_core::{
 };
 
 /// Bump when this crate's own format changes. `tl_core::msg::PROTOCOL` covers the messages.
-const FORMAT: u32 = 2;
+const FORMAT: u32 = 3;
 
 /// What both ends must agree on.
 pub const fn version() -> u32 {

@@ -2,7 +2,7 @@
 
 Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real server without a screen and run every `client/<folder>/tests/run.gd` (a SceneTree script that quits with 1 on failure), or `--capture picture.png` to save one frame (Linux, needs `xvfb` and `mesa-vulkan-drivers`). The script fetches Godot 4.8 if you don't have it. Run it again after changing Rust code or adding assets.
 
-`play_solo` and `host_local` start `tamberlight-server` as a child of the game, on a port only this computer can reach, and join it. It stops when you leave. So playing alone and playing together run the same code, and there is no offline version of anything. They use different worlds and different players: see [Single player](SINGLE_PLAYER.md).
+`play_solo` and `host_local` start `tamberlight-server` as a child of the game, and join it. Only this computer can reach a `play_solo` world. A `host_local` world is open to other computers on the usual port, which `local_state()` gives as `open_port`. It stops when you leave. So playing alone and playing together run the same code, and there is no offline version of anything. They use different worlds and different players: see [Single player](SINGLE_PLAYER.md).
 
 ## What is in the starting scene
 
@@ -37,7 +37,7 @@ Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real
 
 `local_state().wick` is there only when your ship carries a Wick drive: `glass` and `glass_max` in kg, `rest_s`, `dark_s`, `warm_s` (its whole warm-up) and `trouble`, one word for why it would not light now, or empty: `fight`, `net`, `tether`, `harbour`, `broken`, `too_deep`, `too_fast`, `strayed`, `too_heavy`, `no_glass`, `resting`. With a crossing plotted it also has `to`, `distance`, `cost` in kg, `warmed` 0 to 1, `off_line` in degrees and `state`: `align`, `ready` or `warming`. Then `places[id].wick` holds `cost` and `trouble` (empty, `no_glass`, or `blocked` when a body is in the way, with no cost). Places that cannot be crossed to are left out.
 
-To try an unfinished feature, start the game with `-- --preview NAME`. It is passed on to the server the game runs. `tamberlight-server --help` lists the option.
+To try an unfinished feature, start the game with `-- --preview=NAME`. It is passed on to the server the game runs. `tamberlight-server --help` lists the option.
 
 ## Shape of the dictionaries
 

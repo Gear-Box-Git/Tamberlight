@@ -5,7 +5,7 @@ use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 6;
+pub const PROTOCOL: u32 = 7;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -162,6 +162,8 @@ pub enum GameEvent {
     JobChanged { job: u64, stage: u8, done: bool },
     Paid { amount: i64, balance: i64 },
     CrateDamaged { id: EntityId, condition: f32 },
+    /// Sent when a crate is strapped down or let go, and after the spawn of each one that is strapped.
+    CrateStrapped { id: EntityId, strapped: bool },
     /// Sent to everyone who sees the ship, and again to those who see it arrive.
     Wick { ship: EntityId, news: WickNews },
     /// This player came close enough to an ember to read which body or station it leads to.
