@@ -84,6 +84,15 @@ func _run() -> void:
 	expect(offer(hands, me, -1, ground, button), ["Open the door"])
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 2, "point": "door_side"})
 	expect(offer(hands, me, 2, ground, button), [])
+
+	# The cargo door from its own button under the wing, and from the foot of its ramp, which is too far from the button.
+	var cargo: Vector3 = tern.global_transform * Vector3(tern.data.door("door_cargo")["buttons"][0])
+	expect(offer(hands, me, -1, cargo - Vector3(1.4, 0, 0), cargo), ["Open the door"])
+	expect(hands.press(me, -1, use), {"type": "Interact", "target": 2, "point": "door_cargo"})
+	for e: Dictionary in tern.data.raw["entries"]:
+		if e["name"] == "cargo_ramp":
+			var foot: Vector3 = tern.global_transform * e["pos"]
+			expect(offer(hands, me, -1, foot - Vector3(1, 0, 0), foot), ["Open the door"])
 	# A ship without one opens from the foot of its steps.
 	var wren := ShipModel.create("wren")
 	wren.position = Vector3(2000, 50, 0)

@@ -620,8 +620,8 @@ def nose(ship, art):
 
 
 # ------------------------------------------------------------------ doors that people use
-def door_button(ship, door, at):
-    """Lit box hung under the edge of the hull beside a door, at chest height for someone on the ground. Starboard side."""
+def door_button(ship, door, at, side=1):
+    """Lit box hung under the edge of the hull beside a door, at chest height for someone on the ground. side: 1 faces starboard."""
     x, y, z = at
     g = P.box(.26, .11, .42, YELLOW, .014, (0, .055, 0)).join(P.box(.22, .012, .38, DARK, .006, (0, -.002, 0)))
     g.join(P.box(.16, .05, .52, STEEL, .008, (0, .10, .37)))                          # bracket up into the hull
@@ -641,9 +641,9 @@ def door_button(ship, door, at):
             for b in (-.175, .175):
                 g.join(P.cyl(.007, .006, STEEL, 6).turned("x", 90).at(a, -.006, b))
         g.join(P.tube([(.05, .06, -.2), (.05, .06, -.25), (.05, .15, -.25), (.05, .15, .60)], .011, BLACK, 8, .04))
-    ship.outside.join(g.turned("z", 90).at(x, y, z))
-    ship.button(door, (x+.03, y, z))
-    ship.lamp("light_"+door+"_button", (x+.12, y, z+.18), "#FFE9C4", .5, 2.2, "cabin")
+    ship.outside.join(g.turned("z", 90*side).at(x, y, z))
+    ship.button(door, (x+.03*side, y, z))
+    ship.lamp("light_"+door+"_button", (x+.12*side, y, z+.18), "#FFE9C4", .5, 2.2, "cabin")
 
 
 def side_stair(ship, x0):
@@ -762,6 +762,7 @@ def doors(ship, art):
     ship.solid(tuple(c), (2*LEAF+.1, w, .08), m, "ramp", "door_cargo", "open")
     end = np.array([ex, 0, ez])+d_*2*LEAF
     ship.entry("cargo_ramp", (end[0]-.9, hinge[1], GROUND), "door_cargo")
+    door_button(ship, "door_cargo", (-3.28, Y(28.05), bot(3.2, 28.05)-.34), -1)    # under the edge of the wing, ahead of the ramp
     ship.outside.join(HULL.jamb(*CARGO_DOOR, .16, YELLOW, step=.12))
 
 
