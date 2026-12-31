@@ -393,11 +393,14 @@ fn whoever_cannot_keep_up_comes_back_and_still_gets_the_answer() {
         if let Some(ServerEvent::Join { account, conn, .. }) = server.poll() {
             server.accept(account, conn, Tick(100));
         }
-        match client.poll() {
-            Some(ClientEvent::Lost) => lost += 1,
-            Some(ClientEvent::Message(ToClient::Reply { seq: s, .. })) if s == seq => answers += 1,
-            Some(ClientEvent::Ended(why)) => panic!("{why:?}"),
-            _ => {}
+        // All that is there: thousands arrive before the link is cut, and `until` naps after every look.
+        while let Some(event) = client.poll() {
+            match event {
+                ClientEvent::Lost => lost += 1,
+                ClientEvent::Message(ToClient::Reply { seq: s, .. }) if s == seq => answers += 1,
+                ClientEvent::Ended(why) => panic!("{why:?}"),
+                _ => {}
+            }
         }
         (lost > 0 && answers == 1).then_some(())
     });
