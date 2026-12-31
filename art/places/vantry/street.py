@@ -9,6 +9,7 @@ import numpy as np
 
 from ..kit.mesh import I3, SANS, SERIF, Mesh, catenary, rx, ry, rz, smooth_path
 from ..kits import vantry as V
+from . import gear  # noqa: F401  adds the gunsmith and the outfitter to the trades
 from . import goods as VG
 
 Y = 0.3       # walking level
@@ -176,7 +177,7 @@ def shops(p):
     shop("s", 51.0, 4.5, "CREWE'S TEA HOUSE", 3, counter="sign_green", board="sign_green", stripes=RED, stock="tea")
     shut("s", 55.5, 4.5, 34, paint="red")
     shop("s", 60.0, 4.5, "SPICE & SALT", 5, counter="timber", board="sign_green", stripes=OCHRE, stock="spice")
-    shut("s", 64.5, 4.5, 35, paint="teal")
+    shop("s", 64.5, 4.5, "KETTLE & PIKE", 6, counter="timber_dark", board="timber_dark", stripes=GREEN, stock="guns")
     shop("s", 69.0, 5.0, "HARL BREAD", 7, counter="timber", board="red", stripes=GREEN, stock="bread")
     shut("s", 74.0, 4.0, 36, paint="timber_dark")
     shut("s", 78.0, 4.5, 37, paint="green")
@@ -190,7 +191,8 @@ def shops(p):
     shut("n", 59.0, 4.0, 43, paint="red")
     shop("n", 75.0, 4.5, "MENDING", 8, counter="sign_green", board="timber_dark", stripes=GREEN, stock="cloth")
     shut("n", 79.5, 4.5, 44, paint="teal")
-    shut("n", 84.0, 12.0, 45, paint="green")
+    shop("n", 84.0, 4.5, "SUITS & SEALS", 9, counter="blue_grey", board="blue_grey", stripes=OCHRE, stock="suits")
+    shut("n", 88.5, 7.5, 45, paint="green")
     for k, v in front.items():
         p.own_mesh(f"street_shops_{k}", v, far=220, shadow=False)
     for k, v in stock.items():  # small things: drawn only from near by, one shop at a time
@@ -335,13 +337,13 @@ def props(p):
     V.crate_fruit(m, (54.0, Y, -1.95), ry(3), g, ["lemon", "orange"], 0.9, 0.5, 0.36)
     V.crate_fruit(m, (54.0, Y + 0.38, -1.95), ry(-4), g, ["pear", "apple"], 0.9, 0.5, 0.26)
     V.crate_fruit(m, (56.4, Y, 1.95), ry(2), g, ["tomato", "aubergine"], 0.9, 0.5, 0.36)
-    for x, z, s in ((60.9, 1.95, 0.8), (68.2, -1.9, 0.9), (68.8, -1.95, 0.7), (78.4, 1.95, 0.9), (82.0, -1.95, 1.0)):
+    for x, z, s in ((60.9, 1.95, 0.8), (77.5, -1.9, 0.9), (78.1, -1.95, 0.7), (78.4, 1.95, 0.9), (87.6, -1.95, 1.0)):
         V.jar(m, (x, Y, z), s, 0.8 + 0.3 * g.random())
-    for x, z in ((64.6, 1.72), (73.4, 1.72), (65.9, -1.98), (77.0, -1.98), (86.9, 2.0), (86.9, -2.0)):
+    for x, z in ((64.6, 1.72), (73.4, 1.72), (74.4, -1.98), (88.0, 2.0), (82.1, -2.0)):
         V.plant(m, (x, Y, z), 2.2, g)
         m.collide((0.4, 0.6, 0.4), (x, Y + 0.3, z))
     for (x, z, w, d) in ((41.2, zs, 2.0, 0.7), (45.7, zs - 0.15, 1.3, 0.7), (41.45, 1.92, 1.4, 0.6), (54.0, -1.95, 0.9, 0.5), (56.4, 1.95, 0.9, 0.5),
-                         (68.5, -1.92, 1.3, 0.6)):
+                         (77.8, -1.92, 1.3, 0.6)):
         m.collide((w, 0.8, d), (x, Y + 0.4, z))
     for x in (43.0, 43.75, 44.5):
         stool(m, (x, Y, -1.72))
@@ -380,6 +382,8 @@ def props(p):
         b.box("timber_dark", (0.09, 2.5, 0.09), (s, 1.25, -0.02))
     b.collide((2.0, 2.4, 0.2), (0, 1.2, 0))
     m.merge(b, (52.0, Y, 2.12), N)
+    p.point("term_gunsmith", "terminal", (66.75, Y, -1.35), 1.8, yaw=0.0, label="Gunsmith")
+    p.point("term_outfitter", "terminal", (86.25, Y, 1.35), 1.8, yaw=180.0, label="Suits and armour")
     p.point("term_jobs_vantry", "terminal", (52.0, Y, 1.2), 1.5, yaw=180.0, label="Job board")
     m.box("lamp_warm", (1.2, 0.03, 0.05), (52.0, Y + 2.42, 1.95), bevel=0)
     # two halves, so that neither is drawn from the pads or the cutting, behind the houses
@@ -550,6 +554,8 @@ def clinic(p):
     p.light((67.2, top - 0.5, z0 + 3.0), "#EEF4FF", 2.4, 6.5, shadow=True, far=40)
     p.light((71.0, top - 0.5, z0 + 3.0), "#EEF4FF", 2.4, 6.5, far=40)
     p.probe(((x0 + x1) / 2, Y + 1.5, (z0 + z1) / 2), (x1 - x0, 3.0, z1 - z0), "#B9C2C0", 0.55)
+    p.own_mesh("clinic", m)   # its walls hide who is inside, so they must always be drawn; what stands in it need not be
+    m = Mesh()
     # delivery counter across the east part, clerk behind it
     cx, cz = 70.4, z0 + 4.3
     m.box("timber_pale", (4.6, 0.06, 0.8), (cx, Y + 1.0, cz), bevel=0.015)
@@ -659,7 +665,7 @@ def clinic(p):
         m.sheet("cloth", cur, 40, 3, "#C9D6CC", both=False)
         monitor(m, (x0 + 0.02, Y + 1.62, z + (0.0)), ry(90), 72 + 9 * i)
         drip(m, (x0 + 0.42, Y, z - (0.62 if i == 0 else -0.62)))
-    p.own_mesh("clinic", m, far=36)
+    p.own_mesh("clinic_inside", m, far=36)
     # sliding door, runs behind the wall to the east side of the opening
     d = Mesh()
     d.box("paint_white", (1.7, 2.38, 0.05), (0, 1.19, 0), bevel=0.012)

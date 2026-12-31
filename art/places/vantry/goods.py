@@ -967,8 +967,13 @@ def counter(m, theme, cw, rng, oh, depth):
         m.rod("steel_dark", (-X, oh - 0.075, -0.53), (X, oh - 0.075, -0.53), 0.01, 6)
 
 
+TRADES = {}   # shops with a layout of their own: theme -> function(mesh, cw, depth, oh, rng)
+
+
 def fit_out(m, theme, cw, depth, oh, rng):
     """Shelves, counter goods and hanging goods for a shop opening `cw` wide."""
+    if theme in TRADES:
+        return TRADES[theme](m, cw, depth, oh, rng)
     n = max(1, round(cw / 1.9))
     names = SHELF[theme]
     for i in range(n):
