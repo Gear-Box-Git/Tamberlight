@@ -82,7 +82,8 @@ const ALL := {
 
 ## Keyboard-only layouts for one hand. A test checks that every action has a key here.
 const LEFT_HAND := {
-	"test_menu": "key:7", "report": "key:8",
+	# Nothing is left within reach, and these two are for looking for faults, not for playing.
+	"test_menu": "key:Insert", "report": "key:Home",
 	"wrist": "key:Tab", "menu": "key:Escape", "chat": "key:F1", "talk": "key:F2", "view": "key:F3",
 	"look_up": "key:T", "look_down": "key:G", "look_left": "key:F", "look_right": "key:H",
 	"look_around": "key:F12", "zoom_in": "key:F10", "zoom_out": "key:F11", "shoulder": "key:6",
