@@ -301,7 +301,7 @@ fn slice(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpec, 
     state.vel.linear += accel * h;
 
     // On its belly a ship has no brakes, so there it may still creep before the wind.
-    // Grip only builds up with speed, so with her nose down a slope of 9 degrees she still creeps at 0.07.
+    // Grip only builds up with speed, so on her feet with her nose down a slope of 9 degrees she creeps at 0.07.
     let slow = if hit.scraping { contact::CREEP * 0.5 } else { 0.08 };
     let settled = if hit.scraping { hit.points >= 3 && state.faults.gear_lost } else { hit.feet_down >= 3 };
     let parked = settled

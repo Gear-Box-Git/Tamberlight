@@ -16,7 +16,9 @@ func build() -> void:
 	v.add_child(UiKit.label("Menu", "Title"))
 	v.add_child(UiKit.wrapped("The game keeps running.", "Quiet"))
 	if state.open_port > 0:
-		v.add_child(UiKit.wrapped(_how_to_join(IP.get_local_addresses())))
+		v.add_child(UiKit.wrapped(_how_to_join(_own_addresses(IP.get_local_interfaces()))))
+	if not state.solo and not state.testing and not state.playing.is_empty():
+		v.add_child(UiKit.wrapped(UiWords.who_is_here(state.playing)))
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 14
 	v.add_child(gap)
@@ -58,6 +60,16 @@ func _ask_leave() -> void:
 	confirm = Confirm.ask(self, "Leave this game?",
 		"You go back to the title screen. " + _what_is_kept(),
 		"Leave game", func() -> void: leave_game.emit())
+
+
+## Without the networks that only exist inside this computer, for virtual machines and the like.
+static func _own_addresses(networks: Array) -> PackedStringArray:
+	var out := PackedStringArray()
+	for n: Dictionary in networks:
+		var label := (str(n["friendly"]) + " " + str(n["name"])).to_lower()
+		if not ["docker", "vethernet", "virtual", "vmware", "vmnet", "veth", "virbr", "br-", "wsl"].any(func(w: String) -> bool: return w in label):
+			out.append_array(n["addresses"])
+	return out
 
 
 ## Words for friends, from every address this computer has.

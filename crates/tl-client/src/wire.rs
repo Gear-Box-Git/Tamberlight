@@ -103,6 +103,10 @@ mod tests {
         let back = |n| to_script(&GameEvent::Back(n));
         assert_eq!(back(tl_core::msg::BackNews::Done { fee: 150 }), json!({"type": "Back", "value": {"type": "Done", "fee": 150}}));
         assert_eq!(back(tl_core::msg::BackNews::Stopped), json!({"type": "Back", "value": "Stopped"}));
+        let players = vec![tl_core::msg::Present { name: "Ari".into(), hangar: Some(1) }, tl_core::msg::Present { name: "Sam".into(), hangar: None }];
+        let here = GameEvent::Here { about: EntityId(9), name: "Ari".into(), change: tl_core::msg::Coming::Joined, players };
+        let players = json!([{"name": "Ari", "hangar": 1}, {"name": "Sam", "hangar": null}]);
+        assert_eq!(to_script(&here), json!({"type": "Here", "about": 9, "name": "Ari", "change": "Joined", "players": players}));
         assert_eq!(from_script::<Action>(json!({"type": "LeaveSeat"})).unwrap(), Action::LeaveSeat);
         assert!(from_script::<Action>(json!({"type": "Nonsense"})).is_err());
     }

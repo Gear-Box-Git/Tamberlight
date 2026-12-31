@@ -173,3 +173,28 @@ fn every_natural_spot_is_safe_on_foot_and_with_a_ship() {
         std::fs::write(path, format!("[\n{}\n]\n", lines.join(",\n"))).unwrap();
     }
 }
+
+/// The floor of Hale's deepest crater lies 3.8 km below the datum, and was drawn so coarsely that people
+/// stood under it and looked out through holes.
+#[test]
+fn the_ground_under_every_spot_is_drawn_at_its_finest() {
+    use tl_world::terrain::{choose, PieceId, FINEST};
+    let w = World::tamber();
+    let mut looked = 0;
+    for line in include_str!("../../../data/world/places.json").lines().filter(|l| l.contains("\"foot\"")) {
+        let after = |key: &str| line.split_once(key).unwrap().1.trim_start_matches([':', ' ', '[']);
+        // Spots by the belt have a body below 0.
+        let Ok(body) = after("\"body\"").split(',').next().unwrap().trim().parse::<u16>() else { continue };
+        if w.body(body).is_none_or(|b| b.ground.is_none()) {
+            continue;
+        }
+        let foot: Vec<f64> = after("\"foot\"").split(']').next().unwrap().split(',').map(|n| n.trim().parse().unwrap()).collect();
+        let foot = DVec3::from_slice(&foot);
+        let eye = foot + foot.normalize() * 1.7;
+        let under = PieceId::under(foot.normalize(), FINEST);
+        let drawn = choose(&w, body, eye, 0.6, &mut |_| true, &mut Vec::new());
+        assert!(drawn.contains(&under), "coarse ground underfoot: {line}");
+        looked += 1;
+    }
+    assert!(looked > 15, "only {looked} spots");
+}

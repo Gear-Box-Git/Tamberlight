@@ -65,6 +65,19 @@ with everything solid joined, which alone casts the shadow (`client/places/shade
 picture is the same at every setting. A new `.glb` in `assets/places` or `assets/ships` needs `import_script/path` set
 as in the others, which a test checks.
 
+## Lights far off
+
+Godot leaves panes smaller than about a pixel out of far buildings, so Vantry went dark at night a few hundred metres off.
+Now each small lamp or lit window hands over to one soft point before that (`client/places/place_glow.gd`), found as the
+model is imported. All points of one kind of house are one draw. Farther than 100 km the whole town is one patch of light
+and its buildings are not drawn. Counted at High, at night:
+
+| View of Vantry | Before | After |
+|---|---|---|
+| From the pad | 875 draws, 835,000 triangles | 905 draws, 918,000 |
+| From 1.5 km away | 2,144 draws, 1.37 million | 2,212 draws, 1.46 million |
+| From 110 km up | 2,637 draws, 649,000 | 54 draws, 438,000 |
+
 ## Before and after
 
 Counted here at High, with the Tern in the hangar.

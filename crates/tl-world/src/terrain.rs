@@ -428,7 +428,7 @@ pub fn choose(world: &World, body: u16, camera: DVec3, detail: f64, ready: &mut 
         if middle.dot(camera / distance.max(1.0)).clamp(-1.0, 1.0).acos() - half > sight {
             continue;
         }
-        let height = (distance - b.radius).clamp(-1_000.0, 2_500.0);
+        let height = (distance - b.radius).min(2_500.0);
         let gap = ((middle * (b.radius + height) - camera).length() - edge * 0.71).max(0.0);
         // Ground with a cave mouth in it stays fine for longer, so the hole does not come and go.
         // The same for ground under a site, which would poke through its floors if it were coarse.
