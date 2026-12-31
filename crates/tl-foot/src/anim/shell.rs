@@ -178,6 +178,13 @@ impl Shell {
             .map(|v| (self.radius(rig, along, v) + self.radius(rig, along, -v)) * 0.5)
     }
 
+    /// Farthest the surface gets from the line of the joints towards `out`, between two places, at rest.
+    pub fn depth(&self, rig: &Rig, along: [f32; 2], out: Vec3) -> f32 {
+        (0..=4)
+            .map(|i| self.radius(rig, along[0] + (along[1] - along[0]) * i as f32 / 4.0, out))
+            .fold(0.0, f32::max)
+    }
+
     /// Mean radius at `along`.
     pub fn thickness(&self, along: f32) -> f32 {
         let i = (along - self.ends[0]) / (self.ends[1] - self.ends[0]) * (ROUNDS - 1) as f32;
@@ -242,5 +249,29 @@ impl Shells {
             Part::Forearm => &mut self.forearm,
         }
         .measure(rig, points);
+    }
+
+    /// Points all round one part at rest, with its radius made `wider` times as large.
+    #[cfg(test)]
+    pub fn outline(&self, rig: &Rig, part: Part, wider: f32) -> Vec<Vec3> {
+        let s = match part {
+            Part::Thigh(i) => &self.thighs[i],
+            Part::Trunk => &self.trunk,
+            Part::Forearm => &self.forearm,
+        };
+        let (axis, front, left) = s.axes(rig);
+        let mut points = vec![];
+        for (i, round) in s.radii.iter().enumerate() {
+            let along = s.ends[0] + (s.ends[1] - s.ends[0]) * i as f32 / (ROUNDS - 1) as f32;
+            for (k, r) in round.iter().enumerate() {
+                let (sin, cos) = (TAU * k as f32 / SPOKES as f32).sin_cos();
+                points.push(
+                    rig.at(s.from)
+                        + axis * along * rig.len(s.from, s.to)
+                        + (front * cos + left * sin) * r * wider,
+                );
+            }
+        }
+        points
     }
 }

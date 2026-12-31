@@ -699,6 +699,17 @@ impl PersonRig {
             f3(b.center()) - head
         });
         // Without eyes to measure: their usual place, scaled by the length of the neck and head.
+        // Boots reach below the bare soles that the body stands on.
+        let boots = parts
+            .iter()
+            .filter(|p| p.suit && p.name.starts_with("boots"));
+        let low = boots
+            .map(|p| {
+                (relative(p.mesh.clone().upcast(), &root) * p.mesh.get_aabb())
+                    .position
+                    .y
+            })
+            .fold(0.0, f32::min);
         let eye = eye.unwrap_or(Vec3::new(0.0, 0.05, -0.075) * rig.at(Bone::Head).y);
         self.base_mut().add_child(&root);
         Ok(Body {
@@ -707,7 +718,7 @@ impl PersonRig {
             place,
             order,
             joints,
-            animator: Animator::new(rig),
+            animator: Animator::new(rig.on_soles((-low).min(0.06))),
             parts,
             eye,
             head: (head, Quat::IDENTITY),

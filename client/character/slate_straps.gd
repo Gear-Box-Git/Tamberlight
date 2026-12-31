@@ -28,7 +28,7 @@ func fit(arm: Array) -> void:
 		strap.position = arm[i]
 		add_child(strap)
 		# On the outside of the arm, where the other hand reaches it.
-		_box(Vector3(WIDTH + 0.008, 0.020, 0.006), arm[i] + Vector3(0, 0, -arm[i + 1].y - 0.006), _paint(BUCKLE, 0.4, 0.8))
+		_box(Vector3(WIDTH + 0.006, 0.018, 0.004), arm[i] + Vector3(0, 0, -arm[i + 1].y * 0.94 - 0.0045), _paint(BUCKLE, 0.4, 0.8))
 
 
 ## A flat strap round an arm that is this much high and deep from its middle.

@@ -122,6 +122,14 @@ impl Rig {
         }
     }
 
+    /// In boots: everything is higher by their soles, `drop` metres thick, which stand on the floor.
+    pub fn on_soles(mut self, drop: f32) -> Self {
+        for p in &mut self.rest {
+            p.y += drop;
+        }
+        self
+    }
+
     pub fn at(&self, b: Bone) -> Vec3 {
         self.rest[b as usize]
     }

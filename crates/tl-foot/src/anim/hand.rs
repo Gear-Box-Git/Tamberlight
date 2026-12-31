@@ -59,11 +59,7 @@ impl Shape {
             [0.06, 0.18, 0.10],
         ],
         close: 0.55,
-        thumb: [
-            v(0.78, 0.58, 0.22),
-            v(0.88, 0.44, 0.10),
-            v(0.96, 0.26, 0.08),
-        ],
+        thumb: [v(0.80, 0.58, 0.05), v(0.90, 0.42, 0.0), v(0.97, 0.24, 0.02)],
     };
     /// Paddling: flat, with nothing to let the water through.
     pub const PADDLE: Self = Self {
