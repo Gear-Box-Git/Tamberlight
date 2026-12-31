@@ -1,1 +1,700 @@
 //! Godot node that draws a person.
+//!
+//! The parent node is the space they move in: a ship's inside, or a spot near the camera on a planet.
+//! Give `set_motion` the person's place in that space every frame, and call `rebase` when the space
+//! changes under them. Everything else (feet, hands, detail levels) follows from that.
+
+use crate::{
+    anim::{AnimInput, Animator, Bone, Grip, Rig, BONES},
+    Ladder,
+};
+use glam::{DQuat, DVec3, Quat, Vec3};
+use godot::{
+    classes::{
+        geometry_instance_3d::VisibilityRangeFadeMode, MeshInstance3D, PackedScene,
+        PhysicsRayQueryParameters3D, ResourceLoader, Skeleton3D, VisibleOnScreenNotifier3D,
+    },
+    prelude::*,
+};
+use tl_core::person::Stance;
+
+/// Detail level 1 and 2 start at these distances, metres.
+const LOD_FROM: [f32; 2] = [8.0, 25.0];
+/// Animated less often beyond this.
+const FAR: f32 = 25.0;
+/// Time constant for hiding small jumps: stairs, prediction corrections, getting into a seat.
+const SMOOTH: f32 = 0.09;
+/// A jump longer than this is a teleport, and is shown as one.
+const TELEPORT: f32 = 2.0;
+
+struct Joint {
+    parent: Option<usize>,
+    /// Index in `BONES`, if the animator moves this bone.
+    bone: Option<usize>,
+    /// Relative to the parent bone.
+    local: Transform3D,
+    /// In character space.
+    rest: Transform3D,
+}
+
+struct Body {
+    root: Gd<Node3D>,
+    skeleton: Gd<Skeleton3D>,
+    /// Skeleton node in character space.
+    place: Transform3D,
+    /// Parents first, with each one's index in the skeleton.
+    order: Vec<usize>,
+    joints: Vec<Joint>,
+    animator: Animator,
+    parts: Vec<Part>,
+    /// Middle of the front of the eyes at rest, from the head joint.
+    eye: Vec3,
+    head: (Vec3, Quat),
+}
+
+struct Part {
+    name: String,
+    mesh: Gd<MeshInstance3D>,
+    suit: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Motion {
+    pos: Vector3,
+    rot: Quaternion,
+    vel: Vector3,
+    stance: Stance,
+    look_yaw: f32,
+    look_pitch: f32,
+}
+
+#[derive(GodotClass)]
+#[class(init, base = Node3D)]
+pub struct PersonRig {
+    base: Base<Node3D>,
+    /// Off: nothing moves until `advance` is called.
+    #[var]
+    #[init(val = true)]
+    auto_update: bool,
+    /// Full rate even when far away or unseen.
+    #[var]
+    always_animate: bool,
+    /// Physics layers feet can stand on.
+    #[var]
+    #[init(val = 1)]
+    ground_mask: u32,
+    /// Bodies the ground rays ignore, such as the person's own.
+    #[var]
+    ground_exclude: Array<Rid>,
+
+    body: Option<Body>,
+    error: GString,
+    helmet: bool,
+    first_person: bool,
+    #[init(val = Motion { pos: Vector3::ZERO, rot: Quaternion::IDENTITY, vel: Vector3::ZERO, stance: Stance::Stand, look_yaw: 0.0, look_pitch: 0.0 })]
+    motion: Motion,
+    /// Where `motion.pos` was last frame, once there has been one.
+    last_pos: Option<Vector3>,
+    /// Shown position minus true position. Fades out.
+    lag: Vector3,
+    ladder: Option<Ladder>,
+    #[init(val = 0.45)]
+    seat_height: f32,
+    hands: [Option<Grip>; 2],
+    probe: Option<Callable>,
+    /// Time not yet animated.
+    owed: f32,
+    seen: Option<Gd<VisibleOnScreenNotifier3D>>,
+}
+
+#[godot_api]
+impl INode3D for PersonRig {
+    fn ready(&mut self) {
+        let mut seen = VisibleOnScreenNotifier3D::new_alloc();
+        seen.set_aabb(Aabb::new(
+            Vector3::new(-1.0, -0.5, -1.0),
+            Vector3::new(2.0, 3.0, 2.0),
+        ));
+        self.base_mut().add_child(&seen);
+        self.seen = Some(seen);
+    }
+
+    fn process(&mut self, dt: f64) {
+        if self.auto_update {
+            self.advance(dt);
+        }
+    }
+}
+
+#[godot_api]
+impl PersonRig {
+    /// Own head and helmet are on this layer while in first person: the owner's camera leaves it out of
+    /// its cull mask, while shadows, mirrors and everyone else's camera still have it.
+    #[constant]
+    pub const OWN_HEAD_LAYER: u32 = 0x80000;
+
+    /// A foot took weight. `position` is global; `force` is 0 for a careful step, 1 for a hard landing.
+    #[signal]
+    fn footfall(left: bool, position: Vector3, force: f32);
+
+    /// Loads a body and, unless `suit` is empty, a suit made for the same skeleton. `x_lod1.glb` and
+    /// `x_lod2.glb` beside either are picked up. False, with `get_error()`, if the model cannot be used.
+    #[func]
+    pub fn set_look(&mut self, body: GString, suit: GString, helmet: bool) -> bool {
+        self.helmet = helmet;
+        match self.load(&body.to_string(), &suit.to_string()) {
+            Ok(new) => {
+                if let Some(mut old) = self.body.replace(new) {
+                    old.root.queue_free();
+                }
+                self.error = GString::new();
+                self.refresh_parts();
+                self.pose(0.0);
+                true
+            }
+            Err(e) => {
+                godot_error!("PersonRig: {e}");
+                self.error = (&e).into();
+                false
+            }
+        }
+    }
+
+    #[func]
+    pub fn get_error(&self) -> GString {
+        self.error.clone()
+    }
+
+    #[func]
+    pub fn set_helmet(&mut self, on: bool) {
+        self.helmet = on;
+        self.refresh_parts();
+    }
+
+    /// Everything in the parent's space. `basis`: -Z where the chest points, +Y up through the body.
+    /// `stance` counts through `tl_core::person::Stance`. Look angles are relative to the body, left and up positive.
+    #[func]
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_motion(
+        &mut self,
+        position: Vector3,
+        basis: Basis,
+        velocity: Vector3,
+        stance: i32,
+        look_yaw: f32,
+        look_pitch: f32,
+    ) {
+        use Stance::*;
+        self.motion = Motion {
+            pos: position,
+            rot: basis.get_quaternion(),
+            vel: velocity,
+            stance: *[Stand, Crouch, Fall, Climb, Swim, Float, Seated]
+                .get(stance as usize)
+                .unwrap_or(&Stand),
+            look_yaw,
+            look_pitch,
+        };
+    }
+
+    /// The ladder being climbed, in the parent's space. A `length` of 0 means none.
+    #[func]
+    pub fn set_ladder(&mut self, bottom: Vector3, up: Vector3, out: Vector3, length: f64) {
+        self.ladder = (length > 0.0).then(|| Ladder {
+            bottom: d3(bottom),
+            up: d3(up).normalize(),
+            out: d3(out).normalize(),
+            length,
+        });
+    }
+
+    /// Height of the seat above the feet.
+    #[func]
+    pub fn set_seat(&mut self, height: f32) {
+        self.seat_height = height;
+    }
+
+    /// What each hand holds, as a `Transform3D` relative to this node, or null for a free hand.
+    /// Origin: middle of the palm. -Z: where the fingers point. -Y: where the palm faces.
+    #[func]
+    pub fn set_hands(&mut self, left: Variant, right: Variant) {
+        self.hands = [left, right].map(|v| {
+            let t = v.try_to::<Transform3D>().ok()?;
+            Some(Grip {
+                pos: f3(t.origin),
+                fingers: -f3(t.basis.col_c()).normalize(),
+                palm: -f3(t.basis.col_b()).normalize(),
+            })
+        });
+    }
+
+    /// Finds the floor instead of physics rays. Called with `(from, delta)` in the parent's space;
+    /// returns what `intersect_ray` does: a dictionary with `position` and `normal`, or an empty one.
+    /// An empty callable goes back to physics.
+    #[func]
+    pub fn set_ground_probe(&mut self, probe: Callable) {
+        self.probe = probe.is_valid().then_some(probe);
+    }
+
+    /// Only for the person this client plays.
+    #[func]
+    pub fn set_first_person(&mut self, on: bool) {
+        if self.first_person != on {
+            self.first_person = on;
+            self.refresh_parts();
+        }
+    }
+
+    /// The parent's space has changed (boarding a ship, or the origin moved): `turn` then `shift` takes
+    /// old coordinates to new. Planted feet stay where they are.
+    #[func]
+    pub fn rebase(&mut self, turn: Quaternion, shift: Vector3) {
+        let place = |p: Vector3| turn * p + shift;
+        let m = &mut self.motion;
+        (m.pos, m.vel, m.rot) = (place(m.pos), turn * m.vel, (turn * m.rot).normalized());
+        self.last_pos = self.last_pos.map(place);
+        self.lag = turn * self.lag;
+        let (dturn, dshift) = (dq(turn), d3(shift));
+        if let Some(l) = &mut self.ladder {
+            (l.bottom, l.up, l.out) = (dturn * l.bottom + dshift, dturn * l.up, dturn * l.out);
+        }
+        if let Some(b) = &mut self.body {
+            b.animator.rebase(dturn, dshift);
+        }
+        self.place_node();
+    }
+
+    /// Between the eyes, with the head's own tilt, global. A camera should take its position from here
+    /// and its direction from the player's look angles.
+    #[func]
+    pub fn eye_transform(&self) -> Transform3D {
+        let own = self.base().get_global_transform();
+        let Some(b) = &self.body else {
+            return own.translated_local(Vector3::new(0.0, 1.6, 0.0));
+        };
+        own * Transform3D::new(
+            Basis::from_quaternion(gq(b.head.1)),
+            g3(b.head.0 + b.head.1 * b.eye),
+        )
+    }
+
+    /// Where the player is looking, global, ignoring what the head is doing.
+    #[func]
+    pub fn view_basis(&self) -> Basis {
+        let m = &self.motion;
+        self.base().get_global_basis().orthonormalized()
+            * Basis::from_axis_angle(Vector3::UP, m.look_yaw)
+            * Basis::from_axis_angle(Vector3::RIGHT, m.look_pitch)
+    }
+
+    #[func]
+    pub fn get_stance(&self) -> i32 {
+        self.motion.stance as i32
+    }
+
+    #[func]
+    pub fn get_speed(&self) -> f32 {
+        self.motion.vel.length()
+    }
+
+    /// The skeleton everything hangs on, or null.
+    #[func]
+    pub fn get_skeleton(&self) -> Option<Gd<Skeleton3D>> {
+        self.body.as_ref().map(|b| b.skeleton.clone())
+    }
+
+    /// Moves on by `dt` seconds. Called every frame unless `auto_update` is off.
+    #[func]
+    pub fn advance(&mut self, dt: f64) {
+        let dt = dt as f32;
+        let expected = self.last_pos.map(|p| p + self.motion.vel * dt);
+        self.lag += expected.map_or(Vector3::ZERO, |e| e - self.motion.pos);
+        self.lag = if self.lag.length() > TELEPORT {
+            Vector3::ZERO
+        } else {
+            self.lag * (-dt / SMOOTH).exp()
+        };
+        self.last_pos = Some(self.motion.pos);
+        self.place_node();
+
+        self.owed += dt;
+        if self.owed >= self.interval() {
+            let dt = std::mem::take(&mut self.owed);
+            self.pose(dt);
+        }
+    }
+}
+
+impl PersonRig {
+    fn place_node(&mut self) {
+        let t = Transform3D::new(
+            Basis::from_quaternion(self.motion.rot),
+            self.motion.pos + self.lag,
+        );
+        self.base_mut().set_transform(t);
+    }
+
+    /// Seconds between poses. Unseen people nearby still step, because their footsteps are heard.
+    fn interval(&self) -> f32 {
+        if self.first_person || self.always_animate {
+            return 0.0;
+        }
+        let seen = self.seen.as_ref().is_some_and(|s| s.is_on_screen());
+        let camera = self.base().get_viewport().and_then(|v| v.get_camera_3d());
+        let far = camera.map_or(0.0, |c| {
+            c.get_global_position()
+                .distance_to(self.base().get_global_position())
+        });
+        match (seen, far > FAR) {
+            (true, false) => 0.0,
+            (true, true) => (far / FAR * 0.03).min(0.12),
+            (false, false) => 0.1,
+            (false, true) => f32::INFINITY,
+        }
+    }
+
+    fn pose(&mut self, dt: f32) {
+        let Some(mut body) = self.body.take() else {
+            return;
+        };
+        let m = self.motion;
+        // After a long gap, walk in from a moment ago instead of taking one giant step.
+        let run_up = dt.min(0.3);
+        let steps = (run_up / 0.12).ceil().max(1.0);
+        let mut input = AnimInput {
+            pos: DVec3::ZERO,
+            rot: dq(m.rot),
+            vel: d3(m.vel),
+            stance: m.stance,
+            look_yaw: m.look_yaw,
+            look_pitch: m.look_pitch,
+            ladder: self.ladder,
+            left_hand: self.hands[0],
+            right_hand: self.hands[1],
+            seat_height: self.seat_height,
+        };
+        let shown = d3(m.pos + self.lag);
+        let ground = self.ground();
+        let mut footfalls = vec![];
+        for i in 1..=steps as u32 {
+            input.pos = shown - input.vel * f64::from(run_up * (1.0 - i as f32 / steps));
+            let posed = body.animator.update(&input, &*ground, run_up / steps);
+            footfalls.extend(posed.footfalls);
+            if i == steps as u32 {
+                body.show(&posed.rot, &posed.pos);
+            }
+        }
+        drop(ground);
+        self.body = Some(body);
+        let own = self.base().get_global_transform();
+        for f in footfalls {
+            self.signals()
+                .footfall()
+                .emit(f.left, own * g3(f.pos), f.force);
+        }
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn ground(&self) -> Box<dyn Fn(DVec3, DVec3) -> Option<(DVec3, DVec3)>> {
+        if let Some(probe) = self.probe.clone() {
+            return Box::new(move |from, delta| {
+                let hit = probe
+                    .call(&[g3d(from).to_variant(), g3d(delta).to_variant()])
+                    .try_to::<VarDictionary>()
+                    .ok()?;
+                Some((
+                    d3(hit.get("position")?.try_to().ok()?),
+                    d3(hit.get("normal")?.try_to().ok()?),
+                ))
+            });
+        }
+        let world = if self.base().is_inside_tree() {
+            self.base().get_world_3d()
+        } else {
+            None
+        };
+        let Some(space) = world.and_then(|w| w.get_direct_space_state()) else {
+            return Box::new(|_, _| None);
+        };
+        let to_world = self
+            .base()
+            .get_parent_node_3d()
+            .map_or(Transform3D::IDENTITY, |p| p.get_global_transform());
+        let to_local = to_world.affine_inverse();
+        let mut query = PhysicsRayQueryParameters3D::new_gd();
+        query.set_collision_mask(self.ground_mask);
+        query.set_exclude(&self.ground_exclude);
+        Box::new(move |from, delta| {
+            let (mut space, mut query) = (space.clone(), query.clone());
+            query.set_from(to_world * g3d(from));
+            query.set_to(to_world * g3d(from + delta));
+            let hit = space.intersect_ray(&query);
+            let normal: Vector3 = hit.get("normal")?.to();
+            Some((
+                d3(to_local * hit.get("position")?.to::<Vector3>()),
+                d3((to_local.basis * normal).normalized()),
+            ))
+        })
+    }
+
+    fn load(&mut self, body: &str, suit: &str) -> Result<Body, String> {
+        let root = open(body)?;
+        let mut skeleton = match find_skeleton(&root) {
+            Some(s) => s,
+            None => {
+                root.free();
+                return Err(format!("{body}: no Skeleton3D"));
+            }
+        };
+        let place = relative(skeleton.clone().upcast(), &root);
+        let (joints, order) = read_joints(&skeleton, place);
+        let rig = rest_of(&joints).and_then(|r| Rig::new(r).map_err(|e| e.to_string()));
+        let rig = match rig {
+            Ok(r) => r,
+            Err(e) => {
+                root.free();
+                return Err(format!("{body}: {e}"));
+            }
+        };
+        let mut parts = vec![];
+        for (path, is_suit) in [(body, false), (suit, true)] {
+            if path.is_empty() {
+                continue;
+            }
+            let base = path.trim_end_matches(".glb");
+            let lods: Vec<_> = (1..=2)
+                .map(|n| format!("{base}_lod{n}.glb"))
+                .take_while(|p| ResourceLoader::singleton().exists(p))
+                .collect();
+            let edge = |i: usize| if i < lods.len() { LOD_FROM[i] } else { 0.0 };
+            for (level, file) in std::iter::once(path)
+                .chain(lods.iter().map(|s| s.as_str()))
+                .enumerate()
+            {
+                // The body's own meshes stay where they are; all others move over to its skeleton.
+                let donor = if level == 0 && !is_suit {
+                    root.clone()
+                } else {
+                    open(file)?
+                };
+                for mut mesh in meshes(donor.clone().upcast()) {
+                    if donor != root {
+                        adopt(&mut skeleton, &mut mesh, &donor);
+                    }
+                    if !lods.is_empty() {
+                        mesh.set_visibility_range_begin(if level > 0 {
+                            LOD_FROM[level - 1]
+                        } else {
+                            0.0
+                        });
+                        mesh.set_visibility_range_end(edge(level));
+                        mesh.set_visibility_range_begin_margin(if level > 0 { 0.5 } else { 0.0 });
+                        mesh.set_visibility_range_end_margin(if edge(level) > 0.0 {
+                            0.5
+                        } else {
+                            0.0
+                        });
+                        mesh.set_visibility_range_fade_mode(VisibilityRangeFadeMode::DISABLED);
+                    }
+                    let name = mesh.get_name().to_string();
+                    parts.push(Part {
+                        name,
+                        mesh,
+                        suit: is_suit,
+                    });
+                }
+                if donor != root {
+                    donor.free();
+                }
+            }
+        }
+        let head = rig.at(Bone::Head);
+        let eye = parts.iter().find(|p| p.name.starts_with("eyes")).map(|p| {
+            let b = relative(p.mesh.clone().upcast(), &root) * p.mesh.get_aabb();
+            f3(b.center()) - head
+        });
+        // Without eyes to measure: their usual place, scaled by the length of the neck and head.
+        let eye = eye.unwrap_or(Vec3::new(0.0, 0.05, -0.075) * rig.at(Bone::Head).y);
+        self.base_mut().add_child(&root);
+        Ok(Body {
+            root,
+            skeleton,
+            place,
+            order,
+            joints,
+            animator: Animator::new(rig),
+            parts,
+            eye,
+            head: (head, Quat::IDENTITY),
+        })
+    }
+
+    /// Shows the parts this look needs, on the layers this view needs.
+    fn refresh_parts(&mut self) {
+        let Some(body) = &mut self.body else { return };
+        let worn = |name: &str| {
+            body.parts
+                .iter()
+                .any(|p| p.suit && p.name.starts_with(name))
+        };
+        let (pressure, gloves) = (worn("suit_pressure"), worn("gloves"));
+        for p in &mut body.parts {
+            let is = |names: &[&str]| names.iter().any(|n| p.name.starts_with(n));
+            let covered =
+                !p.suit && (pressure && is(&["suit_skin"]) || gloves && is(&["skin_hands"]));
+            p.mesh
+                .set_visible(!covered && (self.helmet || !is(&["helmet", "visor"])));
+            let head = is(&[
+                "skin_head",
+                "eyes",
+                "brows",
+                "lashes",
+                "hair",
+                "teeth",
+                "helmet",
+                "visor",
+            ]);
+            p.mesh.set_layer_mask(if head && self.first_person {
+                Self::OWN_HEAD_LAYER
+            } else {
+                1
+            });
+        }
+    }
+}
+
+impl Body {
+    /// Turns-from-rest in character space become bone poses, whatever way each bone's axes point at rest.
+    fn show(&mut self, rot: &[Quat], pos: &[Vec3]) {
+        let mut placed = vec![Transform3D::IDENTITY; self.joints.len()];
+        for &i in &self.order {
+            let j = &self.joints[i];
+            let parent = j.parent.map_or(self.place, |p| placed[p]);
+            placed[i] = match j.bone {
+                Some(b) => Transform3D::new(
+                    Basis::from_quaternion(gq(rot[b])) * j.rest.basis,
+                    g3(pos[b]),
+                ),
+                None => parent * j.local,
+            };
+            self.skeleton
+                .set_bone_pose(i as i32, parent.affine_inverse() * placed[i]);
+        }
+        self.head = (pos[Bone::Head as usize], rot[Bone::Head as usize]);
+    }
+}
+
+fn open(path: &str) -> Result<Gd<Node3D>, String> {
+    let scene = try_load::<PackedScene>(path).map_err(|e| format!("{path}: {e}"))?;
+    scene
+        .try_instantiate_as::<Node3D>()
+        .ok_or(format!("{path}: not a 3D scene"))
+}
+
+fn find_skeleton(root: &Gd<Node3D>) -> Option<Gd<Skeleton3D>> {
+    if let Ok(s) = root.clone().try_cast::<Skeleton3D>() {
+        return Some(s);
+    }
+    root.find_children_ex("*")
+        .type_("Skeleton3D")
+        .owned(false)
+        .done()
+        .iter_shared()
+        .next()
+        .map(|n| n.cast())
+}
+
+fn meshes(root: Gd<Node>) -> Vec<Gd<MeshInstance3D>> {
+    root.find_children_ex("*")
+        .type_("MeshInstance3D")
+        .owned(false)
+        .done()
+        .iter_shared()
+        .map(|n| n.cast())
+        .collect()
+}
+
+/// Transform of `node` in the space of `root`, its ancestor, without needing either in the tree.
+fn relative(node: Gd<Node3D>, root: &Gd<Node3D>) -> Transform3D {
+    let (mut t, mut at) = (Transform3D::IDENTITY, Some(node));
+    while let Some(n) = at.filter(|n| n != root) {
+        t = n.get_transform() * t;
+        at = n.get_parent_node_3d();
+    }
+    t
+}
+
+fn read_joints(s: &Gd<Skeleton3D>, place: Transform3D) -> (Vec<Joint>, Vec<usize>) {
+    let n = s.get_bone_count();
+    let joints: Vec<_> = (0..n)
+        .map(|i| {
+            let name = s.get_bone_name(i).to_string();
+            Joint {
+                parent: usize::try_from(s.get_bone_parent(i)).ok(),
+                bone: BONES.iter().position(|b| b.1 == name),
+                local: s.get_bone_rest(i),
+                rest: place * s.get_bone_global_rest(i),
+            }
+        })
+        .collect();
+    let depth = |mut i: usize| std::iter::from_fn(|| joints[i].parent.inspect(|&p| i = p)).count();
+    let mut order: Vec<_> = (0..joints.len()).collect();
+    order.sort_by_key(|&i| depth(i));
+    (joints, order)
+}
+
+fn rest_of(joints: &[Joint]) -> Result<Vec<Vec3>, String> {
+    let find = |i: usize| {
+        joints
+            .iter()
+            .find(|j| j.bone == Some(i))
+            .map(|j| f3(j.rest.origin))
+    };
+    BONES
+        .iter()
+        .enumerate()
+        .map(|(i, b)| find(i).ok_or(format!("bone {} is missing", b.1)))
+        .collect()
+}
+
+/// Moves a skinned mesh from its own model onto `skeleton`, bound to the bones of the same names.
+fn adopt(skeleton: &mut Gd<Skeleton3D>, mesh: &mut Gd<MeshInstance3D>, donor: &Gd<Node3D>) {
+    if let (Some(from), Some(skin)) = (find_skeleton(donor), mesh.get_skin()) {
+        let mut skin = skin.duplicate_resource();
+        for i in 0..skin.get_bind_count() {
+            if skin.get_bind_name(i).is_empty() {
+                let name = from.get_bone_name(skin.get_bind_bone(i));
+                skin.set_bind_name(i, &name.to_string_name());
+            }
+        }
+        mesh.set_skin(&skin);
+        let t = relative(from.upcast(), donor).affine_inverse()
+            * relative(mesh.clone().upcast(), donor);
+        mesh.set_transform(t);
+    }
+    mesh.set_owner(Gd::null_arg());
+    if let Some(mut p) = mesh.get_parent() {
+        p.remove_child(&*mesh);
+    }
+    skeleton.add_child(&*mesh);
+    mesh.set_skeleton_path("..");
+}
+
+fn g3(v: Vec3) -> Vector3 {
+    Vector3::new(v.x, v.y, v.z)
+}
+fn g3d(v: DVec3) -> Vector3 {
+    g3(v.as_vec3())
+}
+fn f3(v: Vector3) -> Vec3 {
+    Vec3::new(v.x, v.y, v.z)
+}
+fn d3(v: Vector3) -> DVec3 {
+    f3(v).as_dvec3()
+}
+fn gq(q: Quat) -> Quaternion {
+    Quaternion::new(q.x, q.y, q.z, q.w)
+}
+fn dq(q: Quaternion) -> DQuat {
+    DQuat::from_xyzw(q.x.into(), q.y.into(), q.z.into(), q.w.into()).normalize()
+}

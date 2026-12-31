@@ -10,9 +10,12 @@ pub trait Collision {
     /// long axis is `up`. A capsule already touching a surface may still slide along or leave it:
     /// only report hits where `delta` moves INTO the surface.
     fn sweep(&self, shape: Capsule, centre: DVec3, up: DVec3, delta: DVec3) -> Option<Hit>;
-    /// The shortest move that takes the capsule out of anything it overlaps. Zero if it is clear.
+    /// The shortest move that takes the capsule out of anything it overlaps. Zero if it is
+    /// clear, and only then: if it is wedged and nothing nearby is clear, return the push out of the
+    /// deepest overlap, never pushes that cancel out.
     fn push_out(&self, shape: Capsule, centre: DVec3, up: DVec3) -> DVec3;
-    /// First solid surface on the line from `from` to `from + delta`.
+    /// First solid surface on the line from `from` to `from + delta`. Starting inside something solid is
+    /// a hit at fraction 0.
     fn ray(&self, from: DVec3, delta: DVec3) -> Option<Hit>;
     /// Gravity, air and water at a point.
     fn surroundings(&self, at: DVec3) -> Surroundings;

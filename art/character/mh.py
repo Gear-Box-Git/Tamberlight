@@ -160,7 +160,12 @@ class Glb:
         self.j["accessors"].append(acc)
         return len(self.j["accessors"]) - 1
 
-    def texture(self, path_or_bytes, mime):
+    def texture(self, path_or_bytes, mime, uri=None):
+        """Embeds a texture, or references an external file when `uri` (relative to the .glb) is given."""
+        if uri:
+            self.j["images"].append({"uri": uri, "mimeType": mime})
+            self.j["textures"].append({"sampler": 0, "source": len(self.j["images"]) - 1})
+            return len(self.j["textures"]) - 1
         data = path_or_bytes if isinstance(path_or_bytes, bytes) else open(path_or_bytes, "rb").read()
         self.j["images"].append({"bufferView": self._view(data), "mimeType": mime})
         self.j["textures"].append({"sampler": 0, "source": len(self.j["images"]) - 1})
@@ -183,6 +188,8 @@ class Glb:
                   "TEXCOORD_0": self._acc(np.asarray(p["uv"], np.float32), "VEC2", 34962),
                   "JOINTS_0": self._acc(np.where(tw > 0, top, 0).astype(np.uint16), "VEC4", 34962),
                   "WEIGHTS_0": self._acc(tw.astype(np.float32), "VEC4", 34962)}
+            if "tangent" in p:      # (n,4), w is the bitangent sign
+                at["TANGENT"] = self._acc(np.asarray(p["tangent"], np.float32), "VEC4", 34962)
             if "color" in p:
                 at["COLOR_0"] = self._acc(np.asarray(p["color"], np.float32), "VEC4", 34962)
             out.append({"attributes": at, "material": p["material"],

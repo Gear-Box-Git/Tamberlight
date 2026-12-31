@@ -1,0 +1,114 @@
+{
+ "dray_starter": {
+  "meshes": [
+   "suit_pressure",
+   "gloves",
+   "boots",
+   "plates",
+   "pack",
+   "helmet",
+   "visor",
+   "ring_neck"
+  ],
+  "hides_when_on": [
+   "suit_skin",
+   "skin_hands"
+  ],
+  "textures": [
+   "tex/suit_color.jpg",
+   "tex/suit_normal.png",
+   "tex/suit_orm.jpg"
+  ],
+  "units": "metres; sole_drop = boot sole below the bare sole; palm_offset = glove thickness at the palm; eye_clearance = smallest gap from face to helmet shell",
+  "bodies": {
+   "body_m": {
+    "files": [
+     "suit_dray_body_m.glb",
+     "suit_dray_body_m_lod1.glb",
+     "suit_dray_body_m_lod2.glb"
+    ],
+    "triangles": [
+     34241,
+     8915,
+     2317
+    ],
+    "sole_drop": 0.022,
+    "palm_offset": 0.004,
+    "eye_clearance": 0.0311,
+    "helmet_inside_radius": 0.148,
+    "helmet_centre_from_head_joint": [
+     0.0,
+     0.052,
+     -0.027
+    ],
+    "boot_top": 0.262
+   },
+   "body_f": {
+    "files": [
+     "suit_dray_body_f.glb",
+     "suit_dray_body_f_lod1.glb",
+     "suit_dray_body_f_lod2.glb"
+    ],
+    "triangles": [
+     34241,
+     8915,
+     2317
+    ],
+    "sole_drop": 0.022,
+    "palm_offset": 0.0038,
+    "eye_clearance": 0.0429,
+    "helmet_inside_radius": 0.148,
+    "helmet_centre_from_head_joint": [
+     0.0,
+     0.05,
+     -0.027
+    ],
+    "boot_top": 0.2417
+   },
+   "body_m2": {
+    "files": [
+     "suit_dray_body_m2.glb",
+     "suit_dray_body_m2_lod1.glb",
+     "suit_dray_body_m2_lod2.glb"
+    ],
+    "triangles": [
+     34241,
+     8915,
+     2317
+    ],
+    "sole_drop": 0.022,
+    "palm_offset": 0.0039,
+    "eye_clearance": 0.0387,
+    "helmet_inside_radius": 0.148,
+    "helmet_centre_from_head_joint": [
+     0.0,
+     0.0515,
+     -0.027
+    ],
+    "boot_top": 0.2573
+   },
+   "body_f2": {
+    "files": [
+     "suit_dray_body_f2.glb",
+     "suit_dray_body_f2_lod1.glb",
+     "suit_dray_body_f2_lod2.glb"
+    ],
+    "triangles": [
+     34241,
+     8915,
+     2317
+    ],
+    "sole_drop": 0.022,
+    "palm_offset": 0.0037,
+    "eye_clearance": 0.0533,
+    "helmet_inside_radius": 0.148,
+    "helmet_centre_from_head_joint": [
+     0.0,
+     0.0492,
+     -0.027
+    ],
+    "boot_top": 0.2337
+   }
+  }
+ }
+}

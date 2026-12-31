@@ -1,4 +1,4 @@
-use crate::Ladder;
+use crate::{Capsule, Ladder};
 use glam::{DQuat, DVec3};
 use serde::{Deserialize, Serialize};
 use tl_core::{
@@ -46,7 +46,11 @@ pub struct FootState {
 pub enum Climb {
     Ladder(Ladder),
     /// Pulling up over a ledge. `t` runs 0 to 1.
-    Mantle { from: DVec3, to: DVec3, t: f64 },
+    Mantle {
+        from: DVec3,
+        to: DVec3,
+        t: f64,
+    },
 }
 
 /// Where a person gets out of a seat or off a ladder.
@@ -60,6 +64,43 @@ impl FootState {
     pub const STAND_HEIGHT: f64 = 1.80;
     pub const CROUCH_HEIGHT: f64 = 1.20;
     pub const RADIUS: f64 = 0.30;
+
+    /// Standing still at `pos`, upright along `up`. `yaw` is also taken as the player's first raw view angle.
+    pub fn new(frame: FrameId, pos: DVec3, up: DVec3, yaw: f64) -> Self {
+        Self {
+            frame,
+            pos,
+            vel: DVec3::ZERO,
+            basis: DQuat::from_rotation_arc(DVec3::Y, up.try_normalize().unwrap_or(DVec3::Y)),
+            body_yaw: yaw,
+            look_yaw: yaw,
+            look_pitch: 0.0,
+            stance: Stance::Stand,
+            height: Self::STAND_HEIGHT,
+            grounded: true,
+            floor_vel: DVec3::ZERO,
+            air_time: 0.0,
+            jump_held: false,
+            last_input_yaw: yaw,
+            last_input_pitch: 0.0,
+            climb: None,
+            carrying: None,
+            speed_scale: 1.0,
+            landed_at: 0.0,
+        }
+    }
+
+    pub fn capsule(&self) -> Capsule {
+        Capsule {
+            radius: Self::RADIUS,
+            height: self.height,
+        }
+    }
+
+    /// Middle of the body.
+    pub fn centre(&self) -> DVec3 {
+        self.pos + self.up() * (self.height * 0.5)
+    }
 
     pub fn up(&self) -> DVec3 {
         self.basis * DVec3::Y
@@ -76,15 +117,24 @@ impl FootState {
     }
 
     pub fn pose(&self) -> Pose {
-        Pose { frame: self.frame, pos: self.pos, rot: self.body_rot() }
+        Pose {
+            frame: self.frame,
+            pos: self.pos,
+            rot: self.body_rot(),
+        }
     }
 
     pub fn velocity(&self) -> Velocity {
-        Velocity { linear: self.vel, angular: DVec3::ZERO }
+        Velocity {
+            linear: self.vel,
+            angular: DVec3::ZERO,
+        }
     }
 
     pub fn visible(&self, helmet_on: bool) -> PersonVisible {
-        let turn = (self.look_yaw - self.body_yaw + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+        let turn = (self.look_yaw - self.body_yaw + std::f64::consts::PI)
+            .rem_euclid(std::f64::consts::TAU)
+            - std::f64::consts::PI;
         PersonVisible {
             stance: self.stance,
             look_yaw: turn as f32,
