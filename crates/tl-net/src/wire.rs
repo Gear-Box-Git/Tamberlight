@@ -532,7 +532,8 @@ mod tests {
     #[test]
     fn a_person_is_small_and_comes_back_the_same() {
         let mut e = entity(300);
-        (e.ship, e.vel.angular) = (None, DVec3::ZERO);
+        (e.ship, e.vel) = (None, Velocity { linear: DVec3::new(1.5, -0.2, 2.0), angular: DVec3::ZERO });
+        e.pose = Pose { frame: FrameId::Body(7), pos: DVec3::new(-250.0, 3.0, 60.0), ..e.pose };
         for (yaw, pitch, on) in [(-2.0, 1.5, true), (0.0, 0.0, false), (3.1, -1.5, true)] {
             let hands = on.then_some((Some(EntityId(77)), Some(ToolHead::Cutter)));
             let (carrying, tool) = hands.unwrap_or_default();
@@ -541,7 +542,8 @@ mod tests {
             let is = Packed::new(&e).unpack().person.unwrap();
             assert!((is.look_yaw - yaw).abs() < 1e-4 && (is.look_pitch - pitch).abs() < 1e-4);
             assert_eq!(PersonVisible { look_yaw: yaw, look_pitch: pitch, ..is }, was);
-            assert!(PackedEntity::new(&e).0.len() < 45);
+            let size = PackedEntity::new(&e).0.len();
+            assert!(size <= if on { 36 } else { 32 }, "{size}");
         }
     }
 
