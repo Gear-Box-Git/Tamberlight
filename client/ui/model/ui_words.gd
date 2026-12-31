@@ -143,6 +143,12 @@ const TOWER := {
 		"Fined": "You never called, so that's a fine. Say hello next time, it's cheaper.",
 	},
 }
+## Why a tower turns a ship away for good, by station.
+const TOO_BIG := {
+	"corrin": "Your ship is too big for the hangars here. Stop outside the ring.",
+	"vantry": "Your ship is too big for the pads here. Land on open ground outside the town.",
+	"picket": "Your ship cannot dock here.",
+}
 const TOWER_OF := {5: "corrin", 6: "corrin", 7: "vantry", 51: "picket"}
 const TOWER_NAMES := {"corrin": "Corrin tower", "vantry": "Vantry tower", "picket": "Picket 9"}
 

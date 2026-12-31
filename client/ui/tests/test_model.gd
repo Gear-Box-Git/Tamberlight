@@ -308,4 +308,7 @@ func test_refusals_in_the_words_of_the_asker() -> void:
 	l._on_reply(1, "NotAllowed")
 	l._on_reply(1, "NotAllowed")
 	same(told, ["Land first.", UiWords.refusal("NotAllowed")], "for that request only")
+	l.request({"type": "HailTower", "station": 7})
+	l._on_reply(2, "NoSpace")
+	same(told[2], UiWords.TOO_BIG["vantry"], "a ship too big for Vantry hears where to land")
 	l.free()
