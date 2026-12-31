@@ -46,4 +46,6 @@ This builds `build/tamberlight-server-<system>.zip` with the program, its data, 
 
 ## What works so far
 
-Players join in their own Tern in a Corrin hangar and see each other, talk, take jobs, call towers, burn to Oru and land at Vantry. Doors, ship doors, seats and crates work, and walls are solid to ships. Walking is not in yet, so a delivery cannot be finished by hand.
+Players join in the pilot's seat of their own Tern in a Corrin hangar. They see each other, talk, take jobs, call towers, burn to Oru and land at Vantry. They can get up, walk through the ship, the hangar and the town, use doors, lifts and seats, and carry crates. Whoever leaves comes back where they were, also after a restart.
+
+Not in yet: waking up in the flat, crates and other people as things you bump into, ladders, zero-g suits, and ships hitting each other.

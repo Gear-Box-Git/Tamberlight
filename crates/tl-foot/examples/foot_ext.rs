@@ -212,6 +212,7 @@ impl DemoWalker {
             run: on(0),
             crouch: on(1),
             jump: on(2),
+            ..Default::default()
         };
         if let Some(course) = &self.course {
             step(&mut self.ticks[1], &input, course, dt);

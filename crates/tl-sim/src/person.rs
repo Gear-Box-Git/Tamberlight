@@ -13,7 +13,7 @@ use glam::{DQuat, DVec3};
 use tl_core::{person::Stance, EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_foot::{
     testworld::{Gravity, Solid, TestWorld},
-    Exit, FootInput, FootState,
+    Capsule, Collision, Exit, FootInput, FootState,
 };
 use tl_world::{Environment, World};
 
@@ -41,6 +41,8 @@ const SHIP: f64 = 60.0;
 const PLACE: f64 = 3_000.0;
 /// Ships have powered floors.
 const WEIGHT: DVec3 = DVec3::new(0.0, -9.81, 0.0);
+/// Lower things than this are stepped over.
+const STEP: f64 = 0.35;
 /// Past the walls of a ship's rooms by this much, someone is outside.
 const OUT: f64 = 0.4;
 
@@ -53,13 +55,32 @@ pub fn step_person(s: &mut FootState, input: &FootInput, around: &Around) {
     tl_foot::step(s, input, &space, TICK_DT);
 }
 
-/// Gets someone out of their seat, if there is room to stand.
+/// Gets someone out of their seat, if there is room to stand: ahead, to a side or behind, whichever
+/// is nearest and not shut in, as a pilot's footwell is.
 pub fn leave_seat(s: &mut FootState, around: &Around) -> bool {
-    // Straight ahead first, then to the sides. Seats against a wall have no other way out.
-    let turn = s.basis;
-    let ways = [DVec3::NEG_Z, DVec3::X, DVec3::NEG_X].into_iter().flat_map(|way| [0.6, 0.8, 1.0].map(|far| way * far));
-    let exits: Vec<_> = ways.map(|way| Exit { pos: s.pos + turn * way, yaw: 0.0 }).collect();
-    around.near(s).is_some_and(|space| tl_foot::leave_seat(s, &space, &exits))
+    let Some(space) = around.near(s) else { return false };
+    let ways = [DVec3::NEG_Z, DVec3::X, DVec3::NEG_X, DVec3::Z];
+    for far in [0.6, 0.8, 1.0, 1.2] {
+        for way in ways {
+            let mut up = *s;
+            let exit = Exit { pos: s.pos + s.basis * way * far, yaw: 0.0 };
+            // `leave_seat` looks further by itself if this spot is taken; those count only if open too.
+            if tl_foot::leave_seat(&mut up, &space, &[exit]) && open(&space, &up) {
+                *s = up;
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Whether someone could walk a metre from here in some direction.
+fn open(space: &TestWorld, s: &FootState) -> bool {
+    let centre = s.centre() + s.up() * STEP;
+    (0..8).any(|i| {
+        let way = s.basis * DQuat::from_rotation_y(f64::from(i) * std::f64::consts::FRAC_PI_4) * DVec3::NEG_Z;
+        space.sweep(Capsule { height: s.height - STEP, ..s.capsule() }, centre, s.up(), way).is_none()
+    })
 }
 
 /// Where the soles of someone in this seat are.
@@ -272,7 +293,7 @@ mod tests {
         fn walk(&mut self, to: DVec3, at: impl Fn(&Self) -> DVec3, turn: impl Fn(&Self) -> DQuat) {
             for _ in 0..30 * 20 {
                 let way = (to - at(self)).with_y(0.0);
-                if way.length() < 0.3 {
+                if way.length() < 0.15 {
                     return;
                 }
                 let way = self.who.basis.inverse() * turn(self) * way;
@@ -365,13 +386,23 @@ mod tests {
             assert_eq!(room(s.who.pos), room(seat.pos), "through a wall from {}", seat.name);
             s.wait(30);
             assert!(s.who.grounded && s.who.frame == FrameId::Interior(EntityId(1)), "{}: {:?}", seat.name, s.who);
+            // Not shut in: from there they can walk on.
+            let way: &[(f64, f64)] = match room(seat.pos).unwrap().as_str() {
+                "cockpit" => &[(0.0, -15.2)],
+                // Round the end of the table.
+                "galley" if seat.pos.x > 0.0 => &[(1.4, -1.6), (-1.15, -1.6)],
+                "galley" => &[(-1.15, -2.7)],
+                "lobby" => &[(0.0, -11.0)],
+                other => panic!("no way known out of {other}"),
+            };
+            way.iter().for_each(|(x, z)| s.walk_ship(*x, *z));
         }
         // From the last, in the cockpit, aft and down.
         for d in &tern.doors {
             s.cabin.set(&d.name, !d.is_outer());
         }
         s.wait(40);
-        for (x, z) in [(0.0, -15.0), (0.0, -13.0), (0.0, -9.6), (-1.75, -9.6), (-1.75, -13.65)] {
+        for (x, z) in [(0.0, -15.0), (0.0, -13.0), (0.0, -9.6), (-1.75, -9.6), (-1.75, -13.6)] {
             s.walk_ship(x, z);
         }
         assert!((s.who.pos.y - -2.05).abs() < 0.05, "down in the hold: {}", s.who.pos);

@@ -7,7 +7,7 @@ use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::MemoryStorage;
 use tl_server::game::{Game, PILOT};
-use tl_sim::Own;
+use tl_sim::{cabin::{cabin, CabinDoors}, people_agree, step_person, Aboard, AllDoors, Around, Own};
 use tl_world::body;
 
 const ANN: AccountId = AccountId(1000);
@@ -594,4 +594,91 @@ fn a_crate_in_hand_keeps_you_out_of_seats_and_stays_when_you_go() {
     assert!(c.held.is_none() && c.pose.pos.distance(here.pos) < 0.1, "{c:?}");
     game.join(ANN, "Ann").unwrap();
     assert!(events(&mut game, ANN).iter().any(|m| matches!(m, ToClient::Spawn { id: i, .. } if *i == id)));
+}
+
+/// Walks to a spot in the axes of the frame they are in, or of a ship parked there. Guesses every
+/// step as the game does, and says how many guesses were wrong.
+fn walk(game: &mut Game<MemoryStorage>, who: AccountId, ship: Option<tl_core::ItemId>, doors: &mut CabinDoors, x: f64, z: f64) -> u32 {
+    let mut wrong = 0;
+    for _ in 0..30 * 20 {
+        let Some(Own::Person { state: mut me, .. }) = game.snapshot(who).unwrap().1 else { panic!("not on foot") };
+        let (id, s) = game.ship(ship_of(game, ANN)).unwrap();
+        let from = ship.filter(|_| me.frame != FrameId::Interior(id)).map(|i| game.ship(i).unwrap().1.pose);
+        let here = from.map_or(me.pos, |p| p.rot.inverse() * (me.pos - p.pos));
+        let way = (DVec3::new(x, 0.0, z) - here).with_y(0.0);
+        if way.length() < 0.15 {
+            return wrong;
+        }
+        let way = me.basis.inverse() * (from.map_or(DQuat::IDENTITY, |p| p.rot) * way);
+        let yaw = me.last_input_yaw + (-way.x).atan2(-way.z) - me.look_yaw;
+        let input = FootInput { move_dir: DVec3::NEG_Z, yaw, ..Default::default() };
+        doors.step(cabin("tern").unwrap(), tl_core::TICK_DT, |_| false);
+        let tern = Aboard { id, model: "tern", pose: s.pose, vel: s.vel, doors };
+        let around = Around { world: &game.world, doors: &AllDoors::default(), ships: vec![tern], tick: tl_core::Tick(game.tick().0 + 1) };
+        step_person(&mut me, &input, &around);
+        game.step(|a, _| if a == who { Control::Foot(input) } else { Control::None });
+        let Some(Own::Person { state, .. }) = game.snapshot(who).unwrap().1 else { unreachable!() };
+        wrong += u32::from(!people_agree(&me, &state));
+    }
+    panic!("stuck on the way to {x} {z}: {:?}", game.snapshot(who).unwrap().1);
+}
+
+#[test]
+fn a_pilot_walks_out_of_the_ship_as_predicted_and_is_there_after_a_restart() {
+    let disk = MemoryStorage::new();
+    let mut game = open(&disk);
+    game.join(ANN, "Ann").unwrap();
+    game.join(BOB, "Bob").unwrap();
+    let item = ship_of(&game, ANN);
+    let ship = game.ship(item).unwrap().0;
+    fly(&mut game, 60, PilotInput { gear_down: true, ..Default::default() });
+    let mut doors = CabinDoors::default();
+    ask(&mut game, ANN, Action::LeaveSeat).unwrap();
+    let press = |g: &mut Game<MemoryStorage>, doors: &mut CabinDoors, name: &str| {
+        ask(g, ANN, Action::Interact { target: ship, point: name.into() }).unwrap();
+        doors.set(name, true);
+        for _ in 0..200 {
+            doors.step(cabin("tern").unwrap(), tl_core::TICK_DT, |_| false);
+            g.step(|_, _| Control::None);
+        }
+    };
+    let mut wrong = walk(&mut game, ANN, None, &mut doors, 0.0, -15.0);
+    press(&mut game, &mut doors, "door_cockpit");
+    for (x, z) in [(0.0, -13.0), (0.0, -9.6), (-1.75, -9.6), (-1.75, -13.6)] {
+        wrong += walk(&mut game, ANN, None, &mut doors, x, z);
+    }
+    // The stair rail leaves too little room at the bottom. Walk this too once the Tern is mended.
+    game.move_person(ANN, Pose { frame: FrameId::Interior(ship), pos: DVec3::new(-0.5, -2.04, -13.4), rot: DQuat::IDENTITY });
+    wrong += walk(&mut game, ANN, None, &mut doors, 0.6, -11.2);
+    press(&mut game, &mut doors, "door_hold");
+    for (x, z) in [(0.6, -9.6), (-1.2, -9.0)] {
+        wrong += walk(&mut game, ANN, None, &mut doors, x, z);
+    }
+
+    // The server stops while she is in the hold.
+    game.save();
+    drop(game);
+    let mut game = open(&disk);
+    game.join(ANN, "Ann").unwrap();
+    game.join(BOB, "Bob").unwrap();
+    let ship = game.ship(item).unwrap().0;
+    let Some(Own::Person { state, .. }) = game.snapshot(ANN).unwrap().1 else { panic!("back in the pilot's seat") };
+    assert!(state.frame == FrameId::Interior(ship) && state.pos.distance(DVec3::new(-1.2, -2.05, -9.0)) < 0.4, "{state:?}");
+
+    let mut doors = CabinDoors::default();
+    // The ship settles on its legs first.
+    fly(&mut game, 5, PilotInput { gear_down: true, ..Default::default() });
+    ask(&mut game, ANN, Action::Interact { target: ship, point: "door_cargo".into() }).unwrap();
+    doors.set("door_cargo", true);
+    for _ in 0..200 {
+        doors.step(cabin("tern").unwrap(), tl_core::TICK_DT, |_| false);
+        game.step(|_, _| Control::None);
+    }
+    for x in [-4.5, -10.0] {
+        wrong += walk(&mut game, ANN, Some(item), &mut doors, x, -9.0);
+    }
+    assert_eq!(wrong, 0, "the client would have been corrected");
+    let me = game.join(ANN, "Ann").unwrap();
+    let seen = game.snapshot(BOB).unwrap().0.entities.into_iter().find(|e| e.id == me).expect("Bob sees her come out");
+    assert_eq!(seen.pose.frame, FrameId::Body(body::CORRIN));
 }

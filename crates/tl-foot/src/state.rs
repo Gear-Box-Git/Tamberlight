@@ -131,6 +131,7 @@ impl FootState {
         }
     }
 
+    /// The server adds the hand tool.
     pub fn visible(&self, helmet_on: bool) -> PersonVisible {
         let turn = (self.look_yaw - self.body_yaw + std::f64::consts::PI)
             .rem_euclid(std::f64::consts::TAU)

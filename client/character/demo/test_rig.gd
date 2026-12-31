@@ -1,0 +1,207 @@
+extends SceneTree
+## Headless checks of PersonRig. Exit code 1 if any fails.
+
+const BODY := "res://assets/character/body_m.glb"
+const SUIT := "res://assets/character/suit_m.glb"
+const Course := preload("res://character/demo/course.gd")
+const DT := 1.0 / 60.0
+
+var failed := 0
+var steps := []
+
+
+func _initialize() -> void:
+	await process_frame
+	_twisted_rests()
+	_wrong_facing()
+	_first_person()
+	_footfalls()
+	_small_jumps()
+	_rebase()
+	await _course()
+	print("FAILED: %d" % failed if failed else "all passed")
+	quit(1 if failed else 0)
+
+
+func check(ok: bool, what: String) -> void:
+	print("ok    " if ok else "FAIL  ", what)
+	failed += int(not ok)
+
+
+func _rig(body := BODY, suit := SUIT) -> Node3D:
+	var rig: Node3D = ClassDB.instantiate("PersonRig")
+	rig.auto_update = false
+	rig.always_animate = true
+	rig.set_ground_probe(_flat)
+	root.add_child(rig)
+	rig.set_look(body, suit, true)
+	return rig
+
+
+func _flat(from: Vector3, delta: Vector3) -> Dictionary:
+	if from.y < 0 or from.y + delta.y > 0:
+		return {}
+	return {position = from + delta * (from.y / -delta.y), normal = Vector3.UP}
+
+
+func _walk(rig: Node3D, seconds: float) -> void:
+	for i in int(seconds / DT):
+		rig.set_motion(Vector3(0, 0, -1.4 * i * DT), Basis.IDENTITY, Vector3(0, 0, -1.4), 0, 0.5, -0.3)
+		rig.advance(DT)
+
+
+## Saves a changed copy of the body and returns its path.
+func _variant(file: String, change: Callable) -> String:
+	var scene: Node = load(BODY).instantiate()
+	change.call(scene.find_children("*", "Skeleton3D", true, false)[0])
+	var packed := PackedScene.new()
+	packed.pack(scene)
+	scene.free()
+	ResourceSaver.save(packed, file)
+	return file
+
+
+## The same person with every bone's axes turned some arbitrary way must move identically.
+func _twisted_rests() -> void:
+	var twist := func(s: Skeleton3D) -> void:
+		var rests := range(s.get_bone_count()).map(func(i): return s.get_bone_global_rest(i))
+		var turned := range(rests.size()).map(func(i):
+			return rests[i] * Transform3D(Basis.from_euler(Vector3(i * 0.7, i * 1.3, i * 2.1)), Vector3.ZERO))
+		for i in rests.size():
+			var p := s.get_bone_parent(i)
+			s.set_bone_rest(i, turned[p].affine_inverse() * turned[i] if p >= 0 else turned[i])
+	var plain := _rig()
+	var twisted := _rig(_variant("user://twisted.scn", twist))
+	_walk(plain, 1.3)
+	_walk(twisted, 1.3)
+	var a: Skeleton3D = plain.get_skeleton()
+	var b: Skeleton3D = twisted.get_skeleton()
+	var off := 0.0
+	var moved := 0.0
+	for i in a.get_bone_count():
+		var turn_a := a.get_bone_global_pose(i) * a.get_bone_global_rest(i).affine_inverse()
+		var turn_b := b.get_bone_global_pose(i) * b.get_bone_global_rest(i).affine_inverse()
+		for v in [Vector3.ZERO, Vector3.ONE]:
+			off = maxf(off, (turn_a * v).distance_to(turn_b * v))
+			moved = maxf(moved, (turn_a * v).distance_to(v))
+	check(off < 0.001, "twisted rest rotations give the same pose (worst %.5f m)" % off)
+	check(moved > 0.1, "and that pose is not just the rest pose (%.2f m)" % moved)
+	plain.free()
+	twisted.free()
+
+
+func _wrong_facing() -> void:
+	print("(one error about toes is expected here)")
+	var rig: Node3D = ClassDB.instantiate("PersonRig")
+	root.add_child(rig)
+	var ok: bool = rig.set_look(_variant("user://back.scn", func(s): s.rotation.y = PI), "", false)
+	check(not ok and "toes" in rig.get_error(), "backwards model refused: " + rig.get_error())
+	check(rig.get_skeleton() == null, "and nothing of it is shown")
+	rig.free()
+
+
+func _first_person() -> void:
+	var rig := _rig()
+	var own := 1 << 19
+	var layers := func() -> Dictionary:
+		var out := {}
+		for m in rig.get_skeleton().find_children("*", "MeshInstance3D", true, false):
+			out[str(m.name)] = m
+		return out
+	rig.set_first_person(true)
+	var parts: Dictionary = layers.call()
+	check(["skin_head", "eyes", "hair", "helmet"].all(func(n): return parts[n].layers == own), "own head only on the hidden layer")
+	check(["gloves", "boots", "suit_pressure"].all(func(n): return parts[n].layers == 1 and parts[n].visible), "own hands, feet and body stay in view")
+	check(["skin_head", "helmet"].all(func(n):
+		return parts[n].visible and parts[n].cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON), "own head still casts a shadow")
+	check(not parts["suit_skin"].visible and not parts["skin_hands"].visible, "skin under the suit is not drawn")
+	rig.set_helmet(false)
+	check(not parts["helmet"].visible and parts["skin_head"].visible, "helmet comes off")
+	rig.set_first_person(false)
+	check(parts["skin_head"].layers == 1, "head is back in third person")
+	rig.free()
+
+
+func _footfalls() -> void:
+	var rig := _rig()
+	steps.clear()
+	rig.footfall.connect(func(left, position, force): steps.append([left, position, force]))
+	_walk(rig, 4.0)
+	var alternate := true
+	for i in range(1, steps.size()):
+		alternate = alternate and steps[i][0] != steps[i - 1][0]
+	check(steps.size() >= 5 and alternate, "footfalls while walking 4 s: %d, left and right in turn" % steps.size())
+	check(steps.all(func(s): return absf(s[1].y) < 0.15), "footfalls are on the floor")
+	rig.free()
+
+
+func _small_jumps() -> void:
+	var rig := _rig()
+	var at := func(p: Vector3) -> float:
+		rig.set_motion(p, Basis.IDENTITY, Vector3.ZERO, 0, 0.0, 0.0)
+		rig.advance(DT)
+		return rig.position.y
+	at.call(Vector3.ZERO)
+	var y: float = at.call(Vector3(0, 0.17, 0))
+	check(y < 0.05, "a step up is spread over time")
+	for i in 60:
+		y = at.call(Vector3(0, 0.17, 0))
+	check(absf(y - 0.17) < 0.001, "and arrives")
+	check(at.call(Vector3(0, 50, 0)) == 50.0, "a teleport is immediate")
+	rig.free()
+
+
+func _rebase() -> void:
+	var rig := _rig()
+	_walk(rig, 1.0)
+	var turn := Quaternion(Vector3(1, 2, 3).normalized(), 1.0)
+	var shift := Vector3(500, -20, 7)
+	var before: Vector3 = rig.eye_transform().origin
+	rig.rebase(turn, shift)
+	check((turn * before + shift).distance_to(rig.eye_transform().origin) < 0.001, "rebase keeps the person in place")
+	rig.free()
+
+
+## Walks the course with the real mover: stairs, ladder, pool, zero-g, chair.
+func _course() -> void:
+	var course := Course.new()
+	root.add_child(course)
+	await physics_frame
+	await physics_frame
+	var w: RefCounted = ClassDB.instantiate("DemoWalker")
+	w.start(course.get_world_3d().space, Course.WATER, Course.ZERO_G)
+	var no: Array[bool] = [false, false, false]
+	# move, seconds
+	var go := func(move: Vector3, seconds: float) -> Vector3:
+		for i in int(seconds * 30):
+			w.tick(move, 0.0, 0.0, 0.0, no, 1.0 / 30)
+		return w.position()
+	w.place(Vector3(1.7, 0, 0), 0.0)
+	var at: Vector3 = go.call(Vector3.FORWARD, 3.8)
+	check(absf(at.y - Course.TOP) < 0.06 and w.stance() == 0, "walks up the stairs (at %s)" % at)
+	w.place(Vector3(3.7, 0, 1), 0.0)
+	at = go.call(Vector3.FORWARD, 4.5)
+	check(absf(at.y - Course.TOP) < 0.06, "walks up the ramp (at %s)" % at)
+	w.place(Vector3(7, 0, -3.3), 0.0)
+	var l := Course.LADDER
+	w.climb(l.bottom, l.up, l.out, l.length)
+	go.call(Vector3.FORWARD, 1.0)
+	check(w.stance() == 3, "climbs the ladder")
+	for i in 400:
+		if w.stance() == 3:
+			go.call(Vector3.FORWARD, 0.034)
+	at = go.call(Vector3.ZERO, 0.5)
+	check(at.y > 2.9 and w.stance() == 0, "and steps off on top (at %s, stance %d)" % [at, w.stance()])
+	w.place(Vector3(-6.5, -1, -6), 0.0)
+	go.call(Vector3.ZERO, 1.0)
+	check(w.stance() == 4, "swims in the pool")
+	w.place(Vector3(-6.5, 1, 5), 0.0)
+	go.call(Vector3.UP, 0.5)
+	check(w.stance() == 5, "floats in the zero-g box")
+	w.place(Course.CHAIR + Vector3(0, 0, -1), 0.0)
+	w.sit(Course.CHAIR + Vector3(0, 0, -0.4))
+	check(w.stance() == 6, "sits")
+	w.leave()
+	at = go.call(Vector3.ZERO, 0.5)
+	check(w.stance() == 0 and absf(at.y) < 0.05, "gets up (at %s)" % at)
+	course.free()
