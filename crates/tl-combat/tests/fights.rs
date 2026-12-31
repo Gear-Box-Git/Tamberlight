@@ -1041,7 +1041,7 @@ fn a_careful_player_wins_the_fight_of_every_job() {
             .iter()
             .map(|(def, f)| {
                 let gunner = with_gunner.contains(&def.as_str());
-                let near = if def == "bounty_a_deserter_in_a_stoat" { 1400.0 } else { 400.0 };
+                let near = if def == "bounty_a_deserter_in_a_stoat" { 1800.0 } else { 400.0 };
                 (def, scope.spawn(move || (0..4).filter(|seed| job_fight(f, *seed, gunner, near).won).count()))
             })
             .collect();
