@@ -10,9 +10,11 @@ const FONT := preload("res://assets/fonts/BarlowCondensed-SemiBold.ttf")
 ## Outside of a full crate in metres, where it is not the usual one. The same as crate_edge_m in data/goods; a test compares them.
 const USUAL_EDGE := 0.6
 const EDGES: Dictionary[String, float] = {
-	"blood_plasma": 0.4, "core_ice": 0.8, "drinking_water": 0.8, "evidence_boxes": 0.4, "film_reels": 0.4,
-	"fuses": 0.4, "hull_plate": 0.8, "metal_ore": 0.8, "ondra_fuel": 0.8, "ondra_gas": 0.8, "parcel": 0.4,
-	"reactor_part": 0.8, "rich_ore": 0.8, "scrap": 0.8, "ship_parts": 0.8, "stolen_plate": 0.8, "vaccine": 0.4,
+	"blood_plasma": 0.4, "ceramic": 0.8, "core_ice": 0.8, "drinking_water": 0.8, "evidence_boxes": 0.4,
+	"film_reels": 0.4, "fine_steel": 0.8, "fuses": 0.4, "hull_plate": 0.8, "metal_ore": 0.8,
+	"ondra_fuel": 0.8, "ondra_gas": 0.8,
+	"parcel": 0.4, "reactor_part": 0.8, "resin": 0.8, "rich_ore": 0.8, "scrap": 0.8, "ship_parts": 0.8,
+	"stolen_plate": 0.8, "vaccine": 0.4,
 }
 const COLOURS: Array[String] = ["green", "green", "orange", "green", "white"]
 const FAR := 18.0
