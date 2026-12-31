@@ -30,7 +30,8 @@ pub enum Tell {
     Hit { ship: EntityId, at: [f32; 3], kind: Damage, on: Struck, damage: f32 },
     Happened { ship: EntityId, what: Event },
     Decoy { ship: EntityId, kind: Decoy },
-    /// Where each gun points, ship axes.
+    /// Where each manned turret points, ship axes, in the order of the ship's hardpoints. Zero for
+    /// other guns.
     Aims { ship: EntityId, aims: Vec<[f32; 3]> },
     /// A missile burst where it was, or ran out.
     MissileGone { id: EntityId, burst: bool },
