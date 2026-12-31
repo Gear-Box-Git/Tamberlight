@@ -312,6 +312,13 @@ pub fn step(
                 wick.crossing = Some(c);
             }
         }
+        let speed = ship.vel.linear - env.rest;
+        if travel && c.warmed == 0.0 && speed.length() > MAX_SPEED * 0.9 {
+            // Too fast to light: the computer slows the ship while it turns.
+            let push = ship.pose.rot.inverse() * -speed * ship.mass(spec) / spec.thrusters.push;
+            input.translate = push / push.abs().max_element().max(1.0);
+            input.assists.hold_velocity = false;
+        }
         if travel {
             // The throttle means "light the wick" here, not the ordinary engines.
             input.throttle = 0.0;

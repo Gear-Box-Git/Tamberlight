@@ -292,3 +292,15 @@ fn every_ship_takes_a_minute_whichever_way_it_faced() {
         assert!(drive.rest < 90.0, "{file} only moves the wait");
     }
 }
+
+#[test]
+fn a_ship_that_is_too_fast_slows_itself_and_then_goes() {
+    let (spec, drive) = tern();
+    for v in [DVec3::NEG_Z * 450.0, DVec3::new(300.0, 200.0, 100.0)] {
+        let (mut w, mut s) = ready(&spec, &drive, DVec3::ZERO, TO);
+        s.vel.linear = v;
+        let (e, t) = until_event(&mut w, &mut s, &spec, &drive, 200.0, |_, _| (go(), None, Env::default()));
+        println!("{v}: {t:.0} s");
+        assert!(matches!(e, Some(Event::Crossed(_))) && t < 60.0 + 35.0, "{e:?} after {t}");
+    }
+}
