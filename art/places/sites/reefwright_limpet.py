@@ -93,9 +93,9 @@ def build():
     p.put("rf_scale_stack", pol(18, -100), 80)
 
     for a in (60, 180, -60):
-        p.light(pol(5.5, a, 5.0), "#E4F0F6", 11, 14, shadow=a == 180, far=70)
+        p.light(pol(5.5, a, 5.0), "#E4F0F6", 15, 10, shadow=a == 180, far=70)
     p.light((0, 3.0, 0), "#FFE2BC", 2, 7, far=60)
-    p.light(BACK + [0, 3.2, 0], "#FFE2BC", 7, 9, far=60)
+    p.light(BACK + [0, 3.2, 0], "#FFE2BC", 8, 7.4, far=60)
     for a in (14, -14):
         p.light(pol(18.6, a, 4.2), "#FFC98A", 3, 12, far=120)
     p.probe((0, 4, 0), (26, 9, 26), "#A8B2B4", 0.8)

@@ -31,9 +31,9 @@ def build():
     bands = lambda U, V: (0.74 + 0.22 * np.cos(V / SPAN * RIBS * math.pi)) * (0.86 + 0.14 * np.sin(U * 38))
     rg.crust(m, valve, (0.06, 1), (-SPAN, SPAN), HINGE - [0, 6, -10], 0.45, out=(0.90, 0.62, 0.48), out_fn=bands, ins=(0.90, 0.85, 0.76), ins_fn=bands,
              bu=9, bv=11, mats=(rf.SHELL, rf.SHELL))
-    v = np.linspace(-SPAN, SPAN, 89)
-    lip = valve(np.ones(89), v) + [0, 0.2, 0]
-    rf.vine(m, rf.SHELL, lip, 0.42, 9, rf.BONE)
+    v = np.linspace(-SPAN, SPAN, 177)
+    lip = valve(np.ones(177), v) + [0, 0.2, 0]
+    rf.vine(m, rf.SHELL, lip, 0.42, 14, rf.BONE)
     u = np.linspace(0.06, 1, 24)
     for s in (-1, 1):
         side = valve(u, 0 * u + s * SPAN) + [0, 0.2, 0]
@@ -48,6 +48,7 @@ def build():
         line = valve(np.linspace(0.3, 0.94, 40), np.full(40, q))
         rf.vine(m, rf.SHELL, line, 0.10, 12, rf.BONE_DIM)
         rf.vine(m, "screen_lit", line - [0, 0.085, 0], 0.035, 8)
+    roof = valve(*np.meshgrid(np.linspace(0.6, 0.985, 60), np.linspace(-SPAN, SPAN, 240), indexing="ij")).reshape(-1, 3)
     for a, b in ((-52, 0.86), (-19, 0.93), (19, 0.93), (52, 0.86)):  # grown props that hold the lip
         top = valve(np.array(b), np.array(float(a)))
         foot = top * [1.06, 0, 1.03]
@@ -58,8 +59,9 @@ def build():
         m.collide((1.0, top[1], 1.0), (foot + top) / 2)
         for s in (-1, 1):
             br = top + pol(2.6, a + 90 * s)
-            br[1] = top[1] + 0.1
-            rf.vine(m, rf.SHELL, [path[8], (path[9] + br) / 2 - [0, 0.2, 0], br], [0.3, 0.2, 0.25], 8, rf.BONE)
+            near = roof[np.argmin(np.hypot(roof[:, 0] - br[0], roof[:, 2] - br[2]))]
+            br = near + [0, 0.12, 0]        # up into the roof, wherever its folds are here
+            rf.vine(m, rf.SHELL, [path[8], (path[9] + br) / 2 - [0, 0.2, 0], br], [0.3, 0.2, 0.32], 12, rf.BONE)
     p.own_mesh("valve", m)
 
     for i, x in enumerate((-9, 0, 9)):  # three bays

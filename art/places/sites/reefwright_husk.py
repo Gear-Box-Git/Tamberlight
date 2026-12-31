@@ -39,7 +39,8 @@ def left(U, V):
     q = 0.55 * np.sin(U * 21 + 1.0) + 0.45 * np.sin(V / 17 + U * 9) + 0.35 * np.sin(V / 6.1 - U * 33)
     roof = np.exp(-((V - 105) / 34) ** 2)
     front = (U - (0.035 + 0.03 * np.sin(V / 11) + 0.02 * np.sin(V / 4))) * 12
-    side = np.maximum((np.abs(U - 0.655) - 0.028) * 12, (154 - V) / 60)       # the back way out
+    side = (np.abs((U - 0.655) / 0.031) ** 2.6 + np.clip((183 - V) / 34, 0, 9) ** 2.6) ** (1 / 2.6) - 1      # the back way out, an arch broken in the wall
+    side = 0.4 * (side + 0.07 * np.sin(V / 3.1 + U * 260) + 0.05 * np.sin(V / 1.7 - U * 90))
     return np.minimum(np.minimum(front, 0.52 - q * roof), side)
 
 
@@ -131,7 +132,8 @@ def build():
     cuts = np.linspace(0, 1, 49)
     broken_shell(m, tube, lambda A, B: tube(A, B, 1.045), rg.paint((0.44, 0.44, 0.42), grime), rg.paint((0.58, 0.55, 0.49), grime))
     for a, b in zip(cuts, cuts[1:]):
-        for v0, v1 in zip(np.linspace(0, 180, 9), np.linspace(0, 180, 9)[1:]):
+        high = (0, 15, 30, 50, 70, 90, 110, 130, 150, 165, 180)
+        for v0, v1 in zip(high, high[1:]):
             if bite(np.array((a + b) / 2), np.array((v0 + v1) / 2)):
                 rg._quad_box(m, np.array([[tube(np.array(x), np.array(y)) for y in (v0, v1)] for x in (a, b)]), line(np.array((a + b) / 2)), 0.4)
     ribs(m)

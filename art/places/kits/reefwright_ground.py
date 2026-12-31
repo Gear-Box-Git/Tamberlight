@@ -117,7 +117,7 @@ def crust(m, fn, u, v, centre, t=0.35, out=(0.72, 0.70, 0.64), ins=(0.46, 0.50, 
         arches = [(d[0] + q, *d[1:]) for d, q in zip(arches, turn)]
         doors, windows, v = spans[:len(doors)], spans[len(doors):], (s, s + 360)
     cuts = list(doors) + list(windows)
-    grid = lambda ends, n, k, src: np.unique(np.round(np.concatenate([np.linspace(*ends, n)] + [[c[k], c[k + 1]] for c in src]), 6))
+    grid = lambda ends, n, k, src: np.unique(np.round(np.concatenate([np.linspace(*ends, n)] + [np.clip([c[k], c[k + 1]], *ends) for c in src]), 6))
     U, V = grid(u, 41, 0, cuts), grid(v, 73, 2, cuts)
 
     def stay(A, B, holes=cuts):
@@ -478,7 +478,7 @@ def rg_lamp(m):
 def rg_bedroll(m):
     """A made-up mattress on a groundsheet, with a lantern, a mug and a pack at the head."""
     puck(m, "leather", oval(2.25, 1.05, 8, n=48), [(0, 0.0), (0.004, 0.012)], color=0.6, bottom=False)
-    bedding(m, 2.0, 0.84, 0.012, 3, "#5A5F4C", 0.14)
+    bedding(m, 2.0, 0.84, -0.014, 3, "#5A5F4C", 0.14)
     c = np.array([-1.32, 0, 0.30])  # lantern
     m.lathe("steel_satin", [(0, 0), (0.06, 0), (0.065, 0.01), (0.065, 0.04), (0.045, 0.05)], c, seg=26, color="#6E7A70")
     m.lathe("lamp_warm", [(0.04, 0.05), (0.048, 0.08), (0.048, 0.13), (0.035, 0.155)], c, seg=22, crease=80)
