@@ -47,7 +47,7 @@ def solid_rim(m, P, at, deep, high):
         m.collide((deep, high, L + 0.02), (a0 + a1) / 2 - x * deep / 2 - [0, high / 2, 0], np.column_stack([x, [0, 1, 0], np.cross(x, [0, 1, 0])]))
 
 
-def slab(p, name, rx_, rz_, at=(0, 0, 0), tone=(0.62, 0.60, 0.55), mat="concrete", seed=1, wobble=0.05):
+def slab(p, name, rx_, rz_, at=(0, 0, 0), tone=(0.62, 0.60, 0.55), mat="concrete", seed=1, wobble=0.05, group="hull"):
     """Flat grown ground with a soft edge, rx_ by rz_ metres from the middle."""
     a = np.linspace(0, 360, 97)
     t = np.radians(a)
@@ -70,7 +70,7 @@ def slab(p, name, rx_, rz_, at=(0, 0, 0), tone=(0.62, 0.60, 0.55), mat="concrete
         half = [np.abs(out[np.sign(out[:, 0]) == s][np.argsort(np.abs(out[np.sign(out[:, 0]) == s, 2] - z))[:2], 0]).min() for z in (z0, z1) for s in (-1, 1)]
         w = max(1.0, min(half) - 0.3)
         m.collide((2 * w, 4, z1 - z0 + 0.02), at + [0, -2, (z0 + z1) / 2])
-    p.own_mesh(name, m)
+    p.own_mesh(name, m, group=group)
 
 
 def pad(p, at, yaw=0.0, name="pad", **k):
@@ -219,6 +219,36 @@ def indoors(p, name, at, size):
     x, y, z = size
     for i, (a, b) in enumerate(((0.92, 0.42), (0.42, 0.92), (0.70, 0.70))):
         p.volume(name if i == 0 else f"{name}_{i + 1}", "interior", at, (x * a, y, z * b))
+
+
+def two_skins(p, name, m, fn, centre, u=(0, 1), floor=None):
+    """Puts a round house into the place as two models: `name`, all that is seen from its room, and `name`_out, its
+    outside. The outside goes in the group "hull", which the fill light of the rooms leaves alone, so that no house
+    glows by itself at night. `floor` is (material, colour) of a floor for the room, for one that stands on the ground."""
+    c = np.asarray(centre, float)
+    U, V = np.meshgrid(np.linspace(*u, 60), np.arange(-180, 180, 3.0), indexing="ij")
+    g = (fn(U, V) - c).reshape(-1, 3)
+    far = np.linalg.norm(g, axis=1)
+    g = g / far[:, None]
+    skins = Mesh(), Mesh()
+    skins[0].col = m.col
+    for mat, parts in m.parts.items():
+        for pos, nrm, uv, col, idx in parts:
+            q = pos[idx].mean(1) - c
+            r = np.linalg.norm(q, axis=1)
+            d = q / np.maximum(r, 1e-9)[:, None]
+            near = np.concatenate([(e @ g.T).argmax(1) for e in np.array_split(d, len(d) // 2000 + 1)])
+            out = mat != "glass" and np.median(r - far[near]) > 0.2      # each surface goes whole
+            skins[int(out)].parts.setdefault(mat, []).append((pos, nrm, uv, col, idx))
+    if floor:
+        mat, rgb, y = floor
+        a = np.arange(0, 361, 5.0)
+        e = fn(0 * a + u[0], a)
+        mid = np.array([e[:-1, 0].mean(), 0, e[:-1, 2].mean()])
+        edge = (e - mid) * [1, 0, 1] * (1 + 0.15 / np.linalg.norm((e - mid)[:, [0, 2]], axis=1))[:, None]
+        surf(skins[0], mat, lambda S, K: mid + [0, y + 0.012, 0] + edge[K.astype(int)] * S[..., None], np.linspace(0, 1, 5), np.arange(len(a)), mid - [0, 60, 0], color=rgb, flat=(0, 2))
+    p.own_mesh(name, skins[0])
+    p.own_mesh(f"{name}_out", skins[1], group="hull")
 
 
 def door_hole(fn, a, w, h, axis=(0, 0, 0)):

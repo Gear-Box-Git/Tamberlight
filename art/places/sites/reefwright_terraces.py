@@ -66,7 +66,7 @@ def terrace(p, k):
         for c in run[2:-1]:  # level blocks, so that nobody stands on a slope
             top = c[1] + c[3] - 0.14 - (y - RISE)
             m.collide((1.3 * c[3], top, 0.26), (c[0], y - RISE + top / 2, c[2]))
-    p.own_mesh(f"terrace_{k + 1}", m)
+    p.own_mesh(f"terrace_{k + 1}", m, group="hull")
 
 
 def house(p):
@@ -80,7 +80,7 @@ def house(p):
     rg.crust(m, fn, (0, 1), (-180, 180), axis - [0, 0.8, 0], 0.4, out=(0.86, 0.62, 0.50), out_fn=ridge, ins=(0.78, 0.66, 0.54), bu=7, bv=20,
              doors=[hole], arches=[(0, 2.0, 2.4, axis)], windows=panes, mats=(rf.SHELL, rf.SHELL), low=3)
     m.cyl(rf.SHELL, 0.14, 0.42, axis + [0, 5.36, 0], seg=16, color=rf.BONE_DIM, bevel=0.03)      # plug at the crown
-    p.own_mesh("house", m)
+    rg.two_skins(p, "house", m, fn, axis - [0, 0.8, 0], floor=("concrete", (0.70, 0.62, 0.52), y))
     rg.porch(p, "house", 0, far - 0.6, near + 0.8, axis=axis, inner=False, room=fn)
     at = lambda r, a: axis + pol(r, a)
     p.put("rf_bunk", at(3.7, -115), 65)

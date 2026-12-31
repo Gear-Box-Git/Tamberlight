@@ -40,7 +40,7 @@ def build():
         rf.vine(m, rf.SHELL, c + (q - c) * 1.075, np.linspace(0.30, 0.06, 7), 16, rf.BONE)
         rg.solid_along(m, c + (q - c) * 1.075, np.linspace(0.30, 0.06, 7))
     m.cyl(rf.SHELL, 0.12, 0.42, (0, 4.55, 0), seg=16, color=rf.BONE_DIM, bevel=0.03)      # plug at the crown
-    p.own_mesh("shell", m)
+    rg.two_skins(p, "shell", m, fn, c, floor=("concrete", (0.68, 0.71, 0.73), 0))
     rg.porch(p, "main", 0, far - 0.6, near + 1.9, 1.7, 2.3, room=fn)
 
     for i, (x, z, yaw) in enumerate(((-1.6, -3.1, 0), (1.6, -3.1, 0), (-5.4, 0.2, 90))):

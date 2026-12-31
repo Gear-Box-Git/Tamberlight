@@ -39,7 +39,7 @@ def build():
     y = np.linspace(1.5, H * 0.97, 230)  # the seam that winds up the outside
     seam = pol(radius(y) + 0.42, y / PITCH * 360 % 360, y)
     rf.vine(m, rf.SHELL, seam, 0.30 * np.clip(1 - y / H, 0.12, 1), 14, rf.BONE)
-    p.own_mesh("shell", m)
+    rg.two_skins(p, "shell", m, wall, (0, 14, 0), (0, 0.985), ("concrete", (0.62, 0.55, 0.45), 0))
     rg.porch(p, "main", 0, far - 0.7, near + 1.2, room=wall)
 
     inner = lambda y: radius(y) * 1.02      # the ramp keeps pace with the whorls, so its edge meets the wall

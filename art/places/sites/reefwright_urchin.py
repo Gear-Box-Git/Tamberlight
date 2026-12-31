@@ -53,7 +53,7 @@ def build():
         q = np.array([pol(5.6, a, 5.4), pol(6.6, a, 3.6), pol(7.2, a, 1.6), pol(7.6, a, -0.6)])
         rf.vine(m, rf.SHELL, q, [0.75, 0.55, 0.42, 0.62], 28, rf.BONE)
         rg.solid_along(m, q, [0.75, 0.55, 0.42, 0.62], 6)
-    p.own_mesh("ball", m)
+    rg.two_skins(p, "ball", m, ball, C, (0.01, 1))
 
     r = Mesh()
     rg.ramp(r, lambda y: IN + 2.2 + 0 * y, 2.2, 0, FLOOR, DOOR + 6, DOOR + 354, rail=(True, True), step=6, kerb=(0.993, 0.986))

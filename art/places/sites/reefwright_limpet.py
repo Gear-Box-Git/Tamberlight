@@ -50,7 +50,7 @@ def limpet(p, name, R, H, axis, ridges, doors, seed):
     rf.surf(m, "glass", lambda U, V: top + (ring[V.astype(int)] - top) * U[..., None] + [0, 1, 0] * ((1 - U ** 2) * 0.05 * R)[..., None],
             np.linspace(0, 1, 5), np.arange(49), top - [0, 9, 0])
     m.collide((0.3 * R, 0.4, 0.3 * R), top + [0, 0.4, 0])
-    p.own_mesh(name, m)
+    rg.two_skins(p, name, m, fn, c, (0, 0.93), ("concrete", (0.68, 0.71, 0.73), axis[1]))
     return [h[1:] for h in holes], fn
 
 
