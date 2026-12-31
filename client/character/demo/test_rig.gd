@@ -2,7 +2,7 @@ extends SceneTree
 ## Headless checks of PersonRig. Exit code 1 if any fails.
 
 const BODY := "res://assets/character/body_m.glb"
-const SUIT := "res://assets/character/suit_m.glb"
+const SUIT := "res://assets/character/suit_dray_body_m.glb"
 const Course := preload("res://character/demo/course.gd")
 const DT := 1.0 / 60.0
 
@@ -119,6 +119,23 @@ func _first_person() -> void:
 	check(not parts["helmet"].visible and parts["skin_head"].visible, "helmet comes off")
 	rig.set_first_person(false)
 	check(parts["skin_head"].layers == 1, "head is back in third person")
+	rig.light_layer = 1 << 10
+	check(["skin_head", "gloves"].all(func(n): return parts[n].layers == 1 << 10), "aboard, lit by the ship's own lights")
+	rig.set_first_person(true)
+	check(parts["skin_head"].layers == own and parts["gloves"].layers == 1 << 10, "and the own head stays hidden there")
+	var cam: Camera3D = load("res://character/person_camera.gd").new()
+	cam.rig = rig
+	cam.third_person = true
+	root.add_child(cam)
+	cam.snap()
+	for i in 60:
+		cam.follow(DT)
+	var far: float = cam.global_position.z
+	cam.wall_probe = func(from: Vector3, move: Vector3, radius: float) -> float:
+		return clampf((1.0 - radius - from.z) / move.z, 0.0, 1.0) if move.z > 0.0 else 1.0
+	cam.follow(DT)
+	check(far > 1.5 and cam.global_position.z < 0.9, "the camera stops at walls it is told of (%.2f, then %.2f m back)" % [far, cam.global_position.z])
+	cam.free()
 	rig.free()
 
 
