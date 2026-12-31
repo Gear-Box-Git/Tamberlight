@@ -75,7 +75,7 @@ def lift(p, z, CY, name, seconds, low, high):
     sl(m, "mid", -r, r, -0.6, top, z + r, z + r + 0.3, bevel=0, solid=True)
     sl(m, "mid", -r, r, H, CY - 0.3, z - r - 0.3, z - r, bevel=0, solid=True)
     sl(m, "belly", -r, r, -0.9, -0.6, z - r, z + r, bevel=0, solid=True)
-    sl(m, "belly", -r, r, top, top + 0.3, z - r, z + r, bevel=0, solid=True)
+    sl(m, "belly", -r - 0.3, r + 0.3, top, top + 0.3, z - r - 0.35, z + r + 0.3, bevel=0, solid=True)
     for k in range(int((CY + 0.1) // 4)):
         y = 2.9 + 4 * k
         for s in (-1, 1):
@@ -85,7 +85,7 @@ def lift(p, z, CY, name, seconds, low, high):
     for s in (-1, 1):
         m.box("steel", (0.12, top, 0.16), (s * 0.9, top / 2 - 0.3, z + r - 0.08), bevel=0)
     for y in (0, CY):  # sills between the doorways and the platform
-        sl(m, "deck", -r, r, y - 0.3, y, z - 2.25, z - 1.76, bevel=0, solid=True)
+        sl(m, "deck", -r, r, y - 0.3, y, z - 2.25, z - 1.75, bevel=0, solid=True)
     for y, h in ((0, H + 0.02), (CY, H + 0.62)):  # the shaft side of each doorway, so that nobody looks past the door
         w, dh = DOOR
         plate(m, "mid", [(-2.1, 0), (2.1, 0), (2.1, h), (-2.1, h)], 0.12, (0, y, z - 2.12), holes=[[(a, max(b, 0.001)) for a, b in oct_door(w + 0.02, dh + 0.01)]])

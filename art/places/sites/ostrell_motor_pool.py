@@ -50,6 +50,9 @@ def build():
         back = lambda x0, x1, y0, y1: [q - r @ np.array([0, 0, 0.75]) for q in (F(x0, x1, y0, y1)[i] for i in (1, 0, 3, 2))]
         for a, b, y0, y1 in ((edges[0], edges[1], 0, LH), (edges[2], edges[3], 0, LH), (edges[4], edges[5], 0, LH), (edges[0], edges[5], LH, W)):
             armour(m, back(a, b, y0, y1), g, 2.2, (2.4, 5), (0.02, 0.07), (0.7, 1.0), "sage", 0, solid=0.3)
+        bx(m, "mid", (2 * X + 1.7, 0.2, 0.86), r @ np.array([0, W + 0.02, Z + 0.01]), r, bevel=0.03)  # coping over the double wall
+        for s in (-1, 1):  # corner posts
+            m.beam(mc("mid")[0], (s * (X + 1.05), -2, e * (Z + 0.05)), (s * (X + 0.15), W + 0.1, e * (Z + 0.05)), 0.9, 0.9, color=mc("mid")[1])
         for x in ls:
             for s in (-1, 1):
                 bx(m, "yellow", (0.35, LH, 1.0), r @ np.array([x + s * (LW + 0.1), LH / 2, Z + 0.2]), r, bevel=0.04, solid=True)
@@ -63,6 +66,7 @@ def build():
                 bx(d, "grey" if j % 2 else "mid", (2 * LW, 0.47, 0.16), (0, 0.25 + 0.5 * j, 0), bevel=0.03)
             for j in range(9):
                 bx(d, "yellow" if j % 2 else "black", (1.0, 0.24, 0.02), (-LW + 0.5 + j, 0.3, e * 0.09), bevel=0)
+            bx(d, "belly", (2 * LW, LH - 0.04, 0.06), (0, LH / 2 + 0.01, 0), bevel=0)  # the slats overlap: no daylight between them
             d.collide((2 * LW, LH, 0.2), (0, LH / 2, 0))
             p.moving(f"bay_{side}_{i + 1}", "bay", d, (x, 0, e * (Z - 0.3)), (0, LH - 0.1, 0), 4.0, radius=3.0, use_at=(x + (LW + 1.0) * (1 if i == 0 else -1), 0, e * (Z - 2.2)))
     # sawtooth roof: five steep glazed faces to the north, long armoured backs

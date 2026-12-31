@@ -75,7 +75,7 @@ def hull(p):
             if not real:
                 p.light(at + R @ np.array([0, 9, -5]), "#F6E6CC", 7, 24, far=700)
         armour(m, cut(q, (x + L / 2) / L, 1, t0, t1), g, solid=2.0)
-    m.collide((MW, 0.4, 5), (0, -0.2, -77.5))
+    m.collide((MW, 0.4, 4.4), (0, -0.2, -77.2))
     # the three steps
     for i in range(8):
         q = side(BAND, SLOPE, i)
@@ -168,11 +168,11 @@ def hangar(p):
         for i in (3, 4) if s > 0 else (4,):  # hand rails where no gear stands, from frame to frame
             z = HZ0 + 3.6 + 6.8 * i
             for y in (0.6, 1.15):
-                m.rod("yellow", (x - s * 0.75, y, z + 0.3), (x - s * 0.75, y, z + 6.5), 0.03, seg=14)
+                m.rod("yellow", (x - s * 0.66, y, z + 0.3), (x - s * 0.66, y, z + 6.5), 0.03, seg=12)
             for t in (2.3, 4.5):
-                m.rod("yellow", (x - s * 0.75, 0, z + t), (x - s * 0.75, 1.15, z + t), 0.03, seg=14)
-                m.cyl("steel_dark", 0.07, 0.014, (x - s * 0.75, 0, z + t), seg=18)
-            m.collide((0.1, 1.2, 6.2), (x - s * 0.75, 0.6, z + 3.4))
+                m.rod("yellow", (x - s * 0.66, 0, z + t), (x - s * 0.66, 1.15, z + t), 0.03, seg=12)
+                m.cyl("steel_dark", 0.07, 0.014, (x - s * 0.66, 0, z + t), seg=16)
+            m.collide((0.1, 1.2, 6.2), (x - s * 0.66, 0.6, z + 3.4))
         for k, (y, r, c) in enumerate(((7.4, 0.22, "steel_dark"), (8.0, 0.12, "orange"), (8.4, 0.12, "steel"))):
             m.rod(c, (x - s * 0.45, y, HZ0), (x - s * 0.45, y, HZ1), r, seg=20)
         # shut the slot between the mouth of the bay and the wall, and the one beside the door to the passage
