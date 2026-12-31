@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v7
       # Exports the game, then starts the exported program and flies the demo.
       - run: python tools/build/build.py --export
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: tamberlight-${{ matrix.system }}
           path: build/${{ matrix.system }}

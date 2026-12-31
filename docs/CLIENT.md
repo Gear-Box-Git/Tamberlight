@@ -1,6 +1,6 @@
 # The client, for people adding to it
 
-Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly the demo without a screen, or `--capture picture.png` to save one frame (Linux, needs `xvfb` and `mesa-vulkan-drivers`). The script fetches Godot 4.8 if you don't have it. Run it again after changing Rust code or adding assets.
+Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly the demo without a screen and run every `client/<folder>/tests/run.gd` (a SceneTree script that quits with 1 on failure), or `--capture picture.png` to save one frame (Linux, needs `xvfb` and `mesa-vulkan-drivers`). The script fetches Godot 4.8 if you don't have it. Run it again after changing Rust code or adding assets.
 
 Until the server is joined up, `host_local` plays a built-in demonstration: one box flying between two points with you in it.
 

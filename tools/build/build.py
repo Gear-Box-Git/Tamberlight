@@ -3,7 +3,8 @@
 
   build.py              debug build, then let Godot import new files
   build.py --run        the same, then start the game
-  build.py --smoke      the same, then start without a screen, fly the demo, and fail on any error
+  build.py --smoke      the same, then start without a screen, fly the demo, run every
+                        client/*/tests/run.gd, and fail on any error
   build.py --capture P  the same, then save one picture to P (needs xvfb-run and a Vulkan driver)
   build.py --export     release build and a playable folder in build/<system>
 
@@ -90,9 +91,17 @@ def main():
     a = p.parse_args()
     library(a.release or a.export)
     g = godot()
+    # Godot crashes if it first meets the Rust library half way through an import, so list it beforehand.
+    listed = CLIENT / ".godot/extension_list.cfg"
+    if not listed.exists():
+        listed.parent.mkdir(exist_ok=True)
+        listed.write_text("res://tamberlight.gdextension\n")
     checked([g, "--headless", "--path", str(CLIENT), "--import"], 1200)
     if a.smoke:
         checked([g, "--headless", "--path", str(CLIENT), "--", "--smoke"], 120, "SMOKE OK")
+        # Any folder can have tests/run.gd: a SceneTree script that quits with 1 on failure.
+        for test in sorted(CLIENT.glob("*/tests/run.gd")):
+            checked([g, "--headless", "--path", str(CLIENT), "-s", "res://" + test.relative_to(CLIENT).as_posix()], 300)
     if a.capture:
         out = Path(a.capture).resolve()
         checked(["xvfb-run", "-a", g, "--path", str(CLIENT), "--resolution", "1280x720", "--audio-driver", "Dummy", "--", f"--capture={out}"], 600, "CAPTURED")
