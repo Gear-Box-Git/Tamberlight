@@ -1,7 +1,7 @@
-use crate::{Closed, Content, CrewMember, Goal, ItemInfo, ItemKind, Job, Player};
+use crate::{Closed, Content, CrewMember, Goal, ItemInfo, ItemKind, Job, Listing, Order, Player, Posting, Prop, ShareOwed, Step, Verb, Why};
 use serde::{de::DeserializeOwned, Serialize};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::BTreeMap,
     fmt,
 };
 use tl_core::{msg::{GameEvent, JobCard, Refusal}, AccountId, ItemId, TxId};
@@ -10,6 +10,10 @@ use tl_ledger::{derive_id, npc_account, Batch, Entry, Holder, Ledger, LedgerErro
 pub const KIND_JOB: &str = "job";
 pub const KIND_ITEM: &str = "item";
 pub const KIND_PLAYER: &str = "player";
+pub const KIND_POSTING: &str = "posting";
+pub const KIND_SHARE: &str = "share";
+pub const KIND_LISTING: &str = "listing";
+pub const KIND_ORDER: &str = "order";
 pub const MAX_CREW: usize = 12;
 
 /// What every request carries.
@@ -23,7 +27,7 @@ pub struct Ctx {
     /// Unix seconds, from the server's clock.
     pub now: u64,
     /// The server's own records to save in the same transaction, such as where a crate lies.
-    /// Do not use this crate's kinds: `job`, `item`, `player`.
+    /// Do not use this crate's kinds, the `KIND_` constants.
     pub records: Vec<RecordChange>,
 }
 
@@ -88,6 +92,8 @@ pub enum Notice {
     Paid { to: AccountId, amount: i64, balance: i64 },
     /// Play a line from `data/dialogue`.
     Say { to: AccountId, line: String },
+    /// Build these for the job, tagged with its id, and take them away when it closes.
+    Setup { job: u64, props: Vec<Prop> },
     CrateAppeared { item: ItemId, good: String, site: String },
     /// Taken behind the counter, called back or destroyed: remove it from the world.
     CrateGone { item: ItemId },
@@ -98,42 +104,76 @@ pub enum Notice {
     Reloaded,
 }
 
-/// A job this player could accept now. The terms are in `data/jobs/board` under `def`.
+/// A job this player could accept now. `def` is a key into [`Content::jobs`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Offer {
     pub id: u64,
     pub def: String,
 }
 
-/// Everything one call changes. Memory is touched only after it is saved.
+/// Everything one call changes. Memory is touched only after it is saved. `None` deletes.
 #[derive(Default)]
-struct Change {
-    entries: Vec<Entry>,
-    records: Vec<RecordChange>,
-    jobs: Vec<Job>,
-    closed: Vec<u64>,
-    items: Vec<(ItemId, Option<ItemInfo>)>,
-    players: Vec<(AccountId, Player)>,
-    notices: Vec<Notice>,
+pub(crate) struct Change {
+    pub entries: Vec<Entry>,
+    pub records: Vec<RecordChange>,
+    pub jobs: BTreeMap<u64, Option<Job>>,
+    pub items: BTreeMap<ItemId, Option<ItemInfo>>,
+    pub players: BTreeMap<AccountId, Option<Player>>,
+    pub postings: BTreeMap<u64, Option<Posting>>,
+    pub shares: BTreeMap<u64, Option<ShareOwed>>,
+    pub listings: BTreeMap<u64, Option<Listing>>,
+    pub orders: BTreeMap<u64, Option<Order>>,
+    pub notices: Vec<Notice>,
     /// Paid notices need the balance after saving.
-    paid: Vec<(AccountId, i64)>,
+    pub paid: Vec<(AccountId, i64)>,
+}
+
+impl Change {
+    pub fn with(records: Vec<RecordChange>) -> Self {
+        Self { records, ..Self::default() }
+    }
+    /// Moves spendable credits between two accounts and tells both.
+    pub fn pay(&mut self, from: AccountId, to: AccountId, amount: i64) {
+        if amount != 0 {
+            self.entries.extend(Entry::credits(Holder::wallet(from), Holder::wallet(to), amount));
+            self.paid.extend([(from, -amount), (to, amount)]);
+        }
+    }
 }
 
 pub struct Jobs<S> {
-    ledger: Ledger<S>,
-    content: Content,
-    jobs: BTreeMap<u64, Job>,
-    items: HashMap<ItemId, ItemInfo>,
-    players: HashMap<AccountId, Player>,
+    pub(crate) ledger: Ledger<S>,
+    pub(crate) content: Content,
+    pub(crate) jobs: BTreeMap<u64, Job>,
+    pub(crate) items: BTreeMap<ItemId, ItemInfo>,
+    pub(crate) players: BTreeMap<AccountId, Player>,
+    pub(crate) postings: BTreeMap<u64, Posting>,
+    pub(crate) shares: BTreeMap<u64, ShareOwed>,
+    pub(crate) listings: BTreeMap<u64, Listing>,
+    pub(crate) orders: BTreeMap<u64, Order>,
     notices: Vec<Notice>,
     /// `Ledger::reloads` when the rest was last read.
     loaded: Option<u64>,
+    offer_all: bool,
 }
 
 impl<S: Storage> Jobs<S> {
     /// Loads everything saved, and gives computer-run clients their starting money the first time.
     pub fn open(ledger: Ledger<S>, content: Content) -> Result<Self, JobError> {
-        let mut j = Self { ledger, content, jobs: BTreeMap::new(), items: HashMap::new(), players: HashMap::new(), notices: Vec::new(), loaded: None };
+        let mut j = Self {
+            ledger,
+            content,
+            jobs: BTreeMap::new(),
+            items: BTreeMap::new(),
+            players: BTreeMap::new(),
+            postings: BTreeMap::new(),
+            shares: BTreeMap::new(),
+            listings: BTreeMap::new(),
+            orders: BTreeMap::new(),
+            notices: Vec::new(),
+            loaded: None,
+            offer_all: false,
+        };
         j.ready()?;
         j.notices.clear();
         let floats: Vec<_> = j.content.clients.iter().map(|(key, c)| (npc_account(key), c.credits)).collect();
@@ -147,17 +187,20 @@ impl<S: Storage> Jobs<S> {
     }
 
     /// Reads everything again after a storage failure left it unclear what was saved.
-    fn ready(&mut self) -> Result<(), JobError> {
+    pub(crate) fn ready(&mut self) -> Result<(), JobError> {
         if self.ledger.needs_reload() {
             self.ledger.reload()?;
         }
         if self.loaded != Some(self.ledger.reloads()) {
-            let jobs = load::<u64, Job, S>(&mut self.ledger, KIND_JOB, |k| k.parse().ok())?;
-            let items = load(&mut self.ledger, KIND_ITEM, |k| u128::from_str_radix(k, 16).ok().map(ItemId))?;
-            let players = load(&mut self.ledger, KIND_PLAYER, |k| u128::from_str_radix(k, 16).ok().map(AccountId))?;
-            self.jobs = jobs.into_iter().collect();
-            self.items = items.into_iter().collect();
-            self.players = players.into_iter().collect();
+            let number = |k: &str| k.parse().ok();
+            let hex = |k: &str| u128::from_str_radix(k, 16).ok();
+            self.jobs = load(&mut self.ledger, KIND_JOB, number)?;
+            self.items = load(&mut self.ledger, KIND_ITEM, |k| hex(k).map(ItemId))?;
+            self.players = load(&mut self.ledger, KIND_PLAYER, |k| hex(k).map(AccountId))?;
+            self.postings = load(&mut self.ledger, KIND_POSTING, number)?;
+            self.shares = load(&mut self.ledger, KIND_SHARE, number)?;
+            self.listings = load(&mut self.ledger, KIND_LISTING, number)?;
+            self.orders = load(&mut self.ledger, KIND_ORDER, number)?;
             self.loaded = Some(self.ledger.reloads());
             self.notices.push(Notice::Reloaded);
         }
@@ -165,51 +208,53 @@ impl<S: Storage> Jobs<S> {
     }
 
     /// True if this request was already carried out, so there is nothing left to do.
-    fn repeated(&mut self, tx: TxId) -> Result<bool, JobError> {
+    pub(crate) fn repeated(&mut self, tx: TxId) -> Result<bool, JobError> {
         self.ready()?;
         Ok(self.ledger.applied(tx)?.is_some())
     }
 
-    fn save(&mut self, tx: TxId, mut c: Change) -> Result<Outcome, JobError> {
+    pub(crate) fn save(&mut self, tx: TxId, mut c: Change) -> Result<Outcome, JobError> {
         let mut records = std::mem::take(&mut c.records);
-        for j in &mut c.jobs {
+        for j in c.jobs.values_mut().flatten() {
             j.rev += 1;
-            records.push(RecordChange::put(KIND_JOB, j.id.to_string(), json(j)));
         }
-        for id in &c.closed {
-            records.push(RecordChange::delete(KIND_JOB, id.to_string()));
-        }
-        for (id, info) in &c.items {
-            let key = format!("{:032x}", id.0);
-            records.push(match info {
-                Some(i) => RecordChange::put(KIND_ITEM, key, json(i)),
-                None => RecordChange::delete(KIND_ITEM, key),
-            });
-        }
-        for (id, p) in &c.players {
-            records.push(RecordChange::put(KIND_PLAYER, format!("{:032x}", id.0), json(p)));
-        }
+        record(&mut records, KIND_JOB, &c.jobs, u64::to_string);
+        record(&mut records, KIND_ITEM, &c.items, |k| format!("{:032x}", k.0));
+        record(&mut records, KIND_PLAYER, &c.players, |k| format!("{:032x}", k.0));
+        record(&mut records, KIND_POSTING, &c.postings, u64::to_string);
+        record(&mut records, KIND_SHARE, &c.shares, u64::to_string);
+        record(&mut records, KIND_LISTING, &c.listings, u64::to_string);
+        record(&mut records, KIND_ORDER, &c.orders, u64::to_string);
         if self.ledger.commit(Batch { tx, entries: c.entries, records })? == Outcome::AlreadyApplied {
             return Ok(Outcome::AlreadyApplied);
         }
-        for j in c.jobs {
-            self.jobs.insert(j.id, j);
-        }
-        for id in c.closed {
-            self.jobs.remove(&id);
-        }
-        for (id, info) in c.items {
-            match info {
-                Some(i) => self.items.insert(id, i),
-                None => self.items.remove(&id),
-            };
-        }
-        self.players.extend(c.players);
+        update(&mut self.jobs, c.jobs);
+        update(&mut self.items, c.items);
+        update(&mut self.players, c.players);
+        update(&mut self.postings, c.postings);
+        update(&mut self.shares, c.shares);
+        update(&mut self.listings, c.listings);
+        update(&mut self.orders, c.orders);
         self.notices.append(&mut c.notices);
-        for (to, amount) in c.paid {
+        for (to, amount) in c.paid.into_iter().filter(|(to, _)| self.players.contains_key(to)) {
             self.notices.push(Notice::Paid { to, amount, balance: self.ledger.credits(to) });
         }
         Ok(Outcome::Applied)
+    }
+
+    /// The player as this change leaves them, to be changed further.
+    pub(crate) fn player_in<'c>(&self, c: &'c mut Change, who: AccountId) -> Option<&'c mut Player> {
+        let now = self.players.get(&who)?;
+        c.players.entry(who).or_insert_with(|| Some(now.clone())).as_mut()
+    }
+
+    pub(crate) fn steps(&self, job: &Job) -> &[Step] {
+        self.content.def(&job.def).map(|d| d.steps.as_slice()).unwrap_or_default()
+    }
+
+    /// Also offers work that is not open yet, for tests and for trying things out.
+    pub fn offer_all(&mut self, yes: bool) {
+        self.offer_all = yes;
     }
 
     // Reading
@@ -256,7 +301,8 @@ impl<S: Storage> Jobs<S> {
             .filter(|(key, d)| {
                 let busy = self.jobs.values().any(|j| j.leader == who && j.def == **key);
                 let funded = d.paid_by_mint || self.ledger.credits(npc_account(&d.client)) >= d.pay;
-                !busy && funded && !(d.once && done(key)) && d.after.as_ref().is_none_or(|a| done(a))
+                let ready = (d.open || self.offer_all) && p.trust(&d.client) >= d.trust;
+                ready && !busy && funded && !(d.once && done(key)) && d.after.as_ref().is_none_or(|a| done(a))
             })
             .map(|(key, _)| Offer { id: self.offer_id(key, who, p), def: key.clone() })
             .collect()
@@ -286,8 +332,9 @@ impl<S: Storage> Jobs<S> {
         let mut c = Change::default();
         c.entries.extend(Entry::credits(mint.clone(), Holder::wallet(who), n.credits));
         c.entries.extend(Entry::item(mint, Holder::new(who, Place::Site(n.site)), ship));
-        c.items.push((ship, Some(ItemInfo { kind: ItemKind::Ship { model: n.ship }, condition: 1000, knocks: 0 })));
-        c.players.push((who, Player { first_ship: ship, taken: BTreeMap::new(), done: BTreeMap::new() }));
+        c.items.insert(ship, Some(ItemInfo::new(ItemKind::Ship { model: n.ship })));
+        let player = Player { first_ship: ship, taken: BTreeMap::new(), done: BTreeMap::new(), trust: BTreeMap::new(), given: (0, 0) };
+        c.players.insert(who, Some(player));
         self.save(TxId(derive_id("new_player", &[who.0])), c)?;
         Ok(ship)
     }
@@ -327,7 +374,7 @@ impl<S: Storage> Jobs<S> {
         }
     }
 
-    fn at(&self, site: Option<&str>) -> Result<Place, JobError> {
+    pub(crate) fn at(&self, site: Option<&str>) -> Result<Place, JobError> {
         match site {
             None => Ok(Place::Loose),
             Some(s) if self.content.sites.contains_key(s) => Ok(Place::Site(s.to_owned())),
@@ -350,16 +397,7 @@ impl<S: Storage> Jobs<S> {
         if self.jobs.contains_key(&id) {
             return Err(Refusal::Gone.into());
         }
-        let mut crew = vec![CrewMember { who: leader, weight: leader_weight }];
-        crew.extend_from_slice(party);
-        if crew.len() > MAX_CREW {
-            return Err(Refusal::NoSpace.into());
-        }
-        for (i, m) in crew.iter().enumerate() {
-            if m.weight == 0 || !self.players.contains_key(&m.who) || crew[..i].iter().any(|o| o.who == m.who) {
-                return Err(Refusal::Invalid.into());
-            }
-        }
+        let crew = self.crew(leader, leader_weight, party)?;
         let d = self.content.jobs[&key].clone();
         if d.paid_by_mint && !party.is_empty() {
             // Otherwise throwaway accounts could pass their one-off pay to a main account.
@@ -370,22 +408,12 @@ impl<S: Storage> Jobs<S> {
         }
         let client = npc_account(&d.client);
         let payer = if d.paid_by_mint { MINT } else { client };
-        let mut player = self.players[&leader].clone();
-        *player.taken.entry(key.clone()).or_default() += 1;
-
-        let mut c = Change { records: ctx.records, ..Change::default() };
+        let mut c = Change::with(ctx.records);
+        if let Some(p) = self.player_in(&mut c, leader) {
+            *p.taken.entry(key.clone()).or_default() += 1;
+        }
         c.entries.extend(Entry::credits(Holder::wallet(payer), Holder::new(client, Place::Escrow(id)), d.pay));
-        if d.deposit > 0 {
-            c.entries.extend(Entry::credits(Holder::wallet(leader), Holder::new(leader, Place::Escrow(id)), d.deposit));
-            c.paid.push((leader, -d.deposit));
-        }
-        let crates: Vec<ItemId> = (0..d.crates).map(|n| ItemId(derive_id("job.crate", &[id.into(), n.into()]))).collect();
-        for item in &crates {
-            c.entries.extend(Entry::item(Holder::wallet(MINT), Holder::new(client, Place::Site(d.from.clone())), *item));
-            let kind = ItemKind::Crate { good: d.good.clone(), job: Some(id) };
-            c.items.push((*item, Some(ItemInfo { kind, condition: 1000, knocks: 0 })));
-            c.notices.push(Notice::CrateAppeared { item: *item, good: d.good.clone(), site: d.from.clone() });
-        }
+        self.hold_deposit(leader, id, d.deposit, &mut c);
         let after = |m: u32| ctx.now + u64::from(m) * 60;
         let job = Job {
             id,
@@ -396,9 +424,16 @@ impl<S: Storage> Jobs<S> {
             crew,
             from: d.from,
             to: d.to,
-            crates,
+            crates: Vec::new(),
             settled: BTreeMap::new(),
             stage: 0,
+            reached: 0,
+            progress: BTreeMap::new(),
+            to_come: d.crates,
+            ship: None,
+            lost: 0,
+            score: None,
+            contract: None,
             pay: d.pay,
             deposit: d.deposit,
             late_loses: d.late_loses,
@@ -408,10 +443,60 @@ impl<S: Storage> Jobs<S> {
             expires: d.expires_minutes.map(after),
             rev: 0,
         };
-        self.announce(&job, &mut c);
-        c.players.push((leader, player));
-        c.jobs.push(job);
+        if !d.setup.is_empty() {
+            c.notices.push(Notice::Setup { job: id, props: d.setup });
+        }
+        self.go_on(job, true, ctx.now, &mut c);
         self.save(ctx.tx, c)
+    }
+
+    pub(crate) fn crew(&self, leader: AccountId, leader_weight: u16, party: &[CrewMember]) -> Result<Vec<CrewMember>, JobError> {
+        let mut crew = vec![CrewMember { who: leader, weight: leader_weight }];
+        crew.extend_from_slice(party);
+        if crew.len() > MAX_CREW {
+            return Err(Refusal::NoSpace.into());
+        }
+        for (i, m) in crew.iter().enumerate() {
+            if m.weight == 0 || !self.players.contains_key(&m.who) || crew[..i].iter().any(|o| o.who == m.who) {
+                return Err(Refusal::Invalid.into());
+            }
+        }
+        Ok(crew)
+    }
+
+    pub(crate) fn hold_deposit(&self, leader: AccountId, id: u64, deposit: i64, c: &mut Change) {
+        if deposit > 0 {
+            c.entries.extend(Entry::credits(Holder::wallet(leader), Holder::new(leader, Place::Escrow(id)), deposit));
+            c.paid.push((leader, -deposit));
+        }
+    }
+
+    /// Saves a job after something changed: brings out crates that are due, tells the crew, and ends
+    /// it if nothing is left to do.
+    pub(crate) fn go_on(&self, mut job: Job, announce: bool, now: u64, c: &mut Change) {
+        let steps = self.steps(&job);
+        job.restage(steps);
+        let due = self.content.def(&job.def).filter(|d| job.to_come > 0 && job.stage >= d.crates_at_step);
+        if let Some(d) = due {
+            for n in 0..job.to_come {
+                let item = ItemId(derive_id("job.crate", &[job.id.into(), n.into()]));
+                c.entries.extend(Entry::item(Holder::wallet(MINT), Holder::new(job.client, Place::Site(job.from.clone())), item));
+                c.items.insert(item, Some(ItemInfo::new(ItemKind::Crate { good: d.good.clone(), job: Some(job.id) })));
+                c.notices.push(Notice::CrateAppeared { item, good: d.good.clone(), site: job.from.clone() });
+                job.crates.push(item);
+            }
+            job.to_come = 0;
+        }
+        let stuck = !job.settled.is_empty() && job.to_come == 0 && job.waiting().next().is_none() && job.settled.values().all(Option::is_none);
+        if stuck || (!steps.is_empty() && job.finished(steps)) || (steps.is_empty() && job.waiting().next().is_none()) {
+            let how = if job.settled.values().all(Option::is_some) { Closed::Paid } else { Closed::CargoLost };
+            self.close(job, how, now, c);
+            return;
+        }
+        if announce {
+            self.announce(&job, c);
+        }
+        c.jobs.insert(job.id, Some(job));
     }
 
     /// The leader gives up. Crates not yet handed over are called back.
@@ -423,7 +508,7 @@ impl<S: Storage> Jobs<S> {
         if job.leader != who {
             return Err(Refusal::NotAllowed.into());
         }
-        let mut c = Change { records: ctx.records, ..Change::default() };
+        let mut c = Change::with(ctx.records);
         self.give_up(job, Closed::Abandoned, ctx.now, &mut c);
         self.save(ctx.tx, c)
     }
@@ -438,42 +523,55 @@ impl<S: Storage> Jobs<S> {
             self.give_up(job, Closed::Expired, now, &mut c);
             self.save(tx, c)?;
         }
-        Ok(())
+        self.update_deals(now)
     }
 
-    fn give_up(&self, mut job: Job, how: Closed, now: u64, c: &mut Change) {
+    pub(crate) fn give_up(&self, mut job: Job, how: Closed, now: u64, c: &mut Change) {
         for item in job.waiting().collect::<Vec<_>>() {
             if let Some(at) = self.ledger.holder(item) {
-                self.scrap(at.clone(), item, c);
+                if job.contract.is_some() {
+                    self.send_back(at.clone(), item, &job, c);
+                } else {
+                    self.scrap(at.clone(), item, c);
+                }
             }
             job.settled.insert(item, None);
         }
         self.close(job, how, now, c);
     }
 
-    fn scrap(&self, at: Holder, item: ItemId, c: &mut Change) {
-        c.entries.extend(Entry::item(at, Holder::wallet(SCRAP), item));
-        c.items.push((item, None));
-        c.notices.push(Notice::CrateGone { item });
+    /// A crate that belongs to another player goes back to where it started, into their store.
+    fn send_back(&self, at: Holder, item: ItemId, job: &Job, c: &mut Change) {
+        if at.place != Place::Site(job.from.clone()) {
+            c.entries.extend(Entry::item(at.clone(), Holder::new(at.owner, Place::Store(job.from.clone())), item));
+            c.notices.push(Notice::CrateGone { item });
+        }
+        self.free(item, None, c);
     }
 
-    /// Counts one crate as handed over or lost, and ends the job if it was the last.
-    fn settle(&self, mut job: Job, item: ItemId, condition: Option<u16>, now: u64, c: &mut Change) {
-        job.settled.insert(item, condition);
-        if job.waiting().next().is_some() {
-            c.notices.extend(job.crew.iter().map(|m| Notice::JobChanged { to: m.who, job: job.id, stage: job.stage }));
-            c.jobs.push(job);
-            return;
+    /// The crate no longer belongs to a job. It may owe a share to one.
+    fn free(&self, item: ItemId, share: Option<u64>, c: &mut Change) {
+        if let Some(mut info) = self.items.get(&item).cloned() {
+            if let ItemKind::Crate { job, .. } = &mut info.kind {
+                *job = None;
+            }
+            info.share = share.or(info.share);
+            c.items.insert(item, Some(info));
         }
-        let how = if job.settled.values().all(Option::is_some) { Closed::Paid } else { Closed::CargoLost };
-        self.close(job, how, now, c);
+    }
+
+    fn scrap(&self, at: Holder, item: ItemId, c: &mut Change) {
+        c.entries.extend(Entry::item(at, Holder::wallet(SCRAP), item));
+        c.items.insert(item, None);
+        c.notices.push(Notice::CrateGone { item });
     }
 
     /// Empties the escrow: what was earned to the crew, the rest to whoever paid.
     fn close(&self, mut job: Job, how: Closed, now: u64, c: &mut Change) {
         let done = how == Closed::Paid;
         let escrow = Place::Escrow(job.id);
-        let earned = job.earned(now);
+        let def = self.content.def(&job.def);
+        let earned = job.earned(now, job.quality(def), done);
         let from = Holder::new(job.client, escrow.clone());
         for (who, share) in job.split(earned) {
             c.entries.extend(Entry::credits(from.clone(), Holder::wallet(who), share));
@@ -488,21 +586,45 @@ impl<S: Storage> Jobs<S> {
             c.entries.extend(Entry::credits(Holder::new(job.leader, escrow), Holder::wallet(to), job.deposit));
         }
         if done {
-            if let Some(d) = self.content.jobs.get(&job.def) {
-                job.stage = d.steps.len() as u8;
-            }
-            if let Some(mut p) = self.players.get(&job.leader).cloned() {
+            job.stage = self.steps(&job).len() as u8;
+        }
+        if let Some(terms) = job.contract.clone() {
+            self.close_contract(&job, &terms, how, now, c);
+        } else {
+            if let Some(p) = self.player_in(c, job.leader).filter(|_| done) {
                 *p.done.entry(job.def.clone()).or_default() += 1;
-                c.players.push((job.leader, p));
+            }
+            self.remember(&job, how, now, c);
+        }
+        c.jobs.insert(job.id, None);
+        c.notices.extend(job.crew.iter().map(|m| Notice::JobClosed { to: m.who, job: job.id, stage: job.stage, how }));
+    }
+
+    /// The client's trust in everyone who worked on the job changes, and so does its rival's.
+    fn remember(&self, job: &Job, how: Closed, now: u64, c: &mut Change) {
+        let Some(d) = self.content.jobs.get(&job.def) else { return };
+        let (points, why) = match how {
+            Closed::Paid if job.due.is_some_and(|due| now > due) => (2, Why::Late),
+            Closed::Paid if job.lost > 0 || job.settled.values().flatten().any(|v| *v < 900) => (4, Why::Broken),
+            Closed::Paid => (10 + 5 * d.grade as i32, Why::GoodWork),
+            Closed::CargoLost => (-10, Why::LostCargo),
+            Closed::Abandoned => (-5, Why::Quit),
+            Closed::Expired | Closed::Failed => (-8, Why::Failed),
+        };
+        let rival = self.content.clients.get(&d.client).and_then(|k| k.rival.clone()).filter(|_| points >= 10);
+        for m in &job.crew {
+            if let Some(p) = self.player_in(c, m.who) {
+                p.trust.entry(d.client.clone()).or_default().add(points, why, now);
+                if let Some(r) = &rival {
+                    p.trust.entry(r.clone()).or_default().add(-points / 4, Why::Rival, now);
+                }
             }
         }
-        c.closed.push(job.id);
-        c.notices.extend(job.crew.iter().map(|m| Notice::JobClosed { to: m.who, job: job.id, stage: job.stage, how }));
     }
 
     // Crates. The server checks reach and line of sight before calling these.
 
-    fn crate_job(&self, item: ItemId) -> Result<Option<&Job>, JobError> {
+    pub(crate) fn crate_job(&self, item: ItemId) -> Result<Option<&Job>, JobError> {
         match self.items.get(&item).map(|i| &i.kind) {
             Some(ItemKind::Crate { job, .. }) => Ok(job.and_then(|j| self.jobs.get(&j))),
             _ => Err(Refusal::Gone.into()),
@@ -521,24 +643,26 @@ impl<S: Storage> Jobs<S> {
             Place::Store(_) => return Err(Refusal::Gone.into()),
             _ => {}
         }
-        if at.owner != who && !job.as_ref().is_some_and(|j| j.has(who)) {
+        if self.items.get(&item).is_some_and(|i| i.listed) {
+            return Err(Refusal::NotAllowed.into());
+        }
+        // While a job lasts, only its crew may move the crates, not even the player who owns them.
+        if !job.as_ref().map_or(at.owner == who, |j| j.has(who)) {
             return Err(Refusal::NotAllowed.into());
         }
         let hands = Place::Hands(who);
         if self.ledger.items_at(&hands).next().is_some() {
             return Err(Refusal::Busy.into());
         }
-        let mut c = Change { records: ctx.records, ..Change::default() };
+        let mut c = Change::with(ctx.records);
         c.entries.extend(Entry::item(at.clone(), Holder::new(at.owner, hands), item));
         if let (Place::Ship(_), Some(mut job)) = (&at.place, job) {
             // Taken off again before the destination: the guide goes back to loading.
-            let steps = self.content.jobs.get(&job.def).map(|d| d.steps.as_slice()).unwrap_or_default();
-            let load = steps.iter().position(|s| s.goal == Goal::Load).unwrap_or(0);
-            let stage = usize::from(job.stage);
-            if stage > load && stage + 1 < steps.len() {
-                job.stage = load as u8;
-                self.announce(&job, &mut c);
-                c.jobs.push(job);
+            let place = |g| self.steps(&job).iter().position(|s| s.goal == g).unwrap_or(0);
+            let (load, deliver) = (place(Goal::Load), place(Goal::Deliver));
+            if (load + 1..deliver).contains(&usize::from(job.stage)) {
+                job.reached = load as u8;
+                self.go_on(job, true, ctx.now, &mut c);
             }
         }
         self.save(ctx.tx, c)
@@ -556,14 +680,13 @@ impl<S: Storage> Jobs<S> {
         if self.ledger.items_at(&hold).count() >= capacity {
             return Err(Refusal::NoSpace.into());
         }
-        let mut c = Change { records: ctx.records, ..Change::default() };
+        let mut c = Change::with(ctx.records);
         c.entries.extend(Entry::item(at.clone(), Holder::new(at.owner, hold.clone()), item));
         if let Some(job) = self.crate_job(item)? {
             let aboard = |i: ItemId| i == item || self.ledger.holder(i).is_some_and(|h| h.place == hold);
             if job.waiting().all(aboard) {
                 if let Some(job) = self.moved_on(job, |g| *g == Goal::Load) {
-                    self.announce(&job, &mut c);
-                    c.jobs.push(job);
+                    self.go_on(job, true, ctx.now, &mut c);
                 }
             }
         }
@@ -578,20 +701,17 @@ impl<S: Storage> Jobs<S> {
         }
         let at = self.carried(who, item)?;
         let place = self.at(site)?;
-        let mut c = Change { records: ctx.records, ..Change::default() };
+        let mut c = Change::with(ctx.records);
         match self.crate_job(item)?.cloned() {
-            Some(job) if site == Some(job.to.as_str()) => {
+            Some(mut job) if site == Some(job.to.as_str()) => {
                 let store = Holder::new(job.client, Place::Store(job.to.clone()));
                 c.entries.extend(Entry::item(at, store, item));
-                if let Some(mut info) = self.items.get(&item).cloned() {
-                    if let ItemKind::Crate { job, .. } = &mut info.kind {
-                        *job = None;
-                    }
-                    c.items.push((item, Some(info)));
-                }
+                let share = job.contract.as_ref().filter(|t| t.share_bp > 0).map(|_| job.id);
+                self.free(item, share, &mut c);
                 c.notices.push(Notice::CrateGone { item });
                 let condition = self.items.get(&item).map_or(0, |i| i.condition);
-                self.settle(job, item, Some(condition), ctx.now, &mut c);
+                job.settled.insert(item, Some(condition));
+                self.go_on(job, true, ctx.now, &mut c);
             }
             _ => c.entries.extend(Entry::item(at.clone(), Holder::new(at.owner, place), item)),
         }
@@ -620,7 +740,7 @@ impl<S: Storage> Jobs<S> {
         let condition = info.condition;
         let tx = TxId(derive_id("knock", &[item.0, info.knocks.into()]));
         let notices = vec![Notice::CrateDamaged { item, condition }];
-        self.save(tx, Change { items: vec![(item, Some(info))], notices, ..Change::default() })?;
+        self.save(tx, Change { items: BTreeMap::from([(item, Some(info))]), notices, ..Change::default() })?;
         Ok(condition)
     }
 
@@ -632,10 +752,11 @@ impl<S: Storage> Jobs<S> {
         }
         let job = self.crate_job(item)?.cloned();
         let at = self.ledger.holder(item).cloned().ok_or(Refusal::Gone)?;
-        let mut c = Change { records: ctx.records, ..Change::default() };
+        let mut c = Change::with(ctx.records);
         self.scrap(at, item, &mut c);
-        if let Some(job) = job {
-            self.settle(job, item, None, ctx.now, &mut c);
+        if let Some(mut job) = job {
+            job.settled.insert(item, None);
+            self.go_on(job, true, ctx.now, &mut c);
         }
         self.save(ctx.tx, c)
     }
@@ -650,7 +771,7 @@ impl<S: Storage> Jobs<S> {
             .values()
             .filter(|job| match fact {
                 Fact::Entered { who, .. } => job.has(who),
-                Fact::Sat { who, ship } => job.has(who) && self.all_aboard(job, ship),
+                Fact::Sat { who, ship } => job.has(who) && (job.waiting().next().is_none() || self.all_aboard(job, ship)),
                 Fact::Cleared { ship, .. } | Fact::Left { ship, .. } | Fact::Burning { ship } | Fact::InAir { ship, .. } | Fact::Landed { ship, .. } => self.all_aboard(job, ship),
             })
             .filter_map(|job| {
@@ -667,30 +788,88 @@ impl<S: Storage> Jobs<S> {
             .collect();
         for job in changed {
             let mut c = Change::default();
-            self.announce(&job, &mut c);
             let tx = job_tx(&job);
-            c.jobs.push(job);
+            // Facts never end a job, so the time does not matter.
+            self.go_on(job, true, 0, &mut c);
             self.save(tx, c)?;
+        }
+        if let Fact::Sat { who, ship } = fact {
+            let theirs: Vec<Job> = self.jobs_of(who).filter(|j| j.ship != Some(ship)).cloned().collect();
+            for mut job in theirs {
+                let tx = job_tx(&job);
+                job.ship = Some(ship);
+                self.save(tx, Change { jobs: BTreeMap::from([(job.id, Some(job))]), ..Change::default() })?;
+            }
         }
         Ok(())
     }
 
+    /// Someone on a job did something, `n` times or units of it (see [`Verb`]). `target` is a tag from
+    /// the job's setup, a site, a good or a person. Give the `job` if the thing belongs to one;
+    /// otherwise it counts for every job this person is on. The last deed needed pays the crew.
+    pub fn did(&mut self, ctx: Ctx, who: AccountId, job: Option<u64>, verb: Verb, target: &str, n: u32) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let mut c = Change::with(ctx.records);
+        let on: Vec<Job> = self.jobs_of(who).filter(|j| job.is_none_or(|id| id == j.id)).cloned().collect();
+        for mut job in on {
+            let steps = self.steps(&job);
+            let before = job.stage;
+            let step = job.wants(steps, |g| matches!(g, Goal::Do(v, t, _) if *v == verb && t == target));
+            if let Some(i) = step {
+                let done = job.progress.entry(i as u8).or_default();
+                *done = done.saturating_add(n);
+                if job.done(i, &steps[i]) {
+                    job.passed(i, steps);
+                }
+            }
+            let hurt = self.content.def(&job.def).and_then(|d| d.mishaps.iter().find(|m| m.when == verb && m.what == target));
+            if let Some(m) = hurt {
+                job.lost = u32::from(job.lost).saturating_add(u32::from(m.loses).saturating_mul(n)).min(100) as u8;
+                if m.ends {
+                    self.give_up(job, Closed::Failed, ctx.now, &mut c);
+                    continue;
+                }
+            }
+            if step.is_some() || hurt.is_some() {
+                let news = job.stage != before;
+                self.go_on(job, news, ctx.now, &mut c);
+            }
+        }
+        self.save(ctx.tx, c)
+    }
+
+    /// Sets a job's score, such as a race time. The latest one counts, so report it before the deed
+    /// that ends the job.
+    pub fn score(&mut self, ctx: Ctx, job: u64, value: u32) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let mut job = self.jobs.get(&job).cloned().ok_or(Refusal::Gone)?;
+        job.score = Some(value);
+        self.save(ctx.tx, Change { jobs: BTreeMap::from([(job.id, Some(job))]), records: ctx.records, ..Change::default() })
+    }
+
     fn all_aboard(&self, job: &Job, ship: ItemId) -> bool {
+        if job.waiting().next().is_none() {
+            return job.ship == Some(ship);
+        }
         let hold = Place::Ship(ship);
         job.waiting().all(|i| self.ledger.holder(i).is_some_and(|h| h.place == hold))
     }
 
     /// The job with its stage after the next step whose goal matches, if there is one.
     fn moved_on(&self, job: &Job, matches: impl Fn(&Goal) -> bool) -> Option<Job> {
-        let steps = &self.content.jobs.get(&job.def)?.steps;
-        let i = steps.iter().skip(job.stage.into()).position(|s| matches(&s.goal))?;
+        let steps = self.steps(job);
+        let i = job.next(steps, matches)?;
         let mut job = job.clone();
-        job.stage += i as u8 + 1;
+        job.passed(i, steps);
         Some(job)
     }
 
     fn announce(&self, job: &Job, c: &mut Change) {
-        let line = self.content.jobs.get(&job.def).and_then(|d| d.steps.get(usize::from(job.stage))).and_then(|s| s.say.as_ref());
+        let line = self.steps(job).get(usize::from(job.stage)).and_then(|s| s.say.as_ref());
         for m in &job.crew {
             c.notices.push(Notice::JobChanged { to: m.who, job: job.id, stage: job.stage });
             if let Some(line) = line {
@@ -709,7 +888,7 @@ fn json(value: &impl Serialize) -> Vec<u8> {
     serde_json::to_vec(value).expect("plain data always serialises")
 }
 
-fn load<K, V: DeserializeOwned, S: Storage>(ledger: &mut Ledger<S>, kind: &str, key: impl Fn(&str) -> Option<K>) -> Result<Vec<(K, V)>, JobError> {
+fn load<K: Ord, V: DeserializeOwned, S: Storage>(ledger: &mut Ledger<S>, kind: &str, key: impl Fn(&str) -> Option<K>) -> Result<BTreeMap<K, V>, JobError> {
     let rows = ledger.records(kind)?;
     rows.into_iter()
         .map(|(k, v)| {
@@ -718,4 +897,20 @@ fn load<K, V: DeserializeOwned, S: Storage>(ledger: &mut Ledger<S>, kind: &str, 
             Ok((id, value))
         })
         .collect()
+}
+
+fn record<K, V: Serialize>(out: &mut Vec<RecordChange>, kind: &str, changes: &BTreeMap<K, Option<V>>, name: impl Fn(&K) -> String) {
+    out.extend(changes.iter().map(|(k, v)| match v {
+        Some(v) => RecordChange::put(kind, name(k), json(v)),
+        None => RecordChange::delete(kind, name(k)),
+    }));
+}
+
+fn update<K: Ord, V>(table: &mut BTreeMap<K, V>, changes: BTreeMap<K, Option<V>>) {
+    for (k, v) in changes {
+        match v {
+            Some(v) => table.insert(k, v),
+            None => table.remove(&k),
+        };
+    }
 }

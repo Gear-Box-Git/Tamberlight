@@ -1,3 +1,4 @@
+use crate::{Contract, Goal, JobDef, Step};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use tl_core::{AccountId, ItemId};
@@ -13,7 +14,7 @@ pub struct CrewMember {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Job {
     pub id: u64,
-    /// Key into `data/jobs/board`.
+    /// Key for [`crate::Content::def`].
     pub def: String,
     pub client: AccountId,
     /// Whose money is in escrow, and who gets back what is not earned.
@@ -26,8 +27,28 @@ pub struct Job {
     pub crates: Vec<ItemId>,
     /// Condition of each crate handed over, 0 to 1000, or `None` for one that never will be.
     pub settled: BTreeMap<ItemId, Option<u16>>,
-    /// Index into the steps.
+    /// Index into the steps: what the crew is asked to do now.
     pub stage: u8,
+    /// How far they have come, if some earlier step were not holding them up.
+    #[serde(default)]
+    pub reached: u8,
+    /// How often each `Do` step was done, by its index.
+    #[serde(default)]
+    pub progress: BTreeMap<u8, u32>,
+    /// Crates still to appear.
+    #[serde(default)]
+    pub to_come: u8,
+    /// The ship a crew member last sat down to fly.
+    #[serde(default)]
+    pub ship: Option<ItemId>,
+    /// Percent of the pay lost to mishaps.
+    #[serde(default)]
+    pub lost: u8,
+    #[serde(default)]
+    pub score: Option<u32>,
+    /// Set when another player is the client.
+    #[serde(default)]
+    pub contract: Option<Contract>,
     pub pay: i64,
     pub deposit: i64,
     pub late_loses: u8,
@@ -47,26 +68,92 @@ impl Job {
     pub fn waiting(&self) -> impl Iterator<Item = ItemId> + '_ {
         self.crates.iter().copied().filter(|c| !self.settled.contains_key(c))
     }
-    /// What the crates handed over so far are worth at `now`. Each carries an equal part of the pay,
-    /// so work done is always paid for, and missing crates earn nothing.
-    pub fn earned(&self, now: u64) -> i64 {
-        let n = self.crates.len().max(1) as i128;
+    /// How many times a `Do` goal must be done.
+    pub fn needed(&self, n: u32) -> u32 {
+        if n > 0 { n } else { self.contract.as_ref().map_or(1, |c| c.count.max(1)) }
+    }
+
+    pub(crate) fn done(&self, i: usize, s: &Step) -> bool {
+        matches!(s.goal, Goal::Do(_, _, n) if self.progress.get(&(i as u8)).copied().unwrap_or(0) >= self.needed(n))
+    }
+
+    /// The first step that has to be finished before the job can end.
+    fn blocked_at(&self, steps: &[Step]) -> usize {
+        let open = |(i, s): (usize, &Step)| match s.goal {
+            Goal::Do(..) => !s.optional && !self.done(i, s),
+            Goal::Deliver => self.to_come > 0 || self.waiting().next().is_some(),
+            _ => false,
+        };
+        (0..steps.len()).find(|i| open((*i, &steps[*i]))).unwrap_or(steps.len())
+    }
+
+    pub fn finished(&self, steps: &[Step]) -> bool {
+        self.to_come == 0 && self.waiting().next().is_none() && self.blocked_at(steps) == steps.len()
+    }
+
+    /// Notes that step `i` was reached and works out what to ask for next.
+    pub(crate) fn passed(&mut self, i: usize, steps: &[Step]) {
+        self.reached = self.reached.max(i as u8 + 1);
+        self.restage(steps);
+    }
+
+    pub(crate) fn restage(&mut self, steps: &[Step]) {
+        let block = self.blocked_at(steps);
+        let mut stage = usize::from(self.reached).min(block);
+        while stage < block && self.done(stage, &steps[stage]) {
+            stage += 1;
+        }
+        self.stage = stage as u8;
+        self.reached = self.reached.max(self.stage);
+    }
+
+    /// The next step not yet passed whose goal matches.
+    pub(crate) fn next(&self, steps: &[Step], matches: impl Fn(&Goal) -> bool) -> Option<usize> {
+        (usize::from(self.stage)..steps.len()).find(|i| *i >= usize::from(self.reached) && matches(&steps[*i].goal))
+    }
+
+    /// The first step this deed still counts for, whatever the order.
+    pub(crate) fn wants(&self, steps: &[Step], matches: impl Fn(&Goal) -> bool) -> Option<usize> {
+        (0..steps.len()).find(|i| matches(&steps[*i].goal) && !self.done(*i, &steps[*i]))
+    }
+
+    /// Percent of the pay left after mishaps, skipped extras and the score.
+    pub fn quality(&self, def: Option<&JobDef>) -> i64 {
+        let skipped: u32 = def.map_or(0, |d| d.steps.iter().enumerate().filter(|(i, s)| s.optional && !self.done(*i, s)).map(|(_, s)| u32::from(s.worth)).sum());
+        let kept = 100i64.saturating_sub(i64::from(self.lost) + i64::from(skipped)).max(0);
+        let score = def.and_then(|d| d.score.as_ref()).map_or(100, |s| i64::from(s.percent(self.score)));
+        kept * score / 100
+    }
+
+    /// What the crates handed over so far are worth at `now`, as `quality` percent of the pay. Each
+    /// carries an equal part, so work done is always paid for, and missing crates earn nothing. A job
+    /// without crates pays only when it is `finished`.
+    pub fn earned(&self, now: u64, quality: i64, finished: bool) -> i64 {
+        let n = (self.crates.len() + usize::from(self.to_come)).max(1) as i128;
         let late = if self.due.is_some_and(|due| now > due) { i128::from(self.late_loses) * 1000 } else { 0 };
         // Parts in 100,000 for each crate, so that nothing is rounded before the last step.
         let kept = |c: &u16| (100_000 - late - i128::from(self.damage_loses) * (1000 - i128::from(*c))).max(0);
-        let kept: i128 = self.settled.values().flatten().map(kept).sum();
-        (i128::from(self.pay) * kept / (100_000 * n)) as i64
+        let kept: i128 = match self.settled.is_empty() {
+            true if finished => kept(&1000),
+            _ => self.settled.values().flatten().map(kept).sum(),
+        };
+        (i128::from(self.pay) * kept * i128::from(quality) / (10_000_000 * n)) as i64
     }
     /// Splits `total` by weight. Odd credits go to the leader.
     pub fn split(&self, total: i64) -> Vec<(AccountId, i64)> {
-        let weights: i128 = self.crew.iter().map(|c| i128::from(c.weight)).sum();
-        let mut shares: Vec<_> = self.crew.iter().map(|c| (c.who, (i128::from(total) * i128::from(c.weight) / weights.max(1)) as i64)).collect();
-        let odd = total - shares.iter().map(|s| s.1).sum::<i64>();
-        if let Some(s) = shares.iter_mut().find(|s| s.0 == self.leader) {
-            s.1 += odd;
-        }
-        shares
+        split(&self.crew, self.leader, total)
     }
+}
+
+/// Splits `total` by weight. Odd credits go to the leader.
+pub(crate) fn split(crew: &[CrewMember], leader: AccountId, total: i64) -> Vec<(AccountId, i64)> {
+    let weights: i128 = crew.iter().map(|c| i128::from(c.weight)).sum();
+    let mut shares: Vec<_> = crew.iter().map(|c| (c.who, (i128::from(total) * i128::from(c.weight) / weights.max(1)) as i64)).collect();
+    let odd = total - shares.iter().map(|s| s.1).sum::<i64>();
+    if let Some(s) = shares.iter_mut().find(|s| s.0 == leader) {
+        s.1 += odd;
+    }
+    shares
 }
 
 /// How a contract ended. Crates already handed over are paid for in every case, but unless it is
@@ -77,6 +164,8 @@ pub enum Closed {
     Paid,
     Abandoned,
     Expired,
+    /// A mishap ended it.
+    Failed,
     /// The last crate still out was destroyed, or an earlier one was.
     CargoLost,
 }
@@ -96,6 +185,55 @@ pub struct ItemInfo {
     pub condition: u16,
     /// Counts knocks, so that each has its own transaction id.
     pub knocks: u32,
+    /// The contract that is owed a share when this is sold.
+    #[serde(default)]
+    pub share: Option<u64>,
+    /// On sale at a stall, so it cannot be moved.
+    #[serde(default)]
+    pub listed: bool,
+}
+
+impl ItemInfo {
+    pub fn new(kind: ItemKind) -> Self {
+        Self { kind, condition: 1000, knocks: 0, share: None, listed: false }
+    }
+}
+
+/// Why a client thinks what it does of a player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Why {
+    GoodWork,
+    Late,
+    Broken,
+    LostCargo,
+    Quit,
+    Failed,
+    /// Worked for a rival.
+    Rival,
+}
+
+/// How far one client trusts one player.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Standing {
+    pub points: i32,
+    /// The latest reasons, newest last, with the time.
+    pub why: Vec<(Why, u64)>,
+}
+
+impl Standing {
+    /// Points needed for each of the five steps. Early steps come quickly.
+    pub const STEPS: [i32; 5] = [20, 60, 140, 280, 500];
+
+    pub fn level(&self) -> u8 {
+        Self::STEPS.iter().filter(|s| self.points >= **s).count() as u8
+    }
+    pub(crate) fn add(&mut self, points: i32, why: Why, now: u64) {
+        self.points = (self.points + points).clamp(-100, 1000);
+        self.why.push((why, now));
+        if self.why.len() > 8 {
+            self.why.remove(0);
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,4 +242,16 @@ pub struct Player {
     /// How often each job was accepted, and finished.
     pub taken: BTreeMap<String, u32>,
     pub done: BTreeMap<String, u32>,
+    /// By client key.
+    #[serde(default)]
+    pub trust: BTreeMap<String, Standing>,
+    /// The day, and how much this player has given to others on it.
+    #[serde(default)]
+    pub given: (u64, i64),
+}
+
+impl Player {
+    pub fn trust(&self, client: &str) -> u8 {
+        self.trust.get(client).map_or(0, Standing::level)
+    }
 }

@@ -1,0 +1,52 @@
+// What players can ask each other for. "ward", "ship", "place" and so on stand for whatever the
+// poster names in the contract; the server matches them. 0 means the number the contract asks for.
+{
+    "contract_escort": (title: "Escort", summary: "Stay with someone until they arrive safely.", work: Escort, client: "", danger: Medium, from: "", to: "", pay: 0,
+        mishaps: [
+            (when: Lose, what: "ward", ends: true, warning: "If they are lost, you are not paid."),
+            (when: Stray, what: "ward", loses: 10, warning: "Leaving them alone costs a tenth each time."),
+        ],
+        steps: [(goal: Do(Arrive, "ward", 1), title: "See them safely there", hint: "Stay close. Chasing a raider leaves them alone.")]),
+    "contract_guard": (title: "Bodyguard", summary: "Keep someone alive for an agreed time.", work: HiredSoldier, client: "", danger: Medium, from: "", to: "", pay: 0,
+        mishaps: [(when: Lose, what: "ward", ends: true, warning: "If they go down, you are not paid.")],
+        steps: [(goal: Do(Guard, "ward", 0), title: "Stay near them", hint: "Minutes count only while you are close enough to help.")]),
+    "contract_gunner": (title: "Gunner", summary: "Man a turret on someone's ship.", work: Escort, client: "", danger: Medium, from: "", to: "", pay: 0,
+        steps: [(goal: Do(Guard, "turret", 0), title: "Man the turret", hint: "Minutes count while you sit in the seat and the ship is flying.")]),
+    "contract_scout": (title: "Find ore or a wreck", summary: "Find something worth working and mark it.", work: Surveying, client: "", danger: Low, from: "", to: "", pay: 0,
+        steps: [
+            (goal: Do(Find, "find", 1), title: "Find it", hint: "Your scanner shows more when the engines are cold."),
+            (goal: Do(Place, "beacon", 1), title: "Mark it with a beacon", hint: "Goods taken from here are linked to this contract."),
+        ]),
+    "contract_survey": (title: "Survey a place", summary: "Scan a place from above and on foot.", work: Surveying, client: "", danger: Low, from: "", to: "", pay: 0,
+        steps: [
+            (goal: Do(Scan, "place", 1), title: "Scan it from above", hint: "Fly slowly and level."),
+            (goal: Do(Sample, "place", 0), title: "Take samples", hint: "Take them well apart."),
+        ]),
+    "contract_haul": (title: "Haul crates", summary: "Carry someone's crates from one place to another.", work: Hauling, client: "", danger: Low, from: "", to: "", pay: 0, damage_loses: 100,
+        steps: [
+            (goal: Load, title: "Load the crates", hint: "Strap every crate down before you leave."),
+            (goal: Deliver, title: "Hand them over", hint: "Set them down at the counter."),
+        ]),
+    "contract_load": (title: "Load a ship", summary: "Load and strap crates aboard someone's ship.", work: Hauling, client: "", danger: None, from: "", to: "", pay: 0,
+        mishaps: [(when: Break, what: "crate", loses: 10, warning: "Each broken crate costs a tenth.")],
+        steps: [(goal: Do(Stow, "crate", 0), title: "Load and strap the crates", hint: "Heavy ones low and near the middle.")]),
+    "contract_repair": (title: "Repair a ship", summary: "Find what is broken, mend it and test it.", work: Repair, client: "", danger: Low, from: "", to: "", pay: 0,
+        steps: [
+            (goal: Do(Fix, "ship", 0), title: "Mend the faults", hint: "Shut off the power first."),
+            (goal: Do(Test, "ship", 1), title: "Test it", hint: "Bring the power back a block at a time."),
+        ]),
+    "contract_refuel": (title: "Bring fuel", summary: "Bring fuel to a ship that has run dry.", work: Courier, client: "", danger: Low, from: "", to: "", pay: 0,
+        steps: [(goal: Do(Pump, "ship", 0), title: "Pump the fuel across", hint: "Match speeds, then connect the hose.")]),
+    "contract_rescue": (title: "Rescue", summary: "Reach someone in trouble and bring them to a sick bed.", work: MedicalRescue, client: "", danger: Medium, from: "", to: "", pay: 0,
+        mishaps: [(when: Lose, what: "ward", ends: true, warning: "If they die, you are not paid.")],
+        steps: [
+            (goal: Do(Treat, "ward", 1), title: "Stop the bleeding", hint: "Hold pressure first, then use the pen."),
+            (goal: Do(Drop, "ward", 1), title: "Bring them to a sick bed", hint: "Strap the stretcher down before you fly."),
+        ]),
+    "contract_bounty": (title: "Bring in an outlaw", summary: "Bring in someone who is already wanted.", work: BountyHunting, client: "", danger: High, from: "", to: "", pay: 0,
+        steps: [
+            (goal: Do(Disable, "target", 1), title: "Stop them", hint: "Engines first. A dead reactor pays badly."),
+            (goal: Do(Arrest, "target", 1), title: "Take them alive", hint: "Use a stunner. Alive pays more.", optional: true, worth: 40),
+            (goal: Do(Report, "marshals", 1), title: "Report to the marshals", hint: "Any marshals' office will do."),
+        ]),
+}

@@ -1,0 +1,379 @@
+//! Trade between players: sending money, swapping face to face, stalls and standing orders. Every
+//! sale is one transaction, so a lost connection leaves both sides whole.
+
+use crate::{contracts::{deal_id, refund}, jobs::Change, Ctx, ItemKind, JobError, Jobs, Notice};
+use serde::{Deserialize, Serialize};
+use tl_core::{msg::Refusal, AccountId, ItemId, TxId};
+use tl_ledger::{derive_id, Entry, Holder, Outcome, Place, Storage};
+
+/// New accounts can give away this much a day, counting goods at their usual value. It slows down
+/// cheats and money sellers.
+pub const NEW_ACCOUNT_DAILY: i64 = 1_000;
+/// An account stops being new after this many finished jobs.
+pub const SETTLED_AFTER_JOBS: u32 = 10;
+pub const MOST_SWAPPED: usize = 24;
+pub const MOST_ORDERED: u32 = 200;
+/// A standing order takes crates at least this sound, of 1000.
+pub const SOUND: u16 = 900;
+
+/// For sale at a stall. The item waits behind the counter.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Listing {
+    pub seller: AccountId,
+    pub item: ItemId,
+    pub site: String,
+    pub price: i64,
+}
+
+/// "I will buy this many crates of this, at this price, here." The money is locked.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Order {
+    pub buyer: AccountId,
+    pub good: String,
+    pub site: String,
+    pub price: i64,
+    pub left: u32,
+    pub ends: u64,
+}
+
+/// What a player asks for in a standing order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewOrder {
+    pub good: String,
+    pub site: String,
+    /// For each crate.
+    pub price: i64,
+    pub crates: u32,
+    pub hours: u32,
+}
+
+/// What one person puts on the table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Side {
+    pub who: AccountId,
+    pub credits: i64,
+    pub items: Vec<ItemId>,
+    agreed: bool,
+}
+
+/// Two people trading face to face. Any change clears both agreements, so nobody can switch the
+/// offer at the last moment. Lives only in memory: dropping it changes nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SwapTable {
+    sides: [Side; 2],
+    rev: u32,
+}
+
+impl SwapTable {
+    pub fn new(a: AccountId, b: AccountId) -> Self {
+        let side = |who| Side { who, credits: 0, items: Vec::new(), agreed: false };
+        Self { sides: [side(a), side(b)], rev: 0 }
+    }
+    pub fn sides(&self) -> &[Side; 2] {
+        &self.sides
+    }
+    /// Goes up with every change. Clients send back the one they were looking at.
+    pub fn rev(&self) -> u32 {
+        self.rev
+    }
+    pub fn offer(&mut self, who: AccountId, credits: i64, items: Vec<ItemId>) -> Result<(), Refusal> {
+        let distinct = items.iter().enumerate().all(|(i, c)| !items[..i].contains(c));
+        if credits < 0 || items.len() > MOST_SWAPPED || !distinct {
+            return Err(Refusal::Invalid);
+        }
+        let side = self.sides.iter_mut().find(|s| s.who == who).ok_or(Refusal::NotAllowed)?;
+        side.credits = credits;
+        side.items = items;
+        self.sides.iter_mut().for_each(|s| s.agreed = false);
+        self.rev += 1;
+        Ok(())
+    }
+    /// Agrees to the table as it was at `rev`. True once both have.
+    pub fn agree(&mut self, who: AccountId, rev: u32) -> Result<bool, Refusal> {
+        if rev != self.rev {
+            return Err(Refusal::Invalid);
+        }
+        self.sides.iter_mut().find(|s| s.who == who).ok_or(Refusal::NotAllowed)?.agreed = true;
+        Ok(self.sides.iter().all(|s| s.agreed))
+    }
+}
+
+impl<S: Storage> Jobs<S> {
+    pub fn listings(&self) -> impl Iterator<Item = (u64, &Listing)> + '_ {
+        self.listings.iter().map(|(id, l)| (*id, l))
+    }
+    pub fn orders(&self) -> impl Iterator<Item = (u64, &Order)> + '_ {
+        self.orders.iter().map(|(id, o)| (*id, o))
+    }
+
+    /// What an item is usually worth. New accounts cannot give ships away at all.
+    pub fn worth(&self, item: ItemId) -> i64 {
+        match self.items.get(&item) {
+            Some(i) => match &i.kind {
+                ItemKind::Crate { good, .. } => self.content.goods.get(good).map_or(0, |g| g.value * i64::from(i.condition) / 1000),
+                ItemKind::Ship { .. } => 1_000_000,
+            },
+            None => 0,
+        }
+    }
+
+    /// Checks `gift`, what someone gives beyond what they get, against the limit for new accounts.
+    pub(crate) fn allow(&self, c: &mut Change, who: AccountId, gift: i64, now: u64) -> Result<(), JobError> {
+        let p = self.player_in(c, who).ok_or(Refusal::NotAllowed)?;
+        if gift <= 0 || p.done.values().sum::<u32>() >= SETTLED_AFTER_JOBS {
+            return Ok(());
+        }
+        let today = now / 86_400;
+        let before = if p.given.0 == today { p.given.1 } else { 0 };
+        let total = before.saturating_add(gift);
+        if total > NEW_ACCOUNT_DAILY {
+            return Err(Refusal::NotAllowed.into());
+        }
+        p.given = (today, total);
+        Ok(())
+    }
+
+    /// Where an item is, if `who` is free to sell it: theirs, not on a job, not on a stall, not in
+    /// someone else's hands, and not the ship every player gets for free.
+    pub(crate) fn own(&self, who: AccountId, item: ItemId) -> Result<Holder, JobError> {
+        let at = self.ledger.holder(item).ok_or(Refusal::Gone)?;
+        let info = self.items.get(&item).ok_or(Refusal::Gone)?;
+        let busy = matches!(info.kind, ItemKind::Crate { job: Some(_), .. }) || info.listed;
+        let free_ship = self.players.get(&who).is_some_and(|p| p.first_ship == item);
+        if at.owner != who || busy || free_ship || matches!(at.place, Place::Hands(h) if h != who) {
+            return Err(Refusal::NotAllowed.into());
+        }
+        Ok(at.clone())
+    }
+
+    /// Moves an item to a new owner, and pays any share the seller owes on it. A low price does not
+    /// lower the share: goods count for at least their usual value.
+    fn sell(&self, item: ItemId, from: Holder, to: Holder, price: i64, c: &mut Change) {
+        c.entries.extend(Entry::item(from, to, item));
+        if let Some(mut info) = self.items.get(&item).cloned() {
+            if let Some(id) = info.share.take() {
+                self.pay_share(id, price.max(self.worth(item)), c);
+            }
+            info.listed = false;
+            c.items.insert(item, Some(info));
+        }
+    }
+
+    /// As `save`, but if the ledger finds too little money, the player hears that.
+    fn save_sale(&mut self, tx: TxId, c: Change) -> Result<Outcome, JobError> {
+        use tl_ledger::{Asset, LedgerError::NotHeld};
+        match self.save(tx, c) {
+            Err(JobError::Ledger(NotHeld { asset: Asset::Credits, .. })) => Err(Refusal::NotEnoughMoney.into()),
+            other => other,
+        }
+    }
+
+    pub fn send_money(&mut self, ctx: Ctx, from: AccountId, to: AccountId, amount: i64) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        if amount <= 0 || from == to || !self.players.contains_key(&to) {
+            return Err(Refusal::Invalid.into());
+        }
+        let mut c = Change::with(ctx.records);
+        self.allow(&mut c, from, amount, ctx.now)?;
+        c.pay(from, to, amount);
+        self.save_sale(ctx.tx, c)
+    }
+
+    /// Carries out a swap both have agreed to. Things stay where they are and change owner, except
+    /// that what one was carrying goes into the other's hands.
+    pub fn swap(&mut self, ctx: Ctx, table: &SwapTable) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let [a, b] = &table.sides;
+        if !a.agreed || !b.agreed || a.who == b.who {
+            return Err(Refusal::NotAllowed.into());
+        }
+        let mut c = Change::with(ctx.records);
+        let worth = |s: &Side| s.items.iter().map(|i| self.worth(*i)).sum::<i64>().saturating_add(s.credits);
+        for (giver, taker) in [(a, b), (b, a)] {
+            self.allow(&mut c, giver.who, worth(giver).saturating_sub(worth(taker)), ctx.now)?;
+            c.pay(giver.who, taker.who, giver.credits);
+            let mut hands = self.ledger.items_at(&Place::Hands(taker.who)).filter(|i| !taker.items.contains(i)).count();
+            for item in &giver.items {
+                let at = self.own(giver.who, *item)?;
+                if matches!(at.place, Place::Store(_)) {
+                    return Err(Refusal::TooFar.into());
+                }
+                let place = if at.place == Place::Hands(giver.who) { Place::Hands(taker.who) } else { at.place.clone() };
+                hands += usize::from(place == Place::Hands(taker.who));
+                if hands > 1 {
+                    return Err(Refusal::Busy.into());
+                }
+                self.sell(*item, at, Holder::new(taker.who, place), taker.credits / giver.items.len() as i64, &mut c);
+            }
+        }
+        self.save_sale(ctx.tx, c)
+    }
+
+    /// Sells an item to a shop, which must already have agreed the price. `buyer` pays from its
+    /// wallet and gets the item at `place`.
+    pub fn sell_to_shop(&mut self, ctx: Ctx, seller: AccountId, item: ItemId, buyer: AccountId, place: Place, price: i64) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        if price < 0 || self.players.contains_key(&buyer) {
+            return Err(Refusal::Invalid.into());
+        }
+        let at = self.own(seller, item)?;
+        let mut c = Change::with(ctx.records);
+        c.pay(buyer, seller, price);
+        self.sell(item, at, Holder::new(buyer, place), price, &mut c);
+        c.notices.push(Notice::CrateGone { item });
+        self.save_sale(ctx.tx, c)
+    }
+
+    /// Puts an item that stands at a site on sale there. The listing's id is [`deal_id`] of the request.
+    pub fn list(&mut self, ctx: Ctx, seller: AccountId, item: ItemId, price: i64) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let at = self.own(seller, item)?;
+        let Place::Site(site) = at.place.clone() else { return Err(Refusal::TooFar.into()) };
+        if price <= 0 {
+            return Err(Refusal::Invalid.into());
+        }
+        self.crate_job(item)?;
+        let mut c = Change::with(ctx.records);
+        self.allow(&mut c, seller, self.worth(item) - price, ctx.now)?;
+        c.entries.extend(Entry::item(at, Holder::new(seller, Place::Store(site.clone())), item));
+        c.items.insert(item, self.items.get(&item).map(|i| crate::ItemInfo { listed: true, ..i.clone() }));
+        c.notices.push(Notice::CrateGone { item });
+        c.listings.insert(deal_id(ctx.tx), Some(Listing { seller, item, site, price }));
+        self.save(ctx.tx, c)
+    }
+
+    /// Buys from a stall. The buyer must be there; the item is put out for them.
+    pub fn buy(&mut self, ctx: Ctx, buyer: AccountId, id: u64) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let l = self.listings.get(&id).cloned().ok_or(Refusal::Gone)?;
+        if l.seller == buyer {
+            return Err(Refusal::Invalid.into());
+        }
+        let mut c = Change::with(ctx.records);
+        self.allow(&mut c, buyer, l.price - self.worth(l.item), ctx.now)?;
+        c.pay(buyer, l.seller, l.price);
+        let store = Holder::new(l.seller, Place::Store(l.site.clone()));
+        self.sell(l.item, store, Holder::new(buyer, Place::Site(l.site.clone())), l.price, &mut c);
+        c.listings.insert(id, None);
+        self.put_out(l.item, &l.site, &mut c);
+        self.save_sale(ctx.tx, c)
+    }
+
+    pub fn unlist(&mut self, ctx: Ctx, who: AccountId, id: u64) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let l = self.listings.get(&id).cloned().ok_or(Refusal::Gone)?;
+        if l.seller != who {
+            return Err(Refusal::NotAllowed.into());
+        }
+        let mut c = Change::with(ctx.records);
+        c.entries.extend(Entry::item(Holder::new(who, Place::Store(l.site.clone())), Holder::new(who, Place::Site(l.site.clone())), l.item));
+        c.items.insert(l.item, self.items.get(&l.item).map(|i| crate::ItemInfo { listed: false, ..i.clone() }));
+        c.listings.insert(id, None);
+        self.put_out(l.item, &l.site, &mut c);
+        self.save(ctx.tx, c)
+    }
+
+    /// Brings out something of yours that waits behind the counter, such as delivered goods.
+    pub fn fetch(&mut self, ctx: Ctx, who: AccountId, item: ItemId) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        self.crate_job(item)?;
+        let at = self.own(who, item)?;
+        let Place::Store(site) = at.place.clone() else { return Err(Refusal::Invalid.into()) };
+        let mut c = Change::with(ctx.records);
+        c.entries.extend(Entry::item(at, Holder::new(who, Place::Site(site.clone())), item));
+        self.put_out(item, &site, &mut c);
+        self.save(ctx.tx, c)
+    }
+
+    fn put_out(&self, item: ItemId, site: &str, c: &mut Change) {
+        if let Some(ItemKind::Crate { good, .. }) = self.items.get(&item).map(|i| &i.kind) {
+            c.notices.push(Notice::CrateAppeared { item, good: good.clone(), site: site.to_owned() });
+        }
+    }
+
+    /// Places a standing order and locks the money. Its id is [`deal_id`] of the request.
+    pub fn order(&mut self, ctx: Ctx, buyer: AccountId, wanted: NewOrder) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let NewOrder { good, site, price, crates, hours } = wanted;
+        let value = self.content.goods.get(&good).ok_or(Refusal::Invalid)?.value;
+        let hours_fine = (1..=crate::contracts::MOST_HOURS).contains(&hours);
+        if price <= 0 || !(1..=MOST_ORDERED).contains(&crates) || !hours_fine || !self.content.sites.contains_key(&site) {
+            return Err(Refusal::Invalid.into());
+        }
+        let locked = price.checked_mul(i64::from(crates)).ok_or(Refusal::Invalid)?;
+        let id = deal_id(ctx.tx);
+        let mut c = Change::with(ctx.records);
+        self.allow(&mut c, buyer, (price - value).saturating_mul(i64::from(crates)), ctx.now)?;
+        c.entries.extend(Entry::credits(Holder::wallet(buyer), Holder::new(buyer, Place::Escrow(id)), locked));
+        c.paid.push((buyer, -locked));
+        c.orders.insert(id, Some(Order { buyer, good, site, price, left: crates, ends: ctx.now + u64::from(hours) * 3600 }));
+        self.save_sale(ctx.tx, c)
+    }
+
+    /// Sells one crate to a standing order. It must be in the seller's hands or standing at the site.
+    pub fn fill(&mut self, ctx: Ctx, seller: AccountId, id: u64, item: ItemId) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let mut o = self.orders.get(&id).cloned().filter(|o| ctx.now < o.ends).ok_or(Refusal::Gone)?;
+        let at = self.own(seller, item)?;
+        let fits = self.items.get(&item).is_some_and(|i| i.condition >= SOUND && matches!(&i.kind, ItemKind::Crate { good, .. } if *good == o.good));
+        if !fits || seller == o.buyer || !self.players.contains_key(&seller) {
+            return Err(Refusal::Invalid.into());
+        }
+        if at.place != Place::Hands(seller) && at.place != Place::Site(o.site.clone()) {
+            return Err(Refusal::TooFar.into());
+        }
+        let mut c = Change::with(ctx.records);
+        self.allow(&mut c, seller, self.worth(item) - o.price, ctx.now)?;
+        c.entries.extend(Entry::credits(Holder::new(o.buyer, Place::Escrow(id)), Holder::wallet(seller), o.price));
+        c.paid.push((seller, o.price));
+        self.sell(item, at, Holder::new(o.buyer, Place::Store(o.site.clone())), o.price, &mut c);
+        c.notices.push(Notice::CrateGone { item });
+        o.left -= 1;
+        c.orders.insert(id, Some(o).filter(|o| o.left > 0));
+        self.save_sale(ctx.tx, c)
+    }
+
+    pub fn cancel_order(&mut self, ctx: Ctx, who: AccountId, id: u64) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let o = self.orders.get(&id).ok_or(Refusal::Gone)?;
+        if o.buyer != who {
+            return Err(Refusal::NotAllowed.into());
+        }
+        let mut c = Change::with(ctx.records);
+        refund(id, who, o.price * i64::from(o.left), &mut c);
+        c.orders.insert(id, None);
+        self.save(ctx.tx, c)
+    }
+
+    pub(crate) fn update_orders(&mut self, now: u64) -> Result<(), JobError> {
+        let over: Vec<u64> = self.orders.iter().filter(|(_, o)| now >= o.ends).map(|(id, _)| *id).collect();
+        for id in over {
+            let o = &self.orders[&id];
+            let mut c = Change::default();
+            refund(id, o.buyer, o.price * i64::from(o.left), &mut c);
+            c.orders.insert(id, None);
+            self.save(TxId(derive_id("order.end", &[id.into()])), c)?;
+        }
+        Ok(())
+    }
+}

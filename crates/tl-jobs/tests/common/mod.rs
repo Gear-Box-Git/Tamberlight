@@ -49,6 +49,10 @@ pub fn play(j: &mut Jobs<MemoryStorage>, who: AccountId, def: &str) -> Result<()
         }
     };
     let steps = j.content().jobs[def].steps.clone();
+    let best = j.content().jobs[def].score.as_ref().map(|s| s.tiers[0].0);
+    if let Some(v) = best {
+        j.score(ctx(&format!("play score {id}")), id, v)?;
+    }
     while let Some(job) = j.job(id).cloned() {
         let stage = usize::from(job.stage);
         match &steps[stage].goal {
@@ -59,6 +63,9 @@ pub fn play(j: &mut Jobs<MemoryStorage>, who: AccountId, def: &str) -> Result<()
             Goal::Burn => j.report(Fact::Burning { ship })?,
             Goal::Air(body) => j.report(Fact::InAir { ship, body })?,
             Goal::Land(station) => j.report(Fact::Landed { ship, station })?,
+            Goal::Do(verb, target, n) => {
+                j.did(ctx(&format!("play {id} {stage}")), who, Some(id), *verb, target, *n)?;
+            }
             Goal::Load => {
                 for c in &job.crates {
                     if j.ledger().holder(*c).unwrap().place != tl_ledger::Place::Ship(ship) {
