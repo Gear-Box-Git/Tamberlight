@@ -29,7 +29,7 @@ const ME: AccountId = AccountId(1000);
 const DRAWN: usize = 2;
 const DT: f64 = 1.0 / 60.0;
 
-/// One tick: the person, their ship, and how many ticks they had spent in a seat by then.
+/// One tick: the person, their ship, and how many ticks they had spent off their feet by then.
 struct Tick(FootState, Pose, u32);
 
 fn delivery() -> Vec<Tick> {
@@ -63,13 +63,13 @@ fn delivery() -> Vec<Tick> {
         if now % 2 == 0 {
             wire.to_client(now, Incoming::Snapshot(snap));
         }
-        if let Some(tl_sim::Own::Person { state, .. }) = own {
-            let ship = game.jobs().player(ME).and_then(|p| game.ship(p.first_ship)).unwrap().1.pose;
-            if state.stance == Stance::Seated {
-                seated += 1;
-            } else {
+        // A pilot is told of the ship, not of themselves.
+        match own {
+            Some(tl_sim::Own::Person { state, .. }) if state.stance != Stance::Seated => {
+                let ship = game.jobs().player(ME).and_then(|p| game.ship(p.first_ship)).unwrap().1.pose;
                 seen.push(Tick(*state, ship, seated));
             }
+            _ => seated += 1,
         }
     }
     seen
