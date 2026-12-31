@@ -617,6 +617,14 @@ def ob_ex_array(m):
     for i in range(6):
         for j in range(5):
             bx(m, "white_panel", (1.4, 1.3, 0.08), np.array([0, 6, 0]) + r @ np.array([-3.75 + 1.5 * i, -2.8 + 1.4 * j, 0.28]), r, bevel=0)
+    b = lambda x, y, z: np.array([0, 6, 0]) + r @ np.array([x, y, z])
+    for x in (-3.6, -1.2, 1.2, 3.6):  # frame, feed boxes and cables on its back
+        bx(m, "mid", (0.22, 7.0, 0.3), b(x, 0, -0.38), r, bevel=0)
+    for y in (-2.2, 2.2):
+        bx(m, "grey", (8.6, 0.26, 0.2), b(0, y, -0.6), r, bevel=0)
+    for x in (-2.4, 0, 2.4):
+        bx(m, "sage", (1.3, 1.6, 0.45), b(x, 0.6, -0.45), r, bevel=0.04)
+        m.tube("black", [b(x, -0.2, -0.5), b(x, -0.9, -0.6), b(x * 0.5, -1.6, -0.6), b(x * 0.2, -2.6, -0.6)], 0.05, 6)
     m.collide((9.2, 9.6, 2), (0, 4.8, 0))
 
 

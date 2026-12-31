@@ -223,39 +223,34 @@
   "unseen": 44.1
  },
  "ostrell_bastion": {
-  "ghost": 16.6,
-  "hole": 15.4,
-  "unseen": 5.7
+  "unseen": 0.8
  },
  "ostrell_canyon_fort": {
-  "ghost": 7.0,
-  "hole": 1.4,
-  "unseen": 15.7
+  "hole": 1.2,
+  "unseen": 13.6
  },
  "ostrell_cold_battery": {
-  "ghost": 6.0,
-  "hole": 2.5
+  "ghost": 0.3,
+  "hole": 3.3,
+  "unseen": 0.1
  },
  "ostrell_dust_clinic": {
-  "hole": 1.2
+  "hole": 0.7
  },
  "ostrell_high_watch": {
-  "ghost": 14.4,
-  "hole": 6.0
+  "hole": 7.8
  },
  "ostrell_ice_shelter": {
-  "ghost": 1.0,
-  "hole": 3.1
+  "hole": 3.5,
+  "unseen": 1.6
  },
  "ostrell_motor_pool": {
-  "ghost": 26.3,
-  "hole": 5.2,
-  "unseen": 6.5
+  "hole": 6.0,
+  "unseen": 5.3
  },
  "ostrell_picket": {
-  "ghost": 2.0,
   "hole": 0.1,
-  "unseen": 1.6
+  "unseen": 1.7
  },
  "patience": {
   "bare_share": 0.98,
