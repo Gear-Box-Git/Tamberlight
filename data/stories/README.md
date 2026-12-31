@@ -64,7 +64,7 @@ A `Spot` is `(near: Place("vantry"), at: (x, y, z), yaw: 90.0)`: metres in the a
 | `Fly` | the ship the player flies is within `radius`, for `seconds` if given |
 | `Go` | the player is within `radius`, on foot or flying |
 | `Tool(Scan)`, `Patch`, `Cutter`, `Drill` or `Med` | that head of the hand tool is held on the spot for `seconds`, from within `radius` (3 m is good) |
-| `Look` | the player stands within `radius` (2 m is good) and presses the button |
+| `Look` | the player stands within `radius` (2 m is good) and presses the button. Measured from any height between their feet and eyes |
 | `Aboard` | the player is inside a ship |
 | `Bring(good: "story_...", crates: 4, from: (..))` | that many real crates, which wait at `from`, have been set down within `radius` of the spot. Goods are in `data/goods/story.ron` |
 
@@ -75,6 +75,8 @@ When all tasks are done the beat's goal counts as reached, so a goal of four clu
 Props: `ship:<folder in client/assets/ships>`, `bench`, `nozzle`, `smoke`, `buoy`, `stretcher`, `panel`, `reel`, `tank`, `papers`, `lamp`, `cable`, `ice`, `prints`, `locker`, `kettle`, `door`. They are drawn by `client/story/props.gd`.
 
 Check a story with `STAGE=marrow cargo test -p tl-residents --test stages` (everyone stands on a floor and can be walked to) and `STORY=marrow cargo test -p tl-server --test stories` (every ending can be reached in the running game). `STORY_DATA=/some/data` makes both read another folder.
+
+Play one in the running game with `loops.gd -- marrow` (`client/test/tests/loops.gd`): it goes to each step as "Next step" in the test menu does, and does it with the player's keys.
 
 Until the inside of Corrin Ring, the Corrin Yards, Sill Camp, the Patchwork Wheel, the *Patience* and the *Marrow* are built, other places stand in for them. Each stage file says which.
 

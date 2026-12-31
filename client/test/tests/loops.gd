@@ -61,7 +61,10 @@ func _run() -> void:
 	for name: String in OS.get_cmdline_user_args():
 		_started = Time.get_ticks_msec()
 		print("== ", name)
-		await call("play_" + name)
+		if "/" in name:
+			await _story(name.get_slice("/", 0), name.get_slice("/", 1))
+		else:
+			await call("play_" + name)
 	game.leave()
 	await wait(0.5)
 	ui = null
@@ -105,7 +108,8 @@ func play_putting() -> void:
 
 
 ## Each story from its first talk to an ending. The test menu goes to each step; everything there is done
-## with the keys. `XDG_DATA_HOME=... loops.gd -- second_place marrow`, or `stories` for all six.
+## with the keys. `XDG_DATA_HOME=... loops.gd -- second_place marrow`, `stories` for all six, or
+## `marrow/menu` to begin at a chapter.
 func play_stories() -> void:
 	for id: String in ["second_place", "marrow", "lights_on", "slow_lorry", "cold_hands", "dace_orrin"]:
 		print("== ", id)
@@ -136,8 +140,8 @@ func play_dace_orrin() -> void:
 	await _story("dace_orrin")
 
 
-func _story(id: String) -> void:
-	game.request(TryList.ask(["story", id, ""]))
+func _story(id: String, chapter := "") -> void:
+	game.request(TryList.ask(["story", id, chapter]))
 	await wait(2.0)
 	var chapters: Array[String] = []
 	var tries := 0
@@ -196,7 +200,10 @@ func _step_to() -> void:
 
 
 func _step() -> void:
+	var before := _where()
 	await _step_to()
+	if _where() != before:
+		return # being there was all it took
 	var marks: Array = game.local_state().get("marks", []).filter(func(m: Dictionary) -> bool: return m.get("next", false))
 	var act: String = marks[0]["act"] if not marks.is_empty() else ""
 	var was := _where()
@@ -224,7 +231,7 @@ func _step() -> void:
 				note("looking at it offers: \"%s\"" % offered)
 			await until(done, 3)
 		"Bring":
-			if boot.hands.use.is_empty() and ui.state.prompts.any(func(p: Dictionary) -> bool: return p["action"] == "put_down"):
+			if ui.state.prompts.any(func(p: Dictionary) -> bool: return p["action"] == "put_down"):
 				await press("put_down")
 				await wait(1.2)
 			else:

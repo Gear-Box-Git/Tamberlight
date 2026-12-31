@@ -36,6 +36,8 @@ const FETCH: f64 = 60.0;
 const AGAIN: u64 = 30;
 /// A crate this far from its owner and from where it belongs is lost once they are back for another, metres.
 const LOST: f64 = 1000.0;
+/// How high somebody's eyes are, metres.
+const EYES: f64 = 1.6;
 /// The test mode puts a ship this far short of a gate, metres.
 const SHORT: f64 = 60.0;
 /// Things found that are kept for each story.
@@ -105,6 +107,15 @@ fn into(world: &World, tick: Tick, pose: &Pose, frame: FrameId) -> Option<Pose> 
 fn away(world: &World, tick: Tick, from: &Pose, spot: &Spot) -> f64 {
     let Some(at) = spot.pose(world, from, tick) else { return f64::INFINITY };
     into(world, tick, from, at.frame).map_or(f64::INFINITY, |p| p.pos.distance(at.pos))
+}
+
+/// Metres from the nearest part of a standing person to a spot, so that a board at eye height is no
+/// further than a box on the floor.
+fn reach(world: &World, tick: Tick, feet: &Pose, spot: &Spot) -> f64 {
+    let Some(at) = spot.pose(world, feet, tick) else { return f64::INFINITY };
+    let Some(feet) = into(world, tick, feet, at.frame) else { return f64::INFINITY };
+    let to = at.pos - feet.pos;
+    (to - feet.up() * to.dot(feet.up()).clamp(0.0, EYES)).length()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -201,7 +212,7 @@ impl Tales {
             StoryAsk::Follow { story } => self.follow(jobs, world, tick, ctx.now, v, &story),
             StoryAsk::Look => {
                 let task = self.task(v.who).filter(|t| t.act == Act::Look).ok_or(refused(Refusal::Invalid))?;
-                if v.aboard.is_some() || away(world, tick, &v.feet, &task.spot) > task.radius {
+                if v.aboard.is_some() || reach(world, tick, &v.feet, &task.spot) > task.radius {
                     return Err(refused(Refusal::TooFar));
                 }
                 self.done_by_all(jobs, world, ctx.now, tick, v, all)
