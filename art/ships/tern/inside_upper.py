@@ -640,7 +640,12 @@ def lobby(k):
     k.frontx(30.52, -2.2, -1.75, 1.0, 2.05, mat=PANEL, handle="right", vent=True)
     k.frontx(30.52, -1.75, -1.33, 1.0, 2.05, mat=PANEL, handle="left")
     k.put(I.panel_box(.3, .34, .03, CREAM, ("lightgreen", "lightgreen", "lightamber", "lightgreen"), 3, True), -1.32, 30.9, 1.6, 90)
-    k.put(P.extinguisher(), -1.24, 31.15, .5, 90)
+    # low cupboard that fills the corner between those and the steps, or people fall into it and stay there
+    k.b(-1.318, -.625, 30.62, 31.30, Z, 1.36, CREAM, .008)
+    k.b(-1.318, -.615, 30.60, 31.30, 1.36, 1.39, WORKTOP, .006)
+    k.solid(-1.32, -.60, 30.60, 31.32, Z, 1.39, "furniture")
+    k.frontx(30.62, -1.30, -.64, Z+.08, 1.34, handle="left")
+    k.put(P.extinguisher(), -1.15, 31.1, 1.39)
     k.wall_panels(31.35, False, [(-1.28, -.66), (.66, 1.4)], [(.35, 1.1), (1.15, 1.85)])
     k.b(-.62, .92, 24.95, 29.6, Z-.002, Z+.012, "rubber", .004)          # runner on the floor
     for x in (-.60, .88):

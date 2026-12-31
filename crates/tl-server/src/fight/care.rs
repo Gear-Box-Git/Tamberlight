@@ -1,8 +1,7 @@
 //! Staying alive: dressings, help from others, air, beds, dying and waking up.
 
 use super::*;
-use fighter::{Bed, Doing};
-use tl_body::Grade;
+use fighter::Doing;
 use tl_core::fight::Work;
 
 /// Seconds to seal a suit by hand.
@@ -148,20 +147,6 @@ impl Fight {
         }
     }
 
-    // Beds
-
-    pub(super) fn rest(&mut self, h: &mut Here, who: AccountId, target: EntityId, point: &str) -> Result<(), Refusal> {
-        let i = self.at_point(h, who, target, point)?;
-        let place = scene()[i].name;
-        let bed = self.data.beds.iter().find(|b| b.place == place && b.point == point).ok_or(Refusal::Invalid)?;
-        let grade = bed.grade;
-        let f = self.fighters.get_mut(&who).expect("at the point");
-        f.draw(&self.cat, None);
-        f.resting = Some(grade);
-        f.bed = Some(Bed { place: place.into(), nth: nth(i), point: point.into() });
-        Ok(())
-    }
-
     /// Checks that someone stands at a point of a building, and says which building.
     pub(super) fn at_point(&self, h: &Here, who: AccountId, target: EntityId, point: &str) -> Result<usize, Refusal> {
         let i = h.buildings.iter().position(|b| *b == target).ok_or(Refusal::Invalid)?;
@@ -202,7 +187,7 @@ impl Fight {
             // before then goes back to before the death.
             log("a death", e);
         }
-        let wait = self.bed_for(h, who).2;
+        let wait = self.body.bed(self.bed_for(h, who).grade).wait;
         self.me(who, FightEvent::Died { by, wakes_in: wait as f32 });
     }
 
@@ -216,47 +201,32 @@ impl Fight {
             }
             return;
         }
-        let (pose, name, wait, grade) = self.bed_for(h, who);
+        let bed = self.bed_for(h, who);
+        let wait = self.body.bed(bed.grade).wait;
         // Nobody wakes while they are away.
         if !f.online || since < (wait * f64::from(TICK_HZ)) as u64 {
             return;
         }
         let f = self.fighters.get_mut(&who).expect("just seen");
-        f.wake(&self.body, grade);
-        self.moves.push((who, pose));
-        self.me(who, FightEvent::Woke { place: name });
-        let record = fighter_record(who, &self.fighters[&who]);
-        if let Err(e) = h.books.commit(Batch { tx: TxId(rand::random()), entries: Vec::new(), records: vec![record] }) {
+        f.wake(&self.body, bed.grade);
+        self.moves.push((who, bed.pose));
+        let mut records = vec![fighter_record(who, &self.fighters[&who])];
+        records.extend(self.use_up(h, &bed));
+        self.me(who, FightEvent::Woke { place: bed.name });
+        if let Err(e) = h.books.commit(Batch { tx: TxId(rand::random()), entries: Vec::new(), records }) {
             log("waking", e);
         }
-    }
-
-    /// Where they wake: the bed they chose if it reaches this far, else the best that does, else
-    /// home, whatever the distance.
-    fn bed_for(&self, h: &Here, who: AccountId) -> (Pose, String, f64, Grade) {
-        let f = &self.fighters[&who];
-        let here = outside(h.around, &f.foot.pose());
-        let all = scene().iter().enumerate().flat_map(|(i, b)| self.data.beds.iter().filter(|p| p.place == b.name).map(move |p| (i, b, p)));
-        let mine = |(i, _, p): &(usize, &tl_sim::Built, &data::BedPoint)| f.bed.as_ref().is_some_and(|b| b.place == p.place && b.point == p.point && b.nth == nth(*i));
-        // Other people's flats are not open to them.
-        let open = all.filter(|x| mine(x) || x.2.grade > Grade::Cot || nth(x.0) == f.home);
-        let open: Vec<_> = open.map(|x| (apart(h.around, &here, &x.1.pose), x)).collect();
-        let reached = || open.iter().filter(|(far, x)| *far < self.body.bed(x.2.grade).reach);
-        let best = reached().find(|(_, x)| mine(x));
-        let best = best.or_else(|| reached().max_by(|a, b| a.1 .2.grade.cmp(&b.1 .2.grade).then(b.0.total_cmp(&a.0))));
-        let (_, (_, built, bed)) = best.or_else(|| open.iter().find(|(_, x)| x.2.grade == Grade::Cot)).expect("everyone has a flat");
-        let p = built.place.point(&bed.point).expect("checked when loaded");
-        (built.out(p.at, DQuat::from_rotation_y(p.yaw.to_radians())), bed.name.clone(), self.body.bed(bed.grade).wait, bed.grade)
     }
 }
 
 /// Which of the buildings of its own name this is.
-fn nth(i: usize) -> usize {
+pub(super) fn nth(i: usize) -> usize {
     scene()[..i].iter().filter(|b| b.name == scene()[i].name).count()
 }
 
-/// The air round someone who has no helmet on.
-fn air_at(around: &Around, foot: &FootState) -> Outside {
+/// The air round someone who has no helmet on. The game uses this too, so it is right even with
+/// fighting switched off.
+pub fn air_at(around: &Around, foot: &FootState) -> Outside {
     let FrameId::Body(id) = foot.frame else {
         return if matches!(foot.frame, FrameId::Interior(_)) { Outside::Safe } else { Outside::None };
     };

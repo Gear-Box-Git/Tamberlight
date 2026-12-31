@@ -21,6 +21,7 @@ const ALL := {
 	"look_down": ["any", "Look down", "key:Down", "pad:ry+", "stick:h0d"],
 	"look_left": ["any", "Look left", "key:Left", "pad:rx-", "stick:h0l"],
 	"look_right": ["any", "Look right", "key:Right", "pad:rx+", "stick:h0r"],
+	"answer": ["any", "Answer someone in a story", "key:Y", "pad:lb+ls", "stick:b1+b14"],
 	"systems": ["any", "Ship systems", "key:H", "pad:lb+a", "stick:b13"],
 	"look_around": ["any", "Hold to look around", "mouse:middle", "pad:lb+rs", "stick:b1+b3"],
 	"zoom_in": ["any", "Outside view closer", "mouse:wheelup", "pad:lb+up", "stick:b1+b4"],
@@ -48,7 +49,7 @@ const ALL := {
 	"lamp": ["foot", "Suit lamp", "key:L", "pad:down", "stick:b1+b8"],
 	"helmet": ["foot", "Helmet on or off", "key:K", "pad:lb+down", "stick:b1+b13"],
 	"grab": ["foot", "Hold on while floating", "key:Alt", "pad:lb+lt+", "stick:b11"],
-	"suit_home": ["foot", "Hold to fly back to the ship", "key:Y", "pad:lb+rt+", "stick:b1+b14"],
+	"suit_home": ["foot", "Hold to fly back to the ship", "key:O", "pad:lb+rt+", "stick:b1+h0d"],
 
 	"pitch_up": ["pilot", "Nose up", "key:K", "pad:ly+", "stick:a1+"],
 	"pitch_down": ["pilot", "Nose down", "key:I", "pad:ly-", "stick:a1-"],
@@ -117,7 +118,7 @@ const LEFT_HAND := {
 	"push_right": "key:C", "push_up": "key:Space", "push_down": "key:X", "flight_mode": "key:1",
 	"gear": "key:2", "panels": "key:3", "lift_engines": "key:4", "dampeners": "key:5",
 	"autoland": "key:F4", "tower": "key:F5", "leave_seat": "key:CapsLock",
-	"systems": "key:F9", "fire": "key:QuoteLeft", "fire_stun": "key:F6", "next_target": "key:6", "missile": "key:F7", "decoy": "key:F8",
+	"answer": "key:End", "systems": "key:F9", "fire": "key:QuoteLeft", "fire_stun": "key:F6", "next_target": "key:6", "missile": "key:F7", "decoy": "key:F8",
 	"gun_fire": "key:Space", "gun_stun": "key:X", "gun_target": "key:R", "gun_slow": "key:Shift", "gun_leave": "key:CapsLock", "gun_next": "key:C",
 	"seat_leave": "key:E", "seat_turret": "key:C", "seat_target": "key:R", "seat_decoy": "key:X", "seat_torpedo": "key:Space", "seat_load": "key:Q",
 }
@@ -138,7 +139,7 @@ const RIGHT_HAND := {
 	"push_right": "key:Comma", "push_up": "key:Space", "push_down": "key:M", "flight_mode": "key:7",
 	"gear": "key:8", "panels": "key:9", "lift_engines": "key:0", "dampeners": "key:Minus",
 	"autoland": "key:Equal", "tower": "key:Period", "leave_seat": "key:Slash",
-	"systems": "key:F12", "fire": "key:BracketRight", "fire_stun": "key:BackSlash", "next_target": "key:6", "missile": "key:F10", "decoy": "key:F11",
+	"answer": "key:F9", "systems": "key:F12", "fire": "key:BracketRight", "fire_stun": "key:BackSlash", "next_target": "key:6", "missile": "key:F10", "decoy": "key:F11",
 	"gun_fire": "key:Space", "gun_stun": "key:M", "gun_target": "key:P", "gun_slow": "key:N", "gun_leave": "key:Slash", "gun_next": "key:K",
 	"seat_leave": "key:O", "seat_turret": "key:K", "seat_target": "key:P", "seat_decoy": "key:M", "seat_torpedo": "key:Space", "seat_load": "key:U",
 }

@@ -164,7 +164,11 @@ func fill_detail() -> void:
 			_good(r)
 		CARGO:
 			_detail.add_child(UiKit.wrapped("This belongs to a job you hold. It weighs too much to carry, so the dock hands shift it."))
-			_shift_buttons([r], "Load it into my ship", "Unload it and hand it over")
+			# All together first: twenty tonnes one by one is more than the server listens to in a minute.
+			var all := listed(CARGO).map(func(c: Array) -> Dictionary: return c[1])
+			if all.size() > 1:
+				_shift_buttons(all, "Load %s into my ship", "Unload %s and hand them over")
+			_shift_buttons([r], "Load only this one" if all.size() > 1 else "Load it into my ship", "Unload only this one" if all.size() > 1 else "Unload it and hand it over")
 		KEPT:
 			_detail.add_child(UiKit.wrapped("This is yours. It waits behind the counter until you want it."))
 			foot_button("Bring it out", ask.bind({"type": "Fetch", "item": r["item"]}))

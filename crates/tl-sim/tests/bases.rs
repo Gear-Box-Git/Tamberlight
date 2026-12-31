@@ -14,6 +14,11 @@ fn part(id: u32, kind: &str, x: i32, z: i32, turn: u8, level: u8) -> ModuleLook 
 
 /// A base on fairly flat ground on Oru, its floor just clear of the ground.
 fn put_up(world: &World, modules: &[ModuleLook]) -> AllDoors {
+    put_up_over(world, modules, 0.6)
+}
+
+/// The same with its floor this far above the highest ground, metres.
+fn put_up_over(world: &World, modules: &[ModuleLook], clear: f64) -> AllDoors {
     let r = world.body(body::ORU).unwrap().radius;
     let (pose, _) = (0..200)
         .map(|i| {
@@ -23,7 +28,7 @@ fn put_up(world: &World, modules: &[ModuleLook]) -> AllDoors {
             let deep = |pose: &Pose| (0..81).map(|k| base::depth(world, pose, f64::from(k % 9 - 4) * 10.0, f64::from(k / 9 - 4) * 10.0).unwrap()).collect::<Vec<_>>();
             let d = deep(&pose);
             let (lo, hi) = (d.iter().copied().fold(f64::MAX, f64::min), d.iter().copied().fold(f64::MIN, f64::max));
-            pose.pos += up * (0.6 - lo);
+            pose.pos += up * (clear - lo);
             (pose, hi - lo)
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -191,6 +196,26 @@ fn nobody_is_caught_when_something_is_built_round_them_or_taken_from_under_them(
         }
     }
     assert!(caught.is_empty(), "{} caught:\n{}", caught.len(), caught.join("\n"));
+}
+
+/// Under some floors there is room to stand, under others to crouch, and under the lowest for neither.
+#[test]
+fn a_floor_at_any_height_lets_go_of_whoever_stood_there() {
+    let world = World::tamber();
+    for tenths in (0..24).step_by(3) {
+        for (kind, x, z) in [("living", -3.0, 3.5), ("greenhouse", 0.0, -0.5), ("greenhouse", 1.0, 11.5)] {
+            let site = |level| put_up_over(&world, &[part(1, kind, 7, 7, 0, level)], 0.1 * f64::from(tenths));
+            let mut w = Walk::new(&[], x, z);
+            let (pose, own) = (site(0).1[0].built.pose, w.doors.1[0].built.pose);
+            // On the same ground, which `Walk::new` put under a floor of another height.
+            assert!(pose.rot.dot(own.rot).abs() > 1.0 - 1e-9);
+            for level in [0, 1] {
+                w.doors = site(level);
+                w.wait(45);
+                assert!(can_move(&w), "{kind} {level}, floor {tenths} tenths up, at {:.2} {:?}", w.at(), w.who.stance);
+            }
+        }
+    }
 }
 
 #[test]

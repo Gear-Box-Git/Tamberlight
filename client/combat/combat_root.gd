@@ -361,11 +361,6 @@ static func tube_next(s: Dictionary) -> bool:
 	return s.get("tubes", 0) > 0 and (s["missiles"] == 0 or (s["lock"] < 1.0 and s["tube_lock"] >= 1.0))
 
 
-## Whether somebody sits at one of the ship's stations that has neither the levers nor a gun.
-static func at_station(s: Dictionary, context: String, person: Dictionary) -> bool:
-	return context == "foot" and s.get("role") != null and person.get("stance") == "Seated"
-
-
 func _mark(id: int) -> void:
 	Game.ship_order({"type": "Target", "value": id if id >= 0 else null})
 

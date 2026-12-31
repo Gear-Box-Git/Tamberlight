@@ -1,6 +1,6 @@
 class_name StuckThing
 extends Node3D
-## Foam that has set, or a light stuck to something. The origin is the middle of the underside.
+## Foam that has set, a light stuck to something, or a police camera. The origin is the middle of the underside.
 
 const FOAM := Color(0.80, 0.70, 0.50)
 const LAMP := Color("fff0d0")
@@ -9,7 +9,9 @@ const RISES := 0.5
 
 static func create(kind: String, size: Array) -> StuckThing:
 	var made := StuckThing.new()
-	if size[0] > 0.0:
+	if kind == "camera":
+		made._camera()
+	elif size[0] > 0.0:
 		made._foam(Vector3(size[0], size[1], size[2]))
 	else:
 		made._lamp(kind)
@@ -74,3 +76,44 @@ func _lamp(kind: String) -> void:
 	lamp.shadow_enabled = true
 	lamp.position.y = 0.15
 	add_child(lamp)
+
+
+## Looks along -Z, on an arm to the wall behind it.
+func _camera() -> void:
+	var shell := StandardMaterial3D.new()
+	shell.albedo_color = Color("d8d4c8")
+	shell.roughness = 0.55
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color("15171a")
+	dark.roughness = 0.12
+	var red := StandardMaterial3D.new()
+	red.emission_enabled = true
+	red.emission = Color("ff3020")
+	red.emission_energy_multiplier = 3.0
+	var box := func(at: Vector3, size: Vector3, look: Material) -> void:
+		var m := BoxMesh.new()
+		m.size = size
+		_part(m, at, look)
+	var tube := func(at: Vector3, radius: float, long: float, look: Material) -> void:
+		var m := CylinderMesh.new()
+		m.top_radius = radius
+		m.bottom_radius = radius
+		m.height = long
+		m.radial_segments = 20
+		_part(m, at, look).rotation.x = PI / 2
+	box.call(Vector3(0, 0.075, 0.02), Vector3(0.12, 0.11, 0.26), shell)
+	box.call(Vector3(0, 0.14, -0.01), Vector3(0.15, 0.012, 0.34), shell) # hood
+	tube.call(Vector3(0, 0.075, -0.125), 0.044, 0.05, dark)
+	tube.call(Vector3(0, 0.075, -0.152), 0.032, 0.006, dark)
+	box.call(Vector3(0.045, 0.118, -0.112), Vector3(0.012, 0.012, 0.006), red)
+	tube.call(Vector3(0, 0.06, 0.21), 0.018, 0.14, dark) # arm
+	tube.call(Vector3(0, 0.06, 0.275), 0.05, 0.02, shell) # plate on the wall
+
+
+func _part(mesh: Mesh, at: Vector3, look: Material) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	m.material_override = look
+	m.position = at
+	add_child(m)
+	return m

@@ -441,8 +441,11 @@ func test_landing_computer_only_with_a_pad() -> void:
 	ui.controls.autoland = true
 	await frames(2)
 	same([ui.controls.autoland, said.size()], [true, 1], "on with one")
+	ui.controls.throttle = 0.5
+	ui.controls.gear_down = false
 	await at.call({"state": "landed"})
 	same([ui.controls.autoland, said.size()], [false, 1], "off again once down")
+	same([ui.controls.throttle, ui.controls.gear_down], [0.0, true], "and it does not take off again")
 	await at.call({"state": "cleared", "distance": 5.0})
 	ui.controls.autoland = true
 	await frames(2)

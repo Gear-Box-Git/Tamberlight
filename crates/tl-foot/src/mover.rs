@@ -85,6 +85,11 @@ pub fn sit(state: &mut FootState, pose: Pose) {
     state.climb = None;
 }
 
+/// Gets a seated person up at this one spot, if there is room. Unlike [`leave_seat`] it looks nowhere else.
+pub fn get_up_at(state: &mut FootState, space: &dyn Collision, exit: &Exit) -> bool {
+    state.stance == Stance::Seated && stand_at(state, space, exit.pos, exit.yaw)
+}
+
 /// Gets up at the first free exit, else at a free spot nearby that is in plain sight of the seat.
 /// `Exit::yaw` is measured from the seat's facing. Stays seated and returns false if there is no room.
 pub fn leave_seat(state: &mut FootState, space: &dyn Collision, exits: &[Exit]) -> bool {
