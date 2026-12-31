@@ -1,0 +1,5 @@
+fonttools
+mapbox_earcut
+numpy
+pillow
+scipy
