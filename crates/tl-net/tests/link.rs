@@ -87,7 +87,7 @@ fn hello_messages_inputs_and_goodbye() {
     assert_eq!(server.take_input(account, Tick(103)), control);
 
     client.close();
-    until("leave", || matches!(server.poll(), Some(ServerEvent::Leave { account: a }) if a == account).then_some(()));
+    until("leave", || matches!(server.poll(), Some(ServerEvent::Leave { account: a, on_purpose: true }) if a == account).then_some(()));
 }
 
 #[test]
@@ -123,7 +123,7 @@ fn a_second_sign_in_replaces_the_first() {
     let account = join(&server);
     let _second = Client::connect(opts).unwrap();
     until("leave comes before join", || match server.poll() {
-        Some(ServerEvent::Leave { account: a }) if a == account => Some(()),
+        Some(ServerEvent::Leave { account: a, .. }) if a == account => Some(()),
         Some(e) => panic!("{e:?}"),
         None => None,
     });

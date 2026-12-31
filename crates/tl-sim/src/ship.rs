@@ -1,15 +1,19 @@
-use crate::pads::above_deck;
 use crate::frames::{change_ship_frame, frame_for};
+use crate::hull::{stop_at_walls, AllDoors};
+use crate::scene::indoors;
 use glam::DVec3;
 use tl_core::{ship::PilotInput, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_flight::{Ground, ShipSpec, ShipState};
-use tl_world::{Environment, World};
+use tl_world::{Env, Environment, World};
 
 /// Moves a ship from the tick before `tick` to `tick`.
-pub fn step_ship(ship: &mut ShipState, input: &PilotInput, spec: &ShipSpec, world: &World, tick: Tick) {
+pub fn step_ship(ship: &mut ShipState, input: &PilotInput, spec: &ShipSpec, world: &World, doors: &AllDoors, tick: Tick) {
     let mut env = world.sample(&ship.pose, tick);
-    env.ground = ground_under(world, &ship.pose, tick);
+    env.ground = land_under(world, &ship.pose, tick);
+    indoors(world, &ship.pose, &mut env, tick);
+    let from = ship.pose.pos;
     tl_flight::step(ship, input, &env, spec, TICK_DT);
+    stop_at_walls(world, doors, ship, from, spec, tick);
     let to = frame_for(world, &ship.pose, ship.burn.is_some(), tick);
     change_ship_frame(world, ship, to, tick);
 }
@@ -17,13 +21,16 @@ pub fn step_ship(ship: &mut ShipState, input: &PilotInput, spec: &ShipSpec, worl
 /// Higher than this and nobody needs to know what is below.
 const NEAR: f64 = 5_000.0;
 
-/// What is below a pose, in the pose's own frame: a pad's deck if there is one, else the ground,
-/// as the same triangles the client draws.
+/// What is below a pose, in the pose's own frame: a floor if there is one, else the ground.
 pub fn ground_under(world: &World, pose: &Pose, tick: Tick) -> Option<Ground> {
+    let mut env = Env { ground: land_under(world, pose, tick), ..Env::default() };
+    indoors(world, pose, &mut env, tick);
+    env.ground
+}
+
+/// The land, as the same triangles the client draws.
+fn land_under(world: &World, pose: &Pose, tick: Tick) -> Option<Ground> {
     let still = Velocity::default();
-    if let Some(deck) = above_deck(world, pose, tick) {
-        return Some(deck);
-    }
     let (sys, _) = world.change_frame(pose, &still, FrameId::System, tick)?;
     let id = world.nearest_body(sys.pos, tick)?;
     let moon = world.body(id)?;
@@ -61,6 +68,7 @@ pub fn ships_agree(a: &ShipState, b: &ShipState) -> bool {
 mod tests {
     use super::*;
     use crate::pad_target;
+    use crate::scene;
     use glam::DQuat;
     use tl_flight::LandingTarget;
     use tl_world::body;
@@ -84,7 +92,7 @@ mod tests {
         let mut frames = vec![s.pose.frame];
         for t in 1001..1200 {
             let before = in_system(&world, &s, Tick(t - 1));
-            step_ship(&mut s, &PilotInput::default(), &spec, &world, Tick(t));
+            step_ship(&mut s, &PilotInput::default(), &spec, &world, &AllDoors::default(), Tick(t));
             let after = in_system(&world, &s, Tick(t));
             let moved = after.0.pos - before.0.pos;
             assert!((moved - before.1.linear * TICK_DT).length() < 2.0, "tick {t} moved {moved}");
@@ -111,7 +119,7 @@ mod tests {
         input.assists.autoland = true;
         for _ in 0..30 * 400 {
             tick.0 += 1;
-            step_ship(&mut s, &input, &spec, &world, tick);
+            step_ship(&mut s, &input, &spec, &world, &AllDoors::default(), tick);
             if s.on_ground() && s.vel.linear.length() < 0.05 {
                 break;
             }
@@ -119,6 +127,67 @@ mod tests {
         assert!(s.on_ground(), "still flying at {}", s.pose.pos.distance(up.pos));
         assert!(s.pose.pos.distance(up.pos) < 6.0, "missed by {}", s.pose.pos.distance(up.pos));
         assert!(s.hull > 0.999);
+    }
+
+    /// Stands for a while, lifts off and flies straight ahead. Gives how far it got, in the
+    /// hangar's axes.
+    fn leave(home: Pose, doors: &AllDoors) -> (DVec3, ShipState) {
+        let (world, spec) = (World::tamber(), ShipSpec::tern());
+        let stand = Pose { pos: home.pos + home.up() * spec.standing_height(), ..home };
+        let mut s = ShipState::new(stand, &spec);
+        let mut tick = Tick(0);
+        let mut fly = |s: &mut ShipState, secs: f64, input: PilotInput| {
+            for _ in 0..(secs * 30.0) as u32 {
+                tick.0 += 1;
+                step_ship(s, &input, &spec, &world, doors, tick);
+            }
+        };
+        let legs = PilotInput { gear_down: true, ..Default::default() };
+        fly(&mut s, 20.0, legs);
+        assert!(s.on_ground() && s.pose.pos.distance(stand.pos) < 0.3, "slid to {}", s.pose.pos);
+        // A resting ship is frozen with its legs a little further in than its weight asks.
+        assert!((s.telemetry.felt_g.y - 1.0).abs() < 0.15, "{}", s.telemetry.felt_g);
+        let up = |y| PilotInput { translate: DVec3::Y * y, lift_engines: true, ..legs };
+        fly(&mut s, 1.0, up(0.12));
+        let high = (s.pose.pos - stand.pos).dot(home.up());
+        assert!(!s.on_ground() && (0.1..2.0).contains(&high), "{high}");
+        fly(&mut s, 30.0, PilotInput { translate: DVec3::NEG_Z * 0.3, ..up(0.0) });
+        (home.rot.inverse() * (s.pose.pos - stand.pos), s)
+    }
+
+    #[test]
+    fn ships_leave_the_hangar_only_through_the_open_door() {
+        for (i, home) in crate::pads(body::CORRIN).into_iter().enumerate() {
+            let mut doors = AllDoors::default();
+            let (gone, s) = leave(home, &doors);
+            assert!((-20.0..-5.0).contains(&gone.z), "hangar {i}: went {gone} with the door shut");
+            assert!(s.hull > 0.8);
+
+            let place = &scene()[i].place;
+            doors.0[i].use_point(place, "door_main_1");
+            (0..30 * 15).for_each(|_| drop(doors.0[i].step(place, TICK_DT, |_| false)));
+            let (gone, s) = leave(home, &doors);
+            assert!(gone.z < -60.0 && gone.x.abs() < 1.0 && gone.y > 0.0, "hangar {i}: went {gone}");
+            assert!(s.hull > 0.999, "scraped: {}", s.hull);
+        }
+    }
+
+    #[test]
+    fn a_fast_ship_does_not_go_through_a_wall() {
+        let (world, spec) = (World::tamber(), ShipSpec::tern());
+        let home = crate::pads(body::CORRIN)[0];
+        for speed in [5.0, 60.0, 400.0] {
+            let mut s = ShipState::new(Pose { pos: home.pos + home.forward() * 300.0 + home.up() * 8.0, ..home }, &spec);
+            s.vel.linear = home.forward() * -speed;
+            let coast = PilotInput { assists: tl_core::ship::Assists { hold_velocity: false, ..Default::default() }, ..Default::default() };
+            let mut nearest = f64::MAX;
+            for t in 0..30 * 20 {
+                step_ship(&mut s, &coast, &spec, &world, &AllDoors::default(), Tick(t));
+                nearest = nearest.min((s.pose.pos - home.pos).dot(home.forward()));
+            }
+            assert!(nearest > 34.0, "at {speed} m/s it got to {nearest}");
+            assert!(speed < 100.0 || s.hull < 0.2, "a hard crash hurts: {}", s.hull);
+        }
     }
 
     #[test]

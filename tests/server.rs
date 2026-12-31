@@ -2,13 +2,12 @@
 //! runs in this process and faster than life, so there is no real network and no save file:
 //! `crates/tl-server/tests/online.rs` covers those.
 //!
-//! Covers what the server hosts so far. The long burn is not in, so the ship is moved to Oru by hand.
+//! Covers what the server hosts so far: from the hangar at Corrin to the pad at Vantry.
 
-use glam::DQuat;
 use std::{collections::HashMap, path::Path};
 use tl_bots::{link::Incoming, pilot::{Pilot, Stage}, sim_link::{Quality, Rng, SimLink, Wire}};
-use tl_core::{msg::*, AccountId, FrameId, Pose, TxId, Velocity};
-use tl_flight::{state::level, ShipSpec};
+use tl_core::{msg::*, AccountId, TxId};
+use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::{derive_id, MemoryStorage, Place};
 use tl_server::game::Game;
@@ -39,17 +38,11 @@ fn account(slot: usize) -> AccountId {
     AccountId(1000 + slot as u128)
 }
 
-/// Where a burn would end: 60 km up and 80 km short of Vantry, moving with the ground.
-fn arrive(game: &mut Game<MemoryStorage>, slot: usize) {
-    let pad = tl_sim::pad_target(&game.world, body::VANTRY, 0).unwrap();
-    let (_, north) = tl_world::ground::compass(pad.up);
-    let side = DQuat::from_axis_angle(pad.up, slot as f64 * 1.5);
-    let ahead = side * north;
-    let up = DQuat::from_axis_angle(pad.up.cross(ahead), -80_000.0 / 2.0e5) * pad.up;
-    let item = game.jobs().player(account(slot)).unwrap().first_ship;
-    let ship = game.ship_mut(item).unwrap();
-    ship.pose = Pose { frame: FrameId::Body(body::ORU), pos: up * 2.6e5, rot: level(ahead, up) };
-    ship.vel = Velocity { linear: ship.pose.forward() * 300.0, ..Default::default() };
+/// Vantry has three pads. With more ships than that, the last is told to wait above.
+fn done(pilots: &[Pilot]) -> bool {
+    let landed = pilots.iter().filter(|p| p.stage == Stage::Landed).count();
+    let waiting = pilots.iter().filter(|p| p.stage == Stage::Queueing).count();
+    landed == pilots.len().min(tl_sim::pads(body::VANTRY).len()) && landed + waiting == pilots.len()
 }
 
 fn play(c: Case) -> Vec<String> {
@@ -62,7 +55,7 @@ fn play(c: Case) -> Vec<String> {
     let mut held: Vec<InputFrame> = vec![InputFrame { tick: tl_core::Tick(0), control: Control::None }; c.players];
     let mut faults = vec![];
     let mut now = 0;
-    while now < 30 * 2400 && !pilots.iter().all(|p| p.stage == Stage::Landed) {
+    while now < 30 * 2400 && !done(&pilots) {
         now += 1;
         if c.kill_every_s.is_some_and(|s| now % (s * 30) == 0) {
             game = open(&disk);
@@ -77,9 +70,6 @@ fn play(c: Case) -> Vec<String> {
             pilots[slot].step(now, &mut SimLink { now, wire: &mut wires[slot], seq: &mut seqs[slot], joined: &mut joined });
             if joined && !was_up {
                 game.join(account(slot), &format!("Bot {slot}")).unwrap();
-            }
-            if pilots[slot].stage == Stage::WaitingForBurn {
-                arrive(&mut game, slot);
             }
             let (inputs, requests) = wires[slot].at_server(now);
             if let Some(i) = inputs.into_iter().filter(|i| i.tick > held[slot].tick).max_by_key(|i| i.tick) {
@@ -120,6 +110,9 @@ fn play(c: Case) -> Vec<String> {
         faults.extend(p.faults.iter().map(|f| format!("bot {slot}: {f}")));
         let item = game.jobs().player(account(slot)).unwrap().first_ship;
         let ship = game.ship(item).unwrap().1;
+        if p.stage == Stage::Queueing && done(&pilots) {
+            continue;
+        }
         if p.stage != Stage::Landed {
             faults.push(format!("bot {slot}: stuck {:?} at {:?}; refused {:?}", p.stage, ship.pose, p.refusals));
             continue;
