@@ -26,7 +26,7 @@ A job you hold: `id`, `offer`, `title`, `line`, `pay`, `progress` 0 to 1, `stage
 
 ## Controls
 
-`UiControls` (at `ui_root.controls`) registers every id in `UiActions.ALL` as a Godot action, and turns input into the fields of `FootInput` and `PilotInput`. Call `foot_input(dt)` or `pilot_input(dt)` once per tick. Set `yaw`, `gear_down`, `flight_mode` and the other switches on it when the server says they differ, for example on taking a seat.
+`UiControls` (at `ui_root.controls`) registers every id in `UiActions.ALL` as a Godot action, and turns input into the fields of `FootInput` and `PilotInput`. Call `foot_input(dt)` or `pilot_input(dt)` once per tick. Set `yaw`, `gear_down`, `flight_mode` and the other switches on it when the server says they differ, for example on taking a seat. Set `floating` while the player has no weight, so that they can turn all the way over.
 
 ## Models
 

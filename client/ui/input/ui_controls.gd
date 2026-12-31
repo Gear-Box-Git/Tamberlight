@@ -8,6 +8,8 @@ extends Node
 
 signal device_changed(device: String)
 
+const LOOK_LIMIT := 1.5 ## radians up or down while standing
+
 ## "foot", "pilot" or "none". Actions of the other context stay released.
 var context := "foot"
 ## A menu, the wrist device or chat is open: only "any" actions other than looking work.
@@ -25,6 +27,8 @@ var lift_engines := false
 var autoland := false
 var yaw := 0.0
 var pitch := 0.0
+## Set while the player floats without weight, so that they can turn all the way over.
+var floating := false
 
 var _held := {} # "key:W" -> strength
 var _tapped := {} # pressed and let go before the next poll
@@ -130,7 +134,13 @@ func foot_input(dt: float) -> Dictionary:
 	var look := _look(dt)
 	yaw = wrapf(yaw - look.x, -PI, PI)
 	var flip := -1.0 if UiSettings.shared().get_value("invert_look") else 1.0
-	pitch = clampf(pitch - look.y * flip, -1.5, 1.5)
+	var to := pitch - look.y * flip
+	if floating:
+		pitch = wrapf(to, -PI, PI)
+	elif absf(pitch) > LOOK_LIMIT: # weight came back while upside down: come upright, not in one jump
+		pitch = move_toward(pitch, signf(pitch) * LOOK_LIMIT, dt * 4.0)
+	else:
+		pitch = clampf(to, -LOOK_LIMIT, LOOK_LIMIT)
 	var m := Vector3(
 		strength("foot_right") - strength("foot_left"),
 		strength("foot_up") - strength("foot_down"),
