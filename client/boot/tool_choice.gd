@@ -13,6 +13,8 @@ const REACH := 2.6
 const ACROSS := 0.7
 ## Above this, rock that is not ready is too hot rather than too cold.
 const HOT := 0.75
+## Rock can be cracked from 0.65, but it cools while you change tools and drill. Hot enough is a little more.
+const WARM := 0.72
 
 ## "" with the tool put away.
 var head := ""
@@ -52,7 +54,7 @@ func prompts(me: Dictionary, seams: Array, camera: Transform3D) -> Array:
 func _work(state: Dictionary) -> Array:
 	var hot: bool = state["heat"] >= HOT and not state["ready"]
 	if head == "Cutter":
-		if hot or state["ready"]:
+		if hot or (state["ready"] and state["heat"] >= WARM):
 			return [_use("Warm the rock", "too hot, let it cool" if hot else "hot enough to crack")]
 		return [_use("Warm the rock")]
 	if state["tested"] == null:

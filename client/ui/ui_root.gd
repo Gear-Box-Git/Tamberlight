@@ -202,11 +202,20 @@ func _watch_autoland() -> void:
 	var may: bool = state.context == "pilot" and state.landing.get("state", "") == "cleared" and not state.landing.get("leaving", false)
 	if controls.autoland and not may:
 		controls.autoland = false
+		if state.landing.get("state", "") == "landed":
+			_at_rest()
 		if not _autoland and state.context == "pilot":
 			state.notice.emit("Ask the tower for a pad first (%s)" % UiBindings.shared().glyph("tower", controls.device), "attention")
 		elif state.context == "pilot" and state.landing.get("state", "") != "landed":
 			state.notice.emit("The landing computer is off, you have no pad now", "attention")
 	_autoland = controls.autoland
+
+
+## The levers are where they were in the air, and would take a ship that was set down off again.
+func _at_rest() -> void:
+	controls.cut_engines()
+	controls.gear_down = true
+	controls.lift_engines = false
 
 
 ## The same after a crossing. If the wick went out instead, the glass is lost, so say so and why.
@@ -232,6 +241,7 @@ func _watch_hull() -> void:
 			Input.start_joy_vibration(pad, hard, hard, 0.25)
 	_hull_last = now if now != null else 0.0
 	if now != null and _hull == 0.0 and now > 0.0:
+		_at_rest()
 		state.notice.emit("Towed to port and patched up", "good")
 	if now == null or now > _hull:
 		_hull = -1.0 if now == null else now

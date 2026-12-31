@@ -1346,6 +1346,13 @@ impl<S: Storage> Game<S> {
         if let Some(i) = was_at.filter(|i| pad.is_none() || *i != station) {
             self.report(Fact::Left { ship: item, station: self.stations[i].key });
         }
+        // With ship combat on, the insides decide what the hull is worth, and would wreck it again.
+        if let Some(c) = self.combat.as_mut().filter(|c| c.systems(id).is_some_and(|(s, _)| s.hull <= 0.0)) {
+            c.renew(id);
+            if let Some(s) = c.systems_mut(id) {
+                s.hull *= PATCHED;
+            }
+        }
         let s = self.ships.get_mut(&id).expect("just seen");
         s.levers = PilotInput { mode: state.visible.mode, gear_down: true, ..PilotInput::default() };
         s.state = state;

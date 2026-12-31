@@ -178,6 +178,11 @@ fn every_place_in_the_test_menu_can_be_stood_on_and_walked_from() {
         if spot.foot.is_none() {
             continue;
         }
+        // With their ship there too, where it can come, as in "Try this".
+        if spot.ship.is_some_and(|b| b.fits(&ShipSpec::tern())) {
+            go(&mut game, &spot.id, true);
+            wait(&mut game, 1.0, None);
+        }
         go(&mut game, &spot.id, false);
         let first = me(&game).pose;
         wait(&mut game, 2.0, None);
