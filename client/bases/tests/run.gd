@@ -1,0 +1,283 @@
+extends SceneTree
+## godot --headless --path client -s res://bases/tests/run.gd
+## Exits 1 if anything fails. With `-- picture=<folder>` and a display it saves the screens as pictures instead.
+
+const Demo := preload("res://bases/tests/demo.gd")
+
+var checks := 0
+var failed := 0
+var asked: Array = []
+
+
+## A script error stops a test half way, so errors count as failures.
+class Errors:
+	extends Logger
+	var seen: Array[String] = []
+	func _log_error(_f: String, file: String, line: int, code: String, why: String, _n: bool, type: int, _t: Array[ScriptBacktrace]) -> void:
+		if type != ERROR_TYPE_WARNING:
+			seen.append("%s:%d %s %s" % [file, line, code, why])
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func check(ok: bool, what: String) -> void:
+	checks += 1
+	if not ok:
+		failed += 1
+		printerr("FAIL " + what)
+
+
+func _run() -> void:
+	UiSettings.shared().path = "user://test_settings.cfg"
+	UiBindings.shared().path = "user://test_settings.cfg"
+	UiSettings.shared().reset()
+	root.size = Vector2i(UiStyle.REF)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("picture="):
+			await _pictures(a.trim_prefix("picture="))
+			return
+	var errors := Errors.new()
+	OS.add_logger(errors)
+	_every_module()
+	_doorways()
+	_legs_reach_the_ground()
+	_placing_rules()
+	await _base_screen()
+	await _craft_screen()
+	for e in errors.seen:
+		check(false, e)
+	print("bases: %d checks, %d failed" % [checks, failed])
+	quit(1 if failed > 0 or checks < 60 else 0)
+
+
+func _model(modules: Array) -> BaseModel:
+	var b := BaseModel.new()
+	b.build(modules)
+	return b
+
+
+func _one(key: String, level: int, more := {}) -> Dictionary:
+	var m := {"id": 1, "key": key, "cell": Vector2i(2, 2), "turn": 0, "level": level, "running": true, "health": 1.0}
+	m.merge(more, true)
+	return m
+
+
+func _count(b: BaseModel, piece: String) -> int:
+	return b.laid.get(piece, []).size()
+
+
+func _every_module() -> void:
+	var spec := BaseModel.load_spec()
+	check(spec.modules.size() == BaseBook.all().modules.size(), "a model for every module")
+	check(spec.cell == BaseBook.all().base.cell_m and BaseModel.PLOT_CELLS == BaseBook.all().base.plot_cells, "cells and plots as in the rules")
+	for key: String in spec.modules:
+		var s: Dictionary = spec.modules[key]
+		check(s.size == BaseBook.all().modules[key].size and s.levels == BaseBook.all().modules[key].levels.size(), key + ": size and levels as in the rules")
+		for p: Dictionary in s.fixed + s.moving:
+			check(BaseModel.piece(p.piece) != null, "%s: no piece %s" % [key, p.piece])
+		for k: Dictionary in s.slots:
+			for p: String in [k.plain, k.door]:
+				check(p == "" or BaseModel.piece(p) != null, "%s: no piece %s" % [key, p])
+		var tall := 0.0
+		for level in range(0, int(s.levels) + 1):
+			var b := _model([_one(key, level)])
+			check(b.get_child_count() > 0, "%s level %d draws nothing" % [key, level])
+			var box := AABB()
+			for piece: String in b.laid:
+				if not piece in ["leg", "foot", "brace", "step", "step_post", "porch", "ramp", "ladder"]:
+					for item: Array in b.laid[piece]:
+						var one: AABB = item[0] * BaseModel.piece(piece).get_aabb()
+						box = one if box.size == Vector3.ZERO else box.merge(one)
+			var half: Vector2 = Vector2(s.size[0], s.size[1]) * spec.cell * 0.5
+			var c := BaseModel.middle(key, Vector2i(2, 2), 0)
+			if level > 0:
+				tall = box.end.y
+				for n in b.get_children():
+					if n is MeshInstance3D:
+						tall = maxf(tall, (n.transform * n.get_aabb()).end.y)
+				var over := maxf(maxf(c.x - half.x - box.position.x, box.end.x - c.x - half.x), maxf(c.z - half.y - box.position.z, box.end.z - c.z - half.y))
+				check(over < 0.35, "%s level %d is %.2f m over its cells" % [key, level, over])
+			b.free()
+		check(tall > s.height * 0.8 and tall < s.height + 5.5, "%s is %.1f m tall, the rules say %.1f" % [key, tall, s.height])
+
+
+func _doorways() -> void:
+	# Side by side: one doorway, open on both modules.
+	var pair := [_one("living", 1), _one("store", 1, {"id": 2, "cell": Vector2i(3, 2)})]
+	var doors := BaseModel.links(pair)
+	check(doors.size() == 1 and doors[0].is_equal_approx(Vector2(-25, -22.5)), "a doorway in the middle of the shared side, got %s" % [doors])
+	var b := _model(pair)
+	check(_count(b, "drum_side_door") == 1 and _count(b, "vault_side_door") == 1, "both sides of the doorway are open")
+	check(_count(b, "door_leaf") == 2, "each has a way in from outside")
+	b.free()
+	# End to end, at every turn, the frames must meet exactly.
+	for t in 4:
+		var f := BaseModel.footprint("living", t)
+		var ends := [_one("living", 1, {"turn": t, "cell": Vector2i(5, 5)}), _one("living", 1, {"id": 2, "turn": t, "cell": Vector2i(5, 5) + (Vector2i(f.x, 0) if t % 2 else Vector2i(0, f.y))})]
+		b = _model(ends)
+		check(BaseModel.links(ends).size() == 1 and _count(b, "drum_end_door") == 3, "two drums end to end at turn %d" % t)
+		b.free()
+	check(BaseModel.links([_one("living", 1), _one("store", 0, {"cell": Vector2i(3, 2)})]).is_empty(), "no doorway into something still being built")
+	check(BaseModel.links([_one("living", 1), _one("generator", 1, {"cell": Vector2i(3, 2)})]).is_empty(), "no doorway into an open module")
+	# With something in front there is a ladder, not a stair through it.
+	b = _model([_one("store", 1, {"cell": Vector2i(4, 4)}), _one("generator", 1, {"id": 2, "cell": Vector2i(5, 3)})])
+	check(_count(b, "ladder") > 0 and _count(b, "step") == 0, "a ladder where stairs do not fit")
+	b.free()
+	# No power: windows and lamps go dark.
+	b = _model([_one("living", 1, {"running": false})])
+	check(b.get_children().all(func(n: Node) -> bool: return not String(n.name).ends_with("_lit") and not n is Light3D), "dark without power")
+	b.free()
+
+
+func _legs_reach_the_ground() -> void:
+	var b := BaseModel.new()
+	b.ground = func(x: float, z: float) -> float: return 3.0 + 0.1 * x - 0.05 * z
+	b.build([_one("store", 1, {"cell": Vector2i(6, 6), "turn": 1})])
+	var feet: Array = b.laid.foot
+	var worst := 0.0
+	for f: Array in feet:
+		var p: Vector3 = f[0].origin
+		worst = maxf(worst, absf(p.y + b.ground.call(p.x, p.z)))
+	check(feet.size() == BaseModel.spec.modules.store.legs.size() and worst < 0.01, "every foot stands on the ground, off by %.2f" % worst)
+	var low: Vector3 = b.laid.step[-1][0].origin
+	var gap: float = low.y + b.ground.call(low.x, low.z)
+	check(gap >= 0.0 and gap < 0.3, "the last step is %.2f m up" % gap)
+	b.free()
+
+
+func _placing_rules() -> void:
+	var base := Demo.base()
+	check(BaseBook.why_not(base, "tent", Vector2i(8, 1), 0) == "", "free level ground is fine")
+	check("already" in BaseBook.why_not(base, "tent", Vector2i(6, 5), 0), "taken")
+	check("outside" in BaseBook.why_not(base, "greenhouse", Vector2i(8, 14), 0), "off the plot")
+	check("too far" in BaseBook.why_not(base, "tent", Vector2i(15, 14), 0), "too steep")
+	check("as many" in BaseBook.why_not(base, "workshop", Vector2i(8, 1), 0), "one workshop only")
+	check(BaseBook.minutes(59.2) == "1 h" or BaseBook.minutes(59.2) == "60 min", "minutes")
+	check(BaseBook.minutes(150) == "2 h 30 min", "hours and minutes")
+	check(is_equal_approx(BaseBook.performance(500), 1.0) and BaseBook.performance(1000) > 1.0, "shop quality changes nothing")
+
+
+func _show(s: UiScreen) -> void:
+	s.setup(UiState.new(), null, null)
+	root.add_child(s)
+	await process_frame
+	await process_frame
+
+
+func _press(s: Node, key: String) -> bool:
+	for n: Node in s.find_children("*", "Button", true, false):
+		if n.get_meta("key", "") == key and not (n as Button).disabled:
+			(n as Button).pressed.emit()
+			return true
+	return false
+
+
+func _texts(s: Node) -> String:
+	var out := ""
+	for n: Node in s.find_children("*", "Label", true, false):
+		out += (n as Label).text + "\n"
+	for n: Node in s.find_children("*", "Button", true, false):
+		out += (n as Button).text + "\n"
+	return out
+
+
+func _base_screen() -> void:
+	var s := BaseScreen.new()
+	s.base = Demo.base()
+	s.asked.connect(func(r: Dictionary) -> void: asked.append(r))
+	await _show(s)
+	check("21.4 kW" in _texts(s) and "12 days" in _texts(s), "the first page shows power and rent")
+	check(s.plan.has_focus(), "a controller starts on the plan")
+	check(_press(s, "tab:build") and _press(s, "kind:tent"), "choose a tent")
+	s.plan.move_to(Vector2i(6, 5))
+	s.plan.pressed.emit(s.plan.at)
+	check(asked.is_empty() and s.plan.why != "", "cannot place on top of something")
+	s.plan.move_to(Vector2i(8, 1))
+	check("short" in s.plan.why, "says what is missing: " + s.plan.why)
+	s.base.aboard["suit_cloth"] = {"kg": 60, "quality": 500}
+	s.refresh()
+	check(s.plan.why == "", "enough with what you carry")
+	s.turn()
+	s.plan.pressed.emit(s.plan.at)
+	check(asked == [{"type": "Place", "module": "tent", "cell": Vector2i(8, 1), "turn": 1}], "asks to place it, got %s" % [asked])
+	check(s.back() and s.plan.placing == "" and s.back() and s.page == "running" and not s.back(), "back steps out one thing at a time")
+	asked.clear()
+	s._on_plan(Vector2i(7, 5))
+	check(s.page == "module" and "Living drum, level 2 of 3" in _texts(s), "a press on the plan opens the module")
+	check(_press(s, "Switch") and asked == [{"type": "Switch", "id": 1, "on": false}], "switch it off")
+	asked.clear()
+	check(_press(s, "down") and asked.is_empty(), "taking down asks first")
+	check(_press(s, "down") and asked == [{"type": "TakeDown", "id": 1}], "then does it")
+	s.base.may_build = false
+	s.open("running")
+	s._on_plan(Vector2i(7, 5))
+	check(not _press(s, "Switch"), "guests cannot switch things")
+	asked.clear()
+	s.queue_free()
+	await process_frame
+
+
+func _craft_screen() -> void:
+	var s := CraftScreen.new()
+	s.craft = Demo.craft()
+	s.asked.connect(func(r: Dictionary) -> void: asked.append(r))
+	await _show(s)
+	check(s.listed().size() == 28, "all the guns are listed, got %d" % s.listed().size())
+	s._choose("gun.ostrell_p9")
+	check(s.why_not("gun.ostrell_p9") == "" and "Up " in _texts(s), "better steel shows as better")
+	check(_press(s, "do") and asked == [{"type": "Make", "design": "gun.ostrell_p9"}], "make it, got %s" % [asked])
+	asked.clear()
+	s._choose("gun.patch_bucket")
+	check("plan" in s.why_not("gun.patch_bucket") and not _press(s, "do"), "no plan and no trust")
+	check(_press(s, "group:Materials"), "materials")
+	s._choose("mill_plate")
+	check(_press(s, "do") and asked[0].type == "Refine", "refine a batch")
+	asked.clear()
+	check(_press(s, "order:2") and asked == [{"type": "Collect", "order": 2}], "pick up a finished order")
+	asked.clear()
+	for g in CraftScreen.GROUPS:
+		s.group = g
+		s.refresh()
+		check(not s.listed().is_empty(), g + " is not empty")
+	s.craft = {}
+	check("no power" in _texts(s), "with nothing known it still opens")
+	s.queue_free()
+	await process_frame
+
+
+func _pictures(to: String) -> void:
+	DirAccess.make_dir_recursive_absolute(to)
+	root.content_scale_size = Vector2i(UiStyle.REF)
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	var back := ColorRect.new()
+	back.color = Color("161a1b")
+	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(back)
+	for name: String in ["base", "build", "module", "craft"]:
+		var s: UiScreen
+		if name == "craft":
+			s = CraftScreen.new()
+			s.craft = Demo.craft()
+		else:
+			s = BaseScreen.new()
+			s.base = Demo.base()
+		await _show(s)
+		match name:
+			"build":
+				s.pick("tent")
+				s.base.aboard["suit_cloth"] = {"kg": 60, "quality": 500}
+				s.plan.move_to(Vector2i(9, 2))
+				s.refresh()
+			"module":
+				s._on_plan(Vector2i(7, 5))
+			"craft":
+				s._choose("gun.ostrell_p9")
+				s.refresh()
+		for i in 4:
+			await process_frame
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("%s/%s.png" % [to, name])
+		s.free()
+	quit()

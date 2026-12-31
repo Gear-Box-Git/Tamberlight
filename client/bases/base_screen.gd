@@ -1,0 +1,355 @@
+class_name BaseScreen
+extends UiScreen
+## Your base: how it is running, what stands where, and placing something new.
+## Not opened by the game yet. Whoever opens it sets `base` and listens to `asked`.
+##
+## base: {name, place, plots: [Vector2i], modules: [{id, key, cell, turn, level, running, on, health, building}],
+##        power: {made, used, wanted, charge, battery} in watts and watt hours, stock: {good: {kg, quality}}, aboard: the same for
+##        what you carry, held, room, things, racks, rent_days, queue: [{id, left, minutes}], news: [sentence], may_build,
+##        depths: {Vector2i: metres down to the ground}}
+## asked: {type: "Place", module, cell, turn}, {type: "Upgrade" or "TakeDown" or "CancelBuild", id}, {type: "Switch", id, on}, {type: "PayRent", days}
+
+signal asked(request: Dictionary)
+
+const ORDER: Array[String] = ["tent", "living", "wind_tower", "sun_field", "generator", "water_works", "greenhouse", "drill", "store", "workshop", "rover_bay", "landing_pad", "watch_mast", "gun_post", "shield"]
+
+var base: Dictionary = {}:
+	set(v):
+		base = v
+		if is_node_ready():
+			refresh()
+var page := "running"  ## "running", "build" or "module"
+var plan: BasePlan
+var picked := ""  ## The kind of module being looked at on the build page.
+var sure := false  ## Taking a module down is asked twice.
+
+var _title: Label
+var _sub: Label
+var _tabs: HBoxContainer
+var _side: VBoxContainer
+var _foot: VBoxContainer
+var _say: Label
+
+
+func build() -> void:
+	var v := UiKit.vbox(18)
+	body.add_child(v)
+	var top := UiKit.hbox()
+	v.add_child(top)
+	var titles := UiKit.vbox(0)
+	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title = UiKit.label("", "Title")
+	_sub = UiKit.label("")
+	titles.add_child(_title)
+	titles.add_child(_sub)
+	top.add_child(titles)
+	_tabs = UiKit.hbox(12)
+	_tabs.size_flags_vertical = Control.SIZE_SHRINK_END
+	top.add_child(_tabs)
+	var columns := UiKit.hbox(42)
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(columns)
+	plan = BasePlan.new()
+	plan.size_flags_stretch_ratio = 640.0
+	plan.moved.connect(func(_c: Vector2i) -> void: _judge())
+	plan.pressed.connect(_on_plan)
+	plan.focus_entered.connect(plan.queue_redraw)
+	plan.focus_exited.connect(plan.queue_redraw)
+	columns.add_child(plan)
+	var right := UiKit.vbox(12)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.size_flags_stretch_ratio = 600.0
+	columns.add_child(right)
+	_side = UiKit.vbox(8)
+	right.add_child(UiKit.scroll(_side))
+	_say = UiKit.wrapped("")
+	right.add_child(_say)
+	_foot = UiKit.vbox(8)
+	right.add_child(_foot)
+	hint("", "Choose or place", "Enter")
+	hint("", "Turn it", "R")
+	hint("menu", "Back")
+	hints.add_child(UiKit.space())
+	hints.add_child(UiKit.label("Drones build while you are away"))
+	refresh()
+
+
+func first_focus() -> void:
+	plan.grab_focus()
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if plan.placing != "" and ((e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_R) or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_Y)):
+		turn()
+		get_viewport().set_input_as_handled()
+
+
+func turn() -> void:
+	plan.turn = (plan.turn + 1) % 4
+	_judge()
+
+
+## Back leaves placing first, then the module, then the screen.
+func back() -> bool:
+	if plan.placing != "":
+		plan.placing = ""
+	elif page != "running":
+		page = "running"
+		plan.chosen = -1
+	else:
+		return false
+	refresh()
+	return true
+
+
+func open(what: String) -> void:
+	page = what
+	plan.placing = ""
+	plan.chosen = -1
+	sure = false
+	refresh()
+
+
+func refresh() -> void:
+	if base.is_empty():
+		return
+	var focus := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	var held := str(focus.get_meta("key", "")) if focus and is_ancestor_of(focus) else ""
+	var lost := focus != null and is_ancestor_of(focus) and focus != plan
+	_title.text = base.name
+	_sub.text = base.get("place", "")
+	plan.show_base(base)
+	UiKit.clear(_tabs)
+	for t: Array in [["running", "How it runs"], ["build", "Build"]]:
+		var b := UiKit.button(t[1], func() -> void: open(t[0]))
+		b.toggle_mode = true
+		b.button_pressed = page == t[0]
+		b.disabled = t[0] == "build" and not base.get("may_build", false)
+		b.set_meta("key", "tab:" + t[0])
+		_tabs.add_child(b)
+	UiKit.clear(_side)
+	UiKit.clear(_foot)
+	_say.text = ""
+	if page == "module" and _module(plan.chosen).is_empty():
+		page = "running"
+	match page:
+		"running": _running()
+		"build": _build_page()
+		"module": _module_page(_module(plan.chosen))
+	_judge()
+	if lost:
+		for n: Node in find_children("*", "Button", true, false):
+			if held != "" and str(n.get_meta("key", "")) == held and not (n as Button).disabled:
+				(n as Button).grab_focus()
+				return
+		plan.grab_focus()
+
+
+func _module(id: int) -> Dictionary:
+	for m: Dictionary in base.get("modules", []):
+		if m.id == id:
+			return m
+	return {}
+
+
+func _on_plan(cell: Vector2i) -> void:
+	if plan.placing != "":
+		if plan.why == "":
+			asked.emit({"type": "Place", "module": plan.placing, "cell": cell, "turn": plan.turn})
+		return
+	var m := plan.module_at(cell)
+	plan.chosen = m.get("id", -1)
+	page = "running" if m.is_empty() else "module"
+	sure = false
+	refresh()
+
+
+## Says whether the module in hand would stand here.
+func _judge() -> void:
+	if plan.placing == "":
+		return
+	plan.why = BaseBook.why_not(base, plan.placing, plan.at, plan.turn)
+	if plan.why == "" and plan.placing == "wind_tower" and not base.get("air", true):
+		plan.why = "There is no air here to turn it."
+	if plan.why == "":
+		plan.why = _short(BaseBook.all().modules[plan.placing].levels[0].cost)
+	_tell("It fits here. Press Enter to send the drones." if plan.why == "" else plan.why, "good" if plan.why == "" else "attention")
+	plan.queue_redraw()
+
+
+func _tell(text: String, tone: String) -> void:
+	_say.text = text
+	_say.add_theme_color_override("font_color", UiStyle.tone(tone))
+
+
+## Goods you carry and goods in the base both count.
+func _have(good: String) -> float:
+	return base.get("stock", {}).get(good, {}).get("kg", 0) + base.get("aboard", {}).get(good, {}).get("kg", 0)
+
+
+func _short(cost: Array) -> String:
+	for c: Array in cost:
+		if _have(c[0]) < c[1]:
+			return "You are %s of %s short." % [BaseBook.kilos(c[1] - _have(c[0])), BaseBook.good(c[0]).to_lower()]
+	return ""
+
+
+static func _watts(w: float) -> String:
+	return "%s kW" % String.num(w / 1000.0, 1)
+
+
+func _running() -> void:
+	for n: String in base.get("news", []):
+		var l := UiKit.wrapped(n, "Strong")
+		l.add_theme_color_override("font_color", UiStyle.attention())
+		_side.add_child(l)
+	var p: Dictionary = base.power
+	_side.add_child(UiKit.label("Power", "Heading"))
+	var spare: float = p.made - p.used
+	_side.add_child(UiKit.fact("Made now", _watts(p.made)))
+	_side.add_child(UiKit.fact("Used now", _watts(p.used)))
+	if p.wanted > p.used:
+		_side.add_child(UiKit.fact("Still wanted", _watts(p.wanted - p.used), "attention"))
+	if p.battery > 0:
+		_side.add_child(_level("Battery", p.charge / float(p.battery), "%d%%, %s" % [roundi(100.0 * p.charge / p.battery), "filling" if spare > 0 and p.charge < p.battery else "draining" if spare < 0 else "steady"]))
+	_side.add_child(UiKit.label("Stores", "Heading"))
+	_side.add_child(_level("Loose goods", base.held / maxf(base.room, 1.0), "%s of %s" % [BaseBook.kilos(base.held), BaseBook.kilos(base.room)]))
+	_side.add_child(_level("Crates and gear", base.things / maxf(base.racks, 1.0), "%d of %d" % [base.things, base.racks]))
+	var goods: Array = base.stock.keys()
+	goods.sort_custom(func(a: String, b: String) -> bool: return base.stock[a].kg > base.stock[b].kg)
+	for g: String in goods.slice(0, 5):
+		_side.add_child(UiKit.fact(BaseBook.good(g), "%s, %s" % [BaseBook.kilos(base.stock[g].kg), BaseBook.quality_word(base.stock[g].quality).to_lower()]))
+	var queue: Array = base.get("queue", [])
+	if not queue.is_empty():
+		_side.add_child(UiKit.label("Drones at work", "Heading"))
+		for q: Dictionary in queue:
+			var m := _module(q.id)
+			if not m.is_empty():
+				_side.add_child(_level(BaseBook.all().modules[m.key].name, 1.0 - q.left / maxf(q.minutes, 1.0), "%s left" % BaseBook.minutes(q.left)))
+	var days: int = base.rent_days
+	_foot.add_child(UiKit.fact("Rent is paid for", "1 day" if days == 1 else "%d days" % days, "attention" if days < 4 else ""))
+	var cost: int = 7 * int(BaseBook.all().base.rent) * base.plots.size()
+	var pay := UiKit.button("Pay 7 more days, %s credits" % UiWords.number(cost), func() -> void: asked.emit({"type": "PayRent", "days": 7}))
+	pay.disabled = days + 7 > BaseBook.all().base.days_ahead
+	pay.set_meta("key", "rent")
+	_foot.add_child(pay)
+
+
+func _level(name: String, share: float, words: String) -> Control:
+	var v := UiKit.vbox(6)
+	var h := UiKit.hbox(16)
+	h.add_child(UiKit.label(name))
+	h.add_child(UiKit.space())
+	h.add_child(UiKit.label(words, "Strong"))
+	v.add_child(h)
+	var b := UiBar.make(100.0, true)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.value = share
+	v.add_child(b)
+	return v
+
+
+func _build_page() -> void:
+	if picked == "":
+		picked = ORDER[0]
+	for key in ORDER:
+		var s: Dictionary = BaseBook.all().modules[key]
+		var h := UiKit.hbox(12)
+		var words := UiKit.vbox(2)
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		words.add_child(UiKit.label(s.name, "Row"))
+		words.add_child(UiKit.wrapped(s.line, "Quiet"))
+		h.add_child(words)
+		var short := _short(s.levels[0].cost)
+		var ready := UiKit.label(BaseBook.minutes(s.levels[0].minutes) if short == "" else "Need goods", "Body", "good" if short == "" else "quiet")
+		h.add_child(ready)
+		var b := UiFillButton.make(h, func() -> void: pick(key), "kind:" + key)
+		b.toggle_mode = true
+		b.button_pressed = key == plan.placing
+		b.focus_entered.connect(func() -> void:
+			if picked != key:
+				picked = key
+				_cost_of(key))
+		_side.add_child(b)
+	_cost_of(picked)
+
+
+## Takes a kind of module in hand, ready to place.
+func pick(key: String) -> void:
+	page = "build"
+	picked = key
+	plan.placing = key
+	plan.chosen = -1
+	refresh()
+	plan.grab_focus()
+
+
+func _cost_of(key: String) -> void:
+	UiKit.clear(_foot)
+	var s: Dictionary = BaseBook.all().modules[key]
+	_foot.add_child(UiKit.label(s.name, "Heading"))
+	_does(_foot, s.levels[0].does, [])
+	_costs(_foot, s.levels[0].cost)
+
+
+func _costs(to: Container, cost: Array) -> void:
+	for c: Array in cost:
+		var have := _have(c[0])
+		to.add_child(UiKit.fact("%s, %s" % [BaseBook.good(c[0]), BaseBook.kilos(c[1])], "You have %s" % BaseBook.kilos(have) if have > 0 else "You have none", "" if have >= c[1] else "attention"))
+
+
+## What a level does, with the level before it in each row when that changes.
+func _does(to: Container, rows: Array, before: Array) -> void:
+	for r: Array in rows:
+		var old := ""
+		for o: Array in before:
+			if o[0] == r[0] and o[1] != r[1]:
+				old = "%s, now " % o[1]
+		if before.is_empty() or old != "" or not before.any(func(o: Array) -> bool: return o[0] == r[0]):
+			var words: String = r[1] if old == "" else "%s to %s" % [old.trim_suffix(", now "), r[1]]
+			to.add_child(UiKit.fact(r[0], words))
+
+
+func _module_page(m: Dictionary) -> void:
+	var s: Dictionary = BaseBook.all().modules[m.key]
+	var levels: Array = s.levels
+	_side.add_child(UiKit.label("%s, level %d of %d" % [s.name, m.level, levels.size()] if m.level > 0 else "%s, being built" % s.name, "Heading"))
+	_side.add_child(UiKit.wrapped(s.line))
+	var state_word := "Working" if m.running else ("Switched off" if not m.get("on", true) else "Not working")
+	if m.level > 0:
+		_side.add_child(UiKit.fact("Now", state_word, "good" if m.running else "attention"))
+		_side.add_child(_level("Condition", m.health, "%d%%" % roundi(m.health * 100.0)))
+		_does(_side, levels[m.level - 1].does, [])
+	var may: bool = base.get("may_build", false)
+	if not may:
+		_tell("You can look, but only builders can change things here.", "quiet")
+		return
+	if m.get("building", false):
+		_button("Stop building it", {"type": "CancelBuild", "id": m.id})
+		return
+	if m.level > 0 and m.level < levels.size():
+		var next: Dictionary = levels[m.level]
+		_side.add_child(UiKit.label("Level %d would give" % (m.level + 1), "Heading"))
+		_does(_side, next.does, levels[m.level - 1].does)
+		_costs(_side, next.cost)
+		var short := _short(next.cost)
+		_button("Upgrade it, %s" % BaseBook.minutes(next.minutes), {"type": "Upgrade", "id": m.id}).disabled = short != ""
+		if short != "":
+			_tell(short, "attention")
+	if m.level > 0:
+		var on: bool = m.get("on", true)
+		_button("Switch it off" if on else "Switch it on", {"type": "Switch", "id": m.id, "on": not on})
+		var down := UiKit.button("Really take it down? You get %d%% back" % BaseBook.all().base.returns if sure else "Take it down", func() -> void:
+			if sure:
+				asked.emit({"type": "TakeDown", "id": m.id})
+			sure = not sure
+			refresh())
+		down.set_meta("key", "down")
+		_foot.add_child(down)
+
+
+func _button(words: String, request: Dictionary) -> Button:
+	var b := UiKit.button(words, func() -> void: asked.emit(request))
+	b.set_meta("key", request.type)
+	_foot.add_child(b)
+	return b
