@@ -205,6 +205,16 @@ def people_and_use(p):
         p.spawn(f"npc_port_{i + 1}", (x, 0, z), w)
 
 
+def residents(p):
+    """People on the pads and at the street mouth. Nobody goes nearer than 15 m to the middle line of pad 1."""
+    p.resident((0.2, 0, -16.8, 14, 180), (-5.2, 0, -17.0, 9, 170), body="m", suit="#D8A24A")
+    p.resident((11.6, 0, -17.4, 20, 190), (4.4, 0, -16.9, 8, 0), body="f", suit="#C9CDD0")
+    p.resident((31.6, 0, -11.6, 16, 180), (30.4, 0, -8, 0, 0), (30.4, 0, 6, 0, 0), (29.6, 0, 11.4, 12, 200), body="f2")
+    p.resident((30.0, 0, -17.2, 22, -90), (26.4, 0, -10.5, 9, 90), body="m2", suit="#A9B7A4")
+    p.resident((29.2, 0, 1.2, 25, 60), body="f", suit="#8FA6B8")
+    p.resident((28.2, 0, 0.6, 25, -120), body="m")
+
+
 def ship_box(p):
     """Grey-box Tern for judging scale in pictures; hidden once the real ship is parked there."""
     m = Mesh()
@@ -222,6 +232,7 @@ def add(p):
     if KIT not in p.kits:
         p.kits.append(KIT)
     people_and_use(p)
+    residents(p)
     deck(p)
     rails(p)
     side_pads(p)

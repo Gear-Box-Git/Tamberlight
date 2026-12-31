@@ -448,10 +448,22 @@ def clinic(p):
     p.moving("door_clinic", "door", d, (dx, Y, zf + 0.36), (-1.65, 0, 0), 0.9, radius=2.0, use_at=(dx, Y, zf - 0.6))
 
 
+def residents(p):
+    p.resident((39.8, Y, -0.4, 4, -90), (62.0, Y, -0.6, 7, 0), (86.5, Y, -0.2, 9, 180), body="m", suit="#C9843F")
+    p.resident((43.9, Y, -0.1, 3, -90), (72.0, Y, 0.3, 6, 180), body="m2")
+    p.resident((80.0, Y, 0.5, 8, 0), (52.0, Y, 1.0, 15, 180), body="f", suit="#9AAE9C")
+    p.resident((42.6, Y, -1.15, 25, 0), (48.6, Y, -0.6, 0, 0), (49.0, Y, 0.9, 10, 90), body="f2", suit="#B9A58C")
+    p.resident((57.6, Y, -0.9, 60, -90), body="f")
+    p.resident((58.7, Y, -0.8, 60, 90), body="m", suit="#7F92A3")
+    p.resident((76.6, Y, 0.9, 18, 180), (66.4, Y, 0.4, 0, 0), (54.6, Y, -0.8, 12, 0), body="m2", suit="#A9594A")
+    p.resident((84.6, Y, -0.9, 20, 0), (69.0, Y, 0.9, 12, 180), body="f2")
+    p.resident((70.2, Y, FACE + 5.75, 60, 0), body="f", suit="#DCE6E2")  # the clinic's clerk
+
+
 def add(p):
     if V.KIT not in p.kits:
         p.kits.append(V.KIT)
-    for f in (ground, houses, back_rows, shops, signs, overhead, props, clinic):
+    for f in (ground, houses, back_rows, shops, signs, overhead, props, clinic, residents):
         f(p)
     p.probe((62.0, 3.0, 0), (54.0, 7.0, 5.0), "#8C6F58", 0.42, interior=False)
     p.probe((47.0, 2.2, 0), (22.0, 6.0, 5.4), "#8C6F58", 0.42, interior=False)
