@@ -3,8 +3,8 @@
 (
     name: "Shoal",
     half: (62.5, 9.0, 70.0),
-    hull: 4430.0,
-    structure: 3540.0,
+    hull: 2850.0,
+    structure: 2280.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
     power: (
         blocks: 72,
@@ -15,7 +15,7 @@
         work: (6, 9, 18, 12, 6, 18),
         hide: (0, 0, 12, 0, 6, 12),
     ),
-    shield: (sides: 4, strength: 1300.0, regen: 110.5),
+    shield: (sides: 4, strength: 840.0, regen: 71.4),
     rooms: [
         (name: "whorl", at: (0.0, 1.2, -6.0), half: (3.79, 5.7, 8.0)), // 0
         (name: "hold", at: (0.0, -2.3, 13.0), half: (5.44, 2.2, 11.0)), // 1
@@ -33,7 +33,7 @@
         (name: "samples", at: (5.0, 1.7, 8.5), half: (2.19, 1.5, 5.5)), // 13
         (name: "suits", at: (5.0, 1.7, 21.0), half: (2.19, 1.5, 6.0)), // 14
         (name: "muster", at: (0.0, 1.95, -44.0), half: (3.94, 1.75, 4.0)), // 15
-        (name: "bridge", at: (0.0, 3.07, -59.0), half: (2.58, 2.52, 11.0)), // 16
+        (name: "bridge", at: (0.0, 3.07, -59.0), half: (8.6, 2.52, 11.0)), // 16
         (name: "engines", at: (0.0, 2.7, 38.5), half: (4.56, 2.5, 10.5)), // 17
         (name: "garden", at: (0.0, 5.4, -22.5), half: (3.56, 1.5, 8.5)), // 18
         (name: "officers", at: (0.0, 5.3, 9.5), half: (3.02, 1.4, 7.5)), // 19
@@ -51,26 +51,26 @@
         (part: Tanks, room: 17, at: (3.13, 1.2, 42.0), size: 4, fitted: (maker: Reefwright, grade: C, size: 4)),
     ],
     plates: [
-        (name: "nose", at: (0.0, 0.0, -70.0), hp: 510.0, stops: 0.21, mass: 3705.0, drag: 31.5),
-        (name: "tail", at: (0.0, 0.0, 70.0), hp: 510.0, stops: 0.21, mass: 3705.0, drag: 31.5),
-        (name: "left 1", at: (-62.5, 0.0, -58.33), hp: 510.0, stops: 0.21, mass: 3705.0, drag: 31.5),
-        (name: "right 1", at: (62.5, 0.0, -58.33), hp: 510.0, stops: 0.21, mass: 3705.0, drag: 31.5),
-        (name: "left 2", at: (-62.5, 0.0, -35.0), hp: 510.0, stops: 0.21, mass: 3705.0, drag: 31.5),
-        (name: "right 2", at: (62.5, 0.0, -35.0), hp: 510.0, stops: 0.21, mass: 3705.0, drag: 31.5),
-        (name: "left 3", at: (-62.5, 0.0, -11.67), hp: 510.0, stops: 0.21, mass: 3705.0, drag: 31.5),
-        (name: "right 3", at: (62.5, 0.0, -11.67), hp: 510.0, stops: 0.21, mass: 3705.0, drag: 31.5),
-        (name: "left 4", at: (-62.5, 0.0, 11.67), hp: 510.0, stops: 0.21, mass: 3705.0, drag: 31.5),
-        (name: "right 4", at: (62.5, 0.0, 11.67), hp: 510.0, stops: 0.21, mass: 3705.0, drag: 31.5),
-        (name: "left 5", at: (-62.5, 0.0, 35.0), hp: 510.0, stops: 0.21, mass: 3705.0, drag: 31.5),
-        (name: "right 5", at: (62.5, 0.0, 35.0), hp: 510.0, stops: 0.21, mass: 3705.0, drag: 31.5),
-        (name: "left 6", at: (-62.5, 0.0, 58.33), hp: 510.0, stops: 0.21, mass: 3705.0, drag: 31.5),
-        (name: "right 6", at: (62.5, 0.0, 58.33), hp: 510.0, stops: 0.21, mass: 3705.0, drag: 31.5),
-        (name: "back 1", at: (0.0, 9.0, -46.67), hp: 510.0, stops: 0.21, mass: 3705.0, drag: 31.5),
-        (name: "belly 1", at: (0.0, -9.0, -46.67), hp: 510.0, stops: 0.21, mass: 3705.0, drag: 31.5),
-        (name: "back 2", at: (0.0, 9.0, 0.0), hp: 510.0, stops: 0.21, mass: 3705.0, drag: 31.5),
-        (name: "belly 2", at: (0.0, -9.0, 0.0), hp: 510.0, stops: 0.21, mass: 3705.0, drag: 31.5),
-        (name: "back 3", at: (0.0, 9.0, 46.67), hp: 510.0, stops: 0.21, mass: 3705.0, drag: 31.5),
-        (name: "belly 3", at: (0.0, -9.0, 46.67), hp: 510.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "nose", at: (0.0, 0.0, -70.0), hp: 330.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "tail", at: (0.0, 0.0, 70.0), hp: 330.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "left 1", at: (-62.5, 0.0, -58.33), hp: 330.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "right 1", at: (62.5, 0.0, -58.33), hp: 330.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "left 2", at: (-62.5, 0.0, -35.0), hp: 330.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "right 2", at: (62.5, 0.0, -35.0), hp: 330.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "left 3", at: (-62.5, 0.0, -11.67), hp: 330.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "right 3", at: (62.5, 0.0, -11.67), hp: 330.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "left 4", at: (-62.5, 0.0, 11.67), hp: 330.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "right 4", at: (62.5, 0.0, 11.67), hp: 330.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "left 5", at: (-62.5, 0.0, 35.0), hp: 330.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "right 5", at: (62.5, 0.0, 35.0), hp: 330.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "left 6", at: (-62.5, 0.0, 58.33), hp: 330.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "right 6", at: (62.5, 0.0, 58.33), hp: 330.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "back 1", at: (0.0, 9.0, -46.67), hp: 330.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "belly 1", at: (0.0, -9.0, -46.67), hp: 330.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "back 2", at: (0.0, 9.0, 0.0), hp: 330.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "belly 2", at: (0.0, -9.0, 0.0), hp: 330.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "back 3", at: (0.0, 9.0, 46.67), hp: 330.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "belly 3", at: (0.0, -9.0, 46.67), hp: 330.0, stops: 0.21, mass: 3705.0, drag: 31.5),
     ],
     seats: [
         (name: "seat_pilot", role: Pilot, room: 16),

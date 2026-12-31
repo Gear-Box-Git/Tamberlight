@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/false_bottom.glb,38427,9,3,0,0,no,,,,
+whole place,places/false_bottom.glb,38427,9,3,0,0,yes,/mnt/project-files/checks/review/rooms_false_bottom_keel_harrow.jpg,"closed rooms from two spots each, two ways",open gaps at wall corners,
 crawl_fit,places/false_bottom.glb,296,0,1,0,0,no,,,,
 door_crawl,places/false_bottom.glb,1088,0,0,0,0,no,,,,
 door_false_wall,places/false_bottom.glb,1140,0,0,0,0,no,,,,

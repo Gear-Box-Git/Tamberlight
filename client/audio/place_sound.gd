@@ -123,7 +123,7 @@ func _look_round(me: Dictionary) -> void:
 
 func _ship_open(ship: int) -> bool:
 	var model: ShipModel = director.stage.ships.get(ship)
-	return model != null and model.data.doors.any(func(d: Dictionary) -> bool: return "outside" in d.joins and model.group_value(d.group) > 0.1)
+	return model != null and model.data.doors.any(func(d: Dictionary) -> bool: return "outside" in d.joins and model.door_open(d.group) > 0.1)
 
 
 ## {place, room} round a drawn point, or {}. With `stay`, the room you are in reaches a little further, so that

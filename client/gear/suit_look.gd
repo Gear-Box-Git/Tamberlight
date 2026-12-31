@@ -32,7 +32,7 @@ static func dress(root: Node, maker: String, dirt := 0.05) -> void:
 			var made := mesh.mesh.surface_get_material(i) as BaseMaterial3D
 			if not made:
 				continue
-			if made.resource_name == "suit" and mesh.name in ["suit_pressure", "gloves", "ring_neck"]:
+			if made.resource_name == "suit" and mesh.name in ["suit_pressure", "ankles", "gloves", "ring_neck"]:
 				mesh.set_surface_override_material(i, _pressure(made, maker, snappedf(dirt, 0.05)) if PRESSURE.has(maker) else null)
 			elif made.resource_name in SKIN_PARTS:
 				mesh.set_surface_override_material(i, _skin(made, maker) if SKIN.has(maker) else null)

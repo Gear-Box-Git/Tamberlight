@@ -839,3 +839,21 @@ fn a_ship_that_lands_on_a_building_site_is_not_built_into() {
     (0..300).for_each(|_| g.step(|_, _| Control::Pilot(up)));
     assert!(g.ship(ship).unwrap().1.pose.pos.length() > was + 5.0);
 }
+
+#[test]
+fn whoever_buys_a_plan_is_told_what_is_left_in_their_purse() {
+    let disk = MemoryStorage::new();
+    let mut g = open(&disk, START);
+    join(&mut g, ANN, "Ann", hangar());
+    let had = g.jobs().ledger().credits(ANN);
+    g.take_out();
+    let plan = MakeAsk::BuyPlan { design: "part.handle_cord".into() };
+    let mut told = || {
+        ask(&mut g, ANN, "plan", plan.clone()).unwrap();
+        let mine = g.take_out().into_iter().filter(|(who, _)| *who == ANN);
+        let paid: Vec<_> = mine.filter_map(|(_, m)| if let ToClient::Event(GameEvent::Paid { amount, balance }) = m { Some((amount, balance)) } else { None }).collect();
+        paid
+    };
+    assert_eq!(told(), [(-160, had - 160)], "a new player can afford a first plan");
+    assert_eq!(told(), [], "asked twice, paid once");
+}

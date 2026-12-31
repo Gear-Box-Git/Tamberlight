@@ -31,14 +31,14 @@ MAKERS = dict(Harrow=(1.4, "Gravel"), Ostrell=(1.9, "Pattern 60"), Reefwright=(.
 # Gun size follows from the mount. Changes to seat roles by name. A turret may add where it is and what it fires.
 SHIPS = dict(
     pick=("Harrow", 12, [(1, "Torch")], [], 0, 7000, {}),
-    drudge=("Harrow", 24, [(3, "Torch")], [("seat_arm", 4)], 0, 9000, dict(seat_arm="Gunner")),
+    drudge=("Harrow", 24, [(3, "Torch")], [("seat_arm", 5, dict(gun="Bolt Driver"))], 0, 9000, dict(seat_arm="Gunner")),
     slow_lorry=("Harrow", 96, [], [("Remote", 6, dict(gun="Bolt Driver"))]*3, 2, 14000, {}),
     fry=("Reefwright", 12, [(2, None)], [], 0, 14000, {}),
     conger=("Reefwright", 24, [(2, None)], [("Remote", 4)], 0, 18000, {}),
     shoal=("Reefwright", 72, [], [("Remote", 6)]*3, 2, 30000, {}),
     wren=("Dray", 12, [(1, None)], [], 0, 8000, {}),
-    tern=("Dray", 24, [(2, None)], [("seat_copilot", 4, dict(y=3.26))], 0, 10000, dict(seat_copilot="Gunner")),
-    gannet=("Dray", 72, [], [("Remote", 6)]*2, 2, 18000, {}),
+    tern=("Dray", 24, [(2, None)], [("seat_copilot", 5, dict(y=3.26))], 0, 10000, dict(seat_copilot="Gunner")),
+    gannet=("Dray", 72, [], [("Remote", 7)]*2, 2, 18000, {}),
     linnet=("Calloway", 12, [(2, None)], [], 0, 9000, {}),
     evensong=("Calloway", 24, [], [("Remote", 5)], 0, 12000, {}),
     nocturne=("Calloway", 96, [], [("Remote", 6)]*2, 4, 18000, {}),
@@ -47,7 +47,7 @@ SHIPS = dict(
     meridian=("Halloran", 48, [], [("Remote", 6)]*2, 1, 14000, {}),
     stray=("Patchwork", 12, [(1, None)], [], 0, 7000, {}),
     magpie=("Patchwork", 24, [(3, "Torch")], [("Remote", 6, dict(gun="Pike Single"))], 0, 11000, {}),
-    commons=("Patchwork", 96, [], [("Remote", 6)]*3, 2, 14000, {}),
+    commons=("Patchwork", 96, [], [("Remote", 7)]*3, 2, 14000, {}),
     patience=("Ostrell", 120, [], [
         ("seat_gunner_1", 8, dict(name="turret fore left", x=-10, z=-88)), ("seat_gunner_3", 8, dict(name="turret fore right", x=10, z=-88, up=1)),
         ("seat_gunner_2", 8, dict(name="turret mid", z=30)), ("seat_gunner_4", 8, dict(name="turret stern", z=116, up=1)),
@@ -55,8 +55,8 @@ SHIPS = dict(
 )
 # Stairs and arches the model does not list as doors, where the nearest rooms would be a wrong guess.
 STAIRS = dict(tern=[("dockside", "lobby")], meridian=[("lobby", "hall")], drudge=[("ramp_bay", "lobby")])
-# Multiplies shield, hull and armour, to bring a full crew to the strength in tests/battles.rs.
-TOUGH = dict(arc_44=1.54, fry=0.71, pick=0.62, stray=1.06, wren=0.95, tern=1.17, conger=1.5, magpie=1.1, evensong=1.2, shoal=0.9, relay=2.0, drudge=0.8, meridian=1.05, gannet=0.68, commons=1.51, nocturne=0.77, slow_lorry=0.65, patience=1)
+# Multiplies shield, hull and armour, to bring a full crew to the strength in crates/tl-combat/tests/strength.rs.
+TOUGH = dict(arc_44=0.85, fry=0.55, pick=0.62, stray=0.9, wren=0.95, tern=1.35, conger=1.02, magpie=1.1, evensong=0.75, shoal=0.58, relay=1.45, drudge=0.75, meridian=1.05, gannet=2.3, commons=1.7, nocturne=0.42, slow_lorry=0.65, patience=2.8)
 RACKS = dict(relay=("Ember", 2, 1), evensong=("Likeness", 2, 3), patience=("Long Tally", 24, 4))
 TUBES = dict(patience=[("Last Word", 9, "magazine", 4), ("Last Word", 9, "magazine", 4)])
 

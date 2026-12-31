@@ -294,6 +294,23 @@ func test_a_lost_job_and_a_refused_course_say_why() -> void:
 	l.free()
 
 
+func test_friends_coming_and_going() -> void:
+	var l := _link()
+	var said := []
+	l.state.notice.connect(func(t: String, _k: String) -> void: said.append(t))
+	l._on_connected(9)
+	var both := [{"name": "Sam", "hangar": 0}, {"name": "Ari", "hangar": 1}]
+	l.on_event({"type": "Here", "about": 9, "name": "Sam", "change": "Joined", "players": both.slice(0, 1)})
+	same(said, [], "nobody needs to hear that they came themselves")
+	l.on_event({"type": "Here", "about": 11, "name": "Ari", "change": "Joined", "players": both})
+	same(UiWords.who_is_here(l.state.playing), "Playing now: Sam (hangar 1), Ari (hangar 2)", "the menu")
+	l.on_event({"type": "Here", "about": 11, "name": "Ari", "change": "Lost", "players": [both[0]]})
+	l.on_event({"type": "Here", "about": 11, "name": "Ari", "change": "Joined", "players": [both[0], {"name": "Ari", "hangar": null}]})
+	l.on_event({"type": "Here", "about": 11, "name": "Ari", "change": "Left", "players": [both[0]]})
+	same(said, ["Ari joined. Their ship is in hangar 2 at Corrin Ring", "Ari lost the connection", "Ari joined", "Ari left"], "in plain words")
+	l.free()
+
+
 func test_a_landing_fine_and_a_full_tank_say_so() -> void:
 	var l := _link()
 	var said := []

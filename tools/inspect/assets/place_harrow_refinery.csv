@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/harrow_refinery.glb,100331,4,10,1,0,no,,,,
+whole place,places/harrow_refinery.glb,100331,4,10,1,0,yes,/mnt/project-files/checks/review/rooms_false_bottom_keel_harrow.jpg,"closed rooms from two spots each, two ways",,
 back_pipes,places/harrow_refinery.glb,4032,0,0,0,0,no,,,,
 chimneys,places/harrow_refinery.glb,8740,0,0,0,0,no,,,,
 door_bunks,places/harrow_refinery.glb,604,0,1,0,0,no,,,,
