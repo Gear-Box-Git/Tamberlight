@@ -13,6 +13,7 @@ use tl_core::{
     ship::{FlightMode, ShipOwn, ShipVisible},
     test::TestAsk,
     social::{Right, SocialAsk, Whom},
+    story::StoryAsk,
     EntityId, FrameId, Pose, Tick, Velocity,
 };
 
@@ -337,7 +338,10 @@ pub(crate) fn sizes_ok(action: &Action) -> bool {
         Action::Combat(bytes) => bytes.len() <= MAX_COMBAT,
         Action::Deal(ask) => deal_ok(ask),
         Action::Test(TestAsk::Go { to: key, .. } | TestAsk::Ship { model: key } | TestAsk::Crates { good: key, .. }) => key.len() <= MAX_POINT,
+        Action::Test(TestAsk::Story { story, chapter }) => story.len() <= MAX_LABEL && chapter.len() <= MAX_LABEL,
         Action::Social(ask) => social_ok(ask),
+        Action::Story(StoryAsk::Talk { who: key } | StoryAsk::Choose { option: key } | StoryAsk::Follow { story: key }) => key.len() <= MAX_LABEL,
+        Action::Story(StoryAsk::Look) => true,
         Action::Make(ask) => make_ok(ask),
         _ => true,
     }

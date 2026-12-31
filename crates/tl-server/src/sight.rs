@@ -122,6 +122,7 @@ impl Sight {
             let t = &self.things[i];
             let pose = t.state.pose;
             let (at, hull) = match pose.frame {
+                FrameId::Beside(ship) => (self.find(ship).map_or(DVec3::INFINITY, |s| outside(&pose.out_of(&self.things[s].state.pose))), None),
                 FrameId::Interior(ship) => match self.find(ship).map(|s| &self.things[s]) {
                     Some(s) => {
                         let shows = match (t.kind, s.kind) {

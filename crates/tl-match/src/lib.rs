@@ -138,6 +138,14 @@ impl Shards {
         }
     }
 
+    /// Gives up the place kept the longest here, for someone new.
+    pub fn let_go(&mut self, id: ShardId) {
+        let Some(s) = self.shards.get_mut(&id) else { return };
+        if let Some(who) = s.kept.iter().min_by_key(|(_, until)| **until).map(|(who, _)| *who) {
+            s.kept.remove(&who);
+        }
+    }
+
     /// Where someone was, as far as the books tell. After a restart this is what a hold goes by.
     pub fn was_on(&mut self, who: AccountId, id: ShardId) {
         self.last.entry(who).or_insert(id);

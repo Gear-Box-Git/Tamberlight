@@ -111,6 +111,22 @@ static func swap() -> Dictionary:
 	return {"with": 4, "rev": 3, "mine": {"credits": 0, "crates": [c[0]], "agreed": false}, "theirs": {"credits": 75, "crates": [], "agreed": true}, "can_offer": c.slice(0, 2)}
 
 
+## In the shape that crates/tl-client/src/tales.rs makes.
+static func stories() -> Dictionary:
+	var tale := func(id: String, title: String, now: String, more: Dictionary) -> Dictionary:
+		var t := {"id": id, "title": title, "summary": "Vex Tolliver wants to beat you more than he wants to win. Then his ship comes apart in the middle of a race.",
+			"state": now, "starts_with": "Vex Tolliver", "chapter": "Lap times", "objective": "Ask Fitz what it takes to reach the Ring Cup",
+			"way": "The race office is by pad 1 at Vantry.", "notes": null, "ending": null, "ask": null}
+		t.merge(more, true)
+		return t
+	return {"open": true, "following": "second_place", "seeking": null, "stories": [
+		tale.call("second_place", "Second Place", "on", {"notes": ["His tail plume burns white on one side.", "The seal is cracked and has been painted over."],
+			"ask": {"question": "What do you do first?", "options": [{"id": "stop", "text": "Stop, and pull him out of the wreck", "cost": null}, {"id": "pay", "text": "Pay for a tug and fly on", "cost": 1200}]}}),
+		tale.call("cold_hands", "Cold Hands", "on", {}),
+		tale.call("find_the_marrow", "Find the Marrow", "new", {"starts_with": "Sefa Brandt"}),
+		tale.call("dace_orrin", "Dace Orrin, Alive", "ended", {"ending": {"title": "Heard out", "text": "You played the tape in the open hall, and nobody left before it ended."}})]}
+
+
 ## In the shape that crates/tl-client/src/social.rs makes.
 static func social() -> Dictionary:
 	var person := func(n: int, name: String, online := false) -> Dictionary: return {"who": n, "name": name, "online": online, "body": n + 100 if online else null}
@@ -120,6 +136,8 @@ static func social() -> Dictionary:
 		"played_with": [person.call(3, "Juno")], "blocked": [person.call(9, "Loud Pete")],
 		"parties": [{"id": 71, "leader": 1, "follows": false, "members": [mate.call(1, "Sam", 11), mate.call(2, "Ari", 12, 2, true), mate.call(3, "Juno", 13)]}],
 		"invites": [{"id": 72, "by": 7, "name": "Teo"}], "link": null, "offers": [],
+		"lessons": {"asking": false, "teaches": true, "may_teach": true, "paused": false, "now": null, "waiting": [person.call(6, "Pip")], "mentors": [{"who": 3, "name": "Juno", "stars": null}],
+			"students": 6, "stayed": 1, "stars": 4.4, "looks": ["paint_training_stripes", "patch_first_lesson", "patch_still_flying"]},
 		"company": {"id": 81, "name": "Lamp and Line", "tag": "LAMP"},
 		"roster": {"company": {"id": 81, "name": "Lamp and Line", "tag": "LAMP"}, "bank": 12400,
 			"ranks": [{"name": "Head", "may": UiPeopleScreen.RIGHTS.keys(), "daily": 0}, {"name": "Officer", "may": ["Invite", "Dismiss", "Ranks", "Spend"], "daily": 2000}, {"name": "Member", "may": [], "daily": 0}],

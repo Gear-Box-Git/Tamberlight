@@ -127,7 +127,20 @@ impl<S: Storage> Cluster<S> {
         if home.is_none() && self.on_the_way(who) {
             return Err(Refusal::Busy);
         }
-        let place = self.shards.place(&[who], &Asked { games: &self.games, people }, self.now);
+        let mut place = self.shards.place(&[who], &Asked { games: &self.games, people }, self.now);
+        if !home.and_then(|h| self.game(h)).is_some_and(|g| g.has(who)) {
+            // Someone who dropped out a while ago may have to make room.
+            let ids: Vec<_> = self.games.keys().copied().collect();
+            for id in ids {
+                if place != Err(Refused::Full) {
+                    break;
+                }
+                if self.games.get_mut(&id).is_some_and(|g| g.free_a_place()) {
+                    self.shards.let_go(id);
+                    place = self.shards.place(&[who], &Asked { games: &self.games, people }, self.now);
+                }
+            }
+        }
         // Whatever is full, there is always a way back to one's own ship.
         let want = match (place, home) {
             (Ok(id), _) => id,

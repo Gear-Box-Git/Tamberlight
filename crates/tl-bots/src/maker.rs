@@ -146,7 +146,8 @@ impl Maker {
                 }
                 match result {
                     Ok(()) if looks => return,
-                    Ok(()) => {}
+                    // What came before the answer may be from before the change.
+                    Ok(()) => self.forget(),
                     Err(Refusal::Busy) => drop(self.wait(now)),
                     Err(e) => {
                         self.faults.push(format!("refused: {e:?}"));

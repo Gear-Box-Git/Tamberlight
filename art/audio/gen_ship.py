@@ -212,19 +212,19 @@ def inside(T, name, u, size=1.0, cut=None):
     return norm(hull(x, cut, 0.5 - 0.15 * u)) + (.02 + .02 * u) * leak
 
 
-@loop("dray/engine_idle", gain=-5)
+@loop("dray/engine_idle", gain=-6)
 def _(n): return inside(16, n, 0.0)
 
 
-@loop("dray/engine_mid", gain=-2)
+@loop("dray/engine_mid", gain=-4)
 def _(n): return inside(16, n, 0.5)
 
 
-@loop("dray/engine_full")
+@loop("dray/engine_full", gain=-3)
 def _(n): return soft(norm(inside(16, n, 1.0)) * 0.3, 1.2)
 
 
-@loop("dray/lift_loop", gain=-1)
+@loop("dray/lift_loop", gain=-4)
 def _(n): return inside(12, n, 0.6, 1.45, 1000)
 
 
@@ -239,15 +239,15 @@ def crackle(T, name, base, shock, cut):
     return filt(norm(x + 0.32 * norm(hits) * np.exp(0.4 * slow(T, name + "hs", 0.3, 12))), 32, cut)
 
 
-@loop("dray/engine_out_near", "Outside", radius=30)
+@loop("dray/engine_out_near", "Outside", radius=30, gain=-5)
 def _(n): return soft(crackle(16, n, 1.0, 0.00035, 7000) * 0.22, 1.5)
 
 
-@loop("dray/lift_out", "Outside", radius=20, gain=-2)
+@loop("dray/lift_out", "Outside", radius=20, gain=-6)
 def _(n): return soft(crackle(12, n, 1.45, 0.00025, 8000) * 0.22, 1.5)
 
 
-@loop("dray/engine_out_far", "Outside", radius=250)
+@loop("dray/engine_out_far", "Outside", radius=250, gain=-5)
 def _(n):
     x = norm(filt(crackle(16, n, 0.85, 0.0006, 900), 40, 230, 1))
     return x * np.exp(0.28 * slow(16, n + "wind", 0, 0.8) + 0.12 * slow(16, n + "w2", 1, 6))
@@ -323,7 +323,7 @@ def _(n, i):
     return x
 
 
-@loop("ship/rcs_loop")
+@loop("ship/rcs_loop", gain=-3)
 def _(n):
     T = 8
     gas = flow(T, n, [(85, 0), (160, 0), (320, -2), (650, -5), (1300, -9), (2600, -16)], .2, 6)
@@ -341,11 +341,11 @@ def drive(T, n, shaft, mesh, amps, grit, load=.25, cut=2200):
     return hull(x, cut, .4)
 
 
-@loop("ship/gear_loop")
+@loop("ship/gear_loop", gain=-3)
 def _(n): return drive(10, n, 87, 310, [1, .8, .55, .5, .3, .22, .15, .1], 45)
 
 
-@loop("ship/panels_loop", rms=-22)
+@loop("ship/panels_loop", rms=-22, gain=-3)
 def _(n): return drive(8, n, 151, 640, [.7, .8, .35, .3, .2, .1], 90, .2, 2800)
 
 
@@ -368,15 +368,15 @@ def latch(n, T, parts, cut, shake=.12, hiss=0):
     return .55 * x + .45 * hull(x, cut, .8) * x.std() / hull(x, cut, .8).std()
 
 
-@sound("ship/gear_lock", peak=-3)
+@sound("ship/gear_lock", peak=-3, gain=-4)
 def _(n): return latch(n, 1.6, [(0, 88, 260, .3), (.13, 54, 145, 1), (.21, 74, 190, .4)], 1500, .14, .09)
 
 
-@sound("ship/gear_up_lock", peak=-3)
+@sound("ship/gear_up_lock", peak=-3, gain=-4)
 def _(n): return latch(n, 1.5, [(0, 63, 175, .75), (.075, 96, 310, .45), (.31, 82, 235, .55)], 1300, .1)
 
 
-@sound("ship/panels_lock", peak=-4)
+@sound("ship/panels_lock", peak=-4, gain=-4)
 def _(n): return latch(n, 1.0, [(0, 125, 390, .5), (.06, 98, 330, .8), (.11, 140, 520, .3)], 2400, .15)
 
 
@@ -435,7 +435,7 @@ def _(n, i):
     return .5 * x + .5 * hull(x, bright, .7)
 
 
-@sound("ship/touchdown.1-3", peak=-2.5)
+@sound("ship/touchdown.1-3", peak=-2.5, radius=4)
 def _(n, i):
     T, hits = [(1.8, [(0, 62, .7), (.09, 71, .4)]), (2.2, [(0, 55, .8), (.05, 60, .6), (.46, 68, .7)]),
                (2.4, [(0, 43, 1.1), (.03, 52, .8), (.27, 58, .45)])][i - 1]
@@ -451,7 +451,7 @@ def _(n, i):
     return soft(.55 * x + .45 * hull(x, 1200, .7), 1.1)
 
 
-@sound("ship/clank.1-4", peak=-3)
+@sound("ship/clank.1-4", peak=-3, radius=4)
 def _(n, i):
     body, metal, damp, hits = [(95, 230, .14, [(0, 1)]), (70, 155, .2, [(0, 1), (.09, .35)]),
                                (130, 410, .08, [(0, .7), (.05, 1), (.17, .25)]), (82, 290, .17, [(0, 1), (.21, .5), (.3, .2)])][i - 1]
@@ -470,7 +470,7 @@ def wide(fn, mid=.75):
     return np.stack([a * (1 - mid) ** .5 + c * mid ** .5, b * (1 - mid) ** .5 + c * mid ** .5], 1)
 
 
-@loop("air/roar", "Outside")
+@loop("air/roar", "Outside", gain=-4)
 def _(n):
     T = 16
     bands = [(50, -5), (95, -1), (180, 0), (350, -2), (700, -5), (1400, -9), (2800, -14), (5600, -21)]
@@ -478,7 +478,7 @@ def _(n):
     return wide(lambda s: flow(T, n + s, bands, .33, .7) * np.exp(.1 * slow(T, n + s, 5, 25))) * gust
 
 
-@loop("air/entry", "Outside")
+@loop("air/entry", "Outside", gain=-3)
 def _(n):
     T = 16
     def one(s):
@@ -490,7 +490,7 @@ def _(n):
     return soft(wide(one, .8) * .2, 1.2)
 
 
-@loop("air/buffet", "Outside")
+@loop("air/buffet", "Outside", gain=-3)
 def _(n):
     T = 14
     def one(s):
@@ -505,7 +505,7 @@ def _(n):
     return soft(x * .28, 1.6)
 
 
-@loop("air/whistle", "Outside", rms=-27)
+@loop("air/whistle", "Outside", rms=-27, gain=-2)
 def _(n):
     T = 12
     def one(s):
@@ -519,7 +519,7 @@ def _(n):
     return wide(one, .7)
 
 
-@loop("ship/dust_hiss", "Outside", rms=-24)
+@loop("ship/dust_hiss", "Outside", rms=-24, gain=-3)
 def _(n):
     T = 10
     def one(s):
@@ -544,7 +544,7 @@ def alarm(T, notes, reed=.3):
 
 
 def warning(name, *a, **k):
-    sound("alarm/" + name, "UI", peak=-6, caption="alarm." + name)(lambda n: alarm(*a, **k))
+    sound("alarm/" + name, "UI", peak=-6, gain=-3 if name in ["caution", "fuel"] else 0, caption="alarm." + name)(lambda n: alarm(*a, **k))
 
 
 warning("caution", .75, [(0, .09, 620, .8), (.16, .3, 620, 1)])                                    # short, long

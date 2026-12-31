@@ -82,6 +82,16 @@ impl<S: Storage> Jobs<S> {
     pub fn postings(&self) -> impl Iterator<Item = (u64, &Posting)> + '_ {
         self.postings.iter().map(|(id, p)| (*id, p))
     }
+    /// Whether money is still to pass between these two for work they signed: one pays for it, leads it or
+    /// owes a share of it, and the other works on it or pays.
+    pub fn owe_each_other(&self, a: AccountId, b: AccountId) -> bool {
+        let tied = |payer: AccountId, leader: AccountId, crew: &[CrewMember]| {
+            let head = |x| x == payer || x == leader;
+            let any = |x| head(x) || crew.iter().any(|m| m.who == x);
+            (head(a) && any(b)) || (head(b) && any(a))
+        };
+        self.jobs.values().any(|j| tied(j.payer, j.leader, &j.crew)) || self.shares.values().any(|s| tied(s.owner, s.leader, &s.crew))
+    }
     pub fn share(&self, id: u64) -> Option<&ShareOwed> {
         self.shares.get(&id)
     }

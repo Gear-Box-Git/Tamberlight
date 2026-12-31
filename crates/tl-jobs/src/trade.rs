@@ -169,8 +169,9 @@ impl<S: Storage> Jobs<S> {
         let at = self.ledger.holder(item).ok_or(Refusal::Gone)?;
         let info = self.items.get(&item).ok_or(Refusal::Gone)?;
         let busy = matches!(info.kind, ItemKind::Crate { job: Some(_), .. }) || info.listed;
+        let of_a_story = matches!(&info.kind, ItemKind::Crate { good, .. } if good.starts_with(tl_core::story::STORY_GOOD));
         let free_ship = self.players.get(&who).is_some_and(|p| p.first_ship == item);
-        if at.owner != who || busy || free_ship || matches!(at.place, Place::Hands(h) if h != who) {
+        if at.owner != who || busy || of_a_story || free_ship || matches!(at.place, Place::Hands(h) if h != who) {
             return Err(Refusal::NotAllowed.into());
         }
         Ok(at.clone())

@@ -88,7 +88,7 @@ fn control(scene: &str, i: usize, tick: Tick) -> Control {
     let t = tick.0 as f64 / 30.0 + i as f64;
     if scene == "gunfight" {
         // Let go now and then, as guns that fire once a pull need.
-        let pitch = if i % 4 == 0 { 0.0 } else { 0.6 };
+        let pitch = if i.is_multiple_of(4) { 0.0 } else { 0.6 };
         return Control::Foot(FootInput { yaw: (t * 0.3).sin() * 3.0, pitch, gun: GunHold::Aiming, trigger: (tick.0 + i as u64) % 8 < 4, ..Default::default() });
     }
     if scene == "hall" {

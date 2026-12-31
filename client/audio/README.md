@@ -34,7 +34,16 @@ Use `AudioDirector.current`, which is null if there is no sound.
 - Standing in vacuum you hear your breath and your own steps, dulled.
 - Music plays at the moments in `music_cues.gd` and nowhere else, and never loops.
 
+- An alarm is never cut off by another sound. After alarms come the player's own noises, then the rest by how loud they are at the ear.
+
+## How loud things are
+
+Measured from the whole mix with `lab/ears.gd`, music off, in LUFS: home -34, clinic -30, hangar -26, street -23, ship at rest -31, long burn -21, flight in air -18, battle -12. Speech and alarms stay at least 6 dB over the rest between 500 and 4000 Hz. Measure again after changing a gain.
+
 ## Checking
+
+`tests/live.gd` plays the Wick drive, crates, ore, base doors and weather in the real game in two minutes. It is run by hand.
+
 
 `godot --headless --path client -s res://audio/tests/run.gd` and the same for `res://vfx/tests/run.gd`. The first also runs every `*_test.gd` beside it. `art/audio/check_bank.py` measures the sound files.
 

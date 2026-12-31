@@ -82,6 +82,7 @@ fn open(options: &HostOptions, n: usize, now: u64) -> Result<Game<SqliteStore>, 
     if options.previews.contains(&Preview::Social) {
         game.social = Some(tl_social::Rules::load(&options.data)?);
     }
+    game.data = Some(options.data.clone());
     for preview in &options.previews {
         match game.turn_on(*preview) {
             // Not every name has something behind it yet.
@@ -111,6 +112,9 @@ impl Host {
         if options.kind == Kind::Test {
             // Everything unfinished is there to be tried.
             options.previews = Preview::ALL.into();
+        }
+        if options.previews.contains(&Preview::Stories) {
+            options.previews.insert(Preview::Outposts);
         }
         tl_world::set_outposts(options.previews.contains(&Preview::Outposts));
         let games = (0..shards).map(|n| open(&options, n, now)).collect::<Result<_, _>>()?;

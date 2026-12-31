@@ -45,7 +45,7 @@ func _try(asks: Array) -> String:
 	await _wait(1.5)
 	if not refused.is_empty():
 		return "refused, " + ", ".join(refused)
-	var want := "foot" if asks[-1][0] == "foot" else "pilot"
+	var want := "foot" if asks[-1][0] in ["foot", "story"] else "pilot"
 	if boot.ui.state.context != want:
 		return "should be %s, is %s" % [want, boot.ui.state.context]
 	return "" if want == "pilot" or await _walks() else "cannot walk any way from here"

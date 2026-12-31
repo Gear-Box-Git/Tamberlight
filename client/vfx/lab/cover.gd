@@ -1,8 +1,8 @@
 extends Node3D
 ## Measures how much landing dust and entry glow hide at each quality, by drawing them.
 ## The same view is drawn over black and over grey: whatever differs is what still shows through.
-## xvfb-run -a godot --path client --resolution 320x180 res://vfx/lab/cover.tscn
-## Fails if low or ultra lets clearly more through than high. Needs a renderer, so CI does not run it.
+## xvfb-run -a godot --path client --fixed-fps 12 --resolution 320x180 res://vfx/lab/cover.tscn
+## Without --fixed-fps the clouds have another age on every computer. Fails if low or ultra lets clearly more through than high. Needs a renderer, so CI does not run it.
 
 const VIEWS := {
 	"landing, from the side": [{"lift": 0.7, "air_density": 0.9, "height": 7.0}, Vector3(48, 0, 44), Vector3(0, 1, 0)],
@@ -50,6 +50,9 @@ func _ready() -> void:
 			eye.look_at_from_position(VIEWS[view][1], VIEWS[view][2])
 			seen[level] = await _measure(ship, VIEWS[view][0])
 			print("%-26s quality %d: shows through %.3f, share easily seen through %.3f, own light %.3f" % [view, level, seen[level].x, seen[level].y, seen[level].z])
+		if _patch.is_empty():
+			print("nothing was drawn")
+			good = false
 		for level in [0, 1, 3]:
 			for k in 3:
 				# Hiding a little more is fine for low. Showing more is not.

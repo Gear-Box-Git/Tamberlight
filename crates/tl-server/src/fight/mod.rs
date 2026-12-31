@@ -2,7 +2,9 @@
 //! with `--preview fight`. [`Fight`] never sees the game: it is told where people are and what they
 //! ask, and hands back what to tell them and where to put them.
 
-mod care;
+mod beds;
+mod cameras;
+pub mod care;
 mod data;
 pub mod fighter;
 mod law;
@@ -12,6 +14,8 @@ mod shop;
 mod shots;
 mod stuck;
 
+use beds::Supplies;
+use cameras::Camera;
 use data::{FightData, Side};
 use fighter::{Fighter, Kit, Pack, SavedFighter};
 use glam::{DQuat, DVec3};
@@ -26,7 +30,7 @@ use tl_core::{
     fight::{Burst, FightAction, FightEvent, Fired, GunHold, GunMoment, Hands, RoundKind},
     msg::{EntityKind, GameEvent, Refusal},
     person::{Limb, Outside, PersonOwn},
-    AccountId, EntityId, FrameId, Pose, Tick, TxId, TICK_DT, TICK_HZ,
+    AccountId, EntityId, FrameId, ItemId, Pose, Tick, TxId, TICK_DT, TICK_HZ,
 };
 use tl_foot::{load_scale, FootInput, FootState};
 use tl_gear::{
@@ -46,6 +50,7 @@ use tl_world::{body, Environment};
 const KIND_FIGHTER: &str = "fighter";
 const KIND_STOCK: &str = "gear_stock";
 const KIND_REMAINS: &str = "remains";
+const KIND_SUPPLIES: &str = "supplies";
 const KIND_LAW: &str = "law";
 
 const SECOND: u64 = TICK_HZ as u64;
@@ -97,6 +102,8 @@ pub struct Here<'a, 'w> {
     pub ids: &'a mut u64,
     /// The entity of each building in `scene()`.
     pub buildings: &'a [EntityId],
+    /// Which ship an entity is, by the number that outlives the server.
+    pub hull: &'a dyn Fn(EntityId) -> Option<ItemId>,
     /// Unix seconds.
     pub now: i64,
 }
@@ -150,7 +157,10 @@ pub struct Fight {
     bullets: Vec<Bullet>,
     tossed: Vec<Tossed>,
     smoke: Vec<Smoke>,
+    /// Supplies left at each medical bed that has been used, and when that was counted.
+    supplies: BTreeMap<String, Supplies>,
     stuck: Vec<Stuck>,
+    cameras: Vec<Camera>,
     growing: Vec<Growing>,
     noises: Vec<Noise>,
     remains: Vec<Remains>,
@@ -212,6 +222,8 @@ impl Fight {
         let mut read = |kind| h.books.rows(kind).map_err(|e| e.to_string());
         let law = Law::open(read(KIND_LAW)?.first().map(|(_, v)| v.as_slice()), h.now)?;
         let rows = read(KIND_REMAINS)?;
+        let cameras = cameras::hang(h.around, &data)?;
+        let supplies = read(KIND_SUPPLIES)?.into_iter().map(|(k, v)| Ok((k, serde_json::from_slice(&v)?))).collect::<Result<_, serde_json::Error>>().map_err(|e| format!("supplies: {e}"))?;
         let mut stock = BTreeMap::new();
         for (k, v) in read(KIND_STOCK)? {
             stock.insert(k, serde_json::from_slice(&v).map_err(|e| format!("saved shelves: {e}"))?);
@@ -225,7 +237,9 @@ impl Fight {
             bullets: Vec::new(),
             tossed: Vec::new(),
             smoke: Vec::new(),
+            supplies,
             stuck: Vec::new(),
+            cameras,
             growing: Vec::new(),
             noises: Vec::new(),
             remains: Vec::new(),
@@ -568,6 +582,11 @@ impl Fight {
         }
     }
 
+    /// Whose pack this is.
+    pub(crate) fn pack_of(&self, id: EntityId) -> Option<AccountId> {
+        self.remains.iter().find(|r| r.entity == id).map(|r| r.owner)
+    }
+
     fn take_pack(&mut self, h: &mut Here, tx: TxId, id: EntityId, who: AccountId) -> Result<(), Refusal> {
         let i = self.remains.iter().position(|r| r.entity == id).ok_or(Refusal::Gone)?;
         let r = &self.remains[i];
@@ -888,6 +907,7 @@ impl Fight {
         }
         self.smoke.retain(|s| s.until > tick);
         self.set_foam(h.around, tick);
+        self.mend_cameras(h);
     }
 
     fn blast(&mut self, h: &mut Here, by: AccountId, frame: FrameId, at: DVec3, effect: &Effect) {
@@ -978,10 +998,12 @@ impl Fight {
         let Self { fighters, law, .. } = self;
         let (Some(a), Some(b)) = (fighters.get(&by), fighters.get(&on)) else { return };
         let area = law::area(h.around.outside_frame(&outside(h.around, &b.foot.pose())));
+        let filmed = cameras::seen(&self.cameras, &self.stuck, &self.smoke, h.around, [&a.foot, &b.foot]);
         let witnesses = || {
             let near = fighters.iter().filter(|(w, f)| **w != by && f.online && (f.body.is_up() || **w == on && !died));
             let near = near.filter(|(w, f)| **w == on || f.mind.as_ref().is_none_or(|m| self.data.kinds[&m.kind].side != Side::Outlaw));
-            near.filter(|(w, f)| **w == on || (apart(h.around, &f.foot.pose(), &b.foot.pose()) < WITNESS && (in_view(h.around, &f.foot, &a.foot) || in_view(h.around, &f.foot, &b.foot)))).map(|_| (Witness::Person, false)).collect()
+            let near = near.filter(|(w, f)| **w == on || (apart(h.around, &f.foot.pose(), &b.foot.pose()) < WITNESS && (in_view(h.around, &f.foot, &a.foot) || in_view(h.around, &f.foot, &b.foot)))).map(|_| (Witness::Person, false));
+            near.chain(filmed.then_some((Witness::Camera, false))).collect()
         };
         let (warn, crime) = law.harmed(by, on, died, lasting, outlaw, area, witnesses, h.now);
         self.accuse(h, by, on, warn, crime);
@@ -1114,6 +1136,14 @@ impl Fight {
     #[doc(hidden)]
     pub fn harm_for_test(&mut self, h: &mut Here, on: AccountId, by: Option<AccountId>, limb: Limb, amount: f64) {
         self.hurt(h, on, by, limb, amount, 0.0, Cause::Shot, false, true);
+    }
+    #[doc(hidden)]
+    pub fn take_in_for_test(&mut self, h: &mut Here, on: AccountId) {
+        self.take_in(h, on);
+    }
+
+    pub fn give_supplies_for_test(&mut self, who: AccountId, n: u32) {
+        self.fighters.get_mut(&who).expect("joined").kit.supplies += n;
     }
     #[doc(hidden)]
     pub fn record_of(&self, who: AccountId) -> tl_core::fight::RecordCard {

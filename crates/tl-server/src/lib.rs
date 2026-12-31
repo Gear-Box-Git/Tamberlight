@@ -18,6 +18,7 @@ pub mod save;
 pub mod hear;
 pub mod sight;
 mod stations;
+pub mod tales;
 mod walls;
 pub mod wicks;
 pub mod work;

@@ -8,7 +8,7 @@ pub enum TestAsk {
     Go { to: String, ship: bool },
     /// Your ship becomes this model, a key into `data/ships`, and you sit at its controls.
     Ship { model: String },
-    /// Hull, faults and fuel as new.
+    /// Hull, faults and fuel as new. You are healed, let out of prison and forgiven too.
     Mend,
     /// Puts your ship back on its legs, a little above where it lies.
     Upright,
@@ -18,6 +18,8 @@ pub enum TestAsk {
     Crates { good: String, count: u8 },
     /// Destroys every crate in your ship's hold. Another model can only be had with an empty one.
     EmptyHold,
+    /// Starts a story over at one of its chapters, or at its beginning for an empty one, and stands you there.
+    Story { story: String, chapter: String },
     /// Moves time on until it is this time of day where you are. Everyone is connected again.
     Hour(Hour),
     /// While on, ships take no damage and burn no fuel.

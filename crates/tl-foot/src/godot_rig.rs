@@ -311,7 +311,7 @@ impl PersonRig {
         self.place_node();
     }
 
-    /// Between the eyes, with the head's own tilt, global. A camera should take its position from here
+    /// Between the eyes, or at the right one behind a long gun, with the head's own tilt, global. A camera should take its position from here
     /// and its direction from the player's look angles.
     #[func]
     pub fn eye_transform(&self) -> Transform3D {
@@ -321,7 +321,7 @@ impl PersonRig {
         };
         own * Transform3D::new(
             Basis::from_quaternion(gq(b.head.1)),
-            g3(b.head.0 + b.head.1 * b.eye),
+            g3(b.head.0 + b.head.1 * (b.eye + b.animator.eye_shift())),
         )
     }
 

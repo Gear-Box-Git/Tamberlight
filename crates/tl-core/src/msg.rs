@@ -1,11 +1,11 @@
 //! What crosses the network. The client only asks; the server decides.
 
-use crate::{deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::{deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, story::{StoryAsk, StoryNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 19;
+pub const PROTOCOL: u32 = 23;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -34,6 +34,10 @@ pub struct FootInput {
     /// Floating only: come to rest beside the nearest ship or station when not pushing. Off, the
     /// person keeps drifting. On unless the player switches it off.
     pub dampeners: bool,
+    /// Floating only: hold on to whatever is within arm's reach, and be carried with it.
+    pub hold: bool,
+    /// Floating only: let the suit's jets fly back to the door of the nearest ship.
+    pub home: bool,
     pub run: bool,
     pub crouch: bool,
     pub jump: bool,
@@ -56,6 +60,8 @@ impl Default for FootInput {
             pitch: 0.0,
             roll: 0.0,
             dampeners: true,
+            hold: false,
+            home: false,
             run: false,
             crouch: false,
             jump: false,
@@ -80,6 +86,8 @@ pub enum Action {
     /// Doors, lifts, seats, ladders, switches, terminals. `point` is the name in the model.
     Interact { target: EntityId, point: String },
     LeaveSeat,
+    /// Helmet on or off by hand. It cannot come off where the air is bad.
+    Helmet { on: bool },
     PickUp { item: EntityId },
     /// Put down or strap the held crate.
     Place { pose: Pose, strap: bool },
@@ -106,6 +114,7 @@ pub enum Action {
     Make(MakeAsk),
     /// Friends, parties and companies.
     Social(SocialAsk),
+    Story(StoryAsk),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -258,7 +267,20 @@ pub enum GameEvent {
     /// A seam of ore in the wall of a built place: `point` is its name there.
     Seam { target: EntityId, point: String, state: SeamState },
     Social(SocialNews),
+    Story(StoryNews),
     Back(BackNews),
+    /// To the wearer only.
+    Suit(SuitNews),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SuitNews {
+    /// A quarter of the suit's air is left.
+    AirLow,
+    /// None is left. Seconds until the wearer blacks out are few.
+    AirGone,
+    /// They blacked out or were left behind, and someone brought them in.
+    BroughtBack,
 }
 
 /// About being brought back, for whoever asked.

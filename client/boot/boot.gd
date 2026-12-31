@@ -28,6 +28,7 @@ var guns: Fight
 var fight: CombatRoot
 var tools := ToolChoice.new()
 var marks := JobMarks.new()
+var story: StoryScene
 ## Seen from behind instead of from the player's own eyes.
 var outside := false
 var _aboard := -1
@@ -84,6 +85,9 @@ func _ready() -> void:
 	add_child(fight)
 	add_child(marks)
 	entities.own_slate = func() -> UiWristSlate: return UiWristSlate.make(ui.state, ui.link)
+	story = StoryScene.new(scenery)
+	add_child(story)
+	hands.scene = story
 	add_child(AudioDirector.new())
 	add_child(VfxRoot.new())
 	add_child(VoiceChat.new(ui, entities))
@@ -195,6 +199,7 @@ func _process(dt: float) -> void:
 	_look_from(me, dt)
 	_use_hands(me)
 	scenery.run_to(me["time"], camera.global_position)
+	story.run_to(me["time"], camera, dt)
 	var place: Array = Game.true_place(camera.global_position)
 	for part: Node3D in [world, caves, belt]:
 		part.global_position = camera.global_position
@@ -262,13 +267,16 @@ func _use_hands(me: Dictionary) -> void:
 	var feet: Vector3 = Game.transform_of(me["id"]).origin
 	var prompts := hands.look(me, ship, feet, camera.global_transform)
 	prompts.append_array(tools.prompts(me, entities.seams.values(), camera.global_transform))
+	if ui.state.tale().get("ask") != null:
+		prompts.push_front({"action": "answer", "text": "Answer"})
 	ui.state.take({"prompts": guns.prompts(prompts)})
 	marks.show_marks(me.get("marks", []))
 	if guns.on and guns.is_down():
 		return
 	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim") and not (guns.on and not guns.gun().is_empty()))
 	if ui.state.context == "foot":
-		ui.state.take({"markers": Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null)})
+		# "markers" has the way of a story too, "leads" only that of a job.
+		ui.state.take({"markers": Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null, me.get("markers", me.get("leads", [])))})
 	var act := hands.press(me, ship, Input.is_action_just_pressed)
 	if ui.state.retrying and not act.is_empty(): # it would all happen at once on coming back
 		ui.state.notice.emit("Wait until the connection is back.", "attention")

@@ -3,24 +3,31 @@
 
 The same bottle that hangs on every ship's wall (prims.extinguisher_parts), taken out of its bracket.
 Origin: middle of the carry handle, where the right hand closes. In the game -Z is forward and the bottle hangs
-below the hand. Unlike the guns it carries its own colours, so it needs no GearLook.
+below the hand. Like the guns it carries only material names, which GearLook.dress turns into looks.
     body
       lever        pivot on its hinge: turn about X, +14 degrees squeezes it shut
       pin          slides out along +X (to the holder's right); hide it once pulled
       hose         from the valve to the nozzle, held out to the front left
       hand_right, hand_left, nozzle    empty marks; foam leaves `nozzle` towards -Z
 """
+import json
 import os
+import struct
 import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 from shipkit import Mesh, prims as P                       # noqa: E402
-from shipkit.mats import BLACK, STEEL                      # noqa: E402
+from shipkit.mats import PLAIN, BLACK, DARK, GREEN, RED, STEEL, WHITE, YELLOW, pal   # noqa: E402
 from shipkit.ship import Part, Ship                        # noqa: E402
 
 OUT = os.path.join(HERE, "..", "..", "..", "client", "assets", "gear", "tool", "extinguisher.glb")
+# looks in client/gear/gear_look.gd. Those with a paint slot keep their colour as long as nobody paints an extinguisher
+LOOKS = {RED: "warn_red", BLACK: "rubber", DARK: "dark_steel", STEEL: "steel", WHITE: "ink_pale", GREEN: "dray_green", YELLOW: "volt_yellow",
+         pal("#A98B4C", .35, .9): "brass", "pal:#50627A:0.60:0.00": "ostrell_grey"}
+for _pal, _look in LOOKS.items():                          # so the model shows its colours in other programs too
+    PLAIN.setdefault(_look, (_pal.split(":")[1], float(_pal.split(":")[2]), float(_pal.split(":")[3]), 0, 1))
 GRIP = (-.062, 0, .520)                                    # in the bottle's own axes, where the levers point to -X
 
 
@@ -45,9 +52,29 @@ def build():
         part = Part(name, p, None if name == "body" else "body", "outside")
         if name in q:
             m = place(q[name]).at(*(-c for c in p))
-            part.v, part.f = m.v, m.f
+            part.v, part.f = m.v, [(i, LOOKS[mat], smooth, uv) for i, mat, smooth, uv in m.f]
         parts.append(part)
     return parts
+
+
+def unworn(path):
+    """GearLook reads vertex colours: red is where paint rubs off, green is open to the air, blue shifts the pattern.
+    A model without any counts as worn all over, so say: not worn, all open."""
+    raw = open(path, "rb").read()
+    n = struct.unpack("<I", raw[12:16])[0]
+    doc, blob = json.loads(raw[20:20+n]), bytearray(raw[28+n:])
+    for q in (q for m in doc["meshes"] for q in m["primitives"]):
+        many = doc["accessors"][q["attributes"]["POSITION"]]["count"]
+        doc["bufferViews"].append({"buffer": 0, "byteOffset": len(blob), "byteLength": many*4, "byteStride": 4, "target": 34962})
+        doc["accessors"].append({"bufferView": len(doc["bufferViews"])-1, "componentType": 5121, "normalized": True, "count": many, "type": "VEC4"})
+        q["attributes"]["COLOR_0"] = len(doc["accessors"])-1
+        blob += bytes((0, 255, 128, 255))*many
+    doc["buffers"][0]["byteLength"] = len(blob)
+    text = json.dumps(doc, separators=(",", ":")).encode()
+    text += b" "*(-len(text) % 4)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<4sII", b"glTF", 2, 28+len(text)+len(blob)) + struct.pack("<I4s", len(text), b"JSON") + text
+                + struct.pack("<I4s", len(blob), b"BIN\0") + blob)
 
 
 def main():
@@ -59,6 +86,7 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     with tempfile.TemporaryDirectory() as tmp:
         ship._write(bpy, ship.parts, out, tmp, False, 0)
+    unworn(out)
     print(out, sum(p.tris() for p in ship.parts), "triangles")
 
 
