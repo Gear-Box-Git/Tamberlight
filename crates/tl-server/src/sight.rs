@@ -5,10 +5,12 @@
 //! Positions and encoded states are worked out once for everybody, so the cost of one more
 //! player is comparing distances and copying bytes.
 
+use crate::walls::{Spots, Walls};
 use glam::{DQuat, DVec3};
 use std::collections::BTreeMap;
 use tl_core::{msg::EntityState, EntityId, FrameId, Pose, Tick};
 use tl_net::PackedEntity;
+use tl_sim::AllDoors;
 use tl_world::{Environment, World};
 
 /// Metres at which each kind of thing is first sent to a player.
@@ -21,6 +23,10 @@ const GLASS: f64 = 200.0;
 const DOORWAY: f64 = 60.0;
 /// A little further to lose sight than to gain it, so nothing flickers at the edge.
 const LINGER: f64 = 1.1;
+/// Each player looks round once in this many ticks.
+pub const LOOK: u64 = 5;
+/// Within this, walls are not asked: footsteps would give anyone away.
+const BESIDE: f64 = 4.0;
 /// How much of a moon's radius surely blocks the view, whatever its canyons.
 const SOLID: f64 = 0.99;
 
@@ -58,6 +64,8 @@ struct Thing {
     hull: Option<(EntityId, f64)>,
     /// Shown only to these people and whoever is aboard these ships, in order.
     only: Option<Vec<EntityId>>,
+    /// Where it may be seen, if there are buildings about that could hide it.
+    spots: Option<Spots>,
 }
 
 /// Rebuilt every tick. Things are in order of id once [`Sight::finish`] has run.
@@ -66,23 +74,25 @@ pub struct Sight {
     things: Vec<Thing>,
     /// Middle and radius of everything big enough to hide a ship.
     moons: Vec<(DVec3, f64)>,
+    walls: Walls,
+    tick: Tick,
 }
 
 impl Sight {
     /// `state.pose` may be in any frame. Ids must be unique.
     pub fn add(&mut self, kind: Kind, state: EntityState) {
-        self.things.push(Thing { kind, state, at: DVec3::INFINITY, hull: None, only: None });
+        self.things.push(Thing { kind, state, at: DVec3::INFINITY, hull: None, only: None, spots: None });
     }
 
     /// Something hidden, such as a ship lying in wait, that only the people and the ships' crews
     /// in `to` have found. They still have to be near enough.
     pub fn add_hidden(&mut self, kind: Kind, state: EntityState, mut to: Vec<EntityId>) {
         to.sort_unstable();
-        self.things.push(Thing { kind, state, at: DVec3::INFINITY, hull: None, only: Some(to) });
+        self.things.push(Thing { kind, state, at: DVec3::INFINITY, hull: None, only: Some(to), spots: None });
     }
 
     /// Call once everything has been added.
-    pub fn finish(&mut self, world: &World, tick: Tick) {
+    pub fn finish(&mut self, world: &World, doors: &AllDoors, tick: Tick) {
         self.things.sort_unstable_by_key(|t| t.state.id);
         debug_assert!(self.things.windows(2).all(|w| w[0].state.id != w[1].state.id));
         let mut frames: BTreeMap<u16, Pose> = BTreeMap::new();
@@ -113,6 +123,15 @@ impl Sight {
             };
             (self.things[i].at, self.things[i].hull) = (at, hull);
         }
+        self.tick = tick;
+        self.walls = Walls::now(world, doors, tick);
+        for t in self.things.iter_mut().filter(|t| t.hull.is_none() && t.at.is_finite()) {
+            t.spots = match t.kind {
+                Kind::Person { .. } => self.walls.standing(t.at),
+                Kind::Crate => self.walls.lying(t.at),
+                _ => None,
+            };
+        }
         let big = world.bodies().iter().filter(|b| b.gravity.is_some());
         self.moons = big.map(|b| (world.body_pose(b.id, tick).pos, b.radius * SOLID)).collect();
     }
@@ -134,17 +153,26 @@ impl Sight {
     /// Everything `viewer` may know of, in order of id. `known` is the answer they had last time.
     pub fn look(&self, viewer: EntityId, known: &[EntityId]) -> Vec<EntityId> {
         let Some(me) = self.find(viewer).map(|i| &self.things[i]) else { return Vec::new() };
+        let eyes = self.walls.viewer(me.at, me.hull.is_some());
         let mut known = known.iter().copied().peekable();
         let mut out = Vec::new();
         for t in &self.things {
             let id = t.state.id;
             while known.next_if(|k| *k < id).is_some() {}
             let slack = if known.peek() == Some(&id) { LINGER } else { 1.0 };
-            if self.may_see(me, t, slack) {
+            // Whoever is in view is checked for having gone behind something about twice a second.
+            // Whoever is not is checked every time, so that they appear at once.
+            let trust = slack > 1.0 && !(id.0 + viewer.0 + self.tick.0 / LOOK).is_multiple_of(3);
+            if self.may_see(me, t, slack) && (trust || !self.behind_walls(me, eyes.as_ref(), t)) {
                 out.push(id);
             }
         }
         out
+    }
+
+    fn behind_walls(&self, me: &Thing, eyes: Option<&Spots>, t: &Thing) -> bool {
+        let (Some(eyes), Some(spots)) = (eyes, &t.spots) else { return false };
+        t.at.distance_squared(me.at) > BESIDE * BESIDE && self.walls.hide(eyes, spots)
     }
 
     fn may_see(&self, me: &Thing, t: &Thing, slack: f64) -> bool {
@@ -260,7 +288,7 @@ mod tests {
         let mut s = Sight::default();
         s.add(PERSON, at(1, CORRIN, 0.0));
         things.into_iter().for_each(|(k, t)| s.add(k, t));
-        s.finish(&World::tamber(), Tick(90));
+        s.finish(&World::tamber(), &AllDoors::default(), Tick(90));
         s
     }
     fn sees(s: &Sight) -> Vec<u64> {
@@ -293,7 +321,7 @@ mod tests {
             s.add(PERSON, at(1, CORRIN, 0.0));
             s.add_hidden(SHUT, at(2, CORRIN, 50.0), to);
             s.add(PILOT, at(3, FrameId::Interior(EntityId(2)), 0.0));
-            s.finish(&World::tamber(), Tick(0));
+            s.finish(&World::tamber(), &AllDoors::default(), Tick(0));
             assert_eq!(sees(&s).len(), seen);
         }
         // Finding it is the crew's, not only the scanner's.
@@ -301,7 +329,7 @@ mod tests {
         s.add(PERSON, at(1, FrameId::Interior(EntityId(4)), 0.0));
         s.add(SHUT, at(4, CORRIN, 0.0));
         s.add_hidden(SHUT, at(2, CORRIN, 50.0), vec![EntityId(4)]);
-        s.finish(&World::tamber(), Tick(0));
+        s.finish(&World::tamber(), &AllDoors::default(), Tick(0));
         assert_eq!(sees(&s), [1, 2, 4]);
     }
 
@@ -315,7 +343,7 @@ mod tests {
             let hale = FrameId::Body(body::HALE);
             s.add(PERSON, still(ME, Pose { frame: hale, pos: DVec3::X * high, rot: DQuat::IDENTITY }));
             s.add(SHUT, still(EntityId(2), Pose { frame: hale, pos: DVec3::new(angle.cos(), angle.sin(), 0.0) * high, rot: DQuat::IDENTITY }));
-            s.finish(&world, Tick(0));
+            s.finish(&world, &AllDoors::default(), Tick(0));
             assert!(s.apart(ME, EntityId(2)).unwrap() < SEE_SHIP);
             sees(&s).len() == 2
         };
@@ -343,7 +371,7 @@ mod tests {
             let mut s = Sight::default();
             s.add(PERSON, at(1, CORRIN, 0.0));
             (2..=500).for_each(|i| s.add(SHUT, at(i, CORRIN, i as f64 * 5.0)));
-            s.finish(&world, Tick(shot * 2));
+            s.finish(&world, &AllDoors::default(), Tick(shot * 2));
             let picked = s.pick(ME, &known, Tick(shot * 2));
             most = most.max(picked.len());
             let ids: Vec<_> = s.states(&picked).map(|e| e.id.0).collect();

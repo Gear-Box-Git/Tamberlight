@@ -6,4 +6,5 @@ pub mod host;
 mod save;
 pub mod sight;
 mod stations;
+mod walls;
 pub mod work;
