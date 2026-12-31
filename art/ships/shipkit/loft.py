@@ -221,7 +221,7 @@ class Hull:
         m.f = out
         return m
 
-    def patch(self, s0, s1, q0, q1, mat, uv=None, thick=0.06, gap=0.008, step=0.5, inner="lining"):
+    def patch(self, s0, s1, q0, q1, mat, uv=None, thick=0.06, gap=0.008, step=0.5, inner="lining", edge=None):
         """A door or panel cut from the skin: outside face, inside face and edges."""
         gq = gap / self.perimeter((s0+s1)/2)
         a, b, c, d = s0+gap, s1-gap, q0+gq, q1-gq
@@ -234,7 +234,7 @@ class Hull:
         ring = [(s, c) for s in sl] + [(b, q) for q in ql[1:]] + [(s, d) for s in sl[-2::-1]] + [(a, q) for q in ql[-2:0:-1]]
         n = len(ring)
         vs = [self.point(*p) for p in ring] + [self.point(*p, -thick) for p in ring]
-        m.add(vs, [(n+k, n+(k+1) % n, (k+1) % n, k) for k in range(n)], inner)
+        m.add(vs, [(n+k, n+(k+1) % n, (k+1) % n, k) for k in range(n)], edge or inner)
         return m
 
     def jamb(self, s0, s1, q0, q1, depth, mat, step=0.5):

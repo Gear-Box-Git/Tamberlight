@@ -145,6 +145,35 @@ def _inside(x, s, poly):
     return c
 
 
+def blister():
+    """Cover round a lift engine, one unit long each way: blunt in front, clear of the cargo ramp and of the covers below."""
+    prof = [(0, -1), (.35, -.93), (.72, -.62), (.95, -.25), (1, 0), (.99, .2), (.94, .38), (.86, .485), (.5, .503), (0, .505)]
+    m = P.lathe(prof, PALE, 20)
+    if not fine():
+        return m
+    z, r = np.array([b for _, b in prof[:-2]]), np.array([a for a, _ in prof[:-2]])
+    at = lambda t, h, up=.004: ((np.interp(h, z, r)+up)*math.cos(t), (np.interp(h, z, r)+up)*math.sin(t), h)
+    gap, corner = pal("#1D1B18", .8), np.linspace(0, 2*math.pi, 21)
+    stops = [-.90, -.62, -.25, 0, .2, .38, .47]
+    for h in (-.62, 0, .38):                                               # panel gaps round it, following its flat sides
+        for t0, t1 in zip(corner, corner[1:]):
+            m.add([at(t0, h-.0016), at(t1, h-.0016), at(t1, h+.0016), at(t0, h+.0016)], [(0, 1, 2, 3)], gap)
+    for t in corner[[1, 4, 6, 9, 11, 14, 16, 19]]:                         # and along it
+        for h0, h1 in zip(stops, stops[1:]):
+            m.add([at(t-.006, h0), at(t+.006, h0), at(t+.006, h1), at(t-.006, h1)], [(0, 1, 2, 3)], gap)
+    for h in (-.60, -.02, .02, .36, .40):                                  # screws, as flat dots because the cover is stretched
+        for t in (corner[:-1, None]+np.array([.08, .157, .234])).ravel():
+            c0 = corner[int(t/corner[1])]
+            f = (t-c0)/corner[1]
+            p, q = np.array(at(c0, h, .005)), np.array(at(c0+corner[1], h, .005))
+            o, u = p+(q-p)*f, (q-p)/np.linalg.norm(q-p)
+            m.add([o+u*.016*math.cos(k)+np.array([0, 0, .0042*math.sin(k)]) for k in np.linspace(0, 2*math.pi, 6, endpoint=False)], [tuple(range(6))], STEEL)
+    m.join(P.box(1.12, .50, .008, STEEL, 0, (0, -.40, .507))).join(P.box(1.04, .42, .004, "throat", 0, (0, -.40, .5125)))   # air inlet in the blunt end
+    for u in np.linspace(.23, .57, 5):
+        m.join(P.box(1.04, .035, .012, STEEL, 0, (0, -u, .514)))
+    return m
+
+
 def wing_lines(outline, holes):
     """Panel gaps on the wing top, and the orange surround of the heat panels."""
     m = Mesh()
@@ -194,8 +223,7 @@ def wing(ship, art, side):
         m.join(open_bay(s0, s1, x0, x1, bot, -2.02, .05))
         sm = (s0+s1)/2
         if sm > 20:                                                        # blister that houses the bells
-            m.join(P.lathe([(0, -1), (.35, -.93), (.72, -.62), (.95, -.25), (1, 0), (.99, .2), (.94, .38), (.86, .485), (.5, .503), (0, .505)], PALE, 20)   # blunt in front, clear of the cargo ramp and of the covers below
-                   .moved(chain(T((x0+x1)/2, Y(sm), -2.16), np.diag([.50, 1.9, .36, 1]), rot("x", -90))))
+            m.join(blister().moved(chain(T((x0+x1)/2, Y(sm), -2.16), np.diag([.50, 1.9, .36, 1]), rot("x", -90))))
         for k in (-.6, 0, .6):
             m.join(P.bell(.26, .34, hoops=3, n=24).at((x0+x1)/2, Y(sm+k), -2.46))
     s0, s1, x0, x1 = GEAR_BAY
@@ -572,6 +600,7 @@ def nose(ship, art):
     v = np.asarray(face)
     if np.cross(v[1]-v[0], v[9]-v[0])[1] < 0:
         out.f[-1] = (out.f[-1][0][::-1], *out.f[-1][1:])
+    out.join(HULL.skin([NOSE_S-.03, NOSE_S+.004], ql, K.HOSE, None, out=-.009))  # rubber seal, so no light shows through the joint
     port = chain(T(0, Y(NOSE_S-.03), -.45), rot("x", -90))
     out.join(P.lathe([(.98, 0), (.98, .30), (.90, .38), (.80, .38), (.72, .28), (.72, .05)], PALE, 48), port)
     out.join(P.cyl(.72, .06, "lining", 40), port)
@@ -683,7 +712,7 @@ def doors(ship, art):
     # boarding door: swings out and forward, stair unfolds from inside it
     hinge = np.array(HULL.point(SIDE_DOOR[1], (SIDE_DOOR[2]+SIDE_DOOR[3])/2))
     d = ship.part("door_side", tuple(hinge))
-    d.join(HULL.patch(*SIDE_DOOR, "paint", uv, thick=.07, step=.12), T(*-hinge))
+    d.join(HULL.patch(*SIDE_DOOR, "paint", uv, thick=.07, step=.12, edge=K.HOSE), T(*-hinge))
     if fine():
         d.join(P.handle(.22, YELLOW), T(*-hinge) @ on_hull(31.85, Q(32, -.95)) @ rot("z", 90))
         d.join(P.window(.26, .26, STEEL, "glass", .03, .05, .035), T(*-hinge) @ on_hull(32.2, Q(32.2, -.45), .01))
@@ -704,7 +733,7 @@ def doors(ship, art):
     hz = LOW
     hinge = np.array([-HULL.half_width(sm, hz), Y(sm), hz])
     d = ship.part("door_cargo", tuple(hinge))
-    d.join(HULL.patch(*CARGO_DOOR, "paint", uv, thick=.05, step=.12, inner="grate"), T(*-hinge))
+    d.join(HULL.patch(*CARGO_DOOR, "paint", uv, thick=.05, step=.12, inner="grate", edge=K.HOSE), T(*-hinge))
     H = .10-LOW
     d.join(P.box(.05, s1-s0-.1, H-.12, "grate", .01, (.03, 0, H/2)))
     ship.moves(d, "door_cargo", turn=-90, axis="y", start=0, end=.45)
@@ -751,7 +780,7 @@ def nose_gear(ship, bay):
         h = (sg*hx, Y((s0+s1)/2), HULL.point(35.4, HULL_Q(35.4, hx))[2])
         d = ship.part(f"gear_door_nose_{nm}", h)
         q0, q1 = (0, HULL_Q(35.4, hx)) if sg > 0 else (1-HULL_Q(35.4, hx), 1)
-        d.join(HULL.patch(s0, s1, q0, q1, "paint", paint()["hull"].uv, thick=.04, inner=INNER), T(*[-c for c in h]))
+        d.join(HULL.patch(s0, s1, q0, q1, "paint", paint()["hull"].uv, thick=.04, inner=INNER, edge=K.HOSE), T(*[-c for c in h]))
         if detail() < 2:                                                   # pressed frame, seal and arms on the inside
             q = lambda t: q0+(q1-q0)*(t if sg < 0 else 1-t)               # 0 at the hinge, 1 at the middle of the ship
             for t in (.05, .93):
