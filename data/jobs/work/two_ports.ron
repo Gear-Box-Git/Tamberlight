@@ -542,7 +542,7 @@
     ),
     "bounty_a_deserter_in_a_stoat": (
         title: "A deserter in a Stoat",
-        summary: "A pilot left the Conclave without giving back the ship. A Stoat is small, fast and well armed, so bring a gunner.",
+        summary: "A pilot left Ostrell Bastion without giving back the ship. A Stoat is small, fast and well armed, so bring a gunner.",
         work: BountyHunting, grade: Skilled, trial: true, ships: ["tern"],
         client: "harbour_board", danger: High, from: "corrin.freight", to: "corrin.freight", pay: 2800, after: "bounty_the_scrap_thief",
         setup: [(tag: "last_seen", what: "empty_space", at: "corrin.freight"), (tag: "raider", what: "raider_ship", at: "corrin.freight")],
