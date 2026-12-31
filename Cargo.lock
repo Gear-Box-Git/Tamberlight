@@ -1377,6 +1377,7 @@ dependencies = [
  "postcard",
  "ron",
  "serde",
+ "serde_json",
  "tl-core",
  "tl-flight",
  "tl-world",

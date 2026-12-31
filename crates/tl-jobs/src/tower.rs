@@ -97,6 +97,14 @@ impl Tower {
         }
     }
 
+    /// Gives a cleared ship its pad back when loading a saved world, if nothing else has it.
+    pub fn keep(&mut self, ship: ItemId, pad: u16, now: u64) -> bool {
+        let Some(p) = self.pads.get_mut(usize::from(pad)).filter(|p| p.kept.is_none() && p.on.is_empty()) else { return false };
+        p.kept = Some((ship, now + HOLD_SECONDS));
+        self.told.insert(ship, TowerLine::Cleared { pad });
+        true
+    }
+
     pub fn left(&mut self, ship: ItemId) {
         self.told.remove(&ship);
         self.queue.retain(|s| *s != ship);

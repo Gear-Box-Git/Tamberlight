@@ -51,6 +51,7 @@ Loose pieces under 0.3 m inside the rooms are split into one `small_<room>` part
 Right length within 2%, nose forward, rockets only, main engines fire aft, lift engines balance round the origin,
 feet level and either side of the origin, doors at least 0.8 x 1.95 m, ceilings at least 2.05 m, triangle and draw budgets,
 and a person can walk from the ground to every room, seat and switch.
+The pilot must see at least 11 degrees below the horizon straight ahead. If the design can't give that, add `ship.mark("cam_belly", pos)` for a belly camera.
 
 It cannot judge looks. Compare your own pictures with the concept art, and with the maker's outline cue in `docs/STYLE_GUIDE.md`.
 All designs must be original.
