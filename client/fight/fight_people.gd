@@ -19,6 +19,7 @@ class Someone:
 	var pieces: Array = [] ## [id, how worn it is in tenths]
 	var paint: Array[Color] = []
 	var number := -1
+	var looks: Array = [] ## earned by teaching, and on
 	var guns: Array = [] ## carried and not in hand: [id, parts]
 	var how := "Up"
 	var wanted := false
@@ -26,6 +27,9 @@ class Someone:
 	var rig: PersonRig
 	var gun: GunModel
 	var worn: Array[Node3D] = []
+	var earned: Array[Node3D] = []
+	var jacket := false
+	var packless := false
 	var hat: Array[Node3D] = []
 	var stow: PackStow
 	var sling: GunSling
@@ -69,6 +73,15 @@ func wear(id: int, pieces: Array, paint: Array[Color] = [], number := -1) -> voi
 	s.pieces = pieces
 	s.paint = paint
 	s.number = number
+	_undress(s)
+	if s.rig != null:
+		_dress(s)
+
+
+## Patch, paint and jacket earned by teaching.
+func show_looks(id: int, looks: Array) -> void:
+	var s := _who(id)
+	s.looks = looks
 	_undress(s)
 	if s.rig != null:
 		_dress(s)
@@ -187,11 +200,17 @@ func step(dt: float, me: int, limbs: Array, camera: Camera3D) -> void:
 			s.stow.room = PackStow.room_behind(ship.data.name, seat) if ship != null and seat != "" else -1.0
 		for h in s.hat:
 			h.visible = not inside and _entities.has_helmet_on(id)
+		# Indoors a jacket shows its back. The suit's own air pack is on again with the helmet, whoever shut it.
+		if s.jacket and s.packless == _entities.has_helmet_on(id):
+			s.packless = not s.packless
+			_cover(s)
 		if s.layer != rig.light_layer:
 			s.layer = rig.light_layer
 			_light(rig.tool_mount(), s.layer)
 			for piece in s.worn:
 				_light(piece, s.layer)
+			for piece: MeshInstance3D in s.earned:
+				piece.layers = s.layer
 			if s.sling != null:
 				for held in s.sling.held():
 					_light(held, s.layer)
@@ -242,7 +261,13 @@ func _dress(s: Someone) -> void:
 		return
 	# The shared suit's own plates and pack never show on someone dressed from a locker. Its boots and helmet do
 	# until they have others, because the pressure suit has no feet and nobody goes out without a helmet.
-	var covered := PackedStringArray(["plates", "pack"] if s.pieces else [])
+	var slots := s.pieces.map(func(p: Array) -> String: return p[0].get_slice("_", 2))
+	# Armour goes over a jacket, so the jacket stays off under it. A bought pack hangs over it.
+	s.jacket = EarnedLooks.one(s.looks, "jacket") != "" and not ("chest" in slots or "arms" in slots)
+	s.packless = s.jacket and not _entities.has_helmet_on(_all.find_key(s))
+	var scheme := EarnedLooks.one(s.looks, "paint")
+	var paint := s.paint if scheme == "" else EarnedLooks.paint(scheme)
+	EarnedLooks.paint_suit(s.rig, scheme)
 	for p: Array in s.pieces:
 		var w: PackedStringArray = p[0].split("_")
 		if w[2] == "pressure":
@@ -250,8 +275,7 @@ func _dress(s: Someone) -> void:
 		# Suits worn under the armour have no model of their own.
 		if not w[2] in ArmourModel.SLOTS or not ResourceLoader.exists(ArmourModel.FILE % [w[0], w[1], w[2]]):
 			continue
-		covered.append_array(ArmourModel.COVERS.get(w[2], []))
-		var made := ArmourModel.wear(skeleton, ArmourModel.BONES, w[0], w[1], w[2], s.paint, GearStage.wear_shown(1.0 - p[1] / 10.0), 0.05, s.body, s.number)
+		var made := ArmourModel.wear(skeleton, ArmourModel.BONES, w[0], w[1], w[2], paint, GearStage.wear_shown(1.0 - p[1] / 10.0), 0.05, s.body, s.number, s.looks)
 		s.worn.append_array(made)
 		if w[2] == "helmet":
 			s.hat.append_array(made)
@@ -259,9 +283,23 @@ func _dress(s: Someone) -> void:
 			s.stow = PackStow.new()
 			s.rig.add_child(s.stow)
 			s.stow.set_up(s.rig, made)
-	s.rig.set_covered(covered)
+	# Some arms leave the shoulder bare. The patch is on the suit then.
+	if not s.worn.any(func(n: Node3D) -> bool: return n.find_child("shoulder_l", true, false) != null):
+		s.earned = EarnedLooks.wear(skeleton, s.body, s.looks, "jacket" if s.jacket else "suit" if s.pieces else "plates")
+	_cover(s)
 	s.layer = -1
 	_hang_guns(s)
+
+
+## Which parts of the shared suit are hidden by what is over them.
+func _cover(s: Someone) -> void:
+	var covered := PackedStringArray(["plates", "pack"] if s.pieces else ["plates"] if s.jacket else [])
+	for p: Array in s.pieces:
+		if ResourceLoader.exists(ArmourModel.FILE % Array(p[0].split("_"))):
+			covered.append_array(ArmourModel.COVERS.get(p[0].get_slice("_", 2), []))
+	if s.packless:
+		covered.append("pack")
+	s.rig.set_covered(covered)
 
 
 func _hang_guns(s: Someone) -> void:
@@ -280,9 +318,10 @@ func _undress(s: Someone) -> void:
 		s.sling.free()
 	s.sling = null
 	# It may be holding the pack, so it goes after.
-	for n in s.worn:
+	for n in s.worn + s.earned:
 		if is_instance_valid(n):
 			n.queue_free()
+	s.earned = []
 	if is_instance_valid(s.stow):
 		s.stow.queue_free()
 	s.stow = null

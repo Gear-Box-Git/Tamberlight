@@ -39,12 +39,9 @@ impl<S: Storage> Game<S> {
     /// Whether these people are standing somewhere they can be moved from. Deals they have open are
     /// only looked at by [`Game::pack`].
     pub fn may_leave(&self, who: &[AccountId]) -> Result<(), Refusal> {
-        // Price books and furnaces are saved by themselves, and would stay behind.
-        if self.deals.is_some() {
-            return Err(Refusal::NotAllowed);
-        }
-        // Friends, party, company and stories would stay behind too.
-        if self.circles.is_some() || self.tales.is_some() {
+        // Each of the others saves something about a player by itself, which would stay behind.
+        let packed = [Preview::Combat, Preview::Outposts].map(Preview::name);
+        if self.previews.iter().any(|p| !packed.contains(&p.as_str())) {
             return Err(Refusal::NotAllowed);
         }
         let theirs = |ship: EntityId| self.ships.get(&ship).is_some_and(|s| who.contains(&s.owner));

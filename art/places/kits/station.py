@@ -35,7 +35,8 @@ def wall(m, w=4.0, h=4.0, mat="wall_panel", alt="wall_panel_dark", cols=2, rows=
         bits = [(-w / 2, -a / 2, 0, h), (a / 2, w / 2, 0, h), (-a / 2, a / 2, b, h)]
         for x0, x1, y0, y1 in bits:
             m.slab(mat, x0 + gap / 2, x1 - gap / 2, y0 + gap / 2, y1 - gap / 2, -0.06, 0, bevel=0.012)
-            m.slab("steel_dark", x0, x1, y0, y1, -t, -0.05, bevel=0)
+            e = 0.03  # held back from the opening, whose edge is the frame's own
+            m.slab("steel_dark", x0 + (e if x0 == a / 2 else 0), x1 - (e if x1 == -a / 2 else 0), y0 + (e if y0 else 0), y1, -t, -0.05, bevel=0)
             m.collide((x1 - x0, y1 - y0, t), ((x0 + x1) / 2, (y0 + y1) / 2, -t / 2))
         for sx in (-1, 1):
             m.slab("yellow", *sorted((sx * a / 2, sx * (a / 2 + 0.09))), 0, b + 0.09, -t - 0.02, 0.03, bevel=0.015)
@@ -178,7 +179,7 @@ def st_door_leaf(m):
     for y in (0.5, 1.75):
         m.box("wall_panel", (1.16, 0.75 if y > 1 else 0.7, 0.09), (0, y, -0.17), bevel=0.03)
     m.box("glass_dark", (0.5, 0.4, 0.1), (0, 1.8, -0.17), bevel=0.02)
-    m.box("yellow", (1.42, 0.08, 0.075), (0, 1.13, -0.17), bevel=0)
+    m.box("yellow", (1.422, 0.08, 0.075), (0, 1.13, -0.17), bevel=0)
     m.collide((1.42, 2.32, 0.09), (0, 1.16, -0.17))
 
 
@@ -550,13 +551,13 @@ for _c in ("green", "orange", "white", "teal"):
 def pr_locker(m):
     """Three lockers side by side on a plinth, 1.2 x 2 x 0.5 m, back flat at z = -0.25: doors, vents, latches, name cards."""
     m.box("black", (1.16, 0.1, 0.44), (0, 0.05, -0.02), bevel=0)
-    m.box("blue_grey", (1.2, 1.9, 0.47), (0, 1.05, -0.015), bevel=0.006)
-    m.prism("blue_grey", [(-0.25, 0), (0.22, 0), (0.22, 0.01), (-0.25, 0.09)], 1.2, (-0.6, 2.0, 0), np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]], float))
+    m.box("blue_grey", (1.2, 1.9, 0.46), (0, 1.05, -0.02), bevel=0.006)
+    m.prism("blue_grey", [(-0.25, -0.008), (0.22, -0.008), (0.22, 0.01), (-0.25, 0.09)], 1.196, (-0.598, 2.0, 0), np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]], float))
     names = ("REEVE", "OKORO", "HALE")
     for i in range(3):
         x = -0.4 + 0.4 * i
-        m.box("black", (0.392, 1.872, 0.004), (x, 1.05, 0.221), bevel=0)
-        m.box("blue_grey", (0.384, 1.862, 0.02), (x, 1.05, 0.231), bevel=0.004)
+        m.box("black", (0.392, 1.872, 0.01), (x, 1.05, 0.213), bevel=0, skip="-z")
+        m.box("blue_grey", (0.384, 1.862, 0.025), (x, 1.05, 0.2285), bevel=0.004)
         for y0 in (1.70, 0.22):
             for k in range(5):
                 m.box("black", (0.2, 0.007, 0.003), (x, y0 + 0.032 * k, 0.2405), bevel=0)
@@ -569,9 +570,9 @@ def pr_locker(m):
         m.cyl("steel_clean", 0.007, 0.004, (x + 0.14, 1.032, 0.246), rx(90), seg=10)
         m.box("steel_satin", (0.12, 0.04, 0.003), (x, 1.55, 0.2425), bevel=0.001)
         m.box("paper", (0.108, 0.03, 0.001), (x, 1.55, 0.2445), bevel=0, color="#E9E0C9")
-        m.text("plastic", names[i], 0.017, (x, 1.542, 0.245), depth=0.0005, color="#26282A")
+        m.text("plastic", names[i], 0.017, (x, 1.542, 0.2455), depth=0.001, color="#26282A")
     m.box("plastic", (0.09, 0.09, 0.001), (0.36, 1.35, 0.2415), rz(4), bevel=0, color="#B8923A")
-    m.text("plastic", "07", 0.05, (0.36, 1.325, 0.242), rz(4), 0.0005, color="#26282A")
+    m.text("plastic", "07", 0.05, (0.36, 1.325, 0.2425), rz(4), 0.001, color="#26282A")
     m.collide((1.2, 2.05, 0.5), (0, 1.025, 0))
 
 

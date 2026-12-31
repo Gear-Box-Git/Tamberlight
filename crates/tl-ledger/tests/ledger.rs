@@ -200,3 +200,28 @@ fn random_changes_and_crashes_lose_nothing() {
         assert!(made > 20, "the test must actually make items");
     }
 }
+
+#[test]
+fn what_is_used_up_takes_no_room_beyond_its_id_and_reads_back_the_same() {
+    let disk = MemoryStorage::new();
+    let mut l = Ledger::open(disk.clone()).unwrap();
+    let ann = Holder::new(AccountId(1_000), Place::Site("corrin.freight".into()));
+    for n in 0..50 {
+        l.apply(TxId(2 * n), &Entry::item(Holder::wallet(MINT), ann.clone(), ItemId(n))).unwrap();
+        if n >= 10 {
+            l.apply(TxId(2 * n + 1), &Entry::item(ann.clone(), Holder::wallet(SCRAP), ItemId(n))).unwrap();
+        }
+    }
+    for mut l in [l, Ledger::open(disk).unwrap()] {
+        assert_eq!(l.holdings().count(), 10, "only what is still there");
+        assert_eq!(l.audit().unwrap(), Audit { credits: 0, items: 10, scrapped: 40 });
+        for (n, held) in [(5, [-1, 1, 0]), (20, [-1, 0, 1]), (99, [0, 0, 0])] {
+            let at = [Holder::wallet(MINT), ann.clone(), Holder::wallet(SCRAP)].map(|h| l.balance(&h, &Asset::Item(ItemId(n))));
+            assert_eq!(at, held, "item {n}");
+        }
+        for n in [5, 20] {
+            let again = l.apply(TxId(1_000 + n), &Entry::item(Holder::wallet(MINT), ann.clone(), ItemId(n)));
+            assert_eq!(again, Err(LedgerError::ItemUsed(ItemId(n))));
+        }
+    }
+}

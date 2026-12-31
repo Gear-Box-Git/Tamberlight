@@ -328,7 +328,24 @@ def place():
     loop("place/vent", band(vent + 0.45 * duct, 70, 4000), -27, radius=2.5, gain=-3)
 
 
-GROUPS = {f.__name__: f for f in (water, mining, suit, tool, weather, cave, wick, knock, body, place)}
+# ---------------------------------------------------------------- airlocks
+
+
+def lock():
+    T = 12
+    air_flow = unit(S.flow(T, "lockf", [(300, -8), (600, -3), (1200, 0), (2400, -3), (4800, -10)], .18, .9))
+    pipe = unit(S.ring(noise(T, "lockp", -3), [212, 394, 655], 7, [1, .7, .4]))
+    pump, _ = buzz_motor("lockm", T, 47, 610, 0.3, 0.05 * unit(noise(T, "lockg", -2)), 2400)
+    loop("lock/pump", band(0.8 * air_flow + 0.5 * pipe + 0.55 * unit(pump), 60, 6000), -24, radius=1.5)
+    # The air of a room gone through an open door: a blast that thins and drops as there is less to carry it.
+    d = 2.2
+    rush = air("lockr", [(0, 0), (0.03, 1), (0.35, 0.7), (1.1, 0.15), (d - 0.1, 0)], 90, 2600, 0.3, -5)
+    takes("lock/rush", [mix((rush, 0, 1.0), (thud("lockr", 62, 0.12, 0.8), 0, 0.7), (S.rattle("lockr", 0.9, 380, 24, 0.25, 9), 0.05, 0.08))], "Ship", -5, 2.2, 8)
+    # With no air round the suit, a door is only what comes up through the boots and gloves.
+    takes("lock/felt", [band(mix((thud(f"lf{i}", 74 + 9 * i, 0.07, 0.6), 0, 0.8), (thud(f"lfb{i}", 236 + 14 * i, 0.03, 0.6), 0.19, 0.5)), 40, 900) for i in (1, 2)], "Foot", -9, 0.9, 3)
+
+
+GROUPS = {f.__name__: f for f in (water, mining, suit, tool, weather, cave, wick, knock, body, place, lock)}
 
 
 def run(name):
