@@ -63,8 +63,9 @@ class Decks:
     def __init__(self, ship):
         self.ship, self.ins, self.doors, self.bays, self.kept, self.fires = ship, ship.inside, [], [], [], set()
 
-    def door(self, name, x, y, z, normal, w, h, joins, airtight=False, leaf=True, slide=1):
-        self.doors.append(dict(name=name, x=x, y=y, z=z, n=normal, w=w, h=h, joins=joins, airtight=airtight, leaf=leaf, slide=slide))
+    def door(self, name, x, y, z, normal, w, h, joins, airtight=False, leaf=True, slide=1, thick=0.0):
+        """thick: how much further off the walls stand on both sides."""
+        self.doors.append(dict(thick=thick, name=name, x=x, y=y, z=z, n=normal, w=w, h=h, joins=joins, airtight=airtight, leaf=leaf, slide=slide))
 
     def keep(self, x, y, z, r=.6):
         """Leave the wall alone round here."""
@@ -119,7 +120,8 @@ class Decks:
             wins = [(w[1], w[3], w[2], w[4]) for w in windows if w[0] == side]
             opens = [(w[1], w[3], w[2], w[4]) for w in openings if w[0] == side]
             face = line-s*WALL
-            pt = lambda a, z, d=0.0: (face-s*d, a, z) if axis == "x" else (a, face-s*d, z)
+            seen = lambda a: max(a0+WALL, min(a1-WALL, a))       # between the faces of the walls either side
+            pt = lambda a, z, d=0.0: (face-s*d, seen(a), z) if axis == "x" else (seen(a), face-s*d, z)
             ccw = (s > 0) == (axis == "x")                       # winding that faces the room
             quad = lambda q, m: ins.add(q[::-1] if ccw else q, [(0, 1, 2, 3)], m)
             for u0, u1, v0, v1 in grid((a0, a1), (z0, z1), doors+wins+opens):
@@ -244,7 +246,7 @@ class Decks:
                 if pick == 0:
                     self.on_wall(side, line, a, z, K.vent(min(.62, w-.3), .40))
                 elif pick == 1:
-                    self.on_wall(side, line, a, z0+1.62, K.jbox(tall-1.62, 1.25 if low else 0, ("lightgreen", "lightamber")[:1+i % 2]))
+                    self.on_wall(side, line, a, z0+1.62, K.jbox(min(tall-1.62, 2.4), 1.25 if low else 0, ("lightgreen", "lightamber")[:1+i % 2], tall > 4.5))
                 elif pick == 2 or name in self.fires and pick == 3:
                     self.on_wall(side, line, a, z-.15, K.hatch(min(.9, w-.3), .62, O.GREY, True, 4 if i % 2 else 0))
                 elif pick == 3 and low:
@@ -266,7 +268,7 @@ class Decks:
                 a, l = (d["y"], d["x"]) if d["n"] == "x" else (d["x"], d["y"])
                 p = (l+s*.2, a+o, d["z"]+1.3) if d["n"] == "x" else (a+o, l+s*.2, d["z"]+1.3)
                 if free(p, .05):
-                    self.on_wall(side, l, a+o, d["z"]+1.38, K.switches())
+                    self.on_wall(side, l, a+o, d["z"]+1.38, K.switches(), d["thick"])
 
     # -------------------------------------------------------------- ways up and down
     def flight(self, x, ya, yb, z, rise, w=1.3, n=9):
@@ -309,7 +311,7 @@ class Decks:
         p.join(P.box(w-.1, d-.1, .05, "grate", 0, (0, 0, .055))).join(P.box(w-.14, d-.14, .03, "darkmetal", 0, (0, 0, .015)))
         for e in (-1, 1):
             p.join(P.box(w-.1, .06, .07, O.YELLOW, .01, (0, e*(d-.12)/2, .046))).join(P.box(.06, d-.24, .07, O.YELLOW, .01, (e*(w-.12)/2, 0, .046)))
-            p.join(P.box(.10, .16, 1.0, O.YELLOW, .01, (w/2-.02, e*(d/2-.18), .52))).join(K.cyl(.05, .05, STEEL, 12).turned("y", 90).at(w/2-.01, e*(d/2-.18), .25)).join(K.cyl(.05, .05, STEEL, 12).turned("y", 90).at(w/2-.01, e*(d/2-.18), .85))
+            p.join(P.box(.10, .16, 1.0, O.YELLOW, .01, (w/2-.02, e*(d/2-.18), .52))).join(K.cyl(.05, .05, STEEL, 12).turned("y", 90).at(w/2-.04, e*(d/2-.18), .25)).join(K.cyl(.05, .05, STEEL, 12).turned("y", 90).at(w/2-.04, e*(d/2-.18), .85))
         yy = d/2-.1
         p.join(K.tube([(-w/2+.12, yy, .08), (-w/2+.12, yy, 1.05), (w/2-.14, yy, 1.05), (w/2-.14, yy, .08)], .02, O.YELLOW, 8, .08)).join(K.rod((-w/2+.12, yy, .55), (w/2-.14, yy, .55), .015, O.YELLOW, 6))
         p.join(P.box(.20, .05, .26, O.DGREY, .01, (.55, yy, .93)))
@@ -327,7 +329,7 @@ class Decks:
                 self.ins.join(P.box(4.9-x1-.13, .08, .10, O.DGREY, 0, ((4.9+x1+.13)/2, q, h)))
         self.ins.join(P.box(.30, d-.3, .20, O.DGREY, .02, (x1+.09, y, top+.05)))
         for i, s in enumerate(stops):
-            self.ship.term(f"term_{name}_{i+1}", (x0-.15, y1+.25, s+1.2), "lift", (-1, 0, 0))
+            self.ship.term(f"term_{name}_{i+1}", (x0-.24, y1+.25, s+1.2), "lift", (-1, 0, 0))
             c = Mesh().join(P.box(.16, .16, .012, STEEL)).join(P.box(.09, .09, 1.05, O.DGREY, .01, (0, 0, .53))).join(P.box(.14, .18, .26, O.YELLOW, .015, (0, 0, 1.18)))
             for zz, col in ((1.24, "lightgreen"), (1.13, O.TAG)):
                 c.join(K.cyl(.026, .02, STEEL, 12).turned("y", -90).at(-.068, 0, zz)).join(K.cyl(.019, .03, col, 12).turned("y", -90).at(-.068, 0, zz))
@@ -340,8 +342,7 @@ def door_leaf(w, h, heavy=False):
     for s in (-1, 1):
         g = Mesh()
         for z, hh in ((h*.24, h*.36), (h*.755, h*.40)):
-            for a, b, sx, sz in ((0, hh/2, w*.80, .03), (0, -hh/2, w*.80, .03), (-w*.40, 0, .03, hh), (w*.40, 0, .03, hh)):
-                g.join(K.quad(a, -.044, z+b, sx, sz, O.RIB))
+            g.join(K.border(w*.80, hh, .03, O.RIB).at(0, -.044, z))
         g.join(K.quad(0, -.041, h*.495, w*.98, .07, O.YELLOW))
         z = h*.76
         g.join(K.lathe([(.187, 0), (.176, .022), (.135, .022), (.128, .006)], STEEL, 24).turned("x", 90).at(0, -.034, z)).join(K.lathe([(.130, .006), (0, .006)], "glass", 24).turned("x", 90).at(0, -.034, z))
@@ -364,6 +365,6 @@ def hooks(rows=5, cols=7, dx=.32, dz=.30):
         for i in range(cols):
             x, z = (i-(cols-1)/2)*dx, j*dz
             m.join(P.tube([(x, 0, z+.12), (x, -.07, z+.10), (x, -.075, z+.14)], .006, "bare", 4))
-            m.join(K.mug(cols_[(i*3+j*2) % 7], 7).turned("z", -90).turned("x", 8).at(x-.0, -.075+.062-.07, z-.0))
+            m.join(K.mug(cols_[(i*3+j*2) % 7], 7).turned("z", 90).turned("x", 8).at(x, -.075-.052, z+.035))
             m.join(K.quad(x, -.004, z+.12, .05, .05, "bare"))
     return m

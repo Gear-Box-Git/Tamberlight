@@ -52,7 +52,7 @@ def plate(hull, s, z, w, h, port, q_at, out, mat="armourdark", every=4.0):
         for a in np.arange(-w/2+.15, w/2-.1, max(.35, w/16)):
             for b in (-h/2+.12, h/2-.12):
                 m.join(K.disc(.045 if w > 5 else .02, .02, STEEL, 6).moved(at_basis(on(a, b, out), on(a+.1, b, out)-on(a-.1, b, out), (0, 0, 1))))
-    def lay(g, o=.012):
+    def lay(g, o=.012 if h > 2.5 or w > 5 else .006):
         r = Mesh()
         r.f = list(g.f)
         r.v = [tuple(map(float, on(x, y, out+o+q))) for x, y, q in g.v]
@@ -103,11 +103,38 @@ def lift_rocket(ship, name, x, y, z, r, up):
         ship.moves(d, "lift", turn=s*-100, axis="y")
 
 
+PIVOT = -20.65                                                   # height of the legs' axles: the pad just clears the belly above and the doors below
+
+
+def well(x, y, y0, y1, folds):
+    """Box under the belly that a leg folds into, open below. folds: which way along the ship."""
+    ends = (1.2, .3) if folds > 0 else (.3, 1.2)
+    m = O.wedge((x-3.4, y0), (x+3.4, y1), -16.5, -22.95, "armourbelly", .35, .5, *ends)
+    if detail() > 1:
+        return m
+    lip = [m.v[i] for i in range(8)]                             # the lower ring, seen from below
+    m.f = [f for f in m.f if len(f[0]) < 8]
+    cx, (a, b) = x, (min(p[1] for p in lip), max(p[1] for p in lip))
+    hole = [(max(cx-2.52, min(cx+2.52, p[0])), max(a+.12, min(b-.12, p[1]))) for p in lip]
+    v = lip+[(*p, -22.95) for p in hole]+[(*p, -18.3) for p in hole]
+    m.add(v, [(8+i, 8+(i+1) % 8, (i+1) % 8, i) for i in range(8)], "armourbelly")
+    m.add(v, [(16+i, 16+(i+1) % 8, 8+(i+1) % 8, 8+i) for i in range(8)], "darkmetal")
+    m.join(P.rod((x-2.6, y, PIVOT), (x+2.6, y, PIVOT), .34, STEEL, 16))    # axle in its bearings
+    for s in (-1, 1):
+        m.join(P.box(.5, 1.3, 1.3, CAST if fine() else "darkmetal", .1 if fine() else 0, (x+s*2.35, y, PIVOT)))
+        if fine():
+            for q in np.arange(a+3.2, b-.5, 2.2):                # ribs, and pipes along the walls
+                m.join(P.box(.14, .16, 4.25, O.DGREY, 0, (x+s*2.45, q, -20.47)))
+            for z, r, c in ((-19.2, .09, O.RED), (-19.5, .06, "bare")):
+                m.join(P.rod((x+s*2.36, a+.14, z), (x+s*2.36, b-.14, z), r, c, 8))
+    return m
+
+
 def leg(ship, name, x, y, z, ground, folds, control=0):
     """Landing leg: a square casing, a bright ram, a hinged pad, side rams and hoses. control: side of the pad that carries the ramp's button."""
     g, L = ship.part(name, (x, y, z)), z-ground
     g.join(P.box(2.0, 2.0, 8.0, O.GREY, .2, (0, 0, -3.4))).join(P.cyl(.72, L-1.2-7.2, STEEL, 24).at(0, 0, -L+1.2))
-    g.join(O.wedge((-2.2, -2.2), (2.2, 2.2), -L, -L+.55, O.DARK, .7, .0)).join(O.wedge((-1.7, -1.7), (1.7, 1.7), -L+.55, -L+1.15, O.DGREY, .6, .7))
+    g.join(O.wedge((-2.0, -2.0), (2.0, 2.0), -L, -L+.55, O.DARK, .7, .0)).join(O.wedge((-1.6, -1.6), (1.6, 1.6), -L+.55, -L+1.15, O.DGREY, .6, .7))
     if detail() < 2:
         for e in (-1, 1):
             g.join(P.box(.3, .06, 5.6, O.YELLOW, 0, (e*.62, -1.03, -3.6)))
@@ -124,27 +151,28 @@ def leg(ship, name, x, y, z, ground, folds, control=0):
             for q in (-.17, .17):
                 g.join(P.box(.36, .10, .62, CAST, 0, (e*1.25, q, -L+1.25)))
             g.join(P.rod((e*1.25, -.30, -L+1.38), (e*1.25, .30, -L+1.38), .10, STEEL, 10))
-            for q in (-1.7, 1.7):
-                g.join(P.cyl(.11, .10, STEEL, 6).at(e*1.7, q, -L+.55))
-        top, mid, low = np.array([0, 1.02, -6.9]), np.array([0, 2.25, (-7.4-L+1.2)/2]), np.array([0, 1.05, -L+1.5])
+            for q in (-1.72, 1.72):
+                g.join(P.cyl(.11, .10, STEEL, 6).at(e*1.1, q, -L+.55))
+        top, mid, low = np.array([0, 1.02, -6.9]), np.array([0, 1.76, (-7.4-L+1.2)/2]), np.array([0, 1.05, -L+1.5])
         for a, b in ((top, mid), (mid, low)):                    # torque links behind
             for e in (-.32, .32):
                 g.join(P.box(.12, .34, float(np.linalg.norm(b-a)), O.DGREY, 0, (0, 0, float(np.linalg.norm(b-a))/2)).moved(P.between(a, b)).at(e*(1 if a is top else .55), 0, 0))
         g.join(P.rod(mid-(.5, 0, 0), mid+(.5, 0, 0), .14, STEEL, 12)).join(P.rod(low-(.5, 0, 0), low+(.5, 0, 0), .12, STEEL, 12)).join(P.rod(top-(.5, 0, 0), top+(.5, 0, 0), .12, STEEL, 12))
         g.join(P.box(.9, .4, .5, CAST, 0, (0, .85, -L+1.45)))
         for e in (-.5, .5):
-            g.join(P.tube([(e, 1.02, -.6), (e, 1.10, -4.0), (e, 1.10, -6.6), (e*2.1, 1.05, -7.9), (e*2.5, .75, -8.45), (e*2.5, .15, -8.35)], .07, HOSE, 8, .3))
+            g.join(P.tube([(e, .80, -1.25), (e, 1.10, -1.25), (e, 1.10, -4.0), (e, 1.10, -6.6), (e*2.1, 1.05, -7.9), (e*2.5, .75, -8.45), (e*2.5, .15, -8.35)], .07, HOSE, 8, .3))
             for h in (-2, -4, -6):
                 g.join(P.box(.26, .2, .10, STEEL, 0, (e, 1.10, h)))
         for k in range(8):
-            g.join(P.tube([(-.28, 1.0, -.9-k*.6), (-.28, 1.18, -.9-k*.6), (.28, 1.18, -.9-k*.6), (.28, 1.0, -.9-k*.6)], .025, O.YELLOW, 5))
+            g.join(P.tube([(-.28, .98, -.9-k*.6), (-.28, 1.18, -.9-k*.6), (.28, 1.18, -.9-k*.6), (.28, .98, -.9-k*.6)], .025, O.YELLOW, 5))
     if control:
-        px = control*1.98
+        px = control*1.74
         if fine():
             c = P.box(.12, .12, .78, O.DGREY, 0, (0, 0, .39)).join(P.box(.32, .32, .03, STEEL, 0, (0, 0, .015)))
             h = P.box(.34, .14, .44, O.YELLOW, .02, (0, 0, 0)).join(P.box(.29, .01, .38, O.BLACK, 0, (0, -.073, 0)))
             for q, col in ((.08, "lightgreen"), (-.09, O.RED)):
                 h.join(K.disc(.055, .02, STEEL, 16).at(0, -.077, q)).join(K.disc(.042, .045, col, 16).at(0, -.077, q))
+            c.join(P.box(.74, .03, .27, O.YELLOW, 0, (0, .05, 1.45))).join(P.box(.06, .04, .5, O.DGREY, 0, (0, .08, 1.35))).join(words("RAMP", .17, O.BLACK).turned("x", 90).at(0, .030, 1.45))
             c.join(h.at(0, 0, .92)).join(P.box(.40, .26, .03, O.YELLOW, 0, (0, -.03, 1.16)))
             g.join(c.turned("z", 90*control).at(px, 0, -L+.55))
     ship.moves(g, "gear", turn=-90*folds, axis="x", rest=1, start=.3)
@@ -153,12 +181,12 @@ def leg(ship, name, x, y, z, ground, folds, control=0):
 
 def well_doors(ship, name, x, y, folds):
     for e in (-1, 1):
-        d = ship.part(f"{name}_door_{'r' if e > 0 else 'l'}", (x+e*2.5, y+folds*7.4, -22.9))
-        d.join(P.box(2.45, 18, .14, "armourbelly", .03, (-e*1.24, 0, 0)))
+        d = ship.part(f"{name}_door_{'r' if e > 0 else 'l'}", (x+e*2.5, y+folds*6.95, -22.87))
+        d.join(P.box(2.47, 17.1, .14, "armourbelly", .03, (-e*1.250, 0, 0)))
         for q in (-7, -3.5, 0, 3.5, 7) if detail() < 2 else ():
-            d.join(P.box(2.1, .16, .10, O.DGREY, 0, (-e*1.24, q, .11)))
+            d.join(P.box(2.1, .16, .10, O.DGREY if fine() else "armourbelly", 0, (-e*1.30, q, .10)))
             if fine():
-                d.join(P.box(.30, .5, .24, CAST, 0, (-e*.02, q, .02))).join(P.rod((-e*1.6, q+.3, .10), (-e*.3, q+.3, .34), .06, STEEL, 8))
+                d.join(P.box(.26, .5, .20, CAST, 0, (-e*.15, q, .06))).join(P.rod((-e*1.6, q+.17, .06), (-e*.2, q+.17, .12), .045, STEEL, 8))
         ship.moves(d, "gear", turn=-e*95, axis="y", end=.3)
 
 
