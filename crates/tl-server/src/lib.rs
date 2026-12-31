@@ -5,3 +5,4 @@ pub mod game;
 pub mod host;
 mod save;
 mod stations;
+pub mod work;
