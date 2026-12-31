@@ -88,9 +88,7 @@ def paint():
 def build():
     set_round(.42)
     with V.spare_kit():
-        guns.turret(ship, "turret_1", (0, 13.2), "Lash", 6, "Halloran", scale=1.3)
-    guns.turret(ship, "turret_2", (0, -11.2), "Lash", 6, "Halloran", "down", scale=1.3)
-    return whole()
+        return whole()
 
 
 def whole():
@@ -104,6 +102,8 @@ def whole():
     outside(ship, skin, wing_uv, fin_uv)
     skin.close()
     R.weave(ship)
+    guns.turret(ship, "turret_1", (0, 13.2), "Lash", 6, "Halloran", scale=1.3)
+    guns.turret(ship, "turret_2", (0, -11.2), "Lash", 6, "Halloran", "down", scale=1.3)
     return ship
 
 

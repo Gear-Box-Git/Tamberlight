@@ -35,7 +35,8 @@
   {"part": "door_mess_lobby", "group": "door_mess_lobby", "kind": "slide", "axis": [1.0, 0.0, 0.0], "amount": 1.02, "start": 0.0, "end": 1.0, "rest": 0},
   {"part": "door_lobby_nose", "group": "door_lobby_nose", "kind": "slide", "axis": [1.0, 0.0, 0.0], "amount": -0.92, "start": 0.0, "end": 1.0, "rest": 0},
   {"part": "stick", "group": "stick", "kind": "turn", "axis": [1.0, 0.0, 0.0], "amount": 0.20944, "start": 0.0, "end": 1.0, "rest": 0},
-  {"part": "lever_throttle", "group": "lever_throttle", "kind": "turn", "axis": [1.0, 0.0, 0.0], "amount": -0.87266, "start": 0.0, "end": 1.0, "rest": 0.5}
+  {"part": "lever_throttle", "group": "lever_throttle", "kind": "turn", "axis": [1.0, 0.0, 0.0], "amount": -0.87266, "start": 0.0, "end": 1.0, "rest": 0.5},
+  {"part": "turret_1", "group": "turret_1", "kind": "slide", "axis": [0.0, 1.0, 0.0], "amount": 0.555, "start": 0.0, "end": 1.0, "rest": 0}
  ],
  "docks": [],
  "engines": [
@@ -341,7 +342,9 @@
  "entries": [
   {"name": "entry", "pos": [6.7108, -4.64, -8.7], "group": "door_entry"}
  ],
- "turrets": [],
+ "turrets": [
+  {"name": "turret_1", "turn": "turret_1_turn", "gun": "turret_1_gun", "pivot": [0.0, 4.0687, -3.4], "arm": [0.0, 0.0, 0.0], "muzzle": 2.175, "rest": [0.0, 0.0, 1.0], "up": [0.0, 1.0, 0.0], "low": -0.1222, "high": 1.5708, "guns": [{"name": "turret_1", "at": [0.0, 0.0, 0.0]}]}
+ ],
  "marks": {"crane_grab": [0.0, 12.0183, 1.2119]},
  "openings": [
   {"joins": ["shop", "mess"], "min": [-2.59, -1.54, -4.0], "max": [-2.51, -1.46, -4.0]},
