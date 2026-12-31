@@ -22,6 +22,8 @@ CLIENT = ROOT / "client"
 VERSION = "4.8-stable"
 BASE = f"https://github.com/godotengine/godot/releases/download/{VERSION}/"
 WINDOWS = platform.system() == "Windows"
+# Ubuntu 24.04 has 2.39.
+NEWEST_GLIBC = 39
 SUMS = {}
 for line in (Path(__file__).parent / "godot.sha512").read_text().splitlines():
     digest, name = line.split()
@@ -141,6 +143,13 @@ def allowed(expression):
     return bool(eval(text.replace("OR", "or").replace("AND", "and"), {"__builtins__": {}}))
 
 
+def needs_common_linux(program: Path):
+    """A program built on a newer Linux can ask for a system library that players do not have yet."""
+    newest = max((int(m[1]) for m in re.finditer(rb"GLIBC_2\.(\d+)", program.read_bytes())), default=0)
+    if newest > NEWEST_GLIBC:
+        sys.exit(f"{program.name} needs glibc 2.{newest}, and players may only have 2.{NEWEST_GLIBC}. Build on an older Linux.")
+
+
 def licences(out, engine):
     """Writes the notices that must travel with the game, and stops if a crate's terms are not ones we accept."""
     out.mkdir()
@@ -213,6 +222,9 @@ def main():
             sys.exit("export made no program")
         server = "tamberlight-server" + (".exe" if WINDOWS else "")
         shutil.copy2(CLIENT / "bin" / server, out / server)
+        if not WINDOWS:
+            for made in (out / server, *out.glob("*.so")):
+                needs_common_linux(made)
         shutil.copytree(ROOT / "data", out / "data")
         shutil.copy2(ROOT / "tools/build/how_to_play.txt", out / "HOW TO PLAY.txt")
         commit = subprocess.check_output(["git", "log", "-1", "--format=%cs %h"], cwd=ROOT, text=True).strip()
