@@ -29,6 +29,9 @@ TILE = {
     "wood":     ("#A9814F", .45, 0, 1.0, "wood"),
     "rubber":   ("#1C1C1B", .85, 0, 0.5, "cloud"),
     "plate":    ("#9A8A5C", .60, .3, 1.5, "plates"),   # bolted plate for heavy makers
+    "composite":("#252424", .40, .1, 0.4, "twill"),    # bare woven black composite
+    "foil":     ("#C79A45", .28, .95, 0.5, "crinkle"), # gold insulating foil
+    "heatred":  ("#6E1212", .55, .2, 0.4, "ribs"),     # ribbed red heat panel
 }
 PLAIN = {
     # name: colour, roughness, metal, emission strength, alpha
@@ -83,6 +86,15 @@ def make_tile(name, folder, n=512):
     elif kind == "weave":
         w = np.sin(2*np.pi*x*48)*np.sin(2*np.pi*y*48)
         shade, h = shade*(1+.10*w), h+.35*w
+    elif kind == "twill":
+        k = 32
+        cx, cy = np.floor(x*k), np.floor(y*k)
+        over = ((cx+cy) % 4 < 2)                               # which thread is on top
+        round_ = np.where(over, np.sin(np.pi*(y*k % 1)), np.sin(np.pi*(x*k % 1)))
+        shade, h, r = shade*np.where(over, 1.14, .86)*(.8+.25*round_), h+.25*round_, r+np.where(over, -.05, .05)
+    elif kind == "crinkle":
+        c = sum(np.abs(periodic_noise(n, n, w, rng, 2))*a for w, a in ((120, 1), (40, .6)))
+        shade, h, r = shade*(.85+.4*c), h+40*c, r+.1*c
     elif kind == "leather":
         c = periodic_noise(n, n, 18, rng, 1.0)
         shade, h, r = shade*(1+.22*c), h+1.2*c, r-.15*c

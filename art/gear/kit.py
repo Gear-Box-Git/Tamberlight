@@ -239,6 +239,7 @@ class Kit:
             bm.faces.new(rings[-1][::-1])
         ob = self._add(bm, mat, angle=60)
         ob["plain"] = True
+        ob["ghost"] = r < 0.003
         return ob
 
     def wrap(self, a, b, rx, ry, turns, r, mat, sides=6):
@@ -278,7 +279,7 @@ class Kit:
         bpy.data.meshes.remove(me)
         self._place(bm, at, rot or (90, 0, 90 * side))
         ob = self._add(bm, mat)
-        ob["plain"] = True
+        ob["plain"] = ob["ghost"] = True
         return ob
 
     def mirror(self, build):
@@ -296,9 +297,11 @@ class Kit:
             me = bpy.data.meshes.new_from_object(ob.evaluated_get(deps), preserve_all_data_layers=True, depsgraph=deps)
             if not me.polygons:
                 raise RuntimeError(f"{self.name}: a {ob.name} piece came out empty")
+            me.transform(ob.matrix_basis)
             base = len(world_v)
             world_v += [v.co.copy() for v in me.vertices]
-            world_f += [[base + i for i in p.vertices] for p in me.polygons]
+            if not ob.get("ghost"):  # lettering and thin lines cast no shade
+                world_f += [[base + i for i in p.vertices] for p in me.polygons]
             nodes.setdefault(node, []).append((me, ob["value"], ob.get("plain", False)))
         tree = BVHTree.FromPolygons(world_v, world_f)
         rng = random.Random(3)
@@ -334,6 +337,7 @@ class Kit:
                 made[name] = bpy.data.objects.new(name, None)
                 bpy.context.scene.collection.objects.link(made[name])
         for name, (pivot, parent) in self.pivots.items():
+            made[name].location = pivot
             if parent:
                 made[name].parent = made[parent]
                 made[name].location = pivot - self.pivots[parent][0]
