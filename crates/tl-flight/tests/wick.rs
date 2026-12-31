@@ -261,3 +261,18 @@ fn a_ship_that_is_not_crossing_flies_as_it_always_did() {
     }
     assert_eq!(a, b);
 }
+
+#[test]
+fn a_stumble_does_not_cost_the_crossing_but_letting_go_does() {
+    let (spec, drive) = tern();
+    for (gap, crosses) in [(0.5, true), (2.0, false)] {
+        let (mut w, mut s) = ready(&spec, &drive, DVec3::ZERO, DVec3::NEG_Z * 5.0e7);
+        let env = Env::default();
+        // Half a second without the pilot, every ten.
+        let (e, t) = until_event(&mut w, &mut s, &spec, &drive, 200.0, |t, _| {
+            let held = t % 10.0 >= gap || t < 9.0;
+            (PilotInput { throttle: if held { 1.0 } else { 0.0 }, ..go() }, None, env)
+        });
+        assert_eq!(matches!(e, Some(Event::Crossed(_))), crosses, "{gap}: {e:?} after {t}");
+    }
+}

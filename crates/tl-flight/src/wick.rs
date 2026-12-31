@@ -30,6 +30,9 @@ pub const MAX_SPEED: f64 = 200.0;
 pub const FIGHT_SECONDS: f64 = 90.0;
 /// Seconds after arriving with no engines, guns or shields while the ship's lights come back.
 pub const DARK_SECONDS: f64 = 8.0;
+/// Seconds the pilot may let go or wander while warming before the wick goes out. A stumble in the
+/// connection must not cost a crossing.
+pub const GRACE: f64 = 1.0;
 /// Seconds the ember stays at the place a ship left.
 pub const EMBER_SECONDS: f64 = 120.0;
 /// The same for anyone wanted by the law, with or without a bounty.
@@ -99,6 +102,9 @@ pub struct Crossing {
     pub glass: f64,
     /// 0..=1. The ship's lights go out along with it.
     pub warmed: f64,
+    /// Seconds since the throttle was last held on the line, up to [`GRACE`].
+    #[serde(default)]
+    pub slipped: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -200,7 +206,7 @@ impl Crossing {
         if need > glass {
             return Err(PlotError::NotEnoughGlass);
         }
-        Ok(Self { from, to, mass, glass: need, warmed: 0.0 })
+        Ok(Self { from, to, mass, glass: need, warmed: 0.0, slipped: 0.0 })
     }
 }
 
@@ -238,7 +244,7 @@ impl Wick {
 ///
 /// With a crossing plotted and travel mode on, a centred stick lets the computer point the ship. Once
 /// it is lined up with the panels open, holding the throttle past half warms the wick. Letting go,
-/// steering off the line or any [`Trouble`] puts it out: the glass burned so far is lost and the
+/// steering off the line for longer than [`GRACE`], or any [`Trouble`], puts it out: the glass burned so far is lost and the
 /// crossing must be plotted again.
 ///
 /// As with a long burn, keep the pose in `FrameId::System` while a crossing is plotted.
@@ -284,12 +290,18 @@ pub fn step(
         if set && input.throttle > 0.5 && trouble.is_none() {
             let share = (dt / drive.warm.max(1.0)).min(1.0 - c.warmed);
             c.warmed += share;
+            c.slipped = 0.0;
             wick.glass = (wick.glass - c.glass * share).max(0.0);
             wick.crossing = Some(c);
             // The ship must coast while it warms.
             input.translate = DVec3::ZERO;
         } else if c.warmed > 0.0 {
-            event = wick.snuff(trouble);
+            c.slipped += dt;
+            if trouble.is_some() || c.slipped > GRACE {
+                event = wick.snuff(trouble);
+            } else {
+                wick.crossing = Some(c);
+            }
         }
         if travel {
             // The throttle means "light the wick" here, not the ordinary engines.

@@ -233,4 +233,28 @@ mod tests {
         }
         assert_eq!(a, b);
     }
+
+    #[test]
+    fn whichever_way_the_ship_faced_it_lights_once_and_crosses() {
+        let world = World::tamber();
+        for (axis, angle) in [(DVec3::X, 2.6), (DVec3::Y, 2.6), (DVec3::Y, -1.2), (DVec3::Z, 3.0), (DVec3::new(0.6, 0.8, 0.0), 3.1), (DVec3::new(0.6, 0.0, 0.8), -2.0)] {
+            for spin in [0.0, 0.6] {
+                let (mut s, mut f) = tern(&world, 12_000.0);
+                s.pose.rot = DQuat::from_axis_angle(axis, angle);
+                s.vel.angular = DVec3::new(spin, -spin, spin);
+                let mut tick = Tick(0);
+                plot_crossing(&world, &mut s, &ShipSpec::tern(), &mut f, body::ORU, [0.0; 2], tick).unwrap();
+                let mut e = None;
+                while e.is_none() && tick.0 < 30 * 200 {
+                    e = until_event(&world, &mut s, &mut f, go(), &mut tick, 1);
+                    // It warms only while the nose is on the line.
+                    if let Some(c) = f.wick.crossing.filter(|c| c.warmed > 0.0) {
+                        let off = s.pose.forward().angle_between(c.to - s.pose.pos).to_degrees();
+                        assert!(off < 5.0, "{off} degrees off at {tick:?}");
+                    }
+                }
+                assert!(matches!(e, Some(Event::Crossed(_))), "{axis} {angle} {spin}: {e:?} at {tick:?}");
+            }
+        }
+    }
 }

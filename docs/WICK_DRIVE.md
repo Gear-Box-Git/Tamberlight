@@ -47,7 +47,7 @@ Any of these keeps it from lighting. If it was already warming it goes out, **th
 | Damage | Long drive, its fuses or its power, engines dead, or heat panels lost |
 | Moving | Over 200 m/s, or 30 km from where it was plotted |
 | Cargo | Heavier than when it was plotted |
-| The pilot | Lets go, steers away or leaves travel mode |
+| The pilot | Lets go, steers away or leaves travel mode for more than a second |
 
 ### No free escapes
 

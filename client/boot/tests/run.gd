@@ -89,7 +89,7 @@ func _run() -> void:
 	entities.ships[8] = tern
 	for step: Array in [[0.0, 0.0], [0.4, 0.4], [0.9, 0.9], [0.8, 0.0], [0.0, 0.0]]:
 		entities._wick(8, step[0])
-		expect(is_equal_approx(tern._wick, step[1]), true)
+		expect(is_equal_approx(tern._wick.emission_energy_multiplier, step[1] * 8.0), true)
 	entities.free()
 	var ember := Ember.create(30.0)
 	ember._process(5.0)
