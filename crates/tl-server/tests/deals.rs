@@ -386,7 +386,7 @@ fn work_on_trial_can_be_done_between_the_two_ports() {
     join(&mut g, ANN, "Ann", hangar(0));
     let content = g.jobs().content().clone();
     let trials: Vec<_> = content.jobs.iter().filter(|(_, d)| d.trial).collect();
-    assert!(trials.len() >= 9);
+    assert!(trials.len() >= 12);
     let market = MarketSpec::standard();
     let sells = |station: &str, good: &str| {
         let place = if station == "corrin" { "corrin_ring" } else { station };
@@ -408,6 +408,8 @@ fn work_on_trial_can_be_done_between_the_two_ports() {
                 Goal::Do(Verb::Buy, good, _) => sells(from, good),
                 Goal::Do(Verb::Sell, good, _) => sells(to, good),
                 Goal::Do(Verb::Stow, good, n) => *good == d.good && *n == u32::from(d.crates) && content.goods[good].by_hand,
+                Goal::Do(Verb::Sample | Verb::Heat | Verb::Crack, good, n) => from == "vantry" && good == "lampstone" && *n <= 10,
+                Goal::Do(Verb::Refine, good, _) => to == "vantry" && good == "lampstone",
                 Goal::Do(..) => false,
             };
             assert!(seen, "{key}: nobody would notice {:?}", s.goal);

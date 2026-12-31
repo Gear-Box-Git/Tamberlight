@@ -148,4 +148,39 @@
             (goal: Do(Sell, "core_ice", 6000), title: "Sell the ice", hint: "Do this before the time runs out."),
         ],
     ),
+
+    // Mining, in the cutting beside the landing pads. The crates belong to whoever dug them.
+
+    "mining_first_glow": (
+        title: "Three from the cutting",
+        summary: "The rock beside Vantry's landing pads is full of lampstone. Learn to warm it and crack it, then sell what you dig.",
+        work: Mining, grade: Beginner, trial: true,
+        client: "vantry.council", danger: Low, from: "vantry.pad", to: "vantry.pad", pay: 600,
+        steps: [
+            (goal: Do(Sample, "lampstone", 1), title: "Test a seam", hint: "The cutting is east of the landing pads. Take out the drill and hold it on a seam."),
+            (goal: Do(Crack, "lampstone", 3), title: "Crack 3 seams", hint: "Warm each one with the cutter until it glows, then use the drill before it cools."),
+            (goal: Do(Sell, "lampstone", 450), title: "Sell 3 crates of lampstone", hint: "Set them down on a landing pad or load your ship. Open the shop and choose What you have."),
+        ],
+    ),
+    "mining_clean_breaks": (
+        title: "Six clean breaks",
+        summary: "The council wants to know how much of the cutting is worth digging. Crack six seams and spoil as few as you can.",
+        work: Mining, grade: Skilled, trial: true,
+        client: "vantry.council", danger: Low, from: "vantry.pad", to: "vantry.pad", pay: 1500, after: "mining_first_glow",
+        mishaps: [(when: Shatter, what: "lampstone", loses: 20, warning: "Every seam that bursts from too much heat costs a fifth of the pay.")],
+        steps: [
+            (goal: Do(Sample, "lampstone", 6), title: "Test 6 seams", hint: "Hold the drill on each one until you know what is inside."),
+            (goal: Do(Crack, "lampstone", 6), title: "Crack 6 seams", hint: "Stop warming as soon as the drill will bite. Two people can do this faster than one."),
+        ],
+    ),
+    "mining_rock_to_glass": (
+        title: "From rock to glass",
+        summary: "Lampglass starts as lampstone. Dig four crates of it yourself and put them through the furnace at the port.",
+        work: Mining, grade: Skilled, trial: true,
+        client: "reefwright", danger: Low, from: "vantry.pad", to: "vantry.pad", pay: 1300, after: "mining_first_glow",
+        steps: [
+            (goal: Do(Crack, "lampstone", 4), title: "Crack 4 seams", hint: "Test each one, warm it until it glows, then crack it before it cools."),
+            (goal: Do(Refine, "lampstone", 600), title: "Melt 4 crates of lampstone", hint: "Set them down on a landing pad or load your ship. Open the shop and choose Furnace. You pay for the melt."),
+        ],
+    ),
 }

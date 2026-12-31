@@ -84,7 +84,8 @@ fn a_seam_is_tested_warmed_and_cracked_into_a_crate_of_your_own() {
     assert_eq!(dug(&g, ANN), []);
     let told = work(&mut g, ToolHead::Drill, true, 1.7);
     assert!(told.last().unwrap().gone);
-    assert_eq!(dug(&g, ANN), [Place::Loose]);
+    // Landed at the port, so the shop can buy it as it lies.
+    assert_eq!(dug(&g, ANN), [Place::Site("vantry.pad".into())]);
     // On the floor between her and the rock, where she can pick it up.
     let (id, at) = g.crates().crates().map(|(id, c)| (id, c.pose)).find(|(_, p)| p.frame == stand().frame && p.pos.distance(stand().pos) < 2.0).expect("a crate on the floor");
     assert!(at.pos.y.abs() < 0.1, "{at:?}");
@@ -144,7 +145,7 @@ fn others_see_the_tool_and_the_glow() {
     seam(&mut g, 2.0);
     let input = FootInput { tool: Some(ToolHead::Cutter), trigger: true, ..Default::default() };
     for _ in 0..90 {
-        g.step(|who, _| if who == ANN { Control::Foot(input.clone()) } else { Control::None });
+        g.step(|who, _| if who == ANN { Control::Foot(input) } else { Control::None });
     }
     assert!(seen(&mut g, BOB).last().unwrap().heat > 0.2);
     let snap = g.snapshot(BOB).unwrap().0;
@@ -184,7 +185,7 @@ fn the_real_seams_can_be_worked_and_their_crates_lifted() {
                 g.step(|_, _| Control::Foot(input(tool, true)));
             }
         }
-        assert_eq!(dug(&g, ANN).len(), n + 1, "{}", p.name);
+        assert_eq!(dug(&g, ANN), vec![Place::Loose; n + 1], "{}", p.name);
         let near = g.crates().crates().map(|(id, c)| (id, c.pose)).filter(|(_, at)| at.frame == face.frame).min_by(|a, b| a.1.pos.distance(feet.pos).total_cmp(&b.1.pos.distance(feet.pos)));
         let (item, at) = near.unwrap();
         assert!(at.pos.y.abs() < 0.2, "{} left its crate at {at:?}", p.name);
@@ -192,4 +193,28 @@ fn the_real_seams_can_be_worked_and_their_crates_lifted() {
         let pose = Pose { pos: feet.pos + out * 1.2, rot: DQuat::from_rotation_y(p.yaw.to_radians()), ..feet };
         g.request(ANN, tl_core::TxId(rand::random()), Action::Place { pose, strap: false }).unwrap_or_else(|e| panic!("{}: {e:?}", p.name));
     }
+}
+
+/// The first mining job, from the board to the pay.
+#[test]
+fn three_crates_dug_and_sold_earn_the_job_its_pay() {
+    let mut g = open(&MemoryStorage::new());
+    join(&mut g, ANN, stand());
+    let offer = g.jobs().offers(ANN).into_iter().find(|o| o.def == "mining_first_glow").unwrap().id;
+    g.request(ANN, tl_core::TxId(1), Action::AcceptJob { offer }).unwrap();
+    for n in 0..3u64 {
+        seam(&mut g, 2.0);
+        crack(&mut g);
+        assert_eq!(dug(&g, ANN).len() as u64, n + 1);
+    }
+    assert_eq!(g.jobs().job(offer).unwrap().stage, 2);
+    let before = g.jobs().ledger().credits(ANN);
+    let ore = |i: tl_core::ItemId| matches!(g.jobs().item(i).map(|i| &i.kind), Some(ItemKind::Crate { good, .. }) if good == "lampstone");
+    let items: Vec<_> = g.jobs().ledger().items().filter(|(i, h)| h.owner == ANN && ore(*i)).map(|(i, _)| i).collect();
+    g.request(ANN, tl_core::TxId(2), Action::Deal(tl_core::deal::DealAsk::Sell { items, at_least: 0 })).unwrap();
+    assert_eq!(dug(&g, ANN), []);
+    assert_eq!(g.jobs().jobs_of(ANN).count(), 0);
+    let pay = g.jobs().content().jobs["mining_first_glow"].pay;
+    let gain = g.jobs().ledger().credits(ANN) - before;
+    assert!(gain > pay && gain < pay + 1_000, "{gain}");
 }

@@ -357,7 +357,8 @@ impl Work {
         let item = tl_jobs::bought_id(ctx.tx, 0);
         ctx.records.push(record(item, &pose, false, around));
         self.due.insert(item, pose);
-        let done = jobs.dug(ctx, who, good);
+        let site = self.site_at(jobs.content(), &pose);
+        let done = jobs.dug(ctx, who, good, site.as_deref());
         if done.is_err() {
             self.due.remove(&item);
         }

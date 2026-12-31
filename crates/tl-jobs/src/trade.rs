@@ -408,18 +408,19 @@ impl<S: Storage> Jobs<S> {
         self.save_sale(ctx.tx, c)
     }
 
-    /// A new crate out of the ground, lying loose, for whoever dug it. Its id is [`bought_id`] 0 of the
+    /// A new crate out of the ground for whoever dug it, lying at a site or anywhere else (`None`). Its id is [`bought_id`] 0 of the
     /// request. Give the server's record of where it lies with `ctx`.
-    pub fn dug(&mut self, ctx: Ctx, who: AccountId, good: &str) -> Result<Outcome, JobError> {
+    pub fn dug(&mut self, ctx: Ctx, who: AccountId, good: &str, site: Option<&str>) -> Result<Outcome, JobError> {
         if self.repeated(ctx.tx)? {
             return Ok(Outcome::AlreadyApplied);
         }
         if !self.content.goods.contains_key(good) || !self.players.contains_key(&who) {
             return Err(Refusal::Invalid.into());
         }
+        let place = self.at(site)?;
         let item = bought_id(ctx.tx, 0);
         let mut c = Change::with(ctx.records);
-        c.entries.extend(Entry::item(Holder::wallet(MINT), Holder::new(who, Place::Loose), item));
+        c.entries.extend(Entry::item(Holder::wallet(MINT), Holder::new(who, place), item));
         c.items.insert(item, Some(ItemInfo::new(ItemKind::Crate { good: good.to_owned(), job: None })));
         c.notices.push(Notice::CrateMoved { item });
         self.save(ctx.tx, c)
