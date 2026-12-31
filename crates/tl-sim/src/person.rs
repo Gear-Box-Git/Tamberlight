@@ -44,6 +44,8 @@ const SHIP: f64 = 60.0;
 const PLACE: f64 = 3_000.0;
 /// Ships have powered floors.
 const WEIGHT: DVec3 = DVec3::new(0.0, -9.81, 0.0);
+/// Someone this deep in something is stuck in it, metres. Feet rest a little way into floors.
+const OVERLAP: f64 = 0.1;
 /// Lower things than this are stepped over.
 const STEP: f64 = 0.35;
 /// Past the walls of a ship's rooms by this much, someone is outside.
@@ -93,6 +95,36 @@ pub fn bring_in(s: &mut FootState, ship: EntityId, around: &Around) -> bool {
             out
         })
     })
+}
+
+/// Moves someone who is inside something solid, or shut in with no room for a step, to the nearest
+/// clear floor. For places that were rebuilt while they were away. False if there is none near.
+pub fn make_room(s: &mut FootState, around: &Around) -> bool {
+    let fits = |s: &FootState, floor: bool| {
+        let Some(space) = around.near(s) else { return false };
+        let drop = -s.up() * (s.height / 2.0 + 0.3);
+        space.push_out(s.capsule(), s.centre(), s.up()).length() < OVERLAP
+            && open(&space, s)
+            && (!floor || space.ray(s.centre(), drop).is_some_and(|h| h.normal.dot(s.up()) > 0.7))
+    };
+    if fits(s, false) {
+        return true;
+    }
+    let weight = around.near(s).is_some_and(|n| n.surroundings(s.centre()).gravity.length() > 0.1);
+    for far in (1..=24).map(|i| f64::from(i) * 0.25) {
+        for turn in 0..12 {
+            for up in [0.05, 0.5, -0.4, 1.0] {
+                let way = s.basis * DQuat::from_rotation_y(f64::from(turn) * std::f64::consts::FRAC_PI_6) * DVec3::NEG_Z;
+                let mut there = *s;
+                there.pos += way * far + s.up() * up;
+                if fits(&there, weight) {
+                    *s = there;
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 /// The first solid thing a ball meets on its way, as people would. A radius of 0 is a line. Only for

@@ -937,3 +937,48 @@ fn the_pilot_can_climb_back_in_by_the_side_steps() {
     }
     assert_eq!(place(&game).frame, FrameId::Interior(ship));
 }
+
+/// The hangar was rebuilt between two downloads, with walls where people had been standing.
+#[test]
+fn someone_saved_where_a_wall_now_stands_wakes_beside_it() {
+    let disk = MemoryStorage::new();
+    let mut game = open(&disk);
+    game.join(ANN, "Ann").unwrap();
+    let hangar = &tl_sim::scene()[0];
+    let walls: Vec<_> = hangar.place.colliders.iter().filter(|b| b.half.y > 1.5 && b.point.is_none() && b.at.y - b.half.y < 0.3 && b.half.x.min(b.half.z) < 1.0).collect();
+    let place = |g: &Game<MemoryStorage>| g.snapshot(ANN).unwrap().0.entities.into_iter().find(|e| e.person.is_some()).unwrap().pose;
+    let mut tried = 0;
+    for b in walls.iter().step_by(walls.len() / 8) {
+        let at = hangar.pose.pos + hangar.pose.rot * DVec3::new(b.at.x, 0.05, b.at.z);
+        game.move_person(ANN, Pose { frame: hangar.pose.frame, pos: at, rot: hangar.pose.rot });
+        game.save();
+        let mut game = open(&disk);
+        game.join(ANN, "Ann").unwrap();
+        let woke = place(&game);
+        for _ in 0..30 {
+            game.step(|_, _| Control::None);
+        }
+        let ways = (0..4).map(|i| {
+            let mut game = open(&disk);
+            game.join(ANN, "Ann").unwrap();
+            let look = f64::from(i) * std::f64::consts::FRAC_PI_2;
+            for _ in 0..40 {
+                game.step(|_, _| Control::Foot(FootInput { move_dir: DQuat::from_rotation_y(look) * DVec3::NEG_Z, ..Default::default() }));
+            }
+            place(&game).pos.distance(woke.pos)
+        });
+        let far = ways.fold(0.0, f64::max);
+        assert!(far > 0.8, "still stuck at {:?}, saved in the wall at {:?}: {far} m", woke, b.at);
+        assert!(place(&game).pos.distance(woke.pos) < 2.0, "fell from {woke:?}");
+        tried += 1;
+    }
+    assert!(tried > 3, "{tried} walls");
+
+    // Someone with room is left exactly where they were.
+    game.move_person(ANN, Pose { frame: hangar.pose.frame, pos: hangar.pose.pos + hangar.pose.rot * DVec3::new(0.0, 0.02, 20.0), rot: hangar.pose.rot });
+    game.save();
+    let was = place(&game);
+    let mut game = open(&disk);
+    game.join(ANN, "Ann").unwrap();
+    assert_eq!(place(&game).pos, was.pos);
+}

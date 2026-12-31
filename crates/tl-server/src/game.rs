@@ -39,7 +39,7 @@ use tl_sim::{
     cabin::{cabin, cabin_file, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    plot_burn, balls, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Own,
+    make_room, plot_burn, balls, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Own,
 };
 use tl_world::{body, Environment, World};
 
@@ -854,7 +854,13 @@ impl<S: Storage> Game<S> {
             (frame, _) => frame,
         };
         let pose = Pose { frame, pos: saved.pose.pos, rot: saved.pose.rot.normalize() };
-        (sound && self.is_there(frame)).then(|| (standing(&pose), ship.zip(saved.seat).map(|(ship, name)| Seat { ship, name })))
+        if !sound || !self.is_there(frame) {
+            return None;
+        }
+        let seat = ship.zip(saved.seat).map(|(ship, name)| Seat { ship, name });
+        let mut foot = standing(&pose);
+        // The place may have been rebuilt since, with a wall where they stood.
+        (seat.is_some() || make_room(&mut foot, &self.around())).then_some((foot, seat))
     }
 
     fn person_record(&self, who: AccountId) -> Option<RecordChange> {
