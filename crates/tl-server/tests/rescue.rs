@@ -23,9 +23,6 @@ fn open(disk: &MemoryStorage) -> Play {
 fn ask(g: &mut Play, who: AccountId, action: Action) -> Result<(), Refusal> {
     g.request(who, TxId(rand::random()), action)
 }
-fn say(g: &mut Play, who: AccountId, text: &str) -> Result<(), Refusal> {
-    ask(g, who, Action::Say { channel: Channel::Nearby, text: text.into() })
-}
 fn run(g: &mut Play, seconds: u32) {
     (0..seconds * 30).for_each(|_| g.step(|_, _| Control::None));
 }
@@ -37,15 +34,6 @@ fn item(g: &Play, who: AccountId) -> ItemId {
 }
 fn ship(g: &Play, who: AccountId) -> (EntityId, ShipState) {
     g.ship(item(g, who)).map(|(id, s)| (id, s.clone())).unwrap()
-}
-fn place(g: &Play, who: AccountId) -> Pose {
-    g.snapshot(who).unwrap().0.entities.into_iter().find(|e| e.person.is_some() && Some(e.id) == me(g, who)).unwrap().pose
-}
-fn me(g: &Play, who: AccountId) -> Option<EntityId> {
-    match g.snapshot(who)?.1? {
-        tl_sim::Own::Person { id, .. } => Some(id),
-        tl_sim::Own::Ship { .. } => None,
-    }
 }
 fn on_a_pad(g: &Play, who: AccountId, station: u16) -> bool {
     let s = ship(g, who).1;

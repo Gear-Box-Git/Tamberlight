@@ -171,7 +171,6 @@ struct Person {
     job_calls: Vec<Tick>,
     /// The ship they came out of while it was flying, and when.
     fell_from: Option<(EntityId, Tick)>,
-    /// When they last asked to be put back somewhere safe.
     /// The head of the tool in their hand, and whether it is working.
     tool: Option<(ToolHead, bool)>,
 }
