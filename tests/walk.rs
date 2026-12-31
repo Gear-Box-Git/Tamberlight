@@ -223,7 +223,8 @@ fn look(level: bool) -> Wrong {
                     if hb < -0.03 {
                         out.sinks.push((-hb, say(format!("sole {:.3} m under the floor", -hb))));
                     }
-                    if ha.abs() < 0.003 && hb.abs() < 0.003 {
+                    // A sole on its way down through the last millimetres is landing, not planted.
+                    if ha.abs() < 0.003 && hb.abs() < 0.003 && (ha - hb).abs() < 0.001 {
                         out.planted += 1;
                         let slide = (b.0 - a.0).reject_from(f.input.rot * DVec3::Y).length() / DT;
                         if slide > 0.5 {
