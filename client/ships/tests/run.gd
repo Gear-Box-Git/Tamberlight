@@ -604,11 +604,32 @@ func _draw_ranges(m: ShipModel) -> void:
 			_ok(drawn >= 1 and drawn <= 2 and (not aboard or drawn == 1), "%d levels drawn at %d m" % [drawn, metres])
 
 
+## Small fittings of a room behind a shut door are not drawn, and shadows are not switched off and on in between.
+func _out_of_sight(m: ShipModel) -> void:
+	m.set_quality(2, 2, 2)
+	m.set_aboard(true)
+	for r: Dictionary in _json.rooms:
+		m.see_rooms_from(m.data.room(r.name).min.lerp(m.data.room(r.name).max, 0.5))
+		for k in m.data.rooms.size():
+			var part := m.find_child("small_" + String(m.data.rooms[k].name), true, false) as Node3D
+			if part:
+				_ok(part.visible == (m._in_sight[k] == 1), "%s seen from %s" % [part.name, r.name])
+	var before := m._lamps.map(func(l: Light3D) -> bool: return l.shadow_enabled)
+	m.set_lamp_shadows(1, 1)
+	_ok(m._lamps.map(func(l: Light3D) -> bool: return l.shadow_enabled) == before, "asking again changes no shadows")
+	for l in m._lamps:
+		_ok(l.shadow_caster_mask & ShipModel.INSIDE_LAYER == l.light_cull_mask & ShipModel.INSIDE_LAYER, "%s draws shadows of what it lights" % l.name)
+	m.set_aboard(false)
+	for n: Node3D in m.find_children("small_*", "GeometryInstance3D", true, false):
+		_ok(n.visible, "%s is back for someone outside" % n.name)
+
+
 func _quality(m: ShipModel) -> void:
 	root.add_child(m)
 	var camera := Camera3D.new()
 	m.add_child(camera)
 	camera.make_current()
+	_out_of_sight(m)
 	var last_small := -1.0
 	var far: Array[Array] = []
 	for q in 4:

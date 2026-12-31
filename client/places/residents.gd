@@ -9,9 +9,13 @@ const WEAR := {"work": "work_", "dray": "suit_dray_"}  ## What each outfit's fil
 const ACCEL := 1.6  ## Metres per second, each second, when setting off and stopping.
 const TURN := 1.0  ## Seconds to turn round on the spot.
 const NEAR := 90.0  ## People further than this are taken away again.
+## By quality level: people indoors further than this cast no shadow. Someone who moves in a lamp's light makes it draw
+## the shadows of its whole room again, every frame.
+const SHADOWS: Array[float] = [0.0, 8.0, 12.0, INF]
 const MOST: Array[int] = [8, 14, 20, 32]  ## How many of the nearest are drawn, by quality level.
 
 var most := MOST[2]
+var shadows := SHADOWS[2]
 var _who: Array[Dictionary] = []
 var _rooms: Place
 
@@ -41,8 +45,10 @@ func run_to(seconds: float, eye: Vector3) -> void:
 		elif not wanted and w.rig:
 			w.rig.queue_free()
 			w.rig = null
+			w.erase("shade")
 		if w.rig:
 			_move(w, seconds)
+			_shade(w, w.away < shadows or not _rooms._indoors(w.pose.at))
 
 
 func count() -> int:
@@ -72,6 +78,15 @@ func _move(w: Dictionary, seconds: float) -> void:
 		(sin(t * 0.31) * 0.5 + sin(t * 0.83) * 0.2) * (0.3 + 0.7 * idle), -0.05 + 0.06 * sin(t * 0.47))
 
 
+func _shade(w: Dictionary, on: bool) -> void:
+	if w.get("shade") == on:
+		return
+	w.shade = on
+	for m: MeshInstance3D in w.rig.find_children("*", "MeshInstance3D", true, false):
+		if not m.has_meta("no_shadow"):
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
 ## Rounds are on flat floors, so the floor is wherever the person's feet are.
 func _floor(from: Vector3, delta: Vector3, w: Dictionary) -> Dictionary:
 	var y: float = w.pose.at.y
@@ -93,6 +108,7 @@ func _dress(rig: Node3D, dye: String) -> void:
 				continue
 			if i == 0 and old.resource_name in ["eyes", "brows", "lashes", "hair", "skin_hands", "suit_visor"]:
 				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				m.set_meta("no_shadow", true)
 			if old.resource_name != "suit":
 				continue
 			var key := [old, dye]

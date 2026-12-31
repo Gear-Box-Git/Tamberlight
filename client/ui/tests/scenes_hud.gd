@@ -53,3 +53,12 @@ static func _make(root: Node, scene: String, line: Array) -> UiHud:
 	root.add_child(h)
 	s.said.emit({"who": line[0], "text": line[1], "channel": "Nearby", "kind": "speech"})
 	return h
+
+
+## Everything too long at once.
+static func hud_crowd(root: Node) -> UiHud:
+	var h := _make(root, "air", ["Juno", "Hold on."])
+	for at: Array in preload("res://ui/tests/test_everywhere.gd")._situations():
+		if at[0] == "crowded air":
+			(at[2] as Callable).call(h)
+	return h

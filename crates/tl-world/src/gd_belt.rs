@@ -176,6 +176,7 @@ struct TamberBelt {
     forms: Option<mpsc::Receiver<Piece>>,
     scenes: Option<mpsc::Receiver<Scene>>,
     done: Option<mpsc::Receiver<(RockId, PieceId, Piece)>>,
+    threads: Vec<std::thread::JoinHandle<()>>,
     building: HashSet<(RockId, PieceId)>,
     built: HashMap<RockId, Built>,
     /// The last answer, and where the copies are measured from.
@@ -205,6 +206,7 @@ impl INode3D for TamberBelt {
             forms: None,
             scenes: None,
             done: None,
+            threads: Vec::new(),
             building: HashSet::new(),
             built: HashMap::new(),
             now: None,
@@ -226,6 +228,11 @@ impl Drop for TamberBelt {
             w.quit = true;
         }
         self.queue.wake.notify_all();
+        // The library may be closed next, and code that is still running would go with it.
+        (self.forms, self.scenes, self.done) = (None, None, None);
+        for t in self.threads.drain(..) {
+            let _ = t.join();
+        }
     }
 }
 
@@ -330,7 +337,7 @@ impl TamberBelt {
         let (send_form, forms) = mpsc::channel();
         let (send, scenes) = mpsc::channel();
         let (queue, mut finder) = (self.queue.clone(), Finder { belt: self.belt.clone(), known: Vec::new() });
-        std::thread::spawn(move || {
+        self.threads.push(std::thread::spawn(move || {
             for k in 0..FORMS * ACROSS.len() {
                 if send_form.send(form_mesh((k / ACROSS.len()) as u8, ACROSS[k % ACROSS.len()])).is_err() {
                     return;
@@ -341,18 +348,18 @@ impl TamberBelt {
                     return;
                 }
             }
-        });
+        }));
         let (send, done) = mpsc::channel();
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(3).clamp(1, 3));
         for _ in 0..threads {
             let (queue, send) = (self.queue.clone(), send.clone());
-            std::thread::spawn(move || {
+            self.threads.push(std::thread::spawn(move || {
                 while let Some((rock, id)) = queue.take(|w| w.pieces.pop()) {
                     if send.send((rock.id, id, rock.piece(id))).is_err() {
                         return;
                     }
                 }
-            });
+            }));
         }
         (self.forms, self.scenes, self.done) = (Some(forms), Some(scenes), Some(done));
         if let Some(m) = &mut self.rock_material {

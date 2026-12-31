@@ -2,6 +2,8 @@ class_name UiPartyList
 extends VBoxContainer
 ## Who is with you and who is talking, above the status block.
 
+const WIDEST := 230.0
+
 var _seen: Array = []
 
 
@@ -42,7 +44,12 @@ func show_state(s: UiState, everyone := true) -> void:
 	for r in next:
 		var h := UiKit.hbox(8)
 		h.add_child(UiTalkMark.make(r[1]))
-		h.add_child(UiKit.label(r[0], "HudStrong" if r[1] else "HudQuiet"))
+		var l := UiKit.label(r[0], "HudStrong" if r[1] else "HudQuiet")
+		# Names can be long, and there is a picture to look at.
+		if UiStyle.font(r[1]).get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.px(UiStyle.SIZE_BODY)).x > WIDEST:
+			l.custom_minimum_size.x = WIDEST
+			l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		h.add_child(l)
 		if r[2] != "":
 			h.add_child(UiKit.label(r[2], "HudQuiet"))
 		add_child(h)

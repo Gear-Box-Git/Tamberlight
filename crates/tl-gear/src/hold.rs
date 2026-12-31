@@ -1,5 +1,6 @@
 //! Holding a gun: lowered, ready or aiming, how much it sways, and holding your breath.
 
+use glam::DQuat;
 use serde::{Deserialize, Serialize};
 
 use crate::stats::Stats;
@@ -90,8 +91,17 @@ impl Hold {
 
     /// The sight's drift at a moment, in degrees right and up. Smooth, and never quite repeating.
     pub fn sway_at(&self, stats: &Stats, who: &Holder, seconds: f64) -> (f64, f64) {
-        let s = self.sway(stats, who);
-        let wave = |a: f64, b: f64| 0.65 * (seconds * a).sin() + 0.35 * (seconds * b + 1.3).sin();
-        (s * wave(1.7, 3.1), s * wave(2.3, 1.1))
+        drift(self.sway(stats, who), seconds)
     }
+}
+
+/// Degrees right and up of straight ahead.
+pub fn turned(right: f64, up: f64) -> DQuat {
+    DQuat::from_rotation_y(-right.to_radians()) * DQuat::from_rotation_x(up.to_radians())
+}
+
+/// Where sights that wander `sway` degrees are at a moment.
+pub fn drift(sway: f64, seconds: f64) -> (f64, f64) {
+    let wave = |a: f64, b: f64| 0.65 * (seconds * a).sin() + 0.35 * (seconds * b + 1.3).sin();
+    (sway * wave(1.7, 3.1), sway * wave(2.3, 1.1))
 }

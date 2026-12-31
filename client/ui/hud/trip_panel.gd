@@ -167,6 +167,16 @@ static func _named(n: Node, id: String) -> Node:
 	return n
 
 
+## Rows wider than this take more lines.
+func fit(width: float) -> void:
+	for l: Label in _rows.find_children("text", "Label", true, false):
+		UiHudDraw.fold(l, width - 40.0, UiStyle.SIZE_BODY)
+	var title := _rows.get_node_or_null("head/title") as Label
+	if title != null:
+		var right := _rows.get_node("head/right") as Label
+		UiHudDraw.fold(title, width - 60.0 - right.get_combined_minimum_size().x, UiStyle.SIZE_ROW, true)
+
+
 func words() -> PackedStringArray:
 	var out := PackedStringArray()
 	if visible:

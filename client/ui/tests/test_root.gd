@@ -67,11 +67,19 @@ func test_engines_stop_when_a_burn_ends() -> void:
 		ui.controls.throttle = 1.0
 		await frames(3)
 	await burn.call({"to": "Oru", "state": "align"})
+	ui._set_course("")
 	await burn.call({})
 	same([ui.controls.throttle, said], [1.0, []], "giving up before it starts changes nothing")
 	await burn.call({"to": "Oru", "state": "burning"})
 	await burn.call({})
 	same([ui.controls.throttle, said.size()], [0.0, 1], "lever shut, or the ship flies on past")
+	await burn.call({"to": "Oru", "state": "burning", "left_s": 90.0})
+	await burn.call({})
+	same([ui.controls.throttle, said[-1]], [0.0, "The burn stopped early. You left travel mode"], "a failed burn is not a finished one")
+	ui._set_course("oru")
+	await burn.call({"to": "Oru", "state": "align"})
+	await burn.call({})
+	same(said[-1], "The course to Oru was dropped. Set it again on the map", "a course does not go in silence")
 	ui.free()
 
 
@@ -108,6 +116,25 @@ func test_a_knock_is_spoken_of() -> void:
 	ui.link.game.now = {"connected": true, "context": "pilot", "ship": {"hull": 0.5}}
 	await frames(3)
 	same(said[-1], "Towed to port and patched up", "and the tow")
+	ui.free()
+
+
+func test_a_stuck_ship_hears_of_the_tow() -> void:
+	var ui := _ui()
+	await _join(ui)
+	var said := []
+	ui.state.notice.connect(func(t: String, _k: String) -> void: said.append(t))
+	ui.link.game.now = {"connected": true, "context": "pilot", "here": "corrin", "ship": {"hull": 0.9, "speed": 0.0}, "landing": {"state": "cleared"}}
+	await frames(2)
+	ui.controls.throttle = 1.0
+	ui._watch_stuck(11.0)
+	same(said, [], "on its legs it is not stuck")
+	ui.controls.lift_engines = true
+	ui._watch_stuck(6.0)
+	ui._watch_stuck(6.0)
+	ui._watch_stuck(6.0)
+	same(said.size(), 1, "told once")
+	check("/tow" in said[0], "and what to type")
 	ui.free()
 
 
@@ -389,3 +416,24 @@ func test_cockpit_screens_found_by_name() -> void:
 	UiDemo.fill(s, "air")
 	await frames(6)
 	ship.free()
+
+
+func test_landing_computer_only_with_a_pad() -> void:
+	var ui := _ui()
+	await _join(ui)
+	var said := []
+	ui.state.notice.connect(func(t: String, _k: String) -> void: said.append(t))
+	var at := func(l: Dictionary) -> void:
+		ui.link.game.now = {"connected": true, "context": "pilot", "landing": l}
+		await frames(3)
+	await at.call({})
+	ui.controls.autoland = true
+	await frames(2)
+	same([ui.controls.autoland, said.size()], [false, 1], "refused in words without a pad")
+	await at.call({"state": "cleared", "distance": 9000.0})
+	ui.controls.autoland = true
+	await frames(2)
+	same([ui.controls.autoland, said.size()], [true, 1], "on with one")
+	await at.call({"state": "landed"})
+	same([ui.controls.autoland, said.size()], [false, 1], "off again once down")
+	ui.free()
