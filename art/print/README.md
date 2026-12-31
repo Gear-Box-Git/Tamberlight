@@ -44,6 +44,7 @@ One set for each ship or place, so that changing one never moves another's sheet
 | `lantern` | drawer labels `seed_01` to `seed_88`, five notices | `ld_seed_shelf`, the domes |
 | `goods` | labels for tins, jars, bottles, packets, boxes and crates; the forms on counters | everything in `art/places/vantry/goods.py`, so every place whose shelves use it |
 | `corrin` | dock notices `c_*`, notes for the flat `f_*` | the Corrin hangar and Flat 07 |
+| `workshop` | clipboard forms, a pump drawing, a licence, a photograph | shared benches and shelves (`kits/props.py`) |
 
 ## Hang it
 

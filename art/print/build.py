@@ -27,6 +27,7 @@ SETS = {                      # one picture each, loaded only where it is seen
     "nocturne": ["nocturne.html"],
     "corrin": ["corrin.html"],
     "harrow": ["harrow.html"],
+    "workshop": ["workshop.html"],
     "stackhouse": ["stackhouse.html"],
     "patchwork": ["patchwork.html"],
     "burrow": ["burrow.html"],
