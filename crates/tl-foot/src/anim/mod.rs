@@ -45,6 +45,43 @@ pub struct AnimInput {
     pub tool: ToolPose,
     /// Looking at the slate on the left forearm.
     pub reading: bool,
+    /// A gun in both hands. It comes before the tool and the slate.
+    pub gun: Option<Gun>,
+    pub down: Down,
+    pub hurt: Hurt,
+}
+
+/// A gun as the hands and the eye need it. Points are in the gun's own space: the right hand's grip
+/// is the origin, -Z is out of the barrel, +Y is up.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Gun {
+    /// Where the left hand holds it.
+    pub left: Vec3,
+    /// Where the eye goes to look along the sights.
+    pub eye: Vec3,
+    /// 0 lowered, 1 ready.
+    pub raised: f32,
+    /// 1 with the eye behind the sights.
+    pub aimed: f32,
+}
+
+/// On the ground or not. The animator times the fall and the getting up, which are separate moves.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Down {
+    #[default]
+    Up,
+    Alive,
+    /// Alive, holding a hand to a wound.
+    Pressing,
+    /// Dead or knocked out.
+    Still,
+}
+
+/// How bad each limb is, 0 well to 1 useless. Left, then right.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Hurt {
+    pub legs: [f32; 2],
+    pub arms: [f32; 2],
 }
 
 /// What the right hand does with the hand tool. Hands that climb leave it hanging.

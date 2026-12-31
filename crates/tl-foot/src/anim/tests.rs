@@ -61,6 +61,9 @@ fn standing() -> AnimInput {
         seat_height: 0.45,
         tool: ToolPose::None,
         reading: false,
+        gun: None,
+        down: super::Down::Up,
+        hurt: super::Hurt::default(),
     }
 }
 
@@ -993,6 +996,314 @@ fn taking_out_and_raising_things_is_smooth() {
                     format!(
                         "{name}, {a:?} to {b:?}: joint {joint} jumps {:.3} m in frame {}",
                         pop.0, pop.2
+                    )
+                });
+            }
+        }
+    }
+    faults.done();
+}
+
+const RIFLE: super::Gun = super::Gun {
+    left: Vec3::new(0.0, 0.062, -0.32),
+    eye: Vec3::new(0.0, 0.137, 0.15),
+    raised: 1.0,
+    aimed: 1.0,
+};
+const PISTOL: super::Gun = super::Gun {
+    left: Vec3::new(-0.012, -0.014, -0.012),
+    eye: Vec3::new(0.0, 0.078, 0.5),
+    raised: 1.0,
+    aimed: 1.0,
+};
+
+#[test]
+fn guns_stay_in_both_hands_and_the_sights_meet_the_eye() {
+    let mut faults = Faults::default();
+    for (name, rig) in &rigs() {
+        for (kind, gun) in [("rifle", RIFLE), ("pistol", PISTOL)] {
+            for (raised, aimed) in [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)] {
+                for stance in [Stance::Stand, Stance::Crouch] {
+                    for (yaw, pitch) in [(0.0, 0.0), (0.5, 0.4), (-0.5, -0.5), (0.0, -0.9)] {
+                        let what = format!(
+                            "{name}, {kind} {raised} {aimed}, {stance:?}, looking {yaw} {pitch}"
+                        );
+                        let frames = play(rig, 1.5, &floor, |t| AnimInput {
+                            gun: Some(super::Gun {
+                                raised,
+                                aimed,
+                                ..gun
+                            }),
+                            look_yaw: yaw,
+                            look_pitch: pitch,
+                            ..walking(1.0, 0.0, stance)(t)
+                        });
+                        for f in &frames[70..] {
+                            let mount = f.pose.tool;
+                            let at = |v: Vec3| mount.pos + mount.rot * v;
+                            let palm = f.at(Bone::HandL).lerp(f.at(Bone::Middle1L), 0.75);
+                            // Short arms may hold a long gun further back.
+                            let off = mount.rot.inverse() * (palm - at(gun.left));
+                            let gap = off.truncate().length().max(off.z.abs() - 0.05);
+                            faults.check(gap < 0.09, || {
+                                format!("{what}: left hand {gap:.2} m off the gun")
+                            });
+                            if aimed < 1.0 {
+                                continue;
+                            }
+                            let head = f.pose.rot[Bone::Head as usize];
+                            let scale = rig.at(Bone::ThighL).y / 0.93;
+                            let eye = f.at(Bone::Head) + head * Vec3::new(0.0, 0.06, -0.08) * scale;
+                            // Sideways and up and down matter; nearer or further hardly does.
+                            let off = (head.inverse() * (at(gun.eye) - eye)).truncate().length();
+                            faults.check(off < 0.012, || {
+                                format!("{what}: sights {off:.3} m off the eye")
+                            });
+                            let line = (mount.rot * Vec3::NEG_Z).angle_between(head * Vec3::NEG_Z);
+                            faults.check(line < 0.03, || {
+                                format!("{what}: barrel {line:.3} rad off the view")
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    faults.done();
+}
+
+#[test]
+fn raising_a_gun_is_smooth_and_leaves_the_feet_alone() {
+    let mut faults = Faults::default();
+    let kinds = [None, Some((0.0, 0.0)), Some((1.0, 0.0)), Some((1.0, 1.0))];
+    for (name, rig) in &rigs() {
+        for gun in [RIFLE, PISTOL] {
+            for a in kinds {
+                for b in kinds {
+                    let hold = |k: Option<(f32, f32)>| {
+                        k.map(|(raised, aimed)| super::Gun {
+                            raised,
+                            aimed,
+                            ..gun
+                        })
+                    };
+                    let path = |t: f64| AnimInput {
+                        gun: hold(if t < 1.3 { a } else { b }),
+                        ..walking(1.2, 0.0, Stance::Stand)(t)
+                    };
+                    let frames = play(rig, 2.3, &floor, path);
+                    let pop = worst_pop(&frames[60..]);
+                    faults.check(pop.0 < 0.07, || {
+                        format!(
+                            "{name}, {a:?} to {b:?}: joint {} jumps {:.3} m in frame {}",
+                            super::BONES[pop.1].1,
+                            pop.0,
+                            pop.2
+                        )
+                    });
+                    let bare = play(rig, 2.3, &floor, walking(1.2, 0.0, Stance::Stand));
+                    for (f, g) in frames.iter().zip(&bare) {
+                        faults.check(f.at(Bone::FootL).distance(g.at(Bone::FootL)) < 0.02, || {
+                            format!("{name}: a gun moves the feet")
+                        });
+                    }
+                }
+            }
+        }
+    }
+    faults.done();
+}
+
+/// Down at one second, up again at three. Whoever falls skids to a stop, and stays there.
+fn knocked(state: super::Down, stance: Stance, speed: f64) -> impl Fn(f64) -> AnimInput {
+    const SKID: f64 = 0.4;
+    move |t| {
+        let base = walking(speed, 0.0, stance);
+        let u = ((t - 1.0) / SKID).clamp(0.0, 1.0);
+        let still = base(t.min(1.0));
+        AnimInput {
+            down: if (1.0..3.0).contains(&t) {
+                state
+            } else {
+                super::Down::Up
+            },
+            pos: still.pos + still.vel * SKID * (u - u * u * 0.5),
+            vel: still.vel * (1.0 - u),
+            ..still
+        }
+    }
+}
+
+#[test]
+fn people_fall_lie_on_the_floor_and_get_up() {
+    use super::Down::*;
+    let mut faults = Faults::default();
+    for (name, rig) in &rigs() {
+        let size = rig.at(Bone::ThighL).y / 0.93;
+        for state in [Alive, Pressing, Still] {
+            for (stance, speed) in [
+                (Stance::Stand, 0.0),
+                (Stance::Stand, 1.4),
+                (Stance::Stand, 4.5),
+                (Stance::Crouch, 0.8),
+            ] {
+                let what = format!("{name}, {state:?} from {stance:?} at {speed} m/s");
+                let frames = play(rig, 6.0, &floor, knocked(state, stance, speed));
+                sane(&frames, rig, &what);
+                let pop = worst_pop(&frames[50..]);
+                // A running leg is stopped short, and that is sudden.
+                faults.check(pop.0 < 0.08 + 0.012 * speed, || {
+                    format!(
+                        "{what}: joint {} jumps {:.3} m in frame {}",
+                        super::BONES[pop.1].1,
+                        pop.0,
+                        pop.2 + 50
+                    )
+                });
+                for (n, f) in frames.iter().enumerate().skip(60) {
+                    for (b, p) in f.pose.pos.iter().enumerate().skip(1) {
+                        faults.check(p.y > -0.02, || {
+                            format!(
+                                "{what}: {} is {:.3} m under the floor in frame {n}",
+                                super::BONES[b].1,
+                                p.y
+                            )
+                        });
+                    }
+                }
+                for f in &frames[135..175] {
+                    let head = f.at(Bone::Head).y;
+                    faults.check(
+                        head < 0.42 * size && f.at(Bone::Pelvis).y < 0.3 * size,
+                        || format!("{what}: not lying down, head at {head:.2} m"),
+                    );
+                    if state == Pressing {
+                        let gap = f.at(Bone::HandR).distance(f.at(Bone::Spine2));
+                        faults.check(gap < 0.3 * size, || {
+                            format!("{what}: hand {gap:.2} m from the wound")
+                        });
+                    }
+                }
+                if state == Still {
+                    let moved = frames[175]
+                        .at(Bone::Spine3)
+                        .distance(frames[150].at(Bone::Spine3));
+                    faults.check(moved < 1e-3, || format!("{what}: still moving"));
+                }
+                let end = frames.last().unwrap().at(Bone::Head).y;
+                let fresh = play(rig, 3.0, &floor, walking(0.0, 0.0, stance))
+                    .last()
+                    .unwrap()
+                    .at(Bone::Head)
+                    .y;
+                faults.check((end - fresh).abs() < 0.03, || {
+                    format!("{what}: head ends at {end:.2} m, not {fresh:.2}")
+                });
+            }
+        }
+    }
+    faults.done();
+}
+
+#[test]
+fn getting_up_is_not_the_fall_played_backwards() {
+    let rig = &rigs()[0].1;
+    let frames = play(
+        rig,
+        6.0,
+        &floor,
+        knocked(super::Down::Alive, Stance::Stand, 0.0),
+    );
+    // Compare the two moves where the head passes the same height.
+    let head = |f: &Frame| f.at(Bone::Head).y;
+    let at = |r: std::ops::Range<usize>, y: f32| {
+        frames[r]
+            .iter()
+            .min_by(|a, b| (head(a) - y).abs().total_cmp(&(head(b) - y).abs()))
+            .unwrap()
+    };
+    let apart = [0.9, 1.05, 1.2].map(|y| {
+        let (a, b) = (at(60..120, y), at(180..300, y));
+        [Bone::HandL, Bone::HandR, Bone::Pelvis, Bone::Head]
+            .iter()
+            .map(|j| a.at(*j).distance(b.at(*j)))
+            .fold(0.0, f32::max)
+    });
+    assert!(apart.iter().all(|d| *d > 0.12), "{apart:?}");
+}
+
+#[test]
+fn knocked_down_again_while_getting_up_is_smooth() {
+    let mut faults = Faults::default();
+    for (name, rig) in &rigs() {
+        for again in [3.1, 3.5, 4.0, 4.6, 5.0] {
+            let frames = play(rig, 7.0, &floor, |t| AnimInput {
+                down: if (1.0..3.0).contains(&t) || t > again {
+                    super::Down::Alive
+                } else {
+                    super::Down::Up
+                },
+                ..standing()
+            });
+            let pop = worst_pop(&frames[50..]);
+            faults.check(pop.0 < 0.09, || {
+                format!(
+                    "{name}, again at {again}: joint {} jumps {:.3} m in frame {}",
+                    super::BONES[pop.1].1,
+                    pop.0,
+                    pop.2 + 50
+                )
+            });
+            faults.check(frames.last().unwrap().at(Bone::Head).y < 0.45, || {
+                format!("{name}: not down again")
+            });
+        }
+    }
+    faults.done();
+}
+
+#[test]
+fn a_limp_favours_the_good_leg_without_sliding() {
+    let mut faults = Faults::default();
+    for (name, rig) in &rigs() {
+        for bad in 0..2 {
+            for speed in [0.6, 1.2, 2.0] {
+                let what = format!("{name}, bad leg {bad}, {speed} m/s");
+                let mut hurt = super::Hurt::default();
+                hurt.legs[bad] = 1.0;
+                hurt.arms[bad] = 1.0;
+                let frames = play(rig, 6.0, &floor, |t| AnimInput {
+                    hurt,
+                    ..walking(speed, 0.0, Stance::Stand)(t)
+                });
+                let steady = &frames[120..];
+                sane(steady, rig, &what);
+                let mut down = [0; 2];
+                for w in steady.windows(2) {
+                    for (foot, down) in down.iter_mut().enumerate() {
+                        let (a, b) = (w[0].sole(rig, foot), w[1].sole(rig, foot));
+                        if (0..2).any(|k| a[k].y < 0.003 && b[k].y < 0.003) {
+                            *down += 1;
+                        }
+                        for k in 0..2 {
+                            if a[k].y < 0.003 && b[k].y < 0.003 {
+                                let slide = (b[k] - a[k]).reject_from(DVec3::Y).length() / DT;
+                                faults.check(slide < 0.05 + 0.02 * speed, || {
+                                    format!("{what}: slides at {slide:.2} m/s")
+                                });
+                            }
+                        }
+                    }
+                }
+                faults.check((down[bad] as f32) < 0.93 * down[1 - bad] as f32, || {
+                    format!("{what}: no limp, {down:?} frames down")
+                });
+                let pop = worst_pop(steady);
+                faults.check(pop.0 < 0.045 + 0.015 * speed, || {
+                    format!(
+                        "{what}: joint {} jumps {:.3} m",
+                        super::BONES[pop.1].1,
+                        pop.0
                     )
                 });
             }

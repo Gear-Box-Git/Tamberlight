@@ -5,7 +5,7 @@
 //! changes under them. Everything else (feet, hands, detail levels) follows from that.
 
 use crate::{
-    anim::{AnimInput, Animator, Bone, Grip, Rig, ToolPose, BONES},
+    anim::{AnimInput, Animator, Bone, Down, Grip, Gun, Hurt, Rig, ToolPose, BONES},
     Ladder,
 };
 use glam::{DQuat, DVec3, Quat, Vec3};
@@ -108,6 +108,9 @@ pub struct PersonRig {
     hands: [Option<Grip>; 2],
     tool: ToolPose,
     reading: bool,
+    gun: Option<Gun>,
+    down: Down,
+    hurt: Hurt,
     /// Where the hand tool and the slate go.
     mounts: Option<[Gd<Node3D>; 2]>,
     probe: Option<Callable>,
@@ -351,7 +354,55 @@ impl PersonRig {
         self.reading = on;
     }
 
-    /// Put the hand tool under this: it stays in the right palm, -Z the way it points.
+    /// Both hands on a gun. Points are in the gun's own space, with the right hand at its origin:
+    /// where the left hand holds, and where the eye goes behind the sights. `raised`: 0 lowered,
+    /// 1 ready. `aimed`: 1 looking along the sights. Hang the gun on `tool_mount`.
+    #[func]
+    pub fn set_gun(&mut self, left_hand: Vector3, eye: Vector3, raised: f32, aimed: f32) {
+        self.gun = Some(Gun {
+            left: f3(left_hand),
+            eye: f3(eye),
+            raised,
+            aimed,
+        });
+    }
+
+    #[func]
+    pub fn clear_gun(&mut self) {
+        self.gun = None;
+    }
+
+    /// How far the eye is behind a gun's sights, 0 to 1.
+    #[func]
+    pub fn get_aimed(&self) -> f32 {
+        self.body.as_ref().map_or(0.0, |b| b.animator.aimed())
+    }
+
+    /// 0 up, 1 down and alive, 2 down with a hand to a wound, 3 lying still. Falling and getting up
+    /// take their own time.
+    #[func]
+    pub fn set_down(&mut self, state: i32) {
+        self.down = *[Down::Up, Down::Alive, Down::Pressing, Down::Still]
+            .get(state as usize)
+            .unwrap_or(&Down::Up);
+    }
+
+    /// True from the start of a fall until back on their feet.
+    #[func]
+    pub fn is_down(&self) -> bool {
+        self.down != Down::Up || self.body.as_ref().is_some_and(|b| b.animator.is_down())
+    }
+
+    /// How bad each limb is, 0 to 1: legs limp, arms are held in.
+    #[func]
+    pub fn set_hurt(&mut self, left_leg: f32, right_leg: f32, left_arm: f32, right_arm: f32) {
+        self.hurt = Hurt {
+            legs: [left_leg, right_leg],
+            arms: [left_arm, right_arm],
+        };
+    }
+
+    /// Put the hand tool or a gun under this: it stays in the right palm, -Z the way it points.
     #[func]
     pub fn tool_mount(&mut self) -> Gd<Node3D> {
         self.mounts()[0].clone()
@@ -453,6 +504,9 @@ impl PersonRig {
             seat_height: self.seat_height,
             tool: self.tool,
             reading: self.reading,
+            gun: self.gun,
+            down: self.down,
+            hurt: self.hurt,
         };
         let shown = d3(m.pos + self.lag);
         let ground = self.ground();
