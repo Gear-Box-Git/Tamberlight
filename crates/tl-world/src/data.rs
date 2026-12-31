@@ -46,7 +46,11 @@ pub struct Body {
     pub ground: Option<GroundKind>,
     #[serde(default)]
     pub rings: Option<Rings>,
-    /// Ground made level for a site, 0.2 m below its origin. All its floors, ramps and pads.
+    /// How far the level ground lies under a site's own floors, metres. Less where the yard is bare
+    /// land, which the site then does not draw.
+    #[serde(default = "under")]
+    pub under: f64,
+    /// Ground made level for a site: under all its floors, ramps and pads.
     #[serde(default)]
     pub level: Vec<Patch>,
     /// Pits inside the level ground, for cellars and shafts.
@@ -147,4 +151,8 @@ pub struct Storm {
     pub wind: f64,
     /// 0..=1, how thick the dust is at the centre.
     pub dust: f64,
+}
+
+fn under() -> f64 {
+    0.2
 }

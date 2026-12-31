@@ -1,0 +1,286 @@
+//! Every outpost of `data/world/sites.ron`, with the outposts open: ships land there and
+//! people walk in.
+
+use glam::{DQuat, DVec3};
+use std::collections::{HashMap, VecDeque};
+use std::f64::consts::TAU;
+use tl_core::msg::FootInput;
+use tl_core::ship::{FlightMode, PilotInput};
+use tl_core::{FrameId, Pose, Tick, Velocity};
+use tl_flight::{LandingTarget, ShipSpec, ShipState};
+use tl_foot::FootState;
+use tl_sim::place::{Block, Nearest};
+use tl_sim::{frame_for, ground_under, pad_target, pads, scene, ship_in_way, step_person, step_ship, AllDoors, Around, Built};
+use tl_world::data::Kind;
+use tl_world::World;
+
+/// The world with outposts, and the outposts themselves.
+fn open() -> (World, Vec<&'static Built>) {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| tl_world::set_outposts(true));
+    (World::current(), scene().iter().filter(|b| matches!(b.pose.frame, FrameId::Body(id) if id > tl_world::body::VANTRY)).collect())
+}
+
+fn id(b: &Built) -> u16 {
+    match b.pose.frame {
+        FrameId::Body(id) => id,
+        _ => unreachable!(),
+    }
+}
+
+/// Runs a check on every outpost at once and tells about all that fail.
+fn each(all: &[&'static Built], check: impl Fn(&'static Built) -> Result<(), String> + Sync) {
+    let bad: Vec<String> = std::thread::scope(|s| {
+        let check = &check;
+        let runs: Vec<_> = (0..8).map(|k| s.spawn(move || all.iter().skip(k).step_by(8).filter_map(|b| check(b).err().map(|e| format!("{}: {e}", b.name))).collect::<Vec<_>>())).collect();
+        runs.into_iter().flat_map(|r| r.join().unwrap()).collect()
+    });
+    assert!(bad.is_empty(), "{} of {}\n{}", bad.len(), all.len(), bad.join("\n"));
+}
+
+/// Flies the autopilot until the ship stands still.
+fn land(world: &World, spec: &ShipSpec, frame: FrameId, start: Pose, vel: DVec3, pad: LandingTarget) -> Result<(), String> {
+    let mut s = ShipState::new(start, spec);
+    s.vel.linear = vel;
+    s.landing = Some(pad);
+    if frame != start.frame {
+        return Err("starts in the wrong frame".into());
+    }
+    s.visible.mode = FlightMode::Air;
+    if vel.length() > 50.0 {
+        s.visible.gear = 0.0;
+    }
+    let mut input = PilotInput { mode: FlightMode::Air, gear_down: true, lift_engines: true, ..Default::default() };
+    input.assists.autoland = true;
+    let doors = AllDoors::default();
+    for t in 9_000..9_000 + 30 * 400 {
+        step_ship(&mut s, &input, spec, world, &doors, Tick(t));
+        if s.on_ground() && s.vel.linear.length() < 0.05 {
+            break;
+        }
+    }
+    let miss = s.pose.pos.distance(pad.pos);
+    match s.on_ground() && miss < 6.0 && s.hull > 0.99 && s.pose.frame == frame {
+        true => Ok(()),
+        false => Err(format!("on the ground {}, {:.1} from the pad in its axes, hull {:.3}, gear {:.2} {:?}, in {:?}", s.on_ground(), pad.attitude().inverse() * (s.pose.pos - pad.pos), s.hull, s.visible.gear, s.faults, s.pose.frame)),
+    }
+}
+
+#[test]
+fn every_outpost_is_built_and_has_a_pad() {
+    let (world, all) = open();
+    let sites = world.bodies().iter().filter(|b| b.scene.is_some()).count();
+    assert_eq!(all.len(), sites);
+    each(&all, |b| (!pads(id(b)).is_empty() || b.name == "ostrell_picket").then_some(()).ok_or("no pad".into()));
+}
+
+#[test]
+fn ships_land_at_every_outpost_on_the_ground() {
+    let (world, mut all) = open();
+    all.retain(|b| world.body(id(b)).unwrap().kind == Kind::Site);
+    each(&all, |b| {
+        let pad = pad_target(&world, id(b), 0).unwrap();
+        let frame = world.anchor(id(b)).unwrap().frame;
+        // Down an easy line, and from so high and near that she flies past and has to come back.
+        for (up, back) in [(2_000.0, 8_000.0), (3_000.0, 6_000.0)] {
+            let from = Pose { frame, pos: pad.pos + pad.up * up - pad.heading * back, rot: pad.attitude() };
+            land(&world, &ShipSpec::tern(), frame, from, pad.heading * 120.0, pad).map_err(|e| format!("from {up} m up: {e}"))?;
+        }
+        Ok(())
+    });
+}
+
+/// The way in is straight, and the last metres are down on the deck's own weight.
+#[test]
+fn ships_get_in_and_land_at_every_station() {
+    let (world, mut all) = open();
+    all.retain(|b| world.body(id(b)).unwrap().kind == Kind::Station && b.name != "ostrell_picket");
+    each(&all, |b| {
+        // The torn hull at False Bottom is 21 m wide inside: small ships only.
+        let spec = if b.name == "false_bottom" { ShipSpec::from_ron(include_str!("../../../data/ships/wren.ron")).unwrap() } else { ShipSpec::tern() };
+        let pad = pads(id(b))[0];
+        let hover = Pose { pos: pad.pos + pad.up() * (spec.standing_height() + 1.0), ..pad };
+        let clear = |way: DVec3| (0..=300).all(|i| {
+            let at = Pose { pos: hover.pos + way * f64::from(i), ..hover };
+            !b.place.colliders.iter().any(|c| c.point.is_none() && ship_in_way(&world, b, c, &at, &spec, Tick(0)))
+        });
+        if ![DVec3::Y, DVec3::X, DVec3::NEG_X, DVec3::Z, DVec3::NEG_Z, pad.forward(), -pad.forward()].into_iter().any(clear) {
+            return Err("no straight way in".into());
+        }
+        land(&world, &spec, pad.frame, hover, DVec3::ZERO, LandingTarget::open(pad.pos, pad.up(), pad.forward()))
+    });
+}
+
+#[test]
+fn floors_and_frames_hold_at_outposts_from_any_frame() {
+    let (world, all) = open();
+    let tick = Tick(5_000);
+    each(&all, |b| {
+        let Some(pad) = pads(id(b)).first().copied() else { return Ok(()) };
+        let above = Pose { pos: pad.pos + DVec3::Y * 3.0, rot: DQuat::IDENTITY, ..pad };
+        let host = world.anchor(id(b)).unwrap().frame;
+        for frame in [above.frame, host, FrameId::System] {
+            let (p, _) = world.change_frame(&above, &Velocity::default(), frame, tick).unwrap();
+            let high = ground_under(&world, &p, tick).map(|g| g.height);
+            if high.is_none_or(|h| (h - 3.0).abs() > 0.05) {
+                return Err(format!("the pad is {high:?} m below from {frame:?}"));
+            }
+            let wants = if host == FrameId::System { above.frame } else { host };
+            if frame_for(&world, &p, false, tick) != wants {
+                return Err(format!("ships there use {:?}", frame_for(&world, &p, false, tick)));
+            }
+        }
+        Ok(())
+    });
+}
+
+/// Grid the way in is looked for on, metres.
+const CELL: f64 = 0.25;
+/// The most a person steps up or down without jumping.
+const STEP: f64 = 0.36;
+
+/// A person's idea of an outpost: walls and floors with every door open and every lift down, on
+/// level ground if it is on a moon.
+struct Inside {
+    /// Where a lift or ladder starts, how near it to stand, and where it takes you.
+    rides: Vec<(DVec3, f64, DVec3)>,
+    blocks: Vec<Block>,
+    bins: HashMap<(i32, i32), Vec<usize>>,
+    ground: Option<f64>,
+}
+
+impl Inside {
+    fn new(b: &Built, on_ground: bool) -> Self {
+        let place = &b.place;
+        let open = |c: &Block| match c.point.as_ref().and_then(|n| place.point(n)) {
+            Some(p) if p.kind == "lift" => Some(c.clone()),
+            Some(p) => Some(p.moved(c, 1.0)),
+            None => Some(c.clone()),
+        };
+        let blocks: Vec<Block> = place.colliders.iter().filter_map(open).collect();
+        let mut bins: HashMap<_, Vec<usize>> = HashMap::new();
+        for (i, c) in blocks.iter().enumerate() {
+            // How far it reaches along each axis.
+            let r = [DVec3::X, DVec3::Y, DVec3::Z].map(|a| c.rot * a).iter().zip(c.half.to_array()).fold(DVec3::ZERO, |s, (a, h)| s + a.abs() * h);
+            let span = |v: f64, r: f64| ((v - r - 0.4) / 2.0).floor() as i32..=((v + r + 0.4) / 2.0).floor() as i32;
+            for x in span(c.at.x, r.x) {
+                for z in span(c.at.z, r.z) {
+                    bins.entry((x, z)).or_default().push(i);
+                }
+            }
+        }
+        let rides = place.points.iter().filter_map(|p| match p.kind.as_str() {
+            "ladder" => Some((p.at, 0.9, p.origin + p.travel)),
+            "lift" => Some((p.origin, 1.5, p.origin + p.travel)),
+            _ => None,
+        });
+        Self { rides: rides.collect(), blocks, bins, ground: on_ground.then_some(-0.2) }
+    }
+    fn near(&self, x: f64, z: f64) -> impl Iterator<Item = &Block> {
+        self.bins.get(&((x / 2.0).floor() as i32, (z / 2.0).floor() as i32)).into_iter().flatten().map(|i| &self.blocks[*i])
+    }
+    /// The floor a person standing at height `y` next door would step onto here.
+    fn floor(&self, x: f64, z: f64, y: f64) -> Option<f64> {
+        let tops = self.near(x, z).filter_map(|c| c.top(x, z)).chain(self.ground);
+        tops.filter(|t| (t - y).abs() <= STEP).max_by(f64::total_cmp)
+    }
+    fn fits(&self, feet: DVec3) -> bool {
+        let clear = |c: &Block| (0..5).all(|i| match c.nearest(feet + DVec3::Y * (STEP + 0.31 + 0.27 * f64::from(i))) {
+            Nearest::Outside(p) => p.distance(feet + DVec3::Y * (STEP + 0.31 + 0.27 * f64::from(i))) > 0.3,
+            Nearest::Inside { .. } => false,
+        });
+        self.near(feet.x, feet.z).all(clear)
+    }
+    /// The shortest walk from a floor to somewhere `there` accepts.
+    fn way(&self, from: DVec3, there: impl Fn(DVec3) -> bool) -> Result<Vec<DVec3>, usize> {
+        type Spot = (i32, i32, i32);
+        let key = |p: DVec3| ((p.x / CELL).round() as i32, (p.z / CELL).round() as i32, (p.y / 0.5).round() as i32);
+        let mut came: HashMap<Spot, (Spot, DVec3)> = HashMap::from([(key(from), (key(from), from))]);
+        let mut next = VecDeque::from([(key(from), from)]);
+        while let Some((k, at)) = next.pop_front() {
+            if there(at) {
+                let (mut path, mut k) = (vec![at], k);
+                while came[&k].0 != k {
+                    k = came[&k].0;
+                    path.push(came[&k].1);
+                }
+                path.reverse();
+                return Ok(path);
+            }
+            for (_, _, top) in self.rides.iter().filter(|(foot, r, _)| foot.distance(at) < *r) {
+                // Off at the first place with room to stand round the top.
+                let round = (0..5).flat_map(|r| (0..12).map(move |k| (f64::from(r) * 0.5, f64::from(k) * TAU / 12.0)));
+                let off = round.map(|(r, a)| *top + DVec3::new(r * a.cos(), 0.0, r * a.sin()));
+                let off = off.filter_map(|p| Some(DVec3 { y: self.floor(p.x, p.z, p.y)?, ..p }));
+                for p in off.filter(|p| self.fits(*p)) {
+                    came.entry(key(p)).or_insert_with(|| {
+                        next.push_back((key(p), p));
+                        (k, p)
+                    });
+                }
+            }
+            for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let (x, z) = (f64::from(k.0 + dx) * CELL, f64::from(k.1 + dz) * CELL);
+                if x.hypot(z) > 110.0 {
+                    continue;
+                }
+                let Some(y) = self.floor(x, z, at.y) else { continue };
+                let p = DVec3::new(x, y, z);
+                let to = key(p);
+                if !came.contains_key(&to) && self.fits(p) {
+                    came.insert(to, (k, p));
+                    next.push_back((to, p));
+                }
+            }
+        }
+        Err(came.len())
+    }
+}
+
+/// From beside the ship to the inside, on foot, through every door on the way.
+#[test]
+fn people_walk_from_the_pad_to_the_inside_of_every_outpost() {
+    let (world, all) = open();
+    each(&all, |b| {
+        let on_ground = world.body(id(b)).unwrap().kind == Kind::Site;
+        let start = match pads(id(b)).first() {
+            Some(p) => p.pos,
+            None => b.place.spawn("dock").unwrap().at,
+        };
+        let inside = Inside::new(b, on_ground);
+        let rooms: Vec<_> = b.place.volumes("interior").collect();
+        let weight: Vec<_> = b.place.volumes("gravity").collect();
+        // Two have only open halls, where someone works.
+        let staff = |p: DVec3| b.place.spawns.iter().any(|s| s.name.starts_with("npc_") && s.at.distance(p) < 1.5);
+        let within = |p: DVec3| rooms.is_empty() && staff(p) || rooms.iter().any(|v| ((p + DVec3::Y - v.at).abs() + 0.5).cmple(v.half).all());
+        let way = inside.way(start, within).map_err(|n| format!("no way in from {start:.1}; {n} spots to walk on"))?;
+        if let Some(p) = way.iter().find(|p| !on_ground && !weight.iter().any(|v| v.holds(**p + DVec3::Y * 0.1))) {
+            return Err(format!("nothing holds feet down at {p:.1}"));
+        }
+        let mut doors = AllDoors::default();
+        let which = scene().iter().position(|o| o.name == b.name).unwrap();
+        for p in b.place.points.iter().filter(|p| p.moves() && p.kind != "lift") {
+            doors.0[which].put(&b.place, &p.name, true);
+        }
+        let mut me = FootState::new(b.pose.frame, start + DVec3::Y * 0.05, DVec3::Y, 0.0);
+        let (mut i, mut t) = (0, 0);
+        while i < way.len() {
+            // Lifts and ladders have tests of their own.
+            if i > 0 && way[i].distance(way[i - 1]) > 1.0 {
+                me = FootState::new(me.frame, way[i] + DVec3::Y * 0.05, DVec3::Y, 0.0);
+            }
+            let to = (way[i] - me.pos) * DVec3::new(1.0, 0.0, 1.0);
+            if to.length() < 0.25 {
+                i += 1;
+                continue;
+            }
+            t += 1;
+            if t > 30 * 60 * 8 {
+                return Err(format!("stuck at {:.1} on the way to {:.1}", me.pos, way[i]));
+            }
+            let input = FootInput { move_dir: DVec3::NEG_Z * (to.length() * 2.0).min(1.0), yaw: (-to.x).atan2(-to.z), ..Default::default() };
+            step_person(&mut me, &input, &Around { world: &world, doors: &doors, ships: Vec::new(), crates: vec![], tick: Tick(t) });
+        }
+        (me.grounded && me.frame == b.pose.frame && me.pos.distance(way[way.len() - 1]) < 0.4).then_some(()).ok_or(format!("ended at {:.1}", me.pos))
+    });
+}

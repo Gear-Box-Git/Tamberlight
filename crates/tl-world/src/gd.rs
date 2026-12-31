@@ -51,11 +51,13 @@ struct Drawn {
 }
 
 /// Threads that build ground until the queue is told to stop.
-fn start(world: &Arc<World>) -> (Arc<Queue>, mpsc::Receiver<Built>) {
+type Threads = Vec<std::thread::JoinHandle<()>>;
+
+fn start(world: &Arc<World>) -> (Arc<Queue>, mpsc::Receiver<Built>, Threads) {
     let queue = Arc::new(Queue { wanted: Mutex::new((body::ORU, Vec::new(), false)), wake: Condvar::new() });
     let (send, done) = mpsc::channel();
     let threads = std::thread::available_parallelism().map_or(2, |n| n.get().saturating_sub(2).clamp(1, 4));
-    for _ in 0..threads {
+    let run = |_| {
         let (world, queue, send) = (world.clone(), queue.clone(), send.clone());
         std::thread::spawn(move || loop {
             let (on, id) = {
@@ -73,9 +75,10 @@ fn start(world: &Arc<World>) -> (Arc<Queue>, mpsc::Receiver<Built>) {
             if send.send((on, id, world.piece(on, id))).is_err() {
                 return;
             }
-        });
-    }
-    (queue, done)
+        })
+    };
+    let threads = (0..threads).map(run).collect();
+    (queue, done, threads)
 }
 
 /// Works out what is around the camera and streams in the ground.
@@ -95,8 +98,11 @@ struct TamberWorld {
     /// How far off loose stones and scrub are drawn, metres.
     stones_reach: f32,
     world: Arc<World>,
+    /// Whether `world` has outposts.
+    outposts: bool,
     queue: Arc<Queue>,
     done: mpsc::Receiver<Built>,
+    threads: Threads,
     building: HashSet<PieceId>,
     pieces: HashMap<PieceId, Drawn>,
     ground: u16,
@@ -109,8 +115,9 @@ struct TamberWorld {
 #[godot_api]
 impl INode3D for TamberWorld {
     fn init(base: Base<Node3D>) -> Self {
-        let world = Arc::new(World::tamber());
-        let (queue, done) = start(&world);
+        let outposts = crate::outposts_open();
+        let world = Arc::new(World::current());
+        let (queue, done, threads) = start(&world);
         Self {
             base,
             ground_material: None,
@@ -119,8 +126,10 @@ impl INode3D for TamberWorld {
             detail: 1.3,
             stones_reach: 350.0,
             world,
+            outposts,
             queue,
             done,
+            threads,
             building: HashSet::new(),
             pieces: HashMap::new(),
             ground: body::ORU,
@@ -134,6 +143,10 @@ impl INode3D for TamberWorld {
 impl Drop for TamberWorld {
     fn drop(&mut self) {
         self.queue.stop();
+        // The library may be closed next, and code that is still running would go with it.
+        for t in self.threads.drain(..) {
+            let _ = t.join();
+        }
     }
 }
 
@@ -149,6 +162,9 @@ impl TamberWorld {
     /// Axes of everything returned are that frame's axes, measured from the camera.
     #[func]
     fn look(&mut self, frame: i64, x: f64, y: f64, z: f64, seconds: f64) -> VarDictionary {
+        if self.outposts != crate::outposts_open() {
+            self.reopen();
+        }
         let to = u16::try_from(frame).map_or(FrameId::System, FrameId::Body);
         let here = Pose { frame: to, pos: DVec3::new(x, y, z), rot: DQuat::IDENTITY };
         let tick = Tick((seconds.max(0.0) * TICK_HZ as f64) as u64);
@@ -237,15 +253,12 @@ impl TamberWorld {
         }
     }
 
-    /// Adds every outpost in `data/world/sites.ron`, with level ground under each. Opt-in until
-    /// step 5. Call it once, before `open_caves`; the server must use `World::with_sites` too.
+    /// Adds every outpost in `data/world/sites.ron`, with level ground under each. For the labs;
+    /// a game does it by itself when the server it joins has them.
     #[func]
     fn open_sites(&mut self) {
-        self.clear();
-        self.building.clear();
-        self.queue.stop();
-        self.world = Arc::new(World::with_sites());
-        (self.queue, self.done) = start(&self.world);
+        crate::set_outposts(true);
+        self.reopen();
     }
 
     /// The frame id of the site a scene in `client/assets/places` stands on, or -1.
@@ -297,6 +310,23 @@ impl TamberWorld {
         let apart = sun.dot(ondra / away).clamp(-1.0, 1.0).acos();
         let size = (reach / away).asin();
         crate::noise::smoothstep(size - star, size + star, apart)
+    }
+
+    /// Draws the world as it is now, with or without outposts.
+    fn reopen(&mut self) {
+        self.clear();
+        self.building.clear();
+        self.queue.stop();
+        let caves = self.world.caves.get().is_some();
+        self.outposts = crate::outposts_open();
+        self.world = Arc::new(World::current());
+        if caves {
+            self.world.open_caves();
+        }
+        let new;
+        (self.queue, self.done, new) = start(&self.world);
+        // The old ones finish what they are at and stop. They are waited for at the end.
+        self.threads.extend(new);
     }
 
     fn clear(&mut self) {

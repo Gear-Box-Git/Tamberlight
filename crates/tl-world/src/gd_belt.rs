@@ -193,7 +193,7 @@ struct TamberBelt {
 #[godot_api]
 impl INode3D for TamberBelt {
     fn init(base: Base<Node3D>) -> Self {
-        let world = World::tamber();
+        let world = World::current();
         Self {
             base,
             rock_material: None,

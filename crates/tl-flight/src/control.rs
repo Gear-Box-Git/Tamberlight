@@ -339,7 +339,9 @@ impl Plant<'_> {
         } else {
             0.0
         };
-        Command { throttle: input.throttle, lift, push: DVec3::ZERO, rate, brake: input.translate.z.max(0.0) }
+        // Coming down to hover through thin air, brakes alone would carry the ship far past its pad.
+        let back = if input.lift_engines { input.translate.z.max(0.0) * spec.thrusters.push.z * self.thrusters } else { 0.0 };
+        Command { throttle: input.throttle, lift, push: DVec3::Z * back, rate, brake: input.translate.z.max(0.0) }
     }
 
     /// Cruise and the speed limiter.
