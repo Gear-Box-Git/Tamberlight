@@ -32,7 +32,7 @@ pub const FIGHT_SECONDS: f64 = 90.0;
 pub const DARK_SECONDS: f64 = 8.0;
 /// Seconds the ember stays at the place a ship left.
 pub const EMBER_SECONDS: f64 = 120.0;
-/// The same for anyone with a bounty.
+/// The same for anyone wanted by the law, with or without a bounty.
 pub const WANTED_EMBER_SECONDS: f64 = 600.0;
 /// Arrivals are spread this far to each side, metres, so nobody can wait on the exact spot.
 pub const SCATTER: f64 = 15_000.0;

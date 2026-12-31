@@ -50,7 +50,7 @@ Any of these keeps it from lighting. If it was already warming it goes out, **th
 ### No free escapes
 
 - To leave a fight a ship must go 90 seconds without a hit, then hold still with its panels open for its whole warm-up. Each new hit starts both again.
-- The ember lasts 2 minutes and shows the destination. **For anyone with a bounty it lasts 10 minutes** and is shown to marshals and hunters.
+- The ember lasts 2 minutes and shows the destination. **For anyone wanted, with or without a bounty, it lasts 10 minutes** and is shown to marshals and hunters.
 - A chaser with a Wick can read the ember and follow, at their own full cost. Arrivals are spread by 15 km, so nobody can wait on the exact spot.
 - The person's record, bounty and stolen goods cross with them. It is never a way to change shard.
 - Logging out while warming puts it out.
@@ -93,9 +93,9 @@ Nothing here is needed for milestone 1. Each row is work for the step that switc
 | Server, `tl-sim` | Keep a `wick::Wick` beside each `ShipState`, save it, and call `wick::step` where `tl_flight::step` is called. Work out `Hold`. Keep the pose in the System frame while a crossing is plotted. Roll `scatter`, and move riders and cargo with the ship. Make and expire embers |
 | `tl-core` | Messages: plot a crossing; `Snuffed` and `Crossed` events; ember as a thing in the world; `warmed`, `dark` in what everyone sees; glass, rest and trouble for the pilot |
 | Ship systems | Shares the long-drive bay, fuses and power, so there is no ninth part. Guns and shields off while `dark` is above 0. A damaged drive is already covered by `drive_ready` |
-| Market | Goods `lampstone` and `lampglass`. Suggested: lampstone 900 credits a tonne; 1,000 kg gives 45 kg of lampglass; lampglass about 45,000 a tonne, dearest at Sill and Hale. Rods can be stolen and smuggled |
+| Market | Goods `lampstone`, about 340 credits a tonne, and `lampglass`, about 45,000 a tonne. 1,000 kg of stone melts down to 10 kg of glass, so that melting a hold full pays about as well as other work. Glass is made at the Harrow refinery and dearest at the Grindstone, then Sill and Corrin Yards. Raw stone is banned on Corrin Ring because of its dust. Rods can be stolen and smuggled |
 | Jobs | Mining lampstone seams with masks; carrying rods; urgent runs that need a crossing |
-| Law | A marked ember for the wanted; tether as a marshal's tool |
+| Law | `tl_law::chase`: `Trail::leave` when a ship crosses, then `Trail::sight` with the two ember times; `Tethers::holds` gives `Hold::Tether` |
 | Cockpit and map | Glass left, crossings left, warm-up, rest, and the reason from `Wick::trouble` in plain words. The map shows both ways to travel with time and cost |
 | Ship models | A lit rod window in the long-drive bay, `light_*` lamps that can go out in order |
 | Sound and effects | As above |
