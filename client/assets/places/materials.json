@@ -63,6 +63,14 @@
   "tile": 1.5,
   "emit": 0.0
  },
+ "plate_rust": {
+  "color": "#7A4A34",
+  "rough": 0.8,
+  "metal": 0.2,
+  "tex": "metal_paint",
+  "tile": 3.0,
+  "emit": 0.0
+ },
  "yellow": {
   "color": "#B8923A",
   "rough": 0.5,
@@ -452,6 +460,22 @@
   "tex": null,
   "tile": 2.0,
   "emit": 1.4
+ },
+ "glow_dull": {
+  "color": "#B02A16",
+  "rough": 0.7,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.9
+ },
+ "glow_hot": {
+  "color": "#FF6A1E",
+  "rough": 0.6,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 3.0
  },
  "lamp_red": {
   "color": "#FF4A32",

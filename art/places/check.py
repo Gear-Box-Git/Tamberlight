@@ -48,7 +48,8 @@ def columns(boxes):
 
 
 def walk(name, out=OUT, verbose=True):
-    d = json.load(open(f"{out}/{name}.json"))
+    with open(f"{out}/{name}.json") as f:
+        d = json.load(f)
     pts = {p["name"]: p for p in d["points"]}
     boxes = []
     for c in d["colliders"]:
