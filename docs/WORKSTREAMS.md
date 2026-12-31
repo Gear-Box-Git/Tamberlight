@@ -14,7 +14,7 @@ Eighteen tracks. A to K build milestone 1. L to R run ahead of it, and nothing t
 | **F. Ships** | `art/ships`, `client/assets/ships`, `client/ships` | Tern inside and out with moving parts and detail levels; ship kit for the other 20 |
 | **G. Places** | `art/places`, `client/assets/places`, `client/places` | Corrin hangar and flat, Vantry pad, street and clinic |
 | **H. Interface** | `client/ui`, `client/assets/fonts` | HUD, cockpit screens, wrist device, menus, settings, remapping, subtitles |
-| **I. Jobs and money** | `crates/tl-jobs`, `crates/tl-ledger`, `crates/tl-social`, `data/social`, `data/jobs`, `data/goods`, `data/dialogue` | First delivery with guide, escrow ledger, crates, tower lines, contract framework |
+| **I. Jobs and money** | `crates/tl-jobs`, `crates/tl-ledger`, `crates/tl-social`, `crates/tl-server/src/circle.rs` (friends, parties and companies in the running server), `data/social`, `data/jobs`, `data/goods`, `data/dialogue` | First delivery with guide, escrow ledger, crates, tower lines, contract framework |
 | **J. Sound and effects** | `art/audio`, `client/assets/audio`, `client/audio`, `client/vfx` | Tern engine, silence to roar, re-entry glow, dust, footsteps, two music themes |
 | **K. Testing** | `crates/tl-bots`, `tests`, `tools/check` | Bot plays the whole delivery, bad networks, soak, animation checks, captures beside artifact pictures |
 
@@ -51,7 +51,7 @@ All shared types are in `crates/tl-core`, which compiles today. Each track expos
 Allowed crate dependencies. A crate may use any layer above its own, never its own layer or below:
 
 1. `tl-core`
-2. `tl-flight`, `tl-foot`, `tl-ledger`, `tl-gear`, `tl-systems`, `tl-animals`, `tl-law`, `tl-body`
+2. `tl-flight`, `tl-foot`, `tl-ledger`, `tl-gear`, `tl-systems`, `tl-animals`, `tl-law`, `tl-body`, `tl-match`
 3. `tl-world`, `tl-jobs`, `tl-social`, `tl-market`, `tl-residents`, `tl-store`, `tl-net`
 4. `tl-craft`, then `tl-bases`, which may use it: what players make and build
 5. `tl-sim`: one tick of a ship or person with everything around it, shared by server and client. Owned by D

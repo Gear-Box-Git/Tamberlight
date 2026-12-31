@@ -153,6 +153,8 @@ struct Ship {
     doors: CabinDoors,
     /// In flight when the server stopped, which forgets clearances: its next landing is free.
     excused: bool,
+    /// Who last sat down to fly it, and answers for how it lands.
+    pilot: Option<AccountId>,
 }
 
 /// Facts already reported, so each is reported once when it starts.
@@ -411,6 +413,12 @@ impl<S: Storage> Game<S> {
         if self.crates_lost {
             return Err(Refusal::Busy);
         }
+        // Someone who blocked them, or whom they blocked, is not there to trade with.
+        if let DealAsk::Swap { with } = ask {
+            if self.people.iter().any(|(a, p)| p.id == with && self.blocked(who, *a)) {
+                return Err(Refusal::Gone);
+            }
+        }
         if Deals::saves(&ask) {
             self.job_call(who)?;
         }
@@ -436,10 +444,10 @@ impl<S: Storage> Game<S> {
             self.job_call(who)?;
         }
         let ctx = tl_social::Ctx::new(tx, self.now);
-        let had: Vec<_> = self.people.keys().map(|a| (*a, self.jobs.ledger().credits(*a))).collect();
-        let paid_in = matches!(ask, SocialAsk::PayIn(_)); // the jobs tell of that one
+        let pays = matches!(ask, SocialAsk::Found { .. } | SocialAsk::PayOut { .. } | SocialAsk::Disband);
+        let had: Vec<_> = self.people.keys().filter(|_| pays).map(|a| (*a, self.jobs.ledger().credits(*a))).collect();
         let done = self.with_circles(|c, jobs, near| c.ask(jobs, near, ctx, who, ask)).unwrap_or(Err(Refusal::Invalid.into()));
-        for (to, before) in had.into_iter().filter(|_| !paid_in) {
+        for (to, before) in had {
             let balance = self.jobs.ledger().credits(to);
             if balance != before {
                 self.send(to, ToClient::Event(GameEvent::Paid { amount: balance - before, balance }));
@@ -475,14 +483,17 @@ impl<S: Storage> Game<S> {
         if minted { (1, Vec::new()) } else { c.split(who, &self.near(), self.now) }
     }
 
-    /// Asks for a borrowed ship back once it is no longer lent. Not in flight: the borrower lands first.
+    /// Asks for a borrowed ship back once it is no longer lent. In flight the borrower lands first, unless
+    /// the owner is aboard to take over.
     fn end_loans(&mut self) {
         if self.circles.is_none() {
             return;
         }
         let over = |(who, p): (&AccountId, &Person)| {
-            let ship = self.ships.get(&p.seat.as_ref().filter(|s| s.name == PILOT)?.ship)?;
-            (ship.state.on_ground() && !self.may_fly(*who, ship.owner)).then_some(*who)
+            let id = p.seat.as_ref().filter(|s| s.name == PILOT)?.ship;
+            let ship = self.ships.get(&id)?;
+            let owner_here = || self.people.get(&ship.owner).is_some_and(|o| o.gone.is_none() && o.pose().frame == FrameId::Interior(id));
+            ((ship.state.on_ground() || owner_here()) && !self.may_fly(*who, ship.owner)).then_some(*who)
         };
         let over: Vec<_> = self.people.iter().filter_map(over).collect();
         for who in over {
@@ -582,7 +593,7 @@ impl<S: Storage> Game<S> {
         let id = self.new_id();
         self.ships.insert(
             id,
-            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), excused: saved.is_some() },
+            Ship { item, owner, model, state, levers, at, was, doors: CabinDoors::default(), excused: saved.is_some(), pilot: None },
         );
         Ok(())
     }
@@ -797,6 +808,7 @@ impl<S: Storage> Game<S> {
         let id = p.id;
         self.send_seen(id, GameEvent::Seated { who: id, ship, seat: name.into() });
         if name == PILOT {
+            self.ships.get_mut(&ship).expect("found above").pilot = Some(who);
             self.report(Fact::Sat { who, ship: item });
         }
         Ok(())
@@ -1350,7 +1362,7 @@ impl<S: Storage> Game<S> {
 
     fn touch_down(&mut self, id: EntityId, station: usize, pad: u16) {
         let s = self.ships.get_mut(&id).expect("caller has just seen it");
-        let (item, owner, back) = (s.item, s.owner, s.at == Some(station));
+        let (item, last, back) = (s.item, s.pilot.unwrap_or(s.owner), s.at == Some(station));
         let excused = std::mem::take(&mut s.excused);
         s.at = Some(station);
         s.state.landing = None;
@@ -1362,7 +1374,7 @@ impl<S: Storage> Game<S> {
         if verdict == Landing::Unauthorised && !excused {
             let fine = self.jobs.content().new_player.landing_fine;
             let tx = TxId(rand::random());
-            let pilot = self.people.iter().find(|(_, p)| p.seat.as_ref().is_some_and(|s| s.ship == id && s.name == PILOT)).map_or(owner, |(a, _)| *a);
+            let pilot = self.people.iter().find(|(_, p)| p.seat.as_ref().is_some_and(|s| s.ship == id && s.name == PILOT)).map_or(last, |(a, _)| *a);
             if let Err(e) = self.jobs.fine(Ctx::new(tx, self.now), pilot, fine) {
                 log("landing fine", e);
             }

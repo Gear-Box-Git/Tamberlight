@@ -21,6 +21,7 @@ var amount := 100
 var named := false # the last request picked someone by name
 var _last := "" # what the last request was
 var _near_seen := 0
+var _asked_for := 0 # the company whose list we asked for when we had none
 var _confirm: UiPauseScreen.Confirm
 
 
@@ -59,13 +60,23 @@ func _do(what: Variant, by_name := false) -> void:
 	ask(what)
 
 
+## The server tells only those who have seen the list that it changed, so someone new to the company asks.
+func refresh() -> void:
+	if me().get("company") == null:
+		_asked_for = 0
+	elif roster().is_empty() and _asked_for != int(me()["company"]["id"]):
+		_asked_for = int(me()["company"]["id"])
+		_ask_company()
+	super()
+
+
 func explain(words: String) -> String:
 	match UiWords.REFUSALS.find_key(words):
-		"Gone": return "Nobody with that name is online." if named else "That is not on offer any more."
+		"Gone": return "Nobody with that name has played here." if named else "They cannot be asked now, or that is not on offer any more."
 		"Invalid" when named: return "More than one person has that name, or it is your own. Walk up to them and choose Nearby."
 		"Invalid" when _last == "Found": return "Give it a name of 3 to 32 letters and a tag of 2 to 5 capital letters or digits, both not in use yet."
 		"Invalid" when _last == "EditRank": return "A rank needs a name of 2 to 24 letters."
-		"NotAllowed": return "That is not allowed. One of you may have blocked the other, or your account may be too new to give that much."
+		"NotAllowed": return "That is not allowed. You may have blocked them, or your account may be too new to give that much. Ten finished jobs change that."
 		"NoSpace": return "There is no room for more."
 		"Busy": return "Not right now. Wait a minute and try again."
 	return words
@@ -178,7 +189,7 @@ func fill_lists() -> void:
 	var rows := listed(group)
 	# Things to do that belong to no one person come first.
 	var own: Array = {
-		FRIENDS: ["add", "Add a friend by name", "They have to be online"],
+		FRIENDS: ["add", "Add a friend by name", "Also when they are away"],
 		PARTY: ["own", "Your place in the party", ""] if not party().is_empty() else [],
 		COMPANY: ["own", me()["company"]["name"], "Tag %s" % me()["company"]["tag"]] if me().get("company") != null else ["new", "Start a company", "For %s credits" % UiWords.number(me()["founding_fee"])],
 	}.get(group, [])
@@ -296,6 +307,11 @@ func fill_detail() -> void:
 		_: _person(r["name"], _known(r), r)
 
 
+## Whoever sent an invitation.
+static func _by(p: Dictionary) -> Dictionary:
+	return {"type": "Known", "value": p["by"]}
+
+
 static func _known(p: Dictionary) -> Dictionary:
 	return {"type": "Known", "value": p["who"]}
 
@@ -330,17 +346,20 @@ func _question(kind: String, r: Dictionary) -> void:
 			foot_button("Say no", _do.bind({"type": "Unfriend", "value": r["who"]}))
 			_block_button(r["name"], _known(r))
 		"Party":
-			_head("%s's party" % r["name"], "People in a party see where the others are, talk from anywhere, and share the pay of jobs signed from now on." + (" You leave the party you are in." if not party().is_empty() else ""))
+			_head("%s's party" % r["name"], "People in a party see where the others are, talk from anywhere, and share the pay of jobs they sign with clients from now on." + (" You leave the party you are in." if not party().is_empty() else ""))
 			foot_button("Join", _do.bind({"type": "AnswerParty", "party": r["id"], "yes": true}))
 			foot_button("Say no", _do.bind({"type": "AnswerParty", "party": r["id"], "yes": false}))
+			_block_button(r["name"], _by(r))
 		"Link":
 			_head("Join up with %s" % r["name"], "Both parties see and hear each other, and each keeps its own pay.")
 			foot_button("Join up", _do.bind({"type": "AnswerLink", "value": true}))
 			foot_button("Say no", _do.bind({"type": "AnswerLink", "value": false}))
+			_block_button(r["name"], _by(r))
 		"Company":
 			_head(r["name"], "Members share a bank, as far as their rank allows. You can be in one company at a time.")
 			foot_button("Join", _do.bind({"type": "AnswerCompany", "company": r["id"], "yes": true}), me().get("company") != null)
 			foot_button("Say no", _do.bind({"type": "AnswerCompany", "company": r["id"], "yes": false}))
+			_block_button("whoever asked", _by(r))
 
 
 ## Someone under Friends, Nearby or Played with. `whom` is a `Whom`.
@@ -367,17 +386,20 @@ func _person(name: String, whom: Dictionary, r: Dictionary) -> void:
 	_block_button(name, whom)
 
 
-## The party tells us which body is whose.
+## The party and our friends tell us which body is whose.
 func _who_is(body: Variant) -> Variant:
 	for p: Dictionary in me().get("parties", []):
 		for m: Dictionary in p["members"]:
 			if body != null and m.get("body") == body:
 				return m["who"]
+	for f: Dictionary in me().get("friends", []):
+		if body != null and f.get("body") == body:
+			return f["who"]
 	return null
 
 
 func _block_button(name: String, whom: Dictionary) -> void:
-	foot_button("Block", _ask_first.bind("Block %s?" % name, "You do not hear each other any more, and neither can invite the other. It ends a friendship.", "Block", {"type": "Block", "who": whom, "yes": true}))
+	foot_button("Block", _ask_first.bind("Block %s?" % name, "You do not hear each other any more, and neither can invite the other. It ends a friendship, and one of you leaves the party you share. They are not told.", "Block", {"type": "Block", "who": whom, "yes": true}))
 
 
 func _own_party() -> void:
@@ -413,11 +435,14 @@ func _mate(m: Dictionary) -> void:
 	if m["lends"] and m["who"] != me()["you"] and ours:
 		_detail.add_child(UiKit.wrapped("Lets you fly their ships."))
 	if ours and leads():
-		var a := UiAmount.make("Shares of the pay", 1, 10, int(m["share"]))
+		var a := UiAmount.make("Shares of the pay", 1, 10, int(typed.get("share", m["share"])))
 		a.changed.connect(func(n: int) -> void:
-			var parts: Array = party()["members"].map(func(x: Dictionary) -> Array: return [x["who"], n if x["who"] == m["who"] else int(x["share"])])
-			_do({"type": "Split", "value": parts}))
+			typed["share"] = n
+			_redraw())
 		_foot.add_child(a)
+		if typed.get("share", int(m["share"])) != int(m["share"]):
+			var parts: Array = party()["members"].map(func(x: Dictionary) -> Array: return [x["who"], typed["share"] if x["who"] == m["who"] else int(x["share"])])
+			foot_button("Set it to %d" % typed["share"], _do.bind({"type": "Split", "value": parts}))
 	if m["who"] == me()["you"]:
 		return
 	if ours and leads():
@@ -429,6 +454,7 @@ func _mate(m: Dictionary) -> void:
 				foot_button("Send their party its own way", _do.bind({"type": "Unlink", "value": p["id"]}))
 	if not me()["friends"].any(func(f: Dictionary) -> bool: return f["who"] == m["who"]):
 		foot_button("Ask to be friends", _do.bind({"type": "Befriend", "value": _known(m)}))
+	_block_button(m["name"], _known(m))
 
 
 func _new_company() -> void:
@@ -479,6 +505,7 @@ func _colleague(m: Dictionary) -> void:
 		_amount("Credits")
 		foot_button("Pay them %s from the bank" % UiWords.number(amount), _do.bind({"type": "PayOut", "to": m["who"], "amount": amount}), amount > int(roster()["bank"]))
 	if rank <= my_rank():
+		_block_button(m["name"], _known(m))
 		return # nobody can act on their equals
 	if may("Ranks"):
 		if rank - 1 > my_rank():
@@ -489,6 +516,7 @@ func _colleague(m: Dictionary) -> void:
 			foot_button("Lower to %s" % ranks[rank + 1]["name"], _do.bind({"type": "SetRank", "who": m["who"], "rank": rank + 1}))
 	if may("Dismiss"):
 		foot_button("Send away", _ask_first.bind("Send %s away?" % m["name"], "They leave the company at once.", "Send away", {"type": "Dismiss", "value": m["who"]}))
+	_block_button(m["name"], _known(m))
 
 
 func _rank(at: int, r: Dictionary) -> void:

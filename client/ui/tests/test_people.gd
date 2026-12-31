@@ -80,7 +80,7 @@ func test_questions_come_first_and_get_answers() -> void:
 	_press(s, "Join")
 	same(_asked(s), {"type": "AnswerParty", "party": 72, "yes": true}, "joins that party")
 	s.link._on_reply(2, "Gone")
-	same(s.answer, "That is not on offer any more.", "a refusal shows by the button")
+	same(s.answer, "They cannot be asked now, or that is not on offer any more.", "a refusal shows by the button")
 	_shut(s)
 
 
@@ -96,7 +96,7 @@ func test_a_friend_by_name() -> void:
 	_press(s, "Ask them")
 	same(_asked(s), {"type": "Befriend", "value": {"type": "Named", "value": "Juno"}}, "the request")
 	s.link._on_reply(1, "Gone")
-	same(s.answer, "Nobody with that name is online.", "says what was wrong")
+	same(s.answer, "Nobody with that name has played here.", "says what was wrong")
 	_shut(s)
 
 
@@ -115,7 +115,7 @@ func test_only_what_you_may_do_is_offered() -> void:
 	_go(s, UiPeopleScreen.NEAR, "near:14")
 	check(not "Invite to your party" in _buttons(s) and not "Invite to Lamp and Line" in _buttons(s), "nor invite")
 	_go(s, UiPeopleScreen.COMPANY, "who:2")
-	same(_buttons(s), [], "the lowest rank does nothing to others")
+	same(_buttons(s), ["Block"], "the lowest rank does nothing to others")
 	_go(s, UiPeopleScreen.COMPANY, "own")
 	check("Leave the company" in _buttons(s) and not "End the company" in _buttons(s), "leaves, but cannot end it")
 	_shut(s)
@@ -152,6 +152,51 @@ func test_marks_and_money() -> void:
 	s.link._on_reply(2, "")
 	s.link.on_event({"type": "CompanyChanged"})
 	same(_asked(s), "ShowCompany", "looks up the bank again")
+	_shut(s)
+
+
+func test_someone_new_to_a_company_asks_for_its_list_once() -> void:
+	var facts := UiDemo.social()
+	var roster: Dictionary = facts["roster"]
+	facts.erase("roster")
+	var none := facts.duplicate()
+	none["company"] = null
+	var s := await _people(none)
+	same(s.link.game.asked.count("ShowCompany"), 0, "no company, nothing to ask")
+	s.state.take({"social": facts})
+	s.state.take({"social": facts.merged({"lends": true}, true)})
+	await frames(2)
+	same(s.link.game.asked.count("ShowCompany"), 1, "asks once")
+	s.state.take({"social": facts.merged({"roster": roster}, true)})
+	await frames(2)
+	_go(s, UiPeopleScreen.COMPANY, "own")
+	check("End the company" in _buttons(s), "and shows it")
+	_shut(s)
+
+
+func test_whoever_bothers_you_can_be_blocked() -> void:
+	var s := await _people()
+	_go(s, UiPeopleScreen.WAITING, "party:72")
+	_press(s, "Block")
+	s._confirm.yes.pressed.emit()
+	same(_asked(s), {"type": "Block", "who": {"type": "Known", "value": 7}, "yes": true}, "who sent it")
+	s.link._on_reply(1, "")
+	for at: Array in [[UiPeopleScreen.PARTY, "who:3"], [UiPeopleScreen.COMPANY, "who:4"]]:
+		_go(s, at[0], at[1])
+		check("Block" in _buttons(s), "in %s too" % at[0])
+	_shut(s)
+
+
+func test_shares_are_sent_once_they_are_chosen() -> void:
+	var s := await _people()
+	_go(s, UiPeopleScreen.PARTY, "who:3")
+	for n in 3:
+		for c in s._foot.get_children():
+			if c is UiAmount:
+				c.step(1)
+	same(_asked(s), null, "not at every step")
+	_press(s, "Set it to 4")
+	same(_asked(s), {"type": "Split", "value": [[1, 1], [2, 2], [3, 4]]}, "all at once")
 	_shut(s)
 
 

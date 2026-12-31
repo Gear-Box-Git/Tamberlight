@@ -24,6 +24,13 @@ pub struct Member {
     pub joined: u64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Invitation {
+    pub by: AccountId,
+    /// They can answer until then.
+    pub until: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Company {
     pub name: String,
@@ -32,8 +39,7 @@ pub struct Company {
     /// Highest first. The first is the head's and may do everything.
     pub ranks: Vec<Rank>,
     pub members: BTreeMap<AccountId, Member>,
-    /// Who was asked, and until when they can answer.
-    pub invited: BTreeMap<AccountId, u64>,
+    pub invited: BTreeMap<AccountId, Invitation>,
     /// The day, and how much each person took from the bank on it, also if they left since.
     pub spent: (u64, BTreeMap<AccountId, i64>),
     /// Key of the paint scheme all company ships can wear. Looks only.
@@ -74,7 +80,7 @@ impl Social {
     }
     /// Companies that wait for this person's answer.
     pub fn company_offers(&self, who: AccountId, now: u64) -> impl Iterator<Item = (u64, &Company)> + '_ {
-        self.companies.iter().filter(move |(_, x)| x.invited.get(&who).is_some_and(|until| *until > now)).map(|(id, x)| (*id, x))
+        self.companies.iter().filter(move |(_, x)| x.invited.get(&who).is_some_and(|i| i.until > now)).map(|(id, x)| (*id, x))
     }
     pub fn company_of(&self, who: AccountId) -> Option<(u64, &Company)> {
         self.companies.iter().find(|(_, c)| c.members.contains_key(&who)).map(|(id, c)| (*id, c))
@@ -108,7 +114,7 @@ impl Social {
             };
             c.entries.extend(Entry::credits(Holder::wallet(who), Holder::wallet(company_account(id)), s.rules.company.founding_fee));
             c.companies.insert(id, Some(company));
-            c.notices.push(Notice::CompanyChanged { company: id });
+            c.notices.extend([Notice::PersonChanged { who }, Notice::CompanyChanged { company: id }]);
             Ok(())
         })
     }
@@ -116,18 +122,23 @@ impl Social {
     pub fn recruit<S: Storage>(&mut self, l: &mut Ledger<S>, ctx: Ctx, by: AccountId, who: AccountId) -> Result<Outcome, SocialError> {
         self.change_company(l, ctx, by, |s, _, x, c| {
             x.needs(by, Right::Invite)?;
-            if s.blocked(by, who) {
+            if s.has_blocked(by, who) {
                 return Err(Refusal::NotAllowed);
+            }
+            if s.has_blocked(who, by) {
+                return Ok(()); // as if they never answered
             }
             if x.members.contains_key(&who) {
                 return Err(Refusal::Invalid);
             }
-            x.invited.retain(|_, until| *until > ctx.now);
+            x.invited.retain(|_, i| i.until > ctx.now);
             if x.members.len() + x.invited.len() >= s.rules.company.most && !x.invited.contains_key(&who) {
                 return Err(Refusal::NoSpace);
             }
-            x.invited.insert(who, ctx.now + s.rules.company.invite_days * 86_400);
-            c.notices.push(Notice::Asked { to: who, by, what: Asking::Company });
+            let until = ctx.now + s.rules.company.invite_days * 86_400;
+            if x.invited.insert(who, Invitation { by, until }).is_none() {
+                c.notices.push(Notice::Asked { to: who, by, what: Asking::Company });
+            }
             Ok(())
         })
     }
@@ -136,7 +147,7 @@ impl Social {
     pub fn join_company<S: Storage>(&mut self, l: &mut Ledger<S>, ctx: Ctx, who: AccountId, company: u64, yes: bool) -> Result<Outcome, SocialError> {
         self.act(l, ctx.tx, |s, _, c| {
             let mut x = s.companies.get(&company).cloned().ok_or(Refusal::Gone)?;
-            if x.invited.remove(&who).is_none_or(|until| until <= ctx.now) {
+            if x.invited.remove(&who).is_none_or(|i| i.until <= ctx.now) {
                 return Err(Refusal::Gone);
             }
             c.notices.push(Notice::PersonChanged { who });

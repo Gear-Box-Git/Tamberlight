@@ -595,8 +595,13 @@ fn blocked_means_blocked() {
     let (_, mut w) = world();
     w.company("Grey Heron", "GH", ANN, &[]).unwrap();
     w.s.block(&mut w.l, at("b", T0), BOB, ANN, true).unwrap();
-    assert_eq!(refused(w.s.invite(&mut w.l, at("1", T0), ANN, BOB)), Refusal::NotAllowed);
-    assert_eq!(refused(w.s.recruit(&mut w.l, at("2", T0), ANN, BOB)), Refusal::NotAllowed);
+    w.s.take_notices();
+    // Ann is not told, and Bob is not asked. Bob can lift it, so he is told.
+    assert_eq!(refused(w.s.invite(&mut w.l, at("1", T0), ANN, BOB)), Refusal::Gone);
+    assert_eq!(refused(w.s.invite(&mut w.l, at("1b", T0), BOB, ANN)), Refusal::NotAllowed);
+    w.s.recruit(&mut w.l, at("2", T0), ANN, BOB).unwrap();
+    assert!(!w.s.take_notices().iter().any(|n| matches!(n, Notice::Asked { .. })));
+    assert_eq!(w.s.company_offers(BOB, T0).count(), 0);
     w.s.ask_for_mentor(&mut w.l, at("3", T0), BOB, true).unwrap();
     assert_eq!(refused(w.s.start_lesson(&mut w.l, at("4", T0), ANN, BOB)), Refusal::NotAllowed);
     w.s.block(&mut w.l, at("c", T0), BOB, ANN, false).unwrap();
@@ -880,7 +885,8 @@ fn friendship_needs_two_and_blocking_ends_it() {
     s.block(&mut l, at("block", T0), ANN, BOB, true).unwrap();
     assert!(!s.friends(ANN, BOB) && !s.friends(BOB, ANN));
     assert_eq!(s.invites(ANN, T0).count(), 0);
-    assert_eq!(refused(s.befriend(&mut l, at("blocked", T0), BOB, ANN)), Refusal::NotAllowed);
+    s.befriend(&mut l, at("blocked", T0), BOB, ANN).unwrap();
+    assert!(s.person(ANN).unwrap().asked_by.is_empty(), "Ann is not asked, and Bob is not told why");
     s.block(&mut l, at("unblock", T0), ANN, BOB, false).unwrap();
     s.befriend(&mut l, at("sorry", T0), BOB, ANN).unwrap();
     s.unfriend(&mut l, at("no", T0), ANN, BOB).unwrap();

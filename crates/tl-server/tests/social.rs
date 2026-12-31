@@ -5,7 +5,7 @@ use std::{collections::HashMap, path::Path};
 use tl_core::{msg::*, social::*, AccountId, EntityId, FrameId, Pose, TxId};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
-use tl_ledger::{Entry, Holder, MemoryStorage, MINT};
+use tl_ledger::{Batch, Entry, Fault, Holder, Ledger, MemoryStorage, RecordChange, MINT};
 use tl_server::{
     game::{Game, Start, PILOT},
     preview::Preview,
@@ -34,6 +34,23 @@ fn open(disk: &MemoryStorage, on: bool) -> Play {
         game.turn_on(Preview::Social).unwrap();
     }
     Play { game, circles: HashMap::new(), crews: HashMap::new(), log: Vec::new() }
+}
+
+/// Ann with enough jobs behind her to give money freely, and 20,000 credits.
+fn settled_ann(disk: &MemoryStorage) -> Play {
+    let mut p = open(disk, true);
+    p.game.join(ANN, "Ann").unwrap();
+    p.game.give(TxId(77), &Entry::credits(Holder::wallet(MINT), Holder::wallet(ANN), 20_000));
+    p.game.save();
+    drop(p);
+    let mut l = Ledger::open(disk.clone()).unwrap();
+    let kind = tl_jobs::KIND_PLAYER;
+    let (key, was) = l.records(kind).unwrap().into_iter().next().unwrap();
+    let mut player: serde_json::Value = serde_json::from_slice(&was).unwrap();
+    player["done"] = serde_json::json!({ "courier_cake_for_pim": tl_jobs::SETTLED_AFTER_JOBS });
+    l.commit(Batch { tx: TxId(78), entries: vec![], records: vec![RecordChange::put(kind, key, serde_json::to_vec(&player).unwrap())] }).unwrap();
+    drop(l);
+    three(disk)
 }
 
 /// Three people online, each in their own ship.
@@ -78,7 +95,8 @@ impl Play {
     fn party(&mut self, leader: AccountId, other: AccountId, name: &str) {
         self.ask(leader, SocialAsk::Invite(Whom::Named(name.into()))).unwrap();
         self.run(30);
-        let party = self.circles[&other].invites[0].id;
+        let by = self.who(leader);
+        let party = self.circles[&other].invites.iter().find(|i| i.by == by).unwrap().id;
         self.ask(other, SocialAsk::AnswerParty { party, yes: true }).unwrap();
         self.run(30);
     }
@@ -139,7 +157,7 @@ fn friends_see_each_other_come_and_go_and_strangers_do_not() {
     assert!(p.circles[&ANN].friends[0].online && p.circles[&BOB].friends[0].online);
     p.game.quit(BOB);
     p.run(30);
-    assert_eq!(p.circles[&ANN].friends, [Contact { who: p.who(BOB), name: "Bob".into(), online: false }]);
+    assert_eq!(p.circles[&ANN].friends, [Contact { who: p.who(BOB), name: "Bob".into(), online: false, body: None }]);
 
     // After a restart, before Bob is back.
     drop(p);
@@ -197,7 +215,151 @@ fn someone_blocked_is_not_heard() {
     p.listen();
     let said = |e: &GameEvent| matches!(e, GameEvent::Said { .. });
     assert!(!p.heard(ANN, said) && p.heard(CAT, said));
-    assert_eq!(p.ask(BOB, SocialAsk::Invite(Whom::Named("Ann".into()))), Err(Refusal::NotAllowed));
+    // Nothing tells Bob that he is blocked, or whether Ann is here.
+    let ann = p.who(ANN);
+    let tries = |p: &mut Play| {
+        [
+            SocialAsk::Invite(Whom::Known(ann)),
+            SocialAsk::Befriend(Whom::Named("Ann".into())),
+            SocialAsk::Block { who: Whom::Named("Ann".into()), yes: false },
+        ]
+        .map(|a| p.ask(BOB, a))
+    };
+    p.log.clear();
+    let here = tries(&mut p);
+    assert_eq!(here, [Err(Refusal::Gone), Ok(()), Ok(())]);
+    p.run(60);
+    assert!(!p.heard(ANN, |e| matches!(e, GameEvent::Social(_))) && p.circles[&ANN].asking.is_empty());
+    p.game.quit(ANN);
+    p.run(60);
+    assert_eq!(tries(&mut p), here);
+}
+
+#[test]
+fn blocking_someone_in_the_party_takes_them_out_and_hides_you_from_them() {
+    let mut p = three(&MemoryStorage::new());
+    p.party(ANN, BOB, "Bob");
+    p.party(ANN, CAT, "Cat");
+    p.ask(ANN, SocialAsk::Lend(true)).unwrap();
+    p.ask(ANN, SocialAsk::Block { who: Whom::Named("Bob".into()), yes: true }).unwrap();
+    p.run(60);
+    assert_eq!(p.game.crew(ANN), [ANN, CAT]);
+    assert!(p.crews[&BOB].is_empty() && p.circles[&BOB].parties.is_empty());
+
+    // Cat may not bring them together again, neither in one party nor in two.
+    p.ask(ANN, SocialAsk::Lead(p.who(CAT))).unwrap();
+    p.ask(CAT, SocialAsk::Invite(Whom::Named("Bob".into()))).unwrap();
+    p.run(30);
+    let party = p.circles[&BOB].invites[0].id;
+    assert_eq!(p.ask(BOB, SocialAsk::AnswerParty { party, yes: true }), Err(Refusal::Gone));
+    let dan = AccountId(1003);
+    p.game.join(dan, "Dan").unwrap();
+    p.party(dan, BOB, "Bob");
+    p.ask(CAT, SocialAsk::Link(Whom::Named("Dan".into()))).unwrap();
+    p.ask(dan, SocialAsk::AnswerLink(true)).unwrap();
+    p.run(60);
+    let ann = p.who(ANN);
+    let cat = p.who(CAT);
+    assert!(p.crews[&BOB].iter().any(|w| w.who == cat) && p.crews[&BOB].iter().all(|w| w.who != ann));
+    let shown = p.circles[&BOB].parties.iter().flat_map(|c| &c.members).find(|m| m.who == ann).unwrap();
+    assert_eq!(shown.body, None);
+
+    // The leading party hears when one that follows it ends.
+    assert_eq!(p.circles[&CAT].parties.len(), 2);
+    p.ask(BOB, SocialAsk::LeaveParty).unwrap();
+    p.run(60);
+    assert_eq!(p.circles[&CAT].parties.len(), 1);
+}
+
+#[test]
+fn asking_again_and_again_pops_up_once_and_lapses() {
+    let mut p = three(&MemoryStorage::new());
+    p.log.clear();
+    let ann = p.who(ANN);
+    for _ in 0..2 {
+        p.ask(BOB, SocialAsk::Invite(Whom::Named("Ann".into()))).unwrap();
+        p.ask(BOB, SocialAsk::Befriend(Whom::Known(ann))).unwrap();
+        p.ask(BOB, SocialAsk::Unfriend(ann)).unwrap();
+        p.ask(BOB, SocialAsk::LeaveParty).unwrap();
+    }
+    assert_eq!(p.log.iter().filter(|(a, e)| *a == ANN && matches!(e, GameEvent::Social(SocialNews::Asked { .. }))).count(), 1);
+    p.party(CAT, BOB, "Bob");
+    p.ask(CAT, SocialAsk::Invite(Whom::Named("Ann".into()))).unwrap();
+    p.run(60);
+    assert_eq!(p.circles[&ANN].invites.iter().map(|i| i.by).collect::<Vec<_>>(), [p.who(CAT)]);
+    p.game.set_now(1_000 + 200);
+    p.run(60);
+    assert!(p.circles[&ANN].invites.is_empty() && p.game.crew(CAT).len() == 2);
+}
+
+#[test]
+fn a_request_that_worked_still_works_when_sent_again() {
+    let mut p = three(&MemoryStorage::new());
+    p.party(ANN, BOB, "Bob");
+    let ask = SocialAsk::Invite(Whom::Named("Cat".into()));
+    p.ask_as(ANN, 9, ask.clone()).unwrap();
+    p.game.quit(CAT);
+    p.ask_as(ANN, 9, ask.clone()).unwrap();
+    assert_eq!(p.ask(ANN, ask), Err(Refusal::Gone));
+}
+
+#[test]
+fn a_member_who_left_is_not_blamed_for_the_leaders_jobs() {
+    let mut p = three(&MemoryStorage::new());
+    p.party(ANN, BOB, "Bob");
+    p.game.offer_all_work(true);
+    p.game.give(TxId(77), &Entry::credits(Holder::wallet(MINT), Holder::wallet(ANN), 5_000));
+    let offer = p.game.jobs().offers(ANN).into_iter().find(|o| o.def == "courier_cake_for_pim").unwrap().id;
+    p.game.request(ANN, TxId(1), Action::AcceptJob { offer }).unwrap();
+    p.ask(BOB, SocialAsk::LeaveParty).unwrap();
+    p.game.request(ANN, TxId(2), Action::AbandonJob { job: offer }).unwrap();
+    let trust = |who| p.game.jobs().player(who).unwrap().trust.len();
+    assert_eq!((trust(ANN), trust(BOB)), (1, 0));
+}
+
+#[test]
+fn a_new_account_cannot_give_money_away_through_a_company() {
+    let mut p = three(&MemoryStorage::new());
+    p.game.give(TxId(77), &Entry::credits(Holder::wallet(MINT), Holder::wallet(ANN), 20_000));
+    assert_eq!(p.ask(ANN, SocialAsk::Found { name: "Mule".into(), tag: "MULE".into() }), Err(Refusal::NotAllowed));
+}
+
+#[test]
+fn a_company_tells_its_readers_and_loses_no_deposit() {
+    let disk = MemoryStorage::new();
+    let mut p = settled_ann(&disk);
+    p.ask(ANN, SocialAsk::Found { name: "Lamp".into(), tag: "LAMP".into() }).unwrap();
+    for name in ["Bob", "Cat"] {
+        p.ask(ANN, SocialAsk::Recruit(Whom::Named(name.into()))).unwrap();
+    }
+    p.run(30);
+    let company = p.circles[&BOB].offers[0].id;
+    p.ask(CAT, SocialAsk::Block { who: Whom::Known(p.circles[&CAT].offers[0].by), yes: true }).unwrap();
+    assert!(p.circles[&CAT].offers.is_empty(), "blocking takes away what they asked");
+    p.ask(BOB, SocialAsk::AnswerCompany { company, yes: true }).unwrap();
+    p.run(60);
+
+    let changed = |e: &GameEvent| matches!(e, GameEvent::Social(SocialNews::CompanyChanged));
+    p.ask(ANN, SocialAsk::ShowCompany).unwrap();
+    p.log.clear();
+    p.game.quit(BOB);
+    p.run(90);
+    assert_eq!(p.log.iter().filter(|(a, e)| *a == ANN && changed(e)).count(), 1);
+    // Many asks in one second are answered twice at most.
+    p.log.clear();
+    (0..10).for_each(|_| p.ask(ANN, SocialAsk::ShowCompany).unwrap());
+    p.run(60);
+    assert!((1..=2).contains(&p.log.iter().filter(|(_, e)| matches!(e, GameEvent::Social(SocialNews::Company(_)))).count()));
+
+    // The save worked but the server could not tell, and Ann pays in before anything else happens.
+    p.game.set_now(1_100);
+    disk.fail_after(0, Fault::AfterCommit);
+    assert!(p.ask(ANN, SocialAsk::Disband).is_err());
+    disk.restart();
+    assert_eq!(p.ask(ANN, SocialAsk::PayIn(500)), Err(Refusal::Gone));
+    p.run(60);
+    assert!(p.circles[&ANN].company.is_none());
+    assert_eq!(p.game.jobs().ledger().credits(tl_social::company_account(company)), 0);
 }
 
 #[test]
@@ -222,10 +384,13 @@ fn a_lent_ship_is_flown_by_the_party_and_given_back_on_the_ground() {
     let flies = |p: &Play| p.crews[&ANN].iter().any(|w| w.doing == Doing::Flying);
     assert!(flies(&p));
 
-    // Taken back in the air: nobody is thrown out of the seat until the ship is down.
+    // Taken back in the air: nobody is thrown out of the seat until the ship is down, unless the owner
+    // is there to take it.
     let item = p.ship(ANN).0;
     let home = p.game.ship(item).unwrap().1.clone();
     p.game.ship_mut(item).unwrap().pose.pos += DVec3::Y * 3_000.0;
+    let aboard = Pose { pos: seat + DVec3::new(0.0, 0.0, 4.0), ..beside };
+    p.game.move_person(ANN, home.pose);
     p.run(1);
     p.ask(ANN, SocialAsk::Lend(false)).unwrap();
     p.run(60);
@@ -234,6 +399,15 @@ fn a_lent_ship_is_flown_by_the_party_and_given_back_on_the_ground() {
     p.run(90);
     assert!(!flies(&p));
     assert_eq!(sit(&mut p), Err(Refusal::NotAllowed));
+
+    p.ask(ANN, SocialAsk::Lend(true)).unwrap();
+    sit(&mut p).unwrap();
+    p.game.ship_mut(item).unwrap().pose.pos += DVec3::Y * 3_000.0;
+    p.game.move_person(ANN, aboard);
+    p.run(1);
+    p.ask(ANN, SocialAsk::Lend(false)).unwrap();
+    p.run(60);
+    assert!(!p.game.ship(item).unwrap().1.on_ground() && !flies(&p));
 }
 
 #[test]
@@ -260,9 +434,7 @@ fn someone_who_stays_away_leaves_the_party_also_after_a_restart() {
 #[test]
 fn a_company_keeps_its_money_through_a_crash_and_a_repeated_request() {
     let disk = MemoryStorage::new();
-    let mut p = three(&disk);
-    let rich = Entry::credits(Holder::wallet(MINT), Holder::wallet(ANN), 20_000);
-    p.game.give(TxId(77), &rich);
+    let mut p = settled_ann(&disk);
     let had = p.game.jobs().ledger().credits(ANN);
     p.ask(ANN, SocialAsk::Found { name: "Lamp & Line".into(), tag: "LAMP".into() }).unwrap();
     let fee = tl_social::Rules::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")).unwrap().company.founding_fee;
@@ -275,8 +447,9 @@ fn a_company_keeps_its_money_through_a_crash_and_a_repeated_request() {
     assert_eq!(p.circles[&BOB].company.as_ref().unwrap().tag, "LAMP");
     // A lowest rank cannot take money, and a new account can only give a little.
     let bob = p.who(BOB);
+    p.game.give(TxId(79), &Entry::credits(Holder::wallet(MINT), Holder::wallet(BOB), 20_000));
     assert_eq!(p.ask(BOB, SocialAsk::PayOut { to: bob, amount: 1 }), Err(Refusal::NotAllowed));
-    assert_eq!(p.ask(ANN, SocialAsk::PayIn(15_000)), Err(Refusal::NotAllowed));
+    assert_eq!(p.ask(BOB, SocialAsk::PayIn(15_000)), Err(Refusal::NotAllowed));
     let bank = |p: &mut Play| {
         p.log.clear();
         p.ask(ANN, SocialAsk::ShowCompany).unwrap();

@@ -27,8 +27,11 @@ impl Social {
             if by == who || s.friends(by, who) {
                 return Err(Refusal::Invalid);
             }
-            if s.blocked(by, who) {
+            if s.has_blocked(by, who) {
                 return Err(Refusal::NotAllowed);
+            }
+            if s.has_blocked(who, by) {
+                return Ok(()); // as if they were asked and never answered
             }
             let most = s.rules.friend.most;
             let me = s.person_in(c, by);
@@ -79,13 +82,25 @@ impl Social {
         any
     }
 
+    pub fn has_blocked(&self, a: AccountId, b: AccountId) -> bool {
+        self.people.get(&a).is_some_and(|p| p.blocked.contains(&b))
+    }
     /// True if either has blocked the other.
     pub fn blocked(&self, a: AccountId, b: AccountId) -> bool {
-        let has = |x, y| self.people.get(&x).is_some_and(|p| p.blocked.contains(&y));
-        has(a, b) || has(b, a)
+        self.has_blocked(a, b) || self.has_blocked(b, a)
+    }
+    /// `by` can lift their own block. One by the other looks as if `who` were not there, so that nobody
+    /// learns from a refusal who has blocked them.
+    pub(crate) fn unblocked(&self, by: AccountId, who: AccountId) -> Result<(), Refusal> {
+        match (self.has_blocked(by, who), self.has_blocked(who, by)) {
+            (true, _) => Err(Refusal::NotAllowed),
+            (_, true) => Err(Refusal::Gone),
+            _ => Ok(()),
+        }
     }
 
-    /// Blocking also ends a friendship, and withdraws whatever either has asked the other.
+    /// Blocking also ends a friendship, withdraws whatever either has asked the other, and takes one of
+    /// them out of a party they share: the other if `by` leads it, or else `by`.
     pub fn block<S: Storage>(&mut self, l: &mut Ledger<S>, ctx: Ctx, by: AccountId, who: AccountId, yes: bool) -> Result<Outcome, SocialError> {
         self.act(l, ctx.tx, |s, _, c| {
             if by == who {
@@ -99,17 +114,36 @@ impl Social {
             } else {
                 p.blocked.insert(who);
                 s.part_ways(by, who, c);
-                for (id, p) in s.parties.iter().filter(|(_, p)| (p.leader == who && p.invited.contains_key(&by)) || (p.leader == by && p.invited.contains_key(&who))) {
-                    let mut p = p.clone();
-                    p.invited.remove(if p.leader == who { &by } else { &who });
-                    c.parties.insert(*id, Some(p));
-                    c.notices.push(Notice::PartyChanged { party: *id });
-                    c.notices.push(Notice::PersonChanged { who });
+                s.withdraw_asks(by, who, c);
+                if let Some((_, p)) = s.party_of(by).filter(|(_, p)| p.has(who)) {
+                    s.quit(if p.leader == by { who } else { by }, ctx.now, c);
                 }
             }
             c.notices.push(Notice::PersonChanged { who: by });
             Ok(())
         })
+    }
+
+    fn withdraw_asks(&self, a: AccountId, b: AccountId, c: &mut crate::Change) {
+        let pair = |x: AccountId, y: AccountId| (x == a && y == b) || (x == b && y == a);
+        for (id, p) in &self.parties {
+            let mut q = p.clone();
+            q.invited.retain(|who, _| !pair(p.leader, *who));
+            q.link_offer = q.link_offer.filter(|o| self.parties.get(&o.0).is_none_or(|by| !pair(by.leader, p.leader)));
+            if q != *p {
+                c.notices.extend(p.invited.keys().map(|who| Notice::PersonChanged { who: *who }));
+                c.notices.push(Notice::PartyChanged { party: *id });
+                c.parties.insert(*id, Some(q));
+            }
+        }
+        for (id, x) in &self.companies {
+            if x.invited.iter().any(|(who, i)| pair(i.by, *who)) {
+                let mut y = x.clone();
+                y.invited.retain(|who, i| !pair(i.by, *who));
+                c.notices.extend([a, b].map(|who| Notice::PersonChanged { who }));
+                c.companies.insert(*id, Some(y));
+            }
+        }
     }
 
     /// Whether this person's party may fly their ships.
@@ -125,7 +159,7 @@ impl Social {
     /// Whether `who` may sit down to fly a ship that `owner` owns.
     pub fn may_fly(&self, who: AccountId, owner: AccountId, now: u64) -> bool {
         let lent = || self.people.get(&owner).is_some_and(|p| p.lends) && self.party_of(owner).is_some_and(|(_, p)| p.has(who));
-        who == owner || (lent() && self.may_take(who, owner, now))
+        who == owner || (lent() && !self.blocked(who, owner) && self.may_take(who, owner, now))
     }
 
     fn change_person<S: Storage>(&mut self, l: &mut Ledger<S>, ctx: Ctx, who: AccountId, f: impl FnOnce(&mut crate::Person)) -> Result<(), SocialError> {

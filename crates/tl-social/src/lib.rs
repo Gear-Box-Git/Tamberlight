@@ -14,7 +14,7 @@ mod party;
 mod rules;
 mod war;
 
-pub use company::{company_account, Company, Member, Rank};
+pub use company::{company_account, Company, Invitation, Member, Rank};
 pub use mentor::{Lesson, Person};
 pub use party::{Marker, Party};
 pub use rules::{CompanyRules, FriendRules, MentorRules, PartyRules, Rules, WarRules};
@@ -116,6 +116,8 @@ pub struct Social {
     pub(crate) companies: BTreeMap<u64, Company>,
     pub(crate) wars: BTreeMap<u64, War>,
     pub(crate) people: BTreeMap<AccountId, Person>,
+    /// Which party each person is in, worked out from `parties`.
+    in_party: BTreeMap<AccountId, u64>,
     notices: Vec<Notice>,
     /// `Ledger::reloads` when the rest was last read.
     loaded: Option<u64>,
@@ -123,7 +125,7 @@ pub struct Social {
 
 impl Social {
     pub fn open<S: Storage>(ledger: &mut Ledger<S>, rules: Rules) -> Result<Self, SocialError> {
-        let mut s = Self { rules, parties: BTreeMap::new(), companies: BTreeMap::new(), wars: BTreeMap::new(), people: BTreeMap::new(), notices: Vec::new(), loaded: None };
+        let mut s = Self { rules, parties: BTreeMap::new(), companies: BTreeMap::new(), wars: BTreeMap::new(), people: BTreeMap::new(), in_party: BTreeMap::new(), notices: Vec::new(), loaded: None };
         s.ready(ledger)?;
         s.notices.clear();
         Ok(s)
@@ -136,8 +138,13 @@ impl Social {
         &self.rules
     }
 
-    /// Reads everything again after a storage failure left it unclear what was saved.
-    fn ready<S: Storage>(&mut self, ledger: &mut Ledger<S>) -> Result<(), SocialError> {
+    fn sort_people(&mut self) {
+        self.in_party = self.parties.iter().flat_map(|(id, p)| p.members.iter().map(|m| (m.0, *id))).collect();
+    }
+
+    /// Reads everything again after a storage failure left it unclear what was saved. Every call that
+    /// changes something does this first; whatever reads before that must do it itself.
+    pub fn ready<S: Storage>(&mut self, ledger: &mut Ledger<S>) -> Result<(), SocialError> {
         if ledger.needs_reload() {
             ledger.reload()?;
         }
@@ -147,6 +154,7 @@ impl Social {
             self.companies = load(ledger, KIND_COMPANY, number)?;
             self.wars = load(ledger, KIND_WAR, number)?;
             self.people = load(ledger, KIND_PERSON, |k| u128::from_str_radix(k, 16).ok().map(AccountId))?;
+            self.sort_people();
             self.loaded = Some(ledger.reloads());
             self.notices.push(Notice::Reloaded);
         }
@@ -173,7 +181,10 @@ impl Social {
             Err(LedgerError::NotHeld { .. }) => return Err(Refusal::Gone.into()),
             Err(e) => return Err(e.into()),
         }
-        update(&mut self.parties, c.parties);
+        if !c.parties.is_empty() {
+            update(&mut self.parties, c.parties);
+            self.sort_people();
+        }
         update(&mut self.companies, c.companies);
         update(&mut self.wars, c.wars);
         update(&mut self.people, c.people);

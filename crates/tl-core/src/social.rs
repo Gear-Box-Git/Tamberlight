@@ -14,13 +14,13 @@ pub enum Whom {
     Known(Who),
     /// Someone in sight.
     Near(EntityId),
-    /// Someone online, by their full name.
+    /// Someone who has played here, by their full name.
     Named(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum SocialAsk {
-    /// Answered with `SocialNews::Company`.
+    /// Answered with `SocialNews::Company`, once a second at most.
     ShowCompany,
     /// Asks to be friends, or says yes to someone who asked.
     Befriend(Whom),
@@ -65,7 +65,7 @@ pub enum SocialNews {
     /// Where the others in your party and those linked with it are. Every second while it changes.
     Crew(Vec<Whereabouts>),
     Company(Option<Box<CompanyCard>>),
-    /// The company's card is out of date. Ask again if it is on screen.
+    /// The company's card is out of date. Ask again if it is on screen. Sent once for each card.
     CompanyChanged,
     /// Someone asks you something. The question itself is in `Circle`.
     Asked { by: String, what: Asking },
@@ -107,12 +107,16 @@ pub struct Contact {
     pub name: String,
     /// Only ever true for a friend.
     pub online: bool,
+    /// Their body in the world, for a friend who is online.
+    pub body: Option<EntityId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Invite {
     /// The party or company.
     pub id: u64,
+    /// Who asks, to be able to block them.
+    pub by: Who,
     /// The leader's name, or the company's.
     pub name: String,
 }

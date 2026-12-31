@@ -96,6 +96,17 @@ Something people bump into also goes in `Game::around`, which `step_person` gets
 - Connection lost: `leave`. The body stays for five minutes, so do not clean up yet.
 - Body removed: the first lines of `step`. Close whatever they had open here.
 
+## Friends, parties and companies
+
+`src/circle.rs`, switched on with `--preview social`. Without it, `Game::blocked` is false and `Game::crew` is only the player, so call them without asking whether it is on.
+
+- `Game::blocked(a, b)`: ask before one player's words, voice, request or trade reaches another. When the other did the blocking, answer as if they were not there.
+- `Game::crew(who)`: everyone in their party and those linked with it.
+- Other players are named by `Who`, never by account.
+- Players see where someone is only inside a party, and whether they are online only as a friend, in the party or in the company.
+
+Known limits: a borrower who never lands keeps a lent ship until the owner comes aboard. Contracts between players are not shared with the party. Two players can have the same name, and then neither can be found by it.
+
 ## Tests that every feature needs
 
 - With the feature off, nothing changes: the tests in `tests/game.rs` pass untouched.

@@ -135,7 +135,8 @@ impl<S: Storage> Jobs<S> {
         }
     }
 
-    pub(crate) fn is_new(&self, who: AccountId) -> bool {
+    /// New accounts can only give a little away each day.
+    pub fn is_new(&self, who: AccountId) -> bool {
         self.players.get(&who).is_none_or(|p| p.done.values().sum::<u32>() < SETTLED_AFTER_JOBS)
     }
 

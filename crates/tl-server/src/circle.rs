@@ -3,7 +3,7 @@
 //!
 //! The rules are in `tl-social`. This turns what players ask into calls to them, and tells each player
 //! what they may know: names of the people they deal with, but whether someone is online only to
-//! friends, the party and the company, and where they are only to the party.
+//! friends, the party and the company, never to someone they blocked, and where they are only to the party.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tl_core::{msg::Refusal, social::*, AccountId, EntityId, FrameId, Pose, TxId};
@@ -13,6 +13,8 @@ use tl_social::{company_account, Ctx, Marker, Notice, Rank, Rules, Social, Socia
 
 /// Someone away this long leaves their party, in seconds. Their body waits five minutes before that.
 const AWAY: u64 = 300;
+/// How often one player's questions may pop up on another's screen, in seconds.
+const POP_UP: u64 = 180;
 /// Names shown under "played with".
 const MOST_MET: usize = 20;
 
@@ -38,6 +40,14 @@ pub struct Circles {
     away: BTreeMap<AccountId, u64>,
     /// What each player was last told about where the others are.
     told: BTreeMap<AccountId, Vec<Whereabouts>>,
+    /// When someone last had a pop-up about another's question: to, by.
+    asked: HashMap<(AccountId, AccountId), u64>,
+    /// Who was last told of their company, when, and has heard of no change since.
+    reading: BTreeMap<AccountId, u64>,
+    /// Who waits for their company's card.
+    want_card: BTreeSet<AccountId>,
+    /// Companies whose card has changed since the last `step`.
+    changed: BTreeSet<u64>,
     out: Vec<(AccountId, SocialNews)>,
 }
 
@@ -58,7 +68,18 @@ impl Circles {
     pub fn open<S: Storage>(jobs: &mut Jobs<S>, rules: Rules) -> Result<Self, SocialError> {
         let social = Social::open(jobs.ledger_mut(), rules)?;
         let known = social.people().map(|a| (who(a), a)).collect();
-        Ok(Self { social, known, dirty: BTreeSet::new(), away: BTreeMap::new(), told: BTreeMap::new(), out: Vec::new() })
+        Ok(Self {
+            social,
+            known,
+            dirty: BTreeSet::new(),
+            away: BTreeMap::new(),
+            told: BTreeMap::new(),
+            asked: HashMap::new(),
+            reading: BTreeMap::new(),
+            want_card: BTreeSet::new(),
+            changed: BTreeSet::new(),
+            out: Vec::new(),
+        })
     }
 
     pub fn social(&self) -> &Social {
@@ -91,7 +112,10 @@ impl Circles {
         self.told.remove(&me);
         let named = self.social.named(jobs.ledger_mut(), ctx, me, &town.name(me).unwrap_or_default());
         self.came_or_went(me);
-        self.flush(town, ctx.now);
+        // The others hear with the next `step`, all at once when many come back together.
+        self.sort_notices(town, ctx.now);
+        self.dirty.remove(&me);
+        self.show(town, me, ctx.now);
         named
     }
 
@@ -104,6 +128,9 @@ impl Circles {
         self.dirty.insert(me);
         self.dirty.extend(self.social.person(me).into_iter().flat_map(|p| &p.friends));
         self.dirty.extend(self.social.crew_of(me));
+        self.changed.extend(self.social.company_of(me).map(|(id, _)| id));
+        self.reading.remove(&me);
+        self.want_card.remove(&me);
     }
 
     /// Whether an ask leaves something in the save, and so has to be limited.
@@ -114,7 +141,10 @@ impl Circles {
     pub fn ask<S: Storage>(&mut self, jobs: &mut Jobs<S>, town: &impl Town, ctx: Ctx, me: AccountId, ask: SocialAsk) -> Result<(), SocialError> {
         let done = self.carry_out(jobs, town, ctx, me, ask);
         // Whoever asked sees the answer at once; news that a hundred others get too can wait a second.
-        self.sort_notices(town);
+        self.sort_notices(town, ctx.now);
+        if self.social.company_of(me).is_some_and(|(id, _)| self.changed.contains(&id)) && self.reading.remove(&me).is_some() {
+            self.out.push((me, SocialNews::CompanyChanged));
+        }
         // A refusal can mean that what they were looking at is out of date.
         if self.dirty.remove(&me) || done.is_err() {
             self.show(town, me, ctx.now);
@@ -123,22 +153,40 @@ impl Circles {
     }
 
     fn carry_out<S: Storage>(&mut self, jobs: &mut Jobs<S>, town: &impl Town, ctx: Ctx, me: AccountId, ask: SocialAsk) -> Result<(), SocialError> {
+        if ask == SocialAsk::ShowCompany {
+            // The first in a second is answered at once, any more with the next `step`.
+            if self.reading.get(&me) == Some(&ctx.now) {
+                self.want_card.insert(me);
+            } else {
+                self.show_card(jobs, town, me, ctx.now);
+            }
+            return Ok(());
+        }
+        // One that already worked must not be answered with what is true now.
+        self.social.ready(jobs.ledger_mut())?;
+        if jobs.ledger_mut().applied(ctx.tx)?.is_some() {
+            return Ok(());
+        }
         // The company's bank is filled through the job rules, which limit what new accounts give away.
         if let SocialAsk::PayIn(amount) = ask {
             let company = self.social.may_pay_in(me, ctx.now)?;
             let to = company_account(company);
             jobs.pay_into(tl_jobs::Ctx::new(ctx.tx, ctx.now), me, to, amount).map_err(job_refusal)?;
-            self.company_changed(company);
+            self.changed.insert(company);
             return Ok(());
+        }
+        if matches!(ask, SocialAsk::Found { .. }) && jobs.is_new(me) {
+            return Err(Refusal::NotAllowed.into()); // the fee is a gift like any other
         }
         let l = jobs.ledger_mut();
         let known = |w: Who| self.known.get(&w).copied().ok_or(Refusal::Gone);
         let find = |w: Whom| match w {
             Whom::Known(w) => known(w),
             Whom::Near(body) => town.seen(me, body).ok_or(Refusal::Gone),
+            // Whether they are online or not, since the answer would tell.
             Whom::Named(name) => {
                 let name = name.trim().to_lowercase();
-                let mut same = town.online().into_iter().filter(|a| town.name(*a).is_some_and(|n| n.to_lowercase() == name));
+                let mut same = self.social.people().filter(|a| !name.is_empty() && self.social.person(*a).is_some_and(|p| p.name.to_lowercase() == name));
                 match (same.next(), same.next()) {
                     (Some(one), None) => Ok(one),
                     (None, _) => Err(Refusal::Gone),
@@ -146,21 +194,22 @@ impl Circles {
                 }
             }
         };
+        // Found first, because the rules cannot be read while they change.
+        let whom = match &ask {
+            SocialAsk::Befriend(w) | SocialAsk::Block { who: w, .. } | SocialAsk::Invite(w) | SocialAsk::Link(w) | SocialAsk::Recruit(w) => Some(find(w.clone())?),
+            _ => None,
+        };
+        let them = || whom.ok_or(Refusal::Gone);
         let s = &mut self.social;
         match ask {
-            SocialAsk::ShowCompany => {
-                let card = self.card(jobs, town, me).map(Box::new);
-                self.out.push((me, SocialNews::Company(card)));
-                return Ok(());
-            }
-            SocialAsk::PayIn(_) => unreachable!("done above"),
-            SocialAsk::Befriend(w) => s.befriend(l, ctx, me, find(w)?),
+            SocialAsk::ShowCompany | SocialAsk::PayIn(_) => unreachable!("done above"),
+            SocialAsk::Befriend(_) => s.befriend(l, ctx, me, them()?),
             SocialAsk::Unfriend(w) => s.unfriend(l, ctx, me, known(w)?),
-            SocialAsk::Block { who, yes } => s.block(l, ctx, me, find(who)?, yes),
+            SocialAsk::Block { yes, .. } => s.block(l, ctx, me, them()?, yes),
             SocialAsk::Lend(yes) => s.lend(l, ctx, me, yes),
 
-            SocialAsk::Invite(w) => {
-                let them = find(w)?;
+            SocialAsk::Invite(_) => {
+                let them = them()?;
                 // Nobody away could answer in time.
                 town.body(them).ok_or(Refusal::Gone)?;
                 s.invite(l, ctx, me, them)
@@ -177,13 +226,13 @@ impl Circles {
             // Others may not know of that ship, and it flies off with the mark.
             SocialAsk::Mark(Some(Marked { at: Pose { frame: FrameId::Interior(_), .. }, .. })) => return Err(Refusal::Invalid.into()),
             SocialAsk::Mark(m) => s.mark(l, ctx, me, m.map(|m| Marker { at: m.at, label: m.label })),
-            SocialAsk::Link(w) => s.offer_link(l, ctx, me, find(w)?),
+            SocialAsk::Link(_) => s.offer_link(l, ctx, me, them()?),
             SocialAsk::AnswerLink(true) => s.accept_link(l, ctx, me),
             SocialAsk::AnswerLink(false) => s.refuse_link(l, ctx, me),
             SocialAsk::Unlink(which) => s.unlink(l, ctx, me, which),
 
             SocialAsk::Found { name, tag } => s.found(l, ctx, me, &name, &tag),
-            SocialAsk::Recruit(w) => s.recruit(l, ctx, me, find(w)?),
+            SocialAsk::Recruit(_) => s.recruit(l, ctx, me, them()?),
             SocialAsk::AnswerCompany { company, yes } => s.join_company(l, ctx, me, company, yes),
             SocialAsk::LeaveCompany => s.leave_company(l, ctx, me),
             SocialAsk::Dismiss(w) => s.dismiss(l, ctx, me, known(w)?),
@@ -201,12 +250,30 @@ impl Circles {
     pub fn step<S: Storage>(&mut self, jobs: &mut Jobs<S>, town: &impl Town, now: u64) -> Result<(), SocialError> {
         let done = self.social.update(jobs.ledger_mut(), now).and_then(|()| self.drop_the_absent(jobs, town, now));
         self.flush(town, now);
-        for me in town.online() {
+        for id in std::mem::take(&mut self.changed) {
+            let Some(x) = self.social.company(id) else { continue };
+            let told = x.members.keys().filter(|a| self.reading.remove(a).is_some());
+            self.out.extend(told.map(|a| (*a, SocialNews::CompanyChanged)));
+        }
+        for me in std::mem::take(&mut self.want_card) {
+            self.show_card(jobs, town, me, now);
+        }
+        self.asked.retain(|_, at| now < *at + POP_UP);
+
+        let online = town.online();
+        let mut crews: HashMap<u64, Vec<AccountId>> = HashMap::new();
+        let mut places: HashMap<AccountId, Whereabouts> = HashMap::new();
+        for (id, p) in self.social.parties() {
+            crews.entry(p.follows.unwrap_or(id)).or_default().extend(p.members.iter().map(|m| m.0));
+            places.extend(p.members.iter().map(|m| (m.0, self.whereabouts(town, m.0))));
+        }
+        for me in online {
             let mut now_at = Vec::new();
-            if self.social.party_of(me).is_some() {
-                now_at = self.social.crew_of(me).into_iter().filter(|a| *a != me).map(|a| self.whereabouts(town, a)).collect();
-                let mine = self.whereabouts(town, me);
-                now_at.extend(mine.mark.is_some().then_some(Whereabouts { at: None, ..mine }));
+            if let Some((id, p)) = self.social.party_of(me) {
+                let crew = &crews[&p.follows.unwrap_or(id)];
+                now_at = crew.iter().filter(|a| **a != me && !self.social.blocked(me, **a)).map(|a| places[a].clone()).collect();
+                let mine = &places[&me];
+                now_at.extend(mine.mark.is_some().then(|| Whereabouts { at: None, ..mine.clone() }));
             }
             if self.told.get(&me).is_none_or(Vec::is_empty) && now_at.is_empty() {
                 continue;
@@ -233,26 +300,33 @@ impl Circles {
         self.away.retain(|a, _| gone.contains(a));
         for a in gone {
             if now >= *self.away.entry(a).or_insert(now) + AWAY {
-                self.social.leave_party(jobs.ledger_mut(), Ctx::new(TxId(rand::random()), now), a)?;
+                match self.social.leave_party(jobs.ledger_mut(), Ctx::new(TxId(rand::random()), now), a) {
+                    // Their party ended when the one before them left.
+                    Ok(_) | Err(SocialError::Refused(_)) => {}
+                    Err(e) => return Err(e),
+                }
                 self.away.remove(&a);
             }
         }
         Ok(())
     }
 
-    fn company_changed(&mut self, company: u64) {
-        let Some(x) = self.social.company(company) else { return };
-        self.out.extend(x.members.keys().map(|a| (*a, SocialNews::CompanyChanged)));
-        self.dirty.extend(x.members.keys());
+    fn show_card<S: Storage>(&mut self, jobs: &Jobs<S>, town: &impl Town, me: AccountId, now: u64) {
+        let card = self.card(jobs, town, me).map(Box::new);
+        self.reading.insert(me, now);
+        self.out.push((me, SocialNews::Company(card)));
     }
 
     /// Works out from the rules' notices who has to be told afresh.
-    fn sort_notices(&mut self, town: &impl Town) {
+    fn sort_notices(&mut self, town: &impl Town, now: u64) {
         for n in self.social.take_notices() {
             match n {
                 Notice::Asked { to, by, what } => {
                     self.dirty.extend([to, by]);
-                    self.out.push((to, SocialNews::Asked { by: self.name(by), what }));
+                    if self.asked.get(&(to, by)).is_none_or(|at| now >= *at + POP_UP) {
+                        self.asked.insert((to, by), now);
+                        self.out.push((to, SocialNews::Asked { by: self.name(by), what }));
+                    }
                 }
                 Notice::PersonChanged { who } => drop(self.dirty.insert(who)),
                 Notice::PartyChanged { party } => {
@@ -263,8 +337,11 @@ impl Circles {
                         }
                     }
                 }
-                Notice::CompanyChanged { company } => self.company_changed(company),
-                Notice::Reloaded => self.dirty.extend(town.online()),
+                Notice::CompanyChanged { company } => drop(self.changed.insert(company)),
+                Notice::Reloaded => {
+                    self.dirty.extend(town.online());
+                    self.changed.extend(town.online().into_iter().filter_map(|a| Some(self.social.company_of(a)?.0)));
+                }
                 // Not joined to the server yet.
                 Notice::WarChanged { .. } | Notice::WarOver { .. } | Notice::ItemMoved { .. } | Notice::LookEarned { .. } | Notice::LessonOver { .. } => {}
             }
@@ -273,7 +350,7 @@ impl Circles {
 
     /// Sends a new `Circle` to everyone whose old one is out of date.
     pub fn flush(&mut self, town: &impl Town, now: u64) {
-        self.sort_notices(town);
+        self.sort_notices(town, now);
         for me in std::mem::take(&mut self.dirty) {
             self.show(town, me, now);
         }
@@ -292,9 +369,9 @@ impl Circles {
 
     fn circle(&self, town: &impl Town, me: AccountId, now: u64) -> Circle {
         let s = &self.social;
-        let contact = |a: &AccountId, online: bool| Contact { who: who(*a), name: self.name(*a), online };
+        let contact = |a: &AccountId, body: Option<EntityId>| Contact { who: who(*a), name: self.name(*a), online: body.is_some(), body };
         let mine = s.person(me).cloned().unwrap_or_default();
-        let invite = |id: u64, name: String| Invite { id, name };
+        let invite = |id: u64, by: AccountId, name: String| Invite { id, by: who(by), name };
         let mut parties = Vec::new();
         let mut link = None;
         if let Some((id, p)) = s.party_of(me) {
@@ -305,30 +382,31 @@ impl Circles {
                 id,
                 leader: who(p.leader),
                 follows: p.follows.is_some(),
-                members: p.members.iter().map(|(a, share)| self.mate(town, *a, *share)).collect(),
+                members: p.members.iter().map(|(a, share)| self.mate(town, me, *a, *share)).collect(),
             }));
             let from = p.link_offer.filter(|o| p.leader == me && o.1 > now).and_then(|o| Some((o.0, s.party(o.0)?)));
-            link = from.map(|(id, q)| invite(id, self.name(q.leader)));
+            link = from.map(|(id, q)| invite(id, q.leader, self.name(q.leader)));
         }
         let met = mine.met.worked();
         Circle {
             you: who(me),
-            friends: mine.friends.iter().map(|a| contact(a, town.body(*a).is_some())).collect(),
-            asking: mine.asked_by.iter().map(|a| contact(a, false)).collect(),
-            played_with: met.iter().filter(|a| !mine.friends.contains(a) && !s.blocked(me, **a)).take(MOST_MET).map(|a| contact(a, false)).collect(),
-            blocked: mine.blocked.iter().map(|a| contact(a, false)).collect(),
+            friends: mine.friends.iter().map(|a| contact(a, town.body(*a))).collect(),
+            asking: mine.asked_by.iter().map(|a| contact(a, None)).collect(),
+            played_with: met.iter().filter(|a| !mine.friends.contains(a) && !s.blocked(me, **a)).take(MOST_MET).map(|a| contact(a, None)).collect(),
+            blocked: mine.blocked.iter().map(|a| contact(a, None)).collect(),
             lends: mine.lends,
             parties,
-            invites: s.invites(me, now).map(|(id, p)| invite(id, self.name(p.leader))).collect(),
+            invites: s.invites(me, now).map(|(id, p)| invite(id, p.leader, self.name(p.leader))).collect(),
             link,
             company: s.company_of(me).map(|(id, x)| CompanyTag { id, name: x.name.clone(), tag: x.tag.clone() }),
-            offers: s.company_offers(me, now).map(|(id, x)| invite(id, x.name.clone())).collect(),
+            offers: s.company_offers(me, now).map(|(id, x)| invite(id, x.invited[&me].by, x.name.clone())).collect(),
             founding_fee: s.rules().company.founding_fee,
         }
     }
 
-    fn mate(&self, town: &impl Town, a: AccountId, share: u16) -> Mate {
-        Mate { who: who(a), name: self.name(a), body: town.body(a), share, lends: self.social.person(a).is_some_and(|p| p.lends) }
+    /// Someone who blocked them, in a party linked with theirs, looks offline.
+    fn mate(&self, town: &impl Town, me: AccountId, a: AccountId, share: u16) -> Mate {
+        Mate { who: who(a), name: self.name(a), body: town.body(a).filter(|_| !self.social.blocked(me, a)), share, lends: self.social.person(a).is_some_and(|p| p.lends) }
     }
 
     fn card<S: Storage>(&self, jobs: &Jobs<S>, town: &impl Town, me: AccountId) -> Option<CompanyCard> {
