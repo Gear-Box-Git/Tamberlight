@@ -207,6 +207,7 @@ def build():
     for x, y in ((20.4, 0.0), (6.1, TOP - 0.03)):       # the foot and the head of the steps
         p.put("lg_lamp_post", (x, y, 12.6))
         p.light((x - 0.3, y + 2.75, 13.4), "#FFC98A", 3.2, 10, far=90)
+    m.box("concrete", (0.7, 0.45, 0.7), (20.4, -0.205, 12.6), bevel=0.03, solid=True)  # the ground falls away here
     p.point("term_beacon", "terminal", b + [1.3, 0, 0], 1.5, label="Beacon")
     for z in range(5):
         for s in (-1, 1):

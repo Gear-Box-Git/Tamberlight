@@ -529,13 +529,13 @@ def build():
             q = ry(-15 * (k + 0.5)) @ rz(-math.degrees(math.atan2(a[1] - b[1], run)))
             m.collide((math.hypot(run, a[1] - b[1]) + 0.05, 0.6, 2 * math.tan(math.radians(7.5)) * math.hypot(b[0] - 39, b[2] - 27)), (a + b) / 2 - q @ np.array([0, 0.3, 0]), q)
     for i in range(12):
-        a, v = 2.4 * i, 0.3 + 0.5 * ((i * 7) % 12) / 12
+        a, v = 2.4 * i, 0.3 + 0.4 * ((i * 7) % 12) / 12
         q = np.array(heap(a / (2 * math.pi) % 1, v))
         k = Mesh()
         Q.rubble(k, (0, 0, 0), 0.9 + 0.5 * v, 0.35, 80 + i, "#A5A2A6", 16)
         m.merge(k, q - [0, 0.15, 0], ry(-math.degrees(a)) @ rz(-38))
         w = 1.3 * (0.9 + 0.5 * v)
-        m.collide((w, 0.5, w), q - [0, 0.12, 0], ry(-math.degrees(a)) @ rz(-38))
+        m.collide((w, 0.75, w), q - [0, 0.05, 0], ry(-math.degrees(a)) @ rz(-38))
     feed(m, (13.4, 3.05, 11.2), 1.3, 1.3)
     m.collide((2.1, 4.3, 2.1), (13.4, 2.15, 11.2))
     shop_sign(b := Mesh(), "PITHEAD CANTEEN", 5, 0.7, "#8E3B2C")

@@ -126,7 +126,7 @@ def build():
     p.put("ob_p_lockers_kit", (0.4, 0, 12.3), 180)
     p.point("term_stash", "terminal", (0.4, 0, 11.4), 1.4, label="Hidden goods")
     # second link and the broken room
-    p.put("pr_tool_cart_red", (8.4, 0, -0.6), 5)
+    p.put("pr_tool_cart_red", (8.4, 0, -0.6), 185)
     p.put("ob_p_generator", (20.4, 0, -1.2), 180, tint="#C9A48C")
     p.put("pr_crate_white", (16.0, 0, -5.8), 24)
     p.point("term_repair", "terminal", (18.6, 0, -2.8), 1.7, label="Repair, cash first")

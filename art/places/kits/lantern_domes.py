@@ -647,8 +647,8 @@ def ld_mast(m):
         e = [0, 11, 0] - f        # a yellow sleeve as high as a person, and solid
         e /= np.linalg.norm(e)
         m.rod("yellow", f + e * 0.3, f + e * 2.7, 0.03, seg=8, caps=True)
-        m.collide((0.07, 2.7, 0.07), f + e * 1.35, align_y(e))
-        m.box("concrete", (0.5, 0.3, 0.5), f + [0, 0.1, 0], bevel=0.03)
+        m.collide((0.07, 2.5, 0.07), f + e * 1.5, align_y(e))
+        m.box("concrete", (0.5, 0.8, 0.5), f - [0, 0.15, 0], bevel=0.03)
     m.rod("steel", (-1.4, 12.4, 0), (1.4, 12.4, 0), 0.03, seg=6)
     for i in range(3):
         d = ry(120 * i) @ np.array([0.28, 0, 0])
@@ -684,7 +684,7 @@ def ld_mast(m):
     m.sphere("lamp_red", 0.1, (0, 13.2, 0), seg=8, rings=5)
     m.collide((0.9, 13, 0.9), (0, 6.5, 0)).collide((0.62, 0.8, 0.6), (0, 1.6, 0.6)).collide((0.3, 0.8, 0.2), (0.05, 0.4, 0.32))
     for k in range(3):
-        m.collide((0.55, 0.3, 0.55), ry(120 * k) @ np.array([5, 0, 0]) + [0, 0.1, 0])
+        m.collide((0.55, 0.8, 0.55), ry(120 * k) @ np.array([5, 0, 0]) - [0, 0.15, 0])
 
 
 @piece(far=90)

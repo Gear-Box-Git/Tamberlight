@@ -167,10 +167,10 @@
   "unseen": 0.3
  },
  "lantern_seed_vault": {
-  "air": 2.7,
+  "air": 2.5,
   "ghost": 0.7,
-  "hole": 7.6,
-  "unseen": 3.7
+  "hole": 7.5,
+  "unseen": 3.4
  },
  "lantern_sunken_acre": {
   "air": 9.7,
@@ -179,9 +179,9 @@
   "unseen": 4.9
  },
  "lantern_warm_pools": {
-  "ghost": 1.6,
-  "hole": 9.2,
-  "unseen": 0.3
+  "ghost": 1.4,
+  "hole": 9.9,
+  "unseen": 0.2
  },
  "linnet": {
   "bare_share": 0.58,
@@ -361,9 +361,9 @@
  },
  "stack_pithead": {
   "air": 0.6,
-  "ghost": 19.6,
-  "hole": 0.2,
-  "unseen": 48.6
+  "ghost": 10.0,
+  "hole": 0.1,
+  "unseen": 49.0
  },
  "stack_pound": {
   "unseen": 15.6
