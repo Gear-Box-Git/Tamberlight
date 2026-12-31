@@ -67,6 +67,7 @@ func _make(w: Dictionary) -> Node3D:
 		push_warning("resident: " + rig.get_error())
 	rig.set_light_layer(Place.INDOOR_LAYER if _rooms._indoors(w.pose.at) else 1)
 	dress(rig, w.spec.dye)
+	PersonFace.wear(rig, body, hash(w.spec.stops))
 	return rig
 
 

@@ -92,6 +92,10 @@ impl Pilot {
             v["cost"] = c.glass.into();
             v["warmed"] = c.warmed.into();
             v["off_line"] = off.to_degrees().into();
+            // The Wick burns none, but there is no filling up on the way down.
+            let fuel = ship.fuel / self.spec.fuel_capacity;
+            v["fuel_after"] = fuel.into();
+            v["enough_to_land"] = (!self.has_pull(c.to) || fuel > LANDING_FUEL).into();
             v["state"] = match c.warmed {
                 w if w > 0.0 => "warming",
                 _ if off < LINE_UP => "ready",
@@ -416,6 +420,11 @@ mod tests {
         assert!(trips["oru"]["wick"]["cost"].as_f64().unwrap() > 5.0 && trips["corrin"].get("wick").is_none(), "{trips}");
 
         plot_crossing(&world, &mut truth, &spec, &mut fitted, body::ORU, [0.2, 0.3], Tick(0)).unwrap();
+        for (tank, enough) in [(1.0, true), (0.1, false)] {
+            let low = ShipState { fuel: spec.fuel_capacity * tank, ..truth.clone() };
+            let said = Pilot::new(EntityId(1), "tern", low, Some(fitted)).wick(Tick(0)).unwrap();
+            assert_eq!(said["enough_to_land"], json!(enough), "a tank {tank} full");
+        }
         let end = fitted.wick.crossing.unwrap().to;
         let input = PilotInput { mode: FlightMode::Travel, throttle: 1.0, ..Default::default() };
         let mut history = vec![];

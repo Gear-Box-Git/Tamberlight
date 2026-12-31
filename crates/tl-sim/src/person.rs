@@ -55,6 +55,8 @@ const REACH: f64 = 4.0;
 /// Ships whose walls are further away than this are not felt, and buildings further than this give
 /// no frame.
 const SHIP: f64 = 60.0;
+/// No ship reaches further than this from her middle.
+const LONGEST: f64 = 400.0;
 /// The suit keeps still beside a ship this near, metres.
 const BESIDE: f64 = 500.0;
 /// Coming this near a ship in space, people are measured from her, until this far away.
@@ -393,7 +395,7 @@ impl Around<'_> {
     /// Whether nothing holds someone down here: no moon, and no station's powered floor.
     fn weightless(&self, s: &FootState) -> bool {
         let here = Pose { frame: s.frame, pos: s.centre(), rot: DQuat::IDENTITY };
-        let mut env = self.world.sample(&here, self.tick);
+        let mut env = self.world.calm(&here, self.tick);
         indoors(self.world, &here, &mut env, self.tick);
         env.gravity.length() < WEIGHTLESS
     }
@@ -497,21 +499,32 @@ impl Around<'_> {
         from.pos + from.rot * at.pos
     }
 
+    /// Gives a spot in the whole system as measured from any moon or place. Most things are measured
+    /// from the same few, so it remembers the last answer.
+    pub(crate) fn spot(&self, whole: DVec3) -> impl FnMut(FrameId) -> DVec3 + use<'_> {
+        let mut last = (FrameId::System, whole);
+        move |frame| {
+            if last.0 != frame {
+                let from = self.origin(frame);
+                last = (frame, from.rot.inverse() * (whole - from.pos));
+            }
+            last.1
+        }
+    }
+
     /// Ships within `reach` of this person or big enough to be close all the same, as they are in this
     /// person's frame. `then` gives where they were a tick ago.
     fn ships_near<'a>(&'a self, s: &FootState, reach: f64, then: bool) -> impl Iterator<Item = (&'a Aboard<'a>, Pose, Velocity)> + use<'a> {
         let (frame, at, mid) = (s.frame, s.pos, self.whole(&Pose { frame: s.frame, pos: s.pos, rot: DQuat::IDENTITY }));
         let far = move |ship: &Aboard| cabin(ship.model).map_or(reach, |c| reach.max(c.reach + REACH));
-        // Most ships are measured from the same few places.
-        let mut last: Option<Pose> = None;
+        let mut spot = self.spot(mid);
         self.ships.iter().filter_map(move |ship| {
             // Hundreds of ships may be about, and nearly all of them far off: rule those out cheaply.
             // The metre is for rounding, which is worse this far from the frame's own origin.
             if ship.pose.frame != frame {
-                let room = far(ship) + 1.0 + ship.vel.linear.length() * TICK_DT;
-                let from = last.filter(|p| p.frame == ship.pose.frame).unwrap_or_else(|| self.origin(ship.pose.frame));
-                last = Some(from);
-                if (from.pos + from.rot * ship.pose.pos).distance_squared(mid) > room * room {
+                let away = ship.pose.pos.distance_squared(spot(ship.pose.frame));
+                let room = |hull: f64| (hull + 1.0 + ship.vel.linear.length() * TICK_DT).powi(2);
+                if away > room(reach.max(LONGEST)) || away > room(far(ship)) {
                     return None;
                 }
             }

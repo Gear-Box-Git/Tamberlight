@@ -108,6 +108,10 @@ func test_engines_stop_after_a_crossing() -> void:
 	await wick.call({"to": "Oru", "state": "warming"})
 	await wick.call({"dark_s": 0.0, "trouble": "harbour"})
 	same(said[-1], "The wick went out and its glass is lost. Too near the station, fly 10 km out", "and why, when it went out")
+	await wick.call({"to": "Oru", "state": "warming"})
+	ui.link.game.now = {"connected": true, "context": "foot", "burn": {}}
+	await frames(3)
+	same(said[-1], "The wick went out and its glass is lost. It needs a pilot in the seat", "also when the pilot stands up")
 	ui.free()
 
 

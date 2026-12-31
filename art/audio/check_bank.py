@@ -52,6 +52,7 @@ SPREAD = {"takes": 3.0, "step": 6.0, "voice": 2.0, "bed": 12.0, "music": 4.0}
 ALLOWED = {
     "alarm/": {"rep", "harsh", "spike"},            # warnings are tones in a rhythm, made to be noticed
     "foot/breath": {"rep"}, "tool/med": {"rep"},    # breath and a pump
+    "patch/engine_out_far": {"click"}, "engine/misfire": {"click"},  # charges that go off late
     "cabin/fire": {"click"},                        # burning things snap
     "body/heart": {"small", "click"}, "body/ring": {"spike", "harsh"},  # felt more than heard; ringing ears are a line
     "law/": {"spike", "click"},                     # a hail through a speaker; two buzzes that stop

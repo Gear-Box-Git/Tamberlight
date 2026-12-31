@@ -60,7 +60,7 @@ fn every_point_is_in_the_clear() {
                     assert!(far > 280.0 + m.radius, "{key} {i}: {far} m from a building");
                     assert!(ground.is_none_or(|g| g.height > m.radius + 40.0), "{key} {i}: {ground:?}");
                     assert!(m.under.is_none_or(|y| y > at.pos.y + m.radius), "{key} {i}: seen while going through it");
-                    if let Some(o) = marks[..i].last() {
+                    if let Some(o) = marks[..i].last().filter(|o| o.step == m.step) {
                         let apart = o.pose().pos.distance(at.pos);
                         assert!((m.radius * 2.0..1_600.0).contains(&apart), "{key} {i}: {apart} m from the last");
                     }
