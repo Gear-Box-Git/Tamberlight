@@ -784,6 +784,18 @@ func _draw_ranges(m: ShipModel) -> void:
 			_ok(drawn >= 1 and drawn <= 2 and (not aboard or drawn == 1), "%d levels drawn at %d m" % [drawn, metres])
 
 
+## Folded wheels are not drawn where doors shut them in, and are back as soon as the doors open.
+func _folded(m: ShipModel) -> void:
+	var was := m.group_value("gear")
+	var legs := m._parts.filter(func(p: ShipModel.Part) -> bool: return p.behind != null)
+	if _ship == "tern":
+		_ok(legs.size() == 3, "the Tern folds three legs in")
+	for up: float in [0.0, 0.05, 1.0, 0.0]:
+		m.set_group("gear", up)
+		_ok(legs.all(func(p: ShipModel.Part) -> bool: return p.nodes.all(func(n: Node3D) -> bool: return n.visible == (up > 0.0))), "legs show wrongly at %.2f" % up)
+	m.set_group("gear", was)
+
+
 ## Far off, one level casts the shadow, and it is the plainest. Aboard and at Ultra each level casts its own.
 func _far_shadows(m: ShipModel) -> void:
 	var casts := func(level: int) -> bool:
@@ -834,6 +846,7 @@ func _quality(m: ShipModel) -> void:
 	camera.make_current()
 	_out_of_sight(m)
 	_far_shadows(m)
+	_folded(m)
 	var last_small := -1.0
 	var far: Array[Array] = []
 	for q in 4:
