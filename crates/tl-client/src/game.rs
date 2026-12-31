@@ -858,7 +858,7 @@ impl Game {
         };
         for (name, pose) in self.jobs.spots() {
             if let Some((at, _)) = self.view.draw_pose(*pose) {
-                markers.push(marker(name.clone(), at));
+                markers.push(marker(name.clone(), self.combat.live(&self.view, name, at).unwrap_or(at)));
             }
         }
         let suspects = self.jobs.suspects();

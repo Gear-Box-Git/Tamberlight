@@ -346,6 +346,21 @@ fn a_lair_wakes_when_somebody_comes_and_sleeps_after() {
     assert_eq!(s.combat.npcs().count(), first);
 }
 
+/// A beginner's escort goes past a lair, and met its raiders as well as those of the job.
+#[test]
+fn nobody_joins_in_the_fight_of_a_job() {
+    let mut s = Sim::new("tern", 12);
+    let lair = RaiderData::builtin().lairs[0].clone();
+    s.ship.pose = Pose { frame: FrameId::Body(lair.body), pos: lair.at + DVec3::Z * 10_000.0, rot: DQuat::IDENTITY };
+    let (from, to) = (Pose { pos: s.ship.pose.pos + DVec3::X * 300.0, ..s.ship.pose }, Pose { pos: s.ship.pose.pos + DVec3::X * 9_000.0, ..s.ship.pose });
+    s.combat.convoy(&s.world, 7, "drudge", "Patient Margin", &from, &to, 80.0, true, &mut || { s.next += 1; EntityId(s.next) }).unwrap();
+    s.secs(10.0);
+    assert_eq!(s.combat.npcs().count(), 1, "only the freighter");
+    s.combat.stop(7);
+    s.secs(3.0);
+    assert_eq!(s.combat.npcs().count(), 1, "and the lair wakes once the job is over");
+}
+
 #[test]
 fn a_lair_never_wakes_on_top_of_a_ship_that_is_already_there() {
     for seed in 0..8 {
@@ -743,6 +758,24 @@ fn a_gang_for_a_job_waits_and_its_news_carries_the_tag() {
 }
 
 #[test]
+fn a_gang_has_different_names_and_its_mark_goes_to_one_who_still_fights() {
+    for seed in 0..6 {
+        let mut s = Sim::new("tern", seed);
+        s.step();
+        let gang = s.gang(7, &["wren", "wren", "wren"], DVec3::X * 60_000.0);
+        let names: std::collections::BTreeSet<_> = gang.iter().map(|g| &g.1).collect();
+        assert_eq!(names.len(), 3, "{gang:?}");
+        for (id, name) in &gang {
+            let (marked, at) = s.combat.gang_pose(7).unwrap();
+            assert_eq!((&marked, at.pos), (name, s.combat.npc(*id).unwrap().1.pose.pos));
+            s.combat.harm(TERN, *id, 1.0e6);
+        }
+        s.secs(15.0);
+        assert!(s.combat.gang_pose(7).is_none());
+    }
+}
+
+#[test]
 fn every_freighter_gets_where_she_is_going() {
     for model in ["drudge", "slow_lorry", "conger", "meridian", "stray"] {
         let mut s = Sim::new("tern", 4);
@@ -885,6 +918,175 @@ fn nothing_anybody_asks_for_breaks_a_fight() {
         assert!(s.ship.pose.pos.is_finite());
         for (a, p) in sys.people.iter().enumerate() {
             assert!(sys.people.iter().skip(a + 1).all(|q| q.id != p.id && (q.turret().is_none() || q.turret() != p.turret())), "{model}: two at one turret");
+        }
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct Fight {
+    gang: Option<Raiders>,
+    freighter: Option<Freighter>,
+}
+#[derive(serde::Deserialize)]
+struct Raiders {
+    kinds: Vec<String>,
+    at: DVec3,
+    spread: f64,
+}
+#[derive(serde::Deserialize)]
+struct Freighter {
+    name: String,
+    model: String,
+    from: DVec3,
+    to: DVec3,
+    speed: f64,
+    friendly: bool,
+}
+
+fn job_fights() -> std::collections::BTreeMap<String, Fight> {
+    ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME).from_str(include_str!("../../../data/jobs/fights.ron")).unwrap()
+}
+
+struct Outcome {
+    won: bool,
+    secs: f64,
+    hull: f64,
+    why: &'static str,
+}
+
+/// One job's fight in a Tern, from the place the job starts it to the last raider beaten and the
+/// freighter safe, or stopped if she is the prey. The pilot takes the raiders one at a time,
+/// nearest first, and does not dodge. She comes in to `near` metres, and with `gunner` somebody works the turret.
+fn job_fight(f: &Fight, seed: u64, gunner: bool, near: f64) -> Outcome {
+    let mut s = Sim::new("tern", seed);
+    if gunner {
+        s.people.push((BOB, DVec3::new(0.0, 2.0, -17.0), Some("seat_copilot")));
+    }
+    // She meets a convoy beside its start, and a gang on its own from five kilometres.
+    let start = f.freighter.as_ref().map_or_else(|| f.gang.as_ref().unwrap().at + DVec3::Z * 5000.0, |t| t.from + DVec3::X * 500.0);
+    if let Some(t) = &f.freighter {
+        let (from, to) = (s.place(t.from - start), s.place(t.to - start));
+        let next = &mut s.next;
+        s.combat.convoy(&s.world, 7, &t.model, &t.name, &from, &to, t.speed, t.friendly, &mut || { *next += 1; EntityId(*next) }).unwrap();
+    }
+    if let Some(g) = &f.gang {
+        let at = s.place(g.at - start);
+        let next = &mut s.next;
+        let kinds: Vec<&str> = g.kinds.iter().map(String::as_str).collect();
+        assert_eq!(s.combat.gang(&s.world, 7, &kinds, &at, g.spread, &mut || { *next += 1; EntityId(*next) }).len(), kinds.len());
+    }
+    s.step();
+    let her = s.combat.convoy_pose(7).map(|c| c.0);
+    let friendly = f.freighter.as_ref().is_some_and(|t| t.friendly);
+    s.combat.ask(TERN, ANN, Ask::Order(Order::Preset(Preset::Fight))).unwrap();
+    let limit = 420.0;
+    let mut after = None;
+    let kinds = f.gang.as_ref().map_or(0, |g| g.kinds.len());
+    for i in 0..(limit / TICK_DT) as u64 {
+        let secs = i as f64 * TICK_DT;
+        let (mine, spec) = s.combat.systems(TERN).unwrap();
+        let hull = mine.hull / spec.hull;
+        let over = |won, why| Outcome { won, secs, hull, why };
+        if mine.status(spec) != Status::Working {
+            return over(false, "beaten");
+        }
+        let works = |id: EntityId| s.combat.systems(id).is_some_and(|(s, spec)| s.status(spec) == Status::Working);
+        if friendly && her.is_some_and(|h| !works(h) && s.combat.systems(h).is_none_or(|(s, _)| s.structure <= 0.0)) {
+            return over(false, "freighter lost");
+        }
+        // A raider who ran is done with, unless the job is to stop her.
+        let gone = s.happened.iter().filter(|h| matches!(h, Happened::Beaten { .. }) || f.freighter.is_some() && matches!(h, Happened::Away { .. }) || kinds > 1 && matches!(h, Happened::Away { .. })).count();
+        if kinds > 0 && gone >= kinds {
+            return over(true, "");
+        }
+        let foe = s.combat.npcs().map(|n| n.0).filter(|id| works(*id) && !(friendly && Some(*id) == her)).min_by_key(|id| if Some(*id) == after { 0 } else { s.gap(*id).unwrap().0.length() as u64 });
+        if foe.is_some() && foe != after {
+            let _ = s.combat.ask(TERN, ANN, Ask::Target(foe));
+        }
+        after = foe; // one at a time
+        let Some(id) = foe else {
+            if kinds == 0 {
+                return over(true, "");
+            }
+            s.step();
+            continue;
+        };
+        let (gap, drift) = s.gap(id).unwrap();
+        let turn = s.ship.pose.rot.inverse();
+        let nose = (turn * (gap + drift * gap.length() / 1100.0)).normalize();
+        let (axis, angle) = DQuat::from_rotation_arc(DVec3::NEG_Z, nose).to_axis_angle();
+        s.levers.rotate = (axis * angle * 3.0 / s.spec.limits.turn_rate).clamp(DVec3::NEG_ONE, DVec3::ONE);
+        // Closes on whoever is far off, and slows down in good time.
+        let closing = -drift.dot(gap.normalize());
+        let want = ((gap.length() - near) * 0.12).clamp(-40.0, 250.0);
+        s.levers.throttle = f64::from(closing < want && angle < 0.3);
+        s.levers.translate = DVec3::Z * f64::from(closing > want + 5.0);
+        let hands = PilotInput { aim: nose, trigger: u8::from(gap.length() < 2500.0), ..s.levers };
+        s.combat.control(TERN, ANN, &hands);
+        s.combat.control(TERN, BOB, &hands);
+        s.step();
+    }
+    let (mine, spec) = s.combat.systems(TERN).unwrap();
+    Outcome { won: false, secs: limit, hull: mine.hull / spec.hull, why: "out of time" }
+}
+
+/// Nobody is offered a job that their first ship cannot win. Those that tell the player to bring a gunner
+/// get one. She works from 400 metres, but keeps well off the Stoat, which is quicker than her nose.
+#[test]
+fn a_careful_player_wins_the_fight_of_every_job() {
+    let fights = job_fights();
+    let with_gunner = ["bounty_a_deserter_in_a_stoat", "escort_the_medicine_ship", "soldier_the_long_watch"];
+    std::thread::scope(|scope| {
+        let all: Vec<_> = fights
+            .iter()
+            .map(|(def, f)| {
+                let gunner = with_gunner.contains(&def.as_str());
+                let near = if def == "bounty_a_deserter_in_a_stoat" { 1400.0 } else { 400.0 };
+                (def, scope.spawn(move || (0..4).filter(|seed| job_fight(f, *seed, gunner, near).won).count()))
+            })
+            .collect();
+        for (def, won) in all {
+            let won = won.join().unwrap();
+            println!("{def}: {won} of 4");
+            assert!(won >= 3, "{def}: won only {won} of 4");
+        }
+    });
+}
+
+/// How a Tern does in the fight of each job, alone and with a gunner. For setting data/jobs/fights.ron:
+/// cargo test --release -p tl-combat --test fights -- --ignored --nocapture job_balance
+#[test]
+#[ignore = "prints a table"]
+fn job_balance() {
+    let fights = job_fights();
+    // `TRY="job:kind+kind@spread job:model"` plays other raiders instead, `NEAR=1000` keeps farther off.
+    let other = std::env::var("TRY").unwrap_or_default();
+    let mut all: Vec<(String, Fight)> = if other.is_empty() { fights.into_iter().collect() } else { Vec::new() };
+    for t in other.split_whitespace() {
+        let (def, kinds) = t.split_once(':').unwrap();
+        let mut f: std::collections::BTreeMap<String, Fight> = job_fights();
+        let mut f = f.remove(def).unwrap();
+        match &mut f.gang {
+            Some(g) => {
+                let (kinds, spread) = kinds.split_once('@').unwrap_or((kinds, ""));
+                g.spread = spread.parse().unwrap_or(g.spread);
+                g.kinds = kinds.split('+').map(String::from).collect();
+            }
+            None => f.freighter.as_mut().unwrap().model = kinds.into(),
+        }
+        all.push((t.into(), f));
+    }
+    let near = std::env::var("NEAR").map_or(400.0, |n| n.parse().unwrap());
+    for (def, f) in &all {
+        for gunner in [false, true] {
+            let runs: Vec<Outcome> = std::thread::scope(|scope| {
+                let jobs: Vec<_> = (0..12).map(|seed| scope.spawn(move || job_fight(f, seed, gunner, near))).collect();
+                jobs.into_iter().map(|j| j.join().unwrap()).collect()
+            });
+            let won: Vec<_> = runs.iter().filter(|r| r.won).collect();
+            let n = won.len().max(1) as f64;
+            let why: Vec<_> = runs.iter().filter(|r| !r.won).map(|r| format!("{} {:.0}s", r.why, r.secs)).collect();
+            println!("{def:46} {}: won {:2}/12 in {:3.0} s, hull left {:3.0}% {}", if gunner { "gunner" } else { "alone " }, won.len(), won.iter().map(|r| r.secs).sum::<f64>() / n, won.iter().map(|r| r.hull).sum::<f64>() / n * 100.0, why.join(", "));
         }
     }
 }
