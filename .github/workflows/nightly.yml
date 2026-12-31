@@ -11,7 +11,7 @@ permissions:
 jobs:
   linux:
     uses: ./.github/workflows/export.yml
-    with: { os: ubuntu-latest, system: linux }
+    with: { os: ubuntu-24.04, system: linux } # not the latest, whose programs need a newer Linux than players have
   # Needs the files that the Linux job packs, because only that one has a driver to compile shaders with.
   windows:
     needs: linux
