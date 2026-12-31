@@ -90,11 +90,19 @@ func _in_the_world() -> void:
 	await _frames(2)  # a place that is gone must not break the next frame
 	ok(look._rooms.is_empty(), "a place that is gone is forgotten")
 
-	# On a moon the Sun in a puddle once put a white ball over the landing pad.
-	for spot: Array in [[7, Vector3(0, 45, -330), Look.DAY_GLOW_CAP], [5, Vector3(900, 300, 900), Look.SPACE_GLOW_CAP]]:
+	# On a moon the Sun in a puddle once put a white ball over the landing pad, and flames hid the engine bells.
+	for spot: Array in [[7, Vector3(0, 45, -330)], [5, Vector3(900, 300, 900)]]:
 		world.set_view(spot[0], spot[1].x, spot[1].y, spot[1].z, 0.0)
 		look._process(0.1)
-		ok(is_equal_approx(env.glow_hdr_luminance_cap, spot[2]), "glow is capped by day and free in space, frame %d" % spot[0])
+		ok(env.glow_hdr_luminance_cap <= 3.0, "very bright spots glow no more than a lamp, frame %d" % spot[0])
+		ok(is_equal_approx(env.ambient_light_sky_contribution, 1.0 if spot[0] == 7 else 0.0), "shade is lit by the sky, or by a fill in space, frame %d" % spot[0])
+	ok(env.ambient_light_energy > 0.05 and env.ambient_light_color.get_luminance() > 0.5, "the shaded side of a station is not pure black")
+	var last := 1.0
+	for up in 60:
+		var share := Look.air_share({"planet": 1, "air_top": 60000.0, "altitude": up * 1100.0})
+		ok(share <= last and last - share < 0.1, "going up, shade changes little by little")
+		last = share
+	ok(last == 0.0, "and the sky is gone above the air")
 
 
 ## Timing the effects must leave the picture and the settings as they were.
