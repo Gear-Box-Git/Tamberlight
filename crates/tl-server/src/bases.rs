@@ -100,7 +100,7 @@ fn look(r: &Rules, id: u32, m: &tl_bases::Module) -> ModuleLook {
     ModuleLook { id, kind: m.kind.clone(), x: m.at.x, z: m.at.z, turn: m.turn, level: m.level, running: m.running, health }
 }
 fn guest_id(base: u64, who: AccountId) -> u64 {
-    derive_id("base.guest", &[base.into(), who.0]) as u64
+    (derive_id("base.guest", &[base.into(), who.0]) as u64) >> 1
 }
 fn role(r: GuestRole) -> Role {
     match r {

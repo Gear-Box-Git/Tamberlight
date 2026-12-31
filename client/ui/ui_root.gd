@@ -17,6 +17,11 @@ const SCREENS := {
 	"works": preload("res://ui/screens/works_screen.gd"),
 	"contract": preload("res://ui/screens/contract_screen.gd"),
 	"swap": preload("res://ui/screens/swap_screen.gd"),
+	"bench": preload("res://bases/craft_screen.gd"),
+	"stores": preload("res://bases/stores_screen.gd"),
+	"base": preload("res://bases/base_screen.gd"),
+	"base_stores": preload("res://bases/stores_screen.gd"),
+	"bases": preload("res://bases/homes_screen.gd"),
 	"wrist": preload("res://ui/wrist/wrist_flat.gd"),
 }
 ## Sound bus for each volume setting. Missing buses are skipped.
@@ -215,6 +220,8 @@ func _show(name: String, page: String) -> void:
 	screen.setup(state, link, controls)
 	if name == "wrist" and page != "":
 		screen.start_app = page
+	if name == "base_stores":
+		screen.at_base = true
 	screen.closed.connect(close)
 	screen.go.connect(open)
 	match name:
@@ -231,7 +238,7 @@ func _show(name: String, page: String) -> void:
 	add_child(screen)
 	if name == "jobs" and state.connected:
 		link.request({"type": "ListJobs"})
-	elif screen is UiDealScreen and state.connected:
+	elif screen.has_method("first_ask") and state.connected:
 		screen.first_ask()
 	move_child(hud, -1) # speech and danger warnings stay readable over a menu
 	if name == "settings" and page != "":
@@ -277,7 +284,7 @@ func _on_state(part: String) -> void:
 		"retrying":
 			if not state.retrying and state.connected and screen_name == "jobs":
 				link.request({"type": "ListJobs"}) # the board was emptied by the drop
-			elif not state.retrying and state.connected and screen is UiDealScreen:
+			elif not state.retrying and state.connected and screen != null and screen.has_method("first_ask"):
 				screen.first_ask()
 		"context":
 			_settle()

@@ -160,7 +160,7 @@ impl Bases {
 
     /// The id of the base a claim makes.
     pub fn id_of(tx: TxId) -> u64 {
-        derive_id("base", &[tx.0]) as u64
+        (derive_id("base", &[tx.0]) as u64) >> 1
     }
     /// Where a base's goods and things are kept. Also the `goods` to give [`Crafts::make`].
     pub fn holder(&self, id: u64) -> Option<Holder> {
@@ -321,7 +321,10 @@ impl Bases {
             }
             let held = stock.values().sum::<i64>() + tally.goods.values().sum::<i64>() - tally.taken.values().sum::<i64>();
             let mut free = b.room(&s.rules) - held;
-            for (g, kg) in s.in_yard(l, id) {
+            // Fuel first, then the smallest heaps, so a mountain of plate never keeps the lights off.
+            let mut waiting: Vec<_> = s.in_yard(l, id).into_iter().collect();
+            waiting.sort_by_key(|(g, kg)| (g != crate::rules::FUEL, *kg));
+            for (g, kg) in waiting {
                 let kg = kg.min(free);
                 carry(c, yard(id, b.owner), home.clone(), &g, kg);
                 free -= kg.max(0);

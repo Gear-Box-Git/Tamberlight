@@ -20,6 +20,8 @@ func build() -> void:
 	gap.custom_minimum_size.y = 14
 	v.add_child(gap)
 	v.add_child(UiKit.button("Back to game", close, "WordButton"))
+	if state.making.get("bases", false):
+		v.add_child(UiKit.button("Your bases", func() -> void: go.emit("bases"), "WordButton"))
 	v.add_child(UiKit.button("Settings", func() -> void: go.emit("settings"), "WordButton"))
 	v.add_child(UiKit.button("Controls", func() -> void: go.emit("controls"), "WordButton"))
 	v.add_child(UiKit.button("Leave game", _ask_leave, "WordButton"))

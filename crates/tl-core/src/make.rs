@@ -89,6 +89,16 @@ pub struct Heap {
     pub good: String,
     pub kg: i64,
     pub quality: i64,
+    /// The crates it can go into.
+    pub crates: Vec<CrateSize>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CrateSize {
+    /// Key into `data/goods`, for `MakeAsk::Pack`.
+    pub kind: String,
+    pub kg: i64,
+    pub by_hand: bool,
 }
 
 /// A crate of yours that could be emptied here.

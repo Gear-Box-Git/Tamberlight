@@ -483,7 +483,13 @@ impl Making {
     pub(crate) fn heaps<S: Storage>(&self, jobs: &Jobs<S>, h: &Holder) -> Vec<Heap> {
         let of = |good: &String| {
             let kg = jobs.ledger().balance(h, &Asset::Bulk(good.clone()));
-            (kg > 0).then(|| Heap { good: good.clone(), kg, quality: self.crafts.quality(jobs.ledger(), h, good) })
+            if kg <= 0 {
+                return None;
+            }
+            let kinds = jobs.content().goods.iter().filter(|(k, _)| jobs.content().traded(k) == good);
+            let mut crates: Vec<_> = kinds.filter_map(|(k, g)| Some(CrateSize { kind: k.clone(), kg: jobs.crate_kg(k).ok()?, by_hand: g.by_hand })).collect();
+            crates.sort_unstable_by_key(|c| c.kg);
+            Some(Heap { good: good.clone(), kg, quality: self.crafts.quality(jobs.ledger(), h, good), crates })
         };
         let mut goods: Vec<&String> = jobs.content().goods.iter().filter(|(_, g)| g.of.is_none()).map(|(k, _)| k).collect();
         goods.sort_unstable();

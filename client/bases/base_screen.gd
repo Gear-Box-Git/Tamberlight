@@ -1,7 +1,7 @@
 class_name BaseScreen
 extends UiScreen
 ## Your base: how it is running, what stands where, and placing something new.
-## Not opened by the game yet. Whoever opens it sets `base` and listens to `asked`.
+## With a server it asks for `base` itself and passes `asked` on. Without one, as in tests, whoever opens it does.
 ##
 ## base: {name, place, plots: [Vector2i], modules: [{id, key, cell, turn, level, running, on, health, building}],
 ##        power: {made, used, wanted, charge, battery} in watts and watt hours, stock: {good: {kg, quality}}, aboard: the same for
@@ -21,6 +21,8 @@ var base: Dictionary = {}:
 var page := "running"  ## "running", "build" or "module"
 var plan: BasePlan
 var picked := ""  ## The kind of module being looked at on the build page.
+var desk: MakeDesk
+var _plots_asked := 0
 var sure := false  ## Taking a module down is asked twice.
 
 var _title: Label
@@ -71,7 +73,24 @@ func build() -> void:
 	hint("menu", "Back")
 	hints.add_child(UiKit.space())
 	hints.add_child(UiKit.label("Drones build while you are away"))
+	if link != null:
+		desk = MakeDesk.join(self, ["Base"], _take)
+		desk.answered.connect(func(why: String) -> void:
+			if why != "":
+				_tell(why if why != UiWords.REFUSALS["NoSpace"] else "Something is in the way there. Move your ship or the crates first.", "attention"))
+		asked.connect(func(r: Dictionary) -> void: desk.ask(Making.ask_for(r, base.id)))
 	refresh()
+
+
+func first_ask() -> void:
+	desk.look()
+
+
+func _take() -> void:
+	base = Making.base(state)
+	if base.get("plots", []).size() != _plots_asked:
+		_plots_asked = base.plots.size()
+		link.request({"type": "Make", "value": "Ground"})
 
 
 func first_focus() -> void:
@@ -233,6 +252,14 @@ func _running() -> void:
 	pay.disabled = days + 7 > BaseBook.all().base.days_ahead
 	pay.set_meta("key", "rent")
 	_foot.add_child(pay)
+	if desk != null:
+		var row := UiKit.hbox(8)
+		_foot.add_child(row)
+		for to: Array in [["Stores", "base_stores"], ["Make things", "bench"], ["Your bases", "bases"]]:
+			var b := UiKit.button(to[0], func() -> void: go.emit(to[1]))
+			b.set_meta("key", "go:" + to[1])
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(b)
 
 
 func _level(name: String, share: float, words: String) -> Control:

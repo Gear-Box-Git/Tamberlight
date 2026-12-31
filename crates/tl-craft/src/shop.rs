@@ -525,7 +525,7 @@ impl Crafts {
 }
 
 fn id(tx: TxId) -> u64 {
-    derive_id("craft.order", &[tx.0]) as u64
+    (derive_id("craft.order", &[tx.0]) as u64) >> 1
 }
 
 fn pay(c: &mut Change, from: Holder, to: Holder, credits: i64) {
