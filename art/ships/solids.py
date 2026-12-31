@@ -260,8 +260,8 @@ def doorways(d):
             k = int(np.argmin(h))
             if k == 1 or min(h[1], np.delete(h, k).min()) < .3:
                 continue
-            h = np.maximum(h-.10, .05)
-            h[k] = .40
+            h = np.maximum(h-.05, .05)
+            h[k] = .60
             g = np.stack(np.meshgrid(*[np.linspace(-a, a, int(np.ceil(2*a/.12))+1) for a in h]), -1).reshape(-1, 3)
             out.append(g@check.rotmat(s["quat"]).T+np.array(s["pos"]))
     return np.concatenate(out)
