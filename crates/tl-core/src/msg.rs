@@ -5,7 +5,7 @@ use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 27;
+pub const PROTOCOL: u32 = 28;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -252,6 +252,8 @@ pub enum GameEvent {
     JobChanged { job: u64, stage: u8, done: bool },
     /// So many of what this stage asks for are done, such as gates or kilograms.
     JobCount { job: u64, stage: u8, done: u32 },
+    /// Where the ships of a job are, about once a second while they matter.
+    JobSpot { job: u64, name: String, pose: Pose },
     Paid { amount: i64, balance: i64 },
     CrateDamaged { id: EntityId, condition: f32 },
     /// Sent when a crate is strapped down or let go, and after the spawn of each one that is strapped.

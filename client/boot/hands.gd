@@ -207,10 +207,10 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			var shut := {"NotAllowed": "Land before you open this door."}
 			for at: Vector3 in [d["pos"]] + (d.get("buttons", []) if ship != id else []):
 				out.append({"at": model.global_transform * at, "reach": DOOR_REACH if at == d["pos"] else BUTTON_REACH, "text": words, "action": act, "why": shut})
-			# Ships without a button outside open from the foot of the ramp.
-			if ship != id and not d.has("buttons"):
+			# From the foot of the ramp too, unless there is a button near it.
+			if ship != id:
 				for e: Dictionary in model.data.raw["entries"]:
-					if e.get("group") == d["group"]:
+					if e.get("group") == d["group"] and not d.get("buttons", []).any(func(b: Vector3) -> bool: return b.distance_to(e["pos"]) < 5.0):
 						out.append({"at": model.global_transform * e["pos"], "reach": FOOT_REACH, "text": words, "action": act, "why": shut})
 		if hands_free:
 			for l: Dictionary in model.data.raw["ladders"]:

@@ -79,7 +79,7 @@ def ground(p):
         m.rod("black", (88.2, Y + 1.0, z), (94.2, 4.0, z), 0.025)
         for t in (0, 0.33, 0.66, 1):
             m.rod("black", (88.2 + 6 * t, Y + 2.7 * t, z), (88.2 + 6 * t, Y + 1.0 + 2.7 * t, z), 0.02)
-    p.own_mesh("street_ground", m)
+    p.own_mesh("street_ground", m, shadow=False)
 
 
 def houses(p):
@@ -139,7 +139,8 @@ def back_rows(p):
             V.house(c, nb, 3, fl, mat, int(g.integers(1e6)), c0, detail=1 if abs(mid) < 9 and lvl < 3 else int(not lvl), lit=0.45 if abs(mid) < 9 else 0.14, found=9 if lvl else 3,
                     at=(x - 1.2 * g.random() * (lvl > 0), y, mid), rot=ry(-90))
             z += nb * 3 + (0 if g.random() < 0.7 else 1.0)
-    p.own_mesh("street_back_a", a)
+    p.own_mesh("street_back_a", a, shadow=False)
+    p.own_mesh("street_back_shade", a.shade_boxes(), shadow="only", solid=False)
     p.own_mesh("street_back_b", b, shadow=False)
     # terrace walls that carry the cliff rows, and side walls closing the landing
     for x, y in ((97.2, 14.0), (100.2, 27.0), (103.2, 40.0), (105.9, 52.0)):
@@ -191,8 +192,11 @@ def shops(p, blocks):
     shut("n", 79.5, 4.5, 44, paint="teal")
     shop("n", 84.0, 4.5, "SUITS & SEALS", 9, counter="blue_grey", board="blue_grey", stripes=OCHRE, stock="suits")
     shut("n", 88.5, 7.5, 45, paint="green")
+    shade = Mesh()  # a house with all its bars and sills would be drawn again for every shadow
     for (s, k), v in blocks.items():
-        p.own_mesh(f"street_houses_{s}{k}", v)
+        p.own_mesh(f"street_houses_{s}{k}", v, shadow=False)
+        shade.merge(v.shade_boxes())
+    p.own_mesh("street_shade", shade, shadow="only", solid=False)
     for k, v in front.items():
         p.own_mesh(f"street_shops_{k}", v, far=220, shadow=False)
     for k, v in stock.items():  # small things: drawn only from near by, one shop at a time
@@ -360,8 +364,9 @@ def props(p):
         for q in ps:
             (a if q[0][:, 0].mean() < 60 else b).parts.setdefault(k, []).append(q)
     a.col = m.col
-    p.own_mesh("street_props_0", a, far=36)
-    p.own_mesh("street_props_1", b, far=36)
+    p.own_mesh("street_props_0", a, far=36, shadow=False)
+    p.own_mesh("street_props_1", b, far=36, shadow=False)
+    p.own_mesh("street_props_shade", a.shade_boxes(0.03), far=36, shadow="only", solid=False)
 
 
 def monitor(m, at, rot, rate):
