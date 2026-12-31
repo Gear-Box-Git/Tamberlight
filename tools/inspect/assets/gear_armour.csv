@@ -76,7 +76,7 @@ ostrell_powered_boots,gear/armour/ostrell_powered_boots.glb,7144,,,,,yes,/mnt/pr
 ostrell_powered_chest,gear/armour/ostrell_powered_chest.glb,10580,,,,,yes,/mnt/project-files/checks/review/armour_all_16_sets_sheet.jpg,"worn, aim and squat",,
 ostrell_powered_helmet,gear/armour/ostrell_powered_helmet.glb,4156,,,,,yes,/mnt/project-files/checks/review/armour_all_16_sets_sheet.jpg | /mnt/project-files/checks/review/armour_all_16_helmets.jpg,"worn, aim and squat",,
 ostrell_powered_legs,gear/armour/ostrell_powered_legs.glb,8832,,,,,yes,/mnt/project-files/checks/review/armour_all_16_sets_sheet.jpg,"worn, aim and squat",,
-ostrell_powered_pack,gear/armour/ostrell_powered_pack.glb,6864,,,,,yes,/mnt/project-files/checks/review/armour_all_16_sets_sheet.jpg | /mnt/project-files/checks/review/armour_powered_six_sided_exhausts.jpg,"worn, aim and squat",exhausts are plainly few-sided,
+ostrell_powered_pack,gear/armour/ostrell_powered_pack.glb,7264,,,,,yes,/mnt/project-files/checks/review/armour_all_16_sets_sheet.jpg | /mnt/project-files/checks/review/armour_powered_six_sided_exhausts.jpg | /mnt/project-files/checks/review/relook_powered_pack.jpg,"worn, aim and squat",,exhausts are plainly few-sided
 reefwright_heavy_arms,gear/armour/reefwright_heavy_arms.glb,14920,,,,,yes,/mnt/project-files/checks/review/armour_all_16_sets_sheet.jpg,"worn, aim and squat",,
 reefwright_heavy_boots,gear/armour/reefwright_heavy_boots.glb,21044,,,,,yes,/mnt/project-files/checks/review/armour_all_16_sets_sheet.jpg,"worn, aim and squat",,
 reefwright_heavy_chest,gear/armour/reefwright_heavy_chest.glb,13400,,,,,yes,/mnt/project-files/checks/review/armour_all_16_sets_sheet.jpg,"worn, aim and squat",,

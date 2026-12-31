@@ -588,6 +588,33 @@ fn a_lesson_begins_in_the_spare_seat_and_earns_a_look_after_twenty_minutes() {
     p.ask(BOB, SocialAsk::Rate { who: ann, stars: 5 }).unwrap();
     assert_eq!(p.circles[&BOB].lessons.mentors.iter().map(|m| (m.name.as_str(), m.stars)).collect::<Vec<_>>(), [("Ann", Some(5))]);
     assert_eq!(p.circles[&ANN].lessons.stars, None, "one rating stays private");
+
+    // She puts it on, and Bob sees it. He cannot wear one himself.
+    let patch = |on| SocialAsk::WearLook { look: "patch_first_lesson".into(), on };
+    assert_eq!(p.ask(BOB, patch(true)), Err(Refusal::NotAllowed));
+    let body = p.log.iter().find_map(|l| if let GameEvent::Seated { who, .. } = &l.1 { Some(*who) } else { None }).unwrap();
+    let seen = |p: &Play, by| {
+        let all = p.log.iter().filter(|l| l.0 == by).filter_map(|l| if let GameEvent::Social(SocialNews::Wears { who, looks }) = &l.1 { Some((*who, looks.clone())) } else { None });
+        all.collect::<Vec<_>>()
+    };
+    assert!(seen(&p, BOB).is_empty());
+    p.ask(ANN, patch(true)).unwrap();
+    p.run(2);
+    let on = (body, vec!["patch_first_lesson".to_string()]);
+    assert_eq!((seen(&p, BOB), seen(&p, ANN)), (vec![on.clone()], vec![on.clone()]));
+    assert_eq!(p.circles[&ANN].lessons.wears, on.1);
+
+    // Whoever comes to see her later hears it too, and after a restart it is still on.
+    p.game.save();
+    drop(p);
+    let mut p = three(&disk);
+    p.run(30);
+    let hers = seen(&p, ANN);
+    let body = hers.last().unwrap().0;
+    assert_eq!((hers, seen(&p, BOB)), (vec![(body, on.1.clone())], vec![(body, on.1)]));
+    p.ask(ANN, patch(false)).unwrap();
+    p.run(2);
+    assert_eq!(seen(&p, BOB).last(), Some(&(body, vec![])));
 }
 
 #[test]

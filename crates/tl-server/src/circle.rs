@@ -72,6 +72,8 @@ pub struct Circles {
     /// Companies whose card has changed since the last `step`.
     changed: BTreeSet<u64>,
     out: Vec<(AccountId, SocialNews)>,
+    /// For everyone who can see this person.
+    seen: Vec<(EntityId, SocialNews)>,
 }
 
 fn who(account: AccountId) -> Who {
@@ -110,6 +112,7 @@ impl Circles {
             settled: BTreeSet::new(),
             changed: BTreeSet::new(),
             out: Vec::new(),
+            seen: Vec::new(),
         })
     }
 
@@ -118,6 +121,14 @@ impl Circles {
     }
     pub fn take_out(&mut self) -> Vec<(AccountId, SocialNews)> {
         std::mem::take(&mut self.out)
+    }
+    pub fn take_seen(&mut self) -> Vec<(EntityId, SocialNews)> {
+        std::mem::take(&mut self.seen)
+    }
+    /// What to tell someone who comes to see this person, if there is anything.
+    pub fn intro(&self, them: AccountId, body: EntityId) -> Option<SocialNews> {
+        let on = &self.social.person(them)?.wears;
+        (!on.is_empty()).then(|| SocialNews::Wears { who: body, looks: on.iter().cloned().collect() })
     }
     pub fn blocked(&self, a: AccountId, b: AccountId) -> bool {
         self.social.blocked(a, b)
@@ -308,6 +319,7 @@ impl Circles {
                 s.end_lesson(l, ctx, me, self.together.get(&student).map_or(0, |t| t.0))
             }
             SocialAsk::Rate { who, stars } => s.rate(l, ctx, me, known(who)?, stars),
+            SocialAsk::WearLook { look, on } => s.wear_look(l, ctx, me, &look, on),
         }?;
         self.dirty.extend(shows);
         if waits {
@@ -490,6 +502,7 @@ impl Circles {
                 Notice::CompanyChanged { company } => drop(self.changed.insert(company)),
                 Notice::Reloaded => {
                     self.dirty.extend(town.online());
+                    town.online().into_iter().for_each(|a| self.show_looks(town, a));
                     self.changed.extend(town.online().into_iter().filter_map(|a| Some(self.social.company_of(a)?.0)));
                 }
                 // Not joined to the server yet.
@@ -498,6 +511,10 @@ impl Circles {
                     self.dirty.insert(to);
                     self.out.push((to, SocialNews::Lesson(LessonNews::Earned { look })));
                 }
+                Notice::LooksChanged { who } => {
+                    self.dirty.insert(who);
+                    self.show_looks(town, who);
+                }
                 Notice::LessonOver { mentor, student, counted } => {
                     self.parted.remove(&student);
                     self.counts.remove(&student);
@@ -505,6 +522,13 @@ impl Circles {
                     self.tell_both(mentor, student, |with, teaching| LessonNews::Over { with, teaching, counted });
                 }
             }
+        }
+    }
+
+    fn show_looks(&mut self, town: &impl Town, who: AccountId) {
+        if let Some(body) = town.body(who) {
+            let looks = self.social.person(who).map_or(Vec::new(), |p| p.wears.iter().cloned().collect());
+            self.seen.push((body, SocialNews::Wears { who: body, looks }));
         }
     }
 
@@ -587,6 +611,7 @@ impl Circles {
             // To the half, so that friends of the mentor cannot work out what one other student said.
             stars: s.stars(me).map(|x| (x * 2.0).round() as f32 / 2.0),
             looks: mine.looks.iter().cloned().collect(),
+            wears: mine.wears.iter().cloned().collect(),
         }
     }
 

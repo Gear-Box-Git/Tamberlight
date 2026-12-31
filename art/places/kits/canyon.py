@@ -40,8 +40,54 @@ def pane(m, on, *a):
     quad(m, "window_warm", *a) if on else quad(m, "plaster", *a, color=0.035)
 
 
-def house(m, g, at, w, d, floors, base=8.0, lit=None):
-    """One simple building with its foundation, centred at `at` on the ground."""
+def _opening(m, at, rot, half, tall, frame, door=None, plain=False):
+    """Frame, bars and sill round a window whose pane is centred on `at` in the wall, or a whole door when `door` is its colour.
+    `plain` is a flat surround only, for a row further back."""
+    b = Mesh()
+    if plain and door is None:
+        b.box("plaster", (2 * half + 0.24, 2 * tall + 0.24, 0.04), (0, 0, 0.02), bevel=0, color=frame, skip="-z")
+        m.merge(b, at, rot)
+        return
+    if door is not None:
+        b.box("plaster", (2 * half, 2 * tall, 0.08), (0, 0, 0.04), bevel=0, color=door, skip="-z")
+        for y in (-0.45, 0.4):
+            b.box("plaster", (1.3 * half, 0.62 * tall, 0.03), (0, y * tall, 0.09), bevel=0, color=door * 0.75, skip="-z")
+        b.box("plaster", (0.05, 0.16, 0.06), (0.75 * half, 0, 0.1), bevel=0, color=0.6, skip="-z")
+    for s in (-1, 1):
+        b.box("plaster", (0.12, 2 * tall + 0.24, 0.17), (s * (half + 0.05), 0, 0.085), bevel=0, color=frame, skip="-z")
+    b.box("plaster", (2 * half + 0.1, 0.12, 0.17), (0, tall + 0.05, 0.085), bevel=0, color=frame, skip="-z-x+x")
+    if door is None:
+        b.box("plaster", (2 * half + 0.4, 0.12, 0.26), (0, -tall - 0.05, 0.13), bevel=0, color=frame * 1.25, skip="-z")
+        b.box("plaster", (0.05, 2 * tall, 0.05), (0, 0, 0.075), bevel=0, color=frame, skip="-z-y+y")
+        b.box("plaster", (2 * half, 0.05, 0.05), (0, 0.25 * tall, 0.075), bevel=0, color=frame, skip="-z-x+x")
+    m.merge(b, at, rot)
+
+
+def _balcony(m, at, w, color, frame):
+    """Slab on brackets with an iron rail; `at` is the middle of its floor at the wall."""
+    x, y, z = at
+    iron = 0.05
+    m.slab("plaster", x - w / 2, x + w / 2, y - 0.16, y, z, z + 1.1, skip="-z", color=color * 0.7)
+    for s in (-1, 1):
+        m.beam("plaster", (x + s * (w / 2 - 0.3), y - 0.7, z), (x + s * (w / 2 - 0.3), y - 0.14, z + 0.8), 0.1, color=frame)
+        for q in (0.12, 1.0):
+            m.beam("plaster", (x + s * (w / 2 - 0.04), y + q, z), (x + s * (w / 2 - 0.04), y + q, z + 1.06), 0.05, color=iron)
+    for q in (0.12, 1.0):
+        m.beam("plaster", (x - w / 2, y + q, z + 1.06), (x + w / 2, y + q, z + 1.06), 0.05, color=iron)
+    n = max(4, round(w / 0.28))
+    for i in range(n + 1):
+        a = x - w / 2 + 0.04 + (w - 0.08) * i / n
+        m.beam("plaster", (a, y, z + 1.06), (a, y + 1.0, z + 1.06), 0.03, color=iron)
+
+
+def house(m, g, at, w, d, floors, base=8.0, lit=None, far=False, near=0):
+    """One simple building with its foundation, centred at `at` on the ground. `far` leaves out what is lost
+    in the haze from across the canyon: dark side windows, balconies, parapets and tanks. `near` is for walls a few metres from
+    where people walk (2) or the row behind those (1): frames and sills, a door at the foot, balconies with a rail and a way out to them."""
+    own = np.random.default_rng(int(1e3 * (at[0] + 500)))  # so that `near` leaves the draws from `g`, and the whole layout, alone
+    frame = np.array([(0.2, 0.15, 0.11), (0.5, 0.47, 0.4), (0.12, 0.2, 0.19), (0.33, 0.12, 0.09)][own.integers(4)])
+    leaf = np.array([(0.10, 0.22, 0.19), (0.32, 0.09, 0.06), (0.16, 0.2, 0.26), (0.22, 0.14, 0.08)][own.integers(4)])
+    small = Mesh() if far else m
     x, y, z = at
     h = floors * STOREY + 0.6
     brick = g.random() < 0.42
@@ -51,7 +97,7 @@ def house(m, g, at, w, d, floors, base=8.0, lit=None):
     col = tone * np.ones(3) if brick else np.minimum(_rgb(PLASTERS[g.integers(len(PLASTERS))]) / _rgb("#CDBFA6") * (0.85 + 0.2 * g.random()), 1.0)
     m.slab(mat, x - w / 2, x + w / 2, y, y + h, z - d / 2, z + d / 2, skip="-y+y-z", color=col)
     m.slab("brick", x - w / 2 - 0.2, x + w / 2 + 0.2, y - base, y + 0.25, z - d / 2, z + d / 2 + 0.2, skip="-y-z", color=0.55)
-    m.slab(mat, x - w / 2 - 0.18, x + w / 2 + 0.18, y + h, y + h + 0.55, z - d / 2, z + d / 2 + 0.18, skip="-z", color=col * 0.85)
+    small.slab(mat, x - w / 2 - 0.18, x + w / 2 + 0.18, y + h, y + h + 0.55, z - d / 2, z + d / 2 + 0.18, skip="-z", color=col * 0.85)
     top = y + h + 0.55
     nx, nz = max(2, round(w / 3.1)), max(2, round(d / 3.1))
     lit = 0.05 + 0.2 * g.random() if lit is None else lit
@@ -62,29 +108,46 @@ def house(m, g, at, w, d, floors, base=8.0, lit=None):
             if g.random() < 0.06:
                 continue
             on = g.random() < lit
-            pane(m, on, (x - w / 2 + w * (i + 0.5) / nx, yy, z + d / 2 + 0.05), (0.5, 0, 0), (0, tall, 0))
+            px = x - w / 2 + w * (i + 0.5) / nx
+            if near and f == 0 and i == nx // 2:
+                _opening(m, (px, y + 1.32, z + d / 2), I3, 0.5, 1.08, frame, leaf)
+                m.slab("brick", px - 0.8, px + 0.8, y - 0.5, y + 0.24, z + d / 2, z + d / 2 + 0.7, skip="-y-z", color=0.8)
+                continue
+            pane(m, on, (px, yy, z + d / 2 + 0.05), (0.5, 0, 0), (0, tall, 0))
+            if near:
+                _opening(m, (px, yy, z + d / 2), I3, 0.5, tall, frame, plain=near < 2)
         for s in (-1, 1):
             for i in range(nz):
                 if g.random() < 0.25:
                     continue
                 on = g.random() < lit
-                pane(m, on, (x + s * (w / 2 + 0.05), yy, z - d / 2 + d * (i + 0.5) / nz), (0, 0, -s * 0.5), (0, tall, 0))
+                pane(m if on else small, on, (x + s * (w / 2 + 0.05), yy, z - d / 2 + d * (i + 0.5) / nz), (0, 0, -s * 0.5), (0, tall, 0))
+                if near:
+                    _opening(m, (x + s * w / 2, yy, z - d / 2 + d * (i + 0.5) / nz), ry(90 * s), 0.5, tall, frame, plain=near < 2)
         if g.random() < 0.22:
             bw = w * (0.3 + 0.5 * g.random())
             bx = x + (w - bw) * (g.random() - 0.5)
-            m.slab("plaster", bx - bw / 2, bx + bw / 2, yy - 1.5, yy - 0.5, z + d / 2, z + d / 2 + 1.1, skip="-z", color=col * 0.7)
+            if near:
+                if f:  # with a door in place of the window behind it
+                    px = x - w / 2 + w * (min(nx - 1, max(0, round((bx - x + w / 2) / w * nx - 0.5))) + 0.5) / nx
+                    _balcony(m, (px, yy - 1.35, z + d / 2), min(bw, w - 2 * abs(px - x)), col, frame)
+                    _opening(m, (px, yy + (tall - 1.35) / 2, z + d / 2 + 0.05), I3, 0.5, (tall + 1.35) / 2, frame, leaf)
+                continue
+            small.slab("plaster", bx - bw / 2, bx + bw / 2, yy - 1.5, yy - 0.5, z + d / 2, z + d / 2 + 1.1, skip="-z", color=col * 0.7)
     u = g.random()
     if u < 0.4:
         q = 0.3 + 0.3 * g.random()
         m.slab(mat, x - w * q / 2, x + w * q / 2, top, top + 2.6, z - d * 0.4, z, skip="-y", color=col * 0.95)
-        pane(m, False, (x, top + 1.3, z + 0.05), (0.5, 0, 0), (0, 0.9, 0))
+        pane(small, False, (x, top + 1.3, z + 0.05), (0.5, 0, 0), (0, 0.9, 0))
     if u > 0.55:
-        m.cyl("plaster", 1.0, 1.7, (x + w * 0.25, top + 0.5, z + d * 0.15), seg=8, color=0.12)
+        small.cyl("plaster", 1.0, 1.7, (x + w * 0.25, top + 0.5, z + d * 0.15), seg=8, color=0.12)
     return h
 
 
-def block(m, seed, length=90.0, rows=((-7, 3, 6), (-19, 4, 8), (-32, 6, 12)), wall=True):
-    """A stretch of terrace: rows are (z of the row, fewest and most floors)."""
+def block(m, seed, length=90.0, rows=((-7, 3, 6), (-19, 4, 8), (-32, 6, 12)), wall=True, far=False, near=False):
+    """A stretch of terrace: rows are (z of the row, fewest and most floors).
+    A piece called `<name>_far` stands in for `<name>` beyond a few hundred metres (client/places/place.gd)."""
+    small = Mesh() if far else m
     g = np.random.default_rng(seed)
     # houses crowd round a few towers and leave bare rock between; `crowd` is 1 at a tower and 0 on the rock
     towers = [(length * (g.random() - 0.5) * 0.9, 9 + 9 * g.random(), 0.75 + 0.5 * g.random()) for _ in range(max(2, round(length / 32)))]
@@ -97,9 +160,9 @@ def block(m, seed, length=90.0, rows=((-7, 3, 6), (-19, 4, 8), (-32, 6, 12)), wa
             d = 8 + 3.5 * g.random()
             if c > 0.16 + 0.12 * g.random():
                 f = max(1, round(lo * 0.6 + (hi * 1.35 - lo * 0.6) * min(c, 1.15) * (0.6 + 0.55 * g.random())))
-                house(m, g, (x + w / 2, -z * TERRACE_SLOPE + 0.3, z + 3.0 * (g.random() - 0.5)), w, d, f, lit=0.12 + 0.4 * g.random() ** 1.5)
+                house(m, g, (x + w / 2, -z * TERRACE_SLOPE + 0.3, z + 3.0 * (g.random() - 0.5)), w, d, f, lit=0.12 + 0.4 * g.random() ** 1.5, far=far, near=max(0, 2 - k) * near)
                 if f > 5 and g.random() < 0.5 and w > 7:  # a lean-to on the shoulder of a tall one
-                    house(m, g, (x + w / 2 + (w / 2 + 1.4) * (1 if g.random() < 0.5 else -1), -z * TERRACE_SLOPE + 0.3, z + 2.5), 4.5, 6.5, max(1, f // 3), lit=0.3)
+                    house(m, g, (x + w / 2 + (w / 2 + 1.4) * (1 if g.random() < 0.5 else -1), -z * TERRACE_SLOPE + 0.3, z + 2.5), 4.5, 6.5, max(1, f // 3), lit=0.3, far=far, near=max(0, 2 - k) * near)
             x += w + (0.0 if g.random() < 0.6 else 0.6 + 2.0 * g.random())
         hgt = (lo + hi) / 2 * STOREY
         m.collide((length, hgt + 8, 11), (0, -z * TERRACE_SLOPE + (hgt - 8) / 2, z))
@@ -110,22 +173,27 @@ def block(m, seed, length=90.0, rows=((-7, 3, 6), (-19, 4, 8), (-32, 6, 12)), wa
             if crowd(a + length / n / 2) < 0.2:
                 continue
             top = 0.5 + 0.9 * g.random()
-            m.slab("brick", a, a + length / n, -9, top, 0.0, 0.9 + 0.5 * g.random(), skip="-y-z", color=0.62 + 0.14 * g.random())
-            m.slab("brick", a + 3, a + 4.2, -9, top - 0.6, 0.9, 1.9, skip="-y-z", color=0.6)
+            m.slab("brick", a, a + length / n, -9, top, 0.0, 0.9 + 0.5 * g.random(), skip="-z", color=0.62 + 0.14 * g.random())
+            small.slab("brick", a + 3, a + 4.2, -9, top - 0.6, 0.9, 1.9, skip="-z", color=0.6)
     for i in range(4):  # street lamps along the edge
         m.sphere("window_warm", 0.4, (-length * 0.375 + length * 0.25 * i, 5.4, -1.0), seg=5, rings=3)
-        m.beam("plaster", (-length * 0.375 + length * 0.25 * i, 0, -1.0), (-length * 0.375 + length * 0.25 * i, 5.2, -1.0), 0.16, color=0.15)
+        small.beam("plaster", (-length * 0.375 + length * 0.25 * i, 0, -1.0), (-length * 0.375 + length * 0.25 * i, 5.2, -1.0), 0.16, color=0.15)
     for _ in range(5):  # stairs between rows
         x = (g.random() - 0.5) * (length - 8)
         m.beam("plaster", (x, 0.5, -1), (x, 5.2, -36), 1.8, 0.8, color=0.5)
     return m
 
 
-for _i in range(5):
-    block(KIT.add(f"cy_block_{'abcde'[_i]}", Mesh()), 100 + _i)
-for _i in range(2):
-    block(KIT.add(f"cy_block_low_{'ab'[_i]}", Mesh()), 200 + _i, rows=((-6, 2, 4), (-18, 3, 6)))
-block(KIT.add("cy_block_short", Mesh()), 301, length=36, rows=((-7, 3, 5), (-19, 4, 8), (-32, 6, 10)))
+for _f in (False, True):
+    for _i in range(5):
+        block(KIT.add(f"cy_block_{'abcde'[_i]}{'_far' * _f}", Mesh()), 100 + _i, far=_f)
+    for _i in range(2):
+        block(KIT.add(f"cy_block_low_{'ab'[_i]}{'_far' * _f}", Mesh()), 200 + _i, rows=((-6, 2, 4), (-18, 3, 6)), far=_f)
+SHORT = dict(length=36, rows=((-7, 3, 5), (-19, 4, 8), (-32, 6, 10)))
+block(KIT.add("cy_block_short", Mesh()), 301, **SHORT)
+for _n, _s, _k in (("b", 101, {}), ("c", 102, {}), ("short", 301, SHORT)):  # the ones beside the side pads
+    block(KIT.add(f"cy_block_{_n}_near", Mesh()), _s, near=True, **_k)
+    block(KIT.add(f"cy_block_{_n}_near_far", Mesh()), _s, far=True, **_k)
 
 
 _N = np.random.default_rng(8).random((97, 97))
@@ -141,14 +209,19 @@ def _noise2(x, y):
 
 def cliff(m, seed, w=150.0, h=62.0, run=15.0):
     """Layered rock face, standing on y=0 and leaning back `run` metres over its height. Hard beds
-    stick out, soft ones are cut back, and the edges curl into the ground behind."""
+    stick out, soft ones are cut back, and the edges curl into the ground behind. Buttresses stand out every
+    40 to 90 m, widest at the foot, with gullies between them."""
     g = np.random.default_rng(seed)
     beds = [-2.0]
     while beds[-1] < h + 2:
-        beds.append(beds[-1] + (1.2 + 4.2 * g.random() if len(beds) % 2 else 0.5 + 1.2 * g.random()))
+        beds.append(beds[-1] + (2.0 + 5.0 * g.random() if len(beds) % 2 else 0.8 + 1.4 * g.random()))
     out = [g.random() for _ in beds]
     ys = [y for a, b in zip(beds, beds[1:]) for y in (a + 0.12, b - 0.12)]
-    nu, o = 40, seed * 7.3
+    nu, o = 60, seed * 7.3
+    ribs, x = [], -w / 2 + 14 + 14 * g.random()
+    while x < w / 2 - 14:
+        ribs.append((x, 5 + 5 * g.random(), 4 + 4.5 * g.random()))  # middle, half width, how far out
+        x += 34 + 26 * g.random()
     P, C = [], []
     for u in np.linspace(0, 1, nu + 1):
         x = (u - 0.5) * w
@@ -156,25 +229,64 @@ def cliff(m, seed, w=150.0, h=62.0, run=15.0):
         for k, y in enumerate(ys):
             b = k // 2
             hard = b % 2 == 0
-            y1 = y + 1.6 * (_noise2(x / 26 + o, b * 0.35) - 0.5)
-            bulge = 6.5 * _noise2(x / 15 + o, y / 34) + 2.6 * _noise2(x / 5.2 + o, y / 12 + 9)
-            d = 0.6 + bulge * (1.0 if hard else 0.72) + (1.4 * out[b] if hard else -1.0) + 0.8 * _noise2(x / 2.9, b * 3.1 + o)
+            y1 = y + 1.6 * (_noise2(x / 26 + o, b * 0.35) - 0.5) + edge * 5.0 * (_noise2(x / 38 + o, y / 90 + 5) - 0.5)
+            low = 1 - 0.55 * min(max(y / h, 0), 1)
+            rib = max(a * low * math.exp(-abs((x + 3 * _noise2(y / 9 + o, 4.0) - c) / (r * (0.7 + 0.6 * low))) ** 3) for c, r, a in ribs)
+            bulge = 4.2 * _noise2(x / 15 + o, y / 34) + 2.6 * _noise2(x / 5.2 + o, y / 12 + 9)
+            d = 0.9 + rib + bulge * (1.0 if hard else 0.72) + (2.8 * out[b] if hard else -1.2) + 0.8 * _noise2(x / 2.9, b * 3.1 + o)
             P.append((x, y1, -run * y / h + d * edge - 2.2 * (1 - edge)))
-            t = (0.80 + 0.2 * out[b]) if hard else 0.42
-            C.append((t, t * (0.95 if hard else 0.9), t * (0.90 if hard else 0.82)))
+            t = (0.9 + 0.1 * out[b]) if hard else 0.74 + 0.14 * _noise2(x / 19 + o, b * 1.7)
+            C.append((t, t, t))
     P, C = np.array(P).reshape(nu + 1, len(ys), 3), np.array(C)
     # flat-shaded across beds, smooth along them
     N = np.cross(np.gradient(P, axis=0), np.gradient(P, axis=1))
     N /= np.linalg.norm(N, axis=2, keepdims=True)
-    U = np.stack([P[..., 0], -P[..., 1]], 2)
+    # the painted layers run level, like the ground's own beyond the panels, and sag a little
+    dip = np.array([2.5 * _noise2(q[0] / 40 + o, 2.5) for q in P[:, 0]])[:, None] * np.minimum(1, (w / 2 - np.abs(P[:, 0, :1])) / 20)
+    U = np.stack([P[..., 0], -P[..., 1] + dip], 2)
     c = len(ys)
     i, j = np.meshgrid(np.arange(nu), np.arange(c - 1), indexing="ij")
     k = (i * c + j).ravel()
-    m.add("cliff", P, N, U, np.vstack([np.column_stack([k, k + 1, k + c + 1]), np.column_stack([k, k + c + 1, k + c])]), C)
+    m.add("strata", P, N, U, np.vstack([np.column_stack([k, k + 1, k + c + 1]), np.column_stack([k, k + c + 1, k + c])]), C)
 
 
 for _i in range(3):
     cliff(KIT.add(f"cy_cliff_{'abc'[_i]}", Mesh()), 3 + _i)
+
+
+def butte(m, seed, w, h):
+    """A worn block of rock on the rim, wider than high, closed all round."""
+    o = seed * 5.1
+    def f(u, v):
+        a, y = 2 * math.pi * u, min(1.0, v / 0.8)
+        step = math.floor(y * 4) / 4 * 0.6 + y * 0.4
+        r = (1 - 0.42 * step) * (0.8 + 0.4 * _noise2(3 * math.cos(a) + o + 9, 3 * math.sin(a) + 9)) * (1.0 if v <= 0.8 else 5 * (1 - v))
+        return (w / 2 * r * math.cos(a), h * y * (0.8 + 0.35 * _noise2(math.cos(a) * 1.3 + o + 5, math.sin(a) + 5)) - 3, 0.38 * w * r * math.sin(a))
+    m.sheet("strata", f, 26, 12, lambda u, v: 0.8 + 0.2 * _noise2(v * 14, o))
+
+
+for _i, (_w, _h) in enumerate(((70, 26), (46, 15), (110, 19))):
+    butte(KIT.add(f"cy_butte_{'abc'[_i]}", Mesh()), 11 + _i, _w, _h)
+
+
+def perch(m, seed, n, floors=(2, 6), far=False):
+    """A handful of houses on a masonry shelf part way up a cliff. The rock starts somewhere behind z = -4."""
+    small = Mesh() if far else m
+    g = np.random.default_rng(seed)
+    x = 0.0
+    for i in range(n):
+        w = 5.0 + 3.5 * g.random()
+        step = 2.6 * (i - (n - 1) / 2) * (1 if seed % 2 else -1) + 1.2 * g.random()   # each a little higher than the last
+        house(m, g, (x + w / 2 - 3.4 * n, step, -6.5 + 1.5 * g.random()), w, 13.0, int(g.integers(*floors)), base=9.0, lit=0.35, far=far)
+        small.slab("brick", x + 0.6 - 3.4 * n, x + 1.7 - 3.4 * n, step - 9, step - 0.4, 0.2, 1.4, skip="-y-z", color=0.6)
+        x += w + 0.1
+    top = 3 * floors[1]
+    m.collide((x, top + 8, 13), (x / 2 - 3.4 * n, (top - 8) / 2, -6.5))
+
+
+for _f in (False, True):
+    for _i, (_n, _s) in enumerate(((3, (2, 6)), (5, (2, 6)), (4, (2, 6)), (3, (5, 12)), (4, (4, 10)))):  # d and e are towers
+        perch(KIT.add(f"cy_perch_{'abcde'[_i]}{'_far' * _f}", Mesh()), 401 + _i, _n, _s, far=_f)
 
 
 @piece(far=1100)
@@ -308,7 +420,21 @@ def cy_tram_stop(m):
     m.box("concrete", (18, 1, 4.4), (0, -0.5, 0), bevel=0.05, solid=True)
     for s in (-1, 1):
         m.box("yellow", (18, 0.02, 0.25), (0, 0.01, s * 2.0), bevel=0)
-    m.box("brick", (10, 16, 3.6), (0, -9, 0), bevel=0, skip="+y-y")
+    m.box("brick", (10, 39, 3.6), (0, -20.5, 0), bevel=0, skip="+y-y", solid=True)
+    for y, h, o in ((-1.35, 0.7, 0.7), (-1.95, 0.5, 0.35), (-4.6, 0.25, 0.3), (-8.4, 0.9, 0.55)):  # stepped head, a band, and the plinth
+        m.box("concrete", (10 + o, h, 3.6 + o), (0, y, 0), bevel=0.04, color=0.85)
+    for x in (-1, 1):
+        for z in (-1, 1):
+            m.box("brick", (1.1, 37, 0.5), (x * 4.55, -20.7, z * 1.95), bevel=0, skip="+y-y", color=0.8)
+        m.beam("concrete", (x * 5, -3.6, 0), (x * 8.2, -1.0, 0), 0.7, 1.0, color=0.8)  # braces under the long ends
+        for z in (-1.7, 1.7):  # low rails at the two ends, and benches back to back
+            m.beam("steel_dark", (x * 8.8, 0, z), (x * 8.8, 1.1, z), 0.08)
+        for y in (0.55, 1.1):
+            m.beam("steel_dark", (x * 8.8, y, -1.7), (x * 8.8, y, 1.7), 0.06)
+        m.box("timber", (2.4, 0.08, 1.0), (x * 3, 0.46, 0), bevel=0.01)
+        m.box("timber", (2.4, 0.5, 0.06), (x * 3, 0.78, 0), bevel=0.01)
+        for q in (-0.9, 0.9):
+            m.box("steel_dark", (0.08, 0.44, 0.8), (x * 3 + q, 0.22, 0), bevel=0)
     for x in (-6, 6):
         m.beam("rust", (x, 0, 0), (x, 9.2, 0), 0.6)
         m.beam("rust", (x, 8.6, -4.2), (x, 8.6, 4.2), 0.45)
@@ -319,6 +445,12 @@ def cy_tram_stop(m):
     m.box("sign_green", (19, 0.25, 9.4), (0, 9.2, 0), bevel=0.05)
     for x in (-4, 0, 4):
         m.box("lamp_warm", (1.4, 0.06, 0.2), (x, 8.3, 0), bevel=0)
+    for r in (0, 180):  # the board on each long side of the pier
+        m.box("sign_green", (6.4, 1.7, 0.12), ry(r) @ np.array([0, -3.2, 1.9]), ry(r), bevel=0.03)
+        m.text("paint_white", "TRAM", 1.0, ry(r) @ np.array([0, -3.7, 1.97]), ry(r), depth=0, track=0.15)
+        for x in (-2, 2):
+            m.box("lamp_warm", (1.2, 0.06, 0.12), ry(r) @ np.array([x, -2.22, 2.25]), ry(r), bevel=0)
+            m.beam("steel_dark", ry(r) @ np.array([x, -2.17, 1.8]), ry(r) @ np.array([x, -2.17, 2.25]), 0.05)
 
 
 # ---------------------------------------------------------------- port furniture

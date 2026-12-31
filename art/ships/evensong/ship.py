@@ -2,7 +2,7 @@
 Sizes, feet and lift engines follow data/ships/evensong.ron."""
 import functools
 import numpy as np
-from shipkit import Atlas, Hull, Ship, T, chain, detail, fine, prims as P, rooms, rot
+from shipkit import Atlas, Hull, Ship, T, chain, detail, fine, guns, prims as P, rooms, rot
 from linnet import calloway as C
 
 LENGTH, ORIGIN, GROUND = 43.0, 20.5, -4.28
@@ -231,4 +231,5 @@ def build():
     outside(ship, hull.uv, regs)
     lower(ship)
     upper(ship)
+    guns.turret(ship, "turret_1", (0, 2.15), "Fine Line", 5, "Calloway")
     return C.finish(ship)
