@@ -1,0 +1,286 @@
+class_name UiControls
+extends Node
+## Turns raw input into Godot actions, and into the FootInput and PilotInput fields of tl-core.
+##
+## Every id in UiActions is a real Godot action, so Input.is_action_just_pressed("use") works
+## anywhere. We drive them ourselves because InputMap cannot do "hold LB and press A".
+## Call foot_input() or pilot_input() once per tick.
+
+signal device_changed(device: String)
+
+## "foot", "pilot" or "none". Actions of the other context stay released.
+var context := "foot"
+## A menu, the wrist device or chat is open: only "any" actions other than looking work.
+var blocked := false
+## Last used: "keys", "pad" or "stick". Key hints follow it.
+var device := "keys"
+
+var throttle := 0.0
+var flight_mode := "Work"
+var gear_down := true
+var panels_open := false
+var lift_engines := false
+var autoland := false
+var yaw := 0.0
+var pitch := 0.0
+
+var _held := {} # "key:W" -> strength
+var _tapped := {} # pressed and let go before the next poll
+var _live := {}
+var _mouse := Vector2.ZERO
+var _aim := Vector2.ZERO
+var _run := false
+var _crouch := false
+var _parsed := {}
+
+
+func _ready() -> void:
+	process_priority = -100
+	for id in UiActions.ALL:
+		if not InputMap.has_action(id):
+			InputMap.add_action(id)
+	UiBindings.shared().changed.connect(_reparse)
+	_reparse()
+
+
+func _exit_tree() -> void:
+	release_all()
+
+
+func _notification(what: int) -> void:
+	# Alt-tabbing away must not leave an engine or a leg running.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		release_all()
+
+
+func _input(event: InputEvent) -> void:
+	feed(event)
+
+
+func _process(_dt: float) -> void:
+	poll()
+
+
+func feed(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_mouse += event.relative
+		if event.relative.length() > 4.0:
+			_use_device("keys")
+		return
+	var is_pad := true
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		is_pad = Input.is_joy_known(event.device) or event.has_meta("pad")
+	var r := UiBindings.read(event, is_pad)
+	if r.is_empty():
+		return
+	var kind: String = r["device"]
+	if r.has("axis"):
+		var v: float = r["strength"]
+		_held["%s:%s+" % [kind, r["input"]]] = _dead(v)
+		_held["%s:%s-" % [kind, r["input"]]] = _dead(-v)
+		if absf(v) > 0.5:
+			_use_device(kind)
+		return
+	var key := "%s:%s" % [kind, r["input"]]
+	_held[key] = r["strength"]
+	if r["strength"] > 0.0:
+		_tapped[key] = true
+		_use_device("keys" if kind in ["key", "mouse"] else kind)
+
+
+## Works out every action's strength. Runs once a frame.
+func poll() -> void:
+	var now := {}
+	for id in UiActions.ALL:
+		now[id] = _strength(id)
+	_tapped.clear()
+	for id in now:
+		var s: float = now[id]
+		if s > 0.0:
+			Input.action_press(id, s)
+		elif _live.get(id, 0.0) > 0.0:
+			Input.action_release(id)
+	var before := _live
+	_live = now
+	for id in now:
+		if now[id] >= 0.5 and before.get(id, 0.0) < 0.5:
+			_pressed(id)
+
+
+func strength(id: String) -> float:
+	return _live.get(id, 0.0)
+
+
+func release_all() -> void:
+	_held.clear()
+	_tapped.clear()
+	_mouse = Vector2.ZERO
+	_aim = Vector2.ZERO
+	for id in _live:
+		if _live[id] > 0.0:
+			Input.action_release(id)
+	_live = {}
+	_run = false
+
+
+## Fields of tl_core::msg::FootInput. move_dir: +X right, +Y up, -Z forward.
+func foot_input(dt: float) -> Dictionary:
+	var look := _look(dt)
+	yaw = wrapf(yaw - look.x, -PI, PI)
+	var flip := -1.0 if UiSettings.shared().get_value("invert_look") else 1.0
+	pitch = clampf(pitch - look.y * flip, -1.5, 1.5)
+	var m := Vector3(
+		strength("foot_right") - strength("foot_left"),
+		strength("foot_up") - strength("foot_down"),
+		strength("foot_back") - strength("foot_forward"))
+	var hold_run: bool = UiSettings.shared().get_value("hold_run")
+	var hold_crouch: bool = UiSettings.shared().get_value("hold_crouch")
+	if Vector2(m.x, m.z).length() < 0.1 and not hold_run:
+		_run = false
+	return {
+		"move_dir": m.limit_length(1.0), "yaw": yaw, "pitch": pitch,
+		"run": strength("foot_run") > 0.5 if hold_run else _run,
+		"crouch": strength("foot_down") > 0.5 if hold_crouch else _crouch,
+		"jump": strength("foot_up") > 0.5,
+	}
+
+
+## Fields of tl_core::ship::PilotInput.
+## Turning is right-handed: nose up, yaw left and roll left are positive.
+func pilot_input(dt: float) -> Dictionary:
+	var opts := UiSettings.shared()
+	var look := _look(dt, true)
+	# The binding for "nose up" is stick back. Without "pull back to climb" axes swap over.
+	var up := strength("pitch_up") - strength("pitch_down")
+	if not opts.get_value("invert_pitch") and device != "keys":
+		up = -up
+	var mouse_up: float = look.y if opts.get_value("invert_pitch") else -look.y
+	var rot := Vector3(
+		clampf(up + mouse_up, -1, 1),
+		clampf(strength("yaw_left") - strength("yaw_right") - look.x, -1, 1),
+		clampf(strength("roll_left") - strength("roll_right"), -1, 1))
+	var lever := _lever()
+	if lever >= 0.0:
+		throttle = lever
+	else:
+		throttle = clampf(throttle + (strength("throttle_up") - strength("throttle_down")) * dt * 0.7, 0, 1)
+	return {
+		"translate": Vector3(
+			strength("push_right") - strength("push_left"),
+			strength("push_up") - strength("push_down"),
+			strength("push_back") - strength("push_forward")),
+		"rotate": rot, "throttle": throttle, "mode": flight_mode,
+		"gear_down": gear_down, "panels_open": panels_open, "lift_engines": lift_engines,
+		"assists": {
+			"hold_velocity": opts.get_value("assist_hold"), "limit_g": opts.get_value("assist_g"),
+			"prevent_stall": opts.get_value("assist_stall"), "autoland": autoland,
+		},
+	}
+
+
+func _pressed(id: String) -> void:
+	match id:
+		"foot_run": _run = not _run
+		"foot_down": _crouch = not _crouch
+		"foot_up": _crouch = false
+		"throttle_cut": throttle = 0.0
+		"gear": gear_down = not gear_down
+		"panels": panels_open = not panels_open
+		"lift_engines": lift_engines = not lift_engines
+		"autoland": autoland = not autoland
+		"assist_drift":
+			var s := UiSettings.shared()
+			s.set_value("assist_hold", not s.get_value("assist_hold"))
+		"flight_mode":
+			flight_mode = {"Work": "Travel", "Travel": "Air", "Air": "Work"}[flight_mode]
+
+
+func _strength(id: String) -> float:
+	var c: String = UiActions.ALL[id][0]
+	if c != "any" and (c != context or blocked):
+		return 0.0
+	if blocked and id.begins_with("look_"):
+		return 0.0
+	var best := 0.0
+	for p in _parsed.get(id, []):
+		var s := _raw(p["key"])
+		if s <= 0.0:
+			continue
+		if p["hold"] != "":
+			if _raw(p["hold"]) < 0.5:
+				continue
+		elif _covered(p["key"]):
+			continue
+		best = maxf(best, s)
+	return best
+
+
+func _raw(key: String) -> float:
+	return maxf(_held.get(key, 0.0), 1.0 if _tapped.has(key) else 0.0)
+
+
+## A plain binding gives way when the same input is part of a held pair.
+func _covered(key: String) -> bool:
+	for id in _parsed:
+		var c: String = UiActions.ALL[id][0]
+		if c != "any" and c != context:
+			continue
+		for p in _parsed[id]:
+			if p["hold"] != "" and p["key"] == key and _raw(p["hold"]) >= 0.5:
+				return true
+	return false
+
+
+func _reparse() -> void:
+	_parsed.clear()
+	for id in UiActions.ALL:
+		var list := []
+		for d in UiBindings.DEVICES:
+			var p := UiBindings.parse(UiBindings.shared().get_binding(id, d))
+			if not p.is_empty():
+				list.append({
+					"key": "%s:%s" % [p["device"], p["input"]],
+					"hold": "" if p["hold"] == "" else "%s:%s" % [p["device"], p["hold"]],
+				})
+		_parsed[id] = list
+
+
+## A flight stick's throttle lever sets power directly. -1 when there is none in use.
+func _lever() -> float:
+	if device != "stick" or context != "pilot" or blocked:
+		return -1.0
+	var p := UiBindings.parse(UiBindings.shared().get_binding("throttle_up", "stick"))
+	if p.is_empty() or not p["input"].begins_with("a"):
+		return -1.0
+	var axis: String = "stick:" + p["input"].left(-1)
+	if not (_held.has(axis + "+") and _held.has(axis + "-")):
+		return -1.0
+	var toward: float = _held["stick:" + p["input"]]
+	var away: float = _held[axis + ("-" if p["input"].right(1) == "+" else "+")]
+	return clampf((toward - away + 1.0) / 2.0, 0, 1)
+
+
+## Radians on foot; -1..1 deflection when flying. x is right, y is down.
+func _look(dt: float, flying := false) -> Vector2:
+	var opts := UiSettings.shared()
+	var mouse := _mouse * float(opts.get_value("mouse_look"))
+	_mouse = Vector2.ZERO
+	if blocked:
+		return Vector2.ZERO
+	if flying:
+		# The mouse moves a stick that slowly comes back to the middle.
+		_aim = (_aim * exp(-1.5 * dt) + mouse * 0.004).limit_length(1.0)
+		return _aim
+	var stick := Vector2(strength("look_right") - strength("look_left"), strength("look_down") - strength("look_up"))
+	return mouse * 0.0025 + stick * dt * 2.6 * float(opts.get_value("stick_look"))
+
+
+func _dead(v: float) -> float:
+	var d: float = UiSettings.shared().get_value("deadzone")
+	return clampf((v - d) / (1.0 - d), 0, 1)
+
+
+func _use_device(d: String) -> void:
+	if d != device:
+		device = d
+		device_changed.emit(d)
