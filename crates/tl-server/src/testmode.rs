@@ -152,7 +152,7 @@ impl<S: Storage> Game<S> {
         let in_air = self.world.sample(&self.ships[&id].state.pose, self.tick).air_density > 0.0;
         let ship = self.ships.get_mut(&id).expect("just seen");
         ship.at = at.map(|a| a.0);
-        ship.was = Was { down: pad.is_some(), burning: false, in_air };
+        ship.was = Was { down: pad.is_some(), burning: false, in_air, docked: false };
         self.record_place(id, at.map(|a| a.0));
         Ok(())
     }

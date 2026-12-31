@@ -91,7 +91,8 @@ impl<S: Storage> Game<S> {
             let outside = self.air_beyond(s);
             let (mut doors, mut air) = (s.doors.clone(), s.air.clone());
             // Taking off shuts whatever leads outside, and so does leaving a port.
-            for d in cabin.doors.iter().filter(|d| d.is_outer() && !self.may_open_out(s, &d.name, outside)) {
+            let left = s.was.docked && s.port().is_none();
+            for d in cabin.doors.iter().filter(|d| d.is_outer() && (left || !self.may_open_out(s, &d.name, outside))) {
                 air.forget(&d.name);
                 if s.doors.heading(&d.name) > 0.0 {
                     doors.set(&d.name, false);
@@ -104,5 +105,6 @@ impl<S: Storage> Game<S> {
             (s.doors, s.air) = (doors, air);
             self.tell_ship_doors(id, was);
         }
+        self.ships.values_mut().for_each(|s| s.was.docked = s.port().is_some());
     }
 }

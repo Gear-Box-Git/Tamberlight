@@ -273,6 +273,8 @@ const HOME_LATEST: u64 = 75;
 #[derive(Default)]
 struct Was {
     down: bool,
+    /// On a station's port.
+    docked: bool,
     burning: bool,
     in_air: bool,
 }
