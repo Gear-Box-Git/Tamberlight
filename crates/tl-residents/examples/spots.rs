@@ -8,7 +8,8 @@ use std::path::Path;
 use tl_residents::{crowd::{clear_of, room_at}, Library, Stages};
 
 /// Address, building, middle, reach in metres, and how many at most.
-const ZONES: &[(&str, &str, (f64, f64, f64), f64, usize)] = &[
+type Zone = (&'static str, &'static str, (f64, f64, f64), f64, usize);
+const ZONES: &[Zone] = &[
     ("corrin_ring/repair_dock", "corrin_hangar", (-17.0, 0.0, -6.5), 11.0, 8),
     ("corrin_ring/hiring_hall", "corrin_hangar", (19.0, 0.0, -13.0), 8.0, 6),
     ("corrin_ring/long_table", "corrin_hangar", (-8.0, 0.0, 28.5), 7.0, 7),

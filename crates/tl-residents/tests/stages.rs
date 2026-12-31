@@ -145,12 +145,14 @@ fn gates(world: &World, stages: &Stages, only: &str) -> Vec<String> {
 /// Set `STAGE` to part of a name, such as `second_place` or `marrow/hull`, to check only that.
 #[test]
 fn everyone_stands_on_a_floor_and_everything_can_be_walked_to() {
-    let (world, _, stages) = &*ALL;
+    let (world, library, stages) = &*ALL;
     let only = std::env::var("STAGE").unwrap_or_default();
     let mut spots: Vec<(String, &Spot, f64, bool)> = Vec::new();
     for (who, l) in &stages.looks {
         spots.extend(l.home.iter().map(|s| (format!("people/{who}"), s, 1.6, true)));
     }
+    // Behind a counter is near enough.
+    spots.extend(library.setting.stands.iter().map(|s| (format!("residents/{}", s.address), &s.spot, 1.5, true)));
     for (story, beats) in &stages.beats {
         for (beat, stage) in beats {
             let name = |what: &str| format!("{story}/{beat}: {what}");

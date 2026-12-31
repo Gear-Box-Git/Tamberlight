@@ -345,7 +345,7 @@ impl Tales {
         people.sort_by(|a, b| a.0.total_cmp(&b.0));
         people.truncate(MOST_PEOPLE);
         let kept: Vec<_> = before.iter().filter(|(k, ..)| k.starts_with(RESIDENT) && keep.contains(k)).cloned().collect();
-        people.extend(self.residents(&near, &kept));
+        people.extend(self.residents(near, &kept));
         let on = self.now();
         let props = on.iter().flat_map(|(_, card, stage)| stage.props.iter().filter(|p| (p.from..=p.until).contains(&card.step)));
         for prop in props {
