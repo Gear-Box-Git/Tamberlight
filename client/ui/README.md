@@ -17,6 +17,8 @@ All optional. Methods: `request(action)`, `local_state()`, `connect_to(address, 
 
 `local_state()` returns a dictionary, read every frame. The keys are the fields of `UiState`, described in `model/ui_state.gd`. Two more are understood: `ship_visible` and `own_ship`, holding `ShipVisible` and `ShipOwn` from tl-core. Leave out what is not known: screens hide a missing fact and never invent one.
 
+Besides the tl-core events, `{"type": "Speech", "who", "text"}` shows a character line that has already been looked up in `data/dialogue`. Opening the job board sends `{"type": "ListJobs"}`.
+
 An offer: `id`, `title`, `line`, `group`, `pay`, `danger` (Low, Medium, High), `can_take`, `why_not`, `by_player`, `off_record`, `about`, `route` (list of `name`, `note`, `tone`), `terms` (list of `[label, value]`).
 A job you hold: `id`, `offer`, `title`, `line`, `pay`, `progress` 0 to 1, `stage`, `steps` (list of `text`, `done`), `to`.
 
