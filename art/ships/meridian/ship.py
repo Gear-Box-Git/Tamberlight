@@ -105,7 +105,7 @@ def whole():
     V.turret(ship, HULL, "turret_1", (0, 13.2), "Lash", 6, "Halloran", scale=1.3)
     V.turret(ship, HULL, "turret_2", (0, -11.2), "Lash", 6, "Halloran", "down", scale=1.3)
     for k, (side, *at) in enumerate((("right", -6, -1),)):
-        V.turret(ship, HULL, f"guard_{k+1}", at, "Lash", 4, "Halloran", side, scale=1.3)
+        guns.turret(ship, f"guard_{k+1}", at, "Lash", 4, "Halloran", side, scale=1.3)
     return ship
 
 
