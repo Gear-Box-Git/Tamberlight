@@ -1,0 +1,37 @@
+(
+    id: "abel",
+    name: "Abel Quarrie",
+    pronouns: HeHim,
+    age: 69,
+    home: "corrin_yards",
+    works_at: "corrin_yards/slow_lorry",
+    group: "Harrow",
+    role: "Captain of the freighter Slow Lorry",
+    from_artifact: false,
+    look: "Big slow man, white moustache, slippers aboard and boots ashore, a tin mug wired to his belt.",
+    voice: "Broad and gentle. Long run-ups to short points. Talks to the ship in the middle of talking to you.",
+    wants: "To finish one run he never finished.",
+    fears: "The quiet after the engines are shut off for good.",
+    knows: "What is in Hold Nine.",
+    shift: (start: 4, hours: 14),
+    likes: [KeptWord, OnTime],
+    dislikes: [Abandoned, Late],
+    greet: [
+        (id: "abel_greet_a", who: "abel", text: "Morning. It's always morning somewhere on her, she's that long."),
+        (id: "abel_greet_b", who: "abel", text: "Kettle's on. It's a ten-minute walk, but it's on."),
+    ],
+    warm: [
+        (id: "abel_warm_a", who: "abel", text: "Take the left seat a while. She won't mind. She likes you."),
+    ],
+    cold: [
+        (id: "abel_cold_a", who: "abel", text: "Mind the paint on your way off."),
+    ],
+    goodbye: [
+        (id: "abel_goodbye_a", who: "abel", text: "Go steady. Nobody ever dented anything going steady."),
+    ],
+    recall: [
+        (OnTime, (id: "abel_recall_on_time", who: "abel", text: "You strapped that load so well I forgot I was carrying it. Nearly took it home with me.")),
+        (KeptWord, (id: "abel_recall_kept_word", who: "abel", text: "You rode the whole way. Folk say they will, and then there's a faster ship.")),
+        (Late, (id: "abel_recall_late", who: "abel", text: "We held the burn two hours for you. She doesn't like holding. It gets in her knees.")),
+    ],
+)

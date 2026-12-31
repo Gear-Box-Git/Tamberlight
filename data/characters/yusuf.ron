@@ -1,0 +1,37 @@
+(
+    id: "yusuf",
+    name: "Yusuf Kerr",
+    pronouns: HeHim,
+    age: 29,
+    home: "vantry",
+    works_at: "vantry/tower",
+    group: "Vantry port",
+    role: "Tower controller, Vantry",
+    from_artifact: false,
+    look: "Lanky, wind-tanned, headset over a knitted hat, sunflower seeds in every pocket.",
+    voice: "Chatty and cheerful. Talks about the wind as if it were a neighbour. Goes clipped and perfect when it matters.",
+    wants: "To fly the canyon himself, once the doctors change their minds about his eyes.",
+    fears: "The evening gust at the second bend.",
+    knows: "Every way into the canyon, including the two that aren't on the chart.",
+    shift: (start: 12, hours: 9),
+    likes: [WonRace, OnTime],
+    dislikes: [Crashed, Abandoned],
+    greet: [
+        (id: "yusuf_greet_a", who: "yusuf", text: "Hey, it's the voice from pad traffic. You're taller on the radio."),
+        (id: "yusuf_greet_b", who: "yusuf", text: "Wind's in a mood today. Out of the west, sulking."),
+    ],
+    warm: [
+        (id: "yusuf_warm_a", who: "yusuf", text: "I saved you the pad with the view. Also the noodles, but mainly the view."),
+    ],
+    cold: [
+        (id: "yusuf_cold_a", who: "yusuf", text: "Pad's the far one. Long walk. Sorry. Not very."),
+    ],
+    goodbye: [
+        (id: "yusuf_goodbye_a", who: "yusuf", text: "Watch the second bend. She leans on you there."),
+    ],
+    recall: [
+        (Crashed, (id: "yusuf_recall_crashed", who: "yusuf", text: "Nobody was under it, so I can laugh. I am laughing. Slightly.")),
+        (WonRace, (id: "yusuf_recall_won_race", who: "yusuf", text: "I called that whole race from the tower. They said to stop. I did not stop.")),
+        (Rescued, (id: "yusuf_recall_rescued", who: "yusuf", text: "You went down into that dust when I told you not to. I'm glad you don't listen.")),
+    ],
+)

@@ -1,0 +1,37 @@
+(
+    id: "nash",
+    name: "Leopold Nash",
+    pronouns: HeHim,
+    age: 66,
+    home: "ostrell_bastion",
+    works_at: "ostrell_bastion/stores",
+    group: "Ostrell Heavy",
+    role: "Storekeeper, once quartermaster of the Patience",
+    from_artifact: false,
+    look: "Soft-spoken, stooped, cardigan under the uniform jacket, a kettle never far away.",
+    voice: "Gentle, apologetic, full of lists. Trails off at the ends. Steady only when he is counting.",
+    wants: "To be asked the question directly.",
+    fears: "The dark on that ship.",
+    knows: "He signed for three fuel deliveries that never came, because he was told they were only late.",
+    shift: (start: 8, hours: 8),
+    likes: [ToldTruth, Rescued],
+    dislikes: [Stole, Lied],
+    greet: [
+        (id: "nash_greet_a", who: "nash", text: "Oh. Hello. Did you sign the book? It's all right. I'll sign you in."),
+        (id: "nash_greet_b", who: "nash", text: "Fuses, tea, blankets, bolts. Which is it? It's usually tea."),
+    ],
+    warm: [
+        (id: "nash_warm_a", who: "nash", text: "I put your name on a shelf. Just a small one. In case you ever needed a shelf."),
+    ],
+    cold: [
+        (id: "nash_cold_a", who: "nash", text: "Stores are closed for counting. I count slowly."),
+    ],
+    goodbye: [
+        (id: "nash_goodbye_a", who: "nash", text: "Take a spare fuse. Take two. You never have the one you need."),
+    ],
+    recall: [
+        (ToldTruth, (id: "nash_recall_told_truth", who: "nash", text: "You asked me straight. Nine years, and you just asked me. I slept that night.")),
+        (Stole, (id: "nash_recall_stole", who: "nash", text: "You took the plate off her side. I know it's legal. I used to hang my coat behind that plate.")),
+        (Rescued, (id: "nash_recall_rescued", who: "nash", text: "You went in after strangers with the air running out. I'd have liked you aboard.")),
+    ],
+)

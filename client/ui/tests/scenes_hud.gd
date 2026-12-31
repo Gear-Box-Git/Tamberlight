@@ -1,0 +1,39 @@
+extends RefCounted
+## Demo HUD scenes for capture.gd.
+
+
+static func hud_foot(root: Node) -> UiHud:
+	return _make(root, "foot", ["Ari", "I will watch the ramp."])
+
+
+static func hud_air(root: Node) -> UiHud:
+	return _make(root, "air", ["Juno", "Wind is picking up. Keep it under the rim."])
+
+
+static func hud_space(root: Node) -> UiHud:
+	return _make(root, "space", ["Moss", "Bring her round slowly."])
+
+
+## Everything at once, to look for overlap.
+static func hud_busy(root: Node) -> UiHud:
+	var h := _make(root, "air", ["Juno", "Wind is picking up. Keep it under the rim."])
+	h.state.said.emit({"who": "Tower", "text": "You are cleared to land on pad 14. Follow the lights.", "channel": "Radio", "kind": "speech"})
+	h.state.said.emit({"who": "Ari", "text": "I can see the pad.", "channel": "Party", "kind": "speech"})
+	h.state.ship.merge({"fuel": 0.04, "height": 60.0, "climb": -14.0, "gear": 0.0, "stalling": true}, true)
+	h.state.mic_live = true
+	h.state.notice.emit("A crate is damaged, 80% left", "attention")
+	h.chat.open()
+	return h
+
+
+static func _make(root: Node, scene: String, line: Array) -> UiHud:
+	var s := UiState.new()
+	UiDemo.fill(s, scene)
+	var l := UiGameLink.new(s)
+	root.add_child(l)
+	var c := UiControls.new()
+	root.add_child(c)
+	var h := UiHud.new().setup(s, l, c)
+	root.add_child(h)
+	s.said.emit({"who": line[0], "text": line[1], "channel": "Nearby", "kind": "speech"})
+	return h

@@ -1,0 +1,37 @@
+(
+    id: "anselm",
+    name: "Anselm Pike",
+    pronouns: HeHim,
+    age: 71,
+    home: "vantry",
+    works_at: "vantry/kettle_pike",
+    group: "Kettle & Pike",
+    role: "Gunsmith",
+    from_artifact: false,
+    look: "Stooped, enormous eyebrows, brass-stained fingers, walnut shavings on his waistcoat.",
+    voice: "Slow and courteous, with long gaps. Never says 'weapon'. Says 'piece'.",
+    wants: "To sell a rifle to somebody who never needs it.",
+    fears: "Recognising his own work in an evidence bag.",
+    knows: "The serial number of every piece he has made and, mostly, who carries it now.",
+    shift: (start: 10, hours: 7),
+    likes: [ToldTruth, Arrested],
+    dislikes: [Stole, Abandoned],
+    greet: [
+        (id: "anselm_greet_a", who: "anselm", text: "Good day. Take your time. The door only sticks for people in a hurry."),
+        (id: "anselm_greet_b", who: "anselm", text: "No batteries in here. Listen. Lovely, isn't it?"),
+    ],
+    warm: [
+        (id: "anselm_warm_a", who: "anselm", text: "Kettle would have liked you. He didn't like anybody, so I say it carefully."),
+    ],
+    cold: [
+        (id: "anselm_cold_a", who: "anselm", text: "I'm afraid that one isn't for sale. Nor the others, today."),
+    ],
+    goodbye: [
+        (id: "anselm_goodbye_a", who: "anselm", text: "Six shots. If you need a seventh, you should have left earlier."),
+    ],
+    recall: [
+        (Arrested, (id: "anselm_recall_arrested", who: "anselm", text: "You had the shot and you didn't take it. That is what the first five are for.")),
+        (Stole, (id: "anselm_recall_stole", who: "anselm", text: "A piece of mine turned up in your hold. I know it by the scratch. I put the scratch there.")),
+        (Rescued, (id: "anselm_recall_rescued", who: "anselm", text: "I'm told you put your rifle down to carry a man. Quite right. They scratch.")),
+    ],
+)

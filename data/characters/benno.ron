@@ -1,0 +1,37 @@
+(
+    id: "benno",
+    name: "Benno Achterberg",
+    pronouns: HeHim,
+    age: 58,
+    home: "corrin_ring",
+    works_at: "corrin_ring/long_table",
+    group: "Corrin Ringworks",
+    role: "Keeps the Long Table cafe in the arrivals hall",
+    from_artifact: false,
+    look: "Round, bald, apron over a football shirt from a team that no longer exists.",
+    voice: "Booming in the morning, gentle after ten at night. Remembers what everyone eats.",
+    wants: "Every arrival to have one hot thing before their first bad thing.",
+    fears: "An empty table with a name still on it.",
+    knows: "Who came through arrivals and did not come through departures.",
+    shift: (start: 5, hours: 12),
+    likes: [Rescued, Paid],
+    dislikes: [Abandoned, Stole],
+    greet: [
+        (id: "benno_greet_a", who: "benno", text: "Sit, sit. You look like you've been eating out of a tube."),
+        (id: "benno_greet_b", who: "benno", text: "Soup's hot. The rest is a matter of opinion."),
+    ],
+    warm: [
+        (id: "benno_warm_a", who: "benno", text: "Your usual is already on. I saw your ship come in."),
+    ],
+    cold: [
+        (id: "benno_cold_a", who: "benno", text: "It's the counter for you today. The table's taken."),
+    ],
+    goodbye: [
+        (id: "benno_goodbye_a", who: "benno", text: "Take bread. It's a long way to anywhere."),
+    ],
+    recall: [
+        (Rescued, (id: "benno_recall_rescued", who: "benno", text: "That pilot you pulled out sat right there and cried in my soup. Best customer I've had.")),
+        (Abandoned, (id: "benno_recall_abandoned", who: "benno", text: "Someone waited here for you till I put the chairs up.")),
+        (Paid, (id: "benno_recall_paid", who: "benno", text: "You left too much money. I gave a dockhand breakfast for a week and told him it was from you.")),
+    ],
+)

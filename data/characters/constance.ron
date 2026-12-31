@@ -1,0 +1,37 @@
+(
+    id: "constance",
+    name: "Constance Ebb",
+    pronouns: SheHer,
+    age: 60,
+    home: "hale_prison",
+    works_at: "hale_prison/gatehouse",
+    group: "Compact Marshals",
+    role: "Governor of the prison mine",
+    from_artifact: false,
+    look: "Narrow, upright, grey cardigan over the uniform, a ring of real keys though every lock is electric.",
+    voice: "Schoolteacher calm. Uses surnames. Treats rules as a kindness.",
+    wants: "Nobody to come back.",
+    fears: "The deep gallery in a tremor.",
+    knows: "The way out that inmates think is a secret. She has it swept for loose rock.",
+    shift: (start: 7, hours: 12),
+    likes: [KeptWord, Rescued],
+    dislikes: [Lied, BrokeWord],
+    greet: [
+        (id: "constance_greet_a", who: "constance", text: "Visiting is until four. If you are staying longer, that is a different desk."),
+        (id: "constance_greet_b", who: "constance", text: "Wipe your feet. This is a prison, not a cave."),
+    ],
+    warm: [
+        (id: "constance_warm_a", who: "constance", text: "I'm always pleased to see you from this side of the gate."),
+    ],
+    cold: [
+        (id: "constance_cold_a", who: "constance", text: "Your old number is still free."),
+    ],
+    goodbye: [
+        (id: "constance_goodbye_a", who: "constance", text: "Good day. I do hope never to see you again. It's what we say to everyone we like."),
+    ],
+    recall: [
+        (Rescued, (id: "constance_recall_rescued", who: "constance", text: "You went into that fall for a man with thirty minutes left to serve. He writes to me about it.")),
+        (BrokeWord, (id: "constance_recall_broke_word", who: "constance", text: "You left by the laundry shaft. You also left the grating off. Somebody could have been hurt.")),
+        (KeptWord, (id: "constance_recall_kept_word", who: "constance", text: "You served it, start to finish, and tidied your bunk. That is rarer than you'd hope.")),
+    ],
+)

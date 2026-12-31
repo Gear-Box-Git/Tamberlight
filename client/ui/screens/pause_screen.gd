@@ -1,0 +1,122 @@
+class_name UiPauseScreen
+extends UiScreen
+## The menu over a running game. Nothing stops while it is open.
+## Emits closed, go("settings"), go("controls"), go("quit") and leave_game.
+
+signal leave_game
+
+var confirm: Confirm
+
+
+func build() -> void:
+	cover = 0.6
+	var v := UiKit.vbox(6)
+	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	v.add_child(UiKit.label("Menu", "Title"))
+	v.add_child(UiKit.wrapped("The game keeps running.", "Quiet"))
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 14
+	v.add_child(gap)
+	v.add_child(UiKit.button("Back to game", close, "WordButton"))
+	v.add_child(UiKit.button("Settings", func() -> void: go.emit("settings"), "WordButton"))
+	v.add_child(UiKit.button("Controls", func() -> void: go.emit("controls"), "WordButton"))
+	v.add_child(UiKit.button("Leave game", _ask_leave, "WordButton"))
+	v.add_child(UiKit.button("Quit to desktop", _ask_quit, "WordButton"))
+	var s := UiKit.scroll(v)
+	s.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	s.custom_minimum_size.x = 420
+	body.add_child(s)
+	menu_hints(self, [["Enter", "A", "Choose"], ["Esc", "B", "Back to game"]])
+
+
+func back() -> bool:
+	return Confirm.dismiss(confirm)
+
+
+func _ask_leave() -> void:
+	confirm = Confirm.ask(self, "Leave this game?",
+		"You go back to the title screen. The server keeps your ship, cargo and credits, and the game carries on without you.",
+		"Leave game", func() -> void: leave_game.emit())
+
+
+func _ask_quit() -> void:
+	confirm = Confirm.ask(self, "Quit to desktop?",
+		"Tamberlight closes. The server keeps your ship, cargo and credits, and the game carries on without you.",
+		"Quit", func() -> void: go.emit("quit"))
+
+
+## Hints for menu keys, which are fixed: rows of [keyboard, controller, verb].
+static func menu_hints(screen: UiScreen, rows: Array) -> void:
+	for r in rows:
+		var k := UiKeyHint.make("", r[2], null, false, r[0])
+		k.set_meta("caps", r)
+		screen.hints.add_child(k)
+	if screen.controls != null:
+		screen.controls.device_changed.connect(func(d: String) -> void: _relabel(screen.hints, d))
+		_relabel(screen.hints, screen.controls.device)
+
+
+static func _relabel(box: Node, device: String) -> void:
+	for k in box.get_children():
+		if k is UiKeyHint and k.has_meta("caps"):
+			k.fixed = k.get_meta("caps")[1 if device == "pad" else 0]
+			k.refresh()
+
+
+## A question laid over one screen. The safe answer has focus first.
+class Confirm:
+	extends ColorRect
+
+	var yes: Button
+	var no: Button
+	var _back_to: Control
+
+	static func ask(screen: UiScreen, title: String, text: String, yes_text: String, on_yes: Callable, no_text := "Cancel") -> Confirm:
+		var c := Confirm.new()
+		c.color = Color(UiStyle.DARK, 0.85)
+		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		c.mouse_filter = Control.MOUSE_FILTER_STOP
+		c._back_to = screen.get_viewport().gui_get_focus_owner()
+		var centre := CenterContainer.new()
+		centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		c.add_child(centre)
+		var panel := PanelContainer.new()
+		panel.custom_minimum_size.x = minf(560.0 * maxf(1.0, UiStyle.px(100) / 100.0), 1200.0)
+		panel.add_theme_stylebox_override("panel", UiStyle.box(UiStyle.DARK, UiStyle.LINE, 1, 28))
+		centre.add_child(panel)
+		var v := UiKit.vbox(16)
+		panel.add_child(v)
+		v.add_child(UiKit.wrapped(title, "Heading"))
+		v.add_child(UiKit.wrapped(text))
+		var h := UiKit.hbox(12)
+		c.no = UiKit.button(no_text, func() -> void: dismiss(c))
+		c.yes = UiKit.button(yes_text, func() -> void:
+			dismiss(c)
+			on_yes.call())
+		for b: Button in [c.no, c.yes]:
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(b)
+		v.add_child(h)
+		screen.add_child(c)
+		# Focus cannot wander to the screen underneath.
+		for b: Button in [c.no, c.yes]:
+			var self_path := b.get_path()
+			var other := c.yes if b == c.no else c.no
+			b.focus_neighbor_top = self_path
+			b.focus_neighbor_bottom = self_path
+			b.focus_neighbor_left = other.get_path()
+			b.focus_neighbor_right = other.get_path()
+			b.focus_next = other.get_path()
+			b.focus_previous = other.get_path()
+		c.no.grab_focus()
+		return c
+
+	## Closes without answering. True when there was something to close.
+	static func dismiss(c: Confirm) -> bool:
+		if not is_instance_valid(c) or c.is_queued_for_deletion():
+			return false
+		c.hide()
+		if is_instance_valid(c._back_to) and c._back_to.is_inside_tree():
+			c._back_to.grab_focus()
+		c.queue_free()
+		return true
