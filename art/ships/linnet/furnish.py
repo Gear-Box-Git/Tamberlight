@@ -1196,7 +1196,7 @@ def machine(kind, w=.7, h=1.5, d=.5):
     if fine():                                                         # air slots in the plinth
         q = .045 if rich() else .60 if lean() else .16
         for k in range(int((w-.16)/q)):
-            m.join(box(q*.58, .006, .045, DARK, 0, (-w/2+.10+k*q, d/2-.0135, .05)))
+            m.join(box(q*.58, .006, .045, DARK, 0, (-w/2+.08+q*(.29+k), d/2-.0135, .05)))
     tall = h > 1.8
     cw = min(w-2*t-.02, .9)
     top = h-.05-ch                                                      # lower edge of the control strip

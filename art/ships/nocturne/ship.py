@@ -100,7 +100,7 @@ def outside(ship, uv, regs, kuv):
                 if far:
                     out.join(HULL.skin([h[0]+.12, h[1]-.12], [h[2]+.001, h[3]-.001], "glasscopper", None, (), .05))
                     continue
-                C.window(ship, HULL, h, uv, r, .10 if wins is not PORTS else .06, .25, inner=C.CREAM if used(w, wins) else None, bead=bead)
+                C.window(ship, HULL, h, uv, r, .10 if wins is not PORTS else .06, .30, inner=C.CREAM if used(w, wins) else None, bead=bead)
                 holes.append(h)
                 if not used(w, wins):                              # rooms nobody can enter: drawn curtains, some with a light on
                     out.join(HULL.skin([h[0]-.1, h[1]+.1], [h[2]-.002, h[3]+.002], "lightwarm" if lit.random() < .3 else pal("#CDB891", .9), None, (), -.42))
@@ -944,7 +944,7 @@ def undersides(ship):
     v, keep = np.array(m.v), []
     for f in m.f:
         p = v[list(f[0])]
-        n = np.cross(p[1]-p[0], p[-1]-p[0])
+        n = np.cross(p, np.roll(p, -1, 0)).sum(0)
         l, z = np.linalg.norm(n), p[:, 2].mean()
         below = decks[decks <= z+.02]
         if l < 1e-9 or any(n[a]*e > .985*l and lo-.05 < p[:, 2].min() and p[:, 2].max() < hi+.05 and np.all((c-p[:, a])*e > -.03) and np.all((c-p[:, a])*e < .075)

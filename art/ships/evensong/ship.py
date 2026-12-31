@@ -149,7 +149,9 @@ def lower(ship):
     C.stairs(ship, -1.8, Y(24.80), LOW, MAIN-LOW, 3.05, .95)
     C.well(ship, HULL, WELL, LOWTOP, MAIN)
     C.put(ship, C.rug(1.5, 3.2), .55, Y(26.0), LOW+.001)
-    C.put(ship, C.sofa(1.5), 1.98, Y(27.45), LOW, 90, (1.5, .78, .8))
+    C.put(ship, C.sofa(1.5), 1.98, Y(27.04), LOW, 90, (1.5, .78, .8))
+    for sg in (1, -1) if fine() else ():                             # boxes over the lift rockets, where they come up behind the wall
+        ship.inside.join(P.box(.40, .94, .20, "walnut", .008, (sg*2.42, Y(28.24), LOW+.10))).join(P.box(.42, .96, .022, "walnut", .008, (sg*2.42, Y(28.24), LOW+.21)))
     C.put(ship, C.plant(.9), -.95, Y(28.15), LOW, 0, (.34, .34, .6))
     C.put(ship, C.sideboard(.8, .80, .34), 1.0, Y(28.24), LOW, 180, (.8, .36, .8))
     C.put(ship, C.lamp(.38, .13), 1.22, Y(28.24), LOW+.80)

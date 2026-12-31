@@ -151,7 +151,8 @@ def window(ship, hull, hole, uv, r=.3, margin=.07, inset=.12, inner=CREAM, glass
         c = [p for k, p in enumerate(c) if np.linalg.norm(np.subtract(p, c[k-1])) > 1e-4]
         out.join(P.tube(c+[c[0]], .013, BRASS, 8 if furnish.SOFT else 5))
     if fine() and inner:                                          # wall up to the hole, then a moulded walnut frame round it
-        ship.inside.join(band(I, -inset, [(x*(1+.06/w), y*(1+.06/h)) for x, y in O], -inset+.006, inner))      # laps behind the wall round it
+        lap, up = (.06, .006) if furnish.SOFT else (.12, .015)
+        ship.inside.join(band(I, -inset, [(x*(1+lap/w), y*(1+lap/h)) for x, y in O], -inset+up, inner))      # laps behind the wall round it
         g = min(.06, margin+.012)
         rims = [(margin+.002, .004), (margin+.002, .022), (margin-g*.25, .030), (margin-g*.75, .024), (margin-g, .001)][::1 if w > .6 and furnish.SOFT > 1 else 2]
         if furnish.SOFT < 1:
@@ -840,6 +841,10 @@ def cove(ship, hull, s0, s1, z, inset, sides=(1, -1), mat="lightwarm"):
         for j in range(k-1):
             f = [(2*i, 2*i+1, 2*i+3, 2*i+2) for i in range(n)]
             ship.inside.add([p for r in rows for p in r[j:j+2]], f if side > 0 else [q[::-1] for q in f], mat if j == 3 else "walnut", smooth=True)
+        for s, e in ((ss[0], -1), (ss[-1], 1)) if furnish.SOFT else ():      # end blocks
+            v = [(side*(wall_x(hull, s, z-.10, inset)-o), s-hull.o+e*.004, z+d) for q, d in prof for o in (-.03, q+.006)]
+            f = [(2*j, 2*j+1, 2*j+3, 2*j+2) for j in range(k-1)]
+            ship.inside.add(v, f if side*e < 0 else [q[::-1] for q in f], "walnut", smooth=False)
 
 
 def skirting(ship, runs, z, h=.10):
@@ -930,7 +935,8 @@ def door_leaf(w, h):
     m.join(face).join(face.turned("z", 180))
     m.add([(x, y, z) for x, z in out for y in (-t/2, t/2)], [(0, 2, 3, 1), (2, 4, 5, 3), (4, 6, 7, 5), (6, 0, 1, 7)], "walnut")
     rim = [(r*.86, -.030), (r*1.16, -.030), (r*1.20, -.024), (r*1.20, .024), (r*1.16, .030), (r*.86, .030), (r*.82, .024), (r*.82, -.024), (r*.86, -.030)]
-    m.join(lathe(rim if furnish.SOFT else [rim[k] for k in (2, 3, 5, 0, 2)], BRASS, 40 if furnish.SOFT else 16).turned("x", 90).at(0, 0, zp))
+    hoop = lathe(rim, BRASS, 40) if furnish.SOFT else furnish.spin([rim[k] for k in (2, 3, 5, 0, 2)], [BRASS]*4, 16)
+    m.join(hoop.turned("x", 90).at(0, 0, zp))
     m.join(cyl(r*.83, .004, "glass", 32).turned("x", 90).at(0, .002, zp))
     for s in (-1, 1):
         g = Mesh()
