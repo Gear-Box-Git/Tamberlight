@@ -13,9 +13,13 @@ import math
 
 import numpy as np
 
+from ..kit.borrow import boots as work_boots
 from ..kit.materials import MATERIALS
 from ..kit.mesh import I3, Mesh, _rgb, catenary, rx, ry, rz, smooth_path
 from ..kit.place import Kit
+from ..kit.screens import page
+from . import props as P
+from . import props_stackhouse as Q
 from .station import crate, stairs
 
 KIT = Kit("stackhouse_kit")
@@ -90,28 +94,73 @@ def corr_wall(m, w, h, holes=(), at=(0, 0, 0), rot=I3, color=1.0, both=True, sol
     return m
 
 
-def pane(m, x0, x1, y0, y1, lit, g=None, at=(0, 0, 0), rot=I3, bars=1, curtain=None):
-    """Framed window that sits on a wall at z=0."""
-    at = np.asarray(at, float)
-    b = lambda mat, s, c, **k: m.box(mat, s, at + rot @ np.array(c, float), rot, **{"bevel": 0, **k})
+def pane(m, x0, x1, y0, y1, lit, g=None, at=(0, 0, 0), rot=I3, bars=1, curtain=None, near=False, D=0.35):
+    """Framed window on a wall at z=0. A lit one is a real recess 0.35 m deep: glass, a sill with someone's things on it, and a
+    softly lit blind behind. `near` adds the things that only show from a few steps away."""
+    q = Mesh()
+    b = lambda mat, s, c, **k: q.box(mat, s, c, **{"bevel": 0, **k})
     w, h, cx, cy = x1 - x0, y1 - y0, (x0 + x1) / 2, (y0 + y1) / 2
-    b("window_warm" if lit else "glass_dark", (w, h, 0.02), (cx, cy, -0.03))
     for s in (-1, 1):
-        b("steel_dark", (0.07, h + 0.14, 0.1), (cx + s * (w / 2 + 0.035), cy, 0.01))
-        b("steel_dark", (w, 0.07, 0.1), (cx, cy + s * (h / 2 + 0.035), 0.01))
+        b("steel_dark", (0.07, h + 0.14, 0.13), (cx + s * (w / 2 + 0.035), cy, -0.005))
+        b("steel_dark", (w, 0.07, 0.13), (cx, cy + s * (h / 2 + 0.035), -0.005))
+    b("steel_dark", (w + 0.2, 0.025, 0.12), (cx, y0 - 0.0825, 0.05))  # drip sill
     for i in range(bars):
         b("steel_dark", (0.04, h, 0.05), (x0 + w * (i + 1) / (bars + 1), cy, 0.0))
-    if lit and g is not None:  # someone's things on the sill, dark against the light
-        x = x0 + 0.1
-        while x < x1 - 0.25:
-            s, t = 0.1 + 0.25 * g.random(), h * (0.1 + 0.35 * g.random())
-            if g.random() < 0.6:
-                b("cloth", (s, t, 0.02), (x + s / 2, y0 + t / 2, -0.012), color=np.array([0.10, 0.06, 0.04]) * (0.4 + g.random()))
-            x += s + 0.06
-    if curtain:
+    if near:
+        for sx in (-1, 1):
+            for sy in (-1, 0, 1):
+                q.cyl("steel_satin", 0.011, 0.007, (cx + sx * (w / 2 + 0.035), cy + sy * h * 0.42, 0.06), rx(90), seg=6)
+    if not lit:
+        b("glass_dark", (w, h, 0.02), (cx, cy, -0.03))
+        if curtain:
+            for s in (-1, 1):
+                cw = w * 0.22
+                q.sheet("cloth", lambda u, v, s=s: (cx + s * (w / 2 - cw * u), y0 + h * v, -0.012 + 0.006 * math.sin(30 * u)), 12, 1, color=_rgb(curtain) * 0.35, both=False)
+        m.merge(q, at, rot)
+        return
+    b("window_warm", (w, h, 0.01), (cx, cy, -D), skip="-x+x-y+y-z", color=0.42)
+    if D < 0.2:  # a wall with a room right behind it: only the light and a curtain show
         for s in (-1, 1):
-            cw = w * 0.22
-            b("cloth", (cw, h * 0.98, 0.02), (cx + s * (w / 2 - cw / 2), cy, -0.008), color=curtain)
+            b("cloth", (w * 0.2, h, 0.006), (cx + s * w * 0.4, cy, -D + 0.012), color=curtain or "#C9A25A")
+        m.merge(q, at, rot)
+        return
+    for s in (-1, 1):
+        b("timber_pale", (0.01, h, D - 0.068), (cx + s * (w / 2 + 0.005), cy, -D / 2 - 0.034), color=0.8)
+        b("timber_pale", (w, 0.012, D - 0.068), (cx, cy + s * (h / 2 + 0.006), -D / 2 - 0.034), color=0.85)
+    n = max(4, int(h / 0.07))
+    for i in range(n if near else 0):  # slats of a blind in front of the light
+        b("paint_white", (w - 0.02, 0.045, 0.003), (cx, y0 + h * (i + 0.5) / n, -D + 0.05), rot=rx(38), color=0.75)
+    if near:
+        b("glass_clear", (w, h, 0.004), (cx, cy, -0.02), skip="-x+x-y+y-z")
+    if curtain:
+        q.rod("steel", (x0, y1 - 0.05, -0.06), (x1, y1 - 0.05, -0.06), 0.008, seg=8)
+        for s in (-1, 1):
+            cw = w * 0.2
+            q.sheet("cloth", lambda u, v, s=s: (cx + s * (w / 2 - cw * u * (1 - 0.35 * math.sin(math.pi * min(v * 1.4, 1)))), y1 - 0.045 - (h - 0.06) * v, -0.06 + 0.016 * math.sin(36 * u)),
+                    24 if near else 10, 5 if near else 2, color=curtain)
+    if g is not None:
+        x, k = x0 + (0.24 * w if curtain else 0.12), int(g.integers(6))
+        while x < x1 - (0.24 * w if curtain else 0.2):
+            k += 1 + int(g.integers(2))
+            o, c = (x + 0.08, y0, -0.17), GOODS[int(g.integers(8))]
+            if not near:
+                q.lathe("plastic", [(0, 0), (0.05, 0), (0.07, 0.1), (0.05, 0.16), (0, 0.16)], o, seg=8, color=_rgb(c) * 0.5)
+            elif k % 6 == 0:
+                P.plant(q, o, 0, s=0.8, seed=k, leaves=14)
+            elif k % 6 == 1:
+                P.mug(q, o, 200 * g.random(), c)
+            elif k % 6 == 2:
+                for i in range(4):
+                    P.book(q, (o[0] - 0.06 + 0.036 * i, y0, -0.16), 0.032, 0.19 + 0.02 * (i % 3), 0.14, GOODS[(k + 3 * i) % 8])
+            elif k % 6 == 3:
+                Q.bottle(q, o, 0, c, h=0.22)
+                Q.bottle(q, (o[0] + 0.08, y0, -0.2), 0, "#5F7F62", h=0.17)
+            elif k % 6 == 4:
+                P.kettle(q, (o[0] + 0.04, y0, o[2]), -20, c)
+            else:
+                P.jar(q, o, 0, "TEA", glass=False, glaze=c)
+            x += 0.3 + 0.16 * g.random()
+    m.merge(q, at, rot)
 
 
 def box12(m, kind="plain", seed=1):
@@ -119,13 +168,13 @@ def box12(m, kind="plain", seed=1):
     g = np.random.default_rng(seed)
     X, Z, B, T = 5.9, 1.95, -0.2, 3.5
     H = T - B
-    m.slab("white", -X + 0.05, X - 0.05, T - 0.06, T, -Z + 0.05, Z - 0.05, bevel=0, color=0.8)
-    m.slab("steel_dark", -X + 0.05, X - 0.05, B, B + 0.06, -Z + 0.05, Z - 0.05, bevel=0)
+    m.slab("white", -X + 0.05, X - 0.05, T - 0.06, T - 0.01, -Z + 0.05, Z - 0.05, bevel=0, color=0.8)
+    m.slab("steel_dark", -X + 0.05, X - 0.05, B + 0.01, B + 0.06, -Z + 0.05, Z - 0.05, bevel=0)
     for sx in (-1, 1):
         for sz in (-1, 1):
             m.box("white", (0.17, H, 0.17), (sx * (X - 0.085), (B + T) / 2, sz * (Z - 0.085)), bevel=0, color=0.86)
             for y in (B + 0.09, T - 0.09):
-                m.box("steel_dark", (0.2, 0.18, 0.2), (sx * (X - 0.09), y, sz * (Z - 0.09)), bevel=0)
+                m.box("steel_dark", (0.2, 0.19, 0.2), (sx * (X - 0.09), y, sz * (Z - 0.09)), bevel=0)
         for y in (B + 0.07, T - 0.07):
             m.box("white", (0.13, 0.14, 2 * Z - 0.3), (sx * (X - 0.065), y, 0), bevel=0, color=0.86)
     for sz in (-1, 1):
@@ -138,8 +187,15 @@ def box12(m, kind="plain", seed=1):
     for s in (-1, 1):
         corr(m, Z - 0.2, h, (X - 0.05, lo, s * (Z / 2 - 0.06)), ry(90), pitch=0.8, depth=0.03, color=0.94)
         for q in (0.35, 1.25):
-            m.rod("steel", (X - 0.01, lo + 0.05, s * q), (X - 0.01, lo + h - 0.05, s * q), 0.028, seg=6)
-            m.box("steel", (0.05, 0.05, 0.4), (X + 0.02, lo + 1.1, s * (q - 0.12)), bevel=0)
+            m.rod("steel", (X + 0.0, lo + 0.03, s * q), (X + 0.0, lo + h - 0.03, s * q), 0.022, seg=12)
+            for y in (0.12, 0.8, 1.6, h - 0.12):  # guides
+                m.box("steel_dark", (0.07, 0.05, 0.1), (X - 0.005, lo + y, s * q), bevel=0)
+            for y in (0.02, h - 0.02):  # cams and keepers
+                m.box("steel", (0.09, 0.05, 0.13), (X, lo + y, s * q), bevel=0)
+            m.box("steel", (0.018, 0.035, 0.42), (X + 0.034, lo + 1.1, s * (q - 0.17)), bevel=0.004)
+            m.box("steel_dark", (0.05, 0.09, 0.05), (X + 0.012, lo + 1.09, s * (q - 0.34)), bevel=0)
+        for y in (0.3, 1.1, 2.0, h - 0.3):  # hinges
+            m.rod("steel", (X + 0.01, lo + y - 0.07, s * (Z - 0.13)), (X + 0.01, lo + y + 0.07, s * (Z - 0.13)), 0.02, seg=10, caps=True)
     f = Z - 0.03
     holes = {"plain": [], "slim": [(-4.2, 1.0, 1.75, 2.45)],
              "rooms": [(x - 0.65, x + 0.65, 1.0, 2.3) for x in (-4.5, -1.6, 1.4, 4.4)],
@@ -238,9 +294,9 @@ def sk_truss_12(m):
 @piece()
 def sk_end_8(m):
     corr_wall(m, 8, 4.0, [(-2.9, -1.5, 1.2, 2.4)], (0, 0, 0), color=1.0, solid=0.2)
-    pane(m, -2.9, -1.5, 1.2, 2.4, True, np.random.default_rng(4), (0, 0, 0), bars=1)
+    pane(m, -2.9, -1.5, 1.2, 2.4, True, None, (0, 0, 0), bars=1, D=0.05)
     m.box("glass_dark", (1.4, 1.2, 0.02), (-2.2, 1.8, -0.07), bevel=0)
-    m.slab("white", -4, 4, 3.6, 4.0, -0.1, 0.04, bevel=0, color=0.8)
+    m.slab("white", -4, 4, 3.6, 3.99, -0.1, 0.04, bevel=0, color=0.8)
     m.slab("steel_dark", 1.0, 2.4, 0.9, 2.1, 0, 0.5, bevel=0.04)  # air unit
     m.lathe("steel", [(0.42, 0.0), (0.42, 0.06), (0.36, 0.06)], (1.7, 1.5, 0.5), rx(90), seg=16)
     for i in range(5):
@@ -252,7 +308,7 @@ def sk_end_8(m):
 def sk_end_8_glass(m):
     """Whole wall of old window panels, with the view behind it."""
     m.slab("white", -4, 4, 0, 0.35, -0.12, 0.04, bevel=0, color=0.8)
-    m.slab("white", -4, 4, 3.55, 4.0, -0.12, 0.04, bevel=0, color=0.8)
+    m.slab("white", -4, 4, 3.55, 3.99, -0.12, 0.04, bevel=0, color=0.8)
     for i in range(6):
         x = -4 + 1.6 * i
         m.box("steel_dark", (0.12, 3.2, 0.16), (min(max(x, -3.94), 3.94), 1.95, -0.05), bevel=0)
@@ -264,31 +320,75 @@ def sk_end_8_glass(m):
 def front(m, kind, seed):
     """6 m of closed front seen from the atrium: `room` with a door and a window, or `shut` with a roller door."""
     g = np.random.default_rng(seed)
+    i = seed % 4
     m.slab("white", -3, 3, 3.3, 3.75, -0.1, 0.05, bevel=0, color=0.8)
     for s in (-1, 1):
         m.box("white", (0.16, 3.3, 0.12), (s * 2.92, 1.65, 0), bevel=0, color=0.86)
     if kind == "shut":
         corr_wall(m, 5.7, 3.3, [(-2.3, 2.3, 0, 2.75)], both=False)
-        for i in range(18):
-            m.box("wall_panel", (4.6, 0.14, 0.03), (0, 0.075 + 0.153 * i, -0.05), rx(-8), bevel=0, skip="-x+x-z")
+        m.slab("steel_dark", -2.3, 2.3, 0, 2.75, -0.1, -0.09, bevel=0)
+        n = 24  # curved slats that hook into each other
+        for k in range(n):
+            y = 0.1 + 2.62 * k / n
+            m.sheet("wall_panel", lambda u, v, y=y: (4.6 * (u - 0.5), y + 0.109 * v, -0.055 + 0.022 * math.sin(math.pi * v)), 1, 5, both=False)
+            m.slab("steel_dark", -2.3, 2.3, y - 0.004, y + 0.004, -0.075, -0.052, bevel=0)
         for s in (-1, 1):
-            m.box("steel_dark", (0.12, 2.85, 0.12), (s * 2.32, 1.42, 0.01), bevel=0)
+            m.box("steel_dark", (0.12, 2.85, 0.12), (s * 2.34, 1.42, 0.01), bevel=0.005)
+            m.box("steel", (0.09, 0.035, 0.035), (s * 2.22, 0.16, -0.01), bevel=0.004)
+            for y in (0.2, 1.0, 1.8, 2.6):
+                m.cyl("steel", 0.013, 0.008, (s * 2.34, y, 0.07), rx(90), seg=6)
         m.box("steel_dark", (4.9, 0.36, 0.3), (0, 2.92, 0.1), bevel=0.03)
-        m.box("yellow", (4.6, 0.09, 0.05), (0, 0.06, -0.02), bevel=0)
-        m.box("steel_bright", (0.1, 0.12, 0.06), (0, 0.16, 0), bevel=0.01)
-    else:
-        corr_wall(m, 5.7, 3.3, [(-2.2, -1.2, 0, 2.15), (-0.4, 1.9, 1.05, 2.25)], both=False)
-        m.box("steel_dark", (1.12, 2.22, 0.06), (-1.7, 1.11, -0.06), bevel=0)
-        m.box("white_panel", (0.94, 2.08, 0.05), (-1.7, 1.04, -0.02), bevel=0.015, color=[0.9, 0.62, 0.4][seed % 3])
-        m.box("steel_bright", (0.04, 0.22, 0.06), (-1.34, 1.02, 0.03), bevel=0.01)
-        m.box("glass_dark", (0.3, 0.3, 0.06), (-1.7, 1.65, -0.015), bevel=0)
-        pane(m, -0.4, 1.9, 1.05, 2.25, seed % 4 != 3, g, bars=2, curtain=GOODS[seed % len(GOODS)])
-        m.box("steel_dark", (0.24, 0.12, 0.2), (-1.7, 2.42, 0.08), bevel=0.02)
-        m.box("lamp_warm", (0.18, 0.02, 0.12), (-1.7, 2.355, 0.1), bevel=0)
-        for k in range(3):  # shelf of shoes, post and a gas bottle by the door
-            m.box("cloth", (0.12, 0.1, 0.28), (-0.9 + 0.16 * k, 0.05, 0.16), bevel=0.03, color=GOODS[(seed + k) % 8])
-        m.cyl("blue_grey", 0.13, 0.62, (2.45, 0, 0.18), seg=12, bevel=0.04)
-    m.box("paint_white", (0.5, 0.3, 0.02), (-2.62, 1.75, 0.01), bevel=0)
+        for k in range(12):  # hazard bar along the bottom, with its rubber
+            m.box("yellow" if k % 2 else "black", (4.6 / 12, 0.09, 0.05), (-2.3 + 4.6 * (k + 0.5) / 12, 0.065, -0.03), bevel=0)
+        m.box("rubber", (4.6, 0.02, 0.04), (0, 0.01, -0.03), bevel=0)
+        Q.handle(m, (0, 0.21, -0.035), 0.2, r=0.008, out=0.04)
+        m.box("steel_bright", (0.05, 0.05, 0.02), (0.3, 0.2, -0.025), bevel=0.004)  # hasp and padlock
+        m.tube("steel_bright", smooth_path([(0.285, 0.19, 0.0), (0.285, 0.215, 0.006), (0.315, 0.215, 0.006), (0.315, 0.19, 0.0)], 4), 0.004, 6)
+        m.box("yellow", (0.05, 0.045, 0.02), (0.3, 0.17, 0.0), bevel=0.004)
+        m.box("steel_dark", (0.14, 0.24, 0.06), (2.62, 1.3, 0.03), bevel=0.008)  # up, down, stop
+        for k, c in enumerate(("green", "black", "red")):
+            m.cyl(c, 0.022, 0.014, (2.62, 1.37 - 0.07 * k, 0.06), rx(90), seg=18)
+        m.rod("steel", (2.62, 1.42, 0.03), (2.62, 3.32, 0.03), 0.012, seg=10)
+        m.text("black", "B 07", 0.16, (-2.66, 1.7, 0.001), depth=0.0015)
+        m.collide((6, 3.6, 0.2), (0, 1.8, -0.1))
+        return
+    corr_wall(m, 5.7, 3.3, [(-2.2, -1.2, 0, 2.15), (-0.4, 1.9, 1.05, 2.25)], both=False)
+    c = [(0.62, 0.36, 0.26), (0.30, 0.42, 0.36), (0.34, 0.39, 0.47), (0.72, 0.62, 0.40)][i]
+    for x in (-2.22, -1.18):  # frame, leaf, plates, hinges, lever, number, letter flap
+        m.box("steel_dark", (0.08, 2.2, 0.13), (x, 1.1, -0.01), bevel=0.004)
+    m.box("steel_dark", (1.12, 0.08, 0.13), (-1.7, 2.16, -0.01), bevel=0.004)
+    m.box("black", (0.97, 2.13, 0.02), (-1.7, 1.065, -0.05), bevel=0)
+    m.box("white_panel", (0.944, 2.1, 0.04), (-1.7, 1.066, -0.022), bevel=0.006, color=c)
+    for y0, y1 in ((0.32, 0.98), (1.42, 1.96)):
+        for a, b_, e, f in ((-2.02, -1.38, y0, y0 + 0.012), (-2.02, -1.38, y1 - 0.012, y1), (-2.02, -2.008, y0, y1), (-1.392, -1.38, y0, y1)):
+            m.slab("white_panel", a, b_, e, f, -0.002, 0.004, bevel=0, color=np.array(c) * 0.7)
+    m.box("steel_bright", (0.86, 0.2, 0.003), (-1.7, 0.14, -0.0005), bevel=0, color=0.8)
+    for y in (0.3, 1.1, 1.9):
+        m.rod("steel_bright", (-2.175, y - 0.05, 0.004), (-2.175, y + 0.05, 0.004), 0.009, seg=10, caps=True)
+    Q.lever(m, (-1.3, 1.02, -0.002), I3, -1)
+    m.box("steel_bright", (0.26, 0.055, 0.006), (-1.7, 1.16, 0.0), bevel=0.002)
+    m.box("black", (0.2, 0.006, 0.002), (-1.7, 1.175, 0.0035), bevel=0)
+    m.lathe("steel_bright", [(0.016, 0), (0.014, 0.006), (0.007, 0.007)], (-1.7, 1.56, -0.002), rx(90), seg=16)
+    m.cyl("black", 0.007, 0.001, (-1.7, 1.56, 0.0035), rx(90), seg=12)
+    m.text("steel_bright", ("104", "117", "122", "131")[i], 0.1, (-1.7, 1.68, -0.002), depth=0.004)
+    m.box("rubber", (0.96, 0.012, 0.1), (-1.7, 0.006, 0.0), bevel=0.003)
+    m.box("steel_dark", (0.24, 0.12, 0.2), (-1.7, 2.42, 0.08), bevel=0.02)
+    m.box("lamp_warm", (0.18, 0.012, 0.12), (-1.7, 2.357, 0.1), bevel=0, color=0.6)
+    m.rod("steel", (-1.7, 2.47, 0.03), (-1.7, 3.32, 0.03), 0.011, seg=10)
+    pane(m, -0.4, 1.9, 1.05, 2.25, i != 3, g, bars=2, curtain=GOODS[seed % len(GOODS)], near=True)
+    # what lives by the door: a mat, boots, and a gas bottle strapped to the wall with its hose going in
+    m.box("cloth", (0.8, 0.014, 0.42), (-1.7, 0.007, 0.3), bevel=0.004, color=("#5A4636", "#33604F", "#33496A", "#8E3B2C")[i])
+    if i != 1:
+        m.merge(work_boots(2), (-0.95 + 0.1 * i, 0, 0.2), ry(178))
+    if i in (1, 2):
+        P.tote(m, (-0.72, 0, 0.22), 4, (0.44, 0.26, 0.32), GOODS[seed % 7], "EMPTIES")
+    Q.gas_bottle(m, (2.45, 0, 0.16), 0, "#4C5A66" if i % 2 else "#8E221A", 0.8, 0.115)
+    m.box("steel_dark", (0.3, 0.03, 0.02), (2.45, 0.5, 0.012), bevel=0)
+    a = np.linspace(0, math.pi, 9)
+    m.tube("steel_dark", [(2.57, 0.5, 0.01)] + [(2.45 + 0.119 * math.cos(t), 0.5, 0.16 + 0.119 * math.sin(t)) for t in a] + [(2.33, 0.5, 0.01)], 0.006, 6)
+    m.tube("rubber", smooth_path([(2.45, 0.715, 0.21), (2.45, 0.71, 0.27), (2.36, 0.62, 0.3), (2.24, 0.7, 0.2), (2.18, 0.85, 0.05), (2.18, 0.86, -0.05)], 5), 0.009, 8)
+    m.cyl("steel", 0.03, 0.012, (2.18, 0.86, 0.0), rx(90), seg=18)
+    m.collide((6, 3.6, 0.2), (0, 1.8, -0.1))
 
 
 for _i in range(4):
@@ -378,51 +478,133 @@ def sk_stair_4(m):
 
 @piece()
 def sk_gate(m):
-    """Mesh lift gate 1.7 x 1.3 m on a slide."""
+    """Lift gate 1.7 x 1.3 m that slides along its own length, with a plate to read and a grip on each side."""
     for y in (0.08, 0.7, 1.3):
-        m.box("yellow", (1.7, 0.06, 0.04), (0, y, 0), bevel=0)
+        m.box("yellow", (1.7, 0.06, 0.04), (0, y, 0), bevel=0.004)
     for i in range(12):
-        m.box("yellow", (0.025, 1.25, 0.025), (-0.83 + 0.151 * i, 0.68, 0), bevel=0)
-    m.box("red", (0.5, 0.2, 0.05), (0, 0.98, 0), bevel=0.01)
+        m.box("yellow", (0.025, 1.22, 0.025), (-0.83 + 0.151 * i, 0.69, 0), bevel=0)
+    m.box("red", (0.56, 0.22, 0.05), (0, 0.98, 0), bevel=0.006)
+    for s in (0, 180):
+        m.text("paint_white", "SHUT THE GATE", 0.055, ry(s) @ np.array([0, 0.99, 0.025]), ry(s), depth=0.0015, track=0.02)
+        m.text("paint_white", "LIFT", 0.045, ry(s) @ np.array([0, 0.905, 0.025]), ry(s), depth=0.0015, track=0.1)
+        Q.handle(m, ry(s) @ np.array([0.62 if s == 0 else -0.62, 1.0, 0.012]), 0.22, ry(s) @ rz(90), r=0.009, out=0.045)
+    for x in (-0.65, 0.65):
+        m.rod("rubber", (x, 0.03, -0.012), (x, 0.03, 0.012), 0.03, seg=20, caps=True)
+        m.box("steel_dark", (0.05, 0.06, 0.034), (x, 0.055, 0), bevel=0)
     m.collide((1.7, 1.35, 0.06), (0, 0.68, 0))
 
 
 def lock_leaf(m, w=1.86, h=2.44):
-    """Airlock door leaf, centred in x, standing on y=0."""
-    m.box("white_panel", (w, h, 0.1), (0, h / 2, 0), bevel=0.03)
-    for y in (0.62, 1.82):
-        m.box("orange", (w - 0.3, 0.95, 0.14), (0, y, 0), bevel=0.04)
-    m.box("glass_dark", (0.42, 0.42, 0.16), (0, 1.75, 0), bevel=0.03)
-    for s in (-1, 1):
-        m.box("steel_bright", (0.06, 0.5, 0.2), (s * (w / 2 - 0.12), 1.2, 0), bevel=0.02)
-    m.box("yellow", (w, 0.1, 0.12), (0, 0.07, 0), bevel=0)
+    """Airlock door leaf, centred in x, standing on y=0, the same on both sides: ribbed frame, port, grab bars, hand wheel, seal."""
+    m.box("white_panel", (w, h, 0.09), (0, h / 2, 0), bevel=0.012)
+    for x in (-w / 2 + 0.009, w / 2 - 0.009):
+        m.box("rubber", (0.026, h - 0.02, 0.104), (x, h / 2, 0), bevel=0.006)
+    m.box("rubber", (w - 0.02, 0.024, 0.104), (0, h - 0.014, 0), bevel=0.006)
+    for yaw in (0, 180):
+        q = Mesh()
+        for y0, y1 in ((0.2, 1.06), (1.16, 2.34)):  # raised panels between the ribs
+            q.slab("orange", -w / 2 + 0.12, w / 2 - 0.12, y0, y1, 0.04, 0.056, bevel=0.008)
+            q.slab("orange", -w / 2 + 0.2, w / 2 - 0.2, y0 + 0.08, y1 - 0.08, 0.05, 0.062, bevel=0.006, color=0.86)
+            for x in (-w / 2 + 0.155, w / 2 - 0.155):
+                for y in (y0 + 0.04, (y0 + y1) / 2, y1 - 0.04):
+                    q.cyl("steel", 0.013, 0.007, (x, y, 0.056), rx(90), seg=6)
+        f = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)
+        q.lathe("steel_dark", [(0.18, 0.056), (0.18, 0.092), (0.25, 0.092), (0.258, 0.084), (0.258, 0.056)][::-1], (0, 1.76, 0), f, seg=40, crease=50)
+        q.lathe("glass_dark", [(0.182, 0.074), (0, 0.078)], (0, 1.76, 0), f, seg=32)
+        for k in range(8):
+            a = math.pi * (k + 0.5) / 4
+            q.cyl("steel", 0.011, 0.007, (0.216 * math.cos(a), 1.76 + 0.216 * math.sin(a), 0.092), rx(90), seg=6)
+        a = np.linspace(0, 2 * math.pi, 29)  # wheel that opens it by hand
+        q.tube("red", np.column_stack([-0.45 + 0.11 * np.cos(a), 1.3 + 0.11 * np.sin(a), 0 * a + 0.09]), 0.009, 8, caps=False)
+        q.cyl("steel_dark", 0.026, 0.04, (-0.45, 1.3, 0.058), rx(90), seg=18)
+        for k in range(3):
+            t = 2.094 * k + 0.5
+            q.rod("red", (-0.45, 1.3, 0.09), (-0.45 + 0.108 * math.cos(t), 1.3 + 0.108 * math.sin(t), 0.09), 0.007, seg=8)
+        for s in (-1, 1):
+            Q.handle(q, (s * (w / 2 - 0.27), 1.2, 0.05), 0.42, rz(90), "steel_bright", 0.048, 0.011)
+        for k in range(10):
+            q.box("yellow" if k % 2 else "black", ((w - 0.1) / 10, 0.1, 0.004), (-w / 2 + 0.05 + (w - 0.1) * (k + 0.5) / 10, 0.09, 0.0462), bevel=0)
+        q.text("paint_white", "AIRLOCK", 0.09, (0, 0.6, 0.062), depth=0.0015, track=0.08)
+        q.text("paint_white", "TURN WHEEL IF POWER FAILS", 0.026, (0, 0.5, 0.062), depth=0.0012, track=0.03)
+        m.merge(q, rot=ry(yaw))
     m.collide((w, h, 0.12), (0, h / 2, 0))
     return m
 
 
 def room_leaf(m, color):
-    m.box("white_panel", (1.24, 2.18, 0.05), (0, 1.09, 0), bevel=0.015, color=color)
-    m.box("glass_dark", (0.34, 0.34, 0.06), (0, 1.7, 0), bevel=0.01)
-    for s in (-1, 1):
-        m.box("steel_bright", (0.05, 0.24, 0.05), (0.48, 1.05, s * 0.04), bevel=0.01)
+    """Sliding room door, 1.24 x 2.18 m, the same on both sides: a round-cornered light, a flush pull, a kick plate."""
+    m.box("white_panel", (1.24, 2.18, 0.05), (0, 1.09, 0), bevel=0.006, color=color)
+    for yaw, s in ((0, 1), (180, -1)):
+        q = Mesh()
+        for a, b, c, d in ((-0.52, 0.52, 0.36, 0.372), (-0.52, 0.52, 2.05, 2.062), (-0.52, -0.508, 0.36, 2.062), (0.508, 0.52, 0.36, 2.062)):
+            q.slab("white_panel", a, b, c, d, 0.024, 0.029, bevel=0, color=np.asarray(_rgb(color)) * 0.7)
+        q.box("steel_dark", (0.42, 0.42, 0.012), (0, 1.7, 0.028), bevel=0.005)
+        q.box("glass_dark", (0.34, 0.34, 0.004), (0, 1.7, 0.034), bevel=0)
+        for x in (-0.19, 0.19):
+            for y in (1.51, 1.89):
+                q.cyl("steel", 0.007, 0.003, (x, y, 0.034), rx(90), seg=12)
+        q.box("steel_bright", (0.08, 0.26, 0.005), (s * 0.465, 1.05, 0.0275), bevel=0.0015)
+        q.box("black", (0.05, 0.19, 0.002), (s * 0.465, 1.06, 0.0302), bevel=0)
+        q.box("steel_bright", (0.05, 0.012, 0.004), (s * 0.465, 0.97, 0.0312), bevel=0)
+        q.box("steel_bright", (1.1, 0.24, 0.003), (0, 0.15, 0.0262), bevel=0, color=0.75)
+        m.merge(q, rot=ry(yaw))
     m.collide((1.24, 2.18, 0.08), (0, 1.09, 0))
     return m
 
 
+@piece(far=30)
+def sk_lock_panel(m):
+    """Airlock controls on a wall at z=0, 0.5 m wide, standing on the floor's level: gauge, lamps, buttons, a hand pump, a pipe up to 3.2 m."""
+    m.box("steel_dark", (0.46, 0.7, 0.03), (0, 1.35, 0.015), bevel=0.004)
+    m.box("plastic", (0.42, 0.66, 0.09), (0, 1.35, 0.07), bevel=0.012, color="#C9C5BA")
+    q = rx(90)
+    m.lathe("steel_clean", [(0.085, 0), (0.085, 0.02), (0.078, 0.026), (0.074, 0.018)], (0, 1.53, 0.115), q, seg=36, crease=50)
+    m.cyl("paper", 0.076, 0.001, (0, 1.53, 0.128), q, seg=32, color="#ECE6D8")
+    for k in range(9):
+        a = math.radians(225 - 33.75 * k)
+        m.box("plastic", (0.003, 0.014, 0.0006), (0.062 * math.cos(a), 1.53 + 0.062 * math.sin(a), 0.1295), rz(math.degrees(a) - 90), bevel=0, color="#8E221A" if k < 3 else Q.INK)
+    m.box("plastic", (0.004, 0.062, 0.001), (0.018, 1.548, 0.1305), rz(-45), bevel=0, color="#8E221A")
+    m.cyl("plastic", 0.008, 0.005, (0, 1.53, 0.129), q, seg=14, color=Q.INK)
+    m.text("plastic", "PRESSURE", 0.014, (0, 1.495, 0.1292), depth=0.0005, color=Q.INK)
+    for x, lamp, word in ((-0.12, "lamp_green", "AIR"), (0.12, "lamp_red", "VACUUM")):
+        m.lathe("steel_clean", [(0.024, 0), (0.024, 0.008), (0.018, 0.01)], (x, 1.36, 0.115), q, seg=22)
+        m.sphere(lamp, 0.018, (x, 1.36, 0.122), seg=16, rings=8, color=0.5 if lamp == "lamp_green" else 0.06)
+        m.text("plastic", word, 0.02, (x, 1.31, 0.115), depth=0.0006, color=Q.INK)
+    for x, c, word in ((-0.12, "#33604F", "FILL"), (0.12, "#8E221A", "EMPTY")):
+        m.lathe("steel_clean", [(0.034, 0), (0.034, 0.01), (0.028, 0.012)], (x, 1.22, 0.115), q, seg=24)
+        m.lathe("plastic", [(0.027, 0.008), (0.027, 0.022), (0.022, 0.026), (0, 0.027)], (x, 1.22, 0.115), q, seg=24, color=c)
+        m.text("plastic", word, 0.02, (x, 1.155, 0.115), depth=0.0006, color=Q.INK)
+    for x in (-0.18, 0.18):
+        for y in (1.05, 1.65):
+            m.cyl("steel_clean", 0.008, 0.004, (x, y, 0.114), q, seg=12)
+    m.tube("plastic", [(-0.13, 1.67, 0.07), (-0.13, 3.2, 0.07)], 0.03, 16, color="#B5602F")
+    m.tube("plastic", [(0.0, 1.67, 0.06), (0.0, 3.2, 0.06)], 0.014, 12, color="#4C5A66")
+    for y in (2.0, 2.7):
+        m.box("steel_satin", (0.24, 0.03, 0.045), (-0.07, y, 0.0225), bevel=0.003)
+    m.tube("plastic", smooth_path([(0.1, 1.03, 0.07), (0.1, 0.8, 0.07), (0.1, 0.62, 0.05), (0.1, 0.55, 0.0)], 5), 0.03, 14, color="#B5602F")
+    m.cyl("steel_satin", 0.05, 0.015, (0.1, 0.55, 0.0), q, seg=22)
+    m.rod("steel_satin", (0.1, 0.85, 0.07), (0.1, 0.85, 0.13), 0.014, seg=14)  # stop cock
+    m.box("plastic", (0.15, 0.024, 0.014), (0.14, 0.85, 0.135), bevel=0.005, color="#8E221A")
+
+
 def rail(m, a, b, mat="yellow"):
-    """Hand rail with wires between two floor points."""
+    """Hand rail with wires between two floor points: posts on bolted feet, a kick board, a rail with closed ends."""
     a, b = np.asarray(a, float), np.asarray(b, float)
     L = np.linalg.norm(b - a)
     n = max(1, round(L / 2))
     up = np.array([0, 1.0, 0])
-    for i in range(n + 1):
-        p = a + (b - a) * i / n
-        m.rod(mat, p, p + up * 1.1, 0.026, seg=6)
-    for y in (0.2, 0.42, 0.64, 0.86, 1.1):
-        m.rod(mat if y > 1 else "steel_dark", a + up * y, b + up * y, 0.024 if y > 1 else 0.008, seg=6 if y > 1 else 4)
     d = (b - a) / L
     q = np.column_stack([d, up, np.cross(d, up)])
-    m.box(mat, (L, 0.1, 0.012), (a + b) / 2 + up * 0.06, q, bevel=0)
+    for i in range(n + 1):
+        p = a + (b - a) * i / n
+        m.rod(mat, p, p + up * 1.1, 0.024, seg=10)
+        m.box(mat, (0.1, 0.012, 0.1), p + up * 0.006 + d * (0.03 if i == 0 else -0.03 if i == n else 0), q, bevel=0)
+    for y in (0.2, 0.42, 0.64, 0.86):
+        m.rod("steel_dark", a + up * y, b + up * y, 0.006, seg=5)
+    m.rod(mat, a + up * 1.1, b + up * 1.1, 0.026, seg=12)
+    for e in (a, b):
+        m.sphere(mat, 0.026, e + up * 1.1, seg=12, rings=6)
+    m.box(mat, (L, 0.1, 0.008), (a + b) / 2 + up * 0.07, q, bevel=0)
     m.collide((L, 1.12, 0.08), (a + b) / 2 + up * 0.56, q)
     return m
 
@@ -454,25 +636,50 @@ def sk_foil_wing(m):
 
 @piece()
 def sk_pipes_16(m):
-    """Drop pipes for a tower face, 16 m high, 0.5 m off the wall at z=0, some joints lagged."""
+    """Drop pipes for a tower face, 16 m high, 0.3 m off the wall at z=0. Each turns into the wall at both ends through a collar."""
     for x, r, mat in ((-0.5, 0.14, "white_panel"), (0.0, 0.08, "steel"), (0.35, 0.11, "orange")):
-        m.rod(mat, (x, 0, 0.3), (x, 16, 0.3), r, seg=8)
+        e = 0.14 if r < 0.1 else 0.22
+        a = np.linspace(0, math.pi / 2, 6)
+        low = [(x, e - e * math.sin(t), 0.3 - e + e * math.cos(t)) for t in a]
+        path = [(x, 0, -0.4)] + low[::-1] + [(x, 16 - p[1], p[2]) for p in low] + [(x, 16, -0.4)]
+        m.tube(mat, path, r, 14, caps=False)
+        for y in (0, 16):
+            m.lathe("steel_dark", [(r, 0.03), (r + 0.07, 0.03), (r + 0.07, -0.3)][::-1], (x, y, 0), rx(90), seg=20)
         for i in range(5):
-            m.rod("steel_dark", (x, 0.2 + 3.85 * i, 0.3), (x, 0.36 + 3.85 * i, 0.3), r + 0.04, seg=8, caps=True)
+            m.rod("steel_dark", (x, 0.5 + 3.7 * i, 0.3), (x, 0.64 + 3.7 * i, 0.3), r + 0.03, seg=16, caps=True)
     for i in range(5):
-        m.box("steel_dark", (1.3, 0.08, 0.3), (0, 0.3 + 3.85 * i, 0.12), bevel=0)
+        m.box("steel_dark", (1.3, 0.08, 0.6), (0, 0.57 + 3.7 * i, 0.0), bevel=0)
 
 
 @piece()
 def sk_air_unit(m):
-    """Roof or wall plant, 2 x 1.4 x 1.4 m, standing on y=0."""
-    m.box("white_panel", (2, 1.2, 1.4), (0, 0.7, 0), bevel=0.05)
+    """Roof or wall plant, 2 x 1.4 x 1.4 m, standing on y=0: two fans under guards, louvres, a hatch, and feet that also bolt to a wall."""
+    c = "white_panel"
+    for x in (-0.8, 0.8):
+        m.box("steel_dark", (0.1, 0.1, 1.4), (x, 0.05, 0), bevel=0)
+    m.box(c, (2, 1.2, 1.4), (0, 0.7, 0), bevel=0.02)
+    for x in (-0.988, 0, 0.988):
+        m.box(c, (0.03, 1.204, 1.41), (x, 0.7, 0), bevel=0, color=0.86)
     for x in (-0.5, 0.5):
-        m.lathe("steel_dark", [(0.38, 1.3), (0.42, 1.3), (0.42, 1.42), (0.36, 1.42)], (x, 0, 0), seg=16)
-        for k in range(4):
-            m.box("steel", (0.8, 0.02, 0.03), (x, 1.4, 0), ry(45 * k), bevel=0)
-    for i in range(6):
-        m.box("steel_dark", (1.7, 0.06, 0.02), (0, 0.35 + 0.13 * i, 0.705), bevel=0)
+        m.lathe("steel_dark", [(0.4, 1.3), (0.43, 1.3), (0.43, 1.42), (0.38, 1.42), (0.37, 1.302), (0, 1.302)], (x, 0, 0), seg=30)
+        m.cyl("steel_dark", 0.08, 0.07, (x, 1.3, 0), seg=16)
+        for k in range(5):
+            m.box("steel", (0.29, 0.006, 0.12), np.array([x, 1.345, 0]) + ry(72 * k) @ np.array([0.21, 0, 0]), ry(72 * k) @ rx(22), bevel=0)
+        for r in (0.14, 0.26):
+            m.lathe("steel", [(r, 1.412), (r + 0.006, 1.418), (r, 1.424), (r - 0.006, 1.418), (r, 1.412)], (x, 0, 0), seg=24, crease=80)
+        for k in range(3):
+            m.box("steel", (0.8, 0.008, 0.01), (x, 1.418, 0), ry(60 * k), bevel=0)
+    m.box("black", (1.12, 0.92, 0.004), (-0.36, 0.72, 0.701), bevel=0)
+    for i in range(11):
+        m.box("steel_dark", (1.12, 0.075, 0.008), (-0.36, 0.3 + 0.084 * i, 0.718), rx(-35), bevel=0)
+    m.box("black", (0.62, 0.92, 0.002), (0.63, 0.72, 0.701), bevel=0)
+    m.box(c, (0.6, 0.9, 0.016), (0.63, 0.72, 0.707), bevel=0.004)
+    for y in (0.4, 1.04):
+        m.cyl("steel", 0.02, 0.012, (0.86, y, 0.715), rx(90), seg=16)
+        m.box("black", (0.028, 0.005, 0.001), (0.86, y, 0.7275), bevel=0)
+    m.box("yellow", (0.16, 0.14, 0.002), (0.63, 0.95, 0.716), bevel=0)
+    m.prism("black", [(-0.012, 0.05), (0.022, 0.05), (0.004, 0.008), (0.024, 0.008), (-0.014, -0.05), (0.0, -0.005), (-0.022, -0.005)], 0.001, (0.63, 0.95, 0.7172), rx(90))
+    m.tube(c, smooth_path([(-0.7, 0.3, -0.69), (-0.7, 0.3, -0.78), (-0.7, 0.2, -0.82), (-0.7, -0.1, -0.82)], 5), 0.05, 12)
     m.collide((2, 1.4, 1.4), (0, 0.7, 0))
 
 
@@ -488,32 +695,59 @@ def sk_mast(m):
 
 @piece()
 def sk_deck_4(m):
-    """Pad deck tile 4 x 4 m, walking surface at y=0."""
+    """Pad deck tile 4 x 4 m, walking surface at y=0, with a tie-down ring in a cup at its middle."""
     m.box("steel_dark", (4, 0.22, 4), (0, -0.14, 0), skip="-x+x-z+z", solid=False)
     for i in range(2):
         for j in range(2):
             m.box("wall_panel_dark", (1.985, 0.05, 1.985), (-1 + 2 * i, -0.025, -1 + 2 * j), bevel=0.008, color=0.62 + 0.08 * ((i + j) % 2))
-    for x in (-0.12, 0.12):
-        m.box("black", (0.05, 0.004, 0.3), (x, 0.001, 0), bevel=0)
+    m.lathe("steel_dark", [(0.15, 0.0), (0.146, 0.004), (0.12, 0.004), (0.11, 0.0015), (0, 0.0015)][::1], seg=24, color=0.7)
+    m.cyl("black", 0.11, 0.001, (0, 0.0012, 0), seg=20)
+    a = np.linspace(0, 2 * math.pi, 17)
+    m.tube("steel", np.column_stack([0.07 * np.cos(a), 0 * a + 0.006, 0.07 * np.sin(a)]), 0.009, 6, caps=False)
+    m.box("steel", (0.05, 0.014, 0.05), (0, 0.007, 0.07), bevel=0.004)
     m.box("steel_dark", (0.2, 0.7, 4), (0, -0.6, 0), bevel=0)
     m.collide((4, 0.3, 4), (0, -0.15, 0))
 
 
 @piece()
 def sk_pad_lamp(m):
-    m.cyl("steel_dark", 0.16, 0.12, seg=12)
-    m.cyl("lamp_amber", 0.1, 0.06, (0, 0.12, 0), seg=12)
+    """Low edge lamp: cast body bolted down, a ribbed amber lens under a wire guard."""
+    m.lathe("steel_dark", [(0, 0), (0.18, 0), (0.18, 0.014), (0.15, 0.02), (0.14, 0.1), (0.125, 0.115), (0.1, 0.12)], seg=28, crease=50)
+    for k in range(6):
+        a = 1.047 * k
+        m.cyl("steel", 0.01, 0.008, (0.165 * math.cos(a), 0.014, 0.165 * math.sin(a)), seg=6)
+    m.lathe("lamp_amber", [(0.098, 0.115), (0.1, 0.13), (0.094, 0.14), (0.096, 0.15), (0.086, 0.165), (0.06, 0.185), (0, 0.195)], seg=28, color=0.55, crease=70)
+    for k in range(2):
+        m.tube("steel_dark", [ry(90 * k) @ np.array([0.125 * math.cos(t), 0.115 + 0.105 * math.sin(t), 0]) for t in np.linspace(0, math.pi, 13)], 0.005, 6)
 
 
 @piece()
 def sk_floodlight(m):
-    """Pole 7 m high with two lamps looking to +Z."""
-    m.cyl("orange", 0.14, 7, r2=0.09, seg=10)
-    m.box("steel_dark", (0.6, 0.06, 0.6), (0, 0.03, 0), bevel=0)
-    m.box("steel_dark", (1.7, 0.08, 0.08), (0, 6.9, 0), bevel=0)
+    """Pole 7 m high with two lamps looking to +Z, a bolted foot, a fuse door and climbing pegs above reach."""
+    m.box("steel_dark", (0.6, 0.03, 0.6), (0, 0.015, 0), bevel=0.004)
+    Q.bolts(m, [(x, 0.03, z) for x in (-0.22, 0.22) for z in (-0.22, 0.22)], 0.028, 0.03)
+    m.cyl("orange", 0.14, 7, r2=0.085, seg=24)
+    for k in range(4):
+        m.prism("orange", [(0.13, 0), (0.27, 0), (0.13, 0.28)], 0.012, (0, 0.03, 0), ry(90 * k + 45) @ Q.UPX)
+    m.box("steel_dark", (0.12, 0.3, 0.02), (0, 0.9, 0.134), bevel=0.004)
+    m.box("orange", (0.105, 0.285, 0.01), (0, 0.9, 0.146), bevel=0.003)
+    m.cyl("steel", 0.012, 0.006, (0.03, 0.9, 0.151), rx(90), seg=12)
+    for i in range(13):
+        y, s = 2.6 + 0.3 * i, 1 if i % 2 else -1
+        m.rod("steel", (s * 0.09, y, 0), (s * 0.25, y, 0), 0.011, seg=8, caps=True)
+    m.box("steel_dark", (1.7, 0.09, 0.09), (0, 6.9, 0), bevel=0.004)
+    q = rx(35)
     for x in (-0.55, 0.55):
-        m.box("steel_dark", (0.7, 0.45, 0.2), (x, 6.95, 0.12), rx(35), bevel=0.02)
-        m.box("lamp_cool", (0.6, 0.36, 0.02), (x, 6.89, 0.215), rx(35), bevel=0)
+        o = np.array([x, 6.95, 0.16])
+        m.box("steel_dark", (0.66, 0.43, 0.13), o + q @ np.array([0, 0, 0.02]), q, bevel=0.015)
+        for k in range(7):  # cooling fins
+            m.box("steel_dark", (0.012, 0.36, 0.06), o + q @ np.array([-0.27 + 0.09 * k, 0, -0.07]), q, bevel=0)
+        m.box("lamp_cool", (0.56, 0.33, 0.01), o + q @ np.array([0, 0, 0.083]), q, bevel=0, color=0.8)
+        for a, b, e, f in ((-0.33, 0.33, 0.17, 0.215), (-0.33, 0.33, -0.215, -0.17), (-0.33, -0.285, -0.17, 0.17), (0.285, 0.33, -0.17, 0.17)):
+            m.box("steel_dark", (b - a, f - e, 0.03), o + q @ np.array([(a + b) / 2, (e + f) / 2, 0.095]), q, bevel=0.004)
+        for s in (-1, 1):
+            m.beam("steel", (x + s * 0.345, 6.9, 0.0), (x + s * 0.345, 6.95, 0.18), 0.04, 0.012)
+        m.box("steel", (0.7, 0.012, 0.05), (x, 6.945, 0.0), bevel=0)
     m.collide((0.3, 7, 0.3), (0, 3.5, 0))
 
 
@@ -548,6 +782,8 @@ def arm(m, seed):
     for s in (-1, 1):
         m.merge(KIT.pieces["sk_foil_wing"], (38, s * 1.8, 0), rz(90 * s) @ rx(25))
     m.merge(K["ex_dish"], (30, 2.8, 0), rz(-20), scale=0.35)
+    m.rod("steel_dark", (26, 2.4, 0), (26, 2.9, 0), 0.06, seg=8)
+    m.rod("steel_dark", (44, 0, 0), (50, 0, 0), 0.08, seg=8)
     for x, y, c in ((26, 2.9, "lamp_red"), (50, 0, "lamp_green")):
         m.sphere(c, 0.22, (x, y, 0), seg=8, rings=5)
 
@@ -573,38 +809,86 @@ def nameplate(m, text="STACKHOUSE", w=18.0, h=4.6):
         m.box("steel_dark", (1.2, 0.14, 0.3), (x, h + 0.5, 1.15), rx(-30), bevel=0.02)
         m.box("lamp_warm", (1.1, 0.02, 0.2), (x, h + 0.42, 1.12), rx(-30), bevel=0)
     for x in (-w * 0.35, 0, w * 0.35):
-        m.beam("white", (x, 0.4, -0.2), (x, 0.4, -1.4), 0.14, color=FRAME)
-        m.beam("white", (x, h - 0.4, -0.2), (x, h - 0.4, -1.4), 0.14, color=FRAME)
+        m.beam("white", (x, 0.4, -0.2), (x, 0.4, -1.75), 0.14, color=FRAME)
+        m.beam("white", (x, h - 0.4, -0.2), (x, h - 0.4, -1.75), 0.14, color=FRAME)
     m.collide((w, h, 0.4), (0, h / 2, -0.1))
     return m
 
 
 # ---------------------------------------------------------------- things inside
-def goods(m, x0, x1, y, z, g, depth=0.35, hmax=0.4, fill=0.85):
-    """A row of packets and tins standing on y."""
-    x = x0
-    while x < x1 - 0.12:
-        s, t = 0.09 + 0.22 * g.random(), hmax * (0.35 + 0.65 * g.random())
-        s = min(s, x1 - x)
-        c = GOODS[g.integers(len(GOODS))]
-        if g.random() < fill:
-            if g.random() < 0.25:
-                m.cyl("cloth", s * 0.45, t, (x + s / 2, y, z), seg=10, color=c)
-            else:
-                m.box("cloth", (s, t, depth * (0.6 + 0.4 * g.random())), (x + s / 2, y + t / 2, z), bevel=0.006, color=c)
-        x += s + 0.02
+def slats(m, mat, x0, x1, y0, y1, z, n, t=0.018, gap=0.006, **k):
+    """Upright boards side by side with real gaps, their faces at z looking to +Z."""
+    w = (x1 - x0) / n
+    m.slab("black", x0 + 0.002, x1 - 0.002, y0 + 0.002, y1 - 0.002, z - t - 0.004, z - t + 0.002, bevel=0)
+    for i in range(n):
+        m.box(mat, (w - gap, y1 - y0, t), (x0 + w * (i + 0.5), (y0 + y1) / 2, z - t / 2), bevel=0.003, **k)
+
+
+def drawer(m, x0, x1, y0, y1, z, mat="timber_pale", grip="steel_clean", **k):
+    """A drawer or door front standing 18 mm proud of a dark gap, with a bar handle."""
+    m.slab("black", x0 - 0.004, x1 + 0.004, y0 - 0.004, y1 + 0.004, z, z + 0.002, bevel=0)
+    m.slab(mat, x0, x1, y0, y1, z + 0.002, z + 0.02, bevel=0.003, **k)
+    if grip:
+        Q.handle(m, ((x0 + x1) / 2, y1 - min(0.05, (y1 - y0) * 0.35), z + 0.02), min(0.16, (x1 - x0) * 0.4), mat=grip, out=0.026)
+
+
+SHELF_Y = (0.15, 0.62, 1.08, 1.54)
 
 
 def shelf(m, seed, w=2.0):
-    """Stock shelf 2 m wide and 2.1 m high with its back at z=0, looking to +Z."""
-    g = np.random.default_rng(seed)
-    for x in (-w / 2 + 0.03, w / 2 - 0.03):
-        for z in (0.04, 0.42):
-            m.box("steel_dark", (0.05, 2.1, 0.04), (x, 1.05, z), bevel=0)
-    for y in (0.15, 0.62, 1.08, 1.54):
-        m.box("timber_pale", (w, 0.03, 0.44), (0, y, 0.23), bevel=0.004)
-        goods(m, -w / 2 + 0.07, w / 2 - 0.05, y + 0.015, 0.24, g, hmax=0.4)
-        m.box("paint_white", (w - 0.2, 0.05, 0.006), (0, y - 0.005, 0.453), bevel=0)
+    """Stock shelf 2 m wide and 2.1 m high with its back at z=0, looking to +Z. a: groceries, b: hardware, c: house things."""
+    look = "abc"[seed % 3]
+    for x in (-w / 2 + 0.02, w / 2 - 0.02):
+        for z in (0.02, 0.44):
+            m.box("steel_dark", (0.036, 2.08, 0.036), (x, 1.06, z), bevel=0.002)
+            m.box("steel_dark", (0.07, 0.008, 0.07), (x + (0.01 if x < 0 else -0.01), 0.004, z + (0.02 if z < 0.1 else -0.02)), bevel=0)
+            for i in range(8):  # slots to move the shelves up and down
+                m.box("black", (0.008, 0.022, 0.001), (x, 0.32 + 0.23 * i, z + 0.0184), bevel=0)
+        for y in (0.4, 1.3):
+            m.beam("steel_dark", (x, y, 0.03), (x, y + 0.45, 0.43), 0.02, 0.006)
+        m.box("steel_dark", (0.03, 0.03, 0.4), (x, 2.08, 0.23), bevel=0)
+    m.box("steel_dark", (w - 0.06, 0.03, 0.02), (0, 2.08, 0.02), bevel=0)
+    m.beam("steel_dark", (-w / 2 + 0.03, 0.2, 0.006), (w / 2 - 0.03, 1.9, 0.006), 0.022, 0.005)
+    m.beam("steel_dark", (w / 2 - 0.03, 0.2, 0.012), (-w / 2 + 0.03, 1.9, 0.012), 0.022, 0.005)
+    for y in SHELF_Y:
+        m.box("timber_pale", (w - 0.004, 0.024, 0.42), (0, y, 0.23), bevel=0.003)
+        m.box("steel_dark", (w - 0.078, 0.034, 0.012), (0, y - 0.004, 0.45), bevel=0.002)
+        for i in range(3):  # price cards in the edge strip
+            x = -0.66 + 0.64 * i + 0.02 * ((i * 7 + int(y * 10)) % 3)
+            m.box("paper", (0.075, 0.026, 0.001), (x, y - 0.004, 0.4565), bevel=0, color="#E9E0C9")
+            m.text("plastic", f"{(3 * i + int(y * 13) + seed) % 9 + 1}.{'05' if i % 2 else '50'}", 0.016, (x, y - 0.012, 0.457), depth=0.0005, color=Q.INK)
+    a, b = -w / 2 + 0.05, w / 2 - 0.05
+    if look == "a":
+        for k, y in enumerate(SHELF_Y[1:]):
+            Q.stock(m, a, b, y + 0.012, 0.25, seed + 5 * k, hmax=0.36, kinds=("tin", "jar", "packet", "bottle"), gap=0.09)
+        for i, (c, n) in enumerate((("#5F7F62", "ONIONS"), ("#8E3B2C", "FLOUR"), ("#4F6A74", "POTATO"))):
+            P.tote(m, (-0.63 + 0.63 * i, 0.162, 0.24), 0, (0.52, 0.32, 0.36), c, n)
+    elif look == "b":
+        P.bins(m, (-0.55, 1.092, 0.27), 0, 5, 2, seed)
+        P.tin(m, (0.0, 1.092, 0.3), 0, "#4C5A66", "GREASE", 0.055, 0.13)
+        P.tin(m, (0.14, 1.092, 0.3), 0, "#8E3B2C", "PAINT", 0.055, 0.13)
+        P.tote(m, (0.67, 1.092, 0.25), 0, (0.5, 0.24, 0.34), "#33496A", "TAPS")
+        Q.stock(m, a, 0.1, 0.632, 0.25, seed, kinds=("carton",), gap=0.03)
+        for i in range(3):  # coils of hose and cable
+            c = ("#B0653A", "#26282A", "#2F5A5C")[i]
+            t = np.linspace(0, 1, 60)
+            m.tube("plastic", np.column_stack([0.3 + 0.25 * i + 0.1 * np.cos(25 * t), 0.645 + 0.012 + 0.1 * t, 0.25 + 0.1 * np.sin(25 * t)]), 0.011, 6, color=c)
+        for i, (c, n) in enumerate((("#4C5A66", "SEALS"), ("#B8923A", "CABLE"), ("#4C5A66", "VALVES"))):
+            P.tote(m, (-0.63 + 0.63 * i, 0.162, 0.24), 0, (0.5, 0.26, 0.36), c, n)
+        Q.stock(m, a, b, 1.552, 0.25, seed + 4, kinds=("carton", "tin"), gap=0.05)
+    else:
+        Q.stock(m, a, b, 1.092, 0.25, seed + 3, kinds=("bottle", "carton", "tin"), gap=0.05)
+        for i in range(5):
+            Q.folded(m, (-0.76 + 0.38 * i, 0.632, 0.25), 0, (0.33, 0.12 + 0.05 * (i % 3), 0.3), [GOODS[(i + 2) % 8], "#D9D2C0"], 4 + i % 3, i)
+        for i, c in enumerate(("#4F7566", "#8E3B2C", "#4C5A66")):  # buckets
+            m.lathe("plastic", [(0, 0), (0.105, 0), (0.11, 0.006), (0.145, 0.27), (0.152, 0.272), (0.152, 0.282), (0.14, 0.28), (0.105, 0.01), (0, 0.01)], (-0.7 + 0.36 * i, 0.162, 0.24), seg=24, color=c)
+            m.tube("steel_clean", smooth_path([(-0.7 + 0.36 * i - 0.148, 0.42, 0.24), (-0.7 + 0.36 * i - 0.1, 0.37, 0.37), (-0.7 + 0.36 * i + 0.1, 0.37, 0.37), (-0.7 + 0.36 * i + 0.148, 0.42, 0.24)], 4), 0.003, 5)
+        P.tote(m, (0.62, 0.162, 0.24), 0, (0.56, 0.3, 0.36), "#A98A62", "LAMPS")
+        P.jar(m, (-0.85, 1.552, 0.3), 0, "PEGS", glass=False)
+        P.kettle(m, (-0.55, 1.552, 0.25), -30, "#4F7566")
+        for i in range(3):
+            P.mug(m, (-0.22 + 0.12 * i, 1.552, 0.3 - 0.06 * (i % 2)), 40 * i, GOODS[i + 3])
+        Q.stock(m, 0.2, b, 1.552, 0.25, seed + 9, kinds=("carton", "folded"), gap=0.04)
     m.collide((w, 2.1, 0.46), (0, 1.05, 0.23))
 
 
@@ -614,212 +898,435 @@ for _i in range(3):
 
 @piece(far=25)
 def sk_counter(m):
-    """Counter 2.4 m, customer side to +Z, till at one end."""
-    m.box("timber", (2.4, 0.98, 0.6), (0, 0.49, 0), bevel=0.01)
-    for i in range(6):
-        m.box("timber_dark", (0.37, 0.8, 0.02), (-1.0 + 0.4 * i, 0.5, 0.305), bevel=0.008)
-    m.box("steel", (2.5, 0.04, 0.72), (0, 1.0, 0), bevel=0.012)
-    m.box("steel_dark", (0.42, 0.3, 0.03), (0.8, 1.2, -0.1), rx(15), bevel=0.01)
-    m.box("screen_lit", (0.37, 0.25, 0.008), (0.8, 1.2, -0.12), rx(15), bevel=0)
-    m.cyl("cloth", 0.05, 0.1, (-0.9, 1.02, 0.12), seg=12, color="#8E3B2C")
-    m.box("cloth", (0.3, 0.03, 0.22), (-0.35, 1.035, 0.05), ry(12), bevel=0.004, color="#D9D2C0")
+    """Counter 2.4 m: boarded front to +Z for customers; shelves, drawers and a till on the other side."""
+    m.slab("black", -1.16, 1.16, 0, 0.09, -0.24, 0.25, bevel=0)
+    slats(m, "timber_dark", -1.2, 1.2, 0.09, 0.96, 0.3, 14)
+    for s in (-1, 1):
+        m.slab("timber", *sorted((s * 1.2, s * 1.17)), 0.09, 0.98, -0.3, 0.278, bevel=0.003)
+    for x in (-0.4, 0.4):
+        m.slab("timber", x - 0.012, x + 0.012, 0.115, 0.98, -0.3, 0.278, bevel=0)
+    m.slab("timber", -1.17, 1.17, 0.09, 0.115, -0.3, 0.278, bevel=0)
+    m.slab("timber", -1.17, 0.388, 0.5, 0.522, -0.28, 0.278, bevel=0)
+    m.box("steel_satin", (2.5, 0.036, 0.72), (0, 1.002, 0), bevel=0.008)
+    m.box("steel_satin", (2.44, 0.03, 0.02), (0, 0.97, 0.345), bevel=0.003)
+    r = ry(180)  # drawers under the till, on the clerk's side
+    for i, (y0, y1) in enumerate(((0.72, 0.95), (0.44, 0.7), (0.125, 0.42))):
+        q = Mesh()
+        drawer(q, -1.16, -0.42, y0, y1, 0.28, "timber")
+        m.merge(q, rot=r)
+    P.tote(m, (-0.78, 0.115, -0.03), 180, (0.6, 0.3, 0.4), "#4C5A66", "RETURNS")
+    P.carton(m, (0.0, 0.115, 0.0), 180, (0.4, 0.25, 0.34), "#A07A4E", "BAGS")
+    Q.folded(m, (-0.95, 0.522, -0.05), 180, (0.34, 0.12, 0.28), ["#8C8377", "#33604F"], 5)
+    P.tin(m, (-0.6, 0.522, -0.1), 180, "#4F6A74", "PENS")
+    Q.gas_bottle(m, (0.2, 0.522, -0.02), 180, "#8E221A", 0.42, 0.055)
+    Q.till(m, (0.8, 1.02, -0.12), 180)
+    Q.card_reader(m, (0.42, 1.02, 0.16), 8)
+    Q.bell(m, (-0.05, 1.02, 0.2))
+    P.clipboard(m, (-0.5, 1.02, -0.05), 172, "ORDERS")
+    P.mug(m, (-0.95, 1.02, -0.18), 60, "#8E3B2C")
+    m.lathe("enamel", [(0, 0), (0.034, 0), (0.036, 0.004), (0.036, 0.09), (0.033, 0.09), (0.032, 0.01), (0, 0.01)], (-0.76, 1.02, -0.2), seg=20, color="#33604F")
+    for i in range(4):
+        a = 1.6 * i
+        m.rod("plastic", (-0.76 + 0.014 * math.cos(a), 1.035, -0.2 + 0.014 * math.sin(a)), (-0.76 + 0.03 * math.cos(a), 1.18, -0.2 + 0.03 * math.sin(a)), 0.0036, seg=7, caps=True, color=("#8E221A", "#26282A", "#33496A", "#B8923A")[i])
     m.collide((2.5, 1.02, 0.7), (0, 0.51, 0))
 
 
 @piece(far=25)
 def sk_boxmap(m):
-    """Fen's map of the stack: a pinboard 3.4 x 1.7 m with a card for each box. Bottom at y=0, back at z=0."""
+    """Fen's map of the stack: a pinboard 3.5 x 1.8 m with a numbered tile on a pin for every box. Bottom at y=0, back at z=0."""
     g = np.random.default_rng(9)
-    m.box("timber_dark", (3.5, 1.8, 0.05), (0, 0.9, 0.025), bevel=0.01)
-    m.box("cloth", (3.36, 1.66, 0.01), (0, 0.9, 0.052), bevel=0, color="#A98A62")
+    m.box("steel_dark", (3.46, 1.76, 0.03), (0, 0.9, 0.015), bevel=0)
+    m.box("cloth", (3.4, 1.7, 0.01), (0, 0.9, 0.034), bevel=0, color="#A98A62")
+    for s in (-1, 1):
+        m.box("timber_dark", (3.5, 0.05, 0.055), (0, 0.9 + s * 0.875, 0.0275), bevel=0.006)
+        m.box("timber_dark", (0.05, 1.7, 0.055), (s * 1.725, 0.9, 0.0275), bevel=0.006)
+    n = 100
     for t in range(3):
+        m.text("plastic", "TOWER " + "ABC"[t], 0.07, (-1.1 + 1.1 * t, 1.62, 0.039), depth=0.004, color=Q.INK, track=0.06)
+        m.box("plastic", (1.0, 0.006, 0.003), (-1.1 + 1.1 * t, 1.59, 0.0405), bevel=0, color=FRAME)
         for i in range(2):
             for j in range(12):
-                if g.random() < 0.9:
+                x, y = -1.33 + 1.1 * t + 0.47 * i, 0.22 + 0.112 * j
+                n += 7
+                m.cyl("steel_clean", 0.005, 0.022, (x, y + 0.03, 0.039), rx(90), seg=6)
+                if g.random() < 0.88:
                     c = list(PAINT.values())[g.integers(8)]
-                    m.box("cloth", (0.44, 0.09, 0.006), (-1.33 + 1.1 * t + 0.47 * i, 0.22 + 0.112 * j, 0.06), rz(3 * g.random() - 1.5),
-                          bevel=0, color=c)
-        m.text("black", "ABC"[t], 0.09, (-1.1 + 1.1 * t, 1.6, 0.058), depth=0.002)
-    for _ in range(7):
-        m.box("paint_white", (0.12, 0.12, 0.006), (3 * g.random() - 1.5, 0.3 + 1.2 * g.random(), 0.066), rz(20 * g.random() - 10), bevel=0)
-    m.tube("red", [(-1.3, 0.5, 0.075), (-0.2, 1.1, 0.075), (1.0, 0.8, 0.075)], 0.004, 4)
+                    q = rz(2.4 * g.random() - 1.2)
+                    m.box("enamel", (0.42, 0.084, 0.008), (x, y, 0.045), q, bevel=0, color=c)
+                    m.text("plastic", f"{n}", 0.045, np.array([x, y, 0.049]) + q @ np.array([-0.185, -0.022, 0]), q, 0.0006, color=Q.INK if sum(_rgb(c)) > 0.45 else "#E4DDD2", align="l")
+                    if g.random() < 0.3:
+                        word, k = (("LET", "#33604F"), ("LATE", "#8E221A"), ("SOLD", "#B8923A"))[g.integers(3)]
+                        m.box("plastic", (0.12, 0.05, 0.004), np.array([x, y, 0.051]) + q @ np.array([0.13, 0, 0]), q, bevel=0.001, color=k)
+                        m.text("plastic", word, 0.028, np.array([x, y, 0.0532]) + q @ np.array([0.13, -0.014, 0]), q, 0.0006, color="#E4DDD2")
+    m.collide((3.5, 1.8, 0.05), (0, 0.9, 0.025))
 
 
 @piece(far=25)
 def sk_jobboard(m):
-    """Job board 2.6 m: a lit screen between two panels of paper slips. Back at z=0, bottom at y=0."""
+    """Job board 2.7 m: a screen between two boards of numbered tags on hooks. Take the tag, take the job. Back at z=0, bottom at y=0."""
     g = np.random.default_rng(12)
-    m.box("steel_dark", (2.7, 1.5, 0.08), (0, 0.75, 0.04), bevel=0.02)
-    m.box("screen_lit", (1.2, 0.95, 0.01), (0, 0.68, 0.085), bevel=0)
-    for j in range(5):
-        m.box("black", (0.55 + 0.4 * g.random(), 0.05, 0.004), (-0.05, 1.02 - 0.17 * j, 0.092), bevel=0)
+    m.box("steel_dark", (2.7, 1.38, 0.05), (0, 0.69, 0.025), bevel=0.012)
+    m.box("black", (1.3, 0.98, 0.03), (0, 0.7, 0.06), bevel=0.01)
+    page(m, "stack_jobs", (1.2, 0.88), (0, 0.7, 0.0765))
+    for i in range(4):
+        m.cyl("steel_clean", 0.014, 0.012, (-0.18 + 0.12 * i, 0.12, 0.05), rx(90), seg=18)
     for s in (-1, 1):
+        x0 = s * 0.99
+        m.box("timber_pale", (0.62, 1.08, 0.014), (x0, 0.7, 0.056), bevel=0.003)
+        for dx in (-0.27, 0.27):
+            for dy in (-0.5, 0.5):
+                m.cyl("steel_clean", 0.008, 0.004, (x0 + dx, 0.7 + dy, 0.063), rx(90), seg=12)
         for i in range(3):
             for j in range(4):
-                if g.random() < 0.8:
-                    m.box("cloth", (0.17, 0.21, 0.006), (s * 0.99 + 0.2 * (i - 1), 0.28 + 0.26 * j, 0.084), rz(8 * g.random() - 4),
-                          bevel=0, color=["#D9D2C0", "#C9A25A", "#D9D2C0", "#B9C3BC"][g.integers(4)])
-    m.box("red", (2.7, 0.26, 0.1), (0, 1.5, 0.05), bevel=0.015)
-    m.text("paint_white", "WORK", 0.15, (0, 1.425, 0.1), depth=0.006, track=0.12)
+                x, y = x0 + 0.19 * (i - 1), 1.12 - 0.26 * j
+                m.tube("steel_clean", smooth_path([(x, y, 0.06), (x, y - 0.002, 0.085), (x, y + 0.018, 0.098)], 2), 0.0035, 5)
+                num = str(10 * (j + 1) + i + (1 if s < 0 else 4))
+                m.text("plastic", num, 0.02, (x, y + 0.036, 0.063), depth=0.0006, color=Q.INK)
+                if g.random() < 0.72:
+                    c = ("#B8923A", "#33604F", "#33496A", "#8E3B2C")[j]
+                    q = rz(5 * g.random() - 2.5)
+                    o = np.array([x, y, 0.082])
+                    a = np.linspace(0, 2 * math.pi, 13)[:-1]
+                    out = [(-0.05, 0.13), (-0.056, 0.124), (-0.056, 0.0), (-0.036, -0.026), (0.036, -0.026), (0.056, 0.0), (0.056, 0.124), (0.05, 0.13)]
+                    m.prism("enamel", out, 0.006, o, q @ rx(90), holes=[np.column_stack([0.009 * np.cos(a), -0.004 + 0.009 * np.sin(a)])[::-1]], color=c)
+                    m.text("plastic", num, 0.05, o + q @ np.array([0, -0.1, 0.0002]), q, 0.0008, color="#E4DDD2")
+    m.box("plastic", (2.7, 0.24, 0.07), (0, 1.5, 0.035), bevel=0.012, color="#9A3B2C")
+    m.text("plastic", "WORK", 0.14, (0, 1.43, 0.07), depth=0.006, track=0.12, color="#E4DDD2")
+    m.collide((2.7, 1.6, 0.08), (0, 0.8, 0.04))
 
 
 @piece(far=25)
 def sk_bunk(m):
-    """Fold-down bed 2.0 x 0.95 m with its long back at z=0, drawers below and a shelf above."""
-    m.box("timber", (2.05, 0.42, 0.95), (0, 0.21, 0.475), bevel=0.01)
+    """Built-in bed 2.05 x 0.95 m with its long back at z=0: drawers below, a boarded back with a shelf and a reading lamp."""
+    X, D = 1.025, 0.95
+    m.slab("black", -X + 0.03, X - 0.03, 0, 0.06, 0.02, D - 0.06, bevel=0)
+    m.slab("timber", -X, X, 0.06, 0.4, 0, D - 0.022, bevel=0.004)
     for i in range(3):
-        m.box("timber_pale", (0.62, 0.3, 0.02), (-0.66 + 0.66 * i, 0.21, 0.955), bevel=0.008)
-        m.box("steel_dark", (0.16, 0.02, 0.03), (-0.66 + 0.66 * i, 0.27, 0.975), bevel=0)
-    m.box("linen", (1.98, 0.16, 0.88), (0, 0.5, 0.48), bevel=0.05)
-    m.box("blanket_blue", (1.35, 0.05, 0.92), (0.3, 0.585, 0.49), bevel=0.02)
-    m.box("blanket_blue", (1.35, 0.2, 0.03), (0.3, 0.5, 0.945), bevel=0.012)
-    m.box("linen", (0.42, 0.13, 0.62), (-0.74, 0.62, 0.48), rz(6), bevel=0.05, color=1.0)
-    m.box("timber_pale", (2.0, 0.03, 0.24), (0, 1.62, 0.12), bevel=0.005)
-    goods(m, -0.95, 0.4, 1.635, 0.12, np.random.default_rng(2), 0.18, 0.26, 0.75)
-    m.box("steel_dark", (0.1, 0.1, 0.12), (-0.8, 1.2, 0.06), bevel=0.01)
-    m.box("lamp_warm", (0.08, 0.02, 0.09), (-0.8, 1.145, 0.07), bevel=0)
-    m.collide((2.05, 0.6, 0.95), (0, 0.3, 0.475))
+        drawer(m, -1.005 + 0.673 * i, -1.005 + 0.673 * i + 0.663, 0.075, 0.33, D - 0.022, "timber_pale")
+    m.slab("timber", -X, X, 0.335, 0.47, D - 0.022, D, bevel=0.005)  # board that keeps the mattress in
+    for s in (-1, 1):
+        m.slab("timber", *sorted((s * X, s * (X - 0.022))), 0.4, 0.62 if s > 0 else 0.86, 0, D - 0.022, bevel=0.004)
+    P.cushion(m, (0, 0.4, 0.468), 0, (1.99, 0.15, 0.9), color="#C9C0AF", crown=0.012, sag=0.0)
+    P.pillow(m, (-0.76, 0.553, 0.47), 90, (0.62, 0.13, 0.4), color="#D9D2C0", dent=0.25)
+    # blanket: over the mattress, down the front and tucked behind the board, with a turned-back top
+    g = np.random.default_rng(3).random(6) * 6.28
+
+    def spread(u, v):
+        z = 0.03 + 1.0 * v
+        x = -0.5 + 1.49 * u
+        rip = 0.006 * math.sin(9 * x + g[0] + 2 * math.sin(4 * z)) + 0.005 * math.sin(14 * z + 5 * x + g[1]) + 0.008 * math.exp(-((x - 0.5 + 0.4 * z) / 0.08) ** 2)
+        y = 0.572 + 0.012 * math.sin(math.pi * min(z / 0.9, 1)) + rip
+        if z > 0.86:  # over the edge
+            t = min((z - 0.86) / 0.17, 1)
+            return (x, y - 0.115 * t ** 1.6, 0.86 + 0.06 * math.sin(t * 1.57) + 0.004 * math.sin(22 * x))
+        return (x, y, z)
+    m.sheet("cloth", spread, 34, 22, color="#4B6076", both=False)
+    m.sheet("cloth", lambda u, v: np.array(spread(0.15 * (1 - u), v)) + [0, 0.011 + 0.006 * math.sin(math.pi * u), 0], 8, 22, color="#D9D2C0", both=False)
+    m.sheet("cloth", lambda u, v: np.array(spread(0.0, v)) + [-0.006 * math.sin(math.pi * u), 0.011 * u, 0], 3, 22, color="#D9D2C0", both=False)
+    # back boards up to the shelf
+    m.slab("timber", -X, X, 0.4, 1.66, 0, 0.012, bevel=0)
+    slats(m, "timber_pale", -X, X, 0.62, 1.6, 0.034, 9, t=0.014, gap=0.004)
+    m.slab("timber", -X, X, 1.6, 1.625, 0, 0.25, bevel=0.004)
+    for x in (-0.95, 0.0, 0.95):
+        m.prism("timber", [(0.03, 0), (0.2, 0), (0.03, -0.16)], 0.02, (x - 0.01, 1.6, 0), Q.UPX)
+    for i, (w, h, c, t) in enumerate(((0.035, 0.21, "#8E3B2C", "TIDES"), (0.028, 0.19, "#4F6A74", "KNOTS"), (0.045, 0.22, "#33604F", "ATLAS"), (0.03, 0.18, "#B8923A", ""))):
+        P.book(m, (-0.93 + 0.042 * i, 1.625, 0.1), w, h, 0.15, c, t)
+    P.mug(m, (-0.62, 1.625, 0.13), 40, "#5F7F62")
+    Q.folded(m, (0.1, 1.625, 0.125), 0, (0.36, 0.13, 0.22), ["#8C8377", "#4F6A74", "#D9D2C0"], 5)
+    P.plant(m, (0.72, 1.625, 0.13), 0, s=0.6, seed=4, leaves=12)
+    # reading lamp on a short arm
+    m.box("steel_satin", (0.07, 0.09, 0.012), (-0.72, 1.18, 0.038), bevel=0.003)
+    m.tube("steel_clean", smooth_path([(-0.72, 1.18, 0.04), (-0.72, 1.2, 0.09), (-0.72, 1.24, 0.13)], 5), 0.006, 8)
+    q = rx(20)
+    m.lathe("plastic", [(0.05, -0.075), (0.044, -0.03), (0.02, 0.0), (0.012, 0.012), (0, 0.012)], (-0.72, 1.25, 0.14), q, seg=24, color="#9A3B2C", crease=60)
+    m.sphere("lamp_warm", 0.02, np.array([-0.72, 1.25, 0.14]) + q @ np.array([0, -0.045, 0]), seg=12, rings=6, color=0.35)
+    m.collide((2.05, 0.6, 0.95), (0, 0.3, 0.475)).collide((2.05, 1.7, 0.05), (0, 0.85, 0.025))
 
 
 @piece(far=25)
 def sk_kitchenette(m):
-    """Sink, one ring and a fridge, 1.8 m, back at z=0."""
-    m.box("white_panel", (1.8, 0.86, 0.55), (0, 0.43, 0.275), bevel=0.01, color=0.85)
-    m.box("steel", (1.84, 0.04, 0.6), (0, 0.88, 0.29), bevel=0.008)
-    m.box("steel_dark", (0.5, 0.012, 0.36), (-0.55, 0.901, 0.3), bevel=0)
-    m.tube("steel_bright", smooth_path([(-0.55, 0.9, 0.08), (-0.55, 1.15, 0.08), (-0.55, 1.2, 0.18), (-0.55, 1.1, 0.24)], 5), 0.014, 6)
-    m.cyl("black", 0.12, 0.02, (0.3, 0.9, 0.3), seg=16)
-    m.lathe("steel_bright", [(0.09, 0.92), (0.12, 0.94), (0.12, 1.05), (0.03, 1.09), (0, 1.09)], (0.3, 0, 0.3), seg=16)
-    for x in (-0.6, 0, 0.6):
-        m.box("white_panel", (0.56, 0.7, 0.02), (x, 0.45, 0.56), bevel=0.01, color=0.7)
-        m.box("steel_dark", (0.14, 0.02, 0.03), (x, 0.74, 0.58), bevel=0)
-    m.box("white_panel", (1.8, 0.5, 0.32), (0, 1.85, 0.16), bevel=0.01, color=0.8)
-    m.collide((1.84, 0.95, 0.6), (0, 0.47, 0.3))
+    """Sink, hob and a small fridge, 1.84 m wide, back at z=0, with a tiled back and a wall cupboard."""
+    c, top = "#C9C5BA", 0.9
+    m.slab("black", -0.88, 0.88, 0, 0.09, 0.02, 0.5, bevel=0)
+    for x in (-0.909, -0.3, 0.32, 0.909):
+        m.slab("enamel", x - 0.009, x + 0.009, 0.09, 0.865, 0, 0.55, bevel=0, color=c)
+    m.slab("enamel", -0.9, 0.9, 0.09, 0.108, 0, 0.55, bevel=0, color=c)
+    m.slab("enamel", -0.9, 0.9, 0.09, 0.865, 0, 0.012, bevel=0, color=c)
+    m.slab("enamel", -0.9, 0.9, 0.845, 0.865, 0.5, 0.55, bevel=0, color=c)
+    sx, sz, w, d = -0.6, 0.31, 0.44, 0.34  # the sink sits in a hole in the worktop
+    for a, b, e, f in ((-0.92, sx - w / 2, 0, 0.6), (sx + w / 2, 0.92, 0, 0.6), (sx - w / 2, sx + w / 2, 0, sz - d / 2), (sx - w / 2, sx + w / 2, sz + d / 2, 0.6)):
+        m.slab("timber", a, b, 0.865, top, e, f, bevel=0)
+    P.sink(m, (sx, top, sz), 0, w, d, 0.17)
+    P.tap(m, (sx, top, 0.07))
+    P.hob(m, (0.03, top, 0.3), 0, 0.56, 0.44)
+    P.kettle(m, (0.185, top + 0.0075, 0.395), 150, "#9A3B2C")
+    for a, b in ((-0.896, -0.604), (-0.596, -0.304)):
+        drawer(m, a, b, 0.115, 0.858, 0.55, "enamel", None, color="#8FA39A")
+        x = b - 0.035 if a < -0.8 else a + 0.035
+        Q.handle(m, (x, 0.66, 0.57), 0.13, rz(90))
+    for y0, y1 in ((0.115, 0.355), (0.363, 0.603), (0.611, 0.858)):
+        drawer(m, -0.294, 0.314, y0, y1, 0.55, "enamel", color="#8FA39A")
+    # fridge under the right-hand end
+    m.slab("black", 0.33, 0.9, 0.115, 0.858, 0.55, 0.557, bevel=0)
+    m.slab("enamel", 0.326, 0.904, 0.115, 0.858, 0.557, 0.6, bevel=0.012, color="#DAD6CC")
+    Q.handle(m, (0.375, 0.62, 0.6), 0.24, rz(90), out=0.035, r=0.007)
+    m.box("steel_satin", (0.07, 0.018, 0.002), (0.84, 0.82, 0.6005), bevel=0)
+    for i in range(6):
+        m.box("steel_satin", (0.5, 0.004, 0.004), (0.615, 0.03 + 0.01 * i, 0.501), bevel=0)
+    # tiled back, rail, cupboard
+    m.slab("tile_white", -0.92, 0.92, top, 1.5, 0, 0.012, bevel=0)
+    m.rod("steel_clean", (-0.2, 1.38, 0.05), (0.85, 1.38, 0.05), 0.006, seg=10, caps=True)
+    for x in (-0.15, 0.8):
+        m.rod("steel_clean", (x, 1.38, 0.01), (x, 1.38, 0.05), 0.006, seg=8)
+    for i, x in enumerate((-0.05, 0.08, 0.2)):  # pan, sieve and ladle on hooks
+        m.tube("steel_clean", smooth_path([(x, 1.387, 0.05), (x, 1.383, 0.062), (x, 1.36, 0.062), (x, 1.352, 0.055)], 3), 0.0025, 5)
+        if i == 0:
+            m.rod("plastic", (x, 1.35, 0.05), (x, 1.2, 0.05), 0.008, seg=10, caps=True, color="#26282A")
+            m.lathe("steel_satin", [(0, 0), (0.075, 0), (0.092, 0.035), (0.09, 0.035), (0.073, 0.003), (0, 0.003)], (x, 1.11, 0.02), rx(90), seg=28)
+        elif i == 1:
+            m.rod("steel_clean", (x, 1.35, 0.055), (x, 1.24, 0.055), 0.004, seg=8)
+            m.lathe("steel_clean", [(0, 0), (0.03, 0.006), (0.045, 0.03), (0.047, 0.03), (0.032, 0.004), (0, -0.002)], (x, 1.195, 0.03), rx(90), seg=20)
+        else:
+            m.rod("steel_clean", (x, 1.35, 0.055), (x, 1.16, 0.055), 0.004, seg=8)
+            m.sphere("steel_clean", 0.034, (x, 1.14, 0.06), seg=16, rings=8)
+    P.rag(m, (0.55, top, 0.14), 20, "#C9A25A")
+    P.jar(m, (0.42, top, 0.1), 0, "TEA", glass=False, glaze="#4F7566")
+    P.jar(m, (0.54, top, 0.1), 0, "SALT", glass=False, glaze="#4F7566", h=0.13)
+    P.mug(m, (0.72, top, 0.16), 30, "#D9D2C0")
+    P.mug(m, (0.82, top, 0.24), 120, "#8E3B2C")
+    P.plate(m, (0.7, top, 0.42))
+    P.plate(m, (0.7, top + 0.012, 0.42))
+    Q.bottle(m, (-0.86, top, 0.09), 0, "#5F7F62", h=0.2, r=0.028, label="SOAP")
+    m.slab("enamel", -0.92, 0.92, 1.5, 2.1, 0, 0.3, bevel=0.004, color=c)
+    for i in range(3):
+        a = -0.915 + 0.612 * i
+        drawer(m, a, a + 0.606, 1.505, 2.095, 0.3, "enamel", None, color="#8FA39A")
+        Q.handle(m, (a + (0.56 if i < 2 else 0.05), 1.62, 0.32), 0.13, rz(90))
+    m.box("lamp_warm", (1.2, 0.008, 0.03), (0, 1.496, 0.22), bevel=0, color=0.3)
+    m.collide((1.84, 0.95, 0.6), (0, 0.47, 0.3)).collide((1.84, 0.62, 0.32), (0, 1.8, 0.16))
 
 
 @piece(far=25)
 def sk_table(m):
-    m.box("timber_pale", (0.8, 0.035, 0.8), (0, 0.74, 0), bevel=0.01)
-    m.cyl("steel_dark", 0.04, 0.72, seg=10)
-    m.cyl("steel_dark", 0.26, 0.03, seg=16)
-    m.lathe("cloth", [(0.04, 0.758), (0.1, 0.8), (0.12, 0.84), (0.11, 0.84), (0, 0.79)], (0.16, 0, 0.1), seg=14, color="#D9D2C0")
-    m.cyl("cloth", 0.035, 0.14, (-0.2, 0.757, -0.14), seg=10, color="#8E3B2C")
+    """Cafe table 0.8 m square on a cast foot, set with sauces, chopsticks and a bowl of noodles."""
+    m.box("timber_pale", (0.8, 0.028, 0.8), (0, 0.744, 0), bevel=0.006)
+    for s in (-1, 1):
+        m.box("steel_satin", (0.806, 0.02, 0.004), (0, 0.744, s * 0.401), bevel=0)
+        m.box("steel_satin", (0.004, 0.02, 0.806), (s * 0.401, 0.744, 0), bevel=0)
+    for a in (45, 135):
+        m.box("steel_dark", (0.62, 0.022, 0.04), (0, 0.72, 0), ry(a), bevel=0.003)
+    m.cyl("steel_dark", 0.034, 0.7, (0, 0.02, 0), seg=24)
+    m.lathe("steel_dark", [(0, 0), (0.25, 0), (0.255, 0.008), (0.25, 0.016), (0.1, 0.034), (0.05, 0.05), (0.034, 0.075)], seg=32, crease=60)
+    Q.stick_jar(m, (-0.12, 0.758, -0.2), 0, "#33604F", 7)
+    Q.bottle(m, (0.0, 0.758, -0.22), 0, "#3A1A12", "#8E221A", 0.17, 0.027, "SOY")
+    Q.bottle(m, (0.07, 0.758, -0.19), 0, "#A8461E", "#33604F", 0.15, 0.025)
+    Q.bowl(m, (0.14, 0.758, 0.12), 20, food="#7A4A22")
+    Q.chopsticks(m, (0.13, 0.758, 0.25), 4)
+    P.mug(m, (-0.18, 0.758, 0.14), 200, "#5F7F62")
     m.collide((0.7, 0.76, 0.7), (0, 0.38, 0))
 
 
 @piece(far=25)
 def sk_stool(m):
-    m.cyl("red", 0.17, 0.05, (0, 0.45, 0), seg=16, bevel=0.015)
-    m.cyl("steel_dark", 0.03, 0.45, seg=8)
-    m.cyl("steel_dark", 0.17, 0.025, seg=14)
+    """Fixed-height stool: a stitched pad on a dished pan, a column, a foot ring and a weighted base."""
+    m.lathe("leather", [(0.166, 0.452), (0.176, 0.462), (0.178, 0.482), (0.168, 0.497), (0.13, 0.506), (0.06, 0.503), (0, 0.5)], seg=32, color="#C96A52", crease=80)
+    m.lathe("steel_clean", [(0.05, 0.432), (0.15, 0.44), (0.172, 0.448), (0.176, 0.456), (0.17, 0.46)], seg=32, crease=60)
+    m.lathe("leather", [(0.02, 0.5), (0.016, 0.5045), (0, 0.505)], seg=14, color="#8C4636", crease=80)
+    m.lathe("steel_dark", [(0, 0), (0.17, 0), (0.176, 0.006), (0.172, 0.014), (0.07, 0.03), (0.034, 0.045), (0.03, 0.07), (0.03, 0.4), (0.05, 0.42), (0.05, 0.435)], seg=28, crease=60)
+    a = np.linspace(0, 2 * math.pi, 29)
+    m.tube("steel_clean", np.column_stack([0.13 * np.cos(a), 0 * a + 0.17, 0.13 * np.sin(a)]), 0.008, 8, caps=False)
+    for k in range(3):
+        d = np.array([math.cos(2.094 * k), 0, math.sin(2.094 * k)])
+        m.rod("steel_clean", d * 0.028 + [0, 0.17, 0], d * 0.126 + [0, 0.17, 0], 0.006, seg=8)
     m.collide((0.3, 0.5, 0.3), (0, 0.25, 0))
 
 
 @piece(far=25)
 def sk_noodle_bar(m):
-    """Cook's bar 4.4 m, customers on +Z: steam pots, bowls, a menu board and a lamp rail overhead."""
-    m.box("red", (4.4, 1.0, 0.12), (0, 0.5, 0.5), bevel=0.01)
-    m.box("timber", (4.5, 0.05, 0.46), (0, 1.03, 0.55), bevel=0.012)
-    m.box("steel", (4.4, 0.04, 0.6), (0, 0.9, 0.1), bevel=0)
-    m.box("steel_dark", (4.4, 0.85, 0.5), (0, 0.45, 0.1), bevel=0)
-    for x, r in ((-1.5, 0.26), (-0.8, 0.22), (0.1, 0.26)):
-        m.lathe("steel_bright", [(r, 0.92), (r, 1.25), (r + 0.02, 1.27), (r - 0.02, 1.27), (r - 0.02, 1.2), (0, 1.2)], (x, 0, 0.08), seg=20)
+    """Cook's bar 4.5 m, customers on +Z: gas rings and pots, a board, stacks of bowls, and lamps on a rail hung from a 3.2 m ceiling."""
+    # customers' side: boards, a foot rail and a thick bar top
+    m.slab("black", -2.18, 2.18, 0, 0.1, 0.36, 0.47, bevel=0)
+    slats(m, "plastic", -2.2, 2.2, 0.1, 1.005, 0.56, 24, color="#8E3B2C")
+    m.slab("steel_dark", -2.2, 2.2, 0.1, 1.005, 0.44, 0.538, bevel=0)
+    m.box("timber", (4.5, 0.045, 0.46), (0, 1.0275, 0.55), bevel=0.012)
+    m.rod("steel_clean", (-2.15, 0.2, 0.68), (2.15, 0.2, 0.68), 0.019, seg=16, caps=True)
     for i in range(5):
-        m.lathe("cloth", [(0.05, 1.055), (0.1, 1.09), (0.11, 1.12), (0.1, 1.12), (0, 1.08)], (0.9 + 0.27 * i, 0, 0.5), seg=12, color=GOODS[i])
+        m.tube("steel_clean", smooth_path([(-2.0 + i, 0.2, 0.68), (-2.0 + i, 0.17, 0.62), (-2.0 + i, 0.16, 0.555)], 4), 0.012, 10)
+    # cook's side: a steel bench with open shelves
+    m.box("steel_satin", (4.4, 0.036, 0.6), (0, 0.9, 0.14), bevel=0.004)
+    m.slab("steel_satin", -2.2, 2.2, 0.918, 1.005, 0.425, 0.44, bevel=0)
+    for x in (-2.18, -1.1, 0, 1.1, 2.18):
+        m.slab("steel_satin", x - 0.018, x + 0.018, 0.0, 0.884, -0.13, 0.42, bevel=0.003)
+    for y in (0.12, 0.5):
+        m.slab("steel_satin", -2.16, 2.16, y - 0.012, y, -0.12, 0.42, bevel=0)
+    m.slab("steel_satin", -2.16, 2.16, 0.8, 0.884, -0.135, -0.12, bevel=0)
+    pots = ((-1.72, 0.2, 0.32, False, "#7A4A22"), (-1.15, 0.17, 0.28, True, None), (-0.62, 0.2, 0.3, False, "#A8622A"))
+    for x, r, h, lid, soup in pots:
+        Q.burner(m, (x, 0.918, 0.13), 0, r * 0.75)
+        Q.stockpot(m, (x, 0.958, 0.13), 25, r, h, lid, soup)
+        m.cyl("plastic", 0.019, 0.022, (x, 0.842, -0.135), rx(-90), seg=18, color=Q.INK)
+        m.box("paper", (0.003, 0.014, 0.001), (x, 0.85, -0.1575), bevel=0)
+    # chopping board, knife, greens
+    m.box("timber_pale", (0.46, 0.03, 0.3), (0.05, 0.933, 0.12), bevel=0.006)
+    m.prism("steel_clean", [(-0.1, -0.02), (0.1, -0.024), (0.1, 0.012), (0.07, 0.024), (-0.1, 0.024)], 0.002, (0.12, 0.949, 0.05), ry(12))
+    m.box("plastic", (0.11, 0.016, 0.024), np.array([0.12, 0.956, 0.05]) + ry(12) @ np.array([-0.155, 0, 0]), ry(12), bevel=0.005, color=Q.INK)
+    g = np.random.default_rng(5)
+    for i in range(6):
+        z = 0.12 + 0.014 * i
+        m.cyl("plastic", 0.006, 0.24, (-0.12, 0.956, z), rz(-90) @ rx(8 * g.random() - 4), seg=8, r2=0.004, color="#DDE3C8" if i % 2 else "#7FA35A")
+    for i in range(16):
+        m.lathe("plastic", [(0.006, 0), (0.006, 0.005), (0.003, 0.005), (0.003, 0)], (0.16 + 0.07 * g.random(), 0.948, 0.12 + 0.1 * g.random()), rx(40 * g.random()), seg=8, color="#9CBF72")
+    # tubs of toppings let into the bench end, bowls stacked to serve
+    for i, c in enumerate(("#B5382A", "#5E8A44", "#D9C48A")):
+        x = 0.52 + 0.2 * i
+        for y, h, w in ((0.918, 0.1, 0.17),):
+            m.box("steel_clean", (w, h, 0.24), (x, y + h / 2, 0.13), bevel=0.008)
+            m.sheet("clay", lambda u, v, x=x: (x + (w - 0.02) * (u - 0.5), 1.019 + 0.02 * math.sin(math.pi * u) * math.sin(math.pi * v) + 0.004 * math.sin(40 * u + 31 * v), 0.13 + 0.22 * (0.5 - v)), 9, 11, color=c, both=False)
+    for k in range(3):
+        for j in range(5 - k):
+            m.lathe("enamel", [(0.036, 0), (0.044, 0.01), (0.07, 0.034), (0.083, 0.068), (0.0815, 0.069), (0.068, 0.037), (0, 0.016)], (1.3 + 0.2 * k, 0.918 + 0.024 * j, 0.1), seg=16, color="#D9D2C0", crease=60)
+    P.tin(m, (1.88, 0.918, 0.2), 180, "#8E3B2C", "CHILLI", 0.055, 0.14)
+    Q.bottle(m, (2.0, 0.918, 0.12), 180, "#3A1A12", "#8E221A", 0.26, 0.04, "SOY")
+    # stores below, seen from the cook's side
+    for x, y, c, n in ((-1.65, 0.12, "#A98A62", "FLOUR"), (-0.55, 0.12, "#4F6A74", "NOODLES"), (0.55, 0.12, "#8E3B2C", "ONIONS"), (1.65, 0.12, "#5F7F62", "GREENS")):
+        P.tote(m, (x, y, 0.13), 180, (0.7, 0.28, 0.42), c, n)
+    r = ry(180)
+    q = Mesh()
+    Q.stock(q, -2.1, 0.0, 0.5, -0.1, 4, depth=0.34, hmax=0.28, kinds=("carton", "tin"), gap=0.12)
+    m.merge(q, rot=r)
     for k in range(4):
-        m.lathe("cloth", [(0.05, 0.92 + 0.05 * k), (0.11, 0.98 + 0.05 * k), (0.1, 0.98 + 0.05 * k)], (1.7, 0, 0.05), seg=12, color="#D9D2C0")
-    m.rod("steel_dark", (-2.1, 2.35, 0.5), (2.1, 2.35, 0.5), 0.02, seg=6)
+        m.lathe("enamel", [(0, 0), (0.07, 0), (0.12, 0.018), (0.12, 0.021), (0.07, 0.008), (0, 0.008)], (-0.5, 0.5 + 0.012 * k, 0.1), seg=24, color="#CFC8BA")
+    for i in range(2):
+        Q.gas_bottle(m, (-1.5 + 0.5 * i, 0.5, 0.15), 180, "#8E221A", 0.3, 0.09)
+    # on the bar top
+    for i, x in enumerate((-1.75, -0.45, 1.05)):
+        Q.stick_jar(m, (x, 1.05, 0.42), 0, ("#33604F", "#8E3B2C", "#33496A")[i], 8)
+        Q.bottle(m, (x + 0.09, 1.05, 0.42), 0, "#3A1A12", "#8E221A", 0.17, 0.027)
+    for x, c in ((-1.3, "#7A4A22"), (0.45, "#A8622A"), (1.55, "#7A4A22")):
+        Q.bowl(m, (x, 1.05, 0.58), 50 * x, food=c)
+        Q.chopsticks(m, (x + 0.02, 1.05, 0.7), 5)
+    # lamps
+    m.rod("steel_dark", (-2.1, 2.35, 0.5), (2.1, 2.35, 0.5), 0.016, seg=12, caps=True)
+    for x in (-1.6, 1.6):
+        m.rod("steel_dark", (x, 2.35, 0.5), (x, 3.2, 0.5), 0.009, seg=8)
+        m.cyl("steel_dark", 0.05, 0.02, (x, 3.18, 0.5), seg=20)
+    m.tube("black", smooth_path([(-1.6, 3.19, 0.52), (-1.61, 2.8, 0.52), (-1.64, 2.4, 0.515), (-1.8, 2.37, 0.505)], 5), 0.004, 5)
     for i in range(5):
         x = -1.8 + 0.9 * i
-        m.rod("black", (x, 2.35, 0.5), (x, 2.12, 0.5), 0.006, seg=4)
-        m.lathe("red", [(0.17, 1.98), (0.05, 2.12), (0.0, 2.13)], (x, 0, 0.5), seg=14)
-        m.sphere("lamp_warm", 0.045, (x, 2.0, 0.5), seg=8, rings=5)
+        m.rod("black", (x, 2.35, 0.5), (x, 2.12, 0.5), 0.004, seg=6)
+        m.lathe("enamel", [(0.17, 1.985), (0.165, 1.995), (0.12, 2.04), (0.05, 2.1), (0.024, 2.115), (0.02, 2.14), (0, 2.142)], (x, 0, 0.5), seg=30, color="#8E3B2C", crease=60)
+        m.lathe("enamel", [(0.17, 1.985), (0.118, 2.035), (0.045, 2.092), (0, 2.095)][::-1], (x, 0, 0.5), seg=30, color="#E4DDD2", crease=60)
+        m.sphere("lamp_warm", 0.032, (x, 2.03, 0.5), seg=14, rings=8, color=0.6)
+        m.cyl("black", 0.018, 0.04, (x, 2.055, 0.5), seg=12)
     m.collide((4.5, 1.05, 0.95), (0, 0.52, 0.3))
 
 
-@piece(far=25)
-def sk_washer(m):
-    m.box("white_panel", (0.7, 0.95, 0.68), (0, 0.475, 0.34), bevel=0.02)
-    m.lathe("steel_bright", [(0.24, 0), (0.24, 0.05), (0.19, 0.06)], (0, 0.48, 0.68), rx(90), seg=20)
-    m.lathe("glass_dark", [(0.19, 0.03), (0, 0.05)], (0, 0.48, 0.68), rx(90), seg=20)
-    m.box("steel_dark", (0.6, 0.1, 0.01), (0, 0.85, 0.685), bevel=0)
-    m.box("lamp_green", (0.03, 0.03, 0.01), (0.22, 0.85, 0.692), bevel=0)
-    m.collide((0.7, 0.95, 0.7), (0, 0.475, 0.34))
+for _i, _c in enumerate(("#4F6A74", "#8E3B2C")):
+    Q.washer(KIT.add("sk_washer" + ("" if _i == 0 else "_b"), Mesh(), 25), n=str(_i * 3 + 2), load=_c)
+    KIT.pieces["sk_washer" + ("" if _i == 0 else "_b")].collide((0.62, 0.86, 0.62), (0, 0.43, 0.31))
+for _i, (_n, _l, _w) in enumerate((("sk_tub", 0.75, 0.042), ("sk_tub_b", 0.5, 0.075))):
+    Q.drum_planter(KIT.add(_n, Mesh(), 40), (0, 0, 0), 0, 7 + _i, 18 - 2 * _i, _l, _w, ("#4C5A66", "#9A7A40")[_i])
+    KIT.pieces[_n].collide((0.56, 0.45, 0.56), (0, 0.22, 0))
 
 
-@piece(far=25)
-def sk_tub(m):
-    """Oil drum cut down for a plant."""
-    m.lathe("blue_grey", [(0.28, 0), (0.3, 0.02), (0.3, 0.45), (0.27, 0.45), (0.27, 0.4), (0, 0.4)], seg=18)
-    g = np.random.default_rng(7)
-    for _ in range(26):
-        a, t, L = 360 * g.random(), 15 + 45 * g.random(), 0.5 + 0.6 * g.random()
-        q = ry(a) @ rx(t)
-        w = 0.05 + 0.05 * g.random()
-        m.sheet("foliage", lambda u, v: q @ np.array([(v - 0.5) * w * 2 * math.sin(math.pi * min(u + 0.1, 1)), L * u, 0.35 * L * u * u]) + [0, 0.4, 0],
-                4, 1, color=0.6 + 0.4 * g.random(), both=False)
-    m.collide((0.56, 0.45, 0.56), (0, 0.22, 0))
-
-
-@piece(far=25)
-def sk_washing(m):
+def washing(m, seed, things):
     """Line of washing along X, 4 m between hooks at y=0, hanging down."""
-    g = np.random.default_rng(14)
-    c = catenary((-2, 0, 0), (2, 0, 0), 0.15, 12)
-    m.tube("black", c, 0.006, 4)
-    x = -1.8
-    while x < 1.5:
-        w, h = 0.3 + 0.35 * g.random(), 0.45 + 0.5 * g.random()
-        y = -0.15 * (1 - (x / 2) ** 2)
-        s = 0.05 * g.random()
-        m.sheet("cloth", lambda u, v, x=x, w=w, h=h, y=y, s=s: (x + w * u, y - h * v, (0.03 + s * v) * math.sin(9 * u + 2 * v)), 5, 3,
-                color=GOODS[g.integers(8)], both=False)
-        x += w + 0.08
+    g = np.random.default_rng(seed)
+    c = catenary((-2, 0, 0), (2, 0, 0), 0.12, 24)
+    m.tube("black", c, 0.004, 6)
+    for s in (-1, 1):  # a ring and a toggle where the line is tied off
+        a = np.linspace(0, 2 * math.pi, 13)
+        m.tube("steel_clean", np.column_stack([s * 2 + 0.02 * np.cos(a), 0.0 + 0.02 * np.sin(a), 0 * a]), 0.004, 6, caps=False)
+    x = -1.75
+    for kind, w, h, k in things:
+        y = -0.12 * (1 - ((x + w / 2) / 2) ** 2) - 0.004
+        Q.hung(m, kind, x, y, w, h, GOODS[k], g)
+        x += w + 0.1
 
 
-@piece(far=25)
+washing(KIT.add("sk_washing", Mesh(), 40), 14, (("towel", 0.5, 0.62, 3), ("shirt", 0.46, 0.6, 5), ("trousers", 0.38, 0.95, 6), ("sock", 0.24, 0, 0), ("shirt", 0.46, 0.62, 4), ("towel", 0.6, 0.7, 1), ("sock", 0.24, 0, 2)))
+washing(KIT.add("sk_washing_b", Mesh(), 40), 21, (("trousers", 0.4, 0.98, 5), ("towel", 0.7, 0.85, 7), ("shirt", 0.5, 0.66, 1), ("shirt", 0.42, 0.56, 3), ("sock", 0.24, 0, 4), ("towel", 0.45, 0.55, 2)))
+
+
+@piece(far=40)
 def sk_tube_lamp(m):
-    """Work lamp under a walkway, 1.5 m along X, hanging from y=0."""
-    m.box("steel_dark", (1.6, 0.06, 0.16), (0, -0.03, 0), bevel=0)
-    m.box("lamp_warm", (1.5, 0.03, 0.09), (0, -0.075, 0), bevel=0)
+    """Work lamp under a walkway or deck, 1.6 m along X, its top at y=0, on two studs that run 0.24 m up into the deck."""
+    m.box("steel_dark", (1.56, 0.045, 0.13), (0, -0.0225, 0), bevel=0.006)
+    for s in (-1, 1):
+        m.box("plastic", (0.05, 0.085, 0.14), (s * 0.79, -0.042, 0), bevel=0.01, color="#33373A")
+        m.rod("steel_satin", (s * 0.55, -0.01, 0), (s * 0.55, 0.235, 0), 0.006, seg=8)
+        m.cyl("steel_satin", 0.014, 0.01, (s * 0.55, 0, 0), seg=6)
+        m.box("steel_clean", (0.02, 0.06, 0.144), (s * 0.45, -0.045, 0), bevel=0.002)
+    a = np.linspace(math.radians(10), math.radians(170), 9)
+    m.sheet("lamp_warm", lambda u, v: (1.53 * (u - 0.5), -0.042 - 0.036 * math.sin(a[int(round(v * 8))]), 0.052 * math.cos(a[int(round(v * 8))])), 1, 8, color=0.55, both=False)
+    m.tube("rubber", smooth_path([(-0.81, -0.03, 0), (-0.86, -0.02, 0), (-0.88, 0.05, 0), (-0.88, 0.235, 0)], 5), 0.007, 7)
 
 
-@piece(far=25)
+@piece(far=40)
 def sk_bulbs_8(m):
     """String of eight bare bulbs over 8 m along X, hung from y=0."""
-    c = catenary((-4, 0, 0), (4, 0, 0), 0.5, 16)
-    m.tube("black", c, 0.01, 4)
-    for i in range(1, 16, 2):
-        m.cyl("black", 0.03, 0.09, c[i] - [0, 0.09, 0], seg=6)
-        m.sphere("lamp_warm", 0.055, c[i] - [0, 0.13, 0], seg=8, rings=5)
+    c = catenary((-4, 0, 0), (4, 0, 0), 0.5, 32)
+    m.tube("rubber", c, 0.007, 6)
+    for i in range(2, 32, 4):
+        q = c[i]
+        m.lathe("plastic", [(0, -0.075), (0.019, -0.075), (0.021, -0.07), (0.02, -0.02), (0.012, 0.0), (0.01, 0.012), (0, 0.012)], q, seg=16, color=Q.INK)
+        m.lathe("lamp_warm", [(0, -0.165), (0.018, -0.160), (0.031, -0.14), (0.033, -0.125), (0.026, -0.1), (0.015, -0.075)], q, seg=16, color=0.6, crease=80)
+    for s in (-1, 1):
+        a = np.linspace(0, 2 * math.pi, 13)
+        m.tube("steel_clean", np.column_stack([s * 4 + 0.022 * np.cos(a), 0.022 * np.sin(a), 0 * a]), 0.004, 6, caps=False)
 
 
 @piece(far=25)
 def sk_vending(m):
-    m.box("teal", (0.95, 1.95, 0.75), (0, 0.975, 0.375), bevel=0.03)
-    m.box("window_warm", (0.6, 1.3, 0.01), (-0.12, 1.15, 0.752), bevel=0)
-    g = np.random.default_rng(3)
-    for j in range(5):
-        goods(m, -0.4, 0.17, 0.56 + 0.25 * j, 0.77, g, 0.03, 0.18, 0.9)
-        m.box("steel_dark", (0.62, 0.02, 0.05), (-0.12, 0.55 + 0.25 * j, 0.77), bevel=0)
-    m.box("steel_dark", (0.16, 0.4, 0.02), (0.33, 1.25, 0.755), bevel=0.005)
-    m.box("lamp_green", (0.08, 0.04, 0.01), (0.33, 1.35, 0.77), bevel=0)
+    Q.vending(m)
     m.collide((0.95, 1.95, 0.78), (0, 0.975, 0.39))
 
 
 @piece()
 def sk_fuel_post(m):
-    """Fuel pump for ships: two hoses on a reel, screen to +Z."""
-    m.box("yellow", (1.2, 1.5, 0.7), (0, 0.85, 0), bevel=0.04)
-    m.box("steel_dark", (1.4, 0.12, 0.9), (0, 0.06, 0), bevel=0.02)
-    m.box("steel_dark", (0.6, 0.4, 0.04), (0, 1.3, 0.35), bevel=0.01)
-    m.box("screen_lit", (0.52, 0.32, 0.01), (0, 1.3, 0.375), bevel=0)
-    m.text("black", "FUEL", 0.2, (0, 0.72, 0.352), depth=0.004)
+    """Fuel pump for ships: a cabinet with a screen to +Z, a hose wound on a reel each side, its nozzle hung in a holster."""
+    Y = "#B8923A"
+    m.box("steel_dark", (1.4, 0.1, 0.9), (0, 0.05, 0), bevel=0.012)
+    Q.bolts(m, [(x, 0.1, z) for x in (-0.64, 0.64) for z in (-0.39, 0.39)], 0.022, 0.016)
+    m.box("plastic", (0.96, 1.42, 0.66), (0, 0.81, 0), bevel=0.02, color=Y)
+    m.box("plastic", (1.04, 0.05, 0.74), (0, 1.545, 0), bevel=0.012, color="#3C3F42")
+    m.box("black", (0.86, 0.64, 0.004), (0, 0.46, 0.331), bevel=0)
+    m.box("plastic", (0.846, 0.626, 0.014), (0, 0.46, 0.337), bevel=0.004, color=Y)
+    Q.lever(m, (0.35, 0.5, 0.344), I3, -1)
+    for k in range(6):
+        m.box("black", (0.4, 0.012, 0.002), (-0.12, 0.22 + 0.026 * k, 0.3445), bevel=0)
+    m.text("plastic", "FUEL", 0.15, (-0.05, 0.56, 0.344), depth=0.002, color=Q.INK, track=0.04)
+    m.box("plastic", (0.66, 0.5, 0.05), (0, 1.17, 0.34), bevel=0.014, color="#33373A")
+    page(m, "stack_fuel", (0.5, 0.33), (0, 1.22, 0.3665))
+    for i in range(4):
+        m.cyl("plastic", 0.022, 0.012, (-0.18 + 0.12 * i, 0.99, 0.363), rx(90), seg=22, color=("#33604F", "#C9C2B4", "#C9C2B4", "#8E221A")[i])
+    for i in range(12):  # hazard edge
+        m.box("plastic", (0.079, 0.045, 0.001), (-0.434 + 0.079 * i, 0.115 + 0.02, 0.3305), bevel=0, color=Q.INK if i % 2 else Y)
     for s in (-1, 1):
-        for r in (0.42, 0.36, 0.3):
-            m.lathe("rubber", [(r - 0.03, -0.05), (r + 0.03, -0.05), (r + 0.03, 0.05), (r - 0.03, 0.05), (r - 0.03, -0.05)],
-                    (s * 0.68, 0.85, 0), rz(90), seg=20)
-        m.tube("rubber", smooth_path([(s * 0.7, 0.45, 0.1), (s * 0.95, 0.06, 0.4), (s * 1.3, 0.05, 1.0), (s * 1.0, 0.05, 1.5)], 6), 0.045, 7)
+        o = np.array([s * 0.5, 0.86, 0])
+        q = rz(-90 * s)  # reel axis, +Y runs outwards
+        at = lambda x, y, z, s=s: np.array([s * (0.48 + x), y, z])
+        m.lathe("steel_dark", [(0, 0), (0.42, 0), (0.43, 0.006), (0.42, 0.012), (0.12, 0.012)], at(0.02, 0.86, 0), q, seg=40)
+        m.lathe("steel_dark", [(0.12, 0.0), (0.42, 0.0), (0.43, 0.006), (0.42, 0.012), (0.12, 0.012), (0.12, 0.03), (0.05, 0.034), (0.05, 0.05), (0, 0.05)], at(0.155, 0.86, 0), q, seg=40)
+        m.cyl("steel_satin", 0.03, 0.2, at(0, 0.86, 0), q, seg=18)
+        for k in range(6):
+            a = 1.047 * k
+            m.cyl("steel_satin", 0.012, 0.01, at(0.167, 0.86 + 0.085 * math.sin(a), 0.085 * math.cos(a)), q, seg=6)
+        t = np.linspace(0, 1, 130)
+        lay = np.array([(0.06 + 0.075 * abs((3 * u) % 2 - 1), 0.36 - 0.05 * u, u) for u in t])
+        ang = 2 * math.pi * 5.25 * t
+        wind = [at(l[0], 0.86 + l[1] * math.cos(a), l[1] * math.sin(a)) for l, a in zip(lay, ang)]
+        # the free end leaves the reel at the front and loops up to the nozzle in its holster
+        end = [at(0.12, 0.60, 0.31), at(0.12, 0.42, 0.42), at(0.10, 0.36, 0.5), at(0.03, 0.5, 0.53), at(-0.03, 0.72, 0.47)]
+        m.tube("rubber", wind, 0.026, 8)
+        m.tube("rubber", smooth_path(end, 7), 0.026, 12)
+        n0, n1 = at(-0.03, 0.70, 0.475), at(-0.03, 0.93, 0.40)
+        m.rod("steel_clean", n0, n0 + (n1 - n0) * 0.35, 0.034, seg=20, caps=True)
+        m.rod("plastic", n0 + (n1 - n0) * 0.35, n1, 0.03, seg=18, caps=True, color="#8E221A")
+        m.rod("steel_clean", n1, n1 + (n1 - n0) * 0.45, 0.02, seg=16, caps=True)
+        m.tube("steel_satin", smooth_path([n0 + (n1 - n0) * 0.4 + [0, 0, 0.03], n0 + (n1 - n0) * 0.6 + [0, 0, 0.075], n0 + (n1 - n0) * 0.95 + [0, 0, 0.06], n1 + [0, 0, 0.02]], 4), 0.006, 7)
+        m.box("steel_dark", (0.09, 0.05, 0.09), at(-0.03, 0.985, 0.37), bevel=0.008)
+        m.box("steel_dark", (0.06, 0.12, 0.02), at(-0.03, 0.93, 0.34), bevel=0.003)
     m.collide((1.5, 1.6, 0.9), (0, 0.8, 0))
 
 
@@ -836,6 +1343,8 @@ def level_sign(m, now, was):
 def shop_sign(m, text, w=4.6, h=0.55, paint="#33604F", ink="paint_white"):
     """Painted board, centred, bottom at y=0, back at z=0."""
     m.box("white", (w, h, 0.05), (0, h / 2, 0.025), bevel=0.01, color=paint)
+    for x in (-w * 0.38, w * 0.38):  # battens behind, to the ribs of the wall
+        m.box("steel_dark", (0.05, h - 0.06, 0.09), (x, h / 2, -0.04), bevel=0)
     m.box("white", (w - 0.1, h - 0.1, 0.004), (0, h / 2, 0.052), bevel=0, color=np.asarray(_rgb(paint)) * 0.75)
     m.text(ink, text, h * 0.5, (0, h * 0.25, 0.054), depth=0.008, track=0.06)
     return m
@@ -870,44 +1379,64 @@ def crane(m):
 
 # ---------------------------------------------------------------- outposts: farm, clinic and relay parts
 def grow_bed(m, kind, seed):
-    """Raised bed 4 x 1.2 m, long side along X."""
+    """Raised bed 4 x 1.2 m, long side along X: boards on corner posts, dark soil, a drip line, rows of plants."""
     g = np.random.default_rng(seed)
-    m.box("timber_pale", (4, 0.55, 1.2), (0, 0.275, 0), bevel=0.01)
-    m.box("cloth", (3.9, 0.04, 1.1), (0, 0.56, 0), bevel=0, color="#3E2D22")
-    m.tube("black", [(-2, 0.62, 0.42), (2, 0.62, 0.42)], 0.018, 5)
+    for s in (-1, 1):
+        for k in range(3):  # three boards a side, with a gap between
+            y = 0.1 + 0.182 * k
+            m.box("timber_pale", (3.96, 0.174, 0.035), (0, y, s * 0.582), bevel=0.004, color=0.94 + 0.06 * (k % 2))
+            m.box("timber_pale", (0.035, 0.174, 1.13), (s * 1.982, y, 0), bevel=0.004, color=0.94 + 0.06 * (k % 2))
+        for x in (-1.93, -0.65, 0.65, 1.93):
+            m.box("timber_pale", (0.07, 0.56, 0.025), (x, 0.28, s * 0.611), bevel=0.004, color=0.8)
+    m.slab("black", -1.95, 1.95, 0.01, 0.5, -0.555, 0.555, bevel=0)
+    m.sheet("clay", lambda u, v: (3.93 * (u - 0.5), 0.545 + 0.013 * math.sin(61 * u) * math.sin(17 * v) + 0.012 * math.sin(23 * u + 9 * v), 1.13 * (0.5 - v)), 40, 12, color="#3E2D22", both=False)
+    for z in (-0.28, 0.28) if kind != "vine" else (0.2,):
+        m.tube("rubber", [(-2.0, 0.585, z), (1.9, 0.585, z)], 0.011, 8)
+        m.cyl("plastic", 0.018, 0.04, (-1.99, 0.585, z), rz(-90), seg=12, color="#2F5A5C")
+    m.tube("plastic", smooth_path([(-2.012, 0.0, 0.3), (-2.012, 0.5, 0.3), (-2.01, 0.585, 0.24), (-2.005, 0.585, 0.1), (-2.005, 0.585, -0.3)], 5), 0.014, 9, color="#2F5A5C")
     m.collide((4, 0.6, 1.2), (0, 0.3, 0))
-    leaf = {"leaf": ["#7FA85A", "#5F8F4A", "#96B86A", "#7A4A52"], "vine": ["#5E8A44", "#4F7A3C"], "root": ["#6E9A4C", "#86A85C"]}[kind]
-
-    def blade(at, yaw, tilt, w, h, c):
-        r = ry(yaw) @ rx(tilt)
-        q = np.array([(0, 0, 0), (-w / 2, h * 0.55, 0.0), (0, h, 0.05 * h), (w / 2, h * 0.55, 0.0)], float) @ r.T + at
-        n = r @ np.array([0, 0.5, 1.0])
-        m.add("foliage", q, [n / np.linalg.norm(n)] * 4, [(0, 0), (0, 1), (1, 1), (1, 0)], [(0, 2, 1), (0, 3, 2)], np.asarray(_rgb(c)) * 5)
-
-    nx, nz = {"leaf": (11, 3), "vine": (7, 1), "root": (15, 4)}[kind]
-    for i in range(nx):
-        for j in range(nz):
-            x, z = -1.85 + 3.7 * (i + 0.5) / nx + 0.05 * g.normal(), (0 if nz == 1 else -0.42 + 0.84 * j / (nz - 1)) + 0.03 * g.normal()
-            c = leaf[(j + i // 4) % len(leaf)]
-            if kind == "vine":
-                m.rod("cloth", (x, 0.56, z), (x, 2.5, z), 0.008, seg=4, color="#D9D2C0")
-                for k in range(44):
-                    y = 0.62 + 1.8 * k / 44
-                    s = 1.15 - 0.5 * k / 44
-                    blade((x, y, z), 137.5 * k + 40 * g.random(), 60 + 70 * g.random(), 0.13 * s, 0.24 * s, c)
-                for k in range(4):  # trusses of fruit hang close to the stem
-                    y, a = 0.8 + 0.36 * k, 6.28 * g.random()
-                    for q in range(3):
-                        m.sphere("skin_fruit", 0.034, (x + 0.07 * math.cos(a + 0.7 * q), y - 0.06 * q, z + 0.07 * math.sin(a + 0.7 * q)), seg=7, rings=4,
-                                 color=["#B5382A", "#C9772E", "#8FA04A"][(k + q // 2 + i) % 3])
-            else:
-                h = 0.3 if kind == "leaf" else 0.45
-                for k in range(8 if kind == "leaf" else 4):
-                    blade((x, 0.58, z), 45 * k + 30 * g.random(), 50 * g.random() + 10, 0.17 if kind == "leaf" else 0.06, h * (0.7 + 0.5 * g.random()), c)
-    if kind == "vine":
-        m.rod("steel", (-1.95, 2.5, 0), (1.95, 2.5, 0), 0.015)
+    if kind == "leaf":
+        for i in range(9):
+            for j in range(3):
+                at = (-1.75 + 0.437 * i + 0.03 * g.normal(), 0.545, -0.4 + 0.4 * j + 0.02 * g.normal())
+                c = [(0.95, 1.3, 0.75), (0.7, 1.0, 0.6), (1.1, 0.55, 0.65)][(j + i // 3) % 3]
+                Q.leaves(m, at, 8, 0.24, 0.075, int(g.integers(999)), c, up=(0.5, 1.9), droop=0.9, seg=4, r0=0.012, twist=0.3)
+    elif kind == "root":
+        for i in range(12):
+            for j in range(4):
+                at = (-1.8 + 0.327 * i + 0.02 * g.normal(), 0.545, -0.42 + 0.28 * j + 0.02 * g.normal())
+                m.lathe("enamel", [(0.022, -0.01), (0.026, 0.008), (0.018, 0.022), (0.006, 0.028)], at, seg=9, color=["#C9612E", "#D8C79A", "#7A2F3F"][(i // 4 + j) % 3], crease=80)
+                Q.leaves(m, np.array(at) + [0, 0.02, 0], 5, 0.42, 0.022, int(g.integers(999)), (0.85, 1.25, 0.6), up=(1.0, 2.0), droop=0.85, seg=4, r0=0.004, twist=0.5)
+    else:
+        for i in range(7):
+            x = -1.65 + 0.55 * i + 0.02 * g.normal()
+            t = np.linspace(0, 1, 19)
+            stem = np.column_stack([x + 0.022 * np.sin(24 * t), 0.54 + 1.95 * t, 0.022 * np.cos(24 * t)])
+            m.rod("plastic", (x, 0.55, 0), (x, 2.52, 0), 0.003, seg=5, color="#D9D2C0")
+            m.tube("leaf", stem, 0.008, 5, color=(0.8, 0.9, 0.5))
+            for k in range(15):  # leaves in threes on short stalks
+                p, a, w = stem[1 + int(k * 1.18)], 2.4 * k + 0.6 * g.random(), 1.2 - 0.55 * k / 15
+                d = np.array([math.cos(a), 0, math.sin(a)])
+                s_ = np.array([-d[2], 0, d[0]])
+                for q, (f, l) in enumerate(((0.0, 0.19), (0.9, 0.13), (-0.9, 0.13))):
+                    e = d * math.cos(f) + s_ * math.sin(f)
+                    r = np.array([-e[2], 0, e[0]])
+                    o = p + d * 0.06 * w
+                    tone = np.array((0.85, 1.2, 0.6)) * (0.75 + 0.4 * g.random())
+                    m.sheet("leaf", lambda u, v, o=o, e=e, r=r, l=l * w: o + e * l * u + [0, l * (0.3 * u - 0.75 * u * u) + 0.012 * abs(2 * v - 1), 0]
+                            + r * (2 * v - 1) * l * 0.3 * math.sin(math.pi * min(0.1 + 0.9 * u ** 0.75, 0.999)), 2, 2, color=tone, both=False)
+            for k in range(4):  # trusses of fruit close to the stem, greener towards the top
+                y, a = 0.82 + 0.38 * k, 6.28 * g.random()
+                o = np.array([x + 0.05 * math.cos(a), y, 0.05 * math.sin(a)])
+                m.tube("leaf", [o + [0, 0.03, 0], o + [0.02 * math.cos(a), -0.05, 0.02 * math.sin(a)], o + [0.02 * math.cos(a), -0.14, 0.02 * math.sin(a)]], 0.004, 5, color=(0.8, 1, 0.5))
+                for q in range(3):
+                    b = a + 2.1 * q
+                    c = o + [0.036 * math.cos(b), -0.03 - 0.045 * q, 0.036 * math.sin(b)]
+                    m.lathe("enamel", [(0, -0.028), (0.026, -0.018), (0.033, 0.002), (0.02, 0.022), (0, 0.018)], c, seg=8, color=["#B5382A", "#C9772E", "#8FA04A"][min(2, (k + q // 2) // 2 + (g.random() < 0.2))], crease=80)
+        m.rod("steel", (-1.95, 2.52, 0), (1.95, 2.52, 0), 0.015, seg=12, caps=True)
         for x in (-1.95, 1.95):
-            m.rod("steel", (x, 0.5, 0), (x, 2.5, 0), 0.02)
+            m.rod("steel", (x, 0.1, 0), (x, 2.53, 0), 0.018, seg=12, caps=True)
+            m.beam("steel", (x, 2.2, 0), (x * 0.86, 2.51, 0), 0.02)
 
 
 for _k, _s in (("leaf", 3), ("vine", 4), ("root", 5)):
@@ -916,15 +1445,27 @@ for _k, _s in (("leaf", 3), ("vine", 4), ("root", 5)):
 
 @piece(far=30)
 def sk_fish_tank(m):
-    """Round fish tank 2.4 m across and 1.3 m high, with a lit rim."""
-    m.lathe("teal", [(0, 0), (1.2, 0), (1.2, 1.28), (1.12, 1.28), (1.12, 1.1)], seg=28)
-    m.cyl("glass_dark", 1.12, 0.01, (0, 1.12, 0), seg=28, color=1.0)
-    m.lathe("lamp_cool", [(1.115, 1.2), (1.1, 1.2), (1.1, 1.23), (1.115, 1.23)], seg=28)
+    """Round fish tank 2.4 m across and 1.3 m high: ribbed wall, a rolled rim, carp under clear dark water, a feed pipe and an air line."""
+    wall = [(0, 0), (1.2, 0)]
+    for y in (0.3, 0.7, 1.05):
+        wall += [(1.2, y - 0.03), (1.225, y - 0.015), (1.225, y + 0.015), (1.2, y + 0.03)]
+    m.lathe("plastic", wall + [(1.2, 1.24), (1.23, 1.25), (1.235, 1.28), (1.2, 1.3), (1.15, 1.29), (1.14, 1.26), (1.14, 0.62), (0, 0.6)], seg=56, color="#2F5A5C", crease=50)
+    m.lathe("lamp_cool", [(1.112, 1.225), (1.125, 1.225), (1.125, 1.24), (1.112, 1.24), (1.112, 1.225)], seg=56, color=0.35)
+    m.lathe("glass", [(1.14, 1.1), (0, 1.1)], seg=48)
     g = np.random.default_rng(6)
-    for _ in range(9):
-        a, r = 6.28 * g.random(), 0.9 * g.random()
-        m.box("skin_fruit", (0.22, 0.012, 0.06), (r * math.cos(a), 1.135, r * math.sin(a)), ry(360 * g.random()), bevel=0.004, color="#C9772E")
-    m.tube("steel", smooth_path([(1.3, 0, 0), (1.3, 1.5, 0), (0.9, 1.6, 0), (0.7, 1.3, 0)], 5), 0.035, 7)
+    for k in range(9):
+        a, r = 6.28 * g.random(), 0.25 + 0.65 * g.random()
+        Q.fish(m, (r * math.cos(a), 0.86 + 0.17 * g.random(), r * math.sin(a)), -math.degrees(a) + 90 + 50 * (g.random() - 0.5), 0.2 + 0.1 * g.random(), ("#C9772E", "#D9C9B0", "#8A4A2C")[k % 3])
+    m.tube("steel", smooth_path([(1.33, 0, 0), (1.33, 1.2, 0), (1.3, 1.45, 0), (1.12, 1.55, 0), (0.92, 1.5, 0), (0.85, 1.3, 0), (0.85, 1.16, 0)], 5), 0.032, 14)
+    m.lathe("steel_dark", [(0.09, 0), (0.09, 0.015), (0.034, 0.02)], (1.33, 0, 0), seg=20)
+    m.box("steel_dark", (0.12, 0.03, 0.09), (1.27, 0.85, 0), bevel=0.003)
+    m.cyl("steel_satin", 0.045, 0.07, (1.33, 0.56, 0), seg=16)  # valve
+    m.rod("steel_satin", (1.33, 0.595, 0.04), (1.33, 0.595, 0.075), 0.01, seg=10)
+    m.box("red", (0.14, 0.02, 0.012), (1.37, 0.595, 0.08), bevel=0.004)
+    m.tube("rubber", smooth_path([(-0.2, 0.0, 1.27), (-0.2, 1.0, 1.26), (-0.18, 1.31, 1.2), (-0.12, 1.3, 1.1), (-0.1, 1.0, 1.06), (-0.1, 0.7, 1.0)], 5), 0.01, 8)
+    m.cyl("rubber", 0.03, 0.08, (-0.1, 0.62, 1.0), seg=14)
+    for k in range(10):
+        m.sphere("glass_clear", 0.006 + 0.006 * g.random(), (-0.1 + 0.05 * g.normal(), 0.75 + 0.034 * k, 1.0 + 0.04 * g.normal()), seg=8, rings=4)
     m.collide((2.3, 1.3, 1.8), (0, 0.65, 0)).collide((1.8, 1.3, 2.3), (0, 0.65, 0))
 
 
@@ -934,63 +1475,147 @@ def sk_mushrooms(m):
     g = np.random.default_rng(8)
     for x in (-1.18, 1.18):
         for z in (0.04, 0.56):
-            m.box("steel", (0.04, 2.1, 0.04), (x, 1.05, z), bevel=0)
+            m.box("steel", (0.04, 2.1, 0.04), (x, 1.05, z), bevel=0.003)
+            m.box("steel_dark", (0.08, 0.01, 0.08), (x, 0.005, z), bevel=0)
+        m.beam("steel", (x, 0.35, 0.05), (x, 1.75, 0.55), 0.03, 0.006)
     for y in (0.3, 0.8, 1.3, 1.8):
-        m.box("timber_pale", (2.4, 0.03, 0.58), (0, y, 0.3), bevel=0)
-        m.box("timber_dark", (2.2, 0.16, 0.36), (0, y + 0.095, 0.3), bevel=0.05)
-        for _ in range(20):
-            x, z, r = 2.1 * g.random() - 1.05, 0.2 + 0.2 * g.random(), 0.03 + 0.035 * g.random()
-            m.lathe("skin_fruit", [(0.012, 0), (0.012, r), (r, r), (r * 0.7, 1.7 * r), (0, 2 * r)], (x, y + 0.17, z), seg=8,
-                    color=["#D8C3A0", "#B98A5E", "#E2D6C2"][g.integers(3)])
+        for z in (0.03, 0.57):
+            m.box("steel", (2.36, 0.04, 0.02), (0, y - 0.03, z), bevel=0)
+        for i in range(8):
+            m.box("timber_pale", (0.2, 0.02, 0.54), (-1.03 + 0.294 * i, y, 0.3), bevel=0.003)
+        for n, z in enumerate((0.19, 0.42)):
+            r0, q = 0.085, 6.28 * g.random()
+            log = lambda u, v, z=z, q=q: (1.1 - 2.2 * v + 0.01 * math.sin(q + 9 * u), y + 0.01 + r0 + r0 * (1 + 0.05 * math.sin(17 * v + q) + 0.05 * math.sin(6 * 6.283 * u)) * math.sin(6.283 * u),
+                                          z + r0 * (1 + 0.05 * math.sin(17 * v + q) + 0.05 * math.sin(6 * 6.283 * u)) * math.cos(6.283 * u))
+            m.sheet("clay", log, 18, 7, color="#5A4232", both=False)
+            for s in (-1, 1):
+                m.cyl("timber_pale", r0 * 0.95, 0.004, (s * 1.095, y + 0.01 + r0, z), rz(-90 * s), seg=22)
+            for _ in range(7):  # they grow in clumps, up and out of the bark
+                x, a = 2.0 * g.random() - 1.0, 0.35 + 2.4 * g.random()
+                for _k in range(2):
+                    r = 0.022 + 0.026 * g.random()
+                    o = np.array([x + 0.05 * _k, y + 0.01 + r0 + r0 * 0.98 * math.sin(a), z + r0 * 0.98 * math.cos(a)])
+                    m.lathe("enamel", [(0.009, 0.0), (0.008, 1.0 * r), (r, 1.0 * r), (r * 0.7, 1.6 * r), (0, 1.75 * r)], o, rx(math.degrees(math.pi / 2 - a) * 0.5), seg=8,
+                            color=["#D8C3A0", "#B98A5E", "#E2D6C2"][g.integers(3)], crease=80)
     m.collide((2.4, 2.1, 0.6), (0, 1.05, 0.3))
 
 
 @piece(far=30)
 def sk_ward_bed(m):
-    """Wheeled hospital bed, head at z=0, foot at z=2.05, with a monitor and a drip."""
-    m.box("steel_bright", (0.9, 0.06, 2.0), (0, 0.5, 1.02), bevel=0.01)
-    m.box("linen", (0.86, 0.16, 1.4), (0, 0.62, 1.32), bevel=0.05)
-    m.box("linen", (0.86, 0.16, 0.7), (0, 0.76, 0.36), rx(28), bevel=0.05)
-    m.box("cloth", (0.92, 0.06, 1.1), (0, 0.71, 1.45), bevel=0.02, color="#7FA39A")
-    m.box("linen", (0.56, 0.12, 0.34), (0, 0.95, 0.25), rx(28), bevel=0.05)
-    for z, h in ((0.03, 1.1), (2.04, 0.85)):
-        m.box("white_panel", (0.94, h - 0.35, 0.05), (0, 0.35 + (h - 0.35) / 2, z), bevel=0.02)
+    """Wheeled hospital bed, head at z=0, foot at z=2.05: jointed mattress, side rails, a screen on a wall arm and a drip stand."""
+    W = "steel_clean"
     for x in (-0.4, 0.4):
-        for z in (0.1, 1.95):
-            m.rod("steel_bright", (x, 0.12, z), (x, 0.5, z), 0.02)
-            m.rod("rubber", (x - 0.02, 0.07, z), (x + 0.02, 0.07, z), 0.07, seg=10, caps=True)
-    m.rod("steel_bright", (0.62, 0, 0.2), (0.62, 1.9, 0.2), 0.014)
-    m.box("glass", (0.12, 0.2, 0.05), (0.62, 1.72, 0.24), bevel=0.02)
-    m.box("steel_dark", (0.4, 0.3, 0.08), (-0.45, 1.6, 0.06), bevel=0.02)
-    m.box("screen", (0.34, 0.24, 0.01), (-0.45, 1.6, 0.105), bevel=0)
-    for i, c in enumerate(("lamp_green", "lamp_amber")):
-        m.tube(c, [(-0.6 + 0.03 * k, 1.64 - 0.09 * i + (0.05 if k % 4 == 2 else 0), 0.112) for k in range(11)], 0.003, 4)
+        m.box(W, (0.04, 0.06, 1.95), (x, 0.44, 1.03), bevel=0.006)
+        for z in (0.12, 1.93):
+            m.rod(W, (x, 0.13, z), (x, 0.44, z), 0.019, seg=14)
+            Q.castor(m, (x, 0, z - 0.025), 0, 0.05)
+    for z in (0.3, 1.0, 1.75):
+        m.box(W, (0.8, 0.04, 0.05), (0, 0.44, z), bevel=0.004)
+    m.beam(W, (-0.36, 0.2, 0.6), (0.36, 0.2, 0.6), 0.03)
+    m.beam("steel_satin", (0, 0.2, 0.6), (0, 0.47, 1.0), 0.05)
+    m.box("steel_satin", (0.84, 0.02, 1.32), (0, 0.48, 1.36), bevel=0)
+    q = rx(28)
+    hinge = np.array([0, 0.48, 0.70])
+    m.box("steel_satin", (0.84, 0.02, 0.68), hinge + q @ np.array([0, 0, -0.34]), q, bevel=0)
+    m.rod("steel_satin", (0, 0.45, 0.95), hinge + q @ np.array([0, -0.01, -0.45]), 0.018, seg=12)
+    P.cushion(m, (0, 0.49, 1.37), 0, (0.86, 0.13, 1.3), color="#DAD6CC", crown=0.012, sag=0)
+    P.cushion(m, tuple(hinge + q @ np.array([0, 0.012, -0.36])), 0, (0.86, 0.13, 0.7), color="#DAD6CC", crown=0.012, sag=0, tilt=q)
+    P.pillow(m, tuple(hinge + q @ np.array([0, 0.145, -0.5])), 0, (0.6, 0.12, 0.38), color="#E4E0D4", dent=0.2, tilt=q)
+
+    def cover(u, v):
+        x, z = 1.16 * (u - 0.5), 0.95 + 1.08 * v
+        y = 0.645 + 0.006 * math.sin(8 * z + 5 * x) + 0.007 * math.exp(-((x - 0.25 * z + 0.2) / 0.05) ** 2)
+        e = max(0, abs(x) - 0.42)
+        return (math.copysign(min(abs(x), 0.42) + 0.022 * math.sin(min(e / 0.05, 1) * 1.57), x), y - max(0, e - 0.01) * 1.15, z + 0.006 * math.sin(30 * z) * (e > 0))
+    m.sheet("cloth", cover, 30, 22, color="#7FA39A", both=True)
+    m.sheet("cloth", lambda u, v: np.array(cover(u, 0.13 * v)) * [1.012, 1, 1] + [0, 0.008, 0], 30, 3, color="#E4E0D4", both=False)
+    for z, h in ((0.03, 1.02), (2.04, 0.82)):
+        m.box("plastic", (0.92, h - 0.45, 0.035), (0, 0.45 + (h - 0.45) / 2, z), bevel=0.012, color="#DAD6CC")
+        m.box("plastic", (0.62, (h - 0.45) * 0.45, 0.04), (0, 0.45 + (h - 0.45) * 0.45, z), bevel=0.008, color="#7FA39A")
+        m.tube(W, smooth_path([(-0.44, 0.42, z), (-0.44, h - 0.02, z), (-0.38, h + 0.03, z), (0.38, h + 0.03, z), (0.44, h - 0.02, z), (0.44, 0.42, z)], 4), 0.014, 10)
+    for s in (-1, 1):  # side rails
+        for y in (0.66, 0.78, 0.9):
+            m.rod(W, (s * 0.47, y, 0.62), (s * 0.47, y, 1.28), 0.009, seg=10)
+        for z in (0.62, 1.28):
+            m.tube(W, [(s * 0.42, 0.45, z), (s * 0.47, 0.5, z), (s * 0.47, 0.91, z)], 0.011, 10)
+    # drip: five feet, a pole, a bag, a line to the arm of the bed
+    o = np.array([0.66, 0, 0.32])
+    for k in range(5):
+        d = np.array([math.cos(1.2566 * k), 0, math.sin(1.2566 * k)])
+        m.beam("steel_satin", o + [0, 0.075, 0], o + d * 0.2 + [0, 0.05, 0], 0.025, 0.018)
+        m.rod("rubber", o + d * 0.2 + [-0.01, 0.025, 0], o + d * 0.2 + [0.01, 0.025, 0], 0.025, seg=14, caps=True)
+    m.rod(W, o + [0, 0.07, 0], o + [0, 1.95, 0], 0.011, seg=12, caps=True)
+    m.cyl("plastic", 0.018, 0.05, o + [0, 1.1, 0], seg=14, color="#33373A")
+    m.tube(W, smooth_path([o + [-0.1, 1.97, 0], o + [-0.08, 1.93, 0], o + [0, 1.95, 0], o + [0.08, 1.93, 0], o + [0.1, 1.97, 0]], 4), 0.005, 7)
+    bag = o + [-0.08, 1.68, 0]
+    for s in (-1, 1):
+        m.sheet("glass_clear", lambda u, v, s=s: bag + [0.12 * (u - 0.5), 0.23 * v, s * 0.02 * (max(0, 4 * u * (1 - u)) * max(0, 4 * v * (1 - v))) ** 0.5], 6, 6, both=False)
+    m.box("paper", (0.07, 0.07, 0.001), bag + [0, 0.13, 0.021], bevel=0, color="#ECE6D8")
+    m.text("plastic", "SALINE", 0.013, bag + [0, 0.135, 0.0216], depth=0.0005, color=Q.INK)
+    m.cyl("glass_clear", 0.01, 0.06, bag + [0, -0.075, 0], seg=12)
+    m.tube("plastic", smooth_path([bag + [0, -0.07, 0], bag + [0.01, -0.45, 0.03], (0.6, 0.86, 0.5), (0.5, 0.62, 0.7), (0.4, 0.72, 0.85), (0.3, 0.69, 0.95)], 6), 0.0028, 6, color="#D9E4E2")
+    # screen on an arm from the wall
+    m.box("steel_satin", (0.09, 0.2, 0.02), (-0.45, 1.5, 0.01), bevel=0.003)
+    m.tube("steel_satin", smooth_path([(-0.45, 1.5, 0.015), (-0.45, 1.5, 0.1), (-0.45, 1.56, 0.16)], 5), 0.016, 12)
+    r = rx(8)
+    c = np.array([-0.45, 1.6, 0.2])
+    m.box("plastic", (0.42, 0.3, 0.05), c, r, bevel=0.012, color="#33373A")
+    page(m, "stack_ward", (0.36, 0.2), c + r @ np.array([0, 0.025, 0.0265]), r)
+    for k in range(5):
+        m.box("plastic", (0.036, 0.018, 0.006), c + r @ np.array([-0.12 + 0.06 * k, -0.115, 0.027]), r, bevel=0.002, color="#5C6266" if k else "#8E221A")
+    m.tube("rubber", smooth_path([(-0.6, 1.47, 0.18), (-0.64, 1.3, 0.12), (-0.6, 1.1, 0.03), (-0.6, 0.95, 0.0)], 5), 0.005, 6)
+    m.box("plastic", (0.12, 0.08, 0.012), (-0.6, 0.93, 0.006), bevel=0.003, color="#C9C5BA")
     m.collide((0.95, 0.85, 2.1), (0, 0.425, 1.03))
 
 
 @piece(far=30)
 def sk_curtain(m):
-    """Ward curtain 2.2 m along Z on a rail, half drawn."""
-    m.rod("steel_bright", (0, 2.3, 0), (0, 2.3, 2.2), 0.014)
-    m.sheet("cloth", lambda u, v: (0.05 * math.sin(38 * u), 0.35 + 1.92 * v, 0.03 + 1.3 * u), 48, 1, color="#8FB0A6")
+    """Ward curtain 2.2 m along Z, half drawn, on a rail from the wall at z=0 with a dropper to a 3.2 m ceiling."""
+    m.rod("steel_clean", (0, 2.3, 0), (0, 2.3, 2.2), 0.012, seg=12, caps=True)
+    m.cyl("steel_clean", 0.035, 0.012, (0, 2.3, 0), rx(90), seg=20)
+    for z in (1.1, 2.16):
+        m.rod("steel_clean", (0, 2.3, z), (0, 3.2, z), 0.008, seg=10)
+        m.cyl("steel_clean", 0.03, 0.01, (0, 3.19, z), seg=18)
+    f = lambda u, v: ((0.05 + 0.012 * v) * math.sin(38 * u) + 0.012 * math.sin(3 * v + 11 * u), 2.262 - 1.95 * v, 0.03 + 1.3 * u + 0.012 * math.sin(76 * u))
+    m.sheet("cloth", f, 132, 6, color="#8FB0A6")
+    for k in range(13):  # hooks at the tops of the folds
+        u = (k + 0.5) * math.pi / 38
+        if u < 1:
+            x, y, z = f(u, 0)
+            m.tube("steel_clean", [(x, y, z), (x * 0.4, 2.29, z), (0, 2.314, z), (-0.014, 2.3, z)], 0.0025, 5)
 
 
 @piece()
 def sk_dish_4(m):
     """Dish 4 m across on a yoke, looking up 35 degrees to +Z. Base at y=0."""
-    m.cyl("white", 0.35, 0.9, seg=16, bevel=0.03)
-    for s in (-1, 1):
-        m.box("white", (0.14, 0.95, 0.3), (s * 0.55, 1.2, -0.1), bevel=0.02)
-    m.box("steel_dark", (1.24, 0.2, 0.4), (0, 0.85, 0), bevel=0.02)
+    m.cyl("white", 0.5, 0.05, seg=32, bevel=0.01)
+    for k in range(8):
+        a = math.pi * k / 4
+        m.cyl("steel_dark", 0.03, 0.03, (0.43 * math.cos(a), 0.05, 0.43 * math.sin(a)), seg=6)
+    m.cyl("white", 0.32, 0.75, seg=32)
+    m.lathe("steel_dark", [(0.32, 0.68), (0.37, 0.7), (0.37, 0.78), (0.32, 0.8)], seg=32)
+    m.box("white", (1.3, 0.2, 0.5), (0, 0.9, -0.05), bevel=0.02)
     r, o = rx(55), np.array([0, 2.0, 0])
-    m.lathe("white", [(0.0, 0.0), (0.7, 0.07), (1.35, 0.27), (2.0, 0.6), (2.03, 0.62), (2.0, 0.56), (1.35, 0.2), (0.4, -0.12), (0, -0.14)], o, r, seg=36)
+    piv = np.array([0, 1.72, -0.2])
+    for s in (-1, 1):
+        m.prism("white", [(-0.3, 0.8), (0.2, 0.8), (-0.05, 1.85), (-0.35, 1.85)], 0.08, (s * 0.58 - 0.04, 0, 0), Q.UPX)
+        m.rod("steel_dark", (s * 0.5, piv[1], piv[2]), (s * 0.68, piv[1], piv[2]), 0.09, seg=24, caps=True)
+    m.rod("steel_dark", (-0.55, piv[1], piv[2]), (0.55, piv[1], piv[2]), 0.06, seg=18)
+    m.cyl("white", 0.42, 0.34, o + r @ np.array([0, -0.38, 0]), r, seg=32, r2=0.6)
+    m.lathe("white", [(0.0, -0.16), (0.4, -0.13), (1.35, 0.2), (2.0, 0.56), (2.04, 0.6), (2.0, 0.6), (1.35, 0.26), (0.7, 0.065), (0, 0)], o, r, seg=64, crease=60)
+    for k in range(12):  # ribs behind
+        q = r @ ry(30 * k)
+        m.prism("white", [(0.4, -0.3), (0.5, -0.3), (1.9, 0.44), (1.85, 0.47), (1.35, 0.2), (0.42, -0.125)], 0.02, o + q @ np.array([-0.01, 0, 0]), q @ Q.UPX, color=0.85)
+    m.rod("steel_dark", (0, 0.98, 0.2), o + r @ np.array([0, -0.1, 0.75]), 0.05, seg=16)
+    m.rod("steel_clean", (0, 1.2, 0.35), o + r @ np.array([0, 0.02, 0.8]), 0.028, seg=14)
     for k in range(3):
         a = 2 * math.pi * k / 3
-        m.rod("steel_dark", o + r @ np.array([1.5 * math.cos(a), 0.34, 1.5 * math.sin(a)]), o + r @ np.array([0, 1.7, 0]), 0.03)
-    m.cyl("orange", 0.14, 0.35, o + r @ np.array([0, 1.55, 0]), r, seg=12)
-    m.collide((1.4, 2.2, 1.0), (0, 1.1, 0))
+        m.rod("steel_dark", o + r @ np.array([1.5 * math.cos(a), 0.31, 1.5 * math.sin(a)]), o + r @ np.array([0, 1.7, 0]), 0.025, seg=12)
+    m.cyl("orange", 0.14, 0.32, o + r @ np.array([0, 1.55, 0]), r, seg=28, bevel=0.02)
+    m.lathe("steel_dark", [(0.09, 1.42), (0.05, 1.55), (0, 1.55)], o, r, seg=24)
+    m.tube("rubber", smooth_path([o + r @ np.array([0, -0.38, -0.2]), (0.12, 1.3, -0.5), (0.2, 0.9, -0.42), (0.25, 0.4, -0.38), (0.3, 0.06, -0.4)], 6), 0.018, 8)
+    m.collide((1.4, 2.2, 1.0), (0, 1.1, 0)).collide((3.4, 0.3, 3.4), o + r @ np.array([0, 0.35, 0]), r)
 
 
 for _n, _m in KIT.pieces.items():
-    fold(_m, () if _n == "sk_washing" else ("cloth", "timber_pale", "timber_dark", "steel") if _n.startswith("sk_box_") else
-         ("cloth", "steel", "steel_bright") if _n.startswith(("sk_front_", "sk_shelf_", "sk_washer", "sk_end_")) else ("cloth",))
+    fold(_m, ("cloth", "timber_pale", "timber_dark", "steel") if _n.startswith("sk_box_") else ("cloth", "steel", "steel_bright") if _n.startswith(("sk_front_", "sk_end_")) else ())
