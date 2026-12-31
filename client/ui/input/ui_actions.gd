@@ -15,8 +15,8 @@ const ALL := {
 	"dampeners": ["any", "Inertial dampeners, on or off", "key:Z", "pad:lb+b", "stick:b1+b5"],
 	"talk": ["any", "Hold to talk", "key:B", "pad:lb+left", "stick:b1+b7"],
 	"view": ["any", "Change view", "key:V", "pad:rs", "stick:b5"],
-	"test_menu": ["any", "Test menu, in the test world", "key:F2", "pad:rb+up", "stick:b1+b12"],
-	"report": ["any", "Save a picture of a fault", "key:F8", "pad:rb+down", "stick:b1+b13"],
+	"test_menu": ["any", "Test menu, in the test world", "key:F2", "pad:rb+up", "stick:b14"],
+	"report": ["any", "Save a picture of a fault", "key:F8", "pad:rb+down", "stick:b15"],
 	"look_up": ["any", "Look up", "key:Up", "pad:ry-", "stick:h0u"],
 	"look_down": ["any", "Look down", "key:Down", "pad:ry+", "stick:h0d"],
 	"look_left": ["any", "Look left", "key:Left", "pad:rx-", "stick:h0l"],
@@ -82,7 +82,7 @@ const ALL := {
 
 ## Keyboard-only layouts for one hand. A test checks that every action has a key here.
 const LEFT_HAND := {
-	"test_menu": "key:F10", "report": "key:F12",
+	"test_menu": "key:7", "report": "key:8",
 	"wrist": "key:Tab", "menu": "key:Escape", "chat": "key:F1", "talk": "key:F2", "view": "key:F3",
 	"look_up": "key:T", "look_down": "key:G", "look_left": "key:F", "look_right": "key:H",
 	"look_around": "key:F12", "zoom_in": "key:F10", "zoom_out": "key:F11", "shoulder": "key:6",
