@@ -150,6 +150,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmake"
+version = "0.1.58"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c0f78a02292a74a88ac736019ab962ece0bc380e3f977bf72e376c5d78ff0678"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "cobs"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -693,6 +702,25 @@ name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
+
+[[package]]
+name = "opusic-c"
+version = "1.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "89f8e9c909466f15e60277212cc4fec082c68a5e1c9f6e373eee716fec2fed47"
+dependencies = [
+ "opusic-sys",
+]
+
+[[package]]
+name = "opusic-sys"
+version = "0.7.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c7b752cb64088a92cecccb3de3a6f23db8c237faa3ed2191f3ba4479af91532"
+dependencies = [
+ "cmake",
+ "pkg-config",
+]
 
 [[package]]
 name = "pin-project-lite"
@@ -1260,8 +1288,15 @@ name = "tl-bots"
 version = "0.0.1"
 dependencies = [
  "glam 0.30.10",
+ "postcard",
+ "quinn",
  "rand 0.9.5",
+ "rcgen",
+ "rustls",
+ "serde",
+ "serde_json",
  "tl-bases",
+ "tl-combat",
  "tl-core",
  "tl-flight",
  "tl-foot",
@@ -1271,8 +1306,11 @@ dependencies = [
  "tl-net",
  "tl-server",
  "tl-sim",
+ "tl-social",
  "tl-store",
+ "tl-systems",
  "tl-world",
+ "tokio",
 ]
 
 [[package]]
@@ -1288,9 +1326,11 @@ dependencies = [
  "tl-core",
  "tl-flight",
  "tl-foot",
+ "tl-gear",
  "tl-jobs",
  "tl-market",
  "tl-net",
+ "tl-residents",
  "tl-sim",
  "tl-systems",
  "tl-world",
@@ -1424,6 +1464,7 @@ name = "tl-net"
 version = "0.0.1"
 dependencies = [
  "glam 0.30.10",
+ "opusic-c",
  "postcard",
  "quinn",
  "rand 0.9.5",
@@ -1440,8 +1481,12 @@ dependencies = [
 name = "tl-residents"
 version = "0.0.1"
 dependencies = [
+ "glam 0.30.10",
  "ron",
  "serde",
+ "tl-core",
+ "tl-sim",
+ "tl-world",
 ]
 
 [[package]]
@@ -1451,9 +1496,11 @@ dependencies = [
  "ctrlc",
  "glam 0.30.10",
  "rand 0.9.5",
+ "ron",
  "serde",
  "serde_json",
  "tl-bases",
+ "tl-body",
  "tl-combat",
  "tl-core",
  "tl-craft",
@@ -1461,10 +1508,12 @@ dependencies = [
  "tl-foot",
  "tl-gear",
  "tl-jobs",
+ "tl-law",
  "tl-ledger",
  "tl-market",
  "tl-match",
  "tl-net",
+ "tl-residents",
  "tl-sim",
  "tl-social",
  "tl-store",

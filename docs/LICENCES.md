@@ -5,6 +5,7 @@
 | Barlow Bold, Barlow SemiBold, Barlow Condensed SemiBold (lettering painted on ships) | https://github.com/google/fonts/tree/main/ofl/barlow | SIL Open Font License 1.1, copy in `art/ships/fonts/OFL.txt` | `art/ships` |
 | Godot 4.8 | godotengine.org | MIT | Client engine |
 | Rust crates | crates.io, listed in `Cargo.lock` | Each crate's own; to be checked automatically before the first release | Client and server |
+| Opus voice codec (libopus 1.6), built from source by the crate `opusic-sys` | opus-codec.org, crates.io | BSD 3-Clause; its notice must ship with the game | Client and server |
 | Barlow Condensed SemiBold | github.com/google/fonts, ofl/barlowcondensed | SIL OFL 1.1 (copy in `art/places/fonts`) | Raised lettering in places |
 | Vollkorn SC Bold | github.com/google/fonts, ofl/vollkornsc | SIL OFL 1.1 (copy in `art/places/fonts`) | Vantry shop signs |
 | Barlow and Barlow Condensed, used for raised lettering on models | Google Fonts, github.com/google/fonts, `ofl/barlow` and `ofl/barlowcondensed` | SIL Open Font License 1.1, copy in `art/gear/fonts/OFL.txt` | `art/gear` |
@@ -13,3 +14,4 @@
 | Vollkorn SC Bold (Calloway & Finch and Kettle & Pike lettering) | github.com/google/fonts, ofl/vollkornsc | SIL OFL 1.1 (copy in `art/ships/fonts/OFL-VollkornSC.txt`) | `art/ships` |
 | Character bodies, skins, eyes, brows, lashes and hair (MakeHuman, by Data Collection AB, Joel Palmius and Jonas Hauquier; bun hairstyle by RehmanPolanski) | MPFB2 data in `anny` 0.6.2 (pypi.org) and `ara3d-data` 1.4.0 (npmjs.com); `art/character/fetch_sources.sh` | CC0 1.0 | `client/assets/character`. No motion capture is used |
 | Barlow, Barlow Condensed, Vollkorn, Courier Prime, Kalam, Patrick Hand, Caveat and Stardos Stencil (type and handwriting on printed paper) | github.com/google/fonts, `ofl/` | SIL Open Font License 1.1, copies in `art/print/fonts/OFL-*.txt` | `art/print`. All words and drawings on the sheets are our own |
+| Character bodies, skins, eye shapes and brow shapes (MakeHuman, by Data Collection AB, Joel Palmius and Jonas Hauquier). Hair, lashes and iris pictures are our own, made by `art/character` | MPFB2 data in `anny` 0.6.2 (pypi.org) and `ara3d-data` 1.4.0 (npmjs.com); `art/character/fetch_sources.sh` | CC0 1.0 | `client/assets/character`. No motion capture is used |

@@ -95,6 +95,25 @@ class Places(unittest.TestCase):
         self.assertEqual(faults.loose(kit.pieces["pr_locker"]), [])
         self.assertEqual(len(faults.hollow(p)), 1)
 
+    def test_small_craft_fly_through_nothing(self):
+        p, s = importlib.import_module("art.places.sites.vantry").build(), faults.Shapes()
+        for name, mesh in p.own.items():
+            if not name.startswith(("craft_", "tram_car_")):
+                s.add(mesh)
+        for (_, piece, _), items in p.inst.items():
+            for m, at, _ in items:
+                s.add(p._find(piece)[1], m, at)
+        s.done()
+        with open(os.path.join(OUT, "vantry_traffic.json")) as f:
+            paths = [np.array(q) for q in json.load(f)["paths"]]
+        for k, path in enumerate(paths):
+            step = np.diff(path, axis=0)
+            far = np.linalg.norm(step, axis=1)
+            side = np.cross(step / far[:, None], (0, 1, 0))
+            for a, b in ((0, 1.5), (6, 1.5), (-6, 1.5), (0, 6), (0, -2)):  # its middle, wing tips, top and skids
+                _, hit = s.shoot(path[:-1] + side * a + (0, b, 0), step / far[:, None], far, lambda i, r: np.ones(len(i), bool))
+                self.assertFalse((hit >= 0).any(), f"lane {k} meets something near {path[:-1][hit >= 0][:3]}")
+
     def test_solid_boxes_have_a_size(self):
         for file in sorted(os.listdir(OUT)):
             if file.endswith(".json"):

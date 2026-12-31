@@ -30,7 +30,7 @@ var visible_now: Callable = func() -> bool: return true
 
 ## Whether guns matter now: something to shoot at, or a gun in hand away from port.
 static func armed(s: Dictionary) -> bool:
-	return s.get("role") in ["Pilot", "Gunner"] and (not s["held"] or not hostile(s).is_empty())
+	return s.get("role") != null and (s["role"] != "Engineer" or s.get("turret") != null) and (not s["held"] or not hostile(s).is_empty())
 
 
 static func hostile(s: Dictionary) -> Array:
@@ -48,7 +48,7 @@ func _draw() -> void:
 			_mark(cam, c)
 		if _s["role"] == "Gunner" or _s["turret"] != null:
 			_sight(mid, UiStyle.TEXT)
-		else:
+		elif _s["role"] == "Pilot":
 			_sight(_ahead(cam), UiStyle.TEXT)
 		_guns(mid + Vector2(230, 60))
 		_ship(mid + Vector2(-230, 60))
@@ -61,7 +61,8 @@ func _draw() -> void:
 
 ## Where the nose points, on screen. The middle when the view is from outside or turned away.
 func _ahead(cam: Camera3D) -> Vector2:
-	var ship: Transform3D = Game.transform_of(_s["ship"])
+	# Not by its name, or nothing that uses this class would load in a test.
+	var ship: Transform3D = get_node("/root/Game").transform_of(_s["ship"])
 	var p := cam.global_position - ship.basis.z * 2000.0
 	return size / 2.0 if cam.is_position_behind(p) else _on_screen(cam, p)
 
@@ -84,6 +85,7 @@ func _mark(cam: Camera3D, c: Dictionary) -> void:
 	var colour := UiStyle.SECONDARY if gone else (UiStyle.danger() if c["raider"] else UiStyle.good())
 	var words := "%s  %s" % [c["name"], UiWords.distance(c["far"])]
 	if c["status"] == "Disabled": words += "  dead in space"
+	elif c.get("running", false): words += "  running"
 	var at := _on_screen(cam, there)
 	if cam.is_position_behind(there) or not Rect2(Vector2.ZERO, size).grow(-30).has_point(at):
 		if chosen or (c["raider"] and not gone):
@@ -116,6 +118,11 @@ func _mark(cam: Camera3D, c: Dictionary) -> void:
 			draw_arc(at, r + 24, -PI / 2, -PI / 2 + TAU * lock, 48, UiStyle.best(), 2.0, true)
 		if lock >= 1.0:
 			UiHudDraw.text(self, at + Vector2(0, -r - 34), "Locked", UiStyle.SIZE_BODY, UiStyle.best(), 0, true)
+	if _s.get("tubes", 0) > 0 and not gone and _s["tube_lock"] > 0.0:
+		var ready: float = _s["tube_lock"]
+		draw_arc(at, r + 30, -PI / 2, -PI / 2 + TAU * ready, 48, UiStyle.TEXT, 2.0, true)
+		if ready >= 1.0:
+			UiHudDraw.text(self, at + Vector2(0, -r - 54), "Torpedo locked", UiStyle.SIZE_BODY, UiStyle.best(), 0, true)
 
 
 func _pointer(cam: Camera3D, there: Vector3, words: String, colour: Color) -> void:
@@ -160,6 +167,10 @@ func _guns(at: Vector2) -> void:
 		y += 34
 	if _s["missiles"] > 0:
 		UiHudDraw.text(self, Vector2(at.x, y), "%s  %d" % [_s["missile"], _s["missiles"]], UiStyle.SIZE_BODY, UiStyle.TEXT)
+		y += 24
+	if _s.get("torpedo") != null:
+		var words := "%s  %d ready, %d to load" % [_s["torpedo"], _s["tubes"], _s["spares"]]
+		UiHudDraw.text(self, Vector2(at.x, y), words, UiStyle.SIZE_BODY, UiStyle.TEXT if _s["tubes"] > 0 else UiStyle.SECONDARY)
 
 
 func _ship(at: Vector2) -> void:

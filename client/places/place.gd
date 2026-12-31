@@ -19,6 +19,7 @@ const BEACON := 200.0  ## Small pieces meant to be seen from this far, such as p
 const DETAIL: Array[float] = [0.5, 0.75, 1.0, 1.6]  ## How far small clutter is drawn, by quality level.
 const LAMP_SHADOWS: Array[int] = [0, 2, 4, 8]  ## How many of the place's shadow lamps cast one: those nearest the eye.
 const MORE_SHADOWS := 6  ## Extra lamps that cast shadows on Ultra.
+const SHUT_LAYER := 8  ## The same for the furniture of rooms without shadow lamps, such as Flat 07 in its hangar. See _layer.
 const HULL_LAYER := 4  ## Render layer for a station's outside skin, so the light of the rooms behind it stays off it.
 const INDOOR_SEEN := 450.0  ## Rooms are not drawn from further than this.
 
@@ -43,6 +44,10 @@ var _lamps: Array = []  # [lamp, may cast a shadow], strongest first
 var _shadow_level := 2
 var _shadows_from := Vector3.INF  # Where the eye was when the shadow lamps were last chosen.
 var _reflections: Array[ReflectionProbe] = []
+var _inside: Array[Node3D] = []  # everything in its rooms, for show_inside
+var _inside_shown := true
+## The ways its rooms' windows and doors to the outside face, in the place's own frame. Empty if any way.
+var openings: Array[Vector3] = []
 static var _kits: Dictionary = {}
 
 
@@ -71,7 +76,9 @@ func build() -> void:
 		return a[0].light_energy * _reach(a[0]) > b[0].light_energy * _reach(b[0]))
 	if data.has("residents"):
 		residents = Residents.new(self)
+		residents.visible = _inside_shown
 		add_child(residents)
+		_inside.append(residents)
 	if with_collision:
 		_solids()
 	if ResourceLoader.exists(QUALITY):
@@ -142,7 +149,7 @@ func _rest() -> void:
 
 ## Moves the people here to where they are at `seconds` on the shared clock. Call it every frame.
 func run_to(seconds: float, eye: Vector3) -> void:
-	if residents:
+	if residents and residents.visible:
 		residents.run_to(seconds, eye)
 	var here := global_transform.affine_inverse() * eye if is_inside_tree() else eye
 	if not _shadows_from.is_finite() or here.distance_squared_to(_shadows_from) > 4.0:
@@ -156,6 +163,7 @@ func set_quality(shadows: int, lighting: int, detail: int) -> void:
 		c[0].visibility_range_end = c[1] * DETAIL[detail]
 	if residents:
 		residents.most = Residents.MOST[detail]
+		residents.shadows = Residents.SHADOWS[shadows]
 	_shadow_level = shadows
 	_choose_shadows(_shadows_from)
 	for p in _reflections:  # drawn once each, and they also carry a room's own light, so none is ever removed
@@ -258,7 +266,7 @@ func _copies(set: Dictionary) -> void:
 		var at := Vector3(f[9], f[10], f[11])
 		var inside := _indoors(at)
 		var wide := FAR_CELL if at.length() > FAR_OUT else CELL
-		cells.get_or_add([wide, Vector3i((at / wide).floor()), inside], []).append(i)
+		cells.get_or_add([wide, Vector3i((at / wide).floor()), _layer(at) if inside else 0], []).append(i)
 	for k: Array in cells:
 		var ids: Array = cells[k]
 		var mm := MultiMesh.new()
@@ -280,7 +288,8 @@ func _copies(set: Dictionary) -> void:
 		if longest < SMALL or o.length() > SHADOW_OUT:
 			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if k[2]:
-			n.layers = INDOOR_LAYER
+			_keep_inside(n)
+			n.layers = k[2]
 			n.visibility_range_end = INDOOR_SEEN
 		elif set.group == "hull":
 			n.layers = HULL_LAYER
@@ -291,6 +300,19 @@ func _copies(set: Dictionary) -> void:
 				_clutter.append([n, n.visibility_range_end])
 		_group(set.group).add_child(n)
 		await _rest()
+
+
+## Leaves out what is in the rooms: walls, things, lamps and people. For a place whose rooms nobody can see now.
+## Its outside and its doors stay.
+func show_inside(on: bool) -> void:
+	if on == _inside_shown:
+		return
+	_inside_shown = on
+	for n in _inside:
+		n.visible = on
+	if on:  # reflections that were caught with the rooms left out are caught again, which moving them does
+		for p in _reflections:
+			p.position.y += 0.001 if p.position.y == p.get_meta("y") else -0.001
 
 
 ## True if a point in the scene is inside one of the place's rooms. While the camera is, the client can
@@ -307,6 +329,17 @@ func _indoors(at: Vector3, size := Vector3.ZERO) -> bool:
 			if room.has_point(at - size * 0.5) and room.has_point(at + size * 0.5):
 				return true
 	return false
+
+
+## Lamps draw their shadows again whenever somebody moves near them. The big lamps of a hangar used to draw every
+## chair in the flat behind its wall too, so furniture of rooms that have no such lamp gets a layer they leave out.
+func _layer(at: Vector3) -> int:
+	var lamps: Array = data.lights.filter(func(l: Dictionary) -> bool: return l.shadow)
+	for p: Dictionary in data.probes:
+		var room := AABB(_v(p.at) - _v(p.size) * 0.5, _v(p.size)).grow(0.4)
+		if p.interior and room.has_point(at) and lamps.any(func(l: Dictionary) -> bool: return room.has_point(_v(l.at))):
+			return INDOOR_LAYER
+	return SHUT_LAYER
 
 
 ## A big hull has simpler copies of itself for far off, drawn from `near` metres on, and one that only casts its shadow.
@@ -331,7 +364,8 @@ func _own_models() -> void:
 		var how: Dictionary = data.get("how", {}).get(name, {})
 		var box: AABB = n.mesh.get_aabb()
 		if how.get("indoors", false) or (_indoors(box.get_center(), box.size) and not _is_mover(name)):
-			n.layers = INDOOR_LAYER
+			_keep_inside(n)
+			n.layers = INDOOR_LAYER  # walls among them, which keep the lamps next door out
 		elif data.groups.get(name, "") == "hull":
 			n.layers = HULL_LAYER
 		_seen_from(n, how, box.get_longest_axis_size() * 0.5)
@@ -346,6 +380,16 @@ func _own_models() -> void:
 			var m := {"node": get_node(NodePath(p.name)), "spec": p, "open": 0.0, "tween": null}
 			_movers[p.name] = m
 			_pose(m, 0.0)
+
+
+## False if light from `way`, a direction in the scene towards the light, cannot reach into the rooms at all.
+func lets_in(way: Vector3) -> bool:
+	return openings.is_empty() or openings.any(func(o: Vector3) -> bool: return (global_basis * o).dot(way) > 0.0)
+
+
+func _keep_inside(n: Node3D) -> void:
+	n.visible = _inside_shown
+	_inside.append(n)
 
 
 func _is_mover(name: String) -> bool:
@@ -376,6 +420,12 @@ func _light(l: Dictionary) -> void:
 	n.distance_fade_enabled = true
 	n.distance_fade_begin = l.far
 	n.distance_fade_shadow = l.far * 0.5
+	n.shadow_caster_mask = ~(ShipModel.INSIDE_LAYER | ShipModel.DETAIL_LAYER)  # a ship's hull already shades its rooms
+	if _indoors(n.position):
+		_keep_inside(n)
+		n.shadow_caster_mask &= ~HULL_LAYER  # behind the walls
+	if l.shadow:
+		n.shadow_caster_mask &= ~SHUT_LAYER
 	add_child(n)
 	_lamps.append([n, l.shadow])
 	if l.spot != null:
@@ -397,6 +447,7 @@ func _probe(p: Dictionary) -> void:
 	n.ambient_mode = ReflectionProbe.AMBIENT_COLOR
 	n.ambient_color = Color(p.ambient as String)
 	n.ambient_color_energy = p.energy
+	n.set_meta("y", n.position.y)
 	add_child(n)
 	_reflections.append(n)
 

@@ -12,7 +12,7 @@ extends SceneTree
 const PORT := 28311
 const ADDRESS := "127.0.0.1:28311"
 
-var ui: UiRoot
+var ui: Node ## a UiRoot. Naming it here would load it before Godot knows the name Game.
 var game: Node
 var ok := true
 var _servers: Array[int] = []
@@ -119,6 +119,14 @@ func _run() -> void:
 	_say(ui.state.solo, "and it knows we are alone")
 	await _wait(1.0)
 	var time: float = game.local_state()["time"]
+	if ui.state.context == "pilot":
+		game.request({"type": "LeaveSeat"})
+	await _until(func() -> bool: return ui.state.context == "foot", 5)
+	ui.open("pause")
+	ui.screen.bring_back.emit()
+	ui.close()
+	await _until(func() -> bool: return "You are back" in ui.hud.warnings.notices(), 14)
+	_say("You are back" in ui.hud.warnings.notices(), "brought back when stuck: %s" % [ui.hud.warnings.notices()])
 	ui.open("pause")
 	ui.screen.leave_game.emit()
 	await _wait(0.3)

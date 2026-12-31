@@ -13,8 +13,11 @@ import sys
 import numpy as np
 
 from .kit.place import OUT
+from .vantry import canyon
 
 CELL, STEP, HEAD, BODY = 0.25, 0.36, 1.8, 1
+# Natural ground that can be stepped onto: how high it is at (x, z).
+GROUND = {"vantry": lambda x, z: float(canyon.ground(abs(x - canyon.centre(z))))}
 
 
 def rot(q):
@@ -162,7 +165,8 @@ def walk(name, out=OUT, verbose=True, extra=(), goals=(), body=BODY, stood=None)
             e = (c[0] + dc[0], c[1] + dc[1])
             up = [v for v in levels(e) if abs(v - y) <= STEP]
             nxt += [(e, v) for v in up if stand(e, v)]
-            if not up and clear(e, y) and not any(y - 3 < v <= y + STEP for v in levels(e)):
+            land = name in GROUND and abs(GROUND[name](e[0] * CELL, e[1] * CELL) - y) <= STEP
+            if not up and not land and clear(e, y) and not any(y - 3 < v <= y + STEP for v in levels(e)):
                 drops.append((round(c[0] * CELL, 1), round(y, 1), round(c[1] * CELL, 1)))
         for m in nxt:
             if m not in seen:

@@ -4,5 +4,9 @@ edition.workspace = true
 version.workspace = true
 
 [dependencies]
+glam.workspace = true
 ron.workspace = true
 serde.workspace = true
+tl-core.workspace = true
+tl-sim.workspace = true
+tl-world.workspace = true

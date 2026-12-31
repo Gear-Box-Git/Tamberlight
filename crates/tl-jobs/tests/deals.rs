@@ -281,6 +281,18 @@ fn what_is_carried_changes_hands() {
 }
 
 #[test]
+fn crates_of_a_story_cannot_change_hands() {
+    let (_, mut j) = three();
+    let plate = stock(&mut j, ANN, "story_hull_plate", "corrin.freight", "plate").unwrap();
+    assert_eq!(refused(j.list(ctx("stall"), ANN, plate, 40)), Refusal::NotAllowed);
+    let mut t = SwapTable::new(ANN, BOB);
+    t.offer(ANN, 0, vec![plate]).unwrap();
+    t.agree(ANN, 1).unwrap();
+    t.agree(BOB, 1).unwrap();
+    assert_eq!(refused(j.swap(ctx("swap"), &mut t)), Refusal::NotAllowed);
+}
+
+#[test]
 fn stalls_sell_once_and_give_back() {
     let (_, mut j) = three();
     let tea = stock(&mut j, ANN, "tea_and_coffee", "corrin.freight", "tea").unwrap();

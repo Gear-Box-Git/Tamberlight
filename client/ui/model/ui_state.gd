@@ -4,7 +4,7 @@ extends RefCounted
 ## with the real game, the demo and the tests. A missing fact stays null or empty and the
 ## screens leave it out: never show a made-up number.
 
-signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "social", "context", "party", "connected", "retrying"
+signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "social", "story", "context", "party", "connected", "retrying"
 signal said(line: Dictionary) ## {"who", "text", "channel", "kind": "speech|chat|sound|system"}
 signal notice(text: String, tone: String)
 
@@ -46,7 +46,9 @@ var person := {}
 
 ## {"name", "model", "mode": "Work|Travel|Air", "speed", "height", "climb", "pitch" (degrees, nose up +), "roll" (degrees, left +, as in tl-core),
 ##  "path": Vector2 degrees right and up of the nose, "throttle", "lift", "lift_engines", "hull", "shield",
-##  "fuel" 0..1, "fuel_kg", "reserve_kg", "gear", "panels", "skin_temp", "heat", "stalling", "stall_near" 0..1,
+##  "fuel" 0..1, "fuel_kg", "reserve_kg", "gear", "panels", "skin_temp", "heat", "stalling", "too_hot", "too_fast_for_gear",
+##  "sinking_fast", "gear_lost", "panels_lost", "flap_jammed", "stall_near" 0..1,
+##  "burn_ended": "|arrived|no_fuel|broken|air|dropped|strayed" since the last course was set,
 ##  "flaps": [l, r], "g", "wind_speed", "wind_from", "engines": [4 x 0..1], "assists": {}, "docked": "",
 ##  "cargo": {"crates", "room", "kg", "balance" -1..1}, "parts": [{"name", "state" 0..1, "note"}],
 ##  "power": {"used", "total"}}
@@ -65,7 +67,7 @@ var burn := {}
 ## "distance", "cost": kg}
 var wick := {}
 ## {"station", "pad", "queue", "state": "none|asked|queued|cleared|landed", "distance", "height", "side" m off centre,
-##  "leaving": cleared to go, not to land, "door_s": seconds until the hangar door is open}
+##  "dock": a docking port, not a pad, "leaving": cleared to go, not to land, "door_s": seconds until the hangar door is open}
 var landing := {}
 
 ## Offers and jobs you hold. See README.md for the fields.
@@ -74,6 +76,9 @@ var jobs: Array = []
 var money: Variant = null
 var money_log: Array = [] ## [{"text", "amount", "when"}], newest first
 var law := "" ## "clean"
+## What `client/fight` knows: "kit", "record", "wrongs", "area" and so on, or empty with fighting switched off.
+var fight := {}
+var shelf := {} ## the counter being looked at: {"target", "point", "rows", "stored"}
 var crew: Array = [] ## [{"name", "where", "doing", "online", "talking", "leader", "you"}]
 ## id -> {"trip_min", "fuel" 0..1, "weather", "weather_tone", "law", "crew": [names], "note",
 ##  "wick": {"cost": kg, "trouble": "|no_glass|blocked"} where the Wick could cross to}
@@ -88,7 +93,18 @@ var making := {}
 ## Friends, party and company, as crates/tl-client/src/social.rs makes it: "open" once the server has them
 ## switched on, the fields of `Circle` in crates/tl-core/src/social.rs, and "roster" once asked for.
 var social := {}
+## The stories, as crates/tl-client/src/tales.rs makes it: "open" once the server has them switched on,
+## then "following", "seeking" and "stories".
+var story := {}
 var raiders: Array = [] ## [[from id, to id]]
+
+
+## The story being followed, or {}.
+func tale() -> Dictionary:
+	for s: Dictionary in story.get("stories", []):
+		if s["id"] == story.get("following"):
+			return s
+	return {}
 
 
 ## Copies known keys. Unknown keys are ignored so the game can send more than we show.
@@ -108,11 +124,19 @@ func take(from: Dictionary) -> void:
 			"offers", "jobs": changed.emit("jobs")
 			"money", "money_log": changed.emit("money")
 			"crew": changed.emit("crew")
+			"fight": changed.emit("fight")
+			"shelf": changed.emit("shelf")
 			"places", "route", "here", "raiders": changed.emit("places")
 			"context": changed.emit("context")
 			"terminal": changed.emit("terminal")
 			"deals": changed.emit("deals")
 			"making": changed.emit("making")
 			"social": changed.emit("social")
+			"story": changed.emit("story")
 			"connected": changed.emit("connected")
 			"retrying": changed.emit("retrying")
+
+
+## Whether somebody sits at one of the ship's stations that has neither the levers nor a gun.
+static func at_station(s: Dictionary, context: String, person: Dictionary) -> bool:
+	return context == "foot" and s.get("role") != null and person.get("stance") == "Seated"

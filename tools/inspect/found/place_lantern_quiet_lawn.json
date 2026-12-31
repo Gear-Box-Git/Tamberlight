@@ -1,0 +1,20 @@
+[
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "ld_sick_bed#17/steel_bright", "at": [-18.87, 1.93, -7.2], "thick": 0.028, "long": 1.9, "points": [0.0, 1.0, 0.0], "free": 0.52, "times": 19},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:building/steel_bright", "at": [-16.57, 3.4, 8.18], "thick": 0.06, "long": 1.37, "points": [-0.15, 0.8, -0.57], "free": 0.35, "times": 2},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "ld_hammock#0/timber", "at": [-7.01, 1.7, -1.2], "thick": 0.1, "long": 1.73, "points": [-0.04, 1.0, 0.06], "free": 3.0, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "own:stones/rock", "at": [-28.3, 0.0, 7.68], "size": [0.05, 0.04, 0.04], "gap": 9.0, "nearest": "", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "own:building/screen_lit", "at": [-20.74, 1.5, 9.55], "size": [0.48, 0.55, 0.8], "gap": 0.346, "nearest": "own:building/white_panel", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "ld_sick_bed#17/screen_lit", "at": [-18.85, 1.48, -7.22], "size": [0.27, 0.22, 0.18], "gap": 0.364, "nearest": "own:building/white_panel", "pieces": 1, "times": 18},
+{"check": "loose", "what": "touches nothing", "part": "ld_tank#1/sign_green", "at": [-16.84, 1.6, -15.41], "size": [0.21, 0.4, 0.3], "gap": 0.026, "nearest": "ld_tank#1/white_panel", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "ld_tank#1/sign_green", "at": [-16.66, 1.6, -15.67], "size": [0.15, 0.4, 0.21], "gap": 0.026, "nearest": "ld_tank#1/white_panel", "pieces": 1, "times": 3},
+{"check": "loose", "what": "touches nothing", "part": "own:building/lamp_cool", "at": [-16.37, 2.3, 8.93], "size": [0.64, 0.06, 0.64], "gap": 0.066, "nearest": "own:building/steel_bright", "pieces": 1, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "ld_sick_bed#18/screen_lit", "at": [-15.87, 1.48, 8.35], "size": [0.18, 0.22, 0.27], "gap": 1.34, "nearest": "own:building/tile_white", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "ld_tank#0/sign_green", "at": [-12.75, 1.6, -19.25], "size": [0.3, 0.4, 0.21], "gap": 0.026, "nearest": "ld_tank#0/white_panel", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "ld_tank#0/sign_green", "at": [-12.49, 1.6, -19.43], "size": [0.21, 0.4, 0.15], "gap": 0.026, "nearest": "ld_tank#0/white_panel", "pieces": 1, "times": 3},
+{"check": "loose", "what": "touches nothing", "part": "own:building/green", "at": [-10.31, 2.92, -5.95], "size": [1.43, 0.38, 2.43], "gap": 0.04, "nearest": "own:building/white", "pieces": 6, "times": 4},
+{"check": "loose", "what": "touches nothing", "part": "own:building/lamp_cool", "at": [-10.62, 3.0, -4.4], "size": [0.76, 0.05, 1.54], "gap": 0.329, "nearest": "own:building/green", "pieces": 1, "times": 4},
+{"check": "loose", "what": "touches nothing", "part": "ld_hammock#0/cloth", "at": [-6.2, 0.67, -2.6], "size": [1.35, 0.66, 1.99], "gap": 0.403, "nearest": "lg_lawn#0/cloth", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "own:building/lamp_cool", "at": [-4.4, 3.0, -10.62], "size": [1.54, 0.05, 0.76], "gap": 0.594, "nearest": "own:building/glass", "pieces": 1, "times": 4},
+{"check": "loose", "what": "touches nothing", "part": "lg_lamp_post#0/steel_dark", "at": [-2.3, 2.59, 23.4], "size": [0.4, 0.18, 0.4], "gap": 0.18, "nearest": "lg_lamp_post#0/lamp_warm", "pieces": 1, "times": 4},
+{"check": "loose", "what": "touches nothing", "part": "own:building/screen_lit", "at": [-2.4, 1.32, 16.74], "size": [0.03, 0.34, 0.5], "gap": 0.045, "nearest": "own:building/terrazzo", "pieces": 1}
+]

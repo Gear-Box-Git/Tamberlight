@@ -1,7 +1,9 @@
 //! Ships against walls, roofs and doors. Floors are `tl-flight`'s: legs stand on them.
 
 use crate::{
+    docks::{slack, Slack},
     place::{Block, Doors, Nearest},
+    rough::rocks_at,
     scene::{nearby, scene, Built},
 };
 use glam::{DQuat, DVec3};
@@ -121,11 +123,13 @@ fn touch(b: &Block, ball: DVec3, radius: f64) -> Option<Touch> {
 }
 
 /// The deepest the outline goes into a building, with `pose` in the building's own axes.
-fn deepest(built: &Built, doors: &Doors, outline: &[(DVec3, f64)], pos: DVec3, rot: DQuat) -> Option<Touch> {
+fn deepest(built: &Built, doors: &Doors, outline: &[(DVec3, f64)], pos: DVec3, rot: DQuat, slack: Option<&Slack>) -> Option<Touch> {
     let reach = outline.iter().map(|(at, r)| at.length() + r).fold(0.0, f64::max);
     let mut worst: Option<Touch> = None;
     for (i, block) in built.place.colliders.iter().enumerate() {
-        if block.half.max_element() < FITTING && 8.0 * block.half.element_product() < SMALL {
+        // The end of a docking arm is thin boxes too, but ships rest against that.
+        let collar = slack.and_then(|s| s.of(block.at));
+        if collar.is_none() && block.half.max_element() < FITTING && 8.0 * block.half.element_product() < SMALL {
             continue;
         }
         let moved = block.point.as_ref().and_then(|n| built.place.point(n)).map(|p| p.moved(block, doors.open(&p.name)));
@@ -134,12 +138,16 @@ fn deepest(built: &Built, doors: &Doors, outline: &[(DVec3, f64)], pos: DVec3, r
         if b.at.distance_squared(pos) > (reach + size).powi(2) {
             continue;
         }
+        let give = collar.unwrap_or(0.0);
         for (at, r) in outline {
             let ball = pos + rot * *at;
+            let r = &(r - give);
             if b.at.distance_squared(ball) > (r + size).powi(2) {
                 continue;
             }
-            if let Some(t) = touch(b, ball, *r).filter(|t| worst.as_ref().is_none_or(|w| t.depth > w.depth)) {
+            // A wing tip through the floor must not pull a ship lying on its side down after it.
+            let under = |t: &Touch| t.normal.y < -FLOOR && pos.y > b.at.y;
+            if let Some(t) = touch(b, ball, *r).filter(|t| !under(t)).filter(|t| worst.as_ref().is_none_or(|w| t.depth > w.depth)) {
                 worst = Some(t);
             }
         }
@@ -153,8 +161,8 @@ pub(crate) fn stop_at_walls(world: &World, doors: &AllDoors, ship: &mut ShipStat
     if ship.burn.is_some_and(|b| b.elapsed.is_some()) {
         return;
     }
-    let close = nearby(world, ship.pose, spec.size.max_element(), tick).map(|(i, b)| (b, &doors.0[i]));
-    for (built, doors) in close.chain(doors.1.iter().map(|s| (&*s.built, &s.doors))) {
+    let close = nearby(world, ship.pose, spec.size.max_element(), tick).map(|(i, b)| (Some(i), b, &doors.0[i]));
+    for (i, built, doors) in close.chain(doors.1.iter().map(|s| (None, &*s.built, &s.doors))) {
         let Some((here, _)) = world.change_frame(&ship.pose, &Velocity::default(), built.pose.frame, tick) else { continue };
         let inv = built.pose.rot.inverse();
         let pos = inv * (here.pos - built.pose.pos);
@@ -166,24 +174,25 @@ pub(crate) fn stop_at_walls(world: &World, doors: &AllDoors, ship: &mut ShipStat
         // Turns the building's axes into the ship's frame.
         let turn = ship.pose.rot * rot.inverse();
         let outline = balls(spec);
+        let slack = i.and_then(|i| slack(i, pos, rot, spec));
         let went = turn.inverse() * (ship.pose.pos - from.pos);
         let old_rot = turn.inverse() * from.rot;
         let steps = (went.length() / STRIDE).ceil().clamp(1.0, 200.0);
         let hit = (1..=steps as u32).find_map(|i| {
             let at = pos - went * (1.0 - f64::from(i) / steps);
-            deepest(built, doors, &outline, at, rot).map(|t| (at, t))
+            deepest(built, doors, &outline, at, rot, slack.as_ref()).map(|t| (at, t))
         });
         let Some((at, first)) = hit else { continue };
         // Pushed out of what it hit, turned as it wants to be; if there is no room for that, as it was
         // turned before; and if there is none for that either, back where it came from.
-        let free = |at, rot| deepest(built, doors, &outline, at, rot).is_none_or(|t| t.depth < WEDGED);
+        let free = |at, rot| deepest(built, doors, &outline, at, rot, slack.as_ref()).is_none_or(|t| t.depth < WEDGED);
         let mut hits = Vec::new();
         let start = at;
         let settled = [rot, old_rot].into_iter().find_map(|rot| {
             let (mut at, mut touched) = (start, Vec::new());
             // In a corner, getting out of one wall can mean going into another.
             for _ in 0..8 {
-                match deepest(built, doors, &outline, at, rot) {
+                match deepest(built, doors, &outline, at, rot, slack.as_ref()) {
                     Some(t) if t.depth > 1e-3 => {
                         at += t.normal * t.depth;
                         touched.push(t.normal);
@@ -224,10 +233,65 @@ pub(crate) fn stop_at_walls(world: &World, doors: &AllDoors, ship: &mut ShipStat
     }
 }
 
+/// Keeps a ship that has just moved from `from` out of the rocks of the belt.
+pub(crate) fn stop_at_rocks(world: &World, ship: &mut ShipState, from: DVec3, spec: &ShipSpec, tick: Tick) {
+    let Some(belt) = world.belt() else { return };
+    if ship.burn.is_some_and(|b| b.elapsed.is_some()) {
+        return;
+    }
+    let went = ship.pose.pos - from;
+    let size = spec.size.length() / 2.0;
+    let Some((sys, _)) = world.change_frame(&ship.pose, &Velocity::default(), FrameId::System, tick) else { return };
+    // Most of space is not near the belt, and that is quick to find out.
+    if belt.gap(sys.pos) > size + went.length() {
+        return;
+    }
+    let middle = Pose { pos: ship.pose.pos - went / 2.0, ..ship.pose };
+    let outline = balls(spec);
+    for rock in rocks_at(world, &middle, size + went.length() / 2.0, tick) {
+        // How far the part of her that is deepest in the rock is from getting out.
+        let deepest = |pos: DVec3| {
+            let gaps = outline.iter().map(|(at, r)| {
+                let ball = pos + ship.pose.rot * *at;
+                let (gap, out) = rock.gap(ball);
+                (gap - r, out, ball - out * gap)
+            });
+            gaps.min_by(|a, b| a.0.total_cmp(&b.0)).filter(|t| t.0 < 0.0)
+        };
+        let steps = (went.length() / STRIDE).ceil().clamp(1.0, 500.0);
+        let hit = (1..=steps as u32).map(|i| from + went * (f64::from(i) / steps)).find_map(|at| deepest(at).map(|t| (at, t)));
+        let Some((mut at, mut t)) = hit else { continue };
+        let mut knocks = Vec::new();
+        for _ in 0..4 {
+            at -= t.1 * t.0;
+            knocks.push(t);
+            match deepest(at) {
+                Some(next) if next.0 < -1e-3 => t = next,
+                _ => break,
+            }
+        }
+        for (_, normal, point) in knocks {
+            let into = -(ship.vel.linear - rock.speed(point)).dot(normal);
+            if into > 0.0 {
+                bump(ship, normal, into);
+            }
+        }
+        ship.pose.pos = at;
+    }
+}
+
+/// Takes the speed `into` a surface away, with a little bounce, and dents the hull if it was much.
+fn bump(ship: &mut ShipState, normal: DVec3, into: f64) {
+    ship.vel.linear += normal * into * 1.1;
+    ship.vel.linear *= 0.98;
+    ship.vel.angular *= 0.8;
+    ship.hull = dented(ship.hull, into);
+}
+
 /// Whether a Tern standing with her legs out `foot` in a building's own axes would touch it.
 pub(crate) fn touches(built: &Built, foot: DVec3, rot: DQuat) -> bool {
     let spec = ShipSpec::tern();
-    deepest(built, &Doors::default(), &balls(&spec), foot + rot * DVec3::Y * spec.standing_height(), rot).is_some()
+    deepest(built, &Doors::default(), &balls(&spec), foot + rot * DVec3::Y * spec.standing_height(), rot, None).is_some()
 }
 
 /// Whether a ship is where a box of this building is about to be.

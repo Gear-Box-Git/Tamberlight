@@ -19,6 +19,8 @@ const SHOTS := {
 	"wet": {"like": "b_hangar", "place": "corrin_hangar", "frame": 5, "at": Vector3(0, 60, -63),
 		"cam": Vector3(-14.0, 1.62, 16.0), "to": Vector3(0.0, 0.6, 0.0), "fov": 75.0, "time": 0.0,
 		"ship": {"name": "tern", "at": Vector3(3, 0, 0), "yaw": 180.0, "gear": 1.0}},
+	"flat": {"like": "b_hangar", "place": "corrin_hangar", "frame": 5, "at": Vector3(0, 60, -63),
+		"cam": Vector3(23.4, 1.62, 14.0), "to": Vector3(28.5, 1.1, 24.0), "fov": 78.0, "time": 0.0},
 	"pad": {"like": "a_dray", "place": "vantry", "frame": 7, "at": Vector3.ZERO,
 		"cam": Vector3(-24.0, 13.5, -33.0), "to": Vector3(0.0, 1.0, 2.0), "fov": 62.0, "time": 0.0,
 		"ship": {"name": "tern", "at": Vector3.ZERO, "yaw": 90.0, "gear": 1.0}},
@@ -62,7 +64,7 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(arg.out)
 	world = load("res://world/world.tscn").instantiate()
 	root.add_child(world)
-	world.get_node("OndraLight").light_cull_mask &= ~Place.INDOOR_LAYER
+	world.get_node("OndraLight").light_cull_mask &= ~Look.ROOMS
 	cam.near = 0.05
 	cam.far = 1000000.0
 	cam.keep_aspect = Camera3D.KEEP_WIDTH

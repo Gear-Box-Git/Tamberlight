@@ -54,13 +54,20 @@ static func content(s: UiState) -> Dictionary:
 			out["rows"].append(["todo", "Not enough fuel, needs %s" % UiWords.percent(b["fuel"]), "danger"] if short else ["done", "Fuel for the trip, %s" % UiWords.percent(b["fuel"]), ""])
 		if b.get("state") == "ready":
 			out["rows"] = [["done", "Ready to burn", "good"]]
+		if not b.get("enough_to_land", true): # said even when ready: there is no way back
+			out["rows"].append(["todo", "Only %s left on arrival, too little to land. Fill the tank first" % UiWords.percent(b.get("fuel_after", 0.0)), "danger"])
 		return out
 	var l := s.landing
 	if LANDING.has(l.get("state", "")):
 		var name := str(l.get("station", ""))
 		if l.get("pad") != null:
 			name = ("%s, pad %d" % [name, l["pad"]]) if name != "" else "Pad %d" % l["pad"]
+		var dock: bool = l.get("dock", false)
+		if dock:
+			name = str(l.get("station", ""))
 		var word: String = LANDING[l["state"]]
+		if dock:
+			word = {"cleared": "Cleared to dock", "landed": "Docked"}.get(l["state"], word)
 		if l["state"] == "queued" and l.get("queue") != null:
 			word = "Number %d in the queue" % l["queue"]
 		if l.get("leaving", false):
@@ -70,7 +77,7 @@ static func content(s: UiState) -> Dictionary:
 		if l["state"] == "cleared":
 			var facts: Array[String] = []
 			if l.get("height") != null:
-				facts.append("%s m above the pad" % UiWords.number(l["height"]))
+				facts.append(("%s m above the port" if dock else "%s m above the pad") % UiWords.number(l["height"]))
 			if l.get("side") != null:
 				out["side"] = l["side"]
 				facts.append(side_words(l["side"]))
@@ -165,6 +172,16 @@ func _build(c: Dictionary) -> void:
 static func _named(n: Node, id: String) -> Node:
 	n.name = id
 	return n
+
+
+## Rows wider than this take more lines.
+func fit(width: float) -> void:
+	for l: Label in _rows.find_children("text", "Label", true, false):
+		UiHudDraw.fold(l, width - 40.0, UiStyle.SIZE_BODY)
+	var title := _rows.get_node_or_null("head/title") as Label
+	if title != null:
+		var right := _rows.get_node("head/right") as Label
+		UiHudDraw.fold(title, width - 60.0 - right.get_combined_minimum_size().x, UiStyle.SIZE_ROW, true)
 
 
 func words() -> PackedStringArray:

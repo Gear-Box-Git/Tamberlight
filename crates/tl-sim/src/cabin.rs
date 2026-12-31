@@ -5,6 +5,8 @@ use glam::{DQuat, DVec3};
 use serde::Deserialize;
 use std::{collections::BTreeMap, sync::OnceLock};
 use tl_core::{EntityId, FrameId, Pose};
+use tl_flight::ShipSpec;
+use tl_foot::Ladder;
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Cabin {
@@ -13,6 +15,14 @@ pub struct Cabin {
     pub rooms: Vec<Room>,
     /// Where crates stand in the hold, bottom ones first.
     pub crates: Vec<CrateSpot>,
+    #[serde(default)]
+    pub terms: Vec<Term>,
+    /// Where people on the ground come aboard.
+    pub entries: Vec<Entry>,
+    pub ladders: Vec<Rungs>,
+    /// How far its walls and ramps go from its middle, metres.
+    #[serde(skip)]
+    pub reach: f64,
     solids: Vec<Solid>,
 }
 
@@ -30,6 +40,8 @@ pub struct CabinDoor {
     pub pos: DVec3,
     /// The rooms on either side, or `outside`.
     pub joins: [String; 2],
+    /// What moves with it, which is how an [`Entry`] names it.
+    pub group: String,
     /// Time to open fully.
     pub seconds: f64,
 }
@@ -47,11 +59,49 @@ pub struct CrateSpot {
     pub size: f64,
 }
 
+/// Something on a wall to use. `pos` is at hand height.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Term {
+    pub name: String,
+    pub pos: DVec3,
+    /// Out of the wall.
+    pub faces: DVec3,
+    pub reach: f64,
+}
+
+impl Term {
+    /// Every ship's builder names its sick bay's beds alike.
+    pub fn heals(&self) -> bool {
+        self.name.starts_with("term_med")
+    }
+}
+
+/// The foot of a ramp or stair, or a place on the ground to climb from.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Entry {
+    pub name: String,
+    pub pos: DVec3,
+    pub group: Option<String>,
+}
+
+/// A ladder that is part of a ship.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Rungs {
+    pub name: String,
+    /// On the floors it leads from and to, where someone stands.
+    pub foot: DVec3,
+    pub top: DVec3,
+    /// Towards the climber.
+    pub faces: DVec3,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 struct Solid {
     pos: DVec3,
     half: DVec3,
     quat: DQuat,
+    /// `floor`, `ramp`, `wall` or `furniture`.
+    kind: String,
     door: Option<String>,
     when: Option<When>,
 }
@@ -67,29 +117,71 @@ enum When {
 const WIDE: f64 = 0.8;
 /// How near someone must be to use a door or seat, metres.
 const REACH: f64 = 2.0;
+/// The same for someone on the ground, from the foot of the ramp.
+const FOOT: f64 = 3.0;
 
-/// The file of a ship model, for whoever needs parts of it that are not here.
-pub fn cabin_file(model: &str) -> Option<&'static str> {
-    match model {
-        "tern" => Some(include_str!("../../../client/assets/ships/tern/tern.json")),
-        _ => None,
-    }
+macro_rules! ships {
+    ($($name:literal),* $(,)?) => {
+        /// Every ship model there is.
+        pub const SHIPS: &[&str] = &[$($name),*];
+
+        /// The file of a ship model, for whoever needs parts of it that are not here.
+        pub fn cabin_file(model: &str) -> Option<&'static str> {
+            match model {
+                $($name => Some(include_str!(concat!("../../../client/assets/ships/", $name, "/", $name, ".json"))),)*
+                _ => None,
+            }
+        }
+
+        /// The inside of a ship model, if it has been built.
+        pub fn cabin(model: &str) -> Option<&'static Cabin> {
+            match model {
+                $($name => {
+                    static IT: OnceLock<Cabin> = OnceLock::new();
+                    Some(IT.get_or_init(|| read(model)))
+                })*
+                _ => None,
+            }
+        }
+
+        /// How a ship model flies. The same file the server reads, for prediction.
+        pub fn ship_spec(model: &str) -> Option<&'static ShipSpec> {
+            match model {
+                $($name => {
+                    static IT: OnceLock<ShipSpec> = OnceLock::new();
+                    let text = include_str!(concat!("../../../data/ships/", $name, ".ron"));
+                    Some(IT.get_or_init(|| ShipSpec::from_ron(text).unwrap_or_else(|e| panic!("{model}.ron: {e}"))))
+                })*
+                _ => None,
+            }
+        }
+    };
 }
 
-/// The inside of a ship model, if it has been built.
-pub fn cabin(model: &str) -> Option<&'static Cabin> {
-    static TERN: OnceLock<Cabin> = OnceLock::new();
-    let text = cabin_file(model)?;
-    let load = || serde_json::from_str(text).unwrap_or_else(|e| panic!("{model}.json: {e}"));
-    match model {
-        "tern" => Some(TERN.get_or_init(load)),
-        _ => None,
-    }
+ships!(
+    "arc_44", "commons", "conger", "drudge", "evensong", "fry",
+    "gannet", "linnet", "magpie", "mastiff", "meridian", "nocturne",
+    "patience", "pick", "relay", "shoal", "slow_lorry", "stoat",
+    "stoat_crew", "stray", "tern", "wren",
+);
+
+fn read(model: &str) -> Cabin {
+    let mut cabin: Cabin = serde_json::from_str(cabin_file(model).unwrap_or_default()).unwrap_or_else(|e| panic!("{model}.json: {e}"));
+    cabin.reach = cabin.solids.iter().map(|s| s.pos.length() + s.half.length()).fold(0.0, f64::max);
+    cabin
 }
 
 impl Seat {
     pub fn pose(&self, ship: EntityId) -> Pose {
         Pose { frame: FrameId::Interior(ship), pos: self.pos, rot: tl_flight::state::level(self.faces, DVec3::Y) }
+    }
+}
+
+impl Rungs {
+    /// As `tl-foot` climbs it, in the ship's own axes.
+    pub fn ladder(&self) -> Ladder {
+        let bottom = self.foot - self.faces * Ladder::STAND_OFF;
+        Ladder { bottom, up: DVec3::Y, out: self.faces, length: self.top.y - self.foot.y }
     }
 }
 
@@ -106,15 +198,41 @@ impl Cabin {
     pub fn door(&self, name: &str) -> Option<&CabinDoor> {
         self.doors.iter().find(|d| d.name == name)
     }
+    /// The door that an entry leads to. `None` for a ladder that folds down by itself.
+    pub fn way_in(&self, entry: &Entry) -> Option<&CabinDoor> {
+        self.doors.iter().find(|d| d.is_outer() && Some(&d.group) == entry.group.as_ref())
+    }
+    /// Whether someone standing at `at`, outside, is at the foot of this door's ramp or stair.
+    pub fn at_foot(&self, door: &CabinDoor, at: DVec3) -> bool {
+        self.entries.iter().any(|e| Some(&door.group) == e.group.as_ref() && at.distance(e.pos) < FOOT)
+    }
+    pub fn ladder(&self, name: &str) -> Option<&Rungs> {
+        self.ladders.iter().find(|l| l.name == name)
+    }
     pub fn in_reach(at: DVec3, of: DVec3) -> bool {
         at.distance(of) < REACH
     }
     pub fn room(&self, at: DVec3) -> Option<&Room> {
         self.rooms.iter().find(|r| at.cmpge(r.min).all() && at.cmple(r.max).all())
     }
+    pub fn all_open(&self) -> CabinDoors {
+        CabinDoors(self.doors.iter().map(|d| (d.name.clone(), (1.0, 1.0))).collect())
+    }
+    /// How high the deck is under a point: the top of the floor below it, whatever stands on that.
+    pub fn deck_under(&self, at: DVec3) -> Option<f64> {
+        let floors = self.solids.iter().filter(|s| s.kind == "floor" && s.quat.xyz().length() < 1e-3);
+        let under = floors.filter(|s| (at.x - s.pos.x).abs() <= s.half.x && (at.z - s.pos.z).abs() <= s.half.z);
+        under.map(|s| s.pos.y + s.half.y).filter(|y| *y <= at.y + 0.05).max_by(f64::total_cmp)
+    }
     /// Every solid box, with the doors as they are now.
     pub fn solid<'a>(&'a self, doors: &'a CabinDoors) -> impl Iterator<Item = Block> + 'a {
-        let there = |s: &&Solid| match (&s.door, s.when) {
+        self.solid_docked(doors, None)
+    }
+    /// Every solid box, with one door on a station's port: its steps stay folded away, because there is a
+    /// floor where they would go.
+    pub fn solid_docked<'a>(&'a self, doors: &'a CabinDoors, docked: Option<&'a str>) -> impl Iterator<Item = Block> + 'a {
+        let there = move |s: &&Solid| match (&s.door, s.when) {
+            (Some(d), Some(_)) if s.kind == "ramp" && docked == Some(d) => false,
             (Some(d), Some(when)) => (when == When::Open) == (doors.open(d) >= WIDE),
             _ => true,
         };
@@ -190,18 +308,36 @@ mod tests {
     }
 
     #[test]
+    fn every_ship_can_be_boarded_and_flown() {
+        for model in SHIPS {
+            let (c, spec) = (cabin(model).unwrap(), ship_spec(model).unwrap());
+            assert!(c.seat("seat_pilot").is_some(), "{model} has no seat_pilot: {:?}", c.seats.iter().map(|s| &s.name).collect::<Vec<_>>());
+            assert!(c.doors.iter().any(CabinDoor::is_outer), "{model} has no way in");
+            let ways: Vec<_> = c.entries.iter().filter(|e| c.way_in(e).is_some()).collect();
+            assert!(!ways.is_empty(), "{model} cannot be boarded from the ground");
+            assert!(ways.iter().all(|e| (e.pos.y + spec.standing_height()).abs() < 0.05), "{model}: a way in does not meet the ground");
+            for s in &c.solids {
+                assert!(s.half.min_element() > 0.0, "{model}: {} has no size", s.pos);
+                assert_eq!(s.door.is_some(), s.when.is_some(), "{model}: {}", s.pos);
+                // The roof of the Magpie's hold is worked by its crane, so to people it stays shut.
+                assert!(s.door.as_ref().is_none_or(|d| c.door(d).is_some() || d == "bay_top"), "{model}: no door {:?}", s.door);
+            }
+        }
+    }
+
+    #[test]
     fn an_open_door_swaps_its_wall_for_its_ramp_and_never_shuts_on_anyone() {
         let tern = cabin("tern").unwrap();
         let mut doors = CabinDoors::default();
         let sill = tern.door("door_cargo").unwrap().pos + DVec3::Y;
-        let wall =
-            |d: &CabinDoors| tern.solid(d).any(|b| matches!(b.nearest(sill), crate::place::Nearest::Inside { .. }));
-        assert!(wall(&doors));
-        let shut = tern.solid(&doors).count();
+        let there = |d: &CabinDoors, at: DVec3| tern.solid(d).any(|b| matches!(b.nearest(at), crate::place::Nearest::Inside { .. }));
+        let wall = |d: &CabinDoors| there(d, sill);
+        let ramp = |d: &CabinDoors| [DVec3::new(-3.6, -2.05, -9.0), DVec3::new(-6.5, -3.0, -9.0)].map(|at| there(d, at));
+        assert!(wall(&doors) && ramp(&doors) == [false; 2]);
         doors.set("door_cargo", true);
         (0..30 * 7).for_each(|_| drop(doors.step(tern, 1.0 / 30.0, |_| false)));
         assert!(!wall(&doors) && doors.open("door_cargo") == 1.0);
-        assert_eq!(tern.solid(&doors).count(), shut + 1, "one wall gone, two pieces of ramp");
+        assert_eq!(ramp(&doors), [true; 2]);
         doors.set("door_cargo", false);
         let told = (0..30 * 7).filter(|_| !doors.step(tern, 1.0 / 30.0, |_| true).is_empty()).count();
         assert_eq!((told, doors.open("door_cargo")), (1, 1.0));

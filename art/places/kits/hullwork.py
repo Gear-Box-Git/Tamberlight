@@ -92,7 +92,7 @@ def simpler(m, small, thin=0.12, seg=None, slim=0.0):
     return q
 
 
-def views(m, steps=((110, 0.4), (450, 1.0), (1400, 2.6))):
+def views(m, steps=((80, 0.4), (450, 1.0), (1400, 2.6))):
     """How a hull is drawn, from a mesh with marks: [(end of name, mesh, how)]. Everything from nearby; bolts from close up; simpler and
     simpler from each of `steps`, (metres, smallest part); and a plain copy that is never seen and casts the shadows of all the others."""
     s = split(m)
@@ -103,12 +103,12 @@ def views(m, steps=((110, 0.4), (450, 1.0), (1400, 2.6))):
         near.merge(q, col=False)
     out = [("", near, {"far": steps[0][0], "shadow": False})]
     if bolts:
-        out.append(("_bolts", bolts, {"far": 80, "shadow": False}))
+        out.append(("_bolts", bolts, {"far": 55, "shadow": False}))
     for k, (d, small) in enumerate(steps):
         # begins a little before the last one ends, so there is never a gap
         out.append((f"_far{k + 1}", simpler(near, small, small * 0.17, slim=(0, 0.2, 0.45)[k]), {"near": d - 8, "far": steps[k + 1][0] if k + 1 < len(steps) else 0, "shadow": False}))
     shade = Mesh()
-    for mat, ps in simpler(near, 1.5, 0.3, slim=0.35).parts.items():
+    for mat, ps in simpler(near, 2.6, 0.45, slim=0.45).parts.items():
         if not mat.startswith(("lamp", "window", "linen", "screen")):
             shade.parts.setdefault("hull_dark", []).extend(ps)
     return out + [("_shade", shade, {"far": 1500, "shadow": "only"})]
@@ -182,7 +182,7 @@ def radiator(m, w=5.0, h=3.6):
         y = s * (h / 2 - 0.22)
         m.rod("steel", (-w / 2 - 0.1, y, 0.2), (w / 2 + 0.1, y, 0.2), 0.11, seg=14, caps=True)
         for x in (-w * 0.32, 0, w * 0.32):
-            m.box("steel_dark", (0.12, 0.3, 0.24), (x, y, 0.12), bevel=0.02)
+            m.box("steel_dark", (0.12, 0.3, 0.24), (x, y, 0.12), bevel=0)
 
 
 @put
@@ -213,7 +213,7 @@ def pipes(m, w=8.0, n=4, seed=0):
         m.box("steel_dark", (0.09, 0.56 * n, 0.08), (x, 0, 0.05), bevel=0.01)
         for i in range(n):
             if i < n - 1 or x < w * 0.18:
-                m.box("steel_dark", (0.07, 0.3, 0.12), (x, -0.28 * (n - 1) + 0.56 * i, 0.14), bevel=0.01)
+                m.box("steel_dark", (0.07, 0.3, 0.12), (x, -0.28 * (n - 1) + 0.56 * i, 0.14), bevel=0)
 
 
 @put
@@ -267,7 +267,7 @@ def cabinet(m, w=1.4, h=2.0, d=0.6, label="", mat="hull_white"):
     plate(m, "hull_grey", w * 0.8, h * 0.74, 0.02, 0.07, at=(0, -h * 0.04, d + 0.07))
     for y in (-h * 0.22, h * 0.14):
         m.box("steel", (0.05, 0.14, 0.04), (w * 0.34, y, d + 0.11), bevel=0.01)
-    m.tube("rubber", [(-w * 0.2, h / 2 - 0.02, d * 0.5), (-w * 0.2, h / 2 + 0.2, d * 0.5), (-w * 0.24, h / 2 + 0.35, d * 0.3), (-w * 0.25, h / 2 + 0.4, -0.02)], 0.05, 10)
+    m.tube("rubber", [(-w * 0.2, h / 2 - 0.02, d * 0.5), (-w * 0.2, h / 2 + 0.2, d * 0.5), (-w * 0.24, h / 2 + 0.35, d * 0.3), (-w * 0.25, h / 2 + 0.4, -0.02)], 0.05, 7)
     if label:
         m.text("black", label, 0.13, (0, h * 0.18, d + 0.09), depth=0.001)
 
@@ -279,7 +279,7 @@ def bottles(m, n=3, length=3.0, mat="white"):
     prof = [(0, 0), (r * 0.5, 0.05), (r * 0.87, 0.19), (r, r), (r, length - r), (r * 0.87, length - 0.19), (r * 0.5, length - 0.05), (0, length)]
     for i in range(n):
         y = (i - (n - 1) / 2) * 0.92
-        m.lathe(mat, prof, (-length / 2, y, r + 0.14), rz(-90), seg=22, crease=70)
+        m.lathe(mat, prof, (-length / 2, y, r + 0.14), rz(-90), seg=12, crease=70)
         m.lathe("hull_orange", [(r + 0.004, 0), (r + 0.004, 0.16)], (-length * 0.3, y, r + 0.14), rz(-90), seg=22)
         m.rod("steel", (length / 2 - 0.03, y, r + 0.14), (length / 2 + 0.25, y, r + 0.14), 0.05, seg=10)
     m.rod("steel", (length / 2 + 0.25, -(n - 1) * 0.46 - 0.05, r + 0.14), (length / 2 + 0.25, (n - 1) * 0.46 + 0.05, r + 0.14), 0.06, seg=10, caps=True)

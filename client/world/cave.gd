@@ -1,6 +1,6 @@
 class_name CaveView
 extends Node3D
-## Draws the caves round one camera, beside world.tscn. Not part of the game until someone adds it.
+## Draws the caves round one camera, beside world.tscn.
 ## See README.md in this folder.
 
 ## Paint for each kind: middle, dark and pale rock, and what lies on the floor.
@@ -11,6 +11,7 @@ const LOOKS: Array[Dictionary] = [
 	{"mid": Color("5d5751"), "dark": Color("35312e"), "pale": Color("847b70"), "ground": Color("7a756e")},
 ]
 const LINE := Color("8f8a7c")
+const LAMP := 80.0
 const MARKER := Color("4fd08a")
 
 @export var rock: ShaderMaterial
@@ -22,6 +23,8 @@ var surroundings := {}
 
 var _dressed := {}
 var _haze: ShaderMaterial
+var _lamp := SpotLight3D.new()
+var _spill := OmniLight3D.new()
 
 @onready var _walls: Node3D = $Walls
 
@@ -33,6 +36,22 @@ func _ready() -> void:
 		for key: String in LOOKS[kind]:
 			skin.set_shader_parameter(key, LOOKS[kind][key])
 		_walls.skins.append(skin)
+	_lamp.spot_range = 45.0
+	_lamp.spot_attenuation = 1.3
+	_lamp.spot_angle = 48.0
+	_lamp.spot_angle_attenuation = 2.6
+	_lamp.light_size = 0.03
+	_lamp.shadow_bias = 0.04
+	_lamp.light_color = Color(1.0, 0.95, 0.87)
+	_lamp.shadow_enabled = true
+	_lamp.visible = false
+	add_child(_lamp)
+	# What comes back from the walls round about.
+	_spill.omni_range = 14.0
+	_spill.omni_attenuation = 1.4
+	_spill.light_specular = 0.0
+	_spill.light_color = _lamp.light_color
+	_lamp.add_child(_spill)
 
 
 ## Cuts the holes in the ground. Call once, before the first `set_view` of either scene.
@@ -56,6 +75,16 @@ func set_view(frame: int, x: float, y: float, z: float, seconds: float) -> void:
 		if id not in _dressed:
 			_dressed[id] = _walls.describe(id)
 			_dress(_walls.holder(id), _dressed[id])
+
+
+## The suit's lamp: comes on by itself as it gets dark round someone on foot. Call after `set_view`.
+func light_way(eyes: Basis, on_foot: bool) -> void:
+	var dark: float = smoothstep(0.25, 0.8, surroundings.get("darkness", 0.0)) if on_foot else 0.0
+	_lamp.visible = dark > 0.0
+	_lamp.light_energy = LAMP * dark
+	_spill.light_energy = LAMP * 0.02 * dark
+	# At the temple, so that things throw a little shadow.
+	_lamp.global_transform = Transform3D(eyes, global_position + eyes * Vector3(0.14, 0.05, 0.0))
 
 
 ## A point in a cave's own frame as [x, y, z, moon].

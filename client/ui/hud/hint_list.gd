@@ -27,7 +27,7 @@ func show_state(s: UiState) -> void:
 		# Both are null with empty hands.
 		if s.person.get("carrying"): tool = "Carrying %s" % s.person["carrying"]
 		elif s.person.get("tool"): tool = str(s.person["tool"])
-	var next_keys := UiFlightHints.of(s, controls)
+	var next_keys := UiFlightHints.of(s, controls) + UiFlightHints.floating(s)
 	var said := next_keys.map(func(p: Dictionary) -> String: return p["action"])
 	var prompts := next_keys + s.prompts.filter(func(p: Dictionary) -> bool: return not p.get("action", "") in said) + UiFlightHints.dampeners(s)
 	var next := [tool, prompts]
@@ -49,9 +49,11 @@ func show_state(s: UiState) -> void:
 
 
 ## The first prompts matter most, so the last are cut first.
-func fit(height: float) -> void:
+func fit(height: float, width: float) -> void:
 	for c in get_children():
 		c.visible = true
+		if c is UiKeyHint:
+			c.fold(width)
 	for i in range(get_child_count() - 1, 0, -1):
 		if get_combined_minimum_size().y <= height:
 			return

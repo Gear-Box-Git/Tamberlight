@@ -1,0 +1,11 @@
+// What people in stories ask a player to carry. Worth nothing to anybody else, and taken away again
+// when the story moves on. Keys start with `story_`.
+{
+    "story_race_parts": (name: "Race parts", crate_mass_kg: 12.0, crate_edge_m: 0.4, value: 0, safe_knock: 4.0, ruin_knock: 16.0),
+    "story_hull_plate": (name: "Hull plate", crate_mass_kg: 60.0, crate_edge_m: 0.6, value: 0, safe_knock: 15.0, ruin_knock: 60.0),
+    "story_fuel_tank": (name: "Sealed fuel tank", crate_mass_kg: 45.0, crate_edge_m: 0.6, value: 0, safe_knock: 5.0, ruin_knock: 14.0),
+    "story_ice_core": (name: "Ice core", crate_mass_kg: 18.0, crate_edge_m: 0.4, value: 0, safe_knock: 3.0, ruin_knock: 10.0),
+    "story_medicine": (name: "Cold medicine", crate_mass_kg: 40.0, crate_edge_m: 0.6, value: 0, safe_knock: 3.0, ruin_knock: 12.0),
+    "story_clean_ice": (name: "Clean core ice", crate_mass_kg: 60.0, crate_edge_m: 0.6, value: 0, safe_knock: 4.0, ruin_knock: 14.0),
+    "story_recording": (name: "Recording reel", crate_mass_kg: 3.0, crate_edge_m: 0.4, value: 0, safe_knock: 3.0, ruin_knock: 10.0),
+}

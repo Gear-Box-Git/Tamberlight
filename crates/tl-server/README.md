@@ -16,7 +16,7 @@ Keep the `data` folder beside the program. It prints `LISTENING port=28250 ident
 | `--port N` | UDP port; 0 picks a free one | 28250 |
 | `--bind ADDRESS` | Network address to listen on | 0.0.0.0 |
 | `--players N` | Most players at once | 4 |
-| `--start WHERE` | Where new players begin: `seat`, the pilot's, or `flat`, beside the hangar | `seat` |
+| `--start WHERE` | Where new players begin: `flat`, beside the hangar, `seat`, the pilot's, or `vantry:EAST,SOUTH`, metres from the middle of that town, for trying things there | `flat` |
 | `--preview NAME` | Switch on an unfinished feature, see [FEATURES.md](FEATURES.md) | none |
 | `--data FOLDER` | The game's data folder | beside the program |
 | `--with-parent` | Stop when standard input closes | off |

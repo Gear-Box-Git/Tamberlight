@@ -1,0 +1,20 @@
+[
+{"check": "ends", "what": "pipe ends in the air", "part": "ob_wall_service#0/steel", "at": [-19.8, 0.32, 4.0], "thick": 0.1, "long": 4.0, "points": [0.0, 0.0, 1.0], "free": 3.0},
+{"check": "ends", "what": "pipe ends in the air", "part": "ob_wall_service#0/orange", "at": [-19.8, 0.47, 4.0], "thick": 0.07, "long": 4.0, "points": [0.0, 0.0, 1.0], "free": 3.0},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "ob_wall_service#0/steel_dark", "at": [-19.8, 0.58, 4.0], "thick": 0.05, "long": 4.0, "points": [0.0, 0.0, 1.0], "free": 3.0},
+{"check": "ends", "what": "pipe ends in the air", "part": "ob_ceiling#2/steel_dark", "at": [-15.2, 3.1, 0.0], "thick": 0.1, "long": 4.0, "points": [-0.0, -0.0, -1.0], "free": 1.07, "times": 11},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "ob_wall_rail#0/orange", "at": [1.2, 1.97, -3.47], "thick": 0.044, "long": 4.0, "points": [1.0, 0.0, 0.0], "free": 3.0, "times": 2},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:battery/steel_dark", "at": [-2.4, 2.75, -9.6], "thick": 0.1, "long": 2.75, "points": [0.0, 1.0, 0.0], "free": 3.0, "times": 2},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "ob_p_bunk#0/orange", "at": [-1.28, 1.78, 1.5], "thick": 0.032, "long": 0.78, "points": [-0.0, -0.0, 1.0], "free": 1.17},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "pr_tool_cart_red#0/steel_clean", "at": [7.8, 0.94, -0.78], "thick": 0.029, "long": 0.47, "points": [-0.09, 0.0, -1.0], "free": 3.0, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "ob_p_heater#0/steel_dark", "at": [-19.2, 0.4, 6.6], "size": [0.83, 0.7, 0.9], "gap": 0.05, "nearest": "ob_floor_plain#1/steel_dark", "pieces": 5},
+{"check": "loose", "what": "touches nothing", "part": "ob_p_heater#0/steel", "at": [-19.24, 0.4, 6.16], "size": [0.02, 0.56, 0.01], "gap": 0.055, "nearest": "ob_p_heater#0/steel_dark", "pieces": 1, "times": 7},
+{"check": "loose", "what": "touches nothing", "part": "own:battery/steel_dark", "at": [-18.0, 2.65, -1.47], "size": [0.5, 0.13, 0.24], "gap": 0.023, "nearest": "own:battery/wall_panel", "pieces": 2},
+{"check": "loose", "what": "touches nothing", "part": "ob_wall_door#0/steel_dark", "at": [-18.0, 2.4, 0.67], "size": [0.3, 0.1, 0.08], "gap": 0.01, "nearest": "ob_wall_door#0/orange", "pieces": 2, "times": 3},
+{"check": "loose", "what": "touches nothing", "part": "own:battery/orange", "at": [-16.5, 1.9, -1.36], "size": [0.22, 0.41, 0.14], "gap": 0.06, "nearest": "own:battery/steel_dark", "pieces": 1, "times": 9},
+{"check": "loose", "what": "touches nothing", "part": "own:battery/orange", "at": [-15.66, 1.9, -1.36], "size": [0.07, 0.4, 0.13], "gap": 0.06, "nearest": "own:battery/steel_dark", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "ob_p_barrier#0/black", "at": [-13.58, 0.35, 1.63], "size": [1.75, 0.14, 1.03], "gap": 0.032, "nearest": "ob_p_barrier#0/wall_panel_dark", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "own:battery/orange", "at": [-14.27, 1.87, -1.37], "size": [0.22, 0.47, 0.15], "gap": 0.06, "nearest": "own:battery/steel_dark", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "ob_wall_door#1/steel_dark", "at": [-12.67, 2.4, 6.0], "size": [0.08, 0.1, 0.3], "gap": 0.01, "nearest": "ob_wall_door#1/orange", "pieces": 2, "times": 8},
+{"check": "loose", "what": "touches nothing", "part": "ob_p_bunk#0/orange", "at": [-1.24, 0.65, 0.87], "size": [0.02, 0.03, 0.29], "gap": 0.272, "nearest": "ob_p_bunk#0/orange", "pieces": 1, "times": 3}
+]

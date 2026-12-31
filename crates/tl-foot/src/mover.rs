@@ -12,7 +12,7 @@ const AIR_ACCEL: f64 = 3.0;
 /// Take-off speed: 0.5 m at Earth weight, higher where weight is less.
 const JUMP: f64 = 3.13;
 const LATE_JUMP: f64 = 0.12;
-const STEP: f64 = 0.35;
+const STEP: f64 = 0.42;
 /// Upward part of a floor's normal. A shade past 45 degrees.
 const WALKABLE: f64 = 0.695;
 /// Gap kept from every surface.
@@ -83,6 +83,11 @@ pub fn sit(state: &mut FootState, pose: Pose) {
     state.stance = Stance::Seated;
     state.grounded = false;
     state.climb = None;
+}
+
+/// Gets a seated person up at this one spot, if there is room. Unlike [`leave_seat`] it looks nowhere else.
+pub fn get_up_at(state: &mut FootState, space: &dyn Collision, exit: &Exit) -> bool {
+    state.stance == Stance::Seated && stand_at(state, space, exit.pos, exit.yaw)
 }
 
 /// Gets up at the first free exit, else at a free spot nearby that is in plain sight of the seat.

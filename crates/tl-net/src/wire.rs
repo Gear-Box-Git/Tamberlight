@@ -1,8 +1,10 @@
 //! Bytes on the wire. Anything a player can send is decoded here and must never panic.
 
+use crate::voice::Heard;
 use glam::{DQuat, DVec3};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tl_core::{
+    fight::FightAction,
     deal::DealAsk,
     make::MakeAsk,
     msg::{Action, EntityState, InputFrame, Request, Snapshot, ToClient, PROTOCOL},
@@ -11,11 +13,12 @@ use tl_core::{
     ship::{FlightMode, ShipOwn, ShipVisible},
     test::TestAsk,
     social::{Right, SocialAsk, Whom},
+    story::StoryAsk,
     EntityId, FrameId, Pose, Tick, Velocity,
 };
 
 /// Bump when this crate's own format changes. `tl_core::msg::PROTOCOL` covers the messages.
-const FORMAT: u32 = 3;
+const FORMAT: u32 = 4;
 
 /// What both ends must agree on.
 pub const fn version() -> u32 {
@@ -87,6 +90,33 @@ pub(crate) async fn read_framed<T: DeserializeOwned>(from: &mut quinn::RecvStrea
 /// Newest last. Several ticks are repeated in each datagram to cover loss.
 pub(crate) type Inputs = Vec<InputFrame>;
 pub(crate) const INPUTS_PER_PACKET: usize = 8;
+
+/// Starts every voice datagram, in both directions. Inputs and snapshots start with a number, and
+/// numbers are never written this way.
+const VOICE: [u8; 2] = [0x80, 0];
+pub(crate) const MAX_VOICE: usize = 400;
+
+/// Speech from a player: a frame number and the frame.
+pub(crate) fn voice_up(seq: u16, frame: &[u8]) -> Vec<u8> {
+    [&VOICE[..], &seq.to_le_bytes(), frame].concat()
+}
+
+/// `None` if it is not voice at all, `Some(None)` if it is bad.
+pub(crate) fn read_voice_up(bytes: &[u8]) -> Option<Option<(u16, &[u8])>> {
+    let rest = bytes.strip_prefix(&VOICE)?;
+    Some(rest.split_first_chunk().map(|(seq, frame)| (u16::from_le_bytes(*seq), frame)).filter(|(_, f)| (1..=MAX_VOICE).contains(&f.len())))
+}
+
+/// The same on its way to a listener, with who is speaking.
+pub(crate) fn voice_down(from: EntityId, seq: u16, frame: &[u8]) -> Vec<u8> {
+    [&VOICE[..], &from.0.to_le_bytes(), &seq.to_le_bytes(), frame].concat()
+}
+
+pub(crate) fn read_voice_down(bytes: &[u8]) -> Option<Heard> {
+    let (from, rest) = bytes.strip_prefix(&VOICE)?.split_first_chunk()?;
+    let (seq, frame) = rest.split_first_chunk()?;
+    Some(Heard { from: EntityId(u64::from_le_bytes(*from)), seq: u16::from_le_bytes(*seq), frame: frame.to_vec() })
+}
 
 /// Keeps the compiler honest about what a request is made of.
 pub(crate) type ClientFrame = Request;
@@ -285,6 +315,8 @@ fn unpack_rot(bytes: [u8; 6]) -> DQuat {
 pub(crate) const MAX_NAME: usize = 32;
 pub(crate) const MAX_POINT: usize = 64;
 pub(crate) const MAX_SAY: usize = 400;
+/// Most of one thing bought at once.
+pub(crate) const MAX_COUNT: u32 = 1000;
 pub(crate) const MAX_COMBAT: usize = 128;
 /// Crates or people in one request.
 pub(crate) const MAX_ITEMS: usize = 64;
@@ -302,10 +334,14 @@ pub(crate) fn sizes_ok(action: &Action) -> bool {
     match action {
         Action::Interact { point, .. } => point.len() <= MAX_POINT,
         Action::Say { text, .. } => !text.trim().is_empty() && text.len() <= MAX_SAY,
+        Action::Fight(f) => fight_sizes_ok(f),
         Action::Combat(bytes) => bytes.len() <= MAX_COMBAT,
         Action::Deal(ask) => deal_ok(ask),
         Action::Test(TestAsk::Go { to: key, .. } | TestAsk::Ship { model: key } | TestAsk::Crates { good: key, .. }) => key.len() <= MAX_POINT,
+        Action::Test(TestAsk::Story { story, chapter }) => story.len() <= MAX_LABEL && chapter.len() <= MAX_LABEL,
         Action::Social(ask) => social_ok(ask),
+        Action::Story(StoryAsk::Talk { who: key } | StoryAsk::Choose { option: key } | StoryAsk::Follow { story: key }) => key.len() <= MAX_LABEL,
+        Action::Story(StoryAsk::Look) => true,
         Action::Make(ask) => make_ok(ask),
         _ => true,
     }
@@ -320,6 +356,18 @@ fn make_ok(ask: &MakeAsk) -> bool {
         MakeAsk::Survey { heading } => heading.is_finite(),
         MakeAsk::Claim { name, heading } => name.len() <= MAX_POINT && heading.is_finite(),
         MakeAsk::Rename { name } => name.len() <= MAX_POINT,
+        _ => true,
+    }
+}
+
+fn fight_sizes_ok(f: &FightAction) -> bool {
+    use FightAction as F;
+    match f {
+        F::Rest { point, .. } | F::Browse { point, .. } | F::Labour { point, .. } => point.len() <= MAX_POINT,
+        F::Buy { point, id, count, .. } => point.len() <= MAX_POINT && id.len() <= MAX_POINT && (1..=MAX_COUNT).contains(count),
+        F::Throw { kind, dir } => kind.len() <= MAX_POINT && dir.is_finite() && (0.5..2.0).contains(&dir.length()),
+        F::FitPart { part, .. } | F::RemovePart { part, .. } => part.len() <= MAX_POINT,
+        F::TakeOff { slot } => slot.len() <= MAX_POINT,
         _ => true,
     }
 }
@@ -352,6 +400,18 @@ fn social_ok(ask: &SocialAsk) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oversized_fight_requests_are_refused() {
+        let throw = |dir| Action::Fight(FightAction::Throw { kind: "ostrell_frag".into(), dir });
+        assert!(sizes_ok(&throw(DVec3::NEG_Z)));
+        assert!(!sizes_ok(&throw(DVec3::NAN)) && !sizes_ok(&throw(DVec3::X * 1.0e9)));
+        let buy = |count| Action::Fight(FightAction::Buy { target: EntityId(1), point: "term_guns".into(), id: "ostrell_p9".into(), count });
+        assert!(sizes_ok(&buy(30)) && !sizes_ok(&buy(0)) && !sizes_ok(&buy(u32::MAX)));
+        let long = "x".repeat(MAX_POINT + 1);
+        assert!(!sizes_ok(&Action::Fight(FightAction::FitPart { gun: 0, part: long })));
+    }
+
     use tl_core::ItemId;
     use rand::{Rng, SeedableRng};
 

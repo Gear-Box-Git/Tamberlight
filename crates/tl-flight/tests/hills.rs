@@ -54,3 +54,29 @@ fn autoland_that_overshoots_clears_the_hills_around() {
     }
     assert!(hit.is_empty(), "{hit:?}");
 }
+
+/// Flat land with a slope of one in twelve, which is 4.8 degrees.
+fn sloping(p: DVec3) -> Env {
+    let mut env = oru(p);
+    let (up, fall) = (DVec3::Y, DVec3::new(0.6, 0.0, 0.8));
+    let normal = (up + fall / 12.0).normalize();
+    let height = p.y - RADIUS + fall.dot(p) / 12.0;
+    env.ground = (height < 5000.0).then_some(Ground { height, normal });
+    env
+}
+
+#[test]
+fn ships_set_down_on_a_slope_come_to_rest_on_it_unharmed() {
+    for file in ["tern", "meridian", "gannet", "patience", "commons"] {
+        let path = format!("{}/../../data/ships/{file}.ron", env!("CARGO_MANIFEST_DIR"));
+        let spec = ShipSpec::from_ron(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let mut s = above(&spec, spec.standing_height() + 12.0, 0.0, 0.0);
+        s.visible.mode = FlightMode::Air;
+        s.visible.gear = 1.0;
+        run(&mut s, &spec, sloping, 60.0, |_, _| PilotInput { translate: DVec3::Y * -0.05, gear_down: true, lift_engines: true, ..air() });
+        run(&mut s, &spec, sloping, 20.0, |_, _| PilotInput { gear_down: true, lift_engines: true, ..air() });
+        assert!(s.telemetry.feet_down >= 3, "{file} stands on {} feet", s.telemetry.feet_down);
+        assert!(s.vel.linear.length() < 0.05, "{file} still moves at {}", s.vel.linear);
+        assert!(s.hull > 0.999, "{file} came down with hull {}", s.hull);
+    }
+}

@@ -1,5 +1,14 @@
 {
  "size": 1.0,
+ "look": {
+  "grain": "shell",
+  "grain_size": 0.1,
+  "grain_depth": 0.55,
+  "grain_shade": 0.55,
+  "iris": "#B9AB97",
+  "iris_rim": "#6B5B4C",
+  "lid": "#B9AB97"
+ },
  "clips": {
   "idle": {
    "seconds": 3.0,
@@ -1370,17 +1379,17 @@
  "name": "cave_crab",
  "forward": "-Z",
  "up": "+Y",
- "tris": 28920,
+ "tris": 59884,
  "bounds": [
   [
-   -0.558,
-   -0.0,
-   -0.566
+   -0.563,
+   0.001,
+   -0.56
   ],
   [
-   0.558,
-   0.411,
-   0.313
+   0.563,
+   0.421,
+   0.318
   ]
  ]
 }

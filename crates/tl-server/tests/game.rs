@@ -551,6 +551,12 @@ fn a_new_player_delivers_the_first_crate_and_is_paid_even_if_the_server_dies() {
         coast(&mut game, 20);
         let item = ship_of(&game, ANN);
         assert_eq!(game.ship(item).unwrap().1.cargo.mass, 40.0);
+        let (id, _) = the_crate(&game);
+        let straps = |told: Vec<ToClient>| told.into_iter().filter_map(|m| match m {
+            ToClient::Event(GameEvent::CrateStrapped { id, strapped }) => Some((id, strapped)),
+            _ => None,
+        }).next_back();
+        assert_eq!(straps(events(&mut game, ANN)), Some((id, true)));
 
         // Out, across and down.
         let hold = aboard(&game);
@@ -581,6 +587,9 @@ fn a_new_player_delivers_the_first_crate_and_is_paid_even_if_the_server_dies() {
         stand(&mut game, hold, 1.0, -2.05, -1.8);
         let (id, _) = the_crate(&game);
         ask(&mut game, ANN, Action::PickUp { item: id }).unwrap();
+        coast(&mut game, 2);
+        // After a kill she took it out before the first tick, so there was nothing to take back.
+        assert_eq!(straps(events(&mut game, ANN)), (!kills).then_some((id, false)));
         let town = FrameId::Body(body::VANTRY);
         stand(&mut game, town, 71.6, 0.3, 6.0);
         events(&mut game, ANN);
@@ -742,6 +751,66 @@ fn new_players_wake_in_the_flat_by_their_own_hangar_and_never_twice() {
 }
 
 #[test]
+fn whoever_falls_off_vantry_is_put_back_at_the_port() {
+    let mut game = open(&MemoryStorage::new());
+    game.join(ANN, "Ann").unwrap();
+    let mut from = |x: f64, y: f64, z: f64| {
+        game.move_person(ANN, Pose { frame: FrameId::Body(body::VANTRY), pos: DVec3::new(x, y, z), rot: DQuat::IDENTITY });
+        for _ in 0..12 * tl_core::TICK_HZ {
+            game.step(|_, _| Control::None);
+        }
+        match game.snapshot(ANN).unwrap().1 {
+            Some(Own::Person { state, .. }) => *state,
+            other => panic!("{other:?}"),
+        }
+    };
+    // Someone who came by ship may walk about down there.
+    let me = from(-30.0, -80.0, -33.0);
+    assert!(me.grounded && me.pos.y < -10.0, "{me:?}");
+    // On pad 1, then over the canyon beside it.
+    from(0.0, 0.1, -20.0);
+    let me = from(0.0, 0.5, -33.0);
+    assert!(me.grounded && me.pos.y.abs() < 0.5 && me.pos.x > 20.0, "back at the port: {me:?}");
+    // On the ground behind the port there are steps, so she is left there.
+    let me = from(33.0, 0.0, -30.0);
+    assert!(me.grounded && me.pos.y < -2.0 && me.pos.y > -4.0 && (me.pos.x - 33.0).abs() < 1.0, "{me:?}");
+}
+
+#[test]
+fn nobody_hops_vantrys_rails_and_steps_lead_back_up() {
+    let mut game = open(&MemoryStorage::new());
+    game.join(ANN, "Ann").unwrap();
+    // Running that way for ten seconds, jumping whenever there is ground to jump from or not at all.
+    let mut run = |at: DVec3, way: DVec3, hop: bool| {
+        let rot = DQuat::from_rotation_y((-way.x).atan2(-way.z));
+        game.move_person(ANN, Pose { frame: FrameId::Body(body::VANTRY), pos: at, rot });
+        let (mut low, mut last) = (f64::MAX, DVec3::ZERO);
+        for t in 0..10 * tl_core::TICK_HZ {
+            let input = FootInput { move_dir: DVec3::NEG_Z, run: true, jump: hop && t % 40 < 25, ..Default::default() };
+            game.step(|_, _| Control::Foot(input));
+            let Some(Own::Person { state, .. }) = game.snapshot(ANN).unwrap().1 else { panic!("not on foot") };
+            (low, last) = (low.min(state.pos.y), state.pos);
+        }
+        (low, last)
+    };
+    for (at, way) in [
+        (DVec3::new(-10.0, 0.1, -20.0), DVec3::NEG_Z),             // pad 1, over the canyon
+        (DVec3::new(-20.0, 0.1, 5.0), DVec3::NEG_X),
+        (DVec3::new(30.0, 0.1, 18.0), DVec3::Z),                   // the apron, clear of its crates
+        (DVec3::new(22.0, 0.1, -40.0), DVec3::X),                  // the walkway to pad 3, both sides
+        (DVec3::new(24.0, 0.1, -40.0), DVec3::NEG_X),
+        (DVec3::new(-5.0, 0.1, 85.0), DVec3::NEG_X),               // pad 2
+    ] {
+        let (low, last) = run(at, way, true);
+        assert!(low > -0.5, "from {at} over the rail to {last}, {low} m down");
+    }
+    for z in [33.7, -33.7] {
+        let (_, up) = run(DVec3::new(31.0, -2.5, z), DVec3::NEG_X, false);
+        assert!(up.y > -0.1 && up.x < 25.0, "up the steps, got to {up}");
+    }
+}
+
+#[test]
 fn someone_pushed_out_of_a_ship_in_flight_is_brought_back_in() {
     for flying in [true, false] {
         let mut game = open(&MemoryStorage::new());
@@ -763,6 +832,39 @@ fn someone_pushed_out_of_a_ship_in_flight_is_brought_back_in() {
         (0..30 * 3).for_each(|_| game.step(|_, _| Control::None));
         assert_eq!(aboard(&game), flying, "outside a parked ship is a fine place to be");
     }
+}
+
+#[test]
+fn people_hear_those_near_them_whom_they_can_see() {
+    let mut game = open(&MemoryStorage::new());
+    let ann = game.join(ANN, "Ann").unwrap();
+    let bob = game.join(BOB, "Bob").unwrap();
+    let item = ship_of(&game, ANN);
+    let ship = game.ship(item).unwrap().0;
+    let wait = |g: &mut Game<MemoryStorage>| (0..10).for_each(|_| g.step(|_, _| Control::None));
+    let aboard = Pose { frame: FrameId::Interior(ship), pos: DVec3::new(-1.0, -2.05, -9.0), rot: DQuat::IDENTITY };
+    let nobody = |g: &Game<MemoryStorage>| g.hearing(&[ANN, BOB]).values().all(|(_, to)| to.is_empty());
+    ask(&mut game, ANN, Action::LeaveSeat).unwrap();
+    ask(&mut game, BOB, Action::LeaveSeat).unwrap();
+    wait(&mut game);
+    assert!(nobody(&game), "each in their own ship");
+
+    game.move_person(ANN, aboard);
+    game.move_person(BOB, Pose { pos: aboard.pos + DVec3::Z * 3.0, ..aboard });
+    wait(&mut game);
+    let both = game.hearing(&[ANN, BOB]);
+    assert_eq!(both, [(ANN, (ann, vec![BOB])), (BOB, (bob, vec![ANN]))].into());
+
+    // Through the shut hull he is as near as before, but out of sight.
+    let outside = game.ship(item).unwrap().1.pose;
+    game.move_person(BOB, Pose { pos: outside.pos + outside.rot * DVec3::new(-9.2, -4.0, -9.0), ..outside });
+    wait(&mut game);
+    assert!(nobody(&game), "{:?}", game.hearing(&[ANN, BOB]));
+
+    game.move_person(BOB, aboard);
+    wait(&mut game);
+    game.leave(BOB);
+    assert!(nobody(&game), "a body whose player has gone hears nothing");
 }
 
 fn stand(game: &mut Game<MemoryStorage>, frame: FrameId, x: f64, y: f64, z: f64) {
@@ -894,4 +996,49 @@ fn the_pilot_can_climb_back_in_by_the_side_steps() {
         game.step(|_, _| Control::Foot(FootInput { move_dir: DVec3::NEG_Z, ..Default::default() }));
     }
     assert_eq!(place(&game).frame, FrameId::Interior(ship));
+}
+
+/// The hangar was rebuilt between two downloads, with walls where people had been standing.
+#[test]
+fn someone_saved_where_a_wall_now_stands_wakes_beside_it() {
+    let disk = MemoryStorage::new();
+    let mut game = open(&disk);
+    game.join(ANN, "Ann").unwrap();
+    let hangar = &tl_sim::scene()[0];
+    let walls: Vec<_> = hangar.place.colliders.iter().filter(|b| b.half.y > 1.5 && b.point.is_none() && b.at.y - b.half.y < 0.3 && b.half.x.min(b.half.z) < 1.0).collect();
+    let place = |g: &Game<MemoryStorage>| g.snapshot(ANN).unwrap().0.entities.into_iter().find(|e| e.person.is_some()).unwrap().pose;
+    let mut tried = 0;
+    for b in walls.iter().step_by(walls.len() / 8) {
+        let at = hangar.pose.pos + hangar.pose.rot * DVec3::new(b.at.x, 0.05, b.at.z);
+        game.move_person(ANN, Pose { frame: hangar.pose.frame, pos: at, rot: hangar.pose.rot });
+        game.save();
+        let mut game = open(&disk);
+        game.join(ANN, "Ann").unwrap();
+        let woke = place(&game);
+        for _ in 0..30 {
+            game.step(|_, _| Control::None);
+        }
+        let ways = (0..4).map(|i| {
+            let mut game = open(&disk);
+            game.join(ANN, "Ann").unwrap();
+            let look = f64::from(i) * std::f64::consts::FRAC_PI_2;
+            for _ in 0..40 {
+                game.step(|_, _| Control::Foot(FootInput { move_dir: DQuat::from_rotation_y(look) * DVec3::NEG_Z, ..Default::default() }));
+            }
+            place(&game).pos.distance(woke.pos)
+        });
+        let far = ways.fold(0.0, f64::max);
+        assert!(far > 0.8, "still stuck at {:?}, saved in the wall at {:?}: {far} m", woke, b.at);
+        assert!(place(&game).pos.distance(woke.pos) < 2.0, "fell from {woke:?}");
+        tried += 1;
+    }
+    assert!(tried > 3, "{tried} walls");
+
+    // Someone with room is left exactly where they were.
+    game.move_person(ANN, Pose { frame: hangar.pose.frame, pos: hangar.pose.pos + hangar.pose.rot * DVec3::new(0.0, 0.02, 20.0), rot: hangar.pose.rot });
+    game.save();
+    let was = place(&game);
+    let mut game = open(&disk);
+    game.join(ANN, "Ann").unwrap();
+    assert_eq!(place(&game).pos, was.pos);
 }

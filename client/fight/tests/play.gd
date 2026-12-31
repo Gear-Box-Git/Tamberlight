@@ -1,0 +1,474 @@
+extends SceneTree
+## Plays through a fight on a real server with a real client, by pressing the player's own keys.
+##   tamberlight-server --port 28999 --save FOLDER --start flat --preview fight
+##   godot --path client -s res://fight/tests/play.gd -- --join=127.0.0.1:28999 [--shots=FOLDER]
+## --part=robbers needs a server with --start vantry:84,100, and --part=town one with --start vantry:36,1.
+## With --shots it also saves a picture of each step, which needs a screen. Quits with 1 if a step fails.
+
+var game: Node
+var boot: Node3D
+var fight: Node
+var shots := ""
+var address := "" ## set by run.gd, which has no --join
+var part := "" ## "gun" or "gear" for only that half
+var failed := 0
+var seen := {}
+
+
+func _initialize() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--shots="):
+			shots = a.trim_prefix("--shots=")
+		if a.begins_with("--part="):
+			part = a.trim_prefix("--part=")
+	_run.call_deferred()
+
+
+func _run() -> void:
+	game = root.get_node("/root/Game")
+	game.connect("event", func(e: Dictionary) -> void:
+		if e["type"] == "Fight":
+			var name: String = e["value"]["type"]
+			if name == "Gun":
+				var what: Variant = e["value"]["what"]
+				name = what if what is String else what["type"]
+			seen[name] = seen.get(name, 0) + 1)
+	game.connect("replied", func(_seq: int, refusal: String) -> void:
+		if refusal != "":
+			print("  refused: ", refusal))
+	if shots != "":
+		# Drawing without a graphics card is slow, so only what is saved is drawn, and plainly.
+		RenderingServer.render_loop_enabled = false
+		load("res://ui/settings/ui_settings.gd").call("shared").call("set_value", "graphics", "low")
+	boot = (load("res://boot/boot.tscn") as PackedScene).instantiate()
+	root.add_child(boot)
+	if address != "":
+		game.call("connect_to", address, "Pilot")
+	fight = boot.get("guns")
+	await until(func() -> bool: return game.call("local_state").has("id"), 60.0)
+	await wait(1.5)
+	check(fight.get("on"), "the server says fighting is on")
+	check(fight.get("kit")["guns"].size() > 0, "a new player has a gun: %s" % str(fight.get("kit")).left(400))
+	for c in boot.get_children(): # it waits for a steady picture, which never comes here
+		if c is Curtain:
+			c.free()
+	if shots != "": # taking the curtain up turns drawing on again
+		RenderingServer.render_loop_enabled = false
+	if part in ["", "gun"]:
+		await picture("start")
+
+	if part in ["", "gun"]:
+		await _gun()
+	if part == "look":
+		await tap(KEY_T)
+		await wait(1.0)
+		await tap(KEY_V)
+		await wait(1.0)
+		await picture("behind")
+		var me: int = game.call("local_state")["id"]
+		var eye := Camera3D.new()
+		root.add_child(eye)
+		var t: Transform3D = game.call("transform_of", me)
+		eye.look_at_from_position(t * Vector3(1.1, 1.5, -1.9), t * Vector3(0, 1.05, 0), t.basis.y)
+		eye.make_current()
+		await picture("front")
+	if part in ["", "gear"]:
+		await _gear()
+	if part in ["foam", "buy"]:
+		await _foam()
+	if part == "cameras":
+		await _cameras()
+	if part == "sickbay": # needs a server started without --start, so that they wake at the controls
+		game.call("request", {"type": "LeaveSeat"})
+		await wait(1.5)
+		var ship: Transform3D = game.call("transform_of", game.call("ship_of", game.call("local_state")["id"]))
+		var bed: Array = fight.call("things", ship * Vector3(0.2, 0.3, 2.4)).filter(func(t: Dictionary) -> bool: return t["action"]["value"].get("point") == "term_medical")
+		check(bed.size() == 1 and bed[0]["at"].distance_to(ship * Vector3(0.2, 0.3, 2.4)) < bed[0]["reach"], "the sick bay offers a bed: %s" % [bed])
+	if part == "robbers":
+		await _robbers()
+	if part == "here": # wherever the save has them
+		await picture("here")
+		boot.get("ui").open("wrist", "Law")
+		await wait(0.3)
+		await picture("here_law")
+	if part == "town":
+		await _town()
+	print("seen: ", seen)
+	print("PLAYED" if failed == 0 else "FAILED %d" % failed)
+	_done()
+	quit(1 if failed else 0)
+
+
+func _gun() -> void:
+	# The gun comes to hand, fires, and is loaded again.
+	await tap(KEY_T)
+	await until(func() -> bool: return not fight.call("gun").is_empty(), 3.0)
+	await until(func() -> bool: return fight.get("hands")["raised"] > 0.95, 3.0)
+	check(fight.get("hands")["raised"] > 0.95, "the gun comes up")
+	await picture("ready")
+	var before: int = fight.call("loaded")
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(0.1)
+	click(MOUSE_BUTTON_LEFT, false)
+	await picture("shot", 0.0)
+	await wait(0.6)
+	check(seen.get("Shots", 0) >= 1, "it fires: %s" % seen)
+	check(fight.call("loaded") < before, "and uses rounds: %d of %d" % [fight.call("loaded"), before])
+	click(MOUSE_BUTTON_RIGHT, true)
+	await wait(0.8)
+	check(fight.get("aimed") > 0.95 and fight.get("hands")["aimed"] > 0.9, "it aims")
+	await picture("aim")
+	# The first pistol takes no scope, so this one is lent the power of one.
+	var rig: Node3D = boot.get("entities").people[game.call("local_state")["id"]]
+	check(fight.get("scoped") == 0.0 and rig.visible, "iron sights are looked over")
+	fight.call("spec")["zoom"] = 6.0
+	await wait(0.2)
+	check(fight.get("scoped") == 1.0 and not rig.visible and fight.get("hud").get("_scope").visible, "a scope is looked through")
+	await picture("scope")
+	fight.call("spec")["zoom"] = 1.0
+	click(MOUSE_BUTTON_RIGHT, false)
+	await wait(0.4)
+	check(fight.get("scoped") == 0.0 and rig.visible and not fight.get("hud").get("_scope").visible, "and lowering it brings the hands back")
+	await tap(KEY_R)
+	await until(func() -> bool: return seen.has("ReloadDone"), 6.0)
+	check(seen.has("ReloadDone"), "it reloads: %s" % seen)
+
+	var h: Node = fight.get("hud")
+	print("cross ", h.get("_cross").visible, h.get("_cross").size, fight.get("aimed"), " fov ", boot.get("ui").hud.vertical_fov(root.get_viewport().get_camera_3d()), " sway ", game.call("sway", 0.26), root.get_viewport().get_camera_3d())
+
+
+func _gear() -> void:
+	# The lockers in the flat.
+	await go_to("term_guns")
+	await tap(KEY_F)
+	await until(func() -> bool: return boot.get("ui").screen_name == "shelf", 3.0)
+	check(boot.get("ui").screen_name == "shelf", "the gun locker opens")
+	await picture("locker")
+	var credits: Variant = boot.get("ui").state.money
+	press_row("buy:dray_smoke")
+	await wait(0.6)
+	check(fight.get("kit")["thrown"].any(func(t: Array) -> bool: return t[0] == "dray_smoke"), "it sells smoke for money: %s to %s" % [credits, boot.get("ui").state.money])
+	boot.get("ui").close_all()
+	await open_counter("term_guns", "shelf")
+	press_row("buy:handle_cord")
+	await wait(0.4)
+	press_row("workbench")
+	await wait(0.4)
+	check(boot.get("ui").screen_name == "workbench", "the locker leads to the workbench")
+	press_row("slot:handle")
+	await wait(0.3)
+	press_row("fit:handle_cord")
+	await wait(0.6)
+	check(fight.get("kit")["guns"][0]["parts"] == ["handle_cord"], "a part goes on at the bench: %s" % [fight.get("kit")["guns"][0]["parts"]])
+	await picture("bench")
+	press_row("off")
+	await wait(0.6)
+	check(fight.get("kit")["guns"][0]["parts"].is_empty(), "and comes off")
+	boot.get("ui").close_all()
+
+	# The wardrobe: a piece bought goes straight on, the old one is kept, and it all comes off again.
+	await open_counter("term_wardrobe", "suit_locker")
+	var worn := func() -> Array: return fight.get("kit")["worn"].map(func(p: Dictionary) -> String: return p["id"])
+	press_row("slot:arms")
+	await wait(0.3)
+	press_row("buy:harrow_light_arms")
+	await wait(0.6)
+	check("harrow_light_arms" in worn.call() and not "dray_light_arms" in worn.call(), "bought arms go straight on: %s" % [worn.call()])
+	check(boot.get("ui").state.shelf["stored"].any(func(i: Dictionary) -> bool: return i["id"] == "dray_light_arms"), "and the old ones are put away")
+	press_row("off")
+	await wait(0.6)
+	check(not "harrow_light_arms" in worn.call(), "arms come off")
+	press_row("take:%d" % _stored("harrow_light_arms"))
+	await wait(0.6)
+	check("harrow_light_arms" in worn.call(), "and go on again from the locker")
+	press_row("paint:0:Teal")
+	await wait(0.6)
+	check(fight.get("kit")["paint"]["colours"][0] == [44, 112, 116], "it is painted: %s" % [fight.get("kit")["paint"]])
+	await picture("wardrobe")
+	boot.get("ui").close_all()
+	# What everyone else sees of it.
+	var people: Object = fight.get("people")
+	var me: Object = people.get("_all")[game.call("local_state")["id"]]
+	check(me.get("pieces").any(func(p: Array) -> bool: return p[0] == "harrow_light_arms"), "others are told what is worn: %s" % [me.get("pieces")])
+	check(me.get("paint")[0].is_equal_approx(Color8(44, 112, 116)), "and its colour")
+	check(me.get("worn").size() > 5, "and it is on the figure: %d nodes" % me.get("worn").size())
+	if me.get("gun_id") != "":
+		await tap(KEY_Q)
+		await wait(0.6)
+	check(me.get("sling") != null and me.get("sling").held().size() == 1, "the gun put away hangs at the hip")
+	await tap(KEY_V)
+	await wait(1.0)
+	await picture("armour")
+	await tap(KEY_G)
+	await wait(2.5)
+	check(seen.has("Thrown") and seen.has("Went"), "smoke is thrown and goes off: %s" % seen)
+	await picture("smoke")
+	await tap(KEY_V)
+
+	# The wrist device.
+	boot.get("ui").open("wrist", "Gear")
+	await wait(0.5)
+	await picture("gear")
+	boot.get("ui").open("wrist", "Law")
+	await wait(0.5)
+	await picture("law")
+	boot.get("ui").close_all()
+
+
+func has_foam() -> bool:
+	return fight.get("kit")["thrown"].any(func(t: Array) -> bool: return t[0] == "harrow_foam" and t[1] > 0)
+
+
+## Foam on the floor and a light on the wall. `--part=buy` only buys them, for a run without
+## drawing before one with it on the same save, because walking there is slow when drawn.
+func _foam() -> void:
+	if not has_foam():
+		await go_to("term_guns")
+		await tap(KEY_F)
+		await until(func() -> bool: return boot.get("ui").screen_name == "shelf", 3.0)
+		for id: String in ["harrow_foam", "dray_sticky_light"]:
+			press_row("buy:%s" % id)
+			await wait(0.6)
+		boot.get("ui").close_all()
+	if part == "buy":
+		return
+	var me: int = game.call("local_state")["id"]
+	var t: Transform3D = game.call("transform_of", me)
+	var ahead: Vector3 = -root.get_viewport().get_camera_3d().global_basis.z.slide(t.basis.y).normalized()
+	for throw: Array in [["dray_sticky_light", -ahead + t.basis.y * 0.25], ["harrow_foam", -ahead - t.basis.y * 0.6]]:
+		fight.call("ask", {"type": "Throw", "kind": throw[0], "dir": game.call("way_from", me, throw[1])})
+		await wait(1.5)
+	var there := func() -> Array: return boot.get("entities").nodes.values().filter(func(n: Node3D) -> bool: return n is StuckThing)
+	await until(func() -> bool: return there.call().size() == 2, 8.0)
+	check(there.call().size() == 2, "foam and a light stay where they landed: %s" % seen)
+	await wait(1.0)
+	var eye := Camera3D.new()
+	root.add_child(eye)
+	for n: Node3D in there.call():
+		eye.look_at_from_position(n.global_position + t.basis.y * (1.5 if n.get_child(0) is MultiMeshInstance3D else -0.4) + (t.origin - n.global_position).slide(t.basis.y).normalized().rotated(t.basis.y, 0.9) * 1.9, n.global_position + t.basis.y * 0.3, t.basis.y)
+		eye.make_current()
+		await picture("stuck_%d" % n.get_child_count())
+
+
+## The police cameras on the walls near here.
+func _cameras() -> void:
+	var near := func() -> Array: return boot.get("entities").nodes.values().filter(func(n: Node3D) -> bool: return n is StuckThing)
+	await until(func() -> bool: return near.call().size() > 0, 20.0)
+	check(near.call().size() > 0, "cameras hang here: %d" % near.call().size())
+	var eye := Camera3D.new()
+	root.add_child(eye)
+	var i := 0
+	for n: Node3D in near.call():
+		var t := n.global_transform
+		eye.look_at_from_position(t * Vector3(0.7, -0.25, -0.9), t * Vector3(0, 0.07, 0.05), t.basis.y)
+		eye.make_current()
+		await picture("camera_%d" % i)
+		eye.global_transform = t.translated_local(Vector3(0, 0.08, -0.3))
+		await picture("camera_%d_sees" % i)
+		i += 1
+
+
+## Shoots it out with the robbers in the gorge until one side is down.
+func _robbers() -> void:
+	await face(nearest(func(_id: int) -> bool: return true))
+	await picture("robber")
+	await tap(KEY_T)
+	await wait(1.0)
+	var end := Time.get_ticks_msec() + 25000
+	while Time.get_ticks_msec() < end and not fight.call("is_down"):
+		var foe := nearest(func(id: int) -> bool: return fight.get("people").how(id) == "Up")
+		if foe < 0:
+			break
+		await face(foe)
+		await shoot()
+		if fight.call("loaded") == 0:
+			await tap(KEY_R)
+	print("robbers: ", seen, " hurt ", fight.get("hurt"))
+	check(seen.has("Hit") or fight.get("hurt")["blood"] < 1.0, "somebody is hit")
+	await until(func() -> bool: return fight.call("is_down"), 12.0)
+	check(fight.call("is_down"), "the robbers put a lone player down")
+	await picture("down")
+	key(KEY_F, true)
+	await until(func() -> bool: return fight.get("wakes_in") >= 0.0, 12.0)
+	key(KEY_F, false)
+	check(fight.get("wakes_in") >= 0.0, "letting go ends it")
+	await picture("dead")
+	await until(func() -> bool: return fight.get("wakes_in") < 0.0 and not fight.call("is_down"), 20.0)
+	check(not fight.call("is_down"), "and they wake again: %s" % [fight.get("hurt")])
+	await wait(0.5)
+	await picture("woken")
+	print("woke with ", fight.get("kit"), " at ", boot.get("ui").state.place)
+
+
+## Murders whoever is nearest in the street, and is taken to Hale for it.
+func _town() -> void:
+	await tap(KEY_T)
+	await wait(1.5)
+	var foe := nearest(func(id: int) -> bool: return fight.get("people").get("_all")[id].pieces.is_empty()) # no armour
+	var end := Time.get_ticks_msec() + 25000
+	while Time.get_ticks_msec() < end and not fight.call("is_down") and fight.get("prison").is_empty() and not fight.get("record").get("wanted", false):
+		await face(foe)
+		await shoot()
+		if fight.call("loaded") == 0:
+			await tap(KEY_R)
+			await wait(1.5)
+	print("town: ", seen, " record ", fight.get("record"), " shot at ", fight.get("people").how(foe))
+	if not fight.call("is_down"):
+		fight.call("ask", {"type": "GiveUp"})
+	await until(func() -> bool: return not fight.get("prison").is_empty(), 25.0)
+	check(not fight.get("prison").is_empty(), "the guards lock them up: %s" % [fight.get("prison")])
+	await wait(1.5)
+	await picture("prison")
+	boot.get("ui").open("wrist", "Law")
+	await wait(0.3)
+	await picture("sentence")
+
+
+func nearest(which: Callable) -> int:
+	var me: int = game.call("local_state")["id"]
+	var here: Vector3 = game.call("transform_of", me).origin
+	var best := -1
+	var near := 200.0
+	for id: int in boot.get("entities").people:
+		var d := here.distance_to(game.call("transform_of", id).origin)
+		if id != me and d < near and which.call(id):
+			near = d
+			best = id
+	return best
+
+
+## Turns the player's eyes to someone's chest. True once they look at it.
+func face(id: int) -> bool:
+	var me: int = game.call("local_state")["id"]
+	var c: Node = boot.get("ui").controls
+	for i in 200:
+		var t: Transform3D = game.call("transform_of", me)
+		var o: Transform3D = game.call("transform_of", id)
+		var eye: Transform3D = boot.get("entities").people[me].eye_transform()
+		var way: Vector3 = (o.origin + o.basis.y * (1.2 if fight.get("people").how(id) == "Up" else 0.2) - eye.origin).normalized()
+		var ahead: Vector3 = -boot.get("camera").global_basis.z
+		var turn := ahead.slide(t.basis.y).signed_angle_to(way.slide(t.basis.y), t.basis.y)
+		var up := asin(clampf(way.dot(t.basis.y), -1, 1)) - asin(clampf(ahead.dot(t.basis.y), -1, 1))
+		if absf(turn) < 0.004 and absf(up) < 0.004:
+			return true
+		c.yaw = wrapf(c.yaw + clampf(turn, -0.1, 0.1), -PI, PI)
+		c.pitch = clampf(c.pitch + clampf(up, -0.1, 0.1), -1.5, 1.5)
+		await process_frame
+	return false
+
+
+func shoot() -> void:
+	click(MOUSE_BUTTON_LEFT, true)
+	await wait(0.08)
+	click(MOUSE_BUTTON_LEFT, false)
+	await wait(0.2)
+
+
+func _done() -> void:
+	pass
+
+
+func check(ok: bool, what: String) -> void:
+	print("ok   " if ok else "FAIL ", what)
+	if not ok:
+		failed += 1
+
+
+func wait(seconds: float) -> void:
+	await create_timer(seconds).timeout
+
+
+func until(done: Callable, seconds: float) -> void:
+	var end := Time.get_ticks_msec() + int(seconds * 1000)
+	while not done.call() and Time.get_ticks_msec() < end:
+		await process_frame
+
+
+func key(code: Key, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.keycode = code
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+func tap(code: Key) -> void:
+	key(code, true)
+	await wait(0.08)
+	key(code, false)
+	await wait(0.15)
+
+
+func click(button: MouseButton, down: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = button
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+## Walks to a counter and presses use, which must bring up this screen.
+func open_counter(point: String, screen: String) -> void:
+	await go_to(point)
+	await tap(KEY_F)
+	await until(func() -> bool: return boot.get("ui").screen_name == screen, 3.0)
+	check(boot.get("ui").screen_name == screen, "%s opens the %s screen: %s" % [point, screen, boot.get("ui").screen_name])
+
+
+func _stored(id: String) -> int:
+	var all: Array = boot.get("ui").state.shelf["stored"]
+	for i in all.size():
+		if all[i]["id"] == id:
+			return i
+	return -1
+
+
+func press_row(id: String) -> void:
+	var ui: Node = boot.get("ui")
+	for b: Button in ui.screen.find_children("*", "Button", true, false):
+		if str(b.get_meta("key", "")) == id:
+			b.pressed.emit()
+			return
+	check(false, "no row %s" % id)
+
+
+## Turns towards a point of the nearest place that has it, and walks there.
+func go_to(point: String) -> void:
+	var me: int = game.call("local_state")["id"]
+	var at := Vector3.INF
+	for p: Node3D in boot.get("entities").places.values():
+		for q: Dictionary in p.points():
+			var here: Vector3 = p.global_transform * Vector3(q["at"][0], q["at"][1], q["at"][2])
+			if q["name"] == point and here.distance_to(game.call("transform_of", me).origin) < at.distance_to(game.call("transform_of", me).origin):
+				at = here
+	var end := Time.get_ticks_msec() + 25000
+	var walking := false
+	while Time.get_ticks_msec() < end:
+		var t: Transform3D = game.call("transform_of", me)
+		var way: Vector3 = (at - t.origin).slide(t.basis.y)
+		if way.length() < 0.9:
+			break
+		var ahead: Vector3 = -boot.get("camera").global_basis.z.slide(t.basis.y).normalized()
+		var turn := ahead.signed_angle_to(way.normalized(), t.basis.y)
+		var c: Node = boot.get("ui").controls
+		c.yaw = wrapf(c.yaw + clampf(turn, -0.08, 0.08), -PI, PI)
+		if (absf(turn) < 0.4) != walking:
+			walking = not walking
+			key(KEY_W, walking)
+		await process_frame
+	key(KEY_W, false)
+	await wait(0.4)
+	var left: float = at.distance_to(game.call("transform_of", me).origin)
+	check(left < 1.3, "walks to %s: %.1f m away" % [point, left])
+
+
+func picture(name: String, settle := 0.2) -> void:
+	if shots == "":
+		return
+	if settle > 0.0:
+		await wait(settle)
+	RenderingServer.render_loop_enabled = true
+	for i in (3 if name == "start" else 1): # any longer and the server lowers the gun for want of input
+		await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(shots.path_join(name + ".png"))
+	RenderingServer.render_loop_enabled = false
+	await wait(0.7) # a slow frame leaves the client behind the server, which drops late input

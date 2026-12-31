@@ -33,7 +33,12 @@ pub struct Block {
 
 /// A crate whose underside has its middle at `pose`, with sides this long.
 pub fn crate_block(pose: &Pose, edge: f64) -> Block {
-    Block { at: pose.pos + pose.up() * edge * 0.5, half: DVec3::splat(edge * 0.5), rot: pose.rot, point: None }
+    box_block(pose, DVec3::splat(edge))
+}
+
+/// A box of this size whose underside has its middle at `pose`.
+pub fn box_block(pose: &Pose, size: DVec3) -> Block {
+    Block { at: pose.pos + pose.up() * size.y * 0.5, half: size * 0.5, rot: pose.rot, point: None }
 }
 
 /// Something to use: a door, lift, seat, bed or terminal.

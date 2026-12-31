@@ -81,6 +81,10 @@ impl Prison {
         self.inmates.get(&who).map(|i| i.left(now))
     }
 
+    pub fn block(&self, who: AccountId) -> Option<u8> {
+        self.inmates.get(&who).map(|i| i.block)
+    }
+
     /// Weigh what an inmate carries through the gate.
     pub fn weigh(&mut self, who: AccountId, grams: i64) -> Result<(), LawError> {
         if grams <= 0 || grams > MOST_CARRIED_KG * 1000 {
@@ -135,6 +139,11 @@ impl Prison {
             self.inmates.remove(w);
         });
         out
+    }
+
+    /// Lets someone go at once, with nothing left to serve. Returns whether they were inside.
+    pub fn pardon(&mut self, who: AccountId) -> bool {
+        self.inmates.remove(&who).is_some()
     }
 
     /// Found a way out. The time left waits for them, and more.

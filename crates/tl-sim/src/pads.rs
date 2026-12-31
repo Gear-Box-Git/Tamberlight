@@ -1,3 +1,4 @@
+use crate::docks::ports;
 use crate::scene::scene;
 use tl_core::{FrameId, Pose, Tick, Velocity};
 use tl_flight::{auto, LandingTarget};
@@ -15,6 +16,13 @@ pub fn pads(station: u16) -> Vec<Pose> {
         pads.map(|s| b.out(s.at, s.rot()))
     });
     spots.collect()
+}
+
+/// Everywhere a tower can send a ship: the pads, then the docking ports, which face out.
+pub fn berths(station: u16) -> Vec<Pose> {
+    let mut all = pads(station);
+    all.extend(ports().iter().map(|p| p.pose).filter(|p| p.frame == FrameId::Body(station)));
+    all
 }
 
 /// A pad as the autopilot wants it, in the frame ships there use. Slow: work it out once.

@@ -11,7 +11,10 @@ const SIGHT := 200_000.0
 
 var ring := CorrinRing.new()
 var vantry := Place.new()
+## Under Hale, and only built once someone is there to see it.
+var prison: Place
 var _tram := Tram.new()
+var _traffic := Traffic.new()
 var _outposts: Dictionary[String, Place] = {}
 
 
@@ -20,6 +23,7 @@ func _ready() -> void:
 	vantry.place = "vantry"
 	add_child(vantry)
 	vantry.add_child(_tram)
+	vantry.add_child(_traffic)
 	vantry.show_group("standin_terrain", false)
 	Game.follow_body(CORRIN, ring)
 	Game.follow_body(VANTRY, vantry)
@@ -30,10 +34,12 @@ func run_to(seconds: float, eye: Vector3) -> void:
 	vantry.visible = vantry.global_position.distance_to(eye) < SIGHT
 	if ring.visible:
 		ring.set_time(seconds)
+		ring.look_from(eye)
 		for h in ring.hangars:
 			h.run_to(seconds, eye)
 	if vantry.visible:
 		_tram.run_to(seconds)
+		_traffic.run_to(seconds)
 		vantry.run_to(seconds, eye)
 
 
@@ -60,6 +66,10 @@ func shut(place: Place) -> void:
 
 ## The place called `file` standing nearest to `at`. Home hangars all share one file.
 func find(file: String, at: Vector3) -> Place:
+	if file == "hale_prison" and prison == null:
+		prison = Place.new()
+		prison.place = file
+		add_child(prison)
 	var best: Place = null
 	for p in _all():
 		if p.place == file and (best == null or p.global_position.distance_to(at) < best.global_position.distance_to(at)):
@@ -70,5 +80,7 @@ func find(file: String, at: Vector3) -> Place:
 func _all() -> Array[Place]:
 	var all: Array[Place] = [ring.hub, ring.rim, vantry]
 	all.append_array(ring.hangars)
+	if prison != null:
+		all.append(prison)
 	all.append_array(_outposts.values())
 	return all

@@ -91,7 +91,8 @@ LATER = ["assets/gear/armour/*", "assets/gear/blades/*", "assets/gear/guns/*", "
 
 def left_out():
     raiders = re.findall(r'model: "(\w+)"', (ROOT / "data/combat/raiders.ron").read_text("utf-8"))
-    ships = [f"assets/ships/{d.name}/*" for d in sorted((CLIENT / "assets/ships").iterdir()) if d.is_dir() and d.name not in ["tern", *raiders]]
+    stories = [m for f in (ROOT / "data/stories/stage").glob("*.ron") for m in re.findall(r'"ship:(\w+)"', f.read_text("utf-8"))]
+    ships = [f"assets/ships/{d.name}/*" for d in sorted((CLIENT / "assets/ships").iterdir()) if d.is_dir() and d.name not in ["tern", *raiders, *stories]]
     return LATER + ships
 
 
@@ -106,6 +107,24 @@ def export(g, *how):
         presets.write_text(before, "utf-8")
 
 
+def pack_pictures():
+    """Godot unpacks the pictures inside ship and cargo models, with import settings that git does not hold. Makes
+    sure each is stored compressed on the graphics card (a quarter of the memory or less, and faster to draw),
+    and with the best compression for the ship that players live in. True if Godot must import again."""
+    changed = 0
+    for f in CLIENT.glob("assets/*/*/*.jpg.import"):
+        old = f.read_text("utf-8")
+        if 'importer="texture"' not in old or "generator_parameters" not in old:
+            continue
+        new = old.replace("compress/mode=0", "compress/mode=2")
+        if f.parent.name == "tern":  # BC7 takes 50 times as long to make as BC1, so not for every ship
+            new = new.replace("compress/high_quality=false", "compress/high_quality=true")
+        if new != old:
+            f.write_text(new, "utf-8")
+            changed += 1
+    return changed > 0
+
+
 def fresh_player():
     """Checks start as a new player, and never touch the real one's identity or saved world."""
     home = tempfile.mkdtemp(prefix="tamberlight-check-")
@@ -113,8 +132,12 @@ def fresh_player():
     return dict(os.environ, **{"APPDATA" if WINDOWS else "XDG_DATA_HOME": home})
 
 
-def checked(cmd, seconds, must_say=None, env=None):
-    """Godot often reports errors and still exits with 0, so read what it says."""
+# What an import says when pictures from an earlier one have been deleted since. The next import is clean.
+GONE = re.compile(r"ERROR: (Unrecognized UID: \"uid://\w+\"|Can't find file 'uid://\w+' during file reimport)\.")
+
+
+def checked(cmd, seconds, must_say=None, env=None, forgive=None):
+    """Godot often reports errors and still exits with 0, so read what it says. True if `forgive` had to overlook some."""
     try:
         out = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=seconds, env=env, encoding="utf-8", errors="replace")
     except subprocess.TimeoutExpired as e:
@@ -123,6 +146,9 @@ def checked(cmd, seconds, must_say=None, env=None):
     print(out.stdout, flush=True)
     # "Unreferenced static string" and leak notes at exit are Godot's own.
     bad = [l for l in out.stdout.splitlines() if "SCRIPT ERROR" in l or "Parse Error" in l or l.startswith("ERROR:") or "panicked" in l]
+    known = [l for l in bad if forgive and forgive.fullmatch(l.strip())]
+    if known and len(known) == len(bad) and not out.returncode:
+        return True
     if out.returncode or bad or (must_say and must_say not in out.stdout):
         sys.exit(f"failed: exit code {out.returncode}, {len(bad)} error lines" + (f", expected '{must_say}'" if must_say else ""))
 
@@ -191,11 +217,15 @@ def main():
         listed.parent.mkdir(exist_ok=True)
         listed.write_text("res://tamberlight.gdextension\n")
     if not a.pack:
-        checked([g, "--headless", "--path", str(CLIENT), "--import"], 1200)
+        for again in range(2):
+            stale = checked([g, "--headless", "--path", str(CLIENT), "--import"], 1200, forgive=None if again else GONE)
+            if not pack_pictures() and not stale:
+                break
     if a.smoke:
         checked([g, "--headless", "--path", str(CLIENT), "--", "--smoke"], 120, "SMOKE OK", fresh_player())
         checked([g, "--headless", "--path", str(CLIENT), "--", "--smoke", "--preview=outposts"], 120, "SMOKE OK", fresh_player())
         checked([g, "--headless", "--path", str(CLIENT), "-s", "res://test/tests/live.gd"], 180, "TEST MODE OK", fresh_player())
+        checked([g, "--headless", "--path", str(CLIENT), "-s", "res://fight/tests/try_row.gd"], 90, "TRY ROW OK", fresh_player())
         checked([g, "--headless", "--path", str(CLIENT), "--", "--walkabout"], 240, "WALKABOUT OK", fresh_player())
         # Any folder can have tests/run.gd: a SceneTree script that quits with 1 on failure.
         for test in sorted(CLIENT.glob("*/tests/run.gd")):

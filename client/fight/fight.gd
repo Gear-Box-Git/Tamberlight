@@ -1,0 +1,522 @@
+class_name Fight
+extends Node
+## Fighting on foot, injuries and the law, as this player sees them. Does nothing until the server
+## says something about fighting, which it only does when that is switched on.
+##
+## The server decides every shot and wound. The one thing guessed here is the player's own gun going
+## off, so that it answers the trigger at once; the shot itself is still the server's.
+
+const REACH := 2.2
+## Longest wait for the server to confirm a shot that was shown early, seconds.
+const OWED_FOR := 0.6
+const LET_GO_HOLD := 1.5
+## Screens that show a counter or a locker, and are kept up to date from the server.
+const COUNTERS := ["shelf", "suit_locker", "workbench", "range"]
+const HELPLESS := ["Down", "Pressing", "Still"]
+const NO_HANDS := {"raised": 0.0, "aimed": 0.0, "sway": 0.0, "cone": 0.0, "heat": 0.0, "loaded": 0, "spare": 0, "jammed": false, "reloading": false, "winded": 0.0}
+
+var on := false
+var kit := {"guns": [], "in_hand": null, "worn": [], "blade": null, "thrown": [], "dressings": 0, "supplies": 0, "weight_kg": 0.0, "limit_kg": 0.0}
+var hands := NO_HANDS.duplicate()
+var hurt := {"bleeding": [false, false, false, false, false, false], "blood": 1.0, "blur": 0.0, "can_run": true, "left": null}
+var record := {}
+var area := {}
+## {"left": seconds, "block", "dug": []} in the Hale mine.
+var prison := {}
+var wrongs: Array = []
+## {"work", "seconds", "gone"} while something takes time.
+var doing := {}
+## Seconds until waking, or -1.
+var wakes_in := -1.0
+## Which round to load next, and which thing to throw.
+var round_kind := "Standard"
+var throw_kind := ""
+## 0 to 1, for the view.
+var aimed := 0.0
+var scoped := 0.0 ## the same, once the eye is at the glass of a scope. Never from over the shoulder.
+var letting_go := 0.0
+
+var ui: UiRoot
+var people: FightPeople
+var fx: FightFx
+var hud: FightHud
+var _camera: Camera3D
+var _entities: Node3D
+var _spec := {}
+var _spec_of := ""
+var _held := false
+var _since := INF
+var _burst := 0
+var _owed: Array[float] = []
+var _push := Vector2.ZERO
+var _settle := 0.0
+var _pressing := false
+var _shelf := {}
+var _fov := 0.0
+
+
+func _init(root: UiRoot, entities: Node3D, camera: Camera3D) -> void:
+	ui = root
+	_entities = entities
+	_camera = camera
+	process_priority = -50 # after Game has moved everyone, before the rigs are posed
+	people = FightPeople.new(entities)
+	fx = FightFx.new(entities, people)
+	hud = FightHud.new(self)
+
+
+func _ready() -> void:
+	add_child(people)
+	add_child(fx)
+	add_child(hud)
+	Game.event.connect(_on_event)
+	Game.despawned.connect(func(id: int) -> void: people.forget(id))
+	Game.connected.connect(func(_you: int) -> void: _forget())
+	Game.disconnected.connect(func(_why: String) -> void: _forget())
+
+
+## What the server says again on joining must not be left over from before.
+func _forget() -> void:
+	on = false
+	hands = NO_HANDS.duplicate()
+	hurt = {"bleeding": [false, false, false, false, false, false], "blood": 1.0, "blur": 0.0, "can_run": true, "left": null}
+	record = {}
+	area = {}
+	prison = {}
+	wrongs = []
+	doing = {}
+	wakes_in = -1.0
+	_owed.clear()
+	_pressing = false
+	people.forget_all()
+	fx.clear()
+	_show()
+
+
+func me() -> int:
+	return Game.local_state().get("id", -1)
+
+
+func is_down() -> bool:
+	return wakes_in >= 0.0 or people.how(me()) in HELPLESS
+
+
+func gun() -> Dictionary:
+	var i: Variant = kit["in_hand"]
+	return kit["guns"][i] if i != null and i < kit["guns"].size() else {}
+
+
+func spec() -> Dictionary:
+	var id: String = gun().get("id", "")
+	var with := id + str(gun().get("parts", ""))
+	if with != _spec_of:
+		_spec_of = with
+		_spec = Game.gun(id, PackedStringArray(gun()["parts"])) if id != "" else {}
+	return _spec
+
+
+## Rounds left as far as the player knows, counting shots the server has not yet heard of.
+func loaded() -> int:
+	return maxi(0, int(hands["loaded"]) - _owed.size())
+
+
+func ask(action: Dictionary) -> void:
+	ui.link.request({"type": "Fight", "value": action})
+
+
+# Each frame
+
+
+## Adds the gun to the player's input, and takes away what their body cannot do.
+func foot(input: Dictionary, dt: float) -> Dictionary:
+	if not on:
+		return input
+	_recoil(dt)
+	if is_down():
+		input.merge({"move_dir": Vector3.ZERO, "run": false, "jump": false, "gun": "Lowered", "trigger": false, "breath": false}, true)
+		return input
+	var trigger := ui.controls.strength("tool_use") > 0.5
+	var aim := ui.controls.strength("tool_aim") > 0.5
+	var armed := not gun().is_empty()
+	var running: bool = input["run"] and (input["move_dir"] as Vector3).length() > 0.1 and not aim and not trigger
+	var hold := "Lowered" if not armed or running else ("Aiming" if aim else "Ready")
+	input["gun"] = hold
+	input["trigger"] = trigger
+	input["breath"] = hold == "Aiming" and ui.controls.strength("foot_run") > 0.5
+	# The server says no to running too. Asking for it anyway would make the picture jerk back.
+	if hold == "Aiming" or trigger and armed or not hurt["can_run"]:
+		input["run"] = false
+	people.mine(hold, hands, spec())
+	_try_shot(trigger, hold, dt)
+	return input
+
+
+func _process(dt: float) -> void:
+	if not on:
+		return
+	var state := Game.local_state()
+	if not state.has("id"):
+		return
+	if wakes_in > 0.0:
+		wakes_in = maxf(0.0, wakes_in - dt)
+	if hurt["left"] != null:
+		hurt["left"] = maxf(0.0, hurt["left"] - dt)
+	if prison.get("left") != null:
+		prison["left"] = maxf(0.0, prison["left"] - dt)
+	if not doing.is_empty():
+		doing["gone"] += dt
+	if state["context"] == "foot":
+		_keys(state, dt)
+	var limbs: Array = (state["own_person"] if state.get("own_person") is Dictionary else {}).get("limbs", [1, 1, 1, 1, 1, 1])
+	people.step(dt, me(), limbs, _camera)
+	aimed = people.aimed_of(me()) if state["context"] == "foot" else 0.0
+	scoped = ScopeView.closeness_for(spec().get("zoom", 1.0), aimed) if people.from_the_eyes(me(), _camera) else 0.0
+	people.scoped(me(), scoped > 0.0)
+	_zoom()
+
+
+func _keys(state: Dictionary, dt: float) -> void:
+	if is_down():
+		var press := Input.is_action_pressed("mend") and wakes_in < 0.0
+		if press != _pressing:
+			_pressing = press
+			ask({"type": "Press", "on": press})
+		if wakes_in < 0.0 and Input.is_action_just_pressed("put_down"):
+			ask({"type": "Flare"})
+		letting_go = letting_go + dt if Input.is_action_pressed("use") and hurt["left"] != null else 0.0
+		if letting_go > LET_GO_HOLD:
+			letting_go = -INF
+			ask({"type": "LetGo"})
+		return
+	_pressing = false
+	letting_go = 0.0
+	if state["person"].get("carrying") != null:
+		return
+	if Input.is_action_just_pressed("strap") and not gun().is_empty():
+		ask({"type": "Clear"} if hands["jammed"] else {"type": "Reload", "round": round_kind})
+	if Input.is_action_just_pressed("gun_mode") and spec().get("modes", []).size() > 1:
+		ask({"type": "NextMode"})
+	if Input.is_action_just_pressed("put_down"):
+		throw_it()
+	if Input.is_action_just_pressed("strike"):
+		var quiet: bool = kit["blade"] == null or Input.is_action_pressed("foot_down")
+		ask({"type": "Strike", "alive": quiet})
+	if Input.is_action_just_pressed("mend"):
+		var leaking: bool = state.get("own_person") is Dictionary and state["own_person"].get("suit_leak", false)
+		var bleeds: bool = hurt["bleeding"].has(true)
+		if bleeds and kit["dressings"] == 0:
+			ui.state.notice.emit("You have no dressings", "attention")
+		elif bleeds:
+			ask({"type": "Treat", "who": me()})
+		elif leaking:
+			ask({"type": "PatchSuit", "who": me()})
+
+
+## What `ToolChoice` may take out besides tools.
+func guns() -> Array:
+	return kit["guns"] if on else []
+
+
+## The place in `guns` of the one in hand, or -1.
+func in_hand() -> int:
+	return kit["in_hand"] if on and kit["in_hand"] != null else -1
+
+
+## -1 puts it away.
+func draw(which: int) -> void:
+	ask({"type": "Draw", "gun": which if which >= 0 else null})
+
+
+func throw_it() -> void:
+	var has: Array = kit["thrown"].filter(func(t: Array) -> bool: return t[1] > 0)
+	if has.is_empty():
+		return
+	if not has.any(func(t: Array) -> bool: return t[0] == throw_kind):
+		throw_kind = has[0][0]
+	# In the axes of what the player stands on, a little above where they look.
+	var way := -_camera.global_basis.z + _camera.global_basis.y * 0.12
+	ask({"type": "Throw", "kind": throw_kind, "dir": Game.way_from(me(), way)})
+
+
+# The gun
+
+
+func _try_shot(trigger: bool, hold: String, dt: float) -> void:
+	_since += dt
+	var now := Time.get_ticks_msec() / 1000.0
+	while not _owed.is_empty() and now - _owed[0] > OWED_FOR:
+		_owed.pop_front()
+	var fresh := trigger and not _held
+	_held = trigger
+	var s := spec()
+	if s.is_empty() or hold == "Lowered" or hands["raised"] < 0.9 or hands["jammed"] or hands["reloading"] or loaded() == 0 or hands["heat"] >= 0.95:
+		_burst = 0
+		return
+	var mode: String = s["modes"][mini(gun()["mode"], s["modes"].size() - 1)]
+	if fresh and mode == "Burst":
+		_burst = 3
+	var wants := fresh or (trigger and mode in ["Auto", "Hold"]) or _burst > 0
+	if not wants or mode == "Charge" or _since < s["gap"]:
+		return
+	_since = 0.0
+	_burst = maxi(0, _burst - 1)
+	_owed.append(now)
+	fx.fire(me(), s)
+	_kick(s["kick"])
+
+
+func _kick(degrees: float) -> void:
+	var up := deg_to_rad(degrees) * lerpf(0.8, 0.55, aimed)
+	_push += Vector2(randf_range(-0.3, 0.3) * up, up)
+	people.jolt(me(), degrees)
+
+
+## Moves the view up at once and part of the way back down.
+func _recoil(dt: float) -> void:
+	if _push == Vector2.ZERO and _settle == 0.0:
+		return
+	var go := _push * (1.0 - exp(-dt / 0.03))
+	_push -= go
+	_settle += go.y * 0.55
+	var back := _settle * (1.0 - exp(-dt / 0.22))
+	_settle -= back
+	if absf(_settle) + _push.length() < 0.0001:
+		_settle = 0.0
+		_push = Vector2.ZERO
+	ui.controls.yaw = wrapf(ui.controls.yaw + go.x, -PI, PI)
+	ui.controls.pitch = clampf(ui.controls.pitch + go.y - back, -UiControls.LOOK_LIMIT, UiControls.LOOK_LIMIT)
+
+
+func _zoom() -> void:
+	if _fov == 0.0:
+		_fov = _camera.fov
+	var power: float = maxf(1.25, spec().get("zoom", 1.0))
+	_camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(_fov) / 2.0) / lerpf(1.0, power, aimed)))
+
+
+# What is here to do
+
+
+## Things to offer on `use`, in the shape `Hands` keeps them.
+func things(feet: Vector3) -> Array:
+	var out := []
+	if not on:
+		return out
+	var mine := me()
+	var say := func(at: Vector3, reach: float, text: String, action: Dictionary) -> void:
+		out.append({"at": at, "reach": reach, "text": text, "action": {"type": "Fight", "value": action}})
+	for id: int in _entities.people:
+		if id == mine:
+			continue
+		var at: Vector3 = Game.transform_of(id).origin
+		if at.distance_to(feet) > 15.0:
+			continue
+		var them := people.how(id)
+		var name: String = ui.link.names.get(id, "them")
+		if them in HELPLESS or them == "GivenUp":
+			if people.is_wanted(id):
+				say.call(at, REACH, "Bring in %s" % name, {"type": "Arrest", "who": id})
+			elif them != "GivenUp":
+				say.call(at, REACH, "Help %s" % name, {"type": "Treat", "who": id})
+		elif record.get("on_shift", false) and people.is_wanted(id):
+			say.call(at, 6.0, "Stop %s" % name, {"type": "Stop", "who": id})
+	for id: int in _entities.packs:
+		say.call(Game.transform_of(id).origin, REACH, "Take what %s left" % _entities.packs[id], {"type": "Search", "who": id})
+	for id: int in _entities.places:
+		var place: Place = _entities.places[id]
+		for p: Dictionary in place.points():
+			var what := _point(place, id, p)
+			if not what.is_empty():
+				say.call(place.global_transform * Vector3(p["at"][0], p["at"][1], p["at"][2]), p["radius"], what[0], what[1])
+	var ship := Game.ship_of(mine)
+	if _entities.ships.has(ship):
+		for t: Dictionary in _entities.ships[ship].data.raw.get("terms", []):
+			if t["name"].begins_with("term_med"):
+				var text := "Stock the sick bay and lie down" if kit["supplies"] > 0 else "Lie down and mend"
+				say.call(Game.transform_of(ship) * (t["pos"] + t["faces"] * 1.1 - Vector3.UP), t["reach"] + 0.3, text, {"type": "Rest", "target": ship, "point": t["name"]})
+	return out
+
+
+func _point(place: Place, id: int, p: Dictionary) -> Array:
+	var name: String = p["name"]
+	var there := {"target": id, "point": name}
+	if FightWords.SHELVES.has(name):
+		return [FightWords.SHELVES[name][0], {"type": "Browse"}.merged(there)]
+	if name.begins_with("bed_"):
+		return ["Lie down and mend", {"type": "Rest"}.merged(there)]
+	if place.place == "hale_prison" and not prison.is_empty():
+		var words: String = FightWords.LABOUR.get(name.get_slice("_", 0), "")
+		if words != "":
+			return [words, {"type": "Labour"}.merged(there)]
+	return []
+
+
+## `Hands` was asked to send this. Remembers which counter it was, for the screen that follows.
+func sent(action: Dictionary) -> void:
+	var a: Variant = action.get("value")
+	if action.get("type") == "Fight" and a is Dictionary and a["type"] == "Browse":
+		_shelf = {"target": a["target"], "point": a["point"]}
+
+
+## What the buttons do now, put before what `Hands` offers.
+func prompts(rest: Array) -> Array:
+	if not on or ui.state.context != "foot":
+		return rest
+	if wakes_in >= 0.0:
+		return []
+	if is_down():
+		if hurt["left"] == null:
+			return []
+		return [{"action": "mend", "text": "Press the wound", "hold": true}, {"action": "put_down", "text": "Light a flare"},
+			{"action": "use", "text": "Let go", "hold": true}]
+	var out := rest.duplicate()
+	if hurt["bleeding"].has(true):
+		out.append({"action": "mend", "text": "Dress the wound", "off": "" if kit["dressings"] > 0 else "no dressings"})
+	elif ui.state.person.get("suit_leak", false):
+		out.append({"action": "mend", "text": "Patch the suit"})
+	if not gun().is_empty():
+		if hands["jammed"]:
+			out.append({"action": "strap", "text": "Clear the jam"})
+		elif loaded() == 0 and hands["spare"] > 0:
+			out.append({"action": "strap", "text": "Reload"})
+	return out
+
+
+# What the server says
+
+
+func _on_event(event: Dictionary) -> void:
+	if event["type"] != "Fight":
+		return
+	on = true
+	var e: Dictionary = event["value"]
+	var mine := me()
+	match e["type"]:
+		"Kit":
+			kit = e
+			if gun().is_empty():
+				_owed.clear()
+			if ui.screen_name in COUNTERS and not _shelf.is_empty():
+				ask({"type": "Browse"}.merged(_shelf))
+		"Hands":
+			hands = e
+		"Hurt":
+			hurt = e
+		"Doing":
+			doing = {} if e["work"] == null else {"work": e["work"], "seconds": e["seconds"], "gone": 0.0}
+		"Died":
+			wakes_in = e["wakes_in"]
+			ui.close_all()
+		"Bed":
+			var left: Variant = e["left"]
+			if left != null:
+				ui.state.notice.emit("Supplies here for %d more to wake, of %d" % [left[0], left[1]] if left[0] > 0 else "No medical supplies here. Nobody can wake in this bed", "" if left[0] > 0 else "attention")
+		"Woke":
+			wakes_in = -1.0
+			ui.state.notice.emit("You wake in %s" % e["place"], "")
+		"Shelf":
+			ui.state.take({"shelf": {"rows": e["rows"], "stored": e["stored"]}.merged(_shelf)})
+			if not ui.screen_name in COUNTERS:
+				var suits: bool = _shelf.get("point") in FightWords.SUITS or e["rows"].any(func(r: Dictionary) -> bool: return r["kind"] == "armour")
+				ui.open("suit_locker" if suits else "shelf")
+		"Record":
+			record = e
+		"Warning":
+			ui.state.notice.emit("Careful. Hurting people here is a crime", "attention")
+		"Stopped":
+			ui.state.notice.emit("A marshal tells you to stop", "danger")
+		"Wronged":
+			wrongs.append({"by": e["by"], "crime": e["crime"]})
+			ui.state.notice.emit("%s hurt you. You can forgive it under Law" % e["by"], "attention")
+		"Area":
+			var before := area
+			area = e
+			if before.get("name") != e["name"] or before.get("threat") != e["threat"]:
+				ui.state.notice.emit(FightWords.area(e), "attention" if e["threat"] in ["Crackdown", "Lockdown"] else "")
+		"Prison":
+			if e["left"] == null and not prison.is_empty():
+				ui.state.notice.emit("You are free to go", "good")
+			prison = {} if e["left"] == null else {"left": float(e["left"]), "block": e["block"], "dug": e["dug"]}
+		"Gun":
+			_gun_did(e["who"], e["what"], mine)
+		"Shots":
+			_shots(e, mine)
+		"Struck":
+			fx.struck(e["who"], e["limb"], e["plate"])
+			if e["who"] == mine:
+				hud.stung()
+		"Swung":
+			fx.swung(e["who"])
+			people.jolt(e["who"], 6.0)
+		"Thrown":
+			fx.thrown(e)
+		"Went":
+			fx.went(e)
+		"Holding":
+			people.hold(e["who"], e["gun"], e["hold"])
+		"Wearing":
+			people.wear(e["who"], e["pieces"], GearLook.paint_from(e["paint"]), GearLook.number_from(e["paint"]))
+		"Slung":
+			people.sling(e["who"], e["guns"])
+		"Fettle":
+			if people.how(e["who"]) == "Up" and e["how"] in HELPLESS:
+				fx.fell(e["who"])
+			people.set_how(e["who"], e["how"])
+		"Wanted":
+			people.set_wanted(e["who"], e["wanted"])
+	_show()
+
+
+## Shots told of together are played as far apart as they were fired.
+func _shots(e: Dictionary, mine: int) -> void:
+	var who: int = e["who"]
+	var burst: Dictionary = e["burst"]
+	var gone := 0
+	for s: Dictionary in burst["shots"]:
+		if s["after"] > gone:
+			await get_tree().create_timer((s["after"] - gone) / 30.0).timeout
+			gone = s["after"]
+		if who == mine and not _owed.is_empty():
+			_owed.pop_front()
+		else:
+			fx.fire(who, people.spec_of(who))
+			if who == mine:
+				_kick(burst["kick"])
+			else:
+				people.jolt(who, burst["kick"])
+		fx.paths(who, s.get("paths", []), people.spec_of(who))
+
+
+func _gun_did(who: int, what: Variant, mine: int) -> void:
+	var name: String = what if what is String else what["type"]
+	if who == mine and name == "LeverMoving" and not gun().is_empty():
+		gun()["mode"] = int(what["value"])
+		ui.state.notice.emit(FightWords.MODES.get(spec()["modes"][gun()["mode"]], ""), "")
+	if who == mine and name == "Jammed":
+		ui.state.notice.emit("Jammed", "danger")
+	if who == mine and name == "NothingToLoad":
+		ui.state.notice.emit("No more rounds for this gun", "attention")
+	people.gun_event(who, name, int(what["value"]) if what is Dictionary and what.get("value") is int else 0)
+	fx.gun_sound(who, name)
+
+
+## The wrist device reads all of this from the interface's own state.
+func _show() -> void:
+	ui.state.take({"fight": {} if not on else {
+		"kit": kit, "record": record, "wrongs": wrongs, "area": area, "round": round_kind, "throw": throw_kind, "person": _entities.body_of(me()),
+		"given_up": people.how(me()) == "GivenUp", "bleeding": hurt["bleeding"].count(true), "blood": hurt["blood"], "act": act},
+		"law": FightWords.law(record) if on else ""})
+
+
+## Buttons on the wrist device come here. Most are requests; a few only change a choice.
+func act(what: String, value: Variant = null) -> void:
+	match what:
+		"round": round_kind = value
+		"throw": throw_kind = value
+		"draw": ask({"type": "Draw", "gun": value})
+		"forgive":
+			ask({"type": "Forgive", "crime": value})
+			wrongs = wrongs.filter(func(w: Dictionary) -> bool: return w["crime"] != value)
+		"shift": ask({"type": "Shift", "on": value})
+		_: ask({"type": what})
+	_show()
