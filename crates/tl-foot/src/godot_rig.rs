@@ -5,7 +5,7 @@
 //! changes under them. Everything else (feet, hands, detail levels) follows from that.
 
 use crate::{
-    anim::{AnimInput, Animator, Bone, Grip, Rig, BONES},
+    anim::{AnimInput, Animator, Bone, Grip, Rig, ToolPose, BONES},
     Ladder,
 };
 use glam::{DQuat, DVec3, Quat, Vec3};
@@ -106,6 +106,10 @@ pub struct PersonRig {
     seat_height: f32,
     floor_vel: Vector3,
     hands: [Option<Grip>; 2],
+    tool: ToolPose,
+    reading: bool,
+    /// Where the hand tool and the slate go.
+    mounts: Option<[Gd<Node3D>; 2]>,
     probe: Option<Callable>,
     /// Time not yet animated.
     owed: f32,
@@ -327,6 +331,38 @@ impl PersonRig {
         self.body.as_ref().map(|b| b.skeleton.clone())
     }
 
+    /// What the right hand does with the hand tool: 0 none, 1 held low, 2 pointed where the person
+    /// looks, 3 mending the suit's left forearm.
+    #[func]
+    pub fn set_tool(&mut self, pose: i32) {
+        self.tool = *[
+            ToolPose::None,
+            ToolPose::Low,
+            ToolPose::Aim,
+            ToolPose::Patch,
+        ]
+        .get(pose as usize)
+        .unwrap_or(&ToolPose::None);
+    }
+
+    /// Holds the left forearm up to read the slate on it.
+    #[func]
+    pub fn set_reading(&mut self, on: bool) {
+        self.reading = on;
+    }
+
+    /// Put the hand tool under this: it stays in the right palm, -Z the way it points.
+    #[func]
+    pub fn tool_mount(&mut self) -> Gd<Node3D> {
+        self.mounts()[0].clone()
+    }
+
+    /// Put the slate under this: its hinge on the left forearm, +X to the wrist, +Y off the arm.
+    #[func]
+    pub fn slate_mount(&mut self) -> Gd<Node3D> {
+        self.mounts()[1].clone()
+    }
+
     /// Moves on by `dt` seconds. Called every frame unless `auto_update` is off.
     #[func]
     pub fn advance(&mut self, dt: f64) {
@@ -338,6 +374,10 @@ impl PersonRig {
         } else {
             self.lag * (-dt / SMOOTH).exp()
         };
+        if let (None, Some(b)) = (expected, &mut self.body) {
+            // Shown until now wherever it was made, before anyone said where it goes.
+            b.animator.reset();
+        }
         self.last_pos = Some(self.motion.pos);
         self.place_node();
 
@@ -350,6 +390,20 @@ impl PersonRig {
 }
 
 impl PersonRig {
+    fn mounts(&mut self) -> [Gd<Node3D>; 2] {
+        if let Some(m) = &self.mounts {
+            return m.clone();
+        }
+        let made = ["ToolMount", "SlateMount"].map(|name| {
+            let mut n = Node3D::new_alloc();
+            n.set_name(name);
+            self.base_mut().add_child(&n);
+            n
+        });
+        self.mounts = Some(made.clone());
+        made
+    }
+
     fn place_node(&mut self) {
         let t = Transform3D::new(
             Basis::from_quaternion(self.motion.rot),
@@ -397,6 +451,8 @@ impl PersonRig {
             left_hand: self.hands[0],
             right_hand: self.hands[1],
             seat_height: self.seat_height,
+            tool: self.tool,
+            reading: self.reading,
         };
         let shown = d3(m.pos + self.lag);
         let ground = self.ground();
@@ -407,6 +463,17 @@ impl PersonRig {
             footfalls.extend(posed.footfalls);
             if i == steps as u32 {
                 body.show(&posed.rot, &posed.pos);
+                for (n, m) in self
+                    .mounts
+                    .iter_mut()
+                    .flatten()
+                    .zip([posed.tool, posed.slate])
+                {
+                    n.set_transform(Transform3D::new(
+                        Basis::from_quaternion(gq(m.rot)),
+                        g3(m.pos),
+                    ));
+                }
             }
         }
         drop(ground);

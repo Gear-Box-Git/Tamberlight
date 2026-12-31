@@ -38,6 +38,12 @@ var motions := {
 	eyes_level = [1.5, 0.2, 5, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t, STAND, 0.0, -0.5)],
 	eyes_seat = [1.0, 0.4, 3, "eyes", func(t): return _go(Course.CHAIR + Vector3(0, 0, -0.4), Vector3.ZERO, t, SEATED, 0.0, -0.8)],
 	eyes_carry = [1.5, 0.2, 5, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.2), t, STAND, 0.0, -0.7)],
+	tool_low = [1.5, 0.13, 8, "front", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t)],
+	tool_run = [1.2, 0.08, 8, "front", func(t): return _go(Vector3(-1.5, 0, 9), Vector3(0, 0, -4.5), t)],
+	tool_aim = [1.0, 0.4, 6, "front", func(t): return _go(Vector3(0, 0, 1), Vector3.ZERO, t, STAND, 0.6 * sin(t * 2), 0.6 * cos(t * 2))],
+	eyes_aim = [1.5, 0.2, 5, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t, STAND, 0.0, -0.1)],
+	eyes_patch = [0.3, 0.3, 5, "eyes", func(t): return _go(Vector3(0, 0, 1), Vector3.ZERO, t, STAND, 0.0, -0.2)],
+	eyes_slate = [0.3, 0.2, 6, "eyes", func(t): return _go(Vector3(0, 0, 1), Vector3.ZERO, t, STAND, 0.0, -0.2)],
 	switch_view = [1.0, 0.07, 8, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t, STAND, 0.0, -0.2)],
 }
 
@@ -86,6 +92,13 @@ func _sheet(motion: String, out: String) -> void:
 		# Fingers forward, palms facing in.
 		rig.set_hands(Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(-0.21, 1.0, -0.42)),
 				Transform3D(Basis(Vector3.BACK, -PI / 2), Vector3(0.21, 1.0, -0.42)))
+	var hands: PersonHands = rig.get_node("Hands")
+	hands.set_process(false)
+	if motion.begins_with("tool") or motion in ["eyes_aim", "eyes_patch"]:
+		hands.show_tool(&"Patch" if motion == "eyes_patch" else &"Beam", motion == "eyes_patch" or motion.ends_with("aim"))
+	hands.wear_slate(UiWristSlate.new().screen_only())
+	if motion == "eyes_slate":
+		hands.slate.open()
 	var cell := get_window().size
 	var sheet := Image.create(cell.x * m[2], cell.y * 2, false, Image.FORMAT_RGB8)
 	var frame := 0
@@ -96,6 +109,7 @@ func _sheet(motion: String, out: String) -> void:
 				eyes.third_person = true
 			frame += 1
 			rig.callv("set_motion", m[4].call(frame * STEP))
+			hands.step(STEP)
 			rig.advance(STEP)
 			if second == "eyes":
 				eyes.follow(STEP)

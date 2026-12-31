@@ -1,6 +1,6 @@
 use super::gait::{Build, Gait};
 use super::ik::{across, aim, ease, ramp, smooth, two_bone};
-use super::{AnimInput, Bone, Grip, Ground, Posed, Rig, BONES};
+use super::{AnimInput, Bone, Grip, Ground, Mount, Posed, Rig, ToolPose, BONES};
 use crate::Ladder;
 use glam::{DQuat, DVec3, Mat3, Quat, Vec3};
 use std::f32::consts::{PI, TAU};
@@ -43,12 +43,23 @@ struct Memory {
     lift_roll: [f32; 2],
     lean: Vec3,
     grip: [(f32, Option<Grip>); 2],
+    tools: Tools,
     look: (f32, f32),
     /// Direction from feet to head when swimming or floating.
     axis: Vec3,
     stroke: f32,
     vel: Vec3,
     ledge: Option<[DVec3; 2]>,
+}
+
+/// How far each pose of the arms has come in, 0..1.
+#[derive(Clone, Copy, Debug, Default)]
+struct Tools {
+    /// Tool in hand at all.
+    out: f32,
+    aim: f32,
+    patch: f32,
+    read: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -127,6 +138,12 @@ const ARM: [[Bone; 4]; 2] = [
 ];
 /// Share of its full length a leg uses before it starts to run out of reach.
 const EASY_REACH: f32 = 0.982;
+/// From the head joint to between the eyes, for a body of ordinary size.
+const EYE: Vec3 = Vec3::new(0.0, 0.06, -0.08);
+/// From the palm to the middle of a grip held in it.
+const GRIP_DEPTH: f32 = 0.03;
+/// Way round the forearm from the elbow's hinge to the slate.
+const SLATE_ROLL: f32 = -2.95;
 const SIDE: [f32; 2] = [-1.0, 1.0];
 
 impl Measures {
@@ -294,6 +311,11 @@ impl Animator {
         }
     }
 
+    /// Forgets the past: the next pose starts fresh wherever the person is.
+    pub fn reset(&mut self) {
+        self.mem = None;
+    }
+
     pub fn update(&mut self, input: &AnimInput, ground: Ground, dt: f32) -> Posed {
         let dt = dt.clamp(1e-4, 0.12);
         let mode = Mode::of(input);
@@ -320,7 +342,7 @@ impl Animator {
         mem.sense(input, dt);
 
         let mut falls = vec![];
-        let plan = match mode {
+        let mut plan = match mode {
             Mode::Ground => {
                 let g = mem.gait.update(input, self.m.build, mem.crouch, ground, dt);
                 falls = g;
@@ -333,11 +355,19 @@ impl Animator {
             Mode::Float => self.floating(&mut mem, dt),
             Mode::Seated => self.seated(&mem, input),
         };
+        // Arms in use bring the shoulders round to where the eyes are.
+        let t = mem.tools;
+        let busy = 1.0
+            - [t.read, t.aim, t.patch]
+                .iter()
+                .fold(1.0, |k, v| k * (1.0 - smooth(*v)));
+        plan.chest = yaw(mem.look.0.clamp(-1.0, 1.0) * 0.7 * busy) * plan.chest;
         let mut out = self.solve(&plan, &mem);
         if changed {
             mem.leave(input);
         }
         self.fade(&mut out, &plan, &mem, mode);
+        self.mount(&mut out, smooth(mem.tools.read));
         out.footfalls = falls;
         mem.remember(&out, input, dt);
         self.mem = Some(mem);
@@ -898,23 +928,22 @@ impl Animator {
             rot[LEG[i][2] as usize] = f.rot;
             rot[LEG[i][3] as usize] = f.toe;
         }
-        let mut pos;
+        let mut pos = self.joints(&rot, pelvis);
+        let busy = self.busy_hands(plan, mem, pos[Head as usize]);
         for i in 0..2 {
             let a = &plan.arms[i];
             let [clavicle, upper, lower, hand] = ARM[i];
-            let (w, grip) = mem.grip[i];
+            let (w, grip) = (smooth(mem.grip[i].0), mem.grip[i].1);
             let mut hold = a.hold;
+            let mut curl = a.curl.max(w);
+            for (g, w, fist) in busy[i] {
+                if w > 0.0 {
+                    hold = Some(self.onto(hold, i, g, w));
+                    curl += (fist - curl) * w;
+                }
+            }
             if let (true, Some(g)) = (w > 0.0, grip) {
-                let to = (g.pos, Some(self.hand_turn(i, g.fingers, g.palm)), w);
-                hold = Some(match a.hold {
-                    // From one hold to another.
-                    Some((p, q, _)) => (
-                        p.lerp(to.0, w),
-                        Some(q.map_or(to.1.unwrap(), |q| q.slerp(to.1.unwrap(), w))),
-                        1.0,
-                    ),
-                    None => to,
-                });
+                hold = Some(self.onto(hold, i, g, w));
             }
             let rest = |d: Bone, e: Bone| (r.at(e) - r.at(d)).normalize();
             let hinge = self.m.elbow_hinge[i];
@@ -940,25 +969,153 @@ impl Animator {
             pos = self.joints(&rot, pelvis);
             if let Some((p, q, w)) = hold {
                 let loose = rot[hand as usize];
-                let held = q.map_or(loose, |q| loose.slerp(q, w));
-                let wrist = pos[hand as usize].lerp(p - held * self.m.palm[i], w);
+                // The hand turns on the forearm, never far, whatever way round the whole arm goes.
+                let wrist_loose = rot[lower as usize].inverse() * loose;
+                let turned = q.unwrap_or(loose);
+                let wrist = pos[hand as usize].lerp(p - turned * self.m.palm[i], w);
+                // An arm held across the chest has its elbow out in front.
+                let chested = if i == 0 {
+                    1.0 - (1.0 - smooth(mem.tools.read)) * (1.0 - smooth(mem.tools.patch))
+                } else {
+                    0.0
+                };
+                let out = Vec3::new(SIDE[i] * 0.55, -0.75, 0.45)
+                    .lerp(Vec3::new(-1.0, -0.35, -0.35), chested);
                 let bent = a.upper - (wrist - pos[upper as usize]).normalize_or_zero() * 0.5;
-                let pole = bent.lerp(plan.chest * Vec3::new(SIDE[i] * 0.55, -0.75, 0.45), w);
+                let reach = (wrist - pos[upper as usize]).normalize_or(a.upper);
+                let square = |v: Vec3| across(v, reach, Vec3::NEG_Y);
+                let pole = square(bent).lerp(plan.chest * out, w);
                 rot[clavicle as usize] = shrug((wrist - pos[upper as usize]).normalize_or(a.upper));
                 pos = self.joints(&rot, pelvis);
-                let (u, l, h) =
-                    two_bone(pos[upper as usize], wrist, pole, self.m.upper, self.m.fore);
+                // Out of reach: the elbow straightens gently and never quite all the way.
+                let from = pos[upper as usize];
+                let (far, most) = (from.distance(wrist), self.m.arm());
+                let (easy, give) = (0.95 * most, 0.045 * most);
+                let eased = if far > easy {
+                    easy + give * (1.0 - (-(far - easy) / give).exp())
+                } else {
+                    far
+                };
+                let wrist = from + (wrist - from) * (eased / far.max(1e-4));
+                let (u, l, h) = two_bone(from, wrist, pole, self.m.upper, self.m.fore);
                 set(&mut rot, u, l, h);
-                rot[hand as usize] = held;
+                let forearm = rot[lower as usize];
+                rot[hand as usize] = match q {
+                    Some(q) => forearm * wrist_loose.slerp(forearm.inverse() * q, w),
+                    None => forearm * wrist_loose,
+                };
             }
-            self.curl(&mut rot, i, a.curl.max(mem.grip[i].0));
+            self.curl(&mut rot, i, curl);
         }
         pos = self.joints(&rot, pelvis);
-        Posed {
+        self.finish(rot, pos)
+    }
+
+    fn finish(&self, rot: Vec<Quat>, pos: Vec<Vec3>) -> Posed {
+        let mut out = Posed {
             rot,
             pos,
+            tool: Mount {
+                pos: Vec3::ZERO,
+                rot: Quat::IDENTITY,
+            },
+            slate: Mount {
+                pos: Vec3::ZERO,
+                rot: Quat::IDENTITY,
+            },
             footfalls: vec![],
+        };
+        self.mount(&mut out, 0.0);
+        out
+    }
+
+    /// Puts the tool in the hand and the slate on the arm, wherever those have ended up.
+    fn mount(&self, out: &mut Posed, read: f32) {
+        let hand = out.rot[Bone::HandR as usize];
+        let (fingers, palm) = self.m.hand[1];
+        out.tool = Mount {
+            pos: out.pos[Bone::HandR as usize] + hand * (self.m.palm[1] + palm * GRIP_DEPTH),
+            rot: hand * aim(Vec3::NEG_Z, Vec3::NEG_X, fingers, palm),
+        };
+        let (elbow, wrist) = (
+            out.pos[Bone::LowerArmL as usize],
+            out.pos[Bone::HandL as usize],
+        );
+        let along = (wrist - elbow).normalize();
+        let hinge = out.rot[Bone::LowerArmL as usize] * self.m.elbow_hinge[0];
+        let up = Quat::from_axis_angle(along, SLATE_ROLL) * across(hinge, along, Vec3::Y);
+        let pos = elbow.lerp(wrist, 0.55) + up * 0.055 * self.m.size;
+        let rot = Quat::from_mat3(&Mat3::from_cols(along, up, along.cross(up)));
+        // Its clip swivels a little, to face the reader.
+        let head = out.rot[Bone::Head as usize];
+        let eye = out.pos[Bone::Head as usize] + head * EYE * self.m.size;
+        let to = rot.inverse() * (eye - (pos + up * 0.08));
+        let swivel = yaw(to.x.atan2(to.z).clamp(-0.6, 0.6) * read);
+        out.slate = Mount {
+            pos,
+            rot: rot * swivel,
+        };
+    }
+
+    /// Changes what a hand holds, by degrees.
+    #[allow(clippy::type_complexity)]
+    fn onto(
+        &self,
+        old: Option<(Vec3, Option<Quat>, f32)>,
+        i: usize,
+        g: Grip,
+        w: f32,
+    ) -> (Vec3, Option<Quat>, f32) {
+        let turn = self.hand_turn(i, g.fingers, g.palm);
+        match old {
+            Some((p, q, was)) if was > 0.0 => (
+                p.lerp(g.pos, w),
+                Some(q.map_or(turn, |q| q.slerp(turn, w))),
+                was.max(w),
+            ),
+            _ => (g.pos, Some(turn), w),
         }
+    }
+
+    /// What the tool and the slate ask of each hand, weakest claim first: grip, weight and fist.
+    fn busy_hands(&self, plan: &Plan, mem: &Memory, head: Vec3) -> [[(Grip, f32, f32); 3]; 2] {
+        let s = self.m.size;
+        let t = mem.tools;
+        let [out, aiming, patch, read] = [t.out, t.aim, t.patch, t.read].map(smooth);
+        let eye = head + plan.head * EYE * s;
+        // Right hand: palm is left of the grip's middle.
+        let tool = |at: Vec3, turn: Quat| Grip {
+            pos: at + turn * Vec3::X * GRIP_DEPTH,
+            fingers: turn * Vec3::NEG_Z,
+            palm: turn * Vec3::NEG_X,
+        };
+        let sight = |v: Vec3| eye + plan.head * v * s;
+        let neck = plan.chest * Vec3::new(0.0, -0.22, 0.05) * s + head;
+        let sway = plan.chest * Vec3::new(0.0, 0.015, -0.06) * mem.apart * (1.0 - 0.5 * mem.run);
+        let low = tool(
+            neck + plan.chest * Vec3::new(0.17, -0.33, -0.27) * s + sway,
+            plan.chest * yaw(0.35) * pitch(-0.45),
+        );
+        let point = Vec3::new(0.09, -0.17, -0.36);
+        let up = tool(sight(point), plan.head * yaw(0.04) * pitch(0.02));
+        let arm = Grip {
+            // Higher for mending, so that the tear is in view.
+            pos: sight(Vec3::new(0.215, -0.225, -0.295).lerp(Vec3::new(0.16, -0.17, -0.35), patch)),
+            fingers: plan.head * Vec3::new(1.0, 0.08, -0.05),
+            palm: plan.head * Vec3::new(0.0, -0.8, -0.6),
+        };
+        // The nozzle sits above the grip, and points at the middle of the forearm.
+        let (at, tear) = (Vec3::new(0.2, -0.07, -0.21), Vec3::new(0.03, -0.17, -0.36));
+        let way = tear - (at + Vec3::Y * 0.08);
+        let mend = tool(
+            sight(at),
+            plan.head * aim(Vec3::NEG_Z, Vec3::Y, way, Vec3::Y),
+        );
+        let none = (low, 0.0, 0.0);
+        [
+            [(arm, 1.0 - (1.0 - patch) * (1.0 - read), 0.75), none, none],
+            [(low, out, 0.85), (up, aiming, 0.85), (mend, patch, 0.85)],
+        ]
     }
 
     /// Bends a leg to put the ankle at `to`, easing off near full stretch and never folding flat.
@@ -1104,9 +1261,15 @@ impl Plan {
 
 impl Memory {
     fn new(input: &AnimInput, m: &Measures, rig: &Rig, mode: Mode) -> Self {
+        let nowhere = Mount {
+            pos: Vec3::ZERO,
+            rot: Quat::IDENTITY,
+        };
         let rest = Posed {
             rot: vec![Quat::IDENTITY; BONES.len()],
             pos: rig.rest.clone(),
+            tool: nowhere,
+            slate: nowhere,
             footfalls: vec![],
         };
         Self {
@@ -1133,6 +1296,7 @@ impl Memory {
             lift_roll: [0.0; 2],
             lean: Vec3::ZERO,
             grip: [(0.0, None); 2],
+            tools: Tools::default(),
             look: (input.look_yaw, input.look_pitch),
             axis: Vec3::Y,
             stroke: 0.0,
@@ -1175,6 +1339,22 @@ impl Memory {
                 _ => {}
             }
             g.0 = (g.0 + if new.is_some() { dt } else { -dt } / 0.25).clamp(0.0, 1.0);
+        }
+        let free = !matches!(self.mode, Mode::Ladder | Mode::Ledge);
+        let tool = if free { input.tool } else { ToolPose::None };
+        let t = &mut self.tools;
+        for (v, on, seconds) in [
+            // Lowered first, then put away.
+            (
+                &mut t.out,
+                tool != ToolPose::None || t.aim.max(t.patch) > 0.0,
+                0.45,
+            ),
+            (&mut t.aim, tool == ToolPose::Aim, 0.22),
+            (&mut t.patch, tool == ToolPose::Patch, 0.6),
+            (&mut t.read, free && input.reading, 0.45),
+        ] {
+            *v = (*v + if on { dt } else { -dt } / seconds).clamp(0.0, 1.0);
         }
         if !matches!(self.mode, Mode::Ground) {
             self.gait.vel += (vel - self.gait.vel) * ease(0.6, dt);

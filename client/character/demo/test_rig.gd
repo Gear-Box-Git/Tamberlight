@@ -18,6 +18,7 @@ func _initialize() -> void:
 	_footfalls()
 	_small_jumps()
 	_rebase()
+	_hands()
 	await _course()
 	print("FAILED: %d" % failed if failed else "all passed")
 	quit(1 if failed else 0)
@@ -180,6 +181,43 @@ func _rebase() -> void:
 
 
 ## Walks the course with the real mover: stairs, ladder, pool, zero-g, chair.
+func _hands() -> void:
+	var person: Node3D = load("res://character/person.tscn").instantiate()
+	person.auto_update = false
+	person.set_ground_probe(_flat)
+	root.add_child(person)
+	person.set_look(BODY, SUIT, true)
+	person.light_layer = 1 << 10
+	var hands: PersonHands = person.get_node("Hands")
+	hands.set_process(false)
+	var run := func(seconds: float) -> void:
+		for i in int(seconds / DT):
+			hands.step(DT)
+			person.set_motion(Vector3.ZERO, Basis.IDENTITY, Vector3.ZERO, 0, 0.0, 0.0)
+			person.advance(DT)
+	run.call(0.5)
+	check(hands.tool == null, "no tool until one is held")
+	hands.show_tool(&"Beam", false)
+	run.call(1.0)
+	var low: float = hands.tool.global_position.y
+	hands.show_tool(&"Beam", true)
+	run.call(1.0)
+	var ahead := -hands.tool.global_basis.z
+	check(hands.tool.global_position.y > low + 0.15 and ahead.z < -0.98, "working lifts the tool and points it ahead (%s)" % ahead)
+	hands.show_tool(&"Patch", true)
+	run.call(9.0)
+	check((-hands.tool.global_basis.z).x < -0.4, "patching points it at the left arm, for as long as it takes")
+	hands.show_tool(&"", false)
+	hands.wear_slate(UiWristSlate.new().screen_only())
+	hands.slate.open()
+	run.call(1.0)
+	var eye: Vector3 = person.eye_transform().origin
+	check(not hands.tool.visible, "the tool is put away")
+	check(hands.slate.global_basis.z.dot((eye - hands.slate.global_position).normalized()) > 0.4, "the open slate faces its wearer")
+	check(hands.slate.find_children("*", "MeshInstance3D", true, false).all(func(m): return m.layers == 1 << 10), "and is lit like the person")
+	person.free()
+
+
 func _course() -> void:
 	var course := Course.new()
 	root.add_child(course)

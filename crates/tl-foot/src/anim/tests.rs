@@ -1,6 +1,6 @@
 //! Checks on the finished pose, joint by joint, never on what the animator thinks it is doing.
 
-use super::{bodies, AnimInput, Animator, Bone, Footfall, Grip, Posed, Rig};
+use super::{bodies, AnimInput, Animator, Bone, Footfall, Grip, Posed, Rig, ToolPose};
 use crate::Ladder;
 use glam::{DQuat, DVec3, Quat, Vec3};
 use std::f64::consts::TAU;
@@ -59,6 +59,8 @@ fn standing() -> AnimInput {
         left_hand: None,
         right_hand: None,
         seat_height: 0.45,
+        tool: ToolPose::None,
+        reading: false,
     }
 }
 
@@ -871,4 +873,130 @@ fn low_frame_rates_and_hitches_do_no_harm() {
             sane(std::slice::from_ref(&f), rig, "slow frames");
         }
     }
+}
+
+/// Runs standing, walking, crouching and floating people looking about, with something in hand.
+fn holding(tool: ToolPose, reading: bool, check: impl Fn(&Frame, &Rig, &str)) {
+    for (name, rig) in &rigs() {
+        for stance in [Stance::Stand, Stance::Crouch, Stance::Float] {
+            for (yaw, pitch) in [
+                (0.0, 0.0),
+                (0.7, 0.3),
+                (-0.7, -0.6),
+                (0.0, -0.9),
+                (0.2, 0.6),
+            ] {
+                let frames = play(rig, 1.5, &floor, |t| AnimInput {
+                    tool,
+                    reading,
+                    look_yaw: yaw,
+                    look_pitch: pitch,
+                    ..walking(1.0, 0.0, stance)(t)
+                });
+                for f in &frames[60..] {
+                    check(
+                        f,
+                        rig,
+                        &format!("{name}, {stance:?}, looking {yaw} {pitch}"),
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_tool_points_where_the_person_looks_and_stays_in_hand() {
+    holding(ToolPose::Aim, false, |f, _, what| {
+        let look = f.pose.rot[Bone::Head as usize] * Vec3::NEG_Z;
+        let off = (f.pose.tool.rot * Vec3::NEG_Z).angle_between(look);
+        assert!(off < 0.12, "{what}: tool points {off:.2} rad away");
+        let top = f.pose.tool.rot * Vec3::Y;
+        assert!(
+            top.dot(f.pose.rot[Bone::Head as usize] * Vec3::Y) > 0.98,
+            "{what}: tool is tilted"
+        );
+    });
+    for tool in [ToolPose::Low, ToolPose::Aim, ToolPose::Patch] {
+        holding(tool, false, |f, _, what| {
+            let gap = f.pose.tool.pos.distance(f.at(Bone::HandR));
+            assert!(
+                gap < 0.13,
+                "{what}, {tool:?}: tool is {gap:.2} m from the wrist"
+            );
+        });
+    }
+}
+
+#[test]
+fn patching_points_the_tool_at_the_left_arm() {
+    holding(ToolPose::Patch, false, |f, _, what| {
+        let (elbow, wrist) = (f.at(Bone::LowerArmL), f.at(Bone::HandL));
+        let (from, dir) = (f.pose.tool.pos, f.pose.tool.rot * Vec3::NEG_Z);
+        // Closest the line of the tool comes to the forearm and hand.
+        let miss = (0..=20)
+            .map(|k| elbow.lerp(wrist, k as f32 / 16.0) - from)
+            .map(|d| d.reject_from(dir).length())
+            .fold(f32::MAX, f32::min);
+        assert!(miss < 0.09, "{what}: tool misses the arm by {miss:.2} m");
+    });
+}
+
+#[test]
+fn the_slate_faces_its_reader() {
+    holding(ToolPose::None, true, |f, _, what| {
+        let head = f.pose.rot[Bone::Head as usize];
+        let eye = f.at(Bone::Head) + head * Vec3::new(0.0, 0.06, -0.08);
+        // Middle of the open screen.
+        let to = f.pose.slate.pos + f.pose.slate.rot * Vec3::Y * 0.08 - eye;
+        let off = to.angle_between(head * Vec3::NEG_Z);
+        assert!(
+            off < 0.7,
+            "{what}: screen is {off:.2} rad off the middle of the view"
+        );
+        // The open screen leans back on its hinge.
+        let faces = f.pose.slate.rot * Quat::from_rotation_x(-0.21) * Vec3::Z;
+        let turned = faces.angle_between(-to);
+        assert!(
+            turned < 0.8,
+            "{what}: screen is turned {turned:.2} rad away"
+        );
+    });
+}
+
+#[test]
+fn taking_out_and_raising_things_is_smooth() {
+    use ToolPose::*;
+    let kinds = [
+        (None, false),
+        (Low, false),
+        (Aim, false),
+        (Patch, false),
+        (None, true),
+        (Low, true),
+    ];
+    let mut faults = Faults::default();
+    for (name, rig) in &rigs() {
+        for a in kinds {
+            for b in kinds {
+                let frames = play(rig, 2.5, &floor, |t| {
+                    let (tool, reading) = if t < 1.3 { a } else { b };
+                    AnimInput {
+                        tool,
+                        reading,
+                        ..walking(1.2, 0.0, Stance::Stand)(t)
+                    }
+                });
+                let pop = worst_pop(&frames[60..]);
+                faults.check(pop.0 < 0.06, || {
+                    let joint = super::BONES[pop.1].1;
+                    format!(
+                        "{name}, {a:?} to {b:?}: joint {joint} jumps {:.3} m in frame {}",
+                        pop.0, pop.2
+                    )
+                });
+            }
+        }
+    }
+    faults.done();
 }

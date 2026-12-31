@@ -42,6 +42,30 @@ pub struct AnimInput {
     pub right_hand: Option<Grip>,
     /// Seat height above the feet when `Seated`.
     pub seat_height: f32,
+    pub tool: ToolPose,
+    /// Looking at the slate on the left forearm.
+    pub reading: bool,
+}
+
+/// What the right hand does with the hand tool. Hands that climb leave it hanging.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ToolPose {
+    #[default]
+    None,
+    /// Held low, out of the way.
+    Low,
+    /// Pointed where the person looks.
+    Aim,
+    /// Pointed at a tear in the suit's left forearm, held up in view.
+    Patch,
+}
+
+/// Where a thing sits, in character space. -Z is the way a tool points and +Y its top;
+/// for the slate +X runs along the arm to the wrist, +Y away from it and +Z to the reader.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mount {
+    pub pos: Vec3,
+    pub rot: Quat,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -65,6 +89,10 @@ pub struct Posed {
     pub rot: Vec<Quat>,
     /// Joint position.
     pub pos: Vec<Vec3>,
+    /// Middle of the hand tool's grip.
+    pub tool: Mount,
+    /// Hinge of the slate, on the forearm.
+    pub slate: Mount,
     /// Things that happened this frame, for sounds and dust.
     pub footfalls: Vec<Footfall>,
 }
