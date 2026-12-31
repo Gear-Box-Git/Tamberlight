@@ -223,7 +223,7 @@ func set_door(door_name: String, open: bool, docked := false) -> void:
 		push_warning("%s has no door '%s'" % [data.name, door_name])
 		return
 	var dock: StringName = String(d.group).replace("door_", "dock_")
-	if _movers.has(dock):
+	if dock != d.group and _movers.has(dock): # a bay ramp has no such name, and only the one motion
 		var out := 1.0 if open and docked else 0.0
 		move_group(dock, out, d.seconds * absf(out - group_value(dock)))
 		open = open and not docked
