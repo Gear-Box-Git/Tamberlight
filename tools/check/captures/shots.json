@@ -1,0 +1,30 @@
+{
+  "size": [1920, 1080],
+  "shots": [
+    {"id": "hangar", "title": "Hangar on Corrin Ring", "references": ["b_hangar"], "guide": "section 9",
+     "palette": ["Hangar wall", "Hangar floor", "Safety yellow (gantries, stands)"],
+     "look_for": ["Room to walk round the Tern", "Dark truss roof, rows of rectangular lights, yellow travelling crane", "Five tall glazed bays in a yellow frame, Ondra outside", "Polished concrete with damp patches and yellow lines", "Hose, tool carts, workbench, stairs, bell nozzle on a stand", "Two or three crew at work", "No fans or intakes (ignore r_hangar)"]},
+    {"id": "cockpit", "title": "Tern cockpit", "references": ["r_in_dray"], "guide": "section 8, Cockpit", "palette": [],
+     "look_for": ["Two worn seats, russet headrests, webbing harness", "Four levers, one per engine", "Gauges, course and load screens legible at 1080p", "Overhead toggles, a few red guards, yellow grab handles", "Horizon and pad visible from the pilot's eye", "Window frames follow the outside model, not the four flat panes in the picture"]},
+    {"id": "descent", "title": "Descent through Oru's air", "references": ["a_fly", "r_city"], "guide": "sections 2, 5, 7, 10",
+     "note": "The guide names no picture of the descent itself. These are the nearest: canyon flight, and Vantry wide.",
+     "palette": ["Oru rock, sunlit", "Oru rock, shade", "Oru haze", "Oru sky near horizon"],
+     "look_for": ["Warm low sun, distance read through layers of tan haze", "Deep canyon with buildings stacked on both walls", "Thin, quiet HUD in Barlow Condensed", "No blue sky, no lens dirt, small bloom only"]},
+    {"id": "pad", "title": "Vantry pad", "references": ["a_dray"], "guide": "section 10",
+     "palette": ["Oru rock, sunlit", "Oru haze", "Dray & Sons"],
+     "look_for": ["Round pad about 60 m across, wet dark slab, low rail", "Yellow-black kerb marks", "Small white hut with a green roof, dolly with a tank", "Tern on wheels, not pads", "Canyon feels over 400 m deep"]},
+    {"id": "street", "title": "Vantry street", "references": ["r_street"], "guide": "sections 5, 10",
+     "palette": ["Vantry sign red", "Vantry sign green"],
+     "look_for": ["Lane 4-5 m wide, wet stone slabs, steps at the end", "Painted signs at different heights, in caps", "Striped awnings, wires and washing overhead", "Open shopfronts lit by bare bulbs", "Sunlight only on the upper walls"]},
+    {"id": "tern_outside", "title": "Tern from outside", "references": ["a_dray", "b_cargo"], "guide": "section 8, Outside proportions",
+     "palette": ["Dray & Sons"],
+     "look_for": ["Forest green band, not teal", "Raised cab, two rounded fins, stub wings", "DRAY & SONS in the band; 117 on fin, side and collar", "Dark heat tile belly, visible seams", "No intakes or fans"]},
+    {"id": "tern_tail", "title": "Tern tail in space", "references": ["b_burn", "b_scan"], "guide": "sections 7, 8",
+     "palette": ["Ondra light band", "Ondra dark band", "Rings, sunlit", "Dray & Sons"],
+     "look_for": ["Four bell nozzles, 2 x 2, in a dark rounded surround", "Three stacked tail lights each side: red, white, red", "Plume: narrow white core, blue-violet edge", "One hard sun, near-black shadows, no nebula"]},
+    {"id": "tern_hold", "title": "Tern hold", "references": ["b_hold"], "guide": "sections 8, 11 (7)", "palette": [],
+     "look_for": ["Belly ramp at the front of the hold, not the open end door in the picture", "Crate straps and tie-downs that look usable"]},
+    {"id": "tern_cabin", "title": "Tern cabin", "references": ["in_dray"], "guide": "sections 8, 11 (8)", "palette": [],
+     "look_for": ["Use the picture for dressing only", "Bunks and galley are separate rooms, as in the cutaway"]}
+  ]
+}

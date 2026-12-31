@@ -1,0 +1,37 @@
+(
+    id: "kit",
+    name: "Kit Tanaka",
+    pronouns: TheyThem,
+    age: 23,
+    home: "sill_camp",
+    works_at: "sill_camp/strip",
+    group: "Sill Camp",
+    role: "Rescue pilot and ice scout",
+    from_artifact: false,
+    look: "Freckled, goggles tan, patched orange snow suit, a string of small carved eels on the zip.",
+    voice: "Bright and breathless. Skips words. Apologises to machines.",
+    wants: "To see something under the ice nobody has seen.",
+    fears: "Leaving someone because the fuel says so.",
+    knows: "Someone has been buying cold-weather food for one, and paying in old Compact coin.",
+    shift: (start: 6, hours: 12),
+    likes: [Rescued, WonRace],
+    dislikes: [Abandoned, Lied],
+    greet: [
+        (id: "kit_greet_a", who: "kit", text: "Hi! Watch the wing, it's wet. It's also on fire a bit. It's fine."),
+        (id: "kit_greet_b", who: "kit", text: "Did you see it? Under the strip? Big shadow. No? It'll be back."),
+    ],
+    warm: [
+        (id: "kit_warm_a", who: "kit", text: "You're on my list. It's a good list. It's who I'd call if I was the one in the hole."),
+    ],
+    cold: [
+        (id: "kit_cold_a", who: "kit", text: "Strip's busy. Sorry. No, I'm not, actually."),
+    ],
+    goodbye: [
+        (id: "kit_goodbye_a", who: "kit", text: "Wag your wings when you're up so I know it's you!"),
+    ],
+    recall: [
+        (Rescued, (id: "kit_recall_rescued", who: "kit", text: "We got them ALL. I've never had all. I wrote it on the wall with the date.")),
+        (Abandoned, (id: "kit_recall_abandoned", who: "kit", text: "I had two on the ice and fuel for one trip. I called you. I just want you to know I called.")),
+        (WonRace, (id: "kit_recall_won_race", who: "kit", text: "I watched you do bend two on a screen the size of a biscuit. I screamed. Halvard dropped a glass.")),
+    ],
+)

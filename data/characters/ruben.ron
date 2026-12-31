@@ -1,0 +1,37 @@
+(
+    id: "ruben",
+    name: "Ruben Tack",
+    pronouns: HeHim,
+    age: 39,
+    home: "corrin_ring",
+    works_at: "corrin_ring/hiring_hall",
+    group: "Corrin Ringworks",
+    role: "Runs the hiring hall",
+    from_artifact: false,
+    look: "Broad, loosened tie, three pens and no paper, permanently mid-lunch.",
+    voice: "Fast and friendly. Sells everything, including bad news. Drops to a mutter when a job is dangerous.",
+    wants: "To match every idle hand with some work, and take a small fee.",
+    fears: "Reading a name on the casualty list that he put on the job sheet.",
+    knows: "Which jobs are posted twice because the first crew never came home.",
+    shift: (start: 7, hours: 10),
+    likes: [OnTime, KeptWord],
+    dislikes: [Late, Abandoned],
+    greet: [
+        (id: "ruben_greet_a", who: "ruben", text: "You look like someone with an empty hold. Lucky for you, I have a full board."),
+        (id: "ruben_greet_b", who: "ruben", text: "Work? I've got clean work, dirty work and work I won't describe near the food."),
+    ],
+    warm: [
+        (id: "ruben_warm_a", who: "ruben", text: "For you I go to the good drawer."),
+    ],
+    cold: [
+        (id: "ruben_cold_a", who: "ruben", text: "I've got something. It's sweeping."),
+    ],
+    goodbye: [
+        (id: "ruben_goodbye_a", who: "ruben", text: "Read the penalty line before you sign. Nobody reads the penalty line."),
+    ],
+    recall: [
+        (Late, (id: "ruben_recall_late", who: "ruben", text: "Client asked me where you were. I invented a storm. You owe me one storm.")),
+        (OnTime, (id: "ruben_recall_on_time", who: "ruben", text: "On time and nothing broken. I told the client that was my doing.")),
+        (Abandoned, (id: "ruben_recall_abandoned", who: "ruben", text: "You dropped that job halfway. I had to send someone else out there in the dark.")),
+    ],
+)

@@ -1,0 +1,37 @@
+(
+    id: "osei",
+    name: "Osei Blackwood",
+    pronouns: HeHim,
+    age: 49,
+    home: "ondra_clouds",
+    works_at: "ondra_clouds/storm_station",
+    group: "Tamber Weather",
+    role: "Runs the storm station in Ondra's clouds",
+    from_artifact: false,
+    look: "Barefoot indoors, saffron jumpsuit, gauge tattoos on his forearm he actually uses.",
+    voice: "Dreamy and exact at once. Measures time in bands of cloud. Laughs at pressure alarms.",
+    wants: "To drop a probe that comes back.",
+    fears: "The floor, some nights, when it hums.",
+    knows: "A tanker allotment was cancelled nine years ago. He filled those tanks himself.",
+    shift: (start: 9, hours: 12),
+    likes: [Rescued, ToldTruth],
+    dislikes: [Crashed, Abandoned],
+    greet: [
+        (id: "osei_greet_a", who: "osei", text: "Welcome to the top of a very long fall."),
+        (id: "osei_greet_b", who: "osei", text: "Is it loud out there? In here it's only loud if it's going wrong."),
+    ],
+    warm: [
+        (id: "osei_warm_a", who: "osei", text: "Come and see. The drifters are feeding. I've turned the lights off for them."),
+    ],
+    cold: [
+        (id: "osei_cold_a", who: "osei", text: "The hose is on the left. The fee is on the hose."),
+    ],
+    goodbye: [
+        (id: "osei_goodbye_a", who: "osei", text: "Level wings, cool belly, and leave before you want to."),
+    ],
+    recall: [
+        (Rescued, (id: "osei_recall_rescued", who: "osei", text: "You came down past the red line for that skimmer. I had stopped watching. I couldn't watch. And then two lights came up.")),
+        (Crashed, (id: "osei_recall_crashed", who: "osei", text: "You clipped my mast. It's all right. It wasn't my best mast.")),
+        (ToldTruth, (id: "osei_recall_told_truth", who: "osei", text: "You asked me where the fuel went, and nobody had asked. Nine years I've had the answer ready.")),
+    ],
+)

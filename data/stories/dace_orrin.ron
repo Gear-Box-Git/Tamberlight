@@ -1,0 +1,339 @@
+(
+    id: "dace_orrin",
+    title: "Dace Orrin, Alive",
+    person: "dace",
+    job: BountyHunting,
+    paid_by: "compact_marshals",
+    pay: 17250,
+    no_pay_if: ["let_go"],
+    summary: "Bring in the man who killed a marshal. He knows you are coming, and he would like you to hear something first.",
+    truth: "Dace Orrin recorded the order that left the Patience without fuel. Marshal Reyes died in an airlock fault, and the warrant was written before anyone looked.",
+    start: "warrant",
+    beats: [
+        (
+            id: "warrant",
+            title: "Seventeen thousand",
+            place: "corrin_ring/marshals_office",
+            minutes: 7,
+            goal: (Talk, "ilse", 1),
+            objective: "Take the warrant from Marshal-Captain Maddock",
+            say: [
+                (lines: [
+                    (id: "do_warrant_01", who: "ilse", text: "Dace Orrin. Signals officer on the Patience. Nine years ago he killed a marshal, Tobiah Reyes, and ran. Tobiah trained me."),
+                    (id: "do_warrant_02", who: "ilse", text: "I want him alive. Not because I'm kind. I want to ask him why, and I want to be looking at him."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "do_warrant_03", who: "ilse", text: "Last seen near Sill. He's careful, he's clever with radios, and he has nothing left to lose. Take a stun gun and a warm coat."),
+                ]),
+            ],
+            next: To("ask"),
+        ),
+        (
+            id: "ask",
+            title: "Food for one",
+            place: "sill_camp/the_thaw",
+            minutes: 11,
+            goal: (Talk, "halvard", 1),
+            objective: "Ask around Sill Camp for a man who keeps to himself",
+            say: [
+                (lines: [
+                    (id: "do_ask_01", who: "halvard", text: "Haven't seen him. That's what I tell people. I've told it to four, now. Two of them were rude."),
+                    (id: "do_ask_02", who: "kit", text: "There's this one order. Beans, batteries, lamp oil, for one. I drop it on a rock past the geysers and there's old Compact coin under the rock."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "do_ask_03", who: "halvard", text: "He fixed our radio, the winter it broke. Came in the night and left it working. So. Bring him back the way you find him."),
+                ]),
+            ],
+            next: To("trail"),
+        ),
+        (
+            id: "trail",
+            title: "Past the geysers",
+            place: "sill/geyser_field",
+            minutes: 12,
+            goal: (Scan, "footprint", 5),
+            objective: "Follow a week-old trail across the geyser field",
+            say: [
+                (lines: [
+                    (id: "do_trail_01", who: "kit", text: "I'll talk you in. Go when they stop hissing. Don't go when they start. It's easy to mix those up, so, don't."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "do_trail_02", who: "kit", text: "He walks in the melt so it freezes over behind him. That's so clever. I'm not on his side. It's just clever."),
+                ]),
+            ],
+            retry: "The geysers have covered that stretch. Pick up the trail on the far side.",
+            next: To("trap"),
+        ),
+        (
+            id: "trap",
+            title: "A polite sort of trap",
+            place: "sill/crevasse_mouth",
+            minutes: 12,
+            goal: (Fix, "tripwire", 3),
+            objective: "Get past three traps without setting them off",
+            say: [
+                (lines: [
+                    (id: "do_trap_01", who: "dace", text: "That's close enough. You're standing on the first one. It's a flash and a loud noise. The next two aren't."),
+                    (id: "do_trap_02", who: "dace", text: "I'm on a relay, so don't bother looking for me. I'm just curious how you do it. The last one threw a rock."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "do_trap_03", who: "dace", text: "You put the pin back in. Nobody puts the pin back in. All right. Go inside. Mind the shelf, and don't touch the blue reel."),
+                ]),
+            ],
+            retry: "Bright light, loud noise, sore head. He has reset it. He sounds sorry about it.",
+            next: To("cabin"),
+        ),
+        (
+            id: "cabin",
+            title: "The blue reel",
+            place: "sill_camp/crevasse_cabin",
+            minutes: 10,
+            goal: (Find, "recording", 1),
+            objective: "Search Dace's cabin",
+            say: [
+                (lines: [
+                    (id: "do_cabin_01", who: "dace", text: "You touched the blue reel. Everyone would. It's half of something. Press the green key."),
+                    (id: "do_cabin_02", who: "dace", text: "That's me, nine years younger. 'Corrin, this is Patience, where is our fuel?' Eleven times. I counted them for the inquiry. Then nobody asked."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "do_cabin_03", who: "dace", text: "The other half has the answer on it, and the voice that gave it. It's in a relay box on Hale. I can't get to it. I'm rather well known."),
+                ]),
+            ],
+            next: To("offer"),
+        ),
+        (
+            id: "offer",
+            title: "A better offer",
+            place: "sill_camp/crevasse_cabin",
+            minutes: 7,
+            goal: (Talk, "dace", 1),
+            objective: "Hear what Dace Orrin has to say",
+            say: [
+                (lines: [
+                    (id: "do_offer_01", who: "dace", text: "I'm in my ship and it's warm, so this is me being honest, not me being stuck. I can pay you nine thousand to be slow."),
+                    (id: "do_offer_02", who: "dace", text: "Or don't take the money. Just get the other half before you hand me over. Reyes was going to. The airlock on that cutter had been failing for a month."),
+                ]),
+            ],
+            done: [
+            ],
+            next: Choice("What do you tell him?", [
+                (id: "hear", text: "You'll listen to the other half. No promises about after.", to: Beat("chase"), facts: ["will_listen"], regard: [("dace", 1)]),
+                (id: "money", text: "Take the nine thousand and be slow.", to: Beat("chase"), facts: ["took_bribe"], regard: [("dace", -1), ("ilse", -2)], money: (from: "dace", to: "player", credits: 9000)),
+                (id: "no", text: "You're coming in. Tell it to the marshal.", to: Beat("chase"), facts: ["refused"], regard: [("ilse", 1)]),
+            ]),
+        ),
+        (
+            id: "chase",
+            title: "Out over the ice",
+            place: "sill/upper_air",
+            minutes: 14,
+            goal: (Disable, "orrin_ship", 1),
+            objective: "Stop Dace's ship without killing him",
+            say: [
+                (only_if: "will_listen", lines: [
+                    (id: "do_chase_01", who: "dace", text: "I believe you. I'm still going to run. It's been nine years, my hands just do it."),
+                ]),
+                (only_if: "took_bribe", lines: [
+                    (id: "do_chase_02", who: "dace", text: "You took the money and you're still behind me. I'd be angry, but I did rather expect it."),
+                ]),
+                (only_if: "refused", lines: [
+                    (id: "do_chase_03", who: "dace", text: "Fair enough. Straight answer. Catch me, then."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "do_chase_04", who: "dace", text: "That's my engine. That was a very neat shot. All right. All right. I'm tired. Come aboard. The lock's good on this one, I check it every day."),
+                ]),
+            ],
+            retry: "He has slipped you in the cloud. His plume is easy to find, and he is low on fuel.",
+            next: To("board"),
+        ),
+        (
+            id: "board",
+            title: "Hands where you can see them",
+            place: "sill/orrin_ship",
+            minutes: 10,
+            goal: (Arrest, "dace", 1),
+            objective: "Board the ship and arrest Dace Orrin",
+            say: [
+                (lines: [
+                    (id: "do_board_01", who: "dace", text: "I've put the gun outside. That's it going past the window. Can I bring the reel? It's all I've got that's mine."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "do_board_02", who: "dace", text: "Nobody's been in the same room as me since spring. You're very loud. No, don't stop."),
+                ]),
+            ],
+            next: To("cell"),
+        ),
+        (
+            id: "cell",
+            title: "The long way round",
+            place: "player_ship/cell",
+            minutes: 7,
+            goal: (Talk, "dace", 1),
+            objective: "Talk to your prisoner on the flight back",
+            say: [
+                (lines: [
+                    (id: "do_cell_01", who: "dace", text: "She sang, you know. The Patience. When the coolers ran down, the whole hull hummed one note. I still can't sleep without a fan on."),
+                    (id: "do_cell_02", who: "dace", text: "The voice on the other half is an old lady's now. She's got a stick. I'm not after her blood. I just want it played to the end, once, in a room."),
+                ]),
+            ],
+            done: [
+            ],
+            next: Choice("Where do you take him?", [
+                (id: "proof", text: "To the relay on Hale, for the other half.", to: Beat("relay"), facts: ["got_proof"], regard: [("dace", 2)]),
+                (id: "straight", text: "Straight to Marshal Maddock.", to: Beat("handover"), facts: ["straight_in"], regard: [("ilse", 1)]),
+                (id: "loose", text: "Nowhere. Give him a day's start.", to: Beat("loose"), facts: ["let_go"], regard: [("dace", 2), ("ilse", -2)]),
+            ]),
+        ),
+        (
+            id: "relay",
+            title: "Relay nineteen",
+            place: "hale/relay_nineteen",
+            minutes: 14,
+            goal: (Find, "recording", 2),
+            objective: "Recover the second half of the recording from an old relay",
+            say: [
+                (lines: [
+                    (id: "do_relay_01", who: "dace", text: "Nineteen's the ugly one with the bent mast. The box is behind the box. I was pleased with that at the time."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "do_relay_02", who: "perpetua", text: "'Tell the Patience her fuel is late. Tell the Bastion she's coming home. It's for a month. People are hungry. Do it.'"),
+                    (id: "do_relay_03", who: "dace", text: "That's it. That's the whole of it. She sounds so tired, doesn't she? I always forget that. I'd made her sound crueller."),
+                ]),
+            ],
+            retry: "Metal dust has got into the box. Clean the contacts and try again.",
+            next: To("playback"),
+        ),
+        (
+            id: "playback",
+            title: "Played to the end",
+            place: "corrin_ring/marshals_office",
+            minutes: 13,
+            goal: (Deliver, "recording", 2),
+            objective: "Bring Dace and both reels to the marshal",
+            say: [
+                (lines: [
+                    (id: "do_playback_01", who: "ilse", text: "Sit down, Mr Orrin. No, the good chair. Let's hear it."),
+                    (id: "do_playback_02", who: "ilse", text: "That warrant was stamped at 06:00. We found Tobiah at 09:20. I've been looking at those two numbers for nine years. I never said them aloud."),
+                    (id: "do_playback_03", who: "perpetua", text: "You needn't send for me. I was told. That's my voice. I fed eleven thousand people that winter, and I killed thirty-five. I've never got it to come out even."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "do_playback_04", who: "dace", text: "Thank you. That's all. I thought I'd have more to say."),
+                ]),
+            ],
+            next: To("verdict"),
+        ),
+        (
+            id: "handover",
+            title: "By the book",
+            place: "corrin_ring/marshals_office",
+            minutes: 13,
+            goal: (Deliver, "dace", 1),
+            objective: "Hand Dace over and give a statement",
+            say: [
+                (lines: [
+                    (id: "do_handover_01", who: "ilse", text: "Alive, and walking. Good. You'll be paid. Statement first. Tell me everything he said, even the parts you think are lies."),
+                    (id: "do_handover_02", who: "ilse", text: "He told you about the airlock. Did he say how long it had been failing? A month. That's in the cutter's log. I found it last night."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "do_handover_03", who: "ilse", text: "The stamp on this warrant is three hours older than the body. I can't unsee that. I need you in the room tomorrow."),
+                ]),
+            ],
+            next: To("verdict"),
+        ),
+        (
+            id: "loose",
+            title: "A day's start",
+            place: "sill/upper_air",
+            minutes: 12,
+            goal: (Reach, "hale_relay_beacon", 1),
+            objective: "Cover Dace's tracks and follow his signal",
+            say: [
+                (lines: [
+                    (id: "do_loose_01", who: "dace", text: "A day. Nobody's given me a day since Idris. I'll spend it well. Keep an ear on this frequency."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "do_loose_02", who: "dace", text: "This is Dace Orrin, on every channel I know, and I know them all. I'm going to play you something. It's in two halves. Please listen to the end."),
+                    (id: "do_loose_03", who: "ilse", text: "Every radio on the Ring just played it. Every one. You let him go, didn't you? Get in here. Bring nothing sharp."),
+                ]),
+            ],
+            next: To("verdict"),
+        ),
+        (
+            id: "verdict",
+            title: "In a room",
+            place: "corrin_ring/marshals_office",
+            minutes: 8,
+            goal: (Talk, "ilse", 1),
+            objective: "Tell the hearing what should happen now",
+            say: [
+                (lines: [
+                    (id: "do_verdict_01", who: "ilse", text: "He ran from a warrant that should never have been typed. She moved the money that emptied a warship and fed a system. I've got two chairs and one law."),
+                ]),
+                (only_if: "got_proof", lines: [
+                    (id: "do_verdict_02", who: "ilse", text: "And I've got both halves of a recording, because you went and fetched it."),
+                ]),
+                (only_if: "straight_in", lines: [
+                    (id: "do_verdict_03", who: "ilse", text: "And I've got half a recording and an airlock log. It'll do. It would've been easier with the rest."),
+                ]),
+                (only_if: "let_go", lines: [
+                    (id: "do_verdict_04", who: "ilse", text: "And I've got you, who owes me a prisoner. We'll come to that."),
+                ]),
+            ],
+            done: [
+            ],
+            next: Choice("What do you ask the hearing for?", [
+                (id: "clear", text: "Clear Dace, and try Perpetua Lisle in the open.", to: End("open_court"), facts: ["lisle_tried"], regard: []),
+                (id: "both", text: "Clear Dace, and let Perpetua put it right in her own name.", to: End("repair"), facts: ["lisle_repairs"], regard: []),
+                (id: "bury", text: "Clear Dace quietly. The system can't lose the Ring's head this year.", to: End("quiet"), facts: ["lisle_kept"], regard: []),
+            ]),
+        ),
+    ],
+    endings: [
+        (
+            id: "open_court",
+            title: "An open door",
+            text: "She walks to the court without her stick. The hall is split down the middle and stays that way for years. Dace sits at the back, and when the hull tape is played he hums along with it.",
+            news: "Orrin cleared after nine years. Harbour Board chair stands trial over the Patience.",
+            regard: [("dace", 2), ("ilse", 2), ("perpetua", -3), ("ames", 1)],
+            remember: [("dace", ToldTruth), ("ilse", Arrested), ("perpetua", ToldTruth)],
+        ),
+        (
+            id: "repair",
+            title: "In her own name",
+            text: "She reads thirty-five names into the record and sells her house on the rim for the families. The Board asks her to stay. She says no, twice. Dace gets the radio room at the Bastion, with a fan.",
+            news: "Orrin cleared. Perpetua Lisle resigns and names the thirty-five.",
+            regard: [("dace", 2), ("ilse", 1), ("perpetua", 1), ("nash", 1), ("hana", 1)],
+            remember: [("dace", ToldTruth), ("ilse", Arrested), ("perpetua", ToldTruth)],
+        ),
+        (
+            id: "quiet",
+            title: "The usual reasons",
+            text: "The pardon is one line long and dated on a holiday. Dace reads it standing up. Everything runs as it did before, which was the point, and the marshal keeps the warrant in her drawer.",
+            news: "Compact withdraws an old warrant. No further comment.",
+            regard: [("dace", -1), ("ilse", -1), ("perpetua", 2)],
+            remember: [("dace", Lied), ("ilse", Arrested), ("perpetua", KeptWord)],
+        ),
+    ],
+)

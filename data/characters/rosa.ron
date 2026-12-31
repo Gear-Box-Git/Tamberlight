@@ -1,0 +1,38 @@
+(
+    id: "rosa",
+    name: "Rosa Okell",
+    pronouns: SheHer,
+    age: 52,
+    home: "corrin_ring",
+    works_at: "corrin_ring/repair_dock",
+    group: "Corrin Ringworks",
+    role: "Runs the repair dock",
+    from_artifact: true,
+    look: "Short grey-black curls under a cap, burn scar on the left forearm, orange Ringworks overalls with a rag always in one pocket.",
+    voice: "Low and quick. Dry. Asks a question, then answers it herself. Softens only when somebody is hurt.",
+    wants: "One week in which every ship leaves her dock better than it came in and stays that way.",
+    fears: "Signing off a repair that kills somebody.",
+    knows: "She patched the Patience's last escort and was told to hurry.",
+    shift: (start: 6, hours: 10),
+    likes: [ToldTruth, Paid],
+    dislikes: [Crashed, Lied],
+    greet: [
+        (id: "rosa_greet_a", who: "rosa", text: "What did you do to it this time?"),
+        (id: "rosa_greet_b", who: "rosa", text: "Bay's open. Wipe your boots, I just did that floor."),
+    ],
+    warm: [
+        (id: "rosa_warm_a", who: "rosa", text: "There you are. I kept a good nozzle back for you, don't tell the others."),
+    ],
+    cold: [
+        (id: "rosa_cold_a", who: "rosa", text: "You can wait your turn like everyone else."),
+    ],
+    goodbye: [
+        (id: "rosa_goodbye_a", who: "rosa", text: "Bring it back in one piece. Or at least bring back all the pieces."),
+    ],
+    recall: [
+        (Crashed, (id: "rosa_recall_crashed", who: "rosa", text: "You landed that ship on its face. I had to straighten the ladder with a hammer.")),
+        (Rescued, (id: "rosa_recall_rescued", who: "rosa", text: "I heard you went back for somebody. That's worth more to me than a clean hull.")),
+        (ToldTruth, (id: "rosa_recall_told_truth", who: "rosa", text: "You told me you hit the gate. Most people tell me the gate hit them. I like you better.")),
+        (Lied, (id: "rosa_recall_lied", who: "rosa", text: "Micro-meteor, you said. It had paint on it. Yellow paint. Off my crane.")),
+    ],
+)

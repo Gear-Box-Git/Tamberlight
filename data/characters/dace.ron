@@ -1,0 +1,37 @@
+(
+    id: "dace",
+    name: "Dace Orrin",
+    pronouns: HeHim,
+    age: 43,
+    home: "sill_camp",
+    works_at: "sill_camp/crevasse_cabin",
+    group: "None",
+    role: "Wanted man, once signals officer on the Patience",
+    from_artifact: true,
+    look: "Gaunt, grey-streaked beard, Ostrell greatcoat with the badges cut off, two fingers splinted.",
+    voice: "Rusty from not talking. Precise about times and frequencies. Bitter humour, no self-pity.",
+    wants: "Someone to play the recording to the end.",
+    fears: "Being believed too late to matter.",
+    knows: "Whose voice gave the order that left the Patience without fuel.",
+    shift: (start: 20, hours: 8),
+    likes: [ToldTruth, KeptWord],
+    dislikes: [Arrested, Lied],
+    greet: [
+        (id: "dace_greet_a", who: "dace", text: "You're the first in a month to knock."),
+        (id: "dace_greet_b", who: "dace", text: "Say your name and what frequency you came in on. Habit."),
+    ],
+    warm: [
+        (id: "dace_warm_a", who: "dace", text: "I'd know your engine anywhere. I listen for it now."),
+    ],
+    cold: [
+        (id: "dace_cold_a", who: "dace", text: "I've nothing to say that you'd write down."),
+    ],
+    goodbye: [
+        (id: "dace_goodbye_a", who: "dace", text: "Go out the way you came. The other way is where I put the mines."),
+    ],
+    recall: [
+        (ToldTruth, (id: "dace_recall_told_truth", who: "dace", text: "You played it. In front of her. I heard my own voice, nine years younger, asking for fuel.")),
+        (Arrested, (id: "dace_recall_arrested", who: "dace", text: "You brought me in breathing. I complained at the time. I withdraw it.")),
+        (KeptWord, (id: "dace_recall_kept_word", who: "dace", text: "You said a day's start and you gave me a day's start.")),
+    ],
+)
