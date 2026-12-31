@@ -4,11 +4,11 @@ extends RefCounted
 ## with the real game, the demo and the tests. A missing fact stays null or empty and the
 ## screens leave it out: never show a made-up number.
 
-signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "context", "party", "connected", "retrying"
+signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "social", "context", "party", "connected", "retrying"
 signal said(line: Dictionary) ## {"who", "text", "channel", "kind": "speech|chat|sound|system"}
 signal notice(text: String, tone: String)
 
-## "menu", "foot" or "pilot"
+## "menu", "foot", "pilot" or "gunner"
 var context := "menu"
 var connected := false
 ## Playing alone, in a world that stops when we leave it.
@@ -51,6 +51,8 @@ var person := {}
 ##  "cargo": {"crates", "room", "kg", "balance" -1..1}, "parts": [{"name", "state" 0..1, "note"}],
 ##  "power": {"used", "total"}}
 var ship := {}
+## Ship combat, empty when there is none. Made by crates/tl-client/src/combat.rs.
+var combat := {}
 ## Inertial dampeners, for the ship and the suit.
 var dampeners := true
 ## [{"name", "tone", "x": right m, "y": ahead m}]
@@ -76,6 +78,11 @@ var here := "" ## place id
 ## Shops, player contracts and trade, as crates/tl-client/src/deals.rs makes it: "open" once the server
 ## has them switched on, then "shop", "stalls", "contracts" and "swap" as each is asked for.
 var deals := {}
+## Workshops and bases, as client/bases/making.gd keeps it: "open" once the server has them switched on.
+var making := {}
+## Friends, party and company, as crates/tl-client/src/social.rs makes it: "open" once the server has them
+## switched on, the fields of `Circle` in crates/tl-core/src/social.rs, and "roster" once asked for.
+var social := {}
 var raiders: Array = [] ## [[from id, to id]]
 
 
@@ -100,5 +107,7 @@ func take(from: Dictionary) -> void:
 			"context": changed.emit("context")
 			"terminal": changed.emit("terminal")
 			"deals": changed.emit("deals")
+			"making": changed.emit("making")
+			"social": changed.emit("social")
 			"connected": changed.emit("connected")
 			"retrying": changed.emit("retrying")

@@ -1,0 +1,302 @@
+//! Joins `tl-combat` to the game: whose hands are on what, who sees and hears it, money and saves.
+//! Every function here does nothing while combat is off.
+
+use super::*;
+use crate::save::KIND_SYSTEMS;
+use tl_combat::{decode, encode, Ask, Bill, Combat, Happened, RaiderData, ShipNow, Tell, To};
+use tl_ledger::parcel::Parcel;
+
+/// What being fetched costs a crew whose ship blew up, credits. Never more than they have.
+const RESCUE: i64 = 400;
+/// The least fuel a ship comes home with, as a part of its tanks.
+const TOPPED: f64 = 0.25;
+
+impl<S: Storage> Game<S> {
+    pub(super) fn start_combat(&mut self) -> Result<(), String> {
+        let saved: HashMap<String, Vec<u8>> = self.jobs.ledger_mut().records(KIND_SYSTEMS).map_err(|e| e.to_string())?.into_iter().collect();
+        let mut combat = Combat::new(self.specs.clone(), RaiderData::builtin(), rand::random());
+        for (id, s) in &self.ships {
+            combat.add(*id, &self.ship_name(s), &s.model, saved.get(&key(s.item)).map(Vec::as_slice));
+        }
+        self.combat = Some(combat);
+        Ok(())
+    }
+
+    /// Ships from another server arrive as damaged as they left.
+    pub(super) fn take_in_damage(&mut self, parcel: &Parcel) {
+        let Some(mut combat) = self.combat.take() else { return };
+        for (_, k, bytes) in parcel.records.iter().filter(|r| r.0 == KIND_SYSTEMS) {
+            if let Some((id, s)) = self.ships.iter().find(|(_, s)| key(s.item) == *k) {
+                combat.add(*id, &self.ship_name(s), &s.model, Some(bytes));
+            }
+        }
+        self.combat = Some(combat);
+    }
+
+    fn ship_name(&self, s: &Ship) -> String {
+        let model = self.specs.get(&s.model).map_or(s.model.as_str(), |m| &m.name);
+        self.people.get(&s.owner).map_or(model.into(), |p| format!("{}'s {model}", p.name))
+    }
+
+    /// Whoever sits in a ship may be working a gun in it, whether or not they fly.
+    pub(super) fn hands_on(&mut self, who: AccountId, control: &Control) {
+        let (Some(combat), Control::Pilot(p)) = (&mut self.combat, control) else { return };
+        let Some(me) = self.people.get(&who) else { return };
+        if let Some(seat) = &me.seat {
+            combat.control(seat.ship, me.id, p);
+        } else if let FrameId::Interior(ship) = me.foot.frame {
+            combat.control(ship, me.id, p);
+        }
+    }
+
+    // Requests
+
+    pub(super) fn is_combat_panel(&self, target: EntityId, point: &str) -> bool {
+        self.combat.is_some() && point.starts_with("term_") && self.ships.contains_key(&target)
+    }
+
+    pub(super) fn use_panel(&mut self, who: AccountId, ship: EntityId, name: &str) -> Result<(), Refusal> {
+        let me = &self.people[&who];
+        if me.foot.frame != FrameId::Interior(ship) {
+            return Err(Refusal::TooFar);
+        }
+        if me.seat.is_some() || self.work.carried_by(who).is_some() {
+            return Err(Refusal::Busy);
+        }
+        let combat = self.combat.as_mut().ok_or(Refusal::Invalid)?;
+        combat.use_panel(ship, me.id, me.foot.pos, name)?.then_some(()).ok_or(Refusal::Invalid)
+    }
+
+    pub(super) fn combat_ask(&mut self, who: AccountId, tx: TxId, bytes: &[u8]) -> Result<(), Refusal> {
+        let combat = self.combat.as_mut().ok_or(Refusal::Invalid)?;
+        let ask: Ask = decode(bytes).ok_or(Refusal::Invalid)?;
+        let me = &self.people[&who];
+        let FrameId::Interior(ship) = me.foot.frame else { return Err(Refusal::TooFar) };
+        match ask {
+            Ask::Target(Some(t)) if !me.known.contains(&t) => return Err(Refusal::Gone),
+            Ask::Order(tl_systems::Order::Start(_)) | Ask::FixHere if self.work.carried_by(who).is_some() => return Err(Refusal::Busy),
+            _ => {}
+        }
+        match combat.ask(ship, me.id, ask)? {
+            None => Ok(()),
+            Some(bill @ Bill::Repair { price, .. }) => self.repair(who, tx, ship, bill, price),
+            Some(Bill::Tow { price, .. }) => {
+                // Moved first: a server that dies in between has towed for nothing, not charged for it.
+                self.bring_home(ship);
+                self.charge(who, tx, price, Vec::new()).map(|_| ())
+            }
+        }
+    }
+
+    fn repair(&mut self, who: AccountId, tx: TxId, ship: EntityId, bill: Bill, price: i64) -> Result<(), Refusal> {
+        let combat = self.combat.as_ref().ok_or(Refusal::Invalid)?;
+        // Someone who cannot pay it all gets it for what they have, but only if she cannot fly:
+        // nobody is ever stuck.
+        let (sys, spec) = combat.systems(ship).ok_or(Refusal::Gone)?;
+        if self.jobs.ledger().credits(who) < price && sys.status(spec) == tl_systems::Status::Working {
+            return Err(Refusal::NotAllowed);
+        }
+        let record = combat.record_mended(ship).map(|r| RecordChange::put(KIND_SYSTEMS, key(self.ships[&ship].item), r));
+        self.charge(who, tx, price, record.into_iter().collect())?;
+        if let Some(c) = &mut self.combat {
+            c.paid(bill);
+        }
+        Ok(())
+    }
+
+    fn charge(&mut self, who: AccountId, tx: TxId, price: i64, records: Vec<RecordChange>) -> Result<i64, Refusal> {
+        let mut ctx = Ctx::new(tx, self.now);
+        ctx.records = records;
+        self.jobs.fine(ctx, who, price).map_err(|e| refusal("a combat bill", e))
+    }
+
+    /// Whole again in a hangar at Corrin, with everybody and everything still inside.
+    fn bring_home(&mut self, id: EntityId) {
+        let Some(s) = self.ships.get(&id) else { return };
+        let (item, was_at) = (s.item, s.at);
+        if let Some(i) = was_at {
+            self.stations[i].tower.left(item);
+            self.report(Fact::Left { ship: item, station: self.stations[i].key });
+        }
+        if let Some(c) = &mut self.combat {
+            c.renew(id);
+        }
+        let s = &self.ships[&id];
+        let spec = &self.specs[&s.model];
+        let mut state = ShipState::new(self.berth(spec), spec);
+        state.fuel = s.state.fuel.max(spec.fuel_capacity * TOPPED);
+        state.cargo = s.state.cargo;
+        let pad = self.stations[0].pad_under(&self.world, &state.pose, self.tick);
+        if let Some(pad) = pad {
+            self.stations[0].park(item, pad);
+        }
+        let levers = PilotInput { mode: state.visible.mode, gear_down: true, ..PilotInput::default() };
+        let s = self.ships.get_mut(&id).expect("just seen");
+        (s.state, s.levers, s.at) = (state, levers, pad.map(|_| 0));
+        s.was = Was { down: pad.is_some(), ..Was::default() };
+        self.record_place(id, pad.map(|_| 0));
+        if pad.is_some() {
+            self.tower_says(0, id, TowerLine::Landed);
+            self.report(Fact::Landed { ship: item, station: self.stations[0].key });
+        }
+    }
+
+    // Time
+
+    pub(super) fn step_combat(&mut self) {
+        let Some(mut combat) = self.combat.take() else { return };
+        // Between rooms with no door in the model, the way is always open.
+        let opens: Vec<_> = self
+            .ships
+            .values()
+            .map(|s| {
+                move |a: &str, b: &str| {
+                    let joins = |d: &&tl_sim::cabin::CabinDoor| d.joins.iter().any(|r| r == a) && d.joins.iter().any(|r| r == b);
+                    let door = cabin(&s.model).and_then(|c| c.doors.iter().find(joins));
+                    door.is_none_or(|d| s.doors.open(&d.name) > 0.05)
+                }
+            })
+            .collect();
+        let names: Vec<_> = self.ships.values().map(|s| self.ship_name(s)).collect();
+        let ships: Vec<_> = self
+            .ships
+            .iter()
+            .zip(&opens)
+            .zip(&names)
+            .map(|(((id, s), open), name)| ShipNow { id: *id, model: &s.model, name, state: &s.state, docked: s.at.is_some() && s.was.down, open: Some(open) })
+            .collect();
+        let aboard = |p: &'_ Person| match p.foot.frame {
+            FrameId::Interior(ship) => Some((ship, p.foot.pos)),
+            _ => None,
+        };
+        let people: Vec<_> = self
+            .people
+            .values()
+            .filter_map(|p| {
+                let (ship, at) = aboard(p)?;
+                Some(tl_combat::Aboard { who: p.id, ship, at, seat: p.seat.as_ref().map(|s| s.name.as_str()), able: p.gone.is_none() })
+            })
+            .collect();
+        let next = &mut self.next_id;
+        combat.step(&self.world, &self.doors, self.tick, &ships, &people, &mut || {
+            *next += 1;
+            EntityId(*next - 1)
+        });
+        let (told, happened) = (combat.take_out(), combat.take_happened());
+        self.combat = Some(combat);
+        for (to, tell) in told {
+            self.tell(to, &tell);
+        }
+        for h in happened {
+            self.act_on(h);
+        }
+    }
+
+    fn tell(&mut self, to: To, tell: &Tell) {
+        let hears = |p: &Person| match to {
+            To::Crew(ship) => p.foot.frame == FrameId::Interior(ship),
+            To::Seers(id) => p.known.contains(&id),
+        };
+        let to: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none() && hears(p)).map(|(a, _)| *a).collect();
+        if to.is_empty() {
+            return;
+        }
+        let bytes = encode(tell);
+        for who in to {
+            self.send(who, ToClient::Combat(bytes.clone()));
+        }
+    }
+
+    fn act_on(&mut self, what: Happened) {
+        match what {
+            Happened::Beaten { bounty, by, .. } => {
+                let crew: Vec<_> = self.people.iter().filter(|(_, p)| matches!(p.foot.frame, FrameId::Interior(s) if by.contains(&s))).map(|(a, _)| *a).collect();
+                let share = bounty / (crew.len() as i64).max(1);
+                if crew.is_empty() || share <= 0 {
+                    return;
+                }
+                let shares: Vec<_> = crew.into_iter().map(|a| (a, share)).collect();
+                if let Err(e) = self.jobs.reward(Ctx::new(TxId(rand::random()), self.now), &shares) {
+                    log("a bounty", e);
+                }
+            }
+            Happened::Lost { ship } => {
+                let Some(owner) = self.ships.get(&ship).map(|s| s.owner) else { return };
+                self.bring_home(ship);
+                if let Err(e) = self.charge(owner, TxId(rand::random()), RESCUE, Vec::new()) {
+                    eprintln!("a rescue bill: {e:?}");
+                }
+            }
+            Happened::Mended { ship } => {
+                if let Some(s) = self.ships.get_mut(&ship) {
+                    s.state.faults = Default::default();
+                }
+            }
+            // For the injuries and law work, which is switched on by itself.
+            Happened::Hurt { .. } | Happened::Struck { .. } => {}
+        }
+    }
+
+    pub(super) fn combat_records(&self) -> Vec<RecordChange> {
+        let Some(c) = &self.combat else { return Vec::new() };
+        self.ships.iter().filter_map(|(id, s)| Some(RecordChange::put(KIND_SYSTEMS, key(s.item), c.record(*id)?))).collect()
+    }
+
+    // Seeing
+
+    /// Computer-run ships and missiles. A raider is listed only for the ships and the people on foot
+    /// that have found her.
+    pub(super) fn list_combat(&self, all: &mut Sight) {
+        let Some(c) = &self.combat else { return };
+        for (id, _, p) in c.missiles() {
+            all.add(Kind::Ship { open: false }, EntityState { id, pose: p.pose, vel: p.vel, ship: None, person: None });
+        }
+        if c.npcs().next().is_none() {
+            return;
+        }
+        let eyes: Vec<_> = self.people.values().map(|p| (p, self.in_system(&p.pose()))).collect();
+        for (id, _, s) in c.npcs() {
+            let there = self.in_system(&s.pose);
+            let mut to = Vec::new();
+            for (p, here) in &eyes {
+                // A little further to lose her than to find her.
+                let far = there.distance(*here) / if p.known.binary_search(&id).is_ok() { 1.1 } else { 1.0 };
+                let ship = match p.foot.frame {
+                    FrameId::Interior(s) => Some(s),
+                    _ => None,
+                };
+                let finder = ship.unwrap_or(p.id);
+                if !to.contains(&finder) && c.spots(ship, id, far) {
+                    to.push(finder);
+                }
+            }
+            let state = EntityState { id, pose: s.pose, vel: s.vel, ship: Some(s.visible), person: None };
+            all.add_hidden(Kind::Ship { open: false }, state, to);
+        }
+    }
+
+    /// The `Spawn` of anything of ours, and who a ship is.
+    pub(super) fn introduce_combat(&mut self, who: AccountId, id: EntityId) {
+        let Some(c) = &self.combat else { return };
+        let npc = c.npc(id).map(|(model, s)| (EntityKind::Ship { model: model.into() }, s.pose));
+        let missile = || c.missiles().find(|m| m.0 == id).map(|(_, model, p)| (EntityKind::Missile { model: model.into() }, p.pose));
+        let spawn = npc.or_else(missile);
+        let contact = c.introduce(id).map(|t| encode(&t));
+        if let Some((kind, pose)) = spawn {
+            self.send(who, ToClient::Spawn { id, item: None, kind, pose });
+        }
+        if let Some(bytes) = contact {
+            self.send(who, ToClient::Combat(bytes));
+        }
+    }
+
+    /// Every player's ship, for rehearsals and tests that need them somewhere else.
+    pub fn ships_mut(&mut self) -> impl Iterator<Item = (EntityId, &mut ShipState)> {
+        self.ships.iter_mut().map(|(id, s)| (*id, &mut s.state))
+    }
+
+    /// For tests and moderators' tools.
+    pub fn combat_mut(&mut self) -> Option<&mut Combat> {
+        self.combat.as_mut()
+    }
+}

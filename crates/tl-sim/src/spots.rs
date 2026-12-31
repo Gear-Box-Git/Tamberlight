@@ -30,6 +30,8 @@ pub enum Berth {
     Over { town: u16, up: f64, speed: f64 },
     /// Over a moon or giant at a latitude and longitude, going east.
     High { body: u16, lat: f64, lon: f64, up: f64, speed: f64, mode: FlightMode },
+    /// Ten kilometres short of Cutter's Shelf, where raiders wait (`data/combat/raiders.ron`).
+    Raiders,
     /// Over the middle of Oru's dust storm, metres up. It moves.
     Storm(f64),
 }
@@ -78,6 +80,7 @@ pub fn spots(world: &World) -> Vec<Spot> {
     for (id, name, berth) in [
         ("near", "Outside Corrin Ring", Berth::NearRing(3_000.0)),
         ("far", "Open space off Corrin Ring", Berth::NearRing(60_000.0)),
+        ("raiders", "Where raiders wait", Berth::Raiders),
         ("between", "Half way to Oru", Berth::Between(0.5)),
         ("vantry", "Coming in over Vantry", Berth::Over { town: body::VANTRY, up: 3_000.0, speed: 160.0 }),
         ("entry", "Falling into Oru's air", Berth::High { body: body::ORU, lat: 8.0, lon: 0.0, up: 92_000.0, speed: 900.0, mode: FlightMode::Work }),
@@ -143,6 +146,7 @@ impl Berth {
                 return Some(s);
             }
             Self::NearRing(away) => (Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::NEG_Z * away, rot: level(DVec3::Z, DVec3::Y) }, 0.0, FlightMode::Work),
+            Self::Raiders => (Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::new(0.0, 9_000.0, -16_000.0), rot: DQuat::IDENTITY }, 0.0, FlightMode::Work),
             Self::Between(share) => {
                 let (from, to) = (world.body_pose(body::CORRIN, tick).pos, world.body_pose(body::ORU, tick).pos);
                 (Pose { frame: FrameId::System, pos: from.lerp(to, share), rot: level(to - from, DVec3::Y) }, 0.0, FlightMode::Work)

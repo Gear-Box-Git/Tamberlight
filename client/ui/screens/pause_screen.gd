@@ -22,6 +22,10 @@ func build() -> void:
 	v.add_child(UiKit.button("Back to game", close, "WordButton"))
 	if state.testing:
 		v.add_child(UiKit.button("Test menu", func() -> void: go.emit("test"), "WordButton"))
+	if state.making.get("bases", false):
+		v.add_child(UiKit.button("Your bases", func() -> void: go.emit("bases"), "WordButton"))
+	if state.social.get("open", false):
+		v.add_child(UiKit.button("Friends and party", func() -> void: go.emit("people"), "WordButton"))
 	v.add_child(UiKit.button("Settings", func() -> void: go.emit("settings"), "WordButton"))
 	v.add_child(UiKit.button("Controls", func() -> void: go.emit("controls"), "WordButton"))
 	v.add_child(UiKit.button("Leave game", _ask_leave, "WordButton"))

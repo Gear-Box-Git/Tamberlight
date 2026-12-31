@@ -386,7 +386,7 @@ fn work_on_trial_can_be_done_between_the_two_ports() {
     join(&mut g, ANN, "Ann", hangar(0));
     let content = g.jobs().content().clone();
     let trials: Vec<_> = content.jobs.iter().filter(|(_, d)| d.trial).collect();
-    assert!(trials.len() >= 9);
+    assert!(trials.len() >= 25);
     let market = MarketSpec::standard();
     let sells = |station: &str, good: &str| {
         let place = if station == "corrin" { "corrin_ring" } else { station };
@@ -399,7 +399,7 @@ fn work_on_trial_can_be_done_between_the_two_ports() {
         }
         let (from, to) = (&content.sites[&d.from].station, &content.sites[&d.to].station);
         let port = |p: &String| p == from || p == to;
-        for s in &d.steps {
+        for (i, s) in d.steps.iter().enumerate() {
             let seen = match &s.goal {
                 Goal::Enter(site) => content.spots.contains_key(site),
                 Goal::Clearance(p) | Goal::Leave(p) | Goal::Land(p) => port(p),
@@ -408,7 +408,9 @@ fn work_on_trial_can_be_done_between_the_two_ports() {
                 Goal::Do(Verb::Buy, good, _) => sells(from, good),
                 Goal::Do(Verb::Sell, good, _) => sells(to, good),
                 Goal::Do(Verb::Stow, good, n) => *good == d.good && *n == u32::from(d.crates) && content.goods[good].by_hand,
-                Goal::Do(..) => false,
+                Goal::Do(Verb::Sample | Verb::Heat | Verb::Crack, good, n) if good == "lampstone" => from == "vantry" && *n <= 10,
+                Goal::Do(Verb::Refine, good, _) => to == "vantry" && good == "lampstone",
+                Goal::Do(..) => content.marks.get(*key).is_some_and(|m| m.iter().any(|m| usize::from(m.step) == i)),
             };
             assert!(seen, "{key}: nobody would notice {:?}", s.goal);
         }

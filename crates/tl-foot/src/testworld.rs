@@ -46,6 +46,7 @@ pub struct TestWorld {
     pub gravity: Gravity,
     pub air_density: f64,
     pub wind: DVec3,
+    pub rest: Option<DVec3>,
 }
 
 impl TestWorld {
@@ -57,6 +58,7 @@ impl TestWorld {
             gravity,
             air_density: 0.0,
             wind: DVec3::ZERO,
+            rest: Some(DVec3::ZERO),
         }
     }
 
@@ -348,6 +350,7 @@ impl Collision for TestWorld {
             gravity,
             air_density: self.air_density,
             wind: self.wind,
+            rest: self.rest,
             water,
         }
     }

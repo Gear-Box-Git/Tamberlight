@@ -4,16 +4,18 @@ use glam::{DQuat, DVec3};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tl_core::{
     deal::DealAsk,
+    make::MakeAsk,
     msg::{Action, EntityState, InputFrame, Request, Snapshot, ToClient, PROTOCOL},
     person::PersonVisible,
     person::PersonOwn,
     ship::{FlightMode, ShipOwn, ShipVisible},
     test::TestAsk,
+    social::{Right, SocialAsk, Whom},
     EntityId, FrameId, Pose, Tick, Velocity,
 };
 
 /// Bump when this crate's own format changes. `tl_core::msg::PROTOCOL` covers the messages.
-const FORMAT: u32 = 2;
+const FORMAT: u32 = 3;
 
 /// What both ends must agree on.
 pub const fn version() -> u32 {
@@ -187,6 +189,7 @@ struct PackedShip {
     panels: u8,
     flaps: [i16; 2],
     skin_temp: u16,
+    dimmed: u8,
 }
 
 const SPEED: f64 = 100.0;
@@ -214,6 +217,7 @@ impl Packed {
                 panels: unit(s.panels),
                 flaps: s.flaps.map(|f| (f * 10_000.0).round() as i16),
                 skin_temp: s.skin_temp.round() as u16,
+                dimmed: unit(s.dimmed),
             }),
             person: e.person,
         }
@@ -239,6 +243,7 @@ impl Packed {
                 panels: s.panels as f32 / 255.0,
                 flaps: s.flaps.map(|f| f as f32 / 10_000.0),
                 skin_temp: s.skin_temp as f32,
+                dimmed: s.dimmed as f32 / 255.0,
             }),
             person: self.person,
         }
@@ -280,8 +285,11 @@ fn unpack_rot(bytes: [u8; 6]) -> DQuat {
 pub(crate) const MAX_NAME: usize = 32;
 pub(crate) const MAX_POINT: usize = 64;
 pub(crate) const MAX_SAY: usize = 400;
-/// Crates in one request.
+pub(crate) const MAX_COMBAT: usize = 128;
+/// Crates or people in one request.
 pub(crate) const MAX_ITEMS: usize = 64;
+/// Short words people make up, in bytes.
+pub(crate) const MAX_LABEL: usize = 128;
 
 /// Trims a player's name to something safe to print, or refuses it.
 pub(crate) fn clean_name(name: &str) -> Option<String> {
@@ -294,8 +302,24 @@ pub(crate) fn sizes_ok(action: &Action) -> bool {
     match action {
         Action::Interact { point, .. } => point.len() <= MAX_POINT,
         Action::Say { text, .. } => !text.trim().is_empty() && text.len() <= MAX_SAY,
+        Action::Combat(bytes) => bytes.len() <= MAX_COMBAT,
         Action::Deal(ask) => deal_ok(ask),
         Action::Test(TestAsk::Go { to: key, .. } | TestAsk::Ship { model: key } | TestAsk::Crates { good: key, .. }) => key.len() <= MAX_POINT,
+        Action::Social(ask) => social_ok(ask),
+        Action::Make(ask) => make_ok(ask),
+        _ => true,
+    }
+}
+
+/// As for deals. Headings are the only numbers here that might not be numbers.
+fn make_ok(ask: &MakeAsk) -> bool {
+    let key = |s: &str| s.len() <= MAX_POINT;
+    match ask {
+        MakeAsk::Bring { items } => items.len() <= MAX_ITEMS,
+        MakeAsk::Pack { crate_of: k, .. } | MakeAsk::Make { design: k } | MakeAsk::Refine { process: k, .. } | MakeAsk::BuyPlan { design: k } | MakeAsk::Place { module: k, .. } => key(k),
+        MakeAsk::Survey { heading } => heading.is_finite(),
+        MakeAsk::Claim { name, heading } => name.len() <= MAX_POINT && heading.is_finite(),
+        MakeAsk::Rename { name } => name.len() <= MAX_POINT,
         _ => true,
     }
 }
@@ -308,6 +332,19 @@ fn deal_ok(ask: &DealAsk) -> bool {
         DealAsk::Sell { items, .. } | DealAsk::Shift { items, .. } | DealAsk::Offer { items, .. } => items.len() <= MAX_ITEMS,
         DealAsk::Melt { method, items } => key(method) && items.len() <= MAX_ITEMS,
         DealAsk::Post(f) => key(&f.kind) && key(&f.from) && key(&f.to) && f.about.len() <= MAX_SAY && f.crates.len() <= MAX_ITEMS,
+        _ => true,
+    }
+}
+
+/// The rules check what names and numbers mean; this only keeps what is stored and searched small.
+fn social_ok(ask: &SocialAsk) -> bool {
+    let whom = |w: &Whom| !matches!(w, Whom::Named(n) if n.len() > MAX_NAME);
+    match ask {
+        SocialAsk::Befriend(w) | SocialAsk::Block { who: w, .. } | SocialAsk::Invite(w) | SocialAsk::Link(w) | SocialAsk::Recruit(w) => whom(w),
+        SocialAsk::Split(parts) => parts.len() <= MAX_ITEMS,
+        SocialAsk::Mark(Some(m)) => m.label.len() <= MAX_LABEL && m.at.pos.is_finite() && m.at.rot.is_finite(),
+        SocialAsk::Found { name, tag } => name.len() <= MAX_LABEL && tag.len() <= MAX_LABEL,
+        SocialAsk::EditRank { to, .. } => to.name.len() <= MAX_LABEL && to.may.len() <= Right::ALL.len(),
         _ => true,
     }
 }
@@ -333,6 +370,29 @@ mod tests {
     }
 
     #[test]
+    fn oversized_social_asks_are_refused() {
+        use tl_core::social::{Marked, RankCard, Who};
+        let long = |n: usize| "x".repeat(n);
+        let at = |x: f64| Pose { frame: FrameId::System, pos: DVec3::splat(x), rot: DQuat::IDENTITY };
+        let both = |fits: SocialAsk, not: SocialAsk| {
+            assert!(sizes_ok(&Action::Social(fits.clone())), "{fits:?}");
+            assert!(!sizes_ok(&Action::Social(not.clone())), "{not:?}");
+        };
+        let by_name = |n: usize| Whom::Named(long(n));
+        both(SocialAsk::Befriend(by_name(MAX_NAME)), SocialAsk::Befriend(by_name(MAX_NAME + 1)));
+        both(SocialAsk::Recruit(by_name(MAX_NAME)), SocialAsk::Recruit(by_name(MAX_NAME + 1)));
+        both(SocialAsk::Block { who: by_name(1), yes: true }, SocialAsk::Block { who: by_name(MAX_NAME + 1), yes: true });
+        both(SocialAsk::Split(vec![(Who(1), 1); MAX_ITEMS]), SocialAsk::Split(vec![(Who(1), 1); MAX_ITEMS + 1]));
+        let mark = |n: usize, x: f64| SocialAsk::Mark(Some(Marked { at: at(x), label: long(n) }));
+        both(mark(MAX_LABEL, 1.0), mark(MAX_LABEL + 1, 1.0));
+        both(mark(0, 1.0), mark(0, f64::NAN));
+        both(SocialAsk::Found { name: long(3), tag: long(3) }, SocialAsk::Found { name: long(3), tag: long(MAX_LABEL + 1) });
+        let rank = |n: usize, rights: usize| SocialAsk::EditRank { rank: None, to: RankCard { name: long(n), may: vec![Right::Use; rights], daily: 0 } };
+        both(rank(3, Right::ALL.len()), rank(3, Right::ALL.len() + 1));
+        both(rank(3, 0), rank(MAX_LABEL + 1, 0));
+    }
+
+    #[test]
     fn oversized_deals_are_refused() {
         let sell = |n: u128| Action::Deal(DealAsk::Sell { items: (0..n).map(ItemId).collect(), at_least: 0 });
         assert!(sizes_ok(&sell(64)));
@@ -343,6 +403,15 @@ mod tests {
         let melt = |name: usize, n: u128| Action::Deal(DealAsk::Melt { method: "x".repeat(name), items: (0..n).map(ItemId).collect() });
         assert!(sizes_ok(&melt(64, 64)));
         assert!(!sizes_ok(&melt(65, 1)) && !sizes_ok(&melt(1, 65)));
+    }
+
+    #[test]
+    fn oversized_or_senseless_building_is_refused() {
+        let claim = |n: usize, heading: f32| Action::Make(MakeAsk::Claim { name: "x".repeat(n), heading });
+        assert!(sizes_ok(&claim(20, 90.0)));
+        assert!(!sizes_ok(&claim(65, 90.0)));
+        assert!(!sizes_ok(&claim(20, f32::NAN)));
+        assert!(!sizes_ok(&Action::Make(MakeAsk::Bring { items: (0..65).map(ItemId).collect() })));
     }
 
     #[test]

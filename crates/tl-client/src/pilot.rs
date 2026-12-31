@@ -5,23 +5,51 @@ use glam::DVec3;
 use serde_json::{json, Value};
 use tl_core::ship::PilotInput;
 use tl_core::{EntityId, Pose, Tick};
-use tl_flight::{burn::{PlotError, LINE_UP}, ShipSpec, ShipState};
+use tl_flight::{burn::{PlotError, LINE_UP}, wick, ShipSpec, ShipState};
 use tl_net::{Correction, Predictor, Smoother};
+use tl_sim::wick::{quote_crossing, step_fitted, trouble, wicks_agree, Fitted};
 use tl_sim::{plot_burn, ships_agree, step_ship, AllDoors};
 use tl_world::data::{Body, Kind};
 use tl_world::World;
+
+/// The ship, and its Wick drive if it carries one.
+#[derive(Clone)]
+struct Craft {
+    ship: ShipState,
+    wick: Option<Fitted>,
+}
+
+impl Craft {
+    fn step(&mut self, input: &PilotInput, spec: &ShipSpec, world: &World, doors: &AllDoors, tick: Tick) {
+        match &mut self.wick {
+            Some(w) => {
+                step_fitted(&mut self.ship, w, input, spec, world, doors, tick);
+            }
+            None => step_ship(&mut self.ship, input, spec, world, doors, tick),
+        }
+    }
+
+    fn agrees(&self, other: &Self) -> bool {
+        let wicks = match (&self.wick, &other.wick) {
+            (Some(a), Some(b)) => wicks_agree(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        wicks && ships_agree(&self.ship, &other.ship)
+    }
+}
 
 pub struct Pilot {
     ship: EntityId,
     spec: ShipSpec,
     world: World,
-    predictor: Predictor<ShipState, (Tick, PilotInput)>,
+    predictor: Predictor<Craft, (Tick, PilotInput)>,
     smoother: Smoother,
 }
 
 impl Pilot {
-    pub fn new(ship: EntityId, state: ShipState) -> Self {
-        Self { ship, spec: ShipSpec::tern(), world: World::current(), predictor: Predictor::new(state), smoother: Smoother::default() }
+    pub fn new(ship: EntityId, state: ShipState, wick: Option<Fitted>) -> Self {
+        Self { ship, spec: ShipSpec::tern(), world: World::current(), predictor: Predictor::new(Craft { ship: state, wick }), smoother: Smoother::default() }
     }
 
     pub fn ship(&self) -> EntityId {
@@ -29,7 +57,36 @@ impl Pilot {
     }
 
     pub fn state(&self) -> &ShipState {
-        self.predictor.state()
+        &self.predictor.state().ship
+    }
+
+    /// The `wick` part of the interface's state. Nothing for a ship without the drive.
+    pub fn wick(&self, tick: Tick) -> Option<Value> {
+        let Craft { ship, wick: Some(f) } = self.predictor.state() else { return None };
+        let now = trouble(&self.world, ship, &self.spec, f, tick);
+        let mut v = json!({
+            "glass": f.wick.glass,
+            "glass_max": f.drive.glass,
+            "rest_s": f.wick.rest,
+            "dark_s": f.wick.dark,
+            "warm_s": f.drive.warm,
+            "trouble": now.map_or("", word),
+        });
+        if let Some(c) = f.wick.crossing {
+            let off = ship.pose.forward().angle_between((c.to - ship.pose.pos).normalize_or(DVec3::NEG_Z));
+            v["to"] = self.nearest(c.to).into();
+            v["distance"] = ship.pose.pos.distance(c.to).into();
+            v["cost"] = c.glass.into();
+            v["warmed"] = c.warmed.into();
+            v["off_line"] = off.to_degrees().into();
+            v["state"] = match c.warmed {
+                w if w > 0.0 => "warming",
+                _ if off < LINE_UP => "ready",
+                _ => "align",
+            }
+            .into();
+        }
+        Some(v)
     }
 
     /// Whether the server has put the ship somewhere else altogether, as test worlds do.
@@ -75,19 +132,33 @@ impl Pilot {
         (ship, burn)
     }
 
-    /// Minutes and share of a full tank to every place a burn can reach from here, by map id.
+    /// What a crossing to a body would take. Nothing without the drive, or if there is none to make.
+    fn crossing(&self, to: u16, tick: Tick) -> Option<Value> {
+        let Craft { ship, wick: Some(f) } = self.predictor.state() else { return None };
+        match quote_crossing(&self.world, ship, &self.spec, f, to, tick) {
+            Ok(q) => Some(json!({ "cost": q.glass, "trouble": if q.glass > f.wick.glass { "no_glass" } else { "" } })),
+            Err(wick::PlotError::Blocked(_)) => Some(json!({ "trouble": "blocked" })),
+            Err(_) => None,
+        }
+    }
+
+    /// Minutes and share of a full tank to every place a burn can reach from here, by map id. For a
+    /// ship with a Wick drive, `wick` says what crossing there would take.
     pub fn trips(&self, tick: Tick) -> Value {
         let mut out = serde_json::Map::new();
         for b in self.world.bodies().iter().filter(|b| matches!(b.kind, Kind::Moon | Kind::Station)) {
             // As if the tank were full, so that the map can say how much is missing.
             let mut there = ShipState { fuel: self.spec.fuel_capacity, burn: None, ..self.state().clone() };
-            let trip = match plot_burn(&self.world, &mut there, &self.spec, b.id, tick) {
+            let mut trip = match plot_burn(&self.world, &mut there, &self.spec, b.id, tick) {
                 Err(PlotError::Blocked(_)) => json!({ "blocked": true }),
                 Err(_) => continue,
                 Ok(()) => there.burn.map_or(Value::Null, |b| {
                     json!({ "trip_min": b.duration / 60.0, "fuel": b.fuel(&self.spec) / self.spec.fuel_capacity })
                 }),
             };
+            if let (Some(w), Value::Object(t)) = (self.crossing(b.id, tick), &mut trip) {
+                t.insert("wick".into(), w);
+            }
             // Corrin's rim comes after the ring itself and shares its name.
             out.entry(map_id(b.id, &b.name)).or_insert(trip);
         }
@@ -103,13 +174,13 @@ impl Pilot {
 
     pub fn predict(&mut self, tick: Tick, input: PilotInput, doors: &AllDoors) {
         let (spec, world) = (&self.spec, &self.world);
-        self.predictor.predict(tick, (tick, input), |s, i| step_ship(s, &i.1, spec, world, doors, i.0));
+        self.predictor.predict(tick, (tick, input), |s, i| s.step(&i.1, spec, world, doors, i.0));
     }
 
-    pub fn correct(&mut self, tick: Tick, truth: ShipState, doors: &AllDoors) {
+    pub fn correct(&mut self, tick: Tick, truth: ShipState, wick: Option<Fitted>, doors: &AllDoors) {
         let old = self.state().pose;
         let (spec, world) = (&self.spec, &self.world);
-        let done = self.predictor.correct(tick, truth, ships_agree, |s, i| step_ship(s, &i.1, spec, world, doors, i.0));
+        let done = self.predictor.correct(tick, Craft { ship: truth, wick }, Craft::agrees, |s, i| s.step(&i.1, spec, world, doors, i.0));
         if done == Correction::None {
             return;
         }
@@ -125,16 +196,35 @@ impl Pilot {
     /// `input` is what the player holds right now, so a key shows in the very next picture.
     pub fn drawn(&mut self, part: f64, dt: f64, next: Tick, input: PilotInput, doors: &AllDoors) -> Pose {
         let now = self.state().pose;
-        let mut ahead = self.state().clone();
-        step_ship(&mut ahead, &input, &self.spec, &self.world, doors, next);
-        let ahead = ahead.pose;
-        let (pos, rot) = if ahead.frame == now.frame {
+        let mut ahead = self.predictor.state().clone();
+        ahead.step(&input, &self.spec, &self.world, doors, next);
+        let ahead = ahead.ship.pose;
+        // A crossing is over in one tick: do not draw the ship halfway to another moon.
+        let (pos, rot) = if ahead.frame == now.frame && ahead.pos.distance(now.pos) < wick::MIN_DISTANCE / 2.0 {
             (now.pos.lerp(ahead.pos, part), now.rot.slerp(ahead.rot, part))
         } else {
             (now.pos, now.rot)
         };
         let (pos, rot) = self.smoother.apply(pos, rot, dt);
         Pose { frame: now.frame, pos, rot }
+    }
+}
+
+/// Why the drive will not light, as one word. The interface has a sentence for each.
+fn word(t: wick::Trouble) -> &'static str {
+    use wick::{Hold, Trouble::*};
+    match t {
+        Held(Hold::Fight) => "fight",
+        Held(Hold::Net) => "net",
+        Held(Hold::Tether) => "tether",
+        Held(Hold::Harbour) => "harbour",
+        Broken => "broken",
+        TooDeep => "too_deep",
+        TooFast => "too_fast",
+        Strayed => "strayed",
+        TooHeavy => "too_heavy",
+        NoGlass => "no_glass",
+        Resting => "resting",
     }
 }
 
@@ -150,7 +240,7 @@ mod tests {
         let (spec, world) = (ShipSpec::tern(), World::tamber());
         let doors = AllDoors::default();
         let mut truth = ShipState::new(start, &spec);
-        let mut me = Pilot::new(EntityId(1), truth.clone());
+        let mut me = Pilot::new(EntityId(1), truth.clone(), None);
         let input = PilotInput { throttle: 1.0, rotate: DVec3::Y * 0.3, ..Default::default() };
         let mut history = vec![];
         let mut last: Option<Pose> = None;
@@ -162,7 +252,7 @@ mod tests {
             history.push(truth.clone());
             me.predict(Tick(t), input, &doors);
             if t > 6 {
-                me.correct(Tick(t - 6), history[t as usize - 7].clone(), &doors);
+                me.correct(Tick(t - 6), history[t as usize - 7].clone(), None, &doors);
             }
             for part in [0.25, 0.75] {
                 let p = me.drawn(part, TICK_DT / 2.0, Tick(t + 1), input, &doors);
@@ -180,9 +270,54 @@ mod tests {
     fn a_key_turns_the_ship_in_the_next_picture() {
         let start = Pose { frame: FrameId::System, pos: DVec3::X * 5.0e10, rot: DQuat::IDENTITY };
         let doors = AllDoors::default();
-        let mut me = Pilot::new(EntityId(1), ShipState::new(start, &ShipSpec::tern()));
+        let mut me = Pilot::new(EntityId(1), ShipState::new(start, &ShipSpec::tern()), None);
         let still = me.drawn(0.5, 0.013, Tick(1), PilotInput::default(), &doors);
         let turned = me.drawn(0.5, 0.0, Tick(1), PilotInput { rotate: DVec3::Z, ..Default::default() }, &doors);
         assert!(still.rot.angle_between(turned.rot) > 1e-5);
+    }
+
+    #[test]
+    fn a_crossing_is_predicted_and_never_drawn_halfway() {
+        use tl_core::ship::FlightMode;
+        use tl_sim::wick::plot_crossing;
+        use tl_world::{body, Environment};
+        let (spec, world, doors) = (ShipSpec::tern(), World::tamber(), AllDoors::default());
+        let hub = world.body_pose(body::CORRIN, Tick(0)).pos;
+        let start = Pose { frame: FrameId::System, pos: hub + DVec3::Z * 12_000.0, rot: DQuat::IDENTITY };
+        let drive = wick::fits()["tern"];
+        let mut truth = ShipState::new(start, &spec);
+        let mut fitted = Fitted { drive, wick: wick::Wick::full(&drive), hold: None };
+        let mut me = Pilot::new(EntityId(1), truth.clone(), Some(fitted));
+        let now = me.wick(Tick(0)).unwrap();
+        let trips = me.trips(Tick(0));
+        assert_eq!((&now["trouble"], now.get("state")), (&json!(""), None));
+        assert!(trips["oru"]["wick"]["cost"].as_f64().unwrap() > 5.0 && trips["corrin"].get("wick").is_none(), "{trips}");
+
+        plot_crossing(&world, &mut truth, &spec, &mut fitted, body::ORU, [0.2, 0.3], Tick(0)).unwrap();
+        let end = fitted.wick.crossing.unwrap().to;
+        let input = PilotInput { mode: FlightMode::Travel, throttle: 1.0, ..Default::default() };
+        let mut history = vec![];
+        let mut states: Vec<String> = vec![];
+        for t in 1..=30 * 200u64 {
+            step_fitted(&mut truth, &mut fitted, &input, &spec, &world, &doors, Tick(t));
+            history.push((truth.clone(), fitted));
+            me.predict(Tick(t), input, &doors);
+            if t > 6 {
+                let (ship, wick) = history[t as usize - 7].clone();
+                me.correct(Tick(t - 6), ship, Some(wick), &doors);
+            }
+            let state = me.wick(Tick(t)).unwrap()["state"].as_str().unwrap_or("").to_owned();
+            if states.last() != Some(&state) {
+                states.push(state);
+            }
+            let p = me.drawn(0.5, TICK_DT / 2.0, Tick(t + 1), input, &doors);
+            let off = p.pos.distance(start.pos).min(p.pos.distance(end));
+            assert!(off < 60_000.0, "drawn {off} m from either end at {t}");
+            if fitted.wick.dark > 0.0 && fitted.wick.dark < 4.0 {
+                break;
+            }
+        }
+        assert!(me.state().pose.pos.distance(truth.pose.pos) < 0.05 && truth.pose.pos.distance(end) < 60_000.0);
+        assert_eq!(states, ["", "warming", ""]); // the throttle was open from the start
     }
 }

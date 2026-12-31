@@ -40,8 +40,15 @@ impl<S: Storage> Game<S> {
             TestAsk::Go { to, ship } => self.go(who, &to, ship),
             TestAsk::Ship { model } => self.swap_ship(who, ctx, &model),
             TestAsk::Mend => {
-                let s = self.own_ship(who).and_then(|id| self.ships.get_mut(&id)).ok_or(Refusal::Gone)?;
+                let id = self.own_ship(who).ok_or(Refusal::Gone)?;
+                let s = self.ships.get_mut(&id).ok_or(Refusal::Gone)?;
                 mend(&mut s.state, &self.specs[&s.model]);
+                if let Some(c) = &mut self.combat {
+                    c.renew(id);
+                }
+                if let Some(w) = &mut self.wicks {
+                    w.refill(id);
+                }
                 Ok(())
             }
             TestAsk::Upright => {
@@ -73,8 +80,12 @@ impl<S: Storage> Game<S> {
     /// Undoes this tick's damage and fuel use, if the world is set so.
     pub(super) fn keep_safe(&mut self) {
         if self.test.as_ref().is_some_and(|t| t.safe) {
-            for s in self.ships.values_mut() {
+            for (id, s) in &mut self.ships {
                 mend(&mut s.state, &self.specs[&s.model]);
+                // Systems last longer than a third of a second.
+                if let Some(c) = self.combat.as_mut().filter(|_| self.tick.0.is_multiple_of(10)) {
+                    c.keep_whole(*id);
+                }
             }
         }
     }
@@ -110,6 +121,9 @@ impl<S: Storage> Game<S> {
         ship.levers = PilotInput { mode: v.mode, gear_down: v.gear > 0.5, throttle: v.throttle.into(), ..PilotInput::default() };
         ship.state = ShipState { fuel: ship.state.fuel, hull: ship.state.hull, faults: ship.state.faults, condition: ship.state.condition, cargo: ship.state.cargo, ..state };
         ship.excused = false;
+        if let Some(w) = &mut self.wicks {
+            w.clear(id);
+        }
         let (item, pad) = (ship.item, if let Berth::Pad { station, pad } = berth { Some((station, pad)) } else { None });
         for st in &mut self.stations {
             st.tower.left(item);
@@ -183,6 +197,11 @@ impl<S: Storage> Game<S> {
             ship.doors = CabinDoors::default();
             // A new body, because the client builds a ship once, when it first hears of it.
             let id = self.new_id();
+            // Combat finds the new one by itself.
+            if let Some(w) = &mut self.wicks {
+                w.remove(old);
+                w.add(id, item, model);
+            }
             self.ships.insert(id, ship);
             self.record_place(id, self.ships[&id].at);
             // Too large for the hangar it would stand in: outside instead.

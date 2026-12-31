@@ -10,6 +10,7 @@ class Things:
 	extends Node3D
 	var nodes := {}
 	var places := {}
+	var bases := {}
 	var ships := {}
 	var crates := {}
 	var people := {}
@@ -106,6 +107,21 @@ func _run() -> void:
 	me["landing"] = {"state": "cleared"}
 	expect(offer(hands, me, 2, seat, seat + Vector3.FORWARD), ["Leave the seat"])
 
+	# A tent of someone's: its door outside, and the console inside.
+	var base := BaseSite.create("Home", func(_x: float, _z: float) -> float: return 1.0)
+	base.position = Vector3(-900, 0, 0)
+	all.add_child(base)
+	all.bases[8] = base
+	base.show_modules([{"id": 4, "kind": "tent", "x": 8, "z": 8, "turn": 0, "level": 1, "running": true, "health": 10}])
+	var flap := base.global_transform * Vector3(2.5, 0, 0)
+	me = {"context": "foot", "person": {"carrying": null, "stance": "Stand"}, "pose": {"frame": {"Body": 7}, "pos": [500.0, 0.0, 0.0], "rot": [0.0, 0.0, 0.0, 1.0]}}
+	expect(offer(hands, me, -1, flap + Vector3(0, 0, -1), flap), ["Open the door"])
+	expect(hands.use["action"], {"type": "Interact", "target": 8, "point": "door_4"})
+	base.set_point("door_4", 1.0, 0.0)
+	expect(offer(hands, me, -1, flap + Vector3(0, 0, -1), flap), ["Shut the door"])
+	expect(absf(base.model.leaves[4].position.x - 1.2) < 0.2 or absf(base.model.leaves[4].position.x - 3.8) < 0.2, true)
+	expect(offer(hands, me, -1, flap + Vector3(0, 0, 2.6), flap + Vector3(0, 0, 1.7)), ["See to the base"])
+
 	# The server says when a crate is strapped down and let go.
 	var entities: Node3D = load("res://boot/entities.gd").new()
 	var held := CargoCrate.create("cold_medicine")
@@ -114,12 +130,71 @@ func _run() -> void:
 		entities._on_event({"type": "CrateStrapped", "id": 9, "strapped": on})
 		expect(held._straps.size() > 0 and held._straps.all(func(n: Node3D) -> bool: return n.visible == on), true)
 	held.free()
+
+	# The rod of a Wick drive glows while the lights go out, and is spent once they come back.
+	entities.ships[8] = tern
+	for step: Array in [[0.0, 0.0], [0.4, 0.4], [0.9, 0.9], [0.8, 0.0], [0.0, 0.0]]:
+		entities._wick(8, step[0])
+		expect(is_equal_approx(tern._wick.emission_energy_multiplier, step[1] * 8.0), true)
 	entities.free()
+	var ember := Ember.create(30.0)
+	ember._process(5.0)
+	expect(ember.modulate.a, 1.0)
+	ember._process(15.0)
+	expect(ember.modulate.a, 0.5)
+	ember.free()
+
+	# The hand tool: only where shops are switched on and with both hands free.
+	var tools := ToolChoice.new()
+	var change := func(id: String) -> bool: return id == "tool_head"
+	var nothing := func(_id: String) -> bool: return false
+	var trigger := func(id: String) -> bool: return id == "tool_use"
+	me = {"context": "foot", "person": {"carrying": null, "stance": "Stand"}}
+	expect(tools.input(me, change, trigger), {"tool": null, "trigger": false})
+	me["deals"] = {"open": true}
+	expect(tools.input(me, nothing, trigger), {"tool": null, "trigger": false})
+	var rock := SeamRock.create(1)
+	all.add_child(rock)
+	rock.position = Vector3(500, 1, 498)
+	rock.rotation.y = PI
+	var view := Transform3D(Basis(), Vector3(500, 1.6, 500)).looking_at(rock.position)
+	var hints := func() -> Array: return tools.prompts(me, [rock], view).map(UiHintList.words)
+	expect(hints.call(), ["Take out the cutter"])
+	expect(tools.input(me, change, trigger), {"tool": "Cutter", "trigger": true})
+	expect(hints.call(), ["Warm the rock (hold)", "Take out the drill"])
+	tools.input(me, change, nothing)
+	expect(hints.call(), ["Test the rock (hold)", "Put the tool away"])
+	rock.show_state({"heat": 0.1, "tested": "lampstone", "drilled": 0.0, "ready": false, "gone": false})
+	expect(hints.call(), ["Crack the rock: warm it with the cutter first", "Put the tool away"])
+	rock.show_state({"heat": 0.7, "tested": "lampstone", "drilled": 0.0, "ready": true, "gone": false})
+	expect(hints.call(), ["Crack the rock (hold)", "Put the tool away"])
+	rock.show_state({"heat": 0.95, "tested": "lampstone", "drilled": 0.0, "ready": false, "gone": false})
+	expect(hints.call(), ["Crack the rock: too hot, let it cool", "Put the tool away"])
+	rock.show_state({"heat": 0.0, "tested": null, "drilled": 0.0, "ready": false, "gone": true})
+	expect(hints.call(), ["Put the tool away"])
+	me["person"]["carrying"] = 3
+	expect(tools.input(me, nothing, trigger), {"tool": null, "trigger": false})
+	expect(hints.call(), [])
+
+	# A job that asks for scans puts the scanner first.
+	me = {"context": "foot", "deals": {"open": true}, "person": {"carrying": null, "stance": "Stand"}, "marks": [
+		{"position": rock.position, "way": Vector3.UP, "radius": 4.0, "ship": false, "tool": "Scan", "look": "Steam", "next": true}]}
+	tools.head = ""
+	hints = func() -> Array: return tools.prompts(me, [], view).map(UiHintList.words)
+	expect(hints.call(), ["Take out the scanner"])
+	expect(tools.input(me, change, trigger), {"tool": "Scan", "trigger": true})
+	expect(hints.call(), ["Scan it (hold)", "Take out the cutter"])
+	var marks := JobMarks.new()
+	all.add_child(marks)
+	marks.show_marks([{"position": Vector3(1, 2, 3), "way": Vector3.FORWARD, "radius": 60.0, "ship": true, "tool": null, "look": "", "next": true}] + me["marks"])
+	marks.show_marks([{"position": Vector3(1, 2, 3), "way": Vector3.FORWARD, "radius": 60.0, "ship": true, "tool": null, "look": "", "next": true}])
+	expect(marks._rings.map(func(r: Node3D) -> bool: return r.visible), [true, false])
+	expect(marks._rings[0].global_basis.y.normalized().is_equal_approx(Vector3.FORWARD), true)
 
 	await _outposts()
 
 	print("boot: %d checks, %d failed" % [checks, failed])
-	quit(1 if failed > 0 or checks < 38 else 0)
+	quit(1 if failed > 0 or checks < 60 else 0)
 
 
 ## Outposts come and go in flight, so building one must never hold a frame up for long.

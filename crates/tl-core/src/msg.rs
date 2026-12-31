@@ -1,11 +1,11 @@
 //! What crosses the network. The client only asks; the server decides.
 
-use crate::{deal::{DealAsk, DealNews}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::{deal::{DealAsk, DealNews}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 9;
+pub const PROTOCOL: u32 = 12;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -21,7 +21,7 @@ pub enum Control {
     None,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FootInput {
     /// Local axes, length at most 1: +X right, +Y up (swim, zero-g), -Z forward.
     pub move_dir: DVec3,
@@ -31,6 +31,9 @@ pub struct FootInput {
     pub pitch: f64,
     /// Floating only, -1..=1: positive rolls left, about +Z.
     pub roll: f64,
+    /// Floating only: come to rest beside the nearest ship or station when not pushing. Off, the
+    /// person keeps drifting. On unless the player switches it off.
+    pub dampeners: bool,
     pub run: bool,
     pub crouch: bool,
     pub jump: bool,
@@ -38,6 +41,23 @@ pub struct FootInput {
     pub tool: Option<ToolHead>,
     /// Tool trigger held.
     pub trigger: bool,
+}
+
+impl Default for FootInput {
+    fn default() -> Self {
+        Self {
+            move_dir: DVec3::ZERO,
+            yaw: 0.0,
+            pitch: 0.0,
+            roll: 0.0,
+            dampeners: true,
+            run: false,
+            crouch: false,
+            jump: false,
+            tool: None,
+            trigger: false,
+        }
+    }
 }
 
 /// One-off requests. Reliable and ordered; each gets a `Reply` with the same `seq`.
@@ -62,11 +82,19 @@ pub enum Action {
     HailTower { station: u16 },
     /// Plot a long burn to a body or station listed in `data/world`. `None` clears it.
     PlotBurn { to: Option<u16> },
+    /// Plot a crossing with the Wick drive instead, for ships that carry one. `None` clears it.
+    PlotWick { to: Option<u16> },
     Say { channel: Channel, text: String },
     /// Trade and contracts.
     Deal(DealAsk),
     /// Only for test worlds, where someone looks for faults.
     Test(TestAsk),
+    /// Ship combat and crew work: a `tl_combat::Ask`. Refused when the server has combat off.
+    Combat(Vec<u8>),
+    /// Workshops and bases.
+    Make(MakeAsk),
+    /// Friends, parties and companies.
+    Social(SocialAsk),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -90,6 +118,23 @@ pub enum ToClient {
     Spawn { id: EntityId, item: Option<ItemId>, kind: EntityKind, pose: Pose },
     Despawn { id: EntityId },
     Event(GameEvent),
+    /// A `tl_combat::Tell`.
+    Combat(Vec<u8>),
+}
+
+/// What anyone looking at a seam can see of it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SeamState {
+    /// 0 is cold. At 1 it bursts.
+    pub heat: f32,
+    /// Key of the good inside, once somebody has tested it.
+    pub tested: Option<String>,
+    /// How far the drill has got, 0 to 1.
+    pub drilled: f32,
+    /// Hot enough to crack, and not too hot.
+    pub ready: bool,
+    /// Worked out. It grows back later.
+    pub gone: bool,
 }
 
 /// Why the server said no. The interface turns these into words.
@@ -116,6 +161,13 @@ pub enum EntityKind {
     /// Built places with doors, lifts and desks. A file name in `client/assets/places`.
     /// Its `Spawn` is followed by a `PointChanged` for every point that is not shut.
     Place { name: String },
+    /// In flight. A name in `data/systems/guns.ron`.
+    Missile { model: String },
+    /// The glow a ship leaves where its Wick drive took it away. Seconds it lasts, and has left.
+    Ember { life: f32, left: f32 },
+    /// A player's base, with its doors told as for a place. Its pose is the middle of the first plot, at
+    /// floor height.
+    Base { name: String, modules: Vec<ModuleLook> },
 }
 
 /// Unreliable. Only ever holds things this player is allowed to know about.
@@ -147,6 +199,8 @@ pub struct JobCard {
     /// File name in `data/jobs/board`, which holds the words, route, penalties and steps.
     pub key: String,
     pub stage: u8,
+    /// How many of what this stage asks for are done, if it counts.
+    pub done: u32,
     pub pay: i64,
     /// Unix seconds. Later than this pays less.
     pub due: Option<u64>,
@@ -168,11 +222,31 @@ pub enum GameEvent {
     /// Play a guide line: an id in `data/dialogue`.
     Guide { line: String },
     JobChanged { job: u64, stage: u8, done: bool },
+    /// So many of what this stage asks for are done, such as gates or kilograms.
+    JobCount { job: u64, stage: u8, done: u32 },
     Paid { amount: i64, balance: i64 },
     CrateDamaged { id: EntityId, condition: f32 },
     /// Sent when a crate is strapped down or let go, and after the spawn of each one that is strapped.
     CrateStrapped { id: EntityId, strapped: bool },
     Deal(DealNews),
+    /// Sent to everyone who sees the ship, and again to those who see it arrive.
+    Wick { ship: EntityId, news: WickNews },
+    /// This player came close enough to an ember to read which body or station it leads to.
+    EmberRead { ember: EntityId, to: u16 },
+    Make(MakeNews),
+    /// A base looks different now. Doors that are still there stay as they were.
+    BaseChanged { id: EntityId, modules: Vec<ModuleLook> },
+    /// A seam of ore in the wall of a built place: `point` is its name there.
+    Seam { target: EntityId, point: String, state: SeamState },
+    Social(SocialNews),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WickNews {
+    /// Went out while warming.
+    Snuffed,
+    /// Left here, or came out here.
+    Crossed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

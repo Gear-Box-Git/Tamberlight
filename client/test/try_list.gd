@@ -30,8 +30,8 @@ const ALL: Array[Dictionary] = [
 	{"title": "Outposts", "about": "The gate of Rimwatch, a fort in Oru's canyon.", "needs": "outposts",
 		"asks": [["ship", "ostrell_canyon_fort"], ["foot", "ostrell_canyon_fort"]],
 		"then": "Walk round it. The other outposts are listed by moon in this menu."},
-	{"title": "Ship combat", "about": "In open space near the raiders' lairs.", "needs": "combat", "asks": [["mend"], ["ship", "flight/far"]],
-		"then": "Wait for them, or look for them on the scanner."},
+	{"title": "Ship combat", "about": "Ten kilometres from a raiders' lair, whole and loaded.", "needs": "combat", "asks": [["mend"], ["ship", "flight/raiders"]],
+		"then": "Fly at Cutter's Shelf, straight ahead. They show themselves within a few seconds."},
 	{"title": "Foot combat and the law", "about": "In the street at Vantry.", "needs": "fight", "asks": [["foot", "vantry/npc_street_1"]],
 		"then": "Take out a gun and see who minds."},
 	{"title": "Crafting", "about": "At Vantry's port with money and crates.", "needs": "craft",
@@ -40,7 +40,7 @@ const ALL: Array[Dictionary] = [
 	{"title": "Building a base", "about": "At Vantry with money to claim land.", "needs": "bases",
 		"asks": [["ship", "pad/7/0"], ["money", 1000000], ["foot", "vantry/arrive_1"]],
 		"then": "Fly somewhere level, survey it and claim it from the menu."},
-	{"title": "The Wick drive", "about": "Outside Corrin Ring with full tanks.", "needs": "wick", "asks": [["mend"], ["ship", "flight/near"]],
+	{"title": "The Wick drive", "about": "In open space, far enough from Corrin Ring, with a full rack of glass.", "needs": "wick", "asks": [["mend"], ["ship", "flight/far"]],
 		"then": "Plot a crossing, keep the nose on it while the drive warms, and go."},
 ]
 

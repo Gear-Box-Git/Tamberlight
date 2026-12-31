@@ -5,7 +5,7 @@ use tl_core::{msg::*, person::Stance, ship::PilotInput, test::{Hour, TestAsk}, A
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::MemoryStorage;
-use tl_server::game::{Game, Start, PILOT};
+use tl_server::{game::{Game, Start, PILOT}, preview::Preview};
 use tl_sim::{ground_under, spots::{spots, Berth, Spot}};
 use tl_world::{body, Environment, World};
 
@@ -257,4 +257,24 @@ fn the_sun_stands_where_asked_and_time_never_goes_back() {
         }
         wait(&mut game, 0.5, None);
     }
+}
+
+/// With ship systems and the Wick drive on, which keep a state of their own for every ship.
+#[test]
+fn systems_and_drives_are_made_good_too() {
+    let mut game = open(&MemoryStorage::new(), true);
+    for p in [Preview::Combat, Preview::Wick] {
+        game.turn_on(p).unwrap();
+    }
+    go(&mut game, "flight/raiders", true);
+    let id = game.ship(item(&game)).unwrap().0;
+    game.combat_mut().unwrap().systems_mut(id).unwrap().hull = 1.0;
+    game.wicks_mut().unwrap().get_mut(id).unwrap().wick.glass = 0.0;
+    ask(&mut game, TestAsk::Mend).unwrap();
+    wait(&mut game, 0.1, None);
+    assert!(game.ship(item(&game)).unwrap().1.hull > 0.99);
+    let w = *game.wicks_mut().unwrap().get(id).unwrap();
+    assert_eq!(w.wick.glass, w.drive.glass);
+    wait(&mut game, 5.0, None);
+    assert!(game.combat_mut().unwrap().npcs().count() > 0, "raiders come");
 }

@@ -7,7 +7,7 @@ extends SceneTree
 ## With a screen, `-- --pictures=FOLDER` saves what the player sees in each place.
 
 var ok := true
-var ui: UiRoot
+var ui: Node ## a UiRoot. Naming it here would load it before Godot knows the name Game.
 var game: Node
 var boot: Node
 var refused: Array[String] = []
@@ -62,8 +62,9 @@ func _run() -> void:
 	await _until(func() -> bool: return not ui.state.retrying and game.local_state().get("time", 0.0) > was + 30.0, 20)
 	say(ui.state.connected and not ui.state.retrying and ui.state.context == "pilot", "back in the seat after the skip")
 
-	FaultReport.folder = ProjectSettings.globalize_path("user://faults")
-	var report: FaultReport = boot.find_children("*", "Node", false, false).filter(func(n: Node) -> bool: return n is FaultReport)[0]
+	var script: GDScript = load("res://test/fault_report.gd")
+	script.set("folder", ProjectSettings.globalize_path("user://faults"))
+	var report: Node = boot.find_children("*", "Node", false, false).filter(func(n: Node) -> bool: return n.get_script() == script)[0]
 	if DisplayServer.get_name() != "headless":
 		say(FileAccess.file_exists(report.save()), "a fault report is saved")
 	say("test" in report.lines()[2], "and says which world: " + " / ".join(report.lines()))

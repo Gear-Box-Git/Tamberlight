@@ -135,7 +135,10 @@ impl Burn {
 
 /// Turn that would point the nose at `to`, in the ship's own axes.
 pub(crate) fn off_line(state: &ShipState, to: DVec3) -> DVec3 {
-    turn_between(state.pose.rot, level(to - state.pose.pos, state.pose.up()))
+    let to = (state.pose.rot.inverse() * (to - state.pose.pos)).normalize_or(DVec3::NEG_Z);
+    // Straight behind, either way round will do.
+    let axis = DVec3::NEG_Z.cross(to).try_normalize().unwrap_or(DVec3::Y);
+    axis * DVec3::NEG_Z.angle_between(to)
 }
 
 /// With the stick centred, the computer turns the ship, slowing in time to stop on the line whatever

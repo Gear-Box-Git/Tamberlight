@@ -171,6 +171,7 @@ impl Bot {
             Incoming::Msg(ToClient::Despawn { id }) => {
                 k.seen.remove(&id);
             }
+            Incoming::Msg(ToClient::Combat(_)) => {} // these bots do not fight
             Incoming::Msg(ToClient::Event(e)) => match e {
                 GameEvent::PointChanged { target, point, open } if point == DOOR => {
                     if let Some(d) = k.doors.get_mut((target.0 as usize).wrapping_sub(1)) {
