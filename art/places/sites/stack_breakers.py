@@ -170,13 +170,13 @@ def cutting(p):
         for i in range(17):
             m.box("rust", (0.012, 0.2, 1.44), (x - 1.28 + 0.16 * i, 0.94, 9), bevel=0, color=0.7 + 0.04 * (i * 7 % 9))
         m.rod("steel_satin", (x + 1.0, 0.8, 9.5), (x + 1.0, 0.55, 9.5), 0.03, seg=14, caps=True)
-        m.box("yellow", (0.12, 0.02, 0.02), (x + 1.0, 0.62, 9.46), bevel=0.004)
+        m.box("yellow", (0.12, 0.02, 0.02), (x + 1.0, 0.62, 9.475), bevel=0.004)
         m.collide((2.8, 1.05, 1.5), (x, 0.52, 9))
-        corr(m, 2.2, 1.2, (x, 1.075, 9.6), rx(-90), PAINT["red" if x < 6 else "cream"], both=True)
+        m.box("white", (2.2, 0.012, 1.2), (x, 1.046, 9), bevel=0, color=PAINT["red" if x < 6 else "cream"])  # the plate being cut
         for i in range(14):  # drops of slag along the cut
-            m.box("rust", (0.012 + 0.01 * (i % 3),) * 3, (x - 0.7 + 0.1 * i, 1.115, 9.0 + 0.004 * (i % 2)), ry(37 * i), bevel=0, color=0.4)
-        m.box("black", (1.4 if x < 6 else 0.8, 0.003, 0.02), (x if x < 6 else x - 0.3, 1.118, 9.0), bevel=0)
-    m.box("glow_hot", (0.16, 0.004, 0.012), (9.42, 1.119, 9.0), bevel=0)
+            m.box("rust", (0.012 + 0.01 * (i % 3),) * 3, (x - 0.7 + 0.1 * i, 1.058, 9.0 + 0.004 * (i % 2)), ry(37 * i), bevel=0, color=0.4)
+        m.box("black", (1.4 if x < 6 else 0.8, 0.003, 0.02), (x if x < 6 else x - 0.3, 1.0525, 9.0), bevel=0)
+    m.box("glow_hot", (0.16, 0.004, 0.012), (9.42, 1.054, 9.0), bevel=0)
     # gas bottles chained in two racks
     for s, c in ((0, "#33604F"), (0.36, "#8E221A")):
         for i in range(5):
@@ -192,7 +192,7 @@ def cutting(p):
         m.box("yellow", (1.8, 0.05, 0.04), (3.28, 0.45, z), bevel=0.005)
     m.collide((1.9, 1.4, 0.86), (3.28, 0.7, 11.73))
     k = Mesh()
-    Q.torch_arm(k, tip=(-1.5, 1.118, -2.0))
+    Q.torch_arm(k, tip=(-1.5, 1.055, -2.0))
     m.merge(k, (11, 0, 11))
     m.collide((0.4, 3.4, 0.4), (11, 1.7, 11))
     p.own_mesh("cutting_bay", Mesh().merge(m, (4, 0, 0)))
@@ -222,8 +222,8 @@ def office(p):
     s = room(p, "office", 15, 1, 12, 4, "cream", [("+z", -5, 5, 0.9, 2.5, "glass"), ("-x", *entry(-0.85, 1.8, 2.4)), ("-z", -4, 0, 1.1, 2.2, "glass"),
                                                     ("+x", *entry(0))], y=y)
     lock(p, "lock", 7, 1, -90, y=y)
-    s.put("sk_counter", -1.2, -1.2).put("sk_boxmap", 2.9, -1.8, 0, 0.95).put("sk_table", 4.2, 0.9).put("sk_stool", 3.5, 0.9)
-    s.use("term_shop", "terminal", -1.2, -0.1, 1.4, label="Scrap and parts").use("term_jobs", "terminal", 2.9, -0.8, 1.4, label="Pick-up list")
+    s.put("sk_counter", -1.2, -0.75).put("sk_boxmap", 2.9, -1.8, 0, 0.95).put("sk_table", 4.2, 0.9).put("sk_stool", 3.5, 0.9)
+    s.use("term_shop", "terminal", -1.2, 0.2, 1.4, label="Scrap and parts").use("term_jobs", "terminal", 2.9, -0.8, 1.4, label="Pick-up list")
     q = room(p, "bunk", 23, 1, 4, 4, "green", [("-x", *entry(0)), ("+z", -1.2, 1.2, 1.0, 2.2, "glass")], y=y, lining="timber_pale")
     door(p, "door_bunk", 21, 1, -90, y, slide=1, style="room", color=PAINT["green"])
     q.put("sk_bunk", 0.6, -1.8).put("sk_kitchenette", 1.8, 0.9, -90)

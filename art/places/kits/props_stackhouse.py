@@ -525,7 +525,7 @@ def gas_bottle(m, color="#4C5A66", h=0.9, r=0.11, band=None):
         m.box("plastic", (0.046, 0.006, 0.006), (0, h - 0.041, 0), ry(90 * k), bevel=0, color="#8E221A")
     m.cyl("steel_satin", 0.007, 0.035, (0, h - 0.065, 0), seg=10)
     for s in (-1, 1):  # guard: a hoop to carry it by
-        m.tube("steel_satin", smooth_path([(s * r * 0.62, y + 0.01, -0.03), (s * r * 0.62, h - 0.02, -0.03), (s * r * 0.55, h, -0.028), (0, h + 0.003, -0.028)], 4), 0.006, 7)
+        m.tube("steel_satin", smooth_path([(s * r * 0.62, y - r * 0.12, -r * 0.27), (s * r * 0.62, h - 0.02, -r * 0.27), (s * r * 0.55, h, -r * 0.25), (0, h + 0.003, -r * 0.25)], 4), 0.006, 7)
 
 
 @put

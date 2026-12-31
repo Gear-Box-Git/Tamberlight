@@ -202,7 +202,7 @@ def box12(m, kind="plain", seed=1):
             for y in (0.02, h - 0.02):  # cams and keepers
                 m.box("steel", (0.09, 0.05, 0.13), (X, lo + y, s * q), bevel=0)
             m.box("steel", (0.018, 0.035, 0.42), (X + 0.034, lo + 1.1, s * (q - 0.17)), bevel=0.004)
-            m.box("steel_dark", (0.05, 0.09, 0.05), (X + 0.012, lo + 1.09, s * (q - 0.34)), bevel=0)
+            m.box("steel_dark", (0.09, 0.09, 0.05), (X - 0.01, lo + 1.09, s * (q - 0.34)), bevel=0)
         for y in (0.3, 1.1, 2.0, h - 0.3):  # hinges
             m.rod("steel", (X + 0.01, lo + y - 0.07, s * (Z - 0.13)), (X + 0.01, lo + y + 0.07, s * (Z - 0.13)), 0.02, seg=5)
     f = Z - 0.03
@@ -358,7 +358,8 @@ def front(m, kind, seed):
         for k, c in enumerate(("green", "black", "red")):
             m.cyl(c, 0.022, 0.014, (2.62, 1.37 - 0.07 * k, 0.06), rx(90), seg=18)
         m.rod("steel", (2.62, 1.42, 0.03), (2.62, 3.32, 0.03), 0.012, seg=10)
-        m.text("black", "B 07", 0.16, (-2.66, 1.7, 0.001), depth=0.0015)
+        m.box("steel_bright", (0.36, 0.24, 0.02), (-2.66, 1.77, 0.004), bevel=0)
+        m.text("black", "B 07", 0.16, (-2.66, 1.69, 0.0145), depth=0.0015)
         m.collide((6, 3.6, 0.2), (0, 1.8, -0.1))
         return
     corr_wall(m, 5.7, 3.3, [(-2.2, -1.2, 0, 2.15), (-0.4, 1.9, 1.05, 2.25)], both=False)
@@ -889,7 +890,7 @@ def shelf(m, seed, w=2.0):
         for i in range(3):  # coils of hose and cable
             c = ("#B0653A", "#26282A", "#2F5A5C")[i]
             t = np.linspace(0, 1, 60)
-            m.tube("plastic", np.column_stack([0.3 + 0.25 * i + 0.1 * np.cos(25 * t), 0.645 + 0.012 + 0.1 * t, 0.25 + 0.1 * np.sin(25 * t)]), 0.011, 6, color=c)
+            m.tube("plastic", np.column_stack([0.3 + 0.25 * i + 0.1 * np.cos(25 * t), 0.6425 + 0.1 * t, 0.25 + 0.1 * np.sin(25 * t)]), 0.011, 6, color=c)
         for i, (c, n) in enumerate((("#4C5A66", "SEALS"), ("#B8923A", "CABLE"), ("#4C5A66", "VALVES"))):
             P.tote(m, (-0.63 + 0.63 * i, 0.162, 0.24), 0, (0.5, 0.26, 0.36), c, n)
         Q.stock(m, a, b, 1.552, 0.25, seed + 4, kinds=("carton", "tin"), gap=0.05)
@@ -916,7 +917,7 @@ for _i in range(3):
 @piece(far=25)
 def sk_counter(m):
     """Counter 2.4 m: boarded front to +Z for customers; shelves, drawers and a till on the other side."""
-    m.slab("black", -1.16, 1.16, 0, 0.09, -0.24, 0.25, bevel=0)
+    m.slab("black", -1.16, 1.16, 0, 0.1, -0.24, 0.25, bevel=0)
     slats(m, "timber_dark", -1.2, 1.2, 0.09, 0.96, 0.3, 14)
     for s in (-1, 1):
         m.slab("timber", *sorted((s * 1.2, s * 1.17)), 0.09, 0.98, -0.3, 0.278, bevel=0.003)
@@ -1027,7 +1028,7 @@ def sk_bunk(m):
     m.sheet("cloth", lambda u, v: np.array(spread(0.0, v)) + [-0.006 * math.sin(math.pi * u), 0.011 * u, 0], 3, 22, color="#D9D2C0", both=False)
     # back boards up to the shelf
     m.slab("timber", -X, X, 0.4, 1.66, 0, 0.012, bevel=0)
-    slats(m, "timber_pale", -X, X, 0.62, 1.6, 0.034, 9, t=0.014, gap=0.004)
+    slats(m, "timber_pale", -X, X, 0.62, 1.6, 0.046, 9, t=0.014, gap=0.004)
     m.slab("timber", -X, X, 1.6, 1.625, 0, 0.25, bevel=0.004)
     for x in (-0.95, 0.0, 0.95):
         m.prism("timber", [(0.03, 0), (0.2, 0), (0.03, -0.16)], 0.02, (x - 0.01, 1.6, 0), Q.UPX)
@@ -1395,6 +1396,7 @@ def grow_bed(m, kind, seed):
     for z in (-0.28, 0.28) if kind != "vine" else (0.2,):
         m.tube("rubber", [(-2.0, 0.585, z), (1.9, 0.585, z)], 0.011, 8)
         m.cyl("plastic", 0.018, 0.04, (-1.99, 0.585, z), rz(-90), seg=12, color="#2F5A5C")
+        m.cyl("plastic", 0.016, 0.03, (1.88, 0.585, z), rz(-90), seg=10, color="#2F5A5C")
     m.tube("plastic", smooth_path([(-2.012, 0.0, 0.3), (-2.012, 0.5, 0.3), (-2.01, 0.585, 0.24), (-2.005, 0.585, 0.1), (-2.005, 0.585, -0.3)], 5), 0.014, 9, color="#2F5A5C")
     m.collide((4, 0.6, 1.2), (0, 0.3, 0))
     if kind == "leaf":

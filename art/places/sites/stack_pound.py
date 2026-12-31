@@ -82,8 +82,8 @@ def walls(p):
     m.box("steel_dark", (11.6, 0.02, 0.16), (-2, 0.01, 3.1), bevel=0)  # rail in the ground, guides overhead
     m.box("steel_satin", (11.6, 0.03, 0.03), (-2, 0.03, 3.1), bevel=0)
     m.box("steel_dark", (11.6, 0.2, 0.03), (-2, 3.55, 3.24), bevel=0).box("steel_dark", (11.6, 0.03, 0.62), (-2, 3.66, 2.95), bevel=0)
-    m.text("paint_white", "BONDED CARGO", 1.15, (-2, 5.6, 1.98), ry(180), depth=0.03, track=0.05)
-    m.text("paint_white", "ALL GOODS DECLARED", 0.42, (-2, 4.75, 1.98), ry(180), depth=0.02, track=0.08)
+    m.text("paint_white", "BONDED CARGO", 1.15, (-2, 5.6, 2.028), ry(180), depth=0.03, track=0.05)
+    m.text("paint_white", "ALL GOODS DECLARED", 0.42, (-2, 4.75, 2.028), ry(180), depth=0.02, track=0.08)
     p.own_mesh("fort", m)
     g = Mesh()
     leaf(g, (0, 0.06, 0), "yellow")
@@ -104,7 +104,7 @@ def rooms(p):
     s = room(p, "customs", -14, 4, 12, 4, "mustard", [("+z", *entry(3.4)), ("-z", -4.5, 1.5, 1.0, 2.3, "glass"), ],
              lining="white_panel")
     door(p, "door_customs", -10.6, 6, 0, slide=1, style="room", color=PAINT["mustard"])
-    s.put("sk_counter", -1, 0.2, 90).put("sk_shelf_b", -4.6, -1.8).put("pr_locker", -2.6, -1.55).put("sk_jobboard", 1.2, 1.8, 180, 1.0)
+    s.put("sk_counter", -1, 0.2, 90).put("sk_shelf_b", -4.6, -1.8).put("pr_locker", -2.6, -1.51).put("sk_jobboard", 1.2, 1.8, 180, 1.0)
     s.put("sk_stool", -2, 0.3)
     s.use("term_customs", "terminal", 0.4, 0.2, 1.4, yaw=90, label="Customs desk").use("term_jobs", "terminal", 1.2, 0.8, 1.3, label="Escort work")
     # lock-up: a corridor and three barred cells

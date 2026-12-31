@@ -166,7 +166,7 @@ def shelter(p):
     s.put("pr_terminal", -1, -5.3)
     s.use("bed_7", "bed", 2.3, -2.2, 1.4, label="Cot").use("term_weather", "terminal", -1, -4.3, 1.5, label="Storm radio")
     m = Mesh()
-    m.text("black", "STORM CELLAR", 0.36, (13.88, 2.75, 20), ry(-90), depth=0.01, track=0.05)
+    m.text("black", "STORM CELLAR", 0.36, (13.995, 2.75, 20), ry(-90), depth=0.01, track=0.05)
     p.own_mesh("shelter_sign", m)
 
 
@@ -202,7 +202,7 @@ def build():
     garage(p)
     shelter(p)
     diner(p)
-    for x, z, c in ((-20, 4, "orange"), (-20, 5.4, "white"), (-20.6, 8, "teal")):
+    for x, z, c in ((-20, 4, "orange"), (-20, 5.75, "white"), (-20.6, 8, "teal")):
         p.put("pr_crate_" + c, (x, 0, z), 11 * z)
     m = Mesh()
     for x in (-13, 13):  # a row of bollards with ropes marks the way in from the pad

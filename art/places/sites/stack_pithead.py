@@ -373,7 +373,7 @@ def tower(p):
     p.own_mesh("tower", m)
     for i in range(3):
         flight(p, x0 - 0.95, z0 + 10, 0, 4 * i)
-    for y in (3.7, 7.7, 11.7, 15.6):
+    for y in (3.7, 7.7, 11.7, 16.86):
         for z in (z0 + 3, z1 - 3):
             p.put("sk_tube_lamp", (x0 + 2.5, y, z), 90)
         p.light((x0 + 2.5, y - 0.4, cz), "#EEF1F5", 2.2, 9, far=90)
@@ -411,7 +411,7 @@ def tower(p):
 def sealed(p):
     """Canteen, bunks and the lamp room, in one sealed row behind an airlock."""
     s = room(p, "canteen", 6, -17, 12, 8, "red", [("-x", *entry(-1.15, 1.8, 2.4)), ("+x", *entry(0, 1.8, 2.4)), ("-z", -4.5, 4.5, 1.0, 2.5, "glass"),
-                                                    ("+z", -5, 1, 1.0, 2.4, "glass")], floor="terrazzo", lining="tile_white")
+                                                    ("+z", -1.2, 3.8, 1.0, 2.4, "glass")], floor="terrazzo", lining="tile_white")
     lock(p, "lock", -2, -17, -90)
     s.put("sk_noodle_bar", 1.6, 2.4, 180).put("sk_vending", 5.0, 3.8, 180)
     for x in (-3.4, -0.4, 2.6):
@@ -441,7 +441,7 @@ def sealed(p):
     s.put("pr_workbench", 3.4, 0.8, -90).put("pr_locker", -0.8, 3.55, 180).put("pr_locker", 0.5, 3.55, 180).put("sk_counter", -1, -1.4, 0)
     s.use("term_repair", "terminal", 2.2, 0.8, 1.5, yaw=-90, label="Tool repairs").use("term_shop", "terminal", -1, -0.4, 1.4, label="Mine store")
     q = room(p, "bunks", 24, -19, 8, 4, "green", [("-x", *entry(0))], lining="timber_pale")
-    p.own_mesh("bunk_sign", Mesh().text("black", "QUIET", 0.2, (19.78, 2.35, -19), ry(-90), depth=0.006))
+    p.own_mesh("bunk_sign", Mesh().text("black", "QUIET", 0.2, (19.7995, 2.35, -19), ry(-90), depth=0.006))
     door(p, "door_bunks", 20, -19, -90, style="room", color=PAINT["green"])
     q.put("sk_bunk", -1.2, -1.8).put("sk_bunk", 1.4, -1.8).put("sk_bunk", 2.7, 1.8, 180).put("sk_table", 0.2, 1.1)
     q.use("bed_1", "bed", -1.2, -0.5, 1.3, label="Bunk")
@@ -496,18 +496,20 @@ def build():
         return (39 + r * math.cos(a), -4.4 + 9.2 * (1.08 - math.hypot(v, 0.28)) + 0.12 * math.sin(9 * a + 11 * v), 27 + r * math.sin(a))
 
     m.sheet("concrete", heap, 48, 12, color="#A5A2A6", both=True)
-    for a in range(12):  # its flanks can be climbed on, not walked through
-        for (r0, y0), (r1, y1), wide in (((0, 3.1), (4, 1.5), 2.4), ((4, 1.5), (10, -3.1), 5.4)):
-            t = math.degrees(math.atan2(y0 - y1, r1 - r0))
-            q = ry(30 * a) @ rz(-t)
-            mid = np.array([39, 0, 27]) + ry(30 * a) @ np.array([(r0 + r1) / 2, (y0 + y1) / 2, 0])
-            m.collide((math.hypot(r1 - r0, y1 - y0) + 0.1, 0.6, wide), mid - q @ np.array([0, 0.3, 0]), q)
+    for k in range(24):  # its flanks can be climbed on, not walked through
+        for v0, v1 in ((0.0, 0.2), (0.2, 0.55), (0.55, 1.0)):
+            a, b = (np.array(heap((k + 0.5) / 24, v)) for v in (v0, v1))
+            run = math.hypot(b[0] - a[0], b[2] - a[2])
+            q = ry(-15 * (k + 0.5)) @ rz(-math.degrees(math.atan2(a[1] - b[1], run)))
+            m.collide((math.hypot(run, a[1] - b[1]) + 0.05, 0.6, 2 * math.tan(math.radians(7.5)) * math.hypot(b[0] - 39, b[2] - 27)), (a + b) / 2 - q @ np.array([0, 0.3, 0]), q)
     for i in range(12):
         a, v = 2.4 * i, 0.3 + 0.5 * ((i * 7) % 12) / 12
         q = np.array(heap(a / (2 * math.pi) % 1, v))
         k = Mesh()
         Q.rubble(k, (0, 0, 0), 0.9 + 0.5 * v, 0.35, 80 + i, "#A5A2A6", 16)
         m.merge(k, q - [0, 0.15, 0], ry(-math.degrees(a)) @ rz(-38))
+        w = 1.3 * (0.9 + 0.5 * v)
+        m.collide((w, 0.5, w), q - [0, 0.12, 0], ry(-math.degrees(a)) @ rz(-38))
     feed(m, (13.4, 3.05, 11.2), 1.3, 1.3)
     m.collide((2.1, 4.3, 2.1), (13.4, 2.15, 11.2))
     shop_sign(b := Mesh(), "PITHEAD CANTEEN", 5, 0.7, "#8E3B2C")
