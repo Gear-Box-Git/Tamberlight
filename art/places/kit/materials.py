@@ -14,6 +14,11 @@ MATERIALS = {
     "wall_panel_dark": _m("#7C8184", 0.55, 0.0, "metal_paint", 3.0),
     "white_panel": _m("#DAD8D2", 0.5, 0.0, "metal_paint", 3.0),
     "orange_panel": _m("#B5602F", 0.55, 0.0, "metal_paint", 3.0),
+    # outside skins, with seams and fasteners in the texture. See kits/hullwork.py
+    "hull_white": _m("#DAD8D2", 0.55, 0.0, "hull", 8.0),
+    "hull_grey": _m("#9DA2A4", 0.55, 0.0, "hull", 8.0),
+    "hull_dark": _m("#55595D", 0.6, 0.0, "hull", 8.0),
+    "hull_orange": _m("#B5602F", 0.55, 0.0, "hull", 8.0),
     "steel_dark": _m("#3C3F42", 0.6, 0.35, "metal_paint", 2.0),
     "steel": _m("#8B8F92", 0.42, 0.85, "metal_paint", 2.0),
     "steel_bright": _m("#C4C7C8", 0.25, 1.0, "metal_paint", 2.0),

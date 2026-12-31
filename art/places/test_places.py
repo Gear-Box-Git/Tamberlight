@@ -9,7 +9,7 @@ import unittest
 import numpy as np
 
 from . import faults
-from .check import CELL, rot, tern, walk
+from .check import CELL, rot, tern, walk, way_out
 from .kit.mesh import Mesh
 from .kit.place import OUT, Kit, Place
 
@@ -66,6 +66,9 @@ class Places(unittest.TestCase):
             for kind, lines in faults.look(n).items():
                 with self.subTest(n, kind=kind):
                     self.assertEqual(lines, [])
+
+    def test_nobody_climbs_out_of_the_hangar(self):
+        self.assertIsNone(way_out("corrin_hangar", (0, 2, 0), (-27, -3, -38), (34, 21, 37)))
 
     def test_every_work_stand_can_be_climbed(self):
         stood = set()

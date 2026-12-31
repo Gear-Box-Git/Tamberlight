@@ -293,6 +293,7 @@ func _copies(set: Dictionary) -> void:
 			n.visibility_range_end = INDOOR_SEEN
 		elif set.group == "hull":
 			n.layers = HULL_LAYER
+		_seen_from(n, set, k[0])
 		if set.far > 0.0:
 			n.visibility_range_end = set.far + k[0]
 			if _is_clutter(longest, set.far):
@@ -341,6 +342,17 @@ func _layer(at: Vector3) -> int:
 	return SHUT_LAYER
 
 
+## A big hull has simpler copies of itself for far off, drawn from `near` metres on, and one that only casts its shadow.
+static func _seen_from(n: GeometryInstance3D, how: Dictionary, half: float) -> void:
+	if how.get("near", 0.0) > 0.0:
+		n.visibility_range_begin = how.near + half
+	var shadow: Variant = how.get("shadow", true)
+	if shadow is String:
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	elif not shadow:
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
 func _own_models() -> void:
 	if not data.own:
 		return
@@ -350,14 +362,13 @@ func _own_models() -> void:
 		n.name = name
 		n.mesh = own[name]
 		var how: Dictionary = data.get("how", {}).get(name, {})
-		if not how.get("shadow", true):
-			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var box: AABB = n.mesh.get_aabb()
 		if how.get("indoors", false) or (_indoors(box.get_center(), box.size) and not _is_mover(name)):
 			_keep_inside(n)
 			n.layers = INDOOR_LAYER  # walls among them, which keep the lamps next door out
 		elif data.groups.get(name, "") == "hull":
 			n.layers = HULL_LAYER
+		_seen_from(n, how, box.get_longest_axis_size() * 0.5)
 		if how.get("far", 0.0) > 0.0:
 			n.visibility_range_end = how.far + box.get_longest_axis_size() * 0.5
 			if _is_clutter(box.get_longest_axis_size(), how.far):

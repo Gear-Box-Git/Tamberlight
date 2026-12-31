@@ -158,11 +158,12 @@ def hg_crane(m):
     m.box("yellow", (2.2, 0.7, 2.3), (7, 1.75, 0), bevel=0.05)
     m.rod("steel_dark", (6.4, 1.2, 0), (7.6, 1.2, 0), 0.32, seg=18, caps=True)
     for dx in (-0.12, 0.12):
-        m.rod("steel_dark", (7 + dx, 1.2, 0), (7 + dx, -2.6, 0), 0.018, seg=5)
-    m.box("yellow", (0.5, 0.6, 0.3), (7, -2.8, 0), bevel=0.05)
+        m.rod("steel_dark", (7 + dx, 1.2, 0), (7 + dx, -0.6, 0), 0.018, seg=5)
+    m.box("yellow", (0.5, 0.6, 0.3), (7, -0.8, 0), bevel=0.05)  # wound right up, clear of ships
     a = np.linspace(-0.4, 3.6, 12)
-    m.tube("steel_dark", np.column_stack([7 + 0.2 * np.cos(a), -3.4 + 0.2 * np.sin(a), 0 * a]), 0.045, seg=6)
-    m.rod("steel_dark", (7, -3.2, 0), (7, -3.05, 0), 0.05)
+    m.tube("steel_dark", np.column_stack([7 + 0.2 * np.cos(a), -1.4 + 0.2 * np.sin(a), 0 * a]), 0.045, seg=6)
+    m.rod("steel_dark", (7, -1.2, 0), (7, -1.05, 0), 0.05)
+    m.collide((42.6, 1.7, 2.2), (0, 0.85, 0)).collide((0.5, 1.7, 0.4), (7, -0.75, 0))
     for k in (-1, 1):
         m.text("black", "SAFE LOAD 20 T", 0.5, (k * 9, 0.62, 0.98), depth=0.004)
 
