@@ -1383,6 +1383,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tl-social"
+version = "0.0.1"
+dependencies = [
+ "ron",
+ "serde",
+ "serde_json",
+ "tl-core",
+ "tl-ledger",
+]
+
+[[package]]
 name = "tl-store"
 version = "0.0.1"
 dependencies = [
