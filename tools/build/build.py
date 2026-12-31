@@ -284,7 +284,8 @@ def main():
             result.unlink(missing_ok=True)
             with log.open("w") as said:
                 run = subprocess.Popen(["xvfb-run", "-a", g, "--path", str(CLIENT), "--fixed-fps", "30", "--rendering-driver", "vulkan", "--audio-driver", "Dummy",
-                    "-s", "res://look/lab/view_costs.gd", "--", f"shots={name}", f"result={result}"], stdout=said, stderr=said, start_new_session=True)
+                    "-s", "res://look/lab/view_costs.gd", "--", f"shots={name}", f"result={result}"], stdout=said, stderr=said, start_new_session=True,
+                    env={**os.environ, "MALLOC_ARENA_MAX": "1"})  # needs less memory
                 # Its answer counts, not its end: with little memory left it can hang as it closes.
                 until = time.time() + 900
                 while run.poll() is None and not result.exists() and time.time() < until:

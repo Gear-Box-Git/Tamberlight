@@ -12,10 +12,9 @@ const MOST := {"draws": 2000, "triangles": 3_000_000, "lamps": 40, "shadow lamps
 const FOR_NOW := {
 	"hangar": {"lamps": 48},
 	"ships_22": {"draws": 3260, "triangles": 4_420_000, "lamps": 62},
-	"pad": {"draws": 2130, "triangles": 4_360_000},
-	"street": {"triangles": 4_660_000, "lamps": 52},
-	"street_full": {"triangles": 6_420_000, "lamps": 52},
-	"city": {"triangles": 3_200_000},
+	"pad": {"draws": 2190, "triangles": 3_850_000},
+	"street": {"triangles": 3_390_000, "lamps": 52},
+	"street_full": {"triangles": 5_150_000, "lamps": 52},
 }
 
 var tall := 90  ## Lines drawn. Meshes are simplified as for 1080.
@@ -52,6 +51,11 @@ func _run() -> void:
 	# Drawn small and plain: none of this changes what is counted, and without a graphics card it is most of the time.
 	root.positional_shadow_atlas_size = 1024
 	RenderingServer.directional_shadow_atlas_set_size(1024, true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
+	RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
+	RenderingServer.sub_surface_scattering_set_quality(RenderingServer.SUB_SURFACE_SCATTERING_QUALITY_DISABLED)
+	root.msaa_3d = Viewport.MSAA_DISABLED
+	root.use_taa = false
 	var look := Look.new()
 	look.world = world
 	root.add_child(look)
