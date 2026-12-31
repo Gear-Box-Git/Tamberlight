@@ -56,6 +56,7 @@ fn standing() -> AnimInput {
         look_yaw: 0.0,
         look_pitch: 0.0,
         ladder: None,
+        flat_hands: false,
         left_hand: None,
         right_hand: None,
         seat_height: 0.45,
@@ -1139,7 +1140,12 @@ fn guns_stay_in_both_hands_and_the_sights_meet_the_eye() {
                             }
                             let head = f.pose.rot[Bone::Head as usize];
                             let scale = rig.at(Bone::ThighL).y / 0.93;
-                            let eye = f.at(Bone::Head) + head * Vec3::new(0.0, 0.06, -0.08) * scale;
+                            // The right eye behind a long gun, whose stock the head is tipped over to.
+                            let long = kind == "rifle";
+                            let side = if long { 0.032 } else { 0.0 };
+                            let eye =
+                                f.at(Bone::Head) + head * Vec3::new(side, 0.06, -0.08) * scale;
+                            let head = head * Quat::from_rotation_z(if long { 0.22 } else { 0.0 });
                             // Sideways and up and down matter; nearer or further hardly does.
                             let off = (head.inverse() * (at(gun.eye) - eye)).truncate().length();
                             faults.check(off < 0.012, || {

@@ -73,7 +73,43 @@ func _run() -> void:
 
 # --- the ways to play ---
 
-func play_delivery() -> void:
+## Whether a crate lands where its carrier looks.
+func play_putting() -> void:
+	await start("First delivery")
+	var hangar := place("corrin_hangar")
+	await walk_hangar([[24.6, 18.0]])
+	if not await use("Look at the job board"):
+		return
+	ui.screen.chosen = ui.state.offers.filter(func(j: Dictionary) -> bool: return j.get("guide", false))[0]["id"]
+	ui.screen.take()
+	await until(func() -> bool: return ui.state.jobs.size() == 1, 5)
+	ui.close_all()
+	await walk_hangar([[24.2, 14.6]])
+	await use("Open the door")
+	await wait(1.0)
+	await walk_hangar([[20.5, 14.6], [18.4, 6.0]])
+	for way: Vector3 in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+		var box := crate("cold_medicine")
+		await walk_to(box, 1.2)
+		if not await use("Pick up the crate"):
+			return
+		for i in 8:
+			face(way, hangar)
+			await wait(0.1)
+		var me_at := at(hangar)
+		var looks: Vector3 = hangar.global_basis.inverse() * -boot.camera.global_basis.z
+		await press("put_down")
+		await wait(1.5)
+		var went: Vector3 = at(hangar, box) - me_at
+		say(Vector3(went.x, 0, went.z).normalized().dot(way) > 0.99, "looked %s, and it went %s" % [looks, went])
+
+
+## The same without the ten minutes in the air: the test menu takes the loaded ship to Vantry.
+func play_clinic() -> void:
+	await play_delivery(false)
+
+
+func play_delivery(flown := true) -> void:
 	await start("First delivery")
 	await walk_hangar([[24.6, 18.0]])
 	if not await use("Look at the job board"):
@@ -96,7 +132,7 @@ func play_delivery() -> void:
 	await walk_to(box, 1.2)
 	if not await use("Pick up the crate"):
 		return
-	await walk_hangar([[17.6, 9.0], [16.0, 19.0], [-12.0, 19.0], [-13.0, -9.0]])
+	await walk_hangar([[17.6, 9.0], [14.5, 15.4], [0.0, 22.3], [-12.0, 17.0], [-13.0, -9.0]])
 	await walk_ship([[-9.4, -9.0]])
 	await use("Open the door", 7.0)
 	await walk_ship([[-4.6, -9.0], [-1.2, -9.0], [0.0, -1.8]])
@@ -105,6 +141,11 @@ func play_delivery() -> void:
 	await press("strap")
 	await until(func() -> bool: return goal() == "Sit", 5)
 	if not say(goal() == "Sit", "crate strapped, next: " + goal()):
+		return
+	if not flown:
+		game.request(TryList.ask(["ship", "pad/7/0"]))
+		await wait(4.0)
+		await carry_to_clinic(money)
 		return
 	await walk_ship([[-1.2, -9.0], [0.6, -9.6]])
 	await ship_door("door_hold")
@@ -122,32 +163,93 @@ func play_delivery() -> void:
 	await until(func() -> bool: return goal() == "Deliver", 10)
 	if not say(goal() == "Deliver", "down, next: " + goal()):
 		return
-	await press("leave_seat")
-	await wait(1.0)
+	await carry_to_clinic(money)
+
+
+func carry_to_clinic(money: int) -> void:
+	var box := crate(ui.state.jobs[0]["good"])
+	await carry_out(ui.state.jobs[0]["good"])
+	await walk_place("vantry", [[28.0, 0.0], [46.0, 0.0], [60.0, 0.0], [69.0, 0.9]])
+	if doors_open("vantry", "door_clinic") < 0.5:
+		await use("Open the door", 2.0)
+	await walk_place("vantry", [[69.0, 4.3], [70.5, 6.0]])
+	for i in 6:
+		face(Vector3(71.6, 0, 4.95) - at(place("vantry")), place("vantry"))
+		await wait(0.2)
+	note("at %s, offered %s, job %s" % [at(place("vantry")), words(), ui.state.jobs])
+	await press("put_down")
+	await wait(2.0)
+	if is_instance_valid(box):
+		note("put down at %s, offered %s, goal %s" % [at(place("vantry"), box), words(), goal()])
+	await until(func() -> bool: return ui.state.jobs.is_empty(), 20)
+	say(ui.state.jobs.is_empty() and ui.state.money > money, "paid %d" % (ui.state.money - money))
+
+
+## From the seat to the foot of the ramp, with a crate from the hold.
+func carry_out(good: String) -> bool:
+	if ui.state.context == "pilot":
+		await press("leave_seat")
+		await wait(1.0)
 	await walk_ship([[0.0, -15.3]])
 	await ship_door("door_cockpit")
 	await walk_ship([[0.0, -13.0], [0.0, -9.6], [-1.75, -9.6], [-1.7, -13.55], [-0.4, -13.45], [0.6, -11.7]])
 	await ship_door("door_hold")
-	await walk_ship([[0.6, -9.6], [0.0, -3.0]])
-	await use("Pick up the crate")
+	await walk_ship([[0.6, -9.6], [0.0, -5.0]])
+	var box := crate(good)
+	note("the crate is at %s, I am at %s" % [at(ship(), box), at(ship())])
+	await walk_to(box, 1.2)
+	if not await use("Pick up the crate"):
+		return false
 	await walk_ship([[0.0, -9.0], [-1.4, -9.0]])
-	await use("Open the door", 7.0)
+	await ship_door("door_cargo", 7.0)
 	await walk_ship([[-9.9, -9.0], [-13.2, -8.0], [-13.2, 18.0]])
-	await walk_place("vantry", [[46.0, 0.0], [60.0, 0.0], [69.0, 0.9]])
-	if doors_open("vantry", "door_clinic") < 0.5:
-		await use("Open the door", 2.0)
-	await walk_place("vantry", [[69.0, 4.3], [70.5, 6.0]])
-	face(Vector3(71.6, 0, 4.95) - at(place("vantry")), place("vantry"))
-	await wait(0.4)
-	await press("put_down")
-	await until(func() -> bool: return ui.state.jobs.is_empty(), 6)
-	say(ui.state.jobs.is_empty() and ui.state.money > money, "paid %d" % (ui.state.money - money))
+	return true
+
+
+func play_unload() -> void:
+	await play_landing()
+	if await carry_out("tea_and_coffee"):
+		await press("put_down")
+		await wait(1.0)
+		say(crates_aboard() == 1, "crates down on the pad: %d" % crates_aboard())
 
 
 func play_landing() -> void:
 	await start("Landing at Vantry")
 	await land_here()
 	say(crates_aboard() == 6, "crates still aboard: %d" % crates_aboard())
+
+
+func play_outposts() -> void:
+	await start("Outposts")
+	var from := Time.get_ticks_msec()
+	await until(func() -> bool: return place("ostrell_canyon_fort") != null, 30)
+	var fort := place("ostrell_canyon_fort")
+	if not say(fort != null, "the fort is there after %d ms more" % (Time.get_ticks_msec() - from)):
+		return
+	var way: Vector3 = (fort.global_position - boot.camera.global_position).normalized()
+	say((-boot.camera.global_basis.z).dot(way) > 0.8, "and in front of us: %.2f, at %s, on foot at %s" % [(-boot.camera.global_basis.z).dot(way), at(fort), ui.state.here])
+	if DisplayServer.get_name() != "headless":
+		for i in 5:
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("/tmp/fort_%d.png" % i)
+			note("picture %d" % i)
+			await wait(3.0)
+	await walk_place("ostrell_canyon_fort", [[3.0, -42.6]])
+	note("offered: %s" % [boot.hands.use])
+	await use("Open the gate", 7.0)
+	await walk_place("ostrell_canyon_fort", [[0.0, -36.0]])
+	say(at(fort).z > -37.0, "walked in through the gate: %s" % at(fort))
+
+
+func play_entry() -> void:
+	await start("Coming down through the air")
+	await land_here()
+
+
+func play_storm() -> void:
+	await start("Flying in a dust storm")
+	await land_here()
 
 
 func play_burn() -> void:
@@ -274,7 +376,7 @@ func play_combat() -> void:
 	root.add_child(gunner)
 	var end := Time.get_ticks_msec() + 420_000
 	var next := 0
-	while Time.get_ticks_msec() < end and gunner.killed == 0 and ui.state.combat.get("hull", 1.0) > 0.0:
+	while Time.get_ticks_msec() < end and gunner.killed == 0 and ui.state.combat.get("hull", 1.0) > 0.0 and ui.state.combat.get("status") != "Disabled":
 		if Time.get_ticks_msec() > next:
 			next = Time.get_ticks_msec() + 15_000
 			var s: Dictionary = ui.state.combat
@@ -283,12 +385,26 @@ func play_combat() -> void:
 		await wait(0.2)
 	hold.fields = {}
 	gunner.stop()
-	say(gunner.killed > 0 or ui.state.combat.get("hull", 1.0) <= 0.0, "the fight has an end: %d beaten, own hull %s" % [gunner.killed, ui.state.combat.get("hull")])
-	await wait(5.0)
+	say(gunner.killed > 0 or ui.state.combat.get("status") != "Working", "the fight has an end: %d beaten, own hull %s" % [gunner.killed, ui.state.combat.get("hull")])
+	if gunner.killed > 0: # and now for how a lost fight ends
+		await until(func() -> bool: return ui.state.combat.get("status") != "Working", 60)
+	await wait(15.0)
+	note("we are %s, hull %s" % [ui.state.combat.get("status"), ui.state.combat.get("hull")])
 	if ui.state.combat.get("hull", 1.0) <= 0.0:
 		await press("tower")
-		await until(func() -> bool: return ui.state.ship.get("hull", 0.0) > 0.0, 30)
-		say(ui.state.ship.get("hull", 0.0) > 0.0, "a wreck is towed home: %s at %s" % [ui.state.ship.get("hull"), ui.state.here])
+	elif ui.state.combat.get("status") == "Disabled":
+		ui.open("systems")
+		await wait(1.0)
+		say(ui.screen._tow.visible and not ui.screen._tow.disabled, "the tow is offered: %s. %s" % [ui.screen._tow.text, ui.screen._why.text])
+		ui.screen._tow.pressed.emit()
+	else:
+		return
+	await until(func() -> bool: return ui.state.combat.get("status") == "Working", 30)
+	await wait(3.0)
+	ui.close_all()
+	say(ui.state.combat.get("status") == "Working" and ui.state.ship.get("hull", 0.0) > 0.4, "towed home: hull %s at %s, money %s" % [ui.state.ship.get("hull"), ui.state.here, ui.state.money])
+	await wait(8.0)
+	say(ui.state.ship.get("speed", 9.0) < 1.0, "and it stays there: %s" % [ui.state.ship])
 
 
 ## Turns the nose to the lead mark and holds the trigger. Weapons are the player's own buttons.
@@ -303,7 +419,7 @@ class Gunner:
 		var s: Dictionary = loops.ui.state.combat
 		if s.is_empty():
 			return
-		killed = maxi(killed, s["contacts"].filter(func(c: Dictionary) -> bool: return c["status"].to_lower() in ["wrecked", "beaten", "wreck", "destroyed", "gave up"]).size())
+		killed = maxi(killed, s["contacts"].filter(func(c: Dictionary) -> bool: return c["status"].to_lower() in ["wrecked", "disabled", "beaten", "wreck", "destroyed", "gave up"]).size())
 		var c := {}
 		for each: Dictionary in s["contacts"]:
 			if each["id"] == s["target"]:
@@ -370,6 +486,73 @@ func play_crafting() -> void:
 	ui.close_all()
 
 
+func play_base() -> void:
+	await start("Building a base")
+	await wait(4.0)
+	ui.open("bases")
+	await until(func() -> bool: return ui.state.making.has("mine"), 10)
+	ui.screen._pick_group(HomesScreen.GROUND)
+	await until(func() -> bool: return ui.state.making.has("survey") and not ui.screen.waiting, 10)
+	note("the ground: %s" % [ui.state.making.get("survey")])
+	if not say(ui.state.making.get("survey", {}).get("fit", false), "it can be claimed"):
+		return
+	button("Claim it")
+	await until(func() -> bool: return not ui.state.making["mine"].is_empty(), 10)
+	if not say(ui.state.making["mine"].size() == 1, "claimed. %s" % ui.screen.answer):
+		return
+	ui.close_all()
+	await wait(2.0)
+	say(boot.entities.bases.size() == 1, "it stands in the world")
+	ui.open("base_stores")
+	await until(func() -> bool: return ui.state.making.has("bench") and not ui.screen.waiting, 10)
+	ui.screen._pick_group(StoresScreen.CRATES)
+	var crates: Array = ui.screen.rows_of(StoresScreen.CRATES)
+	say(crates.size() == 6, "crates that can be brought from the ship: %s" % [crates.map(func(c: Dictionary) -> String: return "%s %d kg" % [c["good"], c["kg"]])])
+	for c: Dictionary in crates:
+		ui.screen._pick(StoresScreen._key(c))
+		ui.screen.refresh()
+		button("Empty it into the store")
+		await wait(0.5)
+		await until(func() -> bool: return not ui.screen.waiting, 5)
+	note("in the store %s, in the yard %s. %s" % [ui.state.making["base"].get("goods"), ui.state.making["base"].get("yard"), ui.screen.answer])
+	ui.close_all()
+	ui.open("base")
+	await until(func() -> bool: return not ui.screen.base.is_empty() and not ui.screen.base["depths"].is_empty(), 10)
+	var had: Array = ui.screen.base["modules"].map(func(m: Dictionary) -> String: return "%s level %s" % [m["kind"], m["level"]])
+	note("on the plot: %s" % [had])
+	for what: String in ["tent"]:
+		ui.screen.pick(what)
+		var placed := false
+		for y in range(2, 16, 6):
+			for x in range(2, 16, 6):
+				if placed:
+					break
+				ui.screen.plan.move_to(Vector2i(x, y))
+				if ui.screen.plan.why == "":
+					var n: int = ui.screen.base["modules"].size()
+					ui.screen._on_plan(Vector2i(x, y))
+					await until(func() -> bool: return ui.screen.base["modules"].size() > n, 5)
+					placed = ui.screen.base["modules"].size() > n
+					note("%s at %d, %d: %s" % [what, x, y, ui.screen._say.text])
+		say(placed, "%s is planned. %s" % [what, ui.screen.plan.why])
+	var next := 0
+	var end := Time.get_ticks_msec() + 900_000
+	while Time.get_ticks_msec() < end and not ui.state.making["base"]["queue"].is_empty():
+		if Time.get_ticks_msec() > next:
+			next = Time.get_ticks_msec() + 60_000
+			note("being built: %s" % [ui.state.making["base"]["queue"]])
+		await wait(0.5)
+	say(ui.state.making["base"]["queue"].is_empty(), "all built: %s, power %s" % [ui.state.making["base"]["modules"], ui.state.making["base"].get("power")])
+
+
+func button(text: String) -> void:
+	for c in ui.screen._foot.get_children():
+		if c is Button and text in c.text and not c.disabled:
+			c.pressed.emit()
+			return
+	say(false, "no button says %s" % text)
+
+
 func play_wick() -> void:
 	await start("The Wick drive")
 	note("wick: %s" % ui.state.wick)
@@ -420,16 +603,21 @@ func play_law() -> void:
 		key("tool_use", false)
 	key("tool_aim", false)
 	note("record %s" % [ui.state.fight.get("record")])
-	end = Time.get_ticks_msec() + 240_000
+	await until(func() -> bool: return not boot.guns.prison.is_empty(), 120)
+	if not say(not boot.guns.prison.is_empty(), "taken in: %s" % [boot.guns.prison]):
+		return
+	end = Time.get_ticks_msec() + 1_200_000
 	var next := 0
-	while Time.get_ticks_msec() < end:
+	while Time.get_ticks_msec() < end and not boot.guns.prison.is_empty():
 		if Time.get_ticks_msec() > next:
-			next = Time.get_ticks_msec() + 15_000
+			next = Time.get_ticks_msec() + 60_000
 			var f: Dictionary = ui.state.fight.duplicate()
 			f.erase("kit")
 			f["prison"] = boot.guns.prison
 			note("health %s, %s, prompts %s" % [ui.state.person.get("health"), f, words()])
 		await wait(0.5)
+	await wait(3.0)
+	say(boot.guns.prison.is_empty(), "let out at %s, record %s" % [ui.state.here, ui.state.fight.get("record")])
 
 
 # --- flying ---
@@ -504,7 +692,7 @@ func ship() -> Node3D:
 
 func place(name: String) -> Node3D:
 	var all: Array = boot.entities.places.values().filter(func(p: Node3D) -> bool: return p.data.get("name", "") == name)
-	return all.reduce(func(a: Node3D, b: Node3D) -> Node3D: return a if at(a).length() < at(b).length() else b)
+	return null if all.is_empty() else all.reduce(func(a: Node3D, b: Node3D) -> Node3D: return a if at(a).length() < at(b).length() else b)
 
 
 func me() -> int:
@@ -528,6 +716,15 @@ func walk_ship(spots: Array) -> bool:
 	return await walk(ship, spots)
 
 
+func near(m: float) -> Array:
+	var out := []
+	for id: int in boot.entities.nodes:
+		var n: Node3D = boot.entities.nodes[id]
+		if id != me() and n.global_position.distance_to(game.transform_of(me()).origin) < m:
+			out.append([id, n.name, id in boot.entities.people, id in boot.entities.crates, at(n) * -1.0])
+	return out
+
+
 ## In straight lines, always towards where the camera looks.
 func walk(of: Callable, spots: Array) -> bool:
 	for to: Array in spots:
@@ -539,6 +736,7 @@ func walk(of: Callable, spots: Array) -> bool:
 				break
 			if left <= 0.0:
 				key("foot_forward", false)
+				note("beside me: %s" % [near(3.0)])
 				return say(false, "stuck on the way to %s, at %s" % [to, at(of.call())])
 			face(way, of.call())
 			await wait(0.05)
@@ -595,9 +793,9 @@ func use(words: String, then := 1.5) -> bool:
 	return say(false, "was never offered: %s, but %s" % [words, boot.hands.use.get("text", "nothing")])
 
 
-func ship_door(name: String) -> void:
+func ship_door(name: String, then := 1.5) -> void:
 	if boot.entities.ships[game.ship_of(me())].group_value(name) < 0.5:
-		await use("Open the door")
+		await use("Open the door", then)
 
 
 func doors_open(where: String, door: String) -> float:

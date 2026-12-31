@@ -12,7 +12,7 @@ use tl_core::{
     msg::Refusal,
     AccountId, EntityId, ItemId, TxId,
 };
-use tl_jobs::{Contract, Ctx, ItemKind, JobError, Jobs, NewContract, NewOrder, Verb, Work, MOST_SWAPPED};
+use tl_jobs::{locker, Contract, Ctx, ItemInfo, ItemKind, JobError, Jobs, NewContract, NewOrder, Verb, Work, MOST_SWAPPED};
 use tl_ledger::{derive_id, Batch, Entry, Holder, Outcome, Place, RecordChange, Storage};
 use tl_market::{seen::PriceBook, world, Condition, Market, MarketError, MarketSpec, MarketState};
 
@@ -63,6 +63,10 @@ pub trait Town {
     fn apart(&self, a: AccountId, b: AccountId) -> f64;
     /// Metres from a person to a crate, infinite if it is behind a counter.
     fn crate_away(&self, who: AccountId, item: ItemId) -> f64;
+    /// Something a player made, as a buyer sees it. `None` for crates, ships and what shops sell.
+    fn gear(&self, _item: ItemId) -> Option<GearCard> {
+        None
+    }
 }
 
 /// Remembered about everyone who trades.
@@ -84,6 +88,8 @@ pub struct Deals {
     /// Seconds since the market last moved.
     waited: i64,
     pub(crate) works: Works,
+    /// Who may not take from whoever asks now, and whom they may not take from.
+    pub(crate) hands_off: (Vec<AccountId>, Vec<AccountId>),
     /// Unix seconds at the last request.
     pub(crate) now: u64,
     pub(crate) out: Vec<(AccountId, DealNews)>,
@@ -137,7 +143,7 @@ impl Deals {
         }
         let works = Works::open(jobs)?;
         let loaded = jobs.ledger().reloads();
-        Ok(Self { market, loaded, traders, dirty: BTreeSet::new(), tables: vec![], asked: vec![], waited: 0, works, now: 0, out: vec![] })
+        Ok(Self { market, loaded, traders, dirty: BTreeSet::new(), tables: vec![], asked: vec![], waited: 0, works, hands_off: Default::default(), now: 0, out: vec![] })
     }
 
     fn saved<S: Storage>(jobs: &mut Jobs<S>) -> Result<Option<MarketState>, JobError> {
@@ -218,6 +224,7 @@ impl Deals {
         // has to tell the job.
         let again = !matches!(ask, DealAsk::Buy { .. }) && jobs.ledger_mut().applied(ctx.tx)?.is_some();
         if !again {
+            self.fair(jobs, town, who, &ask)?;
             self.act(jobs, town, ctx, who, ask)?;
         }
         show(self, jobs, town, who)?;
@@ -225,6 +232,33 @@ impl Deals {
             self.show_shop(jobs, town, who)?; // the crate or the money moved there too
         }
         Ok(())
+    }
+
+    /// Refuses what would pass something from a student to their mentor, or could at the wrong price.
+    fn fair<S: Storage>(&self, jobs: &Jobs<S>, town: &impl Town, who: AccountId, ask: &DealAsk) -> Result<(), JobError> {
+        let (from_me, from_them) = &self.hands_off;
+        if from_me.is_empty() && from_them.is_empty() {
+            return Ok(());
+        }
+        let either = |other: Option<AccountId>| other.is_some_and(|o| from_me.contains(&o) || from_them.contains(&o));
+        let gives = |giver: AccountId, taker: AccountId| if giver == who { from_me.contains(&taker) } else { from_them.contains(&giver) };
+        let wrong = match ask {
+            DealAsk::BuyListed { id } => either(jobs.listings().find(|(i, _)| i == id).map(|(_, l)| l.seller)),
+            DealAsk::Fill { id, .. } => either(jobs.orders().find(|(i, _)| i == id).map(|(_, o)| o.buyer)),
+            DealAsk::Sign { id } => either(jobs.postings().find(|(i, _)| i == id).map(|(_, p)| p.poster)),
+            DealAsk::Pay { to, .. } => town.account(*to).is_some_and(|to| from_me.contains(&to)),
+            DealAsk::Offer { credits, items } => (*credits > 0 || !items.is_empty()) && self.across(who).is_some_and(|o| from_me.contains(&o)),
+            // The lesson may have begun with things on the table.
+            DealAsk::Agree { .. } => self.table(who).is_some_and(|i| {
+                let [a, b] = self.tables[i].sides();
+                [(a, b), (b, a)].into_iter().any(|(giver, taker)| (giver.credits > 0 || !giver.items.is_empty()) && gives(giver.who, taker.who))
+            }),
+            _ => false,
+        };
+        if wrong { Err(Refusal::NotAllowed.into()) } else { Ok(()) }
+    }
+    fn across(&self, who: AccountId) -> Option<AccountId> {
+        self.tables[self.table(who)?].sides().iter().map(|s| s.who).find(|w| *w != who)
     }
 
     fn act<S: Storage>(&mut self, jobs: &mut Jobs<S>, town: &impl Town, ctx: Ctx, who: AccountId, ask: DealAsk) -> Result<(), JobError> {
@@ -241,8 +275,13 @@ impl Deals {
             DealAsk::Sell { items, at_least } => self.sell(jobs, town, ctx, who, &items, at_least)?,
             DealAsk::Shift { items, aboard } => self.shift(jobs, town, &ctx, who, &items, aboard)?,
             DealAsk::List { item, price } => {
-                self.at_port_with(jobs, town, who, item)?;
-                jobs.list(ctx, who, item, price)?;
+                if let Some(g) = town.gear(item) {
+                    let info = ItemInfo { condition: g.condition, ..ItemInfo::new(ItemKind::Gear { design: g.design, worth: g.worth }) };
+                    jobs.list_gear(ctx, who, item, here(town, who)?.freight, price, info)?;
+                } else {
+                    self.at_port_with(jobs, town, who, item)?;
+                    jobs.list(ctx, who, item, price)?;
+                }
             }
             DealAsk::BuyListed { id } => {
                 self.at_site(town, who, listed(jobs, id).as_deref())?;
@@ -516,8 +555,13 @@ impl Deals {
     fn show_stalls<S: Storage>(&mut self, jobs: &Jobs<S>, town: &impl Town, who: AccountId) -> Result<(), JobError> {
         let port = here(town, who)?;
         let listings = jobs.listings().filter(|(_, l)| port.has(&l.site)).filter_map(|(id, l)| {
-            let c = own_crate(jobs, l.item)?;
-            Some(ListingCard { id, good: c.good, condition: c.condition, price: l.price, seller: self.name(l.seller), mine: l.seller == who })
+            let info = jobs.item(l.item)?;
+            let good = match &info.kind {
+                ItemKind::Crate { good, .. } => good,
+                ItemKind::Gear { design, .. } => design,
+                ItemKind::Ship { .. } => return None,
+            };
+            Some(ListingCard { id, good: good.clone(), condition: info.condition, price: l.price, seller: self.name(l.seller), mine: l.seller == who, gear: town.gear(l.item) })
         });
         let orders = jobs.orders().filter(|(_, o)| port.has(&o.site)).map(|(id, o)| OrderCard {
             id,
@@ -531,7 +575,11 @@ impl Deals {
         let kept = |h: &Holder| h.owner == who && matches!(&h.place, Place::Store(s) if port.has(s));
         let mut stored: Vec<ItemId> = jobs.ledger().items().filter(|(i, h)| kept(h) && jobs.item(*i).is_some_and(|i| !i.listed)).map(|(i, _)| i).collect();
         stored.sort_unstable();
-        let news = DealNews::Stalls { place: port.market.into(), listings: listings.collect(), orders: orders.collect(), stored: stored.into_iter().filter_map(|i| own_crate(jobs, i)).collect() };
+        let locker = locker(who);
+        let mut gear: Vec<ItemId> = jobs.ledger().items_at(&locker.place).filter(|i| jobs.ledger().holder(*i) == Some(&locker)).collect();
+        gear.sort_unstable();
+        let gear = gear.into_iter().filter_map(|i| town.gear(i)).collect();
+        let news = DealNews::Stalls { place: port.market.into(), listings: listings.collect(), orders: orders.collect(), stored: stored.into_iter().filter_map(|i| own_crate(jobs, i)).collect(), gear };
         self.out.push((who, news));
         Ok(())
     }

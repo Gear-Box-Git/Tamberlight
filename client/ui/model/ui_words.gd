@@ -24,7 +24,7 @@ const WICK := {
 	"harbour": "Too near the station, fly 10 km out",
 	"broken": "The long drive is damaged",
 	"too_deep": "Too near a moon or its air, climb away",
-	"too_fast": "Too fast, slow to under 200 m/s",
+	"too_fast": "Too fast. Travel mode slows the ship for you",
 	"strayed": "Too far from where you plotted, plot it again",
 	"too_heavy": "Heavier than when you plotted, plot it again",
 	"no_glass": "Not enough lampglass",
@@ -45,6 +45,7 @@ const COURSE := {
 		"Invalid": "No crossing from here to there",
 	},
 }
+const HELMET := {"NotAllowed": "Your helmet stays on where the air is not safe"}
 const BACK := {
 	"Busy": "You were brought back a moment ago. It can be had again five minutes after the last time.",
 	"NotAllowed": "Not while you are in a seat, holding a gun, in a fight, wanted or in prison.",
@@ -75,6 +76,35 @@ static func back(news: Array) -> Array:
 
 static func refusal(why: String) -> String:
 	return REFUSALS.get(why, REFUSALS["Invalid"])
+
+
+## What mentors earn, by its key.
+const LOOKS := {
+	"patch_first_lesson": "First lesson patch",
+	"paint_training_stripes": "Training stripes paint",
+	"jacket_instructor": "Instructor's jacket",
+	"patch_still_flying": "Still flying patch",
+	"paint_wingman_white": "Wingman white paint",
+	"jacket_flight_school": "Flight school jacket",
+}
+
+
+## News of a lesson: [words, tone].
+static func lesson(news: Dictionary) -> Array:
+	match news["type"]:
+		"Began":
+			return ["Your lesson with %s has begun. It counts after %d minutes" % [news["with"], news["minutes"]] if news["teaching"] else "%s is your mentor now. They cannot take money, cargo or ships from you" % news["with"], "good"]
+		"NotYet":
+			return ["You and %s have work to finish that one of you pays the other for. The lesson can begin after it" % news["with"], ""]
+		"Counts":
+			return ["Your lesson with %s counts now" % news["with"], "good"]
+		"Over":
+			if news["teaching"]:
+				return ["Your lesson with %s is over%s" % [news["with"], "" if news["counted"] else ". It was too short to count"], ""]
+			return ["Your lesson with %s is over. %s" % [news["with"], "Say what you thought of it under Friends and party" if news["counted"] else "You can ask for a mentor again there"], ""]
+		"Earned":
+			return ["You earned something for teaching: %s" % LOOKS.get(news["look"], news["look"]), "good"]
+	return ["", ""]
 
 
 const ASKED := {
@@ -113,6 +143,12 @@ const TOWER := {
 		"Landed": "And you're down. Welcome to Vantry.",
 		"Fined": "You never called, so that's a fine. Say hello next time, it's cheaper.",
 	},
+}
+## Why a tower turns a ship away for good, by station.
+const TOO_BIG := {
+	"corrin": "Your ship is too big for the hangars here. Stop outside the ring.",
+	"vantry": "Your ship is too big for the pads here. Land on open ground outside the town.",
+	"picket": "Your ship cannot dock here.",
 }
 const TOWER_OF := {5: "corrin", 6: "corrin", 7: "vantry", 51: "picket"}
 const TOWER_NAMES := {"corrin": "Corrin tower", "vantry": "Vantry tower", "picket": "Picket 9"}

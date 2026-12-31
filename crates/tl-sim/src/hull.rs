@@ -79,12 +79,12 @@ const ROUND: [f64; 3] = [1.5, 3.0, 5.0];
 const SLIP: f64 = 0.08;
 
 /// The hull left after hitting something at this speed.
-fn dented(hull: f64, into: f64) -> f64 {
+pub(crate) fn dented(hull: f64, into: f64) -> f64 {
     let left = hull - ((into - SAFE).max(0.0) / WRECK).powf(1.5);
     if into <= CLUMSY { left.max(hull.min(SCRAPED)) } else { left.max(0.0) }
 }
 /// Fast ships are checked at least this often along their way, metres.
-const STRIDE: f64 = 2.0;
+pub(crate) const STRIDE: f64 = 2.0;
 /// A surface facing up more than this is a floor.
 const FLOOR: f64 = 0.7;
 
@@ -316,9 +316,16 @@ pub(crate) fn touches(built: &Built, foot: DVec3, rot: DQuat) -> bool {
     deepest(built, &Doors::default(), &balls(&spec), foot + rot * DVec3::Y * spec.standing_height(), rot, None).is_some()
 }
 
+/// How deep a ship is in a building's walls, metres.
+#[cfg(test)]
+pub(crate) fn deep_in(built: &Built, doors: &Doors, ship: &Pose, spec: &ShipSpec) -> f64 {
+    let inv = built.pose.rot.inverse();
+    deepest(built, doors, &balls(spec), inv * (ship.pos - built.pose.pos), inv * ship.rot, None).map_or(0.0, |t| t.depth)
+}
+
 /// Whether a ship is where a box of this building is about to be.
 pub fn ship_in_way(world: &World, built: &Built, block: &Block, ship: &Pose, spec: &ShipSpec, tick: Tick) -> bool {
-    if matches!(ship.frame, FrameId::Interior(_)) {
+    if matches!(ship.frame, FrameId::Interior(_) | FrameId::Beside(_)) {
         return false;
     }
     let Some((here, _)) = world.change_frame(ship, &Velocity::default(), built.pose.frame, tick) else { return false };

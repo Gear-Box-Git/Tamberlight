@@ -23,6 +23,7 @@ serde.workspace = true
 serde_json.workspace = true
 tl-foot.workspace = true
 tl-bases.workspace = true
+tl-craft.workspace = true
 tl-combat.workspace = true
 tl-market.workspace = true
 tl-server = { path = "../tl-server" }
@@ -83,3 +84,7 @@ path = "../../tests/previews.rs"
 [[test]]
 name = "nonsense"
 path = "../../tests/nonsense.rs"
+
+[[test]]
+name = "fleet"
+path = "../../tests/fleet.rs"

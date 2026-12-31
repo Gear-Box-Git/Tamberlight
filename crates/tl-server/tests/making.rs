@@ -413,6 +413,9 @@ fn a_base_stands_in_the_world_and_opens_to_its_own_people() {
     });
     let (id, name, n) = spawned.expect("Bob sees the base");
     assert_eq!((name.as_str(), n), ("Dust & Tea", 0));
+    for (n, (x, z)) in [(i32::MAX, 0), (i32::MIN, i32::MIN)].into_iter().enumerate() {
+        assert_eq!(ask(&mut g, ANN, &format!("far off {n}"), MakeAsk::Place { module: "tent".into(), x, z, turn: 0 }), Err(Refusal::NoSpace));
+    }
     // Her ship stands 75 m east, which is on the next plot: joined on, nothing can go under it.
     ask(&mut g, ANN, "extend", MakeAsk::Extend { x: 1, z: 0 }).unwrap();
     let put = |x| MakeAsk::Place { module: "tent".into(), x, z: 8, turn: 0 };
@@ -485,6 +488,10 @@ fn two_builders_at_once_get_and_pay_for_one_of_each_thing() {
     ask(&mut g, ANN, "ann", put("tent", 9, 9, 0)).unwrap();
     let one = had - kg(&base(&mut g, ANN).yard, "hull_plate");
     assert_eq!(ask(&mut g, BOB, "bob", put("tent", 9, 9, 0)), Err(Refusal::NoSpace));
+    // A cell so far off that adding to it goes over the end of the numbers.
+    for x in [i32::MAX, i32::MIN] {
+        assert_eq!(ask(&mut g, ANN, &format!("far {x}"), put("tent", x, 9, 0)), Err(Refusal::NoSpace));
+    }
     assert_eq!(ask(&mut g, BOB, "bob 2", put("living", 9, 8, 0)), Err(Refusal::NoSpace));
     assert_eq!(kg(&base(&mut g, ANN).yard, "hull_plate"), had - one, "only the first is paid for");
     // Something that would leave the tent with no way in, and the same a little further off.

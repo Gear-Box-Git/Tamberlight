@@ -69,6 +69,8 @@ func _process(dt: float) -> void:
 	if _left > 0.0 or (only_moving and not _moves(dt)):
 		return
 	_left = randf_range(shortest_wait, longest_wait)
+	if loss <= PlaceSound.SILENT:
+		return
 	_player.stream = SoundBank.shared().stream(sound)
 	_player.pitch_scale = randf_range(0.96, 1.04)
 	_player.play()

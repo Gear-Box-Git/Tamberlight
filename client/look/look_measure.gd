@@ -84,7 +84,7 @@ func run() -> void:
 	var whole: float = await _time()
 	var lines: Array[String] = ["", "%s, %s, %dx%d, graphics %s" % [RenderingServer.get_video_adapter_name(), place.call(),
 		get_viewport().get_visible_rect().size.x, get_viewport().get_visible_rect().size.y, Quality.shared().preset()],
-		"%7.2f ms  the whole picture" % whole]
+		"%7.2f ms  the whole picture" % whole, "            " + _counts()]
 	var all := parts()
 	for what: String in all:
 		_turn_off(all[what])
@@ -97,7 +97,7 @@ func run() -> void:
 	lines.append("%7.2f ms  the whole picture again" % whole)
 	for level in Quality.LEVELS:
 		opts.set_value("graphics", level)
-		lines.append("%7.2f ms  preset %s" % [await _time(), level])
+		lines.append("%7.2f ms  preset %s, %s" % [await _time(), level, _counts()])
 
 	for key: String in Quality.PRESETS:
 		opts.set_value(key, kept[key])
@@ -109,6 +109,11 @@ func run() -> void:
 		_write(report)
 	_busy = false
 	finished.emit(report)
+
+
+func _counts() -> String:
+	var got := ViewCount.of(get_viewport())
+	return "%d draws, %.2f million triangles, %d lamps, %d with shadows, %d MB of video memory" % [got["draws"], got["triangles"] / 1e6, got["lamps"], got["shadow lamps"], got["video MB"]]
 
 
 func _process(_dt: float) -> void:

@@ -56,9 +56,31 @@ Guns are dry and heavy, with the room or the open left to the reverb. No science
 | `gun/pistol`, `short`, `shotgun`, `rifle`, `long`, `support`, `launcher`, `rail`, `beam`, `torch` | one shot of each kind, 3 or 4 takes | World |
 | `gun/far` | a shot from a long way off, rolling | World |
 | `gun/mag_out`, `mag_in`, `round_in`, `bolt`, `open`, `close`, `lever`, `empty`, `jam`, `hot` | working the gun | World |
-| `hit/wall`, `hit/plate`, `hit/body`, `hit/fall` | a shot landing; someone going down | World |
+| `hit/wall`, `hit/plate`, `hit/body` | a shot landing | World |
 | `blast/frag`, `flash`, `smoke`, `pulse` | thrown things going off | World |
 | `melee/swing`, `throw`, `flare` | a blade or arm through the air; a flare lit | World |
+| `hit/metal`, `hit/dirt` | a shot meeting hull or ground, where `hit/wall` is stone and plaster | World |
+| `throw/bounce`, `throw/stick`, `blast/foam` | a canister on the floor; one that holds on; foam swelling | World |
+| `mine/pick`, `mine/pan` | prison work | World |
+| `law/hail`, `law/notice` | a marshal's call to stop; becoming wanted | World, UI |
+| `care/wrap`, `tie`, `rub` | dressing a wound, patching a suit, helping someone up | Foot |
+| `gear/draw`, `sling`, `plate`, `paint`, `pouch` | gear taken, worn, painted and found empty | Foot |
+| `body/heart`, `body/wake`, `body/ring` | low on blood; waking; ears after a blast | Foot, UI |
+| `felt/shot`, `felt/touch` | your own shot and touch where there is no air | Foot |
+
+## Bank `cabin` (gen_cabin.py)
+
+Inside the ship the player is in.
+
+| id | what | bus |
+|---|---|---|
+| `cabin/fire`, `cabin/leak` | loops, placed in their room: a fire; air going out through a hole | World |
+| `cabin/crank`, `cabin/extinguish` | loops: work by hand | World |
+| `cabin/fuse_in`, `fuse_out`, `drawer_open`, `drawer_shut` | a fuse; a drawer | World |
+| `cabin/turret`, `turret_lock`, `breech`, `relay` | loop: a turret turning; taking it over; a torpedo loaded; power switched | Ship |
+| `cabin/shield_down`, `shield_up`, `runaway` | shields failing and back; loop: the reactor out of hand | Ship |
+| `cabin/lock` | missiles have a lock | UI |
+
 ## Bank `more` (gen_more.py)
 
 | id | what | bus |
@@ -68,6 +90,7 @@ Guns are dry and heavy, with the room or the open left to the reverb. No science
 | `step/water_walk.1-6`, `water_run.1-6`, `water_land.1-3` | shallow water, played like any other surface | Foot |
 | `swim/stroke.1-4`, `swim/splash.1-3`, `swim/under` | an arm through water; falling in; loop with the head under | Foot |
 | `foot/helmet_on`, `helmet_off`, `foot/fall.1-3` | seal, two latches and air; a body meeting the ground | Foot |
+| `suit/jet.1-3` | a puff of cold gas pushing someone who floats | Foot |
 | `tool/out`, `tool/away` | hand tool leaving and entering its holster | Foot |
 | `tool/beam`, `patch`, `cutter`, `drill`, `scan`, `med` | loops, one for each head, under load | World |
 | `weather/wind`, `weather/storm`, `weather/grit` | loops, stereo: wind; a dust storm; dust on a helmet or hull | Outside |
@@ -76,8 +99,10 @@ Guns are dry and heavy, with the room or the open left to the reverb. No science
 | `wick/warm`, `wick/glass` | loops: the drive taking hold; the thin note left when all else is off | Ship |
 | `wick/down.1-4` | one system running down, for each that stops | Ship |
 | `wick/snuffed`, `wick/arrive` | the rod cracking; the first pump starting after a crossing | Ship |
-| `wick/ember` | the ember settling: small ticks of cooling glass | Outside |
+| `wick/ember` | the ember settling: small ticks of cooling glass | Ship |
 | `seam/crack.1-3` | a hot seam of ore giving way, and its rubble | World |
+| `lock/pump` | loop, placed at the door: air pumped into or out of an airlock | World |
+| `lock/rush`, `lock/felt.1-2` | a room's air gone at once through an open door; a door felt through the boots with no air | Ship, Foot |
 | `place/terminal`, `place/vent` | loops, placed: a screen's fan and hum; an air vent | World |
 
 ## Bank `combat` (gen_combat.py)

@@ -12,6 +12,7 @@ const QUALITY := "res://ui/settings/quality.gd"  ## The player's graphics settin
 const CELL := 48.0
 const FAR_CELL := 192.0
 const FAR_OUT := 200.0
+const PLAIN_FROM := 420.0  ## Beyond this many metres a piece gives way to its `_far` version, where its kit has one.
 const SHADOW_OUT := 350.0  ## Pieces further than this from the place's origin cast no shadow.
 const SMALL := 0.9  ## Pieces smaller than this cast no shadow.
 const INDOOR_LAYER := 2  ## Render layer for rooms, so light without shadows (Ondra's glow) can leave them out.
@@ -298,8 +299,30 @@ func _copies(set: Dictionary) -> void:
 			n.visibility_range_end = set.far + k[0]
 			if _is_clutter(longest, set.far):
 				_clutter.append([n, n.visibility_range_end])
+		if meshes(set.kit).has(set.piece + "_far"):
+			var plain := n.duplicate() as MultiMeshInstance3D
+			plain.multimesh = MultiMesh.new()  # not duplicate(), which copies a buffer that is not there without a screen
+			plain.multimesh.transform_format = mm.transform_format
+			plain.multimesh.use_colors = mm.use_colors
+			plain.multimesh.mesh = meshes(set.kit)[set.piece + "_far"]
+			plain.multimesh.instance_count = mm.instance_count
+			for j in mm.instance_count:
+				plain.multimesh.set_instance_transform(j, mm.get_instance_transform(j))
+				if mm.use_colors:
+					plain.multimesh.set_instance_color(j, mm.get_instance_color(j))
+			plain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			plain.visibility_range_begin = PLAIN_FROM + k[0] * 0.5
+			n.visibility_range_end = plain.visibility_range_begin
+			_group(set.group).add_child(plain)
+		_shade(n)
 		_group(set.group).add_child(n)
 		await _rest()
+
+
+func _shade(n: GeometryInstance3D) -> void:
+	var s := PlaceShades.use(n)
+	if s and _clutter and _clutter[-1][0] == n:
+		_clutter.append([s, s.visibility_range_end])
 
 
 ## Leaves out what is in the rooms: walls, things, lamps and people. For a place whose rooms nobody can see now.
@@ -373,6 +396,7 @@ func _own_models() -> void:
 			n.visibility_range_end = how.far + box.get_longest_axis_size() * 0.5
 			if _is_clutter(box.get_longest_axis_size(), how.far):
 				_clutter.append([n, n.visibility_range_end])
+		_shade(n)
 		_group(data.groups.get(name, "")).add_child(n)
 		await _rest()
 	for p: Dictionary in data.points:

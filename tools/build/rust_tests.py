@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 # These hold a real server to real seconds, so nothing else may run beside them.
-ALONE = {("tl-bots", "nonsense"), ("tl-server", "online")}
+ALONE = {("tl-bots", "nonsense"), ("tl-server", "online"), ("tl-server", "battle")}
 
 
 def programs():
@@ -42,6 +42,10 @@ def main():
     p.add_argument("--at-once", type=int, default=3)
     a = p.parse_args()
     todo = list(programs())
+    # Those in /tests run only if a Cargo.toml names them, and a merge can lose that.
+    lost = {f.stem for f in ROOT.glob("tests/*.rs")} - {t[1] for t in todo}
+    if lost:
+        sys.exit(f"tests/ has {', '.join(sorted(lost))}, which no Cargo.toml lists")
     unknown = {*(a.only or []), *a.without} - {t[0] for t in todo}
     if unknown:
         sys.exit(f"no tests in {', '.join(sorted(unknown))}")

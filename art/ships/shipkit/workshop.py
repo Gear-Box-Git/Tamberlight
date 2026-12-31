@@ -275,7 +275,7 @@ def drawer(w, h, deep, card=None, mat=None, fill=None):
         if fine():
             m.join(P.box(.018, .003, .024, STEEL, 0, (s*(g/2+.010), -.0212, zz+.002)).join(P.cyl(.0035, .002, DARK, 8).turned("x", 90).at(s*(g/2+.011), -.0225, zz+.002)))
     # card in a brass frame above it
-    lw, lh, lz = min(.105, w*.3), .028, min(h/2-.026, zz+.052)
+    lw, lh, lz = min(.165, w*.42), .040, min(h/2-.026, zz+.052)
     if card and fine():
         m.join(card(lw, lh).at(0, -.0195, lz))
         for x, z, a, b in ((0, lh/2, lw+.010, .005), (0, -lh/2, lw+.010, .005), (-lw/2, 0, .005, lh), (lw/2, 0, .005, lh)):

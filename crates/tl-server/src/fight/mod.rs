@@ -8,16 +8,18 @@ pub mod care;
 mod data;
 pub mod fighter;
 mod law;
+mod made;
 mod npc;
 mod prison;
 mod shop;
 mod shots;
 mod stuck;
+mod tally;
 
 use beds::Supplies;
 use cameras::Camera;
 use data::{FightData, Side};
-use fighter::{Fighter, Kit, Pack, SavedFighter};
+use fighter::{Fighter, Kit, Pack, SavedFighter, Stored};
 use glam::{DQuat, DVec3};
 use law::Law;
 use rand::{rngs::StdRng, Rng, SeedableRng};
@@ -42,6 +44,7 @@ use tl_gear::{
     shelf::Stock,
     thrown::{Contact, Effect, Flying, ThrownEvent},
 };
+use tl_jobs::locker;
 use tl_law::book::Witness;
 use tl_ledger::{npc_account, Batch, Entry, Ledger, LedgerError, Outcome, RecordChange, Storage};
 use tl_sim::{scene, Around};
@@ -78,6 +81,11 @@ pub trait Books {
     fn did(&mut self, tx: TxId) -> bool;
     fn credits(&self, who: AccountId) -> i64;
     fn rows(&mut self, kind: &str) -> Result<Vec<(String, Vec<u8>)>, LedgerError>;
+    /// Reads the books again if the last save left it unclear what they say.
+    fn settle(&mut self) -> Result<(), LedgerError>;
+    fn holder(&self, item: ItemId) -> Option<&tl_ledger::Holder>;
+    /// Everything this holder has, in a fixed order.
+    fn held(&self, by: &tl_ledger::Holder) -> Vec<ItemId>;
 }
 
 impl<S: Storage> Books for Ledger<S> {
@@ -93,6 +101,17 @@ impl<S: Storage> Books for Ledger<S> {
     fn rows(&mut self, kind: &str) -> Result<Vec<(String, Vec<u8>)>, LedgerError> {
         self.records(kind)
     }
+    fn settle(&mut self) -> Result<(), LedgerError> {
+        if self.needs_reload() { self.reload() } else { Ok(()) }
+    }
+    fn holder(&self, item: ItemId) -> Option<&tl_ledger::Holder> {
+        Ledger::holder(self, item)
+    }
+    fn held(&self, by: &tl_ledger::Holder) -> Vec<ItemId> {
+        let mut out: Vec<ItemId> = self.items_at(&by.place).filter(|i| Ledger::holder(self, *i) == Some(by)).collect();
+        out.sort_unstable();
+        out
+    }
 }
 
 /// The game round the fighters at this tick.
@@ -106,6 +125,8 @@ pub struct Here<'a, 'w> {
     pub hull: &'a dyn Fn(EntityId) -> Option<ItemId>,
     /// Unix seconds.
     pub now: i64,
+    /// Workshops, where they are switched on.
+    pub making: Option<&'a crate::make::Making>,
 }
 
 impl Here<'_, '_> {
@@ -122,8 +143,8 @@ pub enum Say {
     Me(AccountId, GameEvent),
     /// To everyone who can see this.
     Seen(EntityId, GameEvent),
-    /// The same, except to this person, who has been told already.
-    Others(AccountId, EntityId, GameEvent),
+    /// Shots by this person, who knows already, to those near enough to hear.
+    Shots(AccountId, EntityId, Burst),
 }
 
 /// A shot or shout that the computer's people may hear.
@@ -166,6 +187,9 @@ pub struct Fight {
     remains: Vec<Remains>,
     /// What each counter has left, by `shop::counter`.
     stock: BTreeMap<String, Stock>,
+    /// How each thing that a player made was when it was last put away.
+    used: BTreeMap<ItemId, Stored>,
+    unsure: Vec<made::Unsure>,
     law: Law,
     /// Who guards are looking for, and until when.
     alarm: BTreeMap<AccountId, Tick>,
@@ -228,6 +252,11 @@ impl Fight {
         for (k, v) in read(KIND_STOCK)? {
             stock.insert(k, serde_json::from_slice(&v).map_err(|e| format!("saved shelves: {e}"))?);
         }
+        let mut used = BTreeMap::new();
+        for (k, v) in read(made::KIND_GEAR)? {
+            let item = u128::from_str_radix(&k, 16).map(ItemId).map_err(|e| format!("saved gear: {e}"))?;
+            used.insert(item, serde_json::from_slice(&v).map_err(|e| format!("saved gear: {e}"))?);
+        }
         let mut fight = Self {
             body: BodySpec::standard(),
             posts: npc::posts(h, &data),
@@ -244,6 +273,8 @@ impl Fight {
             noises: Vec::new(),
             remains: Vec::new(),
             stock,
+            used,
+            unsure: Vec::new(),
             law,
             alarm: BTreeMap::new(),
             rng: StdRng::seed_from_u64(h.tick().0),
@@ -281,6 +312,7 @@ impl Fight {
                 f.died_at = Some(h.tick());
             }
             self.fighters.insert(who, f);
+            self.square(h, who);
             self.give_back(h, who);
         }
         let f = self.fighters.get_mut(&who).expect("just added");
@@ -401,7 +433,7 @@ impl Fight {
 
     /// People and packs that only this module knows: what they are, where, and how they move.
     pub fn others(&self) -> impl Iterator<Item = (EntityId, EntityKind, Pose, Option<&FootState>)> {
-        let people = self.fighters.values().filter(|f| f.is_npc()).map(|f| (f.id, EntityKind::Person { name: f.name.clone() }, f.foot.pose(), Some(&f.foot)));
+        let people = self.fighters.values().filter(|f| f.is_npc()).map(|f| (f.id, EntityKind::Person { name: f.name.clone(), player: false }, f.foot.pose(), Some(&f.foot)));
         people.chain(self.remains.iter().map(|r| (r.entity, EntityKind::Pack { name: r.name.clone() }, r.pose, None)))
             .chain(self.stuck.iter().map(|s| (s.id, s.kind(), s.pose, None)))
     }
@@ -532,12 +564,13 @@ impl Fight {
             A::Rest { target, point } => self.rest(h, who, target, &point),
             A::Browse { target, point } => self.browse(h, who, target, &point),
             A::Buy { target, point, id, count } => self.buy(h, who, tx, target, &point, &id, count),
-            A::Take { stored } => self.take(h, who, stored.into()),
-            A::Store { gun } => self.store(h, who, gun.into()),
-            A::FitPart { gun, part } => self.fit_part(h, who, gun.into(), &part),
-            A::TakeOff { slot } => self.take_off(h, who, &slot),
-            A::RemovePart { gun, part } => self.remove_part(h, who, gun.into(), &part),
-            A::Paint { paint } => self.paint(h, who, paint),
+            A::Take { stored } => self.take(h, who, tx, stored.into()),
+            A::TakeMade { item } => self.take_made(h, who, tx, item),
+            A::Store { gun } => self.store(h, who, tx, gun.into()),
+            A::FitPart { gun, part } => self.fit_part(h, who, tx, gun.into(), &part),
+            A::TakeOff { slot } => self.take_off(h, who, tx, &slot),
+            A::RemovePart { gun, part } => self.remove_part(h, who, tx, gun.into(), &part),
+            A::Paint { paint } => self.paint(h, who, tx, paint),
             A::Arrest { who: on } => self.arrest(h, who, tx, on),
             A::PayFines => self.pay_fines(h, who, tx),
             A::JoinMarshals => self.join_marshals(h, who),
@@ -556,15 +589,34 @@ impl Fight {
     /// Saves a change to one person along with the money it moves, then makes it. `NotEnoughMoney`
     /// and a failed save change nothing, and the same `tx` twice changes nothing the second time.
     fn change(&mut self, h: &mut Here, who: AccountId, tx: TxId, kit: Kit, entries: Vec<Entry>, mut records: Vec<RecordChange>) -> Result<(), Refusal> {
+        self.settle_up(h);
+        if self.unsure.iter().any(|u| u.who == who) {
+            return Err(Refusal::Busy);
+        }
+        // Asked again after a lost reply. What it would move now may not be what it moved then.
+        if h.books.did(tx) {
+            return Ok(());
+        }
         let f = self.fighters.get_mut(&who).ok_or(Refusal::Gone)?;
         let was = std::mem::replace(&mut f.kit, kit);
         records.push(fighter_record(who, f));
+        // What a player made is one thing in the books, and goes along in the same save.
+        let (on, off) = (made::left(&f.kit, &was), made::left(&was, &f.kit));
+        let mut entries = entries;
+        for item in on.keys() {
+            entries.extend(Entry::item(locker(who), made::worn_by(who), *item));
+        }
+        for (item, what) in &off {
+            entries.extend(Entry::item(made::worn_by(who), locker(who), *item));
+            records.push(made::record(*item, what));
+        }
         let paid: i64 = entries.iter().filter(|e| e.holder.owner == who).map(|e| e.amount).sum();
         let out = h.books.commit(Batch { tx, entries, records });
         let f = self.fighters.get_mut(&who).expect("just seen");
         match out {
             Ok(Outcome::Applied) => {
                 f.untold = true;
+                self.used.extend(off);
                 if paid != 0 {
                     self.say.push(Say::Me(who, GameEvent::Paid { amount: paid, balance: h.books.credits(who) }));
                 }
@@ -575,11 +627,19 @@ impl Fight {
                 Ok(())
             }
             Err(e) => {
-                f.kit = was;
+                // It may have been saved all the same, which only the books can say.
+                let kit = std::mem::replace(&mut f.kit, was);
                 log("saving", e);
+                self.unsure.push(made::Unsure { who, tx, kit, off });
+                self.settle_up(h);
                 Err(Refusal::Busy)
             }
         }
+    }
+
+    /// Whose pack this is.
+    pub(crate) fn pack_of(&self, id: EntityId) -> Option<AccountId> {
+        self.remains.iter().find(|r| r.entity == id).map(|r| r.owner)
     }
 
     fn take_pack(&mut self, h: &mut Here, tx: TxId, id: EntityId, who: AccountId) -> Result<(), Refusal> {
@@ -986,19 +1046,30 @@ impl Fight {
 
     /// Whether the law minds, and who saw.
     fn judge(&mut self, h: &mut Here, by: AccountId, on: AccountId, died: bool, lasting: bool) {
-        if by == on || self.side(by).is_some() {
+        if by == on || self.side(by).is_some() || self.posts.iter().any(|p| npc_account(&p.key) == by) {
             return;
         }
         let outlaw = self.side(on) == Some(Side::Outlaw);
         let Self { fighters, law, .. } = self;
-        let (Some(a), Some(b)) = (fighters.get(&by), fighters.get(&on)) else { return };
+        let Some(b) = fighters.get(&on) else { return };
+        // Whoever left the game before their victim bled to death still answers for it.
+        let a = fighters.get(&by).unwrap_or(b);
         let area = law::area(h.around.outside_frame(&outside(h.around, &b.foot.pose())));
-        let filmed = cameras::seen(&self.cameras, &self.stuck, &self.smoke, h.around, [&a.foot, &b.foot]);
+        // One is enough, so who is quick to ask goes first: who was hurt, the cameras, then everyone near.
         let witnesses = || {
-            let near = fighters.iter().filter(|(w, f)| **w != by && f.online && (f.body.is_up() || **w == on && !died));
-            let near = near.filter(|(w, f)| **w == on || f.mind.as_ref().is_none_or(|m| self.data.kinds[&m.kind].side != Side::Outlaw));
-            let near = near.filter(|(w, f)| **w == on || (apart(h.around, &f.foot.pose(), &b.foot.pose()) < WITNESS && (in_view(h.around, &f.foot, &a.foot) || in_view(h.around, &f.foot, &b.foot)))).map(|_| (Witness::Person, false));
-            near.chain(filmed.then_some((Witness::Camera, false))).collect()
+            if b.online && !died {
+                return vec![(Witness::Person, false)];
+            }
+            if cameras::seen(&self.cameras, &self.stuck, &self.smoke, h.around, [&a.foot, &b.foot]) {
+                return vec![(Witness::Camera, false)];
+            }
+            let saw = |(w, f): (&AccountId, &Fighter)| {
+                *w != by && *w != on && f.online && f.body.is_up()
+                    && f.mind.as_ref().is_none_or(|m| self.data.kinds[&m.kind].side != Side::Outlaw)
+                    && apart(h.around, &f.foot.pose(), &b.foot.pose()) < WITNESS
+                    && (in_view(h.around, &f.foot, &a.foot) || in_view(h.around, &f.foot, &b.foot))
+            };
+            fighters.iter().any(saw).then_some((Witness::Person, false)).into_iter().collect()
         };
         let (warn, crime) = law.harmed(by, on, died, lasting, outlaw, area, witnesses, h.now);
         self.accuse(h, by, on, warn, crime);
@@ -1012,7 +1083,7 @@ impl Fight {
         if let Some((id, crime)) = crime {
             self.alarm.insert(by, Tick(h.tick().0 + ALARM));
             if crime == tl_law::Crime::Assault {
-                let name = self.fighters[&by].name.clone();
+                let name = self.fighters.get(&by).map_or("Someone who has left".into(), |f| f.name.clone());
                 self.me(on, FightEvent::Wronged { by: name, crime: id });
             }
         }
@@ -1135,6 +1206,15 @@ impl Fight {
     #[doc(hidden)]
     pub fn take_in_for_test(&mut self, h: &mut Here, on: AccountId) {
         self.take_in(h, on);
+    }
+
+    pub fn charge_for_test(&mut self, h: &Here, crime: tl_law::Crime, by: AccountId, on: AccountId) {
+        self.law.report(crime, by, Some(on), "vantry", vec![(Witness::Person, false)], h.now);
+    }
+
+    /// Seconds they still have to serve.
+    pub fn sentence_left(&self, who: AccountId, now: i64) -> Option<i64> {
+        self.law.prison.left(who, now)
     }
 
     pub fn give_supplies_for_test(&mut self, who: AccountId, n: u32) {

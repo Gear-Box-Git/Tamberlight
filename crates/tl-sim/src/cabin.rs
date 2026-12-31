@@ -1,12 +1,12 @@
 //! The inside of a ship, from the file its builder writes. Everything is in the ship's own axes.
 
 use crate::place::Block;
-use glam::{DQuat, DVec3};
+use glam::{BVec3, DMat3, DQuat, DVec3};
 use serde::Deserialize;
-use std::{collections::BTreeMap, sync::OnceLock};
+use std::{collections::BTreeMap, sync::{Arc, OnceLock}};
 use tl_core::{EntityId, FrameId, Pose};
 use tl_flight::ShipSpec;
-use tl_foot::Ladder;
+use tl_foot::{testworld::{Convex, Side}, Ladder};
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Cabin {
@@ -24,6 +24,20 @@ pub struct Cabin {
     #[serde(skip)]
     pub reach: f64,
     solids: Vec<Solid>,
+    /// The outside of the hull, as pieces with no hollows.
+    #[serde(default)]
+    shape: Vec<Piece>,
+    #[serde(skip)]
+    hull: OnceLock<Vec<Arc<[Side]>>>,
+    #[serde(skip)]
+    ramps: OnceLock<Vec<Arc<[Side]>>>,
+    #[serde(skip)]
+    pub(crate) routes: OnceLock<Vec<crate::spacewalk::Route>>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct Piece {
+    points: Vec<DVec3>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -38,6 +52,8 @@ pub struct CabinDoor {
     pub name: String,
     /// Middle of its sill.
     pub pos: DVec3,
+    /// How wide and high the way through is.
+    pub size: [f64; 2],
     /// The rooms on either side, or `outside`.
     pub joins: [String; 2],
     /// What moves with it, which is how an [`Entry`] names it.
@@ -100,7 +116,7 @@ struct Solid {
     pos: DVec3,
     half: DVec3,
     quat: DQuat,
-    /// `floor`, `ramp`, `wall` or `furniture`.
+    /// `floor`, `ramp`, `wall`, `furniture`, or `ceiling`, which is worked out from the rooms.
     kind: String,
     door: Option<String>,
     when: Option<When>,
@@ -114,7 +130,7 @@ enum When {
 }
 
 /// A door lets people through once it is this far open, and its ramp bears them.
-const WIDE: f64 = 0.8;
+pub(crate) const WIDE: f64 = 0.8;
 /// How near someone must be to use a door or seat, metres.
 const REACH: f64 = 2.0;
 /// The same for someone on the ground, from the foot of the ramp.
@@ -167,8 +183,171 @@ ships!(
 
 fn read(model: &str) -> Cabin {
     let mut cabin: Cabin = serde_json::from_str(cabin_file(model).unwrap_or_default()).unwrap_or_else(|e| panic!("{model}.json: {e}"));
+    let more = shell(&cabin);
+    cabin.solids.extend(more);
     cabin.reach = cabin.solids.iter().map(|s| s.pos.length() + s.half.length()).fold(0.0, f64::max);
     cabin
+}
+
+/// A lid on every room, and its walls carried up to it. The files have floors and walls, and without
+/// this somebody on a table could climb over a wall and drop out through the hull.
+fn shell(cabin: &Cabin) -> Vec<Solid> {
+    /// Over the tops of walls, metres.
+    const RIM: f64 = 0.4;
+    /// Someone on a stair needs this much over it.
+    const TALL: f64 = 2.3;
+    /// Room for someone on a ladder or stepping off a stair.
+    const HATCH: f64 = 0.7;
+    const LANDING: f64 = 1.6;
+    /// Walls stand no further than this outside the narrowest part of a room.
+    const SLOPE: f64 = 3.5;
+    const WALL: f64 = 0.2;
+    /// Between a ceiling and the deck of the room on top of it, at most.
+    const DECK: f64 = 1.2;
+    let extra = |pos: DVec3, half: DVec3, quat: DQuat| Solid { pos, half, quat, kind: "ceiling".into(), door: None, when: None };
+    // Whether something this big would be in the way at a door or a ladder.
+    let in_the_way = |at: DVec3, half: DVec3| {
+        let near = |p: DVec3| p.y < at.y + half.y + 1.0 && p.y > at.y - half.y - 2.3 && ((p - at).with_y(0.0).abs() - half.with_y(0.0)).max(DVec3::ZERO).length() < 1.0;
+        cabin.doors.iter().any(|d| near(d.pos)) || cabin.ladders.iter().any(|l| near(l.foot) || near(l.top))
+    };
+    let mut out = Vec::new();
+    for room in &cabin.rooms {
+        let top = room.max.y;
+        // The walls round it, and which side of it each is on.
+        let (mid, half) = ((room.min + room.max) * 0.5, (room.max - room.min) * 0.5);
+        let side = |s: &Solid| {
+            let q = s.quat.normalize();
+            let off = s.pos - mid;
+            if s.kind != "wall" || s.door.is_some() || (q * DVec3::Y).y < 0.999 || s.pos.y - s.half.y > top - 0.1 || s.pos.y + s.half.y < room.min.y + 0.3 {
+                return None;
+            }
+            [DVec3::X, DVec3::Z].into_iter().find_map(|a| {
+                let beside = (off * (DVec3::X + DVec3::Z - a)).abs().element_sum() < half.dot(DVec3::X + DVec3::Z - a) + 0.1;
+                let thin = (q * s.half).abs().dot(a) < 0.5;
+                let at = off.dot(a);
+                // Round a nose it is the last one that way.
+                let last = || {
+                    let along = DVec3::X + DVec3::Z - a;
+                    at.abs() > half.dot(a) * 0.4 && !cabin.solids.iter().any(|w| {
+                        let off = w.pos - mid;
+                        w.kind == "wall" && off.dot(a) * at.signum() > at.abs() + 0.05 && off.dot(a).abs() < half.dot(a) + SLOPE && ((w.pos - s.pos) * along).length() < w.half.dot(along) + s.half.dot(along) * 0.5
+                            && w.pos.y + w.half.y > s.pos.y - s.half.y + 0.1 && w.pos.y - w.half.y < s.pos.y + s.half.y - 0.1
+                    })
+                };
+                (beside && thin && at.abs() < half.dot(a) + SLOPE && (at.abs() > half.dot(a) - 1.0 || last())).then_some(a * at.signum())
+            })
+        };
+        let walls: Vec<_> = cabin.solids.iter().filter_map(|s| Some((s, side(s)?))).collect();
+        let ladders = cabin.ladders.iter().filter(|l| l.foot.y < top && l.top.y > top - 0.5);
+        let ladders = ladders.map(|l| (l.foot.min(l.top) - HATCH, l.foot.max(l.top) + HATCH));
+        // The deck of a room higher up closes the way itself where it should.
+        let others = cabin.rooms.iter().filter(|r| r.max.y > top + 0.05 && r.min.y < top + DECK);
+        let others = others.flat_map(|r| [DVec3::X, DVec3::Z].map(|a| (r.min - a * WALL, r.max + a * WALL)));
+        // A stair that goes on up to a deck well above.
+        let climbing = cabin.solids.iter().filter(|s| s.kind == "ramp" && s.door.is_none()).filter_map(|s| {
+            let half = (s.quat.normalize() * s.half).abs();
+            let high = s.pos.y + half.y;
+            let to = |r: &&Room| r.min.y > high - 0.1 && r.min.y < top + 5.0 && (s.pos.cmpge(r.min - 0.5) & s.pos.cmple(r.max + 0.5) | BVec3::new(false, true, false)).all();
+            (high >= top + 0.05 && cabin.rooms.iter().any(|r| to(&r))).then_some((s.pos - half - HATCH, s.pos + half + HATCH))
+        });
+        let open: Vec<_> = others.chain(ladders).chain(climbing).collect();
+        let stairs = cabin.solids.iter().filter(|s| (s.kind == "floor" || s.kind == "ramp") && s.door.is_none());
+        let stairs = stairs.filter_map(|s| {
+            let q = DMat3::from_quat(s.quat.normalize());
+            let half = q.x_axis.abs() * s.half.x + q.y_axis.abs() * s.half.y + q.z_axis.abs() * s.half.z;
+            let high = s.pos.y + half.y;
+            (high > (top - TALL).max(room.min.y + 0.1) && high < top + 0.05).then_some((s.pos - half - HATCH, s.pos + half + HATCH, high))
+        });
+        // Steps come down into this room from a door to a higher one.
+        let down = cabin.doors.iter().filter(|d| d.pos.y > room.min.y + 0.3 && d.pos.y < top && d.joins.contains(&room.name));
+        let down = down.map(|d| (d.pos - LANDING, d.pos + LANDING, d.pos.y));
+        // As far as its walls, which stand further out where a hull narrows upwards.
+        let (mut rim_min, mut rim_max) = (room.min - RIM, room.max + RIM);
+        for (s, out_of) in &walls {
+            let edge = s.pos + *out_of * (s.quat.normalize() * s.half).abs().dot(out_of.abs());
+            rim_min = if out_of.min_element() < 0.0 { rim_min.min(edge * out_of.abs() + rim_min * (DVec3::ONE - out_of.abs())) } else { rim_min };
+            rim_max = if out_of.max_element() > 0.0 { rim_max.max(edge * out_of.abs() + rim_max * (DVec3::ONE - out_of.abs())) } else { rim_max };
+        }
+        let raised: Vec<_> = stairs.chain(down).map(|(a, b, high)| (a.max(rim_min), b.min(rim_max), high)).filter(|(a, b, _)| a.x < b.x && a.z < b.z).collect();
+        let cut = |from: Vec<(DVec3, DVec3)>, holes: &[(DVec3, DVec3)]| holes.iter().fold(from, |l, (a, b)| l.into_iter().flat_map(|l| without(l, *a, *b)).collect());
+        let mut lids: Vec<_> = cut(cut(vec![(rim_min, rim_max)], &open), &raised.iter().map(|r| (r.0, r.1)).collect::<Vec<_>>()).into_iter().map(|l| (l, top)).collect();
+        // Over a stair the lid is higher, but not by enough to climb onto the rest of it.
+        for (a, b, high) in &raised {
+            let higher: Vec<_> = raised.iter().filter(|r| r.2 > *high).map(|r| (r.0, r.1)).collect();
+            lids.extend(cut(cut(vec![(*a, *b)], &open), &higher).into_iter().map(|l| (l, (high + TALL).max(top))));
+        }
+        out.extend(lids.into_iter().filter(|((a, b), _)| b.x - a.x > 0.02 && b.z - a.z > 0.02).map(|((a, b), y)| extra(((a + b) * 0.5).with_y(y + 0.1), ((b - a) * 0.5).with_y(0.1), DQuat::IDENTITY)));
+
+        // Where one length of a wall stands further out than the next, the way round its end.
+        for (n, (s, out_of)) in walls.iter().enumerate() {
+            let along = DVec3::X + DVec3::Z - out_of.abs();
+            for (w, _) in walls[n + 1..].iter().filter(|w| w.1 == *out_of) {
+                let off = w.pos - s.pos;
+                let (low, high) = ((w.pos.y - w.half.y, s.pos.y - s.half.y), (w.pos.y + w.half.y, s.pos.y + s.half.y));
+                let step = (off * out_of.abs()).length();
+                let apart = (off * along).length() - w.half.dot(along) - s.half.dot(along);
+                if step < 0.3 || apart.abs() > 0.1 || (low.0 - low.1).abs() > 0.15 || (high.0 - high.1).abs() > 0.15 {
+                    continue;
+                }
+                let seam = s.pos + off * out_of.abs() * 0.5 + along * (off * along).element_sum().signum() * s.half.dot(along);
+                let goes_on = walls.iter().any(|(v, o)| o == out_of && (v.pos.y - v.half.y - high.0).abs() < 0.15 && ((v.pos - s.pos) * along).length() < v.half.dot(along));
+                let (low, high) = (low.0.min(low.1), if goes_on { high.0 } else { high.0.max(top) });
+                let (pos, half) = (seam.with_y((low + high) * 0.5), (out_of.abs() * (step * 0.5) + along * 0.05).with_y((high - low) * 0.5));
+                if step < 1.6 && !in_the_way(pos, half) {
+                    out.push(extra(pos, half, DQuat::IDENTITY));
+                }
+            }
+        }
+
+        // Walls that end short of it.
+        for (s, out_of) in &walls {
+            let end = s.pos.y + s.half.y;
+            let along = DVec3::X + DVec3::Z - out_of.abs();
+            // Another tier of it goes on from here, further in or out.
+            let next = |(w, o): &&(&Solid, DVec3)| o == out_of && w.pos.y - w.half.y < end + 0.15 && w.pos.y + w.half.y > end + 0.2 && ((w.pos - s.pos) * along).length() < w.half.dot(along) + 0.05;
+            let mut tiers = walls.iter().filter(next).peekable();
+            if tiers.peek().is_some() {
+                for (w, _) in tiers {
+                    let step = ((w.pos - s.pos) * out_of.abs()).length();
+                    // One that starts at the deck is another wall, not the next tier of this one.
+                    if step > 0.3 && w.pos.y - w.half.y > end - 0.15 {
+                        // Nothing closes the step between them.
+                        let half = s.half * along + out_of.abs() * (step * 0.5) + along * 0.05;
+                        let pos = (s.pos + (w.pos - s.pos) * out_of.abs() * 0.5).with_y(end - 0.05);
+                        if !in_the_way(pos, half.with_y(0.05)) {
+                            out.push(extra(pos, half.with_y(0.05), DQuat::IDENTITY));
+                        }
+                    }
+                }
+                // Behind one that leans in, this one still has to go up.
+                if walls.iter().filter(next).any(|(w, _)| (w.pos - s.pos).dot(*out_of) > -0.3) {
+                    continue;
+                }
+            }
+            let beyond = s.pos + *out_of * 0.7;
+            let beside = cabin.rooms.iter().filter(|r| r.name != room.name && (beyond.cmpge(r.min - 0.1) & beyond.cmple(r.max + 0.1) | BVec3::new(false, true, false)).all());
+            // Up to the next door off a stairwell, whose own walls go on from there.
+            let to = beside.filter(|r| r.max.y > end + 0.2).fold(top, |to, r| to.min(r.min.y));
+            if to > end + 0.05 {
+                out.push(extra(s.pos.with_y((end + to) * 0.5), s.half.with_y((to - end) * 0.5), s.quat.normalize()));
+            }
+        }
+    }
+    out
+}
+
+/// What is left of a rectangle, seen from above, once another is cut out of it.
+fn without((a, b): (DVec3, DVec3), min: DVec3, max: DVec3) -> Vec<(DVec3, DVec3)> {
+    if min.x >= b.x || max.x <= a.x || min.z >= b.z || max.z <= a.z {
+        return vec![(a, b)];
+    }
+    let (left, right) = (min.x.max(a.x), max.x.min(b.x));
+    let mut out = vec![];
+    out.extend((left > a.x).then(|| (a, b.with_x(left))));
+    out.extend((right < b.x).then(|| (a.with_x(right), b)));
+    out.extend((min.z > a.z).then(|| (a.with_x(left), b.with_x(right).with_z(min.z))));
+    out.extend((max.z < b.z).then(|| (a.with_x(left).with_z(max.z), b.with_x(right))));
+    out
 }
 
 impl Seat {
@@ -215,6 +394,15 @@ impl Cabin {
     pub fn room(&self, at: DVec3) -> Option<&Room> {
         self.rooms.iter().find(|r| at.cmpge(r.min).all() && at.cmple(r.max).all())
     }
+    /// The sides of each piece of the hull.
+    pub fn hull(&self) -> &[Arc<[Side]>] {
+        self.hull.get_or_init(|| self.shape.iter().map(|p| Convex::round(&p.points)).collect())
+    }
+    /// The box round the whole hull.
+    pub fn extent(&self) -> (DVec3, DVec3) {
+        let points = || self.shape.iter().flat_map(|p| &p.points);
+        points().fold((DVec3::ZERO, DVec3::ZERO), |(lo, hi), p| (lo.min(*p), hi.max(*p)))
+    }
     pub fn all_open(&self) -> CabinDoors {
         CabinDoors(self.doors.iter().map(|d| (d.name.clone(), (1.0, 1.0))).collect())
     }
@@ -223,6 +411,17 @@ impl Cabin {
         let floors = self.solids.iter().filter(|s| s.kind == "floor" && s.quat.xyz().length() < 1e-3);
         let under = floors.filter(|s| (at.x - s.pos.x).abs() <= s.half.x && (at.z - s.pos.z).abs() <= s.half.z);
         under.map(|s| s.pos.y + s.half.y).filter(|y| *y <= at.y + 0.05).max_by(f64::total_cmp)
+    }
+    /// What sticks out of the hull: rails, and the ramps and stairs of the ways out, let down.
+    pub(crate) fn ramps(&self) -> &[Arc<[Side]>] {
+        self.ramps.get_or_init(|| {
+            let down = self.solids.iter().filter(|s| s.kind == "rail" || s.kind == "ramp" && s.when == Some(When::Open));
+            down.map(|s| {
+                let sides = [(DVec3::X, s.half.x), (DVec3::Y, s.half.y), (DVec3::Z, s.half.z)].into_iter().flat_map(|(n, h)| [(n, h), (-n, h)]);
+                let turned = sides.map(|(n, h)| (s.quat.normalize() * n, h));
+                turned.map(|(n, h)| (n, h + n.dot(s.pos))).collect()
+            }).collect()
+        })
     }
     /// Every solid box, with the doors as they are now.
     pub fn solid<'a>(&'a self, doors: &'a CabinDoors) -> impl Iterator<Item = Block> + 'a {
@@ -321,6 +520,22 @@ mod tests {
                 assert_eq!(s.door.is_some(), s.when.is_some(), "{model}: {}", s.pos);
                 // The roof of the Magpie's hold is worked by its crane, so to people it stays shut.
                 assert!(s.door.as_ref().is_none_or(|d| c.door(d).is_some() || d == "bay_top"), "{model}: no door {:?}", s.door);
+            }
+        }
+    }
+
+    #[test]
+    fn every_room_has_a_lid_above_the_heads_of_people_in_it() {
+        for model in SHIPS {
+            let c = cabin(model).unwrap();
+            for r in &c.rooms {
+                let mid = (r.min + r.max) * 0.5;
+                let over = |s: &&Solid| {
+                    let q = DMat3::from_quat(s.quat.normalize());
+                    let half = q.x_axis.abs() * s.half.x + q.y_axis.abs() * s.half.y + q.z_axis.abs() * s.half.z;
+                    s.pos.y + half.y > r.min.y + 1.9 && (s.pos.x - mid.x).abs() <= half.x && (s.pos.z - mid.z).abs() <= half.z
+                };
+                assert!(c.solids.iter().any(|s| over(&s)), "{model}: {} is open to the sky", r.name);
             }
         }
     }

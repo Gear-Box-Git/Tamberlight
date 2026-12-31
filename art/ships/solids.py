@@ -412,17 +412,17 @@ def cover(tris, tol, have, space, kind, door=None, when="shut", close=CLOSE):
     return [made[i][0].entry(kind, door, when) for i in kept]
 
 
-def in_the_way(d, made):
+def in_the_way(d, made, was=None):
     """Which made boxes stand on the easiest way from an entry to each room, seat and control: index -> [places]."""
     d = {**d, "solids": [s for s in d["solids"] if s["kind"] not in MADE]}
-    was, now = check.Walk(d), check.Walk({**d, "solids": d["solids"]+made})
+    was, now = was or check.Walk(d), check.Walk({**d, "solids": d["solids"]+made})
     found = {}
     jump = [(np.array(l["foot"]), np.array(l["top"])) for l in d["ladders"]]
     jump += [(b, a) for a, b in jump]
     goals = [(r["name"], np.array(r["min"])*[.5, 1, .5]+np.array(r["max"])*[.5, 0, .5], 1.2) for r in d["rooms"]]
     goals += [(s["name"], np.array(s["pos"]), .9) for s in d["seats"]]+[(t["name"], np.array(t["pos"]), t["reach"]) for t in d["terms"]]
-    boxes = [(np.array(s["pos"]), check.rotmat(s["quat"]), np.array(s["half"])+.03, np.linalg.norm(s["half"])+2.2) for s in made]
-    body = np.array([(a*np.cos(t), y, a*np.sin(t)) for y in np.arange(was.STEP, was.TALL+.01, .1) for a in (0, .15, .3) for t in np.linspace(0, 6.28, 8)])
+    boxes = [(np.array(s["pos"]), check.rotmat(s["quat"]), np.maximum(np.array(s["half"])+.03, .07), np.linalg.norm(s["half"])+2.3) for s in made]
+    body = np.array([(a*np.cos(t), y, a*np.sin(t)) for y in np.arange(.1, was.TALL+.06, .1) for a in (0, .1, .2, .31) for t in np.arange(16)*np.pi/8])
     for e in d["entries"]:
         was.run(e["pos"])
         by = {}
@@ -431,7 +431,7 @@ def in_the_way(d, made):
         cost, dist, prev, queue = {}, {}, {}, []
         def fee(c):
             if c not in cost:
-                cost[c] = .01 if now.ok(*c) else 1
+                cost[c] = .01 if any(-.05 < h-c[2] < .25 and now.ok(c[0], c[1], h) for h in now.stand[c[0]*now.nz+c[1]]) else 1      # something low is a step up, if there is headroom over it
             return cost[c]
         def near(p):
             i, j = was.cell(p)
@@ -479,11 +479,30 @@ def halves(s):
     return [{**s, "pos": [round(float(v), 3) for v in np.array(s["pos"])+step*i], "half": [round(float(v), 3) for v in h]} for i in (-1, 1)]
 
 
+def treads(hand, made):
+    """Without the treads of stairs that people walk up on a smooth slope: they would only jolt them."""
+    slopes = [(np.array(s["pos"]), check.rotmat(s["quat"]), np.array(s["half"])) for s in hand if s["kind"] == "ramp"]
+    def tread(s):
+        p, R, h = np.array(s["pos"]), check.rotmat(s["quat"]), np.array(s["half"])
+        for q, S, k in slopes:
+            i = int(np.argmax(np.abs(S[1])))
+            if abs(S[1, i]) > .995:
+                continue                                       # level
+            at, wide = S.T@(p-q), np.abs(S.T@R)@h
+            at[i] = abs(at[i]-math.copysign(k[i], S[1, i]))
+            if at[i] < .1 and wide[i] < .2 and np.all(np.delete(np.abs(at)-k, i) < .05):
+                return True
+        return False
+    return [s for s in made if not tread(s)]
+
+
 def clear_way(d, hand, made):
     """Trim boxes that shut someone out of a place they could reach before."""
     gone = 0.0
-    for _ in range(16):
-        found = in_the_way({**d, "solids": hand}, made)
+    was = check.Walk({**d, "solids": hand})
+    for turn in range(60):
+        was.seen = set()
+        found = in_the_way({**d, "solids": hand}, made, was)
         if not found:
             break
         keep = [s for i, s in enumerate(made) if i not in found]
@@ -496,7 +515,7 @@ def clear_way(d, hand, made):
                 gone += 4*a[1]*a[2]
                 print("  gives way:", s["kind"], s["pos"], "for", len(names), sorted(names)[:2])
         made = keep
-    print(f"  gave way: {gone:.1f} m2")
+    print(f"  gave way: {gone:.1f} m2 after {turn} turns")
     return made
 
 
@@ -598,7 +617,7 @@ def fill(folder):
         new += cover([t for n, t in both.items() if n in parts[g]], IN, there, air, "leaf", g, "open", close=.16)
         there = Cover(always+new+[s for s in hand if s["door"] == g and s["when"] == "shut"])
         new += cover([t for n, t in {**inside, **out}.items() if n in parts[g]], OUT, there, space.plain(), "leaf", g, "shut", close=.16)
-    new = clear_way(d, hand, new)
+    new = clear_way(d, hand, treads(hand, new))
     d["solids"] = hand+new
     with open(path, "w") as f:
         f.write(_tidy(d))

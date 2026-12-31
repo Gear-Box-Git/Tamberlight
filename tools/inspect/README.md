@@ -3,7 +3,7 @@
 These tools find what a flattering picture hides. Run them on anything you make or change, and look at the pictures yourself.
 
 ## 1. Pictures: `look_round.gd`
-Uses the game's own renderer, light and look. Needs the built client (`tools/build/build.py`) and, without a screen, `xvfb-run` and `mesa-vulkan-drivers`.
+Uses the game's own renderer, light and look. Needs the built client (`tools/build/build.py`; build it again after a merge, because people are moved by it, and an old one shows old faults) and, without a screen, `xvfb-run` and `mesa-vulkan-drivers`.
 
 ```sh
 G=build/godot/Godot_v4.8-stable_linux.x86_64
@@ -16,11 +16,12 @@ python3 tools/inspect/sheet.py /tmp/look            # nine to a sheet, with name
 | `ship:<name>` | `orbit` 32 sides, above and below. `walk` round it at eye height. `near` an arm's length from the skin. `under` crouched below. `moves` every moving part shut, half and open, from outside and in. `motion` all of them together a quarter and three quarters of the way, and each turret aimed four ways. `rooms` 4 ways from up to 6 places in each room, up and down. `states` dead, lamps, alarm, all open, half open, thrust, lift, hot, panels. `far` each detail level either side of its change |
 | `place:<name>` | `floors` 40 places a player can walk to, 4 ways each. `things` every kind of piece from where a player would stand, from two sides |
 | `kit:<file>` | Every piece of a file in `assets/places`, 4 sides, above and below |
-| `gun:<name>[+part]` | `still` 4 sides, above, below. `motion` trigger held, shot (early and late), lever half over, magazine leaving and going in |
-| `person:<body>[:work, suit_dray or none]` | Moved by the game's own rig. `still` whole, face, hand, feet. `motion` look, walk, run, crouch, fall, swim, float, sit, carry and aim a rifle, and the joints up close. `damaged` hurt leg, hurt arm, down |
+| `gun:<name>[+part]` | `still` 4 sides, above, below. `motion` trigger held, shot (early and late), fire lever over, pump, lever or bolt worked by hand, barrels opened, magazine leaving and going in |
+| `person:<body>[:work, suit_dray or none[:<gun to aim>]]` | Moved by the game's own rig. `still` whole, face, hand, feet. `motion` look, walk, run, crouch, fall, swim, float, sit, carry and aim a rifle, and the joints up close. `damaged` hurt leg, hurt arm, down |
 | `armour:<body>:<maker_weight>` | `still` with the helmet up close. `motion` squat, reach, aim, run, sit, where plates run into each other |
 | `animal:<kind>`, `model:<res path>` | `still`, and `motion` every clip at 30% and 70% |
 | `base:<module>` or `base:living+store` | `levels` each level from four sides and above. `states` half-built, worn, broken, switched off, on a slope up and down. `inside` the room |
+| `cargo:<good>` | `still`: a crate, parcel or sack in its colours, labelled and strapped down |
 | `module:<piece of a base>` | `still`, and `damaged` worn and broken, as the game shows it |
 
 `sets=levels` works on every subject: the same views at Low, Medium, High and Ultra. Choose the views with `only=`, or it picks six.
@@ -31,6 +32,8 @@ so there is nothing to photograph there yet.
 Ships and places stand in the real world, which is slow. Single models stand in plain daylight and take about two seconds a picture;
 `stage=world` puts them in the real world too, and `stage=studio`
 gives ships and places the plain daylight, for judging shapes quickly on a machine without a graphics card. Use `size=640x640` for people and guns.
+
+Several of a kind go in one run, which is much faster: `gun:cal_brace,volt_spark`, or a whole folder with `model:res://assets/gear/parts/`.
 
 Other options: `only=<pattern>` for some views, `level=low..ultra`, `list=1` to list the views without taking them,
 `cam=x,y,z,tx,ty,tz,fov` with `pose=door_side:1` and `stage=space` for a picture of your own. Several go in one run, which is much faster:
@@ -50,7 +53,8 @@ python3 tools/inspect/measure.py client/assets/ships/tern/tern_in.glb --json /tm
 python3 tools/inspect/measure.py --place vantry
 ```
 It lists pieces that touch nothing, surfaces that flicker, paper-thin panels, open sheets and stretched paint, with the size and the
-place of each, in the file's own axes. `--place` stands every piece where the game puts it, and also lists small things pushed into each other.
+place of each, in the file's own axes. `--place` stands every piece where the game puts it, and lists groups that touch nothing and small things
+pushed into each other. In a big town only the parts near where people go are measured; Vantry takes about 45 seconds.
 
 Read its lists as places to look, not as verdicts. Pieces inside a closed part, and glass, are often fine.
 
@@ -60,15 +64,20 @@ pip install numpy embreex
 python3 tools/inspect/checks.py ship:tern place:vantry      # prints what it finds
 python3 tools/inspect/checks.py all                         # every ship and place, stored in tools/inspect/found/
 python3 tools/inspect/checks.py all --only room             # one check again, the others keep their stored rows
+python3 tools/inspect/checks.py --limit                     # fails if a changed ship or place has more finds than known.json allows
+python3 tools/inspect/checks.py ship:tern --limit --lower   # after a repair: store the new, lower numbers
 ```
 | Check | What it lists |
 |---|---|
 | `loose` | Something that touches nothing (with the gap to what is next to it), and a row of books, jars or boxes with nothing under it |
-| `ends` | A pipe or cable whose cut end is in the air, or that runs into a sign. Bare ends of rails, rods, struts and short hoses have their own names, because many of those are meant |
+| `ends` | A pipe or cable whose cut end is in the air, or that runs into a sign. Bare ends of rails, rods, struts and short hoses have their own names, because many of those are meant. Square ducts and boxed beams overhead that stop short of a wall |
 | `signs` | Writing that something covers, seen from up to nine places where a person fits, with the share hidden and what hides it |
 | `room` | A drawer or cupboard that hits something before it is open, or leaves no space to stand. A door, control, seat or bed that a person cannot stand at, sit in or see |
+| `moves` | A door, hatch, ramp, stair, leg or drawer that goes more than 4 cm into something else on its way, how deep, where, and how far open it is then |
 
-The person is the game's own body, 0.60 m wide and 1.80 m tall, on a floor. Drawers come out 35 cm. Moving parts are measured shut.
+The person is the game's own body, 0.60 m wide and 1.80 m tall, on a floor. Drawers come out 35 cm.
+The first four checks measure moving parts shut. `moves` poses each one 13 times from shut to open, the way the game does, and leaves out 10 cm
+round a hinge, a sliding door inside its own wall end, and anything nobody could see.
 In a place only the parts near its arrival points, doors, controls and residents are looked at. The same fault on every copy of a piece
 is one row, with `times`. It takes a few seconds to a minute for each ship or place, and up to 3 GB of memory for Vantry.
 
@@ -76,9 +85,14 @@ How far to trust it, from about 100 finds looked at one by one on 31 December 20
 and show from the side); `ends` 3 in 4 for "pipe ends in the air", and only about half of the rail, strut and short hose rows;
 `signs` 9 in 10; `room` 8 in 10 for drawers and cupboards, but "out of sight" and "nowhere to stand" for controls and small cockpits are only hints.
 Look before you fix.
+`moves` about 8 in 10, from about 60 looked at: the false ones are mostly parts crossing inside a closed hull, and doors that graze a raised floor grate.
+Square ducts about 6 in 10: the false ones are cupboards, benches and door lintels.
 
-What it does not see: drawers and cupboards at a slant or without a handle, square ducts, letters painted into a texture, and doors that swing through things.
-`python3 -m unittest discover -s tools/inspect` tests all four checks on small made-up shapes in under a second.
+`known.json` holds how many finds each ship and place has now, and a fingerprint of its files. `--limit` skips every model whose files are unchanged,
+and allows one find more, or 5 in 100, because a harmless edit can split a row in two. It keeps the count from growing. It does not say that the known finds are fine.
+
+What it does not see: drawers and cupboards at a slant or without a handle, letters painted into a texture, moving parts that cross out of sight, and parts moved only by code.
+`python3 -m unittest discover -s tools/inspect` tests all five checks on small made-up shapes in under a second.
 
 ## 4. The one list of every asset: `assets.py`
 `assets/` holds one small file for each ship, place, piece kit and group, with a row for every room, part, piece, gun, suit part, person and animal.

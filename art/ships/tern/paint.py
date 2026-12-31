@@ -18,6 +18,7 @@ WING_ENDS = [2, 3.7, 5.4, 7.2, 9, 11, 13, 15.2, 17.4, 19.8, 22.2, 24.6, 27, 29.4
 WING_ROWS = [2.2, 3.3, 4.4, 5.3, 6.6, 8.2, 9.4, 10.6, 11.6]
 POD_ENDS = [1, 2.2, 3.5, 4.8, 6.1, 7.4, 8.7, 9.9, 11.2]
 FIN_ENDS, FIN_ROWS = [0, 1.6, 2.9, 4.3, 7.6], [1.8, 2.7, 3.5, 4.5, 5.8]
+CAP_S = 39.25          # the nose cap starts here
 STEPS = ((9.5, 1.5), (15.2, 1.6), (21.5, 1.5), (29.2, 1.4))
 REPLACED = ((16.5, 20.3, 0, PATCHGREY), (5.1, 7.0, 1, "#C9C2B4"), (14.6, 16.5, 1, PATCHGREY), (9, 11, 1, "#D8D2C4"))     # side panels from other ships
 PATCHES = [(8.2, 10.4, .43, .49, OLIVE), (11.2, 14.4, .435, .475, OLIVE), (15, 17, .52, .56, "#55524D"),
@@ -28,6 +29,9 @@ def colour_hull(hull):
     """Colour areas with clean edges, cut into the hull's mesh. The picture under them holds only panels and dirt."""
     s_at = lambda s0: lambda s, z: s-s0
     dark = "pal:#24221F:.8:0"
+    # One smooth cap at the very tip: tiles laid round it would shrink to long wedges.
+    hull.colour_area("pal:#4E4A45:.62:0", s_at(CAP_S))
+    hull.colour_area(dark, s_at(CAP_S-.018))
     hull.colour_area("tilegrey", s_at(38.75))
     hull.colour_area("paint:"+DGREEN, s_at(36.3), lambda s, z: 36.903-s)
     hull.colour_area("tile", lambda s, z: belly_z(s)-z)

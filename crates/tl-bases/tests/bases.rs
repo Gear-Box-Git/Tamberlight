@@ -408,6 +408,47 @@ fn stores_have_limits_and_leave() {
 }
 
 #[test]
+fn a_build_counts_down_and_ends_on_time() {
+    let mut r = Rig::new();
+    let id = r.base(flat(body::ORU));
+    ask!(r, 0, FAIR, pay_rent(by(ANN), id, 50)).unwrap();
+    // Ordered part of the way through a step, with nothing under way: no head start.
+    let tent = r.order(id, "tent", at(2, 2), 13);
+    let wind = r.order(id, "wind_tower", at(6, 2), 13);
+    let waits = |r: &Rig, now| r.b.base(id).unwrap().waits(r.b.rules(), &FAIR, now);
+    let (first, second) = (waits(&r, 13)[0].1, waits(&r, 13)[1].1);
+    let mut changes = 0;
+    for m in 0..=first + second {
+        let was = r.b.base(id).unwrap().clone();
+        r.wait(id, 13 + m, &FAIR);
+        changes += i32::from(&was != r.b.base(id).unwrap());
+        let level = |module| r.b.base(id).unwrap().modules[&module].level;
+        assert_eq!((level(tent), level(wind)), (u8::from(m >= first), u8::from(m >= first + second)), "minute {m}");
+        let left: Vec<i64> = waits(&r, 13 + m).iter().map(|w| w.0).collect();
+        let want: Vec<i64> = [(first - m), (first + second - m).min(second)].into_iter().filter(|l| *l > 0).collect();
+        assert_eq!(left, want, "minute {m}");
+    }
+    // Written down at each step and each ending, not every minute.
+    assert!(i64::from(changes) <= (first + second) / 10 + 3, "{changes}");
+    let built = r.b.take_news().iter().filter(|(_, n)| matches!(n, News::Built { .. })).count();
+    assert_eq!(built, 2);
+
+    // Looked at every minute or not at all, a base comes out the same.
+    let run = |every: usize| {
+        let mut r = Rig::new();
+        let id = r.base(flat(body::ORU));
+        r.order(id, "tent", at(2, 2), 0);
+        r.order(id, "wind_tower", at(6, 2), 0);
+        r.order(id, "living", at(4, 4), 0);
+        for now in (0..=600).step_by(every) {
+            r.wait(id, now, &FAIR);
+        }
+        r.b.base(id).unwrap().clone()
+    };
+    assert_eq!(run(1), run(600));
+}
+
+#[test]
 fn building_can_be_stopped_raised_and_undone() {
     let mut r = Rig::new();
     let id = r.base(flat(body::ORU));

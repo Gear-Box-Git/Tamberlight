@@ -104,7 +104,12 @@ impl Around<'_> {
             let Some(doors) = self.doors.0.get(i) else { continue };
             b.leaves(doors).filter_map(|(c, _)| through(&c, local, way)).map(out).for_each(&mut meet);
         }
+        let middle = self.whole(&Pose { frame, pos: mid, rot: DQuat::IDENTITY });
         for ship in &self.ships {
+            // There may be hundreds, so first a quick look. The metre is for rounding.
+            if ship.pose.frame != frame && self.whole(&ship.pose).distance_squared(middle) > (reach + 41.0).powi(2) {
+                continue;
+            }
             let Some(c) = cabin(ship.model) else { continue };
             let Some((p, _)) = self.world.change_frame(&ship.pose, &Velocity::default(), frame, self.tick) else { continue };
             if p.pos.distance(mid) > reach + 40.0 {
@@ -211,7 +216,7 @@ mod tests {
         let (doors, shut) = (AllDoors::default(), CabinDoors::default());
         let id = EntityId(3);
         let pose = Pose { frame: FrameId::System, pos: DVec3::new(4.0e8, 0.0, 9.0e8), rot: DQuat::from_rotation_y(0.5) };
-        let ship = Aboard { id, model: "tern", pose, vel: Velocity::default(), doors: &shut };
+        let ship = Aboard { id, model: "tern", pose, vel: Velocity::default(), doors: &shut, air: None };
         let around = Around { world: &world, doors: &doors, ships: vec![ship], crates: vec![], tick: Tick(5) };
         let side = pose.rot * DVec3::X;
         assert!(!around.clear(FrameId::System, pose.pos - side * 20.0, pose.pos + side * 20.0));
