@@ -14,6 +14,7 @@ mod person;
 pub mod place;
 mod scene;
 mod ship;
+pub mod wick;
 
 pub use burn::{clear_burn, plot_burn};
 pub use frames::{change_ship_frame, frame_for};
