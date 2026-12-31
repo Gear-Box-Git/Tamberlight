@@ -1,0 +1,37 @@
+(
+    id: "philippa",
+    name: "Philippa Burrow",
+    pronouns: SheHer,
+    age: 59,
+    home: "burrow",
+    works_at: "burrow/shaft_one",
+    group: "Burrow & Daughters",
+    role: "Head of the family and the station",
+    from_artifact: false,
+    look: "Stocky, headlamp worn like a crown, six daughters' names stitched on one sleeve.",
+    voice: "Warm, loud, constantly interrupted by family. Treats strangers as cousins until proven otherwise.",
+    wants: "A bigger rock and more chairs.",
+    fears: "Silence down a shaft.",
+    knows: "Who is sleeping in the old pump room, and why.",
+    shift: (start: 5, hours: 14),
+    likes: [Rescued, KeptWord],
+    dislikes: [Lied, Stole],
+    greet: [
+        (id: "philippa_greet_a", who: "philippa", text: "Mind your head! Mind your head! Never mind. Ice for that. Come in."),
+        (id: "philippa_greet_b", who: "philippa", text: "Which one are you? No, don't tell me. You're hungry, that's who you are."),
+    ],
+    warm: [
+        (id: "philippa_warm_a", who: "philippa", text: "There's a hook by the door with your name over it. That makes you a daughter. I don't make the rules. I do, actually."),
+    ],
+    cold: [
+        (id: "philippa_cold_a", who: "philippa", text: "Family dinner. Sorry. Family."),
+    ],
+    goodbye: [
+        (id: "philippa_goodbye_a", who: "philippa", text: "Shout when you're clear of the shaft, or I'll worry!"),
+    ],
+    recall: [
+        (Rescued, (id: "philippa_recall_rescued", who: "philippa", text: "You got my Tilda out of shaft four. Whatever you want. Not the rock. Anything else.")),
+        (Lied, (id: "philippa_recall_lied", who: "philippa", text: "You sat at my table and told me a story. The food was real, at least.")),
+        (KeptWord, (id: "philippa_recall_kept_word", who: "philippa", text: "You never told a soul who was here. I asked around. Not a soul.")),
+    ],
+)

@@ -1,0 +1,37 @@
+(
+    id: "lio",
+    name: "Lio Castellan",
+    pronouns: HeHim,
+    age: 34,
+    home: "vantry",
+    works_at: "vantry/tram",
+    group: "Vantry port",
+    role: "Tram driver",
+    from_artifact: false,
+    look: "Pressed green tram jacket, moustache, a small plant riding beside the controls.",
+    voice: "Announces everything like a stop. Romantic about cables. Hums between sentences.",
+    wants: "The tram to reach the south wall, as promised to his grandfather.",
+    fears: "The noise a cable makes just before.",
+    knows: "Who gets off at the towers and doesn't live there.",
+    shift: (start: 5, hours: 9),
+    likes: [OnTime, KeptWord],
+    dislikes: [Late, Stole],
+    greet: [
+        (id: "lio_greet_a", who: "lio", text: "Next stop, a nice conversation. Mind the doors."),
+        (id: "lio_greet_b", who: "lio", text: "You came by tram. I can always tell. You look relaxed."),
+    ],
+    warm: [
+        (id: "lio_warm_a", who: "lio", text: "Ride up front. Passengers aren't allowed. You're not a passenger."),
+    ],
+    cold: [
+        (id: "lio_cold_a", who: "lio", text: "This service is not stopping for you today."),
+    ],
+    goodbye: [
+        (id: "lio_goodbye_a", who: "lio", text: "Port, old town, market, towers. Come back round any time."),
+    ],
+    recall: [
+        (OnTime, (id: "lio_recall_on_time", who: "lio", text: "You brought the cable grease a day early. She has been singing ever since. Listen.")),
+        (Late, (id: "lio_recall_late", who: "lio", text: "We ran two cars instead of four while I waited on your crate. My grandfather would have written a letter.")),
+        (Rescued, (id: "lio_recall_rescued", who: "lio", text: "You carried that kid down from car three. The whole city saw. I've put your name on the plant.")),
+    ],
+)

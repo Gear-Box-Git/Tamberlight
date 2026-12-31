@@ -1,0 +1,37 @@
+(
+    id: "rukhsana",
+    name: "Rukhsana Bell",
+    pronouns: SheHer,
+    age: 42,
+    home: "corrin_yards",
+    works_at: "corrin_yards/committee_room",
+    group: "Hale Works Committee",
+    role: "Elected speaker for the yard workers",
+    from_artifact: false,
+    look: "Strong shoulders, welding goggles pushed into thick hair, committee badge polished to nothing.",
+    voice: "Clear and carrying, built for halls. Quotes the figures, then the names behind them.",
+    wants: "Honest scales, still, a hundred years on.",
+    fears: "Winning an argument and losing the yard.",
+    knows: "Which safety reports went up to the office and never came down.",
+    shift: (start: 6, hours: 11),
+    likes: [ToldTruth, Rescued],
+    dislikes: [Lied, HelpedRival],
+    greet: [
+        (id: "rukhsana_greet_a", who: "rukhsana", text: "If Gunnar sent you, stand over there. If he didn't, have a chair."),
+        (id: "rukhsana_greet_b", who: "rukhsana", text: "Two minutes. I've a meeting. I've always a meeting."),
+    ],
+    warm: [
+        (id: "rukhsana_warm_a", who: "rukhsana", text: "The committee voted you a mug. It was unanimous. Nothing's ever unanimous."),
+    ],
+    cold: [
+        (id: "rukhsana_cold_a", who: "rukhsana", text: "You crossed a line of people to get in here. I expect you noticed them."),
+    ],
+    goodbye: [
+        (id: "rukhsana_goodbye_a", who: "rukhsana", text: "Check the scale before you load. Every time."),
+    ],
+    recall: [
+        (ToldTruth, (id: "rukhsana_recall_told_truth", who: "rukhsana", text: "You read out the true weight in front of Gunnar and the whole shift. I've waited a career for that.")),
+        (Rescued, (id: "rukhsana_recall_rescued", who: "rukhsana", text: "Two of mine are alive because you turned round. The committee doesn't have a word for that. I do. Thank you.")),
+        (HelpedRival, (id: "rukhsana_recall_helped_rival", who: "rukhsana", text: "You hauled for them while we stood outside in the cold. We remember. We're good at it.")),
+    ],
+)

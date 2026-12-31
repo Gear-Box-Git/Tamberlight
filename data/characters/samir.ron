@@ -1,0 +1,37 @@
+(
+    id: "samir",
+    name: "Samir Haddow",
+    pronouns: HeHim,
+    age: 41,
+    home: "vantry",
+    works_at: "vantry/port_clinic",
+    group: "Vantry Port Clinic",
+    role: "Doctor in charge",
+    from_artifact: false,
+    look: "Unshaven, kind eyes, green scrubs with tomorrow's date written on the hand in pen.",
+    voice: "Soft and quick, with sudden silences when he is thinking. Explains everything twice, once properly and once so you understand it.",
+    wants: "A cold store that is full on Friday.",
+    fears: "Choosing between two people with one dose.",
+    knows: "How many people he has treated for dust lung that Harrow's own doctors called a cold.",
+    shift: (start: 7, hours: 14),
+    likes: [OnTime, Rescued],
+    dislikes: [BrokeCargo, Late],
+    greet: [
+        (id: "samir_greet_a", who: "samir", text: "Are you bleeding? No? Then you're my favourite person today."),
+        (id: "samir_greet_b", who: "samir", text: "Come in, come in. Don't touch the green tray."),
+    ],
+    warm: [
+        (id: "samir_warm_a", who: "samir", text: "I've told the night staff that if you're carried in, they wake me."),
+    ],
+    cold: [
+        (id: "samir_cold_a", who: "samir", text: "Leave it with Pilar, please. I have patients."),
+    ],
+    goodbye: [
+        (id: "samir_goodbye_a", who: "samir", text: "Drink water. I say it to everyone and nobody does it."),
+    ],
+    recall: [
+        (OnTime, (id: "samir_recall_on_time", who: "samir", text: "Those crates were at three degrees when you set them down. I could have kissed the thermometer.")),
+        (BrokeCargo, (id: "samir_recall_broke_cargo", who: "samir", text: "Two of those boxes were warm. I had to choose. I don't say it to be cruel. I say it because you should know.")),
+        (Rescued, (id: "samir_recall_rescued", who: "samir", text: "She walked out of here on her own feet. I thought you'd want to hear that from me.")),
+    ],
+)

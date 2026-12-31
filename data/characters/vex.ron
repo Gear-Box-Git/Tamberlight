@@ -1,0 +1,38 @@
+(
+    id: "vex",
+    name: "Vex Tolliver",
+    pronouns: HeHim,
+    age: 28,
+    home: "corrin_yards",
+    works_at: "corrin_yards/harrow_yard",
+    group: "Harrow",
+    role: "Pilot for hire, your rival",
+    from_artifact: true,
+    look: "Dark swept hair, stubble, red ear defenders round the neck, brown canvas bib over a grey hood.",
+    voice: "Quick, cocky, always half a joke. Real feelings come out as insults. Never says thank you, but does say something near it.",
+    wants: "Your job. Then the one after it.",
+    fears: "That he is only fast, and that it is running out.",
+    knows: "His ship has a cracked nozzle and he is flying it anyway.",
+    shift: (start: 11, hours: 10),
+    likes: [LostRace, Rescued],
+    dislikes: [WonRace, HelpedRival],
+    greet: [
+        (id: "vex_greet_a", who: "vex", text: "Oh good, it's you. I was worried I'd have some competition."),
+        (id: "vex_greet_b", who: "vex", text: "Whatever job you came for, I took it. Whatever I left, you're welcome."),
+    ],
+    warm: [
+        (id: "vex_warm_a", who: "vex", text: "You're not bad. If you repeat that, I'll deny it and then I'll race you."),
+    ],
+    cold: [
+        (id: "vex_cold_a", who: "vex", text: "No. Whatever it is. No."),
+    ],
+    goodbye: [
+        (id: "vex_goodbye_a", who: "vex", text: "Try to keep up. It's lonely in front."),
+    ],
+    recall: [
+        (Rescued, (id: "vex_recall_rescued", who: "vex", text: "You came and got me. I had it handled. I was handling it upside down, but I had it.")),
+        (Abandoned, (id: "vex_recall_abandoned", who: "vex", text: "You finished your race first. I heard the crowd on the radio. I was upside down at the time.")),
+        (WonRace, (id: "vex_recall_won_race", who: "vex", text: "One race. You won one race. I've had it checked and it still says that.")),
+        (LostRace, (id: "vex_recall_lost_race", who: "vex", text: "I'd offer you some tips, but they're all 'be ahead of me'.")),
+    ],
+)

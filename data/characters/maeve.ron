@@ -1,0 +1,37 @@
+(
+    id: "maeve",
+    name: "Maeve Tarrant",
+    pronouns: SheHer,
+    age: 47,
+    home: "vantry",
+    works_at: "vantry/council_hall",
+    group: "Vantry Council",
+    role: "Council member for water and works",
+    from_artifact: false,
+    look: "Muddy boots under a formal coat, sunburnt nose, a folder held shut with wire.",
+    voice: "Brisk and plain, jokes at her own expense. Turns to steel on the word 'later'.",
+    wants: "Every tap in Vantry to work, including the ones that don't vote for her.",
+    fears: "A dry week in summer.",
+    knows: "The city has nineteen days of ice, and says it has forty.",
+    shift: (start: 7, hours: 13),
+    likes: [ToldTruth, OnTime],
+    dislikes: [BrokeWord, Late],
+    greet: [
+        (id: "maeve_greet_a", who: "maeve", text: "Walk with me. I've a pipe to shout at."),
+        (id: "maeve_greet_b", who: "maeve", text: "If it's about water, yes. If it's about the tram, take the tram and find Lio."),
+    ],
+    warm: [
+        (id: "maeve_warm_a", who: "maeve", text: "You're one of six people in this city I'd ring before breakfast."),
+    ],
+    cold: [
+        (id: "maeve_cold_a", who: "maeve", text: "Put it in writing. Then put it in the bin, and save me the trip."),
+    ],
+    goodbye: [
+        (id: "maeve_goodbye_a", who: "maeve", text: "Turn off your taps. I'm not joking, I check."),
+    ],
+    recall: [
+        (OnTime, (id: "maeve_recall_on_time", who: "maeve", text: "Your ice kept the upper town running for two days. They don't know your name. I do.")),
+        (BrokeWord, (id: "maeve_recall_broke_word", who: "maeve", text: "I stood in front of a full hall and said the ice was coming. That was your word I was using.")),
+        (ToldTruth, (id: "maeve_recall_told_truth", who: "maeve", text: "You gave me the real number. I have had four officials in here who wouldn't.")),
+    ],
+)

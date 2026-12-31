@@ -1,0 +1,336 @@
+(
+    id: "second_place",
+    title: "Second Place",
+    person: "vex",
+    job: Racing,
+    paid_by: "race_office",
+    pay: 8000,
+    no_pay_if: [],
+    summary: "Vex Tolliver wants to beat you more than he wants to win. Then his ship comes apart in the middle of a race.",
+    truth: "Vex is racing on a cracked nozzle because he owes Magda Roake for his ship.",
+    start: "grid",
+    beats: [
+        (
+            id: "grid",
+            title: "Some competition",
+            place: "vantry/race_office",
+            minutes: 8,
+            goal: (Talk, "vex", 1),
+            objective: "Enter the Canyon Cup and meet your rival",
+            say: [
+                (lines: [
+                    (id: "sp_grid_01", who: "fitz", text: "Canyon Cup, novice grid. Twelve gates, four walls, one of you will hit one. Sign there. That's a next of kin box."),
+                    (id: "sp_grid_02", who: "vex", text: "Is that a Tern? You brought a camper van. No, it's lovely. Does the kettle come out in the turns?"),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sp_grid_03", who: "vex", text: "Tell you what. When you lose, I'll carry your crates for you. I've already got your last two jobs."),
+                ]),
+            ],
+            next: To("canyon"),
+        ),
+        (
+            id: "canyon",
+            title: "Twelve gates",
+            place: "vantry/canyon_course",
+            minutes: 10,
+            goal: (Race, "canyon_cup", 1),
+            objective: "Fly the Canyon Cup and finish the course",
+            say: [
+                (lines: [
+                    (id: "sp_canyon_01", who: "yusuf", text: "Racers, wind is west and unfriendly. Bend two is leaning left today. Good luck. I am neutral. Go on, the Tern!"),
+                    (id: "sp_canyon_02", who: "vex", text: "Brake late! Later! Not that late! Oh, that's a wall. You missed it? Huh."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sp_canyon_03", who: "vex", text: "Fine. Fine! You didn't embarrass anyone. The next one's in space, where there's no walls to feel sorry for you."),
+                ]),
+            ],
+            retry: "You are out of this heat. Fitz puts you on the next grid. Your ship's repairs come first.",
+            next: To("fitz"),
+        ),
+        (
+            id: "fitz",
+            title: "Lap times",
+            place: "vantry/race_office",
+            minutes: 7,
+            goal: (Talk, "fitz", 1),
+            objective: "Ask Fitz what it takes to reach the Ring Cup",
+            say: [
+                (lines: [
+                    (id: "sp_fitz_01", who: "fitz", text: "Four tenths behind him, and he's got a hundred less kilos and a much bigger mouth. I can work with that."),
+                    (id: "sp_fitz_02", who: "fitz", text: "You want the Ring Cup, you need a clean run in the heat and a ship that's tuned. Go and see Rosa. Say I sent you. She'll charge you more."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sp_fitz_03", who: "fitz", text: "The lad? He's quick. He lands like he's got somewhere to be and nobody to be there with. Watch his tail plume. Something's off with it."),
+                ]),
+            ],
+            next: To("parcel"),
+        ),
+        (
+            id: "parcel",
+            title: "The same parcel",
+            place: "corrin_ring/hiring_hall",
+            minutes: 12,
+            goal: (Deliver, "race_parts", 1),
+            objective: "Win a courier job that Vex wants too",
+            say: [
+                (lines: [
+                    (id: "sp_parcel_01", who: "ruben", text: "One parcel, two of you. Client doesn't mind who. First one to the Long Table gets paid. I'm just going to stand well back."),
+                    (id: "sp_parcel_02", who: "vex", text: "Oh, come on! Is there a job in this system you don't turn up at? Do you follow me? Should I be flattered?"),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sp_parcel_03", who: "benno", text: "That's the parcel. Soup? You two should share a table. No? You have the same face on, you know. The tired one."),
+                ]),
+            ],
+            retry: "Vex got there first, and you are still paid for turning up. The parcel is his; the road goes on.",
+            next: To("tune"),
+        ),
+        (
+            id: "tune",
+            title: "Lighter",
+            place: "corrin_ring/repair_dock",
+            minutes: 10,
+            goal: (Fix, "race_tune", 3),
+            objective: "Tune your ship for the Ring Cup at Rosa's dock",
+            say: [
+                (lines: [
+                    (id: "sp_tune_01", who: "rosa", text: "Racing. In that. All right, it's your neck. Out with the spare bunks, trim the panels, and give me that nozzle."),
+                    (id: "sp_tune_02", who: "rosa", text: "Your friend with the ear muffs was in. Bell nozzle, cracked halfway round. I told him it's done. He said it's fine and went."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sp_tune_03", who: "rosa", text: "There. She'll go like she's late. If you see that boy, tell him I'll fit him a used one for nothing. I won't tell him. He'd only argue."),
+                ]),
+            ],
+            retry: "The balance is off. Rosa waits. The parts you have fitted are still good.",
+            next: To("warn"),
+        ),
+        (
+            id: "warn",
+            title: "Fine",
+            place: "corrin_ring/long_table",
+            minutes: 6,
+            goal: (Talk, "vex", 1),
+            objective: "Tell Vex what Rosa said",
+            say: [
+                (lines: [
+                    (id: "sp_warn_01", who: "vex", text: "My nozzle. My nozzle's fine. It's got character. You worry about your kettle."),
+                ]),
+            ],
+            done: [
+            ],
+            next: Choice("How do you put it?", [
+                (id: "offer", text: "Rosa will fit one for nothing. Just take it.", to: Beat("heat"), facts: ["vex_offered"], regard: [("vex", 1)]),
+                (id: "bet", text: "Fix it, or beating you won't count.", to: Beat("heat"), facts: ["vex_dared"], regard: [("vex", 1)]),
+                (id: "leave", text: "Say nothing more. It's his ship.", to: Beat("heat"), facts: ["vex_left"], regard: []),
+            ]),
+        ),
+        (
+            id: "heat",
+            title: "The Ring Cup heat",
+            place: "ondra_rings/ring_course",
+            minutes: 12,
+            goal: (Reach, "ring_gate_nine", 1),
+            objective: "Fly the Ring Cup heat through the lit gates",
+            say: [
+                (lines: [
+                    (id: "sp_heat_01", who: "fitz", text: "Ring Cup, heat two! Clean air, hard light, nothing to hit but each other. Go!"),
+                    (id: "sp_heat_02", who: "vex", text: "That's me ahead. That's still me. Do you want me to describe it to you? It's very quiet up here at the... hang on."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sp_heat_03", who: "vex", text: "Hang on. That's not. That's quite a lot of fire. No, it's fine. It's, right. Going down. Hale's down there. That'll do."),
+                ]),
+            ],
+            retry: "You missed the gates and the heat is flown again. Vex takes the lead, as before.",
+            next: To("which"),
+        ),
+        (
+            id: "which",
+            title: "Gate nine",
+            place: "ondra_rings/ring_course",
+            minutes: 3,
+            goal: (Reach, "decision_point", 1),
+            objective: "Vex is falling towards Hale. You are in second place with three gates to go",
+            say: [
+                (lines: [
+                    (id: "sp_which_01", who: "fitz", text: "Ship in trouble at gate nine. Nearest is, well, it's you. You're also about to win. I can't tell you what to do. I want to."),
+                ]),
+            ],
+            done: [
+            ],
+            next: Choice("What do you do first?", [
+                (id: "now", text: "Leave the race and go after him.", to: Beat("rescue"), facts: ["went_first"], regard: [("vex", 2), ("fitz", 2)]),
+                (id: "after", text: "Finish the race, then go.", to: Beat("rescue"), facts: ["finished_first"], regard: [("vex", -1)]),
+            ]),
+        ),
+        (
+            id: "rescue",
+            title: "Upside down",
+            place: "hale/crater_field",
+            minutes: 14,
+            goal: (Rescue, "vex", 1),
+            objective: "Find Vex's ship on Hale and get him out",
+            say: [
+                (only_if: "went_first", lines: [
+                    (id: "sp_rescue_01", who: "vex", text: "Is that the Tern? What are you doing? You were winning! You idiot. You were winning."),
+                ]),
+                (only_if: "finished_first", lines: [
+                    (id: "sp_rescue_02", who: "vex", text: "Took your time. I heard the crowd. They sounded happy. It's gone a bit cold in here."),
+                ]),
+                (lines: [
+                    (id: "sp_rescue_03", who: "vex", text: "I'm hanging by the straps, the door's under me and I can't feel my left leg. Otherwise, good flight. I'd give it a six."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sp_rescue_04", who: "vex", text: "Don't. Don't say anything nice. Just get me out, and then we'll both forget it."),
+                ]),
+            ],
+            retry: "You had to pull back for air. He is still talking. He has not stopped talking. Go in again.",
+            next: To("clinic"),
+        ),
+        (
+            id: "clinic",
+            title: "Flat on his back",
+            place: "vantry/port_clinic",
+            minutes: 8,
+            goal: (Talk, "vex", 1),
+            objective: "Visit Vex at the Port Clinic",
+            say: [
+                (lines: [
+                    (id: "sp_clinic_01", who: "samir", text: "Two ribs, one leg, no patience. He's asked me four times who won. Please go and be annoyed at him somewhere I can't hear."),
+                    (id: "sp_clinic_02", who: "vex", text: "I knew it was cracked. Obviously I knew. I owe Magda Roake for the whole ship. If I stop, she takes it. If I don't stop, well. This."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sp_clinic_03", who: "vex", text: "I'm not asking you for anything. I'm just telling you, because I'm on a lot of medicine."),
+                ]),
+            ],
+            next: To("debt"),
+        ),
+        (
+            id: "debt",
+            title: "Magda's wager",
+            place: "grindstone_station/key_hall",
+            minutes: 14,
+            goal: (Race, "night_course", 1),
+            objective: "Fly Magda's unlit course for Vex's debt",
+            say: [
+                (lines: [
+                    (id: "sp_debt_01", who: "magda", text: "The boy sent a friend. He hasn't got friends. Interesting. He owes me twenty-two thousand."),
+                    (id: "sp_debt_02", who: "magda", text: "I've a course through the belt with no lights on it. Bring my marker back inside the hour and we're square. Hit a rock and I've lost nothing."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sp_debt_03", who: "magda", text: "Well flown. Paid in full. Tell him I'm sorry about the leg. Tell him I'd still have taken the ship."),
+                ]),
+            ],
+            retry: "You turned back in time. Magda resets the clock. She is enjoying this.",
+            next: To("spanner"),
+        ),
+        (
+            id: "spanner",
+            title: "A used one",
+            place: "corrin_ring/repair_dock",
+            minutes: 10,
+            goal: (Fix, "vex_nozzle", 2),
+            objective: "Help Rosa rebuild Vex's ship before the final",
+            say: [
+                (lines: [
+                    (id: "sp_spanner_01", who: "rosa", text: "He's on a stool with his leg up, telling me how to do my job. You're his friend. Make it stop."),
+                    (id: "sp_spanner_02", who: "vex", text: "Rival! I'm the rival! And that bolt's not even. There. Now it's even. You're welcome."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sp_spanner_03", who: "rosa", text: "She'll hold. That's a good nozzle. Came off the Patience's escort, years ago. It should've had a long life. Now it can."),
+                ]),
+            ],
+            next: To("final"),
+        ),
+        (
+            id: "final",
+            title: "The Ring Cup",
+            place: "ondra_rings/ring_course",
+            minutes: 12,
+            goal: (Reach, "last_gate", 1),
+            objective: "Fly the Ring Cup final against Vex",
+            say: [
+                (lines: [
+                    (id: "sp_final_01", who: "fitz", text: "Ring Cup final! The Tern, if you can believe it, and beside it a man with one good leg and somebody else's nozzle!"),
+                ]),
+                (only_if: "went_first", lines: [
+                    (id: "sp_final_02", who: "vex", text: "I'm not going easy on you because you did a nice thing. I'm going harder. That's respect, that is."),
+                ]),
+                (only_if: "finished_first", lines: [
+                    (id: "sp_final_03", who: "vex", text: "You finished your race last time. Quite right. Now I'm going to finish mine."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "sp_final_04", who: "vex", text: "Last gate. It's you and me. Oh. Oh no. No, not now. Engine's out. I'm drifting. I'm twenty metres short! Twenty!"),
+                ]),
+            ],
+            retry: "A clipped gate puts you out. Fitz calls a restart, because the crowd won't leave.",
+            next: To("line"),
+        ),
+        (
+            id: "line",
+            title: "Twenty metres",
+            place: "ondra_rings/ring_course",
+            minutes: 3,
+            goal: (Reach, "finish_line", 1),
+            objective: "The line is open. Vex is drifting twenty metres short of it",
+            say: [
+                (lines: [
+                    (id: "sp_line_01", who: "fitz", text: "Tolliver's drifting! The line's wide open! I've stewarded thirty of these and I've never wanted to look away before!"),
+                ]),
+            ],
+            done: [
+            ],
+            next: Choice("How does it end?", [
+                (id: "win", text: "Cross the line. You earned it.", to: End("won"), facts: ["won_cup"], regard: []),
+                (id: "push", text: "Put your nose behind his ship and push him over with you.", to: End("together"), facts: ["pushed_vex"], regard: []),
+                (id: "behind", text: "Push him across first.", to: End("second"), facts: ["gave_cup"], regard: []),
+            ]),
+        ),
+    ],
+    endings: [
+        (
+            id: "won",
+            title: "First place",
+            text: "Your name goes on the cup. Vex sends a message with no words in it, only a picture of a wall calendar with next year's final circled in red.",
+            news: "The Tern takes the Ring Cup. Tolliver second, demands inspection of kettle.",
+            regard: [("vex", 1), ("fitz", 1)],
+            remember: [("vex", WonRace), ("fitz", WonRace)],
+        ),
+        (
+            id: "together",
+            title: "A dead heat",
+            text: "The judges argue for an hour and engrave both names, one of them upside down. Vex claims he planned it. He buys the soup, which Benno says has never happened before.",
+            news: "Ring Cup shared for the first time in 66 years.",
+            regard: [("vex", 3), ("fitz", 2)],
+            remember: [("vex", Rescued), ("fitz", Rescued)],
+        ),
+        (
+            id: "second",
+            title: "Second place",
+            text: "He holds the cup for eleven seconds before he works out what you did. He is furious for a month. The cup is in your hangar when you get home, with a note: 'Don't. Ever. Again.'",
+            news: "Tolliver wins Ring Cup. Second place refuses to explain.",
+            regard: [("vex", 2), ("fitz", 2)],
+            remember: [("vex", LostRace), ("vex", Rescued), ("fitz", Rescued)],
+        ),
+    ],
+)
