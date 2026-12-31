@@ -85,6 +85,8 @@ MATERIALS = {
     "screen_ink": _m("#A6E9DC", 0.4, emit=1.1),
     "screen_mark": _m("#FFB45A", 0.4, emit=1.2),
     # glass and light
+    "stain": _m("#14110D", 0.45, 0.0, alpha=0.16),        # oil and rubber on a floor; lay several thin coats
+    "paint_gone": _m("#77787A", 0.8, 0.0),
     "glass": _m("#20282B", 0.06, 0.0, alpha=0.25),
     "glass_dark": _m("#0C1012", 0.08, 0.3),
     "screen": _m("#111C1E", 0.2, emit=0.0),

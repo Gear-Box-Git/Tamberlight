@@ -136,17 +136,23 @@ def shell(p, g):
         for s in (-1, 1):
             z = -Z + 13 * (i % 5)
             r.beam("steel_dark", (s * 20, 16.05, z), (s * 0.3, 16.05, z + 13), 0.09)
+    run, long = [-Z + 2 * Z * (i + 0.5) / 6 for i in range(6)], (2 * Z / 6 / 9.75, 1, 1)  # pipes and ducts go from wall to wall
     for x in (-11, 8):
         for i in range(6):
-            add("hg_pipes_10", (x, 15.5, -24.4 + 9.75 * i), 90)
+            add("hg_pipes_10", (x, 15.5, run[i]), 90, long)
     for i in range(8):
         for j in range(10):
             add("st_lamp_panel", (-18.5 + 5.28 * i, 15.72, -Z + 3.25 + 6.5 * j), scale=(1.15, 1, 1.15))
     for i in range(6):
-        add("hg_duct_10", (X - 0.75, 8.55, -24.4 + 9.75 * i), 90)
-        add("hg_duct_10", (-X + 0.75, 10.6, -24.4 + 9.75 * i), 90)
-        add("hg_pipes_10", (-X + 0.3, 6.6, -24.4 + 9.75 * i), 90)
-        add("hg_pipes_10", (X - 0.3, 7.2, -24.4 + 9.75 * i), -90)
+        add("hg_duct_10", (X - 0.75, 8.55, run[i]), 90, long)
+        add("hg_duct_10", (-X + 0.75, 10.6, run[i]), 90, long)
+        add("hg_pipes_10", (-X + 0.3, 6.6, run[i]), 90, long)
+        add("hg_pipes_10", (X - 0.3, 7.2, run[i]), -90, long)
+    for z, t in ((-Z, 1), (Z, -1)):  # collars where they go through
+        for x, y in ((X - 0.75, 8.55), (-X + 0.75, 10.6)):
+            r.cyl("steel_dark", 0.5, 0.05, (x, y, z), rx(90 * t), seg=24, bevel=0.01)
+        for x, y in ((-X + 0.3, 6.6), (X - 0.3, 7.2), (-11, 15.5), (8, 15.5)):
+            r.box("steel_dark", (0.3, 0.95, 0.05), (x, y + 0.29, z + 0.02 * t), bevel=0.01)
     p.own_mesh("roof", r)
     p.put("hg_crane", (0, 13.1, 3.5))
     p.own_mesh("shell", m, indoors=True)
@@ -174,7 +180,7 @@ def markings(p):
         line(-16.46, -13.94, z - 0.06, z + 0.06)
     m.text("yellow", "LOAD", 0.8, (-13.2, 0.002, -8.0), ry(90) @ flat, 0.005, color=0.9)
     # wall lettering
-    m.text("steel_dark", "07", 2.4, (-X + 0.02, 6.9, -20), ry(90), 0.02)
+    m.text("steel_dark", "07", 2.3, (-X + 0.02, 7.65, -14.9), ry(90), 0.02)  # between two columns, above the pipes
     m.text("steel_dark", "CORRIN HUB  BAY 07", 0.9, (0, 13.3, -Z + 0.02), depth=0.02)
     m.text("steel_dark", "FREIGHT LIFT", 0.32, (X - 0.02, 6.5, 3.25), ry(-90), 0.01)
     m.text("steel_dark", "FLAT 07", 0.2, (X - 0.02, 2.62, 14.62), ry(-90), 0.01)
@@ -572,11 +578,31 @@ def flat(p):
             m.box("steel_dark", (0.24, 0.03, 1.6), (x, FH - 0.008, z), bevel=0)
     m.rod("steel", (FX0 + 0.25, 2.72, FZ0), (FX0 + 0.25, 2.72, FZ1), 0.08, seg=12)
     m.rod("red", (FX0 + 0.45, 2.78, FZ0), (FX0 + 0.45, 2.78, FZ1), 0.03, seg=8)
+    for z, t in ((FZ0 + 0.028, 90), (FZ1 - 0.028, -90)):  # collars on the panels at both ends
+        m.cyl("steel_dark", 0.13, 0.03, (FX0 + 0.25, 2.72, z), rx(t), seg=20, bevel=0.006)
+        m.cyl("steel_dark", 0.055, 0.025, (FX0 + 0.45, 2.78, z), rx(t), seg=14, bevel=0.004)
     # half partition before the sleeping end
     pz = 23.0
     m.slab("satin", 26.7, FX1, 0, 2.45, pz - 0.06, pz + 0.06, bevel=0.008)
     p.collide((FX1 - 26.7, 2.45, 0.12), ((FX1 + 26.7) / 2, 1.22, pz))
     m.box("steel_dark", (0.1, 2.5, 0.2), (26.7, 1.25, pz), bevel=0.01)
+    # pictures and a clock on the end wall; hooks with what you wear every day behind the partition
+    for x, y, name, sheet, fw, fh in ((27.6, 1.55, "tern", "poster_dray", 0.58, 0.76), (26.75, 1.6, "corrin", "c_table", 0.5, 0.67)):
+        m.box("steel_dark", (fw, fh, 0.022), (x, y, FZ1 - 0.041), bevel=0.004)
+        m.printed(name, sheet, at=(x, y, FZ1 - 0.0525), rot=ry(180), hold="flat", shadow=False)
+    m.lathe("steel_dark", [(0.16, 0), (0.16, 0.03), (0.145, 0.035), (0.142, 0.022), (0, 0.022)], (27.15, 2.3, FZ1 - 0.03), rx(-90), seg=36)
+    m.cyl("enamel", 0.14, 0.001, (27.15, 2.3, FZ1 - 0.0525), rx(-90), seg=36)
+    for k in range(12):
+        q = rz(30 * k)
+        m.box("black", (0.006, 0.026 if k % 3 == 0 else 0.014, 0.001), np.array([27.15, 2.3, FZ1 - 0.054]) + q @ np.array([0, 0.118, 0]), q, bevel=0)
+    for a, l, t in ((-55, 0.07, 0.01), (75, 0.105, 0.006)):
+        m.box("black", (t, l, 0.001), np.array([27.15, 2.3, FZ1 - 0.0555]) + rz(a) @ np.array([0, l / 2 - 0.01, 0]), rz(a), bevel=0)
+    m.box("timber_pale", (1.1, 0.09, 0.02), (27.55, 1.8, pz + 0.07), bevel=0.004)
+    for k in range(5):
+        x = 27.12 + 0.215 * k
+        m.tube("steel_clean", smooth_path([(x, 1.81, pz + 0.075), (x, 1.795, pz + 0.12), (x, 1.82, pz + 0.13)], 4), 0.006, 7)
+    m.merge(garment("m", "#8A5A2C", "jacket"), (27.12, 1.82, pz + 0.125), ry(0), (0.8, 1, 0.9))
+    m.merge(garment("f", "#3E4F60", "jacket"), (27.765, 1.82, pz + 0.125), ry(0), (0.8, 1, 0.9))
     # rug, window seat
     m.slab("cloth", 25.4, 28.8, 0.021, 0.032, 18.6, 21.8, bevel=0, color="#6E3B2C")
     m.slab("cloth", 25.6, 28.6, 0.031, 0.036, 18.8, 21.6, bevel=0, color="#8A6A4C")
@@ -635,8 +661,54 @@ def flat(p):
     p.probe((cx, 1.5, cz), (w + 0.6, 3.2, d + 0.6), "#B5AFA6", 0.55)
 
 
+def worn_floor(p):
+    """What years of work leave on a floor: wheel marks along the way in, oil under where ships stand, chipped paint."""
+    m, g = Mesh(), np.random.default_rng(41)
+
+    def blot(mat, x, z, r, y, n=18, rough=0.16):
+        a = np.arange(n) * 2 * math.pi / n
+        ph = g.random(3) * 6.28
+        q = r * (1 + rough * np.sin(2 * a + ph[0]) + rough * 0.7 * np.sin(3 * a + ph[1]) + rough * 0.4 * np.sin(5 * a + ph[2]))
+        P = np.column_stack([x + q * np.cos(a) * 1.25, 0 * a + y, z + q * np.sin(a)])
+        m.add(mat, np.vstack([P, [[x, y, z]]]), np.tile([0, 1.0, 0], (n + 1, 1)), np.vstack([P, [[x, y, z]]])[:, [0, 2]], [(k, (k + 1) % n, n) for k in range(n)])
+
+    for x, z, r in ((-2.4, 9.5, 0.7), (2.1, 10.4, 0.5), (0.4, -11.2, 0.55), (1.6, 13.8, 0.9), (-1.7, 15.2, 0.6), (-16.4, 12.6, 0.8), (-15.9, 19.9, 0.35), (16.3, 9.9, 0.4), (-19.6, -12.9, 0.5),
+                    (6.8, 1.9, 0.35), (-8.1, -4.4, 0.4), (10.9, 29.4, 0.45), (15.7, -13.0, 0.5)):
+        for k in range(4):  # four thin coats, each smaller, so the edge is soft
+            blot("stain", x, z, r * (1 - 0.2 * k), 0.0012 + 0.0003 * k)
+        for _ in range(5):
+            a, d = 6.28 * g.random(), r * (1.3 + 0.8 * g.random())
+            blot("stain", x + d * math.cos(a), z + d * math.sin(a), 0.03 + 0.05 * g.random(), 0.0012, 9)
+
+    def wheel(path, w=0.24):
+        """A rubber mark that comes and goes along a path."""
+        c = np.asarray(smooth_path(path, 14), float)
+        t = np.gradient(c, axis=0)
+        s = np.column_stack([-t[:, 2], 0 * t[:, 0], t[:, 0]]) / np.linalg.norm(t, axis=1)[:, None]
+        for lane, wide in ((0, w), (-0.07, 0.05), (0.06, 0.07)):
+            on = np.sin(np.arange(len(c)) * 0.21 + 6.28 * g.random()) + 0.9 * g.random(len(c)) > -0.15
+            for k in range(len(c) - 1):
+                if on[k]:
+                    q = np.array([c[k] + s[k] * (lane - wide / 2), c[k] + s[k] * (lane + wide / 2), c[k + 1] + s[k + 1] * (lane + wide / 2), c[k + 1] + s[k + 1] * (lane - wide / 2)])
+                    q[:, 1] = 0.0026 + 0.0003 * (lane != 0) + 0.0001 * (lane > 0)
+                    m.add("stain", q, np.tile([0, 1.0, 0], (4, 1)), q[:, [0, 2]], [(0, 1, 2), (0, 2, 3)])
+
+    for x in (-2.3, 2.3, -0.28, 0.28):
+        wheel([(x, 0, -31), (x + 0.1, 0, -20), (x - 0.12, 0, -8), (x + 0.05, 0, 4), (x, 0, 12)], 0.3 if abs(x) > 1 else 0.2)
+    for off in (0, 1.15):  # carts, from the lift and round to the benches
+        wheel([(21.5, 0, 2.6 + off), (18.5 - off * 0.3, 0, 3.0 + off), (16.6 - off, 0, 6 + off * 0.4), (16.2 - off, 0, 16), (15.0 - off, 0, 25 - off), (11.5, 0, 29.6 - off)], 0.09)
+        wheel([(21, 0, 4 - off), (17, 0, 3.4 - off), (12, 0, -14 - off), (0, 0, -17.6 - off), (-12, 0, -13 - off), (-17, 0, -6 + off * 0.2)], 0.09)
+        wheel([(-20, 0, -17 + off), (-16.4 + off, 0, -12), (-16 + off, 0, 2), (-15.2 + off, 0, 9), (-15.6 + off, 0, 24)], 0.09)
+    lines = [(s * 13.4, z) for s in (-1, 1) for z in np.arange(-30, 23, 1.5)] + [(s * 17.66, z) for s in (-1, 1) for z in np.arange(-29, 25, 2.2)] + [(x, 23.1) for x in np.arange(-13, 13, 1.7)]
+    for x, z in lines:  # paint knocked off the lines
+        if g.random() < 0.7:
+            blot("paint_gone", x + 0.2 * (g.random() - 0.5), z + g.random(), 0.02 + 0.075 * g.random() ** 2, 0.0074, 7, 0.3)
+    p.own_mesh("worn_floor", m, solid=False, shadow=False, indoors=True)
+
+
 def dressing(p, g):
     m = Mesh()
+    worn_floor(p)
     p.put("hg_engine", (-17.6, 0, 13.0), 25)
     p.put("pr_workbench_c", (-17.2, 0, 21.2), 28)
     p.put("hg_stand", (-14.75, 0, -9.5))
@@ -645,6 +717,13 @@ def dressing(p, g):
     p.put("pr_scaffold", (5.4, 0, 23.4), 90)
     for n, x, z, a in (("teal", -14.6, -1.0, 12), ("red", -13.9, 3.2, -20), ("yellow", 15.4, 7.6, 80), ("red", 16.0, 9.2, 95), ("teal", 18.9, -20, 10)):
         p.put(f"pr_tool_cart_{n}", (x, 0, z), a)
+    # things standing round a ship at work, all behind the yellow line it leaves between
+    p.put("pr_scaffold", (15.6, 0, -11.6), 90)
+    p.put("pr_scaffold", (-15.3, 0, -17.6), 0)
+    for n, x, z, a in (("yellow", -14.7, -13.2, 100), ("red", 15.2, -4.4, 82), ("yellow", -15.0, 9.4, 14), ("teal", 14.8, 17.4, 95)):
+        p.put(f"pr_tool_cart_{n}", (x, 0, z), a)
+    for x, z in ((-4.2, -18.2), (4.0, -18.6), (0.4, -21.6), (-11.9, 9.6), (11.9, 9.2), (-5.6, 18.6), (5.4, 18.9)):  # cones at the nose, the wing tips and the tail
+        p.put("pr_cone", (x, 0, z), 37 * x)
     for x, z in ((-13.9, 6.4), (15.0, 11.4), (13.8, -29.8), (-13.8, -29.8), (-14.2, -4.6), (13.9, 24)):
         p.put("pr_cone", (x, 0, z), 10 * x)
     for n, x, y, z, a in (("teal", -20.6, 0, 6.0, 3), ("teal", -20.6, 0, 7.4, -2), ("white", -20.5, 1.25, 6.7, 5), ("white", -19.0, 0, 6.9, 12),

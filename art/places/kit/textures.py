@@ -135,7 +135,7 @@ def _sets(name, rng):
             k = 2
             e = np.minimum(np.minimum(x * k % 1, 1 - x * k % 1), np.minimum(y * k % 1, 1 - y * k % 1)) / k
             joint = 1 - smooth(0.0004, 0.0016, e)
-            wet = smooth(0.60, 0.80, n(0.38, 1.6, aniso=(0.55, 1.6)))  # a few long pools with a soft damp rim
+            wet = smooth(0.55, 0.92, n(0.38, 1.7, aniso=(0.55, 1.6)))  # thin damp patches that fade out
             r = 0.52 + 0.22 * mid
             line = 0.5
         else:
@@ -145,9 +145,10 @@ def _sets(name, rng):
             wet = smooth(0.36, 0.60, n(0.35, 1.3, aniso=(0.7, 1.4)))  # long pools, soft at the edge
             r = 0.75 + 0.25 * mid
             line = 0.22
-        a = (a - line * joint) * (1 - 0.5 * wet)
-        r = r * (1 - wet) + 0.05 * wet + 0.3 * joint * (1 - wet)
-        return grey(a), (h - 0.8 * joint) * (1 - wet), r, ao, 0.8
+        thin = name == "damp_concrete"
+        a = (a - line * joint) * (1 - (0.24 if thin else 0.5) * wet)
+        r = r * (1 - wet) + (0.13 if thin else 0.05) * wet + 0.3 * joint * (1 - wet)
+        return grey(a), (h - 0.8 * joint) * (1 - wet) ** (3 if thin else 1), r, ao, 0.8
     if name == "terrazzo":
         e, who = cells(rng, 60, 60, 1.0)
         tone = rng.random(3600)[who]
