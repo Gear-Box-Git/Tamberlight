@@ -21,7 +21,7 @@ func _ready() -> void:
 	add_child(hub)
 	add_child(rim)
 	for g: GeometryInstance3D in rim.find_children("*", "GeometryInstance3D", true, false):
-		g.layers |= Place.HULL_LAYER  # all outside, and seen through a hangar's windows
+		g.layers = Place.HULL_LAYER  # and nothing else, or the lamps of every hangar draw the wheel into their shadows
 	for s: Dictionary in hub.data.spawns:
 		if s.name.begins_with("hangar_origin_") and int(s.name.get_slice("_", 2)) <= homes:
 			var h := Place.new()

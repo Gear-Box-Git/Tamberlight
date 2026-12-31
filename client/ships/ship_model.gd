@@ -10,6 +10,10 @@ signal engine_level_changed(kind: StringName, level: float)
 ## Put people and things aboard on it with light_inside().
 const INSIDE_LAYER := 1 << 10
 const OUTSIDE_LAYER := 1
+## The most detailed outside of a ship nobody here is aboard. A place's lamps leave it out of their shadows and take
+## SHADE_LAYER, the next level again, which nothing else sees: four hangar lamps draw it each time somebody walks by.
+const DETAIL_LAYER := 1 << 12
+const SHADE_LAYER := 1 << 13
 ## The outside of the ship you are aboard, so a belly camera can leave it out and still show other ships.
 const OWN_HULL_LAYER := 1 << 11
 ## A 40 m ship changes detail at these distances. Longer ships change farther off.
@@ -107,6 +111,8 @@ var lift_armed := false:
 var _movers: Dictionary[StringName, Mover] = {}
 var _active: Array[Mover] = []
 var _parts: Array[Part] = []
+var _shades: Array[MeshInstance3D] = []  # simpler outsides again, only for their shadows
+var _near_shades := 0  # the first of them, for lamps near by
 var _levels: Array[Node3D] = []
 var _rooms: Node3D
 var _aboard := false
@@ -622,8 +628,11 @@ func set_aboard(aboard: bool) -> void:
 		_levels[i].visible = i == 0 or not aboard
 		_range(_levels[i], 0.0 if aboard else from, 0.0 if aboard else to)
 		for g: GeometryInstance3D in _levels[i].find_children("*", "GeometryInstance3D", true, false):
-			var others := g.layers & ~(OUTSIDE_LAYER | OWN_HULL_LAYER)       # doors are on the rooms' layer too
-			g.layers = others | (OWN_HULL_LAYER if aboard else OUTSIDE_LAYER)
+			if g in _shades:
+				continue
+			var others := g.layers & ~(OUTSIDE_LAYER | OWN_HULL_LAYER | DETAIL_LAYER)       # doors are on the rooms' layer too
+			g.layers = others | (OWN_HULL_LAYER if aboard else DETAIL_LAYER if i == 0 and _levels.size() > 1 and _shadows < 3 else OUTSIDE_LAYER)
+	_plain_shadows(size)
 	if _rooms:
 		_range(_rooms, 0.0, 0.0 if aboard else ShipFiles.INSIDE_NEAR + data.length * 0.5)
 		for g: GeometryInstance3D in _rooms.find_children("*", "GeometryInstance3D", true, false):
@@ -643,6 +652,39 @@ func set_aboard(aboard: bool) -> void:
 		_see(all)
 	elif _look.is_inside_tree() and _look.is_stopped():
 		_look.start()
+
+
+## Shadows cost more than the ships that cast them. Near by, a place's lamps get theirs from the second level. Past
+## the first level's reach, every light gets them from the last and plainest. Ultra keeps the exact ones.
+func _plain_shadows(size: float) -> void:
+	if _levels.size() < 3:
+		return
+	var plain := _shadows < 3 and not _aboard
+	if plain and _shades.is_empty():
+		_add_shades(_levels[1], SHADE_LAYER)
+		_near_shades = _shades.size()
+		_add_shades(_levels[-1], OUTSIDE_LAYER)
+	for i in range(1, _levels.size() - 1):
+		for g: GeometryInstance3D in _levels[i].find_children("*", "GeometryInstance3D", true, false):
+			if not g in _shades:
+				g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if plain else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var near: float = LEVEL_ENDS[0] * size * NEAR_MODEL[_detail]
+	for i in _shades.size():
+		var s := _shades[i]
+		s.visible = plain
+		s.visibility_range_begin = 0.0 if i < _near_shades else near
+		s.visibility_range_end = near if i < _near_shades else LEVEL_ENDS[_levels.size() - 2] * size
+
+
+func _add_shades(level: Node3D, layer: int) -> void:
+	for g: MeshInstance3D in level.find_children("*", "MeshInstance3D", true, false):
+		var s := MeshInstance3D.new()
+		s.name = "Shade"
+		s.mesh = g.mesh
+		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		s.layers = layer
+		g.add_child(s)  # so it goes where its part goes
+		_shades.append(s)
 
 
 func is_aboard() -> bool:
@@ -780,7 +822,7 @@ func _build_lamps() -> void:
 		l.transform = _facing(d.pos, d.fires if d.fires is Vector3 else Vector3.FORWARD)
 		l.light_color = Color.html(d.color)
 		l.light_energy = d.energy
-		l.light_cull_mask = INSIDE_LAYER if inside else ~INSIDE_LAYER & 0xFFFFF
+		l.light_cull_mask = INSIDE_LAYER if inside else ~(INSIDE_LAYER | SHADE_LAYER) & 0xFFFFF
 		l.shadow_caster_mask = l.light_cull_mask    # what a lamp does not light needs no shadow from it
 		l.distance_fade_enabled = true
 		l.distance_fade_begin = ShipFiles.INSIDE_NEAR * 0.7 if inside else 200.0 + d.range

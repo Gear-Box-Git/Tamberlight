@@ -7,9 +7,9 @@ extends Node
 ## picture is, never how far a player can see: air is equally thick at every level.
 
 ## Layers that hold rooms. The glow of Ondra has no shadow, so it must not reach them.
-const ROOMS := Place.INDOOR_LAYER | ShipModel.INSIDE_LAYER
+const ROOMS := Place.INDOOR_LAYER | Place.SHUT_LAYER | ShipModel.INSIDE_LAYER
 
-const ALL_LAYERS := 0xFFFFFFFF
+const ALL_LAYERS := 0xFFFFFFFF & ~ShipModel.SHADE_LAYER
 
 ## Environment values that are the same at every level.
 const ALWAYS := {
@@ -214,7 +214,13 @@ func _process(dt: float) -> void:
 		_env.fog_sky_affect = 0.0
 	_sun.directional_shadow_max_distance = ROOM_SUN_FAR if indoors else SUN_FAR[Quality.level("shadows")]
 	# Under a place's roof the hull keeps the Sun off a ship's rooms, so they need not be drawn into its shadows.
-	_sun.shadow_caster_mask = ALL_LAYERS & ~ShipModel.INSIDE_LAYER if indoors else ALL_LAYERS
+	# Nor, from out in space, do a station's walls let it reach the things in its rooms.
+	var hidden := 0
+	if indoors:
+		hidden = ShipModel.INSIDE_LAYER
+	elif not (world.surroundings as Dictionary).has("planet"):
+		hidden = Place.INDOOR_LAYER | Place.SHUT_LAYER
+	_sun.shadow_caster_mask = ALL_LAYERS & ~hidden
 	# Where it cannot reach, it lights nothing in the room, so there are no shadows to draw. Skins outside stay lit.
 	_sun.shadow_enabled = sunny
 	_sun.light_cull_mask = ALL_LAYERS if sunny else Place.HULL_LAYER

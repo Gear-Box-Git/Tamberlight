@@ -4,6 +4,8 @@ extends Node3D
 ## scene, beside `world` and `entities`: it finds them and the `Game` autoload by itself.
 ## When a ship's model is ready, call `fit(id, model)` so flames come out of the real nozzles.
 
+## Metres within which a ship's effects change every frame.
+const FULL_RATE := 120.0
 const SETTINGS := "res://ui/settings/quality.gd"
 ## Seconds between two of the server's reports.
 const REPORT := 1.0 / 15.0
@@ -30,6 +32,8 @@ var steps := FootVfx.new()
 var bursts := BurstVfx.new()
 var wind := WindVfx.new()
 var _states: Dictionary[int, Dictionary] = {}
+var _waited: Dictionary[int, float] = {}  # seconds since each ship's last update
+var _frame := 0
 var _moves: Dictionary[int, Move] = {}
 var _leaving: Array[ShipVfx] = []
 ## What each person carries, and when each thing appeared.
@@ -138,19 +142,27 @@ func _remove(id: int) -> void:
 		_leaving.append(ships[id])
 		ships.erase(id)
 		_states.erase(id)
+		_waited.erase(id)
 		_moves.erase(id)
 
 
 func _process(dt: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	_frame += 1
 	for id: int in ships:
 		var at: Transform3D = _game.call("transform_of", id)
 		ships[id].global_transform = at
+		_waited[id] = _waited.get(id, 0.0) + dt
+		var every := frames_between(cam.global_position.distance_to(at.origin)) if cam else 1
+		if (_frame + id) % every != 0:
+			continue
 		var state := ship_state(_states[id])
 		_set_scene(state, _moves[id], at)
 		state["rcs_translate"] = _moves[id].push
 		state["rcs_rotate"] = _moves[id].turn
-		ships[id].update(state, dt)
-		_ease(_moves[id], dt)
+		ships[id].update(state, _waited[id])
+		_ease(_moves[id], _waited[id])
+		_waited[id] = 0.0
 	for v: ShipVfx in _leaving.duplicate():
 		v.update({}, dt)
 		if v.is_idle():
@@ -158,6 +170,11 @@ func _process(dt: float) -> void:
 			v.queue_free()
 	_blow(dt)
 	_keep_out_of_rooms()
+
+
+## Flames far away move with their ship every frame but change less often. In a fight of 22 ships, that is most of them.
+static func frames_between(away: float) -> int:
+	return 1 if away < FULL_RATE else 2 if away < FULL_RATE * 3.0 else 4
 
 
 ## Turns what `Game` sends into what ShipVfx reads: one flat dictionary, velocity in ship axes.
