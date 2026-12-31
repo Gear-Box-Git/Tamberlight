@@ -303,6 +303,9 @@ impl Combat {
         if before == Status::Working {
             *h.hurt_by.entry(by).or_default() += done.shield + done.plate + done.hull;
         }
+        if done.hull + done.plate > 0.0 && hit.kind != Damage::Stunner {
+            h.scorch(hit.at, done.hull + done.plate);
+        }
         let on = if done.hull > 0.0 {
             Struck::Hull
         } else if done.plate > 0.0 {

@@ -31,6 +31,8 @@ pub enum Tell {
     /// `at` in the struck ship's axes.
     Hit { ship: EntityId, at: [f32; 3], kind: Damage, on: Struck, damage: f32 },
     Happened { ship: EntityId, what: Event },
+    /// Sent when it has changed enough to see, at most once a second.
+    Look { ship: EntityId, look: Look },
     /// A raider on the open radio.
     Says { ship: EntityId, text: String },
     /// A raider turned and ran.
@@ -71,6 +73,24 @@ pub struct Contact {
     pub status: Status,
     /// A raider who has had enough and is making off.
     pub running: bool,
+    pub look: Look,
+}
+
+/// What the damage on a ship looks like from outside. The same marks for everybody.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Look {
+    /// Hull left, in hundredths.
+    pub hull: u8,
+    pub marks: Vec<Mark>,
+}
+
+/// A scorched place on the outside.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Mark {
+    /// Ship axes, as a part of half her size, in 127ths.
+    pub at: [i8; 3],
+    /// Across, in tenths of a metre.
+    pub size: u8,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

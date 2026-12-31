@@ -22,7 +22,7 @@ mod wire;
 pub use dock::Bill;
 pub use shots::time_to_meet;
 pub use raiders::{Lair, RaiderData};
-pub use wire::{decode, encode, Ask, Contact, Docked, Incoming, Report, Side, Struck, Tell, To};
+pub use wire::{decode, encode, Ask, Contact, Docked, Incoming, Look, Mark, Report, Side, Struck, Tell, To};
 
 use crate::{raiders::Raiders, shots::{Flying, Round}, space::{Place, Track}};
 use glam::DVec3;
@@ -131,6 +131,9 @@ struct Hull {
     told_lost: bool,
     /// Out of action at the last look.
     down: bool,
+    /// Scorch marks, newest last, and what everybody was last told of them.
+    marks: Vec<Mark>,
+    shown: Look,
 }
 
 impl Hull {
@@ -155,7 +158,31 @@ impl Hull {
             npc: None,
             told_lost: false,
             down: false,
+            marks: Vec::new(),
+            shown: Look { hull: 100, marks: Vec::new() },
         }
+    }
+    fn look(&self) -> Look {
+        Look { hull: (self.sys.hull / self.spec.hull * 100.0).clamp(0.0, 100.0).ceil() as u8, marks: self.marks.clone() }
+    }
+    /// Leaves a mark where something got through, or makes one that is there already bigger.
+    fn scorch(&mut self, at: DVec3, damage: f64) {
+        /// Most marks on one ship.
+        const MOST: usize = 14;
+        let to = |a: f64, h: f64| (a / h.max(0.1) * 127.0).clamp(-127.0, 127.0) as i8;
+        let spot = [to(at.x, self.spec.half.x), to(at.y, self.spec.half.y), to(at.z, self.spec.half.z)];
+        let size = (damage.sqrt() * 2.2).clamp(6.0, 90.0);
+        let real = |m: &Mark| DVec3::from(m.at.map(f64::from)) / 127.0 * self.spec.half;
+        if let Some(i) = self.marks.iter().position(|m| real(m).distance(at) < f64::from(m.size) * 0.05 + 0.6) {
+            let mut m = self.marks.remove(i);
+            m.size = (f64::from(m.size).powi(2) + size * size).sqrt().min(120.0) as u8;
+            self.marks.push(m);
+            return;
+        }
+        if self.marks.len() == MOST {
+            self.marks.remove(0);
+        }
+        self.marks.push(Mark { at: spot, size: size as u8 });
     }
     fn status(&self) -> Status {
         self.sys.status(&self.spec)
@@ -205,7 +232,14 @@ impl Combat {
     pub fn add(&mut self, id: EntityId, name: &str, model: &str, saved: Option<&[u8]>) -> bool {
         let Some(spec) = SystemsSpec::named(model) else { return false };
         let sys = saved.and_then(|b| crew::restore(b, &spec)).unwrap_or_else(|| Systems::new(&spec, self.dice.next()));
-        self.ships.insert(id, Hull::new(name, model, spec, sys));
+        let mut h = Hull::new(name, model, spec, sys);
+        // Where she was hit is not saved, only how badly she is hurt.
+        for _ in 0..((1.0 - h.sys.hull / h.spec.hull) * 10.0) as usize {
+            let way = self.dice.way();
+            let at = way / (way / h.spec.half).abs().max_element();
+            h.scorch(at, 60.0);
+        }
+        self.ships.insert(id, h);
         true
     }
     pub fn remove(&mut self, id: EntityId) {
@@ -278,7 +312,7 @@ impl Combat {
     /// First words about a ship to somebody who has just been shown it.
     pub fn introduce(&self, ship: EntityId) -> Option<Tell> {
         let h = self.ships.get(&ship)?;
-        Some(Tell::Contact(Contact { ship, name: h.name.clone(), model: h.model.clone(), side: h.side(), status: h.status(), running: h.npc.as_ref().is_some_and(|n| n.running()) }))
+        Some(Tell::Contact(Contact { ship, name: h.name.clone(), model: h.model.clone(), side: h.side(), status: h.status(), running: h.npc.as_ref().is_some_and(|n| n.running()), look: h.look() }))
     }
 
     /// Somebody's controls this tick, whatever seat they are in. Not calling it lets go.
@@ -413,6 +447,15 @@ impl Combat {
     }
 
     fn report(&mut self, world: &World) {
+        if self.tick.0.is_multiple_of(SECOND) {
+            for (id, h) in &mut self.ships {
+                let now = h.look();
+                if now.marks != h.shown.marks || now.hull.abs_diff(h.shown.hull) >= 4 || (now.hull == 100) != (h.shown.hull == 100) {
+                    h.shown = now.clone();
+                    self.out.push((To::Seers(*id), Tell::Look { ship: *id, look: now }));
+                }
+            }
+        }
         let mut made = Vec::new();
         for (id, h) in &self.ships {
             let manned = |(i, p): (usize, &tl_systems::spec::Hardpoint)| match p.mount {

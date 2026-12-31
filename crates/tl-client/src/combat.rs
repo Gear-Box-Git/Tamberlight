@@ -64,8 +64,9 @@ impl Combat {
     fn told(&mut self, t: Tell) -> Option<Value> {
         Some(match t {
             Tell::Contact(c) => {
-                self.contacts.insert(c.ship, c);
-                return None;
+                let id = c.ship;
+                self.contacts.insert(id, c);
+                self.look(id)?
             }
             Tell::Report(r) => {
                 self.report = Some(*r);
@@ -120,6 +121,11 @@ impl Combat {
                 json!({ "type": "Happened", "ship": ship.0, "what": name, "text": text, "tone": tone })
             }
             Tell::Decoy { ship, kind } => json!({ "type": "Decoy", "ship": ship.0, "kind": format!("{kind:?}") }),
+            Tell::Look { ship, look: l } => {
+                let c = self.contacts.get_mut(&ship)?;
+                c.look = l;
+                self.look(ship)?
+            }
             Tell::Says { ship, text } => json!({ "type": "Says", "ship": ship.0, "who": self.contacts.get(&ship)?.name, "text": text }),
             Tell::Runs { ship } => {
                 self.contacts.get_mut(&ship)?.running = true;
@@ -128,6 +134,20 @@ impl Combat {
             Tell::Away { name, share } => json!({ "type": "Away", "text": format!("{name} got away. {share} credits for seeing her off"), "tone": "good" }),
             Tell::MissileGone { id, burst } => json!({ "type": "MissileGone", "id": id.0, "burst": burst }),
         })
+    }
+
+    /// How hurt a ship looks. Each mark sits on the box round her, `out` is away from her there, `deep`
+    /// is how far in the hull can be, and `size` is metres across.
+    fn look(&self, ship: EntityId) -> Option<Value> {
+        let (l, half) = (&self.contacts.get(&ship)?.look, self.spec(ship)?.half);
+        let mark = |m: &tl_combat::Mark| {
+            let part = DVec3::from(m.at.map(f64::from)) / 127.0;
+            let axis = (0..3).max_by(|a, b| part[*a].abs().total_cmp(&part[*b].abs())).unwrap_or(0);
+            let out = DVec3::AXES[axis] * part[axis].signum();
+            json!({ "at": vec3(part * half), "out": vec3(out), "deep": half[axis], "size": f64::from(m.size) / 10.0 })
+        };
+        let marks: Vec<_> = l.marks.iter().map(mark).collect();
+        Some(json!({ "type": "Look", "ship": ship.0, "hull": f64::from(l.hull) / 100.0, "marks": marks }))
     }
 
     fn spec(&self, ship: EntityId) -> Option<&SystemsSpec> {
@@ -468,7 +488,7 @@ mod tests {
             assert_eq!(c.hear(&ToClient::Spawn { id, item: None, kind: EntityKind::Ship { model: model.into() }, pose }), None);
         }
         let tell = |c: &mut Combat, t: Tell| c.hear(&ToClient::Combat(encode(&t)));
-        tell(&mut c, Tell::Contact(Contact { ship: RAIDER, name: "Loose Tooth".into(), model: "stray".into(), side: Side::Raider, status: Status::Working, running: false }));
+        tell(&mut c, Tell::Contact(Contact { ship: RAIDER, name: "Loose Tooth".into(), model: "stray".into(), side: Side::Raider, status: Status::Working, running: false, look: Default::default() }));
         let spec = SystemsSpec::tern();
         let mut systems = Systems::new(&spec, 0);
         systems.board(ME, spec.seats[seat].room);
