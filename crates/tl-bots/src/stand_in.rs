@@ -46,7 +46,10 @@ pub fn pad(place: DVec3, slot: usize) -> DVec3 {
     place + DVec3::new(12.0 * slot as f64, 0.0, PAD_Z)
 }
 
-/// Named sites from `data/jobs/sites.ron`.
+/// The places the stand-in has built. The open jobs use no others.
+const SITES: [&str; 4] = ["corrin.hangar", "corrin.freight", "vantry.pad", "vantry.clinic"];
+
+/// Where one of `SITES` is.
 pub fn site_at(site: &str) -> DVec3 {
     match site {
         "corrin.hangar" => RING + DVec3::new(6.0, 0.0, 5.0),
@@ -588,7 +591,7 @@ impl Server {
                     return Ok(Err(Refusal::TooFar));
                 }
                 let ctx = Ctx { records: vec![put(CRATE, item.0.to_string(), pose.pos)], ..ctx };
-                let site = self.jobs.content().sites.keys().find(|s| site_at(s).distance(at) < REACH).cloned();
+                let site = SITES.into_iter().find(|s| site_at(s).distance(at) < REACH).map(str::to_owned);
                 let old = self.put_down.insert(item, pose.pos);
                 let r = self.property(|j| match aboard {
                     true => j.load(ctx.clone(), me, item, ship_item, HOLD_CAPACITY),
