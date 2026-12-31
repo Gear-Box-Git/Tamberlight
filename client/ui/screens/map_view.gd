@@ -408,6 +408,7 @@ func labels() -> Array:
 	var out := []
 	var taken: Array[Rect2] = []
 	var f := factor()
+	var edge := 4.0 if compact else 16.0
 	var big := UiStyle.px(UiStyle.SIZE_ROW)
 	var small := UiStyle.px(UiStyle.SIZE_BODY)
 	var marks: Array[Rect2] = avoid.duplicate()
@@ -417,6 +418,9 @@ func labels() -> Array:
 	var order := PLACES.keys()
 	order.erase(current)
 	order.push_front(current)
+	if state.here != current and PLACES.has(state.here):
+		order.erase(state.here)
+		order.insert(1, state.here)
 	for id in order:
 		var nw := UiStyle.font(true).get_string_size(PLACES[id][0], HORIZONTAL_ALIGNMENT_LEFT, -1, big)
 		var second := line_for(id)
@@ -432,7 +436,7 @@ func labels() -> Array:
 				var w := maxf(nw.x, sw.x if with_second else 0.0)
 				var x: float = c.x + t[0].x - (w if t[1] == "l" else (w * 0.5 if t[1] == "c" else 0.0))
 				var box := Rect2(x, c.y + t[0].y - nw.y * 0.5, w, nw.y + (sw.y if with_second else 0.0))
-				box.position.x = clampf(box.position.x, 4.0, maxf(4.0, _area().x - w - 4.0))
+				box.position.x = clampf(box.position.x, edge, maxf(edge, _area().x - w - edge))
 				box.position.y = clampf(box.position.y, 4.0, maxf(4.0, size.y - box.size.y - 4.0))
 				var clear := true
 				for o in taken + marks:

@@ -94,6 +94,7 @@ func _ready() -> void:
 	hud.setup(state, link, controls)
 	var fight := CombatHud.make(state)
 	fight.visible_now = func() -> bool: return hud.visible and not hud.quiet
+	fight.avoid = hud.blocks
 	add_child(fight)
 	add_child(hud)
 	hud.chat_open.connect(func(on: bool) -> void:

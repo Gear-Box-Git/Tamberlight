@@ -132,6 +132,17 @@ func _out_of_reach(screen: Control) -> Array[String]:
 	var wanted := {}
 	for c in _stops(screen):
 		wanted[_known_as(screen, c)] = _called(c)
+	for list: ScrollContainer in screen.find_children("*", "ScrollContainer", true, false):
+		var bar := list.get_v_scroll_bar()
+		if not list.is_visible_in_tree() or list.focus_mode == Control.FOCUS_ALL or list.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED \
+				or bar.max_value <= bar.page + 2.0 or _stops(screen).any(func(c: Control) -> bool: return list.is_ancestor_of(c)):
+			continue
+		await _pull(1.0)
+		var got := list.scroll_vertical
+		await _pull(-1.0)
+		if got <= 0 or (screen is UiScreen and not screen.hints.get_children().any(func(k: Node) -> bool: return k is UiKeyHint and k.visible and "Read on" in k.shown())):
+			var said := list.find_children("*", "Label", true, false)
+			out.append("no way to read to the end of '%s'" % (said[0].text.left(30) if not said.is_empty() else str(list.name)))
 	var been := {} # where: {way: where that led}
 	var tried := {} # control: {way: true}, whatever else showed then
 	var here := await _look(screen, out, wanted)
@@ -155,7 +166,7 @@ func _out_of_reach(screen: Control) -> Array[String]:
 			tree.root.push_input(pad_button(way, false))
 			if c is BaseButton or c is LineEdit or tree.root.gui_get_focus_owner() != c:
 				break # only a map or a plan has steps of its own to take first
-		var there := await _look(screen, out, wanted)
+		var there := await _look(screen, out, wanted, c)
 		been[here][way] = there
 		here = there
 	for w: String in wanted.values() if moves < 400 or OS.has_environment("REACH") else []:
@@ -163,7 +174,17 @@ func _out_of_reach(screen: Control) -> Array[String]:
 	return out
 
 
-func _look(screen: Control, out: Array[String], wanted: Dictionary) -> String:
+## The right stick, held up or down for a moment.
+func _pull(way: float) -> void:
+	for v in [way, 0.0]:
+		var e := InputEventJoypadMotion.new()
+		e.axis = JOY_AXIS_RIGHT_Y
+		e.axis_value = v
+		tree.root.push_input(e)
+		await frames(12)
+
+
+func _look(screen: Control, out: Array[String], wanted: Dictionary, before: Control = null) -> String:
 	await frames(4)
 	var at := tree.root.gui_get_focus_owner()
 	if at == null or not screen.is_ancestor_of(at):
@@ -175,7 +196,7 @@ func _look(screen: Control, out: Array[String], wanted: Dictionary) -> String:
 		if p is ScrollContainer: seen = seen.intersection(p.get_global_rect())
 		p = p.get_parent()
 	var says := "%s has focus out of sight, %s" % [_called(at), at.get_global_rect()]
-	if at.size.y > 2 and seen.intersection(tree.root.get_visible_rect()).size.y < minf(12.0, at.size.y) and not says in out:
+	if at != before and at.size.y > 2 and seen.intersection(tree.root.get_visible_rect()).size.y < minf(12.0, at.size.y) and not says in out:
 		out.append(says)
 	var me := _known_as(screen, at)
 	wanted.erase(me)

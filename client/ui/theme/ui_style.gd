@@ -174,11 +174,14 @@ static func _build(t: Theme) -> void:
 	t.set_stylebox("grabber_area", "HSlider", box(FILL, Color.TRANSPARENT, 0, 0))
 	t.set_stylebox("grabber_area_highlight", "HSlider", box(TEXT, Color.TRANSPARENT, 0, 0))
 	var bar := box(Color(1, 1, 1, 0.05), Color.TRANSPARENT, 0, 0)
-	bar.content_margin_left = 2
+	bar.content_margin_left = 10
 	bar.content_margin_right = 2
+	bar.border_width_left = 8 # a clear gap, so that numbers on the right do not touch it
 	t.set_stylebox("scroll", "VScrollBar", bar)
 	for s in ["grabber", "grabber_highlight", "grabber_pressed"]:
-		t.set_stylebox(s, "VScrollBar", box(Color(FILL, 0.5), Color.TRANSPARENT, 0, 0))
+		var grip := box(Color(FILL, 0.5), Color.TRANSPARENT, 0, 0)
+		grip.border_width_left = 8
+		t.set_stylebox(s, "VScrollBar", grip)
 
 
 static func box(fill: Color, line: Color, width: int, pad := 10) -> StyleBoxFlat:

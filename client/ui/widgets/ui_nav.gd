@@ -4,11 +4,17 @@ extends Node
 ## buttons in a row "right" may go to a wide one above, and the other two can never be reached with a controller.
 ## This picks the nearest thing straight that way. A control that uses a direction itself still gets it first, and a
 ## neighbour that a screen has set by hand stays.
+##
+## It also scrolls what nothing in it can get focus: panels of plain words, with the right stick or the page keys.
 
 const WAYS := {"ui_left": Vector2.LEFT, "ui_right": Vector2.RIGHT, "ui_up": Vector2.UP, "ui_down": Vector2.DOWN}
 const SIDES := {"ui_left": SIDE_LEFT, "ui_right": SIDE_RIGHT, "ui_up": SIDE_TOP, "ui_down": SIDE_BOTTOM}
 
 var under: Control
+var _hint: UiKeyHint
+var _stick := 0.0 ## how far the right stick is pulled, down is 1
+var _part := 0.0 ## of a pixel
+var _tick := 0
 var _settling := 0 ## frames in which what has focus is still brought into view
 
 
@@ -20,15 +26,23 @@ static func add_to(c: Control) -> void:
 
 func _ready() -> void:
 	under.get_viewport().gui_focus_changed.connect(func(_c: Control) -> void:
-		_settling = 3
-		set_process(true))
-	set_process(false)
+		_settling = 3)
 
 
 ## Lists scroll to what gets focus, but a screen that builds its rows anew gives focus before they have a place.
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	if not under.is_visible_in_tree():
+		_stick = 0.0
+		return
+	_tick += 1
+	if _tick % 8 == 1: _offer()
+	if absf(_stick) > 0.2:
+		_part += _stick * 900.0 * dt
+		read_on(int(_part))
+		_part -= int(_part)
+	if _settling <= 0:
+		return
 	_settling -= 1
-	set_process(_settling > 0)
 	var c := under.get_viewport().gui_get_focus_owner()
 	if c == null or not under.is_ancestor_of(c):
 		return
@@ -39,6 +53,12 @@ func _process(_dt: float) -> void:
 
 
 func _input(e: InputEvent) -> void:
+	if e is InputEventJoypadMotion and e.axis == JOY_AXIS_RIGHT_Y:
+		_stick = e.axis_value
+		return
+	for d: Array in [["ui_page_down", 1.0], ["ui_page_up", -1.0]]:
+		if e.is_action_pressed(d[0], true) and under.is_visible_in_tree():
+			for list in _of_words(): list.scroll_vertical += int(d[1] * list.size.y * 0.8)
 	for a: String in WAYS:
 		if e.is_action_pressed(a, true):
 			var from := under.get_viewport().gui_get_focus_owner()
@@ -47,17 +67,67 @@ func _input(e: InputEvent) -> void:
 			return
 
 
+## Moves the panels of words, or with none the list in use.
+func read_on(by: int) -> void:
+	var lists := _of_words()
+	var c := under.get_viewport().gui_get_focus_owner()
+	if lists.is_empty() and c != null and under.is_ancestor_of(c) and _list_of(c) != null:
+		lists.append(_list_of(c))
+	for list in lists:
+		list.scroll_vertical += by
+
+
+## The panels with more words than they can show, and nothing in them to go to.
+func _of_words() -> Array[ScrollContainer]:
+	var out: Array[ScrollContainer] = []
+	for list: ScrollContainer in under.find_children("*", "ScrollContainer", true, false):
+		if list.focus_mode == Control.FOCUS_NONE and list.is_visible_in_tree() and list.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED:
+			var bar := list.get_v_scroll_bar()
+			if bar.max_value > bar.page + 2.0 and not list.find_children("*", "Control", true, false).any(func(c: Control) -> bool:
+					return c.focus_mode == Control.FOCUS_ALL and c.is_visible_in_tree() and not (c is BaseButton and c.disabled)):
+				out.append(list)
+	return out
+
+
+## A key hint while there is more to read.
+func _offer() -> void:
+	if not under is UiScreen or under.hints == null:
+		return
+	var more := not _of_words().is_empty()
+	if not is_instance_valid(_hint) or _hint.is_queued_for_deletion() or _hint.get_parent() != under.hints:
+		if not more:
+			return
+		_hint = UiKeyHint.make("", "Read on", null, false, "Page Down")
+		under.hints.add_child(_hint)
+	var pad: bool = under.controls != null and under.controls.device != "keys"
+	_hint.visible = more
+	_hint.fixed = "Right stick" if pad else "Page Down"
+	_hint.refresh()
+
+
 func _point(from: Control, a: String) -> void:
 	var side: Side = SIDES[a]
 	var ours: Array = from.get_meta("nav", [])
 	if not from.get_focus_neighbor(side).is_empty() and not side in ours:
 		return
 	var to := nearest(from, WAYS[a])
+	if to == null and _read_on(from, WAYS[a].y):
+		to = from
 	if to == null:
 		to = nearest(from, WAYS[a], true)
 	from.set_focus_neighbor(side, from.get_path_to(to if to != null else from))
 	if not side in ours:
 		from.set_meta("nav", ours + [side])
+
+
+## Words below the last button of a list, or above its first: with nowhere to go, the list itself moves.
+func _read_on(from: Control, way: float) -> bool:
+	var list := _list_of(from)
+	if list == null or way == 0.0:
+		return false
+	var before := list.scroll_vertical
+	list.scroll_vertical += int(way * list.size.y * 0.3)
+	return list.scroll_vertical != before
 
 
 ## `hidden` also takes what another list has scrolled out of sight; it scrolls into view.
