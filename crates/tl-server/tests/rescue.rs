@@ -172,27 +172,6 @@ fn a_wreck_on_its_side_lets_people_out() {
 }
 
 #[test]
-fn someone_lost_is_put_back_at_home_or_aboard() {
-    let mut g = open(&MemoryStorage::new());
-    g.join(ANN, "Ann").unwrap();
-    assert_eq!(say(&mut g, ANN, "/stuck"), Err(Refusal::Busy), "sitting down");
-    ask(&mut g, ANN, Action::LeaveSeat).unwrap();
-    let lost = Pose { frame: FrameId::Body(body::VANTRY), pos: DVec3::new(900.0, 40.0, 0.0), rot: DQuat::IDENTITY };
-    g.move_person(ANN, lost);
-    say(&mut g, ANN, "/stuck").unwrap();
-    let at = place(&g, ANN);
-    assert!(at.frame == FrameId::Body(body::CORRIN) && at.pos.distance(ship(&g, ANN).1.pose.pos) < 60.0, "in the flat by the ship: {at:?}");
-    assert_eq!(say(&mut g, ANN, "/stuck"), Err(Refusal::Busy), "not again at once");
-
-    let (id, s) = (ship(&g, ANN).0, item(&g, ANN));
-    g.ship_mut(s).unwrap().pose.pos = DVec3::new(0.0, 60.0, -7_000.0);
-    run(&mut g, 31);
-    g.move_person(ANN, lost);
-    say(&mut g, ANN, " /Stuck").unwrap();
-    assert_eq!(place(&g, ANN).frame, FrameId::Interior(id));
-}
-
-#[test]
 fn every_pad_has_a_pump_within_reach() {
     for (name, station, pump) in [("corrin_hangar", body::CORRIN, "term_ship"), ("vantry", body::VANTRY, "term_fuel")] {
         let pumps: Vec<_> = tl_sim::scene().iter().filter(|b| b.name == name).flat_map(|b| {
@@ -246,6 +225,7 @@ fn a_pump_fills_the_tank_for_money_and_strands_nobody() {
     let state = g.ship_mut(s).unwrap();
     (state.fuel, state.faults.gear_lost) = (0.0, true);
     ask(&mut g, ANN, Action::Say { channel: tl_core::msg::Channel::Nearby, text: "/tow".into() }).unwrap();
+    fly(&mut g, 60, PilotInput { gear_down: true, ..Default::default() });
     let state = ship(&g, ANN).1;
     assert!(state.fuel > 21_000.0 && !state.faults.gear_lost && state.on_ground(), "{state:?}");
 }

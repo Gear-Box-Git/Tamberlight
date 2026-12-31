@@ -1,11 +1,9 @@
 //! Ways out of trouble: hangars kept by people who have gone, passengers without a pilot, wrecks
-//! that will not let anyone out, people who are lost, and dry tanks.
+//! that will not let anyone out, and dry tanks.
 
 use super::*;
 use tl_sim::ground_under;
 
-/// Typed in chat by someone who is lost or cannot get out.
-pub(super) const STUCK_WORD: &str = "/stuck";
 /// A ship hardly moving, m/s, and with its middle no more than this above what it stands on, metres,
 /// can be left by its outside doors even if it is not on its legs.
 const LEAVE_SPEED: f64 = 1.0;
@@ -107,40 +105,6 @@ impl<S: Storage> Game<S> {
                 }
             }
         }
-    }
-
-    /// Someone lost or shut in goes back to the flat if their ship is in its hangar, else aboard
-    /// their nearest ship. What they carry stays behind.
-    pub(super) fn unstick(&mut self, who: AccountId) -> Result<(), Refusal> {
-        let me = self.people.get(&who).ok_or(Refusal::Gone)?;
-        if me.seat.is_some() {
-            return Err(Refusal::Busy);
-        }
-        let here = self.in_system(&me.pose());
-        let mut foot = me.foot;
-        let (inside, last) = (if let FrameId::Interior(ship) = me.foot.frame { Some(ship) } else { None }, me.unstuck);
-        if last.is_some_and(|t| t.0 + 30 * SECOND > self.tick.0) {
-            return Err(Refusal::Busy);
-        }
-        let mut own: Vec<_> = self.own_ships(who).map(|id| (self.in_system(&self.ships[&id].state.pose).distance(here), id)).collect();
-        own.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let nearest = own.first().map(|o| o.1);
-        let home = nearest.filter(|_| inside.is_none()).and_then(|id| self.home(self.ships[&id].item));
-        if let Some(home) = home {
-            foot = home;
-        } else {
-            let ship = inside.or(nearest).ok_or(Refusal::Gone)?;
-            if !bring_in(&mut foot, ship, &self.around()) {
-                return Err(Refusal::NoSpace);
-            }
-        }
-        let ctx = Ctx::new(TxId(rand::random()), self.now);
-        self.with_crates(|w, jobs, near, _| w.let_go(jobs, near, ctx, who)).map_err(|e| refusal("let go", e))?;
-        let tick = self.tick;
-        let p = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
-        foot.carrying = None;
-        (p.foot, p.fell_from, p.unstuck) = (foot, None, Some(tick));
-        Ok(())
     }
 
     /// Fills the tank of the nearest ship of theirs that stands within reach of a pump.

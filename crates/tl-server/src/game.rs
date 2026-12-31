@@ -172,7 +172,6 @@ struct Person {
     /// The ship they came out of while it was flying, and when.
     fell_from: Option<(EntityId, Tick)>,
     /// When they last asked to be put back somewhere safe.
-    unstuck: Option<Tick>,
     /// The head of the tool in their hand, and whether it is working.
     tool: Option<(ToolHead, bool)>,
 }
@@ -862,7 +861,7 @@ impl<S: Storage> Game<S> {
                     (standing(&middle), Some(Seat { ship, name: PILOT.into() }))
                 }
             };
-            let person = Person { id, name: name.into(), foot, seat: None, gone: None, known: Vec::new(), job_calls: Vec::new(), fell_from: None, unstuck: None, tool: None };
+            let person = Person { id, name: name.into(), foot, seat: None, gone: None, known: Vec::new(), job_calls: Vec::new(), fell_from: None, tool: None };
             self.people.insert(who, person);
             if let Some(seat) = seat {
                 // Taken by someone else: stay standing beside it.
@@ -1342,9 +1341,6 @@ impl<S: Storage> Game<S> {
     fn say(&mut self, who: AccountId, channel: Channel, text: &str) -> Result<(), Refusal> {
         if text.trim().eq_ignore_ascii_case(TOW_WORD) {
             return self.ask_for_tow(who);
-        }
-        if text.trim().eq_ignore_ascii_case(rescue::STUCK_WORD) {
-            return self.unstick(who);
         }
         let me = &self.people[&who];
         let (id, here) = (me.id, self.in_system(&me.pose()));
