@@ -17,14 +17,11 @@ import math
 import numpy as np
 
 from ..kit.mesh import I3, Mesh, align_y, rx, ry, smooth_path
-from ..kit.materials import MATERIALS
 from ..kit.place import Kit
 
 KIT = Kit("reefwright")
 piece = KIT.piece
-# Better looking materials, used as soon as the shared list has them.
-SHELL = "ceramic_bone" if "ceramic_bone" in MATERIALS else "white"
-AMBER = "pane_amber" if "pane_amber" in MATERIALS else "window_warm"
+SHELL, AMBER = "ceramic_bone", "pane_amber"
 
 R0 = 44.0          # middle of the tube at step 0, from the axis
 WHORL = 2.5        # how much smaller one full turn is

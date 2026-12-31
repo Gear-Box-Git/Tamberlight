@@ -14,6 +14,8 @@ import numpy as np
 
 BUDGET = {"out_lod0": 260_000, "out_lod1": 60_000, "out_lod2": 12_000, "in": 320_000}
 SURFACES = {"out_lod0": 220, "out_lod1": 110, "out_lod2": 60, "in": 200}
+# endings that Godot's importer treats as instructions
+GODOT = re.compile(r"[-_$](col|colonly|convcol|convcolonly|rigid|wheel|vehicle|navmesh|occ|occonly|noimp|loop|cycle)$", re.I)
 BANNED = re.compile(r"intake|turbofan|ducted|\bfan\b", re.I)
 GROUPS = re.compile(r"^(gear|panels|crane|dock|flap_\w+|rudder_\w+|door_\w+|hatch_\w+|bay_\w+|lift_\w+|stick(_\w+)?|lever_\w+|wheel_\w+|legs|arm|turret_\w+|wingtips|lift)$")
 
@@ -159,6 +161,7 @@ def check(folder):
         need(prim <= SURFACES[stem], f"{stem}: {prim} surfaces, budget {SURFACES[stem]}")
         for k, v in n.items():
             need(not BANNED.search(k), f"{k}: rockets only, no intakes or fans")
+            need(not GODOT.search(k), f"{k}: Godot reads that ending as an instruction, rename it")
             need("rotation" not in v[5] and "scale" not in v[5], f"{k}: parts must not be rotated or scaled")
     parts = {**have.get("in", {}), **have.get("out_lod0", {})}
     if "out_lod0" in have:
@@ -170,6 +173,8 @@ def check(folder):
         for m in d["motions"]:
             need(m["part"] in parts, f"motion for missing part {m['part']}")
             need(GROUPS.match(m["group"]), f"unknown motion group {m['group']}")
+            if m["group"] in ("flap_left", "flap_right") and m["kind"] == "turn":
+                need(m["axis"][0]*m["amount"] <= 0, f"{m['part']}: a positive flap value must lift the trailing edge, use a negative turn")
             need(0 <= m["start"] < m["end"] <= 1, f"{m['part']}: bad start or end")
     main = [e for e in d["engines"] if e["kind"] == "main"]
     lift = [e for e in d["engines"] if e["kind"] == "lift"]

@@ -136,12 +136,22 @@ class Ship:
         files = {}
         try:
             for where, stem in (("outside", f"{self.name}_out_lod{lod}"), ("inside", f"{self.name}_in")):
-                parts = [p for p in self.parts if p.where == where and p.f]
+                mine = [p for p in self.parts if p.where == where]
+                if lod == 2:
+                    mine = self._far(mine)
+                parents = {p.parent for p in mine if p.f}
+                parts = [p for p in mine if p.f or p.name in parents]   # empty links keep their children attached
                 if not parts or (where == "inside" and lod):
                     continue
                 bpy.ops.wm.read_factory_settings(use_empty=True)
                 path = os.path.join(folder, stem+".glb")
                 self._write(bpy, parts, path, tmp, fast, lod)
+                ends = sorted((p for p in parts if p.name not in ("hull", "rooms")), key=lambda p: p.pivot[1])
+                facing = ([{"front": ends[-1].name, "back": ends[0].name}] if len(ends) > 1 and ends[-1].pivot[1]-ends[0].pivot[1] > 1
+                          else {"none": "one fixed piece"})
+                with open(os.path.join(folder, stem+".anim.json"), "w") as f:      # for tools/check/anim
+                    json.dump({"format": 1, "forward": facing, "clips": {}}, f)
+                    f.write("\n")
                 files[stem] = sum(p.tris() for p in parts)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -149,6 +159,15 @@ class Ship:
             with open(os.path.join(folder, self.name+".json"), "w") as f:
                 f.write(_tidy(self.data))
         return files
+
+    def _far(self, parts):
+        """Far away, nothing but the legs moves: fold the rest into one mesh to save draw calls."""
+        keeps = {m["part"] for m in self.data["motions"] if m["rest"]}
+        whole = Part("hull", (0, 0, 0), None, "outside")
+        for p in parts:
+            if p.name not in keeps:
+                whole.join(p, T(*p.pivot))
+        return [whole]+[p for p in parts if p.name in keeps]
 
     def _write(self, bpy, parts, path, tmp, fast, lod):
         pal, used, objs = Palette(), {}, {}
