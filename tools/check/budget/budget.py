@@ -36,13 +36,8 @@ BUDGET = [
 # Models that were over when the check was made, with what they may weigh until someone gets to them.
 # Lower or remove these. Never raise one: that is what the check is for.
 FOR_NOW = {
-    "places/vantry.glb": (1_483_000, 500),  # real goods, clinic, pads and towers; repeated goods belong in a kit
+    "places/vantry.glb": (1_061_000, 495),  # real goods, clinic, pads and towers; repeated goods belong in a kit
     "places/harrow.glb": (900_000, 380),  # written job boards
-    "animals/sill_giant.glb": (91_300, 21),  # these five grew fur, hides and mouths before the check was here
-    "animals/gas_drifter.glb": (75_400, 21),
-    "animals/pack_hunter.glb": (64_400, 21),
-    "animals/ice_eel.glb": (63_000, 21),
-    "animals/dune_grazer.glb": (60_500, 21),
 }
 
 

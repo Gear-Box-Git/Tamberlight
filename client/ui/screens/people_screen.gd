@@ -471,7 +471,19 @@ func _own_lessons() -> void:
 		_detail.add_child(UiKit.fact("Still here after a month", UiWords.number(l["stayed"])))
 		_detail.add_child(UiKit.fact("What they thought", "%.1f of 5" % l["stars"] if l["stars"] != null else "Shown once five have said"))
 	if not l.get("looks", []).is_empty():
-		_detail.add_child(UiKit.fact("Earned", ", ".join(PackedStringArray(l["looks"].map(func(k: String) -> String: return UiWords.LOOKS.get(k, k))))))
+		_detail.add_child(UiKit.label("Earned", "Heading"))
+		_detail.add_child(UiKit.wrapped("Everyone sees what you put on: one patch, one paint and one jacket at a time. They change nothing but how you look.", "Quiet"))
+		for look: String in l["looks"]:
+			var worn: bool = look in l.get("wears", [])
+			var row := UiKit.hbox()
+			var name_of := UiKit.label(UiWords.LOOKS.get(look, look))
+			name_of.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			name_of.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			row.add_child(name_of)
+			row.add_child(UiKit.button("Take off" if worn else "Put on", _do.bind({"type": "WearLook", "value": {"look": look, "on": not worn}})))
+			_detail.add_child(row)
+		if l.get("wears", []).any(func(k: String) -> bool: return k.begins_with("jacket_")):
+			_detail.add_child(UiKit.wrapped("Armour on your chest or arms goes over the jacket and hides it.", "Quiet"))
 
 
 ## Someone who waits for a mentor, or who taught us.

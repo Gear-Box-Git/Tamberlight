@@ -663,3 +663,25 @@ fn a_hard_landing_is_saved_once() {
     g.hear().unwrap();
     assert_eq!(g.told.len(), hits.len());
 }
+
+#[test]
+fn a_crate_let_go_of_at_a_wall_stays_in_the_room() {
+    let (mut g, id) = holding(&MemoryStorage::default());
+    let (min, max) = (DVec3::new(-2.4, -2.3, -16.4), DVec3::new(2.4, 0.1, -14.0)); // the airlock
+    let mut n = 0;
+    let mut tx = || {
+        n += 1;
+        Ctx::new(TxId(derive_id("wall", &[n])), NOW)
+    };
+    for (x, z, turn) in (-8..=8).flat_map(|x| (0..8).flat_map(move |z| (0..4).map(move |t| (x, z, t)))) {
+        let feet = g.aboard(ANN, f64::from(x) * 0.29, -2.05, -16.3 + f64::from(z) * 0.3);
+        g.stand(ANN, Pose { rot: DQuat::from_rotation_y(f64::from(turn) * std::f64::consts::FRAC_PI_2), ..feet });
+        g.work.let_go(&mut g.jobs, &g.rest, tx(), ANN).unwrap();
+        g.hear().unwrap();
+        let at = g.the_crate().1.pose;
+        assert!(at.pos.cmpge(min).all() && at.pos.cmple(max).all(), "{} let go of at {}", at.pos, feet.pos);
+        g.stand(ANN, at);
+        g.work.pick_up(&mut g.jobs, &g.rest, tx(), ANN, id).unwrap();
+        g.hear().unwrap();
+    }
+}

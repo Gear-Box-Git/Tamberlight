@@ -70,7 +70,7 @@ impl Station {
     }
     /// Whether there is anywhere here for this ship at all.
     pub fn takes(&self, spec: &ShipSpec) -> bool {
-        !self.targets.is_empty() || self.ports.iter().any(|p| dock_target(p, spec).is_some())
+        (!self.targets.is_empty() && tl_sim::pad_fits(self.id, spec)) || self.ports.iter().any(|p| dock_target(p, spec).is_some())
     }
     /// The frame `target` is in.
     pub fn target_frame(&self) -> FrameId {

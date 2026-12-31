@@ -3,7 +3,7 @@
 
 use glam::{DQuat, DVec3};
 use std::{collections::HashMap, path::Path};
-use tl_combat::{decode, encode, Ask, Report, Tell};
+use tl_combat::{decode_all, encode, Ask, Report, Tell};
 use tl_core::{msg::*, ship::PilotInput, AccountId, EntityId, FrameId, ItemId, Pose, TxId, Velocity};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
@@ -84,9 +84,9 @@ impl Play {
         }
     }
     fn tells(&self, who: AccountId) -> impl Iterator<Item = Tell> + '_ {
-        self.told.iter().filter(move |(a, _)| *a == who).filter_map(|(_, m)| match m {
-            ToClient::Combat(b) => Some(decode(b).expect("whatever we send can be read")),
-            _ => None,
+        self.told.iter().filter(move |(a, _)| *a == who).flat_map(|(_, m)| match m {
+            ToClient::Combat(b) => decode_all(b).expect("whatever we send can be read"),
+            _ => Vec::new(),
         })
     }
     fn report(&self, who: AccountId) -> Report {

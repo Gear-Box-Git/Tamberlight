@@ -2,7 +2,7 @@
 wings with a tank pod at each elbow, and one tall fin."""
 import functools
 import numpy as np
-from shipkit import Atlas, Hull, Mesh, Ship, T, chain, detail, fine, prims as P, rooms, rot
+from shipkit import Atlas, Hull, Mesh, Ship, T, chain, detail, fine, guns, prims as P, rooms, rot
 from shipkit.mats import BLACK, COPPER, DARK, STEEL, pal
 from arc_44 import volt as V
 
@@ -85,6 +85,7 @@ def build():
     inside(ship, skin)
     outside(ship, skin, uvs, fin_uv)
     skin.close()
+    guns.turret(ship, "turret_1", (0, 1.5), "Lash", 4, "Halloran")
     return ship
 
 

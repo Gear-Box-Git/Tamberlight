@@ -39,6 +39,8 @@ signal answered(refusal: String) ## to any request; empty when the server agreed
 var _leaving: Variant = null # whether the clearance we hold is to leave, once we know
 var _opening := 0 # when the hangar door began to open for us, in ms, or 0
 var spot := Vector3.INF ## where our body is, in whatever it stands in
+var _knocked := {} ## crates damaged in the last second: id to what is left
+var _knocked_for := 0.0
 var _lines: Array = [] # what people in a story still have to say, one after another
 var _line_left := 0.0 # seconds until the next of them
 var _courses := {} ## courses asked for and not answered yet: request number to how
@@ -62,6 +64,19 @@ func attach(g: Object) -> void:
 func _process(dt: float) -> void:
 	pull()
 	_speak(dt)
+	_tell_of_crates(dt)
+
+
+## A crash hurts a whole hold in a moment, so its crates are counted and told of together.
+func _tell_of_crates(dt: float) -> void:
+	_knocked_for += dt
+	if _knocked.is_empty() or _knocked_for < 1.0:
+		return
+	var worst: float = _knocked.values().min()
+	var left := UiWords.percent(worst)
+	state.notice.emit("A crate is damaged, %s left" % left if _knocked.size() == 1 else "%d crates are damaged, the worst has %s left" % [_knocked.size(), left],
+		"danger" if worst < 0.5 else "attention")
+	_knocked.clear()
 
 
 func pull() -> void:
@@ -374,6 +389,8 @@ func request(action: Dictionary, why := {}) -> void:
 		if action.get("type") == "AbandonJob":
 			_ended_jobs[action["job"]] = true
 		var seq: Variant = game.call("request", action)
+		if why.is_empty() and action.get("type") == "HailTower":
+			why = {"NoSpace": UiWords.TOO_BIG[UiWords.TOWER_OF.get(action["station"], "corrin")]}
 		if not why.is_empty():
 			_why[seq] = why
 	else:
@@ -491,7 +508,7 @@ func on_event(e: Variant) -> void:
 			if b["amount"] == -LANDING_FINE and state.context == "pilot":
 				state.notice.emit("250 credits taken. That is the tower's fine for landing without asking", "attention")
 				return
-			state.notice.emit("%s credits %s" % [UiWords.number(abs(b["amount"])), "paid to you" if b["amount"] >= 0 else "taken"], "good" if b["amount"] >= 0 else "attention")
+			state.notice.emit("%s credits %s" % [UiWords.number(abs(b["amount"])), "paid to you" if b["amount"] >= 0 else "taken"], "good" if b["amount"] >= 0 else "")
 		"JobChanged":
 			if b["done"]:
 				_ended_jobs[b["job"]] = true
@@ -500,4 +517,6 @@ func on_event(e: Variant) -> void:
 			if b["done"] or not state.jobs.any(func(j: Dictionary) -> bool: return j["id"] == b["job"]):
 				request({"type": "ListJobs"})
 		"CrateDamaged":
-			state.notice.emit("A crate is damaged, %s left" % UiWords.percent(b["condition"]), "danger" if b["condition"] < 0.5 else "attention")
+			if _knocked.is_empty():
+				_knocked_for = 0.0
+			_knocked[b["id"]] = float(b["condition"])

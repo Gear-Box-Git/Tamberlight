@@ -35,6 +35,11 @@ func _ready() -> void:
 			_world.set_quality(int(a[-1]), int(a[-1]))
 		elif a == "--fine":  # no coarser ground, to compare with
 			get_viewport().mesh_lod_threshold = 0.0
+		elif a == "--look":  # with the game's grade, glow and fog
+			UiSettings.shared().set_value("graphics", "ultra")
+			var look := Look.new()
+			look.world = _world
+			add_child(look)
 		elif a == "--sites":
 			$World/Ground.open_sites()
 	var folder := args[0] if args.size() > 0 else "user://"

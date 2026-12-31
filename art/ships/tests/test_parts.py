@@ -75,6 +75,38 @@ class Parts(unittest.TestCase):
                 return (q, s, 0)
         self.assertEqual(len(Own().skin([0, 1], [0, 1], "paint").f), 1)
 
+    def test_nothing_on_a_bell_ends_in_the_air(self):
+        """The Tern's steering rods and coolant pipes once had open ends. The rods must run from the collar to the wall."""
+        from tern import outside as O
+        rod = O.engine_mount(0, 0)
+        v = np.asarray(rod.v)
+        s = v[:, 1]-O.Y(0)
+        self.assertGreater(s.max(), O.WALL_S)
+        self.assertLess(s.max(), O.WALL_S+.1)
+        self.assertGreater(np.hypot(v[:, 0], v[:, 2]).min(), .57)          # nothing pokes into the bell
+        bell = K.bell(.92, 1.62)
+        b = np.asarray(bell.v)
+        wall = lambda z: .92*(.32+.68*(1-z/1.62)**.62)
+        pipes = b[sorted({k for ids, mat, *_ in bell.f if mat == K.CAST for k in ids})]
+        pipes = pipes[(pipes[:, 2] < .1)]                                  # their low ends
+        self.assertLess(min(np.hypot(x, y)-wall(z) for x, y, z in pipes), .0)
+
+    def test_the_terns_nose_has_a_cap_instead_of_wedges(self):
+        from tern import outside as O, paint
+        O.HULL.cuts = []
+        paint.colour_hull(O.HULL)
+        m = O.HULL.skin(O.HULL.lines(.18, (), 38.8, 40), O.HULL.qlines(56), "paint", lambda s, q: (s, q))
+        v = np.asarray(m.v)
+        for ids, mat, *_ in m.f:
+            if v[list(ids), 1].min() > O.Y(paint.CAP_S)+1e-4:
+                self.assertNotIn("tile", mat)
+        self.assertGreater(area(m, "tilegrey"), 1)                         # the tiles behind it stay
+
+    def test_a_pod_is_closed_behind(self):
+        from tern import outside as O
+        for x, y in ((.5, .2), (-.6, .3), (.1, -.7)):
+            self.assertTrue(seen_from(O.pod_tail(1.0), (x, y, -2), (0, 0, 1)))
+
     def test_cut_keeps_area_and_texture(self):
         m = Mesh().add([(0, 0, 0), (2, 0, 0), (2, 1, 0), (0, 1, 0)], [(0, 1, 2, 3)], "paint", [(0, 0), (1, 0), (1, 1), (0, 1)])
         K.cut(m, "paint:#1F4A38", ((1, 0, 0), .5), ((-1, 0, 0), -.75))
