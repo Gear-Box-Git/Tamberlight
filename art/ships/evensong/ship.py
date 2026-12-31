@@ -60,13 +60,14 @@ def outside(ship, uv, regs):
     for k, h in enumerate(((31.2, 34.3, 0, qn), (31.2, 34.3, 1-qn, 1))):
         C.belly_hole(ship, HULL, f"gear_door_nose_{k+1}", *h, uv, "gear", .75, belly=BELLY)
         holes.append(h)
+    C.bay_box(ship, HULL, 31.2, 34.3, qn, 1.05)
     C.leg(ship, "gear_nose", (0, 13.3, -2.05), (0, 13.3, GROUND), .36, .2, .085, wheels=2)
     for sg, n in ((1, "right"), (-1, "left")):
         q0, q1 = .062, .150
-        h = (8.5, 11.6, q0, q1) if sg > 0 else (8.5, 11.6, 1-q1, 1-q0)
-        C.belly_hole(ship, HULL, f"gear_door_{n}", *h, uv, "gear", .8, belly=BELLY)
+        h = (8.05, 11.6, q0, q1) if sg > 0 else (8.05, 11.6, 1-q1, 1-q0)
+        C.belly_hole(ship, HULL, f"gear_door_{n}", *h, uv, "gear", 1.3, outer=False, belly=BELLY)
         holes.append(h)
-        C.leg(ship, f"gear_{n}", (sg*1.75, -9.46, -1.75), (sg*2.73, -9.46, GROUND), .42, .24, .1, (-.05*sg, -1, .16), wheels=2)
+        C.leg(ship, f"gear_{n}", (sg*1.75, -9.46, -1.75), (sg*2.73, -9.46, GROUND), .42, .24, .1, (-.19*sg, -1, .23), wheels=2)
     for i, (x, y) in enumerate(((2.34, 7.74), (-2.34, 7.74), (2.34, -7.74), (-2.34, -7.74))):
         h = C.lift_engine(ship, HULL, i+1, x, y, -2.4, .36, uv, 1.2, length=.13)
         C.belly_hole(ship, HULL, f"hatch_lift_{i+1}", *h, uv, "lift", .18, 105, 0, 1, outer=False, belly=BELLY)
@@ -104,7 +105,7 @@ def lower(ship):
     C.divider(ship, HULL, 11.75, LOW, LOWTOP, dado=.95)
     for kind, s, sg in (("reactor", 12.55, 1), ("drive", 12.55, -1), ("engines", 13.45, 1), ("tanks", 13.45, -1), ("cooler", 14.35, 1), ("shield", 14.35, -1)):
         C.bay(ship, kind, sg*(HULL.half_width(s-.4, LOW+.1, .14)-.30), Y(s), LOW, 90*sg, .88, 1.55, .58)
-    C.console(ship, "engineer", 0, Y(12.62), LOW, .9, .76, 2, .4, 58)
+    C.console(ship, "engineer", 0, Y(12.74), LOW, .9, .76, 2, .4, 58)
     C.put(ship, C.stool(h=.50), 0, Y(12.05), LOW)
     ship.seat("seat_engineer", (0, Y(12.05), LOW+.51), (0, Y(12.1), LOW+1.24), "engineer")
     wall_kit(ship, 1.25, 14.95, LOW, 180)
@@ -124,7 +125,7 @@ def lower(ship):
     C.put(ship, C.rug(.8, 3.4, .1), 0, Y(21.9), LOW+.001)
     for sg, n in ((1, "right"), (-1, "left")):
         C.divider(ship, HULL, sg*.7, LOW, LOWTOP, [dict(name=f"door_cabin_{n}", u=23.2, w=.86, h=2.0, joins=(f"cabin_{n}", "passage"), slide=-1)], True, (19.95, 23.85), dado=.95)
-        a, b = sorted((sg*.75, sg*2.6))
+        a, b = sorted((sg*.75, sg*2.9))
         ship.room(f"cabin_{n}", "Guest cabin", (a, Y(19.95), LOW), (b, Y(23.85), LOWTOP), 0)
         C.put(ship, C.bed(1.1, 1.95), sg*2.06, Y(21.03), LOW, 0, (1.17, 2.0, .5))
         C.put(ship, C.wardrobe(.8, 1.95, .42), sg*.97, Y(22.25), LOW, -90*sg, (.8, .46, 1.95))
@@ -241,10 +242,10 @@ def upper(ship):
         C.put(ship, C.stool(), .62, Y(25.4+k*.72), MAIN, 0, (.3, .3, .74))
     C.put(ship, C.halo(.5), 0, Y(28.4), TOP)
     # saloon in the glass, and the helm in front of it
-    C.salon(ship, HULL, "saloon", "Saloon", G0, 34.6, MAIN, TOP, 1, (), inset=.12, sides=(), light=False, beams=False, ceil="skip")
+    C.salon(ship, HULL, "saloon", "Saloon", G0, 34.6, MAIN, TOP, 1, (), inset=.12, wide=2.71, sides=(), light=False, beams=False, ceil="skip")
     C.salon(ship, HULL, "helm", "Helm", 34.6, 38.0, MAIN, TOP, 1, (), inset=.12, sides=(), light=False, beams=False, ceil="skip")
     C.side_solids(ship, HULL, G0, 38.0, MAIN, TOP, .12, piece=.7)
-    C.divider(ship, HULL, G0, MAIN, TOP, [dict(name="arch", u=0, w=2.0, h=2.2, leaf=False, joins=())], inset=.12)
+    C.divider(ship, HULL, G0, MAIN, TOP, [dict(name="arch", u=0, w=2.0, h=2.2, leaf=False, joins=())], inset=.07)
     C.put(ship, C.rug(3.9, 4.0, .22), 0, Y(31.9), MAIN+.001)
     C.put(ship, C.ring_sofa(1.55, 285, 435), .15, Y(31.9), MAIN)
     C.solid_arc(ship, .15, Y(31.9), MAIN, 1.6, 285, 435)
@@ -256,7 +257,7 @@ def upper(ship):
     C.put(ship, C.table(.25, .5), -2.35, Y(31.8), MAIN, 0, (.4, .4, .5))
     C.put(ship, C.lamp(), -2.35, Y(31.8), MAIN+.5)
     for sg in (-1, 1):
-        C.put(ship, C.plant(1.0), sg*2.5, Y(29.75), MAIN, 0, (.36, .36, .7))
+        C.put(ship, C.plant(1.0), sg*2.4, Y(30.05), MAIN, 0, (.36, .36, .7))
         C.rail(ship, [(sg*.75, Y(34.6)), (sg*2.35, Y(34.6))], MAIN, .9)
         if fine():
             ins.join(C.sconce().at(sg*1.35, Y(G0+.05), MAIN+1.65))
@@ -291,4 +292,10 @@ def build():
         for d in (-.07, .07):
             ship.outside.join(C.pipe([(x-.19, Y(26.15)+d, GROUND+1.82), (x-.19, Y(26.15)+d, z+.10)], .014, C.BRASS, ends=(True, False)))
     guns.turret(ship, "turret_1", (0, 2.15), "Fine Line", 5, "Calloway")
+    for p in ship.parts:                                             # stands at the same height in every model of the ship
+        if p.name.startswith("turret_1"):
+            up = round(p.pivot[2], 2)-p.pivot[2]
+            p.pivot = (*p.pivot[:2], p.pivot[2]+up)
+    for t in ship.data["turrets"]:
+        t["pivot"][1] = round(t["pivot"][1]+up, 4)
     return C.finish(ship)

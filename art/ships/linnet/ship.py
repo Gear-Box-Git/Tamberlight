@@ -58,13 +58,14 @@ def outside(ship, uv, regs):
     for k, h in enumerate(((10.35, 11.75, 0, qn), (10.35, 11.75, 1-qn, 1))):
         C.belly_hole(ship, HULL, f"gear_door_nose_{k+1}", *h, uv, "gear", .36, belly=BELLY)
         holes.append(h)
+    C.bay_box(ship, HULL, 10.35, 11.75, qn, .42)
     C.leg(ship, "gear_nose", (0, 4.65, -.92), (0, 4.65, GROUND), .19, .13, .045, (0, -1, -.10))
     for sg, n in ((1, "right"), (-1, "left")):
-        q0, q1 = .055, .135
-        h = (2.55, 3.95, q0, q1) if sg > 0 else (2.55, 3.95, 1-q1, 1-q0)
-        C.belly_hole(ship, HULL, f"gear_door_{n}", *h, uv, "gear", .3, belly=BELLY)
+        q0, q1 = .040, .125
+        h = (2.12, 3.80, q0, q1) if sg > 0 else (2.12, 3.80, 1-q1, 1-q0)
+        C.belly_hole(ship, HULL, f"gear_door_{n}", *h, uv, "gear", .5, outer=False, belly=BELLY)
         holes.append(h)
-        C.leg(ship, f"gear_{n}", (sg*.52, -3.3, -.74), (sg*1.176, -3.3, GROUND), .2, .14, .045, (0, -1, .22))
+        C.leg(ship, f"gear_{n}", (sg*.52, -3.3, -.74), (sg*1.176, -3.3, GROUND), .2, .14, .045, (-.13*sg, -1, .28))
     # four lift rockets under flush covers
     for i, (x, y) in enumerate(((1.008, 2.7), (-1.008, 2.7), (1.008, -2.7), (-1.008, -2.7))):
         h = C.lift_engine(ship, HULL, i+1, x, y, -.99, .15, uv, 1.2, length=.13)
@@ -75,7 +76,7 @@ def outside(ship, uv, regs):
     sl = HULL.lines(step, sorted({e for h in holes for e in h[:2] if e < GLASS0}), HULL.s0, GLASS0)
     b, t = NOSE.belt(GLASS0), QTOP
     ql = HULL.qlines((64, 28, 14)[detail()], sorted({round(e, 6) for h in holes for e in h[2:]}|{b, t, 1-b, 1-t, .5}))
-    out.join(C.tiled(HULL.skin(sl, ql, "paint", uv, [h for h in holes if h[1] <= GLASS0]), HULL, BELLY))
+    out.join(C.tiled(HULL.skin(sl, ql, "paint", uv, [(h[0], min(h[1], GLASS0), *h[2:]) for h in holes if h[0] < GLASS0]), HULL, BELLY))
     tail = [HULL.point(.7, q)[::2] for q in ql[:-1]]
     out.join(P.slab(tail, 0, .02, C.COPPER).moved(chain(T(0, Y(.7), 0), rot("x", 90))))
     nose_skin(ship, uv, holes)
@@ -109,12 +110,17 @@ def inside(ship):
     # works: all the machinery in one bay you can stand in
     C.salon(ship, HULL, "works", "Works bay", 3.05, 4.95, FLOOR, CEIL-.02, 0, PORTS, inset=.11, floor="deck", low="walnut", dado=.1, beams=False)
     C.divider(ship, HULL, 3.05, FLOOR, CEIL-.02)
-    for k, (kind, s, sg) in enumerate((("reactor", 4.6, 1), ("cooler", 4.6, -1), ("shield", 4.02, 1), ("drive", 4.02, -1), ("engines", 3.46, 1), ("tanks", 3.46, -1))):
+    for k, (kind, s, sg) in enumerate((("reactor", 4.65, 1), ("cooler", 4.65, -1), ("shield", 4.10, 1), ("drive", 4.10, -1), ("engines", 3.46, 1), ("tanks", 3.46, -1))):
         w = HULL.half_width(s-.2, FLOOR+.2, .13)
-        C.bay(ship, kind, sg*(w-.17), Y(s), FLOOR, 90*sg, .54, 1.12, .34)
+        d = .34 if s > 3.5 else .22                                     # the last pair leaves room for the folded legs
+        C.bay(ship, kind, sg*(w-d/2), Y(s), FLOOR, 90*sg, .54, 1.12, d)
+    if fine():
+        for sg in (-1, 1):                                             # lids over the legs, which fold up past the floor here
+            for w, l, x, s in ((.32, .75, .52, 3.445), (.12, .10, .74, 3.78)):
+                ins.join(P.box(w, l, .44, "walnut", .008, (sg*x, Y(s), FLOOR+.22))).join(P.box(w+.02, l+.01, .022, "walnut", .008, (sg*x, Y(s), FLOOR+.445)))
     # cabin: berth, galley, wash corner and the stair door
     C.salon(ship, HULL, "cabin", "Cabin", 5.05, 9.7, FLOOR, CEIL, 0, WINDOWS, [ship.stair], .11, beams=True)
-    C.divider(ship, HULL, 5.0, FLOOR, CEIL, [dict(name="door_works", u=0, w=.82, h=1.97, joins=("works", "cabin"))])
+    C.divider(ship, HULL, 5.0, FLOOR, CEIL, [dict(name="door_works", u=0, two=True, w=.82, h=1.97, joins=("works", "cabin"))])
     C.put(ship, C.rug(.95, 3.0), .05, Y(7.2), FLOOR+.001)
     C.put(ship, C.bed(.74, 1.9), -.68, Y(6.15), FLOOR, 0, (.84, 1.96, .5))
     C.put(ship, C.galley(1.15, False), .80, Y(7.72), FLOOR, 90, (1.15, .55, .92))

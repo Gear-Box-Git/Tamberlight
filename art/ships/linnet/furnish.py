@@ -4,6 +4,7 @@ import math
 import numpy as np
 from shipkit import Mesh, T, chain, detail, fine, fittings as F, parts, prims as P, rot
 from shipkit.mats import BLACK, DARK, STEEL, pal
+from shipkit.print import size as sheet_size, spine
 
 IVORY_C, COPPER_C, BRASS_C, GOLD_C, BELLY_C = "#EFE3CD", "#A25A2C", "#B08A4A", "#B98D45", "#4A3B32"
 IVORY, COPPER, BRASS = pal(IVORY_C, .28), pal(COPPER_C, .35, .7), pal("#C39A55", .22, .95)
@@ -11,7 +12,7 @@ CREAM, GREEN, SHADE = pal("#E6DAC2", .8), pal("#3F5A4C", .9), pal("#FFF1D6", .7)
 CHINA, MARBLE, BOTTLE, LEAF = pal("#F4F0E6", .2), pal("#D8D0C2", .18), pal("#2C3B2A", .1), pal("#3E5B36", .7)
 LINEN, VELVET, CORD, SOIL = pal("#EEE7D8", .9), pal("#4A6153", .95), pal("#4E2817", .6), pal("#2E2219", .95)
 HOSE, CORK, MIRROR = pal("#1B1917", .7), pal("#B08A5E", .9), pal("#C8D0D2", .04, 1)
-LEATHER = "leather"
+LEATHER, WEB = "leather", pal("#2F4A44", .8)
 SOFT = 2
 
 
@@ -51,7 +52,7 @@ def lathe(profile, mat, n=24, cap0=False, cap1=False, **kw):
             a, b, q = np.array(pr[i-1]), np.array(pr[i+1]), np.array(pr[i])
             l = np.linalg.norm(b-a)
             far = abs((b-a)[0]*(q-a)[1]-(b-a)[1]*(q-a)[0])/l if l > 1e-9 else 1
-            if c[i-1] == c[i] and far < (.009 if lean() else .0055) and len(pr) > 3:
+            if c[i-1] == c[i] and far < (min(.009, .07*max(r for r, _ in profile)) if lean() else .0055) and len(pr) > 3:
                 pr.pop(i)
                 c.pop(i)
             else:
@@ -203,8 +204,10 @@ def sweep(pts, nrm, prof, mats, puff=0.0):
 
 def turned(h, r, mat="walnut", tip=BRASS, n=9):
     """Turned leg from the floor to z = h, thickest at the shoulder, with a brass toe."""
+    if lean() and mat == "walnut":
+        mat = pal("#5B3322", .4)                                        # too slim to show its grain
     if not rich():
-        return P.lathe([(r*.42, 0), (r*.5, h*.16), (r, h*.9)], [tip, mat], 6) if not lean() else spin([(r*.45, 0), (r*.5, h*.18), (r, h*.95)], [tip, mat], 5)
+        return P.lathe([(r*.42, 0), (r*.5, h*.16), (r, h*.9)], [tip, mat], 6) if not lean() else spin([(r*.45, 0), (r*.5, h*.18), (r, h)], [tip, mat], 5, False, True)
     p = [(r*.36, 0), (r*.46, .006), (r*.50, h*.17), (r*.56, h*.18), (r*.60, h*.45), (r*.92, h*.70), (r*1.02, h*.76), (r*.80, h*.82), (r*.62, h*.84), (r*1.05, h*.88), (r*1.05, h*.92), (r*.75, h*.94), (r*.9, h)]
     return lathe(p, [tip]*3+[mat]*9, n)
 
@@ -293,10 +296,10 @@ def tub(w, d, back=.82, arm=.60, mat=LEATHER, shell="walnut", thick=.13, r=.20, 
     lx, ly = w/2-.09, d/2-.09
     for a in (-1, 1):
         for b in (-1, 1):
-            m.join(turned(z-.05, .026).at(a*lx, b*ly, 0))
+            m.join(turned(z+.016, .026).at(a*lx, b*ly, 0))
     if w > 2.3:
         for b in (-1, 1):
-            m.join(turned(z-.05, .026).at(0, b*ly, 0))
+            m.join(turned(z+.016, .026).at(0, b*ly, 0))
     return m
 
 
@@ -375,14 +378,14 @@ def chair(mat=LEATHER):
         a, b = c+(p-c)/np.linalg.norm(p-c)*.05, c+(q-c)/np.linalg.norm(q-c)*.05
         o += [tuple((1-t)**2*a+2*t*(1-t)*c+t*t*b) for t in np.linspace(0, 1, 4 if rich() else 2)]
     m = plump(o, .43, .50, mat, .035, .014)
-    m.join(P.slab([(x*.96, y*.96) for x, y in o], .385, .432, "walnut"))
+    m.join(P.slab([(x*1.01, y*1.01) for x, y in o], .385, .434, "walnut"))
     for s in (-1, 1):
         m.join(turned(.39, .021).at(s*.19, .165, 0))
         p = [(s*.165, -.20, .0), (s*.165, -.175, .40), (s*.165, -.215, .66), (s*.165, -.27, .90)]
-        m.join(tube(p if rich() else [p[0], p[1], p[3]] if not lean() else [p[0], p[3]], .015, "walnut", 8 if rich() else 4))
+        m.join(tube(p if rich() else [p[0], p[1], p[3]] if not lean() else [(s*.165, -.155, 0), p[3]], .015, "walnut", 8 if rich() else 4))
     back = P.rounded(.37, .36, .07, 4 if rich() else 1)
     b = chain(T(0, -.232, .715), rot("x", 101))
-    m.join(plump(back, -.02, .030, mat, .028, .008), chain(b, rot("x", 180)))
+    m.join(plump(back, -.02, .030, mat, .028, .008, k=1 if lean() else None), chain(b, rot("x", 180)))
     m.join(P.slab(P.rounded(.40, .39, .075, 4), -.004, .018, "walnut").moved(b) if rich() else P.sheet(P.rounded(.40, .39, .075, 1), [], .021, "walnut").moved(b))
     return m
 
@@ -392,39 +395,56 @@ def stool(mat=LEATHER, h=.74):
     m.join(tube([(.15*math.cos(t), .15*math.sin(t), .26) for t in np.linspace(0, 2*math.pi, 25 if rich() else 13)], .009, BRASS, 8))
     for a in (0, 120, 240):
         m.join(rod((.02, 0, .26), (.15, 0, .26), .007, BRASS, 6 if not rich() else 8).turned("z", a))
-    m.join(lathe([(.12, h-.10), (.185, h-.095), (.195, h-.075), (.185, h-.065)], "walnut", 24))
+    m.join(lathe([(.12, h-.10), (.185, h-.095), (.195, h-.075), (.185, h-.065), (.15, h-.068)], "walnut", 24))
     o = [(.18*math.cos(t), .18*math.sin(t)) for t in np.linspace(0, 2*math.pi, 24 if rich() else 14, endpoint=False)]
     return m.join(plump(o, h-.07, h, mat, .035, .014))
 
 
 def seat(mat=LEATHER):
     """Helm seat on a turned brass column: piped cushions and padded arms in a moulded walnut shell, a stitched pocket behind."""
-    m = lathe([(.21, 0), (.21, .012), (.19, .022), (.07, .045), (.045, .08), (.038, .20), (.050, .22), (.050, .34), (.13, .37), (.13, .39)], [DARK]+[BRASS]*4+["darkmetal"]*2+[BRASS]*2, 24)
+    m = lathe([(.21, 0), (.21, .012), (.19, .022), (.07, .045), (.045, .08), (.038, .20), (.050, .22), (.050, .34), (.13, .37), (.13, .44)], [DARK]+[BRASS]*4+["darkmetal"]*2+[BRASS]*2, 24)
     m.join(plump(P.rounded(.52, .50, .10, 5 if rich() else 3), .385, .43, "walnut", .02, 0, True))
     m.join(soft(.49, .48, .11, mat, (0, .015, .475), .042, .014, .09, CORD, 4))
     b = chain(T(0, -.235, .54), rot("x", 10), T(0, -.088, .385), rot("x", 90))
     m.join(plump(P.rounded(.55, .86, .12, 6 if rich() else 4), -.012, .030, "walnut", .024, .012), b)
     if not fine():
         return m.join(box(.48, .82, .09, mat, 0, (0, 0, -.05)), b)
+    for s in (-1, 1):                                                # steel straps carry the back from under the pan
+        m.join(tube([(s*.13, -.10, .379), (s*.13, -.350, .384), (s*.13, -.376, .62)], .012, STEEL, 8, .05))
     for k in range(3):                                               # three pads up the back, then the headrest
         m.join(soft(.47, .185, .085, mat, (0, -.29+k*.19, -.050), .036, .012, .05, k=3), b)
     m.join(soft(.34, .19, .11, mat, (0, .325, -.062), .045, .012, .07, CORD, 3), b)
-    m.join(P.slab(P.rounded(.36, .24, .04, 3), .040, .050, mat).at(0, -.18, 0), b)
+    m.join(P.slab(P.rounded(.36, .24, .04, 3), .026, .050, mat).at(0, -.18, 0), b)
     m.join(tube([(x, y, .050) for x, y in ((-.17, -.075), (0, -.085), (.17, -.075))], .006, CORD, 6), b)
     for s in (-1, 1):
-        m.join(tube([(s*.24, .10, .41), (s*.315, .10, .44), (s*.315, .12, .66)], .013, BRASS, 10, .04)).join(tube([(s*.24, -.16, .41), (s*.315, -.16, .44), (s*.315, -.14, .66)], .013, BRASS, 10, .04))
+        m.join(tube([(s*.24, .10, .41), (s*.315, .10, .44), (s*.315, .12, .69)], .013, BRASS, 10, .04)).join(tube([(s*.24, -.16, .41), (s*.315, -.16, .44), (s*.315, -.14, .69)], .013, BRASS, 10, .04))
         m.join(soft(.075, .36, .045, mat, (s*.315, -.005, .685), .02, .004, .03))
         if rich():
             for y in (-.34, .34):
                 m.join(cyl(.012, .006, BRASS, 12, bevel=.002).at(s*.22, y, .032), b)
-    return m
+    return m.join(harness(b))
+
+
+def harness(back):
+    """Four-point harness laid out on a helm seat: two shoulder straps, two lap straps, a brass turn buckle. back: the frame of the backrest."""
+    m = Mesh()
+    at = lambda *p: tuple((back @ np.array((*p, 1.0)))[:3])
+    def web(pts, wide):
+        v = [tuple(np.add(p, np.multiply(wide, e))) for p in pts for e in (-1, 1)]
+        m.join(cloth(v, [(2*i, 2*i+1, 2*i+3, 2*i+2) for i in range(len(pts)-1)], WEB, False, .003))
+    for s in (-1, 1):
+        web([at(s*.085, .245, -.030), at(s*.085, .222, -.098), at(s*.085, .19, -.110), at(s*.080, -.10, -.110), at(s*.068, -.30, -.110), (s*.050, -.150, .562), (s*.026, .012, .561)], (.021, 0, 0))
+        web([(s*.262, -.115, .425), (s*.250, -.105, .500), (s*.205, -.085, .549), (s*.10, -.025, .558), (s*.02, .022, .560)], (0, .021, 0))
+        m.join(box(.052, .010, .036, BRASS, .002, at(s*.080, -.08, -.112)), None) if rich() else None
+        m.join(box(.030, .050, .040, BRASS, .003, (s*.262, -.115, .420)))
+    return m.join(lathe([(.038, .557), (.040, .562), (.040, .572), (.034, .578), (0, .579)], BRASS, 16).at(0, .022, 0)).join(box(.050, .012, .007, WEB, .002, (0, .022, .581)))
 
 
 # ---------------------------------------------------------------- tables, lamps, things on them
 def table(r=.45, h=.45, top="walnut", stem=BRASS):
     m = lathe([(0, h-.036), (r*.90, h-.036), (r*.97, h-.030), (r, h-.018), (r, h-.010), (r-.008, h-.001), (r-.02, h), (0, h)], [top]*3+[BRASS]+[top]*3, 40 if rich() else max(16, round(34*math.sqrt(r))))
     if not rich():
-        m = lathe([(r*.4, h-.036), (r*.95, h-.034), (r, h-.020), (r-.004, h), (0, h)] if lean() else [(0, h-.036), (r*.95, h-.034), (r, h-.020), (r, h-.006), (r-.012, h), (0, h)], top, 40)
+        m = lathe([(min(.12, r*.4)-.004, h-.036), (r*.95, h-.034), (r, h-.020), (r-.004, h), (0, h)] if lean() else [(0, h-.036), (r*.95, h-.034), (r, h-.020), (r, h-.006), (r-.012, h), (0, h)], top, 40)
     foot = min(.30, r*.62)
     p = [(foot, 0), (foot, .010), (foot*.86, .022), (foot*.40, .035), (.034, .075), (.026, .12), (.030, h*.45), (.040, h*.60), (.024, h*.72), (.040, h*.76), (.03, h*.80), (min(.12, r*.4), h-.036)]
     return m.join(lathe(p if rich() else [p[k] for k in (0, 2, 4, 5, 7, 11)] if lean() else p[::2]+p[-1:], stem, 24 if rich() else 12))
@@ -433,18 +453,20 @@ def table(r=.45, h=.45, top="walnut", stem=BRASS):
 def lamp(h=.42, r=.15):
     """Table lamp: turned brass, a pleated shade that glows, a finial on top."""
     b, t = h*.52, h*.94
-    m = lathe([(r*.52, 0), (r*.52, .010), (r*.44, .018), (r*.16, .030), (r*.13, h*.12), (r*.30, h*.24), (r*.26, h*.32), (r*.10, h*.40), (r*.08, h*.58)][::1 if rich() else 2], BRASS, 18 if rich() else 12)
+    m = lathe([(r*.52, 0), (r*.52, .010), (r*.44, .018), (r*.16, .030), (r*.13, h*.12), (r*.30, h*.24), (r*.26, h*.32), (r*.10, h*.40), (r*.08, h*.58)][::1 if rich() else 2]+[(r*.045, t-.004)], BRASS, 18 if rich() else 12)
     n = 28 if rich() else 12 if lean() else 18
     f = lambda q, z, w: [(q*(1+w*(k % 2))*math.cos(2*math.pi*k/n), q*(1+w*(k % 2))*math.sin(2*math.pi*k/n), z) for k in range(n)]
     m.join(loft([f(r, b, .035), f(r*.62, t, .035)], "lightwarm", True, False, False))
     m.join(loft([f(r*.97, b, .035), f(r*.60, t, .035)], SHADE, True, False, False).flipped())
     for q, z in ((r*1.02, b), (r*.635, t))[:2 if rich() else 0 if lean() else 1]:
         m.join(lathe([(q*.965, z-.005), (q*1.03, z-.005), (q*1.03, z+.005), (q*.965, z+.005), (q*.965, z-.005)][0 if rich() else 1:None if rich() else 4], BRASS, 28 if rich() else 16))
+    if not rich():                                                      # a bar across the shade holds it on the stem
+        m.join(box(r*1.27, .006, .004, BRASS, 0, (0, 0, t-.006)))
     if rich():
         for a in (0, 120, 240):
-            m.join(rod((.004, 0, t-.004), (r*.61, 0, t-.004), .0025, BRASS, 6).turned("z", a))
+            m.join(rod((.004, 0, t-.004), (r*.63, 0, t-.004), .0025, BRASS, 6).turned("z", a))
         m.join(lathe([(.008, t-.01), (.004, t+.008), (.010, t+.018), (.007, t+.028), (0, t+.032)], BRASS, 12))
-        m.join(rod((r*.35, 0, b-.045), (r*.35, 0, b+.03), .0016, BRASS, 6)).join(lathe([(0, 0), (.005, .004), (.004, .012), (0, .016)], BRASS, 8).at(r*.35, 0, b-.06))
+        m.join(rod((r*.35, 0, b-.045), (r*.35, 0, t-.003), .0016, BRASS, 6)).join(lathe([(0, 0), (.005, .004), (.004, .012), (0, .016)], BRASS, 8).at(r*.35, 0, b-.06))
     return m
 
 
@@ -482,6 +504,7 @@ def bottle(kind="claret", glass=BOTTLE, wrap=0):
     if not rich():
         keep = [0, 1, 2, 3, 5, 6, 7, len(pr)-1] if band else [1, 2, 3, 5, 6, 8, len(pr)-1]
         pr, c = [pr[k] for k in keep], [c[min(k, len(c)-1)] for k in keep[:-1]]
+        pr[0] = (pr[0][0], 0)
     return lathe(pr, c, 16 if rich() else 8)
 
 
@@ -505,33 +528,30 @@ def tray(r=.17):
 
 
 def books_row(w, h, seed, gap=0.0):
-    """Leather-bound books standing along X, spines to +Y at y = 0, w metres of them under a shelf h metres up."""
+    """Bound books standing along X, spines to +Y at y = 0, w metres of them under a shelf h metres up. The spines are printed."""
     rng = np.random.default_rng(seed)
-    cols = [pal(c, .6) for c in ("#5A2A1E", "#2F4238", "#7A5A32", "#2C3440", "#8A7A5C", "#4A1F1F", "#3B2A20", "#6E5B45")]
-    gold, page = pal("#C2A05A", .35, .7), pal("#E4D9BF", .9)
-    m, x = Mesh(), -w/2
+    cols = [pal(c, .6) for c in ("#5A2A1E", "#2F4238", "#7A5A32", "#2C3440", "#4A1F1F", "#3B2A20")]
+    page = pal("#E4D9BF", .9)
+    m, x, last = Mesh(), -w/2, 0.0
     while True:
-        run, c = int(rng.integers(1, 7)), cols[int(rng.integers(8))]        # sets share a size and a binding
-        t, k, dp = (.022+.030*rng.random())*(1 if rich() else 3.2 if lean() else 2.3), h*(.62+.28*rng.random()), .15+.05*rng.random()
-        for _ in range(run):
-            if x+t > w/2-gap:
-                return m
-            a, b, e = x+.0008, x+t-.0008, t*.18
-            v = [(a, -dp, 0), (a, -e, 0), ((a+b)/2, 0, 0), (b, -e, 0), (b, -dp, 0)]
-            if not rich():
-                m.add([(a, -dp, 0), (a, -e, 0), (b, -e, 0), (b, -dp, 0), (a, -dp, k), (a, -e, k), (b, -e, k), (b, -dp, k)], [(1, 0, 4, 5), (3, 2, 6, 7), (4, 5, 6, 7)[::-1]], c)
-                for z0, z1, tn in ((0, k*.70, c), (k*.70, k*.76, gold), (k*.76, k, c)):
-                    m.add([(a, -e, z0), (b, -e, z0), (b, -e, z1), (a, -e, z1)], [(3, 2, 1, 0)], tn)
-                x += t
-                continue
-            m.add(v+[(p, q, k) for p, q, _ in v], [(1, 0, 5, 6), (4, 3, 8, 9)], c)
-            zs = [0, k*.13, k*.13+.004, k*.62, k*.62+.026, k*.90, k*.90+.004, k] if rich() else [0, k*.66, k*.66+.022, k]
-            strip, tone = [(p, q) for p, q, _ in v[1:4]], [c, gold, c, cols[(cols.index(c)+3) % 8], c, gold, c] if rich() else [c, gold, c]
-            vv = [(p, q, z) for z in zs for p, q in strip]
-            for i, tn in enumerate(tone):
-                m.add([vv[3*i], vv[3*i+1], vv[3*i+2], vv[3*i+3], vv[3*i+4], vv[3*i+5]], [(1, 0, 3, 4), (2, 1, 4, 5)], tn, smooth=True)
-            m.add([(a, -dp, k), (a, -e, k), ((a+b)/2, 0, k), (b, -e, k), (b, -dp, k)], [(4, 3, 2, 1, 0)], page if rng.random() < .3 else c)
+        run, sheet = int(rng.integers(3 if lean() else 1, 9 if lean() else 6)), f"spine_{int(rng.integers(1, 17)):02}"      # sets share a size and a binding
+        sw, sh = sheet_size("nocturne", sheet)
+        k = h*(.66+.26*rng.random())
+        t, dp, c = max(.018, sw/sh*k*rng.uniform(.9, 1.1)), .15+.05*rng.random(), cols[int(rng.integers(6))]
+        run = min(run, int((w/2-gap-x)/t))
+        if run < 1:
+            return m
+        for i in range(run):
+            a, b = x+.0006, x+t-.0006
+            m.join(spine("nocturne", sheet, b-a, k).turned("z", 180).at((a+b)/2, 0, 0))
+            if rich():                                                  # boards round a block of pages
+                m.add([(a, 0, k), (b, 0, k), (b, -dp, k), (a, -dp, k), (a, 0, 0), (b, 0, 0), (b, -dp, 0), (a, -dp, 0)], [(4, 0, 3, 7), (1, 5, 6, 2)], c)
+                m.add([(a, -.004, k-.004), (b, -.004, k-.004), (b, -dp, k-.004), (a, -dp, k-.004)], [(3, 2, 1, 0)][::-1], page).add([(a, 0, k), (b, 0, k), (b, -.004, k), (a, -.004, k)], [(3, 2, 1, 0)], c)
             x += t
+        if not rich():
+            a = x-run*t
+            v = [(a, 0, 0), (x, 0, 0), (x, -dp, 0), (a, -dp, 0), (a, 0, k), (x, 0, k), (x, -dp, k), (a, -dp, k)]
+            m.add(v, [(0, 4, 7, 3), (5, 1, 2, 6)], c).add(v[4:], [(3, 2, 1, 0)], pal("#84704A", .7))                  # gilt edges, gone brown
 
 
 def globe(r=.11):
@@ -558,6 +578,8 @@ def counter(w, d, z, mat=MARBLE, holes=(), thick=.035):
     o = P.rounded(w, d, .014, 3 if rich() else 1)
     e = thick/2
     ring = [[(x, y, q) for x, y in offset(o, i)] for i, q in ((.006, z-thick), (0, z-e*1.4), (0, z-e*.6), (.006, z))[0 if rich() else 1:]]
+    if not rich():
+        ring[0] = [(x, y, z-thick) for x, y, _ in ring[0]]
     m = loft(ring, mat, True, True, False)
     inner = [tuple(p) for p in offset(o, .006)]
     m.join(P.sheet(inner, [list(h) for h in holes], z, mat))
@@ -570,19 +592,20 @@ def fronts(w, h, x0, z0, d, n, drawers=0, mat="walnut"):
     """Doors, or a row of drawers over them, on the front of a cabinet at y = d."""
     m = Mesh()
     top = min(.17, h*.26) if drawers else 0
+    out = .002 if lean() else .010
     for k in range(n):
         x, cw = x0+(k-(n-1)/2)*w/n, w/n-.008
         dh = h-top-(.008 if top else 0)
         m.join(on_front(raised(cw, dh, mat), x, d, z0+dh/2))
         hx = x+cw/2*(1 if k % 2 == 0 and n > 1 else -1)*.86 if n > 1 else x+cw*.42
-        m.join(on_front(knob(), hx, d+.012, z0+dh*.80))
+        m.join(on_front(knob(), hx, d+out, z0+dh*.80))
         if rich():
             for z in (.14, .86):
                 m.join(cyl(.005, .035, BRASS, 8).at(x-(hx-x)/abs(hx-x)*(cw/2+.002), d+.010, z0+dh*z-.017))
         if top:
             m.join(on_front(raised(cw, top, mat), x, d, z0+h-top/2))
             for s in ((-1, 1) if cw > .5 else (0,)):
-                m.join(on_front(knob(), x+s*cw*.28, d+.012, z0+h-top/2))
+                m.join(on_front(knob(), x+s*cw*.28, d+out, z0+h-top/2))
     return m
 
 
@@ -594,9 +617,9 @@ def sideboard(w=1.2, h=.8, d=.42, top=MARBLE, holes=(), feet=True):
         m.join(box(w-.02, d-.02, .02, "walnut", .004, (0, 0, base-.006)))
         for a in (-1, 1):
             for b in (-1, 1):
-                m.join(turned(base-.012, .024).at(a*(w/2-.05), b*(d/2-.05), 0))
+                m.join(turned(base+.008, .024).at(a*(w/2-.05), b*(d/2-.05), 0))
     else:
-        m.join(box(w-.05, d-.09, base, DARK, 0, (0, -.02, base/2))).join(box(w-.05, .006, .016, BRASS, 0, (0, d/2-.063, base-.012)))
+        m.join(box(w-.036, d-.09, base+.02, DARK, 0, (0, -.02, base/2+.01))).join(box(w-.05, .006, .016, BRASS, 0, (0, d/2-.063, base-.012)))
     n = max(1, round(w/(.5 if rich() else .95 if lean() else .75)))
     m.join(fronts(w-.03, h-.034-base-.02, 0, base+.01, d/2, n, h > .7 and not holes))
     return m.join(counter(w+.03, d+.05, h, top, holes))
@@ -632,7 +655,7 @@ def basin(w=.8, mirror=True):
     """Wash stand: china bowl on a marble top, swan-neck tap, mirror in a brass frame."""
     m = sideboard(w, .84, .44)
     bowl = [(.055, 0), (.075, .012), (.150, .050), (.195, .105), (.200, .118), (.194, .122), (.184, .112), (.140, .060), (.06, .026), (.022, .022)]
-    m.join(lathe(bowl[1::2] if lean() else bowl, CHINA, 36 if rich() else 20).at(0, .04, .84))
+    m.join(lathe([(.075, 0)]+bowl[3::2] if lean() else bowl, CHINA, 36 if rich() else 20).at(0, .04, .84))
     m.join(lathe([(.024, .0225), (.020, .027), (.006, .025), (0, .025)], BRASS, 18).at(0, .04, .84))
     m.join(tap(.26, .13).at(0, -.165, .84))
     if rich():                                                         # soap in a dish, tooth glass
@@ -641,10 +664,10 @@ def basin(w=.8, mirror=True):
     if mirror:
         a, b = P.rounded(w*.8, .72, .10, 6 if rich() else 3), P.rounded(w*.8-.05, .67, .085, 6 if rich() else 3)
         g = P.ring(a, b, 0, .022, BRASS).join(P.slab(b, .002, .010, MIRROR))
-        m.join(on_front(g, 0, -.205, 1.50))
+        m.join(on_front(g, 0, -.205, 1.50)).join(box(w, .03, 1.09, "walnut", .004, (0, -.220, 1.375)))
         for s in (-1, 1):
             m.join(lathe([(.022, 0), (.022, .02), (.030, .03), (.034, .11), (.026, .13), (0, .135)], [BRASS]*2+["lightwarm"]*3, 14).at(s*(w*.4+.06), -.165, 1.50))
-            m.join(rod((s*(w*.4+.06), -.205, 1.507), (s*(w*.4+.06), -.165, 1.507), .008, BRASS, 8))
+            m.join(rod((s*(w*.4+.06), -.215, 1.507), (s*(w*.4+.06), -.165, 1.507), .008, BRASS, 8))
     return m
 
 
@@ -656,7 +679,9 @@ def toilet():
     m.join(loft([egg(.13, .39), egg(.09, .30), egg(.05, .26)], CHINA, True, False, False)).join(cyl(.055, .004, pal("#A9BEC0", .05), 20).at(0, 0, .262))
     lid = P.slab([(x, y) for x, y, _ in egg(.196, 0)], -.010, .010, "walnut")
     m.join(lid.moved(chain(T(0, -.185, .425), rot("x", 82), T(0, .19, 0))))
-    m.join(box(.46, .15, .82, "walnut", .008, (0, -.295, .41))).join(on_front(raised(.40, .70, "walnut"), 0, -.22, .42)).join(counter(.48, .17, .845).at(0, -.295, 0))
+    for s in (-1, 1):
+        m.join(box(.022, .060, .032, BRASS, 0, (s*.075, -.190, .430)))
+    m.join(box(.46, .15, .83, "walnut", .008, (0, -.295, .415))).join(on_front(raised(.40, .70, "walnut"), 0, -.22, .42)).join(counter(.48, .17, .845).at(0, -.295, 0))
     m.join(box(.13, .10, .05, CHINA, .012, (0, -.19, .385)))
     return m.join(cyl(.024, .010, BRASS, 18, bevel=.003).at(0, -.295, .845))
 
@@ -668,6 +693,7 @@ def shower(w=.85):
     for y in (-w/2+.012, w/2-.012):
         m.join(box(.024, .024, 1.96, BRASS, .004, (w/2-.02, y, 1.04)))
     m.join(box(.024, w, .024, BRASS, .004, (w/2-.02, 0, 2.01)))
+    m.join(box(.02, w, 2.12, MARBLE, .004, (-w/2-.008, 0, 1.06)))
     x, y = -w/2+.03, 0
     m.join(tube([(x, y, 1.0), (x, y, 2.05), (x+.26, y, 2.05), (x+.26, y, 2.0)], .011, BRASS, 12, .08))
     m.join(lathe([(0, .05), (.02, .04), (.095, .012), (.10, 0), (0, 0)][::-1], BRASS, 28).at(x+.26, y, 1.95))
@@ -706,7 +732,7 @@ def dresser(w=.6, h=.8, d=.4, rows=3):
     m = carcass(w, d, .09, h-.034)
     for a in (-1, 1):
         for b in (-1, 1):
-            m.join(turned(.085, .024).at(a*(w/2-.05), b*(d/2-.05), 0))
+            m.join(turned(.106, .024).at(a*(w/2-.05), b*(d/2-.05), 0))
     m.join(box(w-.02, d-.02, .02, "walnut", .004, (0, 0, .092)))
     z, H = .10, h-.034-.115
     for k in range(rows):
@@ -715,7 +741,7 @@ def dresser(w=.6, h=.8, d=.4, rows=3):
         for s in (-1, 1):
             x = s*w*.24
             for e in (-1, 1):
-                m.join(on_front(knob(.008), x+e*.035, d/2+.010, z+q*.58))
+                m.join(on_front(knob(.008), x+e*.035, d/2+(.001 if lean() else .009), z+q*.58))
             m.join(tube([(x-.035, d/2+.030, z+q*.58), (x-.030, d/2+.034, z+q*.58-.022), (x+.030, d/2+.034, z+q*.58-.022), (x+.035, d/2+.030, z+q*.58)], .004, BRASS, 8, .015))
         z += q
     return m.join(counter(w+.03, d+.03, h, "walnut"))
@@ -734,9 +760,9 @@ def galley(w=2.0, tall=True):
     """Kitchen run: a sink you could wash up in, a hob with its knobs, pans, and cupboards above."""
     d, h = .58, .92
     sx, hx = -w*.24, w*.24
-    sink = [(x+sx, y+.02) for x, y in P.rounded(min(.44, w*.36), .36, .05, 5)]
+    sink = [(x+sx, y+.02) for x, y in P.rounded(min(.44, w*.36), .36, .05, 2 if lean() else 5)]
     m = sideboard(w, h, d, MARBLE, [sink], False)
-    m.join(loft([[(x, y, h-.036) for x, y in sink], [(sx+(x-sx)*.95, .02+(y-.02)*.95, h-.17) for x, y in sink], [(sx+(x-sx)*.80, .02+(y-.02)*.80, h-.19) for x, y in sink]], pal("#C9CCCB", .28, .85), True, False, False))
+    m.join(loft([[(sx+(x-sx)*1.01, .02+(y-.02)*1.01, h-.02) for x, y in sink], [(sx+(x-sx)*.95, .02+(y-.02)*.95, h-.17) for x, y in sink], [(sx+(x-sx)*.80, .02+(y-.02)*.80, h-.19) for x, y in sink]], pal("#C9CCCB", .28, .85), True, False, False))
     m.join(P.slab([(sx+(x-sx)*.80, .02+(y-.02)*.80) for x, y in sink], h-.194, h-.190, pal("#C9CCCB", .28, .85))).join(lathe([(.035, 0), (.030, .003), (0, .002)], BRASS, 20).at(sx, .02, h-.189))
     m.join(tap(.28, .17).at(sx, -.205, h))
     hw = min(.50, w*.42)
@@ -745,7 +771,7 @@ def galley(w=2.0, tall=True):
     for x, y in spots:
         for q in (.075, .045):
             m.join(lathe([(q, 0), (q, .004), (q-.006, .004), (q-.006, 0)], COPPER, 28).at(x, y, h+.007))
-    m.join(pan(.075, .10).turned("z", 200).at(spots[0][0], spots[0][1], h+.011)).join(pan(.070, .05, False).turned("z", -60).at(spots[3][0], spots[3][1], h+.011))
+    m.join(pan(.075, .10).turned("z", 200).at(spots[0][0], spots[0][1], h+.009)).join(pan(.070, .05, False).turned("z", -60).at(spots[3][0], spots[3][1], h+.009))
     for k in range(4):
         m.join(on_front(lathe([(.017, 0), (.017, .014), (.013, .020), (0, .020)], BRASS, 16), hx+(k-1.5)*.07, d/2+.013, h-.065))
     if rich():
@@ -759,7 +785,7 @@ def galley(w=2.0, tall=True):
         m.join(tube([(-w*.42, -.275, 1.34), (-w*.42, -.24, 1.34), (w*.42, -.24, 1.34), (w*.42, -.275, 1.34)], .007, BRASS, 10, .02))
         for k in range(4 if lean() else max(3, round(w/.35))):                         # ladle, whisk, slice, hung from the rail
             x = -w*.38+k*.12
-            m.join(tube([(x, -.240, 1.352), (x, -.230, 1.345), (x, -.232, 1.32), (x, -.235, 1.14)], .004, BRASS, 6, .01))
+            m.join(tube([(x, -.240, 1.346), (x, -.230, 1.343), (x, -.232, 1.32), (x, -.235, 1.14)], .004, BRASS, 6, .01))
             m.join((lathe([(0, 0), (.025, .006), (.036, .03), (.033, .03), (0, .010)], COPPER, 16) if k % 2 else P.slab(P.rounded(.06, .09, .015, 3), 0, .004, STEEL).turned("x", 90)).at(x, -.235, 1.115 if k % 2 else 1.11))
     return m
 
@@ -769,7 +795,7 @@ def bar(w=2.2):
     m = box(w, .03, .98, "walnut", .004, (0, .215, .53)).join(box(w-.02, .40, .03, "walnut", 0, (0, 0, .10))).join(box(w-.02, .36, .03, "walnut", .004, (0, .01, .55)))
     for s in (-1, 1):
         m.join(box(.035, .46, 1.0, "walnut", .006, (s*(w/2-.0175), 0, .53)))
-    m.join(box(w-.04, .36, .09, DARK, 0, (0, .01, .045)))
+    m.join(box(w-.07, .36, .085, DARK, 0, (0, .01, .0425)))
     n = max(2, round(w/.62))
     for k in range(n):
         x = (k-(n-1)/2)*w/n
@@ -940,9 +966,9 @@ def curtain(h, w=.22, mat=VELVET, tied=True, back=True):
     m = cloth(v, f, mat, True, .003) if back else Mesh().add(v, f, mat, smooth=True)
     if tied and fine():
         o = [(w*.27*math.cos(t), (amp+.012)*math.sin(t), h*(.385+.012*math.cos(t))) for t in np.linspace(0, 2*math.pi, 13 if rich() else 7 if lean() else 9)]
-        m.join(tube(o, .007, BRASS, 5 if rich() else 3))
+        m.join(tube(o, .007, BRASS, 5 if rich() else 3) if not lean() else box(w*.56, 2*amp+.03, .022, BRASS, 0, (0, 0, h*.385)))
         if rich():
-            m.join(lathe([(0, 0), (.012, .01), (.010, .05), (.006, .058), (.009, .07), (0, .08)], BRASS, 8).at(w*.20, amp+.018, h*.385-.075))
+            m.join(lathe([(0, 0), (.012, .01), (.010, .05), (.006, .058), (.009, .07), (0, .08)], BRASS, 8).at(w*.20, amp+.008, h*.385-.075))
     return m
 
 
@@ -1009,7 +1035,7 @@ def halo(r=.7):
 def sconce():
     """Wall lamp: a brass plate at y = 0, a curled arm, a pleated shade that glows. z = 0 is the plate's middle."""
     m = on_front(lathe([(.045, 0), (.045, .006), (.030, .014), (.014, .020), (0, .024)], BRASS, 18), 0, 0, 0)
-    m.join(tube([(0, .015, 0), (0, .07, -.045), (0, .12, -.02), (0, .12, .03)], .007, BRASS, 8, .03)).join(lathe([(.022, .025), (.026, .032), (.012, .040), (.010, .075)], BRASS, 12).at(0, .12, 0))
+    m.join(tube([(0, .015, 0), (0, .07, -.045), (0, .12, -.02), (0, .12, .03)], .007, BRASS, 8, .03)).join(lathe([(.005, .025), (.026, .032), (.012, .040), (.010, .075), (.004, .15)], BRASS, 12).at(0, .12, 0)).join(box(.092, .005, .004, BRASS, 0, (0, .12, .148)))
     n = 16 if rich() else 10 if lean() else 12
     f = lambda q, z: [(q*(1+.04*(k % 2))*math.cos(2*math.pi*k/n), .12+q*(1+.04*(k % 2))*math.sin(2*math.pi*k/n), z) for k in range(n)]
     m.join(loft([f(.065, .07), f(.040, .17)], "lightwarm", True, False, False)).join(loft([f(.063, .07), f(.038, .17)], SHADE, True, False, False).flipped())
@@ -1073,14 +1099,23 @@ def picture(ship, x, y, z, turn, w=.8, h=.55, seed=1):
 
 def extinguisher():
     """The kit's extinguisher in its bracket. The wall is at y = 0, the bottle in front of it at +Y, its foot at z = 0."""
-    m = P.extinguisher().turned("z", 180).at(0, .098, .008)
+    m = P.extinguisher().turned("z", 180).at(0, .098, .008) if not lean() else plain_bottle().at(0, .098, .008)
     m.join(box(.10, .014, .46, "walnut", .005, (0, .007, .26)))
     for z in (.10, .34):
         m.join(lathe([(.0765, z), (.0800, z), (.0800, z+.022), (.0765, z+.022)], BRASS, 28).at(0, .098, .008)).join(box(.05, .024, .022, BRASS, .002, (0, .018, z+.019)))
     m.join(box(.09, .17, .006, BRASS, .002, (0, .095, .004)))
-    for z in (.05, .47):
+    for z in (.05, .47) if not lean() else ():
         m.join(on_front(cyl(.008, .003, BRASS, 10), 0, .014, z))
     return m
+
+
+def plain_bottle():
+    """The same extinguisher with fewer faces, for the liner's long walls."""
+    m = spin([(.050, 0), (.0695, .02), (.0695, .40), (.050, .445), (.021, .463), (.021, .48)], [P.RED]*4+[BRASS], 12)
+    m.join(P.lathe([(.0708, .10), (.0708, .235)], CHINA, 8, arc=110).turned("z", 35)).join(P.lathe([(.0716, .207), (.0716, .230)], BLACK, 8, arc=110).turned("z", 35))
+    m.join(box(.030, .026, .040, BRASS, 0, (0, 0, .500))).join(on_front(cyl(.0145, .012, CHINA, 8), 0, .012, .497))
+    m.join(box(.105, .022, .006, BLACK, 0, (-.055, 0, .525)).turned("y", 0)).join(box(.10, .020, .006, BLACK, 0, (-.055, 0, .500)))
+    return m.join(P.tube([(.012, 0, .494), (.080, 0, .485), (.090, 0, .40), (.086, 0, .16)], .009, BLACK, 5)).join(cyl(.014, .05, BLACK, 6).at(.086, 0, .115))
 
 
 def trunk(color="#6E4A33", s=1.1, h=1.05):
@@ -1096,7 +1131,7 @@ def trunk(color="#6E4A33", s=1.1, h=1.05):
             for z in (h-.03,) if lean() else (.03, h-.03):
                 m.join(box(.10, .10, .07, BRASS, .012, (a*(s/2-.044), b*(s/2-.044), z)))
     for x in (-s*.24, s*.24):                                          # straps right round, with buckles
-        m.join(box(.05, s+.006, h-.10, LEATHER, .003, (x, 0, h/2))).join(box(.05, s-.04, .006, LEATHER, 0, (x, 0, h-.012)))
+        m.join(box(.05, s+.006, h-.10, LEATHER, .003, (x, 0, h/2+math.copysign(.006, x)))).join(box(.05, s-.04, .006, LEATHER, 0, (x, math.copysign(.006, x), h-.012)))
         for a in (-1, 1) if rich() else ():
             g = P.ring(P.rounded(.075, .055, .01, 2), P.rounded(.052, .034, .006, 2), 0, .008, BRASS)
             m.join(on_front(g, x, s/2+.003, h*.62) if a > 0 else on_front(g, x, s/2+.003, h*.62).turned("z", 180))
@@ -1146,7 +1181,7 @@ def controls(w, h=.17):
         if rich():
             m.join(cyl(r, .050, "glassclear", 10).at(x, .012, -.021))
         for z in (-.037, .028):
-            m.join(cyl(r*1.12, .015, BRASS, 7).at(x, .012, z))
+            m.join(cyl(r*1.12, .015, BRASS, 7).at(x, .012, z)) if not lean() else None
     x0 = fw/2+.03
     room = w/2-x0-.02
     for k, c in enumerate(("lightgreen", "lightgreen", "lightamber")):
@@ -1198,7 +1233,7 @@ def machine(kind, w=.7, h=1.5, d=.5):
         for k in range(int((w-.16)/q)):
             m.join(box(q*.58, .006, .045, DARK, 0, (-w/2+.08+q*(.29+k), d/2-.0135, .05)))
     tall = h > 1.8
-    cw = min(w-2*t-.02, .9)
+    cw = min(w-2*t+.006, .9)
     top = h-.05-ch                                                      # lower edge of the control strip
     zc = 1.42 if tall else top+ch/2
     if tall:                                                            # on its own post, where a hand can reach it
@@ -1235,7 +1270,7 @@ def _works(kind, W, H, D):
             if kind == "reactor":
                 vh = H*.80
                 m.join(vessel(r, vh, BRASS, COPPER, "lightamber").at(x, 0, 0))
-                m.join(lathe([(r*.42, 0), (r*.42, .02), (r*.34, .03)], STEEL, 20).at(x, 0, vh-.012))
+                m.join(lathe([(r*.42, 0), (r*.42, .04), (r*.34, .05)], STEEL, 20).at(x, 0, vh-.035))
                 for i in range(3 if W < 1.5 else 5):                    # control rods and their cables
                     a = 2*math.pi*i/(3 if W < 1.5 else 5)+.5
                     px, py = x+r*.24*math.cos(a), r*.24*math.sin(a)
@@ -1321,7 +1356,7 @@ def _works(kind, W, H, D):
             x = (k-(k4-1)/2)*W/k4
             c = (BRASS, COPPER)[k % 2]
             m.join(tube([(x, -D*.18, H*.12), (x, D*.08, H*.12+q), (x, D*.08, H*.86-q), (x, -D*.18, H*.86)], q, c, 12, .07))
-            for z in (H*.28, H*.70):                                     # flanged joints
+            for z in (H*.28, H*.70)[:1 if lean() else 2]:                                     # flanged joints
                 m.join(lathe([(q, z-.014), (q*1.9, z-.014), (q*1.9, z+.014), (q, z+.014)], STEEL, 18).at(x, D*.08, 0))
                 if not lean():
                     m.join(parts.bolts([(x+a, D*.08+b, z+.014) for a, b, _ in parts.round_about(q*1.5, 6 if rich() else 4)], .004, .006, BRASS, False))
@@ -1334,6 +1369,8 @@ def _works(kind, W, H, D):
         for k in range(rows):
             z = .012+k*u+u/2
             m.join(box(W, D*.80, u-.014, DARK, .004, (0, -.01, z)))
+            for s in (-1, 1):                                            # runners in the cabinet's sides
+                m.join(box(.026, D*.74, .014, STEEL, 0, (s*(W/2+.007), -.01, z)))
             y = D*.40-.01
             m.join(box(W-.02, .010, u-.03, pal("#8B8576", .4, .5), .003, (0, y+.004, z)))
             for s in (-1, 1):
@@ -1347,7 +1384,7 @@ def _works(kind, W, H, D):
                 m.join(on_front(gauge(min(.045, u*.28), 100), -W*.24, y, z)).join(on_front(gauge(min(.045, u*.28), 20), -W*.06, y, z))
             else:
                 for j in range(9):
-                    m.join(box(W*.40, .004, .004, BLACK, 0, (-W*.12, y, z-u*.24+j*u*.06)))
+                    m.join(box(W*.40, .005, .005, BLACK, 0, (-W*.12, y, z-u*.24+j*u*.06)))
             for j in range(4):
                 m.join(on_front(lathe([(.011, 0), (.010, .014), (0, .015)], BRASS, 12), W*(.12+.075*j), y, z-u*.16))
                 m.join(on_front(lathe([(.006, 0), (.005, .004), (0, .005)], "lightgreen" if (j+k) % 4 else "lightamber", 8), W*(.12+.075*j), y, z+u*.14))
