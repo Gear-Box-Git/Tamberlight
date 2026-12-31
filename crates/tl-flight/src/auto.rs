@@ -36,7 +36,7 @@ struct Bearing {
 
 fn bearing(pos: DVec3, frame: FrameId, gravity: DVec3, pad: &LandingTarget) -> Bearing {
     // In a moon's frame the ground curves; on a station it is flat.
-    let round = matches!(frame, FrameId::Body(_)) && gravity.length() > 0.5 && pad.pos.dot(gravity) < 0.0;
+    let round = matches!(frame, FrameId::Body(_)) && gravity.length() > 0.5 && pos.dot(gravity) < 0.0;
     if !round {
         let off = pad.pos - pos;
         let flat = off.reject_from_normalized(pad.up);
@@ -52,7 +52,7 @@ fn bearing(pos: DVec3, frame: FrameId, gravity: DVec3, pad: &LandingTarget) -> B
     let flat = off.reject_from_normalized(up);
     Bearing {
         up,
-        towards: flat.normalize_or(pad.heading),
+        towards: flat.try_normalize().unwrap_or_else(|| up.any_orthonormal_vector()),
         range: up.angle_between(pad.pos.normalize()) * pad.pos.length(),
         height: pos.length() - pad.pos.length(),
     }
@@ -136,7 +136,7 @@ pub fn guide_line(state: &ShipState, env: &Env, count: usize) -> Vec<DVec3> {
             if round {
                 let radius = pad.pos.length();
                 let back = pad.pos.normalize();
-                let away = b.up.reject_from_normalized(back).normalize_or_zero();
+                let away = b.up.reject_from_normalized(back).try_normalize().unwrap_or(back.any_orthonormal_vector());
                 let turn = range / radius;
                 (back * turn.cos() + away * turn.sin()) * (radius + height)
             } else {
@@ -181,6 +181,12 @@ pub fn land(state: &ShipState, env: &Env, spec: &ShipSpec, held: &PilotInput) ->
     let level_vel = vel.reject_from_normalized(b.up);
     let near = b.range < HOVER_RANGE && level_vel.length() < 140.0;
     let share = wing_share(&flow, env, spec, mass);
+    let lift = spec.lift.as_ref().map_or(0.0, |l| l.engine.thrust * state.condition.lift);
+    if spec.wing.is_some() && lift < mass * env.gravity.length() * 1.1 {
+        // Nothing to hover on, so land like an aeroplane.
+        glide(state, env, spec, &pad, &flow, &mut out);
+        return Some(out);
+    }
     if near || spec.wing.is_none() && b.range < HOVER_RANGE * 2.0 {
         settle(state, env, spec, &pad, &b, &mut out);
     } else if share > 1.4 && b.height > 60.0 {
@@ -258,8 +264,14 @@ fn cruise(state: &ShipState, env: &Env, spec: &ShipSpec, b: &Bearing, flow: &Flo
     out.gear_down = false;
     out.assists.landing = false;
     fly(state, spec, b.up, flow, climb, bank, out);
-    let want = line_speed(b.range, b.height);
+    let mut want = line_speed(b.range, b.height);
     let mass = state.mass(spec);
+    let turn = speed * speed / env.gravity.length().max(1.0);
+    if vel.normalize().dot(b.towards) < 0.7 && b.range < turn * 2.5 {
+        // Too fast to turn onto a pad this close: slow down first.
+        let share = wing_share(flow, env, spec, mass).max(0.01);
+        want = want.min((1.5 * speed / share.sqrt()).max(110.0));
+    }
     let ask = (want - speed) * 0.3 + env.gravity.length() * climb.sin();
     if ask > 0.0 || speed < want {
         // Drag at a middling lift-to-drag ratio, then correct.
@@ -355,6 +367,15 @@ fn glide(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, flo
         let slope = (b.height - 60.0) / b.range;
         out.translate.z = ((slope - 0.2) / 0.13).clamp(0.0, 1.0);
         climb -= 0.10 * out.translate.z;
+    }
+    if !state.faults.engines_dead && state.fuel > 0.0 && feet > 90.0 && b.height < b.range / 5.0 + 100.0 {
+        // Engines still push: fly level at a good speed until the pad is a fair glide away.
+        let speed = good.max(90.0);
+        climb = ((b.range / 5.0 + 100.0 - b.height) / 2000.0).clamp(0.0, 0.12);
+        let mass = state.mass(spec);
+        out.translate.z = 0.0;
+        out.throttle = ((speed - flow.speed) * 0.3 + gravity * (climb + 0.17)) * mass / spec.main.thrust;
+        out.throttle = out.throttle.clamp(0.0, 1.0);
     }
     // Flare: sink dies away with height.
     if feet < 90.0 {
