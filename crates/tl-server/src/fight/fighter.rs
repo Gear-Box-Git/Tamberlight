@@ -31,6 +31,7 @@ pub enum Stored {
     Gun(Gun),
     Piece(Piece),
     Part(String),
+    Blade(String),
 }
 
 /// What dying does not take, what it does, and what waits at home.

@@ -629,6 +629,7 @@ impl<S: Storage> Game<S> {
         let (say, moves) = fight.take_out();
         self.fight = Some(fight);
         for (who, pose) in moves {
+            self.drop_crate(who);
             self.move_person(who, pose);
         }
         for s in say {
@@ -639,6 +640,13 @@ impl<S: Storage> Game<S> {
             }
         }
         Some(result)
+    }
+    /// What they carry stays where they are.
+    fn drop_crate(&mut self, who: AccountId) {
+        let ctx = Ctx::new(TxId(rand::random()), self.now);
+        if let Err(e) = self.with_crates(|w, jobs, near, _| w.let_go(jobs, near, ctx, who)) {
+            log("letting go of a crate", e);
+        }
     }
     fn with_crates<R>(&mut self, f: impl FnOnce(&mut Work, &mut Jobs<S>, &Near, &mut u64) -> R) -> R {
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
@@ -2120,6 +2128,12 @@ impl<S: Storage> Game<S> {
                 feet.iter().for_each(|(who, foot)| f.moved(*who, foot));
                 f.after(h);
             });
+            let carriers: Vec<_> = self.work.crates().filter_map(|(_, c)| c.held).collect();
+            for who in carriers {
+                if self.fight.as_ref().is_some_and(|f| !f.at_controls(who)) {
+                    self.drop_crate(who);
+                }
+            }
         }
         self.use_tools(&walks);
         let ids: Vec<_> = self.ships.keys().copied().collect();
