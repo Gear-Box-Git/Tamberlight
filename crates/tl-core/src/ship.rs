@@ -49,6 +49,8 @@ impl Default for Assists {
 pub struct ShipVisible {
     pub mode: FlightMode,
     pub throttle: f32,
+    /// Lift engine output, 0..=1.
+    pub lift: f32,
     /// 0 stowed, 1 fully out.
     pub gear: f32,
     pub panels: f32,

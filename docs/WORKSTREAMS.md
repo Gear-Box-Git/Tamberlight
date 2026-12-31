@@ -10,15 +10,17 @@ Eleven tracks (A to K). Each owns its folders outright: nobody else edits them. 
 | **B. Flight** | `crates/tl-flight`, `data/ships` | Space and air model for winged and VTOL ships, heat, stall, wind, glide, hover fuel cost, long burn, assists, autoland |
 | **C. World** | `crates/tl-world`, `client/world`, `data/world` | Tamber system, Oru terrain and sky, Ondra, day and night, wind field, Ring and Vantry positions |
 | **D. Server** | `crates/tl-server`, `crates/tl-net`, `crates/tl-store` | 4-player server, prediction and correction, areas, saving, reconnect, self-host package |
-| **E. People** | `crates/tl-foot`, `client/character`, `art/character`, `assets/character` | Body, first and third person, walk, run, climb, swim, zero-g, doors, seats, ladders, carrying, two suit layers |
-| **F. Ships** | `art/ships`, `assets/ships`, `client/ships` | Tern inside and out with moving parts and detail levels; ship kit for the other 20 |
-| **G. Places** | `art/places`, `assets/places`, `client/places` | Corrin hangar and flat, Vantry pad, street and clinic |
-| **H. Interface** | `client/ui`, `assets/fonts` | HUD, cockpit screens, wrist device, menus, settings, remapping, subtitles |
+| **E. People** | `crates/tl-foot`, `client/character`, `art/character`, `client/assets/character` | Body, first and third person, walk, run, climb, swim, zero-g, doors, seats, ladders, carrying, two suit layers |
+| **F. Ships** | `art/ships`, `client/assets/ships`, `client/ships` | Tern inside and out with moving parts and detail levels; ship kit for the other 20 |
+| **G. Places** | `art/places`, `client/assets/places`, `client/places` | Corrin hangar and flat, Vantry pad, street and clinic |
+| **H. Interface** | `client/ui`, `client/assets/fonts` | HUD, cockpit screens, wrist device, menus, settings, remapping, subtitles |
 | **I. Jobs and money** | `crates/tl-jobs`, `crates/tl-ledger`, `data/jobs`, `data/goods`, `data/dialogue` | First delivery with guide, escrow ledger, crates, tower lines, contract framework |
-| **J. Sound and effects** | `art/audio`, `assets/audio`, `client/audio`, `client/vfx` | Tern engine, silence to roar, re-entry glow, dust, footsteps, two music themes |
+| **J. Sound and effects** | `art/audio`, `client/assets/audio`, `client/audio`, `client/vfx` | Tern engine, silence to roar, re-entry glow, dust, footsteps, two music themes |
 | **K. Testing** | `crates/tl-bots`, `tests`, `tools/check` | Bot plays the whole delivery, bad networks, soak, animation checks, captures beside artifact pictures |
 
 A starts first, by a few hours at most. Everyone else can begin at once against `tl-core`, because each crate and model can be built and tested alone.
+
+Finished models, sound and fonts live inside the Godot project, in `client/assets`, so `res://assets/ships/tern.glb` is the same file on every system. No copying or links. Commit the small `.import` file Godot writes next to each one.
 
 ## What crosses a boundary
 
