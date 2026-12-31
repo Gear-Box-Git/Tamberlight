@@ -83,10 +83,12 @@ These arrive reliably and in order. What changes many times a second goes in the
 Computer-run ships, people and loose objects that are not in `ships`, `people` or `work`:
 
 1. Take their ids from `self.new_id()`.
-2. In `look_around`, add those in range to `seen`, and send their `Spawn` where the other kinds do. Whatever is not in `known` is never sent, and that is also the defence against map cheats.
-3. In `snapshot`, add an `EntityState` for each one in `me.known`.
+2. In `Game::list`, call `all.add` with a `Kind` and an `EntityState` for each one, every tick. Use `add_hidden` for something only some players have found.
+3. In `look_around`, send its `Spawn` where the other kinds do.
 
-The server scale thread is about to move those two functions into a module of their own. Keep your part to one call in each, so that it can be moved.
+`sight.rs` decides from that list who is told about what, and how often. A player is never sent anything they could not see, which is also the defence against map cheats, so do not send its place in a message of your own.
+
+Something people bump into also goes in `Game::around`, which `step_person` gets. The client must build the same list (`Crates` in `tl-client/src/doors.rs` does it for crates), or players will jerk whenever they touch it.
 
 ## People and ships coming and going
 
