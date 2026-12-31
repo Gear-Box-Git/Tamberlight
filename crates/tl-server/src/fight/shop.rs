@@ -20,8 +20,7 @@ const MOST_STORED: usize = 60;
 
 impl Fight {
     fn sells(&self, i: usize, point: &str) -> Result<&[Ware], Refusal> {
-        let place = scene()[i].name;
-        self.data.shelves.iter().find(|s| s.place == place && s.point == point).map(|s| s.sells.as_slice()).ok_or(Refusal::Invalid)
+        self.data.sells(scene()[i].name, point).ok_or(Refusal::Invalid)
     }
 
     pub(super) fn browse(&mut self, h: &mut Here, who: AccountId, target: EntityId, point: &str) -> Result<(), Refusal> {
@@ -176,7 +175,9 @@ impl Fight {
 
     /// At any shelf of theirs.
     pub(super) fn at_a_shelf(&self, h: &Here, who: AccountId) -> Result<(), Refusal> {
-        let near = self.data.shelves.iter().any(|s| scene().iter().zip(h.buildings).any(|(b, id)| b.name == s.place && self.at_point(h, who, *id, &s.point).is_ok()));
+        let near = scene().iter().zip(h.buildings).any(|(b, id)| {
+            b.place.points.iter().any(|p| self.data.sells(b.name, &p.name).is_some() && self.at_point(h, who, *id, &p.name).is_ok())
+        });
         if near { Ok(()) } else { Err(Refusal::TooFar) }
     }
 
