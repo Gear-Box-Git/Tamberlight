@@ -177,6 +177,14 @@ class Work(S.Suit):
         L2 = S.laplacian(Q2, len(W2))
         for _ in range(14):
             W2 = .5 * W2 + .5 * (L2 @ W2)
+        # Under the arms the cloth hangs in a pouch that would turn inside out when the arm comes forward or up.
+        def pit(wide):
+            far = [np.linalg.norm(B2 - J["upperarm_" + sd] - np.array([sx * .009, -.105, 0]) * self.k, axis=1) for sd, sx in (("l", -1), ("r", 1))]
+            return np.exp(-(np.minimum(*far) / (wide * self.k)) ** 2)[:, None]
+        near, wider = pit(.055), pit(.080)
+        for _ in range(80):
+            C2 = C2 + .6 * near * (L2 @ C2 - C2)
+            W2 = W2 + .6 * wider * (L2 @ W2 - W2)
         self.C2, self.W2 = C2, W2 / W2.sum(1, keepdims=True)
         first = self.canon is self
         self.B3 = m3 @ B2 if first else self.canon.B3
@@ -689,8 +697,7 @@ class Work(S.Suit):
             for f in self.under:
                 hid[f] = True
             hid |= self.B3[self.Q3][..., 1].max(1) < self.boot_top - .045        # inside the boots
-            left = np.where(self.B3[self.Q3].mean(1)[:, 0] < 0)[0]
-            self.shown = ~hid[left]
+            self.shown = ~hid[self.left_faces]
         for p in self.parts:
             if p.name in ("cloth_l", "cloth_r"):
                 F = c.halves[p.name[-1]][0][c.shown]

@@ -14,6 +14,7 @@ opusic-c = "1.6"
 postcard = { version = "1", features = ["alloc", "use-std"] }
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 rand = "0.9"
+rayon = "1"
 rcgen = { version = "0.14", default-features = false, features = ["ring"] }
 ring = "0.17"
 ron = "0.10"

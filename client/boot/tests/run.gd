@@ -15,6 +15,7 @@ class Things:
 	var crates := {}
 	var goods := {}
 	var people := {}
+	var players := {}
 	var locks := {}
 
 
@@ -51,6 +52,15 @@ func _run() -> void:
 	vantry.set_point("door_clinic", 1.0, 0.0)
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Shut the door"])
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door + Vector3(0, 0, 9)), [])
+
+	# A fort's gate, by someone who arrives outside it.
+	var fort := Place.new()
+	fort.place = "ostrell_canyon_fort"
+	fort.position = Vector3(0, 0, 3000)
+	all.add_child(fort)
+	all.places[5] = fort
+	expect(offer(hands, me, -1, Vector3(1.5, 0, 3000 - 42.0), Vector3(3.4, 0, 3000 - 37.8)), ["Open the gate"])
+	expect(hands.press(me, -1, use), {"type": "Interact", "target": 5, "point": "bay_gate"})
 
 	# The pilot's seat, only from inside the ship.
 	var seat: Vector3 = tern.global_transform * tern.data.seat("pilot")["pos"]
@@ -141,6 +151,8 @@ func _run() -> void:
 	me["deals"] = {"open": true}
 	expect(offer(hands, me, -1, counter + Vector3(0, 0, 1), counter), ["Buy and sell"])
 	expect(hands.press(me, -1, use), {"screen": "trade"})
+	expect(offer(hands, me, -1, other.position + Vector3(0, 0, 2), other.position), []) # a guard
+	all.players[4] = true
 	expect(offer(hands, me, -1, other.position + Vector3(0, 0, 2), other.position), ["Trade with them"])
 	expect(hands.press(me, -1, use), {"type": "Deal", "value": {"type": "Swap", "with": 4}})
 	var freight := CargoCrate.create("food_tonne")

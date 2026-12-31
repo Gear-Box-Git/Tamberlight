@@ -97,6 +97,7 @@ func _run() -> void:
 	_walls()
 	_flying()
 	_landing()
+	_ships_meet()
 	_thrusters()
 	_levers()
 	await _warnings()
@@ -193,6 +194,36 @@ func _walls() -> void:
 	game.me["pilot"]["translate"] = [0.0, 0.0, 0.0]
 	report(1.0)
 	ok(loop(ShipKnocks, "knock/scrape") == 0.0, "and stops when let go")
+
+
+## Far from any port, going round the sun at 30 km/s.
+func _ships_meet() -> void:
+	const SUN := {"type": "System"}
+	var speed := Vector3(0, 0, -30000)
+	game.spawned.emit(20, {"kind": {"type": "Ship", "model": "pick"}})
+	var tell := func(ours: Vector3, theirs: Vector3, apart: float) -> Array[String]:
+		played.clear()
+		for one: Array in [[10, ours, 0.0], [20, theirs, apart]]:
+			var v: Vector3 = one[1] + speed
+			game.state_changed.emit(one[0], {"ship": ship.duplicate(true), "pose": {"frame": SUN, "pos": [2.0e11 + one[2], 0.0, 0.0], "rot": [0.0, 0.0, 0.0, 1.0]},
+				"vel": {"linear": [v.x, v.y, v.z], "angular": [0.0, 0.0, 0.0]}, "speed": v.length(), "air_density": 0.0})
+		pass_time(STEP)
+		return knocks(played)
+	ship["lift"] = 0.0
+	for i in 20:
+		tell.call(Vector3(3, 0, 0), Vector3.ZERO, 20.0)
+	ok(tell.call(Vector3(3, 0, 0), Vector3.ZERO, 18.0).is_empty(), "coming up to another ship is silent")
+	var hit: Array = tell.call(Vector3(1.0, 0, 0), Vector3(1.3, 0, 0), 18.0)
+	ok("knock/hull" in hit, "running into another ship is heard: %s" % [hit])
+	ok(tell.call(Vector3(1.0, 0, 0), Vector3(1.3, 0, 0), 18.1).is_empty(), "once")
+	for i in 20:
+		tell.call(Vector3(3, 0, 0), Vector3.ZERO, 900.0)
+	ok(tell.call(Vector3(1.0, 0, 0), Vector3(1.3, 0, 0), 900.0).is_empty(), "far apart nothing touched")
+	for i in 20:
+		tell.call(Vector3(0, 0, 0), Vector3.ZERO, 18.0)
+	ok(tell.call(Vector3(-2.0, 0, 0), Vector3.ZERO, 18.0).is_empty(), "backing off is no knock")
+	game.despawned.emit(20)
+	report(1.0)
 
 
 func _flying() -> void:

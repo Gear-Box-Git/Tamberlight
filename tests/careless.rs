@@ -179,7 +179,7 @@ impl Sim {
     }
     /// The game as it is when a delivery first gets this far.
     fn get_to(&mut self, what: &str, done: impl Fn(&Sim) -> bool) {
-        assert!(self.bot_until(1500.0, done), "never got to {what}: {:?} {:?}", self.pilot.stage, self.pilot.refusals);
+        assert!(self.bot_until(1500.0, done), "never got to {what}: {:?} {:?}, step {:?}, player at {:.2?}, ship at {:.1?}", self.pilot.stage, self.pilot.refusals, self.pilot.job_stage, self.foot(ME).map(|f| (scene()[0].pose.rot.inverse() * (f.pos - scene()[0].pose.pos), f.stance, f.carrying)), self.in_hangar());
     }
     fn stage(&mut self, stage: Stage) {
         self.get_to(&format!("{stage:?}"), |s| s.pilot.stage == stage);
@@ -302,6 +302,8 @@ impl Sim {
         self.wait(1.0);
         let s = self.ship();
         if said.is_ok() && s.hull > 0.0 && s.fuel > 0.0 {
+            // Whoever flies on starts afresh from where she stands now.
+            self.drop_line();
             return Ok(());
         }
         Err(format!("{why}, and the tow says {said:?}: hull {:.2}, fuel {:.0}, at {:.0?}, hangar {:?}", s.hull, s.fuel, s.pose, self.in_hangar().map(|h| (h.0, h.1.round()))))
@@ -318,6 +320,7 @@ impl Sim {
         let (mut tried, mut lost, mut towed) = (0, 0, 0);
         // Long enough to get back to the seat from anywhere aboard or beside the ship.
         for _ in 0..40 {
+            self.leave_lock();
             let was = self.ship().pose;
             let step = self.pilot.job_stage;
             let quiet = self.pilot.position();
@@ -697,6 +700,30 @@ const ALL: &[(&str, u64, Mishap)] = &[
 ];
 
 impl Sim {
+    /// From Vantry's pumps to the plotted way back to Corrin.
+    fn go_home(&mut self) -> Result<(), String> {
+        let ship = self.ship_id();
+        let vantry = scene().iter().position(|b| b.name == "vantry").unwrap();
+        let pump = scene()[vantry].place.points.iter().find(|p| p.name.starts_with("term_fuel")).ok_or("no pump")?;
+        self.stand_at(vantry, pump.at + DVec3::Y * 0.05);
+        let target = self.building(vantry);
+        // Refused with a full tank.
+        let _ = self.ask(Action::Interact { target, point: pump.name.clone() });
+        self.stand_aboard(DVec3::new(0.0, 1.15, -16.4));
+        self.ask(Action::Interact { target: ship, point: "seat_pilot".into() }).map_err(|e| format!("no seat: {e:?}"))?;
+        self.hail(body::VANTRY);
+        let up = self.up();
+        self.push(120.0, up, 800.0);
+        // Straight up on the main engines until there is no air.
+        while self.ship().fuel > 0.0 && self.ship().hull > 0.0 && self.ship().pose.frame == FrameId::Body(body::ORU) {
+            let turn = DVec3::NEG_Z.cross(self.ship().pose.rot.inverse() * self.up());
+            self.fly(0.2, PilotInput { rotate: turn.clamp_length_max(1.0), throttle: 1.0, mode: FlightMode::Air, ..Default::default() });
+            if self.ask(Action::PlotBurn { to: Some(body::CORRIN) }).is_ok() {
+                return Ok(());
+            }
+        }
+        Err(format!("no way home, {:.0} m up, fuel {:.0}, hull {:.2}; refused {:?}", self.ship().pose.pos.length() - ground(self), self.ship().fuel, self.ship().hull, self.refused))
+    }
     fn give_up(&mut self) {
         self.game.jobs().player(ME).unwrap();
         let _ = self.ask(Action::ListJobs);
@@ -752,6 +779,19 @@ assert_eq!(offers, Some((vec!["first_delivery".to_string()], 0)), "offered again
         self.stand_at(0, at + DVec3::X * 1.1);
         self.ask(Action::Place { pose: scene()[0].out(at, glam::DQuat::IDENTITY), strap: false }).unwrap();
         self.wait(1.0);
+    }
+    /// The bot doesn't know the airlock. Whoever stands in it opens the inner door, which waits for the air.
+    fn leave_lock(&mut self) {
+        let ship = self.ship_id();
+        let there = self.foot(ME).is_some_and(|f| f.frame == FrameId::Interior(ship) && f.pos.y < -1.0 && f.pos.z < -13.9);
+        let open = self.news.iter().rev().find_map(|e| match e {
+            GameEvent::PointChanged { target, point, open } if *target == ship && point == "door_airlock" => Some(*open > 0.5),
+            _ => None,
+        });
+        if there && open != Some(true) {
+            let _ = self.ask(Action::Interact { target: ship, point: "door_airlock".into() });
+            self.wait(10.0);
+        }
     }
     /// Whether someone aboard can open a way out.
     fn way_out(&mut self) -> String {
@@ -834,23 +874,24 @@ struct Told {
     seed: u64,
     /// Seconds until paid, or why it never was.
     end: Result<f64, String>,
-    /// The ship ended with no hull or no fuel.
-    dead: bool,
     faults: Vec<String>,
 }
 
 fn run(name: &str, seed: u64, body: impl Fn(&mut Sim, &mut Rng)) -> Told {
     let (mut s, mut rng) = (Sim::new(), Rng(seed));
     body(&mut s, &mut rng);
-    let end = s.recover();
-    let dead = s.ship().hull <= 0.0 || s.ship().fuel <= 0.0;
+    let mut end = s.recover();
+    // The first job starts at Corrin. Somebody without it, down at Vantry, has to fly home for it.
+    if end.is_err() && s.pilot.job_stage == Some(0) && s.ship().pose.frame == FrameId::Body(body::ORU) {
+        end = s.go_home().map(|_| s.now as f64 / 30.0);
+    }
     let end = end.map_err(|e| format!("{e}; way out: {}", s.way_out()));
     drop(s.game);
     let mut faults = s.faults;
     if let Err(e) = tl_ledger::Ledger::open(s.disk).unwrap().audit() {
         faults.push(format!("books wrong: {e}"));
     }
-    Told { name: name.into(), seed, end, dead, faults }
+    Told { name: name.into(), seed, end, faults }
 }
 
 type Case = (String, u64, Box<dyn Fn(&mut Sim, &mut Rng) + Send + Sync>);
@@ -866,7 +907,7 @@ fn run_all(cases: Vec<Case>) -> Vec<Told> {
             let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&name, seed, &body)));
             let told = ran.unwrap_or_else(|e| {
                 let why = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
-                Told { name: name.clone(), seed, end: Err(format!("broke: {why}")), dead: false, faults: vec![] }
+                Told { name: name.clone(), seed, end: Err(format!("broke: {why}")), faults: vec![] }
             });
             println!("{} [{}]: {:?}{}", told.name, told.seed, told.end, told.faults.iter().map(|f| format!("\n    {f}")).collect::<String>());
             out.push(told);
@@ -884,21 +925,13 @@ fn sample<T>(all: Vec<T>) -> Vec<T> {
     all.into_iter().step_by(every).collect()
 }
 
-/// These may leave the ship wrecked or dry, and there is no tow yet (issue to come from the server track).
-/// Nobody can go on from there. When there is a tow, empty this list.
-const WRECKS: &[&str] = &[];
-/// Known faults, each with a test of its own below.
-// The first: a tow to Corrin leaves too little fuel to get to Vantry, every time.
-const STUCK: &[&str] = &["burned with too little fuel left to land", "gives the job up over Oru", "gives the job up at Vantry"];
-
 #[test]
 fn whatever_a_beginner_does_somebody_sensible_can_still_deliver() {
     let cases = ALL.iter().flat_map(|(name, seeds, f)| (0..*seeds).map(move |seed| (name.to_string(), seed, Box::new(*f) as _)));
     let mut wrong = vec![];
     for t in run_all(sample(cases.collect())) {
         wrong.extend(t.faults.iter().map(|f| format!("{} [{}]: {f}", t.name, t.seed)));
-        let known = t.dead && WRECKS.contains(&t.name.as_str()) || STUCK.contains(&t.name.as_str());
-        if let (Err(e), false) = (&t.end, known) {
+        if let Err(e) = &t.end {
             wrong.push(format!("{} [{}]: {e}", t.name, t.seed));
         }
     }
@@ -943,25 +976,10 @@ fn after_the_first_delivery_the_ship_can_go_home() {
     let mut s = Sim::new();
     s.stage(Stage::Paid);
     s.wire.cut();
-    let ship = s.ship_id();
-    s.stand_aboard(DVec3::new(0.0, 1.15, -16.4));
-    s.ask(Action::Interact { target: ship, point: "seat_pilot".into() }).unwrap();
-    s.hail(body::VANTRY);
-    let up = s.up();
-    s.push(60.0, up, 300.0);
-    // Straight up on the main engines until there is no air.
-    while s.ship().fuel > 0.0 && s.ship().pose.frame == FrameId::Body(body::ORU) {
-        let turn = DVec3::NEG_Z.cross(s.ship().pose.rot.inverse() * s.up());
-        s.fly(10.0, PilotInput { rotate: turn.clamp_length_max(1.0), throttle: 1.0, mode: FlightMode::Air, ..Default::default() });
-        if s.ask(Action::PlotBurn { to: Some(body::CORRIN) }).is_ok() {
-            return;
-        }
-    }
-    panic!("ran dry {:.0} m up; refused {:?}", s.ship().pose.pos.length() - ground(&s), s.refused);
+    s.go_home().unwrap();
 }
 
 #[test]
-#[ignore = "known fault: four parked ships fill Corrin for ever, and whoever comes fifth has no hangar"]
 fn a_fifth_player_can_play() {
     let mut s = Sim::new();
     for i in 0..4 {
@@ -981,7 +999,6 @@ fn a_fifth_player_can_play() {
 }
 
 #[test]
-#[ignore = "known fault: walls push a banked ship down through the hangar floor"]
 fn a_ship_does_not_go_through_the_floor() {
     for seed in 0..3 {
         let (mut s, mut rng) = (Sim::new(), Rng(seed));
@@ -1007,7 +1024,6 @@ fn wreck() -> Sim {
 }
 
 #[test]
-#[ignore = "known fault: outer doors open only for a ship on its legs, so a wreck holds its crew for ever"]
 fn a_wreck_lets_its_crew_out() {
     let mut s = wreck();
     s.wait(30.0);
@@ -1016,7 +1032,6 @@ fn a_wreck_lets_its_crew_out() {
 }
 
 #[test]
-#[ignore = "known fault: once the pilot has left the game, passengers in flight can neither fly nor get out"]
 fn a_passenger_is_not_marooned_when_the_pilot_quits() {
     let mut s = Sim::new();
     outside(&mut s);
@@ -1028,4 +1043,18 @@ fn a_passenger_is_not_marooned_when_the_pilot_quits() {
     s.wait(10.0);
     let seat = s.ask_as(FRIEND, Action::Interact { target: ship, point: "seat_pilot".into() });
     assert_eq!(seat, Ok(()));
+}
+
+/// A server ticks thirty times a second for everybody, and nobody's getting up may hold the others up.
+#[test]
+fn getting_up_holds_nobody_up() {
+    let mut s = Sim::new();
+    s.get_to("the seat", |s| s.flying());
+    s.wire.cut();
+    let from = std::time::Instant::now();
+    s.ask(Action::LeaveSeat).unwrap();
+    s.tick();
+    let took = from.elapsed().as_secs_f64();
+    // Debug builds are some ten times slower.
+    assert!(took < if cfg!(debug_assertions) { 0.5 } else { 0.05 }, "{took:.3} s");
 }

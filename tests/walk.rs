@@ -138,6 +138,7 @@ fn animate(rig: &Rig, walk: &[Tick], open: &CabinDoors) -> Vec<Frame> {
                 look_yaw: vis.look_yaw,
                 look_pitch: vis.look_pitch,
                 ladder: None,
+                flat_hands: false,
                 left_hand: None,
                 right_hand: None,
                 seat_height: 0.45,

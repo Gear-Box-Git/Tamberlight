@@ -1,0 +1,39 @@
+{
+ "size": [2048, 1920],
+ "sheets": {
+  "reef_intake": {"mm": [205, 280], "uv": [0.003906, 0.004167, 0.164062, 0.2375], "paper": "#EEE6D2", "text": "Clinic intake Frost, two toes bed 1 Cough tea, bed 2 Hook in thumb out Won’t say bed 3 Brought soup not ill Frosty nose bed 4 Nobody is turned away. Mind the step."},
+  "reef_goods": {"mm": [205, 280], "uv": [0.171875, 0.004167, 0.332031, 0.2375], "paper": "#EEE6D2", "text": "Goods in Blankets 40 Blankets, counted 38 Lamp oil 6 tins Seed pearl 1 bag Copper wire 200 m Pump seals 12 Mystery box 1 Count the blankets again. Kindly."},
+  "reef_storm": {"mm": [205, 280], "uv": [0.339844, 0.004167, 0.5, 0.2375], "paper": "#EEE6D2", "text": "Storm watch 0200 wind 40 0400 wind 65 0600 cannot see pad 0800 cannot see hand 1000 wind 50 1200 pad is back If you can read this, it is not a storm."},
+  "stack_noodles": {"mm": [205, 280], "uv": [0.507812, 0.004167, 0.667969, 0.2375], "paper": "#EEE6D2", "text": "Noodle orders Table 1 2 broth Table 2 1 egg, 1 not Table 4 6 dumplings Table 4 6 more Table 5 just tea Box A9 the usual Cat no Box A9 has not paid since the lift broke."},
+  "stack_radio": {"mm": [205, 280], "uv": [0.675781, 0.004167, 0.835938, 0.2375], "paper": "#EEE6D2", "text": "Radio watch 0010 quiet 0125 hauler, lost 0140 hauler, found 0300 a song, badly 0415 quiet 0530 Commons, for Per Per: ring your sister."},
+  "ost_kit": {"mm": [205, 280], "uv": [0.003906, 0.245833, 0.164062, 0.479167], "paper": "#EEE6D2", "text": "Kit check Helmets 8 of 8 Suits 8 of 8 Air bottles 16 of 16 Lamps 7 of 8 Rope 2 x 50 m Flares 24 Gloves, pairs 7 and a half One is still one short."},
+  "ost_issued": {"mm": [205, 280], "uv": [0.171875, 0.245833, 0.332031, 0.479167], "paper": "#EEE6D2", "text": "Items issued Boots, size 9 Private Lunt Boots, size 9 Private Lunt Lamp Cpl. Adair Blanket Sgt. Voss Tin opener whole mess Boots, size 10 Private Lunt Sign it out. Bring it back. In that order."},
+  "ost_triage": {"mm": [205, 280], "uv": [0.339844, 0.245833, 0.5, 0.479167], "paper": "#EEE6D2", "text": "Triage Breathing badly NOW Bleeding now Burn, arm soon Broken wrist soon Sand in eye wash, wait Shouting can wait Loud ones can wait. Go to the quiet ones."},
+  "ost_manifest": {"mm": [205, 280], "uv": [0.507812, 0.245833, 0.667969, 0.479167], "paper": "#EEE6D2", "text": "Ship manifest Medicine 4 crates Air filters 6 crates Drinking water 8 crates Machine parts 3 crates Passengers 2 Goat, declared 1 Load agrees with papers. For once."},
+  "ost_fines": {"mm": [205, 280], "uv": [0.675781, 0.245833, 0.835938, 0.479167], "paper": "#EEE6D2", "text": "Fines Reckless landing 250 Trespass 300 Fleeing a stop 1 000 Assault 1 200 Smuggling 1 500 Pay here. We give receipts."},
+  "ost_watch": {"mm": [205, 280], "uv": [0.003906, 0.4875, 0.164062, 0.720833], "paper": "#EEE6D2", "text": "Watch rota 0000 to 0400 Lunt 0400 to 0800 Adair 0800 to 1200 Voss 1200 to 1600 Okoro 1600 to 2000 Lunt 2000 to 2400 Adair Swap with a name, not a nod."},
+  "lan_crates": {"mm": [205, 280], "uv": [0.171875, 0.4875, 0.332031, 0.720833], "paper": "#EEE6D2", "text": "Crates picked House 1, lettuce 31 House 2, tomato 24 House 3, beans 19 House 4, berries 6 Berries, eaten some A light crate means somebody was hungry."},
+  "lan_snow": {"mm": [205, 280], "uv": [0.339844, 0.4875, 0.5, 0.720833], "paper": "#EEE6D2", "text": "Snow log Day 1 12 cm Day 2 30 cm Day 3 door stuck Day 4 window door Day 5 9 cm Day 6 clear, minus 90 The robin is back. Nobody knows how."},
+  "lan_visits": {"mm": [205, 280], "uv": [0.507812, 0.4875, 0.667969, 0.720833], "paper": "#EEE6D2", "text": "Visits Bed 1 her brother Bed 2 his whole crew Bed 3 nobody yet Bed 3 me Bed 4 a dog Bed 5 gone home! Ten minutes each. Longer if they laugh."},
+  "pat_crew": {"mm": [205, 280], "uv": [0.675781, 0.4875, 0.835938, 0.720833], "paper": "#EEE6D2", "text": "Crew Pilot Moss Engine Big Rafe Pump Little Rafe Cook who loses Doctor the book Cat Captain If your name is not here, write it."},
+  "bur_tab": {"mm": [205, 280], "uv": [0.003906, 0.729167, 0.164062, 0.9625], "paper": "#EEE6D2", "text": "Bar tab Tilda 3 Rue 3, same 3 The Osei boy 1, small Two haulers 8 Uncle Wick see over Philippa never pays Uncle Wick’s goes on a new page."},
+  "bur_arrivals": {"mm": [205, 280], "uv": [0.171875, 0.729167, 0.332031, 0.9625], "paper": "#EEE6D2", "text": "Arrivals Hauler, Hale ore, 2 in Stray needs pump Cousin Osk again Clinic ship one hour Hauler, Oru flour! Boots off before you say hello."},
+  "bur_heard": {"mm": [205, 280], "uv": [0.339844, 0.729167, 0.5, 0.9625], "paper": "#EEE6D2", "text": "Sounds heard 0105 pump, 3 knocks 0220 pipe, 4 knocks 0221 pipe, 4 knocks 0350 rock settling 0412 somebody snoring 0500 5 knocks Five knocks. Told Philippa."},
+  "bur_listen": {"mm": [205, 280], "uv": [0.507812, 0.729167, 0.667969, 0.9625], "paper": "#EEE6D2", "text": "Tonight’s listening 2000 Corrin weather 2100 Vantry tower 2200 the Grindstone 2300 nothing, nicely 0000 the far band 0100 change ears Write down what you hear, not what you think."},
+  "sick_chart": {"mm": [170, 220], "uv": [0.675781, 0.729167, 0.841797, 0.958333], "paper": "#EEEEE6", "text": "Bed 2 Fever gone on day 5. Asked for pie on day 6. Give pie."},
+  "cottage_1": {"mm": [28, 210], "uv": [0.849609, 0.729167, 0.876953, 0.947917], "paper": "#2E4A3A", "text": "What the Frost Left"},
+  "cottage_2": {"mm": [28, 210], "uv": [0.884766, 0.729167, 0.912109, 0.947917], "paper": "#8A5A2E", "text": "SOIL, AND HOW TO TALK TO IT"},
+  "cottage_3": {"mm": [28, 210], "uv": [0.919922, 0.729167, 0.947266, 0.947917], "paper": "#8E3A2E", "text": "Forty Pies"},
+  "cottage_4": {"mm": [28, 210], "uv": [0.955078, 0.729167, 0.982422, 0.947917], "paper": "#2A3A56", "text": "THE NIGHT GARDENER"}
+ },
+ "patches": {
+  "back": [0.847656, 0.008334],
+  "tape": [0.847656, 0.025],
+  "steel": [0.847656, 0.041666],
+  "pin_red": [0.847656, 0.058333],
+  "pin_blue": [0.847656, 0.075],
+  "pin_yellow": [0.847656, 0.091666],
+  "pin_green": [0.847656, 0.108333],
+  "pin_white": [0.847656, 0.125]
+ }
+}

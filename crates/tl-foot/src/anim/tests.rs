@@ -56,6 +56,7 @@ fn standing() -> AnimInput {
         look_yaw: 0.0,
         look_pitch: 0.0,
         ladder: None,
+        flat_hands: false,
         left_hand: None,
         right_hand: None,
         seat_height: 0.45,

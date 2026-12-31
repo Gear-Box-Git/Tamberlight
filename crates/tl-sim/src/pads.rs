@@ -1,7 +1,7 @@
 use crate::docks::ports;
 use crate::scene::scene;
 use tl_core::{FrameId, Pose, Tick, Velocity};
-use tl_flight::{auto, LandingTarget};
+use tl_flight::{auto, LandingTarget, ShipSpec};
 use tl_world::{body, Environment, World};
 
 /// Where ships stand, on the floor and facing out, in the station's own frame: the home hangars
@@ -16,6 +16,20 @@ pub fn pads(station: u16) -> Vec<Pose> {
         pads.map(|s| b.out(s.at, s.rot()))
     });
     spots.collect()
+}
+
+/// The longest and widest ship that goes into a home hangar, metres.
+const HANGAR: (f64, f64) = (55.0, 40.0);
+/// From one pad at Vantry to the next. A longer ship stands on two, or against the buildings.
+const VANTRY_PAD: f64 = 64.0;
+
+/// Whether the pads of a station are big enough for a ship.
+pub fn pad_fits(station: u16, spec: &ShipSpec) -> bool {
+    match station {
+        body::CORRIN => spec.size.x <= HANGAR.0 && spec.size.z <= HANGAR.1,
+        body::VANTRY => spec.size.x.max(spec.size.z) <= VANTRY_PAD,
+        _ => true,
+    }
 }
 
 /// Everywhere a tower can send a ship: the pads, then the docking ports, which face out.

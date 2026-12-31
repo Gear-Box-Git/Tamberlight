@@ -435,11 +435,13 @@ impl Patch {
         // Loose stones near the edge would hang over it.
         let origin = piece.origin;
         let id = piece.id;
-        piece.props.retain(|p| {
+        let stays = |p: &crate::terrain::Prop| {
             let dir = (origin + p.at.as_dvec3()).normalize();
             let at = id.locate(dir);
             let clear = self.points.iter().filter(|q| q.2.is_none()).all(|q| q.0.distance_squared(at) > 0.3);
             clear && !matches!(self.surface(at, dir), Some(None))
-        });
+        };
+        piece.props.retain(stays);
+        piece.boulders.retain(stays);
     }
 }

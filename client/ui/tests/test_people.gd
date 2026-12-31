@@ -63,6 +63,15 @@ func _press(s: UiPeopleScreen, words: String) -> void:
 	check(false, "no button '%s' in %s" % [words, _buttons(s)])
 
 
+## The first such button in the page itself, not under it.
+func _press_in(s: UiPeopleScreen, words: String) -> void:
+	for c: Button in s._detail.find_children("*", "Button", true, false):
+		if c.text == words:
+			c.pressed.emit()
+			return
+	check(false, "no button '%s' in the page" % words)
+
+
 func _asked(s: UiPeopleScreen) -> Variant:
 	return s.link.game.asked[-1] if not s.link.game.asked.is_empty() else null
 
@@ -242,6 +251,12 @@ func test_a_mentor_is_asked_for_found_and_rated() -> void:
 	_press(s, "Stop teaching")
 	same(_asked(s), {"type": "Teach", "value": false}, "no more students")
 	s.link._on_reply(1, "")
+	_press_in(s, "Take off")
+	same(_asked(s), {"type": "WearLook", "value": {"look": "patch_first_lesson", "on": false}}, "one is on")
+	s.link._on_reply(1, "")
+	_press_in(s, "Put on")
+	same(_asked(s), {"type": "WearLook", "value": {"look": "paint_training_stripes", "on": true}}, "the first of the others")
+	s.link._on_reply(1, "")
 	_go(s, UiPeopleScreen.LESSONS, "taught:3")
 	_press(s, "5, very good")
 	same(_asked(s), {"type": "Rate", "who": 3, "stars": 5}, "rates")
@@ -275,4 +290,5 @@ func test_lesson_news_has_words() -> void:
 	var rules := FileAccess.get_file_as_string("res://../data/social/social.ron")
 	for look: String in UiWords.LOOKS:
 		check(rules.contains('"%s"' % look), look)
+		check(EarnedLooks.one([look], look.get_slice("_", 0)) == look, look + " can be worn")
 	same(UiWords.lesson({"type": "Earned", "look": "jacket_instructor"})[0], "You earned something for teaching: Instructor's jacket", "named")

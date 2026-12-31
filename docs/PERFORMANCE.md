@@ -54,6 +54,10 @@ for freezes.
 
 It fails if a view is over budget. Add `why=1` to see what the shadows go to, or `out=/tmp/shots tall=432` for pictures.
 
+`python tools/build/build.py --views` counts all 13, one at a time. It runs every night (`long-tests.yml`) and stops no
+build. Views still over budget have their own limits, a little above today's counts, in `FOR_NOW` in `view_costs.gd`.
+When a view gets lighter, lower its limit.
+
 ## Shadows
 
 Each material of a thing costs a draw in each shadow pass. So places and ships get a second mesh as they are imported,
