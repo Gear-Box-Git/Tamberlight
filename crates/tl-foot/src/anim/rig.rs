@@ -1,3 +1,4 @@
+use super::shell::Shells;
 use glam::Vec3;
 
 macro_rules! bones {
@@ -72,6 +73,8 @@ bones! {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rig {
     pub rest: Vec<Vec3>,
+    /// How thick they are, clothes and all.
+    pub shells: Shells,
 }
 
 /// A model that would walk, reach or look the wrong way.
@@ -91,7 +94,11 @@ impl Rig {
         if rest.len() != BONES.len() {
             return Err(WrongRig("a bone is missing"));
         }
-        let r = Self { rest };
+        let size = rest[Bone::ThighL as usize].y / 0.93;
+        let r = Self {
+            rest,
+            shells: Shells::usual(size),
+        };
         let check = [
             (
                 r.at(Bone::BallL).z < r.at(Bone::FootL).z
