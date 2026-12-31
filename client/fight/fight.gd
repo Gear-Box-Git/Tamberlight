@@ -15,6 +15,7 @@ const COUNTERS := ["shelf", "suit_locker", "workbench", "range"]
 const HELPLESS := ["Down", "Pressing", "Still"]
 const NO_HANDS := {"raised": 0.0, "aimed": 0.0, "sway": 0.0, "cone": 0.0, "heat": 0.0, "loaded": 0, "spare": 0, "jammed": false, "reloading": false, "winded": 0.0}
 
+var _me := -1
 var on := false
 var kit := {"guns": [], "in_hand": null, "worn": [], "blade": null, "thrown": [], "dressings": 0, "supplies": 0, "weight_kg": 0.0, "limit_kg": 0.0}
 var hands := NO_HANDS.duplicate()
@@ -71,8 +72,12 @@ func _ready() -> void:
 	add_child(hud)
 	Game.event.connect(_on_event)
 	Game.despawned.connect(func(id: int) -> void: people.forget(id))
-	Game.connected.connect(func(_you: int) -> void: _forget())
-	Game.disconnected.connect(func(_why: String) -> void: _forget())
+	Game.connected.connect(func(you: int) -> void:
+		_forget()
+		_me = you)
+	Game.disconnected.connect(func(_why: String) -> void:
+		_forget()
+		_me = -1)
 
 
 ## What the server says again on joining must not be left over from before.
@@ -93,8 +98,9 @@ func _forget() -> void:
 	_show()
 
 
+## Asked many times a frame, so it is kept.
 func me() -> int:
-	return Game.local_state().get("id", -1)
+	return _me
 
 
 func is_down() -> bool:
@@ -467,6 +473,8 @@ func _on_event(event: Dictionary) -> void:
 			if people.how(e["who"]) == "Up" and e["how"] in HELPLESS:
 				fx.fell(e["who"])
 			people.set_how(e["who"], e["how"])
+			if e["who"] == mine and e["how"] in HELPLESS:
+				doing = {} # the server says nothing more of work that a fall ended
 		"Wanted":
 			people.set_wanted(e["who"], e["wanted"])
 	_show()

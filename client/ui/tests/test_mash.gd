@@ -48,6 +48,7 @@ func _shake(ui: UiRoot) -> void:
 			else: UiDemo.fill(s, ["foot", "air", "space"][rng.randi_range(0, 2)])
 			for k in ["jobs", "offers", "crew", "person", "ship", "landing", "burn", "places", "money", "money_log", "objective", "prompts", "markers"]:
 				now[k] = s.get(k)
+			now["story"] = Everywhere._tales(rng.randf() < 0.5)
 		7: now["wick"] = [{}, UiDemo.wick(rng.randf()), {"dark_s": 3.0}][rng.randi_range(0, 2)]
 		8: tree.root.size = Everywhere.SIZES[rng.randi_range(0, Everywhere.SIZES.size() - 1)]
 		9: now["ship"] = {"hull": rng.randf() - 0.2, "mode": ["Air", "Work", "Travel"][rng.randi_range(0, 2)]}

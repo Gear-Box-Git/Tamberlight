@@ -201,7 +201,7 @@ fn five_colluders_cannot_raise_the_tax_or_live_off_bounties() {
     let mut wallets: BTreeMap<AccountId, i64> = BTreeMap::new();
     let days = 30;
     for t in (0..days * DAY).step_by(30) {
-        prison.release(t);
+        prison.release(t, |_| true);
         let (x, y, z) = (p(next(5)), p(next(5)), p(next(5)));
         if prison.left(x, t).is_none() && x != y {
             let c = [Crime::Murder, Crime::Piracy, Crime::ShipTheft][next(3) as usize];
@@ -435,8 +435,8 @@ fn time_passes_offline_and_work_shortens_it() {
     assert_eq!(total(&pr), before, "favours move time, never make it");
     assert!(pr.favour(p(1), p(2), 6, 0).is_err());
     assert!(pr.favour(p(1), p(1), 1, 0).is_err());
-    assert_eq!(pr.release(19 * MINUTE).len(), 0);
-    assert_eq!(pr.release(20 * MINUTE).len(), 4);
+    assert_eq!(pr.release(19 * MINUTE, |_| true).len(), 0);
+    assert_eq!(pr.release(20 * MINUTE, |_| true).len(), 4);
 }
 
 #[test]

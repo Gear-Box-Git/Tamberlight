@@ -14,6 +14,22 @@ use tl_core::{
 use tl_ledger::{parcel::Parcel, Storage};
 use tl_match::{Call, Limits, Refused, ShardId, Shards, Standing, Tie, Ties, Why};
 
+/// Nobody knows anybody yet, and nothing keeps anyone where they are.
+pub struct Strangers;
+impl Ties for Strangers {
+    fn tie(&self, _: AccountId, _: AccountId) -> Option<Tie> {
+        None
+    }
+    fn blocked(&self, _: AccountId, _: AccountId) -> bool {
+        false
+    }
+}
+impl People for Strangers {
+    fn held(&self, _: AccountId, _: u64) -> Option<Why> {
+        None
+    }
+}
+
 /// What the rest of the game knows about people, apart from whether they can move just now.
 pub trait People: Ties {
     /// See [`Standing::held`].
@@ -47,13 +63,15 @@ impl<S: Storage, P: People> Standing for Asked<'_, S, P> {
 pub struct Cluster<S> {
     games: BTreeMap<ShardId, Game<S>>,
     shards: Shards,
+    limits: Limits,
     now: u64,
+    tidied: u64,
 }
 
 impl<S: Storage> Cluster<S> {
     /// Finishes every move that was under way when the program stopped.
     pub fn new(games: Vec<Game<S>>, limits: Limits) -> Self {
-        let mut c = Self { games: (0..).map(ShardId).zip(games).collect(), shards: Shards::new(limits), now: 0 };
+        let mut c = Self { games: (0..).map(ShardId).zip(games).collect(), shards: Shards::new(limits), limits, now: 0, tidied: 0 };
         let latest = c.games.values().map(Game::tick).max().unwrap_or_default();
         for (id, g) in &mut c.games {
             g.catch_up(latest);
@@ -87,11 +105,42 @@ impl<S: Storage> Cluster<S> {
 
     /// Somebody connected. Puts them with the people they know, if they and theirs can go there.
     pub fn join(&mut self, who: AccountId, name: &str, people: &impl People) -> Result<ShardId, Refusal> {
+        let had: Vec<_> = self.games.iter().filter(|(_, g)| g.has(who)).map(|(id, _)| *id).collect();
+        let result = self.find_place(who, name, people);
+        if result.is_err() {
+            // Nobody is left standing here for someone who was not let in.
+            self.games.iter_mut().filter(|(id, _)| !had.contains(id)).for_each(|(_, g)| g.quit(who));
+            self.shards.quit(who);
+        }
+        result
+    }
+
+    fn find_place(&mut self, who: AccountId, name: &str, people: &impl People) -> Result<ShardId, Refusal> {
         let home = self.home(who);
+        if let Some(home) = home {
+            self.shards.was_on(who, home);
+        }
+        if self.now >= self.tidied + 60 {
+            self.tidied = self.now;
+            self.shards.tidy(&Asked { games: &self.games, people }, self.now);
+        }
         if home.is_none() && self.on_the_way(who) {
             return Err(Refusal::Busy);
         }
-        let place = self.shards.place(&[who], &Asked { games: &self.games, people }, self.now);
+        let mut place = self.shards.place(&[who], &Asked { games: &self.games, people }, self.now);
+        if !home.and_then(|h| self.game(h)).is_some_and(|g| g.has(who)) {
+            // Someone who dropped out a while ago may have to make room.
+            let ids: Vec<_> = self.games.keys().copied().collect();
+            for id in ids {
+                if place != Err(Refused::Full) {
+                    break;
+                }
+                if self.games.get_mut(&id).is_some_and(|g| g.free_a_place()) {
+                    self.shards.let_go(id);
+                    place = self.shards.place(&[who], &Asked { games: &self.games, people }, self.now);
+                }
+            }
+        }
         // Whatever is full, there is always a way back to one's own ship.
         let want = match (place, home) {
             (Ok(id), _) => id,
@@ -106,7 +155,12 @@ impl<S: Storage> Cluster<S> {
                 if !g.has(who) {
                     g.join(who, name)?;
                 }
-                self.carry(&[who], home, want)?
+                let at = self.carry(&[who], home, want)?;
+                // Their ship cannot come along, and there is no room where it is.
+                if at == home && self.shards.players(home) >= self.limits.players + self.limits.over {
+                    return Err(Refusal::NoSpace);
+                }
+                at
             }
         };
         self.shards.stay(who, to);
@@ -118,7 +172,7 @@ impl<S: Storage> Cluster<S> {
         if let Some(g) = self.games.values_mut().find(|g| g.has(who)) {
             if on_purpose { g.quit(who) } else { g.leave(who) }
         }
-        self.shards.left(who, self.now);
+        if on_purpose { self.shards.quit(who) } else { self.shards.left(who, self.now) }
     }
 
     pub fn request(&mut self, who: AccountId, tx: TxId, action: Action) -> Result<(), Refusal> {

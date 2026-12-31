@@ -59,8 +59,6 @@ pub enum Berth {
 
 /// Half a pad's longer side has to be more than this for a Tern, metres.
 const TERN: f64 = 10.0;
-/// The longest and widest ship that goes into a home hangar, metres.
-const HANGAR: (f64, f64) = (55.0, 40.0);
 
 const RING: &str = "Corrin Ring";
 const VANTRY: &str = "Vantry";
@@ -90,7 +88,7 @@ pub fn spots(world: &World) -> Vec<Spot> {
     inside(
         find("vantry"),
         VANTRY,
-        &[("arrive_1", "Port"), ("npc_street_1", "Street"), ("term_jobs_vantry", "Job board"), ("npc_clinic", "Clinic"), ("term_port", "Port desk"), ("seam_1", "Mining cutting"), ("term_fuel", "Fuel pump")],
+        &[("arrive_1", "Port"), ("npc_street_1", "Street"), ("term_jobs_vantry", "Job board"), ("npc_clinic", "Clinic"), ("term_gunsmith", "Gunsmith"), ("term_outfitter", "Suits and armour"), ("term_port", "Port desk"), ("seam_1", "Mining cutting"), ("term_fuel", "Fuel pump")],
     );
     for (station, name, group) in [(body::CORRIN, "Hangar", RING), (body::VANTRY, "Pad", VANTRY)] {
         for pad in 0..pads(station).len() as u16 {
@@ -184,7 +182,7 @@ fn standing(b: &Built, name: &str) -> Option<Pose> {
 impl Berth {
     /// Whether a ship of this size can be there.
     pub fn fits(&self, spec: &ShipSpec) -> bool {
-        !matches!(self, Self::Pad { station: body::CORRIN, .. }) || (spec.size.x <= HANGAR.0 && spec.size.z <= HANGAR.1)
+        !matches!(self, Self::Pad { station, .. } if !crate::pad_fits(*station, spec))
     }
 
     /// A new ship there, fuelled and whole, in the frame that ships there use. `None` if that pad

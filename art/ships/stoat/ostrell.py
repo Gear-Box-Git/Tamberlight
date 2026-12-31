@@ -413,7 +413,7 @@ def pike(k=1.0, length=1.3):
 
 def turret(ship, name, at, w, guns, k, down=False, h=None, facing=0, points=None, low=-10):
     """Faceted turret on the roof, or under the belly. guns: x offsets. points: the hardpoint in data/systems
-    for each gun, or None. The game aims it: see ship.turret."""
+    for each gun, or None, or a single one for them all. The game aims it: see ship.turret."""
     x, y, z = at
     s = -1 if down else 1
     h = h or w*.42
@@ -433,6 +433,8 @@ def turret(ship, name, at, w, guns, k, down=False, h=None, facing=0, points=None
     g = ship.part(f"turret_{name}_guns", tuple(np.add(at, piv)), base.name)
     for gx in guns:
         g.join(rotary(k).at(gx, 0, 0).moved(f))
+    if points and len(points) == 1:                             # several barrels, one hardpoint: it fires from between them
+        guns = (0,)
     named = [(p.replace(" ", "_"), tuple((f @ np.array([x, 0, 0, 0]))[:3])) for p, x in zip(points or [name], guns) if p]
     ship.turret(f"turret_{name}", base, g, 1.72*k, rest=tuple((f @ np.array([0, 1, 0, 0]))[:3]), up=(0, 0, s), low=low, guns=named)
     return base

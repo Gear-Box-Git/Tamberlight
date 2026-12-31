@@ -78,6 +78,13 @@ def rails(p):
             p.put("pt_rail", (APRON_X - 0.2, 0, s * (3.0 + 21.0 * (i + 0.5) / 6)), yaw=-90, scale=(3.5 / 3.87, 1, 1))
 
 
+def flood(p, at, to):
+    """Light thrown across a pad from the head of a mast."""
+    at, to = np.array(at, float), np.array(to, float)
+    aim = to - at
+    p.light(at, "#FFDCAE", 18.0, 48, spot=62, aim=aim / np.linalg.norm(aim), far=400)
+
+
 def dress(p):
     for i in range(24):
         t = math.radians(15 * i + 7.5)
@@ -118,6 +125,8 @@ def dress(p):
         p.put(f"pt_stall_{k}", (33.4, 0, z), yaw=-90)
     for x, z in ((25.5, -21.5), (34.8, -7.2), (34.8, 7.4), (28.0, 23.2)):
         p.put("pt_mast", (x, 0, z), yaw=-90 if abs(z) < 10 else (0 if z < 0 else 180))
+        if abs(z) > 10:
+            flood(p, (x, 7.7, z), (0, 0, 0))
     for z in (-6.6, 6.6):
         p.light((33.0, 7.5, z), "#FFC98A", 2.0, 14, far=250)
     p.light((24.8, 3.0, 17.5), "#FFC98A", 1.2, 8, far=120)
@@ -223,6 +232,10 @@ def side_pads(p):
         for i in range(20):
             t = math.radians(18 * i + 9)
             p.put("pt_deck_lamp", c + (22.8 * math.cos(t), 0, 22.8 * math.sin(t)), solid=False)
+        for q in (-1, 1):  # two masts on the wall's side, out of the way of ships
+            x, z = 24.3 * math.cos(math.radians(24)), 24.3 * math.sin(math.radians(24)) * q
+            p.put("pt_mast", c + (x, 0, z), yaw=-90)
+            flood(p, c + (x - 0.9, 7.7, z), c)
         p.put("pt_fuel_dolly", c + (6, 0, s * 22.4), yaw=4 if s > 0 else 184)
         p.point(f"term_fuel_{num}", "terminal", c + (3.0, 0, s * 20.8), 2.0, label="Fuel pump")
         p.put("pr_cone", c + (11, 0, s * 19.5), yaw=20)
