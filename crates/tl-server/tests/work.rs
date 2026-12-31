@@ -567,6 +567,19 @@ fn own_crate(g: &mut Game, who: AccountId, site: &str, n: u32) -> ItemId {
     tl_jobs::crate_id(tx(&name).tx)
 }
 
+/// Corrin has two hangars alike. Goods with no job come out in the one their owner stands in.
+#[test]
+fn bought_goods_come_out_near_their_owner() {
+    for (n, home) in [origin(0), origin(1)].into_iter().enumerate() {
+        let mut g = open(&MemoryStorage::default(), 1).unwrap();
+        g.stand(ANN, Pose { pos: DVec3::new(10.0, 0.0, 0.0), ..home }.out_of_frame(home));
+        own_crate(&mut g, ANN, "corrin.hangar", n as u32);
+        let c = g.the_crate().1;
+        assert!(c.pose.into_frame(&home, c.pose.frame).pos.distance(DVec3::new(18.4, 0.0, 3.2)) < 0.01, "hangar {n}");
+        g.check();
+    }
+}
+
 #[test]
 fn a_crate_swapped_from_hand_to_hand_changes_carrier() {
     let mut g = open(&MemoryStorage::default(), 1).unwrap();

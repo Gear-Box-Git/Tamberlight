@@ -21,6 +21,11 @@ pub fn crate_id(tx: TxId) -> ItemId {
     ItemId(derive_id("pack", &[tx.0]))
 }
 
+/// The id of crate `n`, from 0, that a [`Jobs::buy_from_market`] request made.
+pub fn bought_id(tx: TxId, n: u32) -> ItemId {
+    ItemId(derive_id("bought", &[tx.0, n.into()]))
+}
+
 /// For sale at a stall. The item waits behind the counter.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Listing {
@@ -61,6 +66,12 @@ pub struct Side {
     pub credits: i64,
     pub items: Vec<ItemId>,
     agreed: bool,
+}
+
+impl Side {
+    pub fn agreed(&self) -> bool {
+        self.agreed
+    }
 }
 
 /// Two people trading face to face. Any change clears both agreements, so nobody can switch the
@@ -337,6 +348,58 @@ impl<S: Storage> Jobs<S> {
         c.paid.push((seller, net));
         c.notices.push(Notice::CrateGone { item });
         self.save_sale(ctx.tx, c)
+    }
+
+    /// Buys crates from a shop that keeps loose goods. `sale` holds the shop's own entries: the goods
+    /// out of its warehouse, and `gross` from the buyer to its till. The crates are put `at` a site
+    /// or aboard a ship, with ids from [`bought_id`]; the server checks first that they fit. If the answer is `AlreadyApplied`, throw the shop's changes away.
+    #[allow(clippy::too_many_arguments)]
+    pub fn buy_from_market(&mut self, ctx: Ctx, buyer: AccountId, good: &str, crates: u32, at: Place, sale: Vec<Entry>, gross: i64) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let real = match &at {
+            Place::Site(site) => self.content.sites.contains_key(site),
+            Place::Ship(ship) => self.ship(*ship).is_ok(),
+            _ => false,
+        };
+        let known = real && self.content.goods.contains_key(good) && self.players.contains_key(&buyer);
+        if !known || !(1..=MOST_SWAPPED as u32).contains(&crates) || gross < 0 {
+            return Err(Refusal::Invalid.into());
+        }
+        let mut c = Change::with(ctx.records);
+        c.entries = sale;
+        c.paid.push((buyer, -gross));
+        for n in 0..crates {
+            let item = bought_id(ctx.tx, n);
+            c.entries.extend(Entry::item(Holder::wallet(MINT), Holder::new(buyer, at.clone()), item));
+            c.items.insert(item, Some(ItemInfo::new(ItemKind::Crate { good: good.to_owned(), job: None })));
+            c.notices.push(match &at {
+                Place::Site(site) => Notice::CrateAppeared { item, good: good.to_owned(), site: site.clone() },
+                _ => Notice::CrateMoved { item },
+            });
+        }
+        self.save_sale(ctx.tx, c)
+    }
+
+    /// Dock hands carry a crate from the quay into a ship, or out of it to a site, for someone who
+    /// could have carried it. `ship` comes with how many crates it can hold. Two saves, and repeating the
+    /// request finishes a half-done one.
+    pub fn shift(&mut self, ctx: Ctx, who: AccountId, item: ItemId, ship: Option<(ItemId, usize)>, site: &str) -> Result<Outcome, JobError> {
+        let (up, down) = (derive_id("shift.up", &[ctx.tx.0]), derive_id("shift.down", &[ctx.tx.0]));
+        if self.repeated(TxId(down))? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        self.pick_up(Ctx::new(TxId(up), ctx.now), who, item)?;
+        let down = Ctx { tx: TxId(down), ..ctx };
+        let done = match ship {
+            Some((ship, room)) => self.load(down, who, item, ship, room)?,
+            None => self.set_down(down, who, item, Some(site))?,
+        };
+        if self.items.contains_key(&item) {
+            self.notices.insert(0, Notice::CrateMoved { item });
+        }
+        Ok(done)
     }
 
     /// Puts an item that stands at a site on sale there. The listing's id is [`deal_id`] of the request.

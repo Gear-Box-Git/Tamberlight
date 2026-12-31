@@ -209,6 +209,9 @@ impl Work {
         let c = self.crates.get(&id).ok_or(Refusal::Gone)?;
         let me = around.person(who).filter(|_| around.hands_free(who)).ok_or(Refusal::NotAllowed)?;
         self.reaches(around, &me, middle(&c.pose, c.edge), &c.pose)?;
+        if jobs.content().goods.get(&c.good).is_some_and(|g| !g.by_hand) {
+            return Err(Refusal::NotAllowed.into());
+        }
         // Where it was, in case the server stops while it is in someone's hands.
         ctx.records.push(record(c.item, &c.pose, false, around));
         jobs.pick_up(ctx, who, c.item)?;
@@ -463,7 +466,9 @@ impl Work {
         let known = saved.and_then(|s| Some((restore(s, around)?, s.strapped)));
         let known = known.or_else(|| old.map(|id| (self.crates[&id].pose, self.crates[&id].strapped)));
         let leader = job.and_then(|j| jobs.job(j)).map(|j| j.leader);
-        let near = leader.and_then(|who| around.person(who));
+        // Bought goods have no job, so they come out near whoever owns them.
+        let owner = jobs.ledger().holder(item).map(|h| h.owner);
+        let near = leader.or(owner).and_then(|who| around.person(who));
         let place = jobs.ledger().holder(item).map(|h| h.place.clone());
         let body = match place {
             Some(Held::Hands(who)) => {

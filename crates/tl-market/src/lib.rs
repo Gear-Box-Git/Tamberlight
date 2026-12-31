@@ -4,7 +4,7 @@
 //! entries, and the caller commits them. Use [`Market::transact`] so that a refused commit
 //! leaves the market as it was.
 //!
-//! Not used by the server yet: this is step 3 work running ahead.
+//! The server uses it only with `--preview trade`, until step 3 opens.
 //!
 //! Units: goods in whole kilograms, money in whole credits, prices in credits per tonne, time in
 //! whole minutes.
@@ -15,7 +15,7 @@ pub mod refine;
 pub mod seen;
 pub mod spec;
 
-pub use market::{Condition, Market, Quote, Receipt, Shipment, Shortage};
+pub use market::{Condition, Market, MarketState, Quote, Receipt, Shipment, Shortage};
 pub use spec::MarketSpec;
 
 use tl_ledger::{npc_account, Asset, Entry, Holder, Place, MINT};

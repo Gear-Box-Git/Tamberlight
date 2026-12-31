@@ -39,6 +39,12 @@ pub struct Good {
     pub safe_knock: f64,
     /// One knock this fast ruins the crate.
     pub ruin_knock: f64,
+    /// For freight: the good that shops know it by. Everything else is its own.
+    #[serde(default)]
+    pub of: Option<String>,
+    /// False for freight, which only dock hands can shift.
+    #[serde(default = "yes")]
+    pub by_hand: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -491,7 +497,20 @@ impl JobDef {
     }
 }
 
+fn yes() -> bool {
+    true
+}
+
 impl Content {
+    /// What shops call the good in a crate.
+    pub fn traded<'a>(&'a self, good: &'a str) -> &'a str {
+        self.goods.get(good).and_then(|g| g.of.as_deref()).unwrap_or(good)
+    }
+    /// The crate a shop sells a good in: freight if there is any, otherwise its hand crate.
+    pub fn freight<'a>(&'a self, good: &'a str) -> &'a str {
+        self.goods.iter().find(|(_, g)| g.of.as_deref() == Some(good)).map_or(good, |(k, _)| k)
+    }
+
     /// `data` is the repository's `data` folder.
     pub fn load(data: &Path) -> Result<Self, ContentError> {
         let jobs_dir = data.join("jobs");

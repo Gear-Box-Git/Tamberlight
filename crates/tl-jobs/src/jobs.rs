@@ -153,7 +153,7 @@ pub struct Jobs<S> {
     pub(crate) shares: BTreeMap<u64, ShareOwed>,
     pub(crate) listings: BTreeMap<u64, Listing>,
     pub(crate) orders: BTreeMap<u64, Order>,
-    notices: Vec<Notice>,
+    pub(crate) notices: Vec<Notice>,
     /// `Ledger::reloads` when the rest was last read.
     loaded: Option<u64>,
     offer_all: bool,
@@ -191,8 +191,9 @@ impl<S: Storage> Jobs<S> {
         Ok(j)
     }
 
-    /// Reads everything again after a storage failure left it unclear what was saved.
-    pub(crate) fn ready(&mut self) -> Result<(), JobError> {
+    /// Reads everything again after a storage failure left it unclear what was saved. Every change does
+    /// this first; call it before only looking.
+    pub fn ready(&mut self) -> Result<(), JobError> {
         if self.ledger.needs_reload() {
             self.ledger.reload()?;
         }
@@ -372,7 +373,7 @@ impl<S: Storage> Jobs<S> {
         Ok(amount)
     }
 
-    fn ship(&self, id: ItemId) -> Result<(), JobError> {
+    pub(crate) fn ship(&self, id: ItemId) -> Result<(), JobError> {
         match self.items.get(&id).map(|i| &i.kind) {
             Some(ItemKind::Ship { .. }) => Ok(()),
             _ => Err(Refusal::Gone.into()),

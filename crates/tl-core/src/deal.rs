@@ -1,0 +1,187 @@
+//! Shops, stalls, standing orders, player contracts and face-to-face trade, as they cross
+//! the network. All of it is behind the server's `--preview trade`: with that off, every ask is
+//! refused as `Invalid` and no news is ever sent.
+//!
+//! Goods, places, sites and contract kinds are keys into `data/`, so the words stay with the client.
+//! Prices in a shop are for whole crates, since that is what people carry.
+
+use crate::{EntityId, ItemId};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum DealAsk {
+    /// What the shop at this port has and pays. Answered with [`DealNews::Shop`].
+    Shop,
+    /// Refused if it would cost more than `at_most`. The crates come out at the port's freight spot,
+    /// or go straight into your ship on its pad.
+    Buy { good: String, crates: u32, at_most: i64, aboard: bool },
+    /// Sells crates of yours that stand at this port, or are aboard your ship on its pad.
+    /// All or none. Refused if it would bring less than `at_least`.
+    Sell { items: Vec<ItemId>, at_least: i64 },
+    /// Has the dock hands bring freight here into your ship on its pad, or out of it. Only for goods too
+    /// heavy to carry. At the end of a job this hands it over.
+    Shift { items: Vec<ItemId>, aboard: bool },
+    /// Stalls and standing orders at this port. Answered with [`DealNews::Stalls`].
+    Stalls,
+    List { item: ItemId, price: i64 },
+    BuyListed { id: u64 },
+    Unlist { id: u64 },
+    /// Brings out something of yours that waits behind the counter here.
+    Fetch { item: ItemId },
+    Order { good: String, price: i64, crates: u32, hours: u32 },
+    Fill { id: u64, item: ItemId },
+    CancelOrder { id: u64 },
+    /// Contracts anyone can sign, and yours. Answered with [`DealNews::Contracts`].
+    Contracts,
+    Post(ContractForm),
+    Unpost { id: u64 },
+    Sign { id: u64 },
+    /// Gives money to someone standing near.
+    Pay { to: EntityId, amount: i64 },
+    /// Asks someone near to trade, or says yes to someone who asked. Answered with [`DealNews::Swap`].
+    Swap { with: EntityId },
+    /// Everything you put on the table now. Clears both agreements.
+    Offer { credits: i64, items: Vec<ItemId> },
+    /// Agrees to the table as it was at `rev`.
+    Agree { rev: u32 },
+    EndSwap,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum DealNews {
+    Shop(Shop),
+    Stalls { place: String, listings: Vec<ListingCard>, orders: Vec<OrderCard>, stored: Vec<OwnCrate> },
+    Contracts { open: Vec<ContractCard> },
+    /// Someone near would like to trade.
+    SwapAsked { by: EntityId },
+    Swap(SwapView),
+    /// The table is gone. `done` if the trade was made.
+    SwapOver { done: bool },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Shop {
+    /// Key in `data/market/places.ron`.
+    pub place: String,
+    /// Market minutes. Ages of prices count from here.
+    pub minute: i64,
+    /// Taken from what you sell, in hundredths of a percent.
+    pub tax_bp: i64,
+    pub shelves: Vec<ShelfRow>,
+    /// Yours, here or aboard your ship on its pad.
+    pub crates: Vec<OwnCrate>,
+    /// What you have seen elsewhere, newest first.
+    pub seen: Vec<SeenPrice>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ShelfRow {
+    /// As shops know it, and what the crates it comes in are called.
+    pub good: String,
+    pub sold_as: String,
+    pub crate_kg: i64,
+    pub stock_kg: i64,
+    pub room_kg: i64,
+    /// Credits per tonne, for comparing.
+    pub price: i64,
+    /// What the next crate costs. `None` when the shelf is bare.
+    pub buy: Option<i64>,
+    /// What the next sound crate brings, after tax. `None` when the shop is full or out of money.
+    pub sell: Option<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OwnCrate {
+    pub item: ItemId,
+    pub good: String,
+    /// 0 to 1000.
+    pub condition: u16,
+    pub aboard: bool,
+    /// What it alone would bring here now, after tax.
+    pub worth: Option<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SeenPrice {
+    pub place: String,
+    pub good: String,
+    /// Credits per tonne.
+    pub price: i64,
+    pub stock_kg: i64,
+    /// Market minutes since you saw it.
+    pub age: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ListingCard {
+    pub id: u64,
+    pub good: String,
+    pub condition: u16,
+    pub price: i64,
+    pub seller: String,
+    pub mine: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OrderCard {
+    pub id: u64,
+    pub good: String,
+    pub price: i64,
+    pub left: u32,
+    pub buyer: String,
+    pub mine: bool,
+    /// Unix seconds.
+    pub ends: u64,
+}
+
+/// What a player fills in to hire others. The pay is locked when it is posted.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ContractForm {
+    /// Key in `data/jobs/contracts.ron`.
+    pub kind: String,
+    pub about: String,
+    /// How many, how many minutes or how many kilograms, for kinds that need a number.
+    pub count: u32,
+    pub from: String,
+    pub to: String,
+    /// Yours, standing at `from`.
+    pub crates: Vec<ItemId>,
+    pub flat: i64,
+    /// Hundredths of a percent of the profit.
+    pub share_bp: u16,
+    pub least_share: i64,
+    pub costs: i64,
+    /// Held from whoever signs, for cargo that is lost.
+    pub bond: i64,
+    pub hours: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ContractCard {
+    pub id: u64,
+    pub poster: String,
+    pub mine: bool,
+    /// Unix seconds.
+    pub ends: u64,
+    pub form: ContractForm,
+    /// The good in each crate.
+    pub goods: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SwapSide {
+    pub credits: i64,
+    pub crates: Vec<OwnCrate>,
+    pub agreed: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SwapView {
+    pub with: EntityId,
+    /// Send this back to agree. It goes up with every change.
+    pub rev: u32,
+    pub mine: SwapSide,
+    pub theirs: SwapSide,
+    /// Crates of yours close enough to offer.
+    pub can_offer: Vec<OwnCrate>,
+}
