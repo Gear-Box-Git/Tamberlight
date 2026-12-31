@@ -279,7 +279,7 @@ fn people_walk_from_the_pad_to_the_inside_of_every_outpost() {
                 return Err(format!("stuck at {:.1} on the way to {:.1}", me.pos, way[i]));
             }
             let input = FootInput { move_dir: DVec3::NEG_Z * (to.length() * 2.0).min(1.0), yaw: (-to.x).atan2(-to.z), ..Default::default() };
-            step_person(&mut me, &input, &Around { world: &world, doors: &doors, ships: Vec::new(), tick: Tick(t) });
+            step_person(&mut me, &input, &Around { world: &world, doors: &doors, ships: Vec::new(), crates: vec![], tick: Tick(t) });
         }
         (me.grounded && me.frame == b.pose.frame && me.pos.distance(way[way.len() - 1]) < 0.4).then_some(()).ok_or(format!("ended at {:.1}", me.pos))
     });
