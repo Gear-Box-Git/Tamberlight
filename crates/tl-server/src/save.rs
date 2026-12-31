@@ -16,25 +16,48 @@ pub const KIND_PERSON: &str = "person";
 pub const KIND_SYSTEMS: &str = "ship_systems";
 pub const KIND_WORLD: &str = "world";
 pub const KEY_TICK: &str = "tick";
-/// Present only in a single-player save.
-const KEY_SOLO: &str = "solo";
 
-/// Keeps single-player and online property apart: a save stays the kind it was begun as. One
-/// without the mark is online, unless nothing has happened in it yet.
-pub fn claim(store: &mut impl Storage, solo: bool) -> Result<(), String> {
+/// What a save was begun as.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Kind {
+    #[default]
+    Online,
+    Solo,
+    /// For looking for faults: anything can be had for nothing there.
+    Test,
+}
+
+impl Kind {
+    /// The record that marks such a save. Online ones have none.
+    fn mark(self) -> Option<&'static str> {
+        match self {
+            Self::Online => None,
+            Self::Solo => Some("solo"),
+            Self::Test => Some("test"),
+        }
+    }
+}
+
+/// Keeps the property of the three kinds apart: a save stays the kind it was begun as. One
+/// without a mark is online, unless nothing has happened in it yet.
+pub fn claim(store: &mut impl Storage, kind: Kind) -> Result<(), String> {
     let say = |e: tl_ledger::StorageError| e.to_string();
     let world = store.records(KIND_WORLD).map_err(say)?;
-    let marked = world.iter().any(|(k, _)| k == KEY_SOLO);
-    if marked == solo {
+    let marked = |kind: Kind| kind.mark().is_some_and(|m| world.iter().any(|(k, _)| k == m));
+    let was = [Kind::Test, Kind::Solo].into_iter().find(|k| marked(*k)).unwrap_or_default();
+    if was == kind {
         return Ok(());
     }
-    if marked {
-        return Err("This is a single-player world, so it cannot be opened for others.".into());
+    match (was, kind.mark()) {
+        (Kind::Test, _) => return Err("This is a test world, so it cannot be used for playing.".into()),
+        (Kind::Solo, Some(_)) => return Err("This is a single-player world, so it cannot be used for tests.".into()),
+        (Kind::Solo, None) => return Err("This is a single-player world, so it cannot be opened for others.".into()),
+        (Kind::Online, _) => {}
     }
     if !world.is_empty() || !store.balances().map_err(say)?.is_empty() {
-        return Err("This is an online world, so it cannot be used for single player.".into());
+        return Err("This is an online world, so it cannot be used for single player or tests.".into());
     }
-    let records = vec![RecordChange::put(KIND_WORLD, KEY_SOLO, b"true".to_vec())];
+    let records = vec![RecordChange::put(KIND_WORLD, kind.mark().expect("online is not claimed"), b"true".to_vec())];
     store.commit(&Batch { tx: TxId(rand::random()), entries: Vec::new(), records }).map_err(say)?;
     Ok(())
 }

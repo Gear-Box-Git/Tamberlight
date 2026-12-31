@@ -89,6 +89,17 @@ impl Pilot {
         Some(v)
     }
 
+    /// Whether the server has put the ship somewhere else altogether, as test worlds do.
+    pub fn moved_away(&self, truth: &ShipState, tick: Tick) -> bool {
+        const FAR: f64 = 2_000.0; // much more than a late answer explains outside a long burn
+        let here = self.state();
+        if here.burn.is_some() && truth.burn.is_some() {
+            return false;
+        }
+        let there = self.world.change_frame(&truth.pose, &truth.vel, here.pose.frame, tick);
+        there.is_none_or(|(p, _)| p.pos.distance(here.pose.pos) > FAR)
+    }
+
     /// The `ship` and `burn` parts of the interface's state.
     pub fn instruments(&self) -> (Value, Value) {
         let s = self.state();
