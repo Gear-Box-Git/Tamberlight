@@ -44,6 +44,7 @@ func _run() -> void:
 	_doorways()
 	_legs_reach_the_ground()
 	_placing_rules()
+	_damage_shows()
 	await _base_screen()
 	await _craft_screen()
 	await _live_screens()
@@ -173,6 +174,26 @@ func _placing_rules() -> void:
 	check(BaseBook.minutes(59.2) == "1 h" or BaseBook.minutes(59.2) == "60 min", "minutes")
 	check(BaseBook.minutes(150) == "2 h 30 min", "hours and minutes")
 	check(is_equal_approx(BaseBook.performance(500), 1.0) and BaseBook.performance(1000) > 1.0, "shop quality changes nothing")
+
+
+## Soot below three quarters, smoke once broken, nothing on something sound, and never too much on a whole base.
+func _damage_shows() -> void:
+	var marks := func(b: BaseModel) -> Array:
+		var out := [b.find_children("*", "Decal", true, false).size(), b.find_children("*", "GPUParticles3D", true, false).size()]
+		b.free()
+		return out
+	for key: String in BaseModel.load_spec().modules:
+		var sound: Array = marks.call(_model([_one(key, 1, {"health": 0.9})]))
+		var hurt: Array = marks.call(_model([_one(key, 1, {"health": 0.5})]))
+		var wreck: Array = marks.call(_model([_one(key, 1, {"health": 0.1})]))
+		check(sound == [0, 0], "%s is clean while sound: %s" % [key, sound])
+		check(hurt[0] >= 2 and hurt[1] == 0, "%s is sooty when hurt: %s" % [key, hurt])
+		check(wreck[0] > hurt[0] and wreck[1] == (0 if key == "landing_pad" else 1), "%s smokes when broken: %s" % [key, wreck])
+	var all := []
+	for i in 40:
+		all.append(_one("tent", 1, {"id": i + 1, "cell": Vector2i(i % 8, i / 8), "health": 0.1}))
+	var most: Array = marks.call(_model(all))
+	check(most == [BaseModel.MOST_BURNS, BaseModel.MOST_SMOKE], "a base in ruins keeps to its limits: %s" % [most])
 
 
 func _show(s: UiScreen) -> void:

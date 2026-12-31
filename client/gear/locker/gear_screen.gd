@@ -142,6 +142,21 @@ func _on_changed(part: String) -> void:
 		read_state()
 
 
+## "Made by Ann, excellent" for something a player made, or empty. `thing` is one the server lists.
+static func made_by(thing: Dictionary) -> String:
+	var m: Variant = thing.get("made")
+	return "Made by %s, %s" % [m["by"], BaseBook.quality_word(m["quality"]).to_lower()] if m != null else ""
+
+
+static func quality_of(thing: Dictionary) -> int:
+	return thing["made"]["quality"] if thing.get("made") != null else 500
+
+
+## What to ask for to put on or carry something from the locker, by its place in the server's list.
+static func take(thing: Dictionary, place: int) -> Dictionary:
+	return {"type": "TakeMade", "item": thing["made"]["item"]} if thing.get("made") != null else {"type": "Take", "stored": place}
+
+
 ## The spares of one kind, each with its place in the server's list.
 func spares() -> Array:
 	var out := []

@@ -166,7 +166,8 @@ func _fill_side() -> void:
 		elif stored[i]["sides"] != null:
 			_side.add_child(UiKit.fact(FightWords.thing(id), UiWords.percent(GearStage.condition(stored[i]))))
 		else:
-			_side.add_child(_mine(FightWords.thing(id), "Take it", "take:%d" % i, func() -> void: _ask({"type": "Take", "stored": i})))
+			var by := GearScreen.made_by(stored[i])
+			_side.add_child(_mine(FightWords.thing(id), by + ". Take it" if by else "Take it", "take:%d" % i, func() -> void: _ask(GearScreen.take(stored[i], i))))
 
 
 func _mine(name: String, line: String, key: String, pressed: Callable) -> Control:

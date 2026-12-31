@@ -20,16 +20,34 @@ func _initialize() -> void:
 	_crates()
 	_ok(ships.size() > 0, "no ships in res://assets/ships")
 	var only := OS.get_cmdline_user_args()           # after --, to check just these
+	var warm := _kinds("tern")
+	for m: Material in warm.values():
+		WarmUp.kin_of(m, warm)
 	for s in ships:
 		if only and s not in only:
 			continue
 		_ship = s
+		var kinds := _kinds(s)
+		for kind: String in kinds:
+			_ok(warm.has(kind), "%s has a material that the title screen does not get ready, so meeting it stops the game (WarmUp.kin_of): %s, %s" % [s, kinds[kind].resource_name, kind])
 		_json = JSON.parse_string(FileAccess.get_file_as_string("res://assets/ships/%s/%s.json" % [s, s]))
 		var before := _fails
 		_all()
 		print("%s: %s" % [s, "ok" if _fails == before else "%d failed" % (_fails - before)])
 	print("%d checks, %d failed" % [_checks, _fails])
 	quit(1 if _fails else 0)
+
+
+## The kinds of material a ship wears, each with one material of that kind.
+func _kinds(ship: String) -> Dictionary:
+	var out := {}
+	var m := ShipModel.create(ship)
+	for part: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+		for i in part.mesh.get_surface_count():
+			for of: Material in [part.mesh.surface_get_material(i), part.get_active_material(i)]:
+				out[WarmUp.kind_of(of)] = of
+	m.free()
+	return out
 
 
 func _crates() -> void:
@@ -582,7 +600,19 @@ func _hidden_rooms(m: ShipModel) -> void:
 	var view := {}                                     # and in one view, by how the doors stand
 	var view_at := {}
 	_loads.clear()
+	var one := PackedByteArray()
+	one.resize(m._room_parts.size())
+	one[0] = 1
+	m._draw_rooms(one)
+	for g: MeshInstance3D in room_of:
+		var shade := g.get_node_or_null(^"Shade") as MeshInstance3D
+		var shown := g.layers != 0 and g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		_ok(shown == (room_of[g] == 0), "%s is drawn %s its room" % [g.name, "without" if shown else "not even with"])
+		_ok(shade.is_visible_in_tree() and shade.layers == ShipModel.INSIDE_LAYER if shade else g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "%s lost its shadow" % g.name)
+	m._draw_rooms(PackedByteArray())
 	for g: MeshInstance3D in m._rooms.find_children("*", "MeshInstance3D", true, false):
+		if g.name == &"Shade":
+			continue                                   # only lamps see it
 		var load_ := Vector2i(0, g.mesh.get_surface_count())
 		for s in load_.y:
 			load_.x += (g.mesh as ArrayMesh).surface_get_array_index_len(s) / 3

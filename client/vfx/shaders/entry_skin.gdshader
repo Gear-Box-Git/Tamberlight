@@ -40,5 +40,5 @@ void fragment() {
 	float streak = texture(noise3, along * 0.11 + heading * TIME * 0.35).r - 0.5;
 	float fine = texture(noise3, along * 0.43 + heading * TIME * 0.8).r - 0.5;
 	float local_k = kelvin * (0.66 + 0.30 * smoothstep(-0.2, 0.95, face) + 0.06 * front + 0.22 * streak + 0.12 * fine);
-	ALBEDO = heat_ramp(local_k) * smoothstep(-0.35, 0.45, face) * amount * 0.75;
+	ALBEDO = heat_ramp(local_k) * smoothstep(-0.35, 0.45, face) * amount * 0.75 * through_haze(length(v.xyz / v.w));
 }

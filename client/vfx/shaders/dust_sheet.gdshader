@@ -42,6 +42,7 @@ void fragment() {
 	float d = textureLod(depth_tex, SCREEN_UV, 0.0).r;
 	vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0);
 	float gap = dot(world - (INV_VIEW_MATRIX * vec4(v.xyz / v.w, 1.0)).xyz, up);
-	a *= smoothstep(3.0, 1.0, gap) * float(!in_a_room(world));
-	ALPHA = clamp(a * amount, 0.0, 0.85);
+	// Where the ground rises through it, it thins out. Against the sky there is none.
+	a *= smoothstep(3.0, 1.0, gap) * smoothstep(0.0, 0.3, gap) * float(d > 0.0 && !in_a_room(world));
+	ALPHA = clamp(a * amount, 0.0, 0.85) * through_haze(length(VERTEX));
 }

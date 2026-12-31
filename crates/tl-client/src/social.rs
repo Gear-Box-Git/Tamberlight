@@ -31,7 +31,7 @@ impl Friends {
             }
             SocialNews::Crew(all) => self.crew.clone_from(all),
             SocialNews::Company(card) => self.company = card.as_deref().cloned(),
-            SocialNews::CompanyChanged | SocialNews::Asked { .. } => {}
+            SocialNews::CompanyChanged | SocialNews::Asked { .. } | SocialNews::Lesson(_) => {}
         }
     }
 
@@ -125,7 +125,7 @@ mod tests {
     }
     fn circle(members: Vec<Mate>) -> Circle {
         let parties = if members.is_empty() { vec![] } else { vec![PartyCard { id: 1, leader: Who(1), follows: false, members }] };
-        Circle { you: Who(1), friends: vec![], asking: vec![], played_with: vec![], blocked: vec![], lends: false, parties, invites: vec![], link: None, company: None, offers: vec![], founding_fee: 5000 }
+        Circle { you: Who(1), friends: vec![], asking: vec![], played_with: vec![], blocked: vec![], lends: false, parties, invites: vec![], link: None, company: None, offers: vec![], founding_fee: 5000, lessons: Lessons::default() }
     }
 
     #[test]

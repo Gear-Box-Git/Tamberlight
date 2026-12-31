@@ -11,6 +11,7 @@ mod chance;
 pub mod gun;
 pub mod hold;
 pub mod locker;
+pub mod made;
 pub mod melee;
 pub mod range;
 pub mod shelf;

@@ -508,7 +508,7 @@ def hum(secs, name, f, wide=0.5):
 
 def bed_hangar():
     s = 42
-    bed("hangar", -25, 0, (st(s, "ha", -5, 35, 420) * lvl(s, "ha", 0.12, 1.5), 1.0), (st(s, "hv", -4, 250, 2600, 0.9) * lvl(s, "hv", 0.2, 1.6), 0.30),
+    bed("hangar", -25, -2, (st(s, "ha", -5, 35, 420) * lvl(s, "ha", 0.12, 1.5), 1.0), (st(s, "hv", -4, 250, 2600, 0.9) * lvl(s, "hv", 0.2, 1.6), 0.30),
         (hum(s, "hh", 58), 0.28), (distant(s, "hw", 34, work, 3.8, 1300), 0.42), (st(s, "ht", 0, 3000, 9000, 1) * lvl(s, "ht", 0.3, 2), 0.012))
 
 
@@ -526,14 +526,14 @@ def bed_flat():
 
 def bed_vantry_street():
     s = 44
-    bed("vantry_street", -24, 0, (wind(s, "vs", 45, 2600, -5, 3.2, 0.09, (188, 251)), 0.62), (murmur(s, "vm"), 0.55), (distant(s, "vt", 9, traffic, 3.0, 700), 0.42),
+    bed("vantry_street", -24, -3, (wind(s, "vs", 45, 2600, -5, 3.2, 0.09, (188, 251)), 0.62), (murmur(s, "vm"), 0.55), (distant(s, "vt", 9, traffic, 3.0, 700), 0.42),
         (st(s, "vr", -5, 40, 260), 0.45), (distant(s, "vk", 30, lambda n, r: work(n, r) if r.random() < 0.45 else contact(n, "stone", r.random() < 0.5, 1), 1.8, 1700), 0.16),
         (st(s, "vh", -1, 2500, 8000, 1) * lvl(s, "vh", 0.25, 2.5), 0.02))
 
 
 def bed_vantry_pad():
     s = 42
-    bed("vantry_pad", -24, 0, (wind(s, "vp", 40, 4200, -5, 4.0, 0.1, (143, 214, 322)), 0.9), (distant(s, "vpt", 7, traffic, 4.0, 500), 0.35), (st(s, "vpr", -6, 32, 180) * lvl(s, "vpr", 0.1, 2), 0.5),
+    bed("vantry_pad", -24, -2, (wind(s, "vp", 40, 4200, -5, 4.0, 0.1, (143, 214, 322)), 0.9), (distant(s, "vpt", 7, traffic, 4.0, 500), 0.35), (st(s, "vpr", -6, 32, 180) * lvl(s, "vpr", 0.1, 2), 0.5),
         (murmur(s, "vpm", 900), 0.10), (distant(s, "vpk", 16, work, 3.5, 900), 0.15))
 
 
@@ -546,21 +546,21 @@ def bed_clinic():
         p.append((air(f"cp{a:.2f}", [(0, 0), (d * 0.45, 1), (d, 0)], 220, r.uniform(900, 1500), 0.15, -4), a, r.uniform(0.5, 1)))
         a += d + r.uniform(0.35, 1.0)
     pump = fold(reverb(mix(*p, loop=s), 0.5, "clinic", 2500, 0.6), s)
-    bed("clinic", -31, -3, (st(s, "ca", -5, 60, 500) * lvl(s, "ca", 0.15, 1.2), 1.0), (st(s, "cv", -3, 400, 4500, 0.9) * lvl(s, "cv", 0.25, 1.2), 0.22), (hum(s, "ch", 98), 0.14),
+    bed("clinic", -31, -1, (st(s, "ca", -5, 60, 500) * lvl(s, "ca", 0.15, 1.2), 1.0), (st(s, "cv", -3, 400, 4500, 0.9) * lvl(s, "cv", 0.25, 1.2), 0.22), (hum(s, "ch", 98), 0.14),
         (pump / pump.std(), 0.20), (distant(s, "cw", 14, lambda n, r: contact(n, "tile", r.random() < 0.5, 1) if r.random() < 0.6 else rustle(n, 0.5, 2), 0.8, 900), 0.12))
 
 
 def bed_oru_wind():
     s = 45
     sand = st(s, "od", 0, 2200, 9000, 1) * db(5.5 * np.clip(slow(s, "ow", 0.13), -2, 2) + 2 * slow(s, "odf", 2.5))[:, None]
-    bed("oru_wind", -22, 0, (wind(s, "ow", 38, 6000, -5, 4.2, 0.13, (276, 415)), 1.0), (sand / sand.std(), 0.045), (st(s, "or", -6, 30, 130) * lvl(s, "or", 0.4, 3), 0.45))
+    bed("oru_wind", -22, -1, (wind(s, "ow", 38, 6000, -5, 4.2, 0.13, (276, 415)), 1.0), (sand / sand.std(), 0.045), (st(s, "or", -6, 30, 130) * lvl(s, "or", 0.4, 3), 0.45))
 
 
 def bed_canyon():
     s = 45
     w = wind(s, "cn", 40, 5500, -5, 4.0, 0.1, (96, 131, 178, 237, 349))
     far = fold(reverb(band(w, 90, 900), 5.0, "canyon", 900, 1.0, 0.25), s)
-    bed("canyon", -24, 0, (w, 0.8), (far / far.std() * lvl(s, "cf", 0.1, 2.5), 0.5), (distant(s, "cs", 14, lambda n, r: grit(n, [(0, 0.2), (0.2, 1), (r.uniform(0.6, 1.5), 0)], 60, 500, 3000, 0.004), 3.5, 1500), 0.05))
+    bed("canyon", -24, -2, (w, 0.8), (far / far.std() * lvl(s, "cf", 0.1, 2.5), 0.5), (distant(s, "cs", 14, lambda n, r: grit(n, [(0, 0.2), (0.2, 1), (r.uniform(0.6, 1.5), 0)], 60, 500, 3000, 0.004), 3.5, 1500), 0.05))
 
 
 # ---------------------------------------------------------------- placed details

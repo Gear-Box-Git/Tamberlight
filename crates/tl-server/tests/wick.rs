@@ -22,6 +22,7 @@ fn open(disk: &MemoryStorage, wicks: bool) -> Game<MemoryStorage> {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let ships = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
     let mut game = Game::open(disk.clone(), Content::load(&data).unwrap(), ships, 1_000).unwrap();
+    game.start = tl_server::game::Start::Seat;
     if wicks {
         game.turn_on(Preview::Wick).unwrap();
     }

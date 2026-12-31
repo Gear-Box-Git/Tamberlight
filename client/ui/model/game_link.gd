@@ -468,6 +468,9 @@ func on_event(e: Variant) -> void:
 				pass_on(b)
 		"Asked":
 			state.notice.emit("%s %s. See Friends and party in the menu." % [b["by"], UiWords.ASKED.get(b["what"], "asks you something")], "")
+		"Lesson":
+			var words := UiWords.lesson(b["value"])
+			state.notice.emit(words[0], words[1])
 		"CompanyChanged":
 			company_changed.emit()
 		"Suit":

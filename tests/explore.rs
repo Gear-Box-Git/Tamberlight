@@ -196,7 +196,7 @@ impl Live {
 
 impl Site for Live {
     fn step(&self, lift: usize, s: &mut FootState, input: &FootInput) {
-        let ship = Aboard { id: SHIP, model: "tern", pose: self.ship, vel: Velocity::default(), doors: &self.cabin };
+        let ship = Aboard { id: SHIP, model: "tern", pose: self.ship, vel: Velocity::default(), doors: &self.cabin, air: None };
         step_person(s, input, &Around { world: &self.world, doors: &self.doors[lift], ships: vec![ship], crates: self.crates.clone(), tick: Tick(1000) });
     }
     fn at(&self, s: &FootState) -> (u8, DVec3) {

@@ -1,0 +1,351 @@
+//! Guns and armour that players make: worn, put away, sold and used up, without a network.
+
+use glam::DQuat;
+use std::{collections::HashMap, path::Path, sync::OnceLock};
+use tl_core::{deal::*, fight::*, make::*, msg::*, AccountId, EntityId, ItemId, TxId};
+use tl_flight::ShipSpec;
+use tl_jobs::{locker, Content, Jobs};
+use tl_ledger::{derive_id, Batch, Entry, Fault, Holder, Ledger, MemoryStorage, Place, RecordChange, MINT};
+use tl_market::MarketSpec;
+use tl_server::{fight::fighter::Kit, game::{Game, Start}, preview::Preview};
+use tl_sim::scene;
+
+const ANN: AccountId = AccountId(3000);
+const BOB: AccountId = AccountId(3001);
+const GUN: ItemId = ItemId(71);
+const CHEST: ItemId = ItemId(72);
+const PRESSURE: ItemId = ItemId(73);
+const SIGHT: ItemId = ItemId(74);
+type G = Game<MemoryStorage>;
+
+fn content() -> Content {
+    static CONTENT: OnceLock<Content> = OnceLock::new();
+    CONTENT.get_or_init(|| Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")).unwrap()).clone()
+}
+fn tx() -> TxId {
+    TxId(rand::random())
+}
+
+/// Ann has made a gun, a chest plate, a pressure suit and a sight, and Bob has money.
+fn made() -> MemoryStorage {
+    let disk = MemoryStorage::new();
+    let mut j = Jobs::open(Ledger::open(disk.clone()).unwrap(), content()).unwrap();
+    for (who, name) in [(ANN, "Ann"), (BOB, "Bob")] {
+        j.new_player(who).unwrap();
+        let entries = Entry::credits(Holder::wallet(MINT), Holder::wallet(who), 50_000).to_vec();
+        let records = vec![RecordChange::put("making_name", format!("{:032x}", who.0), serde_json::to_vec(name).unwrap())];
+        j.ledger_mut().commit(Batch { tx: tx(), entries, records }).unwrap();
+    }
+    for (item, design, quality) in [(GUN, "gun.ostrell_p9", 900), (CHEST, "armour.dray.medium.chest", 1000), (PRESSURE, "suit.dray.pressure", 200), (SIGHT, "part.muzzle_hider", 500)] {
+        let made = tl_market::craft::Made { item: design.into(), quality, creator: ANN, ready: 0 };
+        let records = vec![RecordChange::put("craft_made", format!("{:032x}", item.0), serde_json::to_vec(&made).unwrap())];
+        j.ledger_mut().commit(Batch { tx: tx(), entries: Entry::item(Holder::wallet(MINT), locker(ANN), item).to_vec(), records }).unwrap();
+    }
+    disk
+}
+
+fn open_with(disk: &MemoryStorage, on: &[Preview]) -> (G, EntityId) {
+    let mut g = Game::open(disk.clone(), content(), HashMap::from([("tern".to_string(), ShipSpec::tern())]), 1_000).unwrap();
+    g.start = Start::Flat;
+    g.market = Some(MarketSpec::standard());
+    for p in on {
+        g.turn_on(*p).unwrap();
+    }
+    let mut at = None;
+    for (who, name) in [(ANN, "Ann"), (BOB, "Bob")] {
+        g.join(who, name).unwrap();
+        g.move_person(who, scene()[0].out(scene()[0].place.point("term_guns").unwrap().at, DQuat::IDENTITY));
+    }
+    for _ in 0..4 {
+        g.step(|_, _| Control::None);
+        at = at.or(g.take_out().into_iter().find_map(|(_, m)| match m {
+            ToClient::Spawn { id, kind: EntityKind::Place { name }, pose, .. } if name == "corrin_hangar" && pose == scene()[0].pose => Some(id),
+            _ => None,
+        }));
+    }
+    (g, at.unwrap())
+}
+fn open(disk: &MemoryStorage) -> (G, EntityId) {
+    open_with(disk, &[Preview::Trade, Preview::Fight, Preview::Craft])
+}
+fn fight(g: &mut G, who: AccountId, a: FightAction) -> Result<(), Refusal> {
+    g.request(who, tx(), Action::Fight(a))
+}
+fn deal(g: &mut G, who: AccountId, a: DealAsk) -> Result<(), Refusal> {
+    g.request(who, tx(), Action::Deal(a))
+}
+fn take(g: &mut G, who: AccountId, item: ItemId) -> Result<(), Refusal> {
+    fight(g, who, FightAction::TakeMade { item })
+}
+fn kit(g: &G, who: AccountId) -> &Kit {
+    g.fighting().unwrap().kit_of(who).unwrap()
+}
+fn events(g: &mut G, who: AccountId) -> Vec<GameEvent> {
+    g.take_out().into_iter().filter(|(a, _)| *a == who).filter_map(|(_, m)| if let ToClient::Event(e) = m { Some(e) } else { None }).collect()
+}
+fn stored(g: &mut G, who: AccountId, target: EntityId) -> Vec<StoredCard> {
+    g.take_out();
+    fight(g, who, FightAction::Browse { target, point: "term_guns".into() }).unwrap();
+    events(g, who).into_iter().find_map(|e| if let GameEvent::Fight(FightEvent::Shelf { stored, .. }) = e { Some(stored) } else { None }).unwrap()
+}
+fn stalls(g: &mut G, who: AccountId) -> (Vec<ListingCard>, Vec<GearCard>) {
+    g.take_out();
+    deal(g, who, DealAsk::Stalls).unwrap();
+    events(g, who).into_iter().find_map(|e| if let GameEvent::Deal(DealNews::Stalls { listings, gear, .. }) = e { Some((listings, gear)) } else { None }).unwrap()
+}
+fn gun_of(g: &G, who: AccountId) -> Option<usize> {
+    kit(g, who).guns.iter().position(|x| x.made.is_some())
+}
+/// Each made thing is in one place, and the kits say the same as the books.
+fn check(g: &G) {
+    let worn = Place::Store("worn".into());
+    for who in [ANN, BOB] {
+        let k = kit(g, who);
+        let mut on: Vec<ItemId> = k.guns.iter().filter_map(|x| x.made.as_ref()).chain(k.worn.pieces.iter().filter_map(|p| p.made.as_ref())).map(|m| ItemId(m.item)).collect();
+        on.sort_unstable();
+        let mut books: Vec<ItemId> = g.jobs().ledger().items_at(&worn).filter(|i| g.jobs().ledger().holder(*i).unwrap().owner == who).collect();
+        books.sort_unstable();
+        assert_eq!(on, books);
+        assert!(k.stored.iter().all(|s| s.item().is_none()));
+    }
+}
+
+#[test]
+fn a_made_gun_is_carried_put_away_and_comes_back_as_it_was() {
+    let disk = made();
+    let (mut g, at) = open(&disk);
+    let have = stored(&mut g, ANN, at);
+    let ids: Vec<&str> = have.iter().map(|s| s.id.as_str()).collect();
+    assert_eq!(ids, ["ostrell_p9", "dray_medium_chest", "dray_light_pressure"], "a loose sight is not for the hand");
+    assert_eq!(have[0].made, Some(MadeCard { item: GUN, quality: 900, by: "Ann".into() }));
+    assert_eq!(take(&mut g, BOB, GUN), Err(Refusal::Gone), "it is not Bob's");
+    assert_eq!(take(&mut g, ANN, SIGHT), Err(Refusal::Invalid));
+    take(&mut g, ANN, GUN).unwrap();
+    assert_eq!(take(&mut g, ANN, GUN), Err(Refusal::Gone), "there is only one");
+    check(&g);
+
+    // It is steadier than a bought one, and no more deadly.
+    let i = gun_of(&g, ANN).unwrap();
+    let cat = tl_gear::catalogue::Catalogue::builtin();
+    let mine = kit(&g, ANN).guns[i].clone();
+    let mut shop = mine.clone();
+    shop.made = None;
+    let (a, b) = (mine.stats(&cat).unwrap(), shop.stats(&cat).unwrap());
+    assert!(a.spread < b.spread && a.far > b.far && a.damage == b.damage);
+
+    // A part goes on, and stays on through the locker and a restart.
+    fight(&mut g, ANN, FightAction::Buy { target: at, point: "term_guns".into(), id: "muzzle_hider".into(), count: 1 }).unwrap();
+    fight(&mut g, ANN, FightAction::FitPart { gun: i as u8, part: "muzzle_hider".into() }).unwrap();
+    fight(&mut g, ANN, FightAction::Store { gun: i as u8 }).unwrap();
+    check(&g);
+    assert_eq!(gun_of(&g, ANN), None);
+    drop(g);
+    let (mut g, at) = open(&disk);
+    assert_eq!(stored(&mut g, ANN, at)[0].parts, ["muzzle_hider"]);
+    let apart = |g: &mut G, item| g.request(ANN, tx(), Action::Make(MakeAsk::TakeApart { item }));
+    assert_eq!(apart(&mut g, GUN), Err(Refusal::Busy), "the part on it would be lost");
+    take(&mut g, ANN, GUN).unwrap();
+    let i = gun_of(&g, ANN).unwrap() as u8;
+    assert_eq!(apart(&mut g, GUN), Err(Refusal::Gone), "not while it is carried");
+    fight(&mut g, ANN, FightAction::RemovePart { gun: i, part: "muzzle_hider".into() }).unwrap();
+    fight(&mut g, ANN, FightAction::Store { gun: i }).unwrap();
+    apart(&mut g, GUN).unwrap();
+    assert_eq!(take(&mut g, ANN, GUN), Err(Refusal::Gone));
+    check(&g);
+}
+
+#[test]
+fn a_made_suit_goes_on_and_off_with_everything_that_hangs_from_it() {
+    let disk = made();
+    let (mut g, at) = open(&disk);
+    let shop_things = kit(&g, ANN).worn.pieces.len();
+    take(&mut g, ANN, PRESSURE).unwrap();
+    take(&mut g, ANN, CHEST).unwrap();
+    check(&g);
+    assert_eq!(kit(&g, ANN).stored.len(), 2, "the bought ones are put away");
+    assert_eq!(kit(&g, ANN).worn.pieces.len(), shop_things);
+
+    // Buying another in its place, twice with one request, sends the made one back once.
+    let buy = Action::Fight(FightAction::Buy { target: at, point: "term_wardrobe".into(), id: "dray_medium_chest".into(), count: 1 });
+    g.move_person(ANN, scene()[0].out(scene()[0].place.point("term_wardrobe").unwrap().at, DQuat::IDENTITY));
+    g.step(|_, _| Control::None);
+    for _ in 0..2 {
+        g.request(ANN, TxId(9), buy.clone()).unwrap();
+    }
+    check(&g);
+    assert_eq!(g.jobs().ledger().holder(CHEST), Some(&locker(ANN)));
+
+    take(&mut g, ANN, CHEST).unwrap();
+    fight(&mut g, ANN, FightAction::TakeOff { slot: "pressure".into() }).unwrap();
+    check(&g);
+    assert_eq!(kit(&g, ANN).worn.pieces.len(), 1, "only the skin suit is left");
+    assert_eq!(take(&mut g, ANN, CHEST), Err(Refusal::NotAllowed), "nothing to mount it on");
+    take(&mut g, ANN, PRESSURE).unwrap();
+    take(&mut g, ANN, CHEST).unwrap();
+    check(&g);
+}
+
+#[test]
+fn a_better_plate_lasts_longer() {
+    use tl_gear::{armour::*, catalogue::*, made::Made};
+    let cat = Catalogue::builtin();
+    let left = |quality: Option<i64>| {
+        let mut worn = Worn::default();
+        worn.put_on(&cat.armour, Piece::new(Maker::Dray, Weight::Light, PieceSlot::Skin)).unwrap();
+        worn.put_on(&cat.armour, Piece::new(Maker::Dray, Weight::Light, PieceSlot::Pressure)).unwrap();
+        let made = quality.map(|quality| Made { item: 1, quality, by: "Ann".into() });
+        worn.put_on(&cat.armour, Piece { made, ..Piece::new(Maker::Dray, Weight::Medium, PieceSlot::Chest) }).unwrap();
+        let blow = Blow { harm: Harm::Rock, damage: 30.0, pierce: 0.0, burn: 0.0 };
+        worn.take(&cat.armour, Spot { part: BodyPart::Chest, side: Side::Front, tip: false }, blow);
+        worn.get(PieceSlot::Chest).unwrap().sides[0]
+    };
+    assert!(left(Some(1000)) > left(None) && left(None) > left(Some(0)));
+    assert_eq!(left(Some(500)), left(None));
+}
+
+#[test]
+fn it_is_sold_with_its_makers_name_and_never_while_it_is_worn() {
+    let disk = made();
+    let (mut g, _) = open(&disk);
+    let (_, gear) = stalls(&mut g, ANN);
+    assert_eq!(gear.len(), 4, "parts sell too");
+    let card = gear.iter().find(|c| c.item == GUN).unwrap().clone();
+    assert_eq!((card.design.as_str(), card.maker.as_str(), card.quality, card.condition), ("gun.ostrell_p9", "Ann", 900, 1000));
+    take(&mut g, ANN, GUN).unwrap();
+    let list = |item| DealAsk::List { item, price: card.worth };
+    assert_eq!(deal(&mut g, ANN, list(GUN)), Err(Refusal::Gone), "she is carrying it");
+    let i = gun_of(&g, ANN).unwrap() as u8;
+    fight(&mut g, ANN, FightAction::Store { gun: i }).unwrap();
+    assert_eq!(deal(&mut g, BOB, list(GUN)), Err(Refusal::Gone), "it is not his to sell");
+    assert_eq!(deal(&mut g, ANN, DealAsk::List { item: GUN, price: 0 }), Err(Refusal::Invalid));
+    assert_eq!(deal(&mut g, ANN, DealAsk::List { item: GUN, price: 1 }), Err(Refusal::NotAllowed), "a new player cannot give away so much");
+    deal(&mut g, ANN, list(GUN)).unwrap();
+    assert_eq!(deal(&mut g, ANN, list(GUN)), Err(Refusal::Gone), "on sale already");
+    assert_eq!(take(&mut g, ANN, GUN), Err(Refusal::Gone));
+    assert_eq!(g.request(ANN, tx(), Action::Make(MakeAsk::TakeApart { item: GUN })), Err(Refusal::Gone));
+    let id = stalls(&mut g, ANN).0[0].id;
+    // She changes her mind, and changes it back.
+    deal(&mut g, ANN, DealAsk::Unlist { id }).unwrap();
+    assert_eq!(g.jobs().ledger().holder(GUN), Some(&locker(ANN)));
+    deal(&mut g, ANN, list(GUN)).unwrap();
+
+    // Names are saved once a second.
+    for _ in 0..tl_core::TICK_HZ {
+        g.step(|_, _| Control::None);
+    }
+    drop(g);
+    let (mut g, _) = open(&disk);
+    let listing = stalls(&mut g, BOB).0.remove(0);
+    assert_eq!((listing.seller.as_str(), listing.mine, listing.gear.unwrap().maker.as_str()), ("Ann", false, "Ann"));
+    let purse = |g: &G, who| g.jobs().ledger().credits(who);
+    let (a, b) = (purse(&g, ANN), purse(&g, BOB));
+    for _ in 0..2 {
+        g.request(BOB, TxId(8), Action::Deal(DealAsk::BuyListed { id: listing.id })).unwrap();
+    }
+    assert_eq!((purse(&g, ANN), purse(&g, BOB)), (a + card.worth, b - card.worth));
+    take(&mut g, BOB, GUN).unwrap();
+    assert_eq!(kit(&g, BOB).guns[1].made.as_ref().unwrap().by, "Ann");
+    check(&g);
+    // Bob sells it on, and it is still Ann's work.
+    fight(&mut g, BOB, FightAction::Store { gun: 1 }).unwrap();
+    deal(&mut g, BOB, list(GUN)).unwrap();
+    let l = &stalls(&mut g, ANN).0[0];
+    assert_eq!((l.seller.as_str(), l.gear.as_ref().unwrap().maker.as_str()), ("Bob", "Ann"));
+}
+
+#[test]
+fn it_goes_on_working_with_workshops_or_fighting_switched_off() {
+    let disk = made();
+    let (mut g, _) = open(&disk);
+    take(&mut g, ANN, GUN).unwrap();
+    drop(g);
+    // No workshops: she still has the gun, and can put it away.
+    let (mut g, at) = open_with(&disk, &[Preview::Fight, Preview::Trade]);
+    check(&g);
+    let i = gun_of(&g, ANN).unwrap() as u8;
+    fight(&mut g, ANN, FightAction::Store { gun: i }).unwrap();
+    assert!(stored(&mut g, ANN, at).iter().all(|s| s.made.is_none()));
+    check(&g);
+    drop(g);
+    // No fighting: it sells all the same, until workshops are switched off as well.
+    let (mut g, _) = open_with(&disk, &[Preview::Trade, Preview::Craft]);
+    deal(&mut g, ANN, DealAsk::List { item: GUN, price: 5_000 }).unwrap();
+    drop(g);
+    let (mut g, _) = open_with(&disk, &[Preview::Trade]);
+    let l = stalls(&mut g, ANN).0.remove(0);
+    assert_eq!((l.good.as_str(), l.gear), ("gun.ostrell_p9", None));
+    deal(&mut g, ANN, DealAsk::Unlist { id: l.id }).unwrap();
+    assert_eq!(g.jobs().ledger().holder(GUN), Some(&locker(ANN)));
+}
+
+/// The disk fails at every save in turn. Each thing must stay in one place, with the kit saying the same
+/// as the books, whether the server goes on or starts again.
+#[test]
+fn a_failing_disk_neither_copies_nor_loses_what_is_made() {
+    let story = |g: &mut G| {
+        let _ = take(g, ANN, GUN);
+        let _ = take(g, ANN, CHEST);
+        if let Some(i) = gun_of(g, ANN) {
+            let _ = fight(g, ANN, FightAction::Store { gun: i as u8 });
+        }
+        let _ = deal(g, ANN, DealAsk::List { item: GUN, price: 5_000 });
+    };
+    for fault in [Fault::BeforeCommit, Fault::AfterCommit, Fault::LostReply] {
+        for n in 0..4 {
+            for restart in [false, true] {
+                let disk = made();
+                let (mut g, at) = open(&disk);
+                disk.fail_after(n, fault);
+                story(&mut g);
+                disk.restart();
+                if restart {
+                    drop(g);
+                    g = open(&disk).0;
+                } else {
+                    stored(&mut g, ANN, at);
+                }
+                check(&g);
+                story(&mut g);
+                check(&g);
+                assert_eq!(g.jobs().listings().count(), 1, "{fault:?} at {n}, restart {restart}");
+                g.save();
+                drop(g);
+                let (mut g, _) = open(&disk);
+                check(&g);
+                for item in [GUN, CHEST, PRESSURE, SIGHT] {
+                    assert_eq!(g.jobs().ledger().holder(item).unwrap().owner, ANN);
+                }
+                g.step(|_, _| Control::None);
+            }
+        }
+    }
+}
+
+/// An old kit saved over a newer one, as if the server had died at the worst moment.
+#[test]
+fn a_kit_that_disagrees_with_the_books_is_put_right_on_joining() {
+    let disk = made();
+    let (mut g, _) = open(&disk);
+    let row = |disk: &MemoryStorage| {
+        let key = format!("{:032x}", ANN.0);
+        Ledger::open(disk.clone()).unwrap().records("fighter").unwrap().into_iter().find(|(k, _)| *k == key).unwrap()
+    };
+    g.save();
+    let without = row(&disk);
+    take(&mut g, ANN, GUN).unwrap();
+    let with = row(&disk);
+    drop(g);
+    let put = |(k, v): (String, Vec<u8>)| {
+        let records = vec![RecordChange::put("fighter", k, v)];
+        Ledger::open(disk.clone()).unwrap().commit(Batch { tx: TxId(derive_id("old", &[rand::random()])), entries: vec![], records }).unwrap();
+    };
+    put(without);
+    let (g, _) = open(&disk);
+    check(&g);
+    assert_eq!(g.jobs().ledger().holder(GUN), Some(&locker(ANN)), "she can take it again");
+    drop(g);
+    put(with);
+    let (g, _) = open(&disk);
+    check(&g);
+    assert_eq!(gun_of(&g, ANN), None, "no second gun");
+}

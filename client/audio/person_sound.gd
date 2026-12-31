@@ -12,6 +12,7 @@ const SILENT := -100.0
 ## Seconds after someone comes near in which nothing about them counts as a change.
 const SETTLE := 1.0
 const RUNG := 0.3
+const JETS := 1.2
 const HEADS := ["Beam", "Patch", "Scan", "Cutter", "Drill", "Med"]
 enum { STAND, CROUCH, FALL, CLIMB, SWIM, FLOAT, SEATED }
 
@@ -54,6 +55,7 @@ class Near:
 	var drop := 0.0 ## Downward speed a moment ago, metres a second.
 	var climbed := 0.0
 	var stroke := 0.0
+	var pushed := 0.0 ## Its smoothed change of speed while floating, m/s².
 	var quiet := 0.0 ## Seconds in which steps are part of a landing already heard.
 	var down := false
 	var helmet: Variant
@@ -88,6 +90,7 @@ func forget() -> void:
 	_near.clear()
 	_bodies.clear()
 	_me = -1
+	_harness = 0.0
 	effort = 0.0
 
 
@@ -272,6 +275,11 @@ func _follow(n: Near, dt: float) -> void:
 			if n.quiet <= 0.0 and n.age > SETTLE and (n.vel - was).length() > 0.7:
 				n.quiet = 0.5
 				_play(n, "foot/grab", _hips(n), lerpf(-10.0, 0.0, clampf((n.vel - was).length() / 3.0, 0.0, 1.0)))
+			# A steady push in mid air can only be the jets.
+			n.pushed = lerpf(n.pushed, (n.vel - was).length() / dt if dt > 0.0 else 0.0, minf(dt * 4.0, 1.0))
+			if n.quiet <= 0.0 and n.age > SETTLE and n.pushed > JETS:
+				n.quiet = 0.4
+				_play(n, "suit/jet", _hips(n))
 	var down: bool = n.rig.is_down()
 	if down != n.down:
 		n.down = down
@@ -338,7 +346,7 @@ func _stop_loop(n: Near) -> void:
 func _play(n: Near, id: String, at: Vector3, db := 0.0) -> void:
 	var carry := _carry(n)
 	if carry > SILENT and SoundBank.shared().has(id):
-		director.play_at(id, at, db + carry)
+		director.play_at(id, at, db + carry, 0.04, n.id == _me)
 
 
 ## How well their noise reaches the player, decibels. Nothing passes a hull, or space.
@@ -352,7 +360,11 @@ func _carry(n: Near) -> float:
 
 
 func _hips(n: Near) -> Vector3:
-	return n.rig.global_position + n.rig.global_basis.y
+	if n.id < 0:
+		return n.rig.global_position + n.rig.global_basis.y
+	# Seated, the drawn body is not kept up to date.
+	var at: Transform3D = director._game.call("transform_of", n.id)
+	return at.origin + at.basis.y
 
 
 ## How hard the player works. It builds up over a few seconds and takes longer to pass.

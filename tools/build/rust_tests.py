@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 # These hold a real server to real seconds, so nothing else may run beside them.
-ALONE = {("tl-bots", "nonsense"), ("tl-server", "online")}
+ALONE = {("tl-bots", "nonsense"), ("tl-server", "online"), ("tl-server", "battle")}
 
 
 def programs():

@@ -43,12 +43,14 @@ func _init() -> void:
 ## A foot lands at a world position. strength 0-1: about 0.4 for a walk, 1 for a landing.
 ## `up` is away from the ground, which on a moon can be any way.
 func step(at: Vector3, colour := Color(0.659, 0.443, 0.310), strength := 0.4, up := Vector3.UP) -> void:
-	if strength <= 0.02 or not is_inside_tree():
+	if not strength > 0.02 or not is_inside_tree() or not at.is_finite():
 		return
+	if not up.is_finite() or up.length_squared() < 0.01:
+		up = Vector3.UP
 	var g := _puffs[_next]
 	_left[_next] = g.lifetime * 1.2
 	_next = (_next + 1) % POOL
-	g.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, up)), at + up * 0.02)
+	g.global_transform = Transform3D(ShipVfx._level(up.normalized()), at + up * 0.02)
 	var m := g.material_override as ShaderMaterial
 	m.set_shader_parameter("colour", colour.lightened(0.2))
 	m.set_shader_parameter("density", 0.15 + 0.50 * clampf(strength, 0, 1))
@@ -60,6 +62,20 @@ func step(at: Vector3, colour := Color(0.659, 0.443, 0.310), strength := 0.4, up
 func shift_origin(offset: Vector3) -> void:
 	for g in _puffs:
 		g.global_position += offset
+
+
+## The world is drawn from another place altogether.
+func forget_puffs() -> void:
+	for i in POOL:
+		_left[i] = 0.0
+		_puffs[i].visible = false
+
+
+## The player has left. Nobody calls breathe() any more.
+func forget() -> void:
+	forget_puffs()
+	if _fog:
+		_fog.visible = false
 
 
 func _process(delta: float) -> void:

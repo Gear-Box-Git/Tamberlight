@@ -6,7 +6,7 @@ extends UiDealScreen
 const STORE := "In the store"
 const YARD := "Waiting in the yard"
 const CRATES := "Crates near you"
-const THINGS := "Things you made"
+const THINGS := "In your locker"
 const RACKS := "On the racks"
 const PEOPLE := "Who may come in"
 
@@ -44,7 +44,7 @@ func explain(words: String) -> String:
 		"You are too far away.": return "Stand at the workshop or the base first, with your ship near if it is to go aboard."
 		"There is no room there.": return "There is no room for that."
 		"You are not allowed to do that.": return "Whoever owns this has not said you may."
-		"Someone else is using that.": return "Your hands are full."
+		"Someone else is using that.": return "Take the parts off it at a workbench first." if group == THINGS else "Your hands are full."
 	return words
 
 
@@ -154,6 +154,8 @@ func fill_detail() -> void:
 		THINGS:
 			var s: Dictionary = BaseBook.all().designs.get(r["what"], {})
 			_detail.add_child(UiKit.fact("Quality", BaseBook.quality_word(r["quality"])))
+			if r["what"].get_slice(".", 0) in ["gun", "armour", "suit"]:
+				_detail.add_child(UiKit.wrapped("It waits for you at any gun rack or suit locker. A port's shop can put it up for sale."))
 			_detail.add_child(UiKit.wrapped("Taking it apart gives some of the material back, and teaches you %d%% of its plan." % s.get("teaches", 0)))
 			foot_button("Take it apart", ask.bind({"type": "TakeApart", "item": r["item"]}))
 			if at_base:

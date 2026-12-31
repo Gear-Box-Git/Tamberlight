@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""Four checks on how things are put together, for whole ships and places. Needs numpy and embreex.
+"""Five checks on how things are put together, for whole ships and places. Needs numpy and embreex.
 
     python3 tools/inspect/checks.py ship:tern place:vantry        these
+    python3 tools/inspect/checks.py --limit                       models that changed; exits with 1 if one has more finds than known.json allows
     python3 tools/inspect/checks.py all [--jobs 2]                every ship and place, stored in tools/inspect/found/
-    options: --only loose,ends,signs,room   --most 30   --out folder   --inside other_tern_in.glb
+    options: --only loose,ends,signs,room,moves   --most 30   --out folder   --inside other_tern_in.glb
 
   loose   something that touches nothing, or a small thing in the air whose only touch is with what is beside it
   ends    a pipe, cable, rod or duct whose cut end stands in open air
   signs   writing that something covers, seen from where a person would read it
   room    a door, drawer, locker, bed, seat or control with no space to open it, or for a person to stand at it
+  moves   a moving part that passes through something on its way, in plain sight (swing.py)
 
-Moving parts are measured shut. The person is the game's own: 0.30 m to each side and 1.80 m tall (crates/tl-foot/src/state.rs).
+The first four measure moving parts shut. The person is the game's own: 0.30 m to each side and 1.80 m tall (crates/tl-foot/src/state.rs).
 """
 import argparse
+import hashlib
 import json
 import math
 import re
@@ -25,13 +28,16 @@ from pathlib import Path
 import numpy as np
 
 import space
+import swing
 from space import TOUCH, UP
 
 RADIUS, TALL, STEP, EYE = 0.30, 1.80, 0.30, 1.65
-CHECKS = ("loose", "ends", "signs", "room")
-FOUND = Path(__file__).with_name("found")
+CHECKS = ("loose", "ends", "signs", "room", "moves")
+FOUND, KNOWN = Path(__file__).with_name("found"), Path(__file__).with_name("known.json")
 LOOSE_BOX = re.compile("crate|tote|carton|drum|case|sack|parcel")
 GROWS = re.compile("tree|plant|crop|lettuce|fern|vine|leaf|leaves|foliage|_bed_|garden|shrub|bush|orchard|hedge|grass|flower|herb|reed")
+SKIN = re.compile("tile|paint|armour")
+HEAP = re.compile("heap|scrap|junk|wreck|pile|rubble")
 GLOW = re.compile("^(light|lamp|glass|glow|screen_ink)")
 
 
@@ -49,7 +55,7 @@ def finders(s, ids):
 
 
 # ---- (a) loose things -------------------------------------------------------------------------------------------
-def contacts(s):
+def contacts(s, quick=False):
     """Every pair of pieces that touch or cross: arrays i, j, where, and the way j's face looks."""
     T, own = s.T, s.piece
     mid = T.mean(1)
@@ -60,7 +66,7 @@ def contacts(s):
         g = h >= 0
         out.append((who[g], s.piece[h[g]], (o + d * t[:, None])[g], s.n[h[g]]))
 
-    for w in ((1/3, 1/3, 1/3), (.96, .02, .02), (.02, .96, .02), (.02, .02, .96)):
+    for w in ((1/3, 1/3, 1/3), (.96, .02, .02), (.02, .96, .02), (.02, .02, .96))[:1 if quick else 4]:
         p = T[:, 0] * w[0] + T[:, 1] * w[1] + T[:, 2] * w[2]
         for sign in (1, -1):
             keep(p + s.n * sign * 1e-5, s.n * sign, TOUCH, own)
@@ -275,19 +281,79 @@ def caps(s, i):
         reach = np.linalg.norm(back - c - along[:, None] * ax, axis=1).max()
         if reach > 1.25 * r.max():
             continue
-        out.append((c, float(r.max()), -ax * np.sign(far), float(abs(far)), int(rim.sum())))
+        out.append((c, float(r.max()), -ax * np.sign(far), float(abs(far)), not len(t)))
+    return out
+
+
+def ducts(s):
+    """Square ducts and boxed beams overhead whose end is open to the room."""
+    size, tris = s.hi - s.lo, np.diff(s.at)
+    lit = np.array([bool(GLOW.match(m)) for m in s.mat])
+    glo, ghi = s.lo[lit], s.hi[lit]
+    out, swings = [], moving(s)
+    for i in np.flatnonzero((size.max(1) > 1) & (size[:, 1] < .9) & (size[:, 1] > .08) & (tris >= 12) & (tris <= 400) & ~lit & ~swings):
+        if SKIN.match(s.mat[i]) and str(s.names[i]).startswith("out:"):
+            continue
+        T = s.T[s.mine(i)]
+        e = (T - np.roll(T, 1, 1)).reshape(-1, 3)
+        l = np.linalg.norm(e, axis=1)
+        e, l = e[l > .3], l[l > .3]
+        if not len(e):
+            continue
+        d = e / l[:, None]
+        same = np.abs(d @ d.T) > .9999                                         # the way most long edges run
+        w = d[(same * l).sum(1).argmax()]
+        if abs(w[1]) > .05:
+            continue
+        side = np.cross(UP, w); side /= np.linalg.norm(side)
+        V = T.reshape(-1, 3) @ np.array([w, side, UP]).T
+        lo, hi = V.min(0), V.max(0)
+        L, a, b = hi - lo
+        if not (L > max(1, 4 * max(a, b)) and .08 < min(a, b) and max(a, b) < min(.9, 2.6 * min(a, b))):
+            continue
+        if not .8 < s.skin[i] / (2 * (L * a + L * b + a * b)) < 1.25:          # a plain box
+            continue
+        if ((glo < s.hi[i] + .03) & (ghi > s.lo[i] - .03)).all(1).any():       # a lamp's housing
+            continue
+        M = np.array([w, side, UP])
+        for sign in (1, -1):
+            c = np.array([hi[0] if sign > 0 else lo[0], (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2])
+            u, v = np.meshgrid([-.4, 0, .4], [-.4, 0, .4])
+            face = np.c_[np.full(9, c[0]), c[1] + u.ravel() * a, c[2] + v.ravel() * b] @ M
+            u, v = np.array([(-.5, -.3), (-.5, .3), (.5, -.3), (.5, .3), (-.3, -.5), (.3, -.5), (-.3, .5), (.3, .5)]).T
+            rim = np.c_[np.full(8, c[0]), c[1] + u * (a + .012), c[2] + v * (b + .012)] @ M
+            o = w * sign
+            if (s.cast(face - o * .003, o, .04, own=np.full(9, i))[0] >= 0).mean() > .3 or (s.cast(rim - o * .3, o, .34, own=np.full(8, i))[0] >= 0).mean() > .4:
+                continue
+            at = c @ M
+            down = s.cast(at - UP * (b / 2 + .01), -UP, 6, own=[i])
+            if down[1][0] < 1.7 or down[0][0] < 0 or not visited(s, at)[0]:
+                continue
+            h, free = s.cast(at + o * .003, o, 3.0, own=[i])
+            free, kin = float(free[0]), h[0] >= 0 and re.split("[#@]", str(s.names[s.piece[h[0]]]))[0] == re.split("[#@]", str(s.names[i]))[0]
+            below = s.cast(np.array([at - o * x - UP * (b / 2 - .005) for x in (.04, .12, .25)]), -UP, .04, own=np.full(3, i))[0] >= 0
+            above = s.cast(np.array([at - o * L * x + UP * (b / 2 - .005) for x in (.1, .3, .5, .7, .9)]), UP, .04, own=np.full(5, i))[0] >= 0
+            if below.any() or kin and "#" in str(s.names[i]) or above.mean() > .5 and free > .6:      # on a post, the next one along, or a trim on a ceiling
+                continue
+            own = np.zeros(s.count, bool); own[i] = True
+            if free < .04 or free > 2.9 and s.kind == "place" or seen(s, (at + o * .01)[None], own, .5) < .3:
+                continue
+            out.append(row("ends", "duct or boxed beam ends in the air", s, i, at, thick=round(float(max(a, b)), 2), long=round(float(L), 2), points=spot(o), free=round(free, 2)))
     return out
 
 
 def ends(s):
-    out, size = [], s.hi - s.lo
+    out, size = ducts(s), s.hi - s.lo
     long = np.linalg.norm(size, axis=1)
-    rows = []
+    rows, swings, names = [], moving(s), s.names.astype(str)
     for i in np.flatnonzero((long > .3) & (np.diff(s.at) < 20000)):
         if GLOW.match(s.mat[i]):
             continue
-        for c, r, d, straight, n in caps(s, i):
-            if long[i] < 12 * r or straight < 2 * r:
+        shell = s.kind == "ship" and names[i].startswith("out:") and SKIN.match(s.mat[i])
+        for c, r, d, straight, hollow in caps(s, i):
+            if long[i] < 12 * r or straight < 2 * r or shell or HEAP.search(names[i]):
+                continue
+            if not hollow and (long[i] < 1 and r < .016 or swings[i] and r < .05):       # the solid tip of a handle, a chair leg, a gear strut
                 continue
             rows.append((i, c, r, d, straight))
     if not rows:
@@ -772,6 +838,27 @@ def door(s, use, q, names):
         use(f"door {q['name']}", None, c, "no space for a person on " + ("one side" if any(ok) else "either side"))
 
 
+# ---- (e) moving parts through things ----------------------------------------------------------------------------
+def moves(s, bodies=None):
+    if bodies is None:
+        if s.kind == "ship":
+            f = s.folder
+            bodies = swing.ship_bodies(s, {k: swing.nodes(p) for k, p in (("out:", f / f"{f.name}_out_lod0.glb"), ("", s.inside or f / f"{f.name}_in.glb")) if p.exists()})
+        else:
+            bodies = swing.place_bodies(s)
+    worst = {}
+    for x in swing.crossings(s, bodies, None if s.kind == "ship" else lambda c: visited(s, c)[0]):
+        key = (x["body"].group, str(s.names[x["by"]]))                         # one row for each thing it goes through
+        if key not in worst or x["deep"] > worst[key]["deep"]:
+            worst[key] = x
+    out = []
+    for x in worst.values():
+        b = x["body"]
+        kind = b.group if s.kind == "ship" else b.group.split("_")[0]
+        out.append(row("moves", f"{kind} goes through it", s, x["by"], x["at"], mover=b.name, deep=round(x["deep"], 2), open=[round(x[k], 2) for k in ("first", "worst", "last")], size=spot(s.size(x["by"]))))
+    return out
+
+
 # ---- running them -----------------------------------------------------------------------------------------------
 def run(what, only=CHECKS, inside=None):
     kind, name = what.split(":")
@@ -779,7 +866,7 @@ def run(what, only=CHECKS, inside=None):
     s = space.ship(name, inside) if kind == "ship" else space.place(name)
     out = []
     for c in only:
-        out += once({"loose": loose, "ends": ends, "signs": covered, "room": room}[c](s))
+        out += once({"loose": loose, "ends": ends, "signs": covered, "room": room, "moves": moves}[c](s))
     return out, round(time.time() - t, 1)
 
 
@@ -788,15 +875,76 @@ def every():
         [f"place:{p.stem}" for p in sorted(space.PLACES.glob("*.json")) if "instances" in json.loads(p.read_text())]
 
 
+def digest(what):
+    """Changes when any file the model is made of does."""
+    kind, name = what.split(":")
+    if kind == "ship":
+        files = [space.SHIPS / name / f for f in (f"{name}.json", f"{name}_in.glb", f"{name}_out_lod0.glb")]
+    else:
+        kits = {s["kit"] for s in json.loads((space.PLACES / f"{name}.json").read_text())["instances"]}
+        files = [space.PLACES / f for f in (f"{name}.json", f"{name}.glb", *(f"{k}.glb" for k in sorted(kits)))]
+    h = hashlib.sha1()
+    for f in files:
+        if f.exists():
+            h.update(f.read_bytes())
+    return h.hexdigest()[:12]
+
+
+def count(found):
+    return {c: sum(x["check"] == c for x in found) for c in CHECKS}
+
+
+def limit(jobs, everything=False, lower=False):
+    """Fails if a model that changed has more finds than known.json allows. Returns the exit code."""
+    known = json.loads(KNOWN.read_text()) if KNOWN.exists() else {}
+    now = {w: digest(w) for w in every()}
+    todo = [w for w in now if everything or known.get(w, {}).get("files") != now[w]]
+    print(f"{len(now) - len(todo)} unchanged, {len(todo)} to check", flush=True)
+    bad = 0
+    with ProcessPoolExecutor(max(1, min(jobs, len(todo))), max_tasks_per_child=1) as pool:
+        for w, j in [(w, pool.submit(run, w)) for w in todo]:
+            found, sec = j.result()
+            n, was = count(found), known.get(w)
+            for c in CHECKS:
+                most = was[c] if was else 0
+                if n[c] <= most + (max(1, most // 20) if was else 0) or not was and lower:          # one more or less can be the processor's rounding
+                    continue
+                bad += 1
+                print(f"{w}: {c} finds {n[c]}, {most} allowed" + ("" if was else ". New here: fix them, or add it to known.json with --lower"))
+                f = FOUND / (w.replace(":", "_") + ".json")
+                old = {(x["what"], x["part"], str([round(v, 1) for v in x["at"]])) for x in (json.loads(f.read_text()) if f.exists() else []) if x["check"] == c}
+                for x in [x for x in found if x["check"] == c and (x["what"], x["part"], str([round(v, 1) for v in x["at"]])) not in old][:12]:
+                    print("    new:", x["what"], x["part"], "at", x["at"])
+            print(f"{w}: " + ", ".join(f"{k} {v}" for k, v in n.items()) + f" ({sec} s)", flush=True)
+            if lower:
+                known[w] = {c: min(n[c], was[c]) if was else n[c] for c in CHECKS} | {"files": now[w]}
+                keep(FOUND, w, found, CHECKS)
+    if lower:
+        KNOWN.write_text("{\n" + ",\n".join(f" {json.dumps(k)}: {json.dumps(known[k])}" for k in sorted(known) if k in now) + "\n}\n")
+    print("more finds than allowed" if bad else "no model has more finds than allowed")
+    return int(bad > 0)
+
+
+def keep(folder, what, found, only):
+    f = folder / (what.replace(":", "_") + ".json")
+    if f.exists():                                                             # keep what the checks not run now found before
+        found = [x for x in json.loads(f.read_text()) if x["check"] not in only] + found
+    f.write_text("[\n" + ",\n".join(json.dumps(x) for x in found) + "\n]\n")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("what", nargs="+")
+    p.add_argument("what", nargs="*")
     p.add_argument("--only", default=",".join(CHECKS))
     p.add_argument("--jobs", type=int, default=2)
     p.add_argument("--most", type=int, default=30)
     p.add_argument("--out", type=Path)
     p.add_argument("--inside", help="another inside model for the ship, to compare")
+    p.add_argument("--limit", action="store_true", help="check the models that changed, and fail if one has more finds than known.json allows")
+    p.add_argument("--lower", action="store_true", help="with --limit: store the new, lower numbers")
     a = p.parse_args()
+    if a.limit or not a.what:
+        return limit(a.jobs, a.what == ["all"], a.lower)
     what = every() if a.what == ["all"] else a.what
     folder = a.out or (FOUND if a.what == ["all"] else None)
     if folder:
@@ -809,10 +957,7 @@ def main():
             n = {c: sum(x["check"] == c for x in found) for c in only}
             print(f"{w}: " + ", ".join(f"{k} {v}" for k, v in n.items()) + f" ({sec} s)", flush=True)
             if folder:
-                f = folder / (w.replace(":", "_") + ".json")
-                if f.exists():                                             # keep what the checks not run now found before
-                    found = [x for x in json.loads(f.read_text()) if x["check"] not in only] + found
-                f.write_text("[\n" + ",\n".join(json.dumps(x) for x in found) + "\n]\n")
+                keep(folder, w, found, only)
             else:
                 for c in only:
                     rows = [x for x in found if x["check"] == c]
