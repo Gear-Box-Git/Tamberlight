@@ -32,6 +32,8 @@ pub fn one(a: &mut Animal, g: &mut Group, spec: &Spec, v: &View, ev: &mut Vec<Ev
     let cruise = spec.walk();
     match g.mode {
         Mode::Warn(id) => {
+            // Not the time it had set aside for its last swim.
+            a.timer = a.timer.min(cooldown);
             if let Some(p) = presence(v, id) {
                 // circle at the edge of the light, closing in as patience runs out
                 let d = a.pos - p.pos;

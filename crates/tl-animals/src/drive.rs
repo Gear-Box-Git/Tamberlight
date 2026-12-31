@@ -125,13 +125,17 @@ pub fn in_flow(a: &mut Animal, spec: &Spec, hab: &dyn Habitat, wish: Wish, carri
     if carried {
         step += hab.flow(a.pos) * dt;
     }
-    let next = a.pos + step;
-    if hab.allowed(a.kind, next) {
-        a.pos = next;
-    } else {
-        a.speed = spec.gaits[0].min.min(a.speed);
-        a.climb = 0.0;
-        a.blocked = true;
+    // Past what is in the way, if it can: over or under it, or along it to one side.
+    let rise = up * step.dot(up);
+    let past = [0.7, -0.7, 1.4, -1.4].map(|t: f64| (DQuat::from_axis_angle(up, t) * (step - rise) + rise) * t.cos());
+    let around = [step, step - rise + up * step.length() * 0.6, step - rise - up * step.length() * 0.6].into_iter().chain(past);
+    match around.map(|s| a.pos + s).find(|to| hab.allowed(a.kind, *to)) {
+        Some(to) => a.pos = to,
+        None => {
+            a.speed = spec.gaits[0].min.min(a.speed);
+            a.climb = 0.0;
+            a.blocked = true;
+        }
     }
     if movable {
         a.set(if a.speed > 0.05 { Act::Go } else { Act::Stand });
