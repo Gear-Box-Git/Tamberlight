@@ -157,6 +157,7 @@ pub struct Jobs<S> {
     /// `Ledger::reloads` when the rest was last read.
     loaded: Option<u64>,
     offer_all: bool,
+    offer_trials: bool,
     /// The last day clients were topped up.
     topped_up: u64,
 }
@@ -177,6 +178,7 @@ impl<S: Storage> Jobs<S> {
             notices: Vec::new(),
             loaded: None,
             offer_all: false,
+            offer_trials: false,
             topped_up: 0,
         };
         j.ready()?;
@@ -262,6 +264,10 @@ impl<S: Storage> Jobs<S> {
     pub fn offer_all(&mut self, yes: bool) {
         self.offer_all = yes;
     }
+    /// Also offers work marked `trial`, on a server that previews it.
+    pub fn offer_trials(&mut self, yes: bool) {
+        self.offer_trials = yes;
+    }
 
     // Reading
 
@@ -307,7 +313,7 @@ impl<S: Storage> Jobs<S> {
             .filter(|(key, d)| {
                 let busy = self.jobs.values().any(|j| j.leader == who && j.def == **key);
                 let funded = d.paid_by_mint || self.ledger.credits(npc_account(&d.client)) >= d.pay;
-                let ready = self.offer_all || (d.open && p.trust(&d.client) >= d.trust);
+                let ready = self.offer_all || ((d.open || d.trial && self.offer_trials) && p.trust(&d.client) >= d.trust);
                 ready && !busy && funded && !(d.once && done(key)) && d.after.as_ref().is_none_or(|a| done(a))
             })
             .map(|(key, _)| Offer { id: self.offer_id(key, who, p), def: key.clone() })

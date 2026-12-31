@@ -5,7 +5,7 @@
 //! Covers what the server hosts so far: from the hangar at Corrin to the pad at Vantry.
 
 use std::{collections::HashMap, path::Path};
-use tl_bots::{link::Incoming, pilot::{Pilot, Stage}, sim_link::{Quality, Rng, SimLink, Wire}, trader::Trader};
+use tl_bots::{link::Incoming, pilot::{Pilot, Stage}, sim_link::{Quality, Rng, SimLink, Wire}, trader::{self, Trader}};
 use tl_core::{msg::*, AccountId, TxId};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
@@ -141,9 +141,12 @@ fn play(c: Case) -> Vec<String> {
         let credits = game.jobs().ledger().credits(account(slot));
         let t = &traders[slot];
         faults.extend(t.faults.iter().map(|f| format!("trader {slot}: {f}")));
-        let gain = t.brought.unwrap_or(0) - t.cost.unwrap_or(0);
+        let mut gain = t.brought.unwrap_or(0) - t.cost.unwrap_or(0);
         if c.trade && gain < 50 {
             faults.push(format!("trader {slot}: a load that cost {:?} brought {:?}; refused {:?}", t.cost, t.brought, t.refusals));
+        }
+        if c.trade {
+            gain += game.jobs().content().jobs[trader::JOB].pay;
         }
         if credits != content.credits + gain {
             faults.push(format!("bot {slot}: has {credits} credits, not {}", content.credits + gain));

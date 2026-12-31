@@ -11,8 +11,8 @@ use tl_core::{
     msg::{GameEvent, Refusal},
     AccountId, EntityId, FrameId, ItemId, Pose, TxId,
 };
-use tl_jobs::{Area, Content, Ctx, Fact, Goal, ItemKind, JobError, Jobs, Notice};
-use tl_ledger::{Outcome, Place as Held, RecordChange, Storage};
+use tl_jobs::{Area, Content, Ctx, Fact, Goal, ItemKind, JobError, Jobs, Notice, Verb};
+use tl_ledger::{derive_id, Outcome, Place as Held, RecordChange, Storage};
 use tl_sim::place::{Block, Nearest, Place};
 
 pub const KIND_CRATE: &str = "crate_at";
@@ -239,7 +239,9 @@ impl Work {
                 let hold = around.hold(ship).ok_or(Refusal::NotAllowed)?;
                 self.reaches(around, &me, middle(&pose, edge), &pose)?;
                 let pose = if strap { self.bay(ship, hold, &pose, edge) } else { self.on_deck(hold, &pose, edge) }.ok_or(Refusal::NoSpace)?;
-                self.put_aboard(jobs, around, ctx, who, id, pose, strap, hold.bays.len())
+                let now = ctx.now;
+                self.put_aboard(jobs, around, ctx, who, id, pose, strap, hold.bays.len())?;
+                if strap { self.stowed(jobs, who, id, now) } else { Ok(()) }
             }
             // Nothing stays put in open space.
             FrameId::System => Err(Refusal::NotAllowed.into()),
@@ -306,6 +308,14 @@ impl Work {
             ItemKind::Crate { job, .. } => Some(jobs.job((*job)?)?.to.clone()),
             _ => None,
         }
+    }
+
+    /// Tells the job that a crate of its own is strapped down. Each crate counts once, however often.
+    fn stowed<S: Storage>(&self, jobs: &mut Jobs<S>, who: AccountId, id: EntityId, now: u64) -> Result<(), JobError> {
+        let Some(item) = self.crates.get(&id).map(|c| c.item) else { return Ok(()) };
+        let Some(ItemKind::Crate { good, job: Some(job) }) = jobs.item(item).map(|i| i.kind.clone()) else { return Ok(()) };
+        let tx = TxId(derive_id("stowed", &[job.into(), item.0]));
+        jobs.did(Ctx::new(tx, now), who, Some(job), Verb::Stow, &good, 1).map(drop)
     }
 
     #[allow(clippy::too_many_arguments)]

@@ -325,6 +325,7 @@ impl<S: Storage> Game<S> {
             Preview::Trade => {
                 let spec = self.market.take().ok_or("the market's data is missing")?;
                 self.deals = Some(Deals::open(&mut self.jobs, spec).map_err(|e| e.to_string())?);
+                self.jobs.offer_trials(true);
                 Ok(())
             }
             Preview::Combat | Preview::Fight | Preview::Outposts => Err(format!("{} is not in this version yet", preview.name())),

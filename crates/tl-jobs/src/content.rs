@@ -179,6 +179,9 @@ pub struct JobDef {
     /// server can report every fact it needs.
     #[serde(default)]
     pub open: bool,
+    /// Ready to be tried, but offered only on a server that asks for it: see [`crate::Jobs::offer_trials`].
+    #[serde(default)]
+    pub trial: bool,
     /// Against the law. Shown only to players who ask for such work.
     #[serde(default)]
     pub illegal: bool,

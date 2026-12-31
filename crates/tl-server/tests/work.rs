@@ -567,6 +567,33 @@ fn own_crate(g: &mut Game, who: AccountId, site: &str, n: u32) -> ItemId {
     tl_jobs::crate_id(tx(&name).tx)
 }
 
+/// A job that asks for its crates to be strapped down hears of each one, once.
+#[test]
+fn strapping_down_a_jobs_crates_counts_each_once() {
+    let mut g = open(&MemoryStorage::default(), 1).unwrap();
+    deliver(&mut g).unwrap();
+    g.jobs.offer_trials(true);
+    g.stand(ANN, Pose { pos: DVec3::new(10.0, 0.0, 0.0), ..origin(1) }.out_of_frame(origin(1)));
+    g.accept("blood", ANN, "courier_blood_run").unwrap();
+    let stowed = |g: &Game| g.jobs.jobs_of(ANN).next().unwrap().progress.values().sum::<u32>();
+    let boxes: Vec<EntityId> = g.work.crates().map(|(id, _)| id).collect();
+    assert_eq!(boxes.len(), 2);
+    let bay = |g: &Game, n: usize| g.aboard(ANN, [1.5, -1.5][n], -2.0, -1.8);
+    for (n, id) in boxes.iter().enumerate() {
+        g.stand(ANN, beside(&g.work.get(*id).unwrap().pose.clone()));
+        g.take(&format!("up {n}"), ANN, *id).unwrap();
+        g.stand(ANN, g.aboard(ANN, 0.0, -2.05, -2.0));
+        // Loose on the deck is not enough.
+        g.put(&format!("loose {n}"), ANN, g.aboard(ANN, 0.0, -2.05, -2.8), false).unwrap();
+        assert_eq!(stowed(&g), n as u32);
+        for again in 0..2 {
+            g.take(&format!("lift {n} {again}"), ANN, *id).unwrap();
+            g.put(&format!("strap {n} {again}"), ANN, bay(&g, n), true).unwrap();
+            assert_eq!(stowed(&g), n as u32 + 1);
+        }
+    }
+}
+
 /// Corrin has two hangars alike. Goods with no job come out in the one their owner stands in.
 #[test]
 fn bought_goods_come_out_near_their_owner() {
@@ -626,7 +653,7 @@ fn a_hard_landing_is_saved_once() {
     let disk = MemoryStorage::default();
     let mut g = open(&disk, 1).unwrap();
     g.jobs.offer_all(true);
-    let many = g.jobs.content().jobs.iter().filter(|(_, d)| d.from == "corrin.hangar" || d.from == "corrin.freight").max_by_key(|(_, d)| d.crates).unwrap().0.clone();
+    let many = g.jobs.content().jobs.iter().filter(|(_, d)| d.after.is_none() && (d.from == "corrin.hangar" || d.from == "corrin.freight")).max_by_key(|(_, d)| d.crates).unwrap().0.clone();
     g.accept("sign", ANN, &many).unwrap();
     let hits: Vec<_> = g.work.crates().map(|(_, c)| (c.item, 25.0)).collect();
     assert!(hits.len() > 1);

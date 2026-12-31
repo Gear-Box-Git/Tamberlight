@@ -4,8 +4,8 @@ use glam::{DQuat, DVec3};
 use std::{collections::HashMap, path::Path};
 use tl_core::{deal::*, msg::*, AccountId, EntityId, FrameId, ItemId, Pose, TxId};
 use tl_flight::ShipSpec;
-use tl_jobs::Content;
-use tl_ledger::{Asset, Entry, Fault, Holder, MemoryStorage, Place, MINT};
+use tl_jobs::{Content, Ctx, Goal, Jobs, Verb};
+use tl_ledger::{Asset, Entry, Fault, Holder, Ledger, MemoryStorage, Place, MINT};
 use tl_market::{till, warehouse, MarketSpec};
 use tl_server::{game::Game, preview::Preview};
 use tl_world::body;
@@ -279,17 +279,7 @@ fn a_hauling_contract_is_posted_signed_and_paid_on_delivery() {
     assert_eq!(g.jobs().ledger().holder(item).unwrap().place, Place::Ship(ship));
     let (_, c) = g.crates().crates().next().unwrap();
     assert!(c.strapped && c.held.is_none() && matches!(c.pose.frame, FrameId::Interior(_)), "{c:?}");
-    // How it is flown is tested with the first delivery. This sets the ship down at Vantry.
-    let above = Pose { frame: FrameId::Body(body::VANTRY), pos: DVec3::Y * 8.0, rot: DQuat::IDENTITY };
-    let (above, _) = g.world.change_frame(&above, &Default::default(), FrameId::Body(body::ORU), g.tick()).unwrap();
-    let s = g.ship_mut(ship).unwrap();
-    (s.pose, s.vel, s.visible.mode, s.visible.gear) = (above, Default::default(), tl_core::ship::FlightMode::Air, 1.0);
-    let there = g.ship(ship).unwrap().0;
-    g.move_person(BOB, Pose { frame: FrameId::Interior(there), pos: DVec3::new(0.0, 0.3, 0.0), rot: DQuat::IDENTITY });
-    for _ in 0..900 {
-        g.step(|_, _| Control::None);
-    }
-    assert!(g.ship(ship).unwrap().1.on_ground());
+    set_down_at_vantry(&mut g, BOB);
     let bob = money(&g, BOB).min(bob);
     ask(&mut g, BOB, "unload", shift(false)).unwrap();
     assert_eq!(money(&g, BOB), bob + 200);
@@ -356,4 +346,98 @@ fn a_trading_job_counts_goods_bought_where_it_starts_and_sold_where_it_ends() {
     let items: Vec<ItemId> = (0..2).map(|n| tl_jobs::bought_id(tx("water"), n)).collect();
     ask(&mut g, ANN, "back", DealAsk::Sell { items, at_least: 0 }).unwrap();
     assert_eq!(done(&g).len(), 1, "selling it straight back earns nothing");
+}
+
+/// Saves someone who has done the first delivery, which has tests of its own.
+fn after_the_first_delivery(disk: &MemoryStorage, who: AccountId) {
+    let content = shut(&MemoryStorage::new()).jobs().content().clone();
+    let mut j = Jobs::open(Ledger::open(disk.clone()).unwrap(), content).unwrap();
+    let ship = j.new_player(who).unwrap();
+    let at = |name: &str| Ctx::new(tx(name), 1_000);
+    let offer = j.offers(who).into_iter().find(|o| o.def == "first_delivery").unwrap().id;
+    j.accept(at("first"), who, offer, 1, &[]).unwrap();
+    let item = j.jobs_of(who).next().unwrap().waiting().next().unwrap();
+    j.pick_up(at("up"), who, item).unwrap();
+    j.load(at("in"), who, item, ship, 24).unwrap();
+    j.pick_up(at("out"), who, item).unwrap();
+    j.set_down(at("down"), who, item, Some("vantry.clinic")).unwrap();
+    assert_eq!(j.jobs_of(who).count(), 0);
+}
+
+/// How it is flown is tested with the first delivery. This sets the ship down at Vantry, with its owner in it.
+fn set_down_at_vantry(g: &mut G, who: AccountId) {
+    let ship = g.jobs().player(who).unwrap().first_ship;
+    let above = Pose { frame: FrameId::Body(body::VANTRY), pos: DVec3::Y * 8.0, rot: DQuat::IDENTITY };
+    let (above, _) = g.world.change_frame(&above, &Default::default(), FrameId::Body(body::ORU), g.tick()).unwrap();
+    let s = g.ship_mut(ship).unwrap();
+    (s.pose, s.vel, s.visible.mode, s.visible.gear) = (above, Default::default(), tl_core::ship::FlightMode::Air, 1.0);
+    let there = g.ship(ship).unwrap().0;
+    g.move_person(who, Pose { frame: FrameId::Interior(there), pos: DVec3::new(0.0, 0.3, 0.0), rot: DQuat::IDENTITY });
+    for _ in 0..900 {
+        g.step(|_, _| Control::None);
+    }
+    assert!(g.ship(ship).unwrap().1.on_ground());
+}
+
+/// Work on trial is offered with trade switched on, and never asks for what this server cannot see.
+#[test]
+fn work_on_trial_can_be_done_between_the_two_ports() {
+    let mut g = open(&MemoryStorage::new());
+    join(&mut g, ANN, "Ann", hangar(0));
+    let content = g.jobs().content().clone();
+    let trials: Vec<_> = content.jobs.iter().filter(|(_, d)| d.trial).collect();
+    assert!(trials.len() >= 9);
+    let market = MarketSpec::standard();
+    let sells = |station: &str, good: &str| {
+        let place = if station == "corrin" { "corrin_ring" } else { station };
+        market.places.iter().any(|p| p.key == place && p.shelves.iter().any(|s| s.good == good))
+    };
+    for (key, d) in &trials {
+        assert!(!d.open, "{key}: open work is offered everywhere");
+        for site in [&d.from, &d.to] {
+            assert!(content.spots.contains_key(site), "{key}: {site} is not built");
+        }
+        let (from, to) = (&content.sites[&d.from].station, &content.sites[&d.to].station);
+        let port = |p: &String| p == from || p == to;
+        for s in &d.steps {
+            let seen = match &s.goal {
+                Goal::Enter(site) => content.spots.contains_key(site),
+                Goal::Clearance(p) | Goal::Leave(p) | Goal::Land(p) => port(p),
+                Goal::Air(b) => b == "oru",
+                Goal::Load | Goal::Sit | Goal::Burn | Goal::Deliver => true,
+                Goal::Do(Verb::Buy, good, _) => sells(from, good),
+                Goal::Do(Verb::Sell, good, _) => sells(to, good),
+                Goal::Do(Verb::Stow, good, n) => *good == d.good && *n == u32::from(d.crates) && content.goods[good].by_hand,
+                Goal::Do(..) => false,
+            };
+            assert!(seen, "{key}: nobody would notice {:?}", s.goal);
+        }
+    }
+    let offered = |g: &G| g.jobs().offers(ANN).into_iter().filter(|o| content.jobs[&o.def].trial).count();
+    assert_eq!(offered(&g), trials.iter().filter(|(_, d)| d.after.is_none()).count());
+    let mut off = shut(&MemoryStorage::new());
+    join(&mut off, ANN, "Ann", hangar(0));
+    assert_eq!(offered(&off), 0);
+}
+
+/// Twenty tonnes of steel, from the board to the pay, with the dock hands at both ends.
+#[test]
+fn a_freight_job_is_loaded_flown_and_handed_over() {
+    let disk = MemoryStorage::new();
+    after_the_first_delivery(&disk, ANN);
+    let mut g = open(&disk);
+    join(&mut g, ANN, "Ann", hangar(1));
+    let offer = g.jobs().offers(ANN).into_iter().find(|o| o.def == "hauling_twenty_tonnes_of_plate").unwrap().id;
+    let before = money(&g, ANN);
+    g.request(ANN, tx("accept"), Action::AcceptJob { offer }).unwrap();
+    let cargo: Vec<ItemId> = shop(&mut g, ANN).cargo.iter().map(|c| c.item).collect();
+    assert_eq!(cargo.len(), 20);
+    ask(&mut g, ANN, "load", DealAsk::Shift { items: cargo.clone(), aboard: true }).unwrap();
+    assert!(shop(&mut g, ANN).cargo.iter().all(|c| c.aboard));
+    set_down_at_vantry(&mut g, ANN);
+    ask(&mut g, ANN, "unload", DealAsk::Shift { items: cargo, aboard: false }).unwrap();
+    let d = &g.jobs().content().jobs["hauling_twenty_tonnes_of_plate"];
+    assert!(money(&g, ANN) > before + d.pay * 6 / 10 && money(&g, ANN) <= before + d.pay, "{} for a job that pays {}", money(&g, ANN) - before, d.pay);
+    assert_eq!(g.jobs().jobs_of(ANN).count(), 0);
+    check(&mut g);
 }
