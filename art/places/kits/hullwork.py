@@ -40,7 +40,7 @@ def seen_to(m, far):
     q = Mesh()
     q.col = m.col
     for mat, ps in m.parts.items():
-        q.parts[mat if "~" in mat else f"{mat}~{far}"] = ps
+        q.parts.setdefault(mat if "~" in mat else f"{mat}~{far}", []).extend(ps)  # some may be marked already
     return q
 
 
@@ -207,6 +207,8 @@ def pipes(m, w=8.0, n=4, seed=0):
             m.tube("red", np.column_stack([-w * 0.2 + 0.17 * np.cos(a), y + 0.17 * np.sin(a), 0 * a + z + 0.32]), 0.018, 6, caps=False)
             m.box("red", (0.33, 0.03, 0.02), (-w * 0.2, y, z + 0.32), bevel=0)
         y += 0.56
+    for x, k in ((-w / 2, n), (w / 2, n - 1)):  # every run starts and ends in a box on the hull
+        m.box("hull_grey", (0.34, 0.56 * k - 0.04, 0.52), (x, -0.28 * (n - k), 0.25), bevel=0.04)
     for x in np.arange(-w / 2 + 0.7, w / 2, 2.2):
         m.box("steel_dark", (0.09, 0.56 * n, 0.08), (x, 0, 0.05), bevel=0.01)
         for i in range(n):

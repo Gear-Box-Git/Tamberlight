@@ -263,8 +263,9 @@ def hull(p, g):
                 kind = plan[s][t].split()[i]
                 if kind == "sign":
                     continue
-                if kind != "." and clear(z, a + 0.2):
-                    hw.fit(m if kind in ("windows", "windows2", "radiator", "plate") else low, kind, (x, (a + b) / 2, z), rot, w, b - a, i + 3 * t)
+                room = max(runs(z, a + 0.2, w), key=lambda r: r[1], default=(0, 0))  # what the blocks leave of the bay
+                if kind != "." and clear(z, a + 0.2) and room[1] > 3:
+                    hw.fit(m if kind in ("windows", "windows2", "radiator", "plate") else low, kind, (x, (a + b) / 2, room[0]), rot, room[1], b - a, i + 3 * t)
         n = [i for i, kind in enumerate(plan[s][1].split()) if kind == "sign"][::s and -s]  # read from the left as you look at it
         for i, word, size, y in ((n[0], "CORRIN", 1.75, 8.85), (n[1], "07", 3.1, 8.15)):  # one word to a bay, clear of the frames
             m.text("black", word, size, (x + 0.02 * s, y, (fz[i] + fz[i + 1]) / 2), rot, 0.0, track=0.05)
@@ -473,12 +474,12 @@ def lift(p):
         m.box("steel_dark", (0.04, 0.4, 1.6), (LX1 - 0.03, y, cz), bevel=0)
     p.own_mesh("lift_shaft", m, indoors=True)
     q = Mesh()
-    w, d = LX1 - LX0 + 0.38, LZ1 - LZ0 - 0.55
-    q.box("steel_dark", (w, 0.16, d), (-0.19, -0.085, 0), bevel=0)
-    q.box("wall_panel_dark", (w - 0.5, 0.01, d - 0.5), (-0.19, 0.0, 0), bevel=0)
+    w, d = LX1 - LX0 - 0.06, LZ1 - LZ0 - 0.55  # inside the shaft: the wall between the floors is in the way of anything wider
+    q.box("steel_dark", (w, 0.16, d), (0, -0.085, 0), bevel=0)
+    q.box("wall_panel_dark", (w - 0.5, 0.01, d - 0.5), (0, 0.0, 0), bevel=0)
     for i in range(15):  # chequer plate: raised bars, turned about
         for j in range(12):
-            x, z = -w / 2 + 0.25 + (w - 0.9) * i / 14, -d / 2 + 0.45 + (d - 0.9) * j / 11
+            x, z = -w / 2 + 0.45 + (w - 0.9) * i / 14, -d / 2 + 0.45 + (d - 0.9) * j / 11
             q.box("steel", (0.13, 0.004, 0.022), (x, 0.006, z), ry(45 if (i + j) % 2 else -45), bevel=0, color=0.7)
     q.slab("paint_white", -1.72, -1.66, 0.008, 0.0095, -1.75, 1.75, bevel=0)
     q.slab("paint_white", 1.66, 1.72, 0.008, 0.0095, -1.75, 1.75, bevel=0)
@@ -487,15 +488,15 @@ def lift(p):
     q.text("paint_white", "DROP OFF", 0.42, (0.05, 0.009, 0), ry(-90) @ rx(-90), 0.001)
     q.text("paint_white", "LEAVE CRATES INSIDE THE LINE", 0.13, (0.55, 0.009, 0), ry(-90) @ rx(-90), 0.001)
     for s in (-1, 1):
-        q.slab("yellow", -w / 2 - 0.19, w / 2 - 0.19, -0.004, 0.008, *sorted((s * (d / 2 - 0.22), s * d / 2)), bevel=0)
-        q.box("yellow", (0.1, 1.1, 0.06), (w / 2 - 0.35, 0.55, s * (d / 2 - 0.06)))
+        q.slab("yellow", -w / 2, w / 2, -0.004, 0.008, *sorted((s * (d / 2 - 0.22), s * d / 2)), bevel=0)
+        q.box("yellow", (0.1, 1.1, 0.06), (w / 2 - 0.16, 0.55, s * (d / 2 - 0.06)))
         for y in (0.55, 1.08):
-            q.rod("yellow", (-w / 2 - 0.05, y, s * (d / 2 - 0.06)), (w / 2 - 0.35, y, s * (d / 2 - 0.06)), 0.024)
-        q.rod("yellow", (-w / 2 - 0.05, 0, s * (d / 2 - 0.06)), (-w / 2 - 0.05, 1.08, s * (d / 2 - 0.06)), 0.024)
-        q.collide((w - 0.3, 1.1, 0.06), (-0.19, 0.55, s * (d / 2 - 0.05)))
-    q.collide((w, 0.16, d), (-0.19, -0.08, 0))
+            q.rod("yellow", (-w / 2 + 0.05, y, s * (d / 2 - 0.06)), (w / 2 - 0.16, y, s * (d / 2 - 0.06)), 0.024)
+        q.rod("yellow", (-w / 2 + 0.05, 0, s * (d / 2 - 0.06)), (-w / 2 + 0.05, 1.08, s * (d / 2 - 0.06)), 0.024)
+        q.collide((w - 0.1, 1.1, 0.06), (0, 0.55, s * (d / 2 - 0.05)))
+    q.collide((w, 0.16, d), (0, -0.08, 0))
     # control post on the platform: a box with two buttons, a stop and a small screen, turned to the rider
-    cp = np.array([-w / 2 + 0.05, 0, d / 2 - 0.3])
+    cp = np.array([-w / 2 + 0.24, 0, d / 2 - 0.3])
     q.box("yellow", (0.1, 0.95, 0.1), cp + (0, 0.475, 0), bevel=0.006)
     q.box("steel_dark", (0.2, 0.02, 0.2), cp + (0, 0.012, 0), bevel=0.003)
     q.box("yellow", (0.2, 0.34, 0.14), cp + (0, 1.1, 0), bevel=0.012)
