@@ -118,7 +118,7 @@ def pack_pictures():
         if 'importer="texture"' not in old or "generator_parameters" not in old:
             continue
         new = old.replace("compress/mode=0", "compress/mode=2")
-        if f.parent.name in SHIPS:  # BC7 takes 50 times as long to make as BC1, so not for every ship
+        if f.parent.name == "tern":  # BC7 takes 50 times as long to make as BC1, so not for every ship
             new = new.replace("compress/high_quality=false", "compress/high_quality=true")
         if new != old:
             f.write_text(new, "utf-8")
