@@ -210,6 +210,9 @@ func _sitting() -> void:
 	rig.set_first_person(true)
 	rig.set_first_person(false)
 	var under: bool = not boots.is_empty() and not (boots + pack).any(func(m): return m.visible)
+	rig.set_covered(PackedStringArray(["suit_pressure", "gloves", "ring_neck"]))
+	var skin: Array = rig.get_skeleton().find_children("suit_skin*", "MeshInstance3D", true, false) + rig.get_skeleton().find_children("skin_hands*", "MeshInstance3D", true, false)
+	check(skin.any(func(m): return m.visible), "with the pressure suit taken off, the skin suit shows")
 	rig.set_covered(PackedStringArray())
 	check(under and boots.any(func(m): return m.visible) and shown.call(0), "suit parts stay hidden under armour, and come back")
 	rig.free()
@@ -277,14 +280,17 @@ func _skinned(rig: Node3D, names: Array, wanted: Callable, every: int) -> Array:
 
 ## How deep a point is under the nearest piece of a surface.
 func _inside(p: Vector3, surface: Array) -> float:
-	var least := INF
-	var depth := -1.0
+	# Pockets, flaps and hems have a back, whose corners face inwards. A point is in the clothes only
+	# if all the nearest corners say so.
+	var near: Array = []
 	for s: Array in surface:
 		var d: float = p.distance_squared_to(s[0])
-		if d < least:
-			least = d
-			depth = (s[0] - p).dot(s[1])
-	return depth if least < 0.01 else -1.0
+		if d < 0.01:
+			near.append([d, (s[0] - p).dot(s[1])])
+	if near.is_empty():
+		return -1.0
+	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	return near.slice(0, 6).reduce(func(least: float, n: Array) -> float: return minf(least, n[1]), INF)
 
 
 func _footfalls() -> void:

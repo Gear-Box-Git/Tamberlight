@@ -731,7 +731,8 @@ impl PersonRig {
         let worn = |name: &str| {
             body.parts
                 .iter()
-                .any(|p| p.suit && p.name.starts_with(name))
+                .filter(|p| p.suit && p.name.starts_with(name))
+                .any(|p| !self.covered.iter().any(|c| p.name.starts_with(c.as_str())))
         };
         let (dressed, gloves) = (worn("suit_pressure") || worn("coverall"), worn("gloves"));
         for p in &mut body.parts {

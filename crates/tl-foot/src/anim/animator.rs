@@ -1528,7 +1528,7 @@ impl Animator {
                 let lever = moves.length().max(0.1 * s);
                 for shell in [&shells.thighs[0], &shells.thighs[1], &shells.trunk] {
                     let near = shell.near(&self.rig, rot, pos, shoulder + arm);
-                    let inside = thick + 0.012 * s - near.gap;
+                    let inside = thick + 0.026 * s - near.gap; // loose cloth swings
                     let clears = (moves / lever).dot(near.out).max(0.4);
                     sum += (inside / (lever * clears) / sharp).min(60.0).exp();
                 }
