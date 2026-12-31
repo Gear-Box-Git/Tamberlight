@@ -123,3 +123,8 @@ func take(from: Dictionary) -> void:
 			"social": changed.emit("social")
 			"connected": changed.emit("connected")
 			"retrying": changed.emit("retrying")
+
+
+## Whether somebody sits at one of the ship's stations that has neither the levers nor a gun.
+static func at_station(s: Dictionary, context: String, person: Dictionary) -> bool:
+	return context == "foot" and s.get("role") != null and person.get("stance") == "Seated"

@@ -55,7 +55,7 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 		if next != null:
 			out.push_front({"action": "gun_next", "text": "Let go of the turret" if next["order"] == null else "Next turret"})
 		return out
-	if CombatRoot.at_station(me.get("combat", {}), me["context"], me["person"]):
+	if UiState.at_station(me.get("combat", {}), me["context"], me["person"]):
 		return _station(me["combat"])
 	if me["person"]["stance"] == "Seated":
 		use = {"text": "Stand up", "action": {"type": "LeaveSeat"}}
@@ -83,7 +83,7 @@ func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 		return {"type": "LeaveSeat"} if pressed.call("leave_seat") else {}
 	if me["context"] == "gunner":
 		return {"type": "LeaveSeat"} if pressed.call("gun_leave") else {}
-	if CombatRoot.at_station(me.get("combat", {}), me["context"], me["person"]):
+	if UiState.at_station(me.get("combat", {}), me["context"], me["person"]):
 		return {"type": "LeaveSeat"} if pressed.call("seat_leave") else {}
 	if _carried(me) >= 0:
 		for strap: bool in [true, false]:

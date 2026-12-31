@@ -50,9 +50,9 @@ func test_every_working_seat_says_what_it_can_do() -> void:
 	same(words.call({"role": "Loader", "load": 0}), ["seat_load", "seat_torpedo", "seat_target", "seat_turret", "seat_leave"], "the loader's seat")
 	for p: Dictionary in Hands._station(f.merged({"role": "Loader", "load": 0}, true)):
 		check(UiActions.ALL.has(p["action"]), "%s is a real action" % p["action"])
-	check(CombatRoot.at_station(f.merged({"role": "Scanner"}, true), "foot", {"stance": "Seated"}), "a seat")
-	check(not CombatRoot.at_station(f.merged({"role": "Engineer"}, true), "foot", {"stance": "Stand"}), "standing at the fuse panel still walks away")
-	check(not CombatRoot.at_station({}, "foot", {"stance": "Seated"}), "nothing changes with combat off")
+	check(UiState.at_station(f.merged({"role": "Scanner"}, true), "foot", {"stance": "Seated"}), "a seat")
+	check(not UiState.at_station(f.merged({"role": "Engineer"}, true), "foot", {"stance": "Stand"}), "standing at the fuse panel still walks away")
+	check(not UiState.at_station({}, "foot", {"stance": "Seated"}), "nothing changes with combat off")
 	check(not CombatRoot.tube_next(f), "a missile first")
 	check(CombatRoot.tube_next(f.merged({"tube_lock": 1.0}, true)), "a torpedo while the next missile looks for its lock")
 	check(CombatRoot.tube_next(f.merged({"missiles": 0}, true)), "a torpedo when there is nothing else")

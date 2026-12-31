@@ -61,7 +61,8 @@ func _draw() -> void:
 
 ## Where the nose points, on screen. The middle when the view is from outside or turned away.
 func _ahead(cam: Camera3D) -> Vector2:
-	var ship: Transform3D = Game.transform_of(_s["ship"])
+	# Not by its name, or nothing that uses this class would load in a test.
+	var ship: Transform3D = get_node("/root/Game").transform_of(_s["ship"])
 	var p := cam.global_position - ship.basis.z * 2000.0
 	return size / 2.0 if cam.is_position_behind(p) else _on_screen(cam, p)
 
