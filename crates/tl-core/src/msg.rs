@@ -164,6 +164,8 @@ pub enum GameEvent {
     JobChanged { job: u64, stage: u8, done: bool },
     Paid { amount: i64, balance: i64 },
     CrateDamaged { id: EntityId, condition: f32 },
+    /// Sent when a crate is strapped down or let go, and after the spawn of each one that is strapped.
+    CrateStrapped { id: EntityId, strapped: bool },
     Deal(DealNews),
     Make(MakeNews),
 }

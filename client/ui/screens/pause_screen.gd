@@ -14,6 +14,8 @@ func build() -> void:
 	v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	v.add_child(UiKit.label("Menu", "Title"))
 	v.add_child(UiKit.wrapped("The game keeps running.", "Quiet"))
+	if state.open_port > 0:
+		v.add_child(UiKit.wrapped(_how_to_join(IP.get_local_addresses())))
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 14
 	v.add_child(gap)
@@ -39,9 +41,23 @@ func _ask_leave() -> void:
 		"Leave game", func() -> void: leave_game.emit())
 
 
+## Words for friends, from every address this computer has.
+func _how_to_join(addresses: PackedStringArray) -> String:
+	var home: Array[String] = []
+	for a in addresses:
+		var n := a.split(".")
+		if n.size() == 4 and (n[0] == "10" or (n[0] == "192" and n[1] == "168") or (n[0] == "172" and int(n[1]) in range(16, 32))):
+			home.append(a)
+	if home.is_empty():
+		return "Friends can join at this computer's address, on UDP port %d." % state.open_port
+	return "Friends on your network can join at %s. For friends elsewhere, your router must send UDP port %d to this computer." % [" or ".join(home), state.open_port]
+
+
 func _what_is_kept() -> String:
 	if state.solo:
 		return "Your world is saved and stops until you come back."
+	if state.open_port > 0:
+		return "The game stops for everyone in it, and is saved."
 	return "The server keeps your ship, cargo and credits, and the game carries on without you."
 
 
