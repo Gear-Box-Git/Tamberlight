@@ -1230,6 +1230,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "tl-bases"
+version = "0.0.1"
+dependencies = [
+ "glam 0.30.10",
+ "ron",
+ "serde",
+ "serde_json",
+ "tl-core",
+ "tl-craft",
+ "tl-jobs",
+ "tl-ledger",
+ "tl-market",
+ "tl-social",
+ "tl-world",
+]
+
+[[package]]
 name = "tl-bots"
 version = "0.0.1"
 dependencies = [

@@ -1,0 +1,50 @@
+(
+    // One plot is this many cells of 4 m on each side.
+    plot_cells: 20,
+    // Longest legs a module can stand on, in metres.
+    legs: 6.0,
+    person: (bases: 1, plots: 4),
+    company: (bases: 3, plots: 9),
+    // Credits for the first plot, and that much more again for each further one in the same base.
+    claim_fee: 5000,
+    // Credits a day for each plot, how far ahead it can be paid, and what a new claim comes with.
+    rent: 120,
+    most_days_ahead: 60,
+    free_days: 7,
+    // Days after the rent runs out before the plot is cleared. Everything in it goes to the owner's lost property.
+    grace_days: 21,
+    // Metres from any port or outpost, and from anyone else's base.
+    from_places: 3000.0,
+    from_bases: 1500.0,
+    // Smallest asteroid that will hold a base. Smaller ones turn.
+    least_rock: 150.0,
+    // Hundredths of the material that come back from work already begun, or from a module taken down.
+    returns: 40,
+    // Share of full strength below which a module stops working, in hundredths, and the least that is ever left of one.
+    broken: 25,
+    ruin: 10,
+    // Damage in a day of the worst storm, as hundredths of full strength, and on a calm day.
+    storm_wear: 30,
+    calm_wear: 1,
+    // Damage one drone mends in an hour, and grams of hull plate for each point.
+    mend: 40,
+    mend_plate: 400,
+    // What the ground holds, by body id. water: hundredths of a full flow. ore: hundredths of a full rate.
+    // reserve: tonnes under one square kilometre. danger: chance of raiders in a day, in thousandths.
+    grounds: [
+        (body: 2, water: 40, ore: 60, reserve: (1500, 5000), quality: (300, 650), danger: 15),
+        (body: 3, water: 100, ore: 30, reserve: (800, 3000), quality: (350, 750), danger: 10),
+        (body: 4, water: 0, ore: 100, reserve: (3000, 9000), quality: (350, 800), danger: 20),
+    ],
+    belt: (water: 0, ore: 120, reserve: (2000, 12000), quality: (450, 950), danger: 120),
+    raids: (
+        // No raiders in a base's first days, and this many days of peace after they have taken anything.
+        settled_days: 7,
+        quiet_days: 3,
+        // Their strength, from weakest to strongest.
+        strength: (15, 120),
+        // The most of each good they can carry off, in hundredths, and the most damage to one module.
+        most_taken: 10,
+        damage: 25,
+    ),
+)
