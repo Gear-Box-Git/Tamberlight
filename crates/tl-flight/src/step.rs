@@ -300,12 +300,14 @@ fn slice(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpec, 
     state.vel.angular = rot * spin;
     state.vel.linear += accel * h;
 
-    let parked = hit.feet_down >= 3
-        && !hit.scraping
+    // On its belly a ship has no brakes, so there it may still creep before the wind.
+    let slow = if hit.scraping { contact::CREEP * 0.5 } else { 0.05 };
+    let settled = if hit.scraping { hit.points >= 3 && state.faults.gear_lost } else { hit.feet_down >= 3 };
+    let parked = settled
         && staying
         && lift < 0.01
         && throttle < 0.01
-        && (state.vel.linear - env.rest).length() < 0.05
+        && (state.vel.linear - env.rest).length() < slow
         && state.vel.angular.length() < 0.02;
     if parked {
         state.vel.linear = env.rest;

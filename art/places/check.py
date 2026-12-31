@@ -82,6 +82,29 @@ def way_out(place, start, low, high):
     return None
 
 
+# What has a door, a drawer or a screen: where along its width a person faces it, where its front is, and how far it comes out.
+OPENS = {"fl_kitchen": ((-1.9, -1.0, 0.0, 1.0, 1.9), 0.62, 0.45), "fl_fridge": ((0.0,), 0.66, 0.45), "fl_seat": ((-1.725, -0.575, 0.575, 1.725), 0.7, 0.3), "fl_bed": ((0.0, 0.7), 1.1, 0.35),
+         "fl_wardrobe": ((-0.45, 0.55), 0.62, 0.1), "fl_gunwall": ((-0.5, 0.5), 0.4, 0.35), "fl_trophies": ((0.0,), 0.25, 0.0), "pr_locker": ((-0.4, 0.0, 0.4), 0.25, 0.38),
+         "pr_workbench": ((-0.7,), 0.4, 0.35), "pr_workbench_b": ((-0.7,), 0.4, 0.35), "pr_workbench_c": ((-0.7,), 0.4, 0.35),
+         "pr_tool_cart_teal": ((0.0,), 0.32, 0.35), "pr_tool_cart_red": ((0.0,), 0.32, 0.35), "pr_tool_cart_yellow": ((0.0,), 0.32, 0.35),
+         "pr_terminal": ((0.0,), 0.15, 0.25), "pr_terminal_ship": ((0.0,), 0.15, 0.25), "pr_terminal_door": ((0.0,), 0.15, 0.25), "pr_terminal_lift": ((0.0,), 0.15, 0.25)}
+
+
+def no_room(place, stood):
+    """Doors, drawers and screens of a built place that nobody can walk up to with room to open them. `stood` comes from walk()."""
+    c = np.array([(x * CELL, y, z * CELL) for (x, z), y in stood])
+    out = []
+    for (_, piece, _), items in place.inst.items():
+        xs, front, reach = OPENS.get(piece, ((), 0, 0))
+        for m, at, _ in items:
+            for x in xs:
+                q = m @ np.array([x, 0, front + reach + 0.3]) + at
+                near = np.hypot(c[:, 0] - q[0], c[:, 2] - q[2])[np.abs(c[:, 1] - q[1]) < 0.3]
+                if not len(near) or near.min() > 0.25:
+                    out.append(f"{piece} at {np.round(at, 2).tolist()}: nobody can stand at {np.round(q, 2).tolist()}")
+    return out
+
+
 def tern(at, yaw, shipfile=os.path.join(OUT, "../ships/tern/tern.json")):
     """Walkable boxes of a parked Tern with its outside doors open. `at` is the floor below it."""
     with open(shipfile) as f:

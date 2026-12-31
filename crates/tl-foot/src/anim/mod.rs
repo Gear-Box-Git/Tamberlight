@@ -7,6 +7,7 @@
 //! Character space: origin between the feet, +Y up, -Z where the chest points, left is -X.
 
 mod animator;
+mod blink;
 pub mod bodies;
 mod gait;
 mod hand;
@@ -18,6 +19,7 @@ pub mod shell;
 mod tests;
 
 pub use animator::Animator;
+pub use blink::Blink;
 pub use hold::Hold;
 pub use rig::{Bone, Rig, BONES};
 pub use shell::{Part, Shells};

@@ -129,6 +129,38 @@ fn the_guide_skips_ahead_and_goes_back_when_the_crate_does() {
     assert_eq!(said, ["fd_hangar", "fd_sit", "fd_air", "fd_load", "fd_sit", "fd_deliver"]);
 }
 
+/// A ship lost on the way is brought home whole, which is a landing. In any job that asks for work on
+/// the way, that landing must not count as having done the journey.
+#[test]
+fn being_brought_home_early_does_not_finish_the_journey() {
+    let mut tried = 0;
+    for (key, d) in &content().jobs {
+        let Some(work) = d.steps.iter().position(|s| matches!(s.goal, Goal::Do(..)) && !s.optional) else { continue };
+        let Some(land) = (work..d.steps.len()).find(|i| matches!(d.steps[*i].goal, Goal::Land(_))) else { continue };
+        let Goal::Land(station) = &d.steps[land].goal else { unreachable!() };
+        if d.after.is_some() || d.crates == 0 {
+            continue;
+        }
+        let (_, mut j) = fresh();
+        let ship = j.new_player(ANN).unwrap();
+        let job = accept(&mut j, ANN, key);
+        for (n, c) in job.crates.iter().enumerate() {
+            j.pick_up(ctx(&format!("up {n}")), ANN, *c).unwrap();
+            j.load(ctx(&format!("in {n}")), ANN, *c, ship, 24).unwrap();
+        }
+        j.report(Fact::Landed { ship, station }).unwrap();
+        for (i, s) in d.steps[..land].iter().enumerate() {
+            if let Goal::Do(verb, what, n) = &s.goal {
+                j.did(ctx(&format!("did {i}")), ANN, Some(job.id), *verb, what, (*n).max(1)).unwrap();
+            }
+        }
+        let stage = usize::from(j.job(job.id).unwrap().stage);
+        assert!(stage <= land, "{key}: the early landing counted, and the job is at step {stage}");
+        tried += 1;
+    }
+    assert!(tried > 0, "no job asks for work on the way");
+}
+
 #[test]
 fn crates_obey_hands_holds_and_owners() {
     let (mut j, job, ship) = hauling();

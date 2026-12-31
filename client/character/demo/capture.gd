@@ -140,6 +140,8 @@ func _sheet(motion: String, out: String) -> void:
 	if not rig.set_look(model % who, model % (wear + "_" + who), motion.hash() % 2 == 0 or OS.has_environment("HELMET")):
 		get_tree().quit(1)
 		return
+	if OS.has_environment("FACE"):
+		PersonFace.wear(rig, who, OS.get_environment("FACE"))
 	if m[4].call(0.0)[3] == CLIMB:
 		var l := Course.LADDER
 		rig.set_ladder(l.bottom, l.up, l.out, l.length)
@@ -166,6 +168,10 @@ func _sheet(motion: String, out: String) -> void:
 		rig.set_ground_probe(func(from: Vector3, way: Vector3) -> Dictionary:
 			var along := -from.z / way.z if way.z < 0 else -1.0
 			return {position = from + way * along, normal = Vector3.BACK} if along >= 0 and along <= 1 else {})
+	if OS.has_environment("SHUT"):
+		for part: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
+			if part.find_blend_shape_by_name("shut") >= 0:
+				part.set("blend_shapes/shut", float(OS.get_environment("SHUT")))
 	if motion == "limp":
 		rig.set_hurt(1.0, 0.0, 0.0, 1.0)
 	if motion == "eyes_slate":

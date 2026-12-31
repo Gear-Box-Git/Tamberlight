@@ -242,6 +242,8 @@ func _watch_wick() -> void:
 		else:
 			var why := UiWords.wick_trouble(w)
 			state.notice.emit("The wick went out and its glass is lost" + (". " + why if why != "" else ""), "danger")
+	elif _warming and not warming and state.context == "foot" and not state.retrying:
+		state.notice.emit("The wick went out and its glass is lost. It needs a pilot in the seat", "danger")
 	_warming = warming
 
 

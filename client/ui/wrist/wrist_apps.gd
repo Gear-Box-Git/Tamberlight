@@ -12,9 +12,9 @@ const APPS: Array[String] = ["Jobs", "Map", "Money", "Crew", "Health", "Ship", "
 const TEXT_BOOST := 1.35
 const LIMBS := [["head", "Head"], ["chest", "Chest"], ["left_arm", "Left arm"], ["right_arm", "Right arm"], ["left_leg", "Left leg"], ["right_leg", "Right leg"]]
 const LATER := {
-	"Friends": "Friends lists are not in the game yet. Your crew is under Crew.",
-	"News": "There is no news service yet.",
-	"Gear": "Guns and armour are not in the game yet.",
+	"Friends": "Friends lists are not switched on here. Your crew is under Crew.",
+	"News": "The news service is not switched on here.",
+	"Gear": "Guns and armour are not switched on here.",
 }
 
 var state: UiState
@@ -207,7 +207,7 @@ func _build() -> void:
 		"Ship": _ship()
 		"Law" when not state.fight.is_empty(): FightPages.law(self)
 		"Gear" when not state.fight.is_empty(): FightPages.gear(self)
-		"Law": _plain("Law", "Your law record: %s. Wanted lists and fines come later." % state.law if state.law != "" else "The law service is not in the game yet.")
+		"Law": _plain("Law", "Your law record: %s. Wanted lists and fines are not switched on here." % state.law if state.law != "" else "The law service is not switched on here.")
 		_: _plain(app, LATER[app])
 	for l: Callable in _live:
 		l.call()

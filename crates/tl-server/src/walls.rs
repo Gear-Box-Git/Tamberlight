@@ -3,7 +3,7 @@
 //! to, or put their camera.
 
 use glam::{DQuat, DVec3};
-use std::sync::OnceLock;
+use std::{ops::Range, sync::OnceLock};
 use tl_core::{FrameId, Pose, Tick};
 use tl_sim::{scene, AllDoors};
 use tl_world::{Environment, World};
@@ -64,33 +64,79 @@ struct Site {
     frame: FrameId,
     /// Everything it hides is within this far of its origin.
     reach: f64,
+    /// Those next to each other in here are close to each other out there too.
     panes: Vec<Pane>,
+    groups: Vec<Group>,
+}
+
+/// A few panes that are close together, and a ball that holds them.
+struct Group {
+    at: DVec3,
+    reach: f64,
+    panes: Range<usize>,
+}
+
+impl Group {
+    /// Whether the line comes near enough to touch any of its panes.
+    fn meets(&self, a: DVec3, b: DVec3) -> bool {
+        let (way, to) = (b - a, self.at - a);
+        let part = (to.dot(way) / way.length_squared().max(1e-12)).clamp(0.0, 1.0);
+        (to - way * part).length_squared() < self.reach * self.reach
+    }
+}
+
+impl Site {
+    fn new(frame: FrameId, mut panes: Vec<Pane>) -> Self {
+        let reach = panes.iter().map(|p| p.at.length() + p.half.length()).fold(0.0, f64::max);
+        let mut groups = Vec::new();
+        halve(&mut panes, 0, &mut groups);
+        Self { frame, reach, panes, groups }
+    }
+
+    /// The panes a line could touch, and where each is in the list.
+    fn along(&self, a: DVec3, b: DVec3) -> impl Iterator<Item = (usize, &Pane)> {
+        self.groups.iter().filter(move |g| g.meets(a, b)).flat_map(|g| g.panes.clone().map(|i| (i, &self.panes[i])))
+    }
+}
+
+/// Sorts panes into groups by halving them along their longest side until few are left.
+fn halve(panes: &mut [Pane], first: usize, out: &mut Vec<Group>) {
+    const FEW: usize = 8;
+    let low = panes.iter().map(|p| p.at).fold(DVec3::INFINITY, DVec3::min);
+    let high = panes.iter().map(|p| p.at).fold(DVec3::NEG_INFINITY, DVec3::max);
+    if panes.len() <= FEW {
+        let at = (low + high) * 0.5;
+        // The millimetre is for rounding.
+        let reach = panes.iter().map(|p| p.at.distance(at) + p.half.length()).fold(0.0, f64::max) + 0.001;
+        out.push(Group { at, reach, panes: first..first + panes.len() });
+        return;
+    }
+    let long = (high - low).to_array();
+    let side = (0..3).max_by(|a, b| long[*a].total_cmp(&long[*b])).expect("three sides");
+    let mid = panes.len() / 2;
+    panes.select_nth_unstable_by(mid, |a, b| a.at[side].total_cmp(&b.at[side]));
+    let (near, far) = panes.split_at_mut(mid);
+    halve(near, first, out);
+    halve(far, first + mid, out);
 }
 
 fn sites() -> &'static [Site] {
     // One for the world without outposts and one with, as `scene()` has.
     static SITES: [OnceLock<Vec<Site>>; 2] = [const { OnceLock::new() }; 2];
     SITES[usize::from(tl_world::outposts_open())].get_or_init(|| {
-        let mut all: Vec<Site> = Vec::new();
+        let mut all: Vec<(FrameId, Vec<Pane>)> = Vec::new();
         for (i, b) in scene().iter().enumerate() {
             let panes = b.place.opaque.iter().map(|o| {
                 let p = b.out(o.at, o.rot);
                 Pane { at: p.pos, axes: [p.rot * DVec3::X, p.rot * DVec3::Y, p.rot * DVec3::Z], half: o.half + DVec3::new(SEAM, SEAM, 0.0), door: o.point.clone().map(|n| (i, n)) }
             });
-            let site = match all.iter().position(|s| s.frame == b.pose.frame) {
-                Some(s) => &mut all[s],
-                None => {
-                    all.push(Site { frame: b.pose.frame, reach: 0.0, panes: Vec::new() });
-                    all.last_mut().expect("just added")
-                }
-            };
-            site.panes.extend(panes);
+            match all.iter_mut().find(|s| s.0 == b.pose.frame) {
+                Some(s) => s.1.extend(panes),
+                None => all.push((b.pose.frame, panes.collect())),
+            }
         }
-        for s in &mut all {
-            s.reach = s.panes.iter().map(|p| p.at.length() + p.half.length()).fold(0.0, f64::max);
-        }
-        all.retain(|s| !s.panes.is_empty());
-        all
+        all.retain(|s| !s.1.is_empty());
+        all.into_iter().map(|(frame, panes)| Site::new(frame, panes)).collect()
     })
 }
 
@@ -168,14 +214,15 @@ impl Walls {
     }
 
     fn stopped(&self, site: usize, a: DVec3, b: DVec3) -> bool {
-        self.sites[site].panes.iter().zip(&self.open[site]).any(|(p, open)| p.stops(a, b) && !open)
+        self.sites[site].along(a, b).any(|(i, p)| p.stops(a, b) && !self.open[site][i])
     }
 
     /// A pane that cuts this line, trying one of them first.
     fn cut(&self, site: usize, a: DVec3, b: DVec3, first: usize) -> Option<usize> {
-        let (panes, open) = (&self.sites[site].panes, &self.open[site]);
-        let cuts = |i: &usize| panes[*i].cuts(a, b) && !open[*i];
-        Some(first).filter(|i| *i < panes.len()).filter(cuts).or_else(|| (0..panes.len()).find(cuts))
+        let (site, open) = (&self.sites[site], &self.open[site]);
+        let cuts = |(i, p): &(usize, &Pane)| p.cuts(a, b) && !open[*i];
+        let first = site.panes.get(first).map(|p| (first, p)).filter(cuts);
+        first.or_else(|| site.along(a, b).find(cuts)).map(|(i, _)| i)
     }
 
     pub fn hide(&self, viewer: &Spots, target: &Spots) -> bool {
@@ -209,7 +256,7 @@ mod tests {
             half: DVec3::new(wide + SEAM, 4.0, 0.1),
             door: door.map(|d| (0, d.to_owned())),
         };
-        let site = Site { frame: FrameId::Body(body::VANTRY), reach: 100.0, panes: vec![pane(0.0, 20.0, None), pane(21.0, 1.0, Some("d")), pane(42.0, 20.0, None)] };
+        let site = Site::new(FrameId::Body(body::VANTRY), vec![pane(0.0, 20.0, None), pane(21.0, 1.0, Some("d")), pane(42.0, 20.0, None)]);
         let world = World::tamber();
         let sites: &'static [Site] = Box::leak(Box::new([site]));
         let walls = Walls::of(sites, &world, Tick(700), |_| ajar);
@@ -325,5 +372,27 @@ mod tests {
         }
         println!("{plain} in plain view, {behind} behind a wall, {hidden} of those hidden");
         assert!(plain > 500 && hidden * 5 > behind * 2, "{plain} {behind} {hidden}");
+    }
+
+    #[test]
+    fn looking_only_at_panes_near_a_line_finds_the_same() {
+        use rand::{rngs::StdRng, Rng, SeedableRng};
+        let mut rng = StdRng::seed_from_u64(1);
+        for site in sites() {
+            let middle = site.panes[site.panes.len() / 2].at;
+            let mut met = 0;
+            for _ in 0..2_000 {
+                let mut spot = |far: f64| middle + DVec3::from_array(std::array::from_fn(|_| rng.random_range(-far..far)));
+                let (a, b) = (spot(40.0), spot(40.0));
+                let near: Vec<_> = site.along(a, b).map(|(i, _)| i).collect();
+                let all = (0..site.panes.len()).filter(|i| site.panes[*i].cuts(a, b) || site.panes[*i].stops(a, b));
+                all.for_each(|i| {
+                    met += 1;
+                    assert!(near.contains(&i));
+                });
+            }
+            assert!(met > 0);
+            assert_eq!(site.groups.iter().map(|g| g.panes.len()).sum::<usize>(), site.panes.len());
+        }
     }
 }
