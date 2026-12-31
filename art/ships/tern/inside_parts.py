@@ -7,7 +7,7 @@ import functools
 import itertools
 import math
 import numpy as np
-from shipkit import Mesh, borrow, fine, prims as P, rooms, things
+from shipkit import Mesh, borrow, fine, prims as P, rooms, things, workshop as W
 from shipkit.print import paper_colour, printed, size as paper_size, spine
 from shipkit.mats import BLACK, BRASS, DARK, GREEN, GREY, ORANGE, RED, STEEL, WHITE, YELLOW, pal
 from shipkit.things import boots, bottle, bracket, coat, gauge, lift_handle, peg, plant, pot, stool, toolbox, towel  # noqa: F401  used as I.name
@@ -535,26 +535,34 @@ def trolley():
     return m.join(P.rod((-.2, -.56, 1.02), (.2, -.56, 1.02), .024, "rubber", 10))
 
 
-_unit = itertools.count(1)
-
-
-def rack_unit(w, h, d, name_col=GREEN, lights=("lightgreen",), fins=False):
-    """Boxed machine that slides out on rails. Front on y = 0, body to +Y, centred in x and z."""
+def rack_unit(w, h, d, name, name_col=GREEN, lights=("lightgreen",), fins=False):
+    """Boxed machine that slides out on rails. Front on y = 0, body to +Y, centred in x and z. fins: an air grille, else dials."""
     m = P.box(w, d, h, pal("#A9A69E", .5, .2), .012, (0, d/2, 0))
-    m.join(P.box(w*.94, .02, h*.9, PANEL, .006, (0, -.006, 0)))
-    if fins:
-        for k in range(int(w*.9/.035)):
-            m.join(P.box(.008, .03, h*.42, DARK, 0, (-w*.43+.035*k, -.022, -h*.14)))
+    m.join(P.box(w*.985, .012, h*.96, PANEL, .003, (0, -.006, 0)))
+    m.join(P.box(w*.985, .003, .036, name_col, 0, (0, -.0135, h*.40)))
+    m.join(label(.26, .056, CREAM, text=name).at(-w*.27, -.012, h*.22))
+    if fins:                                                 # louvres in a sunk frame
+        gw, gh, gx, gz = w*.52, h*.40, w*.10, -h*.17
+        m.join(P.box(gw, .002, gh, INK, 0, (gx, -.013, gz)))
+        for x, z, a, b in ((0, gh/2, gw+.03, .016), (0, -gh/2, gw+.03, .016), (-gw/2, 0, .016, gh), (gw/2, 0, .016, gh)):
+            m.join(P.box(a, .014, b, GREY, .002, (gx+x, -.018, gz+z)))
+        for k in range(int(gh/.024)):
+            m.join(P.box(gw-.01, .014, .0025, GREY, 0).turned("x", 38).at(gx, -.019, gz-gh/2+.018+.024*k))
     else:
-        for k in range(4):
-            m.join(P.box(w*.45, .006, .01, INK, 0, (-w*.16, -.018, -h*.3+.03*k)))
-        m.join(gauge(.035).at(w*.28, -.015, -h*.12))
-    m.join(P.box(w*.94, .008, .03, name_col, 0, (0, -.018, h*.38)))
+        for k, x in enumerate((-.02, .16)):
+            m.join(gauge(.052, turn=(35, -40)[k]).at(x, -.012, -h*.14))
+        for k in range(3):
+            m.join(W.switch(k != 1).at(.27+.045*k, -.012, -h*.10)).join(W.lamp(("lightgreen", "lightgreen", "lightamber")[k], .006).at(.27+.045*k, -.012, -h*.02))
+        for k in range(2):
+            m.join(W.knob(.018, (20, -50)[k]).at(.285+.06*k, -.012, -h*.26))
+    m.join(W.lamp("lightgreen", .010).at(-w*.355, -.012, -h*.10))
+    m.join(W.knob(.022, 0, RED).at(-w*.27, -.012, -h*.24))
     for k, c in enumerate(lights):
-        m.join(P.box(.05, .012, .018, c, 0, (w*.38-.07*k, -.02, h*.24)))
-    m.join(label(.15, .05, text=f"Unit {next(_unit)}").at(-w*.27, -.016, h*.22))
+        m.join(P.box(.05, .006, .018, c, 0, (w*.38-.07*k, -.015, h*.24))).join(P.box(.058, .004, .026, DARK, 0, (w*.38-.07*k, -.014, h*.24)))
     for s in (-1, 1):
-        m.join(P.handle(h*.5, RED, .011, .045).turned("x", 90).turned("y", 90).at(s*w*.44, -.012, -h*.08))
+        m.join(W.pull(h*.44, .045).turned("y", 90).at(s*w*.455, -.012, -h*.08))
+        for z in (-h*.42, h*.34):
+            m.join(P.lathe([(.011, 0), (.011, .010), (.009, .012), (0, .012)], STEEL, 10).turned("x", 90).at(s*w*.455, -.012, z))
     return m
 
 

@@ -1,7 +1,7 @@
 """Tern lower deck: engineer's bay, cargo hold, docking lobby with the stair, airlock."""
 import math
 import numpy as np
-from shipkit import Mesh, borrow, pipes, prims as P, rooms, rot, things
+from shipkit import Mesh, borrow, pipes, prims as P, rooms, rot, things, workshop as W
 from shipkit.mats import BLACK, BRASS, DARK, GREEN, GREY, ORANGE, RED, STEEL, WHITE, YELLOW, pal
 from .dims import CARGO_DOOR, DOOR_H, DOOR_W, HULL, LOW, LOW_TOP, LOWER, SIDE_DOOR, STAIR, STAIR_HOLE, UP, Y
 from . import inside_parts as I
@@ -41,71 +41,195 @@ def add(k):
 
 
 # ---------------------------------------------------------------- engineer's bay
-def engineer(k):
+def _reactor(l=1.20):
+    """The Tern's reactor lying along +Z: bolted end rings, a copper field winding, and a thick port in the front end that shows the lit core.
+    Its rings stand on z = 0 and z = l and reach out to .72."""
+    dome = lambda e: [(.665, 0), (.655, .030), (.62, .062), (.54, .098), (.43, .124), (.32, .136)][::e]
+    ring = lambda z: [(.625, z), (.700, z+.002), (.716, z+.012), (.720, z+.030), (.716, z+.048), (.700, z+.058), (.625, z+.060)]
+    m = P.lathe([(0, -.150), (.18, -.148)]+[(r, -h) for r, h in dome(-1)], CREAM, 36)
+    body = [(.618, .060), (.618, .250), (.605, .262), (.600, .285)]
+    n, z0, z1 = 7, .29, l-.29
+    for i in range(n):
+        p = (z1-z0)/n
+        body += [(.606+.040*math.sin(t), z0+p*(i+.5)-p*.47*math.cos(t)) for t in np.linspace(.2, math.pi-.2, 5)]
+    k0, k1 = 3, 4+5*n
+    body += [(.600, l-.285), (.605, l-.262), (.618, l-.250), (.618, l-.060)]
+    m.join(P.lathe(body, [CREAM if i < 2 or i > k1+1 else W.COPPER if k0 < i < k1-1 else "darkmetal" for i in range(len(body)-1)], 36))
+    for z in (0, l-.06):
+        m.join(P.lathe(ring(z), "bare", 36))
+        for s in (-1, 1):
+            m.join(W.bolts(18, .688, .012, .012, STEEL).turned("x", 0 if s > 0 else 180).at(0, 0, z+.030+s*.029))
+    m.join(P.lathe([(r, l+h) for r, h in dome(1)], CREAM, 36))
+    # front port: a heavy bolted ring, a well, and the core behind thick glass
+    e = l+.136
+    m.join(P.lathe([(.335, e-.012), (.335, e+.016), (.328, e+.024), (.215, e+.024), (.205, e+.014), (.205, e+.004)], "bare", 30)).join(W.bolts(12, .275, .016, .016, DARK).at(0, 0, e+.024))
+    m.join(P.lathe([(.205, e+.006), (.190, e-.060), (.115, e-.150), (.112, e-.150)], "darkmetal", 24)).join(P.cyl(.112, .002, "lightcool", 20).at(0, 0, e-.152))
+    for i in range(3):                                       # guard bars over the glow
+        m.join(P.rod((-.13, 0, e-.075), (.13, 0, e-.075), .006, STEEL, 8).turned("z", 60*i+15))
+    m.join(P.lathe([(.130, 0), (.118, .012), (.106, 0), (.118, -.012), (.130, 0)][::-1], STEEL, 26).at(0, 0, e-.075))
+    m.join(P.cyl(.206, .008, "glassclear", 24).at(0, 0, e+.004))
+    return m
+
+
+def _saddle(r=.625):
+    """Cradle under the reactor, on a floor .305 below its lowest point; the reactor's axis is at the origin along Y."""
+    w, deep = .11, .93
+    m = P.lathe([(r, -w/2), (r+.028, -w/2), (r+.028, w/2), (r, w/2), (r, -w/2)], GREY, 24, arc=130).turned("z", -155).turned("x", 90)
+    a = [math.radians(t) for t in np.linspace(-150, -30, 13)]
+    top = [((r+.02)*math.cos(t), (r+.02)*math.sin(t)) for t in a]
+    for (x0, y0), (x1, y1) in zip(top, top[1:]):             # web plate, cut to the curve
+        m.join(P.slab([(x0, -deep+.02), (x1, -deep+.02), (x1, y1), (x0, y0)], -.012, .012, GREY).turned("x", 90))
+    m.join(P.box(1.16, .20, .022, GREY, .004, (0, 0, -deep+.011)))
+    for x in (-.50, -.18, .18, .50):
+        h = -math.sqrt(max(0, (r+.02)**2-x*x))
+        m.join(P.box(.016, .16, h+deep, GREY, .002, (x*.98, 0, (h-deep)/2)))
+    for x in (-.54, .54):
+        for y in (-.07, .07):
+            m.join(W._hex(.014, .016, STEEL).at(x, y, -deep+.022))
+    return m
+
+
+def _console(w, h, name, words, levels, lamps, dials=2, card=None, d=.10):
+    """Machine control panel, centred, back on y = 0: dials over lit level meters, switches, and a guarded stop button."""
+    m = P.box(w, d, h, GREY, .012, (0, -d/2, 0)).join(P.box(w-.03, .006, h-.03, pal("#3B4144", .5), .002, (0, -d-.002, 0)))
+    y = -d-.005
+    m.join(I.label(w*.62, .034, CREAM, text=name).at(-w*.12, y, h/2-.040))
+    m.join(W.lamp("lightgreen", .009).at(w/2-.045, y, h/2-.040))
+    r = .046
+    for i in range(dials):
+        m.join(I.gauge(r, turn=(38, -28, 60)[i]).at(-w/2+.075+.112*i, y, h/2-.118))
+    n = len(words)
+    for i, (word, level) in enumerate(zip(words, levels)):
+        x = -w/2+.045+(w-.09)*(i+.5)/n*.70
+        m.join(W.meter_bar(.030, .100, level).at(x, y, h/2-.232)).join(I.label(.062, .020, CREAM, text=word).at(x, y, h/2-.298))
+    x = w/2-.075
+    m.join(P.lathe([(.036, 0), (.036, .004), (.030, .006)], YELLOW, 20, True, True).turned("x", 90).at(x, y, h/2-.215))
+    m.join(P.lathe([(.014, .004), (.014, .016), (.024, .018), (.024, .026), (.018, .032), (0, .033)], RED, 18).turned("x", 90).at(x, y, h/2-.215))
+    m.join(I.label(.062, .020, CREAM, text="Stop").at(x, y, h/2-.298))
+    for i, c in enumerate(lamps):
+        q = x-.030+.022*i
+        m.join(W.lamp(c, .0065).at(q, y, h/2-.105))
+    for i in range(4):
+        q = -w/2+.055+.045*i
+        if h > .40:
+            m.join(W.switch(i != 2).at(q, y, -h/2+.050)).join(W.lamp(("lightgreen", "lightgreen", "lightamber", "lightgreen")[i], .005).at(q, y, -h/2+.078))
+    if h > .40:
+        m.join(W.knob(.017, 40).at(w/2-.10, y, -h/2+.055)).join(W.knob(.017, -30).at(w/2-.055, y, -h/2+.055))
+    return m
+
+
+def _pump(mat):
+    """Coolant pump on a bolted wall plate, reaching out along +Z: volute, coupling, finned motor, terminal box. Outlet up +X at .185, inlet at -X."""
+    m = P.lathe([(.262, 0), (.265, .003), (.265, .021), (.262, .024), (.18, .024)], GREY, 32, True).join(W.bolts(8, .240, .012, .013).at(0, 0, .024))
+    m.join(P.lathe([(.165, .022), (.196, .040), (.212, .075), (.212, .100), (.196, .135), (.165, .152), (.145, .154), (.145, .166)], "bare", 26))
+    m.join(P.lathe([(.158, .154), (.158, .170), (.150, .174), (.095, .176)], "darkmetal", 28)).join(W.bolts(8, .143, .009, .010, STEEL).at(0, 0, .173))
+    for s in (-1, 1):                                        # branches off the volute
+        m.join(P.lathe([(.075, 0), (.062, .030), (.058, .045)], "bare", 20).moved(P.between((s*.165, 0, .088), (s*.3, 0, .088))))
+    m.join(P.cyl(.070, .040, STEEL, 18).at(0, 0, .172))
+    prof = [(.098, .205), (.110, .212)]
+    for i in range(8):
+        z = .222+.021*i
+        prof += [(.112, z), (.128, z+.003), (.112, z+.008)]
+    prof += [(.110, .392), (.104, .404), (.080, .410), (.0, .410)]
+    m.join(P.lathe(prof, mat, 24, True))
+    m.join(P.lathe([(.070, .4102), (.070, .414), (.030, .414), (.030, .4102)][::-1], DARK, 20).flipped())
+    m.join(P.box(.055, .085, .10, GREY, .006, (.140, 0, .300))).join(P.box(.040, .07, .002, DARK, 0, (.142, 0, .351)))
+    return m.join(W.gland(.013).turned("y", 90).at(.167, 0, .285))
+
+
+def _bench_drawers(k, xs, s, top, w, deep):
+    """Two stacks of drawers that open. The words on them say what is inside, and it is."""
     ship = k.ship
+    def sockets(m, w, d):
+        for j in range(2):
+            for i in range(7):
+                m.join(P.lathe([(.012+.0015*i, 0), (.012+.0015*i, .030), (.008+.001*i, .030), (.008+.001*i, .012)], CHROME, 10).at(-w/2+.05+.055*i, -d/2+.07+.09*j, 0))
+    def fuses(m, w, d):
+        for i in range(6):
+            m.join(P.cyl(.017, .20, "glassclear", 8).join(P.cyl(.019, .022, BRASS, 10).at(0, 0, -.002)).join(P.cyl(.019, .022, BRASS, 10).at(0, 0, .180)).turned("x", 90).at(-w/2+.05+.066*i, 0, .021))
+    def files(m, w, d):
+        for i, c in enumerate((RED, YELLOW, RED, BLACK)):
+            m.join(P.lathe([(.007, 0), (.013, .006), (.014, .07), (.008, .10)], c, 12, True, True).join(P.box(.020, .005, .20, STEEL, 0, (0, 0, .20))).turned("x", -90).at(-w/2+.06+.08*i, -d/2+.03, .015))
+    def rags(m, w, d):
+        for i, c in enumerate((I.BLUE, pal("#A5452E", .9), pal("#B9B0A0", .9))):
+            m.join(P.box(.13, .24, .045, c, .018, (-w/2+.08+.145*i, 0, .023)))
+    def spares(m, w, d):
+        for i in range(3):
+            m.join(P.lathe([(.030, 0), (.055, 0), (.055, .014), (.030, .014), (.030, 0)], STEEL, 14).at(-w/2+.09+.14*i, -.05, 0))
+            m.join(P.box(.10, .09, .06, I.PAPER2, .003, (-w/2+.09+.14*i, d/2-.08, .03)))
+    def heavy(m, w, d):
+        m.join(P.box(.30, .20, .16, I.SAGE, .01, (0, .02, .08)).join(P.box(.302, .202, .02, DARK, .004, (0, .02, .13))))
+    rows = [(.17, ("Sockets", "Fuses"), (sockets, fuses)), (.25, ("Files", "Rags"), (files, rags)), (.33, ("Pump spares", "Test set"), (spares, heavy))]
+    i, z = 0, top
+    for h, words, fills in rows:
+        z -= h+.006
+        for x, word, fill in zip(xs, words, fills):
+            i += 1
+            part = ship.part(f"drawer_bench_{i}", (x, Y(s), z+h/2), where="inside")
+            part.join(W.drawer(w-.010, h, deep, lambda a, b, t=word: I.label(a, b, I.PAPER, text=t), pal("#4F6468", .5), fill))
+            ship.moves(part, f"drawer_bench_{i}", slide=-(deep-.07), axis="y")
+    return z
+
+
+def engineer(k):
+    """The reactor lies to port, its pumps stand on the aft wall and the spare parts bays to starboard.
+    Between the reactor's front end and the bench there is 1.06 m, so that a person (.6 m across) can stand there with a drawer out."""
+    ship, ins = k.ship, k.ins
     s0, s1 = 11.15, 14.65
+    def pipe(pts, r, mat, **kw):
+        kw.setdefault("n", 16 if r > .05 else 11)
+        ins.join(W.pipe([(x, Y(s), z) for x, s, z in pts], r, mat, **kw))
+    def cable(pts, mats, **kw):
+        ins.join(W.cables([(x, Y(s), z) for x, s, z in pts], mats, **kw))
     k.strips((.55,), (12.2, 13.7), TOP, .8)
-    k.lamp("engineer", .5, 13.0, -.15, energy=1.0, reach=5, color="#FFE9CC")
+    k.lamp("engineer", .20, 13.15, -.13, energy=1.9, reach=5, color="#FFE9CC")
     k.alarm_light(.55, 12.95, TOP, "engineer")
-    # reactor: a banded drum lying along the port side
-    cx, cz, r, a, b = -1.42, -1.12, .72, 11.55, 13.75
-    pr = [(.0, -.10), (.30, -.10), (.34, -.06), (.52, -.03), (r-.05, 0), (r, .05), (r, b-a-.05), (r-.05, b-a), (.52, b-a+.03), (.34, b-a+.06), (.30, b-a+.10), (0, b-a+.10)]
-    mats = [CREAM, CREAM, "bare", CREAM, "darkmetal", "darkmetal", "darkmetal", CREAM, "bare", CREAM, CREAM]
-    m = P.lathe(pr, mats, 40)
-    for i in range(9):
-        z = .12+(b-a-.24)*i/8
-        w = .07 if i % 4 else .10
-        m.join(P.lathe([(r, z-w/2), (r+.035, z-w/2+.012), (r+.035, z+w/2-.012), (r, z+w/2)], "bare" if i % 4 else COPPER, 40))
-    for e in (-.062, b-a+.045):
-        for i in range(10):
-            t = 2*math.pi*i/10
-            m.join(P.cyl(.024, .03, DARK, 6).at(.45*math.cos(t), .45*math.sin(t), e))
-    k.ins.join(m.turned("x", -90).at(cx, Y(a), cz))
-    for s in (12.05, 13.25):                              # cradles
-        k.b(cx-.55, cx+.55, s-.07, s+.07, Z, cz-.52, "darkmetal", .01)
-        k.b(cx+.45, cx+.62, s-.05, s+.05, Z, cz-.2, YELLOW, .01)
-        k.b(cx-.62, cx-.45, s-.05, s+.05, Z, cz-.2, YELLOW, .01)
-    k.solid(-2.5, cx+r+.04, a-.1, b+.1, Z, cz+r, "furniture")
-    k.b(cx+r+.10, cx+r+.14, s0, s1, Z, Z+.05, YELLOW, .004)
-    # clamp with a lever, gauges and state lights on the drum
-    k.b(cx+r-.06, cx+r+.10, 12.62, 12.78, -1.35, -.85, YELLOW, .015)
-    k.b(cx+r+.08, cx+r+.12, 12.66, 12.74, -1.28, -.92, DARK, .008)
-    k.b(cx+r+.10, cx+r+.17, 12.68, 12.72, -.98, -.94, RED, .006)
-    k.put(I.panel_box(.42, .26, .06, GREY, ("lightgreen", "lightgreen", "lightamber"), 3, True), cx+r+.03, 13.25, -.98, 90)
-    k.put(I.card("reactor"), cx+r+.045, 12.25, -1.05, 90)
-    k.term("reactor", cx+r+.1, 12.7, -1.05, "reactor", (1, 0, 0))
-    # hoses and pipes over it
-    rib = pal("#2C2B2A", .75)
-    k.tube([(cx, 11.75, cz+r-.03), (cx, 11.75, -.17), (-.60, 11.72, -.14), (-.52, 11.45, -.28), (-.52, 11.1, -.28)], .085, rib, 14, .25)
-    for i in range(14):
-        k.ins.join(P.lathe([(.09, -.012), (.097, 0), (.09, .012)], DARK, 14).moved(P.between((cx+.12+.06*i, Y(11.735-.008*i), -.166+.003*i), (cx+.2+.06*i, Y(11.73-.008*i), -.163+.003*i))))
-    k.put(P.cyl(.14, .03, GREY, 20, bevel=.006).turned("x", 90), -.52, 11.15, -.28, 180)
-    k.tube([(-2.05, s0, -.08), (-2.05, s1, -.08)], .075, COPPER, 14)
-    k.tube([(-1.82, s0, -.02), (-1.82, s1, -.02)], .05, RED, 12)
-    k.tube([(-1.12, 13.3, cz+r-.05), (-1.12, 13.3, -.05), (-1.12, 14.0, -.02), (-1.12, s1, -.02)], .06, "bare", 14, .12)
-    k.tube([(-.92, s0, .02), (-.92, s1, .02)], .035, COPPER, 10)
-    k.tube([(-.80, s0, .03), (-.80, s1, .03)], .02, YELLOW, 8)
-    k.tube([(-.73, s0, .03), (-.73, s1, .03)], .02, RED, 8)
-    k.tube([(1.62, s0, -.0), (1.62, s1, -.0)], .06, pal("#A5A29A", .5), 14)
-    k.tube([(1.78, s0, .03), (1.78, s1, .03)], .03, COPPER, 10)
-    for s in (11.6, 12.5, 13.4, 14.3):
-        k.b(-2.2, -.68, s-.02, s+.02, -.0+.055, TOP, STEEL, .004)
-        k.b(1.5, 1.86, s-.02, s+.02, .055, TOP, STEEL, .004)
-        k.b(1.55, 1.69, s-.022, s+.022, -.067, .06, DARK, .004)
-        k.b(-2.13, -1.97, s-.022, s+.022, -.16, .06, DARK, .004)
-    # aft wall: drive pumps feeding the main engines
-    for x, mat in ((-.02, "bare"), (.62, "bare")):
-        k.put(P.lathe([(.0, 0), (.2, 0), (.24, .03), (.24, .20), (.2, .24), (.12, .27), (.12, .32), (.09, .34), (0, .345)], ["darkmetal"]*3+[mat]*2+[COPPER]*3, 28).turned("x", 90), x+.0, 11.42, -.95, 180)
-        k.put(P.cyl(.29, .05, GREY, 28, bevel=.01).turned("x", 90), x, 11.17, -.95, 180)
-        for i in range(8):
-            t = math.pi*i/4
-            k.put(P.cyl(.018, .02, DARK, 6).turned("x", 90), x+.265*math.cos(t), 11.218, -.95+.265*math.sin(t), 180)
-        k.tube([(x, 11.30, -.72), (x, 11.30, -.35), (x+.02, 11.25, TOP)], .055, COPPER, 12, .1)
-        k.tube([(x, 11.30, -1.17), (x, 11.30, -1.6), (x+.25, 11.30, -1.75), (x+.25, 11.3, Z)], .045, STEEL, 12, .1)
-        k.put(I.valve(.1, RED), x+.0, 11.34, -.42, 180)
-    k.put(I.panel_box(.42, .56, .1, GREY, ("lightgreen",)*4, 3, True), 1.25, 11.16, -.72, 180)
-    k.put(I.gauge(.055), 1.14, 11.16, -.32, 180)
-    k.put(I.gauge(.055), 1.30, 11.16, -.32, 180)
+    k.wall_panels(11.1, True, [(-2.3, -1.45), (-1.45, -.34), (.98, 1.52)], [(Z+.12, -1.15), (-1.15, -.42)])
+    k.wall_panels(14.7, False, [(-2.42, -1.4), (-1.4, -.32)], [(Z+.12, -1.12)])
+    k.panels(-1, [12.62, 13.35, 14.02], [(Z+.12, -1.15), (-1.15, -.30)])
+    k.panels(1, [14.29, 14.63], [(Z+.12, -1.15), (-1.15, -.10)])
+    # ---- reactor
+    cx, cz, a, l = -1.42, -1.12, 11.62, 1.20
+    ins.join(_reactor(l).turned("x", -90).at(cx, Y(a), cz))
+    for s in (a+.16, a+l-.16):
+        k.put(_saddle(), cx, s, cz)
+    k.solid(-2.5, cx+.76, a-.16, a+l+.16, Z, cz+.72, "furniture")
+    k.b(-.60, -.56, s0, 12.98, Z, Z+.008, YELLOW, 0)          # keep-clear line on the floor, round to the port wall
+    k.b(-2.35, -.56, 12.98, 13.02, Z, Z+.008, YELLOW, 0)
+    k.put(_console(.46, .34, "Reactor", ("Heat", "Flow", "Field"), (.6, .8, .5), ("lightgreen", "lightgreen", "lightamber")), cx+.665, 12.36, -1.06, 90)
+    k.b(cx+.55, cx+.67, 12.20, 12.52, -1.16, -.96, DARK, .01)
+    k.put(I.card("reactor"), cx+.665, 11.90, -1.02, 90)
+    k.b(cx+.60, cx+.663, 11.80, 12.0, -1.12, -.92, GREY, .006)
+    k.term("reactor", cx+.82, 12.36, -1.05, "reactor", (1, 0, 0))
+    # what goes in and out of it: an air duct aft, the hot pipe forward, the cold return low down
+    rz = lambda dx: cz+math.sqrt(.618**2-dx*dx)
+    ins.join(W.hose((cx, Y(11.80), rz(0)-.01), (-.52, Y(11.19), -.30), (0, 0, .36), (0, .55, .02), .080))
+    k.put(P.lathe([(.125, 0), (.125, .012), (.098, .016), (.098, .045)], GREY, 24, True), cx, 11.80, rz(0)-.030)
+    k.put(P.lathe([(.125, 0), (.128, .003), (.128, .016), (.100, .018), (.092, .050)], GREY, 24, True).join(W.bolts(6, .113, .009, .008).at(0, 0, .016)).turned("x", -90), -.52, 11.15, -.30)
+    k.put(P.cyl(.095, .060, "bare", 22, bevel=.008), -1.10, 12.70, rz(.32)-.045)
+    pipe([(-1.10, 12.70, rz(.32)+.012), (-1.10, 12.70, -.095), (-1.10, s1, -.095)], .055, "bare", joints=(.55,))
+    k.put(I.gauge(.040, turn=10), -1.085, 13.05, -.205, 90)
+    k.put(P.cyl(.008, .070, BRASS, 10), -1.10, 13.05, -.215)
+    # ---- pipes along the ceiling, each bolted to the wall at both ends and clipped between
+    runs = [(-2.05, -.075, .070, W.COPPER), (-1.80, -.030, .048, RED), (-.90, .035, .030, W.COPPER), (1.66, .000, .050, pal("#A5A29A", .5)), (1.82, .030, .028, W.COPPER)]
+    for x, z, r, mat in runs:
+        pipe([(x, s0, z), (x, s1, z)], r, mat)
+        for s in (11.85, 13.00, 14.15):
+            k.put(W.clip(r, TOP-z), x, s, z)
+    for s in (13.35, 14.30):
+        k.put(W.clip(.055, TOP+.095), -1.10, s, -.095)
+    # ---- drive pumps on the aft wall
+    for i, (x, mat) in enumerate(((-.02, pal("#7F8A86", .45, .2)), (.62, pal("#7F8A86", .45, .2)))):
+        k.put(_pump(mat).turned("z", 90).turned("x", -90), x, s0, -.95)
+        s = s0+.088
+        pipe([(x, s, -.72), (x, s, TOP)], .042, W.COPPER, ends=(False, True))
+        k.put(W.valve(.040, "bare", size=.078), x, s, -.42, 180)
+        pipe([(x, s, -1.18), (x, s, -1.42), (x, s+.16, -1.42), (x, s+.16, Z)], .042, STEEL, ends=(False, True), corner=.09)
+        k.put(I.gauge(.036, turn=(20, -15)[i]), x+.11, s+.02, -.60, 180)
+        k.tube([(x+.11, s+.015, -.60), (x+.11, s, -.60), (x+.03, s, -.60)], .006, BRASS, 6, .01)
+        k.put(I.label(.15, .045, CREAM, text=f"Pump {i+1}"), x-.17, s0, -1.27, 180)
+        cable([(x, s0+.285, -.780), (x, s0+.285, -.700), (x+.115, s0+.10, -.655), (x+.18, s0+.012, -.58), (x+.18, s0+.012, TOP)], [BLACK, DARK], r=.007, ties=0, corner=.04)
+    k.put(_console(.42, .50, "Main drive", ("Port", "Mid", "Stbd"), (.7, .4, .7), ("lightgreen",)*3), 1.25, s0, -.72, 180)
     # the Wick's rod behind thick glass: grey and dark until the game lights it (docs/WICK_DRIVE.md)
     wx, w, z0, z1 = 1.25, .15, -1.82, -1.08
     k.b(wx-w, wx+w, 11.15, 11.17, z0, z1, INK, 0)
@@ -119,25 +243,40 @@ def engineer(k):
         k.put(P.cyl(.042, .05, BRASS, 16, bevel=.006), wx, 11.255, z, 0)
     rod = ship.part("wick_rod", (wx, Y(11.255), (z0+z1)/2), where="inside")
     rod.join(P.cyl(.026, z1-z0-.22, pal("#A8A69E", .15), 16).at(z=-(z1-z0-.22)/2))
-    k.solid(-.32, 1.48, 11.15, 11.5, Z, -.1)
+    k.solid(-.32, 1.48, 11.15, 11.57, Z, -.1)
     k.term("drive", .95, 11.45, -.9, "drive", (0, 1, 0))
-    # frame of the unit rack along the starboard wall
+    # ---- cable tray over the parts bays, from the drive panel to the hold
+    for x in (1.235, 1.425):
+        k.b(x-.002, x+.002, s0, s1, .010, .045, STEEL, 0)
+    for s in np.arange(s0+.10, s1, .16):
+        k.b(1.235, 1.425, s-.012, s+.012, .005, .012, STEEL, 0)
+    for s in (11.75, 12.65, 13.55, 14.45):
+        for x in (1.225, 1.435):
+            k.b(x-.004, x+.004, s-.010, s+.010, .010, TOP, STEEL, 0)
+    cable([(1.29, s0+.05, -.47), (1.29, s0+.05, -.03), (1.29, s0+.20, .030), (1.29, s1, .030)], [BLACK, RED, BLACK, YELLOW, GREY], r=.0085, ties=7, corner=.05)
+    cable([(1.38, 13.2, .026), (1.38, s1, .026)], [BLACK, BLACK, pal("#3E5C7A", .7)], r=.0095, ties=3)
+    cable([(1.38, 13.2, .026), (1.52, 13.2, .026), (1.60, 13.2, -.02)], [BLACK, BLACK], r=.0095, ties=0, corner=.03)
+    for x in (1.29, 1.38):
+        k.put(P.box(.085, .008, .075, GREY, .002).join(P.lathe([(.034, .004), (.034, .014), (.027, .018)], BLACK, 16).turned("x", 90)), x, s1-.004, .035)
+    # ---- frame of the unit rack along the starboard wall
     X, a, b, c = 1.58, 11.75, 13.0, 14.25
     for s in (a, b, c):
         k.b(X, X+.05, s-.025, s+.025, Z, .02, GREY, .008)
         k.fit(1, X+.04, s-.012, s+.012, Z+.02, .02, PANEL, solid=False)
+        for z in np.arange(Z+.15, 0, .55):
+            k.put(W._hex(.009, .006, STEEL).turned("y", -90), X, s, z)
     for z in (Z+.06, .0):
         k.b(X, X+.05, a, c, z-.03, z+.03, GREY, .008)
     k.on(1, a, c, Z+.05, .0, INSET, .02, INK)
     k.solid(X, 2.6, a-.03, c+.03, Z, .02)
-    units = [("cooler", "Cooler", -1.72, .5, ("lightgreen",), True), ("shield", "Shield", -1.14, .5, ("lightgreen", "lightamber"), False), ("air", "Air plant", -.55, .54, ("lightgreen", "lightgreen"), True)]
-    for n, _, z, h, li, fins in units:
+    units = [("cooler", "Cooler", -1.72, .5, I.BLUE, ("lightgreen",), True), ("shield", "Shield", -1.14, .5, GREEN, ("lightgreen", "lightamber"), False), ("air", "Air plant", -.55, .54, ORANGE, ("lightgreen", "lightgreen"), True)]
+    for n, word, z, h, band, li, fins in units:
         k.b(X+.02, 2.42, a+.03, a+.06, z-h/2-.03, z-h/2, STEEL, 0)
         k.b(X+.02, 2.42, b-.06, b-.03, z-h/2-.03, z-h/2, STEEL, 0)
         k.b(X+.02, X+.05, a, b, z-h/2-.045, z-h/2-.012, GREY, .005)
         sm = (a+b)/2
         part = ship.part("unit_"+n, (X-.01, Y(sm), z), where="inside")
-        part.join(I.rack_unit(1.10, h, .78, (I.BLUE, GREEN, ORANGE)[units.index((n, _, z, h, li, fins))], li, fins).turned("z", -90))
+        part.join(I.rack_unit(1.10, h, .78, word, band, li, fins).turned("z", -90))
         ship.moves(part, "bay_"+n, slide=-.5, axis="x")
         k.term(n, X, sm, z, n, (-1, 0, 0))
     # fuses: shelf with eight glass tubes, in front of a dark board
@@ -147,35 +286,46 @@ def engineer(k):
     for i in range(8):
         s = b+.16+.133*i
         q = ship.part(f"fuse_{i+1}", (X+.20, Y(s), fz), where="inside")
-        q.join(P.cyl(.031, .03, BRASS, 12, bevel=.004).at(z=0)).join(P.cyl(.031, .03, BRASS, 12, bevel=.004).at(z=.31))
-        q.join(P.cyl(.012, .28, "lightwarm", 8).at(z=.03))
-        q.join(P.lathe([(.028, .03), (.028, .31)], "glassclear", 12))
         for z in (0, .31):
-            k.b(X+.225, X+.30, s-.02, s+.02, fz+z+.002, fz+z+.028, COPPER, .004)
-        k.b(X+.17, X+.23, s-.034, s+.034, fz-.142, fz-.002, DARK, .006)
-        k.b(X+.288, X+.300, s-.016, s+.016, fz+.44, fz+.46, "lightgreen", 0)
+            q.join(P.lathe([(.028, z), (.031, z+.003), (.031, z+.027), (.028, z+.030)], BRASS, 14, True, True))
+        q.join(P.cyl(.004, .28, "lightwarm", 6).at(z=.03))
+        q.join(P.lathe([(.016*math.cos(t)+.0001, .17+.05*math.sin(t)) for t in np.linspace(-1.5, 1.5, 5)], "lightwarm", 8))
+        q.join(P.lathe([(.028, .03), (.028, .31)], "glassclear", 14))
+        for z in (0, .31):
+            k.b(X+.225, X+.30, s-.02, s+.02, fz+z+.002, fz+z+.028, W.COPPER, 0)
+            for d in (-1, 1):                                # spring jaws round the cap
+                k.b(X+.172, X+.232, s+d*.0335-.0015, s+d*.0335+.0015, fz+z+.004, fz+z+.026, W.COPPER, 0)
+        k.b(X+.17, X+.23, s-.034, s+.034, fz-.142, fz-.002, DARK, 0)
+        k.put(W.lamp("lightgreen", .008), X+.300, s, fz+.45, -90)
         k.put(label(.06, .03, PAPER, text=f"F{i+1}"), X+.300, s, fz+.395, -90)
     k.term("fuses", X, 13.62, -.7, "fuses", (-1, 0, 0))
-    # breakers and cables under the fuses
+    # breakers under the fuses, their cables down into a trunking on the floor
     for i in range(5):
         s = b+.15+.235*i
         k.b(X+.06, X+.42, s-.10, s+.10, -1.50, -1.08, DARK, .012)
-        k.b(X+.05, X+.062, s-.05, s+.05, -1.18, -1.14, ("lightgreen", "lightgreen", "lightamber", "lightgreen", "lightgreen")[i], 0)
-        for j in range(4):
-            k.b(X+.052, X+.062, s-.06, s+.06, -1.28-.03*j, -1.27-.03*j, INK, 0)
-        for j, col in enumerate((RED, YELLOW, BLACK)):
-            q = s-.05+.05*j
-            k.tube([(X+.12, q, -1.49), (X+.09-.02*j, q+.02, -1.72), (X+.2, q+.08*(1-j), -1.9), (X+.36, q+.1, -1.86)], .012, col, 6, .1)
-    k.b(X+.04, X+.5, b+.02, c-.02, -1.53, -1.50, STEEL, .004)
+        k.b(X+.052, X+.062, s-.085, s+.085, -1.485, -1.095, pal("#3B4144", .5), .003)
+        k.b(X+.046, X+.054, s-.035, s+.035, -1.36, -1.23, BLACK, .002)
+        up = i != 2
+        k.b(X+.010, X+.050, s-.013, s+.013, *((-1.290, -1.255) if up else (-1.335, -1.300)), RED, .005)
+        k.put(label(.09, .030, PAPER, text=("Lift", "Drive", "Spare", "Air", "Lights")[i]), X+.052, s, -1.445, -90)
+        k.put(W.lamp("lightgreen" if up else "lightamber", .008), X+.052, s, -1.185, -90)
+        for q in (-.05, 0, .05):
+            k.put(W.gland(.012).turned("x", 180), X+.20, s+q, -1.50)
+        cable([(X+.20, s, -1.51), (X+.20, s, -1.68), (X+.20, s+.03*(2-i), -1.80), (X+.20, s+.03*(2-i), -1.90)], [(RED, YELLOW, BLACK), (BLACK, RED, GREY), (BLACK, BLACK, BLACK), (YELLOW, BLACK, RED), (BLACK, GREY, BLACK)][i], r=.012, ties=2, corner=.05, seed=i)
+    k.b(X+.09, X+.32, b+.03, c-.03, Z+.02, -1.895, GREY, .010)
+    for s in (b+.2, (b+c)/2, c-.2):
+        for z in (-1.98, -1.93):
+            k.put(W._hex(.007, .005).turned("y", -90), X+.09, s, z)
+    k.b(X+.04, X+.5, b+.02, c-.02, -1.53, -1.515, STEEL, 0)
     # two cabinet doors over the fuses; they fold back clear of the way to the hold
     w = (c-b-.05)/2
     for name, s, d in (("hatch_fuses", c-.015, -1), ("hatch_fuses_left", b+.015, 1)):
         door = ship.part(name, (X-.012, Y(s), 0), where="inside")
         door.join(P.box(.03, w-.004, 1.06, PANEL, .008, (0, d*w/2, -.57)))
         door.join(P.box(.012, w*.84, .92, CREAM, .005, (-.02, d*w/2, -.57)))
-        door.join(P.box(.05, .03, .16, RED, .008, (-.04, d*(w-.05), -.6)))
+        door.join(W.pull(.15, .045, .008, RED).turned("y", 90).turned("z", -90).at(-.026, d*(w-.075), -.6))
         for z in (-.2, -.95):
-            door.join(P.box(.05, .05, .1, YELLOW, .006, (-.005, d*.01, z)))
+            door.join(P.cyl(.014, .10, STEEL, 12, bevel=.002).at(-.012, d*.004, z-.05)).join(P.box(.006, .055, .08, STEEL, .001, (-.017, d*.030, z)))
         door.join(P.box(.008, w*.8, .9, GREY, .003, (.018, d*w/2, -.57)))
         door.join(I.card("fuse_list").turned("z", 90).at(.022, d*w*.5, -.4))
         if d < 0:
@@ -183,41 +333,52 @@ def engineer(k):
         else:
             door.join(I.vent(.3, .3).turned("z", -90).at(-.027, d*w*.5, -.8))
         ship.moves(door, "hatch_fuses", turn=120*d, axis="z")
-    # extinguisher by the door, warning labels
+    # extinguisher by the door, and what to do with it
     k.b(-.24, 0, 14.60, 14.65, -1.80, -1.08, STEEL, .006)
     k.put(P.extinguisher(), -.12, 14.522, -1.72)
     k.term("extinguisher", -.12, 14.5, -1.4, "extinguisher", (0, -1, 0))
     k.put(I.card("fire"), -.12, 14.645, -.6)
-    k.wall_panels(14.7, False, [(-2.3, -1.2), (-1.2, -.4)], [(Z+.15, -1.2), (-1.2, -.2)])
-    k.put(I.toolbox(RED), -.66, 14.42, Z, 0)
-    k.solid(-.88, -.44, 14.3, 14.55, Z, Z+.2)
-    k.b(-2.2, -.95, 14.05, 14.6, Z, -1.15, PANEL, .01)    # bench with a vice, over drawers
-    k.solid(-2.4, -.95, 14.05, 14.65, Z, -1.12)
-    for i in range(3):
-        k.put(I.front(.40, .26, grip=INK), -1.99+.415*i, 14.05, -1.32)
-        k.put(I.front(.40, .5, grip=INK), -1.99+.415*i, 14.05, -1.72)
-    k.b(-2.3, -.92, 14.02, 14.65, -1.15, -1.10, "wood", .01)
-    k.put(borrow.prop("vice", scale=.85, step=24), -1.12, 14.23, -1.10)
-    k.put(borrow.prop("meter", step=24), -1.42, 14.24, -1.10, 14)
-    k.put(borrow.prop("tin", "#B8923A", "GREASE", step=24), -2.02, 14.46, -1.10, 10)
-    k.put(borrow.prop("tin", "#5F7A6A", "FLUX", .036, .085, step=24), -1.89, 14.50, -1.10, -14)
-    k.put(borrow.prop("spanner", .19), -1.72, 14.17, -1.10, 24)
-    k.put(borrow.prop("rag", "#A5452E", step=36), -1.86, 14.24, -1.10, 10)
-    k.b(-2.2, -1.0, 14.62, 14.645, -.85, -.3, GREEN, .004)
-    for x in (-2.17, -1.03):
-        for z in (-.82, -.33):
-            k.put(P.cyl(.007, .004, STEEL, 6).turned("x", 90), x, 14.62, z)
-    def hang(name, x, z, *a, turn=90, top=.0, **kw):         # tools on pegs, held flat against the board
-        k.put(borrow.prop(name, *a, step=24, **kw).turned("x", 90).turned("y", turn), x, 14.612, z)
-        for dx in (-.013, .013):
-            k.put(P.rod((dx, .010, 0), (dx, -.026, .004), .0026, STEEL, 6), x, 14.612, z+top)
-    for i, l in enumerate((.26, .23, .20, .17, .145)):
-        hang("spanner", -2.10+.075*i, -.42-l/2, l, turn=-90, top=l*.44)
-    for i, c in enumerate(("#B5602F", "#2C5A7A", "#B8923A")):
-        hang("screwdriver", -1.68+.075*i, -.56, c, (.24, .21, .18)[i], turn=90, top=(.24, .21, .18)[i]/2-.108)
-    hang("hammer", -1.36, -.57, turn=-90, top=.098)
-    k.put(P.lathe([(.060, -.006), (.066, 0), (.060, .006), (.048, .006), (.048, -.006), (.060, -.006)], INK, 22).turned("x", 90), -1.17, 14.608, -.52)   # roll of tape
-    k.put(P.rod((0, 0, 0), (0, -.030, .004), .004, STEEL, 6), -1.17, 14.62, -.476)
+    _bench(k, s1)
+
+
+def _bench(k, s1):
+    """Bench across the front of the bay: two stacks of drawers, an open bay for the toolbox, a vice, and the tool wall over it."""
+    x0, x1, f, top = -2.20, -.46, 14.08, -1.145
+    steel = pal("#5C6B6D", .5)
+    split = -1.12
+    for x in (x0, split, x1):
+        k.b(x-.012, x+.012, f, s1, Z+.10, top, steel, .003)
+    k.b(x0, x1, s1-.02, s1, Z+.10, top, steel, 0)
+    k.b(x0, x1, f, s1, Z+.10, Z+.118, steel, 0)
+    k.b(x0, x1, f+.05, s1, Z, Z+.10, DARK, 0)                  # toe space
+    k.b(x0-.012, x1+.012, f+.004, s1, top-.022, top, steel, .003)
+    k.b(split, x1, f+.02, s1, -1.60, -1.585, steel, .002)
+    k.b((x0+split)/2-.008, (x0+split)/2+.008, f+.02, s1, Z+.10, top, steel, 0)
+    _bench_drawers(k, ((x0*3+split)/4, (x0+split*3)/4), f, top-.026, (split-x0)/2-.016, .47)
+    k.solid(x0-.2, x1+.02, f-.02, s1, Z, top+.04)
+    k.b(x0-.03, x1+.03, f-.045, s1, top, top+.045, "wood", .008)
+    k.b(x0-.034, x1+.034, f-.050, f-.045, top+.004, top+.041, STEEL, .001)     # steel edge
+    t = top+.045
+    k.b(x0-.03, x1+.03, s1-.014, s1, t, t+.09, steel, .002)
+    k.put(I.toolbox(RED), (split+x1)/2, 14.32, -1.585, 0)
+    k.put(borrow.prop("tote", (.42, .22, .34), "#2F5A5C", "SEALS", step=24), (split+x1)/2, 14.33, Z+.118)
+    k.put(W.vice(), -.68, f+.165, t)
+    k.put(borrow.prop("meter", step=24), -1.12, f+.20, t, 14)
+    k.put(borrow.prop("tin", "#B8923A", "GREASE", step=24), -.98, s1-.10, t, 10)
+    k.put(borrow.prop("tin", "#5F7A6A", "FLUX", .036, .085, step=24), -1.10, s1-.09, t, -14)
+    k.put(W.spanner(.19).turned("x", -90), -1.42, f+.26, t+.0005, 65)
+    k.put(borrow.prop("bins", 4, 1, step=24), -1.86, s1-.13, t)
+    # ---- the tool wall
+    zc, h, w, xc = -.545, .70, 1.72, -1.33
+    pegs = lambda d: (-d, d)
+    row, low = .255, -.02
+    tools = [(W.spanner(l), -.795+.068*i, row-.017*i) for i, l in enumerate((.27, .235, .205, .18, .155))]
+    tools += [(W.screwdriver(l, c, x), -.415+.062*i, row-.045-.027*i, pegs(.0085)) for i, (l, c, x) in enumerate(((.25, RED, False), (.22, YELLOW, True), (.19, RED, False), (.17, BLACK, True)))]
+    tools += [(W.hammer(), -.115, row-.03, pegs(.019)), (W.mallet(), .045, row-.045, pegs(.020))]
+    tools += [(W.torque_wrench(), .180, row), (W.adjustable(), .290, row), (W.pliers(), .395, row-.055), (W.pliers(.165, YELLOW, True), .490, row-.045)]
+    tools += [(W.hacksaw(.30), .695, row), (W.tape_roll(), .575, low-.03), (W.coil(), .725, low), (W.pliers(.26, pal("#3E5C7A", .5), True), .430, low-.08),
+              (W.hex_keys(), -.36, low-.02), (W.socket_rail(), -.635, low-.09, ())]
+    k.put(W.tool_board(w, h, tools), xc, s1, zc)
 
 
 # ---------------------------------------------------------------- hold
