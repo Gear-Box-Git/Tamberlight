@@ -63,3 +63,8 @@ func _build() -> void:
 		var l := UiKit.wrapped(str(step.get("text", "")), "HudQuiet" if done else "HudBody")
 		row.add_child(l)
 		add_child(row)
+	if str(_seen.get("hint", "")) != "":
+		var hint := UiKit.wrapped(_seen["hint"], "HudQuiet")
+		hint.set_meta("done", true) # the first to go when room is short
+		hint.set_meta("text", _seen["hint"])
+		add_child(hint)

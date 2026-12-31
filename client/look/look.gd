@@ -48,12 +48,13 @@ const ALWAYS := {
 	"volumetric_fog_sky_affect": 0.0,
 }
 
+## High must hold 60 frames a second at 1920x1080 on a GTX 1070, so what costs most is for Ultra only.
 ## Environment values by level of "lighting" (Low, Medium, High, Ultra).
 const LIGHTING := {
 	"ssao_enabled": [true, true, true, true],
-	"ssil_enabled": [false, false, true, true],
+	"ssil_enabled": [false, false, false, true],
 	"ssr_enabled": [false, false, true, true],
-	"ssr_max_steps": [16, 32, 56, 128],
+	"ssr_max_steps": [16, 32, 32, 128],
 }
 ## Glow in more sizes: the wide ones are what reads as light in the air round a lamp.
 const GLOW := [
@@ -71,8 +72,11 @@ const SUN_FAR := [300.0, 900.0, 1500.0, 3000.0]
 const ROOM_SUN_FAR := 60.0
 const SUN_SPLITS := [[0.06, 0.2, 0.45], [0.04, 0.16, 0.4], [0.03, 0.12, 0.35], [0.02, 0.08, 0.3]]
 
+## How wide the Sun looks, in degrees. Above 0 its shadows soften with distance, which needs many more samples.
+const SUN_WIDTH := [0.0, 0.0, 0.0, 0.5]
+
 ## Light in the air by level of "effects": cells across and in depth.
-const AIR_CELLS := [[0, 0], [64, 48], [96, 64], [160, 128]]
+const AIR_CELLS := [[0, 0], [0, 0], [64, 48], [160, 128]]
 
 ## How much a metre of room air hides.
 const ROOM_AIR := 0.0045
@@ -133,6 +137,8 @@ func apply() -> void:
 	_sun.directional_shadow_split_1 = SUN_SPLITS[shade][0]
 	_sun.directional_shadow_split_2 = SUN_SPLITS[shade][1]
 	_sun.directional_shadow_split_3 = SUN_SPLITS[shade][2]
+	_sun.light_angular_distance = SUN_WIDTH[shade]
+	_sun.directional_shadow_blend_splits = shade >= 2
 	_sun.shadow_contact_shadows_allow = shade >= 2
 
 	var cells: Array = AIR_CELLS[Quality.level("effects")]

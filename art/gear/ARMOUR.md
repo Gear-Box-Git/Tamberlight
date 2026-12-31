@@ -5,8 +5,11 @@ Built by `armour_<maker>.py [slot...]` on top of `worn.py`. `armour_dray.py` is 
 
 Rules that let any piece go with any other:
 
-- Lay plates on the shared skins in `worn.py` (`TORSO_SKIN`, `limb()`, `shoulder()`), never at hand-typed places, so everything can be refitted to another body by changing one table.
-- Everything is on the node of the bone it rides on: `head chest spine hips` and, for each side, `upper_arm forearm hand thigh shin foot`. Nothing crosses a joint unless it is on the bone above and stands clear of the one below.
+- Lay plates on the shared skins in `worn.py` (`TORSO_SKIN`, `limb()`, `shoulder()`), never at hand-typed places, which are measured from the game's own person in a pressure suit by `measure.py`. Run it again, then rebuild, if the people or their suit change.
+- Everything is on the node of the bone it rides on: `head chest spine hips` and, for each side, `shoulder upper_arm forearm hand thigh shin foot`. Nothing crosses a joint unless it is on the bone above and stands clear of the one below.
+- Shoulder caps go on `shoulder`, which turns only half as far forward as the arm (`shoulder_cap.gd`), so a cap stays on top when aiming. Plates lower on the arm go on `upper_arm`.
+- Straps over the shoulder use `harness()`, which lies on the measured suit and passes outside its neck ring. Belts and straps right round a limb use `band()`, which rides over pockets and the fullest of the four bodies.
+- A helmet's collar stands on the suit's neck ring through `seat()`. Hide the shared suit's `plates`, `pack`, `helmet`, `visor` and `boots` when armour is worn, and keep `suit_pressure`, `gloves` and `ring_neck`.
 - Space each slot may use, above the pressure suit:
   - **helmet**: above z 1.488, within 0.19 m of the middle line sideways and 0.20 m front to back. The collar goes on `chest`, the rest on `head`.
   - **chest**: torso from z 0.93 to 1.46 (shoulder straps up to 1.486). At the back, between 140 and 220 degrees, no more than 16 mm thick. Nothing beyond x 0.215 above z 1.20, to leave room for arms.
@@ -16,3 +19,8 @@ Rules that let any piece go with any other:
   - **pack**: behind y -0.136 (export moves it back another 12 mm to clear every back plate), z 0.88 to 1.62, within 0.26 m sideways. Hoses or straps may come forward over the shoulder between x 0.125 and 0.165 or outside the helmet space.
 - A piece is under 24,000 triangles. Keep text small and rare.
 - `check_armour.py` looks for pieces of different slots passing through each other, for every pair of makers, more than 5 mm deep. The powered suit is only worn whole, so it is left out. It also checks that a set's outline gives away its maker. It looks at the standing pose only.
+- `check_worn.py` puts every set on all four bodies in seven poses and lists cloth above plates and plates of one set inside each other. Joints that overlap by design are listed too, so read it as a list of places to look at, not as pass or fail.
+
+`suit_look.gd` gives the shared pressure suit and skin suit each maker's own cloth.
+
+Known faults: with the arms hanging straight down, 24 of 225 chest and arm pairs touch by up to 9 mm. Deep squats and raised arms let cloth fold over the edge of some plates. Harrow's air hoses do not bend.

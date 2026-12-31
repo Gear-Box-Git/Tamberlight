@@ -42,7 +42,7 @@ static func fill(s: UiState, scene := "foot") -> void:
 		"air":
 			s.take({
 				"context": "pilot", "heading": 8.0, "place": "Oru",
-				"objective": {"title": "First delivery", "steps": [{"text": "Call Vantry tower", "done": true}, {"text": "Land on pad 14", "done": false}]},
+				"objective": {"title": "First delivery", "steps": [{"text": "Call Vantry tower", "done": true}, {"text": "Land on pad 14", "done": false}], "hint": "Follow the lights down. The belly screen shows the pad."},
 				"prompts": [{"action": "gear", "text": "Landing gear"}, {"action": "lift_engines", "text": "Lift engines"}, {"action": "autoland", "text": "Land for me"}],
 				"markers": [{"name": "Pad 14", "distance": 6800.0, "bearing": 357.0, "tone": "best"}],
 				"landing": {"station": "Vantry", "pad": 14, "state": "cleared", "distance": 6800.0, "height": 1240.0, "side": -35.0}})

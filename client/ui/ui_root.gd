@@ -213,7 +213,7 @@ func _show(name: String, page: String) -> void:
 	screen.go.connect(open)
 	match name:
 		"title":
-			screen.play_here.connect(_host)
+			screen.play_here.connect(_play_solo)
 		"servers":
 			screen.join.connect(_join)
 			screen.host.connect(_host)
@@ -282,8 +282,12 @@ func _join(address: String, player: String) -> void:
 	_start("connect_to", [address, player], "Connecting to %s." % address)
 
 
+func _play_solo(player: String) -> void:
+	_start("play_solo", [player], "Starting your system.")
+
+
 func _host(player: String) -> void:
-	_start("host_local", [player], "Starting your system.")
+	_start("host_local", [player], "Starting a server on this computer.")
 
 
 func _start(method: String, args: Array, words: String) -> void:
