@@ -118,6 +118,9 @@ fn a_ship_docks_is_saved_there_and_leaves() {
     assert!(game.ship(other).unwrap().1.docking.is_none());
     assert!(heard(&mut game, BOB).iter().any(|m| matches!(m, ToClient::Event(GameEvent::Tower { line: TowerLine::Queue { .. }, .. }))));
 
+    // Out of Ann's way, or she would run into him when she leaves.
+    game.ship_mut(other).unwrap().pose.pos += DVec3::Y * 300.0;
+
     let there = game.ship(item).unwrap().1.pose;
     // Plotting a burn would take her out of the station's frame, with people in the doorway.
     let to = Some(tl_world::body::CORRIN);
