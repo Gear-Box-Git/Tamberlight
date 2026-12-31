@@ -1,8 +1,9 @@
 extends "res://look/lab/look_shots.gd"
 ## Counts what the game draws in fixed views, and fails if a view is over budget. Counts are exact without a
 ## graphics card; speed is not measured.
-##   xvfb-run -a godot --path client -s res://look/lab/view_costs.gd -- level=high [shots=hold,hangar] [out=/tmp/shots]
-## `out` also saves small pictures, to check that a view shows what it should.
+##   xvfb-run -a godot --path client -s res://look/lab/view_costs.gd -- level=high [shots=hold,hangar] [out=/tmp/shots] [why=1]
+## `why` tries each view without people, the ship, lamps' shadows and so on.
+## `out` also saves pictures, `tall` lines high, to check that a view shows what it should.
 
 ## Per view at High. Triangles and draws count every pass, shadows too. Lamps are those that reach what is in view.
 const MOST := {"draws": 2000, "triangles": 3_000_000, "lamps": 40, "shadow lamps": 8, "video MB": 3000}
@@ -24,7 +25,7 @@ const VIEWS := {
 	"city": {"set": "vantry", "cam": Vector3(-52.0, 104.0, -350.0), "to": Vector3(-215.0, -8.0, 260.0), "fov": 66.0},
 	"cockpit_pad": {"set": "vantry", "seat": "pilot"},
 }
-const TALL := 90  ## Lines drawn. Meshes are simplified as for 1080.
+var tall := 90  ## Lines drawn. Meshes are simplified as for 1080.
 
 var _over := 0
 var _ship_here: ShipModel
@@ -32,13 +33,15 @@ var _ship_here: ShipModel
 
 func _init() -> void:
 	arg.why = ""
+	arg.tall = "90"
 
 
 func _run() -> void:
+	tall = int(arg.tall)
 	arg.level = "high" if arg.level == "ultra" and not OS.get_cmdline_user_args().has("level=ultra") else arg.level
 	await process_frame
 	var t0 := Time.get_ticks_msec()
-	root.size = Vector2i(TALL * 16 / 9, TALL)
+	root.size = Vector2i(tall * 16 / 9, tall)
 	root.content_scale_size = root.size
 	world = load("res://world/world.tscn").instantiate()
 	root.add_child(world)
@@ -49,7 +52,7 @@ func _run() -> void:
 	cam.current = true
 	UiSettings.shared().set_value("graphics", arg.level)
 	Quality.shared().apply_to(root)
-	root.mesh_lod_threshold *= TALL / 1080.0
+	root.mesh_lod_threshold *= tall / 1080.0
 	# Drawn small and plain: none of this changes what is counted, and without a graphics card it is most of the time.
 	root.positional_shadow_atlas_size = 1024
 	RenderingServer.directional_shadow_atlas_set_size(1024, true)
@@ -103,7 +106,9 @@ func _count(name: String, stage: Node3D) -> void:
 	else:
 		cam.fov = v.fov
 		cam.look_at_from_position(v.cam, v.to)
-	for p: Place in stage.find_children("*", "Place", true, false) + ([stage.get_child(0)] if stage.get_child(0) is Place else []):
+	if stage.get_child(0) is CorrinRing:
+		stage.get_child(0).look_from(cam.global_position)
+	for p: Place in stage.find_children("*", "Place", true, false):
 		p.run_to(0.0, cam.global_position)
 	var frame := {"frame": 5 if v.set == "ring" else 7, "at": HANGAR_AT if v.set == "ring" else Vector3.ZERO, "time": 0.0}
 	await _settle(frame)
@@ -143,32 +148,30 @@ func _count(name: String, stage: Node3D) -> void:
 ## why=1: what the shadow work goes to.
 func _why(name: String) -> void:
 	var tell := func(what: String) -> void:
-		for i in 2: await process_frame
+		for i in 6: await process_frame
 		await RenderingServer.frame_post_draw
 		var c := ViewCount.cheap(root)
-		print("   %-26s draws %6d (shadows %6d)  triangles %9d (shadows %9d)" % [what, c["draws"], c["shadow draws"], c["triangles"], c["shadow triangles"]])
+		print("   %-44s draws %6d (shadows %6d)  triangles %9d (shadows %9d)" % [what, c["draws"], c["shadow draws"], c["triangles"], c["shadow triangles"]])
 	await tell.call("standing still")
-	for q: Node3D in root.find_children("Residents", "Node3D", true, false):
-		q.visible = false
-	for i in 2: await process_frame
-	await tell.call("no people")
-	for l: Light3D in root.find_children("*", "Light3D", true, false):
-		if l.shadow_enabled and l.is_visible_in_tree() and not l is DirectionalLight3D:
-			l.shadow_enabled = false
-			await tell.call("then without " + str(l.get_parent().name) + "/" + str(l.name) + str(l.global_position.round()))
+	var ship := func(on: bool) -> void: _ship_here.visible = on
+	var people := func(on: bool) -> void:
+		for q: Node3D in root.find_children("Residents", "Node3D", true, false): q.visible = on
+	var lamps := root.find_children("*", "Light3D", true, false).filter(func(l: Light3D) -> bool: return l.shadow_enabled and l.is_visible_in_tree() and not l is DirectionalLight3D)
+	var lamp := func(on: bool) -> void:
+		for l: Light3D in lamps: l.shadow_enabled = on
+	var tests := {"people": people, "ship": ship, "ship rooms": func(on: bool) -> void: _ship_here._rooms.visible = on, "lamp shadows": lamp}
+	for what: String in tests:
+		tests[what].call(false)
+		await tell.call("without " + what)
+		tests[what].call(true)
 	var sun: DirectionalLight3D = world.get_node("Sun")
 	sun.shadow_enabled = false
 	await tell.call("no Sun shadows")
 	sun.shadow_enabled = true
-	_ship_here._rooms.visible = false
-	await tell.call("no ship rooms")
-	_ship_here.visible = false
-	await tell.call("no ship")
-	_ship_here._rooms.visible = true
-	_ship_here.visible = true
 
 
 func _room_eye(called: String) -> Transform3D:
 	var r := _ship_here.data.room(called)
 	var from := Vector3((r.min.x + r.max.x) * 0.5, r.min.y + 1.65, r.max.z - 0.4)
 	return Transform3D(Basis(), from).looking_at(Vector3(from.x, r.min.y + 1.2, r.min.z))
+
