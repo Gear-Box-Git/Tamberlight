@@ -422,7 +422,7 @@ def ld_sick_bed(m):
     m.box("plastic", (0.2, 0.27, 0.006), (0.12, 0.6, 1.047), bevel=0.002, color="#7A5C43")       # chart on the foot
     m.printed("forms", "sick_chart", at=(0.12, 0.59, 1.0502), hold="flat", shadow=False)
     m.box("steel_clean", (0.07, 0.02, 0.01), (0.12, 0.725, 1.052), bevel=0.002)
-    m.tube("plastic", [(0.02, 0.49, 1.055), (0.05, 0.52, 1.055), (0.05, 0.63, 1.055)], 0.003, 5, color="#2C5A7A")
+    m.tube("plastic", [(0.2135, 0.52, 1.0535), (0.2135, 0.66, 1.0535)], 0.003, 5, color="#2C5A7A")
     # cabinet: drawer, door, water and flowers
     x, z = 0.85, -0.77
     m.box("timber_pale", (0.45, 0.5, 0.4), (x, 0.3, z), bevel=0.01)
