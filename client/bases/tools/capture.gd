@@ -14,6 +14,7 @@ const VIEWS := {
 	"living": [Vector3(-3, 1.7, -12.5), Vector3(-9, 1.4, -12.4), 78.0],
 	"green": [Vector3(-32.5, 1.7, -23), Vector3(-34, 1.5, -10), 75.0],
 	"shop": [Vector3(19, 1.7, -8.5), Vector3(6, 1.4, -11), 78.0],
+	"back": [Vector3(30, 9, 52), Vector3(0, 1, 10), 60.0],
 	"side": [Vector3(48, 7, -44), Vector3(4, 5, -5), 60.0],
 }
 

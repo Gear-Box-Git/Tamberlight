@@ -88,8 +88,8 @@ def plate(m, mat, outline, z0, z1, holes=(), color=1.0):
 def port(m, lit, at, rot=I3):
     """A round window looking out along the piece's own +Y before `rot`. Goes through a wall 0.2 m thick."""
     r = WIN[0]
-    m.lathe("steel", [(r + 0.2, -0.04), (r + 0.2, 0.05), (r + 0.13, 0.09), (r, 0.09), (r, 0.0)], at, rot, seg=20, color=BAND)
-    m.lathe("white_panel", [(r, 0.0), (r, -0.19), (r + 0.16, -0.19), (r + 0.16, -0.1)], at, rot, seg=20, color=(0.7, 0.68, 0.64))
+    m.lathe("steel", [(r + 0.24, -0.04), (r + 0.24, 0.05), (r + 0.13, 0.09), (r, 0.09), (r, 0.0)], at, rot, seg=20, color=BAND)
+    m.lathe("white_panel", [(r, 0.0), (r, -0.19), (r + 0.25, -0.19), (r + 0.25, -0.1)], at, rot, seg=20, color=(0.7, 0.68, 0.64))
     m.lathe("glass", [(r + 0.02, 0.0), (0, 0.0)], at, rot, seg=20)
     lit.lathe("pane_amber", [(r + 0.02, -0.03), (0, -0.03)], at, rot, seg=20)  # seen from outside only
 
