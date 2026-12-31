@@ -328,6 +328,22 @@
   "tile": 60.0,
   "emit": 0.0
  },
+ "strata_near": {
+  "color": "#C08A62",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "strata",
+  "tile": 18.0,
+  "emit": 0.0
+ },
+ "dust": {
+  "color": "#A8714F",
+  "rough": 0.95,
+  "metal": 0.0,
+  "tex": "concrete",
+  "tile": 5.0,
+  "emit": 0.0
+ },
  "terrazzo": {
   "color": "#C9C3BB",
   "rough": 0.3,
@@ -657,6 +673,14 @@
   "tex": null,
   "tile": 2.0,
   "emit": 1.4
+ },
+ "window_dusk": {
+  "color": "#FFCE93",
+  "rough": 0.4,
+  "metal": 0.0,
+  "tex": null,
+  "tile": 2.0,
+  "emit": 0.1
  },
  "pane_amber": {
   "color": "#C9792E",

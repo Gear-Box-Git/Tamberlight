@@ -37,7 +37,7 @@
   "gain": 0.0,
   "loop": false,
   "radius": 0.0,
-  "seconds": 7.262
+  "seconds": 7.148
  },
  "voice/fd_land": {
   "bus": "Speech",
@@ -67,7 +67,7 @@
   "gain": 0.0,
   "loop": false,
   "radius": 0.0,
-  "seconds": 8.301
+  "seconds": 8.898
  },
  "voice/fd_sit": {
   "bus": "Speech",

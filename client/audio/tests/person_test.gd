@@ -233,7 +233,7 @@ func _floors() -> void:
 		var data := ShipData.load_ship(ship)
 		for name: String in PersonSound.DECKS[ship]:
 			ok(name == "" or not data.room(name).is_empty(), "%s has a room called %s" % [ship, name])
-	var made_of := {"floor_polished": "", "apron": "", "concrete": "", "pad_slab": "", "wall_panel_dark": "deck", "grating": "grate", "flagstone_wet": "stone", "rock": "stone", "tile_white": "tile"}
+	var made_of := {"floor_polished": "", "apron": "", "concrete": "", "pad_slab": "", "wall_panel_dark": "deck", "grating": "grate", "flagstone_wet": "stone", "rock": "stone", "dust": "dust", "tile_white": "tile"}
 	for spot: Array in [["corrin_hangar", "shell", Vector3(-15, 0, 10)], ["corrin_hangar", "gallery", Vector3(21.5, 4, 0)], ["corrin_hangar", "flat_room", Vector3(27, 0, 22.5)],
 			["vantry", "pad_deck", Vector3(3, 0, 20)], ["vantry", "street_ground", Vector3(60, 0.3, 0.3)], ["vantry", "clinic", Vector3(68, 0.3, 5)], ["vantry", "side_pad_2", Vector3(22.5, 0, 45)],
 			["vantry", "cutting_yard", Vector3(55, 0, 50)]]:

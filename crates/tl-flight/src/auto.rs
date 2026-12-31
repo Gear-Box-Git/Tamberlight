@@ -29,6 +29,11 @@ const DIVE_MOST: f64 = 800.0;
 const JAMMED_PUSH: f64 = 3_000.0;
 /// Share of a tank below which a winged ship stops coming down on its engines, and glides.
 const LAST_DROPS: f64 = 0.03;
+/// Nearer than this, metres, and slower than this, m/s, there is no more long glide ahead.
+const CLOSE: f64 = 8_000.0;
+const CLOSE_SPEED: f64 = 300.0;
+/// Slowest flying speed, m/s, above which a ship without engines cannot touch down whole.
+const GLIDES: f64 = 110.0;
 /// Lowest height of the line where hovering starts, metres above the pad.
 const GATE_HEIGHT: f64 = 150.0;
 /// Room to keep above land on the way to a pad, metres.
@@ -276,18 +281,34 @@ pub fn land(state: &ShipState, env: &Env, spec: &ShipSpec, held: &PilotInput) ->
     }
     // About to run dry on the way: get onto the wings while there is still height to do it.
     let far = b.range > HOVER_RANGE || b.height > 1_500.0 || share > 1.2;
-    if spec.wing.is_some() && !jammed && far && state.fuel < spec.fuel_capacity * LAST_DROPS {
+    // Where the air is too thin to land on, the engines have to do it to the end.
+    let glides = spec.wing.as_ref().is_some_and(|w| slowest(env, w, mass) < GLIDES);
+    if glides && !jammed && far && state.fuel < spec.fuel_capacity * LAST_DROPS {
         glide(state, env, spec, &pad, &flow, &mut out);
         return Some(out);
     }
+    // On the wings only the air brakes slow a ship, and a light one in thin air would fly past its pad.
+    let grip = flow.q * spec.hull.drag_brake / mass;
+    let too_thin = flow.speed * flow.speed - LEVEL_OUT * LEVEL_OUT > 2.0 * grip * b.range;
     if near || spec.wing.is_none() && b.range < HOVER_RANGE * 2.0 {
         settle(state, env, spec, &pad, &b, &mut out);
-    } else if share > 1.4 && b.height > 60.0 && !jammed {
+    } else if share > 1.4 && b.height > 60.0 && !jammed && !(b.range < CLOSE && flow.speed < CLOSE_SPEED && too_thin) {
         cruise(state, env, spec, &pad, &b, &flow, &mut out);
     } else {
         carry(state, env, spec, &pad, &b, &mut out);
     }
     Some(out)
+}
+
+/// Push of the thrusters in the state they are in, N. Never quite 0, to divide by.
+fn thrust(state: &ShipState, spec: &ShipSpec) -> DVec3 {
+    spec.thrusters.push * state.condition.thrusters.max(0.1)
+}
+
+/// Slowest speed that the wings carry the ship at in this air, m/s.
+fn slowest(env: &Env, w: &crate::spec::Wing, mass: f64) -> f64 {
+    let best = w.lift_zero + w.lift_slope * w.stall * 0.88;
+    (2.0 * mass * env.gravity.length().max(0.5) / (env.air_density.max(1e-4) * w.area * best)).sqrt()
 }
 
 /// Least climb, m/s, that keeps the ship above the land outside the part a pad's clearance covers.
@@ -336,12 +357,12 @@ fn carry(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b: 
         out.throttle = (ask * mass / main.max(1.0)).clamp(0.021, 1.0);
         // With the main engines gone or weak, the thrusters push it along.
         if state.condition.main < 0.9 {
-            out.translate.z = -((ask * mass - main) / spec.thrusters.push.z).clamp(0.0, 1.0);
+            out.translate.z = -((ask * mass - main) / thrust(state, spec).z).clamp(0.0, 1.0);
         }
     } else {
         // Air does most of the slowing. Winged ships need to come in cooler, wingless ones to save fuel.
         let most = if spec.wing.is_some() { 4.0 } else { 2.0 };
-        out.translate.z = (-ask.max(-most) * mass / spec.thrusters.push.z).clamp(0.0, 1.0);
+        out.translate.z = (-ask.max(-most) * mass / thrust(state, spec).z).clamp(0.0, 1.0);
     }
     out.rotate.y = yaw_to(state, spec, b.up, b.towards);
 }
@@ -413,19 +434,19 @@ fn cruise(
 /// brakes and thrusters together: stopping late and hard costs the least fuel.
 ///
 /// Also gives the push of the brakes and thrusters, N, that keeps to it from here.
-fn dive_speed(env: &Env, spec: &ShipSpec, mass: f64, height: f64, g: f64) -> (f64, f64) {
+fn dive_speed(env: &Env, spec: &ShipSpec, back: f64, mass: f64, height: f64, g: f64) -> (f64, f64) {
     const STEPS: usize = 40;
     let thin = env.air_density <= 1e-9;
     // How the air thickens on the way down, near enough: by a fixed share for each metre.
     let deep = if thin { 1.0 } else { env.pressure / (env.air_density * (g * env.gravity.length()).sqrt().max(0.5)) };
     let step = (height - DIVE_ABOVE).max(0.0) / STEPS as f64;
-    let most = (spec.limits.g * EARTH_G * mass * 0.7).max(spec.thrusters.push.z * 0.9);
+    let most = (spec.limits.g * EARTH_G * mass * 0.7).max(back * 0.9);
     let (mut square, mut slowing) = (LEVEL_OUT * LEVEL_OUT, 0.0);
     for i in 0..STEPS {
         let below = height - DIVE_ABOVE - (i as f64 + 0.5) * step;
         let air = if thin { 0.0 } else { env.air_density * (below / deep).exp() };
         let q = 0.5 * air * square;
-        slowing = ((q * spec.hull.drag_brake + spec.thrusters.push.z) * 0.85).min(most);
+        slowing = ((q * spec.hull.drag_brake + back) * 0.85).min(most);
         let push = slowing + q * spec.hull.drag_front * 0.7;
         square += 2.0 * (push / mass - g).max(0.3) * step;
         square = square.min(2.0 * DIVE_PUSH / air.max(1e-9));
@@ -443,12 +464,13 @@ fn dive(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b: &
     let mass = state.mass(spec);
     // Gravity at the pad: it grows on the way down.
     let g = env.gravity.length() * (1.0 + b.height.max(0.0) / pad.pos.length().max(1.0)).powi(2);
-    let (speed, slowing) = dive_speed(env, spec, mass, height, g);
+    let thrusters = thrust(state, spec);
+    let (speed, slowing) = dive_speed(env, spec, thrusters.z, mass, height, g);
 
-    let most = control::slowing(spec, &Flow::new(state, env), mass);
+    let most = control::slowing(spec, &Flow::new(state, env), mass, thrusters.z);
     // Thrusters keep it over the pad. In thick air the nose leans the way the ship should drift.
     let slide = (want - vel).reject_from_normalized(b.up);
-    let push = state.pose.rot.inverse() * slide * 0.8 * mass / spec.thrusters.push;
+    let push = state.pose.rot.inverse() * slide * 0.8 * mass / thrusters;
     out.translate = DVec3::new(push.x, push.y, 0.0).clamp(DVec3::NEG_ONE, DVec3::ONE);
     let drift = slide / sink.max(100.0) * smooth(0.5 * env.air_density * sink * sink / 10_000.0);
     let nose = (drift.clamp_length_max(0.25) - b.up).normalize();
@@ -479,7 +501,7 @@ fn jammed_speed(env: &Env) -> f64 {
 /// that the air will bear: high up as fast as it can brake from, 200 m/s where the air is thick.
 fn drop_speed(state: &ShipState, env: &Env, spec: &ShipSpec, height: f64) -> f64 {
     let lift = spec.lift.as_ref().map_or(0.0, |l| l.engine.thrust * state.condition.lift);
-    let spare = (lift + spec.thrusters.push.y) / state.mass(spec) - env.gravity.length();
+    let spare = (lift + thrust(state, spec).y) / state.mass(spec) - env.gravity.length();
     let stop = (2.0 * spare.max(1.0) * 0.5 * height.max(0.0)).sqrt();
     let air = (2.0 * DROP_PUSH / env.air_density.max(1e-9)).sqrt();
     let jammed = state.faults.flap_jam.iter().any(Option::is_some);
@@ -497,7 +519,8 @@ fn settle(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b:
     let off = b.towards * b.range;
     // Speed that the thrusters can still stop, square root far out and gentle close in.
     let jammed = state.faults.flap_jam.iter().any(Option::is_some);
-    let brake = spec.thrusters.push.x.min(spec.thrusters.push.z) / state.mass(spec) * 0.35;
+    let push = thrust(state, spec);
+    let brake = push.x.min(push.z) / state.mass(spec) * 0.35;
     let ease = (2.0 * brake * b.range).sqrt().min(b.range * 0.35).min(if jammed { jammed_speed(env) } else { f64::INFINITY });
     let want = b.towards * ease;
 
@@ -514,13 +537,13 @@ fn settle(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b:
     };
     let gap = gate - height;
     // Only ships that can brake on their nose thrusters and pull up smartly.
-    let nimble = spec.thrusters.push.z / state.mass(spec) - env.gravity.length() > 2.5 && spec.limits.turn_rate.x > 0.4;
+    let nimble = push.z / state.mass(spec) - env.gravity.length() > 2.5 && spec.limits.turn_rate.x > 0.4;
     if spec.wing.is_some() && nimble && !jammed && b.range < -gap * 0.3 && (-gap > DIVE_ABOVE || -gap > DIVE_ABOVE * 0.4 && -vel.dot(b.up) > LEVEL_OUT * 1.1) {
         dive(state, env, spec, pad, b, -gap, want, out);
         return;
     }
-    if last && state.faults.gear_lost && b.height < spec.size.y && vel.length() < 0.4 {
-        // Down on its belly: shut everything off.
+    if last && state.faults.gear_lost && b.height < spec.size.y && (vel.length() < 0.4 || state.visible.lift <= 0.0) {
+        // Down on its belly: shut everything off, and leave it off when the wind shoves the ship.
         out.lift_engines = false;
         out.assists.hold_velocity = false;
         return;
@@ -540,7 +563,7 @@ fn settle(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b:
     } else {
         out.assists.landing = false;
         let mass = state.mass(spec);
-        let ask = inv * ((want - vel).reject_from_normalized(b.up) * 0.8 * mass) / spec.thrusters.push;
+        let ask = inv * ((want - vel).reject_from_normalized(b.up) * 0.8 * mass) / push;
         out.translate = ask;
         out.translate.y = climb / climb_range(&out.assists, env);
     }
@@ -560,8 +583,7 @@ fn glide(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, flo
     let feet = env.ground.map_or(b.height, |g| g.height) - spec.standing_height();
 
     // Slowest flying speed now, and the speed that glides farthest.
-    let best_cl = w.lift_zero + w.lift_slope * w.stall * 0.88;
-    let slow = (2.0 * state.mass(spec) * gravity / (env.air_density.max(1e-4) * w.area * best_cl)).sqrt();
+    let slow = slowest(env, w, state.mass(spec));
     let good = slow * 1.45;
     out.gear_down = feet < 700.0 && flow.felt_speed() < spec.gear.max_speed;
     out.assists.landing = false;

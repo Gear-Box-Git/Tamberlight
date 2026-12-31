@@ -516,6 +516,8 @@ def build():
     shapes(ship)
     for k, (at, side) in enumerate((((2.4, 84), "up"), ((0, 0), "down"), ((0, -79), "up"))):
         guns.turret(ship, f"turret_{k+1}", at, "Bolt Driver", 6, "Harrow", side, scale=1.5)
+    for k, (side, *at) in enumerate((("right", 35.9, -9), ("left", -35.9, -9))):
+        guns.turret(ship, f"guard_{k+1}", at, "Lash", 4, "Harrow", side, scale=1.3, uneven=True)
     for n, x, y, z, c in (("right", 27.2, 0, -7, "#54F08A"), ("left", -27.2, 0, -7, "#FF3A26"), ("tail", 0, -92, 7, "#FFFFFF")):
         ship.lamp("light_nav_"+n, (x, y, z), c, 3, 30, "nav")
         ship.outside.join(P.box(.25, .6, .3, {"right": "lightgreen", "left": "lightred"}.get(n, "light"), 0, (x, y, z)))
