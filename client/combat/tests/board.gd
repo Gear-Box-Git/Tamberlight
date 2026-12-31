@@ -34,6 +34,10 @@ func _run() -> void:
 		notices.append(words)
 		print("notice: ", words))
 	await _until(func() -> bool: return not _fight().is_empty() and not _fight()["contacts"].is_empty(), 60)
+	if _fight().is_empty():
+		print("BOARDING FAILED: no fight to join")
+		quit(1)
+		return
 	await _wait(1.0)
 	_key(KEY_3)
 	await _until(func() -> bool: return _fight()["target"] != null and _fight().get("clamp") == "ready", 10)

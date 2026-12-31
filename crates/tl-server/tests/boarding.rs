@@ -170,10 +170,10 @@ fn a_raider_is_clamped_cut_open_taken_and_sold() {
         p.put(BOB, FrameId::Beside(id), at);
         p.press(BOB, id, &door).unwrap();
         p.run(30 * 5);
-        let done = |p: &Play| p.told.iter().filter_map(|(a, m)| match m {
+        let done = |p: &Play| p.told.iter().rev().find_map(|(a, m)| match m {
             ToClient::Event(GameEvent::PointChanged { target, point, open }) if *a == ANN && *target == id && *point == format!("cut_{door}") => Some(*open),
             _ => None,
-        }).last();
+        });
         assert!(done(&p).is_some_and(|d| (0.25..0.45).contains(&d)), "{kind}: {:?}", done(&p));
         p.run(30 * 12);
         assert_eq!(done(&p), Some(1.0), "{kind}");
