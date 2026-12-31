@@ -15,6 +15,8 @@ var nodes: Dictionary[int, Node3D] = {}
 var ships: Dictionary[int, ShipModel] = {}
 var people: Dictionary[int, PersonRig] = {}
 var crates: Dictionary[int, CargoCrate] = {}
+## What is in each crate, by the good's key.
+var goods: Dictionary[int, String] = {}
 ## Which seat each person is in, by the seat's name in the ship model.
 var seats: Dictionary[int, String] = {}
 ## Places the server has named, so that its messages about doors find them.
@@ -51,6 +53,7 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 		return
 	if kind["type"] == "Crate":
 		crates[id] = CargoCrate.create(kind["good"])
+		goods[id] = kind["good"]
 	var node: Node3D = crates[id] if crates.has(id) else _ship(id, kind["model"])
 	nodes[id] = node
 	add_child(node)
@@ -127,6 +130,7 @@ func _remove(id: int) -> void:
 	people.erase(id)
 	seats.erase(id)
 	crates.erase(id)
+	goods.erase(id)
 	_appeared.erase(id)
 	_lit.erase(id)
 	_helmets.erase(id)

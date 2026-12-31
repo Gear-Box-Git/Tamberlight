@@ -57,7 +57,10 @@ impl Nav {
         into["landing"] = self.landing(view, at, &here).unwrap_or_else(|| json!({}));
         into["place"] = place.into();
         into["here"] = here.into();
-        into["markers"] = if flying { markers(view, at) } else { json!([]) };
+        // On foot, client/boot/guide.gd points the way.
+        if flying {
+            into["markers"] = markers(view, at);
+        }
     }
 
     fn landing(&self, view: &View, at: Pose, here: &str) -> Option<Value> {
