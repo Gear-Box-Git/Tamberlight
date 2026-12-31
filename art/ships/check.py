@@ -14,6 +14,7 @@ import numpy as np
 
 BUDGET = {"out_lod0": 260_000, "out_lod1": 60_000, "out_lod2": 12_000, "in": 320_000}
 SURFACES = {"out_lod0": 220, "out_lod1": 110, "out_lod2": 60, "in": 200}
+DOWN = 11                 # degrees below the horizon a pilot must see, to land by hand
 # endings that Godot's importer treats as instructions
 GODOT = re.compile(r"[-_$](col|colonly|convcol|convcolonly|rigid|wheel|vehicle|navmesh|occ|occonly|noimp|loop|cycle)$", re.I)
 BANNED = re.compile(r"intake|turbofan|ducted|\bfan\b", re.I)
@@ -48,6 +49,49 @@ def nodes(g):
     for r in g["scenes"][g.get("scene", 0)]["nodes"]:
         go(r, np.zeros(3))
     return out
+
+
+def triangles(path, skip=()):
+    """Every solid triangle, n x 3 x 3, leaving out glass and the parts named in skip."""
+    with open(path, "rb") as f:
+        d = f.read()
+    n = struct.unpack("<I", d[12:16])[0]
+    g, data, out = json.loads(d[20:20+n]), d[28+n:], []
+    where = nodes(g)
+    def array(i):
+        a = g["accessors"][i]
+        v = g["bufferViews"][a["bufferView"]]
+        kind, wide = {5126: "<f4", 5123: "<u2", 5125: "<u4", 5121: "u1"}[a["componentType"]], {"SCALAR": 1, "VEC3": 3}[a["type"]]
+        return np.frombuffer(data, kind, a["count"]*wide, v.get("byteOffset", 0)+a.get("byteOffset", 0)).reshape(-1, wide)
+    for name, (at, *_, nd) in where.items():
+        if name in skip or "mesh" not in nd:
+            continue
+        for q in g["meshes"][nd["mesh"]]["primitives"]:
+            if not g["materials"][q["material"]]["name"].startswith("glass"):
+                out.append(array(q["attributes"]["POSITION"])[array(q["indices"]).ravel().astype(int)].reshape(-1, 3, 3)+at)
+    return np.concatenate(out) if out else np.zeros((0, 3, 3))
+
+
+def down_view(tris, eye):
+    """How many degrees below the horizon a person sees straight ahead, or -1. A thin frame does not end the view:
+    an angle counts if it is clear and so are four fifths of those above it."""
+    eye = np.asarray(eye, float)
+    t = tris[tris[:, :, 2].min(1) < eye[2]]
+    a, e1, e2, w = t[:, 0], t[:, 1]-t[:, 0], t[:, 2]-t[:, 0], eye-t[:, 0]
+    q, best, clear = np.cross(w, e1), -1.0, 0
+    far = (e2*q).sum(1)
+    for i in range(90):
+        p = np.radians(i/2)
+        ray = np.array([0, -np.sin(p), -np.cos(p)])
+        h = np.cross(ray, e2)
+        det = (e1*h).sum(1)
+        det[np.abs(det) < 1e-12] = 1e-12
+        u, v = (w*h).sum(1)/det, q @ ray/det
+        if not np.any((u >= 0) & (v >= 0) & (u+v <= 1) & (far/det > .15)):
+            clear += 1
+            if clear >= .8*(i+1):
+                best = i/2
+    return best
 
 
 def rotmat(q):
@@ -184,6 +228,12 @@ def check(folder):
     need(pilots, "no pilot seat")
     if pilots and main:
         need(pilots[0]["faces"][2] < -.9, "pilot must face forwards (-Z)")
+    if pilots and "in" in have and "out_lod0" in have:
+        away = {m["part"] for m in d["motions"] if m["group"] in ("gear", "lift")}
+        see = down_view(np.concatenate([triangles(os.path.join(folder, f"{name}_{k}.glb"), away) for k in ("out_lod0", "in")]), pilots[0]["eye"])
+        info.append(f"pilot sees {see:.1f} degrees down, straight ahead")
+        need(see >= DOWN or "cam_belly" in d["marks"], f"pilot sees only {see:.1f} degrees down straight ahead, needs {DOWN} to land by hand: "
+             "raise the eye, lower the dash or nose, or add ship.mark(\"cam_belly\", ...) for a belly camera")
     need(d["flies"] and set(d["flies"]) <= {"wings", "vtol"}, "flies must list wings, vtol or both")
     if "vtol" in d["flies"]:
         need(lift, "VTOL ship without lift engines")
