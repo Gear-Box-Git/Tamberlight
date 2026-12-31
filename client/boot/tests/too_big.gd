@@ -71,6 +71,8 @@ func _call(ship: String, spot: String, tower: String, station: int) -> void:
 	var no: String = words.TOO_BIG[tower]
 	await _until(func() -> bool: return no in news or not lines.is_empty(), 5)
 	if ship in BIG:
+		await _wait(0.3)
+		say(game.local_state()["landing"].get("state", "") == "", "and the panel waits for no answer")
 		say(no in news and lines.is_empty(), "%s is turned away at %s: %s %s" % [ship, tower, news, lines])
 	else:
 		say(not no in news and lines.any(func(l: Variant) -> bool: return l is Dictionary and l.get("type") == "Cleared"), "%s gets a pad at %s: %s %s" % [ship, tower, news, lines])
