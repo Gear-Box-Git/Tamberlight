@@ -1,6 +1,6 @@
 //! What crosses the network. The client only asks; the server decides.
 
-use crate::{deal::{DealAsk, DealNews}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::{deal::{DealAsk, DealNews}, make::{MakeAsk, MakeNews}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, EntityId, ItemId, Pose, Tick, Velocity};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
@@ -65,6 +65,8 @@ pub enum Action {
     Say { channel: Channel, text: String },
     /// Trade and contracts.
     Deal(DealAsk),
+    /// Workshops and bases.
+    Make(MakeAsk),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -163,6 +165,7 @@ pub enum GameEvent {
     Paid { amount: i64, balance: i64 },
     CrateDamaged { id: EntityId, condition: f32 },
     Deal(DealNews),
+    Make(MakeNews),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

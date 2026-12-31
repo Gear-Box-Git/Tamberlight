@@ -11,10 +11,14 @@ pub enum Preview {
     Fight,
     /// The outposts beyond Corrin and Vantry.
     Outposts,
+    /// Workshops at ports, and what is made in them.
+    Craft,
+    /// Bases of players' own, and workshops with them.
+    Bases,
 }
 
 impl Preview {
-    pub const ALL: [Self; 4] = [Self::Trade, Self::Combat, Self::Fight, Self::Outposts];
+    pub const ALL: [Self; 6] = [Self::Trade, Self::Combat, Self::Fight, Self::Outposts, Self::Craft, Self::Bases];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -22,6 +26,8 @@ impl Preview {
             Self::Combat => "combat",
             Self::Fight => "fight",
             Self::Outposts => "outposts",
+            Self::Craft => "craft",
+            Self::Bases => "bases",
         }
     }
 

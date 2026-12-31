@@ -1,5 +1,6 @@
 use crate::{
     deals::{Deals, Town},
+    make::{Land, Making},
     preview::Preview,
     save::{key, SavedPerson, SavedShip, KEY_TICK, KIND_PERSON, KIND_SHIP, KIND_WORLD},
     sight::{self, Kind, Sight},
@@ -13,6 +14,7 @@ use std::{
 };
 use tl_core::{
     deal::{DealAsk, DealNews},
+    make::MakeAsk,
     msg::{Action, Channel, Control, EntityKind, EntityState, GameEvent, Refusal, Snapshot, ToClient, TowerLine},
     person::{PersonOwn, PersonVisible},
     ship::PilotInput,
@@ -90,6 +92,8 @@ pub struct Game<S> {
     holds: HashMap<String, Hold>,
     /// Shops, contracts and trade. `None` unless switched on.
     deals: Option<Deals>,
+    /// Workshops and bases. `None` unless switched on.
+    making: Option<Making>,
     /// What the shops sell and make, for when trade is switched on.
     pub market: Option<tl_market::MarketSpec>,
     sight: Sight,
@@ -253,6 +257,24 @@ impl Town for Streets<'_> {
     }
 }
 
+impl Land for Streets<'_> {
+    fn stands(&self, who: AccountId, body: u16) -> Option<DVec3> {
+        let pose = self.here(who)?.pose();
+        let pose = match pose.frame {
+            FrameId::Interior(ship) => pose.out_of(&self.near.ships.get(&ship).filter(|s| s.state.on_ground())?.state.pose),
+            _ => pose,
+        };
+        let (p, _) = self.near.world.change_frame(&pose, &Velocity::default(), FrameId::Body(body), self.near.tick)?;
+        Some(p.pos)
+    }
+    fn ships(&self, who: AccountId) -> Vec<(ItemId, f64, Vec<f64>)> {
+        let Some(me) = self.here(who) else { return vec![] };
+        let down = self.near.ships.values().filter(|s| s.owner == who && s.state.on_ground());
+        let bays = |s: &Ship| self.near.holds.get(&s.model).map(|h| h.bays.iter().map(|b| b.size).collect()).unwrap_or_default();
+        down.map(|s| (s.item, crate::work::Around::apart(&self.near, &me.pose(), &s.state.pose), bays(s))).collect()
+    }
+}
+
 fn log(what: &str, e: impl Display) {
     eprintln!("{what}: {e}");
 }
@@ -289,6 +311,7 @@ impl<S: Storage> Game<S> {
             knocks: BTreeMap::new(),
             holds,
             deals: None,
+            making: None,
             market: None,
             sight: Sight::default(),
             out: Vec::new(),
@@ -322,6 +345,12 @@ impl<S: Storage> Game<S> {
                 let spec = self.market.take().ok_or("the market's data is missing")?;
                 self.deals = Some(Deals::open(&mut self.jobs, spec).map_err(|e| e.to_string())?);
                 self.jobs.offer_trials(true);
+                Ok(())
+            }
+            Preview::Craft | Preview::Bases => {
+                // Bases bring workshops with them, whichever comes first.
+                let bases = preview == Preview::Bases || self.making.as_ref().is_some_and(|m| m.homes().is_some());
+                self.making = Some(Making::open(&mut self.jobs, self.now, self.tick, bases)?);
                 Ok(())
             }
             Preview::Combat | Preview::Fight | Preview::Outposts => Err(format!("{} is not in this version yet", preview.name())),
@@ -374,6 +403,41 @@ impl<S: Storage> Game<S> {
         }
         let done = self.with_deals(|d, jobs, town| d.ask(jobs, town, ctx, who, ask)).unwrap_or(Err(Refusal::Invalid.into()));
         done.map_err(|e| refusal("deal", e))
+    }
+
+    pub fn making(&self) -> Option<&Making> {
+        self.making.as_ref()
+    }
+    fn with_making<R>(&mut self, f: impl FnOnce(&mut Making, &mut Jobs<S>, &Streets, &World, Tick) -> R) -> Option<R> {
+        let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, doors: &self.doors };
+        let town = Streets { near, stations: &self.stations, work: &self.work };
+        let making = self.making.as_mut()?;
+        let r = f(making, &mut self.jobs, &town, &self.world, self.tick);
+        let (news, moved) = (making.take_out(), making.take_moved());
+        for n in moved {
+            if let Err(e) = self.with_crates(|w, jobs, near, next_id| w.notice(&n, jobs, near, next_id)) {
+                log("crates", e);
+                self.crates_lost = true;
+            }
+        }
+        for (to, news) in news {
+            self.send(to, ToClient::Event(GameEvent::Make(news)));
+        }
+        Some(r)
+    }
+    fn make(&mut self, who: AccountId, ctx: Ctx, ask: MakeAsk) -> Result<(), Refusal> {
+        if self.making.is_none() {
+            return Err(Refusal::Invalid);
+        }
+        // Crates are opened and filled only while they agree with the books.
+        if self.crates_lost {
+            return Err(Refusal::Busy);
+        }
+        if Making::saves(&ask) {
+            self.job_call(who)?;
+        }
+        let done = self.with_making(|m, jobs, town, world, tick| m.ask(jobs, town, world, tick, ctx, who, ask)).unwrap_or(Err(Refusal::Invalid.into()));
+        done.map_err(|e| refusal("make", e))
     }
 
     pub fn tick(&self) -> Tick {
@@ -512,6 +576,10 @@ impl<S: Storage> Game<S> {
         if self.deals.is_some() {
             self.send(who, ToClient::Event(GameEvent::Deal(DealNews::Open)));
         }
+        if let Some(m) = &self.making {
+            let hello = m.hello();
+            self.send(who, ToClient::Event(GameEvent::Make(hello)));
+        }
         self.repeat_clearance(who);
         self.pass_on_notices();
         Ok(you)
@@ -609,6 +677,7 @@ impl<S: Storage> Game<S> {
             Action::AbandonJob { job } => self.job_call(who).and_then(|()| done("abandon", self.jobs.abandon(ctx, who, job))),
             Action::HailTower { station } => self.hail(who, station),
             Action::Deal(ask) => self.deal(who, ctx, ask),
+            Action::Make(ask) => self.make(who, ctx, ask),
             Action::Say { channel, text } => self.say(who, channel, text.trim()),
             Action::Interact { target, point } if self.ships.contains_key(&target) => {
                 self.use_ship_door(who, target, &point)
@@ -1058,6 +1127,9 @@ impl<S: Storage> Game<S> {
             if let Some(Err(e)) = self.with_deals(|d, jobs, town| d.step(jobs, town)) {
                 log("the market", e);
             }
+            if let Some(Err(e)) = self.with_making(|m, jobs, _, world, tick| m.step(jobs, world, tick)) {
+                log("workshops and bases", e);
+            }
         }
         if tick.0.is_multiple_of(SECOND / 2) {
             self.find_crates();
@@ -1228,6 +1300,8 @@ impl<S: Storage> Game<S> {
         let mut records: Vec<_> = self.ships.values().map(|s| self.ship_record(s)).collect();
         records.extend(self.people.keys().filter_map(|who| self.person_record(*who)));
         records.extend(self.with_crates(|w, _, near, _| w.records(near)));
+        let now = self.now;
+        records.extend(self.making.iter_mut().flat_map(|m| m.records(now)));
         records.push(RecordChange::put(KIND_WORLD, KEY_TICK, serde_json::to_vec(&self.tick.0).expect("a number")));
         let batch = Batch { tx: TxId(rand::random()), entries: Vec::new(), records };
         if let Err(e) = self.jobs.ledger_mut().commit(batch) {

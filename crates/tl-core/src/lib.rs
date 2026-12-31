@@ -6,6 +6,7 @@
 pub mod deal;
 pub mod frame;
 pub mod id;
+pub mod make;
 pub mod msg;
 pub mod person;
 pub mod ship;

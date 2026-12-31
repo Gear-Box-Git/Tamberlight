@@ -178,7 +178,7 @@ pub struct Crafts {
 impl Crafts {
     pub fn open<S: Storage>(ledger: &mut Ledger<S>, rules: Rules) -> Result<Self, Fault> {
         let mut s = Self { rules, people: BTreeMap::new(), orders: BTreeMap::new(), made: BTreeMap::new(), crates: BTreeMap::new(), grades: Grades::default(), loaded: None };
-        s.fresh(ledger)?;
+        s.ready(ledger)?;
         Ok(s)
     }
 
@@ -207,8 +207,9 @@ impl Crafts {
         self.grades.of(ledger, holder, good)
     }
 
-    /// Reads everything again after a storage failure left it unclear what was saved.
-    fn fresh<S: Storage>(&mut self, ledger: &mut Ledger<S>) -> Result<(), Fault> {
+    /// Reads everything again after a storage failure left it unclear what was saved. Every change does this
+    /// first; call it before only looking.
+    pub fn ready<S: Storage>(&mut self, ledger: &mut Ledger<S>) -> Result<(), Fault> {
         if ledger.needs_reload() {
             ledger.reload()?;
         }
@@ -225,7 +226,7 @@ impl Crafts {
     }
 
     fn act<S: Storage>(&mut self, ledger: &mut Ledger<S>, tx: TxId, work: impl FnOnce(&Self, &Ledger<S>, &mut Change) -> Result<(), Fault>) -> Result<Outcome, Fault> {
-        self.fresh(ledger)?;
+        self.ready(ledger)?;
         if ledger.applied(tx)?.is_some() {
             return Ok(Outcome::AlreadyApplied);
         }
@@ -256,7 +257,7 @@ impl Crafts {
     /// should all go through this.
     pub fn commit<S: Storage>(&mut self, ledger: &mut Ledger<S>, batch: Batch, fresh: &BTreeMap<String, i64>) -> Result<Outcome, LedgerError> {
         if ledger.needs_reload() || self.loaded != Some(ledger.reloads()) {
-            self.fresh(ledger).map_err(|e| match e {
+            self.ready(ledger).map_err(|e| match e {
                 Fault::Ledger(e) => e,
                 other => LedgerError::Storage(tl_ledger::StorageError(other.to_string())),
             })?;
@@ -277,7 +278,7 @@ impl Crafts {
     }
     /// Before a crate is emptied into someone's loose goods: what that does to quality.
     pub fn opening<S: Storage>(&mut self, l: &mut Ledger<S>, item: ItemId, good: &str, kg: i64, to: &Holder) -> Result<Packed, Fault> {
-        self.fresh(l)?;
+        self.ready(l)?;
         let fresh = BTreeMap::from([(good.to_owned(), self.crate_quality(item))]);
         let moved = self.grades.follow(l, &Entry::transfer(world(), to.clone(), Asset::Bulk(good.into()), kg), &fresh);
         let known = self.crates.contains_key(&item);
@@ -285,7 +286,7 @@ impl Crafts {
     }
     /// Before a crate, which will have this id, is filled from someone's loose goods.
     pub fn filling<S: Storage>(&mut self, l: &mut Ledger<S>, item: ItemId, good: &str, kg: i64, from: &Holder) -> Result<Packed, Fault> {
-        self.fresh(l)?;
+        self.ready(l)?;
         let quality = self.grades.of(l, from, good);
         let moved = self.grades.follow(l, &Entry::transfer(from.clone(), world(), Asset::Bulk(good.into()), kg), &BTreeMap::new());
         Ok(Packed { moved, crates: (quality != STANDARD).then_some((item, Some(quality))).into_iter().collect() })

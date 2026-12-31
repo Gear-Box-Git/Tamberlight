@@ -4,6 +4,7 @@ use glam::{DQuat, DVec3};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tl_core::{
     deal::DealAsk,
+    make::MakeAsk,
     msg::{Action, EntityState, InputFrame, Request, Snapshot, ToClient, PROTOCOL},
     person::PersonVisible,
     person::PersonOwn,
@@ -294,6 +295,20 @@ pub(crate) fn sizes_ok(action: &Action) -> bool {
         Action::Interact { point, .. } => point.len() <= MAX_POINT,
         Action::Say { text, .. } => !text.trim().is_empty() && text.len() <= MAX_SAY,
         Action::Deal(ask) => deal_ok(ask),
+        Action::Make(ask) => make_ok(ask),
+        _ => true,
+    }
+}
+
+/// As for deals. Headings are the only numbers here that might not be numbers.
+fn make_ok(ask: &MakeAsk) -> bool {
+    let key = |s: &str| s.len() <= MAX_POINT;
+    match ask {
+        MakeAsk::Bring { items } => items.len() <= MAX_ITEMS,
+        MakeAsk::Pack { crate_of: k, .. } | MakeAsk::Make { design: k } | MakeAsk::Refine { process: k, .. } | MakeAsk::BuyPlan { design: k } | MakeAsk::Place { module: k, .. } => key(k),
+        MakeAsk::Survey { heading } => heading.is_finite(),
+        MakeAsk::Claim { name, heading } => name.len() <= MAX_POINT && heading.is_finite(),
+        MakeAsk::Rename { name } => name.len() <= MAX_POINT,
         _ => true,
     }
 }
@@ -341,6 +356,15 @@ mod tests {
         let melt = |name: usize, n: u128| Action::Deal(DealAsk::Melt { method: "x".repeat(name), items: (0..n).map(ItemId).collect() });
         assert!(sizes_ok(&melt(64, 64)));
         assert!(!sizes_ok(&melt(65, 1)) && !sizes_ok(&melt(1, 65)));
+    }
+
+    #[test]
+    fn oversized_or_senseless_building_is_refused() {
+        let claim = |n: usize, heading: f32| Action::Make(MakeAsk::Claim { name: "x".repeat(n), heading });
+        assert!(sizes_ok(&claim(20, 90.0)));
+        assert!(!sizes_ok(&claim(65, 90.0)));
+        assert!(!sizes_ok(&claim(20, f32::NAN)));
+        assert!(!sizes_ok(&Action::Make(MakeAsk::Bring { items: (0..65).map(ItemId).collect() })));
     }
 
     #[test]

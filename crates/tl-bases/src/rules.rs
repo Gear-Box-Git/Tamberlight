@@ -176,7 +176,7 @@ impl Rules {
         let goods = [
             include_str!("../../../data/goods/goods.ron"),
             include_str!("../../../data/goods/market.ron"),
-            include_str!("../../../data/craft/materials.ron"),
+            include_str!("../../../data/goods/materials.ron"),
         ];
         Self::new(include_str!("../../../data/bases/rules.ron"), include_str!("../../../data/bases/modules.ron"), &goods).unwrap_or_else(|e| panic!("data/bases: {e}"))
     }

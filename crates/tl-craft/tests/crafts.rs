@@ -113,7 +113,7 @@ fn everything_in_the_game_has_a_plan_that_can_be_made() {
 
 #[test]
 fn new_goods_can_be_crated() {
-    let goods: BTreeMap<String, tl_jobs::Good> = ron::from_str(include_str!("../../../data/craft/materials.ron")).unwrap();
+    let goods: BTreeMap<String, tl_jobs::Good> = ron::from_str(include_str!("../../../data/goods/materials.ron")).unwrap();
     let r = Rules::standard();
     for p in r.processes.values().filter(|p| price(&p.gives.0) == 0) {
         assert!(goods.contains_key(&p.gives.0), "{} has no crate", p.gives.0);

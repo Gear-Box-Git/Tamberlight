@@ -236,7 +236,8 @@ impl Bases {
         .collect()
     }
 
-    fn ready<S: Storage>(&mut self, l: &mut Ledger<S>) -> Result<(), Fault> {
+    /// Reads everything again after a storage failure. Every change does this first; call it before only looking.
+    pub fn ready<S: Storage>(&mut self, l: &mut Ledger<S>) -> Result<(), Fault> {
         if l.needs_reload() {
             l.reload()?;
         }
@@ -403,30 +404,37 @@ impl Bases {
     /// [`Bases::id_of`] the transaction.
     pub fn claim<S: Storage>(&mut self, l: &mut Ledger<S>, crafts: &mut Crafts, ctx: Ctx, by: By, owner: Owner, name: &str, spot: Spot) -> Result<Outcome, Fault> {
         self.act(l, crafts, ctx.tx, |s, _, c| {
-            let r = &s.rules.base;
-            let limit = match owner {
-                Owner::Person(p) if p == by.who => r.person,
-                Owner::Company(id) if by.social.and_then(|x| x.company(id)).is_some_and(|x| x.may(by.who, Right::Station)) => r.company,
-                _ => return Err(BaseError::NotAllowed.into()),
-            };
-            if s.bases.values().filter(|b| b.owner == owner).count() >= limit.bases {
-                return Err(BaseError::TooMany.into());
-            }
             if !good_name(name) {
                 return Err(BaseError::BadAmount.into());
             }
-            if !spot.sound() || !ctx.survey.holds(&s.rules, &spot) {
-                return Err(BaseError::BadGround.into());
-            }
-            if ctx.survey.to_places(&spot) < r.from_places || s.bases.values().any(|b| ctx.survey.between(&b.spot, &spot).is_some_and(|d| d < r.from_bases)) {
-                return Err(BaseError::TooNear.into());
-            }
-            let level = ctx.survey.level(&spot, r.plot_cells).ok_or(BaseError::BadGround)?;
-            s.flat_enough(ctx.survey, &spot, level, (0, 0))?;
+            let level = s.could_claim(ctx.survey, by, owner, &spot)?;
+            let r = &s.rules.base;
             pay(c, by.who, r.claim_fee);
             c.bases.insert(Self::id_of(ctx.tx), Some(Base::new(owner, name, spot, level, ctx.now, r.free_days)));
             Ok(())
         })
+    }
+
+    /// Whether this owner could claim that spot, money aside. Gives the height its floor would have.
+    pub fn could_claim(&self, survey: &Survey, by: By, owner: Owner, spot: &Spot) -> Result<f64, BaseError> {
+        let r = &self.rules.base;
+        let limit = match owner {
+            Owner::Person(p) if p == by.who => r.person,
+            Owner::Company(id) if by.social.and_then(|x| x.company(id)).is_some_and(|x| x.may(by.who, Right::Station)) => r.company,
+            _ => return Err(BaseError::NotAllowed),
+        };
+        if self.bases.values().filter(|b| b.owner == owner).count() >= limit.bases {
+            return Err(BaseError::TooMany);
+        }
+        if !spot.sound() || !survey.holds(&self.rules, spot) {
+            return Err(BaseError::BadGround);
+        }
+        if survey.to_places(spot) < r.from_places || self.bases.values().any(|b| survey.between(&b.spot, spot).is_some_and(|d| d < r.from_bases)) {
+            return Err(BaseError::TooNear);
+        }
+        let level = survey.level(spot, r.plot_cells).ok_or(BaseError::BadGround)?;
+        self.flat_enough(survey, spot, level, (0, 0))?;
+        Ok(level)
     }
 
     /// At least half of a plot must be within reach of a module's legs.
@@ -785,7 +793,8 @@ impl Bases {
     }
 }
 
-const LOST: &str = "lost_property";
+/// Where things wait after their base is gone.
+pub const LOST: &str = "lost_property";
 
 fn account(owner: Owner) -> AccountId {
     match owner {
