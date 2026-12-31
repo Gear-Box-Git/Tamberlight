@@ -76,6 +76,13 @@ func test_engines_stop_when_a_burn_ends() -> void:
 	await burn.call({"to": "Oru", "state": "burning", "left_s": 90.0})
 	await burn.call({})
 	same([ui.controls.throttle, said[-1]], [0.0, "The burn stopped early. You left travel mode"], "a failed burn is not a finished one")
+	for end: Array in [["arrived", "The burn is over. Engines off"], ["no_fuel", "The burn stopped early. No fuel"]]:
+		await burn.call({"to": "Oru", "state": "burning", "left_s": 90.0})
+		ui.link.game.now = {"connected": true, "context": "pilot", "burn": {}, "ship": {"burn_ended": end[0]}}
+		await frames(3)
+		same(said[-1], end[1], "as the game says")
+	ui.link.game.now["ship"] = {}
+	await frames(2)
 	ui._set_course("oru")
 	await burn.call({"to": "Oru", "state": "align"})
 	await burn.call({})
@@ -436,4 +443,92 @@ func test_landing_computer_only_with_a_pad() -> void:
 	same([ui.controls.autoland, said.size()], [true, 1], "on with one")
 	await at.call({"state": "landed"})
 	same([ui.controls.autoland, said.size()], [false, 1], "off again once down")
+	ui.free()
+
+
+func test_pushing_against_a_wall_tells_of_stuck() -> void:
+	var ui := _ui()
+	await _join(ui)
+	var said := []
+	ui.state.notice.connect(func(t: String, _k: String) -> void: said.append(t))
+	ui.controls.feed(key(KEY_W))
+	for x: float in [0.0, 1.0, 2.0, 2.1]:
+		ui.link.game.now = {"connected": true, "context": "foot", "pose": {"pos": [x, 0, 0]}}
+		await frames(2)
+		ui._watch_stuck(3.0)
+	same(said, [], "still getting somewhere")
+	ui._watch_stuck(5.0)
+	check(said.size() == 1 and "/back" in said[0], "told how to get out")
+	ui.free()
+
+
+func test_a_ship_shaking_in_a_doorway_is_stuck() -> void:
+	var ui := _ui()
+	await _join(ui)
+	var said := []
+	ui.state.notice.connect(func(t: String, _k: String) -> void: said.append(t))
+	ui.controls.lift_engines = true
+	for d: float in [20.0, 60.0, 60.4, 59.8, 60.9]:
+		ui.link.game.now = {"connected": true, "context": "pilot", "here": "corrin", "ship": {"hull": 0.9, "speed": 2.0}, "landing": {"state": "cleared", "distance": d}}
+		await frames(2)
+		ui.controls.throttle = 1.0
+		ui._watch_stuck(3.5)
+	check(said.size() == 1 and "/tow" in said[0], "told of the tow: %s" % [said])
+	ui.free()
+
+
+func test_tips_come_once_and_can_be_turned_off() -> void:
+	var known := UiSettings.shared()
+	known.tips_seen.clear()
+	var c := UiControls.new()
+	tree.root.add_child(c)
+	var t := UiTips.make(c)
+	tree.root.add_child(t)
+	var s := UiState.new()
+	s.context = "foot"
+	var pass_time := func(secs: float) -> void:
+		for i in int(secs * 4.0): t.tick(s, true, 0.25)
+	pass_time.call(6.0)
+	same(t.showing, "walk", "the first thing to know")
+	for id: String in UiTips.TIPS:
+		for d in ["keys", "pad", "stick"]:
+			c.device = d
+			check(not "{" in t.words(id), "%s names its keys on %s: %s" % [id, d, t.words(id)])
+		for a: String in UiTips.TIPS[id][2]:
+			check(UiActions.ALL.has(a), "%s is an action" % a)
+	c.device = "keys"
+	c._live = {"foot_forward": 1.0}
+	pass_time.call(0.5)
+	same([t.showing, known.tips_seen], ["", ["walk"]], "gone once done")
+	c._live = {}
+	pass_time.call(12.0)
+	same(t.showing, "wrist", "then the next")
+	t.tick(s, false, 0.1)
+	check(not t.visible and t.showing == "wrist", "waits behind a menu")
+	pass_time.call(15.0)
+	check("wrist" in known.tips_seen, "goes by itself")
+	known.set_value("tips", false)
+	pass_time.call(30.0)
+	same(t.showing, "", "none when turned off")
+	known.set_value("tips", true)
+	same(known.tips_seen, [], "turning them on again starts over")
+	s.context = "pilot"
+	s.landing = {"state": "cleared", "leaving": true, "door_s": 5.0}
+	c.lift_engines = true
+	pass_time.call(12.0)
+	same(t.showing, "view_ship", "nothing about sliding while the door is shut")
+	s.landing["door_s"] = 0.0
+	pass_time.call(0.5)
+	same([t.showing, "view_ship" in known.tips_seen], ["slide", false], "but at once when it opens")
+	t.free()
+	c.free()
+
+
+func test_keys_that_do_nothing_are_not_offered() -> void:
+	var ui := _ui()
+	ui.open("settings", "keys")
+	await frames(2)
+	check(ui.screen.rows.has("fire"), "the guns are listed")
+	for id in UiActions.NOT_YET:
+		check(UiActions.ALL.has(id) and not ui.screen.rows.has(id), "%s is not" % id)
 	ui.free()

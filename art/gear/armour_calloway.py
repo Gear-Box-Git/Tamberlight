@@ -82,7 +82,7 @@ def helmet(w):
             if w == "heavy":
                 k.line(flare, [(1.545, a) for a in range(open_a + 14, 348 - open_a, 6)], 0.0014, COPPER, 0.0068, 6, n=0)
     with k.on("head"):
-        k._skin(globe, 0.004, 0.86, IVORY, 28, 48)
+        k._skin(globe, 0.004, 0.86, IVORY, 28, 48)["least_shade"] = 0.85
         mid, th, ah = pick(w, 0.475, 0.475, 0.480), pick(w, 0.292, 0.300, 0.305), pick(w, 60, 62, 64)
         face, wide = (mid - th, mid + th), (-ah, ah)
         k.patch(globe, face, wide, IVORY, -0.002, 0.007, 2.3, across=26, along=26, bevel=0.002, segments=1)

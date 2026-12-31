@@ -2,7 +2,7 @@
 //! `data/jobs/marks.ron` maps a job's key to its points. A step's points are visited in order, so how
 //! many are done also says which is next. The server watches for them and the client shows them.
 
-use crate::{Goal, JobDef};
+use crate::{Goal, JobDef, Verb};
 use glam::DVec3;
 use serde::Deserialize;
 use tl_core::{person::ToolHead, FrameId, Pose};
@@ -13,6 +13,12 @@ pub enum By {
     Ship,
     /// This head of the hand tool is held on it.
     Tool(ToolHead),
+    /// Someone of the crew on foot comes near it.
+    Foot,
+    /// The same, with a ship of theirs standing at that port. For people who are to come aboard.
+    Boarding,
+    /// A ship of the crew stands at that port, wherever on it. The point only leads there.
+    Landed,
 }
 
 /// What there is to see at a point besides its marker, until it is done.
@@ -20,6 +26,10 @@ pub enum By {
 pub enum Look {
     Steam,
     Sparks,
+    /// Somebody waiting on their feet, whose floor is at the point.
+    Person,
+    /// Somebody lying there hurt.
+    Hurt,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -41,6 +51,10 @@ pub struct Mark {
     pub counts: u32,
     #[serde(default)]
     pub look: Option<Look>,
+    /// On the way here from the point before, a ship higher than this is seen, metres. Each climb above
+    /// it is the job's `Seen` mishap once.
+    #[serde(default)]
+    pub under: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -49,7 +63,28 @@ pub enum Near {
     Vantry,
 }
 
+impl Near {
+    /// The port's key.
+    pub fn station(self) -> &'static str {
+        match self {
+            Near::Corrin => "corrin",
+            Near::Vantry => "vantry",
+        }
+    }
+}
+
+/// Chest height above the feet of somebody standing, metres.
+const CHEST: f64 = 1.2;
+
 impl Mark {
+    /// What to point a tool at.
+    pub fn aim(&self) -> Pose {
+        let mut p = self.pose();
+        if self.look == Some(Look::Person) {
+            p.pos.y += CHEST;
+        }
+        p
+    }
     pub fn pose(&self) -> Pose {
         let body = match self.near {
             Near::Corrin => 5,
@@ -85,6 +120,9 @@ pub(crate) fn check(def: &JobDef, marks: &[Mark]) -> Result<(), String> {
         }
         if m.counts == 0 || m.radius <= 0.0 || m.seconds < 0.0 {
             return Err("impossible numbers".into());
+        }
+        if m.under.is_some() && !def.mishaps.iter().any(|h| h.when == Verb::Seen) {
+            return Err("being seen has no price".into());
         }
     }
     Ok(())

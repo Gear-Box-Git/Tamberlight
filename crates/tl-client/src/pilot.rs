@@ -8,7 +8,7 @@ use tl_core::{EntityId, Pose, Tick};
 use tl_flight::{auto::LANDING_FUEL, burn::{self, BurnEnd, PlotError, LINE_UP}, wick, ShipSpec, ShipState};
 use tl_net::{Correction, Predictor, Smoother};
 use tl_sim::wick::{quote_crossing, step_fitted, trouble, wicks_agree, Fitted};
-use tl_sim::{plot_burn, ships_agree, step_ship, AllDoors};
+use tl_sim::{cabin::ship_spec, plot_burn, ships_agree, step_ship, AllDoors};
 use tl_world::data::{Body, Kind};
 use tl_world::World;
 
@@ -50,8 +50,10 @@ pub struct Pilot {
 }
 
 impl Pilot {
-    pub fn new(ship: EntityId, state: ShipState, wick: Option<Fitted>) -> Self {
-        Self { ship, spec: ShipSpec::tern(), world: World::current(), predictor: Predictor::new(Craft { ship: state, wick }), smoother: Smoother::default(), ended: None }
+    /// `model` is which kind of ship it is, as the server flies each kind by its own numbers.
+    pub fn new(ship: EntityId, model: &str, state: ShipState, wick: Option<Fitted>) -> Self {
+        let spec = ship_spec(model).cloned().unwrap_or_else(ShipSpec::tern);
+        Self { ship, spec, world: World::current(), predictor: Predictor::new(Craft { ship: state, wick }), smoother: Smoother::default(), ended: None }
     }
 
     pub fn ship(&self) -> EntityId {
@@ -160,7 +162,7 @@ impl Pilot {
         let mut out = serde_json::Map::new();
         for b in self.world.bodies().iter().filter(|b| matches!(b.kind, Kind::Moon | Kind::Station)) {
             // As if the tank were full, so that the map can say how much is missing.
-            let mut there = ShipState { fuel: self.spec.fuel_capacity, burn: None, ..self.state().clone() };
+            let mut there = ShipState { fuel: self.spec.fuel_capacity, burn: None, held: false, ..self.state().clone() };
             let mut trip = match plot_burn(&self.world, &mut there, &self.spec, b.id, tick) {
                 Err(PlotError::Blocked(_)) => json!({ "blocked": true }),
                 Err(_) => continue,
@@ -284,7 +286,7 @@ mod tests {
         let (spec, world) = (ShipSpec::tern(), World::tamber());
         let doors = AllDoors::default();
         let mut truth = ShipState::new(start, &spec);
-        let mut me = Pilot::new(EntityId(1), truth.clone(), None);
+        let mut me = Pilot::new(EntityId(1), "tern", truth.clone(), None);
         let input = PilotInput { throttle: 1.0, rotate: DVec3::Y * 0.3, ..Default::default() };
         let mut history = vec![];
         let mut last: Option<Pose> = None;
@@ -314,7 +316,7 @@ mod tests {
     fn a_key_turns_the_ship_in_the_next_picture() {
         let start = Pose { frame: FrameId::System, pos: DVec3::X * 5.0e10, rot: DQuat::IDENTITY };
         let doors = AllDoors::default();
-        let mut me = Pilot::new(EntityId(1), ShipState::new(start, &ShipSpec::tern()), None);
+        let mut me = Pilot::new(EntityId(1), "tern", ShipState::new(start, &ShipSpec::tern()), None);
         let still = me.drawn(0.5, 0.013, Tick(1), PilotInput::default(), &doors);
         let turned = me.drawn(0.5, 0.0, Tick(1), PilotInput { rotate: DVec3::Z, ..Default::default() }, &doors);
         assert!(still.rot.angle_between(turned.rot) > 1e-5);
@@ -333,7 +335,7 @@ mod tests {
             let mut s = ShipState::new(start, &spec);
             s.fuel = spec.fuel_capacity * fuel;
             plot_burn(&world, &mut s, &spec, body::ORU, Tick(0)).unwrap();
-            let mut me = Pilot::new(EntityId(1), s, None);
+            let mut me = Pilot::new(EntityId(1), "tern", s, None);
             let (ship, burn) = me.instruments();
             assert_eq!((&ship["burn_ended"], &burn["enough_to_land"]), (&json!(""), &json!(enough)), "{burn}");
             let after = burn["fuel_after"].as_f64().unwrap();
@@ -352,7 +354,7 @@ mod tests {
         let mut s = ShipState::new(start, &spec);
         plot_burn(&world, &mut s, &spec, body::ORU, Tick(0)).unwrap();
         s.fuel = spec.fuel_capacity * 0.05;
-        let mut me = Pilot::new(EntityId(1), s, None);
+        let mut me = Pilot::new(EntityId(1), "tern", s, None);
         for t in 1..=30 * 600 {
             me.predict(Tick(t), go, &doors);
         }
@@ -370,7 +372,7 @@ mod tests {
         let drive = wick::fits()["tern"];
         let mut truth = ShipState::new(start, &spec);
         let mut fitted = Fitted { drive, wick: wick::Wick::full(&drive), hold: None };
-        let mut me = Pilot::new(EntityId(1), truth.clone(), Some(fitted));
+        let mut me = Pilot::new(EntityId(1), "tern", truth.clone(), Some(fitted));
         let now = me.wick(Tick(0)).unwrap();
         let trips = me.trips(Tick(0));
         assert_eq!((&now["trouble"], now.get("state")), (&json!(""), None));

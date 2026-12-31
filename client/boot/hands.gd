@@ -12,10 +12,13 @@ const SEAT_REACH := 1.3
 const BUTTON_REACH := 3.0
 ## The server lets people trade up to 4 m apart.
 const TRADE_REACH := 3.0
+## From the foot of a ramp or stair, whose door is up out of reach.
+const FOOT_REACH := 2.5
+const LADDER_REACH := 1.6
 ## Where a crate goes down: this far in front of the feet.
 const PUT_DOWN := 0.9
-## Which tower answers, by map id.
-const TOWERS := {"corrin": 5, "oru": 7}
+## Corrin's tower, which sends a tow to wrecks that are near no port.
+const CORRIN := 5
 
 var entities: Node3D
 ## Other parts of the game add what can be done near the feet here: functions from the feet to a
@@ -43,11 +46,17 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 		var seated := [{"action": "leave_seat", "text": "Leave the seat"}]
 		if _wrecked(me):
 			seated.push_front({"action": "tower", "text": "Call for a tow"})
-		elif TOWERS.has(me.get("here", "")) and not me["landing"].get("state", "") in ["asked", "queued", "cleared", "leaving"]:
+		elif me.get("tower", -1) >= 0 and not me["landing"].get("state", "") in ["asked", "queued", "cleared", "leaving"]:
 			seated.push_front({"action": "tower", "text": "Call the tower"})
 		return seated
 	if me["context"] == "gunner":
-		return [{"action": "gun_leave", "text": "Leave the seat"}]
+		var next: Variant = me["combat"].get("next_turret")
+		var out := [{"action": "gun_leave", "text": "Leave the seat"}]
+		if next != null:
+			out.push_front({"action": "gun_next", "text": "Let go of the turret" if next["order"] == null else "Next turret"})
+		return out
+	if CombatRoot.at_station(me.get("combat", {}), me["context"], me["person"]):
+		return _station(me["combat"])
 	if me["person"]["stance"] == "Seated":
 		use = {"text": "Stand up", "action": {"type": "LeaveSeat"}}
 		return [{"action": "use", "text": use["text"]}]
@@ -68,11 +77,14 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 	if me["context"] == "pilot":
 		# A wreck is towed from anywhere, by whichever port is asked.
-		if pressed.call("tower") and (TOWERS.has(me.get("here", "")) or _wrecked(me)):
-			return {"type": "HailTower", "station": TOWERS.get(me.get("here", ""), TOWERS["corrin"])}
+		var tower: int = me.get("tower", -1)
+		if pressed.call("tower") and (tower >= 0 or _wrecked(me)):
+			return {"type": "HailTower", "station": tower if tower >= 0 else CORRIN}
 		return {"type": "LeaveSeat"} if pressed.call("leave_seat") else {}
 	if me["context"] == "gunner":
 		return {"type": "LeaveSeat"} if pressed.call("gun_leave") else {}
+	if CombatRoot.at_station(me.get("combat", {}), me["context"], me["person"]):
+		return {"type": "LeaveSeat"} if pressed.call("seat_leave") else {}
 	if _carried(me) >= 0:
 		for strap: bool in [true, false]:
 			if pressed.call("strap" if strap else "put_down") and (ship >= 0 or not strap):
@@ -84,6 +96,25 @@ func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 	if use.has("screen"):
 		return {"screen": use["screen"], "then": use["action"]} if use.has("action") else {"screen": use["screen"]}
 	return use["action"]
+
+
+## What somebody in a working seat other than the pilot's can do from it.
+static func _station(c: Dictionary) -> Array:
+	var out := []
+	if c["role"] == "Engineer":
+		out.append({"action": "systems", "text": "Power and damage"})
+	if c.get("load") != null:
+		out.append({"action": "seat_load", "text": "Load a torpedo"})
+	if c["role"] == "Loader" and c.get("tubes", 0) > 0:
+		out.append({"action": "seat_torpedo", "text": "Fire a torpedo" if c["tube_lock"] >= 1.0 else "Fire a torpedo once it has a lock"})
+	if c["role"] != "Engineer" and not CombatHud.hostile(c).is_empty():
+		out.append({"action": "seat_target", "text": "Mark the next ship"})
+	if c["role"] == "Scanner" and not c["incoming"].is_empty():
+		out.append({"action": "seat_decoy", "text": "Throw a decoy"})
+	if c.get("next_turret") != null:
+		out.append({"action": "seat_turret", "text": "Take a turret"})
+	out.append({"action": "seat_leave", "text": "Stand up"})
+	return out
 
 
 func _use_prompt(ship: int, feet: Vector3, camera: Transform3D, hands_free: bool) -> Array:
@@ -120,7 +151,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				t["screen"] = "jobs"
 			elif p["name"] in ["term_base", "term_bench"]:
 				t["screen"] = p["name"].trim_prefix("term_")
-			elif p["kind"] == "terminal":
+			elif p["kind"] == "terminal" and not _is_pump(p["name"]):
 				t["screen"] = "trade"
 			else:
 				t["action"] = _interact(id, p["name"])
@@ -132,10 +163,20 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 		for d: Dictionary in model.data.doors:
 			if ship != id and not "outside" in d["joins"]:
 				continue
-			var word := "Shut" if model.group_value(d["group"]) > 0.5 else "Open"
+			var word := "Shut" if model.group_value(d["group"]) > 0.2 else "Open"
+			var act := _interact(id, d["name"])
+			var shut := {"NotAllowed": "Land before you open this door."}
 			for at: Vector3 in [d["pos"]] + (d.get("buttons", []) if ship != id else []):
-				out.append({"at": model.global_transform * at, "reach": DOOR_REACH if at == d["pos"] else BUTTON_REACH, "text": word + " the door", "action": _interact(id, d["name"]),
-						"why": {"NotAllowed": "Land before you open this door."}})
+				out.append({"at": model.global_transform * at, "reach": DOOR_REACH if at == d["pos"] else BUTTON_REACH, "text": word + " the door", "action": act, "why": shut})
+			# Ships without a button outside open from the foot of the ramp.
+			if ship != id and not d.has("buttons"):
+				for e: Dictionary in model.data.raw["entries"]:
+					if e.get("group") == d["group"]:
+						out.append({"at": model.global_transform * e["pos"], "reach": FOOT_REACH, "text": word + " the door", "action": act, "why": shut})
+		if hands_free:
+			for l: Dictionary in model.data.raw["ladders"]:
+				for end: String in ["foot", "top"]:
+					out.append({"at": model.global_transform * l[end], "reach": LADDER_REACH, "text": "Climb the ladder", "action": _interact(id, l["name"])})
 		if ship != id or not hands_free:
 			continue
 		for t: Dictionary in model.data.raw.get("terms", []):
@@ -171,6 +212,8 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 			return "Use the lift"
 		"terminal" when p["name"].begins_with("term_jobs"):
 			return "Look at the job board"
+		"terminal" when _is_pump(p["name"]):
+			return "Fill the ship's tank, up to 200 credits"
 		"terminal" when p["name"] == "term_base":
 			return "See to the base"
 		"terminal" when p["name"] == "term_bench":
@@ -198,3 +241,8 @@ static func _in_front(pose: Dictionary) -> Dictionary:
 
 func _wrecked(me: Dictionary) -> bool:
 	return me.get("ship", {}).get("hull", 1.0) <= 0.0
+
+
+## The same names as `is_pump` in crates/tl-server/src/rescue.rs.
+static func _is_pump(point: String) -> bool:
+	return point.begins_with("term_fuel") or point == "term_ship"

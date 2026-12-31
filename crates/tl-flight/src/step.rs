@@ -2,6 +2,7 @@ use crate::{
     aero::{self, Flow, Shape},
     auto, contact,
     control::{self, Plant, EARTH_G},
+    dock,
     heat, Env, ShipSpec, ShipState,
 };
 use glam::{DQuat, DVec3};
@@ -20,8 +21,12 @@ pub fn step(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpe
         return;
     }
     let mut input = clean(input);
+    if let Some(still) = dock::hold(state, &input, env, dt) {
+        parts(state, &still, env, spec, dt);
+        return;
+    }
     if input.assists.autoland && input.rotate.abs().max_element() < 0.25 {
-        if let Some(flown) = auto::land(state, env, spec, &input) {
+        if let Some(flown) = dock::fly(state, env, spec, &input).or_else(|| auto::land(state, env, spec, &input)) {
             input = flown;
         }
     }

@@ -218,11 +218,8 @@ def vault_end(m, lit, what, hand):
         holes, solid = [rect(-0.001, 3.6, 0, 3.4)], [(3.6, 4.6)]
         p = np.vstack([OUTER["vault"] * [0.985, 0.985], [(0, 3.4), (3.6, 3.4), (3.6, -0.3)]])
         holes = []
-        for i in range(12):
-            m.box("steel", (3.62, 0.27, 0.05), (hand * 1.8, 0.14 + 0.283 * i, 0.36 + 0.02 * (i % 2)), color=(0.72, 0.62, 0.45), bevel=0.02)
         m.box("yellow", (3.9, 0.16, 0.24), (hand * 1.9, 3.46, 0.22), bevel=0.02)
         m.box("yellow", (0.16, 3.5, 0.24), (hand * 3.66, 1.7, 0.22), bevel=0.02)
-        m.collide((3.7, 3.4, 0.3), (hand * 1.8, 1.7, 0.35))
     plate(m, mat, flip(p), 0.25, 0.33, [flip(o) for o in holes], TAN if inner else 1.0)
     if inner:
         plate(m, inner, flip(p), 0.34, 0.40, [flip(o) for o in holes], (0.86, 0.84, 0.8))
@@ -238,6 +235,13 @@ def vault_end(m, lit, what, hand):
         m.collide((b - a, 2.9, 0.3), (hand * (a + b) / 2, 1.25, 0.32))
 
 
+def shutter(m):
+    """The roller shutter of a rover bay, both halves in one. Hangs from y=0 and rolls up."""
+    for i in range(12):
+        m.box("steel", (7.24, 0.27, 0.05), (0, 0.14 + 0.283 * i - 3.4, 0.36 + 0.02 * (i % 2)), color=(0.72, 0.62, 0.45), bevel=0.02)
+    m.collide((7.3, 3.4, 0.3), (0, -1.7, 0.35))
+
+
 def leaf(m):
     """A shut pressure door, for a doorway that leads outside. Stands in an end's doorway, facing -Z."""
     w, h = DOOR
@@ -250,3 +254,8 @@ def leaf(m):
         d = rz(120 * k) @ np.array([0, 0.14, 0])
         m.rod("steel", (0, 1.05, 0.06), d + [0, 1.05, 0.06], 0.012, seg=5)
     m.rod("steel", (0, 1.05, 0.13), (0, 1.05, 0.04), 0.03, seg=8, caps=True)
+    # The inside: the same window, and a bar to pull.
+    m.box("steel_dark", (2 * w - 0.3, h - 0.35, 0.02), (0, h / 2, 0.25), bevel=0.005, color=1.4)
+    m.lathe("steel", [(0.16, 0), (0.26, 0), (0.26, 0.03), (0.16, 0.03)], (0, 1.6, 0.255), rx(90), seg=16)
+    m.lathe("glass_dark", [(0.18, 0.02), (0, 0.02)], (0, 1.6, 0.255), rx(90), seg=16)
+    m.box("yellow", (0.06, 0.5, 0.03), (0.42, 1.05, 0.275), bevel=0.01)

@@ -21,6 +21,7 @@ pub struct Content {
     pub contracts: BTreeMap<String, JobDef>,
     /// Points to visit, by the job's key.
     pub marks: BTreeMap<String, Vec<crate::marks::Mark>>,
+    pub cases: BTreeMap<String, crate::cases::Case>,
     /// Ids of the people in `data/characters`, who may be named as targets.
     pub people: BTreeSet<String>,
     pub new_player: NewPlayer,
@@ -534,7 +535,7 @@ impl Content {
             }
         }
         let people = ron_files(&data.join("characters"))?.iter().filter_map(|f| f.file_stem().map(|s| s.to_string_lossy().into_owned())).collect();
-        let c = Self {
+        let mut c = Self {
             goods: read_all(&data.join("goods"))?,
             sites: read_sites(data)?,
             spots: read(&jobs_dir.join("spots.ron"))?,
@@ -543,9 +544,14 @@ impl Content {
             lines: read_lines(&data.join("dialogue"))?,
             contracts: read(&jobs_dir.join("contracts.ron"))?,
             marks: read(&jobs_dir.join("marks.ron"))?,
+            cases: read(&jobs_dir.join("cases.ron"))?,
             people,
             jobs,
         };
+        // Asking the suspects is a step with points like any other.
+        for (key, case) in &c.cases {
+            c.marks.entry(key.clone()).or_default().extend(case.people(1, 2.0));
+        }
         c.check().map_err(ContentError)?;
         Ok(c)
     }
@@ -581,6 +587,10 @@ impl Content {
         for (key, marks) in &self.marks {
             let def = self.jobs.get(key).ok_or_else(|| format!("marks.ron: unknown job {key}"))?;
             crate::marks::check(def, marks).map_err(|why| format!("marks.ron: {key}: {why}"))?;
+        }
+        for (key, case) in &self.cases {
+            let def = self.jobs.get(key).ok_or_else(|| format!("cases.ron: unknown job {key}"))?;
+            case.check(def, &self.marks[key]).map_err(|why| format!("cases.ron: {key}: {why}"))?;
         }
         if !wrong.is_empty() {
             return Err(wrong.join("\n"));

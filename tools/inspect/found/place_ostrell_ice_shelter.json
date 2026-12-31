@@ -1,0 +1,17 @@
+[
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "ob_bulkhead_door#0/yellow", "at": [-1.08, 2.1, -4.91], "thick": 0.036, "long": 0.9, "points": [0.0, -1.0, -0.0], "free": 0.9, "times": 12},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:shelter/orange", "at": [-1.0, 0.0, -8.55], "thick": 0.06, "long": 1.89, "points": [-0.0, -1.0, -0.0], "free": 3.0, "times": 2},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:shelter/orange", "at": [-1.0, 0.0, -7.1], "thick": 0.06, "long": 2.25, "points": [0.0, -1.0, 0.0], "free": 3.0, "times": 4},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "ob_p_bunk#1/orange", "at": [-0.74, 2.98, 5.7], "thick": 0.032, "long": 0.78, "points": [-0.0, -0.0, 1.0], "free": 1.17, "times": 2},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "ob_wall_rail#0/orange", "at": [1.47, 3.17, 3.6], "thick": 0.044, "long": 4.0, "points": [-0.0, -0.0, -1.0], "free": 3.0},
+{"check": "ends", "what": "short arm, hose or strut has a bare end", "part": "ob_p_bottle#0/red", "at": [1.85, 2.12, -3.6], "thick": 0.04, "long": 0.67, "points": [0.0, 1.0, 0.0], "free": 0.67},
+{"check": "loose", "what": "touches nothing", "part": "ob_wall_service#0/steel_dark", "at": [-1.87, 2.18, -3.0], "size": [0.22, 0.62, 1.0], "gap": 0.02, "nearest": "ob_wall_service#0/wall_panel_dark", "pieces": 19},
+{"check": "loose", "what": "touches nothing", "part": "ob_bulkhead_door#0/yellow", "at": [-1.08, 2.55, -4.91], "size": [0.04, 0.9, 0.04], "gap": 0.072, "nearest": "ob_bulkhead_door#0/black", "pieces": 1, "times": 6},
+{"check": "loose", "what": "touches nothing", "part": "ob_p_bunk#1/orange", "at": [-0.7, 1.85, 5.07], "size": [0.02, 0.03, 0.29], "gap": 0.272, "nearest": "ob_p_bunk#1/orange", "pieces": 1, "times": 6},
+{"check": "loose", "what": "touches nothing", "part": "ob_p_heater#0/steel", "at": [-0.36, 1.6, 7.0], "size": [0.01, 0.56, 0.02], "gap": 0.042, "nearest": "ob_p_heater#0/steel_dark", "pieces": 1, "times": 7},
+{"check": "loose", "what": "touches nothing", "part": "own:shelter/paint_white", "at": [0.01, 5.4, 8.93], "size": [0.67, 1.33, 0.02], "gap": 0.02, "nearest": "own:shelter/orange_panel", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "own:shelter/steel_dark", "at": [0.0, 3.85, -6.72], "size": [0.5, 0.13, 0.24], "gap": 0.055, "nearest": "own:shelter/orange", "pieces": 2},
+{"check": "loose", "what": "touches nothing", "part": "ob_p_jumpseat#0/red", "at": [1.44, 1.78, 1.0], "size": [0.03, 0.05, 0.06], "gap": 0.01, "nearest": "ob_p_jumpseat#0/cloth", "pieces": 1, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "ob_p_jumpseat#0/cloth", "at": [1.59, 2.02, 0.91], "size": [0.28, 0.53, 0.11], "gap": 0.011, "nearest": "ob_p_jumpseat#0/cloth", "pieces": 1, "times": 4},
+{"check": "loose", "what": "touches nothing", "part": "ob_p_bottle#0/red", "at": [1.85, 1.81, -3.58], "size": [0.18, 0.62, 0.22], "gap": 0.15, "nearest": "ob_wall#0/wall_panel_dark", "pieces": 3}
+]

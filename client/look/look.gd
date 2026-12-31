@@ -7,9 +7,9 @@ extends Node
 ## picture is, never how far a player can see: air is equally thick at every level.
 
 ## Layers that hold rooms. The glow of Ondra has no shadow, so it must not reach them.
-const ROOMS := Place.INDOOR_LAYER | ShipModel.INSIDE_LAYER
+const ROOMS := Place.INDOOR_LAYER | Place.SHUT_LAYER | ShipModel.INSIDE_LAYER
 
-const ALL_LAYERS := 0xFFFFFFFF
+const ALL_LAYERS := 0xFFFFFFFF & ~ShipModel.SHADE_LAYER
 
 ## Environment values that are the same at every level.
 const ALWAYS := {
@@ -20,10 +20,13 @@ const ALWAYS := {
 	"glow_enabled": true,
 	"glow_normalized": false,
 	"glow_blend_mode": Environment.GLOW_BLEND_MODE_SCREEN,
-	"glow_intensity": 4.0,
+	"glow_intensity": 1.5,  # judge it at 1920x1080: small pictures show less glow
 	"glow_strength": 1.0,
 	"glow_hdr_threshold": 1.5,
 	"glow_hdr_scale": 1.0,
+	# How bright a spot may count as when it glows. The Sun in a puddle is hundreds of times brighter than a lamp and
+	# once hid the end of a landing pad; engine flames hid the engine bells.
+	"glow_hdr_luminance_cap": 3.0,
 	"ssao_radius": 0.8,
 	"ssao_intensity": 7.0,
 	"ssao_power": 1.6,
@@ -88,13 +91,11 @@ const AIR_COLOR := Color(0.93, 0.95, 0.98)
 const EXPOSURE := 0.6
 const ROOM_EXPOSURE := 0.75
 
-## How bright a spot may count as when it glows. The Sun in a puddle is hundreds of times brighter than a lamp,
-## and once hid the end of a landing pad behind a white ball.
-const SPACE_GLOW_CAP := 14.0
-const DAY_GLOW_CAP := 3.0
-
+## Shaded sides are lit by the sky where there is one. Black space lights nothing, so there a faint warm fill
+## stands in for Ondra and her rings. Without it half of a station is a black hole.
 const AIR_AMBIENT := 1.0
-const SPACE_AMBIENT := 0.45
+const SPACE_AMBIENT := 0.12
+const SPACE_FILL := Color(1.0, 0.93, 0.85)
 
 var world: Node3D
 
@@ -114,6 +115,7 @@ func _ready() -> void:
 	glow.light_volumetric_fog_energy = 0.0  # it has no shadow, so it would light the air indoors
 	for key: String in ALWAYS:
 		_env.set(key, ALWAYS[key])
+	_env.ambient_light_color = SPACE_FILL
 	_env.adjustment_color_correction = LookGrade.table()
 	var eye := CameraAttributesPractical.new()
 	eye.auto_exposure_enabled = false
@@ -214,14 +216,26 @@ func _process(dt: float) -> void:
 		_env.fog_sky_affect = 0.0
 	_sun.directional_shadow_max_distance = ROOM_SUN_FAR if indoors else SUN_FAR[Quality.level("shadows")]
 	# Under a place's roof the hull keeps the Sun off a ship's rooms, so they need not be drawn into its shadows.
-	_sun.shadow_caster_mask = ALL_LAYERS & ~ShipModel.INSIDE_LAYER if indoors else ALL_LAYERS
+	# Nor, from out in space, do a station's walls let it reach the things in its rooms.
+	var hidden := 0
+	if indoors:
+		hidden = ShipModel.INSIDE_LAYER
+	elif not (world.surroundings as Dictionary).has("planet"):
+		hidden = Place.INDOOR_LAYER | Place.SHUT_LAYER
+	_sun.shadow_caster_mask = ALL_LAYERS & ~hidden
 	# Where it cannot reach, it lights nothing in the room, so there are no shadows to draw. Skins outside stay lit.
 	_sun.shadow_enabled = sunny
 	_sun.light_cull_mask = ALL_LAYERS if sunny else Place.HULL_LAYER
 	var open := ROOM_EXPOSURE if indoors else EXPOSURE
 	_env.tonemap_exposure = lerpf(open, _env.tonemap_exposure, exp(-dt * 3.0))
-	# In space only a planet's face lights the shadows, and the pictures keep them near black.
-	var sky := (world.surroundings as Dictionary).has("planet")
-	_env.ambient_light_energy = AIR_AMBIENT if sky else SPACE_AMBIENT
-	_env.glow_hdr_luminance_cap = DAY_GLOW_CAP if sky else SPACE_GLOW_CAP
+	var sky := air_share(world.surroundings)
+	_env.ambient_light_sky_contribution = sky
+	_env.ambient_light_energy = lerpf(SPACE_AMBIENT, AIR_AMBIENT, sky)
 	_env.sdfgi_enabled = indoors and Quality.level("lighting") == 3
+
+
+## 1 down in a moon's air, 0 above it, and in between on the way up, so nothing jumps.
+static func air_share(s: Dictionary) -> float:
+	if not s.has("planet") or s.air_top <= 0.0:
+		return 0.0
+	return 1.0 - smoothstep(s.air_top * 0.4, s.air_top * 0.9, s.altitude)

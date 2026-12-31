@@ -177,6 +177,23 @@ impl Piece {
     pub fn new(maker: Maker, weight: Weight, slot: PieceSlot) -> Self {
         Self { maker, weight, slot, sides: [1.0; 4] }
     }
+
+    /// Such as `ostrell_medium_chest`, as the models are named.
+    pub fn id(&self) -> String {
+        format!("{:?}_{:?}_{:?}", self.maker, self.weight, self.slot).to_lowercase()
+    }
+
+    /// A new piece from its id.
+    pub fn from_id(id: &str) -> Option<Self> {
+        let mut words = id.split('_');
+        let word = words.next()?;
+        let maker = Maker::ALL.into_iter().find(|m| format!("{m:?}").to_lowercase() == word)?;
+        let word = words.next()?;
+        let weight = [Weight::Light, Weight::Medium, Weight::Heavy, Weight::Powered].into_iter().find(|w| format!("{w:?}").to_lowercase() == word)?;
+        let word = words.next()?;
+        let slot = PieceSlot::ALL.into_iter().find(|s| format!("{s:?}").to_lowercase() == word)?;
+        words.next().is_none().then(|| Self::new(maker, weight, slot))
+    }
 }
 
 /// The four numbers shown on a piece, plus stopping power by kind.

@@ -126,8 +126,10 @@ impl Combat {
                         h.standing.remove(&p.who);
                         continue;
                     }
-                    // The first free turret, if this seat has none of its own.
-                    for t in 0..spec.hardpoints.len() {
+                    // A gunner with no turret of their own gets the first free one. Everybody else has
+                    // other work, and takes one when they ask.
+                    let gunner = spec.seats[s].role == Role::Gunner;
+                    for t in (0..spec.hardpoints.len()).filter(|_| gunner) {
                         if tl_systems::order(sys, spec, p.who, Order::Turret(Some(t))).is_ok() {
                             break;
                         }
@@ -197,12 +199,12 @@ impl Combat {
             Ask::Order(o) => tl_systems::order(&mut h.sys, &h.spec, who, o).map_err(refusal)?,
             Ask::FixHere => {}
             Ask::Target(t) => {
-                need(matches!(role, Some(Role::Pilot | Role::Gunner | Role::Scanner)))?;
+                need(role.is_some_and(|r| r != Role::Engineer))?;
                 if goal == Some(Status::Destroyed) {
                     return Err(Refusal::Gone);
                 }
                 if h.target != t {
-                    (h.target, h.lock) = (t, 0.0);
+                    (h.target, h.lock, h.tube_lock) = (t, 0.0, 0.0);
                 }
             }
             Ask::Missile => {
@@ -211,6 +213,13 @@ impl Combat {
                     return Err(Refusal::Busy);
                 }
                 h.launch = true;
+            }
+            Ask::Torpedo => {
+                need(matches!(role, Some(Role::Pilot | Role::Loader)) && !h.track.held)?;
+                if h.tube_lock < 1.0 || !h.sys.tubes.iter().any(|t| t.loaded) {
+                    return Err(Refusal::Busy);
+                }
+                h.launch_tube = true;
             }
             Ask::Decoy(d) => {
                 need(matches!(role, Some(Role::Pilot | Role::Scanner)))?;

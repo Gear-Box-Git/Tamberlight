@@ -43,6 +43,11 @@ static func pause_confirm(root: Node) -> void:
 	p._ask_leave.call_deferred()
 
 
+static func pause_back(root: Node) -> void:
+	var p: UiPauseScreen = _put(root, UiPauseScreen.new())
+	p._ask_back.call_deferred()
+
+
 static func settings_reading(root: Node) -> void:
 	var s: UiSettingsScreen = _put(root, UiSettingsScreen.new())
 	s.rows["text_scale"].grab_focus.call_deferred()

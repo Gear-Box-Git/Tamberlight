@@ -12,7 +12,7 @@ extends SceneTree
 const PORT := 28313
 
 var boot: Node
-var ui: UiRoot
+var ui: Node  ## A UiRoot. Naming the type here would load it before the game is there.
 var ok := true
 var server := -1
 var pictures := ""
@@ -69,13 +69,13 @@ func _at_the_port() -> void:
 	await _until(func() -> bool: return not ui.screen.waiting and ui.state.making["bench"]["crates"].size() == 2)
 	ui.screen._pick_group(StoresScreen.CRATES)
 	_press("Empty all 2 that fit")
-	await _answer()
+	await _until(func() -> bool: return not ui.screen.waiting and ui.state.making["bench"]["goods"].size() == 1)
 	var goods: Array = ui.state.making["bench"]["goods"]
 	_say(goods.size() == 1 and ui.state.making["bench"]["crates"].is_empty(), "emptied into the store: %s %s" % [goods, ui.screen.answer])
 	var kg: int = goods[0]["kg"]
 	ui.screen._pick_group(StoresScreen.STORE)
 	_press("into your ship")
-	await _answer()
+	await _until(func() -> bool: return not ui.screen.waiting and (ui.state.making["bench"]["goods"].is_empty() or ui.state.making["bench"]["goods"][0]["kg"] < kg))
 	goods = ui.state.making["bench"]["goods"]
 	_say(goods.is_empty() or goods[0]["kg"] < kg, "and a crate of it back in the ship. %s" % ui.screen.answer)
 	ui.close_all()

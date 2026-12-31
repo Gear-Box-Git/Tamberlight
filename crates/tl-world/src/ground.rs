@@ -65,6 +65,44 @@ pub mod vantry {
         (RIM, 0.0)
     }
 
+    /// Buildings stand on both walls up to this far from the middle, and this far north and south.
+    /// In between, and at the foot of the lowest shelf, the walls keep to `PROFILE`.
+    pub const BUILT: (f64, f64) = (465.0, 1_500.0);
+
+    /// Side valleys that cut into a wall: 1 along the middle of one. `side` is 1 for the pad's wall
+    /// and -1 for the other. The same all the way up the wall, so they run straight into it.
+    pub(super) fn valley(side: f64, z: f64, wavelength: f64, seed: u32) -> f64 {
+        1.0 - smoothstep(0.02, 0.16, noise(DVec3::new(z, side * 5_000.0, 0.0) / wavelength, seed).abs())
+    }
+
+    /// How much further from the middle the wall behaves as if it was: spurs and hollows in the scree
+    /// under the lowest shelf, and whole side valleys beyond the city.
+    pub(super) fn bent(side: f64, z: f64, off: f64) -> f64 {
+        let q = DVec3::new(z, side * 5_000.0, 0.0);
+        let foot = smoothstep(45.0, 90.0, off) * (1.0 - smoothstep(118.0, 141.0, off));
+        // The arch bridge stands here, and pipes hang low.
+        let clear = smoothstep(60.0, 130.0, (z - 235.0).abs()) * if side < 0.0 { smoothstep(300.0, 420.0, z.abs()) } else { 1.0 };
+        let spurs = foot * clear * (30.0 * noise(q / 130.0, 70) + 14.0 * noise(q / 41.0, 71) - 26.0 * valley(side, z, 260.0, 72));
+        let wild = smoothstep(BUILT.1 + 100.0, 2_600.0, z.abs()) * smoothstep(70.0, 260.0, off);
+        spurs - wild * 420.0 * valley(side, z, 1_300.0, 73)
+    }
+
+    /// Height of the crags that stand on the rim behind the city, and how much of them is bare rock.
+    pub(super) fn crags(side: f64, z: f64, off: f64) -> (f64, f64) {
+        // Not where Rimwatch stands, and running out to the north.
+        let along = smoothstep(-1_950.0, -1_450.0, z) * (1.0 - smoothstep(4_000.0, 6_500.0, z));
+        if along == 0.0 || off < BUILT.0 || off > 1_700.0 {
+            return (0.0, 0.0);
+        }
+        let q = DVec3::new(z, side * 5_000.0, 0.0);
+        // The eastern ones are lower, or they would keep the morning sun off the pads.
+        let tall = if side > 0.0 { 165.0 } else { 110.0 } * (0.8 + 0.5 * noise(q / 700.0, 74) + 0.2 * noise(q / 170.0, 75));
+        let front = 0.0f64.max(80.0 + 85.0 * noise(q / 330.0, 76) + 30.0 * noise(q / 85.0, 77) + 150.0 * valley(side, z, 520.0, 78)) + BUILT.0 + 15.0;
+        let t = ((off - front) / 110.0).clamp(0.0, 1.0);
+        let back = 1.0 - smoothstep(900.0, 1_700.0, off);
+        (along * tall * ledges(t, 3.0) * back, along * smoothstep(0.0, 0.1, t) * (1.0 - smoothstep(0.85, 1.0, t)))
+    }
+
     /// 1 along most of its 80 km length, running out to 0 at both ends.
     pub fn fade(z: f64) -> f64 {
         1.0 - smoothstep(30_000.0, 42_000.0, z.abs())
@@ -118,7 +156,9 @@ fn oru(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
     let broad = d.fbm(p, 90_000.0, 3, 10);
     let region = noise(p / 70_000.0, 20);
     let dry_sea = smoothstep(0.12, 0.35, -broad);
-    let mut salt = smoothstep(0.22, 0.32, region) * dry_sea;
+    // Bays and spits, or the shore runs straight along the grid of the slow noise.
+    let shore = if dry_sea > 0.0 { 0.3 * noise(p / 17_000.0, 26) + 0.12 * noise(p / 4_300.0, 27) } else { 0.0 };
+    let mut salt = smoothstep(0.22, 0.32, region + shore) * dry_sea;
     let mut dunes = smoothstep(0.08, 0.28, noise(p / 45_000.0, 21)) * (1.0 - salt);
 
     let hills = d.fbm(p, 9_000.0, 4, 30) * lerp(320.0, 60.0, dry_sea);
@@ -151,15 +191,19 @@ fn oru(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
         let rim = vantry::ELEVATION + vantry::RIM;
         let plateau = rim + smoothstep(700.0, 2_500.0, off) * (50.0 * d.fbm(p, 2_400.0, 3, 50) + 260.0 * smoothstep(0.1, 0.42, d.octave(p, 3_100.0, 51)));
         // Broken peaks at the north end, framed by the canyon under Ondra.
-        let north_end = smoothstep(9_000.0, 13_000.0, z) * (1.0 - smoothstep(20_000.0, 26_000.0, z)) * (1.0 - smoothstep(7_000.0, 14_000.0, x.abs()));
-        let peak = smoothstep(-0.05, 0.62, d.octave(p, 4_200.0, 56) + 0.35 * d.octave(p, 1_500.0, 57) + 0.16 * d.octave(p, 480.0, 58));
-        let peaks = north_end * (0.35 * peak + 0.65 * ledges(peak * peak, 5.0));
-        h = lerp(h, plateau + 2_300.0 * peaks, near.max(north_end));
+        let north_end = smoothstep(7_500.0, 11_000.0, z) * (1.0 - smoothstep(20_000.0, 26_000.0, z)) * (1.0 - smoothstep(7_000.0, 14_000.0, x.abs()));
+        // Sharp crests are where noise crosses zero; they stand on a broad swell.
+        let crest = |wavelength, seed| 1.0 - (2.2 * d.octave(p, wavelength, seed).abs()).min(1.0);
+        let swell = smoothstep(-0.25, 0.45, d.octave(p, 4_200.0, 56));
+        let peak = swell * (0.62 * crest(2_900.0, 57).powi(2) + 0.24 * crest(1_050.0, 58) + 0.1 * crest(380.0, 59) + 0.12);
+        let peaks = north_end * (0.8 * peak + 0.2 * ledges(peak, 9.0));
+        h = lerp(h, plateau + 2_700.0 * peaks, near.max(north_end));
         rock *= 1.0 - near;
         rock = rock.max(smoothstep(0.03, 0.15, peaks));
         salt *= 1.0 - near;
         dunes *= 1.0 - near;
 
+        let (crags, bare) = vantry::crags((x - vantry::middle(z)).signum(), z, off);
         let fade = vantry::fade(z);
         if off < 1_400.0 && fade > 0.0 {
             // The city is laid out on a flat plane, so undo the curve of the moon there. The
@@ -173,8 +217,9 @@ fn oru(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
             for _ in 0..2 {
                 let reach = lerp(radius, (level + y) / dir.dot(up), flat);
                 let (x, z) = (-dir.dot(east) * reach, dir.dot(north) * reach);
-                let off = (x - vantry::middle(z)).abs();
-                (y, slope) = vantry::profile((off + rough * smoothstep(60.0, 200.0, off)).max(0.0));
+                let across = x - vantry::middle(z);
+                let off = across.abs();
+                (y, slope) = vantry::profile((off + rough * smoothstep(60.0, 200.0, off) + vantry::bent(across.signum(), z, off)).max(0.0));
             }
             let steep = smoothstep(0.3, 1.0, slope);
             let on_plane = (level + y) / dir.dot(up) - radius;
@@ -186,6 +231,8 @@ fn oru(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
             let pad = 1.0 - smoothstep(130.0, 220.0, z.abs());
             loose = 1.0 - inside * (1.0 - wild) * (1.0 - steep * (1.0 - pad));
         }
+        h += crags;
+        rock = rock.max(bare);
     }
 
     // Small shapes everywhere.
@@ -290,4 +337,37 @@ fn hale(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
     h += 2.2 * d.octave(p, 60.0, 320) + 0.7 * d.octave(p, 18.0, 321) + 0.2 * d.octave(p, 7.0, 322);
     let tone = (0.5 + 0.5 * noise(p / 14_000.0, 323) + 0.3 * d.octave(p, 1_700.0, 324)).clamp(0.0, 1.0);
     (h, Cover { sand: 1.0 - cut, rock: cut, salt: 0.0, scrub: 0.0, tone })
+}
+
+#[cfg(test)]
+mod canyon_tests {
+    use super::vantry::*;
+
+    #[test]
+    fn the_wild_shapes_of_the_canyon_stay_clear_of_everything_built() {
+        let same = |side: f64, z: f64, off: f64| bent(side, z, off) == 0.0 && crags(side, z, off).0 == 0.0;
+        for side in [-1.0, 1.0] {
+            for z in (-BUILT.1 as i32..=BUILT.1 as i32).step_by(7) {
+                for off in (141..=BUILT.0 as i32).step_by(3) {
+                    assert!(same(side, z.into(), off.into()), "side {side}, z {z}, {off} m from the middle");
+                }
+            }
+        }
+        // The turned and moved copies of every piece: twelve numbers each, the place last.
+        let city = include_str!("../../../client/assets/places/vantry.json");
+        let mut seen = 0;
+        for set in city.split("\"xf\":[").skip(1) {
+            let set = set.split("]]").next().unwrap();
+            let numbers: Vec<f64> = set.split([',', '[', ']']).filter_map(|n| n.trim().parse().ok()).collect();
+            for at in numbers.as_chunks::<12>().0.iter().map(|n| &n[9..]) {
+                let across = at[0] - middle(at[2]);
+                let on_ground = at[1] - profile(across.abs()).0 < 40.0;
+                for reach in [-8.0, 0.0, 8.0] {
+                    assert!(!on_ground || same(across.signum(), at[2], across.abs() + reach), "the ground under {at:?} has moved");
+                }
+                seen += 1;
+            }
+        }
+        assert!(seen > 900, "only {seen} pieces read");
+    }
 }

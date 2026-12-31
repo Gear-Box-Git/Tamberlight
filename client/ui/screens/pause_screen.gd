@@ -1,9 +1,10 @@
 class_name UiPauseScreen
 extends UiScreen
 ## The menu over a running game. Nothing stops while it is open.
-## Emits closed, go("settings"), go("controls"), go("quit") and leave_game.
+## Emits closed, bring_back, go("settings"), go("controls"), go("quit") and leave_game.
 
 signal leave_game
+signal bring_back
 
 var confirm: Confirm
 
@@ -26,6 +27,8 @@ func build() -> void:
 		v.add_child(UiKit.button("Your bases", func() -> void: go.emit("bases"), "WordButton"))
 	if state.social.get("open", false):
 		v.add_child(UiKit.button("Friends and party", func() -> void: go.emit("people"), "WordButton"))
+	if state.context == "foot":
+		v.add_child(UiKit.button("Bring me back", _ask_back, "WordButton"))
 	v.add_child(UiKit.button("Settings", func() -> void: go.emit("settings"), "WordButton"))
 	v.add_child(UiKit.button("Controls", func() -> void: go.emit("controls"), "WordButton"))
 	v.add_child(UiKit.button("Leave game", _ask_leave, "WordButton"))
@@ -39,6 +42,14 @@ func build() -> void:
 
 func back() -> bool:
 	return Confirm.dismiss(confirm)
+
+
+func _ask_back() -> void:
+	confirm = Confirm.ask(self, "Bring you back?",
+		"For when you are stuck. Stand still for ten seconds and you are put back on your feet close by, or in your ship. Far from both, you are fetched home for up to 150 credits, and a crate in your hands stays behind.",
+		"Bring me back", func() -> void:
+			bring_back.emit()
+			close())
 
 
 func _ask_leave() -> void:

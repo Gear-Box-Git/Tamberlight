@@ -10,25 +10,11 @@ const MOST := {"draws": 2000, "triangles": 3_000_000, "lamps": 40, "shadow lamps
 ## Views allowed to go over for now, with the reason in docs/PERFORMANCE.md. Lower these, never raise them.
 const FOR_NOW := {}
 
-const HANGAR_AT := Vector3(0, 60, -63)
-const VIEWS := {
-	# The whole of Corrin Ring, with the Tern parked in the first hangar, as a player starts.
-	"hangar": {"set": "ring", "cam": Vector3(-20.4, 1.9, 27.3), "to": Vector3(1.5, 5.6, -6.0), "fov": 72.0},
-	"hangar_wall": {"set": "ring", "cam": Vector3(12.0, 1.62, 29.6), "to": Vector3(10.2, 0.95, 31.6), "fov": 75.0},
-	"cockpit": {"set": "ring", "seat": "pilot"},
-	"hold": {"set": "ring", "room": "hold"},
-	"galley": {"set": "ring", "room": "galley"},
-	"bunks": {"set": "ring", "room": "bunks"},
-	"outside_ring": {"set": "ring", "cam": Vector3(-470.0, 150.0, 313.0), "to": Vector3(0.0, -50.0, 63.0), "fov": 60.0},
-	"pad": {"set": "vantry", "cam": Vector3(-24.0, 13.5, -33.0), "to": Vector3(0.0, 1.0, 2.0), "fov": 62.0},
-	"street": {"set": "vantry", "cam": Vector3(37.3, 1.95, 0.1), "to": Vector3(60.0, 2.9, 0.0), "fov": 70.0},
-	"city": {"set": "vantry", "cam": Vector3(-52.0, 104.0, -350.0), "to": Vector3(-215.0, -8.0, 260.0), "fov": 66.0},
-	"cockpit_pad": {"set": "vantry", "seat": "pilot"},
-}
 var tall := 90  ## Lines drawn. Meshes are simplified as for 1080.
 
 var _over := 0
 var _ship_here: ShipModel
+var _stage := SpeedViews.new()
 
 
 func _init() -> void:
@@ -63,69 +49,36 @@ func _run() -> void:
 	for key: String in ["ssao_enabled", "ssr_enabled", "ssil_enabled", "glow_enabled"]:
 		look._env.set(key, false)
 	print("%-14s %7s %7s %10s %10s %6s %7s %8s" % ["view", "draws", "shadow", "triangles", "shadow", "lamps", "shadow", "video MB"])
-	for set_name: String in ["ring", "vantry"]:
-		var names := VIEWS.keys().filter(func(n: String) -> bool:
-			return VIEWS[n].set == set_name and (arg.shots == "" or n in arg.shots.split(",")))
-		if names.is_empty():
-			continue
-		var stage := _stage(set_name)
-		print("built after %d s" % ((Time.get_ticks_msec() - t0) / 1000))
-		for n: String in names:
-			await _count(n, stage)
-		stage.free()
+	root.add_child(_stage)
+	for n: String in SpeedViews.VIEWS:
+		if arg.shots == "" or n in arg.shots.split(","):
+			_stage.build(n)
+			_ship_here = _stage.ship
+			await _count(n)
+	print("counted in %d s" % ((Time.get_ticks_msec() - t0) / 1000))
 	print("VIEWS OK" if _over == 0 else "VIEWS FAILED: %d over budget" % _over)
 	quit(mini(_over, 1))
 
 
-func _stage(what: String) -> Node3D:
-	var stage := Node3D.new()
-	root.add_child(stage)
-	if what == "ring":
-		var ring := CorrinRing.new()
-		stage.add_child(ring)
-		ring.position = -HANGAR_AT
-		for h in ring.hangars:
-			h.run_to(0.0, cam.global_position)
-	else:
-		var p := Place.new()
-		p.place = what
-		stage.add_child(p)
-		p.show_group("standin_terrain", false)
-	_ship(stage, {"ship": {"name": "tern", "at": Vector3(3, 0, 0) if what == "ring" else Vector3.ZERO, "yaw": 180.0 if what == "ring" else 90.0, "gear": 1.0}})
-	_ship_here = stage.find_children("*", "Node3D", false, false).filter(func(n: Node) -> bool: return n is ShipModel)[0]
-	return stage
-
-
-func _count(name: String, stage: Node3D) -> void:
-	var v: Dictionary = VIEWS[name]
-	var aboard: bool = v.has("room") or v.has("seat")
-	_ship_here.set_aboard(aboard)
-	if aboard:
-		cam.fov = 85.0
-		cam.global_transform = _ship_here.global_transform * (_ship_here.data.eye(v.seat) if v.has("seat") else _room_eye(v.room))
-	else:
-		cam.fov = v.fov
-		cam.look_at_from_position(v.cam, v.to)
-	if stage.get_child(0) is CorrinRing:
-		stage.get_child(0).look_from(cam.global_position)
-	for p: Place in stage.find_children("*", "Place", true, false):
-		p.run_to(0.0, cam.global_position)
-	var frame := {"frame": 5 if v.set == "ring" else 7, "at": HANGAR_AT if v.set == "ring" else Vector3.ZERO, "time": 0.0}
+func _count(name: String) -> void:
+	_stage.show_view(name, cam)
+	var aboard: bool = _stage.view.has("room") or _stage.view.has("seat")
+	_stage.run(0.0, 0.1, cam.global_position)
+	var at := _stage.where(cam.global_position)
+	var frame := {"frame": at[0], "at": Vector3(at[1], at[2], at[3]) - cam.global_position, "time": 0.0}
 	await _settle(frame)
 	RenderingServer.render_loop_enabled = false
 	# Long enough for rooms out of sight to go dark, and people to appear one a frame.
 	var until := Time.get_ticks_msec() + (1600 if aboard else 0)
 	var i := 0
 	while i < 24 or Time.get_ticks_msec() < until:
-		for p: Place in stage.find_children("*", "Place", true, false):
-			p.run_to(0.0, cam.global_position)
+		_stage.run(0.0, 0.1, cam.global_position)
 		await process_frame
 		i += 1
 	RenderingServer.render_loop_enabled = true
 	# Lamps' shadows are drawn once and kept until something in them moves, so the first frames count more.
 	for j in 5:
-		for p: Place in stage.find_children("*", "Place", true, false):
-			p.run_to(j / 60.0, cam.global_position)
+		_stage.run(j / 60.0, 1.0 / 60.0, cam.global_position)
 		await process_frame
 	await RenderingServer.frame_post_draw
 	if arg.why != "":
@@ -168,10 +121,3 @@ func _why(name: String) -> void:
 	sun.shadow_enabled = false
 	await tell.call("no Sun shadows")
 	sun.shadow_enabled = true
-
-
-func _room_eye(called: String) -> Transform3D:
-	var r := _ship_here.data.room(called)
-	var from := Vector3((r.min.x + r.max.x) * 0.5, r.min.y + 1.65, r.max.z - 0.4)
-	return Transform3D(Basis(), from).looking_at(Vector3(from.x, r.min.y + 1.2, r.min.z))
-

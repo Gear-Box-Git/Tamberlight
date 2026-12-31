@@ -216,7 +216,7 @@ def inside(p):
     p.point("term_cafe", "terminal", (x + 23.4, F, z + 5.2), 2.0, label="Cafe counter")
     p.put("hp_counter", (x + 18.0, F, z + 2.9), 0)
     p.point("term_shop", "terminal", (x + 18.0, F, z + 4.2), 1.8, label="Parts counter")
-    p.put("hp_job_board", (x + 18.2, F, z + 11.6), 180)
+    p.put("hp_job_board_garage", (x + 18.2, F, z + 11.6), 180)
     p.point("term_jobs", "terminal", (x + 18.2, F, z + 10.5), 1.6, label="Job board")
     p.spawn("npc_cafe", (x + 20.95, F, z + 1.8), -90)
     p.volume("interior_garage", "interior", (x + 14, F + 2, z + 6), (28, 4, 12))

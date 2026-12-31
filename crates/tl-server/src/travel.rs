@@ -57,7 +57,7 @@ impl<S: Storage> Game<S> {
         }
         let guest = self.people.iter().any(|(a, p)| !who.contains(a) && matches!(p.foot.frame, FrameId::Interior(ship) if theirs(ship)));
         // Moons are elsewhere on another server's clock, so nobody goes in mid-flight.
-        let flying = self.ships.values().any(|s| who.contains(&s.owner) && !(s.state.on_ground() && matches!(s.state.pose.frame, FrameId::Body(_))));
+        let flying = self.ships.values().any(|s| who.contains(&s.owner) && !(s.state.is_down() && matches!(s.state.pose.frame, FrameId::Body(_))));
         if guest || flying || self.crates_lost {
             return Err(Refusal::Busy);
         }

@@ -215,7 +215,8 @@ impl Plant<'_> {
         let lift = if help.hold_velocity {
             let climb = self.climb_wanted(input);
             if state.on_ground() && input.translate.y < 0.02 {
-                0.0 // Down and staying down.
+                // Down and staying down. On a slope the last legs are lowered, not dropped.
+                if state.telemetry.feet_down < 3 { weight * 0.75 } else { 0.0 }
             } else {
                 weight + (climb - v.dot(up)) * self.mass * 1.5
             }
@@ -249,6 +250,9 @@ impl Plant<'_> {
         let has_up = env.has_weight() || env.ground.is_some();
         if help.hold_velocity && has_up {
             // Stick lets go: the ship levels itself. `up x Y` is the turn that brings them together.
+            // With a leg on the ground and nobody lifting off, it lies down along the ground instead.
+            let landing = state.telemetry.feet_down > 0 && input.translate.y < 0.02;
+            let up = env.ground.filter(|_| landing).map_or(up, |g| inv * g.normal);
             let axis = DVec3::Y.cross(up);
             let angle = axis.length().atan2(up.y);
             // Exactly upside down, any way round will do: roll.

@@ -24,8 +24,8 @@ def both(name, w, skew=0.0):
 PEOPLE = {
     "body_m": dict(
         gender="male", age=36, muscle=0.52, weight=0.56, race=dict(caucasian=1), height=1.78,
-        skin="middleage_caucasian_male", aged=0.3, skin_mul=(1.0, 0.97, 0.95), stubble=0.55, grey=0.0,
-        eyes="brownlight", brows="eyebrow001", lashes="eyelashes02", hair="short01", hair_rgb=(70, 50, 36),
+        skin="middleage_caucasian_male", aged=0.3, skin_mul=(0.99, 0.985, 0.99), stubble=0.55, grey=0.0,
+        eyes="brownlight", brows="eyebrow001", hair="short", hair_rgb=(70, 50, 36),
         face={"nose/nose-hump-incr": 0.35, "nose/nose-width2-incr": 0.25, "asym/asym-nose-1-l": 0.35,
               "asym/asym-jaw-1-r": 0.3, "asym/asym-brown-1-l": 0.35, "chin/chin-width-incr": 0.25,
               "head/head-rectangular": 0.35, "head/head-age-incr": 0.3, "mouth/mouth-scale-horiz-incr": 0.2,
@@ -34,15 +34,15 @@ PEOPLE = {
     "body_f": dict(
         gender="female", age=36, muscle=0.5, weight=0.55, race=dict(caucasian=0.85, african=0.15), height=1.67,
         skin="middleage_caucasian_female", aged=0.35, skin_mul=(0.97, 0.93, 0.9), stubble=0, grey=0.0,
-        eyes="green", brows="eyebrow001", lashes="eyelashes01", hair="ponytail01", hair_rgb=(92, 58, 38),
+        eyes="green", brows="eyebrow001", hair="ponytail", hair_rgb=(92, 58, 38),
         face={"nose/nose-point-up": 0.15, "nose/nose-width3-incr": 0.35, "asym/asym-mouth-1-l": 0.3,
               "asym/asym-eye-3-r": 0.3, "asym/asym-cheek-1-l": 0.35, "head/head-round": 0.35, "head/head-age-incr": 0.35,
               "chin/chin-width-incr": 0.3, **both("eyes/eye-bag-incr", 0.3, 0.25),
               **both("eyes/eye-scale-decr", 0.3, 0.1), **both("cheek/cheek-volume-incr", 0.2, 0.2)}),
     "body_m2": dict(
         gender="male", age=64, muscle=0.42, weight=1.0, race=dict(african=0.9, caucasian=0.1), height=1.75,
-        skin="old_african_male", skin_mul=(0.90, 1.02, 1.12), stubble=0.5, grey=0.85,
-        eyes="darkbrown", brows="eyebrow009", lashes="eyelashes02", hair="cropped", hair_rgb=(46, 42, 40),
+        skin="old_african_male", skin_mul=(0.90, 1.02, 1.12), stubble=0.5, grey=0.6,
+        eyes="darkbrown", brows="eyebrow009", hair="curls", hair_rgb=(46, 42, 40),
         face={"nose/nose-width1-incr": 0.2, "asym/asym-nose-2-r": 0.3, "asym/asym-jaw-2-l": 0.3,
               "asym/asym-brown-2-r": 0.35, "head/head-fat-incr": 0.6, "head/head-age-incr": 0.8, "stomach/stomach-pregnant-incr": 0.3, "neck/neck-double-incr": 0.5,
               **both("eyes/eye-bag-incr", 0.5, 0.2), **both("eyes/eye-height2-decr", 0.2, 0.3),
@@ -50,7 +50,7 @@ PEOPLE = {
     "body_f2": dict(
         gender="female", age=50, muscle=0.62, weight=0.36, race=dict(asian=1), height=1.61,
         skin="middleage_asian_female", aged=0.6, skin_mul=(0.97, 0.95, 0.91), stubble=0, grey=0.04,
-        eyes="darkbrown", brows="eyebrow010", lashes="eyelashes01", hair="rehmanpolanski_hair_bun_brown", hair_rgb=(40, 34, 31),
+        eyes="darkbrown", brows="eyebrow010", brow_hairs=105, brow_thick=0.72, brow_longer=0.004, hair="bun", hair_rgb=(40, 34, 31),
         face={"nose/nose-width2-incr": 0.2, "asym/asym-nose-3-l": 0.3, "asym/asym-mouth-2-r": 0.3,
               "asym/asym-eye-1-l": 0.3, "head/head-oval": 0.25, "chin/chin-prominent-incr": 0.2,
               **both("cheek/cheek-bones-incr", 0.4, 0.1), **both("cheek/cheek-volume-decr", 0.35, 0.2),

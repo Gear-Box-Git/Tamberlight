@@ -228,6 +228,10 @@ def inside(ship, skin):
     for s, name, w, joins in ((HOLD, "door_bay", .9, ("engine_bay", "hold")), (CABIN, "door_hold", 1.0, ("hold", "cabin")),
                               (COCKPIT, "door_cockpit", .9, ("cabin", "cockpit"))):
         rooms.partition(ship, HULL, s, FLOOR, CEIL, [dict(name=name, x=0, w=w, h=2.05, joins=joins, airtight=True, frame=V.TITAN)], mats=M2)
+    # A standing person needs more headroom under the cockpit door's lintel than it has, to take the step behind it.
+    for q in ship.data["solids"]:
+        if q["door"] is None and abs(q["pos"][2]+y(COCKPIT)) < .1 and abs(q["pos"][0]) < .01 and q["pos"][1] > .8:
+            q["pos"][1], q["half"][1] = CEIL-.03, .03
     engine_bay(ship)
     hold(ship)
     cabin(ship)

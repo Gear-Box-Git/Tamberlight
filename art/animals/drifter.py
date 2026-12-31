@@ -11,13 +11,15 @@ RX, RY, RZ = 2.7, 2.35, 6.2
 
 
 def build():
-    c = Creature("gas_drifter", 0.085, 24000, 5)
+    c = Creature("gas_drifter", 0.075, 34000, 5)
     c.meta["size"] = 16.0
     c.meta["glow"] = (1.0, 0.62, 0.32)
+    c.meta["look"] = dict(grain="bag", grain_size=1.7, grain_depth=0.45, grain_shade=0.40, iris="#7A4A22", iris_rim="#241208", white="#3A2A24",
+                          lid="#8E6E50", through="#C07A4A")
     c.spread = 20
     B = c.bone
     B("body", "root", (0, 0, 0)); B("bag", "body", (0, 0.2, 0))
-    B("head", "body", (0, -0.55, -5.6)); B("mouth", "head", (0, -1.0, -6.5))
+    B("head", "body", (0, -0.55, -5.6)); B("mouth", "head", (0, -0.78, -6.66))
     B("tail", "body", (0, -0.1, 5.2)); B("rudder", "tail", (0, 0.05, 7.0))
     c.blob("bag", (0, 0.35, -0.3), (RX, RY, RZ), 0.6)
     c.blob("bag", (0, 1.05, -1.2), (1.9, 1.95, 3.9), 0.8)
@@ -28,7 +30,7 @@ def build():
         for i in range(4):                                                   # a row of small light-sensing pits
             z = -5.75 + 0.46 * i
             q = v3(s * (1.22 + 0.30 * i), -0.72 - 0.02 * i, z)
-            c.ball("head", q, 0.085 - 0.008 * i, srgb("#120C0A"), 0.06)
+            c.eye("head", q, 0.100 - 0.009 * i, (s, 0.05, -0.35), 2, opening=(0.96, 0.80), lid=0.62, tint=0.5, stick=(q, -0.045, (s, 0.05, -0.35)))
         for i in range(9):                                                   # keel vents
             c.blob("body", (0.80 * s, -1.72, -3.6 + 0.72 * i), (0.22, 0.13, 0.20), 0.12, None, -1)
     c.blob("head", (0, -0.98, -6.95), (0.92, 0.24, 0.85), 0.12, None, -1)     # open mouth
@@ -42,14 +44,14 @@ def build():
         root = lambda z: v3(s * RX * math.sqrt(max(0.02, 1 - ((z + 0.3) / RZ) ** 2)) * 0.93, -0.35, z)
         fb = [B(f"fin_{S}{i + 1}", "body", root(z)) for i, z in enumerate(zf)]
         tb = [B(f"fintip_{S}{i + 1}", fb[i], root(z) + v3(1.15 * s, -0.12, 0.25)) for i, z in enumerate(zf)]
-        us, vs = np.linspace(-0.45, FN - 0.55, 46), np.linspace(-0.06, 1, 11)
-        G, Wt, C, Gl = [], [], [], []
+        us, vs = np.linspace(-0.45, FN - 0.55, 150), np.linspace(-0.06, 1, 12)
+        G, Wt, C, Gl, Th, Dt = [], [], [], [], [], []
         for u in us:
             uc = min(max(u, 0), FN - 1 - 1e-6); i = int(uc); f = uc - i
             z = -4.2 + 8.4 * u / (FN - 1)
             t = (u + 0.45) / (FN - 0.1)
             W_ = 2.5 * math.sin(math.pi * min(max(t, 0.0), 1)) ** 0.55 * (0.75 + 0.35 * t) * (1 + 0.035 * math.sin(u * 14))
-            row, wr, cr, gr = [], [], [], []
+            row, wr, cr, gr, tr, dt = [], [], [], [], [], []
             for v in vs:
                 row.append(root(z) + v3(s * W_ * v, -0.24 * v * v, 0.62 * v * v * (0.6 + t)))
                 o = min(max((v * W_ - 0.6) / 1.1, 0), 1)
@@ -59,9 +61,11 @@ def build():
                     w[fb[j]] = fj * (1 - o); w[tb[j]] = fj * o
                 wr.append(w)
                 vein = abs(math.sin(u * 7)) ** 8
-                cr.append(mix(mix(TAN, VIOLET, v), RUSTY, 0.6 * vein)); gr.append(0.35 * vein * v)
-            G.append(row); Wt.append(wr); C.append(cr); Gl.append(gr)
-        c.sheet(G, Wt, C, 0.05, 0.45, 0.4, Gl)
+                small = abs(math.sin(u * 21 + 2.0 * v)) ** 6 * v
+                tr.append((0.15 * (1 - max(v, 0)) ** 2 + 0.022 + 0.05 * vein * (1 - max(v, 0) ** 2)) * min(1, 6 * min(t, 1 - t) + 0.15)); dt.append(0.25 + 0.75 * max(v, 0))
+                cr.append(mix(mix(TAN, VIOLET, v), RUSTY, max(0.6 * vein, 0.35 * small))); gr.append(0.35 * vein * v)
+            G.append(row); Wt.append(wr); C.append(cr); Gl.append(gr); Th.append(tr); Dt.append(dt)
+        c.sheet(G, Wt, C, np.array(Th), 0.45, 0.4, Gl, np.array(Dt), 0.8)
     r = c.rng
     for k in range(10):                                                      # feeding threads
         s = -1 if k % 2 else 1
@@ -73,29 +77,32 @@ def build():
         rad = [0.105 * (1 - i / (TN + 0.6)) ** 1.1 + 0.012 for i in range(TN + 1)]
         # one smooth skin per thread, shared between neighbouring joints
         V, T, wt, col, gl = [], [], [], [], []
-        m = 5 * TN
+        K, H = 12, 8                                        # rings to a joint, sides
+        m = K * TN
         for a in range(m + 1):
-            q = a / 5; i = min(int(q), TN - 1); f = q - i
+            q = a / K; i = min(int(q), TN - 1); f = q - i
             p = pts[i] * (1 - f) + pts[i + 1] * f
-            rr = (rad[i] * (1 - f) + rad[i + 1] * f) * (1 + 0.32 * (a % 3 == 0))
-            for h in range(7):
-                an = 2 * math.pi * h / 7
+            rr = (rad[i] * (1 - f) + rad[i + 1] * f) * (1 + 0.34 * (0.5 + 0.5 * math.cos(2 * math.pi * a / 6)) ** 2)
+            for h in range(H):
+                an = 2 * math.pi * h / H
                 V.append(p + v3(math.cos(an) * rr, 0, math.sin(an) * rr))
                 b = 0.5 + 0.5 * f if f < 1 else 1
                 prev = ch[max(i - 1, 0)]
                 wt.append({ch[i]: b, prev: 1 - b} if prev != ch[i] else {ch[i]: 1.0})
-                col.append(mix(TAN * 0.8, VIOLET, q / TN)); gl.append(0.8 if a % 6 == 3 and a > 6 else 0.0)
+                col.append(mix(TAN * 0.8, VIOLET, q / TN)); gl.append(0.8 if a % 12 in (5, 6, 7) and a > 15 else 0.0)
         for a in range(m):
-            for h in range(7):
-                A, B_, C_, D_ = a * 7 + h, a * 7 + (h + 1) % 7, a * 7 + h + 7, a * 7 + (h + 1) % 7 + 7
+            for h in range(H):
+                A, B_, C_, D_ = a * H + h, a * H + (h + 1) % H, a * H + h + H, a * H + (h + 1) % H + H
                 T += [(A, B_, D_), (A, D_, C_)]
-        for h in range(1, 6):
-            T += [(0, h + 1, h), (m * 7, m * 7 + h, m * 7 + h + 1)]
-        c.part(V, T, wt, np.array(col), 0.4, 0.2, np.array(gl))
-    for i in range(34):                                                      # comb inside the mouth strains the cloud
-        x = 0.80 * (i / 16.5 - 1)
-        z = -6.72 + 0.50 * (x / 0.8) ** 2
-        c.horn("mouth", [(x, -0.74, z), (x, -0.98, z - 0.03), (x, -1.20, z + 0.02)], [0.016, 0.014, 0.010], mix(TAN, RUSTY, 0.4), 5, 0.6, 0.2)
+        for h in range(1, H - 1):
+            T += [(0, h + 1, h), (m * H, m * H + h, m * H + h + 1)]
+        c.part(V, T, wt, np.array(col), 0.4, 0.2, np.array(gl), detail=0.7, thin=0.5)
+    for i in range(45):                                                      # comb hanging from the roof of the mouth strains the cloud
+        x = 0.74 * (i / 22 - 1)
+        z = -6.86 + 0.42 * (x / 0.74) ** 2
+        half = 0.24 * math.sqrt(max(0.02, 1 - (x / 0.92) ** 2 - ((z + 6.95) / 0.85) ** 2))
+        top, low = -0.98 + half + 0.06, -0.98 - half * 0.80
+        c.loft("mouth", [(x, top, z + 0.02), (x, 0.5 * (top + low), z), (x * 1.01, low, z + 0.05)], [(0.050, 0.011), (0.042, 0.010), (0.010, 0.004)], mix(mix(TAN, RUSTY, 0.45), CREAM, 0.25 * (i % 2)), 8, 3, (0, 0, -1), rough=0.5, bump=0.2, detail=0.3, thin=0.5)
     clips(c)
     return c
 
@@ -139,7 +146,7 @@ def clips(c):
 
     def feed(p, u, t):
         bag(p, wave(u)); p.shift("body", y=0.2 * wave(u, 0.1)); p.turn("body", x=-0.10); row(p, u, 0.22); threads(p, u, 0.20, 0.0, 2)
-        p.turn("head", x=-0.12 + 0.08 * wave(u)); p.turn("mouth", x=0.35 * wave(3 * u))
+        p.turn("head", x=-0.12 + 0.08 * wave(u)); p.turn("mouth", x=0.16 * wave(3 * u))
     add_clip(c, "feed", 6.0, feed, **wv(6.0))
 
     def vent(p, u, t):
@@ -151,7 +158,7 @@ def clips(c):
 
     def call(p, u, t):
         k = keys(t, (0, 0), (0.9, 1), (2.6, 1), (3.6, 0)); bag(p, 1.6 * k + 0.5 * k * wave(6 * u)); row(p, 0, 0.16 * (1 - 0.6 * k)); threads(p, 0, 0.10)
-        p.turn("head", x=0.18 * k); p.turn("mouth", x=0.45 * k)
+        p.turn("head", x=0.18 * k); p.turn("mouth", x=0.22 * k)
     add_clip(c, "call", 3.6, call, False, events=[["bag_full", 0.9], ["voice", 1.0]])
 
     def hurt(p, u, t):
@@ -165,7 +172,7 @@ def clips(c):
     add_clip(c, "collapse", 6.0, collapse, False, end="dead", fade=1.0, events=[["limp", 5.0]])
 
 
-def paint(V, N, W):
+def paint(c, V, N, W):
     x, y, z = V.T
     n1, n2 = noise(V, 0.10, 11), noise(V * v3(1, 1, 0.4), 0.35, 12)
     col = mix(CREAM, TAN, np.clip(0.35 - y / 4 + 0.35 * n1, 0, 1))
@@ -174,7 +181,11 @@ def paint(V, N, W):
     col = mix(col, VIOLET, np.clip((y - 1.6) / 1.4 + 0.3 * n2, 0, 0.75))
     col = mix(col, VIOLET * 0.8, 0.7 * np.clip((-1.35 - y) / 0.5, 0, 1))
     glow = 0.16 * rib * np.clip((-0.4 - y) / 1.0, 0, 1)
-    return dict(col=col, rough=0.48, bump=0.75, glow=glow)
+    fine = np.clip(1.3 - np.abs(noise(V * v3(1, 0.7, 1), 0.55, 33)) * 16, 0, 1)
+    col = mix(col, RUSTY, 0.28 * fine)                                     # blood vessels
+    mouth = np.clip(1.35 - np.sqrt((x / 0.92) ** 2 + ((y + 0.98) / 0.26) ** 2 + ((z + 6.95) / 0.87) ** 2), 0, 0.3) / 0.3
+    col = mix(col, srgb("#5A2E2A"), 0.85 * mouth)
+    return dict(col=col, rough=0.50 - 0.2 * mouth, bump=0.6, glow=glow * (1 - mouth), detail=1 - 0.5 * mouth, thin=np.clip(0.35 + 0.15 * y, 0, 0.6))
 
 
-DETAIL = dict(cells=2.6, folds=1.4, depth=0.05, stretch=(1, 1, 0.5), cell_mix=0.35, fold_mix=0.9, dirt=0.35, blotch=0.7, blotch_mix=0.35)
+DETAIL = dict(cells=2.6, folds=1.4, depth=0.03, stretch=(1, 1, 0.5), cell_mix=0.35, fold_mix=0.9, dirt=0.2, blotch=0.7, blotch_mix=0.35)

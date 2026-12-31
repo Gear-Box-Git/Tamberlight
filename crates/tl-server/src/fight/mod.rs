@@ -13,7 +13,7 @@ mod shots;
 mod stuck;
 
 use data::{FightData, Side};
-use fighter::{piece_id, Fighter, Kit, Pack, SavedFighter};
+use fighter::{Fighter, Kit, Pack, SavedFighter};
 use glam::{DQuat, DVec3};
 use law::Law;
 use rand::{rngs::StdRng, Rng, SeedableRng};
@@ -35,6 +35,7 @@ use tl_gear::{
     gun::{self, GunEvent, GunInput, Round},
     hold::{turned, Holder, Stance},
     melee,
+    shelf::Stock,
     thrown::{Contact, Effect, Flying, ThrownEvent},
 };
 use tl_law::book::Witness;
@@ -43,6 +44,7 @@ use tl_sim::{scene, Around};
 use tl_world::{body, Environment};
 
 const KIND_FIGHTER: &str = "fighter";
+const KIND_STOCK: &str = "gear_stock";
 const KIND_REMAINS: &str = "remains";
 const KIND_LAW: &str = "law";
 
@@ -152,6 +154,8 @@ pub struct Fight {
     growing: Vec<Growing>,
     noises: Vec<Noise>,
     remains: Vec<Remains>,
+    /// What each counter has left, by `shop::counter`.
+    stock: BTreeMap<String, Stock>,
     law: Law,
     /// Who guards are looking for, and until when.
     alarm: BTreeMap<AccountId, Tick>,
@@ -208,6 +212,10 @@ impl Fight {
         let mut read = |kind| h.books.rows(kind).map_err(|e| e.to_string());
         let law = Law::open(read(KIND_LAW)?.first().map(|(_, v)| v.as_slice()), h.now)?;
         let rows = read(KIND_REMAINS)?;
+        let mut stock = BTreeMap::new();
+        for (k, v) in read(KIND_STOCK)? {
+            stock.insert(k, serde_json::from_slice(&v).map_err(|e| format!("saved shelves: {e}"))?);
+        }
         let mut fight = Self {
             body: BodySpec::standard(),
             posts: npc::posts(h, &data),
@@ -221,6 +229,7 @@ impl Fight {
             growing: Vec::new(),
             noises: Vec::new(),
             remains: Vec::new(),
+            stock,
             law,
             alarm: BTreeMap::new(),
             rng: StdRng::seed_from_u64(h.tick().0),
@@ -319,6 +328,12 @@ impl Fight {
         self.fighters.get(&who).is_none_or(|f| f.able(now))
     }
 
+    /// Neither wanted, locked up nor in a fight: on their feet, unhurt for a minute and with no gun out.
+    pub fn at_peace(&self, who: AccountId, now: u64, tick: Tick) -> bool {
+        let calm = |f: &Fighter| f.able(tick) && f.in_hand.is_none() && f.hurt_by.is_none_or(|(_, t)| t.0 + 60 * u64::from(TICK_HZ) < tick.0);
+        self.fighters.get(&who).is_none_or(calm) && !self.is_wanted(who) && self.law.prison.left(who, now as i64).is_none()
+    }
+
     pub fn moved(&mut self, who: AccountId, foot: &FootState) {
         if let Some(f) = self.fighters.get_mut(&who) {
             f.foot = *foot;
@@ -385,7 +400,8 @@ impl Fight {
     pub fn intro(&self, id: EntityId) -> Vec<GameEvent> {
         let Some((who, f)) = self.fighters.iter().find(|(_, f)| f.id == id) else { return Vec::new() };
         let mut out = vec![
-            FightEvent::Wearing { who: id, pieces: f.kit.worn.pieces.iter().map(piece_id).collect() },
+            FightEvent::Wearing { who: id, pieces: f.wearing().0, paint: f.kit.paint },
+            FightEvent::Slung { who: id, guns: f.slung() },
             FightEvent::Fettle { who: id, how: f.fettle() },
         ];
         if f.told.holding.0.is_some() {
@@ -505,6 +521,9 @@ impl Fight {
             A::Take { stored } => self.take(h, who, stored.into()),
             A::Store { gun } => self.store(h, who, gun.into()),
             A::FitPart { gun, part } => self.fit_part(h, who, gun.into(), &part),
+            A::TakeOff { slot } => self.take_off(h, who, &slot),
+            A::RemovePart { gun, part } => self.remove_part(h, who, gun.into(), &part),
+            A::Paint { paint } => self.paint(h, who, paint),
             A::Arrest { who: on } => self.arrest(h, who, tx, on),
             A::PayFines => self.pay_fines(h, who, tx),
             A::JoinMarshals => self.join_marshals(h, who),
@@ -1041,10 +1060,15 @@ impl Fight {
                 seen(FightEvent::Wanted { who: id, wanted });
             }
             if f.untold {
-                let wearing: Vec<_> = f.kit.worn.pieces.iter().map(piece_id).collect();
+                let wearing = f.wearing();
                 if wearing != f.told.wearing {
                     f.told.wearing.clone_from(&wearing);
-                    seen(FightEvent::Wearing { who: id, pieces: wearing });
+                    seen(FightEvent::Wearing { who: id, pieces: wearing.0, paint: wearing.1 });
+                }
+                let guns = f.slung();
+                if guns != f.told.slung {
+                    f.told.slung.clone_from(&guns);
+                    seen(FightEvent::Slung { who: id, guns });
                 }
             }
             if npc {

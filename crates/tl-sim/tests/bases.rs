@@ -148,3 +148,138 @@ fn only_the_bones_stand_until_it_is_built() {
     assert!(base::in_the_way(&part(1, "living", 7, 7, 0, 1), DVec3::new(-2.5, 0.0, 0.0), 1.0));
     assert!(!base::in_the_way(&part(1, "living", 7, 7, 0, 1), DVec3::new(4.0, 0.0, 0.0), 1.0));
 }
+
+/// Whether someone can get two metres away from where they are, some way or other.
+fn can_move(w: &Walk) -> bool {
+    let from = w.who.pos;
+    (0..8).any(|k| {
+        let mut t = Walk { world: World::tamber(), doors: w.doors.clone(), who: w.who, tick: w.tick };
+        (0..90).any(|_| {
+            t.step(&FootInput { move_dir: DVec3::NEG_Z, yaw: w.who.last_input_yaw + f64::from(k) * std::f64::consts::FRAC_PI_4, ..Default::default() });
+            t.who.pos.distance(from) > 2.0
+        })
+    })
+}
+
+#[test]
+fn nobody_is_caught_when_something_is_built_round_them_or_taken_from_under_them() {
+    let kinds = ["tent", "living", "greenhouse", "store", "workshop", "rover_bay", "wind_tower", "sun_field", "generator", "water_works", "drill", "landing_pad", "watch_mast", "gun_post", "shield"];
+    let world = World::tamber();
+    let mut caught = vec![];
+    for kind in kinds {
+        let first = if kind == "landing_pad" { 3 } else { 7 };
+        let site = |level| put_up(&world, &[part(1, kind, first, first, 0, level)]);
+        let (none, bones, whole) = (put_up(&world, &[]), site(0), site(1));
+        for k in 0..18 {
+            let (x, z) = (f64::from(k * 7 % 23) - 7.0, f64::from(k * 5 % 19) - 5.5);
+            let mut w = Walk::new(&[], x, z);
+            if k % 3 == 0 {
+                // On the floor, or on top of whatever is there, and not on the ground below.
+                let pose = bones.1[0].built.pose;
+                w.who.pos = pose.pos + pose.rot * DVec3::new(x, 0.3, z);
+            }
+            for (stage, doors) in [("begun", &bones), ("built", &whole), ("gone", &none)] {
+                w.doors = doors.clone();
+                w.wait(45);
+                if !w.who.pos.is_finite() || !can_move(&w) {
+                    caught.push(format!("{kind} {stage} at {x} {z}: {:.1} {:?}", w.at(), w.who.stance));
+                }
+            }
+            if !w.who.grounded {
+                caught.push(format!("{kind} at {x} {z}: left in the air at {:.1}", w.at()));
+            }
+        }
+    }
+    assert!(caught.is_empty(), "{} caught:\n{}", caught.len(), caught.join("\n"));
+}
+
+#[test]
+fn a_rover_bay_can_be_walked_into_up_its_ramp() {
+    let mut w = Walk::new(&[part(1, "rover_bay", 7, 6, 0, 1)], 0.0, -22.0);
+    assert!(!w.walk(0.0, -8.0), "through the shut shutter");
+    let s = &mut w.doors.1[0];
+    s.doors.use_point(&s.built.place, "door_1");
+    w.wait(75);
+    assert!(w.walk(0.0, -4.0), "stuck at {}", w.at());
+    assert!(w.at().y.abs() < 0.1, "{}", w.at());
+}
+
+#[test]
+fn rooms_nobody_could_get_into_are_found() {
+    let shut = |all: &[ModuleLook]| base::shut_in(all, |_, _| 3.0);
+    let tent = part(1, "tent", 7, 7, 0, 1);
+    assert!(shut(std::slice::from_ref(&tent)).is_empty());
+    // Its door faces -z. Something right in front of it, or where the stairs come down, blocks it.
+    for (z, blocked) in [(6, true), (5, true), (4, false), (3, false)] {
+        assert_eq!(!shut(&[tent.clone(), part(2, "generator", 7, z, 0, 0)]).is_empty(), blocked, "{z}");
+    }
+    // Joined to something with a door of its own, it may have none.
+    let hall = part(3, "living", 8, 7, 0, 1);
+    assert!(shut(&[tent.clone(), part(2, "generator", 7, 6, 0, 1), hall.clone()]).is_empty());
+    assert_eq!(shut(&[tent, part(2, "generator", 7, 6, 0, 1), hall, part(4, "generator", 8, 6, 0, 1)]), [1, 3]);
+    // A rover bay's ramp is long.
+    let bay = part(1, "rover_bay", 7, 9, 0, 1);
+    assert!(shut(std::slice::from_ref(&bay)).is_empty());
+    assert_eq!(shut(&[bay, part(2, "shield", 7, 7, 0, 1)]), [1]);
+    // Ground that comes up above the floor outside the door.
+    assert_eq!(base::shut_in(&[part(1, "tent", 7, 7, 0, 1)], |_, z| if z < -5.5 { -1.0 } else { 0.5 }), [1]);
+}
+
+/// Four plots packed with everything the rules allow. Times are printed, not judged: machines differ.
+#[test]
+fn the_largest_base_can_be_put_up_and_walked_in() {
+    let (mut modules, mut taken) = (vec![], std::collections::HashSet::new());
+    let most = [("living", 8, 1, 3), ("store", 8, 2, 3), ("workshop", 1, 2, 3), ("greenhouse", 6, 2, 4), ("rover_bay", 3, 2, 3), ("tent", 2, 1, 1), ("wind_tower", 12, 2, 2), ("sun_field", 12, 2, 2), ("generator", 4, 1, 1), ("water_works", 4, 2, 1), ("drill", 3, 2, 2), ("watch_mast", 4, 1, 1), ("gun_post", 8, 1, 1), ("shield", 1, 1, 1), ("landing_pad", 2, 10, 10)];
+    for (kind, n, w, d) in most {
+        for _ in 0..n {
+            let free = |x: i32, z: i32| (0..w * d).all(|k| !taken.contains(&(x + k % w, z + k / w)));
+            let Some((x, z)) = (0..32 * 32).map(|k| (k % 32, k / 32)).find(|&(x, z)| x + w <= 32 && z + d <= 32 && free(x, z)) else { continue };
+            taken.extend((0..w * d).map(|k| (x + k % w, z + k / w)));
+            modules.push(part(modules.len() as u32 + 1, kind, x, z, 0, 1));
+        }
+    }
+    let world = World::tamber();
+    let pose = put_up(&world, &modules[..1]).1[0].built.pose;
+    let from = std::time::Instant::now();
+    let place = base::put_up(&world, pose, &modules).place;
+    let up = from.elapsed();
+    let shut = base::shut_in(&modules, |x, z| base::depth(&world, &pose, x, z).unwrap());
+    println!("{} modules, {} solid parts, {} doors: put up in {up:?}, ways in checked in {:?}, {} shut in", modules.len(), place.colliders.len(), place.points.len(), from.elapsed() - up, shut.len());
+    let tick = |modules: &[ModuleLook]| {
+        let mut w = Walk::new(modules, -30.0, -44.0);
+        let from = std::time::Instant::now();
+        w.wait(300);
+        (w, from.elapsed() / 300)
+    };
+    let ((w, among), (_, alone)) = (tick(&modules), tick(&modules[..1]));
+    println!("a person's tick among it takes {among:?}, and by one module {alone:?}");
+    assert!(modules.len() > 75 && w.who.pos.is_finite() && can_move(&w));
+}
+
+#[test]
+fn shut_rooms_keep_people_in_and_out() {
+    let (world, mut through) = (World::tamber(), vec![]);
+    for (kind, w, d) in [("tent", 1, 1), ("living", 1, 3), ("store", 2, 3), ("workshop", 2, 3), ("greenhouse", 2, 4), ("rover_bay", 2, 3)] {
+        let modules = [part(1, kind, 7, 6, 0, 1)];
+        let doors = put_up(&world, &modules);
+        let (place, pose) = (&doors.1[0].built.place, doors.1[0].built.pose);
+        let room = place.volumes.iter().find(|v| v.kind == "room").unwrap();
+        for k in 0..16 {
+            let way = DQuat::from_rotation_y(f64::from(k) * std::f64::consts::FRAC_PI_8) * DVec3::Z;
+            let far = f64::from(w.max(d)) * 5.0;
+            for out in [true, false] {
+                let (from, to) = (room.at.with_y(0.1), room.at + way * far);
+                let mut who = Walk::new(&modules, -30.0, -30.0);
+                // Starting outside, from a height where the middle of the wall is, on whatever is there.
+                let from = if out { from + way * 0.3 } else { to.with_y(0.1) };
+                who.who.pos = pose.pos + pose.rot * from;
+                let to = if out { to } else { room.at };
+                who.walk(to.x, to.z);
+                if base::outside(who.at(), place) == out {
+                    through.push(format!("{kind} {} at {:.0} degrees: {:.1}", if out { "out" } else { "in" }, f64::from(k) * 22.5, who.at()));
+                }
+            }
+        }
+    }
+    assert!(through.is_empty(), "{} through a wall:\n{}", through.len(), through.join("\n"));
+}
