@@ -2,7 +2,7 @@
 (
     name: "Mastiff",
     half: (10.0, 3.6, 17.0),
-    hull: 1950.0,
+    hull: 2100.0,
     structure: 900.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
     power: (
@@ -52,8 +52,8 @@
         (name: "seat_scanner", role: Scanner, room: 3),
     ],
     hardpoints: [
-        (name: "left gun", mount: Swivel, size: 2, at: (-3.4, -0.6, -11.0), facing: (0.0, 0.0, -1.0), arc: 0.12, fitted: Some((model: "Pike Single", size: 1))),
-        (name: "right gun", mount: Swivel, size: 2, at: (3.4, -0.6, -11.0), facing: (0.0, 0.0, -1.0), arc: 0.12, fitted: Some((model: "Pike Single", size: 1))),
+        (name: "left gun", mount: Swivel, size: 3, at: (-3.4, -0.6, -11.0), facing: (0.0, 0.0, -1.0), arc: 0.12, fitted: Some((model: "Pike Single", size: 2))),
+        (name: "right gun", mount: Swivel, size: 3, at: (3.4, -0.6, -11.0), facing: (0.0, 0.0, -1.0), arc: 0.12, fitted: Some((model: "Pike Single", size: 2))),
         (name: "top turret left", mount: Crewed(1), size: 7, at: (-0.6, 3.4, 2.0), facing: (0.0, 1.0, 0.0), arc: 1.75, fitted: Some((model: "Pattern 60", size: 5))),
         (name: "top turret right", mount: Crewed(1), size: 7, at: (0.6, 3.4, 2.0), facing: (0.0, 1.0, 0.0), arc: 1.75, fitted: Some((model: "Pattern 60", size: 5))),
         (name: "belly turret", mount: Remote, size: 7, at: (0.0, -3.4, 2.0), facing: (0.0, -1.0, 0.0), arc: 1.75, fitted: Some((model: "Pattern 60", size: 5))),

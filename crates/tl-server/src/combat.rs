@@ -203,7 +203,12 @@ impl<S: Storage> Game<S> {
             EntityId(*next - 1)
         });
         let (told, happened) = (combat.take_out(), combat.take_happened());
+        let mut solid: Vec<_> = self.ships.iter_mut().map(|(id, s)| (*id, &self.specs[&s.model], &mut s.state)).collect();
+        let knocks = combat.part_ships(&self.world, &self.doors, &mut solid);
         self.combat = Some(combat);
+        for (id, speed) in knocks {
+            self.jolt(id, speed);
+        }
         self.tells.extend(told);
         for h in happened {
             self.act_on(h);
