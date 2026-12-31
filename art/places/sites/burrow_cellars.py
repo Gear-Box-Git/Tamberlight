@@ -24,6 +24,7 @@ VAULT = B.arch(3.0, 4.5, 4)
 V = 15.0        # vaults stand at x = -V, 0 and V
 
 
+@pb.thrift(0.0012, 0.0035)
 def build():
     p = Place("burrow_cellars", [STATION, BURROW])
 
@@ -39,10 +40,14 @@ def build():
         return np.maximum(np.maximum(d, -slab(q, (-60, -9, -40), (60, 30, 0.4))), -4 - q[..., 1])
     rock = Rock(f, (-46, -5, -4), (46, 13, 66))
     p.own_mesh("mound", rock.mesh(1.2, LAND * 0.95, tile=4.0, clear=[barrel(0, 2)]), solid=False)
-    rock.solids(p, 3, [((-29, -1, -3), (29, 6, 52))])
+    rooms = [((-29, -1, -3), (29, 6, 52))]
+    rock.solids(p, 3, rooms)
+    rock.skin(p, 3.4, lambda q: (q[:, 1] > -1.5) & (q[:, 2] > 1.5))
     p.spawn("home", (0, 0, 8), 0)
+    underfloor(p, -28, 21, 1, 45)
     pad(p, 0, -26)
     yard(p, -46, 46, -52, 0)
+    ground(p, -46, 46, -52, 64, LAND)
     g = np.random.default_rng(12)
     m = Mesh()
     wall(m, 26, 5.6, [(0, 0)], ry(180), (0, 0, 0))

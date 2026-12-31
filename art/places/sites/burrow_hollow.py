@@ -28,6 +28,7 @@ def spot(deg, r, y=0.0):
     return np.array([r * math.sin(a), y, -r * math.cos(a)])
 
 
+@pb.thrift(0.0012, 0.0035)
 def build():
     p = Place("burrow_hollow", [STATION, BURROW])
 
@@ -42,6 +43,7 @@ def build():
     p.own_mesh("ice", ice.mesh(1.5, ICE, "white", 1.0, clear=[barrel(0, FACE + 2), barrel(0, -WALL - 2)],
                           bores=[(-e, WALL, WALL + 4, y) for y, ds in ((0, downs), (UP, ups)) for e in ds]), solid=False)
     ice.solids(p, 5, [((-34, -1, -40), (34, 27, 34))])
+    ice.skin(p, 6.5, lambda q: (np.linalg.norm(q - [0, UP, 0], axis=1) > 31) & (q[:, 1] > -22), [((-20, -2, -90), (20, 13, FACE + 1))], sink=0.35)
     p.spawn("hall", (0, 0, -14), 180)
     k = 0
     m = Mesh()
@@ -83,7 +85,7 @@ def build():
         for i, d in enumerate(ds):
             yaw = 180 - d  # local +Z looks to the middle
             wall(m, 4.0, 3.7, [(0, 0)], ry(-d), spot(d, WALL, y), "white", ICE * 0.95)
-            for c, size in (((-1.96, 1.85, -1.24), (0.08, 3.7, 1.7)), ((1.96, 1.85, -1.24), (0.08, 3.7, 1.7)), ((0, 3.66, -1.24), (4.0, 0.08, 1.7)), ((0, -0.12, -1.24), (4.0, 0.1, 1.7))):
+            for c, size in (((-2.05, 1.85, -1.24), (0.08, 3.7, 1.7)), ((2.05, 1.85, -1.24), (0.08, 3.7, 1.7)), ((0, 3.66, -1.24), (4.0, 0.08, 1.7)), ((0, -0.12, -1.24), (4.0, 0.1, 1.7))):
                 m.box("white", size, spot(d, WALL, y) + ry(-d) @ np.array(c), ry(-d), bevel=0, color=ICE * 0.95)  # and back to the ice behind it
             p.put("bw_tunnel_2", spot(d, WALL + 1.2, y), yaw)
             k += 1
@@ -140,6 +142,9 @@ def build():
         for e in (-9, 9):
             p.put("bw_lamp", spot(d + e, 17.4, UP - 0.08), d)
     p.probe((0, 11, 0), (41, 27, 41), "#9A9AA0", 0.5)
+    under = Mesh().cyl("black", 30, 0.05, (0, -0.47, 0), seg=40)  # round, or its corners would come out of the ice
+    under.box("black", (4.4, 0.05, 8), (0, -0.45, -30.5), bevel=0, skip="-x+x-z+z")
+    p.own_mesh("underfloor", under, solid=False, shadow=False)
     # pad on a girder frame in front of the ice
     pad(p, 0, FACE - 22)
     for x in (-16, 16):

@@ -23,6 +23,7 @@ SAND = np.array([1.0, 0.94, 0.88])
 LOW, MID, TOP = (-18, 0, 18), (-9, 9), (-18, 0, 18)     # x of the doors on each storey
 
 
+@pb.thrift(0.0012, 0.0035)
 def build():
     p = Place("burrow_ledges", [STATION, BURROW])
 
@@ -37,15 +38,22 @@ def build():
         return np.maximum(d, -4 - q[..., 1])
     rock = Rock(f, (-58, -5, -2), (62, 28, 72))
     p.own_mesh("cliff", rock.mesh(1.4, SAND, "rock", clear=[barrel(x, z + 2, y=y, half=2.6) for y, z, xs in ((0, 0, LOW), (4, 4, MID), (8, 8, TOP)) for x in xs]), solid=False)
-    rock.solids(p, 4, [((-29, -1, -4), (30, 14, 20))])
+    rooms = [((-29, -1, -4), (30, 14, 20))]
+    rock.solids(p, 4, rooms)
+    rock.skin(p, 4.0, lambda q: (q[:, 1] > -1.5) & (np.abs(q[:, 0]) > 27.5) & (q[:, 2] < 30), rooms)
     p.spawn("yard", (0, 0, -6), 180)
     pad(p, 0, -34)
     yard(p, -48, 48, -58, 0.7)
+    ground(p, -60, 64, -58, 74, SAND)
     m = Mesh()
     pale = np.array([0.93, 0.84, 0.72])
     W = 54
     for y, z, xs in ((0, 0, LOW), (4, 4, MID), (8, 8, TOP)):
         wall(m, W, 4.0 if y < 8 else 5.0, [(-x, 0) for x in xs], ry(180), (0, y, z), "white", pale * 0.95)
+        for s in (-1, 1):  # quoins that close the wall against the cliff, and a coping along the top one
+            m.box("white", (0.5, 4.0 if y < 8 else 5.2, 2.4), (s * W / 2, y + (2.0 if y < 8 else 2.6), z + 1.05), bevel=0.03, color=pale * 0.85, solid=True)
+        if y == 8:
+            m.box("timber_dark", (W + 0.4, 0.14, 1.5), (0, 13.05, z + 0.6), bevel=0.02)
         if y:  # gallery floor with timber edge
             m.box("concrete", (W - 0.05, 0.3, 4.36), (0, y - 0.15, z - 1.8), bevel=0.02, color=pale * 0.8, solid=True)
             m.box("timber_dark", (W + 0.3, 0.34, 0.16), (0, y - 0.16, z - 4.05), bevel=0.02)
@@ -125,6 +133,8 @@ def build():
             s.box("steel_satin", (0.025, 0.03, 0.05), (x + k * 0.152, 0.15 + 0.06 * i, -0.3), bevel=0)
     s.box("orange_panel", (3.64, 0.4, 0.4), (21.25, 7.2, -0.3), bevel=0.04)
     s.box("steel_dark", (0.9, 0.7, 0.7), (21.25, 7.7, -0.3), bevel=0.05)
+    for i in range(12):  # stripes where the upper gallery is open to the lift
+        s.box("yellow" if i % 2 else "black", (0.29, 0.006, 0.22), (19.66 + 0.29 * i, 4.004, 0.12), bevel=0, skip="-y")
     p.own_mesh("lift_frame", s)
     # rooms: a short passage, then a room cut into the rock
     names = {(0, -18): "WARD", (0, 0): "COME IN", (0, 18): "SURGERY", (4, -9): "MEDICINES", (4, 9): "QUIET WARD", (8, -18): "STAFF", (8, 0): "TEA ROOM", (8, 18): "GUESTS"}
@@ -161,8 +171,8 @@ def build():
             elif t == "SURGERY":
                 put("bw_theatre", 0, 0.6, 0)
                 put("bw_shelves_clinic", 0, 3.95, 180)
-                put("pr_locker", 3.6, 0.5, -90)
-                put("pr_locker", 3.6, 1.6, -90)
+                put("pr_locker", 3.75, 0.4, -90)
+                put("pr_locker", 3.75, 1.64, -90)
                 put("bw_curtain", -2.2, -1.2, 40)
                 p.light(o + [0, 2.1, 0.7], "#F4F6FF", 5, 4, spot=50, aim=(0, -1, 0), far=40)
             elif t == "MEDICINES":

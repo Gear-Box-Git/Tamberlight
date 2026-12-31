@@ -25,8 +25,18 @@ from . import props as pp
 from . import props_burrow as b
 from .props import INK
 
+THRIFT = b.thrift().__enter__()         # from here to the end of the file
 KIT = Kit("burrow_kit")
 piece = KIT.piece
+
+
+def lean(name=None, far=0.0, tol=0.0014, bevel=0.0042):
+    """Like `piece`, for things that stand about in numbers."""
+    def deco(fn):
+        with b.thrift(tol, bevel, 0.04):
+            return KIT.piece(name, far)(fn)
+    return deco
+
 
 STONE = "concrete"                    # the shared "rock" has the layers of Oru sandstone, wrong for an asteroid
 GREY = np.array([0.42, 0.39, 0.40])   # rock outside: neutral, dark
@@ -648,7 +658,7 @@ def ex_bw_hut(m):
 
 
 # ---------------------------------------------------------------- props
-@piece(far=90)
+@lean(far=90)
 def bw_lamp(m):
     """Caged bulb on a drop cord. The origin is the fixing; the bulb is 0.75 m below."""
     m.lathe("steel_dark", [(0, -0.035), (0.03, -0.035), (0.055, -0.02), (0.06, 0.0), (0, 0.004)], seg=20)
@@ -666,19 +676,19 @@ def bw_lamp(m):
     m.tube("steel_dark", np.column_stack([0.0925 * np.cos(a), 0 * a - 0.70, 0.0925 * np.sin(a)]), 0.0032, 6, caps=False)
 
 
-@piece(far=90)
+@lean(far=90)
 def bw_lamp_big(m):
     """Wide shade for a room, hung from the roof. The origin is where the roof is; the bulb is 1.45 m below."""
     m.lathe("steel_dark", [(0, -0.04), (0.05, -0.04), (0.08, -0.02), (0.085, 0.06), (0, 0.06)], seg=24)
     m.rod("rubber", (0, 0, 0), (0, -1.14, 0), 0.008, seg=8)
     m.lathe("plastic", [(0.03, -1.22), (0.036, -1.2), (0.036, -1.15), (0.018, -1.12), (0.008, -1.12)], seg=18, color=INK)
-    m.lathe("enamel", [(0.34, -1.42), (0.34, -1.41), (0.29, -1.33), (0.18, -1.25), (0.04, -1.2)], seg=40, color="#1F4A38", crease=60)
-    m.lathe("enamel", [(0.04, -1.21), (0.18, -1.26), (0.285, -1.34), (0.334, -1.42), (0.34, -1.42)], seg=40, color="#E4DDD2", crease=60)
+    m.lathe("enamel", [(0.34, -1.42), (0.34, -1.41), (0.29, -1.33), (0.18, -1.25), (0.034, -1.2)], seg=40, color="#1F4A38", crease=60)
+    m.lathe("enamel", [(0.034, -1.21), (0.18, -1.26), (0.285, -1.34), (0.334, -1.42), (0.34, -1.42)], seg=40, color="#E4DDD2", crease=60)
     m.sphere("lamp_warm", 0.065, (0, -1.38, 0), seg=18, rings=10, color=0.5)
     m.lathe("steel_clean", [(0.026, -1.33), (0.026, -1.21)], seg=16, color="#C9A25A")
 
 
-@piece(far=90)
+@lean(far=90)
 def bw_bulk_lamp(m):
     """Round lamp for a wall, front to +Z: a cast base with three lugs, a ribbed globe and a guard."""
     q = rx(90)
@@ -709,12 +719,12 @@ def table(m, L, lay, seed=8):
         for i in range(5):
             m.cyl("timber_dark", 0.007, 0.0012, (s * (L / 2 - 0.06), 0.78, -0.4 + 0.2 * i), seg=8)
     for z in (-0.4, 0.4):
-        m.box("timber_dark", (L - 0.5, 0.09, 0.026), (0, 0.69, z), bevel=0.003)
+        m.box("timber_dark", (L - 0.5, 0.092, 0.026), (0, 0.69, z), bevel=0.003)
     e = L / 2 - 0.32
     for x in (-e, e):  # trestles
         for s in (-1, 1):
             m.beam("timber_dark", (x, 0.03, s * 0.37), (x, 0.70, s * 0.31), 0.085, bevel=0.006)
-        m.box("timber_dark", (0.085, 0.075, 0.74), (x, 0.69, 0), bevel=0.005)
+        m.box("timber_dark", (0.085, 0.09, 0.74), (x, 0.691, 0), bevel=0)
         m.box("timber_dark", (0.075, 0.07, 0.68), (x, 0.24, 0), bevel=0.005)
         m.box("timber_dark", (0.11, 0.045, 0.86), (x, 0.022, 0), bevel=0.008)
     m.box("timber_dark", (2 * e + 0.16, 0.08, 0.05), (0, 0.24, 0), bevel=0.005)
@@ -725,11 +735,11 @@ def table(m, L, lay, seed=8):
 
 
 def runner(m, y, l, w=0.34, c="#8A3A2C", stripe="#C9B295"):
-    m.sheet("cloth", lambda u, v: ((u - 0.5) * l, y + 0.0022 + 0.0012 * math.sin(u * 60) * math.sin(v * 9), (v - 0.5) * w), 40, 10,
+    m.sheet("cloth", lambda u, v: ((u - 0.5) * l, y + 0.0022 + 0.0012 * math.sin(u * 60) * math.sin(v * 9), (v - 0.5) * w), 24, 10,
             color=lambda u, v: _rgb(stripe) if 0.1 < v < 0.2 or 0.8 < v < 0.9 or min(u, 1 - u) < 0.03 else _rgb(c), both=False)
     for s in (-1, 1):
         for i in range(24):
-            m.box("cloth", (0.03, 0.002, 0.004), (s * (l / 2 + 0.013), y + 0.0016, (i / 23 - 0.5) * (w - 0.01)), ry(6 * math.sin(i * 5)), bevel=0, color=stripe)
+            m.box("cloth", (0.03, 0.002, 0.004), (s * (l / 2 + 0.013), y + 0.0016, (i / 23 - 0.5) * (w - 0.01)), ry(6 * math.sin(i * 5)), bevel=0, color=stripe, skip="-y+x-x+z-z")
 
 
 def lay_supper(m, y, rng):
@@ -778,9 +788,10 @@ def lay_two(m, y, rng):
     pp.jar(m, (-0.32, y + 0.004, -0.02), 20, "SALT", "#E8E4DA", False, 0.09, 0.034, "#4B6076")
 
 
-table(KIT.add("bw_table_4", Mesh(), 90), 4.0, lay_supper)
-table(KIT.add("bw_table_4b", Mesh(), 90), 4.0, lay_afternoon, 9)
-table(KIT.add("bw_table_2", Mesh(), 90), 2.0, lay_two, 10)
+with b.thrift(0.0010, 0.0042, 0.04, True):
+    table(KIT.add("bw_table_4", Mesh(), 90), 4.0, lay_supper)
+    table(KIT.add("bw_table_4b", Mesh(), 90), 4.0, lay_afternoon, 9)
+    table(KIT.add("bw_table_2", Mesh(), 90), 2.0, lay_two, 10)
 
 
 def long_bench(m, L):
@@ -801,7 +812,7 @@ long_bench(KIT.add("bw_bench_4", Mesh(), 90), 3.8)
 long_bench(KIT.add("bw_bench_2", Mesh(), 90), 1.8)
 
 
-@piece(far=70)
+@lean(far=70)
 def bw_chair(m):
     """Ladder-back chair with a tied cushion."""
     for i in range(4):
@@ -821,7 +832,7 @@ def bw_chair(m):
         c = np.linspace(-1, 1, 9)
         o = [(0.18 * k, z - 0.028 * (1 - k * k) + 0.007) for k in c] + [(0.18 * k, z - 0.028 * (1 - k * k) - 0.007) for k in c[::-1]]
         m.prism("timber", o, h, (0, y - h / 2, 0))
-    pp.cushion(m, (0, 0.46, 0.005), 0, (0.385, 0.035, 0.38), color="#6E3B2C", crown=0.018, sag=0.008, seed=2)
+    b.mattress(m, (0, 0.46, 0.005), 0, 0.385, 0.38, 0.045, "#6E3B2C")
     for x in (-0.17, 0.17):
         b.tubes(m, "cloth", [(x, 0.482, -0.18), (x * 1.13, 0.48, -0.215), (x * 1.0, 0.46, -0.225), (x * 1.1, 0.41, -0.222)], 0.0035, 5, 4, color="#6E3B2C")
     m.collide((0.44, 0.9, 0.46), (0, 0.45, 0))
@@ -865,8 +876,8 @@ def cooker(m, bays, flue_y, seed=0):
                 m.box("plastic", (0.002, 0.007, 0.0006), c + t @ np.array([0, 0.034, 0]), t, bevel=0, color=INK)
         b.gauge(m, (x + 0.36, 0.768, 0.876), 0, 0.034, 0.55 if lit else 0.08, scale=(1, 1, 0.7))
         for z in (0.27, 0.68):  # plates: a ring let into the top, and a lid you can lift
-            m.lathe("enamel", [(0.172, 0.917), (0.172, 0.921), (0.163, 0.924), (0.16, 0.919)], (x, 0, z), seg=36, color="#3A3D3F")
-            m.lathe("enamel", [(0.158, 0.917), (0.158, 0.926), (0.15, 0.929), (0.1, 0.929), (0.098, 0.927), (0.092, 0.927), (0.09, 0.929), (0, 0.929)], (x, 0, z), seg=36, color="#1B1B1C")
+            m.lathe("enamel", [(0.172, 0.917), (0.168, 0.924), (0.16, 0.919)], (x, 0, z), seg=36, color="#3A3D3F")
+            m.lathe("enamel", [(0.158, 0.917), (0.156, 0.929), (0.1, 0.929), (0.095, 0.926), (0.09, 0.929), (0, 0.929)], (x, 0, z), seg=36, color="#1B1B1C")
     y = 0.929
     kit = [lambda x: b.cookpot(m, (x, y, 0.27), 20, 0.15, 0.26, "#8E2F22"), lambda x: pp.kettle(m, (x, y, 0.66), 140, "#4B6076", scale=1.25), lambda x: b.cookpot(m, (x, y, 0.28), 70, 0.17, 0.3, 1.0, "steel_satin"),
            lambda x: b.frying_pan(m, (x, y, 0.68), 250), lambda x: b.cookpot(m, (x, y, 0.27), -30, 0.13, 0.15, "#4F7566", lid=False, food="#7A3A1E")]
@@ -933,11 +944,12 @@ def cooker(m, bays, flue_y, seed=0):
     m.collide((W + 0.06, 0.95, 1.0), (0, 0.475, 0.5)).collide((W + 0.2, 1.1, 1.1), (0, 2.75, 0.55))
 
 
-cooker(KIT.add("bw_range", Mesh(), 90), 5, 5.35)
-cooker(KIT.add("bw_range_3", Mesh(), 90), 3, 3.6, 1)
+with b.thrift(0.0027, 0.0062, 0.05, True):
+    cooker(KIT.add("bw_range", Mesh(), 90), 5, 5.35)
+    cooker(KIT.add("bw_range_3", Mesh(), 90), 3, 3.6, 1)
 
 
-@piece(far=90)
+@lean(far=90)
 def bw_sink(m):
     """Washing-up: a stone-topped cupboard 2.4 m wide with a deep basin, a drainer full of plates and a towel. Back at z=0."""
     d, x0 = 0.62, -0.45
@@ -1029,22 +1041,22 @@ def hooks(m, W, people, hats, shoes):
         m.sphere("steel_dark", 0.009, (x, 1.803, 0.098), seg=10, rings=6)
         m.sphere("steel_dark", 0.009, (x, 1.88, 0.108), seg=10, rings=6)
         if dye:
-            m.merge(b.garment("fm"[i % 2], dye, "jacket"), (x, 1.80, 0.125), ry(180 + 6 * math.sin(i * 2)))
+            m.merge(b.garment("fm"[i % 2], dye, "jacket", 2), (x, 1.80, 0.125), ry(180 + 6 * math.sin(i * 2)))
             b.tubes(m, "cloth", [(x - 0.03, 1.785, 0.10), (x, 1.80, 0.088), (x + 0.03, 1.785, 0.10)], 0.004, 5, 4, color="#2A2622")
     for x, c, a in hats:
         b.hard_hat(m, (x, 2.212, 0.155), a, c)
     for x, a in shoes:
-        m.merge(b.boots(), (x, 0.0, 0.19), ry(180 + a))
+        m.merge(b.boots(2), (x, 0.0, 0.19), ry(180 + a))
 
 
-@piece(far=70)
+@lean(far=70)
 def bw_hooks(m):
     """Coat hooks by the door, a name over each. One is always kept free."""
     hooks(m, 3.0, (("PHILIPPA", "#B5602F"), ("TILDA", "#4B6076"), ("YOU", None), ("AGNES", "#8A6A4C"), ("BEA", "#4F7566"), ("CLARA", "#B8923A"), ("ANYA", "#6E3B2C")),
           ((-1.26, "#B8923A", 6), (-0.84, "#D8D6D0", -10), (0.42, "#B5602F", 4), (0.86, "#B8923A", -4)), ((-1.2, 3), (0.35, -5), (1.1, 6)))
 
 
-@piece(far=70)
+@lean(far=70)
 def bw_hooks_2(m):
     """The short one: four hooks for the crew of a small place."""
     hooks(m, 1.72, (("MAUD", "#4F7566"), ("JOSS", "#8A6A4C"), ("GUEST", None), ("WREN", "#B5602F")), ((-0.6, "#D8D6D0", 8), (0.58, "#B8923A", -8)), ((-0.6, 4), (0.55, -3)))
@@ -1071,7 +1083,7 @@ def bunk(m, cols, seed):
             for x in (-0.975, 0.975):  # bed bolts
                 m.cyl("steel_satin", 0.011, 0.005, (x, y, z + 0.016), rx(90), seg=10)
         for i in range(13):
-            m.box("timber_pale", (0.075, 0.018, 0.84), (-0.93 + 0.155 * i, y - 0.03, 0.51), bevel=0)
+            m.box("timber_pale", (0.075, 0.018, 0.84), (-0.93 + 0.155 * i, y - 0.03, 0.51), bevel=0, skip="+y+z-z")
         for z in (0.09, 0.93):
             m.box("timber", (2.0, 0.03, 0.03), (0, y - 0.054, z), bevel=0)
         for x in (-1.05, 1.05):
@@ -1079,9 +1091,9 @@ def bunk(m, cols, seed):
                 m.box("timber", (0.024, 0.085, 0.82), (x, y + 0.14 + 0.12 * k, 0.51), bevel=0.004)
         b.mattress(m, (0, y - 0.021, 0.51), 0, 1.98, 0.84, 0.13)
         top = y + 0.121
-        pp.pillow(m, (-0.72, top - 0.005, 0.5), 90, (0.62, 0.15, 0.4), "linen", 1.0, seed + int(y), 0.25)
+        b.bed_pillow(m, (-0.72, top - 0.005, 0.5), 90, seed=seed + int(y))
         b.quilt(m, 1.5, 1.02, (0.2, top + 0.006, 0.6), cols=cols, cell=0.2, seed=seed + int(y * 10), drape=b.over_edge(0.33, 0.035, 0.12, 0.0))
-        m.sheet("linen", lambda u, v: (-0.555 + 0.16 * u, top + 0.022 + 0.012 * math.sin(math.pi * u) , 0.11 + 0.81 * v), 6, 6, both=True)  # sheet turned down over the quilt
+        m.sheet("linen", lambda u, v: (-0.555 + 0.16 * u, top + 0.022 + 0.012 * math.sin(math.pi * u), 0.11 + 0.81 * v), 4, 1, both=False)  # sheet turned down over the quilt
         b.reading_lamp(m, (-0.72, y + 0.66, 0.055), 0)
         m.box("timber", (2.02, 0.5, 0.018), (0, y + 0.55, 0.03), bevel=0, color=0.75)
         for x in (-0.68, 0, 0.68):
@@ -1110,10 +1122,11 @@ def bunk(m, cols, seed):
 
 
 for _i in range(3):
-    bunk(KIT.add(f"bw_bunk_{'abc'[_i]}", Mesh(), 60), QUILTS[_i], _i * 7)
+    with b.thrift(0.0021, 0.0052, 0.05, True):  # the most used big thing in the kit
+        bunk(KIT.add(f"bw_bunk_{'abc'[_i]}", Mesh(), 60), QUILTS[_i], _i * 7)
 
 
-@piece(far=60)
+@lean(far=60)
 def bw_dresser(m):
     """Chest of drawers with a swing mirror and family clutter. Back at z=0."""
     m.box("timber", (1.14, 0.74, 0.44), (0, 0.47, 0.235), bevel=0.004, color=0.85)
@@ -1176,11 +1189,11 @@ def bw_rug(m):
                 t = c[0] if k in (0, 1, 7, 8, 4) else c[1] if k in (2, 6) else c[2]
                 s = (w / n, 0.002, d - 0.004) if (i + j) % 2 else (w - 0.004, 0.002, d / n)
                 o = np.array([(k + 0.5) / n - 0.5, 0]) * w if (i + j) % 2 else np.array([0, (k + 0.5) / n - 0.5]) * d
-                m.box("cloth", s, (-1.3 + w * (i + 0.5) + o[0], 0.011 + 0.0006 * (k % 2), -0.8 + d * (j + 0.5) + o[1]), bevel=0, color=t, skip="-y")
+                m.box("cloth", s, (-1.3 + w * (i + 0.5) + o[0], 0.011 + 0.0006 * (k % 2), -0.8 + d * (j + 0.5) + o[1]), bevel=0, color=t, skip="-y+x-x+z-z")
     for s in (-1, 1):
         for i in range(60):
             a = 0.012 * math.sin(i * 7.3)
-            m.beam("cloth", (s * 1.395, 0.005, -0.88 + 1.76 * i / 59), (s * (1.46 + 0.01 * math.sin(i * 3)), 0.0035, -0.88 + 1.76 * i / 59 + a), 0.008, 0.005, color="#C9B295")
+            m.beam("cloth", (s * 1.395, 0.005, -0.88 + 1.76 * i / 59), (s * (1.46 + 0.01 * math.sin(i * 3)), 0.0035, -0.88 + 1.76 * i / 59 + a), 0.008, 0.005, color="#C9B295", skip="+y-y")
 
 
 # ---- shelves
@@ -1332,7 +1345,8 @@ def shelves(name, theme, w=2.4, h=2.2, boards=5, turn=0):
     """Shelving with goods. `turn` starts the rows at another place, so that neighbours differ."""
     m = KIT.add(name, Mesh(), 32)
     ys = frame(m, w, h, boards)
-    goods(m, theme, ys[turn % len(ys):] + ys[:turn % len(ys)], w)
+    with b.thrift(0.0019, 0.006, 0.07, True):
+        goods(m, theme, ys[turn % len(ys):] + ys[:turn % len(ys)], w)
     m.collide((w, h, 0.46), (0, h / 2, 0.23))
 
 
@@ -1443,7 +1457,7 @@ def bw_rail_4(m):
                 m.box("rust", (0.03, 0.012, 0.02), (x + s * 0.045, 0.055, z + s * 0.03), bevel=0.002)
 
 
-@piece(far=100)
+@lean(far=100)
 def bw_cart(m):
     """Ore cart for bw_rail_4, full of rock: a riveted tub on flanged wheels, with couplings and a hand brake."""
     out = [(-0.55, 1.15), (-0.55, 0.75), (-0.35, 0.44), (0.35, 0.44), (0.55, 0.75), (0.55, 1.15)]
@@ -1516,7 +1530,7 @@ def bw_rocks(m):
     m.collide((1.6, 0.75, 1.0), (0, 0.37, 0))
 
 
-@piece(far=90)
+@lean(far=90)
 def bw_drill(m):
     """Rock drill on its air leg, resting at the face between shifts, with its hose, two spare steels and a lamp. Faces +Z."""
     a, c = np.array([0.1, 1.12, 0.55]), np.array([0.1, 1.3, -0.35])   # tail and nose of the machine
@@ -1567,7 +1581,7 @@ def bw_drill(m):
     m.collide((0.4, 1.3, 1.4), (0.1, 0.65, 0.3)).collide((0.4, 1.3, 0.4), (-0.65, 0.65, 0.8))
 
 
-@piece(far=100)
+@lean(far=100)
 def bw_pump(m):
     """Old steam-age water pump, long out of use: a ribbed cylinder, a crank and flywheel, valves and a gauge.
     2.4 m long along X. Its delivery pipe runs into the wall behind, 1 m from the middle."""
@@ -1657,7 +1671,7 @@ def bw_pump(m):
     m.collide((2.5, 1.2, 1.1), (0, 0.6, 0)).collide((0.3, 0.9, 0.3), (x, 1.65, 0))
 
 
-@piece(far=140)
+@lean(far=140)
 def bw_fuel_post(m):
     """Fuel post for ships: a screen, a hose on a reel, and the coupling hung in its cradle by the pilot's hand."""
     m.box("steel_dark", (1.5, 0.12, 1.1), (0, 0.06, 0), bevel=0.02)
@@ -1776,7 +1790,7 @@ def _mushrooms(m, seed, caps, y0, w, d, n):
             r = (0.075 if i == 0 else 0.03 + 0.03 * rng.random())
             a = 2 * math.pi * i / k + rng.random()
             e = 0 if i == 0 else 0.07 + 0.03 * rng.random()
-            b.mushroom(m, (cx + e * math.cos(a), y0, cz + e * math.sin(a)), rng.uniform(0, 360), r, r * (1.5 + 0.7 * rng.random()), caps[rng.integers(len(caps))], 10 * rng.random(), 8)
+            b.mushroom(m, (cx + e * math.cos(a), y0, cz + e * math.sin(a)), rng.uniform(0, 360), r, r * (1.5 + 0.7 * rng.random()), caps[rng.integers(len(caps))], 10 * rng.random(), 6)
         left -= k
 
 
@@ -1793,31 +1807,31 @@ def _rack(m, seed, caps):
         for z in (-0.46, 0.46):
             m.box("timber", (3.62, 0.15, 0.024), (0, y + 0.06, z), bevel=0.004, color=0.85)
             for x in (-1.75, 0, 1.75):
-                m.cyl("steel_satin", 0.008, 0.002, (x, y + 0.06, z + (0.012 if z > 0 else -0.012)), rx(90 if z > 0 else -90), seg=8)
+                m.lathe("steel_satin", [(0.008, 0.001), (0, 0.003)], (x, y + 0.06, z + (0.012 if z > 0 else -0.012)), rx(90 if z > 0 else -90), seg=6)
         for x in (-1.8, 1.8):
             m.box("timber", (0.024, 0.15, 0.9), (x, y + 0.06, 0), bevel=0.004, color=0.85)
         rng = np.random.default_rng(seed + j)
-        nx, nz = 30, 8  # the bed: lumpy compost
+        nx, nz = 18, 5  # the bed: lumpy compost
         x, z = np.meshgrid(np.linspace(-1.79, 1.79, nx), np.linspace(-0.448, 0.448, nz), indexing="ij")
         g = np.stack([x, y + 0.095 + 0.03 * fbm(np.stack([x * 5, x * 0 + seed + j, z * 5], 2), 2, seed), z], 2)
         skin(m, "clay", g, (0, y + 9, 0), (0.7 + 0.6 * noise3(g * 9, seed))[..., None] * np.array((0.26, 0.19, 0.14)), g[..., [0, 2]])
-        _mushrooms(m, seed + j, caps, y + 0.108, 3.45, 0.78, 32)
+        _mushrooms(m, seed + j, caps, y + 0.108, 3.45, 0.78, 22)
         if j < 3:
             m.rod("steel_satin", (-1.75, y + 0.46, 0.0), (1.75, y + 0.46, 0.0), 0.01, seg=8)
             for k in range(4):
-                m.cyl("plastic", 0.009, 0.022, (-1.3 + 0.87 * k, y + 0.435, 0.0), seg=8, color="#C9A25A")
+                m.cyl("plastic", 0.009, 0.022, (-1.3 + 0.87 * k, y + 0.435, 0.0), seg=6, color="#C9A25A")
     m.rod("steel_satin", (1.75, 0.6, 0.05), (1.75, 2.25, 0.05), 0.012, seg=8)
     for j in range(3):
         m.rod("steel_satin", (1.75, 0.79 + 0.56 * j, 0.0), (1.75, 0.79 + 0.56 * j, 0.06), 0.01, seg=8, caps=True)
     m.collide((3.6, 2.3, 0.9), (0, 1.15, 0))
 
 
-@piece(far=60)
+@lean(far=60)
 def bw_rack_a(m):
     _rack(m, 50, ("#C9A27A", "#B5835A", "#D8C2A0"))
 
 
-@piece(far=60)
+@lean(far=60)
 def bw_rack_b(m):
     _rack(m, 60, ("#E4DDD2", "#D8CDBB", "#C9C0AF"))
 
@@ -1838,7 +1852,7 @@ def bw_grow_log(m):
         k = 0.24 * min(1, (max(v, 0) / 0.05) ** 0.5) if v < 0.05 else 0.24 if v < 0.9 else 0.24 * (1 - ((v - 0.9) / 0.1) ** 1.5 * 0.88)
         k *= 1 + 0.05 * math.sin(3 * t + q[0] + 9 * v) + 0.035 * math.sin(26 * v + q[1]) + (0.09 * math.sin(12 * t) if v > 0.93 else 0)
         return (k * math.cos(t), y, k * math.sin(t))
-    m.sheet("cloth", bag, 22, 22, color=(0.42, 0.35, 0.26), both=False)
+    m.sheet("cloth", bag, 14, 12, color=(0.42, 0.35, 0.26), both=False)
     m.lathe("cloth", [(0.04, -0.47), (0.055, -0.46), (0.05, -0.44), (0.04, -0.43)], seg=14, color="#5A4632", crease=80)
     for y in (-2.1, -1.4):
         m.lathe("cloth", [(0.243, y - 0.015), (0.262, y), (0.243, y + 0.015)], seg=28, color="#8A7A5A", crease=80)
@@ -1854,8 +1868,8 @@ def bw_grow_log(m):
                 e = r * v * (1 + 0.07 * math.sin(9 * t + i))
                 return (0.215 + e * math.cos(t), 0.03 * (1 - v) + 0.012 * math.sin(7 * t + i) * v - 0.02 * v ** 6, e * 1.15 * math.sin(t))
             s = Mesh()
-            s.sheet("skin_fruit", shelf, 9, 4, color=lambda u, v, c=c: c * (1.25 if v > 0.85 else 0.7 + 0.4 * v), both=False)
-            s.sheet("skin_fruit", lambda u, v, f=shelf: np.array(f(u, v)) - [0, 0.028 * (1 - v ** 3), 0], 9, 2, color="#E9D2A8", both=False)
+            s.sheet("skin_fruit", shelf, 6, 3, color=lambda u, v, c=c: c * (1.25 if v > 0.85 else 0.7 + 0.4 * v), both=False)
+            s.sheet("skin_fruit", lambda u, v, f=shelf: np.array(f(u, v)) - [0, 0.028 * (1 - v ** 3), 0], 6, 1, color="#E9D2A8", both=False)
             for mat, ps in s.parts.items():
                 s.parts[mat] = [(p, np.where((n[:, 1:2] < 0) == (h == 0), -n, n), uv, col, idx) for h, (p, n, uv, col, idx) in enumerate(ps)]
             m.merge(s, (0, y0 + 0.075 * k, 0), ry(a1))
@@ -1867,7 +1881,7 @@ def wheel(m, at, rot=rz(-90)):
     b.tyre(m, at, 0, 0.55, 0.4, 1 if at[0] < 0 else -1, 18, tilt=rot)
 
 
-@piece(far=140)
+@lean(far=140, tol=0.0043, bevel=0.0062)
 def bw_crawler(m):
     """Six-wheeled ground hauler, 5.6 m long, in for repairs. Front at -Z, wheels on y=0."""
     for s in (-1, 1):  # ladder chassis, axles and springs
@@ -1877,12 +1891,12 @@ def bw_crawler(m):
     m.box("steel_dark", (1.8, 0.05, 5.2), (0, 0.985, 0), bevel=0.006)
     for z in (-1.8, 0, 1.8):
         m.rod("steel_dark", (-1.1, 0.55, z), (1.1, 0.55, z), 0.065, seg=20)
-        m.sphere("steel_dark", 0.17, (0, 0.55, z), seg=24, rings=12)
+        m.sphere("steel_dark", 0.17, (0, 0.55, z), seg=14, rings=8)
         for s in (-1, 1):
             wheel(m, (s * 1.21, 0.55, z))
-            a = np.linspace(-1, 1, 9)
+            a = np.linspace(-1, 1, 5)
             for k in range(3):  # leaf springs
-                m.tube("steel_satin", np.column_stack([0 * a + s * 0.62, 0.68 + 0.03 * k + 0.07 * a * a, z + (0.5 - 0.1 * (2 - k)) * a]), 0.014, 6)
+                m.tube("steel_satin", np.column_stack([0 * a + s * 0.62, 0.68 + 0.03 * k + 0.07 * a * a, z + (0.5 - 0.1 * (2 - k)) * a]), 0.014, 4)
             for e in (-0.5, 0.5):
                 m.box("steel_dark", (0.12, 0.1, 0.05), (s * 0.55, 0.77, z + e), bevel=0.006)
             m.box("steel_dark", (0.09, 0.12, 0.12), (s * 0.62, 0.62, z), bevel=0.008)
@@ -1980,7 +1994,7 @@ def bw_tyres(m):
 
 
 # ---- clinic
-@piece(far=80)
+@lean(far=80)
 def bw_sickbed(m):
     """Clinic bed on castors with a quilt, a drip and a monitor. Head at z=0, foot towards +Z."""
     for x in (-0.42, 0.42):
@@ -2001,7 +2015,7 @@ def bw_sickbed(m):
         m.prism("timber_pale", [(x * 0.86, 0.36 + (y - 0.3) * 0.86) for x, y in o], 0.034, (0, 0, z - 0.017), b.FRONT)
         m.prism("satin", [(-0.13, h - 0.13), (0.13, h - 0.13), (0.13, h - 0.09), (-0.13, h - 0.09)], 0.036, (0, 0, z - 0.018), b.FRONT, color=0.35)
     b.mattress(m, (0, 0.443, 1.055), 90, 1.96, 0.9, 0.13, "#D8D6D0")
-    pp.pillow(m, (0, 0.572, 0.34), 0, (0.62, 0.15, 0.4), "linen", 1.0, 3, 0.3)
+    b.bed_pillow(m, (0, 0.572, 0.34), 0, seed=3, dent=0.3)
     def lie(x, z):  # flat on the bed, down both sides
         e = 0.46
         if abs(x) <= e:
@@ -2070,16 +2084,16 @@ def bw_curtain(m):
         y = 0.22 + 1.90 * v
         w = 0.055 * (1.15 - 0.55 * v)
         return np.array([-1.13 + 2.26 * u + 0.012 * math.sin(u * 188.5 + 1), y + 0.012 * abs(math.sin(u * n * math.pi)) * (v > 0.97), w * math.sin(u * n * 2 * math.pi) + 0.01 * math.sin(u * 23 + 4 * v)])
-    m.sheet("cloth", cloth, 120, 12, color=lambda u, v: _rgb("#7F9C94") * (0.75 if v < 0.03 or v > 0.965 else 1.0), both=False)
+    m.sheet("cloth", cloth, 90, 4, color=lambda u, v: _rgb("#7F9C94") * (0.75 if v < 0.03 or v > 0.965 else 1.0), both=False)
     for i in range(n * 2):
         x = -1.13 + 2.26 * (i + 0.5) / (2 * n)
         a = np.linspace(0, 2 * math.pi, 13)
         m.tube("steel_clean", np.column_stack([0 * a + x, 2.176 + 0.04 * np.cos(a), 0.024 * np.sin(a)]), 0.0025, 5, caps=False) if i % 2 == 0 else None
-        m.rod("steel_clean", (x, 2.10, 0.0), (x, 2.138, 0.0), 0.0025, seg=6) if i % 2 == 0 else None
+        m.rod("steel_clean", (x, 2.10, 0.033 + 0.01 * math.sin(23 * (i + 0.5) / (2 * n) + 4)), (x, 2.138, 0.0), 0.0025, seg=6) if i % 2 == 0 else None
     m.collide((2.4, 2.2, 0.2), (0, 1.1, 0))
 
 
-@piece(far=80)
+@lean(far=80)
 def bw_theatre(m):
     """Operating table with a jointed lamp that hangs from the roof, 4.7 m up, and an instrument table beside it."""
     m.box("steel_dark", (0.56, 0.05, 1.1), (0, 0.025, 0), bevel=0.015)
@@ -2188,7 +2202,7 @@ def bw_lamp_post(m):
     m.collide((0.4, 6.0, 0.4), (0, 3.0, 0))
 
 
-@piece(far=400)
+@lean(far=400)
 def bw_wall_lamp(m):
     """Yard lamp on a bracket. The wall is the plane z=0 behind it and the lamp hangs 0.9 m out."""
     m.box("steel_dark", (0.16, 0.42, 0.6), (0, 0, -0.27), bevel=0.012)
@@ -2225,3 +2239,4 @@ grow_light(KIT.add("bw_grow_light_blue", Mesh(), 120), "lamp_cool", "white_panel
 
 for _m in KIT.pieces.values():
     b.grain(_m)
+THRIFT.__exit__()
