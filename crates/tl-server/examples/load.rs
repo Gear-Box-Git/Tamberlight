@@ -9,7 +9,8 @@
 //! `long` plays that many seconds of game time as fast as it can, saving to disk as the server does,
 //! and says how much memory it holds as it goes. Every five minutes one player leaves and returns.
 //! Scenes: `battle` is everyone's ship within 5 km, `fight` the same with every gun firing, `close`
-//! a fight within 500 m, `hall` everyone on foot on one pad at Vantry,
+//! a fight within 500 m, `hall` everyone on foot on one pad at Vantry, `gunfight` the same with
+//! guns in hand and every trigger held, one in four of them level and the rest over people's heads,
 //! `spread` groups of ten far apart, `join` just as they arrive.
 
 use glam::{DQuat, DVec3};
@@ -21,7 +22,7 @@ use std::{
     process::{Command, Stdio},
     time::{Duration, Instant},
 };
-use tl_core::{msg::*, ship::PilotInput, AccountId, FrameId, Pose, Tick, TxId, SNAPSHOT_HZ, TICK_HZ};
+use tl_core::{fight::*, msg::*, ship::PilotInput, AccountId, FrameId, Pose, Tick, TxId, SNAPSHOT_HZ, TICK_HZ};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::{MemoryStorage, Storage};
@@ -63,7 +64,7 @@ fn arrange<S: Storage>(game: &mut Game<S>, scene: &str, who: &[AccountId]) {
                 }
                 group + in_ball(&mut rng, 1_000.0)
             }
-            "hall" => {
+            "hall" | "gunfight" => {
                 // Standing in rows on pad 1 at Vantry, until there is a hall this big.
                 let hub = tl_sim::scene().iter().find(|b| b.name == "vantry").unwrap();
                 let (x, z) = (i % 10, i / 10);
@@ -85,6 +86,11 @@ fn fights(scene: &str) -> bool {
 
 fn control(scene: &str, i: usize, tick: Tick) -> Control {
     let t = tick.0 as f64 / 30.0 + i as f64;
+    if scene == "gunfight" {
+        // Let go now and then, as guns that fire once a pull need.
+        let pitch = if i % 4 == 0 { 0.0 } else { 0.6 };
+        return Control::Foot(FootInput { yaw: (t * 0.3).sin() * 3.0, pitch, gun: GunHold::Aiming, trigger: (tick.0 + i as u64) % 8 < 4, ..Default::default() });
+    }
     if scene == "hall" {
         let yaw = (t * 0.3).sin() * 3.0;
         return Control::Foot(FootInput { move_dir: DVec3::NEG_Z, yaw, ..Default::default() });
@@ -108,6 +114,15 @@ fn show(what: &str, mut ms: Vec<f64>) {
     println!("  {what:<10} mean {:8.2} ms   middle {:8.2}   99% {:8.2}   worst {:8.2}", ms.iter().sum::<f64>() / ms.len() as f64, at(0.5), at(0.99), at(1.0));
 }
 
+/// What a player asks for in a gunfight: a gun, and a full one every few seconds.
+fn arm(i: usize, tick: u64) -> Option<Action> {
+    match (tick + i as u64) % 150 {
+        0 => Some(Action::Fight(FightAction::Reload { round: RoundKind::default() })),
+        75 => Some(Action::Fight(FightAction::Draw { gun: Some(0) })),
+        _ => None,
+    }
+}
+
 /// A new world with everybody in place and in view of each other.
 fn begin_scene(scene: &str, who: &[AccountId]) -> Game<MemoryStorage> {
     let mut game = open(MemoryStorage::new());
@@ -120,6 +135,13 @@ fn begin_scene(scene: &str, who: &[AccountId]) -> Game<MemoryStorage> {
         game.step(|_, _| Control::None);
         for (i, a) in who.iter().enumerate() {
             game.request(*a, TxId(i as u128), ready()).unwrap();
+        }
+    }
+    if scene == "gunfight" {
+        game.turn_on(Preview::Fight).unwrap();
+        game.step(|_, _| Control::None);
+        for (i, a) in who.iter().enumerate() {
+            game.request(*a, TxId(i as u128), arm(0, 75).unwrap()).unwrap();
         }
     }
     let index: HashMap<_, _> = who.iter().enumerate().map(|(i, a)| (*a, i)).collect();
@@ -140,6 +162,7 @@ fn alone(scene: &str, players: usize, seconds: f64) {
     let (mut steps, mut snaps, mut whole, mut voices) = (vec![], vec![], vec![], vec![]);
     let (mut bytes, mut packets, mut seen, mut events) = (0, 0, 0, 0);
     let mut told = 0;
+    let (mut bursts, mut deaths, mut refused) = (0, 0, 0);
     let begin = Instant::now();
     while begin.elapsed().as_secs_f64() < seconds || steps.len() < 30 {
         if steps.len() % 450 == 449 {
@@ -147,14 +170,28 @@ fn alone(scene: &str, players: usize, seconds: f64) {
             game = begin_scene(scene, &who);
         }
         let t0 = Instant::now();
-        game.step(|a, t| control(scene, index[&a], t));
-        for (_, m) in game.take_out() {
-            events += 1;
-            if let ToClient::Combat(b) = m {
-                told += b.len();
+        if scene == "gunfight" {
+            for (i, a) in who.iter().enumerate() {
+                if let Some(ask) = arm(i, game.tick().0) {
+                    refused += u32::from(game.request(*a, TxId(rand::random()), ask).is_err());
+                }
             }
         }
+        game.step(|a, t| control(scene, index[&a], t));
+        let out = game.take_out();
         let step = t0.elapsed();
+        for (_, m) in out {
+            events += 1;
+            match &m {
+                ToClient::Combat(b) => told += b.len(),
+                ToClient::Event(GameEvent::Fight(e)) => {
+                    told += postcard::to_stdvec(&m).unwrap().len();
+                    bursts += u32::from(matches!(e, FightEvent::Shots { .. }));
+                    deaths += u32::from(matches!(e, FightEvent::Died { .. }));
+                }
+                _ => {}
+            }
+        }
         steps.push(step.as_secs_f64() * 1000.0);
         let mut snap_time = Duration::ZERO;
         if game.tick().0.is_multiple_of(u64::from(TICK_HZ / SNAPSHOT_HZ)) {
@@ -186,6 +223,9 @@ fn alone(scene: &str, players: usize, seconds: f64) {
     show("whole tick", whole);
     show("30 speak", voices);
     println!("  each player: {:.0} things and {:.1} packets a snapshot, {:.0} kbit/s, {:.1} messages/s, {:.0} kbit/s of combat", seen as f64 / sent, packets as f64 / sent, bytes as f64 / sent * f64::from(SNAPSHOT_HZ) * 8.0 / 1000.0, events as f64 / ticks / players as f64 * 30.0, told as f64 / ticks / players as f64 * 30.0 * 8.0 / 1000.0);
+    if scene == "gunfight" {
+        println!("  {:.1} bundles of shots each a second, {deaths} deaths, {refused} asks refused, in {:.0} s of play", f64::from(bursts) / ticks / players as f64 * 30.0, ticks / 30.0);
+    }
 }
 
 /// How long a save holds up the world, on this computer's disk.

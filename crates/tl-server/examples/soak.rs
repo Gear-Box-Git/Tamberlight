@@ -96,7 +96,7 @@ fn action(p: &Player, i: usize, ports: usize, bodies: &[Option<EntityId>], rng: 
         },
         14 if one.is_some() => {
             let (from, to) = if i % 5 == 4 { ("vantry.pad", "corrin.freight") } else { ("corrin.freight", "vantry.pad") };
-            let form = ContractForm { kind: "contract_haul".into(), about: "Soon, please".into(), count: 0, from: from.into(), to: to.into(), crates: vec![one.unwrap()], flat: 100, share_bp: 0, least_share: 0, costs: 0, bond: 0, hours: 1 };
+            let form = ContractForm { kind: "contract_haul".into(), about: "Soon, please".into(), count: 1, from: from.into(), to: to.into(), crates: vec![one.unwrap()], flat: 100, share_bp: 0, least_share: 0, costs: 0, bond: 0, hours: 1 };
             deal("post", DealAsk::Post(form))
         }
         15 => deal("pay", DealAsk::Pay { to: near, amount: 1 }),
