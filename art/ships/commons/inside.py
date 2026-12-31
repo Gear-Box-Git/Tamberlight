@@ -2,6 +2,7 @@
 import math
 import numpy as np
 from shipkit import Mesh, T, chain, fine, fittings as F, rot
+from shipkit.print import printed, _sheet
 from shipkit.mats import BLACK, BRASS, COPPER, DARK, GREY, RED, STEEL, YELLOW, pal
 from stray import patchwork as W
 from stray.patchwork import P
@@ -178,6 +179,26 @@ def long_seat(w=1.8):
     return m.join(P.rod((.22-w/2, 0, .42), (w/2-.22, 0, .42), .014, YELLOW, 8))
 
 
+size = _sheet.size
+
+
+def hung(rows, w, h):
+    """Notices from the Commons set over a board w by h, in rows from the top, on XZ facing -Y."""
+    m = Mesh()
+    for j, names in enumerate(rows):
+        ws = [size("commons", n)[0] for n in names]
+        gap = (w-sum(ws))/(len(ws)+1)
+        x = -w/2
+        for i, (n, e) in enumerate(zip(names, ws)):
+            x += gap
+            tall = size("commons", n)[1]
+            z = h/2-h*(j+.5)/len(rows)+.03*math.sin(i*2.3+j)
+            z = max(-h/2+tall/2+.02, min(h/2-tall/2-.02, z))
+            m.join(printed("commons", n, hold=("one", "two", "two", "four")[(i+j) % 4], lean=1-2*(i % 2), pins=i+j, shadow=False).turned("y", 3*math.sin(i*1.7+j*2)).at(x+e/2, 0, z))
+            x += e
+    return m
+
+
 def pinboard(w, h, felt, edge=OAK):
     """Empty notice board on XZ, its back at y = 0, facing -Y: felt in a wooden frame with a ledge for pins."""
     m = P.box(w, .02, h, pal(felt, .98), 0, (0, -.010, 0))
@@ -203,7 +224,9 @@ def trolley(drop, r=.25, w=.9):
         m.join(P.box(.02, .5, .26, DARK, .006, (s*.16, 0, .02)))
         for y in (-.17, .17):
             m.join(P.cyl(.05, .05, STEEL, 14).turned("y", 90).at(s*.10-.025, y, .078))
-    return m.join(P.box(.36, .5, .02, DARK, .004, (0, 0, -.07)))
+        for y in (-.17, .17):
+            m.join(P.rod((s*.17, y, .078), (s*.07, y, .078), .014, STEEL, 6))
+    return m.join(P.box(w+.24, max(.5, r*2.2), .02, DARK, .004, (0, 0, -.07)))
 
 
 def sprout(s, seed):
@@ -278,7 +301,7 @@ def bunk_curtain(c, seed, top):
 def suit(c, seed=0):
     """Pressure suit hanging from a hook 2.1 m up, facing -Y, y = 0 through its middle."""
     m = P.lathe([(.15, .86), (.205, .94), (.235, 1.38), (.22, 1.56), (.12, 1.65)], c, 18).moved(np.diag([1, .68, 1, 1.0]))
-    m.join(P.lathe([(.155, 1.63), (.15, 1.67)], STEEL, 20))
+    m.join(P.lathe([(.08, 1.634), (.155, 1.63), (.15, 1.67), (.10, 1.672)], STEEL, 16))
     m.join(P.lathe([(.14, 1.66), (.165, 1.74), (.160, 1.86), (.10, 1.96), (0, 1.985)], pal(W.CREAM, .4), 20))
     v = [(.172*math.sin(t), -.172*math.cos(t), z) for z in (1.73, 1.85) for t in np.linspace(-1.0, 1.0, 7)]
     m.add(v, [(i, i+1, i+8, i+7) for i in range(6)], pal("#2A2018", .12, .4), smooth=True)
@@ -286,7 +309,7 @@ def suit(c, seed=0):
     for s in (-1, 1):
         m.join(P.tube([(s*.19, 0, 1.52), (s*.29, -.01, 1.40), (s*.32, -.04, 1.16), (s*.31, -.09, .92)], .068, c, 12)).join(P.cyl(.074, .035, STEEL, 14).at(s*.31, -.085, .905))
         m.join(P.box(.085, .06, .15, DARK, .025, (s*.31, -.09, .84))).join(P.box(.03, .035, .09, DARK, .012, (s*.255, -.10, .86)))
-        m.join(P.tube([(s*.10, 0, .95), (s*.115, 0, .60), (s*.12, 0, .20)], .090, c, 12)).join(P.cyl(.096, .03, STEEL, 14).at(s*.12, 0, .24))
+        m.join(P.tube([(s*.10, 0, .95), (s*.115, 0, .60), (s*.12, 0, .12)], .090, c, 12)).join(P.cyl(.096, .03, STEEL, 14).at(s*.12, 0, .24))
         m.join(P.box(.15, .29, .10, DARK, .035, (s*.12, -.04, .085))).join(P.box(.155, .30, .03, "rubber", .008, (s*.12, -.04, .018)))
         m.join(P.tube([(s*.10, .17, 1.45), (s*.20, .04, 1.58), (s*.09, -.155, 1.42)], .014, BLACK, 6))
     m.join(P.box(.32, .15, .52, pal(W.GREYP, .6), .03, (0, .20, 1.32))).join(P.box(.19, .05, .13, DARK, .012, (0, -.165, 1.36)))
@@ -299,7 +322,7 @@ def globe(r, c, ring=False):
     """Painted ball on a thread, its middle at z = 0."""
     m = P.lathe([(r*math.sin(t), -r*math.cos(t)) for t in np.linspace(0, math.pi, 9)], pal(c, .7), 20)
     if ring:
-        m.join(P.lathe([(r*1.35, -.004), (r*1.8, -.004), (r*1.8, .004), (r*1.35, .004), (r*1.35, -.004)], pal(W.CREAM), 24).turned("x", 18))
+        m.join(P.rod((-r*1.5, 0, 0), (r*1.5, 0, 0), .004, STEEL, 5)).join(P.lathe([(r*1.35, -.004), (r*1.8, -.004), (r*1.8, .004), (r*1.35, .004), (r*1.35, -.004)], pal(W.CREAM), 24).turned("x", 18))
     return m
 
 
@@ -314,7 +337,7 @@ def garment(c, long=False):
 
 def big_tank(r, L, c, bands=3):
     """Tank on its side along Y in cradles, bottom near z = 0.4, its gauge and outlet to starboard."""
-    m = P.lathe([(0, 0), (r*.45, .05), (r*.80, .18), (r*.96, .40), (r, .62), (r, L-.62), (r*.96, L-.40), (r*.80, L-.18), (r*.45, L-.05), (0, L)], pal(c, .5), 48).turned("x", -90).at(0, -L/2, r+.4)
+    m = P.lathe([(0, 0), (r*.45, .05), (r*.80, .18), (r*.96, .40), (r, .62), (r, L-.62), (r*.96, L-.40), (r*.80, L-.18), (r*.45, L-.05), (0, L)], pal(c, .5), 36).turned("x", -90).at(0, -L/2, r+.4)
     for k in range(bands):
         y = -L/2+.8+(L-1.6)*k/(bands-1)
         m.join(P.lathe([(r-.012, -.06), (r+.025, -.06), (r+.025, .06), (r-.012, .06)], STEEL, 32).turned("x", 90).at(0, y, r+.4))
@@ -322,7 +345,7 @@ def big_tank(r, L, c, bands=3):
         m.join(P.slab([(r*.95, 0), *[(a, b) for a, b in arc[::-1]], (-r*.95, 0)], -.07, .07, YELLOW).turned("x", 90).at(0, y, 0))
         m.join(P.box(r*2.1, .34, .03, DARK, .004, (0, y, .015)))
     for k in (.3, .7):                                       # weld seams between the bands
-        m.join(P.lathe([(r-.003, -.014), (r+.007, 0), (r-.003, .014)], W.BEAD, 48).turned("x", 90).at(0, -L/2+L*k, r+.4))
+        m.join(P.lathe([(r-.003, -.014), (r+.007, 0), (r-.003, .014)], W.BEAD, 36).turned("x", 90).at(0, -L/2+L*k, r+.4))
     m.join(P.lathe([(.30, -.05), (.30, .05), (.36, .05), (.36, .08), (0, .08)], STEEL, 24).at(0, 0, 2*r+.4)).join(W.bolts([(.33*math.cos(t), .33*math.sin(t), 2*r+.48) for t in np.linspace(0, 6.283, 11)[:-1]], .016, .014))
     m.join(W._face(W.gauge(.12, 30)).turned("z", 90).at(r+.02, .5, r+.4)).join(P.box(.06, .5, .22, DARK, .01, (r+.005, .62, r+.4)))
     y = -L/2+1.6
@@ -332,7 +355,7 @@ def big_tank(r, L, c, bands=3):
 
 def furnace(r, h, top):
     """Smelting furnace facing +X: riveted shell, fire door on hinges, blower, thermocouples, flue to the ceiling at `top`."""
-    m = P.lathe([(r*1.12, 0), (r*1.12, .26), (r*1.02, .30), (r, .34), (r, h-.8), (r*.93, h-.66), (.66, h-.05), (.62, h), (.62, top)], pal(W.RUST, .75, .2), 48)
+    m = P.lathe([(r*1.12, 0), (r*1.12, .26), (r*1.02, .30), (r, .34), (r, h-.8), (r*.93, h-.66), (.66, h-.05), (.62, h), (.62, top)], pal(W.RUST, .75, .2), 36)
     m.join(W.collar(.62, DARK).turned("x", 180).at(z=top))
     for z in (.9, 1.8, h-.9):
         m.join(P.lathe([(r-.002, -.06), (r+.03, -.06), (r+.03, .06), (r-.002, .06)], DARK, 48).at(z=z))
@@ -414,7 +437,7 @@ def counter(w, d, c):
         m.join(P.box(.04, d-.04, .86, pal(c, .6), .004, (s*(w/2-.02), 0, .52)))
     m.join(P.box(w-.06, .02, .86, pal(c, .6), 0, (0, d/2-.02, .52))).join(P.box(w-.08, d-.12, .10, DARK, 0, (0, 0, .05)))
     m.join(P.box(w+.16, d+.15, .045, "bare", .008, (0, 0, .972)))
-    return m.join(P.rod((-w/2, -d/2-.05, .22), (w/2, -d/2-.05, .22), .018, BRASS, 10)).join(P.box(w, .05, .012, BRASS, 0, (0, -d/2-.025, .20)))
+    return m.join(P.rod((-w/2, -d/2-.05, .22), (w/2, -d/2-.05, .22), .018, BRASS, 10)).join(P.cyl(.026, .012, BRASS, 10).turned("y", 90).at(w/2-.004, -d/2-.05, .22)).join(P.cyl(.026, .012, BRASS, 10).turned("y", 90).at(-w/2-.008, -d/2-.05, .22)).join(P.box(w, .05, .012, BRASS, 0, (0, -d/2-.025, .20)))
 
 
 def stall_wall():
@@ -493,7 +516,8 @@ def hold(ship, sh, f):
         y = 41-k*4.6
         h = 12.2*(STAIR[1]-y)/(STAIR[1]-STAIR[0])
         for sg in (-1, 1):
-            ins.join(P.rod((STAIR[2]+sg*.6, y, z), (STAIR[2]+sg*.6, y, z+h-.2), .06, YELLOW, 12)).join(P.box(.24, .24, .014, DARK, .003, (STAIR[2]+sg*.6, y, z+.007)))
+            ins.join(P.rod((STAIR[2]+sg*.6, y, z), (STAIR[2]+sg*.6, y, z+h-.03), .06, YELLOW, 12)).join(P.box(.24, .24, .014, DARK, .003, (STAIR[2]+sg*.6, y, z+.007)))
+        ins.join(P.box(1.36, .12, .10, YELLOW, .006, (STAIR[2], y, z+h-.09)))
         ship.solid((STAIR[2], y, z+min(h, 2)/2), (1.3, .15, min(h, 2.0)))
     # cargo: slots painted on the floor in blocks, a few stacks left standing
     cols = (W.GREEN, W.ORANGE, W.CREAM, W.BLUE, W.SLATE)
@@ -510,7 +534,7 @@ def hold(ship, sh, f):
                     ins.join(W.crate(cols[n % 5]).at(*p))
                     hh = 1.2
                     if n % 2:
-                        ins.join(W.crate(cols[(n+2) % 5]).turned("z", 4).at(p[0], p[1], z+1.19))
+                        ins.join(W.crate(cols[(n+2) % 5]).turned("z", 4).at(p[0], p[1], z+1.15))
                         hh = 2.4
                     ship.solid((p[0], p[1], z+hh/2), (1.2, 1.2, hh), kind="furniture")
                 else:
@@ -564,7 +588,9 @@ def gallery(ship, sh, f):
     for y, use, c, w, h, kind in ((-9.7, "tanks", W.OCHRE, 2.6, 2.4, "tanks"), (-3.5, "cooler", W.TEAL, 3.4, 2.9, "cooler"), (8.9, "shield", W.SLATE, 3.4, 3.0, "coil"), (15.1, "air_plant", W.CREAM, 3.0, 2.6, "air")):
         f.wall(W.machine(w, 1.3, h, pal(c), int(y)+20, kind), "+x", y, w, 1.35, h)
         f.term(use, "+x", y, 1.55)
-        ins.join(sh.plate(use).turned("z", -90).at(5.49, y, z+h+.75))
+        ins.join(sh.plate(use).turned("z", -90).at(5.47, y, z+h+.75))
+        for s in (-1, 1):                                    # bolted to the pipes behind it
+            ins.join(P.box(.07, .34, .05, STEEL, .003, (5.515, y+s*.70, z+h+.75)))
         for s in (-1, 1):
             ins.join(W.pipes([(5.6, y+s*.70, z+h-.01), (5.6, y+s*.70, f.z[1]-.005)], 2, .08, .22, int(y+9) % 6, (0, s, 0)))
     f.wall(W.bench(2.0, 9), "-y", 0, 2.0, .7, 1.0)
@@ -643,7 +669,10 @@ def street(ship, sh):
                           (1.5, -1, W.locker(.9, 2.0, .4, pal(W.BLUE), 2), .9, 2.0)):
         ins.join(m, chain(T(s*3.95, y, 0), rot("z", -90*s)))
         ship.solid((s*3.75, y, h/2), (.4, w, h), kind="furniture")
-    ins.join(pinboard(4.4, 1.4, "#6F6A4E").turned("z", -90).at(3.985, -38.5, 1.75))
+    board = pinboard(4.4, 1.4, "#6F6A4E")
+    board.join(hung((("council", "goat", "quilt", "barber", "union", "lessons", "swap_boots", "dance", "lost_hen", "stove_rota"),
+                     ("band", "bed_free", "poem", "baby", "trade_seed", "safety_fire", "found_teeth", "noise")), 4.3, 1.36).at(0, -.0205, 0))
+    ins.join(board.turned("z", -90).at(3.985, -38.5, 1.75))
     ship.term("term_board", (3.7, -38.5, 1.5), "job_board", (-1, 0, 0))
     # welded portals, one crooked yellow family from end to end
     busy = [r.door for r in SHEDS]+[q for r in SHEDS for q, *_ in fronts(r)]+[-39.9, -38.5, -37.1, 8.5, -6.9, 20.8, 1.5]+[STAIR[0]+k for k in range(1, 10)]
@@ -670,7 +699,7 @@ def street(ship, sh):
     # strings of bulbs and bunting, pipes under the eaves
     for k in range(12):
         y = a+3+(b-a-6)*k/11
-        p = [(-3.9+7.8*j/12, y+math.sin(k)*1.2*j/12, c-.55-.75*math.sin(math.pi*j/12)) for j in range(13)]
+        p = [(-3.985+7.97*j/12, y+math.sin(k)*1.2*j/12, c-.55-.75*math.sin(math.pi*j/12)) for j in range(13)]
         ins.join(P.tube(p, .012, BLACK, 4))
         for j, q in enumerate(p[1:-1]):
             if k % 2:
@@ -748,9 +777,10 @@ def stairs(ship, sh):
             ship.solid((e, (ya+yb)/2, z+.52), (.05, yb-ya, 1.04))
     for k, (px, z) in enumerate(((.9, 1.55), (-1.9, 1.55), (1.8, 4.97), (.4, 5.80), (-1.0, 6.65))):   # frames for posters, at eye level all the way up
         ins.join(pinboard(1.0, .7, ("#6F6A4E", "#5C6B66", "#7A5140", "#5C7078", "#6F6A4E")[k], (OAK, YELLOW, STEEL, pal(W.TEAL), OAK)[k]).at(px, y1, z))
+        ins.join(printed("commons", ("p_union", "p_soup", "p_strike", "p_garden", "p_lamp")[k], hold="flat", scale=.985, shadow=False).at(px, y1-.0205, z))
     ins.join(W.plant(2.0, 2).at(3.6, y1-.4, 3)).join(W.plant(2.2, 5).at(-3.6, y1-.4, 6)).join(W.plant(1.8, 7).at(-3.5, y1-.5, 0))
     ins.join(sh.plate("bridge").at(-.4, y1-.014, 2.6)).join(sh.plate("bridge").at(1.2, y1-.014, 10.6))
-    ins.join(W.pipes([(-3.8, y0+.2, .1), (-3.8, y0+.2, h-.1)], 3, .07, .2, 0, (1, 0, 0)))
+    ins.join(W.pipes([(-3.8, y0+1.7, .1), (-3.8, y0+1.7, h-.1)], 3, .07, .2, 0, (0, 1, 0), wall=(-.2, 0, 0), every=3))
     for k, (px, z) in enumerate(((0, 2.9), (0, 5.8), (0, h), (3, 5.9))):
         if k in (2, 3):
             W.light(ship, f"stairs_{k}", px, (y0+y1)/2, z if k == 2 else h, True, 2.4, 13)
@@ -774,7 +804,9 @@ def bridge(ship, sh, f):
     ins.join(P.box(2.0, 1.0, .010, pal("#5C6B66", .8), .003, (-1.2, 66.2, z+.765)))
     for sg in (-1, 1):                                       # brass rule and parallel bar on the chart glass
         ins.join(P.box(1.9, .03, .008, BRASS, .002, (-1.2, 66.2+sg*.42, z+.774)))
-    ins.join(P.box(.6, .045, .010, OAK, .002).turned("z", 24).at(-1.5, 66.2, z+.776)).join(W.mug(W.ORANGE).at(-.3, 66.5, z+.771))
+    for n, x, y, t in (("fix_list", -1.75, 66.16, 7), ("water_days", -1.25, 66.22, -12)):
+        ins.join(printed("commons", n, hold="lying", curl=.004, shadow=False).turned("x", -90).turned("z", t).at(x, y, z+.7708))
+    ins.join(P.box(.6, .045, .010, OAK, .002).turned("z", 24).at(-.80, 66.05, z+.7752)).join(W.mug(W.ORANGE).at(-.3, 66.5, z+.771))
     ins.join(rug(3.4, 2.4, W.RUST).at(-1.2, 66.2, z))
     f.wall(W.locker(1.2, 1.95, .45, pal(W.GREEN), 2), "-y", -4.2, 1.2, .46, 1.95)
     f.wall(W.shelf(1.6, 1.9, .4, 21), "-y", -2.5, 1.6, .4, 1.9)
@@ -818,7 +850,7 @@ def room_workshop(ship, sh, f, r):
     for k in range(4):
         f.wall(W.machine(1.4, .8, 1.0, pal((W.TEAL, W.ORANGE, W.SLATE, W.GREEN)[k]), k+30), far, 41.4+k*3.6, 1.4, .82, 1.0)
     # an engine bell on a stand, half rebuilt
-    bell = W.nozzle(1.25, 1.9, .34, COPPER, 48).at(z=.80)
+    bell = W.nozzle(1.25, 1.9, .34, COPPER, 36).at(z=.80)
     bell.join(P.lathe([(.44, 0), (.62, .10), (.66, .30), (.66, .62), (.70, .62), (.70, .70), (.55, .78), (.30, .84), (0, .86)], STEEL, 32).at(z=2.62))
     bell.join(W.bolts([(.68*math.cos(t), .68*math.sin(t), 3.32) for t in np.linspace(0, 6.283, 13)[:-1]], .02, .018))
     for k in range(3):                                       # feed pipes, one still open to the ring main
@@ -864,7 +896,7 @@ def room_foundry(ship, sh, f, r):
             g.join(P.tube([(sg*.24, -.12, .20), (sg*.31, -.12, .20), (sg*.31, .12, .20), (sg*.24, .12, .20)], .012, STEEL, 8, .03))
         f.at(g, -10.0+k*.8, 47.4-k*.2, 0, (.5, 1.0, .34))
     for k in range(18):
-        ins.join(P.slab([(-.12, 0), (.12, 0), (.09, .13), (-.09, .13)], -.35, .35, (COPPER, STEEL, BRASS)[k % 3]).turned("x", 90).at(-12.6+(k % 3)*.3, 45.4+(k//9)*.9, .05+.133*(k % 9//3)))
+        ins.join(P.slab([(-.12, 0), (.12, 0), (.09, .13), (-.09, .13)], -.35, .35, (COPPER, STEEL, BRASS)[k % 3]).turned("x", 90).at(-12.6+(k % 3)*.3, 45.4+(k//9)*.9, .046+.131*(k % 9//3)))
     for y in (45.15, 45.65, 46.05, 46.55):                   # bearers under the ingots
         ins.join(P.box(.95, .08, .05, OAK, .004, (-12.3, y, .025)))
     ship.solid((-12.3, 45.8, .3), (.9, 1.7, .6), kind="furniture")
@@ -918,7 +950,7 @@ def room_clinic(ship, sh, f, r):
     f.wall(W.machine(1.4, .6, 1.7, pal(W.CREAM), 41), far, 12.6, 1.4, .62, 1.8)
     f.at(W.stool(W.TEAL), 8.8, 14.6, 0, (.4, .4, .5))
     x, y = 7.5, r.y1-2.9                                     # lamp on a jointed arm over the middle bed's foot
-    lamp = P.lathe([(.10, .16), (.34, .10), (.44, .02), (.44, 0), (.41, 0), (.33, .05), (0, .06)], WHITE, 32).join(P.lathe([(.40, .004), (0, .004)], WHITE, 28).flipped())
+    lamp = P.lathe([(0, .165), (.10, .16), (.34, .10), (.44, .02), (.44, 0), (.41, 0), (.33, .05), (0, .06)], WHITE, 32).join(P.lathe([(.40, .004), (0, .004)], WHITE, 28).flipped())
     for k in range(7):
         q = .25*(k > 0)
         lamp.join(P.cyl(.075, .012, "light", 16).at(q*math.cos(k*1.047), q*math.sin(k*1.047), -.006))
@@ -1017,6 +1049,8 @@ def room_stores(ship, sh, f, r):
 def room_garden(ship, sh, f, r):
     ins = ship.inside
     far, near = walls(r)
+    q = [(-4.12, r.y0-.3, r.h-.02), (-4.12, r.y1+.3, r.h-.02), (-4.12, r.y1+.3, r.h+.36), (-4.12, r.y0-.3, r.h+.36)]
+    ins.add(q, [(3, 2, 1, 0)], pal(W.CREAM))                 # closes the eaves, which the glass roof leaves in sight
     for i, x in enumerate((-11.6, -8.6, -5.6)):
         for k in range(3):
             y = 5.6+k*6.4

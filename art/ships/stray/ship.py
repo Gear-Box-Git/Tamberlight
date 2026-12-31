@@ -6,6 +6,7 @@ Sizes, feet and engines follow data/ships/stray.ron.
 """
 import functools
 import numpy as np
+from shipkit.print import printed
 from shipkit import Atlas, Hull, Mesh, Ship, T, chain, detail, fine, fittings as F, parts, prims as P, rooms, rot
 from shipkit.mats import BLACK, COPPER, DARK, GREY, RED, STEEL, YELLOW, pal
 from . import patchwork as W
@@ -72,7 +73,7 @@ def outside(ship, hull, sh, skin):
     if fine():
         for q in (.42, .58):                                 # wipers: spindle, arm and blade
             a, b = np.array(HULL.point(9.22, q, .02)), np.array(HULL.point(8.62, q+.012, .035))
-            out.join(P.rod(a, b, .009, STEEL, 8)).join(P.cyl(.03, .05, DARK, 14).moved(P.between(HULL.point(9.22, q, -.01), HULL.point(9.22, q, 1))))
+            out.join(P.rod(a, b, .009, STEEL, 8)).join(P.cyl(.03, .08, DARK, 14).moved(P.between(HULL.point(9.22, q, -.04), HULL.point(9.22, q, 1))))
             out.join(P.tube([HULL.point(s, q+.020*(s-8.62)/.4-.004, .016) for s in np.linspace(8.45, 8.95, 6)], .008, BLACK, 8))
         skin_say = lambda *a, **k: out.join(skin.say(*a, **k))
         skin_say("SMALL THANKS", 6.62, -.03, .15, pal(W.RUST, .5), .092, seed=1, back=W.CREAM, pad=.035)
@@ -175,7 +176,7 @@ def engines(ship, sh):
                 else:
                     g = P.lathe([(.718, -.035), (.746, -.030), (.746, .030), (.718, .035)], pal(W.RUST), 7+1, smooth=False).turned("z", 22.5)
                     out.join(g, chain(T(x, y(s), PZ), turn))
-                out.join(P.box(.05, .09, .06, DARK, .006, (x+sg*(.735 if k == 1 else .72), y(s), PZ)))                          # clamp screw
+                out.join(P.box(.05, .09, .06, DARK, .006, (x+sg*(.700 if k == 1 else .72), y(s), PZ)))                          # clamp screw
             z = PZ+(.665 if k == 1 else .69)
             out.join(W.hatch(.5, .62, W.CREAM if k == 1 else W.GREEN).turned("z", 90).at(x+sg*.02, y(2.86) if k == 2 else y(1.85), z-.004))
             for s, h, w in ((2.0, .34, .5), (2.95, .30, .30)):                                                                     # service doors facing whoever stands beside it
@@ -218,7 +219,7 @@ def lifts(ship, sh):
         out.join(P.box(.585, .845, .02, DARK, 0, (bx, y(s), z+.222)))
         out.join((parts.bell(.29, .26, .4, 40) if fine() else P.bell(.29, .26, .4, hoops=2, n=24)).at(x, y(s), z))
         if fine():
-            out.join(P.lathe([(.27, -.012), (.27, 0), (.17, 0)], STEEL, 32).at(x, y(s), z+.211)).join(W.bolts(parts.round_about(.245, 10), .011, .010).turned("x", 180).at(x, y(s), z+.200))
+            out.join(P.lathe([(.27, -.012), (.27, 0), (.17, 0)], STEEL, 32).at(x, y(s), z+.211)).join(W.bolts(parts.round_about(.245, 10), .011, .010).turned("x", 180).at(x, y(s), z+.2115))
             out.join(W.hatch(.40, .56, (W.CREAM, W.SLATE, W.ORANGE, W.GREEN)[i]).turned("z", 90).at(bx, y(s), z+.832))
             for e in (-.32, .32):                            # straps that hang the box on the hull
                 out.join(P.box(.62, .06, .012, STEEL, .002, (bx-sg*.02, y(s+e), z+.840))).join(P.box(.012, .06, .60, STEEL, .002, (bx+sg*.308, y(s+e), z+.53)))
@@ -351,7 +352,7 @@ def entry(ship):
         leaf.join(g.join(inner).at(*back))
     ship.moves(leaf, "door_entry", turn=-100, axis="y", end=.6)
     x0 = HULL.half_width(5.2, FLOOR)-.02
-    W.airstair(ship, "step_entry", (x0, y(5.2), FLOOR), GROUND, .8, 1.75, "door_entry", rail=.5, wire=STEEL)
+    W.airstair(ship, "step_entry", (x0, y(5.2), FLOOR), GROUND, .72, 1.75, "door_entry", rail=.5, wire=STEEL)
     ship.door("door_entry", (x0, y(5.2), FLOOR), (.88, 2.02), ("cabin", "outside"), airtight=True, seconds=3)
     ship.solid((1.46, y(5.2), 0), (.12, .9, 2.0), door="door_entry")
     ship.solid((1.36, y(5.2), FLOOR-.06), (.3, .9, .12), kind="floor")
@@ -417,6 +418,7 @@ def walls(ship):
     p.plate(4.45, 5.0, .15, .75, pal(W.ORANGE, .6))
     p.plate(6.40, 7.45, -.88, -.42, pal(W.CREAM, .6))
     kit["bunk", True].plate(3.62, 4.05, -.1, .5, pal(W.GREYP, .55, .2))
+    kit["bunk", True].box(3.835, .2, printed("patchwork", "w_paint", hold="four", lean=2), .012)
     c.conduit(.88, .011, 2, 5.90, 7.55)
     p.conduit(.92, .011, 2, 5.90, 7.55)
     c.box(6.05, .22, power_box())
@@ -454,7 +456,7 @@ def cabin(ship):
     ins = ship.inside
     # the helm: pilot left, one spare seat
     W.helm(ship, -.5, y(7.35), FLOOR, lift=.2, style=(YELLOW, pal(W.GREEN, .9), "leather"))
-    ins.join(P.seat(STEEL, pal(W.ORANGE, .9), "canvas").at(.68, y(7.15), FLOOR))
+    ins.join(W.pilot_seat(STEEL, pal(W.ORANGE, .9), "canvas").at(.68, y(7.15), FLOOR))
     ship.solid((.68, y(7.1), FLOOR+.3), (.56, .56, .6), kind="furniture")
     ship.seat("seat_tow", (.68, y(7.15), FLOOR+.52), (.68, y(7.23), FLOOR+1.24), "engineer")
     W.put(ship, W.console(.9, pal(W.ORANGE), seed=9), .74, y(8.13), FLOOR, 0, (.9, .5, .8))
@@ -463,7 +465,8 @@ def cabin(ship):
     # left wall: galley the size of a suitcase, and a locker
     W.against(ship, W.galley(1.0, pal(W.TEAL, .6), False), -1.34, y(5.56), FLOOR, 90, (1.0, .6, .9))
     ins.join(W.plant(.62, 1).at(-1.16, y(5.16), FLOOR+.878))
-    W.against(ship, W.locker(.6, 1.8, .36, pal(W.GREEN, .6)), -1.33, y(4.70), FLOOR, 90, (.6, .38, 1.8))
+    lock = W.locker(.6, 1.8, .36, pal(W.GREEN, .6)).join(printed("patchwork", "w_part", hold="tape", lean=-2).at(-.05, -.3588, 1.27))
+    W.against(ship, lock, -1.33, y(4.70), FLOOR, 90, (.6, .38, 1.8))
     ship.term("term_locker", (-1.0, y(4.72), 0), "locker", (1, 0, 0))
     ins.join(W.pipes([(-.95, y(4.36), CEIL-.10), (-.95, y(7.30), CEIL-.10), (-.95, y(7.30), CEIL)], 3, .022, .075, 0, (1, 0, 0), wall=(0, 0, .10)))
     for k, x in enumerate((-.15, .1, .3)):                   # things that hang and swing

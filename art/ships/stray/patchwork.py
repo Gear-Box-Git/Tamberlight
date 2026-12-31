@@ -325,7 +325,10 @@ class Plating:
                     for x in np.arange(s0+.04, s1-.03, rivets):
                         for q in (q0+.035/per, q1-.035/per):
                             if not self._inside(x, q, .05):
-                                m.join(self.on(rivet(), float(x), q))
+                                a, e = max(v for v in s_lines if v <= x+1e-9), min(v for v in s_lines if v >= x-1e-9)
+                                f = (x-a)/(e-a) if e > a else 0
+                                sag = np.linalg.norm(np.array(H.point(float(x), q))-(np.array(H.point(float(a), q))*(1-f)+np.array(H.point(float(e), q))*f))
+                                m.join(self.on(rivet(), float(x), q, -float(sag)))
             if round(s0, 4) not in self.joins:
                 self.strip(m, b, 1-b, s0, "q")
         for q in (b, 1-b):                                    # edge strip over the last row of tiles
@@ -638,7 +641,7 @@ def winch(w=.7, r=.24, frame=YELLOW):
         m.join(P.cyl(r*.24, .05, STEEL, 20, bevel=.006).turned("y", 90*s).at(s*(w/2+.03), 0, zc))
         for y in (-r*.8, r*.8):
             m.join(bolts([(s*(w/2+.065), y, .014)], .012, .012)) if full else None
-    m.join(P.rod((-w/2, r*.80, .10), (w/2, r*.80, .10), .018, frame, 10))
+    m.join(P.rod((-w/2, r*.80, .10), (w/2, r*.80, .10), .018, frame, 10)).join(P.rod((-w/2-.03, 0, zc), (w/2+.03, 0, zc), r*.17, STEEL, 10))
     x = w/2+.03                                               # gear case and motor on the starboard side
     m.join(P.box(.13, r*1.5, r*1.7, RED, .02, (x+.075, 0, zc*.92)))
     fins = [(.7, 0)]+[q for i in range(7 if LEAN < 2 else 3) for q in ((1.0, .06+i*.055), (1.0, .075+i*.055), (.86, .08+i*.055), (.86, .11+i*.055))]+[(.95, .46), (.8, .49), (0, .49)]
@@ -660,7 +663,7 @@ def hook(drop=.6):
     z = -drop-.12
     for y in (-.05, .05):                                     # sheave between two cheeks
         m.join(P.slab(P.rounded(.22, .30, .07), -.006, .006, RED).turned("x", 90).at(0, y, z))
-    m.join(P.lathe([(.05, -.02), (.10, -.03), (.085, 0), (.10, .03), (.05, .02)], STEEL, 24).turned("x", 90).at(0, 0, z+.03))
+    m.join(P.lathe([(.022, -.02), (.10, -.03), (.085, 0), (.10, .03), (.022, .02)], STEEL, 24).turned("x", 90).at(0, 0, z+.03))
     m.join(P.cyl(.025, .14, STEEL, 14).turned("x", 90).at(0, .07, z+.03)).join(P.box(.07, .08, .05, DARK, .01, (0, 0, z-.15)))
     p = [(0, 0, z-.14), (0, 0, z-.24)]+[(-.012-.085*math.sin(t), 0, z-.32-.085*math.cos(t)) for t in np.linspace(math.radians(160), math.radians(-105), fair)]
     m.join(P.tube(p, .024, STEEL, 10)).join(P.cyl(.03, .02, STEEL, 12).at(p[-1][0]-.0, 0, p[-1][2]-.01))
@@ -981,34 +984,39 @@ def stair(ship, foot, top, width, side=YELLOW, rails=True, where=None, group=Non
     return n
 
 
-def airstair(ship, name, sill, ground, width, run, group, start=.35, rail=.6, wire=YELLOW):
-    """Steps in a starboard doorway that swing down, then slide out to twice the length. sill: (x, y, floor height).
+def airstair(ship, name, sill, ground, width, run, group, start=.35, rail=.6, wire=YELLOW, parts=2, back=.38):
+    """Steps in a starboard doorway: they roll out over the sill, swing down, then slide out to their full length.
+    sill: (x, y, floor height). parts: flights, each a little narrower. back: how far inside the skin they stand when stowed.
     People walk up slopes of 45 degrees at most, so run must be no shorter than the drop."""
     x, y, z = sill
-    rise = z-ground
-    k = math.ceil(rise/2/.17)                                # low steps: two of them ahead still count as a step up, not a wall
+    x, rise = x+.03, z-ground
+    a, h, L = run/parts, rise/parts, math.hypot(run, rise)
+    k = math.ceil(h/.17)                                     # low steps: two of them ahead still count as a step up, not a wall
+    along, out = np.array([run, 0, -rise])/L, np.array([rise, 0, run])/L
     turn = 180-math.degrees(math.atan2(run, rise))+2
-    # stowed, the top step stands .26 m further in than it does when open, clear of the door leaf: that fixes the pivot
-    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
-    px, pz = np.linalg.solve([[1-c, s], [-s, 1-c]], [-.26, .06])
-    up = ship.part(name, (x+px, y, z+pz), where="outside")
-    lo = ship.part(name+"_lower", (x+run/2, y, z-rise/2), where="outside", parent=name)
-    for part, dx, dz, w in ((up, -px, -pz, width), (lo, 0, 0, width-.1)):
-        m = P.steps(rise/2, run/2, w, k, rails=False).at(0, -run/2, -rise/2).turned("z", 90)     # climbs inboard to its pivot
+    lift, span, made = .06, 1-start, []                      # the hinge stands this far above the sill
+    for j in range(parts):
+        at = (x, y, z+lift) if not j else (x+a*j, y, z-h*j)
+        part, w = ship.part(name+("", "_lower", "_last")[j], at, where="outside", parent=made[-1].name if made else None), width-.1*j
+        m = P.steps(h, a, w, k, rails=False).at(0, -a, -h).turned("z", 90)     # climbs inboard to its pivot
         if fine():
-            for sg in (-1, 1):                               # handrail bolted to the side plates
-                e = sg*(w/2+.045)
-                q = [(.06, e, -.06*rise/run-.02), (.06, e, rail), (run/2-.06, e, rail-rise/2+.12*rise/run), (run/2-.06, e, -rise/2+.04)]
+            for sg in (-1, 1):                               # handrail bolted to the side plates, short of the hinge so that it folds clear of the floor
+                e = sg*(w/2+.042)
+                q = [(.52, e, -.52*h/a-.02), (.34, e, rail-.34*h/a), (a-.06, e, rail-h+.06*h/a), (a-.06, e, -h+.04)]
                 m.join(P.tube(q, .015, wire, 10, .05))
-                for a, _, b in (q[0], q[3]):
-                    m.join(P.box(.05, .012, .07, wire, .002, (a, sg*(w/2+.044), b))).join(P.cyl(.009, .008, DARK, 6).turned("x", -90*sg).at(a, sg*(w/2+.050), b-.02))
-        part.join(m.at(dx, 0, dz))
-    span = 1-start
-    ship.moves(up, group, turn=turn, axis="y", start=start, end=start+.65*span, rest=1)
-    ship.moves(lo, group, slide=math.hypot(run, rise)/2, axis=(run, 0, -rise), start=start+.5*span, end=1, rest=1)
-    n = 2*k
+                for u, _, v in (q[0], q[3]):
+                    m.join(P.box(.05, .012, .07, wire, .002, (u, sg*(w/2+.041), v))).join(P.cyl(.009, .008, DARK, 6).turned("x", -90*sg).at(u, sg*(w/2+.047), v-.02))
+        part.join(m.at(0, 0, 0 if j else -lift))
+        made.append(part)
+        if not j:
+            ship.moves(part, group, slide=back, axis=(1, 0, 0), start=start, end=start+.25*span, rest=1)
+            ship.moves(part, group, turn=turn, axis="y", start=start+.25*span, end=start+.7*span, rest=1)
+        else:                                                # stowed, each flight lies under the one it slides from
+            go = along*L/parts+out*.045
+            ship.moves(part, group, slide=np.linalg.norm(go), axis=go, start=start+.6*span, end=1, rest=1)
+    n = parts*k
     for i in range(n):
-        ship.solid((x+run*(n-i-.5)/n, y, ground+rise*(i+1)/n-.03), (run/n+.03, width-.1*(i < k), .06), kind="ramp", door=group, when="open")
+        ship.solid((x+run*(n-i-.5)/n, y, ground+rise*(i+1)/n-.03), (run/n+.03, width-.1*(parts-1-i//k), .06), kind="ramp", door=group, when="open")
 
 
 # ---------------------------------------------------------------- things in rooms
@@ -1145,7 +1153,7 @@ def controls(w, h, seed=1, live=.4):
             m.join(_lamp("lightamber").at(cx-uw*.20, -uh*.38, z))
         else:                                                 # slide levers in slots
             for a in np.linspace(-uw*.32, uw*.32, 3):
-                m.join(P.box(.010, uh*.8, .003, BLACK, 0, (cx+a, 0, z+.001)))
+                m.join(P.box(.010, uh*.8, .007, BLACK, 0, (cx+a, 0, z-.001)))
                 b = rng.uniform(-uh*.28, uh*.28)
                 m.join(P.box(.005, .012, .03, STEEL, 0, (cx+a, b, z+.015))).join(P.box(.024, .018, .014, (pal(ORANGE), pal(CREAM), YELLOW)[rng.integers(3)], .004, (cx+a, b, z+.034)))
     return m
@@ -1220,7 +1228,7 @@ def helm(ship, x, y, z, role="pilot", style=(STEEL, "cloth", "leather"), frame=D
         ins.join(P.box(1.56, .03, .012, STEEL, .003, (x, y-.505, z+lift+.008)))
         ship.solid((x, y+.28, z+lift/2), (1.56, 1.6, lift), kind="floor")
         z += lift
-    ins.join((P.seat(*style) if LEAN < 2 else seat(*style, arms=True)).at(x, y, z))
+    ins.join((pilot_seat(*style) if LEAN < 2 else seat(*style, arms=True)).at(x, y, z))
     ship.solid((x, y-.05, z+.3), (.56, .56, .6), kind="furniture")
     ship.seat("seat_"+role, (x, y, z+.52), (x, y+.08, z+1.24), role)
     ins.join(console(1.5, GREY, seed=5).at(x, y+.78, z-.15))      # low desk, so the screens clear it
@@ -1229,7 +1237,7 @@ def helm(ship, x, y, z, role="pilot", style=(STEEL, "cloth", "leather"), frame=D
         screen(ship, n, x+dx, y+.99-abs(dx)*.12, z+.85, 24, a, .34, frame)
     for s in (-1, 1):                                         # pedals on a bar under the desk
         ins.join(P.box(.11, .02, .17, "rubber", .006).turned("x", -28).at(x+s*.13, y+.64, z+.12))
-        ins.join(P.rod((x+s*.13, y+.66, z+.11), (x+s*.13, y+.74, z+.02), .012, STEEL, 10))
+        ins.join(P.rod((x+s*.13, y+.642, z+.119), (x+s*.13, y+.74, z+.02), .012, STEEL, 10))
     ins.join(P.rod((x-.22, y+.74, z+.02), (x+.22, y+.74, z+.02), .014, STEEL, 10))
 
     def pedestal(px, py, w, d):
@@ -1454,8 +1462,9 @@ def boots(c="#4A3323"):
         g.f.append((tuple(len(g.v)-n+j for j in range(n)), BLACK, False, None))
         if not LEAN:
             for k in range(4):                                # laces
-                z, y = .09+k*.032, -.040+.018*min(k, 2)
-                g.join(P.rod((-.022, y-.012, z), (.022, y-.012, z+.012), .0035, pal(CREAM, .9), 6))
+                z = .09+k*.032
+                p = lambda x, h: (x, float(np.interp(h, (.10, .13, .20, .255), (-.050, -.003, .002, -.003)))+.007, h)
+                g.join(P.rod(p(-.022, z), p(.022, z+.012), .0035, pal(CREAM, .9), 6))
         m.join(g.turned("z", s*-5).at(s*.068, .01*s, 0))
     return m
 
@@ -1569,9 +1578,9 @@ def bin_(w=.28, d=.30, h=.14, c=ORANGE, seed=0):
         side = [(-d/2+t, 0), (d/2-t, 0), (d/2-t, h), (-d*.18, h), (-d/2+t, h*.55)]
         m.join(P.slab(side, -t/2, t/2, mat).moved(np.array([[0, 0, 1, x], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]])))
     for k in range(3 if LEAN else 7):
-        a = (rng.uniform(-w*.32, w*.32), rng.uniform(-d*.28, d*.30), h*rng.uniform(.28, .5))
+        a = (rng.uniform(-w*.32, w*.32), rng.uniform(-d*.28, d*.30), t+.018+.006*(k % 3))
         g = (P.cyl(.026, .022, STEEL, 6), P.cyl(.016, .07, COPPER, 8), P.box(.05, .03, .03, pal(RUST, .6, .4)), P.cyl(.012, .09, DARK, 8))[k % 4]
-        m.join(g.turned("x", rng.uniform(0, 90)).turned("z", rng.uniform(0, 180)).at(*a))
+        m.join(g.turned("x", rng.uniform(65, 90)).turned("z", rng.uniform(0, 180)).at(*a))
     return m
 
 
@@ -1704,12 +1713,50 @@ def seat(frame=STEEL, cushion="canvas", trim="leather", arms=False):
     m.join(P.box(.50, .03, .80, frame, .012, (0, -.075, .38)), b).join(P.box(.34, .10, .36, cushion, .035, (0, 0, .19)), b).join(P.box(.34, .10, .33, cushion, .035, (0, -.004, .545)), b).join(P.box(.30, .10, .19, trim, .035, (0, .005, .87)), b)
     for s in (-1, 1):
         m.join(P.box(.10, .47, .13, trim, .035).turned("y", s*-12).at(s*.215, .03, .485)).join(P.box(.09, .12, .70, trim, .035).turned("z", s*18).at(s*.205, .01, .37), b)
-        m.join(P.box(.045, .004, .60, "canvas", 0, (s*.085, .056, .40)), b).join(P.box(.055, .010, .035, STEEL, 0, (s*.085, .060, .46)), b).join(P.rod((s*.075, -.055, .70), (s*.075, -.03, .87), .009, STEEL, 6), b)
+        m.join(P.box(.045, .016, .58, "canvas", 0, (s*.085, .050, .40)), b).join(P.box(.055, .010, .035, STEEL, 0, (s*.085, .060, .46)), b).join(P.rod((s*.075, -.055, .70), (s*.075, -.03, .87), .009, STEEL, 6), b)
         m.join(P.box(.05, .56, .024, "darkmetal", 0, (s*.17, 0, .012)))
         if arms:
             m.join(P.tube([(s*.25, -.16, .41), (s*.315, -.16, .46), (s*.315, -.14, .655)], .013, frame, 10, .04)).join(P.box(.065, .33, .045, trim, .018, (s*.315, 0, .675)))
         m.join(P.rod((s*.17, .17, .02), (s*.17, -.15, .39), .015, "darkmetal", 8)).join(P.rod((s*.145, -.17, .02), (s*.145, .15, .39), .015, "darkmetal", 8))
     return m
+
+
+def pilot_seat(frame=STEEL, cushion="canvas", trim="leather", arms=True):
+    """The kit's seat with its joints: recliner plates, slats behind the pads, plates under the arms, a stalk for the slide bar."""
+    pad = F.pad
+    if detail():
+        m = P.box(.5, .5, .12, cushion, 0, (0, .02, .46)).join(P.box(.48, .12, .72, cushion).turned("x", 10).at(0, -.27, .86))
+        return m.join(P.box(.34, .11, .2, trim).turned("x", 8).at(0, -.36, 1.36)).join(P.box(.3, .4, .4, "darkmetal", 0, (0, 0, .2)))
+    m = pad(.36, .47, .10, cushion, .035, .012, .015, 3, 5).at(0, .03, .47)                          # seat, bolsters and shell
+    for s in (-1, 1):
+        m.join(pad(.10, .47, .13, trim, .04).turned("y", s*-12).at(s*.215, .03, .485))
+    m.join(P.box(.50, .50, .035, frame, .012, (0, .02, .405)))
+    b = chain(T(0, -.235, .54), rot("x", 10))                                                  # the back leans on this line
+    m.join(P.box(.50, .03, .80, frame, .012, (0, -.075, .38)), b)
+    m.join(pad(.34, .10, .36, cushion, .04).at(0, 0, .19), b).join(pad(.34, .10, .33, cushion, .04).at(0, -.004, .545), b)
+    for s in (-1, 1):
+        m.join(pad(.10, .13, .70, trim, .045).turned("z", s*18).at(s*.205, .01, .37), b)
+    m.join(pad(.30, .10, .19, trim, .042, k=4).at(0, .005, .87), b)
+    m.join(P.box(.28, .034, .66, DARK, 0, (0, -.050, .38)), b)
+    for x in (-.075, .075):
+        m.join(P.rod((x, -.055, .70), (x, -.03, .87), .009, STEEL, 10), b)
+    for s in (-1, 1):                                                                          # harness: straps lie on the cushions
+        m.join(P.box(.045, .016, .58, "canvas", 0, (s*.085, .050, .40)), b)
+        m.join(P.box(.055, .010, .035, STEEL, .003, (s*.085, .060, .46)), b)
+        m.join(P.box(.045, .22, .010, "canvas", 0).turned("z", s*32).at(s*.105, .02, .5265))
+        if arms:
+            m.join(P.tube([(s*.265, -.16, .41), (s*.315, -.16, .46), (s*.315, -.14, .655)], .013, frame, 10, .04))
+            m.join(pad(.065, .33, .045, trim, .02).at(s*.315, .0, .675)).join(P.box(.040, .26, .026, frame, .004, (s*.315, .0, .660)))
+        m.join(P.box(.014, .17, .21, STEEL, .004, (s*.247, -.245, .475))).join(P.cyl(.026, .012, DARK, 14).turned("y", s*90).at(s*.252, -.235, .50))
+        m.join(P.rod((s*.10, .22, .392), (s*.10, .283, .368), .008, STEEL, 8))
+        m.join(P.box(.05, .56, .022, "darkmetal", .004, (s*.17, 0, .011)))                      # floor rail, carriage and legs
+        m.join(P.box(.036, .44, .02, STEEL, .003, (s*.17, 0, .031)))
+        m.join(P.rod((s*.17, .17, .05), (s*.17, -.15, .39), .015, "darkmetal", 10)).join(P.rod((s*.145, -.17, .05), (s*.145, .15, .39), .015, "darkmetal", 10))
+        m.join(P.cyl(.026, .06, STEEL, 14).turned("y", 90).at(s*.157-.03, 0, .22))
+        for y in (-.25, .25):
+            m.join(P.cyl(.009, .006, STEEL, 6).at(s*.17, y, .022))
+    m.join(P.cyl(.034, .018, STEEL, 20, bevel=.004).at(0, .085, .53)).join(P.cyl(.020, .006, P.RED, 16).at(0, .085, .548))
+    return m.join(P.tube([(.10, .28, .37), (.10, .33, .35), (-.10, .33, .35), (-.10, .28, .37)], .008, STEEL, 8, .03))   # slide bar
 
 
 def bench(w=1.8, seed=4, top="wood", wall=True):
@@ -1748,9 +1795,10 @@ def reactor(r=.55, h=1.5):
     copper coolant loop with a valve, legs of pipe down through the deck."""
     shell, patch_ = pal(CREAM, .5), pal(OCHRE, .55, .1)
     m = P.lathe([(r*1.16, 0), (r*1.16, .035), (r*1.06, .045), (r*.86, .07), (r*.86, .13)], DARK, 28)
-    m.join(P.lathe([(r*.86, .13), (r*.97, .19), (r, .27), (r, h*.70)], shell, 32))
-    m.join(P.lathe([(r, h*.70), (r*1.12, h*.70), (r*1.12, h*.725), (r*1.115, h*.73), (r*1.12, h*.735), (r*1.12, h*.76), (r*.96, h*.76)], STEEL, 32))
-    m.join(P.lathe([(r*.96, h*.76), (r*.93, h*.82), (r*.80, h*.89), (r*.55, h*.94), (r*.26, h*.965), (0, h*.97)], shell, 32))
+    n = 26 if LEAN > 1 else 32
+    m.join(P.lathe([(r*.86, .13), (r*.97, .19), (r, .27), (r, h*.70)], shell, n))
+    m.join(P.lathe([(r, h*.70), (r*1.12, h*.70), (r*1.12, h*.725), (r*1.115, h*.73), (r*1.12, h*.735), (r*1.12, h*.76), (r*.96, h*.76)], STEEL, n))
+    m.join(P.lathe([(r*.96, h*.76), (r*.93, h*.82), (r*.80, h*.89), (r*.55, h*.94), (r*.26, h*.965), (0, h*.97)], shell, n))
     for s in (-1, 1):                                         # coolant legs: out of the shell, down through the deck
         c, x = (COPPER if s > 0 else STEEL), r*1.36
         m.join(P.tube([(s*r*.9, 0, h*.60), (s*x, 0, h*.60), (s*x, 0, 0)], r*.10, c, 12, r*.22))
@@ -1823,7 +1871,7 @@ def _works(kind, W, D, H, seed):
     elif kind == "cooler":                                    # finned tubes between two header tanks
         q = min(D*.26, .07)
         for s in (-1, 1):
-            m.join(P.cyl(q, H*.92, pal(TEAL, .5, .2), 16, bevel=.01).at(s*(W/2-q-.01), 0, H*.04))
+            m.join(P.cyl(q, H*.965, pal(TEAL, .5, .2), 16, bevel=.01).at(s*(W/2-q-.01), 0, -.002))
             m.join(P.tube([(s*(W/2-q-.01), 0, H*.94), (s*(W/2-q-.01), 0, H)], q*.5, COPPER, n))
         rows = max(3, int(H/(.11 if LEAN < 2 else .20)))
         for k in range(rows):
@@ -1839,7 +1887,7 @@ def _works(kind, W, D, H, seed):
             m.join(P.lathe(ins_, pal("#C9B894", .3), 16).at(x, 0, 0))
             z0, z1 = .14, H-.07
             t = (9, 5, 4)[int(LEAN)]
-            wind = [(q*.5, z0)]+[(q*(1 if j % 2 else .88), z0+.01+(z1-z0-.02)*j/(2*t)) for j in range(2*t+1)]+[(q*.5, z1)]
+            wind = [(q*.40, z0-.014), (q*.5, z0)]+[(q*(1 if j % 2 else .88), z0+.01+(z1-z0-.02)*j/(2*t)) for j in range(2*t+1)]+[(q*.5, z1), (q*.25, z1+.004)]
             m.join(P.lathe(wind, COPPER, 18).at(x, 0, 0)).join(P.cyl(q*.3, .07, STEEL, 10).at(x, 0, z1))
         m.join(P.box(W*.92, D*.24, .016, COPPER, .003, (0, 0, H-.03)))
         for i in range(k):
@@ -1853,7 +1901,7 @@ def _works(kind, W, D, H, seed):
             c = (COPPER, pal(ORANGE), pal(GREEN), STEEL)[(i+seed) % 4]
             m.join(P.rod((x, 0, H*.10), (x, 0, H*.90), .022, c, n)).join(P.lathe([(.022, -.06), (.04, -.055), (.04, -.04), (.048, 0), (.04, .04), (.04, .055), (.022, .06)], STEEL, 14).at(x, 0, H*.42))
             m.join(_face(valve(.062, RED if i % 2 else pal(BLUE), .09)).at(x, 0, H*.42))
-            m.join(P.rod((x, 0, H*.68), (x, -.05, H*.68), .008, STEEL, 8)).join(_face(gauge(.032, rng.uniform(-90, 90))).at(x, -.05, H*.68))
+            m.join(P.rod((x, 0, H*.68), (x, -.062, H*.68), .010, STEEL, 8)).join(_face(gauge(.032, rng.uniform(-90, 90))).at(x, -.05, H*.68))
     elif kind == "air":                                       # scrubber canisters held by over-centre clamps
         k = max(2, int(W/(.27 if LEAN < 2 else .45)))
         q = min(W/k*.40, D*.46)
@@ -1891,7 +1939,7 @@ def _works(kind, W, D, H, seed):
                 m.join(P.lathe([(q*.95, -D*.40), (q, -D*.38), (q, D*.24), (q*.9, D*.26), (0, D*.26)], pal((BLUE, SLATE)[(i+z) % 2], .4, .2), 16), chain(T(x, 0, zz), rot("x", 90)))
                 m.join(_face(P.cyl(.011, .012, COPPER, 6)).at(x, -D*.26, zz))
         for z in range(j):
-            m.join(P.box(W*.94, .006, .016, COPPER, 0, (0, -D*.26-.012, H*(z+.5)/j)))
+            m.join(P.box(W*.94, .006, .016, COPPER, 0, (0, -D*.26-.010, H*(z+.5)/j))).join(P.box(W+.10, .14*D+.03, .030, DARK, 0, (0, D*.43+.008, H*(z+.5)/j)))
         if k > 3:
             g = P.lathe([(q*1.5, -.02), (q*1.5, .03), (q*1.2, .036), (q*1.15, .02)], STEEL, 22).join(P.lathe([(q*1.15, .02), (0, .03)], "lightcool", 22))
             m.join(_face(g).at(0, -D*.26, H*(j//2+.5)/j))
@@ -2167,7 +2215,12 @@ def plant(s=1.0, seed=0, potted=True):
 
 def extinguisher():
     """Fire extinguisher hung in a bracket: back at y = 0, facing -Y, its foot at z = 0."""
-    m = P.extinguisher().at(0, -.095, .03)
+    if LEAN > 1 and fine():
+        m = P.lathe([(.055, 0), (.066, .012), (.066, .34), (.055, .375), (.024, .395), (.020, .43), (0, .43)], RED, 16, True).at(0, -.095, .03)
+        m.join(P.lathe([(.0672, .16), (.0672, .27)], pal(CREAM), 16).at(0, -.095, .03)).join(P.box(.022, .13, .014, BLACK, .003, (0, -.125, .488))).join(P.box(.022, .11, .012, BLACK, .003, (0, -.12, .462))).join(P.box(.016, .022, .034, STEEL, 0, (0, -.083, .474)))
+        m.join(P.tube([(.02, -.095, .445), (.085, -.095, .44), (.092, -.095, .36), (.080, -.095, .16)], .011, BLACK, 7, .04)).join(P.cyl(.016, .07, BLACK, 8).at(.080, -.095, .10)).join(P.box(.05, .02, .4, STEEL, 0, (0, -.018, .24)))
+    else:
+        m = P.extinguisher().at(0, -.095, .03)
     m.join(P.box(.10, .008, .46, DARK, .002, (0, -.004, .27))).join(P.box(.13, .15, .008, DARK, .002, (0, -.085, .026)))
     if fine():
         for z in (.16, .36):
@@ -2265,6 +2318,15 @@ class WallKit:
             v += [c[i]+side*half-n*.004, c[i]+side*(half-.004)+n*high, c[i]-side*(half-.004)+n*high, c[i]-side*half-n*.004]
         self.ship.inside.add(v, [(4*i+j, 4*(i+1)+j, 4*(i+1)+j+1, 4*i+j+1)[::-1] for i in range(len(q)-1) for j in range(3)], mat)
 
+    def stud(self, f):
+        """A rivet, unless the nearest room's box is a neighbour's: the game would draw it with that room."""
+        x, y, z = f[:3, 3]
+        far = lambda r: math.dist((x, z, -y), [min(b, max(a, c)) for a, b, c in zip(r["min"], r["max"], (x, z, -y))])
+        near = min(self.ship.data["rooms"], key=far, default=None)
+        mid = -self.at(sum(self.s)/2, z)[1]
+        if near is None or near["min"][2]-.1 < mid < near["max"][2]+.1:
+            self.ship.inside.join(_face(rivet(.007, .004, DARK)), f)
+
     def strips(self, ss, zs, mat=STEEL, half=.022, screws=.24):
         ins = self.ship.inside
         for s in ss:
@@ -2275,7 +2337,7 @@ class WallKit:
                     if len(run) > 1:
                         self.ribbon(run, half, mat)
                         for k in range(1, len(run)-1, max(1, round(screws/.10))):
-                            ins.join(_face(rivet(.007, .004, DARK)), self.frame(*run[k], .010))
+                            self.stud(self.frame(*run[k], .010))
                     run = []
                 else:
                     run.append((s, float(e)))
@@ -2286,7 +2348,7 @@ class WallKit:
                     if len(run) > 1:
                         self.ribbon(run, half, mat, .013)
                         for k in range(1, len(run)-1, max(1, round(screws/.12))):
-                            ins.join(_face(rivet(.007, .004, DARK)), self.frame(*run[k], .013))
+                            self.stud(self.frame(*run[k], .013))
                     run = []
                 else:
                     run.append((float(e), h))
@@ -2332,7 +2394,7 @@ class WallKit:
                 for i, j in ((0, 1),)*bool(s0)+((-1, -2),)*bool(s1):
                     v = self.at(float(b if i else a), z+k*gap, 0)-p[i]
                     self.ship.inside.join(P.tube([p[j], p[i], p[i]+v*1.3], r, mats[k % len(mats)], 8 if LEAN else 12, .03)).join(collar(r*1.05).moved(P.between(p[i]+v*.98, p[i])))
-        for s in np.arange(a+.2, b-.05, .7):
+        for s in np.arange(a+.2, b-.18, .7):
             g = P.box(.022, .012, n*gap+.03, STEEL, .002, (0, -.006, (n-1)*gap/2))
             for k in range(n):
                 g.join(P.lathe([(r+.0015, -.010), (r+.005, -.010), (r+.005, .010), (r+.0015, .010)], STEEL, 12).turned("y", 90).at(0, -r-.012, k*gap))
