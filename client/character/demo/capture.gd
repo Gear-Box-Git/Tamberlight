@@ -24,6 +24,9 @@ const CLOSE_UPS := {
 	hand_l = ["hand_l", Vector3(0, -0.06, 0), Vector3(-0.4, 0.1, -0.2)],
 	palm_l = ["hand_l", Vector3(0, -0.06, 0), Vector3(0.25, 0, -0.35)],
 	hand_r = ["hand_r", Vector3(0, -0.06, 0), Vector3(0.4, 0.1, -0.2)],
+	grip = ["hand_r", Vector3(0, -0.04, -0.05), Vector3(-0.35, 0.1, -0.3)],
+	fore_end = ["hand_l", Vector3(0, 0, -0.05), Vector3(0.38, 0.1, -0.2)],
+	slate = ["lowerarm_l", Vector3(0, -0.1, 0), Vector3(-0.55, 0.15, -0.3)],
 	hips = ["pelvis", Vector3(0, 0, 0), Vector3(-0.25, 0.05, -0.6)],
 	seat = ["pelvis", Vector3(0, -0.05, 0), Vector3(0.25, 0.05, 0.6)],
 	hip_side = ["thigh_l", Vector3(0, 0, 0), Vector3(-0.6, 0.05, 0)],
@@ -66,6 +69,15 @@ var motions := {
 	eyes_down = [1.5, 0.13, 8, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t, STAND, 0.0, -1.2)],
 	eyes_level = [1.5, 0.2, 5, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t, STAND, 0.0, -0.5)],
 	eyes_seat = [1.0, 0.4, 3, "eyes", func(t): return _go(Course.CHAIR, Vector3.ZERO, t, SEATED, 0.0, -0.8)],
+	eyes_run = [1.2, 0.1, 5, "eyes", func(t): return _go(Vector3(-1.5, 0, 9), Vector3(0, 0, -4.5), t, STAND, 0.0, -0.9)],
+	eyes_crouch = [1.5, 0.2, 5, "eyes", func(t): return _go(Vector3(-1.5, 0, 6), Vector3(0, 0, -0.9), t, CROUCH, 0.0, -0.9)],
+	eyes_ladder = [0.8, 0.22, 5, "eyes", func(t):
+		return [Course.LADDER.bottom + Vector3(0, 0.6 * t, 0.42), Basis.IDENTITY, Vector3(0, 0.6, 0), CLIMB, 0.0, 0.3 - 0.9 * t]],
+	eyes_float = [1.0, 0.4, 5, "eyes", func(t): return _go(Vector3(-6.5, 1.0, 5.5), Vector3(0, 0, -0.3), t, FLOAT, 0.0, -0.4 * t)],
+	eyes_swim = [1.5, 0.25, 5, "eyes", func(t):
+		var m := _swim(t, -1.55, Vector3(0, 0, -1.0))
+		m[5] = 0.3 - 0.6 * (t - 1.5)
+		return m],
 	eyes_carry = [1.5, 0.2, 5, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.2), t, STAND, 0.0, -0.7)],
 	tool_low = [1.5, 0.13, 8, "front", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t)],
 	tool_run = [1.2, 0.08, 8, "front", func(t): return _go(Vector3(-1.5, 0, 9), Vector3(0, 0, -4.5), t)],

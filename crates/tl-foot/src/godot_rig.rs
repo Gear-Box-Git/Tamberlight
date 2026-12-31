@@ -5,14 +5,15 @@
 //! changes under them. Everything else (feet, hands, detail levels) follows from that.
 
 use crate::{
-    anim::{AnimInput, Animator, Bone, Down, Grip, Gun, Hurt, Rig, ToolPose, BONES},
+    anim::{self, AnimInput, Animator, Bone, Down, Grip, Gun, Hurt, Rig, Shells, ToolPose, BONES},
     Ladder,
 };
 use glam::{DQuat, DVec3, Quat, Vec3};
 use godot::{
     classes::{
-        geometry_instance_3d::VisibilityRangeFadeMode, MeshInstance3D, PackedScene,
-        PhysicsRayQueryParameters3D, ResourceLoader, Skeleton3D, VisibleOnScreenNotifier3D,
+        geometry_instance_3d::VisibilityRangeFadeMode, mesh::ArrayType, MeshInstance3D,
+        PackedScene, PhysicsRayQueryParameters3D, ResourceLoader, Skeleton3D,
+        VisibleOnScreenNotifier3D,
     },
     prelude::*,
 };
@@ -429,6 +430,23 @@ impl PersonRig {
         self.mounts()[1].clone()
     }
 
+    /// The forearm under each of the slate's two straps, in the slate's space: its middle, then half
+    /// its height and depth with the sleeve, as `Vector2`. Empty without a body.
+    #[func]
+    pub fn slate_straps(&self) -> Array<Variant> {
+        let straps = self.body.as_ref().map(|b| b.animator.slate_straps());
+        straps
+            .into_iter()
+            .flatten()
+            .flat_map(|[x, y, z, high, deep]| {
+                [
+                    Vector3::new(x, y, z).to_variant(),
+                    Vector2::new(high, deep).to_variant(),
+                ]
+            })
+            .collect()
+    }
+
     /// Moves on by `dt` seconds. Called every frame unless `auto_update` is off.
     #[func]
     pub fn advance(&mut self, dt: f64) {
@@ -673,12 +691,25 @@ impl PersonRig {
                 }
             }
         }
+        let shells = measure(&rig, &parts, &skeleton, &root);
+        let rig = Rig { shells, ..rig };
         let head = rig.at(Bone::Head);
         let eye = parts.iter().find(|p| p.name.starts_with("eyes")).map(|p| {
             let b = relative(p.mesh.clone().upcast(), &root) * p.mesh.get_aabb();
             f3(b.center()) - head
         });
         // Without eyes to measure: their usual place, scaled by the length of the neck and head.
+        // Boots reach below the bare soles that the body stands on.
+        let boots = parts
+            .iter()
+            .filter(|p| p.suit && p.name.starts_with("boots"));
+        let low = boots
+            .map(|p| {
+                (relative(p.mesh.clone().upcast(), &root) * p.mesh.get_aabb())
+                    .position
+                    .y
+            })
+            .fold(0.0, f32::min);
         let eye = eye.unwrap_or(Vec3::new(0.0, 0.05, -0.075) * rig.at(Bone::Head).y);
         self.base_mut().add_child(&root);
         Ok(Body {
@@ -687,7 +718,7 @@ impl PersonRig {
             place,
             order,
             joints,
-            animator: Animator::new(rig),
+            animator: Animator::new(rig.on_soles((-low).min(0.06))),
             parts,
             eye,
             head: (head, Quat::IDENTITY),
@@ -823,6 +854,70 @@ fn rest_of(joints: &[Joint]) -> Result<Vec<Vec3>, String> {
         .enumerate()
         .map(|(i, b)| find(i).ok_or(format!("bone {} is missing", b.1)))
         .collect()
+}
+
+/// How thick this person is in what they wear, from the nearest meshes.
+fn measure(rig: &Rig, parts: &[Part], skeleton: &Gd<Skeleton3D>, root: &Gd<Node3D>) -> Shells {
+    let mut worn: [Vec<Vec3>; 4] = Default::default();
+    for p in parts {
+        let on_body = ["suit_pressure", "coverall", "suit_skin", "belt", "plates"];
+        // The first detail level only, and only what is not hanging on them, such as a pack.
+        if !on_body.iter().any(|n| p.name.starts_with(n))
+            || p.mesh.get_name().to_string().contains("_lod")
+        {
+            continue;
+        }
+        let (Some(mesh), Some(skin)) = (p.mesh.get_mesh(), p.mesh.get_skin()) else {
+            continue;
+        };
+        let bones: Vec<Option<Bone>> = (0..skin.get_bind_count())
+            .map(|i| {
+                let mut name = skin.get_bind_name(i).to_string();
+                if name.is_empty() {
+                    name = skeleton.get_bone_name(skin.get_bind_bone(i)).to_string();
+                }
+                BONES.iter().find(|b| b.1 == name).map(|b| b.0)
+            })
+            .collect();
+        let place = relative(p.mesh.clone().upcast(), root);
+        for surface in 0..mesh.get_surface_count() {
+            let arrays = mesh.surface_get_arrays(surface);
+            let get = |i: ArrayType| arrays.get(i.ord() as usize).unwrap_or_default();
+            let (Ok(points), Ok(follow), Ok(weights)) = (
+                get(ArrayType::VERTEX).try_to::<PackedVector3Array>(),
+                get(ArrayType::BONES).try_to::<PackedInt32Array>(),
+                get(ArrayType::WEIGHTS).try_to::<PackedFloat32Array>(),
+            ) else {
+                continue;
+            };
+            let each = follow.len() / points.len().max(1);
+            if each == 0 {
+                continue;
+            }
+            let most = follow
+                .as_slice()
+                .chunks(each)
+                .zip(weights.as_slice().chunks(each));
+            for (v, (b, w)) in points.as_slice().iter().zip(most) {
+                let k = (0..each)
+                    .max_by(|&i, &j| w[i].total_cmp(&w[j]))
+                    .unwrap_or(0);
+                let Some(Some(bone)) = bones.get(b[k] as usize) else {
+                    continue;
+                };
+                for (part, points) in anim::Part::ALL.iter().zip(&mut worn) {
+                    if part.has(*bone) {
+                        points.push(f3(place * *v));
+                    }
+                }
+            }
+        }
+    }
+    let mut shells = rig.shells.clone();
+    for (part, points) in anim::Part::ALL.iter().zip(&worn) {
+        shells.measure(rig, *part, points);
+    }
+    shells
 }
 
 /// Moves a skinned mesh from its own model onto `skeleton`, bound to the bones of the same names.

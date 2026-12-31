@@ -9,13 +9,16 @@
 mod animator;
 pub mod bodies;
 mod gait;
+mod hand;
 mod ik;
 pub mod rig;
+pub mod shell;
 #[cfg(test)]
 mod tests;
 
 pub use animator::Animator;
 pub use rig::{Bone, Rig, BONES};
+pub use shell::{Part, Shells};
 
 use crate::Ladder;
 use glam::{DQuat, DVec3, Quat, Vec3};
