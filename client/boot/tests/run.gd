@@ -15,6 +15,7 @@ class Things:
 	var crates := {}
 	var goods := {}
 	var people := {}
+	var players := {}
 	var locks := {}
 
 

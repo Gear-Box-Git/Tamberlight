@@ -90,7 +90,7 @@ impl Hold {
         serde_json::from_str(text).map_err(|e| e.to_string())
     }
     fn room(&self, pos: DVec3) -> Option<&Room> {
-        self.rooms.iter().find(|r| pos.cmpge(r.min - 0.3).all() && pos.cmple(r.max).all())
+        self.rooms.iter().find(|r| pos.cmpge(r.min - DVec3::Y * 0.3).all() && pos.cmple(r.max).all())
     }
     /// Without the doors: which are open is not known here.
     fn blocks(&self) -> impl Iterator<Item = Block> + '_ {
@@ -339,7 +339,11 @@ impl Work {
         let back = || self.appear(jobs.content(), from.as_deref(), None, around, edge).or_else(|| self.appear(jobs.content(), None, None, around, edge));
         let pose = kept(pose).or_else(back).ok_or(Refusal::NoSpace)?;
         // On the floor and not inside another crate, if there is room anywhere near.
-        let free = self.free_spot(around, &self.upright(&pose), edge, |_| true);
+        let near = self.upright(&pose);
+        // In a ship in the same room if it can be, as the next one is behind a wall.
+        let room = |p: &Pose| if let FrameId::Interior(ship) = p.frame { around.hold(ship)?.room(p.pos).map(|r| (r.min, r.max)) } else { None };
+        let here = room(&near);
+        let free = self.free_spot(around, &near, edge, |p| room(p) == here).or_else(|| self.free_spot(around, &near, edge, |_| true));
         match pose.frame {
             // It must go somewhere, so a full hold does not matter here.
             FrameId::Interior(_) => self.put_aboard(jobs, around, ctx, who, id, free.unwrap_or(pose), false, usize::MAX),

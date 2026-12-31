@@ -79,9 +79,9 @@ impl<S: Storage> Game<S> {
             Ask::Order(tl_systems::Order::Start(_)) | Ask::FixHere if self.work.carried_by(who).is_some() => return Err(Refusal::Busy),
             _ => {}
         }
-        let lent = self.ships.get(&ship).is_some_and(|s| s.lent);
+        let (lent, owner) = self.ships.get(&ship).map(|s| (s.lent, s.owner)).ok_or(Refusal::Gone)?;
         // A student does not pay the bills of their mentor's ship.
-        if matches!(ask, Ask::Repair | Ask::Tow) && !self.may_take(self.ships[&ship].owner, who) {
+        if matches!(ask, Ask::Repair | Ask::Tow) && !self.may_take(owner, who) {
             return Err(Refusal::NotAllowed);
         }
         let combat = self.combat.as_mut().ok_or(Refusal::Invalid)?;
