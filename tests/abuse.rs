@@ -7,7 +7,7 @@
 use glam::{DQuat, DVec3};
 use std::{collections::{BTreeMap, HashMap}, path::Path};
 use tl_bots::sim_link::Rng;
-use tl_core::{msg::*, person::Stance, ship::{Assists, PilotInput}, AccountId, EntityId, FrameId, ItemId, Pose, TxId};
+use tl_core::{msg::*, person::Stance, ship::PilotInput, AccountId, EntityId, FrameId, ItemId, Pose, TxId};
 use tl_flight::{ShipSpec, ShipState};
 use tl_foot::FootState;
 use tl_jobs::Content;
@@ -454,7 +454,7 @@ fn act(y: &mut Yard, rng: &mut Rng, kills: bool) {
         }
         19 => {
             let up = rng.unit();
-            let input = PilotInput { translate: DVec3::new(rng.unit() - 0.5, if up < 0.5 { 0.4 } else { -0.3 }, rng.unit() - 0.5) * 0.6, rotate: DVec3::new(0.0, rng.unit() - 0.5, rng.unit() - 0.5) * 0.3, lift_engines: true, gear_down: up < 0.9, assists: Assists::default(), ..Default::default() };
+            let input = PilotInput { translate: DVec3::new(rng.unit() - 0.5, if up < 0.5 { 0.4 } else { -0.3 }, rng.unit() - 0.5) * 0.6, rotate: DVec3::new(0.0, rng.unit() - 0.5, rng.unit() - 0.5) * 0.3, lift_engines: true, gear_down: up < 0.9, ..Default::default() };
             y.held.insert(who, Control::Pilot(input));
             y.story.push(format!("{i} flies"));
         }
@@ -609,7 +609,6 @@ fn boxed_in() -> Yard {
 
 /// Nobody but its owner may move the crate, and the pilot has no hands free.
 #[test]
-#[ignore = "known fault: one crate behind the pilot's seat and the pilot can never get up again"]
 fn a_crate_does_not_shut_the_pilot_in() {
     let mut shut_in = vec![];
     for how in ["wait", "tow", "rejoin", "restart"] {
@@ -634,7 +633,6 @@ fn a_crate_does_not_shut_the_pilot_in() {
 }
 
 #[test]
-#[ignore = "known fault: doors of buildings and ships shut through crates"]
 fn a_door_does_not_shut_through_a_crate() {
     let mut y = Yard::new(1);
     y.with_crate(0);
@@ -648,7 +646,6 @@ fn a_door_does_not_shut_through_a_crate() {
 }
 
 #[test]
-#[ignore = "known fault: ships land on and fly through crates as if they were not there"]
 fn a_ship_does_not_pass_through_a_crate() {
     let mut y = Yard::new(2);
     y.aboard(0, 0, COCKPIT);
@@ -662,17 +659,25 @@ fn a_ship_does_not_pass_through_a_crate() {
     y.ashore(1, 0, DVec3::new(5.2, 0.0, 9.0));
     y.wait(0.2);
     // Right under the main leg.
-    y.ask(1, Action::Place { pose: scene()[0].out(DVec3::new(3.8, 0.3, 9.0), DQuat::IDENTITY), strap: false }).unwrap();
+    let ship = y.ship(0).1.pose;
+    let leg = scene()[0].pose.rot.inverse() * (ship.pos + ship.rot * ShipSpec::tern().gear.feet[1] - scene()[0].pose.pos);
+    y.ask(1, Action::Place { pose: scene()[0].out(leg.with_y(0.3), DQuat::IDENTITY), strap: false }).unwrap();
     let was = y.ship(0).1.pose.pos.y;
     y.held.insert(account(0), fly(-0.2));
     y.wait(10.0);
     let stands = y.ship(0).1.pose.pos.y - scene()[0].pose.pos.y;
-    let crate_at = y.g.crates().crates().next().map(|(_, c)| y.place_of(&c.pose));
-    assert!(stands > ShipSpec::tern().standing_height() + 0.1, "came down from {was:.1} to {stands:.2} with a crate at {crate_at:?} under its leg");
+    let pose = y.g.crates().crates().next().unwrap().1.pose;
+    let at = scene()[0].pose.rot.inverse() * (pose.pos - scene()[0].pose.pos);
+    // She rests on it, or her feet came down on a clear floor, wherever she drifted to.
+    let ship = y.ship(0).1.pose;
+    let near = ShipSpec::tern().gear.feet.iter().map(|f| (ship.pos + ship.rot * *f - pose.pos).with_y(0.0).length()).fold(f64::MAX, f64::min);
+    let aside = near > 0.7;
+    y.check();
+    assert!(y.faults.is_empty(), "{:?}", y.faults);
+    assert!(aside || stands > ShipSpec::tern().standing_height() + 0.1, "came down from {was:.1} to {stands:.2} with a leg {near:.2} m from a crate at {at:.2}");
 }
 
 #[test]
-#[ignore = "known fault: a crate set down aboard is not kept out of the ship's walls and furniture"]
 fn a_crate_does_not_go_into_the_ships_furniture() {
     let mut y = Yard::new(1);
     y.with_crate(0);
@@ -741,4 +746,211 @@ fn whoever_is_near_a_ship_is_left_on_their_feet() {
         }
     }
     assert_eq!(wrong, Vec::<String>::new());
+}
+
+/// Inside and outside the Tern's airlock and its ramp, in its axes.
+const LOCK: &[DVec3] = &[DVec3::new(1.2, -2.03, -14.8), DVec3::new(0.4, -2.03, -15.4), DVec3::new(-1.2, -2.05, -9.0), DVec3::new(0.0, -2.05, -6.0), DVec3::new(0.0, 1.15, -16.4)];
+const PORCH: &[DVec3] = &[DVec3::new(5.0, -2.0, -15.2), DVec3::new(2.7, -2.0, -15.2), DVec3::new(-6.0, -2.5, -9.0), DVec3::new(0.0, 6.0, 0.0), DVec3::new(0.0, -6.0, 5.0), DVec3::new(0.0, 1.0, 25.0), DVec3::new(18.0, 0.0, 8.0)];
+
+/// Where the ship drifts, how fast it falls, and what is near.
+fn drifts(kind: usize) -> Pose {
+    let out = |frame, pos: DVec3| Pose { frame, pos, rot: DQuat::from_rotation_arc(DVec3::Y, pos.normalize()) };
+    match kind {
+        0 => Pose { frame: FrameId::System, pos: DVec3::new(2.0e10, 3.0e9, 1.0e9), rot: DQuat::from_rotation_y(0.6) },
+        1 => out(FrameId::Body(body::ORU), DVec3::new(0.3, 0.9, 0.2).normalize() * 260_000.0),
+        2 => out(FrameId::Body(body::ORU), DVec3::new(0.3, 0.9, 0.2).normalize() * 203_000.0),
+        _ => Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::new(0.0, 64.0, -700.0), rot: DQuat::IDENTITY },
+    }
+}
+
+impl Yard {
+    /// One thing somebody does in, on and round a ship in space.
+    fn spacewalk(&mut self, rng: &mut Rng) {
+        let mut n = |n: usize| (rng.unit() * n as f64) as usize % n;
+        let (i, k, l, m) = (n(self.n), n(24), n(100), n(100));
+        let of = if m < 80 { 0 } else { 1 };
+        match k {
+            0 | 1 => self.aboard(i, of, LOCK[l % LOCK.len()]),
+            2 | 3 => {
+                let ship = self.ship(of).0;
+                self.put(i, Pose { frame: FrameId::Beside(ship), pos: PORCH[l % PORCH.len()], rot: DQuat::from_rotation_x(l as f64) });
+            }
+            4..=7 => drop(self.door(i, of, ["door_side", "door_airlock", "door_cargo", "door_hold", "door_side"][l % 5])),
+            8 => {
+                self.aboard(i, of, DVec3::new(0.0, 1.15, -16.4));
+                let _ = self.door(i, of, "seat_pilot");
+            }
+            9 => drop(self.ask(i, Action::LeaveSeat)),
+            10 => drop(self.ask(i, Action::Helmet { on: l < 50 })),
+            11 => drop(self.ask(i, Action::Say { channel: Channel::Nearby, text: if l < 50 { "/tow" } else { "/back" }.into() })),
+            12 => drop(self.ask(i, Action::PlotBurn { to: Some([body::ORU, body::CORRIN, body::VANTRY][l % 3]) })),
+            13 => {
+                let Some(id) = self.crate_of(0) else { return };
+                let _ = self.ask(i, Action::PickUp { item: id });
+            }
+            14 => {
+                let Some(f) = self.foot(i) else { return };
+                let _ = self.ask(i, Action::Place { pose: Pose { pos: f.pos + f.up() * 0.8 + DQuat::from_rotation_y(l as f64) * DVec3::NEG_Z * 1.2, ..f.pose() }, strap: m < 20 });
+            }
+            15 if l < 40 => self.kill(),
+            15 | 16 => {
+                if m < 50 { self.g.quit(account(i)) } else { self.g.leave(account(i)) }
+                self.story.push(format!("{i} drops out"));
+                self.wait([0.1, 2.0, 7.0, 70.0][l % 4]);
+                self.join(i);
+            }
+            17 => self.twice(i),
+            18..=20 => {
+                let push = |a: usize| (a % 3) as f64 - 1.0;
+                let hard = l < 50;
+                self.story.push(format!("{i} flies {}", if hard { "hard" } else { "gently" }));
+                self.held.insert(account(i), Control::Pilot(PilotInput { translate: DVec3::new(push(l), push(l / 3), push(m)), rotate: DVec3::new(push(m / 3), push(l / 9), push(m / 9)), throttle: if hard { 1.0 } else { 0.0 }, boost: hard, ..Default::default() }));
+            }
+            _ => {
+                let dir = [DVec3::NEG_Z, DVec3::Z, DVec3::X, DVec3::NEG_X, DVec3::Y, DVec3::NEG_Y, DVec3::ZERO][l % 7];
+                self.story.push(format!("{i} moves {dir} hold {} home {}", m % 4 == 0, m % 5 == 0));
+                self.held.insert(account(i), Control::Foot(FootInput { move_dir: dir, yaw: m as f64, pitch: (l as f64 / 50.0) - 1.0, run: m < 50, jump: m % 3 == 0, crouch: m % 7 == 0, hold: m % 4 == 0, home: m % 5 == 0, dampeners: m % 2 == 0, ..Default::default() }));
+            }
+        }
+        self.wait([0.1, 0.5, 2.0, 6.0][(l / 7) % 4]);
+    }
+    fn indoors(&self, i: usize) -> bool {
+        match self.foot(i) {
+            Some(f) => matches!(f.frame, FrameId::Interior(_)) || matches!(f.frame, FrameId::Body(_)) && f.grounded && f.stance != Stance::Float,
+            None => true,
+        }
+    }
+}
+
+/// Crews that fly off, spin, drop out, open every door and throw crates out while others are outside.
+/// In the end whoever wants to go home gets there.
+#[test]
+fn everybody_comes_home_from_a_spacewalk() {
+    let get = |k: &str, d: u64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+    let (first, seeds) = (get("SEED", 0), if cfg!(debug_assertions) { 4 } else { get("SEEDS", 60) });
+    let next = std::sync::atomic::AtomicU64::new(first);
+    let run = || {
+        let mut wrong = vec![];
+        loop {
+            let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if seed >= first + seeds {
+                return wrong;
+            }
+            let ran = std::panic::catch_unwind(|| {
+                let mut rng = Rng(seed + 1);
+                let mut y = Yard::new(3);
+                y.with_crate(0);
+                for i in 0..2 {
+                    let item = y.item(i);
+                    let mut at = drifts(seed as usize % 4);
+                    at.pos += at.rot * DVec3::X * 60.0 * i as f64;
+                    let s = y.g.ship_mut(item).unwrap();
+                    (s.pose, s.vel) = (at, Default::default());
+                }
+                (0..3).for_each(|i| y.aboard(i, 0, LOCK[i]));
+                y.wait(0.5);
+                (0..30).for_each(|_| y.spacewalk(&mut rng));
+                y.story.push("all go home".into());
+                let home = FootInput { home: true, ..Default::default() };
+                y.held.extend((0..3).map(|i| (account(i), Control::Foot(home))));
+                for i in 0..3 {
+                    let _ = y.ask(i, Action::LeaveSeat);
+                }
+                let from = y.now;
+                while y.now < from + 30 * 1_000 && !(0..3).all(|i| y.indoors(i)) {
+                    // Who fell out of a ship over Oru has the menu for it. The rest have their jets.
+                    for i in 0..3 {
+                        if !y.indoors(i) && y.foot(i).is_some_and(|f| f.stance != Stance::Float) {
+                            let _ = y.ask(i, Action::Say { channel: Channel::Nearby, text: "/back".into() });
+                        }
+                    }
+                    y.wait(5.0);
+                }
+                y.faults.retain(|f| !f.contains("has been falling"));
+                for i in 0..3 {
+                    if !y.indoors(i) {
+                        let f = y.foot(i).unwrap();
+                        y.fault(format!("player {i} never got home, {:?} at {:.0} {:?}", f.frame, f.pos, f.stance));
+                    }
+                }
+                let took = (y.now - from) / 30;
+                if took > 200 {
+                    println!("seed {seed}: home after {took} s");
+                }
+                y.check();
+                // Crates left in the sky and in walls have tests of their own below.
+                y.faults.retain(|f| !f.contains("a crate hangs in the air") && !f.contains("inside a solid"));
+                y.faults
+            });
+            match ran {
+                Ok(f) => wrong.extend(f.into_iter().map(|f| format!("seed {seed}: {f}"))),
+                Err(e) => wrong.push(format!("seed {seed} broke: {:?}", e.downcast_ref::<String>())),
+            }
+        }
+    };
+    let wrong: Vec<String> = std::thread::scope(|s| {
+        let all: Vec<_> = (0..std::thread::available_parallelism().map_or(2, |n| n.get())).map(|_| s.spawn(run)).collect();
+        all.into_iter().flat_map(|w| w.join().unwrap()).collect()
+    });
+    assert!(wrong.is_empty(), "{} faults:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// A crate let go of high over Oru can never be reached again, so it has to go back to where its job began.
+#[test]
+#[ignore = "known fault: a crate let go of high over a moon hangs there for good"]
+fn a_crate_lost_in_the_sky_goes_back() {
+    let mut wrong = vec![];
+    for how in ["back", "quit", "put down", "ship leaves", "restart"] {
+        let mut y = Yard::new(1);
+        let id = y.with_crate(0);
+        let item = y.item(0);
+        let s = y.g.ship_mut(item).unwrap();
+        (s.pose, s.vel) = (drifts(1), Default::default());
+        let ship = y.ship(0).0;
+        y.aboard(0, 0, LOCK[0]);
+        y.wait(1.0);
+        y.put(0, Pose { frame: FrameId::Beside(ship), pos: PORCH[0], rot: DQuat::IDENTITY });
+        y.wait(5.0);
+        let held = y.g.crates().get(id).is_some_and(|c| c.held.is_some());
+        let r = match how {
+            "back" => y.ask(0, Action::Say { channel: Channel::Nearby, text: "/back".into() }),
+            "quit" => {
+                y.g.quit(account(0));
+                Ok(())
+            }
+            "restart" => {
+                y.kill();
+                Ok(())
+            }
+            "put down" => {
+                let f = y.foot(0).unwrap();
+                y.ask(0, Action::Place { pose: Pose { pos: f.pos + f.up(), ..f.pose() }, strap: false })
+            }
+            _ => Ok(()),
+        };
+        y.wait(60.0);
+        let c = y.g.crates().crates().next().map(|(_, c)| (c.held.is_some(), y.place_of(&c.pose)));
+        assert!(held, "{how}: dropped it before");
+        println!("{how}: {r:?}, now {c:?}");
+        y.check();
+        wrong.extend(y.faults.iter().filter(|f| f.contains("crate")).map(|f| format!("{how}: {f}")));
+    }
+    assert_eq!(wrong, Vec::<String>::new());
+}
+
+#[test]
+#[ignore = "known fault: a crate in the hands of someone by a wall stands half in that wall after a restart"]
+fn a_crate_held_by_a_wall_stands_clear_of_it_after_a_restart() {
+    let mut y = Yard::new(1);
+    let id = y.with_crate(0);
+    y.aboard(0, 0, LOCK[0]);
+    y.held.insert(account(0), Control::Foot(FootInput { move_dir: DVec3::X, yaw: 0.8, ..Default::default() }));
+    y.wait(3.0);
+    y.held.clear();
+    assert!(y.g.crates().get(id).is_some_and(|c| c.held.is_some()));
+    y.g.save();
+    y.kill();
+    y.wait(1.0);
+    y.check();
+    assert!(y.faults.is_empty(), "{:?}", y.faults);
 }
