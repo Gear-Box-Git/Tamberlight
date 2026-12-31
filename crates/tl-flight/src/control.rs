@@ -5,7 +5,10 @@ use crate::{
     Env, ShipSpec, ShipState,
 };
 use glam::{DQuat, DVec3};
-use tl_core::ship::{FlightMode, PilotInput};
+use tl_core::{
+    ship::{FlightMode, PilotInput},
+    FrameId,
+};
 
 pub const EARTH_G: f64 = 9.80665;
 /// Fastest sideways and forward/back speeds the landing assist asks for, m/s.
@@ -41,6 +44,8 @@ pub struct Plant<'a> {
     pub lift_thrust: f64,
     /// Share of thruster push available. 0 when dead.
     pub thrusters: f64,
+    /// The pilot is asking for nothing that needs the ship to move.
+    pub still: bool,
 }
 
 /// How fast up or down full stick asks for while hovering, m/s.
@@ -74,15 +79,36 @@ pub fn wing_share(flow: &Flow, env: &Env, spec: &ShipSpec, mass: f64) -> f64 {
     }
 }
 
+/// Whether the wings are in charge. Remembers last time, so the ship does not flicker between laws.
+pub fn on_wings(state: &ShipState, input: &PilotInput, flow: &Flow, env: &Env, spec: &ShipSpec, mass: f64) -> bool {
+    if state.visible.mode != FlightMode::Air || spec.wing.is_none() {
+        return false;
+    }
+    if state.telemetry.feet_down > 0 && (-flow.vel.z < flow.speed * 0.7 || flow.q < 600.0) {
+        return false; // Wind over a landed ship is not flying.
+    }
+    if input.lift_engines {
+        wing_share(flow, env, spec, mass) > if state.on_wings { 1.05 } else { 1.3 }
+    } else {
+        flow.q > if state.on_wings { 50.0 } else { 80.0 }
+    }
+}
+
 impl Plant<'_> {
+    /// Gravity less the part used up by following the curve of a small moon at speed.
+    fn weight_now(&self) -> DVec3 {
+        let g = self.env.gravity;
+        if !matches!(self.state.pose.frame, FrameId::Body(_)) || !self.env.has_weight() {
+            return g;
+        }
+        let up = self.env.up();
+        let level = (self.state.vel.linear - self.env.rest).reject_from_normalized(up);
+        let curve = level.length_squared() / self.state.pose.pos.length().max(1.0);
+        g * (1.0 - curve / g.length()).clamp(0.0, 1.0)
+    }
+
     pub fn command(&self, input: &PilotInput) -> Command {
-        let on_wings = self.state.visible.mode == FlightMode::Air
-            && self.spec.wing.is_some()
-            && if input.lift_engines {
-                wing_share(self.flow, self.env, self.spec, self.mass) > 1.15
-            } else {
-                self.flow.q > 60.0
-            };
+        let on_wings = self.state.on_wings;
         let mut c = if on_wings {
             self.wings(input)
         } else if input.lift_engines && self.lift_thrust > 0.0 {
@@ -107,7 +133,7 @@ impl Plant<'_> {
         if input.assists.hold_velocity && !self.state.on_ground() {
             let inv = self.state.pose.rot.inverse();
             let v = inv * (self.state.vel.linear - self.env.rest);
-            let known = self.air + inv * self.env.gravity * self.mass;
+            let known = self.air + inv * self.weight_now() * self.mass;
             let hold = -v * self.mass - known;
             // Sideways and up-down drift is always unwanted; forward speed is kept unless it is a crawl.
             let idle = |axis: f64| axis.abs() < 0.02;
@@ -121,12 +147,14 @@ impl Plant<'_> {
                 push.z = if v.z.abs() < 3.0 { hold.z } else { -known.z };
             }
         }
-        Command {
-            throttle: input.throttle,
-            push: push.clamp(-max, max),
-            rate: self.turn(input),
-            ..Default::default()
+        let mut rate = self.turn(input);
+        if input.assists.hold_velocity && matches!(self.state.pose.frame, FrameId::Body(_)) && self.env.has_weight() {
+            // Keep the nose where it is against the horizon, which turns as the ship goes round.
+            let pos = self.state.pose.pos;
+            let round = pos.cross(self.state.vel.linear - self.env.rest) / pos.length_squared().max(1.0);
+            rate += self.state.pose.rot.inverse() * round;
         }
+        Command { throttle: input.throttle, push: push.clamp(-max, max), rate, ..Default::default() }
     }
 
     /// Climb asked for with the lift engines on, m/s. The landing assist slows it near the ground.
@@ -150,7 +178,6 @@ impl Plant<'_> {
         let gravity = inv * env.gravity;
         let max = spec.thrusters.push * self.thrusters;
         let help = &input.assists;
-        let tilt = up.y.max(0.3);
         let weight = -(gravity * self.mass + self.air).dot(up);
 
         let mut push = DVec3::ZERO;
@@ -170,7 +197,7 @@ impl Plant<'_> {
             // Let the legs hold it.
         } else if help.hold_velocity && help.landing {
             let want = DVec3::new(input.translate.x, 0.0, input.translate.z) * HOVER_SPEED;
-            let keep_forward = input.throttle > 0.02;
+            let keep_forward = input.throttle > 0.02 || help.cruise;
             push = ((want - v) * self.mass * 0.8 - self.air).reject_from_normalized(up);
             if keep_forward {
                 push.z = 0.0;
@@ -183,14 +210,19 @@ impl Plant<'_> {
             }
         }
         // Lift engines only push up. Thrusters pull down, and help when the engines are not enough.
-        let lift = lift / tilt;
-        push.y = lift - lift.clamp(0.0, self.lift_thrust);
+        // Leaning far over they would push the wrong way, so they wait until the ship is upright.
+        let lift = lift / up.y.max(0.3) * smooth((up.y - 0.1) / 0.3);
+        push.y = (lift - lift.clamp(0.0, self.lift_thrust)) * smooth(up.y / 0.5);
 
         let mut rate = self.turn(input);
-        let has_up = env.gravity.length() > 0.5 || env.ground.is_some();
+        let has_up = env.has_weight() || env.ground.is_some();
         if help.hold_velocity && has_up {
             // Stick lets go: the ship levels itself. `up x Y` is the turn that brings them together.
-            let lean = DVec3::Y.cross(up);
+            let axis = DVec3::Y.cross(up);
+            let angle = axis.length().atan2(up.y);
+            // Exactly upside down, any way round will do: roll.
+            let most = spec.limits.turn_rate;
+            let lean = (axis.try_normalize().unwrap_or(DVec3::Z) * angle).clamp(-most, most);
             if input.rotate.x.abs() < 0.02 {
                 rate.x = lean.x * 1.5;
             }
@@ -232,16 +264,23 @@ impl Plant<'_> {
         let pull = pull_range(input, spec);
         // Pull needed to hold the present path, sharing the weight with bank up to 60 degrees.
         let across = gravity.reject_from_normalized(heading);
-        let share = -across.dot(lift_dir);
-        let bank = share / across.length().max(1e-6);
-        let hold = if bank > 0.5 { across.length() / bank } else { share };
+        let carried = (inv * self.weight_now()).reject_from_normalized(heading);
+        let share = -carried.dot(lift_dir);
+        let bank = -across.dot(lift_dir) / across.length().max(1e-6);
+        let hold = share + (carried.length() / bank.max(0.5) - share) * smooth((bank - 0.2) / 0.3);
+        let centred = input.rotate.x.abs() < 0.02;
 
         let mut want = if help.hold_velocity { hold + input.rotate.x * pull } else { share };
-        if help.hold_velocity && input.lift_engines && input.rotate.x.abs() < 0.02 {
+        let up = env.up();
+        let climb = (state.vel.linear - env.rest).dot(up);
+        let upright = smooth((bank - 0.1) / 0.3);
+        if help.hold_velocity && input.lift_engines && centred {
             // Lift engines on: up and down work as in a hover, with the wings carrying what they can.
-            let up = env.up();
-            let climb = (state.vel.linear - env.rest).dot(up);
-            want += (self.climb_wanted(input) - climb) * 0.8 / bank.max(0.5);
+            want += (self.climb_wanted(input) - climb) * 0.8 / bank.max(0.5) * upright;
+        } else if help.hold_velocity && centred && env.has_weight() {
+            // Nobody asked for a steep dive: ease it back to a shallow one.
+            let steep = -0.3 - climb / speed;
+            want += steep.max(0.0) * speed * 0.8 * upright.max(0.3);
         }
         if help.limit_g {
             let g = spec.limits.g * EARTH_G;
@@ -251,11 +290,15 @@ impl Plant<'_> {
         let attack_for = |pull: f64| {
             (pull * self.mass / lift_per - w.lift_zero - w.flap_lift * self.shape.landing_flaps) / w.lift_slope
         };
+        if input.lift_engines && centred {
+            // Stay nearly level and let the engines fill in, so slowing to a hover is smooth.
+            max_attack = max_attack.min(0.1);
+        }
         let mut min_attack = -max_attack * 0.6;
         if help.limit_g && belly_first < 0.5 {
             let g = spec.limits.g * EARTH_G;
             max_attack = max_attack.min(attack_for(g).max(0.0));
-            min_attack = min_attack.max(attack_for(-g * 0.5).min(0.0));
+            min_attack = min_attack.max(attack_for(-g * 0.5).min(0.0)).min(max_attack);
         }
         // With wheels down, stop flying: lower the nose and let the weight onto the legs.
         if state.telemetry.feet_down > 0 && input.rotate.x < 0.1 {
@@ -264,7 +307,8 @@ impl Plant<'_> {
         let attack = attack_for(want).clamp(min_attack, max_attack);
 
         // Turn with the path, then correct attack and slip on top.
-        let pull_now = if help.hold_velocity { want } else { self.air.dot(lift_dir) / self.mass };
+        let given = w.lift_zero + w.lift_slope * attack + w.flap_lift * self.shape.landing_flaps;
+        let pull_now = if help.hold_velocity { along_lift(given) } else { self.air.dot(lift_dir) / self.mass };
         let path_turn = heading.cross(lift_dir * pull_now + across) / speed;
         let room = |limit: f64| 1.6 * (limit - flow.attack) + path_turn.x;
         let stick = self.turn(input);
@@ -281,7 +325,7 @@ impl Plant<'_> {
 
         // Lift engines fill in whatever the wings cannot carry.
         let lift = if input.lift_engines && self.lift_thrust > 0.0 {
-            let (best, _) = aero::wing(w, max_attack.min(w.stall * 0.88), self.shape.landing_flaps);
+            let (best, _) = aero::wing(w, flow.attack.clamp(min_attack, max_attack.min(w.stall * 0.88)), self.shape.landing_flaps);
             ((want - along_lift(best)) * self.mass / self.lift_thrust).clamp(0.0, 1.0)
         } else {
             0.0
@@ -349,7 +393,9 @@ pub fn steer(p: &Plant, rate: DVec3, outside: DVec3, inertia: DVec3) -> Steering
         torque = full * DVec3::new((l + r) / 2.0, ask.y, (l - r) / 2.0);
     }
     let mut from_thrusters = DVec3::ZERO;
-    if p.thrusters > 0.0 {
+    // A landed ship sits on its legs and lets the thrusters rest.
+    let resting = state.on_ground() && p.still;
+    if p.thrusters > 0.0 && !resting {
         // On wings the flaps take over as the air thickens.
         let share = if flying && spec.wing.is_some() { 1.0 - 0.9 * smooth((p.flow.q - 1500.0) / 4000.0) } else { 1.0 };
         let max = spec.thrusters.torque * share * p.thrusters;

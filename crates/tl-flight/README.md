@@ -10,7 +10,7 @@ How ships fly in space and in air. `step(state, input, env, spec, dt)` moves one
 4. When the ship crosses into or out of a body's frame, call `enter_frame` or `leave_frame`. Both clear the pad and any burn, because those belong to the old frame.
 
 - **Pad:** set `state.landing` when the tower gives one. `auto::guide_line` and `auto::descent` give the HUD its line and its "too steep / too shallow".
-- **Long burn:** in `FrameId::System`, call `burn::duration`, look up where the target will be then, then `Burn::plot`, and put the result in `state.burn`. The pilot picks travel mode and pushes the throttle. The ship turns itself onto the route when the stick is centred.
+- **Long burn:** in `FrameId::System`, call `burn::duration`, look up where the target will be then, then `Burn::plot`, and put the result in `state.burn`. The pilot picks travel mode and pushes the throttle. The ship turns itself onto the route when the stick is centred. The drive will not light in air, and a ship that drifts 30 km before lighting loses its plot, so give each moon's obstacle that much margin.
 - **Bots:** `auto::land` returns plain stick positions, or set `assists.autoland`.
 
 ## What the controls do
