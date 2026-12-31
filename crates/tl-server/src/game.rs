@@ -46,6 +46,9 @@ use tl_world::{body, Environment, World};
 /// Leaving for another server and arriving. It needs the private parts of `Game`.
 #[path = "travel.rs"]
 mod travel;
+/// A way out for people who are stuck.
+#[path = "bring_back.rs"]
+pub mod bring_back;
 /// Test worlds. It needs them too.
 #[path = "testmode.rs"]
 pub mod testmode;
@@ -148,6 +151,7 @@ pub struct Game<S> {
     previews: Vec<String>,
     /// `None` in every world but one for tests.
     test: Option<testmode::TestWorld>,
+    backs: bring_back::Backs,
 }
 
 struct Person {
@@ -426,6 +430,7 @@ impl<S: Storage> Game<S> {
             combat: None,
             previews: Vec::new(),
             test: None,
+            backs: Default::default(),
         };
         game.buildings = scene().iter().map(|_| game.new_id()).collect();
         let mut items: Vec<ItemId> = game.jobs.ledger().items().map(|(i, _)| i).collect();
@@ -998,6 +1003,7 @@ impl<S: Storage> Game<S> {
             Action::AbandonJob { job } => self.job_call(who).and_then(|()| done("abandon", self.jobs.abandon(ctx, who, job))),
             Action::HailTower { station } => self.hail(who, station),
             Action::Deal(ask) => self.deal(who, ctx, ask),
+            Action::BringBack => self.ask_back(who),
             Action::Test(ask) => self.test_ask(who, ctx, ask),
             Action::Make(ask) => self.make(who, ctx, ask),
             Action::Social(ask) => self.social(who, tx, ask),
@@ -1313,6 +1319,9 @@ impl<S: Storage> Game<S> {
     fn say(&mut self, who: AccountId, channel: Channel, text: &str) -> Result<(), Refusal> {
         if text.trim().eq_ignore_ascii_case(TOW_WORD) {
             return self.ask_for_tow(who);
+        }
+        if text.trim().eq_ignore_ascii_case(bring_back::WORD) {
+            return self.ask_back(who);
         }
         let me = &self.people[&who];
         let (id, here) = (me.id, self.in_system(&me.pose()));
@@ -1672,6 +1681,7 @@ impl<S: Storage> Game<S> {
         }
         self.move_doors();
         self.move_ship_doors();
+        self.step_backs(&walks);
         self.limit_people(&mut walks);
         self.move_people(&walks);
         if self.fight.is_some() {
