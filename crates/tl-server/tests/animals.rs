@@ -258,6 +258,10 @@ fn the_eel_goes_for_a_diver_and_leaves_the_shore_alone() {
     let whole = |g: &Game<MemoryStorage>| g.fighting().unwrap().body_of(ANN).unwrap().health().iter().all(|h| *h >= 1.0);
     assert!(whole(&g), "bitten on dry land");
     let (at, ..) = nearest(&g, Kind::IceEel);
+    for _ in 0..20 {
+        play(&mut g, 6.0, still);
+        go(&mut g, Kind::IceEel).expect("it can be met wherever it has swum to");
+    }
     let mut bitten = false;
     for i in 0..30 * 60 {
         if i % 30 == 0 {

@@ -532,8 +532,8 @@ impl Land<'_> {
                 let c = self.cave(a.pos)?;
                 let p = c.local(a.pos);
                 let dry = c.way_through().filter_map(|w| c.floor(w + DVec3::Y * 0.5)).map(|f| f.0).filter(|w| !c.under_water(*w + DVec3::Y * 0.3));
-                // Not so close that it is gone before they have looked up.
-                let spots = dry.filter(|w| (6.0..30.0).contains(&w.distance(p)) && c.depth(*w) > 2.0);
+                // Not so close that it is gone before they have looked up, and wherever it has got to.
+                let spots = dry.filter(|w| w.distance(p) > 6.0 && c.depth(*w) > 2.0);
                 let at = spots.min_by(|x, y| x.distance(p).total_cmp(&y.distance(p)))?;
                 return Some((Some(look(c.body(at))), None));
             }
