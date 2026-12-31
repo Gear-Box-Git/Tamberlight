@@ -198,7 +198,7 @@ def hg_leaf(m):
     m.box("glass", (w - 0.7, 4.2, 0.05), (0, 2.68, 0), bevel=0)
     m.box("glass", (w - 0.7, 4.8, 0.05), (0, 7.42, 0), bevel=0)
     for i in range(8):
-        m.box("yellow" if i % 2 else "black", (0.6, 0.22, 0.01), (-2.05 + 0.585 * i, 0.32, 0.113), rz(0), bevel=0)
+        m.box("yellow" if i % 2 else "black", (0.585, 0.22, 0.01), (-2.05 + 0.585 * i, 0.32, 0.113), rz(0), bevel=0)
     m.box("yellow", (0.05, 0.6, 0.1), (w / 2 - 0.3, 1.3, 0.16), bevel=0.01)
     for x in (-1.8, 1.8):
         m.rod("steel_dark", (x - 0.06, 0.02, 0), (x + 0.06, 0.02, 0), 0.12, seg=12, caps=True)
@@ -299,7 +299,8 @@ def hg_engine(m):
     for x in (-1.5, 0.1, 1.6):
         m.beam("yellow", (x, 0.25, -0.62), (x, 0.25, 0.62), 0.1)
     m.box("rubber", (0.12, 0.1, 1.3), (-1.2, 0.64, 0), bevel=0.02)
-    m.collide((3.7, 2.9, 2.3), (-0.2, 1.45, 0))
+    for x0, x1, high, wide in ((-2.05, -1.05, 2.9, 2.26), (-1.05, 0.0, 2.7, 1.8), (0.0, 1.76, 2.5, 1.5)):  # narrower towards the frame, as it is drawn
+        m.collide((x1 - x0, high, wide), ((x0 + x1) / 2, high / 2, 0))
 
 
 @piece(far=250)
@@ -670,8 +671,11 @@ def fl_bed(m):
     for x in (-1.06, 1.06):  # brackets from the wall
         m.rod("steel_clean", (x, 2.3, 0), (x, 2.3, 1.21), 0.008)
         m.cyl("steel_clean", 0.022, 0.006, (x, 2.3, 0), rx(90), seg=14)
-    hang = lambda u, v: (0.78 + 0.30 * u + 0.004 * math.sin(40 * u) * v, 2.272 - 2.0 * v, 1.21 + (0.028 + 0.016 * v) * math.sin(u * 50 + 0.5 * math.sin(4 * v)) * (0.75 + 0.25 * math.sin(3 * u + 2 * v)))
-    m.sheet("linen", hang, 150, 12, color=0.85)
+    fold = lambda u, v: math.sin(6.5 * 2 * math.pi * u + 0.5 * math.sin(3 * v + 5 * u))  # drawn back into deep folds that open towards the hem
+    def hang(u, v):
+        f, deep = fold(u, v), (0.022 + 0.04 * min(1, v * 5)) * (0.8 + 0.2 * math.sin(9 * u + 2 * v))
+        return (0.80 + (0.27 + 0.05 * v) * u + 0.012 * math.cos(13 * math.pi * u) * min(1, v * 5), 2.272 - 2.0 * v, 1.21 + deep * math.copysign(abs(f) ** 0.7, f))
+    m.sheet("linen", hang, 170, 14, color=lambda u, v: np.full(3, 0.62 + 0.14 * (1 + fold(u, v))))  # darker down in the folds
     a = np.linspace(0, 2 * math.pi, 13)
     for i in range(9):
         x = 0.79 + 0.034 * i

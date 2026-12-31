@@ -45,7 +45,7 @@ impl<S: Storage> Jobs<S> {
                 Place::Escrow(job) => Some(deals.contains(&job)),
                 _ => None,
             };
-            let item = if let Asset::Item(i) = asset { Some(*i) } else { None };
+            let item = if let Asset::Item(i) = asset { Some(i) } else { None };
             let aboard = matches!(holder.place, Place::Ship(s) if mine.contains(&s)) || matches!(holder.place, Place::Hands(a) if going(&a));
             let takes = escrow == Some(true) || item.is_some_and(|i| mine.contains(&i) || hauled.contains(&i)) || (item.is_none() && going(&holder.owner));
             // Somebody else's goods in their hold, their goods in somebody else's, or their money
@@ -59,7 +59,7 @@ impl<S: Storage> Jobs<S> {
                 return Err(busy());
             }
             if takes {
-                parcel.holdings.push((holder.clone(), asset.clone(), amount));
+                parcel.holdings.push((holder.clone(), asset, amount));
                 items.extend(item);
             }
         }

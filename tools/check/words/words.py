@@ -48,10 +48,11 @@ def dead_keys(root, sources):
     ids = re.findall(r'^\t"(\w+)": \[', block(actions, "const ALL := {"), re.M)
     read = set()
     for p, text in sources:
-        for call in re.findall(r"(?:strength|is_action\w*|pressed\.call)\(([^\n]*)", text):
+        for call in re.findall(r"(?:strength|is_action\w*|pressed\.call|_trigger)\(([^\n]*)", text):
             read.update(QUOTED.findall(call))
         if p.name == "ui_controls.gd":
-            read.update(re.findall(r'^\t\t"(\w+)":', block(text, "func _pressed("), re.M))
+            for names in re.findall(r'^\t\t("\w+"(?:, "\w+")*):', block(text, "func _pressed("), re.M):
+                read.update(QUOTED.findall(names))
     return [i for i in ids if i not in read]
 
 
@@ -74,6 +75,12 @@ def check(root):
         heard.add("Guide")
     if "self.deals.hear(&news)" in game:
         heard.add("Deal")
+    # Some news never becomes a line of words: the core takes it in, or a script shows or sounds it.
+    core = "".join(p.read_text(encoding="utf-8").split("#[cfg(test)]")[0] for p in sorted((root / "crates/tl-client/src").rglob("*.rs")))
+    for names in re.findall(r"ToClient::Event\(GameEvent::(\w+)|^ +GameEvent::(\w+)[^=\n]*=>|let GameEvent::(\w+)", core, re.M):
+        heard.update(names)
+    for _, text in sources:
+        heard.update(re.findall(r'^\t+"([A-Z]\w+)"(?: when [^\n]*)?:', text, re.M))
     out += [f"news nobody reads out: {e}" for e in enum(msg, "GameEvent") if e not in heard | SEEN]
 
     tower = block(words, "const TOWER := {")
@@ -107,11 +114,16 @@ def check(root):
 
     hands = read("client/boot/hands.gd")
     kinds = re.findall(r'^\t\t"(\w+)"', block(hands, "func _point_words("), re.M)
+    # Counters, beds and prison work get their words from the fight's own files.
+    fight = read("client/fight/fight_words.gd")
+    worded = tuple(re.findall(r'"(\w+)": ', block(fight, "const SHELVES := {") + block(fight, "const LABOUR := {")))
+    if 'name.begins_with("bed_")' in read("client/fight/fight.gd"):
+        worded += ("bed_",)
     placed = read("crates/tl-sim/src/scene.rs")
     for name in sorted(set(re.findall(r'file!\("(\w+)"\)', placed))):
         text = read(f"client/assets/places/{name}.ron").split("points: [", 1)[-1].split("\n    ],", 1)[0]
         points = re.findall(r'\(name: "(\w+)", kind: "(\w+)", at', text)
-        dead = {re.sub(r"_?\d+$", "", n) for n, k in points if k not in kinds or k == "terminal" and not n.startswith(("term_jobs", "term_shop", "term_port"))}
+        dead = {re.sub(r"_?\d+$", "", n) for n, k in points if not n.startswith(worded) and (k not in kinds or k == "terminal" and not n.startswith(("term_jobs", "term_shop", "term_port", "term_fuel", "term_ship", "term_base", "term_bench")))}
         out += [f"thing to use without a prompt: {name} {n}" for n in sorted(dead)]
     return out
 

@@ -560,6 +560,64 @@ fn a_ship_crosses_to_another_moon() {
     assert!(worst < 1.0, "put right by {worst} m");
 }
 
+/// Which saves know this player.
+fn homes(folder: &Path, who: AccountId) -> Vec<&'static str> {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let known = |file: &&str| {
+        let ships = [("tern".to_string(), ShipSpec::tern())].into();
+        let store = tl_store::SqliteStore::open(folder.join(file)).unwrap();
+        let game = tl_server::game::Game::open(store, tl_jobs::Content::load(&data).unwrap(), ships, 1_000).unwrap();
+        let ships = game.jobs().ledger().items().filter(|(_, h)| h.owner == who).count();
+        assert_eq!(ships, usize::from(game.jobs().player(who).is_some()), "their one ship is where they are");
+        ships == 1
+    };
+    ["world.tlsave", "world-2.tlsave"].into_iter().filter(known).collect()
+}
+
+#[test]
+fn two_copies_of_the_system_share_one_address() {
+    let folder = Folder::new();
+    let ids = [Identity::generate().unwrap(), Identity::generate().unwrap()];
+    let who = [ids[0].account(), ids[1].account()];
+    // Sits still at the controls until the ship is there, and long enough for it to be saved.
+    let play = |players: &mut [Player]| {
+        let (start, mut last) = (Instant::now(), Instant::now());
+        while players.iter().any(|p| p.flying < 1.0) {
+            assert!(start.elapsed() < Duration::from_secs(20), "someone never got their ship");
+            let dt = last.elapsed().as_secs_f64();
+            last = Instant::now();
+            players.iter_mut().for_each(|p| p.frame(dt, |_| PilotInput { gear_down: true, ..Default::default() }));
+            std::thread::sleep(Duration::from_millis(8));
+        }
+        for p in players {
+            assert_eq!(p.known.values().filter(|person| **person).count(), 1, "nobody from the other copy");
+            assert!(p.balance.is_some());
+        }
+    };
+
+    let server = Program::start_with(&folder.0, 0, &["--players", "1", "--shards", "2"]);
+    let mut players = vec![];
+    for (id, name) in ids.iter().zip(["Ann", "Bob"]) {
+        players.push(Player::new(server.addr, name, id.clone()).0);
+        play(&mut players);
+    }
+    drop(players);
+    server.close();
+    assert_eq!(who.map(|w| homes(&folder.0, w)), [["world.tlsave"], ["world-2.tlsave"]]);
+
+    // The second copy opens without being asked for. Bob comes first this time, so he is put in
+    // the first one, and Ann finds that full: both move, each with their ship.
+    let server = Program::start_with(&folder.0, 0, &["--players", "1"]);
+    let mut players = vec![];
+    for (id, name) in ids.iter().zip(["Ann", "Bob"]).rev() {
+        players.push(Player::new(server.addr, name, id.clone()).0);
+        play(&mut players);
+    }
+    drop(players);
+    server.close();
+    assert_eq!(who.map(|w| homes(&folder.0, w)), [["world-2.tlsave"], ["world.tlsave"]]);
+}
+
 #[test]
 fn crewmates_hear_each_other_on_a_bad_connection() {
     use tl_net::voice::{Microphone, Voices, FRAME};

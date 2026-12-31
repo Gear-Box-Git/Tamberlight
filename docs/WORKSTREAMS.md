@@ -61,12 +61,11 @@ Allowed crate dependencies. A crate may use any layer above its own, never its o
 
 ## Rules
 
-1. Branch `track/short-name`, small pull requests, merge your own once checks pass. `main` always starts and plays.
-2. A change to `tl-core` is its own pull request, by A or approved by A. Bump `PROTOCOL` when `msg.rs` changes.
+1. Branch `track/short-name`, small pull requests. When one is finished, give it the label `land`: `.github/workflows/train.yml` merges everything with that label together, checks it once and moves `main` there. If the checks fail it finds the faulty one by halves, takes its label off and says so on it; the rest land. One that changes `.github/workflows` is merged by hand. `main` always starts and plays.
+2. A change to `tl-core` is its own pull request, by A or approved by A. Raise `PROTOCOL` by one when `msg.rs` changes; if another pull request did the same, the train gives the next number.
 3. New dependencies go in the root `Cargo.toml`, alphabetical, one per line, so merges stay easy. Never reorder lines you didn't add.
    - After merging `main` into your branch, run `cargo metadata > /dev/null` and commit `Cargo.lock` if it changed. If `Cargo.lock` conflicts, take `main`'s copy first, then do the same.
    - Two pull requests can each be right and still leave the lock file on `main` missing an entry. Checks therefore let cargo add what is missing; versions already listed stay fixed. The next pull request carries the repaired file.
-   - Just before merging a Rust change, merge the newest `main` and run `cargo check --workspace --all-targets`. Two pull requests can each pass and still not compile together. GitHub could enforce this only by re-running every check after every merge, and there are too few runners for that.
    - If `main` turns red for any other reason, whoever merged last fixes it before anything else.
 4. No placeholder waits: if you need something from another track, use a grey box or a fake and carry on.
 5. Tick a requirement in `docs/REQUIREMENTS.md` only with a test or capture linked beside it.

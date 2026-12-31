@@ -53,6 +53,15 @@ func _run() -> void:
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door), ["Shut the door"])
 	expect(offer(hands, me, -1, door + Vector3(0, 0, 1), door + Vector3(0, 0, 9)), [])
 
+	# A fort's gate, by someone who arrives outside it.
+	var fort := Place.new()
+	fort.place = "ostrell_canyon_fort"
+	fort.position = Vector3(0, 0, 3000)
+	all.add_child(fort)
+	all.places[5] = fort
+	expect(offer(hands, me, -1, Vector3(1.5, 0, 3000 - 42.0), Vector3(3.4, 0, 3000 - 37.8)), ["Open the gate"])
+	expect(hands.press(me, -1, use), {"type": "Interact", "target": 5, "point": "bay_gate"})
+
 	# The pilot's seat, only from inside the ship.
 	var seat: Vector3 = tern.global_transform * tern.data.seat("pilot")["pos"]
 	expect(offer(hands, me, 2, seat + Vector3(0, 0, 1), seat), ["Take the pilot's seat"])

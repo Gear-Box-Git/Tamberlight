@@ -94,6 +94,8 @@ pub enum Notice {
     ItemMoved { item: ItemId },
     /// A mentor earned something to wear or show.
     LookEarned { to: AccountId, look: String },
+    /// They put a look on or took it off.
+    LooksChanged { who: AccountId },
     /// `counted` if it was long enough.
     LessonOver { mentor: AccountId, student: AccountId, counted: bool },
     /// Storage failed and everything was read again. Send everyone their party and company afresh.

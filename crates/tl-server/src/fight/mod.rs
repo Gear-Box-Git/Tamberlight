@@ -14,6 +14,7 @@ mod prison;
 mod shop;
 mod shots;
 mod stuck;
+mod tally;
 
 use beds::Supplies;
 use cameras::Camera;
@@ -142,8 +143,8 @@ pub enum Say {
     Me(AccountId, GameEvent),
     /// To everyone who can see this.
     Seen(EntityId, GameEvent),
-    /// The same, except to this person, who has been told already.
-    Others(AccountId, EntityId, GameEvent),
+    /// Shots by this person, who knows already, to those near enough to hear.
+    Shots(AccountId, EntityId, Burst),
 }
 
 /// A shot or shout that the computer's people may hear.
@@ -563,13 +564,13 @@ impl Fight {
             A::Rest { target, point } => self.rest(h, who, target, &point),
             A::Browse { target, point } => self.browse(h, who, target, &point),
             A::Buy { target, point, id, count } => self.buy(h, who, tx, target, &point, &id, count),
-            A::Take { stored } => self.take(h, who, stored.into()),
-            A::TakeMade { item } => self.take_made(h, who, item),
-            A::Store { gun } => self.store(h, who, gun.into()),
-            A::FitPart { gun, part } => self.fit_part(h, who, gun.into(), &part),
-            A::TakeOff { slot } => self.take_off(h, who, &slot),
-            A::RemovePart { gun, part } => self.remove_part(h, who, gun.into(), &part),
-            A::Paint { paint } => self.paint(h, who, paint),
+            A::Take { stored } => self.take(h, who, tx, stored.into()),
+            A::TakeMade { item } => self.take_made(h, who, tx, item),
+            A::Store { gun } => self.store(h, who, tx, gun.into()),
+            A::FitPart { gun, part } => self.fit_part(h, who, tx, gun.into(), &part),
+            A::TakeOff { slot } => self.take_off(h, who, tx, &slot),
+            A::RemovePart { gun, part } => self.remove_part(h, who, tx, gun.into(), &part),
+            A::Paint { paint } => self.paint(h, who, tx, paint),
             A::Arrest { who: on } => self.arrest(h, who, tx, on),
             A::PayFines => self.pay_fines(h, who, tx),
             A::JoinMarshals => self.join_marshals(h, who),
@@ -1045,19 +1046,30 @@ impl Fight {
 
     /// Whether the law minds, and who saw.
     fn judge(&mut self, h: &mut Here, by: AccountId, on: AccountId, died: bool, lasting: bool) {
-        if by == on || self.side(by).is_some() {
+        if by == on || self.side(by).is_some() || self.posts.iter().any(|p| npc_account(&p.key) == by) {
             return;
         }
         let outlaw = self.side(on) == Some(Side::Outlaw);
         let Self { fighters, law, .. } = self;
-        let (Some(a), Some(b)) = (fighters.get(&by), fighters.get(&on)) else { return };
+        let Some(b) = fighters.get(&on) else { return };
+        // Whoever left the game before their victim bled to death still answers for it.
+        let a = fighters.get(&by).unwrap_or(b);
         let area = law::area(h.around.outside_frame(&outside(h.around, &b.foot.pose())));
-        let filmed = cameras::seen(&self.cameras, &self.stuck, &self.smoke, h.around, [&a.foot, &b.foot]);
+        // One is enough, so who is quick to ask goes first: who was hurt, the cameras, then everyone near.
         let witnesses = || {
-            let near = fighters.iter().filter(|(w, f)| **w != by && f.online && (f.body.is_up() || **w == on && !died));
-            let near = near.filter(|(w, f)| **w == on || f.mind.as_ref().is_none_or(|m| self.data.kinds[&m.kind].side != Side::Outlaw));
-            let near = near.filter(|(w, f)| **w == on || (apart(h.around, &f.foot.pose(), &b.foot.pose()) < WITNESS && (in_view(h.around, &f.foot, &a.foot) || in_view(h.around, &f.foot, &b.foot)))).map(|_| (Witness::Person, false));
-            near.chain(filmed.then_some((Witness::Camera, false))).collect()
+            if b.online && !died {
+                return vec![(Witness::Person, false)];
+            }
+            if cameras::seen(&self.cameras, &self.stuck, &self.smoke, h.around, [&a.foot, &b.foot]) {
+                return vec![(Witness::Camera, false)];
+            }
+            let saw = |(w, f): (&AccountId, &Fighter)| {
+                *w != by && *w != on && f.online && f.body.is_up()
+                    && f.mind.as_ref().is_none_or(|m| self.data.kinds[&m.kind].side != Side::Outlaw)
+                    && apart(h.around, &f.foot.pose(), &b.foot.pose()) < WITNESS
+                    && (in_view(h.around, &f.foot, &a.foot) || in_view(h.around, &f.foot, &b.foot))
+            };
+            fighters.iter().any(saw).then_some((Witness::Person, false)).into_iter().collect()
         };
         let (warn, crime) = law.harmed(by, on, died, lasting, outlaw, area, witnesses, h.now);
         self.accuse(h, by, on, warn, crime);
@@ -1071,7 +1083,7 @@ impl Fight {
         if let Some((id, crime)) = crime {
             self.alarm.insert(by, Tick(h.tick().0 + ALARM));
             if crime == tl_law::Crime::Assault {
-                let name = self.fighters[&by].name.clone();
+                let name = self.fighters.get(&by).map_or("Someone who has left".into(), |f| f.name.clone());
                 self.me(on, FightEvent::Wronged { by: name, crime: id });
             }
         }
@@ -1194,6 +1206,15 @@ impl Fight {
     #[doc(hidden)]
     pub fn take_in_for_test(&mut self, h: &mut Here, on: AccountId) {
         self.take_in(h, on);
+    }
+
+    pub fn charge_for_test(&mut self, h: &Here, crime: tl_law::Crime, by: AccountId, on: AccountId) {
+        self.law.report(crime, by, Some(on), "vantry", vec![(Witness::Person, false)], h.now);
+    }
+
+    /// Seconds they still have to serve.
+    pub fn sentence_left(&self, who: AccountId, now: i64) -> Option<i64> {
+        self.law.prison.left(who, now)
     }
 
     pub fn give_supplies_for_test(&mut self, who: AccountId, n: u32) {
