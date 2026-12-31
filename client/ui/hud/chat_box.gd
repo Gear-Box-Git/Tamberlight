@@ -5,6 +5,7 @@ extends PanelContainer
 signal opened(on: bool)
 
 const CHANNELS: Array[String] = ["Nearby", "Party"]
+const HINTS: Array[String] = ["Type, then Enter. Lost? /back. Ship stuck? /tow", "Type, then Enter. Lost? /back", "Type, then Enter", "Type here"]
 
 var link: UiGameLink
 var channel := 0
@@ -21,8 +22,8 @@ static func make(l: UiGameLink) -> UiChatBox:
 	b._to = UiKit.label("", "Strong")
 	h.add_child(b._to)
 	b.edit = LineEdit.new()
+	b.edit.placeholder_text = HINTS[0]
 	b.edit.max_length = 240
-	b.edit.placeholder_text = "Type, then Enter. Lost? /back. Ship stuck? /tow"
 	b.edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.edit.keep_editing_on_text_submit = false
 	h.add_child(b.edit)
@@ -31,6 +32,15 @@ static func make(l: UiGameLink) -> UiChatBox:
 	b.edit.gui_input.connect(b._key)
 	b._label()
 	return b
+
+
+## The longest hint that there is room for.
+func fit(width: float) -> void:
+	var room := width - _to.get_combined_minimum_size().x - 60.0
+	for words: String in HINTS:
+		edit.placeholder_text = words
+		if UiStyle.font().get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, edit.get_theme_font_size("font_size")).x <= room:
+			return
 
 
 func open() -> void:

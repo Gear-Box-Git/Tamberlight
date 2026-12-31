@@ -130,6 +130,18 @@ impl Rough<'_> {
         (worst.0 - shape.radius, worst.1, worst.2)
     }
 
+    /// How far the soles of someone coming down are above the floor of a cave, and its normal. Where a
+    /// floor bends, `gap` can find a wall for the lowest ball a little further off than the floor right
+    /// under it. Only for coming down and standing: someone walking would catch on it.
+    fn soles(&self, shape: Capsule, centre: DVec3, up: DVec3) -> Option<(f64, DVec3, DVec3)> {
+        let Shape::Cave(c) = &self.shape else { return None };
+        let sole = centre - up * (shape.height * 0.5).max(shape.radius);
+        let (f, slope) = c.solid(self.world, self.frame.pos + self.frame.rot * sole);
+        let out = self.frame.rot.inverse() * -slope.normalize_or_zero();
+        // Banks and walls are for the balls.
+        (out.dot(up) > 0.7 && slope.length() > 0.05).then(|| (-f / slope.length(), out, sole))
+    }
+
     fn sweep(&self, shape: Capsule, centre: DVec3, up: DVec3, delta: DVec3) -> Option<Hit> {
         const TOUCH: f64 = 1e-4;
         let len = delta.length();
@@ -137,9 +149,13 @@ impl Rough<'_> {
             return None;
         }
         let dir = delta / len;
+        let down = shape.radius > 0.0 && dir.dot(up) < -0.99;
         let mut gone = 0.0;
         for _ in 0..200 {
-            let (gap, normal, point) = self.capsule(shape, centre + dir * gone, up);
+            let (mut gap, mut normal, mut point) = self.capsule(shape, centre + dir * gone, up);
+            if let Some(s) = self.soles(shape, centre + dir * gone, up).filter(|s| down && s.0 < gap) {
+                (gap, normal, point) = s;
+            }
             if gap <= TOUCH && normal.dot(dir) < -1e-6 {
                 return Some(Hit { fraction: gone / len, point, normal, surface_velocity: self.speed(point) });
             }
@@ -191,6 +207,9 @@ impl Collision for Space<'_> {
                 let (gap, out, _) = r.capsule(shape, centre + moved + push, up);
                 if gap < -1e-5 {
                     push += out * -gap;
+                }
+                if let Some((gap, out, _)) = r.soles(shape, centre + moved + push, up).filter(|s| s.0 < -1e-3) {
+                    push += up * (-gap / out.dot(up));
                 }
             }
             if push == DVec3::ZERO {
