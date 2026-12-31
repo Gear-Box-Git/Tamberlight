@@ -217,3 +217,19 @@ fn a_pump_fills_the_tank_for_money_and_strands_nobody() {
     let state = ship(&g, ANN).1;
     assert!(state.fuel > 21_000.0 && !state.faults.gear_lost && state.on_ground(), "{state:?}");
 }
+
+#[test]
+fn someone_who_dropped_out_makes_room_on_a_full_server_but_may_come_back_first() {
+    let mut g = open(&MemoryStorage::new());
+    g.join(ANN, "Ann").unwrap();
+    g.join(BOB, "Bob").unwrap();
+    assert!(!g.free_a_place(), "both are here");
+    g.leave(BOB);
+    run(&mut g, 50);
+    assert!(!g.free_a_place(), "Bob may only have lost the line");
+    run(&mut g, 12);
+    assert!(g.free_a_place());
+    run(&mut g, 1);
+    assert!(g.has(ANN) && !g.has(BOB));
+    g.join(BOB, "Bob").unwrap();
+}

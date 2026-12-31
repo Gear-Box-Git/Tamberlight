@@ -9,10 +9,10 @@ use crate::{
 use quinn::{crypto::rustls::QuicServerConfig, Connection, Endpoint, Incoming, VarInt};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, VecDeque},
     net::SocketAddr,
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc as std_mpsc, Arc, Mutex, MutexGuard,
     },
     time::{Duration, Instant},
@@ -342,20 +342,41 @@ impl quinn::ConnectionIdGenerator for RandomIds {
 }
 
 async fn listen(endpoint: Endpoint, shared: Arc<Shared>, most: usize) {
+    // Connections that have not said who they are, oldest first.
+    let mut strangers: VecDeque<(Arc<AtomicBool>, tokio::task::AbortHandle)> = VecDeque::new();
     while let Some(incoming) = endpoint.accept().await {
+        strangers.retain(|(known, task)| !known.load(Ordering::Relaxed) && !task.is_finished());
         let open = endpoint.open_connections();
-        if open >= most {
+        // Full, but someone who says nothing makes way: a real player takes a moment to say hello.
+        // What was cut off still counts as open for a little while.
+        if open >= most && open < most * 4 && incoming.remote_address_validated() {
+            if let Some((known, silent)) = strangers.pop_front() {
+                // Whoever says hello at this very moment stays.
+                if !known.swap(true, Ordering::AcqRel) {
+                    silent.abort();
+                }
+                strangers.push_back(greet(incoming, &shared));
+                continue;
+            }
+        }
+        if open >= most && (incoming.remote_address_validated() || strangers.is_empty()) {
             incoming.refuse();
         } else if open >= most / 2 && !incoming.remote_address_validated() {
             // Busy: make strangers prove their address before spending effort on them.
             let _ = incoming.retry();
         } else {
-            tokio::spawn(introduce(incoming, shared.clone()));
+            strangers.push_back(greet(incoming, &shared));
         }
     }
 }
 
-async fn introduce(incoming: Incoming, shared: Arc<Shared>) {
+fn greet(incoming: Incoming, shared: &Arc<Shared>) -> (Arc<AtomicBool>, tokio::task::AbortHandle) {
+    let known = Arc::new(AtomicBool::new(false));
+    let task = tokio::spawn(introduce(incoming, shared.clone(), known.clone()));
+    (known, task.abort_handle())
+}
+
+async fn introduce(incoming: Incoming, shared: Arc<Shared>, known: Arc<AtomicBool>) {
     let Ok(Ok(link)) = timeout(INTRODUCTION, async { incoming.await }).await else { return };
     let account = link
         .peer_identity()
@@ -377,6 +398,9 @@ async fn introduce(incoming: Incoming, shared: Arc<Shared>) {
     })
     .await
     .unwrap_or(Err(RefuseReason::BadData));
+    if known.swap(true, Ordering::AcqRel) {
+        return;
+    }
     match hello {
         Ok((tx, rx, hello, name)) => serve(link, account, tx, rx, hello, name, shared).await,
         Err(reason) => link.close(reason.code(), b""),

@@ -703,7 +703,8 @@ impl Work {
         let mut pose = lowered(solids, pose, edge);
         // The cargo bays are sunk a little into the floor.
         pose.pos.y = pose.pos.y.max(room.min.y - 0.25);
-        self.fits(&pose, edge).then_some(pose)
+        let clear = hold.blocks().all(|b| gap(&b, middle(&pose, edge)) > edge * 0.4);
+        (clear && self.fits(&pose, edge)).then_some(pose)
     }
 }
 
