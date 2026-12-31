@@ -20,6 +20,10 @@ ron = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+# Months of simulated trade run in its tests.
+[profile.dev.package.tl-market]
+opt-level = 2
+
 [profile.dev.package."*"]
 opt-level = 2
 
