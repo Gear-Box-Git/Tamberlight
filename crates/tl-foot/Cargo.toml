@@ -1,0 +1,14 @@
+[package]
+name = "tl-foot"
+edition.workspace = true
+version.workspace = true
+
+[features]
+# Adds the Godot class `PersonRig`. Off for the server.
+godot = ["dep:godot"]
+
+[dependencies]
+glam.workspace = true
+godot = { workspace = true, optional = true }
+serde.workspace = true
+tl-core.workspace = true

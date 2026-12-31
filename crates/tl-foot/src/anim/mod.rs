@@ -1,0 +1,73 @@
+//! How a person looks while moving, worked out live from their motion.
+//!
+//! There are no recorded clips, so nothing can play backwards. Feet are locked to the ground in the
+//! world while they carry weight, and step to where the body is going. Hands on ladders lock to rungs.
+//! Every speed, direction and body shape goes through the same code, and the tests sweep all of them.
+//!
+//! Character space: origin between the feet, +Y up, -Z where the chest points, left is -X.
+
+mod animator;
+pub mod bodies;
+pub mod rig;
+
+pub use animator::Animator;
+pub use rig::{Bone, Rig, BONES};
+
+use crate::Ladder;
+use glam::{DQuat, DVec3, Quat, Vec3};
+use tl_core::person::Stance;
+
+/// What the animator is told each drawn frame. Positions are in the person's current `FrameId`,
+/// or any other space that is still relative to the floor they walk on.
+#[derive(Clone, Copy, Debug)]
+pub struct AnimInput {
+    pub pos: DVec3,
+    /// -Z is where the chest points, +Y is up through the body.
+    pub rot: DQuat,
+    pub vel: DVec3,
+    pub stance: Stance,
+    /// Head relative to the body, radians. Positive yaw is left, positive pitch is up.
+    pub look_yaw: f32,
+    pub look_pitch: f32,
+    /// The ladder being climbed, if `stance` is `Climb`. None means pulling up over a ledge.
+    pub ladder: Option<Ladder>,
+    /// Where the hands hold something, in character space: a crate's handles, a yoke, a door switch.
+    pub left_hand: Option<Grip>,
+    pub right_hand: Option<Grip>,
+    /// Seat height above the feet when `Seated`.
+    pub seat_height: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grip {
+    /// Middle of the palm.
+    pub pos: Vec3,
+    /// Direction the fingers point.
+    pub fingers: Vec3,
+    /// Direction the palm faces.
+    pub palm: Vec3,
+}
+
+/// Finds the floor under a foot: given a point and a downward reach, both in the space of
+/// `AnimInput::pos`, returns the point and normal.
+pub type Ground<'a> = &'a dyn Fn(DVec3, DVec3) -> Option<(DVec3, DVec3)>;
+
+/// The finished pose in character space, one entry per bone in `BONES` order.
+#[derive(Clone, Debug)]
+pub struct Posed {
+    /// Turn from the rest pose, in character space. Rest is the identity for every bone.
+    pub rot: Vec<Quat>,
+    /// Joint position.
+    pub pos: Vec<Vec3>,
+    /// Things that happened this frame, for sounds and dust.
+    pub footfalls: Vec<Footfall>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Footfall {
+    pub left: bool,
+    /// Character space.
+    pub pos: Vec3,
+    /// 0 a careful step, 1 a sprint or hard landing.
+    pub force: f32,
+}
