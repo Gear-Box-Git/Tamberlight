@@ -1,1 +1,1 @@
-{"format": 1, "forward": [{"front": "screen_flight", "back": "unit_cooler"}], "clips": {}}
+{"format": 1, "forward": [{"front": "door_airlock", "back": "door_engineer"}], "clips": {}}

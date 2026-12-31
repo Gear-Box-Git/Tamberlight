@@ -102,8 +102,9 @@ def rotmat(q):
 
 
 class Walk:
-    """Can a person get there? A 15 cm grid of everywhere they could stand, doors open."""
-    CELL, STEP, TALL, HALF = 0.15, 0.42, 1.85, 0.22
+    """Can a person get there? A 10 cm grid of everywhere they could stand, doors open.
+    The server's person is 0.6 m wide. On this grid a gap of 0.7 m always passes and one under 0.6 m never does."""
+    CELL, STEP, TALL, HALF = 0.10, 0.42, 1.85, 0.30
 
     def __init__(self, d):
         self.d = d
@@ -120,6 +121,8 @@ class Walk:
                 continue
             m = rotmat(s["quat"])
             p, v, h = (o-np.array(s["pos"])) @ m, np.array([0, 1.0, 0]) @ m, np.array(s["half"])
+            if s["kind"] not in ("floor", "ramp"):         # or a thin rail would slip between the grid's points
+                h = np.where(np.abs(v) < .7, np.maximum(h, self.CELL/2+.001), h)
             near, far = np.full(len(o), -np.inf), np.full(len(o), np.inf)
             for k in range(3):
                 if abs(v[k]) < 1e-9:
@@ -139,7 +142,7 @@ class Walk:
         k = int(np.ceil(self.HALF/self.CELL-.01))
         for di in range(-k, k+1):
             for dj in range(-k, k+1):
-                if np.hypot(di, dj)*self.CELL > self.HALF+.02:
+                if np.hypot(di, dj)*self.CELL > self.HALF+.005:
                     continue
                 a, b = i+di, j+dj
                 if 0 <= a < self.nx and 0 <= b < self.nz:
@@ -155,7 +158,8 @@ class Walk:
         jump += [(b, a) for a, b in jump]
         def near(p):
             i, j = self.cell(p)
-            return [(i+a, j+b, h) for a in range(-4, 5) for b in range(-4, 5)
+            r = range(-round(.6/self.CELL), round(.6/self.CELL)+1)
+            return [(i+a, j+b, h) for a in r for b in r
                     if 0 <= i+a < self.nx and 0 <= j+b < self.nz
                     for h in self.stand[(i+a)*self.nz+j+b] if abs(h-p[1]) < .5 and self.ok(i+a, j+b, h)]
         todo = near(start)

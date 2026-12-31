@@ -148,9 +148,7 @@ class Ship:
                 bpy.ops.wm.read_factory_settings(use_empty=True)
                 path = os.path.join(folder, stem+".glb")
                 self._write(bpy, parts, path, tmp, fast, lod)
-                ends = sorted((p for p in parts if p.name not in ("hull", "rooms") and not p.name.startswith("small_")), key=lambda p: p.pivot[1])
-                facing = ([{"front": ends[-1].name, "back": ends[0].name}] if len(ends) > 1 and ends[-1].pivot[1]-ends[0].pivot[1] > 1
-                          else {"none": "one fixed piece"})
+                facing = _facing({p.name: p.pivot for p in parts if p.name not in ("hull", "rooms") and not p.name.startswith("small_")})
                 with open(os.path.join(folder, stem+".anim.json"), "w") as f:      # for tools/check/anim
                     json.dump({"format": 1, "forward": facing, "clips": {}}, f)
                     f.write("\n")
@@ -276,6 +274,17 @@ class Ship:
         bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True, export_apply=False,
                                   export_animations=False, export_image_format="AUTO", export_extras=False,
                                   export_materials="EXPORT", export_cameras=False, export_lights=False)
+
+
+def _facing(at):
+    """A front and a back part that show which way the ship points: well apart, and as near in line as can be.
+    at: part name to pivot."""
+    pairs = [(b[1]-a[1], abs(b[0]-a[0]), f, r) for r, a in at.items() for f, b in at.items() if b[1]-a[1] > 1]
+    if not pairs:
+        return {"none": "one fixed piece"}
+    long = max(p[0] for p in pairs)/2
+    ahead, _, front, back = min((p for p in pairs if p[0] >= long), key=lambda p: (round(p[1]/p[0], 3), -p[0]))
+    return [{"front": front, "back": back}]
 
 
 def _boxmap(p, size):

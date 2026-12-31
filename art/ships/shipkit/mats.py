@@ -161,7 +161,7 @@ def make_tile(name, folder, n=512):
         shade = shade*(1+.05*np.sin(2*np.pi*x*64)*np.sin(2*np.pi*y*64))
     elif kind == "plates":
         g = np.maximum(gap(x*2, .006), gap(y*2, .006))
-        bolt = (np.hypot((x*2 % 1*8 % 1)-.5, (y*2 % 1)-.06) < .05).astype(float)
+        bolt = (np.hypot((x*2 % 1*8 % 1)-.5, ((y*2 % 1)-.06)*8) < .09).astype(float)
         shade, h = shade*(1-.5*g), h-4*g+3*bolt
     col = (rgb(color)[None, None]+tint)*shade[..., None]
     orm = np.stack([np.ones_like(r), r, met], -1)
