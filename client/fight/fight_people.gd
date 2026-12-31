@@ -268,6 +268,7 @@ func _dress(s: Someone) -> void:
 	var scheme := EarnedLooks.one(s.looks, "paint")
 	var paint := s.paint if scheme == "" else EarnedLooks.paint(scheme)
 	EarnedLooks.paint_suit(s.rig, scheme)
+	EarnedLooks.trim_suit(s.rig, s.body, s.jacket)
 	for p: Array in s.pieces:
 		var w: PackedStringArray = p[0].split("_")
 		if w[2] == "pressure":
