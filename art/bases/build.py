@@ -52,6 +52,7 @@ for hand, h in ((1, "r"), (-1, "l")):
 for what in ("plain", "door"):
     pair(f"glass_side_{what}", lambda m, lit: shell.glass_side(m, what))
 shell.leaf(KIT.add("door_leaf", Mesh()))
+shell.shutter(KIT.add("shutter_leaf", Mesh()))
 
 
 def strip(lit, m, x, y, l=3.2, mat="lamp_cool"):
@@ -114,6 +115,24 @@ def brace(m):
 def pole(m):
     """One metre of round tower base, hanging from y=0."""
     m.cyl("wall_panel", 0.42, 1.0, (0, -1, 0), seg=16, color=TAN)
+
+
+@piece()
+def site(m):
+    """What lies on the floor while something is being built: strapped panels on bearers, and two trestles."""
+    for z in (-0.7, 0.7):
+        m.box("steel_dark", (1.3, 0.1, 0.1), (0, 0.05, z), bevel=0)
+    for i in range(5):
+        m.box("wall_panel", (1.2, 0.07, 1.9), (0.02 * (i % 2), 0.14 + 0.08 * i, 0.03 * (i % 3)), color=TAN, bevel=0.01)
+    for z in (-0.55, 0.55):
+        m.box("yellow", (1.26, 0.43, 0.05), (0.01, 0.31, z), bevel=0)
+    m.collide((1.3, 0.52, 1.96), (0.01, 0.26, 0.03))
+    for s in (-1, 1):
+        for z in (-0.6, 0.6):
+            for x in (-0.22, 0.22):
+                m.rod("yellow", (s * 1.5 + x, 0, z), (s * 1.5, 0.9, z), 0.02, seg=6)
+        m.box("steel", (0.09, 0.09, 1.7), (s * 1.5, 0.93, 0), bevel=0.01)
+        m.collide((0.5, 0.95, 1.7), (s * 1.5, 0.48, 0))
 
 
 @piece()
@@ -755,6 +774,11 @@ def level(n, *items):
     return [{"piece": p, "at": _r(at), "turn": t, "from": n, "to": 9} for p, at, t in items]
 
 
+def bones(*items):
+    """Pieces that are only there while it is being built."""
+    return [{**i, "from": 0, "to": 0} for i in level(1, *items)]
+
+
 def drums(d):
     zs = [(i - (d - 1) / 2) * C for i in range(d)]
     return [(p, (0, 0, z), 0) for z in zs for p in ("drum_floor", "drum_lamp")] + [("saddle", (0, 0, z + s * 1.6), 0) for z in zs for s in (-1, 1)]
@@ -821,6 +845,8 @@ MODULES = {
                  "deck": "deck_5", "legs": grid(5, 5, 0.5), "lean": 0.0, "top": -0.2},
     "shield": {"fixed": level(1, ("shield", (0, 0, 0), 0)) + level(3, ("battery", (-1.9, 0, 1.9), 45)), "deck": "deck_5", "legs": grid(5, 5, 0.5), "lean": 0.0, "top": -0.2},
 }
+MODULES["tent"]["fixed"] += bones(("deck_5", (0, 0, 0), 0))
+MODULES["landing_pad"]["fixed"] += bones(*[("deck_10", (x, 0, z), 0) for x in (-18, 0, 18) for z in (-18, 0, 18)], ("site", (18, 0, 18), 20), ("site", (-18, 0, -18), 70))
 MODULES["water_works"]["fixed"] += level(1, ("deck_5", (-2.5, 0, 0), 0), ("deck_5", (2.5, 0, 0), 0))
 
 
@@ -841,7 +867,7 @@ def layout():
     assert set(rules) == set(MODULES), set(rules) ^ set(MODULES)
     out = {}
     for key, m in MODULES.items():
-        fixed = list(m["fixed"]) + (level(1, (m["deck"], (0, 0, 0), 0)) if m.get("deck") else [])
+        fixed = list(m["fixed"]) + bones(("site", (0, 0, 0), 0)) + (level(1, (m["deck"], (0, 0, 0), 0)) if m.get("deck") else [])
         out[key] = {**rules[key], "fixed": fixed, "slots": m.get("slots", []), "moving": m.get("moving", []),
                     "legs": m["legs"], "lean": m["lean"], "top": m["top"], "ramp": m.get("ramp")}
     return out

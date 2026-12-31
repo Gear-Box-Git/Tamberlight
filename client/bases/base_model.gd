@@ -11,7 +11,13 @@ const PLOT_CELLS := 16  ## As in data/bases/rules.ron.
 const STAIR := Vector2(0.28, 0.2)  ## One tread: along, down.
 const PORCH := 1.4
 const RAMP_SLOPE := 0.24
-const LIGHT_OUT := 90.0  ## Lamps fade out beyond this.
+const SHUTTER := 3.4  ## How high a rover bay's shutter hangs.
+const SILL := 0.3  ## Ground this much above the floor stops a door from being used.
+## Lamps go out this far away: those in rooms, those over doors, and those of yards. Each costs something for every
+## pixel it reaches, also through walls, and from further off the lit windows and lamp glasses do the work.
+const ROOM_OUT := 14.0
+const DOOR_OUT := 26.0
+const YARD_OUT := 60.0
 const SIGHT := 12000.0  ## Metres. A tall mast is about a pixel by then.
 const WARM := Color("#FFC98A")
 const COOL := Color("#E6EEFF")
@@ -26,8 +32,8 @@ var wind := 0.6
 var ghost: Material  ## Set to draw everything in one see-through material, while choosing a place.
 
 var laid: Dictionary = {}  ## What `build` drew: piece -> [[Transform3D, Color]].
-var leaves: Dictionary = {}  ## The front door of each module: id -> its node. It slides along its own x.
-var _leaf_of: Array[int] = []
+var leaves: Dictionary = {}  ## The front door of each module: id -> its node. It slides along its own x, or rolls up.
+var _leaf_of: Dictionary = {}  # piece -> the modules its doors belong to, in the order of `laid`
 var _movers: Array = []  # [node, how, module]
 var _clock := 0.0
 
@@ -90,6 +96,79 @@ static func links(modules: Array) -> Array[Vector2]:
 	return out
 
 
+## Every cell that something stands on.
+static func cells(modules: Array) -> Dictionary:
+	var taken := {}
+	for m: Dictionary in modules:
+		var f := footprint(m.key, m.turn)
+		for x in f.x:
+			for z in f.y:
+				taken[m.cell + Vector2i(x, z)] = true
+	return taken
+
+
+## The edge of a module's doorway to the outside, facing out along -z, as `way_in` in crates/tl-sim/src/base.rs.
+## Empty if it leads into another module, or something stands where its stairs or ramp come down.
+static func way_in(m: Dictionary, doors: Array[Vector2], taken: Dictionary, depth: Callable) -> Array:
+	var s: Dictionary = load_spec().modules[m.key]
+	var at := where(m)
+	var cell := float(spec.cell)
+	var joined := func(p: Vector3) -> bool: return doors.any(func(d: Vector2) -> bool: return d.distance_to(Vector2(p.x, p.z)) < 0.1)
+	var door: Transform3D
+	var tread := Vector3(PORCH, STAIR.x, STAIR.y)
+	var wide := 0.7
+	if s.ramp != null:
+		for side in [-0.5, 0.5]:
+			if joined.call(at * Vector3(s.ramp[0] + side * cell, 0, s.ramp[1])):
+				return []
+		door = at * Transform3D(Basis.IDENTITY, Vector3(s.ramp[0], 0, s.ramp[1]))
+		tread = Vector3(0.1, cos(atan(RAMP_SLOPE)), sin(atan(RAMP_SLOPE)))
+		wide = 3.6
+	else:
+		var fronts: Array = s.slots.filter(func(k: Dictionary) -> bool: return k.front)
+		if fronts.is_empty():
+			return []
+		door = at * Transform3D(Basis(Vector3.UP, deg_to_rad(fronts[0].turn)), Vector3(fronts[0].at[0], 0, fronts[0].at[1]))
+		if joined.call(door.origin):
+			return []
+	var free := func(p: Vector3) -> bool:
+		for side: float in [-wide, wide]:
+			var c := p + door.basis.x * side
+			if taken.has(Vector2i((Vector2(c.x, c.z) / cell + Vector2.ONE * PLOT_CELLS * 0.5).floor())):
+				return false
+		return true
+	var first := door * Vector3(0, 0, -PORCH)
+	if not free.call(first) or depth.call(first.x, first.z) < -SILL:
+		return []
+	for i in 60:
+		var p := door * Vector3(0, -tread.z * i, -tread.x - tread.y * i)
+		var last: bool = p.y < -depth.call(p.x, p.z)
+		if not free.call(p - door.basis.z if last else p):
+			return []
+		if last:
+			break
+	return [door]
+
+
+## The ids of modules with rooms that nobody could get into from outside, once everything here is built.
+static func shut_in(modules: Array, depth: Callable) -> Array:
+	var all := modules.map(func(m: Dictionary) -> Dictionary:
+		var n := m.duplicate()
+		n.level = maxi(m.level, 1)
+		return n)
+	var doors := links(all)
+	var taken := cells(all)
+	var shut := all.filter(func(m: Dictionary) -> bool: return spec.modules[m.key].sealed)
+	var todo := shut.filter(func(m: Dictionary) -> bool: return not way_in(m, doors, taken, depth).is_empty())
+	while not todo.is_empty():
+		var here: Dictionary = todo.pop_back()
+		shut.erase(here)
+		for m: Dictionary in shut:
+			if m not in todo and not links([here, m]).is_empty():
+				todo.append(m)
+	return shut.map(func(m: Dictionary) -> int: return m.id)
+
+
 ## Draws these modules, in place of whatever was there.
 func build(modules: Array) -> void:
 	for c in get_children():
@@ -101,12 +180,7 @@ func build(modules: Array) -> void:
 	_movers.clear()
 	load_spec()
 	var doors := links(modules)
-	var taken := {}
-	for m: Dictionary in modules:
-		var f := footprint(m.key, m.turn)
-		for x in f.x:
-			for z in f.y:
-				taken[m.cell + Vector2i(x, z)] = true
+	var taken := cells(modules)
 	for m: Dictionary in modules:
 		_module(m, doors, taken)
 	for name: String in laid:
@@ -127,9 +201,12 @@ func _module(m: Dictionary, doors: Array[Vector2], taken: Dictionary) -> void:
 			_add(p.piece, at * Transform3D(Basis(Vector3.UP, deg_to_rad(p.turn)), _v(p.at)), tint, on)
 	if m.level == 0:
 		return
+	var way := way_in(m, doors, taken, ground)
 	for k: Dictionary in s.slots:
-		_slot(m.get("id", -1), k, at, doors, taken, tint, on)
-	if s.ramp != null:
+		_slot(m.get("id", -1), k, at, doors, not way.is_empty(), tint, on)
+	if s.ramp != null and way:
+		_add("shutter_leaf", at * Transform3D(Basis.IDENTITY, Vector3(s.ramp[0], SHUTTER, s.ramp[1])), tint, on)
+		_leaf_of.get_or_add("shutter_leaf", []).append(m.get("id", -1))
 		_ramp(at, s.ramp[1], tint)
 	for p: Dictionary in s.moving:
 		if m.level >= p.from and m.level <= p.to:
@@ -143,21 +220,21 @@ func _module(m: Dictionary, doors: Array[Vector2], taken: Dictionary) -> void:
 		_lamps(m.key, s, at)
 
 
-func _slot(module: int, k: Dictionary, at: Transform3D, doors: Array[Vector2], taken: Dictionary, tint: Color, on: bool) -> void:
+func _slot(module: int, k: Dictionary, at: Transform3D, doors: Array[Vector2], way: bool, tint: Color, on: bool) -> void:
 	var here := at * Transform3D(Basis(Vector3.UP, deg_to_rad(k.turn)), Vector3(k.place[0], 0, k.place[1]))
 	var edge := at * Vector3(k.at[0], 0, k.at[1])
 	var open := doors.any(func(d: Vector2) -> bool: return d.distance_to(Vector2(edge.x, edge.z)) < 0.1)
-	_add(k.door if open or k.front else k.plain, here, tint, on)
+	var name: String = k.door if open or k.front else k.plain
+	# With no way for anything to drive out, a plain wall in place of the shutter.
+	_add(name if way else name.replace("shutter", "plain"), here, tint, on)
 	if not k.front or open:
 		return
 	# The way in from outside: a shut door, a lamp, a landing, and stairs down to wherever the ground is.
 	var door := at * Transform3D(Basis(Vector3.UP, deg_to_rad(k.turn)), Vector3(k.at[0], 0, k.at[1]))
 	_add("door_leaf", door, tint, on)
-	_leaf_of.append(module)
+	_leaf_of.get_or_add("door_leaf", []).append(module)
 	_add("door_lamp", door, tint, on)
-	var out := door * Vector3(0, 0, -0.5 * spec.cell)
-	var cell := Vector2i((Vector2(out.x, out.z) / float(spec.cell) + Vector2.ONE * PLOT_CELLS * 0.5).floor())
-	if taken.has(cell):  # no room for stairs
+	if not way:  # no room for stairs
 		var y := 0.0
 		while y > -ground.call(edge.x, edge.z):
 			_add("ladder", door * Transform3D(Basis.IDENTITY, Vector3(0, y, 0)), tint, on)
@@ -211,14 +288,14 @@ func _add(name: String, xf: Transform3D, tint: Color, lit: bool) -> void:
 
 
 func _draw(name: String, items: Array) -> void:
-	if name == "door_leaf" and ghost == null:
+	if _leaf_of.has(name) and ghost == null:
 		for i in items.size():  # each opens by itself
 			var leaf := MeshInstance3D.new()
 			leaf.mesh = piece(name)
 			leaf.transform = items[i][0]
 			leaf.visibility_range_end = SIGHT
 			add_child(leaf)
-			leaves[_leaf_of[i]] = leaf
+			leaves[_leaf_of[name][i]] = leaf
 		return
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -245,19 +322,19 @@ func _lamps(key: String, s: Dictionary, at: Transform3D) -> void:
 		var many := maxi(1, int(s.size[1]) - 1)
 		var warm: bool = key in ["living", "tent"]
 		for i in many:
-			_lamp(at * Vector3(0, 2.0 if key == "tent" else 3.0, (i - (many - 1) * 0.5) * deep / many), WARM if warm else COOL, 1.1 if warm else 1.6, 9.0 if not warm else 7.0)
+			_lamp(at * Vector3(0, 2.0 if key == "tent" else 3.0, (i - (many - 1) * 0.5) * deep / many), WARM if warm else COOL, 1.1 if warm else 1.6, 9.0 if not warm else 7.0, ROOM_OUT)
 		for k: Dictionary in s.slots:
 			if k.front:
-				_lamp(at * Vector3(k.at[0], 2.5, k.at[1] - 0.5), WARM, 1.2, 6.0)
+				_lamp(at * Vector3(k.at[0], 2.5, k.at[1] - 0.5), WARM, 1.2, 6.0, DOOR_OUT)
 	elif key == "drill":
-		_lamp(at * Vector3(1.8, 3.2, -2.9), COOL, 2.0, 12.0)
+		_lamp(at * Vector3(1.8, 3.2, -2.9), COOL, 2.0, 12.0, YARD_OUT)
 	elif key == "landing_pad":
 		for x in [-24.0, 24.0]:
 			for z in [-24.0, 24.0]:
-				_lamp(at * Vector3(x, 4.7, z), COOL, 3.0, 14.0)
+				_lamp(at * Vector3(x, 4.7, z), COOL, 3.0, 14.0, YARD_OUT)
 
 
-func _lamp(at: Vector3, color: Color, energy: float, reach: float) -> void:
+func _lamp(at: Vector3, color: Color, energy: float, reach: float, out: float) -> void:
 	var n := OmniLight3D.new()
 	n.position = at
 	n.light_color = color
@@ -265,8 +342,8 @@ func _lamp(at: Vector3, color: Color, energy: float, reach: float) -> void:
 	n.omni_range = reach
 	n.shadow_enabled = false
 	n.distance_fade_enabled = true
-	n.distance_fade_begin = LIGHT_OUT
-	n.distance_fade_length = 20.0
+	n.distance_fade_begin = out
+	n.distance_fade_length = out * 0.4
 	add_child(n)
 
 

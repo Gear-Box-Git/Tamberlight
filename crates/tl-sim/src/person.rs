@@ -152,10 +152,8 @@ fn building(out: &mut TestWorld, b: &Built, doors: &Doors, pose: &Pose, vel: DVe
     let put = |c: &Block, own: DVec3| Solid { centre: pose.pos + pose.rot * c.at, half: c.half, rot: pose.rot * c.rot, vel: vel + pose.rot * own };
     let close = b.place.colliders.iter().zip(&b.round).filter(|(c, (at, r))| c.point.is_none() && at.distance(local) < reach + r);
     out.solids.extend(close.map(|(c, _)| put(c, DVec3::ZERO)));
-    for p in b.place.points.iter().filter(|p| p.moves()) {
-        let close = doors.parts(&b.place, p).filter(|c| c.at.distance(local) < reach + c.half.length());
-        out.solids.extend(close.map(|c| put(&c, doors.speed(&b.place, p))));
-    }
+    let close = b.leaves(doors).filter(|(c, _)| c.at.distance(local) < reach + c.half.length());
+    out.solids.extend(close.map(|(c, p)| put(&c, doors.speed(&b.place, p))));
 }
 
 impl Around<'_> {

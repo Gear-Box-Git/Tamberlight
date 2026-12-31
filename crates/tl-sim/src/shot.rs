@@ -70,8 +70,7 @@ impl Around<'_> {
             let still = b.place.colliders.iter().zip(&b.round).filter(|(c, (at, r))| c.point.is_none() && at.distance(centre) < reach + r);
             still.filter_map(|(c, _)| through(c, local, way)).map(out).for_each(&mut meet);
             let Some(doors) = self.doors.0.get(i) else { continue };
-            let leaves = b.place.points.iter().filter(|p| p.moves()).flat_map(|p| doors.parts(&b.place, p));
-            leaves.filter_map(|c| through(&c, local, way)).map(out).for_each(&mut meet);
+            b.leaves(doors).filter_map(|(c, _)| through(&c, local, way)).map(out).for_each(&mut meet);
         }
         for ship in &self.ships {
             let Some(c) = cabin(ship.model) else { continue };

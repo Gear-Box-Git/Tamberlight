@@ -21,6 +21,10 @@ const RAMP_SLOPE: f64 = 0.24;
 const BONES: [&str; 6] = ["saddle", "drum_floor", "vault_floor", "deck_5", "deck_10", "sun_frame"];
 /// How far a door slides, and in how many seconds.
 const SLIDE: (f64, f64) = (1.3, 0.8);
+/// The same for the shutter of a rover bay, and how high it hangs.
+const ROLL: (f64, f64) = (3.4, 2.0);
+/// Ground this much above the floor stops a door from being used, metres.
+const SILL: f64 = 0.3;
 
 #[derive(Deserialize)]
 struct Spec {
@@ -105,10 +109,10 @@ pub fn in_the_way(m: &ModuleLook, at: DVec3, radius: f64) -> bool {
     off.x < half.x + radius && off.z < half.y + radius && at.y < high + radius && at.y > -20.0
 }
 
-/// Whether someone at `at`, in the base's axes, is on the outer side of a front door.
-pub fn outside(at: DVec3, door: &Point) -> bool {
-    // It slides to the right as seen from outside, and out is the way its porch lies.
-    (at - door.at).dot(door.travel.cross(DVec3::Y)) < 0.0
+/// Whether someone with their feet at `at`, in the base's axes, is in none of its rooms.
+pub fn outside(at: DVec3, place: &Place) -> bool {
+    let at = at + DVec3::Y;
+    !place.volumes.iter().any(|v| v.kind == "room" && (at - v.at).abs().cmple(v.half).all())
 }
 
 /// Doorways between sealed modules that touch: the middle cell of the edge they share, as `meet` in `tl-bases`.
@@ -139,6 +143,80 @@ fn links(modules: &[ModuleLook]) -> Vec<DVec2> {
     out
 }
 
+/// The way into a module from outside: the edge of its doorway, facing out along -z, and how far it is to
+/// the ground by stairs or ramp. `None` if it leads into another module or something stands in the way.
+fn way_in(shape: &Shape, at: At, doors: &[DVec2], taken: &HashSet<(i32, i32)>, ground: &impl Fn(f64, f64) -> f64) -> Option<At> {
+    let joined = |p: DVec3| doors.iter().any(|d| d.distance(DVec2::new(p.x, p.z)) < 0.1);
+    let (door, tread) = if let Some((x, z)) = shape.ramp {
+        let half = 0.5 * spec().cell;
+        if joined(at.point(DVec3::new(x - half, 0.0, z))) || joined(at.point(DVec3::new(x + half, 0.0, z))) {
+            return None;
+        }
+        let tilt = RAMP_SLOPE.atan();
+        (at.then(At::new(DVec3::new(x, 0.0, z), 0.0)), (0.1, tilt.cos(), tilt.sin()))
+    } else {
+        let slot = shape.slots.iter().find(|s| s.front)?;
+        let door = at.then(At::new(DVec3::new(slot.at.0, 0.0, slot.at.1), slot.turn));
+        if joined(door.pos) {
+            return None;
+        }
+        (door, (PORCH, STAIR.0, STAIR.1))
+    };
+    // A ramp is nearly as wide as its bay.
+    let wide = if shape.ramp.is_some() { 3.6 } else { 0.7 };
+    let free = |p: DVec3| {
+        [-wide, wide].iter().all(|w| {
+            let c = (p + door.rot * DVec3::X * *w) / spec().cell + f64::from(PLOT_CELLS) * 0.5;
+            !taken.contains(&(c.x.floor() as i32, c.z.floor() as i32))
+        })
+    };
+    let first = door.point(DVec3::new(0.0, 0.0, -PORCH));
+    if !free(first) || ground(first.x, first.z) < -SILL {
+        return None;
+    }
+    for i in 0..60 {
+        let p = door.point(DVec3::new(0.0, -tread.2 * f64::from(i), -tread.0 - tread.1 * f64::from(i)));
+        // Room for someone to step off at the bottom.
+        let last = p.y < -ground(p.x, p.z);
+        if !free(if last { p + door.rot * DVec3::NEG_Z } else { p }) {
+            return None;
+        }
+        if last {
+            break;
+        }
+    }
+    Some(door)
+}
+
+fn cells(modules: &[ModuleLook]) -> HashSet<(i32, i32)> {
+    let mut taken = HashSet::new();
+    for m in modules {
+        let Some(shape) = spec().modules.get(&m.kind) else { continue };
+        let (w, d) = footprint(shape, m.turn);
+        taken.extend((0..w).flat_map(|x| (0..d).map(move |z| (m.x + x, m.z + z))));
+    }
+    taken
+}
+
+/// The modules with rooms that nobody could get into from outside, once everything here is built.
+pub fn shut_in(modules: &[ModuleLook], ground: impl Fn(f64, f64) -> f64) -> Vec<u32> {
+    let all: Vec<ModuleLook> = modules.iter().map(|m| ModuleLook { level: m.level.max(1), ..m.clone() }).collect();
+    let (doors, taken) = (links(&all), cells(&all));
+    let rooms: Vec<_> = all.iter().filter_map(|m| Some((m, spec().modules.get(&m.kind).filter(|s| s.sealed)?, stands(m)?.0))).collect();
+    let mut open: Vec<bool> = rooms.iter().map(|(_, s, at)| way_in(s, *at, &doors, &taken, &ground).is_some()).collect();
+    // From each room that is open, through the walls it shares.
+    let mut todo: Vec<usize> = (0..rooms.len()).filter(|i| open[*i]).collect();
+    while let Some(i) = todo.pop() {
+        for j in 0..rooms.len() {
+            if !open[j] && !links(&[rooms[i].0.clone(), rooms[j].0.clone()]).is_empty() {
+                open[j] = true;
+                todo.push(j);
+            }
+        }
+    }
+    rooms.iter().zip(open).filter(|(_, o)| !o).map(|((m, ..), _)| m.id).collect()
+}
+
 struct Builder<G> {
     place: Place,
     ground: G,
@@ -166,11 +244,13 @@ impl<G: Fn(f64, f64) -> f64> Builder<G> {
         if m.level == 0 {
             return;
         }
+        let way = way_in(shape, at, doors, taken, &self.ground);
         for slot in &shape.slots {
-            self.slot(m.id, slot, at, doors, taken);
+            self.slot(m.id, slot, at, doors, way);
         }
-        if let Some((_, z)) = shape.ramp {
-            self.ramp(at, z);
+        if let (Some(_), Some(door)) = (shape.ramp, way) {
+            self.ramp(door);
+            self.door(m.id, "shutter_leaf", door.then(At::new(DVec3::Y * ROLL.0, 0.0)), door.pos, DVec3::Y * ROLL.0, ROLL.1, 2.6);
         }
         if shape.sealed {
             let half = DVec3::new(half.x, shape.height * 0.5, half.y);
@@ -178,32 +258,27 @@ impl<G: Fn(f64, f64) -> f64> Builder<G> {
         }
     }
 
-    fn slot(&mut self, module: u32, slot: &Slot, at: At, doors: &[DVec2], taken: &HashSet<(i32, i32)>) {
+    /// No module has more than one way in from outside.
+    #[allow(clippy::too_many_arguments)]
+    fn door(&mut self, module: u32, piece: &str, leaf: At, at: DVec3, travel: DVec3, seconds: f64, radius: f64) {
+        let name = format!("door_{module}");
+        self.add(piece, leaf, Some(&name));
+        self.place.points.push(Point { name, kind: "door".into(), at, radius, yaw: 0.0, origin: leaf.pos, travel, turn: 0.0, seconds });
+    }
+
+    fn slot(&mut self, module: u32, slot: &Slot, at: At, doors: &[DVec2], way: Option<At>) {
         let edge = at.point(DVec3::new(slot.at.0, 0.0, slot.at.1));
         let open = doors.iter().any(|d| d.distance(DVec2::new(edge.x, edge.z)) < 0.1);
         let piece = if open || slot.front { &slot.door } else { &slot.plain };
+        // With no way for anything to drive out, a plain wall in place of the shutter.
+        let piece = if way.is_none() { &piece.replace("shutter", "plain") } else { piece };
         self.add(piece, at.then(At::new(DVec3::new(slot.place.0, 0.0, slot.place.1), slot.turn)), None);
         if !slot.front || open {
             return;
         }
         let door = at.then(At::new(DVec3::new(slot.at.0, 0.0, slot.at.1), slot.turn));
-        // No module has more than one way in from outside.
-        let name = format!("door_{module}");
-        self.add("door_leaf", door, Some(&name));
-        self.place.points.push(Point {
-            name,
-            kind: "door".into(),
-            at: door.pos,
-            radius: 1.8,
-            yaw: 0.0,
-            origin: door.pos,
-            travel: door.rot * DVec3::X * SLIDE.0,
-            turn: 0.0,
-            seconds: SLIDE.1,
-        });
-        let cell = spec().cell;
-        let out = door.point(DVec3::NEG_Z * 0.5 * cell) / cell + f64::from(PLOT_CELLS) * 0.5;
-        if taken.contains(&(out.x.floor() as i32, out.z.floor() as i32)) {
+        self.door(module, "door_leaf", door, door.pos, door.rot * DVec3::X * SLIDE.0, SLIDE.1, 1.8);
+        if way.is_none() {
             return; // A ladder, which nothing solid belongs to.
         }
         self.add("porch", door, None);
@@ -217,12 +292,12 @@ impl<G: Fn(f64, f64) -> f64> Builder<G> {
         }
     }
 
-    fn ramp(&mut self, at: At, z: f64) {
+    fn ramp(&mut self, door: At) {
         let tilt = RAMP_SLOPE.atan();
         for i in 0..40 {
             let i = f64::from(i);
-            let p = at.point(DVec3::new(0.0, -tilt.sin() * i, z - tilt.cos() * i));
-            self.add("ramp", At { pos: p, rot: at.rot * DQuat::from_rotation_x(-tilt) }, None);
+            let p = door.point(DVec3::new(0.0, -tilt.sin() * i, -tilt.cos() * i));
+            self.add("ramp", At { pos: p, rot: door.rot * DQuat::from_rotation_x(-tilt) }, None);
             if !self.above_ground(p) {
                 break;
             }
@@ -233,12 +308,7 @@ impl<G: Fn(f64, f64) -> f64> Builder<G> {
 /// The walls, floors and doors of a base. `ground` gives the metres from its floor down to the ground at x, z.
 fn solid(modules: &[ModuleLook], ground: impl Fn(f64, f64) -> f64) -> Place {
     let doors = links(modules);
-    let mut taken = HashSet::new();
-    for m in modules {
-        let Some(shape) = spec().modules.get(&m.kind) else { continue };
-        let (w, d) = footprint(shape, m.turn);
-        taken.extend((0..w).flat_map(|x| (0..d).map(move |z| (m.x + x, m.z + z))));
-    }
+    let taken = cells(modules);
     let place = Place { name: "base".into(), colliders: vec![], points: vec![], spawns: vec![], volumes: vec![], opaque: vec![] };
     let mut b = Builder { place, ground };
     for m in modules {
