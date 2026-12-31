@@ -66,12 +66,48 @@ func _crates() -> void:
 	_ok(seen.size() == 3, "crates come in %d colours" % seen.size())
 
 
+func _in_ship(m: ShipModel, n: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	while n != m:
+		t = n.transform * t
+		n = n.get_parent()
+	return t
+
+
+func _turrets(m: ShipModel) -> void:
+	for d in m.data.turrets:
+		var t: String = d.name.replace("_", " ")
+		var gun: Node3D = _nodes(m, d.gun)[0]
+		var was := _in_ship(m, gun)
+		for way: Vector3 in [Vector3.FORWARD, Vector3.BACK, Vector3(1, 0.4, -0.3), Vector3(-1, 0.1, 0.2), d.up, -d.up, Vector3(0.2, 1, 0) * d.up.y]:
+			m.aim_turret(t, way)
+			_run(m, 6.0)
+			_ok(not m.is_processing(), "%s never settles" % t)
+			var now := _in_ship(m, gun)
+			var points := now.basis * (d.rest as Vector3)
+			var mouth: Transform3D = m.turret_muzzle(t)
+			_ok(now.origin.distance_to(d.pivot) < 0.002, "%s: pivot is at %s, the data says %s" % [t, now.origin, d.pivot])
+			_ok(mouth.origin.distance_to(now.origin + points * d.muzzle) < 0.002 and (-mouth.basis.z).dot(points) > 0.9999, "%s: shots leave from the wrong place" % t)
+			var tilt := asin(clampf(way.normalized().dot(d.up), -1.0, 1.0))
+			if tilt >= d.low and tilt <= d.high:
+				_ok(points.angle_to(way) < 0.005, "%s points %s, not %s" % [t, points, way])
+			_ok((now.basis * (d.up as Vector3)).dot(d.up) > -0.01, "%s is upside down" % t)
+		m.aim_turret(t, null)
+		_run(m, 0.5)
+		m.aim_turret(t, Vector3.FORWARD)                    # changed their mind half way
+		_run(m, 6.0)
+		_ok((-(m.turret_muzzle(t) as Transform3D).basis.z).angle_to(Vector3.FORWARD) < 0.005, "%s does not come back out" % t)
+		m.aim_turret(t, null)
+		_run(m, 8.0)
+		_ok(_in_ship(m, gun).is_equal_approx(was) and not m.is_processing(), "%s does not fold away" % t)
+
+
 func _all() -> void:
 	var m := ShipModel.create(_ship)
 	if not _ok(m != null, "does not load"):
 		return
 	m.free()
-	for t: Callable in [_parts_exist, _no_scale, _poses, _sweeps, _open_and_back, _nose_forward, _gear, _doors,
+	for t: Callable in [_parts_exist, _no_scale, _poses, _sweeps, _open_and_back, _turrets, _nose_forward, _gear, _doors,
 			_visible_glides, _covers, _engines, _lamps, _screens, _draw_ranges, _quality, _own_hull, _heat, _rooms, _no_leaks]:
 		m = ShipModel.create(_ship)
 		t.call(m)

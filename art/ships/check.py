@@ -6,6 +6,7 @@ forward, every moving part exists, lift engines balance, detail stays in budget,
 walk from the ground to every room, seat and switch.
 """
 import json
+import math
 import os
 import re
 import struct
@@ -213,7 +214,7 @@ def check(folder):
             need("rotation" not in v[5] and "scale" not in v[5], f"{k}: parts must not be rotated or scaled")
     parts = {**have.get("in", {}), **have.get("out_lod0", {})}
     if "out_lod0" in have:
-        fixed = [v for k, v in have["out_lod0"].items() if v[1] and not k.startswith(("gear_", "door_", "hatch_", "crane"))]
+        fixed = [v for k, v in have["out_lod0"].items() if v[1] and not k.startswith(("gear_", "door_", "hatch_", "crane", "turret_"))]
         lo, hi = np.min([v[3] for v in fixed], 0), np.max([v[4] for v in fixed], 0)
         L = hi[2]-lo[2]
         need(abs(L-d["length"]) <= .02*d["length"], f"length is {L:.2f} m, should be {d['length']} m")
@@ -224,6 +225,10 @@ def check(folder):
             if m["group"] in ("flap_left", "flap_right") and m["kind"] == "turn":
                 need(m["axis"][0]*m["amount"] <= 0, f"{m['part']}: a positive flap value must lift the trailing edge, use a negative turn")
             need(0 <= m["start"] < m["end"] <= 1, f"{m['part']}: bad start or end")
+        for t in d.get("turrets", []):
+            need(t["turn"] in parts and t["gun"] in parts, f"{t['name']}: turret parts are missing")
+            need(abs(np.dot(t["rest"], t["up"])) < 1e-3, f"{t['name']}: a folded gun must lie level")
+            need(t["low"] <= 0 < t["high"] <= math.pi/2+.01, f"{t['name']}: bad tilt limits")
     main = [e for e in d["engines"] if e["kind"] == "main"]
     lift = [e for e in d["engines"] if e["kind"] == "lift"]
     need(main, "no main engines")

@@ -111,6 +111,9 @@ var _all_rooms: ReflectionProbe
 var _nearest: Timer
 var _seen := false
 
+var _turrets: Dictionary[StringName, ShipTurret] = {}
+var _swinging := false
+
 var _throttle: Mover
 var _lift: Mover
 var _heat: Mover
@@ -212,8 +215,60 @@ func _process(delta: float) -> void:
 		if not m.moving:
 			_active.remove_at(i)
 		_show(m)
-	if _active.is_empty():
+	if _swinging:
+		_swinging = false
+		for t: StringName in _turrets:
+			_swinging = _step_turret(t, delta) or _swinging
+	if _active.is_empty() and not _swinging:
 		set_process(false)
+
+
+# ---------------------------------------------------------------- turrets
+
+## Names of the guns this model can aim, as in data/systems with _ for spaces.
+func turret_names() -> Array[StringName]:
+	return _turrets.keys()
+
+
+## Point a turret along `way` (ship coordinates), or fold it away with null. Call it for each update from the server.
+## Takes the name from data/systems ("turret 1"). A ship whose model has no such turret ignores it.
+func aim_turret(turret: String, way: Variant) -> void:
+	var t: ShipTurret = _turrets.get(StringName(turret.replace(" ", "_")))
+	if t == null:
+		return
+	t.want = way if way != null else Vector3.ZERO
+	_swinging = true
+	set_process(true)
+
+
+## Mouth of the barrel in ship coordinates, -Z the way it fires, for flashes and shots. Null without that turret.
+func turret_muzzle(turret: String) -> Variant:
+	var t: ShipTurret = _turrets.get(StringName(turret.replace(" ", "_")))
+	return t.muzzle() if t else null
+
+
+func _step_turret(called: StringName, delta: float) -> bool:
+	var t := _turrets[called]
+	var m: Mover = _movers.get(called)
+	t.out = m.value if m else 1.0
+	if t.want != Vector3.ZERO and t.out < 1.0:
+		move_group(called, 1.0, ShipTurret.FOLD_SECONDS * (1.0 - t.out))
+		return true
+	if t.step(delta):
+		return true
+	if t.want == Vector3.ZERO and m and m.target > 0.0:
+		move_group(called, 0.0, ShipTurret.FOLD_SECONDS)
+	return false
+
+
+func _build_turrets() -> void:
+	for d in data.turrets:
+		var t := ShipTurret.new()
+		t.data = d
+		for root in _levels:
+			t.turning.append_array(root.find_children(d.turn, "Node3D", true, false))
+			t.tilting.append_array(root.find_children(d.gun, "Node3D", true, false))
+		_turrets[StringName(d.name)] = t
 
 
 func _follow(m: Mover, target: Variant, seconds: float) -> void:
@@ -521,6 +576,7 @@ func _build(d: ShipData, files: ShipFiles) -> void:
 		for g: GeometryInstance3D in _rooms.find_children("*", "GeometryInstance3D", true, false):
 			g.layers = INSIDE_LAYER
 	_build_motions()
+	_build_turrets()
 	_build_engines()
 	_build_lamps()
 	_build_surfaces()
