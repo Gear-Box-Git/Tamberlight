@@ -2,7 +2,7 @@
 
 use glam::{DQuat, DVec3};
 use std::{collections::HashMap, path::Path, time::{Duration, Instant}};
-use tl_combat::{decode, Side, Struck, Tell};
+use tl_combat::{decode_all, Side, Struck, Tell};
 use tl_core::{msg::*, ship::PilotInput, EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_net::{badlink::{BadLink, Quality}, *};
 use tl_server::{game::{Start, PILOT}, host::{Host, HostOptions}, preview::Preview};
@@ -41,7 +41,7 @@ impl Player {
                 }
                 ClientEvent::Message(ToClient::Despawn { id }) => drop(self.seen.remove(&id)),
                 ClientEvent::Message(ToClient::Event(GameEvent::Paid { amount, .. })) => self.paid |= amount > 0,
-                ClientEvent::Message(ToClient::Combat(b)) => match decode::<Tell>(&b).expect("whatever the server says can be read") {
+                ClientEvent::Message(ToClient::Combat(b)) => for tell in decode_all(&b).expect("whatever the server says can be read") { match tell {
                     Tell::Contact(c) if c.side == Side::Raider && !self.raiders.contains(&c.ship) => self.raiders.push(c.ship),
                     Tell::Report(r) => {
                         self.reports += 1;
@@ -51,7 +51,7 @@ impl Player {
                     Tell::Fired(f) if Some(f.ship) == self.ship && (f.hardpoint == 0) == self.pilot => self.fired += 1,
                     Tell::Hit { ship, on: Struck::Shield | Struck::Armour | Struck::Hull, .. } if self.raiders.contains(&ship) => self.hits += 1,
                     _ => {}
-                },
+                } },
                 ClientEvent::Message(_) => {}
             }
         }

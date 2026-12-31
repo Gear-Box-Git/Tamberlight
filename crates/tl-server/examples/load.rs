@@ -18,12 +18,13 @@ use std::{
     process::{Command, Stdio},
     time::{Duration, Instant},
 };
-use tl_core::{msg::*, ship::PilotInput, AccountId, FrameId, Pose, Tick, SNAPSHOT_HZ, TICK_HZ};
+use tl_core::{msg::*, ship::PilotInput, AccountId, FrameId, Pose, Tick, TxId, SNAPSHOT_HZ, TICK_HZ};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::{MemoryStorage, Storage};
 use tl_net::{Client, ClientEvent, ConnectOptions, Identity, InputClock};
-use tl_server::game::Game;
+use tl_combat::Tell;
+use tl_server::{game::Game, preview::Preview};
 use tl_world::body;
 
 fn data() -> PathBuf {
@@ -51,7 +52,7 @@ fn arrange<S: Storage>(game: &mut Game<S>, scene: &str, who: &[AccountId]) {
     for (i, a) in who.iter().enumerate() {
         let item = game.jobs().player(*a).unwrap().first_ship;
         let pos = match scene {
-            "battle" => DVec3::new(0.0, 0.0, -20_000.0) + in_ball(&mut rng, 5_000.0),
+            "battle" | "fight" => DVec3::new(0.0, 0.0, -20_000.0) + in_ball(&mut rng, 5_000.0),
             "spread" => {
                 if i % 10 == 0 {
                     group = in_ball(&mut rng, 5.0e6);
@@ -81,7 +82,12 @@ fn control(scene: &str, i: usize, tick: Tick) -> Control {
     }
     let rotate = DVec3::new((t * 0.7).sin(), (t * 0.4).cos(), 0.0) * 0.5;
     let throttle = if (t * 0.2).sin() > 0.0 { 0.4 } else { 0.0 };
-    Control::Pilot(PilotInput { throttle, rotate, ..Default::default() })
+    Control::Pilot(PilotInput { throttle, rotate, aim: DVec3::NEG_Z, trigger: u8::from(scene == "fight"), seen: 4, ..Default::default() })
+}
+
+/// Full power to the guns.
+fn ready() -> Action {
+    Action::Combat(tl_combat::encode(&tl_combat::Ask::Order(tl_systems::Order::Preset(tl_systems::Preset::Fight))))
 }
 
 fn show(what: &str, mut ms: Vec<f64>) {
@@ -102,6 +108,13 @@ fn alone(scene: &str, players: usize, seconds: f64) {
     }
     println!("  joining    {:.2} ms each", start.elapsed().as_secs_f64() * 1000.0 / players as f64);
     arrange(&mut game, scene, &who);
+    if scene == "fight" {
+        game.turn_on(Preview::Combat).unwrap();
+        game.step(|_, _| Control::None);
+        for (i, a) in who.iter().enumerate() {
+            game.request(*a, TxId(i as u128), ready()).unwrap();
+        }
+    }
     let index: HashMap<_, _> = who.iter().enumerate().map(|(i, a)| (*a, i)).collect();
     // Everyone comes into view first; that is a one-off.
     for _ in 0..6 {
@@ -110,11 +123,17 @@ fn alone(scene: &str, players: usize, seconds: f64) {
     game.take_out();
     let (mut steps, mut snaps, mut whole) = (vec![], vec![], vec![]);
     let (mut bytes, mut packets, mut seen, mut events) = (0, 0, 0, 0);
+    let mut told = 0;
     let begin = Instant::now();
     while begin.elapsed().as_secs_f64() < seconds || steps.len() < 30 {
         let t0 = Instant::now();
         game.step(|a, t| control(scene, index[&a], t));
-        events += game.take_out().len();
+        for (_, m) in game.take_out() {
+            events += 1;
+            if let ToClient::Combat(b) = m {
+                told += b.len();
+            }
+        }
         let step = t0.elapsed();
         steps.push(step.as_secs_f64() * 1000.0);
         let mut snap_time = Duration::ZERO;
@@ -140,7 +159,7 @@ fn alone(scene: &str, players: usize, seconds: f64) {
     show("step", steps);
     show("snapshots", snaps);
     show("whole tick", whole);
-    println!("  each player: {:.0} things and {:.1} packets a snapshot, {:.0} kbit/s, {:.1} messages/s", seen as f64 / sent, packets as f64 / sent, bytes as f64 / sent * f64::from(SNAPSHOT_HZ) * 8.0 / 1000.0, events as f64 / ticks / players as f64 * 30.0);
+    println!("  each player: {:.0} things and {:.1} packets a snapshot, {:.0} kbit/s, {:.1} messages/s, {:.0} kbit/s of combat", seen as f64 / sent, packets as f64 / sent, bytes as f64 / sent * f64::from(SNAPSHOT_HZ) * 8.0 / 1000.0, events as f64 / ticks / players as f64 * 30.0, told as f64 / ticks / players as f64 * 30.0 * 8.0 / 1000.0);
 }
 
 /// How long a save holds up the world, on this computer's disk.
@@ -186,6 +205,7 @@ fn online(scene: &str, players: usize, seconds: f64) {
     let beside = || std::env::current_exe().unwrap().parent().unwrap().parent().unwrap().join("tamberlight-server");
     let program = std::env::var_os("TL_SERVER").map_or_else(beside, PathBuf::from);
     let mut server = Command::new(program)
+        .args(if scene == "fight" { &["--preview", "combat"][..] } else { &[] })
         .args(["--port", "0", "--bind", "127.0.0.1", "--with-parent", "--players", &players.to_string(), "--save"])
         .arg(&folder)
         .arg("--data")
@@ -209,13 +229,19 @@ fn online(scene: &str, players: usize, seconds: f64) {
     let (mut lost, mut ended, mut things, mut first, mut newest) = (0, 0, 0u64, u64::MAX, 0);
     let mut heard = vec![0u64; players];
     let mut late = 0u64;
+    let (mut told, mut shots) = (0, 0);
     loop {
         let dt = last.elapsed().as_secs_f64();
         last = Instant::now();
         for (i, (client, clock)) in clients.iter_mut().enumerate() {
             while let Some(e) = client.poll() {
                 match e {
-                    ClientEvent::Connected { tick, rtt, .. } => *clock = Some(InputClock::new(tick, rtt.as_secs_f64())),
+                    ClientEvent::Connected { tick, rtt, .. } => {
+                        *clock = Some(InputClock::new(tick, rtt.as_secs_f64()));
+                        if scene == "fight" {
+                            client.request(ready());
+                        }
+                    }
                     ClientEvent::Lost => {
                         lost += 1;
                         *clock = None;
@@ -236,6 +262,10 @@ fn online(scene: &str, players: usize, seconds: f64) {
                             late += u64::from(margin < 0);
                         }
                     }
+                    ClientEvent::Message(ToClient::Combat(b)) if counting.is_some() => {
+                        told += b.len();
+                        shots += tl_combat::decode_all::<Tell>(&b).unwrap().iter().filter(|t| matches!(t, Tell::Fired(_))).count();
+                    }
                     ClientEvent::Message(_) => {}
                 }
             }
@@ -254,6 +284,9 @@ fn online(scene: &str, players: usize, seconds: f64) {
                 println!("  {inside} of {players} connected, {lost} dropped, {ended} ended");
                 println!("  server ran {:.1} ticks a second (30 wanted) using {:.2} processors", (newest - first) as f64 / secs, (cpu_seconds(server.id()) - cpu) / secs);
                 println!("  own-state snapshots a second: middle {:.1}, worst player {:.1}; {late} came with late input", heard[players / 2] as f64 / secs, heard[0] as f64 / secs);
+                if told > 0 {
+                    println!("  each player: {:.0} kbit/s of combat, {:.0} shots a second", told as f64 * 0.008 / secs / players as f64, shots as f64 / secs / players as f64);
+                }
                 println!("  {:.0} things a second each", things as f64 / secs / players as f64);
                 let ping = |c: &Client| c.stats().map_or(0.0, |s| s.rtt.as_secs_f64() * 1000.0);
                 println!("  slowest connection answers in {:.0} ms", clients.iter().map(|c| ping(&c.0)).fold(0.0, f64::max));

@@ -137,6 +137,8 @@ pub struct Game<S> {
     combat: Option<tl_combat::Combat>,
     /// Names of the unfinished features that are on.
     previews: Vec<String>,
+    /// What it has to say this tick, until everybody has been moved.
+    tells: Vec<(tl_combat::To, tl_combat::Tell)>,
 }
 
 struct Person {
@@ -149,6 +151,8 @@ struct Person {
     /// What this player has been sent a `Spawn` for.
     /// In order.
     known: Vec<EntityId>,
+    /// How far off the last ship shown in full detail is, metres.
+    detail: f64,
     job_calls: Vec<Tick>,
     /// The ship they came out of while it was flying, and when.
     fell_from: Option<(EntityId, Tick)>,
@@ -408,6 +412,7 @@ impl<S: Storage> Game<S> {
             out: Vec::new(),
             combat: None,
             previews: Vec::new(),
+            tells: Vec::new(),
         };
         game.buildings = scene().iter().map(|_| game.new_id()).collect();
         let mut items: Vec<ItemId> = game.jobs.ledger().items().map(|(i, _)| i).collect();
@@ -793,7 +798,7 @@ impl<S: Storage> Game<S> {
                     (standing(&middle), Some(Seat { ship, name: PILOT.into() }))
                 }
             };
-            let person = Person { id, name: name.into(), foot, seat: None, gone: None, known: Vec::new(), job_calls: Vec::new(), fell_from: None, tool: None };
+            let person = Person { id, name: name.into(), foot, seat: None, gone: None, known: Vec::new(), detail: 0.0, job_calls: Vec::new(), fell_from: None, tool: None };
             self.people.insert(who, person);
             if let Some(seat) = seat {
                 // Taken by someone else: stay standing beside it.
@@ -1626,6 +1631,7 @@ impl<S: Storage> Game<S> {
             }
         }
         self.sight = self.list();
+        self.tell_combat();
         // Spread out, so that players do not all look round on the same tick.
         let looking: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none() && (p.id.0 + tick.0).is_multiple_of(sight::LOOK)).map(|(a, _)| *a).collect();
         for who in looking {
@@ -1896,6 +1902,7 @@ impl<S: Storage> Game<S> {
     fn look_around(&mut self, who: AccountId) {
         let Some(me) = self.people.get_mut(&who) else { return };
         let seen = self.sight.look(me.id, &me.known);
+        me.detail = self.sight.detail(me.id, &seen);
         if seen == me.known {
             return;
         }

@@ -505,7 +505,7 @@ impl Game {
         self.buildings.hear(&m, self.view.world());
         self.crates.hear(&m, |good| self.jobs.crate_edge(good));
         self.ships.hear(&m);
-        if let Some(news) = self.combat.hear(&m) {
+        for news in self.combat.hear(&m) {
             self.signals().combat().emit(&to_dict(&news));
         }
         match m {

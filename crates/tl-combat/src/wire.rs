@@ -104,6 +104,17 @@ pub fn encode<T: Serialize>(value: &T) -> Vec<u8> {
     postcard::to_stdvec(value).expect("plain data always encodes")
 }
 
+/// Several of them one after another, as [`encode`] made each. Nothing at all if any is rubbish.
+pub fn decode_all<T: DeserializeOwned>(mut bytes: &[u8]) -> Option<Vec<T>> {
+    let mut all = Vec::new();
+    while !bytes.is_empty() {
+        let (one, rest) = postcard::take_from_bytes(bytes).ok().filter(|(_, rest)| rest.len() < bytes.len())?;
+        all.push(one);
+        bytes = rest;
+    }
+    Some(all)
+}
+
 /// Refuses leftovers, so every message has one valid form. Never panics, whatever the bytes.
 pub fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Option<T> {
     postcard::take_from_bytes(bytes).ok().filter(|(_, rest)| rest.is_empty()).map(|(v, _)| v)
