@@ -3,15 +3,16 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dmmhm6wahu1ga"
-path="res://.godot/imported/brushed.png-1752b761a8ba19f5f094fb34cacfe872.ctex"
+path.bptc="res://.godot/imported/brushed.png-1752b761a8ba19f5f094fb34cacfe872.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/gear/tex/brushed.png"
-dest_files=["res://.godot/imported/brushed.png-1752b761a8ba19f5f094fb34cacfe872.ctex"]
+dest_files=["res://.godot/imported/brushed.png-1752b761a8ba19f5f094fb34cacfe872.bptc.ctex"]
 
 [params]
 
