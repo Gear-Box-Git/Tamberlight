@@ -105,7 +105,7 @@ Something people bump into also goes in `Game::around`, which `step_person` gets
 - Other players are named by `Who`, never by account.
 - Players see where someone is only inside a party, and whether they are online only as a friend, in the party or in the company.
 
-Known limits: a borrower who never lands keeps a lent ship until the owner comes aboard. Contracts between players are not shared with the party. Two players can have the same name, and then neither can be found by it.
+Known limits: nobody moves to another copy of the star system while this is on. A borrower who never lands keeps a lent ship until the owner comes aboard. Contracts between players are not shared with the party. Two players can have the same name, and then neither can be found by it.
 
 ## Tests that every feature needs
 

@@ -10,6 +10,10 @@ impl<S: Storage> Game<S> {
     /// their ships must stand still with nobody else aboard: anything else is refused with `Busy`,
     /// and nothing changes. The parcel stays in [`Game::parcels`] until [`Game::delivered`].
     pub fn pack(&mut self, who: &[AccountId], id: TxId, to: &str) -> Result<Parcel, Refusal> {
+        // Friends, party and company would stay behind.
+        if self.circles.is_some() {
+            return Err(Refusal::NotAllowed);
+        }
         let theirs = |ship: EntityId| self.ships.get(&ship).is_some_and(|s| who.contains(&s.owner));
         for a in who {
             let p = self.people.get(a).ok_or(Refusal::Gone)?;
