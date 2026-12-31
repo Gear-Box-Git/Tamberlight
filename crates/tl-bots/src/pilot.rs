@@ -72,6 +72,7 @@ pub struct Pilot {
     open: HashMap<(EntityId, String), u64>,
     world: World,
     walker: Walker,
+    under_way: bool,
     now: u64,
     plotted: bool,
     tick: Tick,
@@ -108,6 +109,7 @@ impl Default for Pilot {
             open: HashMap::new(),
             world: World::tamber(),
             walker: Walker::default(),
+            under_way: false,
             now: 0,
             plotted: false,
             tick: Tick(0),
@@ -296,7 +298,7 @@ impl Pilot {
             self.ship_item = self.ship.and_then(|s| self.items.get(&s).copied());
         }
         let ship = self.ship?;
-        let (pose, _) = *self.seen.get(&ship).filter(|_| self.tick.0 > 0 && self.knows_jobs)?;
+        let (pose, speed) = *self.seen.get(&ship).filter(|_| self.tick.0 > 0 && self.knows_jobs)?;
         let looks = self.looks?;
         let seated = looks.stance == Stance::Seated;
         let still = if seated { Control::Pilot(PilotInput { gear_down: true, ..Default::default() }) } else { Control::Foot(self.walker.stand()) };
@@ -361,7 +363,14 @@ impl Pilot {
             Whose::Town => town,
         };
         let opened = |d: Door| self.open.get(&(of(d)?, d.name.to_string())).copied();
-        let sight = Sight { now: self.now, me: here(&me)?, looks, ship: ship_at, hangar: hangar.map(|h| h.1), aboard: me.frame == aboard, opened: &opened };
+        // Aboard a ship under way, the way to the seat only holds still in the ship's own axes.
+        let under_way = goal == Goal::Seat && me.frame == aboard && (pose.frame != FrameId::Body(body::CORRIN) || speed.length() > 0.2);
+        if under_way != self.under_way {
+            self.under_way = under_way;
+            self.walker = std::mem::take(&mut self.walker).start_again();
+        }
+        let (at, ship_at) = if under_way { (me, Pose { frame: aboard, pos: DVec3::ZERO, rot: DQuat::IDENTITY }) } else { (here(&me)?, ship_at) };
+        let sight = Sight { now: self.now, me: at, looks, ship: ship_at, hangar: hangar.map(|h| h.1), aboard: me.frame == aboard, opened: &opened };
         Some(match self.walker.step(goal, &sight) {
             Step::Walk(input) => (Control::Foot(input), None),
             Step::Arrived => (Control::Foot(self.walker.stand()), then),
