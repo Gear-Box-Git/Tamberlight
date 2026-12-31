@@ -10,6 +10,8 @@ const MOUNTS := {"grip": "front_grip", "mag": "magazine"}
 ## Metres a barrel adds. The same numbers as length_mm in data/gear/parts.ron.
 const BARREL_ADDS := {"barrel_long": 0.16, "barrel_short": -0.17}
 const SEGMENT := 0.04
+## How far a stock can go behind the eye before it is in the shoulder.
+const EYE_TO_SHOULDER := 0.15
 ## Pistols have deep frames, so a replacement handle is made deeper to wrap round them.
 const DEEP_HANDLES := {"ostrell_sp2": 1.45, "dray_courier": 1.35, "kettle_pocket": 1.45, "cal_regent": 1.12}
 ## Guns whose action is worked by hand, and how.
@@ -21,6 +23,7 @@ var id := ""
 var _model: Node3D
 var _rest := {}
 var _fitted: Array[Node3D] = []
+var _butt := 0.0
 var _moves: Dictionary[String, Tween] = {}
 var _paint: Array[Color] = []
 var _wear := 0.2
@@ -47,6 +50,10 @@ func build(gun: String, parts: Array[String] = [], paint: Array[Color] = [], wea
 	order.sort_custom(func(a: String, b: String) -> bool: return _order(a) < _order(b))
 	for part: String in order:
 		_fit(part)
+	_butt = 0.0
+	for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		if mesh.visible:
+			_butt = maxf(_butt, (_model_space(mesh) * mesh.get_aabb()).end.z)
 
 
 func point(marker: String) -> Node3D:
@@ -60,6 +67,13 @@ func eye() -> Vector3:
 		var line := part.find_child("eye_line") as Node3D
 		if line:
 			at.y = to_local(line.global_position).y
+	return at
+
+
+## The same, but no nearer than the length of the stock lets a person come.
+func eye_shouldered() -> Vector3:
+	var at := eye()
+	at.z = maxf(at.z, _butt - EYE_TO_SHOULDER)
 	return at
 
 

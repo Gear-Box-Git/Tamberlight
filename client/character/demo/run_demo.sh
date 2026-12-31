@@ -5,6 +5,7 @@
 #   run_demo.sh test       headless checks
 # WHO: body_m, body_f, body_m2 or body_f2. WEAR: suit_dray or work. SIZE: of one picture, 240x300.
 # CLOSE: close-ups instead of the whole person, such as face,hand_l or all; see capture.gd for the names.
+# GUN: the gun in the gun_ motions, dray_no20.
 # GODOT: the Godot program. ASSETS: folder with body_m.glb and suit_dray_body_m.glb. OUT: folder for sheets.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)

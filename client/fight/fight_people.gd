@@ -218,7 +218,7 @@ func _pose(s: Someone, dt: float, own: bool) -> void:
 	s.raised = move_toward(s.raised, 0.0 if held == "Lowered" else 1.0, dt / RAISE)
 	s.aimed = move_toward(s.aimed, 1.0 if held == "Aiming" else 0.0, dt / aim_time)
 	s.jolt = lerpf(s.jolt, 0.0, 1.0 - exp(-dt / 0.06))
-	var eye := s.gun.eye()
+	var eye := s.gun.eye_shouldered()
 	# The sights wander about the eye, just as the server says they do, and a shot throws them up.
 	var off: Vector2 = Game.sway(_mine.get("sway", 0.0)) if own else Vector2.ZERO
 	var turn := Basis.from_euler(Vector3(deg_to_rad(off.y + s.jolt * 0.35), deg_to_rad(-off.x), 0))

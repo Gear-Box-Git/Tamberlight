@@ -10,6 +10,7 @@ const STEP := 1.0 / 60.0
 ## name: [bone, offset of what is looked at in the person's axes, where the camera is from there].
 const CLOSE_UPS := {
 	face = ["head", Vector3(0, 0.08, 0), Vector3(-0.08, 0, -0.55)],
+	cheek = ["head", Vector3(0.03, 0.03, -0.05), Vector3(0.3, 0.05, -0.32)],
 	face34 = ["head", Vector3(0, 0.08, 0), Vector3(-0.4, 0.05, -0.4)],
 	face_side = ["head", Vector3(0, 0.08, 0), Vector3(0.55, 0, 0)],
 	head_back = ["head", Vector3(0, 0.08, 0), Vector3(0.15, 0.1, 0.55)],
@@ -19,6 +20,7 @@ const CLOSE_UPS := {
 	chest = ["spine_03", Vector3(0, 0, 0), Vector3(-0.2, 0.05, -0.65)],
 	back = ["spine_03", Vector3(0, 0, 0), Vector3(0.2, 0.1, 0.75)],
 	armpit = ["upperarm_l", Vector3(0, -0.08, 0), Vector3(-0.35, -0.05, -0.45)],
+	armpit_r = ["upperarm_r", Vector3(0, -0.14, 0.02), Vector3(0.35, 0.0, 0.3)],
 	shoulder = ["upperarm_r", Vector3(0, 0, 0), Vector3(0.4, 0.25, 0.3)],
 	elbow = ["lowerarm_l", Vector3(0, 0, 0), Vector3(-0.45, 0.05, 0.25)],
 	hand_l = ["hand_l", Vector3(0, -0.06, 0), Vector3(-0.4, 0.1, -0.2)],
@@ -85,6 +87,7 @@ var motions := {
 	eyes_aim = [1.5, 0.2, 5, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t, STAND, 0.0, -0.1)],
 	eyes_patch = [0.3, 0.3, 5, "eyes", func(t): return _go(Vector3(0, 0, 1), Vector3.ZERO, t, STAND, 0.0, -0.2)],
 	eyes_slate = [0.3, 0.2, 6, "eyes", func(t): return _go(Vector3(0, 0, 1), Vector3.ZERO, t, STAND, 0.0, -0.2)],
+	hold_hull = [1.0, 0.25, 8, "side", func(t): return _go(Vector3(0, 0, 0.55), Vector3(0, 0.6, 0), t, FLOAT)],
 	gun_low = [1.5, 0.13, 8, "front", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t)],
 	gun_ready = [1.5, 0.16, 6, "front", func(t): return _go(Vector3(-1.5, 0, 6), Vector3(0, 0, -0.9), t, CROUCH)],
 	gun_aim = [1.0, 0.4, 6, "front", func(t): return _go(Vector3(0, 0, 1), Vector3.ZERO, t, STAND, 0.6 * sin(t * 2), 0.6 * cos(t * 2))],
@@ -155,9 +158,14 @@ func _sheet(motion: String, out: String) -> void:
 		hands.wear_slate(null)
 		var gun := GunModel.new()
 		rig.tool_mount().add_child(gun)
-		gun.build("dray_courier" if "pistol" in motion else "dray_no20")
+		gun.build(OS.get_environment("GUN") if OS.has_environment("GUN") else "dray_courier" if "pistol" in motion else "dray_no20")
 		var up := 0.0 if motion.ends_with("low") else 1.0
-		rig.set_gun(gun.to_local(gun.point("hand_left").global_position), gun.eye(), up, up if motion.ends_with("aim") else 0.0)
+		rig.set_gun(gun.to_local(gun.point("hand_left").global_position), gun.eye_shouldered(), up, up if motion.ends_with("aim") else 0.0)
+	if motion == "hold_hull":
+		rig.set_holding(true)
+		rig.set_ground_probe(func(from: Vector3, way: Vector3) -> Dictionary:
+			var along := -from.z / way.z if way.z < 0 else -1.0
+			return {position = from + way * along, normal = Vector3.BACK} if along >= 0 and along <= 1 else {})
 	if motion == "limp":
 		rig.set_hurt(1.0, 0.0, 0.0, 1.0)
 	if motion == "eyes_slate":
