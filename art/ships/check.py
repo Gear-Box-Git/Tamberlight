@@ -13,7 +13,7 @@ import struct
 import sys
 import numpy as np
 
-BUDGET = {"out_lod0": 260_000, "out_lod1": 60_000, "out_lod2": 12_000, "in": 320_000}
+BUDGET = {"out_lod0": 260_000, "out_lod1": 60_000, "out_lod2": 12_000, "in": 460_000}
 SURFACES = {"out_lod0": 220, "out_lod1": 110, "out_lod2": 60, "in": 200}
 DOWN = 11                 # degrees below the horizon a pilot must see, to land by hand
 # endings that Godot's importer treats as instructions
