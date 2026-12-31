@@ -6,6 +6,9 @@ use tl_core::{AccountId, ItemId};
 pub const MINT: AccountId = AccountId(0);
 /// Where destroyed items end up, so an item id can never come back.
 pub const SCRAP: AccountId = AccountId(1);
+/// Property that went to another server's ledger, or less than nothing for what came from one.
+/// See [`crate::parcel`].
+pub const AWAY: AccountId = AccountId(2);
 
 /// Saved as text (see `Display`), so never change an existing spelling.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -44,7 +47,7 @@ impl FromStr for Asset {
 /// Where a holding is. Saved as text (see `Display`), so never change an existing spelling.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Place {
-    /// Money that can be spent. Also used by [`MINT`] and [`SCRAP`].
+    /// Money that can be spent. Also used by [`MINT`], [`SCRAP`] and [`AWAY`].
     Wallet,
     /// Money locked by a contract until the server has checked the work.
     Escrow(u64),
