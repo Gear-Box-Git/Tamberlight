@@ -50,6 +50,35 @@ def columns(boxes):
     return out
 
 
+def way_out(place, start, low, high):
+    """Where somebody who can climb anything gets out of the box `low`..`high` with every door shut, or None if the place is shut in."""
+    c, r = 0.25, 0.2
+    with open(f"{OUT}/{place}.json") as f:
+        boxes = json.load(f)["colliders"]
+    low, high = np.array(low, float), np.array(high, float)
+    n = np.round((high - low) / c).astype(int)
+    solid = np.zeros(n, bool)
+    for b in boxes:
+        m, at, half = rot(b["rot"]), np.array(b["at"]), np.array(b["half"])
+        e = np.abs(m) @ half + r
+        i0, i1 = np.clip(((at - e - low) / c).astype(int), 0, n), np.clip(((at + e - low) / c).astype(int) + 2, 0, n)
+        if (i0 >= i1).any():
+            continue
+        g = np.stack(np.meshgrid(*(low[k] + c * np.arange(i0[k], i1[k]) for k in range(3)), indexing="ij"), -1) - at
+        near = (np.maximum(np.abs(g @ m) - half, 0) ** 2).sum(-1) < r * r
+        solid[i0[0]:i1[0], i0[1]:i1[1], i0[2]:i1[2]] |= near
+    been = np.zeros(n, bool)
+    new = np.array([np.round((np.array(start) - low) / c).astype(int)])
+    while len(new):
+        been[tuple(new.T)] = True
+        new = np.unique(np.vstack([new + s * d for d in np.eye(3, dtype=int) for s in (-1, 1)]), axis=0)
+        out = ((new < 0) | (new >= n)).any(1)
+        if out.any():
+            return tuple(float(x) for x in np.round(low + c * new[out][0], 1))
+        new = new[~(solid | been)[tuple(new.T)]]
+    return None
+
+
 def tern(at, yaw, shipfile=os.path.join(OUT, "../ships/tern/tern.json")):
     """Walkable boxes of a parked Tern with its outside doors open. `at` is the floor below it."""
     with open(shipfile) as f:
