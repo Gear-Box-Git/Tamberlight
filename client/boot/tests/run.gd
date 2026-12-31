@@ -36,7 +36,7 @@ func _run() -> void:
 	all.crates[3] = "cold_medicine"
 	await process_frame
 	var hands := Hands.new(all)
-	var me := {"context": "foot", "person": {"carrying": null}, "pose": {"frame": {"Body": 7}, "pos": [500.0, 0.0, 0.0], "rot": [0.0, 0.0, 0.0, 1.0]}}
+	var me := {"context": "foot", "person": {"carrying": null, "stance": "Stand"}, "pose": {"frame": {"Body": 7}, "pos": [500.0, 0.0, 0.0], "rot": [0.0, 0.0, 0.0, 1.0]}}
 	var use := func(id: String) -> bool: return id == "use"
 
 	# The clinic door, from both sides of the button.
@@ -64,6 +64,11 @@ func _run() -> void:
 	expect(is_equal_approx(down["pose"]["pos"][2], -Hands.PUT_DOWN), true)
 	expect(down["strap"], false)
 
+	# A passenger can only get up.
+	me["person"] = {"carrying": null, "stance": "Seated"}
+	expect(offer(hands, me, 2, seat, seat + Vector3.FORWARD), ["Stand up"])
+	expect(hands.press(me, 2, use), {"type": "LeaveSeat"})
+
 	# Flying: the tower answers near its port, and only until it has cleared you.
 	me = {"context": "pilot", "here": "oru", "landing": {}}
 	expect(offer(hands, me, 2, seat, seat + Vector3.FORWARD), ["Call the tower", "Leave the seat"])
@@ -72,7 +77,7 @@ func _run() -> void:
 	expect(offer(hands, me, 2, seat, seat + Vector3.FORWARD), ["Leave the seat"])
 
 	print("boot: %d checks, %d failed" % [checks, failed])
-	quit(1 if failed > 0 or checks < 17 else 0)
+	quit(1 if failed > 0 or checks < 19 else 0)
 
 
 func offer(hands: Hands, me: Dictionary, ship: int, feet: Vector3, at: Vector3) -> Array:

@@ -1263,6 +1263,7 @@ dependencies = [
  "serde_json",
  "tl-core",
  "tl-flight",
+ "tl-foot",
  "tl-jobs",
  "tl-net",
  "tl-sim",

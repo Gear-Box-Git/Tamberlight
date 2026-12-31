@@ -297,7 +297,9 @@ class Kit:
             me = bpy.data.meshes.new_from_object(ob.evaluated_get(deps), preserve_all_data_layers=True, depsgraph=deps)
             if not me.polygons:
                 raise RuntimeError(f"{self.name}: a {ob.name} piece came out empty")
-            me.transform(ob.matrix_basis)
+            if "move" in ob:  # after the cuts are made
+                m = list(ob["move"])
+                me.transform(Matrix([m[i:i + 4] for i in range(0, 16, 4)]))
             base = len(world_v)
             world_v += [v.co.copy() for v in me.vertices]
             if not ob.get("ghost"):  # lettering and thin lines cast no shade
