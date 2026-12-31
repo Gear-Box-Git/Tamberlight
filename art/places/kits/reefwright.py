@@ -76,7 +76,7 @@ def _outer(th, ph):
     """Outside radius of the shell in tube radii: three growth bands a step, each lapping the next."""
     s = th / TH * 3
     band = 1 - s % 1
-    return 1.018 + 0.014 * band ** 2 + 0.005 * np.sin(ph * 26 + 2 * np.sin(th * 9)) + 0.008 * np.sin(ph * 5 + 1)
+    return 1.033 + 0.012 * band ** 2 + 0.004 * np.sin(ph * 26 + 2 * np.sin(th * 9)) + 0.007 * np.sin(ph * 5 + 1)
 
 
 def _shell_color(th, ph):
@@ -155,20 +155,28 @@ def shell(m, panes="a", hole=None, sub=3, seed=1, solid=True):
         u, v = np.linspace(-0.004, TH, 25), v
     surf(m, SHELL, lambda a, p: skin_at(a, p, _outer(a, p)), u, v, lambda a, p: skin_at(a, p, 0), color=_shell_color,
          keep=_hole_keep(hole, 1.5, 0.1))
+    G = _outer(*np.meshgrid(u, v, indexing="ij"))
+
+    def lies(a, p):
+        """Radius of the shell as drawn, so that what is set into it touches it."""
+        a, p = np.clip(np.asarray(a, float), u[0], u[-1]), (np.asarray(p, float) + math.pi) % (2 * math.pi) - math.pi
+        i, j = np.clip(np.searchsorted(u, a) - 1, 0, len(u) - 2), np.clip(np.searchsorted(v, p) - 1, 0, len(v) - 2)
+        f, h = (a - u[i]) / (u[i + 1] - u[i]), (p - v[j]) / (v[j + 1] - v[j])
+        return (G[i, j] * (1 - f) + G[i + 1, j] * f) * (1 - h) + (G[i, j + 1] * (1 - f) + G[i + 1, j + 1] * f) * h
     g = np.random.default_rng(seed)
     ph = np.radians(np.linspace(-62, 150, 28))  # stops short of the turn inside
     fat = 0.034 * K * R0 * (0.75 + 0.35 * np.cos((ph - 0.77) * 0.7))
-    vine(m, SHELL, skin_at(0.02 * _wave(ph * 2, seed), ph, 1.052 + 0.006 * _wave(ph * 3, seed + 1)), fat, 9, (0.80, 0.78, 0.72), exact=True)
+    vine(m, SHELL, skin_at(0.02 * _wave(ph * 2, seed), ph, 1.060 + 0.006 * _wave(ph * 3, seed + 1)), fat, 9, (0.80, 0.78, 0.72), exact=True)
     for q in range(0 if hole else 7):  # sinews from rib to rib
         p = math.radians(-55 + 31 * q + 10 * g.random())
         x = np.linspace(0, TH, 5)
-        vine(m, "steel_dark" if q % 3 else "rust", skin_at(x, p + 0.03 * _wave(x * 9, q + seed), 1.06 - 0.006 * np.sin(x / TH * math.pi)), 0.10, 3, exact=True)
+        vine(m, "steel_dark" if q % 3 else "rust", skin_at(x, p + 0.03 * _wave(x * 9, q + seed), 1.066 - 0.006 * np.sin(x / TH * math.pi)), 0.10, 3, exact=True)
     if not hole:
         for t, d, s in PANES[panes]:
-            pane(m, t, d, s, 1.045, lit=g.random() < 0.85)
+            pane(m, t, d, s, lies, lit=g.random() < 0.85)
     for _ in range(0 if hole else 26):  # small work lights
         t, q = g.random() * TH, math.radians(-60 + 205 * g.random())
-        lens = skin_at(t, q, max(1.034, float(_outer(t, q)) + 0.002))
+        lens = skin_at(t, q, float(lies(t, q)) + 0.001)
         m.sphere("lamp_cool" if g.random() < 0.75 else "lamp_warm", 0.13, lens, 5, 3)
     if solid:
         row = None if not hole else (lambda k: k == (0 if hole[0] == 0 else ROWS - 1))
@@ -258,7 +266,7 @@ def skin(m, kind="hall", hole=None):
         for d in (52, 78, 104, 130):
             _lamp(m, 0.5, d, "lamp_warm", 0.7, rho)
         return m
-    rho = lambda a, p: 1.0 + 0.012 * np.sin(p * 9 + 3 * np.sin(a * 12)) + 0.012 * np.sin(a / TH * math.pi)
+    rho = lambda a, p: 1.0 + 0.008 * np.sin(p * 9 + 3 * np.sin(a * 12)) + 0.008 * np.sin(a / TH * math.pi)
 
     def tone(a, p):
         s = np.sin(a / TH * math.pi)
@@ -306,9 +314,9 @@ def floor(m, mat="blue_grey", pale=False):
         v = (0.62 + 0.38 * path) * (0.95 + 0.08 * _wave(a * 30 + w * 5, 7))
         return np.clip(v, 0, 1)[..., None] * np.array([1.0, 0.98, 0.92] if pale else [1.0, 0.98, 0.93])
     w = np.unique(np.concatenate([np.linspace(-1, 1, 17), [-0.985, -0.97, -0.955, -0.94, 0.94, 0.955, 0.97, 0.985]]))
-    surf(m, mat, at, np.linspace(0, TH, 13), w, (0, -99, 0), color=tone, flat=(0, 2))
+    surf(m, mat, at, np.linspace(0, TH, 10), w, (0, -99, 0), color=tone, flat=(0, 2))
     if not pale:  # a path of shell scales laid flush down the middle, their round ends towards the mouth
-        t = np.linspace(-math.pi / 2, math.pi / 2, 10)
+        t = np.linspace(-math.pi / 2, math.pi / 2, 15)
         lay = lambda a, x: at(np.asarray(a, float), np.asarray(x, float)) + [0, 0.005, 0]
         for i in range(6):
             for j in range(-3, 4 if i % 2 else 5):
@@ -909,7 +917,7 @@ def bedding(m, w, d, y, seed=0, color="#4B6076", drop=0.24):
     surf(m, "cloth", back, s, v, (0, 0, 0), color="#C9C0AF")
 
 
-@piece(far=110, tol=0.0015)
+@piece(far=110, tol=0.0025)
 def rf_bunk(m):
     """Sleeping shell, long side to +Z: a ribbed hood grown over a bed, with a shelf, a lamp and drawers beneath."""
     x = np.sin(np.linspace(-1, 1, 41) * math.pi / 2)
@@ -949,7 +957,7 @@ def rf_bunk(m):
     m.collide((2.5, 0.56, 1.0), (0, 0.28, 0)).collide((2.5, 1.68, 0.4), (0, 0.84, -0.47)).collide((2.4, 0.42, 0.75), (0, 1.47, -0.24))
 
 
-@piece(far=110, tol=0.0015)
+@piece(far=110, tol=0.0025)
 def rf_medbed(m):
     """Clinic bed with a scanning arch over it. Long side to +Z, head at -X."""
     o = oval(2.3, 0.96, 5, n=72)
@@ -998,7 +1006,7 @@ def rf_medbed(m):
     m.collide((2.3, 0.75, 0.96), (0, 0.375, 0)).collide((1.0, 1.9, 0.26), (0.2, 0.95, -0.78)).collide((0.3, 1.8, 0.2), (-0.97, 0.9, -0.66))
 
 
-@piece(tol=0.003)
+@piece(tol=0.0025)
 def rf_gourd(m):
     """Fuel gourd, 3.6 m tall, held in a copper net, with a pump post in front where its hose hangs."""
     pr = smooth_path([(0.60, 0, 0), (0.72, 0.10, 0), (0.55, 0.32, 0), (0.93, 0.8, 0), (1.27, 1.4, 0), (1.30, 1.95, 0), (1.03, 2.5, 0), (0.62, 2.95, 0), (0.43, 3.22, 0), (0.46, 3.42, 0), (0.30, 3.55, 0)], 5)[:, :2]
@@ -1108,7 +1116,7 @@ def rf_pool(m):
     m.collide((3.6, 0.56, 2.7), (0, 0.28, 0)).collide((2.7, 0.56, 3.6), (0, 0.28, 0))
 
 
-@piece(far=110, tol=0.0013)
+@piece(far=110, tol=0.0025)
 def rf_bench(m):
     """Mending bench, 3 m: a sealer on a jointed arm, a vice, and cracked scales waiting for glaze."""
     w, b = 3.0, 0.2

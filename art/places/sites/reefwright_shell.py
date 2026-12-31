@@ -267,7 +267,7 @@ def light(p):
     for d, x in ((101.25, 8.4), (146.25, 7.6), (101.25, -8.4), (146.25, -7.4), (123.75, 8.2)):
         p.light(spot(d, x - math.copysign(0.4, x), 2.2), "#FFC98A", 2.0, 6, far=50)
     for d, x in TABLES:      # and the pool of light they throw
-        p.light(spot(d, x, 3.6), "#FFBE78", 9.0, 7.0, spot=42, far=60)
+        p.light(spot(d, x, 3.6), "#FFB468", 26.0, 7.0, spot=36, far=60)
     for name, a, b, look, amb in ROOMS:
         P = np.array([spot(d, x, y * radius(d)[1]) for d in np.linspace(STEP * a, STEP * b, 9) for x in (-half(d), half(d)) for y in (0, 1 + LIFT)])
         lo, hi = P.min(0), P.max(0)
