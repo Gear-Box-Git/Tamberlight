@@ -182,7 +182,7 @@ def under(m):
     m.merge(b, (0, 0, 0.03), scale=(1.3, 1, 0.8))
 
 
-def suit(m, kind, at, rot, cell=0.012):
+def suit(m, kind, at, rot, cell=0.016):
     """A whole suit, helmet to boots, hung on a steel stand."""
     b = Mesh()
     for part in ("legs", "boots", "chest", "arms", "pack", "helmet"):

@@ -12,6 +12,7 @@ const QUALITY := "res://ui/settings/quality.gd"  ## The player's graphics settin
 const CELL := 48.0
 const FAR_CELL := 192.0
 const FAR_OUT := 200.0
+const PLAIN_FROM := 420.0  ## Beyond this many metres a piece gives way to its `_far` version, where its kit has one.
 const SHADOW_OUT := 350.0  ## Pieces further than this from the place's origin cast no shadow.
 const SMALL := 0.9  ## Pieces smaller than this cast no shadow.
 const INDOOR_LAYER := 2  ## Render layer for rooms, so light without shadows (Ondra's glow) can leave them out.
@@ -298,6 +299,14 @@ func _copies(set: Dictionary) -> void:
 			n.visibility_range_end = set.far + k[0]
 			if _is_clutter(longest, set.far):
 				_clutter.append([n, n.visibility_range_end])
+		if meshes(set.kit).has(set.piece + "_far"):
+			var plain := n.duplicate() as MultiMeshInstance3D
+			plain.multimesh = mm.duplicate()
+			plain.multimesh.mesh = meshes(set.kit)[set.piece + "_far"]
+			plain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			plain.visibility_range_begin = PLAIN_FROM + k[0] * 0.5
+			n.visibility_range_end = plain.visibility_range_begin
+			_group(set.group).add_child(plain)
 		_shade(n)
 		_group(set.group).add_child(n)
 		await _rest()

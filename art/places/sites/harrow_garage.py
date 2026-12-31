@@ -16,7 +16,7 @@ def garage(p):
     open_ = {(i, 2, "s"): "none" for i in range(4)}
     open_ |= {(4, 2, "w"): ("hw_wall_door", "door_bays"), (4, 2, "n"): ("hw_wall_door", "door_stores"), (6, 1, "s"): "hw_wall_open", (5, 2, "s"): ("hw_wall_door", "door_front"),
               (6, 2, "e"): "hw_wall_window", (6, 0, "e"): "hw_wall_window", (0, 1, "w"): "hw_wall_window", (6, 2, "s"): "hw_wall_window", (6, 0, "n"): "hw_wall_window",
-              (6, 1, "e"): ("hw_wall_door", "door_side"), (6, 2, "n"): "hw_wall_open"}
+              (6, 1, "e"): ("hw_wall_door", "door_side"), (6, 2, "n"): "hw_wall_open", (4, 2, "s"): "hw_wall"}  # the job board hangs on the last
     t = rooms(p, ["GGGGSMM", "GGGGSMM", "GGGGCCC"], X0, Z0, F, open_, {"M": "hw_floor_plate", "C": "hw_floor_walk"}, 4.0)
     z = Z0 + 12
     t.slab("concrete", X0, X0 + 16, -0.2, 0.0, z, z + 3, bevel=0, color=0.6)
