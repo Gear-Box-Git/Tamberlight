@@ -900,7 +900,6 @@ fn everybody_comes_home_from_a_spacewalk() {
 
 /// A crate let go of high over Oru can never be reached again, so it has to go back to where its job began.
 #[test]
-#[ignore = "known fault: a crate let go of high over a moon hangs there for good"]
 fn a_crate_lost_in_the_sky_goes_back() {
     let mut wrong = vec![];
     for how in ["back", "quit", "put down", "ship leaves", "restart"] {
