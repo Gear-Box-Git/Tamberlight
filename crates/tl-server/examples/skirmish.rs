@@ -36,7 +36,7 @@ fn main() {
     let mut moved = HashSet::new();
     let (mut next, mut quiet) = (5_000_000, 0);
     let start = Instant::now();
-    for tick in 0u32.. {
+    for tick in 0..u32::MAX {
         for (id, s) in host.game.ships_mut() {
             if moved.insert(id) {
                 (s.pose, s.vel) = (Pose { pos: field.pos + DVec3::X * 120.0 * (moved.len() as f64 - 1.0), ..field }, Velocity::default());

@@ -40,6 +40,9 @@ const FRESH: f64 = 20.0;
 /// Air density people breathe, kg/m³.
 const BREATHABLE: f64 = 1.2;
 
+/// Whether the way between two rooms, by name, stands open.
+pub type IsOpen<'a> = &'a dyn Fn(&str, &str) -> bool;
+
 /// A player's ship, as the server has it this tick.
 pub struct ShipNow<'a> {
     pub id: EntityId,
@@ -49,7 +52,7 @@ pub struct ShipNow<'a> {
     /// Standing at a port, where it can be mended.
     pub docked: bool,
     /// Which pairs of rooms have an open door between them. `None` if the server does not know.
-    pub open: Option<&'a dyn Fn(&str, &str) -> bool>,
+    pub open: Option<IsOpen<'a>>,
 }
 
 /// Somebody inside a player's ship.

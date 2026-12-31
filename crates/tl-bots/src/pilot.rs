@@ -135,6 +135,7 @@ impl Pilot {
                     self.faults.push(format!("{id:?} went without having appeared"));
                 }
             }
+            Incoming::Msg(ToClient::Combat(_)) => {} // these bots do not fight
             Incoming::Msg(ToClient::Event(e)) => match e {
                 GameEvent::PointChanged { target, point, open } if point == "door_main_3" => {
                     if let Some(h) = self.hangars.get_mut(&target) {
