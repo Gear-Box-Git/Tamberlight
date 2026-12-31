@@ -1,0 +1,6 @@
+target/
+.godot/
+*.blend1
+__pycache__/
+.env
+/build/

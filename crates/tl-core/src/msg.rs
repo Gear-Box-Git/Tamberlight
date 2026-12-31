@@ -1,0 +1,126 @@
+//! What crosses the network. The client only asks; the server decides.
+
+use crate::{ship::{PilotInput, ShipVisible}, EntityId, ItemId, Pose, Tick, Velocity};
+use glam::DVec3;
+use serde::{Deserialize, Serialize};
+
+/// Bump on any change to this file. Client and server must match.
+pub const PROTOCOL: u32 = 1;
+
+/// Sent every tick, unreliably, with the last few repeated to cover loss.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct InputFrame {
+    pub tick: Tick,
+    pub control: Control,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Control {
+    Foot(FootInput),
+    Pilot(PilotInput),
+    None,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct FootInput {
+    /// Local axes, length at most 1: +X right, +Y up (swim, zero-g), -Z forward.
+    pub move_dir: DVec3,
+    pub yaw: f64,
+    pub pitch: f64,
+    pub run: bool,
+    pub crouch: bool,
+    pub jump: bool,
+}
+
+/// One-off requests. Reliable and ordered; each gets a `Reply` with the same `seq`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Request {
+    pub seq: u32,
+    pub action: Action,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Action {
+    /// Doors, lifts, seats, ladders, switches, terminals. `point` is the name in the model.
+    Interact { target: EntityId, point: String },
+    LeaveSeat,
+    PickUp { item: EntityId },
+    /// Put down or strap the held crate.
+    Place { pose: Pose, strap: bool },
+    AcceptJob { offer: u64 },
+    AbandonJob { job: u64 },
+    HailTower { station: u16 },
+    Say { channel: Channel, text: String },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Channel {
+    Nearby,
+    Party,
+    Radio(u16),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ToClient {
+    Reply { seq: u32, result: Result<(), Refusal> },
+    Spawn { id: EntityId, item: Option<ItemId>, kind: EntityKind, pose: Pose },
+    Despawn { id: EntityId },
+    Event(GameEvent),
+}
+
+/// Why the server said no. The interface turns these into words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Refusal {
+    TooFar,
+    Busy,
+    NotAllowed,
+    NotEnoughMoney,
+    NoSpace,
+    Gone,
+    Invalid,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum EntityKind {
+    Person { name: String },
+    /// Key into `data/ships`.
+    Ship { model: String },
+    /// Key into `data/goods`.
+    Crate { good: String },
+}
+
+/// Unreliable. Only ever holds things this player is allowed to know about.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Snapshot {
+    pub tick: Tick,
+    /// Last input the server has used, for client prediction.
+    pub acked_input: Tick,
+    pub entities: Vec<EntityState>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EntityState {
+    pub id: EntityId,
+    pub pose: Pose,
+    pub vel: Velocity,
+    pub ship: Option<ShipVisible>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum GameEvent {
+    PointChanged { target: EntityId, point: String, open: f32 },
+    Seated { who: EntityId, ship: EntityId, seat: String },
+    Said { who: EntityId, channel: Channel, text: String },
+    Tower { station: u16, line: TowerLine },
+    JobChanged { job: u64, stage: u8, done: bool },
+    Paid { amount: i64, balance: i64 },
+    CrateDamaged { id: EntityId, condition: f32 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TowerLine {
+    Cleared { pad: u16 },
+    Queue { place: u16 },
+    TooFast,
+    Landed,
+}

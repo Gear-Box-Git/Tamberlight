@@ -1,0 +1,80 @@
+# Workstreams
+
+Eleven tracks (A to K). Each owns its folders outright: nobody else edits them. Inside a track, use as many helpers as you like.
+
+## Repository layout and owners
+
+| Track | Owns | Milestone 1 delivers |
+|---|---|---|
+| **A. Foundation** | `crates/tl-core`, `crates/tl-client` (Godot binding), `client/project.godot`, `client/boot`, root files, `.github`, `docs`, `tools/build` | Client starts, connects and shows a flying box in the first hours; then nightly Windows and Linux builds, releases, integration |
+| **B. Flight** | `crates/tl-flight`, `data/ships` | Space and air model for winged and VTOL ships, heat, stall, wind, glide, hover fuel cost, long burn, assists, autoland |
+| **C. World** | `crates/tl-world`, `client/world`, `data/world` | Tamber system, Oru terrain and sky, Ondra, day and night, wind field, Ring and Vantry positions |
+| **D. Server** | `crates/tl-server`, `crates/tl-net`, `crates/tl-store` | 4-player server, prediction and correction, areas, saving, reconnect, self-host package |
+| **E. People** | `crates/tl-foot`, `client/character`, `art/character`, `assets/character` | Body, first and third person, walk, run, climb, swim, zero-g, doors, seats, ladders, carrying, two suit layers |
+| **F. Ships** | `art/ships`, `assets/ships`, `client/ships` | Tern inside and out with moving parts and detail levels; ship kit for the other 20 |
+| **G. Places** | `art/places`, `assets/places`, `client/places` | Corrin hangar and flat, Vantry pad, street and clinic |
+| **H. Interface** | `client/ui`, `assets/fonts` | HUD, cockpit screens, wrist device, menus, settings, remapping, subtitles |
+| **I. Jobs and money** | `crates/tl-jobs`, `crates/tl-ledger`, `data/jobs`, `data/goods`, `data/dialogue` | First delivery with guide, escrow ledger, crates, tower lines, contract framework |
+| **J. Sound and effects** | `art/audio`, `assets/audio`, `client/audio`, `client/vfx` | Tern engine, silence to roar, re-entry glow, dust, footsteps, two music themes |
+| **K. Testing** | `crates/tl-bots`, `tests`, `tools/check` | Bot plays the whole delivery, bad networks, soak, animation checks, captures beside artifact pictures |
+
+A starts first, by a few hours at most. Everyone else can begin at once against `tl-core`, because each crate and model can be built and tested alone.
+
+## What crosses a boundary
+
+All shared types are in `crates/tl-core`, which compiles today. Each track exposes only this:
+
+| From | To | Interface |
+|---|---|---|
+| B | D, A | `fn step(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpec, dt: f64)`. No global state, no clock, no network. B defines all four types except `PilotInput` |
+| C | B, D, E | `trait Environment { fn sample(&self, pose: &Pose, tick: Tick) -> Env; fn height(&self, body: u16, dir: DVec3) -> f64; fn body_pose(&self, body: u16, tick: Tick) -> Pose; }`. `Env` (in `tl-flight`) holds gravity, air density, pressure, temperature, wind |
+| E | D, A | `fn step(state: &mut FootState, input: &FootInput, space: &dyn Collision, dt: f64)`. E defines `Collision`; D implements it with rapier |
+| I | D | `Ledger::apply(TxId, &[Entry]) -> Result<(), LedgerError>`. Entries must sum to zero for each currency and item |
+| D | I | `trait Storage`, defined in `tl-ledger`, implemented in `tl-store` |
+| D | A | Client half of `tl-net`: `connect`, `send_input`, `request`, `poll -> Snapshot / ToClient` |
+| A | E-J | Godot node `Game` with signals `spawned`, `despawned`, `state_changed`, `event`, and methods `request`, `local_state` |
+| F, G, E | all | `.glb` files using the names in `ARCHITECTURE.md` |
+
+Allowed crate dependencies, lowest first: `tl-core`; then `tl-flight`, `tl-foot`, `tl-ledger`; then `tl-world`, `tl-jobs`, `tl-store`, `tl-net`; then `tl-server`, `tl-client`, `tl-bots`.
+
+## Rules
+
+1. Branch `track/short-name`, small pull requests, merge your own once checks pass. `main` always starts and plays.
+2. A change to `tl-core` is its own pull request, by A or approved by A. Bump `PROTOCOL` when `msg.rs` changes.
+3. New dependencies go in the root `Cargo.toml`, alphabetical, one per line, so merges stay easy.
+4. No placeholder waits: if you need something from another track, use a grey box or a fake and carry on.
+5. Tick a requirement in `docs/REQUIREMENTS.md` only with a test or capture linked beside it.
+6. Never write "60 fps" or "feels good" as done without a run on a real PC.
+7. Log every outside asset in `docs/LICENCES.md` when you add it.
+
+## Milestone 1: what "done" means
+
+Two to four players join one server. Each walks from their flat into the hangar, boards the Tern, straps in a crate, calls the tower, leaves Corrin Ring, burns to Oru, comes down through the air, lands at Vantry, carries the crate to the clinic and is paid. No loading screens. The 58 step 1 items are listed at the top of `REQUIREMENTS.md`.
+
+It passes when:
+- a bot finishes the delivery 100 times in a row, including with 150 ms delay and 3% loss;
+- killing the server at any moment loses or copies nothing;
+- the backwards, foot-sliding and pose-order checks pass for every animation;
+- dead-engine glides from 10 km reach the ground intact when flown correctly;
+- captures of hangar, cockpit, descent, pad and street sit beside the artifact pictures and hold up;
+- a person plays it on a real gaming PC and the benchmark log is saved.
+
+Order of joining up: (1) box flies between two points on a real server; (2) grey-box Tern, hangar and pad, walk in and fly out; (3) whole delivery in grey box; (4) real models, sound and interface replace boxes; (5) polish and tests.
+
+## Running ahead without breaking the order
+
+These do not touch milestone 1 code, so they can start as soon as F and G publish their kits, and stay switched off until their step:
+
+- the other 20 ships, one builder per maker;
+- the eight station kits;
+- eight gun makers and five armour makers;
+- Sill, Hale and the Grindstone;
+- the other 16 jobs as data and bot scripts;
+- server load work with bots at 50, then 500.
+
+## Open points
+
+- **Hangar on a spinning ring.** The Ring turns about twice a minute. Decision: ships leave from the hub, which players reach by lift from the rim. Whether the hub hangar has normal weight is a story decision for track G to settle in grey box.
+- **Tern ramp.** Pictures disagree. Decision: belly ramp at the front of the hold.
+- **Bodies.** Realistic people are the hardest art here. Track E must check licences for a base body and motion data before using any.
+- **Title.** One web search found no game called Tamberlight. That is not a trademark check.

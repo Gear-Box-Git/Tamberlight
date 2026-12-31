@@ -1,0 +1,59 @@
+use glam::DVec3;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FlightMode {
+    #[default]
+    Work,
+    /// Long burns. Heat panels must be open.
+    Travel,
+    /// In atmosphere: wings, lift engines or both hold the ship up. Heat panels must be shut.
+    Air,
+}
+
+/// What a pilot (or autopilot, or computer-run pilot) asks for. All axes are -1..=1.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PilotInput {
+    /// +X right, +Y up, -Z forward.
+    pub translate: DVec3,
+    /// Pitch up (x), yaw left (y), roll left (z): positive rotations about +X, +Y, +Z.
+    pub rotate: DVec3,
+    /// Main engines, 0..=1.
+    pub throttle: f64,
+    pub mode: FlightMode,
+    pub gear_down: bool,
+    pub panels_open: bool,
+    /// Hold the ship up on thrust (VTOL). Burns more fuel than wings.
+    pub lift_engines: bool,
+    pub assists: Assists,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Assists {
+    /// Damp unwanted drift.
+    pub hold_velocity: bool,
+    pub limit_g: bool,
+    pub prevent_stall: bool,
+    pub autoland: bool,
+}
+
+impl Default for Assists {
+    /// New players start with the easy settings on.
+    fn default() -> Self {
+        Self { hold_velocity: true, limit_g: true, prevent_stall: true, autoland: false }
+    }
+}
+
+/// The parts of a ship's state that everyone nearby can see.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ShipVisible {
+    pub mode: FlightMode,
+    pub throttle: f32,
+    /// 0 stowed, 1 fully out.
+    pub gear: f32,
+    pub panels: f32,
+    /// Left and right flap deflection, radians.
+    pub flaps: [f32; 2],
+    /// Hottest part of the hull, kelvin.
+    pub skin_temp: f32,
+}
