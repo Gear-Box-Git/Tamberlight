@@ -413,3 +413,27 @@ fn a_crash_at_any_moment_loses_and_copies_nothing() {
         r.l.audit().unwrap();
     }
 }
+
+#[test]
+fn a_crate_keeps_the_quality_of_what_is_in_it() {
+    let mut l = Ledger::open(MemoryStorage::new()).unwrap();
+    let mut c = Crafts::open(&mut l, Rules::standard()).unwrap();
+    let shelf = Holder::new(AccountId(7), Place::Store("works.corrin".into()));
+    let good = "fine_steel";
+    let move_all = |c: &mut Crafts, l: &mut Ledger<MemoryStorage>, tx: u128, p: tl_craft::Packed, entries: Vec<Entry>| {
+        l.commit(Batch { tx: TxId(tx), entries, records: p.records() }).unwrap();
+        c.packed(p);
+    };
+    let fine = BTreeMap::from([(good.to_string(), 900)]);
+    let dug = Entry::transfer(world(), shelf.clone(), Asset::Bulk(good.into()), 400).to_vec();
+    c.commit(&mut l, Batch { tx: TxId(1), entries: dug, records: vec![] }, &fine).unwrap();
+    let item = ItemId(99);
+    let p = c.filling(&mut l, item, good, 400, &shelf).unwrap();
+    move_all(&mut c, &mut l, 2, p, Entry::transfer(shelf.clone(), world(), Asset::Bulk(good.into()), 400).to_vec());
+    // Read back from the save, as after a restart.
+    let mut c = Crafts::open(&mut l, Rules::standard()).unwrap();
+    assert_eq!((c.crate_quality(item), c.crate_quality(ItemId(1))), (900, tl_craft::STANDARD));
+    let p = c.opening(&mut l, item, good, 380, &shelf).unwrap();
+    move_all(&mut c, &mut l, 3, p, Entry::transfer(world(), shelf.clone(), Asset::Bulk(good.into()), 380).to_vec());
+    assert_eq!((c.quality(&l, &shelf, good), c.crate_quality(item)), (900, tl_craft::STANDARD));
+}

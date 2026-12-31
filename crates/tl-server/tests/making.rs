@@ -344,3 +344,39 @@ fn a_crash_between_any_two_saves_loses_and_copies_nothing() {
         }
     }
 }
+
+#[test]
+fn a_crash_while_drones_unload_a_ship_loses_and_copies_nothing() {
+    // Set up once: a base with nothing in it, and two crates beside it.
+    let ready = |disk: &MemoryStorage| {
+        stock(disk, ANN, &[("hull_plate", 2)]);
+        let mut g = open(disk, START);
+        join(&mut g, ANN, "Ann", hangar());
+        let ship = g.jobs().player(ANN).unwrap().first_ship;
+        for item in items(&bench(&mut g, ANN).crates) {
+            g.give(TxId(item.0 ^ 1), &Entry::item(Holder::new(ANN, Place::Site("corrin.freight".into())), Holder::new(ANN, Place::Ship(ship)), item));
+        }
+        let mut g = later(g, disk, &mut START.clone(), 0);
+        ship_out(&mut g);
+        g.move_person(ANN, oru_pose(0.0));
+        ask(&mut g, ANN, "claim", MakeAsk::Claim { name: "Dust & Tea".into(), heading: 0.0 }).unwrap();
+        g.save();
+        g
+    };
+    for skip in 0..5 {
+        let disk = MemoryStorage::new();
+        let mut g = ready(&disk);
+        let crates = base(&mut g, ANN).crates;
+        let had: i64 = crates.iter().map(|c| c.kg).sum();
+        disk.fail_after(skip, Fault::AfterCommit);
+        let _ = ask(&mut g, ANN, "bring", MakeAsk::Bring { items: items(&crates) });
+        disk.restart();
+        drop(g);
+        let mut g = open(&disk, START);
+        g.join(ANN, "Ann").unwrap();
+        g.move_person(ANN, oru_pose(0.0));
+        ask(&mut g, ANN, "bring", MakeAsk::Bring { items: items(&crates) }).unwrap();
+        let b = base(&mut g, ANN);
+        assert_eq!((kg(&b.yard, "hull_plate"), b.crates.len()), (had, 0), "{skip}");
+    }
+}
