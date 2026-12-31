@@ -1,6 +1,6 @@
 // Heat haze behind the nozzles in air. Same box mesh as the plume, drawn before it.
 shader_type spatial;
-render_mode unshaded, blend_mix, cull_front, depth_test_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+render_mode unshaded, blend_premul_alpha, cull_front, depth_test_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 #include "common.gdshaderinc"
 #include "rooms.gdshaderinc"
 
@@ -33,6 +33,9 @@ void fragment() {
 	vec3 q = vec3(p.xy * 1.3, p.z * 2.2 - TIME * 1.6);
 	vec2 n = vec2(texture(noise3, q).r, texture(noise3, q + vec3(0.37, 0.61, 0.13)).r) - 0.5;
 	float reach = clamp(30.0 / max(hit, 8.0), 0.0, 1.5);
-	ALBEDO = textureLod(screen_tex, SCREEN_UV + n * 0.022 * mask * reach, 0.0).rgb;
-	ALPHA = smoothstep(0.0, 0.2, mask);
+	// The screen copy has no haze in it, nor a sky, which is haze. So only what bending the light changes is added.
+	vec3 change = textureLod(screen_tex, SCREEN_UV + n * 0.022 * mask * reach, 0.0).rgb - textureLod(screen_tex, SCREEN_UV, 0.0).rgb;
+	float seen = scene_distance(depth_tex, SCREEN_UV, INV_PROJECTION_MATRIX);
+	ALBEDO = change * smoothstep(0.0, 0.2, mask) * through_haze(min(seen, 1e5));
+	ALPHA = 0.0;
 }
