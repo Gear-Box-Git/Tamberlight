@@ -212,8 +212,8 @@ def wheel(r=.45, w=.32, hub=GREY):
     p = [(r*.62, -w/2), (r-b, -w/2), (r, -w/2+b), (r, w/2-b), (r-b, w/2), (r*.62, w/2)]
     m = lathe(p, "rubber", 28)
     h = [(0, -w*.30), (r*.3, -w*.32), (r*.34, -w*.2), (r*.54, -w*.18), (r*.62, -w/2)]
-    m.join(lathe([(a, z) for a, z in h], hub, 28).flipped())
-    m.join(lathe([(a, -z) for a, z in h], hub, 28))
+    m.join(lathe([(a, z) for a, z in h], hub, 28))
+    m.join(lathe([(a, -z) for a, z in h], hub, 28).flipped())
     if fine():
         for k in range(6):
             t = math.radians(60*k)

@@ -40,6 +40,55 @@ class Hull:
         self.fn = [pchip(a[:, 0], a[:, k]) for k in range(1, 7)]
         self.round_nose = round_nose
         self._cache = {}
+        self.cuts = []          # colour areas: see cut()
+
+    def cut(self, mat, *fields, side=0):
+        """Colour part of the painted skin with a clean edge, cut into the mesh instead of the picture.
+        fields: functions (s, z) that are above 0 inside the area; all must be. The first area to claim a spot keeps it.
+        side: 1 for starboard only, -1 for port only.
+        mat: "paint:#RRGGBB" tints the painted picture, any other material replaces it."""
+        self.cuts.append((mat, fields, side))
+
+    def _cut(self, corners):
+        """Split one face. corners: (s, q, point). Gives (material or None, corners)."""
+        todo, done = [corners], []
+        port = sum(c[1] for c in corners)/len(corners) > .5
+        for mat, fields, side in self.cuts:
+            if side and (side < 0) != port:
+                continue
+            rest = []
+            for poly in todo:
+                for f in fields:
+                    a = [f(s, p[2]) for s, _, p in poly]
+                    if min(a) >= -1e-6:
+                        continue
+                    if max(a) <= 1e-6:
+                        rest.append(poly)
+                        poly = None
+                        break
+                    ins, outs = [], []
+                    for i, c in enumerate(poly):
+                        j = (i+1) % len(poly)
+                        if a[i] >= 0:
+                            ins.append(c)
+                        if a[i] <= 0:
+                            outs.append(c)
+                        if a[i]*a[j] < 0:
+                            t = a[i]/(a[i]-a[j])
+                            d = poly[j]
+                            n = (c[0]+(d[0]-c[0])*t, c[1]+(d[1]-c[1])*t, tuple(u+(w-u)*t for u, w in zip(c[2], d[2])))
+                            ins.append(n)
+                            outs.append(n)
+                    rest.append(outs)
+                    poly = ins
+                if poly:
+                    done.append((mat, poly))
+            todo = rest
+        return done+[(None, p) for p in todo]
+
+    def tile_uv(self, s, q, size=1.6):
+        """Texture place for a tiling material laid along the hull, whole across the keel."""
+        return (s/size, (q if q <= .5 else q-1)*self.perimeter((self.s0+self.s1)/2)/size)
 
     def params(self, s):
         w, zb, zt, zm, nt, nb = (float(f(s)) for f in self.fn)
@@ -142,6 +191,33 @@ class Hull:
         m.v.extend(verts)
         for f, mm, u in zip(faces, fm, uvs):
             m.f.append((tuple(base+k for k in f), mm, True, u))
+        return self._coloured(m, s_lines, q_lines, idx, base, uv) if self.cuts and mat == "paint" else m
+
+    def _coloured(self, m, s_lines, q_lines, idx, base, uv):
+        at = {base+k: (s_lines[i], q_lines[j]) for (i, j), k in idx.items()}
+        spots = {}
+        out = []
+        for ids, mat, smooth, u in m.f:
+            pieces = self._cut([(*at[k], m.v[k]) for k in ids])
+            if len(pieces) == 1 and pieces[0][0] is None:
+                out.append((ids, mat, smooth, u))
+                continue
+            near = {tuple(round(c, 5) for c in m.v[k]): k for k in ids}
+            for new, poly in pieces:
+                face = []
+                for s, q, p in poly:
+                    key = tuple(round(float(c), 5) for c in p)
+                    k = near.get(key, spots.get(key))
+                    if k is None:
+                        k = spots[key] = len(m.v)
+                        m.v.append(tuple(map(float, p)))
+                    if k not in [f[0] for f in face]:
+                        face.append((k, s, q))
+                if len(face) < 3:
+                    continue
+                where = uv if (new or mat).startswith("paint") else self.tile_uv
+                out.append((tuple(f[0] for f in face), new or mat, smooth, [where(f[1], f[2]) for f in face] if where else None))
+        m.f = out
         return m
 
     def patch(self, s0, s1, q0, q1, mat, uv=None, thick=0.06, gap=0.008, step=0.5, inner="lining"):
