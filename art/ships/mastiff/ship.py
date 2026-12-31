@@ -536,8 +536,8 @@ def inside(ship):
     stair(ship, st, g0-2.6, g0, z0, UP, .84)
     guard(ship, [(st+.47, g0+.05), (3.15, g0+.05)], UP)
     guard(ship, [(-3.2, g0+.05), (st-.47, g0+.05)], UP)
-    O.station(ship, "engineer", 1.75, -2.75, UP, "y-", 1.35, 2, .60)
-    O.fuses(ship, "term_fuses", 3.28, -2.95, 1.2, 1)
+    O.station(ship, "engineer", 2.0, -3.35, UP, "x+", 1.35, 2, .60)             # facing the hull, so the fuses can be reached behind
+    O.fuses(ship, "term_fuses", 3.28, -2.62, 1.2, 1)
     O.put(ship, O.lockers(1.0, 1.5, .4, 2, 3), -2.6, e1-.27, UP, (1.0, .4, 1.5))
     ship.term("term_power", (.9, e1-.08, 1.35), "power", (0, -1, 0))
     O.screen(ship, "screen_power", (.95, e1-.09, 1.4), (0, -1, 0), .5, .36)

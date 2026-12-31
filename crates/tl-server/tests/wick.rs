@@ -10,7 +10,7 @@ use tl_core::{
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::MemoryStorage;
-use tl_server::game::Game;
+use tl_server::{game::Game, preview::Preview};
 use tl_sim::Own;
 use tl_world::{body, Environment, World};
 
@@ -23,7 +23,7 @@ fn open(disk: &MemoryStorage, wicks: bool) -> Game<MemoryStorage> {
     let ships = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
     let mut game = Game::open(disk.clone(), Content::load(&data).unwrap(), ships, 1_000).unwrap();
     if wicks {
-        game.turn_on_wicks().unwrap();
+        game.turn_on(Preview::Wick).unwrap();
     }
     game
 }

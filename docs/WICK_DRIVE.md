@@ -2,7 +2,9 @@
 
 Asked for by Stephen, 31 December 2026: "some kind of ftl system with its own fuel". Other star systems are reached by jump gates, added later. The Wick works inside Tamber only.
 
-**State: switched off.** The rules are built and tested in `crates/tl-flight/src/wick.rs`. No server or client calls them, and milestone 1 uses rocket burns only. Numbers are starting guesses for play.
+**State: playable, switched off.** Start the game with `-- --preview wick`, or a server with `--preview wick`. Every ship that can carry a drive then has one, and landing at a port fills its rack, until shops sell drives and lampglass. Numbers are starting guesses for play. Not joined yet: fights, nets, tethers and the law (`Wicks::hit`, `catch`, and `wanted` in `leave_ember`), guns and shields off while dark, and buying glass.
+
+Where it is: rules in `crates/tl-flight/src/wick.rs`, the star system in `crates/tl-sim/src/wick.rs`, who has one and the embers in `crates/tl-server/src/wicks.rs`, prediction in `crates/tl-client/src/pilot.rs`.
 
 ## In one paragraph
 
@@ -51,6 +53,7 @@ Any of these keeps it from lighting. If it was already warming it goes out, **th
 
 - To leave a fight a ship must go 90 seconds without a hit, then hold still with its panels open for its whole warm-up. Each new hit starts both again.
 - The ember lasts 2 minutes and shows the destination. **For anyone wanted, with or without a bounty, it lasts 10 minutes** and is shown to marshals and hunters.
+- An ember shows from 100 km. Within 5 km the ship reads where it leads, once.
 - A chaser with a Wick can read the ember and follow, at their own full cost. Arrivals are spread by 15 km, so nobody can wait on the exact spot.
 - The person's record, bounty and stolen goods cross with them. It is never a way to change shard.
 - Logging out while warming puts it out.
@@ -82,16 +85,16 @@ No tunnels, no streaking stars, no blue flash. The whole effect is **light going
 - **Dark:** black windows, then lamps coming back nose to tail while the stars outside are already different.
 - **Snuffed:** the rod cracks grey, a thread of grey smoke, and every light comes back at once.
 - **Sound:** each system stopping, one at a time, until only breathing and one thin glass note are left. The crossing is silence. Arrival is the first pump starting.
+- Space is silent for onlookers: they see the lamps go out and the ember, and hear nothing.
 - Players sensitive to flashing get the same effect: nothing in it flashes.
 
 ## Joins with other tracks
 
-Nothing here is needed for milestone 1. Each row is work for the step that switches the drive on.
+Each row is work for the step that switches the drive on.
 
 | Track | What it needs |
 |---|---|
-| Server, `tl-sim` | Keep a `wick::Wick` beside each `ShipState`, save it, and call `wick::step` where `tl_flight::step` is called. Work out `Hold`. Keep the pose in the System frame while a crossing is plotted. Roll `scatter`, and move riders and cargo with the ship. Make and expire embers |
-| `tl-core` | Messages: plot a crossing; `Snuffed` and `Crossed` events; ember as a thing in the world; `warmed`, `dark` in what everyone sees; glass, rest and trouble for the pilot |
+| Server, `tl-sim`, `tl-core` | Done. `Action::PlotWick`, `GameEvent::Wick` (`Snuffed`, `Crossed`) to all who see the ship at either end, `GameEvent::EmberRead`, `EntityKind::Ember` with its seconds, `ShipVisible.dimmed`, and the drive in `Own::Ship` |
 | Ship systems | Shares the long-drive bay, fuses and power, so there is no ninth part. Guns and shields off while `dark` is above 0. A damaged drive is already covered by `drive_ready` |
 | Market | Goods `lampstone`, about 340 credits a tonne, and `lampglass`, about 45,000 a tonne. 1,000 kg of stone melts down to 10 kg of glass, so that melting a hold full pays about as well as other work. Glass is made at the Harrow refinery and dearest at the Grindstone, then Sill and Corrin Yards. Raw stone is banned on Corrin Ring because of its dust. Rods can be stolen and smuggled |
 | Jobs | Mining lampstone seams with masks; carrying rods; urgent runs that need a crossing |

@@ -14,7 +14,7 @@ FLOOR, CEIL, TUB = -1.28, .92, -.52
 # a longer brow than the 17 m ship, so the crew room keeps its headroom up to the cockpit hatch
 ROWS = A.ROWS[:4]+[(3.7, 1.42, -1.12, .92, -.15, .50), (4.35, 1.24, -1.08, .80, -.17, .52)]+A.ROWS[5:]
 HULL = A.hull(K, LENGTH, ORIGIN, ROWS)
-DOOR = (12.35, 13.3, HULL.q_at(12.8, FLOOR), HULL.q_at(12.8, .74))
+DOOR = (12.35, 13.3, HULL.q_at(12.8, FLOOR), HULL.q_at(12.8, .90))    # tall, so the steps it carries are not too steep to climb
 GLASS = (17.98, 22.05, HULL.cq(4), HULL.cq(4, True))
 CANOPY = [(6.0, 6.75, .60), (7.9, 7.9, .58), (10.0, 8.35, .46)]
 

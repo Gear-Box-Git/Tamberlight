@@ -337,7 +337,7 @@ impl Game {
         self.leave();
         self.solo = solo;
         let (program, data) = folders();
-        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo }));
+        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, previews: previews() }));
     }
 
     fn join<L: Link + 'static>(&mut self, link: Result<L, String>) {
@@ -583,6 +583,12 @@ fn folders() -> (PathBuf, PathBuf) {
         (here.clone(), here.path_join("data"))
     };
     (program.to_string().into(), data.to_string().into())
+}
+
+/// Unfinished features asked for with `tamberlight -- --preview NAME`, for testing.
+fn previews() -> Vec<String> {
+    let args: Vec<String> = Os::singleton().get_cmdline_user_args().as_slice().iter().map(|a| a.to_string()).collect();
+    args.windows(2).filter(|w| w[0] == "--preview").map(|w| w[1].clone()).collect()
 }
 
 fn user_folder() -> PathBuf {

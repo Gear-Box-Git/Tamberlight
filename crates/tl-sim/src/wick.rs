@@ -51,6 +51,7 @@ fn wells(world: &World) -> &'static [(u16, f64)] {
 
 /// A crossing from where the ship is to a body, town or station. `scatter` is where round the middle
 /// of the arrival it comes out, each part -1..=1.
+#[allow(clippy::too_many_arguments)]
 fn route(world: &World, ship: &ShipState, spec: &ShipSpec, fitted: &Fitted, glass: f64, to: u16, scatter: [f64; 2], tick: Tick) -> Result<Crossing, PlotError> {
     let place = world.body(to).filter(|b| b.id != body::TAMBER).ok_or(PlotError::TooClose)?;
     let (here, _) = world.change_frame(&ship.pose, &ship.vel, FrameId::System, tick).ok_or(PlotError::TooClose)?;
