@@ -4,8 +4,8 @@
 //! Everything is saved through the one ledger, in the same transaction as any money or goods that
 //! move, so a crash never leaves half a deal. A repeated request id does nothing.
 //!
-//! The server uses friends, parties and companies when started with `--preview social`. Mentors and
-//! wars are not joined to it yet.
+//! The server uses friends, parties, companies and mentors when started with `--preview social`. Wars
+//! are not joined to it yet.
 
 mod company;
 mod friend;
@@ -94,7 +94,8 @@ pub enum Notice {
     ItemMoved { item: ItemId },
     /// A mentor earned something to wear or show.
     LookEarned { to: AccountId, look: String },
-    LessonOver { mentor: AccountId, student: AccountId },
+    /// `counted` if it was long enough.
+    LessonOver { mentor: AccountId, student: AccountId, counted: bool },
     /// Storage failed and everything was read again. Send everyone their party and company afresh.
     Reloaded,
 }

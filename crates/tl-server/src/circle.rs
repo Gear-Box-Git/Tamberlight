@@ -1,4 +1,4 @@
-//! Friends, parties and companies in the running game. Switched on with `--preview social`; without
+//! Friends, parties, companies and mentors in the running game. Switched on with `--preview social`; without
 //! it this does not exist.
 //!
 //! The rules are in `tl-social`. This turns what players ask into calls to them, and tells each player
@@ -15,6 +15,13 @@ use tl_social::{company_account, Ctx, Marker, Notice, Rank, Rules, Social, Socia
 const AWAY: u64 = 300;
 /// How often one player's questions may pop up on another's screen, in seconds.
 const POP_UP: u64 = 180;
+/// Mentor and student this far apart, or one of them away, for this long, have parted. Metres and seconds.
+const TOGETHER: f64 = 300.0;
+const PARTED: u64 = 120;
+/// Someone here this long has played today, seconds.
+const A_VISIT: u64 = 600;
+/// Students shown to someone who teaches.
+const MOST_WAITING: usize = 20;
 /// Names shown under "played with".
 const MOST_MET: usize = 20;
 
@@ -28,6 +35,10 @@ pub trait Town {
     fn online(&self) -> Vec<AccountId>;
     /// Where someone is, measured from outside any ship.
     fn whereabouts(&self, who: AccountId) -> (Option<Pose>, Doing);
+    /// Whose ship this person sits in, if not at the controls and the owner is aboard too.
+    fn rides_with(&self, who: AccountId) -> Option<AccountId>;
+    /// Metres between two people, infinite if either is away.
+    fn apart(&self, a: AccountId, b: AccountId) -> f64;
 }
 
 pub struct Circles {
@@ -46,6 +57,14 @@ pub struct Circles {
     reading: BTreeMap<AccountId, u64>,
     /// Who waits for their company's card.
     want_card: BTreeSet<AccountId>,
+    /// By student: since when they and their mentor are apart.
+    parted: BTreeMap<AccountId, u64>,
+    /// Students whose lesson is long enough, and both know.
+    counts: BTreeSet<AccountId>,
+    /// Since when everyone is here, and the day they were last noted as playing.
+    here: BTreeMap<AccountId, (u64, u64)>,
+    /// Those who finished enough jobs to teach.
+    settled: BTreeSet<AccountId>,
     /// Companies whose card has changed since the last `step`.
     changed: BTreeSet<u64>,
     out: Vec<(AccountId, SocialNews)>,
@@ -65,8 +84,10 @@ fn job_refusal(e: JobError) -> SocialError {
 }
 
 impl Circles {
-    pub fn open<S: Storage>(jobs: &mut Jobs<S>, rules: Rules) -> Result<Self, SocialError> {
-        let social = Social::open(jobs.ledger_mut(), rules)?;
+    pub fn open<S: Storage>(jobs: &mut Jobs<S>, rules: Rules, now: u64) -> Result<Self, SocialError> {
+        let mut social = Social::open(jobs.ledger_mut(), rules)?;
+        social.cut_lessons(jobs.ledger_mut(), Ctx::new(TxId(rand::random()), now))?;
+        social.take_notices();
         let known = social.people().map(|a| (who(a), a)).collect();
         Ok(Self {
             social,
@@ -77,6 +98,10 @@ impl Circles {
             asked: HashMap::new(),
             reading: BTreeMap::new(),
             want_card: BTreeSet::new(),
+            parted: BTreeMap::new(),
+            counts: BTreeSet::new(),
+            here: BTreeMap::new(),
+            settled: BTreeSet::new(),
             changed: BTreeSet::new(),
             out: Vec::new(),
         })
@@ -110,6 +135,10 @@ impl Circles {
         self.known.insert(who(me), me);
         self.away.remove(&me);
         self.told.remove(&me);
+        self.here.entry(me).or_insert((ctx.now, 0));
+        if !jobs.is_new(me) {
+            self.settled.insert(me);
+        }
         let named = self.social.named(jobs.ledger_mut(), ctx, me, &town.name(me).unwrap_or_default());
         self.came_or_went(me);
         // The others hear with the next `step`, all at once when many come back together.
@@ -126,11 +155,22 @@ impl Circles {
 
     fn came_or_went(&mut self, me: AccountId) {
         self.dirty.insert(me);
+        self.student_changed(me);
         self.dirty.extend(self.social.person(me).into_iter().flat_map(|p| &p.friends));
         self.dirty.extend(self.social.crew_of(me));
         self.changed.extend(self.social.company_of(me).map(|(id, _)| id));
         self.reading.remove(&me);
         self.want_card.remove(&me);
+    }
+
+    /// Whoever teaches sees who waits.
+    fn student_changed(&mut self, student: AccountId) {
+        if self.social.person(student).is_some_and(|p| p.asking) {
+            self.tell_teachers();
+        }
+    }
+    fn tell_teachers(&mut self) {
+        self.dirty.extend(self.here.keys().filter(|a| self.social.person(**a).is_some_and(|p| p.teaches)));
     }
 
     /// Whether an ask leaves something in the save, and so has to be limited.
@@ -178,6 +218,9 @@ impl Circles {
         if matches!(ask, SocialAsk::Found { .. }) && jobs.is_new(me) {
             return Err(Refusal::NotAllowed.into()); // the fee is a gift like any other
         }
+        if ask == SocialAsk::Teach(true) && jobs.is_new(me) {
+            return Err(Refusal::NotAllowed.into());
+        }
         let l = jobs.ledger_mut();
         let known = |w: Who| self.known.get(&w).copied().ok_or(Refusal::Gone);
         let find = |w: Whom| match w {
@@ -200,6 +243,13 @@ impl Circles {
             _ => None,
         };
         let them = || whom.ok_or(Refusal::Gone);
+        // What the rules send no notice of.
+        let (waits, shows) = match &ask {
+            SocialAsk::AskMentor(_) => (true, vec![me]),
+            SocialAsk::Teach(_) => (false, vec![me]),
+            SocialAsk::Rate { who, .. } => (false, vec![me, known(*who)?]),
+            _ => (false, vec![]),
+        };
         let s = &mut self.social;
         match ask {
             SocialAsk::ShowCompany | SocialAsk::PayIn(_) => unreachable!("done above"),
@@ -242,13 +292,27 @@ impl Circles {
             }
             SocialAsk::PayOut { to, amount } => s.withdraw(l, ctx, me, known(to)?, amount),
             SocialAsk::Disband => s.disband(l, ctx, me),
+
+            SocialAsk::AskMentor(yes) => s.ask_for_mentor(l, ctx, me, yes),
+            SocialAsk::Teach(yes) => s.offer_to_teach(l, ctx, me, yes),
+            SocialAsk::EndLesson => {
+                // Those who already walked off from each other stopped then.
+                let student = s.lesson_with(me).ok_or(Refusal::Gone)?.0;
+                let now = self.parted.get(&student).copied().unwrap_or(ctx.now);
+                s.end_lesson(l, Ctx::new(ctx.tx, now), me)
+            }
+            SocialAsk::Rate { who, stars } => s.rate(l, ctx, me, known(who)?, stars),
         }?;
+        self.dirty.extend(shows);
+        if waits {
+            self.tell_teachers();
+        }
         Ok(())
     }
 
     /// Once a second: what ran out of time, who has been away too long, and where the party is.
     pub fn step<S: Storage>(&mut self, jobs: &mut Jobs<S>, town: &impl Town, now: u64) -> Result<(), SocialError> {
-        let done = self.social.update(jobs.ledger_mut(), now).and_then(|()| self.drop_the_absent(jobs, town, now));
+        let done = self.social.update(jobs.ledger_mut(), now).and_then(|()| self.drop_the_absent(jobs, town, now)).and_then(|()| self.teach(jobs, town, now));
         self.flush(town, now);
         for id in std::mem::take(&mut self.changed) {
             let Some(x) = self.social.company(id) else { continue };
@@ -291,6 +355,68 @@ impl Circles {
         let (at, doing) = town.whereabouts(of);
         let mark = self.social.party_of(of).and_then(|(_, p)| p.markers.get(&of)).map(|m| Marked { at: m.at, label: m.label.clone() });
         Whereabouts { who: who(of), at, doing, mark }
+    }
+
+    /// Lessons begin when someone who teaches takes a seat beside a student who asked, and end when
+    /// the two part.
+    fn teach<S: Storage>(&mut self, jobs: &mut Jobs<S>, town: &impl Town, now: u64) -> Result<(), SocialError> {
+        let fresh = |now| Ctx::new(TxId(rand::random()), now);
+        let online = town.online();
+        self.here.retain(|a, _| town.body(*a).is_some());
+        for me in &online {
+            let (since, day) = self.here.entry(*me).or_insert((now, 0));
+            if now >= *since + A_VISIT && *day != now / 86_400 {
+                *day = now / 86_400;
+                self.social.played(jobs.ledger_mut(), fresh(now), *me)?;
+            }
+            // The tenth job makes someone a teacher.
+            if !self.settled.contains(me) && !jobs.is_new(*me) {
+                self.settled.insert(*me);
+                self.dirty.insert(*me);
+            }
+            let Some(student) = town.rides_with(*me).filter(|s| self.social.person(*s).is_some_and(|p| p.asking)) else { continue };
+            if !self.may_teach(*me) || !self.social.person(*me).is_some_and(|p| p.teaches) {
+                continue;
+            }
+            match self.social.start_lesson(jobs.ledger_mut(), fresh(now), *me, student) {
+                Ok(_) => {
+                    let minutes = self.social.rules().mentor.lesson_minutes as u32;
+                    self.tell_both(*me, student, |with, teaching| LessonNews::Began { with, teaching, minutes });
+                    self.tell_teachers();
+                }
+                Err(SocialError::Refused(_)) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        let all: Vec<_> = self.social.lessons().collect();
+        self.parted.retain(|s, _| all.iter().any(|l| l.0 == *s));
+        self.counts.retain(|s| all.iter().any(|l| l.0 == *s));
+        for (student, lesson) in all {
+            if town.apart(lesson.mentor, student) > TOGETHER {
+                let since = *self.parted.entry(student).or_insert(now);
+                if now >= since + PARTED {
+                    self.social.end_lesson(jobs.ledger_mut(), fresh(since), student)?;
+                }
+                continue;
+            }
+            self.parted.remove(&student);
+            if now >= lesson.started + self.social.rules().mentor.lesson_minutes * 60 && self.counts.insert(student) {
+                self.tell_both(lesson.mentor, student, |with, teaching| LessonNews::Counts { with, teaching });
+            }
+        }
+        Ok(())
+    }
+
+    fn may_teach(&self, who: AccountId) -> bool {
+        self.settled.contains(&who) && !self.social.paused(who)
+    }
+
+    fn tell_both(&mut self, mentor: AccountId, student: AccountId, news: impl Fn(String, bool) -> LessonNews) {
+        self.dirty.extend([mentor, student]);
+        for (to, with, teaching) in [(mentor, student, true), (student, mentor, false)] {
+            let news = news(self.name(with), teaching);
+            self.out.push((to, SocialNews::Lesson(news)));
+        }
     }
 
     /// Covers those who left and those who never came back after a restart.
@@ -343,7 +469,16 @@ impl Circles {
                     self.changed.extend(town.online().into_iter().filter_map(|a| Some(self.social.company_of(a)?.0)));
                 }
                 // Not joined to the server yet.
-                Notice::WarChanged { .. } | Notice::WarOver { .. } | Notice::ItemMoved { .. } | Notice::LookEarned { .. } | Notice::LessonOver { .. } => {}
+                Notice::WarChanged { .. } | Notice::WarOver { .. } | Notice::ItemMoved { .. } => {}
+                Notice::LookEarned { to, look } => {
+                    self.dirty.insert(to);
+                    self.out.push((to, SocialNews::Lesson(LessonNews::Earned { look })));
+                }
+                Notice::LessonOver { mentor, student, counted } => {
+                    self.parted.remove(&student);
+                    self.counts.remove(&student);
+                    self.tell_both(mentor, student, |with, teaching| LessonNews::Over { with, teaching, counted });
+                }
             }
         }
     }
@@ -401,6 +536,30 @@ impl Circles {
             company: s.company_of(me).map(|(id, x)| CompanyTag { id, name: x.name.clone(), tag: x.tag.clone() }),
             offers: s.company_offers(me, now).map(|(id, x)| invite(id, x.invited[&me].by, x.name.clone())).collect(),
             founding_fee: s.rules().company.founding_fee,
+            lessons: self.lessons(town, me, &mine),
+        }
+    }
+
+    fn lessons(&self, town: &impl Town, me: AccountId, mine: &tl_social::Person) -> Lessons {
+        let s = &self.social;
+        // Whether someone is online is only for friends, but whoever asks for a mentor waits here.
+        let contact = |a: AccountId| Contact { who: who(a), name: self.name(a), online: false, body: None };
+        let waits = |a: &AccountId| *a != me && town.body(*a).is_some() && !s.blocked(me, *a);
+        let teaches = mine.teaches && self.may_teach(me);
+        Lessons {
+            asking: mine.asking,
+            teaches: mine.teaches,
+            may_teach: self.may_teach(me),
+            now: s.lesson_with(me).map(|(student, l)| {
+                let teaching = l.mentor == me;
+                LessonCard { with: contact(if teaching { student } else { l.mentor }), teaching, counts: self.counts.contains(&student) }
+            }),
+            waiting: if teaches { s.asking().filter(waits).take(MOST_WAITING).map(contact).collect() } else { Vec::new() },
+            mentors: mine.mentors.iter().filter(|(_, t)| t.lessons > 0).map(|(a, t)| Taught { who: who(*a), name: self.name(*a), stars: t.stars }).collect(),
+            students: mine.students,
+            stayed: mine.stayed,
+            stars: s.stars(me).map(|x| x as f32),
+            looks: mine.looks.iter().cloned().collect(),
         }
     }
 

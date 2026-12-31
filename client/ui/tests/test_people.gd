@@ -3,7 +3,7 @@ extends UiTest
 
 const Menus := preload("res://ui/tests/test_menus.gd")
 const GROUPS: Array[String] = [UiPeopleScreen.WAITING, UiPeopleScreen.PARTY, UiPeopleScreen.FRIENDS, UiPeopleScreen.NEAR,
-	UiPeopleScreen.MET, UiPeopleScreen.COMPANY, UiPeopleScreen.RANKS, UiPeopleScreen.BLOCKED]
+	UiPeopleScreen.LESSONS, UiPeopleScreen.MET, UiPeopleScreen.COMPANY, UiPeopleScreen.RANKS, UiPeopleScreen.BLOCKED]
 
 
 class FakeGame:
@@ -234,3 +234,44 @@ func test_party_chat_needs_a_party_and_far_friends_have_names() -> void:
 	same(said, ["Juno"], "out of sight, but known")
 	box.free()
 	l.free()
+
+
+func test_a_mentor_is_asked_for_found_and_rated() -> void:
+	var s := await _people()
+	_go(s, UiPeopleScreen.LESSONS, "own")
+	_press(s, "Ask for a mentor")
+	same(_asked(s), {"type": "AskMentor", "value": true}, "asks")
+	s.link._on_reply(1, "")
+	_press(s, "Stop teaching")
+	same(_asked(s), {"type": "Teach", "value": false}, "no more students")
+	s.link._on_reply(1, "")
+	_go(s, UiPeopleScreen.LESSONS, "taught:3")
+	_press(s, "5, very good")
+	same(_asked(s), {"type": "Rate", "who": 3, "stars": 5}, "rates")
+	s.link._on_reply(1, "")
+	# Someone new, in a lesson.
+	var facts := UiDemo.social()
+	facts["lessons"] = {"asking": false, "teaches": false, "may_teach": false, "now": {"with": {"who": 6, "name": "Pip"}, "teaching": false, "counts": false}, "waiting": [], "mentors": [], "students": 0, "stayed": 0, "stars": null, "looks": []}
+	s.state.take({"social": facts})
+	_go(s, UiPeopleScreen.LESSONS, "own")
+	same(_buttons(s), ["End the lesson"], "nothing else to do in one")
+	_press(s, "End the lesson")
+	same(_asked(s), "EndLesson", "ends")
+	facts["lessons"]["now"] = null
+	facts = facts.duplicate(true)
+	s.state.take({"social": facts})
+	_go(s, UiPeopleScreen.LESSONS, "own")
+	var offer: Array = s._foot.get_children().filter(func(c: Node) -> bool: return c is Button and c.text == "Offer to teach")
+	check(offer.size() == 1 and offer[0].disabled, "not before ten jobs")
+	await _shut(s)
+
+
+func test_lesson_news_has_words() -> void:
+	for teaching in [true, false]:
+		for n: Dictionary in [{"type": "Began", "minutes": 20}, {"type": "Counts"}, {"type": "Over", "counted": true}, {"type": "Over", "counted": false}]:
+			var words: String = UiWords.lesson(n.merged({"with": "Ann", "teaching": teaching}))[0]
+			check(words.contains("Ann"), words)
+	var rules := FileAccess.get_file_as_string("res://../data/social/social.ron")
+	for look: String in UiWords.LOOKS:
+		check(rules.contains('"%s"' % look), look)
+	same(UiWords.lesson({"type": "Earned", "look": "jacket_instructor"})[0], "You earned something for teaching: Instructor's jacket", "named")

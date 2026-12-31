@@ -11,6 +11,7 @@ const MET := "Played with"
 const COMPANY := "Company"
 const RANKS := "Company ranks"
 const BLOCKED := "Blocked"
+const LESSONS := "Mentors"
 ## What a rank allows, for those that do something already.
 const RIGHTS := {"Invite": "Invite people", "Dismiss": "Send people away", "Ranks": "Change ranks", "Spend": "Take money from the bank"}
 
@@ -96,6 +97,11 @@ func party() -> Dictionary:
 	return all[0] if not all.is_empty() else {}
 
 
+## The fields of `Lessons`.
+func lessons() -> Dictionary:
+	return me().get("lessons", {})
+
+
 func leads() -> bool:
 	return party().get("leader") == me().get("you") and not party().is_empty()
 
@@ -142,6 +148,9 @@ func listed(name: String) -> Array:
 			return by_who.call(all)
 		MET: return by_who.call(me().get("played_with", []))
 		BLOCKED: return by_who.call(me().get("blocked", []))
+		LESSONS:
+			var waits: Array = lessons().get("waiting", []).map(func(p: Dictionary) -> Array: return ["who:%d" % p["who"], p])
+			return waits + lessons().get("mentors", []).map(func(p: Dictionary) -> Array: return ["taught:%d" % p["who"], p])
 		NEAR:
 			var out: Array = []
 			for id: int in link.names:
@@ -182,15 +191,16 @@ func fill_lists() -> void:
 		group = WAITING if not listed(WAITING).is_empty() else PARTY if not party().is_empty() else FRIENDS
 	if group in [WAITING, MET, BLOCKED, RANKS] and listed(group).is_empty():
 		group = FRIENDS
-	for g: String in [WAITING, PARTY, FRIENDS, NEAR, MET, COMPANY, RANKS, BLOCKED]:
+	for g: String in [WAITING, PARTY, FRIENDS, NEAR, LESSONS, MET, COMPANY, RANKS, BLOCKED]:
 		var n := listed(g).size()
-		if n > 0 or g in [PARTY, FRIENDS, NEAR, COMPANY]:
+		if n > 0 or g in [PARTY, FRIENDS, NEAR, LESSONS, COMPANY]:
 			group_row(g, n, g == group, _pick_group.bind(g))
 	var rows := listed(group)
 	# Things to do that belong to no one person come first.
 	var own: Array = {
 		FRIENDS: ["add", "Add a friend by name", "Also when they are away"],
 		PARTY: ["own", "Your place in the party", ""] if not party().is_empty() else [],
+		LESSONS: ["own", "Learning and teaching", _lesson_line()],
 		COMPANY: ["own", me()["company"]["name"], "Tag %s" % me()["company"]["tag"]] if me().get("company") != null else ["new", "Start a company", "For %s credits" % UiWords.number(me()["founding_fee"])],
 	}.get(group, [])
 	var keys: Array = rows.map(func(r: Array) -> String: return r[0])
@@ -228,6 +238,9 @@ func _row(key: String, r: Variant) -> void:
 		RANKS:
 			title = r["name"]
 			line = "May do everything" if key == "rank:0" else _rights(r)
+		LESSONS:
+			title = r["name"]
+			line = "Would like a mentor" if key.begins_with("who:") else "Taught you" + (", %d of 5" % r["stars"] if r["stars"] != null else ". Not rated yet")
 		_:
 			title = r["name"]
 			if group == FRIENDS:
@@ -289,6 +302,7 @@ func fill_detail() -> void:
 			return
 		"own":
 			if group == PARTY: _own_party()
+			elif group == LESSONS: _own_lessons()
 			else: _own_company()
 			return
 	var found := listed(group).filter(func(r: Array) -> bool: return r[0] == chosen)
@@ -300,6 +314,7 @@ func fill_detail() -> void:
 		PARTY: _mate(r)
 		COMPANY: _colleague(r)
 		RANKS: _rank(int(chosen.trim_prefix("rank:")), r)
+		LESSONS: _lesson(r)
 		NEAR: _person(r["name"], {"type": "Near", "value": r["body"]}, r)
 		BLOCKED:
 			_head(r["name"], "You do not hear each other, and neither can invite the other.")
@@ -418,6 +433,58 @@ func _own_party() -> void:
 	if leads() and party()["follows"]:
 		foot_button("Leave the linked parties", _do.bind({"type": "Unlink", "value": null}))
 	foot_button("Leave the party", _do.bind("LeaveParty"))
+
+
+func _lesson_line() -> String:
+	var l := lessons()
+	if l.get("now") != null:
+		return ("Teaching %s" if l["now"]["teaching"] else "Learning from %s") % l["now"]["with"]["name"]
+	return "Waiting for a mentor" if l.get("asking", false) else "You offer to teach" if l.get("teaches", false) else ""
+
+
+func _own_lessons() -> void:
+	var l := lessons()
+	_head("Learning and teaching", "A mentor sits in your ship's spare seat and shows you round. They can take no money, cargo or ships from you, then or in the week after.")
+	if l.get("now") != null:
+		var now: Dictionary = l["now"]
+		_detail.add_child(UiKit.fact("Your student" if now["teaching"] else "Your mentor", now["with"]["name"]))
+		_detail.add_child(UiKit.wrapped("Long enough to count." if now["counts"] else "Not long enough to count yet."))
+		foot_button("End the lesson", _do.bind("EndLesson"))
+		return
+	if l.get("asking", false):
+		_detail.add_child(UiKit.wrapped("Players who teach can see that you wait. One of them may ask you to join their party. The lesson begins when they sit down in your ship with you aboard."))
+	foot_button("Stop waiting for a mentor" if l.get("asking", false) else "Ask for a mentor", _do.bind({"type": "AskMentor", "value": not l.get("asking", false)}))
+	if l.get("teaches", false):
+		_detail.add_child(UiKit.wrapped("You offer to teach. Those who wait are listed here. Invite one to your party, go to them and sit down in the spare seat of their ship."))
+		if not l["may_teach"]:
+			_detail.add_child(UiKit.wrapped("Your ratings are too low at the moment, so you cannot start new lessons.", "Quiet"))
+		foot_button("Stop teaching", _do.bind({"type": "Teach", "value": false}))
+	else:
+		foot_button("Offer to teach", _do.bind({"type": "Teach", "value": true}), not l.get("may_teach", false))
+		if not l.get("may_teach", false):
+			_detail.add_child(UiKit.wrapped("You can teach once you have finished ten jobs.", "Quiet"))
+	if int(l.get("students", 0)) > 0:
+		_detail.add_child(UiKit.fact("Students", UiWords.number(l["students"])))
+		_detail.add_child(UiKit.fact("Still here after a month", UiWords.number(l["stayed"])))
+		_detail.add_child(UiKit.fact("What they thought", "%.1f of 5" % l["stars"] if l["stars"] != null else "Shown once five have said"))
+	if not l.get("looks", []).is_empty():
+		_detail.add_child(UiKit.fact("Earned", ", ".join(PackedStringArray(l["looks"].map(func(k: String) -> String: return UiWords.LOOKS.get(k, k))))))
+
+
+## Someone who waits for a mentor, or who taught us.
+func _lesson(r: Dictionary) -> void:
+	if chosen.begins_with("taught:"):
+		_head(r["name"], "How was it? They only ever see an average, and not who said what.")
+		for n in range(5, 0, -1):
+			foot_button("%d, %s" % [n, ["bad", "poor", "all right", "good", "very good"][n - 1]], _do.bind({"type": "Rate", "who": r["who"], "stars": n}), r["stars"] == n)
+		_block_button(r["name"], _known(r))
+		return
+	_head(r["name"], "Would like a mentor. In a party you see where they are. The lesson begins when you sit down in the spare seat of their ship, with them aboard.")
+	if not party().is_empty() and party()["members"].any(func(m: Dictionary) -> bool: return m["who"] == r["who"]):
+		_detail.add_child(UiKit.wrapped("In your party."))
+	elif party().is_empty() or leads():
+		foot_button("Invite to your party", _do.bind({"type": "Invite", "value": _known(r)}))
+	_block_button(r["name"], _known(r))
 
 
 func _part(m: Dictionary) -> String:

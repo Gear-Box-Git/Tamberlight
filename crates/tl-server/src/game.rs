@@ -406,6 +406,17 @@ impl circle::Town for Near<'_> {
         let flying = p.seat.as_ref().is_some_and(|s| s.name == PILOT);
         (self.ships.get(&ship).map(|s| s.state.pose), if flying { Doing::Flying } else { Doing::Aboard })
     }
+    fn rides_with(&self, who: AccountId) -> Option<AccountId> {
+        let here = |a: &AccountId| self.people.get(a).filter(|p| p.gone.is_none());
+        let seat = here(&who)?.seat.as_ref().filter(|s| s.name != PILOT)?;
+        let owner = self.ships.get(&seat.ship)?.owner;
+        (owner != who && here(&owner)?.foot.frame == FrameId::Interior(seat.ship)).then_some(owner)
+    }
+    fn apart(&self, a: AccountId, b: AccountId) -> f64 {
+        let outside = |w| circle::Town::whereabouts(self, w).0;
+        let (Some(a), Some(b)) = (outside(a), outside(b)) else { return f64::INFINITY };
+        crate::work::Around::apart(self, &a, &b)
+    }
 }
 
 fn log(what: &str, e: impl Display) {
@@ -518,7 +529,7 @@ impl<S: Storage> Game<S> {
             }
             Preview::Social => {
                 let rules = self.social.take().ok_or("the limits for parties are missing")?;
-                self.circles = Some(Circles::open(&mut self.jobs, rules).map_err(|e| e.to_string())?);
+                self.circles = Some(Circles::open(&mut self.jobs, rules, self.now).map_err(|e| e.to_string())?);
             }
             Preview::Stories => {
                 let data = self.data.as_ref().ok_or("the stories are missing")?;
@@ -613,10 +624,15 @@ impl<S: Storage> Game<S> {
                 return Err(Refusal::Gone);
             }
         }
+        // A mentor takes nothing from a student, for some days after the lesson too.
+        let apart = self.circles.as_ref().map(|c| c.social().hands_off(who, self.now)).unwrap_or_default();
         if Deals::saves(&ask) {
             self.job_call(who)?;
         }
-        let done = self.with_deals(|d, jobs, town| d.ask(jobs, town, ctx, who, ask)).unwrap_or(Err(Refusal::Invalid.into()));
+        let done = self.with_deals(|d, jobs, town| {
+            d.hands_off = apart;
+            d.ask(jobs, town, ctx, who, ask)
+        }).unwrap_or(Err(Refusal::Invalid.into()));
         done.map_err(|e| refusal("deal", e))
     }
 
@@ -662,7 +678,11 @@ impl<S: Storage> Game<S> {
         if Making::saves(&ask) {
             self.job_call(who)?;
         }
-        let done = self.with_making(|m, jobs, town, world, tick| m.ask(jobs, town, world, tick, ctx, who, ask)).unwrap_or(Err(Refusal::Invalid.into()));
+        let apart = self.circles.as_ref().map(|c| c.social().hands_off(who, self.now)).unwrap_or_default();
+        let done = self.with_making(|m, jobs, town, world, tick| {
+            m.hands_off = apart.0.into_iter().chain(apart.1).collect();
+            m.ask(jobs, town, world, tick, ctx, who, ask)
+        }).unwrap_or(Err(Refusal::Invalid.into()));
         self.stand_bases();
         done.map_err(|e| refusal("make", e))
     }

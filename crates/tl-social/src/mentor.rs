@@ -23,7 +23,7 @@ pub struct Taught {
     /// Long enough to count.
     pub lessons: u32,
     /// 1 to 5. Only ever shown to others as part of an average.
-    pub(crate) stars: Option<u8>,
+    pub stars: Option<u8>,
     /// The mentor earns rewards for this student.
     pub counted: bool,
     /// On how many days the student has played since `first`.
@@ -48,6 +48,8 @@ pub struct Person {
     pub lends: bool,
     /// As a student: waiting for a mentor.
     pub asking: bool,
+    /// Offers to teach.
+    pub teaches: bool,
     pub lesson: Option<Lesson>,
     pub mentors: BTreeMap<AccountId, Taught>,
     /// The last day seen playing.
@@ -82,6 +84,17 @@ impl Social {
         })
     }
 
+    pub fn offer_to_teach<S: Storage>(&mut self, l: &mut Ledger<S>, ctx: Ctx, who: AccountId, yes: bool) -> Result<Outcome, SocialError> {
+        self.act(l, ctx.tx, |s, _, c| {
+            s.person_in(c, who).teaches = yes;
+            Ok(())
+        })
+    }
+    /// Students were not happy, so no new lessons.
+    pub fn paused(&self, mentor: AccountId) -> bool {
+        self.stars(mentor).is_some_and(|a| a < self.rules.mentor.lowest_average)
+    }
+
     /// Out of 5, once enough students have rated, and moving only when as many more have.
     pub fn stars(&self, mentor: AccountId) -> Option<f64> {
         let (sum, n) = self.people.get(&mentor)?.shown;
@@ -92,8 +105,7 @@ impl Social {
     /// student who asked, and checks that the mentor knows the game well enough.
     pub fn start_lesson<S: Storage>(&mut self, l: &mut Ledger<S>, ctx: Ctx, mentor: AccountId, student: AccountId) -> Result<Outcome, SocialError> {
         self.act(l, ctx.tx, |s, _, c| {
-            let paused = s.stars(mentor).is_some_and(|a| a < s.rules.mentor.lowest_average);
-            if mentor == student || paused || s.blocked(mentor, student) {
+            if mentor == student || s.paused(mentor) || s.blocked(mentor, student) {
                 return Err(Refusal::NotAllowed);
             }
             if s.lesson_with(mentor).is_some() || s.lesson_with(student).is_some() {
@@ -111,7 +123,7 @@ impl Social {
     }
 
     /// The lesson this person gives or takes, and its student.
-    fn lesson_with(&self, who: AccountId) -> Option<(AccountId, Lesson)> {
+    pub fn lesson_with(&self, who: AccountId) -> Option<(AccountId, Lesson)> {
         self.people.iter().find_map(|(id, p)| p.lesson.filter(|x| *id == who || x.mentor == who).map(|x| (*id, x)))
     }
 
@@ -125,7 +137,8 @@ impl Social {
             let counts = !p.taught && p.mentors.values().filter(|t| t.counted).count() < s.rules.mentor.mentors_counted;
             let t = p.mentors.entry(lesson.mentor).or_default();
             t.last = ctx.now;
-            if ctx.now >= lesson.started + s.rules.mentor.lesson_minutes * 60 {
+            let counted = ctx.now >= lesson.started + s.rules.mentor.lesson_minutes * 60;
+            if counted {
                 t.lessons += 1;
                 // Each student counts once, so two friends cannot earn a jacket between them.
                 if t.lessons == 1 {
@@ -138,9 +151,30 @@ impl Social {
                     }
                 }
             }
-            c.notices.push(Notice::LessonOver { mentor: lesson.mentor, student });
+            c.notices.push(Notice::LessonOver { mentor: lesson.mentor, student, counted });
             Ok(())
         })
+    }
+
+    /// Everyone's lesson, by student.
+    pub fn lessons(&self) -> impl Iterator<Item = (AccountId, Lesson)> + '_ {
+        self.people.iter().filter_map(|(id, p)| Some((*id, p.lesson?)))
+    }
+    /// The server was stopped, so nobody knows how long the lessons lasted. They earn nothing, and the
+    /// students wait for a mentor again.
+    pub fn cut_lessons<S: Storage>(&mut self, l: &mut Ledger<S>, ctx: Ctx) -> Result<(), SocialError> {
+        if self.lessons().next().is_none() {
+            return Ok(());
+        }
+        self.act(l, ctx.tx, |s, _, c| {
+            for (student, lesson) in s.lessons() {
+                let p = s.person_in(c, student);
+                (p.lesson, p.asking) = (None, true);
+                p.mentors.entry(lesson.mentor).or_default().last = ctx.now;
+            }
+            Ok(())
+        })
+        .map(|_| ())
     }
 
     /// The student rates a mentor, once they have had a proper lesson. A new rating replaces the old.
@@ -191,6 +225,12 @@ impl Social {
         let Some(t) = self.people.get(&owner).and_then(|p| Some((p, p.mentors.get(&taker)?))) else { return true };
         let teaching = t.0.lesson.is_some_and(|x| x.mentor == taker);
         !teaching && now >= t.1.last + self.rules.mentor.hands_off_days * 86_400
+    }
+    /// Everyone who may not take from this person now, and everyone they may not take from.
+    pub fn hands_off(&self, who: AccountId, now: u64) -> (Vec<AccountId>, Vec<AccountId>) {
+        let from_me = self.people.get(&who).into_iter().flat_map(|p| p.mentors.keys()).filter(|m| !self.may_take(**m, who, now)).copied().collect();
+        let from_them = self.people.iter().filter(|(s, p)| p.mentors.contains_key(&who) && !self.may_take(who, **s, now)).map(|(s, _)| *s).collect();
+        (from_me, from_them)
     }
     /// True if everyone `takers` holds for may take from everyone in `owners`.
     pub(crate) fn may_all_take<'a>(&self, takers: impl Fn(AccountId) -> bool, owners: impl IntoIterator<Item = &'a AccountId>, now: u64) -> bool {

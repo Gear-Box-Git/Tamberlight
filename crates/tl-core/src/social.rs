@@ -55,6 +55,15 @@ pub enum SocialAsk {
     PayIn(i64),
     PayOut { to: Who, amount: i64 },
     Disband,
+
+    /// As a new player: whether you would like someone to show you round.
+    AskMentor(bool),
+    /// Whether you would like to show new players round.
+    Teach(bool),
+    /// Ends the lesson you give or take.
+    EndLesson,
+    /// What you thought of someone who taught you, 1 to 5. Only ever shown as part of an average.
+    Rate { who: Who, stars: u8 },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -69,6 +78,18 @@ pub enum SocialNews {
     CompanyChanged,
     /// Someone asks you something. The question itself is in `Circle`.
     Asked { by: String, what: Asking },
+    Lesson(LessonNews),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum LessonNews {
+    /// `with` is the other one of the two.
+    Began { with: String, teaching: bool, minutes: u32 },
+    /// It has been long enough to count.
+    Counts { with: String, teaching: bool },
+    Over { with: String, teaching: bool, counted: bool },
+    /// The mentor has earned something to show: a key such as `patch_first_lesson`.
+    Earned { look: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,6 +120,42 @@ pub struct Circle {
     pub offers: Vec<Invite>,
     /// What starting a company costs. It goes into the bank.
     pub founding_fee: i64,
+    pub lessons: Lessons,
+}
+
+/// Mentors: players who know the game show new ones round, and earn looks for it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Lessons {
+    /// You wait for a mentor.
+    pub asking: bool,
+    /// You offer to teach, and whether you may: you know the game well enough and are not paused.
+    pub teaches: bool,
+    pub may_teach: bool,
+    pub now: Option<LessonCard>,
+    /// People online who wait for a mentor. Only for those who teach.
+    pub waiting: Vec<Contact>,
+    /// Those who taught you long enough to be rated, and what you gave them.
+    pub mentors: Vec<Taught>,
+    /// Your students, those of them who stayed for a month, and your average once enough have rated.
+    pub students: u32,
+    pub stayed: u32,
+    pub stars: Option<f32>,
+    pub looks: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LessonCard {
+    pub with: Contact,
+    pub teaching: bool,
+    /// It has been long enough to count.
+    pub counts: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Taught {
+    pub who: Who,
+    pub name: String,
+    pub stars: Option<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
