@@ -16,6 +16,8 @@ const NOT_A_MOON := 50000.0
 ## Settlements in data/world/system.ron. Their own axes are +Y up and +Z north.
 const SITES := [7]
 
+const LIMBS: Array[String] = ["head", "chest", "left_arm", "right_arm", "left_leg", "right_leg"]
+
 signal ended(reason: String)
 
 
@@ -93,6 +95,11 @@ func _on_ended(reason: String) -> void:
 ## keys wins; the rest is worked out from tl-core values and poses when they are there.
 func translate(d: Dictionary) -> Dictionary:
 	var out := d.duplicate()
+	# The step's hint tells a new player how, so it goes on the HUD under the step.
+	if d.get("jobs") is Array and not d["jobs"].is_empty() and d.get("objective") is Dictionary \
+			and d["objective"].get("title") == d["jobs"][0].get("title") and d["jobs"][0].get("hint", "") != "":
+		out["objective"] = d["objective"].duplicate()
+		out["objective"]["hint"] = d["jobs"][0]["hint"]
 	var raw: bool = d.has("pose") or d.get("ship_visible") is Dictionary or d.get("own_ship") is Dictionary
 	if not d.has("context") and not d.has("pose"):
 		out["context"] = "menu" # connected, but our body has not arrived yet
@@ -107,6 +114,8 @@ func translate(d: Dictionary) -> Dictionary:
 		if body.has("helmet_on"):
 			person["helmet"] = body["helmet_on"]
 		person.erase("carrying") # an EntityId, not a name
+		if d.get("own_person") is Dictionary:
+			person.merge(_own_body(d["own_person"]), true)
 		out["person"] = person
 	var aboard: int = game.call("ship_of", d["id"]) if game != null and game.has_method("ship_of") and d.has("id") else -1
 	var view: Variant = d.get("pose")
@@ -129,6 +138,15 @@ func translate(d: Dictionary) -> Dictionary:
 	if turn != null and not d.has("heading"):
 		out["heading"] = turn["heading"]
 	return out
+
+
+## tl_core::PersonOwn in our words. Health is the worse of head and chest, the two you cannot do without.
+static func _own_body(own: Dictionary) -> Dictionary:
+	var limbs := {}
+	for i in LIMBS.size():
+		limbs[LIMBS[i]] = own["limbs"][i]
+	return {"limbs": limbs, "health": minf(limbs["head"], limbs["chest"]), "air": own["air"],
+		"outside": str(own["outside"]).to_lower(), "suit_leak": own["suit_leak"], "temperature": own["temperature"]}
 
 
 static func _ship(model: String, now: Dictionary, seen: Variant, own: Variant) -> Dictionary:
@@ -271,5 +289,8 @@ func on_event(e: Variant) -> void:
 		"JobChanged":
 			if b["done"]:
 				state.notice.emit("Job finished", "good")
+			# A job just taken comes with nothing but its number, and a finished one opens others.
+			if b["done"] or not state.jobs.any(func(j: Dictionary) -> bool: return j["id"] == b["job"]):
+				request({"type": "ListJobs"})
 		"CrateDamaged":
 			state.notice.emit("A crate is damaged, %s left" % UiWords.percent(b["condition"]), "danger" if b["condition"] < 0.5 else "attention")

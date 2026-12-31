@@ -68,12 +68,21 @@ const WIDE: f64 = 0.8;
 /// How near someone must be to use a door or seat, metres.
 const REACH: f64 = 2.0;
 
+/// The file of a ship model, for whoever needs parts of it that are not here.
+pub fn cabin_file(model: &str) -> Option<&'static str> {
+    match model {
+        "tern" => Some(include_str!("../../../client/assets/ships/tern/tern.json")),
+        _ => None,
+    }
+}
+
 /// The inside of a ship model, if it has been built.
 pub fn cabin(model: &str) -> Option<&'static Cabin> {
     static TERN: OnceLock<Cabin> = OnceLock::new();
-    let load = |text| serde_json::from_str(text).unwrap_or_else(|e| panic!("{model}.json: {e}"));
+    let text = cabin_file(model)?;
+    let load = || serde_json::from_str(text).unwrap_or_else(|e| panic!("{model}.json: {e}"));
     match model {
-        "tern" => Some(TERN.get_or_init(|| load(include_str!("../../../client/assets/ships/tern/tern.json")))),
+        "tern" => Some(TERN.get_or_init(load)),
         _ => None,
     }
 }
