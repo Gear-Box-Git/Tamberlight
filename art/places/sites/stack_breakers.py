@@ -42,6 +42,7 @@ def gantry(p):
         i = 1 if x < 0 else -1
         m.box("steel_dark", (0.3, 0.3, 0.5), (x + i * 0.5, 0.95, CRANE + 1.9), bevel=0.01)  # travel motor
         m.rod("white", (x + i * 0.65, 1.0, CRANE + 1.9), (x + i * 1.15, 1.0, CRANE + 1.9), 0.17, seg=28, caps=True, color=PAINT["green"])
+        m.collide((0.8, 0.5, 0.5), (x + i * 0.78, 0.98, CRANE + 1.9))
         for e in (-0.2, 0.2):  # ladder up to the bridge
             m.beam("steel_satin", (x + i * 0.45, 1.45, CRANE + e), (x * 0.985 + i * 0.45, 13, CRANE + e), 0.05, 0.03)
         for k in range(37):
@@ -237,6 +238,8 @@ def office(p):
     for x0, x1 in ((9.2, 15), (15, 20.8)):
         for z in (-0.8, 2.8):
             m.rod("steel_dark", (x0, 0.2, z), (x1, y - 0.3, z), 0.04)
+            a = math.degrees(math.atan2(y - 0.5, x1 - x0))
+            m.collide((3.4, 0.1, 0.1), np.array([x0, 0.2, z]) + rz(a) @ np.array([1.7, 0, 0]), rz(a))  # up to head height
     shop_sign(b := Mesh(), "SCRAP BOUGHT   PARTS SOLD", 8, 0.7, "#8E3B2C")
     m.merge(b, (15, y + 2.75, -1.06), ry(180))
     p.own_mesh("stilts", m)
