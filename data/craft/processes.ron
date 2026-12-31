@@ -1,0 +1,11 @@
+// What a workshop turns goods into. Kilograms for one batch. A batch never weighs more than went in.
+// The quality of what comes out is the average of what went in, by weight.
+[
+    (key: "mill_plate", name: "Smelt and roll plate", bench: 1, takes: [("metal_ore", 100)], gives: ("hull_plate", 50), minutes: 6),
+    (key: "fine_steel", name: "Fine steel", bench: 1, takes: [("hull_plate", 50), ("ondra_gas", 5)], gives: ("fine_steel", 46), minutes: 10),
+    (key: "ceramic", name: "Fire ceramic", bench: 1, takes: [("metal_ore", 50), ("ondra_fuel", 5)], gives: ("ceramic", 34), minutes: 12),
+    (key: "resin", name: "Cook resin", bench: 1, takes: [("ondra_gas", 50)], gives: ("resin", 30), minutes: 5),
+    (key: "suit_cloth", name: "Weave suit cloth", bench: 1, takes: [("resin", 20)], gives: ("suit_cloth", 18), minutes: 8),
+    (key: "copper_wire", name: "Draw copper wire", bench: 1, takes: [("scrap", 50)], gives: ("copper_wire", 22), minutes: 6),
+    (key: "circuits", name: "Strip circuits", bench: 1, takes: [("scrap", 50)], gives: ("salvaged_circuits", 9), minutes: 9),
+]

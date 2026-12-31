@@ -28,6 +28,7 @@ pub use identity::{Fingerprint, Identity, KnownServers, Trust};
 pub use input::{check_action, clean_control, InputBuffer};
 pub use predict::{Correction, Predictor, Smoother};
 pub use server::{RefuseReason, Server, ServerEvent, ServerOptions};
+pub use wire::{packed_size, PackedEntity};
 pub use view::{RemoteView, Sample};
 
 /// UDP port used when none is given.
