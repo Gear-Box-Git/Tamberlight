@@ -22,6 +22,9 @@ mod combat;
 /// Ships that jobs bring along. Next to combat, for the same reason.
 #[path = "hired.rs"]
 mod hired;
+/// Bodyguards hired by the minute.
+#[path = "wards.rs"]
+pub(crate) mod wards;
 
 use glam::{DQuat, DVec3};
 use rayon::prelude::*;
@@ -180,6 +183,7 @@ pub struct Game<S> {
     out: Vec<(AccountId, ToClient)>,
     combat: Option<tl_combat::Combat>,
     hired: hired::Hired,
+    wards: wards::Wards,
     /// Names of the unfinished features that are on.
     previews: Vec<String>,
     /// What it has to say this tick, until everybody has been moved.
@@ -563,6 +567,7 @@ impl<S: Storage> Game<S> {
             tales: None,
             data: None,
             hired: Default::default(),
+            wards: Default::default(),
             previews: Vec::new(),
             tells: Vec::new(),
             test: None,
@@ -2113,6 +2118,7 @@ impl<S: Storage> Game<S> {
         if let Some(c) = &self.cases {
             c.add_notes(&self.jobs, &mut screen);
         }
+        self.add_ward_notes(&mut screen);
         self.send(who, ToClient::Event(screen));
     }
     /// For tests.
@@ -2244,6 +2250,7 @@ impl<S: Storage> Game<S> {
         }
         if tick.0.is_multiple_of(SECOND) {
             self.step_hired();
+            self.step_wards();
             for i in 0..self.stations.len() {
                 for (item, line) in self.stations[i].tower.update(self.now) {
                     if let Some((ship, _)) = self.ship(item) {

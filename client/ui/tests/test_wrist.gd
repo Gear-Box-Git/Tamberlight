@@ -223,6 +223,26 @@ func test_every_wrist_app() -> void:
 		_done()
 
 
+func test_the_money_page_leads_to_the_shops() -> void:
+	for scale in [1.0, 2.0]:
+		UiSettings.shared().set_value("text_scale", scale)
+		var a := _show(UiWristApps.new()) as UiWristApps
+		var went: Array[String] = []
+		a.go.connect(func(to: String) -> void: went.append(to))
+		a.open_app("Money")
+		var ways := func() -> Array: return a._page.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.get_meta("key", "") in ["contract", "trade"])
+		same(ways.call().size(), 0, "nothing while trade is off")
+		state.take({"deals": {"open": true}})
+		a.refresh()
+		await frames()
+		for b: Button in ways.call():
+			b.pressed.emit()
+		same(went, ["contract", "trade"], "both ways")
+		check(a.get_combined_minimum_size().x <= UiWristApps.SIZE.x, "fits at %s" % scale)
+		state.take({"deals": {}})
+		_done()
+
+
 func test_wrist_with_nothing_known() -> void:
 	var a := _show(UiWristApps.new()) as UiWristApps
 	a.state = UiState.new()
