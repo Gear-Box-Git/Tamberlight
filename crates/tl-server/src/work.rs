@@ -160,6 +160,8 @@ pub struct Work {
     gone: BTreeSet<ItemId>,
     /// Crates that appeared, or were put somewhere here, since the last save.
     fresh: BTreeSet<ItemId>,
+    /// Where a crate that is about to appear belongs.
+    due: BTreeMap<ItemId, Pose>,
 }
 
 impl Work {
@@ -178,7 +180,7 @@ impl Work {
                 }
             }
         }
-        Ok(Self { built, crates: BTreeMap::new(), gone: BTreeSet::new(), fresh: BTreeSet::new() })
+        Ok(Self { built, crates: BTreeMap::new(), gone: BTreeSet::new(), fresh: BTreeSet::new(), due: BTreeMap::new() })
     }
 
     pub fn crates(&self) -> impl Iterator<Item = (EntityId, &Crate)> + '_ {
@@ -344,6 +346,24 @@ impl Work {
         Ok(())
     }
 
+    /// A crate out of the ground, for whoever dug it, on the floor by `near`. A crowded floor puts it
+    /// a little to the side, and in the end on top.
+    pub fn dug<S: Storage>(&mut self, jobs: &mut Jobs<S>, around: &impl Around, mut ctx: Ctx, who: AccountId, good: &str, near: Pose) -> Result<(), JobError> {
+        let edge = jobs.content().goods.get(good).map_or(0.6, |g| g.crate_edge_m);
+        let step = edge + 0.15;
+        let at = |x: f64, z: f64| self.settled(&Pose { pos: near.pos + near.rot * DVec3::new(x * step, 0.0, -z * step), ..near }, edge);
+        let mut spots = [0.0, 1.0].into_iter().flat_map(|z| [0.0, 1.0, -1.0].into_iter().map(move |x| (x, z))).map(|(x, z)| at(x, z));
+        let pose = spots.find(|p| self.fits(p, edge)).unwrap_or_else(|| at(0.0, 0.0));
+        let item = tl_jobs::bought_id(ctx.tx, 0);
+        ctx.records.push(record(item, &pose, false, around));
+        self.due.insert(item, pose);
+        let done = jobs.dug(ctx, who, good);
+        if done.is_err() {
+            self.due.remove(&item);
+        }
+        done.map(drop)
+    }
+
     fn rests(&mut self, id: EntityId, pose: Pose, strapped: bool) {
         if let Some(c) = self.crates.get_mut(&id) {
             (c.pose, c.strapped, c.held) = (pose, strapped, None);
@@ -478,6 +498,7 @@ impl Work {
         let old = self.id_of(item);
         let edge = jobs.content().crate_edge(good);
         let known = saved.and_then(|s| Some((restore(s, around)?, s.strapped)));
+        let known = known.or_else(|| self.due.remove(&item).map(|p| (p, false)));
         let known = known.or_else(|| old.map(|id| (self.crates[&id].pose, self.crates[&id].strapped)));
         let leader = job.and_then(|j| jobs.job(j)).map(|j| j.leader);
         // Bought goods have no job, so they come out near whoever owns them.

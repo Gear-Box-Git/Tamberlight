@@ -1,5 +1,6 @@
 use crate::{
     deals::{Deals, Town},
+    mining::{Mining, Worker},
     preview::Preview,
     save::{key, SavedPerson, SavedShip, KEY_TICK, KIND_PERSON, KIND_SHIP, KIND_WORLD},
     sight::{self, Kind, Sight},
@@ -14,7 +15,7 @@ use std::{
 use tl_core::{
     deal::{DealAsk, DealNews},
     msg::{Action, Channel, Control, EntityKind, EntityState, GameEvent, Refusal, Snapshot, ToClient, TowerLine},
-    person::{PersonOwn, PersonVisible},
+    person::{PersonOwn, PersonVisible, ToolHead},
     ship::PilotInput,
     AccountId, EntityId, FrameId, ItemId, Pose, Tick, TxId, Velocity, TICK_DT, TICK_HZ,
 };
@@ -91,6 +92,8 @@ pub struct Game<S> {
     holds: HashMap<String, Hold>,
     /// Shops, contracts and trade. `None` unless switched on.
     deals: Option<Deals>,
+    /// Seams of ore. Comes with trade.
+    mining: Option<Mining>,
     /// What the shops sell and make, for when trade is switched on.
     pub market: Option<tl_market::MarketSpec>,
     sight: Sight,
@@ -110,6 +113,8 @@ struct Person {
     job_calls: Vec<Tick>,
     /// The ship they came out of while it was flying, and when.
     fell_from: Option<(EntityId, Tick)>,
+    /// The head of the tool in their hand, and whether it is working.
+    tool: Option<(ToolHead, bool)>,
 }
 
 impl Person {
@@ -117,6 +122,9 @@ impl Person {
         self.foot.pose()
     }
 }
+
+/// From the feet to the eyes, metres. Near enough for pointing a tool.
+const EYES: f64 = 1.6;
 
 /// Someone standing at a pose, whichever way is up there.
 fn standing(pose: &Pose) -> FootState {
@@ -292,6 +300,7 @@ impl<S: Storage> Game<S> {
             knocks: BTreeMap::new(),
             holds,
             deals: None,
+            mining: None,
             market: None,
             sight: Sight::default(),
             out: Vec::new(),
@@ -325,6 +334,7 @@ impl<S: Storage> Game<S> {
                 let spec = self.market.take().ok_or("the market's data is missing")?;
                 self.deals = Some(Deals::open(&mut self.jobs, spec).map_err(|e| e.to_string())?);
                 self.jobs.offer_trials(true);
+                self.mining = Some(Mining::open(&mut self.jobs, &self.buildings, scene(), self.now).map_err(|e| e.to_string())?);
                 Ok(())
             }
             Preview::Combat | Preview::Fight | Preview::Outposts => Err(format!("{} is not in this version yet", preview.name())),
@@ -345,6 +355,13 @@ impl<S: Storage> Game<S> {
 
     pub fn deals(&self) -> Option<&Deals> {
         self.deals.as_ref()
+    }
+    /// One of the built places, by the name of its file.
+    pub fn building(&self, name: &str) -> Option<EntityId> {
+        scene().iter().zip(&self.buildings).find(|(b, _)| b.name == name).map(|(_, id)| *id)
+    }
+    pub fn mining(&mut self) -> Option<&mut Mining> {
+        self.mining.as_mut()
     }
     /// Offers every job, open or not. For tests.
     pub fn offer_all_work(&mut self, yes: bool) {
@@ -500,7 +517,7 @@ impl<S: Storage> Game<S> {
                     (standing(&middle), Some(Seat { ship, name: PILOT.into() }))
                 }
             };
-            let person = Person { id, name: name.into(), foot, seat: None, gone: None, known: Vec::new(), job_calls: Vec::new(), fell_from: None };
+            let person = Person { id, name: name.into(), foot, seat: None, gone: None, known: Vec::new(), job_calls: Vec::new(), fell_from: None, tool: None };
             self.people.insert(who, person);
             if let Some(seat) = seat {
                 // Taken by someone else: stay standing beside it.
@@ -1073,6 +1090,7 @@ impl<S: Storage> Game<S> {
         self.move_doors();
         self.move_ship_doors();
         self.move_people(&walks);
+        self.use_tools(&walks);
         let ids: Vec<_> = self.ships.keys().copied().collect();
         for id in ids {
             self.watch_ship(id);
@@ -1112,6 +1130,27 @@ impl<S: Storage> Game<S> {
         self.pass_on_notices();
         if tick.0.is_multiple_of(SAVE_EVERY) && !self.people.is_empty() {
             self.save();
+        }
+    }
+
+    /// Shows the tools in people's hands and works the seams with them. Does nothing until mining is on.
+    fn use_tools(&mut self, walks: &HashMap<AccountId, FootInput>) {
+        let Some(mining) = self.mining.as_mut() else { return };
+        let full: HashSet<AccountId> = self.work.crates().filter_map(|(_, c)| c.held).collect();
+        let mut workers = Vec::new();
+        for (who, p) in &mut self.people {
+            let input = walks.get(who).filter(|_| p.seat.is_none() && !full.contains(who));
+            p.tool = input.and_then(|f| Some((f.tool?, f.trigger)));
+            if let Some((tool, true)) = p.tool {
+                let pose = p.foot.pose();
+                let eyes = Pose { pos: pose.pos + pose.up() * EYES, rot: p.foot.view_rot(), ..pose };
+                workers.push(Worker { who: *who, tool, eyes });
+            }
+        }
+        let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, doors: &self.doors };
+        let news = mining.step(&mut self.jobs, &mut self.work, &near, &workers, self.tick.0, self.now, 1.0 / SECOND as f64);
+        for (place, event) in news {
+            self.send_seen(place, event);
         }
     }
 
@@ -1295,7 +1334,7 @@ impl<S: Storage> Game<S> {
         }
         let held: HashMap<AccountId, EntityId> = self.work.crates().filter_map(|(id, c)| Some((c.held?, id))).collect();
         for (who, p) in &self.people {
-            let person = PersonVisible { carrying: held.get(who).copied(), ..p.foot.visible(false) };
+            let person = PersonVisible { carrying: held.get(who).copied(), tool: p.tool.map(|t| t.0), tool_on: p.tool.is_some_and(|t| t.1), ..p.foot.visible(false) };
             let at_glass = p.seat.as_ref().is_some_and(|s| s.name == PILOT);
             all.add(Kind::Person { at_glass }, EntityState { id: p.id, pose: p.pose(), vel: p.foot.velocity(), ship: None, person: Some(person) });
         }
@@ -1331,6 +1370,9 @@ impl<S: Storage> Game<S> {
                 let open: Vec<_> = self.doors.0[i].not_shut().map(|(n, h)| (n.to_owned(), h as f32)).collect();
                 for (point, open) in open {
                     self.send(who, ToClient::Event(GameEvent::PointChanged { target: id, point, open }));
+                }
+                for seam in self.mining.as_ref().map_or(Vec::new(), |m| m.seams_of(id, self.now)) {
+                    self.send(who, ToClient::Event(seam));
                 }
             } else if let Some(s) = self.ships.get(&id) {
                 let kind = EntityKind::Ship { model: s.model.clone() };
