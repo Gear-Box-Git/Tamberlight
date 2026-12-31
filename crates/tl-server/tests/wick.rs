@@ -224,3 +224,29 @@ fn glass_burned_stays_burned_after_a_kill() {
     let now = game.wicks_mut().unwrap().get(ann).unwrap().wick;
     assert!((now.glass - left.glass).abs() < 1e-6 && (now.rest - left.rest).abs() < 1.0, "{now:?}");
 }
+
+#[test]
+fn a_kill_while_warming_leaves_the_ship_where_it_was() {
+    let disk = MemoryStorage::new();
+    let mut game = open(&disk, true);
+    game.join(ANN, "Ann").unwrap();
+    let ann = id_of(&game, ANN);
+    put(&mut game, ANN, body::CORRIN, DVec3::Z * 12_000.0);
+    ask(&mut game, ANN, Action::PlotWick { to: Some(body::ORU) }).unwrap();
+    fly(&mut game, 45);
+    let warmed = |g: &mut Game<MemoryStorage>, id| g.wicks_mut().unwrap().get(id).unwrap().wick.crossing.map(|c| c.warmed);
+    assert!(warmed(&mut game, ann).unwrap() > 0.7);
+    game.save();
+    let at = game.ship(ship_of(&game, ANN)).unwrap().1.pose;
+    drop(game);
+
+    let mut game = open(&disk, true);
+    game.join(ANN, "Ann").unwrap();
+    let ann = id_of(&game, ANN);
+    let pose = game.ship(ship_of(&game, ANN)).unwrap().1.pose;
+    assert!(pose.frame == at.frame && pose.pos.distance(at.pos) < 1.0, "{pose:?}");
+    assert_eq!(warmed(&mut game, ann), None, "it has to be plotted again");
+    // And it can be.
+    ask(&mut game, ANN, Action::PlotWick { to: Some(body::ORU) }).unwrap();
+    until_crossed(&mut game);
+}
