@@ -22,6 +22,8 @@ var _round := [] # ships to keep clear of, as [their axes, half width, half leng
 var _firing := false
 var _laden := false # a crate in both hands needs more room
 var _cell := CELL
+var _door := {} # a shut door to open first: {"place", "name", "at", "near", "until"}
+var _tried_doors := false
 var _whole := true # the way last found goes all the way
 var _fights := false # this job is one of those
 var _asked := 0 # people named so far who had nothing to do with it
@@ -65,6 +67,8 @@ func run(from: Node, words: PackedStringArray) -> bool:
 func _play(j: Dictionary) -> String:
 	fault = ""
 	_path = []
+	_door = {}
+	_tried_doors = false
 	_fights = j["fights"]
 	refused.clear()
 	boot.ui.close_all()
@@ -102,7 +106,7 @@ func _step(goal: String, step: String) -> void:
 		var now_at := "%s %s" % [_job()["now"], Game.local_state()["person"]["carrying"]]
 		if now_at != so_far:
 			so_far = now_at
-			end = Time.get_ticks_msec() + PATIENCE * 1000.0
+			end = Time.get_ticks_msec() + PATIENCE * (1000.0 if Game.local_state()["person"]["carrying"] == null else 2500.0)
 		if OS.has_environment("PLAY_JOBS_TALK") and Time.get_ticks_msec() > said:
 			said = Time.get_ticks_msec() + 5000.0
 			print("        %s: %s" % [_job()["now"], _where()])
@@ -239,7 +243,7 @@ func _board() -> void:
 		return
 	var inside := func() -> bool: return Game.ship_of(Game.local_state()["id"]) >= 0
 	var ramp: Vector3 = at[1] + Vector3(at[2] * 6.8, 0, 0)
-	if not await _to(at[0], ramp, 0.4):
+	if not await _to(at[0], ramp, 0.15): # hands reach it from 7 m
 		return
 	if at[0].group_value("door_cargo") < 0.5:
 		_look_at(at[0].global_transform * at[1])
@@ -258,6 +262,7 @@ func _open(ship: ShipModel, door: String) -> void:
 		await _wait(0.08)
 	if boot.hands.use.get("text", "") != "Open the door":
 		fault = "never offered to open %s: %s" % [door, _where()]
+		return
 	await _tap(KEY_F)
 	if not await _until(func() -> bool: return ship.group_value(door) > 0.98, 9.0):
 		fault = "%s did not open: %.2f, refused %s, %s" % [door, ship.group_value(door), refused.slice(-1), _where()]
@@ -457,7 +462,54 @@ func _dig(here: Callable) -> void:
 	_button(MOUSE_BUTTON_LEFT, false)
 
 
+## One step of the walk there. Called over and over; it opens the doors on the way.
 func _walk(to: Vector3, near: float) -> void:
+	if not _door.is_empty():
+		var at: Vector3 = _door["place"].global_transform * _door["at"]
+		if _door["place"].point_open(_door["name"]) > 0.9 or Time.get_ticks_msec() > _door["until"]:
+			_hold(KEY_F, false)
+			_door = {}
+			_path = []
+			return
+		if _flat(at).length() > _door["near"]:
+			_stroll(at, _door["near"])
+			return
+		_hold(KEY_W, false)
+		_look_at(at)
+		var asked: bool = _door.get("asked", false)
+		_hold(KEY_F, not asked and boot.hands.use.get("text", "") == "Open the door")
+		_door["asked"] = asked or down.get(KEY_F, false)
+		return
+	_stroll(to, near)
+	if not _whole and _path.is_empty() == false and not _tried_doors:
+		_tried_doors = true
+		_door = _shut_door(to)
+		if not _door.is_empty():
+			_path = []
+	elif _whole:
+		_tried_doors = false
+
+
+## The shut door that we can walk to and that brings us nearest. Empty if there is none.
+func _shut_door(to: Vector3) -> Dictionary:
+	var all := []
+	for place: Node3D in boot.entities.places.values():
+		for p: Dictionary in place.points():
+			if p["kind"] != "door" or place.point_open(p["name"]) > 0.5:
+				continue
+			var at := Vector3(p["at"][0], p["at"][1], p["at"][2])
+			var there: Vector3 = place.global_transform * at
+			if _flat(there).length() < 40.0:
+				all.append({"place": place, "name": p["name"], "at": at, "near": p["radius"] * 0.7, "until": Time.get_ticks_msec() + 40000, "far": _flat(there).length() + there.distance_to(to)})
+	all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["far"] < b["far"])
+	for d: Dictionary in all.slice(0, 3):
+		_find(d["place"].global_transform * d["at"], d["near"])
+		if _whole:
+			return d
+	return {}
+
+
+func _stroll(to: Vector3, near: float) -> void:
 	if _flat(to).length() <= near:
 		_hold(KEY_W, false)
 		return
@@ -474,7 +526,7 @@ func _walk(to: Vector3, near: float) -> void:
 			_path.push_front(_path_point(feet, randf() * TAU, 1.5))
 			_still = 0.0
 		_path = _path.map(func(p: Vector3) -> Vector3: return by.affine_inverse() * p)
-	while not _path.is_empty() and _flat(by * _path[0]).length() < 0.35:
+	while not _path.is_empty() and _flat(by * _path[0]).length() < (0.35 if _path.size() > 1 else minf(near, 0.35)):
 		_path.pop_front()
 	if _path.is_empty(): # half way, and time to look again
 		return
@@ -609,6 +661,10 @@ func _fly(here: Callable) -> void:
 			to = me["markers"][0]["position"]
 		else:
 			return
+		# Over the hills, and down once it is near.
+		var far := ship.origin.distance_to(to)
+		if far > 700.0 and me.get("here", "") == "oru":
+			to += _anchor().basis.y.normalized() * minf(far * 0.4, 700.0)
 		_steer(ship, to, next.is_empty() or next[0]["hold"])
 		await _wait(0.03)
 	if not here.call():
