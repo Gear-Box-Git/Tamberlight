@@ -187,7 +187,7 @@ fn people_walk_between_the_seat_and_the_station() {
     (0..300).for_each(|_| drop(cabin_doors.step(c, TICK_DT, |_| false)));
 
     let around = |t: u64| {
-        let me = Aboard { id: SHIP, model: "tern", pose: ship.pose, vel: ship.vel, doors: &cabin_doors };
+        let me = Aboard { id: SHIP, model: "tern", pose: ship.pose, vel: ship.vel, doors: &cabin_doors, air: None };
         Around { world: &world, doors: &doors, ships: vec![me], crates: vec![], tick: Tick(t) }
     };
     // Straight up to and through the doors, the whole way in the airlock and the collar.

@@ -41,7 +41,7 @@ func arrange(v: VBoxContainer) -> void:
 	top.add_child(UiKit.space())
 	_range = UiKit.button("Try it at the range", func() -> void:
 		# As it would be with the part in focus, bought or not.
-		RangeScreen.trying = {"id": _gun()["id"], "parts": _bench(trying)["parts"], "seed": _gun().get("seed", 0)}
+		RangeScreen.trying = {"id": _gun()["id"], "parts": _bench(trying)["parts"], "seed": _gun().get("seed", 0), "quality": quality_of(_gun())}
 		go.emit("range"))
 	_range.set_meta("key", "range")
 	top.add_child(_range)
@@ -83,7 +83,7 @@ func refresh() -> void:
 	UiKit.clear(_tabs)
 	if _guns.size() > 1:
 		for i in _guns.size():
-			var b := UiKit.button(GearBook.bench(_guns[i]["id"], [], 0, "", "").get("name", ""), func() -> void:
+			var b := UiKit.button(GearBook.bench(_guns[i]["id"], [], 0, 500, "", "").get("name", ""), func() -> void:
 				chosen = i
 				open_slot(""), "RowButton")
 			b.toggle_mode = true
@@ -147,6 +147,8 @@ func preview() -> void:
 	_labels.places = a["slots"].map(func(s: Dictionary) -> Array:
 		return [MARKS.get(s["slot"], "mount_" + s["slot"]), PLACES[s["slot"]], s["slot"] == slot])
 	var said: Array[String] = ["%s armour. %d rounds, %.0f cm long." % [a["stops_at"], a["capacity"], a["length_mm"] / 10.0]]
+	if made_by(_gun()) != "":
+		said.push_front(made_by(_gun()) + ".")
 	if a["why"] != "":
 		said.push_front(a["why"])
 	say(said)
@@ -157,7 +159,7 @@ func _gun() -> Dictionary:
 
 
 func _bench(would: Dictionary) -> Dictionary:
-	return GearBook.bench(_gun()["id"], PackedStringArray(_gun()["parts"]), int(_gun().get("seed", 0)), would["fit"], would["take_off"])
+	return GearBook.bench(_gun()["id"], PackedStringArray(_gun()["parts"]), int(_gun().get("seed", 0)), quality_of(_gun()), would["fit"], would["take_off"])
 
 
 func _fitting(where: String) -> Array:

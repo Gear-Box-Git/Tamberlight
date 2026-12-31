@@ -218,7 +218,7 @@ impl Bot {
     fn world(&self, id: EntityId) -> Option<DVec3> {
         let pose = self.known.seen.get(&id)?.pose;
         match pose.frame {
-            FrameId::Interior(ship) => Some(pose.out_of(&self.known.seen.get(&ship)?.pose).pos),
+            FrameId::Interior(ship) | FrameId::Beside(ship) => Some(pose.out_of(&self.known.seen.get(&ship)?.pose).pos),
             _ => Some(pose.pos),
         }
     }

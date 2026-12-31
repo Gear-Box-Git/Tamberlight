@@ -77,7 +77,7 @@ impl World {
     fn lesson(&mut self, name: &str, mentor: AccountId, student: AccountId, start: u64, minutes: u64) -> Done {
         self.s.ask_for_mentor(&mut self.l, at(&format!("{name} ask"), start), student, true)?;
         self.s.start_lesson(&mut self.l, at(&format!("{name} start"), start), mentor, student)?;
-        self.s.end_lesson(&mut self.l, at(&format!("{name} end"), start + minutes * 60), student)?;
+        self.s.end_lesson(&mut self.l, at(&format!("{name} end"), start + minutes * 60), student, minutes * 60)?;
         Ok(())
     }
 }
@@ -418,11 +418,11 @@ fn mentors_earn_looks_and_take_nothing() {
     // Without asking, nobody is taught.
     assert_eq!(refused(w.s.start_lesson(&mut w.l, at("0", T0), ANN, BOB)), Refusal::Gone);
     w.s.ask_for_mentor(&mut w.l, at("1", T0), BOB, true).unwrap();
-    assert_eq!(w.s.asking().collect::<Vec<_>>(), [BOB]);
+    assert_eq!(w.s.asking(), [BOB]);
     w.s.start_lesson(&mut w.l, at("2", T0), ANN, BOB).unwrap();
     assert!(!w.s.may_take(ANN, BOB, T0 + 100 * DAY), "however long the lesson");
     assert!(w.s.may_take(BOB, ANN, T0), "a mentor may still give");
-    w.s.end_lesson(&mut w.l, at("3", T0 + 20 * 60), ANN).unwrap();
+    w.s.end_lesson(&mut w.l, at("3", T0 + 20 * 60), ANN, 20 * 60).unwrap();
     let after = T0 + 20 * 60;
     assert!(!w.s.may_take(ANN, BOB, after + 7 * DAY - 1) && w.s.may_take(ANN, BOB, after + 7 * DAY));
     let looks = |w: &World| w.s.person(ANN).unwrap().looks.iter().cloned().collect::<Vec<_>>();
@@ -508,7 +508,7 @@ fn one_lesson_at_a_time_in_either_seat() {
     for (mentor, student) in [(DAN, ANN), (ANN, CAT), (BOB, CAT), (DAN, BOB)] {
         assert_eq!(refused(w.s.start_lesson(&mut w.l, at("2", T0), mentor, student)), Refusal::Busy);
     }
-    w.s.end_lesson(&mut w.l, at("3", T0 + HOUR), ANN).unwrap();
+    w.s.end_lesson(&mut w.l, at("3", T0 + HOUR), ANN, HOUR).unwrap();
     w.s.start_lesson(&mut w.l, at("4", T0 + HOUR), ANN, CAT).unwrap();
 }
 
@@ -588,6 +588,56 @@ fn ratings_stay_private_and_stop_bad_mentors() {
     }
     w.s.ask_for_mentor(&mut w.l, at("a", T0), BOB, true).unwrap();
     assert_eq!(refused(w.s.start_lesson(&mut w.l, at("b", T0), ANN, BOB)), Refusal::NotAllowed);
+    // Not for ever, so that a few cannot ban someone.
+    assert!(w.s.paused(ANN, T0 + 14 * DAY - 1));
+    w.s.start_lesson(&mut w.l, at("c", T0 + 14 * DAY), ANN, BOB).unwrap();
+}
+
+#[test]
+fn blocking_ends_the_lesson_and_only_time_together_counts() {
+    let (_, mut w) = world();
+    for (n, by, whom) in [(0, BOB, ANN), (1, ANN, BOB)] {
+        w.s.ask_for_mentor(&mut w.l, at(&format!("a{n}"), T0), BOB, true).unwrap();
+        w.s.start_lesson(&mut w.l, at(&format!("s{n}"), T0), ANN, BOB).unwrap();
+        w.s.block(&mut w.l, at(&format!("b{n}"), T0 + HOUR), by, whom, true).unwrap();
+        assert!(w.s.lesson_with(BOB).is_none() && w.s.take_notices().contains(&Notice::LessonOver { mentor: ANN, student: BOB, counted: false }));
+        assert!(!w.s.may_take(ANN, BOB, T0 + DAY), "still nothing for a week");
+        w.s.block(&mut w.l, at(&format!("u{n}"), T0 + HOUR), by, whom, false).unwrap();
+    }
+    w.s.ask_for_mentor(&mut w.l, at("a", T0), BOB, true).unwrap();
+    w.s.start_lesson(&mut w.l, at("s", T0), ANN, BOB).unwrap();
+    w.s.end_lesson(&mut w.l, at("e", T0 + DAY), ANN, 19 * 60).unwrap();
+    assert!(w.s.person(ANN).is_none_or(|p| p.looks.is_empty()), "a day apart is no lesson");
+}
+
+#[test]
+fn whoever_asked_first_is_shown_first_and_a_stopped_server_forgets_lessons() {
+    let (_, mut w) = world();
+    for (n, who) in [CAT, BOB, DAN].into_iter().enumerate() {
+        w.s.ask_for_mentor(&mut w.l, at(&format!("a{n}"), T0 + n as u64), who, true).unwrap();
+    }
+    w.s.ask_for_mentor(&mut w.l, at("again", T0 + 9), CAT, true).unwrap();
+    assert_eq!(w.s.asking(), [CAT, BOB, DAN]);
+    w.s.start_lesson(&mut w.l, at("s", T0 + 10), ANN, CAT).unwrap();
+    w.s.cut_lessons(&mut w.l, at("cut", T0 + HOUR)).unwrap();
+    assert_eq!((w.s.asking(), w.s.lessons().count()), (vec![BOB, DAN, CAT], 0));
+    assert_eq!(w.s.hands_off(ANN, T0 + DAY), (vec![], vec![CAT]));
+    assert_eq!(w.s.hands_off(CAT, T0 + DAY), (vec![ANN], vec![]));
+    assert_eq!(w.s.hands_off(ANN, T0 + 8 * DAY), (vec![], vec![]));
+}
+
+/// What a student paid in stays out of their mentor's reach when the mentor sends them away.
+#[test]
+fn a_student_who_left_a_company_still_has_money_in_it() {
+    let (_, mut w) = world();
+    let a = w.company("Grey Heron", "GH", ANN, &[BOB]).unwrap();
+    w.s.deposit(&mut w.l, at("in", T0), BOB, 100).unwrap();
+    w.lesson("n", ANN, BOB, T0, 20).unwrap();
+    w.s.dismiss(&mut w.l, at("out", T0 + HOUR), ANN, BOB).unwrap();
+    assert_eq!(refused(w.s.withdraw(&mut w.l, at("1", T0 + HOUR), ANN, ANN, 5)), Refusal::NotAllowed);
+    assert_eq!(refused(w.s.disband(&mut w.l, at("2", T0 + HOUR), ANN)), Refusal::NotAllowed);
+    w.s.withdraw(&mut w.l, at("3", T0 + 8 * DAY), ANN, ANN, 5).unwrap();
+    assert!(w.s.company(a).is_some());
 }
 
 #[test]

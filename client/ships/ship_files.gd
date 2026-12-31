@@ -12,6 +12,7 @@ const GRAIN_SIZE := 1.2                       # metres one tile covers
 const INSIDE_NEAR := 60.0
 
 static var _cache: Dictionary[String, ShipFiles] = {}
+static var _coming: Dictionary[String, bool] = {}
 static var _grained: Array[BaseMaterial3D] = []
 
 ## Outside, most detailed first.
@@ -37,6 +38,40 @@ static func load_ship(ship: String) -> ShipFiles:
 		return null
 	_cache[ship] = f
 	return f
+
+
+static func is_loaded(ship: String) -> bool:
+	return _cache.has(ship)
+
+
+## Loads a kind of ship without holding up the game, which `load_ship` does for up to half a second. Pictures come on
+## another thread. Models do not, because Godot updates their new materials on the main thread meanwhile, but only
+## one comes in each frame.
+static func load_quietly(ship: String, tree: SceneTree) -> void:
+	while _coming.has(ship):  # asking for a picture twice at once is an error
+		await tree.process_frame
+	if _cache.has(ship):
+		return
+	_coming[ship] = true
+	var held: Array[Resource] = []  # until the ship holds them
+	for part: String in ["out_lod0", "out_lod1", "out_lod2", "in"]:
+		var path := "%s/%s/%s_%s.glb" % [ShipData.FOLDER, ship, ship, part]
+		if not ResourceLoader.exists(path):
+			continue
+		var asked: Array[String] = []
+		for d in ResourceLoader.get_dependencies(path):
+			var file := d.get_slice("::", 2) if d.get_slice_count("::") > 2 else d
+			if file.get_extension() in ["png", "jpg"] and ResourceLoader.exists(file) and ResourceLoader.load_threaded_request(file) == OK:
+				asked.append(file)
+		for file in asked:
+			while ResourceLoader.load_threaded_get_status(file) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				await tree.process_frame
+			held.append(ResourceLoader.load_threaded_get(file))
+		held.append(load(path))
+		await tree.process_frame
+	load_ship(ship)
+	_coming.erase(ship)
+	await tree.process_frame
 
 
 static func _scene(path: String, level: int) -> PackedScene:

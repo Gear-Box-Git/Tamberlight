@@ -75,14 +75,26 @@ func _dress(path: String) -> void:
 	all.free()
 
 
-## Its materials are kept, because shaders are thrown away with the last material that uses them.
+## Its materials are kept, because shaders are thrown away with the last material that uses them. So are those that
+## other ships need, or the first Arc 44 to fly past would stop the game while they are made.
 func _ship(ship: String) -> void:
 	var m := ShipModel.create(ship)
 	if m:
 		_warm.show_all(m)
+		var worn := {}
+		var in_file := {}  # a mesh with each material
 		for part: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
 			for i in part.mesh.get_surface_count() if part.mesh else 0:
-				kept.append(part.get_active_material(i))
+				worn[part.get_active_material(i)] = true
+				in_file[part.mesh.surface_get_material(i)] = part.mesh
+		kept.append_array(worn.keys())
+		var kinds := {}
+		for of: Material in worn:
+			kinds[WarmUp.kind_of(of)] = true
+		for of: Material in in_file:
+			for other in WarmUp.kin_of(of, kinds):
+				kept.append(other)
+				_warm.show_mesh(in_file[of], other)
 		m.free()
 
 

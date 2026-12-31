@@ -35,6 +35,10 @@ pub struct FootState {
     pub last_input_yaw: f64,
     pub last_input_pitch: f64,
     pub climb: Option<Climb>,
+    /// How the ship moved last tick, for someone in [`FrameId::Beside`]: when she speeds up, they do not.
+    pub carrier: Option<(FrameId, Velocity)>,
+    /// Hands on a hull or a rail, in zero-g.
+    pub holding: bool,
     pub carrying: Option<EntityId>,
     /// 1 for an empty-handed person in a skin suit; lower when loaded.
     pub speed_scale: f64,
@@ -84,6 +88,8 @@ impl FootState {
             last_input_yaw: yaw,
             last_input_pitch: 0.0,
             climb: None,
+            carrier: None,
+            holding: false,
             carrying: None,
             speed_scale: 1.0,
             landed_at: 0.0,
@@ -141,6 +147,7 @@ impl FootState {
             look_yaw: turn as f32,
             look_pitch: self.look_pitch as f32,
             helmet_on,
+            holding: self.holding,
             carrying: self.carrying,
             ..Default::default()
         }
