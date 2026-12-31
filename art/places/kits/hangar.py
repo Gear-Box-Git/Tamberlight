@@ -198,7 +198,7 @@ def hg_leaf(m):
     m.box("glass", (w - 0.7, 4.2, 0.05), (0, 2.68, 0), bevel=0)
     m.box("glass", (w - 0.7, 4.8, 0.05), (0, 7.42, 0), bevel=0)
     for i in range(8):
-        m.box("yellow" if i % 2 else "black", (0.6, 0.22, 0.01), (-2.05 + 0.585 * i, 0.32, 0.113), rz(0), bevel=0)
+        m.box("yellow" if i % 2 else "black", (0.585, 0.22, 0.01), (-2.05 + 0.585 * i, 0.32, 0.113), rz(0), bevel=0)
     m.box("yellow", (0.05, 0.6, 0.1), (w / 2 - 0.3, 1.3, 0.16), bevel=0.01)
     for x in (-1.8, 1.8):
         m.rod("steel_dark", (x - 0.06, 0.02, 0), (x + 0.06, 0.02, 0), 0.12, seg=12, caps=True)
@@ -299,7 +299,8 @@ def hg_engine(m):
     for x in (-1.5, 0.1, 1.6):
         m.beam("yellow", (x, 0.25, -0.62), (x, 0.25, 0.62), 0.1)
     m.box("rubber", (0.12, 0.1, 1.3), (-1.2, 0.64, 0), bevel=0.02)
-    m.collide((3.7, 2.9, 2.3), (-0.2, 1.45, 0))
+    for x0, x1, high, wide in ((-2.05, -1.05, 2.9, 2.26), (-1.05, 0.0, 2.7, 1.8), (0.0, 1.76, 2.5, 1.5)):  # narrower towards the frame, as it is drawn
+        m.collide((x1 - x0, high, wide), ((x0 + x1) / 2, high / 2, 0))
 
 
 @piece(far=250)
