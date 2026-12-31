@@ -29,15 +29,17 @@ void vertex() {
 vec3 vacuum_gas(vec3 p, float l) {
 	float r = length(p.xy);
 	float f = p.z / l;
-	float end = smoothstep(1.0, 0.45, f);
+	float end = smoothstep(1.0, 0.35, f);
 	float n = texture(noise3, vec3(p.xy * 0.16, p.z * 0.035 - TIME * 2.3 + seed)).r;
-	float rc = 0.40 + 0.038 * p.z;
-	float core = exp(-r * r / (rc * rc) * 1.6) * exp(-f * 9.0) * 1.2 * end;
-	float rh = 0.85 + 0.185 * p.z;
+	// A tight white-hot core, about a third of the nozzle wide, that hardly spreads.
+	float rc = 0.27 + 0.010 * p.z;
+	float core = exp(-r * r / (rc * rc) * 1.5) * exp(-f * 3.4) * end;
+	// Round it a thin blue-violet skin. Faint enough that whatever is behind still shows.
+	float rh = 0.62 + 0.052 * p.z;
 	float q = r / rh;
-	// The outer gas is a thin shell, so the edge reads blue-violet and the middle stays clear.
-	float halo = exp(-q * q * 1.7) * (0.35 + 0.9 * q * q) / (rh * rh) * exp(-f * 2.6) * end * (0.75 + 0.5 * n);
-	return vec3(1.0, 0.97, 0.98) * core + mix(vec3(0.50, 0.50, 0.86), vec3(0.27, 0.23, 0.60), clamp(q, 0.0, 1.0)) * halo * 0.50;
+	float halo = exp(-q * q * 2.0) * exp(-f * 2.6) * end * (0.7 + 0.6 * n);
+	return mix(vec3(1.0, 0.97, 0.99), vec3(0.66, 0.66, 1.0), smoothstep(0.1, 0.6, f)) * core * 3.2
+			+ mix(vec3(0.46, 0.46, 0.90), vec3(0.27, 0.22, 0.66), clamp(q, 0.0, 1.0)) * halo * 0.20;
 }
 
 vec3 air_gas(vec3 p, float l) {
