@@ -342,6 +342,7 @@ impl Combat {
         self.near.clear();
         let here: BTreeSet<EntityId> = ships.iter().map(|s| s.id).collect();
         self.ships.retain(|id, h| h.npc.is_some() || here.contains(id));
+        let mut renamed = Vec::new();
         for s in ships {
             if !self.ships.contains_key(&s.id) && !self.add(s.id, s.name, s.model, None) {
                 continue;
@@ -350,12 +351,16 @@ impl Combat {
             h.docked = s.docked;
             if h.name != s.name {
                 h.name = s.name.into(); // the owner has joined
+                renamed.push(s.id);
             }
             h.track.dark = s.dark;
             h.track.push(tick, s.state, space::held(world, &s.state.pose, tick));
             if let Some(open) = s.open {
                 crew::set_doors(h, open);
             }
+        }
+        for id in renamed {
+            self.out.extend(self.introduce(id).map(|t| (To::Seers(id), t)));
         }
         self.sync_people(people);
         self.run_raiders(world, doors, next_id);

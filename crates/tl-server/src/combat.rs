@@ -284,6 +284,11 @@ impl<S: Storage> Game<S> {
 
     /// The `Spawn` of anything of ours, and who a ship is.
     pub(super) fn introduce_combat(&mut self, who: AccountId, id: EntityId) {
+        // A ship that came this very tick is shown before the fighting has heard of her.
+        let new = self.ships.get(&id).filter(|_| self.combat.as_ref().is_some_and(|c| c.systems(id).is_none()));
+        if let Some((name, model)) = new.map(|s| (self.ship_name(s), s.model.clone())) {
+            self.combat.as_mut().expect("just looked").add(id, &name, &model, None);
+        }
         let Some(c) = &self.combat else { return };
         let npc = c.npc(id).map(|(model, s)| (EntityKind::Ship { model: model.into() }, s.pose));
         let missile = || c.missiles().find(|m| m.0 == id).map(|(_, model, p)| (EntityKind::Missile { model: model.into() }, p.pose));

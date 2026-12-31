@@ -769,3 +769,71 @@ fn a_freighter_stopped_by_a_player_stays_stopped() {
     s.secs(3.0);
     assert_ne!(s.combat.target_of(friend), Some(TERN), "a friendly one forgives an accident");
 }
+
+/// Every order there is, from everybody aboard every ship, sensible or not, in the middle of a fight.
+#[test]
+fn nothing_anybody_asks_for_breaks_a_fight() {
+    let mut models: Vec<_> = flights().into_keys().collect();
+    models.sort();
+    for (n, model) in models.iter().enumerate() {
+        let spec = tl_systems::SystemsSpec::named(model).unwrap();
+        let mut s = Sim::new(model, n as u64);
+        let mut dice = 0x9e37_79b9_7f4a_7c15u64 ^ (n as u64 + 1);
+        let mut roll = |most: usize| {
+            dice ^= dice << 13;
+            dice ^= dice >> 7;
+            dice ^= dice << 17;
+            (dice % most as u64) as usize
+        };
+        let who = |i: usize| EntityId(500 + i as u64);
+        let names: Vec<&'static str> = spec.seats.iter().map(|x| &*x.name.clone().leak()).collect();
+        s.people = names.iter().enumerate().map(|(i, name)| (who(i), spec.rooms[spec.seats[i].room].at, Some(*name))).collect();
+        s.raider("stoat", DVec3::NEG_Z * 1_500.0);
+        s.convoy(1, "drudge", DVec3::X * 900.0, DVec3::X * 20_000.0, n % 2 == 0);
+        for t in 0..30 * 40 {
+            let i = roll(names.len() + 1); // one of them is not aboard
+            let big = [0, 1, 2, 3, 7, 99, usize::MAX][roll(7)];
+            let kind = PartKind::ALL[roll(PartKind::ALL.len())];
+            let ask = match roll(18) {
+                0 => Ask::Order(Order::Sit(big)),
+                1 => Ask::Order(Order::Stand),
+                2 | 3 => Ask::Order(Order::Turret(Some(big))),
+                4 => Ask::Order(Order::Turret(None)),
+                5 => Ask::Order(Order::Start(Job::LoadTube(big))),
+                6 => Ask::Order(Order::Start(Job::SwapFuse(kind))),
+                7 => Ask::Order(Order::Start(Job::PatchPart(kind))),
+                8 => Ask::Order(Order::Start([Job::Extinguish, Job::SealBreach, Job::BraceHull, Job::RaiseShields, Job::StopReactor][roll(5)])),
+                9 => Ask::Order(Order::Stop),
+                10 => Ask::Order(Order::Preset([Preset::Fight, Preset::Run, Preset::Work, Preset::Hide][roll(4)])),
+                11 => Ask::Target(Some([TERN, EntityId(101), EntityId(u64::MAX)][roll(3)])),
+                12 => Ask::Target(s.combat.npcs().map(|n| n.0).nth(roll(2))),
+                13 => Ask::Missile,
+                14 => Ask::Torpedo,
+                15 => Ask::Decoy([Decoy::Flare, Decoy::Chaff, Decoy::Blinder][roll(3)]),
+                16 => Ask::Tow,
+                _ => Ask::FixHere,
+            };
+            let _ = s.combat.ask(TERN, who(i), ask);
+            let odd = [1.0, 0.0, -1.0, f64::NAN, f64::INFINITY, 1.0e300][roll(6)];
+            let aim = DVec3::new([0.1, odd][roll(2)], -0.2, [-1.0, odd][roll(2)]);
+            s.combat.control(TERN, who(i), &PilotInput { aim, trigger: roll(256) as u8, seen: roll(256) as u8, ..Default::default() });
+            if t % 90 == 0 {
+                let seat = roll(names.len());
+                s.people[seat].2 = [None, Some(names[roll(names.len())])][roll(2)];
+            }
+            if t % 200 == 0 {
+                s.combat.harm(EntityId(101), TERN, 150.0);
+            }
+            s.step();
+            for (_, t) in s.told.drain(..) {
+                assert!(decode::<Tell>(&encode(&t)).is_some(), "{model}: {t:?}");
+            }
+        }
+        let (sys, spec) = s.combat.systems(TERN).unwrap();
+        assert!(sys.hull.is_finite() && sys.hull <= spec.hull && sys.guns.iter().all(|g| g.aim.is_finite() && g.heat.is_finite()), "{model}");
+        assert!(s.ship.pose.pos.is_finite());
+        for (a, p) in sys.people.iter().enumerate() {
+            assert!(sys.people.iter().skip(a + 1).all(|q| q.id != p.id && (q.turret().is_none() || q.turret() != p.turret())), "{model}: two at one turret");
+        }
+    }
+}

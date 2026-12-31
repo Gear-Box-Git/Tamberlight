@@ -172,6 +172,20 @@ fn a_pilot_and_a_gunner_beat_a_raider_and_share_the_bounty() {
 }
 
 #[test]
+fn everybody_knows_the_ships_they_see_and_the_damage_on_them() {
+    let mut p = Play::crewed(&MemoryStorage::new());
+    let ship = p.ship();
+    let names = |p: &Play, who| p.tells(who).filter_map(|t| match t { Tell::Contact(c) if c.ship == ship => Some(c.name), _ => None }).last();
+    for who in [ANN, BOB] {
+        assert!(names(&p, who).is_some_and(|n| n.starts_with("Ann's")), "{:?}", names(&p, who));
+    }
+    p.game.combat_mut().unwrap().harm(EntityId(1), ship, 700.0);
+    p.run(35);
+    let marks = |p: &Play, who| p.tells(who).filter_map(|t| match t { Tell::Look { ship: s, look } if s == ship => Some(look.marks), _ => None }).last();
+    assert!(marks(&p, ANN).is_some_and(|m| m.len() == 1) && marks(&p, ANN) == marks(&p, BOB));
+}
+
+#[test]
 fn a_raider_nobody_has_found_is_never_sent() {
     let mut p = Play::crewed(&MemoryStorage::new());
     let id = p.raider(DVec3::new(0.0, 0.0, 60_000.0));
