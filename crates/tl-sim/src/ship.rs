@@ -1,5 +1,5 @@
 use crate::frames::{change_ship_frame, frame_for};
-use crate::hull::{stop_at_walls, AllDoors};
+use crate::hull::{stop_at_rocks, stop_at_walls, AllDoors};
 use crate::scene::{indoors, inside};
 use glam::DVec3;
 use tl_core::{ship::PilotInput, FrameId, Pose, Tick, Velocity, TICK_DT};
@@ -18,12 +18,20 @@ pub fn step_ship(ship: &mut ShipState, input: &PilotInput, spec: &ShipSpec, worl
 /// that only means something in the system's frame.
 pub(crate) fn step_with(ship: &mut ShipState, spec: &ShipSpec, world: &World, doors: &AllDoors, tick: Tick, fly: impl FnOnce(&mut ShipState, &Env) -> bool) {
     let mut env = world.sample(&ship.pose, tick);
-    env.ground = land_below(world, &ship.pose, spec, tick);
+    env.ground = land_under(world, &ship.pose, tick);
+    let land = env.ground;
     indoors(world, &ship.pose, &mut env, tick);
     inside(doors.1.iter().map(|s| &*s.built), world, &ship.pose, &mut env, tick);
+    if env.ground == land {
+        env.ground = land.map(|g| if spec.size.x < LONG { under_feet(world, &ship.pose, spec, g, tick) } else { land_below(world, &ship.pose, spec, tick).unwrap_or(g) });
+    }
     let from = ship.pose;
     let plotted = fly(ship, &env);
     stop_at_walls(world, doors, ship, from, spec, tick);
+    // A crossing ignores the rocks, as a long burn does.
+    if !plotted {
+        stop_at_rocks(world, ship, from.pos, spec, tick);
+    }
     let to = frame_for(world, &ship.pose, plotted || ship.burn.is_some(), tick);
     change_ship_frame(world, ship, to, tick);
 }
@@ -40,6 +48,11 @@ pub fn ground_under(world: &World, pose: &Pose, tick: Tick) -> Option<Ground> {
 
 /// The land, as the same triangles the client draws.
 pub(crate) fn land_under(world: &World, pose: &Pose, tick: Tick) -> Option<Ground> {
+    land_at(world, pose, tick).map(|l| l.0)
+}
+
+/// The land and the spot on it straight under a pose, in the pose's frame.
+fn land_at(world: &World, pose: &Pose, tick: Tick) -> Option<(Ground, DVec3)> {
     let still = Velocity::default();
     let (sys, _) = world.change_frame(pose, &still, FrameId::System, tick)?;
     let id = world.nearest_body(sys.pos, tick)?;
@@ -50,9 +63,55 @@ pub(crate) fn land_under(world: &World, pose: &Pose, tick: Tick) -> Option<Groun
     if moon.ground.is_none() || altitude > NEAR * 4.0 {
         return None;
     }
-    let (land, normal) = world.surface(id, here.pos)?;
-    let height = altitude - land;
-    (height < NEAR).then(|| Ground { height, normal: (pose.rot * here.rot.inverse() * normal).normalize() })
+    let inside = world.caves().and_then(|c| c.inside(world, id, here.pos));
+    let (height, normal) = match inside.and_then(|c| Some((c, c.floor(c.local(here.pos))?))) {
+        Some((c, (floor, normal))) => (c.local(here.pos).y - floor.y, c.turn() * normal),
+        None => {
+            // A ship is too big for a cave's mouth, and rests on the rim.
+            let (land, normal) = world.surface_over_caves(id, here.pos)?;
+            (altitude - land, normal)
+        }
+    };
+    let turn = pose.rot * here.rot.inverse();
+    let spot = pose.pos - turn * here.pos.normalize_or(DVec3::Y) * height;
+    (height < NEAR).then(|| (Ground { height, normal: (turn * normal).normalize() }, spot))
+}
+
+/// Below this the whole of what a ship stands on counts, and above the first only what is under her middle.
+const FEEL: (f64, f64) = (45.0, 30.0);
+/// A foot further than this off the ground under the middle hangs over a drop or is against a wall.
+const UNEVEN: f64 = 4.0;
+
+/// The flat surface that fits the land under all the feet best, and how far off it the ship is. The
+/// one triangle under her middle can be metres off at the nose.
+fn under_feet(world: &World, pose: &Pose, spec: &ShipSpec, middle: Ground, tick: Tick) -> Ground {
+    if middle.height > FEEL.0 {
+        return middle;
+    }
+    let Some((_, spot)) = land_at(world, pose, tick) else { return middle };
+    let up = middle.normal;
+    let (x, z) = up.any_orthonormal_pair();
+    // Where the land is under each foot, along the triangle and out of it.
+    let feet: Vec<DVec3> = spec.gear.feet.iter().filter_map(|f| {
+        let foot = Pose { pos: pose.pos + pose.rot * *f, ..*pose };
+        let at = land_at(world, &foot, tick)?.1 - spot;
+        Some(DVec3::new(at.dot(x), at.dot(up).clamp(-UNEVEN, UNEVEN), at.dot(z)))
+    }).collect();
+    let mean = feet.iter().sum::<DVec3>() / feet.len().max(1) as f64;
+    let (mut xx, mut xz, mut zz, mut xy, mut zy) = (0.0, 0.0, 0.0, 0.0, 0.0);
+    for p in feet.iter().map(|p| *p - mean) {
+        (xx, xz, zz, xy, zy) = (xx + p.x * p.x, xz + p.x * p.z, zz + p.z * p.z, xy + p.x * p.y, zy + p.z * p.y);
+    }
+    let det = xx * zz - xz * xz;
+    if feet.len() < 3 || det < 1.0 {
+        return middle;
+    }
+    let (a, b) = ((xy * zz - zy * xz) / det, (zy * xx - xy * xz) / det);
+    let normal = (up - x * a - z * b).normalize();
+    let on = spot + x * mean.x + up * mean.y + z * mean.z;
+    let height = (pose.pos - on).dot(normal);
+    let near = ((FEEL.0 - middle.height) / (FEEL.0 - FEEL.1)).min(1.0);
+    Ground { height: middle.height + (height - middle.height) * near, normal: up.lerp(normal, near).normalize() }
 }
 
 /// Ships at least this long stand on the lie of the land under all their feet, metres.
@@ -63,7 +122,7 @@ const LONG: f64 = 60.0;
 fn land_below(world: &World, pose: &Pose, spec: &ShipSpec, tick: Tick) -> Option<Ground> {
     let near = land_under(world, pose, tick)?;
     let half = spec.gear.feet.iter().fold(DVec3::ZERO, |a, f| a.max(f.abs()));
-    if spec.size.x < LONG || half.x < 1.0 || half.z < 1.0 {
+    if half.x < 1.0 || half.z < 1.0 {
         return Some(near);
     }
     let still = Velocity::default();

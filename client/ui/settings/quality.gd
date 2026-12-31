@@ -38,6 +38,7 @@ const SHADOW_FILTER := [RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingS
 const SLOW_MS := 21.0
 const SLOW_FOR := 8.0
 
+static var _filter := -1  # soft shadows as Godot was last told
 static var _shared: Quality
 
 var opts: UiSettings
@@ -194,5 +195,7 @@ func apply_to(v: Viewport) -> void:
 	var s := of("shadows")
 	v.positional_shadow_atlas_size = LAMP_MAP[s]
 	RenderingServer.directional_shadow_atlas_set_size(SUN_MAP[s], s < 3)
-	RenderingServer.directional_soft_shadow_filter_set_quality(SHADOW_FILTER[s])
-	RenderingServer.positional_soft_shadow_filter_set_quality(SHADOW_FILTER[s])
+	if _filter != SHADOW_FILTER[s]:  # saying the same again makes Godot throw away every shader it has made
+		_filter = SHADOW_FILTER[s]
+		RenderingServer.directional_soft_shadow_filter_set_quality(_filter)
+		RenderingServer.positional_soft_shadow_filter_set_quality(_filter)

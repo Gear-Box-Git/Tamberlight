@@ -8,6 +8,7 @@ extends Node3D
 const SHOTS := {
 	"giant": {"rock": [900.0, 2000.0], "above": 1.6, "side": 65.0, "off": 12.0},
 	"skim": {"rock": [900.0, 2000.0], "above": 0.05, "side": 50.0, "off": 72.0, "stand": true},
+	"eyes": {"rock": [150.0, 400.0], "above": 0.012, "side": 45.0, "off": 68.0, "stand": true},
 	"mid": {"rock": [150.0, 400.0], "above": 1.8, "side": 80.0, "off": 14.0},
 	"small": {"rock": [12.0, 25.0], "above": 3.0, "side": 60.0, "off": 10.0},
 	"field": {"station": [0.0, 4000.0, 30000.0], "look": 1},
@@ -80,7 +81,8 @@ func _take(shot: String, s: Dictionary, folder: String) -> void:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(folder.path_join(shot + ".png"))
-	print(shot, " danger ", _belt.surroundings.danger, " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " triangles ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+	print(shot, " danger ", _belt.surroundings.danger, " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " triangles ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+		" of which the camera sees ", RenderingServer.viewport_get_render_info(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME))
 
 
 func _apart(a: Array, b: Array) -> float:

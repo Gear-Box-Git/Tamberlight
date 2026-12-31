@@ -1,0 +1,50 @@
+class_name FightWords
+extends RefCounted
+## Plain words for what the server says about fights and the law.
+
+const MODES := {"Single": "Single shots", "Burst": "Bursts of three", "Auto": "Automatic", "Charge": "Charged shots", "Hold": "Steady", "By hand": "Worked by hand"}
+const ROUNDS := {"Standard": "Standard rounds", "HardTip": "Hard tip rounds", "Hot": "Hot rounds"}
+const WORK := {"Dressing": "Dressing the wound", "HelpingUp": "Helping them up", "PatchingSuit": "Patching the suit",
+	"Digging": "Digging", "Mending": "Mending", "Cooking": "Cooking"}
+const LIMBS := ["head", "chest", "left_arm", "right_arm", "left_leg", "right_leg"]
+## Points that open a counter: what `use` says, and the title of the screen.
+const SHELVES := {
+	"term_guns": ["Open the gun locker", "Gun locker"],
+	"term_wardrobe": ["Open the wardrobe", "Wardrobe"],
+	"term_clinic": ["Buy medical supplies", "Port Clinic"],
+}
+const LABOUR := {"ore": "Dig ore", "weigh": "Weigh in your ore", "mend": "Mend it", "cook": "Cook for the block", "vent": "Crawl into the vent"}
+const THREAT := {"Calm": "Calm", "Watch": "The guards are watchful", "Crackdown": "Crackdown", "Lockdown": "Lockdown"}
+
+
+static func area(a: Dictionary) -> String:
+	if a.get("threat") == null:
+		return "%s. No law here" % a.get("name", "")
+	return "%s. %s" % [a["name"], THREAT.get(a["threat"], "")]
+
+
+static func law(r: Dictionary) -> String:
+	if r.is_empty():
+		return ""
+	if r["wanted"]:
+		return "wanted, %s on your head" % UiWords.number(r["bounty"])
+	if r["fines"] > 0:
+		return "%s in fines" % UiWords.number(r["fines"])
+	return "clean"
+
+
+## "AttemptedMurder" becomes "Attempted murder".
+static func crime(name: String) -> String:
+	var words := name.capitalize()
+	return words.left(1) + words.substr(1).to_lower()
+
+
+static func minutes(seconds: float) -> String:
+	var s := int(ceilf(seconds))
+	return "%d:%02d" % [s / 60, s % 60]
+
+
+## "ostrell_medium_chest" becomes "Ostrell medium chest".
+static func thing(id: String) -> String:
+	var w := id.replace("_", " ")
+	return w.left(1).to_upper() + w.substr(1)

@@ -1,13 +1,14 @@
 use crate::combat::Combat;
 use crate::deals::Deals;
 use crate::doors::{Buildings, Crates, Ships};
+use crate::fight::Fight;
 use crate::jobs::Jobs;
 use crate::link::{Hosted, HostedOptions, Incoming, Link, Net};
 use crate::nav::Nav;
 use crate::people::{vec, People};
 use crate::pilot::Pilot;
 use crate::social::Friends;
-use crate::variant::{from_dict, to_dict};
+use crate::variant::{from_dict, to_dict, to_variant};
 use crate::view::View;
 use crate::walker::{Nearby, Walker};
 use crate::wire;
@@ -17,6 +18,7 @@ use godot::prelude::*;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 use tl_core::msg::{Action, Control, EntityState, FootInput, GameEvent, InputFrame, Snapshot, ToClient};
 use tl_core::person::{PersonOwn, Stance};
 use tl_core::ship::{PilotInput, ShipOwn};
@@ -24,6 +26,7 @@ use tl_core::social::{Marked, SocialAsk, SocialNews};
 use tl_core::{EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_foot::PersonRig;
 use tl_jobs::marks::By;
+use tl_net::voice::{loudness, Microphone, Voices};
 use tl_net::InputClock;
 use tl_sim::{first_hit, Own};
 
@@ -53,11 +56,13 @@ pub struct Game {
     foot: FootInput,
     /// A quick tap can begin and end between two ticks, so it is kept until one is sent.
     jump_tapped: bool,
+    trigger_tapped: bool,
     clock: Option<InputClock>,
     /// One of these at most, whichever the server says this player controls.
     flying: Option<Pilot>,
     walking: Option<Walker>,
     jobs: Jobs,
+    fight: Fight,
     deals: Deals,
     friends: Friends,
     /// `Friends::shown`, made once for each change.
@@ -71,8 +76,40 @@ pub struct Game {
     ships: Ships,
     followers: HashMap<EntityId, Vec<InstanceId>>,
     people: People,
+    microphone: Option<(f64, Microphone)>,
+    voices: Voices,
     /// Things standing on a body or station, by its id.
     fixed: Vec<(u16, InstanceId)>,
+    health: Health,
+}
+
+/// How well guessing ahead of the server goes, and what it costs, since the log last asked.
+#[derive(Default)]
+struct Health {
+    snapshots: u32,
+    /// Snapshots saying that our keys came too late for their tick.
+    late: u32,
+    corrections: u32,
+    /// Metres the player's own body or ship was off by, at most.
+    worst_off: f64,
+    frames: u32,
+    spent: Duration,
+    worst: Duration,
+}
+
+impl Health {
+    fn corrected(&mut self, off: Option<f64>) {
+        if let Some(off) = off {
+            self.corrections += 1;
+            self.worst_off = self.worst_off.max(off);
+        }
+    }
+
+    fn frame(&mut self, took: Duration) {
+        self.frames += 1;
+        self.spent += took;
+        self.worst = self.worst.max(took);
+    }
 }
 
 #[godot_api]
@@ -91,6 +128,14 @@ impl INode for Game {
     }
 
     fn process(&mut self, dt: f64) {
+        let began = Instant::now();
+        self.catch_up(dt);
+        self.health.frame(began.elapsed());
+    }
+}
+
+impl Game {
+    fn catch_up(&mut self, dt: f64) {
         self.view.advance(dt);
         self.combat.advance(dt);
         // A handler may leave or join another server, so look at the link again every time.
@@ -108,6 +153,9 @@ impl INode for Game {
                     return;
                 }
             }
+        }
+        while let Some(heard) = self.link.as_mut().and_then(|l| l.poll_voice()) {
+            self.voices.hear(heard);
         }
         self.run_ticks(dt);
         self.place_followers();
@@ -151,6 +199,20 @@ impl Game {
     /// Every drawn position moved together. Anything that keeps world positions must be reset.
     #[signal]
     fn origin_moved();
+
+    /// For the frame rate log: what happened since this was last called.
+    #[func]
+    fn take_health(&mut self) -> VarDictionary {
+        let h = std::mem::take(&mut self.health);
+        to_dict(&json!({
+            "snapshots": h.snapshots,
+            "late": h.late,
+            "corrections": h.corrections,
+            "worst_off": h.worst_off,
+            "ms": h.spent.as_secs_f64() * 1000.0 / f64::from(h.frames.max(1)),
+            "worst_ms": h.worst.as_secs_f64() * 1000.0,
+        }))
+    }
 
     /// Switches on an unfinished feature in every world started from here on.
     #[func]
@@ -277,6 +339,61 @@ impl Game {
         self.combat.turrets(EntityId(ship as u64)).into_iter().map(|(n, a)| (n.to_variant(), Vector3::new(a[0], a[1], a[2]).to_variant())).collect()
     }
 
+    /// Says what the microphone heard to whoever is near. Call with everything it hears, `rate`
+    /// frames a second, while the player wants to talk. Whether any of it was loud enough to send.
+    #[func]
+    fn talk(&mut self, sound: PackedVector2Array, rate: f64) -> bool {
+        let Some(link) = &mut self.link else { return false };
+        if self.microphone.as_ref().is_none_or(|(r, _)| *r != rate) {
+            match Microphone::new(rate) {
+                Ok(m) => self.microphone = Some((rate, m)),
+                Err(e) => {
+                    godot_error!("Game.talk: {e}");
+                    return false;
+                }
+            }
+        }
+        let Some((_, microphone)) = &mut self.microphone else { return false };
+        let sound: Vec<f32> = sound.as_slice().iter().map(|s| (s.x + s.y) / 2.0).collect();
+        let spoken = microphone.push(&sound);
+        spoken.iter().for_each(|s| link.say_aloud(s));
+        !spoken.is_empty()
+    }
+
+    /// Call when the player lets go of the talk key.
+    #[func]
+    fn stop_talking(&mut self) {
+        if let Some((_, m)) = &mut self.microphone {
+            m.stop();
+        }
+    }
+
+    /// Everyone near who is talking now.
+    #[func]
+    fn talkers(&self) -> PackedInt64Array {
+        self.voices.talking().map(|id| id.0 as i64).collect()
+    }
+
+    /// The next `frames` of what this person says, at 48,000 a second. Silence in pauses.
+    #[func]
+    fn voice_of(&mut self, id: i64, frames: i64) -> PackedVector2Array {
+        let mut out = vec![0.0; frames.clamp(0, 48_000) as usize];
+        self.voices.play(EntityId(id as u64), &mut out);
+        out.into_iter().map(|s| Vector2::new(s, s)).collect()
+    }
+
+    /// How loud a voice is from this many metres away, 0 to 1.
+    #[func]
+    fn voice_level(metres: f64) -> f32 {
+        loudness(metres)
+    }
+
+    /// Lasts until one of you leaves.
+    #[func]
+    fn mute_person(&mut self, id: i64, muted: bool) {
+        self.voices.mute(EntityId(id as u64), muted);
+    }
+
     /// Plots a long burn to a place on the map, such as `oru` or `corrin`. Empty clears it.
     /// Answers like `request`.
     #[func]
@@ -332,6 +449,7 @@ impl Game {
         match wire::merged(&self.foot, from_dict(&input)) {
             Ok(f) => {
                 self.jump_tapped |= f.jump;
+                self.trigger_tapped |= f.trigger;
                 self.foot = f;
             }
             Err(e) => godot_error!("Game.set_foot: {e}"),
@@ -454,6 +572,36 @@ impl Game {
         }
     }
 
+    /// Things thrown and not yet gone off: `[{"id", "kind", "place": Vector3}]`.
+    #[func]
+    fn thrown(&self) -> VarArray {
+        let part = self.clock.as_ref().map_or(1.0, |c| c.fraction());
+        to_variant(&self.fight.thrown(&self.view, part)).to()
+    }
+
+    /// What there is to know about a gun in `data/gear`, or `{}`.
+    #[func]
+    fn gun(&self, id: GString, parts: PackedStringArray) -> VarDictionary {
+        let parts: Vec<_> = parts.as_slice().iter().map(|p| p.to_string()).collect();
+        self.fight.gun(&id.to_string(), &parts)
+    }
+
+    /// A drawn direction in the axes that `id` is measured in.
+    #[func]
+    fn way_from(&self, id: i64, way: Vector3) -> Vector3 {
+        let frame = self.view.latest(EntityId(id as u64)).map(|s| s.pose.frame);
+        let turn = frame.and_then(|frame| self.view.draw_pose(Pose { frame, pos: DVec3::ZERO, rot: DQuat::IDENTITY }));
+        turn.map_or(way, |(_, t)| vec(t.inverse() * dvec(way)))
+    }
+
+    /// How far off the middle sights are right now that wander `sway` degrees: right and up, in degrees.
+    #[func]
+    fn sway(&self, sway: f64) -> Vector2 {
+        let now = self.clock.as_ref().map_or(0.0, |c| (c.next().0 as f64 + c.fraction()) * TICK_DT);
+        let (right, up) = tl_gear::hold::drift(sway, now);
+        Vector2::new(right as f32, up as f32)
+    }
+
     /// What the interface and cockpit show now. Keys are listed in `client/ui/model/ui_state.gd`;
     /// anything not known is left out.
     #[func]
@@ -536,6 +684,7 @@ impl Game {
     fn forget_world(&mut self) {
         let ids = self.view.ids();
         self.view = View::default();
+        self.voices.clear();
         self.jobs.clear();
         self.deals.clear();
         self.deals_shown = VarDictionary::new();
@@ -549,6 +698,7 @@ impl Game {
         self.you = None;
         self.own_ship = None;
         self.own_person = None;
+        self.fight = Fight::default();
         self.flying = None;
         self.walking = None;
         self.clock = None;
@@ -593,6 +743,7 @@ impl Game {
             }
             ToClient::Despawn { id } => {
                 self.view.despawn(id);
+                self.voices.forget(id);
                 self.followers.remove(&id);
                 self.people.remove(id);
                 self.signals().despawned().emit(id.0 as i64);
@@ -622,7 +773,13 @@ impl Game {
                     GameEvent::Guide { line } => self.jobs.speech(line),
                     _ => None,
                 };
-                self.signals().event().emit(&to_dict(&speech.unwrap_or_else(|| wire::to_script(&e))));
+                let mut told = speech.unwrap_or_else(|| wire::to_script(&e));
+                if let GameEvent::Fight(f) = &e {
+                    let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view };
+                    let tick = Tick((self.view.now() / TICK_DT) as u64);
+                    self.fight.hear(f, &near.at(self.view.world(), tick), &self.view, &mut told);
+                }
+                self.signals().event().emit(&to_dict(&told));
             }
             ToClient::Combat(_) => {}
         }
@@ -665,6 +822,8 @@ impl Game {
 
     fn on_snapshot(&mut self, s: Snapshot, own: Option<Vec<u8>>, margin: i32) {
         self.view.heard(s.tick);
+        self.health.snapshots += 1;
+        self.health.late += u32::from(margin < 0);
         if let Some(c) = &mut self.clock {
             c.feedback(s.tick, margin);
         }
@@ -703,7 +862,7 @@ impl Game {
                     self.flying = None;
                 }
                 match &mut self.flying {
-                    Some(p) => p.correct(s.tick, *state, wick.map(|w| *w), &self.buildings.doors),
+                    Some(p) => self.health.corrected(p.correct(s.tick, *state, wick.map(|w| *w), &self.buildings.doors)),
                     None => {
                         // Take the levers as they stand, or the ship would jump to where the last ones were.
                         let v = state.visible;
@@ -728,7 +887,7 @@ impl Game {
                 }
                 let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view };
                 match &mut self.walking {
-                    Some(w) => w.correct(s.tick, *state, &near),
+                    Some(w) => self.health.corrected(w.correct(s.tick, *state, &near)),
                     None => {
                         // Only changes in the angles count, so go on from where they were.
                         let (yaw, pitch) = (state.last_input_yaw, state.last_input_pitch);
@@ -764,9 +923,11 @@ impl Game {
         let seated = self.seat().is_some();
         let gunning = self.you.is_some_and(|y| self.combat.gunning(&self.view, y));
         let Some(link) = self.link.as_mut() else { return };
+        let seen = Tick((self.view.now() / TICK_DT).max(0.0) as u64);
         for tick in ticks {
             let jump = self.foot.jump | std::mem::take(&mut self.jump_tapped);
-            let foot = FootInput { jump, ..self.foot };
+            let trigger = self.foot.trigger | std::mem::take(&mut self.trigger_tapped);
+            let foot = FootInput { jump, trigger, seen, ..self.foot };
             let control = match &self.flying {
                 None if !gunning && seated => Control::None, // The levers are not known yet. The ship keeps them as they are.
                 None if !gunning => Control::Foot(foot),
@@ -778,6 +939,7 @@ impl Game {
             if let Some(w) = &mut self.walking {
                 w.predict(tick, foot, &Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view });
             }
+            self.fight.step(&Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view }.at(self.view.world(), tick));
             if let Some(p) = &mut self.flying {
                 p.predict(tick, self.pilot, &self.buildings.doors);
             }

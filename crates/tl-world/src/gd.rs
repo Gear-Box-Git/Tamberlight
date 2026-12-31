@@ -1,7 +1,7 @@
 //! The world as Godot sees it. Used by `client/world/world.gd` and nothing else.
 
 use crate::data::Kind;
-use crate::terrain::{choose, Piece, PieceId, FINEST};
+use crate::terrain::{choose, Piece, PieceId, CELLS, FINEST, square};
 use crate::{body, Environment, World};
 use glam::{DQuat, DVec3, Vec3};
 use godot::builtin::{Array, Basis, Color, PackedColorArray, PackedFloat32Array, PackedInt32Array, PackedVector3Array, Quaternion, VarDictionary, Variant, Vector3};
@@ -16,6 +16,17 @@ use tl_core::{FrameId, Pose, Tick, Velocity, TICK_HZ};
 
 /// Pieces turned into meshes per frame, so loading never causes a hitch.
 const UPLOADS: usize = 4;
+/// How far off coarser ground may be, against a pixel: at 0.7, by one and a half.
+const PICKY: f32 = 0.7;
+/// Pieces above this depth cast no shadows. They start about 3 km off, and shadows end at 1.5 km.
+const SHADOWS_FROM: u8 = 7;
+/// How much a wrong shade counts against a wrong height when choosing coarser ground.
+const SHADE: f32 = 0.35;
+/// Stones smaller than this are gone sooner, when they are a few pixels across. Most are.
+const PEBBLE: f32 = 0.18;
+const PEBBLES: &str = "pebbles";
+/// How far off the larger stones cast shadows, metres from the middle of their piece of ground.
+const STONE_SHADOWS: f32 = 90.0;
 /// Pieces kept after they stop being drawn, so turning round is free.
 const KEEP: usize = 900;
 /// Beyond this height a moon is only a dot in the sky shader.
@@ -42,12 +53,74 @@ impl Queue {
     }
 }
 
-type Built = (u16, PieceId, Option<Piece>);
+type Built = (u16, PieceId, Option<(Piece, Vec<Coarser>)>);
 
 struct Drawn {
-    node: Gd<Node3D>,
+    node: Gd<MeshInstance3D>,
     origin: DVec3,
     last_used: u64,
+}
+
+/// How far a piece's stones are drawn, from its middle. Never so near that they go from underfoot.
+fn reach(small: bool, stones: f32) -> f32 {
+    if small { 110.0 + 0.2 * stones } else { stones }
+}
+
+/// The same piece with fewer triangles, and how far off that is at worst, in metres.
+type Coarser = (f32, Vec<u32>);
+
+/// Coarser versions of a piece, for when the difference is less than a pixel. Godot picks one.
+/// They use every second, fourth, eighth or sixteenth point, so flat ground costs next to nothing.
+fn coarser(piece: &Piece) -> Vec<Coarser> {
+    const ROW: usize = CELLS + 1;
+    // One with a cave mouth cut into it has points of its own.
+    if piece.points.len() != ROW * ROW + 4 * ROW || piece.solid != CELLS * CELLS * 6 {
+        return Vec::new();
+    }
+    let up = piece.origin.normalize().as_vec3();
+    let spacing = piece.points[0].distance(piece.points[CELLS]) / CELLS as f32;
+    let mut all = Vec::new();
+    for step in [2, 4, 8, 16] {
+        let mut worst = 0.0_f32;
+        for k in 0..ROW * ROW {
+            let (i, j) = (k % ROW, k / ROW);
+            if i % step == 0 && j % step == 0 {
+                continue;
+            }
+            let (ci, cj) = ((i / step * step).min(CELLS - step), (j / step * step).min(CELLS - step));
+            let (s, t) = ((i - ci) as f32 / step as f32, (j - cj) as f32 / step as f32);
+            let (a, d) = (cj * ROW + ci, (cj + step) * ROW + ci + step);
+            // The same two triangles as `terrain::square`.
+            let (c, wa, wc, wd) = if s >= t { (a + step, 1.0 - s, s - t, t) } else { (a + step * ROW, 1.0 - t, t - s, s) };
+            let height = piece.points[k] - (piece.points[a] * wa + piece.points[c] * wc + piece.points[d] * wd);
+            let light = piece.normals[k] - (piece.normals[a] * wa + piece.normals[c] * wc + piece.normals[d] * wd);
+            let paint = (0..4).map(|n| (piece.cover[k][n] - (piece.cover[a][n] * wa + piece.cover[c][n] * wc + piece.cover[d][n] * wd)).abs()).fold(0.0, f32::max);
+            // A patch of the wrong shade counts as much as a smaller step in the ground.
+            let shade = (light.length() * 3.0 + paint) * spacing * step as f32 * SHADE;
+            worst = worst.max(height.dot(up).abs()).max(shade);
+        }
+        // Skirts hide the gap to finer neighbours only so far.
+        if worst > spacing * 2.0 {
+            break;
+        }
+        let mut order = Vec::with_capacity((CELLS / step) * (CELLS / step + 4) * 6);
+        for j in (0..CELLS).step_by(step) {
+            for i in (0..CELLS).step_by(step) {
+                order.extend(square(i, j).map(|(x, y)| ((j + (y - j) * step) * ROW + i + (x - i) * step) as u32));
+            }
+        }
+        // Skirts, in the order `World::piece` adds them.
+        let edges: [fn(usize) -> usize; 4] = [|k| k, |k| k * ROW + CELLS, |k| CELLS * ROW + CELLS - k, |k| (CELLS - k) * ROW];
+        for (n, edge) in edges.into_iter().enumerate() {
+            let first = ROW * ROW + n * ROW;
+            for k in (0..CELLS).step_by(step) {
+                let (a, b, c, d) = (edge(k), edge(k + step), first + k, first + k + step);
+                order.extend([a, c, d, a, d, b].map(|v| v as u32));
+            }
+        }
+        all.push((worst.max(all.last().map_or(0.001, |l: &Coarser| l.0 * 1.01)), order));
+    }
+    all
 }
 
 /// Threads that build ground until the queue is told to stop.
@@ -72,7 +145,10 @@ fn start(world: &Arc<World>) -> (Arc<Queue>, mpsc::Receiver<Built>, Threads) {
                     w = queue.wake.wait(w).unwrap();
                 }
             };
-            if send.send((on, id, world.piece(on, id))).is_err() {
+            if send.send((on, id, world.piece(on, id).map(|p| {
+                let c = coarser(&p);
+                (p, c)
+            }))).is_err() {
                 return;
             }
         })
@@ -90,6 +166,9 @@ struct TamberWorld {
     ground_material: Option<Gd<Material>>,
     #[export]
     stone_mesh: Option<Gd<Mesh>>,
+    /// The same for stones too small to look at closely, with fewer corners.
+    #[export]
+    pebble_mesh: Option<Gd<Mesh>>,
     #[export]
     scrub_mesh: Option<Gd<Mesh>>,
     /// Higher draws finer ground further out.
@@ -110,6 +189,8 @@ struct TamberWorld {
     anchor: DVec3,
     frame: u64,
     unfinished: usize,
+    /// How much sooner than usual pieces are drawn in full: more from high up.
+    care: f32,
 }
 
 #[godot_api]
@@ -122,6 +203,7 @@ impl INode3D for TamberWorld {
             base,
             ground_material: None,
             stone_mesh: None,
+            pebble_mesh: None,
             scrub_mesh: None,
             detail: 1.3,
             stones_reach: 350.0,
@@ -136,6 +218,7 @@ impl INode3D for TamberWorld {
             anchor: DVec3::ZERO,
             frame: 0,
             unfinished: 0,
+            care: 1.0,
         }
     }
 }
@@ -247,7 +330,8 @@ impl TamberWorld {
         for d in self.pieces.values() {
             for child in d.node.get_children().iter_shared() {
                 if let Ok(mut stones) = child.try_cast::<MultiMeshInstance3D>() {
-                    stones.set_visibility_range_end(self.stones_reach);
+                    let small = stones.is_in_group(PEBBLES);
+                    stones.set_visibility_range_end(reach(small, self.stones_reach));
                 }
             }
         }
@@ -357,15 +441,28 @@ impl TamberWorld {
                 continue;
             }
             self.building.remove(&id);
-            if let Some(piece) = piece.filter(|_| !self.pieces.contains_key(&id)) {
-                let mut node = self.build(&piece);
+            if let Some((piece, coarser)) = piece.filter(|_| !self.pieces.contains_key(&id)) {
+                let mut node = self.build(&piece, &coarser);
                 node.set_position(vec(piece.origin - self.anchor));
                 node.set_visible(false);
+                node.set_lod_bias(self.care);
                 self.base_mut().add_child(&node);
                 self.pieces.insert(id, Drawn { node, origin: piece.origin, last_used: self.frame });
             }
         }
 
+        // From high up there are few pieces and nothing but their points to show shapes and colours, and
+        // the edge of a small moon has corners.
+        let up = camera.length() - self.world.body(on).map_or(0.0, |b| b.radius);
+        // Every point of theirs shows, too.
+        let care = 1.0 + (15.0 * crate::noise::smoothstep(3_000.0, 12_000.0, up)).round() as f32;
+        if care != self.care {
+            self.care = care;
+            for d in self.pieces.values_mut() {
+                d.node.set_lod_bias(care);
+            }
+        }
+        let detail = self.detail * (1.0 + 1.8 * crate::noise::smoothstep(4_000.0, 40_000.0, up));
         let mut wanted = Vec::new();
         let frame = self.frame;
         let world = self.world.clone();
@@ -376,7 +473,7 @@ impl TamberWorld {
                 true
             })
         };
-        let draw: HashSet<PieceId> = choose(&world, on, camera, self.detail, &mut ready, &mut wanted).into_iter().collect();
+        let draw: HashSet<PieceId> = choose(&world, on, camera, detail, &mut ready, &mut wanted).into_iter().collect();
         for (id, d) in &mut self.pieces {
             let show = draw.contains(id);
             if d.node.is_visible() != show {
@@ -414,13 +511,18 @@ impl TamberWorld {
         }
     }
 
-    fn build(&self, piece: &Piece) -> Gd<Node3D> {
+    fn build(&self, piece: &Piece, coarser: &[Coarser]) -> Gd<MeshInstance3D> {
         let points: PackedVector3Array = piece.points.iter().map(|p| vec32(*p)).collect();
         let normals: PackedVector3Array = piece.normals.iter().map(|p| vec32(*p)).collect();
         let colors: PackedColorArray = piece.cover.iter().map(|c| Color::from_rgba(c[0], c[1], c[2], c[3])).collect();
         let custom: PackedFloat32Array = piece.texture.iter().zip(&piece.cover).flat_map(|(t, c)| [t.x, t.y, t.z, c[4]]).collect();
         // Godot wants clockwise.
-        let order: PackedInt32Array = piece.triangles.chunks(3).flat_map(|t| [t[0] as i32, t[2] as i32, t[1] as i32]).collect();
+        let clockwise = |all: &[u32]| all.chunks(3).flat_map(|t| [t[0] as i32, t[2] as i32, t[1] as i32]).collect::<PackedInt32Array>();
+        let order = clockwise(&piece.triangles);
+        let mut levels = VarDictionary::new();
+        for (off, order) in coarser {
+            levels.set(*off * PICKY, &clockwise(order));
+        }
         let mut arrays = godot::builtin::VarArray::new();
         arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
         arrays.set(ArrayType::VERTEX.ord() as usize, &points.to_variant());
@@ -431,16 +533,26 @@ impl TamberWorld {
         // Custom format 7 is four floats.
         let format = ArrayFormat::from_ord(7 << ArrayFormat::CUSTOM0_SHIFT.ord());
         let mut mesh = ArrayMesh::new_gd();
-        mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays).flags(format).done();
+        mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &arrays).lods(&levels).flags(format).done();
         let mut node = MeshInstance3D::new_alloc();
         node.set_mesh(&mesh);
         if let Some(m) = &self.ground_material {
             node.set_material_override(m);
         }
+        // Shadows come from a copy that may be coarser, since only its height counts there, not its shade.
+        // The big pieces are far beyond the reach of any shadow.
+        node.set_cast_shadows_setting(ShadowCastingSetting::OFF);
+        if piece.id.depth >= SHADOWS_FROM {
+            let mut caster = MeshInstance3D::new_alloc();
+            caster.set_mesh(&mesh);
+            caster.set_cast_shadows_setting(ShadowCastingSetting::SHADOWS_ONLY);
+            caster.set_lod_bias(0.35);
+            node.add_child(&caster);
+        }
         if piece.id.depth == FINEST {
-            for (scrub, mesh) in [(false, &self.stone_mesh), (true, &self.scrub_mesh)] {
+            for (scrub, small, mesh) in [(false, false, &self.stone_mesh), (false, true, &self.pebble_mesh), (true, false, &self.scrub_mesh)] {
                 let Some(mesh) = mesh else { continue };
-                let buffer: PackedFloat32Array = piece.props.iter().filter(|p| p.scrub == scrub).flat_map(|p| {
+                let buffer: PackedFloat32Array = piece.props.iter().filter(|p| p.scrub == scrub && small == (!scrub && p.size < PEBBLE)).flat_map(|p| {
                     let side = p.up.any_orthonormal_vector();
                     let (s, c) = p.turn.sin_cos();
                     let x = (side * c + p.up.cross(side) * s) * p.size;
@@ -458,10 +570,26 @@ impl TamberWorld {
                 let mut holder = MultiMeshInstance3D::new_alloc();
                 holder.set_multimesh(&many);
                 holder.set_cast_shadows_setting(ShadowCastingSetting::OFF);
-                holder.set_visibility_range_end(self.stones_reach);
+                holder.set_visibility_range_end(reach(small, self.stones_reach));
+                if small {
+                    holder.add_to_group(PEBBLES);
+                }
                 node.add_child(&holder);
+                // Without a shadow a stone seems to float. A rough shape is enough for it, and only close by.
+                if let Some(rough) = self.pebble_mesh.as_ref().filter(|_| !small && !scrub) {
+                    let mut same = MultiMesh::new_gd();
+                    same.set_transform_format(TransformFormat::TRANSFORM_3D);
+                    same.set_mesh(rough);
+                    same.set_instance_count((buffer.len() / 12) as i32);
+                    same.set_buffer(&buffer);
+                    let mut caster = MultiMeshInstance3D::new_alloc();
+                    caster.set_multimesh(&same);
+                    caster.set_cast_shadows_setting(ShadowCastingSetting::SHADOWS_ONLY);
+                    caster.set_visibility_range_end(STONE_SHADOWS);
+                    holder.add_child(&caster);
+                }
             }
         }
-        node.upcast()
+        node
     }
 }

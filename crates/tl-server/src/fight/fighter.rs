@@ -1,0 +1,417 @@
+//! One person as a fighter: their body, what they carry and how they hold it.
+
+use super::{npc::Mind, Say};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, VecDeque};
+use tl_body::{Body, Grade};
+use tl_core::{
+    fight::{Burst, Fettle, FightEvent, GunCard, GunHold, Hands, KitCard, PieceCard, RecordCard, Threat, Work},
+    msg::GameEvent,
+    person::Outside,
+    AccountId, EntityId, Tick,
+};
+use tl_foot::{FootInput, FootState};
+use tl_gear::{
+    armour::{Piece, PieceSlot, Weight, Worn},
+    catalogue::{Ammo, Catalogue, Feed, GunSpec, Kind, Maker},
+    gun::{Gun, GunInput, Magazine, Pouch, Round},
+    hold,
+    stats::{fit, Stats},
+};
+
+/// Guns a person can carry, and of those how many may be longer than a pistol.
+pub const MOST_GUNS: usize = 3;
+pub const MOST_LONG: usize = 2;
+/// Ticks of the past kept, to judge shots by what the shooter saw. A third of a second.
+pub const PAST: usize = 10;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Stored {
+    Gun(Gun),
+    Piece(Piece),
+    Part(String),
+}
+
+/// What dying does not take, what it does, and what waits at home.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Kit {
+    pub worn: Worn,
+    pub guns: Vec<Gun>,
+    pub blade: Option<String>,
+    #[serde(with = "pouch")]
+    pub pouch: Pouch,
+    pub thrown: BTreeMap<String, u32>,
+    pub dressings: u32,
+    pub stored: Vec<Stored>,
+}
+
+/// What a body keeps in its backpack until someone takes it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Pack {
+    #[serde(with = "pouch")]
+    pub pouch: Pouch,
+    pub thrown: BTreeMap<String, u32>,
+    pub dressings: u32,
+}
+
+/// JSON keys are text, and loose rounds are keyed by two things.
+mod pouch {
+    use super::*;
+    #[derive(Serialize, Deserialize)]
+    struct Saved {
+        belt: Vec<Magazine>,
+        pack: Vec<Magazine>,
+        loose: Vec<(Ammo, Round, u32)>,
+    }
+    pub fn serialize<S: serde::Serializer>(p: &Pouch, s: S) -> Result<S::Ok, S::Error> {
+        let loose = p.loose.iter().filter(|(_, n)| **n > 0).map(|((a, r), n)| (*a, *r, *n)).collect();
+        Saved { belt: p.belt.clone(), pack: p.pack.clone(), loose }.serialize(s)
+    }
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Pouch, D::Error> {
+        let s = Saved::deserialize(d)?;
+        Ok(Pouch { belt: s.belt, pack: s.pack, loose: s.loose.into_iter().map(|(a, r, n)| ((a, r), n)).collect() })
+    }
+}
+
+impl Pack {
+    pub fn is_empty(&self) -> bool {
+        let p = &self.pouch;
+        p.belt.is_empty() && p.pack.is_empty() && p.loose.values().all(|n| *n == 0) && self.thrown.values().all(|n| *n == 0) && self.dressings == 0
+    }
+}
+
+impl Kit {
+    /// What every new player owns: a light Dray & Sons suit and a small pistol.
+    pub fn starting(cat: &Catalogue) -> Self {
+        let mut kit = Kit { dressings: 3, ..Self::default() };
+        kit.dress(cat, Maker::Dray, Weight::Light, &PieceSlot::ALL);
+        kit.arm(cat, "dray_courier", 2);
+        kit
+    }
+
+    pub fn dress(&mut self, cat: &Catalogue, maker: Maker, weight: Weight, slots: &[PieceSlot]) {
+        for slot in PieceSlot::ALL.into_iter().filter(|s| slots.contains(s)) {
+            self.worn.put_on(&cat.armour, Piece::new(maker, weight, slot)).expect("inner layers come first in ALL");
+        }
+    }
+
+    /// Adds a loaded gun and this many more fillings for it.
+    pub fn arm(&mut self, cat: &Catalogue, id: &str, spares: u32) {
+        let spec = cat.gun(id).unwrap_or_else(|| panic!("no gun called {id}"));
+        let mut gun = Gun::new(spec, tl_ledger::derive_id(id, &[self.guns.len() as u128]) as u64);
+        match spec.feed {
+            Feed::Magazine => {
+                gun.mag = Some(full(spec));
+                self.pouch.belt.extend((0..spares).map(|_| full(spec)));
+            }
+            _ => {
+                gun.mag.as_mut().expect("made with one").count = spec.capacity;
+                *self.pouch.loose.entry((spec.ammo, Round::Standard)).or_default() += spares * spec.capacity;
+            }
+        }
+        self.guns.push(gun);
+    }
+
+    pub fn may_carry(&self, cat: &Catalogue, new: &GunSpec) -> bool {
+        let long = |g: &GunSpec| g.kind != Kind::Pistol;
+        let have = self.guns.iter().filter(|g| cat.gun(&g.spec).is_some_and(long)).count();
+        self.guns.len() < MOST_GUNS && (!long(new) || have < MOST_LONG)
+    }
+
+    /// Dying: what was worn and held comes back worse for wear, and the backpack stays behind.
+    pub fn die(&mut self) -> Pack {
+        self.worn.after_death();
+        for g in &mut self.guns {
+            g.condition = (g.condition - 0.1).max(0.0);
+        }
+        let belt = std::mem::take(&mut self.pouch.belt);
+        let left = Pack { pouch: std::mem::take(&mut self.pouch), thrown: std::mem::take(&mut self.thrown), dressings: std::mem::take(&mut self.dressings) };
+        self.pouch.belt = belt;
+        left
+    }
+
+    pub fn gain(&mut self, pack: Pack) {
+        self.pouch.belt.extend(pack.pouch.belt);
+        self.pouch.pack.extend(pack.pouch.pack);
+        for (k, n) in pack.pouch.loose {
+            *self.pouch.loose.entry(k).or_default() += n;
+        }
+        for (k, n) in pack.thrown {
+            *self.thrown.entry(k).or_default() += n;
+        }
+        self.dressings += pack.dressings;
+    }
+
+    /// Everything carried besides armour, kilograms.
+    pub fn load_kg(&self, cat: &Catalogue) -> f64 {
+        let guns: f64 = self.guns.iter().filter_map(|g| Some(cat.gun(&g.spec)?.weight_g + f64::from(g.loaded()) * cat.gun(&g.spec)?.ammo.round_g())).sum();
+        let mags = self.pouch.belt.iter().chain(&self.pouch.pack);
+        let mags: f64 = mags.map(|m| 110.0 + f64::from(m.count) * m.ammo.round_g()).sum();
+        let loose: f64 = self.pouch.loose.iter().map(|((a, _), n)| f64::from(*n) * a.round_g()).sum();
+        let thrown: f64 = self.thrown.iter().map(|(k, n)| cat.thrown.iter().find(|t| t.id == *k).map_or(0.0, |t| t.weight_g) * f64::from(*n)).sum();
+        (guns + mags + loose + thrown + 60.0 * f64::from(self.dressings)) / 1000.0
+    }
+
+    pub fn card(&self, cat: &Catalogue, in_hand: Option<usize>) -> KitCard {
+        let guns = self.guns.iter().filter_map(|g| {
+            let spec = cat.gun(&g.spec)?;
+            Some(GunCard {
+                id: g.spec.clone(),
+                name: spec.name.clone(),
+                parts: g.parts.clone(),
+                loaded: g.loaded(),
+                capacity: g.mag.as_ref().map_or(spec.capacity, |m| m.capacity),
+                spare: self.pouch.rounds(spec.ammo),
+                mode: g.mode as u8,
+                modes: spec.modes.len() as u8,
+                condition: g.condition as f32,
+                dirt: g.dirt as f32,
+            })
+        });
+        let totals = self.worn.totals(&cat.armour, self.load_kg(cat));
+        let worn = self.worn.pieces.iter().map(|p| PieceCard { id: piece_id(p), name: cat.armour.name(p).unwrap_or_default().into(), sides: p.sides.map(|s| s as f32) });
+        KitCard {
+            guns: guns.collect(),
+            in_hand: in_hand.map(|i| i as u8),
+            worn: worn.collect(),
+            blade: self.blade.clone(),
+            thrown: self.thrown.iter().filter(|(_, n)| **n > 0).map(|(k, n)| (k.clone(), *n)).collect(),
+            dressings: self.dressings,
+            weight_kg: totals.weight_kg as f32,
+            limit_kg: totals.limit_kg as f32,
+        }
+    }
+}
+
+pub fn full(spec: &GunSpec) -> Magazine {
+    Magazine { maker: spec.maker, ammo: spec.ammo, round: Round::Standard, count: spec.capacity, capacity: spec.capacity }
+}
+
+/// Such as `ostrell_medium_chest`, as the armour models are named.
+pub fn piece_id(p: &Piece) -> String {
+    format!("{:?}_{:?}_{:?}", p.maker, p.weight, p.slot).to_lowercase()
+}
+
+pub fn piece_from(id: &str) -> Option<Piece> {
+    let weights = [Weight::Light, Weight::Medium, Weight::Heavy, Weight::Powered];
+    let all = Maker::ALL.into_iter().flat_map(|m| weights.into_iter().flat_map(move |w| PieceSlot::ALL.into_iter().map(move |s| Piece::new(m, w, s))));
+    all.into_iter().find(|p| piece_id(p) == id)
+}
+
+/// Something that takes time and must not be interrupted.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Doing {
+    pub work: Work,
+    pub on: AccountId,
+    pub left: f64,
+}
+
+/// Where someone wakes after dying.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Bed {
+    pub place: String,
+    /// Which of the buildings of that name.
+    #[serde(default)]
+    pub nth: usize,
+    pub point: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct SavedFighter {
+    pub body: Body,
+    pub kit: Kit,
+    #[serde(default)]
+    pub bed: Option<Bed>,
+    /// Suit air, 0 to 1.
+    #[serde(default = "one")]
+    pub air: f64,
+    #[serde(default)]
+    pub torn: bool,
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+pub struct Fighter {
+    pub id: EntityId,
+    pub name: String,
+    pub foot: FootState,
+    pub seated: bool,
+    pub online: bool,
+    pub input: FootInput,
+    pub body: Body,
+    pub kit: Kit,
+    pub bed: Option<Bed>,
+    pub air: f64,
+    pub torn: bool,
+    pub in_hand: Option<usize>,
+    pub hold: hold::Hold,
+    /// The one-off gun presses not yet used.
+    pub press: GunInput,
+    pub stats: Option<Stats>,
+    pub doing: Option<Doing>,
+    pub given_up: bool,
+    /// Getting to their feet until then.
+    pub up_at: Tick,
+    /// Lying in a bed of this grade.
+    pub resting: Option<Grade>,
+    /// Ore dug in the Hale mine and not yet weighed, grams.
+    pub ore: i64,
+    /// Which of the buildings of its name holds their own flat.
+    pub home: usize,
+    pub outside: Outside,
+    pub stamina: f64,
+    pub next_swing: Tick,
+    pub next_throw: Tick,
+    /// Who last hurt them and when, for whoever answers for a slow death.
+    pub hurt_by: Option<(AccountId, Tick)>,
+    pub died_at: Option<Tick>,
+    pub past: VecDeque<(Tick, FootState)>,
+    /// `None` for players.
+    pub mind: Option<Box<Mind>>,
+    /// Blinded until then, by a flash.
+    pub blind: Tick,
+    /// Powered things do not work until then.
+    pub dead_power: Tick,
+    /// Has changed since it was last saved, and since the player was last told.
+    pub unsaved: bool,
+    pub untold: bool,
+    /// Shots others have not been told of yet, since when, and when they will be.
+    pub burst: Option<(Burst, Tick)>,
+    pub tell_at: Tick,
+    /// When others were last told that this one was hit.
+    pub struck_at: Tick,
+    pub told: Told,
+}
+
+/// What others were last told, so that only changes are sent.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Told {
+    pub fettle: Fettle,
+    pub holding: (Option<(String, Vec<String>)>, GunHold),
+    pub hurt: Option<([bool; 6], i32, i32, i32, bool)>,
+    pub area: Option<(&'static str, Option<Threat>, i64)>,
+    pub hands: Hands,
+    pub record: RecordCard,
+    pub wearing: Vec<String>,
+    pub wanted: bool,
+    pub prison: Option<i64>,
+}
+
+impl Fighter {
+    pub fn new(id: EntityId, name: String, foot: FootState, saved: SavedFighter) -> Self {
+        Self {
+            id,
+            name,
+            foot,
+            seated: false,
+            online: true,
+            input: FootInput::default(),
+            body: saved.body,
+            kit: saved.kit,
+            bed: saved.bed,
+            air: saved.air,
+            torn: saved.torn,
+            in_hand: None,
+            hold: hold::Hold::default(),
+            press: GunInput::default(),
+            stats: None,
+            doing: None,
+            given_up: false,
+            up_at: Tick(0),
+            resting: None,
+            ore: 0,
+            home: 0,
+            outside: Outside::Safe,
+            stamina: 1.0,
+            next_swing: Tick(0),
+            next_throw: Tick(0),
+            hurt_by: None,
+            died_at: None,
+            past: VecDeque::new(),
+            mind: None,
+            blind: Tick(0),
+            dead_power: Tick(0),
+            unsaved: false,
+            untold: true,
+            burst: None,
+            tell_at: Tick(0),
+            struck_at: Tick(0),
+            told: Told::default(),
+        }
+    }
+
+    pub fn saved(&self) -> SavedFighter {
+        SavedFighter { body: self.body.clone(), kit: self.kit.clone(), bed: self.bed.clone(), air: self.air, torn: self.torn }
+    }
+
+    pub fn is_npc(&self) -> bool {
+        self.mind.is_some()
+    }
+
+    /// On their feet and free to use their hands.
+    /// Whoever sees them hears of the shots that waited. The shooter knows already.
+    pub fn tell_burst(&mut self, who: AccountId) -> Option<Say> {
+        let (burst, _) = self.burst.take()?;
+        Some(Say::Others(who, self.id, GameEvent::Fight(FightEvent::Shots { who: self.id, burst })))
+    }
+
+    pub fn able(&self, now: Tick) -> bool {
+        self.body.is_up() && self.online && !self.given_up && self.resting.is_none() && now >= self.up_at
+    }
+
+    pub fn gun<'a>(&self, cat: &'a Catalogue) -> Option<(&Gun, &'a GunSpec)> {
+        let g = self.kit.guns.get(self.in_hand?)?;
+        Some((g, cat.gun(&g.spec)?))
+    }
+
+    pub fn draw(&mut self, cat: &Catalogue, gun: Option<usize>) {
+        if let Some(g) = self.in_hand.and_then(|i| self.kit.guns.get_mut(i)) {
+            g.interrupt();
+        }
+        self.in_hand = gun.filter(|i| *i < self.kit.guns.len());
+        self.hold = hold::Hold::default();
+        self.press = GunInput::default();
+        self.stats = self.gun(cat).and_then(|(g, spec)| fit(cat, spec, &g.parts, g.seed).ok());
+        self.untold = true;
+    }
+
+    pub fn fettle(&self) -> Fettle {
+        use tl_body::Life::*;
+        match self.body.life {
+            Up if self.given_up => Fettle::GivenUp,
+            Up => Fettle::Up,
+            Down { .. } if self.body.pressing => Fettle::Pressing,
+            Down { .. } => Fettle::Down,
+            Out { .. } | Dead => Fettle::Still,
+        }
+    }
+
+    /// Where they were when the shooter saw them.
+    pub fn at(&self, tick: Tick) -> &FootState {
+        self.past.iter().rev().find(|(t, _)| *t <= tick).or(self.past.front()).map_or(&self.foot, |(_, f)| f)
+    }
+
+    pub fn eye(&self) -> glam::DVec3 {
+        self.foot.pos + self.foot.up() * (self.foot.height - 0.12)
+    }
+
+    pub fn wake(&mut self, spec: &tl_body::BodySpec, grade: Grade) {
+        self.body = Body::wake(spec, grade);
+        self.died_at = None;
+        self.hurt_by = None;
+        self.given_up = false;
+        self.doing = None;
+        self.resting = None;
+        self.ore = 0;
+        self.in_hand = None;
+        self.stats = None;
+        self.air = 1.0;
+        self.torn = false;
+        self.stamina = 1.0;
+        self.past.clear();
+        self.unsaved = true;
+        self.untold = true;
+    }
+}

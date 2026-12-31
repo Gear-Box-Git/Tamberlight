@@ -68,7 +68,7 @@ func build() -> void:
 	_preview = UiKit.vbox(10)
 	_right.add_child(_preview)
 
-	UiPauseScreen.menu_hints(self, [["Enter", "A", "Change"], ["Left / Right", "D-pad", "Adjust"],
+	show_hints([["Enter", "A", "Change"], ["Left / Right", "D-pad", "Adjust"],
 		["Page Up / Down", "LB / RB", "Other pages"], ["Esc", "B", "Back"]])
 	UiSettings.shared().changed.connect(_on_changed)
 	UiBindings.shared().changed.connect(_on_bindings)
@@ -84,7 +84,7 @@ static func page_names() -> Array[String]:
 
 
 func first_focus() -> void:
-	if is_inside_tree() and confirm == null:
+	if is_inside_tree() and not is_instance_valid(confirm):
 		_pages[page].grab_focus()
 
 
