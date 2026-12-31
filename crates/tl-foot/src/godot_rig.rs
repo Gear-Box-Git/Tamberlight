@@ -94,6 +94,8 @@ pub struct PersonRig {
     body: Option<Body>,
     error: GString,
     helmet: bool,
+    /// Starts of the names of suit parts that something else worn is over.
+    covered: Vec<String>,
     first_person: bool,
     #[init(val = Motion { pos: Vector3::ZERO, rot: Quaternion::IDENTITY, vel: Vector3::ZERO, stance: Stance::Stand, look_yaw: 0.0, look_pitch: 0.0 })]
     motion: Motion,
@@ -270,6 +272,14 @@ impl PersonRig {
     #[func]
     pub fn set_ground_probe(&mut self, probe: Callable) {
         self.probe = probe.is_valid().then_some(probe);
+    }
+
+    /// Suit parts to hide under armour, by the start of their names: `plates`, `pack`, `helmet`,
+    /// `visor`, `boots`. They stay hidden until this is called again with others or none.
+    #[func]
+    pub fn set_covered(&mut self, names: PackedStringArray) {
+        self.covered = names.as_slice().iter().map(|n| n.to_string()).collect();
+        self.refresh_parts();
     }
 
     /// Only for the person this client plays.
@@ -695,8 +705,9 @@ impl PersonRig {
         let (dressed, gloves) = (worn("suit_pressure") || worn("coverall"), worn("gloves"));
         for p in &mut body.parts {
             let is = |names: &[&str]| names.iter().any(|n| p.name.starts_with(n));
-            let covered =
-                !p.suit && (dressed && is(&["suit_skin"]) || gloves && is(&["skin_hands"]));
+            let covered = !p.suit
+                && (dressed && is(&["suit_skin"]) || gloves && is(&["skin_hands"]))
+                || p.suit && self.covered.iter().any(|n| p.name.starts_with(n.as_str()));
             // A pack would go through the back of the seat.
             let stowed = self.motion.stance == Stance::Seated && p.suit && is(&["pack"]);
             p.mesh
