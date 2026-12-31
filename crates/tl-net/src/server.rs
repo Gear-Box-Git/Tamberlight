@@ -246,6 +246,12 @@ impl Server {
     /// Unreliable. `own` is the exact simulated state of whatever this player controls, in any
     /// form the client's prediction understands. `acked_input` is filled in here.
     pub fn snapshot(&self, account: AccountId, snap: &mut Snapshot, own: Option<&[u8]>) {
+        let packed: Vec<_> = snap.entities.iter().map(PackedEntity::new).collect();
+        self.snapshot_packed(account, snap, &packed.iter().collect::<Vec<_>>(), own);
+    }
+
+    /// The same with things packed beforehand, once for everyone. `snap.entities` is not looked at.
+    pub fn snapshot_packed(&self, account: AccountId, snap: &mut Snapshot, entities: &[&PackedEntity], own: Option<&[u8]>) {
         let (link, margin, out) = {
             let state = self.shared.state();
             let Some(p) = state.peers.get(&account).filter(|p| p.accepted) else { return };
@@ -253,7 +259,7 @@ impl Server {
             (p.link.clone(), p.inputs.margin(snap.tick), p.out.clone())
         };
         let Some(room) = link.max_datagram_size() else { return };
-        let (packets, by_stream) = pack(snap, own, margin, room);
+        let (packets, by_stream) = pack(snap, entities, own, margin, room);
         for p in packets {
             let _ = link.send_datagram(p.into());
         }

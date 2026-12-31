@@ -5,6 +5,8 @@ import math
 import os
 import unittest
 
+import numpy as np
+
 from .check import tern, walk
 from .kit.place import OUT
 
@@ -73,7 +75,6 @@ class Places(unittest.TestCase):
         homes = [s for s in load("corrin_hub")["spawns"] if s["name"].startswith("hangar_origin_")]
         self.assertEqual(len(homes), 4)
         from .check import rot
-        import numpy as np
         rects = []
         for h in homes:
             c, s = math.cos(math.radians(h["yaw"])), math.sin(math.radians(h["yaw"]))
@@ -88,6 +89,33 @@ class Places(unittest.TestCase):
                 a, b = (np.array(rects[k]) for k in (i, j))  # boxes x (low, high) x axis
                 hit = (a[:, None, 0] < b[None, :, 1] - 0.01) & (b[None, :, 0] < a[:, None, 1] - 0.01)
                 self.assertFalse(hit.all(2).any(), f"homes {i + 1} and {j + 1} touch")
+
+    def test_residents_walk_on_floors_and_through_nothing(self):
+        """Feet on something solid, and a 0.44 m wide person clear of every solid box, all along each round."""
+        for n in PLACES:
+            d = load(n)
+            if "residents" not in d:
+                continue
+            box = [c for c in d["colliders"]]
+            at, half = (np.array([c[k] for c in box]) for k in ("at", "half"))
+            x, y, z, w = np.array([c["rot"] for c in box]).T
+            turn = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+                             [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+                             [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]]).transpose(2, 0, 1)
+
+            def inside(p, grow):
+                return (np.abs(np.einsum("nji,nj->ni", turn, p - at)) < half + grow).all(1)
+            for r in d["residents"]:
+                stops = np.array(r["stops"], float)
+                path = [stops[0, :3]]
+                for a, b in zip(stops[:-1, :3], stops[1:, :3]):
+                    path += list(a + (b - a) * np.linspace(0, 1, 2 + int(np.linalg.norm(b - a) / 0.2))[1:, None])
+                for p in path:
+                    self.assertTrue(inside(p - (0, 0.05, 0), 0).any(), f"{n}: no floor under {p}")
+                    self.assertFalse(inside(p + (0, 0.08, 0), 0).any(), f"{n}: feet sunk in the floor at {p}")
+                    for h in (0.5, 1.0, 1.6):
+                        hit = np.flatnonzero(inside(p + (0, h, 0), np.array([0.22, 0, 0.22])))
+                        self.assertEqual([box[i]["at"] for i in hit], [], f"{n}: something solid at {p}")
 
     def test_four_pads_with_room_for_a_tern(self):
         import re
