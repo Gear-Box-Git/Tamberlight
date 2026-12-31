@@ -949,7 +949,7 @@ impl<S: Storage> Game<S> {
 
     /// A free hangar at Corrin, or a place to wait outside.
     fn berth(&self, item: ItemId, spec: &ShipSpec) -> Pose {
-        self.stand_on(0, item, spec).unwrap_or_else(|| self.berth_outside())
+        self.stand_on(0, item, spec).unwrap_or_else(|| self.berth_outside(spec))
     }
 
     /// Standing on a pad of a station that no other ship is on or has been promised.
@@ -1466,7 +1466,7 @@ impl<S: Storage> Game<S> {
         let spec = &self.specs[&model];
         let near = self.nearest_port(&s.state.pose).filter(|n| n.1 < TOW_NEAR).map(|n| n.0);
         let spot = near.into_iter().chain([0]).find_map(|i| Some((i, self.stand_on(i, item, spec)?)));
-        let (station, pose) = spot.unwrap_or_else(|| (0, self.berth_outside()));
+        let (station, pose) = spot.unwrap_or_else(|| (0, self.berth_outside(spec)));
         let mut state = ShipState::new(pose, spec);
         // Weight on its legs: only just touching, a light ship would hang there on its thrusters.
         state.pose.pos -= pose.up() * 0.05;
