@@ -96,6 +96,8 @@ class Part:
 	var nodes: Array[Node3D] = []
 	var origin: Vector3
 	var motions: Array[Motion] = []
+	## Wheels and legs that fold in behind doors: out of sight, and not drawn, while this stands at 0.
+	var behind: Mover
 
 
 var data: ShipData
@@ -345,6 +347,8 @@ func _pose(p: Part) -> void:
 	var t := Transform3D(Basis(q), at)
 	for n in p.nodes:
 		n.transform = t
+		if p.behind:
+			n.visible = p.behind.value > 0.001
 
 
 func _move_covers(seconds: float) -> void:
@@ -761,6 +765,17 @@ func _build_motions() -> void:
 		_parts[index[m.part]].motions.append(k)
 		if not g.parts.has(index[m.part]):
 			g.parts.append(index[m.part])
+	if _movers.has(&"gear"):  # on the Tern the legs are a fifth of the outside
+		var legs: Array[Part] = []
+		var doors := false
+		for i in _movers[&"gear"].parts:
+			var part := String(_parts[i].nodes[0].name)
+			doors = doors or part.begins_with("gear_door")
+			if part.begins_with("gear") and not part.contains("door"):  # the lever in the cockpit moves with them
+				legs.append(_parts[i])
+		if doors:
+			for p in legs:
+				p.behind = _movers[&"gear"]
 	for p in _parts:
 		_pose(p)
 	for i in 2:
