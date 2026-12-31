@@ -541,7 +541,7 @@ def dockside(k):
     L, ang = math.hypot(a-b, rise), -math.degrees(math.atan2(rise, a-b))
     n = np.array([0, math.sin(math.radians(-ang)), math.cos(math.radians(ang))])
     c = np.array([x, Y((a+b)/2), (LOW+UP)/2])
-    ship.solid(tuple(c-n*.06), (1.0, L, .12), rot("x", ang), "ramp")
+    ship.solid(tuple(c-n*.015), (1.0, L, .12), rot("x", ang), "ramp")          # a little proud, or feet sink into the treads
     cut = .48
     for xr in (st["x1"]+.0, st["x0"]-.04):
         # ends level with the rail you see, so there is room to turn between it and the bulkhead
