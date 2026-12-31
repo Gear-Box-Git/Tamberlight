@@ -18,14 +18,20 @@ const TERN_AABB := AABB(Vector3(-11.5, -3.0, -20), Vector3(23, 8.2, 40))
 const TERN_MAIN: Array[Vector3] = [Vector3(-1.05, 1.0, 20), Vector3(1.05, 1.0, 20), Vector3(-1.05, -1.0, 20), Vector3(1.05, -1.0, 20)]
 const TERN_LIFT: Array[Vector3] = [Vector3(-3.6, -2.6, -9), Vector3(3.6, -2.6, -9), Vector3(-4.2, -2.6, 9), Vector3(4.2, -2.6, 9)]
 const DUST_CEILING := 40.0
-const BILLOWS := [160, 340, 620]
-const SPARKS := [60, 130, 240]
-const STREAKS := [50, 100, 160]
+## Everything indexed by quality: 0 low, 1 medium, 2 high, 3 ultra.
+## Dust must hide the same amount at every level, or players would choose Low to see through it.
+## So fewer billows are made larger, and billow_density() makes up the rest.
+const BILLOWS := [240, 400, 620, 900]
+const BILLOW_SIZE := [1.3, 1.14, 1.0, 0.9]
+const SPARKS := [60, 130, 240, 360]
+const STREAKS := [50, 100, 160, 220]
+const PLUME_STEPS := [12, 18, 26, 40]
+const PLASMA_STEPS := [22, 34, 48, 72]
 
-## 0 low, 1 medium, 2 full. Low also turns heat shimmer off.
-@export_range(0, 2) var quality := 2:
+## 0 low, 1 medium, 2 high, 3 ultra. Low turns heat shimmer off; ultra lets engine light cast shadows.
+@export_range(0, 3) var quality := 2:
 	set(v):
-		quality = clampi(v, 0, 2)
+		quality = clampi(v, 0, 3)
 		if _ready_done:
 			_apply_quality()
 
@@ -393,8 +399,10 @@ func _apply_quality() -> void:
 	dust.amount = BILLOWS[quality]
 	sparks.amount = SPARKS[quality]
 	streaks.amount = STREAKS[quality]
-	_param(plumes, "steps", [12, 18, 26][quality])
-	_param(entry_plasma, "steps", [22, 34, 48][quality])
+	_param(plumes, "steps", PLUME_STEPS[quality])
+	_param(entry_plasma, "steps", PLASMA_STEPS[quality])
+	main_light.shadow_enabled = quality == 3
+	lift_light.shadow_enabled = quality == 3
 
 
 func _param(node: GeometryInstance3D, key: String, value: Variant) -> void:
@@ -559,9 +567,9 @@ func _update_dust(state: Dictionary, rho: float, delta: float) -> void:
 		pm.set_shader_parameter("source", at)
 		pm.set_shader_parameter("ring", ring)
 		pm.set_shader_parameter("push", lerpf(12.0, 34.0, dust_amount))
-		pm.set_shader_parameter("size", lerpf(5.0, 10.5, dust_amount))
+		pm.set_shader_parameter("size", lerpf(5.0, 10.5, dust_amount) * BILLOW_SIZE[quality])
 		_param(dust, "colour", pale)
-		_param(dust, "density", lerpf(0.10, 0.42, dust_amount))
+		_param(dust, "density", billow_density(lerpf(0.10, 0.42, dust_amount), quality))
 		dust.amount_ratio = clampf(0.25 + dust_amount, 0.1, 1.0)
 		dust.visibility_aabb = AABB(at + Vector3(-110, -10, -110), Vector3(220, 60, 220)).merge(AABB(Vector3(-110, -10, -110), Vector3(220, 60, 220)))
 		var radius := 34.0 + 22.0 * dust_amount
@@ -573,6 +581,12 @@ func _update_dust(state: Dictionary, rho: float, delta: float) -> void:
 		_param(dust_sheet, "colour", pale)
 	dust_sheet.visible = on
 	_dust_left = _run(dust, on, _dust_left, delta)
+
+
+## Thickness of one billow at this quality, so that all of them together block what high quality blocks.
+static func billow_density(at_high: float, level: int) -> float:
+	var share: float = BILLOWS[2] / (BILLOWS[level] * pow(BILLOW_SIZE[level], 2.0))
+	return 1.0 - pow(1.0 - at_high, share)
 
 
 static func _level(up: Vector3) -> Basis:

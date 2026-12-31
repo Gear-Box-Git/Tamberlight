@@ -3,8 +3,12 @@ extends Node3D
 ## Flight effects for every ship. Add one to the main scene: it finds the `Game` autoload by itself.
 ## When a ship's model is ready, call `fit(id, model)` so flames come out of the real nozzles.
 
+const SETTINGS := "res://ui/settings/quality.gd"
+
 static var current: VfxRoot
 
+## 0 low to 3 ultra, for ships here now and ships still to come.
+var quality := 2
 var ships: Dictionary[int, ShipVfx] = {}
 var steps := FootVfx.new()
 var _states: Dictionary[int, Dictionary] = {}
@@ -22,6 +26,7 @@ func _exit_tree() -> void:
 
 func _ready() -> void:
 	add_child(steps)
+	_follow_settings()
 	listen_to(get_node_or_null("/root/Game"))
 
 
@@ -42,13 +47,21 @@ func listen_to(game: Node) -> void:
 			_remove(id))
 
 
+## The player's "effects" setting. Looked up by path so effects still run without the interface.
+func _follow_settings() -> void:
+	if ResourceLoader.exists(SETTINGS):
+		var settings: GDScript = load(SETTINGS)
+		settings.call("follow", self, func() -> void: set_quality(int(settings.call("level", "effects"))))
+
+
 ## Uses the engine_*, panel_* and hull shapes of the finished model instead of the built-in Tern ones.
 func fit(id: int, model: Node3D) -> void:
 	if ships.has(id):
 		ships[id].setup(model)
 
 
-func set_quality(quality: int) -> void:
+func set_quality(level: int) -> void:
+	quality = clampi(level, 0, 3)
 	for id: int in ships:
 		ships[id].quality = quality
 
@@ -59,6 +72,7 @@ func _add(id: int) -> void:
 	var bare := Node3D.new()
 	v.add_child(bare)
 	v.setup(bare)
+	v.quality = quality
 	ships[id] = v
 	_states[id] = {}
 
