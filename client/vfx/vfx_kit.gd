@@ -1,0 +1,91 @@
+class_name VfxKit
+## Shared noise, meshes and small helpers. All textures are made here at run time.
+
+const DIR := "res://vfx/shaders/"
+
+static var _n2: ImageTexture
+static var _n3: ImageTexture3D
+static var _box: ArrayMesh
+
+
+static func noise2() -> Texture2D:
+	if _n2 == null:
+		var n := FastNoiseLite.new()
+		n.seed = 11
+		n.noise_type = FastNoiseLite.TYPE_PERLIN
+		n.frequency = 0.022
+		n.fractal_octaves = 5
+		var img := n.get_seamless_image(256, 256)
+		img.generate_mipmaps()
+		_n2 = ImageTexture.create_from_image(img)
+	return _n2
+
+
+static func noise3() -> Texture3D:
+	if _n3 == null:
+		var n := FastNoiseLite.new()
+		n.seed = 5
+		n.noise_type = FastNoiseLite.TYPE_PERLIN
+		n.frequency = 0.09
+		n.fractal_octaves = 3
+		var imgs := n.get_seamless_image_3d(48, 48, 48)
+		_n3 = ImageTexture3D.new()
+		_n3.create(imgs[0].get_format(), 48, 48, 48, false, imgs)
+	return _n3
+
+
+static func material(shader: String, params := {}) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load(DIR + shader + ".gdshader")
+	for k in params:
+		m.set_shader_parameter(k, params[k])
+	return m
+
+
+## Box with xy -1..1 and z 0..1, for plumes.
+static func plume_box() -> ArrayMesh:
+	if _box == null:
+		var b := BoxMesh.new()
+		b.size = Vector3(2, 2, 1)
+		var a := b.get_mesh_arrays()
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		for i in v.size():
+			v[i].z += 0.5
+		a[Mesh.ARRAY_VERTEX] = v
+		_box = ArrayMesh.new()
+		_box.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return _box
+
+
+static func quad(size := Vector2(2, 2)) -> QuadMesh:
+	var q := QuadMesh.new()
+	q.size = size
+	return q
+
+
+static func particles(amount: int, life: float, process: Material, draw: Material, mesh: Mesh, aabb: AABB) -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = maxi(amount, 1)
+	p.lifetime = life
+	p.local_coords = true
+	p.process_material = process
+	p.draw_pass_1 = mesh
+	p.material_override = draw
+	p.visibility_aabb = aabb
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	return p
+
+
+static func volume(mesh: Mesh, mat: Material) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	return m
+
+
+static func approach(from: float, to: float, seconds: float, delta: float) -> float:
+	var v := lerpf(from, to, 1.0 - exp(-delta / seconds))
+	return to if absf(v - to) < 0.0005 else v

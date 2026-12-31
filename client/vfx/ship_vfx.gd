@@ -1,0 +1,603 @@
+class_name ShipVfx
+extends Node3D
+## All flight effects of one ship. Add as a child of the ship model with no offset, call
+## setup(model) once, then update(state, delta) once a frame. Everything is hidden when idle.
+##
+## State keys, all optional: mode (0 work, 1 travel, 2 air, or the tl-core name), throttle, lift, gear, panels, flaps,
+## skin_temp (K), air_density (kg/m3), height (m, model origin above ground), speed (m/s),
+## velocity (ship axes), rcs_translate, rcs_rotate (right-hand turns about ship axes),
+## ground_colour, dusty (0-1), up (world up, for round planets). gear and flaps change nothing here:
+## flaps catch the entry glow by themselves because it follows the hull surface.
+##
+## Engine nodes: engine_* (exhaust along the node's +Z), engine_lift* (along its -Y), rcs_* (along
+## its +Z, or outward from the hull if the node is not turned). A mesh node is read by its bounds, so
+## its origin can be anywhere. Draw calls: 8 plus one a panel, 12 at most.
+
+const MAX_PANELS := 4
+const TERN_AABB := AABB(Vector3(-11.5, -3.0, -20), Vector3(23, 8.2, 40))
+const TERN_MAIN: Array[Vector3] = [Vector3(-1.05, 1.0, 20), Vector3(1.05, 1.0, 20), Vector3(-1.05, -1.0, 20), Vector3(1.05, -1.0, 20)]
+const TERN_LIFT: Array[Vector3] = [Vector3(-3.6, -2.6, -9), Vector3(3.6, -2.6, -9), Vector3(-4.2, -2.6, 9), Vector3(4.2, -2.6, 9)]
+const DUST_CEILING := 40.0
+const BILLOWS := [160, 340, 620]
+const SPARKS := [60, 130, 240]
+const STREAKS := [50, 100, 160]
+
+## 0 low, 1 medium, 2 full. Low also turns heat shimmer off.
+@export_range(0, 2) var quality := 2:
+	set(v):
+		quality = clampi(v, 0, 2)
+		if _ready_done:
+			_apply_quality()
+
+## Each engine: pos, dir (both ship axes), radius, kind (0 main, 1 lift, 2 thruster), node, power.
+var engines: Array[Dictionary] = []
+var panels: Array[MeshInstance3D] = []
+var hull_aabb := TERN_AABB
+var used_fallback := false
+
+var plumes: MultiMeshInstance3D
+var shimmer: MultiMeshInstance3D
+var entry_skin: MeshInstance3D
+var entry_plasma: MeshInstance3D
+var sparks: GPUParticles3D
+var streaks: GPUParticles3D
+var dust: GPUParticles3D
+var dust_sheet: MeshInstance3D
+var main_light: OmniLight3D
+var lift_light: OmniLight3D
+## World-space parent of the dust. Moved only by shift_origin() while dust is in the air.
+var anchor: Node3D
+
+## Current strengths after smoothing, 0-1.
+var throttle := 0.0
+var lift := 0.0
+var air := 0.0
+var entry := 0.0
+var dust_amount := 0.0
+var panel_heat := 0.0
+
+var _ready_done := false
+var _model: Node3D
+var _temp := 280.0
+var _head := Vector3.FORWARD
+var _travel := 0.0
+var _streak := 0.0
+var _plasma := 0.0
+var _flow := 0.0
+var _dust_left := 0.0
+var _spark_left := 0.0
+var _colour := Color(0.659, 0.443, 0.310)
+var _panel_mats: Array[ShaderMaterial] = []
+var _panel_clones: Array[BaseMaterial3D] = []
+var _panel_overlaid: Array[MeshInstance3D] = []
+var _own_panels: MeshInstance3D
+
+
+func setup(model: Node3D) -> void:
+	_clear()
+	_model = model
+	_find(model, Transform3D.IDENTITY)
+	hull_aabb = _bounds(model, Transform3D.IDENTITY, AABB(), true)
+	if hull_aabb.size.length() < 1.0:
+		hull_aabb = TERN_AABB
+	used_fallback = engines.filter(func(e: Dictionary) -> bool: return e.kind < 2).is_empty()
+	if used_fallback:
+		for p in TERN_MAIN:
+			_add_engine(p, Vector3.BACK, 0.8, 0, null)
+	if engines.filter(func(e: Dictionary) -> bool: return e.kind == 1).is_empty() and (used_fallback or _tern_sized()):
+		for p in TERN_LIFT:
+			_add_engine(p, Vector3.DOWN, 0.5, 1, null)
+	if engines.filter(func(e: Dictionary) -> bool: return e.kind == 2).is_empty():
+		_default_thrusters()
+	_build()
+	_ready_done = true
+	_apply_quality()
+	update({}, 0.0)
+
+
+## Call when the client moves its world origin: pass what was added to every world position.
+func shift_origin(offset: Vector3) -> void:
+	if anchor and anchor.is_inside_tree():
+		anchor.global_position += offset
+
+
+func update(state: Dictionary, delta: float) -> void:
+	if not _ready_done:
+		return
+	delta = clampf(delta, 0.0, 0.1)
+	var rho := maxf(float(state.get("air_density", 0.0)), 0.0)
+	var vel: Vector3 = state.get("velocity", Vector3.ZERO)
+	var speed := float(state.get("speed", vel.length()))
+	var mode: Variant = state.get("mode", 0)
+	throttle = VfxKit.approach(throttle, clampf(float(state.get("throttle", 0.0)), 0, 1), 0.14, delta)
+	lift = VfxKit.approach(lift, clampf(float(state.get("lift", 0.0)), 0, 1), 0.14, delta)
+	air = VfxKit.approach(air, 1.0 - exp(-rho / 0.2), 0.5, delta)
+	_travel = VfxKit.approach(_travel, 1.0 if str(mode) in ["1", "Travel"] else 0.0, 0.8, delta)
+	_temp = VfxKit.approach(_temp, float(state.get("skin_temp", 280.0)), 0.6, delta)
+	panel_heat = VfxKit.approach(panel_heat, clampf(float(state.get("panels", 0.0)), 0, 1), 1.6, delta)
+	_colour = _colour.lerp(state.get("ground_colour", Color(0.659, 0.443, 0.310)), 1.0 - exp(-delta / 0.5))
+	if vel.length_squared() > 1.0:
+		var to := vel.normalized()
+		# Halfway between opposite directions there is nothing to normalise, so jump.
+		_head = to if _head.dot(to) < -0.9 else _head.lerp(to, 1.0 - exp(-delta / 0.25)).normalized()
+	_update_plumes(state, delta)
+	_update_entry(rho, speed, delta)
+	_update_streaks(rho, speed, delta)
+	_update_dust(state, rho, delta)
+	_update_panels()
+
+
+## True when nothing is drawn.
+func is_idle() -> bool:
+	for n: Node3D in [plumes, shimmer, entry_skin, entry_plasma, sparks, streaks, dust, dust_sheet, main_light, lift_light]:
+		if n.visible:
+			return false
+	return panel_heat <= 0.002
+
+
+func particle_budget() -> int:
+	return dust.amount + sparks.amount + streaks.amount
+
+
+# --- finding parts ---------------------------------------------------------
+
+func _find(node: Node, xf: Transform3D) -> void:
+	for c in node.get_children():
+		if c == self or not c is Node3D:
+			continue
+		var x: Transform3D = xf * (c as Node3D).transform
+		var n := String(c.name).to_lower()
+		if n.begins_with("engine_lift"):
+			_engine_from(c, x, Vector3.DOWN, 1)
+		elif n.begins_with("engine_"):
+			_engine_from(c, x, Vector3.BACK, 0)
+		elif n.begins_with("rcs_"):
+			_engine_from(c, x, Vector3.ZERO, 2)
+		else:
+			if n.begins_with("panel_"):
+				_collect_panels(c)
+			_find(c, x)
+
+
+func _collect_panels(node: Node) -> void:
+	if node is MeshInstance3D and node.mesh and not panels.has(node):
+		panels.append(node)
+	for c in node.get_children():
+		_collect_panels(c)
+
+
+func _engine_from(node: Node3D, x: Transform3D, want: Vector3, kind: int) -> void:
+	var radius: float = [0.8, 0.5, 0.11][kind]
+	var pos := x.origin
+	var box := _bounds(node, Transform3D.IDENTITY, AABB(), true)
+	if node is MeshInstance3D and node.mesh:
+		box = node.mesh.get_aabb() if box.size == Vector3.ZERO else box.merge(node.mesh.get_aabb())
+	var dir := _exhaust(x.basis, want, kind, pos)
+	if box.size.length() > 0.05:
+		var b := x * box
+		var c := b.get_center()
+		# Centre of the face the gas leaves by.
+		pos = c + dir * (b.size * 0.5).dot(dir.abs())
+		var side := b.size * (Vector3.ONE - dir.abs())
+		var across := [side.x, side.y, side.z]
+		across.sort()
+		radius = clampf(across[1] * 0.5 * 0.92, 0.05, 6.0)
+	_add_engine(pos, dir, radius, kind, node)
+
+
+## A swivelled nozzle keeps its own axis. A node that carries some unrelated axis change does not.
+func _exhaust(b: Basis, want: Vector3, kind: int, pos: Vector3) -> Vector3:
+	b = b.orthonormalized()
+	if kind == 2:
+		if b.is_equal_approx(Basis.IDENTITY):
+			var out := Vector3(pos.x, pos.y, 0)
+			return Vector3(signf(pos.x), 0, 0) if absf(out.x) >= absf(out.y) and out.x != 0.0 else Vector3(0, -1.0 if pos.y < 0 else 1.0, 0)
+		return b.z
+	var own := b.z if kind == 0 else -b.y
+	return own if own.dot(want) > 0.5 or kind == 1 and own.dot(want) > -0.05 else want
+
+
+func _add_engine(pos: Vector3, dir: Vector3, radius: float, kind: int, node: Node3D) -> void:
+	var e := {"pos": pos, "dir": dir, "radius": radius, "kind": kind, "node": node, "power": 0.0, "rest": Transform3D.IDENTITY}
+	if node:
+		e.rest = _rel(node).affine_inverse()
+	engines.append(e)
+
+
+## Transform of a node in model axes, without needing the scene tree.
+func _rel(node: Node3D) -> Transform3D:
+	var x := Transform3D.IDENTITY
+	var n: Node = node
+	while n and n != _model:
+		if n is Node3D:
+			x = (n as Node3D).transform * x
+		n = n.get_parent()
+	return x
+
+
+func _bounds(node: Node, xf: Transform3D, box: AABB, first: bool) -> AABB:
+	for c in node.get_children():
+		if c == self or not c is Node3D or String(c.name).begins_with("col_"):
+			continue
+		var x: Transform3D = xf * (c as Node3D).transform
+		if c is MeshInstance3D and c.mesh:
+			var b: AABB = x * c.mesh.get_aabb()
+			box = b if first and box.size == Vector3.ZERO else box.merge(b)
+		box = _bounds(c, x, box, box.size == Vector3.ZERO)
+	return box
+
+
+func _tern_sized() -> bool:
+	return absf(hull_aabb.size.z - 40.0) < 5.0
+
+
+func _default_thrusters() -> void:
+	var c := hull_aabb.get_center()
+	var h := hull_aabb.size * 0.5
+	var w := minf(h.x, 2.8)
+	var t := minf(h.y, 2.8)
+	for z: float in [c.z - h.z * 0.80, c.z + h.z * 0.78]:
+		for s: float in [-1.0, 1.0]:
+			_add_engine(Vector3(c.x + s * w, c.y, z), Vector3(s, 0, 0), 0.11, 2, null)
+			_add_engine(Vector3(c.x + s * w * 0.6, c.y + t, z), Vector3.UP, 0.11, 2, null)
+			_add_engine(Vector3(c.x + s * w * 0.6, c.y - t, z), Vector3.DOWN, 0.11, 2, null)
+	for s: float in [-1.0, 1.0]:
+		_add_engine(Vector3(c.x + s * w, c.y, c.z - h.z * 0.78), Vector3.FORWARD, 0.11, 2, null)
+		_add_engine(Vector3(c.x + s * w, c.y, c.z + h.z * 0.80), Vector3.BACK, 0.11, 2, null)
+
+
+# --- building --------------------------------------------------------------
+
+func _clear() -> void:
+	for m in _panel_overlaid:
+		if is_instance_valid(m):
+			m.material_overlay = null
+	for c in get_children():
+		remove_child(c)
+		c.queue_free()
+	engines.clear()
+	panels.clear()
+	_panel_mats.clear()
+	_panel_clones.clear()
+	_panel_overlaid.clear()
+	_own_panels = null
+	_ready_done = false
+
+
+func _multi(count: int, mat: ShaderMaterial) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = VfxKit.plume_box()
+	mm.instance_count = count
+	mm.visible_instance_count = 0
+	var i := MultiMeshInstance3D.new()
+	i.multimesh = mm
+	i.material_override = mat
+	i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	i.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	i.custom_aabb = hull_aabb.grow(60.0)
+	return i
+
+
+func _build() -> void:
+	var n3 := VfxKit.noise3()
+	var n2 := VfxKit.noise2()
+	plumes = _multi(engines.size(), VfxKit.material("plume", {"noise3": n3}))
+	shimmer = _multi(2, VfxKit.material("shimmer", {"noise3": n3}))
+	(shimmer.material_override as ShaderMaterial).render_priority = -3
+
+	var box := BoxMesh.new()
+	box.size = hull_aabb.size + Vector3.ONE
+	var half := hull_aabb.size * 0.5
+	entry_skin = VfxKit.volume(box, VfxKit.material("entry_skin", {"noise3": n3, "half_size": box.size * 0.5,
+			"cabin": Vector3(minf(half.x, 2.7), half.y * 0.92, half.z * 0.97)}))
+	entry_skin.position = hull_aabb.get_center()
+	(entry_skin.material_override as ShaderMaterial).render_priority = -2
+	var unit := BoxMesh.new()
+	entry_plasma = VfxKit.volume(unit, VfxKit.material("entry_plasma", {"noise3": n3, "hull": _hull_axes()}))
+	entry_plasma.custom_aabb = AABB(Vector3.ONE * -0.6, Vector3.ONE * 1.2)
+
+	var wide := hull_aabb.grow(70.0)
+	sparks = VfxKit.particles(SPARKS[2], 0.8, VfxKit.material("p_stream", {"wrap": false, "box": _hull_axes(), "line_length": 2.6}),
+			VfxKit.material("streak", {"width": 0.045, "hot_kelvin": 1900.0, "gain": 1.6}), VfxKit.quad(Vector2(1, 1)), wide)
+	sparks.position = hull_aabb.get_center()
+	streaks = VfxKit.particles(STREAKS[2], 6.0, VfxKit.material("p_stream", {"wrap": true, "box": half + Vector3(9, 8, 25)}),
+			VfxKit.material("streak", {"width": 0.05}), VfxKit.quad(Vector2(1, 1)), wide)
+	streaks.explosiveness = 0.9
+	streaks.position = hull_aabb.get_center()
+
+	main_light = _light(26.0)
+	lift_light = _light(20.0)
+	var mid := Vector3.ZERO
+	var mains := engines.filter(func(e: Dictionary) -> bool: return e.kind == 0)
+	for e: Dictionary in mains:
+		mid += e.pos + e.dir * e.radius * 3.0
+	main_light.position = mid / maxf(mains.size(), 1)
+	lift_light.position = Vector3(hull_aabb.get_center().x, hull_aabb.position.y - 1.5, hull_aabb.get_center().z)
+
+	anchor = Node3D.new()
+	anchor.name = "GroundAnchor"
+	anchor.top_level = true
+	dust = VfxKit.particles(BILLOWS[2], 4.2, VfxKit.material("p_billow"),
+			VfxKit.material("puff", {"noise2": n2, "density": 0.4, "soft": 2.0}), VfxKit.quad(), AABB(Vector3(-140, -10, -140), Vector3(280, 70, 280)))
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(2, 2)
+	dust_sheet = VfxKit.volume(plane, VfxKit.material("dust_sheet", {"noise2": n2}))
+	(dust_sheet.material_override as ShaderMaterial).render_priority = -1
+	anchor.add_child(dust)
+	anchor.add_child(dust_sheet)
+
+	for n: Node3D in [plumes, shimmer, entry_skin, entry_plasma, sparks, streaks, main_light, lift_light]:
+		n.visible = false
+		add_child(n)
+	add_child(anchor)
+	for p: GPUParticles3D in [sparks, streaks, dust]:
+		p.emitting = false
+	dust.visible = false
+	dust_sheet.visible = false
+	_build_panels(n3)
+
+
+func _light(reach: float) -> OmniLight3D:
+	var l := OmniLight3D.new()
+	l.omni_range = reach
+	l.shadow_enabled = false
+	l.light_specular = 0.3
+	return l
+
+
+func _hull_axes() -> Vector3:
+	var h := hull_aabb.size * 0.5
+	return Vector3(minf(h.x, maxf(h.x * 0.5, 2.5)), h.y * 0.85, h.z * 1.01)
+
+
+func _build_panels(n3: Texture3D) -> void:
+	if panels.is_empty() and used_fallback:
+		# Tern wing tops, as light only.
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for s: float in [-1.0, 1.0]:
+			var q := PlaneMesh.new()
+			q.size = Vector2(3.0, 7.0)
+			st.append_from(q, 0, Transform3D(Basis.IDENTITY, Vector3(s * 5.4, -0.95, 10.0)))
+		_own_panels = VfxKit.volume(st.commit(), _panel_material(AABB(Vector3(-6.9, -1, 6.5), Vector3(13.8, 0, 7)), n3))
+		_own_panels.visible = false
+		add_child(_own_panels)
+		return
+	for i in panels.size():
+		var m := panels[i]
+		if i < MAX_PANELS and m.mesh.get_surface_count() == 1:
+			_panel_material(m.mesh.get_aabb(), n3)
+			_panel_overlaid.append(m)
+			continue
+		# Past the draw call budget, glow through a private copy of the panel's own material.
+		for s in m.mesh.get_surface_count():
+			var src := m.get_active_material(s) as BaseMaterial3D
+			if src:
+				var copy := src.duplicate() as BaseMaterial3D
+				copy.emission_enabled = true
+				copy.emission = Color.BLACK
+				m.set_surface_override_material(s, copy)
+				_panel_clones.append(copy)
+
+
+func _panel_material(box: AABB, n3: Texture3D) -> ShaderMaterial:
+	var across := Vector3.RIGHT if box.size.x >= box.size.z and box.size.x >= box.size.y else (Vector3.BACK if box.size.z >= box.size.y else Vector3.UP)
+	var m := VfxKit.material("panel_glow", {"noise3": n3, "across": across, "low": box.position, "size": box.size})
+	_panel_mats.append(m)
+	return m
+
+
+func _apply_quality() -> void:
+	dust.amount = BILLOWS[quality]
+	sparks.amount = SPARKS[quality]
+	streaks.amount = STREAKS[quality]
+	_param(plumes, "steps", [12, 18, 26][quality])
+	_param(entry_plasma, "steps", [22, 34, 48][quality])
+
+
+func _param(node: GeometryInstance3D, key: String, value: Variant) -> void:
+	(node.material_override as ShaderMaterial).set_shader_parameter(key, value)
+
+
+# --- per frame -------------------------------------------------------------
+
+func _update_plumes(state: Dictionary, delta: float) -> void:
+	var push: Vector3 = state.get("rcs_translate", Vector3.ZERO)
+	var turn: Vector3 = state.get("rcs_rotate", Vector3.ZERO)
+	var mm := plumes.multimesh
+	var n := 0
+	var centre := hull_aabb.get_center()
+	var heat := [AABB(), AABB()]
+	for e in engines:
+		var pos: Vector3 = e.pos
+		var dir: Vector3 = e.dir
+		if e.kind == 2:
+			# Gas goes one way, the ship the other.
+			var arm := (pos - centre).cross(-dir)
+			var want := maxf(push.dot(-dir), 0.0) + (maxf(turn.dot(arm.normalized()), 0.0) if arm.length() > 1.5 else 0.0)
+			want = clampf(want, 0, 1) if want > 0.05 else 0.0
+			e.power = VfxKit.approach(e.power, want, 0.03 if want > e.power else 0.09, delta)
+		else:
+			e.power = throttle if e.kind == 0 else lift
+		if e.power <= 0.002:
+			continue
+		if e.node and is_instance_valid(e.node):
+			var moved: Transform3D = _rel(e.node) * e.rest
+			pos = moved * pos
+			dir = (moved.basis * dir).normalized()
+		var p: float = e.power
+		var r: float = e.radius
+		var length: float
+		var width: float
+		var power: float
+		if e.kind == 2:
+			length = 15.0 * (0.6 + 0.4 * p)
+			width = 5.0
+			power = p * 0.8
+		else:
+			length = lerpf(30.0 * (0.35 + 0.65 * p) * (1.0 + 0.25 * _travel), 15.0 * (0.40 + 0.60 * p), air)
+			if e.kind == 1:
+				length *= 0.75
+			width = lerpf(6.5, 2.6, air)
+			power = smoothstep(0.0, 0.12, p) * (0.40 + 0.60 * p)
+			var g: int = e.kind
+			var tip := AABB(pos, Vector3.ZERO).expand(pos + dir * length * r * 1.25).grow(r * 1.6)
+			heat[g] = tip if heat[g].size == Vector3.ZERO else heat[g].merge(tip)
+		mm.set_instance_transform(n, Transform3D(_facing(dir).scaled_local(Vector3(width * r, width * r, length * r)), pos))
+		mm.set_instance_custom_data(n, Color(power, width, length, 1.0 if e.kind == 2 else 0.0))
+		n += 1
+	mm.visible_instance_count = n
+	plumes.visible = n > 0
+	if n > 0:
+		_param(plumes, "air", air)
+
+	var sh := shimmer.multimesh
+	var k := 0
+	if quality > 0 and air > 0.05:
+		for g in 2:
+			var b: AABB = heat[g]
+			if b.size == Vector3.ZERO:
+				continue
+			var c := b.get_center()
+			if g == 0:
+				sh.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3(b.size.x * 0.5, b.size.y * 0.5, b.size.z)), Vector3(c.x, c.y, b.position.z)))
+			else:
+				sh.set_instance_transform(k, Transform3D(_facing(Vector3.DOWN).scaled_local(Vector3(b.size.x * 0.5, b.size.z * 0.5, b.size.y)), Vector3(c.x, b.end.y, c.z)))
+			sh.set_instance_custom_data(k, Color(air * (throttle if g == 0 else lift * 0.7), 0, 0, 0))
+			k += 1
+	sh.visible_instance_count = k
+	shimmer.visible = k > 0
+
+	var tint := Color(0.80, 0.82, 1.0).lerp(Color(1.0, 0.66, 0.38), air)
+	main_light.visible = throttle > 0.01
+	main_light.light_color = tint
+	main_light.light_energy = throttle * lerpf(2.2, 3.0, air)
+	lift_light.visible = lift > 0.01
+	lift_light.light_color = tint
+	lift_light.light_energy = lift * lerpf(1.6, 2.4, air)
+
+
+## Basis whose +Z is dir.
+static func _facing(dir: Vector3) -> Basis:
+	var up := Vector3.UP if absf(dir.y) < 0.9 else Vector3.RIGHT
+	return Basis.looking_at(-dir, up)
+
+
+func _update_entry(rho: float, speed: float, delta: float) -> void:
+	# Entry happens in very thin air, so the test for air is on a log scale: none at 1e-7, full at 1e-5.
+	var gas := clampf((log(maxf(rho, 1e-9)) / log(10.0) + 7.0) / 2.0, 0.0, 1.0)
+	entry = 0.0 if gas <= 0.0 else VfxKit.approach(entry, gas * smoothstep(850.0, 950.0, _temp), 0.3, delta)
+	_plasma = VfxKit.approach(_plasma, entry * smoothstep(400.0, 1500.0, speed) * smoothstep(950.0, 1500.0, _temp), 0.3, delta) if entry > 0.0 else 0.0
+	entry_skin.visible = entry > 0.002
+	entry_plasma.visible = _plasma > 0.002
+	if entry_skin.visible:
+		_param(entry_skin, "heading", _head)
+		_param(entry_skin, "kelvin", _temp)
+		_param(entry_skin, "amount", entry)
+	if entry_plasma.visible:
+		var axes := _hull_axes()
+		var tail := lerpf(14.0, 38.0, _plasma)
+		var b := _facing(-_head)
+		# Hull extent as seen from each box axis.
+		var reach := Vector3((axes * b.x).length(), (axes * b.y).length(), (axes * b.z).length())
+		var size := Vector3(reach.x * 2 + 9, reach.y * 2 + 9, reach.z * 2 + tail * 1.5 + 4)
+		var at := -_head * (tail * 1.5 - 4.0) * 0.5
+		entry_plasma.transform = Transform3D(b.scaled_local(size), hull_aabb.get_center() + at)
+		_param(entry_plasma, "box_to_ship", b.scaled_local(size))
+		_param(entry_plasma, "box_offset", at)
+		_param(entry_plasma, "heading", _head)
+		_param(entry_plasma, "kelvin", _temp)
+		_param(entry_plasma, "amount", _plasma)
+		_param(entry_plasma, "tail", tail)
+	var hot := _plasma > 0.25
+	if hot:
+		var pm := sparks.process_material as ShaderMaterial
+		pm.set_shader_parameter("flow", -_head * 75.0)
+		_param(sparks, "hot_kelvin", clampf(_temp + 150.0, 1300.0, 2000.0))
+		sparks.amount_ratio = clampf(_plasma, 0.1, 1.0)
+	_spark_left = _run(sparks, hot, _spark_left, delta)
+
+
+func _update_streaks(rho: float, speed: float, delta: float) -> void:
+	var want := (1.0 - exp(-rho / 0.15)) * smoothstep(60.0, 260.0, speed)
+	_streak = VfxKit.approach(_streak, want, 0.6, delta)
+	var on := _streak > 0.01
+	if on:
+		var pm := streaks.process_material as ShaderMaterial
+		# Real speed past 160 m/s only aliases, so the lines get longer instead.
+		pm.set_shader_parameter("flow", -_head * minf(speed, 160.0))
+		pm.set_shader_parameter("line_length", clampf(speed / 32.0, 2.0, 11.0))
+		_param(streaks, "colour", Color(_colour.lerp(Color(0.86, 0.85, 0.83), 0.65), 0.20 * _streak))
+	streaks.visible = on
+	streaks.emitting = on
+
+
+func _update_dust(state: Dictionary, rho: float, delta: float) -> void:
+	var height := maxf(float(state.get("height", 1.0e6)), 0.0)
+	var dusty := clampf(float(state.get("dusty", 1.0)), 0, 1)
+	var up: Vector3 = state.get("up", Vector3.UP)
+	up = up.normalized() if up.length_squared() > 0.01 else Vector3.UP
+	var here := global_transform if is_inside_tree() else Transform3D.IDENTITY
+	# Main engines count for more the further they point at the ground.
+	var aim := maxf((here.basis.z).normalized().dot(-up), 0.0)
+	var thrust := maxf(lift, throttle * (0.25 + 0.75 * aim))
+	var near := clampf(1.0 - height / DUST_CEILING, 0.0, 1.0)
+	var want := 0.0 if rho <= 0.0 else pow(near, 0.75) * smoothstep(0.03, 0.6, thrust) * (1.0 - exp(-rho / 0.12)) * dusty
+	dust_amount = VfxKit.approach(dust_amount, want, 0.35, delta) if height < DUST_CEILING and rho > 0.0 else 0.0
+	var on := dust_amount > 0.01
+	var ground := here.origin - up * height
+	if on:
+		if not dust.visible and is_inside_tree():
+			anchor.global_transform = Transform3D(_level(up), ground)
+		var at := anchor.global_transform.affine_inverse() * ground if is_inside_tree() else Vector3.ZERO
+		# Fine dust in the air is paler than the ground it came from.
+		var pale := _colour.lerp(Color(0.74, 0.66, 0.57), 0.4)
+		var ring := 6.5 + height * 0.30
+		var pm := dust.process_material as ShaderMaterial
+		pm.set_shader_parameter("source", at)
+		pm.set_shader_parameter("ring", ring)
+		pm.set_shader_parameter("push", lerpf(12.0, 34.0, dust_amount))
+		pm.set_shader_parameter("size", lerpf(5.0, 10.5, dust_amount))
+		_param(dust, "colour", pale)
+		_param(dust, "density", lerpf(0.10, 0.42, dust_amount))
+		dust.amount_ratio = clampf(0.25 + dust_amount, 0.1, 1.0)
+		dust.visibility_aabb = AABB(at + Vector3(-110, -10, -110), Vector3(220, 60, 220)).merge(AABB(Vector3(-110, -10, -110), Vector3(220, 60, 220)))
+		var radius := 34.0 + 22.0 * dust_amount
+		dust_sheet.transform = Transform3D(Basis.from_scale(Vector3(radius, 1, radius)), at + Vector3(0, 0.25, 0))
+		_flow += delta * lerpf(0.5, 1.1, dust_amount)
+		_param(dust_sheet, "flow", fmod(_flow, 1.0))
+		_param(dust_sheet, "ring", ring / radius)
+		_param(dust_sheet, "amount", dust_amount)
+		_param(dust_sheet, "colour", pale)
+	dust_sheet.visible = on
+	_dust_left = _run(dust, on, _dust_left, delta)
+
+
+static func _level(up: Vector3) -> Basis:
+	var side := Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT
+	var x := up.cross(side).normalized()
+	return Basis(x, up, x.cross(up))
+
+
+func _update_panels() -> void:
+	var on := panel_heat > 0.002
+	for m in _panel_mats:
+		m.set_shader_parameter("heat", panel_heat)
+	for i in _panel_overlaid.size():
+		if is_instance_valid(_panel_overlaid[i]):
+			_panel_overlaid[i].material_overlay = _panel_mats[i] if on else null
+	for c in _panel_clones:
+		c.emission = Color(0.9, 0.16, 0.025) * (panel_heat * panel_heat)
+	if _own_panels:
+		_own_panels.visible = on
+
+
+## Stops a particle system, then hides it once the last particle is gone. Returns seconds left.
+func _run(p: GPUParticles3D, on: bool, left: float, delta: float) -> float:
+	left = p.lifetime * 1.1 if on else maxf(left - delta, 0.0)
+	if p.emitting != on:
+		p.emitting = on
+	p.visible = left > 0.0
+	return left
