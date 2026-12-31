@@ -8,7 +8,9 @@ version = "0.0.1"
 
 [workspace.dependencies]
 tl-core = { path = "crates/tl-core" }
+tl-ledger = { path = "crates/tl-ledger" }
 glam = { version = "0.30", features = ["serde"] }
+ron = "0.10"
 serde = { version = "1", features = ["derive"] }
 
 [profile.dev.package."*"]

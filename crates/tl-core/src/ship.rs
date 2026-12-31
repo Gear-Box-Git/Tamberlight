@@ -25,22 +25,30 @@ pub struct PilotInput {
     pub panels_open: bool,
     /// Hold the ship up on thrust (VTOL). Burns more fuel than wings.
     pub lift_engines: bool,
+    /// Extra main thrust for more fuel and heat.
+    pub boost: bool,
     pub assists: Assists,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Assists {
     /// Damp unwanted drift.
     pub hold_velocity: bool,
     pub limit_g: bool,
     pub prevent_stall: bool,
     pub autoland: bool,
+    /// Keep the present speed without holding the throttle.
+    pub cruise: bool,
+    /// Gentler controls near the ground.
+    pub landing: bool,
+    /// Metres per second. 0 is off.
+    pub speed_limit: f64,
 }
 
 impl Default for Assists {
     /// New players start with the easy settings on.
     fn default() -> Self {
-        Self { hold_velocity: true, limit_g: true, prevent_stall: true, autoland: false }
+        Self { hold_velocity: true, limit_g: true, prevent_stall: true, autoland: false, cruise: false, landing: true, speed_limit: 0.0 }
     }
 }
 
@@ -49,6 +57,8 @@ impl Default for Assists {
 pub struct ShipVisible {
     pub mode: FlightMode,
     pub throttle: f32,
+    /// Lift engine output, 0..=1.
+    pub lift: f32,
     /// 0 stowed, 1 fully out.
     pub gear: f32,
     pub panels: f32,
@@ -56,4 +66,17 @@ pub struct ShipVisible {
     pub flaps: [f32; 2],
     /// Hottest part of the hull, kelvin.
     pub skin_temp: f32,
+}
+
+/// What only the people flying the ship are told, for prediction and cockpit screens.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ShipOwn {
+    /// Kilograms left.
+    pub fuel: f32,
+    pub fuel_max: f32,
+    /// Separate emergency landing reserve, kilograms.
+    pub reserve: f32,
+    /// Heat held in the ship's systems, 0..=1 of what it can take.
+    pub heat: f32,
+    pub stalling: bool,
 }
