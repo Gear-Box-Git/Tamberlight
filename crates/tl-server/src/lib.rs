@@ -9,6 +9,7 @@ pub mod game;
 pub mod host;
 pub mod make;
 pub mod marks;
+pub mod cases;
 pub mod mining;
 pub mod preview;
 mod save;
