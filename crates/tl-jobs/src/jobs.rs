@@ -155,6 +155,8 @@ pub struct Jobs<S> {
     /// `Ledger::reloads` when the rest was last read.
     loaded: Option<u64>,
     offer_all: bool,
+    /// The last day clients were topped up.
+    topped_up: u64,
 }
 
 impl<S: Storage> Jobs<S> {
@@ -173,6 +175,7 @@ impl<S: Storage> Jobs<S> {
             notices: Vec::new(),
             loaded: None,
             offer_all: false,
+            topped_up: 0,
         };
         j.ready()?;
         j.notices.clear();
@@ -252,7 +255,7 @@ impl<S: Storage> Jobs<S> {
         self.content.def(&job.def).map(|d| d.steps.as_slice()).unwrap_or_default()
     }
 
-    /// Also offers work that is not open yet, for tests and for trying things out.
+    /// Also offers work that is not open yet, or needs more trust, for tests and for trying things out.
     pub fn offer_all(&mut self, yes: bool) {
         self.offer_all = yes;
     }
@@ -301,7 +304,7 @@ impl<S: Storage> Jobs<S> {
             .filter(|(key, d)| {
                 let busy = self.jobs.values().any(|j| j.leader == who && j.def == **key);
                 let funded = d.paid_by_mint || self.ledger.credits(npc_account(&d.client)) >= d.pay;
-                let ready = (d.open || self.offer_all) && p.trust(&d.client) >= d.trust;
+                let ready = self.offer_all || (d.open && p.trust(&d.client) >= d.trust);
                 ready && !busy && funded && !(d.once && done(key)) && d.after.as_ref().is_none_or(|a| done(a))
             })
             .map(|(key, _)| Offer { id: self.offer_id(key, who, p), def: key.clone() })
@@ -523,7 +526,24 @@ impl<S: Storage> Jobs<S> {
             self.give_up(job, Closed::Expired, now, &mut c);
             self.save(tx, c)?;
         }
+        self.top_up(now / 86_400)?;
         self.update_deals(now)
+    }
+
+    /// Gives clients their daily money, once a day.
+    fn top_up(&mut self, day: u64) -> Result<(), JobError> {
+        if self.topped_up == day {
+            return Ok(());
+        }
+        let due: Vec<_> = self.content.clients.iter().map(|(key, c)| (npc_account(key), c.credits, c.daily)).collect();
+        for (who, most, daily) in due {
+            let amount = daily.min(most - self.ledger.credits(who));
+            if amount > 0 {
+                self.ledger.apply(TxId(derive_id("client.day", &[who.0, day.into()])), &Entry::credits(Holder::wallet(MINT), Holder::wallet(who), amount))?;
+            }
+        }
+        self.topped_up = day;
+        Ok(())
     }
 
     pub(crate) fn give_up(&self, mut job: Job, how: Closed, now: u64, c: &mut Change) {

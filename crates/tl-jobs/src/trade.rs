@@ -1,10 +1,10 @@
 //! Trade between players: sending money, swapping face to face, stalls and standing orders. Every
 //! sale is one transaction, so a lost connection leaves both sides whole.
 
-use crate::{contracts::{deal_id, refund}, jobs::Change, Ctx, ItemKind, JobError, Jobs, Notice};
+use crate::{contracts::{deal_id, refund}, jobs::Change, Ctx, ItemInfo, ItemKind, JobError, Jobs, Notice};
 use serde::{Deserialize, Serialize};
 use tl_core::{msg::Refusal, AccountId, ItemId, TxId};
-use tl_ledger::{derive_id, Entry, Holder, Outcome, Place, Storage};
+use tl_ledger::{derive_id, Asset, Entry, Holder, LedgerError::NotHeld, Outcome, Place, Storage, MINT, SCRAP};
 
 /// New accounts can give away this much a day, counting goods at their usual value. It slows down
 /// cheats and money sellers.
@@ -15,6 +15,11 @@ pub const MOST_SWAPPED: usize = 24;
 pub const MOST_ORDERED: u32 = 200;
 /// A standing order takes crates at least this sound, of 1000.
 pub const SOUND: u16 = 900;
+
+/// The id of the crate that a [`Jobs::pack`] request made.
+pub fn crate_id(tx: TxId) -> ItemId {
+    ItemId(derive_id("pack", &[tx.0]))
+}
 
 /// For sale at a stall. The item waits behind the counter.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -161,7 +166,6 @@ impl<S: Storage> Jobs<S> {
 
     /// As `save`, but if the ledger finds too little money, the player hears that.
     fn save_sale(&mut self, tx: TxId, c: Change) -> Result<Outcome, JobError> {
-        use tl_ledger::{Asset, LedgerError::NotHeld};
         match self.save(tx, c) {
             Err(JobError::Ledger(NotHeld { asset: Asset::Credits, .. })) => Err(Refusal::NotEnoughMoney.into()),
             other => other,
@@ -213,6 +217,57 @@ impl<S: Storage> Jobs<S> {
         self.save_sale(ctx.tx, c)
     }
 
+    /// Fills one crate from a player's own loose goods, such as ore, at a site or aboard a ship. The
+    /// crate stands where the goods were. Its id comes from the request.
+    pub fn pack(&mut self, ctx: Ctx, who: AccountId, good: &str, at: Place) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let site = match &at {
+            Place::Site(s) => Some(s.clone()),
+            Place::Ship(_) => None,
+            _ => return Err(Refusal::TooFar.into()),
+        };
+        let kg = self.crate_kg(good)?;
+        let item = crate_id(ctx.tx);
+        let mut c = Change::with(ctx.records);
+        let here = Holder::new(who, at);
+        c.entries.extend(Entry::transfer(here.clone(), Holder::wallet(SCRAP), Asset::Bulk(good.to_owned()), kg));
+        c.entries.extend(Entry::item(Holder::wallet(MINT), here, item));
+        c.items.insert(item, Some(ItemInfo::new(ItemKind::Crate { good: good.to_owned(), job: None })));
+        if let Some(site) = site {
+            c.notices.push(Notice::CrateAppeared { item, good: good.to_owned(), site });
+        }
+        self.save(ctx.tx, c)
+    }
+
+    /// Empties a crate into loose goods where it stands. What was ruined is lost. A crate that owes a
+    /// share must be sold as it is.
+    pub fn unpack(&mut self, ctx: Ctx, who: AccountId, item: ItemId) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let at = self.own(who, item)?;
+        let info = &self.items[&item];
+        let ItemKind::Crate { good, .. } = &info.kind else { return Err(Refusal::Invalid.into()) };
+        if info.share.is_some() || !matches!(at.place, Place::Site(_) | Place::Ship(_)) {
+            return Err(Refusal::NotAllowed.into());
+        }
+        let kg = self.crate_kg(good)? * i64::from(info.condition) / 1000;
+        let mut c = Change::with(ctx.records);
+        c.entries.extend(Entry::item(at.clone(), Holder::wallet(SCRAP), item));
+        if kg > 0 {
+            c.entries.extend(Entry::transfer(Holder::wallet(MINT), at, Asset::Bulk(good.clone()), kg));
+        }
+        c.items.insert(item, None);
+        c.notices.push(Notice::CrateGone { item });
+        self.save(ctx.tx, c)
+    }
+
+    fn crate_kg(&self, good: &str) -> Result<i64, JobError> {
+        Ok((self.content.goods.get(good).ok_or(Refusal::Invalid)?.crate_mass_kg.round() as i64).max(1))
+    }
+
     /// Sells an item to a shop, which must already have agreed the price. `buyer` pays from its
     /// wallet and gets the item at `place`.
     pub fn sell_to_shop(&mut self, ctx: Ctx, seller: AccountId, item: ItemId, buyer: AccountId, place: Place, price: i64) -> Result<Outcome, JobError> {
@@ -244,7 +299,7 @@ impl<S: Storage> Jobs<S> {
         let mut c = Change::with(ctx.records);
         self.allow(&mut c, seller, self.worth(item) - price, ctx.now)?;
         c.entries.extend(Entry::item(at, Holder::new(seller, Place::Store(site.clone())), item));
-        c.items.insert(item, self.items.get(&item).map(|i| crate::ItemInfo { listed: true, ..i.clone() }));
+        c.items.insert(item, self.items.get(&item).map(|i| ItemInfo { listed: true, ..i.clone() }));
         c.notices.push(Notice::CrateGone { item });
         c.listings.insert(deal_id(ctx.tx), Some(Listing { seller, item, site, price }));
         self.save(ctx.tx, c)
@@ -279,7 +334,7 @@ impl<S: Storage> Jobs<S> {
         }
         let mut c = Change::with(ctx.records);
         c.entries.extend(Entry::item(Holder::new(who, Place::Store(l.site.clone())), Holder::new(who, Place::Site(l.site.clone())), l.item));
-        c.items.insert(l.item, self.items.get(&l.item).map(|i| crate::ItemInfo { listed: false, ..i.clone() }));
+        c.items.insert(l.item, self.items.get(&l.item).map(|i| ItemInfo { listed: false, ..i.clone() }));
         c.listings.insert(id, None);
         self.put_out(l.item, &l.site, &mut c);
         self.save(ctx.tx, c)

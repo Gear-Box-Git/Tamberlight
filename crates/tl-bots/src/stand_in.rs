@@ -309,7 +309,7 @@ impl Server {
                     self.event(GameEvent::CrateDamaged { id, condition: f32::from(condition) / 1000.0 });
                 }
                 Notice::Reloaded => screens.fill(true),
-                Notice::CrateAppeared { .. } | Notice::CrateGone { .. } => {}
+                Notice::CrateAppeared { .. } | Notice::CrateGone { .. } | Notice::Setup { .. } => {}
             }
         }
         for (slot, wanted) in screens.into_iter().enumerate() {

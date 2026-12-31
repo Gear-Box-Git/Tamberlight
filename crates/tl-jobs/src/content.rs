@@ -51,8 +51,15 @@ pub struct Site {
 #[serde(deny_unknown_fields)]
 pub struct Client {
     pub name: String,
-    /// What it starts with when a server is first set up.
+    /// What it starts with when a server is first set up, and the most it is topped up to.
     pub credits: i64,
+    /// New money it gets each day until it has `credits` again: what it earns from people the game does
+    /// not simulate. This caps how much new money its jobs can bring into the world.
+    #[serde(default)]
+    pub daily: i64,
+    /// Who speaks for it: a file name in `data/characters`.
+    #[serde(default)]
+    pub boss: Option<String>,
     /// Another client, who thinks a little less of you for every job you do for this one.
     #[serde(default)]
     pub rival: Option<String>,
@@ -428,6 +435,32 @@ fn read_lines(dir: &Path) -> Result<BTreeMap<String, Line>, ContentError> {
     Ok(all)
 }
 
+/// The hand-written sites, and every place and spot that characters and residents know.
+fn read_sites(data: &Path) -> Result<BTreeMap<String, Site>, ContentError> {
+    #[derive(Deserialize)]
+    struct SharedPlace {
+        id: String,
+        name: String,
+        spots: Vec<String>,
+    }
+    let mut sites: BTreeMap<String, Site> = read(&data.join("jobs/sites.ron"))?;
+    for p in read::<Vec<SharedPlace>>(&data.join("characters/setting/places.ron"))? {
+        // Towers and ship facts call the big station `corrin`.
+        let station = if p.id == "corrin_ring" { "corrin".to_owned() } else { p.id.clone() };
+        for spot in &p.spots {
+            let mut name = spot.replace('_', " ");
+            name[..1].make_ascii_uppercase();
+            let site = Site { name: format!("{name}, {}", p.name), station: station.clone() };
+            sites.entry(format!("{}.{spot}", p.id)).or_insert(site);
+        }
+        sites.entry(p.id).or_insert(Site { name: p.name, station });
+    }
+    Ok(sites)
+}
+
+/// Worlds with air or clouds to fly in.
+pub const BODIES: [&str; 4] = ["oru", "sill", "hale", "ondra"];
+
 impl Content {
     /// `data` is the repository's `data` folder.
     pub fn load(data: &Path) -> Result<Self, ContentError> {
@@ -445,7 +478,7 @@ impl Content {
         let people = ron_files(&data.join("characters"))?.iter().filter_map(|f| f.file_stem().map(|s| s.to_string_lossy().into_owned())).collect();
         let c = Self {
             goods: read_all(&data.join("goods"))?,
-            sites: read(&jobs_dir.join("sites.ron"))?,
+            sites: read_sites(data)?,
             clients: read(&jobs_dir.join("clients.ron"))?,
             new_player: read(&jobs_dir.join("new_player.ron"))?,
             lines: read_lines(&data.join("dialogue"))?,
@@ -467,8 +500,8 @@ impl Content {
             }
         }
         for (key, c) in &self.clients {
-            if c.credits < 0 {
-                return Err(format!("client {key}: negative credits"));
+            if c.credits < 0 || c.daily < 0 || c.boss.as_ref().is_some_and(|b| !self.people.contains(b)) {
+                return Err(format!("client {key}: negative credits or an unknown boss"));
             }
         }
         let n = &self.new_player;
@@ -567,6 +600,7 @@ impl Content {
             let fine = match &s.goal {
                 Goal::Enter(site) => self.sites.contains_key(site),
                 Goal::Clearance(p) | Goal::Leave(p) | Goal::Land(p) => ports.contains(&p.as_str()),
+                Goal::Air(body) => BODIES.contains(&body.as_str()),
                 Goal::Do(_, target, n) => known(target) && (*n > 0 || contract),
                 _ => true,
             };
@@ -584,8 +618,9 @@ impl Content {
         }
         if let Some(s) = &j.score {
             let ordered = s.tiers.windows(2).all(|w| w[0].1 > w[1].1 && (if s.lower_is_better { w[0].0 < w[1].0 } else { w[0].0 > w[1].0 }));
-            if s.tiers.is_empty() || !ordered || s.tiers.iter().any(|t| t.1 > 100) || s.tiers.last().is_some_and(|t| t.1 <= s.otherwise) {
-                return bad("score tiers must go from best to worst, 100 percent at most");
+            // The best result earns exactly the pay on the board.
+            if s.tiers.first().is_none_or(|t| t.1 != 100) || !ordered || s.tiers.last().is_some_and(|t| t.1 <= s.otherwise) {
+                return bad("score tiers must go from best to worst, starting at 100 percent");
             }
         }
         if j.steps.iter().map(|s| u32::from(s.worth)).sum::<u32>() > 90 {

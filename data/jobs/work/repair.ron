@@ -1,0 +1,27 @@
+// Repair: find the fault, shut off power, cut out the part, fit a new one and test it.
+{
+    "repair_loose_tiles": (
+        title: "Three loose tiles",
+        summary: "A hauler lost heat tiles on the way in. Fit three new ones before it flies again.",
+        work: Repair,
+        grade: Beginner,
+        ships: ["tern"],
+        client: "repair_dock",
+        danger: None,
+        from: "corrin_ring.repair_dock",
+        to: "corrin_ring.repair_dock",
+        pay: 900,
+        expires_minutes: 120,
+        setup: [
+            (tag: "belly", what: "ship_wren_worn", at: "corrin_ring.repair_dock"),
+            (tag: "tile", what: "heat_tile_gap", at: "corrin_ring.repair_dock", count: 3),
+        ],
+        mishaps: [(when: Break, what: "tile", loses: 10, warning: "Each new tile you crack costs a tenth of the pay.")],
+        steps: [
+            (goal: Do(Find, "tile", 3), title: "Find the bare spots", hint: "Walk under the belly with the scan head. Bare spots show warm."),
+            (goal: Do(Fit, "tile", 3), title: "Fit three new tiles", hint: "Press each one flat and hold until the edge light turns green."),
+            (goal: Do(Test, "belly", 1), title: "Test the belly", hint: "Pass the scan head over the whole patch once."),
+            (goal: Do(Report, "rosa", 1), title: "Tell Rosa it is done", hint: "She is by the parts counter."),
+        ],
+    ),
+}

@@ -48,6 +48,7 @@ fn a_new_player_gets_one_tern_and_one_start_however_often_they_log_in() {
     for reserved in [MINT, SCRAP, npc_account("vantry.clinic")] {
         assert_eq!(refused(j.new_player(reserved)), Refusal::NotAllowed);
     }
+    j.offer_all(false);
     let offers: Vec<_> = j.offers(ANN).into_iter().map(|o| o.def).collect();
     assert_eq!(offers, [FIRST], "a new player sees only the first delivery");
     assert!(j.offers(AccountId(5)).is_empty());
@@ -215,6 +216,7 @@ fn giving_up_returns_the_cargo_and_loses_the_deposit() {
 fn the_jobs_screen_shows_offers_then_the_job() {
     let (_, mut j) = fresh();
     j.new_player(ANN).unwrap();
+    j.offer_all(false);
     let GameEvent::Jobs { offers, active, balance } = j.screen(ANN) else { panic!() };
     assert_eq!((offers.len(), active.len(), balance), (1, 0, 1500));
     assert_eq!((offers[0].key.as_str(), offers[0].pay), (FIRST, 2400));
@@ -261,6 +263,7 @@ fn work_done_is_paid_however_the_job_ends() {
         |j, job| j.update(job.expires.unwrap()).unwrap(),
     ];
     // Three of four crates, no deposit back. The last one is also 30% short for being late.
+    let clients: i64 = content().clients.values().map(|c| c.credits).sum();
     for (end, pay) in endings.iter().zip([2325, 2325, 1627]) {
         let (mut j, job, ship) = hauling();
         load_all(&mut j, &job, ship, "x");
@@ -270,7 +273,7 @@ fn work_done_is_paid_however_the_job_ends() {
         end(&mut j, &job);
         assert_eq!(j.ledger().credits(ANN), 3900 - 300 + pay);
         assert_eq!(j.player(ANN).unwrap().done.get(FILTERS), None);
-        assert_eq!(j.ledger_mut().audit().unwrap().credits, 2_000_000 * 2 + 3900);
+        assert_eq!(j.ledger_mut().audit().unwrap().credits, clients + 3900);
     }
 }
 
@@ -462,4 +465,87 @@ fn bad_data_is_caught_when_loading() {
     break_it(|c| drop(c.lines.remove("fd_load")));
     break_it(|c| drop(c.lines.remove("tower_vantry_queue")));
     break_it(|c| c.goods.get_mut("air_filters").unwrap().ruin_knock = f64::NAN);
+    const TILES: &str = "repair_loose_tiles";
+    break_it(|c| c.jobs.get_mut(TILES).unwrap().setup.clear());
+    break_it(|c| c.jobs.get_mut(TILES).unwrap().steps.last_mut().unwrap().optional = true);
+    break_it(|c| c.jobs.get_mut(TILES).unwrap().mishaps[0].loses = 0);
+    break_it(|c| c.jobs.get_mut(TILES).unwrap().crates = 2);
+    break_it(|c| c.jobs.get_mut(TILES).unwrap().steps[0].goal = Goal::Air("mars".into()));
+    break_it(|c| c.contracts.get_mut("contract_haul").unwrap().steps.reverse());
+    break_it(|c| c.clients.get_mut("harrow").unwrap().rival = Some("nobody".into()));
+}
+
+#[test]
+fn work_that_is_not_open_is_not_offered() {
+    let (_, mut j) = fresh();
+    j.new_player(ANN).unwrap();
+    assert!(j.offers(ANN).iter().any(|o| !j.content().jobs[&o.def].open));
+    j.offer_all(false);
+    assert!(j.offers(ANN).iter().all(|o| j.content().jobs[&o.def].open));
+}
+
+#[test]
+fn mishaps_skipped_extras_and_scores_lower_the_pay() {
+    let mut c = content();
+    let tiles = c.jobs.get_mut("repair_loose_tiles").unwrap();
+    tiles.steps[2].optional = true;
+    tiles.steps[2].worth = 20;
+    tiles.score = Some(Score { what: "Time, seconds".into(), lower_is_better: true, tiers: vec![(60, 100), (90, 50)], otherwise: 10 });
+    c.check().unwrap();
+    // (new tiles broken, tested as well, time) and the pay out of 900.
+    for (broken, tested, time, pay) in [(0, true, Some(60), 900), (2, true, Some(60), 720), (0, false, Some(60), 720), (1, false, Some(61), 315), (0, true, None, 90), (10, true, Some(1), 0)] {
+        let mut j = Jobs::open(tl_ledger::Ledger::open(MemoryStorage::new()).unwrap(), c.clone()).unwrap();
+        j.offer_all(true);
+        j.new_player(ANN).unwrap();
+        let job = accept(&mut j, ANN, "repair_loose_tiles");
+        let before = j.ledger().credits(ANN);
+        let mut did = |verb, what, n| j.did(ctx(&format!("{verb:?} {what} {n}")), ANN, None, verb, what, n).unwrap();
+        did(Verb::Fit, "tile", 1);
+        did(Verb::Find, "tile", 3);
+        if broken > 0 {
+            did(Verb::Break, "tile", broken);
+        }
+        did(Verb::Fit, "tile", 2);
+        if tested {
+            did(Verb::Test, "belly", 1);
+        }
+        if let Some(t) = time {
+            j.score(ctx("time"), job.id, t).unwrap();
+        }
+        j.did(ctx("report"), ANN, Some(job.id), Verb::Report, "rosa", 1).unwrap();
+        assert!(j.job(job.id).is_none());
+        assert_eq!(j.ledger().credits(ANN) - before, pay, "{broken} {tested} {time:?}");
+        j.ledger_mut().audit().unwrap();
+    }
+}
+
+#[test]
+fn clients_remember_and_rivals_mind() {
+    let (_, mut j) = fresh();
+    j.new_player(ANN).unwrap();
+    j.new_player(BOB).unwrap();
+    play(&mut j, ANN, "first_delivery").unwrap();
+    let clinic = |j: &Jobs<MemoryStorage>, who| j.player(who).unwrap().trust.get("vantry.clinic").cloned().unwrap_or_default();
+    assert_eq!(clinic(&j, ANN).why.last().unwrap().0, Why::GoodWork);
+    let good = clinic(&j, ANN).points;
+    let job = accept(&mut j, ANN, FILTERS);
+    j.abandon(ctx("quit"), ANN, job.id).unwrap();
+    assert!(clinic(&j, ANN).points < good);
+    assert_eq!(clinic(&j, ANN).why.last().unwrap().0, Why::Quit);
+    assert_eq!(clinic(&j, BOB), Standing::default());
+}
+
+#[test]
+fn clients_get_new_money_daily_but_never_more_than_they_started_with() {
+    let (_, mut j) = fresh();
+    j.new_player(ANN).unwrap();
+    play(&mut j, ANN, "first_delivery").unwrap();
+    play(&mut j, ANN, FILTERS).unwrap();
+    let clinic = tl_ledger::npc_account("vantry.clinic");
+    let full = j.content().clients["vantry.clinic"].credits;
+    assert!(j.ledger().credits(clinic) < full);
+    for day in [1, 1, 2] {
+        j.update(day * 86_400).unwrap();
+        assert_eq!(j.ledger().credits(clinic), full);
+    }
 }
