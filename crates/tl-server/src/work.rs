@@ -11,9 +11,9 @@ use tl_core::{
     msg::{GameEvent, Refusal},
     AccountId, EntityId, FrameId, ItemId, Pose, TxId,
 };
-use tl_jobs::{Area, Content, Ctx, Fact, Goal, ItemKind, JobError, Jobs, Notice};
-use tl_ledger::{Outcome, Place as Held, RecordChange, Storage};
-use tl_sim::place::{Block, Nearest, Place};
+use tl_jobs::{Area, Content, Ctx, Fact, Goal, ItemKind, JobError, Jobs, Notice, Verb};
+use tl_ledger::{derive_id, Outcome, Place as Held, RecordChange, Storage};
+use tl_sim::place::{crate_block, Block, Nearest, Place};
 
 pub const KIND_CRATE: &str = "crate_at";
 
@@ -129,7 +129,7 @@ pub struct Crate {
 
 impl Crate {
     fn block(&self) -> Block {
-        block(&self.pose, self.edge)
+        crate_block(&self.pose, self.edge)
     }
 }
 
@@ -184,6 +184,10 @@ impl Work {
     pub fn crates(&self) -> impl Iterator<Item = (EntityId, &Crate)> + '_ {
         self.crates.iter().map(|(id, c)| (*id, c))
     }
+    /// Those nobody is carrying, as people bump into them, and the frame each is in.
+    pub fn solid(&self) -> impl Iterator<Item = (FrameId, Block)> + '_ {
+        self.crates.values().filter(|c| c.held.is_none()).map(|c| (c.pose.frame, c.block()))
+    }
     pub fn get(&self, id: EntityId) -> Option<&Crate> {
         self.crates.get(&id)
     }
@@ -209,6 +213,9 @@ impl Work {
         let c = self.crates.get(&id).ok_or(Refusal::Gone)?;
         let me = around.person(who).filter(|_| around.hands_free(who)).ok_or(Refusal::NotAllowed)?;
         self.reaches(around, &me, middle(&c.pose, c.edge), &c.pose)?;
+        if jobs.content().goods.get(&c.good).is_some_and(|g| !g.by_hand) {
+            return Err(Refusal::NotAllowed.into());
+        }
         // Where it was, in case the server stops while it is in someone's hands.
         ctx.records.push(record(c.item, &c.pose, false, around));
         jobs.pick_up(ctx, who, c.item)?;
@@ -236,7 +243,9 @@ impl Work {
                 let hold = around.hold(ship).ok_or(Refusal::NotAllowed)?;
                 self.reaches(around, &me, middle(&pose, edge), &pose)?;
                 let pose = if strap { self.bay(ship, hold, &pose, edge) } else { self.on_deck(hold, &pose, edge) }.ok_or(Refusal::NoSpace)?;
-                self.put_aboard(jobs, around, ctx, who, id, pose, strap, hold.bays.len())
+                let now = ctx.now;
+                self.put_aboard(jobs, around, ctx, who, id, pose, strap, hold.bays.len())?;
+                if strap { self.stowed(jobs, who, id, now) } else { Ok(()) }
             }
             // Nothing stays put in open space.
             FrameId::System => Err(Refusal::NotAllowed.into()),
@@ -303,6 +312,14 @@ impl Work {
             ItemKind::Crate { job, .. } => Some(jobs.job((*job)?)?.to.clone()),
             _ => None,
         }
+    }
+
+    /// Tells the job that a crate of its own is strapped down. Each crate counts once, however often.
+    fn stowed<S: Storage>(&self, jobs: &mut Jobs<S>, who: AccountId, id: EntityId, now: u64) -> Result<(), JobError> {
+        let Some(item) = self.crates.get(&id).map(|c| c.item) else { return Ok(()) };
+        let Some(ItemKind::Crate { good, job: Some(job) }) = jobs.item(item).map(|i| i.kind.clone()) else { return Ok(()) };
+        let tx = TxId(derive_id("stowed", &[job.into(), item.0]));
+        jobs.did(Ctx::new(tx, now), who, Some(job), Verb::Stow, &good, 1).map(drop)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -431,6 +448,17 @@ impl Work {
         Ok(())
     }
 
+    /// Gives bodies to crates that came from another server, where their records say.
+    pub fn take_in<S: Storage>(&mut self, jobs: &mut Jobs<S>, around: &impl Around, next_id: &mut u64, items: &[ItemId]) -> Result<(), JobError> {
+        let rows: HashMap<String, Vec<u8>> = jobs.ledger_mut().records(KIND_CRATE)?.into_iter().collect();
+        for item in items {
+            self.gone.remove(item);
+            let saved = rows.get(&key(*item)).and_then(|b| serde_json::from_slice::<Saved>(b).ok());
+            self.sync(jobs, around, next_id, *item, saved.as_ref());
+        }
+        Ok(())
+    }
+
     /// After a restart nobody is there to hold anything, so carried crates go down where they were
     /// last known to be. Call after the first `reload`. One that fails does not hold up the rest.
     pub fn drop_all<S: Storage>(&mut self, jobs: &mut Jobs<S>, around: &impl Around, now: u64) -> Result<(), JobError> {
@@ -459,11 +487,13 @@ impl Work {
     fn sync<S: Storage>(&mut self, jobs: &Jobs<S>, around: &impl Around, next_id: &mut u64, item: ItemId, saved: Option<&Saved>) {
         let Some(ItemKind::Crate { good, job }) = jobs.item(item).map(|i| &i.kind) else { return };
         let old = self.id_of(item);
-        let edge = jobs.content().goods.get(good).map_or(0.6, |g| g.crate_edge_m);
+        let edge = jobs.content().crate_edge(good);
         let known = saved.and_then(|s| Some((restore(s, around)?, s.strapped)));
         let known = known.or_else(|| old.map(|id| (self.crates[&id].pose, self.crates[&id].strapped)));
         let leader = job.and_then(|j| jobs.job(j)).map(|j| j.leader);
-        let near = leader.and_then(|who| around.person(who));
+        // Bought goods have no job, so they come out near whoever owns them.
+        let owner = jobs.ledger().holder(item).map(|h| h.owner);
+        let near = leader.or(owner).and_then(|who| around.person(who));
         let place = jobs.ledger().holder(item).map(|h| h.place.clone());
         let body = match place {
             Some(Held::Hands(who)) => {
@@ -635,9 +665,6 @@ fn in_hands(person: &Pose) -> Pose {
 }
 fn middle(pose: &Pose, edge: f64) -> DVec3 {
     pose.pos + pose.up() * edge * 0.5
-}
-fn block(pose: &Pose, edge: f64) -> Block {
-    Block { at: middle(pose, edge), half: DVec3::splat(edge * 0.5), rot: pose.rot, point: None }
 }
 /// From a point to the side of a box, or 0 inside it.
 fn gap(b: &Block, at: DVec3) -> f64 {

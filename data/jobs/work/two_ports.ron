@@ -1,0 +1,151 @@
+// Work between Corrin Ring and Vantry, the two ports that are built. `trial: true` offers it only on a
+// server started with `--preview trade`. Every step here is one the server can see, which
+// crates/tl-server/tests/deals.rs checks.
+{
+    // Hauling
+
+    "hauling_food_by_the_tonne": (
+        title: "Food for the Ring",
+        summary: "Nothing grows on Corrin Ring. Fly six tonnes of food up from Vantry. The dock hands do the lifting.",
+        work: Hauling, grade: Beginner, trial: true, ships: ["tern"],
+        client: "corrin.canteen", danger: Low,
+        good: "food_tonne", crates: 6, from: "vantry.pad", to: "corrin.freight",
+        pay: 2100, damage_loses: 60, after: "first_delivery",
+        steps: [
+            (goal: Load, title: "Have 6 tonnes loaded", hint: "Open the shop from the job board, choose Job cargo and have it loaded."),
+            (goal: Clearance("vantry"), title: "Call the tower", hint: "Ask for permission to leave before the engines are warm."),
+            (goal: Leave("vantry"), title: "Leave Vantry", hint: "The ship is heavy now. Give the engines time to lift her."),
+            (goal: Burn, title: "Start the long burn", hint: "Line up with the marker, open the heat panels, then go."),
+            (goal: Land("corrin"), title: "Land at Corrin", hint: "Slow down early. Six tonnes take longer to stop."),
+            (goal: Deliver, title: "Hand over the food", hint: "Open the shop, choose Job cargo and have it unloaded."),
+        ],
+    ),
+    "hauling_twenty_tonnes_of_plate": (
+        title: "Twenty tonnes of hull plate",
+        summary: "Vantry is mending its landing pads and needs steel. This fills the hold of a Tern nearly to the limit.",
+        work: Hauling, grade: Skilled, trial: true, ships: ["tern"],
+        client: "vantry.council", danger: Medium,
+        good: "hull_plate_tonne", crates: 20, from: "corrin.freight", to: "vantry.pad",
+        pay: 5200, deposit: 800, due_minutes: 90, late_loses: 25, damage_loses: 40, after: "first_delivery",
+        steps: [
+            (goal: Load, title: "Have 20 tonnes loaded", hint: "Open the shop from the job board, choose Job cargo and have it loaded."),
+            (goal: Clearance("corrin"), title: "Call the tower", hint: "Ask for permission to leave before the engines are warm."),
+            (goal: Leave("corrin"), title: "Leave Corrin", hint: "Push gently. She will not stop quickly with this much steel aboard."),
+            (goal: Burn, title: "Start the long burn", hint: "Line up with the marker, open the heat panels, then go."),
+            (goal: Air("oru"), title: "Come down through the air", hint: "A heavy ship sinks fast. Come in shallow and start to slow down high up."),
+            (goal: Land("vantry"), title: "Land at Vantry", hint: "Keep the lift engines ready long before you reach the pad."),
+            (goal: Deliver, title: "Hand over the steel", hint: "Open the shop, choose Job cargo and have it unloaded."),
+        ],
+    ),
+    "hauling_ice_before_noon": (
+        title: "Ice before noon",
+        summary: "The Ice Bar has run out on the hottest day of the year. Carry eight blocks aboard, strap them down and hurry.",
+        work: Hauling, grade: Skilled, trial: true, ships: ["tern"],
+        client: "ice_bar", danger: Low,
+        good: "core_ice", crates: 8, from: "corrin.freight", to: "vantry.pad",
+        pay: 4300, deposit: 300, due_minutes: 40, late_loses: 60, damage_loses: 80, after: "first_delivery",
+        steps: [
+            (goal: Load, title: "Carry 8 blocks aboard", hint: "They wait by the freight lift. Put the first ones at the front of the hold."),
+            (goal: Do(Stow, "core_ice", 8), title: "Strap down every block", hint: "Choose strap it down when you set a block on the deck."),
+            (goal: Leave("corrin"), title: "Leave Corrin", hint: "Call the tower, then lift off."),
+            (goal: Burn, title: "Start the long burn", hint: "Line up with the marker, open the heat panels, then go."),
+            (goal: Air("oru"), title: "Come down through the air", hint: "Close the heat panels and follow the guide line."),
+            (goal: Land("vantry"), title: "Land at Vantry", hint: "Call the tower for a pad and put the gear down."),
+            (goal: Deliver, title: "Set the ice down by the pad", hint: "Set all 8 down on the landing pad. The bar sends a cart."),
+        ],
+    ),
+
+    // Courier
+
+    "courier_letters_down": (
+        title: "The Vantry post",
+        summary: "One sack of letters from the Ring to the clinic in Vantry, whose desk doubles as the post office.",
+        work: Courier, grade: Beginner, trial: true, ships: ["tern"],
+        client: "hiring_hall", danger: None,
+        good: "mail_sack", crates: 1, from: "corrin.hangar", to: "vantry.clinic",
+        pay: 900, due_minutes: 60, late_loses: 30, damage_loses: 30, after: "first_delivery",
+        steps: [
+            (goal: Load, title: "Take the mail aboard", hint: "The sack is in your hangar."),
+            (goal: Leave("corrin"), title: "Leave Corrin", hint: "Call the tower, then lift off."),
+            (goal: Air("oru"), title: "Come down through the air", hint: "Close the heat panels and follow the guide line."),
+            (goal: Land("vantry"), title: "Land at Vantry", hint: "Call the tower for a pad and put the gear down."),
+            (goal: Deliver, title: "Leave it at the clinic desk", hint: "Walk down the street and set the sack on the marked square."),
+        ],
+    ),
+    "courier_blood_run": (
+        title: "Blood for the clinic",
+        summary: "A miner needs blood within half an hour. After that the clinic must send for another pilot, and you are not paid.",
+        work: Courier, grade: Skilled, trial: true, ships: ["tern"],
+        client: "vantry.clinic", danger: Medium,
+        good: "blood_plasma", crates: 2, from: "corrin.hangar", to: "vantry.clinic",
+        pay: 3900, damage_loses: 100, expires_minutes: 32, after: "first_delivery",
+        steps: [
+            (goal: Load, title: "Take both boxes aboard", hint: "They are in your hangar. Every second counts from now."),
+            (goal: Do(Stow, "blood_plasma", 2), title: "Strap both boxes down", hint: "Choose strap it down when you set a box on the deck."),
+            (goal: Clearance("corrin"), title: "Call the tower", hint: "Ask for permission to leave. A fine would cost you time as well."),
+            (goal: Leave("corrin"), title: "Leave Corrin", hint: "Lift off and follow the lights out."),
+            (goal: Air("oru"), title: "Come down through the air", hint: "Fast is good. Broken boxes are not."),
+            (goal: Land("vantry"), title: "Land at Vantry", hint: "Take the pad you are given. Every pad is close to the street."),
+            (goal: Deliver, title: "Run to the clinic", hint: "Set both boxes on the marked square."),
+        ],
+    ),
+    "courier_samples_up": (
+        title: "Samples for the Ring",
+        summary: "The clinic has taken samples that only the laboratory on the Ring can read. They break easily.",
+        work: Courier, grade: Beginner, trial: true, ships: ["tern"],
+        client: "vantry.clinic", danger: Low,
+        good: "sample_cores", crates: 2, from: "vantry.clinic", to: "corrin.freight",
+        pay: 1900, due_minutes: 60, late_loses: 20, damage_loses: 100, after: "first_delivery",
+        steps: [
+            (goal: Load, title: "Carry both cases to your ship", hint: "They stand in the clinic, at the end of the street."),
+            (goal: Do(Stow, "sample_cores", 2), title: "Strap both cases down", hint: "Choose strap it down when you set a case on the deck."),
+            (goal: Leave("vantry"), title: "Leave Vantry", hint: "Call the tower, then lift off."),
+            (goal: Burn, title: "Start the long burn", hint: "Line up with the marker, open the heat panels, then go."),
+            (goal: Land("corrin"), title: "Land at Corrin", hint: "Set her down softly. The cases feel every knock."),
+            (goal: Deliver, title: "Bring them to the freight lift", hint: "Set both cases down by the lift."),
+        ],
+    ),
+
+    // Trading. The pay comes on top of what the goods earn.
+
+    "trading_tea_for_the_tea_house": (
+        title: "Tea for the tea house",
+        summary: "Tea is cheap on the Ring and dear in Vantry. Buy ten tonnes up here and sell them down there.",
+        work: Trading, grade: Beginner, trial: true, ships: ["tern"],
+        client: "tea_house", danger: Low, from: "corrin.freight", to: "vantry.pad", pay: 900,
+        steps: [
+            (goal: Do(Buy, "tea_and_coffee", 10000), title: "Buy 10 tonnes of tea and coffee", hint: "Open the shop from the job board and have it put in your ship."),
+            (goal: Leave("corrin"), title: "Leave Corrin", hint: "Call the tower, then lift off."),
+            (goal: Air("oru"), title: "Come down through the air", hint: "Close the heat panels and follow the guide line."),
+            (goal: Land("vantry"), title: "Land at Vantry", hint: "Call the tower for a pad and put the gear down."),
+            (goal: Do(Sell, "tea_and_coffee", 10000), title: "Sell it in Vantry", hint: "Open the shop, choose What you have and sell it. The price drops a little with every crate."),
+        ],
+    ),
+    "trading_water_for_the_ring": (
+        title: "Water for the Ring",
+        summary: "Vantry has wells and the Ring has none. Buy twelve tonnes of water and sell them up there.",
+        work: Trading, grade: Beginner, trial: true, ships: ["tern"],
+        client: "harbour_board", danger: Low, from: "vantry.pad", to: "corrin.freight", pay: 1100,
+        steps: [
+            (goal: Do(Buy, "drinking_water", 12000), title: "Buy 12 tonnes of water", hint: "Open the shop at the port and have it put in your ship."),
+            (goal: Leave("vantry"), title: "Leave Vantry", hint: "The ship is heavy now. Give the engines time to lift her."),
+            (goal: Burn, title: "Start the long burn", hint: "Line up with the marker, open the heat panels, then go."),
+            (goal: Land("corrin"), title: "Land at Corrin", hint: "Slow down early. Twelve tonnes take longer to stop."),
+            (goal: Do(Sell, "drinking_water", 12000), title: "Sell it on the Ring", hint: "Open the shop, choose What you have and sell it."),
+        ],
+    ),
+    "trading_two_kinds_of_cold": (
+        title: "Two kinds of cold",
+        summary: "The clinic wants medicine and ice from the same ship. Buy both on the Ring and sell both in Vantry before the ice melts.",
+        work: Trading, grade: Skilled, trial: true, ships: ["tern"],
+        client: "vantry.clinic", danger: Low, from: "corrin.freight", to: "vantry.pad", pay: 3000,
+        due_minutes: 45, late_loses: 50, after: "first_delivery",
+        steps: [
+            (goal: Do(Buy, "cold_medicine", 2000), title: "Buy 2 tonnes of cold medicine", hint: "It costs a lot. Check what you can afford before you sign."),
+            (goal: Do(Buy, "core_ice", 6000), title: "Buy 6 tonnes of core ice", hint: "Have it put in your ship with the medicine."),
+            (goal: Land("vantry"), title: "Land at Vantry", hint: "Call the tower for a pad and put the gear down."),
+            (goal: Do(Sell, "cold_medicine", 2000), title: "Sell the medicine", hint: "Open the shop and choose What you have."),
+            (goal: Do(Sell, "core_ice", 6000), title: "Sell the ice", hint: "Do this before the time runs out."),
+        ],
+    ),
+}

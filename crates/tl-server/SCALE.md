@@ -14,13 +14,13 @@ Scenes are `battle` (everyone's ship within 5 km), `hall` (everyone on foot on o
 
 ## Numbers so far
 
-31 December 2026, in one shared 4-core cloud container. Everyone flies or walks all the time. There is no shooting yet, no computer-run ships and no saving in the first table.
+31 December 2026, in one shared 4-core cloud container. Everyone flies or walks all the time. There are no computer-run ships, and no saving in the first table.
 
 | The world alone, mean ms a tick | Before | After |
 |---|---|---|
 | 500 in one battle | 40.6 | 8.6 |
 | 500 in groups of ten | 15.0 | 3.8 |
-| 100 on foot in one place | 14.0 | 4.5 |
+| 100 on foot in one place at Vantry, with walls hiding people | 14.0 | 6.7 |
 
 | 500 real connections in one battle | Before | After |
 |---|---|---|
@@ -29,6 +29,8 @@ Scenes are `battle` (everyone's ship within 5 km), `hall` (everyone on foot on o
 | Sent to each player, from the world-alone test | 1,014 kbit/s | 497 kbit/s |
 
 The clients ran on the same four cores as the server, over a connection inside the computer. So these say the program can keep up. They do not say that a real network card, a home line or 500 people behaving like people can.
+
+With the ship combat branch and everybody holding the trigger, 500 connections still get 30 ticks a second, for 1.24 processors. Combat news comes to about 54 kbit/s and 72 shots a second for each player. That battle makes about 1,100 shots a second; `hear.rs` tells each player only of those near them, at them or by them, and a few of the rest.
 
 Saving 500 ships and players takes 4.4 ms, 6.4 at worst, on this container's disk. It happens every ten seconds.
 
@@ -47,8 +49,14 @@ Saving 500 ships and players takes 4.4 ms, 6.4 at worst, on this container's dis
 
 ## What is never sent
 
-People and crates inside a shut ship, except the pilot from within 200 m. Ships behind a moon. Things added with `Sight::add_hidden`, except to those who found them. Not yet covered: people behind the walls of buildings.
+People and crates inside a shut ship, except the pilot from within 200 m. Ships behind a moon. Things added with `Sight::add_hidden`, except to those who found them. People and crates behind the walls and shut doors of a building, by the `opaque` lists in the place files (`walls.rs`).
+
+Walls err towards showing: someone is hidden only if no step, jump or lean by either of them in the next moment could bring them into view. At Vantry, of random pairs with a wall between them, about 6 in 10 are hidden, and none of 2,900 pairs in plain view.
 
 ## Several servers
 
-`crates/tl-match` decides which shard each player goes to, reunites groups, opens copies of crowded halls, and refuses to let anyone change shard, or log out and back in, to escape a fight, stolen cargo or a bounty. It has the rules and their tests only. Nothing runs several servers yet, so no player meets it.
+`crates/tl-match` decides which shard each player goes to, reunites groups, opens copies of crowded halls, and refuses to let anyone change shard, or log out and back in, to escape a fight, stolen cargo or a bounty. It has the rules and their tests only.
+
+Each server has its own save. `Game::pack` and `Game::unpack` (`travel.rs`) take a group out of one and put it into another, with their credits, ships, cargo, jobs and places. `tl_ledger::parcel` makes sure that a crash on either side at any point loses and doubles nothing. Players can only go while their ships stand on the ground, and those who are on a job together or have a deal between them go together.
+
+Still missing: a program in front that knows which server each player is on, sends them there and carries the parcels. So no player meets any of this yet. A module that saves its own records about a player, such as crafting or bases, must also add them to `Game::pack` before it is used with several servers.

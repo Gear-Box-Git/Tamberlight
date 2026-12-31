@@ -9,8 +9,8 @@ If Windows asks about network access for tamberlight-server, say yes only if you
 want friends to join your game. Playing alone stays on this computer.
 
 What works: choose Single player on the title screen and fly the Tern near Corrin Ring.
-You start in the pilot's seat, in a hangar. You can get up, walk about, and sit
-back down.
+You start in your flat, beside the hangar. Go out of the door, board the Tern and
+take the pilot's seat. A saved game goes on from where you left it.
 
   Shift, Ctrl       engines up, engines down
   X                 engines off

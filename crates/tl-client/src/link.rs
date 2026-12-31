@@ -112,6 +112,8 @@ pub struct HostedOptions {
     pub solo: bool,
     /// Other computers can join, at the usual port.
     pub open: bool,
+    /// New players start in the pilot's seat instead of at home.
+    pub seated: bool,
     /// Unfinished features to switch on, by the server's names for them.
     pub previews: Vec<String>,
 }
@@ -136,6 +138,7 @@ impl Hosted {
         let open = options.open && !options.solo;
         let (port, bind) = if open { (DEFAULT_PORT, "0.0.0.0") } else { (0, "127.0.0.1") };
         command.args(["--port", &port.to_string(), "--bind", bind, "--with-parent", "--save"]).arg(folder.join("world")).arg("--data").arg(data);
+        command.args(["--start", if options.seated { "seat" } else { "flat" }]);
         if options.solo {
             command.arg("--solo");
         }

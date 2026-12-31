@@ -122,16 +122,3 @@ fn dead_engine_glides_end_well_on_a_salt_flat() {
     }
     assert_eq!(tried, 4, "not enough salt flats found");
 }
-
-#[test]
-fn from_the_end_of_a_burn_to_the_pad_is_quick() {
-    let world = World::tamber();
-    let pad = vantry(&world);
-    let spec = ShipSpec::tern();
-    // Where the burn from the ring lets go: high above the town, or to one side of it.
-    for range in [0.0, 30_000.0, 80_000.0] {
-        let f = fly(&world, start(&pad, &spec, 0.6, range, 94_000.0, 0.0), &spec, 0, 1500.0);
-        let miss = f.ship.pose.pos.distance(pad.pos);
-        eprintln!("{range}: {:.0} s, hull {:.3}, miss {miss:.1}, fuel {:.0}", f.seconds, f.ship.hull, f.ship.fuel);
-    }
-}

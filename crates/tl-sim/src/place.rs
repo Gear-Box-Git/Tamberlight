@@ -2,6 +2,7 @@
 
 use glam::{DQuat, DVec3};
 use serde::Deserialize;
+use tl_core::Pose;
 
 /// One `client/assets/places/<name>.ron`. Everything is in the place's own frame.
 #[derive(Clone, Debug, Deserialize)]
@@ -11,6 +12,10 @@ pub struct Place {
     pub points: Vec<Point>,
     pub spawns: Vec<Spawn>,
     pub volumes: Vec<Volume>,
+    /// Flat pieces of wall, floor and shut door that nobody can see through anywhere, facing along
+    /// their own Z. Files built before these were worked out have none.
+    #[serde(default)]
+    pub opaque: Vec<Block>,
 }
 
 /// A solid box.
@@ -24,6 +29,11 @@ pub struct Block {
     pub rot: DQuat,
     /// Moves with this door or lift.
     pub point: Option<String>,
+}
+
+/// A crate whose underside has its middle at `pose`, with sides this long.
+pub fn crate_block(pose: &Pose, edge: f64) -> Block {
+    Block { at: pose.pos + pose.up() * edge * 0.5, half: DVec3::splat(edge * 0.5), rot: pose.rot, point: None }
 }
 
 /// Something to use: a door, lift, seat, bed or terminal.

@@ -5,6 +5,7 @@ extends Node3D
 ## player sees the same thing. Place adds one of these by itself; call Place.run_to(seconds) every frame.
 
 const BODIES := "res://assets/character/"
+const WEAR := {"work": "work_", "dray": "suit_dray_"}  ## What each outfit's files start with.
 const ACCEL := 1.6  ## Metres per second, each second, when setting off and stopping.
 const TURN := 1.0  ## Seconds to turn round on the spot.
 const NEAR := 90.0  ## People further than this are taken away again.
@@ -56,10 +57,10 @@ func _make(w: Dictionary) -> Node3D:
 	rig.set_ground_probe(_floor.bind(w))
 	_move({"rig": rig, "pose": w.pose, "plan": w.plan}, 0.0)
 	add_child(rig)
-	if not rig.set_look(BODIES + body + ".glb", BODIES + "suit_dray_" + body + ".glb" if w.spec.suit != null else "", false):
+	if not rig.set_look(BODIES + body + ".glb", BODIES + WEAR[w.spec.wear] + body + ".glb", false):
 		push_warning("resident: " + rig.get_error())
 	rig.set_light_layer(Place.INDOOR_LAYER if _rooms._indoors(w.pose.at) else 1)
-	_dress(rig, w.spec.suit)
+	_dress(rig, w.spec.dye)
 	return rig
 
 
@@ -82,9 +83,9 @@ func _floor(from: Vector3, delta: Vector3, w: Dictionary) -> Dictionary:
 static var _paint: Dictionary = {}
 
 
-## Everyone wears the same make of suit, so dye the cloth. Small parts cast no shadow: every lamp that
+## Everyone wears one of two outfits, so dye the cloth. Small parts cast no shadow: every lamp that
 ## casts one would draw them all again.
-func _dress(rig: Node3D, suit: Variant) -> void:
+func _dress(rig: Node3D, dye: String) -> void:
 	for m: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
 		for i in m.mesh.get_surface_count():
 			var old := m.mesh.surface_get_material(i) as BaseMaterial3D
@@ -92,12 +93,12 @@ func _dress(rig: Node3D, suit: Variant) -> void:
 				continue
 			if i == 0 and old.resource_name in ["eyes", "brows", "lashes", "hair", "skin_hands", "suit_visor"]:
 				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			if suit == null or old.resource_name != "suit":
+			if old.resource_name != "suit":
 				continue
-			var key := [old, suit]
+			var key := [old, dye]
 			if not _paint.has(key):
 				var dyed := old.duplicate() as BaseMaterial3D
-				dyed.albedo_color = old.albedo_color * Color(suit as String)
+				dyed.albedo_color = Color(dye)
 				_paint[key] = dyed
 			m.set_surface_override_material(i, _paint[key])
 

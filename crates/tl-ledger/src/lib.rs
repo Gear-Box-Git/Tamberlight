@@ -8,9 +8,10 @@
 
 pub mod conformance;
 mod ledger;
+pub mod parcel;
 mod storage;
 mod types;
 
 pub use ledger::{Audit, Ledger, LedgerError};
 pub use storage::{Batch, Fault, MemoryStorage, Outcome, RecordChange, Storage, StorageError, TxRecord};
-pub use types::{derive_id, npc_account, Asset, Entry, Holder, ParseError, Place, MINT, SCRAP};
+pub use types::{derive_id, npc_account, Asset, Entry, Holder, ParseError, Place, AWAY, MINT, SCRAP};
