@@ -2307,8 +2307,8 @@ def export(s, lv):
     base = dict(pbrMetallicRoughness=dict(baseColorTexture={"index": tex[0]}, metallicRoughnessTexture={"index": tex[2]}),
                 normalTexture={"index": tex[1]}, occlusionTexture={"index": tex[2]})
     dyed = dict(base, pbrMetallicRoughness=dict(base["pbrMetallicRoughness"], baseColorFactor=[*TINT, 1.]), doubleSided=True) if TINT else base
+    # Others dye the suit by the name of its material: keep it one, called "suit".
     mats = {"suit": g.material("suit", **dyed),
-            "cloth": g.material("suit_cloth", doubleSided=True, **base),
             "gear": g.material("suit_gear", **base),
             "screen": g.material("suit_screen", **base, emissiveTexture={"index": tex[0]}, emissiveFactor=[.55, .55, .55]),
             "visor": g.material("suit_visor", alphaMode="BLEND", doubleSided=False,
@@ -2325,7 +2325,7 @@ def export(s, lv):
                 tt = t if m > 0 else t[:, ::-1]
                 W = W if m > 0 else W[:, MIRROR]
                 Tn, w = tangents(P, N, c.auv[vi], tt)
-                a = prims.setdefault(c.info.get("mat", "cloth" if c.paint == "cloth" else "suit"), dict(pos=[], normal=[], uv=[], weights=[], tangent=[], tris=[], n=0))
+                a = prims.setdefault(c.info.get("mat", "suit"), dict(pos=[], normal=[], uv=[], weights=[], tangent=[], tris=[], n=0))
                 a["pos"].append(P); a["normal"].append(N); a["uv"].append(c.auv[vi]); a["weights"].append(W)
                 a["tangent"].append(np.c_[Tn, w]); a["tris"].append(tt + a["n"])
                 a["n"] += len(P)
