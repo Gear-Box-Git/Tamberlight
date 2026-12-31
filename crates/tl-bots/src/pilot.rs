@@ -1,6 +1,6 @@
-//! Plays what the real server can host so far: take the job, call the tower, leave Corrin, and
-//! call and land at Vantry. Uses only `tl_core::msg`. [`crate::bot::Bot`] takes over the rest when
-//! the server has floors, doors and crates.
+//! Plays what the real server can host so far: take the job, call the tower, fly out of
+//! the hangar, burn to Oru, and call and land at Vantry. Uses only `tl_core::msg`.
+//! [`crate::bot::Bot`] takes over the rest when the server has walking and crates.
 
 use crate::link::{Incoming, Link};
 use glam::DVec3;
@@ -13,12 +13,20 @@ pub enum Stage {
     Joining,
     TakingJob,
     LeavingCorrin,
-    /// Clear of Corrin. The server cannot plot a long burn for a player yet.
-    WaitingForBurn,
+    /// Clear of Corrin, plotting the long burn or under way.
+    Burning,
     CallingVantry,
+    /// Every pad is taken: told to wait.
+    Queueing,
     Landing,
     Landed,
 }
+
+const PLOT: &str = "plotting a burn";
+/// The hangar door takes 14 seconds.
+const DOOR_TICKS: u64 = 15 * TICK_HZ as u64;
+/// Height of the ship's middle over the hangar floor on the way out, metres. It stands at 4.
+const HOVER: f64 = 5.0;
 
 pub struct Pilot {
     pub stage: Stage,
@@ -30,11 +38,18 @@ pub struct Pilot {
     me: Option<EntityId>,
     ship: Option<EntityId>,
     seen: HashMap<EntityId, (Pose, DVec3)>,
+    /// Hangars, and when each was told that its main door is opening.
+    hangars: HashMap<EntityId, (Pose, Option<u64>)>,
+    now: u64,
+    /// When we were last seen to move, or joined.
+    moving: u64,
+    plotted: bool,
     tick: Tick,
     offers: Vec<JobCard>,
     job: Option<u64>,
     /// Station whose tower has cleared us, since we last joined.
     cleared: Option<u16>,
+    queued: Option<u16>,
     pending: Option<(u32, &'static str, u64)>,
     wait_until: u64,
 }
@@ -50,10 +65,15 @@ impl Default for Pilot {
             me: None,
             ship: None,
             seen: HashMap::new(),
+            hangars: HashMap::new(),
+            now: 0,
+            moving: u64::MAX / 2,
+            plotted: false,
             tick: Tick(0),
             offers: vec![],
             job: None,
             cleared: None,
+            queued: None,
             pending: None,
             wait_until: 0,
         }
@@ -70,6 +90,7 @@ impl Pilot {
             link.connect();
             return;
         }
+        self.now = now;
         for m in link.poll() {
             self.learn(now, m);
         }
@@ -83,7 +104,9 @@ impl Pilot {
         if let Some((what, action)) = ask.filter(|_| self.pending.is_none() && now >= self.wait_until) {
             self.pending = Some((link.request(action), what, now));
         }
-        link.send_input(InputFrame { tick: Tick(now), control: Control::Pilot(input) });
+        // Neutral levers would drop a ship out of its burn, so say nothing until we can see it.
+        let control = input.map_or(Control::None, Control::Pilot);
+        link.send_input(InputFrame { tick: Tick(now), control });
     }
 
     fn learn(&mut self, now: u64, m: Incoming) {
@@ -92,13 +115,17 @@ impl Pilot {
             Incoming::Msg(ToClient::Reply { seq, result }) => match self.pending.take_if(|p| p.0 == seq) {
                 Some((_, what, _)) => {
                     self.wait_until = now + 15;
+                    self.plotted |= what == PLOT && result.is_ok();
                     if let Err(why) = result {
                         self.refusals.push(format!("{what}: {why:?}"));
                     }
                 }
                 None => self.faults.push(format!("answer to request {seq}, which is not open")),
             },
-            Incoming::Msg(ToClient::Spawn { id, pose, .. }) => {
+            Incoming::Msg(ToClient::Spawn { id, pose, kind, .. }) => {
+                if matches!(kind, EntityKind::Place { name } if name == "corrin_hangar") {
+                    self.hangars.insert(id, (pose, None));
+                }
                 if self.seen.insert(id, (pose, DVec3::ZERO)).is_some() {
                     self.faults.push(format!("{id:?} appeared twice"));
                 }
@@ -109,8 +136,14 @@ impl Pilot {
                 }
             }
             Incoming::Msg(ToClient::Event(e)) => match e {
-                GameEvent::Seated { who, ship, .. } if Some(who) == self.me => self.ship = Some(ship),
-                GameEvent::Tower { station, line: TowerLine::Cleared { .. } } => self.cleared = Some(station),
+                GameEvent::PointChanged { target, point, open } if point == "door_main_3" => {
+                    if let Some(h) = self.hangars.get_mut(&target) {
+                        h.1 = (open > 0.5).then_some(now);
+                    }
+                }
+                GameEvent::Seated { who, ship, .. } if Some(who) == self.me => (self.ship, self.moving) = (Some(ship), now),
+                GameEvent::Tower { station, line: TowerLine::Cleared { .. } } => (self.cleared, self.queued) = (Some(station), None),
+                GameEvent::Tower { station, line: TowerLine::Queue { .. } } => self.queued = Some(station),
                 GameEvent::Tower { station, line: TowerLine::Landed } => {
                     self.cleared = None;
                     if station == body::VANTRY {
@@ -144,9 +177,14 @@ impl Pilot {
         }
     }
 
-    fn decide(&mut self) -> (PilotInput, Option<(&'static str, Action)>) {
+    fn decide(&mut self) -> (Option<PilotInput>, Option<(&'static str, Action)>) {
+        let Some((pose, vel)) = self.ship.and_then(|s| self.seen.get(&s)).copied().filter(|_| self.tick.0 > 0) else { return (None, None) };
+        let (input, ask) = self.fly(pose, vel);
+        (Some(input), ask)
+    }
+
+    fn fly(&mut self, pose: Pose, vel: DVec3) -> (PilotInput, Option<(&'static str, Action)>) {
         let idle = PilotInput::default();
-        let Some((pose, _)) = self.ship.and_then(|s| self.seen.get(&s)).filter(|_| self.tick.0 > 0) else { return (idle, None) };
         if self.stage == Stage::Landed {
             return (PilotInput { gear_down: true, mode: FlightMode::Air, ..idle }, None);
         }
@@ -157,31 +195,57 @@ impl Pilot {
         };
         match pose.frame {
             FrameId::Body(body::CORRIN) => {
-                // Berths float at z = 700, so +Z leads away from the hub.
-                if pose.pos.length() > 3000.0 {
-                    self.stage = Stage::WaitingForBurn;
-                    return (idle, None);
-                }
                 self.stage = Stage::LeavingCorrin;
-                if self.cleared == Some(body::CORRIN) || pose.pos.length() > 1500.0 {
-                    return (PilotInput { translate: DVec3::Z, ..idle }, None);
+                if pose.pos.length() > 3000.0 {
+                    return self.burn();
                 }
-                (idle, Some(("calling Corrin tower", Action::HailTower { station: body::CORRIN })))
+                let near = self.hangars.values().min_by(|a, b| a.0.pos.distance(pose.pos).total_cmp(&b.0.pos.distance(pose.pos)));
+                let Some(&(home, opening)) = near else { return (idle, None) };
+                let at = home.rot.inverse() * (pose.pos - home.pos);
+                if at.z < -70.0 {
+                    return (PilotInput { translate: DVec3::NEG_Z, ..idle }, None);
+                }
+                // On the floor, or hovering just off it, until the way out is open.
+                let parked = PilotInput { gear_down: true, ..idle };
+                if self.cleared != Some(body::CORRIN) {
+                    return (parked, Some(("calling Corrin tower", Action::HailTower { station: body::CORRIN })));
+                }
+                if opening.is_none_or(|t| self.now < t + DOOR_TICKS) {
+                    return (parked, None);
+                }
+                let up = ((HOVER - at.y) * 0.4).clamp(-0.3, 0.3);
+                let on = if at.y > HOVER - 0.5 { -0.3 } else { 0.0 };
+                (PilotInput { translate: DVec3::new((-at.x * 0.3).clamp(-0.3, 0.3), up, on), lift_engines: true, ..parked }, None)
             }
             FrameId::Body(body::ORU) => {
+                // Hover until there is a pad, or the ship falls.
+                let hold = PilotInput { lift_engines: true, ..idle };
                 let assists = Assists { autoland: true, ..Default::default() };
                 let input = PilotInput { mode: FlightMode::Air, assists, ..idle };
                 if self.cleared == Some(body::VANTRY) {
-                    self.stage = Stage::Landing;
+                    // Down already, if the server was killed before it could say so.
+                    if vel.length() > 0.01 || pose.pos.length() > 2.01e5 {
+                        self.moving = self.now;
+                    }
+                    self.stage = if self.now > self.moving + 60 { Stage::Landed } else { Stage::Landing };
                     return (input, None);
                 }
+                if self.queued == Some(body::VANTRY) {
+                    self.stage = Stage::Queueing;
+                    return (hold, None);
+                }
                 self.stage = Stage::CallingVantry;
-                (input, Some(("calling Vantry tower", Action::HailTower { station: body::VANTRY })))
+                (hold, Some(("calling Vantry tower", Action::HailTower { station: body::VANTRY })))
             }
-            _ => {
-                self.stage = Stage::WaitingForBurn;
-                (idle, None)
-            }
+            _ => self.burn(),
         }
+    }
+
+    /// Plots a burn to Oru and opens the throttle. The autopilot lines the ship up.
+    fn burn(&mut self) -> (PilotInput, Option<(&'static str, Action)>) {
+        self.stage = Stage::Burning;
+        let go = PilotInput { mode: FlightMode::Travel, throttle: if self.plotted { 1.0 } else { 0.0 }, ..Default::default() };
+        // After a reconnect the ship may be under way already, and the answer is then "busy".
+        (go, (!self.plotted).then_some((PLOT, Action::PlotBurn { to: Some(body::ORU) })))
     }
 }

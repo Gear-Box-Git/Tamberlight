@@ -13,7 +13,7 @@ use tl_net::{
     badlink::{BadLink, Quality},
     *,
 };
-use tl_sim::{ships_agree, step_ship, Own};
+use tl_sim::{ships_agree, step_ship, AllDoors, Own};
 use tl_world::World;
 
 struct Folder(PathBuf);
@@ -77,6 +77,7 @@ impl Drop for Program {
 struct Player {
     client: Client,
     world: World,
+    doors: AllDoors,
     spec: ShipSpec,
     clock: Option<InputClock>,
     ship: Option<(EntityId, Predictor<ShipState, PilotInput>)>,
@@ -97,14 +98,30 @@ struct Player {
     done: u32,
 }
 
+/// Saves a world in which these players' ships are already out in the open, well apart.
+fn launch(folder: &Path, players: &[&Identity]) {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    std::fs::create_dir_all(folder).unwrap();
+    let store = tl_store::SqliteStore::open(folder.join("world.tlsave")).unwrap();
+    let ships = [("tern".to_string(), ShipSpec::tern())].into();
+    let mut game = tl_server::game::Game::open(store, tl_jobs::Content::load(&data).unwrap(), ships, 1_000).unwrap();
+    for (i, id) in players.iter().enumerate() {
+        game.join(id.account(), "Someone").unwrap();
+        let item = game.jobs().player(id.account()).unwrap().first_ship;
+        let ship = game.ship_mut(item).unwrap();
+        (ship.pose.pos, ship.pose.rot) = (glam::DVec3::new(60.0 * i as f64, 0.0, -1_500.0), glam::DQuat::IDENTITY);
+    }
+    game.save();
+}
+
 impl Player {
-    fn new(addr: SocketAddr, name: &str) -> (Self, AccountId) {
-        let id = Identity::generate().unwrap();
+    fn new(addr: SocketAddr, name: &str, id: Identity) -> (Self, AccountId) {
         let account = id.account();
         let client = Client::connect(ConnectOptions::new(addr.to_string(), name, id)).unwrap();
         let p = Self {
             client,
             world: World::tamber(),
+            doors: AllDoors::default(),
             spec: ShipSpec::tern(),
             clock: None,
             ship: None,
@@ -157,13 +174,13 @@ impl Player {
                         self.ship = Some((id, Predictor::new(*state)));
                         continue;
                     };
-                    let (world, spec) = (&self.world, &self.spec);
+                    let (world, spec, doors) = (&self.world, &self.spec, &self.doors);
                     let before = me.state().pose;
                     // Replayed ticks carry on from the snapshot's own.
                     let mut t = snap.tick;
                     let fix = me.correct(snap.tick, *state, ships_agree, |s, i| {
                         t.0 += 1;
-                        step_ship(s, i, spec, world, t);
+                        step_ship(s, i, spec, world, doors, t);
                     });
                     self.checked += 1;
                     if fix != Correction::None {
@@ -181,7 +198,7 @@ impl Player {
             self.client.send_input(InputFrame { tick: t, control: Control::Pilot(input) });
             if let Some((_, me)) = &mut self.ship {
                 let guess = PilotInput { throttle: if self.wrong { 0.0 } else { input.throttle }, ..input };
-                me.predict(t, guess, |s, i| step_ship(s, i, &self.spec, &self.world, t));
+                me.predict(t, guess, |s, i| step_ship(s, i, &self.spec, &self.world, &self.doors, t));
                 self.flown += me.state().vel.linear.length() * tl_core::TICK_DT;
                 self.flying += tl_core::TICK_DT;
             }
@@ -221,9 +238,11 @@ fn run_until(players: &mut [Player], mut done: impl FnMut(f64, &mut [Player]) ->
 #[test]
 fn four_players_fly_together_on_a_bad_connection() {
     let folder = Folder::new();
+    let ids: Vec<Identity> = (0..4).map(|_| Identity::generate().unwrap()).collect();
+    launch(&folder.0, &ids.iter().collect::<Vec<_>>());
     let server = Program::start(&folder.0, 0);
     let link = BadLink::start(server.addr, Quality::new(150, 15, 3.0)).unwrap();
-    let mut players: Vec<Player> = ["Ann", "Bob", "Cy", "Di"].iter().map(|n| Player::new(link.addr(), n).0).collect();
+    let mut players: Vec<Player> = ["Ann", "Bob", "Cy", "Di"].iter().zip(ids).map(|(n, id)| Player::new(link.addr(), n, id).0).collect();
     players[3].wrong = true;
     // Timed from when each has the controls: a lost packet can make joining take seconds.
     let mut settled = false;
@@ -233,7 +252,7 @@ fn four_players_fly_together_on_a_bad_connection() {
         if least > 4.0 && !settled {
             settled = true;
             for p in players {
-                assert_eq!(p.known.len(), 8, "four people and four ships: {:?}", p.known);
+                assert_eq!(p.known.len(), 13, "four people, four ships, four hangars and the hub: {:?}", p.known);
                 (p.checked, p.corrected, p.worst) = (0, 0, 0.0);
             }
         }
@@ -243,7 +262,7 @@ fn four_players_fly_together_on_a_bad_connection() {
         println!("{} snapshots, {} corrections, worst {:.3} m, flew {:.0} m in {:.1} s", p.checked, p.corrected, p.worst, p.flown, p.flying);
         assert_eq!((p.joins, p.lost), (1, 0));
         // People drop out of sight past 550 m, which those who joined first may reach. Ships do not.
-        assert!((5..=8).contains(&p.known.len()), "{:?}", p.known);
+        assert!((10..=13).contains(&p.known.len()), "{:?}", p.known);
         assert!(p.checked > 90, "{}", p.checked);
         assert!(p.flown > 500.0);
         if p.wrong {
@@ -273,9 +292,11 @@ fn four_players_fly_together_on_a_bad_connection() {
 #[test]
 fn killing_the_server_loses_nothing() {
     let folder = Folder::new();
+    let id = Identity::generate().unwrap();
+    launch(&folder.0, &[&id]);
     let mut server = Some(Program::start(&folder.0, 0));
     let addr = server.as_ref().unwrap().addr;
-    let (player, account) = Player::new(addr, "Ann");
+    let (player, account) = Player::new(addr, "Ann", id);
     let mut players = [player];
     let mut kills = 0;
     let mut asked = 0.0;

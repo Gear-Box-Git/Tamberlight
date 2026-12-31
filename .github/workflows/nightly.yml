@@ -3,6 +3,9 @@ on:
   schedule:
     - cron: "17 15 * * *"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Publish the builds as a test release with this tag. Leave empty to only build.
 permissions:
   contents: read
 jobs:
@@ -17,10 +20,31 @@ jobs:
           - { os: windows-latest, system: windows }
     steps:
       - uses: actions/checkout@v7
-      # Exports the game, then starts the exported program and flies the demo.
+      # Exports the game, then starts the exported program and flies in it.
       - run: python tools/build/build.py --export
       - uses: actions/upload-artifact@v6
         with:
           name: tamberlight-${{ matrix.system }}
           path: build/${{ matrix.system }}
           retention-days: 14
+  release:
+    if: inputs.tag != ''
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: builds
+      - name: Zip each build and publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          cd builds
+          chmod +x tamberlight-linux/Tamberlight.x86_64 tamberlight-linux/tamberlight-server
+          for b in tamberlight-*; do mv "$b" "Tamberlight-${b#tamberlight-}"; zip -qr "Tamberlight-${b#tamberlight-}.zip" "Tamberlight-${b#tamberlight-}"; done
+          gh release create "$TAG" *.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Tamberlight $TAG, early test build" \
+            --notes "Unzip, then open Tamberlight. Read HOW TO PLAY.txt for the controls and what works."

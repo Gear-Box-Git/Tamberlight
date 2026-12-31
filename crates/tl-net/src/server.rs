@@ -80,8 +80,9 @@ pub enum ServerEvent {
     /// Answer with [`Server::accept`] or [`Server::refuse`]. After accepting, send `Welcome`
     /// and everything the player can see.
     Join { account: AccountId, conn: ConnId, name: String },
-    /// Always comes between two `Join`s of one account.
-    Leave { account: AccountId },
+    /// Always comes between two `Join`s of one account. `on_purpose` if they said goodbye rather
+    /// than dropping out.
+    Leave { account: AccountId, on_purpose: bool },
     /// Seen once per request however often it was sent; answer with [`Server::reply`].
     /// `tx` is the same if the client has to ask again after a server crash, so using it for
     /// the property change makes the whole thing happen once.
@@ -358,7 +359,7 @@ async fn serve(
         let state = &mut *state;
         if let Some(old) = state.peers.remove(&account) {
             old.link.close(RefuseReason::SignedInElsewhere.code(), b"");
-            let _ = state.events.send(ServerEvent::Leave { account });
+            let _ = state.events.send(ServerEvent::Leave { account, on_purpose: false });
         }
         let now = Instant::now();
         state.sessions.retain(|a, s| *a == account || now - s.seen < KEEP_SESSION);
@@ -428,12 +429,13 @@ async fn serve(
         _ = link.closed() => None,
     };
     // Does nothing if the connection is closed already.
+    let on_purpose = matches!(link.close_reason(), Some(quinn::ConnectionError::ApplicationClosed(c)) if c.error_code == 0u32.into());
     link.close(reason.unwrap_or(RefuseReason::BadData).code(), b"");
 
     let mut state = shared.state();
     if state.peers.get(&account).is_some_and(|p| p.conn == conn) {
         state.peers.remove(&account);
-        let _ = state.events.send(ServerEvent::Leave { account });
+        let _ = state.events.send(ServerEvent::Leave { account, on_purpose });
     }
     if let Some(s) = state.sessions.get_mut(&account).filter(|s| s.id == hello.session) {
         s.seen = Instant::now();
