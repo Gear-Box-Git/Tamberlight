@@ -140,6 +140,42 @@ func test_trip_panel() -> void:
 	same(UiTripPanel.side_words(-35.0), "35 m left of centre", "side")
 
 
+func test_a_wreck_says_so() -> void:
+	var c := UiControls.new()
+	var s := UiState.new()
+	var warned := func() -> Array: return UiWarnings.of(s).map(func(w: Dictionary) -> String: return w["text"])
+	s.context = "pilot"
+	s.here = "corrin"
+	s.ship = {"hull": 0.8}
+	same(warned.call(), [], "a scratch is no warning")
+	s.ship = {"hull": 0.4}
+	same(warned.call(), ["Hull badly damaged, 40%"], "low")
+	s.ship = {"hull": 0.1}
+	same(warned.call(), ["Hull nearly gone, 10%. Slow down"], "very low")
+	s.ship = {"hull": 0.0}
+	s.landing = {"station": "Corrin Ring", "state": "cleared", "distance": 34.0, "leaving": false}
+	same(warned.call(), ["Ship wrecked. The engines are dead"], "gone")
+	same(UiTripPanel.content(s)["title"], "Ship wrecked", "not the landing panel")
+	same(UiFlightHints.of(s, c), [{"action": "tower", "text": "Call for a tow"}], "and what to do")
+	same(UiStatusBlock.ship_notes(s.ship)[1], ["Wrecked", "danger"], "by the hull bar too")
+	c.free()
+
+
+func test_other_worlds_only_when_setting_off() -> void:
+	var s := UiState.new()
+	var oru := {"name": "Oru", "distance": 1.4e7}
+	s.context = "pilot"
+	s.here = "corrin"
+	s.ship = {"mode": "Work"}
+	check(not UiMarkers.wanted(oru, s), "not in the hangar")
+	check(UiMarkers.wanted({"name": "Pad", "distance": 900.0}, s), "near things always")
+	s.ship = {"mode": "Travel"}
+	check(UiMarkers.wanted(oru, s), "in travel mode")
+	s.ship = {"mode": "Work"}
+	s.burn = {"to": "Oru"}
+	check(UiMarkers.wanted(oru, s), "with a course set")
+
+
 func test_horizon_directions() -> void:
 	var l := UiLadder.make()
 	l.size = Vector2(1440, 810)

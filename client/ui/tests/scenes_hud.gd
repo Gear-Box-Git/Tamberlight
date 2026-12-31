@@ -15,6 +15,13 @@ static func hud_space(root: Node) -> UiHud:
 
 
 ## Everything at once, to look for overlap.
+static func hud_wreck(root: Node) -> UiHud:
+	var h := _make(root, "space", ["Corrin tower", "Tern, are you all right in there?"])
+	h.state.take({"here": "corrin", "place": "Corrin Ring", "burn": {}, "objective": {}, "prompts": [{"action": "leave_seat", "text": "Leave the seat"}]})
+	h.state.ship.merge({"hull": 0.0, "speed": 0.0}, true)
+	return h
+
+
 static func hud_busy(root: Node) -> UiHud:
 	var h := _make(root, "air", ["Juno", "Wind is picking up. Keep it under the rim."])
 	h.state.said.emit({"who": "Tower", "text": "You are cleared to land on pad 14. Follow the lights.", "channel": "Radio", "kind": "speech"})

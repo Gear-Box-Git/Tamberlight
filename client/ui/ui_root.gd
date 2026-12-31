@@ -27,6 +27,7 @@ var link: UiGameLink
 var sound: UiSound
 var controls: UiControls
 var _burning := false
+var _hull := -1.0 # as last spoken of; below 0 when there is none
 var hud: UiHud
 var screen: UiScreen
 var screen_name := ""
@@ -100,6 +101,7 @@ func _process(dt: float) -> void:
 		state.notice.emit("Graphics lowered to %s to keep the game smooth" % UiSettings.LEVEL_WORDS[Quality.shared().preset()], "")
 	controls.context = state.context if state.context in ["foot", "pilot"] else "none"
 	_watch_burn()
+	_watch_hull()
 	state.dampeners = controls.dampeners
 	if screen is UiSettingsScreen and (screen as UiSettingsScreen).is_listening():
 		return
@@ -135,6 +137,17 @@ func _watch_burn() -> void:
 		controls.cut_engines()
 		state.notice.emit("The burn is over. Engines off", "good")
 	_burning = burning
+
+
+## A knock shows at once, not only once the hull is nearly gone.
+func _watch_hull() -> void:
+	var now: Variant = state.ship.get("hull") if state.context == "pilot" else null
+	if now == null or now > _hull:
+		_hull = -1.0 if now == null else now
+	elif _hull - now >= 0.05:
+		_hull = now
+		if now > 0.0:
+			state.notice.emit("The hull took a knock, %s left" % UiWords.percent(now), "danger" if now < 0.25 else "attention")
 
 
 ## Opens a screen by name. `page` picks a wrist app or a settings page.

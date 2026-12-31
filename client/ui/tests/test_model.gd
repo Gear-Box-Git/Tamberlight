@@ -154,6 +154,13 @@ func test_leaving_and_landing_are_told_apart() -> void:
 		return l.state.landing
 	same(at.call(4.0)["leaving"], true, "cleared on the pad is to leave")
 	same(UiTripPanel.content(l.state)["rows"], [["text", "Cleared to leave", "good"]], "and says so")
+	l.game.now["landing"].merge({"station": "Corrin Ring", "distance": 4.0, "side": -3.0}, true)
+	l.on_event({"type": "Tower", "station": 5, "line": {"type": "Cleared", "pad": 0}})
+	l.pull()
+	var rows: Array = UiTripPanel.content(l.state)["rows"]
+	check("Wait for the door" in rows[0][1] and "3 m left of centre" in rows[1][1], "how to get out: %s" % [rows])
+	l.on_event({"type": "Tower", "station": 7, "line": {"type": "Cleared", "pad": 0}})
+	at.call(4.0)
 	same(at.call(2000.0)["leaving"], true, "still leaving on the way out")
 	same(at.call(3500.0), {}, "then it is over")
 	l.on_event({"type": "Tower", "station": 7, "line": {"type": "Cleared", "pad": 0}})
