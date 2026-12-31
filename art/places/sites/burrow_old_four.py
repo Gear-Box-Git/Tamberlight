@@ -13,7 +13,7 @@ from ..kit.mesh import Mesh, align_y, catenary, rx, ry, rz
 from ..kit.place import Place
 from ..kits import burrow as B
 from ..kits.burrow import KIT as BURROW
-from ..kits.hangar import pot
+from ..kits import props_burrow as pb
 from ..kits.station import KIT as STATION
 
 AX, R = 9.0, 16.2        # height of the shaft's axis and its radius: the big shaft at 0.6 size
@@ -40,7 +40,7 @@ def build():
     pad(p, 0, -24, nx=3, nz=9)
     for j in range(3):
         for i in range(4):
-            p.put("bw_deck", (8 * (i - 1.5), 0, -4 + 4 * j))
+            p.put("bw_deck", (8 * (i - 1.5), 0, (-4, 0, 3.02)[j]), scale=(1, 1, (1, 1, 0.51)[j]))
     for x in (-12, 12):
         rails(p, (x, -41.75), (x, -24))
     rails(p, (-12, -41.75), (12, -41.75))
@@ -85,9 +85,9 @@ def build():
             v = q - c
             n = v @ np.linalg.qr(np.random.default_rng(i).normal(size=(3, 3)))[0]
             d = np.minimum(d, 0.55 * np.abs(n).max(-1) + 0.45 * np.linalg.norm(n, axis=-1) - s * 0.86)
-        return d + rough(q, 0.8, 1.2, 38)
+        return d + rough(q, 0.8, 1.2, 38) + 0.55 * np.abs(B.fbm(q / 0.8, 3, 39) - 0.5)
     h = Rock(heap, (-19, -1.2, -10), (18, 11, 6))
-    p.own_mesh("rubble", h.mesh(0.45, B.GREY * 0.95, tile=2.0), solid=False)
+    p.own_mesh("rubble", h.mesh(0.36, B.GREY * 0.95, tile=2.0), solid=False)
     n = Rock(heap, (-19, -1, -10), (18, 11, 6))
     n.f = lambda q: heap(q) - 0.5
     n.solids(p, 1.0)
@@ -100,36 +100,54 @@ def build():
     m.text("red", "CLOSED", 0.6, (-8.0, 4.0, 3.59), ry(180) @ rz(4), 0.01, B.SERIF)
     # tents: canvas over ropes
     for x, z, yaw in ((7.6, -9.5, 80), (-8.4, -10.5, -100), (8.4, -14.5, 96)):
-        r = ry(yaw)
-        o = np.array([x, 0, z])
-        s = lambda u, v: r @ np.array([(u - 0.5) * 3.2, 2.15 * (1 - abs(2 * v - 1) ** 1.15), (2 * v - 1) * 1.45]) + o - [0, 0.12 * math.sin(math.pi * u) * (1 - abs(2 * v - 1)), 0]
-        m.sheet("cloth", s, 8, 12, "#6A6352" if x > 8 else "#5B5F58")
-        m.box("linen", (2.0, 0.12, 0.8), o + [0, 0.1, 0], r, bevel=0.04)
-        m.collide((3.0, 1.2, 1.7), o + [0, 0.6, 0], r)
-    m.cyl("rust", 0.42, 0.7, (0.8, 0, -9.2), seg=16)
-    m.cyl("lamp_amber", 0.36, 0.02, (0.8, 0.66, -9.2), seg=16, color=0.7)
-    m.collide((0.8, 0.7, 0.8), (0.8, 0.35, -9.2))
+        i = int(x > 0) + int(x > 8)
+        pb.tarp_tent(m, (x, 0, z), yaw, ("#5B5F58", "#6A6352", "#6E5A48")[i], (("#4F7566", "#C9C0AF", "#8A6A4C", "#2F5A5C"), ("#8A3A2C", "#C9B295", "#4B6076", "#B5602F"), ("#4B6076", "#C9C0AF", "#6E3B2C", "#B58A5C"))[i], i + 1)
+    pb.fire_drum(m, (0.8, 0, -9.2))
+    k = np.random.default_rng(12)
+    for i in range(46):  # broken stone at the foot of the fall
+        x = k.uniform(-4.5, 11.8)
+        z = -3.2 - 1.6 * k.random() ** 2
+        d = 0.12 + 0.42 * k.random(3) ** 1.6
+        pb.stone(m, (x, d[1] * 0.36, z), 360 * k.random(), d, i, B.GREY * (0.8 + 0.4 * k.random()))
+        if d.max() > 0.35:
+            m.collide(tuple(d * 0.8), (x, d[1] * 0.36, z))
+    # what they burn, and where they cook it
+    for i in range(9):
+        m.rod("timber_dark", (-0.55 + 0.05 * (i % 2), 0.05 + 0.09 * (i // 3), -9.9 + 0.11 * (i % 3)), (0.15 + 0.05 * (i % 2), 0.05 + 0.09 * (i // 3), -9.95 + 0.11 * (i % 3)), 0.045, seg=12, caps=True, color=0.6 + 0.1 * (i % 4))
     p.own_mesh("camp", m)
     for x, z, a in ((-0.8, -8.2, 130), (2.3, -8.3, -130), (0.9, -10.9, 0)):
         p.put("bw_chair", (x, 0, z), a + 180)
     for n_, x, z, a in (("bw_net_stack", -9.6, -15.5, 82), ("pr_crate_teal", 4.6, -12.9, 20), ("pr_crate_white", 3.3, -13.6, -8), ("pr_drum", 9.6, -6.6, 0), ("pr_drum", 10.2, -7.3, 0),
-                        ("pr_workbench", -6.4, -6.9, 160), ("bw_fuel_post", 10.6, -20, -90), ("pr_terminal", 5.2, -5.6, 165)):
+                        ("pr_workbench_c", -6.4, -6.9, 160), ("bw_fuel_post", 10.6, -20, -90), ("bw_terminal", 5.2, -5.6, 165)):
         p.put(n_, (x, 0, z), a, tint=0.7)
     # behind the rubble
     lock(p, "lock", (-8, 0, 6))
     p.put("bw_node_rock_4", (-8, 0, 12))
     p.put("bw_tunnel_2", (-3, 0, 12), 90).put("bw_tunnel_2", (-13, 0, 12), 90).put("bw_tunnel_2", (-8, 0, 17))
-    p.put("bw_room_rock_6", (1, 0, 12), -90).put("bw_room_rock_6", (-17, 0, 12), 90).put("bw_rocks", (-8.6, 0, 17.2), 0, scale=(1.5, 2.4, 1.2)).put("bw_rocks", (-7.4, 0, 17.8), 90, scale=(1.4, 3, 1.4))
+    p.put("bw_room_rock_6", (1, 0, 12), -90).put("bw_room_rock_6", (-17, 0, 12), 90).put("bw_rocks", (-6.6, 0, 9.2), 200)
+    f = Mesh()  # the old way on, choked with fallen rock
+    k = np.random.default_rng(7)
+    f.box(B.STONE, (4.4, 3.8, 0.4), (-8, 1.6, 18.15), bevel=0, color=B.WARM * 0.35)
+    for i in range(70):
+        t = k.random()
+        d = 0.35 + 0.75 * k.random(3) * (1.15 - 0.4 * t)
+        pb.stone(f, (-8 + k.uniform(-1.6, 1.6), 0.15 + 2.7 * t, 16.75 + 0.95 * t + k.uniform(-0.15, 0.35)), 360 * k.random(), d, i, B.GREY * (0.75 + 0.4 * k.random()))
+    f.collide((3.8, 1.4, 2.0), (-8, 0.7, 17.4)).collide((3.8, 3.2, 1.2), (-8, 1.6, 17.8))
+    p.own_mesh("choke", f)
+    room_lamp(p, "bw_node_rock_4", (-8, 0, 12))
+    room_lamp(p, "bw_room_rock_6", (1, 0, 12), -90)
+    room_lamp(p, "bw_room_rock_6", (-17, 0, 12), 90)
+    p.put("bw_bulk_lamp", (-8.0, 3.62, 3.6), 180, tint=(1.0, 0.45, 0.35)).put("bw_lamp_post", (12.35, 0, -17), -90, tint=0.75)
     doorway(p, "door_vault", (-3, 0, 12), 90, "rust")
     for n_, x, z, a in (("pr_crate_orange", 2.9, 10.2, 5), ("pr_crate_green", 2.9, 11.6, -4), ("pr_crate_white", 2.9, 13.0, 2), ("pr_crate_teal", 1.4, 14.0, 9)):
         p.put(n_, (x, 0, z), a)
-    p.put("pr_crate_white", (2.9, 1.25, 10.9), 12, scale=0.8).put("bw_shelves", (0.4, 0, 9.05), 0).put("bw_bunk_c", (-17, 0, 9.05), 0).put("bw_table_4", (-17.6, 0, 13.9), 0, scale=(0.5, 1, 0.8)).put("bw_chair", (-17.4, 0, 13.0), 0)
+    p.put("pr_crate_white", (2.9, 1.25, 10.9), 12, scale=0.8).put("bw_shelves_b", (0.4, 0, 9.05), 0).put("bw_bunk_c", (-17, 0, 9.05), 0).put("bw_table_2", (-18.3, 0, 14.3), 0).put("bw_chair", (-18.1, 0, 13.4), 0)
     p.light((0.8, 1.6, -9.2), "#FF9A4A", 16, 18, shadow=True, far=120)
-    p.light((9, 5, -20), "#FFB468", 7, 18, far=200).light((-8, 3.2, 1.4), "#FF5A3A", 5, 9, far=120)
+    p.light((11.0, 5.4, -17), "#FFB468", 7, 18, far=200).light((-8, 3.2, 1.4), "#FF5A3A", 5, 9, far=120)
     w = Mesh()
-    for a, b in (((-13, 7.5, -4), (12, 6.5, -12)), ((-13.5, 6, -16), (12, 6.5, -12))):  # stolen lamps on one long wire
+    for a, b in (((-16.6, 8.0, -4), (16.6, 7.4, -12)), ((-16.6, 7.0, -16), (16.6, 7.4, -12))):  # stolen lamps on one long wire
         c = catenary(a, b, 1.6, 14)
-        w.tube("rubber", c, 0.015, 4)
+        w.tube("rubber", c, 0.015, 8)
         for j in range(2, 14, 2):
             p.put("bw_lamp", c[j])
         p.light(c[7] - [0, 0.5, 0], "#FFC27A", 7, 15, far=150)

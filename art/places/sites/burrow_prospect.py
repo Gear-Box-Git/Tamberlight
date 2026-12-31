@@ -13,7 +13,7 @@ from ..kit.mesh import Mesh, align_y, catenary, rx, ry, rz
 from ..kit.place import Place
 from ..kits import burrow as B
 from ..kits.burrow import KIT as BURROW
-from ..kits.hangar import pot
+from ..kits import props_burrow as pb
 from ..kits.station import KIT as STATION
 
 
@@ -22,7 +22,7 @@ def build():
     f = lambda q: np.maximum(ell(q, (2, -10, -8), (35, 27, 56)) + rough(q, 13, 20, 5) + rough(q, 4, 5, 6),
                              -slab(q, (-90, -0.6, -90), (90, 60, -1.6)))
     rock = Rock(f, (-44, -46, -76), (48, 28, 58))
-    p.own_mesh("rock", rock.mesh(1.5), solid=False)
+    p.own_mesh("rock", rock.mesh(1.5, clear=[barrel(0, 0)]), solid=False)
     rock.solids(p, 4, [((-20, -2, -70), (20, 9, 0)), ((-6, -1, -4), (18, 6, 20))])
     p.spawn("home", (0, 0, 13.4), 0)
     pad(p, 0, -24)
@@ -40,17 +40,34 @@ def build():
         m.beam("yellow", g - [0, 0.6, 0], top + [0, 15, 0], 0.35)
         m.beam("steel_dark", (g + top + [0, 15, 0]) / 2, (rock.hit(top + ry(120) @ a + [0, 30, 0], (0, -1, 0))[0] + top + [0, 15, 0]) / 2, 0.16)
         m.box("orange_panel", (1.4, 0.7, 1.4), g, ry(120 * i + 20), bevel=0.06)
-    m.rod("steel_bright", top - [0, 1, 0], top + [0, 17, 0], 0.22, seg=12)
+    m.rod("steel_bright", top - [0, 1, 0], top + [0, 17, 0], 0.22, seg=24, caps=True)
+    for k in range(4):
+        m.rod("steel_dark", top + [0, 2.4 + 2.2 * k, 0], top + [0, 2.8 + 2.2 * k, 0], 0.27, seg=24, caps=True)
     m.box("orange_panel", (1.6, 2.2, 1.6), top + [0, 11.5, 0], bevel=0.08)
-    m.sphere("lamp_red", 0.3, top + [0, 17.4, 0], seg=10, rings=6)
+    m.sphere("lamp_red", 0.3, top + [0, 17.4, 0], seg=20, rings=10)
     # hopper that fills a ship from the side of the pad
-    for x in (-13.9, -10.1):
-        for z in (-8.4, -4.6):
-            m.box("steel_dark", (0.3, 3.4, 0.3), (x, 1.7, z), bevel=0)
-            m.collide((0.3, 3.4, 0.3), (x, 1.7, z))
-    m.lathe("yellow", [(0.6, 2.2), (2.6, 4.4), (2.6, 6.4), (2.45, 6.4), (2.45, 4.45), (0.5, 2.3)], (-12, 0, -6.5), ry(45), seg=4, crease=1)
-    m.collide((3.8, 3.0, 3.8), (-12, 4.9, -6.5))
-    m.beam("steel_dark", (-12, 6.8, -6.5), (-7, 5.4, -1.8), 0.9, 0.3)
+    pb.ore_hopper(m, (-12, 0, -6.5), 0)
+    a, c = np.array([-7.6, 5.0, -1.7]), np.array([-11.7, 7.75, -6.1])  # the belt that brings it out of the hill
+    pb.conveyor(m, a, c)
+    d = (c - a) * [1, 0, 1] / np.hypot(*(c - a)[[0, 2]])
+    q, o = ry(math.degrees(math.atan2(d[0], d[2]))), a + [0, -0.05, -0.32]
+    for x in (-0.72, 0.72):  # its port in the wall
+        m.box("orange_panel", (0.16, 1.5, 0.4), (a[0] + x, 5.15, -2.08), bevel=0.02)
+    m.box("orange_panel", (1.6, 0.16, 0.4), (a[0], 5.94, -2.08), bevel=0.02)
+    m.box("orange_panel", (1.6, 0.12, 0.6), (a[0], 4.42, -2.1), bevel=0.02)
+    m.box("black", (1.3, 1.45, 0.02), (a[0], 5.18, -2.012), bevel=0)
+    for k in range(7):
+        m.box("rubber", (0.17, 0.62, 0.012), (a[0] - 0.54 + 0.18 * k, 5.56, -2.05), rx(3 * (k % 3) - 3), bevel=0)
+    for t in (0.36, 0.66):  # legs under it
+        b_ = a + (c - a) * t - [0, 0.28, 0]
+        for x in (-0.49, 0.49):
+            f_ = b_ + q @ np.array([x, 0, 0])
+            m.beam("steel_dark", (f_[0], 0, f_[2]), f_ + [0, 0.1, 0], 0.09)
+            m.box("steel_dark", (0.24, 0.02, 0.24), (f_[0], 0.01, f_[2]), bevel=0.004)
+            m.collide((0.2, 3.0, 0.2), (f_[0], 1.5, f_[2]))
+        for y in (1.4, 3.6):
+            m.beam("steel_dark", (b_ + q @ np.array([-0.49, 0, 0])) * [1, 0, 1] + [0, y, 0], (b_ + q @ np.array([0.49, 0, 0])) * [1, 0, 1] + [0, y, 0], 0.06)
+    pb.grain(m)
     p.own_mesh("works", m)
     lock(p, "lock", (0, 0, 0))
     p.put("bw_node_rock_3", (0, 0, 6))
@@ -62,13 +79,15 @@ def build():
         p.put("bw_rail_4", (x, 0, 6), 90)
     p.put("bw_cart", (12.6, 0, 6), 90).put("bw_rocks", (3.0, 0, 8.9), 30)
     # the one living room: stove, table, stores and a claims desk
-    p.put("bw_range", (-3.95, 0, 6), 90, scale=(0.5, 0.86, 0.8))
-    p.put("bw_shelves", (-2.4, 0, 9.95), 180, scale=(0.9, 1, 1)).put("bw_table_4", (-1.4, 0, 4.0), 0, scale=(0.5, 1, 0.8))
-    p.put("bw_chair", (-1.4, 0, 4.9), 180).put("bw_chair", (-1.6, 0, 3.0), 0).put("pr_terminal", (3.1, 0, 2.8), -45)
-    p.put("bw_hooks", (2.9, 0, 9.95), 180, scale=(0.6, 1, 1)).put("bw_lamp", (0, 4.5, 6), scale=1.6)
+    p.put("bw_range_3", (-3.97, 0, 6), 90)
+    p.put("bw_shelves", (-2.75, 0, 9.95), 180).put("bw_table_2", (-2.0, 0, 3.55), 0)
+    p.put("bw_chair", (-1.6, 0, 4.4), 180).put("bw_chair", (-2.3, 0, 2.6), 0).put("bw_terminal", (3.1, 0, 2.8), -45)
+    p.put("bw_hooks_2", (2.8, 0, 10.0), 180).put("bw_cart", (-12, 0, -6.5), 90)
+    room_lamp(p, "bw_node_rock_3", (0, 0, 6))
+    p.put("bw_wall_lamp", (0, 6.1, -2), 180).put("bw_lamp_post", (-16.6, 0, -40), 90).put("bw_lamp_post", (16.6, 0, -40), -90)
     p.light((0, 3.2, 6), WARM_LIGHT, 3.4, 10, shadow=True, far=50)
     p.probe((0, 2.2, 6), (8.4, 5, 8.4), "#A08468", 0.45)
-    p.put("bw_fuel_post", (13.2, 0, -8), -90).put("pr_workbench", (9, 0, -3.1), 180).put("pr_drum", (11, 0, -3.1)).put("bw_net_stack", (13.2, 0, -14), 90)
+    p.put("bw_fuel_post", (13.2, 0, -8), -90).put("pr_workbench_b", (9, 0, -3.1), 180).put("pr_drum", (11, 0, -3.1)).put("bw_net_stack", (13.2, 0, -14), 90)
     for at in ((-34, 4, 30), (30, 0, 34)):
         rock.stand(p, "ex_bw_mast", np.array(at) * 2, -np.array(at), lean=(at[0], 60, 10))
     rock.stand(p, "ex_dish", (-14, 60, 14), (0, -1, 0), 0.7, lean=(-0.3, 1, -0.5))

@@ -13,7 +13,9 @@ from ..kit.mesh import Mesh, align_y, catenary, rx, ry, rz
 from ..kit.place import Place
 from ..kits import burrow as B
 from ..kits.burrow import KIT as BURROW
-from ..kits.hangar import pot
+from ..kit.screens import page
+from ..kits import props as pp
+from ..kits import props_burrow as pb
 from ..kits.station import KIT as STATION
 
 MID, RIM, R = np.array([0, 0, 46.0]), 12.0, 28.0     # dish: middle on plan, height of the walk, radius
@@ -33,9 +35,9 @@ def build():
         d = np.maximum(d, -slab(q, (-120, -0.6, -90), (120, 70, 0.4)))
         d = np.maximum(d, -np.maximum(r - 34, RIM - 0.4 - q[..., 1]))
         d = np.maximum(d, -np.maximum(r - (R + 1.5), dish_y(r) - 1.5 - q[..., 1]))
-        return np.maximum(d, -slab(q, (-23, RIM - 0.4, 5.5), (-17.8, 40, 24)))
+        return np.maximum(d, -slab(q, (-23, RIM - 0.4, 5.5), (-17.55, 40, 24)))
     rock = Rock(f, (-86, -66, -64), (86, 44, 116))
-    p.own_mesh("rock", rock.mesh(2.2), solid=False)
+    p.own_mesh("rock", rock.mesh(2.2, clear=[barrel(0, 2), barrel(-16.5, 8, "x", RIM, 3)]), solid=False)
     rock.solids(p, 6, [((-20, -2, -60), (20, 10, 1)), ((-22, -1, -2), (18, 6, 22)), ((-19, -1, 3), (-5, 17, 13)), ((-24, 11, 4), (-17, 20, 30)), ((-35, 11, 11), (35, 40, 81))])
     p.spawn("home", (0, 0, 16.6), 0)
     pad(p, 0, -22)
@@ -52,13 +54,18 @@ def build():
         q = ry(360 / n * i)
         c = MID + q @ np.array([31, RIM, 0])
         m.box("grating", (3.4, 0.04, w), c - [0, 0.02, 0], q, bevel=0)
-        m.box("orange_panel" if i % 6 == 0 else "steel_dark", (0.2, 0.4, w), MID + q @ np.array([29.3, RIM - 0.2, 0]), q, bevel=0)
+        m.box("orange_panel" if i % 6 == 0 else "steel_dark", (0.2, 0.4, w), MID + q @ np.array([29.3, RIM - 0.206, 0]), q, bevel=0)
         m.collide((3.6, 0.3, w + 0.2), c - [0, 0.15, 0], q)
         p.put("st_rail_2", MID + q @ np.array([29.5, RIM, 0]), 360 / n * i + 90, scale=(w / 2, 1, 1), solid=False)
         m.collide((0.3, 1.1, w), MID + q @ np.array([29.45, RIM + 0.55, 0]), q)
         if i % 4 == 0:
-            m.box("steel_dark", (0.12, 1.3, 0.12), MID + q @ np.array([32.4, RIM + 0.65, 0]), q)
-            m.box("lamp_warm", (0.16, 0.14, 0.16), MID + q @ np.array([32.4, RIM + 1.35, 0]), q, bevel=0.02)
+            c = MID + q @ np.array([32.4, RIM, 0])  # knee-high lamp posts with a cap that keeps the light down
+            m.lathe("steel_dark", [(0.11, 0), (0.11, 0.03), (0.055, 0.05), (0.055, 1.18), (0.075, 1.2), (0.075, 1.23)], c, seg=24, crease=30)
+            m.lathe("lamp_warm", [(0.05, 1.23), (0.05, 1.36)], c, seg=20, color=0.6)
+            m.collide((0.2, 1.4, 0.2), c + [0, 0.7, 0])
+            for e in range(4):
+                m.rod("steel_dark", c + ry(90 * e) @ np.array([0.066, 1.22, 0]), c + ry(90 * e) @ np.array([0.066, 1.38, 0]), 0.007, seg=8)
+            m.lathe("orange_panel", [(0.075, 1.36), (0.14, 1.345), (0.145, 1.36), (0.08, 1.42), (0, 1.44)], c, seg=28, crease=30)
     for i in range(3 * n):  # keep people on the walk, except where the trench comes in
         q = ry(120 / n * i)
         c = MID + q @ np.array([33.2, RIM + 2.5, 0])
@@ -75,9 +82,9 @@ def build():
     m.collide((40, 1, 40), MID + [0, RIM - 9, 0])
     # receiver on three cables
     hub = MID + [0, RIM + 21, 0]
-    m.lathe("white_panel", [(0, -3.2), (1.0, -3.0), (2.2, -0.4), (2.4, 0), (2.4, 1.6), (0, 1.9)], hub, seg=24)
+    m.lathe("white_panel", [(0, -3.2), (1.0, -3.0), (2.2, -0.4), (2.4, 0), (2.4, 1.6), (0, 1.9)], hub, seg=48)
     m.box("orange_panel", (5.2, 0.5, 5.2), hub + [0, 1.4, 0], bevel=0.08)
-    m.sphere("lamp_red", 0.35, hub + [0, 2.4, 0], seg=10, rings=6)
+    m.sphere("lamp_red", 0.35, hub + [0, 2.4, 0], seg=20, rings=10)
     m.collide((5.2, 5, 5.2), hub)
     for i in range(3):
         q = ry(120 * i + 90)
@@ -90,11 +97,12 @@ def build():
             y = foot + [0, 27 * k / 8, 0]
             m.beam("steel", y + q @ np.array([0, 0, -1.6 * t]), y + q @ np.array([0, 0, 1.6 * t]), 0.2)
         for o in (-1.6, 1.6):
-            m.tube("steel_bright", catenary(top, hub + q @ np.array([2.3, 1.4, o]), 0.9, 12), 0.09, 6)
-        m.tube("steel_bright", catenary(top, foot + q @ np.array([14, 3, 0]), 0.6, 8), 0.09, 6)
-        m.sphere("lamp_red", 0.35, top + [0, 0.4, 0], seg=10, rings=6)
+            m.tube("steel_bright", catenary(top, hub + q @ np.array([2.3, 1.4, o]), 0.9, 12), 0.09, 12)
+        m.tube("steel_bright", catenary(top, foot + q @ np.array([14, 3, 0]), 0.6, 8), 0.09, 12)
+        m.sphere("lamp_red", 0.35, top + [0, 0.4, 0], seg=20, rings=10)
     # trench from the upper lock to the walk
-    m.box("steel_dark", (5.2, 0.3, 18.6), (-20.4, RIM - 0.15, 14.6), bevel=0, solid=True)
+    m.box("steel_dark", (5.2, 0.3, 18.6), (-20.4, RIM - 0.158, 14.6), bevel=0, solid=True)
+    m.collide((1.0, 5, 1.0), (-23.0, RIM + 2.5, 5.7), ry(45))
     m.collide((0.4, 6, 18), (-23.2, RIM + 3, 14.0)).collide((0.4, 6, 9.4), (-17.6, RIM + 3, 14.7)).collide((5.6, 6, 0.4), (-20.4, RIM + 3, 5.3))
     wall(m, 5.0, 4.4, [(0, 0)], ry(-90), (-17.8, RIM, 8.0))
     p.own_mesh("dish", m)
@@ -106,39 +114,94 @@ def build():
     stairwell(p, "stairs", (-9.9, 0, 8), 90, 3)
     lock(p, "rim_lock", (-15.8, RIM, 8), 90)
     q = Mesh()
-    for i in range(5):  # the listening desk: a curve of screens round one chair
+    shows = ("burrow_log", "burrow_sky", "burrow_relay", "burrow_dish", "burrow_power")
+    for i in range(5):  # the listening desk: a curve of receivers round one chair
         t = math.radians(-56 + 28 * i)
         d = np.array([math.cos(t), 0, math.sin(t)])
-        at, r = np.array([10.2, 0, 8]) + 2.5 * d, ry(math.degrees(math.atan2(-d[0], -d[2])))
-        q.box("timber", (1.3, 0.06, 0.75), at + [0, 0.78, 0], r, bevel=0.01)
-        q.box("sign_green", (1.2, 0.76, 0.4), at + [0, 0.38, 0] + 0.1 * d, r, bevel=0.02)
-        q.box("steel_dark", (1.12, 0.62, 0.06), at + [0, 1.2, 0] + 0.15 * d, r, bevel=0.012)
-        q.box("glass_dark", (1.04, 0.54, 0.012), at + [0, 1.2, 0] + 0.115 * d, r, bevel=0)
-        g = np.random.default_rng(i)
-        for k in range(3):  # traces
-            y = 0.17 * np.cumsum(g.normal(size=25)) / 5
-            y = (y - y.mean()) * np.hanning(25) + 0.17 * (k - 1)
-            m2 = np.column_stack([np.linspace(-0.48, 0.48, 25), y.clip(-0.25, 0.25), np.full(25, 0.0)]) @ r.T + at + [0, 1.2, 0] + 0.105 * d
-            q.tube(("lamp_green", "pane_amber", "screen_lit")[(i + k) % 3], m2, 0.005, 3)
-        q.collide((1.2, 1.4, 0.7), at + [0, 0.7, 0], r)
-    # chart of the sky above it, with a mark for every voice they have heard
-    q.box("timber", (0.05, 1.7, 5.4), (13.72, 2.6, 8), bevel=0.02)
-    q.box("cloth", (0.02, 1.5, 5.2), (13.69, 2.6, 8), bevel=0, color=(0.05, 0.07, 0.12))
+        o, r = np.array([10.2, 0, 8]) + 2.5 * d, ry(math.degrees(math.atan2(-d[0], -d[2])))
+        at = lambda x, y, z: o + r @ np.array([x, y, z], float)  # +z towards the chair
+        w = Mesh()
+        w.prism("timber", [(-0.52, 0.375), (0.52, 0.375), (0.715, -0.375), (-0.715, -0.375)], 0.045, (0, 0.735, 0))
+        w.box("timber_dark", (1.02, 0.06, 0.022), (0, 0.705, 0.355), bevel=0.004)
+        for s_ in (-1, 1):
+            w.box("sign_green", (0.05, 0.735, 0.56), (s_ * 0.52, 0.367, -0.05), ry(-14 * s_), bevel=0.006)
+        w.box("sign_green", (1.1, 0.735, 0.03), (0, 0.367, -0.3), bevel=0.004)
+        # receiver: a case with a screen above and tuning gear below
+        w.box("steel_dark", (1.08, 0.72, 0.24), (0, 1.14, -0.2), rx(-6), bevel=0.012)
+        f = np.array([0, 1.14, -0.2])
+        k = lambda x, y, z: f + rx(-6) @ np.array([x, y, z], float)
+        w.box("timber", (1.12, 0.03, 0.27), k(0, 0.37, 0), rx(-6), bevel=0.006)
+        for s_ in (-1, 1):
+            w.box("timber", (0.025, 0.75, 0.27), k(s_ * 0.55, 0, 0), rx(-6), bevel=0.006)
+        page(w, shows[i], (0.86, 0.42), k(0, 0.115, 0.1215), rx(-6))
+        for s_ in (-1, 1):
+            w.box("steel_satin", (0.018, 0.47, 0.012), k(s_ * 0.442, 0.115, 0.125), rx(-6), bevel=0.003)
+            w.box("steel_satin", (0.90, 0.018, 0.012), k(0, 0.115 + s_ * 0.225, 0.125), rx(-6), bevel=0.003)
+        w.box("steel_satin", (1.0, 0.18, 0.006), k(0, -0.235, 0.122), rx(-6), bevel=0.002)
+        for n_, x in enumerate((-0.38, -0.12, 0.14)):
+            q2 = rx(-6) @ rx(90)
+            w.lathe("steel_clean", [(0.05, 0), (0.05, 0.004), (0, 0.004)], k(x, -0.235, 0.125), q2, seg=32, color="#C9A25A", crease=30)
+            w.lathe("plastic", [(0.036, 0.004), (0.034, 0.028), (0.03, 0.032), (0, 0.032)], k(x, -0.235, 0.125), q2, seg=28, color="#1E1E1F", crease=40)
+            w.box("plastic", (0.004, 0.026, 0.002), k(x, -0.235, 0.1575) + rx(-6) @ (rz(30 * n_ - 40 + 17 * i) @ np.array([0, 0.018, 0])), rx(-6) @ rz(30 * n_ - 40 + 17 * i), bevel=0, color="#E4DDD2")
+            for e in range(11):
+                g_ = math.radians(-130 + 26 * e)
+                w.box("plastic", (0.002, 0.009, 0.001), k(x + 0.06 * math.sin(g_), -0.235 + 0.06 * math.cos(g_), 0.1255), rx(-6) @ rz(-math.degrees(g_)), bevel=0, color="#1E1E1F")
+        for e in range(3):
+            w.cyl("steel_clean", 0.008, 0.02, k(0.29 + 0.06 * e, -0.2, 0.125), rx(-6) @ rx(90 + (18 if (e + i) % 2 else -18)), seg=12)
+            w.sphere(("lamp_green", "pane_amber", "pane_amber")[(e + i) % 3], 0.009, k(0.29 + 0.06 * e, -0.28, 0.126), seg=12, rings=8, color=0.4)
+        w.collide((1.24, 1.5, 0.5), (0, 0.75, -0.14)).collide((1.1, 0.78, 0.75), (0, 0.39, 0))
+        y = 0.78
+        if i == 2:  # keys, and the phones hung on their hook
+            w.box("plastic", (0.44, 0.02, 0.15), (0, y + 0.01, 0.2), bevel=0.005, color="#3A3E41")
+            for e in range(13):
+                for h in range(4):
+                    w.box("plastic", (0.026, 0.008, 0.026), (-0.186 + 0.031 * e, y + 0.024, 0.15 + 0.032 * h), bevel=0.002, color="#B5602F" if (e, h) == (0, 0) else "#C9C0AF")
+        if i == 1:
+            pp.clipboard(w, (-0.1, y, 0.16), 12, "HEARD")
+            pp.mug(w, (0.33, y, 0.2), 60, "#2F5A5C")
+        if i == 3:
+            ring = [(0.1 + 0.075 * math.sin(g_), y + 0.035 + 0.02 * math.cos(g_), 0.17 + 0.09 * math.cos(g_)) for g_ in np.linspace(-2.2, 2.2, 15)]
+            w.tube("steel_satin", ring, 0.006, 10)
+            for e in (ring[0], ring[-1]):
+                w.lathe("leather", [(0, 0), (0.036, 0.002), (0.042, 0.014), (0.036, 0.028), (0.014, 0.03)], (e[0], y + 0.001, e[2]), seg=24)
+                w.lathe("plastic", [(0.034, 0.028), (0.03, 0.044), (0, 0.047)], (e[0], y + 0.001, e[2]), seg=24, color="#1E1E1F")
+            pb.tubes(w, "rubber", [(ring[0][0], y + 0.03, ring[0][2]), (-0.05, y + 0.01, 0.2), (-0.2, y + 0.006, 0.1), (-0.3, y + 0.006, -0.05), (-0.28, y + 0.05, -0.085)], 0.004, 8)
+        if i == 0:
+            pb.reading_lamp(w, (0.42, y + 0.12, 0.05), 0)
+            w.box("steel_dark", (0.05, 0.16, 0.02), (0.42, y + 0.07, 0.04), bevel=0.004)
+            pp.clipboard(w, (-0.12, y, 0.16), -9, "TONIGHT")
+        pb.grain(w)
+        q.merge(w, o, r)
+    # chart of the sky above it, hung on the wall, with a brass pin for every voice they have heard
+    X = 13.955
+    q.box("timber", (0.05, 1.7, 5.4), (X, 2.6, 8), bevel=0.012)
+    q.box("cloth", (0.02, 1.5, 5.2), (X - 0.025, 2.6, 8), bevel=0, color=(0.05, 0.07, 0.12))
     g = np.random.default_rng(9)
     for i in range(90):
-        q.box(("lamp_amber", "screen_lit", "screen_lit")[i % 3], (0.004, 0.02, 0.02), (13.676, 2.6 + g.uniform(-0.7, 0.7), 8 + g.uniform(-2.5, 2.5)), rx(45), bevel=0)
+        c = (X - 0.035, 2.6 + g.uniform(-0.7, 0.7), 8 + g.uniform(-2.5, 2.5))
+        if i % 3 == 0:
+            q.rod("steel_clean", c, np.add(c, (-0.012, 0, 0)), 0.0016, seg=6)
+            q.sphere("enamel", 0.008, np.add(c, (-0.014, 0, 0)), seg=12, rings=8, color=("#C9A25A", "#B5602F", "#E4DDD2")[i % 9 // 3])
+        else:
+            q.cyl("paint_white", 0.004 + 0.004 * g.random(), 0.0006, c, rz(90), seg=10)
     for r0 in (0.3, 0.52, 0.7):
-        q.tube("gold_foil", [(13.676, 2.6 + r0 * math.sin(a), 8 + 1.9 * r0 / 0.52 * 0.6 * math.cos(a)) for a in np.linspace(0, 6.3, 40)], 0.006, 3)
+        q.tube("gold_foil", [(X - 0.036, 2.6 + r0 * math.sin(a), 8 + 1.9 * r0 / 0.52 * 0.6 * math.cos(a)) for a in np.linspace(0, 2 * math.pi, 73)], 0.003, 6, caps=False)
+    for z in (-1, 1):
+        q.box("steel_clean", (0.012, 0.05, 0.03), (X - 0.03, 3.42, 8 + 2.3 * z), bevel=0.003, color="#C9A25A")
+    pb.grain(q)
     p.own_mesh("desk", q)
-    p.put("bw_chair", (10.6, 0, 8.0), -90).put("bw_shelves", (9.4, 0, 4.1), 0).put("bw_shelves", (9.4, 0, 11.9), 180).put("bw_lamp", (10, 4.4, 8), scale=1.5)
-    p.put("bw_hooks", (2.1, 0, 4.05), 0, scale=(0.55, 1, 1)).put("bw_table_4", (2.6, 0, 10.6), 0, scale=(0.55, 1, 0.9)).put("bw_chair", (2.4, 0, 9.7), 0)
-    p.put("bw_lamp", (0, 4.4, 8), scale=1.6).put("bw_rug", (0, 0, 8))
+    p.put("bw_chair", (10.9, 0, 8.0), 90).put("bw_shelves_b", (9.2, 0, 4.05), 0).put("bw_shelves_home", (9.2, 0, 11.95), 180)
+    room_lamp(p, "bw_room_8", (10, 0, 8), -90, 0, 1.2)
+    p.put("bw_hooks_2", (2.75, 0, 4.0), 0).put("bw_table_2", (2.85, 0, 11.0), 0).put("bw_chair", (2.6, 0, 10.1), 0)
+    room_lamp(p, "bw_node_4", (0, 0, 8))
+    p.put("bw_rug", (0, 0, 8))
     p.light((0, 3.1, 8), WARM_LIGHT, 3.2, 9, shadow=True, far=50).light((10, 3.0, 8), WARM_LIGHT, 2.4, 8, far=50)
     for x, y, z in ((0, 6.5, -4), (-14, 6, -34), (14, 6, -34)):
         p.light((x, y, z), "#FFE0B5", 7, 26, far=300)
+    p.put("bw_wall_lamp", (0, 6.4, 0), 180).put("bw_lamp_post", (-16.6, 0, -34), 90).put("bw_lamp_post", (16.6, 0, -34), -90)
     p.light(hub + [0, -4, 0], "#FFE6C8", 16, 46, spot=52, aim=(0, -1, 0), far=500)
     p.probe((0, 2.2, 8), (8.4, 5, 8.4), "#A08468", 0.45).probe((10, 2.2, 8), (8.4, 5, 8.4), "#A08468", 0.4)
-    p.put("bw_fuel_post", (13.2, 0, -6), -90).put("pr_workbench", (-10, 0, -1.0), 180).put("pr_locker", (-13, 0, -0.9), 180)
+    p.put("bw_fuel_post", (13.2, 0, -6), -90).put("pr_workbench_b", (-10, 0, -1.0), 180).put("pr_locker", (-13, 0, -0.9), 180)
     for x, z in ((-46, 40), (46, 30), (40, 72), (-38, 76)):
         rock.stand(p, "ex_dish", (x, 60, z), (0, -1, 0), 0.8, lean=(x / 60, 1, -0.4))
     for x, z in ((-52, 20), (54, 50), (-20, 92)):

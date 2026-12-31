@@ -13,7 +13,7 @@ from ..kit.mesh import Mesh, align_y, catenary, rx, ry, rz
 from ..kit.place import Place
 from ..kits import burrow as B
 from ..kits.burrow import KIT as BURROW
-from ..kits.hangar import pot
+from ..kits import props_burrow as pb
 from ..kits.station import KIT as STATION
 
 
@@ -36,7 +36,7 @@ def build():
                 d = np.maximum(d, -slab(q, (x - 4.9, y - 0.9, z + 4), (x + 4.9, y + 5.6, z + 13.4)))
         return np.maximum(d, -4 - q[..., 1])
     rock = Rock(f, (-58, -5, -2), (62, 28, 72))
-    p.own_mesh("cliff", rock.mesh(1.4, SAND, "rock"), solid=False)
+    p.own_mesh("cliff", rock.mesh(1.4, SAND, "rock", clear=[barrel(x, z + 2, y=y, half=2.6) for y, z, xs in ((0, 0, LOW), (4, 4, MID), (8, 8, TOP)) for x in xs]), solid=False)
     rock.solids(p, 4, [((-29, -1, -4), (30, 14, 20))])
     p.spawn("yard", (0, 0, -6), 180)
     pad(p, 0, -34)
@@ -47,13 +47,12 @@ def build():
     for y, z, xs in ((0, 0, LOW), (4, 4, MID), (8, 8, TOP)):
         wall(m, W, 4.0 if y < 8 else 5.0, [(-x, 0) for x in xs], ry(180), (0, y, z), "white", pale * 0.95)
         if y:  # gallery floor with timber edge
-            m.box("concrete", (W, 0.3, 4.4), (0, y - 0.15, z - 1.8), bevel=0.02, color=pale * 0.8, solid=True)
+            m.box("concrete", (W - 0.05, 0.3, 4.36), (0, y - 0.15, z - 1.8), bevel=0.02, color=pale * 0.8, solid=True)
             m.box("timber_dark", (W + 0.3, 0.34, 0.16), (0, y - 0.16, z - 4.05), bevel=0.02)
         for i, x in enumerate(xs):  # round windows between the doors
             for s in (-1, 1):
                 c = (x + s * 3.6, y + 1.9, z)
-                m.cyl("orange_panel" if (i + y) % 2 else "white_panel", 0.75, 0.16, c, rx(-90), seg=28, bevel=0.03)
-                m.cyl("window_warm", 0.58, 0.02, (c[0], c[1], z - 0.17), rx(-90), seg=28)
+                pb.porthole(m, c, 180, 0.62, "orange_panel" if (i + y) % 2 else "white_panel", i + s)
     # canopy of slats over the top gallery
     for i in range(14):
         x = -26 + 4 * i
@@ -67,19 +66,18 @@ def build():
     for x in (-24.6, 24.0):
         m.cyl("white", 0.95, 0.06, (x, 6.2, 3.99), rx(-90), seg=32)
         m.box("green", (1.2, 0.36, 0.03), (x, 6.2, 3.91), bevel=0)
-        m.box("green", (0.36, 1.2, 0.03), (x, 6.2, 3.91), bevel=0)
+        m.box("green", (0.36, 1.2, 0.03), (x, 6.2, 3.913), bevel=0)
     # landings
-    m.box("concrete", (2.6, 0.3, 1.9), (-5.7, 3.85, -0.95), bevel=0.02, color=pale * 0.8, solid=True)
-    m.box("concrete", (2.6, 0.3, 2.0), (3.9, 7.85, 3.1), bevel=0.02, color=pale * 0.8, solid=True)
+    m.box("concrete", (2.6, 0.3, 1.9), (-5.7, 3.844, -0.95), bevel=0.02, color=pale * 0.8, solid=True)
+    m.box("concrete", (2.6, 0.3, 2.0), (3.9, 7.844, 3.1), bevel=0.02, color=pale * 0.8, solid=True)
     for c in ((-4.55, -1.75), (-6.85, -1.75)):
         m.box("timber_dark", (0.18, 3.7, 0.18), (c[0], 1.85, c[1]), solid=True)
     # quilts airing on the rails, and pots along the galleries
     for i, (x, y, z) in enumerate(((-14, 4, 0.0), (13, 4, 0.0), (-9, 8, 4.0), (22, 8, 4.0))):
         B.quilt(m, 1.9, 1.3, (x, y + 0.42, z - 0.16), rx(-90), B.QUILTS[i % len(B.QUILTS)], seed=i)
     for i, (x, y, z) in enumerate(((-13.6, 0, -0.9), (4.4, 0, -0.9), (13.4, 0, -0.9), (-21, 4, 3.3), (4.6, 4, 0.8), (16, 4, 3.3), (-9.5, 8, 7.3), (9.5, 8, 7.3), (24.5, 8, 7.3))):
-        m.cyl("clay", 0.32, 0.55, (x, y, z), seg=16, r2=0.42)
-        pot(m, (x, y + 0.4, z), 2.2)
-        m.collide((0.8, 0.9, 0.8), (x, y + 0.45, z))
+        pb.planter(m, (x, y, z), 47 * i, 0.3, 0.42, 0.75, i, 26, ("#A65E3C", "#C9B295", "#4B6076")[i % 3])
+        m.collide((0.62, 0.9, 0.62), (x, y + 0.45, z))
     p.own_mesh("front", m)
     # stairs, rails and lift
     p.put("st_stair_4", (-12.1, 0, -0.95), -90, scale=(1, 1, 1.0625)).put("st_stair_4", (-2.5, 4, 3.05), -90, scale=(1, 1, 1.0625))
@@ -102,7 +100,17 @@ def build():
     q.box("steel_dark", (3.0, 0.1, 3.0), (0, -0.04, 0), bevel=0.01, solid=True)
     q.box("grating", (2.8, 0.01, 2.8), (0, 0.016, 0), bevel=0)
     for x in (-1.45, 1.45):
-        q.box("yellow", (0.06, 1.0, 2.9), (x, 0.5, 0), bevel=0.01, solid=True)
+        q.box("steel_dark", (0.03, 0.12, 2.86), (x, 0.08, 0), bevel=0.004)
+        for y in (0.55, 1.05):
+            q.rod("yellow", (x, y, -1.42), (x, y, 1.42), 0.02, seg=16, caps=True)
+        for z in (-1.42, -0.47, 0.47, 1.42):
+            q.rod("yellow", (x, 0.0, z), (x, 1.05, z), 0.02, seg=16, caps=True)
+            q.box("steel_dark", (0.09, 0.012, 0.09), (x, 0.017, z), bevel=0.002)
+        q.collide((0.08, 1.0, 2.9), (x, 0.5, 0))
+        q.box("steel_dark", (0.16, 0.3, 0.34), (x * 1.09, 0.16, 1.3), bevel=0.02)  # motor that climbs the rack on the post
+    q.box("steel_dark", (0.12, 0.26, 0.09), (1.41, 0.92, 0.47), bevel=0.01)
+    for y, c in ((0.98, "#4F7566"), (0.87, "#9A3B2C")):
+        q.cyl("plastic", 0.022, 0.016, (1.35, y, 0.47), rz(90), seg=20, color=c)
     p.moving("lift_stretcher", "lift", q, (21.25, 0.02, -1.65), (0, 3.98, 0), 6.0, radius=2.6, use_at=(19.0, 0, -2.4))
     s = Mesh()
     rails(p, (19.5, -3.25), (23, -3.25), 4)
@@ -110,6 +118,11 @@ def build():
         rails(p, (x, -3.25), (x, 0), 4)
     for x in (19.55, 22.95):
         s.box("orange_panel", (0.24, 7.2, 0.3), (x, 3.6, -0.3), bevel=0.03, solid=True)
+        s.box("steel_dark", (0.4, 0.03, 0.5), (x, 0.015, -0.3), bevel=0.005)
+        k = -1 if x > 21 else 1
+        s.box("steel_satin", (0.03, 7.0, 0.05), (x + k * 0.13, 3.6, -0.3), bevel=0)
+        for i in range(116):
+            s.box("steel_satin", (0.025, 0.03, 0.05), (x + k * 0.152, 0.15 + 0.06 * i, -0.3), bevel=0)
     s.box("orange_panel", (3.64, 0.4, 0.4), (21.25, 7.2, -0.3), bevel=0.04)
     s.box("steel_dark", (0.9, 0.7, 0.7), (21.25, 7.7, -0.3), bevel=0.05)
     p.own_mesh("lift_frame", s)
@@ -139,36 +152,40 @@ def build():
                 put("bw_dresser", -3.9, -1.6, 90)
                 put("bw_chair", 3.2, -1.2, -120)
             elif t == "COME IN":
-                put("bw_counter", 0, 1.4, 180, scale=(0.9, 1, 1))
-                put("bw_shelves", 0, 3.95, 180)
+                put("bw_counter_2", 0, 1.4, 180)
+                put("bw_shelves_clinic", 0, 3.95, 180)
+                put("bw_shelves_home", -2.65, 3.95, 180)
                 for dz in (-1.8, 0.4):
-                    put("bw_bench_4", -3.5, dz, 90, scale=(0.5, 1, 1))
-                put("pr_terminal", 3.3, -2.6, -45)
+                    put("bw_bench_2", -3.6, dz, 90)
+                put("bw_terminal_clinic", 3.3, -2.6, -45)
             elif t == "SURGERY":
                 put("bw_theatre", 0, 0.6, 0)
-                put("bw_shelves", 0, 3.95, 180)
+                put("bw_shelves_clinic", 0, 3.95, 180)
                 put("pr_locker", 3.6, 0.5, -90)
                 put("pr_locker", 3.6, 1.6, -90)
                 put("bw_curtain", -2.2, -1.2, 40)
                 p.light(o + [0, 2.1, 0.7], "#F4F6FF", 5, 4, spot=50, aim=(0, -1, 0), far=40)
             elif t == "MEDICINES":
-                for dx in (-2.5, 0, 2.5):
-                    put("bw_shelves", dx, 3.95, 180)
-                put("bw_shelves", -3.95, 0, 90)
-                put("bw_counter", 0, 0.6, 180, scale=(0.9, 1, 1))
+                for dx in (-2.55, 0, 2.55):
+                    put("bw_shelves_clinic", dx, 3.95, 180)
+                put("bw_shelves_low_b", -3.95, 0, 90)
+                put("bw_counter_2", 0, 0.6, 180)
             else:
-                put("bw_range", 0, 3.95, 180, scale=(0.9, 0.86, 0.9))
+                put("bw_range_3", 0, 3.97, 180)
+                put("bw_sink", -2.75, 3.95, 180)
+                put("bw_shelves", 2.75, 3.95, 180)
                 put("bw_table_4", 0, 0, 0)
                 put("bw_bench_4", 0, -0.95)
                 put("bw_bench_4", 0, 0.95)
-                put("bw_lamp", 0, 0, 0, 4.5, scale=1.6)
+            if t != "SURGERY":
+                room_lamp(p, "bw_room_8", o, 180, 0, 0.4)
             if t == "SURGERY":
                 p.point("term_surgery", "terminal", o + [0, 0, -1.2], 1.4, label="Surgery")
     for y, z in ((0, -1.6), (4, 2.2), (8, 6.2)):
-        for x in (-22, -9, 5, 21):
-            p.put("bw_lamp", (x, y + (3.75 if y < 8 else 3.6), z + 0.6))
-            p.light((x, y + 3.0, z), WARM_LIGHT, 2.6, 10, far=200) if x in (-9, 21) else None
-    p.put("bw_fuel_post", (14, 0, -16), -90).put("pr_workbench", (-22.5, 0, -1.1), 180).put("bw_net_stack", (-14, 0, -16), 90).put("ex_bw_mast", (32, -0.5, -4))
+        for x in ((-22, -15.7, 5, 21) if y == 0 else (-22, -9, 5, 21)):
+            p.put("bw_wall_lamp", (x, y + 3.3, z + {0: 1.6, 4: 1.8, 8: 1.8}[y]), 180)
+            p.light((x, y + 3.0, z), WARM_LIGHT, 2.6, 10, far=200) if x in (-15.7, -9, 21) else None
+    p.put("bw_fuel_post", (14, 0, -16), -90).put("pr_workbench_c", (-22.5, 0, -1.1), 180).put("bw_net_stack", (-14, 0, -16), 90).put("ex_bw_mast", (32, -0.5, -4))
     p.point("term_fuel", "terminal", (13, 0, -16), 1.6, label="Fuel").point("term_repair", "terminal", (-22.5, 0, -2.1), 1.6, label="Repair")
     p.point("term_clinic", "terminal", (0, 0, 8.6), 1.6, label="Clinic").point("term_medicines", "terminal", (-9, 4, 11.8), 1.6, label="Medicines").point("term_jobs", "terminal", (2.7, 0, 6.4), 1.4, label="Jobs")
     p.volume("interior_low", "interior", (0, 2.4, 6.6), (46, 5, 12)).volume("interior_mid", "interior", (0, 6.4, 10.6), (28, 4.8, 12)).volume("interior_top", "interior", (0, 10.4, 14.4), (46, 5, 12))

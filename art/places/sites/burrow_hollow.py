@@ -13,7 +13,7 @@ from ..kit.mesh import Mesh, align_y, catenary, rx, ry, rz
 from ..kit.place import Place
 from ..kits import burrow as B
 from ..kits.burrow import KIT as BURROW
-from ..kits.hangar import pot
+from ..kits import props_burrow as pb
 from ..kits.station import KIT as STATION
 
 ICE = np.array([0.42, 0.68, 0.92])
@@ -31,21 +31,24 @@ def spot(deg, r, y=0.0):
 def build():
     p = Place("burrow_hollow", [STATION, BURROW])
 
+    downs, ups = [40, 75, 110, 250, 285, 320], [22, 58, 94, 266, 302, 338]
+
     def f(q):
         d = ell(q, (0, 2, 3), (45, 39, 47)) + rough(q, 13, 24, 25) + 9 * np.abs(B.fbm(q / 11, 3, 26) - 0.5) - 1
         d = np.maximum(d, -slab(q, (-22, -3, -90), (22, 40, FACE + 0.35)))
-        return np.maximum(d, -np.maximum(np.linalg.norm(q - [0, UP, 0], axis=-1) + rough(q, 1.6, 3, 27) - R - 0.9, -0.3 - q[..., 1]))
+        d = np.maximum(d, -np.maximum(np.linalg.norm(q - [0, UP, 0], axis=-1) + rough(q, 1.6, 3, 27) - R - 0.9, -0.3 - q[..., 1]))
+        return d
     ice = Rock(f, (-56, -48, -56), (56, 50, 62))
-    p.own_mesh("ice", ice.mesh(1.5, ICE, "white", 1.0), solid=False)
+    p.own_mesh("ice", ice.mesh(1.5, ICE, "white", 1.0, clear=[barrel(0, FACE + 2), barrel(0, -WALL - 2)],
+                          bores=[(-e, WALL, WALL + 4, y) for y, ds in ((0, downs), (UP, ups)) for e in ds]), solid=False)
     ice.solids(p, 5, [((-34, -1, -40), (34, 27, 34))])
-    downs, ups = [40, 75, 110, 250, 285, 320], [22, 58, 94, 266, 302, 338]
     p.spawn("hall", (0, 0, -14), 180)
     k = 0
     m = Mesh()
     a = np.linspace(0, 2 * math.pi, 61)[:-1]
     ring = lambda r: np.column_stack([r * np.cos(a), r * np.sin(a)])
-    m.prism("timber_pale", ring(19.8), 0.02, (0, -0.02, 0), holes=[ring(9)], bottom=False)
-    m.prism("terrazzo", ring(9), 0.02, (0, -0.02, 0), holes=[ring(3.4)], bottom=False)
+    m.prism("timber_pale", ring(19.8), 0.02, (0, -0.028, 0), holes=[ring(9)], bottom=False)
+    m.prism("terrazzo", ring(9), 0.02, (0, -0.024, 0), holes=[ring(3.4)], bottom=False)
     m.collide((40, 0.4, 40), (0, -0.2, 0))
     # gallery
     n = 60
@@ -72,7 +75,7 @@ def build():
     for z in (-0.85, 0.85):
         m.collide((6.7, 1.3, 0.3), top + [-2.45, 2.95, z], rz(math.degrees(math.atan2(4.0, 5.1))))
     e = top + [0.75, UP, 0.3]
-    m.box("timber", (2.0, 0.08, 2.6), e - [0, 0.04, 0], bevel=0)
+    m.box("timber", (2.0, 0.08, 2.6), e - [0, 0.047, 0], bevel=0)
     m.collide((2.0, 0.24, 2.6), e - [0, 0.12, 0]).collide((0.3, 1.1, 2.6), e + [1.0, 0.55, -0.3]).collide((2.0, 1.1, 0.3), e + [0, 0.55, -1.3])
     p.put("st_rail_2", e + [1.0, 0, -0.1], 90, scale=(1.2, 1, 1), solid=False).put("st_rail_2", e + [0, 0, -1.3], 0, solid=False)
     # doors and rooms
@@ -80,6 +83,8 @@ def build():
         for i, d in enumerate(ds):
             yaw = 180 - d  # local +Z looks to the middle
             wall(m, 4.0, 3.7, [(0, 0)], ry(-d), spot(d, WALL, y), "white", ICE * 0.95)
+            for c, size in (((-1.96, 1.85, -1.24), (0.08, 3.7, 1.7)), ((1.96, 1.85, -1.24), (0.08, 3.7, 1.7)), ((0, 3.66, -1.24), (4.0, 0.08, 1.7)), ((0, -0.12, -1.24), (4.0, 0.1, 1.7))):
+                m.box("white", size, spot(d, WALL, y) + ry(-d) @ np.array(c), ry(-d), bevel=0, color=ICE * 0.95)  # and back to the ice behind it
             p.put("bw_tunnel_2", spot(d, WALL + 1.2, y), yaw)
             k += 1
             family_room(p, spot(d, WALL + 5.2, y), -d, k, (f"bed_{2 * k - 1}", f"bed_{2 * k}"))
@@ -89,8 +94,15 @@ def build():
     tunnel_run(p, (0, FACE + 4), (0, -WALL - 4))
     lock(p, "lock_out", (0, 0, FACE + 2))
     # pool, benches and a lantern
-    m.lathe("terrazzo", [(4.0, 0), (4.0, 0.45), (3.4, 0.45), (3.4, -0.6), (0, -0.6)], seg=48)
-    m.cyl("screen_lit", 3.4, 0.02, (0, 0.3, 0), seg=48, color=(0.06, 0.26, 0.28))
+    # a knee-deep pool: worn stone round the edge to sit on, tiles inside, four lamps under the water
+    m.lathe("terrazzo", [(4.0, 0), (4.0, 0.36), (4.06, 0.38), (4.06, 0.44), (4.03, 0.47), (3.36, 0.47), (3.33, 0.44), (3.33, 0.38), (3.4, 0.36)], seg=96, crease=40)
+    m.lathe("tile_white", [(3.4, 0.38), (3.4, 0.004), (0, 0.004)], seg=96, color=(0.42, 0.85, 0.86))
+    for i in range(4):
+        q = ry(90 * i + 45)
+        m.lathe("steel_clean", [(0.13, 0), (0.13, 0.02), (0.1, 0.03)], q @ np.array([3.4, 0.17, 0]), q @ rz(90), seg=28, crease=30, color="#C9A25A")
+        m.cyl("screen_lit", 0.1, 0.015, q @ np.array([3.4, 0.17, 0]), q @ rz(90), seg=24, color=(0.5, 0.95, 1.0))
+    a_ = np.linspace(0, 2 * math.pi, 73)
+    B.skin(m, "glass", np.stack([np.stack([x * np.cos(a_), 0.33 + 0.006 * np.sin(7 * a_ + 9 * x) + 0.004 * np.sin(17 * x), -x * np.sin(a_)], 1) for x in np.linspace(0.001, 3.39, 14)]), (0, 60, 0))
     for i in range(16):
         q = ry(22.5 * i)
         m.collide((1.7, 0.5, 0.7), q @ np.array([0, 0.25, 3.7]), q)
@@ -98,32 +110,35 @@ def build():
         m.lathe("lamp_warm", [(0.02, -1.9 + 0.65 * i), (1.0 + 0.55 * math.sin(math.pi * (i + 0.5) / 6), -1.6 + 0.6 * i), (0.9 + 0.5 * math.sin(math.pi * (i + 1) / 6), -1.32 + 0.6 * i)][1:],
                 (0, 13.5, 0), seg=28, color=0.35)
         m.lathe("timber_dark", [(1.02 + 0.5 * math.sin(math.pi * i / 6), -1.7 + 0.6 * i), (1.06 + 0.5 * math.sin(math.pi * i / 6), -1.6 + 0.6 * i)], (0, 13.5, 0), seg=28)
-    m.rod("rubber", (0, 15.5, 0), (0, 24.6, 0), 0.05)
+    m.rod("rubber", (0, 15.5, 0), (0, 26.0, 0), 0.03, seg=14)
     for i in range(10):
         d = 36 * i + 18
-        c = catenary((0, 16.4, 0), spot(d, 19.3, 8.2), 1.6, 12)
-        m.tube("rubber", c, 0.012, 4)
+        c = catenary((0, 16.4, 0), spot(d, 21.4, 8.2), 1.6, 12)
+        m.tube("rubber", c, 0.012, 8)
         for j in (4, 7, 10):
             p.put("bw_lamp", c[j], d)
     for i, d in enumerate((25, 62, 98, 135, 180, 225, 262, 298, 335)):
         at = spot(d, 10.6)
         if i % 3 == 1:
-            m.cyl("clay", 0.6, 0.7, at, seg=20, r2=0.75)
-            pot(m, at + [0, 0.5, 0], 4.5)
-            m.collide((1.3, 1.0, 1.3), at + [0, 0.5, 0])
+            pb.planter(m, at, 50 * i, 0.62, 0.72, 1.75, i, 46, ("#A65E3C", "#4B6076", "#4F7566")[i // 3])
+            m.collide((1.2, 1.1, 1.2), at + [0, 0.55, 0])
         else:
-            p.put("bw_table_4", at, 180 - d, scale=(0.6, 1, 1))
-            p.put("bw_bench_4", at + spot(d, 0.85), 180 - d, scale=(0.6, 1, 1)).put("bw_bench_4", at - spot(d, 0.85), 180 - d, scale=(0.6, 1, 1))
+            p.put("bw_table_4" if i % 2 else "bw_table_4b", at, 180 - d)
+            p.put("bw_bench_4", at + spot(d, 0.95), 180 - d).put("bw_bench_4", at - spot(d, 0.95), 180 - d)
+    for d in (168, 180, 192, 214, 226):  # lined wall behind the kitchen and the stores counter
+        wall(m, 4.02, 3.7, [], ry(-d), spot(d, WALL), "white", ICE * 0.95)
     p.own_mesh("hall", m)
-    p.put("bw_range", spot(180, 18.9), 180, scale=(0.85, 0.72, 0.9))
-    p.put("bw_shelves", spot(196, 18.7), 180 + 16).put("bw_shelves", spot(166, 18.7), 180 - 14)
-    p.put("pr_terminal", spot(15, 17.6), -15).put("bw_counter", spot(214, 17.4), 214)
+    p.put("bw_range_3", spot(180, WALL - 0.03), 180)
+    p.put("bw_shelves", spot(192, WALL - 0.05), -192).put("bw_sink", spot(168, WALL - 0.05), -168)
+    p.put("bw_terminal", spot(15, 17.6), -15).put("bw_counter", spot(214, 17.1), -214).put("bw_shelves_b", spot(214, WALL - 0.05), -214)
     p.light((0, 12.6, 0), "#FFE2BE", 16, 27, shadow=True, far=90)
     p.light((0, 1.2, 0), "#6FD8E8", 5, 9, far=60)
     for d in (30, 90, 150, 210, 270, 330):  # cold light behind the ice, over the gallery
         p.light(spot(d, 15, 10.5), "#8FC4FF", 5, 11, far=80)
     for d in (45, 135, 225, 315):
-        p.light(spot(d, 14.5, 3.0), WARM_LIGHT, 2.6, 10, far=60)
+        p.light(spot(d, 16.0, 2.9), WARM_LIGHT, 2.6, 10, far=60)
+        for e in (-9, 9):
+            p.put("bw_lamp", spot(d + e, 17.4, UP - 0.08), d)
     p.probe((0, 11, 0), (41, 27, 41), "#9A9AA0", 0.5)
     # pad on a girder frame in front of the ice
     pad(p, 0, FACE - 22)
@@ -139,7 +154,8 @@ def build():
     for i in range(6):
         o.box("steel_dark", (32, 0.5, 0.4), (0, -0.7, FACE - 2 - 8 * i), bevel=0)
     p.own_mesh("front", o)
-    p.put("bw_fuel_post", (13.2, 0, FACE - 6), -90).put("pr_workbench", (-11, 0, FACE - 1.1), 180)
+    p.put("bw_fuel_post", (13.2, 0, FACE - 6), -90).put("pr_workbench_b", (-11, 0, FACE - 1.1), 180)
+    p.put("bw_wall_lamp", (0, 7, FACE), 180).put("bw_lamp_post", (-16.6, 0, FACE - 34), 90).put("bw_lamp_post", (16.6, 0, FACE - 34), -90)
     for x, y, z in ((0, 7, FACE - 4), (-14, 6, FACE - 34), (14, 6, FACE - 34)):
         p.light((x, y, z), "#FFE0B5", 7, 26, far=300)
     for x, z in ((-20, 10), (18, 22), (6, -14)):
