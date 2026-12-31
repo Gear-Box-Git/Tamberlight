@@ -19,7 +19,7 @@ DOWN = 11                 # degrees below the horizon a pilot must see, to land 
 # endings that Godot's importer treats as instructions
 GODOT = re.compile(r"[-_$](col|colonly|convcol|convcolonly|rigid|wheel|vehicle|navmesh|occ|occonly|noimp|loop|cycle)$", re.I)
 BANNED = re.compile(r"intake|turbofan|ducted|\bfan\b", re.I)
-GROUPS = re.compile(r"^(gear|panels|crane|dock|flap_\w+|rudder_\w+|door_\w+|hatch_\w+|bay_\w+|lift_\w+|stick(_\w+)?|lever_\w+|wheel_\w+|legs|arm|turret_\w+|wingtips|lift)$")
+GROUPS = re.compile(r"^(gear|panels|crane|dock|flap_\w+|rudder_\w+|(door|dock)_\w+|hatch_\w+|bay_\w+|lift_\w+|stick(_\w+)?|lever_\w+|wheel_\w+|legs|arm|turret_\w+|wingtips|lift)$")
 
 
 def load(path):

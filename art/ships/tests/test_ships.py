@@ -35,6 +35,7 @@ class EveryShip(unittest.TestCase):
                 if name != "tern" and not any(s["kind"] == "hull" for s in json.load(j)["solids"]):
                     return                              # not given its solid shapes yet
             self.assertEqual(solids.bare(f), [], "run python art/ships/solids.py for this ship")
+            self.assertEqual(solids.leaks(f), [], "someone can climb out of these rooms with every door shut")
         self.each(look)
 
     def test_outer_doors_shut_flush_and_open_to_level_steps(self):

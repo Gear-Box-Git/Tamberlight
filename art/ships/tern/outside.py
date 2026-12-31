@@ -573,6 +573,10 @@ def side_stair(ship, x0):
     for y in (-W/2-.03, W/2+.03):
         c.join(P.box(.16, .02, .11, YELLOW, .006, (-.01, y, .055))).join(P.cyl(.018, .03, STEEL, 10).turned("x", 90).at(0, y, .05))
     ship.moves(c, "door_side", slide=out, axis="x", start=.28, end=.46)
+    # docked, the folded stair backs into the airlock, turns and stands along its aft wall, clear of the doorway
+    ship.moves(c, "dock_side", slide=1.55-xa, axis="x", start=0, end=.35)
+    ship.moves(c, "dock_side", turn=-90, axis="z", start=.25, end=.6)
+    ship.moves(c, "dock_side", slide=14.35-y0, axis="y", start=.6, end=1)
     a = ship.part("door_side_stair_1", (xa, y0, zh), c.name)
     b = ship.part("door_side_stair_2", (xa+gap/2, y0, zh+half), a.name)
     # Modelled folded. `up` is 1 for the upper flight, which stands on its hinge, and -1 for the lower, which hangs from the joint.
@@ -624,9 +628,11 @@ def doors(ship, art):
         d.join(P.handle(.22, YELLOW), T(*-hinge) @ on_hull(31.85, Q(32, -.95)) @ rot("z", 90))
         d.join(P.window(.26, .26, STEEL, "glass", .03, .05, .035), T(*-hinge) @ on_hull(32.2, Q(32.2, -.45), .01))
     ship.moves(d, "door_side", turn=-112, axis="z", start=0, end=.45)
+    ship.moves(d, "dock_side", turn=-112, axis="z", start=0, end=.45)
     x0 = HULL.half_width(32.2, LOW)-.02
     ship.door("door_side", (x0, Y(32.2), LOW), (1.0, 2.0), ("airlock", "outside"), True, seconds=3.5)
     ship.solid((x0+.06, Y(32.2), LOW+1), (.12, 1.0, 2.0), door="door_side")
+    ship.dock("side", (x0, Y(32.2), LOW), (1, 0, 0), (1.0, 2.0), "door_side", "dock_side", seconds=6)
     foot = side_stair(ship, x0)
     door_button(ship, "door_side", (2.50, Y(33.12), -2.58))
     ship.entry("side_stair", (foot+.8, Y(32.2), GROUND), "door_side")

@@ -36,7 +36,7 @@ class Ship:
         self.atlas = None
         self.data = {
             "format": 1, "name": name, "maker": maker, "length": length, "ground": ground,
-            "flies": list(flies), "motions": [], "engines": [], "gear": [], "rooms": [], "doors": [],
+            "flies": list(flies), "motions": [], "docks": [], "engines": [], "gear": [], "rooms": [], "doors": [],
             "seats": [], "ladders": [], "terms": [], "lifts": [], "bays": [], "crates": [], "lamps": [],
             "solids": [], "shape": [], "screens": [], "entries": [], "turrets": [], "marks": {},
         }
@@ -79,6 +79,13 @@ class Ship:
         """pos: middle of the opening at floor height. size: width, height. joins: two room names, or 'outside'."""
         self.data["doors"].append({"name": name, "pos": game(pos), "size": list(size), "joins": list(joins),
                                    "airtight": airtight, "group": group or name, "seconds": seconds})
+
+    def dock(self, name, pos, faces, size, door, group, seconds=6):
+        """A doorway that can meet a station or another ship. pos: middle of the opening at floor height. faces: outwards.
+        size: width, height. door: the door it opens. group: motion group that opens the leaf and folds any steps out of
+        the way. While docked that group goes to 1, the door's own stays at 0, and the door's "shut" boxes must go."""
+        self.data["docks"].append({"name": name, "pos": game(pos), "faces": game(faces), "size": list(size),
+                                   "door": door, "group": group, "seconds": seconds})
 
     def button(self, door, pos):
         """One more place to work a door that leads outside: a button a person on the ground can reach."""
