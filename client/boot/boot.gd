@@ -186,11 +186,11 @@ func _smoke() -> void:
 	var moved := Game.transform_of(ship).origin.distance_to(before)
 	var me := Game.local_state()
 	var drawn: Node3D = $Entities.nodes[ship]
-	# The tower opens the hangar door of the ship it clears, and of no other.
+	# The tower opens the hangar door of the ship that asks, and of no other. It says go once the door is fully open.
 	var opening: int = entities.places.values().filter(func(p: Place) -> bool: return p.point_open("door_main_1") > 0.0).size()
 	var good: bool = moved > 1.0 and seen["states"] > 10 and seen["reply"] \
 		and is_equal_approx(me["pilot"]["throttle"], 0.4) and ui.state.context == "pilot" and ui.state.place == "Corrin Ring" \
-		and entities.people[me["id"]].get_skeleton() != null and opening == 1 and ui.state.landing.get("state") == "cleared" \
+		and entities.people[me["id"]].get_skeleton() != null and opening == 1 and ui.state.landing.get("state") == "asked" \
 		and drawn.global_position.is_equal_approx(Game.transform_of(ship).origin)
 	print("ship moved %.1f m, %d states, reply %s, %d hangar doors opening, landing %s" % [moved, seen["states"], seen["reply"], opening, ui.state.landing])
 	good = await _smoke_walk() and good

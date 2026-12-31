@@ -33,7 +33,9 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 	_trade = me.get("deals", {}).get("open", false)
 	if me["context"] == "pilot":
 		var seated := [{"action": "leave_seat", "text": "Leave the seat"}]
-		if TOWERS.has(me.get("here", "")) and not me["landing"].get("state", "") in ["asked", "queued", "cleared"]:
+		if _wrecked(me):
+			seated.push_front({"action": "tower", "text": "Call for a tow"})
+		elif TOWERS.has(me.get("here", "")) and not me["landing"].get("state", "") in ["asked", "queued", "cleared", "leaving"]:
 			seated.push_front({"action": "tower", "text": "Call the tower"})
 		return seated
 	if me["person"]["stance"] == "Seated":
@@ -50,8 +52,9 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 ## The request for a button pressed this moment, or {}. A screen to open comes back as {"screen"}.
 func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 	if me["context"] == "pilot":
-		if pressed.call("tower") and TOWERS.has(me.get("here", "")):
-			return {"type": "HailTower", "station": TOWERS[me["here"]]}
+		# A wreck is towed from anywhere, by whichever port is asked.
+		if pressed.call("tower") and (TOWERS.has(me.get("here", "")) or _wrecked(me)):
+			return {"type": "HailTower", "station": TOWERS.get(me["here"], TOWERS["corrin"])}
 		return {"type": "LeaveSeat"} if pressed.call("leave_seat") else {}
 	if _carried(me) >= 0:
 		for strap: bool in [true, false]:
@@ -154,3 +157,7 @@ static func _in_front(pose: Dictionary) -> Dictionary:
 	var r: Array = pose["rot"]
 	var ahead := Quaternion(r[0], r[1], r[2], r[3]) * Vector3(0, 0, -PUT_DOWN)
 	return {"frame": pose["frame"], "pos": [p[0] + ahead.x, p[1] + ahead.y, p[2] + ahead.z], "rot": r}
+
+
+func _wrecked(me: Dictionary) -> bool:
+	return me.get("ship", {}).get("hull", 1.0) <= 0.0
