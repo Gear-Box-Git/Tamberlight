@@ -59,7 +59,7 @@ struct TamberCaves {
 #[godot_api]
 impl INode3D for TamberCaves {
     fn init(base: Base<Node3D>) -> Self {
-        let world = Arc::new(World::tamber());
+        let world = Arc::new(World::current());
         let queue = Arc::new(Queue { wanted: Mutex::new((Vec::new(), false)), wake: Condvar::new() });
         let (send, done) = mpsc::channel();
         Self { base, skins: Array::new(), world, queue, done, send: Some(send), threads: Vec::new(), building: HashSet::new(), shown: HashMap::new() }

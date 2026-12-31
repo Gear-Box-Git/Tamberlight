@@ -23,6 +23,10 @@ static func make() -> UiTripPanel:
 static func content(s: UiState) -> Dictionary:
 	if s.context != "pilot":
 		return {}
+	if s.ship.get("hull") != null and s.ship["hull"] <= 0.0:
+		return {"title": "Ship wrecked", "right": "", "bar": null, "side": null, "rows": [
+			["text", "The hull has failed and the engines are dead", "danger"],
+			["text", "Call for a tow: 150 credits, or what you have", ""]]}
 	var b := s.burn
 	if str(b.get("to", "")) != "" and s.ship.get("mode", "") != "Air":
 		var out := {"title": "Burn to %s" % b["to"], "right": "", "bar": null, "side": null, "rows": []}
@@ -54,6 +58,8 @@ static func content(s: UiState) -> Dictionary:
 		var word: String = LANDING[l["state"]]
 		if l["state"] == "queued" and l.get("queue") != null:
 			word = "Number %d in the queue" % l["queue"]
+		if l.get("leaving", false):
+			return _leaving(l)
 		var out := {"title": name, "right": UiWords.distance(l["distance"]) if l.get("distance") != null else "", "bar": null, "side": null,
 			"rows": [["text", word, "good" if l["state"] in ["cleared", "landed"] else "attention"]]}
 		if l["state"] == "cleared":
@@ -67,6 +73,19 @@ static func content(s: UiState) -> Dictionary:
 				out["rows"].append(["text", ", ".join(facts), ""])
 		return out
 	return {}
+
+
+## The way out. The hangar door takes a while, and its frame is what ships hit.
+static func _leaving(l: Dictionary) -> Dictionary:
+	var out := {"title": "Leaving %s" % l.get("station", ""), "right": "", "bar": null, "side": null, "rows": [["text", "Cleared to leave", "good"]]}
+	if float(l.get("door_s", 0.0)) > 0.0:
+		out["rows"] = [["todo", "Wait for the door, %d s" % ceili(l["door_s"]), "attention"]]
+	elif l.get("door_s") != null:
+		out["rows"] = [["done", "The door is open", "good"]]
+	if l.get("side") != null and float(l.get("distance", 0.0)) < UiGameLink.ON_PAD:
+		out["side"] = l["side"]
+		out["rows"].append(["text", "Keep to the middle, %s" % side_words(l["side"]) if absf(l["side"]) >= 2.0 else "Straight ahead and slowly", ""])
+	return out
 
 
 static func side_words(m: float) -> String:

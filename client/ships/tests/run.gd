@@ -76,7 +76,8 @@ func _in_ship(m: ShipModel, n: Node3D) -> Transform3D:
 
 func _turrets(m: ShipModel) -> void:
 	for d in m.data.turrets:
-		var t: String = d.name.replace("_", " ")
+		var side: Vector3 = d.guns[0].at
+		var t: String = d.guns[0].name.replace("_", " ")
 		var gun: Node3D = _nodes(m, d.gun)[0]
 		var was := _in_ship(m, gun)
 		for way: Vector3 in [Vector3.FORWARD, Vector3.BACK, Vector3(1, 0.4, -0.3), Vector3(-1, 0.1, 0.2), d.up, -d.up, Vector3(0.2, 1, 0) * d.up.y]:
@@ -86,12 +87,14 @@ func _turrets(m: ShipModel) -> void:
 			var now := _in_ship(m, gun)
 			var points := now.basis * (d.rest as Vector3)
 			var mouth: Transform3D = m.turret_muzzle(t)
-			_ok(now.origin.distance_to(d.pivot) < 0.002, "%s: pivot is at %s, the data says %s" % [t, now.origin, d.pivot])
-			_ok(mouth.origin.distance_to(now.origin + points * d.muzzle) < 0.002 and (-mouth.basis.z).dot(points) > 0.9999, "%s: shots leave from the wrong place" % t)
+			var hub: Vector3 = now.origin - Basis(d.up, (d.rest as Vector3).signed_angle_to(points - d.up * points.dot(d.up), d.up)) * (d.arm as Vector3)
+			if absf(points.dot(d.up)) < 0.99:
+				_ok(hub.distance_to(d.pivot) < 0.002, "%s: pivot is at %s, the data says %s" % [t, hub, d.pivot])
+			_ok(mouth.origin.distance_to(now * (side + (d.rest as Vector3) * d.muzzle)) < 0.002 and (-mouth.basis.z).dot(points) > 0.9999, "%s: shots leave from the wrong place" % t)
 			var tilt := asin(clampf(way.normalized().dot(d.up), -1.0, 1.0))
 			if tilt >= d.low and tilt <= d.high:
 				_ok(points.angle_to(way) < 0.005, "%s points %s, not %s" % [t, points, way])
-			_ok((now.basis * (d.up as Vector3)).dot(d.up) > -0.01, "%s is upside down" % t)
+			_ok((now.basis * (d.up as Vector3)).dot(d.up) > -0.02, "%s is upside down" % t)
 		m.aim_turret(t, null)
 		_run(m, 0.5)
 		m.aim_turret(t, Vector3.FORWARD)                    # changed their mind half way

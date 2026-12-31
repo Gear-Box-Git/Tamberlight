@@ -30,6 +30,10 @@ static func of(s: UiState) -> Array:
 		var air: bool = v.get("mode", "") == "Air"
 		if v.get("stalling", false): bad.append("Stalling. Put the nose down")
 		elif air and float(v.get("stall_near", 0.0)) > 0.75: mild.append("Close to stalling")
+		if v.get("hull") != null:
+			if v["hull"] <= 0.0: bad.push_front("Ship wrecked. Engines dead")
+			elif v["hull"] < 0.25: bad.append("Hull nearly gone, %s. Slow down" % UiWords.percent(v["hull"]))
+			elif v["hull"] < 0.5: mild.append("Hull badly damaged, %s" % UiWords.percent(v["hull"]))
 		var height: Variant = v.get("height")
 		var climb := float(v.get("climb", 0.0)) if v.get("climb") != null else 0.0
 		if air and height != null and climb < -8.0 and float(height) / -climb < 6.0:
@@ -48,7 +52,7 @@ static func of(s: UiState) -> Array:
 			elif v["fuel"] < 0.15: mild.append("Fuel low, %s" % UiWords.percent(v["fuel"]))
 		if v.get("gear") != null:
 			if v["gear"] > 0.01 and v["gear"] < 0.99: mild.append("Gear moving")
-			elif v["gear"] <= 0.01 and s.landing.get("state", "") == "cleared" and height != null and height < 300.0:
+			elif v["gear"] <= 0.01 and s.landing.get("state", "") == "cleared" and not s.landing.get("leaving", false) and height != null and height < 300.0:
 				bad.append("Gear is up")
 		if float(v.get("g", 1.0)) > 5.0: mild.append("Turning at %.1f g" % v["g"])
 	elif s.context == "foot":
@@ -62,6 +66,7 @@ static func of(s: UiState) -> Array:
 		if p.get("temperature") != null:
 			if p["temperature"] < 268.0: mild.append("Too cold, %d°C" % roundi(p["temperature"] - 273.15))
 			elif p["temperature"] > 318.0: mild.append("Too hot, %d°C" % roundi(p["temperature"] - 273.15))
+	if not s.dampeners and not UiFlightHints.dampeners(s).is_empty(): mild.append("Inertial dampeners off")
 	if s.connected and s.ping_ms > 250: mild.append("Slow connection, %d ms" % s.ping_ms)
 	var out := []
 	for t in bad: out.append({"text": t, "tone": "danger"})

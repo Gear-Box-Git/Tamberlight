@@ -212,7 +212,14 @@ class Kit:
             return Mesh().add(a+b, f, mat, smooth=smooth)
         m = Mesh()
         # square hole in the lining is closed by a flat ring out to beyond its corners
-        m.join(band(ring(.0, .02), ring(.0, .165), CREAM, True))
+        m.join(band(ring(.0, .056), ring(.0, .165), CREAM, True))            # starts behind the glass: the hull frames the rest
+        for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1)):                    # rounded inside, square outside
+            corner = HULL.point((s0+s1)/2+x*(s1-s0)/2, (q0+q1)/2+y*(q1-q0)/2, -.056)
+            arc = [p for p, (a, b) in zip(ring(.0, .056), P.rounded(s1-s0, (q1-q0)*per, .07, 5)) if a*x > (s1-s0)/2-.0701 and b*y > (q1-q0)*per/2-.0701]
+            out = np.subtract(HULL.point((s0+s1)/2, (q0+q1)/2), HULL.point((s0+s1)/2, (q0+q1)/2, -.056))
+            if np.dot(np.cross(np.subtract(arc[0], corner), np.subtract(arc[-1], corner)), out) < 0:
+                arc.reverse()
+            m.join(Mesh().add([corner]+arc, [(0, k+1, k+2) for k in range(len(arc)-1)], GREY))
         m.join(band(ring(.0, .165), ring(.045, .165), GREY))
         m.join(band(ring(.045, .165), ring(.055, .135), GREY, True))
         self.ins.join(m)

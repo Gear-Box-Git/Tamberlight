@@ -455,6 +455,89 @@ def nose(ship, art):
 
 
 # ------------------------------------------------------------------ doors that people use
+def door_button(ship, door, at):
+    """Lit box hung under the edge of the hull beside a door, at chest height for someone on the ground. Starboard side."""
+    x, y, z = at
+    g = P.box(.26, .11, .42, YELLOW, .014, (0, .055, 0)).join(P.box(.22, .012, .38, DARK, .006, (0, -.002, 0)))
+    g.join(P.box(.16, .20, .05, STEEL, .008, (0, .16, .20))).join(P.box(.16, .05, .26, STEEL, .008, (0, .125, .24)))      # bracket up to the hull
+    g.join(P.cyl(.058, .022, STEEL, 24, bevel=.004).turned("x", 90).at(0, -.006, .005))
+    g.join(P.cyl(.045, .016, "lightgreen", 24, bevel=.004).turned("x", 90).at(0, -.026, .005))
+    g.join(P.box(.24, .10, .018, YELLOW, .005, (0, -.045, .222))).join(P.box(.17, .035, .012, "light", .002, (0, -.045, .209)))
+    if fine():
+        from .inside_parts import label
+        g.join(label(.17, .07, WHITE, text="Door").at(0, -.008, .125))
+        for k in (-1, 1):                                       # up and down arrows: it works the stair both ways
+            tri = [(-.026, 0), (.026, 0), (0, .036)] if k > 0 else [(-.026, 0), (0, -.036), (.026, 0)]
+            g.join(P.slab(tri, 0, .004, WHITE).turned("x", 90).at(.0+k*.045, -.008, -.105))
+        g.join(P.box(.19, .004, .035, YELLOW, 0, (0, -.009, -.162)))
+        for k in range(5):
+            g.join(P.box(.016, .004, .035, BLACK, 0, (-.076+.038*k, -.0105, -.162)))
+        for a in (-.095, .095):
+            for b in (-.175, .175):
+                g.join(P.cyl(.007, .006, STEEL, 6).turned("x", 90).at(a, -.006, b))
+        g.join(P.tube([(.05, .06, -.2), (.05, .06, -.25), (.05, .22, -.25), (.05, .22, -.05)], .011, BLACK, 8, .04))
+    ship.outside.join(g.turned("z", 90).at(x, y, z))
+    ship.button(door, (x+.03, y, z))
+    ship.lamp("light_"+door+"_button", (x+.12, y, z+.18), "#FFE9C4", .5, 2.2, "cabin")
+
+
+def side_stair(ship, x0):
+    """Boarding stair. Shut, two flights stand folded together inside the airlock on a short carriage. Opening, the carriage
+    slides out through the doorway, the upper flight swings down, the lower one unfolds from beneath it, and the rails rise.
+    Gives x of the foot. x0: x of the sill."""
+    ang, W, n, PLY = 44, .82, 5, .062                          # people can climb 46 degrees at most
+    ca, sa = math.cos(math.radians(ang)), math.sin(math.radians(ang))
+    y0, zh = Y(32.2), LOW+.05                                  # height of the hinge at the sill
+    half = (zh-GROUND-.03)/sa/2                                # one flight
+    out, gap = .53, .172                                       # carriage travel; between the two flights when folded
+    xb = x0-.13-.115                                           # lower flight, next to the door; its rails lie outside it
+    xa = xb-gap
+    c = ship.part("door_side_carriage", (xa, y0, LOW))
+    c.join(P.box(.50, W+.08, .014, "grate", .003, (-.16, 0, .012)))
+    for y in (-W/2-.03, W/2+.03):
+        c.join(P.box(.16, .02, .11, YELLOW, .006, (-.01, y, .055))).join(P.cyl(.018, .03, STEEL, 10).turned("x", 90).at(0, y, .05))
+    ship.moves(c, "door_side", slide=out, axis="x", start=.28, end=.46)
+    a = ship.part("door_side_stair_1", (xa, y0, zh), c.name)
+    b = ship.part("door_side_stair_2", (xa+gap/2, y0, zh+half), a.name)
+    # Modelled folded. `up` is 1 for the upper flight, which stands on its hinge, and -1 for the lower, which hangs from the joint.
+    # Once down, the side facing x*-up is the top of the stair.
+    def flight(up, dx):
+        g = Mesh()
+        for y in (-W/2, W/2):
+            g.join(P.box(.05, .028, half-.01, BLACK, .006, (dx, y, up*half/2)))
+        for k in range(n):
+            tread = P.box(.205, W-.03, .028, "grate", .004)
+            if fine():
+                tread.join(P.box(.03, W-.03, .032, YELLOW, .004, (.09, 0, 0)))      # nosing, so the edge shows
+            # level once the stair is down: turned back by what the hinge will add
+            g.join(tread.turned("y", -(90+ang) if up > 0 else 90-ang).at(dx, 0, up*(k+.55)*half/n))
+        return g
+    a.join(flight(1, 0))
+    b.join(flight(-1, gap/2))
+    ship.moves(a, "door_side", turn=90+ang, axis="y", start=.42, end=.80)
+    ship.moves(b, "door_side", turn=180, axis="y", start=.55, end=.90)
+    v, lean = .90*ca, .90*sa                                   # a post that ends upright lies slanted while folded
+    for p, up, dx in ((a, 1, 0), (b, -1, gap/2)):
+        for y, nm in ((-W/2, "a"), (W/2, "b")):
+            t = -up                                            # x direction that is the top once down
+            r = ship.part(f"door_side_rail_{nm}{1 if up > 0 else 2}", tuple(np.array(p.pivot)+[dx, y, 0]), p.name)
+            s = 1 if y < 0 else -1
+            o = t*(.088 if s > 0 else .124)                    # clear of the treads, one rail over the other
+            post = lambda u, k=1: (o, s*v*k, up*(u-lean*k))
+            r.join(P.tube([(o*.4, 0, up*.72), (o, s*.05, up*(.72-lean*.05/v)), post(.72), post(1.36+.40), post(1.36, .08)], .017, YELLOW, 8, .06))
+            r.join(P.rod(post(.72, .5), post(1.36+.2, .5), .013, YELLOW, 8))
+            ship.moves(r, "door_side", turn=90*s*up, axis="z", start=.88, end=1)
+    ship.solid(((xa-.13+xb+.10)/2, y0, LOW+.75), (xb-xa+.23, W+.06, 1.5), door="door_side")
+    # walk on a smooth slope through the middle of the treads, level with the sill at the top
+    top = np.array([xa+out+.03, y0, LOW])
+    foot_x = top[0]+(LOW-GROUND)/math.tan(math.radians(ang))
+    d, nrm, L = np.array([ca, 0, -sa]), np.array([sa, 0, ca]), (LOW-GROUND)/sa+.05
+    ship.solid(tuple(top+d*L/2-nrm*.03), (L, W, .06), rot("y", ang), "ramp", "door_side", "open")
+    ship.solid(((x0-.2+top[0])/2, y0, LOW-.05), (top[0]-x0+.2, W, .1), kind="ramp", door="door_side", when="open")
+    ship.solid((x0-.02, y0, LOW-.05), (.36, 1.0, .1), kind="floor")
+    return foot_x
+
+
 def doors(ship, art):
     uv = art["hull"].uv
     # boarding door: swings forward, stair unfolds from inside it
@@ -468,37 +551,9 @@ def doors(ship, art):
     x0 = HULL.half_width(32.2, LOW)-.02
     ship.door("door_side", (x0, Y(32.2), LOW), (1.0, 2.0), ("airlock", "outside"), True, seconds=3.5)
     ship.solid((x0+.06, Y(32.2), LOW+1), (.12, 1.0, 2.0), door="door_side")
-    rise, ang, W = LOW-GROUND, 52, .84
-    L = rise/math.sin(math.radians(ang))
-    foot_x = x0+.1+rise/math.tan(math.radians(ang))
-    a = ship.part("door_side_stair_1", (x0+.05, Y(32.2), LOW-.03))
-    b = ship.part("door_side_stair_2", (a.pivot[0]-.10, a.pivot[1], a.pivot[2]+L/2), a.name)
-    # modelled folded: section 1 stands up inside the door, section 2 hangs back down beside it
-    def flight(up):
-        g, n = Mesh(), 5
-        s = 1 if up else -1
-        for y in (-W/2, W/2):
-            g.join(P.box(.05, .03, L/2, BLACK, .006, (0, y, s*L/4)))
-        for k in range(n):
-            tread = P.box(.24, W-.03, .03, "grate", .004)
-            g.join(tread.turned("y", (ang if up else ang)*(1 if up else 1)-90+(0 if up else 180)).at(0, 0, s*(k+.5)*L/2/n))
-        return g
-    a.join(flight(True)); b.join(flight(False))
-    ship.moves(a, "door_side", turn=90+ang, axis="y", start=.35, end=.8)
-    ship.moves(b, "door_side", turn=-180, axis="y", start=.55, end=1)
-    for y, nm in ((-W/2, "a"), (W/2, "b")):                               # rails swing up last
-        r = ship.part(f"door_side_rail_{nm}", (a.pivot[0]+.03, a.pivot[1]+y, a.pivot[2]), a.name)
-        s = -1 if y > 0 else 1
-        z1, off = L/2, (.03 if y > 0 else 0)
-        r.join(P.tube([(off, 0, .08), (off, s*.78, .08), (off, s*.78, z1-.05), (off, 0, z1-.05)], .017, YELLOW, 8, .08))
-        r.join(P.rod((off, 0, z1/2), (off, s*.78, z1/2), .014, YELLOW, 8))
-        ship.moves(r, "door_side", turn=s*90, axis="z", start=.8, end=1)
-    m = rot("y", ang)
-    n = m[:3, :3] @ np.array([0, 0, 1])
-    c = np.array([(x0+foot_x)/2+.06, Y(32.2), (LOW+GROUND)/2])-n*.03
-    ship.solid(tuple(c), (L+.12, W, .06), m, "ramp", "door_side", "open")
-    ship.solid((x0-.02, Y(32.2), LOW-.05), (.36, 1.0, .1), kind="floor")
-    ship.entry("side_stair", (foot_x+.8, Y(32.2), GROUND), "door_side")
+    foot = side_stair(ship, x0)
+    door_button(ship, "door_side", (2.50, Y(33.12), -2.58))
+    ship.entry("side_stair", (foot+.8, Y(32.2), GROUND), "door_side")
     ship.outside.join(HULL.jamb(*SIDE_DOOR, .16, YELLOW))
 
     # cargo door: folds down level over the wing root, then two ramp leaves unfold to the ground
@@ -585,7 +640,7 @@ def dressing(ship):
         ship.engine(f"engine_small_belly_{int(s)}", HULL.point(s, 0), (0, 0, -1), .08, "small")
     for wins in (WINDOWS, WINDOWS_PORT):                                   # frames and glass
         for a, b, c, d in wins:
-            out.join(HULL.jamb(a, b, c, d, .10, STEEL))
+            out.join(HULL.jamb(a, b, c, d, .056, STEEL))
             out.join(HULL.skin([a, b], [c, d], "glass", None, out=-.05))
             pts = [HULL.point(*p, .012) for p in ((a, c), (b, c), (b, d), (a, d))]
             for i in range(4):

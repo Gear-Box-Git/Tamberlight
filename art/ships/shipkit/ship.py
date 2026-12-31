@@ -80,6 +80,10 @@ class Ship:
         self.data["doors"].append({"name": name, "pos": game(pos), "size": list(size), "joins": list(joins),
                                    "airtight": airtight, "group": group or name, "seconds": seconds})
 
+    def button(self, door, pos):
+        """One more place to work a door that leads outside: a button a person on the ground can reach."""
+        next(d for d in self.data["doors"] if d["name"] == door).setdefault("buttons", []).append(game(pos))
+
     def seat(self, name, pos, eye, role="crew", faces=(0, 1, 0)):
         """pos: hip point. eye: where the camera goes."""
         self.data["seats"].append({"name": name, "pos": game(pos), "eye": game(eye), "faces": game(faces), "role": role})
@@ -126,18 +130,24 @@ class Ship:
     def mark(self, name, pos):
         self.data["marks"][name] = game(pos)
 
-    def turret(self, name, turn, gun, muzzle, rest=(0, 1, 0), up=(0, 0, 1), low=-5, high=85):
-        """A gun the game aims. Model it folded away, pointing along `rest` and level.
+    def turret(self, name, turn, gun, muzzle, rest=(0, 1, 0), up=(0, 0, 1), low=-5, high=85, guns=None):
+        """A gun the game aims; guns.turret() makes a whole one. Model it folded away, pointing along `rest` and level.
         name: as in data/systems, with _ for spaces, and also the motion group that brings it out, if it folds.
-        turn: part that swings round `up`. gun: part inside it that tilts, with its pivot on the barrel's line.
-        muzzle: metres from that pivot to the mouth. low, high: degrees it can tilt."""
-        pivot = np.array(gun.pivot, float)
+        turn: part that swings round `up` at its pivot. gun: part inside it that tilts, with its pivot at the barrel's height.
+        muzzle: metres from that pivot to the mouth. low, high: degrees it can tilt.
+        guns: [(hardpoint, (x, y, z) sideways from the gun's pivot)] when several share the turret."""
+        rest, up = np.array(rest, float), np.array(up, float)
+        axis, pivot = np.array(turn.pivot, float), np.array(gun.pivot, float)
         for m in self.data["motions"]:
-            if m["group"] == name and m["kind"] == "slide":           # where the pivot is once it is out
+            if m["group"] == name and m["kind"] == "slide":           # where they are once it is out
                 x, y, z = m["axis"]
-                pivot += np.array([x, -z, y])*m["amount"]*(1-m["rest"])
-        self.data["turrets"].append({"name": name, "turn": turn.name, "gun": gun.name, "pivot": game(pivot), "muzzle": muzzle,
-                                     "rest": game(rest), "up": game(up), "low": round(math.radians(low), 4), "high": round(math.radians(high), 4)})
+                out = np.array([x, -z, y])*m["amount"]*(1-m["rest"])
+                axis, pivot = axis+out, pivot+out
+        hub = axis+up*np.dot(pivot-axis, up)                          # does not move as it turns
+        self.data["turrets"].append({
+            "name": name, "turn": turn.name, "gun": gun.name, "pivot": game(hub), "arm": game(pivot-hub), "muzzle": round(muzzle, 4),
+            "rest": game(rest), "up": game(up), "low": round(math.radians(low), 4), "high": round(math.radians(high), 4),
+            "guns": [{"name": n, "at": game(p)} for n, p in guns or [(name, (0, 0, 0))]]})
 
     # ------------------------------------------------------------ export
     def export(self, folder, fast=False):

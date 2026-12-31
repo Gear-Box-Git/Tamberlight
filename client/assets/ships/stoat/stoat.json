@@ -163,5 +163,6 @@
  "entries": [
   {"name": "entry", "pos": [3.383, -2.296, -0.5], "group": "door_entry"}
  ],
+ "turrets": [],
  "marks": {"canopy": [0.0, 1.55, -3.15]}
 }

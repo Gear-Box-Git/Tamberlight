@@ -25,6 +25,13 @@ const PLACES := {
 	"harrow": ["Harrow refinery", "Sells fuel, buys ore", Vector2(885, 604), 0.0, Vector2(-45, 24), "r", "Furnace domes on a rock, with a pier for ore ships."],
 	"grindstone": ["The Grindstone", "Asteroid belt, no patrols", Vector2(1108, 653), 0.0, Vector2(-224, 35), "r", "A rich belt that nobody polices. Go with friends."],
 }
+## The id of a place by its name, or "".
+static func id_of(name: String) -> String:
+	for id: String in PLACES:
+		if PLACES[id][0] == name: return id
+	return ""
+
+
 const LANES := [["ostrell", "oru", -0.02], ["sill", "hale", 0.05], ["corrin", "hale", -0.05], ["hale", "harrow", -0.02]]
 
 const BODY_SHADER := "shader_type canvas_item;
