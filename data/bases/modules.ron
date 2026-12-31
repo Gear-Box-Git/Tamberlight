@@ -1,0 +1,89 @@
+// What players can build. The first twelve modules, then three for defence.
+//
+// size      cells of 5 m: across, deep. height in metres.
+// sealed    holds air. Sealed modules that touch are joined by a doorway.
+// order     who gets power first when there is not enough: 1 before 9.
+// most      in one base.
+// Each level replaces the one before it. Its cost is on top of what is already there.
+//   cost    kilograms of goods        minutes  drone time
+//   hp      damage it can take        uses     watts while it works
+//   power   Wind and Sun: watts at best. Fuel: watts, and grams of Ondra fuel an hour
+//   store   kilograms of loose goods  racks    things and crates
+//   gives   good, grams an hour, and where from
+//   feeds   grams an hour out of the store while it works
+//   guard   strength against raiders, only while powered
+[
+    (key: "tent", name: "Tent", line: "A bed, a lamp and somewhere to put your boots", size: (1, 1), height: 2.6, sealed: true, order: 1, most: 2, levels: [
+        (cost: [("suit_cloth", 60), ("hull_plate", 40)], minutes: 5, hp: 60, uses: 0, store: 500, racks: 4, beds: 1),
+    ]),
+    (key: "living", name: "Living drum", line: "Bunks, a galley and round windows", size: (1, 3), height: 5.0, sealed: true, order: 1, most: 8, levels: [
+        (cost: [("hull_plate", 2600), ("resin", 200), ("copper_wire", 60)], minutes: 90, hp: 600, uses: 1500, racks: 8, beds: 2),
+        (cost: [("hull_plate", 1400), ("fine_steel", 300), ("resin", 200)], minutes: 180, hp: 850, uses: 2000, racks: 14, beds: 4),
+        (cost: [("fine_steel", 900), ("ceramic", 600), ("suit_cloth", 200)], minutes: 360, hp: 1100, uses: 2600, racks: 20, beds: 6),
+    ]),
+    (key: "wind_tower", name: "Wind tower", line: "Power whenever it blows, and most in a storm", size: (2, 2), height: 15.0, sealed: false, order: 1, most: 12, levels: [
+        (cost: [("hull_plate", 900), ("copper_wire", 120)], minutes: 45, hp: 260, power: Wind(9000), battery: 20000),
+        (cost: [("fine_steel", 400), ("copper_wire", 120)], minutes: 90, hp: 340, power: Wind(14000), battery: 35000),
+        (cost: [("fine_steel", 700), ("copper_wire", 200), ("salvaged_circuits", 30)], minutes: 180, hp: 420, power: Wind(20000), battery: 60000),
+    ]),
+    (key: "sun_field", name: "Sun field", line: "Silent power by day, useless under dust", size: (2, 2), height: 2.4, sealed: false, order: 1, most: 12, levels: [
+        (cost: [("ceramic", 400), ("copper_wire", 160), ("hull_plate", 200)], minutes: 45, hp: 160, power: Sun(14000), battery: 40000),
+        (cost: [("ceramic", 400), ("copper_wire", 200), ("salvaged_circuits", 40)], minutes: 90, hp: 200, power: Sun(22000), battery: 80000),
+        (cost: [("ceramic", 600), ("copper_wire", 300), ("salvaged_circuits", 80)], minutes: 180, hp: 240, power: Sun(32000), battery: 140000),
+    ]),
+    (key: "generator", name: "Fuel generator", line: "Runs in any weather, as long as you feed it", size: (1, 1), height: 3.2, sealed: false, order: 1, most: 4, levels: [
+        (cost: [("hull_plate", 1200), ("fine_steel", 200), ("copper_wire", 120)], minutes: 60, hp: 420, power: Fuel(20000, 8000), battery: 10000),
+        (cost: [("fine_steel", 600), ("copper_wire", 200)], minutes: 120, hp: 520, power: Fuel(34000, 12000), battery: 15000),
+        (cost: [("fine_steel", 1100), ("ceramic", 300), ("salvaged_circuits", 60)], minutes: 240, hp: 640, power: Fuel(55000, 17000), battery: 20000),
+    ]),
+    (key: "water_works", name: "Water works", line: "Draws water from the ground, or melts ice you bring", size: (2, 1), height: 6.0, sealed: false, order: 3, most: 4, levels: [
+        (cost: [("hull_plate", 1100), ("copper_wire", 60)], minutes: 60, hp: 360, uses: 3000, gives: Some(("drinking_water", 60000, Water))),
+        (cost: [("fine_steel", 500), ("resin", 150)], minutes: 120, hp: 460, uses: 4500, gives: Some(("drinking_water", 110000, Water))),
+        (cost: [("fine_steel", 900), ("ceramic", 200), ("salvaged_circuits", 30)], minutes: 240, hp: 560, uses: 6500, gives: Some(("drinking_water", 180000, Water))),
+    ]),
+    (key: "greenhouse", name: "Greenhouse", line: "Food, clean air and the only green for miles", size: (2, 4), height: 4.4, sealed: true, order: 4, most: 6, levels: [
+        (cost: [("hull_plate", 1000), ("resin", 700)], minutes: 90, hp: 240, uses: 4000, feeds: [("drinking_water", 30000)], gives: Some(("food", 12000, Nothing))),
+        (cost: [("resin", 600), ("copper_wire", 120)], minutes: 180, hp: 300, uses: 5500, feeds: [("drinking_water", 45000)], gives: Some(("food", 20000, Nothing))),
+        (cost: [("fine_steel", 500), ("resin", 900), ("salvaged_circuits", 40)], minutes: 360, hp: 360, uses: 7500, feeds: [("drinking_water", 65000)], gives: Some(("food", 32000, Nothing))),
+    ]),
+    (key: "drill", name: "Drill tower", line: "Bores for metal ore day and night, until the ground gives out", size: (2, 2), height: 18.0, sealed: false, order: 6, most: 3, levels: [
+        (cost: [("hull_plate", 2200), ("fine_steel", 500)], minutes: 120, hp: 520, uses: 12000, gives: Some(("metal_ore", 450000, Ore))),
+        (cost: [("fine_steel", 1100), ("copper_wire", 150)], minutes: 240, hp: 640, uses: 18000, gives: Some(("metal_ore", 780000, Ore))),
+        (cost: [("fine_steel", 2000), ("ceramic", 500), ("salvaged_circuits", 50)], minutes: 480, hp: 760, uses: 26000, gives: Some(("metal_ore", 1250000, Ore))),
+    ]),
+    (key: "store", name: "Store", line: "Dry, locked, and yours", size: (2, 3), height: 5.0, sealed: true, order: 7, most: 8, levels: [
+        (cost: [("hull_plate", 2400)], minutes: 60, hp: 700, uses: 200, store: 20000, racks: 30),
+        (cost: [("hull_plate", 1600), ("fine_steel", 300)], minutes: 120, hp: 950, uses: 300, store: 45000, racks: 60),
+        (cost: [("fine_steel", 1400), ("ceramic", 300)], minutes: 240, hp: 1200, uses: 400, store: 90000, racks: 100),
+    ]),
+    (key: "workshop", name: "Workshop", line: "Benches for guns, suits and ship parts, and a bay for more drones", size: (2, 3), height: 5.0, sealed: true, order: 5, most: 1, levels: [
+        (cost: [("hull_plate", 3000), ("fine_steel", 300), ("copper_wire", 150)], minutes: 120, hp: 650, uses: 5000, racks: 10, bench: 1),
+        (cost: [("fine_steel", 1500), ("salvaged_circuits", 120), ("ceramic", 300)], minutes: 300, hp: 850, uses: 8000, racks: 16, bench: 2, drones: 1),
+        (cost: [("fine_steel", 2800), ("salvaged_circuits", 300), ("ceramic", 900)], minutes: 720, hp: 1050, uses: 12000, racks: 24, bench: 3, drones: 2),
+    ]),
+    (key: "rover_bay", name: "Rover bay", line: "A garage with a ramp, a hoist and a charger", size: (2, 3), height: 5.0, sealed: true, order: 8, most: 3, levels: [
+        (cost: [("hull_plate", 2800), ("copper_wire", 80)], minutes: 90, hp: 600, uses: 1000, store: 2000, vehicles: 1),
+        (cost: [("fine_steel", 900), ("salvaged_circuits", 30)], minutes: 180, hp: 760, uses: 1500, store: 4000, vehicles: 2),
+    ]),
+    (key: "landing_pad", name: "Landing pad", line: "Level, lit, and strong enough for a Tern", size: (10, 10), height: 0.4, sealed: false, order: 2, most: 2, levels: [
+        (cost: [("hull_plate", 5200), ("copper_wire", 80)], minutes: 150, hp: 1500, uses: 800, pads: 1),
+        (cost: [("fine_steel", 1800), ("resin", 400), ("salvaged_circuits", 40)], minutes: 300, hp: 2000, uses: 1500, pads: 1, refuels: true),
+    ]),
+
+    // Defence
+    (key: "watch_mast", name: "Watch mast", line: "Sees raiders coming, and lets them know it", size: (1, 1), height: 12.0, sealed: false, order: 2, most: 4, levels: [
+        (cost: [("hull_plate", 500), ("salvaged_circuits", 40)], minutes: 40, hp: 200, uses: 800, guard: 8, sees: 3000),
+        (cost: [("fine_steel", 250), ("salvaged_circuits", 80)], minutes: 80, hp: 260, uses: 1400, guard: 14, sees: 6000),
+        (cost: [("fine_steel", 400), ("salvaged_circuits", 160)], minutes: 160, hp: 320, uses: 2200, guard: 20, sees: 10000),
+    ]),
+    (key: "gun_post", name: "Gun post", line: "Fires on outlaws and on whoever fires first", size: (1, 1), height: 4.5, sealed: false, order: 2, most: 8, levels: [
+        (cost: [("hull_plate", 900), ("fine_steel", 300), ("salvaged_circuits", 20)], minutes: 60, hp: 480, uses: 1500, guard: 18, gun: Some((damage: 14, per_minute: 120, reach: 1200))),
+        (cost: [("fine_steel", 800), ("salvaged_circuits", 40)], minutes: 120, hp: 640, uses: 2500, guard: 30, gun: Some((damage: 20, per_minute: 150, reach: 1600))),
+        (cost: [("fine_steel", 1400), ("ceramic", 400), ("salvaged_circuits", 80)], minutes: 240, hp: 820, uses: 4000, guard: 44, gun: Some((damage: 28, per_minute: 180, reach: 2000))),
+    ]),
+    (key: "shield", name: "Shield mast", line: "Takes the storm and the first shots for everything round it", size: (1, 1), height: 7.0, sealed: false, order: 2, most: 1, levels: [
+        (cost: [("fine_steel", 900), ("copper_wire", 400), ("salvaged_circuits", 100)], minutes: 180, hp: 300, uses: 10000, guard: 20, shelter: 40),
+        (cost: [("fine_steel", 1300), ("copper_wire", 500), ("salvaged_circuits", 200)], minutes: 360, hp: 380, uses: 16000, guard: 32, shelter: 60),
+        (cost: [("fine_steel", 2200), ("ceramic", 800), ("salvaged_circuits", 350)], minutes: 720, hp: 460, uses: 24000, guard: 48, shelter: 80),
+    ]),
+]

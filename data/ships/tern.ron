@@ -8,14 +8,14 @@
     fuel_capacity: 24000.0,
     cargo_capacity: 24000.0,
     gyration: (9.5, 10.0, 4.0),
-    main: (thrust: 1500000.0, exhaust: 40000.0, nozzle_loss: 0.12, spool: 0.8, boost: 1.5),
+    main: (thrust: 2180000.0, exhaust: 40000.0, nozzle_loss: 0.12, spool: 0.35, boost: 1.5),
     // Powerful but thirsty: hovering costs over ten times as much fuel as flying on the wings.
     lift: Some((
         engine: (thrust: 1300000.0, exhaust: 14000.0, nozzle_loss: 0.05, spool: 0.4, boost: 1.0),
         nozzles: [(3.62, -2.48, -7.0), (-3.62, -2.48, -7.0), (3.62, -2.48, 7.0), (-3.62, -2.48, 7.0)],
         reserve: 0.0,
     )),
-    thrusters: (push: (350000.0, 350000.0, 500000.0), torque: (6000000.0, 4500000.0, 2200000.0), exhaust: 25000.0),
+    thrusters: (push: (805000.0, 805000.0, 1150000.0), torque: (20400000.0, 15300000.0, 7480000.0), exhaust: 25000.0),
     wing: Some((
         area: 250.0, span: 23.3, chord: 12.0,
         lift_slope: 3.2, lift_zero: 0.08, stall: 0.33,
@@ -32,6 +32,6 @@
         feet: [(0.0, -4.0, -17.4), (3.75, -4.0, 9.0), (-3.75, -4.0, 9.0)],
         stroke: 0.6, time: 4.0, time_by_hand: 12.0, max_speed: 130.0, max_sink: 4.0, wheels: true,
     ),
-    limits: (turn_rate: (0.6, 0.45, 1.2), g: 4.0, panel_time: 5.0, mode_time: 4.0),
+    limits: (turn_rate: (0.84, 0.63, 1.5), g: 4.0, panel_time: 5.0, mode_time: 4.0),
     drive: (speed: 1.0, fuel_rate: 12.0),
 )

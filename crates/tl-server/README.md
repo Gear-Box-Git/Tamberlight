@@ -38,6 +38,8 @@ cargo run --release -p tl-server -- --data data --save my-world
 
 `src/game.rs` is the world with no network in it, `src/host.rs` puts it online, and `crates/tl-sim` is the part of a tick that the client runs too.
 
+Who sees what is decided in one place, `src/sight.rs`. [SCALE.md](SCALE.md) has the load test and its numbers.
+
 ## Package
 
 ```

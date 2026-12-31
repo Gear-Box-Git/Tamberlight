@@ -9,34 +9,17 @@ on:
 permissions:
   contents: read
 jobs:
-  build:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-latest, system: linux }
-          - { os: windows-latest, system: windows }
-    steps:
-      - uses: actions/checkout@v7
-      # Exports the game, then starts the exported program and flies in it.
-      - run: python tools/build/build.py --export
-      - uses: actions/upload-artifact@v6
-        with:
-          name: tamberlight-${{ matrix.system }}
-          path: build/${{ matrix.system }}
-          retention-days: 14
-      # The server by itself, for people who host their own. Also unzips it and starts it twice.
-      - run: python crates/tl-server/package.py
-      - uses: actions/upload-artifact@v6
-        with:
-          name: server-${{ matrix.system }}
-          path: build/tamberlight-server-${{ matrix.system }}.zip
-          retention-days: 14
+  linux:
+    uses: ./.github/workflows/export.yml
+    with: { os: ubuntu-latest, system: linux }
+  # Needs the files that the Linux job packs, because only that one has a driver to compile shaders with.
+  windows:
+    needs: linux
+    uses: ./.github/workflows/export.yml
+    with: { os: windows-latest, system: windows }
   release:
     if: inputs.tag != ''
-    needs: build
+    needs: [linux, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -44,6 +27,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           path: builds
+          pattern: "{tamberlight,server}-*"
       - name: Zip each build and publish it
         env:
           GH_TOKEN: ${{ github.token }}

@@ -3,8 +3,8 @@
 (
     name: "Pick",
     half: (3.5, 1.8, 6.0),
-    hull: 390.0,
-    structure: 310.0,
+    hull: 290.0,
+    structure: 230.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
     power: (
         blocks: 12,
@@ -15,7 +15,7 @@
         work: (1, 2, 3, 2, 1, 3),
         hide: (0, 0, 2, 0, 1, 2),
     ),
-    shield: (sides: 2, strength: 120.0, regen: 10.2),
+    shield: (sides: 2, strength: 90.0, regen: 7.7),
     rooms: [
         (name: "engine_room", at: (0.0, -0.4, 0.5), half: (1.3, 1.15, 0.75)), // 0
         (name: "bunk", at: (0.0, -0.4, -1.5), half: (1.3, 1.15, 1.15)), // 1
@@ -34,14 +34,14 @@
         (part: Tanks, room: 0, at: (0.84, -1.04, 0.24), size: 1, fitted: (maker: Harrow, grade: C, size: 1)),
     ],
     plates: [
-        (name: "nose", at: (0.0, 0.0, -6.0), hp: 40.0, stops: 0.31, mass: 58.0, drag: 1.6),
-        (name: "tail", at: (0.0, 0.0, 6.0), hp: 40.0, stops: 0.31, mass: 58.0, drag: 1.6),
-        (name: "left 1", at: (-3.5, 0.0, -3.0), hp: 40.0, stops: 0.31, mass: 58.0, drag: 1.6),
-        (name: "right 1", at: (3.5, 0.0, -3.0), hp: 40.0, stops: 0.31, mass: 58.0, drag: 1.6),
-        (name: "left 2", at: (-3.5, 0.0, 3.0), hp: 40.0, stops: 0.31, mass: 58.0, drag: 1.6),
-        (name: "right 2", at: (3.5, 0.0, 3.0), hp: 40.0, stops: 0.31, mass: 58.0, drag: 1.6),
-        (name: "back 1", at: (0.0, 1.8, 0.0), hp: 40.0, stops: 0.31, mass: 58.0, drag: 1.6),
-        (name: "belly 1", at: (0.0, -1.8, 0.0), hp: 40.0, stops: 0.31, mass: 58.0, drag: 1.6),
+        (name: "nose", at: (0.0, 0.0, -6.0), hp: 30.0, stops: 0.31, mass: 58.0, drag: 1.6),
+        (name: "tail", at: (0.0, 0.0, 6.0), hp: 30.0, stops: 0.31, mass: 58.0, drag: 1.6),
+        (name: "left 1", at: (-3.5, 0.0, -3.0), hp: 30.0, stops: 0.31, mass: 58.0, drag: 1.6),
+        (name: "right 1", at: (3.5, 0.0, -3.0), hp: 30.0, stops: 0.31, mass: 58.0, drag: 1.6),
+        (name: "left 2", at: (-3.5, 0.0, 3.0), hp: 30.0, stops: 0.31, mass: 58.0, drag: 1.6),
+        (name: "right 2", at: (3.5, 0.0, 3.0), hp: 30.0, stops: 0.31, mass: 58.0, drag: 1.6),
+        (name: "back 1", at: (0.0, 1.8, 0.0), hp: 30.0, stops: 0.31, mass: 58.0, drag: 1.6),
+        (name: "belly 1", at: (0.0, -1.8, 0.0), hp: 30.0, stops: 0.31, mass: 58.0, drag: 1.6),
     ],
     seats: [
         (name: "seat_pilot", role: Pilot, room: 2),

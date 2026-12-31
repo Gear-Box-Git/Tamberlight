@@ -3,8 +3,8 @@
 (
     name: "Drudge",
     half: (9.0, 5.5, 18.5),
-    hull: 1660.0,
-    structure: 1330.0,
+    hull: 1420.0,
+    structure: 1140.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
     power: (
         blocks: 24,
@@ -15,7 +15,7 @@
         work: (2, 3, 6, 4, 2, 6),
         hide: (0, 0, 4, 0, 2, 4),
     ),
-    shield: (sides: 2, strength: 410.0, regen: 34.9),
+    shield: (sides: 2, strength: 350.0, regen: 29.8),
     rooms: [
         (name: "engineers_bay", at: (0.0, -3.65, 11.8), half: (3.05, 1.55, 2.8)), // 0
         (name: "ore_hold", at: (0.0, -3.65, 5.2), half: (3.05, 1.55, 3.7)), // 1
@@ -40,14 +40,14 @@
         (part: Tanks, room: 0, at: (2.25, -4.36, 11.15), size: 2, fitted: (maker: Harrow, grade: C, size: 2)),
     ],
     plates: [
-        (name: "nose", at: (0.0, 0.0, -18.5), hp: 190.0, stops: 0.31, mass: 814.0, drag: 15.3),
-        (name: "tail", at: (0.0, 0.0, 18.5), hp: 190.0, stops: 0.31, mass: 814.0, drag: 15.3),
-        (name: "left 1", at: (-9.0, 0.0, -9.25), hp: 190.0, stops: 0.31, mass: 814.0, drag: 15.3),
-        (name: "right 1", at: (9.0, 0.0, -9.25), hp: 190.0, stops: 0.31, mass: 814.0, drag: 15.3),
-        (name: "left 2", at: (-9.0, 0.0, 9.25), hp: 190.0, stops: 0.31, mass: 814.0, drag: 15.3),
-        (name: "right 2", at: (9.0, 0.0, 9.25), hp: 190.0, stops: 0.31, mass: 814.0, drag: 15.3),
-        (name: "back 1", at: (0.0, 5.5, 0.0), hp: 190.0, stops: 0.31, mass: 814.0, drag: 15.3),
-        (name: "belly 1", at: (0.0, -5.5, 0.0), hp: 190.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "nose", at: (0.0, 0.0, -18.5), hp: 160.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "tail", at: (0.0, 0.0, 18.5), hp: 160.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "left 1", at: (-9.0, 0.0, -9.25), hp: 160.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "right 1", at: (9.0, 0.0, -9.25), hp: 160.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "left 2", at: (-9.0, 0.0, 9.25), hp: 160.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "right 2", at: (9.0, 0.0, 9.25), hp: 160.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "back 1", at: (0.0, 5.5, 0.0), hp: 160.0, stops: 0.31, mass: 814.0, drag: 15.3),
+        (name: "belly 1", at: (0.0, -5.5, 0.0), hp: 160.0, stops: 0.31, mass: 814.0, drag: 15.3),
     ],
     seats: [
         (name: "seat_pilot", role: Pilot, room: 8),

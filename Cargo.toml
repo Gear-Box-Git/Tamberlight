@@ -21,13 +21,16 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+tl-bases = { path = "crates/tl-bases" }
 tl-combat = { path = "crates/tl-combat" }
 tl-core = { path = "crates/tl-core" }
+tl-craft = { path = "crates/tl-craft" }
 tl-flight = { path = "crates/tl-flight" }
 tl-foot = { path = "crates/tl-foot" }
 tl-gear = { path = "crates/tl-gear" }
 tl-jobs = { path = "crates/tl-jobs" }
 tl-ledger = { path = "crates/tl-ledger" }
+tl-market = { path = "crates/tl-market" }
 tl-net = { path = "crates/tl-net" }
 tl-sim = { path = "crates/tl-sim" }
 tl-social = { path = "crates/tl-social" }
@@ -38,6 +41,10 @@ tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync",
 
 # Months of simulated trade run in its tests.
 [profile.dev.package.tl-market]
+opt-level = 2
+
+# And months of weather over bases in these.
+[profile.dev.package.tl-bases]
 opt-level = 2
 
 [profile.dev.package."*"]

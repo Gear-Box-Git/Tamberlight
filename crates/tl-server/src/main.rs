@@ -72,7 +72,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Args>, String>
         let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("data")));
         beside.filter(|p| p.is_dir()).unwrap_or_else(|| "data".into())
     });
-    Ok(Some(Args { host: HostOptions { bind: (bind, port).into(), folder, data, players, solo, start, previews }, with_parent }))
+    Ok(Some(Args { host: HostOptions { bind: (bind, port).into(), folder, data, players, start, previews, solo }, with_parent }))
 }
 
 fn run(args: Args) -> Result<(), String> {

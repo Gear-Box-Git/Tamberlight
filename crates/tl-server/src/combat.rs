@@ -232,20 +232,35 @@ impl<S: Storage> Game<S> {
 
     // Seeing
 
-    /// Computer-run ships and missiles this player may know of. A raider the scanner has not found
-    /// is never sent.
-    pub(super) fn combat_seen(&self, my_ship: Option<EntityId>, known: &HashSet<EntityId>, here: DVec3) -> Vec<EntityId> {
-        let Some(c) = &self.combat else { return Vec::new() };
-        let far = |id: EntityId, pose: &Pose| {
-            let far = self.in_system(pose).distance(here);
-            if known.contains(&id) { far / 1.1 } else { far }
-        };
-        let ships = c.npcs().filter(|(id, _, s)| {
-            let far = far(*id, &s.pose);
-            far < SEE_SHIP && c.spots(my_ship, *id, far)
-        });
-        let missiles = c.missiles().filter(|(id, _, p)| far(*id, &p.pose) < MISSILE);
-        ships.map(|(id, ..)| id).chain(missiles.map(|(id, ..)| id)).collect()
+    /// Computer-run ships and missiles. A raider is listed only for the ships and the people on foot
+    /// that have found her.
+    pub(super) fn list_combat(&self, all: &mut Sight) {
+        let Some(c) = &self.combat else { return };
+        for (id, _, p) in c.missiles() {
+            all.add(Kind::Ship { open: false }, EntityState { id, pose: p.pose, vel: p.vel, ship: None, person: None });
+        }
+        if c.npcs().next().is_none() {
+            return;
+        }
+        let eyes: Vec<_> = self.people.values().map(|p| (p, self.in_system(&p.pose()))).collect();
+        for (id, _, s) in c.npcs() {
+            let there = self.in_system(&s.pose);
+            let mut to = Vec::new();
+            for (p, here) in &eyes {
+                // A little further to lose her than to find her.
+                let far = there.distance(*here) / if p.known.binary_search(&id).is_ok() { 1.1 } else { 1.0 };
+                let ship = match p.foot.frame {
+                    FrameId::Interior(s) => Some(s),
+                    _ => None,
+                };
+                let finder = ship.unwrap_or(p.id);
+                if !to.contains(&finder) && c.spots(ship, id, far) {
+                    to.push(finder);
+                }
+            }
+            let state = EntityState { id, pose: s.pose, vel: s.vel, ship: Some(s.visible), person: None };
+            all.add_hidden(Kind::Ship { open: false }, state, to);
+        }
     }
 
     /// The `Spawn` of anything of ours, and who a ship is.
@@ -263,18 +278,6 @@ impl<S: Storage> Game<S> {
         }
     }
 
-    pub(super) fn show_combat(&self, known: &HashSet<EntityId>, here: DVec3, entities: &mut Vec<EntityState>) {
-        let Some(c) = &self.combat else { return };
-        for (id, _, s) in c.npcs().filter(|n| known.contains(&n.0)) {
-            let turn = (id.0 + self.tick.0 / 2).is_multiple_of(8);
-            if turn || self.in_system(&s.pose).distance(here) < CLOSE {
-                entities.push(EntityState { id, pose: s.pose, vel: s.vel, ship: Some(s.visible), person: None });
-            }
-        }
-        for (id, _, p) in c.missiles().filter(|m| known.contains(&m.0)) {
-            entities.push(EntityState { id, pose: p.pose, vel: p.vel, ship: None, person: None });
-        }
-    }
     /// Every player's ship, for rehearsals and tests that need them somewhere else.
     pub fn ships_mut(&mut self) -> impl Iterator<Item = (EntityId, &mut ShipState)> {
         self.ships.iter_mut().map(|(id, s)| (*id, &mut s.state))
@@ -285,6 +288,3 @@ impl<S: Storage> Game<S> {
         self.combat.as_mut()
     }
 }
-
-/// How far off missiles are shown, metres.
-const MISSILE: f64 = 20_000.0;

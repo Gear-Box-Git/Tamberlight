@@ -9,7 +9,8 @@
 Rooms, doors, seats and where each part sits come from client/assets/ships/<ship>/<ship>.json, so
 the engineer's screen, the fires and the places people walk to agree with what is drawn. Room names
 are the model's. A ship whose model is not here is left alone.
-The Ostrell Stoats and Mastiff are balanced by hand against each other and are not written here.
+The Ostrell Stoats and Mastiff are balanced by hand against each other. For those only the rooms,
+doors, seats and the places of the parts are written, and the rest of the file is kept.
 """
 import json, pathlib, re, sys
 
@@ -55,7 +56,7 @@ SHIPS = dict(
 # Stairs and arches the model does not list as doors, where the nearest rooms would be a wrong guess.
 STAIRS = dict(tern=[("dockside", "lobby")], meridian=[("lobby", "hall")], drudge=[("ramp_bay", "lobby")])
 # Multiplies shield, hull and armour, to bring a full crew to the strength in tests/battles.rs.
-TOUGH = dict(arc_44=1.54, fry=0.71, pick=0.82, stray=1.06, wren=0.89, tern=1.17, conger=1.4, magpie=1.5, evensong=0.9, relay=1.47, drudge=0.94, meridian=1.2, gannet=0.78, commons=1.51, nocturne=0.77, slow_lorry=0.71, patience=0.89)
+TOUGH = dict(arc_44=1.54, fry=0.71, pick=0.62, stray=1.06, wren=0.95, tern=1.17, conger=1.5, magpie=1.1, evensong=1.2, shoal=0.9, relay=2.0, drudge=0.8, meridian=1.05, gannet=0.68, commons=1.51, nocturne=0.77, slow_lorry=0.65, patience=1)
 RACKS = dict(relay=("Ember", 2, 1), evensong=("Likeness", 2, 3), patience=("Long Tally", 24, 4))
 TUBES = dict(patience=[("Last Word", 9, "magazine", 4), ("Last Word", 9, "magazine", 4)])
 
@@ -118,7 +119,7 @@ def from_model(ship, m):
         # A switch marked "engines" at the pilot's seat starts them. The part itself is aft.
         if kind and kind not in parts and not (kind in ("Engines", "Tanks", "LongDrive") and at(t["pos"]) == pilot):
             parts[kind] = (at(t["pos"]), t["pos"])
-    seats = [(s["name"], SHIPS[ship][6].get(s["name"]) or ROLES[s["role"]], at(s["pos"]))
+    seats = [(s["name"], (SHIPS[ship][6] if ship in SHIPS else {}).get(s["name"]) or ROLES[s["role"]], at(s["pos"]))
              for s in m["seats"] if s["role"] != "passenger"]
     # With nowhere to sit, the engineer stands at the power board. A one-seater leaves that to the pilot.
     if len(seats) > 1 and not any(r == "Engineer" for _, r, _ in seats):
@@ -183,8 +184,7 @@ def write(ship, model):
     for k, v in sets.items():
         o.append(f"        {k}: ({', '.join(str(b*times) for b in v)}),")
     o += ["    ),", f"    shield: (sides: {2 if L < 50 else 4}, strength: {f(strength)}, regen: {f(round(strength*.085, 1))}),", "    rooms: ["]
-    for i, (n, (lo, hi)) in enumerate(zip(names, boxes)):
-        o.append(f'        (name: "{n}", at: {vec([(a+b)/2 for a, b in zip(lo, hi)])}, half: {vec([(b-a)/2 for a, b in zip(lo, hi)])}), // {i}')
+    o += [f"        {r}, // {i}" for i, r in enumerate(room_rows(names, boxes))]
     o.append("    ],")
     for k, pairs in (("doors", doors), ("passages", passages)):
         o.append(f"    {k}: [{', '.join(f'({a}, {b})' for a, b in pairs)}],")
@@ -235,6 +235,35 @@ def write(ship, model):
     return "\n".join(o)
 
 
+BY_HAND = dict(stoat=None, stoat_crew=None, mastiff="missile_room")  # and where the torpedo tubes are loaded
+
+
+def refit(ship, model, text):
+    """Puts the model's rooms into a file balanced by hand."""
+    names, boxes, doors, passages, seats, parts = from_model(ship, model)
+    bays = place(names, boxes, parts, seats[0][2])
+    def lines(key, rows):
+        nonlocal text
+        body = "".join(f"        {r},\n" for r in rows)
+        text, n = re.subn(rf"    {key}: \[\n.*?\n    \],\n", lambda _: f"    {key}: [\n{body}    ],\n", text, flags=re.S)
+        assert n == 1, (ship, key)
+    fitted = re.findall(r"size: \d, fitted: \(maker: .*?\)\)", text)[:len(KINDS)]
+    lines("rooms", room_rows(names, boxes))
+    lines("bays", [f"(part: {k}, room: {r}, at: {vec(p)}, {own}" for (k, r, p), own in zip(bays, fitted)])
+    lines("seats", [f'(name: "{n}", role: {role}, room: {r})' for n, role, r in seats])
+    for key, pairs in (("doors", doors), ("passages", passages)):
+        text = re.sub(rf"    {key}: \[.*\],", f"    {key}: [{', '.join(f'({a}, {b})' for a, b in pairs)}],", text)
+    if BY_HAND[ship]:
+        text = re.sub(r"(torpedo: .*?room: )\d+", rf"\g<1>{names.index(BY_HAND[ship])}", text)
+    return text
+
+
+def room_rows(names, boxes):
+    mid = lambda lo, hi: vec([(a+b)/2 for a, b in zip(lo, hi)])
+    half = lambda lo, hi: vec([(b-a)/2 for a, b in zip(lo, hi)])
+    return [f'(name: "{n}", at: {mid(*b)}, half: {half(*b)})' for n, b in zip(names, boxes)]
+
+
 def main(args):
     extra = None
     if "--models" in args:
@@ -242,7 +271,7 @@ def main(args):
         extra = pathlib.Path(args[i+1])
         del args[i:i+2]
     check = "--check" in args
-    ships = [a for a in args if a != "--check"] or list(SHIPS)
+    ships = [a for a in args if a != "--check"] or [*SHIPS, *BY_HAND]
     stale = []
     for ship in ships:
         files = [ROOT/f"client/assets/ships/{ship}/{ship}.json"] + ([extra/f"{ship}.json"] if extra else [])
@@ -251,7 +280,7 @@ def main(args):
         if model is None:
             print(ship, "left alone: its model is not here")
             continue
-        text = write(ship, model)
+        text = refit(ship, model, path.read_text()) if ship in BY_HAND else write(ship, model)
         if check:
             if path.read_text() != text:
                 stale.append(ship)

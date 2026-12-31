@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use tl_core::msg::{Action, Control, EntityState, FootInput, GameEvent, InputFrame, Snapshot, ToClient};
-use tl_core::person::Stance;
+use tl_core::person::{PersonOwn, Stance};
 use tl_core::ship::{PilotInput, ShipOwn};
 use tl_core::{EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_foot::PersonRig;
@@ -34,6 +34,7 @@ pub struct Game {
     view: View,
     you: Option<EntityId>,
     own_ship: Option<ShipOwn>,
+    own_person: Option<PersonOwn>,
     pilot: PilotInput,
     foot: FootInput,
     /// A quick tap can begin and end between two ticks, so it is kept until one is sent.
@@ -115,6 +116,9 @@ impl Game {
     /// The player is on foot from now on. Count `yaw` and `pitch` in `set_foot` from these.
     #[signal]
     fn look_from(yaw: f64, pitch: f64);
+    /// The player flies from now on, with the levers as the ship has them: `PilotInput` fields.
+    #[signal]
+    fn took_levers(levers: VarDictionary);
     /// Something to draw or hear in a ship fight: `Fired`, `Hit`, `Happened`, `Decoy` or
     /// `MissileGone` under `type`. See `combat.rs`. Never comes with combat switched off.
     #[signal]
@@ -313,6 +317,7 @@ impl Game {
             "ping_ms": self.link.as_ref().map_or(0.0, |l| l.ping()) * 1000.0,
             "pilot": wire::to_script(&self.pilot),
             "own_ship": wire::to_script(&self.own_ship),
+            "own_person": wire::to_script(&self.own_person),
             "combat": {},
         });
         let inside = seat.and_then(|s| self.view.latest(s));
@@ -371,6 +376,7 @@ impl Game {
         self.ships = Ships::default();
         self.you = None;
         self.own_ship = None;
+        self.own_person = None;
         self.flying = None;
         self.walking = None;
         self.clock = None;
@@ -433,6 +439,9 @@ impl Game {
         if s.own_ship.is_some() {
             self.own_ship = s.own_ship;
         }
+        if s.own_person.is_some() {
+            self.own_person = s.own_person;
+        }
         for e in &s.entities {
             if self.view.update(e, s.tick) {
                 let state = to_dict(&script_state(e, &self.view));
@@ -458,7 +467,21 @@ impl Game {
                 }
                 match &mut self.flying {
                     Some(p) => p.correct(s.tick, *state, &self.buildings.doors),
-                    None => self.flying = Some(Pilot::new(id, *state)),
+                    None => {
+                        // Take the levers as they stand, or the ship would jump to where the last ones were.
+                        let v = state.visible;
+                        self.pilot = PilotInput {
+                            throttle: v.throttle.into(),
+                            mode: v.mode,
+                            gear_down: v.gear > 0.5,
+                            panels_open: v.panels > 0.5,
+                            lift_engines: v.lift > 0.01,
+                            ..Default::default()
+                        };
+                        self.flying = Some(Pilot::new(id, *state));
+                        let levers = to_dict(&wire::to_script(&self.pilot));
+                        self.signals().took_levers().emit(&levers);
+                    }
                 }
             }
             Some(Own::Person { state, .. }) => {
@@ -500,12 +523,17 @@ impl Game {
         }
         let ticks: Vec<Tick> = clock.advance(dt).collect();
         let (part, next) = (clock.fraction(), clock.next());
-        let seated = self.seat().is_some() || self.you.is_some_and(|y| self.combat.gunning(&self.view, y));
+        let seated = self.seat().is_some();
+        let gunning = self.you.is_some_and(|y| self.combat.gunning(&self.view, y));
         let Some(link) = self.link.as_mut() else { return };
         for tick in ticks {
             let jump = self.foot.jump | std::mem::take(&mut self.jump_tapped);
             let foot = FootInput { jump, ..self.foot };
-            let control = if seated { Control::Pilot(self.combat.aimed(&self.view, self.you, self.pilot, tick)) } else { Control::Foot(foot) };
+            let control = match &self.flying {
+                None if !gunning && seated => Control::None, // The levers are not known yet. The ship keeps them as they are.
+                None if !gunning => Control::Foot(foot),
+                _ => Control::Pilot(self.combat.aimed(&self.view, self.you, self.pilot, tick)),
+            };
             link.send_input(InputFrame { tick, control });
             self.buildings.step();
             self.ships.step();

@@ -218,3 +218,19 @@ func test_bad_settings_file() -> void:
 	check(not s.set_value("fov", NAN), "not a number refused")
 	s.set_value("text_scale", 99.0)
 	same(s.get_value("text_scale"), 2.0, "kept in range")
+
+
+func test_the_key_that_sits_you_down_does_not_stand_you_up() -> void:
+	var c := _controls("foot")
+	c.feed(key(KEY_F, true))
+	c.poll()
+	check(c.strength("use") > 0.5, "F uses things on foot")
+	c.context = "pilot"
+	c.poll()
+	check(c.strength("leave_seat") < 0.5, "still holding F does not leave the seat")
+	c.feed(key(KEY_F, false))
+	c.poll()
+	c.feed(key(KEY_F, true))
+	c.poll()
+	check(c.strength("leave_seat") > 0.5, "a new press does")
+	c.free()

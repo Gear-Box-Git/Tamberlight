@@ -14,7 +14,7 @@ const AIM_RETURN := 4.0 ## how fast that stick springs back, per second
 const LOOK_LIMIT := 1.5 ## radians up or down while standing
 
 ## "foot", "pilot", "gunner" or "none". Actions of the other context stay released.
-var context := "foot"
+var context := "foot": set = _set_context
 ## A menu, the wrist device or chat is open: only "any" actions other than looking work.
 var blocked := false
 ## A text box has the keyboard: every action stays released, so typing "v" cannot change the view.
@@ -37,6 +37,7 @@ var gun_pitch := 0.0
 var floating := false
 
 var _held := {} # "key:W" -> strength
+var _stale := {} # held since before the controls changed, so waiting to be let go
 var _tapped := {} # pressed and let go before the next poll
 var _live := {}
 var _mouse := Vector2.ZERO
@@ -95,6 +96,8 @@ func feed(event: InputEvent) -> void:
 		return
 	var key := "%s:%s" % [kind, r["input"]]
 	_held[key] = r["strength"]
+	if r["strength"] <= 0.0:
+		_stale.erase(key)
 	if r["strength"] > 0.0:
 		_tapped[key] = true
 		_use_device("keys" if kind in ["key", "mouse"] else kind)
@@ -125,6 +128,7 @@ func strength(id: String) -> float:
 
 func release_all() -> void:
 	_held.clear()
+	_stale.clear()
 	_tapped.clear()
 	_mouse = Vector2.ZERO
 	_aim = Vector2.ZERO
@@ -249,7 +253,20 @@ func _strength(id: String) -> float:
 	return best
 
 
+## The key that sat you down must not also stand you up again, so whatever is held as the controls
+## change between walking and flying only counts once it has been let go. Levers are where they are.
+func _set_context(to: String) -> void:
+	if to != context and not "none" in [to, context]:
+		_tapped.clear()
+		for key: String in _held:
+			if _held[key] > 0.0 and not (key.ends_with("+") or key.ends_with("-")):
+				_stale[key] = true
+	context = to
+
+
 func _raw(key: String) -> float:
+	if _stale.has(key):
+		return 0.0
 	return maxf(_held.get(key, 0.0), 1.0 if _tapped.has(key) else 0.0)
 
 

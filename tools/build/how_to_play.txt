@@ -9,10 +9,12 @@ If Windows asks about network access for tamberlight-server, you can say no:
 playing alone stays on this computer.
 
 What works: choose Single player on the title screen and fly the Tern near Corrin Ring.
-You start in the pilot's seat, and can get up and walk about.
+You start in the pilot's seat, in a hangar. You can get up, walk about, and sit
+back down.
 
   Shift, Ctrl       engines up, engines down
   X                 engines off
+  R (hold)          extra thrust
   I K               nose down, nose up       (or the mouse)
   J O               turn left, turn right
   Q E               roll
@@ -30,7 +32,13 @@ On foot:
   F                 use doors, seats and crates
 
 frame-rate.txt appears in this folder while you play. It lists your graphics
-card, processor, memory and how fast the game ran. Please send it back.
+card, processor, memory, how fast the game ran and where in the game you were. Please send it back.
 It holds nothing else about you or your computer.
+
+If the picture gets slow, stay where you are and press F9. It takes under a
+minute, the picture will flicker, and it writes look-cost.txt beside the game.
+Please send that file with frame-rate.txt. The best three places to press it are
+in the pilot's seat in the hangar, standing in the Tern's hold, and on foot on the
+hangar floor.
 
 Licences for everything used are in the licences folder.

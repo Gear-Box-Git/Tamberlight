@@ -50,12 +50,27 @@ func _ready() -> void:
 	look.world = world
 	add_child(look)
 	var log := FrameLog.new()
-	log.place = func() -> String: return ui.state.place if ui.state.connected else "title"
+	log.place = _where
 	add_child(log)
+	var measure := LookMeasure.new(look)
+	measure.place = log.place
+	add_child(measure)
 	Game.disconnected.connect(_on_disconnected)
 	Game.look_from.connect(func(yaw: float, pitch: float) -> void:
 		ui.controls.yaw = yaw
 		ui.controls.pitch = pitch)
+	Game.took_levers.connect(func(levers: Dictionary) -> void:
+		ui.controls.throttle = levers["throttle"]
+		ui.controls.flight_mode = levers["mode"]
+		ui.controls.gear_down = levers["gear_down"]
+		ui.controls.panels_open = levers["panels_open"]
+		ui.controls.lift_engines = levers["lift_engines"])
+	if capture == "":
+		Game.connected.connect(func(_you: int) -> void:
+			var curtain := Curtain.new()
+			curtain.words = "Getting your ship ready"
+			add_child(curtain)
+			curtain.lift_when_steady())
 	if join != "":
 		Game.connect_to(join, "Pilot")
 	elif smoke or capture != "":
@@ -196,20 +211,53 @@ func _smoke() -> void:
 	get_tree().quit(0 if good else 1)
 
 
+## For the frame log: which place, how the player looks at it, and where they are in that place's own metres.
+func _where() -> String:
+	if not ui.state.connected:
+		return "title"
+	var at := Game.true_place(camera.global_position)
+	var view: String = ui.state.context + (" from behind" if outside else "")
+	if _aboard >= 0:
+		view += ", aboard"
+	return "%s\t%s\t%d: %.0f %.0f %.0f" % [ui.state.place, view, at[0], at[1], at[2], at[3]]
+
+
 ## Out of the seat and a few steps on, with the same key a player would press.
 func _smoke_walk() -> bool:
 	Game.request({"type": "LeaveSeat"})
 	await get_tree().create_timer(0.7).timeout
 	var id: int = Game.local_state()["id"]
 	var from := _aboard_at(id)
-	var key := InputEventKey.new()
-	key.physical_keycode = KEY_S
-	key.pressed = true
-	Input.parse_input_event(key)
+	_press(KEY_S, true)
 	await get_tree().create_timer(1.5).timeout
 	var to := _aboard_at(id)
 	print("on foot: %s, walked from %s to %s, eyes %.2f m up" % [Game.local_state()["person"]["stance"], from, to, camera.global_position.distance_to(Game.transform_of(id).origin)])
-	return ui.state.context == "foot" and from.distance_to(to) > 0.4
+	var walked: bool = ui.state.context == "foot" and from.distance_to(to) > 0.4
+	_press(KEY_S, false)
+	return walked and await _smoke_sit()
+
+
+## Back to the seat and into it, the way a player would.
+func _smoke_sit() -> bool:
+	_press(KEY_W, true)
+	for i in 50:
+		await get_tree().create_timer(0.1).timeout
+		if hands.use.get("text", "") == "Take the pilot's seat":
+			break
+	_press(KEY_W, false)
+	_press(KEY_F, true)
+	await get_tree().create_timer(0.2).timeout
+	_press(KEY_F, false)
+	await get_tree().create_timer(1.0).timeout
+	print("back in the seat: %s, offered %s" % [ui.state.context, hands.use.get("text", "nothing")])
+	return ui.state.context == "pilot"
+
+
+func _press(code: Key, down: bool) -> void:
+	var key := InputEventKey.new()
+	key.physical_keycode = code
+	key.pressed = down
+	Input.parse_input_event(key)
 
 
 func _aboard_at(id: int) -> Vector3:

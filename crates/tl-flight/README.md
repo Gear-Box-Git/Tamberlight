@@ -9,7 +9,7 @@ How ships fly in space and in air. `step(state, input, env, spec, dt)` moves one
 3. Call `step`. Legs and hull against the ground plane are handled here. Walls and other ships are not.
 4. When the ship crosses into or out of a body's frame, call `enter_frame` or `leave_frame`. Both clear the pad and any burn, because those belong to the old frame.
 
-- **Pad:** set `state.landing` when the tower gives one. Fill `clearance` once per pad with `auto::clearance` and the world's `height()`, so the autopilot stays above cliffs until it is over the pad. When the ship is over a built deck, `env.ground` must be the deck, not the land under it. `auto::guide_line` and `auto::descent` give the HUD its line and its "too steep / too shallow".
+- **Pad:** set `state.landing` when the tower gives one. Fill `clearance` once per pad with `auto::clearance` and the world's `height()`, so the autopilot stays above cliffs until it is over the pad. Farther out it reads the ground below and its slope, which clears hills but not a sudden cliff. When the ship is over a built deck, `env.ground` must be the deck, not the land under it. `auto::guide_line` and `auto::descent` give the HUD its line and its "too steep / too shallow".
 - **Long burn:** in `FrameId::System`, call `burn::duration`, look up where the target will be then, then `Burn::plot`, and put the result in `state.burn`. The pilot picks travel mode and pushes the throttle. The ship turns itself onto the route when the stick is centred. The drive will not light in air, and a ship that drifts 30 km before lighting loses its plot, so give each moon's obstacle that much margin.
 - **Dead engines:** `auto::smoothest` finds a place to put down. It looks up about 40,000 heights for a 4 km reach, so call it once, not every tick. Salt flats are safe; about half the glides that ended on dunes or broken ground in tests lost their legs or worse.
 - **Bots:** `auto::land` returns plain stick positions, or set `assists.autoland`.
@@ -23,7 +23,13 @@ How ships fly in space and in air. `step(state, input, env, spec, dt)` moves one
 | Air mode with speed | Stick pulls and banks. Centred, it holds the path. Pulling back on `translate.z` opens the air brakes |
 | Lift engines on, fast | The wings carry what they can and the engines fill in the rest |
 
+Easy settings also protect the ship: `limit_g` eases the throttle when air at speed has heated the hull near its limit, because the main engine alone can melt it on the way up.
+
 With `hold_velocity`, `limit_g` and `prevent_stall` all off, the pilot can stall, over-pull and drift freely.
+
+## How it should feel
+
+A ship answers within half a second and still has weight. For a Tern with full tanks and half a hold: nine tenths of full turn rate in 0.4 s, a 65 degree turn, stopped, in about 2 s, 100 m/s in under 5 s, and a stop from there in under 9 s on thrusters. Bigger ships take longer. `tests/feel.rs` holds these figures; change them there when a person who has flown it asks for something else. With legs down and the landing assist on, turning is gentler, but only within 60 m of the ground.
 
 ## The fleet
 

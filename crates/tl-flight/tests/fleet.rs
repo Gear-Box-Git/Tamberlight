@@ -102,11 +102,11 @@ fn all_drift_turn_and_stop_in_space() {
         let v = s.vel.linear;
         run(&mut s, spec, space, 20.0, |_, _| coast);
         assert!(s.vel.linear.distance(v) < 1e-9, "{file} does not coast");
-        // About a radian in the time the turn rate promises, with half a second to get going, then steady.
+        // About a radian in the time the turn rate promises, with a third of a second to get going, then steady.
         for axis in [DVec3::X, DVec3::Y, DVec3::Z] {
             let rate = spec.limits.turn_rate.dot(axis);
             let from = s.pose.rot;
-            run(&mut s, spec, space, 1.0 / rate + 0.5, |_, _| PilotInput { rotate: axis, ..Default::default() });
+            run(&mut s, spec, space, 1.0 / rate + 0.33, |_, _| PilotInput { rotate: axis, ..Default::default() });
             let turned = from.angle_between(s.pose.rot);
             assert!((0.4..2.2).contains(&turned), "{file} turned {turned} about {axis}");
             run(&mut s, spec, space, 8.0, |_, _| PilotInput::default());
