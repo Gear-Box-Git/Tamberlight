@@ -115,7 +115,7 @@ def fresh_player():
 
 
 # What an import says when pictures from an earlier one have been deleted since. The next import is clean.
-GONE = re.compile(r"ERROR: (Unrecognized UID: \"uid://\w+\"|Can't find file 'uid://\w+' during file reimport)\.")
+GONE = re.compile(r"ERROR: (Unrecognized UID: \"uid://\w+\"\.|Can't find file 'uid://\w+' during file reimport\.|Condition \"f\.is_null\(\)\" is true\. Continuing\.)")
 
 
 def checked(cmd, seconds, must_say=None, env=None, forgive=None):
