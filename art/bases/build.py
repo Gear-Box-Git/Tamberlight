@@ -175,7 +175,8 @@ def ladder(m):
         m.rod("steel", (-0.24, y, -0.12), (0.24, y, -0.12), 0.016, seg=6)
 
 
-pair("door_lamp", lambda m, lit: (m.box("steel_dark", (0.5, 0.12, 0.18), (0, 2.75, 0.02), bevel=0.02),
+# The plate under it reaches the door frame, for a tent has no wall above that.
+pair("door_lamp", lambda m, lit: (m.box("steel_dark", (0.5, 0.12, 0.18), (0, 2.75, 0.02), bevel=0.02), m.box("steel_dark", (0.42, 0.22, 0.05), (0, 2.66, 0.06), bevel=0),
                                   lit.box("lamp_warm", (0.4, 0.04, 0.1), (0, 2.68, 0.0), bevel=0.01), None)[-1])
 
 
@@ -497,8 +498,23 @@ def tent_end_door(m, lit):
 
 pair("tent_side_door", tent_side_door)
 pair("tent_end_door", tent_end_door)
-tent_shut(KIT.add("tent_side_plain", Mesh()), 90)
-KIT.pieces["tent_side_plain"].box("cloth", (0.08, 0.5, 0.7), (1.99, 1.3, 0), rz(8), bevel=0.03, color=(0.85, 0.8, 0.7))
+
+
+def tent_window(m, lit):
+    """A clear pane sewn into the cloth, with its flap rolled up above it."""
+    tent_shut(m, 90)
+    q, c = rz(10), np.array([1.99, 1.3, 0])
+    at = lambda x, y, z: c + q @ np.array([x, y, z])
+    for s in (-1, 1):
+        m.box("cloth", (0.08, 0.07, 0.8), at(0, s * 0.27, 0), q, bevel=0.03, color=(0.5, 0.3, 0.2))
+        m.box("cloth", (0.08, 0.6, 0.07), at(0, 0, s * 0.37), q, bevel=0.03, color=(0.5, 0.3, 0.2))
+        m.box("cloth", (0.03, 0.2, 0.04), at(0.09, 0.33, s * 0.24), q, bevel=0, color=(0.5, 0.3, 0.2))
+    m.box("glass", (0.02, 0.5, 0.7), at(0.012, 0, 0), q, bevel=0)
+    m.cyl("cloth", 0.06, 0.8, at(0.06, 0.36, -0.4), rx(90), seg=10, color=(0.62, 0.36, 0.24))
+    lit.box("pane_amber", (0.01, 0.48, 0.68), at(-0.01, 0, 0), q, bevel=0)
+
+
+pair("tent_side_plain", tent_window)
 tent_shut(KIT.add("tent_end_plain", Mesh()), 180, (0, 0, C / 2))
 
 
@@ -593,10 +609,35 @@ def generator(m, lit):
     for i in range(9):
         m.box("steel_dark", (0.04, 0.1, 1.5), (2.01, 0.6 + 0.14 * i, 0.9), rz(25), bevel=0)
     m.box("steel_dark", (0.03, 1.5, 0.8), (2.01, 1.0, -0.8), bevel=0.01)
-    m.lathe("steel_dark", [(0.55, 0), (0.65, 0), (0.65, 0.15), (0.55, 0.15)], (0.9, 2.05, 0.9), seg=24)
-    m.cyl("black", 0.55, 0.04, (0.9, 2.06, 0.9), seg=24)
-    m.cyl("steel", 0.24, 1.5, (0.9, 2.0, -0.9), seg=16, color=(0.6, 0.45, 0.36))
-    m.lathe("rust", [(0.27, 0), (0.27, 0.16)], (0.9, 3.35, -0.9), seg=16)
+    fan = np.array([0.9, 2.05, 0.9])
+    m.lathe("steel_dark", [(0.68, 0), (0.68, 0.24), (0.58, 0.24), (0.55, 0.02)], fan, seg=24)
+    m.cyl("black", 0.56, 0.03, fan, seg=24)
+    m.cyl("steel_dark", 0.13, 0.17, fan, seg=12, bevel=0.03)
+    for k in range(7):
+        q = ry(360 / 7 * k)
+        m.box("steel", (0.42, 0.012, 0.2), fan + q @ np.array([0.33, 0.1, 0]), q @ rx(28), bevel=0)
+    for r in (0.24, 0.42):  # the guard over the blades
+        m.tube("steel_dark", [fan + (r * math.sin(t), 0.23, r * math.cos(t)) for t in np.linspace(0, 2 * math.pi, 17)], 0.012, seg=4, caps=False)
+    for a in (0, 60, 120):
+        m.rod("steel_dark", fan + ry(a) @ np.array([-0.62, 0.23, 0]), fan + ry(a) @ np.array([0.62, 0.23, 0]), 0.012, seg=4)
+    # An open stack: a skirt where it leaves the roof, a burnt lip, and black inside.
+    top = np.array([0.9, 2.05, -0.9])
+    m.lathe("steel_dark", [(0.42, 0), (0.42, 0.06), (0.3, 0.16), (0.24, 0.16)], top, seg=16)
+    m.lathe("steel", [(0.24, 0), (0.24, 1.3)], top, seg=16, color=(0.6, 0.45, 0.36))
+    m.lathe("rust", [(0.24, 1.3), (0.27, 1.3), (0.27, 1.48), (0.21, 1.48)], top, seg=16)
+    m.lathe("black", [(0.21, 1.48), (0.21, 0.9), (0, 0.9)], top, seg=16)
+    # Lifting eyes, seams down the sides and a control panel on the end.
+    for x in (0.05, 1.75):
+        for z in (-1.3, 1.7):
+            m.tube("steel", [(x, 2.03, z - 0.08), (x, 2.16, z - 0.05), (x, 2.16, z + 0.05), (x, 2.03, z + 0.08)], 0.018, seg=5)
+    for y in (0.22, 1.86):
+        m.box("steel_dark", (2.23, 0.05, 3.43), (0.9, y, 0.2), bevel=0)
+    for z in (-1.515, 1.915):
+        m.box("steel_dark", (0.9, 0.9, 0.03), (0.6, 1.05, z), bevel=0)
+        for i in range(6):
+            m.box("steel", (0.8, 0.04, 0.05), (0.6, 0.72 + 0.13 * i, z), bevel=0)
+        m.box("blue_grey", (0.5, 0.7, 0.08), (1.55, 1.2, z), bevel=0.02)
+        m.box("black", (0.3, 0.16, 0.1), (1.55, 1.38, z), bevel=0)
     m.lathe("wall_panel", [(0, -1.7), (0.45, -1.6), (0.62, -1.4), (0.62, 1.4), (0.45, 1.6), (0, 1.7)], (-1.4, 0.95, 0.2), rx(90), seg=24, color=TAN)
     for z in (-0.8, 1.2):
         m.box("steel_dark", (1.1, 0.5, 0.14), (-1.4, 0.25, z), bevel=0.01)
@@ -613,8 +654,9 @@ pair("generator", generator)
 def gen_stack(m):
     """One more stack for a generator's roof, with its base at y=0."""
     m.lathe("steel_dark", [(0.34, 0), (0.34, 0.12), (0.26, 0.12)], seg=16)
-    m.cyl("steel", 0.22, 1.2, seg=16, color=(0.6, 0.45, 0.36))
-    m.lathe("rust", [(0.25, 0), (0.25, 0.16)], (0, 1.05, 0), seg=16)
+    m.lathe("steel", [(0.22, 0), (0.22, 1.05)], seg=16, color=(0.6, 0.45, 0.36))
+    m.lathe("rust", [(0.22, 1.05), (0.25, 1.05), (0.25, 1.21), (0.19, 1.21)], seg=16)
+    m.lathe("black", [(0.19, 1.21), (0.19, 0.7), (0, 0.7)], seg=16)
 
 
 @piece()
@@ -732,8 +774,8 @@ def pad(m, lit):
                 m.cyl("steel_dark", 0.15, 0.06, at, seg=8)
                 lit.cyl("lamp_amber", 0.1, 0.05, np.add(at, (0, 0.05, 0)), seg=8)
     m.lathe("paint_white", [(17.0, 0.014), (16.5, 0.014)], seg=64)
-    for a, b in (((-3.5, 5), (-3.5, -5)), ((3.5, 5), (3.5, -5)), ((-3.5, 0), (3.5, 0))):
-        m.beam("paint_white", (a[0], 0.008, a[1]), (b[0], 0.008, b[1]), 1.1, 0.012)
+    for x, w, d in ((-3.5, 1.2, 10.0), (3.5, 1.2, 10.0), (0, 5.8, 1.2)):
+        m.box("paint_white", (w, 0.012, d), (x, 0.008, 0), bevel=0)
     m.collide((W, 0.5, W), (0, -0.25, 0))
 
 
