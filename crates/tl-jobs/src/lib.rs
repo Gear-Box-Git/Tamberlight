@@ -10,6 +10,7 @@ mod content;
 mod contracts;
 mod job;
 mod jobs;
+mod testing;
 pub mod marks;
 mod tower;
 mod trade;

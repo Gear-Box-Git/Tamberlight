@@ -1,11 +1,11 @@
 //! What crosses the network. The client only asks; the server decides.
 
-use crate::{deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::{deal::{DealAsk, DealNews}, fight::{FightAction, FightEvent, GunHold}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, test::TestAsk, EntityId, ItemId, Pose, Tick, Velocity};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 12;
+pub const PROTOCOL: u32 = 14;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -96,6 +96,8 @@ pub enum Action {
     Fight(FightAction),
     /// Trade and contracts.
     Deal(DealAsk),
+    /// Only for test worlds, where someone looks for faults.
+    Test(TestAsk),
     /// Ship combat and crew work: a `tl_combat::Ask`. Refused when the server has combat off.
     Combat(Vec<u8>),
     /// Workshops and bases.

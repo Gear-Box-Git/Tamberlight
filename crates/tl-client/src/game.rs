@@ -18,6 +18,7 @@ use godot::prelude::*;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 use tl_core::msg::{Action, Control, EntityState, FootInput, GameEvent, InputFrame, Snapshot, ToClient};
 use tl_core::person::{PersonOwn, Stance};
 use tl_core::ship::{PilotInput, ShipOwn};
@@ -25,6 +26,7 @@ use tl_core::social::{Marked, SocialAsk, SocialNews};
 use tl_core::{EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_foot::PersonRig;
 use tl_jobs::marks::By;
+use tl_net::voice::{loudness, Microphone, Voices};
 use tl_net::InputClock;
 use tl_sim::{first_hit, Own};
 
@@ -41,6 +43,8 @@ pub struct Game {
     solo: bool,
     /// Unfinished features for worlds started from here.
     previews: Vec<String>,
+    /// Those that are on in the world being played.
+    switched_on: Vec<String>,
     /// New players in a world started here begin in the pilot's seat, not in their flat. For checks and pictures.
     #[var]
     start_seated: bool,
@@ -72,8 +76,40 @@ pub struct Game {
     ships: Ships,
     followers: HashMap<EntityId, Vec<InstanceId>>,
     people: People,
+    microphone: Option<(f64, Microphone)>,
+    voices: Voices,
     /// Things standing on a body or station, by its id.
     fixed: Vec<(u16, InstanceId)>,
+    health: Health,
+}
+
+/// How well guessing ahead of the server goes, and what it costs, since the log last asked.
+#[derive(Default)]
+struct Health {
+    snapshots: u32,
+    /// Snapshots saying that our keys came too late for their tick.
+    late: u32,
+    corrections: u32,
+    /// Metres the player's own body or ship was off by, at most.
+    worst_off: f64,
+    frames: u32,
+    spent: Duration,
+    worst: Duration,
+}
+
+impl Health {
+    fn corrected(&mut self, off: Option<f64>) {
+        if let Some(off) = off {
+            self.corrections += 1;
+            self.worst_off = self.worst_off.max(off);
+        }
+    }
+
+    fn frame(&mut self, took: Duration) {
+        self.frames += 1;
+        self.spent += took;
+        self.worst = self.worst.max(took);
+    }
 }
 
 #[godot_api]
@@ -92,6 +128,14 @@ impl INode for Game {
     }
 
     fn process(&mut self, dt: f64) {
+        let began = Instant::now();
+        self.catch_up(dt);
+        self.health.frame(began.elapsed());
+    }
+}
+
+impl Game {
+    fn catch_up(&mut self, dt: f64) {
         self.view.advance(dt);
         self.combat.advance(dt);
         // A handler may leave or join another server, so look at the link again every time.
@@ -109,6 +153,9 @@ impl INode for Game {
                     return;
                 }
             }
+        }
+        while let Some(heard) = self.link.as_mut().and_then(|l| l.poll_voice()) {
+            self.voices.hear(heard);
         }
         self.run_ticks(dt);
         self.place_followers();
@@ -153,6 +200,20 @@ impl Game {
     #[signal]
     fn origin_moved();
 
+    /// For the frame rate log: what happened since this was last called.
+    #[func]
+    fn take_health(&mut self) -> VarDictionary {
+        let h = std::mem::take(&mut self.health);
+        to_dict(&json!({
+            "snapshots": h.snapshots,
+            "late": h.late,
+            "corrections": h.corrections,
+            "worst_off": h.worst_off,
+            "ms": h.spent.as_secs_f64() * 1000.0 / f64::from(h.frames.max(1)),
+            "worst_ms": h.worst.as_secs_f64() * 1000.0,
+        }))
+    }
+
     /// Switches on an unfinished feature in every world started from here on.
     #[func]
     fn preview(&mut self, name: GString) {
@@ -164,6 +225,61 @@ impl Game {
     #[func]
     fn play_solo(&mut self, player_name: GString) {
         self.start_here(&user_folder().join("solo"), player_name, true);
+    }
+
+    /// Plays alone in the test world, where `Test` requests are answered and everything unfinished
+    /// is on. It has a folder of its own too. `fresh` throws the old one away first.
+    #[func]
+    fn play_test(&mut self, player_name: GString, fresh: bool) {
+        self.leave();
+        let folder = user_folder().join("test");
+        if fresh {
+            if let Err(e) = std::fs::remove_dir_all(folder.join("world")) {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    self.signals().disconnected().emit(format!("The old test world could not be removed ({e}).").as_str());
+                    return;
+                }
+            }
+        }
+        self.solo = true;
+        let (program, data) = folders();
+        self.join(Hosted::start(&program, &data, &folder, &player_name.to_string(), HostedOptions { test: true, seated: self.start_seated, ..Default::default() }));
+    }
+
+    /// Whether `Test` requests are answered in this world.
+    #[func]
+    fn is_testing(&self) -> bool {
+        self.has_preview("test".into())
+    }
+
+    /// Whether an unfinished feature is on in this world, by its `--preview` name.
+    #[func]
+    fn has_preview(&self, name: GString) -> bool {
+        self.switched_on.iter().any(|p| name == p.as_str())
+    }
+
+    /// Every place a test world can take you: `id`, `name`, `group`, and whether you can go on `foot`
+    /// or by `ship`.
+    #[func]
+    fn test_places(&self) -> VarArray {
+        let all = tl_sim::spots::spots(self.view.world());
+        all.iter().map(|s| to_dict(&json!({ "id": s.id, "name": s.name, "group": s.group, "foot": s.foot.is_some(), "ship": s.ship.is_some() })).to_variant()).collect()
+    }
+
+    /// Ships that can be boarded and flown: `model`, `name` and `maker`, by maker.
+    #[func]
+    fn test_ships(&self) -> VarArray {
+        let files = std::fs::read_dir(folders().1.join("ships")).into_iter().flatten().flatten().map(|f| f.path());
+        let mut all: Vec<(String, String, String)> = files
+            .filter_map(|f| {
+                let model = f.file_stem()?.to_str()?.to_owned();
+                tl_sim::cabin::cabin(&model)?;
+                let spec = tl_flight::ShipSpec::from_ron(&std::fs::read_to_string(&f).ok()?).ok()?;
+                Some((spec.maker, spec.name, model))
+            })
+            .collect();
+        all.sort();
+        all.iter().map(|(maker, name, model)| to_dict(&json!({ "model": model, "name": name, "maker": maker })).to_variant()).collect()
     }
 
     /// Starts a multiplayer world on this computer and joins it. It is saved and stopped on leaving.
@@ -221,6 +337,61 @@ impl Game {
     #[func]
     fn turrets_of(&self, ship: i64) -> VarDictionary {
         self.combat.turrets(EntityId(ship as u64)).into_iter().map(|(n, a)| (n.to_variant(), Vector3::new(a[0], a[1], a[2]).to_variant())).collect()
+    }
+
+    /// Says what the microphone heard to whoever is near. Call with everything it hears, `rate`
+    /// frames a second, while the player wants to talk. Whether any of it was loud enough to send.
+    #[func]
+    fn talk(&mut self, sound: PackedVector2Array, rate: f64) -> bool {
+        let Some(link) = &mut self.link else { return false };
+        if self.microphone.as_ref().is_none_or(|(r, _)| *r != rate) {
+            match Microphone::new(rate) {
+                Ok(m) => self.microphone = Some((rate, m)),
+                Err(e) => {
+                    godot_error!("Game.talk: {e}");
+                    return false;
+                }
+            }
+        }
+        let Some((_, microphone)) = &mut self.microphone else { return false };
+        let sound: Vec<f32> = sound.as_slice().iter().map(|s| (s.x + s.y) / 2.0).collect();
+        let spoken = microphone.push(&sound);
+        spoken.iter().for_each(|s| link.say_aloud(s));
+        !spoken.is_empty()
+    }
+
+    /// Call when the player lets go of the talk key.
+    #[func]
+    fn stop_talking(&mut self) {
+        if let Some((_, m)) = &mut self.microphone {
+            m.stop();
+        }
+    }
+
+    /// Everyone near who is talking now.
+    #[func]
+    fn talkers(&self) -> PackedInt64Array {
+        self.voices.talking().map(|id| id.0 as i64).collect()
+    }
+
+    /// The next `frames` of what this person says, at 48,000 a second. Silence in pauses.
+    #[func]
+    fn voice_of(&mut self, id: i64, frames: i64) -> PackedVector2Array {
+        let mut out = vec![0.0; frames.clamp(0, 48_000) as usize];
+        self.voices.play(EntityId(id as u64), &mut out);
+        out.into_iter().map(|s| Vector2::new(s, s)).collect()
+    }
+
+    /// How loud a voice is from this many metres away, 0 to 1.
+    #[func]
+    fn voice_level(metres: f64) -> f32 {
+        loudness(metres)
+    }
+
+    /// Lasts until one of you leaves.
+    #[func]
+    fn mute_person(&mut self, id: i64, muted: bool) {
+        self.voices.mute(EntityId(id as u64), muted);
     }
 
     /// Plots a long burn to a place on the map, such as `oru` or `corrin`. Empty clears it.
@@ -442,6 +613,7 @@ impl Game {
         let mut v = json!({
             "connected": true,
             "solo": self.solo,
+            "testing": self.is_testing(),
             "open_port": self.link.as_ref().and_then(|l| l.open_port()).unwrap_or(0),
             "context": if seat.is_some() { "pilot" } else { "foot" },
             "id": me.id.0,
@@ -488,7 +660,7 @@ impl Game {
         self.leave();
         self.solo = solo;
         let (program, data) = folders();
-        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, open: !solo, seated: self.start_seated, previews: self.previews.clone() }));
+        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, test: false, open: !solo, seated: self.start_seated, previews: self.previews.clone() }));
     }
 
     fn join<L: Link + 'static>(&mut self, link: Result<L, String>) {
@@ -512,6 +684,7 @@ impl Game {
     fn forget_world(&mut self) {
         let ids = self.view.ids();
         self.view = View::default();
+        self.voices.clear();
         self.jobs.clear();
         self.deals.clear();
         self.deals_shown = VarDictionary::new();
@@ -551,6 +724,7 @@ impl Game {
                     self.view = View::default();
                     self.buildings = Buildings::default();
                 }
+                self.switched_on = previews;
                 self.you = Some(you);
                 self.view.heard(tick);
                 self.signals().connected().emit(you.0 as i64);
@@ -569,6 +743,7 @@ impl Game {
             }
             ToClient::Despawn { id } => {
                 self.view.despawn(id);
+                self.voices.forget(id);
                 self.followers.remove(&id);
                 self.people.remove(id);
                 self.signals().despawned().emit(id.0 as i64);
@@ -647,6 +822,8 @@ impl Game {
 
     fn on_snapshot(&mut self, s: Snapshot, own: Option<Vec<u8>>, margin: i32) {
         self.view.heard(s.tick);
+        self.health.snapshots += 1;
+        self.health.late += u32::from(margin < 0);
         if let Some(c) = &mut self.clock {
             c.feedback(s.tick, margin);
         }
@@ -679,8 +856,13 @@ impl Game {
                 if self.seat() != Some(id) {
                     return;
                 }
+                if self.is_testing() && self.flying.as_ref().is_some_and(|p| p.moved_away(&state, s.tick)) {
+                    // Its levers are not where the player left them, either.
+                    self.view.predict(id, None);
+                    self.flying = None;
+                }
                 match &mut self.flying {
-                    Some(p) => p.correct(s.tick, *state, wick.map(|w| *w), &self.buildings.doors),
+                    Some(p) => self.health.corrected(p.correct(s.tick, *state, wick.map(|w| *w), &self.buildings.doors)),
                     None => {
                         // Take the levers as they stand, or the ship would jump to where the last ones were.
                         let v = state.visible;
@@ -704,7 +886,7 @@ impl Game {
                 }
                 let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view };
                 match &mut self.walking {
-                    Some(w) => w.correct(s.tick, *state, &near),
+                    Some(w) => self.health.corrected(w.correct(s.tick, *state, &near)),
                     None => {
                         // Only changes in the angles count, so go on from where they were.
                         let (yaw, pitch) = (state.last_input_yaw, state.last_input_pitch);

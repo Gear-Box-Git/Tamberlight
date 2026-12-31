@@ -7,6 +7,7 @@ use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 use tl_core::msg::{Action, InputFrame, Snapshot, ToClient};
 use tl_core::Tick;
+use tl_net::voice::{Heard, Spoken};
 use tl_net::{Client, ClientEvent, ConnectOptions, EndReason, Fingerprint, Identity, KnownServers, RefuseReason, Trust, DEFAULT_PORT};
 
 pub enum Incoming {
@@ -26,6 +27,9 @@ pub trait Link {
     fn send_input(&mut self, input: InputFrame);
     /// The number the reply will carry, or `None` if too many are waiting.
     fn request(&mut self, action: Action) -> Option<u32>;
+    fn say_aloud(&mut self, spoken: &Spoken);
+    /// Speech from someone near. Call until it returns `None`.
+    fn poll_voice(&mut self) -> Option<Heard>;
     /// Round trip in seconds.
     fn ping(&self) -> f64 {
         0.0
@@ -101,6 +105,12 @@ impl Link for Net {
     fn request(&mut self, action: Action) -> Option<u32> {
         self.client.request(action)
     }
+    fn say_aloud(&mut self, spoken: &Spoken) {
+        self.client.say_aloud(spoken);
+    }
+    fn poll_voice(&mut self) -> Option<Heard> {
+        self.client.poll_voice()
+    }
     fn ping(&self) -> f64 {
         self.client.stats().map_or(0.0, |s| s.rtt.as_secs_f64())
     }
@@ -110,6 +120,8 @@ impl Link for Net {
 pub struct HostedOptions {
     /// The single-player world, which never opens as an online one.
     pub solo: bool,
+    /// The world for trying things, which only opens as that.
+    pub test: bool,
     /// Other computers can join, at the usual port.
     pub open: bool,
     /// Names of unfinished features to switch on.
@@ -135,12 +147,15 @@ impl Hosted {
     pub fn start(program: &Path, data: &Path, folder: &Path, name: &str, options: HostedOptions) -> Result<Self, String> {
         let program = program.join(format!("tamberlight-server{}", std::env::consts::EXE_SUFFIX));
         let mut command = Command::new(&program);
-        let open = options.open && !options.solo;
+        let open = options.open && !options.solo && !options.test;
         let (port, bind) = if open { (DEFAULT_PORT, "0.0.0.0") } else { (0, "127.0.0.1") };
         command.args(["--port", &port.to_string(), "--bind", bind, "--with-parent", "--save"]).arg(folder.join("world")).arg("--data").arg(data);
         command.args(["--start", if options.seated { "seat" } else { "flat" }]);
         if options.solo {
             command.arg("--solo");
+        }
+        if options.test {
+            command.arg("--test");
         }
         for name in &options.previews {
             command.args(["--preview", name]);
@@ -210,6 +225,14 @@ impl Link for Hosted {
     }
     fn request(&mut self, action: Action) -> Option<u32> {
         self.net.as_mut()?.request(action)
+    }
+    fn say_aloud(&mut self, spoken: &Spoken) {
+        if let Some(net) = &mut self.net {
+            net.say_aloud(spoken);
+        }
+    }
+    fn poll_voice(&mut self) -> Option<Heard> {
+        self.net.as_mut()?.poll_voice()
     }
     fn ping(&self) -> f64 {
         self.net.as_ref().map_or(0.0, |n| n.ping())

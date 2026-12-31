@@ -192,7 +192,7 @@ func _fill_rows(list: Array[String]) -> void:
 		var why := why_not(key)
 		var line: String = s.maker if s.get("maker") else ("Fits any maker's gun" if group == "Gun parts" else "%s of %s at a time" % [BaseBook.kilos(s.gives[1]), BaseBook.good(s.gives[0]).to_lower()] if group == "Materials" else "")
 		if line != "":
-			words.add_child(UiKit.label(line, "Quiet"))
+			words.add_child(UiKit.wrapped(line, "Quiet"))
 		h.add_child(words)
 		var known := _known(key)
 		var at := UiKit.label("Ready to make" if why == "" else ("Plan %d%% learned" % known if known > 0.0 and known < 100.0 else "No plan" if known <= 0.0 else "Not yet"), "Body", "good" if why == "" else "quiet")

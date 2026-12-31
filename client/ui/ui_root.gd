@@ -24,9 +24,11 @@ const SCREENS := {
 	"bases": preload("res://bases/homes_screen.gd"),
 	"people": preload("res://ui/screens/people_screen.gd"),
 	"wrist": preload("res://ui/wrist/wrist_flat.gd"),
+	"test": preload("res://test/test_screen.gd"),
 	"shelf": preload("res://fight/shelf_screen.gd"),
 	"systems": preload("res://combat/systems_screen.gd"),
 }
+const MOVES: Array[String] = ["ui_up", "ui_down", "ui_left", "ui_right", "ui_accept", "ui_focus_next", "ui_focus_prev"]
 ## Sound bus for each volume setting. Missing buses are skipped.
 const BUSES := {"vol_main": "Master", "vol_effects": "Effects", "vol_speech": "Speech", "vol_music": "Music", "vol_voice": "Voice"}
 
@@ -34,8 +36,12 @@ var state := UiState.new()
 var link: UiGameLink
 var sound: UiSound
 var controls: UiControls
-var _burning := false
+var quit := func() -> void: get_tree().quit()
+var _burn := {} ## the burn as it was a frame ago
+var _gave_up := false ## the pilot took the course away
+var _autoland := false
 var _warming := false
+var _stuck := 0.0 # seconds of pushing without moving; below 0 for a while after saying so
 var _hull := -1.0 # as last spoken of; below 0 when there is none
 var hud: UiHud
 var screen: UiScreen
@@ -113,14 +119,18 @@ func _process(dt: float) -> void:
 		state.notice.emit("Graphics lowered to %s to keep the game smooth" % UiSettings.LEVEL_WORDS[Quality.shared().preset()], "")
 	controls.context = state.context if state.context in ["foot", "pilot", "gunner"] else "none"
 	_watch_burn()
+	_watch_autoland()
 	_watch_wick()
 	_watch_hull()
+	_watch_stuck(dt)
 	state.dampeners = controls.dampeners
 	if screen is UiSettingsScreen and (screen as UiSettingsScreen).is_listening():
 		return
 	if hud.chat_closed_frame == Engine.get_process_frames():
 		return
 	if screen != null:
+		if get_viewport().gui_get_focus_owner() == null and MOVES.any(func(a: String) -> bool: return Input.is_action_just_pressed(a)):
+			screen.first_focus() # a click beside a text field takes the focus away
 		controls.typing = get_viewport().gui_get_focus_owner() is LineEdit
 		var leave := Input.is_action_just_pressed("menu") or Input.is_action_just_pressed("ui_cancel")
 		if leave and screen_name != "title":
@@ -130,7 +140,7 @@ func _process(dt: float) -> void:
 		if leave:
 			if not screen.back():
 				close()
-		elif screen_name in ["wrist", "systems"] and Input.is_action_just_pressed(screen_name):
+		elif screen_name in ["wrist", "systems", "test"] and Input.is_action_just_pressed("test_menu" if screen_name == "test" else screen_name):
 			close()
 	elif not _chatting:
 		if slate != null and slate.raised():
@@ -141,17 +151,49 @@ func _process(dt: float) -> void:
 			open("pause")
 		elif Input.is_action_just_pressed("wrist"):
 			open("wrist")
+		elif state.testing and Input.is_action_just_pressed("test_menu"):
+			open("test")
 		elif Input.is_action_just_pressed("systems") and not state.combat.is_empty():
 			open("systems")
 
 
 ## The lever is still at full when a burn ends, and would carry the ship straight past the place.
 func _watch_burn() -> void:
-	var burning: bool = state.burn.get("state", "") == "burning"
-	if _burning and state.burn.is_empty() and state.context == "pilot" and not state.retrying:
-		controls.cut_engines()
-		state.notice.emit("The burn is over. Engines off", "good")
-	_burning = burning
+	var b := state.burn
+	if b.is_empty() and not _burn.is_empty() and state.context == "pilot" and not state.retrying:
+		if _burn.get("state") == "burning":
+			controls.cut_engines()
+			if float(_burn.get("left_s", 0.0)) > 2.0:
+				state.notice.emit("The burn stopped early. %s" % _why_no_burn(), "danger")
+			else:
+				state.notice.emit("The burn is over. Engines off", "good")
+		elif not _gave_up:
+			state.notice.emit("The course to %s was dropped. %s" % [_burn.get("to", ""), _why_no_burn()], "attention")
+	_burn = b
+
+
+## What ends a burn or its plan, from the facts we have. The server does not say which it was.
+func _why_no_burn() -> String:
+	var v := state.ship
+	if v.get("hull") != null and v["hull"] <= 0.0: return "The ship is wrecked"
+	if v.get("fuel") != null and v["fuel"] <= 0.0: return "No fuel"
+	if v.get("panels_lost", false): return "The heat panels are torn off"
+	if _burn.get("state") == "burning":
+		if controls.flight_mode != "Travel": return "You left travel mode"
+		if not controls.panels_open: return "The heat panels were shut"
+	return "Set it again on the map"
+
+
+## The landing computer needs a pad from the tower. Left on, it would take the next one by surprise.
+func _watch_autoland() -> void:
+	var may: bool = state.context == "pilot" and state.landing.get("state", "") == "cleared" and not state.landing.get("leaving", false)
+	if controls.autoland and not may:
+		controls.autoland = false
+		if not _autoland and state.context == "pilot":
+			state.notice.emit("Ask the tower for a pad first (%s)" % UiBindings.shared().glyph("tower", controls.device), "attention")
+		elif state.context == "pilot" and state.landing.get("state", "") != "landed":
+			state.notice.emit("The landing computer is off, you have no pad now", "attention")
+	_autoland = controls.autoland
 
 
 ## The same after a crossing. If the wick went out instead, the glass is lost, so say so and why.
@@ -181,10 +223,28 @@ func _watch_hull() -> void:
 			state.notice.emit("The hull took a knock, %s left" % UiWords.percent(now), "danger" if now < 0.25 else "attention")
 
 
+## The server tows a ship that stands still near a port when asked in chat, but nobody would guess that.
+func _watch_stuck(dt: float) -> void:
+	if _stuck < 0.0:
+		_stuck = minf(_stuck + dt, 0.0)
+		return
+	var pushing := controls.throttle > 0.5 or ["push_forward", "push_back", "push_left", "push_right", "push_up"].any(func(a: String) -> bool: return controls.strength(a) > 0.5)
+	# On its legs with the lift engines off, or behind a shut door, the ship is not stuck: the hints say what to do.
+	var free: bool = state.context == "pilot" and controls.lift_engines and state.landing.get("state", "") in ["cleared", "none", ""] \
+			and float(state.landing.get("door_s", 0.0)) <= 0.0 and float(state.ship.get("hull", 1.0)) > 0.0
+	if not (pushing and free and state.ship.get("speed") != null and state.ship["speed"] < 0.5 and state.here != ""):
+		_stuck = 0.0
+		return
+	_stuck += dt
+	if _stuck >= 10.0:
+		_stuck = -60.0
+		state.notice.emit("Stuck? Type /tow in chat (%s) to be towed to a pad, for 150 credits" % UiBindings.shared().glyph("chat", controls.device), "attention")
+
+
 ## Opens a screen by name. `page` picks a wrist app or a settings page.
 func open(name: String, page := "") -> void:
 	if name == "quit":
-		get_tree().quit()
+		quit.call()
 		return
 	if name == "controls":
 		open("settings", "keys")
@@ -230,10 +290,16 @@ func close_all() -> void:
 	_settle()
 
 
-## The character calls this when its arm has a slate. Pass null when the body goes away.
+## The character calls this when its arm has a slate. Pass null when the body goes away or cannot be
+## seen from its own eyes: then the flat one shows instead.
 func use_slate(s: UiWristSlate) -> void:
+	if s == slate:
+		return
+	if is_instance_valid(slate) and slate.raised():
+		slate.close()
 	slate = s
-	if s != null:
+	_settle()
+	if s != null and not s.folded.is_connected(_settle):
 		s.apps.course_chosen.connect(_set_course)
 		s.apps.go.connect(func(to: String) -> void:
 			s.close()
@@ -281,6 +347,9 @@ func _show(name: String, page: String) -> void:
 	match name:
 		"title":
 			screen.play_here.connect(_play_solo)
+			screen.test_here.connect(_play_test)
+		"test":
+			screen.done.connect(close_all)
 		"servers":
 			screen.join.connect(_join)
 			screen.host.connect(_host)
@@ -331,6 +400,8 @@ func _on_state(part: String) -> void:
 			if state.connected:
 				_joining = false
 				close_all()
+				if state.testing:
+					state.notice.emit("Test world. %s opens the test menu" % UiBindings.shared().glyph("test_menu", controls.device), "")
 			else:
 				_trail.clear()
 				var lost := not _joining
@@ -367,6 +438,11 @@ func _play_solo(player: String) -> void:
 	_start("play_solo", [player], "Starting your system.")
 
 
+func _play_test(player: String, fresh: bool) -> void:
+	TestScreen.safe = false
+	_start("play_test", [player, fresh], "Starting the test world.")
+
+
 func _host(player: String) -> void:
 	_start("host_local", [player], "Starting a server on this computer.")
 
@@ -375,7 +451,7 @@ func _start(method: String, args: Array, words: String) -> void:
 	if link.game == null or not link.game.has_method(method):
 		_say("This build has no game to join yet.", "attention")
 		return
-	_player = args[-1]
+	_player = args[1] if method == "connect_to" else args[0]
 	_joining = true
 	_say(words)
 	link.game.callv(method, args)
@@ -412,8 +488,8 @@ func _leave() -> void:
 func _set_course(place: String, how := "set_course") -> void:
 	if state.retrying:
 		state.notice.emit("Wait until the connection is back.", "attention")
-	elif link.game != null and link.game.has_method(how):
-		link.game.call(how, place)
+	elif link.set_course(place, how):
+		_gave_up = place == "" or how == "set_crossing"
 	else:
 		state.notice.emit("The course computer is not ready.", "attention")
 

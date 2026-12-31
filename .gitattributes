@@ -1,1 +1,3 @@
 docs/LICENCES.md merge=union
+# The same bytes on Windows as on Linux, or Godot there imports every asset again after each checkout.
+* text=auto eol=lf

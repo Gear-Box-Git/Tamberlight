@@ -4,12 +4,14 @@
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, cull_front, depth_test_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 #include "common.gdshaderinc"
+#include "rooms.gdshaderinc"
 
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform sampler3D noise3 : repeat_enable, filter_linear;
 uniform float air : hint_range(0.0, 1.0) = 0.0;
 uniform int steps = 24;
 uniform float gain = 1.0;
+uniform float inside = 1.2; // how far up the bell the box of a main or lift flame begins, in nozzle radii
 
 varying flat vec4 inst;
 varying flat vec3 cam;
@@ -78,6 +80,7 @@ void fragment() {
 	vec3 lo = min(a, b);
 	float t0 = clamp(max(max(lo.x, lo.y), lo.z), 0.0, 1.0);
 	float len = length(wpos - CAMERA_POSITION_WORLD);
+	t0 = max(t0, leave_rooms(CAMERA_POSITION_WORLD, (wpos - CAMERA_POSITION_WORLD) / len) / len);
 	float t1 = min(1.0, scene_distance(depth_tex, SCREEN_UV, INV_PROJECTION_MATRIX) / len);
 	if (t1 <= t0) {
 		discard;
@@ -95,7 +98,11 @@ void fragment() {
 		if (inst.w > 0.5) {
 			c = puff_gas(p, inst.z);
 		} else {
-			c = mix(vacuum_gas(p, inst.z), air_gas(p, inst.z), air);
+			// It comes out of the throat, or the flame would start in the air with a flat end.
+			float z = p.z - inside;
+			vec3 q = vec3(p.xy, max(z, 0.0));
+			float l = inst.z - inside;
+			c = mix(vacuum_gas(q, l), air_gas(q, l), air) * smoothstep(-inside, 0.0, z);
 		}
 		// Keep the box edge from ever showing.
 		c *= smoothstep(1.0, 0.7, max(abs(p.x), abs(p.y)) / inst.y);

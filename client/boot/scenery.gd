@@ -32,6 +32,7 @@ func run_to(seconds: float, eye: Vector3) -> void:
 	vantry.visible = vantry.global_position.distance_to(eye) < SIGHT
 	if ring.visible:
 		ring.set_time(seconds)
+		ring.look_from(eye)
 		for h in ring.hangars:
 			h.run_to(seconds, eye)
 	if vantry.visible:

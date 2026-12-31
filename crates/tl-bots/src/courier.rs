@@ -34,7 +34,7 @@ const fn spot(name: &'static str, area: Area, x: f64, y: f64, z: f64) -> Spot {
 }
 
 /// Places to walk between in straight lines, each in the axes of its ship or building.
-const SPOTS: [Spot; 33] = [
+const SPOTS: [Spot; 35] = [
     spot("cockpit", Ship, 0.0, 1.15, -16.2),
     spot("cockpit door", Ship, 0.0, 1.15, -15.1),
     spot("lobby", Ship, 0.0, 0.25, -13.0),
@@ -48,6 +48,9 @@ const SPOTS: [Spot; 33] = [
     spot("bays", Ship, 0.0, -2.05, -1.8),
     spot("ramp", Ship, -4.6, -2.0, -9.0),
     spot("ramp foot", Ship, -9.9, -4.0, -9.0),
+    // Nobody can walk under the ship, so the way into town goes round its port wing.
+    spot("wing", Ship, -13.2, -4.0, -8.0),
+    spot("tail", Ship, -13.2, -4.0, 18.0),
     spot("flat", Hangar, 26.4, 0.0, 20.0),
     spot("flat door", Hangar, 24.2, 0.0, 14.6),
     spot("hangar", Hangar, 20.5, 0.0, 14.6),
@@ -71,7 +74,7 @@ const SPOTS: [Spot; 33] = [
 ];
 
 /// Ways between spots, and the door in the way if there is one.
-const WAYS: [(&str, &str, Option<&str>); 33] = [
+const WAYS: [(&str, &str, Option<&str>); 35] = [
     ("cockpit", "cockpit door", None),
     ("cockpit door", "lobby", Some("door_cockpit")),
     ("lobby", "lobby aft", None),
@@ -92,10 +95,12 @@ const WAYS: [(&str, &str, Option<&str>); 33] = [
     ("tail starboard", "tail port", None),
     ("tail port", "port side", None),
     ("port side", "ramp foot", None),
-    ("ramp foot", "street", None),
-    ("ramp foot", "pad 2 road", None),
-    ("ramp foot", "pad 3 road", None),
-    ("ramp foot", "pad 4 road", None),
+    ("ramp foot", "wing", None),
+    ("wing", "tail", None),
+    ("tail", "street", None),
+    ("tail", "pad 2 road", None),
+    ("tail", "pad 3 road", None),
+    ("tail", "pad 4 road", None),
     ("pad 2 road", "port north", None),
     ("pad 4 road", "port north", None),
     ("pad 3 road", "port south", None),
@@ -455,12 +460,12 @@ impl Courier {
                 let p = Pose { frame: of.frame, pos: of.pos + of.rot * SPOTS[i].at, rot: DQuat::IDENTITY };
                 self.world.change_frame(&p, &Velocity::default(), FrameId::System, self.tick).map(|(p, _)| p.pos)
             };
-            let foot = find("ramp foot");
-            if a != foot && b != foot || SPOTS[a].area == SPOTS[b].area {
+            let tail = find("tail");
+            if a != tail && b != tail || SPOTS[a].area == SPOTS[b].area {
                 return at(a).is_some() && at(b).is_some();
             }
-            let other = if a == foot { b } else { a };
-            let Some(from) = at(foot) else { return false };
+            let other = if a == tail { b } else { a };
+            let Some(from) = at(tail) else { return false };
             let far = |i: usize| at(i).map_or(f64::MAX, |p| p.distance(from));
             let rivals = ["street", "pad 2 road", "pad 3 road", "pad 4 road"].map(find);
             far(other) < 1_000.0 && (!rivals.contains(&other) || rivals.into_iter().all(|r| far(r) >= far(other) || (r != other && other == find("street") && far(r) > 45.0)))
