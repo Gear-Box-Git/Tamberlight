@@ -12,6 +12,8 @@ use std::f64::consts::FRAC_PI_4;
 pub const CELLS: usize = 64;
 /// At Oru the finest pieces are about 154 m across, with a point every 2.4 m.
 pub const FINEST: u8 = 11;
+/// Ground this close to the camera is always at its finest, whatever the graphics settings.
+pub const ALWAYS_FINE: f64 = 200.0;
 /// Texture coordinates repeat after this many metres. A power of two, so textures tile exactly.
 pub const WRAP: f64 = 4096.0;
 
@@ -136,11 +138,11 @@ impl World {
     /// Builds one piece, or `None` if the body has no ground of its own.
     pub fn piece(&self, body: u16, id: PieceId) -> Option<Piece> {
         let b = self.body(body)?;
-        let kind = b.ground?;
+        b.ground?;
         let spacing = id.edge(b.radius) / CELLS as f64;
         let land = |i: f64, j: f64| {
             let dir = id.point(i, j);
-            let (h, cover) = ground::land(kind, b.radius, dir, spacing);
+            let (h, cover) = self.land(b, dir, spacing).unwrap_or_default();
             (dir * (b.radius + h), h, cover)
         };
         // One extra point all round, so that normals agree across edges.
@@ -200,6 +202,9 @@ impl World {
         }
         if id.depth == FINEST {
             scatter(&mut piece);
+            if self.works_near(b, id.middle(), id.edge(b.radius)) {
+                piece.props.retain(|p| !self.cleared(b, (origin + p.at.as_dvec3()).normalize()));
+            }
             for patch in self.caves().into_iter().flat_map(|c| c.patches(body, id)) {
                 patch.apply(&mut piece);
             }
@@ -241,14 +246,14 @@ impl World {
     /// A finest-level grid point in the body's frame.
     pub(crate) fn grid_point(&self, body: u16, id: PieceId, i: usize, j: usize) -> DVec3 {
         let dir = id.point(i as f64, j as f64);
-        let Some((kind, radius)) = self.body(body).and_then(|b| Some((b.ground?, b.radius))) else { return dir };
-        dir * (radius + ground::land(kind, radius, dir, id.edge(radius) / CELLS as f64).0)
+        let Some(b) = self.body(body) else { return dir };
+        dir * (b.radius + self.land(b, dir, id.edge(b.radius) / CELLS as f64).unwrap_or_default().0)
     }
 
     /// The ground as it is without caves.
     pub(crate) fn whole_surface(&self, body: u16, pos: DVec3) -> Option<(f64, DVec3)> {
         let b = self.body(body)?;
-        let kind = b.ground?;
+        b.ground?;
         let dir = pos.try_normalize()?;
         let id = PieceId::under(dir, FINEST);
         let (_, u, v) = face_coordinates(dir);
@@ -261,7 +266,7 @@ impl World {
         let spacing = id.edge(b.radius) / CELLS as f64;
         let p = [0, 1, 2].map(|k| {
             let d = id.point(tri[k].0 as f64, tri[k].1 as f64);
-            d * (b.radius + ground::land(kind, b.radius, d, spacing).0)
+            d * (b.radius + self.land(b, d, spacing).unwrap_or_default().0)
         });
         let normal = (p[1] - p[0]).cross(p[2] - p[0]).normalize();
         Some((p[0].dot(normal) / dir.dot(normal) - b.radius, normal))
@@ -325,8 +330,9 @@ pub fn choose(world: &World, body: u16, camera: DVec3, detail: f64, ready: &mut 
         let height = (distance - b.radius).clamp(-1_000.0, 2_500.0);
         let gap = ((middle * (b.radius + height) - camera).length() - edge * 0.71).max(0.0);
         // Ground with a cave mouth in it stays fine for longer, so the hole does not come and go.
-        let mouth = || gap < 1_200.0 && world.caves().is_some_and(|c| c.opens(body, id));
-        let split = id.depth < FINEST && (gap < edge * detail || mouth());
+        // The same for ground under a site, which would poke through its floors if it were coarse.
+        let mouth = || gap < 1_200.0 && (world.caves().is_some_and(|c| c.opens(body, id)) || world.works_near(b, middle, edge * 0.71));
+        let split = id.depth < FINEST && (gap < (edge * detail).max(ALWAYS_FINE) || mouth());
         if split {
             let children = id.children();
             let missing: Vec<_> = children.into_iter().filter(|c| !ready(*c)).collect();

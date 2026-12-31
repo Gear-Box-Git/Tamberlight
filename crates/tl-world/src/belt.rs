@@ -6,6 +6,7 @@
 //! Space round Ondra is cut into cubes, one grid for each size of rock. A cube holds one rock or
 //! none, and all of that rock, so a rock's id is just its size and its cube.
 
+use crate::data::Kind;
 use crate::noise::{hash, lerp, noise, smoothstep};
 use crate::rock::{Rock, FORMS};
 use crate::{Environment, World};
@@ -64,6 +65,9 @@ pub struct Size {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RockId(pub u64);
 
+/// Kept free of rocks beyond the radius of a site in the belt.
+const SITE_POCKET: f64 = 3_000.0;
+
 const BITS: u32 = 20;
 const HALF: i64 = 1 << (BITS - 1);
 
@@ -106,6 +110,8 @@ pub struct Belt {
     /// From belt axes (+Y along the pole, +X to the heart) to system axes.
     turn: DQuat,
     station: DVec3,
+    /// Sites in the belt and the radius kept clear round each.
+    clear: Vec<(DVec3, f64)>,
 }
 
 impl Belt {
@@ -133,10 +139,16 @@ impl Belt {
         let up = v(data.pole);
         let heart = v(data.heart).reject_from_normalized(up).normalize_or(up.any_orthonormal_vector());
         let turn = DQuat::from_mat3(&glam::DMat3::from_cols(heart, up, heart.cross(up)));
-        let belt = Self { station: centre + heart * data.radius, data, centre, turn };
+        let station = centre + heart * data.radius;
+        let mut belt = Self { station, clear: vec![(station, data.pocket)], data, centre, turn };
         for b in world.bodies().iter().filter(|b| b.id != belt.data.body) {
             let reach = b.radius + b.gravity.map_or(0.0, |g| g.zero_at) + belt.data.sizes.first().map_or(0.0, |s| s.most);
-            if belt.gap(world.body_pose(b.id, Tick(0)).pos) < reach {
+            let pos = world.body_pose(b.id, Tick(0)).pos;
+            if belt.gap(pos) < reach {
+                if b.kind == Kind::Station {
+                    belt.clear.push((pos, b.radius + SITE_POCKET));
+                    continue;
+                }
                 return Err(format!("the belt runs into {}", b.name));
             }
         }
@@ -206,8 +218,8 @@ impl Belt {
         let radius = s.least / (1.0 - roll(1) * (1.0 - (s.least / s.most).powi(2))).sqrt();
         let inside = DVec3::splat(radius) + DVec3::new(roll(2), roll(3), roll(4)) * (s.cell - 2.0 * radius);
         let at = self.centre + cell.as_dvec3() * s.cell + inside;
-        let clear = self.data.pocket + radius;
-        (at.distance_squared(self.station) > clear * clear && chance < s.share * self.crowding(at)).then_some((at, radius))
+        let free = || self.clear.iter().all(|(p, r)| at.distance_squared(*p) > (r + radius).powi(2));
+        (free() && chance < s.share * self.crowding(at)).then_some((at, radius))
     }
 
     fn roll(&self, size: usize, cell: I64Vec3, n: u32) -> f64 {

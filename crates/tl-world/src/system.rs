@@ -1,5 +1,7 @@
 use crate::data::{Air, Body, Place, SystemData};
 use crate::noise::smoothstep;
+use crate::ground::Cover;
+use crate::works::Works;
 use crate::{ground, weather, Env, Environment};
 use glam::{DMat3, DQuat, DVec3};
 use std::f64::consts::TAU;
@@ -33,12 +35,19 @@ struct Seat {
 pub struct World {
     data: SystemData,
     seats: Vec<Seat>,
+    /// Ground reshaped for sites. Empty in the shipped world.
+    works: Vec<Works>,
     /// Empty unless someone calls `open_caves`.
     pub(crate) caves: std::sync::OnceLock<crate::cave::Caves>,
 }
 
 fn v((x, y, z): (f64, f64, f64)) -> DVec3 {
     DVec3::new(x, y, z)
+}
+
+fn read(text: &str) -> Result<SystemData, String> {
+    let options = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+    options.from_str(text).map_err(|e| e.to_string())
 }
 
 impl Default for World {
@@ -53,9 +62,20 @@ impl World {
         Self::from_ron(include_str!("../../../data/world/system.ron")).expect("built-in world data is valid")
     }
 
+    /// The shipped system plus every outpost in `data/world/sites.ron`, each a frame of its own,
+    /// with the ground made level under it. Opt-in until step 5.
+    pub fn with_sites() -> Self {
+        let mut data = read(include_str!("../../../data/world/system.ron")).expect("built-in world data is valid");
+        data.bodies.extend(read(include_str!("../../../data/world/sites.ron")).expect("built-in site data is valid").bodies);
+        Self::new(data).expect("built-in site data is valid")
+    }
+
     pub fn from_ron(text: &str) -> Result<Self, String> {
-        let options = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
-        let data: SystemData = options.from_str(text).map_err(|e| e.to_string())?;
+        Self::new(read(text)?)
+    }
+
+    fn new(data: SystemData) -> Result<Self, String> {
+        let mut works = Vec::new();
         let mut seats: Vec<Seat> = Vec::new();
         for (i, b) in data.bodies.iter().enumerate() {
             if b.id as usize != i {
@@ -67,6 +87,7 @@ impl World {
             };
             let (parent, pos, rot) = match b.place {
                 Place::Fixed { pos, pole } => (None, v(pos), DQuat::from_rotation_arc(DVec3::Y, v(pole).normalize())),
+                Place::Near { body, pos } => (None, seats[earlier(body)?].pos + v(pos), DQuat::IDENTITY),
                 Place::Facing { pos, body } => {
                     let to = seats[earlier(body)?].pos - v(pos);
                     (None, v(pos), DQuat::from_rotation_arc(DVec3::Y, to.normalize()))
@@ -78,6 +99,11 @@ impl World {
                     let (east, north) = ground::compass(up);
                     let level = DQuat::from_mat3(&DMat3::from_cols(east, up, -north));
                     let rot = level * DQuat::from_rotation_y(-heading.to_radians());
+                    let site = Works::new(&data.bodies[parent], b, up, rot, elevation);
+                    let elevation = site.elevation;
+                    if !b.level.is_empty() {
+                        works.push(site);
+                    }
                     (Some(parent), up * (data.bodies[parent].radius + elevation), rot)
                 }
             };
@@ -89,7 +115,7 @@ impl World {
                 return Err(format!("storm on unknown body {}", s.body));
             }
         }
-        Ok(Self { data, seats, caves: Default::default() })
+        Ok(Self { data, seats, works, caves: Default::default() })
     }
 
     pub fn bodies(&self) -> &[Body] {
@@ -98,6 +124,30 @@ impl World {
 
     pub fn body(&self, id: u16) -> Option<&Body> {
         self.data.bodies.get(id as usize)
+    }
+
+    /// The site a scene in `client/assets/places` stands on. `None` without sites.
+    pub fn site(&self, scene: &str) -> Option<&Body> {
+        self.data.bodies.iter().find(|b| b.scene.as_deref() == Some(scene))
+    }
+
+    /// Height and cover of the ground with sites worked into it. `None` for bodies without ground.
+    pub(crate) fn land(&self, b: &Body, dir: DVec3, spacing: f64) -> Option<(f64, Cover)> {
+        let (h, cover) = ground::land(b.ground?, b.radius, dir, spacing);
+        Some(match self.works.iter().find_map(|w| w.shape(b, dir, h)) {
+            Some((h, kept)) => (h, Cover { scrub: cover.scrub * kept, ..cover }),
+            None => (h, cover),
+        })
+    }
+
+    /// Whether a place is on ground cleared for a site.
+    pub(crate) fn cleared(&self, b: &Body, dir: DVec3) -> bool {
+        self.works.iter().any(|w| w.shape(b, dir, 0.0).is_some_and(|(_, kept)| kept < 0.5))
+    }
+
+    /// Sites whose ground reaches within `reach` metres of a place on the ground.
+    pub(crate) fn works_near(&self, b: &Body, dir: DVec3, reach: f64) -> bool {
+        self.works.iter().any(|w| w.body == b.id && w.up.dot(dir) > ((w.reach + reach) / b.radius).min(3.0).cos())
     }
 
     pub(crate) fn storms(&self) -> &[crate::data::Storm] {
@@ -274,10 +324,7 @@ impl Environment for World {
     }
 
     fn height(&self, body: u16, dir: DVec3) -> f64 {
-        match self.body(body) {
-            Some(Body { ground: Some(kind), radius, .. }) => ground::height(*kind, *radius, dir),
-            _ => 0.0,
-        }
+        self.body(body).and_then(|b| self.land(b, dir, 0.1)).map_or(0.0, |l| l.0)
     }
 
     fn body_pose(&self, body: u16, tick: Tick) -> Pose {

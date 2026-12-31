@@ -33,10 +33,49 @@ struct Queue {
     wake: Condvar,
 }
 
+impl Queue {
+    fn stop(&self) {
+        if let Ok(mut w) = self.wanted.lock() {
+            w.2 = true;
+        }
+        self.wake.notify_all();
+    }
+}
+
+type Built = (u16, PieceId, Option<Piece>);
+
 struct Drawn {
     node: Gd<Node3D>,
     origin: DVec3,
     last_used: u64,
+}
+
+/// Threads that build ground until the queue is told to stop.
+fn start(world: &Arc<World>) -> (Arc<Queue>, mpsc::Receiver<Built>) {
+    let queue = Arc::new(Queue { wanted: Mutex::new((body::ORU, Vec::new(), false)), wake: Condvar::new() });
+    let (send, done) = mpsc::channel();
+    let threads = std::thread::available_parallelism().map_or(2, |n| n.get().saturating_sub(2).clamp(1, 4));
+    for _ in 0..threads {
+        let (world, queue, send) = (world.clone(), queue.clone(), send.clone());
+        std::thread::spawn(move || loop {
+            let (on, id) = {
+                let mut w = queue.wanted.lock().unwrap();
+                loop {
+                    if w.2 {
+                        return;
+                    }
+                    if let Some(id) = w.1.pop() {
+                        break (w.0, id);
+                    }
+                    w = queue.wake.wait(w).unwrap();
+                }
+            };
+            if send.send((on, id, world.piece(on, id))).is_err() {
+                return;
+            }
+        });
+    }
+    (queue, done)
 }
 
 /// Works out what is around the camera and streams in the ground.
@@ -53,9 +92,11 @@ struct TamberWorld {
     /// Higher draws finer ground further out.
     #[export]
     detail: f64,
+    /// How far off loose stones and scrub are drawn, metres.
+    stones_reach: f32,
     world: Arc<World>,
     queue: Arc<Queue>,
-    done: mpsc::Receiver<(u16, PieceId, Option<Piece>)>,
+    done: mpsc::Receiver<Built>,
     building: HashSet<PieceId>,
     pieces: HashMap<PieceId, Drawn>,
     ground: u16,
@@ -69,35 +110,14 @@ struct TamberWorld {
 impl INode3D for TamberWorld {
     fn init(base: Base<Node3D>) -> Self {
         let world = Arc::new(World::tamber());
-        let queue = Arc::new(Queue { wanted: Mutex::new((body::ORU, Vec::new(), false)), wake: Condvar::new() });
-        let (send, done) = mpsc::channel();
-        let threads = std::thread::available_parallelism().map_or(2, |n| n.get().saturating_sub(2).clamp(1, 4));
-        for _ in 0..threads {
-            let (world, queue, send) = (world.clone(), queue.clone(), send.clone());
-            std::thread::spawn(move || loop {
-                let (on, id) = {
-                    let mut w = queue.wanted.lock().unwrap();
-                    loop {
-                        if w.2 {
-                            return;
-                        }
-                        if let Some(id) = w.1.pop() {
-                            break (w.0, id);
-                        }
-                        w = queue.wake.wait(w).unwrap();
-                    }
-                };
-                if send.send((on, id, world.piece(on, id))).is_err() {
-                    return;
-                }
-            });
-        }
+        let (queue, done) = start(&world);
         Self {
             base,
             ground_material: None,
             stone_mesh: None,
             scrub_mesh: None,
             detail: 1.3,
+            stones_reach: 350.0,
             world,
             queue,
             done,
@@ -113,10 +133,7 @@ impl INode3D for TamberWorld {
 
 impl Drop for TamberWorld {
     fn drop(&mut self) {
-        if let Ok(mut w) = self.queue.wanted.lock() {
-            w.2 = true;
-        }
-        self.queue.wake.notify_all();
+        self.queue.stop();
     }
 }
 
@@ -204,6 +221,37 @@ impl TamberWorld {
         out.set("air_density", density);
         out.set("unfinished", self.unfinished as i64);
         out
+    }
+
+    /// For the graphics settings. The ground adjusts over the next frames, without gaps.
+    #[func]
+    fn set_detail_level(&mut self, detail: f64, stones_reach: f64) {
+        self.detail = detail;
+        self.stones_reach = stones_reach as f32;
+        for d in self.pieces.values() {
+            for child in d.node.get_children().iter_shared() {
+                if let Ok(mut stones) = child.try_cast::<MultiMeshInstance3D>() {
+                    stones.set_visibility_range_end(self.stones_reach);
+                }
+            }
+        }
+    }
+
+    /// Adds every outpost in `data/world/sites.ron`, with level ground under each. Opt-in until
+    /// step 5. Call it once, before `open_caves`; the server must use `World::with_sites` too.
+    #[func]
+    fn open_sites(&mut self) {
+        self.clear();
+        self.building.clear();
+        self.queue.stop();
+        self.world = Arc::new(World::with_sites());
+        (self.queue, self.done) = start(&self.world);
+    }
+
+    /// The frame id of the site a scene in `client/assets/places` stands on, or -1.
+    #[func]
+    fn site(&self, scene: GString) -> i64 {
+        self.world.site(&scene.to_string()).map_or(-1, |b| b.id as i64)
     }
 
     /// Where a body or station is, seen from a place: `position` from the camera and `basis`.
@@ -380,7 +428,7 @@ impl TamberWorld {
                 let mut holder = MultiMeshInstance3D::new_alloc();
                 holder.set_multimesh(&many);
                 holder.set_cast_shadows_setting(ShadowCastingSetting::OFF);
-                holder.set_visibility_range_end(350.0);
+                holder.set_visibility_range_end(self.stones_reach);
                 node.add_child(&holder);
             }
         }

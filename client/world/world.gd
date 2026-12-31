@@ -21,6 +21,15 @@ const LOOKS := {
 		"haze": Vector3(0.95, 0.90, 0.82), "rim": Vector3(0.95, 0.88, 0.76), "plain": Vector3(0.21, 0.20, 0.19)},
 }
 
+## Graphics settings, Low to Ultra. High is the look everything was tuned at. Haze thickness, and
+## ground within 200 m of the camera, are the same at every level.
+const HAZE_STEPS: Array[int] = [6, 8, 12, 16]
+const SKY_OCTAVES: Array[int] = [3, 4, 5, 7]
+const SKY_LIGHT := [Sky.RADIANCE_SIZE_64, Sky.RADIANCE_SIZE_128, Sky.RADIANCE_SIZE_128, Sky.RADIANCE_SIZE_256]
+const GROUND_DETAIL: Array[float] = [0.7, 1.0, 1.3, 1.8]
+const STONES_REACH: Array[float] = [200.0, 260.0, 350.0, 600.0]
+const QUALITY := "res://ui/settings/quality.gd"
+
 ## The last answer from the world, for sound, the HUD and effects. Useful keys: altitude,
 ## air_density (kg/m³), wind (m/s), dust (0 to 1), sun_direction, sunlight. No planet key in open space.
 var surroundings := {}
@@ -43,6 +52,18 @@ func _ready() -> void:
 	_soil = _ground.ground_material
 	_ground.stone_mesh = _stone()
 	_ground.scrub_mesh = _scrub()
+	# The settings live with the interface, which the lab does not have.
+	if ResourceLoader.exists(QUALITY):
+		var quality: GDScript = load(QUALITY)
+		quality.follow(self, func() -> void: set_quality(quality.level("sky"), quality.level("detail")))
+
+
+## Levels 0 (Low) to 3 (Ultra). Can be called at any time.
+func set_quality(sky: int, detail: int) -> void:
+	_haze.set_shader_parameter("view_steps", HAZE_STEPS[sky])
+	_sky.set_shader_parameter("cloud_octaves", SKY_OCTAVES[sky])
+	($Environment as WorldEnvironment).environment.sky.radiance_size = SKY_LIGHT[sky]
+	_ground.set_detail_level(GROUND_DETAIL[detail], STONES_REACH[detail])
 
 
 ## Call every frame, after moving this node to the camera. `frame` is a body id from

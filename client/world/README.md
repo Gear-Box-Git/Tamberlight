@@ -18,6 +18,10 @@ $World.set_view(frame_id, x, y, z, seconds)
 - `$World/Ground.place_of(id, frame, x, y, z, seconds)` gives a `Transform3D` from the camera to any body or station.
 - See-through things (plumes, glass) are drawn after the haze and are not hazed.
 
+## Graphics settings
+
+`$World.set_quality(sky, detail)` takes 0 (Low) to 3 (Ultra); 2 is the look everything was tuned at. The scene follows `client/ui/settings/quality.gd` by itself when that file exists. `sky` sets haze steps, cloud detail on far bodies and the sharpness of sky light. `detail` sets how far fine ground reaches and how far stones are drawn. Haze thickness and ground within 200 m never change, so nobody sees further or loses cover on Low.
+
 ## How it works
 
 `TamberWorld` (`crates/tl-world/src/gd.rs`) works out where everything is and builds ground on worker threads. `ground.gdshader` paints it, `atmosphere.gdshader` lays haze over everything solid, and `sky.gdshader` ray-traces far bodies. `atmosphere_math.gd` repeats the haze sums for the sun's colour, so change both together. Colours were tuned with AgX at exposure 0.6.

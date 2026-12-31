@@ -19,6 +19,7 @@ pub mod rock;
 mod system;
 pub mod terrain;
 mod weather;
+mod works;
 
 pub use cave_mesh::Chunk;
 pub use system::{body, World};

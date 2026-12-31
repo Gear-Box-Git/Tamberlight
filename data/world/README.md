@@ -63,3 +63,17 @@ caves.inside(&world, body::HALE, pos);            // which cave, if any
 Once open, `World::piece` cuts a hole at each mouth and fills round it to share every point of the cave's edge, `World::surface` gives `None` over the hole, and `World::sample` has no wind inside. `World::height` is still the uncut land. Someone in a cave has ground above them, so ask `caves.inside` before putting feet on `World::surface`.
 
 A mouth has to open in a slope, make one clean hole, and fit inside one finest ground piece. If land or cave data changes so that it does not, `open_caves` panics with the reason, and `tests/cave.rs` fails.
+
+## Sites
+
+`sites.ron` places 41 outposts on the moons and 15 stations in space, one per scene in `client/assets/places`. **They are off in the shipped game:** `World::tamber()` never reads the file.
+
+- `World::with_sites()` (server, bots) and `$World/Ground.open_sites()` (client) switch them on. Each site is then a frame like Vantry: `world.site("ostrell_high_watch")` gives its id for `FrameId::Body`, `body_pose`, `change_frame` and `place_of`.
+- The frame's origin is the scene's origin, +Y up. At heading 0, -Z faces north; 90 turns it to face east.
+- Ground inside `level` is flat, 0.2 m below the origin, and eases out into the land over 60 m. Loose stones and scrub are cleared. The origin's height follows from the land, so a site has no elevation of its own.
+- `cuts` are pits with upright walls. Leave 4 m of solid floor round each, because the wall stands up to that far outside the rectangle.
+- Stations inside the belt keep rocks 3 km away.
+- Corrin Yards is meant for Hale 36.7, 16.7 and Sill Camp for Sill 23.5, 13.9. Neither is built.
+- Leave out groups named `standin_*` when loading a scene here.
+
+When a scene's floor plan grows, widen its `level` to match. `tests/sites.rs` checks that ground stays under every floor and out of every pit.
