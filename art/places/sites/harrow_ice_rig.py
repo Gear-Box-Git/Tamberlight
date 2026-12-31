@@ -98,7 +98,7 @@ def derrick(p):
         m.rod("steel_dark", (-1.6 + 0.35 * i, P + 0.1, -2.6), (-1.2 + 0.25 * i, P + 11, -1.9), 0.13, seg=8)
     m.lathe("black", [(3.2, 0.02), (0, 0.02)], seg=32)  # melt pool under the rig
     m.lathe("white_panel", [(4.4, 0.0), (3.9, 0.35), (3.2, 0.3), (3.1, 0.0)], seg=32, color=(0.75, 0.88, 1.0))
-    p.collide((6, 0.4, 6), (wx, 0.1, wz))
+    p.collide((6, 0.4, 6), (wx, -0.18, wz))
     p.own_mesh("derrick", Mesh().merge(m, (wx, 0, wz)))
     p.collide((2.6, 2.5, 2.6), (wx, P + 1.25, wz))
     p.put("hp_desk", (wx + 5.4, P, wz - 2), -90)
