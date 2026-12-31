@@ -199,6 +199,11 @@ impl PersonRig {
     }
 
     #[func]
+    pub fn has_helmet(&self) -> bool {
+        self.helmet
+    }
+
+    #[func]
     pub fn set_helmet(&mut self, on: bool) {
         self.helmet = on;
         self.refresh_parts();
@@ -569,6 +574,7 @@ impl PersonRig {
         let mut footfalls = vec![];
         for i in 1..=steps as u32 {
             input.pos = shown - input.vel * f64::from(run_up * (1.0 - i as f32 / steps));
+            body.animator.set_helmet(self.helmet);
             let posed = body.animator.update(&input, &*ground, run_up / steps);
             footfalls.extend(posed.footfalls);
             if i == steps as u32 {

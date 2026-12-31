@@ -137,7 +137,7 @@ func _sheet(motion: String, out: String) -> void:
 	var who := OS.get_environment("WHO") if OS.has_environment("WHO") else "body_m"
 	var wear := OS.get_environment("WEAR") if OS.has_environment("WEAR") else "suit_dray"
 	var model := "res://assets/character/%s.glb"
-	if not rig.set_look(model % who, model % (wear + "_" + who), motion.hash() % 2 == 0):
+	if not rig.set_look(model % who, model % (wear + "_" + who), motion.hash() % 2 == 0 or OS.has_environment("HELMET")):
 		get_tree().quit(1)
 		return
 	if m[4].call(0.0)[3] == CLIMB:
@@ -160,7 +160,7 @@ func _sheet(motion: String, out: String) -> void:
 		rig.tool_mount().add_child(gun)
 		gun.build(OS.get_environment("GUN") if OS.has_environment("GUN") else "dray_courier" if "pistol" in motion else "dray_no20")
 		var up := 0.0 if motion.ends_with("low") else 1.0
-		rig.set_gun(gun.to_local(gun.point("hand_left").global_position), gun.eye_shouldered(), up, up if motion.ends_with("aim") else 0.0)
+		rig.set_gun(gun.to_local(gun.point("hand_left").global_position), gun.eye_shouldered(not motion.begins_with("eyes"), rig.has_helmet()), up, up if motion.ends_with("aim") else 0.0)
 	if motion == "hold_hull":
 		rig.set_holding(true)
 		rig.set_ground_probe(func(from: Vector3, way: Vector3) -> Dictionary:

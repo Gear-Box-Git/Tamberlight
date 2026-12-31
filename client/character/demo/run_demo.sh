@@ -3,7 +3,7 @@
 #   run_demo.sh            walk about: WASD, mouse, Shift run, C crouch, Space jump/up, Q R roll, E use, V view, X shoulder
 #   run_demo.sh capture [motion ...]   contact sheets into $OUT (no motion named: all of them)
 #   run_demo.sh test       headless checks
-# WHO: body_m, body_f, body_m2 or body_f2. WEAR: suit_dray or work. SIZE: of one picture, 240x300.
+# WHO: body_m, body_f, body_m2 or body_f2. WEAR: suit_dray or work. SIZE: of one picture, 240x300. HELMET: any value puts the helmet on.
 # CLOSE: close-ups instead of the whole person, such as face,hand_l or all; see capture.gd for the names.
 # GUN: the gun in the gun_ motions, dray_no20.
 # GODOT: the Godot program. ASSETS: folder with body_m.glb and suit_dray_body_m.glb. OUT: folder for sheets.

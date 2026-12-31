@@ -189,7 +189,8 @@ func step(dt: float, me: int, limbs: Array, camera: Camera3D) -> void:
 			rig.tool_mount().add_child(s.gun)
 			s.gun.build(s.gun_id, s.parts)
 			s.layer = -1
-		_pose(s, dt, id == me)
+		var inside := id == me and from_the_eyes(id, camera)
+		_pose(s, dt, id == me, inside)
 		if id == me:
 			# Limbs in the server's order: head, chest, left arm, right arm, left leg, right leg.
 			rig.set_hurt(1.0 - limbs[4], 1.0 - limbs[5], 1.0 - limbs[2], 1.0 - limbs[3])
@@ -197,7 +198,6 @@ func step(dt: float, me: int, limbs: Array, camera: Camera3D) -> void:
 			var ship: ShipModel = _entities.ships.get(Game.ship_of(id))
 			var seat: String = _entities.seats.get(id, "")
 			s.stow.room = PackStow.room_behind(ship.data.name, seat) if ship != null and seat != "" else -1.0
-		var inside := id == me and from_the_eyes(id, camera)
 		for h in s.hat:
 			h.visible = not inside and _entities.has_helmet_on(id)
 		# Indoors a jacket shows its back. The suit's own air pack is on again with the helmet, whoever shut it.
@@ -216,7 +216,7 @@ func step(dt: float, me: int, limbs: Array, camera: Camera3D) -> void:
 					_light(held, s.layer)
 
 
-func _pose(s: Someone, dt: float, own: bool) -> void:
+func _pose(s: Someone, dt: float, own: bool, inside: bool) -> void:
 	s.rig.set_down(DOWN[s.how])
 	var up := s.how == "GivenUp"
 	if up:
@@ -237,7 +237,7 @@ func _pose(s: Someone, dt: float, own: bool) -> void:
 	s.raised = move_toward(s.raised, 0.0 if held == "Lowered" else 1.0, dt / RAISE)
 	s.aimed = move_toward(s.aimed, 1.0 if held == "Aiming" else 0.0, dt / aim_time)
 	s.jolt = lerpf(s.jolt, 0.0, 1.0 - exp(-dt / 0.06))
-	var eye := s.gun.eye_shouldered()
+	var eye := s.gun.eye_shouldered(not inside, s.rig.has_helmet())
 	# The sights wander about the eye, just as the server says they do, and a shot throws them up.
 	var off: Vector2 = Game.sway(_mine.get("sway", 0.0)) if own else Vector2.ZERO
 	var turn := Basis.from_euler(Vector3(deg_to_rad(off.y + s.jolt * 0.35), deg_to_rad(-off.x), 0))
