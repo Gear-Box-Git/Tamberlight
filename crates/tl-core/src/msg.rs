@@ -5,7 +5,7 @@ use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 27;
+pub const PROTOCOL: u32 = 30;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -274,6 +274,8 @@ pub enum GameEvent {
     Back(BackNews),
     /// To the wearer only.
     Suit(SuitNews),
+    /// Someone came or went. For everyone on a small server, the one who came too.
+    Here { about: EntityId, name: String, change: Coming, players: Vec<Present> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -284,6 +286,24 @@ pub enum SuitNews {
     AirGone,
     /// They blacked out or were left behind, and someone brought them in.
     BroughtBack,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Coming {
+    Joined,
+    /// On a new connection before the old one was missed. Only they are told.
+    Again,
+    Left,
+    /// Their connection dropped. They may be back.
+    Lost,
+}
+
+/// Someone who is playing now.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Present {
+    pub name: String,
+    /// Where a ship of theirs stands at Corrin Ring, counted from 0. Their flat is beside it.
+    pub hangar: Option<u16>,
 }
 
 /// About being brought back, for whoever asked.

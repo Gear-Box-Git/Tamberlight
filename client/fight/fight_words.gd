@@ -2,7 +2,7 @@ class_name FightWords
 extends RefCounted
 ## Plain words for what the server says about fights and the law.
 
-const MODES := {"Single": "Single shots", "Burst": "Bursts of three", "Auto": "Automatic", "Charge": "Charged shots", "Hold": "Steady", "By hand": "Worked by hand"}
+const MODES := {"Single": "Single shots", "Burst": "Short bursts", "Auto": "Automatic", "Charge": "Charged shots", "Hold": "Steady", "By hand": "Worked by hand"}
 const ROUNDS := {"Standard": "Standard rounds", "HardTip": "Hard tip rounds", "Hot": "Hot rounds"}
 const WORK := {"Dressing": "Dressing the wound", "HelpingUp": "Helping them up", "PatchingSuit": "Patching the suit",
 	"Digging": "Digging", "Mending": "Mending", "Cooking": "Cooking"}
@@ -19,6 +19,21 @@ const SHELVES := {
 const SUITS := ["term_wardrobe", "term_outfitter"]
 const LABOUR := {"ore": "Dig ore", "weigh": "Weigh in your ore", "mend": "Mend it", "cook": "Cook for the block", "vent": "Crawl into the vent"}
 const THREAT := {"Calm": "Calm", "Watch": "The guards are watchful", "Crackdown": "Crackdown", "Lockdown": "Lockdown"}
+
+
+## What the computer's people call out. Robbers and the law have words of their own.
+const SHOUTS := {
+	"Found": [["Over there!", "We've got company!", "There they are!"], ["Drop the gun!", "Stop! Put it down!", "Hold it right there!"]],
+	"Hurt": [["Agh! I'm hit!", "They got me!"], ["I'm hit!", "Taking fire!"]],
+	"Loading": [["Reloading!", "I'm out! Cover me!"], ["Reloading!", "Cover me!"]],
+	"Back": [["Fall back!", "Too hot here, I'm moving!"], ["Falling back!", "I need help here!"]],
+	"Forward": [["Where did they go?", "Go round them!"], ["Moving up!", "I've lost sight of them. Moving!"]],
+	"GiveUp": [["All right! All right! I give up!", "Don't shoot! I'm done!"], ["I give up!"]],
+}
+
+
+static func shout(what: String, robber: bool) -> String:
+	return SHOUTS[what][0 if robber else 1].pick_random()
 
 
 static func area(a: Dictionary) -> String:

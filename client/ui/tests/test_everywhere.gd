@@ -111,10 +111,134 @@ func _sweep(name: String, make: Callable, prepare: Callable) -> void:
 					if (has == null or not screen.is_ancestor_of(has)) and not told.has(where):
 						told[where] = true
 						check(false, "%s, %s, %s, text %s: nothing has focus" % [where, facts[0], dims, text])
+					elif dims == SIZES[0] and [facts[0], text] in [["normal", 1.0], ["extreme", 2.0]] and not told.has(where + " reach"):
+						for f in await _out_of_reach(screen):
+							told[where + " reach"] = true
+							check(false, "%s, %s, text %s: %s" % [where, facts[0], text, f])
 			screen.free()
 			link.free()
 			c.free()
 	tree.root.size = Vector2i(UiStyle.REF)
+
+
+const WAYS: Array[JoyButton] = [JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_LEFT]
+
+
+## Walks a screen with a controller's four directions, as a player would, until it has been to everything that showed
+## at first. Says what it never comes to, or comes to out of sight. Lists follow what has focus, so where one stands is
+## the control and all that can be pressed at that moment.
+func _out_of_reach(screen: Control) -> Array[String]:
+	var out: Array[String] = []
+	var wanted := {}
+	for c in _stops(screen):
+		wanted[_known_as(screen, c)] = _called(c)
+	for list: ScrollContainer in screen.find_children("*", "ScrollContainer", true, false):
+		var bar := list.get_v_scroll_bar()
+		if not list.is_visible_in_tree() or list.focus_mode == Control.FOCUS_ALL or list.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED \
+				or bar.max_value <= bar.page + 2.0 or _stops(screen).any(func(c: Control) -> bool: return list.is_ancestor_of(c)):
+			continue
+		await _pull(1.0)
+		var got := list.scroll_vertical
+		await _pull(-1.0)
+		if got <= 0 or (screen is UiScreen and not screen.hints.get_children().any(func(k: Node) -> bool: return k is UiKeyHint and k.visible and "Read on" in k.shown())):
+			var said := list.find_children("*", "Label", true, false)
+			out.append("no way to read to the end of '%s'" % (said[0].text.left(30) if not said.is_empty() else str(list.name)))
+	var been := {} # where: {way: where that led}
+	var tried := {} # control: {way: true}, whatever else showed then
+	var here := await _look(screen, out, wanted)
+	var moves := 0
+	while moves < (20000 if OS.has_environment("REACH") else 250): # the longest lists take thousands
+		moves += 1
+		if wanted.is_empty() or here == "":
+			break
+		var way := _next_way(been, here, tried)
+		if way == JOY_BUTTON_INVALID:
+			way = _next_way(been, here, {})
+		if way == JOY_BUTTON_INVALID:
+			break
+		var c := tree.root.gui_get_focus_owner()
+		tried.get_or_add(here.get_slice(" #", 0), {})[way] = true
+		if c.has_signal("adjust") and way in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
+			been[here][way] = here # these change the setting
+			continue
+		for again in 40:
+			tree.root.push_input(pad_button(way))
+			tree.root.push_input(pad_button(way, false))
+			if c is BaseButton or c is LineEdit or tree.root.gui_get_focus_owner() != c:
+				break # only a map or a plan has steps of its own to take first
+		var there := await _look(screen, out, wanted, c)
+		been[here][way] = there
+		here = there
+	for w: String in wanted.values() if moves < 250 or OS.has_environment("REACH") else []:
+		out.append("no way to %s with a controller, after %d moves" % [w, moves])
+	return out
+
+
+## The right stick, held up or down for a moment.
+func _pull(way: float) -> void:
+	for v in [way, 0.0]:
+		var e := InputEventJoypadMotion.new()
+		e.axis = JOY_AXIS_RIGHT_Y
+		e.axis_value = v
+		tree.root.push_input(e)
+		var began := Time.get_ticks_msec() # a frame here may take no time at all
+		while Time.get_ticks_msec() < began + 40: await frames(12)
+
+
+func _look(screen: Control, out: Array[String], wanted: Dictionary, before: Control = null) -> String:
+	await frames(4)
+	var at := tree.root.gui_get_focus_owner()
+	if at == null or not screen.is_ancestor_of(at):
+		out.append("focus is lost")
+		return ""
+	var seen := at.get_global_rect()
+	var p := at.get_parent()
+	while p != null and p != screen:
+		if p is ScrollContainer: seen = seen.intersection(p.get_global_rect())
+		p = p.get_parent()
+	var says := "%s has focus out of sight, %s" % [_called(at), at.get_global_rect()]
+	if at != before and at.size.y > 2 and seen.intersection(tree.root.get_visible_rect()).size.y < minf(12.0, at.size.y) and not says in out:
+		out.append(says)
+	var me := _known_as(screen, at)
+	wanted.erase(me)
+	return me + " #" + str(hash(_stops(screen).map(func(c: Control) -> String: return _known_as(screen, c))))
+
+
+## A way not yet tried from here, or else the first step to the nearest place that has one.
+## Ways never tried from the same control come first, given `tried`.
+static func _next_way(been: Dictionary, here: String, tried: Dictionary) -> JoyButton:
+	var queue: Array = [[here, JOY_BUTTON_INVALID]]
+	var met := {here: true}
+	while not queue.is_empty():
+		var at: Array = queue.pop_front()
+		var known: Dictionary = been.get_or_add(at[0], {})
+		for way in WAYS:
+			var first: JoyButton = way if at[1] == JOY_BUTTON_INVALID else at[1]
+			if not known.has(way):
+				if not tried.get(at[0].get_slice(" #", 0), {}).has(way): return first
+				continue
+			if not met.has(known[way]):
+				met[known[way]] = true
+				queue.append([known[way], first])
+	return JOY_BUTTON_INVALID
+
+
+static func _stops(screen: Control) -> Array:
+	return screen.find_children("*", "Control", true, false).filter(func(c: Control) -> bool:
+		return c.focus_mode == Control.FOCUS_ALL and c.is_visible_in_tree() and not (c is BaseButton and c.disabled))
+
+
+static func _known_as(screen: Control, c: Control) -> String:
+	var out := str(c.get("text")).left(20)
+	var n: Node = c
+	while n != screen:
+		out = "%d/%s" % [n.get_index(), out]
+		n = n.get_parent()
+	return out
+
+
+static func _called(c: Control) -> String:
+	return "'%s' (%s)" % [str(c.get("text") if c.get("text") != null else c.name).left(34), c.get_class()]
 
 
 func _plain(_s: UiScreen, _f: String) -> Array:
@@ -320,6 +444,8 @@ class TestGame:
 		return ["Corrin Ring", "Harrow"].map(func(g: String) -> Dictionary: return {"group": g, "id": "a", "name": place, "foot": true, "ship": true})
 	func test_ships() -> Array: return [{"name": "Tern", "maker": place, "model": "tern"}]
 	func has_preview(_p: String) -> bool: return place == "Vantry"
+	func test_jobs() -> Array:
+		return [{"key": "a", "title": "Medicine for " + place, "line": "Hauling, 1 crate", "about": "Take it to %s." % place, "station": "corrin", "seated": false, "fights": false}]
 
 
 func test_test_menu_everywhere() -> void:
@@ -329,7 +455,7 @@ func test_test_menu_everywhere() -> void:
 			s.link.game = TestGame.new()
 			if f != "normal" and f != "no facts": s.link.game.place = LONG
 			s._places = s.link.game.test_places()
-		return ["Try this", "Ships", "Repairs and supplies", "Time of day"].map(func(p: String) -> Array: return [p, func() -> void:
+		return ["Try this", "Jobs", "Ships", "Repairs and supplies", "Time of day"].map(func(p: String) -> Array: return [p, func() -> void:
 			s.open_page(p)
 			s.first_focus()]))
 

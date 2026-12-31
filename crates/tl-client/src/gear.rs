@@ -89,7 +89,7 @@ impl RangeGun {
             "events": events, "shots": fired.shots.iter().map(|s| [s.0, s.1]).collect::<Vec<_>>(),
             "raised": r.hold.raised, "aimed": r.hold.aimed, "winded": r.hold.winded, "sway": [r.sway.0, r.sway.1],
             "cone": r.gun.cone(&r.stats, r.hold.aimed), "loaded": r.gun.loaded(), "reloading": r.gun.reloading(), "heat": r.gun.heat,
-            "zoom": r.stats.zoom,
+            "zoom": r.stats.zoom, "mode": crate::fight::mode(r.mode()),
         }))
     }
 
@@ -200,7 +200,7 @@ fn bench(id: &str, parts: Vec<String>, seed: u64, quality: i64, fit: &str, take_
     let slots = spec.slots.iter().map(|s| json!({ "slot": word(s), "part": part_in(&CAT, &now.parts, *s) }));
     json!({
         "name": spec.name, "maker": spec.maker.name(), "kind": word(&spec.kind), "price": spec.price, "gap": 60.0 / spec.rpm.max(1.0),
-        "energy": word(&spec.ammo.energy()), "modes": spec.modes.len(), "lines": lines(&compare(&before, &after)), "off": off, "why": why, "parts": now.parts,
+        "energy": word(&spec.ammo.energy()), "feed": word(&spec.feed), "ammo": word(&spec.ammo), "works": word(&spec.modes[0]), "modes": spec.modes.len(), "lines": lines(&compare(&before, &after)), "off": off, "why": why, "parts": now.parts,
         "slots": slots.collect::<Vec<_>>(), "stops_at": after.stops_at(), "length_mm": after.length_mm, "capacity": after.capacity,
     })
 }

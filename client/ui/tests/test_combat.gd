@@ -25,6 +25,51 @@ static func fight() -> Dictionary:
 	}
 
 
+## In a fight with large text the trip panel goes, and what is written round the sights does not overlap.
+func test_the_sights_stay_clear() -> void:
+	for text in [1.0, 1.5, 2.0]:
+		UiSettings.shared().set_value("text_scale", text)
+		var world := Node3D.new()
+		tree.root.size = Vector2i(UiStyle.REF)
+		tree.root.add_child(world)
+		load("res://ui/tests/scenes_combat.gd").combat_hud(world)
+		await frames(4)
+		var fight: CombatHud = world.find_children("*", "CombatHud", true, false)[0]
+		var hud: UiHud = world.find_children("*", "UiHud", true, false)[0]
+		var said := fight.words_at
+		check(said.size() >= 5, "%s: there is something to check, %d" % [text, said.size()])
+		for i in said.size():
+			for j in i:
+				check(not said[i].grow(-1).intersects(said[j].grow(-1)), "%s: words %s and %s overlap" % [text, said[j], said[i]])
+			for b in hud.blocks():
+				check(not said[i].grow(-1).intersects(b), "%s: words %s run into the HUD at %s" % [text, said[i], b])
+		for b in hud.blocks():
+			check(not b.has_point(hud.size / 2.0), "%s: the HUD covers the middle, %s" % [text, b])
+		world.free()
+
+
+func test_a_fight_on_foot_stays_clear() -> void:
+	for text in [1.0, 2.0]:
+		UiSettings.shared().set_value("text_scale", text)
+		tree.root.size = Vector2i(UiStyle.REF)
+		var before := tree.root.get_children()
+		load("res://ui/tests/scenes_root.gd").root_fight(tree.root)
+		await frames(5)
+		var fight: Fight = tree.root.get_meta("fight")
+		var rows: Array = [fight.hud._gun, fight.hud._mine, fight.hud._busy].map(func(c: Control) -> Rect2:
+			check(c.visible, "%s: it shows" % text)
+			return c.get_global_rect())
+		for i in 3:
+			for o in rows.slice(0, i) + fight.ui.hud.blocks():
+				check(not rows[i].grow(-1).intersects(o), "%s: %s overlaps %s" % [text, rows[i], o])
+			check(rows[i].end.y < UiStyle.REF.y, "%s: %s is off the screen" % [text, rows[i]])
+		tree.root.remove_meta("fight")
+		fight._entities.free()
+		for c in [fight.people, fight.fx, fight]: c.free()
+		for c in tree.root.get_children():
+			if not c in before: c.free()
+
+
 func test_decoys_and_sights() -> void:
 	var f := fight()
 	check(CombatRoot.best_decoy(f) == "Chaff", "the nearest missile decides the decoy")

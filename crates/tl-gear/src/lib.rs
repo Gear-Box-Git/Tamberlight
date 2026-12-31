@@ -8,6 +8,7 @@
 pub mod armour;
 pub mod catalogue;
 mod chance;
+pub mod feel;
 pub mod gun;
 pub mod hold;
 pub mod locker;

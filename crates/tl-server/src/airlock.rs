@@ -60,6 +60,22 @@ impl<S: Storage> Game<S> {
         Ok(())
     }
 
+    /// Someone of a ship's own crew, all of them in suits, wants an inside door open.
+    pub(super) fn crew_opens(&mut self, id: EntityId, name: &str) {
+        let Some(s) = self.ships.get(&id) else { return };
+        let Some((cabin, door)) = cabin(&s.model).and_then(|c| Some((c, c.door(name)?))) else { return };
+        if door.is_outer() || s.doors.heading(name) > 0.0 || s.air.waiting().any(|w| w == name) {
+            return;
+        }
+        let (was, outside) = (self.ship_doors(id), self.air_beyond(s));
+        let s = self.ships.get_mut(&id).expect("just seen");
+        // They know what is behind it, so being warned does not stop them.
+        if s.air.ask(cabin, &mut s.doors, door, outside) == Asked::Warned {
+            s.air.ask(cabin, &mut s.doors, door, outside);
+        }
+        self.tell_ship_doors(id, was);
+    }
+
     /// What players know of a ship's doors and air.
     fn ship_doors(&self, id: EntityId) -> BTreeMap<String, f32> {
         let s = &self.ships[&id];
@@ -98,7 +114,7 @@ impl<S: Storage> Game<S> {
                     doors.set(&d.name, false);
                 }
             }
-            let people: Vec<DVec3> = self.people.values().filter_map(|p| self.aboard(&p.pose(), id, s)).collect();
+            let people: Vec<DVec3> = self.people.values().filter_map(|p| self.aboard(&p.pose(), id, s)).chain(self.fight.iter().flat_map(|f| f.crew(id)).map(|(_, f)| f.foot.pos)).collect();
             doors.step(cabin, TICK_DT, |b| people.iter().any(|p| person_in_way(b, *p)) || self.crate_in_way(FrameId::Interior(id), |c| c, b));
             air.step(cabin, &mut doors, outside, TICK_DT);
             let s = self.ships.get_mut(&id).expect("just seen");

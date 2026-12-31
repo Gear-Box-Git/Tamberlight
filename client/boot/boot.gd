@@ -251,6 +251,10 @@ func _look_from(me: Dictionary, dt: float) -> void:
 		ui.controls.floating = me["person"]["stance"] == "Float"
 		camera.third_person = outside
 		_reading = move_toward(_reading, float(ui.slate != null and ui.slate.raised()), dt / 0.35)
+		# From behind a gun it is a dark board across a quarter of the picture, so it is only there to be read.
+		var slate: UiWristSlate = entities.slate_of(me["id"])
+		if slate != null:
+			slate.visible = outside or _reading > 0.0 or not (guns.on and guns.in_hand() >= 0)
 		camera.around = ui.controls.around + READING * smoothstep(0.0, 1.0, _reading)
 		camera.zoom = ui.controls.zoom
 		camera.follow(dt)
@@ -387,7 +391,10 @@ func _smoke_sit() -> bool:
 	_press(KEY_F, true)
 	await get_tree().create_timer(0.2).timeout
 	_press(KEY_F, false)
-	await get_tree().create_timer(1.0).timeout
+	for i in 50: # sitting down takes longer on a busy computer
+		if ui.state.context == "pilot":
+			break
+		await get_tree().create_timer(0.1).timeout
 	print("back in the seat: %s, offered %s" % [ui.state.context, hands.use.get("text", "nothing")])
 	return ui.state.context == "pilot"
 

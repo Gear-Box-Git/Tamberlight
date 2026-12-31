@@ -93,6 +93,16 @@ def plate(name):
     return norm(mix((metal(name, 620, 7000, 9, 0.05, 1.3), 0, 0.8), (thud(name, 110, 0.035), 0, 0.8), (grit(name, [(0, 1), (0.12, 0)], 300, 2000, 8000), 0.005, 0.25)))
 
 
+def goes_by(name):
+    """A bullet that just misses: its crack, then the air it tore closing behind it."""
+    return norm(mix((crack(name, 12000), 0, 0.8), (air(name, [(0, 1), (0.05, 0.5), (0.16, 0)], 900, 5200, 0.05), 0.002, 0.6), (air(name + "low", [(0, 0), (0.03, 1), (0.12, 0)], 200, 900, 0.05), 0.004, 0.4)))
+
+
+def mark(name, f, dec):
+    """A dull knock at the ear: a shot of one's own found somebody."""
+    return norm(mix((thud(name, f, dec, 0.4), 0, 1), (click(name, 1100, 5200, 0.006), 0, 0.35)))
+
+
 def wall(name):
     return norm(mix((burst(name, 0.007, 700, 9000, 0.0002), 0, 1), (thud(name, 160, 0.02), 0, 0.5), (grit(name, [(0, 1), (0.3, 0)], 200, 1200, 7000), 0.012, 0.3)))
 
@@ -159,6 +169,22 @@ def waking(name):
         src, tt = noise(d, n, -1), t(d) / d
         return sum(g * band(src, f * 0.8, f * 1.25) for f, g in forms) * np.interp(tt, [0, peak, 1], [0, 1, 0]) ** 1.4
     return norm(mix((part(name + "in", 1.25, ((620, 0.8), (1500, 1.0), (2900, 0.2)), 0.7), 0, 0.8), (part(name + "out", 1.7, ((330, 1.0), (760, 0.8), (1500, 0.3)), 0.2), 1.4, 1)))
+
+
+def breath(name, secs, out, late):
+    """Through the mouth: in, or out with the throat open. `late` is where it is strongest, 0 to 1."""
+    src, tt = noise(secs, name, -1), t(secs) / secs
+    forms = ((330, 1.0), (760, 0.8), (1500, 0.3)) if out else ((620, 0.8), (1500, 1.0), (2900, 0.2))
+    return norm(sum(g * band(src, f * 0.8, f * 1.25) for f, g in forms) * np.interp(tt, [0, late, 1], [0, 1, 0]) ** 1.4)
+
+
+def gasp(name):
+    """Held too long: it bursts out, then two quick ones after it."""
+    parts, at = [], 0.0
+    for i, (secs, out, late, loud) in enumerate(((0.45, True, 0.1, 1.0), (0.4, False, 0.6, 0.9), (0.5, True, 0.2, 0.7), (0.45, False, 0.6, 0.6), (0.7, True, 0.2, 0.5))):
+        parts.append((breath(f"{name}{i}", secs, out, late), at, loud))
+        at += secs * 0.85
+    return norm(mix(*parts))
 
 
 def buckles(name):
@@ -228,6 +254,10 @@ def felt(name, f, dec):
 add("gun/beam", 4, (beam,), bus="World", radius=5, gain=-9)
 add("gun/rail", 3, (rail,), bus="World", radius=7, gain=-7)
 add("gun/torch", 3, (hiss, 0.18), bus="World", radius=4, gain=-8)
+add("gun/pass", 4, (goes_by,), bus="World", radius=3, gain=-9)
+add("hit/mark", 3, (mark, 210, 0.022), bus="Foot", radius=2, peak=-2.5, gain=-13)
+add("hit/mark_plate", 3, (click, 1700, 7600, 0.03), bus="Foot", radius=2, peak=-2.5, gain=-17)
+add("hit/mark_fell", 1, (mark, 95, 0.06), bus="Foot", radius=2, peak=-2.5, gain=-8)
 add("gun/hot", 2, (click, 500, 3000, 0.03), bus="World", radius=2, gain=-8)
 add("gun/lever", 2, (click, 1900, 9000, 0.006), bus="World", radius=2, gain=-10)
 add("hit/body", 4, (flesh,), bus="World", radius=4, gain=-2)
@@ -253,6 +283,9 @@ add("mine/pan", 3, (pan,), bus="World", radius=2, peak=-2.5, gain=-13)
 add("body/heart", 2, (heart,), bus="Foot", radius=0, peak=-2.5, gain=-9)
 add("body/ring", 1, (ringing,), bus="UI", radius=0, peak=-2.5, gain=-32)
 add("body/wake", 1, (waking,), bus="Foot", radius=0, peak=-2.5, gain=-14)
+add("body/breath_in", 2, (breath, 0.4, False, 0.6), bus="Foot", radius=0, peak=-2.5, gain=-18)
+add("body/breath_out", 2, (breath, 0.7, True, 0.2), bus="Foot", radius=0, peak=-2.5, gain=-19)
+add("body/gasp", 2, (gasp,), bus="Foot", radius=0, peak=-2.5, gain=-12)
 add("gear/plate", 3, (buckles,), bus="Foot", radius=2, peak=-2.5, gain=-11)
 add("gear/paint", 2, (spray,), bus="Foot", radius=2, peak=-2.5, gain=-17)
 add("gear/pouch", 3, (pouch,), bus="Foot", radius=2, peak=-2.5, gain=-13)

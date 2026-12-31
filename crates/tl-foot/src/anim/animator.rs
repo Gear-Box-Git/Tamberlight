@@ -14,6 +14,8 @@ pub struct Animator {
     m: Measures,
     mem: Option<Memory>,
     helmet: bool,
+    /// Between the eyes, from the head's joint.
+    eye: Vec3,
 }
 
 /// What carries over from frame to frame.
@@ -383,12 +385,19 @@ impl Mode {
 
 impl Animator {
     pub fn new(rig: Rig) -> Self {
+        let m = Measures::new(&rig);
         Self {
-            m: Measures::new(&rig),
+            eye: EYE * m.size,
+            m,
             rig,
             mem: None,
             helmet: false,
         }
+    }
+
+    /// Faces differ. Sights and slates are held up to where this one's eyes are.
+    pub fn set_eye(&mut self, eye: Vec3) {
+        self.eye = eye;
     }
 
     /// A helmet keeps the cheek off a stock, so the head stays upright beside it.
@@ -1721,7 +1730,7 @@ impl Animator {
         let rot = Quat::from_mat3(&Mat3::from_cols(along, up, front));
         // Its clip swivels a little, to face the reader.
         let head = out.rot[Bone::Head as usize];
-        let eye = out.pos[Bone::Head as usize] + head * EYE * self.m.size;
+        let eye = out.pos[Bone::Head as usize] + head * self.eye;
         let to = rot.inverse() * (eye - (pos + up * 0.08));
         let swivel = yaw(to.x.atan2(to.z).clamp(-0.6, 0.6) * read);
         // And turns on it to stand level in their view.
@@ -1766,7 +1775,7 @@ impl Animator {
         let t = mem.tools;
         let [out, aiming, patch, read] = [t.out, t.aim, t.patch, t.read].map(smooth);
         // One eye looks down a long gun, not the bridge of the nose.
-        let eye = head + rot[Bone::Head as usize] * (EYE + EYE_SIDE * mem.cheek()) * s;
+        let eye = head + rot[Bone::Head as usize] * (self.eye + EYE_SIDE * mem.cheek() * s);
         // Right hand: palm is left of the grip's middle.
         let tool = |at: Vec3, turn: Quat| Grip {
             pos: at + turn * Vec3::X * GRIP_DEPTH,

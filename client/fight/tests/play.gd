@@ -2,7 +2,7 @@ extends SceneTree
 ## Plays through a fight on a real server with a real client, by pressing the player's own keys.
 ##   tamberlight-server --port 28999 --save FOLDER --start flat --preview fight
 ##   godot --path client -s res://fight/tests/play.gd -- --join=127.0.0.1:28999 [--shots=FOLDER]
-## --part=robbers needs a server with --start vantry:84,100, and --part=town one with --start vantry:36,1.
+## --part=robbers needs a server with --start vantry:84,100, --part=gorge one with --test, and --part=town one with --start vantry:36,1.
 ## With --shots it also saves a picture of each step, which needs a screen. Quits with 1 if a step fails.
 
 var game: Node
@@ -91,6 +91,12 @@ func _run() -> void:
 		boot.get("ui").open("wrist", "Law")
 		await wait(0.3)
 		await picture("here_law")
+	if part in ["", "range"]:
+		await _range()
+	if part == "types": # the same
+		await _types()
+	if part == "gorge": # needs a server with --test
+		await _gorge()
 	if part == "town":
 		await _town()
 	await _more()
@@ -306,6 +312,164 @@ func _robbers() -> void:
 	print("woke with ", fight.get("kit"), " at ", boot.get("ui").state.place)
 
 
+## The firing range at the counter, by the player's own keys: every gun fires, those that can go on firing do, and
+## every gun is loaded.
+func _range() -> void:
+	var ids := []
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--guns="):
+			ids = Array(a.trim_prefix("--guns=").split(","))
+	if ids.is_empty():
+		ids = ["ostrell_sp2", "ostrell_p9", "harrow_breaker"]
+	for id: String in ids:
+		RangeScreen.trying = {"id": id, "parts": [], "seed": 0}
+		boot.get("ui").open("range")
+		await wait(0.6)
+		var s: RangeScreen = boot.get("ui").screen
+		var modes: String = s._now["mode"]
+		var auto := modes == "Auto"
+		var to := InputEventMouseMotion.new()
+		to.position = root.get_final_transform() * s._box.get_global_rect().get_center()
+		to.global_position = to.position
+		Input.parse_input_event(to)
+		await wait(0.3)
+		await picture("range_" + id)
+		click(MOUSE_BUTTON_LEFT, true, to.position)
+		await wait(1.0 if auto else 1.4)
+		await picture("range_" + id + "_firing", 0.0)
+		click(MOUSE_BUTTON_LEFT, false, to.position)
+		await wait(0.3)
+		check(s.shots >= (5 if auto else 1), "%s fires at the range: %d shots, %s" % [id, s.shots, modes])
+		var left: int = s._now["loaded"]
+		await tap(KEY_R)
+		await wait(0.35)
+		check(s._now["reloading"] or s._now["loaded"] > left, "%s: R starts to load it" % id)
+		await picture("range_" + id + "_loading", 0.0)
+		await until(func() -> bool: return not s._now["reloading"], 25.0)
+		check(s._now["loaded"] > left, "%s is loaded: %d after %d" % [id, s._now["loaded"], left])
+		await tap(KEY_ESCAPE)
+		await wait(0.3)
+
+
+## Each of `--guns=a,b,c` in hand, aimed, just fired, and halfway through loading. Two guns at a time.
+func _types() -> void:
+	var ids: Array = []
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--guns="):
+			ids = Array(a.trim_prefix("--guns=").split(","))
+	for from in range(0, ids.size(), 2):
+		game.call("request", TryList.ask(["arm", ids.slice(from, from + 2)]))
+		await wait(1.5)
+		for i in mini(2, ids.size() - from):
+			var id: String = ids[from + i]
+			await tap(KEY_T)
+			await until(func() -> bool: return fight.call("in_hand") == i and fight.get("hands")["raised"] > 0.95, 4.0)
+			check(fight.call("in_hand") == i, "%s in hand" % id)
+			await picture(id + "_1ready")
+			click(MOUSE_BUTTON_RIGHT, true)
+			await wait(1.2)
+			check(await _sights(id) < 1.5, "%s: its sights are on the middle of the picture" % id)
+			await picture(id + "_2aim")
+			var before: int = fight.call("loaded")
+			click(MOUSE_BUTTON_LEFT, true)
+			await until(func() -> bool: return fight.call("loaded") < before, 2.5)
+			check(fight.call("loaded") < before, "%s fires" % id)
+			await picture(id + "_3shot", 0.0)
+			click(MOUSE_BUTTON_LEFT, false)
+			click(MOUSE_BUTTON_RIGHT, false)
+			await wait(0.4)
+			seen.erase("ReloadDone")
+			await tap(KEY_R)
+			await wait(float(fight.call("spec")["reload"]) * 0.4)
+			await picture(id + "_4load", 0.0)
+			await until(func() -> bool: return seen.has("ReloadDone"), 16.0)
+			check(seen.has("ReloadDone"), "%s loads" % id)
+
+
+## How far the line of the sights is off the middle on average, degrees. They wander, so it takes a while.
+func _sights(id: String) -> float:
+	var gun: GunModel = fight.get("people")._all[game.call("local_state")["id"]].gun
+	var off := Vector2.ZERO
+	var at := Vector3.ZERO
+	for i in 60:
+		await process_frame
+		var cam: Transform3D = boot.get("camera").global_transform
+		var seen_as := cam.affine_inverse() * gun.global_transform
+		var along := -seen_as.basis.z.normalized()
+		off += Vector2(rad_to_deg(along.x), rad_to_deg(along.y)) / 60.0
+		at += seen_as * gun.eye_shouldered(false) / 60.0
+	print("  %s points %s off, its eye is %s from the eye, sway %.2f" % [id, off, at, fight.get("hands")["sway"]])
+	return off.length() + Vector2(at.x, at.y).length() * 200.0 # nearer or further hardly matters
+
+
+## The gunfight of the test menu, `--row=` counted from the first: every gun is fired and loaded at the way
+## in, then the rest is fought from behind the rover.
+func _gorge() -> void:
+	var row := 0
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--row="):
+			row = int(a.trim_prefix("--row="))
+	var rows: Array = TryList.ALL.filter(func(r: Dictionary) -> bool: return r["title"].begins_with("A gunfight"))
+	for a: Array in rows[row]["asks"]:
+		game.call("request", TryList.ask(a))
+	await wait(3.0)
+	await picture("gorge")
+	var guns: Array = fight.get("kit")["guns"]
+	check(guns.size() == rows[row]["asks"][1][1].size(), "the guns are there: %s" % [guns.map(func(g: Dictionary) -> String: return g["name"])])
+	for i in guns.size():
+		await tap(KEY_T)
+		await until(func() -> bool: return fight.get("hands")["raised"] > 0.95, 3.0)
+		var name: String = guns[i]["id"]
+		await picture(name + "_ready")
+		var before: int = fight.call("loaded")
+		click(MOUSE_BUTTON_LEFT, true)
+		await wait(0.12)
+		await picture(name + "_shot", 0.0)
+		await wait(0.5)
+		click(MOUSE_BUTTON_LEFT, false)
+		check(fight.call("loaded") < before, "%s fires: %d of %d left" % [name, fight.call("loaded"), before])
+		click(MOUSE_BUTTON_RIGHT, true)
+		await wait(1.0)
+		await picture(name + "_aim")
+		click(MOUSE_BUTTON_RIGHT, false)
+		await wait(0.3)
+		seen.erase("ReloadDone")
+		await tap(KEY_R)
+		var long: float = fight.call("spec")["reload"]
+		for part_way: float in [0.22, 0.45, 0.7]:
+			await wait(long * 0.22)
+			await picture("%s_load_%d" % [name, int(part_way * 100)], 0.0)
+		await until(func() -> bool: return seen.has("ReloadDone"), 16.0)
+		check(seen.has("ReloadDone"), "%s loads" % name)
+	while fight.call("in_hand") != 0:
+		await tap(KEY_T)
+		await wait(0.4)
+	var end := Time.get_ticks_msec() + 45000
+	var hits := 0
+	while Time.get_ticks_msec() < end and not fight.call("is_down"):
+		var foe := nearest(func(id: int) -> bool: return fight.get("people").how(id) == "Up" and fight.get("people").is_wanted(id))
+		if foe < 0:
+			break
+		await face(foe)
+		click(MOUSE_BUTTON_RIGHT, true)
+		await wait(0.4)
+		await shoot()
+		if seen.get("Hit", 0) > hits and hits < 3:
+			hits = seen["Hit"]
+			await picture("hit_%d" % hits, 0.0)
+		if seen.get("Stung", 0) == 1:
+			seen["Stung"] = 2
+			await picture("stung", 0.0)
+		if fight.call("loaded") == 0:
+			click(MOUSE_BUTTON_RIGHT, false)
+			await tap(KEY_R)
+			await wait(1.0)
+	click(MOUSE_BUTTON_RIGHT, false)
+	await picture("after")
+	check(seen.has("Shout"), "they call out")
+	check(seen.has("Hit") or fight.call("is_down"), "somebody is hit: %s" % seen)
+
+
 ## Murders whoever is nearest in the street, and is taken to Hale for it.
 func _town() -> void:
 	await tap(KEY_T)
@@ -405,8 +569,10 @@ func tap(code: Key) -> void:
 	await wait(0.15)
 
 
-func click(button: MouseButton, down: bool) -> void:
+func click(button: MouseButton, down: bool, at := Vector2.ZERO) -> void:
 	var e := InputEventMouseButton.new()
+	e.position = at
+	e.global_position = at
 	e.button_index = button
 	e.pressed = down
 	Input.parse_input_event(e)
@@ -477,4 +643,4 @@ func picture(name: String, settle := 0.2) -> void:
 		await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(shots.path_join(name + ".png"))
 	RenderingServer.render_loop_enabled = false
-	await wait(0.7) # a slow frame leaves the client behind the server, which drops late input
+	await wait(1.5) # a slow frame leaves the client behind the server, which drops late input

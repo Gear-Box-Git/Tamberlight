@@ -64,6 +64,14 @@ func point(marker: String) -> Node3D:
 	return _model.find_child(marker) as Node3D
 
 
+## Where rounds go in: under the magazine, at the breech of one that opens, or by the tube.
+func well() -> Vector3:
+	var at := point("mag") if point("mag") != null else point("barrels")
+	if at != null:
+		return (_model_space(at) * at.transform.affine_inverse() * (_rest[at.name] as Transform3D)).origin + Vector3(0, -0.05 if at.name == "mag" else 0.03, 0)
+	return to_local(point("hand_left").global_position) * 0.45 + Vector3(0, -0.03, 0)
+
+
 ## Where the eye goes when aiming, on the line of whatever sight is fitted.
 func eye() -> Vector3:
 	var at := _at("eye")

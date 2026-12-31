@@ -71,7 +71,13 @@ func build() -> void:
 	_say = UiKit.wrapped("")
 	right.add_child(_say)
 	_foot = UiKit.vbox(8)
-	right.add_child(_foot)
+	# With large text the costs are longer than the side is tall, so they scroll too and leave the list half of it.
+	var foot := UiKit.scroll(_foot)
+	foot.size_flags_vertical = Control.SIZE_FILL
+	right.add_child(foot)
+	var fit := func() -> void: foot.custom_minimum_size.y = minf(_foot.get_combined_minimum_size().y, right.size.y * 0.5)
+	_foot.minimum_size_changed.connect(fit)
+	right.resized.connect(fit)
 	hint("", "Choose or place", "Enter")
 	hint("", "Turn it", "R")
 	hint("menu", "Back")
