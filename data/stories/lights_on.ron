@@ -87,6 +87,7 @@
             done: [
                 (lines: [
                     (id: "lo_safe_03", who: "bek", text: "Quiet. Good. That's the best sound there is, nothing at all."),
+                    (id: "lo_safe_04", who: "bek", text: "Funny, though. There's good glass in her wick. One crossing's worth, still amber. Who runs out of road with a way home in the rack?"),
                 ]),
             ],
             retry: "The line flared and the door shut itself, as it was built to. Air it out and start on that line again.",
@@ -216,13 +217,13 @@
                     (id: "lo_cabin_03", who: "nash", text: "I'd forgotten how loud it is. Is everyone all right? Are you? I've bandages, all in date."),
                 ]),
                 (lines: [
-                    (id: "lo_cabin_04", who: "bek", text: "Here. Last page. 'Four haulers still on the road. No fuel to reach them and get home. We will reach them.' That's all."),
+                    (id: "lo_cabin_04", who: "bek", text: "Here. Last page. 'Glass for one crossing. It would take us home. It will not take the four haulers. We are staying on the road.'"),
                 ]),
             ],
             done: [
                 (lines: [
-                    (id: "lo_cabin_05", who: "nash", text: "He knew. He told us he'd miscounted. He let us think it was his mistake."),
-                    (id: "lo_cabin_06", who: "bek", text: "So he didn't leave the road. He stayed on it. The inquiry had it backwards."),
+                    (id: "lo_cabin_05", who: "nash", text: "He told us the rack was spent. He let us think he'd miscounted. He didn't want anyone aboard to have to choose."),
+                    (id: "lo_cabin_06", who: "bek", text: "So he didn't leave the road. He could have, in a minute flat, and he stayed on it. The inquiry had it backwards."),
                 ]),
             ],
             next: To("ames"),
@@ -237,7 +238,7 @@
             say: [
                 (lines: [
                     (id: "lo_ames_01", who: "ames", text: "Idris wrote a very plain hand. Yes. This is his. I'd be obliged if you'd give me a moment."),
-                    (id: "lo_ames_02", who: "ames", text: "I withdrew his escort that night. I was told the Patience was coming home. I didn't call him to check. It was late, and I didn't call."),
+                    (id: "lo_ames_02", who: "ames", text: "I withdrew his escort that night. I was told the Patience had crossed home. She'd have been lit up outside my window. I never looked."),
                 ]),
             ],
             done: [
@@ -289,7 +290,7 @@
         (
             id: "raised",
             title: "One worth more whole",
-            text: "It will take years, and most of the Union says it can't be done. On the first Sunday, forty people turn up with their own spanners. Bek has named every one of the engines.",
+            text: "It will take years, and most of the Union says it can't be done. On the first Sunday, forty people turn up with their own spanners. Bek has named every one of the engines. The glass in her rack is being kept for the day she crosses home.",
             news: "Captain Vale cleared. Volunteers begin work to raise the Patience.",
             regard: [("bek", 2), ("nash", 2), ("ames", 2), ("dot", 1), ("magda", -1)],
             remember: [("nash", Rescued), ("bek", KeptWord), ("ames", KeptWord)],

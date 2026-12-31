@@ -21,7 +21,7 @@ Track O. Step 7 work, running ahead. **Switched off:** nothing on `main` depends
 | Cold Hands | Noor Eskildsen | Medical rescue | Sill Camp |
 | Dace Orrin, Alive | Dace Orrin | Bounty hunting | Marshals' office, Corrin Ring |
 
-They can be played in any order. Each has three endings. The minutes on each beat are the writer's estimates, 105 to 135 on every route. **Nobody has played them yet**, so SOC-007 stays unticked.
+They can be played in any order. Each has three endings. The minutes on each beat are the writer's estimates, 105 to 135 on every route. They assume rocket burns. A player who pays for a Wick crossing on every trip could save roughly 20 minutes at most. **Nobody has played them yet**, so SOC-007 stays unticked.
 
 ## Rules
 

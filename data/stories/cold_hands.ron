@@ -103,6 +103,7 @@
                 (lines: [
                     (id: "ch_cores_01", who: "noor", text: "Four cores, one every hundred metres. Mask on, and don't take it off to be polite."),
                     (id: "ch_cores_02", who: "halvard", text: "That's the face that pays us. Before it, we were eleven people and a stove. I thought you should know that. Going in."),
+                    (id: "ch_cores_04", who: "halvard", text: "Lampglass people came to look, back when we opened it. Seam's too thin to dig, they said. Lovely ice, they said. Nobody said dust."),
                 ]),
             ],
             done: [
@@ -143,6 +144,7 @@
             say: [
                 (lines: [
                     (id: "ch_medicine_01", who: "ruben", text: "Six crates of the cold stuff. It's got a clock on it. No fee from me. Don't tell anyone, I've a reputation."),
+                    (id: "ch_medicine_04", who: "ruben", text: "If you've a Wick, light it. It'll put you on top of the weather and not a metre lower. The storm you do by hand."),
                     (id: "ch_medicine_02", who: "edda", text: "You have a gap. Forty minutes, from the south-west. I've never been so sure of anything, which worries me. Come now."),
                 ]),
             ],
