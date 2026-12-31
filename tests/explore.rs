@@ -740,8 +740,9 @@ fn the_terns_doors_leave_everyone_free() {
                 }
                 let spot = if aboard { Pose { frame: FrameId::Interior(ship), pos: at, rot: DQuat::IDENTITY } } else { Pose { frame: pose.frame, pos: pose.pos + pose.rot * at, rot: pose.rot } };
                 r.put(spot);
-                if !r.moves() {
-                    continue; // put inside something solid, such as a leg
+                // Put inside something solid, such as a leg, or a wall that pushes them out of the ship.
+                if aboard && r.foot().frame != FrameId::Interior(ship) || !r.moves() {
+                    continue;
                 }
                 r.put(spot);
                 let was = r.in_ship();
@@ -910,11 +911,8 @@ fn survey_ships() {
         if !wanted(&name) {
             continue;
         }
-        // With the ceilings and walls the game works out when it loads a ship.
-        let Some(c) = tl_sim::cabin::cabin(&name).cloned().or_else(|| serde_json::from_str(&text).ok()) else {
-            println!("{name}: no cabin");
-            continue;
-        };
+        // As the game loads it, with the ceilings.
+        let Some(c) = tl_sim::cabin::cabin(&name).cloned() else { continue };
         let site = Alone::cabin(&c);
         // From the middle of the deck of the roomiest room.
         let spots = c.rooms.iter().flat_map(|r| {
