@@ -43,6 +43,7 @@ One set for each ship or place, so that changing one never moves another's sheet
 | `vantry` | job slips, `v_menu` | the street's board, Oda's |
 | `lantern` | drawer labels `seed_01` to `seed_88`, five notices | `ld_seed_shelf`, the domes |
 | `corrin` | dock notices `c_*`, notes for the flat `f_*` | the Corrin hangar and Flat 07 |
+| `workshop` | clipboard forms, a pump drawing, a licence, a photograph | shared benches and shelves (`kits/props.py`) |
 
 ## Hang it
 
