@@ -66,6 +66,8 @@ static func gear(apps: UiWristApps) -> void:
 	right.add_child(apps._heading("Carried"))
 	right.add_child(UiKit.fact("Weight", "%.1f of %.0f kg" % [kit["weight_kg"], kit["limit_kg"]], "attention" if kit["weight_kg"] > kit["limit_kg"] else ""))
 	right.add_child(UiKit.fact("Dressings", str(kit["dressings"])))
+	if kit["supplies"] > 0:
+		right.add_child(UiKit.fact("Medical supplies", str(kit["supplies"])))
 	for t: Array in kit["thrown"]:
 		var chosen: bool = f["throw"] == t[0]
 		right.add_child(apps._small("%s, %d%s" % [FightWords.thing(t[0]), t[1], " (chosen)" if chosen else ""], func() -> void: act.call("throw", t[0]), "throw:" + t[0]))

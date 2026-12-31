@@ -22,6 +22,8 @@ const SCREENS := {
 	"base": preload("res://bases/base_screen.gd"),
 	"base_stores": preload("res://bases/stores_screen.gd"),
 	"bases": preload("res://bases/homes_screen.gd"),
+	"stories": preload("res://ui/screens/stories_screen.gd"),
+	"talk": preload("res://ui/screens/talk_screen.gd"),
 	"people": preload("res://ui/screens/people_screen.gd"),
 	"wrist": preload("res://ui/wrist/wrist_flat.gd"),
 	"test": preload("res://test/test_screen.gd"),
@@ -99,6 +101,7 @@ func _ready() -> void:
 	_backdrop.visible = false
 	add_child(_backdrop)
 	state.changed.connect(_on_state)
+	link.told.connect(_on_told)
 	link.ended.connect(func(reason: String) -> void:
 		if _joining and reason != "" and not state.connected:
 			join_failed(reason))
@@ -124,7 +127,7 @@ func _process(dt: float) -> void:
 			and Quality.shared().watch(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), dt):
 		state.notice.emit("Graphics lowered to %s to keep the game smooth" % UiSettings.LEVEL_WORDS[Quality.shared().preset()], "")
 	controls.context = state.context if state.context in ["foot", "pilot", "gunner"] else "none"
-	if CombatRoot.at_station(state.combat, state.context, state.person):
+	if UiState.at_station(state.combat, state.context, state.person):
 		controls.context = "station"
 	_watch_burn()
 	_watch_autoland()
@@ -157,6 +160,8 @@ func _process(dt: float) -> void:
 				_settle()
 		elif Input.is_action_just_pressed("menu"):
 			open("pause")
+		elif Input.is_action_just_pressed("answer") and state.tale().get("ask") != null:
+			open("talk")
 		elif Input.is_action_just_pressed("wrist"):
 			open("wrist")
 		elif state.testing and Input.is_action_just_pressed("test_menu"):
@@ -202,11 +207,20 @@ func _watch_autoland() -> void:
 	var may: bool = state.context == "pilot" and state.landing.get("state", "") == "cleared" and not state.landing.get("leaving", false)
 	if controls.autoland and not may:
 		controls.autoland = false
+		if state.landing.get("state", "") == "landed":
+			_at_rest()
 		if not _autoland and state.context == "pilot":
 			state.notice.emit("Ask the tower for a pad first (%s)" % UiBindings.shared().glyph("tower", controls.device), "attention")
 		elif state.context == "pilot" and state.landing.get("state", "") != "landed":
 			state.notice.emit("The landing computer is off, you have no pad now", "attention")
 	_autoland = controls.autoland
+
+
+## The levers are where they were in the air, and would take a ship that was set down off again.
+func _at_rest() -> void:
+	controls.cut_engines()
+	controls.gear_down = true
+	controls.lift_engines = false
 
 
 ## The same after a crossing. If the wick went out instead, the glass is lost, so say so and why.
@@ -232,6 +246,7 @@ func _watch_hull() -> void:
 			Input.start_joy_vibration(pad, hard, hard, 0.25)
 	_hull_last = now if now != null else 0.0
 	if now != null and _hull == 0.0 and now > 0.0:
+		_at_rest()
 		state.notice.emit("Towed to port and patched up", "good")
 	if now == null or now > _hull:
 		_hull = -1.0 if now == null else now
@@ -424,12 +439,27 @@ func _settle() -> void:
 	controls.blocked = busy or _chatting
 	controls.typing = _chatting
 	hud.quiet = busy
+	hud.titled = screen_name != "talk"
 	hud.visible = state.context != "menu" and screen_name != "title"
 	_backdrop.visible = menu and screen.cover > 0.0
 	if menu:
 		(_backdrop.material as ShaderMaterial).set_shader_parameter("cover", screen.cover)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if busy or _chatting or not state.connected else Input.MOUSE_MODE_CAPTURED
 	screen_changed.emit(screen_name)
+
+
+## Someone you walked up to answers face to face. The rest is heard in passing.
+func _on_told(news: Dictionary) -> void:
+	var free: bool = screen == null and not _chatting and state.context == "foot" and not (slate != null and slate.raised())
+	if screen is UiTalkScreen:
+		screen.hear(news)
+	elif free and news["type"] in ["StoryTalk", "StoryEnded"]:
+		var before := link.take_lines()
+		open("talk")
+		screen.hear({"type": "StoryHeard", "lines": before})
+		screen.hear(news)
+	else:
+		link.pass_on(news)
 
 
 func _on_state(part: String) -> void:

@@ -15,6 +15,8 @@ pub struct Cabin {
     pub rooms: Vec<Room>,
     /// Where crates stand in the hold, bottom ones first.
     pub crates: Vec<CrateSpot>,
+    #[serde(default)]
+    pub terms: Vec<Term>,
     /// Where people on the ground come aboard.
     pub entries: Vec<Entry>,
     pub ladders: Vec<Rungs>,
@@ -55,6 +57,23 @@ pub struct Room {
 pub struct CrateSpot {
     pub pos: DVec3,
     pub size: f64,
+}
+
+/// Something on a wall to use. `pos` is at hand height.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Term {
+    pub name: String,
+    pub pos: DVec3,
+    /// Out of the wall.
+    pub faces: DVec3,
+    pub reach: f64,
+}
+
+impl Term {
+    /// Every ship's builder names its sick bay's beds alike.
+    pub fn heals(&self) -> bool {
+        self.name.starts_with("term_med")
+    }
 }
 
 /// The foot of a ramp or stair, or a place on the ground to climb from.

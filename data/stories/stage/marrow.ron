@@ -1,0 +1,283 @@
+// Where `marrow` happens. data/stories/README.md explains the fields.
+// Corrin's hangar stands in for the tower, Tamber Mutual, the Harbour Board and the marshals' office. The street
+// at Vantry by Oda's cart is also the survey office. False Bottom is Grindstone Station and Magda's key hall.
+// The Lost Drum is the inside of the Marrow, and a Relay drifting off its open end is the outside. The buoys
+// are in the space round it. The Cellars, on Hale, are First Landing, which is really on Oru: the two outer
+// passages and the middle one are its wings, and a door that does not open on the back east wall is the fifth.
+// At Burrow, a Pick on the landing deck is the lifeboat that Philippa calls a shed.
+#![enable(implicit_some)]
+{
+    "noodles": (
+        way: "Walk up the street from the port at Vantry. Oda's cart is on the right, and Sefa is sitting just past it.",
+        spot: (near: Place("vantry"), at: (49.4, 0.3, -0.9), yaw: 180.0),
+        people: [
+            (who: "oda", spot: (near: Place("vantry"), at: (47.0, 0.3, 2.12), yaw: 0.0)),
+            (who: "sefa", spot: (near: Place("vantry"), at: (49.2, 0.3, 1.2), yaw: 0.0)),
+        ],
+    ),
+    "tower": (
+        way: "Hollis Adeyi of Corrin tower keeps his logs in the hangar at Corrin Ring, by the big door.",
+        spot: (near: Place("corrin_hangar"), at: (16.0, 0.0, -22.2), yaw: -48.0),
+        people: [
+            (who: "hollis", spot: (near: Place("corrin_hangar"), at: (18.0, 0.0, -24.0), yaw: 90.0)),
+        ],
+        props: [
+            (model: "papers", spot: (near: Place("corrin_hangar"), at: (18.9, 0.98, -20.0), yaw: 0.0), from: 1),
+        ],
+        tasks: [
+            (text: "Find the drawer for the night she left", act: Look, spot: (near: Place("corrin_hangar"), at: (21.0, 1.0, -24.4)), radius: 2.4,
+                found: "Five weeks of tower logs, clipped and squared. The dust on the drawer has not been touched. Hollis has ruled every margin by hand."),
+            (text: "Read the page on the tool cart", act: Look, spot: (near: Place("corrin_hangar"), at: (18.9, 1.08, -20.0)), radius: 2.4,
+                found: "The Marrow has a full line: name, pilot, lane. The line under it is mostly dashes. The pen has gone through the paper on the last one."),
+        ],
+    ),
+    "insurer": (
+        way: "Tamber Mutual's desk is at Corrin Ring, on the west side of the hangar, behind the engine on its stand.",
+        spot: (near: Place("corrin_hangar"), at: (-19.4, 0.0, 16.6), yaw: 18.0),
+        people: [
+            (who: "nadia", spot: (near: Place("corrin_hangar"), at: (-20.2, 0.0, 14.1), yaw: -162.0)),
+            (who: "sefa", spot: (near: Place("corrin_hangar"), at: (-20.9, 0.0, 15.3), yaw: -115.0)),
+        ],
+        props: [
+            (model: "bench", spot: (near: Place("corrin_hangar"), at: (-21.4, 0.0, 17.2), yaw: 90.0)),
+            (model: "papers", spot: (near: Place("corrin_hangar"), at: (-21.4, 0.9, 17.2), yaw: 90.0)),
+        ],
+        tasks: [
+            (text: "Read the Marrow's claim on the bench", act: Look, spot: (near: Place("corrin_hangar"), at: (-21.4, 1.0, 17.2)), radius: 2.4,
+                found: "Survey ship Marrow, four aboard. The form says to wait ninety days. Somebody has written '4' over the 90, very neatly. The paper is thick enough to stand up."),
+            (text: "Look at the claims still waiting by the lockers", act: Look, spot: (near: Place("corrin_hangar"), at: (-20.8, 1.0, 20.1)), radius: 2.4,
+                found: "Forty claims in a tray, oldest at the bottom. That one is a hauler's broken arm. It has been waiting eleven months."),
+        ],
+    ),
+    "rings": (
+        way: "Fly to The Lost Drum, a dead station in Ondra's outer rings. Her buoys lie a few kilometres off its open end.",
+        spot: (near: Place("lantern_lost_drum"), at: (0.0, 0.0, -0.5), yaw: 0.0),
+        radio: true,
+        props: [
+            (model: "buoy", spot: (near: Place("lantern_lost_drum"), at: (1500.0, -250.0, -4200.0))),
+            (model: "buoy", spot: (near: Place("lantern_lost_drum"), at: (900.0, 140.0, -1500.0))),
+        ],
+        tasks: [
+            (text: "Sweep the far echo", act: Fly, spot: (near: Place("lantern_lost_drum"), at: (-1800.0, 350.0, -5600.0)), radius: 150.0,
+                found: "Cold right through. A slab of ice as big as a bus, turning slowly."),
+            (text: "Hold beside the warm echo and scan it", act: Fly, spot: (near: Place("lantern_lost_drum"), at: (1500.0, -250.0, -4200.0)), radius: 60.0, seconds: 8.0,
+                found: "Log buoy, 05:10, still warm. A woman reads out a heading, then tells somebody to put the kettle on."),
+            (text: "Sweep the next echo on her heading", act: Fly, spot: (near: Place("lantern_lost_drum"), at: (2700.0, 260.0, -2700.0)), radius: 150.0,
+                found: "Cold again. A lost cargo net with two drums in it. There is a scrape of fresh paint on one drum."),
+            (text: "Hold beside the second buoy and scan it", act: Fly, spot: (near: Place("lantern_lost_drum"), at: (900.0, 140.0, -1500.0)), radius: 60.0, seconds: 8.0,
+                found: "Log buoy, 06:10. The heading is steady and points at The Lost Drum. There is no buoy for 07:10."),
+        ],
+    ),
+    "hull": (
+        way: "The Marrow has drifted up against The Lost Drum. See her engine first, then land in the drum's open end and search it.",
+        spot: (near: Place("lantern_lost_drum"), at: (0.0, 0.0, -0.5), yaw: 180.0),
+        radio: true,
+        props: [
+            (model: "ship:relay", spot: (near: Place("lantern_lost_drum"), at: (110.0, 10.0, -110.0), yaw: 70.0), tilt: (12.0, 25.0)),
+            (model: "cable", spot: (near: Place("lantern_lost_drum"), at: (-10.5, 0.0, 3.3))),
+            (model: "nozzle", spot: (near: Place("lantern_lost_drum"), at: (3.8, 1.05, 22.42))),
+            (model: "papers", spot: (near: Place("lantern_lost_drum"), at: (0.0, 0.86, 29.6), yaw: -20.0)),
+        ],
+        tasks: [
+            (text: "Hold off the Marrow's stern and look at the engine", act: Fly, spot: (near: Place("lantern_lost_drum"), at: (110.0, 14.0, -150.0)), radius: 45.0, seconds: 5.0,
+                found: "One burn on the bell, as wide as a dinner plate. The paint a metre away is still clean. Whoever fired was a good shot."),
+            (text: "Look at the lifeboat clamps, by the crates", act: Look, spot: (near: Place("lantern_lost_drum"), at: (-10.5, 0.1, 3.3)), radius: 2.4,
+                found: "The clamps were opened by hand, in the right order. Four harnesses are gone from the hooks. The checklist beside them is ticked in pencil."),
+            (text: "Scan the wick housing, inside the camp on the left", act: Tool(Scan), spot: (near: Place("lantern_lost_drum"), at: (3.8, 1.2, 22.42)), radius: 3.0, seconds: 3.0,
+                found: "The rod is grey right through and cracked across. The starting card is still in its slot, with the last line not ticked."),
+            (text: "Check the sample rack across from it", act: Look, spot: (near: Place("lantern_lost_drum"), at: (-4.6, 1.0, 24.2)), radius: 2.4,
+                found: "Twelve slots, all empty and wiped clean. The labels are still there. Eleven say 'dust'. The last one says 'cement'."),
+            (text: "Unfold the chart on the table", act: Look, spot: (near: Place("lantern_lost_drum"), at: (0.0, 0.96, 29.6)), radius: 2.4,
+                found: "One corner of the chart is folded down. Inside the fold is a pencil rubbing of old lettering: W5."),
+        ],
+    ),
+    "desk": (
+        way: "Magda Roake does business behind the junk at False Bottom, a station in Ondra's rings.",
+        spot: (near: Place("false_bottom"), at: (4.2, 0.0, -11.0), yaw: 163.0),
+        people: [
+            (who: "magda", spot: (near: Place("false_bottom"), at: (3.4, 0.0, -8.4), yaw: -17.0)),
+        ],
+        props: [
+            (model: "papers", spot: (near: Place("false_bottom"), at: (2.6, 0.95, 3.2), yaw: 0.0)),
+        ],
+        tasks: [
+            (text: "Look at the slips on the fuel pump", act: Look, spot: (near: Place("false_bottom"), at: (-8.9, 1.0, -13.0)), radius: 2.4,
+                found: "The slips go back months. One is five weeks old: full tanks, no ship's name, paid in cash. Somebody has added 'keep the change'."),
+            (text: "Read the price list on the junk counter, through the door", act: Look, spot: (near: Place("false_bottom"), at: (2.6, 1.05, 3.2)), radius: 2.4,
+                found: "Fuel, berth, silence, all priced. The last heading is 'Expensive'. There is one word under it: 'Names'."),
+        ],
+    ),
+    "burrow": (
+        way: "Burrow is a hollow rock in Ondra's rings. Go in by the main airlock, up the kitchen, and out by the last door on the right.",
+        spot: (near: Place("burrow"), at: (-20.6, 0.0, 65.4), yaw: -62.0),
+        heard: 8.0,
+        people: [
+            (who: "philippa", spot: (near: Place("burrow"), at: (-18.2, 0.0, 64.1), yaw: 118.0)),
+            (who: "sefa", spot: (near: Place("burrow"), at: (-22.7, 0.0, 63.4), yaw: -134.0)),
+            (who: "ines", spot: (near: Place("burrow"), at: (-30.9, 0.0, 66.4), yaw: -86.0)),
+        ],
+        props: [
+            (model: "ship:pick", spot: (near: Place("burrow"), at: (11.0, 2.6, 19.0), yaw: 90.0)),
+            (model: "buoy", spot: (near: Place("burrow"), at: (-29.0, 0.88, 68.2)), size: 0.15),
+        ],
+        tasks: [
+            (text: "Scan the stain on the floor of the tunnel", act: Tool(Scan), spot: (near: Place("burrow"), at: (-20.0, 0.1, 62.4)), radius: 3.0, seconds: 3.0,
+                found: "Lifeboat fuel, about five weeks old. It was carried in on somebody's boots. Someone has mopped most of it and given up."),
+            (text: "Knock twice on the pump room door", act: Look, spot: (near: Place("burrow"), at: (-24.2, 1.0, 66.0)), radius: 2.4,
+                found: "Two knocks. Inside, somebody puts down a tin mug."),
+            (text: "Look at what is on the crate in the pump room", act: Look, spot: (near: Place("burrow"), at: (-29.0, 0.98, 68.2)), radius: 2.4,
+                found: "A lifeboat's beacon, switched off and wrapped in a blanket. MARROW is stencilled on the side. Four bowls are drying next to it."),
+        ],
+    ),
+    "dig": (
+        way: "Land at The Cellars, on Hale, and go in by the airlock. Ines and Sefa are waiting in the first room of the old town.",
+        spot: (near: Place("burrow_cellars"), at: (0.0, 0.0, 7.6), yaw: 180.0),
+        heard: 12.0,
+        people: [
+            (who: "ines", spot: (near: Place("burrow_cellars"), at: (2.4, 0.0, 5.6), yaw: 130.0), until: 2),
+            (who: "sefa", spot: (near: Place("burrow_cellars"), at: (-2.6, 0.0, 10.6), yaw: -41.0), until: 2),
+            (who: "ines", spot: (near: Place("burrow_cellars"), at: (17.3, 0.0, 37.5), yaw: 145.0), from: 3),
+            (who: "sefa", spot: (near: Place("burrow_cellars"), at: (17.2, 0.0, 41.9), yaw: 39.0), from: 3),
+        ],
+        props: [
+            (model: "locker", spot: (near: Place("burrow_cellars"), at: (-15.0, 0.0, 4.55), yaw: 180.0)),
+            (model: "locker", spot: (near: Place("burrow_cellars"), at: (-17.6, 0.0, 38.6), yaw: -90.0)),
+            (model: "locker", spot: (near: Place("burrow_cellars"), at: (17.6, 0.0, 9.2), yaw: 90.0)),
+            (model: "cable", spot: (near: Place("burrow_cellars"), at: (-13.6, 0.0, 4.6))),
+            (model: "cable", spot: (near: Place("burrow_cellars"), at: (-17.5, 0.0, 37.4))),
+            (model: "cable", spot: (near: Place("burrow_cellars"), at: (17.4, 0.0, 7.9))),
+            (model: "door", spot: (near: Place("burrow_cellars"), at: (17.95, 0.0, 40.0), yaw: 90.0)),
+            (model: "lamp", spot: (near: Place("burrow_cellars"), at: (-16.2, 0.0, 4.6)), from: 1),
+            (model: "lamp", spot: (near: Place("burrow_cellars"), at: (-17.6, 0.0, 40.0)), from: 2),
+            (model: "lamp", spot: (near: Place("burrow_cellars"), at: (17.6, 0.0, 10.4)), from: 3),
+        ],
+        tasks: [
+            (text: "First node: patch the cable, at the end of the right-hand tunnel", act: Tool(Patch), spot: (near: Place("burrow_cellars"), at: (-15.0, 1.1, 4.8)), radius: 3.0, seconds: 5.0,
+                found: "The breaker is labelled in two hands. One wrote KITCHEN. The other wrote 'not during supper'."),
+            (text: "Second node: cut the rust off, through the long wing", act: Tool(Cutter), spot: (near: Place("burrow_cellars"), at: (-17.4, 1.1, 38.6)), radius: 3.0, seconds: 5.0,
+                found: "The cable tag says WINGS 1 TO 4. Under it is a fifth hole for a tag, and no tag."),
+            (text: "Third node: drill out the seized bolt, in the front room on the left", act: Tool(Drill), spot: (near: Place("burrow_cellars"), at: (17.4, 1.1, 9.2)), radius: 3.0, seconds: 5.0,
+                found: "This cable was not broken by a roof fall. It was cut, cleanly, and the end was taped so that nobody would get a shock."),
+            (text: "Go down the dark wing to the last door, and look up", act: Go, spot: (near: Place("burrow_cellars"), at: (15.6, 0.0, 39.9)), radius: 2.5,
+                found: "The roof is whole from one end to the other. No crack, no props, no fallen stone. The dust on the floor is smooth."),
+        ],
+    ),
+    "door": (
+        way: "The fifth door is at The Cellars, on Hale, at the back of the dark wing, on the left as you come in.",
+        spot: (near: Place("burrow_cellars"), at: (15.6, 0.0, 39.9), yaw: -90.0),
+        heard: 12.0,
+        people: [
+            (who: "ines", spot: (near: Place("burrow_cellars"), at: (17.3, 0.0, 37.5), yaw: 145.0)),
+            (who: "sefa", spot: (near: Place("burrow_cellars"), at: (17.2, 0.0, 41.9), yaw: 39.0)),
+        ],
+        props: [
+            (model: "door", spot: (near: Place("burrow_cellars"), at: (17.95, 0.0, 40.0), yaw: 90.0)),
+            (model: "lamp", spot: (near: Place("burrow_cellars"), at: (17.6, 0.0, 38.7))),
+        ],
+        tasks: [
+            (text: "Look at the bolts", act: Look, spot: (near: Place("burrow_cellars"), at: (17.95, 1.2, 40.0)), radius: 2.4,
+                found: "Eight bolts, all on this side. They were greased first, so that they would not make a noise."),
+            (text: "Scan the door from top to bottom", act: Tool(Scan), spot: (near: Place("burrow_cellars"), at: (17.8, 1.1, 40.0)), radius: 3.0, seconds: 6.0,
+                found: "The order is written at eye height, in one steady hand. The scan shows the other face too: rows of scratches, in many different hands. They are names, 118 of them."),
+        ],
+    ),
+    "compare": (
+        way: "Perpetua Lisle sees people at the back wall of the hangar at Corrin Ring, straight behind the ship.",
+        spot: (near: Place("corrin_hangar"), at: (4.0, 0.0, 28.0), yaw: 180.0),
+        people: [
+            (who: "perpetua", spot: (near: Place("corrin_hangar"), at: (4.0, 0.0, 30.5), yaw: 0.0)),
+            (who: "ines", spot: (near: Place("corrin_hangar"), at: (2.4, 0.0, 30.0), yaw: -39.0)),
+            (who: "sefa", spot: (near: Place("corrin_hangar"), at: (5.6, 0.0, 30.2), yaw: 36.0)),
+        ],
+        props: [
+            (model: "bench", spot: (near: Place("corrin_hangar"), at: (-0.4, 0.0, 31.7), yaw: 0.0)),
+            (model: "papers", spot: (near: Place("corrin_hangar"), at: (-0.4, 0.9, 31.7))),
+            (model: "papers", spot: (near: Place("corrin_hangar"), at: (13.0, 0.95, 31.4))),
+        ],
+        tasks: [
+            (text: "Read the founding grant on the bench", act: Look, spot: (near: Place("corrin_hangar"), at: (-0.4, 1.0, 31.7)), radius: 2.4,
+                found: "One page behind glass, furred with dust. The toll is given to Aurel Corrin and the Ring for ever, 'for the saving of all who landed'."),
+            (text: "Look through the Board's accounts, on the far workbench", act: Look, spot: (near: Place("corrin_hangar"), at: (13.0, 1.05, 31.4)), radius: 2.4,
+                found: "Berths, air, water, then the toll. It would hurt to lose it, but the Ring would stay open. Somebody has done that sum in the margin."),
+        ],
+    ),
+    "name": (
+        way: "Marshal Maddock's desk is in the back corner of the hangar at Corrin Ring, on the side by the flat.",
+        spot: (near: Place("corrin_hangar"), at: (13.0, 0.0, 25.0), yaw: -135.0),
+        people: [
+            (who: "ilse", spot: (near: Place("corrin_hangar"), at: (15.0, 0.0, 27.0), yaw: 45.0)),
+        ],
+    ),
+    "hearing": (
+        way: "Go with the marshal to Tamber Mutual, on the west side of the hangar at Corrin Ring, behind the engine.",
+        spot: (near: Place("corrin_hangar"), at: (-19.4, 0.0, 16.6), yaw: 18.0),
+        heard: 6.0,
+        people: [
+            (who: "nadia", spot: (near: Place("corrin_hangar"), at: (-20.2, 0.0, 14.1), yaw: -162.0)),
+            (who: "ilse", spot: (near: Place("corrin_hangar"), at: (-20.9, 0.0, 15.3), yaw: -115.0)),
+        ],
+        props: [
+            (model: "bench", spot: (near: Place("corrin_hangar"), at: (-21.4, 0.0, 17.2), yaw: 90.0)),
+            (model: "papers", spot: (near: Place("corrin_hangar"), at: (-21.4, 0.9, 17.2), yaw: 90.0)),
+        ],
+        tasks: [
+            (text: "Hold a blank sheet from her bench up to the light", act: Look, spot: (near: Place("corrin_hangar"), at: (-21.4, 1.0, 17.2)), radius: 2.4,
+                found: "There is a mark in the paper, a small lamp over the letters TM. The sheets are counted, and one is signed out to N. Perrault."),
+            (text: "Read the reserve book, by the lockers", act: Look, spot: (near: Place("corrin_hangar"), at: (-20.8, 1.0, 20.1)), radius: 2.4,
+                found: "Every policy in Tamber, added up by hand. The long columns all come down to one line at the bottom: founding toll, Corrin Ring."),
+        ],
+    ),
+    "wrong": (
+        way: "Marshal Maddock is at her desk, in the back corner of the hangar at Corrin Ring, on the side by the flat.",
+        spot: (near: Place("corrin_hangar"), at: (13.0, 0.0, 25.0), yaw: -135.0),
+        heard: 8.0,
+        people: [
+            (who: "ilse", spot: (near: Place("corrin_hangar"), at: (15.0, 0.0, 27.0), yaw: 45.0)),
+            (who: "sefa", spot: (near: Place("corrin_hangar"), at: (16.6, 0.0, 25.4), yaw: 84.0)),
+            (who: "nadia", spot: (near: Place("corrin_hangar"), at: (13.2, 0.0, 28.6), yaw: -8.0), from: 3),
+        ],
+        props: [
+            (model: "papers", spot: (near: Place("corrin_hangar"), at: (13.0, 0.95, 31.4)), until: 0),
+            (model: "papers", spot: (near: Place("corrin_hangar"), at: (-20.8, 0.0, 20.2)), until: 2),
+        ],
+        tasks: [
+            (text: "Check the Harbour Board's paper, on the back workbench", act: Look, spot: (near: Place("corrin_hangar"), at: (13.0, 1.05, 31.4)), radius: 2.4,
+                found: "Thin and grey, bought by the crate. Hold it to the light and there is only light."),
+            (text: "Check the delivery notes by the lockers near the lift", act: Look, spot: (near: Place("corrin_hangar"), at: (21.0, 1.0, 8.8)), radius: 2.4,
+                found: "Reefwright's notes are pressed from reed, green at the edges. A typewriter would go straight through."),
+            (text: "Check the waste paper by the west lockers, behind the engine", act: Look, spot: (near: Place("corrin_hangar"), at: (-20.8, 0.1, 20.2)), radius: 2.4,
+                found: "Heavy cream paper, a spoiled sheet, torn once. There is a lamp in the watermark, and half a line of typing: 'gently, and not before'."),
+            (text: "Take the sheet back to the marshal", act: Go, spot: (near: Place("corrin_hangar"), at: (13.6, 0.0, 25.6)), radius: 2.5),
+        ],
+    ),
+    "quiet": (
+        way: "Sefa and Ines are at Oda's cart at Vantry, on the right as you walk up the street from the port.",
+        spot: (near: Place("vantry"), at: (49.4, 0.3, -0.9), yaw: 180.0),
+        heard: 8.0,
+        people: [
+            (who: "oda", spot: (near: Place("vantry"), at: (47.0, 0.3, 2.12), yaw: 0.0)),
+            (who: "sefa", spot: (near: Place("vantry"), at: (49.2, 0.3, 1.2), yaw: 0.0)),
+            (who: "ines", spot: (near: Place("vantry"), at: (50.5, 0.3, 1.3), yaw: 27.0)),
+        ],
+        tasks: [
+            (text: "Take the envelope from Oda's cart and give it to Sefa", act: Look, spot: (near: Place("vantry"), at: (48.4, 1.3, 0.3)), radius: 2.4,
+                found: "Heavy cream paper, sealed twice. 'Miss S. Marrow' is typed on the front. The ink has run where something dripped on it."),
+        ],
+    ),
+    "publish": (
+        way: "The survey office is on Vantry's street, just past Oda's cart. Sefa and Ines are outside with the chart.",
+        spot: (near: Place("vantry"), at: (49.4, 0.3, -0.9), yaw: 180.0),
+        heard: 8.0,
+        people: [
+            (who: "sefa", spot: (near: Place("vantry"), at: (49.2, 0.3, 1.2), yaw: 0.0)),
+            (who: "ines", spot: (near: Place("vantry"), at: (50.5, 0.3, 1.3), yaw: 27.0)),
+        ],
+        props: [
+            (model: "papers", spot: (near: Place("vantry"), at: (56.4, 1.1, 1.95))),
+        ],
+        tasks: [
+            (text: "Look at the new chart, drying on a box up the street", act: Look, spot: (near: Place("vantry"), at: (56.4, 1.2, 1.95)), radius: 2.4,
+                found: "First Landing, in fresh ink. Four wings are drawn. The fifth is in pencil, and the rubber is lying next to it."),
+        ],
+    ),
+}

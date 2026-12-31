@@ -19,6 +19,9 @@ pub struct Rules {
     pub back_s: u64,
 }
 
+/// Time to put one tool away and bring the other to bear, seconds.
+const CHANGE_S: f64 = 1.5;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tool {
     Cutter,
@@ -50,6 +53,12 @@ impl Rules {
 
     pub fn is_ready(&self, heat: f64) -> bool {
         (self.ready.0..=self.ready.1).contains(&heat)
+    }
+
+    /// Ready, and still so after changing tools and drilling. Rock that has only just begun to glow goes cold
+    /// under the drill, so nobody should be told that it is time to stop.
+    pub fn stays_ready(&self, heat: f64) -> bool {
+        self.is_ready(heat) && self.is_ready(heat * (-self.cools * (self.crack_s + CHANGE_S)).exp())
     }
 }
 
@@ -140,6 +149,18 @@ mod tests {
         assert_eq!(work(&mut s.clone(), &[Tool::Drill], r.crack_s + 0.1).0, Some(Event::Cracked));
         work(&mut s, &[], 30.0);
         assert_eq!(work(&mut s, &[Tool::Drill], 10.0).0, None);
+    }
+
+    /// Stopping the moment the game says so has to work.
+    #[test]
+    fn rock_that_is_called_ready_can_be_cracked() {
+        let r = Rules::standard();
+        let mut s = warmed(0.0);
+        while !r.stays_ready(s.heat) {
+            assert_eq!(s.step(&r, &[Tool::Cutter], DT), None);
+        }
+        assert_eq!(work(&mut s, &[], CHANGE_S).0, None);
+        assert_eq!(work(&mut s, &[Tool::Drill], r.crack_s + 0.1).0, Some(Event::Cracked));
     }
 
     #[test]

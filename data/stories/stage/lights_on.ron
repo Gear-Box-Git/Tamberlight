@@ -1,0 +1,235 @@
+// Where `lights_on` happens. data/stories/README.md explains the fields.
+// Odd Lot stands in for the Patchwork Wheel, and the room behind its lift for Bek's salvage yard. The wreck of
+// the Patience hangs 1.6 km off its deck, and all the work on her outside is there. Aboard her is Keel
+// Up, on Sill: the long room is the engine deck and the galley, the back room the stores, and the
+// loft on the left the captain's cabin. The Bastion is itself, but Ames is in its muster room.
+// The wreck's own middle is at (1200, 100, -1100) in Odd Lot's axes, bow to -Z, port side to -X.
+// Someone with `from: 99` is away from home but not seen: Bek is aboard the player's ship.
+#![enable(implicit_some)]
+{
+    "yard": (
+        way: "Bek's yard is at the back of Odd Lot, the station with the big wheel. Go in from the deck and past the lift to the scrap heap.",
+        spot: (near: Place("odd_lot"), at: (0.4, 0.0, 14.4), yaw: -81.0),
+        people: [
+            (who: "bek", spot: (near: Place("odd_lot"), at: (3.4, 0.0, 13.9), yaw: 98.0)),
+        ],
+        props: [
+            (model: "bench", spot: (near: Place("odd_lot"), at: (2.8, 0.0, 15.6), yaw: 0.0)),
+            (model: "nozzle", spot: (near: Place("odd_lot"), at: (2.8, 0.9, 15.6))),
+        ],
+    ),
+    "pump": (
+        way: "The heap is across the yard from Bek, behind the lift at Odd Lot.",
+        spot: (near: Place("odd_lot"), at: (-0.6, 0.0, 14.8), yaw: 90.0),
+        people: [
+            (who: "bek", spot: (near: Place("odd_lot"), at: (3.4, 0.0, 13.9), yaw: 98.0)),
+        ],
+        props: [
+            (model: "bench", spot: (near: Place("odd_lot"), at: (2.8, 0.0, 15.6), yaw: 0.0)),
+            (model: "tank", spot: (near: Place("odd_lot"), at: (2.8, 0.9, 15.6), yaw: 90.0), size: 0.5, from: 3),
+        ],
+        tasks: [
+            (text: "Scan the heap for a pump", act: Tool(Scan), spot: (near: Place("odd_lot"), at: (-4.4, 0.7, 14.4)), radius: 3.0, seconds: 3.0,
+                found: "Two dead compressors, half a bus and one pump that is still whole. The sign on the bus says CANYON AND BACK."),
+            (text: "Cut the near seam, by the lift gate", act: Tool(Cutter), spot: (near: Place("odd_lot"), at: (-4.0, 0.7, 13.7)), radius: 3.0, seconds: 5.0),
+            (text: "Go round and cut the far seam", act: Tool(Cutter), spot: (near: Place("odd_lot"), at: (-4.2, 0.7, 15.1)), radius: 3.0, seconds: 5.0,
+                found: "The casing opens as if it had been waiting. Under the bus seat there is a child's glove."),
+            (text: "Turn the pump over on Bek's bench", act: Look, spot: (near: Place("odd_lot"), at: (2.8, 0.8, 15.5)), radius: 2.2,
+                found: "It turns without a sound. Under the rust the plate says OSTRELL HEAVY, YEAR 171, the year the Patience entered service."),
+        ],
+    ),
+    "approach": (
+        way: "The Patience hangs 1.6 km off the landing deck of Odd Lot. Take off and look for the lit windows.",
+        spot: (near: Place("odd_lot"), at: (6.5, 0.0, -17.5), yaw: -48.0),
+        radio: true,
+        people: [
+            (who: "bek", spot: (near: Place("odd_lot"), at: (3.4, 0.0, 13.9), yaw: 98.0), from: 99),
+        ],
+        props: [
+            (model: "ship:patience_wreck", spot: (near: Place("odd_lot"), at: (1200.0, 100.0, -1100.0), yaw: 0.0)),
+        ],
+        tasks: [
+            (text: "Fly out to the Patience", act: Fly, spot: (near: Place("odd_lot"), at: (920.0, 140.0, -1290.0)), radius: 130.0),
+            (text: "Go slowly down her port side", act: Fly, spot: (near: Place("odd_lot"), at: (1090.0, 105.0, -1200.0)), radius: 50.0, seconds: 3.0,
+                found: "Lit windows from bow to stern, and not one lamp flickers. Nobody keeps an empty ship that neatly by accident."),
+            (text: "Hold steady off the big hole", act: Fly, spot: (near: Place("odd_lot"), at: (1105.0, 90.0, -1056.0)), radius: 35.0, seconds: 6.0,
+                found: "The plates round the hole are bent inwards. The scorching has faded, but the scrape marks of nine years of salvagers stop short of it."),
+        ],
+    ),
+    "safe": (
+        way: "The rooms aboard the Patience are at Keel Up, a wreck on Sill's ice. Land on its pad and go in by the porch.",
+        spot: (near: Place("keel_up"), at: (0.0, 0.0, -7.8), yaw: 180.0),
+        heard: 5.0,
+        people: [
+            (who: "bek", spot: (near: Place("keel_up"), at: (-1.8, 0.0, -6.4), yaw: -39.0)),
+        ],
+        props: [
+            (model: "panel", spot: (near: Place("keel_up"), at: (5.6, 0.0, 7.2), yaw: 90.0)),
+            (model: "tank", spot: (near: Place("keel_up"), at: (-5.4, 0.0, 7.4), yaw: -90.0)),
+            (model: "tank", spot: (near: Place("keel_up"), at: (2.6, 0.0, 8.9), yaw: 0.0)),
+            (model: "nozzle", spot: (near: Place("keel_up"), at: (2.9, 0.9, 12.4), yaw: 0.0)),
+            (model: "tank", spot: (near: Place("keel_up"), at: (-5.6, 0.0, -7.2), yaw: -90.0)),
+        ],
+        tasks: [
+            (text: "Shut the main valve, left of the back door", act: Look, spot: (near: Place("keel_up"), at: (5.2, 0.7, 7.2)), radius: 2.2,
+                found: "The valve ought to be stiff after nine years. It turns with two fingers, and there is fresh grease on the thread."),
+            (text: "Cap the first line, right of the back door", act: Tool(Patch), spot: (near: Place("keel_up"), at: (-5.4, 1.0, 7.4)), radius: 3.0, seconds: 5.0),
+            (text: "Cap the second line, by the back door", act: Tool(Patch), spot: (near: Place("keel_up"), at: (2.6, 1.0, 9.0)), radius: 3.0, seconds: 5.0),
+            (text: "Cap the third line, through the back door", act: Tool(Patch), spot: (near: Place("keel_up"), at: (2.9, 1.0, 12.4)), radius: 3.0, seconds: 5.0,
+                found: "The tag on this line says MAIN FEED. There is pressure in the pipe, but only the dregs. The big tanks behind it ring hollow."),
+            (text: "Cap the last line, at the front of the deck", act: Tool(Patch), spot: (near: Place("keel_up"), at: (-5.6, 1.0, -7.2)), radius: 3.0, seconds: 5.0),
+            (text: "Scan the main valve to be sure", act: Tool(Scan), spot: (near: Place("keel_up"), at: (5.2, 1.0, 7.2)), radius: 3.0, seconds: 3.0,
+                found: "No leaks. A rack beside the valve holds the wick's glass rods. They are clean amber, and none of them has been burnt."),
+        ],
+    ),
+    "plate": (
+        way: "The Patience hangs off the landing deck of Odd Lot. Her port side is the one with the hole.",
+        spot: (near: Place("odd_lot"), at: (6.5, 0.0, -17.5), yaw: -48.0),
+        radio: true,
+        people: [
+            (who: "bek", spot: (near: Place("odd_lot"), at: (3.4, 0.0, 13.9), yaw: 98.0), from: 99),
+        ],
+        props: [
+            (model: "ship:patience_wreck", spot: (near: Place("odd_lot"), at: (1200.0, 100.0, -1100.0), yaw: 0.0)),
+        ],
+        tasks: [
+            (text: "Hold steady for the plate beside the painted one", act: Fly, spot: (near: Place("odd_lot"), at: (1115.0, 88.0, -1125.0)), radius: 35.0, seconds: 8.0,
+                found: "Seven names in yellow paint beside the ladder, the lowest at knee height. Someone held a small hand steady for the last one. That plate stays."),
+            (text: "Second plate, forward along the hull", act: Fly, spot: (near: Place("odd_lot"), at: (1120.0, 94.0, -1190.0)), radius: 35.0, seconds: 8.0),
+            (text: "Third plate, near the bow", act: Fly, spot: (near: Place("odd_lot"), at: (1130.0, 105.0, -1235.0)), radius: 35.0, seconds: 8.0,
+                found: "This plate has been patched before, with a neat double weld. The date on the patch is four days before she was lost."),
+            (text: "Fourth plate, high on her side", act: Fly, spot: (near: Place("odd_lot"), at: (1135.0, 150.0, -1110.0)), radius: 35.0, seconds: 8.0),
+            (text: "Fifth plate, behind the hole", act: Fly, spot: (near: Place("odd_lot"), at: (1115.0, 100.0, -1015.0)), radius: 35.0, seconds: 8.0),
+            (text: "Last plate, by the engines", act: Fly, spot: (near: Place("odd_lot"), at: (1120.0, 98.0, -960.0)), radius: 35.0, seconds: 8.0,
+                found: "Six plates in tow. From back here the engine bells are cold and clean. There is no soot past the first year's dust."),
+        ],
+    ),
+    "warm": (
+        way: "Back aboard: the galley of the Patience is the long room at Keel Up, on Sill. Go in by the porch.",
+        spot: (near: Place("keel_up"), at: (0.0, 0.0, -7.8), yaw: 180.0),
+        heard: 5.0,
+        people: [
+            (who: "bek", spot: (near: Place("keel_up"), at: (-1.8, 0.0, -6.4), yaw: -39.0)),
+        ],
+        props: [
+            (model: "panel", spot: (near: Place("keel_up"), at: (2.8, 0.0, 9.1), yaw: 0.0)),
+            (model: "kettle", spot: (near: Place("keel_up"), at: (3.9, 0.92, -8.85), yaw: 20.0)),
+            (model: "locker", spot: (near: Place("keel_up"), at: (-4.0, 0.0, -9.1), yaw: 180.0)),
+        ],
+        tasks: [
+            (text: "Look over the fuse board at the far end", act: Tool(Scan), spot: (near: Place("keel_up"), at: (2.8, 1.2, 9.1)), radius: 3.0, seconds: 3.0,
+                found: "Every fuse is this year's. A tin below holds the dead ones, nine years of them, each wrapped in paper with a month written on it."),
+            (text: "Feel the kettle in the galley", act: Look, spot: (near: Place("keel_up"), at: (3.9, 0.8, -8.7)), radius: 2.2,
+                found: "Warm, with one cup of water left in it. The tea beside it is in date, and so is the milk powder."),
+            (text: "Look at the mugs by the way in", act: Look, spot: (near: Place("keel_up"), at: (-3.9, 0.9, -9.0)), radius: 2.2,
+                found: "A mug on every hook, handle to the right, each with a name in white enamel. One more mug stands apart on the shelf, still wet."),
+        ],
+    ),
+    "keeper": (
+        way: "The man with the kettle is at the galley table, in the long room at Keel Up on Sill.",
+        spot: (near: Place("keel_up"), at: (0.0, 0.0, -7.8), yaw: 180.0),
+        heard: 5.0,
+        people: [
+            (who: "nash", spot: (near: Place("keel_up"), at: (1.9, 0.0, -5.6), yaw: 36.0)),
+            (who: "bek", spot: (near: Place("keel_up"), at: (-1.8, 0.0, -6.4), yaw: -86.0)),
+        ],
+        props: [
+            (model: "kettle", spot: (near: Place("keel_up"), at: (0.0, 0.76, -4.4), yaw: 20.0)),
+        ],
+    ),
+    "sheets": (
+        way: "The ship's stores are behind the small door at the far end of the long room at Keel Up, on Sill.",
+        spot: (near: Place("keel_up"), at: (0.0, 0.0, 8.4), yaw: 180.0),
+        heard: 4.5,
+        people: [
+            (who: "nash", spot: (near: Place("keel_up"), at: (-1.7, 0.0, 10.2), yaw: -120.0)),
+            (who: "bek", spot: (near: Place("keel_up"), at: (1.7, 0.0, 12.3), yaw: 45.0)),
+        ],
+        props: [
+            (model: "papers", spot: (near: Place("keel_up"), at: (-3.62, 0.8, 11.4), yaw: -90.0)),
+            (model: "papers", spot: (near: Place("keel_up"), at: (3.62, 0.8, 11.2), yaw: 90.0)),
+            (model: "papers", spot: (near: Place("keel_up"), at: (2.2, 0.9, 9.9), yaw: 0.0)),
+        ],
+        tasks: [
+            (text: "Find the first fuel sheet, on the right shelf", act: Look, spot: (near: Place("keel_up"), at: (-3.6, 0.8, 11.4)), radius: 2.5,
+                found: "Fuel, received in full. Signed, L. Nash. The tank dip taken that same night is lower than the one from the morning."),
+            (text: "Find the second, on the left shelf", act: Look, spot: (near: Place("keel_up"), at: (3.6, 0.8, 11.2)), radius: 2.5,
+                found: "The second sheet was filed with the flour. Received in full, says the same tidy hand. The dip beside it says nearly empty."),
+            (text: "Scan the third, on the drum by the door", act: Tool(Scan), spot: (near: Place("keel_up"), at: (2.2, 0.95, 9.9)), radius: 3.0, seconds: 3.0,
+                found: "The third is signed too. The scan brings up what was rubbed out in the margin: ask them again tomorrow."),
+        ],
+    ),
+    "rivals": (
+        way: "Another crew is at the hull of the Patience, off Odd Lot's landing deck. Start at her stern.",
+        spot: (near: Place("odd_lot"), at: (6.5, 0.0, -17.5), yaw: -48.0),
+        radio: true,
+        people: [
+            (who: "bek", spot: (near: Place("odd_lot"), at: (3.4, 0.0, 13.9), yaw: 98.0), from: 99),
+            (who: "magda", spot: (near: Place("false_bottom"), at: (3.4, 0.0, -8.4), yaw: 90.0), from: 99),
+        ],
+        props: [
+            (model: "ship:patience_wreck", spot: (near: Place("odd_lot"), at: (1200.0, 100.0, -1100.0), yaw: 0.0)),
+            (model: "ship:pick", spot: (near: Place("odd_lot"), at: (1080.0, 95.0, -910.0), yaw: -70.0)),
+            (model: "ship:stray", spot: (near: Place("odd_lot"), at: (1070.0, 90.0, -1005.0), yaw: -90.0)),
+            (model: "ship:drudge", spot: (near: Place("odd_lot"), at: (1200.0, 110.0, -1410.0), yaw: 180.0)),
+        ],
+        tasks: [
+            (text: "Get to her stern, where the first cutter is working", act: Fly, spot: (near: Place("odd_lot"), at: (1130.0, 110.0, -915.0)), radius: 55.0,
+                found: "Three ships and no names on any of them. The nearest has already chalked a line round the reactor hatch."),
+            (text: "Get between the second cutter and the hull", act: Fly, spot: (near: Place("odd_lot"), at: (1120.0, 90.0, -1005.0)), radius: 35.0, seconds: 8.0),
+            (text: "Hold over the crew decks, so they see you there", act: Fly, spot: (near: Place("odd_lot"), at: (1200.0, 185.0, -1050.0)), radius: 40.0, seconds: 8.0),
+            (text: "Stop in front of Magda's ship, off the bow", act: Fly, spot: (near: Place("odd_lot"), at: (1200.0, 110.0, -1325.0)), radius: 40.0, seconds: 6.0,
+                found: "Her cutters go dark one after another. She has not left. She is waiting to hear what you say."),
+        ],
+        clock: 150,
+    ),
+    // The search ends at the desk, so the last page is read out there.
+    "cabin": (
+        way: "The captain's cabin is up the left-hand ladder, at the far end of the long room at Keel Up, on Sill.",
+        spot: (near: Place("keel_up"), at: (3.3, 2.5, -1.0), yaw: -90.0),
+        heard: 2.4,
+        people: [
+            (who: "bek", spot: (near: Place("keel_up"), at: (3.25, 2.5, -2.4), yaw: -168.0)),
+            (who: "nash", spot: (near: Place("keel_up"), at: (4.3, 2.5, 2.5), yaw: 14.0)),
+        ],
+        props: [
+            (model: "locker", spot: (near: Place("keel_up"), at: (4.3, 2.5, 7.8), yaw: 0.0)),
+            (model: "papers", spot: (near: Place("keel_up"), at: (4.0, 2.82, 5.1), yaw: 90.0)),
+            (model: "bench", spot: (near: Place("keel_up"), at: (4.6, 2.5, -1.2), yaw: 90.0)),
+            (model: "papers", spot: (near: Place("keel_up"), at: (4.5, 3.4, -1.0), yaw: 90.0)),
+            (model: "lamp", spot: (near: Place("keel_up"), at: (4.6, 3.4, -1.8), yaw: 90.0)),
+        ],
+        tasks: [
+            (text: "Search the captain's locker, by the ladder", act: Look, spot: (near: Place("keel_up"), at: (4.3, 3.2, 7.6)), radius: 2.2,
+                found: "Two clean shirts, a whistle and a receipt for mending the galley kettle. He paid for it himself."),
+            (text: "Look at the chart on the end bunk", act: Look, spot: (near: Place("keel_up"), at: (4.0, 2.9, 5.1)), radius: 2.2,
+                found: "The Grindstone road, in pencil. Four small crosses are strung out behind the Patience, and each has a hauler's name beside it."),
+            (text: "Read the last page of the log on the desk", act: Look, spot: (near: Place("keel_up"), at: (4.4, 3.3, -1.0)), radius: 2.2,
+                found: "The writing is steady to the last line. He signed it in full, Idris Vale, and blotted it before he closed the book."),
+        ],
+    ),
+    "ames": (
+        way: "Commander Ames is in the muster room at Ostrell Bastion: from the hangar, through the scan gate and the first door on the left.",
+        spot: (near: Place("ostrell_bastion"), at: (9.0, 0.0, -16.4), yaw: -118.0),
+        heard: 4.5,
+        people: [
+            (who: "ames", spot: (near: Place("ostrell_bastion"), at: (12.4, 0.0, -14.6), yaw: 59.0)),
+        ],
+        tasks: [
+            (text: "Read the wall of names", act: Look, spot: (near: Place("ostrell_bastion"), at: (13.6, 0.8, -16.4)), radius: 2.5,
+                found: "Thirty-five names under PATIENCE. Idris Vale is last, a hand's width below the rest. The brass round his name is worn bright from polishing."),
+        ],
+    ),
+    "choose": (
+        way: "Bek and Nash are at the galley table, in the long room at Keel Up on Sill.",
+        spot: (near: Place("keel_up"), at: (0.0, 0.0, -7.8), yaw: 180.0),
+        heard: 5.0,
+        people: [
+            (who: "nash", spot: (near: Place("keel_up"), at: (1.9, 0.0, -5.6), yaw: 36.0)),
+            (who: "bek", spot: (near: Place("keel_up"), at: (-1.8, 0.0, -6.4), yaw: -39.0)),
+        ],
+        props: [
+            (model: "kettle", spot: (near: Place("keel_up"), at: (0.0, 0.76, -4.4), yaw: 20.0)),
+        ],
+    ),
+}

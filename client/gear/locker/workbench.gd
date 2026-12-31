@@ -95,6 +95,8 @@ func refresh() -> void:
 func fill_slots() -> void:
 	if _guns.is_empty():
 		list.add_child(UiKit.wrapped("You are not carrying a gun. Take one from the rack first.", "Quiet"))
+		# Something must have focus, or a controller cannot move.
+		list.add_child(UiKit.button("Leave the bench", close))
 		return
 	for s: Dictionary in _bench(nothing)["slots"]:
 		var part: Dictionary = GearBook.part(s["part"]) if s["part"] != null else {}

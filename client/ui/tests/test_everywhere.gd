@@ -289,8 +289,9 @@ static func shelf(name: String, price: int) -> Dictionary:
 	for k: Array in [["gun", "gun_a"], ["part", "sight_a"], ["ammo", "rounds_a"], ["thrown", "thrown_a"], ["blade", "blade_a"], ["care", "dressing"],
 			["armour", "armour_a_helmet"], ["armour", "armour_a_chest"], ["armour", "armour_a_arms"], ["armour", "armour_a_legs"], ["armour", "armour_a_boots"],
 			["armour", "armour_a_pack"], ["armour", "armour_a_pressure"], ["armour", "armour_a_skin"]]:
-		rows.append({"id": k[1], "kind": k[0], "name": name, "line": name + " · 4.2 kg · Harrow", "price": price})
-	return {"target": 1, "point": "", "rows": rows, "stored": ["sight_a", "thrown_a", "armour_a_helmet"]}
+		rows.append({"id": k[1], "kind": k[0], "name": name, "line": name + " · 4.2 kg · Harrow", "price": price, "left": [null, 0, 12][rows.size() % 3]})
+	return {"target": 1, "point": "", "rows": rows, "stored": [{"id": "sight_a", "sides": null, "parts": []}, {"id": "thrown_a", "sides": null, "parts": []},
+		{"id": "armour_a_helmet", "sides": [0.2, 0.9, 1.0, 0.5], "parts": []}]}
 
 
 static func kit(name: String) -> Dictionary:
