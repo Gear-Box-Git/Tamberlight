@@ -33,6 +33,7 @@ const SMALL_REACH := [3.0, 9.0, INF, INF]        # metres beyond the room at whi
 const NEAR_MODEL := [0.6, 0.8, 1.0, 1.5]         # how far out the most detailed outside is kept
 const CABIN_SHADOWS := [0, 0, 1, 3]              # nearest cabin lamps that cast shadows
 const OUTSIDE_SHADOWS := [0, 1, 1, 2]
+const SETTLE := 10                               # looks round before rooms out of sight go dark
 const PROBES_FROM := 3                           # "lighting" level at which rooms reflect themselves
 const QUALITY := "res://ui/settings/quality.gd"
 const LAMP_SHADER := preload("lamp.gdshader")
@@ -108,7 +109,13 @@ var _shadows := 2
 var _lighting := 2
 var _probes: Array[ReflectionProbe] = []
 var _all_rooms: ReflectionProbe
-var _nearest: Timer
+var _look: Timer
+var _looks := 0
+var _plan: ShipRooms
+## Rooms the camera can see, in the order of data.rooms.
+var _in_sight := PackedByteArray()
+var _lamp_room := PackedInt32Array()
+var _make_up := PackedFloat32Array()
 var _seen := false
 
 var _turrets: Dictionary[StringName, ShipTurret] = {}
@@ -414,10 +421,48 @@ static func light_inside(node: Node, aboard: bool) -> void:
 			n.layers = INSIDE_LAYER if aboard else OUTSIDE_LAYER
 
 
+## A lamp costs something for everything within its reach, walls or not, so only rooms in sight are lit.
+## Their glowing faces stay on. From outside every room counts as in sight.
+func _show_lamp(i: int) -> void:
+	var room := _lamp_room[i]
+	var group := StringName(data.lamps[i].group)
+	_lamps[i].visible = _lights_on[group] and (group != BLINKING or _blink_lit) and (room < 0 or _in_sight[room] == 1)
+
+
+## Several times a second while aboard.
+func _look_round() -> void:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera and _aboard:
+		_looks += 1
+		if _looks > SETTLE:                       # the light of all rooms is caught first, with every lamp on
+			see_rooms_from(to_local(camera.global_position))
+	if _looks % 5 == 0:
+		_place_shadows()
+
+
+## Light the rooms in sight of a point in ship coordinates: its own, and those through doors that are not shut.
+func see_rooms_from(point: Vector3) -> void:
+	_see(_plan.seen_from(point, func(door: StringName) -> bool: return group_value(door) > 0.0))
+
+
+func _see(rooms: PackedByteArray) -> void:
+	if rooms == _in_sight:
+		return
+	_in_sight = rooms
+	var some_dark := rooms.has(0)
+	for i in _lamps.size():
+		_show_lamp(i)
+		if _lamp_room[i] >= 0:
+			_lamps[i].light_energy = data.lamps[i].energy * (_make_up[_lamp_room[i]] if some_dark else 1.0)
+	for i in _probes.size():
+		_probes[i].visible = _in_sight[i] == 1
+	_place_shadows()
+
+
 func _light(group: StringName, lit: bool) -> void:
 	for i in _lamps.size():
 		if data.lamps[i].group == group:
-			_lamps[i].visible = lit
+			_show_lamp(i)
 			if i < MAX_LAMPS:
 				_lamp_levels[i] = 1.0 if lit else 0.0
 	for f in _lamp_faces:
@@ -497,6 +542,7 @@ func _place_probes() -> void:
 	if wanted:
 		for r in data.rooms:
 			_probes.append(_probe("Probe_" + String(r.name), AABB(r.min, r.max - r.min)))
+			_probes[-1].visible = _in_sight[_probes.size() - 1] == 1
 
 
 func _probe(called: String, box: AABB) -> ReflectionProbe:
@@ -542,11 +588,15 @@ func set_aboard(aboard: bool) -> void:
 		g.set_instance_shader_parameter(&"clear", 1.0 if aboard else 0.0)
 	_place_shadows()
 	_place_probes()
-	_nearest.autostart = _aboard and CABIN_SHADOWS[_shadows] > 0      # for when it is not in the tree yet
-	if not _nearest.autostart:
-		_nearest.stop()
-	elif _nearest.is_inside_tree() and _nearest.is_stopped():
-		_nearest.start()
+	_look.autostart = _aboard                 # for when it is not in the tree yet
+	if not _aboard:
+		_look.stop()
+		var all := _in_sight.duplicate()
+		all.fill(1)
+		_looks = 0
+		_see(all)
+	elif _look.is_inside_tree() and _look.is_stopped():
+		_look.start()
 
 
 func is_aboard() -> bool:
@@ -659,6 +709,9 @@ func _build_engines() -> void:
 
 
 func _build_lamps() -> void:
+	_plan = ShipRooms.new(data)
+	_in_sight.resize(data.rooms.size())
+	_in_sight.fill(1)
 	_lamp_levels.resize(MAX_LAMPS)
 	for i in data.lamps.size():
 		var d := data.lamps[i]
@@ -684,11 +737,18 @@ func _build_lamps() -> void:
 		l.distance_fade_shadow = l.distance_fade_begin * 0.5
 		add_child(l)
 		_lamps.append(l)
+		_lamp_room.append(_plan.room_of(d.pos) if inside else -1)
 		_lights_on[StringName(d.group)] = (inside and d.group != ALARM) or _lights_on.get(StringName(d.group), false)
-	_nearest = Timer.new()                    # follows the camera from room to room
-	_nearest.wait_time = 0.5
-	_nearest.timeout.connect(_place_shadows)
-	add_child(_nearest)
+	# alarm lamps are seldom on, so they neither give nor need any
+	var homes := _lamp_room.duplicate()
+	for i in homes.size():
+		if data.lamps[i].group == ALARM:
+			homes[i] = -1
+	_make_up = _plan.make_up(data.lamps, homes)
+	_look = Timer.new()                       # follows the camera from room to room
+	_look.wait_time = 0.1
+	_look.timeout.connect(_look_round)
+	add_child(_look)
 	if _lights_on.has(BLINKING):
 		_blink = Timer.new()
 		_blink.one_shot = true

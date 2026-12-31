@@ -108,7 +108,7 @@ func _all() -> void:
 		return
 	m.free()
 	for t: Callable in [_parts_exist, _no_scale, _poses, _sweeps, _open_and_back, _turrets, _nose_forward, _gear, _doors,
-			_visible_glides, _covers, _engines, _lamps, _screens, _draw_ranges, _quality, _own_hull, _heat, _rooms, _no_leaks]:
+			_visible_glides, _covers, _engines, _lamps, _sight, _screens, _draw_ranges, _quality, _own_hull, _heat, _rooms, _no_leaks]:
 		m = ShipModel.create(_ship)
 		t.call(m)
 		m.free()
@@ -503,6 +503,43 @@ func _lamps(m: ShipModel) -> void:
 			for on: bool in [true, false]:
 				m.set_lights(l.group, on)
 				_ok(n.visible == on, "%s does not switch" % l.name)
+
+
+## Only rooms in sight are lit, everything a person sees is, and few lamps reach any one spot.
+func _sight(m: ShipModel) -> void:
+	m.set_aboard(true)
+	var rooms := m.data.rooms
+	var spots := 0
+	var reached := 0
+	for r in rooms:
+		for i in 27:
+			var at: Vector3 = r.min + (r.max - r.min) * (Vector3(i % 3, i / 3 % 3, i / 9) * 0.45 + Vector3.ONE * 0.05)
+			m.see_rooms_from(at)
+			spots += 1
+			for l: Dictionary in _json.lamps:
+				var n := m.find_child(l.name, false, false) as Light3D
+				if n.light_cull_mask != ShipModel.INSIDE_LAYER or l.group == "alarm":
+					continue
+				if m.data.room_at(n.position) == r.name:
+					_ok(n.visible, "%s is dark with someone in the %s" % [l.name, r.name])
+				reached += int(n.visible and n.position.distance_to(at) < l.range)
+	var mean := float(reached) / maxi(spots, 1)
+	_ok(mean < 8.0, "%.1f lamps reach the usual spot, which is slow: shorten them" % mean)
+	for d in m.data.doors:
+		var from: Dictionary = m.data.room(d.joins[0])
+		var to: Dictionary = m.data.room(d.joins[1])
+		if from.is_empty() or to.is_empty():
+			continue
+		m.set_group(d.group, 0.05)
+		m.see_rooms_from((from.min + from.max) / 2)
+		for l: Dictionary in _json.lamps:
+			var n := m.find_child(l.name, false, false) as Light3D
+			if l.group != "alarm" and m.data.room_at(n.position) == to.name:
+				_ok(n.visible, "%s is dark through the open %s" % [l.name, d.name])
+		m.set_group(d.group, 0.0)
+	m.see_rooms_from(Vector3(0, 500, 0))
+	for l: Dictionary in _json.lamps:
+		_ok((m.find_child(l.name, false, false) as Light3D).visible == (m._lights_on[StringName(l.group)]), "%s is wrong seen from outside" % l.name)
 
 
 func _screens(m: ShipModel) -> void:
