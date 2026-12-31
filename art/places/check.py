@@ -7,6 +7,7 @@ Also lists open drops of more than 3 m that a player could walk off.
 """
 import collections
 import json
+import os
 import sys
 
 import numpy as np
@@ -49,11 +50,23 @@ def columns(boxes):
     return out
 
 
-def walk(name, out=OUT, verbose=True):
+def tern(at, yaw, shipfile=os.path.join(OUT, "../ships/tern/tern.json")):
+    """Walkable boxes of a parked Tern with its outside doors open. `at` is the floor below it."""
+    with open(shipfile) as f:
+        d = json.load(f)
+    c, s = np.cos(np.radians(yaw)), np.sin(np.radians(yaw))
+    r = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+    up = np.asarray(at, float) - [0, d["ground"], 0]
+    return [(r @ b["pos"] + up, np.array(b["half"]), r @ rot(b["quat"])) for b in d["solids"] if b["when"] != "shut"]
+
+
+def walk(name, out=OUT, verbose=True, extra=(), goals=(), body=BODY):
+    """`extra` adds solid boxes, `goals` adds (name, position, reach) that must be reachable, and
+    `body` is the walker's half width in cells: 1 for a person, 2 for someone carrying a crate."""
     with open(f"{out}/{name}.json") as f:
         d = json.load(f)
     pts = {p["name"]: p for p in d["points"]}
-    boxes = []
+    boxes = list(extra)
     for c in d["colliders"]:
         at, half, r = np.array(c["at"]), np.array(c["half"]), rot(c["rot"])
         p = pts.get(c["point"])
@@ -65,8 +78,8 @@ def walk(name, out=OUT, verbose=True):
     col = columns(boxes)
 
     def clear(c, y):
-        for i in range(-BODY, BODY + 1):
-            for k in range(-BODY, BODY + 1):
+        for i in range(-body, body + 1):
+            for k in range(-body, body + 1):
                 for lo, hi in col.get((c[0] + i, c[1] + k), ()):
                     if lo < y + HEAD and hi > y + STEP + 0.02:
                         return False
@@ -129,14 +142,15 @@ def walk(name, out=OUT, verbose=True):
     for (c, y) in seen:
         near[c].append(y)
 
-    def reached(at, reach):
+    def reached(at, reach, below=2.0):
         n = int(reach / CELL)
         c0 = (round(at[0] / CELL), round(at[2] / CELL))
-        return any(-2.0 < y - at[1] < 0.8 for i in range(-n, n + 1) for k in range(-n, n + 1) if i * i + k * k <= n * n
+        return any(-below < y - at[1] < 0.8 for i in range(-n, n + 1) for k in range(-n, n + 1) if i * i + k * k <= n * n
                    for y in near.get((c0[0] + i, c0[1] + k), ()))
 
     bad = [f"spawn {s['name']} unreachable" for s in d["spawns"] if not reached(s["at"], 0.6)]
     bad += [f"point {p['name']} unreachable" for p in d["points"] if not reached(p["at"], p["radius"])]
+    bad += [f"{n} unreachable" for n, at, reach in goals if not reached(at, reach, 0.5)]  # on that floor, not under it
     if not start:
         bad.insert(0, "first spawn has no floor")
     if verbose:
