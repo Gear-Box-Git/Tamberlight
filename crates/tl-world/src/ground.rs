@@ -5,6 +5,7 @@
 use crate::data::GroundKind;
 use crate::noise::{hash, lerp, noise, smoothstep};
 use glam::DVec3;
+use std::sync::OnceLock;
 
 /// Degrees to a unit direction. +Y is north, longitude grows eastward from +X.
 pub fn direction(lat: f64, lon: f64) -> DVec3 {
@@ -87,6 +88,45 @@ pub mod vantry {
         spurs - wild * 420.0 * valley(side, z, 1_300.0, 73)
     }
 
+    /// Gullies that split the wall across from the pads, where the city leaves gaps: the middle of the
+    /// gap, how deep it is cut, and how wide.
+    pub(super) const GULLIES: [(f64, f64, f64); 4] = [(150.0, 0.94, 37.0), (-290.0, 1.0, 43.0), (790.0, 0.97, 41.0), (-530.0, 0.7, 34.0)];
+    /// Everything a gully changes is this near its middle. Track G builds nothing in there.
+    pub const GAP: f64 = 40.0;
+    /// Where a full gully's bed lies, like `PROFILE`.
+    const BED: [(f64, f64); 9] = [
+        (150.0, -160.0), (195.0, -139.0), (262.0, -108.0), (300.0, -74.0), (345.0, -58.0),
+        (400.0, -4.0), (470.0, 34.0), (600.0, 108.0), (780.0, RIM),
+    ];
+
+    /// Height and steepness of the wall after the gullies are cut into it, how much of it is gully, and
+    /// how much is loose rubble on its bed and at its foot.
+    pub(super) fn cut(side: f64, z: f64, off: f64, (y, slope): (f64, f64)) -> (f64, f64, f64, f64) {
+        let near = GULLIES.iter().find(|g| (z - g.0).abs() < GAP);
+        let Some((middle, deep, wide)) = near.filter(|_| side < 0.0 && (150.0..780.0).contains(&off)) else { return (y, slope, 0.0, 0.0) };
+        let q = DVec3::new(off, middle * 10.0, 0.0);
+        // It winds, and spurs stand out from its sides, not across from each other.
+        let away = z - middle - 9.0 * noise(q / 95.0, 80) - 4.0 * noise(q / 34.0, 81);
+        let bank = DVec3::new(0.0, 0.0, 700.0 * away.signum());
+        let spur = 0.34 * noise((q + bank) / 47.0, 82) + 0.26 * noise((q + bank) / 17.0, 83);
+        let half = wide * lerp(0.7, 1.0, smoothstep(190.0, 330.0, off)) * (1.0 + spur);
+        let edge = 1.0 - smoothstep(GAP - 7.0, GAP, (z - middle).abs());
+        let t = edge * (1.0 - smoothstep(0.2, 1.0, away.abs() / half));
+        let i = BED.iter().rposition(|b| off >= b.0).unwrap_or(0).min(BED.len() - 2);
+        let ((d0, y0), (d1, y1)) = (BED[i], BED[i + 1]);
+        // Dry falls: the bed goes up in steps of its own, softly.
+        let bed = lerp(y0, y1, (off - d0) / (d1 - d0)) + 9.0 * noise(q / 38.0, 84);
+        let bed = lerp(y, bed.min(y), *deep);
+        // Hard layers make steps in its sides.
+        let cut = (y - bed) * lerp(t, ledges(t, 4.0), 0.6);
+        // Rubble spills out over the lowest shelf.
+        let (from, out) = (DVec3::new(off - 201.0, away, 0.0).length(), smoothstep(150.0, 160.0, off) * edge);
+        let fan = out * (18.0 * deep * (1.0 - from / 46.0) + 2.5 * noise(DVec3::new(off, z, 0.0) / 9.0, 85)).max(0.0) * (1.0 - smoothstep(207.0, 225.0, off));
+        let rubble = smoothstep(0.5, 3.0, fan).max(edge * (1.0 - smoothstep(0.1, 0.3, away.abs() / half + 0.12 * noise(q / 23.0, 86))));
+        let top = y - cut;
+        (top.max(PROFILE[4].1.min(y) + fan), lerp(slope, 0.9, t.min(4.0 * t * (1.0 - t) + 0.45)), t, rubble)
+    }
+
     /// Height of the crags that stand on the rim behind the city, and how much of them is bare rock.
     pub(super) fn crags(side: f64, z: f64, off: f64) -> (f64, f64) {
         // Not where Rimwatch stands, and running out to the north.
@@ -98,6 +138,9 @@ pub mod vantry {
         // The eastern ones are lower, or they would keep the morning sun off the pads.
         let tall = if side > 0.0 { 165.0 } else { 110.0 } * (0.8 + 0.5 * noise(q / 700.0, 74) + 0.2 * noise(q / 170.0, 75));
         let front = 0.0f64.max(80.0 + 85.0 * noise(q / 330.0, 76) + 30.0 * noise(q / 85.0, 77) + 150.0 * valley(side, z, 520.0, 78)) + BUILT.0 + 15.0;
+        // They step back from the heads of the gullies, or those would not show against the sky.
+        let gap = GULLIES.iter().filter(|_| side < 0.0).map(|g| 1.0 - smoothstep(24.0, 95.0, (z - g.0).abs())).fold(0.0, f64::max);
+        let front = front + 260.0 * gap;
         let t = ((off - front) / 110.0).clamp(0.0, 1.0);
         let back = 1.0 - smoothstep(900.0, 1_700.0, off);
         (along * tall * ledges(t, 3.0) * back, along * smoothstep(0.0, 0.1, t) * (1.0 - smoothstep(0.85, 1.0, t)))
@@ -151,6 +194,99 @@ fn ledges(t: f64, steps: f64) -> f64 {
     (s.floor() + 0.22 * f + 0.78 * smoothstep(0.55, 0.95, f)) / steps
 }
 
+/// Where people have built or work: every site, cave mouth and Vantry. The broken country below
+/// stays away from them, so their ground is what it was when they were placed.
+fn settled(kind: GroundKind) -> &'static [DVec3] {
+    static ALL: OnceLock<[Vec<DVec3>; 3]> = OnceLock::new();
+    &ALL.get_or_init(|| {
+        let mut all: [Vec<DVec3>; 3] = Default::default();
+        for (body, lat, lon) in crate::system::settled().into_iter().chain(crate::cave::settled()) {
+            let k = match body {
+                crate::body::ORU => 0,
+                crate::body::SILL => 1,
+                crate::body::HALE => 2,
+                _ => continue,
+            };
+            all[k].push(direction(lat, lon));
+        }
+        all
+    })[kind as usize]
+}
+
+/// Nothing new within the first distance of a settled place, everything beyond the second. Metres.
+const CALM: (f64, f64) = (2_000.0, 3_500.0);
+
+/// How much of the broken country may show: exactly 0 around settled places, 1 in the open.
+fn open(kind: GroundKind, radius: f64, dir: DVec3) -> f64 {
+    let near = settled(kind).iter().map(|s| s.distance_squared(dir)).fold(f64::MAX, f64::min);
+    smoothstep(CALM.0, CALM.1, near.sqrt() * radius)
+}
+
+/// Benches and cliffs: a height looked up in a table of (share of the rise, metres), and whether
+/// the place is on one of the steep parts.
+fn benches(table: &[(f64, f64)], t: f64) -> (f64, f64) {
+    let k = table.partition_point(|b| b.0 <= t);
+    if k == 0 || k == table.len() {
+        return (table[k.min(table.len() - 1)].1, 0.0);
+    }
+    let ((t0, h0), (t1, h1)) = (table[k - 1], table[k]);
+    let f = (t - t0) / (t1 - t0);
+    let steep = if (h1 - h0) / (t1 - t0) > 200.0 { (0.3 + 3.0 * f.min(1.0 - f)).min(1.0) } else { 0.0 };
+    (lerp(h0, h1, f), steep)
+}
+
+/// Ragged edges for cliffs: sharp spurs with rounded bays between them, about -1..=1.
+fn spurs(p: DVec3, d: Detail, wavelength: f64, seed: u32) -> f64 {
+    // Kept twice as far off as other detail: a cliff must not move when its ground is replaced.
+    let d = Detail { spacing: d.spacing * 0.5 };
+    let bay = |k: f64, seed| 0.5 - 2.0 * d.octave(p, wavelength * k, seed).abs();
+    bay(1.0, seed) + 0.4 * bay(0.31, seed + 1) + 0.12 * d.octave(p, wavelength * 0.11, seed + 2)
+}
+
+/// Sandstone in broken benches, with isolated buttes where the top layers are left, and dry washes
+/// between them. Gives the height to add, bare rock, and how much of the country it takes up.
+fn benchland(p: DVec3, d: Detail, room: f64) -> (f64, f64, f64) {
+    const LAYERS: [(f64, f64); 10] =
+        [(0.28, 0.0), (0.3, 7.0), (0.42, 10.0), (0.445, 23.0), (0.56, 27.0), (0.59, 44.0), (0.7, 48.0), (0.735, 68.0), (0.8, 70.0), (0.83, 82.0)];
+    let part = room * smoothstep(0.06, 0.2, noise(p / 7_000.0, 90));
+    if part == 0.0 {
+        return (0.0, 0.0, 0.0);
+    }
+    let rough = 0.065 * spurs(p, d, 130.0, 96);
+    let bend = d.octave(p, 360.0, 92);
+    let t = 0.4 + 0.9 * d.octave(p, 1_100.0, 91) + 0.4 * bend + rough;
+    let (cliffs, steep) = benches(&LAYERS, t);
+    // Cliffs run out into plain slopes here and there.
+    let sharp = smoothstep(-0.42, -0.12, bend);
+    let (rise, steep) = (lerp(150.0 * (t - 0.28).clamp(0.0, 0.55), cliffs, sharp), steep * sharp);
+    let line = (d.octave(p, 1_500.0, 95) + 0.8 * rough).abs();
+    let wash = 1.0 - smoothstep(0.02, 0.042, line);
+    (part * (rise - 15.0 * wash), part * steep.max((4.0 * wash * (1.0 - wash)).min(1.0)), part)
+}
+
+/// Ice broken into tilted slabs with a sharp step at the upper edge, pushed into ridges and split by
+/// narrow cracks where the two noises are 0. Gives the height to add and how much of it is bare broken ice.
+fn broken_ice(p: DVec3, d: Detail, room: f64, push: f64, line: f64) -> (f64, f64) {
+    let part = room * smoothstep(0.08, 0.22, noise(p / 6_000.0, 150));
+    if part == 0.0 {
+        return (0.0, 0.0);
+    }
+    let rough = spurs(p, d, 120.0, 156);
+    // A saw: a long gentle rise, then a drop within a few metres.
+    let slab = |t: f64| -> (f64, f64) {
+        let f = t - t.floor();
+        if f < 0.89 { (f / 0.89, 0.0) } else { ((1.0 - f) / 0.11, (0.3 + 27.0 * (1.0 - f).min(f - 0.89)).min(1.0)) }
+    };
+    let broad = d.octave(p, 900.0, 151);
+    let (a, a_edge) = slab(3.2 * broad + 0.2 * rough);
+    let (b, b_edge) = slab(2.0 * d.octave(p, 420.0, 152) - 0.2 * rough);
+    let ridge = (1.0 - 4.0 * push.abs()).max(0.0).powi(2);
+    let crack = 1.0 - smoothstep(0.012, 0.03, (line + 0.05 * rough).abs());
+    let tall = 0.6 + 1.3 * (broad + 0.2).clamp(0.0, 0.8);
+    let h = tall * (11.0 * a + 7.0 * b) + ridge * (14.0 + 16.0 * b) - 12.0 * crack;
+    (part * h, part * a_edge.max(b_edge).max(0.7 * ridge).max(crack))
+}
+
 fn oru(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
     let p = dir * radius;
     let broad = d.fbm(p, 90_000.0, 3, 10);
@@ -179,8 +315,9 @@ fn oru(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
         rock = rock.max(fade * (4.0 * wide * (1.0 - wide)).min(1.0));
     }
 
-    // How much of the small stuff below to keep.
+    // How much of the small stuff below to keep, and of the broken country.
     let mut loose = 1.0;
+    let mut room = open(GroundKind::Oru, radius, dir) * (1.0 - salt) * (1.0 - wide);
     let up = direction(vantry::LAT, vantry::LON);
     if dir.dot(up) > (60_000.0 / radius).cos() {
         let (east, north) = compass(up);
@@ -200,6 +337,9 @@ fn oru(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
         h = lerp(h, plateau + 2_700.0 * peaks, near.max(north_end));
         rock *= 1.0 - near;
         rock = rock.max(smoothstep(0.03, 0.15, peaks));
+        // Clear of the canyon and of the peaks at its end.
+        let along = 1.0 - smoothstep(42_000.0, 46_000.0, z.abs());
+        room *= (1.0 - along * (1.0 - smoothstep(2_200.0, 3_600.0, off))) * (1.0 - north_end) * smoothstep(6_000.0, 9_000.0, away);
         salt *= 1.0 - near;
         dunes *= 1.0 - near;
 
@@ -213,26 +353,34 @@ fn oru(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
             // Beyond the built-up part the walls get ragged.
             let wild = smoothstep(1_100.0, 2_200.0, z.abs());
             let rough = wild * (90.0 * d.octave(p, 520.0, 52) + 38.0 * d.octave(p, 150.0, 53) + 12.0 * d.octave(p, 45.0, 54));
-            let (mut y, mut slope) = (0.0, 0.0);
+            let (mut y, mut slope, mut gully, mut rubble) = (0.0, 0.0, 0.0, 0.0);
             for _ in 0..2 {
                 let reach = lerp(radius, (level + y) / dir.dot(up), flat);
                 let (x, z) = (-dir.dot(east) * reach, dir.dot(north) * reach);
                 let across = x - vantry::middle(z);
                 let off = across.abs();
-                (y, slope) = vantry::profile((off + rough * smoothstep(60.0, 200.0, off) + vantry::bent(across.signum(), z, off)).max(0.0));
+                let plain = vantry::profile((off + rough * smoothstep(60.0, 200.0, off) + vantry::bent(across.signum(), z, off)).max(0.0));
+                (y, slope, gully, rubble) = vantry::cut(across.signum(), z, off, plain);
             }
             let steep = smoothstep(0.3, 1.0, slope);
             let on_plane = (level + y) / dir.dot(up) - radius;
             let carved = lerp(vantry::ELEVATION + y, on_plane, flat);
             let inside = fade * (1.0 - smoothstep(600.0, 1_100.0, off));
             h = lerp(h, carved, inside);
-            rock = rock.max(inside * smoothstep(0.12, 0.6, slope));
+            rock = rock.max(inside * smoothstep(0.12, 0.6, slope)) * (1.0 - 0.75 * rubble);
             // Terraces stay smooth where people build. Cliffs keep their crags, except by the pad.
             let pad = 1.0 - smoothstep(130.0, 220.0, z.abs());
-            loose = 1.0 - inside * (1.0 - wild) * (1.0 - steep * (1.0 - pad));
+            loose = 1.0 - inside * (1.0 - wild) * (1.0 - (steep * (1.0 - pad)).max(gully).max(0.6 * rubble));
         }
         h += crags;
         rock = rock.max(bare);
+    }
+
+    if room > 0.0 {
+        let (rise, bare, part) = benchland(p, d, room * (1.0 - 0.7 * rock));
+        h += rise;
+        rock = rock.max(bare);
+        dunes *= 1.0 - part;
     }
 
     // Small shapes everywhere.
@@ -277,6 +425,24 @@ pub(crate) fn crater(away: f64, wide: f64) -> f64 {
     bowl.max(-0.16) * wide
 }
 
+/// What time has done to a larger crater: its wall has slid down in terraces and lumps of what was
+/// thrown out lie around the rim. Added to `crater`; `uneven` and `lumps` are noise.
+fn slumps(away: f64, wide: f64, uneven: f64, lumps: f64) -> f64 {
+    let size = smoothstep(90.0, 160.0, wide);
+    if away >= 1.0 {
+        let thrown = smoothstep(1.0, 1.12, away) * (1.0 - smoothstep(1.35, 1.9, away));
+        return size * thrown * (0.05 * wide).min(13.0) * smoothstep(0.35, 0.75, lumps);
+    }
+    let deep = 0.21 * wide;
+    let steps = (deep / 15.0).clamp(2.0, 60.0).floor();
+    let t = (crater(away, wide) / deep + 0.16 / 0.21).clamp(0.0, 1.0);
+    // Uneven, or the terraces would be rings drawn with a compass.
+    let s = (t * steps + 1.6 * uneven).max(0.0);
+    let f = s - s.floor();
+    let shelf = if f < 0.7 { 0.12 * f / 0.7 } else { 0.12 + 0.88 * (f - 0.7) / 0.3 };
+    size * smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.9, 1.0, away)) * (shelf - f) * deep / steps
+}
+
 /// Ice: plains, crevasses, a frozen sea and geyser cones. `salt` means bare clear ice.
 fn sill(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
     let p = dir * radius;
@@ -285,7 +451,8 @@ fn sill(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
     let mut h = lerp(broad.max(-0.05) * 1_300.0 + 160.0 * d.fbm(p, 6_000.0, 4, 120), -90.0, sea);
 
     // Slabs pushed up along pressure ridges.
-    let ridge = 1.0 - (d.octave(p, 2_600.0, 130) * 3.2).abs().min(1.0);
+    let push = d.octave(p, 2_600.0, 130);
+    let ridge = 1.0 - (push * 3.2).abs().min(1.0);
     h += 34.0 * ridge.powi(6) * sea;
     // Crevasses: long, narrow, in bundles.
     let field = smoothstep(0.05, 0.3, noise(p / 24_000.0, 131)) * (1.0 - sea);
@@ -303,12 +470,15 @@ fn sill(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
         0.0
     };
     h += cones;
+    let room = open(GroundKind::Sill, radius, dir) * (1.0 - vents) * (1.0 - split);
+    let (broken, bare) = if room > 0.0 { broken_ice(p, d, room, push, line) } else { (0.0, 0.0) };
+    h += broken;
     // Broken blocks and wind-cut snow.
     let blocks = smoothstep(0.1, 0.4, noise(p / 5_000.0, 135));
     h += blocks * 7.0 * ledges((0.5 + d.octave(p, 46.0, 136)).clamp(0.0, 1.0), 3.0) * lerp(1.0, 0.4, sea);
     h += 1.6 * d.octave(p, 70.0, 137) + 0.5 * d.octave(p * DVec3::new(1.0, 1.0, 3.0), 22.0, 138) + 0.15 * d.octave(p, 7.0, 139);
 
-    let rock = (split.max(blocks * 0.5) + 0.6 * ridge.powi(6) * sea).min(1.0);
+    let rock = (split.max(blocks * 0.5).max(0.8 * bare) + 0.6 * ridge.powi(6) * sea).min(1.0);
     let salt = sea * smoothstep(-0.1, 0.25, noise(p / 3_000.0, 141)) * (1.0 - rock);
     let tone = (0.5 + 0.5 * noise(p / 18_000.0, 142) + 0.3 * d.octave(p, 2_000.0, 143)).clamp(0.0, 1.0);
     (h, Cover { sand: 1.0 - rock, rock, salt, scrub: 0.0, tone })
@@ -318,17 +488,32 @@ fn sill(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
 fn hale(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
     let p = dir * radius;
     let mut h = d.fbm(p, 45_000.0, 4, 210) * 1_500.0 + 130.0 * d.fbm(p, 4_000.0, 4, 220);
+    let room = open(GroundKind::Hale, radius, dir);
+    // Most of it lies in patches, with calm ground to set down on between them.
+    let part = if room > 0.0 { room * smoothstep(0.07, 0.21, noise(p / 5_500.0, 332)) } else { 0.0 };
+    let (uneven, lumps) = if room > 0.0 { (d.octave(p, 240.0, 330) + 0.25 * spurs(p, d, 90.0, 334), 0.5 + 0.8 * d.octave(p, 65.0, 331)) } else { (0.0, 0.0) };
     for (k, size) in [26_000.0, 7_000.0, 1_900.0, 420.0, 95.0].into_iter().enumerate() {
         if size * 0.12 > d.spacing {
-            h += scattered(p, radius, size, 230 + 10 * k as u32, 0.75, |a, wide, _| crater(a, wide));
+            h += scattered(p, radius, size, 230 + 10 * k as u32, 0.75, |a, wide, _| {
+                let aged = room > 0.0 && wide > 90.0 && a < 1.9;
+                crater(a, wide) + if aged { lerp(part, room, smoothstep(250.0, 600.0, wide)) * slumps(a, wide, uneven, lumps * part) } else { 0.0 }
+            });
         }
     }
+    // Low scarps where the crust has cracked and dropped, some of them the edges of old diggings.
+    const SCARPS: [(f64, f64); 8] = [(0.3, 0.0), (0.32, 9.0), (0.45, 11.0), (0.475, 25.0), (0.6, 27.0), (0.62, 36.0), (0.74, 38.0), (0.765, 52.0)];
+    let mut bare = 0.0;
+    if part > 0.0 {
+        let (rise, steep) = benches(&SCARPS, 0.4 + 0.9 * d.octave(p, 950.0, 333) + 0.16 * uneven + 0.03 * lumps);
+        h += part * rise;
+        bare = 0.7 * part * steep;
+    }
     let worked = smoothstep(0.0, 0.2, noise(p / 33_000.0, 290));
-    let mut cut = 0.0;
+    let mut cut = bare;
     if worked > 0.0 {
         let pit = scattered(p, radius, 9_000.0, 300, 0.6, |a, _, _| 1.0 - smoothstep(0.35, 1.0, a)).min(1.0);
         h -= worked * 520.0 * ledges(pit, 9.0);
-        cut = worked * (4.0 * pit * (1.0 - pit)).min(1.0);
+        cut = (worked * (4.0 * pit * (1.0 - pit)).min(1.0)).max(bare);
         if d.spacing < 200.0 {
             let heaps = scattered(p, radius, 1_300.0, 310, 0.5, |a, wide, _| 0.3 * wide * (1.0 - a).max(0.0));
             h += worked * (1.0 - pit) * heaps.min(95.0);
@@ -345,7 +530,12 @@ mod canyon_tests {
 
     #[test]
     fn the_wild_shapes_of_the_canyon_stay_clear_of_everything_built() {
-        let same = |side: f64, z: f64, off: f64| bent(side, z, off) == 0.0 && crags(side, z, off).0 == 0.0;
+        let plain = |side: f64, z: f64, off: f64| {
+            let p = profile(off);
+            cut(side, z, off, p) == (p.0, p.1, 0.0, 0.0)
+        };
+        let gap = |side: f64, z: f64| side < 0.0 && GULLIES.iter().any(|g| (z - g.0).abs() < GAP);
+        let same = |side: f64, z: f64, off: f64| bent(side, z, off) == 0.0 && crags(side, z, off).0 == 0.0 && (gap(side, z) || plain(side, z, off));
         for side in [-1.0, 1.0] {
             for z in (-BUILT.1 as i32..=BUILT.1 as i32).step_by(7) {
                 for off in (141..=BUILT.0 as i32).step_by(3) {
@@ -369,5 +559,87 @@ mod canyon_tests {
             }
         }
         assert!(seen > 900, "only {seen} pieces read");
+    }
+
+    #[test]
+    fn the_gullies_are_deep_and_open_to_the_sky() {
+        for (z, ..) in GULLIES {
+            let depth = |off: f64| {
+                let lowest = (-25..=25).map(|k| cut(-1.0, z + f64::from(k), off, profile(off)).0).fold(f64::MAX, f64::min);
+                profile(off).0 - lowest
+            };
+            assert!(depth(290.0) > 25.0 && depth(360.0) > 60.0 && depth(480.0) > 60.0, "at {z}: {:.0}, {:.0} and {:.0} m", depth(290.0), depth(360.0), depth(480.0));
+            // Rubble lies at its foot, and both ends join the wall without a step.
+            assert!(depth(190.0) < -3.0, "at {z}: {:.0} m", depth(190.0));
+            assert!(depth(151.0).abs() < 3.0 && depth(779.0).abs() < 3.0, "at {z}: {:.1} and {:.1} m", depth(151.0), depth(779.0));
+        }
+    }
+}
+
+#[cfg(test)]
+mod open_tests {
+    use super::*;
+
+    const MOONS: [(GroundKind, f64); 3] = [(GroundKind::Oru, 200_000.0), (GroundKind::Sill, 125_000.0), (GroundKind::Hale, 90_000.0)];
+
+    /// Evenly spread directions.
+    fn spread(n: usize) -> impl Iterator<Item = DVec3> {
+        (0..n).map(move |k| {
+            let y = 1.0 - (k as f64 + 0.5) * 2.0 / n as f64;
+            let (s, c) = (k as f64 * 2.399963).sin_cos();
+            DVec3::new((1.0 - y * y).sqrt() * c, y, (1.0 - y * y).sqrt() * s)
+        })
+    }
+
+    #[test]
+    fn broken_country_keeps_clear_of_everything_built() {
+        assert_eq!(MOONS.map(|(k, _)| settled(k).len() > 10), [true; 3], "sites, caves and Vantry are known");
+        for (kind, r) in MOONS {
+            for &up in settled(kind) {
+                let (east, north) = compass(up);
+                for k in 0..200 {
+                    let (s, c) = (f64::from(k) * 2.399963).sin_cos();
+                    let away = 1_950.0 * (f64::from(k) / 199.0).sqrt();
+                    let dir = (up * r + (east * c + north * s) * away).normalize();
+                    assert_eq!(open(kind, r, dir), 0.0, "{kind:?}: {away:.0} m from {up}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_ground_people_built_on_is_what_it_was() {
+        let mut seen = 0;
+        for line in include_str!("../tests/ground_before.txt").lines().filter(|l| !l.starts_with('#')) {
+            let mut words = line.split(' ');
+            let name = words.next().unwrap();
+            let [lat, lon, was] = [(); 3].map(|()| words.next().unwrap().parse::<f64>().unwrap());
+            let (kind, r) = *MOONS.iter().find(|m| format!("{:?}", m.0) == name).unwrap();
+            let h = height(kind, r, direction(lat, lon));
+            assert!((h - was).abs() < 1e-3, "{name} {lat}, {lon}: {h:.4}, not {was}");
+            seen += 1;
+        }
+        assert_eq!(seen, 95);
+    }
+
+    #[test]
+    fn open_country_has_cliffs_and_plenty_of_calm_ground_between() {
+        for (kind, r) in MOONS {
+            let (mut cliffs, mut calm, mut all) = (0, 0, 0);
+            for up in spread(400) {
+                let (east, _) = compass(up);
+                // Along 2 km, as a low flight sees it.
+                let line: Vec<f64> = (0..=250).map(|k| height(kind, r, (up * r + east * f64::from(k) * 8.0).normalize())).collect();
+                all += 1;
+                cliffs += usize::from(line.windows(2).any(|w| (w[1] - w[0]).abs() > 5.5));
+                // A hundred metres in a row to set down on, no steeper than one in eight.
+                calm += usize::from(line.windows(13).any(|w| w.windows(2).all(|w| (w[1] - w[0]).abs() < 1.0)));
+            }
+            let (cliffs, calm) = (cliffs as f64 / f64::from(all), calm as f64 / f64::from(all));
+            println!("{kind:?}: cliffs in {cliffs:.2}, room to land in {calm:.2}");
+            assert!(cliffs > 0.4, "{kind:?}: cliffs in {cliffs:.2} of the places");
+            // Hale was full of craters before, and had 0.94.
+            assert!(calm > if kind == GroundKind::Hale { 0.7 } else { 0.9 }, "{kind:?}: room to land in {calm:.2} of the places");
+        }
     }
 }

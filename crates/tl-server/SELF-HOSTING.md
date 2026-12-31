@@ -6,7 +6,9 @@ This runs a world for you and your friends. It needs no graphics card, no accoun
 
 1. Unzip this folder anywhere you like.
 2. On Windows, open `start-server.bat`. On Linux, run `./start-server.sh`.
-3. Wait for a line that begins with `LISTENING`. The server is ready.
+3. Wait for `The server is ready`. Under it are the addresses to type in the game.
+
+Windows may say it doesn't know this program, because it isn't signed. Choose "More info", then "Run anyway".
 
 If Windows asks whether to allow the program on your network, allow it on private networks. If friends will join over the internet, allow public networks too.
 
@@ -14,21 +16,32 @@ Stop it with Ctrl+C. It saves first, and your friends' games wait for it to come
 
 ## Let friends join
 
-- **On this computer:** connect to `127.0.0.1`.
-- **On your home network:** connect to this computer's local address, such as `192.168.1.20`.
-- **Over the internet:** forward **UDP** port 28250 on your router to this computer, then give friends your public address.
+Everyone needs the game from the same download as this server. `version.txt` in both folders must say the same.
+
+In the game, choose **Multiplayer**, type a name and the server's address, and press **Join**.
+
+| Where they are | What they type |
+|---|---|
+| On this computer | `127.0.0.1` |
+| On your home network | The address the server shows, such as `192.168.1.20` |
+| Somewhere else | Your public address, which your router's settings page shows |
+
+For friends somewhere else, first set your router to forward **UDP** port 28250 to this computer. The page for it is often called "port forwarding". It works only if your internet provider gives you a public address of your own. If the address on the router's page starts with `10.`, or with `100.64.` to `100.127.`, ask them for one.
+
+The server's window says who joins and leaves.
 
 Anyone who can reach the server can join it while there is a free place, so share the address only with people you trust.
 
 ## Settings
 
-Add these after the program's name in the start file.
+Add these after the program's name in the start file, or after the start file's name in a terminal, such as `start-server.bat --players 3`.
 
 | Option | Meaning | Default |
 |---|---|---|
 | `--save FOLDER` | Where the world is kept | `tamberlight-world` |
 | `--players N` | Most players at once. Tested with 4 | 4 |
 | `--port N` | UDP port | 28250 |
+| `--preview NAME` | Switch on an unfinished feature, such as `trade` for shops or `combat` for ship weapons. Use it once for each. `--help` lists the options, and a wrong name lists the features | none |
 | `--bind ADDRESS` | Network address to listen on | all of them |
 
 ## Your world
@@ -47,6 +60,9 @@ To update, stop the server, unzip the new version into a new folder, and copy `t
 | What you see | What to do |
 |---|---|
 | `already open, probably in another running server` | Another server is already running on this world. Stop that one, or give this one another `--save` folder. |
-| `Address already in use`, or similar | Something else uses the port. Choose another with `--port`. |
-| Friends cannot connect | Check that the forwarded port is UDP, not TCP, and that the firewall allows the program. |
+| `Address already in use`, or similar | Something else uses the port. Choose another with `--port`. Friends then type it after the address, such as `192.168.1.20:7000`. |
+| "The server did not answer" | Check the address, then that the firewall allows the program. On Linux with `ufw`, run `sudo ufw allow 28250/udp`. Over the internet, check that the forwarded port is UDP, not TCP. |
+| It works for friends elsewhere but not for you | Use the home network address or `127.0.0.1` yourself. Many routers don't let you use your own public address from inside. |
+| "That server runs a different version" | Get the same download for the server and everyone's game. |
+| "This address now belongs to a different server" | The server lost its `server.key`. Put back the one from your copy of the world folder. |
 | `GLIBC` not found, on Linux | Your system is older than the one this was built on. Build the server from the source instead. |

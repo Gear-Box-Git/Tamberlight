@@ -7,6 +7,9 @@ const REACH := 34.0
 
 var state: UiState
 var _s := {}
+var k := 1.0 ## how much larger than usual the text is, so the rows keep apart
+var avoid: Callable = func() -> Array[Rect2]: return [] ## where the rest of the HUD stands
+var words_at: Array[Rect2] = [] ## what is written, from the last drawing
 
 
 static func make(from: UiState) -> CombatHud:
@@ -42,10 +45,10 @@ func _draw() -> void:
 	if cam == null or _s.is_empty():
 		return
 	var mid := size / 2.0
+	k = maxf(1.0, UiSettings.shared().get_value("text_scale"))
+	words_at.clear()
 	var fighting := armed(_s)
 	if fighting:
-		for c: Dictionary in _s["contacts"]:
-			_mark(cam, c)
 		if _s["role"] == "Gunner" or _s["turret"] != null:
 			_sight(mid, UiStyle.TEXT)
 		elif _s["role"] == "Pilot":
@@ -54,11 +57,46 @@ func _draw() -> void:
 				_sight(nose, UiStyle.TEXT)
 		_guns(mid + Vector2(230, 60))
 		_ship(mid + Vector2(-230, 60))
+		for c: Dictionary in _s["contacts"]: # who comes first keeps its place, so the chosen one, then missiles
+			if c["id"] == _s["target"]: _mark(cam, c)
 	for m: Dictionary in _s["incoming"]:
 		_missile(cam, m)
+	if fighting:
+		for c: Dictionary in _s["contacts"]:
+			if c["id"] != _s["target"]: _mark(cam, c)
 	if _s["doing"] != null:
 		var d: Dictionary = _s["doing"]
-		UiHudDraw.text(self, mid + Vector2(0, 90), "%s, %d s" % [d["text"], ceili(d["left"])], UiStyle.SIZE_ROW, UiStyle.TEXT, 0, true)
+		_label(mid + Vector2(0, 90), "%s, %d s" % [d["text"], ceili(d["left"])], UiStyle.SIZE_ROW, UiStyle.TEXT, true)
+
+
+## Words in the middle of `at`, or a little to the side of it or below, where they have room.
+## With none they stay out, unless they `must` show. The mark itself is there either way.
+func _label(at: Vector2, words: String, px: int, colour: Color, must := false) -> void:
+	var dims := UiStyle.font(must).get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.px(px))
+	var others: Array[Rect2] = avoid.call()
+	others.append_array(words_at)
+	var room := false
+	for way: Vector2 in [Vector2.ZERO, Vector2(0.15, 0), Vector2(-0.15, 0), Vector2(0.45, 0), Vector2(-0.45, 0), Vector2(0, 1), Vector2(0.45, 1), Vector2(-0.45, 1), Vector2(0, 2), Vector2(0.45, 2), Vector2(-0.45, 2)]:
+		var box := Rect2(at + (way - Vector2(0.5, 0.5)) * dims, dims)
+		if not others.any(func(o: Rect2) -> bool: return o.intersects(box)):
+			at = box.get_center()
+			room = true
+			break
+	if room or must:
+		_words(at, words, px, colour, 0, must)
+
+
+func _words(at: Vector2, words: String, px: int, colour: Color, align := 1, strong := false) -> void:
+	words_at.append(UiHudDraw.text(self, at, words, px, colour, align, strong))
+
+
+## Moves a block of rows up until it is clear of the rest of the HUD.
+func _clear(block: Rect2) -> float:
+	var low_first: Array[Rect2] = avoid.call()
+	low_first.sort_custom(func(a: Rect2, b: Rect2) -> bool: return a.position.y > b.position.y)
+	for o in low_first:
+		if o.intersects(block): block.position.y = o.position.y - block.size.y - 4.0
+	return maxf(block.position.y, 0.0)
 
 
 ## Where the nose points, on screen, or INF when the view is turned away from it.
@@ -104,13 +142,13 @@ func _mark(cam: Camera3D, c: Dictionary) -> void:
 		UiHudDraw.diamond(self, at + Vector2(0, -r - 8), 5, colour)
 	else:
 		UiHudDraw.stroke(self, PackedVector2Array([at + Vector2(-6, -r - 12), at + Vector2(0, -r - 5), at + Vector2(6, -r - 12)]), colour, 2.0)
-		var k := r * (0.4 if chosen else 0.25)
+		var arm := r * (0.4 if chosen else 0.25)
 		for sx in [-1, 1]:
 			for sy in [-1, 1]:
 				var p := at + Vector2(sx * r, sy * r)
-				UiHudDraw.stroke(self, PackedVector2Array([p - Vector2(sx * k, 0), p, p - Vector2(0, sy * k)]), colour, 2.5 if chosen else 1.5)
+				UiHudDraw.stroke(self, PackedVector2Array([p - Vector2(sx * arm, 0), p, p - Vector2(0, sy * arm)]), colour, 2.5 if chosen else 1.5)
 	if chosen or c["far"] < 1500.0:
-		UiHudDraw.text(self, at + Vector2(0, maxf(r, 32.0) + 14), words, UiStyle.SIZE_SMALL, colour if not chosen else UiStyle.TEXT, 0, chosen)
+		_label(at + Vector2(0, maxf(r, 32.0) + 14 * k), words, UiStyle.SIZE_SMALL, colour if not chosen else UiStyle.TEXT, chosen)
 	if not chosen:
 		return
 	if c["lead"] != null and not gone and not cam.is_position_behind(c["lead"]):
@@ -125,12 +163,12 @@ func _mark(cam: Camera3D, c: Dictionary) -> void:
 		if lock > 0.0:
 			draw_arc(at, r + 24, -PI / 2, -PI / 2 + TAU * lock, 48, UiStyle.best(), 2.0, true)
 		if lock >= 1.0:
-			UiHudDraw.text(self, at + Vector2(0, -r - 34), "Locked", UiStyle.SIZE_BODY, UiStyle.best(), 0, true)
+			_words(at + Vector2(0, -r - 24 - 10 * k), "Locked", UiStyle.SIZE_BODY, UiStyle.best(), 0, true)
 	if _s.get("tubes", 0) > 0 and not gone and _s["tube_lock"] > 0.0:
 		var ready: float = _s["tube_lock"]
 		draw_arc(at, r + 30, -PI / 2, -PI / 2 + TAU * ready, 48, UiStyle.TEXT, 2.0, true)
 		if ready >= 1.0:
-			UiHudDraw.text(self, at + Vector2(0, -r - 54), "Torpedo locked", UiStyle.SIZE_BODY, UiStyle.best(), 0, true)
+			_words(at + Vector2(0, -r - 24 - 30 * k), "Torpedo locked", UiStyle.SIZE_BODY, UiStyle.best(), 0, true)
 
 
 func _pointer(cam: Camera3D, there: Vector3, words: String, colour: Color) -> void:
@@ -141,7 +179,7 @@ func _pointer(cam: Camera3D, there: Vector3, words: String, colour: Color) -> vo
 	var n := Vector2(-way.y, way.x)
 	UiHudDraw.stroke(self, PackedVector2Array([at - way * 9 + n * 8, at, at - way * 9 - n * 8]), colour, 2.5)
 	if words != "":
-		UiHudDraw.text(self, at - way * 26, words, UiStyle.SIZE_SMALL, colour, 0)
+		_label(at - way * 26, words, UiStyle.SIZE_SMALL, colour, true)
 
 
 func _missile(cam: Camera3D, m: Dictionary) -> void:
@@ -154,45 +192,46 @@ func _missile(cam: Camera3D, m: Dictionary) -> void:
 		_pointer(cam, there, words, UiStyle.danger())
 		return
 	UiHudDraw.stroke(self, PackedVector2Array([at + Vector2(0, -12), at + Vector2(11, 8), at + Vector2(-11, 8), at + Vector2(0, -12)]), UiStyle.danger(), 2.0)
-	UiHudDraw.text(self, at + Vector2(0, 22), words, UiStyle.SIZE_SMALL, UiStyle.danger(), 0, true)
+	_label(at + Vector2(0, 12 + 10 * k), words, UiStyle.SIZE_SMALL, UiStyle.danger(), true)
 
 
 func _guns(at: Vector2) -> void:
-	var y := at.y
+	var mine: Array = _s["guns"].filter(func(g: Dictionary) -> bool: return g["mine"])
+	var tall := (mine.size() * 34.0 + (24.0 if _s["missiles"] > 0 else 0.0) + (24.0 if _s.get("torpedo") != null else 0.0)) * k
+	var y := _clear(Rect2(at.x, at.y - 12 * k, 90 * k, maxf(tall, 24 * k))) + 12 * k
 	if _s["held"]:
-		UiHudDraw.text(self, Vector2(at.x, y), "Guns locked near port", UiStyle.SIZE_SMALL, UiStyle.SECONDARY)
+		_words(Vector2(at.x, y), "Guns locked near port", UiStyle.SIZE_SMALL, UiStyle.SECONDARY)
 		return
-	for g: Dictionary in _s["guns"]:
-		if not g["mine"]:
-			continue
+	for g: Dictionary in mine:
 		var words := str(g["model"])
 		if g["rounds"] != null: words += "  %d" % g["rounds"]
 		var out: bool = g["rounds"] != null and int(g["rounds"]) == 0
 		if out: words = "%s  empty" % g["model"]
 		elif g["hot"]: words += "  too hot"
-		UiHudDraw.text(self, Vector2(at.x, y), words, UiStyle.SIZE_BODY, UiStyle.danger() if out or g["hot"] else UiStyle.TEXT, 1, true)
-		_bar(Vector2(at.x, y + 14), g["heat"], g["heat"] > 0.75)
-		y += 34
+		_words(Vector2(at.x, y), words, UiStyle.SIZE_BODY, UiStyle.danger() if out or g["hot"] else UiStyle.TEXT, 1, true)
+		_bar(Vector2(at.x, y + 14 * k), g["heat"], g["heat"] > 0.75)
+		y += 34 * k
 	if _s["missiles"] > 0:
-		UiHudDraw.text(self, Vector2(at.x, y), "%s  %d" % [_s["missile"], _s["missiles"]], UiStyle.SIZE_BODY, UiStyle.TEXT)
-		y += 24
+		_words(Vector2(at.x, y), "%s  %d" % [_s["missile"], _s["missiles"]], UiStyle.SIZE_BODY, UiStyle.TEXT)
+		y += 24 * k
 	if _s.get("torpedo") != null:
 		var words := "%s  %d ready, %d to load" % [_s["torpedo"], _s["tubes"], _s["spares"]]
-		UiHudDraw.text(self, Vector2(at.x, y), words, UiStyle.SIZE_BODY, UiStyle.TEXT if _s["tubes"] > 0 else UiStyle.SECONDARY)
+		_words(Vector2(at.x, y), words, UiStyle.SIZE_BODY, UiStyle.TEXT if _s["tubes"] > 0 else UiStyle.SECONDARY)
 
 
 func _ship(at: Vector2) -> void:
 	var names := ["Shield front", "Shield back", "Shield left", "Shield right"]
-	var y := at.y
+	var rows: int = _s["shield"].size() + 1
+	var y := _clear(Rect2(at.x - 100 * k, at.y - 10 * k, 100 * k, rows * 30 * k)) + 10 * k
 	for i: int in _s["shield"].size():
 		var v: float = _s["shield"][i]
 		var down := v <= 0.01
-		UiHudDraw.text(self, Vector2(at.x, y), names[i] + (" down" if down else ""), UiStyle.SIZE_SMALL, UiStyle.danger() if down else UiStyle.TEXT, -1)
-		_bar(Vector2(at.x - 90, y + 13), v, v < 0.25)
-		y += 30
+		_words(Vector2(at.x, y), names[i] + (" down" if down else ""), UiStyle.SIZE_SMALL, UiStyle.danger() if down else UiStyle.TEXT, -1)
+		_bar(Vector2(at.x - 90, y + 13 * k), v, v < 0.25)
+		y += 30 * k
 	var hull: float = _s["hull"]
-	UiHudDraw.text(self, Vector2(at.x, y), "Hull %s" % UiWords.percent(hull), UiStyle.SIZE_SMALL, UiStyle.danger() if hull < 0.35 else UiStyle.TEXT, -1)
-	_bar(Vector2(at.x - 90, y + 13), hull, hull < 0.35)
+	_words(Vector2(at.x, y), "Hull %s" % UiWords.percent(hull), UiStyle.SIZE_SMALL, UiStyle.danger() if hull < 0.35 else UiStyle.TEXT, -1)
+	_bar(Vector2(at.x - 90, y + 13 * k), hull, hull < 0.35)
 
 
 func _bar(at: Vector2, value: float, bad: bool) -> void:
