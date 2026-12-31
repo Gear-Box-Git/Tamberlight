@@ -98,9 +98,11 @@ def hoop(hull, s, q0, q1, w=.14, d=.1, mat=YELLOW, bolt=.55):
         for a, b in zip(qs, qs[1:]):
             ln = math.dist(hull.point(s, a), hull.point(s, b))
             n = int((ln-w)/bolt)+1 if ln > w*1.5 else 0
-            for i in range(n):
-                q = a+(b-a)*((i+.5)/n)
-                m.join(bolts([(0, 0, 0)], min(.022, w*.16), .014, CAST), hull.on(s, q, d-.001))
+            for i in range(n):                                   # the bar's top runs straight from corner to corner
+                t = (i+.5)/n
+                c = hull.on(s, a+(b-a)*t)
+                c[:3, 3] = sum((1-t)*np.array(hull.point(s+e, a, d))+t*np.array(hull.point(s+e, b, d)) for e in (-w/2, w/2))/2-c[:3, 2]*.001
+                m.join(bolts([(0, 0, 0)], min(.022, w*.16), .014, CAST), c)
     return m
 
 
@@ -243,17 +245,26 @@ def words(text, high, mat=INK, track=.16, wide=1.12):
     return m.at(-(x-high*track)/2, -h, 0)
 
 
+def bent(m, hull, s, port, mat):
+    """Flat mesh for (s, q) with a cut wherever the hull has a crease across it, so that it lies close on both sides."""
+    for c in hull.ss:
+        x = (c-s)*(-1 if port else 1)
+        if m.v and min(p[0] for p in m.v) < x < max(p[0] for p in m.v):
+            m = parts.cut(m, mat, ((1, 0, 0), x), only=mat)
+    return m
+
+
 def say(ship, hull, text, s, q, port=False, high=.2, mat=INK, track=.16, out=.005):
     """Lettering on the hull with its middle at (s, q), `out` off it."""
     m = words(text, high, mat, track)
     if m.v:
-        ship.outside.join(parts.on_skin(m, hull, s, q, port, out))
+        ship.outside.join(parts.on_skin(bent(m, hull, s, port, mat), hull, s, q, port, out))
 
 
 def warn(ship, hull, s, q, w, h, port=False, pitch=.2, mat=INK, out=.005):
     """Slanted warning bars on the hull, w along it and h round it."""
     if detail() < 2:
-        ship.outside.join(parts.on_skin(stripes(w, h, pitch, mat), hull, s, q, port, out))
+        ship.outside.join(parts.on_skin(bent(stripes(w, h, pitch, mat), hull, s, port, mat), hull, s, q, port, out))
 
 
 def quad(p, mat, reg=None, box=None):
@@ -432,8 +443,9 @@ def lift_engine(ship, i, x, y, z, r, cover=True, thrust=1.0):
     o.join(Mesh().add(v, [(k, (k+1) % 4, 4+(k+1) % 4, 4+k)[::-1] for k in range(4)]+[(4, 5, 6, 7)[::-1]], SOOT), c)
     o.join(parts.bell(r, r*1.15, n=48), T(x, y, z+.06))
     if detail() < 2:
+        o.join(P.cyl(r*.36, r*.36, DARK, 12), c @ T(0, 0, r*1.18)) if fine() else None
         for a in range(4):                                       # struts from the engine's collar to the well's corners
-            o.join(P.rod((r*.42, 0, r*1.30), (w*.69, 0, r*1.6), r*.06, STEEL, 8).turned("z", 90*a+45), c)
+            o.join(P.rod((r*.42, 0, r*1.30), (w*.704, 0, r*1.6), r*.06, STEEL, 8).turned("z", 90*a+45), c)
             if fine():
                 o.join(P.tube([(r*.30, .1*r, r*1.45), (r*.75, .1*r, r*1.45), (r*.75, .1*r, h)], r*.05, (LAG, PIPEBLUE, PIPERED, COPPER)[a], 12, r*.12).turned("z", 90*a), c)
                 o.join(F.collar(r*.05, STEEL).turned("x", 180).at(r*.75, .1*r, h).turned("z", 90*a), c)
@@ -529,6 +541,12 @@ def small_thrusters(ship, hull, places, r=.07, pitch=.2):
         ship.engine(f"engine_small_{k+1}", m[:3, 3], m[:3, 2], r*2, "small")
 
 
+def door_button(ship, door, at, faces=(1, 0, 0), bracket=.22):
+    """F.door_button() with its hood fixed to the box."""
+    F.door_button(ship, door, at, faces, bracket=bracket)
+    ship.outside.join(P.box(.20, .05, .05, YELLOW, 0, (0, .01, .205)).turned("z", math.degrees(math.atan2(faces[0], -faces[1]))).at(*at))
+
+
 # ------------------------------------------------------------------ rooms
 GAP = .1                                                         # between two rooms that share a wall
 
@@ -590,9 +608,10 @@ def hatch(ship, name, c, w, h, joins, along_y=False, slide=1, airtight=True, str
     frame = P.box(w, GAP+.1, .1, YELLOW, .012, (0, 0, h+.05))
     for s in (-1, 1):
         frame.join(P.box(.1, GAP+.1, h+.1, YELLOW, .012, (s*(w/2+.05), 0, (h+.1)/2)))
+    frame.join(P.box(w+.1, GAP+.08, .04, CAST, 0, (0, 0, -.008)))          # sill over the crack between the two floors
     ship.inside.join(frame, T(*c) @ turn)
     leaf = ship.part(name, c, where="inside")
-    m = P.box(w-.01, .034, h-.01, CAST, .004, (0, 0, h/2))
+    m = P.box(w+.024, .034, h+.012, CAST, 0, (0, 0, h/2+.005))             # its edges run in the frame, so no light shows
     for s in (-1, 1):                                            # drawn on z = 0 facing +Z, then stood against each face
         g = P.ring(P.rounded(w-.02, h-.02, .02), P.rounded(w-.17, h-.17, .06), 0, .010, PLATE)
         g.join(P.box(w-.17, .05, .010, CAST, .002, (0, h*.10, .005))).join(P.box(w-.17, .05, .010, CAST, .002, (0, -h*.26, .005)))
@@ -600,9 +619,9 @@ def hatch(ship, name, c, w, h, joins, along_y=False, slide=1, airtight=True, str
         if fine():
             g.join(torus(.13, .0085, RED, 14 if LIGHT[0] else 8, 4 if LIGHT[0] else 6).at(0, -h*.05, .0205)).join(P.lathe([(.034, 0), (.030, .026), (0, .026)], RED, 8).at(0, -h*.05, 0))
             for k in range(4):
-                g.join(P.rod((0, -h*.05, .018), (.13*math.cos(k*math.pi/2+.5), -h*.05+.13*math.sin(k*math.pi/2+.5), .0205), .0065, RED, 8))
+                g.join(P.rod((0, -h*.05, .018), (.13*math.cos(k*math.pi/2+.5), -h*.05+.13*math.sin(k*math.pi/2+.5), .0205), .0065, RED, 5 if LIGHT[0] else 8))
             for k in (-1, 1):                                    # dogs the wheel throws
-                g.join(P.rod((k*.036, -h*.05, .012), (k*(w/2-.05), -h*.05, .012), .008, STEEL, 10)).join(P.box(.05, .06, .020, STEEL, .003, (k*(w/2-.055), -h*.05, .012)))
+                g.join(P.rod((k*.036, -h*.05, .012), (k*(w/2-.05), -h*.05, .012), .008, STEEL, 5 if LIGHT[0] else 10)).join(P.box(.05, .06, .020, STEEL, .003, (k*(w/2-.055), -h*.05, .012)))
             edge = [(k*(w/2-.047), y) for k in (-1, 1) for y in np.linspace(-h/2+.08, h/2-.08, 4 if LIGHT[0] else 8) if abs(y+h*.05) > .06]
             g.join(bolts([(x, y, .010) for x, y in edge], .008, .005))
         m.join(front(g).turned("z", 0 if s < 0 else 180).at(0, s*.017, h/2))

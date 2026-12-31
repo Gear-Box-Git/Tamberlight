@@ -43,7 +43,7 @@ HOLES = [DOOR, SIDEWIN, SIDEWIN_P, GLASS, BUCKET,
 RIBS = (1.6, 5.35, 6.28, 7.42, 9.05, 10.3)
 
 RX0, RX1, RZ0, RZ1 = 1.5, 3.32, -1.08, 0.0                        # runners
-LIFT_X, LIFT_Y, LIFT_R = 1.98, (-2.16, 2.16), .36
+LIFT_X, LIFT_Y, LIFT_R = 2.03, (-2.16, 2.16), .36
 FOOT_X, FOOT_Y = 2.31, (-3.6, 3.6)
 RIM = 1.5                                                        # top of the bucket
 SHOULDER_AT, BOOM, FORE, ARM_X = (0, 3.0, 1.56), 3.9, 4.5, .34   # arm
@@ -199,9 +199,9 @@ def bucket(ship):
 def runners(ship, plate):
     o = ship.outside
     kw = dict(r=LIFT_R, pad=.42, taper=.3, chine=.2)
-    H.runner(ship, RX0, RX1, -4.6, .3, RZ0, RZ1, 1, [(LIFT_X, -2.16)], **kw)
-    H.runner(ship, RX0, RX1, 1.4, 4.6, RZ0, RZ1, 1, [(LIFT_X, 2.16)], **kw)
-    H.runner(ship, RX0, RX1, -4.6, 4.6, RZ0, RZ1, -1, [(LIFT_X, y) for y in LIFT_Y], **kw)
+    H.runner(ship, RX0, RX1, -4.6, .3, RZ0, RZ1, 1, [(LIFT_X, -2.16)], [(FOOT_X, -3.6)], **kw)
+    H.runner(ship, RX0, RX1, 1.4, 4.6, RZ0, RZ1, 1, [(LIFT_X, 2.16)], [(FOOT_X, 3.6)], **kw)
+    H.runner(ship, RX0, RX1, -4.6, 4.6, RZ0, RZ1, -1, [(LIFT_X, y) for y in LIFT_Y], [(FOOT_X, y) for y in FOOT_Y], **kw)
     # In this order the first and last leg are on one side, which the facing check needs to see a straight line.
     for x, y in ((1, 0), (-1, 0), (-1, 1), (1, 1)):
         H.leg(ship, f"gear_{'right' if x > 0 else 'left'}_{'front' if y else 'rear'}",
@@ -236,7 +236,7 @@ def runners(ship, plate):
         g = P.box(1.42, .20, .012, YELLOW, .002, (0, 0, .006)).join(H.stripes(1.38, .17, .25, H.INK, .0155))
         o.join((H.back if f > 0 else H.front)(g).at(s*2.4, y, -.24))
     # climbing: port runner, then rungs up the hull side to the roof
-    for x0, z0, z1, y in ((-RX1, -.98, 0, .2), (-1.5, .05, 1.0, .2)):
+    for x0, z0, z1, y in ((-RX1, -.84, 0, .2), (-1.5, .05, 1.0, .2)):
         if detail() < 2:
             for z in np.arange(z0, z1-.05, .28):
                 o.join(H.on_side(H.rung(), -1).at(x0+.004, y, z))
@@ -271,7 +271,7 @@ def tail(ship):
     for s in (-1, 1):
         for k, m in enumerate(("lightred", "light", "lightred")):
             o.join(P.nav_light(m, .05).turned("x", 90).at(s*(.45+.2*k), -4.99, .78))
-        o.join(P.nav_light("lightred" if s < 0 else "lightgreen", .05).turned("y", 90*s).at(s*(RX1+.11), 4.0, -.2))
+        o.join(P.nav_light("lightred" if s < 0 else "lightgreen", .05).turned("y", 90*s).at(s*(RX1+.008), 4.0, -.2))
         ship.lamp(f"nav_{'right' if s > 0 else 'left'}", (s*3.5, 4.0, -.2), "#54F08A" if s > 0 else "#FF3A26", .4, 5, "nav")
     ship.lamp("tail", (0, -5.1, .78), "#FF3A26", .4, 5, "nav")
     H.small_thrusters(ship, HULL, [(11.0, HULL.face(SIDE, .22)), (11.0, HULL.face(SIDE, .22, True)), (1.33, HULL.face(SIDE, .86)),
@@ -291,7 +291,7 @@ def nose(ship):
         ship.lamp(f"work_{x:+.0f}" if x else "work_0", (x, 4.32, 1.36), "#FFF4E0", 2, 40, "landing", (0, .95, -.3))
     o.join(P.lathe([(.17, 0), (.17, .08), (.15, .17), (.09, .25), (0, .28)], H.CREAM, 18).at(-.85, 3.4, 1.2))
     if detail() < 2:
-        o.join(P.rod((-1.0, 2.4, 1.2), (-1.0, 2.4, 1.95), .010, DARK, 8)).join(P.lathe([(.05, 0), (.05, .02), (.022, .05), (.014, .12), (0, .12)], CAST, 20).at(-1.0, 2.4, 1.2))
+        o.join(H.aerial(.75, .010).at(-1.0, 2.4, 1.2)).join(P.lathe([(.05, 0), (.05, .02), (.022, .05), (.014, .12), (0, .12)], CAST, 20).at(-1.0, 2.4, 1.2))
         o.join(P.box(.3, .5, .12, H.CAST, .015, (.85, 1.1, 1.26)))     # valve chest of the arm's oil
         for a in (-.13, .13):
             o.join(H.valve(.035, .085).at(.85, 1.1+a, 1.37))
@@ -320,7 +320,7 @@ def arm(ship):
         for y in (-.35, -3.2):
             b.join(P.box(.05, .16, .16, "darkmetal", .01, (-.115, y, .05)))
         for x in (.015, .05):
-            b.join(P.tube([(x, -.1, .135), (x, -1.8, .135), (x, -BOOM+.1, .135)], .015, BLACK, 10))
+            b.join(P.tube([(x, -.12, .08), (x, -.12, .135), (x, -BOOM+.12, .135), (x, -BOOM+.12, .08)], .015, BLACK, 10, .04))
         for y in (-.6, -1.5, -2.4, -3.3):
             b.join(P.box(.10, .04, .045, STEEL, .004, (.032, y, .135)))
         b.join(P.box(.22, .16, .06, H.PLATE, .008, (0, -2.0, .13)))
@@ -332,7 +332,7 @@ def arm(ship):
         f.join(P.box(.03, .42, .09, "darkmetal", .008, (s*.115, FORE-.17, 0)))
     f.join(P.box(.25, .05, .1, "darkmetal", .008, (0, FORE-.36, 0)))
     if detail() < 2:
-        f.join(P.tube([(-.05, .2, .125), (-.05, 2.75, .125), (-.03, 2.95, .092), (-.03, FORE-.4, .092)], .015, BLACK, 10, .05))
+        f.join(P.tube([(-.05, .2, .07), (-.05, .2, .125), (-.05, 2.75, .125), (-.03, 2.95, .092), (-.03, FORE-.4, .092), (-.03, FORE-.4, .04)], .015, BLACK, 10, .05))
         for y in (.5, 1.4, 2.3):
             f.join(P.box(.06, .04, .036, STEEL, .004, (-.05, y, .125)))
         f.join(H.knuckle(.12, .20).at(0, 0, 0))
@@ -366,7 +366,7 @@ def entry(ship, reg):
     ship.solid((hinge[0]+math.cos(r)*ln/2, hinge[1], FLOOR-math.sin(r)*ln/2), (ln, .84, .06), rot("y", a), "ramp", "door_entry", "open")
     ship.solid((1.42, hinge[1], FLOOR-.05), (.26, .86, .1), kind="floor")
     ship.inside.join(P.box(.22, .86, .02, "grate", 0, (1.4, hinge[1], FLOOR-.006)))
-    F.door_button(ship, "door_entry", (RX1+.17, 1.66, GROUND+1.6), (1, 0, 0), bracket=.12)
+    H.door_button(ship, "door_entry", (RX1+.17, 1.66, GROUND+1.6), (1, 0, 0), bracket=.12)
     ship.entry("entry", (4.3, hinge[1], GROUND), "door_entry")
 
 
@@ -440,8 +440,8 @@ def cab(ship):
     for s in (-1, 1):
         ins.join(H.on_side(H.louvre(.46, .22), s).at(s*.31, ey-.12, FLOOR+.18))
     ins.join(P.box(.64, .06, .06, YELLOW, .008, (0, ey-.46, top-.03)))
-    ins.join(F.seat("darkmetal", "canvas", "leather").at(0, ey-.1, top))
-    ship.solid((0, ey-.1, FLOOR+.55), (.66, .7, 1.1), kind="furniture")
+    ins.join(H.seat_joints(F.seat("darkmetal", "canvas", "leather")).at(0, ey-.1, top))
+    ship.solid((0, ey-.1, FLOOR+.55), (.60, .66, 1.1), kind="furniture")
     ship.seat("seat_pilot", (0, ey-.1, top+.52), (0, ey, ez), "pilot")
     if not fine():
         return
@@ -450,24 +450,29 @@ def cab(ship):
     ins.join(P.box(1.9, .5, .05, H.OLIVE, .012).turned("x", -22).at(0, 5.0, dz-.03))
     ins.join(P.box(1.9, .05, .42, H.CAST, .01).turned("x", -18).at(0, 4.8, dz-.18))
     for s in (-1, 1):                                            # legs, and stays to the hull
-        ins.join(P.box(.05, .10, dz-.30-FLOOR, YELLOW, .008, (s*.72, 4.90, (dz-.30+FLOOR)/2))).join(P.box(.10, .16, .012, H.CAST, .003, (s*.72, 4.90, FLOOR+.006)))
+        ins.join(P.box(.05, .10, dz-.02-FLOOR, YELLOW, .008, (s*.72, 4.90, (dz-.02+FLOOR)/2))).join(P.box(.10, .16, .012, H.CAST, .003, (s*.72, 4.90, FLOOR+.006)))
         ins.join(P.rod((s*.72, 4.92, FLOOR+.55), (s*.72, 5.30, FLOOR+.02), .018, YELLOW, 12))
-        ins.join(P.box(.05, .34, .05, YELLOW, .006, (s*.72, 5.06, dz-.14)))
+        ins.join(P.box(.05, .34, .05, YELLOW, .006, (s*.72, 5.02, dz-.14)))
     for x, n, yaw in ((-.42, "course", 14), (0, "load", 0), (.42, "systems", -14)):
         H.screen(ship, f"screen_{n}", (x, 4.66-abs(x)*.10, dz-.13), .34, .255, 30, yaw)
+    ins.join(P.box(.16, .17, .08, H.CAST, 0, (0, 4.777, dz-.13)))
     for s in (-1, 1):
         ins.join(H.gauges(2, .055).moved(chain(T(s*.78, 4.7, dz-.12), rot("x", 64))))
         ins.join(H.switches(4, 3, .055, 5+s).moved(chain(T(s*.78, 4.67, dz-.29), rot("x", 64))))
+        for z in (-.12, -.29):                                   # brackets behind the dials and switches
+            ins.join(P.box(.16, .17, .05, H.CAST, 0, (s*.78, 4.755, dz+z-.02)))
+        ins.join(P.box(.16, .17, .08, H.CAST, 0, (s*.42, 4.735, dz-.13)))
         # side consoles under the windows
-        ins.join(P.box(.42, 1.3, .06, H.CAST, .012, (s*(X-.21), 3.95, -.86))).join(P.box(.36, 1.24, .64, H.CAST, .01, (s*(X-.18), 3.95, -1.21)))
-        ins.join(H.cupboards(1.22, .56, 3, H.OLIVE).turned("z", -90*s).at(s*(X-.36), 3.95, FLOOR+.06))
-        ins.join(P.box(.03, 1.3, .05, YELLOW, .006, (s*(X-.425), 3.95, -.85)))
-        ship.solid((s*(X-.21), 3.95, -1.2), (.42, 1.3, .74), kind="furniture")
+        ins.join(P.box(.38, 1.3, .06, H.CAST, .012, (s*(X-.19), 3.95, -.86))).join(P.box(.32, 1.24, .64, H.CAST, .01, (s*(X-.16), 3.95, -1.21)))
+        for y in (3.54, 3.95, 4.36):                             # screwed-down covers: vents, and a cable box between
+            ins.join(H.on_side(P.box(.38, .52, .012, H.OLIVE, .003, (0, 0, .006)).join(H.screws(.34, .48, .012)).join(H.louvre(.28, .30).at(0, 0, .012) if y != 3.95 else H.junction(.22, .26).at(0, .04, .012)), -s).at(s*(X-.32), y, FLOOR+.33))
+        ins.join(P.box(.03, 1.3, .05, YELLOW, .006, (s*(X-.385), 3.95, -.85)))
+        ship.solid((s*(X-.19), 3.95, -1.2), (.38, 1.3, .74), kind="furniture")
         ins.join(H.switches(4, 9, .06, 8+s).at(s*(X-.17), 4.25, -.83))
         ins.join(P.tube([(s*(X-.03), 4.2, -.3), (s*(X-.10), 4.2, -.3), (s*(X-.10), 4.2, .5), (s*(X-.03), 4.2, .5)], .016, YELLOW, 14, .04))
         for z in (-.3, .5):
             ins.join(H.on_side(H.ring_end(.016), -s).at(s*X, 4.2, z))
-    ins.join(H.mug(RED).turned("z", 120).at(-X+.30, 3.72, -.83)).join(H.board(.20, .28).at(-X+.20, 3.48, -.83))
+    ins.join(H.mug(RED).turned("z", 120).at(-X+.30, 3.72, -.83)).join(H.pinned(.21, .27, "drudge", [("dust", 0, 0, 90)], hold="lying", curl=.003).turned("z", -90).at(-X+.18, 3.47, -.83))
     # throttle: one lever per main rocket; stick and pedals
     ins.join(P.box(.2, .34, .08, DARK, .012, (.42, 4.12, -.80)))
     ins.join(P.box(.06, .3, .75, "darkmetal", .008, (.42, 4.12, -1.2)))
