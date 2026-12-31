@@ -46,7 +46,7 @@ static func of(s: UiState, c: UiControls) -> Array:
 ## A fight is won or lost by where the power goes, and nothing else says so. Afterwards the long drive
 ## needs its share back.
 static func _power(s: Dictionary) -> Array:
-	if s.is_empty() or s["held"] or s["status"] != "Working" or not CombatRoot.sets_power(s):
+	if s.is_empty() or s["held"] or s["status"] != "Working" or not CombatHud.sets_power(s):
 		return []
 	var near: Array = CombatHud.hostile(s).filter(func(c: Dictionary) -> bool: return c["far"] < FIGHT_FAR)
 	near += s["contacts"].filter(func(c: Dictionary) -> bool: return c["id"] == s["target"] and c["status"] == "Working" and c["far"] < FIGHT_FAR)

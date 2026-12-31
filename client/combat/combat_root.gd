@@ -352,18 +352,13 @@ func _buttons() -> void:
 		Game.ship_order({"type": "Order", "value": {"type": "Start", "value": {"type": "LoadTube", "value": state["load"]}}})
 	if Input.is_action_just_pressed("decoy") or (Input.is_action_just_pressed("seat_decoy") and state["role"] == "Scanner"):
 		Game.ship_order({"type": "Decoy", "value": best_decoy(state)})
-	if Input.is_action_just_pressed("fight_power") and sets_power(state):
+	if Input.is_action_just_pressed("fight_power") and CombatHud.sets_power(state):
 		Game.ship_order({"type": "Order", "value": {"type": "Preset", "value": "Work" if state.get("preset") == "Fight" else "Fight"}})
 	if (Input.is_action_just_pressed("seat_turret") or Input.is_action_just_pressed("gun_next")) and state.get("next_turret") != null:
 		Game.ship_order({"type": "Order", "value": {"type": "Turret", "value": state["next_turret"]["order"]}})
 
 
 ## Whether the pilot's missile button lets go a torpedo.
-## Whether the power is this pilot's to set with one key. With an engineer at the fuses, it is theirs.
-static func sets_power(s: Dictionary) -> bool:
-	return s.get("role") == "Pilot" and not s.get("engineer", false)
-
-
 static func tube_next(s: Dictionary) -> bool:
 	return s.get("tubes", 0) > 0 and (s["missiles"] == 0 or (s["lock"] < 1.0 and s["tube_lock"] >= 1.0))
 
