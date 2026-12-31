@@ -57,3 +57,20 @@ pub enum StoryNews {
     Again { text: String },
     Ended { story: String, ending: String },
 }
+
+/// One of the many residents, standing near you.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Local {
+    pub id: u32,
+    pub name: String,
+    /// Which spot of `data/characters/setting/spots.ron` they stand on.
+    pub spot: u16,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LocalNews {
+    /// Everyone about in the building you are nearest to. Sent on coming near and when it changes.
+    Here { people: Vec<Local> },
+    /// Small talk.
+    Says { name: String, line: Said },
+}

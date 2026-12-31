@@ -57,6 +57,16 @@ opt-level = 2
 [profile.dev.package.tl-bots]
 opt-level = 2
 
+# Thousands of whole ship fights, to see what a crew is worth.
+[profile.dev.package.tl-combat]
+opt-level = 2
+
+[profile.dev.package.tl-systems]
+opt-level = 2
+
+[profile.dev.package.tl-flight]
+opt-level = 2
+
 [profile.dev.package.tl-sim]
 opt-level = 2
 

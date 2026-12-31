@@ -1,0 +1,101 @@
+//! The simulated residents as players see them: real spots in the built world, and people who come and go.
+
+use glam::{DQuat, DVec3};
+use std::{collections::BTreeSet, path::Path};
+use tl_core::{FrameId, Pose, Tick};
+use tl_residents::crowd::{clear_of, looks, Awake, Crowd};
+use tl_residents::stage::Near;
+use tl_residents::{Library, Population, Stages};
+use tl_world::World;
+
+fn library() -> Library {
+    tl_world::set_outposts(true);
+    Library::load(&data()).unwrap()
+}
+fn data() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")
+}
+
+#[test]
+fn every_spot_is_a_place_to_stand_clear_of_the_named_characters() {
+    let library = library();
+    let stages = Stages::load(&data(), &library).unwrap();
+    let world = World::current();
+    let doors = tl_sim::AllDoors::default();
+    let around = tl_sim::Around { world: &world, doors: &doors, ships: vec![], crates: vec![], tick: Tick(0) };
+    let from = Pose { frame: FrameId::System, pos: DVec3::ZERO, rot: DQuat::IDENTITY };
+    let stands = &library.setting.stands;
+    assert!(stands.len() > 100, "{}", stands.len());
+    let mut wrong = Vec::new();
+    for s in stands {
+        let pose = s.spot.pose(&world, &from, Tick(0)).unwrap_or_else(|| panic!("{s:?} is not in the world"));
+        let mut who = tl_foot::FootState::new(pose.frame, pose.pos, pose.up(), 0.0);
+        let air = tl_sim::pressure_at(&around, &who);
+        for _ in 0..15 {
+            tl_sim::step_person(&mut who, &Default::default(), &around);
+        }
+        let moved = who.pos.distance(pose.pos);
+        if moved > 0.1 || air < 50_000.0 {
+            wrong.push(format!("{} {:?}: moved {moved:.2} m, {air:.0} Pa", s.address, s.spot.at));
+        }
+        let Near::Place(building) = &s.spot.near else { panic!("{s:?} is not in a building") };
+        wrong.extend(clear_of(&stages, building, s.spot.at.into()).map(|what| format!("{} {:?} is in the way of {what}", s.address, s.spot.at)));
+        let crowded = stands.iter().any(|o| o != s && o.spot.near == s.spot.near && DVec3::from(o.spot.at).distance(s.spot.at.into()) < 0.9);
+        if crowded {
+            wrong.push(format!("{} {:?} has somebody on it already", s.address, s.spot.at));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn those_who_stay_keep_their_place_and_nobody_is_seen_twice() {
+    let library = library();
+    let setting = &library.setting;
+    let people = Population::new(setting, 7);
+    let spots: Vec<u16> = (0u16..).zip(&setting.stands).filter(|(_, s)| s.address.starts_with("corrin_ring/")).map(|(i, _)| i).collect();
+    let mut hangars = [Crowd::default(), Crowd::default(), Crowd::default(), Crowd::default()];
+    let (mut kept, mut changed, mut most) = (0, 0, 0);
+    for minute in 0..tl_residents::residents::DAY {
+        let awake = Awake::at(&people, setting, minute);
+        let mut seen = BTreeSet::new();
+        for (which, crowd) in (0..).zip(&mut hangars) {
+            let before = crowd.clone();
+            crowd.refresh(setting, &awake, &spots, which, 4);
+            for (spot, who) in crowd.iter() {
+                assert!(seen.insert(who), "{who} is in two places");
+                let address = &setting.stands[usize::from(spot)].address;
+                assert!(people.awake(setting, minute).any(|(r, at)| r.id == who && at == *address));
+            }
+            for (spot, who) in before.iter() {
+                match crowd.spot_of(who) {
+                    Some(s) if s == spot => kept += 1,
+                    now => {
+                        // Off to somewhere else, such as from work to a drink.
+                        let address = &setting.stands[usize::from(spot)].address;
+                        assert!(now.is_none_or(|s| setting.stands[usize::from(s)].address != *address), "{who} jumped");
+                        changed += 1;
+                    }
+                }
+            }
+        }
+        most = most.max(seen.len());
+    }
+    assert!(most > 40, "only {most} seen");
+    assert!(changed > 0 && kept > changed * 50, "{kept} kept, {changed} changed");
+}
+
+#[test]
+fn bodies_suit_names() {
+    let library = library();
+    let people = Population::new(&library.setting, 7);
+    let mut seen = BTreeSet::new();
+    for r in people.people() {
+        let name = people.name(&library.setting, r);
+        let (body, ..) = looks(&library.setting, r.id, &name);
+        let woman = library.setting.rules.women.iter().any(|w| name.starts_with(&format!("{w} ")));
+        assert_eq!(body.starts_with('f'), woman, "{name}");
+        seen.insert(body);
+    }
+    assert_eq!(seen.len(), 4);
+}

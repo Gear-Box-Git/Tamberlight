@@ -27,6 +27,7 @@ func _initialize() -> void:
 	for body: String in BodyFit.PEOPLE:
 		await _fit(body)
 		_neck(body)
+		_ankles(body)
 	await _hoses()
 	print("armour: %d pieces, %d wrong" % [count, _wrong])
 	quit(1 if _wrong or count != 96 else 0)
@@ -184,6 +185,65 @@ func _neck(body: String) -> void:
 		ArmourModel.set_layer(held, PersonRig.OWN_HEAD_LAYER)
 		_check(person.find_children("*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool: return m.layers == PersonRig.OWN_HEAD_LAYER).size() >= 3, "%s: the wearer would see the inside of the helmet" % body)
 	person.free()
+
+
+## The trouser legs reach into every maker's boots, all the way round, and end inside them.
+func _ankles(body: String) -> void:
+	var person := (load("res://assets/character/suit_dray_%s.glb" % body) as PackedScene).instantiate() as Node3D
+	root.add_child(person)
+	var skeleton := person.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var legs := _corners(person.find_child("suit_pressure", true, false) as MeshInstance3D)
+	var ankles := _corners(person.find_child("ankles", true, false) as MeshInstance3D)
+	for maker: String in ["harrow", "ostrell", "reefwright", "calloway", "dray"]:
+		for weight: String in ["light", "medium", "heavy", "powered"]:
+			if weight == "powered" and maker != "ostrell":
+				continue
+			var held := ArmourModel.wear(skeleton, ArmourModel.BONES, maker, weight, "boots", [], 0.2, 0.05, body)
+			for side: String in ["l", "r"]:
+				var shaft := PackedVector3Array()
+				for h in held:
+					if h.name == "boots_shin_" + side:
+						for m: MeshInstance3D in h.find_children("*", "MeshInstance3D", true, false):
+							shaft.append_array(person.global_transform.affine_inverse() * m.global_transform * _corners(m))
+				var box := AABB(shaft[0], Vector3.ZERO)
+				for p in shaft:
+					box = box.expand(p)
+				var middle := box.get_center()
+				# Highest point and widest reach of the boot, lowest and widest of the cloth, in twelve directions.
+				var top := _round(shaft, middle, func(p: Vector3) -> float: return p.y)
+				var low := _round(ankles, middle, func(p: Vector3) -> float: return -p.y)
+				var high := _round(ankles, middle, func(p: Vector3) -> float: return p.y)
+				var hem := _round(legs, middle, func(p: Vector3) -> float: return -p.y)
+				var at_rim := func(p: Vector3) -> float: return Vector2(p.x - middle.x, p.z - middle.z).length() if absf(p.y - box.end.y + 0.02) < 0.012 else 0.0
+				var boot := _round(shaft, middle, at_rim)
+				var cloth := _round(ankles, middle, at_rim)
+				var who := "%s: %s %s boots, %s" % [body, maker, weight, side]
+				for i in 12:
+					_check(-low[i] < top[i] - 0.01, "%s: a gap of %.0f mm between trouser leg and boot" % [who, 1000 * (-low[i] - top[i])])
+					_check(-hem[i] < high[i], "%s: a gap between trouser leg and ankle" % who)
+					_check(boot[i] == 0.0 or cloth[i] < boot[i], "%s: the cloth is %.0f mm outside the boot" % [who, 1000 * (cloth[i] - boot[i])])
+			for h in held:
+				h.free()
+	person.free()
+
+
+func _corners(mesh: MeshInstance3D) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for i in mesh.mesh.get_surface_count():
+		out.append_array(mesh.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX])
+	return out
+
+
+## The most of something in each of twelve directions round the leg at `middle`.
+func _round(points: PackedVector3Array, middle: Vector3, of: Callable) -> Array[float]:
+	var out: Array[float] = []
+	out.resize(12)
+	out.fill(-INF)
+	for p in points:
+		if signf(p.x) == signf(middle.x):
+			var i := posmod(int(floor(atan2(p.z - middle.z, p.x - middle.x) / TAU * 12)), 12)
+			out[i] = maxf(out[i], of.call(p))
+	return out
 
 
 ## On the game's own people: every part finds its bone, the soft layers take a maker's cloth, and a shoulder cap

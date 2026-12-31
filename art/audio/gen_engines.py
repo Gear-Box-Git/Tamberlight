@@ -1,150 +1,142 @@
-"""Bank `engines`: the engine voices of the six makers besides Dray, whose own are in gen_ship.py.
+"""Bank `engines`: the engine voices of all seven makers.
 
 Run: python gen_engines.py                 whole bank and engines.json
      python gen_engines.py harrow reef     only those makers, the others left as they are
 
-Ships of one maker are pitched by their length, so pitch cannot tell makers apart. What does is rhythm,
-how much is tone and how much is rush, and how rough it is. engine_check.py measures that.
+Every engine is a low, smooth hum, because it is heard for hours. Next to nothing above 1 kHz aboard, and nothing that
+flutters at 15 to 150 Hz, which is what grates. Makers differ in their chord, in how slowly the hum swells or throbs
+and in how much soft air is in it. Never by pitch, which goes with the length of the ship. engine_check.py measures both.
 """
 import json, sys
 from multiprocessing import Pool
 import numpy as np
 import gen_ship as S
-from gen_ship import buzz, chug, crackle, decay, env, filt, flow, hull, norm, pan, put, rattle, ring, slow, steepen, strike, sweep, thump, white
+from gen_ship import apply, decay, env, filt, flow, hull, norm, pan, put, rattle, ring, slow, strike, sweep, thump, white
 from tl_audio import OUT, SR, Bank, noise, rng, soft, t
 
 
-def beat(T, f, name, loose=0.05, miss=0.0):
-    """One impulse for each stroke of a slow engine. `loose` is how unevenly they come, `miss` how many fail."""
-    n, r, x = round(f * T), rng("beat" + name), np.zeros(int(round(T * SR)))
-    for i in range(n):
-        if r.random() >= miss:
-            x[int(((i + loose * r.standard_normal()) / n % 1) * len(x)) % len(x)] += r.uniform(0.6, 1.2)
-    return x
+def hum(T, f, name, amps, drift=0.25):
+    """Harmonics of one shaft that turns very evenly. Nothing in it moves faster than about once a second."""
+    ph = 2 * np.pi * round(f * T) * t(T) / T + drift * slow(T, name + "d", 0, 0.5)
+    r = rng("hum" + name).uniform(0, 2 * np.pi, len(amps))
+    return sum(a * np.sin((k + 1) * ph + r[k]) * np.exp(0.12 * slow(T, f"{name}h{k}", 0, 0.7)) for k, a in enumerate(amps))
 
 
-def blow(hits, attack, tau):
-    """A pulse of pressure at each impulse, circular."""
-    k = (1 - np.exp(-t(len(hits) / SR) / attack)) * np.exp(-t(len(hits) / SR) / tau)
-    y = np.fft.irfft(np.fft.rfft(hits) * np.fft.rfft(k), len(hits))
-    return y / y.mean()
+def air(T, name, top, depth=0.15):
+    """Soft rush with no edge to it."""
+    return norm(filt(noise(T, name + "air", -4), 60, top, 2)) * np.exp(depth * slow(T, name + "airs", 0, 0.6))
 
 
-# Each gives mono parts of one ship at throttle u, 0 to 1. `s` is 1 for the main engines, more for the small lift engines.
+def throb(T, rate, depth, name, loose=0.0):
+    """A round swell, `rate` times a second: 1 at its height, 1 - depth between."""
+    ph = 2 * np.pi * round(rate * T) * t(T) / T + loose * slow(T, name + "th", 0, rate / 3)
+    return 1 - depth * (0.5 - 0.5 * np.cos(ph))
+
+
+# Each gives mono parts of one ship at throttle u, 0 to 1. `s` is 1 for the main engines and 1.5, a fifth up, for the lift
+# engines, so that both together are a chord. The note is the same at every throttle: the game pitches all layers as one,
+# and throttle brings in more of the upper harmonics and more air.
+
+
+def dray(T, n, u, s):
+    """Four engines a hair out of tune with each other: a warm, round hum that slowly rolls."""
+    return [hum(T, 55 * s + d, f"{n}{i}", [.7, 1, .8 + .1 * u, .2 + .22 * u, .06 + .12 * u]) + (.16 + .16 * u) * air(T, f"{n}{i}", 260 + 260 * u)
+            for i, d in enumerate((-.25, -.08, .09, .33))]
 
 
 def harrow(T, n, u, s):
-    """Big slow strokes and loose iron: a quarry engine."""
+    """The deepest: big slow engines, felt as a soft throb."""
     out = []
-    for i, k in enumerate((1, 1.06)):
-        nm = f"{n}{i}"
-        hits = beat(T, (5.2 + 3.6 * u) * k * s ** 0.5, nm, 0.09)
-        push = blow(hits, 0.012, 0.05)
-        low = norm(flow(T, nm, [(44 * s, 0), (85 * s, 1), (160 * s, -3), (320, -9 + 4 * u), (800, -19 + 6 * u), (2000, -29 + 9 * u)], .2, 3))
-        iron = norm(filt(ring(hits, [172 * s, 298 * s, 517, 905, 1490], 9, [1, 1, .7, .4, .15]), None, 1600))
-        out.append(low * (0.12 + 0.9 * push) + 0.5 * iron)
+    for i in range(2):
+        beat = throb(T, 1.7 + .6 * u, .7 - .1 * u + (.25 if s > 1 else 0), n, .5)
+        out.append((hum(T, 41 * s, n, [.4, .8, 1.1, 1.05 + .1 * u, .16 + .14 * u]) + (.3 + .1 * u) * air(T, f"{n}{i}", 120 + 40 * u)) * beat)
     return out
 
 
 def ostrell(T, n, u, s):
-    """Four hard burners in a row, all in step: a dry, even snarl."""
-    f = (31 + 17 * u) * s ** 0.5
-    ph = 2 * np.pi * round(f * T) * t(T) / T + 1.1 * slow(T, n + "ph", 0.2, 5)
-    out = []
-    for i in range(4):
-        nm = f"{n}{i}"
-        teeth = np.exp(2.6 * np.sin(ph + 0.22 * i))
-        rush = norm(flow(T, nm, [(110 * s, -3), (220 * s, 0), (440 * s, 0), (900, -4 + 3 * u), (1900, -12 + 6 * u), (3800, -23 + 9 * u)], .1, 4))
-        out.append(np.tanh(1.1 * rush * teeth / teeth.mean()))
-    saw = sum(np.sin(k * ph) / k ** 0.6 for k in range(2, 26))
-    return [o + 0.3 * norm(filt(saw, 60, 1500)) for o in out]
+    """Dead even and taut: odd harmonics only, like a big transformer behind a wall."""
+    return [hum(T, 62 * s, n, [.6, .03, 1.1, .03, .5 + .2 * u, .02, .16 + .16 * u], .08) + (.05 + .05 * u) * air(T, f"{n}{i}", 420, .05) for i in range(2)]
 
 
 def reef(T, n, u, s):
-    """No strokes at all: long breaths through a wide soft throat, one side and then the other."""
+    """More air than note: long soft breaths, one side and then the other."""
     out = []
     for i, side in enumerate((0, np.pi)):
-        nm = f"{n}{i}"
-        breath = 0.5 + 0.5 * np.sin(2 * np.pi * round((0.32 + 0.3 * u) * T) * t(T) / T + side + 0.5 * slow(T, nm, 0, 0.3))
-        air = noise(T, nm + "a", -3)
-        closed, wide = (norm(ring(air, [v * s ** 0.5 for v in vs], 4.5, [1, .8, .35])) for vs in ((150, 290, 610), (235, 520, 1150)))
-        out.append((closed * (1 - breath) + wide * breath) * (0.35 + (0.75 + 0.3 * u) * breath) + 0.25 * norm(filt(noise(T, nm + "l", -4), 40, 130)))
+        breath = .5 + .5 * np.sin(2 * np.pi * round(.25 * T) * t(T) / T + side + .4 * slow(T, f"{n}{i}", 0, .2))
+        wind = norm(filt(noise(T, f"{n}{i}w", -3), 90, 300 + 200 * u, 2))
+        out.append((wind * (.3 + .7 * breath)) + .33 * norm(hum(T, 49 * s, n, [.8, 1, .25])) * (1.1 - .4 * breath))
     return out
 
 
 def finch(T, n, u, s):
-    """A deep even chord, like a big organ pipe behind a wall, with hardly any roar."""
-    f = 74 * s ** 0.6 * (0.92 + 0.16 * u)
-    rush = norm(flow(T, n, [(90 * s, 0), (180 * s, -4), (360, -11), (900, -24 + 7 * u)], .1, 1))
-    out = []
-    for i, (k, g) in enumerate(((1, 1), (1.5, .75), (2, .6), (3, .24))):
-        out.append(g * norm(buzz(T, f * k, f"{n}{i}", [1, .32, .13, .05], .35)) + (0.17 - 0.05 * u) * rush)
-    return out
+    """A quiet open chord, clean as an organ pipe: root, fifth, octave and the fifth above."""
+    f = 58 * s
+    return [hum(T, f * k, f"{n}{i}", [1, .12], .4) * g + (.03 + .04 * u) * air(T, f"{n}{i}", 500)
+            for i, (k, g) in enumerate(((3, .42 + .2 * u), (1.5, .85), (1, 1), (2, .75), (4, .16 + .16 * u)))]
 
 
 def volt(T, n, u, s):
-    """One huge nozzle fed by a small fast pump: a thin high howl over a dry tearing rush, and little below."""
-    f = (520 + 560 * u) * s ** 0.35
-    pump = noise(T, n + "p", 0)
-    howl = norm(ring(pump, [f, f * 1.503, f * 2.01, f * 3.02], 26, [1, .55, .35, .14])) * np.exp(0.25 * slow(T, n + "h", 3, 18))
-    tear = norm(flow(T, n + "t", [(260, -8), (900, -6), (1900, -2 + 2 * u), (3800, -3 + 3 * u), (6500, -9 + 4 * u)], .15, 9))
-    body = norm(flow(T, n + "b", [(70 * s, 0), (140 * s, -2)], .1, 2))
-    return [0.95 * howl + (0.3 + 0.25 * u) * tear + 0.5 * body, 0.7 * howl + (0.45 + 0.25 * u) * np.roll(tear, SR // 3) + 0.5 * np.roll(body, SR // 5)]
+    """One great smooth nozzle: a purer, rounder note than the rest, that slowly swells, with a veil of air over it."""
+    f = 47 * s
+    swell = throb(T, .5, .35, n, .3)
+    return [hum(T, f, n + "a", [.5, .12, .1, 1, .02, .05], .5) * swell + (.24 + .13 * u) * norm(filt(noise(T, n + "v", -1), 330, 650 + 250 * u, 2)),
+            hum(T, f + .17, n + "b", [.5, .1, .1, .8, .02, .3 + .25 * u], .5) * swell[::-1] + (.24 + .13 * u) * norm(filt(noise(T, n + "w", -1), 330, 650 + 250 * u, 2))]
 
 
 def patch(T, n, u, s):
-    """Three engines from three wrecks: one knocks, one buzzes and cuts out, one whines, and something is loose."""
-    limp = beat(T, (8.3 + 4 * u) * s ** 0.5, n + "a", 0.16, 0.16)
-    one = norm(flow(T, n + "a", [(60 * s, 0), (120 * s, 0), (300, -5), (900, -15 + 6 * u)], .2, 4)) * blow(limp, 0.006, 0.04)
-    stop = 0.12 + 0.88 / (1 + np.exp(-9 * (slow(T, n + "cut", 0.4, 2.6) + 0.75)))
-    two = norm(buzz(T, (47 + 21 * u) * s ** 0.5, n + "b", [.5, 1, .8, .9, .5, .6, .3, .25], 2.0)) * stop
-    three = norm(ring(noise(T, n + "c", -1), [(330 + 160 * u) * s ** 0.4, (351 + 160 * u) * s ** 0.4], 30)) * np.exp(0.4 * slow(T, n + "c", 0.5, 5))
-    loose = norm(filt(ring(blow(S.scatter(T, n + "l", 14, 0.5, 1.3), .002, .004) - 1, [640, 1170, 1930], 14, [1, .7, .4]), 200, 2200))
-    pops = norm(ring(blow(np.abs(S.scatter(T, n + "pop", 1.6, 0.4, 0.6)), .004, .02) - 1, [95, 210, 420], 2.5, [1, .8, .5]))
-    return [one + 0.3 * pops, 0.8 * two + 0.1 * loose, 0.5 * three + 0.16 * loose]
+    """Three engines from three wrecks that never agree: each hums its own note, and they wander in and out."""
+    out = []
+    for i, (f, r, amps) in enumerate(((58, .45, [.2, .9, .62, .25]), (76, .3, [1, .5, .5, .1]), (121, .7, [1, .15 + .15 * u, .2]))):
+        out.append(norm(hum(T, f * s, f"{n}{i}", amps, .9)) * throb(T, r, .85, f"{n}{i}", 1.6) + (.12 + .13 * u) * air(T, f"{n}{i}", 420 + 200 * u))
+    return out
 
 
-## Of each maker: its voice; how open to the outside air it is: how fast shocks form, how much it cracks, the highest note;
-## what is left far off, as a band in Hz; and how loud it is beside a Dray, in decibels.
+## Of each maker: its voice; its rush of gas outside, in bands of Hz and dB; how much of that there is against its hum;
+## the highest note out there; what is left far off, as a band in Hz; and how loud it is beside a Dray, in decibels.
 MAKERS = {
-    "harrow": (harrow, .0004, .25, 5000, (34, 210), 1),
-    "ostrell": (ostrell, .0003, .45, 8000, (45, 420), 1),
-    "reef": (reef, .00005, .0, 2600, (90, 520), -4),
-    "finch": (finch, .00005, .05, 3200, (55, 330), -3),
-    "volt": (volt, .0002, .5, 11000, (260, 1100), 0),
-    "patch": (patch, .0003, .35, 6500, (45, 520), 0),
+    "dray": (dray, [(80, 0), (170, -1), (340, -8)], .65, 900, (40, 260), 0),
+    "harrow": (harrow, [(55, 0), (100, -3)], .5, 420, (34, 170), 1),
+    "ostrell": (ostrell, [(300, 0), (600, -4), (1100, -14)], .32, 1500, (45, 560), 0),
+    "reef": (reef, [(170, -4), (330, 0), (560, -6)], .9, 900, (90, 480), -2),
+    "finch": (finch, [(120, 0), (240, -4)], .12, 900, (50, 330), -2),
+    "volt": (volt, [(480, -3), (820, 0), (1400, -8)], .5, 2000, (45, 800), -1),
+    "patch": (patch, [(110, -3), (640, 0), (1000, -9)], .5, 1300, (45, 520), 0),
 }
+
+
+def loudness(x):
+    """How loud it is to an ear, which hears little of the lowest notes: A-weighted, in dB."""
+    f2 = np.fft.rfftfreq(len(x), 1 / SR) ** 2
+    a = 12194 ** 2 * f2 ** 2 / ((f2 + 20.6 ** 2) * np.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2)) * (f2 + 12194 ** 2)) * 1.259
+    return 20 * np.log10(apply(x, a).std())
 
 
 def seated(parts):
     return pan([norm(p) for p in parts], np.linspace(-.5, .5, len(parts)))
 
 
-def inside(fn, T, n, u, s, cut):
-    """Through the frame, as in gen_ship, but drier, or every voice would take on the same hull."""
-    x = seated(fn(T, n, u, s))
-    return soft(norm(hull(x, cut * 3 ** u, 0.22)) * 0.28, 1.2)
+def inside(fn, T, n, u, s):
+    """Through the frame: a dull hum, deeper than the same engine in the open and with nothing bright left in it."""
+    return filt(seated(fn(T, n, u, s * 0.82)), 34, 195 + 45 * u, 3)
 
 
 def outside(name, T, n, u, s):
-    fn, shock, cracks, cut, _, _ = MAKERS[name]
+    """In the open there is a rush of burning gas round the hum, a wide soft one with no crackle."""
+    fn, bands, rush, cut, _, _ = MAKERS[name]
     x = norm(sum(norm(p) for p in fn(T, n, u, s)))
-    air = norm(flow(T, n + "air", [(120 * s, 0), (260 * s, -1), (600, -5), (1500, -10), (3200, -17)], .2, 5))
-    x = steepen(norm(x + (0.15 + cracks) * air), shock)
-    if cracks:
-        hits = np.abs(S.scatter(T, n + "hits", 60 + 260 * cracks, 0.75, 0.7))
-        x = norm(x) + 0.55 * cracks * norm(blow(hits, 0.0002, 0.0014) - 1)
-    return soft(filt(norm(x), 32, cut) * 0.22, 1.4)
+    gas = norm(flow(T, n + "gas", [(f * s ** 0.5, level) for f, level in bands], .12, 1))
+    swell = filt(np.abs(x), None, 4)                          # the gas swells with the hum
+    gas = norm(gas * swell / swell.mean())
+    return filt(x + rush * gas, 32, cut)
 
 
 def far(name, n):
     lo, hi = MAKERS[name][4]
-    x = norm(filt(outside(name, 14, n, 0.85, 0.9), lo, hi, 1))
-    return x * np.exp(0.28 * slow(14, n + "wind", 0, 0.8))
+    return norm(filt(outside(name, 14, n, 0.85, 1.0), lo, hi, 1)) * np.exp(0.2 * slow(14, n + "wind", 0, 0.6))
 
 
 # How each lights and dies: seconds from the first valve to the burn, and what is heard on the way.
-LIGHT = {"harrow": 2.3, "ostrell": 0.55, "reef": 1.9, "finch": 1.2, "volt": 2.4, "patch": 2.6}
+LIGHT = {"dray": 1.6, "harrow": 2.3, "ostrell": 0.55, "reef": 1.9, "finch": 1.2, "volt": 2.4, "patch": 2.6}
 
 
 def start(name, n):
@@ -155,7 +147,9 @@ def start(name, n):
     slow_up = {"reef": 2.2, "finch": 2.6}.get(name, 0.12)
     rise = env(T, [(0, 0), (at, 0), (at + slow_up, 1.25 if slow_up < 1 else 1), (at + slow_up + .6, .85), (T - 1.0, .8), (T, 0)])
     x += 0.17 * norm(hull(sweep(burn, env(T, [(0, 120), (at, 120), (at + slow_up, 1500), (T, 800)])), 2200, .25)) * rise
-    if name == "harrow":                                       # turned over by hand crank and air before it takes
+    if name == "dray":                                         # three valves
+        for w, f in ((.05, 190), (.33, 150), (.5, 215)): knock(f, .7, w, .4)
+    elif name == "harrow":                                     # turned over by hand crank and air before it takes
         for i, w in enumerate((.1, .78, 1.32, 1.72, 2.02)): knock(120 + 7 * i, 1.0, w, .6 + .08 * i)
     elif name == "ostrell":
         for w in (.05, .17, .29, .41): knock(260, .4, w, .5)     # four valves in a row
@@ -173,17 +167,19 @@ def start(name, n):
         knock(150, .5, .06, .16)
     if slow_up < 1:
         put(x, thump(n + "light", 50, 1.3, .16, .5, .8), at, .3 if name == "volt" else .6)
-    return soft(x * .6, 1.2)
+    return filt(soft(x * .6, 1.2), None, 700, 1)
 
 
 def stop(name, n):
     fn, T = MAKERS[name][0], 6.5
-    off = {"harrow": 1.6, "ostrell": .25, "reef": 2.6, "finch": 2.4, "volt": .3, "patch": .9}[name]
+    off = {"dray": .9, "harrow": 1.6, "ostrell": .25, "reef": 2.6, "finch": 2.4, "volt": .3, "patch": .9}[name]
     x, r = np.zeros(int(round(T * SR))), rng(n)
     burn = sum(norm(p) for p in fn(T, n, 0.2, 1))
     die = env(T, [(0, 1), (.2, 1), (.2 + off * .5, .5), (.2 + off, .1), (.8 + off, 0), (T, 0)])
     x += .16 * norm(hull(sweep(burn, env(T, [(0, 900), (.2, 800), (.2 + off, 130), (T, 80)])), 1500, .25)) * die
-    if name == "harrow":
+    if name == "dray":
+        for w, f in ((.35, 170), (.7, 205), (1.3, 145)): put(x, hull(strike(f"{n}{w}", f, .8, .09, 1500) + thump(f"{n}t{w}", 60, .8, .06), 1300, .3), w, .35)
+    elif name == "harrow":
         for i, w in enumerate((.9, 1.25, 1.7, 2.3)): put(x, hull(strike(f"{n}{w}", 128 - 5 * i, .8, .09, 1500) + thump(f"{n}t{w}", 58, .8, .06), 1300, .3), w, .5 - .08 * i)
     elif name == "volt":
         ph = 2 * np.pi * np.cumsum(env(T, [(0, 640), (.3, 640), (4.8, 70), (T, 60)])) / SR
@@ -197,7 +193,7 @@ def stop(name, n):
         x += filt(white(T, n + "v"), 500, 2600, 1) * env(T, [(0, 0), (.5, 0), (.7, .07), (1.6, .03), (3.2, .005), (4.5, 0), (T, 0)])
         for at in np.cumsum(r.uniform(.2, .7, 8)) + 1.6:         # cooling metal
             if at < T - .4: put(x, strike(f"{n}k{at:.2f}", r.uniform(1100, 2300), .25, .035, 4000, .5, 6), at, .06 * r.uniform(.3, 1))
-    return x
+    return filt(x, None, 700, 1)
 
 
 def misfire(n, i):
@@ -210,11 +206,11 @@ def misfire(n, i):
 
 
 def grind(n):
-    """A pump running on what is left of its bearings."""
+    """A pump that no longer turns evenly, behind the wall."""
     T = 10
-    ph = np.exp(1.5 * np.sin(2 * np.pi * round(11.3 * T) * t(T) / T + 1.5 * slow(T, n, .2, 3)))
-    x = norm(ring(noise(T, n, -1), [410, 733, 1210, 1890], 11, [1, .8, .5, .25])) * ph / ph.mean() * np.exp(.5 * slow(T, n + "g", .5, 6))
-    return norm(hull(x, 1900, .3)) * .2
+    ph = np.exp(.9 * np.sin(2 * np.pi * round(3.4 * T) * t(T) / T + 1.5 * slow(T, n, .2, 3)))
+    x = norm(ring(noise(T, n, -1), [182, 296, 455], 6, [1, .8, .4])) * ph / ph.mean() * np.exp(.5 * slow(T, n + "g", .5, 6))
+    return norm(hull(x, 700, .3)) * .2
 
 
 def jobs():
@@ -222,23 +218,25 @@ def jobs():
         yield f"engine/misfire.{i}", misfire, (f"misfire{i}", i), dict(bus="Ship", peak=-3, gain=-4)
     yield "engine/grind", grind, ("grind",), dict(bus="Ship", loop=True, rms=-23, peak=-2.5, gain=-4)
     for name, (fn, _, _, _, _, g) in MAKERS.items():
-        cut = {"reef": 700, "finch": 600, "volt": 2600, "ostrell": 900, "patch": 850}.get(name, 520)
-        lp = lambda bus, gain, radius=0.0: dict(bus=bus, loop=True, rms=-20, peak=-2.5, gain=gain + g, radius=radius)
-        for part, u, gain in (("idle", 0.0, -6), ("mid", 0.5, -4), ("full", 1.0, -3)):
-            yield f"{name}/engine_{part}", inside, (fn, 12, f"{name}{part}", u, 1.0, cut), lp("Ship", gain)
-        yield f"{name}/lift_loop", inside, (fn, 10, name + "lift", 0.6, 1.45, cut), lp("Ship", -4)
-        yield f"{name}/engine_out_near", outside, (name, 12, name + "near", 1.0, 1.0), lp("Outside", -5, 30)
-        yield f"{name}/lift_out", outside, (name, 10, name + "liftout", 0.7, 1.45), lp("Outside", -6, 20)
-        yield f"{name}/engine_out_far", far, (name, name + "far"), lp("Outside", -5, 250)
-        yield f"{name}/engine_start", start, (name, name + "start"), dict(bus="Ship", peak=-2.5, gain=g)
-        yield f"{name}/engine_stop", stop, (name, name + "stop"), dict(bus="Ship", peak=-3, gain=g)
+        lp = lambda bus, gain, ear, radius=0.0: dict(bus=bus, loop=True, ear=ear, peak=-2.5, gain=gain + g, radius=radius)
+        for part, u, gain, ear in (("idle", 0.0, -6, -42), ("mid", 0.5, -4, -40.5), ("full", 1.0, -3, -39)):
+            yield f"{name}/engine_{part}", inside, (fn, 12, f"{name}{part}", u, 1.0), lp("Ship", gain, ear)
+        yield f"{name}/lift_loop", inside, (fn, 10, name + "lift", 0.6, 1.5), lp("Ship", -4, -39)
+        yield f"{name}/engine_out_near", outside, (name, 12, name + "near", 1.0, 1.0), lp("Outside", -5, -28, 30)
+        yield f"{name}/lift_out", outside, (name, 10, name + "liftout", 0.7, 1.5), lp("Outside", -6, -28, 20)
+        yield f"{name}/engine_out_far", far, (name, name + "far"), lp("Outside", -5, -31, 250)
+        yield f"{name}/engine_start", start, (name, name + "start"), dict(bus="Ship", peak=-2.5, gain=g - 6)
+        yield f"{name}/engine_stop", stop, (name, name + "stop"), dict(bus="Ship", peak=-3, gain=g - 6)
 
 
 def make(sid):
     part = Bank("engines")
     fn, args, kw = next((f, a, k) for i, f, a, k in jobs() if i == sid)
     x = fn(*args)
-    S.save_loop(part, sid, x, kw) if kw.get("loop") else part.save(sid, x, **kw)
+    if kw.get("loop") and "ear" in kw:                       # a deep hum needs more level to sound as loud as a high one
+        kw["rms"] = float(np.clip(kw.pop("ear") - loudness(norm(x)), -26, -16))
+    # finer than other loops: nothing in a smooth hum hides a tick where it starts over
+    S.save_loop(part, sid, x, kw, 10) if kw.get("loop") else part.save(sid, x, **kw)
     return part.items
 
 

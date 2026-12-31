@@ -9,6 +9,8 @@ use tl_ledger::{Entry, Holder};
 pub const HAND_BONUS: i64 = 40;
 pub const MIN_BATCH_KG: i64 = 100;
 pub const MAX_BATCH_KG: i64 = 50_000;
+/// The best score for tending a batch.
+pub const MAX_TENDING: i64 = 1000;
 /// Quality runs from 0 to this.
 pub const MAX_QUALITY: i64 = 1000;
 
@@ -123,8 +125,13 @@ impl Batch {
     /// The server scores the player's work at the machine from 0 to 1000. The best score counts.
     pub fn tend(&mut self, score: i64, minute: i64) {
         if minute < self.ready {
-            self.tending = self.tending.max(score.clamp(0, 1000));
+            self.tending = self.tending.max(score.clamp(0, MAX_TENDING));
         }
+    }
+
+    /// What would come out if nobody touched it from now on.
+    pub fn now_kg(&self) -> i64 {
+        self.kg + self.bonus_kg * self.tending / MAX_TENDING
     }
 
     /// Empty the furnace: kilograms of metal and the entries that hand it over. Uses the batch up.
@@ -132,7 +139,7 @@ impl Batch {
         if minute < self.ready {
             return Err((self, MarketError::NotReady));
         }
-        let kg = self.kg + self.bonus_kg * self.tending / 1000;
+        let kg = self.now_kg();
         let mut entries = vec![];
         carry(&mut entries, world(), goods, &self.gives, kg);
         Ok((kg, entries))

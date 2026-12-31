@@ -96,6 +96,8 @@ const CHEST_NUMBERS := {
 }
 const SHOULDER_NUMBER := [0.035, 0.5, 0.5]
 
+## The part a patch is on, where that is not the shoulder.
+const PATCH_PARTS := {"calloway_heavy": "upper_arm_l"}
 ## Shoulders whose largest flat piece is a poor place for a patch: [the way it faces, its middle, how wide].
 const PATCH_PLACES := {
 	# The plate under the lames, which are too narrow.
@@ -122,7 +124,7 @@ static func dress(root: Node, paint: Array[Color] = [], wear := 0.3, dirt := 0.0
 static func number(part: Node3D, slot: String, value: int, maker: String, weight: String, looks := []) -> void:
 	var scheme := EarnedLooks.one(looks, "paint")
 	var pattern := EarnedLooks.pattern(scheme, slot, part.name)
-	var patch := EarnedLooks.one(looks, "patch") if slot == "arms" and part.name == "shoulder_l" else ""
+	var patch := EarnedLooks.one(looks, "patch") if slot == "arms" and part.name == PATCH_PARTS.get("%s_%s" % [maker, weight], "shoulder_l") else ""
 	var where := []
 	var side := Vector3.BACK
 	var set_name := "%s_%s" % [maker, weight]

@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/ostrell_cold_battery.glb,34734,4,1,0,0,no,,,,
+whole place,places/ostrell_cold_battery.glb,34734,4,1,0,0,yes,/mnt/project-files/checks/review/rooms_ostrell_bastion_battery.jpg,"closed rooms from two spots each, two ways",open gaps at wall corners,
 battery,places/ostrell_cold_battery.glb,14430,4,1,0,0,no,,,,
 door_a,places/ostrell_cold_battery.glb,316,0,0,0,0,no,,,,
 door_b,places/ostrell_cold_battery.glb,316,0,0,0,0,no,,,,

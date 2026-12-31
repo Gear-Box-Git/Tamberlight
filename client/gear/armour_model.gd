@@ -57,6 +57,8 @@ static func wear(skeleton: Skeleton3D, bones: Dictionary, maker: String, weight:
 			var swing := HoseSwing.new()
 			hold.add_child(swing)
 			swing.set_up(skeleton, bones, node)
+		if slot == "helmet" and part in ["head", "chest"]:
+			HeadRoom.add(skeleton, bone, node)
 		out.append(hold)
 	if slot == "helmet":
 		var seal := NeckSeal.make(skeleton, maker)
