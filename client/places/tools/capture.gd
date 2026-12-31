@@ -6,7 +6,7 @@ extends SceneTree
 ##   look=1 adds the game's own grade, glow and reflections from client/look (needs world=1).
 ##   People stand where they are at `time`.
 ##   ship=tern parks the real ship, gear down and doors open, on ship_tern and pad_1.
-##   place=corrin_ring shows hub, wheel and hangars together. cam=x,y,z,tx,ty,tz,fov adds a camera of your own.
+##   place=corrin_ring shows hub, wheel and hangars together. cam=x,y,z,tx,ty,tz,fov uses a camera of your own, or several with ; between.
 
 var arg := {"place": "kit_yard", "out": "/tmp/shots", "views": "", "size": "1280x720", "open": "", "hide": "", "show": "standin_ship", "cam": "", "world": "", "ship": "", "quality": "2", "look": "", "time": "0"}
 
@@ -34,8 +34,10 @@ func _run() -> void:
 		root.add_child(p)
 		views = p.data.views
 	if arg.cam != "":
-		var c: PackedFloat64Array = arg.cam.split_floats(",")
-		views = [{"name": "cam", "at": [c[0], c[1], c[2]], "look": [c[3], c[4], c[5]], "fov": c[6]}]
+		views = []
+		for one: String in arg.cam.split(";", false):
+			var c: PackedFloat64Array = one.split_floats(",")
+			views.append({"name": "cam" if views.is_empty() else "cam%d" % views.size(), "at": [c[0], c[1], c[2]], "look": [c[3], c[4], c[5]], "fov": c[6]})
 	for g in arg.show.split(",", false):
 		p.show_group(g, true)
 	if arg.quality != "":

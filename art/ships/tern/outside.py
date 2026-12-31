@@ -541,7 +541,7 @@ def door_button(ship, door, at):
     g.join(P.box(.24, .10, .018, YELLOW, .005, (0, -.045, .222))).join(P.box(.17, .035, .012, "light", .002, (0, -.045, .209)))
     if fine():
         from .inside_parts import label
-        g.join(label(.17, .07, 1, WHITE, text="Door").at(0, -.008, .125))
+        g.join(label(.17, .07, WHITE, text="Door").at(0, -.008, .125))
         for k in (-1, 1):                                       # up and down arrows: it works the stair both ways
             tri = [(-.026, 0), (.026, 0), (0, .036)] if k > 0 else [(-.026, 0), (0, -.036), (.026, 0)]
             g.join(P.slab(tri, 0, .004, WHITE).turned("x", 90).at(.0+k*.045, -.008, -.105))

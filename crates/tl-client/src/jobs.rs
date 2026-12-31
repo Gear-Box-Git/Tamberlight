@@ -113,6 +113,8 @@ impl Jobs {
             "progress": stage as f64 / d.steps.len().max(1) as f64,
             "stage": d.steps.get(stage).map_or("", |s| s.title.as_str()),
             "hint": d.steps.get(stage).map_or("", |s| s.hint.as_str()),
+            "good": d.good,
+            "cargo": self.content.goods.get(&d.good).map_or("", |g| g.name.as_str()),
             "goal": d.steps.get(stage).map_or("", |s| goal(&s.goal)),
             "steps": steps,
         })

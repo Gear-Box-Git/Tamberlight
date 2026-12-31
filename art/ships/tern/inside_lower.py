@@ -70,7 +70,7 @@ def engineer(k):
     k.b(cx+r+.08, cx+r+.12, 12.66, 12.74, -1.28, -.92, DARK, .008)
     k.b(cx+r+.10, cx+r+.17, 12.68, 12.72, -.98, -.94, RED, .006)
     k.put(I.panel_box(.42, .26, .06, GREY, ("lightgreen", "lightgreen", "lightamber"), 3, True), cx+r+.03, 13.25, -.98, 90)
-    k.put(I.label(.34, .16, 3, YELLOW, text="Reactor"), cx+r+.045, 12.25, -1.05, 90)
+    k.put(I.card("reactor"), cx+r+.045, 12.25, -1.05, 90)
     k.term("reactor", cx+r+.1, 12.7, -1.05, "reactor", (1, 0, 0))
     # hoses and pipes over it
     rib = pal("#2C2B2A", .75)
@@ -152,7 +152,7 @@ def engineer(k):
             k.b(X+.225, X+.30, s-.02, s+.02, fz+z+.002, fz+z+.028, COPPER, .004)
         k.b(X+.17, X+.23, s-.034, s+.034, fz-.142, fz-.002, DARK, .006)
         k.b(X+.288, X+.300, s-.016, s+.016, fz+.44, fz+.46, "lightgreen", 0)
-        k.b(X+.292, X+.300, s-.03, s+.03, fz+.38, fz+.41, PAPER, 0)
+        k.put(label(.06, .03, PAPER, text=f"F{i+1}"), X+.300, s, fz+.395, -90)
     k.term("fuses", X, 13.62, -.7, "fuses", (-1, 0, 0))
     # breakers and cables under the fuses
     for i in range(5):
@@ -175,9 +175,9 @@ def engineer(k):
         for z in (-.2, -.95):
             door.join(P.box(.05, .05, .1, YELLOW, .006, (-.005, d*.01, z)))
         door.join(P.box(.008, w*.8, .9, GREY, .003, (.018, d*w/2, -.57)))
-        door.join(I.label(.22, .3, 4, PAPER, text="Fuse list").turned("z", 90).at(.022, d*w*.5, -.4))
+        door.join(I.card("fuse_list").turned("z", 90).at(.022, d*w*.5, -.4))
         if d < 0:
-            door.join(I.label(.3, .4, 4, PAPER2, text="Fuses").turned("z", -90).at(-.027, d*w*.5, -.42))
+            door.join(I.card("fuse_how").turned("z", -90).at(-.027, d*w*.5, -.42))
         else:
             door.join(I.vent(.3, .3).turned("z", -90).at(-.027, d*w*.5, -.8))
         ship.moves(door, "hatch_fuses", turn=120*d, axis="z")
@@ -187,7 +187,7 @@ def engineer(k):
         k.b(-.23, -.01, 14.42, 14.62, z, z+.025, DARK, .003)
     k.put(P.extinguisher(), -.12, 14.52, -1.72)
     k.term("extinguisher", -.12, 14.5, -1.4, "extinguisher", (0, -1, 0))
-    k.put(label(.22, .14, 3, RED, WHITE, "Fire"), -.12, 14.645, -.6)
+    k.put(I.card("fire"), -.12, 14.645, -.6)
     k.wall_panels(14.7, False, [(-2.3, -1.2), (-1.2, -.4)], [(Z+.15, -1.2), (-1.2, -.2)])
     k.put(I.toolbox(RED), -.66, 14.42, Z, 0)
     k.solid(-.88, -.44, 14.3, 14.55, Z, Z+.2)
@@ -288,7 +288,7 @@ def hold(k):
             k.b(side*(w["x"]-.002), side*(w["x"]-.014), s+.5, s+.8, LOW-.09, LOW-.03, YELLOW, 0)
             for lvl in (0, 1):
                 ship.crate_slot((side*CRATE_X, Y(s+.65), w["z"]+CRATE_H*lvl))
-            k.put(label(.2, .1, 1, YELLOW, text=f"{'S' if side > 0 else 'P'}{i+1}"), side*(wx(s+.65, TOP-.14)-.0), s+.65, TOP-.14, -90*side)
+            k.put(label(.2, .1, YELLOW, text=f"{'S' if side > 0 else 'P'}{i+1}"), side*(wx(s+.65, TOP-.14)-.0), s+.65, TOP-.14, -90*side)
         for s in (w["s0"], w["s1"]):
             k.b(side*w["x"], side*(wx(s, LOW)-.01), s-.05, s+.05, LOW-.01, LOW+.006, YELLOW, 0)
     # ceiling: lights, pipes, cable tray, hoist rail
@@ -314,7 +314,7 @@ def hold(k):
     car.join(P.box(.34, .32, .13, YELLOW, .02, (0, 0, -.065))).join(P.box(.20, .13, .10, DARK, .015, (0, .205, -.06)))
     for x in (-.1, .1):
         car.join(P.cyl(.035, .03, STEEL, 12).turned("y", 90).at(x-.015, 0, .03))
-    car.join(label(.2, .07, 1, text="250 kg").at(0, -.16, -.065))
+    car.join(label(.2, .07, text="250 kg").at(0, -.16, -.065))
     ship.moves(car, "crane", slide=-7.0, axis="y", end=.6)
     drop, rope = .42, None
     for i, r in enumerate((.009, .006)):                      # each half waits inside the rail and the floor above
@@ -327,7 +327,7 @@ def hold(k):
     # hoist box on a post by the bays
     x = wx(23.75, -.95)-.04
     k.put(I.panel_box(.22, .32, .08, YELLOW, ("lightgreen",), 2), x, 23.75, -.86, -90)
-    k.put(label(.22, .08, 1, text="Hoist"), x+.03, 23.75, -.62, -90)
+    k.put(label(.22, .08, text="Hoist"), x+.03, 23.75, -.62, -90)
     k.term("hoist", 2.4, 23.75, -.86, "hoist", (-1, 0, 0))
     # loose straps, trolley, extinguisher, net locker in the open end
     for s, c in ((24.75, YELLOW), (25.0, YELLOW), (25.25, ORANGE)):
@@ -341,9 +341,9 @@ def hold(k):
     k.put(I.toolbox(RED), 2.1, 27.0, LOW+.94, 80)
     k.put(P.extinguisher(), 1.45, 14.86, LOW+.55, 180)
     k.b(1.37, 1.53, 14.75, 14.79, LOW+.5, LOW+1.1, STEEL, .005)
-    k.put(I.clipboard(), -.35, 27.44, -.85)
-    k.put(label(.5, .3, 4, WHITE, text="Load plan"), -1.0, 27.44, -.75)
-    k.put(label(.6, .14, 1, GREEN, WHITE, "Engineer's bay"), DOOR_X, 14.845, .0-.005+.02, 180)
+    k.put(I.clipboard("stores_count"), -.35, 27.44, -.85)
+    k.put(I.card("load_plan"), -1.0, 27.44, -.75)
+    k.put(label(.6, .14, GREEN, WHITE, text="Engineer's bay"), DOOR_X, 14.845, .0-.005+.02, 180)
     for sgn, s, turn in ((1, 14.755, 180), (-1, 27.445, 0)):
         for z in (LOW+.95, LOW+1.52):
             for xa, xb in ((-2.4, -.5), (1.6, 2.4)):
@@ -389,7 +389,7 @@ def dockside(k):
     k.fit(1, X, 27.95, 29.55, LOW, .02, CREAM)
     for i in range(4):
         k.front(1, X, 27.96+.395*i, 28.355+.395*i, LOW+.1, -.02, mat=pal("#2F6B52", .5), handle="right", grip=STEEL, vent=True)
-        k.put(label(.14, .06, 1, text=f"Suit {i+1}"), X-.024, 28.157+.395*i, -.25, -90)
+        k.put(label(.14, .06, text=f"Suit {i+1}"), X-.024, 28.157+.395*i, -.25, -90)
     k.term("lockers_dockside", X, 28.7, -.8, "locker", (-1, 0, 0))
     k.fit(1, 2.05, 29.6, 30.9, LOW, LOW+.42, CREAM)
     k.b(2.02, 2.5, 29.6, 30.92, LOW+.42, LOW+.48, "leather", .02)
@@ -409,14 +409,14 @@ def dockside(k):
     k.wall_panels(31.0, False, [(-2.3, -1.3), (-1.3, -.45)], [(LOW+.15, -1.15), (-1.15, -.1)])
     k.put(I.panel_box(.36, .5, .09, GREY, ("lightgreen", "lightgreen", "lightred"), 3, True), -.42, 30.93, -.8)
     k.term("dock_panel", -.42, 30.9, -.8, "dock_panel", (0, -1, 0))
-    k.put(label(.36, .1, 1, YELLOW, text="Docking"), -.42, 30.93, -.42)
-    k.put(I.label(.4, .28, 4, PAPER, text="Airlock steps"), -1.6, 30.92, -.65)
+    k.put(label(.36, .1, YELLOW, text="Docking"), -.42, 30.93, -.42)
+    k.put(I.card("airlock_steps"), -1.6, 30.92, -.65)
     k.put(P.extinguisher(), 1.55, 30.83, LOW+.6)
     k.b(1.47, 1.63, 30.91, 30.95, LOW+.55, LOW+1.15, STEEL, .005)
     k.wall_panels(27.5, True, [(-.4, .02)], [(LOW+.15, -1.15), (-1.15, -.1)])
     k.put(I.gauge(.09), -.2, 27.57, -.65, 180)
-    k.put(label(.42, .28, 4, PAPER, text="Lift plan"), 1.62, 27.56, -.7, 180)
-    k.put(P.box(.34, .12, .42, RED, .012, (0, -.06, 0)).join(label(.2, .1, 1, text="First aid").at(0, -.12, .08)), 1.62, 27.56, -1.2, 180)
+    k.put(I.card("lift_plan"), 1.62, 27.56, -.7, 180)
+    k.put(P.box(.34, .12, .42, RED, .012, (0, -.06, 0)).join(label(.2, .1, text="First aid").at(0, -.12, .08)), 1.62, 27.56, -1.2, 180)
     for y, r, mat in ((-.30, .04, COPPER), (-.40, .025, STEEL), (1.92, .05, pal("#A5A29A", .5))):
         k.tube([(y, 27.55, .02), (y, 30.95, .02)], r, mat, 10)
     for s in (28.2, 30.2):
@@ -513,7 +513,7 @@ def airlock(k):
     k.tube([(-2.22, 32.95, LOW+1.02), (-2.22, 32.95, -.3), (-1.2, 33.3, -.2), (-.4, 33.3, -.16)], .016, COPPER, 8, .15)
     k.wall_panels(31.0, True, [(-2.2, -1.2), (-1.2, -.45)], [(LOW+.15, -1.15), (-1.15, -.1)])
     k.wall_panels(33.4, False, [(-2.0, -.75), (.75, 2.0)], [(LOW+.15, -1.15), (-1.15, -.1)])
-    k.put(label(.42, .26, 4, PAPER, text="Hatch checks"), 1.35, 33.33, -.65)
+    k.put(I.card("hatch_checks"), 1.35, 33.33, -.65)
     k.put(I.gauge(.09), 1.2, 33.33, -1.0)
     k.put(I.gauge(.06), 1.42, 33.33, -1.0)
     k.on(-1, s0, s1, LOW+.02, LOW+.12, INSET-.004, .02, DARK, bev=.006)

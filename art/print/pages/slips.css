@@ -1,0 +1,17 @@
+/* Small notices and job slips: a title, a few lines, sometimes a drawing, pay and a name. The words grow to fill the sheet. */
+.slip { font-size: 18px; line-height: 1.14; padding: 14px 15px 12px }
+.slip h3 { font: 800 1.55em/1 Cond; margin-bottom: .18em; letter-spacing: .01em; text-wrap: balance }
+.slip.pen h3, .slip.neat h3, .slip.quick h3 { font-family: inherit; font-weight: 700; letter-spacing: 0 }
+.slip.serif h3 { font-family: Voll }
+.slip.quick { font-size: 22px }
+.slip p + p, .slip table + p, .slip p + table { margin-top: .28em }
+.slip .ic { flex: none; fill: none; stroke: currentColor; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round }
+.slip .hd { align-items: flex-start; gap: 6px } .slip .hd h3 { margin-top: .1em }
+.slip .pay { font: 800 1.2em/1.05 Cond; color: #1F4A38 } .slip .by { text-align: right; font-style: normal; opacity: .85 }
+.slip.green .pay, .slip.redbg .pay, .slip.dark .pay { color: #E7B26B }
+.slip.line h3 { border-bottom: 2px solid currentColor; padding-bottom: .12em }
+.slip.bar h3 { background: #24211d; color: #EDE6D2; padding: .16em .35em .12em; margin: 0 0 .3em; width: 100% }
+.slip.big h3 { font-size: 2.1em } .slip.big { text-align: center } .slip.big .by { text-align: center }
+.slip.big .hd { flex-direction: column-reverse; align-items: center }
+.dark { background: #22282b; color: #EDE2CC } .teal { background: #2F5A5C; color: #EDE6D8 } .orange { background: #C2622B; color: #F6EBD6 }
+.slip td { padding: 0 3px }
