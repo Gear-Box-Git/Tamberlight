@@ -119,6 +119,13 @@ func _first_person() -> void:
 	check(not parts["suit_skin"].visible and not parts["skin_hands"].visible, "skin under the suit is not drawn")
 	rig.set_helmet(false)
 	check(not parts["helmet"].visible and parts["skin_head"].visible, "helmet comes off")
+	var wrong := []
+	for part: String in parts:
+		var hidden := ["helmet", "visor", "suit_skin", "skin_hands"].any(func(n): return part.begins_with(n))
+		var on_head := ["skin_head", "eyes", "brows", "lashes", "hair", "teeth", "helmet", "visor"].any(func(n): return part.begins_with(n))
+		if part.begins_with("@") or parts[part].visible == hidden or (parts[part].layers == own) != on_head:
+			wrong.append(part)
+	check(parts.has("helmet_lod2") and wrong.is_empty(), "and the same at every distance %s" % [wrong])
 	rig.set_first_person(false)
 	check(parts["skin_head"].layers == 1, "head is back in third person")
 	rig.light_layer = 1 << 10

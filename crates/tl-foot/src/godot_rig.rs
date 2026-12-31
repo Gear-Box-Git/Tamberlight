@@ -624,6 +624,11 @@ impl PersonRig {
                     open(file)?
                 };
                 for mut mesh in meshes(donor.clone().upcast()) {
+                    // Read first: Godot renames a mesh that joins another of the same name.
+                    let name = mesh.get_name().to_string();
+                    if level > 0 {
+                        mesh.set_name(&format!("{name}_lod{level}"));
+                    }
                     if donor != root {
                         adopt(&mut skeleton, &mut mesh, &donor);
                     }
@@ -642,7 +647,6 @@ impl PersonRig {
                         });
                         mesh.set_visibility_range_fade_mode(VisibilityRangeFadeMode::DISABLED);
                     }
-                    let name = mesh.get_name().to_string();
                     parts.push(Part {
                         name,
                         mesh,
