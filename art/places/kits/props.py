@@ -20,6 +20,16 @@ def put(fn):
     return placed
 
 
+def print_round(m, s, size, r, y, color=INK, mat="plastic"):
+    """Lettering wrapped round a jar or a drum of radius r, its middle to +Z, baseline at y."""
+    q = Mesh().text(mat, s, size, depth=0.0, color=color)
+    for name, ps in q.parts.items():
+        for p, n, uv, c, i in ps:
+            # long flat strokes would cut the corner, so let the letters stand a hair proud
+            m.add(name, np.column_stack([r * np.sin(p[:, 0] / r), p[:, 1] + y, r * np.cos(p[:, 0] / r)]),
+                  np.column_stack([np.sin(p[:, 0] / r), 0 * p[:, 0], np.cos(p[:, 0] / r)]), uv, i, c)
+
+
 # ---------------------------------------------------------------- soft things
 def _skin(m, mat, grid, color, uv):
     """A closed smooth surface from a grid of points that wraps round in its first direction."""
@@ -121,7 +131,7 @@ def mug(m, color="#C9C2B4"):
 def jar(m, label, fill="#C9A36A", glass=True, h=0.17, r=0.052, glaze="#A9794E"):
     """Storage jar with a cork lid and a paper label: clear glass showing what's in it, or glazed clay."""
     if glass:
-        m.lathe("plastic", [(0, 0.008), (r - 0.006, 0.008), (r - 0.006, h * 0.72), (r * 0.5, h * 0.76), (0, h * 0.74)], seg=22, color=fill, crease=50)
+        m.lathe("plastic", [(0, 0.002), (r - 0.006, 0.002), (r - 0.0035, 0.008), (r - 0.0035, h * 0.72), (r * 0.5, h * 0.76), (0, h * 0.74)], seg=22, color=fill, crease=50)
         m.lathe("glass_clear", [(0, 0), (r - 0.004, 0), (r, 0.006), (r, h * 0.86), (r - 0.007, h * 0.95), (r - 0.007, h)], seg=24, crease=50)
     else:
         m.lathe("enamel", [(0, 0), (r - 0.004, 0), (r, 0.008), (r, h * 0.84), (r - 0.007, h * 0.95), (r - 0.007, h)], seg=24, color=glaze, crease=50)
@@ -132,8 +142,8 @@ def jar(m, label, fill="#C9A36A", glass=True, h=0.17, r=0.052, glaze="#A9794E"):
     w = 0.95  # the label wraps round the front
     m.sheet("paper", lambda u, v: ((r + 0.0012) * math.sin((u - 0.5) * 2 * w), h * (0.30 + 0.36 * v), (r + 0.0012) * math.cos((u - 0.5) * 2 * w)),
             10, 1, color="#E9E0C9", both=False)
-    size = min(0.024, 0.085 / max(len(label), 1) / 0.5)
-    m.text("plastic", label, size, (0, h * 0.48 - size / 2, r + 0.0016), depth=0.0006, color=INK)
+    size = min(0.024, 1.5 * r / max(len(label), 1) / 0.45)
+    print_round(m, label, size, r + 0.0018, h * 0.48 - size / 2)
 
 
 @put
@@ -358,7 +368,7 @@ def vice(m):
 @put
 def toolbox(m, color="#9A3B2C"):
     """Steel toolbox, 0.46 wide, with its lid shut and a carrying handle."""
-    m.box("plastic", (0.46, 0.15, 0.21), (0, 0.079, 0), bevel=0.006, color=color)
+    m.box("plastic", (0.46, 0.153, 0.21), (0, 0.0765, 0), bevel=0.006, color=color)
     m.prism("plastic", [(-0.108, 0), (0.108, 0), (0.108, 0.02), (0.05, 0.06), (-0.05, 0.06), (-0.108, 0.02)], 0.464, (-0.232, 0.152, 0), np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]], float), color=color)
     m.box("plastic", (0.466, 0.004, 0.217), (0, 0.153, 0), bevel=0, color=INK)
     for x in (-0.14, 0.14):
@@ -384,6 +394,7 @@ def bench_lamp(m):
     r = rx(-28)
     m.lathe("plastic", [(0.075, -0.115), (0.066, -0.06), (0.036, -0.012), (0.028, 0.03), (0.012, 0.042), (0, 0.042)], c - (0, 0.006, 0), r, seg=28, color="#1F4A38", crease=60)
     m.lathe("plastic", [(0.0, -0.03), (0.032, -0.022), (0.063, -0.062), (0.074, -0.1145)], c - (0, 0.006, 0), r, seg=28, color="#D8D2C4", crease=60)
+    m.rod("steel_satin", c - (0, 0.006, 0) + r @ np.array([0, -0.045, 0]), c - (0, 0.006, 0) + r @ np.array([0, -0.01, 0]), 0.012, caps=True)
     m.sphere("lamp_warm", 0.03, c - (0, 0.006, 0) + r @ np.array([0, -0.066, 0]), seg=16, rings=8, color=0.5)
 
 
@@ -411,20 +422,23 @@ def bins(m, cols=4, rows=2, seed=1):
             wall((w, 0.045, 0.003), (x, y + 0.0225, d / 2 - 0.0015))
             m.box("paper", (0.06, 0.02, 0.001), (x, y + 0.024, d / 2 + 0.0005), bevel=0, color="#E9E0C9")
             m.text("plastic", ("M4", "M6", "M8", "FUSE", "SEAL", "PIN", "CLIP", "NUT")[(c + r * cols) % 8], 0.012, (x, y + 0.018, d / 2 + 0.001), depth=0.0004, color=INK)
+            heap = lambda u, v, x=x, y=y: (x + (u - 0.5) * (w - 0.006), y + 0.012 + 0.016 * math.sin(math.pi * u) * math.sin(math.pi * v) + 0.004 * math.sin(40 * u + 23 * v), (v - 0.5) * (d - 0.006))
+            m.sheet("steel_satin", heap, 9, 9, color=0.35, both=False)
             for k in range(7):
-                p = (x + (g.random() - 0.5) * w * 0.7, y + 0.012 + 0.012 * (k % 3), (g.random() - 0.35) * d * 0.7)
+                u, v = 0.18 + 0.64 * g.random(), 0.3 + 0.55 * g.random()
+                p = np.array(heap(u, v)) - (0, 0.001, 0)
                 if (c + r) % 2:
                     m.cyl("steel_clean", 0.009, 0.007, p, rx(60 * g.random()) @ rz(50 * g.random()), seg=6)
                 else:
-                    m.rod("steel_satin", p, np.array(p) + (0.03 * (g.random() - 0.5), 0.006, 0.03), 0.004, seg=6, caps=True)
+                    m.rod("steel_satin", p, np.array(p) + (0.03 * (g.random() - 0.5), 0.004, 0.03), 0.004, seg=6, caps=True)
 
 
 @put
 def tin(m, color="#B8923A", label="GREASE", r=0.05, h=0.12):
     m.lathe("enamel", [(0, 0), (r, 0), (r + 0.002, 0.002), (r, 0.004), (r, h - 0.004), (r + 0.002, h - 0.002), (r, h), (r - 0.006, h), (r - 0.007, h - 0.004), (0, h - 0.004)], seg=26, color=color)
     m.sheet("paper", lambda u, v: ((r + 0.0008) * math.sin((u - 0.5) * 2.2), h * (0.25 + 0.5 * v), (r + 0.0008) * math.cos((u - 0.5) * 2.2)), 12, 1, color="#E4DCC8", both=False)
-    s = min(0.026, 0.09 / len(label) / 0.5)
-    m.text("plastic", label, s, (0, h * 0.5 - s / 2, r + 0.0012), depth=0.0006, color=INK)
+    s = min(0.026, 1.7 * r / len(label) / 0.45)
+    print_round(m, label, s, r + 0.0016, h * 0.5 - s / 2)
 
 
 @put
@@ -447,7 +461,7 @@ def meter(m):
 @put
 def rag(m, color="#A5452E", seed=2):
     q = np.random.default_rng(seed).random(4) * 6
-    m.sheet("cloth", lambda u, v: ((u - 0.5) * 0.26 * (1 - 0.15 * math.sin(3 * v)), 0.004 + 0.018 * (math.sin(9 * u + q[0]) * math.sin(7 * v + q[1])) ** 2 + 0.01 * (1 + math.sin(13 * u - 8 * v + q[2])),
+    m.sheet("cloth", lambda u, v: ((u - 0.5) * 0.26 * (1 - 0.15 * math.sin(3 * v)), 0.001 + 0.018 * (math.sin(9 * u + q[0]) * math.sin(7 * v + q[1])) ** 2 + 0.01 * (1 + math.sin(13 * u - 8 * v + q[2])),
                                    (v - 0.5) * 0.24 * (1 + 0.12 * math.sin(4 * u + q[3]))), 18, 18, color=color)
 
 

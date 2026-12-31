@@ -12,6 +12,8 @@ import struct
 
 import numpy as np
 from PIL import Image
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 
 from .mesh import Mesh, _rgb
 
@@ -209,5 +211,10 @@ def boots(detail=1):
         x, z = p[:, 0] - 0.2 * side, p[:, 2] + 0.05
         p[:, 0], p[:, 2] = x * np.cos(a) - z * np.sin(a) + 0.075 * side, x * np.sin(a) + z * np.cos(a)
         p[:, 1] -= p[:, 1].min()
-        m.add("work_boot", p, s["nrm"], s["uv"], s["idx"], s["color"])
+        _, v = np.unique(np.round(p * 1e4), axis=0, return_inverse=True)
+        v = v.reshape(-1)[s["idx"]]
+        _, lab = connected_components(coo_matrix((np.ones(2 * len(v)), (np.r_[v[:, 0], v[:, 1]], np.r_[v[:, 1], v[:, 2]])), (v.max() + 1,) * 2), False)
+        big = np.bincount(lab[v[:, 0]])
+        idx = s["idx"][big[lab[v[:, 0]]] > 24]  # the coarse model leaves lace ends in the air
+        m.add("work_boot", p, s["nrm"], s["uv"], idx, s["color"])
     return m

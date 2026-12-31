@@ -152,8 +152,8 @@ def stairs(m, rise, run, width=1.1, mat="yellow", tread="grating", rails=True):
     n = math.ceil(rise / 0.2)
     for i in range(n):
         y, z = rise * (i + 1) / n, -run * (i + 0.5) / n
-        m.box(tread, (width, 0.02, run / n + 0.05), (0, y - 0.01, z), bevel=0)
-        m.box("steel_dark", (width, 0.04, 0.02), (0, y - 0.02, z + run / n / 2), bevel=0)
+        m.box(tread, (width + 0.012, 0.02, run / n + 0.05), (0, y - 0.01, z), bevel=0)
+        m.box("steel_dark", (width + 0.012, 0.04, 0.02), (0, y - 0.02, z + run / n / 2), bevel=0)
         m.collide((width, 0.2, run / n + 0.02), (0, y - 0.1, z))
     for s in (-1, 1):
         x = s * (width / 2 + 0.03)
@@ -602,8 +602,8 @@ def pr_drum(m):
         m.box("steel_dark", (q * 1.6, 0.006, 0.008), (x, 0.9, z), ry(40), bevel=0.001)
     w = 0.85
     m.sheet("paper", lambda u, v: ((r + 0.0015) * math.sin((u - 0.5) * w), 0.36 + 0.18 * v, (r + 0.0015) * math.cos((u - 0.5) * w)), 14, 1, color="#E4DCC8", both=False)
-    m.text("plastic", "OIL 40", 0.05, (0, 0.45, r - 0.0035), depth=0.007, color="#26282A")
-    m.text("plastic", "KEEP LID ON", 0.02, (0, 0.395, r - 0.0025), depth=0.006, color="#8E221A")
+    pp.print_round(m, "OIL 40", 0.05, r + 0.003, 0.45)
+    pp.print_round(m, "KEEP LID ON", 0.02, r + 0.003, 0.395, "#8E221A")
     m.collide((0.58, 0.9, 0.58), (0, 0.45, 0))
 
 
@@ -623,6 +623,10 @@ def pr_scaffold(m):
         for x in (-1.5, 1.5):
             m.rod("yellow", (x, y, -1), (x, y, 1), 0.03)
     m.collide((3.1, 0.1, 2.1), (0, 2.95, 0))
+    for z in (-1, 1):  # the braced ends and the low rails stop you as they look
+        m.collide((3.0, 2.8, 0.06), (0, 1.5, z))
+    for x in (-1.5, 1.5):
+        m.collide((0.08, 0.5, 2.0), (x, 0.25, 0))
     for z in (-1, 1):
         m.collide((3.1, 1.1, 0.06), (0, 3.55, z))
         for x in (-1.5, 1.5):

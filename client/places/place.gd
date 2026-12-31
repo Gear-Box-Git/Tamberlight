@@ -238,7 +238,7 @@ func _own_models() -> void:
 		if not how.get("shadow", true):
 			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var box: AABB = n.mesh.get_aabb()
-		if _indoors(box.get_center(), box.size) and not _is_mover(name):
+		if how.get("indoors", false) or (_indoors(box.get_center(), box.size) and not _is_mover(name)):
 			n.layers = INDOOR_LAYER
 		elif data.groups.get(name, "") == "hull":
 			n.layers = HULL_LAYER

@@ -273,7 +273,7 @@ def hg_engine(m):
         m.cyl("steel", 0.17, 0.5, (0.9, 1.85, s * 0.58), rz(90) @ ry(0), seg=18, bevel=0.04)
         m.cyl("steel_dark", 0.11, 0.26, (1.12, 1.85, s * 0.58), rz(90), seg=14)
         m.tube("steel", smooth_path([(0.65, 1.85, s * 0.58), (0.4, 1.9, s * 0.66), (0.1, 1.85, s * 0.62), (0.0, 1.75, s * 0.52)]), 0.06, 8)
-        m.tube("steel_dark", smooth_path([(1.0, 2.0, s * 0.55), (1.15, 2.25, s * 0.4), (1.3, 2.15, s * 0.15), (1.35, 1.95, 0)]), 0.05, 8)
+        m.tube("steel_dark", smooth_path([(1.0, 2.0, s * 0.55), (1.15, 2.25, s * 0.4), (1.25, 2.15, s * 0.15), (1.2, 1.98, 0)]), 0.05, 8)
         m.tube("rust", smooth_path([(0.85, 1.7, s * 0.62), (0.7, 1.35, s * 0.6), (0.95, 1.2, s * 0.35)]), 0.035, 7)
     for a, b in (((1.3, 1.1, -0.62), (1.3, 1.1, 0.62)), ((1.45, 2.42, -0.62), (1.45, 2.42, 0.62)), ((1.45, 1.1, -0.62), (1.45, 2.42, -0.62)), ((1.45, 1.1, 0.62), (1.45, 2.42, 0.62))):
         m.beam("yellow", (1.45, *a[1:]), (1.45, *b[1:]), 0.12, bevel=0.01)
@@ -329,6 +329,10 @@ def hg_stand(m):
     for x in (-1.36, 0.02):
         m.collide((0.26 if x < 0 else 0.12, 1.1, 0.26), (x, y0 + 0.55, 1.3))
     m.collide((3.1, 0.1, 2.5), (0, y0 - 0.05, 0))
+    for z in (-1.2, 1.2):  # the braced sides and the low rails stop you as they look
+        m.collide((3.0, 2.8, 0.06), (0, 1.5, z))
+    for x in (-1.5, 1.5):
+        m.collide((0.09, 0.51, 2.4), (x, 0.255, 0))
     m.collide((0.26, 1.1, 2.6), (-1.6, y0 + 0.55, 0)).collide((0.26, 1.1, 2.6), (1.6, y0 + 0.55, 0))
     m.collide((3.2, 1.1, 0.26), (0, y0 + 0.55, -1.3)).collide((1.4, 1.1, 0.26), (0.8, y0 + 0.55, 1.3))
     for x in (-1.5, 1.5):
@@ -353,6 +357,7 @@ def hg_worklight(m):
         r = rx(-8)
         c = np.array([x, 2.16, 0.02])
         at = lambda a, b, d: c + r @ np.array([a, b, d])
+        m.rod("steel_satin", (x - 0.18, 2.16, 0.0), (x + 0.18, 2.16, 0.0), 0.01, caps=True)  # the pivot it tilts on
         for k in (-1, 1):
             m.box("steel_satin", (0.006, 0.2, 0.03), (x + k * 0.176, 2.1, 0), bevel=0.001)
         m.box("steel_satin", (0.358, 0.006, 0.03), (x, 2.034, 0), bevel=0.001)
@@ -394,7 +399,7 @@ def hg_hose_reel(m):
     for z in (-0.36, 0.36):
         m.box("steel_dark", (0.58, 0.03, 0.03), (0, 0.05, z), bevel=0.002)
     m.rod("steel_satin", (-0.34, y0, 0), (0.4, y0, 0), 0.02, seg=12, caps=True)
-    m.rod("steel_dark", (-0.23, y0, 0), (0.23, y0, 0), 0.2, seg=28)
+    m.rod("steel_dark", (-0.23, y0, 0), (0.23, y0, 0), 0.273, seg=28)  # the inner rows of hose are under what you see
     rows, n = 4, 11  # wound hose: one long coil for each row
     for k in range(rows):
         t = np.linspace(0, 1, n * 22 + 1)
@@ -448,6 +453,11 @@ def fl_table(m):
     m.collide((1.4, 0.77, 0.85), (0, 0.385, 0))
 
 
+def pot(m, at, s=1.0):
+    """A potted plant, for any place."""
+    pp.plant(m, at, 0, s)
+
+
 @piece(far=40)
 def fl_kitchen(m):
     """Counter 4.4 m along X: cupboards, oven, hob, a sink with a real basin, jars, kettle, hanging mugs. Back at z=0, front to +Z."""
@@ -461,7 +471,7 @@ def fl_kitchen(m):
     m.slab("steel_dark", -2.2, 2.2, 0, 0.1, 0.0, 0.5, bevel=0)
 
     def door(x, y, ww, h, z, mat="satin", handle=None):
-        m.box("black", (ww + 0.012, h + 0.012, 0.004), (x, y, z - 0.012), bevel=0)
+        m.box("black", (ww + 0.02, h + 0.02, 0.004), (x, y, z - 0.012), bevel=0)
         m.box(mat, (ww, h, 0.02), (x, y, z), bevel=0.004)
         if handle:
             hy, hw = handle
@@ -501,7 +511,7 @@ def fl_kitchen(m):
             for k in range(6):
                 pp.plate(m, (x - 0.24, 1.752 + 0.011 * k, 0.17), 0, "#CFC8BA", 0.115)
             for k in range(3):
-                m.lathe("enamel", [(0, 0), (0.032, 0), (0.04, 0.008), (0.07, 0.05), (0.066, 0.05), (0.036, 0.012), (0, 0.01)], (x + 0.06, 1.752 + 0.026 * k, 0.17), seg=28, color=("#2F5A5C", "#C9C2B4", "#9A3B2C")[k], crease=60)
+                m.lathe("enamel", [(0, 0), (0.032, 0), (0.04, 0.008), (0.07, 0.05), (0.066, 0.05), (0.036, 0.012), (0, 0.01)], (x + 0.06, 1.752 + 0.012 * k, 0.17), seg=28, color=("#2F5A5C", "#C9C2B4", "#9A3B2C")[k], crease=60)
             pp.mug(m, (x + 0.25, 1.752, 0.16), 60, "#4C5A66")
             pp.jar(m, (x - 0.28, 2.061, 0.17), 10, "HONEY", "#B87A22", True, 0.12, 0.045)
             pp.jar(m, (x - 0.16, 2.061, 0.15), -8, "SALT", "#E2DFD8", True, 0.12, 0.045)
@@ -562,10 +572,18 @@ def fl_kitchen(m):
     # towel over the drawer rail, with a stripe and a real fold
     tx = -2.2 + w * 2.5
     stripe = lambda u, v: _rgb("#D8CDB8") if 0.72 < v < 0.8 or 0.86 < v < 0.9 else _rgb("#B5602F")
-    for z, y1 in ((0.012, 0.46), (-0.010, 0.56)):
-        m.sheet("cloth", lambda u, v, z=z, y1=y1: (tx - 0.1 + 0.2 * u * (1 - 0.06 * v), 0.818 - (0.818 - y1) * v, 0.601 + z * min(1, 0.4 + v * 4) + 0.007 * math.sin(u * 13 + v) * v),
-                20, 12, color=stripe)
-    m.sheet("cloth", lambda u, v: (tx - 0.1 + 0.2 * u, 0.818 + 0.0095 * math.sin(math.pi * v), 0.6015 + 0.0105 * math.cos(math.pi * v)), 6, 8, color="#B5602F")
+    def towel(u, v):  # up the back, over the rail and down the front
+        s = v * 0.64
+        if s < 0.26:
+            y, z = 0.558 + s, -0.0085
+        elif s < 0.286:
+            t = (s - 0.26) / 0.026 * math.pi
+            y, z = 0.818 + 0.0085 * math.sin(t), -0.0085 * math.cos(t)
+        else:
+            y, z = 0.818 - (s - 0.286), 0.0085
+        low = max(0, 0.80 - y)
+        return (tx - 0.1 + 0.2 * u * (1 - 0.1 * low), y, 0.601 + z + (0.012 * low + 0.03 * low * math.sin(u * 13 + s)) * (1 if z > 0 else 0))
+    m.sheet("cloth", towel, 18, 48, color=lambda u, v: _rgb("#D8CDB8") if 0.84 < v < 0.88 or 0.91 < v < 0.93 else _rgb("#B5602F"))
     pp.plant(m, (2.02, 0.916, 0.3), 0, 0.95)
     m.collide((4.44, 0.92, 0.64), (0, 0.46, 0.32)).collide((4.4, 0.7, 0.37), (0, 2.05, 0.185))
 
@@ -597,9 +615,9 @@ def fl_seat(m):
         x = 0.62 + 0.5 * u + 0.03 * v
         s = 0.92 * v
         if s < 0.42:
-            return (x, 0.516 + 0.004 * math.sin(6 * u) + abs(fold(u, v)), 0.32 + s)
+            return (x, 0.506 + 0.003 * math.sin(6 * u) + abs(fold(u, v)), 0.30 + s)
         t = min((s - 0.42) / 0.06, 1) * math.pi / 2
-        return (x, 0.516 - 0.04 * (1 - math.cos(t)) - max(0, s - 0.48) + abs(fold(u, v)) * math.cos(t), 0.74 + 0.012 * math.sin(t) + fold(u, v) * (0.4 + v) + 0.006)
+        return (x, 0.506 - 0.04 * (1 - math.cos(t)) - max(0, s - 0.48) + abs(fold(u, v)) * math.cos(t), 0.72 + 0.008 * math.sin(t) + fold(u, v) * (0.4 + v) + 0.006)
     m.sheet("cloth", throw, 30, 36, color=band)
     for i in range(26):  # its fringe
         u = (i + 0.5) / 26
@@ -618,7 +636,7 @@ def fl_bed(m):
     m.box("timber_pale", (2.13, 0.09, 0.03), (0, 0.42, 1.06), bevel=0.008)
     for i in range(3):
         x = -0.7 + 0.7 * i
-        m.box("black", (0.686, 0.262, 0.004), (x, 0.215, 1.061), bevel=0)
+        m.box("black", (0.7, 0.262, 0.004), (x, 0.215, 1.061), bevel=0)
         m.box("satin", (0.674, 0.25, 0.016), (x, 0.215, 1.069), bevel=0.004)
         m.box("steel_clean", (0.18, 0.012, 0.012), (x, 0.28, 1.094), bevel=0.003)
         for s in (-0.075, 0.075):
@@ -636,12 +654,12 @@ def fl_bed(m):
         turn = 0.045 * math.exp(-((u - 0.02) * 14) ** 2)  # the folded top edge
         if z < edge:
             f = min(1, (edge - z) * 9) ** 0.5
-            return (x + 0.01 * math.sin(9 * z), 0.578 + (soft(x, z) + turn) * (0.35 + 0.65 * f), z)
+            return (x + 0.01 * math.sin(9 * z), 0.578 + (soft(x, z) + turn) * (0.35 + 0.65 * f) - 0.075 * math.exp(-(s / 0.035) ** 2), z)  # tucked in at the wall
         t = min((z - edge) / 0.07, 1.0)
         a = t * math.pi / 2
         d = max(0, z - edge - 0.07)
         out = 0.012 * math.sin(17 * x + q[5]) + 0.007 * math.sin(33 * x + q[6])
-        return (x, 0.578 + (soft(x, edge) + turn) * 0.35 - 0.04 * (1 - math.cos(a)) - d, edge + 0.075 * math.sin(a) + out * min(1, d * 6) + 0.006)
+        return (x, 0.578 + (soft(x, edge) + turn) * 0.35 - 0.04 * (1 - math.cos(a)) - d, edge + 0.105 * math.sin(a) + out * min(1, d * 6) + 0.006)
     quilt = lambda u, v: _rgb("#8E9FAE") if u < 0.07 else _rgb("#4B6076") * (0.94 + 0.12 * (int(v * 22) % 2))
     m.sheet("cloth", cover, 76, 60, color=quilt)
     pp.pillow(m, (-0.78, 0.565, 0.33), 86, (0.62, 0.17, 0.42), "linen", 1.0, 5, 0.3)
@@ -651,7 +669,7 @@ def fl_bed(m):
         m.rod("steel_clean", (x, 2.3, 0), (x, 2.3, 1.08), 0.008)
         m.cyl("steel_clean", 0.022, 0.006, (x, 2.3, 0), rx(90), seg=14)
     hang = lambda u, v: (0.72 + 0.34 * u + 0.004 * math.sin(40 * u) * v, 2.272 - 1.65 * v, 1.08 + (0.028 + 0.016 * v) * math.sin(u * 50 + 0.5 * math.sin(4 * v)) * (0.75 + 0.25 * math.sin(3 * u + 2 * v)))
-    m.sheet("linen", hang, 90, 12, color=0.85)
+    m.sheet("linen", hang, 150, 12, color=0.85)
     a = np.linspace(0, 2 * math.pi, 13)
     for i in range(9):
         x = 0.735 + 0.039 * i
@@ -673,7 +691,7 @@ def fl_bed(m):
     m.cyl("steel_clean", 0.035, 0.012, (-0.86, 1.22, 0), rx(90), seg=20)
     m.tube("steel_clean", smooth_path([(-0.86, 1.22, 0.01), (-0.86, 1.24, 0.09), (-0.84, 1.3, 0.16), (-0.82, 1.29, 0.21)], 6), 0.006, 8)
     m.lathe("enamel", [(0.055, -0.07), (0.045, -0.02), (0.018, 0.012), (0, 0.014)], (-0.815, 1.275, 0.225), rx(-25), seg=26, color="#B8923A", crease=60)
-    m.lathe("lamp_warm", [(0, -0.045), (0.04, -0.045)], (-0.815, 1.275, 0.225), rx(-25), seg=20, color=0.35)
+    m.lathe("lamp_warm", [(0.0, -0.045), (0.051, -0.045)], (-0.815, 1.275, 0.225), rx(-25), seg=20, color=0.35)
     m.collide((2.2, 0.62, 1.08), (0, 0.31, 0.54)).collide((0.05, 0.98, 1.05), (-1.09, 0.49, 0.545))
 
 
@@ -738,8 +756,9 @@ def fl_gunwall(m):
     # the real tool, side on, muzzle to the right as you look at it
     tx, ty = -0.55, 1.62
     m.merge(gear("tool/dray_hand_tool"), (tx, ty, 0.098), ry(-90), 1.0)
-    hook(tx - 0.045, ty - 0.006 - 0.012 + 0.012, 0.11)
-    hook(tx + 0.10, ty - 0.022, 0.11)
+    hook(tx + 0.085, ty - 0.011, 0.11)
+    hook(tx + 0.15, ty - 0.011, 0.11)
+    m.box("steel_satin", (0.07, 0.05, 0.034), (tx - 0.01, ty + 0.062, 0.047), bevel=0.003)  # magnet pad behind the body
     card(tx, ty - 0.29, "HAND TOOL  DRAY NO. 3", 0.34)
     for x, y, w, s in ((0.45, 1.85, 0.6, "LONG ARM"), (0.45, 1.5, 0.5, "CARBINE"), (0.45, 1.16, 0.26, "SIDEARM"), (-0.55, 1.05, 0.26, "BLADE")):
         for k in (-1, 1):
@@ -792,11 +811,11 @@ def fl_trophies(m):
     card(0.12, 1.05, "LAMPSTONE")
     # the Tern as a desk model, from the ship's own shape
     m.lathe("timber_dark", [(0, 0), (0.07, 0), (0.07, 0.012), (0.06, 0.018), (0, 0.018)], (0.42, 1.515, 0.13), seg=30)
-    m.rod("steel_clean", (0.42, 1.53, 0.13), (0.42, 1.615, 0.13), 0.004)
+    m.rod("steel_clean", (0.42, 1.53, 0.13), (0.42, 1.65, 0.13), 0.004)
     m.merge(ship("tern", 0.46), (0.42, 1.605, 0.13), ry(90) @ rx(6))
     card(0.42, 1.5, "TERN")
     # licence in a frame, and a pilot's cap badge
-    m.box("timber_dark", (0.3, 0.22, 0.014), (0.68, 1.178, 0.075), rx(-10), bevel=0.004)
+    m.box("timber_dark", (0.3, 0.234, 0.014), (0.68, 1.178, 0.075), rx(-10), bevel=0.004)
     m.box("paper", (0.262, 0.182, 0.002), (0.68, 1.179, 0.0832), rx(-10), bevel=0, color="#E6DEC8")
     m.text("plastic", "PILOT'S LICENCE", 0.021, (0.68, 1.225, 0.0765), rx(-10), 0.0008, color="#24474A")
     for k in range(4):

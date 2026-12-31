@@ -22,6 +22,7 @@ DOOR_W, DOOR_H = 16.5, 12.0  # a Tern is 23 wide and, gear down, 9.6 tall
 FX0, FX1, FZ0, FZ1, FH = 22.95, 30.6, 13.3, 27.3, 2.95   # the flat
 LX0, LX1, LZ0, LZ1 = 22.95, 28.9, 0.3, 6.2               # lift shaft
 GY = 4.0                                                  # gallery height
+OPEN = [((-DOOR_W - 0.8, -0.05, -34.9), (DOOR_W + 0.8, DOOR_H + 0.8, -32.9))]  # the main door's glass leaves pass one another: you may see out past them
 
 
 def holed(m, w, h, x0, x1, y0, y1, mat, t=0.45, trim="yellow"):
@@ -38,7 +39,7 @@ def holed(m, w, h, x0, x1, y0, y1, mat, t=0.45, trim="yellow"):
 
 def shell(p, g):
     m = Mesh()
-    m.box("floor_polished", (2 * X, 0.4, 2 * Z + 3.1), (0, -0.2, -1.55), skip="-x+x-z+z-y")
+    m.box("floor_polished", (2 * X, 0.4, 2 * Z + 3.1), (0, -0.2, -1.55), bevel=0)
     m.box("wall_panel_dark", (2 * X + 0.6, 0.1, 2 * Z + 1), (0, 17.5, 0), bevel=0, color=0.75)
     p.collide((60, 0.5, 70), (3.5, -0.25, -0.1))
     p.collide((60, 0.6, 70), (3.5, 17.8, 0))
@@ -82,10 +83,16 @@ def shell(p, g):
     m.box("steel_dark", (2 * X, 17.5, 0.05), (0, 8.75, Z + 0.1), bevel=0)
     for s in (-1, 1):
         m.slab("steel_dark", *sorted((s * DOOR_W, s * X)), 0, 17.5, -Z - 0.13, -Z - 0.07, bevel=0)
+    # the painted dado runs on past the flat's door and under its window
+    for z0, z1 in ((13.0, 13.805), (15.445, 16.25), (19.5, 26.0)):
+        m.slab("blue_grey", X - 0.004, X, 0, 0.88 if z0 > 19 else 0.98, z0, z1, bevel=0, color=0.95)
+        if z0 < 19:
+            m.slab("yellow", X - 0.0045, X, 0.98, 1.025, z0, z1, bevel=0, color=0.9)
+        m.slab("rubber", X - 0.055, X, 0.5, 0.66, z0, z1, bevel=0.008)
     # skirting closes the foot of every wall, and stops at each opening's frame
     for x0, x1, z0, z1 in ((-X, -X + 0.03, -Z, Z), (-X, X, Z - 0.03, Z), (-X, -DOOR_W - 0.75, -Z, -Z + 0.03), (DOOR_W + 0.75, X, -Z, -Z + 0.03),
                            (X - 0.03, X, -Z, 0.48), (X - 0.03, X, 6.02, 13.805), (X - 0.03, X, 15.445, Z)):
-        m.slab("steel_dark", x0, x1, -0.01, 0.2, z0, z1, bevel=0)
+        m.slab("rubber", x0, x1, -0.01, 0.2, z0, z1, bevel=0)  # not steel, which mirrors the daylight from the main door
     # back of the +X wall, round the openings
     for z0, z1, y0 in ((-Z, 0, 0), (0, 6.5, 6.4), (6.5, 13, 0), (13, 16.25, 3.2), (16.25, 19.5, 0), (19.5, 26, 3.2), (26, Z, 0)):
         m.slab("steel_dark", X + 0.07, X + 0.13, y0, 17.5, z0, z1, bevel=0)
@@ -109,7 +116,7 @@ def shell(p, g):
     up = Mesh()
     holed(up, 6.5, 2.65, 0.6, 5.9, 0, 2.3, "hangar_panel")
     o.merge(up, (0, 3.75, 0))
-    p.own_mesh("wall_lift", Mesh().merge(o, (X, 0, 0), ry(-90)))
+    p.own_mesh("wall_lift", Mesh().merge(o, (X, 0, 0), ry(-90)), indoors=True)
     m.box("glass", (0.03, 1.45, 4.7), (X + 0.2, 1.725, 22.75), bevel=0)
     p.collide((0.1, 1.45, 4.7), (X + 0.2, 1.725, 22.75))
     # roof
@@ -140,7 +147,7 @@ def shell(p, g):
         add("hg_pipes_10", (X - 0.3, 7.2, -24.4 + 9.75 * i), -90)
     p.own_mesh("roof", r)
     p.put("hg_crane", (0, 13.1, 3.5), solid=False)
-    p.own_mesh("shell", m)
+    p.own_mesh("shell", m, indoors=True)
 
 
 def markings(p):
@@ -185,7 +192,7 @@ def markings(p):
     m.slab("steel", -22.4, 22.4, -0.02, 0.012, -34.75, -33.0, bevel=0)
     for z in (-33.3, -33.8, -34.3):
         m.slab("black", -22.4, 22.4, 0.012, 0.018, z - 0.06, z + 0.06, bevel=0)
-    p.own_mesh("markings", m)
+    p.own_mesh("markings", m, indoors=True)
 
 
 def main_door(p):
@@ -298,7 +305,10 @@ def gallery(p):
     for i in range(6):
         z = z0 + 0.3 + (z1 - z0 - 0.6) * i / 5
         m.beam("steel_dark", (x0, GY - 0.2, z), (x1, GY - 0.2, z), 0.12, 0.16)
+    for z in (-8.7, -5.7, -2.7, 0.2, 6.3):  # braces to the wall, clear of the lift's opening
         m.beam("steel_dark", (x0 + 0.4, GY - 0.25, z), (x1, GY - 1.5, z), 0.1)
+        m.box("steel_dark", (0.03, 0.4, 0.24), (x1 - 0.015, GY - 1.45, z), bevel=0.004)
+    m.slab("steel_dark", x0 + 0.02, x0 + 0.12, GY - 0.36, GY - 0.12, z0, z1, bevel=0)  # carries the free edge past the lift
     n = 8
     for i in range(n):
         p.put("st_rail_2", (x0, GY, z0 + (z1 - z0) * (i + 0.5) / n), 90, scale=((z1 - z0) / n / 2, 1, 1))
@@ -355,7 +365,7 @@ def lift(p):
     for y in (3.0, 7.6):
         m.box("lamp_warm", (0.05, 0.25, 1.4), (LX1 - 0.08, y, cz), bevel=0.01)
         m.box("steel_dark", (0.04, 0.4, 1.6), (LX1 - 0.03, y, cz), bevel=0)
-    p.own_mesh("lift_shaft", m)
+    p.own_mesh("lift_shaft", m, indoors=True)
     q = Mesh()
     w, d = LX1 - LX0 + 0.38, LZ1 - LZ0 - 0.55
     q.box("steel_dark", (w, 0.16, d), (-0.19, -0.085, 0), bevel=0)
@@ -539,7 +549,7 @@ def dressing(p, g):
     p.put("pr_workbench_c", (-17.2, 0, 21.2), 28)
     p.put("hg_stand", (-14.75, 0, -9.5))
     p.put("hg_stand", (14.9, 0, -20.5), 180)
-    p.put("hg_stand", (-6.4, 0, 23.6), 0)  # behind the tail, clear of the way out
+    p.put("hg_stand", (-6.4, 0, 23.5), 0)  # behind the tail, clear of the way out
     p.put("pr_scaffold", (5.4, 0, 23.4), 90)
     for n, x, z, a in (("teal", -14.6, -1.0, 12), ("red", -13.9, 3.2, -20), ("yellow", 15.4, 7.6, 80), ("red", 16.0, 9.2, 95), ("teal", 18.9, -20, 10)):
         p.put(f"pr_tool_cart_{n}", (x, 0, z), a)
@@ -554,8 +564,8 @@ def dressing(p, g):
     for z in (18.2, 19.4):
         p.put("pr_locker", (-X + 0.285, 0, z), 90)
     p.put("pr_bench", (X - 0.26, 0, 11.35), 90)
-    for z in (-12, -13, -14.1):
-        p.put("pr_drum", (-X + 0.36, 0, z), 90 + 9 * z)
+    for z, a in ((-12, 78), (-12.75, 104), (-13.6, 88)):
+        p.put("pr_drum", (-X + 0.36, 0, z), a)
     p.put("hg_hose_reel", (17.2, 0, 13.6), 70)
     p.put("hg_worklight", (-10.5 - 3.2, 0, 7.6), 150)
     p.put("hg_worklight", (-13.8, 0, -14.6), 60)
