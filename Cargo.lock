@@ -393,6 +393,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tl-client"
+version = "0.0.1"
+dependencies = [
+ "glam 0.30.10",
+ "godot",
+ "serde",
+ "serde_json",
+ "tl-core",
+]
+
+[[package]]
 name = "tl-core"
 version = "0.0.1"
 dependencies = [
