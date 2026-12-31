@@ -10,6 +10,7 @@ version = "0.0.1"
 ctrlc = { version = "3", features = ["termination"] }
 glam = { version = "0.30", features = ["serde"] }
 godot = "0.5.6"
+opusic-c = "1.6"
 postcard = { version = "1", features = ["alloc", "use-std"] }
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 rand = "0.9"
@@ -30,6 +31,7 @@ tl-flight = { path = "crates/tl-flight" }
 tl-foot = { path = "crates/tl-foot" }
 tl-gear = { path = "crates/tl-gear" }
 tl-jobs = { path = "crates/tl-jobs" }
+tl-law = { path = "crates/tl-law" }
 tl-ledger = { path = "crates/tl-ledger" }
 tl-market = { path = "crates/tl-market" }
 tl-match = { path = "crates/tl-match" }

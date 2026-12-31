@@ -152,7 +152,7 @@
   "gain": 0.0,
   "loop": false,
   "radius": 20,
-  "seconds": 4.146
+  "seconds": 4.11
  },
  "door/hangar_loop": {
   "bus": "World",

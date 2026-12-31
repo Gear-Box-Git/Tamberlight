@@ -15,6 +15,8 @@ const ALL := {
 	"dampeners": ["any", "Inertial dampeners, on or off", "key:Z", "pad:lb+b", "stick:b1+b5"],
 	"talk": ["any", "Hold to talk", "key:B", "pad:lb+left", "stick:b1+b7"],
 	"view": ["any", "Change view", "key:V", "pad:rs", "stick:b5"],
+	"test_menu": ["any", "Test menu, in the test world", "key:F2", "pad:rb+up", "stick:b14"],
+	"report": ["any", "Save a picture of a fault", "key:F8", "pad:rb+down", "stick:b15"],
 	"look_up": ["any", "Look up", "key:Up", "pad:ry-", "stick:h0u"],
 	"look_down": ["any", "Look down", "key:Down", "pad:ry+", "stick:h0d"],
 	"look_left": ["any", "Look left", "key:Left", "pad:rx-", "stick:h0l"],
@@ -34,11 +36,14 @@ const ALL := {
 	"foot_roll_left": ["foot", "Roll left while floating", "key:Q", "pad:lb+lx-", "stick:a2-"],
 	"foot_roll_right": ["foot", "Roll right while floating", "key:E", "pad:lb+lx+", "stick:a2+"],
 	"use": ["foot", "Use or pick up", "key:F", "pad:x", "stick:b0"],
-	"put_down": ["foot", "Put down", "key:G", "pad:y", "stick:b1+b0"],
-	"strap": ["foot", "Strap crate", "key:R", "pad:rb", "stick:b8"],
-	"tool_use": ["foot", "Use tool", "mouse:left", "pad:rt+", "stick:b9"],
-	"tool_aim": ["foot", "Aim tool", "mouse:right", "pad:lt+", "stick:b10"],
-	"tool_head": ["foot", "Change tool head", "key:T", "pad:up", "stick:b1+b9"],
+	"put_down": ["foot", "Put down, or throw", "key:G", "pad:y", "stick:b1+b0"],
+	"strap": ["foot", "Strap crate, reload or clear a jam", "key:R", "pad:rb", "stick:b8"],
+	"tool_use": ["foot", "Use tool or fire", "mouse:left", "pad:rt+", "stick:b9"],
+	"tool_aim": ["foot", "Aim", "mouse:right", "pad:lt+", "stick:b10"],
+	"tool_head": ["foot", "Next gun or tool head", "key:T", "pad:up", "stick:b1+b9"],
+	"gun_mode": ["foot", "Single shots or automatic", "key:N", "pad:right", "stick:b1+b10"],
+	"strike": ["foot", "Strike with a blade, or take down", "key:C", "pad:lb+rb", "stick:b12"],
+	"mend": ["foot", "Dress a wound or patch the suit", "key:J", "pad:left", "stick:b1+b12"],
 	"shoulder": ["foot", "Outside view over the other shoulder", "key:X", "pad:lb+x", "stick:b1+b2"],
 	"lamp": ["foot", "Suit lamp", "key:L", "pad:down", "stick:b1+b8"],
 
@@ -83,6 +88,8 @@ const NOT_YET := ["fire_stun", "gun_stun"]
 
 ## Keyboard-only layouts for one hand. A test checks that every action has a key here.
 const LEFT_HAND := {
+	# Nothing is left within reach, and these two are for looking for faults, not for playing.
+	"test_menu": "key:Insert", "report": "key:Home",
 	"wrist": "key:Tab", "menu": "key:Escape", "chat": "key:F1", "talk": "key:F2", "view": "key:F3",
 	"look_up": "key:T", "look_down": "key:G", "look_left": "key:F", "look_right": "key:H",
 	"look_around": "key:F12", "zoom_in": "key:F10", "zoom_out": "key:F11", "shoulder": "key:6",
@@ -90,6 +97,7 @@ const LEFT_HAND := {
 	"foot_up": "key:Space", "foot_down": "key:Ctrl", "foot_run": "key:Shift", "use": "key:E",
 	"put_down": "key:Q", "strap": "key:R", "tool_use": "key:C", "tool_aim": "key:X",
 	"tool_head": "key:1", "lamp": "key:2", "foot_roll_left": "key:3", "foot_roll_right": "key:4",
+	"gun_mode": "key:B", "strike": "key:V", "mend": "key:Z",
 	"pitch_up": "key:S", "pitch_down": "key:W", "yaw_left": "key:A", "yaw_right": "key:D",
 	"roll_left": "key:Q", "roll_right": "key:E", "throttle_up": "key:Shift", "throttle_down": "key:Ctrl",
 	"throttle_cut": "key:Alt", "boost": "key:B", "push_forward": "key:R", "push_back": "key:V", "push_left": "key:Z",
@@ -100,6 +108,7 @@ const LEFT_HAND := {
 	"gun_fire": "key:Space", "gun_stun": "key:X", "gun_target": "key:R", "gun_slow": "key:Shift", "gun_leave": "key:CapsLock",
 }
 const RIGHT_HAND := {
+	"test_menu": "key:F2", "report": "key:F8",
 	"wrist": "key:Backspace", "menu": "key:Delete", "chat": "key:Enter", "talk": "key:Insert", "view": "key:End",
 	"look_up": "key:Up", "look_down": "key:Down", "look_left": "key:Left", "look_right": "key:Right",
 	"look_around": "key:Home", "zoom_in": "key:PageUp", "zoom_out": "key:PageDown", "shoulder": "key:Y",
@@ -107,6 +116,7 @@ const RIGHT_HAND := {
 	"foot_up": "key:Space", "foot_down": "key:M", "foot_run": "key:N", "use": "key:O",
 	"put_down": "key:U", "strap": "key:P", "tool_use": "key:Semicolon", "tool_aim": "key:Apostrophe",
 	"tool_head": "key:BracketLeft", "lamp": "key:BracketRight", "foot_roll_left": "key:9", "foot_roll_right": "key:0",
+	"gun_mode": "key:8", "strike": "key:H", "mend": "key:Comma",
 	"pitch_up": "key:K", "pitch_down": "key:I", "yaw_left": "key:J", "yaw_right": "key:L",
 	"roll_left": "key:U", "roll_right": "key:O", "throttle_up": "key:P", "throttle_down": "key:Semicolon",
 	"throttle_cut": "key:Apostrophe", "boost": "key:BracketLeft", "push_forward": "key:Y", "push_back": "key:H", "push_left": "key:N",

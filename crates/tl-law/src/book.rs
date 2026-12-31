@@ -114,6 +114,16 @@ impl LawBook {
         }
     }
 
+    /// Brings a saved book up to date with today's figures and areas. Records stay as they were.
+    pub fn refresh(&mut self, spec: LawSpec, areas: &[(&str, bool)], now: Time) {
+        let new = Self::new(spec, areas, now);
+        self.spec = new.spec;
+        for (key, area) in new.areas {
+            let lawless = area.lawless;
+            self.areas.entry(key).or_insert(area).lawless = lawless;
+        }
+    }
+
     pub fn spec(&self) -> &LawSpec {
         &self.spec
     }
@@ -242,6 +252,23 @@ impl LawBook {
         }
         self.records.remove(&who);
         Ok(Entry::credits(Holder::wallet(who), Holder::wallet(MINT), owed).to_vec())
+    }
+
+    /// A town's own guards take in anyone who is down or has given up and has a sentence to serve,
+    /// outlaw or not. It settles the record and pays nobody. Returns the seconds to serve.
+    pub fn detain(&mut self, who: AccountId, area: &str, now: Time) -> Result<Time, LawError> {
+        self.level(area, now)?;
+        let sentence = self.sentence(who);
+        if sentence == 0 {
+            return Err(LawError::NotWanted);
+        }
+        if self.bounty(who) > 0 {
+            let a = self.areas.get_mut(area).expect("checked above");
+            a.points = (a.points - self.spec.arrest_relief).max(0);
+        }
+        self.records.remove(&who);
+        self.level(area, now)?;
+        Ok(sentence)
     }
 
     /// Bring in an outlaw. Alive, they serve their time and the record is settled. Dead, the bounty

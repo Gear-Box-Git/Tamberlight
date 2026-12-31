@@ -6,6 +6,7 @@ import numpy as np
 from ..kit.mesh import Mesh, catenary, rx, ry
 from ..kit.place import Place
 from ..kits.harrow import KIT, OLD, ROOF_R, YEL, arrive, caged_lamp, ground, landing, lattice, pipe_x, rail, scatter, valve
+from ..vantry import goods as VG
 from ..kits.station import KIT as STATION
 
 F = 0.12
@@ -53,16 +54,21 @@ def vault(p):
         m.box("steel_dark", (0.16, 0.8, 1.1), (x, F + 0.4, 3.1), bevel=0)
     m.collide((3.0, 1.8, 1.3), (3.45, F + 0.9, 3.1))
     m.text("paint_white", "WATER", 0.26, (3.45, F + 1.05, 2.47), ry(180), depth=0.004, track=0.1)
-    m.box("steel", (2.4, 0.04, 0.5), (3.4, F + 1.1, -3.3)).box("steel", (2.4, 0.04, 0.5), (3.4, F + 0.5, -3.3)).box("steel", (2.4, 0.04, 0.5), (3.4, F + 1.7, -3.2))
-    g = np.random.default_rng(2)
-    for y in (0.52, 1.12, 1.72):
-        for i in range(13):
-            m.cyl(("red", "orange", "white", "green")[g.integers(4)], 0.07, 0.17, (2.35 + 0.17 * i, F + y, -3.2 + 0.1 * (i % 2)), seg=10)
-    for x in (2.25, 4.55):
-        m.box("steel_dark", (0.05, 2.1, 0.5), (x, F + 1.05, -3.3), bevel=0)
+    # tap and level glass on the water tank, then the shelf of stores
+    m.rod("gold_foil", (2.2, F + 0.72, 2.5), (2.2, F + 0.72, 2.38), 0.02, 8, True).rod("gold_foil", (2.2, F + 0.72, 2.39), (2.2, F + 0.63, 2.39), 0.016, 8, True).box("red", (0.1, 0.014, 0.02), (2.2, F + 0.76, 2.42), bevel=0.003)
+    for x in (2.6, 3.45, 4.3):
+        m.rod("steel_dark", (x - 0.02, F + 1.15, 3.1), (x + 0.02, F + 1.15, 3.1), 0.632, 20)
+    VG.shelves(m, 2.4, (3.4, F, -3.2), np.random.default_rng(2), [["carton", "battery"], ["tin", "carton", "caddy"], ["tin", "bottle", "packet"], ["lantern", "bandages", "med_box"]], 4, 2.1)
     m.collide((2.4, 2.1, 0.7), (3.4, F + 1.05, -3.4))
     # medical chest
-    m.box("white", (0.9, 1.0, 0.45), (-0.4, F + 0.5, -3.5), bevel=0.03, solid=True).box("red", (0.36, 0.1, 0.01), (-0.4, F + 0.6, -3.27), bevel=0).box("red", (0.1, 0.36, 0.01), (-0.4, F + 0.6, -3.27), bevel=0)
+    m.box("white", (0.9, 1.0, 0.45), (-0.4, F + 0.52, -3.5), bevel=0.03, solid=True)
+    m.box("black", (0.905, 0.012, 0.455), (-0.4, F + 0.82, -3.5), bevel=0).box("black", (0.8, 0.05, 0.36), (-0.4, F + 0.02, -3.5), bevel=0)
+    VG.cross(m, 0.3, (-0.4, F + 0.46, -3.273))
+    for x in (-0.65, -0.15):
+        m.box("steel_bright", (0.07, 0.12, 0.02), (x, F + 0.82, -3.27), bevel=0.005)
+    m.tube("steel_bright", [(-0.5, F + 0.92, -3.275), (-0.5, F + 0.92, -3.23), (-0.3, F + 0.92, -3.23), (-0.3, F + 0.92, -3.275)], 0.01, 7)
+    VG.place(m, "med_box", (-0.62, F + 1.02, -3.5), 12)
+    VG.place(m, "bandages", (-0.25, F + 1.02, -3.48), -10)
     # visitors scratch their names by the door
     for i, (s, z, y) in enumerate((("DAY 3", 3.2, 2.0), ("STILL BLOWING", 3.1, 1.72), ("WE LEFT TEA", 3.15, 1.44))):
         m.text("paint_white", s, 0.13, (5.84, F + y, z), ry(-90), depth=0.002)
@@ -83,7 +89,7 @@ def sand(p):
         def f(u, v):
             x = -10 + 20 * u
             z = z0 + 0.03 + (foot - z0) * v
-            y = top * (1 - v) ** 1.25 + 0.12 * math.sin(x * 0.8 + 4 * v) * v * (1 - v) * 4
+            y = top * (1 - v) ** 1.25 + 0.05 * math.sin(x * 0.8 + 4 * v) * v * (1 - v) * 4
             return x, y + F - 0.1 * v, s * z
 
         def cone(u, v, e):
@@ -96,7 +102,7 @@ def sand(p):
         for e in (-1, 1):
             m.sheet("cliff", lambda u, v, e=e: cone(u, v, e), 8, 10, color=(0.8, 0.72, 0.62))
             m.box("concrete", (0.3, top + 0.5, 1.6), (e * 10.15, top / 2, s * 4.6), bevel=0.04, color=0.7, solid=True)
-        n = 5  # solid slope in short straight pieces that follow the curve
+        n = 12  # solid slope in short straight pieces that follow the curve
         q = [(z0 + 0.03 + (foot - z0) * k / n, top * (1 - k / n) ** 1.25 + F - 0.1 * k / n) for k in range(n + 1)]
         for (za, ya), (zb, yb) in zip(q, q[1:]):
             L = math.hypot(zb - za, yb - ya)
@@ -104,9 +110,16 @@ def sand(p):
             r = rx(t)
             c = np.array([0, (ya + yb) / 2, s * (za + zb) / 2]) - r @ np.array([0, 0.3, 0])
             m.collide((20.4, 0.6, L + 0.05), c, r)
-            w = 0.45 * (zb - z0 + 0.3)
-            for e in (-1, 1) if ya < 2 else ():  # the dune's ends; a rail keeps people off the high part
-                m.collide((w, 0.6, L + 0.05), c + np.array([e * (10.2 + w / 2), 0, 0]), r)
+        for (za, ya), (zb, yb) in zip(q, q[1:]):  # the dune's ends, a fan of planks; a rail keeps people off the high part
+            for a in np.radians((15, 45, 75)) if ya < 2 else ():
+                for e in (-1, 1):
+                    A, B = (np.array([e * (10 + 0.45 * (zz - z0) * math.sin(a)), yy, s * (z0 + (zz - z0) * math.cos(a))]) for zz, yy in ((za, ya), (zb, yb)))
+                    d = B - A
+                    L = np.linalg.norm(d)
+                    x = np.cross((0, 1, 0), d / L)
+                    x /= np.linalg.norm(x)
+                    r = np.column_stack([x, np.cross(d / L, x), d / L])
+                    m.collide((0.35 * (zb - z0) + 0.2, 0.6, L + 0.1), (A + B) / 2 - r @ np.array([0, 0.3, 0]), r)
     p.own_mesh("sand", m)
     for e in (-1, 1):
         rail(p, e * 9.8, e * 9.8, -2.4, 2.4, F + 4.7)

@@ -2,6 +2,7 @@ use crate::{
     congestion::GameWindowFactory,
     identity::{provider, CheckServer, Fingerprint, Identity, Trust, ALPN, SERVER_NAME},
     server::RefuseReason,
+    voice::{Heard, Spoken},
     wire::*,
     NetError,
 };
@@ -92,6 +93,7 @@ pub struct Client {
     shared: Arc<Shared>,
     messages: mpsc::UnboundedReceiver<ClientEvent>,
     snapshots: mpsc::Receiver<ClientEvent>,
+    voices: mpsc::Receiver<Heard>,
     stop: watch::Sender<bool>,
     thread: Option<JoinHandle<()>>,
     inputs: VecDeque<InputFrame>,
@@ -154,10 +156,11 @@ impl Client {
         let (msg_tx, messages) = mpsc::unbounded_channel();
         // If the game stops polling, say while loading, new snapshots are dropped here.
         let (snap_tx, snapshots) = mpsc::channel(256);
+        let (voice_tx, voices) = mpsc::channel(256);
         let (stop, stopped) = watch::channel(false);
-        let worker = Worker { options, config, session: rand::random(), shared: shared.clone(), messages: msg_tx, snapshots: snap_tx, stopped };
+        let worker = Worker { options, config, session: rand::random(), shared: shared.clone(), messages: msg_tx, snapshots: snap_tx, voices: voice_tx, stopped };
         let thread = std::thread::Builder::new().name("tl-net".into()).spawn(move || runtime.block_on(worker.run()))?;
-        Ok(Self { shared, messages, snapshots, stop, thread: Some(thread), inputs: VecDeque::new() })
+        Ok(Self { shared, messages, snapshots, voices, stop, thread: Some(thread), inputs: VecDeque::new() })
     }
 
     /// Next thing that happened, or `None` if nothing is waiting. Call until `None`.
@@ -177,6 +180,18 @@ impl Client {
         if let Some(link) = &*lock(&self.shared.link) {
             let _ = link.send_datagram(encode(&Vec::from_iter(self.inputs.iter().cloned())).into());
         }
+    }
+
+    /// Sends a frame of speech from [`crate::voice::Microphone`] to whoever is near.
+    pub fn say_aloud(&self, spoken: &Spoken) {
+        if let Some(link) = &*lock(&self.shared.link) {
+            let _ = link.send_datagram(voice_up(spoken.seq, &spoken.frame).into());
+        }
+    }
+
+    /// Next frame of speech from someone near, for [`crate::voice::Voices::hear`]. Call until `None`.
+    pub fn poll_voice(&mut self) -> Option<Heard> {
+        self.voices.try_recv().ok()
     }
 
     /// Asks the server to do something. The answer is a `Reply` with the returned number, and
@@ -220,6 +235,7 @@ struct Worker {
     shared: Arc<Shared>,
     messages: mpsc::UnboundedSender<ClientEvent>,
     snapshots: mpsc::Sender<ClientEvent>,
+    voices: mpsc::Sender<Heard>,
     stopped: watch::Receiver<bool>,
 }
 
@@ -350,7 +366,9 @@ impl Worker {
         };
         let snapshots = async {
             while let Ok(bytes) = link.read_datagram().await {
-                if let Some(p) = decode::<SnapPacket>(&bytes) {
+                if let Some(heard) = read_voice_down(&bytes) {
+                    let _ = self.voices.try_send(heard);
+                } else if let Some(p) = decode::<SnapPacket>(&bytes) {
                     let (snap, own, margin) = p.unpack();
                     let _ = self.snapshots.try_send(ClientEvent::Snapshot { snap, own, margin });
                 }

@@ -1,0 +1,246 @@
+//! Every place that someone in a test world can jump to. The client lists them, the server takes
+//! people there. Outposts are among them once they are open.
+
+use crate::{frame_for, ground_under, pads, scene, step_ship, AllDoors, Built};
+use glam::{DQuat, DVec3};
+use tl_core::{ship::{Assists, FlightMode, PilotInput}, FrameId, Pose, Tick, Velocity, TICK_HZ};
+use tl_flight::{state::level, ShipSpec, ShipState};
+use tl_world::{body, data::Kind, ground, Environment, World};
+
+/// A natural place in `data/world/places.json`. Heading is clockwise from north, in degrees. `air`
+/// means that the ground is too rough to stand a ship on.
+#[derive(serde::Deserialize)]
+struct Wild {
+    id: String,
+    group: String,
+    name: String,
+    body: u16,
+    foot: DVec3,
+    ship: DVec3,
+    heading: f64,
+    air: bool,
+}
+
+pub struct Spot {
+    /// What a player asks for.
+    pub id: String,
+    pub name: String,
+    /// Heading it is listed under.
+    pub group: &'static str,
+    /// Where someone on foot stands.
+    pub foot: Option<Pose>,
+    pub ship: Option<Berth>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Berth {
+    /// Down on a pad of this station, or on the next free one.
+    Pad { station: u16, pad: u16 },
+    /// Metres from the middle of Corrin Ring, looking at it.
+    NearRing(f64),
+    /// In open space between Corrin Ring and Oru, this share of the way.
+    Between(f64),
+    /// Over a town, going north on wings: metres up and metres a second.
+    Over { town: u16, up: f64, speed: f64 },
+    /// Over a moon or giant at a latitude and longitude, going east.
+    High { body: u16, lat: f64, lon: f64, up: f64, speed: f64, mode: FlightMode },
+    /// Ten kilometres short of Cutter's Shelf, where raiders wait (`data/combat/raiders.ron`).
+    Raiders,
+    /// Out in the country of a moon, in its frame: heading in degrees, and whether it hovers.
+    Wild { body: u16, at: DVec3, heading: f64, air: bool },
+    /// Over the middle of Oru's dust storm, metres up. It moves.
+    Storm(f64),
+}
+
+/// Half a pad's longer side has to be more than this for a Tern, metres.
+const TERN: f64 = 10.0;
+/// The longest and widest ship that goes into a home hangar, metres.
+const HANGAR: (f64, f64) = (55.0, 40.0);
+
+const RING: &str = "Corrin Ring";
+const VANTRY: &str = "Vantry";
+const FLYING: &str = "In flight";
+
+fn spot(id: impl Into<String>, name: impl Into<String>, group: &'static str) -> Spot {
+    Spot { id: id.into(), name: name.into(), group, foot: None, ship: None }
+}
+
+/// All of them, for the world this program plays in.
+pub fn spots(world: &World) -> Vec<Spot> {
+    let mut all = Vec::new();
+    let find = |name: &str| scene().iter().find(|b| b.name == name);
+    let mut inside = |b: Option<&Built>, group, rooms: &[(&str, &str)]| {
+        let Some(b) = b else { return };
+        for (point, name) in rooms {
+            if let Some(foot) = standing(b, point) {
+                all.push(Spot { foot: Some(foot), ..spot(format!("{}/{point}", b.name), *name, group) });
+            }
+        }
+    };
+    inside(
+        find("corrin_hangar"),
+        RING,
+        &[("flat_1", "Your flat"), ("hangar", "Hangar floor"), ("term_guns", "Gun locker"), ("term_wardrobe", "Wardrobe"), ("term_jobs", "Job board"), ("term_ship", "Ship terminal")],
+    );
+    inside(
+        find("vantry"),
+        VANTRY,
+        &[("arrive_1", "Port"), ("npc_street_1", "Street"), ("term_jobs_vantry", "Job board"), ("npc_clinic", "Clinic"), ("term_port", "Port desk"), ("seam_1", "Mining cutting"), ("term_fuel", "Fuel pump")],
+    );
+    for (station, name, group) in [(body::CORRIN, "Hangar", RING), (body::VANTRY, "Pad", VANTRY)] {
+        for pad in 0..pads(station).len() as u16 {
+            all.push(Spot { ship: Some(Berth::Pad { station, pad }), ..spot(format!("pad/{station}/{pad}"), format!("{name} {}", pad + 1), group) });
+        }
+    }
+    let air = |body, lat, lon, up, speed| Berth::High { body, lat, lon, up, speed, mode: FlightMode::Air };
+    for (id, name, berth) in [
+        ("near", "Outside Corrin Ring", Berth::NearRing(3_000.0)),
+        ("far", "Open space off Corrin Ring", Berth::NearRing(60_000.0)),
+        ("raiders", "Where raiders wait", Berth::Raiders),
+        ("between", "Half way to Oru", Berth::Between(0.5)),
+        ("vantry", "Coming in over Vantry", Berth::Over { town: body::VANTRY, up: 3_000.0, speed: 160.0 }),
+        ("entry", "Falling into Oru's air", Berth::High { body: body::ORU, lat: 8.0, lon: 0.0, up: 92_000.0, speed: 900.0, mode: FlightMode::Work }),
+        ("storm", "Over Oru's dust storm", Berth::Storm(4_000.0)),
+        ("sill", "Over Sill", air(body::SILL, 20.0, 10.0, 4_000.0, 180.0)),
+        ("hale", "Over Hale", air(body::HALE, 30.0, 10.0, 4_000.0, 180.0)),
+        ("ondra", "Ondra's cloud tops", air(body::ONDRA, 10.0, 90.0, 150_000.0, 250.0)),
+    ] {
+        all.push(Spot { ship: Some(berth), ..spot(format!("flight/{id}"), name, FLYING) });
+    }
+    for b in world.bodies() {
+        let Some(built) = b.scene.as_deref().and_then(find) else { continue };
+        let group = match world.anchor(b.id).map(|a| a.frame) {
+            Some(FrameId::Body(body::ORU)) => "Outposts on Oru",
+            Some(FrameId::Body(body::SILL)) => "Outposts on Sill",
+            Some(FrameId::Body(body::HALE)) => "Outposts on Hale",
+            _ if b.kind == Kind::Station => "Stations in space",
+            _ => continue,
+        };
+        // The builders' first mark for people is where a visitor comes in.
+        let rooms: Vec<_> = built.place.spawns.iter().filter(|s| for_people(&s.name)).collect();
+        let foot = rooms.first().and_then(|s| standing(built, &s.name));
+        // False Bottom's pad is too small for a Tern, so nothing larger than a Wren gets in there.
+        let room = built.place.volumes("pad").next().is_some_and(|v| v.half.x.max(v.half.z) > TERN);
+        let ship = room.then_some(Berth::Pad { station: b.id, pad: 0 });
+        all.push(Spot { foot, ship, ..spot(built.name, b.name.as_str(), group) });
+    }
+    let wild: Vec<Wild> = serde_json::from_str(include_str!("../../../data/world/places.json")).expect("built-in places are valid");
+    for w in wild {
+        let group = match w.group.as_str() {
+            "Oru" => "Out on Oru",
+            "Sill" => "Out on Sill",
+            _ => "Out on Hale",
+        };
+        let foot = Pose { frame: FrameId::Body(w.body), pos: w.foot, rot: facing(w.foot, w.heading) };
+        let ship = Berth::Wild { body: w.body, at: w.ship, heading: w.heading, air: w.air };
+        all.push(Spot { foot: Some(foot), ship: Some(ship), ..spot(format!("wild/{}", w.id), w.name, group) });
+    }
+    all
+}
+
+pub fn find_spot(world: &World, id: &str) -> Option<Spot> {
+    spots(world).into_iter().find(|s| s.id == id)
+}
+
+/// Upright on a moon, looking this many degrees clockwise from north.
+fn facing(at: DVec3, heading: f64) -> DQuat {
+    let up = at.normalize();
+    let ((east, north), (s, c)) = (ground::compass(up), heading.to_radians().sin_cos());
+    level(north * c + east * s, up)
+}
+
+fn for_people(spawn: &str) -> bool {
+    !["ship_", "pad_", "crate", "npc_", "queue", "hangar_origin"].iter().any(|p| spawn.starts_with(p))
+}
+
+/// Standing at a builder's mark, or in front of something to use and facing it.
+fn standing(b: &Built, name: &str) -> Option<Pose> {
+    if let Some(s) = b.place.spawn(name) {
+        return Some(b.out(s.at, s.rot()));
+    }
+    let p = b.place.point(name)?;
+    Some(b.out(p.at, DQuat::from_rotation_y(p.yaw.to_radians())))
+}
+
+impl Berth {
+    /// Whether a ship of this size can be there.
+    pub fn fits(&self, spec: &ShipSpec) -> bool {
+        !matches!(self, Self::Pad { station: body::CORRIN, .. }) || (spec.size.x <= HANGAR.0 && spec.size.z <= HANGAR.1)
+    }
+
+    /// A new ship there, fuelled and whole, in the frame that ships there use. `None` if that pad
+    /// does not exist.
+    pub fn ship(&self, world: &World, spec: &ShipSpec, tick: Tick) -> Option<ShipState> {
+        let still = Velocity::default();
+        let (pose, ahead, mode) = match *self {
+            Self::Pad { station, pad } => {
+                let on = *pads(station).get(usize::from(pad))?;
+                let mut s = ShipState::new(Pose { pos: on.pos + on.up() * spec.standing_height(), ..on }, spec);
+                settle(world, &mut s, tick);
+                return Some(s);
+            }
+            Self::NearRing(away) => (Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::NEG_Z * away, rot: level(DVec3::Z, DVec3::Y) }, 0.0, FlightMode::Work),
+            Self::Wild { body, at, heading, air } => {
+                let mut s = ShipState::new(Pose { frame: FrameId::Body(body), pos: at, rot: facing(at, heading) }, spec);
+                if !air {
+                    upright(world, &mut s, spec, tick);
+                    // On rough ground no leg may reach it yet, and thrusters would hold her there.
+                    let let_go = PilotInput { gear_down: true, assists: Assists { hold_velocity: false, ..Assists::default() }, ..PilotInput::default() };
+                    for _ in 0..3 * TICK_HZ {
+                        step_ship(&mut s, &let_go, spec, world, &AllDoors::default(), tick);
+                    }
+                    s.fuel = spec.fuel_capacity;
+                }
+                s.visible.gear = if air { 0.0 } else { 1.0 };
+                settle(world, &mut s, tick);
+                return Some(s);
+            }
+            Self::Raiders => (Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::new(0.0, 9_000.0, -16_000.0), rot: DQuat::IDENTITY }, 0.0, FlightMode::Work),
+            Self::Between(share) => {
+                let (from, to) = (world.body_pose(body::CORRIN, tick).pos, world.body_pose(body::ORU, tick).pos);
+                (Pose { frame: FrameId::System, pos: from.lerp(to, share), rot: level(to - from, DVec3::Y) }, 0.0, FlightMode::Work)
+            }
+            // A town's own north is +Z.
+            Self::Over { town, up, speed } => (Pose { frame: FrameId::Body(town), pos: DVec3::new(0.0, up, -6_000.0), rot: level(DVec3::Z, DVec3::Y) }, speed, FlightMode::Air),
+            Self::High { body, lat, lon, up, speed, mode } => (over(world, body, ground::direction(lat, lon), up)?, speed, mode),
+            Self::Storm(up) => (over(world, body::ORU, world.storm_tracks(body::ORU, tick).first()?.0, up)?, 180.0, FlightMode::Air),
+        };
+        let mut s = ShipState::new(pose, spec);
+        s.vel = Velocity { linear: pose.forward() * ahead, ..still };
+        s.visible.gear = 0.0;
+        (s.visible.mode, s.mode_wanted, s.on_wings) = (mode, mode, mode == FlightMode::Air && spec.wing.is_some());
+        s.visible.throttle = if mode == FlightMode::Air { 0.6 } else { 0.0 };
+        settle(world, &mut s, tick);
+        Some(s)
+    }
+}
+
+/// Into the frame that ships there use, or its first tick would do it.
+fn settle(world: &World, s: &mut ShipState, tick: Tick) {
+    let to = frame_for(world, &s.pose, false, tick);
+    crate::change_ship_frame(world, s, to, tick);
+}
+
+/// Level over a moon, `up` metres above the ground, or above the datum of one that has none.
+fn over(world: &World, id: u16, dir: DVec3, up: f64) -> Option<Pose> {
+    let b = world.body(id)?;
+    let (east, _) = ground::compass(dir);
+    Some(Pose { frame: FrameId::Body(id), pos: dir * (b.radius + world.height(id, dir) + up), rot: level(east, dir) })
+}
+
+/// More than this above its legs' reach, a ship is flying, not lying about.
+const LOW: f64 = 5.0;
+
+/// Level again, and on its legs if it lies on something: for a ship on its back or stuck.
+pub fn upright(world: &World, s: &mut ShipState, spec: &ShipSpec, tick: Tick) {
+    let down = world.sample(&s.pose, tick).gravity;
+    let up = ground_under(world, &s.pose, tick).map(|g| g.normal).filter(|_| down.length() < 0.5).unwrap_or(-down).normalize_or(s.pose.up());
+    s.pose.rot = level(s.pose.forward(), up);
+    s.vel = Velocity::default();
+    s.burn = None;
+    if let Some(g) = ground_under(world, &s.pose, tick) {
+        let off = spec.standing_height() - g.height;
+        s.pose.pos += up * if off > -LOW { off } else { 0.0 };
+    }
+    s.visible.gear = 1.0;
+}

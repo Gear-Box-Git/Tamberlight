@@ -203,6 +203,7 @@ def headliner(ship):
     for i, (x, s) in enumerate(((0, 32.68), (0, 33.9))):
         m.join(P.lathe([(.095, 0), (.095, .02), (.08, .028)], FRAME, 24).join(P.lathe([(.08, .028), (.055, .040), (0, .045)], "lightwarm", 20)).turned("x", 180).at(x, Y(s), CEIL))
         ship.lamp(f"light_cockpit_{i+1}", (x, Y(s), CEIL-.16), "#FFD9AE", (.42, .30)[i], 4.0, "cockpit")
+    ship.lamp("light_cockpit_dash", (0, Y(34.62), CEIL-.42), "#FFE3BE", .42, 2.6, "cockpit")      # under the lip of the overhead panel, on the dash
 
 
 # ---------------------------------------------------------------- dash

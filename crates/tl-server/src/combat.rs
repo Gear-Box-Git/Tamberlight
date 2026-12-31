@@ -232,8 +232,17 @@ impl<S: Storage> Game<S> {
                     s.state.faults = Default::default();
                 }
             }
-            // For the injuries and law work, which is switched on by itself.
-            Happened::Hurt { .. } | Happened::Struck { .. } => {}
+            // These do nothing unless fighting on foot is on as well.
+            Happened::Hurt { who, damage, burnt } => {
+                self.fight(|f, h| f.hurt_aboard(h, who, damage, burnt));
+            }
+            Happened::Struck { by, victim, hull, .. } => {
+                let (Some(from), Some(on)) = (self.ships.get(&by), self.ships.get(&victim)) else { return }; // raiders have no record
+                let (from, owner, at) = (from.pilot.unwrap_or(from.owner), on.owner, on.state.pose);
+                if from != owner {
+                    self.fight(|f, h| f.ship_hit(h, from, owner, &at, hull > 0.0));
+                }
+            }
         }
     }
 
@@ -298,5 +307,41 @@ impl<S: Storage> Game<S> {
     /// For tests and moderators' tools.
     pub fn combat_mut(&mut self) -> Option<&mut Combat> {
         self.combat.as_mut()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{game::Start, preview::Preview};
+    use tl_flight::ShipSpec;
+    use tl_jobs::Content;
+    use tl_ledger::MemoryStorage;
+
+    #[test]
+    fn ship_hits_hurt_the_crew_and_go_on_the_pilots_record() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let ships = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
+        let mut g = Game::open(MemoryStorage::new(), Content::load(&data).unwrap(), ships, 1_000_000).unwrap();
+        g.start = Start::Flat;
+        g.turn_on(Preview::Combat).unwrap();
+        g.turn_on(Preview::Fight).unwrap();
+        let (ann, bob) = (AccountId(2000), AccountId(2001));
+        g.join(ann, "Ann").unwrap();
+        g.join(bob, "Bob").unwrap();
+        let ship = |g: &Game<MemoryStorage>, who| g.ships.iter().find(|(_, s)| s.owner == who).map(|(id, _)| *id).unwrap();
+        let (hers, his) = (ship(&g, ann), ship(&g, bob));
+        // His shield took it whole, once: that is forgiven.
+        g.act_on(Happened::Struck { by: hers, victim: his, shield: 40.0, hull: 0.0 });
+        assert!(g.fighting().unwrap().record_of(ann).crimes.is_empty());
+        // Her ship, but a borrowed one: whoever flies it answers.
+        g.ships.get_mut(&hers).unwrap().pilot = Some(ann);
+        g.act_on(Happened::Struck { by: hers, victim: his, shield: 0.0, hull: 25.0 });
+        assert!(!g.fighting().unwrap().record_of(ann).crimes.is_empty());
+        assert!(g.fighting().unwrap().record_of(bob).crimes.is_empty());
+        let body = g.people[&bob].id;
+        let sound = g.fighting().unwrap().body_of(bob).unwrap().health();
+        g.act_on(Happened::Hurt { who: body, damage: 30.0, burnt: false });
+        assert_ne!(g.fighting().unwrap().body_of(bob).unwrap().health(), sound);
     }
 }

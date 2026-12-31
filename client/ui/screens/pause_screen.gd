@@ -20,6 +20,8 @@ func build() -> void:
 	gap.custom_minimum_size.y = 14
 	v.add_child(gap)
 	v.add_child(UiKit.button("Back to game", close, "WordButton"))
+	if state.testing:
+		v.add_child(UiKit.button("Test menu", func() -> void: go.emit("test"), "WordButton"))
 	if state.making.get("bases", false):
 		v.add_child(UiKit.button("Your bases", func() -> void: go.emit("bases"), "WordButton"))
 	if state.social.get("open", false):
@@ -79,7 +81,7 @@ class Confirm:
 	var no: Button
 	var _back_to: Control
 
-	static func ask(screen: UiScreen, title: String, text: String, yes_text: String, on_yes: Callable, no_text := "Cancel") -> Confirm:
+	static func ask(screen: UiScreen, title: String, text: String, yes_text: String, on_yes: Callable, no_text := "Cancel", on_no := Callable()) -> Confirm:
 		var c := Confirm.new()
 		c.color = Color(UiStyle.DARK, 0.85)
 		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -97,7 +99,10 @@ class Confirm:
 		v.add_child(UiKit.wrapped(title, "Heading"))
 		v.add_child(UiKit.wrapped(text))
 		var h := UiKit.hbox(12)
-		c.no = UiKit.button(no_text, func() -> void: dismiss(c))
+		c.no = UiKit.button(no_text, func() -> void:
+			dismiss(c)
+			if on_no.is_valid():
+				on_no.call())
 		c.yes = UiKit.button(yes_text, func() -> void:
 			dismiss(c)
 			on_yes.call())

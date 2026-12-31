@@ -24,6 +24,8 @@ const SCREENS := {
 	"bases": preload("res://bases/homes_screen.gd"),
 	"people": preload("res://ui/screens/people_screen.gd"),
 	"wrist": preload("res://ui/wrist/wrist_flat.gd"),
+	"test": preload("res://test/test_screen.gd"),
+	"shelf": preload("res://fight/shelf_screen.gd"),
 	"systems": preload("res://combat/systems_screen.gd"),
 }
 const MOVES: Array[String] = ["ui_up", "ui_down", "ui_left", "ui_right", "ui_accept", "ui_focus_next", "ui_focus_prev"]
@@ -140,7 +142,7 @@ func _process(dt: float) -> void:
 		if leave:
 			if not screen.back():
 				close()
-		elif screen_name in ["wrist", "systems"] and Input.is_action_just_pressed(screen_name):
+		elif screen_name in ["wrist", "systems", "test"] and Input.is_action_just_pressed("test_menu" if screen_name == "test" else screen_name):
 			close()
 	elif not _chatting:
 		if slate != null and slate.raised():
@@ -151,6 +153,8 @@ func _process(dt: float) -> void:
 			open("pause")
 		elif Input.is_action_just_pressed("wrist"):
 			open("wrist")
+		elif state.testing and Input.is_action_just_pressed("test_menu"):
+			open("test")
 		elif Input.is_action_just_pressed("systems") and not state.combat.is_empty():
 			open("systems")
 
@@ -315,10 +319,16 @@ func close_all() -> void:
 	_settle()
 
 
-## The character calls this when its arm has a slate. Pass null when the body goes away.
+## The character calls this when its arm has a slate. Pass null when the body goes away or cannot be
+## seen from its own eyes: then the flat one shows instead.
 func use_slate(s: UiWristSlate) -> void:
+	if s == slate:
+		return
+	if is_instance_valid(slate) and slate.raised():
+		slate.close()
 	slate = s
-	if s != null:
+	_settle()
+	if s != null and not s.folded.is_connected(_settle):
 		s.apps.course_chosen.connect(_set_course)
 		s.apps.go.connect(func(to: String) -> void:
 			s.close()
@@ -366,6 +376,9 @@ func _show(name: String, page: String) -> void:
 	match name:
 		"title":
 			screen.play_here.connect(_play_solo)
+			screen.test_here.connect(_play_test)
+		"test":
+			screen.done.connect(close_all)
 		"servers":
 			screen.join.connect(_join)
 			screen.host.connect(_host)
@@ -416,6 +429,8 @@ func _on_state(part: String) -> void:
 			if state.connected:
 				_joining = false
 				close_all()
+				if state.testing:
+					state.notice.emit("Test world. %s opens the test menu" % UiBindings.shared().glyph("test_menu", controls.device), "")
 			else:
 				_trail.clear()
 				var lost := not _joining
@@ -452,6 +467,11 @@ func _play_solo(player: String) -> void:
 	_start("play_solo", [player], "Starting your system.")
 
 
+func _play_test(player: String, fresh: bool) -> void:
+	TestScreen.safe = false
+	_start("play_test", [player, fresh], "Starting the test world.")
+
+
 func _host(player: String) -> void:
 	_start("host_local", [player], "Starting a server on this computer.")
 
@@ -460,7 +480,7 @@ func _start(method: String, args: Array, words: String) -> void:
 	if link.game == null or not link.game.has_method(method):
 		_say("This build has no game to join yet.", "attention")
 		return
-	_player = args[-1]
+	_player = args[1] if method == "connect_to" else args[0]
 	_joining = true
 	_say(words)
 	link.game.callv(method, args)
