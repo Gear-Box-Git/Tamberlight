@@ -62,7 +62,7 @@ fn a_new_player_wakes_at_the_controls_of_their_own_ship() {
 
     fly(&mut game, 30, PilotInput { throttle: 1.0, ..Default::default() });
     let (snap, own) = game.snapshot(ANN).unwrap();
-    let Some(Own::Ship { id, state }) = own else { panic!("no exact state") };
+    let Some(Own::Ship { id, state, wick: None }) = own else { panic!("no exact state") };
     assert_eq!(id, ship);
     assert!(state.vel.linear.length() > 1.0);
     assert!(snap.own_ship.unwrap().fuel > 0.0);

@@ -185,6 +185,7 @@ struct PackedShip {
     panels: u8,
     flaps: [i16; 2],
     skin_temp: u16,
+    dimmed: u8,
 }
 
 const SPEED: f64 = 100.0;
@@ -212,6 +213,7 @@ impl Packed {
                 panels: unit(s.panels),
                 flaps: s.flaps.map(|f| (f * 10_000.0).round() as i16),
                 skin_temp: s.skin_temp.round() as u16,
+                dimmed: unit(s.dimmed),
             }),
             person: e.person,
         }
@@ -237,6 +239,7 @@ impl Packed {
                 panels: s.panels as f32 / 255.0,
                 flaps: s.flaps.map(|f| f as f32 / 10_000.0),
                 skin_temp: s.skin_temp as f32,
+                dimmed: s.dimmed as f32 / 255.0,
             }),
             person: self.person,
         }

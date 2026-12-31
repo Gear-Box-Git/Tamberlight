@@ -66,6 +66,8 @@ pub struct ShipVisible {
     pub flaps: [f32; 2],
     /// Hottest part of the hull, kelvin.
     pub skin_temp: f32,
+    /// How many of the ship's lights are out, 0..=1: up while its Wick drive warms, down after arriving.
+    pub dimmed: f32,
 }
 
 /// What only the people flying the ship are told, for prediction and cockpit screens.

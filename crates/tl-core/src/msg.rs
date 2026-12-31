@@ -5,7 +5,7 @@ use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 5;
+pub const PROTOCOL: u32 = 6;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -62,6 +62,8 @@ pub enum Action {
     HailTower { station: u16 },
     /// Plot a long burn to a body or station listed in `data/world`. `None` clears it.
     PlotBurn { to: Option<u16> },
+    /// Plot a crossing with the Wick drive instead, for ships that carry one. `None` clears it.
+    PlotWick { to: Option<u16> },
     Say { channel: Channel, text: String },
 }
 
@@ -104,6 +106,8 @@ pub enum EntityKind {
     /// Built places with doors, lifts and desks. A file name in `client/assets/places`.
     /// Its `Spawn` is followed by a `PointChanged` for every point that is not shut.
     Place { name: String },
+    /// The glow a ship leaves where its Wick drive took it away. Seconds it lasts, and has left.
+    Ember { life: f32, left: f32 },
 }
 
 /// Unreliable. Only ever holds things this player is allowed to know about.
@@ -158,6 +162,18 @@ pub enum GameEvent {
     JobChanged { job: u64, stage: u8, done: bool },
     Paid { amount: i64, balance: i64 },
     CrateDamaged { id: EntityId, condition: f32 },
+    /// Sent to everyone who sees the ship, and again to those who see it arrive.
+    Wick { ship: EntityId, news: WickNews },
+    /// This player came close enough to an ember to read which body or station it leads to.
+    EmberRead { ember: EntityId, to: u16 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WickNews {
+    /// Went out while warming.
+    Snuffed,
+    /// Left here, or came out here.
+    Crossed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -11,6 +11,8 @@ use tl_core::{msg::EntityState, EntityId, FrameId, Pose, Tick};
 use tl_net::PackedEntity;
 use tl_world::{Environment, World};
 
+use crate::wicks::SEE_EMBER;
+
 /// Metres at which each kind of thing is first sent to a player.
 const SEE_PLACE: f64 = 30_000.0;
 const SEE_SHIP: f64 = 100_000.0;
@@ -47,6 +49,15 @@ pub enum Kind {
         at_glass: bool,
     },
     Crate,
+    /// The glow left by a ship that crossed.
+    Ember,
+}
+
+impl Kind {
+    /// Things that stand still are told once, not in every snapshot.
+    fn moves(self) -> bool {
+        !matches!(self, Self::Place | Self::Ember)
+    }
 }
 
 struct Thing {
@@ -167,6 +178,7 @@ impl Sight {
         let reach = match t.kind {
             Kind::Place => SEE_PLACE,
             Kind::Ship { .. } => SEE_SHIP,
+            Kind::Ember => SEE_EMBER,
             Kind::Person { .. } | Kind::Crate => SEE_PERSON,
         };
         let reach = t.hull.map_or(reach, |(_, shows)| reach.min(shows)) * slack;
@@ -177,7 +189,7 @@ impl Sight {
 
     /// Encodes everything that moves, once, for [`Sight::pick`] to choose from.
     pub fn encode(&self) -> Vec<Option<PackedEntity>> {
-        self.things.iter().map(|t| (t.kind != Kind::Place).then(|| PackedEntity::new(&t.state))).collect()
+        self.things.iter().map(|t| t.kind.moves().then(|| PackedEntity::new(&t.state))).collect()
     }
 
     /// Which of the things in `known` go in this player's snapshot, as positions in the list, which
@@ -191,7 +203,7 @@ impl Sight {
                 i += 1;
             }
             match self.things.get(i) {
-                Some(t) if t.state.id == *id && t.kind != Kind::Place => near.push((t.at.distance_squared(me.at), i)),
+                Some(t) if t.state.id == *id && t.kind.moves() => near.push((t.at.distance_squared(me.at), i)),
                 _ => {}
             }
         }
