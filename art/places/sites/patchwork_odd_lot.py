@@ -16,7 +16,8 @@ import numpy as np
 from ..kit.mesh import Mesh, catenary, rx, ry, rz
 from ..kit.place import Place
 from ..kits import patchwork as pw
-from ..kits.patchwork import CREAM, DOORS, KIT, ORANGE, PAINT, hand, leaf, paint, room
+from ..kits import props_patchwork as sv
+from ..kits.patchwork import CREAM, DOORS, KIT, ORANGE, PAINT, hand, leaf, paint, room, sign
 from ..kits.station import KIT as STATION, stairs
 
 AX, AY, AR = 0.0, 3.0, 9.0            # middle hull
@@ -33,13 +34,13 @@ WHEEL = np.array([0.0, 3.0, 10.0])
 # ---------------------------------------------------------------- hulls
 def flange(m, x, y, z, w=8.0, h=6.6):
     """Plate welded round a tunnel (3.9 x 3.9 m) where it goes through a hull side."""
-    y0, y1 = -0.8, 3.3
-    for a, b, c, d, col in ((z - w / 2, z - 2.0, y - h / 2, y + h / 2, ORANGE), (z + 2.0, z + w / 2, y - h / 2, y + h / 2, CREAM),
-                            (z - 2.0, z + 2.0, y1, y + h / 2, "#6F7F5C"), (z - 2.0, z + 2.0, y - h / 2, y0, "#A6A29A")):
+    y0, y1, k = -0.66, 3.16, 1.91
+    for a, b, c, d, col in ((z - w / 2, z - k, y - h / 2, y + h / 2, ORANGE), (z + k, z + w / 2, y - h / 2, y + h / 2, CREAM),
+                            (z - k, z + k, y1, y + h / 2, "#6F7F5C"), (z - k, z + k, y - h / 2, y0, "#A6A29A")):
         m.slab(PAINT, x - 0.2, x + 0.2, c, d, a, b, bevel=0.03, color=paint(col, 0.8))
         m.collide((0.4, d - c, b - a), (x, (c + d) / 2, (a + b) / 2))
     for e in (z - w / 2, z + w / 2):
-        m.box("rust", (0.5, h, 0.2), (x, y, e))
+        m.box("rust", (0.5, h + 0.08, 0.2), (x, y, e))
 
 
 def hulls(p):
@@ -105,19 +106,22 @@ def bulkhead(p):
         m.slab(PAINT, *sorted((s * dw / 2, s * (dw / 2 + 0.55))), 0, dh + 0.6, FRONT - 0.4, FRONT + 0.05, bevel=0.08, color=paint("#6F7274"))
         m.collide((0.55, dh + 0.6, 0.4), (s * (dw / 2 + 0.275), (dh + 0.6) / 2, FRONT - 0.2))
         m.box("lamp_amber", (0.12, 0.5, 0.05), (s * (dw / 2 + 0.28), 1.9, FRONT - 0.42), bevel=0)
-    m.slab(PAINT, -dw / 2 - 0.55, dw / 2 + 0.55, dh, dh + 0.6, FRONT - 0.45, FRONT + 0.05, bevel=0.08, color=paint("#6F7274"))
+    m.slab(PAINT, -dw / 2 - 0.57, dw / 2 + 0.57, dh, dh + 0.62, FRONT - 0.45, FRONT + 0.05, bevel=0.08, color=paint("#6F7274"))
     hand(m, "WIPE YOUR BOOTS", 0.24, (0, dh + 0.18, FRONT - 0.45), ry(180), seed=4)
     # window
     m.box("glass", (2 * wx, w1 - w0, 0.05), (0, (w0 + w1) / 2, FRONT + 0.2), bevel=0)
     for i in range(6):
-        m.box("yellow", (0.12, w1 - w0, 0.3), (-wx + 2 * wx * i / 5, (w0 + w1) / 2, FRONT + 0.15), bevel=0.02)
+        m.box("yellow", (0.12, w1 - w0, 0.3), (-wx + 2 * wx * i / 5, (w0 + w1) / 2, FRONT + 0.17), bevel=0.02)
     for y in (w0, w1):
         m.box("yellow", (2 * wx + 0.2, 0.14, 0.5), (0, y, FRONT + 0.05), bevel=0.02)
     # name board: a tail fin on its side
     m.prism(PAINT, [(-5.4, -8.3), (5.0, -8.1), (4.1, -10.3), (-4.4, -10.5)], 0.12, (0, 0, FRONT - 0.32), rx(90), color=paint("#6F7F5C"))
     hand(m, "ODD LOT", 1.45, (0.2, 8.6, FRONT - 0.32), ry(180), seed=9, depth=0.02)
     for x in (-4, 0, 4):
-        m.rod("steel_dark", (x, 10.4, FRONT - 0.2), (x, 11.0, FRONT - 1.1), 0.04)
+        m.rod("steel_dark", (x, 10.4, FRONT + 0.05), (x, 11.0, FRONT - 1.1), 0.04, seg=12)
+        m.rod("steel_dark", (x, 11.3 if x == 0 else 11.0, FRONT + 0.05), (x, 11.0, FRONT - 1.1), 0.03, seg=12)
+        for y in (8.5, 9.9):
+            m.box("steel_dark", (0.2, 0.2, 0.34), (x, y, FRONT - 0.1), bevel=0.01)
         m.box("steel_dark", (0.5, 0.2, 0.3), (x, 11.0, FRONT - 1.2), rx(35))
         m.box("lamp_warm", (0.42, 0.02, 0.22), (x, 10.9, FRONT - 1.25), rx(35), bevel=0)
     p.own_mesh("bulkhead", m)
@@ -143,31 +147,66 @@ def wheel(p):
         for i in range(4):
             p.put("pw_spoke_dark_12" if dark else "pw_spoke_12", WHEEL + (14.4 + 11 * i) * np.array([c, s, 0]), rot=rot, scale=(1, 1, 11 / 12), group="wheel")
     m = Mesh()
-    for a, z, sag, mat in ((70, 14, 9, "black"), (118, 6, 5, "orange_panel"), (200, 12, 8, "orange_panel"), (-65, 6, 10, "black"), (10, 4, 7, "steel")):
+    for a, z, sag, mat in ((70, 14, 9, "black"), (118, 6, 5, "orange_panel"), (200, 12, 8, "orange_panel"), (-65, 16, 10, "black"), (47, 4, 7, "steel")):
         d = np.array([math.cos(math.radians(a)), math.sin(math.radians(a)), 0])
-        m.tube(mat, catenary(WHEEL + d * 9, WHEEL + d * 53 + [0, 0, z - 10], sag, 20), 0.16, seg=6, caps=False)
+        m.tube(mat, catenary(WHEEL + d * 9 + [0, 0, z - 10 if a == -65 else 0], WHEEL + d * 53 + [0, 0, z - 10], sag, 20), 0.16, seg=6, caps=False)
     p.own_mesh("cables", m, group="wheel")
 
 
 def clutter(p):
     """Things strapped to the outside."""
-    p.put("pw_wreck_wedge", (-SX, SY + SR + 0.55, 9), 172)
-    p.put("pw_wreck_shuttle", (SX, SY + SR + 1.9, 7), 20)
-    m = Mesh()
-    for s in (-1, 1):
-        for z in (4, 13):
-            m.tube("yellow", [(s * SX + 5.4 * math.cos(t), SY + SR - 1 + 4.7 * math.sin(t), z) for t in np.linspace(0, math.pi, 13)], 0.07, seg=6)
+    top = SY + SR
+    p.put("pw_wreck_wedge", (-SX, top + 1.2, 9), 172)
+    p.put("pw_wreck_shuttle", (SX, top + 2.5, 7), 20)
+    m, q = Mesh(), ry(172)
+    for z in (4.6, 6.4, -6.5):  # bearers the skids are welded to, with legs down to the hull
+        w = 3.5 if z > 0 else 0.8
+        c = np.array([-SX, 0, 9]) + q @ np.array([0, 0, z])
+        m.box("rust", (2 * w, 0.24, 0.3), c + [0, top + 0.19, 0], q, bevel=0.02)
+        for x in (-w + 0.3, w - 0.3):
+            f = c + q @ np.array([x, 0, 0])
+            m.box("rust", (0.3, 1.4 if z > 0 else 0.5, 0.26), [f[0], top + 0.1 - (0.7 if z > 0 else 0.25), f[2]], q, bevel=0.02)
+            m.box("steel_dark", (0.7, 0.08, 0.7), [f[0], SY + math.sqrt(SR ** 2 - (f[0] + SX) ** 2) + 0.05, f[2]], rz(-math.degrees(math.asin((f[0] + SX) / SR))), bevel=0.02)
+    # the shuttle lies in two cradles, a chain-tight belt over each
+    c = Mesh()
+    for z in (-3.0, 4.8):
+        arc = [(2.17 * math.cos(t), 2.17 * math.sin(t)) for t in np.radians(np.linspace(215, 325, 15))]
+        c.prism("rust", [(x, -y) for x, y in arc] + [(2.1, 3.2), (-2.1, 3.2)], 0.3, (0, 0, z - 0.15), rx(90))
+        a = math.degrees(math.acos(2.18 / math.hypot(3.1, 2.75)))
+        b = math.degrees(math.atan2(-2.75, 3.1))
+        over = [(3.1, -2.75)] + [(2.18 * math.cos(t), 2.18 * math.sin(t)) for t in np.radians(np.linspace(b + a, 180 - b - a, 25))] + [(-3.1, -2.75)]
+        for zz in (-0.45, 0.45):
+            c.tube("yellow", [(x, y, z + zz) for x, y in over], 0.045, seg=8)
+            for x in (-3.1, 3.1):
+                c.box("steel_dark", (0.5, 0.3, 0.3), (x, -2.88, z + zz), rz(-np.sign(x) * 32), bevel=0.02)
+    m.merge(c, (SX, top + 2.5, 7), ry(20))
     p.own_mesh("straps", m)
     tints = [ORANGE, "#6F7F5C", CREAM, "#A6A29A", "#4C5A70", "#B08F45"]
-    n = 0
+    n, stacks = 0, {}
     for s in (-1, 1):
         for z in (-3.5, -0.7, 5.6, 8.4, 11.2):
             for y in (-3.5, -6.15, -8.8):
                 if (n * 5 + 3) % 7 > (4 if y > -8 else 2):
                     n += 1
                     continue
+                lo, hi = stacks.get((s, z), (y, y))
+                stacks[s, z] = min(y, lo), max(y, hi)
                 p.put("pw_box_home", (s * (9.4 + 1.1 * ((n * 3) % 4) / 2), y, z), 0 if s > 0 else 180, tint=tints[(n * 4) % 6])
                 n += 1
+    # each stack hangs in a frame off the hull: posts between the boxes, bearers they are welded to
+    m = Mesh()
+    for (s, z), (lo, hi) in stacks.items():
+        for d in (-1, 1):
+            zz = z + d * 1.4 - 0.004 * d
+            for x in (8.3, 11.4):
+                m.box("rust", (0.2, -0.55 - lo + 0.1, 0.15), (s * x, (-0.55 + lo - 0.1) / 2, zz), bevel=0.015)
+            m.box("rust", (4.0, 0.2, 0.12), (s * 9.7, -0.7, zz), bevel=0.015)
+            m.beam("rust", (s * 11.3, -0.75, zz), (s * 8.3, -2.9, zz), 0.13)
+            for y in np.arange(hi, lo - 0.1, -2.65):
+                m.box("steel_dark", (5.6, 0.16, 0.18), (s * 9.9, y + 0.09, zz), bevel=0.012)
+            if abs(zz - 2) > 2.4:
+                m.beam("rust", (s * 11.3, -0.65, zz), (s * 8.55, 1.9, zz), 0.13)
+    p.own_mesh("stack_frames", m)
     for at, yaw in (((-3, 12, 22), 0), ((2.5, 11.7, -4), 0), ((SX, 7.8, 19), 0), ((-SX - 1, 7.8, -3), 0), ((0, 11.9, 31), 0)):
         p.put("pw_mast", at, yaw, solid=False)
     p.put("ex_dish", (3.4, 11.2, 12), rot=rx(-28) @ rz(-20), scale=1.15, solid=False)
@@ -194,13 +233,13 @@ def deck(p):
     m = Mesh()
     # the belly it was cut from: a warship's black heat plate, blunt at the front
     m.prism("black", [(-17.5, 14.5), (-18.4, 30), (-18.4, 66.6), (-11, 74), (11, 74), (18.4, 66.6), (18.4, 30), (17.5, 14.5)], 1.2, (0, -0.36, 0), rx(180))
-    m.prism("black", [(-12, 14.5), (-14, 60), (-8, 69), (8, 69), (14, 60), (12, 14.5)], 1.6, (0, -1.5, 0), rx(180), color=0.7)
-    m.prism("rust", [(-10.9, 66.3), (-10.9, 73.7), (10.9, 73.7), (10.9, 66.3)], 0.05, (0, -0.36, 0), rx(0) * [1, 1, -1], color=0.5)
+    m.prism("black", [(-12, 14.7), (-14, 60), (-8, 69), (8, 69), (14, 60), (12, 14.7)], 1.6, (0, -1.5, 0), rx(180), color=0.7)
+    m.box("rust", (21.8, 0.06, 7.2), (0, -0.335, -70.1), bevel=0.01, color=0.5)
     for i in range(9):
         m.box("lamp_cool", (0.9, 0.16, 0.08), (-8.8 + 2.2 * i, -0.8, -74.0), bevel=0)
     for s in (-1, 1):
         for i in range(3):
-            m.lathe("rust", [(0.9, 0), (1.5, 1.5), (1.4, 1.5), (0.8, 0.2), (0, 0.2)], (s * (4 + 3.4 * i), -3.0, DZ1 - 8), rx(180), seg=14)
+            m.lathe("rust", [(0.9, 0), (1.18, 0.6), (1.5, 1.5), (1.42, 1.5), (1.1, 0.6), (0.8, 0.2), (0, 0.2)], (s * (4 + 3.4 * i), -3.0, DZ1 - 8), rx(180), seg=32)
         for z in (-24, -44):
             m.beam("yellow", (s * 14, -1.8, z), (s * 6, -5, FRONT + 3), 0.5)
     m.collide((37, 2.8, 52), (0, -1.8, -40)).collide((22, 1.2, 8), (0, -1, -70))
@@ -252,13 +291,13 @@ def deck(p):
 def lock(p):
     o, b = DOORS["ostrell"][:2], DOORS["patch"][:2]
     room(p, "ostrell", -2, 2, -13, -9, doors={("z-", 0): o, ("z+", 0): b})
-    p.put("pw_collar", (0, 0, -13.5))
+    p.put("pw_collar", (0, 0, -13.49))
     p.put("pw_collar", (0, 0, -8.5))
     leaf(p, "door_lock_outer", "ostrell", (0, 0, -13), 0, 1.6)
     leaf(p, "door_lock_inner", "patch", (0, 0, -9), 180, 1.8)
     m = Mesh()
-    hand(m, "OUT", 0.3, (0, 2.62, -12.98), color=ORANGE, seed=3)
-    hand(m, "IN", 0.3, (0, 2.72, -9.02), ry(180), seed=3)
+    hand(m, "OUT", 0.3, (0, 2.62, -12.998), color=ORANGE, seed=3)
+    hand(m, "IN", 0.3, (0, 2.72, -9.002), ry(180), seed=3)
     p.own_mesh("lock_paint", m)
     p.light((0, 3.4, -11), "#FF9A78", 1.2, 5, far=40)
     p.probe((0, 2, -11), (4, 4, 4), "#8A7A70", 0.6)
@@ -270,7 +309,7 @@ def hall(p):
     p.put("pw_harrow_floor_hatch", (4, 0, 6))
     m = Mesh()
     # lookout floor over the lock
-    m.slab("steel_dark", -6, 6, MY - 0.3, MY - 0.03, FRONT + 0.5, MZ, bevel=0, color=0.6)
+    m.slab("steel_dark", -5.99, 5.99, MY - 0.3, MY - 0.03, FRONT + 0.5, MZ, bevel=0, color=0.6)
     g = np.random.default_rng(2)
     for i in range(6):
         for k in range(4):
@@ -301,12 +340,15 @@ def hall(p):
     # signs
     m.prism(PAINT, [(-3.3, -4.55), (4.6, -4.45), (4.9, -5.55), (-3.0, -5.7)], 0.05, (0, 0, MZ + 0.1), rx(90), color=paint(ORANGE))
     hand(m, "SWAP FLOOR", 0.72, (0.8, 4.72, MZ + 0.15), seed=12)
-    hand(m, "NO QUESTIONS", 0.3, (0, 2.75, -7.9), seed=13)
+    hand(m, "NO QUESTIONS", 0.3, (0, 2.75, -7.998), seed=13)
     for x, s, k in ((-6, "FOOD + BEDS", 1), (6, "PLANT", -1)):
-        m.box(PAINT, (0.05, 0.6, 2.7 if k > 0 else 1.7), (x + 0.16 * k, 3.25, 2), color=paint("#6F7F5C"))
-        hand(m, s, 0.32, (x + 0.19 * k, 3.1, 2), ry(90 * k), seed=14)
-    m.box(PAINT, (2.3, 0.6, 0.05), (0, 3.5, 15.85), color=paint("#4C5A70"))
-    hand(m, "REPAIRS", 0.36, (0, 3.33, 15.82), ry(180), seed=15)
+        sign(m, (x + 0.27 * k, 3.35, 2), ry(90 * k), (2.7 if k > 0 else 1.7, 0.56), s, 0.32, "#6F7F5C", back=0.27, seed=14)
+    sign(m, (0, 3.45, 15.73), ry(180), (2.3, 0.56), "REPAIRS", 0.36, "#4C5A70", back=0.27, seed=15)
+    for i in range(6):  # clamps: the big sign hangs on the lookout rail
+        x = -4.55 + 10.55 * i / 5
+        if -3.1 < x < 4.6:
+            for y in (0.55, 1.05):
+                m.box("steel_dark", (0.09, 0.09, 0.07), (x, MY + y, MZ + 0.075), bevel=0.006)
     # hatch rail, open towards the middle of the hall
     for a, b in (((3.3, 5.3), (4.7, 5.3)), ((4.7, 5.3), (4.7, 6.7)), ((4.7, 6.7), (3.3, 6.7))):
         a, b = np.array([a[0], 0, a[1]]), np.array([b[0], 0, b[1]])
@@ -325,16 +367,17 @@ def hall(p):
     p.put("pw_stall", (4.0, 0, -3.2), -90)
     p.point("term_shop", "terminal", (2.7, 0, -3.2), 1.8, yaw=-90, label="Shop")
     p.put("pw_shelf", (5.65, 0, -3.0), -90)
-    p.put("pw_shelf", (5.65, 0, -6.2), -90)
-    p.put("pw_stall", (-4.2, 0, 7.4), 90, tint="#E8E0D0")
-    p.put("pw_shelf", (-5.65, 0, 7.4), 90)
+    p.put("pw_shelf_c", (5.65, 0, -6.2), -90)
+    p.put("pw_stall_b", (-4.2, 0, 7.4), 90)
+    p.put("pw_shelf_b", (-5.65, 0, 7.4), 90)
     p.put("pw_shelf", (-5.65, 0, 10.6), 90)
     p.put("pw_heap_b", (-4.6, 0, 14.4), 70, scale=0.75)
     p.put("pr_tool_cart_red", (-5.4, 0, -6.6), 90)
     for x, z, y, c in ((5.1, 9.6, 0, "teal"), (5.1, 11.0, 0, "orange"), (5.15, 10.3, 1.25, "green"), (5.1, 14.9, 0, "white")):
         p.put(f"pr_crate_{c}", (x, y, z), 6 if y else 0)
     for z, y in ((-2, 6.4), (4.5, 6.6), (11, 6.2)):
-        p.put("pw_lamps", (0, y, z), 14 if z > 0 else -9, scale=(1.9, 1, 1), solid=False)
+        k = 1.5 if z > 0 else -0.9
+        p.own_mesh(f"lamps_{int(z)}", sv.lamp_string(Mesh(), (-5.93, y + 0.3, z - k), (5.93, y + 0.3, z + k), 0.8, 0.75, int(z) + 9, ((1, 0, 0), (-1, 0, 0))), far=60)
     for i, (y, z) in enumerate(((3.9, -3), (5.6, 3), (5.6, 12))):
         p.light((1.5 if i else 0, y, z), "#FFC98A", (2.4, 5.0, 5.0)[i], (7, 12, 12)[i], shadow=i == 1, far=90)
     p.light((3.6, 2.4, -3.2), "#FFD8AE", 1.2, 5, far=50)
@@ -347,14 +390,9 @@ def lookout(p):
     p.put("pw_console", (0, MY, -12.7))
     p.point("term_deck", "terminal", (0, MY, -11.7), 1.8, label="Deck control")
     p.point("seat_lookout", "seat", (2.6, MY, -11.4), 1.4)
-    m = Mesh()
-    m.box(PAINT, (0.6, 0.12, 0.6), (2.6, MY + 0.48, -11.4), bevel=0.04, color=paint("#9A4A38"))
-    m.box(PAINT, (0.6, 0.75, 0.12), (2.6, MY + 0.9, -11.1), rx(8), bevel=0.05, color=paint("#9A4A38"))
-    m.cyl("steel_dark", 0.08, 0.45, (2.6, MY, -11.4), seg=8)
-    m.collide((0.6, 1.2, 0.7), (2.6, MY + 0.6, -11.3))
-    p.own_mesh("lookout_seat", m)
+    p.put("pw_seat", (2.6, MY, -11.4))
     p.put("pr_locker", (5.6, MY, -9), -90, tint=ORANGE)
-    p.put("pw_shelf", (-5.6, MY, -10.5), 90)
+    p.put("pw_shelf_c", (-5.6, MY, -10.5), 90)
     p.light((0, MY + 2.8, -9.5), "#FFC98A", 1.3, 7, far=70)
     p.view("lookout", (-2.6, MY + 1.75, -8.0), (1.2, MY + 0.9, -14), 82)
 
@@ -363,20 +401,20 @@ def hold(p):
     y = HOLD
     room(p, "patch", -6, 6, 4, 12, y=y, no_ceiling={(0, 10), (4, 6)})
     m = Mesh()
-    top = -0.3
+    top = -0.04
     for a, b, c, d in ((-2.2, 2.2, 7.9, 8.0), (-2.2, 2.2, 12.0, 12.1), (-2.1, -2.0, 8, 12), (2.0, 2.1, 8, 12),  # lift shaft
                        (3.2, 4.8, 5.2, 5.3), (3.2, 4.8, 6.7, 6.8), (3.2, 3.3, 5.3, 6.7), (4.7, 4.8, 5.3, 6.7)):  # ladder shaft
-        m.slab("steel_dark", a, b, y + 4, top, c, d, bevel=0, solid=True)
+        m.slab("steel_dark", a, b, y + 3.985, top, c, d, bevel=0, solid=True)
     for a, b, c, d in ((2, 3.2, 4, 8), (4.8, 6, 4, 8), (3.2, 4.8, 4, 5.2), (3.2, 4.8, 6.8, 8)):
-        m.slab("steel_dark", a, b, y + 4, y + 4.1, c, d, bevel=0, solid=True)
-    m.merge(pw.ladder(Mesh(), 7.0), (4.45, y, 6), ry(-90))
+        m.slab("steel_dark", a, b, y + 4.02, y + 4.12, c, d, bevel=0, solid=True)
+    m.merge(pw.ladder(Mesh(), 7.0, (4.3, 7)), (4.5, y, 6), ry(-90))
     # outside of the box, where it shows under the hull
     for i in range(6):
         for k in range(4):
             m.slab(PAINT, -6.3 + 2.1 * i + 0.02, -4.2 + 2.1 * i - 0.02, y - 0.5, y - 0.3, 3.7 + 2.15 * k + 0.02, 5.85 + 2.15 * k - 0.02, bevel=0.02,
                    color=paint(["#5E4638", "#A6A29A", "#6F7F5C"][(i * 2 + k) % 3], 0.8))
     m.collide((12.6, 0.3, 8.6), (0, y - 0.4, 8))
-    hand(m, "NOT OURS", 0.6, (-3, y + 2.4, 4.03), seed=20)
+    hand(m, "NOT OURS", 0.6, (-3, y + 2.4, 4.012), seed=20)
     p.own_mesh("hold_fit", m)
     p.point("ladder_hold", "ladder", (4, y, 6), 1.6, yaw=-90, label="Climb")
     p.points[-1].update(origin=np.array([4.0, y, 6.0]), travel=(0, -y, 0))
@@ -406,7 +444,7 @@ def hold(p):
     p.moving("door_lift_gate", "door", k, (0, 0, 12.2), (3.9, 0, 0), 1.5, use_at=(0, 0, 13))
     for x, z, h, c in ((-5.2, 4.8, 0, "teal"), (-5.2, 6.2, 0, "green"), (-5.2, 5.5, 1.25, "orange"), (-3.8, 4.8, 0, "white"), (-5.2, 11.2, 0, "orange"), (-3.9, 11.2, 0, "teal")):
         p.put(f"pr_crate_{c}", (x, y + h, z), 5 if h else 0)
-    p.put("pw_shelf", (5.6, y, 10), -90)
+    p.put("pw_shelf_c", (5.6, y, 10), -90)
     p.volume("drop_hold", "job", (-3.4, y + 0.9, 8), (2.4, 1.8, 2.4))
     p.light((-3, y + 3.4, 8), "#FFC98A", 2.0, 8, far=50)
     p.light((4, y + 3.2, 9), "#FF9A60", 1.0, 6, far=50)
@@ -427,16 +465,33 @@ def repair(p):
     for x, z, c in ((-3.6, 29.6, "yellow"), (1.8, 23.2, "red"), (5.3, 23.6, "teal")):
         p.put(f"pr_tool_cart_{c}", (x, 0, z), 90 if x > 5 else 20)
     p.put("pw_shelf", (5.6, 0, 26.4), -90)
-    p.put("pw_shelf", (-3.0, 0, 32.6), 180)
+    p.put("pw_shelf_b", (-3.0, 0, 32.6), 180)
     p.put("pr_drum", (-5.4, 0, 32.2), tint=ORANGE)
     p.put("pr_drum", (-4.7, 0, 32.4))
     p.put("st_girder_12", (0, 7.2, 25))
     m = Mesh()
-    m.rod("black", (-1.0, 3.2, 25), (-1.0, 6.2, 25), 0.02)
-    m.box("yellow", (0.5, 0.45, 0.6), (-1.0, 5.9, 25), bevel=0.04)
-    m.tube("steel_bright", [(-1, 3.2, 25), (-0.88, 3.05, 25), (-1, 2.92, 25), (-1.12, 3.0, 25)], 0.03, seg=6)
-    m.box(PAINT, (4.6, 1.3, 0.06), (0, 5.2, 32.9), rz(-3), color=paint(CREAM))
-    hand(m, "IF IT FITS IT FITS", 0.4, (0, 5.0, 32.86), ry(180) @ rz(3), color="#9A4A38", seed=22)
+    # chain hoist running on the girder's bottom flanges
+    m.box("steel_dark", (0.5, 0.05, 0.7), (-1.0, 5.9, 25), bevel=0.01)
+    for s in (-1, 1):
+        m.box("steel_dark", (0.42, 0.24, 0.02), (-1.0, 6.0, 25 + s * 0.34), bevel=0.004)
+        for x in (-1.13, -0.87):
+            m.cyl("steel_satin", 0.05, 0.05, (x, 6.06, 25 + s * 0.29), rx(90 * s), seg=18)
+    m.box("steel_dark", (0.1, 0.12, 0.1), (-1.0, 5.84, 25), bevel=0.008)
+    m.box("yellow", (0.34, 0.34, 0.3), (-1.0, 5.64, 25), bevel=0.04)
+    m.lathe("yellow", [(0, 0), (0.12, 0), (0.15, 0.03), (0.15, 0.24), (0.1, 0.28), (0, 0.28)], (-0.83, 5.64, 25), rz(-90), seg=26)
+    m.lathe("steel_dark", [(0, 0), (0.1, 0), (0.13, 0.03), (0.13, 0.14), (0, 0.16)], (-1.17, 5.64, 25), rz(90), seg=26)
+    for i in range(33):  # links
+        q = ry(90 * (i % 2))
+        t = np.linspace(0, 2 * math.pi, 9)
+        m.tube("steel_satin", np.column_stack([0.021 * np.cos(t), 0.044 * np.sin(t), 0 * t]) @ q.T + [-1.0, 5.45 - 0.068 * i, 25], 0.007, seg=5, caps=False)
+    m.lathe("yellow", [(0, 0.2), (0.05, 0.19), (0.075, 0.12), (0.075, 0.04), (0.04, 0), (0, 0)], (-1.0, 3.06, 25), seg=22, crease=60)
+    hook = [(0, 0.08), (0, 0.0), (0.05, -0.05), (0.075, -0.12), (0.04, -0.19), (-0.03, -0.2), (-0.08, -0.15), (-0.085, -0.1)]
+    m.tube("steel_satin", sv.smooth_path([(-1 + x, 3.0 + y, 25) for x, y in hook], 4), 0.02, 10)
+    m.tube("rubber", sv.smooth_path([(-1.1, 5.5, 25.12), (-1.12, 4.6, 25.2), (-1.1, 3.2, 25.22), (-1.1, 1.85, 25.22)], 5), 0.008, 6)
+    m.box("yellow", (0.07, 0.2, 0.05), (-1.1, 1.75, 25.22), bevel=0.012)
+    for y, c in ((1.8, "#2F6A3C"), (1.75, "#1D1D1E"), (1.7, "#B03A22")):
+        m.cyl("plastic", 0.013, 0.01, (-1.1, y, 25.245), rx(90), seg=14, color=c)
+    sign(m, (0, 5.25, 32.8), ry(180) @ rz(2), (4.6, 0.9), "IF IT FITS IT FITS", 0.4, CREAM, "#9A4A38", back=0.24, seed=22)
     p.own_mesh("repair_fit", m)
     p.light((-1.5, 5.6, 24.5), "#EAF0FF", 9.0, 15, shadow=True, far=90)
     p.light((2.5, 5.0, 30), "#FFC98A", 5.0, 11, far=70)
@@ -459,25 +514,24 @@ def left(p):
     p.put("pw_table", (-29.6, 0, 1.0))
     p.put("pw_table", (-26.4, 0, 5.6), 30)
     p.put("pr_bench", (x0 + 0.35, 0, 1.4), 90)
-    p.put("pw_shelf", (x0 + 0.4, 0, 5.4), 90)
+    p.put("pw_shelf_food", (x0 + 0.4, 0, 5.4), 90)
     p.put("pr_locker", (-24.4, 0, -1.6), -90, tint="#D8C8A8")
     p.put("pr_drum", (-24.5, 0, -3.3), tint=ORANGE)
     p.put("pr_crate_teal", (-31.2, 0, -3.2))
     for i, (x, z) in enumerate(((-30.4, 1.8), (-28.8, 0.2), (-26.1, 4.5))):
         p.point(f"seat_canteen_{i + 1}", "seat", (x, 0, z), 1.3)
-    p.put("pw_lamps", (-28, 3.6, 2.4), 60, scale=(1.2, 1, 1), solid=False)
+    p.own_mesh("lamps_left", sv.lamp_string(Mesh(), (-31.93, 3.45, 3.6), (-24.07, 3.45, 0.2), 0.35, 0.6, 4, ((1, 0, 0), (-1, 0, 0))), far=40)
     m = Mesh()
-    m.box(PAINT, (2.7, 0.75, 0.04), (-26.2, 2.9, -3.92), color=paint("#1F4A38"))
-    hand(m, "STEW", 0.5, (-26.2, 2.66, -3.9), seed=30)
+    sign(m, (-26.2, 2.95, -3.88), ry(0), (2.4, 0.7), "STEW", 0.5, "#1F4A38", back=0.12, seed=30)
     # bunk room rug and curtains
     m.box("cloth", (3.2, 0.012, 7.4), (-28, 0.006, 15.4), bevel=0, color="#5E2E28")
-    m.box("cloth", (2.7, 0.012, 6.9), (-28, 0.009, 15.4), bevel=0, color="#3A3F4E")
+    m.box("cloth", (2.7, 0.012, 6.9), (-28, 0.014, 15.4), bevel=0, color="#3A3F4E")
     p.own_mesh("left_fit", m)
     # bunks: beds off a scrap ferry in a liner's cabin
     n = 0
     for x, z, yaw in ((x0 + 0.55, 12.4, 90), (x0 + 0.55, 15.0, 90), (x0 + 0.55, 17.6, 90), (x1 - 0.55, 11.6, -90), (x1 - 0.55, 14.2, -90)):
         n += 1
-        p.put("pw_bunk", (x, 0, z), yaw)
+        p.put("pw_bunk_b" if n % 2 == 0 else "pw_bunk", (x, 0, z), yaw)
         s = 1 if yaw > 0 else -1
         p.point(f"bed_{n}", "bed", (x + s * 0.9, 0, z), 1.5, yaw=yaw, label="Sleep")
     p.put("pr_locker", (-26.4, 0, 20.7), 180)
@@ -508,13 +562,17 @@ def right(p):
     p.point("term_power", "terminal", (25.2, 0, -2.4), 1.6, label="Station power")
     m = Mesh()
     for i, c in enumerate(("red", "yellow", "steel")):
-        y = 3.25 + 0.2 * i
-        m.tube(c, [(28.4, 2.7, -0.6), (28.4, y, -0.6 + 0.1 * i), (28.4, y, 7.7)], 0.06, seg=8)
+        x, y = 28.18 + 0.22 * i, 3.35
+        m.tube(c, sv.smooth_path([(x, 2.75, -0.6), (x, y - 0.2, -0.6), (x, y - 0.03, -0.5), (x, y, -0.3), (x, y, 1.0), (x, y, 8.02)], 4), 0.05, seg=14)
+        sv.collar(m, (x, y, 7.92), rx(-90), 0.05)
+        for z in (2.0, 5.0):  # hangers
+            m.rod("steel_dark", (x, y + 0.05, z), (x, 3.98, z), 0.008, seg=8)
+            m.lathe("steel_dark", [(0.05, -0.02), (0.058, -0.02), (0.058, 0.02), (0.05, 0.02)], (x, y, z), rx(90), seg=18)
     p.own_mesh("right_fit", m)
     for z in (12.2, 15.6):
         p.put("pw_cage", (31.0, 0, z), -90)
     p.put("pw_cage", (25.0, 0, 12.6), 90)
-    p.put("pw_shelf", (27.4, 0, 20.6), 180)
+    p.put("pw_shelf_c", (27.4, 0, 20.6), 180)
     p.put("pr_crate_white", (30.8, 0, 19.9))
     p.put("pr_crate_green", (29.4, 0, 20.1), 12)
     p.point("term_vault", "terminal", (26.4, 0, 12.6), 1.6, yaw=-90, label="Odd parts")

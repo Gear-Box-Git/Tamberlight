@@ -6,7 +6,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, align_y, rx, ry
 from ..kit.place import Place
-from ..kits import patchwork as pw, patchwork_land as pl
+from ..kits import patchwork as pw, patchwork_land as pl, props_patchwork as sv
 from ..kits.patchwork import CREAM, DOORS, GREEN, ORANGE, PAINT, hand, leaf, paint, room, stairs_for
 from ..kits.station import KIT as STATION
 
@@ -27,18 +27,23 @@ def build():
     p.own_mesh("ground", g)
     m = Mesh()
     top = H * 3
-    pl.drum(m, 6.45, -0.6, H - 0.2, 21, cuts=[((0.4, -2, 3), (3.6, 3.1, 9))], windows=0.12)
+    pl.drum(m, 6.45, -0.6, H - 0.2, 21, cuts=[((0.4, -2, 3), (3.6, 3.1, 9))], windows=0.12, facets=20)
     pl.drum(m, 6.2, H - 0.2, 2 * H - 0.2, 35, windows=0.3)
     pl.drum(m, 6.45, 2 * H - 0.2, top - 0.1, 47, windows=0.22)
     for y, r, mat in ((H - 0.2, 6.75, "yellow"), (2 * H - 0.2, 6.75, "rust"), (top - 0.1, 6.8, "yellow")):
-        m.lathe(mat, [(r - 0.6, -0.25), (r, -0.25), (r, 0.25), (r - 0.6, 0.25)], (0, y, 0), seg=32)
+        m.lathe(mat, [(r - 0.6, -0.25), (r, -0.25), (r, 0.25), (r - 0.6, 0.25)], (0, y, 0), seg=56)
     pl.porch(m, (2, 0, 4.0), 0, 2.9)
     for a in range(3):  # guy wires
         d = ry(120 * a + 60)
         foot = d @ np.array([9.3, 0, 0])
-        m.rod("black", foot, d @ np.array([1.0, 27, 0]), 0.045, seg=5)
-        m.rod("black", foot, d @ np.array([6.6, 13.6, 0]), 0.045, seg=5)
+        m.rod("black", foot + [0, 0.85, 0], d @ np.array([0.78, 26.6, 0]), 0.03, seg=8)
+        m.rod("black", foot + [0, 0.85, 0], d @ np.array([6.7, 13.3, 0]), 0.03, seg=8)
         m.box("concrete", (1.3, 0.7, 1.3), foot + [0, 0.35, 0], d, bevel=0.05, solid=True)
+        m.box("steel_dark", (0.5, 0.03, 0.3), foot + [0, 0.715, 0], d, bevel=0.004)
+        for x in (-0.12, 0.12):  # anchor eye and bolts
+            m.box("steel", (0.03, 0.26, 0.14), foot + d @ np.array([x - 0.05, 0.84, 0]), d, bevel=0.004)
+            for z in (-0.11, 0.11):
+                sv.bolt(m, foot + d @ np.array([x * 1.7, 0.73, z]), d, 0.018)
     m.box(PAINT, (1.7, 10.4, 0.1), (-2.6, 8.2, 6.9), bevel=0.02, color=paint("#1F4A38"))
     for y in (4.4, 8.8, 12.6):
         m.box("steel_dark", (0.2, 0.2, 1.6), (-2.6, y, 6.1), bevel=0)
@@ -83,12 +88,12 @@ def build():
     p.put("pw_bunk", (0.6, H, 3.5), 180)
     p.point("bed_1", "bed", (0.6, H, 2.6), 1.5, label="Sleep")
     p.put("pw_table", (0.5, H, -0.6), 15, scale=(0.85, 1, 0.85))
-    p.put("pw_galley", (-3.6, H, 1.9), 90, scale=(0.8, 1, 1))
+    p.put("pw_galley", (-3.66, H, 1.9), 90, scale=(0.8, 1, 1))
     p.put("pr_locker", (-1.0, H, 3.7), 180)
     p.put("pl_radio_rack", (3.65, 2 * H, -1.7), -90)
     p.put("pl_radio_rack", (3.65, 2 * H, -3.1), -90, tint="#D8C8B0")
     p.put("pl_radio_rack", (0.4, 2 * H, 3.65), 180)
-    p.put("pw_console", (0.6, 2 * H, -3.5))
+    p.put("pw_console_relay", (0.6, 2 * H, -3.5))
     p.point("term_relay", "terminal", (0.6, 2 * H, -2.5), 1.6, label="Relay traffic")
     p.point("seat_relay", "seat", (0.6, 2 * H, -2.3), 1.3)
     # roof: mast and dishes pointing at three different things
@@ -96,14 +101,33 @@ def build():
     t = pw.lattice(Mesh(), 0.7, 14, chord=0.14, web=0.08, bays=8, seed=9, solid=False)
     mast.merge(t, (0, top + 7, 0), rx(-90))
     mast.collide((1.6, 14, 1.6), (0, top + 7, 0))
-    mast.sphere("lamp_red", 0.3, (0, top + 14.3, 0), seg=10, rings=6)
+    mast.sphere("lamp_red", 0.24, (0, top + 14.48, 0), seg=20, rings=12)
+    mast.box("steel_dark", (1.45, 0.06, 1.45), (0, top + 14.05, 0), bevel=0.01)
+    mast.cyl("steel_dark", 0.14, 0.2, (0, top + 14.08, 0), seg=20)
+    for s in (-1, 1):  # feet
+        for z in (-1, 1):
+            mast.box("steel_dark", (0.4, 0.04, 0.4), (s * 0.7, top + 0.02, z * 0.7), bevel=0.006)
+            for a in (-0.14, 0.14):
+                sv.bolt(mast, (s * 0.7 + a, top + 0.04, z * 0.7 + a), r=0.02)
     for y, yaw in ((top + 9.5, 20), (top + 11.5, 140), (top + 8, 250)):
-        mast.box(PAINT, (0.3, 1.8, 0.5), ry(yaw) @ np.array([0.95, 0, 0]) + [0, y, 0], ry(yaw), color=paint(GREEN))
+        mast.box(PAINT, (0.3, 1.8, 0.5), ry(yaw) @ np.array([0.95, 0, 0]) + [0, y, 0], ry(yaw), bevel=0.02, color=paint(GREEN))
+        for e in (-0.6, 0.6):
+            mast.box("steel_dark", (0.4, 0.08, 0.3), ry(yaw) @ np.array([0.72, 0, 0]) + [0, y + e, 0], ry(yaw), bevel=0.006)
     p.own_mesh("mast", mast)
-    for y, yaw, k in ((top + 5.0, 35, 0.75), (top + 7.0, 160, 0.6), (top + 4.2, 280, 0.95)):
+    for y, yaw, k in ((top + 5.0, 0, 0.75), (top + 7.0, 120, 0.6), (top + 4.2, 240, 0.95)):
         d = ry(yaw) @ np.array([1.0, 0.25, 0])
         p.put("ex_dish", ry(yaw) @ np.array([0.7, 0, 0]) + [0, y, 0], rot=align_y(d), scale=k, solid=False)
-    p.put("ex_solar_wing", (-4.0, 1.3, -7.6), rot=rx(52), scale=(0.34, 1, 0.6))
+    w = Mesh()
+    for x in (-4.6, -1.0, 2.6):  # trestles under the borrowed solar wing's spar
+        for s in (-1, 1):
+            w.beam("steel_dark", (x, 0.02, -8.2 + s * 0.6), (x, 2.02, -8.2 + s * 0.05), 0.08)
+            w.box("steel", (0.3, 0.03, 0.3), (x, 0.015, -8.2 + s * 0.6), bevel=0.004)
+        w.box("yellow", (0.16, 0.08, 0.4), (x, 1.99, -8.2), bevel=0.01)
+        w.collide((0.16, 2.0, 0.9), (x, 1.0, -8.2))
+    w.box("steel_dark", (0.3, 0.44, 0.22), (-4.6, 1.2, -7.85), bevel=0.02)  # junction box, and its cable into the tower
+    w.tube("black", [(-4.6, 1.0, -7.85), (-4.6, 0.3, -7.7), (-4.3, 0.05, -7.2), (-3.4, 0.05, -6.4), (-3.1, 0.12, -5.5)], 0.025, seg=10)
+    p.own_mesh("trestles", w)
+    p.put("ex_solar_wing", (-5.2, 2.15, -8.2), rot=rx(52), scale=(0.34, 1, 0.6))
     for x, z, c in ((-7.6, 8.4, "teal"), (-7.6, 6.9, "orange"), (7.8, 8.8, "green")):
         p.put(f"pr_crate_{c}", (x, 0, z), 5)
 

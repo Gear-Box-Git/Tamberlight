@@ -6,7 +6,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
-from ..kits import patchwork as pw, patchwork_land as pl
+from ..kits import patchwork as pw, patchwork_land as pl, props_patchwork as sv
 from ..kits.patchwork import CREAM, DOORS, GREEN, GREY, ORANGE, PAINT, leaf, paint, room
 from ..kits.station import KIT as STATION
 
@@ -48,9 +48,13 @@ def build():
         m.collide((1.1, 8, 0.4), (W, 4, s * 5.6))
         m.slab(PAINT, W - 0.1, W + 0.1, 0, 3, *sorted((s * 4.1, s * 5.5)), color=paint(GREEN))
         m.collide((0.3, 3, 1.7), (W, 1.5, s * 4.85))
-    pl.board(m, "PICKED CLEAN", (W - 0.65, 7.3, 0), -90, 1.3, back=ORANGE, tilt=1.2, seed=3)
+    pl.board(m, "PICKED CLEAN", (W - 0.65, 7.3, 0), -90, 1.3, back=ORANGE, tilt=1.2, seed=3, gap=0.09)
+    for y in (6.75, 7.85):  # rails across the gate that carry the name
+        m.box("steel_dark", (0.12, 0.16, 11.5), (W - 0.55, y, 0), bevel=0.01)
+        for s in (-1, 1):
+            m.box("steel_dark", (0.05, 0.3, 0.34), (W - 0.57, y, s * 5.6), bevel=0.006)
     # board by the way in
-    pl.board(m, "BRING YOUR OWN SPANNER", (W - 0.42, 1.9, 13.5), -90, 0.5, back=CREAM, ink=GREEN, seed=6)
+    pl.board(m, "BRING YOUR OWN SPANNER", (W - 0.42, 1.9, 13.5), -90, 0.5, back=CREAM, ink=GREEN, seed=6, gap=0.34)
     p.own_mesh("gate", m)
     p.put("pw_job_board", (-16.5, 0, 7.6), -90)
     p.point("term_scale", "terminal", (-17.5, 0, 7.6), 1.8, label="Sell scrap by weight")
@@ -72,7 +76,11 @@ def build():
     p.put("pl_press", (24, 0, 12), 180)
     p.point("term_press", "terminal", (20.6, 0, 10.0), 1.8, label="Scrap press")
     p.put("pw_wreck_wedge", (2, 0.9, -20), 72)
-    p.put("pw_wreck_shuttle", (33, 1.9, 14.5), 12)
+    p.put("pw_wreck_shuttle", (33, 2.6, 14.5), 12)
+    c = Mesh()
+    for z in (-3.0, 4.8):
+        pw.cradle(c, z, -2.6)
+    p.own_mesh("cradles", Mesh().merge(c, (33, 2.6, 14.5), ry(12)))
     for x, z, yaw, k in ((17.5, -13, 20, 0.95), (17.0, -24.5, 200, 1.0), (-8, -10.5, 100, 0.7), (-9, -25, 300, 0.75)):
         p.put("pl_heap_big", (x, 0, z), yaw, scale=k)
     p.put("pw_engine_stand", (10.5, 0, -8.2), 30)
@@ -94,9 +102,11 @@ def build():
     for s in (-1, 1):
         pl.rail(m, (CX + s * 1.9, LOOK, CZ - 3.9), (CX + s * 0.55, LOOK, CZ - 3.9))
         pl.rail(m, (CX + s * 1.9, LOOK, CZ - 1.0), (CX + s * 0.9, LOOK, CZ - 1.0))
-    m.merge(pw.ladder(Mesh(), LOOK + 1.0), (CX, 0, CZ - 4.12))
-    for y in range(4, 20, 4):
-        m.rod("yellow", (CX, y, CZ - 4.2), (CX, y, CZ - 0.8), 0.05)
+    m.merge(pw.ladder(Mesh(), LOOK + 1.0), (CX, 0, CZ - 4.12), ry(180))
+    for y in range(4, 20, 4):  # ties back to the crane's leg
+        for s in (-1, 1):
+            m.beam("yellow", (CX + s * 0.25, y, CZ - 4.12), (CX + s * 0.75, y, CZ - 0.75), 0.06)
+        m.beam("yellow", (CX - 0.33, y, CZ - 3.5), (CX + 0.6, y, CZ - 1.7), 0.04)
     p.own_mesh("crane_platform", m)
     pl.climb(p, "ladder_crane", (CX, 0, CZ - 4.7), LOOK)
     p.points[-1]["travel"] = (0, LOOK, 2.2)
@@ -124,22 +134,30 @@ def office(p):
     pl.gable(t, HR + 0.25, 0, h, color=paint("#8B9384"), t=0.3, cy=HY)
     m.merge(t, (HX, 0, -0.8))
     m.lathe("yellow", [(HR + 0.1, -0.3), (HR + 0.5, -0.3), (HR + 0.5, 0.3), (HR + 0.1, 0.3)], (HX, HY, -0.8), rx(90), seg=36)
-    pl.porch(m, (HX, 0, -2.0), 0, 1.3, 2.7, 3.0)
-    pl.board(m, "OFFICE", (HX, 5.2, -0.6), 0, 0.9, seed=8)
-    pw.hand(m, "ALL PRICES FINAL", 0.24, (HX, 3.6, -0.62), color=ORANGE, seed=9)
+    pl.porch(m, (HX, 0, -1.69), 0, 0.99, 2.7, 3.0)
+    pl.board(m, "OFFICE", (HX, 5.2, -0.6), 0, 0.9, seed=8, gap=0.02)
+    pw.hand(m, "ALL PRICES FINAL", 0.24, (HX, 3.6, -0.648), color=ORANGE, seed=9)
     for s in (-1, 1):  # what is left of the wings
-        m.prism(PAINT, [(0, -20), (0, -11), (s * 3.2, -13), (s * 3.4, -17)][::s], 0.3, (HX + s * 5.9, 1.6, 0), color=paint(GREY))
+        k = 1.0 if s < 0 else 0.42  # the right one is cut off short, inside the fence
+        m.prism(PAINT, [(0, -20), (0, -11), (s * 3.2 * k, -11 - 2 * k), (s * 3.4 * k, -20 + 3 * k)][::s], 0.3, (HX + s * 5.9, 1.6, 0), color=paint(GREY))
+        m.collide((3.2 * k, 0.3, 6.5), (HX + s * (5.9 + 1.6 * k), 1.75, -15.4))
+        for z in (-18.6, -15.5, -12.4):  # spars left sticking out of the cut
+            m.box("steel_dark", (0.5, 0.12, 0.1), (HX + s * (5.9 + (3.3 if abs(z + 15.5) < 1 else 2.9) * k), 1.75, max(min(z, -13.3), -17.0) if s < 0 else z + 0.0), bevel=0.01)
+            m.beam("steel", (HX + s * 6.0, 0.35, z), (HX + s * (5.9 + 1.9 * k), 1.62, max(min(z, -12.9), -17.4)), 0.12)
+    for y, r, z in ((0.9, 6.0, -25.2), (0.9, 5.7, -26.4), (0.9, 4.8, -27.5), (0.9, 3.0, -28.6)):  # round tail
+        m.collide((2 * r, 1.5 * r, 1.2), (HX, y, z))
     p.own_mesh("office_hull", m)
     rooms(p, x0, x1, o, h)
     p.put("pw_stall", (HX - 1.4, 0, -9.2), 0)
     p.point("term_shop", "terminal", (HX - 1.4, 0, -7.9), 1.8, label="Used parts")
-    for z in (-4.6, -7.6, -10.6):
-        p.put("pw_shelf", (x1 - 0.35, 0, z), -90)
-    p.put("pw_shelf", (x0 + 0.35, 0, -5.0), 90)
-    p.put("pw_shelf", (x0 + 0.35, 0, -7.8), 90)
-    p.put("pw_lamps", (HX, 3.6, -7), 80, scale=(1.5, 1, 1), solid=False)
+    for z, k in ((-4.6, "_b"), (-7.6, ""), (-10.6, "_c")):
+        p.put("pw_shelf" + k, (x1 - 0.35, 0, z), -90)
+    p.put("pw_shelf_c", (x0 + 0.35, 0, -5.0), 90)
+    p.put("pw_shelf_b", (x0 + 0.35, 0, -7.8), 90)
+    p.own_mesh("lamps", sv.lamp_string(Mesh(), (x0 + 0.07, 3.78, -6.4), (x1 - 0.07, 3.78, -7.4), 0.3, 0.6, 3, ((1, 0, 0), (-1, 0, 0))), far=60)
+    p.own_mesh("flue", sv.chimney(sv.flue(Mesh(), (x0 + 0.95, 0, -20.6), 1.38, 4.0, 0.134), (x0 + 0.95, 0, -20.6), 6.42, 7.5, 0.134, 29))
     p.put("pr_workbench", (HX + 1.4, 0, -13.5))
-    p.put("pw_console", (HX + 0.4, 0, -22.4))
+    p.put("pw_console_ledger", (HX + 0.4, 0, -22.4))
     p.point("term_ledger", "terminal", (HX + 0.4, 0, -21.4), 1.6, label="Yard ledger")
     p.put("pw_bunk", (x1 - 0.55, 0, -19.2), -90)
     p.point("bed_1", "bed", (x1 - 1.5, 0, -19.2), 1.5, label="Sleep")

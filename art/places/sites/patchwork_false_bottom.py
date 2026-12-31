@@ -8,7 +8,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
-from ..kits import patchwork as pw, patchwork_land as pl
+from ..kits import patchwork as pw, patchwork_land as pl, props_patchwork as sv
 from ..kits.patchwork import DOORS, GREEN, GREY, ORANGE, PAINT, hand, leaf, paint, room, stairs_for
 from ..kits.station import KIT as STATION
 
@@ -48,9 +48,9 @@ def hull(p):
     m.lathe("rust", [(R - 0.8, -0.3), (R + 0.3, -0.3), (R + 0.3, 0.3), (R - 0.8, 0.3)], (0, 0, Z0 + 2), rx(90), seg=36)
     # four cold engines, one missing its bell
     for i, (x, y) in enumerate(((-4.6, 4.6), (4.6, 4.6), (-4.6, -4.6), (4.6, -4.6))):
-        m.cyl("steel_dark", 2.2, 2.2, (x, y, Z1 + 1.0), rx(90), seg=20)
+        m.cyl("steel_dark", 2.2, 2.2, (x, y, Z1 + 1.0), rx(90), seg=40)
         if i != 1:
-            m.lathe("rust", [(1.2, 0), (1.9, 1.6), (3.0, 5.2), (2.85, 5.2), (1.6, 1.6), (0, 1.2)], (x, y, Z1 + 3.0), rx(90), seg=24)
+            m.lathe("rust", [(1.2, 0), (1.9, 1.6), (3.0, 5.2), (2.9, 5.2), (1.8, 1.6), (1.1, 0.1), (0, 0.1)], (x, y, Z1 + 2.05), rx(90), seg=40, crease=70)
     # tail fins and the stump of a bridge tower
     for a in (90, 215, 325):
         q = rz(a)
@@ -91,10 +91,19 @@ def mouth(p):
         m.box("yellow" if i % 2 else "black", (1.32, 0.02, 0.5), (-9.9 + 1.32 * i, 0.01, Z0 + 0.4), bevel=0)
     for s in (-1, 1):
         pl.rail(m, (s * (RI - 0.3), 0, Z0 + 0.2), (s * (RI - 0.3), 0, Z0 + 2.4))
-    pl.board(m, "JUNK", (0, 5.1, ZB - 0.25), 180, 1.4, back=ORANGE, seed=4)
-    hand(m, "HONEST PRICES", 0.42, (0, 2.95, ZB - 0.17), ry(180), seed=5)
+    pl.board(m, "JUNK", (0, 5.1, ZB - 0.25), 180, 1.4, back=ORANGE, seed=4, gap=0.07)
+    hand(m, "HONEST PRICES", 0.42, (0, 2.95, ZB - 0.152), ry(180), seed=5)
     # the plate itself, propped open against its rail
-    m.box("steel", (1.5, 0.08, 1.5), (hx, 0.72, hz + 0.95), rx(76), bevel=0.01, color=0.7)
+    c, q = np.array([hx, 0.74, hz + 0.93]), rx(76)
+    m.box("steel", (1.42, 0.05, 1.46), c, q, bevel=0.01, color=0.7)
+    for x in (-0.45, 0, 0.45):  # ribs under it, a pull and two hinges
+        m.box("steel_dark", (0.06, 0.06, 1.3), c + q @ np.array([x, -0.05, 0]), q, bevel=0.004)
+    sv.grip(m, c + q @ np.array([-0.12, 0.025, -0.6]), c + q @ np.array([0.12, 0.025, -0.6]), q @ np.array([0, 0.05, 0]))
+    for x in (-0.5, 0.5):
+        m.box("steel_dark", (0.16, 0.012, 0.16), (hx + x, 0.006, hz + 0.78), bevel=0.002)
+        m.rod("steel_satin", (hx + x - 0.07, 0.025, hz + 0.76), (hx + x + 0.07, 0.025, hz + 0.76), 0.018, seg=12, caps=True)
+    for a, b, c1, d in ((-0.7, -0.64, -0.7, 0.7), (0.64, 0.7, -0.7, 0.7), (-0.64, 0.64, -0.7, -0.64), (-0.64, 0.64, 0.64, 0.7)):  # lining
+        m.slab("yellow", hx + a, hx + b, -0.52, 0.006, hz + c1, hz + d, bevel=0.004)
     for a, b in (((-0.85, -0.85), (-0.85, 0.85)), ((0.85, -0.85), (0.85, 0.85)), ((-0.85, 0.85), (0.85, 0.85))):
         pl.rail(m, (hx + a[0], 0, hz + a[1]), (hx + b[0], 0, hz + b[1]), mat="steel_dark")
     p.own_mesh("mouth", m)
@@ -126,30 +135,27 @@ def junk(p):
     k = Mesh()
     k.box("steel_dark", (2.5, 2.7, 0.06), (0, 1.36, 0.02), bevel=0)
     g = np.random.default_rng(3)
-    for y in (0.15, 0.8, 1.45, 2.1):
-        k.box("timber", (2.5, 0.05, 0.4), (0, y, 0.24), bevel=0)
-        x = -1.1
-        while x < 1.0:
-            w_, h_ = 0.2 + 0.25 * g.random(), 0.2 + 0.25 * g.random()
-            k.box(PAINT, (w_, h_, 0.28), (x + w_ / 2, y + 0.03 + h_ / 2, 0.24), bevel=0.02, color=pw.pick(g, int(g.integers(6))))
-            x += w_ + 0.08
+    for i, y in enumerate((0.15, 0.8, 1.45, 2.1)):
+        k.box("timber", (2.45, 0.05, 0.4), (0, y, 0.24), bevel=0.004, color=0.85 + 0.05 * i)
+        k.box("steel_dark", (2.45, 0.05, 0.012), (0, y, 0.445), bevel=0.002)
+        sv.row(k, g, -1.18, 1.18, y + 0.025, 0.24, 0.58, sv._parts(g), budget=(1500, 3500, 3500, 2500)[i])
     for x in (-1.25, 1.25):
-        k.box("rust", (0.06, 2.75, 0.44), (x, 1.37, 0.22), bevel=0)
+        k.box("rust", (0.06, 2.75, 0.46), (x, 1.375, 0.23), bevel=0.006)
     k.collide((2.5, 2.7, 0.44), (0, 1.36, 0.22))
     shelf_door(p, k)
     s = Mesh()
     for i, r_ in enumerate((0, 0.12, 0.2)):
         s.box("steel_bright", (2.6, 0.004, 0.02), (-1.9, 0.004, 6.35 + r_), ry(0.6 * i), bevel=0)
-    pl.board(s, "NO REFUNDS", (2.6, 3.2, 6.8), 180, 0.42, back=GREEN, seed=9)
+    pl.board(s, "NO REFUNDS", (2.6, 3.3, 6.71), 180, 0.42, back=GREEN, seed=9, gap=0.26)
     p.own_mesh("junk_fit", s)
     p.put("pw_stall", (2.8, 0, 3.4), 180, tint="#E8E0D0")
     p.point("term_shop", "terminal", (2.8, 0, 2.1), 1.8, label="Junk")
-    for z in (-3.2, -0.4, 2.4):
-        p.put("pw_shelf", (-5.6, 0, z), 90)
-    p.put("pw_shelf", (5.6, 0, 0), -90)
+    for z, k in ((-3.2, ""), (-0.4, "_b"), (2.4, "_c")):
+        p.put("pw_shelf" + k, (-5.6, 0, z), 90)
+    p.put("pw_shelf_b", (5.6, 0, 0), -90)
     p.put("pw_heap_b", (4.6, 0, -3.4), 30, scale=0.6)
     p.put("pw_engine_stand", (-2.2, 0, -1.0), 70, scale=0.8)
-    p.put("pw_lamps", (0, 3.6, 1), 20, scale=(1.5, 1, 1), solid=False)
+    p.own_mesh("lamps_junk", sv.lamp_string(Mesh(), (-5.93, 3.1, 0.4), (5.93, 3.1, 2.0), 0.4, 0.7, 1, ((1, 0, 0), (-1, 0, 0))), far=60)
     p.light((0, 3.3, 0.5), "#FFC98A", 2.6, 10, shadow=True, far=50)
     p.probe((0, 2, 1), (12, 4, 12), "#8E7C6A", 0.65)
     p.view("junk", (1.6, 1.7, -4.3), (-3.4, 1.4, 6), 86)
@@ -167,15 +173,15 @@ def back_room(p):
     m = Mesh()
     a, b = SX - 0.63, SX + 0.63
     pl.holed_floor(m, 0, 2, 6, 8, 16, a, b, ST, ST + 3.8)
-    pl.holed_floor(m, LOW + 4.1, 4, 8, 8, 16, a, b, ST, ST + 3.8, t=0.1)
+    pl.holed_floor(m, LOW + 4.1, 4, 7.98, 8.02, 15.98, a, b, ST, ST + 3.8, t=0.1)
     m.merge(stairs_for(-LOW, RUN), (SX, LOW, ST + RUN))
     pl.rail(m, (a - 0.12, 0, ST), (a - 0.12, 0, ST + 3.9))
     pl.rail(m, (a - 0.12, 0, ST + 3.93), (b, 0, ST + 3.93))
-    hand(m, "MIND YOUR HEAD  AND YOUR MOUTH", 0.17, (0, 2.6, 15.97), ry(180), color=ORANGE, seed=11)
+    hand(m, "MIND YOUR HEAD  AND YOUR MOUTH", 0.17, (0, 2.6, 15.984), ry(180), color=ORANGE, seed=11)
     p.own_mesh("stairwell", m)
     p.put("pw_bunk", (-5.4, 0, 12.6), 90)
     p.point("bed_1", "bed", (-4.5, 0, 12.6), 1.5, label="Sleep")
-    p.put("pw_console", (-1.6, 0, 15.4), 180)
+    p.put("pw_console_watch", (-1.6, 0, 15.4), 180)
     p.point("term_watch", "terminal", (-1.6, 0, 14.4), 1.6, label="Watch the mouth")
     p.put("pr_crate_white", (0.9, 0, 15.2))
     p.light((-1, 3.3, 12), "#FF9A60", 2.2, 9, far=50)
@@ -188,17 +194,17 @@ def market(p):
     x0, x1, z0, z1 = -8, 8, -4, 20
     room(p, "calloway", x0, x1, z0, z1, y=LOW, doors={("z-", -2): v}, no_ceiling={(6, 10), (6, 14)})
     m = Mesh()
-    hand(m, "THE BOTTOM", 0.8, (0, LOW + 2.9, z1 - 0.03), ry(180), color=ORANGE, seed=12)
+    hand(m, "THE BOTTOM", 0.8, (0, LOW + 2.9, z1 - 0.002), ry(180), color=ORANGE, seed=12)
     m.box("cloth", (6.5, 0.012, 13), (-1.5, LOW + 0.004, 7), bevel=0, color="#5E2E28")
-    m.box("cloth", (5.7, 0.012, 12.2), (-1.5, LOW + 0.007, 7), bevel=0, color="#3A3F4E")
+    m.box("cloth", (5.7, 0.012, 12.2), (-1.5, LOW + 0.009, 7), bevel=0, color="#3A3F4E")
     for i, z in enumerate((0, 4, 8, 12, 16)):  # curtains slung between the stalls
-        m.box("cloth", (2.6, 0.9, 0.03), (x0 + 1.3, LOW + 3.4, z + 0.02), rz([4, -3, 2, -5, 3][i]), bevel=0, color=["#8A3B2A", "#4C5A70", "#7A6A3A", "#5E6E4E", "#8A3B2A"][i])
+        sv.curtain(m, (x0 + 0.05, LOW + 3.72, z), (x0 + 2.7, LOW + 3.72, z), (1.1, 0.95, 1.15, 1.0, 1.1)[i], up=0.28, seed=i, color=["#8A3B2A", "#4C5A70", "#7A6A3A", "#5E6E4E", "#8A3B2A"][i])
     p.own_mesh("market_fit", m)
-    p.put("pl_bar", (-1.4, LOW, z1 - 1.75), 180)
+    p.put("pl_bar", (-1.4, LOW, z1 - 1.46), 180)
     p.point("term_bar", "terminal", (-1.4, LOW, z1 - 3.1), 1.8, label="Drink")
     for i, (z, t, label) in enumerate(((1.8, "#D8B090", "Sell without papers"), (6.2, "#C8D0B0", "Parts with no numbers"), (10.6, "#B8C0D8", "Papers"))):
-        p.put("pw_stall", (x0 + 1.7, LOW, z), 90, tint=t)
-        p.put("pw_shelf", (x0 + 0.35, LOW, z), 90)
+        p.put(("pw_stall", "pw_stall_b", "pw_stall_papers")[i], (x0 + 1.7, LOW, z), 90, tint=t)
+        p.put(("pw_shelf", "pw_shelf_c", "pw_shelf_b")[i], (x0 + 0.35, LOW, z), 90)
         p.point(f"term_stall_{i + 1}", "terminal", (x0 + 3.1, LOW, z), 1.6, label=label)
     p.put("pw_job_board", (3.6, LOW, 2.0), -90)
     p.point("term_jobs", "terminal", (2.6, LOW, 2.0), 1.6, label="Quiet work")
@@ -215,8 +221,9 @@ def market(p):
     p.point("bed_2", "bed", (-6.0, LOW, 14.6), 1.5, label="Sleep")
     p.put("pr_crate_orange", (3.4, LOW, 18.9))
     p.put("pr_crate_teal", (4.9, LOW, 18.9), 5)
-    for z, yaw in ((2, 10), (8, -14), (14, 8)):
-        p.put("pw_lamps", (0, LOW + 3.6, z), yaw, scale=(2.4, 1, 1), solid=False)
+    p.own_mesh("flue", sv.flue(Mesh(), (-6.8, 0, 17.6), LOW + 1.58, LOW + 4.0, 0.153))
+    for z, k in ((2, 0.8), (9.6, -1.2), (16.6, 0.3)):
+        p.own_mesh(f"lamps_{int(z)}", sv.lamp_string(Mesh(), (-7.93, LOW + 3.75, z - k), (7.93, LOW + 3.75, z + k), 0.45, 0.8, int(z), ((1, 0, 0), (-1, 0, 0))), far=60)
     p.spawn("market", (2.4, LOW, 9), 0)
     p.light((0, LOW + 3.0, 3.5), "#FFB070", 3.2, 10, shadow=True, far=50)
     p.light((0, LOW + 3.0, 12), "#FFB070", 3.2, 10, far=50)
@@ -235,7 +242,7 @@ def crawl(p):
     leaf(p, "door_crawl", "volt", (-2, LOW, -5), 180, 0.8)
     hx, hz = HATCH
     m = Mesh()
-    pl.holed_floor(m, LOW + 4.1, -4, 4, -9, -5, hx - 0.7, hx + 0.7, hz - 0.7, hz + 0.7, t=0.1)
+    pl.holed_floor(m, LOW + 4.0, -3.99, 3.99, -8.99, -5.01, hx - 0.7, hx + 0.7, hz - 0.7, hz + 0.7, t=0.1)
     m.merge(pw.ladder(Mesh(), -LOW + 1.0), (hx, LOW, hz + 0.62), ry(180))
     p.own_mesh("crawl_fit", m)
     pl.climb(p, "ladder_out", (hx, LOW, hz + 0.05), -LOW)
