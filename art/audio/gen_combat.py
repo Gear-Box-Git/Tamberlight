@@ -36,7 +36,7 @@ def _(n, i):
 @sound("combat/shield_hit.1-4", peak=-4, gain=-4)
 def _(n, i):
     x = np.zeros(int(.9 * SR))
-    put(x, thump(f"{n}{i}", 52 + 2 * i, .8, .14, .5, .35), 0, .75)
+    put(x, thump(f"{n}{i}", 52 + 2 * i, .8, .14, .5, .35), 0, .5)
     spit = filt(scatter(.7, f"{n}s{i}", 420, 1.0, 1.0), 700, 4200) * decay(.7, .004, .13)
     put(x, spit / np.abs(spit).max(), .01, .45)
     return soft(x, 1.4)
