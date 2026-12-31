@@ -9,7 +9,7 @@ sees through it, but nothing is lost if the people past it are then missing.
 """
 import numpy as np
 
-from .materials import MATERIALS
+from .materials import spec
 from .mesh import ry
 
 SEE_THROUGH = {"alpha", "cut"}  # glass, and gratings with holes in them
@@ -28,7 +28,7 @@ def drawn(place):
 
     def take(mesh, m, at):
         for mat, parts in mesh.parts.items():
-            if not SEE_THROUGH & MATERIALS[mat].keys():
+            if not SEE_THROUGH & spec(mat).keys():
                 tris.extend(np.asarray(p)[i] @ np.asarray(m).T + at for p, _, _, _, i in parts)
 
     moves = {p["name"]: p for p in place.points if p["moves"]}

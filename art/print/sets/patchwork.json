@@ -1,0 +1,24 @@
+{
+ "size": [2048, 1024],
+ "sheets": {
+  "w_cut": {"mm": [170, 220], "uv": [0.003906, 0.007812, 0.169922, 0.4375], "paper": "#E2BE5A", "text": "Cutters Old liner, port side. Mind the chandelier. We want the chandelier."},
+  "w_pilot": {"mm": [170, 220], "uv": [0.177734, 0.007812, 0.34375, 0.4375], "paper": "#EEE6D2", "text": "Pilot Must land on things that are turning. Including us."},
+  "w_dues": {"mm": [170, 220], "uv": [0.351562, 0.007812, 0.517578, 0.4375], "paper": "#9A2E22", "text": "Union dues Ten a month or an afternoon’s work. The hall roof votes for the work. D. Malloy"},
+  "w_salv": {"mm": [170, 220], "uv": [0.525391, 0.007812, 0.691406, 0.4375], "paper": "#AABEAA", "text": "What Bek pays for Pumps. Glass. Wire. Doors that close. Not stories."},
+  "w_paint": {"mm": [170, 220], "uv": [0.699219, 0.007812, 0.865234, 0.4375], "paper": "#CEBA92", "text": "Paint, any colour We have eleven part tins. Come and be surprised."},
+  "w_music": {"mm": [170, 220], "uv": [0.003906, 0.453125, 0.169922, 0.882812], "paper": "#222A2A", "text": "Hall band needs a bass Or something low. We have tried the boiler."},
+  "w_kid": {"mm": [170, 220], "uv": [0.177734, 0.453125, 0.34375, 0.882812], "paper": "#DEA696", "text": "Reward: 1 spaner I lost my dads good spaner. Pleas find it befor he looks."},
+  "w_teach": {"mm": [170, 220], "uv": [0.351562, 0.453125, 0.517578, 0.882812], "paper": "#EEE6D2", "text": "Learn to weld Union hall, mornings. Bring sleeves. You will need the sleeves."},
+  "w_part": {"mm": [170, 220], "uv": [0.525391, 0.453125, 0.691406, 0.882812], "paper": "#EEEEE6", "text": "Wanted: left wing For a Stray. Any left wing. We are not proud."}
+ },
+ "patches": {
+  "back": [0.876953, 0.015625],
+  "tape": [0.876953, 0.046875],
+  "steel": [0.876953, 0.078125],
+  "pin_red": [0.876953, 0.109375],
+  "pin_blue": [0.876953, 0.140625],
+  "pin_yellow": [0.876953, 0.171875],
+  "pin_green": [0.876953, 0.203125],
+  "pin_white": [0.876953, 0.234375]
+ }
+}
