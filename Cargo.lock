@@ -1261,6 +1261,7 @@ version = "0.0.1"
 dependencies = [
  "glam 0.30.10",
  "rand 0.9.5",
+ "serde_json",
  "tl-bases",
  "tl-core",
  "tl-flight",

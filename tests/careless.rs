@@ -385,6 +385,7 @@ fn flail(s: &mut Sim, rng: &mut Rng, secs: f64) {
             lift_engines: rng.unit() < 0.6,
             boost: rng.unit() < 0.3,
             assists: Assists { hold_velocity: rng.unit() < 0.7, limit_g: rng.unit() < 0.7, landing: rng.unit() < 0.7, autoland: rng.unit() < 0.1, ..Default::default() },
+            ..Default::default()
         };
         s.fly(0.5 + rng.unit() * 4.0, input);
         if rng.unit() < 0.15 {
