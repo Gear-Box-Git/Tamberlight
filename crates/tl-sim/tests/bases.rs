@@ -60,7 +60,7 @@ impl Walk {
         self.tick.0 += 1;
         let s = &mut self.doors.1[0];
         s.doors.step(&s.built.place, TICK_DT, |_| false);
-        step_person(&mut self.who, input, &Around { world: &self.world, doors: &self.doors, ships: vec![], tick: self.tick });
+        step_person(&mut self.who, input, &Around { world: &self.world, doors: &self.doors, ships: vec![], crates: vec![], tick: self.tick });
     }
     fn wait(&mut self, ticks: u32) {
         (0..ticks).for_each(|_| self.step(&FootInput { yaw: self.who.last_input_yaw, ..Default::default() }));

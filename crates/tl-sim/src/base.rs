@@ -239,7 +239,7 @@ fn solid(modules: &[ModuleLook], ground: impl Fn(f64, f64) -> f64) -> Place {
         let (w, d) = footprint(shape, m.turn);
         taken.extend((0..w).flat_map(|x| (0..d).map(move |z| (m.x + x, m.z + z))));
     }
-    let place = Place { name: "base".into(), colliders: vec![], points: vec![], spawns: vec![], volumes: vec![] };
+    let place = Place { name: "base".into(), colliders: vec![], points: vec![], spawns: vec![], volumes: vec![], opaque: vec![] };
     let mut b = Builder { place, ground };
     for m in modules {
         b.module(m, &doors, &taken);

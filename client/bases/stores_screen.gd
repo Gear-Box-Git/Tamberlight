@@ -93,7 +93,7 @@ func fill_lists() -> void:
 		elif r.has("what"):
 			list_row(key, Making.thing(r["what"]), "Made by %s" % r["maker"] if r["maker"] != null else "", [["quality", BaseBook.quality_word(r["quality"])]], key == chosen, _pick.bind(key))
 		else:
-			list_row(key, Making.thing(r["good"]), "", [["quality", BaseBook.quality_word(r["quality"])], ["weight", BaseBook.kilos(r["kg"])]], key == chosen, _pick.bind(key))
+			list_row(key, BaseBook.good(r["good"]), "", [["quality", BaseBook.quality_word(r["quality"])], ["weight", BaseBook.kilos(r["kg"])]], key == chosen, _pick.bind(key))
 
 
 static func _key(r: Dictionary) -> String:
@@ -129,7 +129,7 @@ func fill_detail() -> void:
 		if bench().get("unclaimed", false):
 			_reclaim()
 		return
-	var name := Making.thing(r["what"] if r.has("what") else r["good"])
+	var name := Making.thing(r["what"]) if r.has("what") else BaseBook.good(r["good"])
 	_detail.add_child(UiKit.wrapped(name, "Heading"))
 	var room: int = bench().get("room", 0)
 	match group:

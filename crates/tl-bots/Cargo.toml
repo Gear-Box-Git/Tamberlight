@@ -12,6 +12,7 @@ tl-ledger.workspace = true
 tl-world.workspace = true
 
 [dev-dependencies]
+tl-bases.workspace = true
 tl-market.workspace = true
 tl-server = { path = "../tl-server" }
 tl-sim.workspace = true
@@ -31,3 +32,7 @@ path = "../../tests/server.rs"
 [[test]]
 name = "traders"
 path = "../../tests/traders.rs"
+
+[[test]]
+name = "makers"
+path = "../../tests/makers.rs"

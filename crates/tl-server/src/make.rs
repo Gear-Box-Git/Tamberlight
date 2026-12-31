@@ -384,8 +384,13 @@ impl Making {
             Place::Site(_) | Place::Ship(_) | Place::Loose => true,
             _ => false,
         };
-        let near = fits && land.crate_away(who, item) < REACH;
+        let docked = matches!(h.place, Place::Ship(ship) if Self::same_port(land, who, ship));
+        let near = fits && (docked || land.crate_away(who, item) < REACH);
         near.then(|| NearCrate { item, good: good.clone(), kg: jobs.contents(item).map_or(0, |c| c.1), quality: 0 })
+    }
+    /// Dock hands reach every hangar of the port someone is at, even on the far side of the ring.
+    fn same_port(land: &impl Land, who: AccountId, ship: ItemId) -> bool {
+        land.docked(ship).is_some_and(|d| land.port(who) == Some(d.0))
     }
     pub(crate) fn near_crates<S: Storage>(&self, jobs: &Jobs<S>, land: &impl Land, who: AccountId) -> Vec<NearCrate> {
         let mut mine: Vec<ItemId> = jobs.ledger().items().filter(|(_, h)| h.owner == who).map(|(i, _)| i).collect();
@@ -470,7 +475,7 @@ impl Making {
 
     /// A ship of theirs standing near, with room for one more crate of this size.
     pub(crate) fn ship_room<S: Storage>(jobs: &Jobs<S>, land: &impl Land, who: AccountId, edge: f64) -> Result<ItemId, Refusal> {
-        let near: Vec<_> = land.ships(who).into_iter().filter(|s| s.1 < REACH).collect();
+        let near: Vec<_> = land.ships(who).into_iter().filter(|s| s.1 < REACH || Self::same_port(land, who, s.0)).collect();
         if near.is_empty() {
             return Err(Refusal::TooFar);
         }

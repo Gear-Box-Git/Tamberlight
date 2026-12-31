@@ -228,7 +228,7 @@ func _running() -> void:
 	_side.add_child(UiKit.fact("Made now", _watts(p.made)))
 	_side.add_child(UiKit.fact("Used now", _watts(p.used)))
 	if p.wanted > p.used:
-		_side.add_child(UiKit.fact("Still wanted", _watts(p.wanted - p.used), "attention"))
+		_side.add_child(UiKit.fact("With everything working", _watts(p.wanted), "attention" if p.wanted > p.made else ""))
 	if p.battery > 0:
 		_side.add_child(_level("Battery", p.charge / float(p.battery), "%d%%, %s" % [roundi(100.0 * p.charge / p.battery), "filling" if spare > 0 and p.charge < p.battery else "draining" if spare < 0 else "steady"]))
 	_side.add_child(UiKit.label("Stores", "Heading"))
