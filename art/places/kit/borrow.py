@@ -153,6 +153,8 @@ def ship(name, length):
     m = Mesh()
     for s in out:
         plain = {"glass": 0.02, "throat": 0.03, "paint": "#D9D5CB", "tile": 0.05, "tilegrey": 0.2, "lining": 0.3}  # big painted skins have no detail at this size
+        if name not in ("tern", "wren"):
+            del plain["paint"]  # but patchwork and bone plates show
         m.add("enamel", (s["pos"] - mid) * k, s["nrm"], s["uv"], s["idx"], plain.get(s["material"]["name"], s["color"]))
     return m
 

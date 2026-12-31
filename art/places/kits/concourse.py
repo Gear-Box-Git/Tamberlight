@@ -10,7 +10,7 @@ import math
 
 import numpy as np
 
-from ..kit.borrow import Model
+from ..kit.borrow import Model, ship
 from ..kit.mesh import I3, SERIF, Mesh, rx, ry, rz, smooth_path
 from ..kit.place import Kit
 from . import props as pp
@@ -612,6 +612,40 @@ def cc_arrivals(m):
             m.text("sign_ink", frm, 0.078, put(-0.78, dy) + up, q, 0.0, align="l")
             m.text("sign_ink", dock, 0.078, put(0.44, dy) + up, q, 0.0, align="l")
             m.text(mat if mat != "sign_green" else "sign_go", state, 0.078, put(0.72, dy) + up, q, 0.0, align="l")
+
+
+# ---------------------------------------------------------------- the ship seller
+# What stands on the shelves, row by row from below: name, its model, its real length in metres and the model's
+FLEET = [[("Wren", "wren", 14, 0.65), ("Tern", "tern", 40, 1.15), ("Magpie", "magpie", 35, 1.0)],
+         [("Pick", "pick", 12, 0.6), ("Conger", "conger", 30, 0.95), ("Linnet", "linnet", 15, 0.65)]]
+
+
+def cc_fleet(m):
+    """Models of ships for the seller's shelves, 1.6 m apart along x, seen from +Z."""
+    for y, names in zip((1.35, 2.15), FLEET):
+        for k, (_, key, _, length) in enumerate(names):
+            at = np.array([-1.6 + 1.6 * k, y + 0.0175, 0.0])
+            m.cyl("steel_dark", 0.05, 0.008, at, seg=20)
+            m.cyl("steel_clean", 0.006, 0.1, at, seg=8)
+            m.merge(ship(key, length), at + (0, 0.09, 0), ry(90))
+    return m
+
+
+KIT.add("cc_fleet", cc_fleet(Mesh()), far=30, shadow=False)
+
+
+@piece(far=45)
+def cc_ship_plinth(m):
+    """A Tern, 1.5 m long, under a glass case on a plinth."""
+    m.box("white_panel", (1.9, 0.72, 1.15), (0, 0.4, 0), bevel=0.012)
+    m.box("steel_dark", (1.8, 0.05, 1.05), (0, 0.025, 0), bevel=0)
+    m.box("timber_pale", (1.94, 0.04, 1.19), (0, 0.78, 0), bevel=0.008)
+    m.cyl("steel_clean", 0.012, 0.16, (0, 0.8, 0), seg=10)
+    m.merge(ship("tern", 1.5), (0, 0.94, 0), ry(90))
+    m.box("glass_hall", (1.8, 0.62, 1.05), (0, 1.11, 0), bevel=0, skip="-y")
+    m.text("black", "Tern", 0.12, (-0.86, 0.56, 0.5765), depth=0.0, align="l")
+    m.text("steel_dark", "Forty metres. Room for a crew and what they carry.", 0.045, (-0.86, 0.47, 0.5765), depth=0.0, align="l")
+    m.collide((1.94, 1.42, 1.19), (0, 0.71, 0))
 
 
 # ---------------------------------------------------------------- the lifts to the hangars

@@ -9,7 +9,7 @@ from ..kit.borrow import garment, gear
 from ..kit.mesh import I3, SERIF, Mesh, rx, ry, rz
 from ..kits import concourse as cc
 from ..kits import props as pp
-from ..kits.concourse import BAY, GX, GY, PX, SPRING, SX, WL, WR, curve, stand
+from ..kits.concourse import BAY, FLEET, GX, GY, PX, SPRING, SX, WL, WR, curve, stand
 from ..vantry import goods as gd
 from .corrin_hall import CAFE, END, add, mid, put, spot
 
@@ -240,35 +240,55 @@ def freight(p, i):
     p.spawn("crates_beside", spot(mid(i) + 1.95, 10.2), 90)
 
 
-def waiting(p, i):
-    """Bay beside the freight desk: seats, a drinking fountain and a plan of the Ring."""
+def plan():
+    """A plan of the Ring, 2.6 by 1.7 m, on a wall at z = 0 and read from +Z. Origin in its middle."""
     m = Mesh()
-    z0 = 2.0
-    cc.along(m, "teal", (0.02, GY - 0.4, 5.76), (BACK - 0.01, (GY - 0.4) / 2, 0), skip="+x-y+y-z+z", color=1.5)
-    cc.along(m, "timber_pale", (0.05, 0.9, 5.76), (BACK - 0.03, 0.45, 0))
-    m.box("white_panel", (0.06, 1.7, 2.6), (BACK - 0.05, 1.75, -0.5), bevel=0.008)
-    q = lambda x, y, d=0.034: np.array([BACK - 0.05 - d, y, -0.5 + x])
-    m.text("black", "Corrin Ring", 0.16, q(-1.2, 2.38), OUT, 0.0, align="l")
-    c = q(-0.35, 1.65, 0.032)
-    m.lathe("teal", [(0.62, 0), (0.5, 0)], c, OUT @ rx(90), seg=64)
-    m.lathe("teal", [(0.09, 0), (0, 0)], c, OUT @ rx(90), seg=32)
+    m.box("white_panel", (2.6, 1.7, 0.03), (0, 0, 0.015), bevel=0.008)
+    q = lambda x, y, d=0.0315: np.array([x, y, d])
+    m.text("black", "Corrin Ring", 0.16, q(-1.2, 0.63), I3, 0.0, align="l")
+    c = q(-0.35, -0.1)
+    m.lathe("teal", [(0.62, 0), (0.5, 0)], c, rx(90), seg=64)
+    m.lathe("teal", [(0.09, 0), (0, 0)], c, rx(90), seg=32)
     for k in range(6):
-        d = OUT @ rz(60 * k) @ np.array([1.0, 0, 0])
-        m.box("teal", (0.42, 0.028, 0.001), c + d * 0.295, OUT @ rz(60 * k), bevel=0)
-    a = OUT @ rz(-30) @ np.array([0.56, 0, 0])
-    m.cyl("sign_amber", 0.055, 0.002, c + a, OUT @ rx(90), seg=24)
+        m.box("teal", (0.42, 0.028, 0.001), c + rz(60 * k) @ np.array([0.295, 0, 0]), rz(60 * k), bevel=0)
+    m.cyl("sign_amber", 0.055, 0.002, c + rz(-30) @ np.array([0.56, 0, 0]), rx(90), seg=24)
     for k, (t, s) in enumerate((("You are here", "Arrivals, on the rim"), ("Hangars 1 to 4", "By lift, 20 seconds"), ("Docks A to F", "Straight on"), ("The Long Table", "Follow the smell of bread"))):
-        m.text("black", t, 0.085, q(0.45, 2.1 - 0.29 * k), OUT, 0.0, align="l")
-        m.text("steel_dark", s, 0.052, q(0.45, 2.01 - 0.29 * k), OUT, 0.0, align="l")
-    m.box("steel_clean", (0.36, 0.86, 0.5), (BACK - 0.2, 0.43, 2.1), bevel=0.03)   # fountain
-    m.lathe("steel_bright", [(0, 0.02), (0.1, 0.03), (0.15, 0.06), (0.17, 0.065)], (BACK - 0.22, 0.81, 2.1), seg=28)
-    m.tube("steel_bright", [(BACK - 0.1, 0.86, 2.1), (BACK - 0.1, 0.96, 2.1), (BACK - 0.13, 0.99, 2.1), (BACK - 0.16, 0.985, 2.1)], 0.01, 8)
-    m.collide((0.4, 0.9, 0.5), (BACK - 0.2, 0.45, 2.1))
-    bay(p, "waiting", m, i, far=60, shadow=False)
+        m.text("black", t, 0.085, q(0.45, 0.35 - 0.29 * k), I3, 0.0, align="l")
+        m.text("steel_dark", s, 0.052, q(0.45, 0.26 - 0.29 * k), I3, 0.0, align="l")
+    return m
+
+
+def ships(p, i):
+    """The ship seller, open to the hall beside the lifts: a counter, models of what is for sale, and a plan of the Ring."""
     s = mid(i)
-    for z in (-1.6, 1.35):
-        put(p, "cc_seats", s + z * 0.9, 12.6, yaw=-90)
-    lamp(p, s, 11.0, 3.4, "#F2F5FF", 2.0, 6.5, far=70)
+    m = Mesh()
+    h = GY - 0.4
+    cc.along(m, "teal", (0.02, h, 5.76), (BACK - 0.01, h / 2, 0), skip="+x-y+y-z+z", color=1.5)
+    cc.along(m, "timber_pale", (0.05, 0.9, 5.76), (BACK - 0.03, 0.45, 0))
+    m.box("black", (0.2, 0.86, 5.0), (SX - 0.02, GY - 0.83, 0), bevel=0.012)
+    m.text("sign_amber", "Ring Ships", 0.4, (SX - 0.122, GY - 1.0, 0), OUT, 0.012, track=0.03)
+    m.collide((0.2, 0.9, 5.0), (SX, GY - 0.85, 0))
+    m.merge(plan(), (10.6, 1.75, -2.9), I3)
+    counter(m, 12.4, -1.4, 1.4, front="timber")
+    till(m, 12.4, -1.05)
+    for k in range(3):  # papers for buyers
+        m.box("paper", (0.21, 0.004, 0.148), (12.32, 0.982 + 0.004 * k, 0.75), ry(4 * k - 5), bevel=0)
+    m.text("black", "What fits your hangar", 0.017, (12.32, 0.9925, 0.75), OUT @ rx(-90), 0.0)
+    for y in (1.35, 2.15):  # shelves for the models
+        m.box("timber_pale", (0.5, 0.035, 5.0), (BACK - 0.27, y, 0), bevel=0.006)
+        for z in (-2.2, 0, 2.2):
+            m.box("steel_dark", (0.4, 0.05, 0.03), (BACK - 0.22, y - 0.04, z), bevel=0.003)
+    for y, names in zip((1.35, 2.15), FLEET):
+        for k, (name, _, metres, _) in enumerate(names):
+            z = -1.6 + 1.6 * k
+            m.box("steel_dark", (0.012, 0.075, 0.6), (BACK - 0.515, y - 0.058, z), bevel=0.002)
+            m.text("sign_ink", f"{name}  {metres} m", 0.05, (BACK - 0.5225, y - 0.075, z), OUT, 0.0)
+    bay(p, "sales", m, i, far=60, shadow=False)
+    put(p, "cc_fleet", s, BACK - 0.27, yaw=-90)
+    put(p, "cc_ship_plinth", s + 1.75, 9.9, yaw=20)
+    lamp(p, s, 11.0, 3.4, "#F2F5FF", 2.4, 6.5, far=70)
+    point(p, "term_ships", "terminal", s, 11.5, 1.8, "Ships for sale")
+    p.spawn("npc_ships", spot(s, 13.35), 90)
 
 
 def jobs(p, i):
@@ -615,7 +635,7 @@ def people(p):
             out += [(*spot(s, x), 0, 0) for s, x in ground.way(a[:2], b[:2])[1:-1]] + [stop(*b)]
         p.resident(*out, **{**who(0), **k})
     # staff
-    for name, s, x in (("outfitter", mid(2) - 1.4, 13.6), ("gunsmith", mid(3) - 0.6, 13.4), ("market", mid(4) - 0.9, 13.5), ("freight", mid(5) - 0.6, 13.75)):
+    for name, s, x in (("outfitter", mid(2) - 1.4, 13.6), ("gunsmith", mid(3) - 0.6, 13.4), ("market", mid(4) - 0.9, 13.5), ("freight", mid(5) - 0.6, 13.75), ("ships", mid(6), 13.35)):
         p.resident(stop(s, x, 60, 90), **who(0))
     walk((mid(11), 13.9, 24, 90), (mid(12), 13.9, 16, 90), (mid(12) + 2, 13.9, 9, -90), body="f", dye="#E8E4DA", wear="work")
     for x in (-1.95, 3.05):
@@ -648,7 +668,7 @@ def fill(p):
     gunsmith(p, 3)
     market(p, 4)
     freight(p, 5)
-    waiting(p, 6)
+    ships(p, 6)
     lifts(p)
     jobs(p, 9)
     long_table(p)

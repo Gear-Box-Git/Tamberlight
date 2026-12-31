@@ -15,7 +15,7 @@
  "gear/guns/ostrell_pd3.glb": {"most": 3, "what": "ribs and slats on the armour and guns"},
  "gear/guns/ostrell_sg8.glb": {"most": 4, "what": "ribs and slats on the armour and guns"},
  "places/burrow.glb": {"most": 1, "what": "blank tags, slips or bars, still to be written"},
- "places/concourse.glb": {"most": 3, "what": "real letters l and i on the arrivals board, one above the other"},
+ "places/concourse.glb": {"most": 15, "what": "real letters l and i on the arrivals board, and vents and slats on the ship models for sale (12)"},
  "places/corrin_hall.glb": {"most": 16, "what": "ribs on the guns on sale (9), and real letters l and i on the menu, the plan and the signs (7)"},
  "places/hangar.glb": {"most": 1, "what": "slots in the kitchen spatula"},
  "places/harrow.glb": {"most": 6, "what": "rusty cladding strips"},
