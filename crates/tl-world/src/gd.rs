@@ -593,23 +593,6 @@ impl TamberWorld {
     }
 }
 
-/// A mesh of a big boulder, with the look of the other stones.
-fn big_mesh(shape: usize, fine: usize, look: &Option<Gd<Mesh>>) -> Option<Gd<Mesh>> {
-    let (points, normals) = boulder::mesh(shape as u8, fine);
-    // Godot wants clockwise.
-    let turned = |all: &[Vec3]| all.chunks(3).flat_map(|t| [vec32(t[0]), vec32(t[2]), vec32(t[1])]).collect::<PackedVector3Array>();
-    let mut arrays = godot::builtin::VarArray::new();
-    arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
-    arrays.set(ArrayType::VERTEX.ord() as usize, &turned(&points).to_variant());
-    arrays.set(ArrayType::NORMAL.ord() as usize, &turned(&normals).to_variant());
-    let mut mesh = ArrayMesh::new_gd();
-    mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
-    if let Some(m) = look.as_ref().and_then(|l| l.surface_get_material(0)) {
-        mesh.surface_set_material(0, &m);
-    }
-    Some(mesh.upcast())
-}
-
 /// One mesh drawn at many places in one go, without shadows. `None` if there is nothing to draw.
 fn many(mesh: &Option<Gd<Mesh>>, props: &[Prop]) -> Option<Gd<MultiMeshInstance3D>> {
     let places: Vec<_> = props.iter().map(|p| {
@@ -636,4 +619,21 @@ fn many_at(mesh: &Option<Gd<Mesh>>, places: &[(DMat3, Vec3)]) -> Option<Gd<Multi
     holder.set_multimesh(&all);
     holder.set_cast_shadows_setting(ShadowCastingSetting::OFF);
     Some(holder)
+}
+
+/// A mesh of a big boulder, with the look of the other stones.
+fn big_mesh(shape: usize, fine: usize, look: &Option<Gd<Mesh>>) -> Option<Gd<Mesh>> {
+    let (points, normals) = boulder::mesh(shape as u8, fine);
+    // Godot wants clockwise.
+    let turned = |all: &[Vec3]| all.chunks(3).flat_map(|t| [vec32(t[0]), vec32(t[2]), vec32(t[1])]).collect::<PackedVector3Array>();
+    let mut arrays = godot::builtin::VarArray::new();
+    arrays.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
+    arrays.set(ArrayType::VERTEX.ord() as usize, &turned(&points).to_variant());
+    arrays.set(ArrayType::NORMAL.ord() as usize, &turned(&normals).to_variant());
+    let mut mesh = ArrayMesh::new_gd();
+    mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &arrays);
+    if let Some(m) = look.as_ref().and_then(|l| l.surface_get_material(0)) {
+        mesh.surface_set_material(0, &m);
+    }
+    Some(mesh.upcast())
 }
