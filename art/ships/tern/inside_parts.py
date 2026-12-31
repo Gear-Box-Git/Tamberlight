@@ -140,7 +140,7 @@ class Kit:
         self.put(front(x1-x0-.012, z1-z0-.012, **kw), (x0+x1)/2, s, (z0+z1)/2, 180 if forward else 0)
 
     def lamp(self, name, x, s, z, **kw):
-        self.ship.lamp("light_"+name, (x, Y(s), z), **kw)
+        self.ship.lamp("light_"+name, (x, Y(s), z), **{"color": "#F2F4F5", **kw})
 
     def strips(self, xs, ss, z, length=.9):
         for x in xs:
