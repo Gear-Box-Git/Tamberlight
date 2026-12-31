@@ -1,11 +1,13 @@
 use serde::{Deserialize, Serialize};
 use tl_core::EntityId;
 use tl_flight::ShipState;
+use tl_foot::FootState;
 
 /// Exact state of what a player controls, for prediction. Travels as `own` in a snapshot.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Own {
     Ship { id: EntityId, state: Box<ShipState> },
+    Person { id: EntityId, state: Box<FootState> },
 }
 
 impl Own {

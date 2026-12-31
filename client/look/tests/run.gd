@@ -1,0 +1,91 @@
+extends SceneTree
+## godot --headless --path client -s res://look/tests/run.gd
+
+var _bad := 0
+var _checks := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+	# A script error stops _run half way, so never wait for ever.
+	create_timer(60.0).timeout.connect(func() -> void:
+		printerr("FAIL: the test did not finish")
+		quit(1))
+
+
+func ok(cond: bool, what: String) -> void:
+	_checks += 1
+	if not cond:
+		_bad += 1
+		printerr("FAIL: ", what)
+
+
+func _run() -> void:
+	_grade()
+	await _in_the_world()
+	print("look: %d checks, %d failed" % [_checks, _bad])
+	quit(1 if _bad else 0)
+
+
+func _grade() -> void:
+	ok(LookGrade.grade(Color.BLACK).get_luminance() < 0.001, "black stays black")
+	ok(LookGrade.grade(Color.WHITE).r > 0.98, "white stays white")
+	var last := -1.0
+	for i in 101:
+		var y := LookGrade.grade(Color.WHITE * (i / 100.0)).get_luminance()
+		ok(y >= last - 0.0001, "the grade never turns a brighter grey darker, at %d%%" % i)
+		last = y
+
+
+func _in_the_world() -> void:
+	var world: Node3D = load("res://world/world.tscn").instantiate()
+	root.add_child(world)
+	var hangar := Place.new()
+	hangar.place = "corrin_hangar"
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.current = true
+	var look := Look.new()
+	look.world = world
+	root.add_child(look)
+	root.add_child(hangar)  # after Look, as places are in the game
+	var env: Environment = world.get_node("Environment").environment
+	var sun: DirectionalLight3D = world.get_node("Sun")
+
+	for key: String in Look.ALWAYS.keys() + Look.LIGHTING.keys():
+		ok(key in env, "Environment has " + key)
+	ok(world.get_node("OndraLight").light_cull_mask & Look.ROOMS == 0, "Ondra's glow, which has no shadow, stays out of rooms")
+
+	var settings := UiSettings.shared()
+	var middle := Vector3(0.0, 4.0, 0.0)
+	var clear := []
+	for level in Quality.LEVELS:
+		settings.set_value("graphics", level)
+		cam.position = middle
+		await _frames(3)
+		ok(hangar.has_node("LookRooms"), "a place added later gets its air")
+		ok(env.volumetric_fog_enabled != env.fog_enabled, level + ": the hangar has one kind of air, not both or none")
+		var rooms: LookRooms = hangar.get_node("LookRooms")
+		var far: float = Look.ALWAYS.volumetric_fog_length
+		clear.append(exp(-rooms.air_here * far) if env.volumetric_fog_enabled else 1.0 - env.fog_density)
+		ok(env.volumetric_fog_density == 0.0, level + ": the air is only in the rooms")
+		ok(sun.directional_shadow_max_distance == Look.ROOM_SUN_FAR, level + ": short sun shadows in a closed room")
+		ok(env.sdfgi_enabled == (level == "ultra"), level + ": bounce light only at Ultra")
+		cam.position = Vector3(0.0, 4.0, 5000.0)
+		await _frames(3)
+		ok(not env.volumetric_fog_enabled and not env.fog_enabled, level + ": no air in space")
+		ok(sun.directional_shadow_max_distance == Look.SUN_FAR[Quality.level("shadows")], level + ": the Sun's shadows reach as far as the level says")
+	for c: float in clear:
+		ok(absf(c - clear[0]) < 0.01, "the air hides as much at every level: %s" % [clear])
+
+	var glow := env.glow_intensity
+	settings.set_value("flashes", true)
+	ok(env.glow_intensity < glow, "softer flashes means softer glow")
+	hangar.free()
+	await _frames(2)  # a place that is gone must not break the next frame
+	ok(look._rooms.is_empty(), "a place that is gone is forgotten")
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await process_frame
