@@ -1,0 +1,10 @@
+[package]
+name = "tl-flight"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+glam.workspace = true
+ron.workspace = true
+serde.workspace = true
+tl-core.workspace = true
