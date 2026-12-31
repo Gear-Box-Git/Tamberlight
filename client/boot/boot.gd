@@ -58,9 +58,8 @@ func _ready() -> void:
 	var look := Look.new()
 	look.world = world
 	add_child(look)
-	var log := FrameLog.new()
+	var log := FrameLog.begin(get_tree())
 	log.place = _where
-	add_child(log)
 	var measure := LookMeasure.new(look)
 	measure.place = log.place
 	add_child(measure)
