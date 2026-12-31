@@ -114,6 +114,7 @@ pub struct Stood(HashMap<(FrameId, Tick), Vec<(AccountId, DVec3)>>);
 
 impl Stood {
     /// The first person on a line.
+    #[allow(clippy::too_many_arguments)]
     pub fn first(
         &mut self,
         around: &Around,
