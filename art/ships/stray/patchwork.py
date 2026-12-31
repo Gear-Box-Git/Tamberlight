@@ -711,13 +711,14 @@ def through(hull, a, b, r, mat=YELLOW, long=.12):
     return Mesh()
 
 
-def nozzle(r, length, throat=.35, mat="darkmetal", n=36):
-    """Smaller rocket bell than parts.bell and a third of its cost: mouth down at z = 0, rolled lip, hoops, feed pipes, injector."""
+def nozzle(r, length, throat=.35, mat="darkmetal", n=36, cap=True):
+    """Smaller rocket bell than parts.bell and a third of its cost: mouth down at z = 0, rolled lip, hoops, feed pipes, injector (cap)."""
     k = (8 if LEAN < 2 else 6) if fine() else 4
     pr = [(r*(throat+(1-throat)*(1-t)**.62), length*t) for t in 1-np.linspace(1, 0, k)**1.25]
     at = lambda z: float(np.interp(z, [q for _, q in pr], [a for a, _ in pr]))
     m = P.lathe(pr, mat, n).join(P.lathe([(q*.965, z+.002) for q, z in pr], "throat", n).flipped()).join(P.lathe([(0, length), (r*throat, length)], "throat", 20).flipped())
-    m.join(P.cyl(r*throat*1.45, length*.30, mat, 24, r2=r*throat*1.1).at(z=length+.002))
+    if cap:
+        m.join(P.cyl(r*throat*1.45, length*.30, mat, 24, r2=r*throat*1.1).at(z=length+.002))
     if fine():
         m.join(P.lathe([(r*.955, .004), (r*.97, -.012), (r*1.0, -.012), (r*1.02, .006), (r*.99, .020)], STEEL, n))
         for t in (.22, .48, .74) if LEAN < 2 else (.30, .62):

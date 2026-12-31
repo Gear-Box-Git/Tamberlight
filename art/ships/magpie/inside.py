@@ -193,7 +193,9 @@ def bellstand():
     m = W.boards(1.2, 1.2, .03, "x", 3, .14).at(0, 0, .115)
     for x in (-.52, 0, .52):
         m.join(P.box(.10, 1.18, .10, pal("#6B4F33", .9), .008, (x, 0, .05)))
-    m.join(parts.bell(.50, .95, .4, 56).at(0, 0, .15))
+    m.join(W.nozzle(.50, .95, .4, COPPER, 48, False).at(0, 0, .163))
+    m.join(P.lathe([(.195, 1.075), (.275, 1.078), (.275, 1.112), (.215, 1.116)], STEEL, 40)).join(P.cyl(.215, .022, pal("#9A7448", .9), 40, bevel=.004).at(0, 0, 1.108))
+    m.join(W.bolts([(.247*np.cos(t), .247*np.sin(t), 1.112) for t in np.linspace(0, 2*np.pi, 13)[:-1]], .011, .010))
     for a in (45, 135, 225, 315):
         c, s = np.cos(np.radians(a)), np.sin(np.radians(a))
         m.join(P.tube([(.56*c, .56*s, .13), (.545*c, .545*s, .19), (.34*c, .34*s, .86), (0, 0, 1.40)][:3], .012, pal(W.OCHRE, .9), 8, .05)).join(P.box(.06, .06, .03, STEEL, .004, (.56*c, .56*s, .145)))
