@@ -195,25 +195,26 @@ fn weave(t: Tick) -> PilotInput {
 }
 
 fn run(players: &mut [Player], secs: f64, mut each: impl FnMut(f64, &mut [Player])) {
+    run_until(players, |t, players| {
+        each(t, players);
+        t >= secs
+    });
+}
+
+/// One unbroken run: the players' clocks lose time between runs.
+fn run_until(players: &mut [Player], mut done: impl FnMut(f64, &mut [Player]) -> bool) {
     let start = Instant::now();
     let mut last = start;
-    while start.elapsed().as_secs_f64() < secs {
+    loop {
         let dt = last.elapsed().as_secs_f64();
         last = Instant::now();
         for p in players.iter_mut() {
             p.frame(dt, weave);
         }
-        each(start.elapsed().as_secs_f64(), players);
+        if done(start.elapsed().as_secs_f64(), players) {
+            break;
+        }
         std::thread::sleep(Duration::from_millis(8));
-    }
-}
-
-/// Until every player has had the controls for this long in all.
-fn fly_for(players: &mut [Player], secs: f64) {
-    let start = Instant::now();
-    while players.iter().any(|p| p.flying < secs) {
-        assert!(start.elapsed() < Duration::from_secs(40), "someone never got to fly");
-        run(players, 0.1, |_, _| ());
     }
 }
 
@@ -225,15 +226,24 @@ fn four_players_fly_together_on_a_bad_connection() {
     let mut players: Vec<Player> = ["Ann", "Bob", "Cy", "Di"].iter().map(|n| Player::new(link.addr(), n).0).collect();
     players[3].wrong = true;
     // Timed from when each has the controls: a lost packet can make joining take seconds.
-    fly_for(&mut players, 4.0);
-    for p in &mut players {
-        (p.checked, p.corrected, p.worst) = (0, 0, 0.0);
-    }
-    fly_for(&mut players, 13.0);
+    let mut settled = false;
+    run_until(&mut players, |t, players| {
+        assert!(t < 40.0, "someone never got to fly");
+        let least = players.iter().map(|p| p.flying).fold(f64::MAX, f64::min);
+        if least > 4.0 && !settled {
+            settled = true;
+            for p in players {
+                assert_eq!(p.known.len(), 8, "four people and four ships: {:?}", p.known);
+                (p.checked, p.corrected, p.worst) = (0, 0, 0.0);
+            }
+        }
+        least > 13.0
+    });
     for p in &players {
         println!("{} snapshots, {} corrections, worst {:.3} m, flew {:.0} m in {:.1} s", p.checked, p.corrected, p.worst, p.flown, p.flying);
         assert_eq!((p.joins, p.lost), (1, 0));
-        assert_eq!(p.known.len(), 8, "four people and four ships");
+        // People drop out of sight past 550 m, which those who joined first may reach. Ships do not.
+        assert!((5..=8).contains(&p.known.len()), "{:?}", p.known);
         assert!(p.checked > 90, "{}", p.checked);
         assert!(p.flown > 500.0);
         if p.wrong {
