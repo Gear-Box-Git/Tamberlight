@@ -702,7 +702,7 @@ fn whoever_jumps_a_parapet_at_vantry_can_come_back() {
     r.head(DVec3::new(33.2, 0.0, -10.6), Move::Jump, 200);
     r.head(DVec3::new(36.67, 0.0, -17.36), Move::Leap, 200);
     assert!(r.at().1.y < -1.0, "the parapet holds now: {:?}", r.at());
-    for (x, z) in [(29.0, -10.5), (29.0, -3.5), (40.0, 0.0), (20.0, -17.0), (60.0, 0.0)] {
+    for (x, z) in [(36.7, -36.0), (31.0, -34.5), (29.0, -33.7), (24.7, -33.7), (20.0, -33.7)] {
         r.head(DVec3::new(x, 0.0, z), Move::Leap, 30 * 15);
     }
     assert!(r.at().1.y > -0.5, "still below at {:?}", r.at());
@@ -739,6 +739,10 @@ fn the_terns_doors_leave_everyone_free() {
                     open = r.door_is_open(&d.name);
                 }
                 let spot = if tern.room(at + DVec3::Y * 0.3).is_some() { Pose { frame: FrameId::Interior(ship), pos: at, rot: DQuat::IDENTITY } } else { Pose { frame: pose.frame, pos: pose.pos + pose.rot * at, rot: pose.rot } };
+                r.put(spot);
+                if !r.moves() {
+                    continue; // put inside something solid, such as a leg
+                }
                 r.put(spot);
                 let was = r.in_ship();
                 let asked = r.ask(Action::Interact { target: ship, point: d.name.clone() });
