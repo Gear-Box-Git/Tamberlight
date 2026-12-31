@@ -33,6 +33,8 @@ class Hull:
     0.5 roof, 0.75 port side, 1 belly again. origin_s is where s sits at y = 0.
     """
 
+    cuts = ()                   # colour areas, see colour_area. Here, because some makers' hulls have their own __init__
+
     def __init__(self, stations, origin_s, round_nose=0.0):
         a = np.asarray(stations, float)
         self.s0, self.s1 = a[0, 0], a[-1, 0]
@@ -40,14 +42,13 @@ class Hull:
         self.fn = [pchip(a[:, 0], a[:, k]) for k in range(1, 7)]
         self.round_nose = round_nose
         self._cache = {}
-        self.cuts = []          # colour areas: see cut()
 
-    def cut(self, mat, *fields, side=0):
+    def colour_area(self, mat, *fields, side=0):
         """Colour part of the painted skin with a clean edge, cut into the mesh instead of the picture.
         fields: functions (s, z) that are above 0 inside the area; all must be. The first area to claim a spot keeps it.
         side: 1 for starboard only, -1 for port only.
         mat: "paint:#RRGGBB" tints the painted picture, any other material replaces it."""
-        self.cuts.append((mat, fields, side))
+        self.cuts = [*self.cuts, (mat, fields, side)]
 
     def _cut(self, corners):
         """Split one face. corners: (s, q, point). Gives (material or None, corners)."""
@@ -191,7 +192,7 @@ class Hull:
         m.v.extend(verts)
         for f, mm, u in zip(faces, fm, uvs):
             m.f.append((tuple(base+k for k in f), mm, True, u))
-        return self._coloured(m, s_lines, q_lines, idx, base, uv) if self.cuts and mat == "paint" else m
+        return self._coloured(m, s_lines, q_lines, idx, base, uv) if getattr(self, "cuts", ()) and mat == "paint" else m    # some borrow this without being a Hull
 
     def _coloured(self, m, s_lines, q_lines, idx, base, uv):
         at = {base+k: (s_lines[i], q_lines[j]) for (i, j), k in idx.items()}

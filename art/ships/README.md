@@ -46,7 +46,7 @@ Motion groups: `gear`, `panels`, `lift` (covers over the lift engines), `dock`, 
 
 `ship.turret(name, turn, gun, muzzle)` adds a gun the game aims: one part that swings round, one inside it that tilts. Model it folded away. If it also has motions in a group of the same name, the game plays those to bring it out. The Tern's `turret()` in `tern/outside.py` is an example. Use the name in `data/systems`, with `_` for spaces.
 
-The painted picture is about 1 cm a dot, so edges and letters in it blur when a player stands beside the ship. Cut colour areas into the mesh instead: `Hull.cut("paint:#RRGGBB", ...)` for a hull, `parts.cut` for any other mesh. Lay lettering and thin lines on with `parts.on_skin` and `Hull.skin(..., out=.003)`. Keep the picture for panel shades and dirt. `tern/paint.py` and `markings()` in `tern/outside.py` show how. `art/ships/grain.py` paints the fine scuffs the game lays over all ships' paint at High and Ultra.
+The painted picture is about 1 cm a dot, so edges and letters in it blur when a player stands beside the ship. Cut colour areas into the mesh instead: `Hull.colour_area("paint:#RRGGBB", ...)` for a hull, `parts.cut` for any other mesh. Lay lettering and thin lines on with `parts.on_skin` and `Hull.skin(..., out=.003)`. Keep the picture for panel shades and dirt. `tern/paint.py` and `markings()` in `tern/outside.py` show how. `art/ships/grain.py` paints the fine scuffs the game lays over all ships' paint at High and Ultra.
 
 Heat tiles glow on a hot entry. `tile` and `tilegrey` surfaces do it by themselves; for tiles painted on the hull picture, `Region.tiles` marks them, or pass `heat=` (0 to 1) to `poly` or `rect`.
 

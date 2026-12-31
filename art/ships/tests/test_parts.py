@@ -54,8 +54,8 @@ class Parts(unittest.TestCase):
         uv = lambda s, q: (s/10, q)
         lines = hull.lines(.7), hull.qlines(24)
         plain = hull.skin(*lines, "paint", uv)
-        hull.cut("tile", lambda s, z: -.6-z)
-        hull.cut("paint:#1F4A38", lambda s, z: z-.2, lambda s, z: .5-z, side=1)
+        hull.colour_area("tile", lambda s, z: -.6-z)
+        hull.colour_area("paint:#1F4A38", lambda s, z: z-.2, lambda s, z: .5-z, side=1)
         cut = hull.skin(*lines, "paint", uv)
         self.assertAlmostEqual(area(plain), area(cut), 3)
         v = np.asarray(cut.v)
@@ -63,6 +63,16 @@ class Parts(unittest.TestCase):
             z, x = v[list(ids)].mean(0)[2], v[list(ids)].mean(0)[0]
             want = "tile" if z < -.6 else "paint:#1F4A38" if .2 < z < .5 and x > 0 else "paint"
             self.assertEqual(mat, want)
+
+    def test_hulls_with_their_own_start_up_still_make_a_skin(self):
+        """Several makers' hulls never call Hull.__init__. Colour areas once stopped them from building."""
+        class Own(Hull):
+            def __init__(self):
+                self.o = 0
+
+            def point(self, s, q, out=0.0):
+                return (q, s, 0)
+        self.assertEqual(len(Own().skin([0, 1], [0, 1], "paint").f), 1)
 
     def test_cut_keeps_area_and_texture(self):
         m = Mesh().add([(0, 0, 0), (2, 0, 0), (2, 1, 0), (0, 1, 0)], [(0, 1, 2, 3)], "paint", [(0, 0), (1, 0), (1, 1), (0, 1)])

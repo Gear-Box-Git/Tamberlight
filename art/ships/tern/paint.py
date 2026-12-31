@@ -28,13 +28,13 @@ def colour_hull(hull):
     """Colour areas with clean edges, cut into the hull's mesh. The picture under them holds only panels and dirt."""
     s_at = lambda s0: lambda s, z: s-s0
     dark = "pal:#24221F:.8:0"
-    hull.cut("tilegrey", s_at(38.75))
-    hull.cut("paint:"+DGREEN, s_at(36.3), lambda s, z: 36.903-s)
-    hull.cut("tile", lambda s, z: belly_z(s)-z)
-    hull.cut(dark, lambda s, z: belly_z(s)+.022-z)                                 # sealant along the tiles
+    hull.colour_area("tilegrey", s_at(38.75))
+    hull.colour_area("paint:"+DGREEN, s_at(36.3), lambda s, z: 36.903-s)
+    hull.colour_area("tile", lambda s, z: belly_z(s)-z)
+    hull.colour_area(dark, lambda s, z: belly_z(s)+.022-z)                                 # sealant along the tiles
     for a, b, port, c in REPLACED:
-        hull.cut("paint:"+c, s_at(a), lambda s, z, b=b: b-s, lambda s, z: z+1.35, lambda s, z: -.45-z, side=-1 if port else 1)
-    hull.cut("paint:"+DGREEN, lambda s, z: z-band_z(s)+.23, lambda s, z: band_z(s)+.23-z, lambda s, z: 36.903-s)
+        hull.colour_area("paint:"+c, s_at(a), lambda s, z, b=b: b-s, lambda s, z: z+1.35, lambda s, z: -.45-z, side=-1 if port else 1)
+    hull.colour_area("paint:"+DGREEN, lambda s, z: z-band_z(s)+.23, lambda s, z: band_z(s)+.23-z, lambda s, z: 36.903-s)
 
 
 @functools.cache
