@@ -457,6 +457,17 @@ impl Work {
         Ok(())
     }
 
+    /// Gives bodies to crates that came from another server, where their records say.
+    pub fn take_in<S: Storage>(&mut self, jobs: &mut Jobs<S>, around: &impl Around, next_id: &mut u64, items: &[ItemId]) -> Result<(), JobError> {
+        let rows: HashMap<String, Vec<u8>> = jobs.ledger_mut().records(KIND_CRATE)?.into_iter().collect();
+        for item in items {
+            self.gone.remove(item);
+            let saved = rows.get(&key(*item)).and_then(|b| serde_json::from_slice::<Saved>(b).ok());
+            self.sync(jobs, around, next_id, *item, saved.as_ref());
+        }
+        Ok(())
+    }
+
     /// After a restart nobody is there to hold anything, so carried crates go down where they were
     /// last known to be. Call after the first `reload`. One that fails does not hold up the rest.
     pub fn drop_all<S: Storage>(&mut self, jobs: &mut Jobs<S>, around: &impl Around, now: u64) -> Result<(), JobError> {

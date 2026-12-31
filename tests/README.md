@@ -11,6 +11,8 @@ Delay and loss are each way. The same seed replays the same run.
 
 `tests/server.rs` runs four bots on the real server's game: job, tower, leaving Corrin, descent and landing, with cut lines and a killed server. It has no real network or save file, and the ship is moved to Oru by hand because the server cannot plot a burn yet.
 
+`tests/makers.rs` has bots refine at Corrin Ring, and claim and build bases on Oru, while lines drop and the server is killed every 47 s. They start where they work: nobody flies there.
+
 `tests/trip.rs` flies the Tern from Corrin Ring to Vantry with the real flight model and world. One of its tests is a known fault, ignored with its issue number: run it with `-- --include-ignored`.
 
 `tests/trip.rs` flies the Tern from Corrin Ring to Vantry with the real flight model and world. One of its tests is a known fault, ignored with its issue number: run it with `-- --include-ignored`.

@@ -33,6 +33,10 @@ use tl_sim::{
 };
 use tl_world::{body, Environment, World};
 
+/// Leaving for another server and arriving. It needs the private parts of `Game`.
+#[path = "travel.rs"]
+mod travel;
+
 /// The pilot's seat, as named in ship models.
 pub const PILOT: &str = "seat_pilot";
 

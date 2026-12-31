@@ -28,6 +28,8 @@ A job you hold: `id`, `offer`, `title`, `line`, `pay`, `progress` 0 to 1, `stage
 
 Off unless the server runs with `--preview trade`. Then `UiState.deals` holds `open`, and `shop`, `stalls`, `contracts`, `works` (the furnace) and `swap` as each is asked for, in the shape that `crates/tl-client/src/deals.rs` makes and `UiDemo.deals()` shows. The four screens share `UiDealScreen`, which sends one `{"type": "Deal", "value": ...}` at a time and shows a refusal beside the buttons. The server names every total before you press, and refuses if it has changed since. `UiAmount` is a line with a number for any screen.
 
+Workshops and bases work the same way, off unless the server runs with `--preview craft` or `--preview bases`. `UiState.making` holds the last news of each kind as the server sent it. The screens are in `client/bases`: `making.gd` turns the news into words and into what the screens show, and `make_desk.gd` sends one request at a time and looks again every ten seconds.
+
 ## Controls
 
 `UiControls` (at `ui_root.controls`) registers every id in `UiActions.ALL` as a Godot action, and turns input into the fields of `FootInput` and `PilotInput`. Call `foot_input(dt)` or `pilot_input(dt)` once per tick. Set `yaw`, `gear_down`, `flight_mode` and the other switches on it when the server says they differ, for example on taking a seat. Set `floating` while the player has no weight, so that they can turn all the way over.

@@ -14,7 +14,7 @@ from . import glb, opaque
 from .mesh import I3, Mesh, half_size, ry
 
 OUT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../client/assets/places"))
-POINT_KINDS = {"door", "lift", "seat", "ladder", "terminal", "bay", "bed"}
+POINT_KINDS = {"door", "lift", "seat", "ladder", "terminal", "bay", "bed", "seam"}
 VOLUME_KINDS = {"gravity", "interior", "job", "pad", "nofly", "keep_clear"}
 
 
@@ -128,12 +128,13 @@ class Place:
         self.colliders.append((np.asarray(at, float), half_size(size, at), np.asarray(rot, float), point))
         return self
 
-    def resident(self, *stops, body="m", suit=None, speed=1.25):
+    def resident(self, *stops, body="m", wear="work", dye="#8C8377", speed=1.25):
         """Someone who lives or works here: drawn by client/places/residents.gd, not solid, and not on the server.
         Each stop is (x, y, z, seconds, yaw). They walk from stop to stop and back again for ever, facing `yaw`
         (0 is -Z, 90 is -X) while they stand. A stop of 0 seconds is only a corner. One stop means they stay put.
-        body: m, f, m2 or f2 (the 2s are older). suit: a tint for the pressure suit, or None for the plain dark one."""
-        self.residents.append({"stops": [[round(float(v), 3) for v in s] for s in stops], "body": body, "suit": suit, "speed": speed})
+        body: m, f, m2 or f2 (the 2s are older). wear: work (coverall and boots) or dray (Dray's pressure suit), dyed `dye`."""
+        assert wear in ("work", "dray"), wear
+        self.residents.append({"stops": [[round(float(v), 3) for v in s] for s in stops], "body": body, "wear": wear, "dye": dye, "speed": speed})
 
     # ---- light and pictures ----------------------------------------------
     def light(self, at, color="#FFFFFF", energy=1.0, reach=10.0, spot=None, aim=(0, -1, 0), shadow=False, far=60.0):
