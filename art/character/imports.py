@@ -4,6 +4,9 @@
 
 Run it after body.py or suits.py and after Godot has imported the new pictures once, then commit the
 .import files. Godot only works these settings out by itself in its editor window, which nobody opens here.
+
+When a picture replaces another, give its .import file the uid of the old one: anybody who has the game
+imported already gets errors about a missing uid otherwise, and so do the automatic checks.
 """
 import glob
 import json
