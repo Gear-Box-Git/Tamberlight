@@ -1392,6 +1392,7 @@ dependencies = [
  "serde_json",
  "tl-core",
  "tl-flight",
+ "tl-foot",
  "tl-jobs",
  "tl-ledger",
  "tl-net",
@@ -1411,6 +1412,7 @@ dependencies = [
  "serde_json",
  "tl-core",
  "tl-flight",
+ "tl-foot",
  "tl-world",
 ]
 
