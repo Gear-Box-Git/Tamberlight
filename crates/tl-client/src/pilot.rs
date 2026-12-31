@@ -177,18 +177,21 @@ impl Pilot {
         self.predictor.predict(tick, (tick, input), |s, i| s.step(&i.1, spec, world, doors, i.0));
     }
 
-    pub fn correct(&mut self, tick: Tick, truth: ShipState, wick: Option<Fitted>, doors: &AllDoors) {
+    /// Returns how far off the guess was now, in metres, if it was wrong.
+    pub fn correct(&mut self, tick: Tick, truth: ShipState, wick: Option<Fitted>, doors: &AllDoors) -> Option<f64> {
         let old = self.state().pose;
         let (spec, world) = (&self.spec, &self.world);
         let done = self.predictor.correct(tick, Craft { ship: truth, wick }, Craft::agrees, |s, i| s.step(&i.1, spec, world, doors, i.0));
         if done == Correction::None {
-            return;
+            return None;
         }
         let new = self.state().pose;
         if new.frame == old.frame {
             self.smoother.corrected((old.pos, old.rot), (new.pos, new.rot));
+            Some(old.pos.distance(new.pos))
         } else {
             self.smoother = Smoother::default();
+            Some(0.0)
         }
     }
 

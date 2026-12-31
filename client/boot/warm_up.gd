@@ -133,10 +133,11 @@ func show_person(body: String, wear: String) -> void:
 		return
 	for far: float in [3.0, 15.0, 30.0]:
 		var rig: Node3D = ClassDB.instantiate("PersonRig")
+		_later(rig)  # first, because it asks where it stands
 		if rig.set_look(body, wear, true):
-			_later(rig)
 			rig.set_motion(Vector3(0, -1, 4.0 - far), Basis(), Vector3.ZERO, 0, 0.0, 0.0)
 		else:
+			_things.erase(rig)
 			rig.free()
 
 
