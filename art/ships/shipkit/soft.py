@@ -51,6 +51,46 @@ def mattress(w, l, h=.13, mat="linen", crown=.012, r=ROUND):
     return m.join(_grid(top, mat))
 
 
+def cushion(w, d, h, mat="leather", buttons=(2, 1), crown=.022, pipe=None, r=.030):
+    """Upholstered cushion standing on z = 0, `w` along X and `d` along Y: bulging sides, piped seams, buttons pulled into the top.
+    For a back rest turn it up on its edge. pipe: material of the piping, or the same as the cover."""
+    pipe = pipe or mat
+    n = 4 if fine() else 2
+    def outline(e, z, q):
+        a, b, out = w/2-e, d/2-e, []
+        for cx, cy, s in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)):
+            for t in np.radians(np.linspace(0, 90, n)+s):
+                out.append((cx*(a-q)+q*math.cos(t), cy*(b-q)+q*math.sin(t), z))
+        return out
+    seam = (.012, h-.012)
+    rings = [(.016, 0, .030), (.005, .004, .034), (.004, seam[0], .036), (0, h*.35, .040), (0, h*.65, .040), (.004, seam[1], .036), (.012, h-.001, .030), (.026, h+.004, .018), (r+.014, h+.007, .006)]
+    m = _grid([outline(e, z, q) for e, z, q in rings], mat, close=True)
+    a, b, nx, ny = w/2-r-.014, d/2-r-.014, 9, 9
+    at = [((2*(i+.5)/buttons[0]-1)*w/2*.92, (2*(j+.5)/buttons[1]-1)*d/2*.92) for i in range(buttons[0]) for j in range(buttons[1])]
+    # lines of the grid crowd in round each button, so its dimple is round and deep
+    def lines(half, k, spots):
+        base = list(np.linspace(-half, half, k))
+        for s in sorted(set(spots)):
+            j = int(np.argmin([abs(q-s) for q in base]))
+            base[j] = s
+        return base
+    xs, ys = lines(a, nx, [x for x, _ in at]), lines(b, ny, [y for _, y in at])
+    def z(x, y):
+        up = crown*(1-(x/a)**4)*(1-(y/b)**4)
+        for bx, by in at:
+            q = math.hypot(x-bx, y-by)
+            up -= (up+.010)*math.exp(-(q/.030)**2)+.006*math.exp(-(q/.10)**2)*(1-(x/a)**4)*(1-(y/b)**4)
+        return h+.007+up*(abs(x) < a-1e-9 and abs(y) < b-1e-9)
+    m.join(_grid([[(x, y, z(x, y)) for x in xs] for y in ys], mat))
+    if fine():
+        for x, y in at:
+            m.join(P.lathe([(.0125, -.003), (.0120, .001), (.0070, .0035), (0, .004)], pipe, 7).at(x, y, z(x, y)+.001))
+        for k in seam:
+            loop = outline(.003, k, .036)
+            m.join(P.tube(loop+[loop[0]], .0042, pipe, 5))
+    return m
+
+
 class Bed:
     """The shape of a made bed. Lay covers on it with `cover`. Same sizes as the mattress, head to +Y."""
 

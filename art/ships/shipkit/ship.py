@@ -247,7 +247,8 @@ class Ship:
             uvl = me.uv_layers.new(name="UVMap")
             uvs = np.zeros((sum(len(i) for i, *_ in p.f), 2), np.float32)
             mi, sm, k = [], [], 0
-            for idx, mat, smooth, uv in p.f:
+            grain = _grain(p)
+            for j, (idx, mat, smooth, uv) in enumerate(p.f):
                 m = slot(mat)
                 if m.name not in names:
                     names.append(m.name)
@@ -259,6 +260,8 @@ class Ship:
                     uvs[k:k+n] = pal.uv(mat)
                 elif uv is not None:
                     uvs[k:k+n] = uv
+                elif j in grain:
+                    uvs[k:k+n] = _along(v[list(idx)], TILE[mat][3], *grain[j])
                 elif mat in TILE:
                     uvs[k:k+n] = _boxmap(v[list(idx)], TILE[mat][3])
                 elif mat == "screen":
@@ -324,6 +327,35 @@ def _facing(at):
     long = max(p[0] for p in pairs)/2
     ahead, _, front, back = min((p for p in pairs if p[0] >= long), key=lambda p: (round(p[1]/p[0], 3), -p[0]))
     return [{"front": front, "back": back}]
+
+
+def _grain(m):
+    """For every wooden face: which axis its piece is longest along, and the piece's low corner. Wood is cut along the grain."""
+    at = [j for j, f in enumerate(m.f) if TILE.get(f[1], ("",)*5)[4] == "wood" and f[3] is None]
+    if not at:
+        return {}
+    some = Mesh()
+    some.v, some.f = m.v, [m.f[j] for j in at]
+    v, piece, out = np.asarray(m.v), some.pieces(), {}
+    for q in np.unique(piece):
+        mine = np.flatnonzero(piece == q)
+        p = v[sorted({i for j in mine for i in some.f[j][0]})]
+        low, size = p.min(0), np.ptp(p, axis=0)
+        for j in mine:
+            out[at[j]] = (int(np.argmax(size)), low)
+    return out
+
+
+def _along(p, size, axis, low):
+    """Flat mapping with the picture's x along `axis`, so grain runs the length of a board."""
+    n = np.cross(p[1]-p[0], p[2]-p[0])
+    a = int(np.argmax(np.abs(n)))
+    if a == axis:                                            # the cut end
+        u, w = [k for k in (0, 1, 2) if k != a]
+    else:
+        u, w = axis, 3-a-axis
+    shift = np.array([.37*low[0]+.61*low[1]+.23*low[2], .013])
+    return (p-low)[:, [u, w]]/size+shift
 
 
 def _boxmap(p, size):

@@ -1,7 +1,7 @@
 """Tern lower deck: engineer's bay, cargo hold, docking lobby with the stair, airlock."""
 import math
 import numpy as np
-from shipkit import Mesh, borrow, prims as P, rooms, rot, things
+from shipkit import Mesh, borrow, pipes, prims as P, rooms, rot, things
 from shipkit.mats import BLACK, BRASS, DARK, GREEN, GREY, ORANGE, RED, STEEL, WHITE, YELLOW, pal
 from .dims import CARGO_DOOR, DOOR_H, DOOR_W, HULL, LOW, LOW_TOP, LOWER, SIDE_DOOR, STAIR, STAIR_HOLE, UP, Y
 from . import inside_parts as I
@@ -12,6 +12,8 @@ DOOR_X = .6
 # Two 1.15 m crates need 2.3 m and the deck gives 2.15 m, so the crate bays are sunk 0.2 m into the floor
 CEILING = pal("#A8A59C", .6)
 WELL = dict(s0=15.3, s1=23.1, x=1.10, z=LOW-.2)
+# the services: one bank along the ceiling from the engineer's bay to the airlock wall, clear of the doors and their signs. x, z, radius
+PIPES = [(-.74, TOP-.09, .035, COPPER), (-.635, TOP-.09, .025, STEEL), (-.53, TOP-.09, .035, COPPER), (-.425, TOP-.09, .025, STEEL), (-.33, TOP-.09, .018, RED)]
 CRATE_X, CRATE_H = 1.74, 1.15
 DOCK_Z = -.98                            # middle of the docking hatch
 
@@ -309,11 +311,7 @@ def hold(k):
         k.lamp(f"hold_{i+1}", (1.0, -1.0)[i % 2], s, -.25, energy=1.15, reach=6.5)   # by turns under each row, clear of the yellow rail
     k.alarm_light(0, 17.25, TOP-.055, "hold", "y")
     k.alarm_light(0, 26.95, TOP-.055, None, "y")
-    for x, r, mat in ((-.62, .035, COPPER), (-.53, .025, STEEL), (.62, .035, COPPER), (.53, .025, STEEL), (.46, .018, RED)):
-        k.tube([(x, 14.75, TOP-.09), (x, 27.45, TOP-.09)], r, mat, 10)
-    for s in ribs:
-        k.b(-.68, -.48, s-.03, s+.03, TOP-.13, TOP-.05, DARK, .006)
-        k.b(.42, .68, s-.03, s+.03, TOP-.13, TOP-.05, DARK, .006)
+    pipes.run(k.put, PIPES, 14.75, 27.45, TOP-.042, ribs[1:-1], joints=((1, 17.35), (0, 20.0), (3, 22.6)))
     for z, wd in ((TOP-.06, .13), (TOP-.15, .13)):
         k.b(-wd/2, wd/2, 15.0, 26.6, z-.008, z+.008, YELLOW, 0)
     k.b(-.012, .012, 15.0, 26.6, TOP-.15, TOP-.06, YELLOW, 0)
@@ -351,11 +349,11 @@ def hold(k):
     k.b(1.72, 2.47, 26.73, 27.34, LOW+.9, LOW+.94, DARK, .008)
     k.put(I.front(.52, .8, GREEN, "left", YELLOW), 1.75, 27.035, LOW+.45, -90)
     k.put(I.toolbox(RED), 2.1, 27.0, LOW+.94, 80)
-    k.b(1.34, 1.56, 14.75, 14.79, LOW+.47, LOW+1.17, STEEL, .005)
+    k.b(1.34, 1.56, 14.75, 14.79, LOW+.47, LOW+1.17, I.PLATE, .005)
     k.put(P.extinguisher(), 1.45, 14.868, LOW+.55, 180)
     k.put(I.clipboard("stores_count"), -.35, 27.44, -.85)
     k.put(I.card("load_plan"), -1.0, 27.44, -.75)
-    k.put(label(.6, .14, GREEN, WHITE, text="Engineer's bay"), DOOR_X, 14.845, .0-.005+.02, 180)
+    k.put(P.box(.64, .062, .124, DARK, .006).join(label(.62, .108, GREEN, WHITE, text="Engineer's bay").at(0, -.031, 0)), DOOR_X, 14.82, .018, 180)
     for sgn, s, turn in ((1, 14.755, 180), (-1, 27.445, 0)):
         for z in (LOW+.95, LOW+1.52):
             for xa, xb in ((-2.4, -.5), (1.6, 2.4)):
@@ -376,7 +374,7 @@ def dockside(k):
     x, run, rise = (st["x0"]+st["x1"])/2, st["s_foot"]-st["s_top"], UP-LOW
     k.put(P.steps(rise, run, .92, 10, "grate", YELLOW), x, st["s_foot"], LOW, 180)
     for i in range(10):
-        k.b(x-.46, x+.46, st["s_foot"]-run*(i)/10-.03, st["s_foot"]-run*i/10+.004, LOW+rise*(i+1)/10-.045, LOW+rise*(i+1)/10+.002, YELLOW, .003)
+        k.b(x-.457, x+.457, st["s_foot"]-run*(i)/10-.03, st["s_foot"]-run*i/10+.004, LOW+rise*(i+1)/10-.045, LOW+rise*(i+1)/10+.002, YELLOW, .003)
     # sloped solid through the tread middles, and one for the rail
     a, b = st["s_foot"]+.15, st["s_top"]+.05
     L, ang = math.hypot(a-b, rise), -math.degrees(math.atan2(rise, a-b))
@@ -423,17 +421,14 @@ def dockside(k):
     k.term("dock_panel", -.42, 30.9, -.8, "dock_panel", (0, -1, 0))
     k.put(label(.36, .1, YELLOW, text="Docking"), -.42, 30.93, -.42)
     k.put(I.card("airlock_steps"), -1.6, 30.92, -.65)
-    k.b(1.44, 1.66, 30.91, 30.95, LOW+.52, LOW+1.22, STEEL, .005)
+    k.b(1.44, 1.66, 30.91, 30.95, LOW+.52, LOW+1.22, I.PLATE, .005)
     k.put(P.extinguisher(), 1.55, 30.832, LOW+.6)
     k.wall_panels(27.5, True, [(-.4, .02)], [(LOW+.15, -1.15), (-1.15, -.1)])
     k.put(I.gauge(.09), -.2, 27.57, -.65, 180)
     k.put(I.card("lift_plan"), 1.62, 27.56, -.7, 180)
     k.put(P.box(.34, .12, .42, RED, .012, (0, -.06, 0)).join(P.box(.346, .004, .426, DARK, 0, (0, -.075, 0))).join(P.box(.030, .012, .050, CHROME, .003, (.150, -.122, 0))).join(P.handle(.12, DARK, .008, .035).at(0, -.06, .21)).join(label(.2, .1, text="First aid").at(0, -.12, .08)), 1.62, 27.56, -1.2, 180)
-    for y, r, mat in ((-.30, .04, COPPER), (-.40, .025, STEEL), (1.92, .05, pal("#A5A29A", .5))):
-        k.tube([(y, 27.55, .02), (y, 30.95, .02)], r, mat, 10)
-    for s in (28.2, 30.2):
-        k.b(-.46, -.24, s-.025, s+.025, .05, TOP, DARK, .005)
-        k.b(-.46, -.24, s-.025, s+.025, -.03, -.005, DARK, .005)
+    pipes.run(k.put, PIPES, s0, s1, TOP, (27.95, 29.25, 30.55), joints=((0, 28.6), (3, 29.9)))
+    pipes.run(k.put, [(1.92, TOP-.085, .05, pal("#A5A29A", .5))], s0, s1, TOP, (27.80, 30.70))
     k.b(DOOR_X-.45, DOOR_X+.45, 30.62, 30.92, LOW, LOW+.004, YELLOW, 0)
     for i in range(6):
         k.ins.join(P.slab([(0, 0), (.07, 0), (.17, .3), (.10, .3)], .004, .006, INK).at(DOOR_X-.43+.15*i-.0, Y(30.62), LOW))
@@ -523,7 +518,8 @@ def airlock(k):
         for z in (LOW+.30, LOW+.70):
             k.put(I.bracket(.085, wx(s, z)-2.22, YELLOW), -2.22, s, z, 90)
     k.solid(-2.5, -2.1, 32.82, 33.3, LOW, LOW+1.0)
-    k.tube([(-2.22, 32.91, LOW+1.0), (-2.22, 32.86, LOW+1.0), (-2.22, 32.86, -.3), (-1.2, 33.3, -.2), (-.4, 33.3, -.16)], .016, COPPER, 8, .05)
+    k.tube([(-2.22, 32.91, LOW+1.0), (-2.22, 32.86, LOW+1.0), (-2.22, 32.86, -.3), (-1.2, 33.27, -.2), (-.78, 33.27, -.17), (-.78, 33.36, -.17)], .016, COPPER, 8, .05)
+    k.put(pipes.collar(.016), -.78, 33.35, -.17)
     k.wall_panels(31.0, True, [(-2.2, -1.2), (-1.2, -.45)], [(LOW+.15, -1.15), (-1.15, -.1)])
     k.wall_panels(33.4, False, [(-2.0, -.75), (.75, 2.0)], [(LOW+.15, -1.15), (-1.15, -.1)])
     k.put(I.card("hatch_checks"), 1.35, 33.33, -.65)
