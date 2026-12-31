@@ -33,7 +33,7 @@ func _all() -> void:
 		return
 	m.free()
 	for t: Callable in [_parts_exist, _no_scale, _poses, _sweeps, _open_and_back, _nose_forward, _gear, _doors,
-			_visible_glides, _covers, _engines, _lamps, _screens, _draw_ranges, _quality, _heat, _rooms, _no_leaks]:
+			_visible_glides, _covers, _engines, _lamps, _screens, _draw_ranges, _quality, _own_hull, _heat, _rooms, _no_leaks]:
 		m = ShipModel.create(_ship)
 		t.call(m)
 		m.free()
@@ -507,6 +507,29 @@ func _quality(m: ShipModel) -> void:
 			now.append((m.find_child(l.name, false, false) as Light3D).distance_fade_begin)
 		far.append(now)
 		_ok(far[0] == now, "the ship is seen from another distance at level %d" % q)
+
+
+func _own_hull(m: ShipModel) -> void:
+	var skip := ShipModel.OWN_HULL_LAYER | ShipModel.INSIDE_LAYER
+	var before := {}
+	var outside: Array[Node] = []
+	for i in ShipFiles.load_ship(_ship).outside.size():
+		outside.append_array(m.find_child("Outside%d" % i, false, false).find_children("*", "GeometryInstance3D", true, false))
+	for g: GeometryInstance3D in outside:
+		before[g] = g.layers
+		_ok(g.layers & ShipModel.OUTSIDE_LAYER != 0, "%s is not with the rest of the world" % g.name)
+	m.set_aboard(true)
+	for g: GeometryInstance3D in m.find_children("*", "GeometryInstance3D", true, false):
+		_ok(g.layers & ~skip == 0, "%s shows in a camera that leaves out its own ship" % g.name)
+	for g: GeometryInstance3D in outside:
+		_ok(g.layers & ShipModel.INSIDE_LAYER == before[g] & ShipModel.INSIDE_LAYER, "%s lost its indoor side" % g.name)
+		for l: Dictionary in _json.lamps:
+			var n := m.find_child(l.name, false, false) as Light3D
+			if n.light_cull_mask != ShipModel.INSIDE_LAYER:
+				_ok(n.light_cull_mask & g.layers != 0, "%s misses %s while aboard" % [n.name, g.name])
+	m.set_aboard(false)
+	for g: GeometryInstance3D in outside:
+		_ok(g.layers == before[g], "%s does not go back" % g.name)
 
 
 func _heat(m: ShipModel) -> void:
