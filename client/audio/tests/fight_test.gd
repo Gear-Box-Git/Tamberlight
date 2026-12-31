@@ -68,15 +68,15 @@ func _voices() -> void:
 	var rifle := {"kind": "Rifle", "energy": "Bullet", "ammo": "Mm68", "feed": "Magazine", "modes": ["Single", "Auto"]}
 	ok(GunVoice.shot(pump) == "gun/shotgun" and GunVoice.worked(pump) == "gun/pump" and GunVoice.moment("RoundIn", pump) == "gun/shell_in", "a pump gun is pumped and takes shells")
 	ok(GunVoice.shot(lever) == "gun/lever_rifle" and GunVoice.worked(lever) == "gun/work_lever" and GunVoice.moment("RoundIn", lever) == "gun/round_in", "a lever is worked")
-	ok(GunVoice.worked(hunter) == "gun/turnbolt" and GunVoice.moment("ReloadDone", hunter) == "gun/turnbolt", "a bolt is turned")
-	ok(GunVoice.moment("MagazineIn", pistol) == "gun/pistol_in" and GunVoice.moment("ReloadDone", pistol) == "gun/slide", "a pistol has a slide")
-	ok(GunVoice.moment("MagazineIn", rifle) == "gun/mag_in" and GunVoice.moment("ReloadDone", rifle) == "gun/bolt" and GunVoice.worked(rifle) == "", "a rifle has a bolt that works itself")
-	ok(GunVoice.moment("ReloadDone", twin) == "" and GunVoice.moment("Closed", twin) == "gun/close", "a double gun is shut once, not twice")
+	ok(GunVoice.worked(hunter) == "gun/turnbolt" and GunVoice.moment("Worked", hunter) == "gun/turnbolt", "a bolt is turned")
+	ok(GunVoice.moment("MagazineIn", pistol) == "gun/pistol_in" and GunVoice.moment("Worked", pistol) == "gun/slide", "a pistol has a slide")
+	ok(GunVoice.moment("MagazineIn", rifle) == "gun/mag_in" and GunVoice.moment("Worked", rifle) == "gun/bolt" and GunVoice.worked(rifle) == "", "a rifle has a bolt that works itself")
+	ok(GunVoice.moment("Closed", twin) == "gun/close" and GunVoice.moment("ReloadDone", twin) == "" and GunVoice.moment("ReloadDone", rifle) == "", "the end of loading makes no noise of its own")
 	ok(GunVoice.shot(pocket) == "gun/revolver", "the Pocket Five barks like a revolver")
 	var silent := []
 	for spec: Dictionary in [pistol, pump, pocket, twin, lever, hunter, rifle]:
 		var ids := [GunVoice.shot(spec), GunVoice.worked(spec)]
-		for event: String in ["Empty", "TooHot", "LeverMoving", "Jammed", "Cleared", "MagazineOut", "MagazineIn", "Opened", "RoundIn", "Closed", "ReloadDone"]:
+		for event: String in ["Empty", "TooHot", "LeverMoving", "Jammed", "Cleared", "MagazineOut", "MagazineIn", "Opened", "RoundIn", "Closed", "Worked"]:
 			ids.append(GunVoice.moment(event, spec))
 		silent.append_array(ids.filter(func(id: String) -> bool: return id != "" and not SoundBank.shared().has(id)))
 	for kind: String in GunVoice.SHOTS.values() + ["beam", "rail", "far"]:

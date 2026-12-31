@@ -1,7 +1,7 @@
 use super::gait::{Build, Gait, TOES_OUT};
 use super::hand::{Hand, Shape};
 use super::ik::{across, aim, ease, ramp, smooth, two_bone};
-use super::{AnimInput, Bone, Down, Grip, Ground, Gun, Hurt, Mount, Posed, Rig, ToolPose, BONES};
+use super::{AnimInput, Bone, Down, Grasp, Grip, Ground, Gun, Hurt, Mount, Posed, Rig, ToolPose, BONES};
 use crate::Ladder;
 use glam::{DQuat, DVec3, Mat3, Quat, Vec3};
 use std::f32::consts::{PI, TAU};
@@ -1689,6 +1689,10 @@ impl Animator {
                 pos: Vec3::ZERO,
                 rot: Quat::IDENTITY,
             },
+            left: Mount {
+                pos: Vec3::ZERO,
+                rot: Quat::IDENTITY,
+            },
             slate: Mount {
                 pos: Vec3::ZERO,
                 rot: Quat::IDENTITY,
@@ -1706,6 +1710,12 @@ impl Animator {
         out.tool = Mount {
             pos: out.pos[Bone::HandR as usize] + hand * (self.m.palm[1] + palm * GRIP_DEPTH),
             rot: hand * aim(Vec3::NEG_Z, Vec3::NEG_X, fingers, palm),
+        };
+        let hand = out.rot[Bone::HandL as usize];
+        let Hand { fingers, palm, .. } = self.m.hand[0];
+        out.left = Mount {
+            pos: out.pos[Bone::HandL as usize] + hand * self.m.palm[0],
+            rot: hand * aim(Vec3::NEG_Z, Vec3::NEG_Y, fingers, palm),
         };
         // On the back of the forearm, which turns with the hand: half as far in the middle, and all
         // the way for a reader, who turns the arm to see it. Its hinge is over the far edge, so that
@@ -1852,7 +1862,17 @@ impl Animator {
             right.pos += clear;
             let long = ramp(0.1, 0.2, gun.left.length());
             let ready = smooth(gun.raised.max(gun.aimed));
-            hands[0][3] = (left, w, Shape::OVER.lerp(Shape::CRADLE, long));
+            let steady = Shape::OVER.lerp(Shape::CRADLE, long);
+            let shape = gun.loading.map_or(steady, |l| {
+                let busy = match l.grasp {
+                    Grasp::Hold => steady,
+                    Grasp::Wrap => Shape::BAR,
+                    Grasp::Pinch => Shape::PINCH,
+                    Grasp::Palm => Shape::CRADLE,
+                };
+                steady.lerp(busy, l.away)
+            });
+            hands[0][3] = (left, w, shape);
             hands[1][3] = (right, w, Shape::HANDLE.lerp(Shape::TRIGGER, ready));
         }
         hands
@@ -1898,12 +1918,15 @@ impl Animator {
         // The sights sit exactly in front of the eye. Nobody's arms are longer for a longer gun.
         let far = gun.eye.z.min(0.36 * s);
         let sights = (eye - head * gun.eye.with_z(far), head);
-        let at = low.0.lerp(ready.0, raised).lerp(sights.0, aimed);
-        let turn = low.1.slerp(ready.1, raised).slerp(sights.1, aimed);
+        let mut at = low.0.lerp(ready.0, raised).lerp(sights.0, aimed);
+        let mut turn = low.1.slerp(ready.1, raised).slerp(sights.1, aimed);
+        if let Some(l) = gun.loading {
+            at += turn * l.shift * s;
+            turn *= l.turn;
+        }
         // Under a long gun's front end, further back for short arms, or wrapped round the other hand on a short one.
         let hold = |short: Vec3, under: Vec3| turn * short.lerp(under, long);
-        [
-            Grip {
+        let steady = Grip {
                 pos: at
                     + turn
                         * gun
@@ -1912,7 +1935,23 @@ impl Animator {
                     + hold(Vec3::new(-0.045, -0.015, -0.01), Vec3::NEG_Y * 0.03),
                 fingers: hold(Vec3::new(0.35, 0.1, -0.93), Vec3::new(0.8, 0.15, -0.6)),
                 palm: hold(Vec3::new(0.93, 0.0, 0.35), Vec3::new(-0.1, 0.97, 0.15)),
-            },
+            };
+        let left = gun.loading.map_or(steady, |l| {
+            // A pouch on the left of the belt, reached from above.
+            let belt = Grip {
+                pos: neck + plan.chest * Vec3::new(-0.15, -0.50, -0.17) * s,
+                fingers: plan.chest * Vec3::new(0.25, -0.93, -0.25),
+                palm: plan.chest * Vec3::new(0.35, 0.0, 0.94),
+            };
+            let on_gun = Grip {
+                pos: at + turn * l.hand.pos,
+                fingers: turn * l.hand.fingers,
+                palm: turn * l.hand.palm,
+            };
+            steady.towards(on_gun.towards(belt, l.belt), l.away)
+        });
+        [
+            left,
             Grip {
                 pos: at + turn * Vec3::X * GRIP_DEPTH,
                 fingers: turn * Vec3::NEG_Z,
@@ -2092,6 +2131,10 @@ impl Memory {
             rot: vec![Quat::IDENTITY; BONES.len()],
             pos: rig.rest.clone(),
             tool: nowhere,
+            left: Mount {
+                pos: Vec3::ZERO,
+                rot: Quat::IDENTITY,
+            },
             slate: nowhere,
             footfalls: vec![],
         };
@@ -2223,6 +2266,7 @@ impl Memory {
                     eye: old.eye.lerp(new.eye, e),
                     raised: part(old.raised, new.raised),
                     aimed: part(old.aimed, new.aimed),
+                    loading: new.loading,
                 })
             }
             (_, Some(new)) => Some(new),

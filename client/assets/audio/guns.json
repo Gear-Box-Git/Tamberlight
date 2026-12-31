@@ -8,7 +8,7 @@
   "gain": -10.0,
   "loop": false,
   "radius": 2,
-  "seconds": 0.657
+  "seconds": 0.546
  },
  "gun/close": {
   "bus": "World",
@@ -19,7 +19,7 @@
   "gain": 0.0,
   "loop": false,
   "radius": 2,
-  "seconds": 0.657
+  "seconds": 0.403
  },
  "gun/empty": {
   "bus": "World",
@@ -104,7 +104,7 @@
   "gain": -8.0,
   "loop": false,
   "radius": 2,
-  "seconds": 0.437
+  "seconds": 0.417
  },
  "gun/mag_out": {
   "bus": "World",
@@ -151,7 +151,7 @@
   "gain": -3.0,
   "loop": false,
   "radius": 2,
-  "seconds": 0.597
+  "seconds": 0.442
  },
  "gun/pistol_out": {
   "bus": "World",
@@ -214,7 +214,7 @@
   "gain": -3.0,
   "loop": false,
   "radius": 2,
-  "seconds": 0.747
+  "seconds": 0.637
  },
  "gun/shell_in": {
   "bus": "World",
@@ -225,7 +225,7 @@
   "gain": -3.0,
   "loop": false,
   "radius": 2,
-  "seconds": 0.897
+  "seconds": 0.848
  },
  "gun/short": {
   "bus": "World",
@@ -263,7 +263,7 @@
   "gain": -4.0,
   "loop": false,
   "radius": 2,
-  "seconds": 0.471
+  "seconds": 0.401
  },
  "gun/support": {
   "bus": "World",

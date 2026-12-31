@@ -6,7 +6,7 @@
 
 use crate::{
     anim::{
-        self, AnimInput, Animator, Blink, Bone, Down, Grip, Gun, Hold, Hurt, Rig, Shells, ToolPose,
+        self, AnimInput, Animator, Blink, Bone, Down, Grasp, Grip, Gun, Hold, Hurt, Loading, Rig, Shells, ToolPose,
         BONES,
     },
     Ladder,
@@ -125,7 +125,7 @@ pub struct PersonRig {
     down: Down,
     hurt: Hurt,
     /// Where the hand tool and the slate go.
-    mounts: Option<[Gd<Node3D>; 2]>,
+    mounts: Option<[Gd<Node3D>; 3]>,
     probe: Option<Callable>,
     /// Time not yet animated.
     owed: f32,
@@ -431,7 +431,33 @@ impl PersonRig {
             eye: f3(eye),
             raised,
             aimed,
+            loading: None,
         });
+    }
+
+    /// The gun of `set_gun` being loaded, called after it each frame while it is. Both hands turn and
+    /// move the gun by `turn` and `shift`. The left hand leaves its place by `away`, 0 to 1, with the
+    /// middle of its palm at `hand` in the gun's space, and goes to the belt instead by `belt`.
+    /// `grasp`: 0 holding the gun, 1 round a magazine, 2 pinching a round or a bolt, 3 under a magazine.
+    #[func]
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_loading(&mut self, turn: Quaternion, shift: Vector3, hand: Vector3, fingers: Vector3, palm: Vector3, away: f32, belt: f32, grasp: i32) {
+        let Some(gun) = &mut self.gun else { return };
+        gun.loading = Some(Loading {
+            turn: Quat::from_xyzw(turn.x, turn.y, turn.z, turn.w).normalize(),
+            shift: f3(shift),
+            hand: Grip { pos: f3(hand), fingers: f3(fingers).normalize_or(Vec3::NEG_Z), palm: f3(palm).normalize_or(Vec3::X) },
+            away: away.clamp(0.0, 1.0),
+            belt: belt.clamp(0.0, 1.0),
+            grasp: *[Grasp::Hold, Grasp::Wrap, Grasp::Pinch, Grasp::Palm].get(grasp as usize).unwrap_or(&Grasp::Hold),
+        });
+    }
+
+    /// Put what the left hand carries under this: -Z along its fingers, -Y out of the palm, from the
+    /// middle of the palm.
+    #[func]
+    pub fn left_mount(&mut self) -> Gd<Node3D> {
+        self.mounts()[2].clone()
     }
 
     #[func]
@@ -525,11 +551,11 @@ impl PersonRig {
 }
 
 impl PersonRig {
-    fn mounts(&mut self) -> [Gd<Node3D>; 2] {
+    fn mounts(&mut self) -> [Gd<Node3D>; 3] {
         if let Some(m) = &self.mounts {
             return m.clone();
         }
-        let made = ["ToolMount", "SlateMount"].map(|name| {
+        let made = ["ToolMount", "SlateMount", "LeftMount"].map(|name| {
             let mut n = Node3D::new_alloc();
             n.set_name(name);
             self.base_mut().add_child(&n);
@@ -618,7 +644,7 @@ impl PersonRig {
                     .mounts
                     .iter_mut()
                     .flatten()
-                    .zip([posed.tool, posed.slate])
+                    .zip([posed.tool, posed.slate, posed.left])
                 {
                     n.set_transform(Transform3D::new(
                         Basis::from_quaternion(gq(m.rot)),

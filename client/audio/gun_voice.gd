@@ -37,14 +37,11 @@ static func moment(event: String, spec: Dictionary) -> String:
 			return "gun/pistol_in"
 		"RoundIn" when _word(spec, "ammo").begins_with("shell"):
 			return "gun/shell_in"
-		"ReloadDone", "Cleared":
+		"Worked", "Cleared":
 			if worked(spec) != "":
 				return worked(spec)
-			match _word(spec, "feed"):
-				"break": # shutting it was the end of loading it
-					return "" if event == "ReloadDone" else "gun/close"
-				"tube":
-					return "gun/close"
+			if _word(spec, "feed") != "magazine":
+				return "gun/close"
 			return "gun/slide" if pistol else "gun/bolt"
 	return MOMENTS.get(event, "")
 

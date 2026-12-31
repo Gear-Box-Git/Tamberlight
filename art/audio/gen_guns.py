@@ -24,6 +24,8 @@ HANDS = {
     "bolt": (-10.0, 1, 0), "turnbolt": (-10.0, 1, 0), "pump": (-9.0, 1, 0), "work_lever": (-5.0, 1, 0), "shell_in": (-3.0, 1, 0),
     "round_in": (-3.0, 1, -4), "open": (-2.0, 1, 0), "close": (0.0, 0.94, -4), "empty": (-4.0, 1, 0), "jam": (-5.0, 1, 0),
 }
+# The game asks for these as the magazine seats or the slide slams, so that must come this soon after the start, seconds.
+LEAD = {"pistol_in": 0.07, "mag_in": 0.07, "slide": 0.12, "bolt": 0.16, "shell_in": 0.08, "round_in": 0.08, "close": 0.06}
 FROM = {"mag_out": "rifle_out", "mag_in": "rifle_in"}
 
 
@@ -61,6 +63,10 @@ def hands(x, pitch, top):
     return x + (10 ** (top / 20) - 1) * clean(x, 2500)
 
 
+def led(x, lead):
+    return x if lead is None else x[max(0, int(np.argmax(np.abs(x))) - int(lead * SR)):]
+
+
 def takes(kind):
     return sorted(HERE.glob(kind + ".*.ogg"), key=lambda p: int(p.name.split(".")[1]))
 
@@ -77,5 +83,5 @@ if __name__ == "__main__":
     save("gun/launcher", [fade(clean(shot(read(p), 1.6, 0.55, 6.0, 5), 38, 1500), 1.1) for p in takes("launcher")], radius=6, gain=-4.0)
     save("gun/far", [fade(clean(soft(read(p), 5.0), 40, 1100), 3.2, 0.7) for p in takes("far")], radius=30, gain=-9.5)
     for kind, (gain, pitch, top) in HANDS.items():
-        save("gun/" + kind, [hands(read(p), pitch, top) for p in takes(FROM.get(kind, kind))], radius=2, gain=gain)
+        save("gun/" + kind, [led(hands(read(p), pitch, top), LEAD.get(kind)) for p in takes(FROM.get(kind, kind))], radius=2, gain=gain)
     B.close()

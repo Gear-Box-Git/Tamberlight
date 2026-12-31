@@ -1095,13 +1095,13 @@ const RIFLE: super::Gun = super::Gun {
     left: Vec3::new(0.0, 0.062, -0.32),
     eye: Vec3::new(0.0, 0.137, 0.15),
     raised: 1.0,
-    aimed: 1.0,
+    aimed: 1.0, loading: None,
 };
 const PISTOL: super::Gun = super::Gun {
     left: Vec3::new(-0.012, -0.014, -0.012),
     eye: Vec3::new(0.0, 0.078, 0.5),
     raised: 1.0,
-    aimed: 1.0,
+    aimed: 1.0, loading: None,
 };
 
 #[test]
