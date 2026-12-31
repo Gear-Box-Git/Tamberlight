@@ -149,6 +149,8 @@ pub struct Courier {
     tick: Tick,
     /// The spot last reached, or nearest after joining.
     last: Option<usize>,
+    /// Ticks spent looking for a spot we know.
+    lost: usize,
     doing: &'static str,
 }
 
@@ -171,6 +173,7 @@ impl Courier {
             others_hold: HashSet::new(),
             tick: Tick(0),
             last: None,
+            lost: 0,
             doing: "joining",
         }
     }
@@ -382,11 +385,16 @@ impl Courier {
                 self.last.expect("just found")
             }
             None => {
-                let near = (0..SPOTS.len()).min_by(|a, b| far(self, *a).total_cmp(&far(self, *b))).expect("there are spots");
+                let mut near: Vec<_> = (0..SPOTS.len()).collect();
+                near.sort_by(|a, b| far(self, *a).total_cmp(&far(self, *b)));
+                // Something may stand in the way of the nearest, such as a leg of the ship.
+                self.lost += 1;
+                let near = near[self.lost / (10 * TICK_HZ as usize) % 4];
                 if far(self, near) > THERE * 2.0 {
                     return (self.walk(SPOTS[near].area, SPOTS[near].at), None);
                 }
                 self.last = Some(near);
+                self.lost = 0;
                 near
             }
         };

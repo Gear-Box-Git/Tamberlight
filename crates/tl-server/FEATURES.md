@@ -96,6 +96,10 @@ Something people bump into also goes in `Game::around`, which `step_person` gets
 - Connection lost: `leave`. The body stays for five minutes, so do not clean up yet.
 - Body removed: the first lines of `step`. Close whatever they had open here.
 
+## Voice
+
+`tl_net` passes speech on as it arrives, by what `Game::hearing` says once every six ticks and whenever someone new speaks: people within 30 m who can see each other. A rule about who may hear whom, such as blocking, goes in that function. Sound is never kept.
+
 ## Tests that every feature needs
 
 - With the feature off, nothing changes: the tests in `tests/game.rs` pass untouched.
