@@ -74,6 +74,11 @@ pub struct SavedPerson {
     pub aboard: Option<ItemId>,
     #[serde(default)]
     pub seat: Option<String>,
+    /// The ship they were out on a spacewalk from.
+    #[serde(default)]
+    pub from: Option<ItemId>,
+    #[serde(default)]
+    pub suit: Option<tl_sim::Suit>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

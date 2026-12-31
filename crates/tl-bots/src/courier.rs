@@ -338,7 +338,7 @@ impl Courier {
         let (id, of) = self.area(area)?;
         let pose = match pose.frame {
             FrameId::Interior(ship) if area == Ship && ship == id => return Some(pose.pos),
-            FrameId::Interior(ship) => pose.out_of(&self.pilot.seen.get(&ship)?.0),
+            FrameId::Interior(ship) | FrameId::Beside(ship) => pose.out_of(&self.pilot.seen.get(&ship)?.0),
             _ => *pose,
         };
         let (p, _) = self.world.change_frame(&pose, &Velocity::default(), of.frame, self.tick)?;

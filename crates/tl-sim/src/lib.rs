@@ -17,7 +17,9 @@ pub mod place;
 mod scene;
 mod ship;
 mod shot;
+mod spacewalk;
 pub mod spots;
+mod suit;
 pub mod wick;
 
 pub use burn::{clear_burn, plot_burn};
@@ -27,5 +29,7 @@ pub use own::Own;
 pub use person::{bring_in, first_hit, leave_seat, people_agree, seat_pose, step_person, Aboard, Around};
 pub use pads::{pad_target, pads};
 pub use scene::{scene, Built};
+pub use suit::{pressure_at, Suit};
+pub use spacewalk::Way;
 pub use ship::{coasting, ground_under, ships_agree, step_ship};
 pub use shot::{through, Struck};

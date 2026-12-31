@@ -232,7 +232,7 @@ pub(crate) fn touches(built: &Built, foot: DVec3, rot: DQuat) -> bool {
 
 /// Whether a ship is where a box of this building is about to be.
 pub fn ship_in_way(world: &World, built: &Built, block: &Block, ship: &Pose, spec: &ShipSpec, tick: Tick) -> bool {
-    if matches!(ship.frame, FrameId::Interior(_)) {
+    if matches!(ship.frame, FrameId::Interior(_) | FrameId::Beside(_)) {
         return false;
     }
     let Some((here, _)) = world.change_frame(ship, &Velocity::default(), built.pose.frame, tick) else { return false };
