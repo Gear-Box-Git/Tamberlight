@@ -16,6 +16,8 @@ const TALL: f64 = 1.82;
 const HALF: f64 = 0.3;
 
 type Cell = (i32, i32, i32);
+/// How far a cell is from the start, the one before it, and the ladder between them.
+type Reached = (u32, Option<(Cell, Option<usize>)>);
 
 /// The decks, stairs and ramps of one ship standing on level ground, in its own axes.
 pub struct Decks {
@@ -127,7 +129,7 @@ impl Decks {
     /// A short and easy way from where someone stands to a place `there` says yes to. `None` if there
     /// is no way.
     pub fn way(&self, cabin: &Cabin, from: DVec3, there: impl Fn(DVec3) -> bool) -> Option<Vec<Leg>> {
-        let mut before: HashMap<Cell, (u32, Option<(Cell, Option<usize>)>)> = HashMap::new();
+        let mut before: HashMap<Cell, Reached> = HashMap::new();
         let mut next = BinaryHeap::new();
         let start = *self.around(from).first()?;
         before.insert(start, (0, None));

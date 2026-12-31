@@ -331,7 +331,7 @@ impl Trip {
         }
         let mut slowing = 0.0;
         while self.flying()?.vel.linear.length() > 0.5 {
-            self.steer(0.5, hover)?;
+            self.steer(0.5, PilotInput { translate: DVec3::Y * ((70.0 - self.height()) / 20.0).clamp(0.0, 1.0), ..hover })?;
             slowing += 0.5;
             if slowing > 120.0 {
                 return Err(format!("still at {:.1} m/s two minutes after letting go", self.flying()?.vel.linear.length()));
@@ -346,7 +346,9 @@ impl Trip {
                 break;
             }
             let way = if looked > 60.0 { (home / 60.0).clamp_length_max(1.0) } else { DVec3::NEG_Z * 0.3 };
-            self.steer(1.0, PilotInput { translate: way, ..hover })?;
+            // Over rising land, up as well.
+            let climb = DVec3::Y * ((70.0 - self.height()) / 20.0).clamp(0.0, 1.0);
+            self.steer(1.0, PilotInput { translate: way + climb, ..hover })?;
             looked += 1.0;
             if looked > 1800.0 {
                 return Err(format!("no level ground to land on, {:.0} m from home", home.length()));
