@@ -5,7 +5,7 @@
 //! is close enough to what, and keeps the market's own numbers in step with the ledger by saving them
 //! in the same transaction as the money.
 
-use crate::works::Works;
+use crate::{game::wards::GUARD, works::Works};
 use std::collections::{BTreeMap, BTreeSet};
 use tl_core::{
     deal::*,
@@ -33,7 +33,7 @@ const LAID_OUT: f64 = 12.0;
 /// Prices from other places sent to one player.
 const MOST_SEEN: usize = 120;
 /// Contracts whose every step the server can check today.
-const CHECKED: [&str; 1] = ["contract_haul"];
+const CHECKED: [&str; 2] = ["contract_haul", GUARD];
 
 /// A port with a shop.
 pub(crate) struct Port {
@@ -216,7 +216,7 @@ impl Deals {
             DealAsk::Shop | DealAsk::Buy { .. } | DealAsk::Sell { .. } | DealAsk::Shift { .. } => Self::show_shop,
             DealAsk::Contracts | DealAsk::Post(_) | DealAsk::Unpost { .. } | DealAsk::Sign { .. } => Self::show_contracts,
             DealAsk::Pay { .. } | DealAsk::Swap { .. } | DealAsk::Offer { .. } | DealAsk::Agree { .. } | DealAsk::EndSwap => Self::show_nothing,
-            DealAsk::Works | DealAsk::Melt { .. } | DealAsk::Pour { .. } => Self::show_works,
+            DealAsk::Works | DealAsk::Melt { .. } | DealAsk::Tend { .. } | DealAsk::Pour { .. } => Self::show_works,
             _ => Self::show_stalls,
         };
         let on_stall = matches!(ask, DealAsk::List { .. } | DealAsk::BuyListed { .. } | DealAsk::Unlist { .. } | DealAsk::Fetch { .. } | DealAsk::Order { .. } | DealAsk::Fill { .. } | DealAsk::CancelOrder { .. });
@@ -270,6 +270,7 @@ impl Deals {
                 let mine = self.all_sellable(jobs, town, port, who);
                 self.works.melt(jobs, port, &mine, ctx, who, &method, &items)?;
             }
+            DealAsk::Tend { id, hotter } => self.works.tend(jobs, here(town, who)?, ctx, who, id, hotter)?,
             DealAsk::Pour { id, aboard } => self.works.pour(jobs, town, here(town, who)?, ctx, who, id, aboard)?,
             DealAsk::Buy { good, crates, at_most, aboard } => self.buy(jobs, town, ctx, who, &good, crates, at_most, aboard)?,
             DealAsk::Sell { items, at_least } => self.sell(jobs, town, ctx, who, &items, at_least)?,
@@ -310,7 +311,7 @@ impl Deals {
                 self.at_site(town, who, site.as_deref())?;
                 jobs.cancel_order(ctx, who, id)?;
             }
-            DealAsk::Post(form) => self.post(jobs, ctx, who, form)?,
+            DealAsk::Post(form) => self.post(jobs, town, ctx, who, form)?,
             DealAsk::Unpost { id } => drop(jobs.unpost(ctx, who, id)?),
             DealAsk::Sign { id } => drop(jobs.sign(ctx, who, id, 1, &[])?),
             DealAsk::Pay { to, amount } => {
@@ -338,7 +339,7 @@ impl Deals {
             self.dirty.insert(who);
         }
     }
-    fn name(&self, who: AccountId) -> String {
+    pub(crate) fn name(&self, who: AccountId) -> String {
         self.traders.get(&who).map_or_else(String::new, |t| t.name.clone())
     }
 
@@ -586,10 +587,15 @@ impl Deals {
 
     // Contracts
 
-    fn post<S: Storage>(&mut self, jobs: &mut Jobs<S>, ctx: Ctx, who: AccountId, mut f: ContractForm) -> Result<(), JobError> {
+    fn post<S: Storage>(&mut self, jobs: &mut Jobs<S>, town: &impl Town, ctx: Ctx, who: AccountId, mut f: ContractForm) -> Result<(), JobError> {
         if let (true, Some(first)) = (f.from.is_empty(), f.crates.first()) {
             let Some(Place::Site(at)) = jobs.ledger().holder(*first).map(|h| &h.place) else { return Err(Refusal::TooFar.into()) };
             f.from.clone_from(at);
+        }
+        if f.kind == GUARD {
+            // It is about a person, not a place. It is posted where they are.
+            f.from = here(town, who)?.freight.into();
+            f.to.clone_from(&f.from);
         }
         let built = |s: &str| jobs.content().spots.contains_key(s);
         if !CHECKED.contains(&f.kind.as_str()) || !built(&f.from) || !built(&f.to) {

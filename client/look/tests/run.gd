@@ -110,6 +110,18 @@ func _in_the_world() -> void:
 		await _frames(3)
 		ok(not env.volumetric_fog_enabled and not env.fog_enabled, level + ": no air in space")
 		ok(sun.directional_shadow_max_distance == Look.SUN_FAR[Quality.level("shadows")], level + ": the Sun's shadows reach as far as the level says")
+		cam.position = Vector3(0.0, 4.0, 9000.0)
+		var tern := ShipModel.create("tern")
+		tern.position = cam.position + Vector3(0.0, 0.0, -30.0)
+		root.add_child(tern)
+		await _frames(3)
+		ok(absf(look.sun_reach(cam.position) - 54.0) < 0.1, level + ": alone in space the Sun's shadows reach over the ship: %s" % look.sun_reach(cam.position))
+		look._reach_shadows(54.0, 0.001)
+		ok(sun.directional_shadow_max_distance < 60.0 and sun.directional_shadow_split_1 == Look.SHIP_SPLITS[0], level + ": and its steps are even")
+		tern.free()
+		cam.position = Vector3(0.0, 4.0, 5000.0)
+		await _frames(1)
+		ok(sun.directional_shadow_max_distance == Look.SUN_FAR[Quality.level("shadows")], level + ": far again at once without it")
 	for c: float in clear:
 		ok(absf(c - clear[0]) < 0.01, "the air hides as much at every level: %s" % [clear])
 

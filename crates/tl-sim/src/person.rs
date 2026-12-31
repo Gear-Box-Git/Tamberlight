@@ -79,6 +79,8 @@ const STEP: f64 = 0.42;
 const OUT: f64 = 0.4;
 /// Walls and doorways are no thicker than this.
 const SILL: f64 = 1.0;
+/// The walls of a cockpit can be this far inside the box of its room, metres.
+const EDGE: f64 = 0.5;
 /// Someone who has jumped, or stands on something, is no higher than this over the deck.
 const DECK: f64 = 2.5;
 
@@ -362,7 +364,7 @@ impl Around<'_> {
             let Some(ship) = self.ship(id) else { return };
             // The step over the sill, not the lamp above it, decides.
             // Builders leave wide walls between rooms, so whoever is still on a deck is still aboard.
-            if cabin(ship.model).is_none_or(|c| inside(c, s.pos + DVec3::Y * 0.1, OUT) || c.deck_under(s.pos).is_some_and(|y| s.pos.y - y < DECK)) {
+            if cabin(ship.model).is_none_or(|c| inside(c, s.pos + DVec3::Y * 0.1, OUT) || c.deck_under(s.pos).is_some_and(|y| s.pos.y - y < DECK) || c.between_rooms(ship.doors, s.pos)) {
                 return;
             }
             leave(s, &before(ship));
@@ -416,7 +418,9 @@ impl Around<'_> {
             let on_deck = || (!floats || c.past_door(ship.doors, middle)) && inside(c, at + DVec3::Y * 0.1, SILL) && c.deck_under(at + DVec3::Y * 0.1).is_some_and(|y| at.y - y < 0.2);
             // Or between a station's port and a door that is set back from it.
             let on_lip = || ship.docked().is_some_and(|d| c.docks.iter().any(|k| k.door == d && k.on_lip(at)));
-            if inside(c, at + DVec3::Y * 0.1, 0.0) || on_deck() || on_lip() {
+            // Some decks go on past the walls, where someone can stand against the outside of them.
+            let well_in = || inside(c, at + DVec3::Y * 0.1, -EDGE);
+            if well_in() || (floats || c.by_way_in(at)) && (inside(c, at + DVec3::Y * 0.1, 0.0) || on_deck()) || on_lip() {
                 enter(s, &p, &v, FrameId::Interior(ship.id));
                 return true;
             }
@@ -595,7 +599,7 @@ impl Around<'_> {
             if let Some(c) = cabin(ship.model) {
                 out.air_density *= ship.air.map_or(1.0, |a| a.pressure(c, s.pos));
                 let all = open.then(|| c.all_open());
-                let close = c.solid_docked(all.as_ref().unwrap_or(ship.doors), ship.docked()).filter(|b| b.at.distance(mid) < reach + b.half.length());
+                let close = c.solid_near(all.as_ref().unwrap_or(ship.doors), ship.docked(), mid, reach);
                 out.solids.extend(close.map(|b| solid(&b, DVec3::ZERO)));
             }
             out.solids.extend(self.crates_near(s.frame, mid, reach));
@@ -663,7 +667,7 @@ impl Around<'_> {
         for (ship, p, v) in ships {
             let Some(c) = cabin(ship.model) else { continue };
             let local = p.rot.inverse() * (mid - p.pos);
-            let close = c.solid_docked(ship.doors, ship.docked()).filter(|b| b.at.distance(local) < reach + b.half.length());
+            let close = c.solid_near(ship.doors, ship.docked(), local, reach);
             out.solids.extend(close.map(|b| Solid { centre: p.pos + p.rot * b.at, half: b.half, rot: p.rot * b.rot, vel: v.linear + (p.rot * v.angular).cross(p.rot * b.at) }));
             // On the ground people walk up ramps between the wings and the hull, where pieces are too rough.
             if env.gravity.length() < WEIGHTLESS && !c.in_doorway(ship.doors, local) {
