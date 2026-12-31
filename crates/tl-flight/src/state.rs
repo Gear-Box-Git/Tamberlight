@@ -99,6 +99,9 @@ pub struct LandingTarget {
     pub up: DVec3,
     /// Which way the nose should point when down.
     pub heading: DVec3,
+    /// Height above the pad that clears everything round it, metres. See `auto::clearance`.
+    #[serde(default)]
+    pub clearance: f64,
 }
 
 /// Numbers worked out by the last `step`, for the HUD, sound and tests.
@@ -210,6 +213,11 @@ impl ShipState {
 }
 
 impl LandingTarget {
+    /// A pad with nothing tall round it.
+    pub fn open(pos: DVec3, up: DVec3, heading: DVec3) -> Self {
+        Self { pos, up, heading, clearance: 0.0 }
+    }
+
     /// The attitude of a ship standing on the pad.
     pub fn attitude(&self) -> DQuat {
         level(self.heading, self.up)

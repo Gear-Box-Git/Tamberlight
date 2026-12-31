@@ -1,0 +1,13 @@
+[package]
+name = "tl-law"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+ron.workspace = true
+serde.workspace = true
+tl-core.workspace = true
+tl-ledger.workspace = true
+
+[dev-dependencies]
+ron = { workspace = true, features = ["integer128"] }

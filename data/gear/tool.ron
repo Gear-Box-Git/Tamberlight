@@ -1,0 +1,29 @@
+// The Dray & Sons hand tool: one body, six heads (GUN-014).
+//
+// opens   the job a head arrives with. None means it works from the first day.
+// range   metres from the nozzle.
+// swap    seconds to turn the drum one place.
+(
+    id: "dray_hand_tool",
+    name: "Hand tool",
+    weight_g: 1450,
+    swap: 0.35,
+    // Charge is in units. Heads spend it per second of use; a ship or bench socket refills it.
+    cell: 600.0,
+    recharge: 12.0,
+    filler: 20,
+    heads: [
+        (kind: Beam, name: "Beam", line: "Lifts and steers loose things", opens: None, range: 4.0, drain: 1.5,
+         work: Beam(force: 1500.0, mass_1g: 140.0, mass_0g: 2500.0, speed: 2.5)),
+        (kind: Patch, name: "Patch", line: "Seals torn suits and small holes", opens: None, range: 1.5, drain: 1.0,
+         work: Patch(suit_s: 10.0, hull_s: 14.0, filler_suit: 1, filler_hull: 3)),
+        (kind: Scan, name: "Scan", line: "Reads what a thing is and what is wrong with it", opens: None, range: 30.0, drain: 2.0,
+         work: Scan(sweep_s: 1.6)),
+        (kind: Cutter, name: "Cutter", line: "Opens panels and frees plates", opens: Some(Salvage), range: 1.0, drain: 4.0,
+         work: Cutter(mm_per_s: 18.0)),
+        (kind: Drill, name: "Drill", line: "Takes samples and small ore", opens: Some(Mining), range: 1.2, drain: 5.0,
+         work: Drill(kg_per_s: 0.35)),
+        (kind: Med, name: "Med", line: "Closes wounds, slowly", opens: Some(Medical), range: 1.5, drain: 3.0,
+         work: Med(health_per_s: 6.0)),
+    ],
+)

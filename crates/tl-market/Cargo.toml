@@ -1,0 +1,10 @@
+[package]
+name = "tl-market"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+ron.workspace = true
+serde.workspace = true
+tl-core.workspace = true
+tl-ledger.workspace = true
