@@ -118,6 +118,10 @@ func _base(id: int, kind: Dictionary) -> void:
 	site.show_modules(kind["modules"])
 
 
+func has_helmet_on(id: int) -> bool:
+	return _helmets.get(id, false)
+
+
 ## The node in `nodes` is the floor they stand on; the person moves over it.
 func _person(id: int) -> void:
 	var floor_node := Node3D.new()
