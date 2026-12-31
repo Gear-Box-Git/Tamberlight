@@ -401,7 +401,7 @@ def cabin(ship):
 
 def cockpit(ship):
     ins, a, b, f = ship.inside, COCKPIT, DASH, STEP
-    step = 19.72
+    step = 19.82                                                        # far enough in that your head clears the door frame
     ins.join(rooms.floor(HULL, a, step, FLOOR, .11, "grate")).join(rooms.floor(HULL, step, b, f, .10, "grate"))
     ins.join(P.box(3.5, .04, f-FLOOR, "composite", 0, (0, y(step), (f+FLOOR)/2-.01))).join(P.box(3.4, .06, .03, V.LINEP, 0, (0, y(step), f)))
     ship.room("cockpit", "Cockpit", (-1.1, y(a), FLOOR), (1.1, y(b), CEIL), 0)
@@ -416,12 +416,12 @@ def cockpit(ship):
     # close the space between the dash and the front of the glass, or the pilot sees into the nose
     ins.join(rooms.floor(HULL, 21.7, 23.4, .02, .05, "composite", step=.25))
     V.nose_wall(ship, HULL, CANOPY[1]-.015, -.02)
-    ys, up, X = y(20.62), .66, .56
+    ys, up, X = y(20.62), .66, .62                                      # 70 cm between the seats to climb in
     for sg, name, role in ((-1, "seat_pilot", "pilot"), (1, "seat_crew", "engineer")):
         x = sg*X
         ins.join(P.box(.52, .74, up, "composite", .015, (x, ys-.04, f+up/2)))
         ins.join(V.tub_seat().at(x, ys, f+up))
-        ship.solid((x, ys-.1, f+.45), (.56, .9, .9), kind="furniture")
+        ship.solid((x, ys-.1, f+.45), (.54, .9, .9), kind="furniture")
         ship.seat(name, (x, ys, f+up+.36), (x, ys+.02, f+up+1.12), role)
         for t in (-1, 1):
             ins.join(P.box(.12, .03, .2, V.TITAN, .008).turned("x", 25).at(x+t*.13, y(21.72), f+.36))

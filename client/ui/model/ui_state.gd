@@ -11,6 +11,8 @@ signal notice(text: String, tone: String)
 ## "menu", "foot" or "pilot"
 var context := "menu"
 var connected := false
+## Playing alone, in a world that stops when we leave it.
+var solo := false
 ## The connection dropped and is being retried. Everything else keeps its last value meanwhile.
 var retrying := false
 var ping_ms := 0
