@@ -153,21 +153,21 @@ def blister():
         return m
     z, r = np.array([b for _, b in prof[:-2]]), np.array([a for a, _ in prof[:-2]])
     at = lambda t, h, up=.004: ((np.interp(h, z, r)+up)*math.cos(t), (np.interp(h, z, r)+up)*math.sin(t), h)
-    gap, corner = pal("#1D1B18", .8), np.linspace(0, 2*math.pi, 21)
-    stops = [-.90, -.62, -.25, 0, .2, .38, .47]
+    gap, corner = pal("#1D1B18", .8), np.linspace(math.pi*.9, 2.1*math.pi, 13)   # the half that stands out of the wing
+    step, stops = corner[1]-corner[0], [-.90, -.62, -.25, 0, .2, .38, .47]
     for h in (-.62, 0, .38):                                               # panel gaps round it, following its flat sides
         for t0, t1 in zip(corner, corner[1:]):
             m.add([at(t0, h-.0016), at(t1, h-.0016), at(t1, h+.0016), at(t0, h+.0016)], [(0, 1, 2, 3)], gap)
-    for t in corner[[1, 4, 6, 9, 11, 14, 16, 19]]:                         # and along it
+    for t in corner[[2, 4, 8, 10]]:                         # and along it
         for h0, h1 in zip(stops, stops[1:]):
             m.add([at(t-.006, h0), at(t+.006, h0), at(t+.006, h1), at(t-.006, h1)], [(0, 1, 2, 3)], gap)
     for h in (-.60, -.02, .02, .36, .40):                                  # screws, as flat dots because the cover is stretched
-        for t in (corner[:-1, None]+np.array([.08, .157, .234])).ravel():
-            c0 = corner[int(t/corner[1])]
-            f = (t-c0)/corner[1]
-            p, q = np.array(at(c0, h, .005)), np.array(at(c0+corner[1], h, .005))
+        for t in (corner[:-1, None]+np.array([.08, .234])).ravel():
+            c0 = corner[int((t-corner[0])/step)]
+            f = (t-c0)/step
+            p, q = np.array(at(c0, h, .005)), np.array(at(c0+step, h, .005))
             o, u = p+(q-p)*f, (q-p)/np.linalg.norm(q-p)
-            m.add([o+u*.016*math.cos(k)+np.array([0, 0, .0042*math.sin(k)]) for k in np.linspace(0, 2*math.pi, 6, endpoint=False)], [tuple(range(6))], STEEL)
+            m.add([o+u*.016*math.cos(k)+np.array([0, 0, .0042*math.sin(k)]) for k in np.linspace(0, 2*math.pi, 4, endpoint=False)], [(0, 1, 2, 3)], STEEL)
     m.join(P.box(1.12, .50, .008, STEEL, 0, (0, -.40, .507))).join(P.box(1.04, .42, .004, "throat", 0, (0, -.40, .5125)))   # air inlet in the blunt end
     for u in np.linspace(.23, .57, 5):
         m.join(P.box(1.04, .035, .012, STEEL, 0, (0, -u, .514)))
@@ -223,9 +223,9 @@ def wing(ship, art, side):
         m.join(open_bay(s0, s1, x0, x1, bot, -2.02, .05))
         sm = (s0+s1)/2
         if sm > 20:                                                        # blister that houses the bells
-            m.join(blister().moved(chain(T((x0+x1)/2, Y(sm), -2.16), np.diag([.50, 1.9, .36, 1]), rot("x", -90))))
+            m.join(blister().moved(chain(T((x0+x1)/2, Y(sm-.12), -2.16), np.diag([.50, 1.9, .36, 1]), rot("x", -90))))
         for k in (-.6, 0, .6):
-            m.join(P.bell(.26, .34, hoops=3, n=24).at((x0+x1)/2, Y(sm+k), -2.46))
+            m.join(P.bell(.26, .34, hoops=3, n=20).at((x0+x1)/2, Y(sm+k), -2.46))
     s0, s1, x0, x1 = GEAR_BAY
     m.join(open_bay(s0, s1, x0, x1, bot, -1.1))
     if fine():                                                             # pipes and ribs in the bay

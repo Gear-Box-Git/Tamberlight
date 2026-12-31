@@ -430,6 +430,8 @@ def docks(ship, dock, hull):
         ship.moves(p, f"door_dock_{side}", slide=1.45, axis="y")
         ship.door(f"door_dock_{side}", (sd*(x-.22), Y(DOCK_S), F3), (w, 2.1), ("dock", "outside"), True, seconds=2.5)
         ship.solid((sd*(x-.22), Y(DOCK_S), F3+1.05), (.12, w, 2.1), door=f"door_dock_{side}")
+        ship.moves(p, f"dock_{side}", slide=1.45, axis="y")
+        ship.dock(side, (sd*(x+.42), Y(DOCK_S), F3), (sd, 0, 0), (w, 2.1), f"door_dock_{side}", f"dock_{side}", seconds=3)
         c = ship.part(f"collar_{side}", (sd*x, Y(DOCK_S), F3+1.05))
         a, b = P.rounded(3.0, 3.0, .7), P.rounded(2.3, 2.5, .45)
         m = P.ring(a, b, -.25, .3, GREY).join(P.ring(P.rounded(2.9, 2.9, .7), P.rounded(2.5, 2.6, .5), .3, .42, BLACK))
