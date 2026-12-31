@@ -11,7 +11,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, rx, ry, rz
 from ..kit.place import Place
-from ..kits.ostrell import _bars, H, KIT as OSTRELL, TALL, armour, bx, mc, mouth, on_quad, plate, quad_frame, sl, slits, teeth
+from ..kits.ostrell import _bars, H, KIT as OSTRELL, KNEE, LEAN, TALL, armour, bx, mc, mouth, on_quad, plate, quad_frame, sl, slits, teeth
 from ..kits.station import KIT as STATION
 from ..ostrell.common import bxbeam, cut, door, lift, ring, room, side, sign
 
@@ -75,7 +75,7 @@ def hull(p):
             if not real:
                 p.light(at + R @ np.array([0, 9, -5]), "#F6E6CC", 7, 24, far=700)
         armour(m, cut(q, (x + L / 2) / L, 1, t0, t1), g, solid=2.0)
-    m.collide((MW, 0.4, 4.4), (0, -0.2, -77.2))
+    m.collide((MW, 0.4, 5.7), (0, -0.2, -77.85))
     # the three steps
     for i in range(8):
         q = side(BAND, SLOPE, i)
@@ -367,6 +367,7 @@ def command(p):
     for s in (-1, 1):  # flat infill beside the lift door
         sl(m, "grey", *sorted((s * 2, s * 4)), y, y + H, 1.6, 1.66, solid=False)
         m.collide((2, H, 0.3), (s * 3, y + H / 2, 1.75))
+        plate(m, "grey", [(0, KNEE), (0, H), (LEAN + 0.1, H)], 0.1, (s * 4.0, y, 1.6), ry(90))  # shuts the wedge beside the leaning wall
     # window wall and the deep armoured slit
     a, b, hw = SLIT
     sl(m, "mid", -12, 12, y, a, z0 - 0.3, z0, bevel=0.02, solid=True)
@@ -388,7 +389,8 @@ def command(p):
         m.box("yellow", (0.08, 0.01, 4), (s * 3.54, y + 0.182, -4.6), bevel=0)
         for zz in (-6.5, -4.6, -2.7):
             m.rod("orange", (s * 3.5, y + 0.18, zz), (s * 3.5, y + 1.15, zz), 0.022, seg=8)
-        m.rod("orange", (s * 3.5, y + 1.15, -6.5), (s * 3.5, y + 1.15, -2.7), 0.024, seg=8, caps=True)
+        for h in (0.68, 1.15):
+            m.rod("orange", (s * 3.5, y + h, -6.52), (s * 3.5, y + h, -2.68), 0.024, seg=8, caps=True)
         m.collide((0.08, 1.0, 3.9), (s * 3.5, y + 0.68, -4.6))
     p.own_mesh("command_room", m)
     for x, k in ((-8.4, "_b"), (-5.2, ""), (-2.0, "_c"), (2.0, ""), (5.2, "_b"), (8.4, "_c")):

@@ -4,7 +4,7 @@ Put it on Oru at lat 35.304, lon -16.377, y = 0 set 1.4 m above the ground there
 """
 import numpy as np
 
-from ..kit.mesh import Mesh, catenary, rx, ry
+from ..kit.mesh import Mesh, align_y, catenary, rx, ry
 from ..kit.place import Place
 from ..kits.ostrell import H, KIT as OSTRELL, KNEE, LEAN, TALL, armour, bx, mc, plate
 from ..kits.station import KIT as STATION
@@ -31,7 +31,7 @@ def build():
     bxrim(m, -6.5, 6.5, -6.9, 6.9, 4.6)
     for y in (0, Y):  # close the wedge between the flat lift wall and the leaning walls beside it
         for s in (-1, 1):
-            plate(m, "cream", [(0, KNEE), (0, H), (LEAN + 0.1, H)], 0.1, (s * 2.0, y, 1.6), ry(90))
+            plate(m, "grey", [(0, KNEE), (0, H), (LEAN + 0.1, H)], 0.1, (s * 2.0, y, 1.6), ry(90))
     # watch room, glass on three sides
     room(p, -6, 6, -10.4, 1.6, Y, doors=(("w", 2), ("e", 2)),
          special={**{("n", i): "ob_wall_window" for i in range(3)}, **{(s, i): "ob_wall_window" for s in "we" for i in (0, 1)}, ("s", 1): None})
@@ -69,11 +69,9 @@ def build():
             foot, top = np.array([sx * 11.5, -1, sz * 11.5 + cz]), np.array([sx * 6.2, Y - 0.5, sz * 6.2 + cz])
             m.beam(mat, foot, top, 1.5, 1.5, color=c)
             m.beam(mc("grey")[0], foot + [0, 0.8, 0], foot + (top - foot) * 0.22, 2.0, 2.0, color=mc("grey")[1])
-            bx(m, "belly", (3.6, 1.6, 3.6), foot + [0, 0.5, 0], bevel=0.2)
-            for j in range(7):  # each leg solid in short steps
-                a, b = foot + (top - foot) * j / 7, foot + (top - foot) * (j + 1) / 7
-                w = 1.9 if j else 2.8
-                m.collide((w, abs(b[1] - a[1]), w), (a + b) / 2)
+            bx(m, "belly", (3.6, 1.6, 3.6), foot + [0, 0.5, 0], bevel=0.03)
+            L, q = np.linalg.norm(top - foot), align_y(top - foot)
+            m.collide((1.6, L, 1.6), (foot + top) / 2, q).collide((2.1, L * 0.24, 2.1), foot + (top - foot) * 0.12, q).collide((3.6, 1.6, 3.6), foot + [0, 0.5, 0])
             out = np.array([sx * 19.0, 0, sz * 13 + (0 if sz > 0 else 7)])
             m.tube("steel_dark", catenary(out, [sx * 9.5, Y - 0.5, sz * 9.5 + cz], 0.6, 8), 0.05, 12)
             bx(m, "mid", (1, 0.7, 1), out + UP * 0.35, bevel=0.1, solid=True)

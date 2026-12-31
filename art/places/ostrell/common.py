@@ -85,10 +85,10 @@ def lift(p, z, CY, name, seconds, low, high):
     for s in (-1, 1):
         m.box("steel", (0.12, top, 0.16), (s * 0.9, top / 2 - 0.3, z + r - 0.08), bevel=0)
     for y in (0, CY):  # sills between the doorways and the platform
-        sl(m, "deck", -r, r, y - 0.3, y, z - 2.25, z - 1.75, bevel=0, solid=True)
+        sl(m, "deck", -r, r, y - 0.3, y, z - 2.305, z - 1.745, bevel=0, solid=True)
     for y, h in ((0, H + 0.02), (CY, H + 0.62)):  # the shaft side of each doorway, so that nobody looks past the door
         w, dh = DOOR
-        plate(m, "mid", [(-2.1, 0), (2.1, 0), (2.1, h), (-2.1, h)], 0.12, (0, y, z - 2.12), holes=[[(a, max(b, 0.001)) for a, b in oct_door(w + 0.02, dh + 0.01)]])
+        plate(m, "mid", [(-2.1, 0), (2.1, 0), (2.1, h), (-2.1, h)], 0.127, (0, y, z - 2.12), holes=[[(a, max(b, 0.001)) for a, b in oct_door(w + 0.02, dh + 0.01)]])
         rim = oct_door(w + 0.16, dh + 0.08, 0.3)
         hole = oct_door(w + 0.02, dh + 0.01)
         plate(m, "orange", [rim[0], hole[0], *hole[:1:-1], hole[1], *rim[1:]], 0.02, (0, y, z - 2.0))
@@ -97,7 +97,7 @@ def lift(p, z, CY, name, seconds, low, high):
         m.collide((1.4, h - dh, 0.12), (0, y + (h + dh) / 2, z - 2.06))
     p.own_mesh("shaft", m)
     d = Mesh()
-    sl(d, "deck", -1.74, 1.74, -0.2, 0, -1.74, 1.74, bevel=0.02)
+    sl(d, "deck", -1.74, 1.74, -0.2, 0, -1.74, 1.74, bevel=0)
     d.collide((3.56, 0.2, 3.56), (0, -0.1, 0))
     for i in range(12):
         sl(d, "yellow" if i % 2 else "black", -1.74 + 0.29 * i, -1.45 + 0.29 * i, 0, 0.004, -1.72, -1.52, bevel=0)
@@ -208,7 +208,7 @@ def ramp(m, x, z, yaw, w=5.0, drop=4.0, run=16.0, mat="concrete", color=0.8):
     a = np.arctan2(drop, run)
     q = ry(yaw) @ rx(-np.degrees(a))
     size, at = (w, 0.6, np.hypot(run, drop)), np.array([x, -0.01, z]) + q @ np.array([0, -0.3, -np.hypot(run, drop) / 2])
-    m.box(mat, size, at, q, bevel=0, color=color)
+    m.box(mat, (w + 0.08, *size[1:]), at, q, bevel=0, color=color)
     m.collide(size, at, q)
 
 

@@ -137,10 +137,8 @@ def tag(m, n, at, rot=I3, scale=1.0, holder=True, prints="ostrell"):
     w, h = paper.size(prints, sheet)
     q = Mesh()
     if holder:
-        q.box("steel_satin", (w * scale + 0.014, h * scale + 0.012, 0.003), (0, 0, 0.0015), bevel=0, skip="-z")
-        for s in (-1, 1):  # lips the card slides behind
-            q.box("steel_satin", (0.008, h * scale + 0.012, 0.004), (s * (w * scale / 2 + 0.002), 0, 0.0045), bevel=0, skip="-z")
-    q.printed(prints, sheet, at=(0, 0, 0.0032 if holder else 0.0), hold="flat", shadow=False, scale=scale)
+        q.box("steel_satin", (w * scale + 0.014, h * scale + 0.012, 0.007), (0, 0, 0), bevel=0, skip="-z")
+    q.printed(prints, sheet, at=(0, 0, 0.0035 if holder else 0.0), hold="flat", shadow=False, scale=scale)
     return m.merge(q, at, rot)
 
 

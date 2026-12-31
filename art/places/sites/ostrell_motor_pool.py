@@ -53,9 +53,10 @@ def build():
         bx(m, "mid", (2 * X + 1.7, 0.2, 0.86), r @ np.array([0, W + 0.02, Z + 0.01]), r, bevel=0.03)  # coping over the double wall
         for s in (-1, 1):  # corner posts
             m.beam(mc("mid")[0], (s * (X + 1.05), -2, e * (Z + 0.05)), (s * (X + 0.15), W + 0.1, e * (Z + 0.05)), 0.9, 0.9, color=mc("mid")[1])
+            m.collide((1.5, W + 2, 0.9), (s * (X + 0.6), W / 2 - 1, e * (Z + 0.05)))
         for x in ls:
             for s in (-1, 1):
-                bx(m, "yellow", (0.35, LH, 1.0), r @ np.array([x + s * (LW + 0.1), LH / 2, Z + 0.2]), r, bevel=0.04, solid=True)
+                bx(m, "yellow", (0.35, LH, 1.25), r @ np.array([x + s * (LW + 0.1), LH / 2, Z + 0.1]), r, bevel=0.04, solid=True)
             bx(m, "yellow", (2 * LW + 0.5, 0.35, 1.0), r @ np.array([x, LH + 0.1, Z + 0.2]), r, bevel=0.04)
         bx(m, "belly", (10.2, 1.35, 0.3), r @ np.array([0, LH + 0.87, Z + 0.465]), r, bevel=0.03)
         m.text("paint_white", "MOTOR POOL 3", 0.85, r @ np.array([0, LH + 0.45, Z + 0.614]), r, depth=0.03, track=0.1)
@@ -66,7 +67,7 @@ def build():
                 bx(d, "grey" if j % 2 else "mid", (2 * LW, 0.47, 0.16), (0, 0.25 + 0.5 * j, 0), bevel=0.03)
             for j in range(9):
                 bx(d, "yellow" if j % 2 else "black", (1.0, 0.24, 0.02), (-LW + 0.5 + j, 0.3, e * 0.09), bevel=0)
-            bx(d, "belly", (2 * LW, LH - 0.04, 0.06), (0, LH / 2 + 0.01, 0), bevel=0)  # the slats overlap: no daylight between them
+            bx(d, "belly", (2 * LW + 0.2, LH - 0.04, 0.06), (0, LH / 2 + 0.01, 0), bevel=0)  # the slats overlap: no daylight between them
             d.collide((2 * LW, LH, 0.2), (0, LH / 2, 0))
             p.moving(f"bay_{side}_{i + 1}", "bay", d, (x, 0, e * (Z - 0.3)), (0, LH - 0.1, 0), 4.0, radius=3.0, use_at=(x + (LW + 1.0) * (1 if i == 0 else -1), 0, e * (Z - 2.2)))
     # sawtooth roof: five steep glazed faces to the north, long armoured backs

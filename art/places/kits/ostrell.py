@@ -152,9 +152,10 @@ def armour(m, q, g, course=2.6, wide=(2.6, 7.0), thick=(0.1, 0.42), tone=(0.5, 0
     if P:
         m.add(mat, P, N, U, I, np.array(C))
     if solid:
+        e = min(0.5 * (thick[0] + thick[1]), 0.2)  # as far out as most plates stand
         for i in range(3):
             w = np.linalg.norm(on_quad(q, 1, (i + 0.5) / 3) - on_quad(q, 0, (i + 0.5) / 3))
-            m.collide((w, height / 3, solid), on_quad(q, 0.5, (i + 0.5) / 3) - n * solid / 2, R)
+            m.collide((w, height / 3, solid + e), on_quad(q, 0.5, (i + 0.5) / 3) + n * (e - solid) / 2, R)
     return m
 
 
@@ -179,7 +180,7 @@ def mouth(m, w, h, depth, open_back=False):
         for y in (-0.1, h + 0.1):
             m.box("lamp_red" if s > 0 else "lamp_cool", (0.4, 0.4, 0.3), (s * (w / 2 + 0.45), y, 0.85), bevel=0)
     sl(m, "grey", -w / 2, w / 2, h, h + 0.9, -0.6, 0.75, bevel=0.12)
-    sl(m, "grey", -w / 2, w / 2, -0.9, -0.02, -0.6, 0.75, bevel=0.12)
+    sl(m, "grey", -w / 2, w / 2, -0.9, -0.004, -0.6, 0.75, bevel=0.02)
     n = max(4, round(w / 1.6))
     for i in range(n):
         sl(m, "yellow" if i % 2 else "belly", -w / 2 + w * i / n, -w / 2 + w * (i + 1) / n, -0.55, -0.15, 0.75, 0.78, bevel=0)
@@ -228,7 +229,7 @@ def lean_wall(m, x0, x1, low="mid", high="sage"):
     w, cx, length = x1 - x0, (x0 + x1) / 2, math.hypot(H - KNEE, LEAN)
     n = max(1, round(w / 2))
     sl(m, "belly", x0 - 0.12, x1 + 0.12, 0, KNEE + 0.03, -0.14, -0.042, bevel=0)  # runs on a little, to shut the corners of a room
-    bx(m, "belly", (w + 0.03, length + 0.1, 0.06), [cx, *_lean((H + KNEE) / 2, -0.076)[1:]], rx(SLOPE), bevel=0)
+    bx(m, "belly", (w + 0.2, length + 0.1, 0.06), [cx, *_lean((H + KNEE) / 2, -0.076)[1:]], rx(SLOPE), bevel=0)
     for i in range(n):
         x = x0 + w * (i + 0.5) / n
         bx(m, low, (w / n - 0.02, KNEE - 0.2, 0.05), (x, KNEE / 2 + 0.08, -0.025))
@@ -1319,8 +1320,8 @@ def ob_p_scan_gate(m):
             for sx in (-1, 1):
                 O.latch(m, (x + sx * 0.2, 1.08, s * 0.326), q)
             O.gauge(m, (x * 0.96, 1.42, s * 0.31), 0 if s > 0 else 180, 0.06, 0.4 + 0.1 * np.sign(x), "KV")
-        bx(m, "yellow", (0.23, 0.12, 0.006), (-0.865, 0.1, f + s * 0.002), bevel=0)
-        bx(m, "yellow", (0.23, 0.12, 0.006), (0.865, 0.1, f + s * 0.002), bevel=0)
+        bx(m, "yellow", (0.23, 0.12, 0.01), (-0.865, 0.1, f + s * 0.002), bevel=0)
+        bx(m, "yellow", (0.23, 0.12, 0.01), (0.865, 0.1, f + s * 0.002), bevel=0)
     for x in (-1, 1):
         for y in (0.4, 0.9, 1.4, 1.9):  # scan bars let into the jambs
             bx(m, "black", (0.012, 0.09, 0.5), (x * 0.746, y, 0), bevel=0)
@@ -1475,7 +1476,7 @@ def ob_p_repair(m):
         o = [(-k / 2, 0), (k / 2, 0), (k / 2, h - 0.2), (k / 2 - 0.2, h), (-k / 2, h)]
         plate(m, ("grey", "mid", "grey", "sage")[i], o, 0.035, (1.95, 0.117, -0.46 + 0.24 * i), rx(-6), holes=[[(k / 2 - 0.45, h - 0.4), (k / 2 - 0.25, h - 0.4), (k / 2 - 0.25, h - 0.3), (k / 2 - 0.45, h - 0.3)]] if i % 2 else ())
     m.text("paint_white", "HULL PLATE", 0.09, (1.95, 0.02, 0.5005), depth=0.002)
-    m.collide((2, 1.2, 2), (0, 0.6, 0)).collide((0.8, 3.4, 1.2), (0, 2.6, -0.2)).collide((1.8, 1.9, 1.2), (1.95, 0.95, -0.1))
+    m.collide((1.9, 0.5, 1.9), (0, 0.25, 0)).collide((1.2, 1.2, 1.2), (0, 0.6, 0)).collide((0.8, 3.4, 1.2), (0, 2.6, -0.2)).collide((1.8, 1.9, 1.2), (1.95, 0.95, -0.1))
 
 
 @piece(far=120)
@@ -1667,9 +1668,7 @@ def ob_p_generator(m):
     plate(m, "sage", [(-0.62, 0.18), (0.66, 0.18), (0.66, 1.2), (0.38, 1.55), (-0.62, 1.55)], 2.3, (1.15, 0, 0), ry(-90))
     for s in (-1, 1):
         plate(m, "sage_dark", [(-0.65, 0.17), (0.69, 0.17), (0.69, 1.21), (0.4, 1.58), (-0.65, 1.58)], 0.04, (s * 1.16 + 0.02, 0, 0), ry(-90))
-        for k in range(8):
-            bx(m, "black", (0.004, 0.022, 0.8), (s * 1.181, 0.5 + 0.06 * k, 0), bevel=0)
-            bx(m, "sage_dark", (0.03, 0.008, 0.82), (s * 1.19, 0.515 + 0.06 * k, 0), rz(-s * 35), bevel=0)
+        O.louvres(m, (s * 1.18, 0.7, 0), ry(90 * s), 0.8, 8, 0.06, "wall_panel_dark", mc("sage_dark")[1])
         O.torus(m, "steel_satin", 0.05, 0.013, (s * 0.95, 1.6, -0.12), rx(90), 22, 7)
     for i in range(15):  # fins on the cooler
         bx(m, "steel_dark", (0.012, 0.2, 0.7), (-0.75 + 0.1 * i * 0.9, 1.65, -0.2), bevel=0)
@@ -1684,7 +1683,7 @@ def ob_p_generator(m):
     for i in range(5):  # breakers with a bar over them
         x = -0.92 + 0.13 * i
         bx(m, "steel_satin", (0.09, 0.12, 0.012), (x, 0.66, 0.69), bevel=0.002)
-        bx(m, "black", (0.024, 0.06, 0.004), (x, 0.66, 0.698), bevel=0)
+        bx(m, "black", (0.024, 0.06, 0.007), (x, 0.66, 0.698), bevel=0)
         bx(m, "red" if i == 3 else "black", (0.022, 0.03, 0.03), (x, 0.672 if i != 3 else 0.648, 0.71), bevel=0.003)
         m.box("lamp_amber" if i == 3 else "lamp_green", (0.016, 0.01, 0.004), (x, 0.745, 0.688), bevel=0, color=0.35)
     m.lathe("red", [(0.045, 0), (0.045, 0.02), (0.055, 0.026), (0.055, 0.045), (0.045, 0.052), (0, 0.053)], (-0.17, 0.64, 0.685), rx(90), seg=26)
@@ -1779,8 +1778,7 @@ def ob_p_heater(m):
         bx(m, "rubber", (0.05, 0.065, 0.34), (s * 0.36, 0.033, 0), bevel=0.012)
     O.pull(m, (0, 0.74, -0.04), 0.26, rx(-90))
     m.lathe("plastic", [(0.026, 0), (0.024, 0.02), (0, 0.021)], (0.3, 0.74, -0.03), seg=20, color=INK)
-    for k in range(5):
-        m.box("black", (0.6, 0.012, 0.002), (0, 0.5 + 0.035 * k, -0.203), bevel=0)
+    O.louvres(m, (0, 0.55, -0.2), ry(180), 0.6, 5, 0.035)
     m.tube("rubber", smooth_path([(-0.3, 0.12, -0.2), (-0.34, 0.03, -0.27), (-0.2, 0.012, -0.32), (0.05, 0.012, -0.3), (0.12, 0.012, -0.36), (0.12, -0.02, -0.38)], 5), 0.008, 8)
     m.cyl("steel_satin", 0.03, 0.008, (0.12, 0, -0.38), seg=18, bevel=0.002)
     m.collide((0.9, 0.75, 0.44), (0, 0.37, 0))
@@ -1861,8 +1859,7 @@ def ob_p_blower(m):
         for a in (0, 90):
             m.rod("steel_satin", np.array([0, y, 0.203]) + rz(a) @ np.array([-0.104, 0, 0]), np.array([0, y, 0.203]) + rz(a) @ np.array([0.104, 0, 0]), 0.004, seg=6)
     bx(m, "grey", (0.42, 0.34, 0.014), (0, 0.27, 0.194), bevel=0.005)
-    for k in range(6):
-        m.box("black", (0.3, 0.012, 0.002), (0, 0.18 + 0.026 * k, 0.202), bevel=0)
+    O.louvres(m, (0, 0.23, 0.2), I3, 0.3, 6, 0.028)
     for s in (-1, 1):
         O.latch(m, (s * 0.15, 0.4, 0.2))
         m.box("lamp_green", (0.012, 1.2, 0.004), (s * 0.19, 1.1, 0.191), bevel=0, color=0.4)
