@@ -1,0 +1,282 @@
+use crate::data::{Air, Body, Place, SystemData};
+use crate::noise::smoothstep;
+use crate::{ground, weather, Env, Environment};
+use glam::{DMat3, DQuat, DVec3};
+use std::f64::consts::TAU;
+use tl_core::{FrameId, Pose, Tick, Velocity, TICK_DT};
+
+/// Ids from `data/world/system.ron`.
+pub mod body {
+    pub const TAMBER: u16 = 0;
+    pub const ONDRA: u16 = 1;
+    pub const ORU: u16 = 2;
+    pub const SILL: u16 = 3;
+    pub const HALE: u16 = 4;
+    /// Hub and docking arms, which do not turn.
+    pub const CORRIN: u16 = 5;
+    /// The turning rim.
+    pub const CORRIN_RIM: u16 = 6;
+    pub const VANTRY: u16 = 7;
+}
+
+/// Where a body is before its own turning, and what it is carried by.
+#[derive(Clone, Copy)]
+struct Seat {
+    parent: Option<usize>,
+    pos: DVec3,
+    rot: DQuat,
+    /// Radians per second about its own +Y.
+    spin: f64,
+    phase: f64,
+}
+
+pub struct World {
+    data: SystemData,
+    seats: Vec<Seat>,
+}
+
+fn v((x, y, z): (f64, f64, f64)) -> DVec3 {
+    DVec3::new(x, y, z)
+}
+
+impl Default for World {
+    fn default() -> Self {
+        Self::tamber()
+    }
+}
+
+impl World {
+    /// The shipped system, built into the program.
+    pub fn tamber() -> Self {
+        Self::from_ron(include_str!("../../../data/world/system.ron")).expect("built-in world data is valid")
+    }
+
+    pub fn from_ron(text: &str) -> Result<Self, String> {
+        let options = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+        let data: SystemData = options.from_str(text).map_err(|e| e.to_string())?;
+        let mut seats: Vec<Seat> = Vec::new();
+        for (i, b) in data.bodies.iter().enumerate() {
+            if b.id as usize != i {
+                return Err(format!("{}: ids must count up from 0, expected {i}", b.name));
+            }
+            // Parents must come first, so a chain always ends.
+            let earlier = |id: u16| {
+                if (id as usize) < i { Ok(id as usize) } else { Err(format!("{}: body {id} must be listed first", b.name)) }
+            };
+            let (parent, pos, rot) = match b.place {
+                Place::Fixed { pos, pole } => (None, v(pos), DQuat::from_rotation_arc(DVec3::Y, v(pole).normalize())),
+                Place::Facing { pos, body } => {
+                    let to = seats[earlier(body)?].pos - v(pos);
+                    (None, v(pos), DQuat::from_rotation_arc(DVec3::Y, to.normalize()))
+                }
+                Place::On { body, pos } => (Some(earlier(body)?), v(pos), DQuat::IDENTITY),
+                Place::Ground { body, lat, lon, elevation, heading } => {
+                    let parent = earlier(body)?;
+                    let up = ground::direction(lat, lon);
+                    let (east, north) = ground::compass(up);
+                    let level = DQuat::from_mat3(&DMat3::from_cols(east, up, -north));
+                    let rot = level * DQuat::from_rotation_y(-heading.to_radians());
+                    (Some(parent), up * (data.bodies[parent].radius + elevation), rot)
+                }
+            };
+            let spin = if b.day > 0.0 { TAU / b.day } else { 0.0 };
+            seats.push(Seat { parent, pos, rot, spin, phase: b.phase.to_radians() });
+        }
+        for s in &data.storms {
+            if data.bodies.get(s.body as usize).is_none() {
+                return Err(format!("storm on unknown body {}", s.body));
+            }
+        }
+        Ok(Self { data, seats })
+    }
+
+    pub fn bodies(&self) -> &[Body] {
+        &self.data.bodies
+    }
+
+    pub fn body(&self, id: u16) -> Option<&Body> {
+        self.data.bodies.get(id as usize)
+    }
+
+    pub(crate) fn storms(&self) -> &[crate::data::Storm] {
+        &self.data.storms
+    }
+
+    /// Like [`Environment::body_pose`], for drawing between ticks.
+    pub fn body_pose_at(&self, id: u16, seconds: f64) -> Pose {
+        let mut pose = Pose { frame: FrameId::System, pos: DVec3::ZERO, rot: DQuat::IDENTITY };
+        let mut next = self.seats.get(id as usize);
+        while let Some(s) = next {
+            // Whole turns are dropped first, so long uptimes stay exact.
+            let turn = if s.spin > 0.0 { (seconds % (TAU / s.spin)) * s.spin } else { 0.0 };
+            let here = Pose { frame: FrameId::System, pos: s.pos, rot: s.rot * DQuat::from_rotation_y(turn + s.phase) };
+            pose = pose.out_of(&here);
+            next = s.parent.map(|p| &self.seats[p]);
+        }
+        pose
+    }
+
+    /// Velocity of a body's origin and its turning, in system axes.
+    pub fn body_velocity(&self, id: u16, tick: Tick) -> Velocity {
+        let mut total = Velocity::default();
+        let mut next = self.seats.get(id as usize).map(|s| (id, s));
+        let origin = self.body_pose(id, tick).pos;
+        while let Some((at, s)) = next {
+            let pose = self.body_pose(at, tick);
+            let turning = pose.up() * s.spin;
+            total.angular += turning;
+            total.linear += turning.cross(origin - pose.pos);
+            next = s.parent.map(|p| (p as u16, &self.seats[p]));
+        }
+        total
+    }
+
+    /// Moves a pose and its velocity from one frame to another without changing the real motion.
+    /// Returns `None` for ship interiors, which only the server knows about.
+    pub fn change_frame(&self, pose: &Pose, vel: &Velocity, to: FrameId, tick: Tick) -> Option<(Pose, Velocity)> {
+        if pose.frame == to {
+            return Some((*pose, *vel));
+        }
+        let frame = |f: FrameId| match f {
+            FrameId::System => Some((Pose { frame: FrameId::System, pos: DVec3::ZERO, rot: DQuat::IDENTITY }, Velocity::default())),
+            FrameId::Body(id) if (id as usize) < self.seats.len() => Some((self.body_pose(id, tick), self.body_velocity(id, tick))),
+            _ => None,
+        };
+        let ((from, from_v), (into, into_v)) = (frame(pose.frame)?, frame(to)?);
+        // Close frames share a parent, so subtract origins first to keep precision.
+        let arm = from.rot * pose.pos;
+        let linear = from.rot * vel.linear + from_v.linear + from_v.angular.cross(arm);
+        let angular = from.rot * vel.angular + from_v.angular;
+        let offset = (from.pos - into.pos) + arm;
+        let inv = into.rot.inverse();
+        Some((
+            Pose { frame: to, pos: inv * offset, rot: inv * from.rot * pose.rot },
+            Velocity {
+                linear: inv * (linear - into_v.linear - into_v.angular.cross(offset)),
+                angular: inv * (angular - into_v.angular),
+            },
+        ))
+    }
+
+    /// The moon (or giant) whose air or pull reaches a system position, if any.
+    pub fn nearest_body(&self, system_pos: DVec3, tick: Tick) -> Option<u16> {
+        self.data.bodies.iter().find_map(|b| {
+            let reach = b.radius + b.gravity?.zero_at;
+            (self.body_pose(b.id, tick).pos.distance_squared(system_pos) < reach * reach).then_some(b.id)
+        })
+    }
+
+    /// Unit direction from a body to the star, in that body's own frame.
+    pub fn sun_direction(&self, id: u16, tick: Tick) -> DVec3 {
+        let pose = self.body_pose(id, tick);
+        (pose.rot.inverse() * (self.body_pose(body::TAMBER, tick).pos - pose.pos)).normalize_or(DVec3::Y)
+    }
+
+    fn sample_near(&self, b: &Body, p: DVec3, tick: Tick) -> Env {
+        let r = p.length();
+        let altitude = r - b.radius;
+        let mut env = Env::default();
+        if r < 1.0 {
+            return env;
+        }
+        let up = p / r;
+        if let Some(g) = b.gravity {
+            let pull = g.surface * (b.radius / r).powi(2) * (1.0 - smoothstep(g.full_to, g.zero_at, altitude));
+            env.gravity = -up * pull;
+        }
+        if let Some(air) = b.air.filter(|a| altitude < a.top) {
+            let sun = self.sun_direction(b.id, tick);
+            (env.pressure, env.temperature, env.air_density) = column(&air, b.gravity.map_or(1.0, |g| g.surface), altitude, up.dot(sun));
+            env.wind = weather::wind(self, b, &air, p, tick);
+        }
+        env
+    }
+}
+
+/// Pressure, temperature and density at a height, balanced so each layer carries the one above.
+fn column(air: &Air, g: f64, altitude: f64, sun: f64) -> (f64, f64, f64) {
+    let at = |h: f64| (air.temperature - air.lapse * h).max(air.floor_temperature);
+    let pressure = if air.lapse > 0.0 {
+        let bend = (air.temperature - air.floor_temperature) / air.lapse;
+        let low = altitude.min(bend);
+        let p = air.pressure * (at(low) / air.temperature).powf(g / (air.gas * air.lapse));
+        p * (-(altitude - low) * g / (air.gas * air.floor_temperature)).exp()
+    } else {
+        air.pressure * (-altitude * g / (air.gas * air.temperature)).exp()
+    };
+    let fade = 1.0 - smoothstep(air.fade_from, air.top, altitude);
+    let swing = air.day_swing * (sun * 1.2).clamp(-1.0, 1.0) * (-altitude.max(0.0) / 3000.0).exp();
+    let temperature = at(altitude) + swing;
+    let pressure = pressure * fade;
+    (pressure, temperature, pressure / (air.gas * temperature))
+}
+
+impl Environment for World {
+    fn sample(&self, pose: &Pose, tick: Tick) -> Env {
+        let still = Velocity::default();
+        let (id, in_body) = match pose.frame {
+            FrameId::Interior(_) => return Env::default(),
+            FrameId::Body(id) if self.body(id).is_none() => return Env::default(),
+            FrameId::Body(id) if self.data.bodies[id as usize].gravity.is_some() => (id, *pose),
+            _ => {
+                let Some((sys, _)) = self.change_frame(pose, &still, FrameId::System, tick) else { return Env::default() };
+                match self.nearest_body(sys.pos, tick) {
+                    Some(id) => {
+                        let Some((p, _)) = self.change_frame(pose, &still, FrameId::Body(id), tick) else { return Env::default() };
+                        (id, p)
+                    }
+                    None => (body::TAMBER, sys),
+                }
+            }
+        };
+        let mut env = self.sample_near(&self.data.bodies[id as usize], in_body.pos, tick);
+
+        // Express it in the caller's frame.
+        let from = self.body_pose(id, tick);
+        let (into, turning) = match pose.frame {
+            FrameId::Body(own) => (self.body_pose(own, tick), self.body_velocity(own, tick)),
+            _ => (Pose { frame: FrameId::System, pos: DVec3::ZERO, rot: DQuat::IDENTITY }, still),
+        };
+        let inv = into.rot.inverse();
+        env.gravity = inv * (from.rot * env.gravity);
+        if env.air_density > 0.0 {
+            let ground = self.body_velocity(id, tick);
+            let offset = in_body.pos;
+            let air = from.rot * env.wind + ground.linear + ground.angular.cross(from.rot * offset);
+            let place = (from.pos - into.pos) + from.rot * offset;
+            env.wind = inv * (air - turning.linear - turning.angular.cross(place));
+            if pose.frame == FrameId::System {
+                // Turns with the ground inside the air, and eases off near the top of it.
+                let top = self.data.bodies[id as usize].air.map_or(1.0, |a| a.top);
+                let altitude = offset.length() - self.data.bodies[id as usize].radius;
+                env.rest = (ground.linear + ground.angular.cross(from.rot * offset)) * (1.0 - smoothstep(top * 0.6, top, altitude));
+            }
+        }
+        if let FrameId::Body(own) = pose.frame {
+            env.frame_spin = inv * turning.angular;
+            // Outward push from every turning frame this one rides on.
+            let here = into.pos + into.rot * pose.pos;
+            let mut at = Some(own as usize);
+            while let Some(i) = at {
+                let carrier = self.body_pose(i as u16, tick);
+                let axis = carrier.up();
+                let arm = here - carrier.pos;
+                env.gravity += inv * ((arm - axis * arm.dot(axis)) * self.seats[i].spin.powi(2));
+                at = self.seats[i].parent;
+            }
+        }
+        env
+    }
+
+    fn height(&self, body: u16, dir: DVec3) -> f64 {
+        match self.body(body) {
+            Some(Body { ground: Some(kind), radius, .. }) => ground::height(*kind, *radius, dir),
+            _ => 0.0,
+        }
+    }
+
+    fn body_pose(&self, body: u16, tick: Tick) -> Pose {
+        // Whole ticks per turn when the day divides evenly, so the angle never drifts.
+        self.body_pose_at(body, tick.0 as f64 * TICK_DT)
+    }
+}

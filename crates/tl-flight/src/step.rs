@@ -26,7 +26,7 @@ pub fn step(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpe
         }
     }
     parts(state, &input, env, spec, dt);
-    if crate::burn::run(state, &mut input, spec, dt) {
+    if crate::burn::run(state, &mut input, env, spec, dt) {
         return;
     }
     if !input.assists.cruise {
@@ -39,8 +39,10 @@ pub fn step(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpe
     let h = dt / slices;
     let start = state.pose.pos;
     let mut moved = Moved::default();
-    for _ in 0..slices as u32 {
-        slice(state, &input, env, spec, start, h, &mut moved);
+    for i in 0..slices as u32 {
+        // Where the ship would be had it moved with the ground.
+        let ground = start + env.rest * (i as f64 * h);
+        slice(state, &input, env, spec, ground, h, &mut moved);
     }
 
     let flow = Flow::new(state, env);
@@ -107,7 +109,8 @@ fn parts(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpec, 
     };
     if input.mode == state.visible.mode || (input.mode == FlightMode::Travel && in_air) {
         state.mode_change = 0.0;
-    } else if state.mode_change <= 0.0 {
+    } else if state.mode_change <= 0.0 || state.mode_wanted != input.mode {
+        state.mode_wanted = input.mode;
         state.mode_change = spec.limits.mode_time.max(dt);
     } else {
         state.mode_change = (state.mode_change - dt).max(1e-9);
@@ -120,7 +123,12 @@ fn parts(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpec, 
         state.visible.mode = FlightMode::Work;
     }
 
+    // Inside a burn's shell the air only meets the ship's ordinary speed.
+    let shell = state.burn.and_then(|b| b.elapsed.map(|t| b.drift(t)));
+    let real = state.vel.linear;
+    state.vel.linear = shell.unwrap_or(real);
     let flow = Flow::new(state, env);
+    state.vel.linear = real;
     if state.visible.gear > 0.05 && flow.felt_speed() > spec.gear.max_speed * 1.5 {
         state.faults.gear_lost = true;
         state.visible.gear = 0.0;
@@ -149,6 +157,7 @@ fn slice(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpec, 
     let rot = state.pose.rot;
     let inv = rot.inverse();
     let flow = Flow::new(state, env);
+    state.on_wings = control::on_wings(state, input, &flow, env, spec, mass);
     let condition = state.condition;
     let powered = !state.faults.engines_dead && state.fuel > 0.0;
     let loss = |k: f64| 1.0 - k * (env.pressure / 101_325.0).clamp(0.0, 1.0);
@@ -187,6 +196,10 @@ fn slice(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpec, 
         } else {
             0.0
         },
+        still: input.throttle < 0.02
+            && input.translate.y < 0.02
+            && input.rotate.abs().max_element() < 0.02
+            && !state.on_wings,
     };
     let c = plant.command(input);
     shape.brake = c.brake;
@@ -207,7 +220,7 @@ fn slice(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpec, 
         Some(l) if lift_thrust > 0.0 => spool(state.visible.lift as f64, c.lift, l.engine.spool),
         _ => 0.0,
     };
-    let push = if powered || on_reserve { c.push } else { DVec3::ZERO };
+    let push = if powered { c.push } else { DVec3::ZERO };
 
     // Everything that pushes at the empty ship's centre turns the ship when cargo moves the balance.
     let balance = state.balance(spec);
@@ -239,7 +252,9 @@ fn slice(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpec, 
         let used = ((used * condition.fuel_use + condition.fuel_leak).max(0.0) * h).min(state.fuel);
         state.fuel -= used;
         moved.fuel += used;
-    } else if lift > 0.0 {
+    } else if on_reserve {
+        let turning = (steer.from_thrusters / spec.thrusters.torque).abs().element_sum();
+        let lift = lift + turning * 0.1;
         state.reserve = (state.reserve - lift * h).max(0.0);
     }
 
@@ -259,6 +274,8 @@ fn slice(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpec, 
             state.visible.gear = 0.0;
         }
     }
+
+    state.hull = (state.hull - hit.grind * 6.0e-4 * h).max(0.0);
 
     let turning = inv * hit.torque + steer.torque + outside;
     let gyro = spin.cross(inertia * spin);

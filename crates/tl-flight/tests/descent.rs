@@ -46,3 +46,36 @@ fn dead_engine_glides_reach_the_ground_intact() {
         }
     }
 }
+
+/// Different starts in gusty wind. `RUNS=100` for the long version.
+#[test]
+fn autoland_copes_with_wind_and_odd_starts() {
+    use glam::DQuat;
+    use tl_core::{ship::PilotInput, TICK_DT};
+    let spec = ShipSpec::tern();
+    let runs: u32 = std::env::var("RUNS").ok().and_then(|r| r.parse().ok()).unwrap_or(6);
+    let mut worst: (f64, f64, f64) = (0.0, 0.0, 0.0);
+    for i in 0..runs {
+        // Evenly spread but unrelated numbers in 0..1.
+        let r = |k: f64| (i as f64 * (0.618 + 0.137 * k) + 0.31 * k).fract();
+        let mut s = above(&spec, 1_000.0 + r(1.0) * 79_000.0, r(2.0) * 400.0, 0.0);
+        s.pose.rot = DQuat::from_rotation_z(r(3.0) * 1.2 - 0.6);
+        s.cargo.mass = r(4.0) * spec.cargo_capacity;
+        s.fuel *= 0.6 + 0.4 * r(5.0);
+        s.landing = Some(pad_ahead(5_000.0 + r(6.0) * 150_000.0));
+        let mut input: PilotInput = air();
+        input.assists.autoland = true;
+        let mut t: f64 = 0.0;
+        while t < 1800.0 && !(s.on_ground() && s.vel.linear.length() < 0.05 && s.visible.lift == 0.0) {
+            let mut env = oru(s.pose.pos);
+            let gust = (t * 0.7).sin() + (t * 1.9 + 1.0).sin() * 0.6;
+            env.wind = DVec3::new(7.0 + 4.0 * gust, gust, 3.0 * (t * 0.43).cos()).reject_from_normalized(s.pose.pos.normalize());
+            step(&mut s, &input, &env, &spec, TICK_DT);
+            t += TICK_DT;
+        }
+        let miss = s.pose.pos.distance(auto::parked(&s.landing.unwrap(), &spec).pos);
+        worst = (worst.0.max(t), worst.1.max(miss), worst.2.max(s.telemetry.touchdown));
+        assert!(s.on_ground() && s.hull > 0.999 && miss < 4.0, "run {i}: {t:.0} s, hull {:.3}, missed by {miss:.1} m, fuel {:.0}", s.hull, s.fuel);
+    }
+    println!("{runs} landings: slowest {:.0} s, worst miss {:.2} m, hardest touch {:.2} m/s", worst.0, worst.1, worst.2);
+}

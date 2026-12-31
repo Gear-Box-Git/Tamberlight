@@ -14,6 +14,8 @@ pub struct Contact {
     pub feet_down: u8,
     /// Fastest downward speed among points that are touching.
     pub sink: f64,
+    /// Sliding speed of the hull times how hard it is pressed, m/s times weights.
+    pub grind: f64,
     /// Something other than an extended leg is touching.
     pub scraping: bool,
 }
@@ -42,7 +44,9 @@ pub fn forces(state: &ShipState, env: &Env, spec: &ShipSpec, height: f64, brakes
         let vel = state.vel.linear - env.rest + state.vel.angular.cross(arm);
         let sink = -vel.dot(n);
         let bottomed = if leg { (depth - spec.gear.stroke).max(0.0) } else { depth };
-        let press = (spring * (depth + 6.0 * bottomed) + damper * sink).max(0.0);
+        // Metal that has been crushed does not spring back.
+        let crush = if sink > 0.0 { 6.0 } else { 0.5 };
+        let press = (spring * (depth - bottomed + crush * bottomed) + damper * sink).max(0.0);
         let slide = vel.reject_from_normalized(n);
         // Grip builds up over the first 0.2 m/s, which keeps slow contact from chattering.
         let grip = |v: DVec3, mu: f64| -v * (mu * press / v.length().max(0.2));
@@ -60,6 +64,7 @@ pub fn forces(state: &ShipState, env: &Env, spec: &ShipSpec, height: f64, brakes
             out.feet_down += 1;
         } else {
             out.scraping = true;
+            out.grind += slide.length() * press / (mass * env.gravity.length().max(2.0));
         }
     };
 
