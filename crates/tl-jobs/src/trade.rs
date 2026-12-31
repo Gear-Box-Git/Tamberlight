@@ -313,6 +313,27 @@ impl<S: Storage> Jobs<S> {
         self.save_sale(ctx.tx, c)
     }
 
+    /// Sells a crate to a shop that keeps loose goods. The crate is scrapped, and `sale` holds the shop's
+    /// own entries: new goods into its warehouse, its money to the seller, and the tax. `net` is what the
+    /// seller gets after tax. If the answer is `AlreadyApplied`, throw the shop's changes away.
+    pub fn sell_to_market(&mut self, ctx: Ctx, seller: AccountId, item: ItemId, sale: Vec<Entry>, net: i64) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        self.crate_job(item)?;
+        if net < 0 {
+            return Err(Refusal::Invalid.into());
+        }
+        let at = self.own(seller, item)?;
+        let mut c = Change::with(ctx.records);
+        c.entries = sale;
+        self.sell(item, at, Holder::wallet(SCRAP), net, &mut c);
+        c.items.insert(item, None);
+        c.paid.push((seller, net));
+        c.notices.push(Notice::CrateGone { item });
+        self.save_sale(ctx.tx, c)
+    }
+
     /// Puts an item that stands at a site on sale there. The listing's id is [`deal_id`] of the request.
     pub fn list(&mut self, ctx: Ctx, seller: AccountId, item: ItemId, price: i64) -> Result<Outcome, JobError> {
         if self.repeated(ctx.tx)? {

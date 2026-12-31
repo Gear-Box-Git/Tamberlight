@@ -1,0 +1,61 @@
+use glam::DVec3;
+use tl_core::{FrameId, ItemId, Pose, Tick, Velocity};
+use tl_flight::LandingTarget;
+use tl_jobs::Tower;
+use tl_world::{body, World};
+
+/// A port, in its own frame.
+pub struct Station {
+    pub id: u16,
+    /// What jobs call it.
+    pub key: &'static str,
+    /// Where a ship standing here is, for jobs.
+    pub site: &'static str,
+    pub pads: &'static [DVec3],
+    /// The same pads as the autopilot wants them, in the frame ships there use.
+    targets: Vec<LandingTarget>,
+    pub tower: Tower,
+}
+
+/// A ship this close to a pad is on it.
+const ON_PAD: f64 = 25.0;
+/// A ship this far from every pad has left.
+const LEFT: f64 = 400.0;
+
+impl Station {
+    pub fn all(world: &World) -> Vec<Station> {
+        let make = |id, key, site| {
+            let pads = tl_sim::pads(id);
+            let targets = (0..pads.len() as u16).filter_map(|p| tl_sim::pad_target(world, id, p)).collect();
+            Station { id, key, site, pads, targets, tower: Tower::new(pads.len() as u16) }
+        };
+        vec![make(body::CORRIN, "corrin", "corrin.hangar"), make(body::VANTRY, "vantry", "vantry.pad")]
+    }
+
+    /// The nearest pad and its distance, for a ship in any frame.
+    fn nearest(&self, world: &World, ship: &Pose, tick: Tick) -> Option<(u16, f64)> {
+        let (here, _) = world.change_frame(ship, &Velocity::default(), FrameId::Body(self.id), tick)?;
+        let near = self.pads.iter().zip(0..).map(|(p, i)| (i, p.distance(here.pos)));
+        near.min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+    pub fn pad_under(&self, world: &World, ship: &Pose, tick: Tick) -> Option<u16> {
+        self.nearest(world, ship, tick).filter(|n| n.1 < ON_PAD).map(|n| n.0)
+    }
+    pub fn is_away(&self, world: &World, ship: &Pose, tick: Tick) -> bool {
+        self.nearest(world, ship, tick).is_none_or(|n| n.1 > LEFT)
+    }
+    pub fn target(&self, pad: u16) -> Option<LandingTarget> {
+        self.targets.get(usize::from(pad)).copied()
+    }
+    /// The frame `target` is in.
+    pub fn target_frame(&self) -> FrameId {
+        FrameId::Body(if self.id == body::VANTRY { body::ORU } else { self.id })
+    }
+    /// The first pad with nothing on it or promised, for a ship that has to appear somewhere.
+    pub fn free_pad(&self, taken: impl Fn(u16) -> bool) -> u16 {
+        (0..self.pads.len() as u16).find(|p| !taken(*p)).unwrap_or(0)
+    }
+    pub fn park(&mut self, ship: ItemId, pad: u16) {
+        self.tower.parked(ship, pad);
+    }
+}

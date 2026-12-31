@@ -1,0 +1,6 @@
+// Knives and bars. The Harrow hand cutter, Torch 4, is in guns.ron: it has a trigger and burns gas.
+[
+    (id: "kettle_knife", name: "Fold knife", maker: Kettle, damage: 34, swing: 0.55, reach: 0.9, weight_g: 310, pries: false, price: 140),
+    (id: "ostrell_knife", name: "Issue blade", maker: Ostrell, damage: 40, swing: 0.62, reach: 1.0, weight_g: 420, pries: false, price: 380),
+    (id: "patchwork_pry_bar", name: "Pry bar", maker: Patchwork, damage: 46, swing: 0.95, reach: 1.2, weight_g: 1900, pries: true, price: 90),
+]

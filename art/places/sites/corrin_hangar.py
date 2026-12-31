@@ -532,7 +532,7 @@ def lights(p):
     for x in (-12, 12):  # bounce off the floor on to the roof
         for z in (-20, 0, 20):
             p.light((x, 9.5, z), "#DCE0E4", 4.5, 19, far=160)
-    p.probe((0, 7.5, 0), (2 * X, 17.6, 2 * Z + 3), "#B2B5B8", 1.0)
+    p.probe((0, 8.5, 0), (2 * X, 20.0, 2 * Z + 3), "#B2B5B8", 1.0)
 
 
 def build():
