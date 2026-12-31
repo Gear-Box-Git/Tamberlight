@@ -1279,6 +1279,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "tl-combat"
+version = "0.0.1"
+dependencies = [
+ "glam 0.30.10",
+ "postcard",
+ "ron",
+ "serde",
+ "serde_json",
+ "tl-core",
+ "tl-flight",
+ "tl-sim",
+ "tl-systems",
+ "tl-world",
+]
+
+[[package]]
 name = "tl-core"
 version = "0.0.1"
 dependencies = [

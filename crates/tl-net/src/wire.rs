@@ -278,6 +278,7 @@ fn unpack_rot(bytes: [u8; 6]) -> DQuat {
 pub(crate) const MAX_NAME: usize = 32;
 pub(crate) const MAX_POINT: usize = 64;
 pub(crate) const MAX_SAY: usize = 400;
+pub(crate) const MAX_COMBAT: usize = 128;
 
 /// Trims a player's name to something safe to print, or refuses it.
 pub(crate) fn clean_name(name: &str) -> Option<String> {
@@ -290,6 +291,7 @@ pub(crate) fn sizes_ok(action: &Action) -> bool {
     match action {
         Action::Interact { point, .. } => point.len() <= MAX_POINT,
         Action::Say { text, .. } => !text.trim().is_empty() && text.len() <= MAX_SAY,
+        Action::Combat(bytes) => bytes.len() <= MAX_COMBAT,
         _ => true,
     }
 }

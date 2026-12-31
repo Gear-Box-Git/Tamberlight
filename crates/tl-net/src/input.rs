@@ -21,6 +21,8 @@ pub struct InputBuffer {
 
 /// When inputs stop arriving, keep doing the last thing for this long and then let go.
 const REPEAT: u64 = TICK_HZ as u64 / 3;
+/// Nobody's shots are judged by a picture older than this many ticks.
+const MOST_SEEN: u8 = 9;
 /// Inputs further ahead than this are refused, which bounds the memory a player can use.
 const AHEAD: u64 = 2 * TICK_HZ as u64;
 
@@ -96,6 +98,8 @@ pub fn clean_control(control: Control) -> Control {
                 rotate: clean_axes(p.rotate),
                 throttle: clean(p.throttle, 1.0).max(0.0),
                 assists: Assists { speed_limit, ..p.assists },
+                aim: clean_axes(p.aim),
+                seen: p.seen.min(MOST_SEEN),
                 ..p
             })
         }
