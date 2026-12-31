@@ -14,6 +14,9 @@ const EDGES: Dictionary[String, float] = {
 	"fuses": 0.4, "hull_plate": 0.8, "metal_ore": 0.8, "ondra_fuel": 0.8, "ondra_gas": 0.8, "parcel": 0.4,
 	"reactor_part": 0.8, "rich_ore": 0.8, "scrap": 0.8, "ship_parts": 0.8, "stolen_plate": 0.8, "vaccine": 0.4,
 }
+## Freight, sold by the tonne. Its goods end in this.
+const FREIGHT := "_tonne"
+const FREIGHT_EDGE := 1.2
 const COLOURS: Array[String] = ["green", "green", "orange", "green", "white"]
 const FAR := 18.0
 ## Middle of a bar to the middle of the palm.
@@ -28,7 +31,7 @@ var _hands := {}
 
 
 static func edge_of(good: String) -> float:
-	return EDGES.get(good, USUAL_EDGE)
+	return FREIGHT_EDGE if good.ends_with(FREIGHT) else EDGES.get(good, USUAL_EDGE)
 
 
 ## The same goods always come in the same colour. label: words on the paper, or made from the good's key.
@@ -49,7 +52,7 @@ static func create(good: String, label := "") -> CargoCrate:
 		c._hands[side] = Transform3D(Basis(-palm.cross(-fingers), -palm, -fingers), at - palm * PALM)
 	for l: Dictionary in about.labels:
 		c._add_label(l, size)
-	c.set_label(label if label else good.replace("_", " ").capitalize())
+	c.set_label(label if label else good.trim_suffix(FREIGHT).replace("_", " ").capitalize())
 	c.set_strapped(false)
 	return c
 

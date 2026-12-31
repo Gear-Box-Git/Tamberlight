@@ -11,7 +11,7 @@ use std::{
     fmt::Display,
 };
 use tl_core::{
-    deal::DealAsk,
+    deal::{DealAsk, DealNews},
     msg::{Action, Channel, Control, EntityKind, EntityState, GameEvent, Refusal, Snapshot, ToClient, TowerLine},
     person::{PersonOwn, PersonVisible},
     ship::PilotInput,
@@ -511,6 +511,9 @@ impl<S: Storage> Game<S> {
         self.send(who, ToClient::Welcome { you, tick: self.tick });
         self.look_around(who);
         self.send(who, ToClient::Event(self.jobs.screen(who)));
+        if self.deals.is_some() {
+            self.send(who, ToClient::Event(GameEvent::Deal(DealNews::Open)));
+        }
         self.repeat_clearance(who);
         self.pass_on_notices();
         Ok(you)

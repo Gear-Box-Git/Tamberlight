@@ -58,6 +58,37 @@ static func fill(s: UiState, scene := "foot") -> void:
 			s.ship.merge({"mode": "Work", "speed": 312.0, "height": null, "path": Vector2(4, 1), "panels": 1.0}, true)
 
 
+## In the shape that crates/tl-client/src/deals.rs makes. Prices are the opening ones.
+static func deals() -> Dictionary:
+	var shelf := func(good: String, name: String, stock: int, here: int, there: Variant) -> Dictionary:
+		var buy := range(1, 25).map(func(n: int) -> int: return roundi(here * n * (1.0 + n * 0.002)))
+		return {"good": good, "kind": good + "_tonne", "name": name, "crate_kg": 1000, "stock": stock, "room": stock * 2, "price": here,
+			"buy": buy, "sell": roundi(here * 0.97), "bring": [], "places": [
+				{"name": "Corrin Ring", "price": here, "stock": stock, "age": 0, "here": true},
+				{"name": "Vantry", "price": there, "stock": 150000, "age": 12, "here": false},
+				{"name": "Sill camp", "price": null, "stock": null, "age": null, "here": false}]}
+	var own := func(item: String, good: String, name: String, condition: float, aboard: bool) -> Dictionary:
+		return {"item": item, "good": good, "kind": good + "_tonne", "name": name, "condition": condition, "aboard": aboard, "worth": 59, "by_hand": false}
+	var tea := [own.call("101", "tea_and_coffee", "Tea and coffee, one tonne", 1.0, false), own.call("102", "tea_and_coffee", "Tea and coffee, one tonne", 0.8, false),
+		own.call("103", "tea_and_coffee", "Tea and coffee, one tonne", 1.0, true)]
+	var shelves := [shelf.call("tea_and_coffee", "Tea and coffee", 720000, 61, 88), shelf.call("cold_medicine", "Cold medicine", 140000, 385, 410),
+		shelf.call("hull_plate", "Hull plate", 95000, 262, 240), shelf.call("drinking_water", "Drinking water", 22000, 64, 18), shelf.call("salvaged_circuits", "Salvaged circuits", 0, 470, null)]
+	shelves[0]["bring"] = [59, 106, 165]
+	shelves[4]["buy"] = []
+	return {"open": true,
+		"shop": {"place": "Corrin Ring", "tax": 0.02, "shelves": shelves, "crates": tea, "cargo": []},
+		"stalls": {"place": "Corrin Ring", "stored": [], "listings": [{"id": 5, "name": "Hull plate, one tonne", "condition": 0.9, "price": 230, "seller": "Ari", "mine": false}],
+			"orders": [{"id": 6, "good": "tea_and_coffee_tonne", "name": "Tea and coffee, one tonne", "price": 75, "left": 3, "buyer": "Juno", "mine": false, "ends": 0}]},
+		"contracts": {"sites": [{"key": "vantry.pad", "name": "Vantry landing pads"}], "open": [
+			{"id": 9, "title": "Haul crates", "summary": "Carry someone's crates from one place to another.", "about": "", "poster": "Juno", "mine": false, "ends": 0,
+				"from": "Corrin Ring freight lift", "to": "Vantry landing pads", "pay": 900, "share": 0.0, "bond": 150, "hours": 24, "goods": [{"name": "Cold medicine, one tonne", "count": 4}]}]}}
+
+
+static func swap() -> Dictionary:
+	var c: Array = deals()["shop"]["crates"]
+	return {"with": 4, "rev": 3, "mine": {"credits": 0, "crates": [c[0]], "agreed": false}, "theirs": {"credits": 75, "crates": [], "agreed": true}, "can_offer": c.slice(0, 2)}
+
+
 static func tern() -> Dictionary:
 	return {
 		"name": "Tern 117", "model": "tern", "mode": "Work", "speed": 0.0, "height": 0.0, "climb": 0.0,

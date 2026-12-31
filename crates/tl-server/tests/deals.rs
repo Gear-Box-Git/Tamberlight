@@ -104,7 +104,7 @@ fn goods_bought_on_the_ring_stand_by_the_lift_and_sell_again() {
     }
     ask(&mut g, BOB, "bob's tea", buy("tea_and_coffee", 1, false)).unwrap();
     let paid = start - money(&g, ANN);
-    assert!(paid >= 3 * tea.buy.unwrap() - 3 && paid < 4 * tea.buy.unwrap(), "{paid}");
+    assert_eq!(paid, tea.buy[2], "exactly what the shelf said three would cost");
     for (who, n, built) in [(ANN, 3, 0), (BOB, 1, 1)] {
         let mine: Vec<_> = g.crates().crates().filter(|(_, c)| g.jobs().ledger().holder(c.item).unwrap().owner == who).map(|(_, c)| c.pose).collect();
         assert_eq!(mine.len(), n);
@@ -116,11 +116,14 @@ fn goods_bought_on_the_ring_stand_by_the_lift_and_sell_again() {
     let items: Vec<ItemId> = now.crates.iter().map(|c| c.item).collect();
     assert_eq!(items.len(), 3);
     let bobs = shop(&mut g, BOB).crates[0].item;
+    let bring = now.shelves.iter().find(|s| s.good == "tea_and_coffee").unwrap().bring.clone();
+    let before_sale = money(&g, ANN);
     assert_eq!(ask(&mut g, ANN, "theft", DealAsk::Sell { items: vec![bobs], at_least: 0 }), Err(Refusal::Gone));
     assert_eq!(ask(&mut g, ANN, "greedy", DealAsk::Sell { items: items.clone(), at_least: 10_000 }), Err(Refusal::PriceMoved));
     for _ in 0..2 {
-        ask(&mut g, ANN, "sale", DealAsk::Sell { items: items.clone(), at_least: 1 }).unwrap();
+        ask(&mut g, ANN, "sale", DealAsk::Sell { items: items.clone(), at_least: bring[2] }).unwrap();
     }
+    assert_eq!((bring.len(), money(&g, ANN) - before_sale), (3, bring[2]), "exactly what the shop said they would bring");
     assert!(money(&g, ANN) < start && money(&g, ANN) > start - paid, "a round trip in one place always loses a little");
     assert_eq!(shop(&mut g, ANN).crates.len(), 0);
     check(&mut g);
@@ -244,7 +247,7 @@ fn a_hauling_contract_is_posted_signed_and_paid_on_delivery() {
         kind: kind.into(),
         about: "tea".into(),
         count: 1,
-        from: "corrin.freight".into(),
+        from: String::new(), // where the crates are
         to: "vantry.pad".into(),
         crates: vec![item],
         flat: 200,
@@ -260,13 +263,15 @@ fn a_hauling_contract_is_posted_signed_and_paid_on_delivery() {
     assert_eq!(money(&g, ANN), ann - 200, "locked");
     g.take_out();
     ask(&mut g, BOB, "read", DealAsk::Contracts).unwrap();
-    let DealNews::Contracts { open } = &news(&mut g, BOB)[0] else { panic!() };
+    let DealNews::Contracts { open, .. } = &news(&mut g, BOB)[0] else { panic!() };
     assert_eq!((open[0].poster.as_str(), open[0].goods.as_slice()), ("Ann", ["tea_and_coffee_tonne".to_string()].as_slice()));
     let id = open[0].id;
     ask(&mut g, BOB, "sign", DealAsk::Sign { id }).unwrap();
     // It weighs a tonne, so the dock hands load it into Bob's ship.
     let crate_id = g.crates().crates().map(|(id, _)| id).next().unwrap();
     assert!(g.request(BOB, tx("by hand"), Action::PickUp { item: crate_id }).is_err());
+    let cargo = |g: &mut G, who| shop(g, who).cargo.iter().map(|c| c.item).collect::<Vec<_>>();
+    assert_eq!((cargo(&mut g, BOB), cargo(&mut g, ANN)), (vec![item], vec![]), "only for whoever carries it");
     let shift = |aboard| DealAsk::Shift { items: vec![item], aboard };
     ask(&mut g, BOB, "load", shift(true)).unwrap();
     ask(&mut g, BOB, "load", shift(true)).unwrap();

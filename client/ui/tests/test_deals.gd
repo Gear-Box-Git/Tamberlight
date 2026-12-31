@@ -1,0 +1,177 @@
+extends UiTest
+## Shop, contracts and trade.
+
+const Menus := preload("res://ui/tests/test_menus.gd")
+
+
+class FakeGame:
+	extends RefCounted
+	var asked: Array = []
+	func request(a: Dictionary) -> int:
+		asked.append(a.get("value"))
+		return 1
+
+
+func _with_menus(call: Callable) -> void:
+	var m: UiTest = Menus.new()
+	m.tree = tree
+	await call.call(m)
+	failures.append_array(m.failures)
+
+
+func _shut(screen: UiScreen) -> void:
+	_with_menus(func(m: UiTest) -> void: m._shut(screen))
+
+
+func _walk(screen: UiScreen, label: String) -> void:
+	_with_menus(func(m: UiTest) -> void: m._walk(screen, label))
+
+
+func _deal(screen: UiDealScreen, deals := UiDemo.deals()) -> FakeGame:
+	await _with_menus(func(m: UiTest) -> void: await m._open(screen))
+	var g := FakeGame.new()
+	screen.link.game = g
+	screen.state.take({"money": 8450, "connected": true, "deals": deals})
+	await frames(2)
+	screen.first_focus()
+	await frames(1)
+	return g
+
+
+func _button(screen: UiDealScreen, starts: String) -> Button:
+	for c in screen._foot.get_children():
+		if c is Button and c.text.begins_with(starts):
+			return c
+	check(false, "no button that starts with '%s'" % starts)
+	return Button.new()
+
+
+func _set_amount(screen: UiDealScreen, words: String, to: int) -> void:
+	for c in screen._foot.get_children():
+		if c is UiAmount and c.get_meta("key") == "amount:" + words:
+			c.set_to(to)
+			return
+	check(false, "no amount called " + words)
+
+
+func test_buy_names_the_price_it_asks_for() -> void:
+	var s := UiTradeScreen.new()
+	var g: FakeGame = await _deal(s)
+	_set_amount(s, "Crates", 3)
+	await frames(1)
+	var cost: int = UiDemo.deals()["shop"]["shelves"][0]["buy"][2]
+	same(_button(s, "Buy").text, "Buy 3 crates for %d" % cost, "the button says what it does")
+	_button(s, "Buy").pressed.emit()
+	same(g.asked[-1], {"type": "Buy", "good": "tea_and_coffee", "crates": 3, "at_most": cost, "aboard": true}, "the request")
+	check(_button(s, "Buy").disabled, "no second purchase while the first is on its way")
+	var before := g.asked.size()
+	s.link.on_event({"type": "Paid", "amount": -cost, "balance": 100})
+	check(s.waiting and s.answer == "", "paying is not a refusal")
+	s.link._on_reply(1, "NoSpace")
+	same(s.answer, "There is no room for that many.", "a refusal shows by the button")
+	same(g.asked.size(), before, "nothing is asked twice by itself")
+	check(_button(s, "Buy").disabled, "and with 100 credits left three are too many")
+	_shut(s)
+
+
+func test_a_moved_price_is_looked_up_again() -> void:
+	var s := UiTradeScreen.new()
+	var g: FakeGame = await _deal(s)
+	_button(s, "Buy").pressed.emit()
+	s.link._on_reply(1, "PriceMoved")
+	same(g.asked[-1], "Shop", "asks for the new price")
+	check(s.answer != "", "and says so")
+	_shut(s)
+
+
+func test_sell_and_load() -> void:
+	var s := UiTradeScreen.new()
+	var g: FakeGame = await _deal(s)
+	s._pick_group(UiTradeScreen.MINE)
+	_set_amount(s, "Crates", 2)
+	_button(s, "Sell 2").pressed.emit()
+	same(g.asked[-1], {"type": "Sell", "items": ["101", "102"], "at_least": 106}, "the first two, for what the shop said")
+	s.state.take({"deals": UiDemo.deals().merged({"n": 1})})
+	_button(s, "Load 2").pressed.emit()
+	same(g.asked[-1], {"type": "Shift", "items": ["101", "102"], "aboard": true}, "both on the dock go aboard")
+	_shut(s)
+
+
+func test_stall_and_order() -> void:
+	var s := UiTradeScreen.new()
+	var g: FakeGame = await _deal(s)
+	_button(s, "Ask players").pressed.emit()
+	_set_amount(s, "Pay for each", 70)
+	_set_amount(s, "Crates", 4)
+	_button(s, "Ask for 4").pressed.emit()
+	same(g.asked[-1], {"type": "Order", "good": "tea_and_coffee_tonne", "price": 70, "crates": 4, "hours": 24}, "order")
+	s.state.take({"deals": UiDemo.deals().merged({"n": 1})})
+	s._pick_group(UiTradeScreen.MINE)
+	_button(s, "Sell one").pressed.emit()
+	_set_amount(s, "Your price", 80)
+	_button(s, "Put one up").pressed.emit()
+	same(g.asked[-1], {"type": "List", "item": "101", "price": 80}, "stall")
+	s.state.take({"deals": UiDemo.deals().merged({"n": 2})})
+	s._pick_group(UiTradeScreen.WANTED)
+	_button(s, "Hand one").pressed.emit()
+	same(g.asked[-1], {"type": "Fill", "id": 6, "item": "101"}, "fill")
+	_shut(s)
+
+
+func test_post_and_sign() -> void:
+	var s := UiContractScreen.new()
+	var g: FakeGame = await _deal(s)
+	_button(s, "Sign").pressed.emit()
+	same(g.asked[-1], {"type": "Sign", "id": 9}, "sign")
+	s.state.take({"deals": UiDemo.deals().merged({"n": 1})})
+	s.group = UiContractScreen.SEND
+	s.refresh()
+	_set_amount(s, "Crates", 2)
+	_set_amount(s, "Pay", 500)
+	_button(s, "Post it").pressed.emit()
+	var form: Dictionary = g.asked[-1]
+	same([form["type"], form["to"], form["crates"], form["flat"], form["from"]], ["Post", "vantry.pad", ["101", "102"], 500, ""], "post")
+	_shut(s)
+
+
+func test_swap() -> void:
+	var s := UiSwapScreen.new()
+	var g: FakeGame = await _deal(s, {"open": true, "swap": UiDemo.swap()})
+	s._toggle("102")
+	same(g.asked[-1], {"type": "Offer", "credits": 0, "items": ["101", "102"]}, "puts a second crate down")
+	s.state.take({"deals": {"open": true, "swap": UiDemo.swap().merged({"rev": 4}, true)}})
+	_button(s, "Agree").pressed.emit()
+	same(g.asked[-1], {"type": "Agree", "rev": 4}, "agrees to what is shown now")
+	s.waiting = false
+	_set_amount(s, "Money you add", 40)
+	_button(s, "Agree").pressed.emit()
+	same(g.asked[-1], {"type": "Offer", "credits": 40, "items": ["101"]}, "money still changing is sent before anyone agrees")
+	check(not s.back(), "back closes it")
+	same(g.asked[-1], "EndSwap", "and tells the other")
+	_shut(s)
+
+
+func test_amounts_step_evenly() -> void:
+	var a := UiAmount.make("Pay", 0, 100000, 0, true)
+	for from: int in [0, 1, 19, 49, 50, 95, 100, 490, 500, 950, 1000, 9500, 10000]:
+		a.set_to(from)
+		a.step(1)
+		check(a.value > from, "%d goes up" % from)
+		a.step(-1)
+		same(a.value, from, "up and down again from %d" % from)
+	a.free()
+
+
+func test_screens_can_be_walked_and_drawn_large() -> void:
+	for big: float in [1.0, 2.0]:
+		for made: Array in [[UiTradeScreen, UiDemo.deals()], [UiContractScreen, UiDemo.deals()], [UiSwapScreen, {"open": true, "swap": UiDemo.swap()}], [UiTradeScreen, {}], [UiContractScreen, {}], [UiSwapScreen, {}]]:
+			UiSettings.shared().set_value("text_scale", big)
+			var s: UiDealScreen = made[0].new()
+			await _deal(s, made[1])
+			_walk(s, "%s at %s" % [s.get_script().get_global_name(), big])
+			if s is UiTradeScreen and not made[1].is_empty():
+				s._pick_group(UiTradeScreen.MINE)
+				await frames(1)
+				s.first_focus()
+				_walk(s, "what you have at %s" % big)
+			_shut(s)

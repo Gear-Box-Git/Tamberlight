@@ -1256,6 +1256,7 @@ dependencies = [
  "tl-flight",
  "tl-foot",
  "tl-jobs",
+ "tl-market",
  "tl-net",
  "tl-sim",
  "tl-world",

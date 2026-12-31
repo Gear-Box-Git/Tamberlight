@@ -205,13 +205,18 @@ impl Deals {
             DealAsk::Pay { .. } | DealAsk::Swap { .. } | DealAsk::Offer { .. } | DealAsk::Agree { .. } | DealAsk::EndSwap => Self::show_nothing,
             _ => Self::show_stalls,
         };
+        let on_stall = matches!(ask, DealAsk::List { .. } | DealAsk::BuyListed { .. } | DealAsk::Unlist { .. } | DealAsk::Fetch { .. } | DealAsk::Order { .. } | DealAsk::Fill { .. } | DealAsk::CancelOrder { .. });
         // Asked again after a lost reply: what it was about may be sold or moved by now. Buying still
         // has to tell the job.
         let again = !matches!(ask, DealAsk::Buy { .. }) && jobs.ledger_mut().applied(ctx.tx)?.is_some();
         if !again {
             self.act(jobs, town, ctx, who, ask)?;
         }
-        show(self, jobs, town, who)
+        show(self, jobs, town, who)?;
+        if on_stall {
+            self.show_shop(jobs, town, who)?; // the crate or the money moved there too
+        }
+        Ok(())
     }
 
     fn act<S: Storage>(&mut self, jobs: &mut Jobs<S>, town: &impl Town, ctx: Ctx, who: AccountId, ask: DealAsk) -> Result<(), JobError> {
@@ -427,24 +432,45 @@ impl Deals {
         let port = here(town, who)?;
         let m = &self.market;
         let spec = m.spec().places.iter().find(|p| p.key == port.market).ok_or(Refusal::Invalid)?;
+        let mut mine: Vec<ItemId> = jobs.ledger().items().filter(|(_, h)| h.owner == who).map(|(i, _)| i).collect();
+        mine.sort_unstable();
+        let mine: Vec<Goods> = mine.into_iter().filter_map(|i| self.sellable(jobs, town, port, who, i)).collect();
         let shelves = spec.shelves.iter().filter_map(|s| {
             let sold_as = jobs.content().freight(&s.good);
             let kg = crate_kg(jobs, sold_as).ok()?;
+            let cost = |n: usize| m.quote_buy(port.market, &s.good, kg * n as i64).ok().map(|q| q.gross);
+            let mut trial = m.clone();
+            let mut total = 0;
+            let bring = mine.iter().filter(|c| c.traded == s.good).take(MOST_SWAPPED).map_while(|c| {
+                total += sell_one(&mut trial, port, who, c).ok()?.0;
+                Some(total)
+            });
             Some(ShelfRow {
+                bring: bring.collect(),
                 good: s.good.clone(),
                 sold_as: sold_as.into(),
                 crate_kg: kg,
                 stock_kg: m.stock(port.market, &s.good)?,
                 room_kg: s.room,
                 price: m.price(port.market, &s.good)?,
-                buy: m.quote_buy(port.market, &s.good, kg).ok().map(|q| q.gross),
+                buy: (1..=MOST_SWAPPED).map_while(cost).collect(),
                 sell: m.quote_sell(port.market, &s.good, kg, Condition::Clean, CALM_TAX).ok().map(|q| q.net),
             })
         });
-        let mut mine: Vec<ItemId> = jobs.ledger().items().filter(|(_, h)| h.owner == who).map(|(i, _)| i).collect();
-        mine.sort_unstable();
-        let mine = mine.into_iter().filter_map(|i| self.sellable(jobs, town, port, who, i));
-        let crates = mine.map(|c| OwnCrate { item: c.item, worth: sell_one(&mut m.clone(), port, who, &c).ok().map(|s| s.0), good: c.good, condition: c.condition, aboard: c.aboard }).collect();
+        let crates = mine.iter().map(|c| OwnCrate { item: c.item, worth: sell_one(&mut m.clone(), port, who, c).ok().map(|s| s.0), good: c.good.clone(), condition: c.condition, aboard: c.aboard }).collect();
+        let on: BTreeSet<u64> = jobs.jobs_of(who).map(|j| j.id).collect();
+        let hauled = |i: &ItemId| {
+            let at_port = match jobs.ledger().holder(*i).map(|h| &h.place) {
+                Some(Place::Site(s)) => port.has(s),
+                Some(Place::Ship(ship)) => town.docked(*ship).is_some_and(|d| d.0 == port.station),
+                _ => false,
+            };
+            let freight = |good: &str| jobs.content().goods.get(good).is_some_and(|g| !g.by_hand);
+            at_port && jobs.item(*i).is_some_and(|i| matches!(&i.kind, ItemKind::Crate { good, job: Some(j) } if on.contains(j) && freight(good)))
+        };
+        let mut cargo: Vec<ItemId> = jobs.ledger().items().map(|(i, _)| i).filter(hauled).collect();
+        cargo.sort_unstable();
+        let cargo = cargo.into_iter().filter_map(|i| own_crate(jobs, i)).collect();
         let book = &mut self.traders.entry(who).or_default().book;
         let before = book.clone();
         book.look(m, port.market);
@@ -461,7 +487,7 @@ impl Deals {
         }
         seen.sort_by_key(|s| s.age);
         seen.truncate(MOST_SEEN);
-        let shop = Shop { place: port.market.into(), minute: m.minute(), tax_bp: CALM_TAX, shelves: shelves.collect(), crates, seen };
+        let shop = Shop { place: port.market.into(), minute: m.minute(), tax_bp: CALM_TAX, shelves: shelves.collect(), crates, cargo, seen };
         self.out.push((who, DealNews::Shop(shop)));
         Ok(())
     }
@@ -493,7 +519,11 @@ impl Deals {
 
     // Contracts
 
-    fn post<S: Storage>(&mut self, jobs: &mut Jobs<S>, ctx: Ctx, who: AccountId, f: ContractForm) -> Result<(), JobError> {
+    fn post<S: Storage>(&mut self, jobs: &mut Jobs<S>, ctx: Ctx, who: AccountId, mut f: ContractForm) -> Result<(), JobError> {
+        if let (true, Some(first)) = (f.from.is_empty(), f.crates.first()) {
+            let Some(Place::Site(at)) = jobs.ledger().holder(*first).map(|h| &h.place) else { return Err(Refusal::TooFar.into()) };
+            f.from.clone_from(at);
+        }
         let built = |s: &str| jobs.content().spots.contains_key(s);
         if !CHECKED.contains(&f.kind.as_str()) || !built(&f.from) || !built(&f.to) {
             return Err(Refusal::Invalid.into());
@@ -503,7 +533,8 @@ impl Deals {
         jobs.post(ctx, who, wanted).map(drop)
     }
 
-    fn show_contracts<S: Storage>(&mut self, jobs: &Jobs<S>, _: &impl Town, who: AccountId) -> Result<(), JobError> {
+    fn show_contracts<S: Storage>(&mut self, jobs: &Jobs<S>, town: &impl Town, who: AccountId) -> Result<(), JobError> {
+        let here = town.port(who);
         let open = jobs.postings().map(|(id, p)| {
             let w = p.wanted.clone();
             ContractCard {
@@ -528,7 +559,8 @@ impl Deals {
                 },
             }
         });
-        let news = DealNews::Contracts { open: open.collect() };
+        let sites = PORTS.iter().filter(|p| Some(p.station) != here).map(|p| p.freight.to_owned());
+        let news = DealNews::Contracts { open: open.collect(), sites: sites.collect() };
         self.out.push((who, news));
         Ok(())
     }

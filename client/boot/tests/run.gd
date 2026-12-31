@@ -12,6 +12,7 @@ class Things:
 	var places := {}
 	var ships := {}
 	var crates := {}
+	var people := {}
 
 
 func _initialize() -> void:
@@ -64,6 +65,27 @@ func _run() -> void:
 	expect(is_equal_approx(down["pose"]["pos"][2], -Hands.PUT_DOWN), true)
 	expect(down["strap"], false)
 
+	# Shops and trade, only where they are switched on. A tonne of freight is not for carrying.
+	me["person"]["carrying"] = null
+	var counter := Vector3(30.7, 0.3, 9.0)
+	var other := Node3D.new()
+	other.position = Vector3(500, 0, 300)
+	all.add_child(other)
+	all.people[4] = other
+	expect(offer(hands, me, -1, counter + Vector3(0, 0, 1), counter), [])
+	expect(offer(hands, me, -1, other.position + Vector3(0, 0, 2), other.position), [])
+	me["deals"] = {"open": true}
+	expect(offer(hands, me, -1, counter + Vector3(0, 0, 1), counter), ["Buy and sell"])
+	expect(hands.press(me, -1, use), {"screen": "trade"})
+	expect(offer(hands, me, -1, other.position + Vector3(0, 0, 2), other.position), ["Trade with them"])
+	expect(hands.press(me, -1, use), {"type": "Deal", "value": {"type": "Swap", "with": 4}})
+	var freight := CargoCrate.create("food_tonne")
+	freight.position = crate.position
+	all.add_child(freight)
+	all.nodes[3] = freight
+	all.crates[3] = freight
+	expect(offer(hands, me, -1, Vector3(500, 0, 0), crate.position), [])
+
 	# A passenger can only get up.
 	me["person"] = {"carrying": null, "stance": "Seated"}
 	expect(offer(hands, me, 2, seat, seat + Vector3.FORWARD), ["Stand up"])
@@ -77,7 +99,7 @@ func _run() -> void:
 	expect(offer(hands, me, 2, seat, seat + Vector3.FORWARD), ["Leave the seat"])
 
 	print("boot: %d checks, %d failed" % [checks, failed])
-	quit(1 if failed > 0 or checks < 19 else 0)
+	quit(1 if failed > 0 or checks < 26 else 0)
 
 
 func offer(hands: Hands, me: Dictionary, ship: int, feet: Vector3, at: Vector3) -> Array:

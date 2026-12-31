@@ -49,9 +49,12 @@ pub enum DealAsk {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum DealNews {
+    /// Trade is switched on here. Sent on joining.
+    Open,
     Shop(Shop),
     Stalls { place: String, listings: Vec<ListingCard>, orders: Vec<OrderCard>, stored: Vec<OwnCrate> },
-    Contracts { open: Vec<ContractCard> },
+    /// `sites` are where crates can be sent from this port.
+    Contracts { open: Vec<ContractCard>, sites: Vec<String> },
     /// Someone near would like to trade.
     SwapAsked { by: EntityId },
     Swap(SwapView),
@@ -70,6 +73,8 @@ pub struct Shop {
     pub shelves: Vec<ShelfRow>,
     /// Yours, here or aboard your ship on its pad.
     pub crates: Vec<OwnCrate>,
+    /// Freight of the jobs you are on, here or aboard your ship, for the dock hands to shift.
+    pub cargo: Vec<OwnCrate>,
     /// What you have seen elsewhere, newest first.
     pub seen: Vec<SeenPrice>,
 }
@@ -84,15 +89,19 @@ pub struct ShelfRow {
     pub room_kg: i64,
     /// Credits per tonne, for comparing.
     pub price: i64,
-    /// What the next crate costs. `None` when the shelf is bare.
-    pub buy: Option<i64>,
+    /// What one crate costs, two crates, three and so on, as far as the stock and one purchase go.
+    pub buy: Vec<i64>,
     /// What the next sound crate brings, after tax. `None` when the shop is full or out of money.
     pub sell: Option<i64>,
+    /// What the first of your crates of this good brings after tax, the first two and so on, in the
+    /// order of [`Shop::crates`].
+    pub bring: Vec<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OwnCrate {
     pub item: ItemId,
+    /// What the crate is called. The shop's name for the good can differ, as with freight.
     pub good: String,
     /// 0 to 1000.
     pub condition: u16,
@@ -142,6 +151,7 @@ pub struct ContractForm {
     pub about: String,
     /// How many, how many minutes or how many kilograms, for kinds that need a number.
     pub count: u32,
+    /// May be left empty when there are crates: it is where they stand.
     pub from: String,
     pub to: String,
     /// Yours, standing at `from`.
