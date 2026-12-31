@@ -1306,7 +1306,12 @@ impl<S: Storage> Game<S> {
         let step = Pose { frame: pose.frame, pos: pose.pos + pose.rot * (step.pos + DVec3::Y * 0.1), rot: pose.rot * step.rot };
         let mut state = ShipState::new(pose, spec);
         state.visible.mode = FlightMode::Air; // which is how to leave from here
+        // The view turns by the change in these, or they would face some other way.
+        let looked = self.people.get(&who).map(|p| (p.foot.last_input_yaw, p.foot.last_input_pitch));
         self.move_person(who, step);
+        if let (Some(p), Some(looked)) = (self.people.get_mut(&who), looked) {
+            (p.foot.last_input_yaw, p.foot.last_input_pitch) = looked;
+        }
         if let Some(old) = old {
             self.end_loan(old);
         }
@@ -1583,9 +1588,7 @@ impl<S: Storage> Game<S> {
         let _ = self.leave_seat(who);
         if let Some(p) = self.people.get_mut(&who) {
             p.seat = None;
-            // The view turns by the change in these, or they would face some other way.
-            let (yaw, pitch) = (p.foot.last_input_yaw, p.foot.last_input_pitch);
-            p.foot = FootState { last_input_yaw: yaw, last_input_pitch: pitch, ..standing(&pose) };
+            p.foot = standing(&pose);
         }
     }
 
