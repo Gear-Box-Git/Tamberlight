@@ -18,6 +18,9 @@ const PUT_DOWN := 0.9
 const TOWERS := {"corrin": 5, "oru": 7}
 
 var entities: Node3D
+## Other parts of the game add what can be done near the feet here: functions from the feet to a
+## list of {"at", "reach", "text", "action"}.
+var more: Array[Callable] = []
 ## What `use` does now: {"text", "action"} or {"text", "screen"}. Empty when there is nothing.
 var use := {}
 var _me := -1
@@ -143,6 +146,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			var words := "Take the pilot's seat" if s["role"] == "pilot" else "Sit down"
 			out.append({"at": model.global_transform * s["pos"], "reach": SEAT_REACH, "text": words, "action": _interact(id, s["name"])})
 	if hands_free:
+		for offer: Callable in more:
+			out.append_array(offer.call(feet))
 		for id: int in entities.crates:
 			if entities.crates[id] is CargoCrate and entities.crates[id].edge >= CargoCrate.FREIGHT_EDGE:
 				continue # a tonne; dock hands shift those

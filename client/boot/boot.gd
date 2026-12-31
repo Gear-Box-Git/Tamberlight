@@ -18,6 +18,7 @@ const NECK := Vector2(1.9, 1.2) ## how far a pilot can turn their head, in radia
 @onready var entities: Node3D = $Entities
 var ui: UiRoot
 var hands: Hands
+var guns: Fight
 var fight: CombatRoot
 var tools := ToolChoice.new()
 var marks := JobMarks.new()
@@ -55,8 +56,12 @@ func _ready() -> void:
 			Game.preview(arg.trim_prefix("--preview="))
 	ui = preload("res://ui/ui_root.tscn").instantiate()
 	add_child(ui)
-	add_child(Levers.new(ui, tools))
 	hands = Hands.new(entities)
+	guns = Fight.new(ui, entities, camera)
+	add_child(guns)
+	hands.more.append(guns.things)
+	tools.guns = guns
+	add_child(Levers.new(ui, tools, guns))
 	fight = CombatRoot.new(ui, entities)
 	add_child(fight)
 	add_child(marks)
@@ -108,10 +113,12 @@ class Levers:
 	extends Node
 	var ui: UiRoot
 	var tools: ToolChoice
+	var guns: Fight
 
-	func _init(from: UiRoot, held: ToolChoice) -> void:
+	func _init(from: UiRoot, held: ToolChoice, armed: Fight) -> void:
 		ui = from
 		tools = held
+		guns = armed
 		process_priority = -200
 
 	func _ready() -> void:
@@ -120,8 +127,11 @@ class Levers:
 	func _process(dt: float) -> void:
 		match ui.state.context:
 			"foot":
-				var input := ui.controls.foot_input(dt)
-				input.merge(tools.input(Game.local_state()))
+				var me := Game.local_state()
+				var held := tools.input(me)
+				var input := guns.foot(ui.controls.foot_input(dt), dt)
+				# The trigger is the gun's while one is out.
+				input.merge(held, not guns.on or guns.gun().is_empty() and not guns.is_down())
 				Game.set_foot(input)
 			"pilot":
 				Game.set_pilot(ui.controls.pilot_input(dt))
@@ -200,9 +210,11 @@ func _use_hands(me: Dictionary) -> void:
 	var feet: Vector3 = Game.transform_of(me["id"]).origin
 	var prompts := hands.look(me, ship, feet, camera.global_transform)
 	prompts.append_array(tools.prompts(me, entities.seams.values(), camera.global_transform))
-	ui.state.take({"prompts": prompts})
+	ui.state.take({"prompts": guns.prompts(prompts)})
 	marks.show_marks(me.get("marks", []))
-	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim"))
+	if guns.on and guns.is_down():
+		return
+	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim") and not (guns.on and not guns.gun().is_empty()))
 	if ui.state.context == "foot":
 		ui.state.take({"markers": Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null)})
 	var act := hands.press(me, ship, Input.is_action_just_pressed)
@@ -213,6 +225,7 @@ func _use_hands(me: Dictionary) -> void:
 		if act.has("then"):
 			Game.request(act["then"])
 	elif not act.is_empty():
+		guns.sent(act)
 		Game.request(act)
 
 

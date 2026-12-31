@@ -15,6 +15,8 @@ var nodes: Dictionary[int, Node3D] = {}
 var ships: Dictionary[int, ShipModel] = {}
 var people: Dictionary[int, PersonRig] = {}
 var crates: Dictionary[int, CargoCrate] = {}
+## Whose gear each pack on the ground is, by name.
+var packs: Dictionary[int, String] = {}
 ## What is in each crate, by the good's key.
 var goods: Dictionary[int, String] = {}
 ## Which seat each person is in, by the seat's name in the ship model.
@@ -51,6 +53,8 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 			push_error("The server named a place that is not built here: " + kind["name"])
 			return
 		places[id] = place
+		if place == scenery.prison:
+			Game.follow(id, place)
 		_appeared[id] = _now()
 		for point: Dictionary in place.points():
 			place.set_point(point["name"], 0.0, 0.0)
@@ -71,7 +75,13 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 	if kind["type"] == "Crate":
 		crates[id] = CargoCrate.create(kind["good"])
 		goods[id] = kind["good"]
-	var node: Node3D = crates[id] if crates.has(id) else _ship(id, kind["model"])
+	if kind["type"] == "Pack":
+		packs[id] = kind["name"]
+	var node: Node3D
+	if kind["type"] == "Stuck":
+		node = StuckThing.create(kind["kind"], kind["size"])
+	else:
+		node = crates[id] if crates.has(id) else (FightPeople.pack() if packs.has(id) else _ship(id, kind["model"]))
 	nodes[id] = node
 	add_child(node)
 	Game.follow(id, node)
@@ -87,6 +97,10 @@ func _ship(id: int, model: String) -> Node3D:
 		return _grey_ship()
 	ships[id] = ship
 	return ship
+
+
+static func body_of(id: int) -> String:
+	return BODIES[id % BODIES.size()]
 
 
 func _base(id: int, kind: Dictionary) -> void:
@@ -107,7 +121,7 @@ func _person(id: int) -> void:
 	add_child(floor_node)
 	nodes[id] = floor_node
 	people[id] = rig
-	var body: String = BODIES[id % BODIES.size()]
+	var body := body_of(id)
 	rig.set_look("res://assets/character/%s.glb" % body, "res://assets/character/suit_dray_%s.glb" % body, false)
 	Game.follow_person(id, rig)
 	rig.set_ground_probe(Game.floor_under.bind(id))
@@ -177,6 +191,7 @@ func _remove(id: int) -> void:
 	people.erase(id)
 	seats.erase(id)
 	crates.erase(id)
+	packs.erase(id)
 	goods.erase(id)
 	_appeared.erase(id)
 	_lit.erase(id)

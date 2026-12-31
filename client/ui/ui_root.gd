@@ -25,6 +25,7 @@ const SCREENS := {
 	"people": preload("res://ui/screens/people_screen.gd"),
 	"wrist": preload("res://ui/wrist/wrist_flat.gd"),
 	"test": preload("res://test/test_screen.gd"),
+	"shelf": preload("res://fight/shelf_screen.gd"),
 	"systems": preload("res://combat/systems_screen.gd"),
 }
 const MOVES: Array[String] = ["ui_up", "ui_down", "ui_left", "ui_right", "ui_accept", "ui_focus_next", "ui_focus_prev"]

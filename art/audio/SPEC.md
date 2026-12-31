@@ -47,6 +47,19 @@ Character: grounded and industrial. Heavy, damped, dry. No laser zaps, no synth 
 
 No intelligible speech in crowd beds.
 
+## Bank `fight` (gen_fight.py)
+
+Guns are dry and heavy, with the room or the open left to the reverb. No science-fiction zaps: beams crackle and rails crack.
+
+| id | what | bus |
+|---|---|---|
+| `gun/pistol`, `short`, `shotgun`, `rifle`, `long`, `support`, `launcher`, `rail`, `beam`, `torch` | one shot of each kind, 3 or 4 takes | World |
+| `gun/far` | a shot from a long way off, rolling | World |
+| `gun/mag_out`, `mag_in`, `round_in`, `bolt`, `open`, `close`, `lever`, `empty`, `jam`, `hot` | working the gun | World |
+| `hit/wall`, `hit/plate`, `hit/body`, `hit/fall` | a shot landing; someone going down | World |
+| `blast/frag`, `flash`, `smoke`, `pulse` | thrown things going off | World |
+| `melee/swing`, `throw`, `flare` | a blade or arm through the air; a flare lit | World |
+
 ## Bank `combat` (gen_combat.py)
 
 Ship fights, heard through your own hull. Another ship's guns are heard only through air, like the rest of it.

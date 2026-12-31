@@ -3,6 +3,7 @@
 use glam::{DQuat, DVec3};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tl_core::{
+    fight::FightAction,
     deal::DealAsk,
     make::MakeAsk,
     msg::{Action, EntityState, InputFrame, Request, Snapshot, ToClient, PROTOCOL},
@@ -285,6 +286,8 @@ fn unpack_rot(bytes: [u8; 6]) -> DQuat {
 pub(crate) const MAX_NAME: usize = 32;
 pub(crate) const MAX_POINT: usize = 64;
 pub(crate) const MAX_SAY: usize = 400;
+/// Most of one thing bought at once.
+pub(crate) const MAX_COUNT: u32 = 1000;
 pub(crate) const MAX_COMBAT: usize = 128;
 /// Crates or people in one request.
 pub(crate) const MAX_ITEMS: usize = 64;
@@ -302,6 +305,7 @@ pub(crate) fn sizes_ok(action: &Action) -> bool {
     match action {
         Action::Interact { point, .. } => point.len() <= MAX_POINT,
         Action::Say { text, .. } => !text.trim().is_empty() && text.len() <= MAX_SAY,
+        Action::Fight(f) => fight_sizes_ok(f),
         Action::Combat(bytes) => bytes.len() <= MAX_COMBAT,
         Action::Deal(ask) => deal_ok(ask),
         Action::Test(TestAsk::Go { to: key, .. } | TestAsk::Ship { model: key } | TestAsk::Crates { good: key, .. }) => key.len() <= MAX_POINT,
@@ -320,6 +324,17 @@ fn make_ok(ask: &MakeAsk) -> bool {
         MakeAsk::Survey { heading } => heading.is_finite(),
         MakeAsk::Claim { name, heading } => name.len() <= MAX_POINT && heading.is_finite(),
         MakeAsk::Rename { name } => name.len() <= MAX_POINT,
+        _ => true,
+    }
+}
+
+fn fight_sizes_ok(f: &FightAction) -> bool {
+    use FightAction as F;
+    match f {
+        F::Rest { point, .. } | F::Browse { point, .. } | F::Labour { point, .. } => point.len() <= MAX_POINT,
+        F::Buy { point, id, count, .. } => point.len() <= MAX_POINT && id.len() <= MAX_POINT && (1..=MAX_COUNT).contains(count),
+        F::Throw { kind, dir } => kind.len() <= MAX_POINT && dir.is_finite() && (0.5..2.0).contains(&dir.length()),
+        F::FitPart { part, .. } => part.len() <= MAX_POINT,
         _ => true,
     }
 }
@@ -352,6 +367,18 @@ fn social_ok(ask: &SocialAsk) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oversized_fight_requests_are_refused() {
+        let throw = |dir| Action::Fight(FightAction::Throw { kind: "ostrell_frag".into(), dir });
+        assert!(sizes_ok(&throw(DVec3::NEG_Z)));
+        assert!(!sizes_ok(&throw(DVec3::NAN)) && !sizes_ok(&throw(DVec3::X * 1.0e9)));
+        let buy = |count| Action::Fight(FightAction::Buy { target: EntityId(1), point: "term_guns".into(), id: "ostrell_p9".into(), count });
+        assert!(sizes_ok(&buy(30)) && !sizes_ok(&buy(0)) && !sizes_ok(&buy(u32::MAX)));
+        let long = "x".repeat(MAX_POINT + 1);
+        assert!(!sizes_ok(&Action::Fight(FightAction::FitPart { gun: 0, part: long })));
+    }
+
     use tl_core::ItemId;
     use rand::{Rng, SeedableRng};
 
