@@ -426,6 +426,12 @@ impl<S: Storage> Game<S> {
         EntityId(self.next_id - 1)
     }
 
+    /// Where the `n`th ship waits when every hangar at home is full, out of the others' way.
+    fn outside(&self, n: usize) -> Pose {
+        let n = n as f64;
+        Pose { frame: FrameId::Body(self.stations[0].id), pos: DVec3::new(60.0 * (n % 8.0) - 210.0, 60.0 * (n / 8.0).floor(), 700.0), rot: DQuat::IDENTITY }
+    }
+
     /// Puts an owned ship in the world: where it was saved, or on a pad if it never moved.
     /// Does nothing for things that are not ships, or that are in the world already.
     fn add_ship(&mut self, item: ItemId, saved: Option<&[u8]>) -> Result<(), String> {
@@ -446,14 +452,11 @@ impl<S: Storage> Game<S> {
         let (saved, state) = saved.map_or((None, None), |(s, state)| (Some(s), Some(state)));
         let mut state = state.unwrap_or_else(|| {
             let station = &self.stations[0];
-            let frame = FrameId::Body(station.id);
             let under = |s: &Ship| station.pad_under(&self.world, &s.state.pose, self.tick);
             let taken: HashSet<u16> = self.ships.values().filter_map(under).collect();
             let spot = station.free_pad(|p| taken.contains(&p)).map(|p| Pose { pos: p.pos + p.up() * spec.standing_height(), ..p });
             // Every hangar is full: wait outside, out of each other's way.
-            let n = self.ships.len() as f64;
-            let outside = Pose { frame, pos: DVec3::new(60.0 * (n % 8.0) - 210.0, 60.0 * (n / 8.0).floor(), 700.0), rot: DQuat::IDENTITY };
-            ShipState::new(spot.unwrap_or(outside), spec)
+            ShipState::new(spot.unwrap_or_else(|| self.outside(self.ships.len())), spec)
         });
         // The books say which port a ship belongs to, so that one killed on its way out still
         // counts as leaving, and one killed on its way down as landing.

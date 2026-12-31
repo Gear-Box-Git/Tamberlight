@@ -1435,6 +1435,7 @@ dependencies = [
  "tl-jobs",
  "tl-ledger",
  "tl-market",
+ "tl-match",
  "tl-net",
  "tl-sim",
  "tl-store",
