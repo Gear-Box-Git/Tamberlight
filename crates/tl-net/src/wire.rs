@@ -11,7 +11,7 @@ use tl_core::{
 };
 
 /// Bump when this crate's own format changes. `tl_core::msg::PROTOCOL` covers the messages.
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 
 /// What both ends must agree on.
 pub const fn version() -> u32 {
@@ -168,9 +168,10 @@ pub(crate) struct Packed {
     id: EntityId,
     frame: FrameId,
     pos: [i64; 3],
-    rot: u64,
-    linear: [f32; 3],
-    angular: Option<[f32; 3]>,
+    rot: [u8; 6],
+    /// Centimetres a second, and ten-thousandths of a radian a second. Small numbers take few bytes.
+    linear: [i64; 3],
+    angular: Option<[i32; 3]>,
     ship: Option<PackedShip>,
     person: Option<PersonVisible>,
 }
@@ -186,20 +187,23 @@ struct PackedShip {
     skin_temp: u16,
 }
 
+const SPEED: f64 = 100.0;
+const SPIN: f64 = 10_000.0;
+
 fn unit(v: f32) -> u8 {
     (v.clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
 impl Packed {
     pub fn new(e: &EntityState) -> Self {
-        let angular = e.vel.angular.as_vec3();
+        let angular = e.vel.angular.to_array().map(|v| (v * SPIN).round() as i32);
         Self {
             id: e.id,
             frame: e.pose.frame,
             pos: e.pose.pos.to_array().map(|v| (v * 1000.0).round() as i64),
             rot: pack_rot(e.pose.rot),
-            linear: e.vel.linear.as_vec3().to_array(),
-            angular: (angular.length_squared() > 1e-10).then(|| angular.to_array()),
+            linear: e.vel.linear.to_array().map(|v| (v * SPEED).round() as i64),
+            angular: (angular != [0; 3]).then_some(angular),
             ship: e.ship.map(|s| PackedShip {
                 mode: s.mode,
                 throttle: unit(s.throttle),
@@ -214,7 +218,6 @@ impl Packed {
     }
 
     pub fn unpack(&self) -> EntityState {
-        let vec = |v: [f32; 3]| DVec3::from_array(v.map(f64::from));
         EntityState {
             id: self.id,
             pose: Pose {
@@ -222,7 +225,10 @@ impl Packed {
                 pos: DVec3::from_array(self.pos.map(|v| v as f64 / 1000.0)),
                 rot: unpack_rot(self.rot),
             },
-            vel: Velocity { linear: vec(self.linear), angular: self.angular.map_or(DVec3::ZERO, vec) },
+            vel: Velocity {
+                linear: DVec3::from_array(self.linear.map(|v| v as f64 / SPEED)),
+                angular: self.angular.map_or(DVec3::ZERO, |a| DVec3::from_array(a.map(|v| f64::from(v) / SPIN))),
+            },
             ship: self.ship.as_ref().map(|s| ShipVisible {
                 mode: s.mode,
                 throttle: s.throttle as f32 / 255.0,
@@ -238,8 +244,8 @@ impl Packed {
 }
 
 /// Drops the largest of the four parts, which the other three imply: 2 bits say which, then
-/// 20 bits each.
-fn pack_rot(q: DQuat) -> u64 {
+/// 15 bits each: within a millimetre at the end of a 30 m wing.
+fn pack_rot(q: DQuat) -> [u8; 6] {
     let q = if q.is_finite() && q.length_squared() > 1e-12 { q.normalize() } else { DQuat::IDENTITY };
     let parts = q.to_array();
     let big = (0..4).max_by(|a, b| parts[*a].abs().total_cmp(&parts[*b].abs())).unwrap();
@@ -247,19 +253,20 @@ fn pack_rot(q: DQuat) -> u64 {
     let mut out = big as u64;
     for (_, v) in parts.iter().enumerate().filter(|(i, _)| *i != big) {
         let scaled = (v * sign * std::f64::consts::SQRT_2 + 1.0) * 0.5 * ROT_MAX;
-        out = out << 20 | scaled.round().clamp(0.0, ROT_MAX) as u64;
+        out = out << 15 | scaled.round().clamp(0.0, ROT_MAX) as u64;
     }
-    out
+    std::array::from_fn(|i| (out >> (8 * i)) as u8)
 }
 
-const ROT_MAX: f64 = ((1u64 << 20) - 1) as f64;
+const ROT_MAX: f64 = ((1u64 << 15) - 1) as f64;
 
-fn unpack_rot(bits: u64) -> DQuat {
-    let big = (bits >> 60 & 3) as usize;
+fn unpack_rot(bytes: [u8; 6]) -> DQuat {
+    let bits = bytes.iter().rev().fold(0, |all, b| all << 8 | u64::from(*b));
+    let big = (bits >> 45 & 3) as usize;
     let mut parts = [0.0; 4];
     let mut sum = 0.0;
     for (n, i) in (0..4).filter(|i| *i != big).enumerate() {
-        let raw = (bits >> (40 - 20 * n) & 0xF_FFFF) as f64;
+        let raw = (bits >> (30 - 15 * n) & 0x7FFF) as f64;
         parts[i] = (raw / ROT_MAX * 2.0 - 1.0) / std::f64::consts::SQRT_2;
         sum += parts[i] * parts[i];
     }
@@ -307,16 +314,18 @@ mod tests {
     }
 
     #[test]
-    fn packing_keeps_millimetres_and_micro_angles() {
+    fn packing_keeps_millimetres_and_small_angles() {
         let mut rng = rand::rngs::StdRng::seed_from_u64(1);
         for i in 0..2000 {
             let mut e = entity(i);
             e.pose.rot = DQuat::from_array(std::array::from_fn(|_| rng.random_range(-1.0..1.0f64))).normalize();
             let back = Packed::new(&e).unpack();
             assert!((back.pose.pos - e.pose.pos).abs().max_element() < 0.0006);
-            assert!(back.pose.rot.dot(e.pose.rot).abs() > 1.0 - 1e-11);
+            assert!(back.pose.rot.angle_between(e.pose.rot).min(back.pose.rot.angle_between(-e.pose.rot)) < 1.5e-4);
+            assert!((back.vel.linear - e.vel.linear).abs().max_element() < 0.0051);
+            assert!((back.vel.angular - e.vel.angular).abs().max_element() < 0.0001);
         }
-        assert!(encode(&Packed::new(&entity(300))).len() < 75);
+        assert!(encode(&Packed::new(&entity(300))).len() < 65);
     }
 
     #[test]

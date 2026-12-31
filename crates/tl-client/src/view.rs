@@ -9,6 +9,12 @@ use tl_world::{data::Body, Environment, World};
 
 /// Longest guess past the newest snapshot, seconds.
 const MAX_GUESS: f64 = 0.25;
+/// In a crowd, far things are sent only about once a second. While the server is still heard from,
+/// a thing keeps going for this many times its usual wait, up to the longest.
+const WAITS: f64 = 1.5;
+const LONGEST: f64 = 2.0;
+/// Seconds in which most of a wrong guess is eased away.
+const EASE: f64 = 0.2;
 /// The drawing origin moves once the player is this far from it, metres.
 const RECENTRE: f64 = 1024.0;
 const KEEP: usize = 32;
@@ -23,11 +29,13 @@ pub struct View {
     now: f64,
     newest: Tick,
     origin: (FrameId, DVec3),
+    /// How far off a long guess turned out to be, and when that was found.
+    off: HashMap<EntityId, (FrameId, DVec3, f64)>,
 }
 
 impl Default for View {
     fn default() -> Self {
-        Self { world: World::tamber(), entities: HashMap::new(), predicted: HashMap::new(), clock: ViewClock::default(), now: 0.0, newest: Tick(0), origin: (FrameId::System, DVec3::ZERO) }
+        Self { world: World::tamber(), entities: HashMap::new(), predicted: HashMap::new(), clock: ViewClock::default(), now: 0.0, newest: Tick(0), origin: (FrameId::System, DVec3::ZERO), off: HashMap::new() }
     }
 }
 
@@ -39,18 +47,27 @@ impl View {
     pub fn despawn(&mut self, id: EntityId) {
         self.entities.remove(&id);
         self.predicted.remove(&id);
+        self.off.remove(&id);
     }
 
     /// Adds newer state for something already spawned. Late and repeated snapshots are ignored.
     pub fn update(&mut self, state: &EntityState, tick: Tick) -> bool {
-        let Some(buf) = self.entities.get_mut(&state.id) else { return false };
+        let Some(buf) = self.entities.get(&state.id) else { return false };
         if buf.back().is_some_and(|(t, _)| *t >= secs(tick)) {
             return false;
         }
+        let guessing = buf.back().is_some_and(|(t, _)| self.now - t > MAX_GUESS);
+        let drawn = if guessing { self.pose(state.id) } else { None };
+        let Some(buf) = self.entities.get_mut(&state.id) else { return false };
         if buf.len() == KEEP {
             buf.pop_front();
         }
         buf.push_back((secs(tick), state.clone()));
+        if let (Some(was), Some(is)) = (drawn, self.smoothed(state.id)) {
+            if was.frame == is.frame {
+                self.off.insert(state.id, (is.frame, was.pos - is.pos, self.now));
+            }
+        }
         true
     }
 
@@ -95,6 +112,24 @@ impl View {
         if let Some(p) = self.predicted.get(&id) {
             return Some(*p);
         }
+        let mut pose = self.smoothed(id)?;
+        if let Some((_, off, since)) = self.off.get(&id).filter(|o| o.0 == pose.frame) {
+            pose.pos += *off * (-(self.now - since).max(0.0) / EASE).exp();
+        }
+        Some(pose)
+    }
+
+    /// How long to go on guessing where something is.
+    fn patience(&self, buf: &VecDeque<(f64, EntityState)>) -> f64 {
+        let quiet = self.now - secs(self.newest) > MAX_GUESS;
+        let n = buf.len();
+        if quiet || n < 2 {
+            return MAX_GUESS;
+        }
+        ((buf[n - 1].0 - buf[n - 2].0) * WAITS).clamp(MAX_GUESS, LONGEST)
+    }
+
+    fn smoothed(&self, id: EntityId) -> Option<Pose> {
         let buf = self.entities.get(&id)?;
         let now = self.now;
         let after = buf.iter().position(|(t, _)| *t > now);
@@ -103,7 +138,7 @@ impl View {
             Some(i) => &buf[i],
             None => {
                 let (t, s) = buf.back()?;
-                let ahead = (now - t).clamp(0.0, MAX_GUESS);
+                let ahead = (now - t).clamp(0.0, self.patience(buf));
                 let turn = DQuat::from_scaled_axis(s.vel.angular * ahead);
                 return Some(Pose { pos: s.pose.pos + s.vel.linear * ahead, rot: (turn * s.pose.rot).normalize(), ..s.pose });
             }
@@ -279,6 +314,41 @@ mod tests {
             }
             last = Some(p);
         }
+    }
+
+    /// Sent once a second, as far ships in a crowd are, while the server is heard 15 times a second.
+    #[test]
+    fn rarely_sent_ships_neither_stop_nor_jump() {
+        let mut view = View::default();
+        // A steady turn at 100 m/s.
+        let path = |t: f64| DVec3::new((t * 0.1).sin(), 0.0, (t * 0.1).cos()) * 1000.0;
+        let speed = |t: f64| DVec3::new((t * 0.1).cos(), 0.0, -(t * 0.1).sin()) * 100.0;
+        let at = |tick: u64| state(1, FrameId::System, path(secs(Tick(tick))), speed(secs(Tick(tick))));
+        view.heard(Tick(0));
+        view.spawn(at(0), Tick(0));
+        let mut last: Option<DVec3> = None;
+        for frame in 1..=1200u64 {
+            view.advance(1.0 / 60.0);
+            if frame % 4 == 0 {
+                view.heard(Tick(frame / 2));
+            }
+            if frame % 60 == 0 {
+                view.update(&at(frame / 2), Tick(frame / 2));
+            }
+            let p = view.pose(EntityId(1)).unwrap().pos;
+            if let Some(l) = last.filter(|_| frame > 180) {
+                let speed = p.distance(l) * 60.0;
+                assert!((60.0..150.0).contains(&speed), "{speed} m/s at frame {frame}");
+            }
+            last = Some(p);
+        }
+        // The server goes quiet: things stop soon, rather than sailing on.
+        for _ in 0..180 {
+            view.advance(1.0 / 60.0);
+        }
+        let p = view.pose(EntityId(1)).unwrap().pos;
+        view.advance(0.1);
+        assert!(view.pose(EntityId(1)).unwrap().pos.distance(p) < 0.1);
     }
 
     #[test]

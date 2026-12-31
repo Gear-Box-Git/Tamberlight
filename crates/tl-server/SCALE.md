@@ -26,13 +26,13 @@ Scenes are `battle` (everyone's ship within 5 km), `hall` (everyone on foot on o
 |---|---|---|
 | Ticks a second (30 wanted) | 17.2 | 29.7 to 30.0 |
 | Processors used by the server | 1.4 | 1.1 |
-| Sent to each player, from the world-alone test | 1,014 kbit/s | 649 kbit/s |
+| Sent to each player, from the world-alone test | 1,014 kbit/s | 497 kbit/s |
 
 The clients ran on the same four cores as the server, over a connection inside the computer. So these say the program can keep up. They do not say that a real network card, a home line or 500 people behaving like people can.
 
 ## Still to be shown on a real server machine
 
-- 500 clients on other computers, over the internet. At 649 kbit/s each that is 325 Mbit/s leaving the server.
+- 500 clients on other computers, over the internet. At 497 kbit/s each that is about 250 Mbit/s leaving the server.
 - Hours at full load, for memory and the slowest ticks.
 - A battle with firing, damage and computer-run ships, once those are in.
 
@@ -40,6 +40,7 @@ The clients ran on the same four cores as the server, over a connection inside t
 
 - Everything in sight is listed once a tick, and its place and its bytes on the wire are worked out once for everybody.
 - The nearest 50 things are always sent at full rate. Everything further shares about 30 places in each snapshot, so in a crowd of 500 the far ones come about once a second.
+- Turning and speed are rounded to what can be seen, which saves about a quarter of the bytes. Each player still gets the exact state of what they control.
 - `World` remembers where bodies are within a tick.
 
 ## What is never sent
