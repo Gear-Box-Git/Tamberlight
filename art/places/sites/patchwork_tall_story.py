@@ -76,6 +76,10 @@ def build():
         pl.rail(f, (x, y + H, e), (s_up * 3.9, y + H, e))
     for a in range(4):
         q = ry(90 * a)
+        arc = [(6.25 * np.sin(t), 6.25 * np.cos(t)) for t in np.linspace(-0.745, 0.745, 15)]  # plate from the square deck to the round hull
+        f.prism(PAINT, arc, 0.3, (0, top - 0.3, 0), q, color=paint("#5E5A53"))
+        for z0, z1, w in ((4.6, 5.6, 3.8), (5.6, 6.2, 2.7), (6.2, 6.7, 1.1)):  # out to the rim of the hull
+            f.collide((2 * w, 0.3, z1 - z0), q @ np.array([0, top - 0.15, (z0 + z1) / 2]), q)
         pl.rail(f, q @ np.array([-4.5, top, 4.5]), q @ np.array([4.5, top, 4.5]))
     p.own_mesh("floors", f)
     leaf(p, "door_foot", "patch", (2, 0, 4), 180, 1.8)

@@ -1,8 +1,12 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/tall_story.glb,11202,6,2,0,0,no,,,,
-door_foot,places/tall_story.glb,284,0,0,0,0,no,,,,
-floors,places/tall_story.glb,3084,0,2,0,0,no,,,,
+whole place,places/tall_story.glb,21634,6,2,0,0,yes,/mnt/project-files/stations/tall_story.jpg,"doors 0, 0.5 and 1; night; low sun; quality 0 and 3; 150 m and 600 m",,roof ring can be left again
+door_foot,places/tall_story.glb,1528,0,0,0,0,yes,/mnt/project-files/stations/tall_story.jpg,"0, 0.5, 1",,
+edges_3,places/tall_story.glb,400,0,0,0,0,no,,,,
+edges_4,places/tall_story.glb,400,0,0,0,0,no,,,,
+edges_5,places/tall_story.glb,400,0,0,0,0,no,,,,
+floors,places/tall_story.glb,6952,0,2,0,0,no,,,,
 ground,places/tall_story.glb,358,0,0,0,0,no,,,,
-mast,places/tall_story.glb,1416,0,0,0,0,no,,,,
-tower,places/tall_story.glb,4660,6,0,0,0,no,,,,
+mast,places/tall_story.glb,2720,0,0,0,0,no,,,,
+tower,places/tall_story.glb,6804,6,0,0,0,no,,,,
+trestles,places/tall_story.glb,672,0,0,0,0,no,,,,
 wall_2,places/tall_story.glb,1400,0,0,0,0,no,,,,

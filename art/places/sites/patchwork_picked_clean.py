@@ -98,7 +98,10 @@ def build():
     for x in (-1.9, 1.9):
         m.beam("yellow", (CX + x, LOOK - 0.2, CZ - 3.9), (CX + x * 0.42, LOOK - 3, CZ - 0.8), 0.12)
         m.beam("yellow", (CX + x, LOOK - 0.18, CZ - 4), (CX + x, LOOK - 0.18, CZ - 0.9), 0.14)
-        pl.rail(m, (CX + x, LOOK, CZ - 4), (CX + x, LOOK, CZ - 0.95))
+        if x < 0:
+            pl.rail(m, (CX + x, LOOK, CZ - 4), (CX + x, LOOK, CZ - 0.95))
+    for a, b in ((-4, -3.62), (-1.38, -0.95)):  # the hoist's gate shuts the gap between
+        pl.rail(m, (CX + 1.9, LOOK, CZ + a), (CX + 1.9, LOOK, CZ + b))
     for s in (-1, 1):
         pl.rail(m, (CX + s * 1.9, LOOK, CZ - 3.9), (CX + s * 0.55, LOOK, CZ - 3.9))
         pl.rail(m, (CX + s * 1.9, LOOK, CZ - 1.0), (CX + s * 0.9, LOOK, CZ - 1.0))
@@ -107,7 +110,11 @@ def build():
         for s in (-1, 1):
             m.beam("yellow", (CX + s * 0.25, y, CZ - 4.12), (CX + s * 0.75, y, CZ - 0.75), 0.06)
         m.beam("yellow", (CX - 0.33, y, CZ - 3.5), (CX + 0.6, y, CZ - 1.7), 0.04)
+    for y in range(5, 20, 5):  # the hoist's near post, held to the mast
+        m.beam("steel_dark", (CX + 3.1, y, CZ - 1.4), (CX + 0.8, y, CZ - 0.8), 0.08)
+        m.beam("steel_dark", (CX + 3.1, y, CZ - 3.6), (CX + 0.8, y, CZ - 0.8), 0.08)
     p.own_mesh("crane_platform", m)
+    pl.hoist(p, "lift_crane", (CX + 3.1, 0, CZ - 2.5), LOOK, -90, 14.0)
     pl.climb(p, "ladder_crane", (CX, 0, CZ - 4.7), LOOK)
     p.points[-1]["travel"] = (0, LOOK, 2.2)
 
@@ -142,7 +149,7 @@ def office(p):
         m.prism(PAINT, [(0, -20), (0, -11), (s * 3.2 * k, -11 - 2 * k), (s * 3.4 * k, -20 + 3 * k)][::s], 0.3, (HX + s * 5.9, 1.6, 0), color=paint(GREY))
         m.collide((3.2 * k, 0.3, 6.5), (HX + s * (5.9 + 1.6 * k), 1.75, -15.4))
         for z in (-18.6, -15.5, -12.4):  # spars left sticking out of the cut
-            m.box("steel_dark", (0.5, 0.12, 0.1), (HX + s * (5.9 + (3.3 if abs(z + 15.5) < 1 else 2.9) * k), 1.75, max(min(z, -13.3), -17.0) if s < 0 else z + 0.0), bevel=0.01)
+            m.box("steel_dark", (0.5, 0.12, 0.1), (HX + s * (5.9 + 3.35 * k), 1.75, max(min(z, -13.3), -17.0) if s < 0 else z + 0.0), bevel=0.01)
             m.beam("steel", (HX + s * 6.0, 0.35, z), (HX + s * (5.9 + 1.9 * k), 1.62, max(min(z, -12.9), -17.4)), 0.12)
     for y, r, z in ((0.9, 6.0, -25.2), (0.9, 5.7, -26.4), (0.9, 4.8, -27.5), (0.9, 3.0, -28.6)):  # round tail
         m.collide((2 * r, 1.5 * r, 1.2), (HX, y, z))

@@ -6,8 +6,10 @@ import numpy as np
 
 from ..kit import screens
 from ..kit.mesh import I3, Mesh, _rgb, catenary, rx, ry, rz, smooth_path
-from . import props as pp
-from .props import INK, put
+from ..kit.place import Kit
+from ..kit import mesh as _mesh
+from . import props
+from .props import INK
 
 ORANGE, GREEN, CREAM, GREY = "#B5693A", "#6F7F5C", "#D7CDBA", "#A6A29A"
 BLUE, OCHRE, RED, DARK, BROWN, BONE = "#4C5A70", "#B08F45", "#9A4A38", "#55564F", "#5E4638", "#D2CCBD"
@@ -35,12 +37,146 @@ screens.PAGES.update({
 })
 
 
+# ---------------------------------------------------------------- light to draw
+class Lean(Mesh):
+    """Draws round things with only as many sides as show from half a metre away, and leaves out edges too fine to see."""
+
+    def lathe(self, mat, profile, at=(0, 0, 0), rot=I3, seg=24, color=1.0, arc=360.0, crease=35.0):
+        r = max(float(np.max(np.asarray(profile, float)[:, 0])), 1e-3)
+        return super().lathe(mat, profile, at, rot, min(seg, sides(r, arc)), color, arc, crease)
+
+    def tube(self, mat, path, r, seg=8, color=1.0, caps=True):
+        path = np.asarray(path, float)
+        if np.ndim(r) == 0 and len(path) > 2:
+            path = path[_corners(path, min(r * 0.2, 0.0015))]
+            r = float(r)
+        return super().tube(mat, path, r, max(min(seg, sides(r)), 4 if r < 0.004 else 5), color, caps)
+
+    def sheet(self, mat, fn, nu, nv, color=1.0, both=True, uv=None):
+        if mat == "cloth":  # no finer than 4 cm: the normals carry the folds
+            g = np.array([[fn(a, b) for b in np.linspace(0, 1, 9)] for a in np.linspace(0, 1, 9)], float)
+            lu, lv = (np.linalg.norm(np.diff(g, axis=i), axis=2).sum(i).max() for i in (0, 1))
+            nu, nv = min(nu, max(4, math.ceil(lu / 0.05))), min(nv, max(4, math.ceil(lv / 0.05)))
+        return super().sheet(mat, fn, nu, nv, color, both, uv)
+
+    def box(self, mat, size, at=(0, 0, 0), rot=I3, bevel=0.01, color=1.0, solid=False, skip=""):
+        if min(size) < 0.0015 and not skip:  # print, labels, marks: no edge to see
+            thin = int(np.argmin(size))
+            skip = "".join("-%s+%s" % (a, a) for i, a in enumerate("xyz") if i != thin)
+        fine = min(bevel, min(size) * 0.45) < 0.0045
+        return super().box(mat, size, at, rot, 0.0 if fine else bevel, color, solid, skip)
+
+    def text(self, mat, s, size, at=(0, 0, 0), rot=I3, depth=0.004, font=_mesh.SANS, align="c", color=1.0, track=0.0):
+        if size > 0.16:
+            return super().text(mat, s, size, at, rot, depth, font, align, color, track)
+        if depth < 0.0045:  # nobody sees the sides of it
+            at, depth = np.asarray(at, float) + rot @ np.array([0, 0, depth]), 0
+        glyphs, width = _mesh._layout(s, font, track)
+        cap = _mesh._font(font)[2]
+        k, off = size / cap, {"l": 0, "c": -width / 2, "r": -width}[align]
+        stand = rot @ rx(90)
+        for x, rings in glyphs:
+            for outer, holes in rings:
+                f = lambda r: np.column_stack([(r[:, 0] + x + off) * k, -r[:, 1] * k])
+                o, *h = [_plainer(f(r), min(size * 0.024, max(0.0007, size * 0.012))) for r in (outer, *holes)]
+                self.prism(mat, o, depth, at, stand, h, color, bottom=False)
+        return self
+
+
+def _corners(p, off):
+    """Which points of a path to keep so that it runs nowhere more than `off` from where it did."""
+    keep, todo = {0, len(p) - 1}, [(0, len(p) - 1)]
+    while todo:
+        a, b = todo.pop()
+        if b - a < 2:
+            continue
+        d, q = p[b] - p[a], p[a + 1:b] - p[a]
+        n = d @ d
+        far = np.linalg.norm(q - np.outer(q @ d / n, d) if n > 1e-12 else q, axis=1)
+        i = a + 1 + int(np.argmax(far))
+        if far[i - a - 1] > off:
+            keep.add(i)
+            todo += [(a, i), (i, b)]
+    return sorted(keep)
+
+
+def _plainer(ring, off):
+    """A closed outline without the points that stand less than `off` from the line past them."""
+    def cut(p):
+        if len(p) < 3:
+            return p
+        d = p[-1] - p[0]
+        n = np.linalg.norm(d)
+        far = np.abs(d[0] * (p[:, 1] - p[0, 1]) - d[1] * (p[:, 0] - p[0, 0])) / n if n > 1e-9 else np.linalg.norm(p - p[0], axis=1)
+        i = int(np.argmax(far))
+        return np.vstack([cut(p[:i + 1])[:-1], cut(p[i:])]) if far[i] > off else p[[0, -1]]
+    r = np.asarray(ring, float)
+    k = int(np.argmax(np.linalg.norm(r - r[0], axis=1)))
+    q = np.vstack([cut(r[:k + 1])[:-1], cut(np.vstack([r[k:], r[:1]]))[:-1]])
+    return q if len(q) > 2 else r
+
+
+class _LeanProps:
+    """props.py with every piece drawn lean: the same calls, used as `pp`."""
+
+    def __getattr__(self, name):
+        f = getattr(props, name)
+        if not callable(f):
+            return f
+
+        def call(*a, **k):
+            was, props.Mesh = props.Mesh, Lean
+            try:
+                return f(*a, **k)
+            finally:
+                props.Mesh = was
+        return call
+
+
+pp = _LeanProps()
+
+
+def sides(r, arc=360.0):
+    off = 0.0015 if r < 0.025 or r > 0.2 else 0.0008  # metres between the round thing and the straight sides drawn
+    return max(6, math.ceil(arc / 360 * math.pi / math.acos(1 - min(off / r, 0.5))))
+
+
+class LeanKit(Kit):
+    def piece(self, name=None, far=0.0):
+        def deco(fn):
+            m = Lean()
+            fn(m)
+            self.add(name or fn.__name__, m, far)
+            return fn
+        return deco
+
+
+def put(fn):
+    """As props.put, drawn lean."""
+    def placed(m, at=(0, 0, 0), yaw=0.0, *a, scale=1.0, tilt=I3, **k):
+        q = Lean()
+        fn(q, *a, **k)
+        return m.merge(q, at, ry(yaw) @ tilt, scale)
+    placed.__doc__ = fn.__doc__
+    return placed
+
+
+def solid_round(m, rings, at=(0, 0, 0), rot=I3):
+    """Solid boxes for a thing round about +Y (before `rot`): rings of (radius, bottom, top), each three crossed boxes."""
+    at = np.asarray(at, float)
+    for r, a, b in rings:
+        for x, z in ((1.84, 0.78), (0.78, 1.84), (1.42, 1.42)):
+            m.collide((x * r, b - a, z * r), at + rot @ np.array([0, (a + b) / 2, 0]), rot)
+    return m
+
+
 # ---------------------------------------------------------------- fixings
 def bolt(m, at, rot=I3, r=0.012, mat="steel_satin"):
     """Hex head and washer, standing along +Y before `rot`."""
     at = np.asarray(at, float)
-    m.lathe(mat, [(r * 1.6, 0), (r * 1.6, r * 0.35), (r * 0.8, r * 0.35)], at, rot, seg=10)
-    m.lathe(mat, [(r, r * 0.3), (r, r * 1.3), (0, r * 1.3)], at, rot, seg=6)
+    if r > 0.0085:
+        m.lathe(mat, [(r * 1.6, 0), (r * 1.6, r * 0.35), (r * 0.8, r * 0.35)], at, rot, seg=8)
+    m.lathe(mat, [(r, 0), (r, r * 1.3), (0, r * 1.3)], at, rot, seg=6)
 
 
 def bolts(m, pts, rot=I3, r=0.012, mat="steel_satin"):
@@ -68,7 +204,7 @@ def collar(m, at, rot=I3, r=0.05, mat="steel_dark"):
 def grip(m, a, b, out, mat="steel_clean", r=0.008):
     """D handle between two points on a surface, standing `out` (a vector) from it."""
     a, b, out = (np.asarray(v, float) for v in (a, b, out))
-    m.tube(mat, [a, a + out * 0.72, a + out * 0.93 + (b - a) * 0.05, a + out + (b - a) * 0.13, b + out - (b - a) * 0.13, b + out * 0.93 - (b - a) * 0.05, b + out * 0.72, b], r, 6, caps=False)
+    m.tube(mat, [a, a + out * 0.8, a + out + (b - a) * 0.1, b + out - (b - a) * 0.1, b + out * 0.8, b], r, 6, caps=False)
 
 
 def handwheel(m, at, rot=I3, r=0.07, color=RED):
@@ -87,8 +223,8 @@ def dial(m, at, rot=I3, r=0.04, needle=40, ring="steel_satin"):
     """Round pressure gauge facing +Z before `rot`, with marks and a needle."""
     at = np.asarray(at, float)
     f = rot @ rx(90)
-    m.lathe(ring, [(0, 0), (r, 0), (r * 1.06, r * 0.1), (r * 1.06, r * 0.5), (r * 0.92, r * 0.5), (r * 0.9, r * 0.36)], at, f, seg=26)
-    m.lathe("paper", [(r * 0.92, r * 0.36), (0, r * 0.36)][::-1], at, f, seg=26, color="#E4DDCC")
+    m.lathe(ring, [(0, 0), (r, 0), (r * 1.06, r * 0.1), (r * 1.06, r * 0.5), (r * 0.92, r * 0.5), (r * 0.9, r * 0.36)][1:], at, f, seg=18)
+    m.lathe("paper", [(r * 0.92, r * 0.36), (0, r * 0.36)][::-1], at, f, seg=18, color="#E4DDCC")
     for k in range(9):
         a = math.radians(-130 + 32.5 * k)
         d = np.array([math.sin(a), math.cos(a), 0])
@@ -113,7 +249,7 @@ def screen(m, name, size, at=(0, 0, 0), rot=I3, body="plastic", color=DARK, dept
         for y in (-1, 1):
             m.cyl("steel_clean", 0.005, 0.003, p(x * (w / 2 + e * 0.5), y * (h / 2 + e * 0.5), 0.0095), rot @ rx(90), seg=8)
     for k in range(5):
-        m.box("plastic", (w * 0.6, 0.006, 0.002), p(0, h * 0.12 + 0.016 * k, -depth - 0.004), rot, bevel=0, color="#0E0F10")
+        m.box("plastic", (w * 0.6, 0.006, 0.007), p(0, h * 0.12 + 0.016 * k, -depth - 0.004), rot, bevel=0, color="#0E0F10")
 
 
 # ---------------------------------------------------------------- ship parts
@@ -305,7 +441,7 @@ def actuator(m, l=0.42, color=GREY):
     """Hydraulic ram lying along X on two blocks: barrel, rod, eyes at both ends, hoses cut and capped."""
     q = rz(-90)
     y = 0.055
-    m.lathe("enamel", [(0, 0), (0.034, 0), (0.038, 0.004), (0.038, l * 0.52), (0.034, l * 0.53), (0.02, l * 0.53)], (-l * 0.42, y, 0), q, seg=22, color=color, crease=50)
+    m.lathe("enamel", [(0, 0), (0.034, 0), (0.038, 0.004), (0.038, l * 0.52), (0.034, l * 0.53), (0.014, l * 0.53)], (-l * 0.42, y, 0), q, seg=22, color=color, crease=50)
     for k in (0.02, 0.48):
         m.lathe("steel_satin", [(0.038, -0.012), (0.044, -0.01), (0.044, 0.01), (0.038, 0.012)], (-l * 0.42 + l * k + 0.006, y, 0), q, seg=22)
     m.rod("steel_clean", (l * 0.1, y, 0), (l * 0.44, y, 0), 0.016, seg=16, caps=True)
@@ -324,7 +460,7 @@ def stick(m):
     m.box("plastic", (0.17, 0.07, 0.2), (0, 0.035, 0), bevel=0.006, color=DARK)
     for i in range(5):
         m.lathe("rubber", [(0.05 - 0.007 * i, 0.07 + 0.012 * i), (0.055 - 0.007 * i, 0.076 + 0.012 * i), (0.048 - 0.007 * i, 0.082 + 0.012 * i)], seg=18)
-    m.cyl("steel_satin", 0.011, 0.1, (0, 0.09, 0), seg=12)
+    m.rod("steel_satin", (0, 0.07, 0), (0, 0.19, 0), 0.011, seg=8)
     m.lathe("plastic", [(0.017, 0.185), (0.021, 0.2), (0.019, 0.23), (0.022, 0.26), (0.021, 0.3), (0.024, 0.315), (0.02, 0.33), (0, 0.333)], (0, -0.005, 0), rx(-6), seg=16, color=INK, crease=70)
     m.box("plastic", (0.01, 0.026, 0.014), (0, 0.275, 0.004), rx(-6), bevel=0.003, color=RED)
     m.cyl("plastic", 0.007, 0.006, (0.008, 0.325, -0.04), seg=10, color=OCHRE)
@@ -409,7 +545,7 @@ def crate_box(m, size=(0.42, 0.24, 0.3), color="#A88A66", fill=None, seed=0, jun
                 r = 0.034 + 0.005 * g.random()
                 c = np.array([(i - (nx - 1) / 2) * 0.077, h * 0.6 + r * 0.8 + 0.018 * g.random(), (j - (nz - 1) / 2) * 0.077])
                 col = _rgb(fill[int(g.integers(len(fill)))]) * (0.8 + 0.3 * g.random())
-                m.lathe("enamel", [(0, -r * 0.9), (r * 0.75, -r * 0.7), (r, 0), (r * 0.8, r * 0.65), (r * 0.25, r * 0.86), (0, r * 0.72)], c, rz(g.uniform(-25, 25)), seg=12, color=col, crease=85)
+                m.lathe("enamel", [(r * 0.8, -r * 0.6), (r, 0), (r * 0.75, r * 0.68), (0, r * 0.82)], c, rz(g.uniform(-25, 25)), seg=9, color=col, crease=85)
                 m.rod("plastic", c + [0, r * 0.7, 0], c + [0.004, r * 1.1, 0], 0.0025, seg=5, color="#4A5A30")
 
 
@@ -421,7 +557,7 @@ def pulley(m, color=OCHRE):
         m.prism("enamel", [(-0.07, 0.02), (-0.045, 0), (0.045, 0), (0.07, 0.02), (0.075, 0.12), (0.03, 0.2), (-0.03, 0.2), (-0.075, 0.12)], 0.01, (s * 0.04 - 0.005, 0, 0), SIDE, color=color)
         m.cyl("steel_satin", 0.022, 0.01, (s * 0.045, y, 0), rz(-90 * s), seg=6)
     m.lathe("steel_satin", [(0.02, -0.03), (0.075, -0.03), (0.06, -0.016), (0.075, -0.002), (0.075, 0.002), (0.06, 0.016), (0.075, 0.03), (0.02, 0.03)], (0, y, 0), rz(-90), seg=26)
-    m.cyl("steel_satin", 0.018, 0.05, (0, 0.185, 0), seg=14)
+    m.cyl("steel_satin", 0.018, 0.064, (0, 0.185, 0), seg=10)
     a = np.linspace(-0.6, 4.1, 15)
     m.tube("steel_satin", np.column_stack([0.032 * np.cos(a), 0.275 + 0.032 * np.sin(a), 0 * a]), 0.009, 8)
 
@@ -461,7 +597,6 @@ def _parts(g):
         lambda: (lambda m, a, y, c=col(): pp.toolbox(m, a, y, c), 0.25, 0.27),
         lambda: (lambda m, a, y: pp.armature(m, a, y), 0.15, 0.18),
         lambda: (lambda m, a, y, c=col(): pp.tote(m, a, y, (0.4, 0.22, 0.32), c, ("SEALS", "PLUGS", "CLIPS", "LAMPS")[int(g.integers(4))]), 0.22, 0.25),
-        lambda: (lambda m, a, y: pp.bins(m, a, y, 3, 2, int(g.integers(9))), 0.19, 0.25),
         lambda: (lambda m, a, y, c=col(): jerrycan(m, a, y, c), 0.18, 0.47),
         lambda: (lambda m, a, y, c=col(): drill(m, a, y, c), 0.18, 0.08),
         lambda: (lambda m, a, y, n=("RAGS", "VALVES", "WIRE")[int(g.integers(3))]: pp.carton(m, a, y, (0.3, 0.22, 0.28), label=n, seed=1), 0.17, 0.23),
@@ -526,26 +661,26 @@ def row(m, g, x0, x1, y, z, head, source, gap=0.03, turn=9, rot=0.0, budget=4500
 @put
 def stool(m, color=ORANGE, h=0.47, seat="cushion"):
     """Workshop stool on a cast foot: a padded seat with a steel rim, a foot ring, a screw post."""
-    m.lathe("steel_satin", [(0, 0), (0.17, 0), (0.175, 0.008), (0.165, 0.018), (0.06, 0.035), (0.034, 0.05), (0, 0.05)], seg=28, color="#4A4D50", crease=60)
+    m.lathe("steel_satin", [(0.173, 0), (0.173, 0.012), (0.06, 0.035), (0.03, 0.05)], seg=18, color="#4A4D50", crease=60)
     for a in range(4):
         bolt(m, (0.135 * math.cos(a * 1.571 + 0.7), 0.0215, 0.135 * math.sin(a * 1.571 + 0.7)), r=0.008)
-    m.cyl("steel_satin", 0.027, h * 0.62, (0, 0.045, 0), seg=18, color="#5A5D60")
-    m.cyl("steel_clean", 0.019, h * 0.36, (0, 0.04 + h * 0.5, 0), seg=16)
-    m.lathe("steel_satin", [(0.026, h * 0.6), (0.036, h * 0.61), (0.036, h * 0.67), (0.026, h * 0.68)], seg=16)
+    m.rod("steel_satin", (0, 0.045, 0), (0, h * 0.62, 0), 0.027, seg=10, color="#5A5D60")
+    m.rod("steel_clean", (0, h * 0.6, 0), (0, h - 0.06, 0), 0.019, seg=10)
+    m.lathe("steel_satin", [(0.026, h * 0.6), (0.036, h * 0.61), (0.036, h * 0.67), (0.018, h * 0.68)], seg=10)
     t = np.linspace(0, 2 * math.pi, 29)
     if h > 0.6:
         m.tube("steel_clean", np.column_stack([0.15 * np.cos(t), 0 * t + h * 0.36, 0.15 * np.sin(t)]), 0.009, 8, caps=False)
         for a in range(3):
             m.rod("steel_clean", (0.02 * math.cos(a * 2.094), h * 0.36, 0.02 * math.sin(a * 2.094)), (0.146 * math.cos(a * 2.094), h * 0.36, 0.146 * math.sin(a * 2.094)), 0.007, seg=7)
-    m.lathe("steel_satin", [(0.03, h - 0.075), (0.07, h - 0.066), (0.16, h - 0.058), (0.178, h - 0.052), (0.178, h - 0.034), (0, h - 0.034)], seg=28, crease=50)
-    m.lathe("leather", [(0.172, h - 0.036), (0.181, h - 0.028), (0.18, h - 0.012), (0.165, h - 0.001), (0.09, h + 0.004), (0.012, h - 0.002), (0, h - 0.004)], seg=30, color=_rgb(color) / _rgb("#6B452F") * 0.8, crease=80)
-    m.cyl("plastic", 0.011, 0.003, (0, h - 0.004, 0), seg=12, color=_rgb(color) * 0.6)
+    m.lathe("steel_satin", [(0.018, h - 0.077), (0.16, h - 0.058), (0.178, h - 0.052), (0.178, h - 0.034)], seg=18, crease=50)
+    m.lathe("leather", [(0.176, h - 0.036), (0.181, h - 0.02), (0.165, h - 0.001), (0.09, h + 0.004), (0, h - 0.004)], seg=18, color=_rgb(color) / _rgb("#6B452F") * 0.8, crease=80)
+    m.lathe("plastic", [(0.011, h - 0.004), (0.009, h), (0, h)], seg=8, color=_rgb(color) * 0.6)
 
 
 @put
 def bedding(m, w=1.86, d=0.78, blanket=BLUE, sheet="#CFC6B4", seed=0, slept=False):
     """Mattress, pillow and a blanket folded back at the top, lying along X with the head at -X. 0.13 m thick."""
-    pp.cushion(m, (0, 0, 0), 0, (w, 0.12, d), "cloth", sheet, crown=0.012, sag=0.006, piping=False, seed=seed)
+    m.box("cloth", (w, 0.122, d), (0, 0.061, 0), bevel=0.02, color=sheet)
     pp.pillow(m, (-w / 2 + 0.25, 0.118, 0.01), 90 + (6 if slept else -3), (d * 0.72, 0.11, 0.36), "cloth", "#DDD5C4", seed=seed, dent=0.35)
     g = np.random.default_rng(seed)
     q = g.random(6) * 6.28
@@ -567,17 +702,17 @@ def bedding(m, w=1.86, d=0.78, blanket=BLUE, sheet="#CFC6B4", seed=0, slept=Fals
     c = _rgb(blanket)
     m.sheet("cloth", quilt, 26, 22, color=lambda u, v: c * (0.72 if 0.9 < u < 0.96 or 0.82 < u < 0.86 else 1.0), both=False)
     # the turned-back top edge, showing the paler underside
-    m.sheet("cloth", lambda u, v: np.array(quilt(0.0, v)) + [0.0 + 0.2 * u - 0.012 * math.sin(math.pi * u), 0.003 + 0.02 * math.sin(math.pi * u) ** 0.5 + 0.008, 0.004 * (1 if v > 0.5 else -1)], 8, 22, color=c * 0.4 + _rgb(sheet) * 0.6, both=False)
+    m.sheet("cloth", lambda u, v: np.array(quilt(0.0, v)) + [0.0 + 0.2 * u - 0.012 * math.sin(math.pi * u), 0.003 + 0.02 * math.sin(math.pi * u) ** 0.5 + 0.008, 0.014 * (1 if v > 0.5 else -1)], 8, 22, color=c * 0.4 + _rgb(sheet) * 0.6, both=False)
 
 
 @put
 def bottle(m, color="#2F5A3C", h=0.28, r=0.038, label="GIN", cap=INK, k=0):
     """Bottle with a neck, a cap and a paper label. `k` picks round, square-shouldered or squat."""
     sh = ((0.62, 0.74, 0.32), (0.7, 0.76, 0.36), (0.5, 0.68, 0.3))[k % 3]
-    m.lathe("enamel", [(0, 0.006), (r * 0.7, 0.004), (r * 0.9, 0), (r, 0.006), (r, h * sh[0]), (r * 0.86, h * (sh[0] + 0.07)), (r * sh[2], h * sh[1] + h * 0.04), (r * 0.3, h * 0.94), (r * 0.36, h * 0.945), (r * 0.36, h * 0.965), (r * 0.3, h * 0.97)],
-            seg=20, color=color, crease=60)
-    m.cyl("plastic", r * 0.4, h * 0.075, (0, h * 0.955, 0), seg=14, bevel=0.002, color=cap)
-    m.sheet("paper", lambda u, v: ((r + 0.0008) * math.sin((u - 0.5) * 2.4), h * (0.16 + 0.32 * v), (r + 0.0008) * math.cos((u - 0.5) * 2.4)), 10, 1, color="#E2D8C0", both=False)
+    m.lathe("enamel", [(r * 0.94, 0), (r, 0.006), (r, h * sh[0]), (r * 0.86, h * (sh[0] + 0.07)), (r * sh[2], h * sh[1] + h * 0.04), (r * 0.3, h * 0.95)],
+            seg=14, color=color, crease=60)
+    m.lathe("plastic", [(r * 0.3, h * 0.93), (r * 0.4, h * 0.93), (r * 0.4, h * 0.99), (0, h * 0.995)], seg=10, color=cap)
+    m.sheet("paper", lambda u, v: ((r + 0.0008) * math.sin((u - 0.5) * 2.4), h * (0.16 + 0.32 * v), (r + 0.0008) * math.cos((u - 0.5) * 2.4)), 6, 1, color="#E2D8C0", both=False)
     if label:
         s = min(0.02, 0.05 / len(label) / 0.5)
         m.text("plastic", label, s, (0, h * 0.3, r + 0.001), depth=0.0006, color=INK)
