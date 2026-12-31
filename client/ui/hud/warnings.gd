@@ -31,7 +31,7 @@ static func of(s: UiState) -> Array:
 		if v.get("stalling", false): bad.append("Stalling. Put the nose down")
 		elif air and float(v.get("stall_near", 0.0)) > 0.75: mild.append("Close to stalling")
 		if v.get("hull") != null:
-			if v["hull"] <= 0.0: bad.push_front("Ship wrecked. The engines are dead")
+			if v["hull"] <= 0.0: bad.push_front("Ship wrecked. Engines dead")
 			elif v["hull"] < 0.25: bad.append("Hull nearly gone, %s. Slow down" % UiWords.percent(v["hull"]))
 			elif v["hull"] < 0.5: mild.append("Hull badly damaged, %s" % UiWords.percent(v["hull"]))
 		var height: Variant = v.get("height")

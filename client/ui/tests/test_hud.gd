@@ -154,7 +154,7 @@ func test_a_wreck_says_so() -> void:
 	same(warned.call(), ["Hull nearly gone, 10%. Slow down"], "very low")
 	s.ship = {"hull": 0.0}
 	s.landing = {"station": "Corrin Ring", "state": "cleared", "distance": 34.0, "leaving": false}
-	same(warned.call(), ["Ship wrecked. The engines are dead"], "gone")
+	same(warned.call(), ["Ship wrecked. Engines dead"], "gone")
 	same(UiTripPanel.content(s)["title"], "Ship wrecked", "not the landing panel")
 	same(UiFlightHints.of(s, c), [{"action": "tower", "text": "Call for a tow"}], "and what to do")
 	same(UiStatusBlock.ship_notes(s.ship)[1], ["Wrecked", "danger"], "by the hull bar too")
