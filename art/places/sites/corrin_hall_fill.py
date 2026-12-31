@@ -1,5 +1,6 @@
 """What stands in the arrivals hall: the shops, the lifts, the Long Table, seats and trees, signs, lamps and people.
 Shops are drawn flat, each round the middle of its own bay, facing the hall (-X), and rolled round the wheel with it."""
+import heapq
 import math
 
 import numpy as np
@@ -530,7 +531,68 @@ def lamps(p):
         p.probe(at, (WR - WL + 0.4, 13.5 if k else 11.0, 32.0), "#D6D8DA", 0.95)
 
 
-PEOPLE = "mfmf"
+class Ground:
+    """Where people can stand and walk: a grid of 0.25 m over a floor of the hall, clear of everything solid by 0.4 m."""
+    CELL = 0.25
+
+    def __init__(self, p, y=0.0):
+        self.y = y
+        self.s, self.x = np.arange(-47.25, 47.3, self.CELL), np.arange(WL + 0.5, WR - 0.4, self.CELL)
+        S, X = (a.ravel() for a in np.meshgrid(self.s, self.x, indexing="ij"))
+        a = S / cc.R
+        up = np.column_stack([0 * a, np.cos(a), -np.sin(a)])
+        feet = np.column_stack([X, cc.R - (cc.R - y) * np.cos(a), (cc.R - y) * np.sin(a)])
+        free, floor = np.ones(len(S), bool), np.zeros(len(S), bool)
+        for c, half, rot, _ in p.colliders:
+            near = np.flatnonzero((np.abs(feet + up - c) < np.abs(rot) @ np.asarray(half) + 1.6).all(1))
+            if not len(near):
+                continue
+            for h in (0.12, 0.5, 1.0, 1.4, 1.7):
+                free[near] &= ~(np.abs((feet[near] + up[near] * h - c) @ rot) < np.asarray(half) + (0.4, 0.0, 0.4)).all(1)
+            floor[near] |= (np.abs((feet[near] - up[near] * 0.05 - c) @ rot) < half).all(1)
+        self.free = (free & floor).reshape(len(self.s), len(self.x))
+
+    def near(self, s, x):
+        """The free cell nearest to a spot."""
+        i, j = np.nonzero(self.free)
+        k = np.argmin((self.s[i] - s) ** 2 + (self.x[j] - x) ** 2)
+        return int(i[k]), int(j[k])
+
+    def sees(self, a, b):
+        n = 2 + 4 * max(abs(a[0] - b[0]), abs(a[1] - b[1]))
+        i, j = (np.round(np.linspace(a[k], b[k], n)).astype(int) for k in (0, 1))
+        return self.free[i, j].all()
+
+    def way(self, a, b):
+        """A walk from spot a to spot b round whatever is between them: [(s, x)], with corners at most 4 m apart."""
+        a, b = self.near(*a), self.near(*b)
+        came, edge = {a: None}, [(0.0, a)]
+        cost = {a: 0.0}
+        while edge:
+            _, c = heapq.heappop(edge)
+            if c == b:
+                break
+            for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+                n = (c[0] + di, c[1] + dj)
+                if 0 <= n[0] < len(self.s) and 0 <= n[1] < len(self.x) and self.free[n]:
+                    g = cost[c] + math.hypot(di, dj)
+                    if g < cost.get(n, 1e9):
+                        cost[n], came[n] = g, c
+                        heapq.heappush(edge, (g + math.hypot(n[0] - b[0], n[1] - b[1]), n))
+        path = [b]
+        while came[path[-1]] is not None:
+            path.append(came[path[-1]])
+        path.reverse()
+        out, k = [path[0]], 0
+        while k < len(path) - 1:  # cut corners wherever the straight line is clear
+            k = max(q for q in range(k + 1, len(path)) if q == k + 1 or self.sees(path[k], path[q]))
+            out.append(path[k])
+        spots = [(self.s[i], self.x[j]) for i, j in out]
+        full = [spots[0]]
+        for (s0, x0), (s1, x1) in zip(spots, spots[1:]):
+            n = max(1, math.ceil(math.hypot(s1 - s0, x1 - x0) / 4))
+            full += [(s0 + (s1 - s0) * u / n, x0 + (x1 - x0) * u / n) for u in range(1, n + 1)]
+        return full
 
 
 def people(p):
@@ -538,18 +600,17 @@ def people(p):
     g = np.random.default_rng(77)
     dyes = ("#4C5A66", "#8C6A3E", "#5F6B4A", "#7A3B2C", "#3C4650", "#B08A4A", "#6B6F72", "#39505C", "#C9CDD0", "#8FA6B8", "#A5682E", "#54465A")
     who = lambda k: dict(body=("m", "f", "m2", "f2")[int(g.integers(4))], dye=dyes[int(g.integers(len(dyes)))], wear="dray" if g.random() < 0.18 else "work", speed=float(g.uniform(1.05, 1.45)))
-    stop = lambda s, x, t, yaw: (*spot(s, x), t, yaw)
+    ground, above = Ground(p), Ground(p, GY)
+
+    def stop(s, x, t, yaw, on=ground):
+        i, j = on.near(s, x)
+        return (*spot(on.s[i], on.x[j], on.y), t, yaw)
 
     def walk(*marks, **k):
-        """marks: (s, x, seconds, yaw). Long legs get corners in between, so that feet follow the floor."""
-        out = []
+        """marks: (s, x, seconds, yaw). They find their own way from one to the next."""
+        out = [stop(*marks[0])]
         for a, b in zip(marks, marks[1:]):
-            out.append(stop(*a))
-            n = int(abs(b[0] - a[0]) // 4)
-            for j in range(1, n + 1):
-                u = j / (n + 1)
-                out.append(stop(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, 0, 0))
-        out.append(stop(*marks[-1]))
+            out += [(*spot(s, x), 0, 0) for s, x in ground.way(a[:2], b[:2])[1:-1]] + [stop(*b)]
         p.resident(*out, **{**who(0), **k})
     # staff
     for name, s, x in (("outfitter", mid(2) - 1.4, 13.6), ("gunsmith", mid(3) - 0.6, 13.4), ("market", mid(4) - 0.9, 13.5), ("freight", mid(5) - 0.6, 13.75)):
@@ -564,16 +625,10 @@ def people(p):
         x = x if abs(x + 1.6) > 1.9 else x + 3.9
         if g.random() < 0.5:
             a, b = b, a
-        lane = lambda s: x if s > -30 else (-0.4 if x < 0.6 else 5.0)
-        marks = [(a, lane(a), float(g.uniform(6, 20)), float(g.uniform(0, 360)))]
-        via = sorted((-39.0, -33.0, -30.0), reverse=a > b)
-        marks += [(s, lane(s), 0, 0) for s in via if min(a, b) < s < max(a, b)]
-        marks += [(b, lane(b), float(g.uniform(6, 20)), float(g.uniform(0, 360)))]
-        walk(*marks)
+        walk((a, x, float(g.uniform(6, 20)), float(g.uniform(0, 360))), (b, x, float(g.uniform(6, 20)), float(g.uniform(0, 360))))
     # from the lifts to the shops, the table and the seats
     for s0, x0, s1, x1, yaw in ((-4.5, 10.4, mid(2) - 1.2, 11.5, -90), (-1.5, 10.4, mid(4) - 1.0, 11.4, -90), (1.5, 10.4, mid(9) - 1.3, 11.9, -90), (4.5, 10.4, mid(10), 8.7, -90)):
-        z1 = mid(2) + 1.6 if s1 < mid(3) else mid(4) + 1.6 if s1 < 0 else s1
-        walk((s0, x0, 12, 90), (s0, 5.6, 0, 0), (z1, 5.6, 0, 0), (z1, 9.4, 0, 0), (s1, x1, 25, yaw))
+        walk((s0, x0, 12, 90), (s1, x1, 25, yaw))
     # standing about
     for s, x, yaw in ((8.6, -4.9, 200), (9.5, -4.6, 60), (9.3, -5.6, 320), (-18.0, 3.4, 90), (-18.9, 3.9, 300), (30.5, 4.8, 40), (31.3, 4.6, 230), (19.0, -4.2, 5), (-22.0, -4.4, 180), (2.5, -3.2, 120),
                       (-30.6, -0.3, 0), (-32.2, -0.35, 0), (-31.0, 4.9, 0), (mid(5) - 0.6, 11.3, -90)):
@@ -583,7 +638,7 @@ def people(p):
         p.resident(stop(s, 12.2, 60, -90), **who(0))
     # up on the gallery, looking down
     for s in (-29, -14, 2, 17, 29):
-        p.resident((*stand(s, 6.85, GY)[0], 60, 90), **who(0))
+        p.resident(stop(s, 6.95, 60, 90, above), **who(0))
 
 
 def fill(p):
