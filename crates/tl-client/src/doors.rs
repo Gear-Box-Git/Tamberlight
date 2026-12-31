@@ -136,7 +136,7 @@ impl Ships {
 
     /// Those that `me` could bump into.
     pub fn others(&self, me: EntityId, view: &View) -> Vec<Other> {
-        let one = |(id, (model, _)): (&EntityId, &(String, CabinDoors))| {
+        let one = |(id, (model, ..)): (&EntityId, &(String, CabinDoors, Air))| {
             let s = view.latest(*id)?;
             Some(Other { pose: s.pose, vel: s.vel, spec: ship_spec(model)? })
         };
