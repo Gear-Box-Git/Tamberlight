@@ -80,9 +80,10 @@ def dbs(x):
 
 
 def seam_jump(x):
-    """Roughness where the end meets the start, over the 99.9th percentile roughness elsewhere."""
+    """Roughness where the end meets the start, over the 99.9th percentile roughness elsewhere. That counts as at
+    least -78 dB of full scale, because a kink below -75 is not heard under any loop here, however smooth the loop."""
     r = np.abs(np.diff(np.vstack([x.reshape(len(x), -1), x[:2].reshape(2, -1)]), 2, axis=0)).max(1)
-    return r[-2:].max() / (np.percentile(r[:-2], 99.9) + 1e-9)
+    return r[-2:].max() / max(np.percentile(r[:-2], 99.9), 1.2e-4)
 
 
 def level_step(p, win):

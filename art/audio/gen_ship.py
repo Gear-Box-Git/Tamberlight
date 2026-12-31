@@ -236,11 +236,11 @@ def _(n, i):
     return x
 
 
-@loop("ship/rcs_loop", gain=-3)
+@loop("ship/rcs_loop", gain=-8)
 def _(n):
     T = 8
     gas = flow(T, n, [(85, 0), (160, 0), (320, -2), (650, -5), (1300, -9), (2600, -16)], .2, 6)
-    return hull(gas * np.exp(.22 * slow(T, n + "f", 9, 45)), 1500, .4)
+    return hull(gas * np.exp(.22 * slow(T, n + "f", 9, 45)), 480, .4)
 
 
 def drive(T, n, shaft, mesh, amps, grit, load=.25, cut=2200):
@@ -295,32 +295,32 @@ def _(n): return latch(n, 1.0, [(0, 125, 390, .5), (.06, 98, 330, .8), (.11, 140
 
 # --- rooms of a live ship ------------------------------------------------------------------------------
 
-@loop("ship/reactor", rms=-28, radius=4)
+@loop("ship/reactor", rms=-30, radius=4)
 def _(n):
     T = 16
     hum = buzz(T, 52, n, [.5, 1, .5, .55, .22, .2, .1], 1.6) + .8 * buzz(T, 52.6, n + "2", [.4, .8, .5, .4, .2], 1.6)
     coolant = flow(T, n, [(75, 0), (140, 0), (260, -3), (520, -8), (1100, -14), (2400, -22)], .3, 1.5)
     gurgle = ring(scatter(T, n + "g", 60, .8, .9), [240, 330, 470, 610], 7)
-    return hull(.65 * norm(hum) + .8 * norm(coolant) + .22 * norm(gurgle), 1500, .4)
+    return hull(.65 * norm(hum) + .8 * norm(coolant) + .12 * norm(gurgle), 420, .4)
 
 
-@loop("ship/cabin_air", rms=-28)
+@loop("ship/cabin_air", rms=-32)
 def _(n):
     T = 20
     def side(s):
         x = flow(T, n + s, [(90, -4), (180, -1), (360, -2), (750, -5), (1500, -10), (3000, -16), (6000, -24)], .12, .8)
         return norm(x) + .3 * norm(ring(noise(T, n + s + "d", -3), [167, 312, 498, 905], 6, [1, .8, .5, .3]))
     a, b, c = side("a"), side("b"), side("c")
-    return np.stack([a + .6 * c, b + .6 * c], 1)
+    return filt(np.stack([a + .6 * c, b + .6 * c], 1), None, 380)       # a soft breath, never a hiss
 
 
-@loop("ship/cooler", rms=-28, radius=2)
+@loop("ship/cooler", rms=-32, radius=2)
 def _(n):
     T = 12
     pump = norm(ring(chug(T, 23.5, n, .5, 2) * noise(T, n + "p", -3), [71, 118, 236, 385], 6, [1, 1, .6, .4]))
     hum = norm(buzz(T, 94, n, [1, .6, .3, .25, .1], .9))
     fluid = norm(ring(scatter(T, n + "f", 130, .8, 1.0), [410, 560, 730, 980], 8, [.6, 1, .8, .4]))
-    return filt(pump + .4 * hum + .25 * fluid + .5 * norm(flow(T, n, [(200, 0), (500, -4), (1200, -9), (3000, -17)], .2, 2)), 40, 3000)
+    return filt(pump + .4 * hum + .25 * fluid + .5 * norm(flow(T, n, [(200, 0), (500, -4), (1200, -9), (3000, -17)], .2, 2)), 40, 500)
 
 
 def creak(n, T, r0, r1, f0, bright=1100):

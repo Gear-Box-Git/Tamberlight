@@ -40,7 +40,7 @@ def heard(maker, length, way):
 
 
 # The most edge a sound may have, outside and aboard, and the most flutter, in percent.
-EDGE = (40, 8)
+EDGE = (40, 1)
 FLUTTER = 42
 EDGES = np.geomspace(45, 9000, 25)
 

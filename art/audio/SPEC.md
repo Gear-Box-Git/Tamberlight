@@ -4,7 +4,7 @@ Generators in this folder write `.ogg` files and one json index per bank into `c
 
 Loudness: loops at about -20 dB RMS, quiet beds at -28, one-shots peak at -3 or lower. The mix is done at playback. Steady layers must stay seamless: no tick at the seam and no obvious repeated event. Loops are at least 6 s, beds at least 20 s.
 
-Character: grounded and industrial. Heavy, damped, dry. No laser zaps, no synth sweeps, no cheerful chimes. Interface sounds are small mechanical or filtered tones.
+Character: grounded and industrial. Heavy, damped, dry. No laser zaps, no synth sweeps, no cheerful chimes. Metal under a boot, a hand or a crate clunks: low, short and with no high notes that ring on, which sound like glass. Interface sounds are small mechanical or filtered tones.
 
 ## Bank `ship` (gen_ship.py)
 
@@ -63,7 +63,7 @@ Guns are dry and heavy, with the room or the open left to the reverb. No science
 
 ## Bank `engines` (gen_engines.py)
 
-Every engine is a low, smooth hum, because a player hears it for hours: almost nothing above 1 kHz aboard and no fast flutter. Throttle brings in more of the hum's upper harmonics and more air, on one note, so the layers never waver against each other. Lift engines hum a fifth higher. Outside there is a soft rush of gas round the hum, with no crackle. Ships are pitched by length, a little, so a maker is known by its chord and how it swells and never by pitch.
+Every engine is a low, smooth hum, because a player hears it for hours: almost nothing above 1 kHz aboard and no fast flutter. Throttle brings in more of the hum's upper harmonics and more air, on one note, so the layers never waver against each other. Lift engines hum a fifth higher. From inside a ship everything steady is a dull hum: engines are deeper than in the open and nearly silent above 300 Hz, and the air, coolers and thrusters lie under them with no hiss. Outside there is a soft rush of gas round the hum, with no crackle. Ships are pitched by length, a little, so a maker is known by its chord and how it swells and never by pitch.
 
 Each folder has `engine_idle`, `engine_mid`, `engine_full` and `lift_loop` (aboard), `engine_out_near`, `engine_out_far` and `lift_out` (outside in air), `engine_start` and `engine_stop`.
 

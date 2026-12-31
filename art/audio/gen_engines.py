@@ -40,7 +40,7 @@ def throb(T, rate, depth, name, loose=0.0):
 
 def dray(T, n, u, s):
     """Four engines a hair out of tune with each other: a warm, round hum that slowly rolls."""
-    return [hum(T, 55 * s + d, f"{n}{i}", [1, .95, .42 + .2 * u, .2 + .22 * u, .06 + .12 * u]) + (.16 + .16 * u) * air(T, f"{n}{i}", 260 + 260 * u)
+    return [hum(T, 55 * s + d, f"{n}{i}", [.7, 1, .8 + .1 * u, .2 + .22 * u, .06 + .12 * u]) + (.16 + .16 * u) * air(T, f"{n}{i}", 260 + 260 * u)
             for i, d in enumerate((-.25, -.08, .09, .33))]
 
 
@@ -48,14 +48,14 @@ def harrow(T, n, u, s):
     """The deepest: big slow engines, felt as a soft throb."""
     out = []
     for i in range(2):
-        beat = throb(T, 2 + .9 * u, .55 - .1 * u + (.25 if s > 1 else 0), n, .5)
-        out.append((hum(T, 41 * s, n, [.8, 1, .9, .5 + .15 * u, .16 + .14 * u]) + (.3 + .15 * u) * air(T, f"{n}{i}", 170 + 130 * u)) * beat)
+        beat = throb(T, 1.7 + .6 * u, .7 - .1 * u + (.25 if s > 1 else 0), n, .5)
+        out.append((hum(T, 41 * s, n, [.4, .8, 1.1, 1.05 + .1 * u, .16 + .14 * u]) + (.3 + .1 * u) * air(T, f"{n}{i}", 120 + 40 * u)) * beat)
     return out
 
 
 def ostrell(T, n, u, s):
     """Dead even and taut: odd harmonics only, like a big transformer behind a wall."""
-    return [hum(T, 62 * s, n, [.75, .05, 1, .04, .5 + .2 * u, .02, .16 + .16 * u], .08) + (.05 + .05 * u) * air(T, f"{n}{i}", 420, .05) for i in range(2)]
+    return [hum(T, 62 * s, n, [.6, .03, 1.1, .03, .5 + .2 * u, .02, .16 + .16 * u], .08) + (.05 + .05 * u) * air(T, f"{n}{i}", 420, .05) for i in range(2)]
 
 
 def reef(T, n, u, s):
@@ -64,7 +64,7 @@ def reef(T, n, u, s):
     for i, side in enumerate((0, np.pi)):
         breath = .5 + .5 * np.sin(2 * np.pi * round(.25 * T) * t(T) / T + side + .4 * slow(T, f"{n}{i}", 0, .2))
         wind = norm(filt(noise(T, f"{n}{i}w", -3), 90, 300 + 200 * u, 2))
-        out.append((wind * (.3 + .7 * breath)) + .5 * norm(hum(T, 49 * s, n, [.8, 1, .25])) * (1.1 - .4 * breath))
+        out.append((wind * (.3 + .7 * breath)) + .33 * norm(hum(T, 49 * s, n, [.8, 1, .25])) * (1.1 - .4 * breath))
     return out
 
 
@@ -72,7 +72,7 @@ def finch(T, n, u, s):
     """A quiet open chord, clean as an organ pipe: root, fifth, octave and the fifth above."""
     f = 58 * s
     return [hum(T, f * k, f"{n}{i}", [1, .12], .4) * g + (.03 + .04 * u) * air(T, f"{n}{i}", 500)
-            for i, (k, g) in enumerate(((1, 1), (1.5, .85), (2, .75), (3, .42 + .2 * u), (4, .16 + .16 * u)))]
+            for i, (k, g) in enumerate(((3, .42 + .2 * u), (1.5, .85), (1, 1), (2, .75), (4, .16 + .16 * u)))]
 
 
 def volt(T, n, u, s):
@@ -86,8 +86,8 @@ def volt(T, n, u, s):
 def patch(T, n, u, s):
     """Three engines from three wrecks that never agree: each hums its own note, and they wander in and out."""
     out = []
-    for i, (f, r, amps) in enumerate(((50, .9, [.8, .6, .15, .1]), (71.5, .5, [1, .5, .5, .1]), (118.5, 1.3, [1, .15 + .15 * u, .2]))):
-        out.append(norm(hum(T, f * s, f"{n}{i}", amps, .9)) * throb(T, r, .85, f"{n}{i}", 1.6) + (.18 + .12 * u) * air(T, f"{n}{i}", 420 + 200 * u))
+    for i, (f, r, amps) in enumerate(((58, .45, [.2, .9, .62, .25]), (76, .3, [1, .5, .5, .1]), (121, .7, [1, .15 + .15 * u, .2]))):
+        out.append(norm(hum(T, f * s, f"{n}{i}", amps, .9)) * throb(T, r, .85, f"{n}{i}", 1.6) + (.12 + .13 * u) * air(T, f"{n}{i}", 420 + 200 * u))
     return out
 
 
@@ -96,11 +96,11 @@ def patch(T, n, u, s):
 MAKERS = {
     "dray": (dray, [(80, 0), (170, -1), (340, -8)], .65, 900, (40, 260), 0),
     "harrow": (harrow, [(55, 0), (100, -3)], .5, 420, (34, 170), 1),
-    "ostrell": (ostrell, [(300, 0), (600, -4), (1100, -14)], .32, 1500, (45, 420), 0),
+    "ostrell": (ostrell, [(300, 0), (600, -4), (1100, -14)], .32, 1500, (45, 560), 0),
     "reef": (reef, [(170, -4), (330, 0), (560, -6)], .9, 900, (90, 480), -2),
     "finch": (finch, [(120, 0), (240, -4)], .12, 900, (50, 330), -2),
-    "volt": (volt, [(450, -4), (800, 0), (1400, -6)], .4, 2000, (45, 800), -1),
-    "patch": (patch, [(110, -5), (700, 0), (1000, -8)], .55, 1300, (45, 520), 0),
+    "volt": (volt, [(480, -3), (820, 0), (1400, -8)], .5, 2000, (45, 800), -1),
+    "patch": (patch, [(110, -3), (640, 0), (1000, -9)], .5, 1300, (45, 520), 0),
 }
 
 
@@ -116,8 +116,8 @@ def seated(parts):
 
 
 def inside(fn, T, n, u, s):
-    """Through the frame: what little edge there is stays outside."""
-    return filt(seated(fn(T, n, u, s)), 30, 520 + 330 * u, 2)
+    """Through the frame: a dull hum, deeper than the same engine in the open and with nothing bright left in it."""
+    return filt(seated(fn(T, n, u, s * 0.82)), 34, 195 + 45 * u, 3)
 
 
 def outside(name, T, n, u, s):
@@ -167,7 +167,7 @@ def start(name, n):
         knock(150, .5, .06, .16)
     if slow_up < 1:
         put(x, thump(n + "light", 50, 1.3, .16, .5, .8), at, .3 if name == "volt" else .6)
-    return soft(x * .6, 1.2)
+    return filt(soft(x * .6, 1.2), None, 700, 1)
 
 
 def stop(name, n):
@@ -193,7 +193,7 @@ def stop(name, n):
         x += filt(white(T, n + "v"), 500, 2600, 1) * env(T, [(0, 0), (.5, 0), (.7, .07), (1.6, .03), (3.2, .005), (4.5, 0), (T, 0)])
         for at in np.cumsum(r.uniform(.2, .7, 8)) + 1.6:         # cooling metal
             if at < T - .4: put(x, strike(f"{n}k{at:.2f}", r.uniform(1100, 2300), .25, .035, 4000, .5, 6), at, .06 * r.uniform(.3, 1))
-    return x
+    return filt(x, None, 700, 1)
 
 
 def misfire(n, i):
@@ -219,14 +219,14 @@ def jobs():
     yield "engine/grind", grind, ("grind",), dict(bus="Ship", loop=True, rms=-23, peak=-2.5, gain=-4)
     for name, (fn, _, _, _, _, g) in MAKERS.items():
         lp = lambda bus, gain, ear, radius=0.0: dict(bus=bus, loop=True, ear=ear, peak=-2.5, gain=gain + g, radius=radius)
-        for part, u, gain, ear in (("idle", 0.0, -6, -35), ("mid", 0.5, -4, -33.5), ("full", 1.0, -3, -32)):
+        for part, u, gain, ear in (("idle", 0.0, -6, -42), ("mid", 0.5, -4, -40.5), ("full", 1.0, -3, -39)):
             yield f"{name}/engine_{part}", inside, (fn, 12, f"{name}{part}", u, 1.0), lp("Ship", gain, ear)
-        yield f"{name}/lift_loop", inside, (fn, 10, name + "lift", 0.6, 1.5), lp("Ship", -4, -32)
+        yield f"{name}/lift_loop", inside, (fn, 10, name + "lift", 0.6, 1.5), lp("Ship", -4, -39)
         yield f"{name}/engine_out_near", outside, (name, 12, name + "near", 1.0, 1.0), lp("Outside", -5, -28, 30)
         yield f"{name}/lift_out", outside, (name, 10, name + "liftout", 0.7, 1.5), lp("Outside", -6, -28, 20)
         yield f"{name}/engine_out_far", far, (name, name + "far"), lp("Outside", -5, -31, 250)
-        yield f"{name}/engine_start", start, (name, name + "start"), dict(bus="Ship", peak=-2.5, gain=g)
-        yield f"{name}/engine_stop", stop, (name, name + "stop"), dict(bus="Ship", peak=-3, gain=g)
+        yield f"{name}/engine_start", start, (name, name + "start"), dict(bus="Ship", peak=-2.5, gain=g - 6)
+        yield f"{name}/engine_stop", stop, (name, name + "stop"), dict(bus="Ship", peak=-3, gain=g - 6)
 
 
 def make(sid):

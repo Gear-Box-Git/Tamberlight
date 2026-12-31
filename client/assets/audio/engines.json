@@ -54,7 +54,7 @@
   "files": [
    "dray/engine_start.ogg"
   ],
-  "gain": 0,
+  "gain": -6,
   "loop": false,
   "radius": 0.0,
   "seconds": 6.2
@@ -64,7 +64,7 @@
   "files": [
    "dray/engine_stop.ogg"
   ],
-  "gain": 0,
+  "gain": -6,
   "loop": false,
   "radius": 0.0,
   "seconds": 6.5
@@ -167,7 +167,7 @@
   "files": [
    "finch/engine_start.ogg"
   ],
-  "gain": -2,
+  "gain": -8,
   "loop": false,
   "radius": 0.0,
   "seconds": 5.8
@@ -177,7 +177,7 @@
   "files": [
    "finch/engine_stop.ogg"
   ],
-  "gain": -2,
+  "gain": -8,
   "loop": false,
   "radius": 0.0,
   "seconds": 6.5
@@ -257,7 +257,7 @@
   "files": [
    "harrow/engine_start.ogg"
   ],
-  "gain": 1,
+  "gain": -5,
   "loop": false,
   "radius": 0.0,
   "seconds": 6.9
@@ -267,7 +267,7 @@
   "files": [
    "harrow/engine_stop.ogg"
   ],
-  "gain": 1,
+  "gain": -5,
   "loop": false,
   "radius": 0.0,
   "seconds": 6.5
@@ -347,7 +347,7 @@
   "files": [
    "ostrell/engine_start.ogg"
   ],
-  "gain": 0,
+  "gain": -6,
   "loop": false,
   "radius": 0.0,
   "seconds": 5.15
@@ -357,7 +357,7 @@
   "files": [
    "ostrell/engine_stop.ogg"
   ],
-  "gain": 0,
+  "gain": -6,
   "loop": false,
   "radius": 0.0,
   "seconds": 6.5
@@ -437,7 +437,7 @@
   "files": [
    "patch/engine_start.ogg"
   ],
-  "gain": 0,
+  "gain": -6,
   "loop": false,
   "radius": 0.0,
   "seconds": 7.2
@@ -447,7 +447,7 @@
   "files": [
    "patch/engine_stop.ogg"
   ],
-  "gain": 0,
+  "gain": -6,
   "loop": false,
   "radius": 0.0,
   "seconds": 6.5
@@ -527,7 +527,7 @@
   "files": [
    "reef/engine_start.ogg"
   ],
-  "gain": -2,
+  "gain": -8,
   "loop": false,
   "radius": 0.0,
   "seconds": 6.5
@@ -537,7 +537,7 @@
   "files": [
    "reef/engine_stop.ogg"
   ],
-  "gain": -2,
+  "gain": -8,
   "loop": false,
   "radius": 0.0,
   "seconds": 6.5
@@ -617,7 +617,7 @@
   "files": [
    "volt/engine_start.ogg"
   ],
-  "gain": -1,
+  "gain": -7,
   "loop": false,
   "radius": 0.0,
   "seconds": 7.0
@@ -627,7 +627,7 @@
   "files": [
    "volt/engine_stop.ogg"
   ],
-  "gain": -1,
+  "gain": -7,
   "loop": false,
   "radius": 0.0,
   "seconds": 6.5

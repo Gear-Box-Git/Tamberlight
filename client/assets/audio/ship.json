@@ -240,7 +240,7 @@
   "files": [
    "ship/rcs_loop.ogg"
   ],
-  "gain": -3,
+  "gain": -8,
   "loop": true,
   "radius": 0.0,
   "seconds": 8.0
