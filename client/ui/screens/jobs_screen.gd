@@ -107,6 +107,8 @@ func _exit_tree() -> void:
 
 
 func first_focus() -> void:
+	if not is_inside_tree():
+		return
 	for r in _rows.get_children():
 		if r is UiFillButton and str(r.get_meta("key")) == str(chosen):
 			r.grab_focus()
@@ -134,6 +136,8 @@ func _on_changed(part: String) -> void:
 		if waiting != null and (_held(waiting) or _offer(waiting).is_empty()):
 			waiting = null
 			answer = ""
+		refresh()
+	elif part == "deals":
 		refresh()
 	elif part == "money":
 		_header()
@@ -231,6 +235,11 @@ func _fill_groups() -> void:
 	_groups.add_child(_switch("Only jobs I can take", only_mine, func() -> void: only_mine = not only_mine))
 	_groups.add_child(_switch("Posted by players", by_players, func() -> void: by_players = not by_players))
 	_groups.add_child(_switch("Off the record", off_record, func() -> void: off_record = not off_record))
+
+
+	if state.deals.get("open", false):
+		for to: Array in [["Buy and sell", "trade"], ["Player contracts", "contract"]]:
+			_groups.add_child(UiFillButton.make(UiKit.label(to[0]), func() -> void: go.emit(to[1]), "go:" + to[1]))
 
 
 func _group_row(words: String, value: String, count: int) -> Control:

@@ -5,12 +5,12 @@
 //! Covers what the server hosts so far: from the hangar at Corrin to the pad at Vantry.
 
 use std::{collections::HashMap, path::Path};
-use tl_bots::{link::Incoming, pilot::{Pilot, Stage}, sim_link::{Quality, Rng, SimLink, Wire}};
+use tl_bots::{link::Incoming, pilot::{Pilot, Stage}, sim_link::{Quality, Rng, SimLink, Wire}, trader::{self, Trader}};
 use tl_core::{msg::*, AccountId, TxId};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::{derive_id, MemoryStorage, Place};
-use tl_server::game::{Game, Start};
+use tl_server::{game::{Game, Start}, preview::Preview};
 use tl_world::body;
 
 #[derive(Clone, Copy, Debug)]
@@ -21,16 +21,22 @@ struct Case {
     /// Kill the server without a last save, this often.
     kill_every_s: Option<u64>,
     seed: u64,
+    /// Carry freight: buy it at Corrin and sell it at Vantry.
+    trade: bool,
 }
 
 const BAD: Quality = Quality { delay_ms: 150.0, jitter_ms: 30.0, loss: 0.03 };
 const WORSE: Quality = Quality { delay_ms: 200.0, jitter_ms: 60.0, loss: 0.05 };
 
-fn open(disk: &MemoryStorage) -> Game<MemoryStorage> {
+fn open(disk: &MemoryStorage, trade: bool) -> Game<MemoryStorage> {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let ships = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
     let mut game = Game::open(disk.clone(), Content::load(&data).unwrap(), ships, 1_800_000_000).unwrap();
     game.start = Start::Seat;
+    if trade {
+        game.market = Some(tl_market::MarketSpec::standard());
+        game.turn_on(Preview::Trade).unwrap();
+    }
     game
 }
 fn audit(disk: &MemoryStorage) -> Result<(), String> {
@@ -49,7 +55,8 @@ fn done(pilots: &[Pilot]) -> bool {
 
 fn play(c: Case) -> Vec<String> {
     let disk = MemoryStorage::new();
-    let mut game = open(&disk);
+    let mut game = open(&disk, c.trade);
+    let mut traders: Vec<Trader> = (0..c.players).map(|_| Trader::default()).collect();
     let mut rng = Rng(c.seed);
     let mut wires: Vec<Wire> = (0..c.players).map(|_| Wire::new(c.line, rng.bits())).collect();
     let mut seqs = vec![0; c.players];
@@ -57,10 +64,10 @@ fn play(c: Case) -> Vec<String> {
     let mut held: Vec<InputFrame> = vec![InputFrame { tick: tl_core::Tick(0), control: Control::None }; c.players];
     let mut faults = vec![];
     let mut now = 0;
-    while now < 30 * 2400 && !done(&pilots) {
+    while now < 30 * 2400 && !(done(&pilots) && (!c.trade || traders.iter().zip(&pilots).all(|(t, p)| t.brought.is_some() || p.stage == Stage::Queueing))) {
         now += 1;
         if c.kill_every_s.is_some_and(|s| now % (s * 30) == 0) {
-            game = open(&disk);
+            game = open(&disk, c.trade);
             if let Err(e) = audit(&disk) {
                 faults.push(format!("after a kill: {e}"));
             }
@@ -69,7 +76,12 @@ fn play(c: Case) -> Vec<String> {
         for slot in 0..c.players {
             let mut joined = false;
             let was_up = wires[slot].up;
-            pilots[slot].step(now, &mut SimLink { now, wire: &mut wires[slot], seq: &mut seqs[slot], joined: &mut joined });
+            let mut link = SimLink { now, wire: &mut wires[slot], seq: &mut seqs[slot], joined: &mut joined };
+            if c.trade {
+                traders[slot].step(&mut pilots[slot], now, &mut link);
+            } else {
+                pilots[slot].step(now, &mut link);
+            }
             if joined && !was_up {
                 game.join(account(slot), &format!("Bot {slot}")).unwrap();
             }
@@ -127,8 +139,17 @@ fn play(c: Case) -> Vec<String> {
             faults.push(format!("bot {slot}: ship is on the books at {place:?}"));
         }
         let credits = game.jobs().ledger().credits(account(slot));
-        if credits != content.credits {
-            faults.push(format!("bot {slot}: has {credits} credits, not {}", content.credits));
+        let t = &traders[slot];
+        faults.extend(t.faults.iter().map(|f| format!("trader {slot}: {f}")));
+        let mut gain = t.brought.unwrap_or(0) - t.cost.unwrap_or(0);
+        if c.trade && gain < 50 {
+            faults.push(format!("trader {slot}: a load that cost {:?} brought {:?}; refused {:?}", t.cost, t.brought, t.refusals));
+        }
+        if c.trade {
+            gain += game.jobs().content().jobs[trader::JOB].pay;
+        }
+        if credits != content.credits + gain {
+            faults.push(format!("bot {slot}: has {credits} credits, not {}", content.credits + gain));
         }
     }
     drop(game);
@@ -141,16 +162,27 @@ fn play(c: Case) -> Vec<String> {
 #[test]
 fn four_players_leave_corrin_and_land_at_vantry() {
     for line in [Quality::GOOD, BAD] {
-        assert_eq!(play(Case { players: 4, line, cut_every_s: 0.0, kill_every_s: None, seed: 1 }), Vec::<String>::new());
+        assert_eq!(play(Case { players: 4, line, cut_every_s: 0.0, kill_every_s: None, seed: 1, trade: false }), Vec::<String>::new());
     }
 }
 
 #[test]
 fn they_still_land_on_a_worse_line_that_keeps_dropping() {
-    assert_eq!(play(Case { players: 4, line: WORSE, cut_every_s: 60.0, kill_every_s: None, seed: 2 }), Vec::<String>::new());
+    assert_eq!(play(Case { players: 4, line: WORSE, cut_every_s: 60.0, kill_every_s: None, seed: 2, trade: false }), Vec::<String>::new());
 }
 
 #[test]
 fn they_still_land_when_the_server_is_killed_again_and_again() {
-    assert_eq!(play(Case { players: 4, line: BAD, cut_every_s: 0.0, kill_every_s: Some(47), seed: 3 }), Vec::<String>::new());
+    assert_eq!(play(Case { players: 4, line: BAD, cut_every_s: 0.0, kill_every_s: Some(47), seed: 3, trade: false }), Vec::<String>::new());
+}
+
+/// Ten tonnes each, bought before leaving, carried through the air and sold for more than they cost.
+#[test]
+fn traders_carry_freight_to_vantry_and_come_out_ahead() {
+    assert_eq!(play(Case { players: 3, line: BAD, cut_every_s: 0.0, kill_every_s: None, seed: 4, trade: true }), Vec::<String>::new());
+}
+
+#[test]
+fn traders_lose_nothing_when_the_line_drops_and_the_server_is_killed() {
+    assert_eq!(play(Case { players: 3, line: WORSE, cut_every_s: 60.0, kill_every_s: Some(47), seed: 5, trade: true }), Vec::<String>::new());
 }

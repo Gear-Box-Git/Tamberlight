@@ -1,0 +1,6 @@
+// What a furnace takes and gives. `grade` is thousandths of the weight that comes out as metal or glass
+// before a method's losses, so a tonne of lampstone holds 12 kg of lampglass. `quality` runs to 1000.
+[
+    (good: "lampstone", gives: "lampglass", grade: 12, quality: 500),
+    (good: "metal_ore", gives: "hull_plate", grade: 620, quality: 500),
+]

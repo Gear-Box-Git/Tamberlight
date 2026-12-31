@@ -24,6 +24,10 @@ Besides the tl-core events, `{"type": "Speech", "who", "text"}` shows a characte
 An offer: `id`, `title`, `line`, `group`, `pay`, `danger` (Low, Medium, High), `can_take`, `why_not`, `by_player`, `off_record`, `about`, `route` (list of `name`, `note`, `tone`), `terms` (list of `[label, value]`).
 A job you hold: `id`, `offer`, `title`, `line`, `pay`, `progress` 0 to 1, `stage`, `steps` (list of `text`, `done`), `to`.
 
+## Shops, contracts and trade
+
+Off unless the server runs with `--preview trade`. Then `UiState.deals` holds `open`, and `shop`, `stalls`, `contracts`, `works` (the furnace) and `swap` as each is asked for, in the shape that `crates/tl-client/src/deals.rs` makes and `UiDemo.deals()` shows. The four screens share `UiDealScreen`, which sends one `{"type": "Deal", "value": ...}` at a time and shows a refusal beside the buttons. The server names every total before you press, and refuses if it has changed since. `UiAmount` is a line with a number for any screen.
+
 ## Controls
 
 `UiControls` (at `ui_root.controls`) registers every id in `UiActions.ALL` as a Godot action, and turns input into the fields of `FootInput` and `PilotInput`. Call `foot_input(dt)` or `pilot_input(dt)` once per tick. Set `yaw`, `gear_down`, `flight_mode` and the other switches on it when the server says they differ, for example on taking a seat. `gunner_input(dt)` does the same for somebody at a turret, whose context is `gunner`. Set `floating` while the player has no weight, so that they can turn all the way over.
@@ -61,5 +65,7 @@ A third argument to the capture sets text size, such as `2.0`.
 - Friends, News and Law on the wrist device say they are not open yet.
 - The map has no zoom to a landing pad, and the job board cannot post or share jobs.
 - No real controller, flight stick, or graphics card has been used. Input tests feed made-up events.
+
+`tests/live_trade.gd` buys and sells on a real server, in about ten seconds.
 
 `tests/live.gd` plays through joining, refusal, a lost connection and playing here against real servers. Run it after changing `UiGameLink` or the connection code.
