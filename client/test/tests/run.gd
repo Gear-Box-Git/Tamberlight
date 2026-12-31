@@ -1,0 +1,96 @@
+extends SceneTree
+## godot --headless --path client -s res://test/tests/run.gd
+## The test menu against a stand-in for the game: every button asks for the right thing.
+## live.gd does it for real.
+
+var failed := 0
+var checks := 0
+
+
+class FakeGame:
+	extends RefCounted
+	var asked: Array = []
+	var on: Array = ["trade", "outposts"]
+	func local_state() -> Dictionary: return {}
+	func request(a: Dictionary) -> int:
+		asked.append(a["value"])
+		return 1
+	func has_preview(n: String) -> bool: return n in on
+	func test_places() -> Array:
+		return [{"id": "a/b", "name": "Your flat", "group": "Corrin Ring", "foot": true, "ship": false},
+			{"id": "fort", "name": "Rimwatch", "group": "Outposts on Oru", "foot": true, "ship": true}]
+	func test_ships() -> Array:
+		return [{"model": "tern", "name": "Tern", "maker": "Dray & Sons"}, {"model": "teapot", "name": "Teapot", "maker": "Nobody"}]
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	root.size = Vector2i(UiStyle.REF)
+	var game := FakeGame.new()
+	var state := UiState.new()
+	var link := UiGameLink.new(state)
+	link.attach(game)
+	root.add_child(link)
+	TestScreen.page = TestScreen.FIRST
+	var s := TestScreen.new()
+	s.setup(state, link, UiControls.new())
+	root.add_child(s)
+	await process_frame
+	await process_frame
+	expect(s.pages(), ["Try this", "Corrin Ring", "Outposts on Oru", "Ships", "Repairs and supplies", "Time of day"])
+	expect(root.gui_get_focus_owner(), s._buttons["Try this"])
+
+	# Only what this world has can be started.
+	var ready := TryList.ALL.filter(func(r: Dictionary) -> bool: return TryList.ready(r, game.has_preview))
+	expect(ready.size() >= 8, true)
+	expect(ways(s).size(), ready.size())
+	var closed := []
+	s.done.connect(func() -> void: closed.append(true))
+	ways(s)[0].pressed.emit()
+	expect(game.asked, [{"type": "Go", "to": "pad/5/0", "ship": true}, {"type": "Go", "to": "corrin_hangar/flat_1", "ship": false}])
+	expect(closed.size(), 1)
+
+	s.open_page("Corrin Ring")
+	expect(ways(s).size(), 1)
+	s.open_page("Outposts on Oru")
+	expect(words(s), ["On foot", "In your ship"])
+	game.asked.clear()
+	ways(s)[1].pressed.emit()
+	expect(game.asked, [{"type": "Go", "to": "fort", "ship": true}])
+	s.open_page("Ships")
+	expect(words(s), ["Fly it"]) # and no teapot, which has no model
+
+	s.open_page("Repairs and supplies")
+	game.asked.clear()
+	for b in ways(s):
+		b.pressed.emit()
+	expect(game.asked.has("Mend") and game.asked.has("Upright") and game.asked.has("EmptyHold"), true)
+	expect(game.asked.has({"type": "Safe", "on": true}) and TestScreen.safe, true)
+	TestScreen.safe = false
+	s.open_page("Time of day")
+	game.asked.clear()
+	ways(s)[3].pressed.emit()
+	expect(game.asked, [{"type": "Hour", "value": "Night"}])
+	s.controls.free()
+	s.free()
+
+	print("%d checks of the test menu, %d failed" % [checks, failed])
+	quit(1 if failed > 0 else 0)
+
+
+func ways(s: TestScreen) -> Array:
+	return s._list.find_children("*", "Button", true, false)
+
+
+func words(s: TestScreen) -> Array:
+	return ways(s).map(func(b: Button) -> String: return b.text)
+
+
+func expect(got: Variant, wanted: Variant) -> void:
+	checks += 1
+	if got != wanted:
+		failed += 1
+		printerr("FAIL  got %s, wanted %s, at %s" % [got, wanted, get_stack()])

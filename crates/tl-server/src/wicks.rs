@@ -90,6 +90,17 @@ impl Wicks {
         self.aboard.insert(ship, Aboard { item, fitted: Fitted { drive, wick, hold: None }, hit: None, caught: None });
     }
 
+    pub fn remove(&mut self, ship: EntityId) {
+        self.aboard.remove(&ship);
+    }
+
+    /// Fresh rods and no rest to wait for.
+    pub fn refill(&mut self, ship: EntityId) {
+        if let Some(f) = self.get_mut(ship) {
+            (f.wick.glass, f.wick.rest) = (f.drive.glass, 0.0);
+        }
+    }
+
     pub fn get(&self, ship: EntityId) -> Option<&Fitted> {
         self.aboard.get(&ship).map(|a| &a.fitted)
     }
