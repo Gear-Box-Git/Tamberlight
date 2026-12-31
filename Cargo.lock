@@ -1298,6 +1298,7 @@ dependencies = [
  "tl-bases",
  "tl-combat",
  "tl-core",
+ "tl-craft",
  "tl-flight",
  "tl-foot",
  "tl-jobs",

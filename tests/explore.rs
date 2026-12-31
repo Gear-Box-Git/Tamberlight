@@ -681,7 +681,6 @@ impl Real {
 
 /// Hops on the furniture of the flat, over its wall and into the space behind the hangar.
 #[test]
-#[ignore = "known fault: the flat has no solid ceiling"]
 fn nobody_jumps_out_of_the_flat() {
     let mut r = Real::new(Start::Flat);
     r.wait(30);
@@ -694,7 +693,6 @@ fn nobody_jumps_out_of_the_flat() {
 
 /// Jumps the parapet beside a pad, then tries to come back.
 #[test]
-#[ignore = "known fault: no way back up from beside Vantry's pads, or out of the canyon"]
 fn whoever_jumps_a_parapet_at_vantry_can_come_back() {
     let mut r = Real::new(Start::Flat);
     let town = &scene()[scene().len() - 1];
@@ -724,7 +722,9 @@ fn the_terns_doors_leave_everyone_free() {
                     continue;
                 }
                 let at = d.pos + DVec3::new(f64::from(i) * 0.6, 0.05 - low, f64::from(j) * 0.6);
-                if low > 0.0 && (!d.is_outer() || tern.room(at + DVec3::Y * 0.3).is_some()) {
+                // Below the sill, and out on the hull beside a door inside, there is nothing to try.
+                let aboard = tern.room(at + DVec3::Y * 0.3).is_some();
+                if low > 0.0 && (!d.is_outer() || aboard) || !d.is_outer() && !aboard {
                     continue;
                 }
                 r.put(Pose { frame: FrameId::Interior(ship), pos: d.pos + DVec3::new(-d.pos.x.signum() * 1.0, 0.05, 0.0), rot: DQuat::IDENTITY });
@@ -738,7 +738,7 @@ fn the_terns_doors_leave_everyone_free() {
                     }
                     open = r.door_is_open(&d.name);
                 }
-                let spot = if tern.room(at + DVec3::Y * 0.3).is_some() { Pose { frame: FrameId::Interior(ship), pos: at, rot: DQuat::IDENTITY } } else { Pose { frame: pose.frame, pos: pose.pos + pose.rot * at, rot: pose.rot } };
+                let spot = if aboard { Pose { frame: FrameId::Interior(ship), pos: at, rot: DQuat::IDENTITY } } else { Pose { frame: pose.frame, pos: pose.pos + pose.rot * at, rot: pose.rot } };
                 r.put(spot);
                 if !r.moves() {
                     continue; // put inside something solid, such as a leg
@@ -841,16 +841,8 @@ struct Known {
     why: &'static str,
 }
 
-const HANGAR: &[Known] = &[
-    Known { part: 0, low: DVec3::new(22.9, -1.0, -36.0), high: DVec3::new(35.0, 12.0, 36.0), why: "the flat has no ceiling: over its wall into the space behind" },
-    Known { part: 0, low: DVec3::new(-26.0, -1.0, 32.6), high: DVec3::new(35.0, 12.0, 36.0), why: "the same space, behind the back wall" },
-    SICK_BAY,
-];
-const VANTRY: &[Known] = &[
-    Known { part: 0, low: DVec3::new(-100.0, -7.0, -100.0), high: DVec3::new(100.0, -1.2, 100.0), why: "over a parapet on to land too low to climb back from" },
-    SICK_BAY,
-];
-const SICK_BAY: Known = Known { part: 1, low: DVec3::new(0.9, 0.3, 3.2), high: DVec3::new(1.7, 0.9, 3.9), why: "the gap between the sick bay's bed and its cupboard" };
+const HANGAR: &[Known] = &[];
+const VANTRY: &[Known] = &[];
 
 /// Looks everywhere on foot and gives what is not a known fault.
 fn traps(site: &Live, known: &[Known]) -> Vec<String> {
@@ -900,7 +892,6 @@ fn nobody_gets_stuck_at_vantry() {
 
 /// With its outside doors shut there is no way out of a ship.
 #[test]
-#[ignore = "known fault: from the lobby's cupboard over the Tern's side wall, and out in flight"]
 fn nobody_climbs_out_of_a_shut_tern() {
     let c = tl_sim::cabin::cabin("tern").unwrap();
     let site = Alone::cabin(c);
@@ -920,12 +911,10 @@ fn survey_ships() {
         if !wanted(&name) {
             continue;
         }
-        let c: Cabin = match serde_json::from_str(&text) {
-            Ok(c) => c,
-            Err(e) => {
-                println!("{name}: {e}");
-                continue;
-            }
+        // With the ceilings and walls the game works out when it loads a ship.
+        let Some(c) = tl_sim::cabin::cabin(&name).cloned().or_else(|| serde_json::from_str(&text).ok()) else {
+            println!("{name}: no cabin");
+            continue;
         };
         let site = Alone::cabin(&c);
         // From the middle of the deck of the roomiest room.
