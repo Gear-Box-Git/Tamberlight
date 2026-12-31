@@ -7,8 +7,15 @@ extends Node
 ## A ShipModel knows its own screens, so there we go through set_screen_texture instead.
 ## Call: UiCockpitScreens.fit(ship_node, ui_state). Free the returned node to blank the screens.
 
-## What to show on screens that ships call something else.
-const OTHER_NAMES := {"map": "course", "navigator": "course", "engine": "systems", "engineer": "systems", "scanner": "radar"}
+## What to show on screens that ships call something else. Where a post has several screens, such
+## as `screen_helm_1` to `screen_helm_5`, they take turns through the list.
+const OTHER_NAMES := {
+	"helm": ["main", "course", "systems", "load", "radar"], "left": ["course", "radar", "load"], "right": ["systems", "load", "crew"],
+	"map": ["course"], "navigator": ["course", "radar"], "cabin": ["course"], "passage": ["course", "crew"],
+	"engine": ["systems", "load"], "engineer": ["systems", "load", "course", "crew"], "power": ["systems"],
+	"scanner": ["radar", "course", "systems"], "scan": ["radar"], "probes": ["radar"], "traffic": ["radar", "course"], "gunner": ["radar", "systems"],
+	"crane": ["load"], "tow": ["load"], "ore": ["load"], "medic": ["crew", "systems"],
+}
 const RATE := 15.0 ## redraws a second; one screen is redrawn per step, in turn
 
 const BELLY_RATE := 10.0
@@ -27,33 +34,43 @@ static func fit(ship: Node, state: UiState) -> UiCockpitScreens:
 	var c := UiCockpitScreens.new()
 	c.name = "CockpitScreens"
 	if ship.has_method("set_screen_texture"):
+		var shared := {} # kind -> SubViewport
 		for s: StringName in ship.call("screen_names"):
 			var kind := kind_of(s)
-			if kind != "":
-				# The glass is 0.34 x 0.24 m, a little wider than 4:3.
+			# Screens that show the same thing share one picture.
+			if not shared.has(kind):
 				var panel := UiCockpitPanel.make(kind, state)
 				if kind == "main":
 					c._look_below(ship, panel)
-				var v := c._view(panel, Vector2i(680, 480))
-				ship.call("set_screen_texture", s, v.get_texture())
-				c.tree_exiting.connect(func() -> void:
-					if is_instance_valid(ship):
-						ship.call("set_screen_texture", s, null))
+				# The glass is 0.34 x 0.24 m, a little wider than 4:3.
+				shared[kind] = c._view(panel, Vector2i(680, 480))
+			var v: SubViewport = shared[kind]
+			ship.call("set_screen_texture", s, v.get_texture())
+			c.tree_exiting.connect(func() -> void:
+				if is_instance_valid(ship):
+					ship.call("set_screen_texture", s, null))
 		ship.add_child(c)
 		return c
 	for m in ship.find_children("screen_*", "MeshInstance3D", true, false):
-		var kind := kind_of(m.name)
-		if kind != "":
-			c._add(m, UiCockpitPanel.make(kind, state))
+		c._add(m, UiCockpitPanel.make(kind_of(m.name), state))
 	ship.add_child(c)
 	return c
 
 
-## The kind of panel for a screen in a model, or "" when we have none.
+## The kind of panel for a screen in a model, and "systems" for names we do not know.
 static func kind_of(screen: String) -> String:
 	var k := screen.trim_prefix("screen_")
-	k = OTHER_NAMES.get(k, k)
-	return k if k in UiCockpitPanel.KINDS else ""
+	if k in UiCockpitPanel.KINDS:
+		return "systems" if k == "ship" else k
+	var end := k.get_slice("_", k.get_slice_count("_") - 1)
+	var turn := 0
+	if end != k and (end.is_valid_int() or end.length() == 1):
+		k = k.trim_suffix("_" + end)
+		turn = maxi(int(end) - 1, 0) if end.is_valid_int() else end.unicode_at(0) - "a".unicode_at(0)
+	if k in UiCockpitPanel.KINDS:
+		return k
+	var list: Array = OTHER_NAMES.get(k, ["systems"])
+	return list[turn % list.size()]
 
 
 func count() -> int:
