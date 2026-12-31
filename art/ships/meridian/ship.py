@@ -19,8 +19,8 @@ y = lambda s: s-ORIGIN
 HULL = Hull([(5.5, 3.15, -3.75, 2.55, -.6, 2, 2), (10, 4.9, -3.95, 2.72, -1.0, 2.2, 3), (15, 6.35, -4, 2.75, -1.5, 2.4, 10),
              (22, 6.45, -4, 2.75, -1.6, 2.5, 14), (32, 5.9, -4, 2.75, -1.6, 2.5, 12), (45, 5.65, -4, 2.75, -1.6, 2.5, 12),
              (56.5, 6.1, -4, 2.75, -1.6, 2.4, 14), (62, 5.3, -4, 2.7, -1.6, 2.35, 8), (66, 4.55, -3.98, 2.5, -1.6, 2.3, 5.5),
-             (69, 3.95, -3.88, 1.92, -1.6, 2.2, 4), (72, 3.35, -3.7, 1.15, -1.58, 2.1, 3.2), (75, 2.75, -3.42, .5, -1.55, 2, 2.6),
-             (82, 1.45, -2.65, -.47, -1.5, 2, 2.1), (88.6, .32, -1.8, -1.18, -1.5, 2, 2)], ORIGIN, round_nose=.35)
+             (69, 3.95, -3.92, 1.98, -1.6, 2.2, 4), (72, 3.4, -3.8, 1.12, -1.65, 2.1, 3.4), (75, 2.75, -3.66, .12, -1.85, 2, 2.8),
+             (82, 1.45, -3.38, -1.38, -2.4, 2, 2.2), (88.6, .32, -3.12, -2.68, -2.9, 2, 2)], ORIGIN, round_nose=.35)
 Q = HULL.q_at
 
 
@@ -36,7 +36,7 @@ WINDOWS = [18.9, 20.2, 21.5, 22.8]+[s-.1 for s in ROWS]+[51.4, 52.7, 54.0, 55.3,
 WW = .34
 RAMP = (56.0, 62.2, 1.5)
 RQ = V.q_below(HULL, 59, RAMP[2])
-CANOPY = (67.6, 72.7, Q(70, .42), Q(70, .42, True))
+CANOPY = (67.6, 74.6, Q(70, .42), Q(70, .42, True))
 WING = V.Blade([(0, y(62), y(8.6), .9), (1.4, y(56.5), y(8.4), .9), (3.4, y(48), y(8.2), .85), (7.2, y(36.5), y(8.0), .7),
                 (20.6, y(17.5), y(9.5), .2)], (5.2, -2.3), -1)
 FIN = V.Blade([(0, y(18.5), y(6.6), .5), (7.45, y(9.6), y(4.6), .14)], (3.3, 1.9), 72)
@@ -83,7 +83,7 @@ def paint():
                 r.rect(s-WW/2, w[0], s+WW/2, w[1], "#141A1C", rough=.08)
             r.text("HALLORAN VOLT", 53.0, Q(53, -.62, port), 74, V.WHITE, turn=port, tracking=5)
             r.text("MERIDIAN", 41.5, Q(41.5, -.62, port), 74, V.WHITE, turn=port, tracking=12)
-            r.line([(s, Q(s, .30 if s < 71 else .24, port)) for s in np.linspace(66.6, 73.6, 20)], 3, V.LINE)
+            r.line([(s, Q(s, .30-max(0, s-70)*.09, port)) for s in np.linspace(66.6, 75.2, 28)], 3, V.LINE)
         for q in (RQ+.004, 1-RQ-.004):                                  # yellow edge round the ramp
             r.line([(55.9, q), (62.3, q)], 4, V.LINE)
         return r
@@ -140,7 +140,7 @@ def outside(ship, skin, wing_uv, fin_uv):
             a = 2*math.pi*k/12
             out.join(P.rod((3.0*math.cos(a), y(5.6), -.6+3.0*math.sin(a)), (1.7*math.cos(a+.3), y(5.95), -.6+1.7*math.sin(a+.3)), .06, V.TITAN))
 
-    skin.glass(skin.cut(*CANOPY), (69.4, 71.2), .045, cols=(.5-.035, .5+.035))
+    skin.glass(skin.cut(*CANOPY), (69.9,), .045, cols=(.5-.035, .5+.035))
     spine = skin.cut(15.0, 47.0-2.4, .478, .522)
     skin.vent(spine, .30, 0, "darkmetal")
     if detail() < 2:
@@ -207,9 +207,10 @@ def outside(ship, skin, wing_uv, fin_uv):
 
     for name, s, q in (("nose_side", 76.2, .27), ("nose_up", 76.2, .42), ("nose_down", 76.6, .12), ("tail_side", 9.0, .27)):
         V.jets(ship, HULL, name, s, q, 4, .13)
-    ship.lamp("light_landing", (0, y(74), -3.7), "#FFF4E0", 20, 220, "landing", (0, .8, -.6))
+    V.belly_camera(ship, (0, y(66.5), -4.02))
+    ship.lamp("light_landing", (0, y(74), -3.85), "#FFF4E0", 20, 220, "landing", (0, .8, -.6))
     if fine():
-        out.join(P.rod((0, y(88), -1.5), (0, y(90), -1.52), .03, STEEL, 8))
+        out.join(P.rod((0, y(88), -2.9), (0, y(90), -2.94), .03, STEEL, 8))
         for sg in (1, -1):
             for ds in (0, .5):
                 out.join(P.cyl(.14, .03, "light", 16).moved(V.on_hull(HULL, 77.2+ds, .5+sg*.36)))
@@ -596,7 +597,8 @@ def cockpit(ship, skin):
     ins.join(P.box(1.4, .36, .20, V.TITAN, .01, (0, y(step)-.18, UP+.10))).join(P.box(1.4, .04, .012, V.LINEP, 0, (0, y(step)-.33, UP+.206)))
     ship.solid((0, y(step)-.18, UP+.1), (1.4, .36, .2), kind="floor")
     ins.join(P.box(1.4, .04, .012, V.LINEP, 0, (0, y(step)+.03, FLIGHT+.006)))
-    V.nose_wall(ship, HULL, CANOPY[1]-.02, FLIGHT, .06)
+    ins.join(rooms.floor(HULL, b-.1, CANOPY[1]-.01, -.25, .08, "composite", step=.5))         # shelf under the front glass
+    V.nose_wall(ship, HULL, CANOPY[1]-.02, -.3, .06)
     s = HULL.lines(.7, (CANOPY[0],), a, b)
     qa, qb = Q(67, UP), Q(67, UP, True)
     back = [v for v in s if v <= CANOPY[0]]
@@ -616,22 +618,23 @@ def cockpit(ship, skin):
         ins.join(P.tube([HULL.point(k, q, -.17) for q in np.linspace(qa, qb, 25)], .045, V.TITAN, 8))
 
     # one pilot, dead centre and well forward
-    ys, up = y(68.9), .22
+    ys, up = y(68.9), .74
     ins.join(P.box(.56, .8, up, "composite", .015, (0, ys-.04, FLIGHT+up/2)))
     ins.join(V.tub_seat().at(0, ys, FLIGHT+up))
     ship.solid((0, ys-.1, FLIGHT+.45), (.6, .95, .9), kind="furniture")
     ship.seat("seat_pilot", (0, ys, FLIGHT+up+.36), (0, ys+.02, FLIGHT+up+1.12), "pilot")
     V.cockpit_controls(ship, 0, ys, FLIGHT+up-.12, .39)
+    DZ = .42                                                            # the dash rises with the seat
     d = y(70.55)
-    ins.join(P.box(3.6, .75, .06, pal("#262524", .95), .025).turned("x", -5).at(0, d+.28, .34))
-    ins.join(P.box(3.5, .08, .66, "composite", .01, (0, d+.10, 0)))
+    ins.join(P.box(3.6, .75, .06, pal("#262524", .95), .025).turned("x", -5).at(0, d+.28, .34+DZ))
+    ins.join(P.box(3.5, .08, .66+DZ, "composite", .01, (0, d+.10, DZ/2)))
     ship.solid((0, d+.3, FLIGHT+.35), (3.6, .8, .7), kind="furniture")
-    V.screen(ship, "screen_main", (0, d-.02, .06), .80, .40, 12)
-    V.screen(ship, "screen_map", (-1.05, d-.02, .06), .60, .36, 12)
-    V.screen(ship, "screen_load", (1.05, d-.02, .06), .60, .36, 12)
+    V.screen(ship, "screen_main", (0, d-.02, .06+DZ), .80, .40, 12)
+    V.screen(ship, "screen_map", (-1.05, d-.02, .06+DZ), .60, .36, 12)
+    V.screen(ship, "screen_load", (1.05, d-.02, .06+DZ), .60, .36, 12)
     for k, (x, use) in enumerate(((-.62, "gear"), (-.52, "lights"), (.52, "mode"), (.62, "panels"))):
-        ins.join(P.box(.05, .03, .05, ("lightgreen", "lightgreen", "lightamber", V.ORANGE)[k], .006, (x, d-.0, .10)))
-        ship.term(f"term_{use}", (x, d-.03, .10), use, (0, -1, 0), 1.6)
+        ins.join(P.box(.05, .03, .05, ("lightgreen", "lightgreen", "lightamber", V.ORANGE)[k], .006, (x, d-.0, .10+DZ)))
+        ship.term(f"term_{use}", (x, d-.03, .10+DZ), use, (0, -1, 0), 1.6)
     for sg in (1, -1):
         ins.join(P.box(.13, .03, .2, V.TITAN, .008).turned("x", 25).at(sg*.14, d-.12, FLIGHT+.22))
     # navigator to port, scanner to starboard, a step behind

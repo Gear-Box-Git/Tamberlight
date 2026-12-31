@@ -734,3 +734,12 @@ def nose_wall(ship, hull, s, z0, inset=.04):
             w = x*2*hull.half_width(s, z0+(top-z0)*.35)
             m.join(P.cyl(.014, .012, STEEL, 6).turned("x", 90).at(w*.8, s-hull.o, z0+(top-z0)*.35))
     ship.inside.join(m)
+
+
+def belly_camera(ship, at):
+    """Small domed camera under the belly for hand landings. The mark is where the view starts: it looks
+    straight down with the nose at the top of the picture."""
+    if fine():
+        ship.outside.join(P.cyl(.09, .03, TITAN, 20).at(at[0], at[1], at[2]-.01))
+        ship.outside.join(P.lathe([(0, -.05), (.03, -.045), (.055, -.02), (.06, 0)], "glass", 16).at(*at))
+    ship.mark("cam_belly", (at[0], at[1], at[2]-.06))

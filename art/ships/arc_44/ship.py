@@ -12,12 +12,12 @@ y = lambda s: s-ORIGIN
 
 HULL = Hull([(TAIL, 1.04, -.80, 1.20, .2, 2, 2), (3.2, 1.28, -.93, 1.36, .12, 2.3, 3.2), (5, 1.36, -.95, 1.42, 0, 2.5, 7),
              (7.6, 1.27, -.95, 1.42, -.05, 2.5, 8), (9.8, 1.24, -.95, 1.42, -.1, 2.45, 8), (12.1, 1.26, -.95, 1.41, -.18, 2.25, 8), (13.2, 1.08, -.93, 1.27, -.2, 2.1, 5),
-             (14.4, .86, -.87, .92, -.22, 2.05, 3.4), (15.8, .62, -.73, .49, -.2, 2, 2.6), (17.2, .38, -.52, .20, -.16, 2, 2.2),
-             (18.5, .13, -.28, -.02, -.15, 2, 2)], ORIGIN, round_nose=.14)
+             (14.4, .88, -.89, .88, -.25, 2.05, 3.6), (15.9, .64, -.83, .22, -.31, 2, 2.9), (17.2, .39, -.75, -.10, -.42, 2, 2.3),
+             (18.5, .13, -.64, -.38, -.51, 2, 2)], ORIGIN, round_nose=.14)
 Q = HULL.q_at
 
 DOOR = (9.35, 10.25, Q(9.8, FLOOR), Q(9.8, 1.19))
-CANOPY = (12.0, 15.25, Q(13.4, .36), Q(13.4, .36, True))
+CANOPY = (12.0, 16.0, Q(13.4, .36), Q(13.4, .36, True))
 SPINE = (4.3, 9.0, .462, .538)
 WING = V.Blade([(0, y(9.4), y(2.7), .22), (.42, y(8.7), y(2.6), .20), (.9, y(7.0), y(2.55), .17), (4.4, y(3.5), y(2.2), .05)], (1.0, -.35), -2)
 STRAKE = [(8.6, 1.46), (10.4, 1.41), (12.4, 1.36), (14.2, .92)]           # its outer edge: s, x
@@ -31,10 +31,10 @@ def paint():
     at = Atlas(4096, 3072, V.INK, rough=.4, seed=44)
     at.px_per_m = 200
     hull = V.region_for(at, HULL, 200, LENGTH)
-    V.livery(hull, HULL, [TAIL, 2.7, 4.3, 5.9, 7.4, 9.35, 10.25, 11.6, 13.2, 15.25, 15.9, LENGTH], 16.15, "31", "HALLORAN VOLT", "ARC 44",
+    V.livery(hull, HULL, [TAIL, 2.7, 4.3, 5.9, 7.4, 9.35, 10.25, 11.6, 13.2, 16.0, LENGTH], 16.3, "31", "HALLORAN VOLT", "ARC 44",
              (10.42, 11.42, -.30, .62), .95, tail=2.6, px=200, name_at=12.75, name_z=.02)
     for port in (False, True):                                          # pale line under the canopy, then a yellow one
-        lo = lambda z: [(s, Q(s, z+(.0 if s < 15 else -.05), port)) for s in np.linspace(11.75, 15.5, 16)]
+        lo = lambda z: [(s, Q(s, z-max(0, s-14)*.16, port)) for s in np.linspace(11.75, 16.05, 24)]
         hull.line(lo(.27), 4, V.LINE)
         hull.rect(8.3, Q(9, -.62, port), 9.2, Q(9, -.56, port), V.LINE) if not port else None
         hull.text("RESCUE", 14.6, Q(14.6, .14, port), 9, V.LINE, turn=port)
@@ -151,13 +151,14 @@ def outside(ship, skin, wing_uv, fin_uv):
         ship.lamp(f"light_nav_{side}", (sg*(tip[0]+.1), tip[1]+.9, tip[2]), "#54F08A" if sg > 0 else "#FF3A26", .4, 4, "nav")
     V.both(ship, wing)
 
-    V.jets(ship, HULL, "nose_side", 15.75, .27)
-    V.jets(ship, HULL, "nose_up", 15.75, .42)
-    V.jets(ship, HULL, "nose_down", 16.0, .13)
+    V.jets(ship, HULL, "nose_side", 16.75, .27)
+    V.jets(ship, HULL, "nose_up", 16.75, .42)
+    V.jets(ship, HULL, "nose_down", 16.75, .13)
     V.jets(ship, HULL, "tail_side", 2.3, .27)
-    ship.lamp("light_landing", (0, y(16.6), -.62), "#FFF4E0", 6, 80, "landing", (0, .8, -.6))
+    V.belly_camera(ship, (0, y(11.0), -.97))
+    ship.lamp("light_landing", (0, y(16.6), -.80), "#FFF4E0", 6, 80, "landing", (0, .8, -.6))
     if fine():
-        out.join(P.rod((0, y(18.4), -.15), (0, y(19), -.17), .012, STEEL, 8))
+        out.join(P.rod((0, y(18.4), -.51), (0, y(19), -.53), .012, STEEL, 8))
         for sg in (1, -1):                                              # lamps in the nose, grab rail by the door
             out.join(P.cyl(.05, .02, "light", 14).moved(V.on_hull(HULL, 16.6, .5+sg*.38)))
         out.join(P.handle(.5, V.ORANGE, .014, .05).moved(V.on_hull(HULL, 9.05, Q(9.05, .35))))
@@ -259,7 +260,8 @@ def cockpit(ship, skin):
         ins.join(HULL.skin(s, list(np.linspace(q0, q1, 8)), "composite", None, out=-.09).flipped())
     ins.join(HULL.skin([a, 12.0], list(np.linspace(CANOPY[2], CANOPY[3], 15)), "composite", None, out=-.09).flipped())
     rooms.partition(ship, HULL, b, FLOOR, .34, mats=("composite", "composite"))
-    V.nose_wall(ship, HULL, CANOPY[1]-.012, FLOOR+.1)
+    ins.join(rooms.floor(HULL, b-.06, CANOPY[1]-.01, .02, .05, "composite", step=.25))     # shelf under the front glass
+    V.nose_wall(ship, HULL, CANOPY[1]-.012, -.02)
     for sg in (1, -1):                                                  # front lift engines, caged beside the way in
         x, s0 = sg*.90, LIFT_S[1]
         ins.join(P.box(.50, .72, .04, V.TITAN, .01, (x, y(s0), -.10)))
@@ -268,7 +270,7 @@ def cockpit(ship, skin):
         ship.solid((x, y(s0), -.43), (.52, .74, .70), kind="furniture")
         ins.join(P.handle(.3, V.ORANGE, .016, .05).moved(V.panel_frame((sg*.642, y(s0), -.3), (-sg, 0, 0))))
     # one seat, on a plinth so the pilot sees over the nose
-    ys, up = y(13.35), .40
+    ys, up = y(13.35), .57
     ins.join(P.box(.52, .74, up, "composite", .015, (0, ys-.04, FLOOR+up/2)))
     ins.join(V.tub_seat().at(0, ys, FLOOR+up))
     ship.solid((0, ys-.1, FLOOR+.45), (.56, .9, .9), kind="furniture")
