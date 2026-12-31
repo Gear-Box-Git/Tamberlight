@@ -25,6 +25,10 @@ const LEVEL_OUT: f64 = 110.0;
 /// Fastest nose first: most push of the air, Pa, and most speed, m/s.
 const DIVE_PUSH: f64 = 60_000.0;
 const DIVE_MOST: f64 = 800.0;
+/// Most push of the air, Pa, on a ship with a stuck flap.
+const JAMMED_PUSH: f64 = 3_000.0;
+/// Share of a tank below which a winged ship stops coming down on its engines, and glides.
+const LAST_DROPS: f64 = 0.03;
 /// Lowest height of the line where hovering starts, metres above the pad.
 const GATE_HEIGHT: f64 = 150.0;
 /// Room to keep above land on the way to a pad, metres.
@@ -257,6 +261,7 @@ pub fn land(state: &ShipState, env: &Env, spec: &ShipSpec, held: &PilotInput) ->
         return Some(out);
     }
 
+    let jammed = state.faults.flap_jam.iter().any(Option::is_some);
     let mass = state.mass(spec);
     let vel = state.vel.linear - env.rest;
     let level_vel = vel.reject_from_normalized(b.up);
@@ -269,9 +274,15 @@ pub fn land(state: &ShipState, env: &Env, spec: &ShipSpec, held: &PilotInput) ->
         glide(state, env, spec, &pad, &flow, &mut out);
         return Some(out);
     }
+    // About to run dry on the way: get onto the wings while there is still height to do it.
+    let far = b.range > HOVER_RANGE || b.height > 1_500.0 || share > 1.2;
+    if spec.wing.is_some() && !jammed && far && state.fuel < spec.fuel_capacity * LAST_DROPS {
+        glide(state, env, spec, &pad, &flow, &mut out);
+        return Some(out);
+    }
     if near || spec.wing.is_none() && b.range < HOVER_RANGE * 2.0 {
         settle(state, env, spec, &pad, &b, &mut out);
-    } else if share > 1.4 && b.height > 60.0 {
+    } else if share > 1.4 && b.height > 60.0 && !jammed {
         cruise(state, env, spec, &pad, &b, &flow, &mut out);
     } else {
         carry(state, env, spec, &pad, &b, &mut out);
@@ -305,7 +316,13 @@ fn carry(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b: 
     let nose = state.pose.forward();
     let forward = vel.dot(nose);
     let facing = nose.dot(b.towards).max(0.0);
-    let want = line_speed(b.range, b.height) * smooth((facing - 0.7) / 0.25);
+    let mut want = line_speed(b.range, b.height);
+    if state.faults.flap_jam.iter().any(Option::is_some) {
+        // A stuck flap would roll the ship over, so it stays off the wings and slow in thick air.
+        out.assists.prevent_stall = false;
+        want = want.min(jammed_speed(env));
+    }
+    let want = want * smooth((facing - 0.7) / 0.25);
     let over = b.height - line_height(pad, b.range);
     // Never drop faster than can be stopped above the line's lowest point.
     let safe = (2.0 * 3.0 * (b.height - pad.clearance.max(GATE_HEIGHT) * 0.6).max(0.0)).sqrt();
@@ -315,7 +332,10 @@ fn carry(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b: 
     let ask = (want - forward) * 0.4;
     let mass = state.mass(spec);
     if ask > 0.0 {
-        out.throttle = (ask * mass / spec.main.thrust).clamp(0.021, 1.0);
+        let main = spec.main.thrust * state.condition.main;
+        out.throttle = (ask * mass / main.max(1.0)).clamp(0.021, 1.0);
+        // With the main engines gone or weak, the thrusters push it along.
+        out.translate.z = -((ask * mass - main) / spec.thrusters.push.z).clamp(0.0, 1.0);
     } else {
         // Air does most of the slowing. Winged ships need to come in cooler, wingless ones to save fuel.
         let most = if spec.wing.is_some() { 4.0 } else { 2.0 };
@@ -448,6 +468,11 @@ fn dive(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b: &
     out.throttle *= 1.0 - there;
 }
 
+/// Fastest a ship with a stuck flap should go through this air, m/s.
+fn jammed_speed(env: &Env) -> f64 {
+    (2.0 * JAMMED_PUSH / env.air_density.max(1e-9)).sqrt().min(DROP_MOST)
+}
+
 /// Fastest drop, m/s, that the lift engines and thrusters can still stop in this much height, and
 /// that the air will bear: high up as fast as it can brake from, 200 m/s where the air is thick.
 fn drop_speed(state: &ShipState, env: &Env, spec: &ShipSpec, height: f64) -> f64 {
@@ -455,7 +480,8 @@ fn drop_speed(state: &ShipState, env: &Env, spec: &ShipSpec, height: f64) -> f64
     let spare = (lift + spec.thrusters.push.y) / state.mass(spec) - env.gravity.length();
     let stop = (2.0 * spare.max(1.0) * 0.5 * height.max(0.0)).sqrt();
     let air = (2.0 * DROP_PUSH / env.air_density.max(1e-9)).sqrt();
-    stop.min(air).min(DROP_MOST)
+    let jammed = state.faults.flap_jam.iter().any(Option::is_some);
+    stop.min(air).min(if jammed { jammed_speed(env) } else { DROP_MOST })
 }
 
 /// Slow to a hover over the pad and come down on it.
@@ -468,13 +494,15 @@ fn settle(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b:
     let vel = state.vel.linear - env.rest;
     let off = b.towards * b.range;
     // Speed that the thrusters can still stop, square root far out and gentle close in.
+    let jammed = state.faults.flap_jam.iter().any(Option::is_some);
     let brake = spec.thrusters.push.x.min(spec.thrusters.push.z) / state.mass(spec) * 0.35;
-    let ease = (2.0 * brake * b.range).sqrt().min(b.range * 0.35);
+    let ease = (2.0 * brake * b.range).sqrt().min(b.range * 0.35).min(if jammed { jammed_speed(env) } else { f64::INFINITY });
     let want = b.towards * ease;
 
     let over_pad = b.range < 1.5 && vel.reject_from_normalized(b.up).length() < 0.6;
     let turned = state.pose.forward().dot(pad.heading) > 0.99;
-    let last = over_pad && turned && state.visible.gear >= 1.0;
+    // Without legs it comes down on its belly, and waiting for them would only burn the tank dry.
+    let last = over_pad && turned && (state.visible.gear >= 1.0 || state.faults.gear_lost);
     let gate = if last {
         0.0
     } else {
@@ -485,8 +513,14 @@ fn settle(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b:
     let gap = gate - height;
     // Only ships that can brake on their nose thrusters and pull up smartly.
     let nimble = spec.thrusters.push.z / state.mass(spec) - env.gravity.length() > 2.5 && spec.limits.turn_rate.x > 0.4;
-    if spec.wing.is_some() && nimble && b.range < -gap * 0.3 && (-gap > DIVE_ABOVE || -gap > DIVE_ABOVE * 0.4 && -vel.dot(b.up) > LEVEL_OUT * 1.1) {
+    if spec.wing.is_some() && nimble && !jammed && b.range < -gap * 0.3 && (-gap > DIVE_ABOVE || -gap > DIVE_ABOVE * 0.4 && -vel.dot(b.up) > LEVEL_OUT * 1.1) {
         dive(state, env, spec, pad, b, -gap, want, out);
+        return;
+    }
+    if last && state.faults.gear_lost && b.height < spec.size.y && vel.length() < 0.4 {
+        // Down on its belly: shut everything off.
+        out.lift_engines = false;
+        out.assists.hold_velocity = false;
         return;
     }
     let climb = if gap > 0.0 {
