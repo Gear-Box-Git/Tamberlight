@@ -68,7 +68,7 @@ func build() -> void:
 	_preview = UiKit.vbox(10)
 	_right.add_child(_preview)
 
-	menu_hints([["Enter", "A", "Change"], ["Left / Right", "D-pad", "Adjust"],
+	show_hints([["Enter", "A", "Change"], ["Left / Right", "D-pad", "Adjust"],
 		["Page Up / Down", "LB / RB", "Other pages"], ["Esc", "B", "Back"]])
 	UiSettings.shared().changed.connect(_on_changed)
 	UiBindings.shared().changed.connect(_on_bindings)

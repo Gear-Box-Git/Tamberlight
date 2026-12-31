@@ -109,6 +109,12 @@ impl Pilot {
             "hull": s.hull,
             "g": t.felt_g.length(),
             "stalling": t.warnings.stall,
+            "too_hot": t.warnings.overheat,
+            "too_fast_for_gear": t.warnings.gear_speed,
+            "sinking_fast": t.warnings.sink_rate,
+            "gear_lost": s.faults.gear_lost,
+            "panels_lost": s.faults.panels_lost,
+            "flap_jammed": s.faults.flap_jam.iter().any(Option::is_some),
             "lift_engines": s.visible.lift > 0.01,
         });
         let burn = s.burn.map_or_else(|| json!({}), |b| {
