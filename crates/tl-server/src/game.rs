@@ -80,9 +80,10 @@ const MAIN_DOOR: &str = "door_main_1";
 const PORT: f64 = 400.0;
 /// What a tow costs, or all a player has if that is less.
 const TOW_FEE: i64 = 150;
-/// A towed ship has at least this much hull and this share of its fuel.
+/// A towed ship has at least this much hull, and this share of its fuel: enough to get from home to
+/// the other port with some to spare. With less, it would only run dry and be towed again.
 const PATCHED: f64 = 0.5;
-const TOW_FUEL: f64 = 0.3;
+const TRIP_FUEL: f64 = 0.9;
 /// A wreck goes to a port this near rather than home, metres.
 const TOW_NEAR: f64 = 100_000.0;
 /// A ship that still flies is only towed this near a port, standing still. Metres and m/s.
@@ -1264,7 +1265,7 @@ impl<S: Storage> Game<S> {
         // Weight on its legs: only just touching, a light ship would hang there on its thrusters.
         state.pose.pos -= pose.up() * 0.05;
         state.hull = s.state.hull.max(PATCHED);
-        state.fuel = s.state.fuel.max(spec.fuel_capacity * TOW_FUEL);
+        state.fuel = s.state.fuel.max(spec.fuel_capacity * TRIP_FUEL);
         state.cargo = s.state.cargo;
         let pad = self.stations[station].pad_under(&self.world, &pose, self.tick);
 

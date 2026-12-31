@@ -10,9 +10,8 @@ pub(super) const STUCK_WORD: &str = "/stuck";
 /// can be left by its outside doors even if it is not on its legs.
 const LEAVE_SPEED: f64 = 1.0;
 const LEAVE_HEIGHT: f64 = 8.0;
-/// What a whole tank costs. Whoever has no money still gets enough for a trip.
+/// What a whole tank costs. Whoever has no money still gets `TRIP_FUEL`.
 const TANK: f64 = 200.0;
-const FREE_FUEL: f64 = 0.35;
 /// A pump reaches this far, metres.
 const HOSE: f64 = 150.0;
 
@@ -164,7 +163,7 @@ impl<S: Storage> Game<S> {
         }
         let price = (empty * TANK).ceil();
         let paid = price.min(self.jobs.ledger().credits(who) as f64);
-        let full = (had + tank * empty * paid / price).max(tank * FREE_FUEL).min(tank);
+        let full = (had + tank * empty * paid / price).max(tank * TRIP_FUEL).min(tank);
         self.ships.get_mut(&id).ok_or(Refusal::Gone)?.state.fuel = full;
         // Paid and filled in one save.
         let mut ctx = Ctx::new(TxId(rand::random()), self.now);

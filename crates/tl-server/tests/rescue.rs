@@ -238,18 +238,14 @@ fn a_pump_fills_the_tank_for_money_and_strands_nobody() {
     }
     g.ship_mut(s).unwrap().fuel = 0.0;
     fill(&mut g).unwrap();
-    // Enough to fly home from the far end.
+    // Enough for either trip: Corrin to Vantry burns about 20,000 kg.
     let fuel = ship(&g, ANN).1.fuel;
-    assert!(fuel > 0.3 * tank && fuel < 0.5 * tank);
-    // On the side of Oru that faces Corrin.
-    let ring = Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::ZERO, rot: DQuat::IDENTITY };
-    let up = g.world.change_frame(&ring, &Default::default(), FrameId::Body(body::ORU), g.tick()).unwrap().0.pos.normalize();
-    let far = g.world.body(body::ORU).unwrap().radius + 100_000.0;
+    assert!(fuel > 21_000.0 && fuel < tank, "{fuel}");
+
+    // A tow leaves as much, or the ship would run dry again on its next trip.
     let state = g.ship_mut(s).unwrap();
-    state.pose = Pose { frame: FrameId::Body(body::ORU), pos: up * far, rot: DQuat::from_rotation_arc(DVec3::Y, up) };
-    state.fuel = fuel * 0.8; // some goes on the climb
-    let id = ship(&g, ANN).0;
-    g.move_person(ANN, Pose { frame: FrameId::Interior(id), pos: DVec3::new(0.0, 1.15, -16.5), rot: DQuat::IDENTITY });
-    ask(&mut g, ANN, Action::Interact { target: id, point: PILOT.into() }).unwrap();
-    assert_eq!(ask(&mut g, ANN, Action::PlotBurn { to: Some(body::CORRIN) }), Ok(()));
+    (state.fuel, state.faults.gear_lost) = (0.0, true);
+    ask(&mut g, ANN, Action::Say { channel: tl_core::msg::Channel::Nearby, text: "/tow".into() }).unwrap();
+    let state = ship(&g, ANN).1;
+    assert!(state.fuel > 21_000.0 && !state.faults.gear_lost && state.on_ground(), "{state:?}");
 }
