@@ -230,10 +230,24 @@ impl<S: Storage> Game<S> {
         self.send(who, ToClient::Welcome { you, tick: self.tick });
         self.look_around(who);
         self.send(who, ToClient::Event(self.jobs.screen(who)));
+        self.repeat_clearance(who);
         self.pass_on_notices();
         Ok(you)
     }
 
+    /// Someone who dropped out on the way in has to hear again which pad is theirs.
+    fn repeat_clearance(&mut self, who: AccountId) {
+        let Some(FrameId::Interior(ship)) = self.people.get(&who).map(|p| p.pose.frame) else { return };
+        let Some(s) = self.ships.get(&ship) else { return };
+        // A ship already standing there has landed; its pad is not news.
+        let elsewhere = self.stations.iter().enumerate().filter(|(i, _)| s.at != Some(*i));
+        let cleared = elsewhere.map(|(_, st)| st).find_map(|st| Some((st.id, st.tower.pad(s.item)?)));
+        if let Some((station, pad)) = cleared {
+            self.send(who, ToClient::Event(GameEvent::Tower { station, line: TowerLine::Cleared { pad } }));
+        }
+    }
+
+    /// The connection dropped. Their body stays where it is for a while.
     pub fn leave(&mut self, who: AccountId) {
         if let Some(p) = self.people.get_mut(&who) {
             p.gone = Some(self.tick);
