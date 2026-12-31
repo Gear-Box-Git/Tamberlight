@@ -110,10 +110,10 @@ const JOB_CALLS: usize = 12;
 /// Where someone starts the first time they join.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Start {
-    /// In the flat beside their ship's hangar. The default once the client on main can walk.
+    /// In the flat beside their ship's hangar.
+    #[default]
     Flat,
     /// At the controls of their ship.
-    #[default]
     Seat,
     /// On the land this many metres east and south of the middle of Vantry, for trying things out there.
     /// Their ship stays at Corrin.
