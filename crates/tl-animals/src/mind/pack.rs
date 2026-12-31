@@ -150,7 +150,7 @@ pub fn one(a: &mut Animal, rank: usize, count: usize, g: &mut Group, spec: &Spec
                         ev.push(Event::Struck { by: a.id, target: id, damage: bite });
                     }
                 } else {
-                    let around = DQuat::from_axis_angle(up, if rank % 2 == 0 { 0.5 } else { -0.5 }) * -d.normalize_or_zero() * 9.0;
+                    let around = DQuat::from_axis_angle(up, if rank.is_multiple_of(2) { 0.5 } else { -0.5 }) * -d.normalize_or_zero() * 9.0;
                     wish = walk_to(a, v, p.pos + around, trot, 1.5);
                     wish.face = Some(d);
                 }
@@ -175,7 +175,7 @@ pub fn one(a: &mut Animal, rank: usize, count: usize, g: &mut Group, spec: &Spec
                 let r = t.pos.distance(a.pos);
                 let lead = (r / spec.top()).min(1.5);
                 let aim = t.pos + t.velocity(up) * lead - t.heading * 0.6;
-                let side = t.heading.cross(up) * if rank % 2 == 0 { 1.1 } else { -1.1 };
+                let side = t.heading.cross(up) * if rank.is_multiple_of(2) { 1.1 } else { -1.1 };
                 wish.vel = flat(aim + side - a.pos, up).normalize_or(a.heading) * spec.top() * fit;
                 wish.vel += spread(a, v, 1.4) * 3.0;
                 wish.vel = clear_way(a, spec, v, wish.vel);
