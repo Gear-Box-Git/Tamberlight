@@ -1,9 +1,9 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/ostrell_cold_battery.glb,51996,4,1,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"day, low sun, night, quality 0, 2 and 3, 150 m, 600 m | low sun, night, quality 0 and 3, 150 m, 600 m",,
-battery,places/ostrell_cold_battery.glb,23272,4,1,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"day, low sun, night, quality 0, 2 and 3, 150 m, 600 m | low sun, night, quality 0 and 3, 150 m, 600 m",slab and ramp edges have hairline strips past their solids,outer armour poked into both links
-door_a,places/ostrell_cold_battery.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"shut, half, open, both sides | half open, both sides",,
-door_b,places/ostrell_cold_battery.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"shut, half, open, both sides | half open, both sides",,
-door_c,places/ostrell_cold_battery.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"shut, half, open, both sides | half open, both sides",,
-door_d,places/ostrell_cold_battery.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"shut, half, open, both sides | half open, both sides",,
-door_front,places/ostrell_cold_battery.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"shut, half, open, both sides | half open, both sides",,
-door_hidden,places/ostrell_cold_battery.glb,4984,0,0,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"shut, half, open | half way",,
+whole place,places/ostrell_cold_battery.glb,51996,4,1,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"low sun, night, quality 0 and 3, 150 m, 600 m",,
+battery,places/ostrell_cold_battery.glb,23272,4,1,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"low sun, night, quality 0 and 3, 150 m, 600 m",slab and ramp edges have hairline strips past their solids,outer armour poked into both links
+door_a,places/ostrell_cold_battery.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"half open, both sides",,
+door_b,places/ostrell_cold_battery.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"half open, both sides",,
+door_c,places/ostrell_cold_battery.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"half open, both sides",,
+door_d,places/ostrell_cold_battery.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"half open, both sides",,
+door_front,places/ostrell_cold_battery.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"half open, both sides",,
+door_hidden,places/ostrell_cold_battery.glb,4984,0,0,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"half way",,
