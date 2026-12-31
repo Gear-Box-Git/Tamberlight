@@ -1,11 +1,11 @@
 //! What crosses the network. The client only asks; the server decides.
 
-use crate::{ship::{PilotInput, ShipVisible}, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::{person::PersonVisible, ship::{PilotInput, ShipOwn, ShipVisible}, EntityId, ItemId, Pose, Tick, Velocity};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 3;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -25,8 +25,12 @@ pub enum Control {
 pub struct FootInput {
     /// Local axes, length at most 1: +X right, +Y up (swim, zero-g), -Z forward.
     pub move_dir: DVec3,
+    /// View angles in radians, unbounded. With weight, yaw turns the body about the local up;
+    /// when floating, each tick's change in yaw and pitch turns the whole body.
     pub yaw: f64,
     pub pitch: f64,
+    /// Floating only, -1..=1: positive rolls left, about +Z.
+    pub roll: f64,
     pub run: bool,
     pub crouch: bool,
     pub jump: bool,
@@ -62,6 +66,8 @@ pub enum Channel {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ToClient {
+    /// Always first. `you` is the body this player controls; its `Spawn` follows.
+    Welcome { you: EntityId, tick: Tick },
     Reply { seq: u32, result: Result<(), Refusal> },
     Spawn { id: EntityId, item: Option<ItemId>, kind: EntityKind, pose: Pose },
     Despawn { id: EntityId },
@@ -96,6 +102,8 @@ pub struct Snapshot {
     /// Last input the server has used, for client prediction.
     pub acked_input: Tick,
     pub entities: Vec<EntityState>,
+    /// Instruments of the ship this player is seated in.
+    pub own_ship: Option<ShipOwn>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -104,12 +112,14 @@ pub struct EntityState {
     pub pose: Pose,
     pub vel: Velocity,
     pub ship: Option<ShipVisible>,
+    pub person: Option<PersonVisible>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum GameEvent {
     PointChanged { target: EntityId, point: String, open: f32 },
     Seated { who: EntityId, ship: EntityId, seat: String },
+    LeftSeat { who: EntityId, ship: EntityId, seat: String },
     Said { who: EntityId, channel: Channel, text: String },
     Tower { station: u16, line: TowerLine },
     JobChanged { job: u64, stage: u8, done: bool },

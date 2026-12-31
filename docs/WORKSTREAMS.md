@@ -1,6 +1,6 @@
 # Workstreams
 
-Eleven tracks (A to K). Each owns its folders outright: nobody else edits them. Inside a track, use as many helpers as you like.
+Sixteen tracks. A to K build milestone 1. L to P run ahead of it, and nothing they add is switched on until its step. Each owns its folders outright: nobody else edits them. Inside a track, use as many helpers as you like.
 
 ## Repository layout and owners
 
@@ -10,15 +10,25 @@ Eleven tracks (A to K). Each owns its folders outright: nobody else edits them. 
 | **B. Flight** | `crates/tl-flight`, `data/ships` | Space and air model for winged and VTOL ships, heat, stall, wind, glide, hover fuel cost, long burn, assists, autoland |
 | **C. World** | `crates/tl-world`, `client/world`, `data/world` | Tamber system, Oru terrain and sky, Ondra, day and night, wind field, Ring and Vantry positions |
 | **D. Server** | `crates/tl-server`, `crates/tl-net`, `crates/tl-store` | 4-player server, prediction and correction, areas, saving, reconnect, self-host package |
-| **E. People** | `crates/tl-foot`, `client/character`, `art/character`, `assets/character` | Body, first and third person, walk, run, climb, swim, zero-g, doors, seats, ladders, carrying, two suit layers |
-| **F. Ships** | `art/ships`, `assets/ships`, `client/ships` | Tern inside and out with moving parts and detail levels; ship kit for the other 20 |
-| **G. Places** | `art/places`, `assets/places`, `client/places` | Corrin hangar and flat, Vantry pad, street and clinic |
-| **H. Interface** | `client/ui`, `assets/fonts` | HUD, cockpit screens, wrist device, menus, settings, remapping, subtitles |
+| **E. People** | `crates/tl-foot`, `client/character`, `art/character`, `client/assets/character` | Body, first and third person, walk, run, climb, swim, zero-g, doors, seats, ladders, carrying, two suit layers |
+| **F. Ships** | `art/ships`, `client/assets/ships`, `client/ships` | Tern inside and out with moving parts and detail levels; ship kit for the other 20 |
+| **G. Places** | `art/places`, `client/assets/places`, `client/places` | Corrin hangar and flat, Vantry pad, street and clinic |
+| **H. Interface** | `client/ui`, `client/assets/fonts` | HUD, cockpit screens, wrist device, menus, settings, remapping, subtitles |
 | **I. Jobs and money** | `crates/tl-jobs`, `crates/tl-ledger`, `data/jobs`, `data/goods`, `data/dialogue` | First delivery with guide, escrow ledger, crates, tower lines, contract framework |
-| **J. Sound and effects** | `art/audio`, `assets/audio`, `client/audio`, `client/vfx` | Tern engine, silence to roar, re-entry glow, dust, footsteps, two music themes |
+| **J. Sound and effects** | `art/audio`, `client/assets/audio`, `client/audio`, `client/vfx` | Tern engine, silence to roar, re-entry glow, dust, footsteps, two music themes |
 | **K. Testing** | `crates/tl-bots`, `tests`, `tools/check` | Bot plays the whole delivery, bad networks, soak, animation checks, captures beside artifact pictures |
 
+| Track running ahead | Owns |
+|---|---|
+| **L. Gear** | `crates/tl-gear`, `data/gear`, `art/gear`, `client/assets/gear`, `client/gear` |
+| **M. Ship systems** | `crates/tl-systems`, `data/systems` |
+| **N. Markets and law** | `crates/tl-market`, `crates/tl-law`, `data/market`, `data/law` |
+| **O. Stories** | `crates/tl-residents`, `data/stories`, `data/characters` |
+| **P. Animals** | `crates/tl-animals`, `data/animals`, `art/animals`, `client/assets/animals`, `client/animals` |
+
 A starts first, by a few hours at most. Everyone else can begin at once against `tl-core`, because each crate and model can be built and tested alone.
+
+Finished models, sound and fonts live inside the Godot project, in `client/assets`, so `res://assets/ships/tern.glb` is the same file on every system. No copying or links. Commit the small `.import` file Godot writes next to each one.
 
 ## What crosses a boundary
 
@@ -32,10 +42,15 @@ All shared types are in `crates/tl-core`, which compiles today. Each track expos
 | I | D | `Ledger::apply(TxId, &[Entry]) -> Result<(), LedgerError>`. Entries must sum to zero for each currency and item |
 | D | I | `trait Storage`, defined in `tl-ledger`, implemented in `tl-store` |
 | D | A | Client half of `tl-net`: `connect`, `send_input`, `request`, `poll -> Snapshot / ToClient` |
-| A | E-J | Godot node `Game` with signals `spawned`, `despawned`, `state_changed`, `event`, and methods `request`, `local_state` |
+| A | E-J | Godot autoload `/root/Game`, described in `docs/CLIENT.md` |
 | F, G, E | all | `.glb` files using the names in `ARCHITECTURE.md` |
 
-Allowed crate dependencies, lowest first: `tl-core`; then `tl-flight`, `tl-foot`, `tl-ledger`; then `tl-world`, `tl-jobs`, `tl-store`, `tl-net`; then `tl-server`, `tl-client`, `tl-bots`.
+Allowed crate dependencies. A crate may use any layer above its own, never its own layer or below:
+
+1. `tl-core`
+2. `tl-flight`, `tl-foot`, `tl-ledger`, `tl-gear`, `tl-systems`, `tl-animals`, `tl-law`
+3. `tl-world`, `tl-jobs`, `tl-market`, `tl-residents`, `tl-store`, `tl-net`
+4. `tl-server`, `tl-client`, `tl-bots`
 
 ## Rules
 
