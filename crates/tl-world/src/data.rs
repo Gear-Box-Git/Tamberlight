@@ -25,6 +25,9 @@ pub enum Kind {
 pub struct Body {
     pub id: u16,
     pub name: String,
+    /// For a site, the file in `client/assets/places` that is built there.
+    #[serde(default)]
+    pub scene: Option<String>,
     pub kind: Kind,
     /// Datum radius. For stations and sites, how far they reach.
     pub radius: f64,
@@ -43,18 +46,51 @@ pub struct Body {
     pub ground: Option<GroundKind>,
     #[serde(default)]
     pub rings: Option<Rings>,
+    /// Ground made level for a site, 0.2 m below its origin. All its floors, ramps and pads.
+    #[serde(default)]
+    pub level: Vec<Patch>,
+    /// Pits inside the level ground, for cellars and shafts.
+    #[serde(default)]
+    pub cuts: Vec<Cut>,
+}
+
+/// A rectangle in a site's own axes, metres.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Patch {
+    pub x: (f64, f64),
+    pub z: (f64, f64),
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Cut {
+    pub x: (f64, f64),
+    pub z: (f64, f64),
+    /// Metres below the site's origin.
+    pub depth: f64,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 pub enum Place {
     /// Fixed in the system frame.
     Fixed { pos: (f64, f64, f64), pole: (f64, f64, f64) },
+    /// Fixed in the system frame, measured from the middle of another body.
+    Near { body: u16, pos: (f64, f64, f64) },
     /// Fixed in the system frame with its north pole pointed at another body.
     Facing { pos: (f64, f64, f64), body: u16 },
     /// Carried by another body's frame, with the same axes.
     On { body: u16, pos: (f64, f64, f64) },
-    /// Level on the ground of a moon. Degrees; heading is clockwise from north; elevation is above datum.
-    Ground { body: u16, lat: f64, lon: f64, elevation: f64, heading: f64 },
+    /// Level on the ground of a moon. Degrees; heading is clockwise from north; elevation is above
+    /// datum, and left out it follows from the land under the site's level ground.
+    Ground {
+        body: u16,
+        lat: f64,
+        lon: f64,
+        #[serde(default)]
+        elevation: Option<f64>,
+        heading: f64,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]

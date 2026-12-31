@@ -26,6 +26,7 @@ uniform vec3 moon_position[3];
 uniform float moon_radius[3];
 uniform vec3 moon_color[3];
 
+uniform int cloud_octaves : hint_range(3, 7) = 5;
 uniform float star_brightness = 0.05;
 
 float hash1(float n) {
@@ -76,9 +77,9 @@ vec3 ondra_surface(vec3 n, float w, bool cheap) {
 		return mix(ondra_light, ondra_dark, 0.45);
 	}
 	// Squeezing x and z against y draws the turbulence out along the winds.
-	float swirl = fbm(vec3(n.xz * 3.5, lat * 9.0).xzy, 4, w * 9.0) - 0.5;
+	float swirl = fbm(vec3(n.xz * 3.5, lat * 9.0).xzy, cloud_octaves - 1, w * 9.0) - 0.5;
 	vec3 q = vec3(n.x * 5.0, lat * 34.0 + swirl * 9.0, n.z * 5.0);
-	float streak = fbm(q, 5, w * 34.0) - 0.5;
+	float streak = fbm(q, cloud_octaves, w * 34.0) - 0.5;
 	float l = lat + swirl * 0.085 + streak * 0.055;
 	float broad = noise1(l * 7.0 + 3.7) * 0.62 + noise1(l * 17.0 + 11.0) * 0.38;
 	float fine = mix(0.5, noise1(l * 85.0 + streak * 3.0), clamp(1.5 - w * 85.0, 0.0, 1.0));
@@ -191,7 +192,7 @@ void sky() {
 		}
 		body_a[i] = clamp((R - q) / w + 0.5, 0.0, 1.0) * min(1.0, R / w);
 		vec3 n = normalize(perp - d * sqrt(max(R * R - q * q, 0.0)));
-		float nz = cheap ? 0.5 : 0.65 * fbm(n * 2.6 + float(i) * 9.0, 5, w / R * 2.6) + 0.35 * fbm(n * 11.0, 3, w / R * 11.0);
+		float nz = cheap ? 0.5 : 0.65 * fbm(n * 2.6 + float(i) * 9.0, cloud_octaves, w / R * 2.6) + 0.35 * fbm(n * 11.0, 3, w / R * 11.0);
 		float ndl = dot(n, sun_direction) + (nz - 0.5) * 0.12;
 		body_col[i] = moon_color[i] * (0.45 + 1.1 * nz) * sun_color * smoothstep(-0.02, 1.0, ndl) * 1.02;
 		if (tc > oc_t) {
