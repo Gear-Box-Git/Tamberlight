@@ -32,6 +32,9 @@ pub struct Game {
     link: Option<Box<dyn Link>>,
     /// The world being played, or last played, is the single-player one.
     solo: bool,
+    /// New players in a world started here begin in the pilot's seat, not in their flat. For checks and pictures.
+    #[var]
+    start_seated: bool,
     view: View,
     you: Option<EntityId>,
     own_ship: Option<ShipOwn>,
@@ -357,7 +360,7 @@ impl Game {
         self.leave();
         self.solo = solo;
         let (program, data) = folders();
-        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, open: !solo, previews: previews() }));
+        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, open: !solo, seated: self.start_seated, previews: previews() }));
     }
 
     fn join<L: Link + 'static>(&mut self, link: Result<L, String>) {
