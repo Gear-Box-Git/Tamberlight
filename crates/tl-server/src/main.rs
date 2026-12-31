@@ -17,6 +17,8 @@ Tamberlight server
   --bind ADDRESS  network address to listen on (default 0.0.0.0, meaning all)
   --players N     most players at once (default 4)
   --data FOLDER   the game's data folder (default: beside this program)
+  --solo          a single-player world: one player, on this computer only. Such a save and an
+                  online one can never be opened as the other
   --with-parent   stop when standard input closes, for a game that started this server
 ";
 
@@ -28,6 +30,7 @@ struct Args {
 fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Args>, String> {
     let (mut port, mut bind) = (tl_net::DEFAULT_PORT, IpAddr::V4(Ipv4Addr::UNSPECIFIED));
     let (mut folder, mut data, mut players, mut with_parent) = (PathBuf::from("tamberlight-world"), None, 4, false);
+    let mut solo = false;
     while let Some(flag) = args.next() {
         let mut value = || args.next().ok_or(format!("{flag} needs a value"));
         let number = |v: String| v.parse::<u16>().map_err(|_| format!("{v} is not a number from 0 to 65535"));
@@ -37,16 +40,21 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Option<Args>, String>
             "--bind" => bind = value()?.parse().map_err(|_| "--bind needs an IP address".to_string())?,
             "--players" => players = usize::from(number(value()?)?).max(1),
             "--data" => data = Some(PathBuf::from(value()?)),
+            "--solo" => solo = true,
             "--with-parent" => with_parent = true,
             "--help" | "-h" => return Ok(None),
             _ => return Err(format!("unknown option {flag}; try --help")),
         }
     }
+    if solo {
+        // Whatever else was asked for, nobody else gets in.
+        (bind, players) = (IpAddr::V4(Ipv4Addr::LOCALHOST), 1);
+    }
     let data = data.unwrap_or_else(|| {
         let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("data")));
         beside.filter(|p| p.is_dir()).unwrap_or_else(|| "data".into())
     });
-    Ok(Some(Args { host: HostOptions { bind: (bind, port).into(), folder, data, players }, with_parent }))
+    Ok(Some(Args { host: HostOptions { bind: (bind, port).into(), folder, data, players, solo }, with_parent }))
 }
 
 fn run(args: Args) -> Result<(), String> {

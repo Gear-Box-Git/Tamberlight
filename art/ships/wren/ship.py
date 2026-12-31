@@ -253,19 +253,19 @@ def door(ship):
     ship.solid((sill[0]-.05, y(7.675), .02), (.14, .95, 2.0), door="door_entry")
 
     # stair kept flat under the floor: slides out, then tips down to the ground
-    rise, run = FLOOR-GROUND, 1.15
+    rise, run = FLOOR-GROUND, 1.35                          # any steeper and a suited person catches the sill
     ln, ang = math.hypot(rise, run), math.degrees(math.atan2(rise, run))
-    x0, w = 1.40, .78
+    x0, w = 1.42, .78
     st = ship.part("door_entry_stair", (x0-ln+.06, y(7.675), FLOOR-.10))
     m = P.box(ln-.05, .035, .09, GREY, 0, (ln/2, -w/2, 0)).join(P.box(ln-.05, .035, .09, GREY, 0, (ln/2, w/2, 0)))
-    for k in range(5):
-        st_x = ln*(k+.6)/5
+    for k in range(6):
+        st_x = ln*(k+.6)/6
         m.join(P.box(.23, w-.03, .025, "grate", 0).turned("y", -ang).at(st_x, 0, .02) if detail() < 2 else P.box(.2, w, .02, DARK, 0, (st_x, 0, .02)))
     st.join(m)
     ship.moves(st, "door_entry", slide=ln-.06, axis="x", start=.45, end=.75)
     ship.moves(st, "door_entry", turn=ang, axis="y", start=.75, end=1)
     ship.solid((x0+run/2+.0, y(7.675), FLOOR-rise/2-.06), (ln+.12, w, .06), rot("y", ang), "ramp", "door_entry", "open")
-    ship.solid((x0+.02, y(7.675), FLOOR-.05), (.4, w, .1), None, "floor", "door_entry", "open")
+    ship.solid((x0-.12, y(7.675), FLOOR-.05), (.4, w, .1), None, "floor", "door_entry", "open")
     ship.entry("entry", (x0+run+.9, y(7.675), GROUND), "door_entry")
 
 
@@ -297,13 +297,13 @@ def inside(ship):
         ship.solid((s*.95, y(10.62), .2), (.5, .3, 2.6), rot("z", 0))
     ship.solid((0, y(10.6), .2), (2.4, .3, 2.6))
     ship.solid((0, y(9.6), Z_ROOF+.06), (2.6, 2.4, .1), kind="roof")
-    for s, role in ((-1, "pilot"), (1, "copilot")):
-        ins.join(D.pilot_seat().at(s*.50, y(9.27), F))
-        ship.solid((s*.50, y(9.22), F+.35), (.55, .6, .7), kind="furniture")
-        ship.seat(f"seat_{role}", (s*.50, y(9.27), F+.52), (s*.50, y(9.25), F+1.36), role)
-        D.stick(ship, role, (s*.86, y(9.60), F+.70))
-        ins.join(P.box(.14, .5, .06, DARK, .015, (s*.90, y(9.52), F+.68)))
-        ins.join(P.box(.05, .1, .7, DARK, 0, (s*.92, y(9.52), F+.33)))
+    for s, role in ((-1, "pilot"), (1, "copilot")):                 # far enough apart to stand between them
+        ins.join(D.pilot_seat().at(s*.63, y(9.27), F))
+        ship.solid((s*.63, y(9.22), F+.35), (.55, .6, .7), kind="furniture")
+        ship.seat(f"seat_{role}", (s*.63, y(9.27), F+.52), (s*.63, y(9.25), F+1.36), role)
+        D.stick(ship, role, (s*.99, y(9.60), F+.70))
+        ins.join(P.box(.14, .5, .06, DARK, .015, (s*1.03, y(9.52), F+.68)))
+        ins.join(P.box(.05, .1, .7, DARK, 0, (s*1.05, y(9.52), F+.33)))
         D.grab(ship, (s*.97, y(8.6), 1.05), .3, rot("z", 90) @ rot("x", 90*0) @ rot("y", 180))
     D.dash(ship, ("main", "map", "load"), (0, y(10.10), F+.66), 1.72, .34, .46, floor=F)
     D.console(ship, (0, y(9.72), F), 2, .66, .56)
