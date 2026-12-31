@@ -165,7 +165,7 @@ def bolted(sx, sy, mat, thick=.012, every=.22, head=.008):
 def louvre(w, h, n=5, frame=DGREY, inner=BLACK):
     """Vent with slanted slats in a frame."""
     b = min(.03, h*.12)
-    m = P.box(w, h, .004, inner, 0, (0, 0, .002)).join(P.ring(P.rounded(w, h, .008, 1), P.rounded(w-2*b, h-2*b, .004, 1), 0, .02, frame))
+    m = P.box(w, h, .007, inner, 0, (0, 0, .0035)).join(P.ring(P.rounded(w, h, .008, 1), P.rounded(w-2*b, h-2*b, .004, 1), 0, .02, frame))
     p = (h-2*b)/n
     for k in range(n if fine() else 0):
         m.join(P.box(w-2*b, p*.95, .004, frame).turned("x", 35).at(0, -h/2+b+p*(k+.5), .012))
@@ -180,6 +180,8 @@ def controls(name, w=.36, h=.24, value=.55, colors=("lightgreen", "lightgreen", 
     if not fine():
         return m
     z = .063
+    plate = P.box(w-.06, h-.06, .004, DGREY, 0, (0, 0, .002)) if lean() else bolted(w-.06, h-.06, DGREY, .004, .5, .006)
+    m.join(plate.turned("y", 180))                             # the back shows on a box that stands on a post
     high = min(.030*k, (w-.09)/max(3, len(name))*1.35)
     m.join(words(name, high).at(0, h/2-.045*k, z))
     r = min(.036*k, w*.11)
@@ -205,7 +207,7 @@ def switches(w, d, seed=5):
     for i in range(cols):
         for j in range(rows):
             x, y = -w/2+.015+cw*(i+.5), -d/2+.01+ch*(j+.5)
-            m.join(P.box(cw-.008, ch-.008, .002, DGREY, 0, (x, y, z+.001)))
+            m.join(P.box(cw-.008, ch-.008, .007, DGREY, 0, (x, y, z-.0015)))
             m.join(P.box(cw*.5, .007, .001, TAG, 0, (x, y+ch*.38, z+.0026)))
             kind = int(rng.integers(3))
             for k in range(3):

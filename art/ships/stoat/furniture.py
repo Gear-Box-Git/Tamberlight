@@ -4,10 +4,13 @@ import numpy as np
 from shipkit import Mesh, T, chain, detail, fine, prims as P, rot
 from shipkit.fittings import flange, pad
 from shipkit.mats import STEEL, pal
+from shipkit.print import printed
 from .looks import *
 from .looks import front
 
 STORES = ("SUITS", "SPARES", "RATIONS", "FILTERS", "FIRST AID", "TOOLS", "ROPE", "LAMPS", "WATER", "GLOVES", "CABLE", "SEALS", "MASKS", "BATTERIES", "TAPE", "BLANKETS")
+TAGS = dict(zip(("RATIONS", "FILTERS", "FIRST AID", "FUSES", "SEALS", "LAMPS", "BLANKETS", "BOOTS", "TAPE", "CABLE", "WATER", "OIL", "HOSE", "SUITS", "SPARES", "FORMS", "SOAP", "TEA", "VALVES"),
+                (1, 2, 3, 4, 5, 6, 7, 8, 15, 10, 11, 12, 13, 14, 21, 16, 17, 18, 19)), SUIT=14, ROPE=22, GLOVES=23, MASKS=2, TOOLS=20)
 SHEET, BLANKET = pal("#C9C6BC", .9), pal("#5B6250", .95)
 
 
@@ -24,7 +27,7 @@ def lockers(w=1.2, h=1.8, d=.45, cols=2, rows=3, mat="sage", names=None):
             f = P.box(cw-.014, ch-.014, .022, mat, .006, (0, 0, .011))
             if fine():
                 s = 1 if i % 2 else -1                          # hinges on the outer side, latch opposite
-                f.join(P.box(cw-.09, ch-.09, .006, mat, .003, (0, 0, .024)))
+                f.join(P.box(cw-.09, ch-.09, .008, mat, .003, (0, 0, .023)))
                 for y in (-.32, .32):
                     f.join(P.cyl(.009, .06, STEEL, 12).turned("x", 90).at(s*(cw/2-.007), y*ch+.03, .024))
                 q = -s*(cw/2-.075)
@@ -33,9 +36,11 @@ def lockers(w=1.2, h=1.8, d=.45, cols=2, rows=3, mat="sage", names=None):
                 word = names[(i*rows+j) % len(names)]
                 high = min(.034, ch*.10, (cw-.20)/len(word)*1.3)
                 f.join(words(word, high).at(s*.03, ch*.24, .027))
+                if word in TAGS and ch > .25 and cw > .30:      # the stores' own label, taped on
+                    f.join(printed("ostrell", f"tag_{TAGS[word]:02d}", hold="flat" if lean() else "tape").turned("x", -90).at(s*.03, ch*.24-high-.062, .0275))
                 if ch > .4:
                     for k in range(3):
-                        f.join(P.box(cw*.4, .008, .002, BLACK, 0, (s*.03, -ch*.30-k*.022, .028)))
+                        f.join(P.box(cw*.4, .008, .0065, BLACK, 0, (s*.03, -ch*.30-k*.022, .0300)))
             m.join(front(f, x, -d/2, z))
     return m
 
