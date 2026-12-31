@@ -148,8 +148,13 @@ fn oru(radius: f64, dir: DVec3, d: Detail) -> (f64, Cover) {
         let off = (x - vantry::middle(z)).abs();
         let rim = vantry::ELEVATION + vantry::RIM;
         let plateau = rim + smoothstep(700.0, 2_500.0, off) * (50.0 * d.fbm(p, 2_400.0, 3, 50) + 260.0 * smoothstep(0.1, 0.42, d.octave(p, 3_100.0, 51)));
-        h = lerp(h, plateau, near);
+        // Broken peaks at the north end, framed by the canyon under Ondra.
+        let north_end = smoothstep(9_000.0, 13_000.0, z) * (1.0 - smoothstep(20_000.0, 26_000.0, z)) * (1.0 - smoothstep(7_000.0, 14_000.0, x.abs()));
+        let peak = smoothstep(-0.05, 0.62, d.octave(p, 4_200.0, 56) + 0.35 * d.octave(p, 1_500.0, 57) + 0.16 * d.octave(p, 480.0, 58));
+        let peaks = north_end * (0.35 * peak + 0.65 * ledges(peak * peak, 5.0));
+        h = lerp(h, plateau + 2_300.0 * peaks, near.max(north_end));
         rock *= 1.0 - near;
+        rock = rock.max(smoothstep(0.03, 0.15, peaks));
         salt *= 1.0 - near;
         dunes *= 1.0 - near;
 
