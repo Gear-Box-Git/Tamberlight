@@ -16,7 +16,7 @@ def facing(d):
 
 
 def surface_nets(f, lo, hi, h):
-    """Mesh of f = 0 on a grid of size h: (points, triangles)."""
+    """Mesh of f = 0 on a grid of size h: (points, triangles). Triangles wind so that they face where f > 0."""
     n = np.ceil((np.asarray(hi) - lo) / h).astype(int) + 1
     ax = [lo[i] + h * np.arange(n[i]) for i in range(3)]
     v = np.stack([f(np.stack(np.meshgrid([x], ax[1], ax[2], indexing="ij"), 3))[0] for x in ax[0]])
@@ -55,8 +55,22 @@ def surface_nets(f, lo, hi, h):
             c[:, w] -= dw
             q.append(ids[tuple(c.T)])
         q = np.stack(q, 1)
+        back = ~neg[tuple(s0)][tuple((e - o).T)]
+        q[back] = q[back][:, ::-1]
         T += [q[:, [0, 1, 2]], q[:, [0, 2, 3]]]
     return P, np.vstack(T)
+
+
+def right_way(P, N, T, flat=False):
+    """Gives corners of their own to triangles that the smooth normals would turn inside out (or to all, if `flat`)."""
+    g = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    ln = np.linalg.norm(g, axis=1)
+    T, g = T[ln > 1e-9], g[ln > 1e-9] / ln[ln > 1e-9, None]
+    bad = np.ones(len(T), bool) if flat else (N[T].sum(1) * g).sum(1) < 0.15
+    n = len(P)
+    T, own = T.copy(), T[bad]
+    T[bad] = n + np.arange(3 * len(own)).reshape(-1, 3)
+    return np.vstack([P, P[own].reshape(-1, 3)]), np.vstack([N, np.repeat(g[bad], 3, axis=0)]), T
 
 
 # ---------------------------------------------------------------- rock made from distance fields
@@ -84,9 +98,9 @@ class Rock:
     def __init__(self, f, lo, hi):
         self.f, self.lo, self.hi = f, np.asarray(lo, float), np.asarray(hi, float)
 
-    def mesh(self, cell=1.5, tint=B.GREY, mat=B.STONE, tile=5.0, seed=80, clear=(), bores=()):
+    def mesh(self, cell=1.5, tint=B.GREY, mat=B.STONE, tile=5.0, seed=80, clear=(), bores=(), flat=False):
         """`clear` lists boxes (lo, hi) of doorways that the cut face of the rock would otherwise hang across.
-        `bores` lists tunnels (yaw, from, to, floor) that run out from the origin towards -Z before `yaw`."""
+        `flat` gives every face its own direction, for broken stone. `bores` lists tunnels (yaw, from, to, floor) that run out from the origin towards -Z before `yaw`."""
         P, T = surface_nets(self.f, self.lo, self.hi, cell)
         for lo, hi in clear:
             T = T[~np.all((P[T].max(1) > np.asarray(lo, float)) & (P[T].min(1) < np.asarray(hi, float)), axis=1)]
@@ -97,12 +111,14 @@ class Rock:
             on = (k < 1) & (-q[:, 2] > r0) & (-q[:, 2] < r1)
             T = T[~on[T].all(1)]
             q[on, 0], q[on, 1] = x[on] / np.maximum(k[on], 0.05), h[on] / np.maximum(k[on], 0.05) / 1.2 + y + 1.5
-            c = q[T].mean(1)
-            T = T[~((np.abs(c[:, 0]) < 1.6) & (np.abs(c[:, 1] - y - 1.5) < 1.4) & (-c[:, 2] > r0) & (-c[:, 2] < r1))]
+            w = np.array([(i, j, 6 - i - j) for i in range(7) for j in range(7 - i)]) / 6.0
+            c = np.einsum("kv,tvi->tki", w, q[T])  # a face may cross the tunnel with all its corners outside
+            T = T[~((np.abs(c[..., 0]) < 1.74) & (c[..., 1] > y + 0.03) & (c[..., 1] < y + 2.9) & (-c[..., 2] > r0) & (-c[..., 2] < r1)).any(1)]
             P = q @ ry(yaw).T
         e = np.eye(3) * cell * 0.6
         N = np.stack([self.f(P + e[i]) - self.f(P - e[i]) for i in range(3)], 1)
         N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+        P, N, T = right_way(P, N, T, flat)
         col = np.clip((0.55 + 0.7 * B.fbm(P / 7.0, 3, seed))[:, None] * tint * 1.05, 0, 1)
         m = Mesh()
         side = np.argmax(np.abs(N[T].sum(1)), 1)
@@ -132,6 +148,26 @@ class Rock:
             on[i:i1, j:j1, k:k1] = False
             q0, q1 = self.lo + cell * np.array([i, j, k]), self.lo + cell * np.array([i1, j1, k1])
             p.collide(q1 - q0, (q0 + q1) / 2)
+
+    def skin(self, p, cell=4.0, near=None, keep_out=(), sink=0.1):
+        """Tilted slabs that follow the surface closely, so that nobody sinks into a slope. `near(points)` picks where they are
+        wanted; `keep_out` lists boxes (lo, hi) that people walk in. `solids` fills the inside for ships."""
+        P, _ = surface_nets(self.f, self.lo, self.hi, cell)
+        grad = lambda P, e: np.stack([self.f(P + d) - self.f(P - d) for d in np.eye(3) * e], 1) / (2 * e)
+        for _ in range(3):
+            g = grad(P, 0.3)
+            P = P - g * (self.f(P) / np.maximum((g * g).sum(1), 0.25))[:, None]
+        N = grad(P, cell * 0.45)
+        N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+        t, w = cell * 0.4, cell * 1.2
+        on = np.ones(len(P), bool) if near is None else near(P)
+        C = P - N * (t / 2 + sink)
+        half = np.abs(N) * t / 2 + np.sqrt(np.maximum(1 - N * N, 0)) * w * 0.62
+        for a, b in keep_out:
+            on &= ~np.all((C + half > np.asarray(a, float)) & (C - half < np.asarray(b, float)), axis=1)
+        for c, n in zip(C[on], N[on]):
+            p.collide((w, t, w), c, align_y(n))
+        return int(on.sum())
 
     def hit(self, at, d):
         """First point of the surface from `at` along `d`, and the way it faces."""
@@ -284,7 +320,7 @@ def stairwell(p, name, at, yaw=0, storeys=3):
     s = Mesh()
     top = 4.0 * storeys
     wall(s, W, H, [(0, 0)] + ([(0, top)] if storeys % 2 == 0 else []), ry(180), (0, 0, D / 2), rings=False)
-    wall(s, W, H, [(0, top)] if storeys % 2 else [], ry(0), (0, 0, -D / 2), rings=False)
+    wall(s, W, H, [(0, top)] if storeys % 2 else [], ry(0), (0, 0, -D / 2))
     for x, a in ((-W / 2, 90), (W / 2, -90)):
         wall(s, D, H, [], ry(a), (x, 0, 0))
     s.box(B.STONE, (W, 0.4, D), (0, H + 0.2, 0), bevel=0, color=B.WARM, solid=True)
@@ -320,6 +356,17 @@ def signs(p, items, name="signs"):
 def yard(p, x0, x1, z0, z1):
     """Slab collider just under the levelled land, so that a walk check has ground to stand on."""
     p.collide((x1 - x0, 0.4, z1 - z0), ((x0 + x1) / 2, -0.42, (z0 + z1) / 2))
+
+
+def ground(p, x0, x1, z0, z1, color):
+    """Plain levelled land, for pictures and checks only: the world hides this group and draws its own."""
+    m = Mesh().box("concrete", (x1 - x0, 0.06, z1 - z0), ((x0 + x1) / 2, -0.035, (z0 + z1) / 2), bevel=0, color=np.asarray(color) * 0.8)
+    p.own_mesh("ground", m, group="standin_terrain", solid=False)
+
+
+def underfloor(p, x0, x1, z0, z1, y=-0.45):
+    """Dark ground under a run of rooms, so that no hairline between two floors shows the sky below."""
+    p.own_mesh("underfloor", Mesh().box("black", (x1 - x0, 0.05, z1 - z0), ((x0 + x1) / 2, y, (z0 + z1) / 2), bevel=0, skip="-x+x-z+z"), solid=False, shadow=False)
 
 
 def big_arch(m, w, h, pr, z=0.0, turn=0.0, mat=B.STONE, color=B.WARM, t=0.4, at=(0, 0, 0)):

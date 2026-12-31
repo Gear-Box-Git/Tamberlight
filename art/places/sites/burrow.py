@@ -22,7 +22,7 @@ import numpy as np
 from ..kit.mesh import Mesh, align_y, catenary, rx, ry, rz, smooth_path
 from ..kit.place import Place
 from ..kit.screens import page
-from ..burrow.common import WARM_LIGHT, doorway, facing, family_room, room_lamp, surface_nets
+from ..burrow.common import WARM_LIGHT, Rock, doorway, facing, family_room, right_way, room_lamp, surface_nets, underfloor
 from ..kits import burrow as B
 from ..kits.burrow import KIT as BURROW
 from ..kits import props as pp
@@ -90,7 +90,7 @@ def rock(p, shafts):
 
 def rock_mesh(shafts):
     f = lambda p: rock(p, shafts)
-    lo, hi = C - S - 14, C + S + 14
+    lo, hi = C - S - 14, C + S + [14, 34, 14]  # the crown stands higher than the rest
     P, T = surface_nets(f, lo, hi, 2.2)
     # the cut behind the shaft's back wall ends across the two airlocks: leave their barrels open
     a, b = P[T].min(1), P[T].max(1)
@@ -98,9 +98,12 @@ def rock_mesh(shafts):
     T = T[~(in_lock & (((b[:, 0] > -2.3) & (a[:, 0] < 2.3)) | ((b[:, 0] > -22.3) & (a[:, 0] < -17.7))))]
     a, b = P[T].min(1), P[T].max(1)  # and the tower room over them
     T = T[~((b[:, 2] > BACK) & (a[:, 2] < BACK + 8) & (b[:, 1] > 3.7) & (a[:, 1] < 8.2) & (b[:, 0] > -4.1) & (a[:, 0] < 4.1))]
+    c = P[T].mean(1)  # and what the lining of shaft one hides
+    T = T[~((np.hypot(c[:, 0], c[:, 1] - AXIS) < B.R_BIG + 2.6) & (c[:, 2] > FRONT + 4) & (c[:, 2] < BACK))]
     e = np.eye(3) * 1.6
     N = np.stack([f(P + e[i]) - f(P - e[i]) for i in range(3)], 1)
     N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+    P, N, T = right_way(P, N, T)
     k = 0.55 + 0.7 * B.fbm(P / 9.0, 3, 80)
     col = np.clip(k[:, None] * B.GREY * 1.05, 0, 1)
     m = Mesh()
@@ -141,6 +144,8 @@ def outside(p):
     shafts = small_shafts()
     p.own_mesh("rock", rock_mesh(shafts), solid=False)
     rock_solids(p, shafts)
+    n = np.array([0, AXIS, FRONT])  # round the mouth, where people and small ships come close, the slopes are solid to the touch
+    Rock(lambda q: rock(q, shafts), C - S - 14, C + S + [14, 34, 14]).skin(p, 7.0, lambda q: (np.linalg.norm(q - n, axis=1) < 78) & (np.hypot(q[:, 0], q[:, 1] - AXIS) > B.R_BIG + 8) & (q[:, 2] < 10), sink=0.4)
     p.put("bw_mouth_54", (0, AXIS, FRONT))
     for name, at, d in shafts:
         r = facing(d)
@@ -181,10 +186,15 @@ def shaft(p):
     for i in range(9):
         z = FRONT + 4 + 8 * i
         p.put("bw_shaft_lined_8" if i < 2 else "bw_shaft_8a" if i % 2 else "bw_shaft_8b", (0, AXIS, z), solid=False)
-    L, r = BACK - FRONT + 4, B.R_BIG
-    for i in range(24):  # one long box each, in place of nine
+    r = B.R_BIG
+    for i in range(48):  # long boxes in place of nine rings: two for the lined mouth, the rest for the bare rock behind it
+        q = rz(7.5 * (i + 0.5))
+        for z0, z1, d in ((FRONT - 2, -22, 0.2), (-22, BACK + 2, 0.5)):
+            p.collide((0.6, 2 * math.pi * r / 48 + 0.2, z1 - z0), q @ np.array([r + d + 0.3, 0, 0]) + [0, AXIS, (z0 + z1) / 2], q)
+    for i in range(12, 24):  # the steel hoops stand proud of the rock: solid in the lower half, where someone may land
         q = rz(15 * (i + 0.5))
-        p.collide((0.6, 2 * math.pi * r / 24 + 0.3, L), q @ np.array([r + 0.35, 0, 0]) + [0, AXIS, (FRONT + BACK) / 2], q)
+        for k in range(2, 9):
+            p.collide((0.4, 2 * math.pi * r / 24, 0.5), q @ np.array([r + 0.08, 0, 0]) + [0, AXIS, FRONT + 8 * k], q)
     for i in range(16):
         for j in range(6):
             p.put("bw_deck", (-20 + 8 * j, 0, BACK - 2 - 4 * i))
@@ -192,12 +202,19 @@ def shaft(p):
     # front of the deck: a girder, stripes and struts down to the rock
     m.box("wall_panel_dark", (47, 1.5, 0.6), (0, -0.78, DECK_Z - 0.3), bevel=0.05)
     p.collide((47, 1.5, 0.6), (0, -0.78, DECK_Z - 0.3))
+    p.collide((9.4, 1.6, 1.8), (0, -15.2, 32.4))  # the last of the shaft's floor
+    for x in (0, -20):  # stones that stand out round the two locks
+        for s in (-1, 1):
+            p.collide((1.0, 2.4, 0.4), (x + 2.3 * s, 1.2, 31.5))
     for i in range(47):
         m.slab("yellow" if i % 2 else "black", -23.5 + i, -22.5 + i, -0.36, -0.02, DECK_Z - 0.64, DECK_Z - 0.6, bevel=0)
     for x in range(-20, 21, 5):
         y = AXIS - math.sqrt((r + 0.5) ** 2 - x * x)
         m.beam("steel_dark", (x, -1.4, DECK_Z - 0.2), (x, y, DECK_Z + 2.5), 0.45)
         m.beam("steel_dark", (x, -1.4, DECK_Z + 6), (x, y, DECK_Z + 2.5), 0.35)
+        for z, k in ((DECK_Z - 0.2, 0.45), (DECK_Z + 6, 0.35)):
+            a, e = np.array([x, -1.4, z]), np.array([x, y, DECK_Z + 2.5])
+            m.collide((k, np.linalg.norm(e - a), k), (a + e) / 2, align_y(e - a))
         m.box("lamp_amber" if x % 2 else "lamp_cool", (0.5, 0.14, 0.05), (x, -1.1, DECK_Z - 0.62), bevel=0)
     # back wall with the two locks and the tower window
     a = np.linspace(0, 2 * math.pi, 73)[:-1]
@@ -205,7 +222,7 @@ def shaft(p):
     win = [(-3.4, 4.9), (3.4, 4.9), (3.4, 6.7), (3.0, 7.1), (-3.0, 7.1), (-3.4, 6.7)]
     B.upright(m, B.STONE, ring, 0.6, (0, 0, BACK), holes=[B.ARCH - [0, 0.02], B.ARCH + [-20, -0.02], win], color=B.WARM * 0.95)
     q = Mesh()
-    B.wall_boxes(q, -r - 1, r + 1, -1, AXIS + r + 1, [(-1.7, 1.7, 0, 2.95), (-21.7, -18.3, 0, 2.95), (-3.4, 3.4, 4.9, 7.1)], BACK, BACK + 0.6)
+    B.wall_boxes(q, -r - 1, r + 1, AXIS - r - 1, AXIS + r + 1, [(-1.7, 1.7, 0, 2.95), (-21.7, -18.3, 0, 2.95), (-3.4, 3.4, 4.9, 7.1)], BACK, BACK + 0.6)
     q.collide((6.8, 2.2, 0.2), (0, 6, BACK + 0.4))
     m.merge(q)
     m.box("glass", (6.8, 2.2, 0.04), (0, 6, BACK + 0.35), bevel=0)
@@ -252,7 +269,7 @@ def shaft(p):
         m.beam("yellow", (-w0, y, BACK - 3.05), (w0, y, BACK - 3.05), 0.05)
     # lettering
     m.text("white", "SHAFT ONE", 1.0, (11.5, 6.0, BACK - 0.01), ry(180), 0.03, B.SERIF, track=0.08)
-    m.text("white", "FREIGHT", 0.42, (-20, 4.6, BACK - 0.01), ry(180), 0.02, B.SERIF, track=0.08)
+    m.text("white", "FREIGHT", 0.42, (-20, 4.85, BACK - 0.01), ry(180), 0.02, B.SERIF, track=0.08)
     m.text("white", "MIND YOUR HEAD", 0.3, (0, 4.35, BACK - 0.72), ry(180), 0.02, B.SERIF, track=0.05)
     # pad marks
     flat = rx(-90)
@@ -286,18 +303,69 @@ def deck_dressing(p):
     for n, x, z, yaw in (("bw_net_stack", 18.5, 27, 0), ("bw_net_stack", 13.4, 28.4, 0), ("bw_net_stack", 19.4, 20, 90), ("bw_net_stack", -12.5, 28.6, 4),
                          ("bw_fuel_post", -14.8, 2, 90), ("bw_rocks", -22.0, 21, 80), ("bw_cart", -20, 24.6, 0), ("bw_cart", -20, 22.4, 0),
                          ("pr_workbench_b", 21, 6, -90), ("pr_workbench_c", 21, 9, -90), ("pr_tool_cart_yellow", 19.4, 3.4, -70), ("pr_tool_cart_teal", 20.4, 12, -95),
-                         ("pr_locker", -7.2, 31.6, 180), ("pr_locker", -8.5, 31.6, 180), ("pr_bench", -5.2, 31.4, 180), ("bw_terminal_pad", 20.8, 1.0, -90),
+                         ("pr_locker", -7.2, 31.74, 180), ("pr_locker", -8.5, 31.74, 180), ("pr_bench", -5.2, 31.4, 180), ("bw_terminal_pad", 20.8, 1.0, -90),
                          ("pr_drum", -22, 8, 0), ("pr_drum", -21.9, 9, 30), ("pr_drum", -21.2, 8.5, 70), ("pr_scaffold", 20.3, -14, 90)):
         p.put(n, (x, 0, z), yaw)
     for x, z in ((-11.5, -16), (17.4, -17), (-11.5, 0), (17.6, 1), (-3, 9.5), (9.4, 9.4)):
         p.put("pr_cone", (x, 0, z), 13 * x)
-    for i in range(3):
+    for i in range(13):  # the track runs the length of the deck, to a stop near its front edge
         p.put("bw_rail_4", (-20, 0, 30 - 4.033 * i), scale=(1, 1, 1.008))
     for z in (-24, -20, -16, -12, -8, -4):
         for s in (-1, 1):
             p.put("st_rail_2", (s * 22.5, 0, z), 90, scale=(2, 1, 1))
     for i in range(12):  # along the front edge
         p.put("st_rail_2", (-21.8 + 43.6 * i / 11, 0, DECK_Z + 0.25), scale=(43.6 / 11 / 2, 1, 1))
+    # work going on: carts by the pad, stores waiting in marked bays, a hauler in for its cargo
+    for n, x, z, yaw in (("bw_cart", -20, -14.2, 0), ("bw_cart", -20, -16.6, 0), ("bw_cart", -20, 5.0, 0),
+                         ("bw_crawler", 9.8, 19.6, 82), ("bw_tyres", -21.9, 14.0, 90),
+                         ("pr_crate_green", 9.5, 25.2, 4), ("pr_crate_teal", 10.8, 25.1, -3), ("pr_crate_white", 9.4, 26.7, 92), ("pr_crate_orange", -6.4, 20.0, 2), ("pr_crate_green", -7.7, 20.1, -4),
+                         ("pr_crate_white", -6.5, 21.6, 88), ("pr_crate_orange", 20.9, -5.2, 3), ("pr_crate_teal", 20.9, -6.6, -2), ("pr_crate_white", -14.9, 20.2, 3), ("pr_crate_teal", -14.9, 21.6, -5), ("pr_crate_orange", -13.6, 20.3, 90),
+                         ("pr_drum", 21.8, -8.6, 0), ("pr_drum", 21.7, -9.3, 50), ("pr_cone", 6.2, 17.6, 0), ("pr_cone", 13.4, 17.4, 40)):
+        p.put(n, (x, 0, z), yaw)
+    p.put("pr_crate_orange", (10.1, 1.25, 25.2), 12, scale=0.8).put("pr_crate_white", (-7.0, 1.25, 20.1), -9, scale=0.8).put("pr_crate_green", (-14.9, 1.25, 20.9), 6, scale=0.7)
+    m = Mesh()
+    flat = rx(-90)
+    line = lambda x0, x1, z0, z1, mat="yellow", c=0.85: m.slab(mat, x0, x1, 0.001, 0.007, z0, z1, bevel=0, color=c, skip="-y")
+
+    def bay(x0, x1, z0, z1, name):
+        """Painted box with open sides at its corners, and its name along the edge nearest the pad."""
+        for a, b_ in ((x0, x0 + 0.1), (x1 - 0.1, x1)):
+            line(a, b_, z0, z1, "paint_white", 0.75)
+        for a, b_ in ((z0, z0 + 0.1), (z1 - 0.1, z1)):
+            line(x0, x1, a, b_, "paint_white", 0.75)
+        m.text("paint_white", name, 0.55, (x0 + 0.3, 0.004, z0 - 0.2), flat, 0.0015, align="l", color=0.75)
+    bay(8.4, 12.0, 24.1, 27.7, "IN")
+    bay(-8.8, -5.4, 18.9, 22.7, "OUT")
+    bay(-16.2, -12.6, 19.0, 22.7, "ORE")
+    bay(19.9, 22.2, -10.0, -4.0, "HULL")
+    # the edge of the pad: yellow and black, broken where the walkways cross it
+    for x in (-12.6, 18.6):
+        for i in range(42):
+            if x < 0 and 12 < i < 16:
+                continue
+            line(x - 0.2, x + 0.2, -29 + i, -28.5 + i)
+            line(x - 0.2, x + 0.2, -28.5 + i, -28 + i, "black", 1.0)
+    for i in range(31):
+        if not 11 <= i <= 14:
+            line(-12.4 + i, -11.9 + i, 12.8, 13.2)
+            line(-11.9 + i, -11.4 + i, 12.8, 13.2, "black", 1.0)
+    m.text("yellow", "KEEP CLEAR", 0.9, (10.6, 0.004, 14.6), flat, 0.0015, color=0.85, track=0.1)
+    m.text("yellow", "KEEP CLEAR", 0.9, (-13.4, 0.004, -8), flat @ rz(90), 0.0015, color=0.85, track=0.1)
+    for x, z, a in ((0, 22, 0), (0, 28, 0), (-10, 14, 90), (-20.0, 14, 0)):  # arrows to the locks
+        if x != -20:
+            m.prism("paint_white", [(-0.12, 0.9), (0.12, 0.9), (0.12, 0), (0.42, 0), (0, -0.8), (-0.42, 0), (-0.12, 0)], 0.004, (x, 0.003, z), ry(180 + a), color=0.75, bottom=False)
+    for x in (-8, 0, 8, 16):  # rings to lash a ship to, let into the deck in dished plates
+        for z in (-26, -18, -10, -2, 6):
+            if abs(x) > 1 or z not in (-10, -2):
+                m.lathe("steel_dark", [(0.24, 0.001), (0.22, 0.012), (0.17, 0.012), (0.15, 0.003), (0, 0.003)], (x, 0, z), seg=20, crease=40)
+                m.tube("steel_satin", [(x + 0.09 * math.cos(t), 0.014, z + 0.09 * math.sin(t)) for t in np.linspace(0, 6.283, 15)], 0.011, 6, caps=False)
+                m.box("steel_satin", (0.05, 0.03, 0.05), (x, 0.012, z - 0.09), bevel=0.004)
+    m.box("timber_dark", (1.3, 0.3, 0.3), (-20, 0.45, -20.9), bevel=0.02)  # buffer stop
+    for s in (-1, 1):
+        m.beam("steel_dark", (-20 + s * 0.45, 0.02, -20.6), (-20 + s * 0.45, 0.62, -20.75), 0.12)
+        m.beam("steel_dark", (-20 + s * 0.45, 0.02, -21.9), (-20 + s * 0.45, 0.52, -20.9), 0.1)
+    m.collide((1.3, 0.65, 1.0), (-20, 0.33, -21.1))
+    p.own_mesh("deck_marks", m, shadow=False)
     p.point("term_fuel", "terminal", (-13.9, 0, 2), 1.6, label="Fuel")
     p.point("term_repair", "terminal", (20.0, 0, 1.0), 1.6, label="Repair")
     p.spawn("ship_pad_1", (3, 0, -8), 0)
@@ -345,7 +413,7 @@ def tunnels(p):
 
     def board(text, at, yaw, size=0.17, mat="timber_pale", ink="black"):
         m.merge(B.sign(text, size=size, mat=mat, ink=ink), at, ry(yaw))
-    board("KITCHEN", (-16.0, 3.35, 50), -90)
+    board("KITCHEN", (-16.1, 3.35, 50), -90)
     board("STORES", (-23.9, 3.35, 50), 90)
     board("SHAFT ONE", (-20, 3.35, 46.1), 0)
     board("THE FACE", (-20, 3.35, 69.9), 180)
@@ -444,8 +512,8 @@ def kitchen(p):
             m.box("timber_dark", (0.4, 0.05, 0.04), (x + 0.16 * k, 3.5, z + e * 1.36), bevel=0.004)
         for e in range(9):  # tape loops
             m.box("cloth", (0.05, 0.06, 0.05), (x - 0.012 * k, 3.527, z - 1.2 + 0.3 * e), bevel=0.004, color="#C9B295")
-    # who does what today
-    pb.tally_board(m, (-3.4, 1.75, 40.0), 0)
+    # the house's own notices, by the way in
+    pb.notice_board(m, (-3.3, 1.78, 40.0), 0, ("b_miner", "b_soup", "b_map", "b_wed", "b_lamp", "b_birth", "b_ore", "b_school", "b_find", "b_cards", "b_quilt", "b_year", "b_listen"))
     # growing things, where the lamps reach them
     for i, (at, r, h, reach) in enumerate((((7.3, 0, 56.95), 0.27, 0.42, 0.75), ((-7.3, 0, 59.0), 0.3, 0.46, 0.85), ((-7.35, 0, 56.95), 0.2, 0.32, 0.5), ((5.9, 4.0, 40.7), 0.2, 0.3, 0.55))):
         pb.planter(m, at, 40 * i, r, h, reach, i + 1, 26, ("#A65E3C", "#4B6076", "#B8923A", "#A65E3C")[i])
@@ -550,6 +618,7 @@ def tower(p):
 
 
 def homes(p):
+    underfloor(p, -36, 34, 33, 83)
     family_room(p, (20, 0, 41), 0, 0, ("bed_1", "bed_2"))
     family_room(p, (29, 0, 50), -90, 1, ("bed_3", "bed_4"))
     family_room(p, (29, 0, 66), -90, 2, ("bed_5", "bed_6"))
@@ -606,6 +675,7 @@ def stores_and_pump(p):
     p.point("bed_pump", "bed", (-32.3, 0, 67.2), 1.2, label="Rest")
 
 
+@pb.thrift(0.0012, 0.0035)
 def build():
     p = Place("burrow", [STATION, BURROW])
     homes(p)       # first, so that the first spawn is a guest bed

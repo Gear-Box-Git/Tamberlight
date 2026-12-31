@@ -17,6 +17,7 @@ from ..kits import props_burrow as pb
 from ..kits.station import KIT as STATION
 
 
+@pb.thrift(0.0012, 0.0035)
 def build():
     p = Place("burrow_prospect", [STATION, BURROW])
     f = lambda q: np.maximum(ell(q, (2, -10, -8), (35, 27, 56)) + rough(q, 13, 20, 5) + rough(q, 4, 5, 6),
@@ -24,7 +25,9 @@ def build():
     rock = Rock(f, (-44, -46, -76), (48, 28, 58))
     p.own_mesh("rock", rock.mesh(1.5, clear=[barrel(0, 0)]), solid=False)
     rock.solids(p, 4, [((-20, -2, -70), (20, 9, 0)), ((-6, -1, -4), (18, 6, 20))])
+    rock.skin(p, 5.0, lambda q: q[:, 1] > -16, [((-17, -2, -50), (17, 9, -1))], sink=0.3)
     p.spawn("home", (0, 0, 13.4), 0)
+    underfloor(p, -5, 19, -1.5, 19)
     pad(p, 0, -24)
     for x in (-16, 16):
         rails(p, (x, -45.75), (x, -2.25))
@@ -92,7 +95,7 @@ def build():
         rock.stand(p, "ex_bw_mast", np.array(at) * 2, -np.array(at), lean=(at[0], 60, 10))
     rock.stand(p, "ex_dish", (-14, 60, 14), (0, -1, 0), 0.7, lean=(-0.3, 1, -0.5))
     rock.stand(p, "ex_bw_dome", (-8, 60, 28), (0, -1, 0), 0.6)
-    p.light((0, 6.5, -5), "#FFE0B5", 8, 24, spot=70, aim=(0, -0.6, -1), far=300)
+    p.light((0, 6.5, -5), "#FFE0B5", 8, 24, far=300)
     for x in (-15, 15):
         p.light((x, 6, -40), WARM_LIGHT, 4, 20, far=300)
     p.point("term_fuel", "terminal", (12.2, 0, -8), 1.6, label="Fuel").point("term_repair", "terminal", (9, 0, -4), 1.6, label="Repair")

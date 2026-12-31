@@ -24,6 +24,7 @@ ROAD = B.arch(5.6, 7.0, 4)      # outline of the road tunnel
 HX, HZ, HH = 10.0, 9.0, 8.6     # half size of the hall, and its height
 
 
+@pb.thrift(0.0012, 0.0035)
 def build():
     p = Place("burrow_through", [STATION, BURROW])
 
@@ -36,11 +37,16 @@ def build():
         return np.maximum(d, -4 - q[..., 1])
     rock = Rock(f, (-62, -5, -36), (74, 24, 36))
     p.own_mesh("ridge", rock.mesh(1.5, LAND * 0.95, tile=5.0, clear=[barrel(12, 0, "x", half=2.6)]), solid=False)
-    rock.solids(p, 2.5, [((-11, -1, -40), (11, 10, 40)), ((9, -1, -14), (34, 6, 14))])
+    rock.solids(p, 5, [((-11, -1, -40), (11, 10, 40)), ((9, -1, -14), (34, 6, 14))])
+    for x in (-1, 1):  # sides of the sawn faces
+        for z in (-1, 1):
+            p.collide((1.6, 2.6, 3.6), (12.3 * x, 1.2, 22.2 * z))
+    rock.skin(p, 2.6, lambda q: (q[:, 1] > -1.5) & (np.abs(q[:, 2]) > 10), [((-11, -1, -40), (11, 8, 40)), ((9, -1, -14), (34, 6, 14)), ((36, -4, -26), (43, 1, -19))], sink=0.3)
     p.spawn("road", (0, 0, 4), 0)
     pad(p, 0, -46)
     yard(p, -60, 60, -70, -20)
     yard(p, -60, 60, 20, 50)
+    ground(p, -60, 74, -70, 50, LAND)
     m = Mesh()
     for s in (-1, 1):
         for i in range(2):
@@ -60,7 +66,7 @@ def build():
                 pb.wall_strip(m, (x * 5.72, 3.1, s * (10.4 + 2.8 * i)), -90 * x)
                 m.box("steel_dark", (0.5, 0.12, 0.3), (x * 5.96, 3.1, s * (10.4 + 2.8 * i)), bevel=0.01)
         p.light((0, 5.6, s * 15), WARM_LIGHT, 5, 14, far=120)
-        p.light((0, 8.0, s * 24), "#FFE0B5", 9, 26, spot=70, aim=(0, -0.7, s), far=300)
+        p.light((0, 8.0, s * 24), "#FFE0B5", 9, 26, far=300)
     m.box("concrete", (12.8, 0.3, 42.4), (0, -0.14, 0), bevel=0, color=(0.55, 0.5, 0.45), solid=True)
     m.box("concrete", (2 * HX, 0.3, 2 * HZ), (0, -0.142, 0), bevel=0, color=(0.55, 0.5, 0.45), solid=True)
     for x in (-3.2, 3.2):
@@ -142,11 +148,12 @@ def build():
     p.own_mesh("engine", e, far=60)
     p.put("bw_crawler", (-6.6, 0, 4.6), 158).put("bw_crawler", (6.2, 0, -32), 12)
     for n, x, z, a in (("bw_tyres", -3.6, 7.6, 20), ("bw_tyres", 7.6, -7.0, 200), ("pr_tool_cart_red", -3.6, -6.6, 30), ("pr_tool_cart_yellow", -3.9, 1.4, -50), ("pr_workbench", 9.0, -4.4, -90),
-                       ("pr_locker", 9.2, 3.4, -90), ("pr_locker", 9.2, 4.5, -90), ("pr_drum", 8.8, 6.6, 0), ("pr_drum", 8.2, 7.3, 0), ("bw_fuel_post", 13.4, -26, -90), ("bw_net_stack", -13.2, -26, 90)):
+                       ("pr_locker", 9.72, 4.7, -90), ("pr_locker", 9.72, 5.94, -90), ("pr_drum", 9.0, 7.0, 0), ("pr_drum", 8.4, 7.6, 0), ("bw_fuel_post", 13.4, -26, -90), ("bw_net_stack", -13.2, -26, 90)):
         p.put(n, (x, 0, z), a)
     p.light((-4.5, 6.6, -4.5), "#FFE3C0", 9, 13, shadow=True, far=120).light((-4.5, 6.6, 4.8), "#FFE3C0", 7, 13, far=120).light((6, 6.6, 0), WARM_LIGHT, 6, 12, far=120)
     p.probe((0, 4.2, 0), (20.4, 9, 18.4), "#A09080", 0.4)
     # crew rooms
+    underfloor(p, 10.6, 33, -13, 13)
     lock(p, "lock", (12, 0, 0), 90)
     p.put("bw_node_4", (18, 0, 0)).put("bw_tunnel_2", (18, 0, -5)).put("bw_tunnel_2", (18, 0, 5)).put("bw_tunnel_2", (23, 0, 0), 90)
     family_room(p, (18, 0, -9), 0, 0, ("bed_1", "bed_2"))

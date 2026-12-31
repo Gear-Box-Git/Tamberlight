@@ -28,6 +28,7 @@ def spot(deg, r, y=0.0):
     return np.array([r * math.sin(a), y, -r * math.cos(a)])
 
 
+@pb.thrift(0.0012, 0.0035)
 def build():
     p = Place("burrow_hollow", [STATION, BURROW])
 
@@ -42,6 +43,7 @@ def build():
     p.own_mesh("ice", ice.mesh(1.5, ICE, "white", 1.0, clear=[barrel(0, FACE + 2), barrel(0, -WALL - 2)],
                           bores=[(-e, WALL, WALL + 4, y) for y, ds in ((0, downs), (UP, ups)) for e in ds]), solid=False)
     ice.solids(p, 5, [((-34, -1, -40), (34, 27, 34))])
+    ice.skin(p, 6.5, lambda q: (np.linalg.norm(q - [0, UP, 0], axis=1) > 31) & (q[:, 1] > -22), [((-20, -2, -90), (20, 13, FACE + 1))], sink=0.35)
     p.spawn("hall", (0, 0, -14), 180)
     k = 0
     m = Mesh()
@@ -83,9 +85,10 @@ def build():
         for i, d in enumerate(ds):
             yaw = 180 - d  # local +Z looks to the middle
             wall(m, 4.0, 3.7, [(0, 0)], ry(-d), spot(d, WALL, y), "white", ICE * 0.95)
-            for c, size in (((-1.96, 1.85, -1.24), (0.08, 3.7, 1.7)), ((1.96, 1.85, -1.24), (0.08, 3.7, 1.7)), ((0, 3.66, -1.24), (4.0, 0.08, 1.7)), ((0, -0.12, -1.24), (4.0, 0.1, 1.7))):
+            for c, size in (((-2.05, 1.85, -1.24), (0.08, 3.7, 1.7)), ((2.05, 1.85, -1.24), (0.08, 3.7, 1.7)), ((0, 3.7, -1.24), (4.18, 0.08, 1.7)), ((0, -0.1, -1.24), (4.18, 0.14, 1.7))):
                 m.box("white", size, spot(d, WALL, y) + ry(-d) @ np.array(c), ry(-d), bevel=0, color=ICE * 0.95)  # and back to the ice behind it
             p.put("bw_tunnel_2", spot(d, WALL + 1.2, y), yaw)
+            m.box("black", (4.6, 0.05, 5.0), spot(d, WALL + 1.4, y) - [0, 0.24, 0], ry(-d), bevel=0)  # so that no joint in the floor shows the sky
             k += 1
             family_room(p, spot(d, WALL + 5.2, y), -d, k, (f"bed_{2 * k - 1}", f"bed_{2 * k}"))
             doorway(p, f"door_room_{k}", spot(d, WALL + 1.2, y), -d, ("sign_green", "orange_panel", "blue_grey", "yellow")[k % 4], f"ROOM {k}")
@@ -140,6 +143,12 @@ def build():
         for e in (-9, 9):
             p.put("bw_lamp", spot(d + e, 17.4, UP - 0.08), d)
     p.probe((0, 11, 0), (41, 27, 41), "#9A9AA0", 0.5)
+    under = Mesh()  # in strips, or its corners would come out of the ice
+    for z in (-34.9, *range(-31, 34, 4)):
+        w = math.sqrt(38.5 ** 2 - max(abs(z), abs(z + 4)) ** 2)
+        under.box("black", (2 * w, 0.05, 4), (0, -0.45, z + 2), bevel=0, skip="-x+x-z+z")
+    under.box("black", (6, 0.05, 6), (0, -0.52, -34.5), bevel=0, skip="-x+x-z+z")  # below the sill of the outer lock
+    p.own_mesh("underfloor", under, solid=False, shadow=False)
     # pad on a girder frame in front of the ice
     pad(p, 0, FACE - 22)
     for x in (-16, 16):

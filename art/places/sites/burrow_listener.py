@@ -26,20 +26,24 @@ def dish_y(r):
     return RIM - 9 + SPH - np.sqrt(np.maximum(SPH ** 2 - np.asarray(r) ** 2, 0))
 
 
+@pb.thrift(0.0012, 0.0035)
 def build():
     p = Place("burrow_listener", [STATION, BURROW])
 
     def f(q):
         r = np.hypot(q[..., 0] - MID[0], q[..., 2] - MID[2])
         d = ell(q, (0, -14, 26), (68, 42, 80)) + rough(q, 20, 30, 15) + 12 * np.abs(B.fbm(q / 14, 3, 16) - 0.5) - 2
+        d = np.minimum(d, slab(q, (-28.5, -12, 0.9), (-14, 17, 30), 3.0) + rough(q, 2.5, 5, 17))  # shoulder round the trench
         d = np.maximum(d, -slab(q, (-120, -0.6, -90), (120, 70, 0.4)))
         d = np.maximum(d, -np.maximum(r - 34, RIM - 0.4 - q[..., 1]))
         d = np.maximum(d, -np.maximum(r - (R + 1.5), dish_y(r) - 1.5 - q[..., 1]))
-        return np.maximum(d, -slab(q, (-23, RIM - 0.4, 5.5), (-17.55, 40, 24)))
+        return np.maximum(d, -slab(q, (-23.7, RIM - 1.9, 4.5), (-17.1, 40, 24)))
     rock = Rock(f, (-86, -66, -64), (86, 44, 116))
-    p.own_mesh("rock", rock.mesh(2.2, clear=[barrel(0, 2), barrel(-16.5, 8, "x", RIM, 3)]), solid=False)
+    p.own_mesh("rock", rock.mesh(2.2, clear=[barrel(0, 2), barrel(-13.2, 8, "x", RIM, 4.9)]), solid=False)
     rock.solids(p, 6, [((-20, -2, -60), (20, 10, 1)), ((-22, -1, -2), (18, 6, 22)), ((-19, -1, 3), (-5, 17, 13)), ((-24, 11, 4), (-17, 20, 30)), ((-35, 11, 11), (35, 40, 81))])
+    rock.skin(p, 6.5, lambda q: (q[:, 1] > -14), [((-19, -2, -50), (19, 10, 1)), ((-24, 10, 3), (-13, 17, 30)), ((-34, 2, 12), (34, 20, 80))], sink=0.3)
     p.spawn("home", (0, 0, 16.6), 0)
+    underfloor(p, -14, 15, 0.5, 21)
     pad(p, 0, -22)
     for x in (-16, 16):
         rails(p, (x, -43.75), (x, -0.25))
@@ -63,6 +67,7 @@ def build():
             m.lathe("steel_dark", [(0.11, 0), (0.11, 0.03), (0.055, 0.05), (0.055, 1.18), (0.075, 1.2), (0.075, 1.23)], c, seg=24, crease=30)
             m.lathe("lamp_warm", [(0.05, 1.23), (0.05, 1.36)], c, seg=20, color=0.6)
             m.collide((0.2, 1.4, 0.2), c + [0, 0.7, 0])
+            p.light(c + q @ np.array([-0.5, 1.2, 0]), WARM_LIGHT, 1.4, 6.5, far=70)
             for e in range(4):
                 m.rod("steel_dark", c + ry(90 * e) @ np.array([0.066, 1.22, 0]), c + ry(90 * e) @ np.array([0.066, 1.38, 0]), 0.007, seg=8)
             m.lathe("orange_panel", [(0.075, 1.36), (0.14, 1.345), (0.145, 1.36), (0.08, 1.42), (0, 1.44)], c, seg=28, crease=30)
@@ -101,10 +106,14 @@ def build():
         m.tube("steel_bright", catenary(top, foot + q @ np.array([14, 3, 0]), 0.6, 8), 0.09, 12)
         m.sphere("lamp_red", 0.35, top + [0, 0.4, 0], seg=20, rings=10)
     # trench from the upper lock to the walk
-    m.box("steel_dark", (5.2, 0.3, 18.6), (-20.4, RIM - 0.158, 14.6), bevel=0, solid=True)
-    m.collide((1.0, 5, 1.0), (-23.0, RIM + 2.5, 5.7), ry(45))
-    m.collide((0.4, 6, 18), (-23.2, RIM + 3, 14.0)).collide((0.4, 6, 9.4), (-17.6, RIM + 3, 14.7)).collide((5.6, 6, 0.4), (-20.4, RIM + 3, 5.3))
-    wall(m, 5.0, 4.4, [(0, 0)], ry(-90), (-17.8, RIM, 8.0))
+    m.box("grating", (7.4, 0.3, 20.6), (-20.4, RIM - 0.158, 13.7), bevel=0, solid=True)
+    for x in (-22.75, -18.1):
+        m.box("yellow", (0.12, 0.006, 17.6), (x, RIM - 0.004, 14.4), bevel=0, skip="-y")
+    m.collide((2.0, 6, 0.6), (-22.9, RIM + 3, 5.4), ry(45))
+    m.collide((0.4, 6, 18), (-23.8, RIM + 3, 14.0)).collide((0.4, 6, 8.6), (-17.0, RIM + 3, 15.8)).collide((6.8, 6, 0.4), (-20.4, RIM + 3, 4.4))
+    wall(m, 7.6, 7.0, [(0, 0)], ry(-90), (-17.8, RIM, 8.0))
+    p.put("bw_wall_lamp", (-17.8, RIM + 4.4, 8.0), -90)
+    m.box(B.STONE, (0.5, 2.0, 7.6), (-17.45, RIM - 1.3, 8.0), bevel=0, color=0.5)
     p.own_mesh("dish", m)
     # rooms
     lock(p, "lock", (0, 0, 2))
@@ -198,19 +207,20 @@ def build():
     p.light((0, 3.1, 8), WARM_LIGHT, 3.2, 9, shadow=True, far=50).light((10, 3.0, 8), WARM_LIGHT, 2.4, 8, far=50)
     for x, y, z in ((0, 6.5, -4), (-14, 6, -34), (14, 6, -34)):
         p.light((x, y, z), "#FFE0B5", 7, 26, far=300)
+    p.light((-18.9, RIM + 4.2, 8.0), "#FFE0B5", 5, 16, far=300)  # the lamp over the rim lock
     p.put("bw_wall_lamp", (0, 6.4, 0), 180).put("bw_lamp_post", (-16.6, 0, -34), 90).put("bw_lamp_post", (16.6, 0, -34), -90)
     p.light(hub + [0, -4, 0], "#FFE6C8", 16, 46, spot=52, aim=(0, -1, 0), far=500)
     p.probe((0, 2.2, 8), (8.4, 5, 8.4), "#A08468", 0.45).probe((10, 2.2, 8), (8.4, 5, 8.4), "#A08468", 0.4)
-    p.put("bw_fuel_post", (13.2, 0, -6), -90).put("pr_workbench_b", (-10, 0, -1.0), 180).put("pr_locker", (-13, 0, -0.9), 180)
+    p.put("bw_fuel_post", (13.2, 0, -6), -90).put("pr_workbench_b", (-10, 0, -1.0), 180).put("pr_locker", (-13, 0, -0.27), 180)
     for x, z in ((-46, 40), (46, 30), (40, 72), (-38, 76)):
         rock.stand(p, "ex_dish", (x, 60, z), (0, -1, 0), 0.8, lean=(x / 60, 1, -0.4))
     for x, z in ((-52, 20), (54, 50), (-20, 92)):
         rock.stand(p, "ex_bw_mast", (x, 60, z), (0, -1, 0), 1.0, lean=(x / 90, 1, 0))
     p.point("term_fuel", "terminal", (12.2, 0, -6), 1.6, label="Fuel").point("term_repair", "terminal", (-10, 0, -2), 1.6, label="Repair")
     p.point("term_relay", "terminal", (10.6, 0, 8), 1.6, label="Relay")
-    p.volume("gravity_pad", "gravity", (0, 6, -21), (34, 13, 46), (0, -9.81, 0)).volume("gravity_in", "gravity", (-3, 2.5, 10), (36, 6, 22), (0, -9.81, 0))
+    p.volume("gravity_pad", "gravity", (0, 6, -21), (34, 13, 46), (0, -9.81, 0)).volume("gravity_in", "gravity", (-2, 2.5, 10.5), (40, 6, 23), (0, -9.81, 0))
     p.volume("gravity_stairs", "gravity", (-11.8, 10.4, 8), (12.2, 10, 4.4), (0, -9.81, 0)).volume("gravity_rim", "gravity", (0, RIM + 1.5, 43), (68, 3.4, 76), (0, -9.81, 0))
     p.volume("interior_home", "interior", (-3, 2.5, 12), (36, 6, 16)).volume("interior_stairs", "interior", (-10, 10.4, 8), (8.2, 10, 4.4))
-    p.view("outside", (-96, 66, -78), (0, 2, 24), 58).view("rim", (-27.5, RIM + 1.8, 23), (6, RIM + 7, 58), 82).view("pad", (-6, 1.8, -30), (0, 8, 4), 78)
+    p.view("outside", (-96, 66, -78), (0, 2, 24), 58).view("rim", (-24, RIM + 1.8, 26.4), (6, RIM + 7, 58), 82).view("pad", (-6, 1.8, -30), (0, 8, 4), 78)
     p.view("room", (7.4, 1.75, 9.3), (13.6, 1.5, 7.6), 80).view("stairs", (-7.0, 1.7, 7.6), (-13, 3.6, 8.4), 85)
     return p

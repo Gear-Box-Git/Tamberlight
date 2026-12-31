@@ -5,6 +5,7 @@ import math
 
 import numpy as np
 
+from ..kit import mesh as mesh_module
 from ..kit.borrow import boots, gear, garment  # noqa: F401  (handed on to the kit)
 from ..kit.mesh import I3, Mesh, _rgb, align_y, rx, ry, rz, smooth_path
 from ..kit.screens import PAGES, page
@@ -32,6 +33,109 @@ PAGES.update({
 SIDE = np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]], float)      # prism: outline (z, y), depth along X
 FRONT = np.array([[1, 0, 0], [0, 0, 1], [0, 1, 0]], float)     # prism: outline (x, y), depth along +Z
 FLAT = rx(-90)
+
+
+# ---------------------------------------------------------------- thrift: no more corners than can be seen
+THRIFT = {"tol": 0.0, "bevel": 0.0, "text": 0.0, "under": False}
+
+
+class thrift:
+    """While this is on, round things made with Mesh get only the sides they need: no flat stands further than `tol` metres
+    from the true circle. Edges rounded by `bevel` or less are left sharp, and small letters lose points that nobody can see.
+    `under` leaves out the undersides of pots and tins, for goods that stand on a board.
+        with thrift(0.001, 0.003): ..."""
+
+    def __init__(self, tol=0.0008, bevel=0.0021, text=0.02, under=False):
+        self.now = {"tol": tol, "bevel": bevel, "text": text, "under": under}
+
+    def __enter__(self):
+        self.old = dict(THRIFT)
+        THRIFT.update(self.now)
+        return self
+
+    def __exit__(self, *a):
+        THRIFT.update(self.old)
+
+    def __call__(self, fn):
+        """As a decorator."""
+        def careful(*a, **k):
+            with thrift(**self.now):
+                return fn(*a, **k)
+        return careful
+
+
+def _sides(r, seg, least=6):
+    t = THRIFT["tol"]
+    if not t or r <= 0:
+        return seg
+    return min(seg, max(least, math.ceil(math.pi / math.acos(max(1 - t / r, -1)))) if t < r else least)
+
+
+def _fewer(ring, tol):
+    """A closed outline without the points that lie closer than `tol` to the line past them."""
+    p = np.asarray(ring, float)
+    if len(p) < 6:
+        return p
+    k = int(np.argmax(np.linalg.norm(p - p[0], axis=1)))
+    keep, todo = {0, k}, [(0, k), (k, len(p))]
+    q = np.vstack([p, p[:1]])
+    while todo:
+        a, b = todo.pop()
+        if b - a < 2:
+            continue
+        d = q[b] - q[a]
+        L = np.linalg.norm(d)
+        v = q[a + 1:b] - q[a]
+        e = np.abs(v[:, 0] * d[1] - v[:, 1] * d[0]) / L if L > 1e-9 else np.linalg.norm(v, axis=1)
+        i = int(np.argmax(e))
+        if e[i] > tol:
+            keep.add(a + 1 + i)
+            todo += [(a, a + 1 + i), (a + 1 + i, b)]
+    return p[sorted(keep)] if len(keep) > 2 else p
+
+
+def _spare(cls):
+    if hasattr(cls, "_spared"):
+        return
+    cls._spared = True
+    lathe, tube, box, sphere, prism, text = cls.lathe, cls.tube, cls.box, cls.sphere, cls.prism, cls.text
+
+    def lathe_(self, mat, profile, at=(0, 0, 0), rot=I3, seg=24, color=1.0, arc=360.0, crease=35.0):
+        n = _sides(max(abs(q[0]) for q in profile), seg) if arc == 360.0 else seg
+        if THRIFT["under"] and len(profile) > 2 and tuple(profile[0]) == (0, 0) and profile[1][1] <= 0.003:
+            profile = profile[1:]
+        return lathe(self, mat, profile, at, rot, n, color, arc, crease)
+
+    def tube_(self, mat, path, r, seg=8, color=1.0, caps=True):
+        n = _sides(r, seg, 4)
+        if not THRIFT["tol"]:
+            return tube(self, mat, path, r, n, color, caps)
+        tube(self, mat, path, r, n, color, False)
+        p = np.asarray(path, float)
+        for e, d in ((p[0], p[0] - p[1]), (p[-1], p[-1] - p[-2])) if caps else ():  # one disc at each end
+            lathe(self, mat, [(r, 0), (0, 0)], e, align_y(d), n, color)
+        return self
+
+    def box_(self, mat, size, at=(0, 0, 0), rot=I3, bevel=0.01, color=1.0, solid=False, skip=""):
+        return box(self, mat, size, at, rot, 0 if bevel <= THRIFT["bevel"] else bevel, color, solid, skip)
+
+    def sphere_(self, mat, r, at=(0, 0, 0), seg=16, rings=8, squash=1.0, color=1.0, half=False):
+        n = _sides(r, seg)
+        return sphere(self, mat, r, at, n, min(rings, max(4, n // 3 + 1)) if THRIFT["tol"] else rings, squash, color, half)
+
+    def text_(self, mat, s, size, at=(0, 0, 0), rot=I3, depth=0.004, font=mesh_module.SANS, align="c", color=1.0, track=0.0):
+        if not THRIFT["text"] or size > 0.12:
+            return text(self, mat, s, size, at, rot, depth, font, align, color, track)
+        tol = THRIFT["text"] * size
+        self.prism = lambda mt, o, d, a, r, holes, c, bottom=True: prism(self, mt, _fewer(o, tol), d, a, r, [_fewer(h, tol) for h in holes], c, bottom)
+        try:
+            return text(self, mat, s, size, at, rot, depth, font, align, color, track)
+        finally:
+            del self.prism
+    cls.lathe, cls.tube, cls.box, cls.sphere, cls.text = lathe_, tube_, box_, sphere_, text_
+
+
+_spare(Mesh)
 
 
 def tubes(m, mat, pts, r, seg=7, n=5, color=1.0, caps=True):
@@ -67,16 +171,16 @@ def planter(m, r=0.25, h=0.4, reach=0.6, seed=1, leaves=26, glaze="#A65E3C"):
             y = h * 0.9 + l * (up * u - (0.75 + 0.5 * t) * u * u)
             return d * run + np.array([0, y + 0.3 * wide * abs(c) + 0.012 * l * math.sin(u * 40) * abs(c), 0]) + side * (c * wide + tw * l * u * u * 0.4)
         shade = lambda u, v, k=green: np.array([0.95, 1.05, 0.8]) * k * (1.25 if abs(v - 0.5) < 0.05 else 0.78 + 0.22 * u)
-        m.sheet("leaf", leaf, 14, 4, color=shade, both=False)
+        m.sheet("leaf", leaf, *((8, 2) if THRIFT["tol"] else (14, 4)), color=shade, both=False)
 
 
 @put
 def mushroom(m, r=0.05, h=0.08, cap="#C9A27A", lean=0.0, seg=11):
     """One mushroom: a stalk thick at the foot, a domed cap with a rolled edge and dark gills."""
     q = rz(lean)
-    m.lathe("skin_fruit", [(r * 0.36, -0.01), (r * 0.24, h * 0.95)], rot=q, seg=5, color="#D8CFBC", crease=80)
-    m.lathe("skin_fruit", [(r * 0.2, h * 0.96), (r * 0.88, h * 0.86)][::-1], rot=q, seg=seg, color="#6E5442", crease=80)
-    m.lathe("skin_fruit", [(r * 0.88, h * 0.86), (r, h * 0.92), (r * 0.72, h * 0.92 + r * 0.42), (0, h * 0.92 + r * 0.62)], rot=q, seg=seg, color=cap, crease=80)
+    m.lathe("skin_fruit", [(r * 0.36, -0.01), (r * 0.24, h * 0.95)], rot=q, seg=4, color="#D8CFBC", crease=80)
+    m.lathe("skin_fruit", [(0, h * 0.94), (r, h * 0.89)], rot=q, seg=seg, color="#6E5442", crease=80)
+    m.lathe("skin_fruit", [(r, h * 0.89), (r * 0.74, h * 0.92 + r * 0.42), (0, h * 0.92 + r * 0.62)], rot=q, seg=seg, color=cap, crease=80)
 
 
 # ---------------------------------------------------------------- cooking
@@ -235,7 +339,7 @@ def quilt(m, w, d, at=(0, 0, 0), rot=I3, cols=("#8A3A2C", "#C9B295", "#4B6076", 
         p = np.asarray(put_(x, z), float)
         n = np.cross(np.asarray(put_(x, z + e)) - p, np.asarray(put_(x + e, z)) - p)
         return p, n / max(np.linalg.norm(n), 1e-12)
-    k = 3
+    k = 2 if THRIFT["tol"] else 3
     t = np.linspace(0, 1, k + 1)
     q = Mesh()
     for i in range(nx):
@@ -298,12 +402,31 @@ def over_edge(z_edge, drop_r=0.03, hang=0.25, y=0.0):
 
 @put
 def mattress(m, w, d, h=0.13, color="#C9BFA8"):
-    """Ticking mattress, w by d, with buttons and piped edges."""
-    pp.cushion(m, (0, 0, 0), 0, (w, h, d), color=color, crown=0.012, sag=0.004, piping=False, seed=3)
-    for i in range(max(2, round(w / 0.35))):
-        for z in (-d * 0.2, d * 0.2):
-            x = -w / 2 + w * (i + 0.5) / max(2, round(w / 0.35))
-            m.sphere("cloth", 0.012, (x, h + 0.007, z), seg=8, rings=4, squash=0.5, color="#6E5A44")
+    """Ticking mattress, w by d: soft edges and a slight crown. The bedding hides the rest."""
+    n, g = 24, []
+    for e, y in ((0.02, 0.0), (0.0, 0.022), (-0.006, h * 0.5), (0.0, h - 0.022), (0.02, h - 0.003), (min(w, d) * 0.42, h + 0.012)):
+        r = pp._ring(w / 2 - e, d / 2 - e, max(0.05 - e * 0.1, 0.01), n)
+        g.append(np.column_stack([r[:, 0], np.full(n, y), r[:, 1]]))
+    g = np.stack(g, 1)
+    pp._skin(m, "cloth", g, color, (2 * (w + d), h + min(w, d)))
+    m.prism("cloth", g[:, -1][:, [0, 2]], 0.0, (0, h + 0.012, 0), color=color, bottom=False)
+
+
+@put
+def bed_pillow(m, w=0.62, h=0.15, d=0.4, color=1.0, seed=0, dent=0.25):
+    """Pillow lying flat, plump in the middle and pinched at the corners. Fewer points than props.pillow."""
+    q = np.random.default_rng(seed).random(2) * 6.28
+
+    def side(s):
+        def f(u, v):
+            u, v = math.sin((u - 0.5) * math.pi), math.sin((v - 0.5) * math.pi)
+            k = max((1 - u * u) * (1 - v * v), 0) ** 0.42
+            k *= 1 + 0.05 * math.sin(7 * u + 3 * v + q[0]) + 0.04 * math.sin(11 * v - 5 * u + q[1])
+            k -= dent * math.exp(-6 * (u * u + v * v)) if s > 0 else 0
+            return (w / 2 * u * (1 - 0.07 * (1 - v * v)), h / 2 * (1 + s * k), d / 2 * v * (1 - 0.07 * (1 - u * u)))
+        return f
+    m.sheet("linen", side(1), 11, 10, color=color, both=False)
+    m.sheet("linen", side(-1), 6, 6, color=color, both=False)
 
 
 @put
@@ -353,7 +476,7 @@ def sack(m, w=0.34, h=0.46, d=0.22, label="FLOUR", color="#B9A588", seed=0):
         k *= 1 + 0.03 * math.sin(5 * a + q[0] + 7 * v) + (0.10 * math.sin(11 * a) if v > 0.72 else 0.015 * math.sin(9 * v * 3 + q[1]))
         n = 0.7  # squarish on plan
         return (w / 2 * k * math.copysign(abs(c) ** n, c), y, d / 2 * k * math.copysign(abs(s) ** n, s))
-    m.sheet("cloth", f, 22, 16, color=color, both=False)
+    m.sheet("cloth", f, *((14, 10) if THRIFT["tol"] > 0.001 else (22, 16)), color=color, both=False)
     m.lathe("cloth", [(0.25 * w / 2 + 0.006, h * 0.852), (0.25 * w / 2 + 0.012, h * 0.862), (0.25 * w / 2 + 0.006, h * 0.872)], seg=16, color="#5A4632", crease=80)
     if label:
         s = min(0.05, w * 0.62 / len(label) / 0.5)
@@ -366,16 +489,17 @@ def sack(m, w=0.34, h=0.46, d=0.22, label="FLOUR", color="#B9A588", seed=0):
 @put
 def basket(m, w=0.4, d=0.28, h=0.2, fill="onion", seed=0):
     """Woven basket with two handles, filled with onions, potatoes, apples or wool."""
-    n = 20
+    few = THRIFT["tol"] > 0.001
+    n = 16 if few else 20
 
     def ring(k, y):
         a = np.linspace(0, 2 * math.pi, n + 1)
         c, s = np.cos(a), np.sin(a)
         return np.column_stack([w / 2 * k * np.sign(c) * np.abs(c) ** 0.65, np.full(n + 1, y), d / 2 * k * np.sign(s) * np.abs(s) ** 0.65])
-    rows = 7
+    rows = 5 if few else 7
     for i in range(rows):
         y = 0.012 + (h - 0.02) * i / (rows - 1)
-        m.tube("cloth", ring(0.84 + 0.16 * i / (rows - 1), y) * [1, 1, 1], 0.0155 if i < rows - 1 else 0.018, 4, color=("#B08A56", "#9A7444")[i % 2], caps=False)
+        m.tube("cloth", ring(0.84 + 0.16 * i / (rows - 1), y) * [1, 1, 1], (0.022 if few else 0.0155) if i < rows - 1 else 0.018, 4, color=("#B08A56", "#9A7444")[i % 2], caps=False)
     a = np.linspace(0, 2 * math.pi, 17)[:-1]
     for t in a:
         c, s = math.cos(t), math.sin(t)
@@ -400,7 +524,7 @@ def basket(m, w=0.4, d=0.28, h=0.2, fill="onion", seed=0):
             if any(np.linalg.norm(p - q) < 1.4 * r for q in pts):
                 continue
         pts.append(p)
-    for i, p in enumerate(pts[:13]):
+    for i, p in enumerate(pts[:9 if few else 13]):
         q = rz(g.uniform(-50, 50)) @ rx(g.uniform(-50, 50))
         c = cols[i % len(cols)]
         if fill == "onion":
@@ -409,7 +533,7 @@ def basket(m, w=0.4, d=0.28, h=0.2, fill="onion", seed=0):
             m.sphere("cloth", r, p, seg=10, rings=6, color=c)
             for k in range(3):
                 t = rz(60 * k) @ rx(40 * k)
-                m.tube("cloth", [p + t @ np.array([r * math.cos(b), 0.2 * r, r * math.sin(b)]) for b in np.linspace(0, 6.28, 8)], 0.003, 3, color=_rgb(c) * 0.75, caps=False)
+                m.tube("cloth", [p + t @ np.array([r * math.cos(b), 0.2 * r, r * math.sin(b)]) for b in np.linspace(0, 6.28, 7)], 0.003, 3, color=_rgb(c) * 0.75, caps=False)
         else:
             k = (1, 0.72, 0.8) if fill == "potato" else (1, 0.92, 1)
             s = Mesh()
@@ -431,7 +555,7 @@ def bottle(m, color="#3B4A2A", h=0.27, r=0.037, label="OIL"):
 @put
 def hose_coil(m, r=0.16, n=5, color="#1D1D1E", pipe=0.016):
     """A coil of hose lying flat, tied twice, with a brass coupling on the loose end."""
-    t = np.linspace(0, 2 * math.pi * n, 17 * n)
+    t = np.linspace(0, 2 * math.pi * n, (13 if THRIFT["tol"] else 17) * n)
     k = t / (2 * math.pi)
     y = pipe + pipe * 1.75 * np.floor(k / 2) + 0 * t
     q = r - pipe * 2.0 * (np.abs((k % 2) - 1))
@@ -546,26 +670,22 @@ def lantern(m, color="#8E2F22"):
 
 
 @put
-def tally_board(m, w=2.3, h=1.3, title="TODAY", jobs=(("BREAD", "TILDA"), ("SUPPER", "AGNES"), ("WASHING UP", "BEA"), ("PUMPS", "CLARA"), ("LAMPS", "ANYA"), ("THE FACE", "PHILIPPA"), ("DECK", "BEA"), ("LESSONS", "TILDA"))):
-    """Work board: each job has a nail, and the name of whoever has it hangs there on a wooden tally. Centred, back at z=0."""
-    m.box("timber_dark", (w, h, 0.03), (0, 0, 0.015), bevel=0.004)
+def notice_board(m, sheets, kind="burrow", cols=5, w=1.66, h=1.24):
+    """House notice board: soft board in a timber frame, hung with printed sheets of 240 x 300 mm. Centred, back at z=0."""
+    m.box("timber_dark", (w, h, 0.02), (0, 0, 0.01), bevel=0)
+    m.box("cloth", (w - 0.1, h - 0.1, 0.012), (0, 0, 0.024), bevel=0, color="#8A6A4C")
     for q in (-1, 1):
-        m.box("timber", (w, 0.06, 0.03), (0, q * (h / 2 - 0.03), 0.034), bevel=0.005)
-        m.box("timber", (0.06, h - 0.12, 0.03), (q * (w / 2 - 0.03), 0, 0.034), bevel=0.005)
-    m.box("timber_pale", (0.62, 0.13, 0.02), (0, h / 2 - 0.13, 0.04), bevel=0.004)
-    m.text("plastic", title, 0.08, (0, h / 2 - 0.17, 0.05), depth=0.0015, color=INK, track=0.1)
-    n = (len(jobs) + 1) // 2
-    step = (h - 0.36) / n
-    for i, (job, who) in enumerate(jobs):
-        x, y = (-1 if i < n else 1) * w * 0.235, h / 2 - 0.30 - step * (i % n)
-        m.text("paint_white", job, 0.05, (x - w * 0.195, y - 0.025, 0.03), depth=0.0015, align="l")
-        c, q = np.array([x + w * 0.11, y, 0.03]), rz(3 * math.sin(i * 5))
-        m.rod("steel_clean", c + [0, 0.028, 0], c + [0, 0.032, 0.03], 0.0025, seg=8, caps=True)
-        m.box("timber_pale", (0.27, 0.085, 0.01), c + [0, 0, 0.012], q, bevel=0.003, color=0.85 + 0.15 * (i % 2))
-        m.text("plastic", who, min(0.042, 0.23 / len(who) / 0.5), c + q @ np.array([0, -0.024, 0.0175]), q, 0.0015, color=INK)
-    m.box("timber", (0.7, 0.02, 0.08), (0, -h / 2 + 0.09, 0.066), bevel=0.004)  # spare tallies on a ledge
-    for i in range(4):
-        m.box("timber_pale", (0.13, 0.07, 0.009), (-0.22 + 0.15 * i, -h / 2 + 0.135, 0.045), rx(-8), bevel=0.003, color=0.9)
+        m.box("timber", (w, 0.055, 0.028), (0, q * (h / 2 - 0.0275), 0.034), bevel=0.005)
+        m.box("timber", (0.055, h - 0.11, 0.028), (q * (w / 2 - 0.0275), 0, 0.034), bevel=0.005)
+    rows = math.ceil(len(sheets) / cols)
+    k = 0
+    for r in range(rows):
+        n = len(sheets) // rows + (1 if r < len(sheets) % rows else 0)
+        for i in range(n):
+            x = (i - (n - 1) / 2) * (w - 0.14) / cols + 0.012 * math.sin(7.0 * k)
+            y = (rows / 2 - r - 0.5) * (h - 0.13) / rows + 0.012 * math.sin(3.0 + 5.0 * k)
+            m.printed(kind, sheets[k], at=(x, y, 0.0302), rot=rz(1.8 * math.sin(4.0 * k + 1)), hold=("one", "two", "four", "tape")[(k * 3 + r) % 4], pins=k)
+            k += 1
 
 
 @put
@@ -662,7 +782,7 @@ def stone(m, size, seed=0, color=(0.42, 0.39, 0.40), mat="concrete", n=9):
     d = np.vstack([d / np.linalg.norm(d, axis=1, keepdims=True), np.eye(3), -np.eye(3)])
     r = np.concatenate([g.uniform(0.72, 1.0, n + 6), g.uniform(0.85, 1.05, 6)])
     # points of a ball pushed in to the nearest cutting plane
-    k = 9
+    k = 9 if max(size) > 0.6 else 7 if max(size) > 0.27 else 5  # small ones need fewer faces
     a, b = np.linspace(-math.pi / 2, math.pi / 2, k), np.linspace(0, 2 * math.pi, 2 * k - 1)
     p = np.stack([np.cos(a)[:, None] * np.cos(b), np.repeat(np.sin(a)[:, None], len(b), 1), np.cos(a)[:, None] * np.sin(b)], 2)
     t = p.reshape(-1, 3) @ d.T
@@ -711,36 +831,35 @@ def crystal(m, r=0.03, l=0.16, color="#C27A1E", seed=0):
 
 
 @put
-def tyre(m, R=0.55, W=0.4, rim=1, lugs=22):
+def tyre(m, R=0.55, W=0.4, rim=1, lugs=18):
     """Ground hauler's tyre, axle along +Y: round shoulders, a tread of staggered chevrons, and a bolted rim.
     rim: 2 both sides, 1 or -1 only the +Y or -Y side, 0 a bare tyre."""
     r0, w = R * 0.56, W / 2
-    m.lathe("rubber", [(r0, -w * 0.72), (r0 + 0.012, -w * 0.86), (R * 0.72, -w * 1.0), (R * 0.88, -w * 0.96), (R * 0.95, -w * 0.78), (R * 0.965, 0), (R * 0.95, w * 0.78), (R * 0.88, w * 0.96),
-                       (R * 0.72, w * 1.0), (r0 + 0.012, w * 0.86), (r0, w * 0.72)], seg=36, crease=50)
-    for s in (-1, 1):  # a raised ring on the wall
+    m.lathe("rubber", [(r0, -w * 0.78), (R * 0.72, -w * 1.0), (R * 0.88, -w * 0.96), (R * 0.957, -w * 0.72), (R * 0.957, w * 0.72), (R * 0.88, w * 0.96), (R * 0.72, w * 1.0), (r0, w * 0.78)], seg=28, crease=50)
+    for s in (-1, 1) if not THRIFT["tol"] else ((rim,) if abs(rim) == 1 else (-1, 1)):  # a raised ring on the wall
         q = [(R * 0.70, s * w * 1.0), (R * 0.715, s * w * 1.05), (R * 0.73, s * w * 1.005)]
-        m.lathe("rubber", q if s > 0 else q[::-1], seg=44, crease=80)
+        m.lathe("rubber", q if s > 0 else q[::-1], seg=28, crease=80)
     for i in range(lugs):
         for s in (-1, 1):
             a = ry(360 / lugs * (i + (0.25 if s > 0 else -0.25)))
             c = a @ np.array([R * 0.975, s * w * 0.42, 0])
             q = a @ rx(s * 24)
-            m.box("rubber", (0.055, w * 0.84, R * 0.12), c, q, bevel=0)
-            m.box("rubber", (0.07, w * 0.26, R * 0.12), a @ np.array([R * 0.93, s * w * 0.86, -s * 0.0 + math.tan(math.radians(24)) * w * 0.42]), a @ rz(s * 28), bevel=0)
+            m.box("rubber", (0.055, w * 0.84, R * 0.12), c, q, bevel=0, skip="-x")
+            m.box("rubber", (0.07, w * 0.26, R * 0.12), a @ np.array([R * 0.93, s * w * 0.86, -s * 0.0 + math.tan(math.radians(24)) * w * 0.42]), a @ rz(s * 28), bevel=0, skip="-x")
     if rim:
         for s in ((-1, 1) if rim == 2 else (rim,)):
             p = [(0, s * w * 0.42), (r0 * 0.32, s * w * 0.42), (r0 * 0.42, s * w * 0.30), (r0 * 0.78, s * w * 0.30), (r0 * 0.9, s * w * 0.62), (r0 * 0.93, s * w * 0.84), (r0 * 1.04, s * w * 0.9), (r0 * 1.0, s * w * 0.72)]
-            m.lathe("steel_satin", p if s < 0 else p[::-1], seg=30, color="#D9D3C6", crease=40)
+            m.lathe("steel_satin", p if s < 0 else p[::-1], seg=24, color="#D9D3C6", crease=40)
             m.cyl("steel_satin", r0 * 0.2, w * 0.2, (0, w * 0.4 if s > 0 else -w * 0.6, 0), seg=20, bevel=0.006)
             for i in range(8):
                 a = math.pi / 4 * i
-                m.cyl("steel_satin", 0.014, 0.02, (r0 * 0.56 * math.cos(a), w * 0.29 if s > 0 else -w * 0.29 - 0.02, r0 * 0.56 * math.sin(a)), seg=6)
+                m.lathe("steel_satin", [(0.014, 0), (0.014, 0.02), (0, 0.02)] if s > 0 else [(0, -0.02), (0.014, -0.02), (0.014, 0)], (r0 * 0.56 * math.cos(a), s * w * 0.29, r0 * 0.56 * math.sin(a)), seg=6)
         if rim != 2:  # seen from the axle side: the inside of the rim and a brake drum
             s = -rim
-            p = [(0, s * w * 0.05), (r0 * 0.5, s * w * 0.05), (r0 * 0.5, s * w * 0.42), (r0 * 0.53, s * w * 0.42), (r0 * 0.53, -s * w * 0.18), (r0 * 0.9, -s * w * 0.18), (r0 * 0.93, s * w * 0.8), (r0 * 1.03, s * w * 0.9), (r0, s * w * 0.72)]
-            m.lathe("steel_dark", p if s < 0 else p[::-1], seg=36, crease=40)
+            p = [(0, s * w * 0.42), (r0 * 0.53, s * w * 0.42), (r0 * 0.53, -s * w * 0.18), (r0 * 0.9, -s * w * 0.18), (r0 * 0.93, s * w * 0.8), (r0 * 1.03, s * w * 0.9), (r0, s * w * 0.72)]
+            m.lathe("steel_dark", p if s < 0 else p[::-1], seg=22, crease=40)
     else:
-        m.lathe("rubber", [(r0, w * 0.72), (r0 - 0.004, 0), (r0, -w * 0.72)], seg=44, color=0.6)
+        m.lathe("rubber", [(r0, w * 0.72), (r0 - 0.004, 0), (r0, -w * 0.72)], seg=28, color=0.6)
 
 
 @put
@@ -924,7 +1043,7 @@ def bulk_bag(m, at, yaw=0.0, size=(1.5, 0.54, 0.8), color=(0.62, 0.54, 0.44), se
         w = 1 + 0.035 * math.sin(3 * t + ph[0]) * math.cos(s) + 0.03 * math.sin(5 * u * 6 + ph[1])
         p = np.array([a * pw(math.sin(s), 0.62), b * k * pw(math.sin(t), 0.6) * w, c * k * pw(math.cos(t), 0.6) * w])
         return r @ p + at
-    m.sheet("cloth", f, 14, 20, color=color, both=False)
+    m.sheet("cloth", f, *((10, 12) if THRIFT["tol"] else (14, 20)), color=color, both=False)
     seam = [f(0.5 + 0.47 * math.sin(q), 0.0 if math.cos(q) > 0 else 0.5) for q in np.linspace(-1.5, 1.5, 9)]
     m.tube("cloth", seam, 0.012, 5, color=np.asarray(color) * 0.7)
 
