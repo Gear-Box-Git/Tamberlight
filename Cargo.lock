@@ -1260,13 +1260,17 @@ name = "tl-bots"
 version = "0.0.1"
 dependencies = [
  "glam 0.30.10",
+ "rand 0.9.5",
  "tl-core",
  "tl-flight",
+ "tl-foot",
  "tl-jobs",
  "tl-ledger",
  "tl-market",
+ "tl-net",
  "tl-server",
  "tl-sim",
+ "tl-store",
  "tl-world",
 ]
 

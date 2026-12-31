@@ -325,7 +325,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 
 - [ ] **QAT-001** **[STEP 1]** Automated tests for every job, ship, door, menu, save and transaction. _Accept:_ Coverage list generated from data; anything untested fails CI. (step 1; #testing; brief quality)
 - [ ] **QAT-002** **[STEP 1]** Doors, lifts, seats, ladders used thousands of times, by two at once, in moving ships. _Accept:_ Zero stuck or fallen players. (step 1; #testing)
-- [ ] **QAT-003** **[STEP 1]** Bad network tests. _Accept:_ Delivery passes at 200 ms, 5% loss and forced drops. (step 1; #testing; brief quality)
+- [x] **QAT-003** **[STEP 1]** Bad network tests. _Accept:_ Delivery passes at 200 ms, 5% loss and forced drops. (step 1; #testing; brief quality) _Test:_ `they_still_deliver_on_a_worse_line_that_keeps_dropping` in `tests/server.rs`, on a simulated line.
 - [ ] **QAT-004** 500-bot load and weeks-long soaks. _Accept:_ Memory, tick time and property sums stay stable; run length reported. (step 8; #testing; brief quality)
 - [ ] **QAT-005** **[STEP 1]** Each fixed bug gains a regression test. _Accept:_ PR check requires a linked test. (step 1; #testing; brief quality)
 - [ ] **QAT-006** **[STEP 1]** No step starts until the last one's tests pass; property-loss bugs stop new work. _Accept:_ Release gate enforces it. (step 1; #testing)

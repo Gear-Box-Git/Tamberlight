@@ -54,7 +54,7 @@ fn play(c: Case) -> Vec<String> {
     let mut rng = Rng(c.seed);
     let mut wires: Vec<Wire> = (0..c.players).map(|_| Wire::new(c.line, rng.bits())).collect();
     let mut seqs = vec![0; c.players];
-    let mut pilots: Vec<Pilot> = (0..c.players).map(|_| Pilot::default()).collect();
+    let mut pilots: Vec<Pilot> = (0..c.players).map(|_| Pilot::only_flying()).collect();
     let mut held: Vec<InputFrame> = vec![InputFrame { tick: tl_core::Tick(0), control: Control::None }; c.players];
     let mut faults = vec![];
     let mut now = 0;
