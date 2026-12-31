@@ -725,6 +725,8 @@ func _plan_model(kind: String, what: String) -> void:
 			var dress := what.get_slice(":", 1)
 			n = (load("res://assets/character/suit_dray_%s.glb" % body) as PackedScene).instantiate()
 			_stage.add_child(n)
+			for hidden: String in ["plates", "pack", "helmet", "visor", "boots"]:      # the suit's own, which armour takes the place of
+				(n.find_child(hidden, true, false) as Node3D).visible = false
 			SuitLook.dress(n, dress.get_slice("_", 0))
 			var bones: Skeleton3D = n.find_children("*", "Skeleton3D", true, false)[0]
 			for slot in ArmourModel.SLOTS:
