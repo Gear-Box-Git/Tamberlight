@@ -788,6 +788,11 @@ impl Game {
                 if let Some(item) = item {
                     info["item"] = item.0.to_string().into();
                 }
+                // Which of four alike hangars this is, the scenes tell by where it stands. A station covers
+                // a hundred metres between two pictures, so everything has to be where it is now.
+                if matches!(kind, tl_core::msg::EntityKind::Place { .. }) {
+                    self.place_followers();
+                }
                 self.signals().spawned().emit(id.0 as i64, &to_dict(&info));
             }
             ToClient::Despawn { id } => {

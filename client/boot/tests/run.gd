@@ -16,6 +16,7 @@ class Things:
 	var goods := {}
 	var people := {}
 	var locks := {}
+	var unseen := {}
 
 
 func _initialize() -> void:
@@ -201,6 +202,21 @@ func _run() -> void:
 	expect(entities.nodes.size() == 2 and entities.nodes.has_all([20, 22]), true)
 	expect(entities._dimmed.get(20), 0.7)
 	expect(ShipFiles.is_loaded("fry"), true)
+	# A crate on the ground that goes out of sight is remembered. One in a ship is not.
+	var spot := Place.new()
+	root.add_child(spot)
+	spot.position = Vector3(100, 0, 0)
+	entities.places[1] = spot
+	for id: int in [30, 31]:
+		entities.crates[id] = CargoCrate.create("lampstone")
+		entities.nodes[id] = entities.crates[id]
+		entities.goods[id] = "lampstone"
+		entities._lit[id] = id == 31
+		entities.add_child(entities.nodes[id])
+		entities.nodes[id].global_position = Vector3(110, 0, 4)
+		entities._remove(id)
+	expect(entities.unseen, {30: ["lampstone", spot, Vector3(10, 0, 4)]})
+	spot.free()
 	entities.scenery.free()
 	entities.free()
 	fire.free()
@@ -332,6 +348,13 @@ func _run() -> void:
 	expect(sell.call(vantry.global_transform * Vector3(40, 0, 50)), "Crate to bring to the pad")
 	expect(sell.call(vantry.global_transform * Vector3(18, 0, 11)), "Job board")
 	expect(sell.call(vantry.global_transform * Vector3(2, 0, 78)), "Job board")
+	# A crate behind a wall is not sent to us, but the way back to it is still known until we stand there.
+	sell.call(vantry.global_transform * Vector3(40, 0, 50))
+	all.unseen[3] = ["cold_medicine", vantry, Vector3(40, 0, 50)]
+	all.crates.erase(3)
+	expect(guide.markers(st, all, Vector3(500, 0, 5), -1, false)[0]["name"], "Crate to bring to the pad")
+	expect(guide.markers(st, all, vantry.global_transform * Vector3(41, 0, 50), -1, false)[0]["name"], "Job board")
+	expect(guide.markers(st, all, Vector3(500, 0, 5), -1, false)[0]["name"], "Job board")
 	expect(lead.call("Burn", 2, false), "")
 	st.jobs = []
 	expect(guide.markers(st, all, Vector3.ZERO, -1, false), [])
