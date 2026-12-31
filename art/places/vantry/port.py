@@ -116,15 +116,17 @@ def dress(p):
 
 
 SIDE_R, SIDE_X, SIDE_Z = 26.0, 2.0, 78.0
+FAR_Z = SIDE_Z + 64.0
 WALK_X0 = math.sqrt(R * R - APRON_Z ** 2) - 0.8
 WALK = (WALK_X0 + (APRON_X - WALK_X0) / 5, WALK_X0 + (APRON_X - WALK_X0) * 2 / 5)  # x range of the walkways
 
 
 def side_pads(p):
-    """Pads 2 (north) and 3 (south), smaller than the main one and reached by railed walkways."""
+    """Pads 2 (north), 3 (south) and 4 (past pad 2), smaller than the main one and reached by railed walkways.
+    Four, because one server holds four players and all of them must be able to land at once."""
     wx, ww = sum(WALK) / 2, WALK[1] - WALK[0]
-    for num, s in ((2, 1), (3, -1)):
-        c = np.array([SIDE_X, 0, s * SIDE_Z])
+    for num, s, cz in ((2, 1, SIDE_Z), (3, -1, SIDE_Z), (4, 1, FAR_Z)):
+        c = np.array([SIDE_X, 0, s * cz])
         m = Mesh()
         a = np.radians(np.linspace(0, 360, 81)[:-1])
         m.prism("pad_slab", [(SIDE_R * math.cos(t), SIDE_R * math.sin(t)) for t in a], 1.0, c - (0, 1, 0))
@@ -139,8 +141,9 @@ def side_pads(p):
             m.beam("steel_dark", c + (x0, -1.6, z), c + (22, -1.6, z), 0.55, 1.2)
             for f in (0.15, 0.55):
                 m.beam("rust", c + (x0 * (1 - f) + 20 * f, -2, z), c + (21, -30 + 14 * f, z * 0.8), 1.0)
-        # walkway deck, from the apron edge to where the round deck covers its full width
-        z0, z1 = APRON_Z, SIDE_Z - math.sqrt(SIDE_R ** 2 - (WALK[1] - SIDE_X) ** 2) + 0.4
+        # walkway deck, from the apron edge (or pad 2's far side) to where the round deck covers its full width
+        reach = math.sqrt(SIDE_R ** 2 - (WALK[1] - SIDE_X) ** 2) - 0.4
+        z0, z1 = APRON_Z if num < 4 else SIDE_Z + reach, cz - reach
         zm, L = s * (z0 + z1) / 2, z1 - z0
         m.box("grating", (ww, 0.04, L), (wx, -0.02, zm), bevel=0)
         for x in WALK:
@@ -161,15 +164,16 @@ def side_pads(p):
         for i in range(k):
             t = 2 * math.pi * (i + 0.5) / k
             x, z = c[0] + r * math.cos(t), c[2] + r * math.sin(t)
-            if abs(x - wx) < ww / 2 + 1.0 and s * z < SIDE_Z:
+            if abs(x - wx) < ww / 2 + 1.0 and (s * z < cz or num == 2):
                 continue
             p.put("pt_rail", (x, 0, z), yaw=-90 - math.degrees(t))
         for x in WALK:  # walkway rails run on over the deck to close the corners
-            e = SIDE_Z - math.sqrt(max(r * r - (x - SIDE_X) ** 2, 0)) + (1.6 if x == WALK[0] else 0.6)
-            q = round((e - z0) / 3.87)
+            edge = math.sqrt(max(r * r - (x - SIDE_X) ** 2, 0)) - (1.6 if x == WALK[0] else 0.6)
+            e, b = cz - edge, z0 if num < 4 else SIDE_Z + edge
+            q = round((e - b) / 3.87)
             for i in range(q):
-                p.put("pt_rail", (x + (0.15 if x == WALK[0] else -0.15), 0, s * (z0 + (e - z0) * (i + 0.5) / q)), yaw=90 if x == WALK[0] else -90,
-                      scale=((e - z0) / q / 3.87, 1, 1))
+                p.put("pt_rail", (x + (0.15 if x == WALK[0] else -0.15), 0, s * (b + (e - b) * (i + 0.5) / q)), yaw=90 if x == WALK[0] else -90,
+                      scale=((e - b) / q / 3.87, 1, 1))
         for i in range(20):
             t = math.radians(18 * i + 9)
             p.put("pt_deck_lamp", c + (22.8 * math.cos(t), 0, 22.8 * math.sin(t)), solid=False)
@@ -213,4 +217,5 @@ def add(p):
     dress(p)
     ship_box(p)
     p.view("pads", (-75, 55, -150), (10, 0, 10), 66)
+    p.view("far_pad", (-45, 24, 190), (8, -2, 118), 66)
     p.view("pad", (-16, 13.5, -43), (-5, -0.5, 6), 62)

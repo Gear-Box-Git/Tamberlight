@@ -6,6 +6,7 @@ extends Node3D
 signal point_moved(point: String, open: float)
 
 const DIR := "res://assets/places/"
+const QUALITY := "res://ui/settings/quality.gd"  ## The player's graphics settings.
 ## Copies of a piece are drawn in blocks this wide, so unseen blocks are skipped. Blocks are wider far out.
 const CELL := 48.0
 const FAR_CELL := 192.0
@@ -13,6 +14,11 @@ const FAR_OUT := 200.0
 const SHADOW_OUT := 350.0  ## Pieces further than this from the place's origin cast no shadow.
 const SMALL := 0.9  ## Pieces smaller than this cast no shadow.
 const INDOOR_LAYER := 2  ## Render layer for rooms, so light without shadows (Ondra's glow) can leave them out.
+const BEACON := 200.0  ## Small pieces meant to be seen from this far, such as pad lamps, ignore the detail setting.
+const DETAIL: Array[float] = [0.5, 0.75, 1.0, 1.6]  ## How far small clutter is drawn, by quality level.
+const LAMP_SHADOWS: Array[int] = [0, 2, 1000, 1000]  ## How many of the place's shadow lamps cast one.
+const MORE_SHADOWS := 6  ## Extra lamps that cast shadows on Ultra.
+const HULL_LAYER := 4  ## Render layer for a station's outside skin, so the light of the rooms behind it stays off it.
 const INDOOR_SEEN := 450.0  ## Rooms are not drawn from further than this.
 
 @export var place := ""
@@ -22,6 +28,9 @@ const INDOOR_SEEN := 450.0  ## Rooms are not drawn from further than this.
 var data: Dictionary = {}
 var _movers: Dictionary = {}
 var _groups: Dictionary = {}
+var _clutter: Array = []  # [node, its distance at High]
+var _lamps: Array = []  # [lamp, casts a shadow at High], strongest first
+var _reflections: Array[ReflectionProbe] = []
 static var _kits: Dictionary = {}
 
 
@@ -39,8 +48,42 @@ func build() -> void:
 		_light(l)
 	for p: Dictionary in data.probes:
 		_probe(p)
+	_lamps.sort_custom(func(a: Array, b: Array) -> bool:
+		return a[0].light_energy * _reach(a[0]) > b[0].light_energy * _reach(b[0]))
 	if with_collision:
 		_solids()
+	if ResourceLoader.exists(QUALITY):
+		var quality: Variant = load(QUALITY)
+		quality.follow(self, func() -> void:
+			set_quality(quality.level("shadows"), quality.level("lighting"), quality.level("detail")))
+
+
+## Graphics settings, each 0 Low, 1 Medium, 2 High, 3 Ultra. High is the look the places were made for.
+## Only pieces too small to hide behind change distance, so turning settings down shows nobody more.
+func set_quality(shadows: int, lighting: int, detail: int) -> void:
+	for c: Array in _clutter:
+		c[0].visibility_range_end = c[1] * DETAIL[detail]
+	var left := LAMP_SHADOWS[shadows]
+	var more := MORE_SHADOWS if shadows > 2 else 0
+	for l: Array in _lamps:
+		var on: bool = l[1] and left > 0
+		if on:
+			left -= 1
+		elif not l[1] and more > 0:
+			on = true
+			more -= 1
+		l[0].shadow_enabled = on
+	for p in _reflections:  # drawn once each, and they also carry a room's own light, so none is ever removed
+		p.enable_shadows = lighting > 2
+		p.max_distance = [60.0, 200.0, 400.0, 800.0][lighting]
+
+
+static func _reach(l: Light3D) -> float:
+	return l.spot_range if l is SpotLight3D else l.omni_range
+
+
+func _is_clutter(longest: float, far: float) -> bool:
+	return longest < SMALL and far > 0.0 and far < BEACON
 
 
 ## Opens or shuts a door, or moves a lift: 0 is shut or down, 1 is open or up.
@@ -130,8 +173,12 @@ func _copies(set: Dictionary) -> void:
 		if k[2]:
 			n.layers = INDOOR_LAYER
 			n.visibility_range_end = INDOOR_SEEN
+		elif set.group == "hull":
+			n.layers = HULL_LAYER
 		if set.far > 0.0:
 			n.visibility_range_end = set.far + k[0]
+			if _is_clutter(longest, set.far):
+				_clutter.append([n, n.visibility_range_end])
 		_group(set.group).add_child(n)
 
 
@@ -165,8 +212,12 @@ func _own_models() -> void:
 		var box: AABB = n.mesh.get_aabb()
 		if _indoors(box.get_center(), box.size) and not _is_mover(name):
 			n.layers = INDOOR_LAYER
+		elif data.groups.get(name, "") == "hull":
+			n.layers = HULL_LAYER
 		if how.get("far", 0.0) > 0.0:
 			n.visibility_range_end = how.far + box.get_longest_axis_size() * 0.5
+			if _is_clutter(box.get_longest_axis_size(), how.far):
+				_clutter.append([n, n.visibility_range_end])
 		_group(data.groups.get(name, "")).add_child(n)
 	for p: Dictionary in data.points:
 		if p.moves:
@@ -204,6 +255,7 @@ func _light(l: Dictionary) -> void:
 	n.distance_fade_begin = l.far
 	n.distance_fade_shadow = l.far * 0.5
 	add_child(n)
+	_lamps.append([n, l.shadow])
 	if l.spot != null:
 		var aim := _v(l.aim).normalized()
 		n.basis = Basis.looking_at(aim, Vector3.RIGHT if absf(aim.y) > 0.9 else Vector3.UP)
@@ -216,6 +268,7 @@ func _probe(p: Dictionary) -> void:
 	if p.interior:  # past the walls, or the sky's light fades in along them
 		n.size += Vector3.ONE * 2.0
 		n.blend_distance = 0.5
+		n.reflection_mask &= ~HULL_LAYER
 	n.interior = p.interior
 	n.box_projection = true
 	n.max_distance = 400.0
@@ -223,6 +276,7 @@ func _probe(p: Dictionary) -> void:
 	n.ambient_color = Color(p.ambient as String)
 	n.ambient_color_energy = p.energy
 	add_child(n)
+	_reflections.append(n)
 
 
 func _solids() -> void:

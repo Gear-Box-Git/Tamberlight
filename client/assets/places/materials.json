@@ -400,7 +400,7 @@
   "color": "#9A7F66",
   "rough": 0.9,
   "metal": 0.0,
-  "tex": "plaster",
+  "tex": "concrete",
   "tile": 1.0,
   "emit": 0.0
  },
