@@ -13,6 +13,7 @@
 //! `stand` the same with three in four of them standing still, `gunfight` the same with
 //! guns in hand and every trigger held, one in four of them level and the rest over people's heads,
 //! `squads` the same in groups of twenty kilometres apart on Oru,
+//! `indoors` the gunfight in a hangar at Corrin, where everybody has a gun that keeps firing,
 //! `spread` groups of ten far apart, `join` just as they arrive.
 
 use glam::{DQuat, DVec3};
@@ -74,6 +75,12 @@ fn arrange<S: Storage>(game: &mut Game<S>, scene: &str, who: &[AccountId]) {
                 game.move_person(*a, hub.out(pos, DQuat::IDENTITY));
                 continue;
             }
+            "indoors" => {
+                let hangar = tl_sim::scene().iter().find(|b| b.name == "corrin_hangar").unwrap();
+                let pos = DVec3::new(-16.0 + (i % 20) as f64 * 1.6, 0.05, 14.0 + (i / 20) as f64 * 2.2);
+                game.move_person(*a, hangar.out(pos, DQuat::IDENTITY));
+                continue;
+            }
             "squads" => {
                 let world = tl_world::World::tamber();
                 let up = tl_world::ground::direction((i / 20) as f64 * 2.0 - 25.0, 0.3);
@@ -98,7 +105,7 @@ fn fights(scene: &str) -> bool {
 
 /// Whether everybody fires a gun in their hands.
 fn guns(scene: &str) -> bool {
-    matches!(scene, "gunfight" | "squads")
+    matches!(scene, "gunfight" | "indoors" | "squads")
 }
 
 fn control(scene: &str, i: usize, tick: Tick) -> Control {
@@ -135,10 +142,10 @@ fn show(what: &str, mut ms: Vec<f64>) {
 }
 
 /// What a player asks for in a gunfight: a gun, and a full one every few seconds.
-fn arm(i: usize, tick: u64) -> Option<Action> {
+fn arm(i: usize, tick: u64, fast: bool) -> Option<Action> {
     match (tick + i as u64) % 150 {
         0 => Some(Action::Fight(FightAction::Reload { round: RoundKind::default() })),
-        75 => Some(Action::Fight(FightAction::Draw { gun: Some(0) })),
+        75 if !fast => Some(Action::Fight(FightAction::Draw { gun: Some(0) })),
         _ => None,
     }
 }
@@ -164,7 +171,10 @@ fn begin_scene(scene: &str, who: &[AccountId]) -> Game<MemoryStorage> {
     if guns(scene) {
         game.step(|_, _| Control::None);
         for (i, a) in who.iter().enumerate() {
-            game.request(*a, TxId(i as u128), arm(0, 75).unwrap()).unwrap();
+            game.request(*a, TxId(i as u128), arm(0, 75, false).unwrap()).unwrap();
+        }
+        if scene == "indoors" {
+            game.with_fight(|f, _| who.iter().for_each(|a| f.arm_for_test(*a, "dray_steward")));
         }
     }
     let index: HashMap<_, _> = who.iter().enumerate().map(|(i, a)| (*a, i)).collect();
@@ -195,7 +205,7 @@ fn alone(scene: &str, players: usize, seconds: f64) {
         let t0 = Instant::now();
         if guns(scene) {
             for (i, a) in who.iter().enumerate() {
-                if let Some(ask) = arm(i, game.tick().0) {
+                if let Some(ask) = arm(i, game.tick().0, scene == "indoors") {
                     refused += u32::from(game.request(*a, TxId(rand::random()), ask).is_err());
                 }
             }
@@ -409,7 +419,7 @@ fn online(scene: &str, players: usize, seconds: f64) {
             }
             if let Some(c) = clock {
                 for t in c.advance(dt) {
-                    if let Some(ask) = arm(i, t.0).filter(|_| guns(scene)) {
+                    if let Some(ask) = arm(i, t.0, scene == "indoors").filter(|_| guns(scene)) {
                         client.request(ask);
                     }
                     client.send_input(InputFrame { tick: t, control: control(scene, i, t) });
