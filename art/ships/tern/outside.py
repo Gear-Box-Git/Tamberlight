@@ -106,6 +106,25 @@ def well(s0, s1, x0, x1, z0, z1, mat=WELL):
     return P.box(x1-x0, s1-s0, z1-z0, mat).flipped().at((x0+x1)/2, Y((s0+s1)/2), (z0+z1)/2)
 
 
+def open_bay(s0, s1, x0, x1, skin, roof, rim=.10, mat=WELL):
+    """A bay in the belly that ends exactly at the skin, however it curves. skin: height of the belly at (x, s).
+    Its lowest edge is dark, so that the gaps round shut doors stay dark."""
+    n = max(1, math.ceil((s1-s0)/.25))
+    ring = [(x1, s) for s in np.linspace(s0, s1, n+1)]+[(x0, s) for s in np.linspace(s1, s0, n+1)]
+    k = len(ring)
+    v = [(x, Y(s), z) for up in (0, rim, None) for x, s in ring for z in (roof if up is None else skin(x, s)+up,)]
+    m = Mesh().add(v, [(i+k*r, i+k*(r+1), (i+1) % k+k*(r+1), (i+1) % k+k*r) for r in (0,) for i in range(k)], DARK)
+    m.add(v, [(i+k, i+2*k, (i+1) % k+2*k, (i+1) % k+k) for i in range(k)], mat)
+    m.add(v[2*k:], [tuple(range(k))[::-1]], mat)
+    if fine() and roof-skin(x0, s0) > 1:                                   # frames up the walls and a pipe along them
+        for x, sg in ((x0, 1), (x1, -1)):
+            for s in np.linspace(s0+.12, s1-.12, max(2, round((s1-s0)/.42))):
+                z = skin(x, s)+rim+.02
+                m.join(P.box(.05, .045, roof-z, INNER, .006, (x+sg*.025, Y(s), (roof+z)/2)))
+            m.join(P.tube([(x+sg*.075, Y(s0+.06), roof-.32), (x+sg*.075, Y(s1-.06), roof-.32)], .018, STEEL, 8))
+    return m
+
+
 def drop_faces(m, want):
     """Remove faces whose normal matches want (one of the six directions)."""
     v = np.asarray(m.v)
@@ -172,15 +191,15 @@ def wing(ship, art, side):
         c = P.box(PANEL_X[1]-PANEL_X[0], b-a, .16, COPPER).flipped().at(sum(PANEL_X)/2, Y((a+b)/2), top(6.5, 7)-.06)
         m.join(drop_faces(c, np.array([0, 0, -1.0])))
     for s0, s1, x0, x1 in lift:
-        m.join(drop_faces(well(s0, s1, x0, x1, -2.62, -2.02), np.array([0, 0, 1.0])))
+        m.join(open_bay(s0, s1, x0, x1, bot, -2.02, .05))
         sm = (s0+s1)/2
         if sm > 20:                                                        # blister that houses the bells
-            m.join(P.lathe([(0, -1), (.35, -.93), (.72, -.62), (.95, -.25), (1, 0), (.99, .2), (.94, .38), (.86, .485), (.5, .503), (0, .505)], PALE, 20)   # blunt in front, clear of the cargo ramp
-                   .moved(chain(T((x0+x1)/2, Y(sm), -2.2), np.diag([.50, 1.9, .40, 1]), rot("x", -90))))
+            m.join(P.lathe([(0, -1), (.35, -.93), (.72, -.62), (.95, -.25), (1, 0), (.99, .2), (.94, .38), (.86, .485), (.5, .503), (0, .505)], PALE, 20)   # blunt in front, clear of the cargo ramp and of the covers below
+                   .moved(chain(T((x0+x1)/2, Y(sm), -2.16), np.diag([.50, 1.9, .36, 1]), rot("x", -90))))
         for k in (-.6, 0, .6):
             m.join(P.bell(.26, .34, hoops=3, n=24).at((x0+x1)/2, Y(sm+k), -2.46))
     s0, s1, x0, x1 = GEAR_BAY
-    m.join(drop_faces(well(s0, s1, x0, x1, -2.6, -1.1), np.array([0, 0, 1.0])))
+    m.join(open_bay(s0, s1, x0, x1, bot, -1.1))
     if fine():                                                             # pipes and ribs in the bay
         for s in np.arange(s0+.4, s1, .55):
             m.join(P.box(x1-x0, .05, .08, YELLOW, .01, ((x0+x1)/2, Y(s), -1.16)))
@@ -264,7 +283,8 @@ def wing(ship, art, side):
     gx, gs = MAIN_GEAR
     pivot = (side*gx, Y(gs), -1.6)
     leg = ship.part(f"gear_leg_{name}", pivot)
-    leg.join(K.leg(-GROUND-1.6, .45, .32, .10, .60, brace=(-1.1, .12)))
+    leg.join(K.leg(-GROUND-1.6, .45, .32, .10, .60))
+    K.leg_brace(ship, f"gear_brace_{name}", leg, -GROUND-1.6, .10, (-1.1, .12))
     ship.moves(leg, "gear", turn=90, axis="x", start=.25, end=.9, rest=1)
     ship.foot(f"gear_{name}", (side*gx, Y(gs), GROUND))
     s0, s1, x0, x1 = GEAR_BAY
@@ -679,10 +699,11 @@ def doors(ship, art):
 # ------------------------------------------------------------------ nose leg and small things
 def nose_gear(ship, bay):
     s0, s1, hx = bay
-    ship.outside.join(drop_faces(well(s0, s1, -hx, hx, -2.75, -1.25), np.array([0, 0, 1.0])))
+    ship.outside.join(open_bay(s0, s1, -hx, hx, lambda x, s: HULL.point(s, HULL_Q(s, abs(x)))[2], -1.25))
     piv = (0, Y(NOSE_GEAR_S), -1.75)
     leg = ship.part("gear_leg_nose", piv)
-    leg.join(K.leg(-GROUND-1.75, .42, .26, .08, .46, knee=1, brace=(.95, .10)))
+    leg.join(K.leg(-GROUND-1.75, .42, .26, .08, .46, knee=1))
+    K.leg_brace(ship, "gear_brace_nose", leg, -GROUND-1.75, .08, (.95, .10))
     leg.join(P.cyl(.09, .10, "light", 16).moved(chain(T(0, .12, -.75), rot("x", -80)))) if detail() < 2 else None
     ship.moves(leg, "gear", turn=-90, axis="x", start=.25, end=.9, rest=1)
     ship.foot("gear_nose", (0, Y(NOSE_GEAR_S), GROUND))

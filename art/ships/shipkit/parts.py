@@ -82,9 +82,8 @@ def wheel(r=.45, w=.32, hub=IVORY, outer=0):
     return m.turned("y", 90)
 
 
-def leg(length, r=.45, w=.32, strut=.10, track=.6, knee=1, wheels=2, brace=None):
-    """Leg hanging from its pivot at the origin; wheel bottoms at z = -length. knee: side (+1 or -1 in Y) of the torque links.
-    brace: (y, z) where the folding side brace meets the bay."""
+def leg(length, r=.45, w=.32, strut=.10, track=.6, knee=1, wheels=2):
+    """Leg hanging from its pivot at the origin; wheel bottoms at z = -length. knee: side (+1 or -1 in Y) of the torque links."""
     if detail() == 2:
         return P.gear_leg(length, wheels, r, w, strut, track)
     ax, body = -length+r, length*.50
@@ -116,17 +115,6 @@ def leg(length, r=.45, w=.32, strut=.10, track=.6, knee=1, wheels=2, brace=None)
         m.join(strap((x, y0, low), (x*.55, k, mid), strut*.75, strut*.45, .022, IVORY))
     m.join(P.rod((-strut*.85, k, mid), (strut*.85, k, mid), strut*.16, STEEL, 10))
     m.join(P.box(strut*1.5, strut*.7, strut*.8, CAST, .01, (0, knee*strut*1.25, top)))
-    if brace:
-        a, b = np.array([0, math.copysign(strut*1.3, brace[0]), -body*.53]), np.array([0, brace[0], brace[1]])
-        c = a+(b-a)*.55+np.array([0, 0, -.045])
-        for s in (-1, 1):
-            m.join(strap(a+[s*strut*.7, 0, 0], c+[s*strut*.45, 0, 0], .075, .06, .02, IVORY))
-        m.join(strap(c, b, .075, .07, .035, IVORY))
-        m.join(P.rod(c-[strut*.8, 0, 0], c+[strut*.8, 0, 0], .018, STEEL, 10))
-        # retraction jack beside it
-        o = np.array([strut*1.5, 0, 0])
-        e = a+(b-a)*.50+[0, 0, .10]
-        m.join(P.rod(a+o+[0, 0, .10], e+o, .018, CHROME, 12)).join(P.rod(e+o, b+o+[0, 0, .04], .034, DARK, 14))
     if fine():
         for s in (-1, 1):                                                 # brake hoses: down the leg, slack past the piston, to the brakes
             x = s*strut*1.36
@@ -145,6 +133,26 @@ def leg(length, r=.45, w=.32, strut=.10, track=.6, knee=1, wheels=2, brace=None)
 
 
 # ---------------------------------------------------------------- bay doors
+def leg_brace(ship, name, leg, length, strut, to):
+    """Brace and jack from halfway down a leg to `to`, (y, z) from its pivot, where they meet the bay.
+    They fold down along the leg as it goes up. As part of the leg they would swing through the roof of the bay."""
+    a, b = np.array([0, math.copysign(strut*1.3, to[0]), -length*.265]), np.array([0, to[0], to[1]])
+    part = ship.part(name, tuple(np.asarray(leg.pivot)+a), parent=leg.name)
+    fold = 90+math.degrees(math.atan2(b[2]-a[2], abs(b[1]-a[1])))
+    ship.moves(part, "gear", turn=math.copysign(fold, to[0]), axis="x", start=.25, end=.9, rest=1)
+    if not fine():                                                         # too thin to see from afar
+        return
+    b, a = b-a, a*0
+    c = b*.55+np.array([0, 0, -.045])
+    for s in (-1, 1):
+        part.join(strap(a+[s*strut*.7, 0, 0], c+[s*strut*.45, 0, 0], .075, .06, .02, IVORY))
+    part.join(strap(c, b, .075, .07, .035, IVORY))
+    part.join(P.rod(c-[strut*.8, 0, 0], c+[strut*.8, 0, 0], .018, STEEL, 10))
+    o = np.array([strut*1.5, 0, 0])                                        # retraction jack beside it
+    e = b*.50+[0, 0, .10]
+    part.join(P.rod(a+o+[0, 0, .10], e+o, .018, CHROME, 12)).join(P.rod(e+o, b+o+[0, 0, .04], .034, DARK, 14))
+
+
 def door_arms(length, reach, n=3, thick=.05, mat=IVORY):
     """Gooseneck hinges and a push rod for a bay door. The hinge line is Y at the origin, the door reaches to +X with its inside facing +Z."""
     m = Mesh()
