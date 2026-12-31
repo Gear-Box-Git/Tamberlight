@@ -255,3 +255,31 @@ fn the_largest_base_can_be_put_up_and_walked_in() {
     println!("a person's tick among it takes {among:?}, and by one module {alone:?}");
     assert!(modules.len() > 75 && w.who.pos.is_finite() && can_move(&w));
 }
+
+#[test]
+fn shut_rooms_keep_people_in_and_out() {
+    let (world, mut through) = (World::tamber(), vec![]);
+    for (kind, w, d) in [("tent", 1, 1), ("living", 1, 3), ("store", 2, 3), ("workshop", 2, 3), ("greenhouse", 2, 4), ("rover_bay", 2, 3)] {
+        let modules = [part(1, kind, 7, 6, 0, 1)];
+        let doors = put_up(&world, &modules);
+        let (place, pose) = (&doors.1[0].built.place, doors.1[0].built.pose);
+        let room = place.volumes.iter().find(|v| v.kind == "room").unwrap();
+        for k in 0..16 {
+            let way = DQuat::from_rotation_y(f64::from(k) * 0.3927) * DVec3::Z;
+            let far = f64::from(w.max(d)) * 5.0;
+            for out in [true, false] {
+                let (from, to) = (room.at.with_y(0.1), room.at + way * far);
+                let mut who = Walk::new(&modules, -30.0, -30.0);
+                // Starting outside, from a height where the middle of the wall is, on whatever is there.
+                let from = if out { from + way * 0.3 } else { to.with_y(0.1) };
+                who.who.pos = pose.pos + pose.rot * from;
+                let to = if out { to } else { room.at };
+                who.walk(to.x, to.z);
+                if base::outside(who.at(), place) == out {
+                    through.push(format!("{kind} {} at {:.0} degrees: {:.1}", if out { "out" } else { "in" }, f64::from(k) * 22.5, who.at()));
+                }
+            }
+        }
+    }
+    assert!(through.is_empty(), "{} through a wall:\n{}", through.len(), through.join("\n"));
+}

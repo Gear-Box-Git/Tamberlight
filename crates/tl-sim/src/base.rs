@@ -111,7 +111,7 @@ pub fn in_the_way(m: &ModuleLook, at: DVec3, radius: f64) -> bool {
 
 /// Whether someone with their feet at `at`, in the base's axes, is in none of its rooms.
 pub fn outside(at: DVec3, place: &Place) -> bool {
-    let at = at + DVec3::Y;
+    let at = at + DVec3::Y * 0.3;
     !place.volumes.iter().any(|v| v.kind == "room" && (at - v.at).abs().cmple(v.half).all())
 }
 
