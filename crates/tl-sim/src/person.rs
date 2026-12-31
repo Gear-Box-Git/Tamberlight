@@ -76,7 +76,27 @@ pub fn step_person(s: &mut FootState, input: &FootInput, around: &Around) {
         around.settle_frame(s);
     }
     let Some(space) = around.near(s) else { return };
+    let was = s.pos;
     tl_foot::step(s, input, &space, TICK_DT);
+    if !matches!(s.frame, FrameId::Interior(_)) && s.climb.is_none() && s.pos.distance_squared(was) < 1e-8 {
+        climb_out(s, &space);
+    }
+}
+
+/// Puts someone on top of a floor that was built through them, with too little room under it to crouch.
+/// Never in a ship, where the next deck up may be the hull.
+fn climb_out(s: &mut FootState, space: &Space) {
+    let up = s.up();
+    if space.push_out(s.capsule(), s.centre(), up).length() < OVERLAP {
+        return;
+    }
+    let low = Capsule { height: FootState::CROUCH_HEIGHT, ..s.capsule() };
+    let middle = up * (low.height * 0.5);
+    let above = (1..=24).map(|k| s.pos + up * (0.125 * f64::from(k)));
+    let clear = |at: &DVec3| space.push_out(low, *at + middle, up).length() < 1e-3 && space.ray(*at + middle, up * -(low.height * 0.5 + 0.3)).is_some();
+    if let Some(at) = above.into_iter().find(clear) {
+        (s.pos, s.height) = (at, low.height);
+    }
 }
 
 /// Gets someone out of their seat: back to where they sat down from if they came on foot, else to the nearest place they can stand and walk away from: ahead,
