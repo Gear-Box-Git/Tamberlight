@@ -1,7 +1,7 @@
 //! Raiders that players take hold of. From then on she is flown, walked about in and mended like a
 //! player's ship, by whoever has her.
 
-use crate::{Combat, To};
+use crate::{raiders::culprits, Combat, Happened, To};
 use tl_core::{msg::Refusal, EntityId};
 use tl_flight::ShipState;
 use tl_systems::Status;
@@ -19,11 +19,12 @@ pub struct Prize {
 }
 
 impl Combat {
-    /// Whether this is a raider that has been beaten and lies still, so that she can be clamped on to.
+    /// Whether this is a raider that lies dead in space, or has nobody left to fly her, so that she can be
+    /// clamped on to.
     pub fn may_board(&self, id: EntityId) -> Result<&ShipState, Refusal> {
         let h = self.ships.get(&id).ok_or(Refusal::Gone)?;
         let npc = h.npc.as_ref().filter(|_| h.raider()).ok_or(Refusal::Invalid)?;
-        if npc.beaten && h.status() == Status::Disabled || !npc.crew.alive() { Ok(&npc.state) } else { Err(Refusal::NotAllowed) }
+        if h.status() == Status::Disabled || !npc.crew.alive() && h.status() == Status::Working { Ok(&npc.state) } else { Err(Refusal::NotAllowed) }
     }
 
     /// Hands a beaten raider over. Her damage stays. The server has to have a ship with her id by the
@@ -34,6 +35,10 @@ impl Combat {
         let npc = h.npc.take().ok_or(Refusal::Invalid)?;
         let crew = h.sys.people.iter().filter(|p| p.able).count();
         (h.prize, h.target, h.down) = (true, None, true);
+        // Whoever stopped her is paid now if nobody has been yet.
+        if !npc.beaten {
+            self.happened.push(Happened::Beaten { ship: id, model: h.model.clone(), bounty: npc.kind.bounty, by: culprits(h), tag: npc.tag });
+        }
         h.hurt_by.clear();
         let prize = Prize { name: h.name.clone(), model: h.model.clone(), state: npc.state, crew, bounty: npc.kind.bounty };
         self.out.extend(self.introduce(id).map(|t| (To::Seers(id), t)));

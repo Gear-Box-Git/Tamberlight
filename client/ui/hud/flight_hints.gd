@@ -28,6 +28,9 @@ static func of(s: UiState, c: UiControls) -> Array:
 		return []
 	if s.ship.get("hull") != null and s.ship["hull"] <= 0.0:
 		return [_hint("tower", "Call for a tow")]
+	match s.combat.get("clamp"):
+		"ready": return [_hint("missile", "Clamp on to her")]
+		"held": return [_hint("missile", "Let go of her")]
 	if s.landing.get("state", "") == "cleared":
 		return _leaving(s, c) if s.landing.get("leaving", false) else _landing(s, c)
 	if s.wick.get("state", "") != "" and not s.wick.get("trouble", "") in ["", "too_fast"]:

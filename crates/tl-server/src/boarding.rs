@@ -166,7 +166,7 @@ impl<S: Storage> Game<S> {
     /// What anybody who sees a ship should know of her, if she is a prize.
     pub(super) fn prize_news(&self, id: EntityId) -> Option<Tell> {
         let p = self.prizes.get(&id)?;
-        Some(Tell::Prize { ship: id, held: p.hold.as_ref().map(|h| h.by), taken: p.taken })
+        Some(Tell::Prize { ship: id, held: p.hold.as_ref().map(|h| h.by), taken: p.taken, locked: self.crew_fights(id) })
     }
 
     /// Where any ship is. For tests and moderators' tools.
@@ -203,9 +203,10 @@ impl<S: Storage> Game<S> {
     }
 
     /// Her crew are dead, out cold, or have given up.
-    pub fn beat_crew(&mut self, id: EntityId) {
+    pub(super) fn beat_crew(&mut self, id: EntityId) {
         if let Some(p) = self.prizes.get_mut(&id) {
             p.crew = 0;
+            self.tell_prize(id);
         }
     }
 
@@ -234,11 +235,13 @@ impl<S: Storage> Game<S> {
                         news.push((*id, GameEvent::PointChanged { target: *id, point: format!("cut_{name}"), open: cut.done as f32 }));
                     }
                 }
-                if let Some(s) = self.ships.get_mut(id).filter(|_| cut.done >= 1.0) {
-                    s.air.forget(name);
-                    if s.doors.heading(name) < 1.0 {
+                if cut.done >= 1.0 && self.ships[id].doors.heading(name) < 1.0 {
+                    let was = self.ship_doors(*id);
+                    if let Some(s) = self.ships.get_mut(id) {
+                        s.air.forget(name);
                         s.doors.set(name, true);
                     }
+                    self.tell_ship_doors(*id, was);
                 }
             }
         }
@@ -329,6 +332,10 @@ impl<S: Storage> Game<S> {
             let there = self.in_system(&self.ships[&id].state.pose);
             let inside = |f: FrameId| f == FrameId::Interior(id) || f == FrameId::Beside(id);
             let used = self.people.values().any(|p| inside(p.foot.frame));
+            // Nobody can be fought on foot in here yet, so her crew give up to the first who gets in.
+            if self.crew_fights(id) && self.people.values().any(|p| p.foot.frame == FrameId::Interior(id)) {
+                self.beat_crew(id);
+            }
             let near = used || self.people.values().any(|p| self.in_system(&p.pose()).distance(there) < ABOUT);
             let tick = self.tick;
             let Some(p) = self.prizes.get_mut(&id) else { continue };
