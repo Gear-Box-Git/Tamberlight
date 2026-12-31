@@ -109,7 +109,7 @@ const VANTRY_LOW: f64 = -10.0;
 const VANTRY_REACH: f64 = 250.0;
 /// Typed in chat, for a ship that is stuck.
 const TOW_WORD: &str = "/tow";
-/// Each accepted job adds to the save for good, so they are limited: this many a minute.
+/// Each accepted job and paid tow adds to the save for good, so they are limited: this many a minute.
 const JOB_CALLS: usize = 12;
 
 /// Where someone starts the first time they join.
@@ -1293,6 +1293,16 @@ impl<S: Storage> Game<S> {
         result
     }
 
+    /// Takes the price of a tow, or what there is of it. Someone with nothing leaves nothing in the save.
+    fn fee(&mut self, who: AccountId, what: &str) {
+        if self.jobs.ledger().credits(who) == 0 {
+            return;
+        }
+        if let Err(e) = self.jobs.fine(Ctx::new(TxId(rand::random()), self.now), who, TOW_FEE) {
+            log(what, e);
+        }
+    }
+
     fn job_call(&mut self, who: AccountId) -> Result<(), Refusal> {
         let tick = self.tick;
         let calls = &mut self.people.get_mut(&who).ok_or(Refusal::Gone)?.job_calls;
@@ -1530,6 +1540,8 @@ impl<S: Storage> Game<S> {
         if s.lent {
             return Err(Refusal::NotAllowed); // another can be borrowed where they stand
         }
+        self.job_call(who)?;
+        let s = self.ships.get(&id).ok_or(Refusal::Gone)?;
         let (item, model, was_at) = (s.item, s.model.clone(), s.at);
         let spec = &self.specs[&model];
         let near = self.nearest_port(&s.state.pose).filter(|n| n.1 < TOW_NEAR).map(|n| n.0);
@@ -1564,9 +1576,7 @@ impl<S: Storage> Game<S> {
         (s.excused, s.waiting) = (false, None);
         // Moved first and paid for after: a server that dies between the two costs nobody anything.
         self.record_place(id, pad.map(|_| station));
-        if let Err(e) = self.jobs.fine(Ctx::new(TxId(rand::random()), self.now), who, TOW_FEE) {
-            log("tow fee", e);
-        }
+        self.fee(who, "tow fee");
         if let Some(pad) = pad {
             self.stations[station].park(item, pad);
             self.main_door(station, pad, false);

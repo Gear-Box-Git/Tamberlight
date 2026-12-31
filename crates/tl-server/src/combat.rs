@@ -85,6 +85,9 @@ impl<S: Storage> Game<S> {
         if matches!(ask, Ask::Repair | Ask::Tow) && !self.may_take(owner, who) {
             return Err(Refusal::NotAllowed);
         }
+        if matches!(ask, Ask::Tow) {
+            self.job_call(who)?;
+        }
         let combat = self.combat.as_mut().ok_or(Refusal::Invalid)?;
         let me = &self.people[&who];
         match combat.ask(ship, me.id, ask)? {
@@ -102,7 +105,10 @@ impl<S: Storage> Game<S> {
             Some(Bill::Tow { price, .. }) => {
                 // Moved first: a server that dies in between has towed for nothing, not charged for it.
                 self.bring_home(ship);
-                self.charge(who, tx, price, Vec::new()).map(|_| ())
+                if self.jobs.ledger().credits(who) > 0 {
+                    self.charge(who, tx, price, Vec::new())?;
+                }
+                Ok(())
             }
         }
     }
