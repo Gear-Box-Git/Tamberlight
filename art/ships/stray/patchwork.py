@@ -1828,7 +1828,7 @@ def _works(kind, W, D, H, seed):
         for k in range(rows):
             m.join(P.rod((-W/2+q, 0, H*(k+.7)/(rows+.4)), (W/2-q, 0, H*(k+.7)/(rows+.4)), .013, COPPER, 8))
         for x in np.arange(-W/2+2*q+.05, W/2-2*q-.04, (.030, .05, .13)[int(LEAN)]):
-            m.join(P.box(.0035, D*.62, H*.84, pal("#A9A7A0", .35, .8), 0, (x, 0, H*.5)))
+            m.join(P.box(.0035 if LEAN < 2 else .012, D*.62, H*.84, pal("#A9A7A0", .35, .8), 0, (x, 0, H*.5)))
     elif kind == "coil":                                      # field coils on ribbed insulators
         k = max(2, int(W/(.30 if LEAN < 2 else .55)))
         q = min(W/k*.36, D*.44)
