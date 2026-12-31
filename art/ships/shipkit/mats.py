@@ -33,6 +33,12 @@ TILE = {
     "slats":    ("#50291B", .42, 0, 0.6, "ribs"),     # upright walnut battens
     "rug":      ("#38433F", .95, 0, 1.6, "rings"),    # dark carpet with thin copper rings
     "plate":    ("#9A8A5C", .60, .3, 1.5, "plates"),   # bolted plate for heavy makers
+    "armour":     ("#8C8E90", .52, .25, 4.0, "plates"), # Ostrell: 2 m bolted armour, for ships too big to paint
+    "armourdark": ("#6F7274", .55, .25, 4.0, "plates"),
+    "armourbelly":("#2F3133", .70, .10, 4.0, "plates"),
+    "panelgrey":  ("#A2A5A3", .58, .1, 1.4, "plates"),  # Ostrell: inside wall panel
+    "sage":       ("#838D82", .55, .1, 1.0, "cloud"),   # Ostrell: grey-green lockers
+    "deckdark":   ("#36393B", .62, .2, 1.6, "deck"),    # Ostrell: dark floor plates
     "bone":     ("#B4AF9C", .62, 0, 1.2, "cells"),     # grown ceramic: ribs, arches, frames
     "grown":    ("#56605E", .50, 0, 1.6, "cells"),     # darker grown wall between ribs
     "resin":    ("#5B6062", .32, 0, 2.4, "cells"),     # smooth grown floor
