@@ -3,6 +3,8 @@ Colours are paint targets from docs/STYLE_GUIDE.md. Add here rather than inventi
 
 
 def _m(color, rough=0.6, metal=0.0, tex=None, tile=2.0, emit=0.0, **k):
+    if tex == "metal_paint":  # paint and steel are smooth: at full strength the bumps read as concrete up close
+        k.setdefault("bump", 0.3)
     return {"color": color, "rough": rough, "metal": metal, "tex": tex, "tile": tile, "emit": emit, **k}
 
 
@@ -33,14 +35,14 @@ MATERIALS = {
     "rubber": _m("#1D1D1E", 0.85),
     "plastic_orange": _m("#C8552A", 0.45),
     "grating": _m("#55585A", 0.6, 0.6, "grating", 1.0, cut=True),
-    "hangar_panel": _m("#B4B8BA", 0.55, 0.0, "metal_paint", 3.2),
-    "blanket_blue": _m("#4B6076", 0.95, 0.0, "cloth", 1.0),
-    "linen": _m("#C9C0AF", 0.95, 0.0, "cloth", 1.0, double=True),
+    "hangar_panel": _m("#AEB3B5", 0.6, 0.0, "metal_paint", 3.2),
+    "blanket_blue": _m("#4B6076", 0.95, 0.0, "cloth", 0.6),
+    "linen": _m("#C9C0AF", 0.95, 0.0, "cloth", 0.6, double=True),
     # ground and building
-    "floor_polished": _m("#6A6A69", 0.75, 0.0, "damp_concrete", 12.0, bump=0.3),
+    "floor_polished": _m("#626261", 0.75, 0.0, "damp_concrete", 12.0, bump=0.3, spec=1.0),
     "concrete": _m("#8E8A84", 0.85, 0.0, "concrete", 4.0),
-    "apron": _m("#6E6A64", 0.8, 0.0, "damp_slab", 14.0),
-    "pad_slab": _m("#6E6A64", 0.75, 0.0, "damp_slab", 24.0),
+    "apron": _m("#6E6A64", 0.8, 0.0, "damp_slab", 14.0, spec=1.0),
+    "pad_slab": _m("#6E6A64", 0.75, 0.0, "damp_slab", 24.0, spec=1.0),
     "cliff": _m("#A8714F", 0.95, 0.0, "rock", 60.0),
     "terrazzo": _m("#C9C3BB", 0.3, 0.0, "terrazzo", 2.0),
     "timber": _m("#7A5C43", 0.6, 0.0, "wood", 1.5),
@@ -52,15 +54,31 @@ MATERIALS = {
     "brick": _m("#8D6853", 0.9, 0.0, "brick", 1.6),
     "brick_dark": _m("#664A3D", 0.9, 0.0, "brick", 1.6),
     "flagstone": _m("#5C5148", 0.6, 0.0, "flagstone", 4.0),
-    "flagstone_wet": _m("#5C5148", 0.34, 0.0, "flagstone", 4.0),
+    "flagstone_wet": _m("#5C5148", 0.34, 0.0, "flagstone", 4.0, spec=1.0),
     "rock": _m("#A8714F", 0.95, 0.0, "rock", 14.0),
     "tile_white": _m("#D6D8D4", 0.25, 0.0, "tile", 1.2),
     # soft
-    "cloth": _m("#FFFFFF", 0.95, 0.0, "cloth", 1.0, double=True),
-    "leather": _m("#5A3A28", 0.6, 0.0, "cloth", 0.7),
+    "cloth": _m("#FFFFFF", 0.95, 0.0, "cloth", 0.6, double=True),
+    "leather": _m("#6B452F", 0.5, 0.0, "hide", 0.5),
+    # clothes and boots borrowed from the people (kit/borrow.py) keep the relief of their own textures; the colour is baked in
+    "work_cloth": _m("#FFFFFF", 1.0, maps="work", double=True),
+    "work_boot": _m("#FFFFFF", 1.0, maps="work"),
     "foliage": _m("#4A6138", 0.8, double=True),
     "clay": _m("#9A7F66", 0.9, 0.0, "concrete", 1.0),
     "skin_fruit": _m("#FFFFFF", 0.5),
+    "satin": _m("#D3CCC0", 0.42),   # sprayed fronts: cupboards, doors, wall linings of a home
+    # for things held in the hand or looked at up close: no texture, coloured with `color=` on each shape
+    "enamel": _m("#FFFFFF", 0.28),
+    "plastic": _m("#FFFFFF", 0.5),
+    "steel_clean": _m("#C9CCCE", 0.3, 1.0),
+    "steel_satin": _m("#A3A7A9", 0.45, 0.9),
+    "paper": _m("#FFFFFF", 0.92),
+    "leaf": _m("#5B7F45", 0.5, double=True),
+    "glass_clear": _m("#DCE8E5", 0.05, 0.0, alpha=0.2),
+    # screens: a dim page, and what is written on it. See kit/screens.py
+    "screen_page": _m("#0C2226", 0.2, emit=0.7),
+    "screen_ink": _m("#A6E9DC", 0.4, emit=1.1),
+    "screen_mark": _m("#FFB45A", 0.4, emit=1.2),
     # glass and light
     "glass": _m("#20282B", 0.06, 0.0, alpha=0.25),
     "glass_dark": _m("#0C1012", 0.08, 0.3),
@@ -83,8 +101,17 @@ def linear(h):
     return [round((int(h[i:i + 2], 16) / 255) ** 2.2, 4) for i in (0, 2, 4)]
 
 
+def spec(name):
+    """What a material is like. Printed paper is "print_<set>" and "print_shadow"; the game makes those (PrintPaper)."""
+    if name == "print_shadow":
+        return _m("#000000", 1.0, alpha=0.4)
+    if name.startswith("print_"):
+        return _m("#DAD4C5", 0.9)
+    return MATERIALS[name]
+
+
 def fallback(name):
-    m = MATERIALS[name]
+    m = spec(name)
     d = {"name": name, "pbrMetallicRoughness": {
         "baseColorFactor": linear(m["color"]) + [m.get("alpha", 1.0)],
         "metallicFactor": m["metal"], "roughnessFactor": m["rough"]}}

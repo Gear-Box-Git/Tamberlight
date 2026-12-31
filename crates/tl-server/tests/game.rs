@@ -258,6 +258,11 @@ fn the_tower_opens_the_hangar_and_a_restart_does_not_shut_it_on_the_ship() {
     leave_with_a_kill(2.0);
 }
 
+fn tower(told: &[ToClient]) -> Vec<TowerLine> {
+    let line = |m: &ToClient| if let ToClient::Event(GameEvent::Tower { line, .. }) = m { Some(*line) } else { None };
+    told.iter().filter_map(line).collect()
+}
+
 fn leave_with_a_kill(at: f64) {
     let disk = MemoryStorage::new();
     let mut game = open(&disk);
@@ -273,7 +278,17 @@ fn leave_with_a_kill(at: f64) {
     for leaf in 1..=5 {
         assert_eq!(heading(&told, hangar, &format!("door_main_{leaf}")), Some(1.0));
     }
-    fly(&mut game, 15 * 30, idle);
+    // Told to go only once the way out is fully open, and a little hop does not shut it again.
+    assert_eq!(tower(&told), []);
+    fly(&mut game, 30, PilotInput { lift_engines: true, translate: DVec3::Y * 0.1, ..idle });
+    assert!(!game.ship(item).unwrap().1.on_ground());
+    fly(&mut game, 12 * 30, idle);
+    assert_eq!(tower(&events(&mut game, ANN)), []);
+    fly(&mut game, 8 * 30, idle);
+    let told = events(&mut game, ANN);
+    assert_eq!(tower(&told), [TowerLine::Cleared { pad: 0 }]);
+    assert_eq!(heading(&told, hangar, "door_main_3"), None);
+    assert!(game.ship(item).unwrap().1.on_ground());
     let ahead = |g: &Game<MemoryStorage>| (g.ship(item).unwrap().1.pose.pos - pose.pos).dot(pose.forward());
     let up = |y| PilotInput { translate: DVec3::new(0.0, y, 0.0), lift_engines: true, ..idle };
     let on = |z: f64| PilotInput { translate: DVec3::NEG_Z * z, ..up(0.0) };
@@ -748,6 +763,115 @@ fn someone_pushed_out_of_a_ship_in_flight_is_brought_back_in() {
         (0..30 * 3).for_each(|_| game.step(|_, _| Control::None));
         assert_eq!(aboard(&game), flying, "outside a parked ship is a fine place to be");
     }
+}
+
+fn stand(game: &mut Game<MemoryStorage>, frame: FrameId, x: f64, y: f64, z: f64) {
+    game.move_person(ANN, Pose { frame, pos: DVec3::new(x, y, z), rot: DQuat::IDENTITY });
+}
+
+/// A wreck is towed from anywhere, from the seat or on foot, with whatever money there is.
+#[test]
+fn a_wreck_is_towed_home_with_everything_aboard() {
+    let disk = MemoryStorage::new();
+    let mut game = open(&disk);
+    game.join(ANN, "Ann").unwrap();
+    let offer = game.jobs().offers(ANN).into_iter().find(|o| o.def == "first_delivery").unwrap().id;
+    ask(&mut game, ANN, Action::AcceptJob { offer }).unwrap();
+    let (id, at) = game.crates().crates().map(|(id, c)| (id, c.pose)).next().unwrap();
+    let item = ship_of(&game, ANN);
+    let (ship, pad) = game.ship(item).map(|(id, s)| (id, s.pose)).unwrap();
+    let hold = FrameId::Interior(ship);
+    game.move_person(ANN, at);
+    ask(&mut game, ANN, Action::PickUp { item: id }).unwrap();
+    stand(&mut game, hold, 1.0, -2.05, -1.8);
+    let bay = Pose { frame: hold, pos: DVec3::new(1.5, -1.5, -1.8), rot: DQuat::IDENTITY };
+    ask(&mut game, ANN, Action::Place { pose: bay, strap: true }).unwrap();
+    let jobs = game.jobs().jobs_of(ANN).count();
+    let packed = game.crates().crates().next().unwrap().1.pose.pos;
+
+    // Adrift far from anything, out of fuel. An old save keeps such a ship just as it was.
+    let far = Pose { frame: FrameId::Body(body::CORRIN), pos: DVec3::new(0.0, 0.0, 5e6), rot: DQuat::IDENTITY };
+    let wreck = |game: &mut Game<MemoryStorage>, pose: Pose| {
+        let s = game.ship_mut(item).unwrap();
+        (s.pose, s.hull, s.fuel) = (pose, 0.0, 0.0);
+        fly(game, 30, PilotInput::default());
+        assert!(game.ship(item).unwrap().1.faults.engines_dead);
+    };
+    wreck(&mut game, far);
+    game.save();
+    let mut game = open(&disk);
+    game.join(ANN, "Ann").unwrap();
+    assert_eq!(game.ship(item).unwrap().1.hull, 0.0);
+    let before = game.jobs().ledger().credits(ANN);
+    events(&mut game, ANN);
+    ask(&mut game, ANN, Action::HailTower { station: body::VANTRY }).unwrap();
+    assert_eq!(tower(&events(&mut game, ANN)), [TowerLine::Landed]);
+    assert_eq!(game.jobs().ledger().credits(ANN), before - 150);
+
+    // Killed the moment after, it is still there.
+    let mut game = open(&disk);
+    game.join(ANN, "Ann").unwrap();
+    fly(&mut game, 60, PilotInput { gear_down: true, ..Default::default() });
+    let (now, s) = game.ship(item).unwrap();
+    assert!(s.pose.pos.distance(pad.pos) < 1.0 && s.on_ground(), "at {:?} not {pad:?}, down {}, gear {}", s.pose, s.on_ground(), s.visible.gear);
+    assert!(s.hull >= 0.5 && s.fuel > 0.0 && s.faults == Default::default());
+    let c = game.crates().crates().next().unwrap().1;
+    assert!(c.strapped && c.pose.frame == FrameId::Interior(now) && c.pose.pos == packed);
+    assert_eq!(game.jobs().jobs_of(ANN).count(), jobs);
+
+    // Wrecked where it stands, with the owner outside it and not a credit left.
+    let place = game.ship(item).unwrap().1.pose;
+    wreck(&mut game, place);
+    while game.jobs().ledger().credits(ANN) > 0 {
+        ask(&mut game, ANN, Action::HailTower { station: body::CORRIN }).unwrap();
+        wreck(&mut game, place);
+    }
+    stand(&mut game, FrameId::Body(body::VANTRY), 71.6, 0.3, 6.0);
+    ask(&mut game, ANN, Action::HailTower { station: body::CORRIN }).unwrap();
+    assert_eq!(game.jobs().ledger().credits(ANN), 0);
+    let s = game.ship(item).unwrap().1;
+    assert!(s.hull >= 0.5 && s.pose.pos.distance(pad.pos) < 1.0);
+}
+
+#[test]
+fn a_stuck_ship_is_towed_when_asked_in_chat_but_a_flying_one_is_not() {
+    let mut game = open(&MemoryStorage::new());
+    game.join(ANN, "Ann").unwrap();
+    game.join(BOB, "Bob").unwrap();
+    let (anns, bobs) = (ship_of(&game, ANN), ship_of(&game, BOB));
+    let pad = game.ship(anns).unwrap().1.pose;
+    let tow = |g: &mut Game<MemoryStorage>, who| ask(g, who, Action::Say { channel: Channel::Nearby, text: "/tow".into() });
+
+    // Jammed in the doorway, 34 m from its pad.
+    let s = game.ship_mut(anns).unwrap();
+    s.pose.pos = pad.pos + pad.forward() * 34.0;
+    s.vel = Default::default();
+    events(&mut game, BOB);
+    tow(&mut game, ANN).unwrap();
+    let s = game.ship(anns).unwrap().1;
+    assert!(s.pose.pos.distance(pad.pos) < 1.0 && s.hull == 1.0);
+    // Nobody hears it said, and nobody else's ship moves.
+    assert!(!events(&mut game, BOB).iter().any(|m| matches!(m, ToClient::Event(GameEvent::Said { .. }))));
+
+    let s = game.ship_mut(bobs).unwrap();
+    s.pose.pos += s.pose.forward() * 900.0;
+    s.vel.linear = DVec3::X * 50.0;
+    let was = s.pose.pos;
+    assert_eq!(tow(&mut game, BOB), Err(Refusal::NotAllowed));
+    assert_eq!(game.ship(bobs).unwrap().1.pose.pos, was);
+    // Its own pad was not given away meanwhile to a wreck, and with every pad taken it waits outside.
+    let pads = tl_sim::pads(body::CORRIN);
+    let mut others: Vec<_> = (0..pads.len() as u64).map(|i| AccountId(100 + u128::from(i))).collect();
+    for who in &others {
+        let _ = game.join(*who, "Someone");
+    }
+    others.retain(|who| game.has(*who));
+    game.ship_mut(bobs).unwrap().hull = 0.0;
+    ask(&mut game, BOB, Action::HailTower { station: body::CORRIN }).unwrap();
+    let at = game.ship(bobs).unwrap().1.pose.pos;
+    let near = others.iter().chain([&ANN]).map(|w| game.ship(ship_of(&game, *w)).unwrap().1.pose.pos.distance(at)).fold(f64::MAX, f64::min);
+    assert!(near > 25.0, "put on top of another ship, {near} m");
+    assert!(game.ship(bobs).unwrap().1.hull >= 0.5);
 }
 
 #[test]

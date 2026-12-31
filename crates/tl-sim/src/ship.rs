@@ -21,7 +21,7 @@ pub(crate) fn step_with(ship: &mut ShipState, spec: &ShipSpec, world: &World, do
     env.ground = land_under(world, &ship.pose, tick);
     indoors(world, &ship.pose, &mut env, tick);
     inside(doors.1.iter().map(|s| &*s.built), world, &ship.pose, &mut env, tick);
-    let from = ship.pose.pos;
+    let from = ship.pose;
     let plotted = fly(ship, &env);
     stop_at_walls(world, doors, ship, from, spec, tick);
     let to = frame_for(world, &ship.pose, plotted || ship.burn.is_some(), tick);
@@ -228,5 +228,172 @@ mod tests {
             assert!(turned.distance(here.normal) < 1e-3, "{turned} {}", here.normal);
         }
         assert!(here.normal.y > 0.3);
+    }
+}
+
+/// Ships in and round a home hangar, flown badly.
+#[cfg(test)]
+mod hangar_tests {
+    use super::*;
+    use crate::scene::scene;
+    use glam::DQuat;
+    use tl_core::Tick;
+    use tl_world::body;
+
+    const OUT: DVec3 = DVec3::NEG_Z;
+
+    struct Yard {
+        world: World,
+        spec: ShipSpec,
+        doors: AllDoors,
+        home: Pose,
+        moving: bool,
+        tick: Tick,
+    }
+
+    /// The hangar with its door shut, just asked to open, or fully open.
+    fn yard(asked: bool, open: bool) -> Yard {
+        let mut doors = AllDoors::default();
+        let place = &scene()[0].place;
+        if asked {
+            doors.0[0].set(place, "door_main_1", true);
+        }
+        if open {
+            doors.0[0].put(place, "door_main_1", true);
+        }
+        Yard { world: World::tamber(), spec: ShipSpec::tern(), doors, home: crate::pads(body::CORRIN)[0], moving: asked, tick: Tick(0) }
+    }
+
+    impl Yard {
+        /// A Tern this far from the middle of the pad, turned this much, in the hangar's axes.
+        fn tern(&self, at: DVec3, yaw: f64) -> ShipState {
+            let rot = self.home.rot * DQuat::from_rotation_y(yaw);
+            ShipState::new(Pose { pos: self.home.pos + self.home.rot * at, rot, ..self.home }, &self.spec)
+        }
+        fn at(&self, s: &ShipState) -> DVec3 {
+            self.home.rot.inverse() * (s.pose.pos - self.home.pos)
+        }
+        /// Pushes one way in the hangar's axes.
+        fn fly(&mut self, s: &mut ShipState, way: DVec3, throttle: f64, seconds: f64) {
+            for _ in 0..(seconds / TICK_DT) as u32 {
+                let translate = s.pose.rot.inverse() * self.home.rot * way;
+                self.steer(s, &PilotInput { translate, throttle, ..PilotInput::default() });
+            }
+        }
+        fn steer(&mut self, s: &mut ShipState, i: &PilotInput) {
+            self.tick.0 += 1;
+            if self.moving {
+                self.doors.0[0].step(&scene()[0].place, TICK_DT, |_| false);
+            }
+            let i = PilotInput { gear_down: true, lift_engines: true, ..*i };
+            step_ship(s, &i, &self.spec, &self.world, &self.doors, self.tick);
+        }
+    }
+
+    /// Stephen flew at the door while it was still opening, and four bumps wrecked his ship.
+    #[test]
+    fn a_beginner_who_flies_at_the_door_only_scrapes_the_ship() {
+        for (what, asked, way, throttle) in [
+            ("door still opening", true, OUT, 0.0),
+            ("main engine, door still opening", true, OUT, 1.0),
+            ("door shut", false, OUT, 0.0),
+            ("main engine, door shut", false, OUT, 1.0),
+            ("into the roof", false, DVec3::Y, 0.0),
+            ("into the side", false, DVec3::X, 0.0),
+        ] {
+            let mut y = yard(asked, false);
+            let mut s = y.tern(DVec3::Y * 8.0, 0.0);
+            y.fly(&mut s, way, throttle, 8.0);
+            assert!(s.hull > 0.7, "{what}: hull {}", s.hull);
+        }
+    }
+
+    #[test]
+    fn a_ship_that_rose_too_little_or_too_much_still_gets_out() {
+        for up in [0.2, 0.5, 0.8, 1.2, 2.0] {
+            let mut y = yard(false, true);
+            let mut s = y.tern(DVec3::Y * (y.spec.standing_height() - 0.05), 0.0);
+            y.fly(&mut s, DVec3::ZERO, 0.0, 1.0);
+            y.fly(&mut s, DVec3::Y, 0.0, up);
+            y.fly(&mut s, OUT, 0.0, 14.0);
+            assert!(y.at(&s).z < -80.0 && s.hull > 0.95, "rose for {up} s: at {}, hull {}", y.at(&s), s.hull);
+        }
+    }
+
+    #[test]
+    fn sliding_along_a_wall_and_leaning_on_it_costs_next_to_nothing() {
+        let mut y = yard(false, false);
+        let mut s = y.tern(DVec3::Y * 8.0, 0.0);
+        s.vel.linear += y.home.rot * DVec3::new(10.0, 0.0, -3.0);
+        y.fly(&mut s, DVec3::X, 0.0, 10.0);
+        assert!(s.hull > 0.95, "hull {}", s.hull);
+        let was = s.hull;
+        y.fly(&mut s, DVec3::X, 0.0, 10.0);
+        assert!(s.hull > was - 0.001, "leaning on it took {}", was - s.hull);
+        let at = y.at(&s);
+        y.fly(&mut s, DVec3::NEG_X, 0.0, 3.0);
+        assert!(y.at(&s).distance(at) > 5.0, "cannot back away");
+    }
+
+    #[test]
+    fn a_ship_off_centre_and_turned_gets_out_or_can_back_away() {
+        std::thread::scope(|all| {
+            for yaw in [-20.0f64, 0.0, 10.0, 30.0] {
+                all.spawn(move || {
+                    for x in [-8.0, -4.0, 0.0, 4.0, 8.0] {
+                        let mut y = yard(false, true);
+                        let mut s = y.tern(DVec3::new(x, 8.0, 0.0), yaw.to_radians());
+                        y.fly(&mut s, OUT * 0.6, 0.0, 10.0);
+                        let at = y.at(&s);
+                        assert!(s.hull > 0.9, "{x} m off, {yaw} degrees: hull {}", s.hull);
+                        if at.z > -80.0 {
+                            y.fly(&mut s, DVec3::Z, 0.0, 6.0);
+                            let back = y.at(&s).z - at.z;
+                            assert!(back > 5.0, "{x} m off, {yaw} degrees: stuck at {at}, backed {back} m");
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    #[test]
+    fn a_ship_shoved_about_in_the_doorway_is_not_wrecked_and_hardly_ever_wedged() {
+        // A ship 40 m long can jam itself across a 33 m doorway. That is what `/tow` is for.
+        let wedged: usize = std::thread::scope(|all| {
+            let parts: Vec<_> = (0..4u64).map(|part| {
+                all.spawn(move || {
+                    let mut wedged = 0;
+                    let mut seed = part + 7;
+                    let mut roll = || {
+                        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                        (seed >> 33) as f64 / (1u64 << 31) as f64 * 2.0 - 1.0
+                    };
+                    for run in 0..8 {
+                        let mut y = yard(false, true);
+                        let mut s = y.tern(DVec3::new(roll() * 4.0, 8.0, -15.0 + roll() * 5.0), roll() * 0.3);
+                        for _ in 0..8 {
+                            let translate = DVec3::new(roll(), roll() * 0.5, roll());
+                            let i = PilotInput { translate, rotate: DVec3::new(roll() * 0.4, roll(), roll() * 0.3), ..PilotInput::default() };
+                            for _ in 0..60 {
+                                y.steer(&mut s, &i);
+                            }
+                        }
+                        assert!(s.hull > 0.2, "{part}.{run}: hull {}", s.hull);
+                        let at = y.at(&s);
+                        let best = [DVec3::Z, OUT, DVec3::X, DVec3::NEG_X, DVec3::Y].into_iter().map(|way| {
+                            let mut s = s.clone();
+                            y.fly(&mut s, way, 0.0, 6.0);
+                            y.at(&s).distance(at)
+                        });
+                        let best = best.fold(0.0, f64::max);
+                        wedged += usize::from(best < 5.0);
+                    }
+                    wedged
+                })
+            }).collect();
+            parts.into_iter().map(|p| p.join().unwrap()).sum()
+        });
+        assert!(wedged <= 1, "{wedged} of 32 wedged");
     }
 }

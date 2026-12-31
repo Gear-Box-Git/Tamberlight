@@ -58,6 +58,13 @@ static func fill(s: UiState, scene := "foot") -> void:
 			s.ship.merge({"mode": "Work", "speed": 312.0, "height": null, "path": Vector2(4, 1), "panels": 1.0}, true)
 
 
+
+## A crossing with the Wick drive, `warmed` of the way through its minute. In the shape of tl-client's pilot.rs.
+static func wick(warmed := 0.0, trouble := "") -> Dictionary:
+	return {"glass": 92.0 - 28.0 * warmed, "glass_max": 120.0, "rest_s": 0.0, "dark_s": 0.0, "warm_s": 60.0, "trouble": trouble, "to": "Oru",
+		"distance": 9.2e7, "cost": 28.0, "warmed": warmed, "off_line": 0.2 if warmed > 0.2 else 14.0, "state": "warming" if warmed > 0.0 else "align"}
+
+
 ## In the shape that crates/tl-client/src/deals.rs makes. Prices are the opening ones.
 static func deals() -> Dictionary:
 	var shelf := func(good: String, name: String, stock: int, here: int, there: Variant) -> Dictionary:

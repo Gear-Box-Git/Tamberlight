@@ -2,7 +2,7 @@
 
 use glam::{DQuat, DVec3};
 use std::{collections::HashMap, path::Path};
-use tl_core::{msg::*, person::ToolHead, AccountId, Pose, TxId};
+use tl_core::{msg::*, person::ToolHead, ship::{FlightMode, PilotInput}, AccountId, FrameId, Pose, TxId};
 use tl_flight::ShipSpec;
 use tl_foot::FootInput;
 use tl_jobs::{marks::{By, Mark}, Content, Fact};
@@ -73,7 +73,7 @@ fn every_point_is_in_the_clear() {
 #[test]
 fn a_race_counts_gates_in_order_and_pays_by_the_clock() {
     let def = "racing_round_the_ring";
-    for (seconds, percent) in [(100, 100), (200, 85), (1_000, 50)] {
+    for (seconds, percent) in [(70, 100), (100, 85), (1_000, 50)] {
         let disk = MemoryStorage::new();
         let mut g = open(&disk, 1_000);
         g.join(ANN, "Ann").unwrap();
@@ -195,4 +195,51 @@ fn work_with_the_hand_tool_is_done_point_by_point() {
         played += 1;
     }
     assert!(played >= 7);
+}
+
+/// Every course flown on the ship's own controls by a careful pilot who uses only the small engines,
+/// or the lift engines in air. They must get round without a scratch, for more than the least pay and
+/// less than the best.
+#[test]
+fn a_careful_pilot_gets_round_every_course() {
+    for (def, station) in [("racing_round_the_ring", "corrin"), ("racing_up_and_over", "corrin"), ("racing_down_the_canyon", "vantry"), ("surveying_the_ring_from_outside", "corrin"), ("fuel_skimming_a_breath_for_the_ring", "vantry")] {
+        let mut g = open(&MemoryStorage::new(), 1_000);
+        g.join(ANN, "Ann").unwrap();
+        g.step(|_, _| Control::None);
+        let job = accept(&mut g, def);
+        let ship = g.jobs().player(ANN).unwrap().first_ship;
+        g.tell_jobs(Fact::Left { ship, station });
+        let points = marks(def);
+        let first = points[0].pose();
+        let back = (first.pos - points[1].pose().pos).normalize() * 300.0;
+        let start = Pose { pos: first.pos + back.with_y(0.0), ..first };
+        let ground = station == "vantry";
+        let home = FrameId::Body(if ground { tl_world::body::ORU } else { tl_world::body::CORRIN });
+        let (start, _) = g.world.change_frame(&start, &Default::default(), home, g.tick()).unwrap();
+        let s = g.ship_mut(ship).unwrap();
+        (s.pose, s.vel, s.visible.gear) = (start, Default::default(), 0.0);
+        s.visible.mode = if ground { FlightMode::Air } else { FlightMode::Work };
+        let mut ticks = 0;
+        let mut clock = 0;
+        while let Some(j) = g.jobs().job(job) {
+            let Some((mark, n, _)) = tl_jobs::marks::next(&points, j.stage, j.count()) else { break };
+            clock += u32::from(n > 0);
+            let s = g.ship(ship).unwrap().1;
+            let (at, vel) = g.world.change_frame(&s.pose, &s.vel, first.frame, g.tick()).unwrap();
+            let to = mark.pose().pos - at.pos;
+            // Slow enough to stop at a point that has to be held.
+            let most = if mark.seconds > 0.0 { (to.length() * 0.12).min(40.0) } else { 45.0 };
+            let want = to.normalize_or_zero() * most - vel.linear;
+            let input = PilotInput { translate: (at.rot.inverse() * want * 0.5).clamp_length_max(1.0), mode: s.visible.mode, lift_engines: ground, ..Default::default() };
+            g.step(|_, _| Control::Pilot(input));
+            ticks += 1;
+            assert!(ticks < 30 * 900, "{def}: still at point {n}, {:.0} m away at {:.0} m/s", to.length(), vel.linear.length());
+        }
+        assert_eq!(g.ship(ship).unwrap().1.hull, 1.0, "{def}");
+        let seconds = clock / 30;
+        if let Some(score) = &g.jobs().content().jobs[def].score {
+            let percent = score.percent(Some(seconds));
+            assert!(percent > score.otherwise && percent < 100, "{def}: {seconds} s earns {percent} percent");
+        }
+    }
 }
