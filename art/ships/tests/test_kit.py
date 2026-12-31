@@ -128,7 +128,11 @@ class SampleShip(unittest.TestCase):
             next(e for e in d["engines"] if e["kind"] == "lift")["thrust"] = 3
         def ramp(d):
             d["solids"] = [s for s in d["solids"] if s["kind"] != "ramp"]
-        for change, says in ((block, "cannot walk"), (ramp, "cannot walk"), (lift, "off balance"),
+        def narrow(d):                      # a thin rail that leaves 0.56 m beside the store door's wall
+            w = [s for s in d["solids"] if s["kind"] == "rail"]
+            self.assertFalse(w)
+            d["solids"].append({"pos": [.4, 0, 1.5-.05-.56-.02], "half": [2, 1.2, .02], "quat": [0, 0, 0, 1], "kind": "rail", "door": None, "when": None})
+        for change, says in ((narrow, "cannot walk"), (block, "cannot walk"), (ramp, "cannot walk"), (lift, "off balance"),
                              (lambda d: d.update(length=14), "length"),
                              (lambda d: d["engines"][0].update(fires=[0, 0, -1]), "backwards"),
                              (lambda d: d["seats"][0].update(faces=[0, 0, 1]), "pilot must face"),

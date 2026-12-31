@@ -358,8 +358,10 @@ def dockside(k):
     n = np.array([0, math.sin(math.radians(-ang)), math.cos(math.radians(ang))])
     c = np.array([x, Y((a+b)/2), (LOW+UP)/2])
     ship.solid(tuple(c-n*.06), (1.0, L, .12), rot("x", ang), "ramp")
+    cut = .48
     for xr in (st["x1"]+.0, st["x0"]-.04):
-        ship.solid((xr+.02, c[1], c[2]+.50), (.04, L-.25, .62), rot("x", ang), "rail")
+        # ends level with the rail you see, so there is room to turn between it and the bulkhead
+        ship.solid((xr+.02, c[1]-cut/2*(a-b)/L, c[2]+.50+cut/2*rise/L), (.04, L-.25-cut, .62), rot("x", ang), "rail")
     # cupboards under the stair
     xi = -st["x1"]+.03
     k.fit(-1, xi, 27.56, 28.95, LOW, LOW+.98, CREAM)
