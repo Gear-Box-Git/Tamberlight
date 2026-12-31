@@ -1,0 +1,116 @@
+class_name UiSpeech
+extends VBoxContainer
+## Subtitles, typed messages and sound descriptions, top left, name in bold.
+
+const MOST := 5
+
+var state: UiState
+## Over a menu the plate is always there.
+var over_menu := false:
+	set(v):
+		if v != over_menu:
+			over_menu = v
+			restyle()
+
+
+static func make(s: UiState) -> UiSpeech:
+	var v := UiSpeech.new()
+	v.state = s
+	v.add_theme_constant_override("separation", 6)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	s.said.connect(v.add)
+	return v
+
+
+## Seconds a line stays: time to notice it, then a slow reading speed.
+static func reading_time(text: String) -> float:
+	return clampf(1.8 + text.length() * 0.07, 3.0, 12.0)
+
+
+static func wanted(line: Dictionary) -> bool:
+	if str(line.get("text", "")).strip_edges() == "":
+		return false
+	match str(line.get("kind", "speech")):
+		"speech": return UiSettings.shared().get_value("subtitles")
+		"sound": return UiSettings.shared().get_value("sound_captions")
+	return true # typed messages and system lines have no sound to hear
+
+
+func add(line: Dictionary) -> void:
+	if not wanted(line):
+		return
+	var r := RichTextLabel.new()
+	r.fit_content = true
+	r.scroll_active = false
+	r.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.set_meta("left", reading_time(line["text"]))
+	_style(r)
+	var who := str(line.get("who", ""))
+	if line.get("kind", "") == "sound":
+		r.add_text("[%s]" % line["text"])
+	else:
+		if who != "":
+			var chan := UiGameLink.variant(line.get("channel", ""))[0] as String
+			r.push_bold()
+			r.add_text(who)
+			r.pop()
+			r.add_text(" (party)  " if chan == "Party" else "  ")
+		r.add_text(str(line["text"]))
+	add_child(r)
+	while get_child_count() > MOST:
+		_drop(0)
+
+
+func lines() -> PackedStringArray:
+	var out := PackedStringArray()
+	for c in get_children():
+		if c.visible:
+			out.append((c as RichTextLabel).get_parsed_text())
+	return out
+
+
+func tick(dt: float) -> void:
+	for i in range(get_child_count() - 1, -1, -1):
+		var c := get_child(i)
+		c.set_meta("left", c.get_meta("left") - dt)
+		if c.get_meta("left") <= 0.0:
+			_drop(i)
+		else:
+			c.modulate.a = clampf(c.get_meta("left") * 3.0, 0, 1)
+
+
+## Hides the oldest lines until the rest fit. The newest always shows.
+func fit(height: float) -> void:
+	var total := 0.0
+	for i in range(get_child_count() - 1, -1, -1):
+		var c := get_child(i) as RichTextLabel
+		total += 6.0 + UiHudDraw.wrapped_height(c.get_parsed_text(), size.x - 12.0, UiStyle.SIZE_BODY)
+		if UiSettings.shared().get_value("subtitle_plate"):
+			total += 12.0
+		c.visible = total <= height or i == get_child_count() - 1
+
+
+func restyle() -> void:
+	for c in get_children():
+		_style(c)
+
+
+func _drop(i: int) -> void:
+	var c := get_child(i)
+	remove_child(c)
+	c.queue_free()
+
+
+func _style(r: RichTextLabel) -> void:
+	r.add_theme_font_override("normal_font", UiStyle.font())
+	r.add_theme_font_override("bold_font", UiStyle.font(true))
+	for k in ["normal_font_size", "bold_font_size"]:
+		r.add_theme_font_size_override(k, UiStyle.px(UiStyle.SIZE_BODY))
+	r.add_theme_color_override("default_color", UiStyle.TEXT)
+	r.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
+	r.add_theme_constant_override("shadow_offset_x", 0)
+	r.add_theme_constant_override("shadow_offset_y", 1)
+	r.add_theme_constant_override("shadow_outline_size", 5)
+	var plate: bool = over_menu or UiSettings.shared().get_value("subtitle_plate")
+	r.add_theme_stylebox_override("normal", UiStyle.box(Color(0, 0, 0, 0.75), Color.TRANSPARENT, 0, 6) if plate else StyleBoxEmpty.new())

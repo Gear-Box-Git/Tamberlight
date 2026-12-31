@@ -1,0 +1,37 @@
+(
+    id: "nadia",
+    name: "Nadia Perrault",
+    pronouns: SheHer,
+    age: 45,
+    home: "corrin_ring",
+    works_at: "corrin_ring/tamber_mutual",
+    group: "Tamber Mutual",
+    role: "Senior adjuster at the insurer",
+    from_artifact: false,
+    look: "Charcoal suit, straight dark fringe, a slim case that never leaves her hand.",
+    voice: "Warm and precise. Uses your name a little too often. Goes very still when a number is wrong.",
+    wants: "The Mutual to be there on the day everybody needs it at once.",
+    fears: "That day.",
+    knows: "The Mutual's reserves rest on the Ring's founding toll. If the toll falls, so does every policy in the system.",
+    shift: (start: 8, hours: 9),
+    likes: [ToldTruth, KeptWord],
+    dislikes: [Crashed, Lied],
+    greet: [
+        (id: "nadia_greet_a", who: "nadia", text: "Hello again. I hope this is a social visit. It so rarely is."),
+        (id: "nadia_greet_b", who: "nadia", text: "Before you start, tell me: is it a scratch, or is it gone?"),
+    ],
+    warm: [
+        (id: "nadia_warm_a", who: "nadia", text: "Your file is thin. I mean that as the highest praise."),
+    ],
+    cold: [
+        (id: "nadia_cold_a", who: "nadia", text: "We will pay what we owe you. Not one credit more, and not one hour sooner."),
+    ],
+    goodbye: [
+        (id: "nadia_goodbye_a", who: "nadia", text: "Look after yourself. You are very expensive to replace."),
+    ],
+    recall: [
+        (Crashed, (id: "nadia_recall_crashed", who: "nadia", text: "I have a photograph of your ship on my wall. The before one is next to it.")),
+        (Lied, (id: "nadia_recall_lied", who: "nadia", text: "You claimed twelve crates. The scale says nine. I will let you try again.")),
+        (ToldTruth, (id: "nadia_recall_told_truth", who: "nadia", text: "You wrote down exactly what happened, even the stupid part. I paid it the same day.")),
+    ],
+)

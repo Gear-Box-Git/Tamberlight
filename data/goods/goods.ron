@@ -1,0 +1,27 @@
+// Key: what the network and the models call it. Sizes are the outside of a full crate.
+{
+    "cold_medicine": (
+        name: "Cold medicine",
+        crate_mass_kg: 40.0,
+        crate_edge_m: 0.6,
+        value: 900,
+        safe_knock: 3.0,
+        ruin_knock: 12.0,
+    ),
+    "air_filters": (
+        name: "Air filters",
+        crate_mass_kg: 35.0,
+        crate_edge_m: 0.6,
+        value: 260,
+        safe_knock: 4.0,
+        ruin_knock: 16.0,
+    ),
+    "tea_and_coffee": (
+        name: "Tea and coffee",
+        crate_mass_kg: 30.0,
+        crate_edge_m: 0.6,
+        value: 320,
+        safe_knock: 5.0,
+        ruin_knock: 20.0,
+    ),
+}
