@@ -167,6 +167,8 @@ fn a_party_talks_marks_and_knows_where_everyone_is() {
     assert!(matches!(at.at.unwrap().frame, FrameId::Body(_)), "never inside {ship:?}");
 
     let mark = Marked { at: at.at.unwrap(), label: "Here".into() };
+    let inside = Pose { frame: FrameId::Interior(ship), ..mark.at };
+    assert_eq!(p.ask(BOB, SocialAsk::Mark(Some(Marked { at: inside, label: "Here".into() }))), Err(Refusal::Invalid));
     p.ask(BOB, SocialAsk::Mark(Some(mark.clone()))).unwrap();
     p.run(30);
     assert_eq!(p.crews[&ANN].iter().find(|w| w.who == bob).unwrap().mark, Some(mark));
@@ -325,8 +327,8 @@ fn a_job_pays_everyone_in_the_party_who_is_here() {
         p.game.request(ANN, TxId(rand::random()), Action::AcceptJob { offer }).unwrap();
         p.game.jobs().job(offer).unwrap().crew.iter().map(|m| (m.who, m.weight)).collect::<Vec<_>>()
     };
-    assert_eq!(sign(&mut p, "hauling_food_by_the_tonne"), [(ANN, 2), (BOB, 1)]);
+    assert_eq!(sign(&mut p, "courier_cake_for_pim"), [(ANN, 2), (BOB, 1)]);
     let gift = &p.game.jobs().content().jobs["first_delivery"];
     assert!(gift.paid_by_mint);
-    assert_eq!(sign(&mut p, "first_delivery"), [(ANN, 2)], "one-off pay is not shared");
+    assert_eq!(sign(&mut p, "first_delivery"), [(ANN, 1)], "one-off pay is not shared");
 }

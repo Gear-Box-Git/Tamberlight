@@ -97,6 +97,8 @@ pub struct Circle {
     pub link: Option<Invite>,
     pub company: Option<CompanyTag>,
     pub offers: Vec<Invite>,
+    /// What starting a company costs. It goes into the bank.
+    pub founding_fee: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

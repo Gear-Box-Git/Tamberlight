@@ -17,6 +17,7 @@ const SCREENS := {
 	"works": preload("res://ui/screens/works_screen.gd"),
 	"contract": preload("res://ui/screens/contract_screen.gd"),
 	"swap": preload("res://ui/screens/swap_screen.gd"),
+	"people": preload("res://ui/screens/people_screen.gd"),
 	"wrist": preload("res://ui/wrist/wrist_flat.gd"),
 }
 ## Sound bus for each volume setting. Missing buses are skipped.
@@ -191,6 +192,9 @@ func use_slate(s: UiWristSlate) -> void:
 	slate = s
 	if s != null:
 		s.apps.course_chosen.connect(_set_course)
+		s.apps.go.connect(func(to: String) -> void:
+			s.close()
+			open(to))
 		s.folded.connect(_settle)
 
 

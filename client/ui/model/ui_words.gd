@@ -23,6 +23,14 @@ static func refusal(why: String) -> String:
 	return REFUSALS.get(why, REFUSALS["Invalid"])
 
 
+const ASKED := {
+	"Friend": "would like to be friends",
+	"Party": "asks you to join their party",
+	"Link": "asks your party to join up with theirs",
+	"Company": "asks you to join their company",
+}
+
+
 static func is_refusal(text: String) -> bool:
 	return text in REFUSALS.values()
 

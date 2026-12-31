@@ -6,7 +6,7 @@
 //! friends, the party and the company, and where they are only to the party.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use tl_core::{msg::Refusal, social::*, AccountId, EntityId, Pose, TxId};
+use tl_core::{msg::Refusal, social::*, AccountId, EntityId, FrameId, Pose, TxId};
 use tl_jobs::{CrewMember, JobError, Jobs};
 use tl_ledger::{derive_id, Storage};
 use tl_social::{company_account, Ctx, Marker, Notice, Rank, Rules, Social, SocialError};
@@ -174,6 +174,8 @@ impl Circles {
                 let parts = parts.into_iter().map(|(w, n)| Ok((known(w)?, n))).collect::<Result<Vec<_>, Refusal>>()?;
                 s.set_split(l, ctx, me, &parts)
             }
+            // Others may not know of that ship, and it flies off with the mark.
+            SocialAsk::Mark(Some(Marked { at: Pose { frame: FrameId::Interior(_), .. }, .. })) => return Err(Refusal::Invalid.into()),
             SocialAsk::Mark(m) => s.mark(l, ctx, me, m.map(|m| Marker { at: m.at, label: m.label })),
             SocialAsk::Link(w) => s.offer_link(l, ctx, me, find(w)?),
             SocialAsk::AnswerLink(true) => s.accept_link(l, ctx, me),
@@ -321,6 +323,7 @@ impl Circles {
             link,
             company: s.company_of(me).map(|(id, x)| CompanyTag { id, name: x.name.clone(), tag: x.tag.clone() }),
             offers: s.company_offers(me, now).map(|(id, x)| invite(id, x.name.clone())).collect(),
+            founding_fee: s.rules().company.founding_fee,
         }
     }
 
