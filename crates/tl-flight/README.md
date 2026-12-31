@@ -62,6 +62,10 @@ The origin is the centre of mass of the empty ship. Ground is how far the ground
 - Wide ships bank less near the ground, so a wingtip does not touch.
 - `ShipVisible.flaps` is `[left, right]` in radians, positive with the trailing edge **up**.
 
+## The Wick
+
+`wick.rs` is the faster-than-light drive, switched off. `docs/WICK_DRIVE.md` says how it plays and what each track must join up.
+
 ## Seeing a flight
 
 `TRACE=1 cargo test -p tl-flight --test descent -- --nocapture` prints height, speed, heat, fuel and attitude through each landing.
