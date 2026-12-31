@@ -10,12 +10,14 @@ var air_here := 0.0
 var air_tint := Color.BLACK
 ## The camera is in a closed room, so bounce light can settle.
 var in_room := false
+var place: Place
 
 var _air: Array[Dictionary] = []  # box, thick, tint, room
 var _fog: Array[FogVolume] = []
 
 
-func fit(place: Place) -> void:
+func fit(where: Place) -> void:
+	place = where
 	for p: Dictionary in place.data.probes:
 		var size := Place._v(p.size)
 		var box := AABB(Place._v(p.at) - size * 0.5, size)

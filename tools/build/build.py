@@ -108,6 +108,24 @@ def export(g, *how):
         presets.write_text(before, "utf-8")
 
 
+def pack_pictures():
+    """Godot unpacks the pictures inside ship and cargo models, with import settings that git does not hold. Makes
+    sure each is stored compressed on the graphics card (a quarter of the memory or less, and faster to draw),
+    and with the best compression for the ships we ship. True if Godot must import again."""
+    changed = 0
+    for f in CLIENT.glob("assets/*/*/*.jpg.import"):
+        old = f.read_text("utf-8")
+        if 'importer="texture"' not in old or "generator_parameters" not in old:
+            continue
+        new = old.replace("compress/mode=0", "compress/mode=2")
+        if f.parent.name in SHIPS:  # BC7 takes 50 times as long to make as BC1, so not for every ship
+            new = new.replace("compress/high_quality=false", "compress/high_quality=true")
+        if new != old:
+            f.write_text(new, "utf-8")
+            changed += 1
+    return changed > 0
+
+
 def fresh_player():
     """Checks start as a new player, and never touch the real one's identity or saved world."""
     home = tempfile.mkdtemp(prefix="tamberlight-check-")
@@ -193,7 +211,10 @@ def main():
         listed.parent.mkdir(exist_ok=True)
         listed.write_text("res://tamberlight.gdextension\n")
     if not a.pack:
-        checked([g, "--headless", "--path", str(CLIENT), "--import"], 1200)
+        for again in range(2):
+            checked([g, "--headless", "--path", str(CLIENT), "--import"], 1200)
+            if not pack_pictures():
+                break
     if a.smoke:
         checked([g, "--headless", "--path", str(CLIENT), "--", "--smoke"], 120, "SMOKE OK", fresh_player())
         checked([g, "--headless", "--path", str(CLIENT), "--", "--smoke", "--preview=outposts"], 120, "SMOKE OK", fresh_player())
