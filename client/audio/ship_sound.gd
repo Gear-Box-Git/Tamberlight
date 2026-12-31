@@ -8,6 +8,11 @@ const WICK_STOPS := {"ship/cooler": 0.2, "ship/cabin_air": 0.5, "ship/reactor": 
 
 ## Length in metres of the ship the sounds were recorded for.
 const SIZE := 40.0
+## The folder of each maker's engine sounds. Pitch goes with size, so a maker is known by rhythm and roughness.
+const MAKERS := {"Dray & Sons": "dray", "Harrow": "harrow", "Ostrell Heavy": "ostrell", "Reefwright": "reef",
+	"Calloway & Finch": "finch", "Halloran Volt": "volt", "Patchwork Union": "patch"}
+## Engines more broken than this miss now and then.
+const ROUGH := 0.15
 
 var maker := "dray"
 var director: AudioDirector
@@ -20,7 +25,7 @@ var thrusting := 0.0
 ## A large ship's engines are deeper, and louder from outside, than a small one's.
 var deep := 1.0
 var loud := 1.0
-## How well the parts that make a sound of their own run, 0 to 1, and the air round the player. CabinSound sets both.
+## How well "engines", and the parts that make a sound of their own, run, 0 to 1, and the air round the player. CabinSound sets both.
 var running: Dictionary[String, float] = {}
 var room_air := 1.0
 var _main := Vector3.ZERO
@@ -33,6 +38,9 @@ var _was := {}
 var _lit := false
 var _pushed := 0.0
 var _hatch := 0.0
+## Damaged engines: seconds until the next charge misses, and how much of the last one is still felt.
+var _miss := 0.0
+var _sag := 0.0
 ## How far the legs and panels have gone since they last stood at an end.
 var _travel: Dictionary[String, float] = {}
 var _creak_left := 6.0
@@ -72,9 +80,15 @@ func _fit() -> void:
 	if model:
 		_fitted = true
 		var size := model.data.length / SIZE
-		deep = clampf(pow(size, -0.25), 0.6, 1.35)
+		deep = clampf(pow(size, -0.15), 0.74, 1.24)
 		loud = clampf(sqrt(size), 0.6, 1.8)
 		_main = _nozzles(&"main")
+		var voice: String = MAKERS.get(model.data.raw["maker"], maker)
+		for id: String in _layers.keys():
+			if voice != maker and id.begins_with(maker + "/"):
+				_layers[id].player.queue_free()
+				_layers.erase(id)
+		maker = voice
 
 
 ## `nozzles` places the sound at the engines of that kind.
@@ -91,11 +105,16 @@ func _layer(id: String, dt: float, level: float, pitch := 1.0, nozzles := &"") -
 func _aboard(dt: float, ship: Dictionary, on: float) -> void:
 	var lit := smoothstep(0.0, 0.04, throttle)
 	var mix := AudioMix.engine_layers(throttle) * lit * on
-	var push := lerpf(0.55, 1.0, throttle) * _nearness()
+	var hurt := _limp(dt) if on > 0.0 else 0.0
+	var whole := deep
+	deep *= 1.0 - 0.05 * hurt - 0.14 * _sag
+	var push := lerpf(0.55, 1.0, throttle) * _nearness() * (1.0 - 0.8 * _sag)
 	_layer(maker + "/engine_idle", dt, mix.x * push, deep * (0.95 + throttle * 0.2))
 	_layer(maker + "/engine_mid", dt, mix.y * push, deep * (0.9 + throttle * 0.2))
 	_layer(maker + "/engine_full", dt, mix.z * push, deep * (0.85 + throttle * 0.15))
-	_layer(maker + "/lift_loop", dt, sqrt(lift) * 0.85 * on, deep * (0.9 + lift * 0.15))
+	_layer(maker + "/lift_loop", dt, sqrt(lift) * 0.85 * on * (1.0 - 0.8 * _sag), deep * (0.9 + lift * 0.15))
+	_layer("engine/grind", dt, on * hurt * maxf(throttle, lift) * 0.8, 0.8 + 0.4 * maxf(throttle, lift) - 0.2 * _sag)
+	deep = whole
 	_layer("ship/reactor", dt, 0.35 * on * _runs(ship, "ship/reactor"), lerpf(1.0, deep, 0.5))
 	_layer("ship/cabin_air", dt, 0.4 * on * AudioMix.air_gain(AudioMix.SEA_AIR * room_air) * _runs(ship, "ship/cabin_air"))
 	_layer("ship/cooler", dt, on * (0.15 + 0.4 * float(_own.get("heat", 0.0))) * _runs(ship, "ship/cooler"))
@@ -114,6 +133,20 @@ func _aboard(dt: float, ship: Dictionary, on: float) -> void:
 	_layer("ship/gear_loop", dt, on * (0.7 if _moving["gear"] > 0.0 else 0.0))
 	_layer("ship/panels_loop", dt, on * (0.6 if _moving["panels"] > 0.0 else 0.0))
 	_layer("ship/flap_loop", dt, on * (0.35 if _moving["flaps"] > 0.0 else 0.0))
+
+
+## Damaged engines miss, more often the worse they are. Gives how bad it is, 0 to 1.
+func _limp(dt: float) -> float:
+	_sag = move_toward(_sag, 0.0, dt * 2.5)
+	var hurt := 1.0 - running.get("engines", 1.0) as float
+	if hurt < ROUGH or maxf(throttle, lift) < 0.05:
+		return 0.0
+	_miss -= dt
+	if _miss <= 0.0:
+		_miss = lerpf(7.0, 0.7, hurt) * randf_range(0.4, 1.6)
+		_sag = lerpf(0.4, 1.0, hurt)
+		director.play("engine/misfire", lerpf(-12.0, -3.0, hurt))
+	return hurt
 
 
 ## 1 while a system runs, 0 once the Wick drive or a fight has stopped it.
