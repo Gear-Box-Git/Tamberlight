@@ -1,11 +1,11 @@
 //! What crosses the network. The client only asks; the server decides.
 
-use crate::{person::PersonVisible, ship::{PilotInput, ShipOwn, ShipVisible}, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::{person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, EntityId, ItemId, Pose, Tick, Velocity};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 4;
+pub const PROTOCOL: u32 = 5;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -34,6 +34,10 @@ pub struct FootInput {
     pub run: bool,
     pub crouch: bool,
     pub jump: bool,
+    /// Head turned to the front of the hand tool, or `None` with the tool put away.
+    pub tool: Option<ToolHead>,
+    /// Tool trigger held.
+    pub trigger: bool,
 }
 
 /// One-off requests. Reliable and ordered; each gets a `Reply` with the same `seq`.
@@ -56,6 +60,8 @@ pub enum Action {
     AcceptJob { offer: u64 },
     AbandonJob { job: u64 },
     HailTower { station: u16 },
+    /// Plot a long burn to a body or station listed in `data/world`. `None` clears it.
+    PlotBurn { to: Option<u16> },
     Say { channel: Channel, text: String },
 }
 
@@ -95,10 +101,13 @@ pub enum EntityKind {
     Ship { model: String },
     /// Key into `data/goods`.
     Crate { good: String },
+    /// Built places with doors, lifts and desks. A file name in `client/assets/places`.
+    /// Its `Spawn` is followed by a `PointChanged` for every point that is not shut.
+    Place { name: String },
 }
 
 /// Unreliable. Only ever holds things this player is allowed to know about.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Snapshot {
     pub tick: Tick,
     /// Last input the server has used, for client prediction.
@@ -106,6 +115,8 @@ pub struct Snapshot {
     pub entities: Vec<EntityState>,
     /// Instruments of the ship this player is seated in.
     pub own_ship: Option<ShipOwn>,
+    /// This player's own health and air.
+    pub own_person: Option<PersonOwn>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -133,6 +144,8 @@ pub struct JobCard {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum GameEvent {
+    /// Sent once, when a door or lift starts to move. `open` is where it is heading, 0 or 1.
+    /// The client moves it there over the point's `seconds` from the places file.
     PointChanged { target: EntityId, point: String, open: f32 },
     Seated { who: EntityId, ship: EntityId, seat: String },
     LeftSeat { who: EntityId, ship: EntityId, seat: String },

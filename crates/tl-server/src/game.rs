@@ -263,6 +263,8 @@ impl<S: Storage> Game<S> {
         }
         let ctx = Ctx::new(tx, self.now);
         let result = match action {
+            // Not built yet.
+            Action::PlotBurn { .. } => Err(Refusal::Invalid),
             Action::Interact { target, point } if point.starts_with("seat_") => self.take_seat(who, target, &point),
             Action::LeaveSeat => self.leave_seat(who),
             Action::ListJobs => {
@@ -639,7 +641,7 @@ impl<S: Storage> Game<S> {
         let aboard = me.seat.as_ref().and_then(|s| self.ships.get(&s.ship));
         let own_ship = aboard.map(|s| s.state.own(&self.specs[&s.model]));
         let own = self.flying(who).map(|id| Own::Ship { id, state: Box::new(self.ships[&id].state.clone()) });
-        Some((Snapshot { tick: self.tick, acked_input: Tick(0), entities, own_ship }, own))
+        Some((Snapshot { tick: self.tick, acked_input: Tick(0), entities, own_ship, own_person: None }, own))
     }
 }
 
