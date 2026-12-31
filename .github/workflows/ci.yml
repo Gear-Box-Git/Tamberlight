@@ -75,7 +75,7 @@ jobs:
             build/godot
           key: client-${{ matrix.os }}-${{ hashFiles('Cargo.lock', 'tools/build/godot.sha512') }}
           restore-keys: client-${{ matrix.os }}-
-      # Godot's converted copies of the assets, and the pictures it unpacks from ship models. The two
+      # Godot's converted copies of the assets, and the pictures it unpacks from ship and cargo models. The two
       # must travel together. Godot redoes whatever has changed since.
       - if: steps.change.outputs.yes
         id: imported
@@ -88,8 +88,13 @@ jobs:
             client/assets/ships/*/*_l1_*.jpg*
             client/assets/ships/*/*_l2_*.jpg*
             client/assets/ships/*/*_palette_*.png*
-          key: imported-${{ matrix.os }}-${{ hashFiles('client/assets/**') }}
-          restore-keys: imported-${{ matrix.os }}-
+            client/assets/cargo/*/*_t_*.jpg*
+            client/assets/cargo/*/*_paint_*.jpg*
+            client/assets/cargo/*/*_l1_*.jpg*
+            client/assets/cargo/*/*_l2_*.jpg*
+            client/assets/cargo/*/*_palette_*.png*
+          key: imported2-${{ matrix.os }}-${{ hashFiles('client/assets/**') }}
+          restore-keys: imported2-${{ matrix.os }}-
       - if: steps.change.outputs.yes
         run: python tools/build/build.py --smoke
       - if: github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
