@@ -1,10 +1,10 @@
 // Patchwork Union Commons, 160 m. Written by crates/tl-systems/layouts/build.py; change that, not this.
-// Rooms from a plan: this ship has no model yet.
+// Rooms from the finished model.
 (
     name: "Commons",
-    half: (24.0, 17.0, 80.0),
-    hull: 8080.0,
-    structure: 6460.0,
+    half: (22.0, 17.0, 80.0),
+    hull: 12190.0,
+    structure: 9750.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
     power: (
         blocks: 96,
@@ -15,70 +15,75 @@
         work: (8, 12, 24, 16, 8, 24),
         hide: (0, 0, 16, 0, 8, 16),
     ),
-    shield: (sides: 4, strength: 2180.0, regen: 185.3),
+    shield: (sides: 4, strength: 3300.0, regen: 280.5),
     rooms: [
-        (name: "bridge", at: (0.0, 9.5, -65.0), half: (7.0, 1.5, 5.0)), // 0
-        (name: "quarters", at: (0.0, 9.5, -50.0), half: (8.0, 1.5, 10.0)), // 1
-        (name: "mess", at: (0.0, 5.0, -49.0), half: (10.0, 2.0, 9.0)), // 2
-        (name: "market", at: (0.0, 6.0, -25.0), half: (12.0, 3.0, 15.0)), // 3
-        (name: "clinic", at: (0.0, 4.5, -4.0), half: (10.0, 1.5, 6.0)), // 4
-        (name: "dry_dock", at: (0.0, -4.0, -15.0), half: (15.0, 6.0, 30.0)), // 5
-        (name: "machine_shop", at: (0.0, 5.5, 13.0), half: (12.0, 2.5, 11.0)), // 6
-        (name: "stores", at: (0.0, -6.0, 23.5), half: (14.0, 4.0, 8.5)), // 7
-        (name: "plant_room", at: (0.0, 5.0, 30.0), half: (10.0, 2.0, 6.0)), // 8
-        (name: "engine_hall", at: (0.0, -2.0, 51.0), half: (12.0, 6.0, 15.0)), // 9
+        (name: "hold", at: (0.0, -8.1, -42.92), half: (8.0, 4.1, 22.92)), // 0
+        (name: "gallery", at: (0.0, -9.9, -2.92), half: (6.4, 2.3, 16.92)), // 1
+        (name: "street", at: (0.0, 2.6, -5.4), half: (4.0, 2.6, 51.4)), // 2
+        (name: "engine", at: (0.0, 3.0, 54.08), half: (8.0, 3.0, 7.92)), // 3
+        (name: "stairs", at: (0.0, 6.0, -59.98), half: (4.0, 6.0, 3.02)), // 4
+        (name: "bridge", at: (0.0, 10.35, -67.58), half: (5.0, 1.35, 4.42)), // 5
+        (name: "workshop", at: (8.88, 2.5, -47.0), half: (4.72, 2.5, 8.0)), // 6
+        (name: "mess", at: (8.28, 1.7, -29.25), half: (4.12, 1.7, 7.25)), // 7
+        (name: "clinic", at: (7.58, 1.45, -14.5), half: (3.42, 1.45, 5.0)), // 8
+        (name: "school", at: (7.88, 1.75, -0.75), half: (3.72, 1.75, 6.75)), // 9
+        (name: "shop", at: (7.58, 1.6, 14.75), half: (3.42, 1.6, 6.75)), // 10
+        (name: "wash", at: (7.08, 1.35, 27.75), half: (2.92, 1.35, 4.25)), // 11
+        (name: "foundry", at: (-8.88, 3.0, -46.75), half: (4.72, 3.0, 8.25)), // 12
+        (name: "stores", at: (-8.08, 2.1, -29.75), half: (3.92, 2.1, 6.25)), // 13
+        (name: "garden", at: (-8.38, 1.8, -12.0), half: (4.22, 1.8, 9.5)), // 14
+        (name: "bunks", at: (-7.88, 1.55, 7.5), half: (3.72, 1.55, 8.0)), // 15
+        (name: "suits", at: (-7.28, 1.5, 23.25), half: (3.12, 1.5, 5.75)), // 16
     ],
-    doors: [(0, 1), (2, 3), (3, 4), (4, 6), (5, 7), (6, 8), (7, 9), (8, 9)],
-    passages: [(1, 2), (3, 5)],
+    doors: [(0, 1), (2, 3), (2, 4), (4, 5), (2, 6), (2, 7), (2, 8), (2, 9), (2, 10), (2, 11), (2, 12), (2, 13), (2, 14), (2, 15), (2, 16)],
+    passages: [(0, 2)],
     bays: [
-        (part: Reactor, room: 9, at: (-4.8, -3.8, 51.0), size: 4, fitted: (maker: Patchwork, grade: C, size: 4)),
-        (part: Cooler, room: 8, at: (5.0, 4.4, 27.6), size: 4, fitted: (maker: Patchwork, grade: C, size: 4)),
-        (part: Shield, room: 8, at: (-5.0, 4.4, 27.6), size: 4, fitted: (maker: Patchwork, grade: C, size: 4)),
-        (part: LongDrive, room: 9, at: (0.0, -3.8, 57.0), size: 4, fitted: (maker: Patchwork, grade: C, size: 4)),
-        (part: AirPlant, room: 8, at: (6.0, 4.4, 31.2), size: 4, fitted: (maker: Patchwork, grade: C, size: 4)),
-        (part: Scanner, room: 1, at: (0.0, 9.05, -52.0), size: 4, fitted: (maker: Patchwork, grade: C, size: 4)),
-        (part: Engines, room: 9, at: (0.0, -3.8, 63.0), size: 4, fitted: (maker: Patchwork, grade: C, size: 4)),
-        (part: Tanks, room: 9, at: (-7.2, -3.8, 61.5), size: 4, fitted: (maker: Patchwork, grade: C, size: 4)),
+        (part: Reactor, room: 3, at: (0.0, 1.1, 54.2), size: 4, fitted: (maker: Patchwork, grade: C, size: 4)),
+        (part: Cooler, room: 1, at: (4.85, -11.1, 2.5), size: 4, fitted: (maker: Patchwork, grade: C, size: 4)),
+        (part: Shield, room: 1, at: (4.85, -11.1, -6.0), size: 4, fitted: (maker: Patchwork, grade: C, size: 4)),
+        (part: LongDrive, room: 3, at: (6.75, 1.1, 52.6), size: 4, fitted: (maker: Patchwork, grade: C, size: 4)),
+        (part: AirPlant, room: 1, at: (4.85, -11.1, -13.6), size: 4, fitted: (maker: Patchwork, grade: C, size: 4)),
+        (part: Scanner, room: 0, at: (7.1, -11.1, -28.5), size: 4, fitted: (maker: Patchwork, grade: C, size: 4)),
+        (part: Engines, room: 3, at: (-6.75, 1.1, 52.6), size: 4, fitted: (maker: Patchwork, grade: C, size: 4)),
+        (part: Tanks, room: 1, at: (4.85, -11.1, 9.5), size: 4, fitted: (maker: Patchwork, grade: C, size: 4)),
     ],
     plates: [
-        (name: "nose", at: (0.0, 0.0, -80.0), hp: 930.0, stops: 0.21, mass: 9975.0, drag: 68.0),
-        (name: "tail", at: (0.0, 0.0, 80.0), hp: 930.0, stops: 0.21, mass: 9975.0, drag: 68.0),
-        (name: "left 1", at: (-24.0, 0.0, -66.67), hp: 930.0, stops: 0.21, mass: 9975.0, drag: 68.0),
-        (name: "right 1", at: (24.0, 0.0, -66.67), hp: 930.0, stops: 0.21, mass: 9975.0, drag: 68.0),
-        (name: "left 2", at: (-24.0, 0.0, -40.0), hp: 930.0, stops: 0.21, mass: 9975.0, drag: 68.0),
-        (name: "right 2", at: (24.0, 0.0, -40.0), hp: 930.0, stops: 0.21, mass: 9975.0, drag: 68.0),
-        (name: "left 3", at: (-24.0, 0.0, -13.33), hp: 930.0, stops: 0.21, mass: 9975.0, drag: 68.0),
-        (name: "right 3", at: (24.0, 0.0, -13.33), hp: 930.0, stops: 0.21, mass: 9975.0, drag: 68.0),
-        (name: "left 4", at: (-24.0, 0.0, 13.33), hp: 930.0, stops: 0.21, mass: 9975.0, drag: 68.0),
-        (name: "right 4", at: (24.0, 0.0, 13.33), hp: 930.0, stops: 0.21, mass: 9975.0, drag: 68.0),
-        (name: "left 5", at: (-24.0, 0.0, 40.0), hp: 930.0, stops: 0.21, mass: 9975.0, drag: 68.0),
-        (name: "right 5", at: (24.0, 0.0, 40.0), hp: 930.0, stops: 0.21, mass: 9975.0, drag: 68.0),
-        (name: "left 6", at: (-24.0, 0.0, 66.67), hp: 930.0, stops: 0.21, mass: 9975.0, drag: 68.0),
-        (name: "right 6", at: (24.0, 0.0, 66.67), hp: 930.0, stops: 0.21, mass: 9975.0, drag: 68.0),
-        (name: "back 1", at: (0.0, 17.0, -53.33), hp: 930.0, stops: 0.21, mass: 9975.0, drag: 68.0),
-        (name: "belly 1", at: (0.0, -17.0, -53.33), hp: 930.0, stops: 0.21, mass: 9975.0, drag: 68.0),
-        (name: "back 2", at: (0.0, 17.0, 0.0), hp: 930.0, stops: 0.21, mass: 9975.0, drag: 68.0),
-        (name: "belly 2", at: (0.0, -17.0, 0.0), hp: 930.0, stops: 0.21, mass: 9975.0, drag: 68.0),
-        (name: "back 3", at: (0.0, 17.0, 53.33), hp: 930.0, stops: 0.21, mass: 9975.0, drag: 68.0),
-        (name: "belly 3", at: (0.0, -17.0, 53.33), hp: 930.0, stops: 0.21, mass: 9975.0, drag: 68.0),
+        (name: "nose", at: (0.0, 0.0, -80.0), hp: 1400.0, stops: 0.21, mass: 9975.0, drag: 68.0),
+        (name: "tail", at: (0.0, 0.0, 80.0), hp: 1400.0, stops: 0.21, mass: 9975.0, drag: 68.0),
+        (name: "left 1", at: (-22.0, 0.0, -66.67), hp: 1400.0, stops: 0.21, mass: 9975.0, drag: 68.0),
+        (name: "right 1", at: (22.0, 0.0, -66.67), hp: 1400.0, stops: 0.21, mass: 9975.0, drag: 68.0),
+        (name: "left 2", at: (-22.0, 0.0, -40.0), hp: 1400.0, stops: 0.21, mass: 9975.0, drag: 68.0),
+        (name: "right 2", at: (22.0, 0.0, -40.0), hp: 1400.0, stops: 0.21, mass: 9975.0, drag: 68.0),
+        (name: "left 3", at: (-22.0, 0.0, -13.33), hp: 1400.0, stops: 0.21, mass: 9975.0, drag: 68.0),
+        (name: "right 3", at: (22.0, 0.0, -13.33), hp: 1400.0, stops: 0.21, mass: 9975.0, drag: 68.0),
+        (name: "left 4", at: (-22.0, 0.0, 13.33), hp: 1400.0, stops: 0.21, mass: 9975.0, drag: 68.0),
+        (name: "right 4", at: (22.0, 0.0, 13.33), hp: 1400.0, stops: 0.21, mass: 9975.0, drag: 68.0),
+        (name: "left 5", at: (-22.0, 0.0, 40.0), hp: 1400.0, stops: 0.21, mass: 9975.0, drag: 68.0),
+        (name: "right 5", at: (22.0, 0.0, 40.0), hp: 1400.0, stops: 0.21, mass: 9975.0, drag: 68.0),
+        (name: "left 6", at: (-22.0, 0.0, 66.67), hp: 1400.0, stops: 0.21, mass: 9975.0, drag: 68.0),
+        (name: "right 6", at: (22.0, 0.0, 66.67), hp: 1400.0, stops: 0.21, mass: 9975.0, drag: 68.0),
+        (name: "back 1", at: (0.0, 17.0, -53.33), hp: 1400.0, stops: 0.21, mass: 9975.0, drag: 68.0),
+        (name: "belly 1", at: (0.0, -17.0, -53.33), hp: 1400.0, stops: 0.21, mass: 9975.0, drag: 68.0),
+        (name: "back 2", at: (0.0, 17.0, 0.0), hp: 1400.0, stops: 0.21, mass: 9975.0, drag: 68.0),
+        (name: "belly 2", at: (0.0, -17.0, 0.0), hp: 1400.0, stops: 0.21, mass: 9975.0, drag: 68.0),
+        (name: "back 3", at: (0.0, 17.0, 53.33), hp: 1400.0, stops: 0.21, mass: 9975.0, drag: 68.0),
+        (name: "belly 3", at: (0.0, -17.0, 53.33), hp: 1400.0, stops: 0.21, mass: 9975.0, drag: 68.0),
     ],
     seats: [
-        (name: "seat_pilot", role: Pilot, room: 0),
-        (name: "seat_scanner", role: Scanner, room: 0),
-        (name: "seat_engineer", role: Engineer, room: 8),
-        (name: "seat_crane", role: Loader, room: 5),
+        (name: "seat_pilot", role: Pilot, room: 5),
+        (name: "seat_gunner", role: Gunner, room: 5),
+        (name: "seat_engineer", role: Engineer, room: 3),
+        (name: "seat_scanner", role: Scanner, room: 5),
     ],
     hardpoints: [
         (name: "turret 1", mount: Remote, size: 6, at: (0.0, 17.0, -26.67), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Mender", size: 4))),
         (name: "turret 2", mount: Remote, size: 6, at: (0.0, -17.0, 0.0), facing: (0.0, -1.0, 0.0), arc: 1.7, fitted: Some((model: "Mender", size: 4))),
         (name: "turret 3", mount: Remote, size: 6, at: (0.0, 17.0, 26.67), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Mender", size: 4))),
-        (name: "guard 1", mount: PointDefence, size: 4, at: (21.6, 0.0, -28.0), facing: (1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
-        (name: "guard 2", mount: PointDefence, size: 4, at: (-21.6, 0.0, 28.0), facing: (-1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
+        (name: "guard 1", mount: PointDefence, size: 4, at: (19.8, 0.0, -28.0), facing: (1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
+        (name: "guard 2", mount: PointDefence, size: 4, at: (-19.8, 0.0, 28.0), facing: (-1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
     ],
     racks: [],
     tubes: [],
     scan_range: 14000.0,
     decoys: 20,
-    // Only for simulated battles. Real flight is tl-flight's.
-    handling: (push: 10.61, turn: 0.08, speed: 80.0),
 )
