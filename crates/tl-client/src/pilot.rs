@@ -5,7 +5,7 @@ use glam::DVec3;
 use serde_json::{json, Value};
 use tl_core::ship::PilotInput;
 use tl_core::{EntityId, Pose, Tick};
-use tl_flight::{burn::{PlotError, LINE_UP}, wick, ShipSpec, ShipState};
+use tl_flight::{auto::LANDING_FUEL, burn::{self, BurnEnd, PlotError, LINE_UP}, wick, ShipSpec, ShipState};
 use tl_net::{Correction, Predictor, Smoother};
 use tl_sim::wick::{quote_crossing, step_fitted, trouble, wicks_agree, Fitted};
 use tl_sim::{cabin::ship_spec, plot_burn, ships_agree, step_ship, AllDoors};
@@ -45,13 +45,15 @@ pub struct Pilot {
     world: World,
     predictor: Predictor<Craft, (Tick, PilotInput)>,
     smoother: Smoother,
+    /// How the last burn went, until the next is plotted.
+    ended: Option<BurnEnd>,
 }
 
 impl Pilot {
     /// `model` is which kind of ship it is, as the server flies each kind by its own numbers.
     pub fn new(ship: EntityId, model: &str, state: ShipState, wick: Option<Fitted>) -> Self {
         let spec = ship_spec(model).cloned().unwrap_or_else(ShipSpec::tern);
-        Self { ship, spec, world: World::current(), predictor: Predictor::new(Craft { ship: state, wick }), smoother: Smoother::default() }
+        Self { ship, spec, world: World::current(), predictor: Predictor::new(Craft { ship: state, wick }), smoother: Smoother::default(), ended: None }
     }
 
     pub fn ship(&self) -> EntityId {
@@ -118,6 +120,7 @@ impl Pilot {
             "panels_lost": s.faults.panels_lost,
             "flap_jammed": s.faults.flap_jam.iter().any(Option::is_some),
             "lift_engines": s.visible.lift > 0.01,
+            "burn_ended": self.ended.map_or("", end_word),
         });
         let burn = s.burn.map_or_else(|| json!({}), |b| {
             let gone = b.elapsed.unwrap_or(0.0);
@@ -127,6 +130,7 @@ impl Pilot {
                 None if off < LINE_UP => "ready",
                 None => "align",
             };
+            let after = (s.fuel - b.fuel(&self.spec) * (1.0 - gone / b.duration)) / self.spec.fuel_capacity;
             json!({
                 "to": self.nearest(b.to),
                 "state": stage,
@@ -135,6 +139,8 @@ impl Pilot {
                 "left_s": (b.duration - gone).max(0.0),
                 "distance": s.pose.pos.distance(b.to),
                 "fuel": b.fuel(&self.spec) / self.spec.fuel_capacity,
+                "fuel_after": after,
+                "enough_to_land": !self.has_pull(b.to) || after > LANDING_FUEL,
             })
         });
         (ship, burn)
@@ -180,19 +186,37 @@ impl Pilot {
         self.world.bodies().iter().filter(stop).min_by(|a, b| away(a).total_cmp(&away(b))).map_or("", |b| b.name.as_str())
     }
 
+    /// Whether a burn ends at a moon, where landing costs fuel, and not at a station.
+    fn has_pull(&self, at: DVec3) -> bool {
+        let name = self.nearest(at);
+        self.world.bodies().iter().any(|b| b.name == name && b.kind == Kind::Moon)
+    }
+
+    /// Notes how a burn went, given the ship before.
+    fn watch_burn(&mut self, before: &ShipState) {
+        let end = burn::ended(before, self.state());
+        if end.is_some() || self.state().burn.is_some() {
+            self.ended = end;
+        }
+    }
+
     pub fn predict(&mut self, tick: Tick, input: PilotInput, doors: &AllDoors) {
+        let before = self.state().clone();
         let (spec, world) = (&self.spec, &self.world);
         self.predictor.predict(tick, (tick, input), |s, i| s.step(&i.1, spec, world, doors, i.0));
+        self.watch_burn(&before);
     }
 
     /// Returns how far off the guess was now, in metres, if it was wrong.
     pub fn correct(&mut self, tick: Tick, truth: ShipState, wick: Option<Fitted>, doors: &AllDoors) -> Option<f64> {
-        let old = self.state().pose;
+        let before = self.state().clone();
+        let old = before.pose;
         let (spec, world) = (&self.spec, &self.world);
         let done = self.predictor.correct(tick, Craft { ship: truth, wick }, Craft::agrees, |s, i| s.step(&i.1, spec, world, doors, i.0));
         if done == Correction::None {
             return None;
         }
+        self.watch_burn(&before);
         let new = self.state().pose;
         if new.frame == old.frame {
             self.smoother.corrected((old.pos, old.rot), (new.pos, new.rot));
@@ -222,6 +246,17 @@ impl Pilot {
 }
 
 /// Why the drive will not light, as one word. The interface has a sentence for each.
+fn end_word(e: BurnEnd) -> &'static str {
+    match e {
+        BurnEnd::Arrived => "arrived",
+        BurnEnd::NoFuel => "no_fuel",
+        BurnEnd::Broken => "broken",
+        BurnEnd::Air => "air",
+        BurnEnd::Dropped => "dropped",
+        BurnEnd::Strayed => "strayed",
+    }
+}
+
 fn word(t: wick::Trouble) -> &'static str {
     use wick::{Hold, Trouble::*};
     match t {
@@ -285,6 +320,45 @@ mod tests {
         let still = me.drawn(0.5, 0.013, Tick(1), PilotInput::default(), &doors);
         let turned = me.drawn(0.5, 0.0, Tick(1), PilotInput { rotate: DVec3::Z, ..Default::default() }, &doors);
         assert!(still.rot.angle_between(turned.rot) > 1e-5);
+    }
+
+    #[test]
+    fn a_burn_says_what_it_leaves_and_how_it_ended() {
+        use tl_core::ship::FlightMode;
+        use tl_world::{body, Environment};
+        let (spec, world, doors) = (ShipSpec::tern(), World::tamber(), AllDoors::default());
+        let hub = world.body_pose(body::CORRIN, Tick(0)).pos;
+        let start = Pose { frame: FrameId::System, pos: hub + DVec3::Z * 2_000.0, rot: DQuat::IDENTITY };
+        let go = PilotInput { mode: FlightMode::Travel, throttle: 1.0, ..Default::default() };
+        // Fuel at the start, throw the ship out of travel mode after this long, and what is said.
+        for (fuel, stop, said, enough) in [(1.0, 9_999, "arrived", true), (0.4, 9_999, "arrived", false), (0.2, 60, "dropped", false)] {
+            let mut s = ShipState::new(start, &spec);
+            s.fuel = spec.fuel_capacity * fuel;
+            plot_burn(&world, &mut s, &spec, body::ORU, Tick(0)).unwrap();
+            let mut me = Pilot::new(EntityId(1), s, None);
+            let (ship, burn) = me.instruments();
+            assert_eq!((&ship["burn_ended"], &burn["enough_to_land"]), (&json!(""), &json!(enough)), "{burn}");
+            let after = burn["fuel_after"].as_f64().unwrap();
+            for t in 1..=30 * 600 {
+                let input = if t > stop * 30 { PilotInput::default() } else { go };
+                me.predict(Tick(t), input, &doors);
+                if me.state().burn.is_none() {
+                    break;
+                }
+            }
+            assert_eq!(me.instruments().0["burn_ended"], said);
+            let left = me.state().fuel / spec.fuel_capacity;
+            assert!(said != "arrived" || (left - after).abs() < 0.03, "{left}, said {after}");
+        }
+        // Run dry on the way.
+        let mut s = ShipState::new(start, &spec);
+        plot_burn(&world, &mut s, &spec, body::ORU, Tick(0)).unwrap();
+        s.fuel = spec.fuel_capacity * 0.05;
+        let mut me = Pilot::new(EntityId(1), s, None);
+        for t in 1..=30 * 600 {
+            me.predict(Tick(t), go, &doors);
+        }
+        assert_eq!(me.instruments().0["burn_ended"], "no_fuel");
     }
 
     #[test]

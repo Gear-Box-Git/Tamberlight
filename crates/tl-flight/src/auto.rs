@@ -3,7 +3,7 @@
 
 use crate::{
     aero::{smooth, Flow},
-    control::{climb_range, pull_range, turn_between, wing_share, HOVER_CLIMB, HOVER_SPEED},
+    control::{self, climb_range, pull_range, turn_between, wing_share, EARTH_G, HOVER_CLIMB, HOVER_SPEED},
     state::level,
     Env, LandingTarget, ShipSpec, ShipState,
 };
@@ -24,7 +24,7 @@ const DIVE_ABOVE: f64 = 1200.0;
 const LEVEL_OUT: f64 = 110.0;
 /// Fastest nose first: most push of the air, Pa, and most speed, m/s.
 const DIVE_PUSH: f64 = 60_000.0;
-const DIVE_MOST: f64 = 1500.0;
+const DIVE_MOST: f64 = 800.0;
 /// Lowest height of the line where hovering starts, metres above the pad.
 const GATE_HEIGHT: f64 = 150.0;
 /// Room to keep above land on the way to a pad, metres.
@@ -35,6 +35,10 @@ const CIRCLE_EXIT: f64 = 1300.0;
 
 /// No station is this far across, and no moon this small, metres.
 const STATION: f64 = 10_000.0;
+
+/// Share of a full tank that "Land for me" may need from above a moon's air down to a pad, for any
+/// ship. For warnings before a trip.
+pub const LANDING_FUEL: f64 = 0.35;
 
 /// Where the pad is from here, measured over the ground.
 #[derive(Clone, Copy, Debug)]
@@ -383,16 +387,43 @@ fn cruise(
     }
 }
 
+/// Fastest nose-first drop, m/s, that can still level out at [`DIVE_ABOVE`]. It counts on the air
+/// brakes and thrusters together: stopping late and hard costs the least fuel.
+///
+/// Also gives the push of the brakes and thrusters, N, that keeps to it from here.
+fn dive_speed(env: &Env, spec: &ShipSpec, mass: f64, height: f64, g: f64) -> (f64, f64) {
+    const STEPS: usize = 40;
+    let thin = env.air_density <= 1e-9;
+    // How the air thickens on the way down, near enough: by a fixed share for each metre.
+    let deep = if thin { 1.0 } else { env.pressure / (env.air_density * (g * env.gravity.length()).sqrt().max(0.5)) };
+    let step = (height - DIVE_ABOVE).max(0.0) / STEPS as f64;
+    let most = (spec.limits.g * EARTH_G * mass * 0.7).max(spec.thrusters.push.z * 0.9);
+    let (mut square, mut slowing) = (LEVEL_OUT * LEVEL_OUT, 0.0);
+    for i in 0..STEPS {
+        let below = height - DIVE_ABOVE - (i as f64 + 0.5) * step;
+        let air = if thin { 0.0 } else { env.air_density * (below / deep).exp() };
+        let q = 0.5 * air * square;
+        slowing = ((q * spec.hull.drag_brake + spec.thrusters.push.z) * 0.85).min(most);
+        let push = slowing + q * spec.hull.drag_front * 0.7;
+        square += 2.0 * (push / mass - g).max(0.3) * step;
+        square = square.min(2.0 * DIVE_PUSH / air.max(1e-9));
+    }
+    // At the most the air or the hull may bear there is nothing to slow down for yet.
+    let speed = square.sqrt().min(DIVE_MOST);
+    (speed, if speed < DIVE_MOST { slowing } else { 0.0 })
+}
+
 /// Nose first straight down over the pad. A winged ship falls too slowly on its belly.
 #[allow(clippy::too_many_arguments)]
 fn dive(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b: &Bearing, height: f64, want: DVec3, out: &mut PilotInput) {
     let vel = state.vel.linear - env.rest;
     let sink = -vel.dot(b.up);
     let mass = state.mass(spec);
-    let brake = (spec.thrusters.push.z / mass - env.gravity.length()).max(1.0) * 0.9;
-    let stop = (LEVEL_OUT * LEVEL_OUT + 2.0 * brake * (height - DIVE_ABOVE)).sqrt();
-    let speed = stop.min((2.0 * DIVE_PUSH / env.air_density.max(1e-9)).sqrt()).min(DIVE_MOST);
+    // Gravity at the pad: it grows on the way down.
+    let g = env.gravity.length() * (1.0 + b.height.max(0.0) / pad.pos.length().max(1.0)).powi(2);
+    let (speed, slowing) = dive_speed(env, spec, mass, height, g);
 
+    let most = control::slowing(spec, &Flow::new(state, env), mass);
     // Thrusters keep it over the pad. In thick air the nose leans the way the ship should drift.
     let slide = (want - vel).reject_from_normalized(b.up);
     let push = state.pose.rot.inverse() * slide * 0.8 * mass / spec.thrusters.push;
@@ -410,8 +441,11 @@ fn dive(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b: &
         let down = state.pose.forward().dot(-b.up);
         out.throttle = (ask * mass / spec.main.thrust * smooth((down - 0.9) / 0.09)).clamp(0.0, 1.0);
     } else {
-        out.translate.z = (-ask * mass / spec.thrusters.push.z).clamp(0.0, 1.0);
+        out.translate.z = -ask * mass / most;
     }
+    let there = smooth((sink / speed - 0.94) / 0.06);
+    out.translate.z = (out.translate.z + there * slowing / most).min(1.0);
+    out.throttle *= 1.0 - there;
 }
 
 /// Fastest drop, m/s, that the lift engines and thrusters can still stop in this much height, and
