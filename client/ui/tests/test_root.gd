@@ -85,6 +85,34 @@ func test_speech_shows_over_menus() -> void:
 	ui.free()
 
 
+class FakeDirector:
+	extends RefCounted
+	signal captioned(text: String)
+	var played: Array = []
+	func play(id: String) -> void: played.append(id)
+
+
+func test_menu_sounds_and_captions() -> void:
+	var ui := _ui()
+	await _join(ui)
+	var d := FakeDirector.new()
+	ui.sound._script = null
+	ui.sound.director = d
+	ui.open("pause")
+	await frames(5)
+	same(d.played, [], "opening is quiet")
+	ui.screen.find_next_valid_focus().find_next_valid_focus().grab_focus()
+	same(d.played, ["ui/move"], "moving")
+	await _tap(ui, KEY_ESCAPE)
+	same(d.played[-1], "ui/back", "going back")
+	ui.state.notice.emit("You are too far away.", "attention")
+	same(d.played[-1], "ui/refuse", "refused")
+	UiSettings.shared().set_value("sound_captions", true)
+	d.captioned.emit("Stall warning")
+	same(ui.hud.speech.lines()[-1], "[Stall warning]", "described when asked for")
+	ui.free()
+
+
 func test_wrist_toggles() -> void:
 	var ui := _ui()
 	await _join(ui)

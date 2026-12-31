@@ -1,0 +1,36 @@
+// Calloway & Finch Linnet, 15 m tourer. Long sail wings and a light touch.
+// Sizes follow the roster in docs/REQUIREMENTS.md. Masses, engines and air figures are ours.
+(
+    name: "Linnet",
+    maker: "Calloway & Finch",
+    size: (15.0, 3.3, 15.0),
+    dry_mass: 7500.0,
+    fuel_capacity: 3400.0,
+    cargo_capacity: 800.0,
+    gyration: (3.6, 3.75, 2.55),
+    main: (thrust: 152000.0, exhaust: 40000.0, nozzle_loss: 0.12, spool: 0.8, boost: 1.5),
+    lift: Some((
+        engine: (thrust: 133000.0, exhaust: 14000.0, nozzle_loss: 0.05, spool: 0.4, boost: 1.0),
+        nozzles: [(1.008, -0.99, -2.7), (-1.008, -0.99, -2.7), (1.008, -0.99, 2.7), (-1.008, -0.99, 2.7)],
+        reserve: 0.0,
+    )),
+    thrusters: (push: (37400.0, 37400.0, 52600.0), torque: (128000.0, 92300.0, 119000.0), exhaust: 25000.0),
+    wing: Some((
+        area: 55.0, span: 15.0, chord: 4.033,
+        lift_slope: 3.7, lift_zero: 0.08, stall: 0.32,
+        flap_lift: 0.45, flap_drag: 0.045, induced: 0.075,
+        control: (0.35, 0.08, 0.05), flap_travel: 0.45,
+    )),
+    hull: (
+        drag_front: 1.131, drag_side: 28.7, drag_belly: 63.0,
+        drag_gear: 1.68, drag_panels: 5.712, drag_brake: 5.334,
+        weathercock: 0.05, damping: 0.5,
+    ),
+    heat: (intake: 10.0, off_belly: 1.8, capacity: 9000.0, limit: 1650.0),
+    gear: (
+        feet: [(0.0, -2.088, -4.65), (1.176, -2.088, 3.3), (-1.176, -2.088, 3.3)],
+        stroke: 0.35, time: 4.0, time_by_hand: 12.0, max_speed: 130.0, max_sink: 4.0, wheels: true,
+    ),
+    limits: (turn_rate: (0.75, 0.5, 1.4), g: 4.0, panel_time: 5.0, mode_time: 4.0),
+    drive: (speed: 1.0, fuel_rate: 1.7),
+)

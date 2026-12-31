@@ -20,6 +20,7 @@ const BUSES := {"vol_main": "Master", "vol_effects": "Effects", "vol_speech": "S
 
 var state := UiState.new()
 var link: UiGameLink
+var sound: UiSound
 var controls: UiControls
 var hud: UiHud
 var screen: UiScreen
@@ -32,9 +33,15 @@ var _trail: Array[String] = [] # screens to return to
 var _player := "Pilot"
 var _joining := false
 var _chatting := false
+var _shown_frame := -1 # focus moving by itself as a screen opens makes no sound
 
 
 func _ready() -> void:
+	if not InputMap.has_action("ui_click"):
+		InputMap.add_action("ui_click")
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		InputMap.action_add_event("ui_click", click)
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var w := get_window()
@@ -45,6 +52,8 @@ func _ready() -> void:
 	add_child(controls)
 	link = UiGameLink.new(state)
 	add_child(link)
+	sound = UiSound.new(state)
+	get_viewport().gui_focus_changed.connect(_on_focus)
 	hud = UiHud.new()
 	hud.setup(state, link, controls)
 	add_child(hud)
@@ -75,6 +84,7 @@ func _ready() -> void:
 
 
 func _process(_dt: float) -> void:
+	sound.look()
 	controls.context = state.context if state.context in ["foot", "pilot"] else "none"
 	if screen is UiSettingsScreen and (screen as UiSettingsScreen).is_listening():
 		return
@@ -83,6 +93,10 @@ func _process(_dt: float) -> void:
 	if screen != null:
 		controls.typing = get_viewport().gui_get_focus_owner() is LineEdit
 		var leave := Input.is_action_just_pressed("menu") or Input.is_action_just_pressed("ui_cancel")
+		if leave and screen_name != "title":
+			sound.play("back")
+		elif _pressed_button():
+			sound.play("ok")
 		if leave:
 			if not screen.back():
 				close()
@@ -164,8 +178,24 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+## A button was just used, by key, controller or mouse.
+func _pressed_button() -> bool:
+	var c: Control = null
+	if Input.is_action_just_pressed("ui_accept"):
+		c = get_viewport().gui_get_focus_owner()
+	elif Input.is_action_just_pressed("ui_click"):
+		c = get_viewport().gui_get_hovered_control()
+	return c is BaseButton and not (c as BaseButton).disabled
+
+
+func _on_focus(_to: Control) -> void:
+	if screen != null and Engine.get_process_frames() > _shown_frame + 2:
+		sound.play("move")
+
+
 func _show(name: String, page: String) -> void:
 	_drop()
+	_shown_frame = Engine.get_process_frames()
 	screen_name = name
 	screen = SCREENS[name].new()
 	screen.setup(state, link, controls)

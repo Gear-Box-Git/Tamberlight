@@ -105,7 +105,8 @@ func on_event(e: Variant) -> void:
 			if b.has("balance"):
 				state.take({"money": b["balance"]})
 		"Tower":
-			state.said.emit({"who": "Tower", "text": UiWords.tower(b["line"]), "channel": "Radio", "kind": "speech"})
+			var at := int(b.get("station", 5))
+			state.said.emit({"who": UiWords.tower_name(at), "text": UiWords.tower(at, b["line"]), "channel": "Radio", "kind": "speech"})
 		"Paid":
 			state.take({"money": b["balance"]})
 			var log: Array = state.money_log.duplicate()
