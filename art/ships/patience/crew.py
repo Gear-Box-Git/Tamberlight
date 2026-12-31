@@ -29,7 +29,8 @@ def fit(ship, wreck):
     door("door_magazine", 16, -56, D5, "y", 3.4, 3.0, ("hangar", "magazine"), True, slide=-1)
     door("door_fuel_stair", -5, -57.1, D5, "x", 1.1, 2.1, ("fuel_dock", "stair"), slide=-1)
     door("door_magazine_stair", 5, -57.1, D5, "x", 1.1, 2.1, ("stair", "magazine"), slide=-1)
-    door("door_engine_deck", 0, -66, D5, "y", 1.6, 2.3, ("stair", "engine_deck"), True, slide=-1)
+    door("door_engine_deck", 0, -66, D5, "y", 1.6, 2.3, ("stair", "engine_control"), True, slide=-1)
+    door("way_engine_deck", 0, -72.12, D5, "y", 3.0, 2.6, ("engine_control", "engine_deck"), leaf=False)
     door("door_port_passage", -34.5, -6, D5, "y", 1.2, 2.1, ("hangar", "port_passage"), True)
     door("door_port_lock_inner", -34.5, 18, D5, "y", 1.2, 2.1, ("port_passage", "port_lock"), True)
     for z, port, star in ((D4, "ready_room", "flight_control"), (D3, "galley", "stores"), (D2, "bunks", "sick_bay")):
@@ -230,15 +231,17 @@ def magazine(ship, dk, put, wreck):
 def engine_deck(ship, dk, put, wreck):
     ins = ship.inside
     z = D5
-    dk.room("engine_deck", "Engine deck", -13, 13, -106, -66, z, -10.0, 5, lamps=(3, 5), energy=2.6, reach=11, posts=4, pipes=False,
-            walk=[(-1.0, 1.0, -78, -66.4), (4.4, 5.8, -103.5, -70), (-5.8, -4.4, -103.5, -70)])
+    # the fuel dock and the magazine stand either side of the control room, so the wide deck starts behind them
+    dk.room("engine_control", "Engine control", -4.7, 4.7, -72, -66, z, -13.2, 5, lamps=(2, 1), walk=[(-1.0, 1.0, -72, -66.4)])
+    dk.room("engine_deck", "Engine deck", -13, 13, -106, -72.24, z, -10.0, 5, lamps=(3, 4), energy=2.6, reach=11, posts=4, pipes=False,
+            walk=[(-1.0, 1.0, -78, -72.3), (4.4, 5.8, -103.5, -74), (-5.8, -4.4, -103.5, -74)])
     O.bay(ship, "reactor", 0, -83, z, (4.2, 7, 3.4), 180, reach=1.6)
     O.bay(ship, "long_drive", 0, -95, z, (3.6, 8, 3.2), 180, reach=1.6)
     O.bay(ship, "engines", 0, -104.6, z, (8, 2.0, 3.2), 180, reach=1.6)
-    O.bay(ship, "shield", -11, -73, z, (3.0, 4, 3.0), 90, reach=1.6)
-    O.bay(ship, "cooler", 11, -73, z, (3.0, 4, 3.0), -90, reach=1.6)
+    O.bay(ship, "shield", -11, -75.4, z, (3.0, 4, 3.0), 90, reach=1.6)
+    O.bay(ship, "cooler", 11, -75.4, z, (3.0, 4, 3.0), -90, reach=1.6)
     O.bay(ship, "tanks", -10.6, -93, z, (3.2, 10, 3.2), 180, reach=1.6)
-    O.bay(ship, "air_plant", -11, -80.5, z, (2.6, 3, 2.6), 90, reach=1.6)
+    O.bay(ship, "air_plant", -11, -81.5, z, (2.6, 3, 2.6), 90, reach=1.6)
     for i, y in enumerate((-81, -86, -91, -96)):                 # four fuel lines, each with valve, vent and cap
         x = 12.35
         ins.join(P.rod((x, y, z), (x, y, -10.05), .22, "bare", 16))
@@ -252,18 +255,18 @@ def engine_deck(ship, dk, put, wreck):
         ship.mark(f"fuel_line_{i+1}", (x, y, z+1.2))
     if fine():
         for x in (-7, -6.5, 6.6, 7.2, 7.7):
-            ins.join(P.rod((x, -105.8, -10.5), (x, -66.3, -10.5), .16 if abs(x) in (7, 7.2) else .09, (O.RED, "bare", O.YELLOW, "bare", "darkmetal")[int(abs(x)*10) % 5], 10))
-        for y in range(-104, -66, 5):
+            ins.join(P.rod((x, -105.8, -10.5), (x, -72.6, -10.5), .16 if abs(x) in (7, 7.2) else .09, (O.RED, "bare", O.YELLOW, "bare", "darkmetal")[int(abs(x)*10) % 5], 10))
+        for y in range(-104, -73, 5):
             ins.join(P.box(25.6, .3, .45, O.DGREY, 0, (0, y, -10.25)))
-    O.station(ship, "engineer_2", 6.0, -68.6, z, "x+")
+    O.station(ship, "engineer_2", 2.6, -69.0, z, "x+")
     fix_role(ship, "engineer")
-    O.fuses(ship, "term_fuses_engine", -12.8, -70, z+1.3, -1)
-    ship.term("term_power", (6.9, -68.6, z+1.1), "power", (-1, 0, 0), 1.6)
-    put(D.lockers(1.8, 2.0, .5, 3, 3), -4, -66.45, z, (1.8, .5, 2.0))
+    O.fuses(ship, "term_fuses_engine", -4.6, -69.6, z+1.3, -1)
+    ship.term("term_power", (3.5, -69.0, z+1.1), "power", (-1, 0, 0), 1.6)
+    put(D.lockers(1.8, 2.0, .5, 3, 3), -3.4, -66.45, z, (1.8, .5, 2.0))
     put(D.cart(), 8.6, -100, z, (1.1, .6, .9), 40)
     ins.join(P.extinguisher().at(2.0, -66.3, z+.02))
     # hazard lines round the machines, trunking from each to the ceiling, floor pipes with step-overs
-    for x, y, w, l in ((0, -83, 4.2, 7), (0, -95, 3.6, 8), (-11, -73, 4, 3), (11, -73, 4, 3), (-10.6, -93, 3.2, 10), (-11, -80.5, 3, 2.6)):
+    for x, y, w, l in ((0, -83, 4.2, 7), (0, -95, 3.6, 8), (-11, -75.4, 4, 3), (11, -75.4, 4, 3), (-10.6, -93, 3.2, 10), (-11, -81.5, 3, 2.6)):
         for e in (-1, 1):
             ins.join(P.box(.12, l+1.0, .012, O.YELLOW, 0, (x+e*(w/2+.45), y, z+.006))).join(P.box(w+1.0, .12, .012, O.YELLOW, 0, (x, y+e*(l/2+.45), z+.006)))
         ins.join(P.box(min(w, 2)*.5, min(l, 3)*.5, 3.4, "darkmetal", 0, (x, y, -11.7))).join(P.box(min(w, 2)*.6, min(l, 3)*.6, .3, O.ORANGE, 0, (x, y, -12.9)))
@@ -272,7 +275,7 @@ def engine_deck(ship, dk, put, wreck):
             ins.join(P.rod((s*2.3, y+k*.28, z+.12), (s*8.9, y+k*.28, z+.12), .1, (O.RED, "bare", O.YELLOW)[k], 8))
         ins.join(P.box(1.4, 1.3, .3, "grate", 0, (s*5.1, y+.28, z+.15)))
         ship.solid((s*5.1, y+.28, z+.15), (1.4, 1.3, .3), kind="floor")
-    for y in (-72.5, -89, -101):                                 # a gantry over the machines
+    for y in (-73.5, -89, -101):                                 # a gantry over the machines
         ins.join(P.box(25.6, .35, .35, O.YELLOW, 0, (0, y, -11.0)))
     ins.join(P.box(1.0, 28, .06, "grate", 0, (4.0, -87, -11.4)))
     for y in np.arange(-101, -72, 3.5):
