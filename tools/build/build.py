@@ -131,8 +131,12 @@ def fresh_player():
     return dict(os.environ, **{"APPDATA" if WINDOWS else "XDG_DATA_HOME": home})
 
 
-def checked(cmd, seconds, must_say=None, env=None):
-    """Godot often reports errors and still exits with 0, so read what it says."""
+# What an import says when pictures from an earlier one have been deleted since. The next import is clean.
+GONE = re.compile(r"ERROR: (Unrecognized UID: \"uid://\w+\"|Can't find file 'uid://\w+' during file reimport)\.")
+
+
+def checked(cmd, seconds, must_say=None, env=None, forgive=None):
+    """Godot often reports errors and still exits with 0, so read what it says. True if `forgive` had to overlook some."""
     try:
         out = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=seconds, env=env, encoding="utf-8", errors="replace")
     except subprocess.TimeoutExpired as e:
@@ -141,6 +145,9 @@ def checked(cmd, seconds, must_say=None, env=None):
     print(out.stdout, flush=True)
     # "Unreferenced static string" and leak notes at exit are Godot's own.
     bad = [l for l in out.stdout.splitlines() if "SCRIPT ERROR" in l or "Parse Error" in l or l.startswith("ERROR:") or "panicked" in l]
+    known = [l for l in bad if forgive and forgive.fullmatch(l.strip())]
+    if known and len(known) == len(bad) and not out.returncode:
+        return True
     if out.returncode or bad or (must_say and must_say not in out.stdout):
         sys.exit(f"failed: exit code {out.returncode}, {len(bad)} error lines" + (f", expected '{must_say}'" if must_say else ""))
 
@@ -210,8 +217,8 @@ def main():
         listed.write_text("res://tamberlight.gdextension\n")
     if not a.pack:
         for again in range(2):
-            checked([g, "--headless", "--path", str(CLIENT), "--import"], 1200)
-            if not pack_pictures():
+            stale = checked([g, "--headless", "--path", str(CLIENT), "--import"], 1200, forgive=None if again else GONE)
+            if not pack_pictures() and not stale:
                 break
     if a.smoke:
         checked([g, "--headless", "--path", str(CLIENT), "--", "--smoke"], 120, "SMOKE OK", fresh_player())
