@@ -355,8 +355,8 @@ def hatch(ship, hull, s, z, w, h, port, text="", latch=True):
 
 def bay(ship, hull, s0, s1, x0, x1, top, mat="darkmetal", skip=()):
     """Well in the belly between half widths x0 and x1 up to height `top`. Gives the holes to cut in the skin.
-    skip: walls to leave out, where it runs on into another: 0 front, 2 rear."""
-    s = (s0+s1)/2
+    top: a height, or a function (y) -> height. skip: walls to leave out, where it runs on into another: 0 front, 2 rear."""
+    s, up = (s0+s1)/2, top if callable(top) else lambda b: top
     qs = np.linspace(0, .25, 400)
     at = lambda x: float(np.interp(abs(x), [hull.point(s, q)[0] for q in qs], qs))
     holes = [(s0, s1, 0.0, at(x1)), (s0, s1, 1-at(x0), 1.0)] if x0 < 0 < x1 else [(s0, s1, at(x0), at(x1)) if x0 >= 0 else (s0, s1, 1-at(x0), 1-at(x1))]
@@ -368,18 +368,18 @@ def bay(ship, hull, s0, s1, x0, x1, top, mat="darkmetal", skip=()):
         for e in sides:
             p = [hull.point(*k) for k in e]
             n = len(p)
-            ship.outside.add(p+[(a, b, top) for a, b, _ in p], [(k, k+1, n+k+1, n+k) for k in range(n-1)], mat)
+            ship.outside.add(p+[(a, b, up(b)) for a, b, _ in p], [(k, k+1, n+k+1, n+k) for k in range(n-1)], mat)
         c = [hull.point(a, q) for a, q in ((s0, h[2]), (s1, h[2]), (s1, h[3]), (s0, h[3]))]
-        ship.outside.add([(a, b, top) for a, b, _ in c], [(0, 1, 2, 3)], mat)
+        ship.outside.add([(a, b, up(b)) for a, b, _ in c], [(0, 1, 2, 3)], mat)
     return holes
 
 
-def bay_door(ship, hull, hole, name, group, inner, turn, mat="tile", thick=.028, lod=2, step=.10, **k):
-    """Door cut from the skin over one hole of a bay, hinged on the edge at q = inner and swinging down."""
+def bay_door(ship, hull, hole, name, group, inner, turn, mat="tile", thick=.028, lod=2, step=.10, hinge=None, **k):
+    """Door cut from the skin over one hole of a bay, hinged on the edge at q = inner and swinging down. hinge: q of the pivot, if not that edge."""
     if detail() > lod:
         return None
     s0, s1, q0, q1 = hole
-    a, b = np.array(hull.point(s0, inner)), np.array(hull.point(s1, inner))
+    a, b = (np.array(hull.point(s, inner if hinge is None else hinge)) for s in (s0, s1))
     d = ship.part(name, (a+b)/2)
     m = hull.patch(s0, s1, q0, q1, mat, None, thick, .006, step, K.IVORY)
     if fine():
@@ -716,10 +716,33 @@ def cab_lining(ship, hull, sill, z_sill, z_floor, gap=.13, bar=.03, front=None, 
     ins.join(P.tube(cap, bar, GREY, 10))
 
 
+def door_button(ship, door, at, faces, **k):
+    """The kit's lit box, with its rain hood joined to it."""
+    f = np.array(faces, float)
+    F.door_button(ship, door, at, faces, bracket=0, **k)
+    ship.outside.join(P.box(.24, .04, .03, YELLOW, .004).turned("z", math.degrees(math.atan2(faces[0], -faces[1]))).at(*(np.array(at)-f*.012+(0, 0, .213))))
+
+
+def see_through(ship, holes):
+    """Tell the kit of holes between rooms that it only sees pieces of, as where stairs stand in them. holes: (room, room, low corner, high corner) in ship axes."""
+    found = ship._openings
+    ship._openings = lambda *a: found(*a)+[{"joins": [a_, b_], "min": [lo[0], lo[2], -hi[1]], "max": [hi[0], hi[2], -lo[1]]} for a_, b_, lo, hi in holes]
+
+
+def knob(r=.03, mat=YELLOW):
+    """Round cap for the top of a post."""
+    return P.lathe([(r*.8, -r), (r*1.1, 0), (r*.7, r*.8), (0, r)], mat, 8)
+
+
 def bells(ship, places, y, r, length, seat=None):
     """Main rockets at (x, z) places with mouths at y, firing aft."""
     for i, (x, z) in enumerate(places):
-        ship.outside.join(K.bell(r, length, n=few(72, 44)).moved(chain(T(x, y, z), rot("x", -90))))
+        m = K.bell(r, length, n=few(72, 44))
+        if fine():                                                 # coolant ring that the pipes on the bell run into
+            t = .10
+            a = r*(.32+.68*(1-t)**.62)+.045
+            m.join(P.lathe([(a+.026*math.cos(c), length*t+.026*math.sin(c)) for c in np.linspace(-math.pi, math.pi, 7)], "darkmetal", 32))
+        ship.outside.join(m.moved(chain(T(x, y, z), rot("x", -90))))
         ship.engine(f"engine_main_{i+1}", (x, y, z), (0, -1, 0), r, thrust=round(1/len(places), 4))
 
 
@@ -752,10 +775,10 @@ def edge_q(hull, s, z, gap, port=False):
 
 
 def shell(ship, hull, s0, s1, z0, z1, gap=.14, holes=(), wall="lining", floor="deck", ceil="lining", rows=18, step=.3,
-          boards=(), bands=(), thick=.014, floor_holes=(), ceil_holes=(), skirt=False):
-    """Floor, walls and ceiling as one closed skin inside the hull. boards: s of the upright joints between wall boards; bands: heights of the level ones."""
+          boards=(), bands=(), thick=.014, floor_holes=(), ceil_holes=(), skirt=False, cuts=()):
+    """Floor, walls and ceiling as one closed skin inside the hull. boards: s of the upright joints between wall boards; bands: heights of the level ones; cuts: s where the skin parts, at walls between rooms."""
     ins, y = ship.inside, lambda s: s-hull.o
-    ss = hull.lines(step, [e for h in holes for e in h[:2]]+list(boards), s0, s1)
+    ss = hull.lines(step, [e for h in holes for e in h[:2]]+list(boards)+list(cuts), s0, s1)
     m, edge = Mesh(), {}
     for port in (False, True):
         mine = [h for h in holes if (h[2]+h[3] > 1) == port]
@@ -861,7 +884,7 @@ def hoop(ship, hull, s, z0, z1, gap=.14, wide=.075, deep=.04, mat=GREY):
                 ship.inside.join(P.cyl(.008, .006, DARK, 6).at(x-sd*.055, s-hull.o+w*(wide/2+.010), z0+.012))
 
 
-def leaf(w, h, stripe=GREEN, thick=.05, win=(.24, .36), mat=CABINET, z=None):
+def leaf(w, h, stripe=GREEN, thick=.05, win=(.24, .36), mat=CABINET, z=None, flush=False):
     """Sliding door with a real window, a pressed kick plate and a bar to pull on both faces. Centred on X, standing on z = 0."""
     z = z or h*.74
     out = [(-w/2, 0), (w/2, 0), (w/2, h), (-w/2, h)]
@@ -886,13 +909,16 @@ def leaf(w, h, stripe=GREEN, thick=.05, win=(.24, .36), mat=CABINET, z=None):
                     m.join(P.cyl(.006, .003, DARK, 6).turned("x", -90*s).at(float(x), s*(t+.004), zz))
             for zz in (h*.42, h*.36, h*.30)[:few(3, 1)]:
                 m.join(P.box(w*.7, .008, .018, mat, .003, (0, s*(t+.002), zz)))
-            m.join(handle(.26, RED, .011, .042).turned("y", 90).turned("z", -90 if s > 0 else 90).at(w*.40, s*(t+.004), h*.5))
+            if flush:                                              # a cup let into the leaf, so it clears whatever the leaf slides past
+                m.join(P.box(.10, .008, .30, STEEL, .002, (w*.40, s*(t+.002), h*.5))).join(P.box(.066, .008, .25, BLACK, 0, (w*.40, s*(t+.0045), h*.5))).join(P.box(.016, .008, .24, RED, .002, (w*.40, s*(t+.009), h*.5)))
+            else:
+                m.join(handle(.26, RED, .011, .042).turned("y", 90).turned("z", 90 if s > 0 else -90).at(w*.40, s*(t+.004), h*.5))
     return m
 
 
 # ---------------------------------------------------------------- small things people touch
 def mug(mat=RED):
-    m = prims.lathe([(.033, 0), (.038, .008), (.040, .088), (.0365, .090), (.034, .086), (.031, .014), (0, .012)][few(0, 1)::few(1, 2)], mat, few(18, 8))
+    m = prims.lathe([(.033, 0), (.038, .008), (.040, .088), (.0365, .090), (.034, .086), (.031, .014), (0, .012)][::few(1, 2)], mat, few(18, 8))
     return m.join(P.tube([(.037, 0, .074), (.066, 0, .066), (.066, 0, .028), (.036, 0, .020)], .007, mat, few(8, 3), few(.02, 0)))
 
 
@@ -994,7 +1020,7 @@ def _flat(w, h, mat):
 
 def gauge(r=.05):
     """Round dial facing +Y, back at y = 0."""
-    m = prims.lathe([(r, 0), (r, .022), (r*.93, .028), (r*.86, .026), (r*.86, .018)][few(0, 1)::few(1, 3)], STEEL, few(24, 14))
+    m = prims.lathe([(r, 0), (r, .022), (r*.93, .028), (r*.86, .026), (r*.86, .018)][::few(1, 2)], STEEL, few(24, 14))
     m.join(P.cyl(r*.88, .002, WHITE, 24).at(z=.018) if not LEAN else prims.lathe([(r*.88, .020), (0, .020)], WHITE, 8))
     if fine():
         for k in range(0, 9, few(1, 4)):
@@ -1128,7 +1154,7 @@ def bunk(length=1.95, width=.75, levels=2, first=.40, gap=.90, cover=BLUE, drawe
             m.join(c).join(P.rod((-length/2, width-.028, r), (length/2, width-.028, r), .009, STEEL, 10))
             for x in (-length/2, length/2):
                 m.join(P.cyl(.020, .010, STEEL, 16).turned("y", 90 if x < 0 else -90).at(x, width-.028, r))
-            m.join(reading_light().at(-length/2+.10, -max(0, wall(z+.5)-.01) if back else 0, z+.50))
+            m.join(reading_light().at(-length/2+.10, -max(0, wall(z+.5)) if back else 0, z+.50))
     if drawers:
         back = max(0, wall(.2)-.03)
         m.join(P.box(length, width+back-.05, first-.13, CABINET, 0, (0, (width-back-.05)/2, .08+(first-.13)/2)))
@@ -1139,7 +1165,7 @@ def bunk(length=1.95, width=.75, levels=2, first=.40, gap=.90, cover=BLUE, drawe
     if levels > 1:
         x, zt = length/2-.17, first+(levels-1)*gap+.30
         for s in (-1, 1):
-            m.join(P.tube([(x+s*.13, width+.035, first+.02), (x+s*.13, width+.055, first+.06), (x+s*.13, width+.055, zt-.05), (x+s*.13, width+.02, zt), (x+s*.13, width+.01, zt-.10)], .012, RED, few(10, 6), few(.03, 0)))
+            m.join(P.tube([(x+s*.13, width+.035, first+.02), (x+s*.13, width+.055, first+.06), (x+s*.13, width+.055, zt-.05), (x+s*.13, width+.02, zt), (x+s*.13, width+.008, zt-.03), (x+s*.13, width+.008, zt-.25)], .012, RED, few(10, 6), few(.03, 0)))
         for z in np.arange(first+.12, zt-.12, .235):
             m.join(P.rod((x-.13, width+.055, float(z)), (x+.13, width+.055, float(z)), .011, RED, few(10, 6)))
     return m
@@ -1286,7 +1312,7 @@ def tablet():
 
 def stool():
     m = P.lathe([(.16, 0), (.16, .008), (.06, .022), (.028, .05), (.026, .36), (.10, .395), (.12, .40)] if not LEAN else [(.16, 0), (.16, .010), (.03, .04), (.03, .36), (.12, .40)], STEEL, few(24, 12))
-    m.join(P.lathe([(.13, .40), (.155, .405), (.172, .425), (.172, .450), (.155, .468), (.10, .474), (0, .470)][::few(1, 2)], BLUE, few(28, 14)))
+    m.join(P.lathe([(.10, .398), (.155, .405), (.172, .425), (.172, .450), (.155, .468), (.10, .474), (0, .470)][::few(1, 2)], BLUE, few(28, 14)))
     if fine() and not LEAN:
         m.join(P.lathe([(.171, .435), (.175, .438), (.171, .441)], RUSSET, 28))
         for x, y, _ in K.round_about(.135, 4) if not LEAN else ():
@@ -1307,7 +1333,7 @@ def boot(side=1, mat=DARK):
         return v
     rows = [ring(0, .004, .292, .108), ring(.028, .0, .298, .114), ring(.030, .006, .290, .104), ring(.055, .004, .288, .104), ring(.085, .004, .262, .100),
             ring(.110, .008, .200, .096), ring(.140, .012, .150, .094), ring(.20, .008, .140, .100), ring(.29, .0, .146, .112), ring(.305, -.002, .148, .114), ring(.303, .008, .138, .096), ring(.20, .020, .128, .080)]
-    m = loops(rows, [BLACK, BLACK]+[mat]*7+[GREY]+[BLACK], True, True) if not LEAN else loops([rows[k] for k in (1, 3, 5, 7, 9, 11)], [BLACK, mat, mat, mat, BLACK], True, True)
+    m = loops(rows, [BLACK, BLACK]+[mat]*7+[GREY]+[BLACK], True, True) if not LEAN else loops([rows[k] for k in (0, 3, 5, 7, 9, 11)], [BLACK, mat, mat, mat, BLACK], True, True)
     if fine():
         for z, f in ((.150, .150), (.235, .142)):
             m.join(P.box(.112, .020, .024, GREY, .004, (0, f-.004, z)))
@@ -1504,7 +1530,7 @@ def fuse_shelf(n=8, w=.8):
             for z in (1.06, 1.64):
                 m.join(P.cyl(.007, .004, STEEL, 6).turned("x", -90).at(x, .050, z))
         for x in (-w*.3, w*.3):                                     # cables down to the floor
-            m.join(P.tube([(x, .030, 1.05), (x, .030, .02)], .014, BLACK, 10)).join(F.collar(.014, STEEL, .012).at(x, .030, .0)).join(P.box(.06, .008, .02, STEEL, .002, (x, .004, .6))).join(P.box(.036, .02, .02, STEEL, .002, (x, .030, .6)))
+            m.join(P.tube([(x, .030, 1.05), (x, .030, .02)], .014, BLACK, 10)).join(F.collar(.014, STEEL, .012).at(x, .030, .0)).join(P.box(.06, .008, .02, STEEL, .002, (x, .004, .6))).join(P.box(.036, .044, .02, STEEL, .002, (x, .022, .6)))
     return m.join(P.box(w, .012, .045, YELLOW, .002, (0, .054, 1.63)))
 
 
@@ -1563,7 +1589,7 @@ def unit(w=.6, d=.6, h=1.1, color="#C9C5BB", lamps=3, kind="plain", back=0.0):
             x, ww = (i-(n-1)/2)*w/n, w/n-.075
             m.join(P.box(ww, .018, ph-.075, c, .005, (x, y-.012, zb+.004+(ph-.06)/2)))
             for k in range(7):
-                m.join(P.box(ww*.7, .006, .012, INK, 0, (x, y-.004, zb+.06+k*.032))).join(P.box(ww*.7, .012, .006, c, 0, (x, y+.001, zb+.069+k*.032)))
+                m.join(P.box(ww*.7, .012, .012, INK, 0, (x, y+.001, zb+.06+k*.032))).join(P.box(ww*.7, .014, .006, c, 0, (x, y+.003, zb+.069+k*.032)))
             for a in (-1, 1):
                 for z in (zb+.035, zt-.045):
                     m.join(P.cyl(.009, .005, STEEL, few(6, 4)).turned("x", -90).at(x+a*(ww/2-.022), y-.003, z))
@@ -1598,7 +1624,7 @@ def lean_seat():
     m = pad(.36, .47, .10, "canvas", .035, .012).at(0, .03, .47).join(pad(.35, .10, .60, "canvas", .035).turned("x", 10).at(0, -.24, .82))
     m.join(pad(.27, .11, .18, "leather", .04).turned("x", 8).at(0, -.34, 1.30)).join(P.box(.50, .52, .03, STEEL, .008, (0, .02, .405))).join(P.box(.50, .03, .66, STEEL, .008).turned("x", 10).at(0, -.305, .81))
     for s in (-1, 1):
-        m.join(pad(.09, .48, .12, "leather", .035).at(s*.215, .03, .485)).join(pad(.09, .13, .58, "leather", .035).turned("x", 10).at(s*.21, -.225, .82))
+        m.join(pad(.09, .48, .12, "leather", .035).at(s*.215, .03, .474)).join(pad(.09, .13, .58, "leather", .035).turned("x", 10).at(s*.21, -.225, .82))
         m.join(P.rod((s*.07, -.30, 1.05), (s*.07, -.335, 1.25), .008, STEEL, 6)).join(P.box(.04, .008, .52, LINEN, 0).turned("x", 10).at(s*.08, -.182, .85)).join(P.box(.045, .014, .05, STEEL, .003).turned("x", 10).at(s*.08, -.170, .78))
         m.join(pad(.06, .30, .035, "leather", .015).at(s*.29, .02, .70)).join(P.tube([(s*.265, -.12, .42), (s*.29, -.10, .52), (s*.29, -.08, .685)], .013, STEEL, 6))
         for a, b in ((-.18, .20), (.20, -.18)):
@@ -1614,9 +1640,13 @@ def pilot_seat():
         m = lean_seat()
     else:
         m = P.seat(cushion="canvas", trim="leather")
+        for s in (-1, 1) if fine() else ():                        # side plates carry the back, blocks carry the arms, tabs the slide bar
+            m.join(P.slab([(-.25, .39), (-.14, .39), (-.29, .70), (-.36, .70)], s*.247-.006, s*.247+.006, STEEL).moved(np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]])))
+            m.join(P.box(.04, .05, .03, STEEL, .004, (s*.257, -.16, .41))).join(P.box(.02, .05, .03, STEEL, .002, (s*.10, .265, .378)))
     if fine():
-        m.join(P.box(.34, .03, .24, "canvas", .01).turned("x", 10).at(0, -.37, .72))
-        m.join(P.box(.2, .012, .24, GREEN, 0).turned("x", 10).at(-.04, -.365, .86))
+        e = .046 if LEAN else 0                                    # the lean seat's back plate lies further forward
+        m.join(P.box(.34, .03, .24, "canvas", .01).turned("x", 10).at(0, -.37+e, .72))
+        m.join(P.box(.2, .012, .24, GREEN, 0).turned("x", 10).at(-.04, -.380+e, .86))
     return m
 
 
@@ -1667,7 +1697,7 @@ def pedals(ship, at):
         ins.join(P.box(.02, .06, .28, GREY, .004, (x+s*.21, y+.01, z+.14))).join(P.rod((x+s*.09, y, z+.24), (x+s*.09, y-.05, z+.10), .010, STEEL, 10))
         ins.join(P.box(.10, .014, .16, DARK, .005).turned("x", -24).at(x+s*.09, y-.065, z+.115))
         for k in range(4):
-            ins.join(P.box(.085, .006, .008, BLACK, .001).turned("x", -24).at(x+s*.09, y-.074-.013*(k-1.5), z+.112+.032*(k-1.5)))
+            ins.join(P.box(.085, .006, .008, BLACK, .001).turned("x", -24).at(x+s*.09, y-.074+.013*(k-1.5), z+.112+.030*(k-1.5)))
 
 
 def console(ship, at, levers=2, length=.9, h=.62):
@@ -1686,8 +1716,9 @@ def console(ship, at, levers=2, length=.9, h=.62):
             for k in range(5):
                 q = (x-.12+k*.06, y+.02+r*.07, z+h+.02)
                 ins.join(P.cyl(.008, .004, STEEL, 10).at(*q)).join(P.rod(q, (q[0], q[1]+(.008 if (k+r) % 3 else -.008), q[2]+.028), .003, RED if (r, k) == (0, 4) else STEEL, 8))
-        for k in range(levers):
-            ins.join(P.box(.016, .19, .004, BLACK, 0, (x+(k-(levers-1)/2)*.07, y+length*.3+.05, z+h+.021)))
+        ins.join(P.box(.07*levers, .19, .004, BLACK, 0, (x, y+length*.3+.05, z+h+.021)))
+        for k in range(levers-1):                                  # rib between the lever slots
+            ins.join(P.box(.030, .19, .010, STEEL, .002, (x+(k-(levers-2)/2)*.07, y+length*.3+.05, z+h+.022)))
         ins.join(P.lathe([(.052, 0), (.052, .012), (.046, .014), (.046, .004)], BLACK, 20).at(x-.07, y-length*.3, z+h)).join(mug(WHITE).turned("z", -60).at(x-.07, y-length*.3, z+h+.002))
         ins.join(P.box(.29, length*.30, .005, pal("#2E2F2E", .6), .002, (x, y-length*.3, z+h+.001)))
         ins.join(gauge(.038).turned("x", 90).at(x+.075, y-length*.3, z+h+.003))
@@ -1754,6 +1785,9 @@ def strap_rail(ship, hull, s0, s1, z, inset=.16, sides=(1, -1), mat=GREEN):
             ship.inside.join(P.box(.035, .1, ln, mat, .008, (0, 0, ln/2)) if abs(m[2, 1]) > .5 else P.box(.1, .035, ln, mat, .008, (0, 0, ln/2)), m)
             if fine() and not LEAN:
                 ship.inside.join(P.cyl(.025, .05, BLACK, 8).turned("y", -90*side).at(p[0][0], (p[0][1]+p[1][1])/2, z))
+            elif fine():                                           # blocks that hold it off the wall
+                for t in (.12, .88):
+                    ship.inside.join(P.box(.07, .06, .06, DARK, 0, (p[0][0]*(1-t)+p[1][0]*t+side*.04, p[0][1]*(1-t)+p[1][1]*t, z)))
 
 
 def strap(points, w=.045, mat=YELLOW):

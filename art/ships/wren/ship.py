@@ -91,12 +91,12 @@ def outside(ship):
         doors += [("gear_nose_door_1", nose[1], nose[1][2], 95), ("gear_nose_door_2", nose[0], nose[0][3], -95)]
         bays += nose
         for sd, name in ((1, "right"), (-1, "left")):
-            x0, x1 = sorted((sd*1.12, sd*1.36))
-            h = D.bay(ship, HULL, 1.90, 2.36, x0, x1, -.80, skip=(0,))+D.bay(ship, HULL, 2.36, 3.42, x0, x1, -.995, skip=(2,))
-            out.add([(x0, y(2.36), -.995), (x1, y(2.36), -.995), (x1, y(2.36), -.80), (x0, y(2.36), -.80)], [(0, 1, 2, 3)], "darkmetal")
+            x0, x1 = sorted((sd*1.05, sd*1.42))                    # high over the folded wheel, then falling with the leg
+            h = D.bay(ship, HULL, 1.90, 2.50, x0, x1, -.63, skip=(0,))+D.bay(ship, HULL, 2.50, 3.42, x0, x1, lambda b: float(np.interp(b, (y(2.5), y(3.42)), (-.72, -.985))), skip=(2,))
+            out.add([(x0, y(2.50), -.72), (x1, y(2.50), -.72), (x1, y(2.50), -.63), (x0, y(2.50), -.63)], [(0, 1, 2, 3)], "darkmetal")
             bays += h
-            outer = h[0][3] if sd > 0 else h[0][2]
-            doors.append((f"gear_{name}_door_1", (1.90, 3.42, *h[0][2:]), outer, -100*sd))
+            inner = h[0][2] if sd > 0 else h[0][3]                  # hinged on the side away from the wing
+            doors.append((f"gear_{name}_door_1", (1.90, 3.42, *h[0][2:]), inner, 96*sd))
         for i, (x, yy, z) in enumerate(LIFT):
             h = D.bay(ship, HULL, yy+ORIGIN-.29, yy+ORIGIN+.29, *sorted((math.copysign(.80, x), math.copysign(1.36, x))), -1.0)
             bays += h
@@ -195,7 +195,7 @@ def outside(ship):
         top = -1.12 if n == 2 else -1.075
         leg = ship.part(name, (x, yy, top))
         leg.join(P.gear_leg(top-GROUND, n, .22 if n == 1 else .19, .17 if n == 1 else .11, .045).turned("z", 180))   # links on the side that folds up
-        ship.moves(leg, "gear", turn=88, axis="x", start=.35, rest=1)
+        ship.moves(leg, "gear", turn=97 if n == 2 else 101, axis="x", start=.35, rest=1)
         ship.foot(name, (math.copysign(1.26, x) if x else 0, yy, GROUND))
 
 
@@ -231,8 +231,8 @@ def markings(ship, holes):
 def tail(ship, preg):
     """Dark plate in a rolled surround, two rockets on their thrust frame, a belly flap, tank pods with stacked lights."""
     out, d = ship.outside, detail()
-    ring = [HULL.point(SKIN0, q) for q in np.linspace(0, 1, (73, 17, 9)[d])[:-1]]
-    out.join(P.slab([(p[0]*.99, p[2]*.99) for p in ring], 0, .02, "darkmetal").moved(chain(T(0, y(SKIN0)+.06, 0), rot("x", 90))))
+    ring = [HULL.point(SKIN0, q) for q in np.linspace(0, 1, (73, 25, 25)[d])[:-1]]
+    out.join(P.slab([(p[0]*(.99, 1, 1)[d], p[2]*(.99, 1, 1)[d]) for p in ring], 0, .02, "darkmetal").moved(chain(T(0, y(SKIN0)+.06, 0), rot("x", 90))))
     if d < 2:
         out.join(P.tube([(p[0]*.985, p[1]-.02, p[2]*.985) for p in ring+ring[:1]], .06, "darkmetal", 12))
     D.bells(ship, [(-.56, .02), (.56, .02)], y(0), .47, .62)
@@ -245,9 +245,9 @@ def tail(ship, preg):
                 out.join(K.bolt(.012, .010).turned("x", 90).at(x+.275*math.cos(a), yb-.034, .02+.275*math.sin(a)))
             for a in (60, 120, 240, 300):                          # struts from the frame to the bell's neck
                 c, n = math.cos(math.radians(a)), math.sin(math.radians(a))
-                out.join(P.rod((x+.40*c, yb, .02+.40*n), (x+.235*c, yb-.20, .02+.235*n), .014, STEEL, 10))
-                out.join(P.box(.06, .02, .06, GREY, .005, (x+.40*c, yb-.006, .02+.40*n)))
-        for x, z, x1, z1, r, c in ((-.22, .86, -.42, .23, .026, COPPER), (.22, .86, .42, .23, .026, COPPER), (-.10, .86, -.33, .12, .018, STEEL), (.10, .86, .33, .12, .018, STEEL)):
+                out.join(P.rod((x+.43*c, yb, .02+.43*n), (x+.322*c, yb-.20, .02+.322*n), .014, STEEL, 10))
+                out.join(P.box(.06, .02, .06, GREY, .005, (x+.43*c, yb-.006, .02+.43*n)))
+        for x, z, x1, z1, r, c in ((-.22, .86, -.385, .28, .026, COPPER), (.22, .86, .385, .28, .026, COPPER), (-.10, .86, -.275, .15, .018, STEEL), (.10, .86, .275, .15, .018, STEEL)):
             out.join(D.pipe([(x, yb, z), (x, yb-.12, z), (x1, yb-.12, z1+.1), (x1, yb-.10, z1)], r, c, .08, (True, False)))
         for x in (-.75, 0, .75):                                   # access covers low on the plate
             out.join(P.box(.30, .014, .20, GREY, .004, (x, yb-.004, -.72)))
@@ -285,7 +285,7 @@ def tail(ship, preg):
 def wings(ship, wreg):
     """Fixed body, two flaps, folding tips, heat panels in the top."""
     out, d, M = ship.outside, detail(), np.diag([-1.0, 1, 1, 1])
-    W = D.smooth(WING, (18, 5, 1)[d])
+    W, whole = (D.smooth(WING, n) for n in ((18, 5, 1)[d], 18))
     hinge, fold = .80, 3.75
     top = D.foil_top(W)
     green = lambda m: K.cut(m, D.FOREST_CUT, ((1, 0, 0), 4.45))
@@ -296,13 +296,13 @@ def wings(ship, wreg):
         out.join(put(D.foil(D.part_span(W, x0, fold), uv, 0, hinge)))
         out.join(put(D.foil(D.part_span(W, x0, 1.88), uv, hinge, 1)))
         sec = D.part_span(W, 1.90, fold-.02)
-        f0, f1 = sec[0], sec[-1]
+        f0, f1 = D.part_span(whole, 1.90, 1.92)[0], D.part_span(whole, 1.90, fold-.02)[-1]     # hinges stand in one place at every distance
         a, b = (np.asarray(s[0])+(np.asarray(s[1])-np.asarray(s[0]))*hinge for s in (f0, f1))
         piv, ax = (a+b)/2*(side, 1, 1), (b-a)*(side, 1, 1)*side
         flap = ship.part(f"flap_{name}", piv)
         flap.join(put(D.foil(sec, uv, hinge+.012, 1)).at(*-piv))
         ship.moves(flap, f"flap_{name}", turn=-26, axis=ax)            # positive lifts the trailing edge
-        p = np.array([side*fold, y(1.8), -.95])
+        p = np.array([side*fold, y(1.8), -.845])                       # hinged along the top, so the tip clears the wing as it folds
         t = ship.part(f"wingtip_{name}", p)
         t.join(put(D.foil(D.part_span(W, fold+.008, 5.0), uv)).at(*-p))
         t.join(P.nav_light("lightgreen" if side > 0 else "lightred", .045).turned("y", 90*side).at(*(np.array([side*4.965, y(1.35), -.90])-p)))
@@ -314,7 +314,7 @@ def wings(ship, wreg):
             if d == 2:
                 continue
             out.join(D.foil_plate(top, x0+.03, x1-.03, y(s0+.03), y(s1-.03), .004, pal("#6A2A1C", .5), side))
-            pv = top(x0, y((s0+s1)/2), .012)*(side, 1, 1)
+            pv = D.foil_top(whole)(x0, y((s0+s1)/2), .012)*(side, 1, 1)
             pn = ship.part(f"panel_{name}_{k+1}", pv)
             g = D.foil_plate(top, x0, x1, y(s0), y(s1), .018, WHITE, side, .010)
             low = D.foil_plate(top, x0, x1, y(s0), y(s1), .008, GREY, side, 0).flipped()
@@ -348,9 +348,10 @@ def fins(ship, freg, fpreg):
     for side, name, fr, bk in ((1, "right", freg, fpreg), (-1, "left", fpreg, freg)):
         fuv, buv = (lambda p, r=r: r.uv(p[1], p[2]) for r in (fr, bk))
         put = (lambda m: band(m)) if side > 0 else (lambda m: band(m).moved(M))
-        out.join(D.clip_in(put(D.foil(N, fuv, 0, cut, edge=.13, under="paint", uv_under=buv)), HULL, side))
+        clip = lambda m, e=side: D.clip_in(m, HULL, e) if d < 2 else m      # the coarsest hull lies lower: the root runs on down into it
+        out.join(clip(put(D.foil(N, fuv, 0, cut, edge=.13, under="paint", uv_under=buv))))
         for a, b in ((FIN[0][0][2], lo-.012), (hi+.012, FIN[-1][0][2])):
-            out.join(D.clip_in(put(D.foil(D.part_span(N, a, b, 2), fuv, cut, 1, under="paint", uv_under=buv)), HULL, side))
+            out.join(clip(put(D.foil(D.part_span(N, a, b, 2), fuv, cut, 1, under="paint", uv_under=buv))))
         sec = D.part_span(N, lo, hi, 2)
         a, b = (np.asarray(s[0])+(np.asarray(s[1])-np.asarray(s[0]))*cut for s in (sec[0], sec[-1]))
         piv = (a+b)/2*(side, 1, 1)
@@ -394,7 +395,7 @@ def door(ship):
     ship.moves(leaf, "door_entry", slide=-1.12, axis="y", start=.15, end=.5)
     ship.door("door_entry", (sill[0], y(7.675), FLOOR), (.95, 2.0), ("cabin", "outside"), True, seconds=3)
     ship.solid((sill[0]-.05, y(7.675), .02), (.14, .95, 2.0), door="door_entry")
-    F.door_button(ship, "door_entry", (HULL.half_width(8.52, -.75)+.108, y(8.52), -.75), (1, 0, 0), bracket=0)
+    D.door_button(ship, "door_entry", (HULL.half_width(8.52, -.75)+.108, y(8.52), -.75), (1, 0, 0))
     if fine():                                                     # rails the open door rides on
         for z in (.80, -.80):
             for s in (6.05, 6.55, 7.05):
@@ -457,7 +458,9 @@ def reactor():
             m.join(K.bolt(.010, .010).at(.31*c, .31*s, .92)) if k % 2 else None
         for z in (.26, .31, .36, .41, .46, .71, .76, .81):          # copper coils round the vessel
             m.join(P.lathe([(r+.012+.014*math.cos(t), z+.014*math.sin(t)) for t in np.linspace(-math.pi/2, math.pi/2, 6)], COPPER, 40))
-        # control box on two brackets, facing whoever walks in
+        # control box on two brackets, turned aside to leave room inside the door
+        g, whole = Mesh(), m
+        m = g
         for x in (-.12, .12):
             m.join(P.box(.03, .14, .04, GREY, .004, (x, .34, .78)))
         m.join(P.box(.36, .10, .30, GREY, .010, (0, .43, .80))).join(P.box(.33, .008, .27, pal("#3E3F3E", .6), .003, (0, .482, .80)))
@@ -467,6 +470,7 @@ def reactor():
             m.join(P.lathe([(.009, 0), (.009, .004), (.005, .008), (0, .009)], c, 12).turned("x", -90).at(-.13+k*.04, .486, .775))
         m.join(F.handle(.14, RED, .008, .035).turned("x", -90).at(.07, .486, .745))
         m.join(P.tube([(.10, .42, .65), (.10, .42, .50), (.22, .36, .30), (.30, .28, .10)], .012, BLACK, 8, .06))
+        m = whole.join(g.turned("z", 60))
     return m
 
 
@@ -480,11 +484,11 @@ def inside(ship):
     bare = D._Bare(ship)
     rooms.room(bare, HULL, "engine", "Engineer's nook", 2.35, 3.95, F0, CEIL, 0)
     rooms.room(bare, HULL, "cabin", "Cabin", 3.95, 8.3, F0, CEIL, 0, holes=[DOOR]+WINDOWS)
-    D.shell(ship, HULL, 2.35, 3.95, F0, CEIL, boards=(2.41, 3.13, 3.89), bands=(-.05,))
+    D.shell(ship, HULL, 2.35, 3.95, F0, CEIL, boards=(2.41, 3.13, 3.89), bands=(-.05,), floor_holes=[(2.30, 3.41, x0, x1) for x0, x1 in ((-1.42, -1.05), (1.05, 1.42))])     # open under the wheel housings
     D.shell(ship, HULL, 3.95, 8.3, F0, CEIL, holes=[DOOR]+WINDOWS, boards=(4.01, 4.99, 6.30, 7.10, 8.24), bands=(-.05,))
     rooms.partition(ship, HULL, 2.35, F0, CEIL)
     rooms.partition(ship, HULL, 3.95, F0, CEIL, [dict(name="door_engine", x=0, w=.82, h=1.98, joins=("engine", "cabin"), slide=-1, stripe=GREEN, airtight=True)])
-    D.rooms_leaf(ship, "door_engine", .82, 1.98)
+    D.rooms_leaf(ship, "door_engine", .82, 1.98, flush=True)
     rooms.partition(ship, HULL, 8.3, F0, CEIL, [dict(name="arch", x=0, w=.95, h=2.0, joins=("cabin", "cockpit"), leaf=False)])     # open arch
     for s in (6.30, 7.10):
         D.hoop(ship, HULL, s, F0, CEIL)
@@ -573,7 +577,7 @@ def inside(ship):
     ship.term("term_galley", (.85, y(5.17), F0+1.0), "kitchen", (-1, 0, 0))
 
     # engineer's nook: reactor against the aft wall between cooler and shield, all facing whoever walks in; air and fuses at the sides
-    s, wall = 2.86, y(2.40)
+    s, wall = 2.80, y(2.40)
     ins.join(reactor().at(0, y(s), F0))
     solid(0, s, F0+.6, .74, .95, 1.2)
     for x, name, col, kind in ((.93, "cooler", "#A9B4B6", "cooler"), (-.93, "shield", "#B9B39E", "shield")):
@@ -588,7 +592,10 @@ def inside(ship):
     solid(1.12, 3.62, F0+.55, .42, .5, 1.1)
     ship.term("term_air", (.86, y(3.62), F0+.8), "air", (-1, 0, 0))
     for e in (-1, 1):                                              # housings over the wheel wells
-        ins.join(P.box(.28, .12, .10, DARK, .008, (e*1.24, y(2.44), F0+.05)))
+        ol = [(y(2.352), 0), (y(3.40), 0), (y(3.40), .02), (y(2.56), .30), (y(2.52), .39), (y(2.352), .39)]
+        m = P.slab(ol, e*1.24-.21, e*1.24+.19, DARK).moved(np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, F0], [0, 0, 0, 1.0]]))
+        m.f = [f for f in m.f if max(m.v[i][2] for i in f[0]) > F0+.001]      # open below, for the leg to fold up into
+        ins.join(m)
     ins.join(D.against(HULL, 3.46, F0, -1, D.fuse_shelf(8, .55), .156, -D.wall_gap(HULL, 3.46, F0, .156)(1.35)+.02))
     ship.term("term_fuses", (-1.05, y(3.46), F0+1.3), "fuses", (1, 0, 0))
     ship.term("term_reactor", (0, y(3.36), F0+.9), "reactor", (0, 1, 0))

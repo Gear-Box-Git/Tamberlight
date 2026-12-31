@@ -2,12 +2,19 @@
 The middle 1.8 m of every room stays clear for a bed on wheels."""
 import math
 import numpy as np
+from shipkit import fine
 from shipkit.mats import BLACK, BRASS, DARK, GREEN, GREY, ORANGE, RED, STEEL, WHITE, YELLOW, pal
+from shipkit.print import printed
 from wren import dray as D
 from wren.dray import P
 from .build import CLOTH, LIT, MED, PANEL, TEAL, castor, stretcher
 
 F1, F2, F3, F4, F5 = -10.9, -7.6, -4.3, -1.0, 2.3
+
+
+def paper(name, x, z, y, tilt=0, scale=1.15):
+    """One of the Gannet's printed sheets, lying flat on a board whose face is at y."""
+    return printed("gannet", name, hold="flat", scale=scale).turned("y", tilt).turned("z", 180).at(x, y, z)
 
 
 def furnish(ship, k):
@@ -32,7 +39,7 @@ def chairs(n=4):
         x = -w/2+.56*(j+.5)
         m.join(P.box(.48, .45, .07, D.BLUE, .026).at(x, .32, .425)).join(P.box(.48, .06, .42, D.BLUE, .022).turned("x", 8).at(x, .06, .72))
         for e in (-.15, .15):
-            m.join(P.tube([(x+e, .34, .375), (x+e, .10, .375), (x+e, .045, .44), (x+e, .015, .74)], .011, STEEL, 6))
+            m.join(P.tube([(x+e, .34, .385), (x+e, .10, .385), (x+e, .045, .44), (x+e, .015, .74)], .011, STEEL, 6))
     return m
 
 
@@ -64,7 +71,7 @@ def trolley(color=WHITE, seed=0):
         m.join(D.drawer(.58, h, D.CABINET, RED).turned("z", 180).at(0, .22, z))
     for x in (-.26, .26):
         for y in (-.18, .18):
-            m.join(castor(.045, .02).at(x, y, .0))
+            m.join(castor(.045, .035).at(x, y, .0))
     m.join(P.tube([(-.31, .20, .86), (-.31, .20, .93), (-.31, -.23, .93), (.31, -.23, .93), (.31, .20, .93), (.31, .20, .86)], .007, STEEL, 6))
     m.join(kidney().at(-.16, .10, .862)).join(P.box(.20, .10, .08, (MED, TEAL, WHITE)[seed % 3], .004, (.16, -.10, .902))).join(D.pad(.08, .04, .03, WHITE, .012).at(.16, -.10, .945))
     for k, c in enumerate(("#6A4A20", "#D9E4E4", "#3F6EA3")):
@@ -73,18 +80,20 @@ def trolley(color=WHITE, seed=0):
 
 
 def wheelchair():
-    m = D.pad(.42, .42, .06, D.BLUE, .025).at(0, .02, .49).join(D.pad(.42, .045, .42, D.BLUE, .02).turned("x", 6).at(0, -.215, .76))
+    m = D.pad(.44, .42, .06, D.BLUE, .025).at(0, .02, .485).join(D.pad(.42, .045, .42, D.BLUE, .02).turned("x", 6).at(0, -.215, .76))
     for e in (-1, 1):
         m.join(P.lathe([(.265, -.012), (.290, -.012), (.295, 0), (.290, .012), (.265, .012), (.265, -.012)], "rubber", 24).turned("y", 90).at(e*.275, -.08, .295))
         m.join(P.lathe([(.243, -.005), (.253, 0), (.243, .005), (.238, 0), (.243, -.005)], STEEL, 20).turned("y", 90).at(e*.305, -.08, .295))
         m.join(P.cyl(.028, .06, STEEL, 10).turned("y", 90).at(e*.275-.03, -.08, .295))
+        for a in range(0, 360, 90):                                # pins from the wheel to its push ring
+            m.join(P.rod((e*.275, -.08+.25*math.cos(math.radians(a)), .295+.25*math.sin(math.radians(a))), (e*.305, -.08+.243*math.cos(math.radians(a)), .295+.243*math.sin(math.radians(a))), .005, STEEL, 4))
         for a in range(4):
             t = math.radians(45*a)
             m.join(P.rod((e*.275, -.08-.265*math.cos(t), .295-.265*math.sin(t)), (e*.275, -.08+.265*math.cos(t), .295+.265*math.sin(t)), .0035, STEEL, 4))
         m.join(P.tube([(e*.225, .23, .46), (e*.225, -.225, .46), (e*.225, -.255, .95), (e*.225, -.37, .96)], .012, STEEL, 6)).join(P.rod((e*.225, -.27, .953), (e*.225, -.38, .961), .017, BLACK, 7))
         m.join(P.tube([(e*.225, -.24, .68), (e*.225, .16, .68), (e*.225, .22, .62), (e*.225, .23, .46), (e*.20, .38, .16), (e*.20, .40, .12)], .011, STEEL, 6)).join(D.pad(.05, .28, .03, BLACK, .012).at(e*.225, .0, .70))
         m.join(P.rod((e*.225, -.08, .295), (e*.225, -.08, .46), .013, STEEL, 6)).join(P.rod((e*.225, -.08, .295), (e*.225, .26, .22), .010, STEEL, 6)).join(P.rod((e*.225, .23, .46), (e*.225, .26, .16), .011, STEEL, 6))
-        m.join(castor(.05, .02).at(e*.225, .26, 0)).join(P.box(.14, .16, .012, DARK, .003, (e*.12, .44, .11)))
+        m.join(castor(.05, .02).at(e*.225, .26, 0)).join(P.box(.18, .16, .012, DARK, .003, (e*.12, .44, .12)))
     m.join(P.rod((-.225, .1, .46), (.225, -.1, .30), .009, STEEL, 6)).join(P.rod((.225, .1, .46), (-.225, -.1, .30), .009, STEEL, 6))
     return m
 
@@ -205,7 +214,7 @@ def plot_table():
 
 
 def status_wall():
-    """Big ward board, wall at y = 0: a lit panel in a deep frame, a row of lamps for every patient and lamps along the foot. The names are for the client to print."""
+    """Big ward board, wall at y = 0: a lit panel in a deep frame, a row of lamps for every patient and lamps along the foot. The rota and the short list hang beside the lamps."""
     m = P.box(3.24, .06, 1.24, BLACK, .015, (0, .03, 0)).join(P.box(3.08, .004, 1.02, LIT, 0, (0, .062, .04)))
     for r in range(7):
         z = .47-r*.14
@@ -213,6 +222,8 @@ def status_wall():
         for c in range(5):
             m.join(P.box(.20, .006, .05, (GREEN, GREEN, YELLOW, MED, RED)[(r*2+c*3) % 5], .002, (.4-c*.36, .066, z)))
         m.join(P.box(.05, .006, .05, ("lightgreen", "lightgreen", "lightamber")[(r*2) % 3], 0, (1.42, .066, z)))
+    for name, x, z in (("ward_rota", .78, .30), ("crate_meds", 1.14, .30), ("gannet_rule", .78, -.10), ("shifts", 1.14, -.10)) if fine() else ():
+        m.join(paper(name, x, z, .068, 0, 1.25))
     for c in range(8):
         m.join(P.lathe([(.012, 0), (.012, .006), (0, .008)], ("lightgreen", "lightamber")[c % 3 == 2], 8).turned("x", -90).at(-1.4+c*.07, .06, -.55))
     for e in (-1, 1):
@@ -259,7 +270,7 @@ def crane(k, sd, z):
 def signs(k):
     """Room names beside the doors, and the deck number in each stair hall."""
     def cross(s, z, x, text, forward, **kw):               # forward: on the wall's nose side
-        k.put(D.sign(text, .11, **kw), x if forward else -x, s+(.07 if forward else -.07), z+1.78, 0 if forward else 180, solid=False)
+        k.put(D.sign(text, .11, **kw), x if forward else -x, s+(.062 if forward else -.062), z+1.78, 0 if forward else 180, solid=False)
     # wall, deck floor, name read while walking towards the nose, name read walking aft
     for s, z, ahead, behind in ((40, F1, "TRIAGE", "ENGINEERING"), (70, F1, "STAIRS", "TRIAGE"), (82, F1, "SUIT ROOM", "STAIRS"),
                                 (42, F2, "THEATRES", "RECOVERY"), (82, F2, "BURNS WARD", "STAIRS"),
@@ -267,7 +278,10 @@ def signs(k):
                                 (82, F3, "DAY ROOM", "STAIRS"), (58, F4, "MESS", "CREW BUNKS"), (70, F4, "STAIRS", "MESS"),
                                 (82, F4, "OPERATIONS", "STAIRS")):
         cross(s, z, -2.2, ahead, False)
-        cross(s, z, -2.2, behind, True)
+        if (s, z) in ((58, F4), (82, F3)):                 # a galley stands on that side of the wall: over the door instead
+            k.put(D.sign(behind, .11), 0, s+.062, z+2.44, 0, solid=False)
+        else:
+            cross(s, z, -2.2, behind, True)
     for x, s, text in ((-1, 46.5, "THEATRE 1"), (-1, 55.5, "THEATRE 2"), (-1, 65, "IMAGING"), (1, 51, "INTENSIVE CARE"), (1, 65, "PHARMACY")):
         k.put(D.sign(text, .11, MED), x*1.38, s+1.85, F2+1.78, 90*x, solid=False)
     for n, z in enumerate((F1, F2, F3, F4), 1):             # on the washroom wall, seen from stairs and lift
@@ -310,7 +324,7 @@ def suits(k):
     k.put(trolley(ORANGE, 0), 3.4, 91.6, z, 90)
     k.put(bin_(ORANGE), -4.4, 92.8, z, -90)
     for s in (84.2, 90.6):
-        k.ins.join(P.box(2*k.hw(s, z+2.8)-.02, .2, .1, "lining", .02, (0, k.y(s), z+2.75)))
+        k.beam(s, z+2.8)
 
 
 def docks(k):
@@ -318,7 +332,7 @@ def docks(k):
     for sd in (-1, 1):
         k.put(sled(), sd*2.7, 62.6, z)
         k.put(bottles(4), sd*5.7, 60.07, z)
-        k.wall_put(reel(YELLOW), 62.95, z+1.3, sd, solid=False)
+        k.wall_put(reel(YELLOW).join(P.box(.20, .10, .20, STEEL, 0, (0, -.045, 0))), 62.95, z+1.3, sd, solid=False)
         k.put(D.rack(2.0, .45, 1.9, 4, True, 80+sd), sd*4.7, 69.94, z, 180)
         for a, b in ((-1.0, .9), (1.0, .9)):                # stand-clear stripes on the floor before each dock
             for j in range(5):

@@ -20,9 +20,9 @@ class Decks:
         return max(.05, self.hull.half_width(s, z, inset))
 
     # -------------------------------------------------------- floors, ceilings, hull lining
-    def deck(self, z, h, s0, s1, floor=(), ceil=(), holes=(), doors=()):
-        """One storey as a closed skin inside the hull. floor, ceil: (s0, s1, x0, x1) openings; holes: windows and doors; doors: only the ones people walk through."""
-        D.shell(self.ship, self.hull, s0, s1, z, z+h, INSET, holes, rows=6, step=2.4, floor_holes=floor, ceil_holes=ceil, skirt=True)
+    def deck(self, z, h, s0, s1, floor=(), ceil=(), holes=(), doors=(), cuts=()):
+        """One storey as a closed skin inside the hull. floor, ceil: (s0, s1, x0, x1) openings; holes: windows and doors; doors: only the ones people walk through; cuts: s of the walls across."""
+        D.shell(self.ship, self.hull, s0, s1, z, z+h, INSET, holes, rows=6, step=2.6, floor_holes=floor, ceil_holes=ceil, skirt=True, cuts=cuts)
         self.floor_solid(z, s0, s1, floor)
         for port in (False, True):
             side = -1 if port else 1
@@ -37,7 +37,7 @@ class Decks:
                         self.ship.solid((side*(w+.2), self.y((p+q)/2), (lo+hi)/2), (.4, q-p, hi-lo))
             s = 49.25-3.4*math.floor((49.25-s0-.4)/3.4)            # ribs between the windows
             while s < s1-.3:
-                if not any(a-.35 < s < b+.35 for a, b in gaps):
+                if not any(a-.85 < s < b+.85 for a, b in gaps):
                     self.rib(s, z, z+h, port)
                 s += 3.4
 
@@ -58,7 +58,7 @@ class Decks:
             for x0, x1, _, _ in _cuts(-w, w, -w, w, [h[2:] for h in holes if h[0]-1e-6 < (a+b)/2 < h[1]+1e-6]):
                 self.ship.solid(((x0+x1)/2, self.y((a+b)/2), z-.06), (x1-x0, b-a, .12), kind="floor")
 
-    def plate(self, z, s0, s1, holes=(), step=2.0):
+    def plate(self, z, s0, s1, holes=(), step=2.3):
         """Floor alone, fitted to the hull."""
         ss = self.hull.lines(step, [e for h in holes for e in h[:2]], s0, s1)
         for a, b in zip(ss, ss[1:]):
@@ -68,8 +68,8 @@ class Decks:
         self.floor_solid(z, s0, s1, holes)
 
     # -------------------------------------------------------- walls
-    def cross(self, s, z0, z1, x0=None, x1=None, doors=(), mats=("lining", "lining")):
-        """Wall across the ship from x0 to x1; None means out to the hull. doors: dicts, see door()."""
+    def cross(self, s, z0, z1, x0=None, x1=None, doors=(), mats=("lining", "lining"), rooms=()):
+        """Wall across the ship from x0 to x1; None means out to the hull. doors: dicts, see door(). rooms: x of the walls that meet it, where its skirting parts."""
         y = self.y(s)
         zs = sorted({z0, z1}.union(np.linspace(z0, z1, 9).tolist(), [z0+d["h"] for d in doors]))
         for a, b in zip(zs, zs[1:]):
@@ -83,15 +83,19 @@ class Decks:
         hi = x1 if x1 is not None else self.hw(s, z0+1.4, 0)
         inner = [min(self.hw(s, z0+.05), self.hw(s, z1-.05)) if e is None else abs(e) for e in (x0, x1)]
         x, w0 = lo, x0 if x0 is not None else -inner[0]
+        def dress(a, b):
+            es = [a]+[e for e in rooms if a+.1 < e < b-.1]+[b]
+            for u, v in zip(es, es[1:]):
+                self.dress(u, v, z0, z1, lambda t, e: (t, y+e*THICK/2), 0)
         for d in sorted(doors, key=lambda d: d["at"]):
             a, b = d["at"]-d["w"]/2, d["at"]+d["w"]/2
             self.box(x, a, y-THICK/2, y+THICK/2, z0, z1)
             self.box(a, b, y-THICK/2, y+THICK/2, z0+d["h"], z1)
-            self.dress(w0, a-.10, z0, z1, lambda t, e: (t, y+e*THICK/2), 0)
+            dress(w0, a-.10)
             x, w0 = b, b+.10
             self.door(d, (d["at"], y, z0), 0)
         self.box(x, hi, y-THICK/2, y+THICK/2, z0, z1)
-        self.dress(w0, x1 if x1 is not None else inner[1], z0, z1, lambda t, e: (t, y+e*THICK/2), 0)
+        dress(w0, x1 if x1 is not None else inner[1])
 
     def dress(self, a, b, z0, z1, at, turn):
         """Skirting and upright joint strips on both faces of a flat wall."""
@@ -148,7 +152,7 @@ class Decks:
         if not d.get("leaf", True):
             return
         p = self.ship.part(d["name"], pos, where="inside")
-        p.join(D.leaf(w-.01, h-.01, d.get("stripe", GREEN), win=(.36, .56) if w > 1.1 else (.28, .48), z=1.55).at(z=.016).turned("z", turn))
+        p.join(D.leaf(w+.03, h-.01, d.get("stripe", GREEN), win=(.36, .56) if w > 1.1 else (.28, .48), z=1.55, flush=True).at(z=.016).turned("z", turn))
         sl = d.get("slide", 1)*(w+.03)
         self.ship.moves(p, d["name"], slide=sl, axis="y" if turn else "x")
         self.ship.door(d["name"], pos, (w, h), d["joins"], d.get("airtight", False))
@@ -179,6 +183,8 @@ class Decks:
         for e in (-1, 1):                                          # shoes at the foot, brackets at the head
             self.ins.join(P.box(.10, .24, .02, YELLOW, .004, (x+e*(w/2+.02), self.y(s0)+.06, z0+.010)))
             self.ins.join(P.box(.10, .04, .22, YELLOW, .004, (x+e*(w/2+.02), self.y(s0)+run-.01, z1-.13)))
+            for t, h in ((.1, .95), (run-.05, rise+.9)):
+                self.ins.join(D.knob(.022).at(x+e*(w/2+.02), self.y(s0)+t, z0+h))
         a = math.atan2(rise, run)
         ln = math.hypot(rise, run)
         c = np.array([x, self.y(s0)+run/2, z0+rise/2])+np.array([0, math.sin(a), -math.cos(a)])*.05
@@ -191,6 +197,8 @@ class Decks:
         g = .06
         pts = [(x0-g, near, z+1.05), (x0-g, far, z+1.05), (x1+g, far, z+1.05), (x1+g, near, z+1.05)]
         self.ins.join(P.rail(pts, .025, YELLOW, True, z))
+        for p in (pts[0], pts[3]):
+            self.ins.join(D.knob().at(*p))
         for h, r in ((.55, .015), (.06, .012)):
             self.ins.join(P.tube([(p[0], p[1], z+h) for p in pts], r, YELLOW, 6, .05))
         self.box(x0-g-.03, x0-g+.03, a, b, z, z+1.05, "rail")
@@ -208,12 +216,16 @@ class Decks:
             self.ship.lamp(f"light_{name}_{k+1}", (sum(xs)/len(xs), self.y(s0+(s1-s0)*(k+.5)/m), z-.75),
                            "#FFE6C4" if warm else "#FFF4E0", energy*4, 13)
 
+    def beam(self, s, z, mat="lining"):
+        """One ceiling beam, its ends out of sight behind the lining."""
+        self.ins.join(P.box(2*max(self.hw(s, z), self.hw(s, z-.1))+.06, .2, .1, mat, .02, (0, self.y(s), z-.05)))
+
     def beams(self, s0, s1, z, every=3.2, mat="lining"):
         """Shallow ceiling beams, as in the Tern's cabin."""
         n = max(1, round((s1-s0)/every))
         for k in range(1, n):
             s = s0+(s1-s0)*k/n
-            self.ins.join(P.box(2*self.hw(s, z)-.02, .2, .1, mat, .02, (0, self.y(s), z-.05)))
+            self.beam(s, z, mat)
 
     def pipes(self, runs, s0, s1, z):
         """Pipes along the ceiling from wall to wall, collared at the ends and hung every few metres. runs: (x, radius, material)."""
@@ -309,6 +321,10 @@ def stretcher(cover=MED):
             m.join(castor(.075, .02).at(s*.25, y, 0))
         if fine():
             m.join(P.tube([(s*.29, -.30, .84), (s*.33, -.26, .99), (s*.33, .22, .99), (s*.29, .26, .84)], .009, STEEL, 6))
+    for y, h in ((-.62, .84), (.62, .904)):                        # the legs' heads run on bars under the frame
+        m.join(P.rod((-.27, y, .82), (.27, y, .82), .014, STEEL, 6))
+        for s in (-1, 1):
+            m.join(P.rod((s*.27, y, .81), (s*.29, y, h), .014, STEEL, 6))
     for y in (-.95, -.5, 0, .42):
         m.join(P.rod((-.29, y, .84), (.29, y, .84), .012, top, 6))
     for y in (-.80, .80):
@@ -398,7 +414,7 @@ def analyser():
     for k in range(5):
         m.join(P.cyl(.009, .05, (RED, RED, YELLOW)[k % 3], 6).at(-.14+k*.05, .215, .039))
     for k in range(4):
-        m.join(P.box(.16, .004, .010, BLACK, 0, (.02, .1815, .055+k*.012)))
+        m.join(P.box(.16, .008, .008, BLACK, 0, (.02, .1815, .055+k*.013)))
     return m
 
 
@@ -498,7 +514,7 @@ def reactor():
         for k in range(12):
             a = k*math.pi/6
             c, s = math.cos(a), math.sin(a)
-            m.join(P.cyl(.020, .022, DARK, 6).at(1.115*c, 1.115*s, 1.305)).join(P.cyl(.020, .022, DARK, 6).at(1.06*c, 1.06*s, 1.90-.045)).join(P.cyl(.014, .23, STEEL, 6).at(1.115*c, 1.115*s, 1.0))
+            m.join(P.cyl(.020, .022, DARK, 6).at(1.115*c, 1.115*s, 1.305)).join(P.cyl(.014, .23, STEEL, 6).at(1.115*c, 1.115*s, 1.0))
         for k in range(4):                                         # pipes from the head into the ceiling
             a = math.radians(45+90*k)
             c, s = math.cos(a), math.sin(a)
@@ -529,7 +545,7 @@ def suit_place(back=None):
     if not fine():
         return m
     m.join(D.suit().at(0, .025, 0)).join(D.helmet().at(0, .185, 2.0))
-    return m.join(P.box(.44, .34, .03, "rubber", .006, (0, .20, .115))).join(P.box(.44, .30, .10, D.CABINET, .004, (0, .18, .05))).join(D.boots().at(0, .05, .13))
+    return m.join(P.box(.44, .34, .03, "rubber", .006, (0, .20, .115))).join(P.box(.44, .30, .10, D.CABINET, .004, (0, .18, .05))).join(D.boots().at(0, .05, .128))
 
 
 # ------------------------------------------------------------ under the ship
@@ -554,14 +570,14 @@ def leg(ln, r, bogie):
     """Leg hanging from its pivot at the origin down to its axle, r above the ground: two-stage strut, torque links, brake pipes and a brace to the bay in front."""
     ax, n = -ln+r, 24 if fine() else 12
     m = P.lathe([(.27, ax*.62), (.35, ax*.615), (.35, ax*.57), (.30, ax*.55), (.30, -.35), (.38, -.30), (.38, .10), (0, .12)], [WHITE, STEEL, WHITE, WHITE, WHITE, WHITE, WHITE], n, cap0=True)
-    m.join(P.cyl(.20, -ax*.40, STEEL, n).at(0, 0, ax)).join(P.cyl(.22, .9, DARK, n, bevel=.02).turned("y", 90).at(-.45, 0, 0))
+    m.join(P.cyl(.20, -ax*.40, STEEL, n).at(0, 0, ax)).join(P.cyl(.22, .80, DARK, n, bevel=.02).turned("y", 90).at(-.40, 0, 0))
     if detail() < 2:
         z0, z1, z2 = ax*.60, ax*.76, ax*.90
         for e in (-1, 1):
             m.join(K.strap((e*.10, -.30, z0), (e*.08, -.62, z1), .10, .07, .05, SOFT)).join(K.strap((e*.08, -.62, z1), (e*.10, -.22, z2), .07, .10, .05, SOFT))
-            m.join(P.rod((e*.30, .28, -.1), (e*.16, .20, ax*.55), .05, STEEL, 8))
+            m.join(P.rod((e*.26, .20, -.1), (e*.16, .20, ax*.55), .05, STEEL, 8))
         m.join(P.rod((-.18, -.62, z1), (.18, -.62, z1), .035, DARK, 8)).join(P.lathe([(.23, z2-.06), (.27, z2-.05), (.27, z2+.05), (.23, z2+.06)], WHITE, n))
-        m.join(P.rod((0, .30, ax*.50), (0, 1.15, -.15), .09, STEEL, 10)).join(P.rod((0, .22, ax*.54), (0, .55, ax*.42), .13, WHITE, 12))
+        m.join(P.box(.16, .24, .26, STEEL, .02, (0, .34, -.20))).join(P.rod((0, .30, ax*.50), (0, .42, -.20), .075, STEEL, 10)).join(P.rod((0, .24, ax*.54), (0, .36, ax*.30), .11, WHITE, 12))
     if fine():
         for x in (-.14, .14):
             m.join(P.tube([(x, .36, -.2), (x, .34, ax*.55), (x*1.4, .52, ax*.72), (x, .24, ax*.95)], .022, BLACK, 6, .15))

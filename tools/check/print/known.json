@@ -29,11 +29,13 @@
  "places/vantry.glb": {"most": 13, "what": "ribs on the guns and suits on sale, folded cloth, tool blades"},
  "ships/commons/commons_in.glb": {"most": 15, "what": "blank tags, slips or bars, still to be written"},
  "ships/evensong/evensong_in.glb": {"most": 2, "what": "door slats"},
+ "ships/gannet/gannet_in.glb": {"most": 12, "what": "cut ends of the skirting boards beside doors"},
  "ships/magpie/magpie_in.glb": {"most": 5, "what": "blank tags, slips or bars, still to be written"},
  "ships/mastiff/mastiff_in.glb": {"most": 5, "what": "blank tags, slips or bars, still to be written"},
  "ships/patience/patience_in.glb": {"most": 44, "what": "blank tags, slips or bars, still to be written"},
  "ships/patience_wreck/patience_wreck_in.glb": {"most": 44, "what": "blank tags, slips or bars, still to be written"},
  "ships/stoat_crew/stoat_crew_in.glb": {"most": 3, "what": "blank tags, slips or bars, still to be written"},
  "ships/stray/stray_in.glb": {"most": 1, "what": "blank tags, slips or bars, still to be written"},
- "ships/tern/tern_in.glb": {"most": 5, "what": "pedal grips, throttle slots, hazard stripes at the side door and rub plates in the hold"}
+ "ships/tern/tern_in.glb": {"most": 5, "what": "pedal grips, throttle slots, hazard stripes at the side door and rub plates in the hold"},
+ "ships/wren/wren_in.glb": {"most": 2, "what": "harness straps on the two pilot seats"}
 }
