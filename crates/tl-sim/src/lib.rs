@@ -1,0 +1,15 @@
+//! One tick, exactly as the server runs it and as the client predicts it.
+//!
+//! `tl-flight` knows how a ship moves and `tl-world` knows what is around it. This joins them:
+//! the air, the ground underneath, and moving between frames. Nothing here knows about players
+//! or the network.
+
+mod frames;
+mod own;
+mod pads;
+mod ship;
+
+pub use frames::{change_ship_frame, frame_for};
+pub use own::Own;
+pub use pads::{pad_target, pads};
+pub use ship::{coasting, ground_under, ships_agree, step_ship};

@@ -1,0 +1,12 @@
+[package]
+name = "tl-sim"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+glam.workspace = true
+postcard.workspace = true
+serde.workspace = true
+tl-core.workspace = true
+tl-flight.workspace = true
+tl-world.workspace = true

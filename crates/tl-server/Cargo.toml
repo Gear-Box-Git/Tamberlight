@@ -1,0 +1,23 @@
+[package]
+name = "tl-server"
+edition.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "tamberlight-server"
+path = "src/main.rs"
+
+[dependencies]
+ctrlc.workspace = true
+glam.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tl-core.workspace = true
+tl-flight.workspace = true
+tl-jobs.workspace = true
+tl-ledger.workspace = true
+tl-net.workspace = true
+tl-sim.workspace = true
+tl-store.workspace = true
+tl-world.workspace = true

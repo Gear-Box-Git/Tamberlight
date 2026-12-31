@@ -6,3 +6,4 @@ __pycache__/
 /build/
 client/bin/
 client/android/
+client/assets/gear/armour/stand_in_*
