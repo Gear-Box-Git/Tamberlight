@@ -47,7 +47,7 @@ def solid_rim(m, P, at, deep, high):
         m.collide((deep, high, L + 0.02), (a0 + a1) / 2 - x * deep / 2 - [0, high / 2, 0], np.column_stack([x, [0, 1, 0], np.cross(x, [0, 1, 0])]))
 
 
-def slab(p, name, rx_, rz_, at=(0, 0, 0), tone=(0.62, 0.60, 0.55), mat="concrete", seed=1, wobble=0.05, group="hull"):
+def slab(p, name, rx_, rz_, at=(0, 0, 0), tone=(0.62, 0.60, 0.55), mat="concrete", seed=1, wobble=0.05, group=""):
     """Flat grown ground with a soft edge, rx_ by rz_ metres from the middle."""
     a = np.linspace(0, 360, 97)
     t = np.radians(a)
