@@ -1,0 +1,37 @@
+(
+    id: "solveig",
+    name: "Solveig Marsh",
+    pronouns: SheHer,
+    age: 38,
+    home: "vantry",
+    works_at: "vantry/ice_bar",
+    group: "Vantry traders",
+    role: "Owner of the Ice Bar",
+    from_artifact: false,
+    look: "Sleeveless even among the ice blocks, pale plait, frost-nipped ears she is vain about.",
+    voice: "Loud, teasing, generous. Swears by obscure glaciers. Quiet when Sill is mentioned.",
+    wants: "Real Sill ice in every glass.",
+    fears: "The next name to come down from the ice camp.",
+    knows: "Her brother is on the new cut at Sill and has stopped answering.",
+    shift: (start: 16, hours: 10),
+    likes: [OnTime, WonRace],
+    dislikes: [BrokeCargo, Late],
+    greet: [
+        (id: "solveig_greet_a", who: "solveig", text: "Coat off, glove off, drink up."),
+        (id: "solveig_greet_b", who: "solveig", text: "That's core ice. It's older than anybody's opinions, so sip it."),
+    ],
+    warm: [
+        (id: "solveig_warm_a", who: "solveig", text: "First one's mine. Second one's yours. The third one, we don't discuss."),
+    ],
+    cold: [
+        (id: "solveig_cold_a", who: "solveig", text: "You can have it with tap ice."),
+    ],
+    goodbye: [
+        (id: "solveig_goodbye_a", who: "solveig", text: "Out you go, back to the heat. Poor thing."),
+    ],
+    recall: [
+        (OnTime, (id: "solveig_recall_on_time", who: "solveig", text: "Twenty tonnes, not a crack in it. I put a block in the window with your name carved in. It lasted all day.")),
+        (BrokeCargo, (id: "solveig_recall_broke_cargo", who: "solveig", text: "You brought me twenty tonnes of water. In boxes. With a straight face.")),
+        (Rescued, (id: "solveig_recall_rescued", who: "solveig", text: "You brought cutters off that ice alive. You don't buy drinks here. Don't argue with me.")),
+    ],
+)

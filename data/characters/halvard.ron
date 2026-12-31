@@ -1,0 +1,37 @@
+(
+    id: "halvard",
+    name: "Halvard Moe",
+    pronouns: HeHim,
+    age: 56,
+    home: "sill_camp",
+    works_at: "sill_camp/the_thaw",
+    group: "Sill Camp",
+    role: "Keeps the Thaw, the camp's bar",
+    from_artifact: false,
+    look: "Bearded to the eyes, missing an ear to frostbite, jumper that has been repaired into a different jumper.",
+    voice: "Rumbling and slow. Says 'well' and then nothing for a while. Deadpan.",
+    wants: "The camp still here next winter.",
+    fears: "Being the last light on.",
+    knows: "How much of the camp's wages the new cut pays. Nearly all of it.",
+    shift: (start: 12, hours: 13),
+    likes: [Rescued, Paid],
+    dislikes: [Late, Abandoned],
+    greet: [
+        (id: "halvard_greet_a", who: "halvard", text: "Well."),
+        (id: "halvard_greet_b", who: "halvard", text: "Stove's there. Stool's there. I'm here."),
+    ],
+    warm: [
+        (id: "halvard_warm_a", who: "halvard", text: "I've moved your stool nearer the stove. Don't make a speech."),
+    ],
+    cold: [
+        (id: "halvard_cold_a", who: "halvard", text: "It's warm outside. For some."),
+    ],
+    goodbye: [
+        (id: "halvard_goodbye_a", who: "halvard", text: "Rope's by the door. Hold on to it until you can see your ship. Then hold on a bit more."),
+    ],
+    recall: [
+        (Rescued, (id: "halvard_recall_rescued", who: "halvard", text: "Four of my regulars were in that crevasse. So. Your tab got lost. Funny.")),
+        (Late, (id: "halvard_recall_late", who: "halvard", text: "We burned the spare stools waiting for your fuel. You're sitting on the last one.")),
+        (Paid, (id: "halvard_recall_paid", who: "halvard", text: "You bought the room a drink. Nobody's done that since the fishing man, and he was lost.")),
+    ],
+)

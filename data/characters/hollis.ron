@@ -1,0 +1,37 @@
+(
+    id: "hollis",
+    name: "Hollis Adeyi",
+    pronouns: HeHim,
+    age: 44,
+    home: "corrin_ring",
+    works_at: "corrin_ring/tower",
+    group: "Corrin Ringworks",
+    role: "Tower controller, Corrin Ring",
+    from_artifact: false,
+    look: "Tall, neat beard, reading glasses pushed up, a pressed white shirt nobody will ever see on the radio.",
+    voice: "Unhurried and polite. Every word separate. Never repeats a number, because he said it clearly the first time.",
+    wants: "A whole shift with no surprises.",
+    fears: "Two ships on one path and nothing left to say to either.",
+    knows: "The tower's old logs are kept, not wiped. Nobody ever asks for them.",
+    shift: (start: 7, hours: 9),
+    likes: [OnTime, KeptWord],
+    dislikes: [Crashed, BrokeWord],
+    greet: [
+        (id: "hollis_greet_a", who: "hollis", text: "Corrin tower. Good to see the face that goes with the call sign."),
+        (id: "hollis_greet_b", who: "hollis", text: "You find me on my break. The tea is terrible and I recommend it."),
+    ],
+    warm: [
+        (id: "hollis_warm_a", who: "hollis", text: "Your approaches have become a pleasure to watch. I mention it to the trainees."),
+    ],
+    cold: [
+        (id: "hollis_cold_a", who: "hollis", text: "I would ask you to read the approach card. All of it. Even the back."),
+    ],
+    goodbye: [
+        (id: "hollis_goodbye_a", who: "hollis", text: "Fly safely. It makes for a dull shift, and I like those."),
+    ],
+    recall: [
+        (Crashed, (id: "hollis_recall_crashed", who: "hollis", text: "I still have the recording of your landing. We use it on the first day of training.")),
+        (OnTime, (id: "hollis_recall_on_time", who: "hollis", text: "You gave me a time and then arrived at it. You have no idea how rare that is.")),
+        (Rescued, (id: "hollis_recall_rescued", who: "hollis", text: "You broke my pattern to reach a ship in trouble. Do it again whenever you need to.")),
+    ],
+)
