@@ -88,7 +88,7 @@ def hall(p, m):
         for k in range(3):
             if (i, k) in ((1, 2), (2, 0)):       # room to work: paper, tape and a list
                 m.box("paper", (0.5, 0.05, 0.36), (x - 0.95 + 0.95 * k, 0.965, -0.35), ry(4), bevel=0.004, color="#D8CDB4")
-                props.clipboard(m, (x - 0.98 + 0.95 * k, 0.99, -0.33), 12, "PICKED")
+                props.clipboard(m, (x - 0.98 + 0.95 * k, 0.99, -0.33), 12, "deliveries")
                 continue
             L.fruit_crate(m, (x - 0.95 + 0.95 * k, 0.94, -0.32), 4 * k - 4, kinds[(i + k) % 4], 0.62, 0.44, 0.2, 10 * i + k, (8, 5) if kinds[(i + k) % 4] == ("tomato",) else (7, 5), 0.037 if kinds[(i + k) % 4] == ("tomato",) else 0.041)
     for x, z, c in ((-25.6, -2.6, "green"), (-24.2, -2.7, "green"), (-25.5, -1.2, "white"), (-25.4, 2.6, "orange"), (-21.8, 2.7, "green"),

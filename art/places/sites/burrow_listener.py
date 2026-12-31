@@ -157,7 +157,7 @@ def build():
                 for h in range(4):
                     w.box("plastic", (0.026, 0.008, 0.026), (-0.186 + 0.031 * e, y + 0.024, 0.15 + 0.032 * h), bevel=0.002, color="#B5602F" if (e, h) == (0, 0) else "#C9C0AF")
         if i == 1:
-            pp.clipboard(w, (-0.1, y, 0.16), 12, "HEARD")
+            pp.clipboard(w, (-0.1, y, 0.16), 12, "gear_check")
             pp.mug(w, (0.33, y, 0.2), 60, "#2F5A5C")
         if i == 3:
             ring = [(0.1 + 0.075 * math.sin(g_), y + 0.035 + 0.02 * math.cos(g_), 0.17 + 0.09 * math.cos(g_)) for g_ in np.linspace(-2.2, 2.2, 15)]
@@ -169,7 +169,7 @@ def build():
         if i == 0:
             pb.reading_lamp(w, (0.42, y + 0.12, 0.05), 0)
             w.box("steel_dark", (0.05, 0.16, 0.02), (0.42, y + 0.07, 0.04), bevel=0.004)
-            pp.clipboard(w, (-0.12, y, 0.16), -9, "TONIGHT")
+            pp.clipboard(w, (-0.12, y, 0.16), -9, "gear_check")
         pb.grain(w)
         q.merge(w, o, r)
     # chart of the sky above it, hung on the wall, with a brass pin for every voice they have heard

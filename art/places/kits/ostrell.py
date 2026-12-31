@@ -668,7 +668,7 @@ def ob_p_lockers_kit(m):
     h = gear("armour/ostrell_medium_helmet")
     m.merge(h, np.array([-0.55, 1.2, 0]) - ry(200) @ np.array([0, 1.475, 0]), ry(200))
     O.folded(m, (0.62, 1.2, -0.02), 0, 0.36, 0.3, (O.DRAB, O.KHAKI))
-    P.clipboard(m, (0.08, 1.2, 0.03), 12, "KIT CHECK")
+    P.clipboard(m, (0.08, 1.2, 0.03), 12, "gear_check")
     P.mug(m, (0.32, 1.2, 0.12), 60, "#5B6250")
 
 
@@ -1027,7 +1027,7 @@ def _tea(m, x):
 def _stores(m):
     _till(m, 0.9)
     _tea(m, -1.55)
-    P.clipboard(m, (0.1, Y, 0.06), 8, "ISSUED")
+    P.clipboard(m, (0.1, Y, 0.06), 8, "deliveries")
     O.fuse(m, (-0.55, Y, 0.0), 0)
     O.fuse(m, (-0.45, Y, 0.04), 0)
     m.lathe("steel_clean", [(0.045, 0), (0.05, 0.006), (0.042, 0.03), (0.02, 0.045), (0.008, 0.047), (0.007, 0.056), (0, 0.057)], (1.55, Y, 0.2), seg=26, crease=50)  # bell
@@ -1038,14 +1038,14 @@ def _drugs(m):
     for i, s in enumerate(("GAUZE", "TAPE", "SALTS")):
         P.jar(m, (-1.6 + 0.16 * i, Y, -0.16), 6 * i, s, glass=False, glaze="#D5D2C8")
     O.carton_stack(m, (-0.85, Y, -0.12), -5, 2)
-    P.clipboard(m, (0.1, Y, 0.06), -8, "TRIAGE")
+    P.clipboard(m, (0.1, Y, 0.06), -8, "gear_check")
     m.lathe("steel_clean", [(0, 0), (0.1, 0), (0.125, 0.045), (0.13, 0.047), (0.121, 0.043), (0.097, 0.007), (0, 0.006)], (-0.35, Y, 0.05), seg=28, crease=60)
 
 
 def _papers(m):
     _till(m, 0.95, "ostrell_customs")
-    P.clipboard(m, (0.25, Y, 0.08), 8, "MANIFEST")
-    P.clipboard(m, (-0.05, Y, 0.02), -14, "FINES")
+    P.clipboard(m, (0.25, Y, 0.08), 8, "deliveries")
+    P.clipboard(m, (-0.05, Y, 0.02), -14, "deliveries")
     P.bench_lamp(m, (-0.6, Y, -0.2), 15)
     m.lathe("timber", [(0, 0), (0.018, 0), (0.02, 0.02), (0.01, 0.03), (0.012, 0.06), (0.017, 0.075), (0.01, 0.088), (0, 0.09)], (-0.35, Y, 0.1), seg=18, crease=60)  # stamp and pad
     bx(m, "red", (0.09, 0.012, 0.06), (-0.35, Y + 0.006, 0.2), bevel=0.003)
@@ -1229,7 +1229,7 @@ def ob_p_table(m):
 def ob_p_table_b(m):
     """The same table cleared for work: a clipboard, a hand of cards, a lamp, a carbine being cleaned on a cloth."""
     table(m)
-    P.clipboard(m, (-0.85, 0.78, 0.14), 14, "WATCHES")
+    P.clipboard(m, (-0.85, 0.78, 0.14), 14, "gear_check")
     m.sheet("cloth", lambda u, v: (-0.32 + 1.12 * u, 0.783 + 0.002 * math.sin(9 * u + 5 * v), -0.2 + 0.4 * v), 10, 4, color="#7D7053")
     O.rifle(m, (-0.22, 0.808, 0.06), 0, O.SAGE, False, tilt=rz(-90) @ ry(-90))
     P.rag(m, (0.92, 0.78, 0.1), 10, "#8A8D7A")

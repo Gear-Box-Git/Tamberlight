@@ -93,6 +93,8 @@ MATERIALS = {
     "lamp_red": _m("#FF4A32", 0.5, emit=5.0),
     "lamp_green": _m("#6BE08E", 0.5, emit=4.0),
     "lamp_amber": _m("#FFA640", 0.5, emit=5.0),
+    # Lantern Gardens: leaves, petals and grass, coloured on each shape. "leaf" is green already and can't be tinted paler
+    "lantern_leaf": _m("#FFFFFF", 0.55, double=True),
 }
 
 
