@@ -25,6 +25,10 @@ TILE = {
     "darkmetal":("#33322F", .50, .8, 1.0, "brushed"),
     "cloth":    ("#6C7078", .92, 0, 0.3, "weave"),
     "canvas":   ("#A39A84", .92, 0, 0.3, "weave"),
+    "linen":    ("#D2CCBF", .90, 0, 0.4, "linen"),     # sheets and pillows
+    "woolblue": ("#4E6078", .95, 0, 0.4, "wool"),      # blankets
+    "woolsage": ("#6A806E", .95, 0, 0.4, "wool"),
+    "woolrust": ("#9C5337", .95, 0, 0.4, "wool"),
     "leather":  ("#6B3B26", .55, 0, 0.5, "leather"),
     "wood":     ("#A9814F", .45, 0, 1.0, "wood"),
     "rubber":   ("#1C1C1B", .85, 0, 0.5, "cloud"),
@@ -115,8 +119,16 @@ def make_tile(name, folder, n=512):
         b = (b+np.roll(b, 1, 1)+np.roll(b, 2, 1)+np.roll(b, 3, 1))/3
         shade, r = shade*(1+.08*b), r+.12*b
     elif kind == "weave":
-        w = np.sin(2*np.pi*x*48)*np.sin(2*np.pi*y*48)
-        shade, h = shade*(1+.10*w), h+.35*w
+        w = np.sin(2*np.pi*x*128)*np.sin(2*np.pi*y*128)        # threads of about 1.2 mm
+        shade, h = shade*(1+.07*w), h+.10*w
+    elif kind == "linen":                                      # fine threads, and the soft creases of washed cotton
+        w = np.sin(2*np.pi*x*128)*np.sin(2*np.pi*y*128)
+        c = periodic_noise(n, n, 90, rng, 1.6)
+        shade, h = shade*(1+.02*w+.02*c), h+.03*w+2.2*c
+    elif kind == "wool":                                       # felted twill, slightly mottled
+        w = np.sin(2*np.pi*(x+y)*86)
+        fuzz, c = periodic_noise(n, n, 3, rng, .3), periodic_noise(n, n, 70, rng, 1.4)
+        shade, h = shade*(1+.05*w+.10*fuzz+.03*c), h+.10*w+.12*fuzz+1.6*c
     elif kind == "twill":
         k = 32
         cx, cy = np.floor(x*k), np.floor(y*k)
