@@ -38,7 +38,7 @@ static func of(s: UiState) -> Array:
 		var climb := float(v.get("climb", 0.0)) if v.get("climb") != null else 0.0
 		if air and height != null and climb < -8.0 and float(height) / -climb < 6.0:
 			bad.append("Pull up")
-		elif v.get("sinking_fast", false):
+		elif v.get("sinking_fast", false) and not s.landing.get("leaving", false): # a door frame counts as ground too
 			bad.append("Coming down too fast")
 		if v.get("too_fast_for_gear", false): bad.append("Too fast for the landing gear")
 		if v.get("heat") != null:

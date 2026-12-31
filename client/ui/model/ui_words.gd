@@ -45,6 +45,11 @@ const COURSE := {
 		"Invalid": "No crossing from here to there",
 	},
 }
+## Why a burn or its plan ended. See "burn_ended" in UiState.ship.
+const BURN_ENDED := {
+	"no_fuel": "No fuel", "broken": "The engines, the long drive or the heat panels failed", "air": "You met air",
+	"dropped": "You left travel mode", "strayed": "The ship drifted too far, set it again on the map",
+}
 const MODES := {"Work": "Space", "Travel": "Travel", "Air": "Air"}
 
 

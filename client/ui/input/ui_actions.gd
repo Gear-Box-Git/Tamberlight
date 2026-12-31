@@ -78,6 +78,9 @@ const ALL := {
 	"gun_leave": ["gunner", "Leave the seat", "key:F", "pad:x", "stick:b1+b10"],
 }
 
+## Works, but nothing in the game answers to it yet: no ship can carry stunners. Left out of settings.
+const NOT_YET := ["fire_stun", "gun_stun"]
+
 ## Keyboard-only layouts for one hand. A test checks that every action has a key here.
 const LEFT_HAND := {
 	"wrist": "key:Tab", "menu": "key:Escape", "chat": "key:F1", "talk": "key:F2", "view": "key:F3",

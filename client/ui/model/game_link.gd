@@ -36,6 +36,7 @@ signal answered(refusal: String) ## to any request; empty when the server agreed
 
 var _leaving: Variant = null # whether the clearance we hold is to leave, once we know
 var _opening := 0 # when the hangar door began to open for us, in ms, or 0
+var spot := Vector3.INF ## where our body is, in whatever it stands in
 var _courses := {} ## courses asked for and not answered yet: request number to how
 var _ended_jobs := {} ## jobs that were paid or given up, so their going needs no words
 var _trips_due := 0 # when to ask again how far every place is, in ms
@@ -142,6 +143,7 @@ func _on_ended(reason: String) -> void:
 ## keys wins; the rest is worked out from tl-core values and poses when they are there.
 func translate(d: Dictionary) -> Dictionary:
 	var out := d.duplicate()
+	spot = _vector(d["pose"].get("pos")) if d.get("pose") is Dictionary else Vector3.INF
 	# The step's hint tells a new player how, so it goes on the HUD under the step.
 	if d.get("jobs") is Array and not d["jobs"].is_empty() and d.get("objective") is Dictionary \
 			and d["objective"].get("title") == d["jobs"][0].get("title") and d["jobs"][0].get("hint", "") != "":

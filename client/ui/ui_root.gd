@@ -39,6 +39,8 @@ var _burn := {} ## the burn as it was a frame ago
 var _gave_up := false ## the pilot took the course away
 var _autoland := false
 var _warming := false
+var _hull_last := 0.0 ## a frame ago
+var _stuck_at := Vector3.INF ## where the pushing began; for a ship only x, its distance from the pad
 var _stuck := 0.0 # seconds of pushing without moving; below 0 for a while after saying so
 var _hull := -1.0 # as last spoken of; below 0 when there is none
 var hud: UiHud
@@ -159,7 +161,8 @@ func _watch_burn() -> void:
 	if b.is_empty() and not _burn.is_empty() and state.context == "pilot" and not state.retrying:
 		if _burn.get("state") == "burning":
 			controls.cut_engines()
-			if float(_burn.get("left_s", 0.0)) > 2.0:
+			var how: String = state.ship.get("burn_ended", "")
+			if how != "arrived" and (how != "" or float(_burn.get("left_s", 0.0)) > 2.0):
 				state.notice.emit("The burn stopped early. %s" % _why_no_burn(), "danger")
 			else:
 				state.notice.emit("The burn is over. Engines off", "good")
@@ -168,9 +171,11 @@ func _watch_burn() -> void:
 	_burn = b
 
 
-## What ends a burn or its plan, from the facts we have. The server does not say which it was.
+## What ended a burn or its plan: what the game says, or else what the facts show.
 func _why_no_burn() -> String:
 	var v := state.ship
+	var told: String = UiWords.BURN_ENDED.get(v.get("burn_ended", ""), "")
+	if told != "" and not v.get("panels_lost", false): return told
 	if v.get("hull") != null and v["hull"] <= 0.0: return "The ship is wrecked"
 	if v.get("fuel") != null and v["fuel"] <= 0.0: return "No fuel"
 	if v.get("panels_lost", false): return "The heat panels are torn off"
@@ -209,6 +214,11 @@ func _watch_wick() -> void:
 ## A knock shows at once, not only once the hull is nearly gone.
 func _watch_hull() -> void:
 	var now: Variant = state.ship.get("hull") if state.context == "pilot" else null
+	if now != null and _hull >= 0.0 and _hull_last - now > 0.004 and controls.device == "pad":
+		var hard: float = clampf((_hull_last - now) * 8.0, 0.25, 1.0) * UiSettings.shared().get_value("rumble")
+		for pad in Input.get_connected_joypads():
+			Input.start_joy_vibration(pad, hard, hard, 0.25)
+	_hull_last = now if now != null else 0.0
 	if now != null and _hull == 0.0 and now > 0.0:
 		state.notice.emit("Towed to port and patched up", "good")
 	if now == null or now > _hull:
@@ -224,17 +234,36 @@ func _watch_stuck(dt: float) -> void:
 	if _stuck < 0.0:
 		_stuck = minf(_stuck + dt, 0.0)
 		return
+	if state.context == "foot":
+		_stuck_on_foot(dt)
+		return
 	var pushing := controls.throttle > 0.5 or ["push_forward", "push_back", "push_left", "push_right", "push_up"].any(func(a: String) -> bool: return controls.strength(a) > 0.5)
 	# On its legs with the lift engines off, or behind a shut door, the ship is not stuck: the hints say what to do.
 	var free: bool = state.context == "pilot" and controls.lift_engines and state.landing.get("state", "") in ["cleared", "none", ""] \
 			and float(state.landing.get("door_s", 0.0)) <= 0.0 and float(state.ship.get("hull", 1.0)) > 0.0
-	if not (pushing and free and state.ship.get("speed") != null and state.ship["speed"] < 0.5 and state.here != ""):
+	# A ship jammed in a doorway shakes, so its speed alone does not tell.
+	var at := float(state.landing.get("distance", 0.0))
+	var still: bool = state.ship.get("speed") != null and (state.ship["speed"] < 0.5 or (at > 0.0 and state.ship["speed"] < 5.0 and absf(at - _stuck_at.x) < 2.0))
+	if not (pushing and free and still and state.here != ""):
 		_stuck = 0.0
+		_stuck_at.x = at
 		return
 	_stuck += dt
-	if _stuck >= 10.0:
+	if _stuck >= 8.0:
 		_stuck = -60.0
 		state.notice.emit("Stuck? Type /tow in chat (%s) to be towed to a pad, for 150 credits" % UiBindings.shared().glyph("chat", controls.device), "attention")
+
+
+func _stuck_on_foot(dt: float) -> void:
+	var walking := ["foot_forward", "foot_back", "foot_left", "foot_right"].any(func(a: String) -> bool: return controls.strength(a) > 0.5)
+	if not walking or link.spot == Vector3.INF or link.spot.distance_to(_stuck_at) > 0.5:
+		_stuck = 0.0
+		_stuck_at = link.spot
+		return
+	_stuck += dt
+	if _stuck >= 8.0:
+		_stuck = -60.0
+		state.notice.emit("Stuck? Type /stuck in chat (%s) to be back home or aboard your ship" % UiBindings.shared().glyph("chat", controls.device), "attention")
 
 
 ## Opens a screen by name. `page` picks a wrist app or a settings page.

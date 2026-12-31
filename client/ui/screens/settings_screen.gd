@@ -291,7 +291,7 @@ func _fill_keys() -> void:
 		head.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 		_list.add_child(head)
 		for id in UiActions.ALL:
-			if UiActions.ALL[id][0] == c:
+			if UiActions.ALL[id][0] == c and id not in UiActions.NOT_YET:
 				var r := Row.action(id, device)
 				r.adjust.connect(func(by: int, _exact: float) -> void:
 					if by == 0: listen(id))
