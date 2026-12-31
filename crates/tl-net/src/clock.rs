@@ -47,6 +47,11 @@ impl InputClock {
         self.time.fract()
     }
 
+    /// The tick that `advance` returns next.
+    pub fn next(&self) -> Tick {
+        Tick(self.next)
+    }
+
     /// Feed in `margin` from each snapshot.
     pub fn feedback(&mut self, server_tick: Tick, margin: i32) {
         // The newest input the server had when it wrote this.

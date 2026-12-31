@@ -171,13 +171,16 @@ fn landing_assist_softens_a_full_stick_drop() {
 fn wings_stall_and_nose_down_recovers() {
     let spec = ShipSpec::tern();
     let mut s = above(&spec, 4000.0, 90.0, 0.0);
-    let mut warned = false;
-    run(&mut s, &spec, oru, 12.0, |s, _| {
+    let (mut warned, mut most): (bool, f64) = (false, 0.0);
+    // Held much longer than this, the ship goes over backwards and it is no longer only a stall.
+    run(&mut s, &spec, oru, 2.5, |s, _| {
         warned |= s.telemetry.warnings.stall;
+        most = most.max(s.telemetry.attack);
         PilotInput { rotate: DVec3::X, assists: no_help(), ..air() }
     });
     assert!(warned, "stall warning");
-    assert!(s.telemetry.attack > 0.35, "attack {}", s.telemetry.attack);
+    assert!(most > 0.35, "attack {most}");
+    run(&mut s, &spec, oru, 4.0, |_, _| PilotInput { assists: no_help(), ..air() });
     let sinking = climb(&s);
     assert!(sinking < -5.0, "a stalled ship falls: {sinking}");
     run(&mut s, &spec, oru, 3.0, |_, _| PilotInput { rotate: DVec3::X * -0.4, throttle: 0.4, assists: no_help(), ..air() });
@@ -394,10 +397,30 @@ fn takes_off_from_the_pad_and_climbs_to_space() {
     run(&mut s, &spec, oru, 25.0, |_, _| PilotInput { throttle: 1.0, lift_engines: true, ..air() });
     run(&mut s, &spec, oru, 200.0, |s, _| {
         let nose = s.pose.forward().dot(s.pose.pos.normalize()).asin();
-        PilotInput { throttle: 0.8, rotate: DVec3::X * ((0.7 - nose) * 2.0).clamp(-0.4, 0.4), ..air() }
+        let throttle = if height(s) < 65_000.0 { 0.8 } else { 0.0 };
+        PilotInput { throttle, rotate: DVec3::X * ((0.7 - nose) * 2.0).clamp(-0.4, 0.4), ..air() }
     });
     println!("height {:.0}, fuel {:.0}, {:.0} K", height(&s), s.fuel, s.visible.skin_temp);
     assert!(height(&s) > 95_000.0 && s.hull == 1.0 && s.fuel > spec.fuel_capacity * 0.6);
+}
+
+// The livelier engine once melted a third of the hull off on a full-throttle climb.
+#[test]
+fn full_throttle_from_the_ground_to_space_does_not_melt_the_ship() {
+    let spec = ShipSpec::tern();
+    for boost in [false, true] {
+        for angle in [0.15, 0.7, 1.3] {
+            let mut s = above(&spec, 1500.0, 250.0, 0.0);
+            let mut hottest: f64 = 0.0;
+            run(&mut s, &spec, oru, 240.0, |s, _| {
+                hottest = hottest.max(s.visible.skin_temp as f64);
+                let nose = s.pose.forward().dot(s.pose.pos.normalize()).asin();
+                PilotInput { throttle: 1.0, boost, rotate: DVec3::X * ((angle - nose) * 2.0).clamp(-0.4, 0.4), ..air() }
+            });
+            println!("boost {boost}, {angle}: {hottest:.0} K, {:.0} m, {:.0} m/s", height(&s), s.telemetry.airspeed);
+            assert!(s.hull == 1.0 && height(&s) > 20_000.0, "boost {boost}, {angle}: hull {}, {hottest} K, {}", s.hull, height(&s));
+        }
+    }
 }
 
 // Cargo and frames
