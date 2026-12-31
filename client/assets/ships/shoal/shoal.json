@@ -175,7 +175,7 @@
   {"name": "door_workshop", "pos": [-1.9, 0.2, 21.0], "size": [1.2, 2.05], "joins": ["workshop", "aft"], "airtight": false, "group": "door_workshop", "seconds": 0.8},
   {"name": "door_samples", "pos": [1.9, 0.2, 8.5], "size": [1.2, 2.05], "joins": ["aft", "samples"], "airtight": false, "group": "door_samples", "seconds": 0.8},
   {"name": "door_suits", "pos": [1.9, 0.2, 21.0], "size": [1.2, 2.05], "joins": ["aft", "suits"], "airtight": false, "group": "door_suits", "seconds": 0.8},
-  {"name": "bay_ramp", "pos": [0.0, -4.5, 14.25], "size": [4.0, 3.0], "joins": ["hold", "outside"], "airtight": true, "group": "bay_ramp", "seconds": 6}
+  {"name": "bay_ramp", "pos": [0.0, -4.5, 9.5], "size": [4.0, 3.0], "joins": ["hold", "outside"], "airtight": true, "group": "bay_ramp", "seconds": 6}
  ],
  "seats": [
   {"name": "seat_pilot", "pos": [0.0, 1.07, -63.2], "eye": [0.0, 2.05, -63.26], "faces": [0.0, 0.0, -1.0], "role": "pilot"},

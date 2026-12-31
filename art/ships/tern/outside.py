@@ -493,10 +493,9 @@ def doors(ship, art):
         r.join(P.tube([(off, 0, .08), (off, s*.78, .08), (off, s*.78, z1-.05), (off, 0, z1-.05)], .017, YELLOW, 8, .08))
         r.join(P.rod((off, 0, z1/2), (off, s*.78, z1/2), .014, YELLOW, 8))
         ship.moves(r, "door_side", turn=s*90, axis="z", start=.8, end=1)
-    m = rot("y", ang)
-    n = m[:3, :3] @ np.array([0, 0, 1])
-    c = np.array([(x0+foot_x)/2+.06, Y(32.2), (LOW+GROUND)/2])-n*.03
-    ship.solid(tuple(c), (L+.12, W, .06), m, "ramp", "door_side", "open")
+    steps, run = 10, foot_x-x0                          # treads, because a slope this steep cannot be walked up
+    for i in range(steps):
+        ship.solid((x0+run*(i+.5)/steps, Y(32.2), LOW-rise*i/steps-.03), (run/steps+.03, W, .06), kind="ramp", door="door_side", when="open")
     ship.solid((x0-.02, Y(32.2), LOW-.05), (.36, 1.0, .1), kind="floor")
     ship.entry("side_stair", (foot_x+.8, Y(32.2), GROUND), "door_side")
     ship.outside.join(HULL.jamb(*SIDE_DOOR, .16, YELLOW))

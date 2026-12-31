@@ -6,6 +6,7 @@
 //! rules. Results against it say nothing about the real server, flight or places.
 
 pub mod bot;
+pub mod decks;
 pub mod link;
 pub mod pilot;
 pub mod run;

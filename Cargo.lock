@@ -1253,6 +1253,7 @@ dependencies = [
  "glam 0.30.10",
  "tl-core",
  "tl-flight",
+ "tl-foot",
  "tl-jobs",
  "tl-ledger",
  "tl-server",

@@ -9,11 +9,12 @@ tl-core.workspace = true
 tl-flight.workspace = true
 tl-jobs.workspace = true
 tl-ledger.workspace = true
+tl-sim.workspace = true
 tl-world.workspace = true
 
 [dev-dependencies]
+tl-foot.workspace = true
 tl-server = { path = "../tl-server" }
-tl-sim.workspace = true
 
 [[test]]
 name = "delivery"
@@ -26,3 +27,7 @@ path = "../../tests/trip.rs"
 [[test]]
 name = "server"
 path = "../../tests/server.rs"
+
+[[test]]
+name = "fleet"
+path = "../../tests/fleet.rs"

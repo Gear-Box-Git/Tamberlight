@@ -1196,7 +1196,7 @@ def belly_ramp(ship, body, inside, name, room, s0, s1, w, ground):
             g.join(limb([(-k*.94, -L*t, -dip*t+.01), (k*.94, -L*t, -dip*t+.01)], .03, "bone", 6))
     leaf.join(g)
     ship.moves(leaf, name, turn=full-pre, axis="x")
-    ship.door(name, (0, y1-L/2, z0), (w, 3.0), (room, "outside"), True, seconds=6)
+    ship.door(name, (0, y1, z0), (w, 3.0), (room, "outside"), True, seconds=6)
     for ang, when in ((pre, "shut"), (full, "open")):
         r, n = math.radians(ang), math.hypot(L, dip)
         ship.solid((0, y1-math.cos(r)*n/2, z0-math.sin(r)*n/2-.05), (w, n, .1), rot("x", ang), "ramp", name, when)

@@ -1,0 +1,438 @@
+//! Every ship on the real server's game, the way a player would use one: borrow it, board from the
+//! ground, sit in every seat, take off, fly, land and get out. Someone does this through requests
+//! and controls alone; only what they see is read straight from the game.
+
+use glam::{DQuat, DVec3};
+use std::{collections::HashMap, path::Path};
+use tl_bots::decks::{heading, Decks, Leg};
+use tl_core::{msg::*, ship::{FlightMode, PilotInput}, AccountId, EntityId, FrameId, Pose, TxId, Velocity, TICK_DT};
+use tl_flight::ShipState;
+use tl_foot::{Climb, FootState};
+use tl_jobs::Content;
+use tl_ledger::MemoryStorage;
+use tl_server::{game::{Game, PILOT}, preview::Preview};
+use tl_sim::{cabin::{cabin, ship_spec, Cabin, CabinDoor, CabinDoors, SHIPS}, Own};
+
+const ANN: AccountId = AccountId(1000);
+
+struct Trip {
+    game: Game<MemoryStorage>,
+    ship: EntityId,
+    model: String,
+    cabin: &'static Cabin,
+    decks: Decks,
+    doors: CabinDoors,
+    /// Where the ship stood when last seen, and what this player last asked of it.
+    pose: Pose,
+    levers: PilotInput,
+    seconds: f64,
+}
+
+fn open_game(disk: &MemoryStorage, lend: bool) -> Game<MemoryStorage> {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let specs = SHIPS.iter().map(|m| (m.to_string(), ship_spec(m).unwrap().clone())).collect::<HashMap<_, _>>();
+    let mut game = Game::open(disk.clone(), Content::load(&data).unwrap(), specs, 1_800_000_000).unwrap();
+    if lend {
+        game.turn_on(Preview::Ships).unwrap();
+    }
+    game
+}
+
+fn ask(game: &mut Game<MemoryStorage>, action: Action) -> Result<(), Refusal> {
+    game.request(ANN, TxId(rand()), action)
+}
+
+fn rand() -> u128 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed).into()
+}
+
+fn borrow(game: &mut Game<MemoryStorage>, model: &str) -> Result<(EntityId, Pose), String> {
+    game.take_out();
+    let say = Action::Say { channel: Channel::Nearby, text: format!("/ship {model}") };
+    ask(game, say).map_err(|e| format!("not lent: {e:?}"))?;
+    let mut out = Vec::new();
+    for _ in 0..10 {
+        game.step(|_, _| Control::None);
+        out.extend(game.take_out());
+    }
+    let found = out.iter().rev().find_map(|(_, m)| match m {
+        ToClient::Spawn { id, kind: EntityKind::Ship { model: m }, pose, .. } if m == model => Some((*id, *pose)),
+        _ => None,
+    });
+    found.ok_or("the ship never came into view".into())
+}
+
+impl Trip {
+    fn start(model: &str) -> Result<Self, String> {
+        let mut game = open_game(&MemoryStorage::new(), true);
+        game.join(ANN, "Ann").unwrap();
+        let (ship, pose) = borrow(&mut game, model)?;
+        let cabin = cabin(model).unwrap();
+        let decks = Decks::new(cabin, -ship_spec(model).unwrap().standing_height());
+        Ok(Self { game, ship, model: model.into(), cabin, decks, doors: CabinDoors::default(), pose, levers: PilotInput::default(), seconds: 0.0 })
+    }
+
+    fn step(&mut self, control: Control) {
+        self.game.step(|_, _| control.clone());
+        self.seconds += TICK_DT;
+        for (_, m) in self.game.take_out() {
+            if let ToClient::Event(GameEvent::PointChanged { target, point, open }) = m {
+                if target == self.ship {
+                    self.doors.set(&point, open > 0.5);
+                }
+            }
+        }
+        self.doors.step(self.cabin, TICK_DT, |_| false);
+        if let Some(e) = self.game.sight().state(self.ship) {
+            self.pose = e.pose;
+        }
+    }
+
+    fn me(&self) -> Result<FootState, String> {
+        match self.game.own_view(ANN) {
+            Some((_, Some(Own::Person { state, .. }))) => Ok(*state),
+            _ => Err("not on foot".into()),
+        }
+    }
+
+    fn flying(&self) -> Result<ShipState, String> {
+        match self.game.own_view(ANN) {
+            Some((_, Some(Own::Ship { state, .. }))) => Ok(*state),
+            _ => Err("not at the controls".into()),
+        }
+    }
+
+    /// The ship as seen from the frame someone is in.
+    fn ship_from(&self, frame: FrameId) -> Pose {
+        if frame == FrameId::Interior(self.ship) {
+            return Pose { frame, pos: DVec3::ZERO, rot: DQuat::IDENTITY };
+        }
+        self.game.world.change_frame(&self.pose, &Velocity::default(), frame, self.game.tick()).expect("a frame there is").0
+    }
+
+    /// Where the player is in the ship's own axes.
+    fn at(&self) -> Result<DVec3, String> {
+        let me = self.me()?;
+        let ship = self.ship_from(me.frame);
+        Ok(ship.rot.inverse() * (me.pos - ship.pos))
+    }
+
+    fn use_point(&mut self, point: &str) -> Result<(), String> {
+        let at = self.at()?;
+        ask(&mut self.game, Action::Interact { target: self.ship, point: point.into() }).map_err(|e| format!("{point} refused from {at:.1}: {e:?}"))
+    }
+
+    fn wait(&mut self, seconds: f64) {
+        (0..(seconds / TICK_DT) as u32).for_each(|_| self.step(Control::Foot(self.look(DVec3::ZERO))));
+    }
+
+    /// The controls for walking `way`, in the ship's own axes, or for standing still.
+    fn look(&self, way: DVec3) -> FootInput {
+        let Ok(me) = self.me() else { return FootInput::default() };
+        let still = FootInput { yaw: me.last_input_yaw, pitch: me.last_input_pitch, ..Default::default() };
+        if way == DVec3::ZERO {
+            return still;
+        }
+        let turn = heading(me.basis, self.ship_from(me.frame).rot * way) - me.look_yaw;
+        FootInput { yaw: me.last_input_yaw + turn, move_dir: DVec3::NEG_Z, ..still }
+    }
+
+    fn open(&mut self, door: &CabinDoor) -> Result<(), String> {
+        if self.doors.heading(&door.name) == 0.0 {
+            self.use_point(&door.name)?;
+        }
+        self.wait(door.seconds + 0.2);
+        if self.doors.open(&door.name) < 0.99 { Err(format!("{} did not open", door.name)) } else { Ok(()) }
+    }
+
+    fn go(&mut self, what: &str, there: impl Fn(DVec3) -> bool) -> Result<(), String> {
+        let from = self.at()?;
+        let Some(legs) = self.decks.way(self.cabin, from, &there) else {
+            return Err(format!("no way from {from:.1} to {what}{}", self.hint(from, there)));
+        };
+        for leg in legs {
+            match leg {
+                Leg::Walk(way) => self.walk(&way).map_err(|e| format!("on the way to {what}: {e}"))?,
+                Leg::Climb(name, up) => self.climb(&name, up).map_err(|e| format!("on the way to {what}: {e}"))?,
+            }
+        }
+        Ok(())
+    }
+
+    /// The highest step on the way there, if that is all that is wrong.
+    fn hint(&mut self, from: DVec3, there: impl Fn(DVec3) -> bool) -> String {
+        let step = std::mem::replace(&mut self.decks.step, 0.6);
+        let legs = self.decks.way(self.cabin, from, there).unwrap_or_default();
+        self.decks.step = step;
+        let mut out = String::new();
+        for l in &legs {
+            if let Leg::Walk(w) = l {
+                for p in w.windows(2).filter(|p| (p[1].y - p[0].y).abs() > step) {
+                    out += &format!(", {:.2} m step at {:.2}", p[1].y - p[0].y, p[1]);
+                }
+            }
+        }
+        out
+    }
+
+    fn walk(&mut self, way: &[DVec3]) -> Result<(), String> {
+        let (mut i, mut goal, mut stuck, mut was) = (0, 0, 0_usize, DVec3::INFINITY);
+        let last = *way.last().unwrap();
+        let late = self.seconds + 10.0 + way.len() as f64 * 0.2;
+        loop {
+            let at = self.at()?;
+            let window = i..(i + 15).min(way.len());
+            let passed = |k: &usize| (at.y - way[*k].y).abs() < 0.45 && at.with_y(0.0).distance(way[*k].with_y(0.0)) < 0.2;
+            i = window.clone().rev().find(passed).unwrap_or(i);
+            // The furthest place a little way on that can be walked straight to.
+            // Not cutting corners on stairs, where the other flight is just a gap away.
+            let beside = |k: usize| {
+                let line = (way[k] - at).with_y(0.0);
+                let off = |p: &DVec3| (p - at).with_y(0.0).reject_from(line).length();
+                (way[k].y - at.y).abs() < 0.1 || line == DVec3::ZERO || way[i..k].iter().all(|p| off(p) < 0.15)
+            };
+            let clear = |step: f64| window.clone().rev().find(|k| *k > i + 1 && beside(*k) && self.decks.straight(at, way[*k], step));
+            // And having set off for one, on to it, not back to the line.
+            goal = clear(0.25).or_else(|| clear(self.decks.step)).unwrap_or((i + 4).min(way.len() - 1)).max(goal);
+            let to = way[goal];
+            if at.with_y(0.0).distance(last.with_y(0.0)) < 0.2 && (at.y - last.y).abs() < 0.6 {
+                return Ok(());
+            }
+            let soon = &way[i.saturating_sub(12)..(i + 12).min(way.len())];
+            let shut = |d: &&CabinDoor| {
+                self.doors.open(&d.name) < 0.9 && at.distance(d.pos) < 1.9 && soon.iter().any(|p| (p.y - d.pos.y).abs() < 0.6 && p.with_y(0.0).distance(d.pos.with_y(0.0)) < 0.7)
+            };
+            if let Some(d) = self.cabin.doors.iter().find(shut) {
+                self.open(d)?;
+                continue;
+            }
+            self.step(Control::Foot(self.look((to - at).with_y(0.0).normalize_or_zero())));
+            stuck = if at.distance(was) < 0.01 { stuck + 1 } else { 0 };
+            was = at;
+            if stuck > 45 || self.seconds > late {
+                if std::env::var("FLEET").is_ok() {
+                    println!("{i} of {:.2?}", &way[i.saturating_sub(12)..(i + 12).min(way.len())]);
+                }
+                return Err(format!("stuck at {at:.2} walking to {to:.2}, {:?}", self.me()?.stance));
+            }
+        }
+    }
+
+    fn climb(&mut self, name: &str, up: bool) -> Result<(), String> {
+        self.use_point(name)?;
+        let rungs = self.cabin.ladder(name).unwrap();
+        let end = if up { rungs.top } else { rungs.foot };
+        for _ in 0..30 * 90 {
+            let me = self.me()?;
+            if me.climb.is_none() && me.grounded {
+                let at = self.at()?;
+                return if (at.y - end.y).abs() < 0.6 { Ok(()) } else { Err(format!("left {name} at {at:.1}, not at {end:.1}")) };
+            }
+            let way = if matches!(me.climb, Some(Climb::Ladder(_))) { if up { DVec3::NEG_Z } else { DVec3::Z } } else { DVec3::ZERO };
+            self.step(Control::Foot(FootInput { move_dir: way, ..self.look(DVec3::ZERO) }));
+        }
+        Err(format!("still on {name} at {:.1}", self.at()?))
+    }
+
+    fn board(&mut self) -> Result<(), String> {
+        self.wait(1.0);
+        let at = self.at()?;
+        let door = self.cabin.entries.iter().filter(|e| e.pos.distance(at) < 3.0).find_map(|e| self.cabin.way_in(e));
+        let door = door.ok_or(format!("lent at {at:.1}, not at a way in"))?;
+        self.open(door)?;
+        let cabin = self.cabin;
+        let (lift, well_in) = (DVec3::Y * 0.05, DVec3::new(0.45, 0.0, 0.45));
+        self.go("the first room", |p| cabin.room(p + lift + well_in).is_some() && cabin.room(p + lift - well_in).is_some())?;
+        for _ in 0..30 {
+            // A ramp may end a little short of the first room.
+            if self.me()?.frame == FrameId::Interior(self.ship) {
+                break;
+            }
+            let mid = cabin.room(self.at()? + DVec3::Y * 0.3).map_or(door.pos, |r| (r.min + r.max) / 2.0);
+            let way = (mid - self.at()?).with_y(0.0).normalize_or_zero();
+            self.step(Control::Foot(self.look(way)));
+        }
+        if self.me()?.frame != FrameId::Interior(self.ship) {
+            return Err(format!("not aboard at {:.1}", self.at()?));
+        }
+        Ok(())
+    }
+
+    fn sit(&mut self, name: &str) -> Result<(), String> {
+        let seat = self.cabin.seat(name).unwrap().pos;
+        self.go(name, |p| p.with_y(0.0).distance(seat.with_y(0.0)) < 0.9 && p.distance(seat) < 1.75 && seat.y - p.y > -0.7).or_else(|e| if self.at()?.distance(seat) < 1.8 { Ok(()) } else { Err(e) })?;
+        self.use_point(name)
+    }
+
+    fn stand(&mut self, name: &str) -> Result<(), String> {
+        self.wait(0.2);
+        ask(&mut self.game, Action::LeaveSeat).map_err(|e| format!("cannot get up from {name}: {e:?}"))?;
+        self.wait(0.3);
+        let me = self.me()?;
+        if me.grounded { Ok(()) } else { Err(format!("fell on getting up from {name}: {:?} at {:.1}", me.stance, self.at()?)) }
+    }
+
+    fn seats(&mut self) -> Vec<String> {
+        let mut faults = vec![];
+        let cabin = self.cabin;
+        for s in &cabin.seats {
+            let tried = self.sit(&s.name).and_then(|()| if s.name == PILOT { ask(&mut self.game, Action::LeaveSeat).map_err(|e| format!("cannot get up from {PILOT}: {e:?}")) } else { self.stand(&s.name) });
+            if let Err(e) = tried {
+                faults.push(e);
+                let _ = ask(&mut self.game, Action::LeaveSeat);
+            }
+        }
+        faults
+    }
+
+    fn steer(&mut self, seconds: f64, input: PilotInput) -> Result<ShipState, String> {
+        self.levers = input;
+        for _ in 0..(seconds / TICK_DT) as u32 {
+            self.step(Control::Pilot(input));
+        }
+        self.flying()
+    }
+
+    fn height(&self) -> f64 {
+        tl_sim::ground_under(&self.game.world, &self.pose, self.game.tick()).map_or(f64::INFINITY, |g| g.height) - ship_spec(&self.model).unwrap().standing_height()
+    }
+
+    /// Whether the land under the ship's feet is level enough to stand on.
+    fn level(&self) -> bool {
+        let spec = ship_spec(&self.model).unwrap();
+        let ground = |p: DVec3| self.game.world.surface(tl_world::body::ORU, self.pose.pos + self.pose.rot * p.with_y(0.0)).map_or(0.0, |s| s.0);
+        let high: Vec<f64> = spec.gear.feet.iter().map(|f| ground(*f)).collect();
+        let span = high.iter().copied().fold(f64::MIN, f64::max) - high.iter().copied().fold(f64::MAX, f64::min);
+        span < 0.6 && span < 0.05 * spec.gear.feet.iter().map(|f| f.with_y(0.0).length()).fold(0.0, f64::max)
+    }
+
+    fn fly(&mut self) -> Result<String, String> {
+        let hover = PilotInput { mode: FlightMode::Air, lift_engines: true, gear_down: true, ..Default::default() };
+        let from = self.pose.pos;
+        self.steer(1.0, hover)?;
+        let mut up = 0.0;
+        while self.height() < 60.0 {
+            self.steer(0.5, PilotInput { translate: DVec3::Y * 0.6, ..hover })?;
+            up += 0.5;
+            if up > 90.0 {
+                return Err(format!("only {:.1} m up after {up} s", self.height()));
+            }
+        }
+        let shut = self.doors.not_shut().filter(|(n, to)| *to > 0.0 && self.cabin.door(n).is_some_and(CabinDoor::is_outer)).count();
+        if shut > 0 {
+            return Err("an outside door stayed open in flight".into());
+        }
+        let s = self.steer(10.0, PilotInput { throttle: 0.5, gear_down: false, ..hover })?;
+        let speed = s.vel.linear.length();
+        if speed < 5.0 {
+            return Err(format!("only {speed:.1} m/s after ten seconds of half throttle"));
+        }
+        let mut slowing = 0.0;
+        while self.flying()?.vel.linear.length() > 0.5 {
+            self.steer(0.5, hover)?;
+            slowing += 0.5;
+            if slowing > 120.0 {
+                return Err(format!("still at {:.1} m/s two minutes after letting go", self.flying()?.vel.linear.length()));
+            }
+        }
+        // On to level ground, as anyone would look for.
+        let mut looked = 0.0;
+        while !self.level() {
+            // Failing that, back to where it was lent.
+            let home = (self.pose.rot.inverse() * (from - self.pose.pos)).with_y(0.0);
+            if looked > 60.0 && home.length() < 15.0 {
+                break;
+            }
+            let way = if looked > 60.0 { (home / 60.0).clamp_length_max(1.0) } else { DVec3::NEG_Z * 0.3 };
+            self.steer(1.0, PilotInput { translate: way, ..hover })?;
+            looked += 1.0;
+            if looked > 1800.0 {
+                return Err(format!("no level ground to land on, {:.0} m from home", home.length()));
+            }
+            if self.level() {
+                self.steer(6.0, hover)?;
+            }
+        }
+        let far = self.pose.pos.distance(from);
+        // Down as a careful player would, slower near the ground.
+        let mut down = 0.0;
+        while self.flying()?.telemetry.feet_down < 3 {
+            let sink = if self.height() > 150.0 { 1.0 } else if self.height() > 15.0 { 0.5 } else { 0.15 };
+            // One foot down: let the ship settle on the others.
+            let down_now = if self.flying()?.telemetry.feet_down > 0 { PilotInput { translate: DVec3::NEG_Y * 0.5, ..hover } } else { PilotInput { translate: DVec3::NEG_Y * sink, ..hover } };
+            self.steer(0.25, down_now)?;
+            down += 0.25;
+            if std::env::var("FLEET").is_ok() && (down % 5.0 == 0.0 || self.height() < 14.0) {
+                let s = self.flying()?;
+                println!("{} {down} s: {:.1} m up, {:.1} m/s, sink {sink}, reserve {:.0}, fuel {:.0}, gear {:.1}, feet {}", self.model, self.height(), s.vel.linear.dot(s.pose.pos.normalize()), s.reserve, s.fuel, s.visible.gear, s.telemetry.feet_down);
+            }
+            if down > 300.0 {
+                let s = self.flying()?;
+                return Err(format!("not down after {down} s, {:.1} m up at {:.2?}, {} feet down, reserve {:.0}, up {:.2?}", self.height(), s.vel.linear, s.telemetry.feet_down, s.reserve, s.pose.rot.inverse() * s.pose.pos.normalize()));
+            }
+        }
+        let s = self.steer(3.0, PilotInput { mode: FlightMode::Air, gear_down: true, ..Default::default() })?;
+        if s.hull < 1.0 || !s.on_ground() {
+            return Err(format!("landed badly: hull {:.4}, touched at {:.2} m/s, {} feet down", s.hull, s.telemetry.touchdown, s.telemetry.feet_down));
+        }
+        Ok(format!("up in {up:.0} s, {speed:.0} m/s, {far:.0} m away, stopped in {slowing:.0} s, down in {down:.0} s"))
+    }
+
+    fn leave(&mut self) -> Result<(), String> {
+        self.stand(PILOT)?;
+        let out = tl_server::fleet::doorstep(self.cabin).unwrap().pos;
+        let door = self.cabin.entries.iter().find_map(|e| self.cabin.way_in(e)).unwrap();
+        self.go("the way out", |p| p.with_y(0.0).distance(door.pos.with_y(0.0)) < 1.6 && (p.y - door.pos.y).abs() < 0.6)?;
+        self.open(door)?;
+        // The ground is seldom as flat here as the way is planned for, so only where it ends counts.
+        let tried = self.go("the ground", |p| p.distance(out) < 0.4);
+        self.wait(1.0);
+        let me = self.me()?;
+        if !matches!(me.frame, FrameId::Body(_)) {
+            tried?;
+        }
+        if matches!(me.frame, FrameId::Body(_)) && me.grounded { Ok(()) } else { Err(format!("not on the ground: {:?} {:?}", me.frame, me.stance)) }
+    }
+}
+
+fn whole_trip(model: &str) -> (String, Vec<String>) {
+    let mut faults = vec![];
+    let mut t = match Trip::start(model) {
+        Ok(t) => t,
+        Err(e) => return (String::new(), vec![e]),
+    };
+    if let Err(e) = t.board() {
+        return (String::new(), vec![format!("boarding: {e}")]);
+    }
+    let boarded = t.seconds;
+    faults.extend(t.seats());
+    let mut news = format!("aboard in {boarded:.0} s, {} seats", t.cabin.seats.len());
+    let trip = t.sit(PILOT).and_then(|()| t.fly()).map(|how| news = format!("{news}, {how}")).and_then(|()| t.leave());
+    faults.extend(trip.err());
+    (news, faults)
+}
+
+/// Set `FLEET` to some names to try only those.
+#[test]
+fn every_ship_can_be_boarded_flown_and_left() {
+    let only = std::env::var("FLEET").unwrap_or_default();
+    let ships: Vec<_> = SHIPS.iter().filter(|m| only.is_empty() || only.split_whitespace().any(|o| o == **m)).collect();
+    let all: Vec<_> = std::thread::scope(|s| {
+        let runs: Vec<_> = ships.iter().map(|m| (m, s.spawn(move || {
+            let begun = std::time::Instant::now();
+            let done = whole_trip(m);
+            eprintln!("{m} took {:.0?}", begun.elapsed());
+            done
+        }))).collect();
+        runs.into_iter().map(|(m, r)| (m, r.join().unwrap_or_else(|_| (String::new(), vec!["panicked".into()])))).collect()
+    });
+    let mut bad = 0;
+    for (model, (news, faults)) in all {
+        println!("{model}: {news}");
+        faults.iter().for_each(|f| println!("    {f}"));
+        bad += faults.len();
+    }
+    assert_eq!(bad, 0, "faults are listed above");
+}
