@@ -6,6 +6,7 @@ extends Node3D
 signal point_moved(point: String, open: float)
 
 const DIR := "res://assets/places/"
+const QUALITY := "res://ui/settings/quality.gd"  ## The player's graphics settings.
 ## Copies of a piece are drawn in blocks this wide, so unseen blocks are skipped. Blocks are wider far out.
 const CELL := 48.0
 const FAR_CELL := 192.0
@@ -17,6 +18,7 @@ const BEACON := 200.0  ## Small pieces meant to be seen from this far, such as p
 const DETAIL: Array[float] = [0.5, 0.75, 1.0, 1.6]  ## How far small clutter is drawn, by quality level.
 const LAMP_SHADOWS: Array[int] = [0, 2, 1000, 1000]  ## How many of the place's shadow lamps cast one.
 const MORE_SHADOWS := 6  ## Extra lamps that cast shadows on Ultra.
+const HULL_LAYER := 4  ## Render layer for a station's outside skin, so the light of the rooms behind it stays off it.
 const INDOOR_SEEN := 450.0  ## Rooms are not drawn from further than this.
 
 @export var place := ""
@@ -50,6 +52,10 @@ func build() -> void:
 		return a[0].light_energy * _reach(a[0]) > b[0].light_energy * _reach(b[0]))
 	if with_collision:
 		_solids()
+	if ResourceLoader.exists(QUALITY):
+		var quality: Variant = load(QUALITY)
+		quality.follow(self, func() -> void:
+			set_quality(quality.level("shadows"), quality.level("lighting"), quality.level("detail")))
 
 
 ## Graphics settings, each 0 Low, 1 Medium, 2 High, 3 Ultra. High is the look the places were made for.
@@ -167,6 +173,8 @@ func _copies(set: Dictionary) -> void:
 		if k[2]:
 			n.layers = INDOOR_LAYER
 			n.visibility_range_end = INDOOR_SEEN
+		elif set.group == "hull":
+			n.layers = HULL_LAYER
 		if set.far > 0.0:
 			n.visibility_range_end = set.far + k[0]
 			if _is_clutter(longest, set.far):
@@ -204,6 +212,8 @@ func _own_models() -> void:
 		var box: AABB = n.mesh.get_aabb()
 		if _indoors(box.get_center(), box.size) and not _is_mover(name):
 			n.layers = INDOOR_LAYER
+		elif data.groups.get(name, "") == "hull":
+			n.layers = HULL_LAYER
 		if how.get("far", 0.0) > 0.0:
 			n.visibility_range_end = how.far + box.get_longest_axis_size() * 0.5
 			if _is_clutter(box.get_longest_axis_size(), how.far):
@@ -258,6 +268,7 @@ func _probe(p: Dictionary) -> void:
 	if p.interior:  # past the walls, or the sky's light fades in along them
 		n.size += Vector3.ONE * 2.0
 		n.blend_distance = 0.5
+		n.reflection_mask &= ~HULL_LAYER
 	n.interior = p.interior
 	n.box_projection = true
 	n.max_distance = 400.0

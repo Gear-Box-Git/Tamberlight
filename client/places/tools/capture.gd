@@ -2,11 +2,11 @@ extends SceneTree
 ## Saves pictures of a place from the cameras listed in its .json file.
 ##   godot --path client -s res://places/tools/capture.gd -- place=vantry out=/tmp/shots [views=a,b] [size=1280x720] [open=door_a,door_b] [hide=group] [show=standin_ship]
 ##   world=1 uses the real ground, sky and sun from client/world (needs the Rust library); time=<seconds>.
-##   quality=0 to 3 sets the place's graphics level, from Low to Ultra.
+##   quality=0 to 3 sets the place's graphics level, from Low to Ultra. Left out, it is 2, High.
 ##   ship=tern parks the real ship, gear down and doors open, on ship_tern and pad_1.
 ##   place=corrin_ring shows hub, wheel and hangars together. cam=x,y,z,tx,ty,tz,fov adds a camera of your own.
 
-var arg := {"place": "kit_yard", "out": "/tmp/shots", "views": "", "size": "1280x720", "open": "", "hide": "", "show": "standin_ship", "cam": "", "world": "", "ship": "", "quality": "", "time": "0"}
+var arg := {"place": "kit_yard", "out": "/tmp/shots", "views": "", "size": "1280x720", "open": "", "hide": "", "show": "standin_ship", "cam": "", "world": "", "ship": "", "quality": "2", "time": "0"}
 
 const FRAMES := {"vantry": [7, Vector3.ZERO], "corrin_ring": [5, Vector3.ZERO], "corrin_hangar": [5, Vector3(0, 60, -63)]}
 

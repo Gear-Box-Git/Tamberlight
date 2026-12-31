@@ -11,7 +11,7 @@ import os
 import numpy as np
 
 from . import glb
-from .mesh import I3, Mesh, ry
+from .mesh import I3, Mesh, half_size, ry
 
 OUT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../client/assets/places"))
 POINT_KINDS = {"door", "lift", "seat", "ladder", "terminal", "bay", "bed"}
@@ -125,7 +125,7 @@ class Place:
         return self
 
     def collide(self, size, at, rot=I3, point=None):
-        self.colliders.append((np.asarray(at, float), np.asarray(size, float) / 2, np.asarray(rot, float), point))
+        self.colliders.append((np.asarray(at, float), half_size(size, at), np.asarray(rot, float), point))
         return self
 
     # ---- light and pictures ----------------------------------------------
