@@ -1,4 +1,5 @@
 use crate::{
+    deals::{Deals, Town},
     preview::Preview,
     save::{key, SavedPerson, SavedShip, KEY_TICK, KIND_PERSON, KIND_SHIP, KIND_WORLD},
     sight::{self, Kind, Sight},
@@ -11,6 +12,7 @@ use std::{
     fmt::Display,
 };
 use tl_core::{
+    deal::{DealAsk, DealNews},
     msg::{Action, Channel, Control, EntityKind, EntityState, GameEvent, Refusal, Snapshot, ToClient, TowerLine},
     person::{PersonOwn, PersonVisible},
     ship::PilotInput,
@@ -50,6 +52,8 @@ const CLEAR: f64 = 200.0;
 const RAMP: f64 = 7.5;
 /// The hangar door, by its first leaf.
 const MAIN_DOOR: &str = "door_main_1";
+/// A person this near a pad is at that port, metres.
+const PORT: f64 = 400.0;
 /// Each accepted job adds to the save for good, so they are limited: this many a minute.
 const JOB_CALLS: usize = 12;
 
@@ -85,6 +89,10 @@ pub struct Game<S> {
     knocks: BTreeMap<EntityId, f64>,
     /// Cargo room by ship model.
     holds: HashMap<String, Hold>,
+    /// Shops, contracts and trade. `None` unless switched on.
+    deals: Option<Deals>,
+    /// What the shops sell and make, for when trade is switched on.
+    pub market: Option<tl_market::MarketSpec>,
     sight: Sight,
     out: Vec<(AccountId, ToClient)>,
 }
@@ -197,6 +205,57 @@ impl crate::work::Around for Near<'_> {
     }
 }
 
+/// The game as trade needs to see it.
+struct Streets<'a> {
+    near: Near<'a>,
+    stations: &'a [Station],
+    work: &'a Work,
+}
+
+impl Streets<'_> {
+    fn here(&self, who: AccountId) -> Option<&Person> {
+        self.near.people.get(&who).filter(|p| p.gone.is_none())
+    }
+}
+
+impl Town for Streets<'_> {
+    fn port(&self, who: AccountId) -> Option<&'static str> {
+        let pose = self.here(who)?.pose();
+        let (pose, tick) = match pose.frame {
+            FrameId::Interior(ship) => {
+                let s = self.near.ships.get(&ship).filter(|s| s.state.on_ground())?;
+                (pose.out_of(&s.state.pose), self.near.tick)
+            }
+            _ => (pose, self.near.tick),
+        };
+        let near = |s: &&Station| s.nearest(self.near.world, &pose, tick).is_some_and(|n| n.1 < PORT);
+        self.stations.iter().find(near).map(|s| s.key)
+    }
+    fn docked(&self, ship: ItemId) -> Option<(&'static str, Vec<f64>)> {
+        let s = self.near.ships.values().find(|s| s.item == ship).filter(|s| s.state.on_ground())?;
+        let bays = self.near.holds.get(&s.model).map(|h| h.bays.iter().map(|b| b.size).collect());
+        Some((self.stations[s.at?].key, bays.unwrap_or_default()))
+    }
+    fn account(&self, id: EntityId) -> Option<AccountId> {
+        self.near.people.iter().find(|(_, p)| p.id == id && p.gone.is_none()).map(|(a, _)| *a)
+    }
+    fn body(&self, who: AccountId) -> Option<EntityId> {
+        self.here(who).map(|p| p.id)
+    }
+    fn name(&self, who: AccountId) -> Option<String> {
+        self.here(who).map(|p| p.name.clone())
+    }
+    fn apart(&self, a: AccountId, b: AccountId) -> f64 {
+        let (Some(a), Some(b)) = (self.here(a), self.here(b)) else { return f64::INFINITY };
+        crate::work::Around::apart(&self.near, &a.pose(), &b.pose())
+    }
+    fn crate_away(&self, who: AccountId, item: ItemId) -> f64 {
+        let at = self.work.crates().find(|(_, c)| c.item == item).and_then(|(id, _)| self.work.pose(id, &self.near));
+        let (Some(me), Some(at)) = (self.here(who), at) else { return f64::INFINITY };
+        crate::work::Around::apart(&self.near, &me.pose(), &at)
+    }
+}
+
 fn log(what: &str, e: impl Display) {
     eprintln!("{what}: {e}");
 }
@@ -232,6 +291,8 @@ impl<S: Storage> Game<S> {
             crates_lost: false,
             knocks: BTreeMap::new(),
             holds,
+            deals: None,
+            market: None,
             sight: Sight::default(),
             out: Vec::new(),
         };
@@ -260,7 +321,13 @@ impl<S: Storage> Game<S> {
     /// Switches on an unfinished feature. Call right after `open`, before anyone joins.
     pub fn turn_on(&mut self, preview: Preview) -> Result<(), String> {
         match preview {
-            Preview::Trade | Preview::Combat | Preview::Fight | Preview::Outposts => Err(format!("{} is not in this version yet", preview.name())),
+            Preview::Trade => {
+                let spec = self.market.take().ok_or("the market's data is missing")?;
+                self.deals = Some(Deals::open(&mut self.jobs, spec).map_err(|e| e.to_string())?);
+                self.jobs.offer_trials(true);
+                Ok(())
+            }
+            Preview::Combat | Preview::Fight | Preview::Outposts => Err(format!("{} is not in this version yet", preview.name())),
         }
     }
 
@@ -274,6 +341,42 @@ impl<S: Storage> Game<S> {
     fn with_crates<R>(&mut self, f: impl FnOnce(&mut Work, &mut Jobs<S>, &Near, &mut u64) -> R) -> R {
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, doors: &self.doors };
         f(&mut self.work, &mut self.jobs, &near, &mut self.next_id)
+    }
+
+    pub fn deals(&self) -> Option<&Deals> {
+        self.deals.as_ref()
+    }
+    /// Offers every job, open or not. For tests.
+    pub fn offer_all_work(&mut self, yes: bool) {
+        self.jobs.offer_all(yes);
+    }
+    /// Moves property by hand. For tests and moderators' tools.
+    pub fn give(&mut self, tx: TxId, entries: &[tl_ledger::Entry]) {
+        self.jobs.ledger_mut().apply(tx, entries).expect("balanced entries");
+    }
+    fn with_deals<R>(&mut self, f: impl FnOnce(&mut Deals, &mut Jobs<S>, &Streets) -> R) -> Option<R> {
+        let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, doors: &self.doors };
+        let town = Streets { near, stations: &self.stations, work: &self.work };
+        let deals = self.deals.as_mut()?;
+        let r = f(deals, &mut self.jobs, &town);
+        for (to, news) in deals.take_out() {
+            self.send(to, ToClient::Event(GameEvent::Deal(news)));
+        }
+        Some(r)
+    }
+    fn deal(&mut self, who: AccountId, ctx: Ctx, ask: DealAsk) -> Result<(), Refusal> {
+        if self.deals.is_none() {
+            return Err(Refusal::Invalid);
+        }
+        // Money moves only while crates and books agree.
+        if self.crates_lost {
+            return Err(Refusal::Busy);
+        }
+        if Deals::saves(&ask) {
+            self.job_call(who)?;
+        }
+        let done = self.with_deals(|d, jobs, town| d.ask(jobs, town, ctx, who, ask)).unwrap_or(Err(Refusal::Invalid.into()));
+        done.map_err(|e| refusal("deal", e))
     }
 
     pub fn tick(&self) -> Tick {
@@ -409,6 +512,9 @@ impl<S: Storage> Game<S> {
         self.sight = self.list();
         self.look_around(who);
         self.send(who, ToClient::Event(self.jobs.screen(who)));
+        if self.deals.is_some() {
+            self.send(who, ToClient::Event(GameEvent::Deal(DealNews::Open)));
+        }
         self.repeat_clearance(who);
         self.pass_on_notices();
         Ok(you)
@@ -505,6 +611,7 @@ impl<S: Storage> Game<S> {
             Action::AcceptJob { offer } => self.job_call(who).and_then(|()| done("accept", self.jobs.accept(ctx, who, offer, 1, &[]))),
             Action::AbandonJob { job } => self.job_call(who).and_then(|()| done("abandon", self.jobs.abandon(ctx, who, job))),
             Action::HailTower { station } => self.hail(who, station),
+            Action::Deal(ask) => self.deal(who, ctx, ask),
             Action::Say { channel, text } => self.say(who, channel, text.trim()),
             Action::Interact { target, point } if self.ships.contains_key(&target) => {
                 self.use_ship_door(who, target, &point)
@@ -924,7 +1031,10 @@ impl<S: Storage> Game<S> {
             let ctx = Ctx::new(TxId(rand::random()), self.now);
             // Their body waits if the crate they hold cannot be saved yet.
             match self.with_crates(|w, jobs, near, _| w.let_go(jobs, near, ctx, who)) {
-                Ok(()) => drop(self.people.remove(&who)),
+                Ok(()) => {
+                    self.with_deals(|d, _, _| d.left(who));
+                    self.people.remove(&who);
+                }
                 Err(e) => log("letting go of a crate", e),
             }
         }
@@ -979,6 +1089,9 @@ impl<S: Storage> Game<S> {
             self.bring_in_the_lost();
             if let Err(e) = self.jobs.update(self.now) {
                 log("jobs", e);
+            }
+            if let Some(Err(e)) = self.with_deals(|d, jobs, town| d.step(jobs, town)) {
+                log("the market", e);
             }
         }
         if tick.0.is_multiple_of(SECOND / 2) {

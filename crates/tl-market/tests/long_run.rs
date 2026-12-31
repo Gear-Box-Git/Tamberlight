@@ -302,7 +302,7 @@ fn cornering_a_shelf_is_a_poor_living() {
 /// every batch perfectly tended. It should pay, but not so well that nobody does anything else.
 #[test]
 fn melting_lampstone_is_a_living_not_a_gold_mine() {
-    for method in tl_market::refine::methods() {
+    for (place, method) in ["harrow_refinery", "vantry"].into_iter().flat_map(|p| tl_market::refine::methods_at(p, "lampstone").into_iter().map(move |m| (p, m))) {
         let (mut m, mut b) = start();
         fund(&mut b, 1, 1_000_000);
         let days = 10;
@@ -321,7 +321,7 @@ fn melting_lampstone_is_a_living_not_a_gold_mine() {
                     }
                 }
                 None if step < days * 144 - 36 => {
-                    let Ok(r) = m.buy(who(1), hold(1), "harrow_refinery", "lampstone", 24_000, i64::MAX) else { continue };
+                    let Ok(r) = m.buy(who(1), hold(1), place, "lampstone", 24_000, i64::MAX) else { continue };
                     b.apply(&r.entries);
                     let ore = tl_market::refine::Ore { good: "lampstone".into(), kg: 24_000, grade: 12, quality: 500 };
                     let (mut batch, e) = method.start(who(1), hold(1), &ore, "lampglass", now).unwrap();
@@ -334,8 +334,8 @@ fn melting_lampstone_is_a_living_not_a_gold_mine() {
         }
         b.check(&m);
         let profit = (b.credits(1) - 1_000_000) / days;
-        println!("{}: {profit} a day", method.key);
-        assert!(profit < 30_000, "{}: {profit} a day", method.key);
+        println!("{place}, {}: {profit} a day", method.key);
+        assert!(profit < 30_000, "{place}, {}: {profit} a day", method.key);
         assert!(method.key != "steady_melt" || profit > 5_000, "{profit} a day is not worth the trouble");
     }
 }
