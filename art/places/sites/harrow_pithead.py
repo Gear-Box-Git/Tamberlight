@@ -197,7 +197,7 @@ def surface(p):
     p.put("hp_bunk", (-32.5, F, 2.75)).put("hp_bunk", (-28.4, F, 2.75))
     for n, x in enumerate((-32.5, -28.4)):
         p.point(f"bed_{n + 1}", "bed", (x, F, 3.7), 1.4, label="Bunk")
-    p.put("hp_table", (-22.6, F, 3.9)).put("hp_stove", (-18.9, F, 3.0), 30).put("hp_job_board", (-25.8, F, 4.1), 90)
+    p.put("hp_table", (-22.6, F, 3.9)).put("hp_stove", (-18.9, F, 3.0), 30).put("hp_job_board_pithead", (-25.8, F, 4.1), 90)
     p.point("term_jobs", "terminal", (-24.9, F, 4.6), 1.6, label="Job board")
     p.put("pr_locker", (-33.56, F, 8.0), 90).put("hp_bucket", (-29.5, F, 9.0))
     # winding house: a drum in an open steel shed behind the headframe
