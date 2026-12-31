@@ -297,7 +297,7 @@ static func shelf(name: String, price: int) -> Dictionary:
 static func kit(name: String) -> Dictionary:
 	var gun := {"name": name, "loaded": 30, "capacity": 30, "spare": 1200, "mode": 0}
 	return {"guns": [gun, gun], "in_hand": 0, "worn": [{"name": name, "sides": [0.2, 0.9]}, {"name": name, "sides": [1.0, 0.9]}],
-		"blade": "blade_a", "thrown": [["thrown_a", 3]], "dressings": 4, "weight_kg": 32.0, "limit_kg": 30.0}
+		"blade": "blade_a", "thrown": [["thrown_a", 3]], "dressings": 4, "supplies": 2, "weight_kg": 32.0, "limit_kg": 30.0}
 
 
 func test_shelf_everywhere() -> void:

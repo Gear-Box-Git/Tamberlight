@@ -112,7 +112,13 @@ impl Fight {
     pub(super) fn pay_fines(&mut self, h: &mut Here, who: AccountId, tx: TxId) -> Result<(), Refusal> {
         self.settle(h, who, tx, |law, _| law.book.pay(who).ok().map(|e| (e, ())))?;
         self.alarm.remove(&who);
+        self.answered(who);
         Ok(())
+    }
+
+    /// Their record is settled, so whoever later dies of wounds they gave before that is no new crime.
+    fn answered(&mut self, who: AccountId) {
+        self.fighters.values_mut().filter(|f| f.hurt_by.is_some_and(|(by, _)| by == who)).for_each(|f| f.hurt_by = None);
     }
 
     pub(super) fn join_marshals(&mut self, h: &mut Here, who: AccountId) -> Result<(), Refusal> {
@@ -206,6 +212,7 @@ impl Fight {
         let block = self.law.prison.admit(who, sentence, h.now);
         self.law.unsaved = true;
         self.alarm.remove(&who);
+        self.answered(who);
         if let Some(f) = self.fighters.get_mut(&who) {
             // The infirmary sees to them on the way in.
             f.wake(&self.body, tl_body::Grade::SickBay);
@@ -228,6 +235,7 @@ impl Fight {
         self.law.book.wipe(who);
         self.law.unsaved = true;
         self.alarm.remove(&who);
+        self.answered(who);
     }
 
     /// Time served: the transport takes them home.
