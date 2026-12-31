@@ -57,3 +57,16 @@ pub struct ShipVisible {
     /// Hottest part of the hull, kelvin.
     pub skin_temp: f32,
 }
+
+/// What only the people flying the ship are told, for prediction and cockpit screens.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ShipOwn {
+    /// Kilograms left.
+    pub fuel: f32,
+    pub fuel_max: f32,
+    /// Separate emergency landing reserve, kilograms.
+    pub reserve: f32,
+    /// Heat held in the ship's systems, 0..=1 of what it can take.
+    pub heat: f32,
+    pub stalling: bool,
+}
