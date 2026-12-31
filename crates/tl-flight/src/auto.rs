@@ -82,32 +82,36 @@ pub fn smoothest(near: DVec3, reach: f64, height: impl Fn(DVec3) -> f64) -> Land
     let ahead = up.any_orthonormal_vector();
     let right = ahead.cross(up);
     let place = |a: f64, r: f64| (near + (ahead * a + right * r)).normalize() * near.length();
-    const HALF: i32 = 6;
-    let grid = reach / HALF as f64;
-    let roughness = |a: f64, r: f64| {
-        // Bumps matter more than a steady slope: compare neighbours along eight spokes.
-        let mut worst: f64 = 0.0;
-        for k in 0..8 {
-            let (s, c) = (k as f64 * std::f64::consts::FRAC_PI_4).sin_cos();
-            let mut last = height(place(a, r));
-            for i in 1..=40 {
-                let d = i as f64 * 25.0;
-                let now = height(place(a + c * d, r + s * d));
-                worst = worst.max((now - last).abs() / 25.0);
-                last = now;
-            }
-        }
-        worst
-    };
-    let (mut best, mut at) = (f64::INFINITY, (0.0, 0.0));
-    for i in -HALF..=HALF {
-        for j in -HALF..=HALF {
+    // Height of the whole area once, then the steepest step inside each round window of it.
+    const WINDOW: i32 = 20;
+    let half = (reach / 50.0).ceil().clamp(1.0, 200.0) as i32;
+    let grid = (reach / half as f64).max(10.0);
+    let side = (2 * (half + WINDOW) + 1) as usize;
+    let spot = |i: usize| (i as i32 - half - WINDOW) as f64 * grid;
+    let land: Vec<f64> = (0..side * side).map(|k| height(place(spot(k / side), spot(k % side)))).collect();
+    let step = |k: usize| (land[k] - land[k - 1]).abs().max((land[k] - land[k - side]).abs());
+    let mut best = (f64::INFINITY, f64::INFINITY);
+    let mut at = (0.0, 0.0);
+    // Try places a few steps apart; neighbours are nearly the same.
+    for i in (-half..=half).step_by(4) {
+        for j in (-half..=half).step_by(4) {
             let (a, r) = (i as f64 * grid, j as f64 * grid);
-            if a.hypot(r) <= reach {
-                let rough = roughness(a, r);
-                if rough < best {
-                    (best, at) = (rough, (a, r));
+            if a.hypot(r) > reach {
+                continue;
+            }
+            let mut worst: f64 = 0.0;
+            for di in -WINDOW + 1..=WINDOW {
+                for dj in -WINDOW + 1..=WINDOW {
+                    if di * di + dj * dj <= WINDOW * WINDOW {
+                        let row = (i + di + half + WINDOW) as usize;
+                        worst = worst.max(step(row * side + (j + dj + half + WINDOW) as usize));
+                    }
                 }
+            }
+            // Among equals, the nearest.
+            if (worst, a.hypot(r)) < best {
+                best = (worst, a.hypot(r));
+                at = (a, r);
             }
         }
     }
@@ -327,7 +331,9 @@ fn cruise(
     let climb = ((want_height - b.height) / ahead.max(500.0)).atan().clamp(-0.45, 0.25);
     // Up high, come down no faster than the thin air can slow the ship.
     let climb = climb.max(-(b.height * 0.006).clamp(60.0, 250.0) / speed);
-    let bank = bank_to(vel, b.up, b.towards, env.gravity.length(), 0.8);
+    // Low down, a wide ship must not dip a wingtip into the ground.
+    let room = env.ground.map_or(f64::INFINITY, |g| g.height - 25.0) / (spec.size.z * 0.5);
+    let bank = bank_to(vel, b.up, b.towards, env.gravity.length(), room.clamp(0.05, 1.0).asin().min(0.8));
     out.gear_down = false;
     out.assists.landing = false;
     fly(state, spec, b.up, flow, climb, bank, out);
@@ -422,6 +428,8 @@ fn glide(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, flo
     let circling = feet > CIRCLE_EXIT && b.height > fair && b.range < CIRCLE * 2.5;
     let course = if circling {
         let around = b.up.cross(b.towards);
+        // A slippery ship would circle for half an hour, so spill the height it cannot use.
+        out.translate.z = ((b.height - fair - 3000.0) / 3000.0).clamp(0.0, 1.0);
         around + b.towards * ((b.range - CIRCLE) / 1500.0).clamp(-2.0, 2.0)
     } else if feet < 400.0 {
         // Too low to manoeuvre: straighten up and land ahead.

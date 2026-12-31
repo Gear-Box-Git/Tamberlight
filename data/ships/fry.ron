@@ -1,0 +1,36 @@
+// Reefwright Fry, 17 m scout. All wing, light, and it glides for ever.
+// Sizes follow the roster in docs/REQUIREMENTS.md. Masses, engines and air figures are ours.
+(
+    name: "Fry",
+    maker: "Reefwright",
+    size: (17.0, 3.2, 16.0),
+    dry_mass: 11000.0,
+    fuel_capacity: 5000.0,
+    cargo_capacity: 1500.0,
+    gyration: (4.08, 4.25, 2.72),
+    main: (thrust: 245000.0, exhaust: 40000.0, nozzle_loss: 0.12, spool: 0.8, boost: 1.5),
+    lift: Some((
+        engine: (thrust: 200000.0, exhaust: 14000.0, nozzle_loss: 0.05, spool: 0.4, boost: 1.0),
+        nozzles: [(1.44, -0.96, -3.06), (-1.44, -0.96, -3.06), (1.44, -0.96, 3.06), (-1.44, -0.96, 3.06)],
+        reserve: 0.0,
+    )),
+    thrusters: (push: (70000.0, 70000.0, 87500.0), torque: (256000.0, 174000.0, 228000.0), exhaust: 25000.0),
+    wing: Some((
+        area: 95.0, span: 16.0, chord: 6.531,
+        lift_slope: 3.5, lift_zero: 0.08, stall: 0.36,
+        flap_lift: 0.45, flap_drag: 0.045, induced: 0.075,
+        control: (0.35, 0.08, 0.05), flap_travel: 0.45,
+    )),
+    hull: (
+        drag_front: 1.567, drag_side: 31.6, drag_belly: 102.0,
+        drag_gear: 2.72, drag_panels: 9.248, drag_brake: 8.636,
+        weathercock: 0.05, damping: 0.5,
+    ),
+    heat: (intake: 10.0, off_belly: 1.6, capacity: 9000.0, limit: 1700.0),
+    gear: (
+        feet: [(0.0, -2.052, -5.27), (1.68, -2.052, 3.74), (-1.68, -2.052, 3.74)],
+        stroke: 0.35, time: 4.0, time_by_hand: 12.0, max_speed: 130.0, max_sink: 4.0, wheels: true,
+    ),
+    limits: (turn_rate: (0.8, 0.5, 1.6), g: 5.0, panel_time: 5.0, mode_time: 4.0),
+    drive: (speed: 1.0, fuel_rate: 2.5),
+)

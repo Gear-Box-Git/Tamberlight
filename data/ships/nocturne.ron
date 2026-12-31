@@ -1,0 +1,31 @@
+// Calloway & Finch Nocturne, 180 m liner. Lowers itself on lift engines so the guests feel nothing.
+// Sizes follow the roster in docs/REQUIREMENTS.md. Masses, engines and air figures are ours.
+(
+    name: "Nocturne",
+    maker: "Calloway & Finch",
+    size: (180.0, 32.0, 44.0),
+    dry_mass: 6500000.0,
+    fuel_capacity: 4600000.0,
+    cargo_capacity: 1200000.0,
+    gyration: (43.2, 45.0, 7.65),
+    main: (thrust: 61500000.0, exhaust: 40000.0, nozzle_loss: 0.12, spool: 2.0, boost: 1.5),
+    lift: Some((
+        engine: (thrust: 162000000.0, exhaust: 30000.0, nozzle_loss: 0.05, spool: 0.8, boost: 1.0),
+        nozzles: [(13.0, -9.6, -32.4), (-13.0, -9.6, -32.4), (13.0, -9.6, 32.4), (-13.0, -9.6, 32.4), (13.0, -9.6, -64.8), (-13.0, -9.6, -64.8), (13.0, -9.6, 64.8), (-13.0, -9.6, 64.8)],
+        reserve: 50.0,
+    )),
+    thrusters: (push: (34400000.0, 34400000.0, 49200000.0), torque: (2120000000.0, 2300000000.0, 79900000.0), exhaust: 25000.0),
+    wing: None,
+    hull: (
+        drag_front: 328.0, drag_side: 5010.0, drag_belly: 7130.0,
+        drag_gear: 259.0, drag_panels: 881.0, drag_brake: 823.0,
+        weathercock: 0.01, damping: 0.5,
+    ),
+    heat: (intake: 7.0, off_belly: 1.8, capacity: 16000.0, limit: 1650.0),
+    gear: (
+        feet: [(0.0, -20.0, -55.8), (15.1, -20.0, 39.6), (-15.1, -20.0, 39.6), (15.1, -20.0, 0.0), (-15.1, -20.0, 0.0)],
+        stroke: 2.0, time: 8.0, time_by_hand: 24.0, max_speed: 130.0, max_sink: 3.5, wheels: true,
+    ),
+    limits: (turn_rate: (0.1, 0.1, 0.12), g: 1.5, panel_time: 10.0, mode_time: 8.0),
+    drive: (speed: 1.0, fuel_rate: 2300.0),
+)
