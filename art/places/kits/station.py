@@ -12,8 +12,11 @@ import math
 
 import numpy as np
 
-from ..kit.mesh import I3, Mesh, rx, ry, rz
+from ..kit.borrow import crate as cargo_crate
+from ..kit.mesh import I3, Mesh, _rgb, rx, ry, rz, smooth_path
 from ..kit.place import Kit
+from ..kit.screens import page
+from . import props as pp
 
 KIT = Kit("station")
 piece = KIT.piece
@@ -149,8 +152,8 @@ def stairs(m, rise, run, width=1.1, mat="yellow", tread="grating", rails=True):
     n = math.ceil(rise / 0.2)
     for i in range(n):
         y, z = rise * (i + 1) / n, -run * (i + 0.5) / n
-        m.box(tread, (width, 0.02, run / n + 0.05), (0, y - 0.01, z), bevel=0)
-        m.box("steel_dark", (width, 0.04, 0.02), (0, y - 0.02, z + run / n / 2), bevel=0)
+        m.box(tread, (width + 0.012, 0.02, run / n + 0.05), (0, y - 0.01, z), bevel=0)
+        m.box("steel_dark", (width + 0.012, 0.04, 0.02), (0, y - 0.02, z + run / n / 2), bevel=0)
         m.collide((width, 0.2, run / n + 0.02), (0, y - 0.1, z))
     for s in (-1, 1):
         x = s * (width / 2 + 0.03)
@@ -350,62 +353,155 @@ def ex_nav_light(m):
 
 
 # ---------------------------------------------------------------- props
-@piece(far=90)
-def pr_workbench(m):
-    m.box("timber_pale", (2.4, 0.07, 0.8), (0, 0.9, 0), bevel=0.01)
+def bench(m):
+    """Bench 2.4 x 0.8 m, top at 0.935, with a back rail, a shelf, a drawer and a vice-proof frame."""
+    m.box("timber_pale", (2.4, 0.055, 0.8), (0, 0.9075, 0), bevel=0.006)
+    m.box("steel_satin", (2.4, 0.05, 0.006), (0, 0.905, 0.402), bevel=0.002)
     for x in (-1.08, 1.08):
         for z in (-0.32, 0.32):
-            m.box("steel_dark", (0.09, 0.87, 0.09), (x, 0.435, z))
-        m.box("steel_dark", (0.06, 0.06, 0.6), (x, 0.8, 0))
-    m.box("steel", (2.1, 0.03, 0.6), (0, 0.28, 0))
-    m.box("steel_dark", (0.5, 0.03, 0.36), (0.65, 0.95, 0.0), bevel=0.008)
-    m.box("steel_dark", (0.5, 0.34, 0.025), (0.65, 1.13, -0.2), rx(-14))
-    m.box("screen_lit", (0.46, 0.3, 0.01), (0.65, 1.132, -0.186), rx(-14), bevel=0)
-    m.cyl("teal", 0.055, 0.12, (-0.75, 0.935, 0.1), seg=14)
-    m.box("yellow", (0.34, 0.06, 0.09), (0.05, 0.965, 0.1), ry(20))
-    m.rod("steel_bright", (-0.45, 0.95, 0.2), (-0.15, 0.95, 0.05), 0.012)
+            m.box("steel_dark", (0.07, 0.86, 0.07), (x, 0.45, z), bevel=0.004)
+            m.box("steel_dark", (0.12, 0.012, 0.12), (x, 0.014, z), bevel=0.003)
+            m.cyl("rubber", 0.03, 0.01, (x, 0, z), seg=12)
+        for y in (0.22, 0.85):
+            m.box("steel_dark", (0.05, 0.05, 0.6), (x, y, 0), bevel=0.003)
+    for z in (-0.33, 0.33):
+        m.box("steel_dark", (2.1, 0.05, 0.04), (0, 0.22, z), bevel=0.003)
+        m.box("steel_dark", (2.1, 0.05, 0.04), (0, 0.855, z), bevel=0.003)
+    m.box("timber", (2.1, 0.024, 0.68), (0, 0.257, 0), bevel=0.003)
+    m.box("steel_dark", (0.62, 0.15, 0.6), (-0.7, 0.775, 0.04), bevel=0.004)
+    m.box("blue_grey", (0.6, 0.13, 0.012), (-0.7, 0.775, 0.346), bevel=0.004)
+    m.box("steel_clean", (0.2, 0.012, 0.012), (-0.7, 0.79, 0.372), bevel=0.003)
+    for x in (-0.79, -0.61):
+        m.box("steel_clean", (0.012, 0.012, 0.03), (x, 0.79, 0.362), bevel=0.002)
     m.collide((2.4, 0.95, 0.8), (0, 0.475, 0))
 
 
+BENCH = 0.935
+
+
+@piece(far=90)
+def pr_workbench(m):
+    """Electrical bench: laptop, meter, lamp, tea."""
+    bench(m)
+    b = BENCH
+    pp.laptop(m, (0.6, b, -0.08), -8, "notes")
+    pp.meter(m, (0.12, b, 0.0), 14)
+    pp.bench_lamp(m, (-0.12, b, -0.26), 20)
+    pp.mug(m, (0.98, b, 0.1), 40, "#2F5A5C")
+    pp.bins(m, (-0.8, b, -0.28), 0, 4, 2, 1)
+    pp.screwdriver(m, (-0.5, b, 0.14), 24)
+    pp.screwdriver(m, (-0.44, b, 0.22), 12, "#2F5A5C", 0.19)
+    pp.rag(m, (-0.92, b, 0.14), 10)
+    pp.toolbox(m, (-0.55, 0.269, 0.02), 0, "#2F5A5C")
+    pp.carton(m, (0.25, 0.269, 0.0), 4, (0.42, 0.26, 0.4), label="FUSES", seed=1)
+    pp.carton(m, (0.76, 0.269, 0.05), -5, (0.34, 0.2, 0.34), "#94703F", "LAMPS")
+
+
+@piece(far=90)
+def pr_workbench_b(m):
+    """Fitter's bench: a vice, spanners in a row, a hammer, grease."""
+    bench(m)
+    b = BENCH
+    pp.vice(m, (0.8, b, 0.16), 0)
+    for i in range(6):
+        pp.spanner(m, (-0.62 + 0.052 * i, b, 0.05 + 0.012 * i), 90, 0.27 - 0.026 * i)
+    pp.hammer(m, (-0.02, b, 0.18), 18)
+    pp.toolbox(m, (-0.88, b, -0.18), 8)
+    pp.tin(m, (0.2, b, -0.24), 10, "#B8923A", "GREASE")
+    pp.tin(m, (0.34, b, -0.28), -12, "#2F5A5C", "SEALANT", 0.04, 0.15)
+    pp.rag(m, (0.42, b, 0.06), 40, "#8C7A60", 5)
+    pp.clipboard(m, (-0.32, b, -0.2), -16, "GEAR CHECK")
+    m.lathe("rubber", [(0.09, 0), (0.17, 0.0), (0.18, 0.03), (0.17, 0.06), (0.09, 0.06), (0.09, 0)], (0.5, 0.269, 0), seg=28)
+    pp.tote(m, (-0.3, 0.269, 0.02), 0, (0.6, 0.24, 0.42), "#3F4A52", "OIL RAGS")
+
+
+@piece(far=90)
+def pr_workbench_c(m):
+    """Parts bench: a stripped pump, drawings, bins, a lamp."""
+    bench(m)
+    b = BENCH
+    pp.armature(m, (0.05, b, -0.02), 12)
+    pp.bench_lamp(m, (0.42, b, -0.27), -25)
+    pp.bins(m, (0.85, b, -0.28), 0, 4, 1, 4)
+    m.sheet("paper", lambda u, v: (-0.98 + 0.62 * u, b + 0.003 + 0.018 * max(0, 1 - u * 7) ** 2, -0.24 + 0.44 * v), 14, 2, color="#B9CAD6")
+    for i in range(5):  # the pump drawn on it
+        m.box("plastic", (0.05, 0.0004, 0.10 + 0.04 * (i % 3)), (-0.78 + 0.075 * i, b + 0.0038, -0.02), bevel=0, color="#36566E")
+        m.box("paper", (0.044, 0.0004, 0.094 + 0.04 * (i % 3)), (-0.78 + 0.075 * i, b + 0.0042, -0.02), bevel=0, color="#B9CAD6")
+    m.text("plastic", "TRANSFER PUMP", 0.018, (-0.62, b + 0.0038, 0.17), rx(-90), 0.0004, color="#36566E")
+    pp.mug(m, (-0.42, b, -0.27), 200, "#B9502A")
+    pp.spanner(m, (0.32, b, 0.22), 160, 0.22)
+    pp.screwdriver(m, (0.56, b, 0.2), 172, "#B8923A")
+    pp.meter(m, (0.85, b, 0.1), -20)
+    pp.carton(m, (-0.5, 0.269, 0.0), 3, (0.5, 0.3, 0.42), label="PUMP SEALS")
+    pp.toolbox(m, (0.35, 0.269, 0.04), -6, "#1F4A38")
+
+
 def cart(m, mat):
-    m.box(mat, (0.95, 0.72, 0.55), (0, 0.6, 0), bevel=0.025)
-    for i in range(4):
-        m.box(mat, (0.86, 0.14, 0.03), (0, 0.34 + 0.17 * i, 0.28), bevel=0.012)
-        m.box("steel_bright", (0.5, 0.018, 0.03), (0, 0.38 + 0.17 * i, 0.305), bevel=0)
-    m.box("rubber", (0.97, 0.025, 0.57), (0, 0.97, 0), bevel=0.008)
-    m.rod("steel_bright", (-0.56, 0.9, -0.2), (-0.56, 0.9, 0.2), 0.016)
+    """Drawer trolley, 0.95 wide, with a tubular push handle on the -X end."""
+    m.box(mat, (0.95, 0.72, 0.55), (0, 0.6, 0), bevel=0.012)
+    for i, (y, h) in enumerate(((0.33, 0.17), (0.505, 0.16), (0.67, 0.15), (0.82, 0.13))):
+        m.box("black", (0.89, h + 0.008, 0.004), (0, y, 0.2755), bevel=0)
+        m.box(mat, (0.88, h, 0.022), (0, y, 0.281), bevel=0.005)
+        m.box("steel_clean", (0.5, 0.016, 0.012), (0, y + h * 0.18, 0.320), bevel=0.004)
+        for x in (-0.23, 0.23):
+            m.box("steel_clean", (0.014, 0.014, 0.034), (x, y + h * 0.18, 0.304), bevel=0.002)
+        m.box("paper", (0.07, 0.026, 0.0012), (0.37, y + h * 0.2, 0.2925), bevel=0, color="#E9E0C9")
+        m.text("plastic", ("LARGE", "SOCKET", "SMALL", "PENS")[i], 0.012, (0.37, y + h * 0.2 - 0.006, 0.2933), depth=0.0005, color="#26282A")
+    m.box("rubber", (0.97, 0.018, 0.57), (0, 0.968, 0), bevel=0.006)
+    for a, b, c, d in ((-0.485, 0.485, -0.285, -0.273), (-0.485, 0.485, 0.273, 0.285), (-0.485, -0.473, -0.285, 0.285), (0.473, 0.485, -0.285, 0.285)):
+        m.slab("rubber", a, b, 0.96, 0.992, c, d, bevel=0.003)
+    for z in (-0.2, 0.2):  # arms, bolted to the end panel, that carry the handle
+        m.box("steel_clean", (0.006, 0.06, 0.05), (-0.478, 0.82, z), bevel=0.002)
+        m.tube("steel_clean", smooth_path([(-0.476, 0.82, z), (-0.54, 0.84, z), (-0.575, 0.90, z), (-0.58, 0.93, z)], 5), 0.012, 8)
+    m.rod("steel_clean", (-0.58, 0.935, -0.23), (-0.58, 0.935, 0.23), 0.0145, seg=12, caps=True)
+    m.rod("rubber", (-0.58, 0.935, -0.17), (-0.58, 0.935, 0.17), 0.0175, seg=12, caps=True)
     for x in (-0.38, 0.38):
         for z in (-0.2, 0.2):
-            m.rod("rubber", (x - 0.025, 0.09, z), (x + 0.025, 0.09, z), 0.09, seg=12, caps=True)
-            m.box("steel_dark", (0.05, 0.12, 0.05), (x, 0.2, z), bevel=0)
-    m.collide((1.0, 0.98, 0.58), (0, 0.49, 0))
+            m.rod("rubber", (x - 0.022, 0.075, z), (x + 0.022, 0.075, z), 0.075, seg=18, caps=True)
+            m.rod("steel_satin", (x - 0.03, 0.075, z), (x + 0.03, 0.075, z), 0.022, seg=12, caps=True)
+            for s in (-1, 1):
+                m.box("steel_satin", (0.004, 0.12, 0.05), (x + s * 0.029, 0.12, z), bevel=0)
+            m.box("steel_satin", (0.075, 0.012, 0.09), (x, 0.183, z), bevel=0.002)
+            m.cyl("steel_satin", 0.022, 0.06, (x, 0.185, z), seg=12)
+    m.collide((0.98, 0.98, 0.6), (0, 0.49, 0))
+    m.collide((0.12, 0.2, 0.46), (-0.54, 0.87, 0))
 
 
-for _c in ("teal", "red", "yellow"):
-    cart(KIT.add(f"pr_tool_cart_{_c}", Mesh(), 90), _c)
+for _c, _load in (("teal", "a"), ("red", "b"), ("yellow", "c")):
+    _m = KIT.add(f"pr_tool_cart_{_c}", Mesh(), 90)
+    cart(_m, _c)
+    _y = 0.977
+    if _load == "a":
+        pp.meter(_m, (0.22, _y, 0.02), 20)
+        pp.rag(_m, (-0.2, _y, 0.05), 30)
+    elif _load == "b":
+        for _i in range(4):
+            pp.spanner(_m, (-0.28 + 0.06 * _i, _y, 0.0), 90, 0.26 - 0.03 * _i)
+        pp.tin(_m, (0.3, _y, -0.12), 0, "#B8923A", "GREASE")
+    else:
+        pp.hammer(_m, (-0.05, _y, 0.05), 24)
+        pp.screwdriver(_m, (0.2, _y, 0.14), 170)
+        pp.clipboard(_m, (0.26, _y, -0.07), 96, "TYRES")
 
 
 @piece(far=70)
 def pr_cone(m):
-    m.box("rubber", (0.38, 0.03, 0.38), (0, 0.015, 0))
-    pr = [(0.14, 0.03), (0.105, 0.22), (0.075, 0.38), (0.03, 0.62), (0.0, 0.625)]
-    m.lathe("plastic_orange", pr[:2], seg=16)
-    m.lathe("white", pr[1:3], seg=16)
-    m.lathe("plastic_orange", pr[2:], seg=16)
+    m.box("rubber", (0.38, 0.03, 0.38), (0, 0.015, 0), bevel=0.008)
+    prof = [(0.145, 0.03), (0.14, 0.042), (0.107, 0.22), (0.075, 0.38), (0.031, 0.62), (0.026, 0.63), (0.02, 0.63), (0.02, 0.6)]
+    m.lathe("plastic_orange", prof[:3], seg=24)
+    m.lathe("paint_white", [(prof[2][0] + 0.001, prof[2][1]), (prof[3][0] + 0.001, prof[3][1])], seg=24)
+    m.lathe("plastic_orange", prof[3:], seg=24)
+    m.lathe("black", [(0.02, 0.6), (0, 0.6)], seg=12)
 
 
-def crate(m, s, mat):
-    """Standard crate cube of side s with corner irons and strap slots."""
-    m.box(mat, (s - 0.06, s - 0.06, s - 0.06), (0, s / 2, 0), bevel=0.02, solid=False)
-    for x in (-1, 1):
-        for y in (0, 1):
-            for z in (-1, 1):
-                m.box("steel_dark", (0.16, 0.16, 0.16), (x * (s / 2 - 0.08), 0.08 + y * (s - 0.16), z * (s / 2 - 0.08)), bevel=0.015)
-    for f in range(4):
-        r = ry(90 * f)
-        for q in (0.3, 0.7):
-            m.box(mat, (s * 0.8, 0.05, 0.03), r @ np.array([0, s * q, s / 2 - 0.02]), r, bevel=0.01)
-        m.box("paint_white", (0.24, 0.16, 0.004), r @ np.array([s * 0.2, s * 0.5, s / 2 - 0.028]), r, bevel=0)
+def crate(m, s, color):
+    """The game's own cargo crate at side `s`, so that the ones standing about match the ones people carry."""
+    k = s / 0.6
+    q = cargo_crate("white" if color == "teal" else color)
+    m.merge(q, scale=(k, k, k), tint=1.0)
+    if color == "teal":
+        for mat, ps in m.parts.items():  # the pale shell painted teal, dark parts kept
+            m.parts[mat] = [(p, n, uv, np.where(c.min(1, keepdims=True) > 0.25, _rgb("#2F5A5C") * c / 0.62, c), i) for p, n, uv, c, i in ps]
     m.collide((s, s, s), (0, s / 2, 0))
 
 
@@ -415,39 +511,100 @@ for _c in ("green", "orange", "white", "teal"):
 
 @piece(far=90)
 def pr_locker(m):
-    m.box("blue_grey", (1.2, 2.0, 0.5), (0, 1.0, 0), bevel=0.015, solid=True)
+    """Three lockers side by side on a plinth, 1.2 x 2 x 0.5 m, back flat at z = -0.25: doors, vents, latches, name cards."""
+    m.box("black", (1.16, 0.1, 0.44), (0, 0.05, -0.02), bevel=0)
+    m.box("blue_grey", (1.2, 1.9, 0.47), (0, 1.05, -0.015), bevel=0.006)
+    m.prism("blue_grey", [(-0.25, 0), (0.22, 0), (0.22, 0.01), (-0.25, 0.09)], 1.2, (-0.6, 2.0, 0), np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]], float))
+    names = ("REEVE", "OKORO", "HALE")
     for i in range(3):
         x = -0.4 + 0.4 * i
-        m.box("blue_grey", (0.38, 1.88, 0.02), (x, 1.0, 0.26), bevel=0.008)
-        m.box("steel_bright", (0.02, 0.16, 0.03), (x + 0.13, 1.05, 0.28), bevel=0.005)
-        for k in range(3):
-            m.box("black", (0.2, 0.012, 0.004), (x, 1.68 + 0.05 * k, 0.272), bevel=0)
+        m.box("black", (0.392, 1.872, 0.004), (x, 1.05, 0.221), bevel=0)
+        m.box("blue_grey", (0.384, 1.862, 0.02), (x, 1.05, 0.231), bevel=0.004)
+        for y0 in (1.70, 0.22):
+            for k in range(5):
+                m.box("black", (0.2, 0.007, 0.003), (x, y0 + 0.032 * k, 0.2405), bevel=0)
+                m.box("blue_grey", (0.21, 0.016, 0.004), (x, y0 + 0.013 + 0.032 * k, 0.2475), rx(-32), bevel=0)
+        for y in (0.4, 1.05, 1.7):
+            m.rod("steel_satin", (x - 0.19, y - 0.03, 0.242), (x - 0.19, y + 0.03, 0.242), 0.006, caps=True)
+        m.box("steel_satin", (0.045, 0.13, 0.006), (x + 0.14, 1.08, 0.243), bevel=0.002)
+        m.box("black", (0.028, 0.075, 0.002), (x + 0.14, 1.085, 0.2465), bevel=0)
+        m.box("steel_clean", (0.016, 0.06, 0.016), (x + 0.14, 1.085, 0.253), bevel=0.004)
+        m.cyl("steel_clean", 0.007, 0.004, (x + 0.14, 1.032, 0.246), rx(90), seg=10)
+        m.box("steel_satin", (0.12, 0.04, 0.003), (x, 1.55, 0.2425), bevel=0.001)
+        m.box("paper", (0.108, 0.03, 0.001), (x, 1.55, 0.2445), bevel=0, color="#E9E0C9")
+        m.text("plastic", names[i], 0.017, (x, 1.542, 0.245), depth=0.0005, color="#26282A")
+    m.box("plastic", (0.09, 0.09, 0.001), (0.36, 1.35, 0.2415), rz(4), bevel=0, color="#B8923A")
+    m.text("plastic", "07", 0.05, (0.36, 1.325, 0.242), rz(4), 0.0005, color="#26282A")
+    m.collide((1.2, 2.05, 0.5), (0, 1.025, 0))
 
 
-@piece(far=120)
-def pr_terminal(m):
-    """Standing screen for jobs, map or door controls. Its use point is about 0.8 m in front."""
-    m.box("steel_dark", (0.5, 0.05, 0.4), (0, 0.025, 0))
-    m.box("wall_panel_dark", (0.16, 1.0, 0.14), (0, 0.5, -0.05), bevel=0.02)
-    m.box("steel_dark", (0.72, 0.5, 0.08), (0, 1.24, 0), rx(-20), bevel=0.02)
-    m.box("screen_lit", (0.64, 0.42, 0.01), (0, 1.255, 0.04), rx(-20), bevel=0, color=0.55)
-    m.collide((0.7, 1.5, 0.35), (0, 0.75, 0))
+def terminal(m, show):
+    """Standing screen for jobs, the ship or door controls: a bolted foot, a post, and a housing held by a bracket.
+    Its use point is about 0.8 m in front. The glass is 0.64 x 0.42, tilted back 20 degrees."""
+    m.box("steel_dark", (0.46, 0.02, 0.4), (0, 0.01, -0.03), bevel=0.004)
+    for x in (-0.19, 0.19):
+        for z in (-0.19, 0.13):
+            m.cyl("steel_clean", 0.014, 0.01, (x, 0.02, z), seg=6)
+    m.box("wall_panel_dark", (0.14, 1.16, 0.09), (0, 0.6, -0.1), bevel=0.008)
+    for s in (-1, 1):
+        m.prism("wall_panel_dark", [(-0.055, 0), (0.07, 0), (-0.055, 0.2)], 0.008, (s * 0.05 - 0.004, 0.02, 0), np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]], float))
+    m.tube("rubber", smooth_path([(0.05, 0.03, -0.17), (0.05, 0.1, -0.155), (0.05, 0.5, -0.15), (0.05, 0.95, -0.15), (0.04, 1.12, -0.12)], 5), 0.011, 7)
+    r = rx(-20)
+    c = np.array([0, 1.24, 0.0])
+    at = lambda x, y, z: c + r @ np.array([x, y, z])
+    m.box("steel_dark", (0.2, 0.16, 0.03), at(0, -0.02, -0.052), r, bevel=0.004)  # plate on the back of the housing
+    for s in (-1, 1):  # cheeks that grip the post
+        m.box("steel_dark", (0.012, 0.17, 0.13), (s * 0.077, 1.17, -0.075), bevel=0.003)
+        m.rod("steel_clean", (s * 0.07, 1.14, -0.1), (s * 0.093, 1.14, -0.1), 0.014, seg=6, caps=True)
+    m.box("steel_dark", (0.74, 0.54, 0.06), at(0, 0.0, -0.012), r, bevel=0.014)
+    for x0, x1, y0, y1 in ((-0.37, -0.322, -0.27, 0.27), (0.322, 0.37, -0.27, 0.27), (-0.322, 0.322, 0.222, 0.27), (-0.322, 0.322, -0.27, -0.198)):  # raised rim
+        m.box("steel_dark", (x1 - x0, y1 - y0, 0.016), at((x0 + x1) / 2, (y0 + y1) / 2, 0.024), r, bevel=0.004)
+    page(m, show, (0.644, 0.42), at(0, 0.012, 0.0195), r)
+    for i in range(5):  # keys on the lower rim
+        m.box("plastic", (0.05, 0.026, 0.008), at(-0.22 + 0.075 * i, -0.234, 0.034), r, bevel=0.002, color="#5C6266" if i else "#B5602F")
+    m.box("lamp_green", (0.012, 0.012, 0.002), at(0.31, -0.234, 0.0325), r, bevel=0, color=0.35)
+    for k in range(6):  # vents behind
+        m.box("black", (0.3, 0.008, 0.002), at(0, 0.10 + 0.022 * k, -0.0425), r, bevel=0)
+    m.collide((0.72, 1.5, 0.3), (0, 0.75, -0.05))
+
+
+for _n, _s in (("pr_terminal", "jobs"), ("pr_terminal_ship", "ship"), ("pr_terminal_door", "door"), ("pr_terminal_lift", "lift"), ("pr_terminal_off", "off")):
+    terminal(KIT.add(_n, Mesh(), 120), _s)
 
 
 @piece(far=90)
 def pr_bench(m):
-    for z in (-0.13, 0.0, 0.13):
-        m.box("timber", (1.8, 0.04, 0.11), (0, 0.45, z))
+    for z in (-0.145, -0.048, 0.048, 0.145):
+        m.box("timber", (1.8, 0.035, 0.085), (0, 0.4525, z), bevel=0.006)
+        for x in (-0.7, 0.7):
+            m.cyl("steel_clean", 0.007, 0.002, (x, 0.4695, z), seg=8)
     for x in (-0.7, 0.7):
-        m.box("steel_dark", (0.06, 0.43, 0.36), (x, 0.215, 0))
+        m.box("steel_dark", (0.05, 0.03, 0.36), (x, 0.42, 0), bevel=0.003)
+        for z in (-0.13, 0.13):
+            m.beam("steel_dark", (x, 0.41, z), (x, 0.012, z * 1.35), 0.045, 0.03, bevel=0.003)
+        m.box("steel_dark", (0.06, 0.014, 0.44), (x, 0.007, 0), bevel=0.003)
+    m.box("steel_dark", (1.4, 0.03, 0.03), (0, 0.17, 0), bevel=0.003)
+    for x in (-0.7, 0.7):
+        m.box("steel_dark", (0.03, 0.03, 0.33), (x, 0.17, 0), bevel=0.003)
     m.collide((1.8, 0.47, 0.42), (0, 0.235, 0))
 
 
 @piece(far=90)
 def pr_drum(m):
-    m.lathe("blue_grey", [(0, 0), (0.29, 0), (0.3, 0.02), (0.3, 0.28), (0.315, 0.3), (0.3, 0.32), (0.3, 0.58), (0.315, 0.6),
-                          (0.3, 0.62), (0.3, 0.88), (0.29, 0.9), (0.28, 0.87), (0, 0.87)], seg=20)
-    m.collide((0.56, 0.9, 0.56), (0, 0.45, 0))
+    """Steel drum, 0.9 m: rolled hoops, a rimmed lid with two bungs, a label."""
+    r = 0.29
+    def hoop(y):
+        return [(r, y - 0.035), (r + 0.004, y - 0.024), (r + 0.014, y - 0.008), (r + 0.014, y + 0.008), (r + 0.004, y + 0.024), (r, y + 0.035)]
+    m.lathe("blue_grey", [(0, 0.012), (r - 0.012, 0.012), (r - 0.01, 0), (r + 0.006, 0), (r + 0.008, 0.008), (r + 0.006, 0.018), (r, 0.022)] + hoop(0.3) + hoop(0.6)
+            + [(r, 0.876), (r + 0.006, 0.88), (r + 0.008, 0.892), (r + 0.004, 0.9), (r - 0.01, 0.9), (r - 0.013, 0.882), (0, 0.882)], seg=40, crease=50)
+    for x, z, q in ((0.17, 0.08, 0.034), (-0.18, -0.06, 0.02)):
+        m.lathe("steel_satin", [(q + 0.008, 0.882), (q + 0.006, 0.89), (q, 0.891), (q, 0.898), (0, 0.898)], (x, 0, z), seg=20)
+        m.box("steel_dark", (q * 1.6, 0.006, 0.008), (x, 0.9, z), ry(40), bevel=0.001)
+    w = 0.85
+    m.sheet("paper", lambda u, v: ((r + 0.0015) * math.sin((u - 0.5) * w), 0.36 + 0.18 * v, (r + 0.0015) * math.cos((u - 0.5) * w)), 14, 1, color="#E4DCC8", both=False)
+    pp.print_round(m, "OIL 40", 0.05, r + 0.003, 0.45)
+    pp.print_round(m, "KEEP LID ON", 0.02, r + 0.003, 0.395, "#8E221A")
+    m.collide((0.58, 0.9, 0.58), (0, 0.45, 0))
 
 
 @piece(far=200)
@@ -466,6 +623,10 @@ def pr_scaffold(m):
         for x in (-1.5, 1.5):
             m.rod("yellow", (x, y, -1), (x, y, 1), 0.03)
     m.collide((3.1, 0.1, 2.1), (0, 2.95, 0))
+    for z in (-1, 1):  # the braced ends and the low rails stop you as they look
+        m.collide((3.0, 2.8, 0.06), (0, 1.5, z))
+    for x in (-1.5, 1.5):
+        m.collide((0.08, 0.5, 2.0), (x, 0.25, 0))
     for z in (-1, 1):
         m.collide((3.1, 1.1, 0.06), (0, 3.55, z))
         for x in (-1.5, 1.5):

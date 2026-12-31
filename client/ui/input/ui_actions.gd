@@ -19,6 +19,9 @@ const ALL := {
 	"look_down": ["any", "Look down", "key:Down", "pad:ry+", "stick:h0d"],
 	"look_left": ["any", "Look left", "key:Left", "pad:rx-", "stick:h0l"],
 	"look_right": ["any", "Look right", "key:Right", "pad:rx+", "stick:h0r"],
+	"look_around": ["any", "Hold to look around", "mouse:middle", "pad:lb+rs", "stick:b1+b3"],
+	"zoom_in": ["any", "Outside view closer", "mouse:wheelup", "pad:lb+up", "stick:b1+b4"],
+	"zoom_out": ["any", "Outside view further off", "mouse:wheeldown", "pad:lb+y", "stick:b1+b11"],
 
 	"foot_forward": ["foot", "Walk forward", "key:W", "pad:ly-", "stick:a1-"],
 	"foot_back": ["foot", "Walk back", "key:S", "pad:ly+", "stick:a1+"],
@@ -35,6 +38,7 @@ const ALL := {
 	"tool_use": ["foot", "Use tool", "mouse:left", "pad:rt+", "stick:b9"],
 	"tool_aim": ["foot", "Aim tool", "mouse:right", "pad:lt+", "stick:b10"],
 	"tool_head": ["foot", "Change tool head", "key:T", "pad:up", "stick:b1+b9"],
+	"shoulder": ["foot", "Outside view over the other shoulder", "key:X", "pad:lb+x", "stick:b1+b2"],
 	"lamp": ["foot", "Suit lamp", "key:L", "pad:down", "stick:b1+b8"],
 
 	"pitch_up": ["pilot", "Nose up", "key:K", "pad:ly+", "stick:a1+"],
@@ -66,6 +70,7 @@ const ALL := {
 const LEFT_HAND := {
 	"wrist": "key:Tab", "menu": "key:Escape", "chat": "key:F1", "talk": "key:F2", "view": "key:F3",
 	"look_up": "key:T", "look_down": "key:G", "look_left": "key:F", "look_right": "key:H",
+	"look_around": "key:QuoteLeft", "zoom_in": "key:F6", "zoom_out": "key:F7", "shoulder": "key:6",
 	"foot_forward": "key:W", "foot_back": "key:S", "foot_left": "key:A", "foot_right": "key:D",
 	"foot_up": "key:Space", "foot_down": "key:Ctrl", "foot_run": "key:Shift", "use": "key:E",
 	"put_down": "key:Q", "strap": "key:R", "tool_use": "key:C", "tool_aim": "key:X",
@@ -80,6 +85,7 @@ const LEFT_HAND := {
 const RIGHT_HAND := {
 	"wrist": "key:Backspace", "menu": "key:Delete", "chat": "key:Enter", "talk": "key:Insert", "view": "key:End",
 	"look_up": "key:Up", "look_down": "key:Down", "look_left": "key:Left", "look_right": "key:Right",
+	"look_around": "key:Home", "zoom_in": "key:PageUp", "zoom_out": "key:PageDown", "shoulder": "key:Y",
 	"foot_forward": "key:I", "foot_back": "key:K", "foot_left": "key:J", "foot_right": "key:L",
 	"foot_up": "key:Space", "foot_down": "key:M", "foot_run": "key:N", "use": "key:O",
 	"put_down": "key:U", "strap": "key:P", "tool_use": "key:Semicolon", "tool_aim": "key:Apostrophe",

@@ -169,6 +169,33 @@ func test_quick_tap_is_not_lost() -> void:
 	c.free()
 
 
+func test_looking_around_turns_only_the_view() -> void:
+	for context in ["pilot", "foot"]:
+		var c := _controls(context)
+		var step := func() -> Dictionary: return c.pilot_input(0.02) if context == "pilot" else c.foot_input(0.02)
+		var push := InputEventMouseMotion.new()
+		push.relative = Vector2(200, -100)
+		c._held["mouse:middle"] = 1.0
+		c.feed(push)
+		c.poll()
+		var sent: Dictionary = step.call()
+		if context == "pilot":
+			same(sent["rotate"], Vector3.ZERO, "the ship does not turn")
+		else:
+			same([sent["yaw"], sent["pitch"]], [0.0, 0.0], "the body does not turn")
+		check(c.around.x < -0.4 and c.around.y > 0.2, "right and up: %s" % c.around)
+		for i in 50: step.call()
+		check(c.around.x < -0.4, "stays while held")
+		c._held["mouse:middle"] = 0.0
+		c.poll()
+		for i in 100: step.call()
+		check(c.around.length() < 0.01, "settles back")
+		c._tapped["mouse:wheeldown"] = true
+		c.poll()
+		check(c.zoom > 1.1, "the wheel moves the view off")
+		c.free()
+
+
 func test_pilot_signs() -> void:
 	var c := _controls("pilot")
 	c.feed(axis(JOY_AXIS_LEFT_Y, 1.0))
