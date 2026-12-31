@@ -4,6 +4,7 @@
 use super::*;
 use crate::save::KIND_SYSTEMS;
 use tl_combat::{decode, encode, Ask, Bill, Combat, Happened, RaiderData, ShipNow, Tell, To};
+use tl_ledger::parcel::Parcel;
 
 /// What being fetched costs a crew whose ship blew up, credits. Never more than they have.
 const RESCUE: i64 = 400;
@@ -19,6 +20,17 @@ impl<S: Storage> Game<S> {
         }
         self.combat = Some(combat);
         Ok(())
+    }
+
+    /// Ships from another server arrive as damaged as they left.
+    pub(super) fn take_in_damage(&mut self, parcel: &Parcel) {
+        let Some(mut combat) = self.combat.take() else { return };
+        for (_, k, bytes) in parcel.records.iter().filter(|r| r.0 == KIND_SYSTEMS) {
+            if let Some((id, s)) = self.ships.iter().find(|(_, s)| key(s.item) == *k) {
+                combat.add(*id, &self.ship_name(s), &s.model, Some(bytes));
+            }
+        }
+        self.combat = Some(combat);
     }
 
     fn ship_name(&self, s: &Ship) -> String {

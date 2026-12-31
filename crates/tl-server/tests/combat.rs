@@ -293,3 +293,26 @@ fn a_wreck_and_a_tow_bring_everybody_home() {
         p.ask(ANN, Action::Interact { target: ship, point: PILOT.into() }).unwrap();
     }
 }
+
+#[test]
+fn damage_goes_along_to_another_server() {
+    for on in [true, false] {
+        let mut a = Play::new(open(&MemoryStorage::new(), true));
+        a.game.join(ANN, "Ann").unwrap();
+        a.run(60);
+        a.hurt(300.0);
+        let (hull, item) = (a.hull(), a.item());
+        let parcel = a.game.pack(&[ANN], TxId(77), "b").unwrap();
+        // A server without combat keeps the record for later.
+        let there = MemoryStorage::new();
+        let mut b = Play::new(open(&there, on));
+        b.game.unpack(&parcel).unwrap();
+        if !on {
+            b.game.save();
+            b = Play::new(open(&there, true));
+        }
+        b.game.join(ANN, "Ann").unwrap();
+        assert_eq!(b.item(), item);
+        assert!((b.hull() - hull).abs() < 1.0 && hull < tl_systems::SystemsSpec::tern().hull - 1.0, "{hull} there, {} here", b.hull());
+    }
+}
