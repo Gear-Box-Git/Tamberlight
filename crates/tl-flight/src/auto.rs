@@ -22,6 +22,9 @@ const GATE_HEIGHT: f64 = 150.0;
 const CIRCLE: f64 = 4000.0;
 const CIRCLE_EXIT: f64 = 1300.0;
 
+/// No station is this far across, and no moon this small, metres.
+const STATION: f64 = 10_000.0;
+
 /// Where the pad is from here, measured over the ground.
 #[derive(Clone, Copy, Debug)]
 struct Bearing {
@@ -35,8 +38,8 @@ struct Bearing {
 }
 
 fn bearing(pos: DVec3, frame: FrameId, gravity: DVec3, pad: &LandingTarget) -> Bearing {
-    // In a moon's frame the ground curves; on a station it is flat.
-    let round = matches!(frame, FrameId::Body(_)) && gravity.length() > 0.5 && pos.dot(gravity) < 0.0;
+    // In a moon's frame the ground curves; on a station it is flat, and powered decks have weight too.
+    let round = matches!(frame, FrameId::Body(_)) && pad.pos.length() > STATION && gravity.length() > 0.5 && pos.dot(gravity) < 0.0;
     if !round {
         let off = pad.pos - pos;
         let flat = off.reject_from_normalized(pad.up);

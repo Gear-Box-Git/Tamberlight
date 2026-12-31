@@ -46,7 +46,7 @@ fn ground_is_level_under_every_site_and_pits_are_empty() {
                 if let Some(c) = b.cuts.iter().find(inside) {
                     assert!(y <= -c.depth + 0.01, "{}: ground at {y:.2} in its pit at {x:.1}, {z:.1}", b.name);
                 } else if !b.cuts.iter().any(|c| near(&c)) {
-                    assert!((-0.23..=-0.17).contains(&y), "{}: ground at {y:.2} under its floor at {x:.1}, {z:.1}", b.name);
+                    assert!((y + b.under).abs() < 0.03, "{}: ground at {y:.2} under its floor at {x:.1}, {z:.1}", b.name);
                 }
             }
         }

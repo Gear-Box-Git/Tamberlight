@@ -22,7 +22,7 @@ pub struct Pilot {
 
 impl Pilot {
     pub fn new(ship: EntityId, state: ShipState) -> Self {
-        Self { ship, spec: ShipSpec::tern(), world: World::tamber(), before: state.pose, predictor: Predictor::new(state), smoother: Smoother::default() }
+        Self { ship, spec: ShipSpec::tern(), world: World::current(), before: state.pose, predictor: Predictor::new(state), smoother: Smoother::default() }
     }
 
     pub fn ship(&self) -> EntityId {

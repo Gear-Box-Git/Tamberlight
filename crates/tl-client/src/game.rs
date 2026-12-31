@@ -194,6 +194,18 @@ impl Game {
         }
     }
 
+    /// Whether a frame is an outpost's: something that is built when it comes into view.
+    #[func]
+    fn is_outpost(&self, body: i64) -> bool {
+        self.view.is_outpost(body)
+    }
+
+    /// Whether a body is a town or outpost on a moon, not one in open space.
+    #[func]
+    fn is_on_ground(&self, body: i64) -> bool {
+        self.view.is_on_ground(body)
+    }
+
     /// Where `id` is drawn this frame.
     #[func]
     fn transform_of(&self, id: i64) -> Transform3D {
@@ -300,6 +312,9 @@ impl Game {
                 let state = EntityState { id, pose, vel: Velocity::default(), ship: None, person: None };
                 self.view.spawn(state, self.view.newest());
                 let mut info = json!({ "kind": wire::to_script(&kind) });
+                if let FrameId::Body(b) = pose.frame {
+                    info["body"] = b.into();
+                }
                 if let Some(item) = item {
                     info["item"] = item.0.to_string().into();
                 }

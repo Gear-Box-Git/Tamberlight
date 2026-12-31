@@ -109,7 +109,7 @@ struct TamberWorld {
 #[godot_api]
 impl INode3D for TamberWorld {
     fn init(base: Base<Node3D>) -> Self {
-        let world = Arc::new(World::tamber());
+        let world = Arc::new(World::current());
         let (queue, done) = start(&world);
         Self {
             base,

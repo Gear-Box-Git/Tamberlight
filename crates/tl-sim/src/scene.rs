@@ -1,8 +1,8 @@
 //! Buildings standing in the world, from the files their builders write.
 
-use crate::place::{Block, Place};
+use crate::place::{Block, Place, Spawn, Volume};
 use glam::{DQuat, DVec3};
-use std::sync::OnceLock;
+use std::{f64::consts::FRAC_PI_2, sync::OnceLock};
 use tl_core::{FrameId, Pose, Tick, Velocity};
 use tl_flight::Ground;
 use tl_world::{body, Env, World};
@@ -18,10 +18,14 @@ pub struct Built {
     pub(crate) round: Vec<(DVec3, f64)>,
     /// How far its furthest box is from its origin.
     pub(crate) reach: f64,
+    /// Where an outpost never moves from: its moon's frame, or the system's.
+    anchor: Option<Pose>,
 }
 
 /// A hull this far under a floor's top is under the floor, not on it.
 const THICK: f64 = 0.5;
+/// Heights at which a berth is checked, metres. Roofs higher up are for the pilot to go round.
+const COMING_DOWN: [f64; 4] = [0.2, 1.0, 2.0, 4.0];
 /// Higher than this, a floor is lost in the land round it.
 const HIGH: f64 = 1_000.0;
 /// Weight less than this counts as none, so powered floors take over.
@@ -41,13 +45,20 @@ pub fn scene() -> &'static [Built] {
             let round: Vec<(DVec3, f64)> = place.colliders.iter().map(|b| (b.at, b.half.length())).collect();
             // Room for doors, which slide.
             let reach = round.iter().map(|(at, r)| at.length() + r).fold(0.0, f64::max) + 20.0;
-            Built { name, pose: Pose { frame: FrameId::Body(station), pos, rot }, place, round, reach }
+            Built { name, pose: Pose { frame: FrameId::Body(station), pos, rot }, place, round, reach, anchor: None }
         };
         let hub = at(file!("corrin_hub"), body::CORRIN, DVec3::ZERO, DQuat::IDENTITY);
         let homes: Vec<_> = (1..=4).filter_map(|i| hub.place.spawn(&format!("hangar_origin_{i}"))).map(|s| (s.at, s.rot())).collect();
         let mut all: Vec<_> = homes.into_iter().map(|(pos, rot)| at(file!("corrin_hangar"), body::CORRIN, pos, rot)).collect();
         all.push(hub);
         all.push(at(file!("vantry"), body::VANTRY, DVec3::ZERO, DQuat::IDENTITY));
+        if tl_world::outposts_open() {
+            let world = World::with_sites();
+            all.extend(crate::outposts::FILES.iter().map(|&(name, text)| {
+                let site = world.site(name).unwrap_or_else(|| panic!("{name} is not in sites.ron")).id;
+                Built { anchor: world.anchor(site), ..at((name, text), site, DVec3::ZERO, DQuat::IDENTITY) }
+            }));
+        }
         all
     })
 }
@@ -61,6 +72,23 @@ impl Built {
     pub(crate) fn roof(&self, at: DVec3) -> Option<f64> {
         let at = self.pose.rot.inverse() * (at - self.pose.pos);
         self.floor(DVec3 { y: HIGH - THICK, ..at }).map(|h| HIGH - THICK - h + self.pose.pos.y)
+    }
+    /// Where a ship stands on an outpost's pad, in the frame of its station or town: where the
+    /// builder marked it, or in the middle. Turned a quarter at a time until a Tern can come straight
+    /// down without touching anything: some pads are shorter than she is.
+    pub(crate) fn berth(&self, pad: &Volume) -> Pose {
+        let within = |s: &&Spawn| pad.holds(DVec3 { y: pad.at.y, ..s.at }) && (s.name.starts_with("ship_") || s.name.starts_with("pad_"));
+        let (at, rot) = match self.place.spawns.iter().find(within) {
+            Some(s) => (s.at, s.rot()),
+            None => (pad.at, DQuat::from_rotation_y(if pad.half.x > pad.half.z { FRAC_PI_2 } else { 0.0 })),
+        };
+        let top = DVec3 { y: pad.at.y + pad.half.y, ..at };
+        let deep = 2.0 * pad.half.y;
+        let down = self.floor(top).filter(|h| *h < deep + THICK).unwrap_or(deep);
+        let at = top - DVec3::Y * down;
+        let clear = |rot: &DQuat| COMING_DOWN.into_iter().all(|h| !crate::hull::touches(self, at + DVec3::Y * h, *rot));
+        let turns = [0.0, 1.0, 3.0, 2.0].map(|q| rot * DQuat::from_rotation_y(q * FRAC_PI_2));
+        self.out(at, turns.into_iter().find(clear).unwrap_or(rot))
     }
     /// Height of `pos` above the highest solid top under it. Doors and lifts do not count.
     fn floor(&self, pos: DVec3) -> Option<f64> {
@@ -77,11 +105,24 @@ impl Built {
     }
 }
 
+/// The buildings within `far` metres of a pose, by place in [`scene`]. Quick for outposts, so that a
+/// ship passing one moon does not pay for sixty of them; the others always count as near.
+pub(crate) fn nearby<'a>(world: &'a World, pose: Pose, far: f64, tick: Tick) -> impl Iterator<Item = (usize, &'static Built)> + 'a {
+    let mut host: Option<Pose> = None;
+    scene().iter().enumerate().filter(move |(_, b)| {
+        let Some(anchor) = b.anchor else { return true };
+        if host.is_none_or(|h| h.frame != anchor.frame) {
+            host = world.change_frame(&pose, &Velocity::default(), anchor.frame, tick).map(|(p, _)| p);
+        }
+        host.is_some_and(|h| h.pos.distance_squared(anchor.pos) < (far + b.reach).powi(2))
+    })
+}
+
 /// What the buildings round a pose change about its surroundings: a floor to stand on, and weight
 /// from powered floors.
 pub fn indoors(world: &World, pose: &Pose, env: &mut Env, tick: Tick) {
     let mut frame = None;
-    for b in scene() {
+    for (_, b) in nearby(world, *pose, HIGH, tick) {
         // Most ships are nowhere near most buildings. Those at one station come together.
         if frame.is_none_or(|(f, _)| f != b.pose.frame) {
             frame = world.change_frame(pose, &Velocity::default(), b.pose.frame, tick).map(|(p, _)| (b.pose.frame, p));

@@ -126,7 +126,7 @@ impl<S: Storage> Game<S> {
             None => Tick(0),
         };
         let jobs = Jobs::open(ledger, content).map_err(|e| e.to_string())?;
-        let world = World::tamber();
+        let world = World::current();
         let mut game = Self {
             stations: Station::all(&world),
             world,

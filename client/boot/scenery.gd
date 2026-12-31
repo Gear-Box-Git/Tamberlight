@@ -1,7 +1,8 @@
 class_name Scenery
 extends Node3D
 ## The built places of the star system, always standing where data/world puts them.
-## They are built once, behind the title screen, because building takes too long to do in flight.
+## Corrin Ring and Vantry are built once, behind the title screen. Outposts are built a little each
+## frame when the server first names them, tens of kilometres away, and go when it says they are gone.
 
 const CORRIN := 5
 const VANTRY := 7
@@ -11,6 +12,7 @@ const SIGHT := 200_000.0
 var ring := CorrinRing.new()
 var vantry := Place.new()
 var _tram := Tram.new()
+var _outposts: Dictionary[String, Place] = {}
 
 
 func _ready() -> void:
@@ -32,6 +34,27 @@ func run_to(seconds: float, eye: Vector3) -> void:
 		_tram.run_to(seconds)
 
 
+## Starts building an outpost. `body` is the frame it stands in; one on the ground
+## of a moon does without the rough ground its builder drew for pictures.
+func open(file: String, body: int, on_ground: bool) -> Place:
+	if not _outposts.has(file):
+		var p := Place.new()
+		p.place = file
+		p.slowly = true
+		p.show_group("standin_terrain", not on_ground)
+		add_child(p)
+		Game.follow_body(body, p)
+		_outposts[file] = p
+	return _outposts[file]
+
+
+## Takes an outpost away again. Does nothing for Corrin Ring and Vantry.
+func shut(place: Place) -> void:
+	if place != null and _outposts.erase(place.place):
+		Place.forget(place.place)
+		place.queue_free()
+
+
 ## The place called `file` standing nearest to `at`. Home hangars all share one file.
 func find(file: String, at: Vector3) -> Place:
 	var best: Place = null
@@ -44,4 +67,5 @@ func find(file: String, at: Vector3) -> Place:
 func _all() -> Array[Place]:
 	var all: Array[Place] = [ring.hub, ring.rim, vantry]
 	all.append_array(ring.hangars)
+	all.append_array(_outposts.values())
 	return all

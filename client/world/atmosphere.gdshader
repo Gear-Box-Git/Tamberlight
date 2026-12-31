@@ -24,6 +24,9 @@ void fragment() {
 	vec3 dir = mat3(INV_VIEW_MATRIX) * (ray / len);
 	// Reverse Z: 0 is the cleared far plane.
 	float z = 1.0 / max(depth * INV_PROJECTION_MATRIX[2][3] + INV_PROJECTION_MATRIX[3][3], 1e-12);
+	if (depth > 0.0 && atmo_unseen(z * len)) {
+		discard;
+	}
 	vec3 trans;
 	vec3 light = atmo_scatter(dir, depth <= 0.0 ? -1.0 : z * len, view_steps, trans);
 	float n = ign(FRAGCOORD.xy) + ign(FRAGCOORD.yx + 37.0) - 1.0;

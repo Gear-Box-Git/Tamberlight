@@ -21,6 +21,19 @@ pub mod body {
     pub const VANTRY: u16 = 7;
 }
 
+/// Whether the outposts are in the world this program plays in. Off until step 5 unless the
+/// environment has `TAMBERLIGHT_OUTPOSTS`, which a game passes on to the server it starts.
+static OUTPOSTS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+/// Puts the outposts in. Call it before anything else asks about them. For tests and tools.
+pub fn open_outposts() {
+    assert!(*OUTPOSTS.get_or_init(|| true), "too late: the world was already opened without outposts");
+}
+
+pub fn outposts_open() -> bool {
+    *OUTPOSTS.get_or_init(|| std::env::var_os("TAMBERLIGHT_OUTPOSTS").is_some_and(|v| !v.is_empty() && v != "0"))
+}
+
 /// Where a body is before its own turning, and what it is carried by.
 #[derive(Clone, Copy)]
 struct Seat {
@@ -60,6 +73,11 @@ impl World {
     /// The shipped system, built into the program.
     pub fn tamber() -> Self {
         Self::from_ron(include_str!("../../../data/world/system.ron")).expect("built-in world data is valid")
+    }
+
+    /// The world this program plays in: with outposts if they are open.
+    pub fn current() -> Self {
+        if outposts_open() { Self::with_sites() } else { Self::tamber() }
     }
 
     /// The shipped system plus every outpost in `data/world/sites.ron`, each a frame of its own,
@@ -129,6 +147,14 @@ impl World {
     /// The site a scene in `client/assets/places` stands on. `None` without sites.
     pub fn site(&self, scene: &str) -> Option<&Body> {
         self.data.bodies.iter().find(|b| b.scene.as_deref() == Some(scene))
+    }
+
+    /// Where a body that does not turn stands in whatever carries it: a moon, or the system.
+    /// That never changes, so it finds what is near without working out where everything is.
+    pub fn anchor(&self, id: u16) -> Option<Pose> {
+        let s = self.seats.get(id as usize).filter(|s| s.spin == 0.0)?;
+        let frame = s.parent.map_or(FrameId::System, |p| FrameId::Body(p as u16));
+        Some(Pose { frame, pos: s.pos, rot: s.rot * DQuat::from_rotation_y(s.phase) })
     }
 
     /// Height and cover of the ground with sites worked into it. `None` for bodies without ground.

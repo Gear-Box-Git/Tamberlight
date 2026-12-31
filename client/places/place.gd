@@ -4,6 +4,7 @@ extends Node3D
 ## Set `place` and add it to the scene. Everything is in the place's own frame.
 
 signal point_moved(point: String, open: float)
+signal finished  ## Everything is there. Only `build_slowly` takes long enough to wait for.
 
 const DIR := "res://assets/places/"
 const QUALITY := "res://ui/settings/quality.gd"  ## The player's graphics settings.
@@ -21,12 +22,20 @@ const MORE_SHADOWS := 6  ## Extra lamps that cast shadows on Ultra.
 const HULL_LAYER := 4  ## Render layer for a station's outside skin, so the light of the rooms behind it stays off it.
 const INDOOR_SEEN := 450.0  ## Rooms are not drawn from further than this.
 
+## Building in flight may take this long out of each frame, microseconds.
+const SLICE := 1500
+
 @export var place := ""
+## Build a little each frame instead of all at once, for places that come into view in flight.
+@export var slowly := false
 ## Solid boxes for testing in Godot. In play the shared Rust code does this from the .ron file.
 @export var with_collision := false
 
-var data: Dictionary = {}
+var data := {"instances": [], "points": [], "lights": [], "probes": [], "colliders": [], "spawns": []}
+var is_built := false
 var _movers: Dictionary = {}
+var _early: Dictionary = {}  # points moved before they were built: name -> how far open
+var _slice := 0  # when this frame's turn at building began
 var _groups: Dictionary = {}
 var _clutter: Array = []  # [node, its distance at High]
 var _lamps: Array = []  # [lamp, casts a shadow at High], strongest first
@@ -36,18 +45,25 @@ static var _kits: Dictionary = {}
 
 func _ready() -> void:
 	if place != "":
+		if slowly:
+			await _fetch()
 		build()
 
 
 func build() -> void:
-	data = JSON.parse_string(FileAccess.get_file_as_string(DIR + place + ".json"))
+	if not data.has("name"):
+		data = _read(place)
+	_slice = Time.get_ticks_usec()
 	for set: Dictionary in data.instances:
-		_copies(set)
-	_own_models()
+		await _copies(set)
+	await _own_models()
 	for l: Dictionary in data.lights:
 		_light(l)
+		await _rest()
 	for p: Dictionary in data.probes:
 		_probe(p)
+		if slowly:  # each draws its surroundings when it appears
+			await get_tree().process_frame
 	_lamps.sort_custom(func(a: Array, b: Array) -> bool:
 		return a[0].light_energy * _reach(a[0]) > b[0].light_energy * _reach(b[0]))
 	if with_collision:
@@ -56,6 +72,66 @@ func build() -> void:
 		var quality: Variant = load(QUALITY)
 		quality.follow(self, func() -> void:
 			set_quality(quality.level("shadows"), quality.level("lighting"), quality.level("detail")))
+	is_built = true
+	for point: String in _early:
+		set_point(point, _early[point], 0.0)
+	_early.clear()
+	finished.emit()
+
+
+static func _read(of: String) -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string(DIR + of + ".json"))
+
+
+## Reads the files on other threads, so that nobody notices.
+func _fetch() -> void:
+	var out := []
+	var task := WorkerThreadPool.add_task(func() -> void: out.append(_read(place)))
+	while not WorkerThreadPool.is_task_completed(task):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
+	data = out[0]
+	var files := {}
+	for set: Dictionary in data.instances:
+		files[set.kit] = true
+	if data.own:
+		files[place] = true
+	for file: String in files:
+		if _kits.has(file):
+			continue
+		var path := DIR + file + ".glb"
+		ResourceLoader.load_threaded_request(path)
+		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await get_tree().process_frame
+		_slice = Time.get_ticks_usec()
+		await _dress(file)
+
+
+## The same as `meshes`, a little at a time.
+func _dress(file: String) -> void:
+	var out := {}
+	var root: Node = (load(DIR + file + ".glb") as PackedScene).instantiate()
+	await _rest()
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		for i in n.mesh.get_surface_count():
+			var old: Material = n.mesh.surface_get_material(i)
+			if old == null:
+				continue
+			for path in PlaceMaterials.textures(old.resource_name):
+				ResourceLoader.load_threaded_request(path)
+				while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+					await get_tree().process_frame
+		out[String(n.name)] = PlaceMaterials.dress(n.mesh)
+		await _rest()
+	root.free()
+	_kits[file] = out
+
+
+## Waits for the next frame once this one has given enough time to building.
+func _rest() -> void:
+	if slowly and Time.get_ticks_usec() - _slice > SLICE:
+		await get_tree().process_frame
+		_slice = Time.get_ticks_usec()
 
 
 ## Graphics settings, each 0 Low, 1 Medium, 2 High, 3 Ultra. High is the look the places were made for.
@@ -89,6 +165,8 @@ func _is_clutter(longest: float, far: float) -> bool:
 ## Opens or shuts a door, or moves a lift: 0 is shut or down, 1 is open or up.
 ## Pass seconds < 0 to use the door's own time, 0 to snap.
 func set_point(point: String, open: float, seconds := -1.0) -> void:
+	if not is_built:
+		_early[point] = open
 	var m: Dictionary = _movers.get(point, {})
 	if m.is_empty():
 		return
@@ -108,11 +186,13 @@ func point_open(point: String) -> float:
 
 
 func points() -> Array:
-	return data.points
+	return data.get("points", [])
 
 
 ## Shows or hides a named group, such as "standin_terrain".
 func show_group(group: String, on: bool) -> void:
+	if not is_built:
+		_group(group)
 	if _groups.has(group):
 		_groups[group].visible = on
 
@@ -123,7 +203,8 @@ func _group(group: String) -> Node3D:
 	if not _groups.has(group):
 		var n := Node3D.new()
 		n.name = group
-		n.visible = group != "standin_ship"  # grey boxes, only for judging scale in pictures
+		# Grey boxes, only for judging scale in pictures,.
+		n.visible = group != "standin_ship"
 		add_child(n)
 		_groups[group] = n
 	return _groups[group]
@@ -180,12 +261,13 @@ func _copies(set: Dictionary) -> void:
 			if _is_clutter(longest, set.far):
 				_clutter.append([n, n.visibility_range_end])
 		_group(set.group).add_child(n)
+		await _rest()
 
 
 ## True if a point in the scene is inside one of the place's rooms. While the camera is, the client can
 ## pull the sun's shadow distance in to about 60 m, which saves most of the drawing in closed rooms.
 func is_indoors(scene_point: Vector3) -> bool:
-	return is_inside_tree() and _indoors(global_transform.affine_inverse() * scene_point)
+	return is_built and is_inside_tree() and _indoors(global_transform.affine_inverse() * scene_point)
 
 
 ## True inside one of the place's rooms.
@@ -219,6 +301,7 @@ func _own_models() -> void:
 			if _is_clutter(box.get_longest_axis_size(), how.far):
 				_clutter.append([n, n.visibility_range_end])
 		_group(data.groups.get(name, "")).add_child(n)
+		await _rest()
 	for p: Dictionary in data.points:
 		if p.moves:
 			var m := {"node": get_node(NodePath(p.name)), "spec": p, "open": 0.0, "tween": null}
@@ -295,6 +378,11 @@ func _solids() -> void:
 			var n: Node3D = _movers[c.point].node
 			n.add_child(body)
 			body.transform = n.transform.affine_inverse() * body.transform
+
+
+## Lets go of a place's own models once nobody shows it. Kits are shared, so they stay.
+static func forget(of: String) -> void:
+	_kits.erase(of)
 
 
 static func _v(a: Array) -> Vector3:

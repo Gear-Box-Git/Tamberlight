@@ -19,9 +19,9 @@ uniform float atmo_dust_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float atmo_storm_gain = 40.0;
 uniform vec3 atmo_ambient = vec3(0.0060, 0.0053, 0.0045);
 uniform vec3 atmo_space_tint = vec3(0.95, 0.80, 0.63);
-// How far below datum the stand-in ground lies, so it never shows through a canyon.
 // Clear air round a camera low down: how much of the dust is missing right at the camera.
 uniform float atmo_near_clear : hint_range(0.0, 0.95) = 0.92;
+// How far below datum the stand-in ground lies, so it never shows through a canyon.
 uniform float atmo_stand_in_depth = 3000.0;
 uniform vec3 atmo_ground_albedo = vec3(0.39, 0.165, 0.078);
 
@@ -48,6 +48,18 @@ float atmo_chapman(float x, float a, float mu) {
 float atmo_dust_path(float t, float low) {
 	float far = max(t - 4.0, 0.0);
 	return t - low * (atmo_near_clear * t * exp(-t / 1.2) + 0.6 * far * far / (far + 3.0));
+}
+
+// Storms have to hide things, and from high up the clear air round the camera would show as a hole.
+float atmo_low(float h0) {
+	return (1.0 - atmo_dust_amount) * (1.0 - smoothstep(3.0, 15.0, h0));
+}
+
+// Whether the haze over this many metres is too faint to see, even towards the sun. Most of a room is.
+bool atmo_unseen(float dist) {
+	float t = dist * 0.001;
+	vec3 most = atmo_dust_sigma() * atmo_dust_path(t, atmo_low(atmo_camera_altitude * 0.001)) + atmo_air_scattering * t;
+	return max(most.r, max(most.g, most.b)) < 0.0005;
 }
 
 // Mean of exp(-h) over a segment whose height runs linearly from a to b.
@@ -127,8 +139,7 @@ vec3 atmo_scatter(vec3 dir, float dist, int steps, out vec3 transmittance) {
 	float ph_d = 0.7 * 0.27 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * cs, 1.5) + 0.3 * 0.27;
 	float ph_a = 0.1875 * (1.0 + cs * cs);
 
-	// Neither in a storm, which has to hide things, nor from high up.
-	float low = (1.0 - atmo_dust_amount) * (1.0 - smoothstep(3.0, 15.0, h0));
+	float low = atmo_low(h0);
 	vec3 sum = vec3(0.0);
 	float t = t0;
 	float h = h0 + t * (t - 2.0 * tc) / (sqrt(max(r0 * r0 + t * (t - 2.0 * tc), 0.0)) + r0);

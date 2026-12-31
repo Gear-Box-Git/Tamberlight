@@ -12,3 +12,6 @@ serde_json.workspace = true
 tl-core.workspace = true
 tl-flight.workspace = true
 tl-world.workspace = true
+
+[dev-dependencies]
+tl-foot.workspace = true
