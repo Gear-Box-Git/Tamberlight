@@ -34,6 +34,9 @@ static func _next(state: UiState, entities: Node, feet: Vector3, ship: int, carr
 	var job: Dictionary = state.jobs[0]
 	# Tonnes are loaded and unloaded by the dock hands, who are asked at a job board.
 	var by_hand: bool = not str(job.get("good", "")).ends_with("_tonne")
+	# At the wrong port there is nothing to do but go back aboard.
+	if job.get("goal", "") == "Deliver" and _drop(entities, feet, job).is_empty():
+		return _door(entities, feet) if ship < 0 else _seat(entities, ship)
 	match job.get("goal", ""):
 		"Shop":
 			return _goods(entities, feet, job, carrying)

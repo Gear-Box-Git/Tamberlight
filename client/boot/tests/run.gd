@@ -316,6 +316,10 @@ func _run() -> void:
 	expect(lead.call("Deliver", -1, true), "Clinic")
 	to[0] = "vantry.pad"
 	expect(lead.call("Deliver", -1, true), "Landing pad")
+	to[0] = "corrin.freight"
+	expect(lead.call("Deliver", -1, false), "Your ship") # it is at the other port
+	expect(lead.call("Deliver", 2, false), "Pilot's seat")
+	to[0] = "vantry.pad"
 	expect(lead.call("Shop", -1, false), "Job board")
 	# The points of a job have markers of their own, which were once lost on foot.
 	st.jobs = [{"goal": "Do"}]

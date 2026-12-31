@@ -91,6 +91,8 @@ func _play(j: Dictionary) -> String:
 			if not await _until(func() -> bool: return _job().get("stage", "") != step, 5.0):
 				fault = "could not skip \"%s\": %s" % [step, refused]
 			skipped += 1
+			print("      %s, skipped. Next: %s" % [step, _job().get("stage", "the end")])
+			await _wait(1.5) # until this end knows that the ship is somewhere else
 			continue
 		await _step(goal, step)
 		print("      %s, %s" % [step, "done" if fault == "" else fault])
@@ -226,7 +228,15 @@ func _carry(goal: String, here: Callable) -> void:
 		_hold(KEY_W, false)
 		await _tap(KEY_F, 2.5)
 		return
-	_walk(to["position"], 0.3 if carrying else 1.3) # a crate in a pile has others round it
+	# A crate in a pile has others round it, so look at it from beside it before stepping closer.
+	var beside: bool = not carrying and _flat(to["position"]).length() < 1.3
+	if beside:
+		_hold(KEY_W, false)
+		_look_at(to["position"])
+		await _wait(0.15)
+		if boot.hands.use.get("text", "") == "Pick up the crate":
+			return
+	_walk(to["position"], 0.3 if carrying or beside else 1.2)
 	await _wait(0.05)
 
 
@@ -392,7 +402,10 @@ func _shop(here: Callable) -> void:
 		_click("group:" + (s.ALL if wants[0] == "Buy" else s.MINE))
 		s.chosen = wants[1]
 		s.refresh()
+		if s.chosen != wants[1] and await _until(func() -> bool: return _job().get("now", "") != now, 3.0):
+			return # sold, and the news of the job came after
 		if s.chosen != wants[1]:
+			print("        wanted %s of %s" % [wants, _job()])
 			fault = "%s is not among %s" % [wants[1], s.listed(s.group).map(func(r: Array) -> String: return r[0])]
 			return
 	for c: Node in s._foot.get_children():
