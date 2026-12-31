@@ -694,7 +694,8 @@ impl Work {
             return Some(near);
         }
         // Someone who floats may hold it any way up, but it falls straight down.
-        let pose = level(pose, pose.pos.normalize_or(pose.up()));
+        // On a station down is the deck's, not towards its middle.
+        let pose = if high.is_finite() { level(pose, pose.pos.normalize_or(pose.up())) } else { *pose };
         let down = falls(&self.solids(&pose, FALL + edge * 2.0), &pose, edge, FALL).map_or(high, |d| d.min(high));
         (down <= FALL).then(|| Pose { pos: pose.pos - pose.up() * down, ..pose })
     }

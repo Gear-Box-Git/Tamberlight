@@ -45,6 +45,10 @@ pub struct Host {
 /// Ticks between working out who can hear whom, while the same people speak.
 pub const HEARING_EVERY: u64 = 6;
 
+/// Players feel a tick this long, so the log tells of it, but not over and over.
+const SLOW: Duration = Duration::from_millis(200);
+const SLOW_AGAIN: Duration = Duration::from_secs(1);
+
 fn unix_now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
@@ -210,6 +214,7 @@ impl Host {
         let step = Duration::from_secs(1) / TICK_HZ;
         let mut next = Instant::now();
         let mut complained = Instant::now();
+        let mut slow = complained.checked_sub(SLOW_AGAIN).unwrap_or(complained);
         while !stop() {
             let now = Instant::now();
             if now < next {
@@ -223,6 +228,11 @@ impl Host {
                 next = now;
             }
             self.tick();
+            let took = now.elapsed();
+            if took > SLOW && slow.elapsed() > SLOW_AGAIN {
+                eprintln!("tick {} took {} ms with {} online", self.game().tick().0, took.as_millis(), self.online.len());
+                slow = Instant::now();
+            }
             next += step;
         }
         self.stop();
