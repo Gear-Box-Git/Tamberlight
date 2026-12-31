@@ -131,7 +131,7 @@ def lower(ship):
         C.put(ship, C.rug(.9, 1.2, .1), sg*1.3, Y(22.8), LOW+.001)
         C.light(ship, f"light_cabin_{n}", sg*1.6, Y(22.2), LOWTOP, .5, 4)
     # lobby with the boarding stair and the way up
-    C.salon(ship, HULL, "lobby", "Lobby", 23.9, 28.5, LOW, LOWTOP, 0, [p for p in PORTS if 23.9 < p[0] < 28], [ship.stair], ceil_hole=(24.7, 27.5, -2.35, -1.25), beams=False)
+    C.salon(ship, HULL, "lobby", "Lobby", 23.9, 28.5, LOW, LOWTOP, 0, [p for p in PORTS if 23.9 < p[0] < 28], [ship.stair], ceil_hole=(24.4, 27.5, -2.35, -1.25), beams=False)
     C.divider(ship, HULL, 23.9, LOW, LOWTOP, [dict(name="door_passage", u=0, w=1.0, h=2.0, joins=("passage", "lobby"))], dado=.95)
     C.stairs(ship, -1.8, Y(24.45), LOW, MAIN-LOW, 3.05, .95)
     C.put(ship, C.rug(1.5, 3.2), .75, Y(26.3), LOW+.001)
@@ -183,9 +183,9 @@ def upper(ship):
         C.put(ship, C.sideboard(1.3, .85), sg*1.6, Y(19.32), MAIN, 0, (1.3, .46, .85))
         C.put(ship, C.lamp(), sg*1.6, Y(19.32), MAIN+.85)
     # gallery: bar, galley and the head of the stairs
-    C.salon(ship, HULL, "gallery", "Gallery", 24.09, 29.35, MAIN, TOP, 1, [w for w in WINDOWS if w[0] > 24.05], floor_hole=(24.7, 27.5, -2.35, -1.25))
+    C.salon(ship, HULL, "gallery", "Gallery", 24.09, 29.35, MAIN, TOP, 1, [w for w in WINDOWS if w[0] > 24.05], floor_hole=(24.4, 27.5, -2.35, -1.25))
     C.divider(ship, HULL, 24.09, MAIN, TOP, [dict(name="door_dining", u=0, w=1.2, h=2.08, joins=("dining", "gallery"))])
-    C.rail(ship, [(-2.4, Y(24.65)), (-1.2, Y(24.65)), (-1.2, Y(27.5))], MAIN)
+    C.rail(ship, [(-2.4, Y(24.35)), (-1.2, Y(24.35)), (-1.2, Y(27.5))], MAIN)
     C.put(ship, C.bar(2.4), 1.35, Y(26.1), MAIN, 90, (2.4, .6, 1.1))
     C.put(ship, C.sideboard(2.4, .92, .4), 2.75, Y(26.1), MAIN, 90, (2.4, .42, .92))
     if fine():
