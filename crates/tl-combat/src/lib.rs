@@ -19,6 +19,7 @@ mod space;
 mod wire;
 
 pub use dock::Bill;
+pub use shots::time_to_meet;
 pub use raiders::{Lair, RaiderData};
 pub use wire::{decode, encode, Ask, Contact, Docked, Incoming, Report, Side, Struck, Tell, To};
 
@@ -28,7 +29,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tl_core::{ship::PilotInput, EntityId, Tick, TICK_DT, TICK_HZ};
 use tl_flight::{ShipSpec, ShipState};
 use tl_sim::AllDoors;
-use tl_systems::{bots::Crew, guns, Event, Outside, Status, Systems, SystemsSpec};
+use tl_systems::{bots::Crew, guns, spec::Mount, Event, Outside, Status, Systems, SystemsSpec};
 use tl_world::World;
 
 const SECOND: u64 = TICK_HZ as u64;
@@ -356,9 +357,15 @@ impl Combat {
     fn report(&mut self, world: &World) {
         let mut made = Vec::new();
         for (id, h) in &self.ships {
-            let seen = h.quiet < FRESH && h.spec.hardpoints.iter().any(|p| p.mount.is_turret());
-            if seen {
-                let aims = h.sys.guns.iter().map(|g| g.aim.as_vec3().to_array()).collect();
+            let manned = |(i, p): (usize, &tl_systems::spec::Hardpoint)| match p.mount {
+                Mount::Crewed(seat) => h.sys.seat_manned(seat),
+                Mount::Remote => h.sys.people.iter().any(|p| p.turret() == Some(i)),
+                Mount::PointDefence => guns::point_defence_awake(&h.sys, &h.spec),
+                Mount::Fixed | Mount::Swivel => false,
+            };
+            let manned: Vec<_> = h.spec.hardpoints.iter().enumerate().map(manned).collect();
+            if manned.contains(&true) {
+                let aims = h.sys.guns.iter().zip(manned).map(|(g, on)| if on { g.aim.as_vec3().to_array() } else { [0.0; 3] }).collect();
                 made.push((To::Seers(*id), Tell::Aims { ship: *id, aims }));
             }
             if h.npc.is_some() || h.sys.people.is_empty() {

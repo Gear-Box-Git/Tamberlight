@@ -1,3 +1,4 @@
+use crate::combat::Combat;
 use crate::doors::{Buildings, Ships};
 use crate::jobs::Jobs;
 use crate::link::{Hosted, HostedOptions, Incoming, Link, Net};
@@ -43,6 +44,7 @@ pub struct Game {
     walking: Option<Walker>,
     jobs: Jobs,
     nav: Nav,
+    combat: Combat,
     buildings: Buildings,
     ships: Ships,
     followers: HashMap<EntityId, Vec<InstanceId>>,
@@ -64,6 +66,7 @@ impl INode for Game {
 
     fn process(&mut self, dt: f64) {
         self.view.advance(dt);
+        self.combat.advance(dt);
         // A handler may leave or join another server, so look at the link again every time.
         while let Some(m) = self.link.as_mut().and_then(|l| l.poll()) {
             match m {
@@ -112,6 +115,10 @@ impl Game {
     /// The player is on foot from now on. Count `yaw` and `pitch` in `set_foot` from these.
     #[signal]
     fn look_from(yaw: f64, pitch: f64);
+    /// Something to draw or hear in a ship fight: `Fired`, `Hit`, `Happened`, `Decoy` or
+    /// `MissileGone` under `type`. See `combat.rs`. Never comes with combat switched off.
+    #[signal]
+    fn combat(news: VarDictionary);
     /// Every drawn position moved together. Anything that keeps world positions must be reset.
     #[signal]
     fn origin_moved();
@@ -159,6 +166,25 @@ impl Game {
             self.nav.asked(station);
         }
         self.link.as_mut().and_then(|l| l.request(action)).map_or(-1, i64::from)
+    }
+
+    /// Asks something of the ship you are in, shaped like `tl_combat::Ask`, such as
+    /// `{"type": "Target", "value": id}`. Answers like `request`.
+    #[func]
+    fn ship_order(&mut self, ask: VarDictionary) -> i64 {
+        match wire::from_script::<tl_combat::Ask>(from_dict(&ask)) {
+            Ok(a) => self.link.as_mut().and_then(|l| l.request(Action::Combat(tl_combat::encode(&a)))).map_or(-1, i64::from),
+            Err(e) => {
+                godot_error!("Game.ship_order: {e}");
+                -1
+            }
+        }
+    }
+
+    /// Where each manned turret of a ship points, by name, in the ship's axes.
+    #[func]
+    fn turrets_of(&self, ship: i64) -> VarDictionary {
+        self.combat.turrets(EntityId(ship as u64)).into_iter().map(|(n, a)| (n.to_variant(), Vector3::new(a[0], a[1], a[2]).to_variant())).collect()
     }
 
     /// Plots a long burn to a place on the map, such as `oru` or `corrin`. Empty clears it.
@@ -302,6 +328,7 @@ impl Game {
             v["burn"] = burn;
         }
         self.nav.show(&self.view, seat.unwrap_or(me.id), seat.is_some(), &mut v);
+        self.combat.show(&self.view, me.id, &mut v);
         self.jobs.show(&mut v);
         to_dict(&v)
     }
@@ -312,7 +339,7 @@ impl Game {
         self.leave();
         self.solo = solo;
         let (program, data) = folders();
-        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo }));
+        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, previews: previews() }));
     }
 
     fn join<L: Link + 'static>(&mut self, link: Result<L, String>) {
@@ -338,6 +365,7 @@ impl Game {
         self.view = View::default();
         self.jobs.clear();
         self.nav = Nav::default();
+        self.combat = Combat::default();
         self.buildings = Buildings::default();
         self.ships = Ships::default();
         self.you = None;
@@ -355,6 +383,9 @@ impl Game {
     fn on_message(&mut self, m: ToClient) {
         self.buildings.hear(&m);
         self.ships.hear(&m);
+        if let Some(news) = self.combat.hear(&m) {
+            self.signals().combat().emit(&to_dict(&news));
+        }
         match m {
             ToClient::Welcome { you, tick } => {
                 self.you = Some(you);
@@ -389,6 +420,7 @@ impl Game {
                 };
                 self.signals().event().emit(&to_dict(&speech.unwrap_or_else(|| wire::to_script(&e))));
             }
+            ToClient::Combat(_) => {}
         }
     }
 
@@ -467,12 +499,12 @@ impl Game {
         }
         let ticks: Vec<Tick> = clock.advance(dt).collect();
         let (part, next) = (clock.fraction(), clock.next());
-        let seated = self.seat().is_some();
+        let seated = self.seat().is_some() || self.you.is_some_and(|y| self.combat.gunning(&self.view, y));
         let Some(link) = self.link.as_mut() else { return };
         for tick in ticks {
             let jump = self.foot.jump | std::mem::take(&mut self.jump_tapped);
             let foot = FootInput { jump, ..self.foot };
-            let control = if seated { Control::Pilot(self.pilot) } else { Control::Foot(foot) };
+            let control = if seated { Control::Pilot(self.combat.aimed(&self.view, self.you, self.pilot, tick)) } else { Control::Foot(foot) };
             link.send_input(InputFrame { tick, control });
             self.buildings.step();
             self.ships.step();
@@ -535,6 +567,12 @@ fn folders() -> (PathBuf, PathBuf) {
         (here.clone(), here.path_join("data"))
     };
     (program.to_string().into(), data.to_string().into())
+}
+
+/// Unfinished features asked for when starting the game: `-- --preview=combat`.
+fn previews() -> Vec<String> {
+    let args = Os::singleton().get_cmdline_user_args();
+    args.as_slice().iter().filter_map(|a| Some(a.to_string().strip_prefix("--preview=")?.to_owned())).collect()
 }
 
 fn user_folder() -> PathBuf {

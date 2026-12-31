@@ -1,0 +1,478 @@
+//! Ship combat as the player sees it: what the crew's reports say, who is a raider, where to aim,
+//! and which bursts to draw. No Godot here. Silent for good on a server with combat switched off.
+
+use crate::view::View;
+use glam::DVec3;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use tl_combat::{decode, time_to_meet, Contact, Report, Side, Tell};
+use tl_core::{msg::ToClient, ship::PilotInput, EntityId, Pose, Tick, TICK_DT};
+use tl_systems::{
+    crew::fix_first,
+    guns::{stats, Catalogue, GunStats},
+    parts::Consumer,
+    spec::Mount,
+    Damage, Job, PartKind, Role, Status, SystemsSpec,
+};
+
+/// Most ticks the server will wind back for a shot. The same as in `tl-net`.
+const MOST_SEEN: f64 = 9.0;
+/// How far beyond its own reach a gun in the nose still tries for a marked ship, radians.
+const REACH: f64 = 0.02;
+/// Turrets nobody has spoken of for this long are unmanned, seconds.
+const STALE: f64 = 1.0;
+
+#[derive(Default)]
+pub struct Combat {
+    contacts: HashMap<EntityId, Contact>,
+    report: Option<Report>,
+    specs: HashMap<String, Option<SystemsSpec>>,
+    /// Ship model by entity, from its spawn.
+    models: HashMap<EntityId, String>,
+    /// Where each gun of a ship points, ship axes.
+    aims: HashMap<EntityId, (f64, Vec<[f32; 3]>)>,
+    /// Seconds since the start, for telling old news.
+    now: f64,
+}
+
+/// A gun this player has their hands on.
+struct Mine {
+    hardpoint: usize,
+    gun: GunStats,
+}
+
+impl Combat {
+    /// What scripts should hear of it, if anything.
+    pub fn hear(&mut self, m: &ToClient) -> Option<Value> {
+        match m {
+            ToClient::Welcome { .. } => *self = Self::default(),
+            ToClient::Spawn { id, kind: tl_core::msg::EntityKind::Ship { model }, .. } => {
+                self.specs.entry(model.clone()).or_insert_with(|| SystemsSpec::named(model));
+                self.models.insert(*id, model.clone());
+            }
+            ToClient::Despawn { id } => {
+                self.contacts.remove(id);
+                self.models.remove(id);
+                self.aims.remove(id);
+            }
+            ToClient::Combat(bytes) => return self.told(decode(bytes)?),
+            _ => {}
+        }
+        None
+    }
+
+    fn told(&mut self, t: Tell) -> Option<Value> {
+        Some(match t {
+            Tell::Contact(c) => {
+                self.contacts.insert(c.ship, c);
+                return None;
+            }
+            Tell::Report(r) => {
+                self.report = Some(*r);
+                return None;
+            }
+            Tell::Aims { ship, aims } => {
+                self.aims.insert(ship, (self.now, aims));
+                return None;
+            }
+            Tell::Fired(f) => {
+                let point = self.spec(f.ship)?.hardpoints.get(usize::from(f.hardpoint))?;
+                let gun = stats(point)?;
+                let ways: Vec<_> = (0..f.rounds).map(|i| vec3(f.direction(i, gun.spread))).collect();
+                json!({
+                    "type": "Fired", "ship": f.ship.0, "gun": f.hardpoint, "kind": kind(gun.kind), "at": vec3(point.at), "ways": ways,
+                    "speed": gun.speed, "range": gun.range, "size": (gun.damage / 30.0).sqrt().clamp(0.4, 3.0),
+                })
+            }
+            Tell::Hit { ship, at, kind: k, on, damage } => {
+                json!({ "type": "Hit", "ship": ship.0, "at": { "Vector3": at }, "kind": kind(k), "on": format!("{on:?}"), "damage": damage })
+            }
+            Tell::Happened { ship, what } => {
+                use tl_systems::Event as E;
+                let status = match what {
+                    E::Disabled => Some(Status::Disabled),
+                    E::Exploded => Some(Status::Destroyed),
+                    E::Revived => Some(Status::Working),
+                    _ => None,
+                };
+                if let (Some(s), Some(c)) = (status, self.contacts.get_mut(&ship)) {
+                    c.status = s;
+                }
+                let room = |i: usize| self.spec(ship).and_then(|s| Some(room_words(&s.rooms.get(i)?.name))).unwrap_or_default();
+                let (text, tone) = match &what {
+                    E::FuseBlew(k) => (format!("Fuse blown: {}", part(*k)), "attention"),
+                    E::PartHurt(k) => (format!("Damaged: {}", part(*k)), "attention"),
+                    E::PartDied(k) => (format!("Broken: {}", part(*k)), "danger"),
+                    E::FireStarted { room: r } => (format!("Fire in the {}", room(*r)), "danger"),
+                    E::FireOut { room: r } => (format!("Fire out in the {}", room(*r)), "good"),
+                    E::Holed { room: r } => (format!("Hole in the {}", room(*r)), "danger"),
+                    E::ShieldDown { side } => (format!("{} shield down", SIDES.get(*side).unwrap_or(&"One")), "danger"),
+                    E::PlateLost { .. } => ("Armour plate gone".into(), "attention"),
+                    E::FlapJammed { right } => (format!("{} flap jammed", if *right { "Right" } else { "Left" }), "attention"),
+                    E::ReactorRunaway => ("Reactor running away. Shut it down".into(), "danger"),
+                    E::Disabled => ("Dead in space. Brace the hull or ask for a tow".into(), "danger"),
+                    E::Revived => ("She flies again".into(), "good"),
+                    E::Exploded | E::PersonHit { .. } => (String::new(), ""),
+                    E::Done { job, .. } => (format!("Done: {}", job_words(*job).to_lowercase()), "good"),
+                };
+                let name = format!("{what:?}");
+                let name = name.split([' ', '(', '{']).next().unwrap_or_default();
+                json!({ "type": "Happened", "ship": ship.0, "what": name, "text": text, "tone": tone })
+            }
+            Tell::Decoy { ship, kind } => json!({ "type": "Decoy", "ship": ship.0, "kind": format!("{kind:?}") }),
+            Tell::MissileGone { id, burst } => json!({ "type": "MissileGone", "id": id.0, "burst": burst }),
+        })
+    }
+
+    fn spec(&self, ship: EntityId) -> Option<&SystemsSpec> {
+        self.specs.get(self.models.get(&ship)?)?.as_ref()
+    }
+
+    /// The report on the ship this person is in, with its layout.
+    fn aboard(&self, view: &View, you: EntityId) -> Option<(&Report, &SystemsSpec)> {
+        let r = self.report.as_ref()?;
+        let tl_core::FrameId::Interior(ship) = view.latest(you)?.pose.frame else { return None };
+        (r.ship == ship).then_some((r, self.spec(ship)?))
+    }
+
+    fn mine(&self, view: &View, you: EntityId) -> Option<(Mine, Role)> {
+        let (r, spec) = self.aboard(view, you)?;
+        let me = r.systems.person(you)?;
+        let seat = me.seat()?;
+        let role = spec.seats.get(seat)?.role;
+        let hardpoint = spec.hardpoints.iter().enumerate().position(|(i, h)| match h.mount {
+            Mount::Fixed | Mount::Swivel => role == Role::Pilot,
+            Mount::Crewed(s) => s == seat,
+            Mount::Remote => me.turret() == Some(i),
+            Mount::PointDefence => false,
+        })?;
+        Some((Mine { hardpoint, gun: stats(&spec.hardpoints[hardpoint])? }, role))
+    }
+
+    /// Whether this player works a turret from where they sit, so their hands go to the gun.
+    pub fn gunning(&self, view: &View, you: EntityId) -> bool {
+        self.mine(view, you).is_some_and(|(_, role)| role != Role::Pilot)
+    }
+
+    /// Where to shoot to hit a ship, measured from another in its frame: the gap once the round
+    /// has crossed it, and the distance now.
+    fn lead(&self, view: &View, me: EntityId, them: EntityId, speed: f64) -> Option<(DVec3, f64)> {
+        let (a, b) = (view.pose(me)?, view.pose(them)?);
+        let gap = view.seen_from(b, a.frame)?.pos - a.pos;
+        let (va, vb) = (view.latest(me)?, view.latest(them)?);
+        let drift = if va.pose.frame == vb.pose.frame { vb.vel.linear - va.vel.linear } else { DVec3::ZERO };
+        Some((gap + drift * time_to_meet(gap, drift, speed), gap.length()))
+    }
+
+    /// The controls to send for `tick`: how old the picture they were chosen on is, and, for the
+    /// pilot, the guns in the nose leaning towards the marked ship as far as they can turn.
+    pub fn aimed(&self, view: &View, you: Option<EntityId>, input: PilotInput, tick: Tick) -> PilotInput {
+        let mut p = input;
+        p.seen = (tick.0 as f64 - view.now() / TICK_DT).round().clamp(0.0, MOST_SEEN) as u8;
+        let Some(you) = you else { return p };
+        let Some((mine, Role::Pilot)) = self.mine(view, you) else { return p };
+        p.aim = DVec3::NEG_Z;
+        let lean = || {
+            let (r, spec) = self.aboard(view, you)?;
+            let (lead, _) = self.lead(view, r.ship, r.target?, mine.gun.speed)?;
+            let way = view.pose(r.ship)?.rot.inverse() * lead;
+            let point = &spec.hardpoints[mine.hardpoint];
+            (way.angle_between(point.facing) < point.arc + REACH).then_some(way.normalize_or(DVec3::NEG_Z))
+        };
+        if let Some(way) = lean() {
+            p.aim = way;
+        }
+        p
+    }
+
+    /// Adds `combat` and what the reports know about the ship to the interface's state.
+    pub fn show(&self, view: &View, you: EntityId, into: &mut Value) {
+        let Some((r, spec)) = self.aboard(view, you) else { return };
+        let s = &r.systems;
+        let me = s.person(you);
+        let role = me.and_then(|p| p.seat()).map(|i| spec.seats[i].role);
+        let mine = self.mine(view, you);
+        let speed = mine.as_ref().map_or(1_100.0, |m| m.0.gun.speed);
+        let turret = mine.as_ref().filter(|(_, role)| *role != Role::Pilot).map(|(m, _)| m.hardpoint);
+
+        let mut contacts: Vec<Value> = Vec::new();
+        for c in self.contacts.values().filter(|c| c.ship != r.ship) {
+            let (Some((lead, far)), Some(pose), Some(at)) = (self.lead(view, r.ship, c.ship, speed), view.pose(r.ship), view.drawn(c.ship)) else { continue };
+            let aim = view.draw_pose(Pose { pos: pose.pos + lead, ..pose });
+            let way = pose.rot.inverse() * lead;
+            contacts.push(json!({
+                "id": c.ship.0, "name": c.name, "raider": c.side == Side::Raider, "status": format!("{:?}", c.status), "far": far,
+                "position": vec3(at.0), "lead": aim.map(|a| vec3(a.0)), "off": way.angle_between(DVec3::NEG_Z), "x": way.x, "y": -way.z,
+                "in_range": mine.as_ref().is_some_and(|m| far < m.0.gun.range),
+            }));
+        }
+        contacts.sort_by(|a, b| a["far"].as_f64().unwrap_or(0.0).total_cmp(&b["far"].as_f64().unwrap_or(0.0)));
+
+        let guns: Vec<_> = spec
+            .hardpoints
+            .iter()
+            .zip(&s.guns)
+            .enumerate()
+            .filter_map(|(i, (h, g))| {
+                let stat = stats(h)?;
+                let pilots = matches!(h.mount, Mount::Fixed | Mount::Swivel);
+                let mine = turret == Some(i) || (role == Some(Role::Pilot) && pilots);
+                let most = stat.rounds;
+                Some(json!({
+                    "name": h.name, "model": h.fitted.as_ref()?.model, "kind": kind(stat.kind), "rounds": (most > 0).then_some(g.rounds), "most": most,
+                    "heat": g.heat, "hot": g.locked, "mine": mine, "aim": vec3(g.aim), "at": vec3(h.at), "range": stat.range,
+                    "crew": match h.mount { Mount::Crewed(seat) => s.seat_manned(seat), Mount::Remote => s.people.iter().any(|p| p.turret() == Some(i)), _ => true },
+                }))
+            })
+            .collect();
+
+        let room = me.map(|p| p.room);
+        let free = |job| !s.people.iter().any(|p| p.id != you && Some(p.room) == room && p.task().is_some_and(|t| t.0 == job));
+        let standing = role.is_none();
+        let fix = room.filter(|_| standing).and_then(|here| fix_first(s, spec, here).into_iter().find(|f| f.room == here && free(f.job)));
+        let missile = s.racks.iter().zip(&spec.racks).find(|(n, _)| **n > 0).map(|(_, r)| r.missile.as_str());
+        let incoming: Vec<_> = r
+            .incoming
+            .iter()
+            .map(|m| {
+                let answer = Catalogue::builtin().missile(&m.model).map(|m| format!("{:?}", m.lock.answer()));
+                json!({ "id": m.id.0, "far": m.far, "model": m.model, "answer": answer, "position": view.drawn(m.id).map(|p| vec3(p.0)) })
+            })
+            .collect();
+        let used: u32 = s.blocks.iter().map(|b| u32::from(*b)).sum();
+        let rooms: Vec<_> = spec
+            .rooms
+            .iter()
+            .zip(&s.rooms)
+            .enumerate()
+            .map(|(i, (at, now))| {
+                let people = s.people.iter().filter(|p| p.room == i).count();
+                json!({ "name": room_words(&at.name), "at": vec3(at.at), "half": vec3(at.half), "fire": now.fire, "air": now.air, "smoke": now.smoke, "breach": now.breach > 0.0, "vent": now.venting, "people": people })
+            })
+            .collect();
+        let parts: Vec<_> = PartKind::ALL
+            .iter()
+            .map(|k| {
+                let p = s.part(*k);
+                let bay = spec.bay(*k);
+                let mut note = Vec::new();
+                if p.good_fuses() < tl_systems::state::FUSES {
+                    note.push(format!("{} of {} fuses", p.good_fuses(), tl_systems::state::FUSES));
+                }
+                if p.patched {
+                    note.push("patched".into());
+                }
+                if p.temp > 380.0 {
+                    note.push("hot".into());
+                }
+                json!({ "name": part(*k), "state": p.health.min(p.fuse_share()), "note": note.join(", "), "at": vec3(bay.at), "room": bay.room })
+            })
+            .collect();
+        let power: Vec<_> = Consumer::ALL
+            .iter()
+            .map(|c| {
+                let i = *c as usize;
+                json!({ "id": format!("{c:?}"), "name": consumer(*c), "blocks": s.blocks[i], "normal": spec.power.normal[i], "most": spec.power.most[i] })
+            })
+            .collect();
+        let shield: Vec<_> = s.shield.sides.iter().map(|x| x / spec.shield.strength.max(1.0)).collect();
+
+        into["ship"]["parts"] = parts.iter().map(|p| json!({ "name": p["name"], "state": p["state"], "note": p["note"] })).collect();
+        into["ship"]["power"] = json!({ "used": used, "total": s.limit(spec) });
+        into["ship"]["hull"] = json!((s.hull / spec.hull).clamp(0.0, 1.0));
+        into["ship"]["shield"] = json!(shield.iter().sum::<f64>() / shield.len().max(1) as f64);
+        into["radar"] = contacts
+            .iter()
+            .map(|c| json!({ "name": c["name"], "tone": if c["raider"] == true { "danger" } else { "" }, "x": c["x"], "y": c["y"] }))
+            .collect();
+        if turret.is_some() {
+            into["context"] = "gunner".into();
+        }
+        let eye = turret.map(|t| vec3(spec.hardpoints[t].at));
+        into["combat"] = json!({
+            "ship": r.ship.0,
+            "role": role.map(|r| format!("{r:?}")),
+            "turret": turret,
+            "eye": eye,
+            "held": r.held,
+            "lock": r.lock,
+            "target": r.target.map(|t| t.0),
+            "contacts": contacts,
+            "incoming": incoming,
+            "guns": guns,
+            "missiles": s.racks.iter().sum::<u16>(),
+            "missile": missile,
+            "decoys": { "Flare": s.decoys[0], "Chaff": s.decoys[1], "Blinder": s.decoys[2] },
+            "shield": shield,
+            "hull": s.hull / spec.hull,
+            "status": format!("{:?}", s.status(spec)),
+            "power": power,
+            "spare": s.limit(spec).saturating_sub(used),
+            "parts": parts,
+            "rooms": rooms,
+            "half": vec3(spec.half),
+            "stores": { "fuses": s.stores.fuses, "patches": s.stores.patches },
+            "runaway": s.runaway,
+            "fix": fix.map(|f| job_words(f.job)),
+            "doing": me.and_then(|p| p.task()).map(|(j, left)| json!({ "text": job_words(j), "left": left })),
+            "docked": r.docked.map(|d| json!({ "price": d.quote.price, "seconds": d.quote.seconds, "left": d.left })),
+        });
+    }
+
+    pub fn advance(&mut self, dt: f64) {
+        self.now += dt;
+        self.aims.retain(|_, (heard, _)| self.now - *heard < STALE);
+    }
+
+    /// Where each manned turret of a ship points, by its name in the ship's layout, ship axes.
+    pub fn turrets(&self, ship: EntityId) -> Vec<(&str, [f32; 3])> {
+        let (Some((_, aims)), Some(spec)) = (self.aims.get(&ship), self.spec(ship)) else { return Vec::new() };
+        let turrets = spec.hardpoints.iter().zip(aims).filter(|(h, a)| h.mount.is_turret() && **a != [0.0; 3]);
+        turrets.map(|(h, a)| (h.name.as_str(), *a)).collect()
+    }
+}
+
+const SIDES: [&str; 4] = ["Front", "Back", "Left", "Right"];
+
+/// Read by `variant.rs`.
+fn vec3(v: DVec3) -> Value {
+    json!({ "Vector3": [v.x, v.y, v.z] })
+}
+
+fn kind(d: Damage) -> &'static str {
+    match d {
+        Damage::Shell => "shell",
+        Damage::Beam => "beam",
+        Damage::Blast => "blast",
+        Damage::Stunner => "stunner",
+    }
+}
+
+fn part(k: PartKind) -> &'static str {
+    match k {
+        PartKind::Reactor => "Reactor",
+        PartKind::Cooler => "Cooler",
+        PartKind::Shield => "Shield",
+        PartKind::LongDrive => "Long drive",
+        PartKind::AirPlant => "Air plant",
+        PartKind::Scanner => "Scanner",
+        PartKind::Engines => "Engines",
+        PartKind::Tanks => "Fuel tanks",
+    }
+}
+
+fn consumer(c: Consumer) -> &'static str {
+    match c {
+        Consumer::Guns => "Guns",
+        Consumer::Shield => "Shield",
+        Consumer::Engines => "Engines",
+        Consumer::LongDrive => "Long drive",
+        Consumer::Air => "Air",
+        Consumer::Cooling => "Cooling",
+    }
+}
+
+/// `engineer` is the engine room; the rest are plain words already.
+fn room_words(name: &str) -> String {
+    match name {
+        "engineer" => "engine room".into(),
+        "suits" => "suit room".into(),
+        "dockside" => "airlock lobby".into(),
+        n => n.replace('_', " "),
+    }
+}
+
+fn job_words(j: Job) -> String {
+    match j {
+        Job::SwapFuse(k) => format!("Swap a fuse for the {}", part(k).to_lowercase()),
+        Job::PatchPart(k) => format!("Patch the {}", part(k).to_lowercase()),
+        Job::Extinguish => "Put out the fire".into(),
+        Job::SealBreach => "Seal the hole".into(),
+        Job::RaiseShields => "Bring the shield back".into(),
+        Job::LoadTube(_) => "Load the tube".into(),
+        Job::StopReactor => "Shut down the reactor".into(),
+        Job::BraceHull => "Brace the hull".into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glam::DQuat;
+    use tl_combat::encode;
+    use tl_core::{
+        msg::{EntityKind, EntityState},
+        FrameId, Velocity,
+    };
+    use tl_systems::{order, Order, Systems};
+
+    const SHIP: EntityId = EntityId(1);
+    const ME: EntityId = EntityId(2);
+    const RAIDER: EntityId = EntityId(3);
+
+    /// Me in a seat of the Tern, and a raider off to the side ahead.
+    fn scene(seat: usize, off: DVec3) -> (Combat, View) {
+        let (mut c, mut v) = (Combat::default(), View::default());
+        let put = |v: &mut View, id, frame, pos, x| {
+            let pose = Pose { frame, pos, rot: DQuat::IDENTITY };
+            v.spawn(EntityState { id, pose, vel: Velocity { linear: DVec3::X * x, angular: DVec3::ZERO }, ship: None, person: None }, Tick(0));
+        };
+        let at = DVec3::X * 1.0e8;
+        put(&mut v, SHIP, FrameId::System, at, 0.0);
+        put(&mut v, RAIDER, FrameId::System, at + off, 50.0);
+        put(&mut v, ME, FrameId::Interior(SHIP), DVec3::Y, 0.0);
+        v.heard(Tick(0));
+        v.centre_on(ME);
+        for (id, model) in [(SHIP, "tern"), (RAIDER, "stray")] {
+            let pose = Pose { frame: FrameId::System, pos: at, rot: DQuat::IDENTITY };
+            assert_eq!(c.hear(&ToClient::Spawn { id, item: None, kind: EntityKind::Ship { model: model.into() }, pose }), None);
+        }
+        let tell = |c: &mut Combat, t: Tell| c.hear(&ToClient::Combat(encode(&t)));
+        tell(&mut c, Tell::Contact(Contact { ship: RAIDER, name: "Loose Tooth".into(), model: "stray".into(), side: Side::Raider, status: Status::Working }));
+        let spec = SystemsSpec::tern();
+        let mut systems = Systems::new(&spec, 0);
+        systems.board(ME, spec.seats[seat].room);
+        order(&mut systems, &spec, ME, Order::Sit(seat)).unwrap();
+        let report = Report { ship: SHIP, systems, target: Some(RAIDER), lock: 0.0, incoming: vec![], held: false, docked: None };
+        tell(&mut c, Tell::Report(Box::new(report)));
+        (c, v)
+    }
+
+    #[test]
+    fn the_nose_guns_lean_ahead_of_a_crossing_target_but_not_round_corners() {
+        let (c, v) = scene(0, DVec3::new(0.0, 0.0, -1_000.0));
+        let p = c.aimed(&v, Some(ME), PilotInput::default(), Tick(5));
+        assert!(p.aim.x > 0.03 && p.aim.x < 0.06, "leads it: {}", p.aim);
+        assert_eq!(p.seen, 5);
+        let (c, v) = scene(0, DVec3::new(900.0, 0.0, -1_000.0));
+        assert_eq!(c.aimed(&v, Some(ME), PilotInput::default(), Tick(50)).aim, DVec3::NEG_Z);
+        assert_eq!(c.aimed(&v, Some(ME), PilotInput::default(), Tick(50)).seen, 9);
+    }
+
+    #[test]
+    fn a_gunner_aims_by_hand_and_sees_the_same_marks() {
+        let (c, v) = scene(1, DVec3::new(0.0, 0.0, -1_000.0));
+        assert!(c.gunning(&v, ME));
+        let up = PilotInput { aim: DVec3::Y, ..Default::default() };
+        assert_eq!(c.aimed(&v, Some(ME), up, Tick(5)).aim, DVec3::Y);
+        let mut out = json!({ "context": "foot", "ship": {} });
+        c.show(&v, ME, &mut out);
+        assert_eq!(out["context"], "gunner");
+        let k = &out["combat"];
+        assert_eq!((&k["contacts"][0]["name"], &k["contacts"][0]["raider"], &k["target"]), (&json!("Loose Tooth"), &json!(true), &json!(3)));
+        assert_eq!((&k["guns"][0]["mine"], &k["guns"][1]["mine"]), (&json!(false), &json!(true)));
+        assert_eq!(out["ship"]["hull"], json!(1.0));
+    }
+
+    #[test]
+    fn a_burst_becomes_lines_to_draw_and_nothing_shows_without_combat() {
+        let (mut c, v) = scene(0, DVec3::NEG_Z * 900.0);
+        let f = tl_systems::guns::FireEvent { ship: SHIP, hardpoint: 0, tick: Tick(4), aim: DVec3::NEG_Z, rounds: 3, seed: 9 };
+        let heard = c.hear(&ToClient::Combat(encode(&Tell::Fired(f)))).unwrap();
+        assert_eq!((heard["type"].as_str(), heard["ways"].as_array().unwrap().len(), heard["kind"].as_str()), (Some("Fired"), 3, Some("shell")));
+        assert_eq!(c.hear(&ToClient::Combat(vec![255; 9])), None, "rubbish is ignored");
+        let mut out = json!({ "context": "pilot" });
+        Combat::default().show(&v, ME, &mut out);
+        assert_eq!(out, json!({ "context": "pilot" }));
+    }
+}

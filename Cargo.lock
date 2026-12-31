@@ -1252,12 +1252,14 @@ dependencies = [
  "ron",
  "serde",
  "serde_json",
+ "tl-combat",
  "tl-core",
  "tl-flight",
  "tl-foot",
  "tl-jobs",
  "tl-net",
  "tl-sim",
+ "tl-systems",
  "tl-world",
 ]
 

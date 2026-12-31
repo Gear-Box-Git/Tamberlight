@@ -1,5 +1,6 @@
 //! Connects the shared Rust code to Godot. Everything Godot sees goes through the `Game` node.
 
+pub mod combat;
 pub mod doors;
 mod game;
 pub mod jobs;
