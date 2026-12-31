@@ -519,9 +519,13 @@ func see_rooms_from(point: Vector3) -> void:
 	_see(_plan.seen_from(point, _ajar))
 
 
-## A door can also stand open because the ship is docked at it: door_side and dock_side.
 func _ajar(door: StringName) -> bool:
-	return group_value(door) > 0.0 or group_value(door.replace("door_", "dock_")) > 0.0
+	return door_open(door) > 0.0
+
+
+## How far a door's group is open. At a station's port it moves by another: dock_side for door_side.
+func door_open(door: StringName) -> float:
+	return maxf(group_value(door), group_value(door.replace("door_", "dock_")))
 
 
 ## Draw only the rooms in sight of a point in ship coordinates. Those out of sight still cast shadows.
@@ -531,7 +535,7 @@ func draw_rooms_from(point: Vector3, view := PackedVector3Array()) -> void:
 		return
 	_drawn_for = point
 	_drawn_view = view
-	_draw_rooms(_plan.drawn_from(point, func(door: StringName) -> bool: return group_value(door) > 0.0, view))
+	_draw_rooms(_plan.drawn_from(point, _ajar, view))
 
 
 ## Just before each picture, so a room is there the moment a door starts to open or the camera turns to it.

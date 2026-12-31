@@ -443,6 +443,11 @@ func test_landing_computer_only_with_a_pad() -> void:
 	same([ui.controls.autoland, said.size()], [true, 1], "on with one")
 	await at.call({"state": "landed"})
 	same([ui.controls.autoland, said.size()], [false, 1], "off again once down")
+	await at.call({"state": "cleared", "distance": 5.0})
+	ui.controls.autoland = true
+	await frames(2)
+	await at.call({"state": "cleared", "distance": 0.1, "leaving": true})
+	same([ui.controls.autoland, said.size()], [false, 1], "and says nothing when a port has caught the ship")
 	ui.free()
 
 

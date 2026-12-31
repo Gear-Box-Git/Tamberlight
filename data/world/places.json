@@ -20,6 +20,10 @@
   {"id": "steps_of_an_old_mine_pit", "group": "Hale", "name": "Steps of an old mine pit", "body": 4, "foot": [36539.590, 47822.179, 67053.093], "ship": [36572.025, 47864.629, 67112.614], "heading": 210, "air": true},
   {"id": "south_pole", "group": "Hale", "name": "South pole", "body": 4, "foot": [4730.155, -90256.736, 0.000], "ship": [4780.386, -90257.876, 20.753], "heading": 240, "air": false},
   {"id": "highest_point", "group": "Hale", "name": "Highest point", "body": 4, "foot": [39362.748, 29232.092, 77881.331], "ship": [39395.172, 29189.113, 77881.355], "heading": 30, "air": false},
+  {"id": "mouth_of_threadneedle", "group": "Oru", "name": "Mouth of Threadneedle", "body": 2, "foot": [144634.565, 118969.709, 69616.917], "ship": [144692.462, 119017.333, 69644.785], "heading": 157, "air": true},
+  {"id": "mouth_of_the_long_crack", "group": "Sill", "name": "Mouth of the Long Crack", "body": 3, "foot": [91309.606, 61154.342, 59850.041], "ship": [91313.279, 61187.737, 59823.319], "heading": 176, "air": false},
+  {"id": "mouth_of_stillwater", "group": "Oru", "name": "Mouth of Stillwater", "body": 2, "foot": [-74938.791, 147655.490, -110097.311], "ship": [-74966.603, 147670.240, -110054.591], "heading": 287, "air": false},
+  {"id": "mouth_of_cinder_way", "group": "Hale", "name": "Mouth of Cinder Way", "body": 4, "foot": [-65831.200, 47038.996, -39408.913], "ship": [-65837.725, 47109.682, -39466.189], "heading": 321, "air": false},
   {"id": "beside_a_giant_rock", "group": "The belt", "name": "Beside a giant rock", "body": -1, "foot": [413126379.255, 234195.478, -30165311.322], "ship": [413126279.520, 234195.422, -30165304.039], "heading": 0, "air": true},
   {"id": "among_large_rocks", "group": "The belt", "name": "Among large rocks", "body": -1, "foot": [413404646.057, 222088.602, -30151581.587], "ship": [413404546.322, 222088.549, -30151574.313], "heading": 0, "air": true},
   {"id": "among_small_rocks", "group": "The belt", "name": "Among small rocks", "body": -1, "foot": [413395009.557, 228265.313, -30148131.939], "ship": [413394934.755, 228265.271, -30148126.484], "heading": 0, "air": true}

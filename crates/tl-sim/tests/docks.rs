@@ -291,3 +291,26 @@ fn way_down(c: &tl_sim::cabin::Cabin, doors: &CabinDoors, door: &str, from: DVec
     }
     panic!("no way from {from:.2} to {to:.2}; {} spots", came.len());
 }
+
+/// From where visitors arrive up to the shut door, with a ship on the other side of it.
+#[test]
+fn the_way_to_the_shut_door_is_clear() {
+    let (world, port) = open();
+    let ship = docked(&world, port, "tern", &ShipSpec::tern());
+    let (doors, own) = (AllDoors::default(), CabinDoors::default());
+    let me = Aboard { id: SHIP, model: "tern", pose: ship.pose, vel: ship.vel, doors: &own };
+    let around = Around { world: &world, doors: &doors, ships: vec![me], crates: vec![], tick: Tick(0) };
+    let spawn = scene()[port.built].place.spawn("dock").unwrap();
+    let mut s = FootState::new(port.pose.frame, spawn.at, DVec3::Y, 0.0);
+    let input = FootInput { move_dir: DVec3::NEG_Z, ..Default::default() };
+    for _ in 0..30 * 4 {
+        step_person(&mut s, &input, &around);
+    }
+    assert!((-32.6..-32.0).contains(&s.pos.z), "stopped at {:.2}, {:?}", s.pos, s.stance);
+
+    // There is air in the collar while she is there, and none once she has gone.
+    let collar = |a: &Around, z: f64| a.in_collar(port.pose.frame, DVec3::new(0.0, 0.9, z));
+    assert!(collar(&around, -33.0) && collar(&around, -35.0) && !collar(&around, -36.0) && !collar(&around, -31.0));
+    let gone = Around { ships: vec![], crates: vec![], ..around };
+    assert!(!collar(&gone, -34.0));
+}

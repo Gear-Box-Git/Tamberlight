@@ -32,7 +32,7 @@ func _up() -> bool:
 
 ## Opens a door inside the ship, if it is shut.
 func _open(door: String) -> bool:
-	return boot.entities.ships[ship].group_value(door) > 0.5 or await _use("Open the door")
+	return boot.entities.ships[ship].door_open(door) > 0.5 or await _use("Open the door")
 
 
 ## Walks to each spot in turn, always towards where the camera looks.

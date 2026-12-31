@@ -155,6 +155,8 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 				t["screen"] = "trade"
 			else:
 				t["action"] = _interact(id, p["name"])
+				if p["name"] == "door_dock":
+					t["why"] = {"NotAllowed": "No ship is docked at this door."}
 			out.append(t)
 	for id: int in entities.ships:
 		var model: ShipModel = entities.ships[id]
@@ -163,7 +165,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 		for d: Dictionary in model.data.doors:
 			if ship != id and not "outside" in d["joins"]:
 				continue
-			var word := "Shut" if model.group_value(d["group"]) > 0.2 else "Open"
+			var word := "Shut" if model.door_open(d["group"]) > 0.2 else "Open"
 			var act := _interact(id, d["name"])
 			var shut := {"NotAllowed": "Land before you open this door."}
 			for at: Vector3 in [d["pos"]] + (d.get("buttons", []) if ship != id else []):

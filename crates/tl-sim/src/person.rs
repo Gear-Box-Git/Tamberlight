@@ -303,6 +303,19 @@ impl Around<'_> {
         }
     }
 
+    /// Whether a place is in the collar between a station and a ship that is docked there, which holds air.
+    pub fn in_collar(&self, frame: FrameId, at: DVec3) -> bool {
+        const LONG: f64 = 3.0;
+        const WIDE: f64 = 1.5;
+        self.ships.iter().filter_map(|s| mated(s.model, &s.pose)).any(|m| {
+            let p = m.port.pose;
+            let from = at - p.pos;
+            let ahead = from.dot(p.forward());
+            // A little past the sill: the ship's own door is set back in her hull.
+            p.frame == frame && (-LONG..0.5).contains(&ahead) && (from - p.forward() * ahead - p.up()).length() < WIDE
+        })
+    }
+
     /// How fast something still beside this person moves. That is a ship nearby, or the place or moon
     /// they are measured from: whichever they move with most, so a ship flying past drags nobody along.
     fn still_beside(&self, s: &FootState, air: DVec3) -> Option<DVec3> {
