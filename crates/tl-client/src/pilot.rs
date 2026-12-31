@@ -15,14 +15,12 @@ pub struct Pilot {
     spec: ShipSpec,
     world: World,
     predictor: Predictor<ShipState, (Tick, PilotInput)>,
-    /// Pose one tick back, to draw between ticks.
-    before: Pose,
     smoother: Smoother,
 }
 
 impl Pilot {
     pub fn new(ship: EntityId, state: ShipState) -> Self {
-        Self { ship, spec: ShipSpec::tern(), world: World::tamber(), before: state.pose, predictor: Predictor::new(state), smoother: Smoother::default() }
+        Self { ship, spec: ShipSpec::tern(), world: World::tamber(), predictor: Predictor::new(state), smoother: Smoother::default() }
     }
 
     pub fn ship(&self) -> EntityId {
@@ -72,7 +70,6 @@ impl Pilot {
     }
 
     pub fn predict(&mut self, tick: Tick, input: PilotInput, doors: &AllDoors) {
-        self.before = self.state().pose;
         let (spec, world) = (&self.spec, &self.world);
         self.predictor.predict(tick, (tick, input), |s, i| step_ship(s, &i.1, spec, world, doors, i.0));
     }
@@ -87,20 +84,20 @@ impl Pilot {
         let new = self.state().pose;
         if new.frame == old.frame {
             self.smoother.corrected((old.pos, old.rot), (new.pos, new.rot));
-            // Shift the last tick too, so the blend between ticks does not bend.
-            self.before.pos += new.pos - old.pos;
-            self.before.rot = (new.rot * old.rot.inverse() * self.before.rot).normalize();
         } else {
             self.smoother = Smoother::default();
-            self.before = new;
         }
     }
 
-    /// Where to draw the ship, `part` of the way from the last tick to the next.
-    pub fn drawn(&mut self, part: f64, dt: f64) -> Pose {
+    /// Where to draw the ship, `part` of the way from the last tick to `next`, which has not come yet.
+    /// `input` is what the player holds right now, so a key shows in the very next picture.
+    pub fn drawn(&mut self, part: f64, dt: f64, next: Tick, input: PilotInput, doors: &AllDoors) -> Pose {
         let now = self.state().pose;
-        let (pos, rot) = if self.before.frame == now.frame {
-            (self.before.pos.lerp(now.pos, part), self.before.rot.slerp(now.rot, part))
+        let mut ahead = self.state().clone();
+        step_ship(&mut ahead, &input, &self.spec, &self.world, doors, next);
+        let ahead = ahead.pose;
+        let (pos, rot) = if ahead.frame == now.frame {
+            (now.pos.lerp(ahead.pos, part), now.rot.slerp(ahead.rot, part))
         } else {
             (now.pos, now.rot)
         };
@@ -136,7 +133,7 @@ mod tests {
                 me.correct(Tick(t - 6), history[t as usize - 7].clone(), &doors);
             }
             for part in [0.25, 0.75] {
-                let p = me.drawn(part, TICK_DT / 2.0);
+                let p = me.drawn(part, TICK_DT / 2.0, Tick(t + 1), input, &doors);
                 if let Some(l) = last {
                     let fair = truth.vel.linear.length() * TICK_DT / 2.0;
                     assert!(p.pos.distance(l.pos) < fair + 0.35, "jumped {} at {t}", p.pos.distance(l.pos));
@@ -145,5 +142,15 @@ mod tests {
             }
         }
         assert!(me.state().pose.pos.distance(truth.pose.pos) < 0.05);
+    }
+
+    #[test]
+    fn a_key_turns_the_ship_in_the_next_picture() {
+        let start = Pose { frame: FrameId::System, pos: DVec3::X * 5.0e10, rot: DQuat::IDENTITY };
+        let doors = AllDoors::default();
+        let mut me = Pilot::new(EntityId(1), ShipState::new(start, &ShipSpec::tern()));
+        let still = me.drawn(0.5, 0.013, Tick(1), PilotInput::default(), &doors);
+        let turned = me.drawn(0.5, 0.0, Tick(1), PilotInput { rotate: DVec3::Z, ..Default::default() }, &doors);
+        assert!(still.rot.angle_between(turned.rot) > 1e-5);
     }
 }

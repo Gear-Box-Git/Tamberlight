@@ -3,6 +3,7 @@
 use glam::{DQuat, DVec3};
 use std::collections::{HashMap, VecDeque};
 use tl_core::msg::EntityState;
+use tl_core::person::Stance;
 use tl_core::{EntityId, FrameId, Pose, Tick, TICK_DT};
 use tl_net::ViewClock;
 use tl_world::{data::Body, Environment, World};
@@ -12,12 +13,25 @@ const MAX_GUESS: f64 = 0.25;
 /// The drawing origin moves once the player is this far from it, metres.
 const RECENTRE: f64 = 1024.0;
 const KEEP: usize = 32;
+/// Where a carried crate is, from its carrier's feet. The server puts it in the same place.
+pub const IN_HANDS: DVec3 = DVec3::new(0.0, 0.9, -0.55);
+
+/// How a person moves over the floor they are on, for drawing their steps.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Stepping {
+    pub vel: DVec3,
+    pub stance: Stance,
+    pub look_yaw: f32,
+    pub look_pitch: f32,
+}
 
 pub struct View {
     world: World,
     entities: HashMap<EntityId, VecDeque<(f64, EntityState)>>,
     /// Drawn here instead of where snapshots say: what this player controls.
     predicted: HashMap<EntityId, Pose>,
+    /// The same for the way the player's own person walks.
+    own_steps: Option<(EntityId, Stepping)>,
     clock: ViewClock,
     /// The moment being drawn, in server seconds.
     now: f64,
@@ -27,7 +41,7 @@ pub struct View {
 
 impl Default for View {
     fn default() -> Self {
-        Self { world: World::tamber(), entities: HashMap::new(), predicted: HashMap::new(), clock: ViewClock::default(), now: 0.0, newest: Tick(0), origin: (FrameId::System, DVec3::ZERO) }
+        Self { world: World::tamber(), entities: HashMap::new(), predicted: HashMap::new(), own_steps: None, clock: ViewClock::default(), now: 0.0, newest: Tick(0), origin: (FrameId::System, DVec3::ZERO) }
     }
 }
 
@@ -86,6 +100,28 @@ impl View {
         };
     }
 
+    /// Like `predict`, for a person.
+    pub fn predict_person(&mut self, id: EntityId, person: Option<(Pose, Stepping)>) {
+        self.predict(id, person.map(|p| p.0));
+        self.own_steps = person.map(|p| (id, p.1));
+    }
+
+    /// Who carries this. People can't be carried, so this never goes round in a circle.
+    fn carrier(&self, id: EntityId) -> Option<EntityId> {
+        let holds = |s: &EntityState| s.person.is_some_and(|p| p.carrying == Some(id));
+        self.latest(id).filter(|s| s.person.is_none())?;
+        self.entities.iter().find(|(_, b)| b.back().is_some_and(|(_, s)| holds(s))).map(|(who, _)| *who)
+    }
+
+    pub fn stepping(&self, id: EntityId) -> Option<Stepping> {
+        if let Some((_, own)) = self.own_steps.filter(|(who, _)| *who == id) {
+            return Some(own);
+        }
+        let s = self.latest(id)?;
+        let p = s.person.unwrap_or_default();
+        Some(Stepping { vel: s.vel.linear, stance: p.stance, look_yaw: p.look_yaw, look_pitch: p.look_pitch })
+    }
+
     pub fn latest(&self, id: EntityId) -> Option<&EntityState> {
         self.entities.get(&id)?.back().map(|(_, s)| s)
     }
@@ -94,6 +130,10 @@ impl View {
     pub fn pose(&self, id: EntityId) -> Option<Pose> {
         if let Some(p) = self.predicted.get(&id) {
             return Some(*p);
+        }
+        if let Some(who) = self.carrier(id) {
+            let p = self.pose(who)?;
+            return Some(Pose { pos: p.pos + p.rot * IN_HANDS, ..p });
         }
         let buf = self.entities.get(&id)?;
         let now = self.now;
@@ -181,6 +221,10 @@ impl View {
             Some(at.length() - body.radius - self.world.height(id, at.normalize_or(DVec3::Y)))
         });
         Some((env, height))
+    }
+
+    pub fn world(&self) -> &World {
+        &self.world
     }
 
     pub fn bodies(&self) -> &[Body] {
@@ -307,6 +351,19 @@ mod tests {
             let at = v.drawn(EntityId(2)).unwrap().0;
             assert!((at - ship - DVec3::X).length() < 0.11, "{at}");
         }
+    }
+
+    #[test]
+    fn a_carried_crate_goes_with_the_hands_that_are_drawn() {
+        let mut v = View::default();
+        v.spawn(state(1, FrameId::System, DVec3::ZERO, DVec3::ZERO), Tick(0));
+        v.spawn(state(5, FrameId::System, DVec3::X * 9.0, DVec3::ZERO), Tick(0));
+        let mut person = state(1, FrameId::System, DVec3::ZERO, DVec3::ZERO);
+        person.person = Some(tl_core::person::PersonVisible { carrying: Some(EntityId(5)), ..Default::default() });
+        assert_eq!(v.pose(EntityId(5)).unwrap().pos, DVec3::X * 9.0);
+        v.update(&person, Tick(1));
+        v.predict(EntityId(1), Some(Pose { frame: FrameId::System, pos: DVec3::Z * 4.0, rot: DQuat::IDENTITY }));
+        assert_eq!(v.pose(EntityId(5)).unwrap().pos, DVec3::Z * 4.0 + IN_HANDS);
     }
 
     #[test]

@@ -1,9 +1,11 @@
-//! Which doors and lifts are open, so that a predicted ship stops at the shut ones.
+//! Which doors and lifts are open, so that what this player controls stops at the shut ones.
 
 use std::collections::HashMap;
 use tl_core::msg::{EntityKind, GameEvent, ToClient};
 use tl_core::{EntityId, Pose, TICK_DT};
-use tl_sim::{scene, AllDoors};
+use crate::view::View;
+use tl_sim::cabin::{cabin, CabinDoors};
+use tl_sim::{scene, AllDoors, Aboard};
 
 #[derive(Default)]
 pub struct Buildings {
@@ -40,6 +42,54 @@ impl Buildings {
         for (doors, b) in self.doors.0.iter_mut().zip(scene()) {
             doors.step(&b.place, TICK_DT, |_| false);
         }
+    }
+}
+
+/// The ships in view and their own doors.
+#[derive(Default)]
+pub struct Ships {
+    all: HashMap<EntityId, (String, CabinDoors)>,
+    /// As in `Buildings`.
+    fresh: Option<EntityId>,
+}
+
+impl Ships {
+    pub fn hear(&mut self, m: &ToClient) {
+        match m {
+            ToClient::Spawn { id, kind: EntityKind::Ship { model }, .. } => {
+                self.all.insert(*id, (model.clone(), CabinDoors::default()));
+                self.fresh = Some(*id);
+            }
+            ToClient::Event(GameEvent::PointChanged { target, point, open }) => {
+                let Some((model, doors)) = self.all.get_mut(target) else { return };
+                doors.set(point, *open > 0.5);
+                if self.fresh == Some(*target) {
+                    if let Some(c) = cabin(model) {
+                        doors.step(c, f64::INFINITY, |_| false);
+                    }
+                }
+            }
+            ToClient::Despawn { id } => {
+                self.all.remove(id);
+                self.fresh = None;
+            }
+            _ => self.fresh = None,
+        }
+    }
+
+    pub fn step(&mut self) {
+        for (model, doors) in self.all.values_mut() {
+            if let Some(c) = cabin(model) {
+                doors.step(c, TICK_DT, |_| false);
+            }
+        }
+    }
+
+    pub fn aboard<'a>(&'a self, view: &View) -> Vec<Aboard<'a>> {
+        let one = |(id, (model, doors)): (&EntityId, &'a (String, CabinDoors))| {
+            Some(Aboard { id: *id, model, pose: view.pose(*id)?, vel: view.latest(*id)?.vel, doors })
+        };
+        self.all.iter().filter_map(one).collect()
     }
 }
 
