@@ -6,8 +6,8 @@ extends UiScreen
 signal play_here(player_name: String)
 
 const WORDS := [
-	["Play", "Your own system, on this computer."],
-	["Play with friends", "Join a server, or let friends join you."],
+	["Single player", "The whole game on your own, on this computer. Its character, progress and property stay separate from multiplayer."],
+	["Multiplayer", "Join a server, or let friends join you. Nothing comes over from single player."],
 	["Settings", "Text, comfort, controls, sound and picture."],
 	["Credits", "Who and what made this."],
 	["Quit", "Close the game."],
@@ -84,6 +84,6 @@ func show_status(text: String, tone := "") -> void:
 
 func _chosen(word: String) -> void:
 	match word:
-		"Play": play_here.emit(UiServersScreen.saved_name())
-		"Play with friends": go.emit("servers")
+		"Single player": play_here.emit(UiServersScreen.saved_name())
+		"Multiplayer": go.emit("servers")
 		_: go.emit(word.to_lower())
