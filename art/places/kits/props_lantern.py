@@ -12,6 +12,7 @@ from ..kit.screens import PAGES
 from .props import INK, put
 
 LEAF = "lantern_leaf"
+FAR = False         # while `afar` runs, plants are made with few triangles, for the copies drawn from a distance
 SOIL = "#4A3829"
 BARK = "timber_dark"
 CLOTHS = ("#7E9A62", "#B5734C", "#8FA9B0", "#C2A25C")
@@ -30,6 +31,16 @@ PAGES.update({
     "lantern_air": ("PRESSURE", [("NOW", "71 KPA"), ("TREND", "DOWN"), ("!STORM", "19 H")]),
     "lantern_calls": ("CALLS", [("SEED VAULT", "WELL"), ("HALE", "WELL"), ("!CREW 6", "LATE")]),
 })
+
+
+def afar(fn, *a, **k):
+    """Runs fn(*a, **k) making the same plants, each leaf in its place, out of far fewer triangles."""
+    global FAR
+    FAR = True
+    try:
+        return fn(*a, **k)
+    finally:
+        FAR = False
 
 
 # ---------------------------------------------------------------- leaves
@@ -53,18 +64,21 @@ SHAPES = {
              np.array([(0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 5)])),
     "strap": _strip([(0.45, 0.5, 0.06)]),
     "long": _strip([(0.28, 0.42, 0.08), (0.65, 0.4, 0.07)]),
-    "ruffle": _strip([(0.25, 0.24, 0.1), (0.52, 0.46, -0.03), (0.8, 0.5, 0.13), (1.0, 0.27, 0.0)], tip=False),   # lettuce
-    "cup": _strip([(0.2, 0.32, 0.04), (0.5, 0.52, 0.12), (0.8, 0.5, 0.24), (1.0, 0.24, 0.27)], tip=False),           # cabbage
+    "chard": _strip([(0.16, 0.34, -0.05), (0.48, 0.5, 0.1), (0.8, 0.38, -0.07)]),
+    "ruffle": _strip([(0.3, 0.33, 0.1), (0.68, 0.52, -0.05), (1.0, 0.3, 0.1)], tip=False),   # lettuce
+    "cup": _strip([(0.25, 0.37, 0.05), (0.7, 0.54, 0.2), (1.0, 0.25, 0.27)], tip=False),           # cabbage
+    "far": (np.array([(0, 0, 0), (0.5, -0.5, 0.05), (1, 0, 0), (0.5, 0.5, 0.05)], float), np.array([(0, 1, 2), (0, 2, 3)])),
 }
 
 
-def foliage(m, at, out, size, rng, colors, shape="oval", width=0.6, droop=0.15, jitter=0.0, shade=1.0, vary=0.18, rib=1.3, up=0.35, mat=LEAF, face=None, soft=0.4):
+def foliage(m, at, out, size, rng, colors, shape="oval", width=0.6, droop=0.15, jitter=0.0, shade=1.0, vary=0.18, rib=1.3, up=0.35, mat=LEAF, face=None, soft=0.4, vein=None):
     """Leaves of one shape, one per row of `at`, growing along `out`. `size` is the length, `width` its width over length.
     `droop` bends the tip down, `shade` darkens each leaf (inside a plant), `rib` lightens the middle, `face` is where the
-    upper side looks (default up)."""
+    upper side looks (default up). `vein` is the colour of a thick middle rib standing proud of the leaf."""
     at = np.asarray(at, float).reshape(-1, 3)
     n = len(at)
-    v, t = SHAPES[shape]
+    thin = FAR and shape != "blade"
+    v, t = SHAPES["far" if thin else shape]
     d = np.broadcast_to(np.asarray(out, float), (n, 3)) + (rng.normal(0, jitter, (n, 3)) if jitter else 0)
     d = d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-6)
     f = np.broadcast_to(np.asarray((0, 1, 0) if face is None else face, float), (n, 3)) + rng.normal(0, 0.22, (n, 3))
@@ -74,7 +88,7 @@ def foliage(m, at, out, size, rng, colors, shape="oval", width=0.6, droop=0.15, 
     L = (np.broadcast_to(size, n) * rng.uniform(0.78, 1.2, n))[:, None, None]
     u, w, y = v[:, 0][None, :, None], v[:, 1][None, :, None], v[:, 2][None, :, None]
     P = at[:, None] + L * (d[:, None] * u + s[:, None] * w * width + nn[:, None] * y * width * 1.6) - np.array([0, 1.0, 0]) * L * droop * u * u
-    N = nn[:, None] - s[:, None] * np.sign(w) * 0.35 + d[:, None] * soft * u + [0, up, 0]
+    N = nn[:, None] - s[:, None] * np.sign(w) * 0.55 + d[:, None] * soft * u + [0, up, 0]
     flip = np.where(nn[:, 1] < -0.1, -1.0, 1.0)[:, None, None]
     N = N * flip
     N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-9)
@@ -83,14 +97,31 @@ def foliage(m, at, out, size, rng, colors, shape="oval", width=0.6, droop=0.15, 
     tone = np.where(v[:, 1] == 0, rib, 1.0) * (0.72 + 0.34 * v[:, 0]) if shape != "blade" else 0.55 + 0.55 * v[:, 0]
     C = np.clip(c[:, None] * tone[None, :, None], 0, 1)
     k = len(v)
+    if FAR and n > 3:           # every other leaf, larger about its own middle
+        P, N, C = P[::2], N[::2], C[::2]
+        P = P.mean(1, keepdims=True) + (P - P.mean(1, keepdims=True)) * (1.4 if thin else 1.8)
+        n = len(P)
     I = (np.arange(n)[:, None, None] * k + t[None]).reshape(-1, 3)
     m.add(mat, P.reshape(-1, 3), N.reshape(-1, 3), np.tile(v[:, :2] * 0.05, (n, 1)), I, C.reshape(-1, 3))
+    if vein and not FAR:
+        t = np.unique(v[v[:, 1] == 0, 0])
+        t = np.append(t[:-1], 0.95 * t[-1])
+        c = at[:, None] + L * d[:, None] * t[None, :, None] - np.array([0, 1.0, 0]) * L * droop * (t * t)[None, :, None] + nn[:, None] * L * 0.012
+        o = s[:, None] * L * (0.034 * (1 - 0.85 * t))[None, :, None]
+        q = np.stack([c - o, c + o], 2).reshape(n, -1, 3)
+        k = np.arange(len(t) - 1)[:, None] * 2
+        I = (np.arange(n)[:, None, None] * 2 * len(t) + np.vstack([k + [0, 1, 3], k + [0, 3, 2]])[None]).reshape(-1, 3)
+        m.add(mat, q.reshape(-1, 3), np.repeat(nn * np.sign(flip[:, 0]) + [0, up, 0], 2 * len(t), 0), np.zeros((n * 2 * len(t), 2)), I, vein)
     return m
 
 
 def limb(m, pts, r0, r1, seg=5, mat=BARK, color=1.0, power=1.0):
     """Branch or stalk along `pts`, thinning from r0 to r1. Wood grain runs along it."""
     p = np.asarray(pts, float)
+    if FAR:
+        if r0 < 0.0085:
+            return m
+        p, seg = p[[0, len(p) // 2, -1]] if len(p) > 4 and r0 > 0.02 else p[[0, -1]], 3 if r0 < 0.05 else 5
     t = np.gradient(p, axis=0)
     t /= np.linalg.norm(t, axis=1, keepdims=True)
     n = align_y(t[0])[:, 0]
@@ -162,10 +193,11 @@ def print_label(m, mat, s, size, at=(0, 0, 0), rot=I3, color=1.0):
     glyphs, width = _layout(s, SANS, 0.0)
     cap = _font(SANS)[2]
     k = size / cap
+    e = cap * (0.055 if size < 0.022 else 0.035)
     for x, rings in glyphs:
         for outer, holes in rings:
             f = lambda r: np.column_stack([(r[:, 0] + x - width / 2) * k, -r[:, 1] * k])
-            m.prism(mat, f(_thin(outer, cap * 0.035)), 0, at, rot @ rx(90), [f(_thin(h, cap * 0.035)) for h in holes], color, bottom=False)
+            m.prism(mat, f(_thin(outer, e)), 0, at, rot @ rx(90), [f(_thin(h, e)) for h in holes], color, bottom=False)
     return m
 
 
@@ -175,6 +207,8 @@ def soil(m, w, d, y, seed=0, at=(0, 0, 0), nx=24, nz=5, amp=0.02, clods=24, colo
     g = np.random.default_rng(seed)
     q = g.random(8) * 6.28
     f = lambda x, z: (math.sin(x * 9 + q[0]) * math.sin(z * 11 + q[1]) + 0.6 * math.sin(x * 23 + z * 7 + q[2]) + 0.5 * math.sin(z * 31 - x * 5 + q[3])) / 2.1
+    if FAR:
+        nx, nz, clods = max(2, nx // 6), 1, 0
     base = _rgb(color)
     x0, y0, z0 = at
     pt = lambda u, v: ((u - 0.5) * w, (0.5 - v) * d)
@@ -183,7 +217,7 @@ def soil(m, w, d, y, seed=0, at=(0, 0, 0), nx=24, nz=5, amp=0.02, clods=24, colo
     for _ in range(clods):
         x, z = g.uniform(-0.47, 0.47) * w, g.uniform(-0.45, 0.45) * d
         r = g.uniform(0.008, 0.024)
-        (fine or m).lathe("clay", [(0, -r * 0.5), (r, 0), (r * 0.7, r * 0.5), (0, r * 0.7)], (x0 + x, y0 + y + amp * f(x, z), z0 + z), ry(90 * g.random()), seg=4, color=base * g.uniform(0.8, 1.5), crease=80)
+        (fine or m).lathe("clay", [(r, -r * 0.3), (r * 0.7, r * 0.5), (0, r * 0.7)], (x0 + x, y0 + y + amp * f(x, z), z0 + z), ry(90 * g.random()), seg=4, color=base * g.uniform(0.8, 1.5), crease=80)
     return m
 
 
@@ -191,20 +225,21 @@ def drip(m, x0, x1, y, z, foot, step=0.4):
     """Watering line: a valve on a riser at x0 that comes out of the ground, an elbow, and a hose along the bed with drippers, pegged at x1."""
     m.lathe("steel_dark", [(0.05, foot), (0.05, foot + 0.02), (0.02, foot + 0.03)], (x0, 0, z), seg=12, crease=50)
     path = smooth_path([(x0, foot, z), (x0, y + 0.02, z), (x0 + 0.04, y + 0.07, z), (x0 + 0.12, y + 0.05, z), (x0 + 0.22, y + 0.008, z)], 3)
-    m.tube("rubber", path, 0.011, 7, caps=False)
-    m.rod("steel_bright", (x0, foot + 0.22, z), (x0, foot + 0.30, z), 0.019, seg=10, caps=True)
-    m.box("red", (0.018, 0.014, 0.075), (x0 - 0.024, foot + 0.26, z), bevel=0.004)
+    m.tube("rubber", path, 0.011, 6, caps=False)
+    m.rod("steel_dark", (x0, foot + 0.22, z), (x0, foot + 0.30, z), 0.019, seg=8, caps=True)
+    m.box("plastic", (0.018, 0.014, 0.075), (x0 - 0.024, foot + 0.26, z), bevel=0.004, color="#A83428")
     m.rod("rubber", (x0 + 0.22, y + 0.008, z), (x1, y + 0.008, z), 0.009, seg=6, caps=True)
     n = int((x1 - x0 - 0.3) / step)
     for i in range(n):
         x = x0 + 0.42 + step * i
         if x < x1 - 0.05:
-            m.rod("steel_dark", (x - 0.012, y + 0.008, z), (x + 0.012, y + 0.008, z), 0.014, seg=5, caps=True)
+            m.lathe("steel_dark", [(0.012, -0.014), (0.012, 0.012), (0, 0.016)], (x, y + 0.008, z), seg=5)
     return m
 
 
-def fruit(m, kind, r, at, rng, color=None, seg=9, stalk=0.0, fine=None):
-    """One fruit hanging or lying with its middle at `at`: orange, apple, tomato, pear, plum or lemon."""
+def fruit(m, kind, r, at, rng, color=None, seg=9, stalk=0.0, fine=None, lies=False):
+    """One fruit hanging or lying with its middle at `at`: orange, apple, tomato, pear, plum or lemon.
+    `lies` leaves out the underside of one among others in a crate."""
     c = _rgb(color or {"orange": "#D9812B", "apple": "#A83424", "tomato": "#B8321F", "pear": "#A9A44A", "plum": "#5B3150", "lemon": "#D9B83C"}[kind])
     prof = {"orange": [(0, -0.95), (0.55, -0.83), (0.93, -0.35), (0.95, 0.3), (0.55, 0.82), (0, 0.92)],
             "apple": [(0, -0.72), (0.35, -0.86), (0.82, -0.45), (1.0, 0.15), (0.72, 0.72), (0.28, 0.78), (0, 0.6)],
@@ -213,17 +248,23 @@ def fruit(m, kind, r, at, rng, color=None, seg=9, stalk=0.0, fine=None):
             "plum": [(0, -1.0), (0.6, -0.75), (0.85, 0), (0.6, 0.75), (0, 1.0)],
             "lemon": [(0, -1.25), (0.2, -1.05), (0.75, -0.55), (0.82, 0.3), (0.25, 1.0), (0, 1.15)]}[kind]
     prof = np.array(prof) * r
+    if FAR:
+        prof, seg = prof[[0, len(prof) // 2, -1]] * [1.1, 1], 3
+    elif seg < 7:           # small ones among leaves
+        prof = prof[[0, 1, len(prof) // 2 + (len(prof) > 5), -1]] if kind != "tomato" else np.array([(0, -0.78), (0.86, -0.5), (0.94, 0.25), (0, 0.6)]) * r
+    if lies:
+        prof = prof[prof[:, 1] > -0.4 * r]
     q = Mesh().lathe("skin_fruit", prof, seg=seg, color=c, crease=85)
     if kind == "apple":     # a paler, greener cheek
         g = np.array([1.15, 2.2, 1.2])
         q.shade(lambda p: 1 + (g - 1) * np.clip(p[:, 1:2] / r * 0.6 + p[:, :1] / r * 0.4, 0, 1))
     top = prof[-1, 1]
     if stalk:
-        limb(q, [(0, top - 0.004, 0), (0.002, top + stalk * 0.5, 0), (0, top + stalk, 0)], 0.0035, 0.0025, 3, LEAF, "#5B5A2E")
+        limb(q, [(0, top - 0.004, 0), (0.003, top + stalk, 0)], 0.0035, 0.0025, 3, LEAF, "#5B5A2E")
     if kind == "tomato":
         a = np.arange(5) * 1.257
         o = np.column_stack([np.cos(a), np.full(5, -0.05), np.sin(a)])
-        foliage(q if fine is None else fine, np.tile([0, top + 0.004, 0] if fine is None else np.add(at, (0, top + 0.004, 0)), (5, 1)), o, r * 0.95, rng, ("#4C7034",), "blade", 0.35, 0.35)
+        foliage(q if fine is None else fine, np.tile([0, top + 0.004, 0] if fine is None else np.add(at, (0, top + 0.004, 0)), (5, 1)), o, r * 1.05, rng, ("#4C7034",), "blade", 0.42, 0.35)
     return m.merge(q, at, ry(rng.random() * 360) @ rx(rng.normal(0, 9)))
 
 
@@ -241,6 +282,8 @@ def trunk(m, pts, r0, r1, flare=0.7, seg=11, color=0.95):
         k = math.exp(-u * ln / 0.17)
         r = (r0 + (r1 - r0) * u) * (1 + flare * k * (1 + 0.55 * math.cos(5 * a + 0.8)) + 0.05 * math.sin(3 * a + 5 * u))
         return c + np.array([math.cos(a) * r, 0, -math.sin(a) * r])
+    if FAR:
+        n, seg, p = 2, 6, p[[0, n // 3, n]]
     q = Mesh().sheet(BARK, fn, n, seg, color=lambda u, v: color * (0.82 + 0.3 * abs(math.sin(9 * v + 6 * u)) + 0.1 * u), both=False)
     for ps in q.parts.values():
         for pos, nrm, *_r in ps:       # normals must look outwards whichever way the sheet was wound
@@ -250,7 +293,7 @@ def trunk(m, pts, r0, r1, flare=0.7, seg=11, color=0.95):
     return m.merge(q)
 
 
-def tree(m, h, spread, seed, kind=None, colors=("#4F7234",), blobs=9, subs=6, twigs=3, per=9, leaf=0.2, width=0.66, fruits=20, fork=0.42, mound=0.42):
+def tree(m, h, spread, seed, kind=None, colors=("#4F7234",), blobs=9, subs=6, twigs=3, per=8, leaf=0.265, width=0.7, fruits=18, fork=0.42, mound=0.42):
     """A tree whose leaves sit on twigs, twigs on branches and branches on the trunk, standing in a small mound of mulch."""
     g = np.random.default_rng(seed)
     f = h * fork
@@ -261,13 +304,13 @@ def tree(m, h, spread, seed, kind=None, colors=("#4F7234",), blobs=9, subs=6, tw
     if mound:
         q = Mesh()
         q.sheet("clay", lambda u, v: ((0.02 + mound * u * (1 + 0.1 * math.sin(3 * v * 6.283))) * math.cos(v * 6.283), 0.07 * (1 - u ** 2) - 0.012,
-                                      -(0.02 + mound * u * (1 + 0.1 * math.sin(3 * v * 6.283))) * math.sin(v * 6.283)), 4, 14,
+                                      -(0.02 + mound * u * (1 + 0.1 * math.sin(3 * v * 6.283))) * math.sin(v * 6.283)), 1 if FAR else 4, 6 if FAR else 14,
                 color=lambda u, v: _rgb(SOIL) * (0.8 + 0.35 * abs(math.sin(17 * v + 9 * u))), both=False)
         for ps in q.parts.values():
             for _, nrm, *_r in ps:
                 nrm[nrm[:, 1] < 0] *= -1
         m.merge(q)
-    A, D, S, F = [], [], [], []
+    A, D, S, F, tw = [], [], [], [], []
     mid = np.array([0, f + (h - f) * 0.45, 0])
     for i in range(blobs):
         a, u = 2.4 * i + 0.6 * g.random(), (i + 0.5) / blobs
@@ -287,13 +330,13 @@ def tree(m, h, spread, seed, kind=None, colors=("#4F7234",), blobs=9, subs=6, tw
             b0 = path[[-1, -1, -2, -2, -3, -4][k % 6]]
             e = c + o * [1, 0.72, 1] * r * g.uniform(0.6, 0.85)
             e[1] = max(e[1], f * 0.95)
-            limb(m, [b0, (b0 + e) / 2 + [0, 0.05 * s, 0], e], 0.019 * s, 0.009 * s, 4, color=0.9)
+            limb(m, [b0, e], 0.019 * s, 0.009 * s, 4, color=0.9)
             for w in range(twigs):
                 q = o + g.normal(0, 0.75, 3) + [0, 0.1, 0]
                 q /= np.linalg.norm(q)
                 st = b0 + (e - b0) * (0.2 + 0.8 * (w + 1) / twigs)
                 en = st + q * r * 0.46
-                limb(m, [st, en], 0.006 * s, 0.003 * s, 3, LEAF, "#6B6A42")
+                tw.append((st, en))
                 x = np.linspace(0.15, 1, per)[:, None]
                 side = np.cross(q, [0, 1, 0.1])
                 side /= np.linalg.norm(side)
@@ -302,7 +345,9 @@ def tree(m, h, spread, seed, kind=None, colors=("#4F7234",), blobs=9, subs=6, tw
                 D.append(q * 0.75 + side * alt * (1.05 - 0.6 * x) + [0, 0.1, 0])
                 S.append(np.clip(0.62 + 0.5 * (np.linalg.norm((A[-1] - mid) / [spread, h - f, spread], axis=1)), 0.55, 1.1))
                 F.append((st + en) / 2)
-    foliage(m, np.vstack(A), np.vstack(D), leaf, g, colors, "oval", width, 0.22, 0.22, np.concatenate(S))
+    if not FAR:
+        stalks(m, *np.swapaxes(np.array(tw), 0, 1), 0.007 * s, "#6B6A42")
+    foliage(m, np.vstack(A), np.vstack(D), leaf, g, colors, "oval", width, 0.26, 0.22, np.concatenate(S))
     if kind:
         F = np.array(F)
         out = np.linalg.norm((F - mid)[:, [0, 2]], axis=1)
@@ -310,7 +355,7 @@ def tree(m, h, spread, seed, kind=None, colors=("#4F7234",), blobs=9, subs=6, tw
         for p in F[pick]:
             r = {"orange": 0.043, "apple": 0.041}[kind] * g.uniform(0.85, 1.1)
             col = {"orange": ("#D9812B", "#CF7A22", "#C99A35"), "apple": ("#A83424", "#B4452C", "#9A8F3C")}[kind][g.integers(3)]
-            fruit(m, kind, r, p - [0, r + 0.05, 0], g, col, 8, 0.055)
+            fruit(m, kind, r, p - [0, r + 0.05, 0], g, col, 7, 0.055)
     m.collide((0.36 * max(s, 0.8), f, 0.36 * max(s, 0.8)), (0, f / 2, 0))
     return m
 
@@ -420,12 +465,14 @@ def bed_frame(m, L, W, H, g, fine=None):
     fine = fine or m
     for s in (-1, 1):
         for y in (0.123, 0.363):
-            m.box("timber", (L, 0.235, 0.045), (0, y, s * (W / 2 - 0.0225)), bevel=0.008, color=0.85 + 0.2 * g.random())
-            m.box("timber", (W - 0.092, 0.235, 0.045), (s * (L / 2 - 0.0225), y, 0), ry(90), bevel=0.008, color=0.8 + 0.2 * g.random())
+            m.box("timber", (L, 0.235, 0.045), (0, y, s * (W / 2 - 0.0225)), bevel=0 if FAR else 0.008, color=0.85 + 0.2 * g.random())
+            m.box("timber", (W - 0.092, 0.235, 0.045), (s * (L / 2 - 0.0225), y, 0), ry(90), bevel=0 if FAR else 0.008, color=0.8 + 0.2 * g.random())
+        if FAR:
+            continue
         for x in (-L / 2 + 0.06, 0, L / 2 - 0.06):
-            m.box("steel_dark", (0.075, H - 0.02, 0.008), (x, H / 2 - 0.01, s * (W / 2 + 0.004)), bevel=0.002)
+            m.box("steel_dark", (0.075, H - 0.02, 0.008), (x, H / 2 - 0.01, s * (W / 2 + 0.004)), bevel=0, skip="-z" if s > 0 else "+z")
             for y in (0.06, 0.18, 0.30, 0.42):
-                fine.cyl("steel_bright", 0.009, 0.005, (x, y, s * (W / 2 + 0.008)), rx(90 * s), seg=6)
+                fine.lathe("steel_dark", [(0.009, 0), (0.008, 0.004), (0, 0.005)], (x, y, s * (W / 2 + 0.008)), rx(90 * s), seg=6, color=2.2)
     return L - 0.09, W - 0.09
 
 
@@ -437,29 +484,29 @@ def crop(m, kind, L, W, y, g, fine=None):
         for r, z in enumerate((-0.35, 0, 0.35)):
             o = [(x + g.normal(0, 0.015) + 0.07 * (r % 2), y - 0.01, z + g.normal(0, 0.015)) for x in X(14)]
             c = ("#8FB04E", "#A4BF5E", "#7C9F43") if r != 1 else ("#6E4A44", "#7D8A46", "#855048")
-            rosette(m, o, 11, 0.2, g, c, "ruffle", 0.95, 0.3, 1.35, 0.1)
+            rosette(m, o, 9, 0.225, g, c, "ruffle", 1.0, 0.3, 1.3, 0.1)
     elif kind == "cabbage":
         for r, z in enumerate((-0.26, 0.26)):
             o = np.array([(x + g.normal(0, 0.02) + 0.1 * r, y - 0.01, z + g.normal(0, 0.015)) for x in X(11, 0.32)])
-            rosette(m, o, 8, 0.31, g, ("#7F9C86", "#6C8C78", "#88A488"), "cup", 0.9, 0.28, 0.85, 0.1, 0.8)
+            rosette(m, o, 7, 0.33, g, ("#7F9C86", "#6C8C78", "#88A488"), "cup", 0.9, 0.28, 0.85, 0.1, 0.8)
             for p in o:
                 k = g.uniform(0.9, 1.12)
-                m.sphere(LEAF, 0.118 * k, p + [0, 0.12, 0], seg=10, rings=6, squash=0.95, color="#9DB58E")
+                m.lathe(LEAF, np.array([(0.105, 0.06), (0.118, 0.125), (0.08, 0.205), (0, 0.232)]) * k, p, seg=5 if FAR else 9, color="#9DB58E", crease=85)
                 rosette(m, p + [0, 0.0, 0], 5, 0.215 * k, g, ("#8FAA8C", "#9DB58E"), "cup", 0.95, 0.85, 1.15, -0.03, 1.0)
     elif kind == "chard":
         for r, z in enumerate((-0.27, 0.27)):
-            for i, x in enumerate(X(13)):
+            for i, x in enumerate(X(12)):
                 o = np.array([x + 0.1 * r + g.normal(0, 0.015), y - 0.01, z])
-                n = 9
+                n = 8
                 a, e = np.arange(n) * 2.4 + g.random() * 6, np.linspace(0.62, 1.4, n)
                 d = np.column_stack([np.cos(a) * np.cos(e), np.sin(e), np.sin(a) * np.cos(e)])
                 stem = ("#A82A38", "#C08A2E", "#B5445A")[(i // 3 + r) % 3]
                 ln = g.uniform(0.15, 0.21, n)
                 b = o + np.column_stack([np.cos(a), 0 * a, np.sin(a)]) * 0.018
                 for k in range(n):
-                    limb(m, [b[k], b[k] + d[k] * ln[k]], 0.0085, 0.006, 4, LEAF, stem)
+                    limb(m, [b[k], b[k] + d[k] * ln[k]], 0.009, 0.006, 3 if k < 6 else 4, LEAF, stem)
                 face = np.column_stack([-np.cos(a) * np.sin(e), np.cos(e), -np.sin(a) * np.sin(e)]) + [0, 0.15, 0]
-                foliage(m, b + d * (ln * 0.96)[:, None], d + [0, -0.12, 0], 0.27, g, ("#3F6A34", "#4C7A3A", "#355C2E"), "long", 0.62, 0.24, 0.07, face=face, rib=2.1)
+                foliage(m, b + d * (ln * 0.96)[:, None], d + [0, -0.12, 0], 0.27, g, ("#3F6A34", "#4C7A3A", "#355C2E"), "chard", 0.74, 0.3, 0.07, face=face, rib=1.25, vein=stem)
     elif kind in ("tomato", "bean"):
         hg = 1.72 if kind == "tomato" else 1.95
         for x in (-L / 2 + 0.06, L / 2 - 0.06):
@@ -472,15 +519,15 @@ def crop(m, kind, L, W, y, g, fine=None):
             if kind == "tomato":    # one stem wound up a string
                 fine.rod("paper", (x, y, z), (x, y + hg + 0.05, 0), 0.0022, seg=3, color="#CDBf9A".upper())
             else:                   # one bamboo cane
-                m.rod("timber_pale", (x, y - 0.1, z), (x, y + hg + 0.05, 0), 0.0085, seg=5, color="#E0C98A")
+                m.rod("timber_pale", (x, y - 0.1, z), (x, y + hg + 0.05, 0), 0.0085, seg=3 if FAR else 5, color="#E0C98A")
                 fine.rod("paper", (x, y + hg + 0.03, -0.026), (x, y + hg + 0.03, 0.026), 0.012, seg=5, color="#CDBF9A")
             top = hg * g.uniform(0.84, 0.97)
-            t = np.linspace(0, 1, 9 if kind == "tomato" else 13)
+            t = np.linspace(0, 1, 8 if kind == "tomato" else 10)
             w = 2.2 * 6.28 * t + g.random() * 6
             rr = 0.022 if kind == "tomato" else 0.016
             st = np.column_stack([x + rr * np.cos(w), y - 0.02 + top * t, z * (1 - t) + rr * np.sin(w)])
-            limb(m, st, 0.0105 if kind == "tomato" else 0.006, 0.004, 4, LEAF, "#647F40")
-            k = 19 if kind == "tomato" else 27
+            limb(m, st, 0.0105 if kind == "tomato" else 0.006, 0.004, 3, LEAF, "#647F40")
+            k = 12 if kind == "tomato" else 24
             f = np.linspace(0.07, 1, k)
             p = np.column_stack([np.interp(f, t, st[:, j]) for j in range(3)])
             a = np.arange(k) * 2.4 + g.random() * 6
@@ -493,44 +540,48 @@ def crop(m, kind, L, W, y, g, fine=None):
             sz = np.where(f > 0.9, 0.6, 1.0)
             c = GREEN if kind == "tomato" else ("#6B9440", "#5E8A3A", "#7DA24E")
             if kind == "tomato":
-                foliage(m, e, d + [0, -0.35, 0], 0.17 * sz, g, c, "oval", 0.62, 0.25, 0.08)
+                foliage(m, e, d + [0, -0.35, 0], 0.225 * sz, g, c, "oval", 0.68, 0.28, 0.08)
                 for s in (-1, 1):
-                    foliage(m, p + (e - p) * 0.9, d * 0.5 + side * s, 0.14 * sz, g, c, "oval", 0.6, 0.25, 0.08)
-                    foliage(m, p + (e - p) * 0.5, d * 0.35 + side * s, 0.105 * sz, g, c, "oval", 0.6, 0.25, 0.08, 0.85)
+                    foliage(m, p + (e - p) * 0.9, d * 0.5 + side * s, 0.18 * sz, g, c, "oval", 0.64, 0.25, 0.08)
+                    foliage(m, p + (e - p) * 0.5, d * 0.35 + side * s, 0.14 * sz, g, c, "oval", 0.64, 0.25, 0.08, 0.85)
             else:
-                foliage(m, e, d + [0, -0.55, 0], 0.17 * sz, g, c, "oval", 0.82, 0.25, 0.08)
+                foliage(m, e, d + [0, -0.55, 0], 0.185 * sz, g, c, "oval", 0.86, 0.25, 0.08)
                 for s in (-1, 1):
-                    foliage(m, e, d * 0.25 + side * s + [0, -0.3, 0], 0.145 * sz, g, c, "oval", 0.85, 0.25, 0.08)
+                    foliage(m, e, d * 0.25 + side * s + [0, -0.3, 0], 0.16 * sz, g, c, "oval", 0.88, 0.25, 0.08)
             if kind == "tomato":
                 for q in range(3):      # trusses: ripe at the bottom, green at the top
                     b = np.array([np.interp(0.16 + 0.24 * q, t, st[:, j]) for j in range(3)])
                     s = (-1) ** (q + i)
                     tip = b + [g.normal(0, 0.05), -0.05, 0.15 * s]
-                    limb(m, [b, (b + tip) / 2 + [0, 0.035, 0], tip], 0.004, 0.0025, 3, LEAF, "#647F40")
+                    limb(m, [b, tip], 0.004, 0.0025, 3, LEAF, "#647F40")
                     for v in range(3 - (q > 0)):
                         r = g.uniform(0.028, 0.038)
                         col = (("#B8321F", "#A92B1C"), ("#C8502A", "#B8321F"), ("#8FA03C", "#A3A040"))[q][g.integers(2)]
-                        fruit(m, "tomato", r, tip + [0.038 * (v - 0.8), -0.028 - 0.026 * v, 0.02 * s * (v - 1)], g, col, 8, 0, fine)
+                        fruit(m, "tomato", r, tip + [0.038 * (v - 0.8), -0.028 - 0.026 * v, 0.02 * s * (v - 1)], g, col, 5, 0, fine)
             else:
                 for q in range(6):
                     b = p[g.integers(3, k - 2)]
                     s = g.choice((-1, 1))
                     foliage(m, [b + [0.01, -0.01, 0.02 * s], b + [-0.01, -0.01, 0.024 * s]], (0.05, -1, 0.35 * s), 0.17, g, ("#88A850", "#7FA04A"), "strap", 0.09, 0.05, 0.12, rib=1.15)
     elif kind == "wheat":
-        n = 540
+        n = 500
         i = np.arange(n)
+        big = 1.0
         o = np.column_stack([-L / 2 + 0.06 + (L - 0.12) * ((i * 0.61803) % 1), np.full(n, y - 0.01), -W / 2 + 0.06 + (W - 0.12) * ((i + 0.5) / n)]) + g.normal(0, 0.012, (n, 3)) * [1, 0, 1]
         h = g.uniform(0.66, 0.84, n)
         d = np.column_stack([g.normal(0.05, 0.05, n), np.ones(n), g.normal(0, 0.05, n)])
+        if FAR:         # every other stalk, twice as thick
+            n, i, o, h, d, big = n // 2, i[::2], o[::2], h[::2], d[::2], 1.9
         top = o + d * h[:, None]
         gold = ("#B99B55", "#A98C4A", "#C6AC68", "#A3904E")
-        for f in ((1, 0, 0.2), (0.2, 0, 1)):    # the straw: two crossed slivers, wider at the ground
+        for _ in range(1):          # the straw: one sliver each, turned every way
+            f = np.column_stack([np.cos(i * 2.4), 0 * d[:, 0], np.sin(i * 2.4)])
             sd = np.cross(d, f)
             sd /= np.linalg.norm(sd, axis=1, keepdims=True)
-            P = np.stack([o - sd * 0.0032, o + sd * 0.0032, top + sd * 0.0022, top - sd * 0.0022], 1).reshape(-1, 3)
+            P = np.stack([o - sd * 0.0048 * big, o + sd * 0.0048 * big, top + sd * 0.0034 * big, top - sd * 0.0034 * big], 1).reshape(-1, 3)
             m.add(LEAF, P, np.repeat(np.cross(sd, d) + [0, 0.5, 0], 4, 0), np.zeros((4 * n, 2)), (np.arange(n)[:, None, None] * 4 + np.array([(0, 1, 2), (0, 2, 3)])).reshape(-1, 3),
                   np.clip(np.repeat(_rgb("#B99C58") * g.uniform(0.75, 1.15, (n, 1)), 4, 0) * np.tile([0.5, 0.5, 1.15, 1.15], n)[:, None], 0, 1))
-        ln = g.uniform(0.075, 0.1, n)[:, None]
+        ln = g.uniform(0.105, 0.14, n)[:, None]
         a = d + np.column_stack([g.normal(0.35, 0.2, n), np.zeros(n), g.normal(0, 0.25, n)])     # the ear nods
         a /= np.linalg.norm(a, axis=1, keepdims=True)
         s1 = np.cross(a, [0.3, 0.1, 1.0])
@@ -538,35 +589,36 @@ def crop(m, kind, L, W, y, g, fine=None):
         s2 = np.cross(a, s1)
         ring = [s1 * math.cos(t) + s2 * math.sin(t) for t in (0, 2.094, 4.189)]
         b0 = top - a * 0.006
-        P = np.stack([b0] + [b0 + a * ln * 0.38 + r * 0.0095 for r in ring] + [b0 + a * ln], 1)
+        P = np.stack([b0] + [b0 + a * ln * 0.38 + r * 0.0135 * big for r in ring] + [b0 + a * ln], 1)
         N = np.stack([-a] + ring + [a], 1)
-        T = np.array([(0, 1, 2), (0, 2, 3), (0, 3, 1), (4, 1, 2), (4, 2, 3), (4, 3, 1)])
+        T = np.array([(0, 1, 2), (0, 2, 3), (0, 3, 1), (4, 1, 2), (4, 2, 3), (4, 3, 1)][3 if FAR else 0:])
         col = np.array([_rgb(c) for c in gold])[g.integers(4, size=n)] * g.uniform(0.9, 1.25, (n, 1))
         m.add(LEAF, P.reshape(-1, 3), N.reshape(-1, 3), np.zeros((5 * n, 2)), (np.arange(n)[:, None, None] * 5 + T).reshape(-1, 3), np.clip(np.repeat(col, 5, 0) * np.tile([0.7, 1, 0.78, 0.9, 1.2], n)[:, None], 0, 1))
-        for r in ring[:2]:              # beard
-            foliage(fine, b0 + a * ln * 0.45, a + r * 0.22, 0.09, g, gold, "blade", 0.02, 0.02, 0.04, rib=1)
-        foliage(m, o + d * (h * 0.45)[:, None], d * 0.6 + g.normal(0, 0.55, (n, 3)), 0.27, g, ("#A3904E", "#B09A58", "#8F8A4A"), "blade", 0.055, 0.55)
+        for r in ring[:1]:              # beard
+            foliage(fine, b0 + a * ln * 0.45, a + r * 0.22, 0.12, g, gold, "blade", 0.02, 0.02, 0.04, rib=1)
+        for q, l in ((0.3, 0.34), (0.55, 0.3)):
+            foliage(m, o + d * (h * q)[:, None], d * 0.6 + g.normal(0, 0.5, (n, 3)), l, g, ("#A3904E", "#B09A58", "#8F8A4A"), "blade", 0.075, 0.5)
     elif kind == "berry":
         for r, z in enumerate((-0.27, 0.27)):
             for x in X(13):
                 o = np.array([x + 0.12 * r + g.normal(0, 0.015), y, z + g.normal(0, 0.015)])
-                m.sphere("clay", 0.035, o - [0, 0.008, 0], seg=5, rings=3, squash=0.6, color="#5A4030")
-                n = 11
+                m.lathe("clay", [(0.035, -0.01), (0.02, 0.01), (0, 0.014)], o, seg=5, color="#5A4030")
+                n = 9
                 a, e = np.arange(n) * 2.4 + g.random() * 6, np.linspace(0.4, 1.2, n)
                 d = np.column_stack([np.cos(a) * np.cos(e), np.sin(e), np.sin(a) * np.cos(e)])
                 t = o + d * g.uniform(0.13, 0.19, n)[:, None]
                 stalks(fine, np.tile(o, (n, 1)), t, 0.0035, "#7A8A44")
                 h, s = np.column_stack([np.cos(a), 0 * a + 0.1, np.sin(a)]), np.column_stack([-np.sin(a), 0 * a + 0.12, np.cos(a)])
-                foliage(m, t, h, 0.115, g, GREEN, "oval", 0.85, 0.18, 0.06)
+                foliage(m, t, h, 0.14, g, GREEN, "oval", 0.85, 0.18, 0.06)
                 for k in (-1, 1):
-                    foliage(m, t, h * 0.2 + s * k, 0.1, g, GREEN, "oval", 0.85, 0.18, 0.06)
-                for k in range(4):
+                    foliage(m, t, h * 0.2 + s * k, 0.122, g, GREEN, "oval", 0.85, 0.18, 0.06)
+                for k in range(0 if FAR else 3):
                     b = g.random() * 6.28
                     q = o + np.array([math.cos(b) * 0.2, 0.035, math.sin(b) * 0.2])
                     w = (o + q) / 2 + [0, 0.075, 0]
                     stalks(fine, [o + [0, 0.02, 0], w], [w, q + [0, 0.012, 0]], 0.0028, "#7A8A44")
                     if k:
-                        m.lathe("skin_fruit", [(0, -0.026), (0.011, -0.016), (0.0165, 0.004), (0.01, 0.014), (0, 0.015)], q, rx(g.normal(0, 12)), seg=6, color=("#B5262C", "#A8232A", "#C9604A")[g.integers(3)], crease=85)
+                        m.lathe("skin_fruit", [(0, -0.028), (0.0145, -0.01), (0.0145, 0.009), (0, 0.015)], q, rx(g.normal(0, 12)), seg=4 if FAR else 6, color=("#B5262C", "#A8232A", "#C9604A")[g.integers(3)], crease=85)
                         aa = np.arange(5) * 1.257
                         foliage(fine, np.tile(q + [0, 0.015, 0], (5, 1)), np.column_stack([np.cos(aa), 0 * aa, np.sin(aa)]), 0.018, g, ("#6B8F40",), "blade", 0.5, 0.2)
                     else:
@@ -605,20 +657,20 @@ def clay_pot(m, r=0.09, h=0.16, plant=None, seed=0):
     """Clay pot with a rolled rim and a saucer. plant: None (empty), "herb", "flower" or "fern"."""
     g = np.random.default_rng(seed)
     c = ("#B06A48", "#A86044", "#BA7A56")[seed % 3]
-    m.lathe("clay", [(0, 0), (r * 1.1, 0), (r * 1.25, 0.018), (r * 1.2, 0.02), (r * 1.05, 0.008), (0, 0.008)], seg=20, color=c, crease=50)
-    m.lathe("clay", [(0, 0.008), (r * 0.7, 0.008), (r * 0.95, h * 0.76), (r * 1.06, h * 0.77), (r * 1.1, h * 0.98), (r * 1.04, h), (r * 0.95, h * 0.96), (r * 0.9, h * 0.86)], seg=22, color=c, crease=50)
+    m.lathe("clay", [(0, 0), (r * 1.1, 0), (r * 1.25, 0.018), (r * 1.2, 0.02), (r * 1.05, 0.008), (0, 0.008)], seg=14, color=c, crease=50)
+    m.lathe("clay", [(0, 0.008), (r * 0.7, 0.008), (r * 0.95, h * 0.76), (r * 1.06, h * 0.77), (r * 1.1, h * 0.98), (r * 1.04, h), (r * 0.95, h * 0.96), (r * 0.9, h * 0.86)], seg=16, color=c, crease=50)
     m.lathe("clay", [(r * 0.92, h * 0.87), (r * 0.5, h * 0.9), (0, h * 0.91)], seg=14, color=SOIL, crease=80)
     if plant == "herb":
         n = 60
         a, k = g.random(n) * 6.28, np.sqrt(g.random(n))
-        for i in range(12):
+        for i in range(9):
             b = 2.4 * i
             t = np.array([math.cos(b) * r * 1.1, h + r * g.uniform(1.0, 1.9), math.sin(b) * r * 1.1])
             limb(m, [(t[0] * 0.3, h * 0.88, t[2] * 0.3), t], 0.0025, 0.0015, 3, LEAF, "#6B7A3A")
             f = np.linspace(0.3, 1, 7)[:, None]
             p = np.array([t[0] * 0.3, h * 0.88, t[2] * 0.3]) * (1 - f) + t * f
             aa = np.arange(7) * 2.4
-            foliage(m, p, np.column_stack([np.cos(aa), np.full(7, 0.5), np.sin(aa)]), r * 0.5, g, GREEN, "oval", 0.6, 0.15)
+            foliage(m, p, np.column_stack([np.cos(aa), np.full(7, 0.5), np.sin(aa)]), r * 0.62, g, GREEN, "oval", 0.62, 0.15)
     elif plant == "flower":
         o = [(math.cos(2.4 * i) * r * 0.09 * i ** 0.5 * 2.2, h * 0.88, math.sin(2.4 * i) * r * 0.09 * i ** 0.5 * 2.2) for i in range(9)]
         flowers(m, o, g, (("#D9A53A", "#D8CDBA"), ("#B5503C", "#D8CDBA"), ("#8A5B8E", "#D9A53A"))[seed % 3], r * 1.9, r * 0.36)
@@ -630,9 +682,9 @@ def clay_pot(m, r=0.09, h=0.16, plant=None, seed=0):
 @put
 def goods_jar(m, color, label="", h=0.17, r=0.05, lid="#B58A5C"):
     """Shop jar, light enough for a shelf of them: glossy filling behind glass, cork or tin lid, printed label."""
-    m.lathe("enamel", [(0, 0), (r * 0.92, 0), (r, 0.007), (r, h * 0.78), (r * 0.82, h * 0.9)], seg=12, color=color, crease=50)
-    m.lathe("enamel", [(r * 1.002, h * 0.66), (r * 1.03, h * 0.78), (r * 0.87, h * 0.9), (r * 0.8, h * 0.93)], seg=12, color="#D3DCD8", crease=60)
-    m.lathe("plastic", [(r * 0.84, h * 0.9), (r * 0.88, h * 0.91), (r * 0.88, h * 0.99), (r * 0.8, h), (0, h)], seg=12, color=lid, crease=40)
+    m.lathe("enamel", [(r * 0.94, 0), (r, 0.007), (r, h * 0.78), (r * 0.82, h * 0.9)], seg=10, color=color, crease=50)
+    m.lathe("enamel", [(r * 1.002, h * 0.66), (r * 1.03, h * 0.78), (r * 0.85, h * 0.92)], seg=10, color="#D3DCD8", crease=60)
+    m.lathe("plastic", [(r * 0.84, h * 0.9), (r * 0.88, h * 0.91), (r * 0.88, h), (0, h)], seg=10, color=lid, crease=40)
     w = 0.85
     m.sheet("paper", lambda u, v: ((r + 0.0012) * math.sin((u - 0.5) * 2 * w), h * (0.2 + 0.36 * v), (r + 0.0012) * math.cos((u - 0.5) * 2 * w)), 6, 1, color="#E9E0C9", both=False)
     if label:
@@ -642,8 +694,8 @@ def goods_jar(m, color, label="", h=0.17, r=0.05, lid="#B58A5C"):
 
 @put
 def bottle(m, color="#3E5A34", label="", h=0.27, r=0.036):
-    m.lathe("enamel", [(0, 0), (r * 0.9, 0), (r, 0.006), (r, h * 0.6), (r * 0.75, h * 0.7), (r * 0.36, h * 0.8), (r * 0.34, h * 0.94), (r * 0.42, h * 0.95), (r * 0.42, h * 0.975), (r * 0.3, h * 0.98)], seg=14, color=color, crease=40)
-    m.cyl("plastic", r * 0.29, h * 0.05, (0, h * 0.96, 0), seg=10, color="#A98A62")
+    m.lathe("enamel", [(r * 0.92, 0), (r, 0.006), (r, h * 0.6), (r * 0.75, h * 0.7), (r * 0.36, h * 0.8), (r * 0.34, h * 0.94), (r * 0.42, h * 0.95), (r * 0.42, h * 0.975), (r * 0.29, h * 0.98)], seg=10, color=color, crease=40)
+    m.lathe("plastic", [(r * 0.29, h * 0.97), (r * 0.27, h * 1.01), (0, h * 1.012)], seg=8, color="#A98A62")
     m.sheet("paper", lambda u, v: ((r + 0.001) * math.sin((u - 0.5) * 1.9), h * (0.16 + 0.3 * v), (r + 0.001) * math.cos((u - 0.5) * 1.9)), 6, 1, color="#E4DAC2", both=False)
     if label:
         s = min(0.018, 0.05 / len(label) / 0.5)
@@ -655,7 +707,7 @@ def loaf(m, l=0.24, color="#B07A42"):
     """Round-ended loaf with slashes in the crust."""
     f = lambda u, v: np.array([l / 2 * math.cos(math.pi * u), 0.052 * max(math.sin(math.pi * u), 0) ** 0.55 * (1 + 0.92 * math.sin(math.pi * v)) - 0.006 * (v in (0, 1)),
                                0.058 * max(math.sin(math.pi * u), 0) ** 0.55 * math.cos(math.pi * v)]) * [1, 1 if 0 < v < 1 else 0, 1]
-    m.sheet("paper", f, 14, 8, color=lambda u, v: _rgb(color) * (0.75 + 0.6 * abs(v - 0.5) if int(u * 14) % 3 else 1.55 - abs(v - 0.5) * 1.6), both=False)
+    m.sheet("paper", f, 12, 6, color=lambda u, v: _rgb(color) * (0.75 + 0.6 * abs(v - 0.5) if int(u * 12) % 3 else 1.55 - abs(v - 0.5) * 1.6), both=False)
     for ps in m.parts["paper"][-1:]:
         s = np.einsum("ij,ij->i", ps[1], ps[0] - [0, 0.03, 0]) < 0
         ps[1][s] *= -1
@@ -676,7 +728,7 @@ def sack(m, w=0.4, h=0.5, d=0.28, color="#B59A6E", label="", seed=0, tied=True):
         k = 1 + 0.05 * math.sin(3 * a + q[0] + 4 * u) + 0.12 * math.sin(9 * a + q[1]) * max(0, u - 0.55) * tied
         sq = 1 / max(abs(math.cos(a)) ** 3 + abs(math.sin(a)) ** 3, 0.4) ** 0.33
         return (w / 2 * r * k * sq * math.cos(a), h * y * (1 + 0.02 * math.sin(2 * a + q[2])), -d / 2 * r * k * sq * math.sin(a))
-    m.sheet("linen", fn, n, 24, color=color, both=False)
+    m.sheet("linen", fn, n, 20, color=color, both=False)
     for ps in m.parts["linen"][-1:]:
         s = np.einsum("ij,ij->i", ps[1], (ps[0] - [0, h * 0.45, 0]) * [1, 0.3, 1]) < 0
         ps[1][s] *= -1
@@ -684,7 +736,12 @@ def sack(m, w=0.4, h=0.5, d=0.28, color="#B59A6E", label="", seed=0, tied=True):
         m.lathe("timber_pale", [(0.105 * w, h * 0.905), (0.125 * w, h * 0.92), (0.105 * w, h * 0.935)], seg=12, crease=80)
     if label:
         s = min(h * 0.16, w * 0.62 / len(label) / 0.52)
-        m.text("plastic", label, s, (0, h * 0.36, d / 2 * 1.075 - 0.001), rx(-3), 0.0055, color="#3A4A32")
+        ink = Mesh()
+        print_label(ink, "plastic", label, s, (0, h * 0.36, 0), color="#3A4A32")
+        for ps in ink.parts.values():       # laid on the bulge of the cloth
+            for v, *_r in ps:
+                v[:, 2] = d / 2 * np.interp(v[:, 1] / h, [p[1] for p in prof[:5]], [p[0] for p in prof[:5]]) * 1.05 * (1 - np.abs(np.clip(v[:, 0] / (w / 2 * 1.05), -1, 1)) ** 3) ** 0.333 + 0.003
+        m.merge(ink)
 
 
 @put
@@ -693,10 +750,10 @@ def fruit_crate(m, kinds=("apple",), w=0.6, d=0.4, h=0.2, seed=0, rows=(6, 4), r
     g = np.random.default_rng(seed)
     for s in (-1, 1):
         for y in (0.045, 0.14):
-            m.box("timber_pale", (w, 0.075, 0.01), (0, y, s * (d / 2 - 0.005)), bevel=0.002, color=0.85 + 0.25 * g.random())
-            m.box("timber_pale", (d - 0.022, 0.075, 0.01), (s * (w / 2 - 0.005), y, 0), ry(90), bevel=0.002, color=0.85 + 0.25 * g.random())
+            m.box("timber_pale", (w, 0.075, 0.01), (0, y, s * (d / 2 - 0.005)), bevel=0, color=0.85 + 0.25 * g.random())
+            m.box("timber_pale", (d - 0.022, 0.075, 0.01), (s * (w / 2 - 0.005), y, 0), ry(90), bevel=0, color=0.85 + 0.25 * g.random())
         for e in (-1, 1):
-            stick(m, "timber_pale", (s * (w / 2 - 0.022), 0.0, e * (d / 2 - 0.022)), (s * (w / 2 - 0.022), h + 0.01, e * (d / 2 - 0.022)), 0.022, bevel=0.002, color=0.8)
+            stick(m, "timber_pale", (s * (w / 2 - 0.022), 0.0, e * (d / 2 - 0.022)), (s * (w / 2 - 0.022), h + 0.01, e * (d / 2 - 0.022)), 0.022, bevel=0, color=0.8)
     for i in range(4):
         m.box("timber_pale", (w - 0.02, 0.008, d / 4 - 0.012), (0, 0.012, -d / 2 + d * (i + 0.5) / 4), bevel=0, color=0.8 + 0.2 * g.random())
     m.box("paper", (w - 0.024, 0.004, d - 0.024), (0, h * 0.42, 0), bevel=0, color="#8E9A72")
@@ -706,13 +763,13 @@ def fruit_crate(m, kinds=("apple",), w=0.6, d=0.4, h=0.2, seed=0, rows=(6, 4), r
             k = kinds[(i * len(kinds)) // rows[0]]
             rr = r * g.uniform(0.92, 1.06)
             p = np.array([(-0.5 + (i + 0.5) / rows[0]) * (w - 0.07) + (0.012 if j % 2 else -0.012), h * 0.42 + rr * 0.9, (-0.5 + (j + 0.5) / rows[1]) * (d - 0.06)])
-            fruit(m, k, rr, p, g, None, 9, 0.016 if k in ("apple", "pear") else 0)
+            fruit(m, k, rr, p, g, None, 8, 0.016 if k in ("apple", "pear") else 0, lies=True)
             if g.random() < 0.3:
                 A.append(p + [0, rr * 0.85, 0]), D.append((g.normal(), 0.25, g.normal()))
     for _ in range(rows[0] * rows[1] // 4):     # a few on top, in the hollows
         i, j = g.integers(rows[0] - 1), g.integers(rows[1] - 1)
         k = kinds[(i * len(kinds)) // rows[0]]
-        fruit(m, k, r * 0.98, ((-0.5 + (i + 1) / rows[0]) * (w - 0.07), h * 0.42 + r * 2.15, (-0.5 + (j + 1) / rows[1]) * (d - 0.06)), g, None, 9, 0.016)
+        fruit(m, k, r * 0.98, ((-0.5 + (i + 1) / rows[0]) * (w - 0.07), h * 0.42 + r * 2.15, (-0.5 + (j + 1) / rows[1]) * (d - 0.06)), g, None, 8, 0.016, lies=True)
     if A:
         foliage(m, A, D, 0.06, g, GREEN, "oval", 0.5)
 
@@ -829,7 +886,7 @@ def duvet(m, w, l, drop=0.14, color=CLOTHS[0], fold="#D9D2C2", seed=0, thick=0.0
         y = thick * (1 - 0.5 * (abs(2 * u - 1) ** 6)) + soft if dx == 0 and dz == 0 else 0.012
         out = 0.008 * math.sin(16 * z + q[3]) * (dx < 0)
         return (x + math.copysign(out, x), y + min(dx, dz), z + 0.008 * math.sin(14 * x + q[4]) * (dz < 0))
-    m.sheet("cloth", fn, 16, 16, color=lambda u, v: c1 * (0.92 + 0.12 * math.sin(2 * math.pi * 9 * u) ** 2) if abs(2 * u - 1) < 0.99 else c1 * 0.8, both=False)
+    m.sheet("cloth", fn, 14, 12, color=lambda u, v: c1 * (0.92 + 0.12 * math.sin(2 * math.pi * 9 * u) ** 2) if abs(2 * u - 1) < 0.99 else c1 * 0.8, both=False)
     # the turned-back sheet at the head end: a soft roll across the bed
     m.sheet("linen", lambda u, v: ((a + 0.022) * (2 * u - 1), 0.012 + (thick * 1.15) * math.sin(math.pi * (0.08 + 0.92 * v)) ** 0.6 * (1 - 0.35 * abs(2 * u - 1) ** 6), -0.03 + 0.27 * v), 12, 6, color=fold, both=False)
 
@@ -888,17 +945,17 @@ def rug(m, w, d, color="#A8634A", edge="#D8CDBA", fringe=True, seed=0):
 
     def tone(u, v):
         a, b = min(u, 1 - u) * w, min(v, 1 - v) * d
-        if 0.09 < a < 0.16 or 0.09 < b < 0.13:
+        if 0.09 < a < 0.23 or 0.08 < b < 0.18:
             return c1
         return c0 * (0.88 if int(u * w / 0.22) % 2 else 1.05)
-    nx = max(8, int(w / 0.07))
-    m.sheet("cloth", lambda u, v: ((u - 0.5) * w, 0.011 + 0.0015 * math.sin(9 * u * w + 5 * v * d), (0.5 - v) * d), nx, max(8, int(d / 0.06)), color=tone, both=False)
+    nx = max(8, int(w / 0.11))
+    m.sheet("cloth", lambda u, v: ((u - 0.5) * w, 0.011 + 0.0015 * math.sin(9 * u * w + 5 * v * d), (0.5 - v) * d), nx, max(8, int(d / 0.09)), color=tone, both=False)
     for s in (-1, 1):
         m.box("cloth", (w, 0.011, 0.012), (0, 0.0055, s * d / 2), bevel=0, color=c0 * 0.7)
         m.box("cloth", (0.012, 0.011, d), (s * w / 2, 0.0055, 0), bevel=0, color=c0 * 0.7)
         if fringe:
             g = np.random.default_rng(seed)
-            n = int(d / 0.022)
+            n = int(d / 0.03)
             z = np.linspace(-d / 2 + 0.01, d / 2 - 0.01, n)
             foliage(m, np.column_stack([np.full(n, s * w / 2), np.full(n, 0.008), z]), (s, 0, 0), 0.06, g, (edge,), "blade", 0.16, 0.08, 0.12, mat="cloth", vary=0.08, rib=1)
 
@@ -1018,7 +1075,7 @@ def shelter_screen(m, page_name, size=(0.5, 0.32)):
     m.box("plastic", (w + 0.045, h + 0.045, 0.026), c, q, bevel=0.009, color="#3C4643")
     page(m, page_name, size, c + q @ np.array([0, 0, 0.0165]), q)
     for i in range(3):
-        m.box("black", (w * 0.6, 0.006, 0.002), c + q @ np.array([0, -0.04 + 0.04 * i, -0.0142]), q, bevel=0)
+        m.box("black", (w * 0.6, 0.006, 0.006), c + q @ np.array([0, -0.04 + 0.04 * i, -0.0122]), q, bevel=0)
 
 
 @put
@@ -1044,7 +1101,7 @@ def hand_radio(m, page_name="lantern_radio"):
     m.box("plastic", (0.4, 0.18, 0.006), (0, 0.11, 0.1005), bevel=0.002, color="#2B3330")
     page(m, page_name, (0.17, 0.11), (0.0, 0.13, 0.1065))
     for i in range(7):
-        m.box("black", (0.09, 0.006, 0.003), (-0.145, 0.07 + 0.014 * i, 0.104), bevel=0)
+        m.box("black", (0.09, 0.006, 0.006), (-0.145, 0.07 + 0.014 * i, 0.1025), bevel=0)
     m.cyl("steel_satin", 0.028, 0.018, (0.145, 0.14, 0.103), rx(90), seg=20, bevel=0.003)
     m.box("paper", (0.002, 0.014, 0.001), (0.145, 0.155, 0.1215), bevel=0)
     for i in range(3):
@@ -1083,12 +1140,12 @@ def batten(m, length, hang=0.5, w=0.34, tubes=2, warm="#FFF0D2", every=3.0):
         z = (i - (tubes - 1) / 2) * w * 0.42
         m.rod("lamp_cool", (-length / 2 + 0.05, -0.012, z), (length / 2 - 0.05, -0.012, z), 0.015, seg=8, color=warm)
         for s in (-1, 1):
-            m.box("steel_dark", (0.05, 0.04, 0.045), (s * (length / 2 - 0.03), -0.008, z), bevel=0.004)
+            m.box("steel_dark", (0.05, 0.04, 0.045), (s * (length / 2 - 0.03), -0.008, z), bevel=0)
     n = max(2, round(length / every) + 1)
     for i in range(n):
         x = (-0.5 + i / (n - 1)) * (length - 0.4)
         m.rod("steel_satin", (x, 0.07, 0), (x, hang, 0), 0.005, seg=5)
-        m.box("steel_dark", (0.04, 0.02, 0.06), (x, 0.085, 0), bevel=0.003)
+        m.box("steel_dark", (0.04, 0.02, 0.06), (x, 0.085, 0), bevel=0)
 
 
 @put

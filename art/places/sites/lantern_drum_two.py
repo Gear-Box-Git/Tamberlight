@@ -10,7 +10,7 @@ import numpy as np
 
 from ..kit.mesh import SERIF, Mesh, ry, rz
 from ..kit.place import Place
-from ..kits.lantern import AXIS, BAY, COT_D, CROPS, DOOR, KIT, R, pt, put_bed, put_cottage, put_stall, row_number
+from ..kits.lantern import AXIS, BAY, COT_D, CROPS, DOOR, KIT, R, path_light, pt, put_bed, put_cottage, put_lawn, put_plant, put_stall, row_number
 from ..kits.station import KIT as STATION
 
 HALF, BAYS = 56.0, 14
@@ -72,8 +72,8 @@ def dock(p):
     for x in (-2, 2):
         p.put("st_ceiling", (x, 3.94, -53.1), solid=False)
         for i in range(2):   # lawn on the lobby roof
-            p.put("lg_lawn", (x * 3 - 0.0, 4.27, -48.3 + 4 * i), solid=False)
-            p.put("lg_lawn", (x, 4.27, -48.3 + 4 * i), solid=False)
+            put_lawn(p, (x * 3 - 0.0, 4.27, -48.3 + 4 * i), solid=False)
+            put_lawn(p, (x, 4.27, -48.3 + 4 * i), solid=False)
     p.put("lg_gun_locker", (-7.45, 0, -46.2), 90)
     p.put("lg_shoe_rack", (7.5, 0, -47.6), -90)
     p.put("pr_locker", (7.45, 0, -45.0), -90, tint="#C8D4C4")
@@ -97,6 +97,9 @@ def dock(p):
     # The settler ship's own plate, kept on the far end (data/stories/HISTORY.md)
     s.text("steel_dark", "LANTERN", 0.92, (0, AXIS + 0.1, HALF - 0.122), ry(180), font=SERIF, depth=0.08, track=0.05)
     s.text("steel_dark", "91 YEARS. 3,100 PEOPLE.", 0.36, (0, AXIS - 0.7, HALF - 0.122), ry(180), depth=0.05, track=0.04)
+    s.printed("lantern", "g_walk", at=(2.35, 1.72, -41.997), hold="tape")
+    s.printed("lantern", "g_orange", at=(-2.35, 1.72, -41.997), hold="two")
+    s.printed("lantern", "g_blight", at=(7.747, 1.75, -47.6), rot=ry(-90), hold="four")
     p.own_mesh("dock_signs", s)
     p.point("term_gun_locker", "terminal", (-6.7, 0, -46.2), 1.6, label="Gun locker")
     p.point("term_jobs_lantern", "terminal", (4.4, 0, -44.0), 1.5, label="Job board")
@@ -145,14 +148,14 @@ def pad(p):
     p.put("pr_tool_cart_teal", (-16.6, 0, -63.4), 70)
     p.put("pr_scaffold", (-17.6, 0, -72), 90)
     p.point("term_repair", "terminal", (-15.3, 0, -66), 1.8, label="Repair")
-    for x, z, n in ((9.5, -58.6, "green"), (10.9, -58.7, "green"), (10.2, -60.0, "white"), (12.6, -58.8, "teal")):
-        p.put(f"pr_crate_{n}", (x, 0, z), 4 * x)
-    p.put("pr_crate_white", (10.2, 1.25, -58.65), 12)
+    for x, z, n in ((9.5, -58.6, "green"), (10.95, -58.65, "green"), (10.3, -60.15, "white"), (12.9, -58.8, "teal")):
+        p.put(f"pr_crate_{n}", (x, 0, z), 4 * math.sin(7 * x))
+    p.put("pr_crate_white", (10.2, 1.25, -58.62), 6)
     for s in (-1, 1):
         p.light((14 * s, 8, -58.5), "#FFE2B8", 9.0, 34, spot=62, aim=(-0.25 * s, -0.75, -0.6), shadow=s > 0, far=400)
         p.light((3 * s, 3.4, -58.2), "#FFC98A", 1.6, 9, far=150)
     for s in (-1, 1):        # where the drum's rim comes down to the pad
-        p.collide((2.6, 3.2, 1.6), (15.7 * s, 1.6, -57.0))
+        p.collide((2.6, 3.2, 1.0), (15.64 * s, 1.6, -56.47), ry(-31 * s))
     p.spawn("arrive_1", (3.0, 0, -62.0), yaw=180)
     for i in range(3):
         p.spawn(f"arrive_{i + 2}", (-3.0 + 2.0 * i, 0, -59.0), yaw=180)
@@ -179,6 +182,8 @@ def garden(p):
                 p.put("lg_path_slim", (x * s, 0.004 if x == 11 else 0, z), 90)
         for i in range(7):
             p.put("lg_lamp_post", (2.35 * s, 0, -34 + 13.2 * i))
+    for i in range(7):
+        path_light(p, (0, 0, -34 + 13.2 * i), 1.8, 7.5)
     # crops: eighteen rows, both sides. Row nine is Hana's row for friends
     numbers = Mesh()
     for n in range(ROWS):
@@ -190,7 +195,7 @@ def garden(p):
             numbers.merge(row_number(Mesh(), n + 1, "FOR FRIENDS" if n == 8 else ""), (2.75 * s, 0, z + 0.05), ry(180 + 40 * s))
         if n % 3 == 1:
             for s in (-1, 1):
-                p.put("lg_tree_orange" if (n // 3) % 2 else "lg_tree_apple", (11 * s, 0, z), g.random() * 360, 0.9 + 0.2 * g.random())
+                put_plant(p, "lg_tree_orange" if (n // 3) % 2 else "lg_tree_apple", (10.75 * s, 0, z), g.random() * 360, 0.88 + 0.12 * g.random())
     p.own_mesh("row_numbers", numbers)
     put_stall(p, (-8.4, 0, -37.6), 90)
     p.point("term_shop_lantern", "terminal", (-7.0, 0, -37.6), 1.8, label="The Long Table")
@@ -204,14 +209,14 @@ def garden(p):
     for s in (-1, 1):
         for x in (4, 8):
             for z in (20.5, 24.5, 28.5, 31.0):
-                p.put("lg_lawn", (x * s, 0, z), 90 * int(g.integers(4)))
+                put_lawn(p, (x * s, 0, z), 90 * int(g.integers(4)))
         for x in (11,):
             for z in (20.5, 24.5, 28.5, 31.0):
-                p.put("lg_lawn", (x * s, -0.004, z), 90 * int(g.integers(4)))
+                put_lawn(p, (x * s, -0.004, z), 90 * int(g.integers(4)))
     p.put("lg_pond", (7.4, 0, 26.2))
     for t, x, z, k in (("broad", -7.8, 22.6, 1), ("broad", -9.6, 29.6, 0.9), ("slim", 11.4, 31.2, 1), ("slim", 11.2, 20.6, 0.9),
                        ("slim", 3.4, 31.6, 0.85), ("apple", -4.2, 30.6, 1)):
-        p.put(f"lg_tree_{t}", (x, 0, z), 77 * x, k)
+        put_plant(p, f"lg_tree_{t}", (x, 0, z), 77 * x, k)
     seats = [(7.4, 21.6, 0), (7.4, 30.9, 180), (-4.4, 26.0, 90), (12.0 - 24.9, -10.0, 90), (12.9, -10.0, -90)]
     for i, (x, z, yaw) in enumerate(seats):
         if abs(x) > 12:
@@ -233,7 +238,7 @@ def garden(p):
                      yaw=yaw, radius=1.8)
             p.point(f"bed_cottage_{k}", "bed", at + r @ np.array([-1.3, 0.06, -0.9]), 1.3, label="Sleep")
             p.put("lg_path_slim", at + r @ np.array([-1.2, 0, 4.2]), yaw + 90, (1, 1, 0.8))
-            p.put("lg_hedge", at + r @ np.array([1.3, 0, 3.55]), yaw, (0.85, 0.8, 1))
+            put_plant(p, "lg_hedge", at + r @ np.array([1.3, 0, 3.55]), yaw, (0.85, 0.8, 1))
             p.put("lg_planter", at + r @ np.array([1.4, 0, 2.95]), yaw)
             q = at + r @ np.array([0.0, 2.15, 0])
             p.light(q, "#FFC98A", 1.4, 5.0, far=45)

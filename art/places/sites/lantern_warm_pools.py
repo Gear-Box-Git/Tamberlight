@@ -11,7 +11,7 @@ from ..kit.place import Place
 from ..kits import lantern_domes as ld
 from ..kits import props
 from ..kits import props_lantern as L
-from ..kits.lantern import KIT as GARDEN
+from ..kits.lantern import KIT as GARDEN, path_light
 from ..kits.lantern_domes import CREAM, side
 from ..kits.station import KIT as STATION
 
@@ -60,7 +60,8 @@ def build():
         m.box("concrete", (2 * POOL * t + 0.1, 0.24, 0.4), q @ np.array([0, F + 0.06, POOL]), q, bevel=0.05, color="#E8E2D8")
         m.box("tile_white", (2 * POOL * t, F, 0.1), q @ np.array([0, F / 2, POOL - 0.05]), q, bevel=0, color="#8FB8B4")
         m.box("steel_dark", (2 * (POOL + 0.1) * t, F - 0.31, 0.1), q @ np.array([0, F / 2 - 0.155, POOL + 0.05]), q, bevel=0, skip="+y")
-        m.box("tile_white", (2 * 2.8 * t, 0.35, 0.7), q @ np.array([0, F - 0.77, POOL - 0.4]), q, bevel=0, color="#8FB8B4")
+        a, b = (POOL - 0.75) * t, (POOL - 0.05) * t        # a true wedge, so the bench has no notches at the corners
+        m.prism("tile_white", [(-a, -0.35), (a, -0.35), (b, 0.35), (-b, 0.35)], 0.35, q @ np.array([0, F - 0.945, POOL - 0.4]), q, color="#8FB8B4")
         m.collide((2 * POOL * t, 0.35, 0.8), q @ np.array([0, F - 0.77, POOL - 0.4]), q)
         m.collide((2 * POOL * t, F, 0.1), q @ np.array([0, F / 2 - 0.1, POOL + 0.03]), q)
     ld.disc(m, "tile_white", POOL - 0.05, N, F - 1.25, 0.1, "#7FAFAA")          # a 90 cm soak, seats all round
@@ -156,7 +157,7 @@ def build():
             k = np.maximum(k * np.clip(d2 / 0.42, 0.3, 1)[:, None], s[:, None])
         return L._rgb("#4F7A8C") * (1 - k) + L._rgb("#EEF3F5") * k
     m.merge(Mesh().sphere("enamel", 0.44, seg=72, rings=40).shade(weather), w + [0, 1.5, 0], tilt)
-    m.collide((1.0, 1.9, 1.0), w + [0, 0.95, 0])
+    m.collide((0.8, 1.9, 0.8), w + [0, 0.95, 0])
     p.point("term_weather", "terminal", w + [1.9, 0, 0], 1.7, label="Weather desk")
     # bunks
     b = np.array([-SX, F, 0])
@@ -184,7 +185,7 @@ def build():
     k.box("steel_dark", (3.9, 0.3, PORCH - 0.05), (0, -0.152, 0), bevel=0).collide((3.9, 0.3, PORCH), (0, -0.15, 0))
     k.box("grating", (3.4, 0.022, PORCH - 0.09), (0, 0.004, 0), bevel=0)
     m.merge(k, (0, F, z0 + PORCH / 2))
-    ld.swing(p, "door_outer", (0, F, z0 + PORCH + 0.12), 0, 1.4)
+    ld.swing(p, "door_outer", (0, F, z0 + PORCH + 0.088), 0, 1.4)
     ld.ring_door(p, "door_inner", RP - 0.45, N, 0, F)
     zs = z0 + PORCH
     m.box("steel_dark", (6.4, 0.3, 1.5), (0.9, F - 0.15, zs + 0.75), bevel=0, solid=True)
@@ -205,13 +206,16 @@ def build():
         m.merge(q)
         m.lathe("glass_clear", [(r * 1.0, 0.25), (0, 0.25)], (x, 0, z), seg=56, color="#CDEFEA")
         m.collide((1.5 * r, 0.36, 1.5 * r), (x, 0.18, z))
-    for x, z, h in ((17.5, -5, 3.2), (-19, -8, 2.4), (3, -20, 2.8)):
+    for x, z, h in ((19.5, -9.5, 3.2), (-19, -8, 2.4), (3, -20, 2.8)):
         m.lathe("ceramic_bone", [(h * 0.8, -0.1), (h * 0.55, h * 0.3), (h * 0.3, h * 0.75), (h * 0.22, h), (h * 0.12, h * 0.9), (0, h * 0.4)], (x, 0, z), seg=36, color="#EEF3F5", crease=70)
-        m.collide((h * 0.8, h, h * 0.8), (x, h / 2, z)).collide((h * 1.25, h * 0.35, h * 1.25), (x, h * 0.17, z))
+        m.collide((h * 0.5, h, h * 0.5), (x, h / 2, z)).collide((h * 0.72, h * 0.6, h * 0.72), (x, h * 0.3, z))
+        for a in (0, 45):
+            m.collide((h * 0.95, h * 0.35, h * 0.95), (x, h * 0.17, z), ry(a))
     p.put("lg_path_slim", (0, 0, 17.4))
     p.put("ld_mast", (17, 0, 10), 40)
     for s in (-1, 1):
         p.put("lg_lamp_post", (2.0 * s, 0, 17.2))
+    path_light(p, (0, 0, 17.2), 3.4, 10)
     p.put("lg_fuel_post", (-15.8, 0, PAD_Z), 90)
     p.point("term_fuel", "terminal", (-14.7, 0, PAD_Z), 1.8, label="Fuel pump")
     p.own_mesh("building", m)

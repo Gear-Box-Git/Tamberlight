@@ -2,6 +2,8 @@
 
 Origin in the middle of the hall, ground at y=0. Greenhouses run towards -Z, the pad and yard lie at +Z.
 """
+import math
+
 import numpy as np
 
 from ..kit.mesh import Mesh, rx, ry
@@ -9,7 +11,7 @@ from ..kit.place import Place
 from ..kits import lantern_domes as ld
 from ..kits import props
 from ..kits import props_lantern as L
-from ..kits.lantern import KIT as GARDEN, put_bed
+from ..kits.lantern import KIT as GARDEN, path_light, put_bed, put_plant
 from ..kits.station import KIT as STATION
 
 # Oru, scrub flat in the valley west of Vantry. Ground varies 1.4 m over 50 m.
@@ -42,6 +44,7 @@ def hall(p, m):
         for i in range(29):
             m.box("sign_green", (0.07, 0.07, 4.6), (-HW + 2 * i, WH + 0.85, s * 3.1), q, bevel=0, skip="-y")
         m.box("glass", (2 * HW, 0.05, 1.1), (0, WH + 1.55, s * 0.5), rx(30 * s), bevel=0)
+    m.box("sign_green", (2 * HW + 0.5, 0.035, 0.2), (0, WH + 1.835, 0), bevel=0.01)     # ridge cap over the joint in the glass
     for i in range(15):
         x = -HW + 4 * i
         m.box("timber", (0.16, 0.26, 2 * HD + 0.4), (x, WH - 0.1, 0), bevel=0.02)
@@ -66,6 +69,7 @@ def hall(p, m):
     ld.stove(p, m, (26.9, 0, 2.6), -90, WH + 0.86)
     p.point("bed_1", "bed", (25.5, 0, -2.0), 1.4, label="Sleep")
     p.point("bed_2", "bed", (23.4, 0, -2.3), 1.2, label="Sleep")
+    m.printed("lantern", "g_hands", at=(21.3, 1.62, -HD + 0.002), hold="two")
     # packing line
     for i, x in enumerate((-15.5, -11.5, -2.0, 2.5)):
         for k in range(5):
@@ -92,8 +96,8 @@ def hall(p, m):
                 continue
             L.fruit_crate(m, (x - 0.95 + 0.95 * k, 0.94, -0.32), 4 * k - 4, kinds[(i + k) % 4], 0.62, 0.44, 0.2, 10 * i + k, (8, 5) if kinds[(i + k) % 4] == ("tomato",) else (7, 5), 0.037 if kinds[(i + k) % 4] == ("tomato",) else 0.041)
     for x, z, c in ((-25.6, -2.6, "green"), (-24.2, -2.7, "green"), (-25.5, -1.2, "white"), (-25.4, 2.6, "orange"), (-21.8, 2.7, "green"),
-                    (9.2, 2.8, "green"), (10.6, 2.9, "white")):
-        p.put(f"pr_crate_{c}", (x, 0, z), 3 * x)
+                    (9.1, 3.1, "green"), (10.65, 3.05, "white")):
+        p.put(f"pr_crate_{c}", (x, 0, z), 3 * math.sin(5 * x))
     p.put("pr_crate_green", (-24.9, 1.25, -2.65), 5)
     p.put("lg_potting_bench", (1.5, 0, 3.3), 180)
     p.put("pr_terminal", (-6.0, 0, 3.3), 180)
@@ -122,7 +126,7 @@ def build():
     hall(p, m)
     for i, x in enumerate(TX):
         ld.tunnel(t := Mesh(), TW, TL, 1.5, 3.0, door_a=False, look="glass", bay=3.0)
-        t.box("clay", (TW - 0.1, 0.03, TL), (0, 0.015, 0), bevel=0, skip="-y", color="#6B5846")
+        t.box("clay", (TW, 0.03, TL), (0, 0.015, 0), bevel=0, skip="-y", color="#6B5846")
         t.box("brick", (1.5, 0.03, TL - 0.4), (0, 0.035, 0), bevel=0, skip="-y")
         for s in (-1, 1):
             for k in range(6):
@@ -136,14 +140,16 @@ def build():
                 if tall:
                     put_bed(p, tall, (x + 1.65 * s, 0.03, z), 90)
                 elif k % 2 == (s > 0):
-                    p.put("lg_tree_orange" if s > 0 else "lg_tree_apple", (x + 1.75 * s, 0, z), 50 * k, (0.8, 0.86, 0.8))
-                put_bed(p, low, (x + 3.05 * s, 0.03, z), 90, (1, 0.9, 0.85))
-        for z in (zc - 12, zc + 10):
-            p.light((x, 3.6, z), "#FFF0D2", 2.6, 13, far=130)
+                    put_plant(p, "lg_tree_orange" if s > 0 else "lg_tree_apple", (x + 1.86 * s, 0, z), 50 * k, (0.7, 0.92, 0.7))       # no leaf over the walk
+                put_bed(p, low, (x + 3.05 * s, 0.03, z), 90, (1, 0.9, 0.85), fine=low == "berry" or not tall)
+        for z in (zc - 15.6, zc - 5.2, zc + 5.2, zc + 15.6):       # what the tubes on both sides throw, from the middle of the house
+            p.light((x, 2.5, z), "#FFE6B4", 6.5, 13, far=170)
         p.volume(f"interior_house_{i + 1}", "interior", (x, 2.3, zc), (TW, 4.8, TL))
-        p.probe((x, 2.3, zc), (TW + 0.4, 5, TL), "#B4BBA0", 0.8)
-    ld.swing(p, "door_yard", (-10, 0, HD + 0.65), 0, 1.4)
-    ld.swing(p, "door_bunkroom", (14, 0, HD + 0.65), 0, 1.4)
+        p.probe((x, 2.3, zc), (TW + 0.4, 5, TL), "#C6C79C", 1.8)
+    ld.swing(p, "door_yard", (-10, 0, HD + 0.589), 0, 1.4)
+    ld.swing(p, "door_bunkroom", (14, 0, HD + 0.589), 0, 1.4)
+    for x in (-10, 14):
+        m.box("steel_dark", (2.9, 0.04, 0.4), (x, -0.005, HD + 0.68), bevel=0.004)         # door sill
     ld.sign(m, "LONG ACRE", 0.55, (0, 3.2, HD + 0.528), w=5.4, sub="LANTERN GARDENS")
     for x, z, y in ((-25, 11, 15), (-25.5, 15, 15), (25, -47, 0)):
         p.put("ld_tank", (x, 0, z), y)
@@ -151,10 +157,12 @@ def build():
     p.put("ld_turbine", (-27.5, 0, -46), 25)
     p.put("lg_fuel_post", (15.8, 0, PAD_Z), -90)
     p.point("term_fuel", "terminal", (14.7, 0, PAD_Z), 1.8, label="Fuel pump")
-    for x, c in ((17.5, "green"), (19.0, "orange"), (18.2, "white")):
-        p.put(f"pr_crate_{c}", (x, 0, 12.5 + (x % 1)), 7 * x)
+    for x, z, c in ((21.2, 12.5, "green"), (22.7, 12.7, "orange"), (21.9, 14.1, "white")):
+        p.put(f"pr_crate_{c}", (x, 0, z), 5 * math.sin(5 * x))
     for x in (-14, -6, 6, 10, 18):
         p.put("lg_lamp_post", (x, 0, 8.2))
+    for x in (-10, 8, 18):
+        path_light(p, (x, 0, 8.2))
     p.own_mesh("building", m)
     p.own_mesh("stones", ld.gravel(Mesh(), 110, 170, 8, "#A8714F", lambda x, z: abs(x) > 32 or z > 54 or z < -53), solid=False)
     ld.stand_in(p, "#B98A64", 9)

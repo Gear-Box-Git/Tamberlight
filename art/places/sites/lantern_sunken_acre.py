@@ -11,7 +11,7 @@ from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
 from ..kits import lantern_domes as ld
 from ..kits import props_lantern as L
-from ..kits.lantern import CROPS, KIT as GARDEN, put_bed
+from ..kits.lantern import CROPS, KIT as GARDEN, path_light, put_bed, put_lawn, put_plant
 from ..kits.lantern_domes import BRONZE, CREAM, side
 from ..kits.station import KIT as STATION
 
@@ -95,13 +95,16 @@ def build():
     # airlock porch
     t = ld.tunnel(Mesh(), 5, 6, 1.7, 1.9, look="solid")
     m.merge(t, (0, 0, R + 0.24 + 3))
-    ld.swing(p, "door_outer", (0, 0, R + 6.4), 0, 1.5)
+    ld.swing(p, "door_outer", (0, 0, R + 6.328), 0, 1.5)
     ld.ring_door(p, "door_inner", R - 0.45, N, 0)
+    L.batten(m, (0, 3.5, R + 3.24), 0, 1.8, 0.12, every=1.4)
+    p.light((0, 2.9, R + 3.24), "#FFE9BE", 2.4, 7, far=60)
+    m.printed("lantern", "g_bees", at=(1.78, 1.6, R + 6.058), rot=ry(180), hold="four")
     ld.sign(m, "THE SUNKEN ACRE", 0.4, (0, 3.45, R + 6.34), w=5.0, sub="MIND THE STEPS")
     # the bottom: an old tree, a table, water
-    p.put("lg_tree_broad", (-3.6, 0, -4.4), 15, 1.35)
+    put_plant(p, "lg_tree_broad", (-3.6, 0, -4.4), 15, 1.35)
     for x, z in ((-4, -6), (0, -6), (-4, -2), (0, -2), (4, -6)):
-        p.put("lg_lawn", (x, 0.03, z), 90 * (x % 3))
+        put_lawn(p, (x, 0.03, z), 90 * (x % 3))
     p.put("ld_table", (4.6, 0.03, 1.8), 25)
     L.round_pool(m, (-6.0, 0.03, 4.4), 1.8, 0.5, 0.34, 0.38, seed=3, lilies=7)
     for k in range(4):
@@ -124,8 +127,8 @@ def build():
                 up = WALL + 0.2 + 7.0 * math.sqrt(1 - (r / (R + 0.1)) ** 2)
                 m.rod("steel", c + q @ np.array([x, 0.06, 0]), q @ np.array([x, up, math.sqrt(r * r - x * x)]), 0.009, seg=6, color=BRONZE)
             if r > 12:
-                p.light(c - [0, 0.2, 0], "#FFF0D2", 5.0, 15, spot=75, shadow=i in (3, 7), far=150)
-    p.light((0, 9.0, 0), "#FFF0D2", 5.0, 18, far=150)
+                p.light(c - [0, 0.2, 0], "#FFE9BE", 11.0, 17, spot=78, shadow=i in (3, 7), far=150)
+    p.light((0, 8.6, 0), "#FFE9BE", 12.0, 20, far=150)
     m.box("concrete", (7, 4, 5), (14, -2.02, 48.5), ry(20), bevel=0, skip="-y", color=0.9, solid=True)
     p.put("ld_tank", (14, -0.02, 48.5), 20)
     p.put("lg_fuel_post", (-15.8, 0, PAD_Z), 90)
@@ -133,6 +136,7 @@ def build():
     for x in (-3.2, 3.2):
         for z in (39.5, 43.5):
             p.put("lg_lamp_post", (x, 0, z))
+    path_light(p, (0, 0, 41.5), 3.6, 11)
     p.own_mesh("building", m)
     p.own_mesh("stones", ld.gravel(Mesh(), 110, 150, 15, "#8F8C87", mat="concrete", keep=lambda x, z: math.hypot(x, z) > 46 and math.hypot(x, z - PAD_Z) > 20), solid=False)
     ld.stand_in(p, "#A9A59D", 21, mat="concrete")

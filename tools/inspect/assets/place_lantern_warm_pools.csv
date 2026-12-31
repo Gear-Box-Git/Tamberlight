@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/lantern_warm_pools.glb,38166,4,0,0,0,no,,,,
-building,places/lantern_warm_pools.glb,31854,4,0,0,0,no,,,,
-door_inner,places/lantern_warm_pools.glb,276,0,0,0,0,no,,,,
-door_outer,places/lantern_warm_pools.glb,276,0,0,0,0,no,,,,
+whole place,places/lantern_warm_pools.glb,102500,4,0,0,0,yes,/mnt/project-files/stations/lantern_warm_pools.jpg,night,,
+building,places/lantern_warm_pools.glb,94376,4,0,0,0,yes,/mnt/project-files/stations/lantern_warm_pools.jpg,night,,
+door_inner,places/lantern_warm_pools.glb,1182,0,0,0,0,no,,,,
+door_outer,places/lantern_warm_pools.glb,1182,0,0,0,0,no,,,,
