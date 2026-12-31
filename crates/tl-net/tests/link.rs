@@ -312,13 +312,18 @@ fn speech_goes_only_to_those_who_may_hear_it() {
     let mut mic = voice::Microphone::new(48_000.0).unwrap();
     mic.threshold = 0.0;
     let mut say = |c: &Client| mic.push(&[0.1; voice::FRAME]).iter().for_each(|s| c.say_aloud(s));
-    // Nobody has been said to hear anybody yet.
+    assert_eq!(server.speaking(), (vec![], false));
     say(&clients[0]);
-    std::thread::sleep(Duration::from_millis(100));
+    // The first of it waits until the game has said who hears it.
+    until("someone new speaking", || (server.speaking() == (vec![accounts[0]], true)).then_some(()));
+    assert!(clients[1].poll_voice().is_none());
     server.set_hearing([(accounts[0], (EntityId(40), vec![accounts[1]]))].into());
-    say(&clients[0]);
-    let heard = until("speech", || clients[1].poll_voice());
-    assert_eq!(heard.from, EntityId(40));
+    assert!(!server.speaking().1);
+    for _ in 0..2 {
+        assert_eq!(until("speech", || clients[1].poll_voice()).from, EntityId(40));
+        say(&clients[0]);
+    }
+    until("the last of it", || clients[1].poll_voice());
     say(&clients[1]);
     std::thread::sleep(Duration::from_millis(100));
     assert!(clients.iter_mut().all(|c| c.poll_voice().is_none()));

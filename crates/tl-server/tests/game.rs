@@ -536,6 +536,12 @@ fn a_new_player_delivers_the_first_crate_and_is_paid_even_if_the_server_dies() {
         coast(&mut game, 20);
         let item = ship_of(&game, ANN);
         assert_eq!(game.ship(item).unwrap().1.cargo.mass, 40.0);
+        let (id, _) = the_crate(&game);
+        let straps = |told: Vec<ToClient>| told.into_iter().filter_map(|m| match m {
+            ToClient::Event(GameEvent::CrateStrapped { id, strapped }) => Some((id, strapped)),
+            _ => None,
+        }).next_back();
+        assert_eq!(straps(events(&mut game, ANN)), Some((id, true)));
 
         // Out, across and down.
         let hold = aboard(&game);
@@ -566,6 +572,9 @@ fn a_new_player_delivers_the_first_crate_and_is_paid_even_if_the_server_dies() {
         stand(&mut game, hold, 1.0, -2.05, -1.8);
         let (id, _) = the_crate(&game);
         ask(&mut game, ANN, Action::PickUp { item: id }).unwrap();
+        coast(&mut game, 2);
+        // After a kill she took it out before the first tick, so there was nothing to take back.
+        assert_eq!(straps(events(&mut game, ANN)), (!kills).then_some((id, false)));
         let town = FrameId::Body(body::VANTRY);
         stand(&mut game, town, 71.6, 0.3, 6.0);
         events(&mut game, ANN);
@@ -750,25 +759,26 @@ fn people_hear_those_near_them_whom_they_can_see() {
     let ship = game.ship(item).unwrap().0;
     let wait = |g: &mut Game<MemoryStorage>| (0..10).for_each(|_| g.step(|_, _| Control::None));
     let aboard = Pose { frame: FrameId::Interior(ship), pos: DVec3::new(-1.0, -2.05, -9.0), rot: DQuat::IDENTITY };
+    let nobody = |g: &Game<MemoryStorage>| g.hearing(&[ANN, BOB]).values().all(|(_, to)| to.is_empty());
     ask(&mut game, ANN, Action::LeaveSeat).unwrap();
     ask(&mut game, BOB, Action::LeaveSeat).unwrap();
     wait(&mut game);
-    assert!(game.hearing().is_empty(), "each in their own ship");
+    assert!(nobody(&game), "each in their own ship");
 
     game.move_person(ANN, aboard);
     game.move_person(BOB, Pose { pos: aboard.pos + DVec3::Z * 3.0, ..aboard });
     wait(&mut game);
-    let both = game.hearing();
+    let both = game.hearing(&[ANN, BOB]);
     assert_eq!(both, [(ANN, (ann, vec![BOB])), (BOB, (bob, vec![ANN]))].into());
 
     // Through the shut hull he is as near as before, but out of sight.
     let outside = game.ship(item).unwrap().1.pose;
     game.move_person(BOB, Pose { pos: outside.pos + outside.rot * DVec3::new(-9.2, -4.0, -9.0), ..outside });
     wait(&mut game);
-    assert!(game.hearing().is_empty(), "{:?}", game.hearing());
+    assert!(nobody(&game), "{:?}", game.hearing(&[ANN, BOB]));
 
     game.move_person(BOB, aboard);
     wait(&mut game);
     game.leave(BOB);
-    assert!(game.hearing().is_empty(), "a body whose player has gone hears nothing");
+    assert!(nobody(&game), "a body whose player has gone hears nothing");
 }

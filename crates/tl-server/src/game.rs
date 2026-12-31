@@ -82,6 +82,8 @@ pub struct Game<S> {
     buildings: Vec<EntityId>,
     doors: AllDoors,
     work: Work,
+    /// Crates that players have been told are strapped, in order.
+    strapped: Vec<EntityId>,
     /// The crates no longer match the books, because storage failed. Nobody may move one until they do.
     crates_lost: bool,
     /// The hardest knock each ship has had since crates last felt one, m/s.
@@ -232,6 +234,7 @@ impl<S: Storage> Game<S> {
             buildings: Vec::new(),
             doors: AllDoors::default(),
             work,
+            strapped: Vec::new(),
             crates_lost: false,
             knocks: BTreeMap::new(),
             holds,
@@ -993,6 +996,7 @@ impl<S: Storage> Game<S> {
                 log("reaching a place", e);
             }
         }
+        self.tell_of_straps();
         self.sight = self.list();
         // Spread out, so that players do not all look round on the same tick.
         let looking: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none() && (p.id.0 + tick.0).is_multiple_of(5)).map(|(a, _)| *a).collect();
@@ -1198,6 +1202,20 @@ impl<S: Storage> Game<S> {
         all
     }
 
+    fn tell_of_straps(&mut self) {
+        let mut now: Vec<_> = self.work.crates().filter(|(_, c)| c.strapped).map(|(id, _)| id).collect();
+        now.sort_unstable();
+        if now == self.strapped {
+            return;
+        }
+        let was = std::mem::replace(&mut self.strapped, now);
+        let new: Vec<_> = self.strapped.iter().filter(|id| was.binary_search(id).is_err()).map(|id| (*id, true)).collect();
+        let loose = was.into_iter().filter(|id| self.strapped.binary_search(id).is_err()).map(|id| (id, false));
+        for (id, strapped) in loose.chain(new).collect::<Vec<_>>() {
+            self.send_seen(id, GameEvent::CrateStrapped { id, strapped });
+        }
+    }
+
     /// Tells a player what has come into view and what has gone. Whatever is not in `known` is
     /// never sent, so [`Sight::look`] is the one place that decides what a player may know.
     fn look_around(&mut self, who: AccountId) {
@@ -1239,6 +1257,9 @@ impl<S: Storage> Game<S> {
             } else if let (Some(c), Some(pose)) = (self.work.get(id), self.work.pose(id, &self.near())) {
                 let (item, good) = (c.item, c.good.clone());
                 self.send(who, ToClient::Spawn { id, item: Some(item), kind: EntityKind::Crate { good }, pose });
+                if self.strapped.binary_search(&id).is_ok() {
+                    self.send(who, ToClient::Event(GameEvent::CrateStrapped { id, strapped: true }));
+                }
             }
         }
     }
@@ -1262,19 +1283,29 @@ impl<S: Storage> Game<S> {
         self.people.get(&who).map_or(Vec::new(), |me| self.sight.pick(me.id, &me.known, self.tick))
     }
 
-    /// Who hears whom: for each player with anyone near, what they are in the world and who hears
-    /// them. Both must be able to see each other, so a voice never gives away someone hidden.
-    pub fn hearing(&self) -> HashMap<AccountId, (EntityId, Vec<AccountId>)> {
-        let mut out: HashMap<AccountId, (EntityId, Vec<AccountId>)> = HashMap::new();
+    /// For each of these who are speaking: what they are in the world, and who hears them. Both
+    /// must be able to see each other, so a voice never gives away someone hidden, and a hull
+    /// keeps sound in both ways.
+    pub fn hearing(&self, speaking: &[AccountId]) -> HashMap<AccountId, (EntityId, Vec<AccountId>)> {
+        let here = |a: &AccountId| self.people.get(a).filter(|p| p.gone.is_none());
         let who: HashMap<EntityId, AccountId> = self.people.iter().filter(|(_, p)| p.gone.is_none()).map(|(a, p)| (p.id, *a)).collect();
-        for (listener, me) in self.people.iter().filter(|(_, p)| p.gone.is_none()) {
-            let mut near: Vec<_> = me.known.iter().filter(|id| **id != me.id).filter_map(|id| Some((self.sight.apart(me.id, *id)?, *id, *who.get(id)?)))
-                // Someone in a ship sees the people outside, who do not see them. Its hull keeps sound in both ways.
-                .filter(|(far, _, speaker)| *far < RANGE && self.people[speaker].known.binary_search(&me.id).is_ok())
-                .collect();
+        let mut out: HashMap<_, _> = speaking.iter().filter_map(|a| Some((*a, (here(a)?.id, Vec::new())))).collect();
+        let mut heard: HashMap<AccountId, Vec<(f64, AccountId)>> = HashMap::new();
+        for speaker in out.keys() {
+            let me = &self.people[speaker];
+            for (id, a) in me.known.iter().filter(|id| **id != me.id).filter_map(|id| Some((*id, *who.get(id)?))) {
+                let far = self.sight.apart(me.id, id).unwrap_or(f64::INFINITY);
+                if far < RANGE && self.people[&a].known.binary_search(&me.id).is_ok() {
+                    heard.entry(a).or_default().push((far, *speaker));
+                }
+            }
+        }
+        for (listener, mut near) in heard {
             near.sort_by(|a, b| a.0.total_cmp(&b.0));
-            for (_, id, speaker) in near.into_iter().take(MOST_VOICES) {
-                out.entry(speaker).or_insert_with(|| (id, Vec::new())).1.push(*listener);
+            for (_, speaker) in near.into_iter().take(MOST_VOICES) {
+                if let Some((_, to)) = out.get_mut(&speaker) {
+                    to.push(listener);
+                }
             }
         }
         out
