@@ -13,7 +13,12 @@ tl-net.workspace = true
 tl-world.workspace = true
 
 [dev-dependencies]
+postcard.workspace = true
+quinn.workspace = true
 rand.workspace = true
+rcgen.workspace = true
+rustls.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 tl-foot.workspace = true
 tl-bases.workspace = true
@@ -24,6 +29,7 @@ tl-sim.workspace = true
 tl-social.workspace = true
 tl-store.workspace = true
 tl-systems.workspace = true
+tokio.workspace = true
 
 [[test]]
 name = "delivery"
@@ -72,3 +78,7 @@ path = "../../tests/abuse.rs"
 [[test]]
 name = "previews"
 path = "../../tests/previews.rs"
+
+[[test]]
+name = "nonsense"
+path = "../../tests/nonsense.rs"
