@@ -52,3 +52,9 @@ All designs must be original.
 ## Belly ramps
 A person cannot walk under a hull with 1.2 m of clearance, so a belly ramp only works on ships that stand at least 2.1 m off the ground.
 Lower ships need a side or tail ramp.
+
+## Tern notes
+- **Cargo way in.** The plan said a belly ramp. The hull stands 1.4 m off the ground, so nobody could walk under it. The hold instead has a port side door: it folds down level over the wing root and unfolds two ramp leaves to the ground at 30 degrees.
+- **Hold.** The crate bays are sunk 0.2 m so that two 1.15 m crates stack under the ceiling: 24 crates and a clear aisle.
+- **Lift.** Four clusters of three bells sit in the wing roots behind covers (group `lift`), 7 m ahead of and behind the centre of mass.
+- **Sticks** (`stick_pitch`, `stick_roll`) are centred at 0.5.

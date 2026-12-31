@@ -107,7 +107,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **SHP-005** Ship sizes match the roster. _Accept:_ Bounding length is within 2% of the roster table. (step 6; #ships)
 - [ ] **SHP-006** One Tern takes different work: cargo, medical, escort fits. _Accept:_ Fits change weight, power, drag and rooms; escort is +60% armour, 14% slower turn, 8 crates not 24. (step 3; #fit)
 - [ ] **SHP-007** Fitting screen with part slots showing weight, power, price. _Accept:_ Matches pictured layout; totals equal server values. (step 3; #fit; brief UI)
-- [ ] **SHP-008** **[STEP 1]** Tern interior of two decks. _Accept:_ Upper: suit room, sick bay, washroom, galley, bunks, lobby. Lower: engineer bay, hold, docking lobby. Cockpit forward; all walkable. (step 1; #inside; brief ships)
+- [x] **SHP-008** **[STEP 1]** Tern interior of two decks. _Accept:_ Upper: suit room, sick bay, washroom, galley, bunks, lobby. Lower: engineer bay, hold, docking lobby. Cockpit forward; all walkable. (step 1; #inside; brief ships) Evidence: the walk check in `art/ships/check.py`, run by `python art/ships/build.py tern`
 - [ ] **SHP-009** Interiors carry the maker's character. _Accept:_ Blind reviewer names the maker from interior captures for all seven. (step 6; #inside)
 - [ ] **SHP-010** Makers can be told apart by outline and engine sound. _Accept:_ Silhouette test and blind audio test pass for all seven. (step 6; #ships; #life)
 - [ ] **SHP-011** Plain paint earned, special paint bought, no gameplay effect. _Accept:_ Paint does not change scan, flight or hitbox values. (step 4; S28; brief money)

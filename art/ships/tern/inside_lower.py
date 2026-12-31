@@ -1,0 +1,452 @@
+"""Tern lower deck: engineer's bay, cargo hold, docking lobby with the stair, airlock."""
+import math
+import numpy as np
+from shipkit import Mesh, prims as P, rooms, rot
+from shipkit.mats import BLACK, BRASS, DARK, GREEN, GREY, ORANGE, RED, STEEL, WHITE, YELLOW, pal
+from .dims import CARGO_DOOR, DOOR_H, DOOR_W, HULL, LOW, LOW_TOP, LOWER, SIDE_DOOR, STAIR, STAIR_HOLE, UP, Y
+from . import inside_parts as I
+from .inside_parts import CHROME, COPPER, CREAM, INK, INSET, PANEL, PAPER, PAPER2, WORKTOP, label, wx
+
+Z, TOP = LOW, LOW_TOP
+DOOR_X = .6
+# Two 1.15 m crates need 2.3 m and the deck gives 2.15 m, so the crate bays are sunk 0.2 m into the floor
+CEILING = pal("#A8A59C", .6)
+WELL = dict(s0=15.3, s1=23.1, x=1.10, z=LOW-.2)
+CRATE_X, CRATE_H = 1.74, 1.15
+
+
+def add(k):
+    ship = k.ship
+    R = {n: (a, b) for n, _, a, b in LOWER}
+    k.room("engineer", LOWER[0][1], *R["engineer"], LOW, LOW_TOP, 0, wall="lining", floor="grate")
+    hold_shell(k, *R["hold"])
+    k.room("dockside", LOWER[2][1], *R["dockside"], LOW, LOW_TOP, 0, ceil_hole=STAIR_HOLE)
+    k.room("airlock", LOWER[3][1], *R["airlock"], LOW, LOW_TOP, 0, holes=[SIDE_DOOR], gaps=[(1, *SIDE_DOOR[:2])])
+    rooms.partition(ship, HULL, 11.1, LOW, LOW_TOP)
+    rooms.partition(ship, HULL, 14.7, LOW, LOW_TOP, [dict(name="door_engineer", x=DOOR_X, w=DOOR_W, h=DOOR_H, joins=("engineer", "hold"), stripe=YELLOW, slide=-1)],
+                    mats=("lining", "ribbed"))
+    rooms.partition(ship, HULL, 27.5, LOW, LOW_TOP, [dict(name="door_hold", x=DOOR_X, w=DOOR_W, h=DOOR_H, joins=("hold", "dockside"), stripe=GREEN)],
+                    mats=("ribbed", "lining"))
+    rooms.partition(ship, HULL, 31.0, LOW, LOW_TOP, [dict(name="door_airlock", x=DOOR_X, w=DOOR_W, h=DOOR_H, joins=("dockside", "airlock"), airtight=True, stripe=ORANGE, frame=YELLOW, slide=-1)])
+    rooms.partition(ship, HULL, 33.4, LOW, LOW_TOP)
+    for s, side in ((14.7, -1), (14.7, 1), (27.5, -1), (27.5, 1), (31.0, -1), (31.0, 1)):
+        k.put(I.panel_box(.1, .16, .025, CREAM, ("lightgreen",), 1), DOOR_X+.64, s+side*.05, -.85, 180 if side > 0 else 0)
+    engineer(k)
+    hold(k)
+    dockside(k)
+    airlock(k)
+
+
+# ---------------------------------------------------------------- engineer's bay
+def engineer(k):
+    ship = k.ship
+    s0, s1 = 11.15, 14.65
+    k.strips((.55,), (12.2, 13.7), TOP, .8)
+    k.lamp("engineer", .5, 13.0, -.15, energy=1.0, reach=5, color="#FFE9CC")
+    k.alarm_light(.55, 12.95, TOP, "engineer")
+    # reactor: a banded drum lying along the port side
+    cx, cz, r, a, b = -1.42, -1.12, .72, 11.55, 13.75
+    pr = [(.0, -.10), (.30, -.10), (.34, -.06), (.52, -.03), (r-.05, 0), (r, .05), (r, b-a-.05), (r-.05, b-a), (.52, b-a+.03), (.34, b-a+.06), (.30, b-a+.10), (0, b-a+.10)]
+    mats = [CREAM, CREAM, "bare", CREAM, "darkmetal", "darkmetal", "darkmetal", CREAM, "bare", CREAM, CREAM]
+    m = P.lathe(pr, mats, 40)
+    for i in range(9):
+        z = .12+(b-a-.24)*i/8
+        w = .07 if i % 4 else .10
+        m.join(P.lathe([(r, z-w/2), (r+.035, z-w/2+.012), (r+.035, z+w/2-.012), (r, z+w/2)], "bare" if i % 4 else COPPER, 40))
+    for e in (-.062, b-a+.045):
+        for i in range(10):
+            t = 2*math.pi*i/10
+            m.join(P.cyl(.024, .03, DARK, 6).at(.45*math.cos(t), .45*math.sin(t), e))
+    k.ins.join(m.turned("x", -90).at(cx, Y(a), cz))
+    for s in (12.05, 13.25):                              # cradles
+        k.b(cx-.55, cx+.55, s-.07, s+.07, Z, cz-.52, "darkmetal", .01)
+        k.b(cx+.45, cx+.62, s-.05, s+.05, Z, cz-.2, YELLOW, .01)
+        k.b(cx-.62, cx-.45, s-.05, s+.05, Z, cz-.2, YELLOW, .01)
+    k.solid(-2.5, cx+r+.04, a-.1, b+.1, Z, cz+r, "furniture")
+    k.b(cx+r+.10, cx+r+.14, s0, s1, Z, Z+.05, YELLOW, .004)
+    # clamp with a lever, gauges and state lights on the drum
+    k.b(cx+r-.06, cx+r+.10, 12.62, 12.78, -1.35, -.85, YELLOW, .015)
+    k.b(cx+r+.08, cx+r+.12, 12.66, 12.74, -1.28, -.92, DARK, .008)
+    k.b(cx+r+.10, cx+r+.17, 12.68, 12.72, -.98, -.94, RED, .006)
+    k.put(I.panel_box(.42, .26, .06, GREY, ("lightgreen", "lightgreen", "lightamber"), 3, True), cx+r+.03, 13.25, -.98, 90)
+    k.put(I.label(.34, .16, 3, YELLOW), cx+r+.045, 12.25, -1.05, 90)
+    k.term("reactor", cx+r+.1, 12.7, -1.05, "reactor", (1, 0, 0))
+    # hoses and pipes over it
+    rib = pal("#2C2B2A", .75)
+    k.tube([(cx, 11.75, cz+r-.03), (cx, 11.75, -.17), (-.60, 11.72, -.14), (-.52, 11.45, -.28), (-.52, 11.1, -.28)], .085, rib, 14, .25)
+    for i in range(14):
+        k.ins.join(P.lathe([(.09, -.012), (.097, 0), (.09, .012)], DARK, 14).moved(P.between((cx+.12+.06*i, Y(11.735-.008*i), -.166+.003*i), (cx+.2+.06*i, Y(11.73-.008*i), -.163+.003*i))))
+    k.put(P.cyl(.14, .03, GREY, 20, bevel=.006).turned("x", 90), -.52, 11.15, -.28, 180)
+    k.tube([(-2.05, s0, -.08), (-2.05, s1, -.08)], .075, COPPER, 14)
+    k.tube([(-1.82, s0, -.02), (-1.82, s1, -.02)], .05, RED, 12)
+    k.tube([(-1.12, 13.3, cz+r-.05), (-1.12, 13.3, -.05), (-1.12, 14.0, -.02), (-1.12, s1, -.02)], .06, "bare", 14, .12)
+    k.tube([(-.92, s0, .02), (-.92, s1, .02)], .035, COPPER, 10)
+    k.tube([(-.80, s0, .03), (-.80, s1, .03)], .02, YELLOW, 8)
+    k.tube([(-.73, s0, .03), (-.73, s1, .03)], .02, RED, 8)
+    k.tube([(1.62, s0, -.0), (1.62, s1, -.0)], .06, pal("#A5A29A", .5), 14)
+    k.tube([(1.78, s0, .03), (1.78, s1, .03)], .03, COPPER, 10)
+    for s in (11.6, 12.5, 13.4, 14.3):
+        k.b(-2.2, -.68, s-.02, s+.02, -.0+.055, TOP, STEEL, .004)
+        k.b(1.5, 1.86, s-.02, s+.02, .055, TOP, STEEL, .004)
+        k.b(1.55, 1.69, s-.022, s+.022, -.067, .06, DARK, .004)
+        k.b(-2.13, -1.97, s-.022, s+.022, -.16, .06, DARK, .004)
+    # aft wall: drive pumps feeding the main engines
+    for x, mat in ((-.02, "bare"), (.62, "bare")):
+        k.put(P.lathe([(.0, 0), (.2, 0), (.24, .03), (.24, .20), (.2, .24), (.12, .27), (.12, .32), (.09, .34), (0, .345)], ["darkmetal"]*3+[mat]*2+[COPPER]*3, 28).turned("x", 90), x+.0, 11.42, -.95, 180)
+        k.put(P.cyl(.29, .05, GREY, 28, bevel=.01).turned("x", 90), x, 11.17, -.95, 180)
+        for i in range(8):
+            t = math.pi*i/4
+            k.put(P.cyl(.018, .02, DARK, 6).turned("x", 90), x+.265*math.cos(t), 11.218, -.95+.265*math.sin(t), 180)
+        k.tube([(x, 11.30, -.72), (x, 11.30, -.35), (x+.02, 11.25, TOP)], .055, COPPER, 12, .1)
+        k.tube([(x, 11.30, -1.17), (x, 11.30, -1.6), (x+.25, 11.30, -1.75), (x+.25, 11.3, Z)], .045, STEEL, 12, .1)
+        k.put(I.valve(.1, RED), x+.0, 11.34, -.42, 180)
+    k.put(I.panel_box(.42, .56, .1, GREY, ("lightgreen",)*4, 3, True), 1.25, 11.16, -.72, 180)
+    k.put(I.gauge(.055), 1.14, 11.16, -.32, 180)
+    k.put(I.gauge(.055), 1.30, 11.16, -.32, 180)
+    k.solid(-.32, 1.48, 11.15, 11.5, Z, -.1)
+    k.term("drive", .95, 11.45, -.9, "drive", (0, 1, 0))
+    # frame of the unit rack along the starboard wall
+    X, a, b, c = 1.58, 11.75, 13.0, 14.25
+    for s in (a, b, c):
+        k.b(X, X+.05, s-.025, s+.025, Z, .02, GREY, .008)
+        k.fit(1, X+.04, s-.012, s+.012, Z+.02, .02, PANEL, solid=False)
+    for z in (Z+.06, .0):
+        k.b(X, X+.05, a, c, z-.03, z+.03, GREY, .008)
+    k.on(1, a, c, Z+.05, .0, INSET, .02, INK)
+    k.solid(X, 2.6, a-.03, c+.03, Z, .02)
+    units = [("cooler", "Cooler", -1.72, .5, ("lightgreen",), True), ("shield", "Shield", -1.14, .5, ("lightgreen", "lightamber"), False), ("air", "Air plant", -.55, .54, ("lightgreen", "lightgreen"), True)]
+    for n, _, z, h, li, fins in units:
+        k.b(X+.02, 2.42, a+.03, a+.06, z-h/2-.03, z-h/2, STEEL, 0)
+        k.b(X+.02, 2.42, b-.06, b-.03, z-h/2-.03, z-h/2, STEEL, 0)
+        k.b(X+.02, X+.05, a, b, z-h/2-.045, z-h/2-.012, GREY, .005)
+        sm = (a+b)/2
+        part = ship.part("unit_"+n, (X-.01, Y(sm), z), where="inside")
+        part.join(I.rack_unit(1.10, h, .78, (I.BLUE, GREEN, ORANGE)[units.index((n, _, z, h, li, fins))], li, fins).turned("z", -90))
+        ship.moves(part, "bay_"+n, slide=-.5, axis="x")
+        k.term(n, X, sm, z, n, (-1, 0, 0))
+    # fuses: shelf with eight glass tubes, in front of a dark board
+    fz = -.86
+    k.b(X+.30, X+.34, b+.03, c-.03, fz-.14, -.04, pal("#26282A", .6), .005)
+    k.b(X+.03, X+.36, b+.02, c-.02, fz-.18, fz-.14, STEEL, .005)
+    for i in range(8):
+        s = b+.16+.133*i
+        q = ship.part(f"fuse_{i+1}", (X+.20, Y(s), fz), where="inside")
+        q.join(P.cyl(.031, .03, BRASS, 12, bevel=.004).at(z=0)).join(P.cyl(.031, .03, BRASS, 12, bevel=.004).at(z=.31))
+        q.join(P.cyl(.012, .28, "lightwarm", 8).at(z=.03))
+        q.join(P.lathe([(.028, .03), (.028, .31)], "glassclear", 12))
+        for z in (0, .31):
+            k.b(X+.225, X+.30, s-.02, s+.02, fz+z+.002, fz+z+.028, COPPER, .004)
+        k.b(X+.17, X+.23, s-.034, s+.034, fz-.142, fz-.002, DARK, .006)
+        k.b(X+.288, X+.300, s-.016, s+.016, fz+.44, fz+.46, "lightgreen", 0)
+        k.b(X+.292, X+.300, s-.03, s+.03, fz+.38, fz+.41, PAPER, 0)
+    k.term("fuses", X, 13.62, -.7, "fuses", (-1, 0, 0))
+    # breakers and cables under the fuses
+    for i in range(5):
+        s = b+.15+.235*i
+        k.b(X+.06, X+.42, s-.10, s+.10, -1.50, -1.08, DARK, .012)
+        k.b(X+.05, X+.062, s-.05, s+.05, -1.18, -1.14, ("lightgreen", "lightgreen", "lightamber", "lightgreen", "lightgreen")[i], 0)
+        for j in range(4):
+            k.b(X+.052, X+.062, s-.06, s+.06, -1.28-.03*j, -1.27-.03*j, INK, 0)
+        for j, col in enumerate((RED, YELLOW, BLACK)):
+            q = s-.05+.05*j
+            k.tube([(X+.12, q, -1.49), (X+.09-.02*j, q+.02, -1.72), (X+.2, q+.08*(1-j), -1.9), (X+.36, q+.1, -1.86)], .012, col, 6, .1)
+    k.b(X+.04, X+.5, b+.02, c-.02, -1.53, -1.50, STEEL, .004)
+    # two cabinet doors over the fuses; they fold back clear of the way to the hold
+    w = (c-b-.05)/2
+    for name, s, d in (("hatch_fuses", c-.015, -1), ("hatch_fuses_left", b+.015, 1)):
+        door = ship.part(name, (X-.012, Y(s), 0), where="inside")
+        door.join(P.box(.03, w-.004, 1.06, PANEL, .008, (0, d*w/2, -.57)))
+        door.join(P.box(.012, w*.84, .92, CREAM, .005, (-.02, d*w/2, -.57)))
+        door.join(P.box(.05, .03, .16, RED, .008, (-.04, d*(w-.05), -.6)))
+        for z in (-.2, -.95):
+            door.join(P.box(.05, .05, .1, YELLOW, .006, (-.005, d*.01, z)))
+        door.join(P.box(.008, w*.8, .9, GREY, .003, (.018, d*w/2, -.57)))
+        door.join(I.label(.22, .3, 4, PAPER).turned("z", 90).at(.022, d*w*.5, -.4))
+        if d < 0:
+            door.join(I.label(.3, .4, 4, PAPER2).turned("z", -90).at(-.027, d*w*.5, -.42))
+        else:
+            door.join(I.vent(.3, .3).turned("z", -90).at(-.027, d*w*.5, -.8))
+        ship.moves(door, "hatch_fuses", turn=120*d, axis="z")
+    # extinguisher by the door, warning labels
+    k.b(-.24, 0, 14.60, 14.65, -1.75, -.85, STEEL, .006)
+    for z in (-1.55, -1.3):
+        k.b(-.23, -.01, 14.42, 14.62, z, z+.025, DARK, .003)
+    k.put(P.extinguisher(), -.12, 14.52, -1.72)
+    k.term("extinguisher", -.12, 14.5, -1.4, "extinguisher", (0, -1, 0))
+    k.put(label(.22, .14, 3, RED, WHITE), -.12, 14.645, -.6)
+    k.wall_panels(14.7, False, [(-2.3, -1.2), (-1.2, -.4)], [(Z+.15, -1.2), (-1.2, -.2)])
+    k.put(I.toolbox(RED), -.66, 14.42, Z, 0)
+    k.solid(-.88, -.44, 14.3, 14.55, Z, Z+.2)
+    k.b(-2.2, -.95, 14.05, 14.6, Z, -1.15, PANEL, .01)    # bench with a vice, over drawers
+    k.solid(-2.4, -.95, 14.05, 14.65, Z, -1.12)
+    for i in range(3):
+        k.put(I.front(.40, .26, grip=INK), -1.99+.415*i, 14.05, -1.32)
+        k.put(I.front(.40, .5, grip=INK), -1.99+.415*i, 14.05, -1.72)
+    k.b(-2.3, -.92, 14.02, 14.65, -1.15, -1.10, "wood", .01)
+    k.b(-1.25, -1.05, 14.08, 14.2, -1.10, -.98, STEEL, .012)
+    k.b(-1.25, -1.05, 14.24, 14.32, -1.10, -.98, STEEL, .012)
+    k.b(-2.2, -1.0, 14.62, 14.645, -.85, -.3, GREEN, .004)
+    for i in range(8):                                    # tools on a board
+        x = -2.1+.14*i
+        k.b(x-.012, x+.012, 14.60, 14.622, -.72, -.45, STEEL, .004)
+        k.b(x-.03, x+.03, 14.595, 14.622, -.47, -.42, (RED, STEEL, YELLOW)[i % 3], .006)
+
+
+# ---------------------------------------------------------------- hold
+def hold_shell(k, s0, s1):
+    ship, ins, w = k.ship, k.ins, WELL
+    half = HULL.half_width(20, LOW, 0)
+    for a, b in ((s0, w["s0"]), (w["s1"], s1)):
+        ins.join(rooms.floor(HULL, a, b, LOW, INSET-.03, "deck"))
+        rooms.sheet(ship, (-half, Y(a)), (half, Y(b)), LOW-.06, .12)
+    a, b, x = w["s0"], w["s1"], w["x"]
+    ins.join(rooms.floor(HULL, a, b, LOW, INSET-.03, "deck", xs=(-x, x)))
+    rooms.sheet(ship, (-x, Y(a)), (x, Y(b)), LOW-.06, .12)
+    for sd in (1, -1):
+        ins.join(rooms.floor(HULL, a, b, w["z"], .03, "deck", xs=(x, 3) if sd > 0 else (-3, -x)))
+        lo, hi = sorted((sd*x, sd*half))
+        rooms.sheet(ship, (lo, Y(a)), (hi, Y(b)), w["z"]-.06, .12)
+        k.b(sd*(x-.0), sd*(x+.012), a, b, w["z"], LOW, "darkmetal", 0)
+        for s, f in ((a, 1), (b, -1)):
+            xw = wx(s, LOW)
+            k.b(sd*x, sd*xw, s-.006, s+.006, w["z"]-.0, LOW, "darkmetal", 0)
+        ins.join((lambda m: m if sd > 0 else m.mirrored())(rooms.lining(HULL, a, b, w["z"]-.12, LOW, INSET, "darkmetal", sides=(1,), rows=2)))
+    ins.join(rooms.floor(HULL, s0, s1, LOW_TOP, INSET-.03, CEILING, False))
+    ins.join(rooms.lining(HULL, s0, s1, LOW, LOW_TOP+.1, INSET, "ribbed", holes=[CARGO_DOOR], rows=8))
+    for a, b in ((s0, w["s0"]), (w["s1"], s1)):           # tuck the wall below the floor sheet
+        ins.join(rooms.lining(HULL, a, b, LOW-.1, LOW, INSET, "darkmetal", rows=1))
+    ww = min(wx(s, LOW+.3) for s in (s0, s1))
+    ship.room("hold", LOWER[1][1], (-ww, Y(s0), LOW), (ww, Y(s1), LOW_TOP), 0)
+    k.side_solids(s0, s1, LOW, LOW_TOP, [(-1, *CARGO_DOOR[:2])])
+
+
+def hold(k):
+    ship, w = k.ship, WELL
+    s0, s1 = 14.75, 27.45
+    c0, c1 = CARGO_DOOR[:2]
+    bays = [w["s0"]+1.3*i for i in range(7)]
+    ribs = [14.80]+bays+[24.35, 25.55, 26.35, 27.36]
+    lights = [15.95, 18.55, 21.15, 24.4, 26.4]
+    for s in ribs:
+        for side in (1, -1):
+            if side < 0 and c0-.15 < s < c1+.15:
+                continue
+            k.on(side, s-.055, s+.055, (w["z"] if w["s0"] <= s <= w["s1"] else LOW)+.01, TOP-.005, INSET-.01, .10, pal("#D3CFC6", .5), rows=9, bev=.03)
+        k.b(-2.45, 2.45, s-.05, s+.05, TOP-.042, TOP+.01, pal("#D3CFC6", .5), .015)
+    for side in (1, -1):                                  # door posts, then rails and bolts between ribs
+        spans = [(a+.06, b-.06) for a, b in zip(ribs, ribs[1:])]
+        if side < 0:
+            spans = [(a, b) for a, b in spans if b < c0]+[(24.41, c0-.10)]
+        spans = [(a, b) for a, b in spans if b-a > .15]
+        for z in (LOW+.95, LOW+1.52):
+            for a, b in spans:
+                k.on(side, a, b, z-.05, z+.05, INSET-.005, .05, GREEN, bev=.012, step=.6)
+                for q in ((a+.2, b-.2) if b-a > .8 else ((a+b)/2,)):
+                    x = side*(wx(q, z)-.05)
+                    k.put(P.cyl(.035, .035, DARK, 14, bevel=.006).turned("x", 90), x, q, z, -90*side)
+                    k.put(P.cyl(.02, .05, STEEL, 10).turned("x", 90), x, q, z, -90*side)
+        for a, b in spans:                                # bolts down the edges of each wall sheet
+            for q in (a+.05, b-.05):
+                for z in np.arange(LOW+.2, TOP-.1, .36):
+                    if min(abs(z-LOW-.95), abs(z-LOW-1.52)) > .08:
+                        k.put(P.cyl(.011, .010, STEEL, 6).turned("x", 90), side*(wx(q, z)+.004), q, z, -90*side)
+    # frame round the cargo opening
+    for s in (c0-.09, c1+.09):
+        k.on(-1, s-.075, s+.075, LOW+.01, TOP-.005, INSET-.01, .06, GREEN, rows=8, bev=.012)
+        for i in range(6):
+            z = LOW+.2+.32*i
+            k.on(-1, s-.075, s+.075, z, z+.12, INSET+.048, .006, YELLOW, bev=.001)
+    k.b(-2.60, -2.42, c0-.16, c1+.16, TOP-.075, TOP-.005, GREEN, .01)
+    k.b(-2.46, -2.34, c0, c1, LOW, LOW+.006, YELLOW, 0)
+    k.put(I.panel_box(.2, .34, .08, YELLOW, ("lightgreen", "lightred"), 2), -wx(24.5, -.9)+.05, 24.60, -.86, 90)
+    k.term("cargo_door", -2.45, 24.60, -.86, "cargo_door", (1, 0, 0))
+    # floor: slotted cargo rails and yellow lines beside the aisle, black tie-down strips in the bays
+    for side in (1, -1):
+        x = side*w["x"]
+        k.b(x-side*.13, x, s0, w["s1"]+.05, LOW-.01, LOW+.008, STEEL, .003)
+        k.b(x-side*.19, x-side*.14, s0, s1, LOW-.01, LOW+.004, YELLOW, 0)
+        k.b(x-side*.13, x, w["s1"]+.05, s1, LOW-.01, LOW+.008, STEEL, .003)
+        for s in np.arange(s0+.15, s1-.1, .2):
+            k.b(x-side*.09, x-side*.04, s-.045, s+.045, LOW, LOW+.0095, INK, 0)
+        for i, s in enumerate(bays[:-1]):
+            for dx in (.35, .95):
+                k.b(side*(w["x"]+dx-.035), side*(w["x"]+dx+.035), s+.06, s+1.24, w["z"]-.01, w["z"]+.008, DARK, 0)
+            k.b(side*(w["x"]-.002), side*(w["x"]-.014), s+.5, s+.8, LOW-.09, LOW-.03, YELLOW, 0)
+            for lvl in (0, 1):
+                ship.crate_slot((side*CRATE_X, Y(s+.65), w["z"]+CRATE_H*lvl))
+            k.put(label(.2, .1, 1, YELLOW), side*(wx(s+.65, TOP-.14)-.0), s+.65, TOP-.14, -90*side)
+        for s in (w["s0"], w["s1"]):
+            k.b(side*w["x"], side*(wx(s, LOW)-.01), s-.05, s+.05, LOW-.01, LOW+.006, YELLOW, 0)
+    # ceiling: lights, pipes, cable tray, hoist rail
+    k.strips((-1.0, 1.0), lights, TOP-.045, .7)
+    for i, s in enumerate((16.0, 19.0, 22.0, 25.6)):
+        k.lamp(f"hold_{i+1}", 0, s, -.2, energy=1.15, reach=6.5)
+    k.alarm_light(0, 17.25, TOP-.055, "hold", "y")
+    k.alarm_light(0, 26.95, TOP-.055, None, "y")
+    for x, r, mat in ((-.62, .035, COPPER), (-.53, .025, STEEL), (.62, .035, COPPER), (.53, .025, STEEL), (.46, .018, RED)):
+        k.tube([(x, 14.75, TOP-.09), (x, 27.45, TOP-.09)], r, mat, 10)
+    for s in ribs:
+        k.b(-.68, -.48, s-.03, s+.03, TOP-.13, TOP-.05, DARK, .006)
+        k.b(.42, .68, s-.03, s+.03, TOP-.13, TOP-.05, DARK, .006)
+    for z, wd in ((TOP-.06, .13), (TOP-.15, .13)):
+        k.b(-wd/2, wd/2, 15.0, 26.6, z-.008, z+.008, YELLOW, 0)
+    k.b(-.012, .012, 15.0, 26.6, TOP-.15, TOP-.06, YELLOW, 0)
+    for s in (15.0, 26.6):
+        k.b(-.08, .08, s-.03, s+.03, TOP-.18, TOP-.05, DARK, .008)
+    h = 24.05
+    k.b(-.17, .17, h-.16, h+.16, TOP-.30, TOP-.17, YELLOW, .02)
+    k.b(-.10, .10, h+.14, h+.27, TOP-.28, TOP-.18, DARK, .015)
+    for x in (-.1, .1):
+        k.put(P.cyl(.035, .03, STEEL, 12).turned("y", 90), x-.015, h, TOP-.14)
+    k.put(label(.2, .07, 1), 0, h-.16, TOP-.235)
+    k.rod((0, h, TOP-.30), (0, h, TOP-.38), .012, STEEL)
+    k.put(P.cyl(.05, .05, RED, 12, bevel=.01), 0, h, TOP-.42)
+    k.tube([(0, h, TOP-.42), (.0, h+.045, TOP-.47), (0, h+.02, TOP-.53), (0, h-.04, TOP-.50)], .013, STEEL, 8, .03)
+    # hoist box on a post by the bays
+    x = wx(23.75, -.95)-.04
+    k.put(I.panel_box(.22, .32, .08, YELLOW, ("lightgreen",), 2), x, 23.75, -.86, -90)
+    k.put(label(.22, .08, 1), x+.03, 23.75, -.62, -90)
+    k.term("hoist", 2.4, 23.75, -.86, "hoist", (-1, 0, 0))
+    # loose straps, trolley, extinguisher, net locker in the open end
+    for s, c in ((24.75, YELLOW), (25.0, YELLOW), (25.25, ORANGE)):
+        k.put(I.strap_coil(c), wx(s, -.6)-.06, s, LOW+1.42, -90)
+    k.put(I.trolley(), 2.02, 26.0, LOW, 0)
+    k.solid(1.65, 2.4, 25.35, 26.55, LOW, LOW+.95)
+    k.put(P.crate("#B9A884", .6, .42), 2.02, 26.2, LOW+.245)
+    k.bs(1.75, 2.45, 26.75, 27.32, LOW, LOW+.9, GREEN, .02)
+    k.b(1.72, 2.47, 26.73, 27.34, LOW+.9, LOW+.94, DARK, .008)
+    k.put(I.front(.52, .8, GREEN, "left", YELLOW), 1.75, 27.035, LOW+.45, -90)
+    k.put(I.toolbox(RED), 2.1, 27.0, LOW+.94, 80)
+    k.put(P.extinguisher(), 1.45, 14.86, LOW+.55, 180)
+    k.b(1.37, 1.53, 14.75, 14.79, LOW+.5, LOW+1.1, STEEL, .005)
+    k.put(I.clipboard(), -.35, 27.44, -.85)
+    k.put(label(.5, .3, 4, WHITE), -1.0, 27.44, -.75)
+    k.put(label(.6, .14, 1, GREEN, WHITE), DOOR_X, 14.845, .0-.005+.02, 180)
+    for sgn, s, turn in ((1, 14.755, 180), (-1, 27.445, 0)):
+        for z in (LOW+.95, LOW+1.52):
+            for xa, xb in ((-2.4, -.5), (1.6, 2.4)):
+                k.b(xa, xb, s-.02, s+.02, z-.05, z+.05, GREEN, .01)
+    k.put(I.strap_coil(YELLOW), -1.6, 14.78, LOW+1.45, 180)
+    k.put(I.strap_coil(YELLOW), -1.25, 14.78, LOW+1.45, 180)
+    k.put(I.strap_coil(YELLOW), -1.7, 27.42, LOW+1.45)
+
+
+# ---------------------------------------------------------------- docking lobby
+def dockside(k):
+    ship = k.ship
+    s0, s1 = 27.55, 30.95
+    k.strips((.25, 1.4), (29.2,), TOP, .9)
+    k.lamp("dockside", .6, 29.2, -.2, energy=1.0)
+    k.alarm_light(.6, 30.4, TOP)
+    st = STAIR
+    x, run, rise = (st["x0"]+st["x1"])/2, st["s_foot"]-st["s_top"], UP-LOW
+    k.put(P.steps(rise, run, .92, 10, "grate", YELLOW), x, st["s_foot"], LOW, 180)
+    for i in range(10):
+        k.b(x-.46, x+.46, st["s_foot"]-run*(i)/10-.03, st["s_foot"]-run*i/10+.004, LOW+rise*(i+1)/10-.045, LOW+rise*(i+1)/10+.002, YELLOW, .003)
+    # sloped solid through the tread middles, and one for the rail
+    a, b = st["s_foot"]+.15, st["s_top"]+.05
+    L, ang = math.hypot(a-b, rise), -math.degrees(math.atan2(rise, a-b))
+    n = np.array([0, math.sin(math.radians(-ang)), math.cos(math.radians(ang))])
+    c = np.array([x, Y((a+b)/2), (LOW+UP)/2])
+    ship.solid(tuple(c-n*.06), (1.0, L, .12), rot("x", ang), "ramp")
+    for xr in (st["x1"]+.0, st["x0"]-.04):
+        ship.solid((xr+.02, c[1], c[2]+.50), (.04, L-.25, .62), rot("x", ang), "rail")
+    # cupboards under the stair
+    xi = -st["x1"]+.03
+    k.fit(-1, xi, 27.56, 28.95, LOW, LOW+.98, CREAM)
+    for i in range(3):
+        k.front(-1, xi, 27.57+.46*i, 28.03+.46*i, LOW+.08, LOW+.96, handle="right", mat=GREEN if i == 1 else None)
+    k.fit(-1, xi+.05, 28.95, 29.5, LOW, LOW+.42, CREAM)
+    k.front(-1, xi+.05, 28.96, 29.49, LOW+.06, LOW+.40)
+    k.b(-2.55, -xi, 27.56, 28.97, LOW+.98, LOW+1.01, WORKTOP, .005)
+    k.put(P.crate("#C2622D", .4, .3), -1.6, 27.82, LOW+1.01, 6)
+    # green lockers to starboard, with a bench between them and suit pegs
+    X = 2.0
+    k.fit(1, X, 27.95, 29.55, LOW, .02, CREAM)
+    for i in range(4):
+        k.front(1, X, 27.96+.395*i, 28.355+.395*i, LOW+.1, -.02, mat=pal("#2F6B52", .5), handle="right", grip=STEEL, vent=True)
+        k.put(label(.14, .06, 1), X-.024, 28.157+.395*i, -.25, -90)
+    k.term("lockers_dockside", X, 28.7, -.8, "locker", (-1, 0, 0))
+    k.fit(1, 2.05, 29.6, 30.9, LOW, LOW+.42, CREAM)
+    k.b(2.02, 2.5, 29.6, 30.92, LOW+.42, LOW+.48, "leather", .02)
+    k.front(1, 2.05, 29.61, 30.25, LOW+.05, LOW+.40)
+    k.front(1, 2.05, 30.25, 30.89, LOW+.05, LOW+.40)
+    k.on(1, 29.65, 30.88, -.62, -.50, INSET, .025, "wood")
+    for i, (m, h) in enumerate(((ORANGE, .75), (I.NAVY, .8), (GREEN, .6))):
+        k.put(I.coat(m, h), wx(30, -.6)-.03, 29.9+.36*i, -.52, -90)
+        k.put(P.box(.04, .08, .03, STEEL, .005), wx(30, -.56)-.05, 29.9+.36*i, -.54, -90)
+    k.put(I.boots(), 1.85, 30.5, LOW, -80)
+    k.put(I.helmet(WHITE), 2.25, 29.85, LOW+.48, -70)
+    for side in (1, -1):
+        k.on(side, s0, s1, LOW+.02, LOW+.12, INSET-.004, .02, DARK, bev=.006)
+    k.panels(-1, [27.6, 28.5, 29.4, 30.2, 30.9], [(LOW+.15, -1.15), (-1.15, -.3)], rows=2)
+    k.panels(1, [29.6, 30.25, 30.9], [(-1.5, -.7), (-.48, 0)], rows=2)
+    # forward wall: control panel, warnings
+    k.wall_panels(31.0, False, [(-2.3, -1.3), (-1.3, -.45)], [(LOW+.15, -1.15), (-1.15, -.1)])
+    k.put(I.panel_box(.36, .5, .09, GREY, ("lightgreen", "lightgreen", "lightred"), 3, True), -.42, 30.93, -.8)
+    k.term("dock_panel", -.42, 30.9, -.8, "dock_panel", (0, -1, 0))
+    k.put(label(.36, .1, 1, YELLOW), -.42, 30.93, -.42)
+    k.put(I.label(.4, .28, 4, PAPER), -1.6, 30.92, -.65)
+    k.put(P.extinguisher(), 1.55, 30.83, LOW+.6)
+    k.b(1.47, 1.63, 30.91, 30.95, LOW+.55, LOW+1.15, STEEL, .005)
+    k.wall_panels(27.5, True, [(-.4, .02)], [(LOW+.15, -1.15), (-1.15, -.1)])
+    k.put(I.gauge(.09), -.2, 27.57, -.65, 180)
+    k.put(label(.42, .28, 4, PAPER), 1.62, 27.56, -.7, 180)
+    k.put(P.box(.34, .12, .42, RED, .012, (0, -.06, 0)).join(label(.2, .1, 2).at(0, -.12, .08)), 1.62, 27.56, -1.2, 180)
+    for y, r, mat in ((-.30, .04, COPPER), (-.40, .025, STEEL), (1.92, .05, pal("#A5A29A", .5))):
+        k.tube([(y, 27.55, .02), (y, 30.95, .02)], r, mat, 10)
+    for s in (28.2, 30.2):
+        k.b(-.46, -.24, s-.025, s+.025, .05, TOP, DARK, .005)
+        k.b(-.46, -.24, s-.025, s+.025, -.03, -.005, DARK, .005)
+    k.b(DOOR_X-.45, DOOR_X+.45, 30.62, 30.92, LOW, LOW+.004, YELLOW, 0)
+    for i in range(6):
+        k.ins.join(P.slab([(0, 0), (.07, 0), (.17, .3), (.10, .3)], .004, .006, INK).at(DOOR_X-.43+.15*i-.0, Y(30.62), LOW))
+
+
+# ---------------------------------------------------------------- airlock
+def airlock(k):
+    s0, s1 = 31.05, 33.35
+    k.strips((0,), (32.2,), TOP, 1.1)
+    k.lamp("airlock", 0, 32.2, -.2, energy=.9, reach=5)
+    k.alarm_light(-.8, 32.2, TOP, None, "y")
+    k.put(I.hatch(.5), 0, 33.34, -.98)
+    k.solid(-.7, .7, 33.2, 33.36, LOW, 0)
+    k.b(-.75, .75, 33.0, 33.3, LOW, LOW+.005, YELLOW, 0)
+    k.term("dock_hatch", 0, 33.2, -1.0, "dock_hatch", (0, -1, 0))
+    d0, d1 = SIDE_DOOR[:2]
+    for s in (d0-.07, d1+.07):                            # frame round the outer door
+        k.on(1, s-.055, s+.055, LOW+.01, TOP-.01, INSET-.01, .05, YELLOW, rows=8, bev=.012)
+    k.on(1, d0-.12, d1+.12, -.045, TOP-.012, INSET-.01, .05, YELLOW, bev=.01)
+    k.b(2.0, 2.44, d0, d1, LOW, LOW+.005, YELLOW, 0)
+    for i in range(6):
+        k.b(2.0, 2.44, d0+.04+.165*i, d0+.12+.165*i, LOW+.005, LOW+.007, INK, 0)
+    k.put(I.panel_box(.24, .42, .09, GREY, ("lightgreen", "lightred"), 2, True), wx(33.05, -.85)-.02, 33.05, -.85, -90)
+    k.term("airlock", 2.3, 33.0, -.85, "airlock", (-1, 0, 0))
+    k.put(I.lift_handle(.5), wx(31.38, -.95)-.0, 31.38, -.95, -90)
+    # port wall: suit hooks over a bench, bottles
+    k.fit(-1, 2.0, 31.3, 32.75, LOW, LOW+.42, CREAM)
+    for i in range(3):
+        k.front(-1, 2.0, 31.31+.477*i, 31.787+.477*i, LOW+.05, LOW+.40, grip=INK)
+    k.b(-2.48, -1.97, 31.28, 32.77, LOW+.42, LOW+.47, "leather", .018)
+    k.panels(-1, [31.1, 31.7, 32.3, 32.9, 33.3], [(LOW+.52, -.85), (-.68, .05)], rows=2)
+    k.on(-1, 31.1, 33.3, -.83, -.70, INSET, .03, GREEN)
+    for i in range(5):
+        s = 31.4+.3*i
+        x = -(wx(s, -.76)-.03)
+        k.put(P.tube([(0, 0, 0), (0, -.07, 0), (0, -.09, .05)], .01, STEEL, 8, .03).join(P.box(.05, .012, .07, STEEL, .003, (0, -.006, 0))), x, s, -.77, 90)
+    k.put(I.coat(pal("#D9D3C4", .9), .72), -(wx(31.7, -.76)-.06), 31.72, -.76, 90)
+    k.put(I.strap_coil(ORANGE), -(wx(32.6, -.76)-.04), 32.6, -.80, 90)
+    k.put(I.helmet(ORANGE), -2.2, 31.55, LOW+.47, 75)
+    k.put(I.boots(), -1.78, 32.45, LOW, 85)
+    for i in range(2):
+        s = 32.95+.21*i
+        k.put(I.bottle(.085, .95, (GREEN, WHITE)[i]), -2.22, s, LOW+.02)
+    k.b(-2.4, -2.1, 32.84, 33.27, LOW+.6, LOW+.63, STEEL, .004)
+    k.solid(-2.5, -2.1, 32.82, 33.3, LOW, LOW+1.0)
+    k.tube([(-2.22, 32.95, LOW+1.02), (-2.22, 32.95, -.3), (-1.2, 33.3, -.2), (-.4, 33.3, -.16)], .016, COPPER, 8, .15)
+    k.wall_panels(31.0, True, [(-2.2, -1.2), (-1.2, -.45)], [(LOW+.15, -1.15), (-1.15, -.1)])
+    k.wall_panels(33.4, False, [(-2.0, -.75), (.75, 2.0)], [(LOW+.15, -1.15), (-1.15, -.1)])
+    k.put(label(.42, .26, 4, PAPER), 1.35, 33.33, -.65)
+    k.put(I.gauge(.09), 1.2, 33.33, -1.0)
+    k.put(I.gauge(.06), 1.42, 33.33, -1.0)
+    k.on(-1, s0, s1, LOW+.02, LOW+.12, INSET-.004, .02, DARK, bev=.006)
