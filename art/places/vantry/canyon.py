@@ -252,7 +252,7 @@ def city(p):
                 if side > 0 and t == 2 and abs(z) < 125:
                     continue
                 p.put("cy_cliff_" + "abc"[g.integers(3)], (float(centre(z)) + side * d0, float(ground(d0)), z), yaw=facing(side, z),
-                      scale=(1, (h - 9 if side > 0 and t == 1 and abs(z) < 120 else h) / 62, (d1 - d0) / 15), tint=(0.86 + 0.14 * g.random(),) * 3, solid=False)
+                      scale=(1, (h - 9 if side > 0 and t == 1 and abs(z) < 175 else h) / 62, (d1 - d0) / 15), tint=(0.86 + 0.14 * g.random(),) * 3, solid=False)
         for i in range(14):
             z = -1000 + 150 * i + 20 * g.random()
             t = int(g.integers(0, 4))
