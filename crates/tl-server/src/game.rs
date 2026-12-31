@@ -213,6 +213,8 @@ struct Person {
     astray: Option<Tick>,
     /// Flying home, since when.
     homing: Option<Tick>,
+    /// Flying home and in an open doorway already, since when.
+    at_door: Option<Tick>,
     /// On foot at Vantry, up at the port or not yet landed after leaving it.
     at_vantry: bool,
     /// The head of the tool in their hand, and whether it is working.
@@ -272,6 +274,10 @@ impl Ship {
     /// Whether an outer door leads somewhere: the ground, or a station when it is on a port.
     fn may_open(&self, door: &str) -> bool {
         self.state.on_ground() || self.port().is_some_and(|m| m.door == door)
+    }
+    /// Whether a door to the outside is not quite shut.
+    fn way_open(&self) -> bool {
+        cabin(&self.model).is_some_and(|c| self.doors.not_shut().any(|(n, _)| c.door(n).is_some_and(|d| d.is_outer())))
     }
     fn port(&self) -> Option<Mated> {
         mated(&self.model, &self.state.pose).filter(|_| self.state.held)
@@ -1092,7 +1098,7 @@ impl<S: Storage> Game<S> {
                     (standing(&middle), Some(Seat { ship, name: PILOT.into() }))
                 }
             };
-            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), detail: 0.0, job_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), astray: None, homing: None, tool: None, outside: Outside::Safe };
+            let person = Person { id, name: name.into(), foot, seat: None, back: None, gone: None, known: Vec::new(), detail: 0.0, job_calls: Vec::new(), fell_from: None, at_vantry: false, suit: self.saved_suit(who), astray: None, homing: None, at_door: None, tool: None, outside: Outside::Safe };
             self.people.insert(who, person);
             if let Some(seat) = seat {
                 // Taken by someone else: stay standing beside it.
@@ -2189,18 +2195,24 @@ impl<S: Storage> Game<S> {
             }
         }
         let (mut knocks, mut news) = (Vec::new(), Vec::new());
+        let left: HashSet<_> = self.people.values().filter_map(|p| if let FrameId::Beside(ship) = p.foot.frame { Some(ship) } else { None }).collect();
         for (id, s) in &mut self.ships {
             if !flown.contains(id) {
                 s.levers = coasting(&s.levers);
+            }
+            // With nobody at the controls she does not steady herself away from people outside, or on their way.
+            let mut levers = s.levers;
+            if !flown.contains(id) && (left.contains(id) || s.way_open()) && self.world.sample(&s.state.pose, tick).gravity.length() < 0.35 {
+                levers.assists.hold_velocity = false;
             }
             if let Some(c) = &self.combat {
                 c.before_flight(*id, &mut s.state);
             }
             let (vel, hull) = (s.state.vel.linear, s.state.hull);
             let spec = &self.specs[&s.model];
-            match self.wicks.as_mut().and_then(|w| w.step(*id, &mut s.state, &s.levers, spec, &self.world, &self.doors, tick)) {
+            match self.wicks.as_mut().and_then(|w| w.step(*id, &mut s.state, &levers, spec, &self.world, &self.doors, tick)) {
                 Some(event) => news.extend(event.map(|e| (*id, e))),
-                None => step_ship(&mut s.state, &s.levers, spec, &self.world, &self.doors, tick),
+                None => step_ship(&mut s.state, &levers, spec, &self.world, &self.doors, tick),
             }
             // Landings are felt on touching down.
             if s.state.hull < hull && !s.state.on_ground() {
@@ -2221,6 +2233,7 @@ impl<S: Storage> Game<S> {
             self.wick_news(id, event);
         }
         self.move_doors();
+        self.let_home();
         self.move_ship_doors();
         self.step_backs(&walks);
         self.limit_people(&mut walks);
