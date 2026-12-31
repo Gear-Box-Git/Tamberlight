@@ -85,6 +85,7 @@ def shell(p, g):
     m.box("steel_dark", (2 * X, 17.5, 0.05), (0, 8.75, Z + 0.1), bevel=0)
     for s in (-1, 1):
         m.slab("steel_dark", *sorted((s * DOOR_W, s * X)), 0, 17.5, -Z - 0.13, -Z - 0.07, bevel=0)
+        m.slab("steel_dark", *sorted((s * (X + 0.02), s * (X + 0.07))), 0, 17.5, -35.2, -Z + 0.3, bevel=0)  # the end of the door pocket, and the back of the corner
     # the painted dado runs on past the flat's door and under its window
     for z0, z1 in ((13.0, 13.805), (15.445, 16.25), (19.5, 26.0)):
         m.slab("blue_grey", X - 0.004, X, 0, 0.88 if z0 > 19 else 0.98, z0, z1, bevel=0, color=0.95)
@@ -188,6 +189,7 @@ def markings(p):
     for s in (-1, 1):
         m.slab("yellow", *sorted((s * DOOR_W, s * (DOOR_W + 0.75))), 0, DOOR_H + 0.75, -Z - 0.5, -Z + 0.3, bevel=0.03)
         p.collide((0.75, DOOR_H, 0.8), (s * (DOOR_W + 0.375), DOOR_H / 2, -Z - 0.1))
+        p.collide((1.2, DOOR_H + 1.35, 0.8), (s * (DOOR_W + 0.6), DOOR_H / 2 + 0.475, -35.9))  # the orange jamb outside
         for y in (3.2, 6.5):
             m.box("yellow", (0.3, 0.3, 0.7), (s * (DOOR_W + 0.95), y, -Z + 0.1), bevel=0.02)
         m.cyl("steel_dark", 0.14, 0.12, (s * (DOOR_W + 0.35), DOOR_H + 0.75, -Z), seg=12)
@@ -238,6 +240,13 @@ def hull(p, g):
         gaps = ((-0.6, 7.1, -2, 9.9), (12.8, 27.8, -2, 3.9)) if s > 0 else ()  # where the blocks stand
         def clear(z, y):
             return not any(a - 0.5 < z < b + 0.5 and c < y < d for a, b, c, d in gaps)
+        def runs(z, y, size=8.0):
+            """The stretches of a trim along the side that stay clear of the blocks: the flat and the lift are rooms behind it."""
+            spans = [(z - size / 2, z + size / 2)]
+            for a, b, c, d in gaps:
+                if c < y < d:
+                    spans = [t for lo, hi in spans for t in ((lo, min(hi, a)), (max(lo, b), hi)) if t[1] - t[0] > 0.05]
+            return [((lo + hi) / 2, hi - lo) for lo, hi in spans]
         for i, z in enumerate(fz):
             hw.frame(m, (x, y0 if clear(z, 0) else 4.0 if clear(z, 5) else 10.0, z), (x, y1, z), out)
             if i % 2 == 0 and clear(z, 12):
@@ -245,11 +254,11 @@ def hull(p, g):
         for i in range(8):
             z, w = (fz[i] + fz[i + 1]) / 2, 8.63 - 1.0
             for y in (6.7, 12.7):  # stringers
-                if clear(z, y):
-                    m.box("hull_grey", (0.3, 0.34, 8.0), (x + 0.12 * s, y, z), bevel=0.04)
-            if clear(z, 0):
-                m.box("hull_dark", (0.5, 2.3, 8.0), (x + 0.2 * s, -0.4, z), bevel=0.06)
-                m.box("hull_orange", (0.02, 0.22, 8.0), (x + 0.455 * s, 0.35, z), bevel=0)
+                for c, size in runs(z, y):
+                    m.box("hull_grey", (0.3, 0.34, size), (x + 0.12 * s, y, c), bevel=0.04)
+            for c, size in runs(z, 0):
+                m.box("hull_dark", (0.5, 2.3, size), (x + 0.17 * s, -0.4, c), bevel=0.06)
+                m.box("hull_orange", (0.02, 0.22, size), (x + 0.425 * s, 0.35, c), bevel=0)
             for t, (a, b) in enumerate(tiers):
                 kind = plan[s][t].split()[i]
                 if kind == "sign":
@@ -293,7 +302,7 @@ def hull(p, g):
             m.box("hull_grey", (48, 0.9, 0.9), (0, y, z), bevel=0.2)
     # the front: a deep door surround, wide jambs with a number, a ladder and lamps, a lit name over the door
     w, h = DOOR_W, DOOR_H + 0.2
-    m.slab("steel_dark", -w, w, h, 17.4, -35.2, -33.0, bevel=0)
+    m.slab("steel_dark", -w, w, h + 0.01, 17.4, -35.2, -33.0, bevel=0)
     m.slab("hull_white", -23.6, 23.6, h + 0.95, y1 - 0.4, -35.85, -35.2, bevel=0)
     back = ry(180)
     for sx in (-1, 1):
@@ -334,10 +343,10 @@ def hull(p, g):
     # lift shaft on the +X side: skin, corner posts, a goods hatch to dock at, its number
     lx, ly0, ly1, a, b = LX1 + 0.8, -1.6, 9.9, LZ0 - 1, LZ1 + 1
     m.slab("hull_white", LX1 + 0.3, lx, ly0, ly1, a, b, bevel=0)
-    m.slab("hull_grey", 23.5, lx, 9.2, ly1, a, b, bevel=0)
+    m.slab("hull_grey", 23.5, lx + 0.02, 9.2, ly1 + 0.02, a - 0.02, b + 0.02, bevel=0)  # the grey bands lie on the white skin
     m.slab("hull_white", 23.5, lx, ly0, 9.4, a, a + 0.5, bevel=0)
     m.slab("hull_white", 23.5, lx, ly0, 9.4, b - 0.5, b, bevel=0)
-    m.slab("hull_grey", 23.5, lx, ly0, -1.0, a, b, bevel=0)
+    m.slab("hull_grey", 23.5, lx + 0.02, ly0 - 0.02, -1.0, a - 0.02, b + 0.02, bevel=0)
     for z, o in ((a, -1), (b, 1)):
         m.box("hull_grey", (0.7, ly1 - ly0 + 0.5, 0.7), (lx - 0.1, (ly0 + ly1) / 2, z), bevel=0.12)
         hw.pipes(low, (26.6, 7.4, z), ry(90 - 90 * o), 5.0, 3, 2 + o)
