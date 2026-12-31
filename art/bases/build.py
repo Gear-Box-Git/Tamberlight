@@ -611,7 +611,7 @@ def generator(m, lit):
     m.box("steel_dark", (0.03, 1.5, 0.8), (2.01, 1.0, -0.8), bevel=0.01)
     fan = np.array([0.9, 2.05, 0.9])
     m.lathe("steel_dark", [(0.68, 0), (0.68, 0.24), (0.58, 0.24), (0.55, 0.02)], fan, seg=24)
-    m.cyl("black", 0.56, 0.03, fan, seg=24)
+    m.cyl("steel_dark", 0.56, 0.03, fan, seg=24, color=0.3)
     m.cyl("steel_dark", 0.13, 0.17, fan, seg=12, bevel=0.03)
     for k in range(7):
         q = ry(360 / 7 * k)
@@ -624,8 +624,8 @@ def generator(m, lit):
     top = np.array([0.9, 2.05, -0.9])
     m.lathe("steel_dark", [(0.42, 0), (0.42, 0.06), (0.3, 0.16), (0.24, 0.16)], top, seg=16)
     m.lathe("steel", [(0.24, 0), (0.24, 1.3)], top, seg=16, color=(0.6, 0.45, 0.36))
-    m.lathe("rust", [(0.24, 1.3), (0.27, 1.3), (0.27, 1.48), (0.21, 1.48)], top, seg=16)
-    m.lathe("black", [(0.21, 1.48), (0.21, 0.9), (0, 0.9)], top, seg=16)
+    m.lathe("steel", [(0.24, 1.3), (0.27, 1.3), (0.27, 1.48), (0.21, 1.48)], top, seg=16, color=(0.42, 0.24, 0.16))
+    m.lathe("steel_dark", [(0.21, 1.48), (0.21, 0.9), (0, 0.9)], top, seg=16, color=0.3)
     # Lifting eyes, seams down the sides and a control panel on the end.
     for x in (0.05, 1.75):
         for z in (-1.3, 1.7):
@@ -636,8 +636,8 @@ def generator(m, lit):
         m.box("steel_dark", (0.9, 0.9, 0.03), (0.6, 1.05, z), bevel=0)
         for i in range(6):
             m.box("steel", (0.8, 0.04, 0.05), (0.6, 0.72 + 0.13 * i, z), bevel=0)
-        m.box("blue_grey", (0.5, 0.7, 0.08), (1.55, 1.2, z), bevel=0.02)
-        m.box("black", (0.3, 0.16, 0.1), (1.55, 1.38, z), bevel=0)
+        m.box("steel", (0.5, 0.7, 0.08), (1.55, 1.2, z), bevel=0.02, color=(0.5, 0.58, 0.66))
+        m.box("steel_dark", (0.3, 0.16, 0.1), (1.55, 1.38, z), bevel=0, color=0.3)
     m.lathe("wall_panel", [(0, -1.7), (0.45, -1.6), (0.62, -1.4), (0.62, 1.4), (0.45, 1.6), (0, 1.7)], (-1.4, 0.95, 0.2), rx(90), seg=24, color=TAN)
     for z in (-0.8, 1.2):
         m.box("steel_dark", (1.1, 0.5, 0.14), (-1.4, 0.25, z), bevel=0.01)
@@ -655,8 +655,8 @@ def gen_stack(m):
     """One more stack for a generator's roof, with its base at y=0."""
     m.lathe("steel_dark", [(0.34, 0), (0.34, 0.12), (0.26, 0.12)], seg=16)
     m.lathe("steel", [(0.22, 0), (0.22, 1.05)], seg=16, color=(0.6, 0.45, 0.36))
-    m.lathe("rust", [(0.22, 1.05), (0.25, 1.05), (0.25, 1.21), (0.19, 1.21)], seg=16)
-    m.lathe("black", [(0.19, 1.21), (0.19, 0.7), (0, 0.7)], seg=16)
+    m.lathe("steel", [(0.22, 1.05), (0.25, 1.05), (0.25, 1.21), (0.19, 1.21)], seg=16, color=(0.42, 0.24, 0.16))
+    m.lathe("steel_dark", [(0.19, 1.21), (0.19, 0.7), (0, 0.7)], seg=16, color=0.3)
 
 
 @piece()
