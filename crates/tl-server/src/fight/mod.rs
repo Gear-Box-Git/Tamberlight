@@ -34,7 +34,7 @@ use tl_core::{
     person::{Limb, Outside, PersonOwn},
     AccountId, EntityId, FrameId, ItemId, Pose, Tick, TxId, TICK_DT, TICK_HZ,
 };
-use tl_foot::{load_scale, FootInput, FootState};
+use tl_foot::{FootInput, FootState};
 use tl_gear::{
     armour::{Blow, BodyPart, Harm, PieceSlot, Side as PlateSide, Spot},
     catalogue::{Catalogue, Energy, Kind},
@@ -160,6 +160,21 @@ struct Noise {
     reach: f64,
 }
 
+/// An animal as a bullet finds it.
+pub(crate) struct Beast {
+    pub id: EntityId,
+    pub pose: Pose,
+    pub shape: &'static [(DVec3, DVec3, f64)],
+}
+
+/// Harm done to an animal, and where from in the frame it is in.
+pub(crate) struct Wound {
+    pub on: EntityId,
+    pub by: EntityId,
+    pub damage: f64,
+    pub from: DVec3,
+}
+
 struct Smoke {
     frame: FrameId,
     pos: DVec3,
@@ -203,6 +218,9 @@ pub struct Fight {
     rng: StdRng,
     say: Vec<Say>,
     moves: Vec<(AccountId, Pose)>,
+    /// Animals that a shot could meet, set by the game before each tick, and what met them.
+    pub(crate) beasts: Vec<Beast>,
+    pub(crate) wounds: Vec<Wound>,
 }
 
 fn limb(part: BodyPart) -> Limb {
@@ -285,6 +303,8 @@ impl Fight {
             alarm: BTreeMap::new(),
             rng: StdRng::seed_from_u64(h.tick().0),
             say: Vec::new(),
+            beasts: Vec::new(),
+            wounds: Vec::new(),
             moves: Vec::new(),
         };
         for (_, row) in rows {
@@ -346,7 +366,7 @@ impl Fight {
     /// Before anyone moves: takes note of where a player is and what they do, holds back what their
     /// injuries do not allow, and returns the share of walking speed they have left.
     #[allow(clippy::too_many_arguments)] // one call a tick, with what only the game knows
-    pub fn before(&mut self, who: AccountId, foot: &FootState, seated: bool, online: bool, carried_kg: f64, input: Option<&mut FootInput>, now: Tick) -> f64 {
+    pub fn before(&mut self, who: AccountId, foot: &FootState, seated: bool, online: bool, input: Option<&mut FootInput>, now: Tick) -> f64 {
         let Some(f) = self.fighters.get_mut(&who) else { return foot.speed_scale };
         (f.seated, f.online) = (seated, online);
         if input.as_ref().is_some_and(|i| i.jump || i.move_dir.length() > 0.3) {
@@ -367,7 +387,7 @@ impl Fight {
             return 0.0;
         }
         let load = f.kit.worn.totals(&self.cat.armour, f.kit.load_kg(&self.cat) + f.ore as f64 / 1000.0);
-        load_scale(carried_kg) * s.speed * (1.0 - load.slower)
+        s.speed * (1.0 - load.slower)
     }
 
     /// Whether they can hold a ship's controls.
@@ -793,7 +813,9 @@ impl Fight {
             let along = b.along();
             let met = stood.first(h.around, &self.fighters, b.by, Tick(tick.0.saturating_sub(b.late)), b.frame, b.pos, along);
             let met = met.filter(|m| wall.is_none_or(|w| m.0 < w.part));
-            let part = met.map(|m| m.0).or(wall.map(|w| w.part));
+            let solid = met.map(|m| m.0).or(wall.map(|w| w.part));
+            let beast = shots::first_beast(h.around, &self.beasts, b.frame, b.pos, along).filter(|m| solid.is_none_or(|s| m.0 < s));
+            let (met, part) = if beast.is_some() { (None, beast.map(|m| m.0)) } else { (met, solid) };
             if b.energy == Energy::Blast {
                 if let Some(part) = part {
                     let at = b.pos + along * (part - 0.05 / along.length().max(0.05)).max(0.0);
@@ -808,6 +830,12 @@ impl Fight {
                 let far = b.far + along.length() * s;
                 let left = 1.0 - 0.5 * ((far - b.near) / (b.half - b.near).max(0.1)).clamp(0.0, 1.0);
                 self.blow(h, on, Some(b.by), spot, Blow::shot(b.energy, b.round, b.damage * left, b.pierce), Cause::Shot);
+                continue;
+            }
+            if let Some((s, on)) = beast {
+                let far = b.far + along.length() * s;
+                let left = 1.0 - 0.5 * ((far - b.near) / (b.half - b.near).max(0.1)).clamp(0.0, 1.0);
+                self.wound(h.around, on, b.by, b.damage * left, b.frame, b.pos - along * (b.far / along.length().max(1e-9)));
                 continue;
             }
             if let Some(part) = part {
@@ -844,6 +872,11 @@ impl Fight {
         me.next_swing = Tick(tick.0 + (blade.as_ref().map_or(1.0, |b| b.swing) * f64::from(TICK_HZ)) as u64);
         self.say.push(Say::Seen(me.id, GameEvent::Fight(FightEvent::Swung { who: me.id })));
         let Some((on, p, far)) = met else {
+            let eye = here.pos + here.up() * (here.height - 0.4);
+            if let (Some(b), Some((_, on))) = (&blade, shots::first_beast(h.around, &self.beasts, here.frame, eye, ahead * (reach + 0.4))) {
+                self.wound(h.around, on, who, b.damage, here.frame, here.pos);
+                return Ok(());
+            }
             // Foam can be hacked away.
             let eye = here.pos + here.up() * (here.height - 0.12);
             if let Some(s) = h.around.struck(here.frame, eye, ahead * reach) {
@@ -984,6 +1017,16 @@ impl Fight {
             let damage = effect.blast(p.pos.distance(at));
             (damage > 1.0 && h.around.clear(frame, at, p.pos)).then(|| (*who, damage, p.rot.inverse() * (at - p.pos)))
         }).collect();
+        let hit: Vec<_> = self.beasts.iter().filter_map(|b| {
+            let p = h.around.pose_in(&b.pose, frame)?;
+            let mid = p.pos + p.up() * b.shape[0].0.y;
+            // From its skin, not its middle: some of them are as big as a house.
+            let damage = effect.blast((mid.distance(at) - b.shape[0].2).max(0.0));
+            (damage > 1.0 && h.around.clear(frame, at, mid)).then_some((b.id, damage))
+        }).collect();
+        for (on, damage) in hit {
+            self.wound(h.around, on, by, damage, frame, at);
+        }
         for (on, damage, from) in met {
             let side = if from.z < 0.0 { PlateSide::Front } else { PlateSide::Back };
             for (part, share) in [(BodyPart::Chest, 0.7), (BodyPart::LeftLeg, 0.3), (BodyPart::RightLeg, 0.3)] {
@@ -991,6 +1034,31 @@ impl Fight {
                 self.blow(h, on, Some(by), Spot { part, side, tip: false }, blow, Cause::Blast);
             }
         }
+    }
+
+    fn wound(&mut self, around: &Around, on: EntityId, by: AccountId, damage: f64, frame: FrameId, from: DVec3) {
+        let Some(b) = self.beasts.iter().find(|b| b.id == on) else { return };
+        let from = around.pose_in(&Pose { frame, pos: from, rot: DQuat::IDENTITY }, b.pose.frame).map_or(b.pose.pos, |p| p.pos);
+        if let Some(by) = self.fighters.get(&by) {
+            self.wounds.push(Wound { on, by: by.id, damage, from });
+        }
+    }
+
+    /// Whether this one has just fired, for whatever has ears.
+    pub fn loud(&self, who: AccountId) -> bool {
+        self.noises.iter().any(|n| n.by == who)
+    }
+
+    /// Teeth, claws and feet of animals.
+    pub(crate) fn bitten(&mut self, h: &mut Here, on: EntityId, damage: f64, crushed: bool) {
+        let Ok(who) = self.who(on) else { return };
+        if crushed {
+            return self.hurt(h, who, None, Limb::Chest, damage, 0.0, Cause::Blast, false, true);
+        }
+        // Low and from in front, where plates help.
+        let part = [BodyPart::LeftLeg, BodyPart::RightLeg, BodyPart::LeftArm, BodyPart::RightArm][self.rng.random_range(0..4)];
+        let spot = Spot { part, side: PlateSide::Front, tip: false };
+        self.blow(h, who, None, spot, Blow { harm: Harm::Blade, damage, pierce: 0.0, burn: 0.0 }, Cause::Blade);
     }
 
     // Harm

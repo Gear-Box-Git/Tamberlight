@@ -1554,6 +1554,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "tl-animals",
  "tl-bases",
  "tl-body",
  "tl-combat",

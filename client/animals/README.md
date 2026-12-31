@@ -1,11 +1,10 @@
 # Animals on screen
 
-`Animal.create(kind)` returns a node for `dune_grazer`, `pack_hunter`, `cave_crab`, `ice_eel`, `gas_drifter` or `sill_giant`, or **null while animals are switched off**. Two switches, both off until build step 7:
+The server sends the animals near a player; `AnimalsRoot` (`animals_root.gd`, made by `boot.gd`) builds an `Animal` for each, follows it, and gives it dust and footfalls. `FieldCard` shows what the player has learned about the one in their scanner. To meet each kind: test mode, "Try this", the rows that start with "Animals". They are part of the preview `animals`, so a server needs `--preview animals` or test mode.
 
-- Client: project setting `tamberlight/animals/enabled` (missing means false).
-- Server: `enabled` in `data/animals/wildlife.ron`.
+**For whoever makes their voices:** `AnimalsRoot.did(kind, what, at)` tells when and where one calls, strikes, lets out gas and so on. Nothing plays yet.
 
-To show one: add the node, call `Game.follow(id, node)`, and pass every new state to `node.show_state(...)`. It takes the fields of `Visible` in `crates/tl-animals`: `act`, `act_for`, `speed`, `slip`, `climb`, `turn`. The node picks the clip, blends turning and paces each gait by the true speed, so feet stay put and nothing plays backwards.
+`node.show_state(...)` takes the fields of `Visible` in `crates/tl-animals`: `act`, `act_for`, `speed`, `slip`, `climb`, `turn`. The node picks the clip, blends turning and paces each gait by the true speed, so feet stay put and nothing plays backwards.
 
 Signals: `cue(what)` for sounds and effects (`voice`, `hit`, `gas`, `ice_falls`), `stepped(foot, at)` for footsteps and dust. `foot_at(foot)` gives the ground contact point.
 

@@ -1,4 +1,5 @@
 use crate::{
+    animals::{Animals, Scanner, KIND_NOTES},
     cases::Cases,
     fight::{care::air_at, Fight, Here, Say},
     circle::{self, Circles},
@@ -59,6 +60,9 @@ use tl_world::{body, Environment, World};
 mod airlock;
 #[path = "rescue.rs"]
 mod rescue;
+/// Animals among the people. The animals themselves are in `animals.rs`.
+#[path = "wild.rs"]
+mod wild;
 #[path = "travel.rs"]
 mod travel;
 /// A way out for people who are stuck.
@@ -172,6 +176,10 @@ pub struct Game<S> {
     pub social: Option<tl_social::Rules>,
     /// The written stories. `None` unless switched on.
     tales: Option<Tales>,
+    /// Wild animals. `None` unless switched on.
+    animals: Option<Animals>,
+    /// Who has been heard since the animals last moved.
+    loud: HashSet<EntityId>,
     /// The repository's `data` folder, for features that read it when they are switched on.
     pub data: Option<std::path::PathBuf>,
     sight: Sight,
@@ -561,6 +569,8 @@ impl<S: Storage> Game<S> {
             out: Vec::new(),
             combat: None,
             tales: None,
+            animals: None,
+            loud: HashSet::new(),
             data: None,
             hired: Default::default(),
             previews: Vec::new(),
@@ -630,6 +640,11 @@ impl<S: Storage> Game<S> {
             Preview::Stories => {
                 let data = self.data.as_ref().ok_or("the stories are missing")?;
                 self.tales = Some(Tales::open(&mut self.jobs, data, &self.world)?);
+            }
+            Preview::Animals => {
+                let data = self.data.as_ref().ok_or("the animals are missing")?;
+                let notes = self.jobs.ledger_mut().records(KIND_NOTES).map_err(|e| e.to_string())?;
+                self.animals = Some(Animals::open(data, &self.world, notes)?);
             }
         }
         self.previews.push(preview.name().into());
@@ -2219,6 +2234,7 @@ impl<S: Storage> Game<S> {
         self.step_backs(&walks);
         self.limit_people(&mut walks);
         self.move_people(&walks);
+        self.show_beasts();
         if self.fight.is_some() {
             let feet: Vec<_> = self.people.iter().map(|(who, p)| (*who, p.foot)).collect();
             self.fight(|f, h| {
@@ -2233,6 +2249,7 @@ impl<S: Storage> Game<S> {
             }
         }
         self.use_tools(&walks);
+        self.step_animals();
         let ids: Vec<_> = self.ships.keys().copied().collect();
         for id in ids {
             self.watch_ship(id);
@@ -2328,19 +2345,18 @@ impl<S: Storage> Game<S> {
         knocks
     }
 
-    /// Holds back what injuries and loads do not allow.
+    /// Holds back what injuries and armour do not allow.
     fn limit_people(&mut self, walks: &mut HashMap<AccountId, FootInput>) {
         let Some(fight) = &mut self.fight else { return };
         for (who, p) in &mut self.people {
-            let crate_ = self.work.carried_by(*who).and_then(|id| self.work.get(id));
-            let kg = crate_.and_then(|c| self.jobs.content().goods.get(&c.good)).map_or(0.0, |g| g.crate_mass_kg);
-            p.foot.speed_scale = fight.before(*who, &p.foot, p.seat.is_some(), p.gone.is_none(), kg, walks.get_mut(who), self.tick);
+            p.foot.speed_scale = fight.before(*who, &p.foot, p.seat.is_some(), p.gone.is_none(), walks.get_mut(who), self.tick);
         }
     }
 
-    /// Shows the tools in people's hands and works the seams with them. Does nothing until mining or stories are on.
+    /// Shows the tools in people's hands and works the seams with them. Does nothing until mining,
+    /// stories or animals are on.
     fn use_tools(&mut self, walks: &HashMap<AccountId, FootInput>) {
-        if self.mining.is_none() && self.tales.is_none() {
+        if self.mining.is_none() && self.tales.is_none() && self.animals.is_none() {
             return;
         }
         let full: HashSet<AccountId> = self.work.crates().filter_map(|(_, c)| c.held).collect();
@@ -2356,6 +2372,7 @@ impl<S: Storage> Game<S> {
             }
         }
         self.tell_stories(&workers);
+        self.scan_animals(&workers);
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
         let Some(mining) = self.mining.as_mut() else { return };
         let news = mining.step(&mut self.jobs, &mut self.work, &near, &workers, self.tick.0, self.now, 1.0 / SECOND as f64);
@@ -2662,6 +2679,7 @@ impl<S: Storage> Game<S> {
         records.extend(self.combat_records());
         records.extend(self.wicks.iter().flat_map(Wicks::records));
         records.extend(self.tales.iter_mut().flat_map(Tales::records));
+        records.extend(self.animals.iter_mut().flat_map(Animals::records));
         let now = self.now;
         records.extend(self.making.iter_mut().flat_map(|m| m.records(now)));
         records.push(RecordChange::put(KIND_WORLD, KEY_TICK, serde_json::to_vec(&self.tick.0).expect("a number")));
@@ -2711,6 +2729,9 @@ impl<S: Storage> Game<S> {
             let kind = if foot.is_some() { Kind::Person { at_glass: false } } else { Kind::Crate };
             let vel = foot.map_or(Velocity::default(), |f| f.velocity());
             all.add(kind, EntityState { id, pose, vel, ship: None, person: foot.map(|f| f.visible(false)) });
+        }
+        for a in self.animals.iter().flat_map(Animals::shown) {
+            all.add(Kind::Animal { reach: a.reach as u16 }, a.state.clone());
         }
         self.list_combat(&mut all);
         all.finish(&self.world, &self.doors, self.tick);
@@ -2798,6 +2819,9 @@ impl<S: Storage> Game<S> {
             } else if let Some((kind, pose)) = self.fight.as_ref().and_then(|f| f.other(id)) {
                 self.send(who, ToClient::Spawn { id, item: None, kind, pose });
                 self.introduce(who, id);
+            } else if let Some((kind, pose, does)) = self.animals.as_ref().and_then(|a| a.intro(id)) {
+                self.send(who, ToClient::Spawn { id, item: None, kind, pose });
+                self.send(who, ToClient::Event(does));
             } else if let Some(glow) = self.wicks.as_ref().and_then(|w| w.ember(id)) {
                 let kind = EntityKind::Ember { life: glow.life as f32 / TICK_HZ as f32, left: glow.left(self.tick) as f32 };
                 let pose = Pose { frame: FrameId::System, pos: glow.ember.at, rot: DQuat::IDENTITY };

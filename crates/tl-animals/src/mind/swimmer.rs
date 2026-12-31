@@ -70,9 +70,21 @@ pub fn one(a: &mut Animal, g: &mut Group, spec: &Spec, v: &View, ev: &mut Vec<Ev
         Mode::Flee(from) => wish.vel = (a.pos - from).normalize_or(a.heading) * spec.top(),
         _ => {
             if a.timer <= 0.0 || a.blocked || a.goal.distance(a.pos) < 4.0 {
+                // somewhere it can swim to in a straight line, near by if need be
                 let side = up.any_orthonormal_vector();
-                let dir = DQuat::from_axis_angle(up, a.rng.unit() * std::f64::consts::TAU) * side;
-                a.goal = g.home + dir * a.rng.unit().sqrt() * territory * 0.7 + up * a.rng.range(-4.0, 4.0);
+                let clear = |to: DVec3| (1..=6).all(|i| v.hab.allowed(a.kind, a.pos.lerp(to, f64::from(i) / 6.0)));
+                let mut goal = None;
+                for i in 0..10 {
+                    let dir = DQuat::from_axis_angle(up, a.rng.unit() * std::f64::consts::TAU) * side;
+                    let from = if i < 4 { g.home } else { a.pos };
+                    let far = if i < 4 { territory * 0.7 } else { territory * 0.7 / f64::from(i) };
+                    let to = from + dir * a.rng.unit().sqrt() * far + up * a.rng.range(-4.0, 4.0) / f64::from(i.max(1));
+                    if to.distance(g.home) < territory && clear(to) {
+                        goal = Some(to);
+                        break;
+                    }
+                }
+                a.goal = goal.unwrap_or(g.home);
                 a.timer = a.rng.range(15.0, 40.0);
             }
             wish.vel = (a.goal - a.pos).normalize_or(a.heading) * cruise * 0.9;

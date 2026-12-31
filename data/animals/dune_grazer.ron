@@ -11,6 +11,7 @@ Spec(
     pivot: 0.55,
     accel: 4.5,
     notice: 28.0,
+    seen: 900.0,
     acts: { GrazeStart: 1.6, GrazeStop: 1.4, LieDown: 3.2, GetUp: 2.8, Alert: 2.5, Call: 2.4, Hurt: 0.5667 },
     mind: Herd(spacing: 7.0, flee_at: 22.0, safe_at: 90.0, wander: 1.2),
     scan_range: 120.0,
