@@ -28,6 +28,7 @@ A new ship has everything shut and stowed, room lamps on and outside lamps off.
 - **Several motions on one part** add up in file order: slides along the ship's axes, turns about the part's own pivot.
 - **Distance:** detail changes at 120 m and 600 m for a 40 m ship, in proportion for others. Rooms show within 60 m plus half the ship's length, and window glass turns solid by 60 m.
 - **Glow:** nozzles (`throat`) follow the nearest engine. Lamp faces (`light*`) follow the nearest lamp within 1.5 m, or stay lit. `tile` and `tilegrey` surfaces glow above 700 K; tiles painted into the hull picture do too, where the painter gave them `heat`.
+- **Graphics settings:** `ShipModel` follows `Quality` by itself, or call `set_quality(shadows, lighting, detail)`, each 0 to 3. Two is today's look. Below it, small fittings (parts named `small_<room>`, split off by the kit) appear only from close by, and the full outside model gives way sooner. Three adds shadows from the nearest three cabin lamps and a reflection probe in each room. The hull's outline, lamps and open doors show from the same distance at every level.
 - Part names must not end in `_col`, `_wheel`, `_rigid` or the like: Godot's importer changes such parts into something else.
 
 ## Look and test
