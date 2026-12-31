@@ -230,6 +230,7 @@ fn sys_014_bob_patches_her_in_flight_and_a_dock_does_the_rest_once() {
     let hull_at = |p: &mut Play, share: f64, parts: f64| {
         let ship = p.ship();
         let sys = p.game.combat_mut().unwrap().systems_mut(ship).unwrap();
+        sys.rooms.iter_mut().for_each(|r| r.fire = 0.0); // or the bill grows while she reads it
         sys.parts.iter_mut().for_each(|p| p.health = parts as _);
         sys.hull = tl_systems::SystemsSpec::tern().hull * share;
         p.run(60);
