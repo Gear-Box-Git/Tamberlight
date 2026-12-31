@@ -444,7 +444,7 @@ def galley(k):
 def bunks(k):
     s0, s1 = 21.25, 24.35
     k.strips((-.55, .55), (21.95, 23.5), UP_TOP, .7)
-    k.lamp("bunks", 0, 22.7, 2.3, energy=.9, color="#FFE9CC")
+    k.lamp("bunks", 0, 22.7, 2.2, energy=.9)
     a, b = 22.30, s1
     for side in (1, -1):
         X = 1.66 if side > 0 else 1.72

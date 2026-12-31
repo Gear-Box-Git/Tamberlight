@@ -382,6 +382,34 @@ mod tests {
     }
 
     #[test]
+    fn nobody_walks_through_what_they_can_see_of_the_tern() {
+        let mut s = Stage::new(0, "flat_1", body::CORRIN, 0);
+        s.wait(5);
+        let ground = -3.9;
+        let foot = |n: &str| {
+            let text: serde_json::Value = serde_json::from_str(crate::cabin::cabin_file("tern").unwrap()).unwrap();
+            let gear = text["gear"].as_array().unwrap().iter().find(|g| g["name"].as_str().unwrap().contains(n)).unwrap().clone();
+            DVec3::new(gear["pos"][0].as_f64().unwrap(), ground, gear["pos"][2].as_f64().unwrap())
+        };
+        for name in ["nose", "right"] {
+            let at = foot(name);
+            for k in 0..8 {
+                let out = DQuat::from_rotation_y(f64::from(k) * std::f64::consts::FRAC_PI_4) * DVec3::Z;
+                let start = s.ship.pos + s.ship.rot * (at + out * 2.5);
+                s.who = FootState::new(s.ship.frame, start, s.ship.rot * DVec3::Y, 0.0);
+                s.wait(20);
+                for _ in 0..90 {
+                    let way = (at - s.in_ship()).with_y(0.0);
+                    assert!(way.length() > 0.12, "stood inside the {name} wheels, coming from {out}");
+                    let to = s.who.basis.inverse() * s.ship.rot * way;
+                    let yaw = s.who.last_input_yaw + (-to.x).atan2(-to.z) - s.who.look_yaw;
+                    s.step(&FootInput { move_dir: DVec3::NEG_Z, yaw, ..Default::default() });
+                }
+            }
+        }
+    }
+
+    #[test]
     fn someone_aboard_stays_put_however_the_ship_moves() {
         let mut s = Stage::new(0, "flat_1", body::CORRIN, 0);
         s.who = FootState::new(FrameId::Interior(EntityId(1)), DVec3::new(-1.2, -2.05, -9.0), DVec3::Y, 0.0);

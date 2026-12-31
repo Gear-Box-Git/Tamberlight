@@ -52,24 +52,29 @@ def nodes(g):
     return out
 
 
-def triangles(path, skip=()):
-    """Every solid triangle, n x 3 x 3, leaving out glass and the parts named in skip."""
+def by_part(path, glass=True):
+    """name -> its triangles, n x 3 x 3, in the ship's axes, as modelled."""
     with open(path, "rb") as f:
         d = f.read()
     n = struct.unpack("<I", d[12:16])[0]
-    g, data, out = json.loads(d[20:20+n]), d[28+n:], []
-    where = nodes(g)
+    g, data, out = json.loads(d[20:20+n]), d[28+n:], {}
     def array(i):
         a = g["accessors"][i]
         v = g["bufferViews"][a["bufferView"]]
         kind, wide = {5126: "<f4", 5123: "<u2", 5125: "<u4", 5121: "u1"}[a["componentType"]], {"SCALAR": 1, "VEC3": 3}[a["type"]]
         return np.frombuffer(data, kind, a["count"]*wide, v.get("byteOffset", 0)+a.get("byteOffset", 0)).reshape(-1, wide)
-    for name, (at, *_, nd) in where.items():
-        if name in skip or "mesh" not in nd:
-            continue
-        for q in g["meshes"][nd["mesh"]]["primitives"]:
-            if not g["materials"][q["material"]]["name"].startswith("glass"):
-                out.append(array(q["attributes"]["POSITION"])[array(q["indices"]).ravel().astype(int)].reshape(-1, 3, 3)+at)
+    for name, (at, *_, nd) in nodes(g).items():
+        mine = [array(q["attributes"]["POSITION"])[array(q["indices"]).ravel().astype(int)].reshape(-1, 3, 3)+at
+                for q in (g["meshes"][nd["mesh"]]["primitives"] if "mesh" in nd else ())
+                if glass or not g["materials"][q["material"]]["name"].startswith("glass")]
+        if mine:
+            out[name] = np.concatenate(mine).astype(float)
+    return out
+
+
+def triangles(path, skip=()):
+    """Every solid triangle, n x 3 x 3, leaving out glass and the parts named in skip."""
+    out = [t for name, t in by_part(path, glass=False).items() if name not in skip]
     return np.concatenate(out) if out else np.zeros((0, 3, 3))
 
 

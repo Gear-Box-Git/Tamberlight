@@ -9,7 +9,7 @@ const CRATE_REACH := 2.2
 const DOOR_REACH := 2.0
 const SEAT_REACH := 1.3
 ## From the feet to a button on a hull, which hangs at chest height.
-const BUTTON_REACH := 2.4
+const BUTTON_REACH := 3.0
 ## The server lets people trade up to 4 m apart.
 const TRADE_REACH := 3.0
 ## Where a crate goes down: this far in front of the feet.
