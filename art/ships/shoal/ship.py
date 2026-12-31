@@ -6,7 +6,7 @@ Doors, windows, rails and steps are the same size as on the small ships.
 """
 import functools
 import numpy as np
-from shipkit import Hull, Ship, T, chain, detail, prims as P, rot
+from shipkit import guns, Hull, Ship, T, chain, detail, prims as P, rot
 from fry import reef as R
 
 LENGTH, ORIGIN, GROUND = 140.0, 64.0, -8.98
@@ -89,6 +89,8 @@ def build():
     R.build_wing(ship, FIN, top, top, name="fin", t_flaps=[(.12, .88)], flap="rudder", gills=False, copper=False, c_gill=(.44, .6), c_hinge=.68,
                  rib_r=.16, flap_turn=20)
     outside(ship)
+    for k, (at, side) in enumerate(((23.3, "up"), (0, "down"), (-23.3, "up"))):
+        guns.turret(ship, f"turret_{k+1}", (0, at), "Quill", 6, "Reefwright", side, scale=1.2)
     return ship
 
 
