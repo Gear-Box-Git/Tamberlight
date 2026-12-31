@@ -75,6 +75,8 @@ pub struct Sight {
     /// Middle and radius of everything big enough to hide a ship.
     moons: Vec<(DVec3, f64)>,
     walls: Walls,
+    /// Where each body in use is, from the star.
+    frames: BTreeMap<u16, Pose>,
     tick: Tick,
 }
 
@@ -123,6 +125,7 @@ impl Sight {
             };
             (self.things[i].at, self.things[i].hull) = (at, hull);
         }
+        self.frames = frames;
         self.tick = tick;
         self.walls = Walls::now(world, doors, tick);
         for t in self.things.iter_mut().filter(|t| t.hull.is_none() && t.at.is_finite()) {
@@ -136,12 +139,39 @@ impl Sight {
         self.moons = big.map(|b| (world.body_pose(b.id, tick).pos, b.radius * SOLID)).collect();
     }
 
-    fn find(&self, id: EntityId) -> Option<usize> {
+    pub(crate) fn find(&self, id: EntityId) -> Option<usize> {
         self.things.binary_search_by_key(&id, |t| t.state.id).ok()
     }
 
     pub fn state(&self, id: EntityId) -> Option<&EntityState> {
         Some(&self.things[self.find(id)?].state)
+    }
+
+    /// Where something is from the star, and the ship it is in.
+    pub(crate) fn place(&self, id: EntityId) -> Option<(DVec3, Option<EntityId>)> {
+        let t = &self.things[self.find(id)?];
+        t.at.is_finite().then_some((t.at, t.hull.map(|(ship, _)| ship)))
+    }
+
+    /// A direction in a thing's own axes, as seen from the star. `None` inside a ship.
+    pub(crate) fn turned(&self, id: EntityId, way: DVec3) -> Option<DVec3> {
+        let pose = self.state(id)?.pose;
+        match pose.frame {
+            FrameId::System => Some(pose.rot * way),
+            FrameId::Body(b) => Some(self.frames.get(&b)?.rot * (pose.rot * way)),
+            _ => None,
+        }
+    }
+
+    /// How far off the last ship is that `viewer` sees in full detail, metres.
+    pub fn detail(&self, viewer: EntityId, known: &[EntityId]) -> f64 {
+        let Some(me) = self.find(viewer).map(|i| self.things[i].at) else { return 0.0 };
+        let ship = |id: &EntityId| self.find(*id).map(|i| &self.things[i]).filter(|t| matches!(t.kind, Kind::Ship { .. }));
+        let mut far: Vec<_> = known.iter().filter_map(ship).map(|t| t.at.distance_squared(me)).collect();
+        if far.len() <= DETAIL {
+            return f64::INFINITY;
+        }
+        far.select_nth_unstable_by(DETAIL - 1, f64::total_cmp).1.sqrt()
     }
 
     /// Metres between two things, or `None` if either is nowhere.

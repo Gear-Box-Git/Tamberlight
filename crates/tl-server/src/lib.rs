@@ -4,6 +4,7 @@
 pub mod game;
 pub mod host;
 mod save;
+pub mod hear;
 pub mod sight;
 mod stations;
 mod walls;
