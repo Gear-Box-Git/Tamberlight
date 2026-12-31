@@ -5,8 +5,8 @@ use crate::{
     cabin::{cabin, Cabin, CabinDoors},
     frames::frame_for,
     hull::AllDoors,
-    place::Block,
-    scene::{indoors, nearby, scene},
+    place::{Block, Doors},
+    scene::{indoors, nearby, scene, Built},
     ship::land_under,
 };
 use glam::{DQuat, DVec3};
@@ -47,8 +47,6 @@ const PLACE: f64 = 3_000.0;
 const WEIGHT: DVec3 = DVec3::new(0.0, -9.81, 0.0);
 /// Lower things than this are stepped over.
 const STEP: f64 = 0.42;
-/// A seat is this far above what the soles rest on.
-const HIP: f64 = 0.5;
 /// Past the walls of a ship's rooms by this much, someone is outside.
 const OUT: f64 = 0.4;
 /// Walls and doorways are no thicker than this.
@@ -163,11 +161,13 @@ fn open(space: &TestWorld, s: &FootState) -> bool {
     })
 }
 
-/// Where the soles of someone in this seat are.
+/// Height of every ship's seat points, which are at the hips, over whatever the seat stands on.
+const SEAT_HEIGHT: f64 = 0.5;
+
+/// Where the soles of someone in this seat are. Not on the room's floor: many seats stand on a step.
 pub fn seat_pose(cabin: &Cabin, name: &str, ship: EntityId) -> Option<Pose> {
-    let seat = cabin.seat(name)?;
-    let pose = seat.pose(ship);
-    Some(Pose { pos: pose.pos - pose.rot * DVec3::Y * HIP, ..pose })
+    let pose = cabin.seat(name)?.pose(ship);
+    Some(Pose { pos: pose.pos - DVec3::Y * SEAT_HEIGHT, ..pose })
 }
 
 /// Close enough that the client's guess can stand.
@@ -187,6 +187,21 @@ fn solid(b: &Block, vel: DVec3) -> Solid {
 
 fn inside(cabin: &Cabin, at: DVec3, by: f64) -> bool {
     cabin.rooms.iter().any(|r| at.cmpge(r.min - by).all() && at.cmple(r.max + by).all())
+}
+
+/// Adds what is solid of a building near `mid`. `pose` and `vel` say how it stands in the person's frame.
+fn building(out: &mut TestWorld, b: &Built, doors: &Doors, pose: &Pose, vel: DVec3, mid: DVec3, reach: f64) {
+    let local = pose.rot.inverse() * (mid - pose.pos);
+    if local.length() > b.reach + reach {
+        return;
+    }
+    let put = |c: &Block, own: DVec3| Solid { centre: pose.pos + pose.rot * c.at, half: c.half, rot: pose.rot * c.rot, vel: vel + pose.rot * own };
+    let close = b.place.colliders.iter().zip(&b.round).filter(|(c, (at, r))| c.point.is_none() && at.distance(local) < reach + r);
+    out.solids.extend(close.map(|(c, _)| put(c, DVec3::ZERO)));
+    for p in b.place.points.iter().filter(|p| p.moves()) {
+        let close = doors.parts(&b.place, p).filter(|c| c.at.distance(local) < reach + c.half.length());
+        out.solids.extend(close.map(|c| put(&c, doors.speed(&b.place, p))));
+    }
 }
 
 impl Around<'_> {
@@ -243,6 +258,18 @@ impl Around<'_> {
                 return;
             }
         }
+    }
+
+    /// How fast something still beside this person moves. That is a ship nearby, or the place or moon
+    /// they are measured from: whichever they move with most, so a ship flying past drags nobody along.
+    fn still_beside(&self, s: &FootState, air: DVec3) -> Option<DVec3> {
+        let ships = self.ships.iter().filter_map(|ship| self.near_ship(ship, s));
+        let ships = ships.map(|(p, v)| v.linear + (p.rot * v.angular).cross(s.pos - p.pos));
+        let place = match s.frame {
+            FrameId::System => (air != DVec3::ZERO).then_some(air),
+            _ => Some(DVec3::ZERO),
+        };
+        ships.chain(place).min_by(|a, b| a.distance_squared(s.vel).total_cmp(&b.distance_squared(s.vel)))
     }
 
     fn near_ship(&self, ship: &Aboard, s: &FootState) -> Option<(Pose, Velocity)> {
@@ -309,23 +336,19 @@ impl Around<'_> {
         indoors(self.world, &here, &mut env, self.tick);
         let mut out = TestWorld::new(Gravity::Uniform(env.gravity));
         out.air_density = env.air_density;
-        for (i, b) in scene().iter().enumerate().filter(|(_, b)| b.pose.frame == s.frame) {
-            let local = b.pose.rot.inverse() * (mid - b.pose.pos);
-            if local.length() > b.reach + reach {
-                continue;
-            }
-            let put = |c: &Block, vel: DVec3| {
-                let p = b.out(c.at, c.rot);
-                Solid { centre: p.pos, half: c.half, rot: p.rot, vel: b.pose.rot * vel }
-            };
-            let close = b.place.colliders.iter().zip(&b.round).filter(|(c, (at, r))| c.point.is_none() && at.distance(local) < reach + r);
-            out.solids.extend(close.map(|(c, _)| put(c, DVec3::ZERO)));
-            let Some(doors) = self.doors.0.get(i) else { continue };
-            for p in b.place.points.iter().filter(|p| p.moves()) {
-                let close = doors.parts(&b.place, p).filter(|c| c.at.distance(local) < reach + c.half.length());
-                out.solids.extend(close.map(|c| put(&c, doors.speed(&b.place, p))));
+        for (b, doors) in scene().iter().zip(&self.doors.0).filter(|(b, _)| b.pose.frame == s.frame) {
+            building(&mut out, b, doors, &b.pose, DVec3::ZERO, mid, reach);
+        }
+        for base in &self.doors.1 {
+            let pose = &base.built.pose;
+            if pose.frame == s.frame {
+                building(&mut out, &base.built, &base.doors, pose, DVec3::ZERO, mid, reach);
+            } else if let Some((p, v)) = self.world.change_frame(pose, &Velocity::default(), s.frame, self.tick) {
+                // Out by the edge of a town, or on a moon with no air.
+                building(&mut out, &base.built, &base.doors, &p, v.linear, mid, reach);
             }
         }
+        out.rest = self.still_beside(s, env.rest);
         out.solids.extend(self.crates_near(s.frame, mid, reach));
         if let Some(g) = land_under(self.world, &here, self.tick).filter(|g| g.height < reach) {
             // The land is flat enough across a stride.

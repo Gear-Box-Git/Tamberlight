@@ -54,7 +54,9 @@ pub fn step(state: &mut ShipState, input: &PilotInput, env: &Env, spec: &ShipSpe
     t.felt_g = moved.felt / slices / EARTH_G;
     t.fuel_rate = moved.fuel / dt;
     let out = state.visible.gear > 0.05 && !state.faults.gear_lost;
-    t.warnings.stall = spec.wing.as_ref().is_some_and(|w| {
+    // Lift engines need no wind over the wings, and the autopilot knows what it is doing.
+    let on_wings = state.on_wings && !input.assists.autoland;
+    t.warnings.stall = on_wings && spec.wing.as_ref().is_some_and(|w| {
         flow.q > 100.0 && flow.mach < 1.5 && flow.attack.abs() > w.stall * 0.95 && state.visible.mode == FlightMode::Air
     });
     t.warnings.overheat = state.visible.skin_temp as f64 > spec.heat.limit * 0.92;

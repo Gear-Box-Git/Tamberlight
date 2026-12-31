@@ -716,3 +716,28 @@ fn the_screens_show_the_real_rules() {
     let saved = include_str!("../../../client/assets/bases/catalogue.json").replace("\r\n", "\n");
     assert!(saved == tl_bases::view::standard(), "run: cargo run -p tl-bases --example catalogue");
 }
+
+#[test]
+fn the_yard_takes_what_the_store_cannot_and_empties_into_it() {
+    let mut r = Rig::new();
+    let id = r.base(flat(body::ORU));
+    let from = hold(ANN);
+    for (good, kg) in [("suit_cloth", 60), ("hull_plate", 5000)] {
+        r.give(&from, good, kg);
+        ask!(r, 0, STILL, bring(by(ANN), id, &from, good, kg)).unwrap();
+    }
+    assert_eq!((r.b.stock(&r.l, id).len(), r.b.in_yard(&r.l, id)["hull_plate"]), (0, 5000), "nothing to put it in yet");
+    // The drones take what they need straight from the yard.
+    let home = r.b.holder(id).unwrap();
+    ask!(r, 0, STILL, place(by(ANN), id, "tent", at(8, 8), 0, &home)).unwrap();
+    r.wait(id, 60, &STILL);
+    let room = r.b.base(id).unwrap().room(r.b.rules());
+    assert_eq!(r.b.stock(&r.l, id)["hull_plate"], room, "the tent is full");
+    assert_eq!(r.b.in_yard(&r.l, id)["hull_plate"], 5000 - 40 - room);
+    r.give(&from, "food", 20_000);
+    assert_eq!(no(ask!(r, 60, STILL, bring(by(ANN), id, &from, "food", 20_000))), BaseError::NoRoom);
+    ask!(r, 60, STILL, take(by(ANN), id, &from, "hull_plate", 4000)).unwrap();
+    ask!(r, 60, STILL, leave(by(ANN), id)).unwrap();
+    assert_eq!(r.kg(&Bases::lost(Owner::Person(ANN)), "hull_plate"), 5000 - 40 - 4000 + 40 * 40 / 100);
+    r.l.audit().unwrap();
+}

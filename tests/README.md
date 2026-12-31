@@ -7,13 +7,24 @@ Bots (`crates/tl-bots`) do jobs the way a player's client would.
 
 Delay and loss are each way. The same seed replays the same run.
 
-**What a pass means today.** Jobs, money and crates are the game's own (`tl-jobs`, `tl-ledger`, `data/jobs`), kept in the ledger's in-memory storage. The server around them is a stand-in with grey-box walking and flying, because `tl-server` cannot host a whole delivery yet. So a pass says something about the job and money rules, and nothing about the real server, saving to disk, flight or places.
+**`server.rs`: the real server's game.** Four bots at a time play the whole first delivery: walk to the crate, strap it in, fly to Vantry on the autopilot, carry it to the clinic and get paid. Doors, floors, flight, crates, jobs and money are the game's own. Players start in the flat. Not covered: a real network or save file, people flying by hand, and what it looks like.
 
-`tests/server.rs` runs four bots on the real server's game: job, tower, leaving Corrin, descent and landing, with cut lines and a killed server. It has no real network or save file, and the ship is moved to Oru by hand because the server cannot plot a burn yet.
+    cargo test --release -p tl-bots --test server
+
+Use `--release`: 100 players at 150 ms and 3% loss, and 24 rhythms of killing the server while lines drop, take about three minutes on four cores. A debug build, as in CI, runs one case of each.
+
+**`online.rs`: the real program.** The same delivery with the server program, its save file and the network code, over a bad line at 150 ms each way and 3% loss, and again with the program killed every 97 seconds. It runs in real time, 30 to 50 minutes, so it is ignored unless asked for:
+
+    cargo build --release -p tl-server
+    cargo test --release -p tl-bots --test online -- --ignored --nocapture
+
+**`delivery.rs`: the stand-in.** Jobs, money and crates are the game's own (`tl-jobs`, `tl-ledger`, `data/jobs`), kept in the ledger's in-memory storage. The server around them is a grey box, so that storage can fail at any save. A pass says nothing about the real server, flight or places.
+
+`tests/makers.rs` has bots refine at Corrin Ring, and claim and build bases on Oru, while lines drop and the server is killed every 47 s. They start where they work: nobody flies there.
 
 `tests/trip.rs` flies the Tern from Corrin Ring to Vantry with the real flight model and world. One of its tests is a known fault, ignored with its issue number: run it with `-- --include-ignored`.
 
-`tests/trip.rs` flies the Tern from Corrin Ring to Vantry with the real flight model and world. One of its tests is a known fault, ignored with its issue number: run it with `-- --include-ignored`.
+`tests/walk.rs` animates a bot's real walk for three bodies and looks for sliding or sinking feet, joints that jump and backwards steps. Stairs are a known fault, ignored with its issue number.
 
 Planted bugs (`stand_in::Bug`) prove that double pay, silent pay, copied crates, lost crates and a stuck door are noticed.
 

@@ -172,3 +172,52 @@ fn nobody_flies_a_loan_without_reaching_its_seat() {
         assert!(done.is_err(), "{point}");
     }
 }
+
+#[test]
+fn no_crate_stays_in_a_loan() {
+    let mut game = open(&MemoryStorage::new(), true);
+    game.join(ANN, "Ann").unwrap();
+    let ask = |g: &mut Game<MemoryStorage>, a| g.request(ANN, TxId(rand::random()), a);
+    let offer = game.jobs().offers(ANN).into_iter().find(|o| o.def == "first_delivery").unwrap().id;
+    ask(&mut game, Action::AcceptJob { offer }).unwrap();
+    say(&mut game, ANN, "/ship tern").unwrap();
+    let out = wait(&mut game, 40);
+    let tern = *seen(&out, ANN, "tern").last().unwrap();
+    let (id, at) = game.crates().crates().map(|(id, c)| (id, c.pose)).next().unwrap();
+    game.move_person(ANN, at);
+    ask(&mut game, Action::PickUp { item: id }).unwrap();
+    assert_eq!(say(&mut game, ANN, "/ship wren"), Err(Refusal::Busy), "with a crate in hand");
+
+    let hold = FrameId::Interior(tern);
+    game.move_person(ANN, Pose { frame: hold, pos: DVec3::new(1.0, -2.05, -1.8), rot: DQuat::IDENTITY });
+    let bay = Pose { frame: hold, pos: DVec3::new(1.5, -1.5, -1.8), rot: DQuat::IDENTITY };
+    for strap in [true, false] {
+        assert!(ask(&mut game, Action::Place { pose: bay, strap }).is_err(), "strapped: {strap}");
+    }
+    game.quit(ANN);
+    wait(&mut game, 8 * 30);
+    assert!(!game.has(ANN));
+    let c = game.crates().crates().next().expect("the crate is still somewhere").1;
+    assert_ne!(c.pose.frame, hold, "nobody could ever fetch it");
+}
+
+#[test]
+fn nothing_of_a_loan_is_saved_or_charged_whatever_else_is_on() {
+    let disk = MemoryStorage::new();
+    let mut game = open(&disk, true);
+    for p in [Preview::Combat, Preview::Wick] {
+        game.turn_on(p).unwrap();
+    }
+    game.join(ANN, "Ann").unwrap();
+    let count = |g: &mut Game<MemoryStorage>| {
+        g.save();
+        let mut disk = disk.clone();
+        ["ship_wick", tl_server::save::KIND_SYSTEMS, tl_server::save::KIND_SHIP].map(|k| tl_ledger::Storage::records(&mut disk, k).unwrap().len())
+    };
+    wait(&mut game, 5);
+    let before = (count(&mut game), game.jobs().ledger().credits(ANN));
+    say(&mut game, ANN, "/ship tern fly").unwrap();
+    wait(&mut game, 40);
+    assert!(matches!(game.own_view(ANN), Some((_, Some(Own::Ship { wick: Some(_), .. })))), "a loan has its Wick drive");
+    assert_eq!((count(&mut game), game.jobs().ledger().credits(ANN)), before);
+}

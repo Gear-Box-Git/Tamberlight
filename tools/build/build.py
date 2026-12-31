@@ -84,17 +84,15 @@ def library(release):
         os.replace(new, CLIENT / "bin" / name)
 
 
-# What the exported game needs of the models. The others belong to later milestones and would treble the download.
-SHIPS = ["tern"]
-PLACES = ["corrin_hangar", "corrin_hub", "corrin_rim", "vantry"]
+# Models the exported game leaves out, because nothing in it shows them yet. Test mode has everything
+# else switched on, so whatever a preview shows has to be in the download.
 LATER = ["assets/gear/armour/*", "assets/gear/blades/*", "assets/gear/guns/*", "assets/gear/parts/*", "assets/gear/thrown/*"]
 
 
 def left_out():
-    kits = {i["kit"] for p in PLACES for i in json.loads((CLIENT / f"assets/places/{p}.json").read_text("utf-8"))["instances"]}
-    ships = [f"assets/ships/{d.name}/*" for d in sorted((CLIENT / "assets/ships").iterdir()) if d.is_dir() and d.name not in SHIPS]
-    places = [f"assets/places/{f.name}" for f in sorted((CLIENT / "assets/places").glob("*.glb")) if f.stem not in kits | set(PLACES)]
-    return LATER + ships + places
+    raiders = re.findall(r'model: "(\w+)"', (ROOT / "data/combat/raiders.ron").read_text("utf-8"))
+    ships = [f"assets/ships/{d.name}/*" for d in sorted((CLIENT / "assets/ships").iterdir()) if d.is_dir() and d.name not in ["tern", *raiders]]
+    return LATER + ships
 
 
 def export(g, *how):
@@ -197,6 +195,7 @@ def main():
     if a.smoke:
         checked([g, "--headless", "--path", str(CLIENT), "--", "--smoke"], 120, "SMOKE OK", fresh_player())
         checked([g, "--headless", "--path", str(CLIENT), "--", "--smoke", "--preview=outposts"], 120, "SMOKE OK", fresh_player())
+        checked([g, "--headless", "--path", str(CLIENT), "-s", "res://test/tests/live.gd"], 180, "TEST MODE OK", fresh_player())
         checked([g, "--headless", "--path", str(CLIENT), "--", "--walkabout"], 240, "WALKABOUT OK", fresh_player())
         # Any folder can have tests/run.gd: a SceneTree script that quits with 1 on failure.
         for test in sorted(CLIENT.glob("*/tests/run.gd")):

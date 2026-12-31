@@ -1,0 +1,245 @@
+//! Races and surveys in the running game, without a network.
+
+use glam::{DQuat, DVec3};
+use std::{collections::HashMap, path::Path};
+use tl_core::{msg::*, person::ToolHead, ship::{FlightMode, PilotInput}, AccountId, FrameId, Pose, TxId};
+use tl_flight::ShipSpec;
+use tl_foot::FootInput;
+use tl_jobs::{marks::{By, Mark}, Content, Fact};
+use tl_ledger::MemoryStorage;
+use tl_server::{game::Game, preview::Preview};
+use tl_world::World;
+
+const ANN: AccountId = AccountId(1000);
+type G = Game<MemoryStorage>;
+
+fn content() -> Content {
+    let mut c = Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")).unwrap();
+    // Offered at once, not after other work.
+    c.jobs.values_mut().filter(|d| d.trial).for_each(|d| d.after = None);
+    c
+}
+fn open(disk: &MemoryStorage, now: u64) -> G {
+    let mut g = Game::open(disk.clone(), content(), HashMap::from([("tern".to_string(), ShipSpec::tern())]), now).unwrap();
+    g.start = tl_server::game::Start::Seat;
+    g.market = Some(tl_market::MarketSpec::standard());
+    g.turn_on(Preview::Trade).unwrap();
+    g.offer_all_work(true);
+    g
+}
+fn accept(g: &mut G, def: &str) -> u64 {
+    let offer = g.jobs().offers(ANN).into_iter().find(|o| o.def == def).unwrap().id;
+    g.request(ANN, TxId(rand::random()), Action::AcceptJob { offer }).unwrap();
+    offer
+}
+fn marks(def: &str) -> Vec<Mark> {
+    content().marks[def].clone()
+}
+/// Puts Ann's ship at a pose for a tick. How it is flown there is up to the pilot.
+fn fly_to(g: &mut G, at: Pose) {
+    let ship = g.jobs().player(ANN).unwrap().first_ship;
+    let s = g.ship_mut(ship).unwrap();
+    (s.pose, s.vel) = (at, Default::default());
+    g.step(|_, _| Control::None);
+}
+fn counts(g: &mut G) -> Vec<u32> {
+    g.take_out().into_iter().filter_map(|(_, m)| if let ToClient::Event(GameEvent::JobCount { done, .. }) = m { Some(done) } else { None }).collect()
+}
+
+/// No gate is inside a building or the ground, and none is out of a ship's reach of the last.
+#[test]
+fn every_point_is_in_the_clear() {
+    let world = World::tamber();
+    for (key, marks) in &content().marks {
+        for (i, m) in marks.iter().enumerate() {
+            let at = m.pose();
+            let ground = tl_sim::ground_under(&world, &at, tl_core::Tick(0));
+            match m.by {
+                By::Ship => {
+                    let far = tl_sim::scene().iter().filter(|b| b.pose.frame == at.frame && b.name != "vantry").map(|b| b.pose.pos.distance(at.pos)).fold(f64::INFINITY, f64::min);
+                    assert!(far > 280.0 + m.radius, "{key} {i}: {far} m from a building");
+                    assert!(ground.is_none_or(|g| g.height > m.radius + 40.0), "{key} {i}: {ground:?}");
+                    if let Some(o) = marks[..i].last() {
+                        let apart = o.pose().pos.distance(at.pos);
+                        assert!((m.radius * 2.0..1_600.0).contains(&apart), "{key} {i}: {apart} m from the last");
+                    }
+                }
+                By::Tool(_) => assert!(ground.is_some_and(|g| g.height < 3.0), "{key} {i}: nobody can stand by it, {ground:?}"),
+            }
+        }
+    }
+}
+
+#[test]
+fn a_race_counts_gates_in_order_and_pays_by_the_clock() {
+    let def = "racing_round_the_ring";
+    for (seconds, percent) in [(70, 100), (100, 85), (1_000, 50)] {
+        let disk = MemoryStorage::new();
+        let mut g = open(&disk, 1_000);
+        g.join(ANN, "Ann").unwrap();
+        g.step(|_, _| Control::None);
+        let job = accept(&mut g, def);
+        let gates = marks(def);
+        let ship = g.jobs().player(ANN).unwrap().first_ship;
+        g.tell_jobs(Fact::Left { ship, station: "corrin" });
+        assert_eq!(g.jobs().job(job).unwrap().stage, 2);
+        g.take_out();
+        fly_to(&mut g, gates[3].pose());
+        assert!(counts(&mut g).is_empty(), "the fourth gate first is no use");
+        for m in &gates[..4] {
+            fly_to(&mut g, m.pose());
+        }
+        assert_eq!(counts(&mut g), [1, 2, 3, 4]);
+        // Killed half way round: the gates and the clock are kept.
+        drop(g);
+        let mut g = open(&disk, 1_000 + seconds);
+        g.join(ANN, "Ann").unwrap();
+        let seated = g.request(ANN, TxId(rand::random()), Action::ListJobs);
+        assert!(seated.is_ok());
+        let card = g.take_out().into_iter().find_map(|(_, m)| if let ToClient::Event(GameEvent::Jobs { active, .. }) = m { active.into_iter().next() } else { None }).unwrap();
+        assert_eq!((card.stage, card.done), (2, 4));
+        let before = g.jobs().ledger().credits(ANN);
+        for m in &gates[4..] {
+            fly_to(&mut g, m.pose());
+        }
+        assert!(g.jobs().job(job).is_none());
+        assert_eq!(g.jobs().ledger().credits(ANN) - before, g.jobs().content().jobs[def].pay * percent / 100, "after {seconds} s");
+    }
+}
+
+/// A layer of air adds many kilograms at once, and the next one is found from the kilograms so far.
+#[test]
+fn scooping_counts_kilograms_and_pays() {
+    let def = "fuel_skimming_a_breath_for_the_ring";
+    let mut g = open(&MemoryStorage::new(), 1_000);
+    g.join(ANN, "Ann").unwrap();
+    g.step(|_, _| Control::None);
+    accept(&mut g, def);
+    let ship = g.jobs().player(ANN).unwrap().first_ship;
+    g.tell_jobs(Fact::Left { ship, station: "vantry" });
+    let before = g.jobs().ledger().credits(ANN);
+    g.take_out();
+    for m in marks(def) {
+        for _ in 0..310 {
+            fly_to(&mut g, m.pose());
+        }
+    }
+    assert_eq!(counts(&mut g), [200, 400]);
+    assert_eq!(g.jobs().ledger().credits(ANN) - before, g.jobs().content().jobs[def].pay);
+}
+
+#[test]
+fn a_ship_has_to_stay_for_a_survey() {
+    let def = "surveying_the_ring_from_outside";
+    let mut g = open(&MemoryStorage::new(), 1_000);
+    g.join(ANN, "Ann").unwrap();
+    g.step(|_, _| Control::None);
+    accept(&mut g, def);
+    let ship = g.jobs().player(ANN).unwrap().first_ship;
+    g.tell_jobs(Fact::Left { ship, station: "corrin" });
+    g.take_out();
+    let at = marks(def)[0].pose();
+    let away = Pose { pos: at.pos * 2.0, ..at };
+    for _ in 0..200 {
+        fly_to(&mut g, at);
+    }
+    fly_to(&mut g, away);
+    for _ in 0..200 {
+        fly_to(&mut g, at);
+    }
+    assert!(counts(&mut g).is_empty(), "twice six seconds is not eight");
+    for _ in 0..50 {
+        fly_to(&mut g, at);
+    }
+    assert_eq!(counts(&mut g), [1]);
+}
+
+/// Every job done with the hand tool, from the board to the pay, each point from a spot where a person
+/// can stand, and never with the wrong tool.
+#[test]
+fn work_with_the_hand_tool_is_done_point_by_point() {
+    let all = content();
+    let by_hand = all.marks.iter().filter(|(_, m)| m.iter().all(|m| m.by != By::Ship));
+    let mut played = 0;
+    for (def, marks) in by_hand {
+        let mut g = open(&MemoryStorage::new(), 1_000);
+        g.join(ANN, "Ann").unwrap();
+        g.step(|_, _| Control::None);
+        let job = accept(&mut g, def);
+        let before = g.jobs().ledger().credits(ANN);
+        for (i, m) in marks.iter().enumerate() {
+            let By::Tool(head) = m.by else { unreachable!() };
+            let there = m.pose();
+            let n = marks[..i].iter().filter(|o| o.step == m.step).count() as u32;
+            let state = |g: &G| g.jobs().job(job).map(|j| (j.stage, j.count()));
+            assert_eq!(state(&g), Some((m.step, n)), "{def} {i}");
+            let work = |g: &mut G, tool, side: DVec3| {
+                let feet = Pose { frame: there.frame, pos: (there.pos + side * 1.8).with_y(0.35), rot: DQuat::IDENTITY };
+                g.move_person(ANN, feet);
+                let look = there.pos - (feet.pos + DVec3::Y * 1.4);
+                let input = FootInput { tool: Some(tool), trigger: true, yaw: (-look.x).atan2(-look.z), pitch: (look.y / look.length()).asin(), ..Default::default() };
+                for _ in 0..((m.seconds + 1.0) * 30.0) as u32 {
+                    g.step(|_, _| Control::Foot(input));
+                }
+            };
+            work(&mut g, if head == ToolHead::Med { ToolHead::Scan } else { ToolHead::Med }, DVec3::X);
+            assert_eq!(state(&g), Some((m.step, n)), "{def} {i}: the wrong tool did it");
+            let done = [DVec3::X, DVec3::NEG_X, DVec3::Z, DVec3::NEG_Z].into_iter().any(|side| {
+                work(&mut g, head, side);
+                state(&g) != Some((m.step, n))
+            });
+            assert!(done, "{def} {i}: nobody can reach it");
+        }
+        assert_eq!(g.jobs().jobs_of(ANN).count(), 0, "{def}");
+        assert_eq!(g.jobs().ledger().credits(ANN) - before, all.jobs[def].pay, "{def}");
+        played += 1;
+    }
+    assert!(played >= 7);
+}
+
+/// Every course flown on the ship's own controls by a careful pilot who uses only the small engines,
+/// or the lift engines in air. They must get round without a scratch, for more than the least pay and
+/// less than the best.
+#[test]
+fn a_careful_pilot_gets_round_every_course() {
+    for (def, station) in [("racing_round_the_ring", "corrin"), ("racing_up_and_over", "corrin"), ("racing_down_the_canyon", "vantry"), ("surveying_the_ring_from_outside", "corrin"), ("fuel_skimming_a_breath_for_the_ring", "vantry")] {
+        let mut g = open(&MemoryStorage::new(), 1_000);
+        g.join(ANN, "Ann").unwrap();
+        g.step(|_, _| Control::None);
+        let job = accept(&mut g, def);
+        let ship = g.jobs().player(ANN).unwrap().first_ship;
+        g.tell_jobs(Fact::Left { ship, station });
+        let points = marks(def);
+        let first = points[0].pose();
+        let back = (first.pos - points[1].pose().pos).normalize() * 300.0;
+        let start = Pose { pos: first.pos + back.with_y(0.0), ..first };
+        let ground = station == "vantry";
+        let home = FrameId::Body(if ground { tl_world::body::ORU } else { tl_world::body::CORRIN });
+        let (start, _) = g.world.change_frame(&start, &Default::default(), home, g.tick()).unwrap();
+        let s = g.ship_mut(ship).unwrap();
+        (s.pose, s.vel, s.visible.gear) = (start, Default::default(), 0.0);
+        s.visible.mode = if ground { FlightMode::Air } else { FlightMode::Work };
+        let mut ticks = 0;
+        let mut clock = 0;
+        while let Some(j) = g.jobs().job(job) {
+            let Some((mark, n, _)) = tl_jobs::marks::next(&points, j.stage, j.count()) else { break };
+            clock += u32::from(n > 0);
+            let s = g.ship(ship).unwrap().1;
+            let (at, vel) = g.world.change_frame(&s.pose, &s.vel, first.frame, g.tick()).unwrap();
+            let to = mark.pose().pos - at.pos;
+            // Slow enough to stop at a point that has to be held.
+            let most = if mark.seconds > 0.0 { (to.length() * 0.12).min(40.0) } else { 45.0 };
+            let want = to.normalize_or_zero() * most - vel.linear;
+            let input = PilotInput { translate: (at.rot.inverse() * want * 0.5).clamp_length_max(1.0), mode: s.visible.mode, lift_engines: ground, ..Default::default() };
+            g.step(|_, _| Control::Pilot(input));
+            ticks += 1;
+            assert!(ticks < 30 * 900, "{def}: still at point {n}, {:.0} m away at {:.0} m/s", to.length(), vel.linear.length());
+        }
+        assert_eq!(g.ship(ship).unwrap().1.hull, 1.0, "{def}");
+        let seconds = clock / 30;
+        if let Some(score) = &g.jobs().content().jobs[def].score {
+            let percent = score.percent(Some(seconds));
+            assert!(percent > score.otherwise && percent < 100, "{def}: {seconds} s earns {percent} percent");
+        }
+    }
+}

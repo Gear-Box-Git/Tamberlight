@@ -117,3 +117,24 @@ fn a_crate_stops_people_and_whoever_is_in_one_gets_out() {
         }
     }
 }
+
+#[test]
+fn someone_outside_comes_to_rest_beside_their_moving_ship() {
+    let (world, all, doors) = (World::tamber(), AllDoors::default(), CabinDoors::default());
+    let vel = Velocity { linear: DVec3::new(900.0, 20.0, -4000.0), ..Default::default() };
+    let mut ships = [("own", DVec3::X * 5.0e10, vel), ("passing", DVec3::X * 5.0e10 + DVec3::Y * 40.0, Velocity::default())]
+        .map(|(_, pos, vel)| (Pose { frame: FrameId::System, pos, rot: DQuat::IDENTITY }, vel));
+    let mut s = FootState::new(FrameId::System, ships[0].0.pos + DVec3::X * 20.0, DVec3::Y, 0.0);
+    s.vel = vel.linear + DVec3::new(0.0, 2.0, 1.0);
+    let mut last = DVec3::ZERO;
+    for tick in 1..90 {
+        let list = ships.iter().enumerate().map(|(i, (pose, vel))| Aboard { id: EntityId(i as u64 + 1), model: "tern", pose: *pose, vel: *vel, doors: &doors });
+        let around = Around { world: &world, doors: &all, ships: list.collect(), crates: vec![], tick: Tick(tick) };
+        step_person(&mut s, &FootInput::default(), &around);
+        ships.iter_mut().for_each(|(p, v)| p.pos += v.linear * tl_core::TICK_DT);
+        last = s.pos - ships[0].0.pos;
+    }
+    assert_eq!(s.stance, tl_core::person::Stance::Float);
+    assert!((s.vel - vel.linear).length() < 1e-6, "{}", s.vel);
+    assert!(last.distance(DVec3::X * 20.0) < 2.0, "{last}");
+}

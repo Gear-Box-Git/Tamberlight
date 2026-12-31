@@ -4,15 +4,17 @@ extends RefCounted
 ## with the real game, the demo and the tests. A missing fact stays null or empty and the
 ## screens leave it out: never show a made-up number.
 
-signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "context", "party", "connected", "retrying"
+signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "social", "context", "party", "connected", "retrying"
 signal said(line: Dictionary) ## {"who", "text", "channel", "kind": "speech|chat|sound|system"}
 signal notice(text: String, tone: String)
 
-## "menu", "foot" or "pilot"
+## "menu", "foot", "pilot" or "gunner"
 var context := "menu"
 var connected := false
 ## Playing alone, in a world that stops when we leave it.
 var solo := false
+## In the test world, where the test menu opens and nothing counts.
+var testing := false
 ## The port friends can join at, when this computer runs the game for them. 0 when it does not.
 var open_port := 0
 ## The connection dropped and is being retried. Everything else keeps its last value meanwhile.
@@ -49,6 +51,8 @@ var person := {}
 ##  "cargo": {"crates", "room", "kg", "balance" -1..1}, "parts": [{"name", "state" 0..1, "note"}],
 ##  "power": {"used", "total"}}
 var ship := {}
+## Ship combat, empty when there is none. Made by crates/tl-client/src/combat.rs.
+var combat := {}
 ## Inertial dampeners, for the ship and the suit.
 var dampeners := true
 ## [{"name", "tone", "x": right m, "y": ahead m}]
@@ -56,6 +60,10 @@ var radar: Array = []
 var radar_range := 2000.0
 ## {"to", "state": "plan|align|ready|burning", "off_line": degrees, "total_s", "left_s", "distance", "fuel" 0..1}
 var burn := {}
+## The Wick drive, only for a ship that has one: {"glass" and "glass_max" kg, "rest_s", "dark_s", "warm_s", "trouble": a key
+## of UiWords.WICK or ""}, and with a crossing plotted {"to", "state": "align|ready|warming", "warmed" 0..1, "off_line": degrees,
+## "distance", "cost": kg}
+var wick := {}
 ## {"station", "pad", "queue", "state": "none|asked|queued|cleared|landed", "distance", "height", "side" m off centre,
 ##  "leaving": cleared to go, not to land, "door_s": seconds until the hangar door is open}
 var landing := {}
@@ -67,13 +75,19 @@ var money: Variant = null
 var money_log: Array = [] ## [{"text", "amount", "when"}], newest first
 var law := "" ## "clean"
 var crew: Array = [] ## [{"name", "where", "doing", "online", "talking", "leader", "you"}]
-## id -> {"trip_min", "fuel" 0..1, "weather", "weather_tone", "law", "crew": [names], "note"}
+## id -> {"trip_min", "fuel" 0..1, "weather", "weather_tone", "law", "crew": [names], "note",
+##  "wick": {"cost": kg, "trouble": "|no_glass|blocked"} where the Wick could cross to}
 var places := {}
 var route := "" ## place id we have a course to
 var here := "" ## place id
 ## Shops, player contracts and trade, as crates/tl-client/src/deals.rs makes it: "open" once the server
 ## has them switched on, then "shop", "stalls", "contracts" and "swap" as each is asked for.
 var deals := {}
+## Workshops and bases, as client/bases/making.gd keeps it: "open" once the server has them switched on.
+var making := {}
+## Friends, party and company, as crates/tl-client/src/social.rs makes it: "open" once the server has them
+## switched on, the fields of `Circle` in crates/tl-core/src/social.rs, and "roster" once asked for.
+var social := {}
 var raiders: Array = [] ## [[from id, to id]]
 
 
@@ -98,5 +112,7 @@ func take(from: Dictionary) -> void:
 			"context": changed.emit("context")
 			"terminal": changed.emit("terminal")
 			"deals": changed.emit("deals")
+			"making": changed.emit("making")
+			"social": changed.emit("social")
 			"connected": changed.emit("connected")
 			"retrying": changed.emit("retrying")

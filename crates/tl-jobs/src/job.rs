@@ -83,6 +83,11 @@ impl Job {
         matches!(s.goal, Goal::Do(_, _, n) if self.progress.get(&(i as u8)).copied().unwrap_or(0) >= self.needed(n))
     }
 
+    /// How far along the current stage is, if it is one that counts.
+    pub fn count(&self) -> u32 {
+        self.progress.get(&self.stage).copied().unwrap_or(0)
+    }
+
     /// The first step that has to be finished before the job can end.
     fn blocked_at(&self, steps: &[Step]) -> usize {
         let open = |(i, s): (usize, &Step)| match s.goal {

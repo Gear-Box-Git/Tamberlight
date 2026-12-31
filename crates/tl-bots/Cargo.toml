@@ -10,12 +10,16 @@ tl-flight.workspace = true
 tl-jobs.workspace = true
 tl-ledger.workspace = true
 tl-sim.workspace = true
+tl-net.workspace = true
 tl-world.workspace = true
 
 [dev-dependencies]
+rand.workspace = true
+tl-bases.workspace = true
 tl-market.workspace = true
 tl-foot.workspace = true
 tl-server = { path = "../tl-server" }
+tl-store.workspace = true
 
 [[test]]
 name = "delivery"
@@ -30,8 +34,20 @@ name = "server"
 path = "../../tests/server.rs"
 
 [[test]]
+name = "walk"
+path = "../../tests/walk.rs"
+
+[[test]]
+name = "online"
+path = "../../tests/online.rs"
+
+[[test]]
 name = "traders"
 path = "../../tests/traders.rs"
+
+[[test]]
+name = "makers"
+path = "../../tests/makers.rs"
 
 [[test]]
 name = "fleet"
