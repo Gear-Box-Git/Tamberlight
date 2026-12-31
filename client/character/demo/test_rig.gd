@@ -19,6 +19,7 @@ func _initialize() -> void:
 	_small_jumps()
 	_rebase()
 	_hands()
+	_faces()
 	_fighting()
 	_clothes()
 	_sitting()
@@ -148,6 +149,17 @@ func _first_person() -> void:
 	cam.follow(DT)
 	check(far > 1.5 and cam.global_position.z < 0.9, "the camera stops at walls it is told of (%.2f, then %.2f m back)" % [far, cam.global_position.z])
 	cam.free()
+	rig.free()
+
+
+func _faces() -> void:
+	var rig := _rig()
+	PersonFace.wear(rig, "body_m", "halvard")
+	var head: MeshInstance3D = rig.get_skeleton().find_child("skin_head", true, false)
+	check(PersonFace.SHAPES.all(func(n: String) -> bool: return head.find_blend_shape_by_name(n) >= 0), "a head can take every shape a face has")
+	check(is_equal_approx(head.get("blend_shapes/jaw"), PersonFace.named("halvard").jaw), "people with names have their own")
+	check(PersonFace.made_up("body_f", 7) == PersonFace.made_up("body_f", 7) and PersonFace.made_up("body_f", 7) != PersonFace.made_up("body_f", 8),
+			"anyone else's follows from their number")
 	rig.free()
 
 

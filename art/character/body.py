@@ -677,7 +677,7 @@ IRIS = 0.0060
 
 
 def shut(s, eyes, lids):
-    """Closes the eyes: a function that adds `shut` and `shut_normal` to a mesh. MakeHuman's closing lids, stretched
+    """Closes the eyes: a function that adds the shape `shut` to a mesh. MakeHuman's closing lids, stretched
     to meet on this person's face and kept off the eyeball."""
     pos, tris = s.verts[:13380], triangulate(s.faces[..., 0])
     move = np.zeros_like(pos)
@@ -710,17 +710,51 @@ def shut(s, eyes, lids):
 
     def close(m, strand=0):
         """`strand`: points in one hair, root first. It goes with its root and swings down with the lid."""
-        m["shut"], m["shut_normal"] = _carry(pos, move, m["pos"]), _carry(pos, turn, m["pos"])
+        go, spin = _carry(pos, move, m["pos"]), _carry(pos, turn, m["pos"])
         if strand:
             root = m["pos"].reshape(-1, strand, 3)[:, :2].mean(1).repeat(strand, 0)
-            go = _carry(pos, move, root)
-            a = -1.25 * np.clip(-go[:, 1] / 0.006, 0, 1)
+            down = _carry(pos, move, root)
+            a = -1.25 * np.clip(-down[:, 1] / 0.006, 0, 1)
 
             def swing(v):
                 return np.stack([v[:, 0], v[:, 1] * np.cos(a) - v[:, 2] * np.sin(a), v[:, 1] * np.sin(a) + v[:, 2] * np.cos(a)], 1)
-            m["shut"] = root + go + swing(m["pos"] - root) - m["pos"]
-            m["shut_normal"] = swing(m["normal"]) - m["normal"]
+            go, spin = root + down + swing(m["pos"] - root) - m["pos"], swing(m["normal"]) - m["normal"]
+        m.setdefault("shapes", {})["shut"] = go, spin
     return close
+
+
+# What sets one face apart from the next, from MakeHuman's sliders. Each works from -1 to 1.
+FACES = {
+    "nose": {"nose/nose-scale-horiz-incr": 0.6, "nose/nose-scale-vert-incr": 0.5, "nose/nose-scale-depth-incr": 0.6, "nose/nose-width3-incr": 0.4},
+    "hook": {"nose/nose-hump-incr": 0.9, "nose/nose-point-down": 0.5},
+    "chin": {"chin/chin-prominent-incr": 0.7, "chin/chin-height-incr": 0.7},
+    "jaw": {"chin/chin-width-incr": 0.8, "chin/chin-bones-incr": 0.8},
+    "cheeks": {f"cheek/{s}-cheek-{k}-incr": 0.8 for s in "lr" for k in ("volume", "inner")},
+    "mouth": {"mouth/mouth-scale-horiz-incr": 0.8},
+    "lips": {"mouth/mouth-upperlip-volume-incr": 0.7, "mouth/mouth-lowerlip-volume-incr": 0.7,
+             "mouth/mouth-upperlip-height-incr": 0.3, "mouth/mouth-lowerlip-height-incr": 0.3},
+    "old": {"head/head-age-incr": 0.8, "mouth/mouth-laugh-lines-in": 0.6, "mouth/mouth-angles-down": 0.4},
+}
+
+
+def faces(s, eyes):
+    """A function that adds the shapes in FACES to a head. The eyes, brows and hair stay put, so the skin round them must."""
+    pos, tris = s.verts[:13380], triangulate(s.faces[..., 0])
+    still = smooth(np.min([np.linalg.norm(pos - c, axis=1) for c, _ in eyes], 0), 0.020, 0.034)
+    still = still * smooth(-pos[:, 1], -eyes[0][0][1] - 0.022, -eyes[0][0][1] - 0.004)
+    still = still * smooth(collar(s, pos), 0.0, 0.03)
+    was, moves = vertex_normals(pos, tris), {}
+    for name, mix in FACES.items():
+        move = np.zeros_like(pos)
+        for target, w in mix.items():
+            i, d = mh.load_target(target)
+            np.add.at(move, i[i < 13380], mh.to_game(d[i < 13380]) * w)
+        move *= still[:, None]
+        moves[name] = move, vertex_normals(pos + move, tris) - was
+
+    def add(m):
+        m.setdefault("shapes", {}).update({n: (_carry(pos, d, m["pos"]), _carry(pos, t, m["pos"])) for n, (d, t) in moves.items()})
+    return add
 
 
 def _carry(pos, move, at):
@@ -1157,7 +1191,7 @@ def build(name, cloth):
         hair_rgb = np.array(p["hair_rgb"]) / 255 / 0.62       # the picture's middle grey
     fine = groom.fine_picture()
     parts = dict(skin_head=head, skin_hands=hands, eyes=merge(balls), brows=brows, lashes=lashes, wet=wet, **wear)
-    close = shut(s, eyes, lids)
+    close, vary = shut(s, eyes, lids), faces(s, eyes)
 
     report = {}
     for lod, want in LODS.items():
@@ -1194,6 +1228,8 @@ def build(name, cloth):
         if not lod:             # from further off nobody sees a blink
             for n, strand in (("skin_head", 0), ("lashes", 8), ("wet", 0)):
                 close(lodded[n], strand)
+        if lod != "_lod2":
+            vary(lodded["skin_head"])
         prim = lambda n, material: {**lodded[n], "material": material}
         g.mesh("skin_head", [prim("skin_head", mat("skin_head", maps["head"], q=90))])
         g.mesh("skin_hands", [prim("skin_hands", mat("skin_hands", maps["hands"], q=90))])

@@ -140,6 +140,8 @@ func _sheet(motion: String, out: String) -> void:
 	if not rig.set_look(model % who, model % (wear + "_" + who), motion.hash() % 2 == 0 or OS.has_environment("HELMET")):
 		get_tree().quit(1)
 		return
+	if OS.has_environment("FACE"):
+		PersonFace.wear(rig, who, OS.get_environment("FACE"))
 	if m[4].call(0.0)[3] == CLIMB:
 		var l := Course.LADDER
 		rig.set_ladder(l.bottom, l.up, l.out, l.length)
