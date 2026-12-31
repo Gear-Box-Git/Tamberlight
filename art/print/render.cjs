@@ -25,7 +25,7 @@ const FIT = all => all.forEach(e => {
     return low <= top && wide;
   };
   let best = 1;
-  for (let z = 1; z <= 1.7; z += 0.02) if (fits(z)) best = z;
+  for (let z = 1; z <= (e.classList.contains('slip') ? 6 : 1.7); z *= 1.015) if (fits(z)) best = z;
   inner.style.zoom = best;
 });
 
