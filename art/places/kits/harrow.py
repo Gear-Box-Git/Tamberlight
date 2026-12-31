@@ -1143,7 +1143,7 @@ def hx_turbine(m):
             m.box("wall_panel", (w, b - a, 0.1), q @ np.array([0, (a + b) / 2, 0]) + [0, 22.4, 1.45], q @ ry(14), bevel=0.03, color=0.8)
         m.box("yellow", (0.4, 0.6, 0.12), q @ np.array([0, 10.2, 0]) + [0, 22.4, 1.45], q @ ry(14), bevel=0, color=YEL)
     m.sphere("lamp_red", 0.14, (0, 23.1, -1), seg=8, rings=4)
-    m.collide((1.3, 22, 1.3), (0, 11, 0))
+    m.collide((1.3, 22, 1.3), (0, 11, 0)).collide((3.2, 0.5, 3.2), (0, 0.25, 0))
 
 
 @piece()
