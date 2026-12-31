@@ -2,6 +2,7 @@ extends Node3D
 ## Starts the game: puts up the interface, passes the controls on, and follows the player with
 ## the camera. Also runs the automatic checks.
 ##   -- --smoke          start a world, fly for a moment without a screen, then quit
+##   -- --at-home        with --capture, start in the flat instead of the pilot's seat
 ##   -- --capture=PATH   start a world, save one picture, then quit
 ##   -- --outside        start with the view behind the ship
 ##   -- --join=ADDRESS   join a server at once; works with the two above
@@ -27,9 +28,12 @@ func _ready() -> void:
 	var smoke := false
 	var capture := ""
 	var join := ""
+	var at_home := false
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--smoke":
 			smoke = true
+		elif arg == "--at-home":
+			at_home = true
 		elif arg == "--outside":
 			outside = true
 		elif arg.begins_with("--capture="):
@@ -70,6 +74,7 @@ func _ready() -> void:
 	if join != "":
 		Game.connect_to(join, "Pilot")
 	elif smoke or capture != "":
+		Game.start_seated = not at_home
 		Game.play_solo("Pilot")
 	if smoke:
 		_smoke()
