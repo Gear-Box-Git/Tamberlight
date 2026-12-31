@@ -372,7 +372,8 @@ impl<S: Storage> Game<S> {
         let station = &self.stations[0];
         let under = |s: &Ship| station.pad_under(&self.world, &s.state.pose, self.tick);
         let taken: HashSet<u16> = self.ships.values().filter_map(under).collect();
-        let spot = station.free_pad(|p| taken.contains(&p)).map(|p| Pose { pos: p.pos + p.up() * spec.standing_height(), ..p });
+        // Resting a little on her legs already, or a light ship holds herself up on her thrusters.
+        let spot = station.free_pad(|p| taken.contains(&p)).map(|p| Pose { pos: p.pos + p.up() * (spec.standing_height() - 0.05), ..p });
         // Every hangar is full: wait outside, out of each other's way.
         let n = self.ships.len() as f64;
         let pos = DVec3::new(60.0 * (n % 8.0) - 210.0, 60.0 * (n / 8.0).floor(), 700.0);

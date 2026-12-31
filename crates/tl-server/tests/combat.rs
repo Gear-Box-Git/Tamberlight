@@ -260,7 +260,7 @@ fn a_wreck_and_a_tow_bring_everybody_home() {
         let (id, s) = p.game.ship(item).map(|(id, s)| (id, s.clone())).unwrap();
         assert_eq!(id, ship);
         assert_eq!(s.pose.frame, FrameId::Body(tl_world::body::CORRIN));
-        assert!(s.on_ground() && s.fuel > 0.0, "{:?}", s.pose);
+        assert!(s.on_ground() && s.fuel > 0.0, "tow {tow}: {s:?}");
         assert_eq!(p.hull(), tl_systems::SystemsSpec::tern().hull);
         assert_eq!(p.game.jobs().ledger().holder(item).unwrap().place, tl_ledger::Place::Site("corrin.hangar".into()));
         for who in [ANN, BOB] {
