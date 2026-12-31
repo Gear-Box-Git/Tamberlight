@@ -908,15 +908,11 @@ fn survey_ships() {
     files.sort();
     for f in files {
         let name = f.file_name().unwrap().to_str().unwrap().to_owned();
-        let Ok(text) = std::fs::read_to_string(f.join(format!("{name}.json"))) else { continue };
         if !wanted(&name) {
             continue;
         }
-        // With the ceilings and walls the game works out when it loads a ship.
-        let Some(c) = tl_sim::cabin::cabin(&name).cloned().or_else(|| serde_json::from_str(&text).ok()) else {
-            println!("{name}: no cabin");
-            continue;
-        };
+        // As the game loads it, with the ceilings.
+        let Some(c) = tl_sim::cabin::cabin(&name).cloned() else { continue };
         let site = Alone::cabin(&c);
         // From the middle of the deck of the roomiest room.
         let spots = c.rooms.iter().flat_map(|r| {
@@ -928,7 +924,15 @@ fn survey_ships() {
             println!("{name}: nowhere to stand");
             continue;
         };
-        let r = look(&site, &[(0, *first)], &How { outdoors: false, size: 0.4, thorough: false, most: 100_000 });
+        let how = How { outdoors: false, size: 0.4, thorough: false, most: 100_000 };
+        let mut r = look(&site, &[(0, *first)], &how);
+        // Not from a corner behind a console, if it is one.
+        for next in rested.iter().skip(1) {
+            if r.found.cells.len() > 20 {
+                break;
+            }
+            r = look(&site, &[(0, *next)], &how);
+        }
         say(&name, &r);
         // The way there from the start, for the first and the last place where someone gets out.
         for (_, i) in r.found.gone.first().into_iter().chain(r.found.gone.last()) {
