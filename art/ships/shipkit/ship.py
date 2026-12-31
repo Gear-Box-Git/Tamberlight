@@ -38,7 +38,7 @@ class Ship:
             "format": 1, "name": name, "maker": maker, "length": length, "ground": ground,
             "flies": list(flies), "motions": [], "engines": [], "gear": [], "rooms": [], "doors": [],
             "seats": [], "ladders": [], "terms": [], "lifts": [], "bays": [], "crates": [], "lamps": [],
-            "solids": [], "shape": [], "screens": [], "entries": [], "marks": {},
+            "solids": [], "shape": [], "screens": [], "entries": [], "turrets": [], "marks": {},
         }
 
     # ------------------------------------------------------------ building
@@ -125,6 +125,19 @@ class Ship:
 
     def mark(self, name, pos):
         self.data["marks"][name] = game(pos)
+
+    def turret(self, name, turn, gun, muzzle, rest=(0, 1, 0), up=(0, 0, 1), low=-5, high=85):
+        """A gun the game aims. Model it folded away, pointing along `rest` and level.
+        name: as in data/systems, with _ for spaces, and also the motion group that brings it out, if it folds.
+        turn: part that swings round `up`. gun: part inside it that tilts, with its pivot on the barrel's line.
+        muzzle: metres from that pivot to the mouth. low, high: degrees it can tilt."""
+        pivot = np.array(gun.pivot, float)
+        for m in self.data["motions"]:
+            if m["group"] == name and m["kind"] == "slide":           # where the pivot is once it is out
+                x, y, z = m["axis"]
+                pivot += np.array([x, -z, y])*m["amount"]*(1-m["rest"])
+        self.data["turrets"].append({"name": name, "turn": turn.name, "gun": gun.name, "pivot": game(pivot), "muzzle": muzzle,
+                                     "rest": game(rest), "up": game(up), "low": round(math.radians(low), 4), "high": round(math.radians(high), 4)})
 
     # ------------------------------------------------------------ export
     def export(self, folder, fast=False):

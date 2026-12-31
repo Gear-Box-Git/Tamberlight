@@ -1,0 +1,9 @@
+[package]
+name = "tl-body"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+ron.workspace = true
+serde.workspace = true
+tl-core.workspace = true

@@ -3,14 +3,14 @@
 save() writes three files next to each other in client/assets/places:
   <name>.glb   one-off models (kit pieces live in the kit files)
   <name>.json  what the game client reads to draw the place
-  <name>.ron   what the server reads: colliders, points, spawns, volumes
+  <name>.ron   what the server reads: colliders, points, spawns, volumes, and `opaque`: what hides people (see opaque.py)
 """
 import json
 import os
 
 import numpy as np
 
-from . import glb
+from . import glb, opaque
 from .mesh import I3, Mesh, half_size, ry
 
 OUT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../client/assets/places"))
@@ -200,6 +200,10 @@ class Place:
         L += [f'        (name: "{n}", at: {v(a)}, yaw: {float(y)}),' for n, a, y in self.spawns]
         L += ["    ],", "    volumes: ["]
         L += [f'        (name: "{n}", kind: "{k}", at: {v(a)}, half: {v(h)}, down: {v(d)}),' for n, k, a, h, d in self.volumes]
+        L += ["    ],", "    opaque: ["]
+        for c, h, r, p in opaque.find(self):
+            pt = f'Some("{p}")' if p else "None"
+            L.append(f"        (at: {v(c)}, half: {v(h)}, rot: {v(quat(r), 6)}, point: {pt}),")
         L += ["    ],", ")"]
         with open(path, "w") as f:
             f.write("\n".join(L) + "\n")
