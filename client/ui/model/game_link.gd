@@ -122,7 +122,9 @@ func _on_reply(seq: int, refusal: String) -> void:
 	if refusal == "":
 		return
 	var words := UiWords.refusal(refusal)
-	if how != "":
+	if how == "back":
+		words = UiWords.BACK.get(refusal, words)
+	elif how != "":
 		words = "Only the pilot can set a course, from the pilot's seat" if state.context != "pilot" else UiWords.COURSE[how].get(refusal, words)
 	state.notice.emit(words, "attention")
 
@@ -323,7 +325,9 @@ func request(action: Dictionary) -> void:
 	elif game != null and game.has_method("request"):
 		if action.get("type") == "AbandonJob":
 			_ended_jobs[action["job"]] = true
-		game.call("request", action)
+		var seq: Variant = game.call("request", action)
+		if action.get("type") == "BringBack" and seq is int and seq >= 0:
+			_courses[seq] = "back"
 	else:
 		state.notice.emit("You are not connected to a game.", "attention")
 
@@ -396,6 +400,9 @@ func on_event(e: Variant) -> void:
 			_miss_jobs(b.get("active", []))
 			if b.has("balance"):
 				state.take({"money": b["balance"]})
+		"Back":
+			var news := UiWords.back(variant(b["value"]))
+			state.notice.emit(news[0], news[1])
 		"Tower":
 			var at := int(b.get("station", 5))
 			_leaving = null

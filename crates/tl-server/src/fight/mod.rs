@@ -319,6 +319,12 @@ impl Fight {
         self.fighters.get(&who).is_none_or(|f| f.able(now))
     }
 
+    /// Neither wanted, locked up nor in a fight: on their feet, unhurt for a minute and with no gun out.
+    pub fn at_peace(&self, who: AccountId, now: u64, tick: Tick) -> bool {
+        let calm = |f: &Fighter| f.able(tick) && f.in_hand.is_none() && f.hurt_by.is_none_or(|(_, t)| t.0 + 60 * u64::from(TICK_HZ) < tick.0);
+        self.fighters.get(&who).is_none_or(calm) && !self.is_wanted(who) && self.law.prison.left(who, now as i64).is_none()
+    }
+
     pub fn moved(&mut self, who: AccountId, foot: &FootState) {
         if let Some(f) = self.fighters.get_mut(&who) {
             f.foot = *foot;

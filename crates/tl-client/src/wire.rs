@@ -100,6 +100,9 @@ mod tests {
         assert_eq!(to_script(&a), json!({"type": "Interact", "target": 12, "point": "door_ramp"}));
         let e = GameEvent::Tower { station: 1, line: TowerLine::Cleared { pad: 3 } };
         assert_eq!(to_script(&e), json!({"type": "Tower", "station": 1, "line": {"type": "Cleared", "pad": 3}}));
+        let back = |n| to_script(&GameEvent::Back(n));
+        assert_eq!(back(tl_core::msg::BackNews::Done { fee: 150 }), json!({"type": "Back", "value": {"type": "Done", "fee": 150}}));
+        assert_eq!(back(tl_core::msg::BackNews::Stopped), json!({"type": "Back", "value": "Stopped"}));
         assert_eq!(from_script::<Action>(json!({"type": "LeaveSeat"})).unwrap(), Action::LeaveSeat);
         assert!(from_script::<Action>(json!({"type": "Nonsense"})).is_err());
     }

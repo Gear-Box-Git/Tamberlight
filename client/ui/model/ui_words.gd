@@ -45,7 +45,21 @@ const COURSE := {
 		"Invalid": "No crossing from here to there",
 	},
 }
+const BACK := {
+	"Busy": "You were brought back a moment ago. It can be had again five minutes after the last time.",
+	"NotAllowed": "Not while you are in a seat, holding a gun, in a fight, wanted or in prison.",
+}
 const MODES := {"Work": "Space", "Travel": "Travel", "Air": "Air"}
+
+
+## News of being brought back: the words and how they look.
+static func back(news: Array) -> Array:
+	match news[0]:
+		"Wait": return ["Stand still for %d seconds and you will be brought back" % int(news[1]["seconds"]), ""]
+		"Done":
+			var fee := int(news[1]["fee"])
+			return ["You were too far out, so you were fetched home. It cost %d credits" % fee if fee > 0 else "You are back", "good"]
+	return ["You moved or were disturbed, so you were not brought back", "attention"]
 
 
 static func refusal(why: String) -> String:
