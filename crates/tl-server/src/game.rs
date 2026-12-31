@@ -19,6 +19,9 @@ use crate::{
 /// Ship combat, off unless switched on. It needs the private parts of `Game`, so it lives in here.
 #[path = "combat.rs"]
 mod combat;
+/// Ships that jobs bring along. Next to combat, for the same reason.
+#[path = "hired.rs"]
+mod hired;
 
 use glam::{DQuat, DVec3};
 use rayon::prelude::*;
@@ -47,7 +50,7 @@ use tl_sim::{
     cabin::{cabin, cabin_file, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    balls, give_pad, keep_apart, make_room, mated, plot_burn, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit,
+    balls, give_pad, keep_apart, make_room, mated, plot_burn, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
 };
 use tl_world::{body, Environment, World};
 
@@ -176,6 +179,7 @@ pub struct Game<S> {
     wicks: Option<Wicks>,
     out: Vec<(AccountId, ToClient)>,
     combat: Option<tl_combat::Combat>,
+    hired: hired::Hired,
     /// Names of the unfinished features that are on.
     previews: Vec<String>,
     /// What it has to say this tick, until everybody has been moved.
@@ -503,7 +507,7 @@ fn look_from(sight: &Sight, me: &Person) -> (Vec<EntityId>, f64) {
 
 /// The same work for each of many, shared between processors once there are enough to be worth it.
 /// Answers come in the same order either way.
-fn side_by_side<T: Sync, R: Send>(all: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+pub(crate) fn side_by_side<T: Sync, R: Send>(all: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
     const WORTH_IT: usize = 32;
     if all.len() < WORTH_IT {
         return all.iter().map(work).collect();
@@ -558,6 +562,7 @@ impl<S: Storage> Game<S> {
             combat: None,
             tales: None,
             data: None,
+            hired: Default::default(),
             previews: Vec::new(),
             tells: Vec::new(),
             test: None,
@@ -661,13 +666,18 @@ impl<S: Storage> Game<S> {
             self.drop_crate(who);
             self.move_person(who, pose);
         }
-        let mut shots = self.who_hears(&say).into_iter();
+        let mut to = self.who_hears(&say).into_iter();
         for s in say {
             match s {
                 Say::Me(who, event) => self.send(who, ToClient::Event(event)),
                 Say::Seen(about, event) => self.send_seen(about, event),
+                Say::Near(_, _, event) => {
+                    for who in to.next().unwrap_or_default() {
+                        self.send(who, ToClient::Event(event.clone()));
+                    }
+                }
                 Say::Shots(_, id, burst) => {
-                    for who in shots.next().unwrap_or_default() {
+                    for who in to.next().unwrap_or_default() {
                         self.send(who, ToClient::Event(GameEvent::Fight(tl_core::fight::FightEvent::Shots { who: id, burst: burst.clone() })));
                     }
                 }
@@ -675,19 +685,39 @@ impl<S: Storage> Game<S> {
         }
         Some(result)
     }
-    /// Everybody but the shooter who is told of each of these shots.
+    /// Who is told of each of the shots and small things among these, in order. Shooters know already.
     fn who_hears(&self, say: &[Say]) -> Vec<Vec<AccountId>> {
-        let shots: Vec<_> = say.iter().filter_map(|s| if let Say::Shots(by, id, burst) = s { Some((*by, *id, burst)) } else { None }).collect();
-        let mut to = vec![Vec::new(); shots.len()];
-        if shots.is_empty() {
+        let (mut shots, mut small, mut place) = ((Vec::new(), Vec::new()), (Vec::new(), Vec::new()), 0);
+        for s in say {
+            let (list, about, ways) = match s {
+                Say::Shots(_, id, burst) => (&mut shots, *id, burst.shots.iter().map(|s| s.dir()).collect()),
+                Say::Near(id, ..) => (&mut small, *id, Vec::new()),
+                _ => continue,
+            };
+            list.0.push((about, ways));
+            list.1.push((place, s));
+            place += 1;
+        }
+        let mut to = vec![Vec::new(); place];
+        if place == 0 {
             return to;
         }
-        let all = Gunfire::new(&self.sight, shots.iter().map(|(_, id, b)| (*id, b.shots.iter().map(|s| s.dir()).collect())), self.tick.0);
-        for (who, p) in self.people.iter().filter(|(_, p)| p.gone.is_none()) {
-            for i in all.heard_by(&self.sight, p.id, &p.known) {
-                if shots[i].0 != *who {
-                    to[i].push(*who);
-                }
+        let lists = [shots, small].map(|(news, places)| (Gunfire::new(&self.sight, news, self.tick.0), places));
+        let people: Vec<_> = self.people.iter().filter(|(_, p)| p.gone.is_none()).collect();
+        let sight = &self.sight;
+        let heard = side_by_side(&people, |(who, p)| {
+            let mut told = Vec::new();
+            for (all, places) in &lists {
+                let hears = all.heard_by(sight, p.id, &p.known);
+                told.extend(hears.iter().map(|i| &places[*i]).filter(|(_, s)| !matches!(s, Say::Shots(by, ..) if by == *who)).map(|(n, _)| *n));
+                let mine = places.iter().enumerate().filter(|(i, (_, s))| matches!(s, Say::Near(id, Some(by), _) if by == *who && p.known.binary_search(id).is_ok()) && !hears.contains(i));
+                told.extend(mine.map(|(_, (n, _))| *n));
+            }
+            told
+        });
+        for ((who, _), told) in people.iter().zip(heard) {
+            for n in told {
+                to[n].push(**who);
             }
         }
         to
@@ -1012,7 +1042,7 @@ impl<S: Storage> Game<S> {
 
     /// A free hangar at Corrin, or a place to wait outside.
     fn berth(&self, item: ItemId, spec: &ShipSpec) -> Pose {
-        self.stand_on(0, item, spec).unwrap_or_else(|| self.berth_outside())
+        self.stand_on(0, item, spec).unwrap_or_else(|| self.berth_outside(spec))
     }
 
     /// Standing on a pad of a station that no other ship is on or has been promised.
@@ -1413,7 +1443,7 @@ impl<S: Storage> Game<S> {
             return Err(Refusal::Busy); // drop out first
         }
         if s.state.held {
-            return Err(Refusal::NotAllowed); // push off first: plotting takes her out of the station's frame
+            return Err(Refusal::Busy); // push off first: plotting takes her out of the station's frame
         }
         // Oru has one port, so that is where people going there want to be.
         let to = if to == body::ORU { body::VANTRY } else { to };
@@ -1434,6 +1464,9 @@ impl<S: Storage> Game<S> {
         };
         if s.state.burn.is_some_and(|b| b.elapsed.is_some()) {
             return Err(Refusal::Busy); // drop out first
+        }
+        if s.state.held {
+            return Err(Refusal::Busy); // as for a burn: push off first
         }
         let plotted = wicks.plot(&self.world, ship, &mut s.state, &self.specs[&s.model], to, self.tick).ok_or(Refusal::Invalid)?;
         plotted.map_err(|e| match e {
@@ -1534,7 +1567,7 @@ impl<S: Storage> Game<S> {
         let spec = &self.specs[&model];
         let near = self.nearest_port(&s.state.pose).filter(|n| n.1 < TOW_NEAR).map(|n| n.0);
         let spot = near.into_iter().chain([0]).find_map(|i| Some((i, self.stand_on(i, item, spec)?)));
-        let (station, pose) = spot.unwrap_or_else(|| (0, self.berth_outside()));
+        let (station, pose) = spot.unwrap_or_else(|| (0, self.berth_outside(spec)));
         let mut state = ShipState::new(pose, spec);
         // Weight on its legs: only just touching, a light ship would hang there on its thrusters.
         state.pose.pos -= pose.up() * 0.05;
@@ -2210,6 +2243,7 @@ impl<S: Storage> Game<S> {
             self.clear_landings();
         }
         if tick.0.is_multiple_of(SECOND) {
+            self.step_hired();
             for i in 0..self.stations.len() {
                 for (item, line) in self.stations[i].tower.update(self.now) {
                     if let Some((ship, _)) = self.ship(item) {
@@ -2247,6 +2281,7 @@ impl<S: Storage> Game<S> {
             if let Err(e) = self.with_crates(|w, jobs, near, _| w.watch(jobs, near, online)) {
                 log("reaching a place", e);
             }
+            self.with_crates(|w, jobs, near, _| w.follow(jobs, near));
         }
         self.tell_of_straps();
         self.sight = self.list();
@@ -2267,12 +2302,21 @@ impl<S: Storage> Game<S> {
     fn part_ships(&mut self) -> Vec<(EntityId, f64)> {
         let mut knocks = Vec::new();
         let mut all: Vec<_> = self.ships.iter_mut().map(|(id, s)| (*id, &self.specs[&s.model], &mut s.state)).collect();
+        // With hundreds of ships there are a great many pairs, and hardly any are close.
+        let place = |s: &ShipState, spec| Whereabouts::of(&self.world, s, spec, self.tick);
+        let mut places: Vec<_> = all.iter().map(|(_, spec, s)| place(s, spec)).collect();
         for i in 1..all.len() {
             let (before, rest) = all.split_at_mut(i);
             let (id, spec, b) = &mut rest[0];
-            for (other, sa, a) in before {
+            for (j, (other, sa, a)) in before.iter_mut().enumerate() {
+                if let (Some(x), Some(y)) = (&places[j], &places[i]) {
+                    if !x.may_meet(y) {
+                        continue;
+                    }
+                }
                 let was = (a.hull, a.vel.linear, b.hull, b.vel.linear);
                 keep_apart(&self.world, &self.doors, (a, sa), (b, spec), self.tick);
+                (places[j], places[i]) = (place(a, sa), place(b, spec));
                 if a.hull < was.0 {
                     knocks.push((*other, was.1.distance(a.vel.linear)));
                 }
@@ -2670,6 +2714,7 @@ impl<S: Storage> Game<S> {
         }
         self.list_combat(&mut all);
         all.finish(&self.world, &self.doors, self.tick);
+        all.compare(&self.sight);
         all
     }
 
@@ -2782,9 +2827,11 @@ impl<S: Storage> Game<S> {
         &self.sight
     }
 
-    /// Which of those things go in this player's snapshot, as places in [`Sight::encode`].
-    pub fn picked(&self, who: AccountId) -> Vec<usize> {
-        self.people.get(&who).map_or(Vec::new(), |me| self.sight.pick(me.id, &me.known, self.tick))
+    /// Which of those things go in the next snapshot of each of these players, as places in
+    /// [`Sight::encode`].
+    pub fn picked(&self, who: &[AccountId]) -> Vec<Vec<usize>> {
+        let (people, sight, tick) = (&self.people, &self.sight, self.tick);
+        side_by_side(who, |w| people.get(w).map_or(Vec::new(), |me| sight.pick(me.id, &me.known, tick)))
     }
 
     /// For each of these who are speaking: what they are in the world, and who hears them. Both

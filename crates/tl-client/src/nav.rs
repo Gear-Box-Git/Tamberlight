@@ -33,10 +33,20 @@ struct Told {
 #[derive(Default)]
 pub struct Nav {
     told: Cell<Option<Told>>,
+    /// The number of the last call to a tower.
+    call: Option<u32>,
 }
 
 impl Nav {
-    pub fn asked(&mut self, station: u16) {
+    /// A tower said no, so there is nothing to wait for.
+    pub fn refused(&mut self, call: u32) {
+        if self.call == Some(call) && self.told.get().is_some_and(|t| t.state == "asked") {
+            self.told.set(None);
+        }
+    }
+
+    pub fn asked(&mut self, station: u16, call: Option<u32>) {
+        self.call = call;
         if self.told.get().is_none_or(|t| t.station != station || matches!(t.state, "landed" | "leaving")) {
             self.told.set(Some(Told { station, pad: None, queue: None, state: "asked", fresh: false }));
         }
@@ -222,10 +232,14 @@ mod tests {
     #[test]
     fn a_landing_runs_from_the_call_to_the_pad() {
         let mut nav = Nav::default();
-        nav.asked(body::VANTRY);
+        nav.asked(body::VANTRY, Some(1));
         let pad = pads(body::VANTRY)[1];
         let v = ship_at(body::VANTRY, pad.pos + pad.rot * DVec3::new(5.0, 200.0, 0.0));
         assert_eq!(shown(&nav, &v)["landing"]["state"], "asked");
+        nav.refused(9);
+        assert_eq!(shown(&nav, &v)["landing"]["state"], "asked", "something else was refused");
+        nav.refused(1);
+        assert!(shown(&nav, &v)["landing"].get("state").is_none(), "nothing to wait for");
         nav.hear(&GameEvent::Tower { station: body::VANTRY, line: TowerLine::Cleared { pad: 1 } });
         let l = shown(&nav, &v)["landing"].clone();
         assert_eq!((&l["pad"], l["height"].as_f64().unwrap().round(), l["side"].as_f64().unwrap().round()), (&json!(1), 200.0, 5.0));
@@ -242,7 +256,7 @@ mod tests {
         let pad = pads(body::CORRIN)[0];
         let at = |out: f64| ship_at(body::CORRIN, pad.pos + pad.rot * DVec3::new(3.0, 5.0, -out));
         let cleared = GameEvent::Tower { station: body::CORRIN, line: TowerLine::Cleared { pad: 0 } };
-        nav.asked(body::CORRIN);
+        nav.asked(body::CORRIN, Some(1));
         let l = shown(&nav, &at(0.0))["landing"].clone();
         assert_eq!((&l["state"], &l["opening"], &l["pad"]), (&json!("leaving"), &json!(true), &json!(0)), "waiting for the door");
         nav.hear(&cleared);
@@ -253,7 +267,7 @@ mod tests {
         }
         assert_eq!(shown(&nav, &at(400.0))["landing"], json!({}));
         // Back again, this is a landing.
-        nav.asked(body::CORRIN);
+        nav.asked(body::CORRIN, Some(1));
         assert_eq!(shown(&nav, &at(900.0))["landing"]["state"], "asked");
         nav.hear(&cleared);
         assert_eq!(shown(&nav, &at(900.0))["landing"]["state"], "cleared");

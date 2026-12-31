@@ -73,6 +73,8 @@ One person can do it alone. More hands make it safer, because anything in the ta
 
 - Glass used = (tonnes of loaded ship)^0.75 x (0.5 + 0.25 x powers of ten above 1,000 km) x the drive's thrift. Weight matters far more than distance.
 - A rack holds three to five crossings. Rods are a separate fuel: they never feed the engines, and ordinary fuel never feeds the Wick.
+- Docked, or in a burn, a crossing can't be plotted: push off or end the burn first.
+- The trip panel warns when too little ordinary fuel would be left to land. The warm-up needs a pilot in the seat: standing up puts the Wick out, and the glass is lost.
 - Rods go in by hand, 10 kg each, on ships up to the size of a Tern. Larger ships load racks by crane.
 
 ## Which ships carry it

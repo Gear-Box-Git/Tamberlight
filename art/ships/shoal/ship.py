@@ -91,6 +91,8 @@ def build():
     outside(ship)
     for k, (at, side) in enumerate(((23.3, "up"), (0, "down"), (-23.3, "up"))):
         guns.turret(ship, f"turret_{k+1}", (0, at), "Quill", 6, "Reefwright", side, scale=1.2)
+    for k, (side, *at) in enumerate(((50, 24.5, -4), (310, -24.5, -4))):      # on the slopes above the wings
+        guns.turret(ship, f"guard_{k+1}", at, "Lash", 4, "Reefwright", side, scale=1.3)
     # Its walls lean out, and people sit well past the narrowest part.
     bridge = next(r for r in ship.data["rooms"] if r["name"] == "bridge")
     bridge["min"][0], bridge["max"][0] = -8.6, 8.6
