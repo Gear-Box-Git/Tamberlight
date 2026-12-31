@@ -9,9 +9,10 @@ pub(crate) const GUARD: &str = "contract_guard";
 /// Close enough on foot, and when either is in a ship under way, metres.
 const NEAR: (f64, f64) = (60.0, 3_000.0);
 
-/// Seconds of the minute in hand, and whom the crew was last told to look after, by job.
+/// By job: seconds of the minute in hand, and what the crew was last told: whom to look after, and whether
+/// someone is close enough.
 #[derive(Default)]
-pub(super) struct Wards(HashMap<u64, (u32, Option<EntityId>)>);
+pub(super) struct Wards(HashMap<u64, (u32, Option<EntityId>, bool)>);
 
 impl<S: Storage> Game<S> {
     /// Once a second.
@@ -28,15 +29,16 @@ impl<S: Storage> Game<S> {
             }
             open.insert(job.id);
             let ward = self.ward(job.client);
+            let by = job.crew.iter().map(|c| c.who).find(|w| self.guards(*w, job.client));
             let kept = self.wards.0.entry(job.id).or_default();
-            if kept.1 != ward {
-                kept.1 = ward;
+            if (kept.1, kept.2) != (ward, by.is_some()) {
+                (kept.1, kept.2) = (ward, by.is_some());
                 told.extend(job.crew.iter().map(|c| c.who));
             }
             if self.fight.as_ref().and_then(|f| f.body_of(job.client)).is_some_and(|b| b.is_dead()) {
                 deeds.push((job.leader, job.id, Verb::Lose));
-            } else if let Some(who) = job.crew.iter().map(|c| c.who).find(|w| self.guards(*w, job.client)) {
-                let served = &mut self.wards.0.entry(job.id).or_default().0;
+            } else if let Some(who) = by {
+                let served = &mut kept.0;
                 *served += 1;
                 if *served >= 60 {
                     *served = 0;
@@ -73,6 +75,12 @@ impl<S: Storage> Game<S> {
             let Some(job) = self.jobs.job(c.id) else { continue };
             let name = self.deals.as_ref().map(|d| d.name(job.client)).unwrap_or_default();
             c.guard = self.ward(job.client);
+            // Minutes that quietly do not count would look like a fault.
+            if c.guard.is_none() {
+                c.notes.push(format!("{name} is not here now. Your minutes count again when they are back."));
+            } else if !job.crew.iter().any(|m| self.guards(m.who, job.client)) {
+                c.notes.push(format!("You are too far from {name}, so your minutes do not count now."));
+            }
             c.notes.push(format!("{name} hired you for {} minutes. Stay within 60 metres on foot, or 3 kilometres in flight.", job.needed(0)));
         }
     }

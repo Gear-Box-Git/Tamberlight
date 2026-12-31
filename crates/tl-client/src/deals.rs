@@ -188,9 +188,10 @@ impl Deals {
 fn ship(model: &str) -> Value {
     let about = tl_market::ships::ships().into_iter().find(|s| s.model == model).map_or(String::new(), |s| s.about);
     let cabin = tl_sim::cabin::cabin(model);
-    let (name, maker, length, cargo) = tl_sim::cabin::ship_spec(model).map_or((model, "", 0.0, 0.0), |s| (s.name.as_str(), s.maker.as_str(), s.size.x, s.cargo_capacity));
+    let pull = |s: &tl_flight::ShipSpec| s.main.thrust / (s.dry_mass + s.fuel_capacity) / 9.806_65;
+    let (name, maker, length, pull) = tl_sim::cabin::ship_spec(model).map_or((model, "", 0.0, 0.0), |s| (s.name.as_str(), s.maker.as_str(), s.size.x, pull(s)));
     json!({
-        "model": model, "name": name, "maker": maker, "about": about, "length": length, "cargo_kg": cargo,
+        "model": model, "name": name, "maker": maker, "about": about, "length": length, "pull": pull,
         "crates": cabin.map_or(0, |c| c.crates.len()), "seats": cabin.map_or(0, |c| c.seats.len()),
     })
 }

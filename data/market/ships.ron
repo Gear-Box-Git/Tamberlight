@@ -6,4 +6,6 @@
     (model: "wren", price: 46000, about: "A small Tern with the same habits. Every gust moves her more."),
     (model: "fry", price: 58000, about: "A scout with a seat for whoever watches the scanner."),
     (model: "arc_44", price: 75000, about: "A racer. All engine, and room for one crate."),
+    (model: "conger", price: 98000, about: "A blockade runner with nine crates, a crew of three and a hull that sheds heat well."),
+    (model: "relay", price: 120000, about: "The fastest way to move eight crates, and a home for one while you do it."),
 ]

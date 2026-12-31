@@ -2,12 +2,12 @@
 
 use crate::{jobs::Change, Ctx, ItemInfo, ItemKind, JobError, Jobs};
 use tl_core::{msg::Refusal, AccountId, ItemId};
-use tl_ledger::{derive_id, Asset, Entry, Holder, Outcome, Place, Storage, MINT};
+use tl_ledger::{derive_id, Asset, Entry, Holder, Outcome, Place, Storage, MINT, SCRAP};
 
 /// Where ships are kept that stand nowhere in the world.
 pub const SHIP_STORE: &str = "ships";
 /// The most ships one player can own.
-pub const MOST_SHIPS: usize = 6;
+pub const MOST_SHIPS: usize = 8;
 
 /// The id a ship gets from the request that bought it.
 pub fn ship_id(tx: tl_core::TxId) -> ItemId {
@@ -57,7 +57,7 @@ impl<S: Storage> Jobs<S> {
         }
         let mut c = Change::with(ctx.records);
         c.pay(MINT, who, price);
-        c.entries.extend(Entry::item(at, Holder::wallet(MINT), ship));
+        c.entries.extend(Entry::item(at, Holder::wallet(SCRAP), ship));
         c.items.insert(ship, None);
         self.save(ctx.tx, c)
     }

@@ -284,8 +284,8 @@ func test_buy_keep_and_sell_ships() -> void:
 	var s := UiShipsScreen.new()
 	var g: FakeGame = await _deal(s, UiDemo.deals().merged({"ships": UiDemo.ships()}))
 	same(s.chosen, "stray", "the cheapest first")
-	_button(s, "Buy for 6,000").pressed.emit()
-	same(g.asked[-1], {"type": "BuyShip", "model": "stray", "at_most": 6000}, "buy")
+	_button(s, "Buy for 24,000").pressed.emit()
+	same(g.asked[-1], {"type": "BuyShip", "model": "stray", "at_most": 24000}, "buy")
 	s.link._on_reply(g.asked.size(), "")
 	s.waiting = false
 	s._pick("wren")

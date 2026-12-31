@@ -82,9 +82,12 @@ func _one(s: Dictionary) -> void:
 	_detail.add_child(UiKit.wrapped(s["name"], "Heading"))
 	if s["about"] != "":
 		_detail.add_child(UiKit.wrapped(s["about"]))
-	for f: Array in [["Made by", s["maker"]], ["Length", "%d m" % roundi(s["length"])], ["Crates strapped down", str(s["crates"])], ["Most cargo", UiWords.weight(s["cargo_kg"])], ["Seats", str(s["seats"])]]:
+	for f: Array in [["Made by", s["maker"]], ["Length", "%d m" % roundi(s["length"])], ["Crates strapped down", str(s["crates"])], ["Pull with full tanks", "%.1f g" % s["pull"]], ["Seats", str(s["seats"])]]:
 		_detail.add_child(UiKit.fact(f[0], f[1]))
 	if group == SALE:
+		var out: Array = ships().get("mine", []).filter(func(o: Dictionary) -> bool: return not o["in_store"] and o["crates"] > s["crates"])
+		if not out.is_empty():
+			_detail.add_child(UiKit.wrapped("Your %s carries more: %s." % [out[0]["name"], UiWords.crates(out[0]["crates"])], "Quiet"))
 		var short: bool = state.money != null and s["price"] > state.money
 		foot_button("Buy for %s" % UiWords.number(s["price"]), func() -> void:
 			ask({"type": "BuyShip", "model": s["model"], "at_most": s["price"]}), short)

@@ -373,9 +373,12 @@ fn a_bodyguard_is_paid_for_the_minutes_spent_close_by() {
         wait(&mut g, 62);
         assert_eq!(served(&g), Some(1));
         // Nobody is guarded from another moon.
+        g.take_out();
         g.move_person(BOB, vantry());
         wait(&mut g, 90);
         assert_eq!(served(&g), Some(1));
+        let told: Vec<_> = g.take_out().into_iter().filter(|(a, m)| *a == BOB && matches!(m, ToClient::Event(GameEvent::Jobs { active, .. }) if active.iter().any(|c| c.notes.iter().any(|n| n.starts_with("You are too far from Ann"))))).collect();
+        assert_eq!(told.len(), 1, "Bob hears once that these minutes do not count");
         g.move_person(BOB, hangar(0));
         if late {
             g.request(BOB, tx("enough"), Action::AbandonJob { job: id }).unwrap();
