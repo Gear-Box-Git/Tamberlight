@@ -49,7 +49,7 @@ const ALL := {
 	"lamp": ["foot", "Suit lamp", "key:L", "pad:down", "stick:b1+b8"],
 	"helmet": ["foot", "Helmet on or off", "key:K", "pad:lb+down", "stick:b1+b13"],
 	"grab": ["foot", "Hold on while floating", "key:Alt", "pad:lb+lt+", "stick:b11"],
-	"suit_home": ["foot", "Hold to fly back to the ship", "key:Y", "pad:lb+rt+", "stick:b1+b14"],
+	"suit_home": ["foot", "Hold to fly back to the ship", "key:O", "pad:lb+rt+", "stick:b1+h0d"],
 
 	"pitch_up": ["pilot", "Nose up", "key:K", "pad:ly+", "stick:a1+"],
 	"pitch_down": ["pilot", "Nose down", "key:I", "pad:ly-", "stick:a1-"],
