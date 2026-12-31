@@ -1,12 +1,13 @@
 [
-{"check": "ends", "what": "pipe ends in the air", "part": "own:building/steel_dark", "at": [-3.9, 4.0, 14.7], "thick": 0.24, "long": 33.4, "points": [0.0, 0.0, 1.0], "free": 0.12, "times": 4},
-{"check": "ends", "what": "pipe ends in the air", "part": "own:building/steel", "at": [-3.0, 10.4, 8.0], "thick": 0.14, "long": 3.83, "points": [-0.11, -0.99, -0.0], "free": 3.0, "times": 2},
-{"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:building/orange_panel", "at": [-2.6, 1.6, 34.3], "thick": 0.06, "long": 1.6, "points": [0.0, 1.0, 0.0], "free": 3.0, "times": 10},
-{"check": "ends", "what": "pipe ends in the air", "part": "own:building/steel", "at": [-2.12, 10.4, 5.88], "thick": 0.14, "long": 3.89, "points": [-0.08, -0.99, -0.08], "free": 3.0, "times": 4},
-{"check": "ends", "what": "pipe ends in the air", "part": "own:building/steel", "at": [0.0, 10.4, 5.0], "thick": 0.14, "long": 6.53, "points": [-0.0, -0.99, -0.11], "free": 3.0, "times": 2},
-{"check": "ends", "what": "pipe ends in the air", "part": "own:building/steel", "at": [2.73, 7.4, 6.87], "thick": 0.14, "long": 3.01, "points": [-0.0, -1.0, -0.0], "free": 0.1},
-{"check": "loose", "what": "touches nothing", "part": "lg_lamp_post#0/steel_dark", "at": [-3.4, 2.59, 35.0], "size": [0.4, 0.18, 0.4], "gap": 0.18, "nearest": "lg_lamp_post#0/lamp_warm", "pieces": 1, "times": 2},
 {"check": "loose", "what": "touches nothing", "part": "own:building/lamp_warm", "at": [0.0, 9.3, 8.0], "size": [1.2, 1.2, 1.18], "gap": 9.0, "nearest": "", "pieces": 1},
 {"check": "loose", "what": "touches nothing", "part": "own:building/steel_dark", "at": [0.0, 8.0, 8.0], "size": [0.6, 1.2, 0.6], "gap": 0.1, "nearest": "own:building/lamp_warm", "pieces": 1},
-{"check": "loose", "what": "touches nothing", "part": "own:building/lamp_warm", "at": [0.0, 2.12, -17.0], "size": [0.5, 0.04, 0.3], "gap": 0.238, "nearest": "own:building/glass", "pieces": 1}
+{"check": "loose", "what": "touches nothing", "part": "own:building/lamp_warm", "at": [0.0, 2.12, -17.0], "size": [0.5, 0.04, 0.3], "gap": 0.238, "nearest": "own:building/glass", "pieces": 1},
+{"check": "loose", "what": "touches nothing", "part": "lg_lamp_post#1/steel_dark", "at": [3.4, 2.59, 35.0], "size": [0.4, 0.18, 0.4], "gap": 0.18, "nearest": "lg_lamp_post#1/lamp_warm", "pieces": 1, "times": 2},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:building/steel", "at": [-2.12, 10.4, 10.12], "thick": 0.14, "long": 3.89, "points": [-0.08, -0.99, 0.08], "free": 3.0, "times": 4},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:building/steel_dark", "at": [-3.9, 4.0, 14.7], "thick": 0.24, "long": 33.4, "points": [0.0, 0.0, 1.0], "free": 0.12, "times": 4},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:building/steel", "at": [0.0, 10.4, 5.0], "thick": 0.14, "long": 6.53, "points": [-0.0, -0.99, -0.11], "free": 3.0, "times": 2},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:building/orange_panel", "at": [-2.6, 1.6, 35.3], "thick": 0.06, "long": 1.6, "points": [0.0, 1.0, 0.0], "free": 3.0, "times": 10},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:building/steel", "at": [3.0, 10.4, 8.0], "thick": 0.14, "long": 3.83, "points": [0.11, -0.99, 0.0], "free": 3.0, "times": 2},
+{"check": "ends", "what": "pipe ends in the air", "part": "own:building/steel", "at": [2.73, 7.4, 6.87], "thick": 0.14, "long": 3.01, "points": [-0.0, -1.0, -0.0], "free": 0.1},
+{"check": "moves", "what": "door goes through it", "part": "own:building/white_panel", "at": [2.12, 2.54, 27.16], "mover": "own:door_shelter", "deep": 1.05, "open": [0.42, 0.83, 1.0], "size": [0.23, 0.36, 6.0]}
 ]
