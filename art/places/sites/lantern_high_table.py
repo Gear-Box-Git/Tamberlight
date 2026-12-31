@@ -10,7 +10,8 @@ import numpy as np
 from ..kit.mesh import Mesh, rx, ry, smooth_path
 from ..kit.place import Place
 from ..kits import lantern_domes as ld
-from ..kits.lantern import KIT as GARDEN
+from ..kits import props_lantern as L
+from ..kits.lantern import KIT as GARDEN, put_stall
 from ..kits.lantern_domes import BRONZE, CREAM, side
 from ..kits.station import KIT as STATION
 
@@ -77,17 +78,17 @@ def build():
     # airlock
     z0 = R + 0.24
     k = ld.tunnel(Mesh(), 5, PORCH, 1.8, 2.0, look="white")
-    k.box("steel_dark", (5.3, 0.4, PORCH + 0.4), (0, -0.2, 0), bevel=0, solid=True)
-    k.box("terrazzo", (4.9, 0.02, PORCH), (0, 0.012, 0), bevel=0)
+    k.box("steel_dark", (5.3, 0.4, PORCH + 0.4), (0, -0.205, 0), bevel=0).collide((5.3, 0.4, PORCH + 0.4), (0, -0.2, 0))
+    k.box("terrazzo", (4.9, 0.022, PORCH - 0.09), (0, 0.006, 0), bevel=0.004)
     m.merge(k, (0, 0, z0 + PORCH / 2))
     ld.swing(p, "door_outer", (0, 0, z0 + PORCH + 0.12), 0, 1.6)
     ld.ring_door(p, "door_inner", R - 0.45, N, 0)
     p.put("lg_gun_locker", (-2.2, 0, z0 + 3.4), 90, (0.8, 1, 0.8))
     p.point("term_gun_locker", "terminal", (-1.2, 0, z0 + 3.4), 1.4, label="Gun locker")
     p.light((0, 3.2, z0 + 4), "#FFE2B8", 2.0, 8, far=80)
-    ld.sign(m, "THE HIGH TABLE", 0.45, (0, 4.4, z0 + PORCH + 0.14), sub="SIT DOWN. YOU HAVE TIME.")
+    ld.sign(m, "THE HIGH TABLE", 0.36, (0, 3.32, z0 + PORCH + 0.1), sub="SIT DOWN. YOU HAVE TIME.")
     # inside: brick rings, tables under fruit trees, a pond
-    m.lathe("brick", [(R - 0.4, 0.015), (R - 2.6, 0.015)], seg=80)
+    m.lathe("brick", [(R - 0.4, -0.01), (R - 0.4, 0.012), (R - 2.6, 0.012), (R - 2.6, -0.01)], seg=80)
     m.box("brick", (2.6, 0.02, 2 * R - 4), (0, 0.008, 0), bevel=0, skip="-y")
     for i in range(8):
         a = 45 * i + 22.5
@@ -104,33 +105,45 @@ def build():
         q = ry(a)
         at = lambda r, y: q @ np.array([0, y, r])
         w1 = 2 * 7.7 * math.tan(math.radians(7.5))
-        m.box("timber", (w1, 0.08, 1.0), at(7.2, 0.76), q, bevel=0.012, color=0.85 + 0.15 * (i % 3) / 2)
-        m.box("timber_dark", (0.14, 0.72, 0.8), at(7.2, 0.36), q, bevel=0.02)
+        for k in range(5):       # five boards on a trestle
+            r = 6.8 + 0.2 * k
+            m.box("timber", (2 * r * math.tan(math.radians(7.5)), 0.045, 0.197), at(r, 0.7775), q, bevel=0.006, color=0.82 + 0.06 * ((i * 2 + k * 3) % 4))
+        for y, l, h in ((0.035, 0.86, 0.07), (0.72, 0.92, 0.07)):
+            m.box("timber_dark", (0.11, h, l), at(7.2, y), q, bevel=0.01)
+        for z in (-0.2, 0.2):
+            m.box("timber_dark", (0.085, 0.64, 0.085), at(7.2 + z, 0.375), q, bevel=0.006)
+        m.box("timber_dark", (0.04, 0.09, 0.34), at(7.2, 0.3), q, bevel=0.005)
         for r in (6.2, 8.3):
             m.box("timber", (2 * r * math.tan(math.radians(7.5)), 0.06, 0.34), at(r, 0.45), q, bevel=0.01)
-            m.box("timber_dark", (0.1, 0.42, 0.28), at(r, 0.21), q, bevel=0.01)
+            m.box("timber_dark", (0.05, 0.34, 0.26), at(r, 0.25), q, bevel=0.006)
+            m.box("timber_dark", (0.09, 0.08, 0.32), at(r, 0.04), q, bevel=0.008)
             m.collide((2 * r * math.tan(math.radians(7.5)), 0.48, 0.34), at(r, 0.24), q)
         m.collide((w1, 0.8, 1.0), at(7.2, 0.4), q)
-        for x, z in ((-0.45, 6.95), (0.45, 7.45)):
-            m.lathe("white", [(0, 0), (0.08, 0), (0.14, 0.025), (0.13, 0.03), (0, 0.012)], q @ np.array([x, 0.8, z]), seg=16)
+        for k, (x, z) in enumerate(((-0.47, 7.48), (0.47, 7.48), (-0.42, 6.92), (0.42, 6.92))):
+            if (i * 5 + k * 3) % 4:         # one place in four is still free
+                L.meal(m, q @ np.array([x, 0.8, z]), a if z > 7.2 else a + 180, i * 3 + k, ("#C07A55", "#7E9A62", "#4F6A74")[(i + k) % 3])
         if i % 3 == 1:
-            m.box("lamp_warm", (0.1, 0.16, 0.1), at(7.2, 0.9), q, bevel=0.02, color=0.7)
+            L.table_lantern(m, at(7.2, 0.8), 0)
+        elif i % 3 == 2:
+            m.box("timber_pale", (0.42, 0.018, 0.2), at(7.2, 0.809), q, bevel=0.005)
+            L.loaf(m, at(7.2, 0.818), a + 8, 0.28)
+        else:
+            L.clay_pot(m, at(7.2, 0.8), 0, 0.05, 0.09, "flower", i)
         if i % 4 == 2:
             p.point(f"seat_table_{i // 4 + 1}", "seat", at(9.1, 0), 1.3, yaw=a)
-    p.put("lg_pond", (5.4, 0, 0.6), 90, 0.72)
-    p.put("lg_stall", (-15.6, 0, -4.6), 74)
+    p.put("lg_pond", (5.9, 0, 6.2), 40, 0.72)
+    put_stall(p, (-15.6, 0, -4.6), 74)
     p.point("term_shop", "terminal", (-13.8, 0, -4.2), 1.8, label="Kitchen")
     p.put("pr_terminal", (3.6, 0, 16.6), 200)
     p.point("term_jobs", "terminal", (3.3, 0, 15.6), 1.6, label="Job board")
     for i in range(3):
         p.light(ry(120 * i + 30) @ np.array([0, 8.5, 9]), "#FFE2B0", 6.0, 20, shadow=i == 0, far=250)
     for i in range(20):
-        d = ry(18 * i + 9) @ np.array([0, H - 0.2, R - 0.35])
-        m.sphere("lamp_warm", 0.09, d, seg=8, rings=5)
+        L.wall_lamp(m, ry(18 * i + 9) @ np.array([0, 2.3, (R + 0.12) / math.cos(math.pi / N) - 0.18]), 18 * i + 189)
     # link and sleeping dome
     k = ld.tunnel(Mesh(), 4, LINK, 1.5, 2.0, look="glass")
-    k.box("steel_dark", (4.3, 0.4, LINK + 0.4), (0, -0.2, 0), bevel=0, solid=True)
-    k.box("timber_pale", (3.9, 0.02, LINK), (0, 0.012, 0), bevel=0)
+    k.box("steel_dark", (4.3, 0.4, LINK + 0.4), (0, -0.205, 0), bevel=0).collide((4.3, 0.4, LINK + 0.4), (0, -0.2, 0))
+    k.box("timber_pale", (3.9, 0.022, LINK - 0.09), (0, 0.006, 0), bevel=0.004)
     m.merge(k, (R + 0.24 + LINK / 2, 0, 0), ry(90))
     s = np.array([SX, 0, 0.0])
     ld.disc(m, "timber_pale", RS + 0.26, NS, 0.0, 0.4, at=s)
@@ -143,8 +156,9 @@ def build():
         p.put("ld_bunk", s + q @ np.array([0, 0, RS - 0.95]), 30 * i + 180)
         p.point(f"bed_{j + 1}", "bed", s + q @ np.array([0, 0, RS - 2.0]), 1.3, label="Sleep")
         p.put("lg_planter", s + ry(30 * i + 22) @ np.array([0, 0, RS - 0.8]), 30 * i + 22) if j < 4 else None
-    m.cyl("cloth", 2.6, 0.02, s, seg=32, color="#5F7F86")
-    p.put("lg_tree_slim", s, 0, 0.95)
+    L.round_rug(m, s, 0, 2.7, "#5F7F86", "#C9D2B8", 64)
+    L.tree_ring(m, 1.15, 0.45, s, seed=6)
+    p.put("lg_tree_slim", s + [0, 0.4, 0], 0, 0.95)
     p.light(s + [0, 5.5, 1.5], "#FFC98A", 3.0, 13, far=150)
     p.own_mesh("building", m)
     p.probe((0, 8, 0), (41, 18, 41), "#B7B6A4", 0.8)

@@ -7,9 +7,10 @@ import numpy as np
 from ..kit.mesh import Mesh, rx, ry
 from ..kit.place import Place
 from ..kits import lantern_domes as ld
-from ..kits.lantern import KIT as GARDEN
+from ..kits import props
+from ..kits import props_lantern as L
+from ..kits.lantern import KIT as GARDEN, put_bed
 from ..kits.station import KIT as STATION
-from ..kits.vantry import FRUIT, crate_fruit
 
 # Oru, scrub flat in the valley west of Vantry. Ground varies 1.4 m over 50 m.
 PLACEMENT = {"body": 2, "lat": 20.634, "lon": -12.233, "elevation": -640.6, "heading": 0.0}
@@ -46,29 +47,50 @@ def hall(p, m):
         m.box("timber", (0.16, 0.26, 2 * HD + 0.4), (x, WH - 0.1, 0), bevel=0.02)
         for s in (-1, 1):
             m.beam("timber", (x, WH, s * HD), (x, WH + 1.55, s * 0.4), 0.13)
+        m.box("timber", (0.15, 0.13, 0.96), (x, WH + 1.52, 0), bevel=0.01)
+        m.box("timber", (0.1, 1.5, 0.1), (x, WH + 0.75, 0), bevel=0.01)
     for s in (-1, 1):
         m.box("white_panel", (2 * HW + 1, 0.5, 0.45), (0, WH + 0.22, s * (HD + 0.25)), bevel=0)
         x = s * (HW + 0.2)       # gable ends
         m.prism("white_panel", [(-HD - 0.5, 0), (HD + 0.5, 0), (0.0, -1.75)], 0.3, (x + 0.15, WH, 0), np.array([[0, -1, 0], [0, 0, -1], [1, 0, 0]], float))
         p.collide((0.3, 1.7, 5), (x, WH + 0.8, 0))
     m.collide((2 * HW, 0.2, 1.6), (0, WH + 1.7, 0))
+    for x in (-1, 1):            # corner posts, between the outer skins
+        for z in (-1, 1):
+            m.box("white_panel", (0.54, WH, 0.54), (x * (HW + 0.26), WH / 2, z * (HD + 0.26)), bevel=0.02, solid=True)
     # kitchen and bunk end, behind a half wall
     m.box("timber_pale", (0.14, 2.4, 5.0), (19.6, 1.2, -1.45), bevel=0.02, solid=True)
     p.put("ld_bunk", (26.7, 0, -2.2), -90)
     p.put("ld_bunk", (23.6, 0, -3.4), 0)
     p.put("ld_table", (23.6, 0, 0.6), 0)
-    p.put("ld_stove", (27.1, 0, 2.6), -90)
+    ld.stove(p, m, (26.9, 0, 2.6), -90, WH + 0.86)
     p.point("bed_1", "bed", (25.5, 0, -2.0), 1.4, label="Sleep")
     p.point("bed_2", "bed", (23.4, 0, -2.3), 1.2, label="Sleep")
     # packing line
     for i, x in enumerate((-15.5, -11.5, -2.0, 2.5)):
-        m.box("timber", (3.0, 0.08, 1.1), (x, 0.9, -0.3), bevel=0.012)
+        for k in range(5):
+            m.box("timber", (3.0, 0.05, 0.216), (x, 0.915, -0.74 + 0.22 * k), bevel=0.006, color=0.85 + 0.04 * ((k * 3 + i) % 5))
         for a in (-1.35, 1.35):
-            m.box("steel_dark", (0.08, 0.88, 0.9), (x + a, 0.44, -0.3), bevel=0.01)
+            for z in (-0.72, 0.12):
+                m.box("steel_dark", (0.06, 0.87, 0.06), (x + a, 0.455, z), bevel=0.004)
+                m.box("steel_dark", (0.11, 0.02, 0.11), (x + a, 0.01, z), bevel=0.003)
+            for y in (0.2, 0.866):
+                m.box("steel_dark", (0.05, 0.05, 0.8), (x + a, y, -0.3), bevel=0.003)
+        for z in (-0.72, 0.12):
+            m.box("steel_dark", (2.66, 0.05, 0.04), (x, 0.866, z), bevel=0.003)
+        for k in range(4):
+            m.box("timber", (2.66, 0.025, 0.17), (x, 0.235, -0.6 + 0.2 * k), bevel=0.004, color=0.8)
+        L.sack(m, (x - 0.9, 0.25, -0.3), 5 * i, 0.44, 0.46, 0.34, "#B59A6E", ("BEANS", "RYE", "OATS", "PEAS")[i], i)
+        L.fruit_crate(m, (x + 0.1, 0.25, -0.3), 4, (("apple",), ("orange",), ("pear",), ("tomato",))[i], seed=20 + i)
+        L.watering_can(m, (x + 0.85, 0.25, -0.35), 200 + 40 * i)
         m.collide((3.0, 0.95, 1.1), (x, 0.47, -0.3))
-        g = np.random.default_rng(100 + i)
+        kinds = (("tomato",), ("apple",), ("orange", "lemon"), ("pear", "plum"))
         for k in range(3):
-            crate_fruit(m, (x - 0.95 + 0.95 * k, 0.95, -0.3), ry(4 * k - 4), g, FRUIT[(i + k) % 4:][:2])
+            if (i, k) in ((1, 2), (2, 0)):       # room to work: paper, tape and a list
+                m.box("paper", (0.5, 0.05, 0.36), (x - 0.95 + 0.95 * k, 0.965, -0.35), ry(4), bevel=0.004, color="#D8CDB4")
+                props.clipboard(m, (x - 0.98 + 0.95 * k, 0.99, -0.33), 12, "PICKED")
+                continue
+            L.fruit_crate(m, (x - 0.95 + 0.95 * k, 0.94, -0.32), 4 * k - 4, kinds[(i + k) % 4], 0.62, 0.44, 0.2, 10 * i + k, (8, 5) if kinds[(i + k) % 4] == ("tomato",) else (7, 5), 0.037 if kinds[(i + k) % 4] == ("tomato",) else 0.041)
     for x, z, c in ((-25.6, -2.6, "green"), (-24.2, -2.7, "green"), (-25.5, -1.2, "white"), (-25.4, 2.6, "orange"), (-21.8, 2.7, "green"),
                     (9.2, 2.8, "green"), (10.6, 2.9, "white")):
         p.put(f"pr_crate_{c}", (x, 0, z), 3 * x)
@@ -80,8 +102,11 @@ def hall(p, m):
     for i in range(7):
         x = -24 + 8 * i
         p.light((x, 3.7, 0), "#FFE2B8", 2.2, 8, shadow=i == 3, far=70)
-        m.lathe("steel_dark", [(0.3, 0), (0.08, 0.22), (0.03, 0.3)], (x, 3.45, 0), seg=16)
-        m.sphere("lamp_warm", 0.08, (x, 3.47, 0), seg=8, rings=5)
+        m.lathe("steel_dark", [(0.3, 0), (0.27, 0.06), (0.09, 0.19), (0.05, 0.27), (0, 0.275)], (x, 3.4, 0), seg=28, crease=60)
+        m.lathe("white", [(0, 0.25), (0.08, 0.18), (0.26, 0.055), (0.295, 0.0)], (x, 3.4, 0), seg=28, crease=60)
+        m.sphere("lamp_warm", 0.07, (x, 3.46, 0), seg=16, rings=8, color=0.7)
+        m.cyl("black", 0.032, 0.14, (x, 3.515, 0), seg=16)
+        m.rod("steel_dark", (x, 3.67, 0), (x, 3.78, 0), 0.012, seg=8)
 
 
 def build():
@@ -90,7 +115,7 @@ def build():
     zc = -HD - 0.5 - TL / 2
     m.box("concrete", (60, 4, 62), (0, -2, -20), bevel=0, skip="-y", color=0.85)
     p.collide((60, 4, 62), (0, -2, -20))
-    ld.disc(m, "concrete", 18, 24, 0.0, 4.0, 0.9, True, (0, 0, PAD_Z))
+    ld.disc(m, "concrete", 18, 24, -0.012, 4.0, 0.9, True, (0, 0, PAD_Z))
     ld.pad(m, 17, "1", (0, 0, PAD_Z), 180, solid=False)
     m.box("concrete", (60, 4, 10), (0, -2, 14), bevel=0, skip="-y", color=0.85)
     p.collide((60, 4, 10), (0, -2, 14))
@@ -100,25 +125,26 @@ def build():
         t.box("clay", (TW - 0.1, 0.03, TL), (0, 0.015, 0), bevel=0, skip="-y", color="#6B5846")
         t.box("brick", (1.5, 0.03, TL - 0.4), (0, 0.035, 0), bevel=0, skip="-y")
         for s in (-1, 1):
-            t.box("lamp_cool", (0.1, 0.06, TL - 2), (1.9 * s, 3.55, 0), bevel=0, color="#FFF0D2")
+            for k in range(6):
+                L.batten(t, (1.9 * s, 3.55, -TL / 2 + 4.0 + 6.8 * k), 90, 5.6, 0.6, every=5.2)
         m.merge(t, (x, 0, zc))
-        ld.sign(m, str(i + 1), 0.4, (x, 3.4, -HD + 0.05), w=0.9)
+        ld.sign(m, str(i + 1), 0.4, (x, 3.4, -HD + 0.028), w=0.9)
         tall, low = CROP[i]
         for k in range(6):
             z = zc - 17 + 6.75 * k
             for s in (-1, 1):
                 if tall:
-                    p.put(f"lg_bed_{tall}", (x + 1.65 * s, 0.03, z), 90)
+                    put_bed(p, tall, (x + 1.65 * s, 0.03, z), 90)
                 elif k % 2 == (s > 0):
                     p.put("lg_tree_orange" if s > 0 else "lg_tree_apple", (x + 1.75 * s, 0, z), 50 * k, (0.8, 0.86, 0.8))
-                p.put(f"lg_bed_{low}", (x + 3.05 * s, 0.03, z), 90, (1, 0.9, 0.85))
+                put_bed(p, low, (x + 3.05 * s, 0.03, z), 90, (1, 0.9, 0.85))
         for z in (zc - 12, zc + 10):
             p.light((x, 3.6, z), "#FFF0D2", 2.6, 13, far=130)
         p.volume(f"interior_house_{i + 1}", "interior", (x, 2.3, zc), (TW, 4.8, TL))
         p.probe((x, 2.3, zc), (TW + 0.4, 5, TL), "#B4BBA0", 0.8)
     ld.swing(p, "door_yard", (-10, 0, HD + 0.65), 0, 1.4)
     ld.swing(p, "door_bunkroom", (14, 0, HD + 0.65), 0, 1.4)
-    ld.sign(m, "LONG ACRE", 0.55, (0, 3.2, HD + 0.56), w=5.4, sub="LANTERN GARDENS")
+    ld.sign(m, "LONG ACRE", 0.55, (0, 3.2, HD + 0.528), w=5.4, sub="LANTERN GARDENS")
     for x, z, y in ((-25, 11, 15), (-25.5, 15, 15), (25, -47, 0)):
         p.put("ld_tank", (x, 0, z), y)
     p.put("ld_turbine", (27.5, 0, 14), 10)
