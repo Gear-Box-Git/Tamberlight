@@ -576,9 +576,24 @@ func _plan_place(name: String) -> void:
 	print("floor spots ", spots.size(), ", walkable ", walk.size())
 	if walk.size() < 12:
 		walk = spots
+	# Rooms behind an airlock or a shut door, which that walk never reaches. Two places in each room are always looked at.
+	var rooms: Array[Vector3] = []
+	for r: Dictionary in _place.data.probes:
+		if not r.interior:
+			continue
+		var room := AABB(Place._v(r.at) - Place._v(r.size) * 0.5, Place._v(r.size)).grow(-0.3)
+		var here: Array[Vector3] = []
+		here.assign(spots.filter(room.has_point))
+		if here.is_empty():
+			print("no floor found in the room at ", r.at)
+		for p in here:
+			if p not in walk:
+				walk.append(p)
+		rooms.append_array(_spread(here, 2))
+	print("in rooms ", rooms.size(), ", walkable with rooms ", walk.size())
 	var sets := _sets(["floors", "things"])
 	if "floors" in sets:
-		var chosen := _spread(walk, 40 if arg.step == "" else 90)
+		var chosen := rooms + _spread(walk, 40 if arg.step == "" else 90)
 		for i in chosen.size():
 			var p := chosen[i]
 			var best := 0.0     # look first the way that sees farthest

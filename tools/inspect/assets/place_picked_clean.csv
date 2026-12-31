@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/picked_clean.glb,19174,24,1,0,0,no,,,,
+whole place,places/picked_clean.glb,19174,24,1,0,0,yes,/mnt/project-files/checks/review/rooms_odd_lot_picked_windfall.jpg,"closed rooms from two spots each, two ways",open gaps at wall corners,
 crane_platform,places/picked_clean.glb,1308,0,1,0,0,no,,,,
 door_office,places/picked_clean.glb,204,0,0,0,0,no,,,,
 door_shop,places/picked_clean.glb,524,0,0,0,0,no,,,,

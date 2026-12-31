@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/ostrell_high_watch.glb,27488,1,0,0,0,no,,,,
+whole place,places/ostrell_high_watch.glb,27488,1,0,0,0,yes,/mnt/project-files/checks/review/rooms_ostrell_others.jpg,"closed rooms from two spots each, two ways",open gaps at wall corners,
 door_balcony_e,places/ostrell_high_watch.glb,316,0,0,0,0,no,,,,
 door_balcony_w,places/ostrell_high_watch.glb,316,0,0,0,0,no,,,,
 door_foot,places/ostrell_high_watch.glb,316,0,0,0,0,no,,,,

@@ -5,6 +5,7 @@ import numpy as np
 
 import checks
 import mirrored
+import slits
 import swing
 from space import Space
 
@@ -183,6 +184,20 @@ class Mirrored(unittest.TestCase):
         self.assertEqual(mirrored.flipped([("NO STEP", (.2, .6))], right), [])
         self.assertEqual(mirrored.flipped([("NO STEP", (.2, .6))], right[:, [0, 2, 1]]), [("NO STEP", 0)])
         self.assertEqual(mirrored.flipped([("NO STEP", (.9, .1))], right[:, [0, 2, 1]]), [])
+
+
+class Slits(unittest.TestCase):
+    def test_finds_the_corner_left_open(self):
+        def closed(gap):
+            walls = [box((4, 3, .1), (0, 1.5, -2)), box((4, 3, .1), (0, 1.5, 2)), box((.1, 3, 4.1), (-2, 1.5, 0)), box((.1, 3, 3.95 - gap), (2, 1.5, gap / 2)),
+                     box((4.2, .1, 4.2), (0, 0, 0)), box((4.2, .1, 4.2), (0, 3, 0))]
+            T = np.concatenate(walls)
+            data = {"probes": [{"at": [0, 1.5, 0], "size": [4, 3, 4], "interior": True}]}
+            return slits.slits(Space(T, np.repeat([f"w{i}" for i in range(len(walls))], 12), np.full(len(T), "x"), data, "place"))
+        self.assertEqual(closed(0), [])
+        found = closed(.1)
+        self.assertEqual(len(found), 1)
+        self.assertLess(np.hypot(found[0]["at"][0] - 2, found[0]["at"][2] + 2), .3)
 
 
 if __name__ == "__main__":

@@ -61,6 +61,10 @@ pushed into each other. In a big town only the parts near where people go are me
 
 Read its lists as places to look, not as verdicts. Pieces inside a closed part, and glass, are often fine.
 
+### Gaps in walls: `slits.py`
+`python3 tools/inspect/slits.py ostrell_bastion` looks round every closed room of a place and lists the thin gaps through which a player sees out,
+with where they are and how wide. `all` takes about a minute. Leaves against a window, and bunks in front of one, can show up too: look before you mend.
+
 ### Words back to front: `mirrored.py`
 `python3 tools/inspect/mirrored.py mastiff stoat` builds a ship quickly from its scripts into a temporary folder and lists painted words that
 read back to front because the piece they are on was mirrored. Your models are not touched. Under half a minute a ship.
