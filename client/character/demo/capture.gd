@@ -1,10 +1,39 @@
 extends Node3D
 ## Puts a person through each motion and saves one sheet per motion: time runs left to right,
 ## seen from their right side above and from the front (or behind, or their own eyes) below.
+## With CLOSE set, the rows are close-ups instead, about half a metre away: names from `CLOSE_UPS`,
+## or `all`, separated by commas.
 ## The person stays centred, so follow the floor squares (25 cm) to see whether a foot slides.
 
 const Course := preload("res://character/demo/course.gd")
 const STEP := 1.0 / 60.0
+## name: [bone, offset of what is looked at in the person's axes, where the camera is from there].
+const CLOSE_UPS := {
+	face = ["head", Vector3(0, 0.08, 0), Vector3(-0.08, 0, -0.55)],
+	face34 = ["head", Vector3(0, 0.08, 0), Vector3(-0.4, 0.05, -0.4)],
+	face_side = ["head", Vector3(0, 0.08, 0), Vector3(0.55, 0, 0)],
+	head_back = ["head", Vector3(0, 0.08, 0), Vector3(0.15, 0.1, 0.55)],
+	head_top = ["head", Vector3(0, 0.12, 0), Vector3(0.1, 0.5, -0.3)],
+	eyes = ["head", Vector3(0, 0.08, 0), Vector3(-0.02, 0, -0.26)],
+	neck = ["neck_01", Vector3(0, 0.02, 0), Vector3(-0.25, 0.25, -0.4)],
+	chest = ["spine_03", Vector3(0, 0, 0), Vector3(-0.2, 0.05, -0.65)],
+	back = ["spine_03", Vector3(0, 0, 0), Vector3(0.2, 0.1, 0.75)],
+	armpit = ["upperarm_l", Vector3(0, -0.08, 0), Vector3(-0.35, -0.05, -0.45)],
+	shoulder = ["upperarm_r", Vector3(0, 0, 0), Vector3(0.4, 0.25, 0.3)],
+	elbow = ["lowerarm_l", Vector3(0, 0, 0), Vector3(-0.45, 0.05, 0.25)],
+	hand_l = ["hand_l", Vector3(0, -0.06, 0), Vector3(-0.4, 0.1, -0.2)],
+	palm_l = ["hand_l", Vector3(0, -0.06, 0), Vector3(0.25, 0, -0.35)],
+	hand_r = ["hand_r", Vector3(0, -0.06, 0), Vector3(0.4, 0.1, -0.2)],
+	hips = ["pelvis", Vector3(0, 0, 0), Vector3(-0.25, 0.05, -0.6)],
+	seat = ["pelvis", Vector3(0, -0.05, 0), Vector3(0.25, 0.05, 0.6)],
+	hip_side = ["thigh_l", Vector3(0, 0, 0), Vector3(-0.6, 0.05, 0)],
+	knee = ["calf_l", Vector3(0, 0, 0), Vector3(-0.35, 0.05, -0.45)],
+	knee_back = ["calf_r", Vector3(0, 0, 0), Vector3(0.3, 0, 0.5)],
+	foot_l = ["foot_l", Vector3(0, 0, 0), Vector3(-0.45, 0.12, -0.25)],
+	foot_front = ["foot_r", Vector3(0, 0, 0), Vector3(0.05, 0.2, -0.55)],
+	heel = ["foot_r", Vector3(0, 0, 0), Vector3(0.2, 0.12, 0.5)],
+}
+
 enum { STAND, CROUCH, FALL, CLIMB, SWIM, FLOAT, SEATED }
 
 ## name: [seconds before the first picture, seconds between pictures, pictures, second view, motion].
@@ -122,7 +151,14 @@ func _sheet(motion: String, out: String) -> void:
 	if motion == "eyes_slate":
 		hands.slate.open()
 	var cell := get_window().size
-	var sheet := Image.create(cell.x * m[2], cell.y * 2, false, Image.FORMAT_RGB8)
+	var rows: Array = ["side", second]
+	if OS.has_environment("CLOSE"):
+		rows = Array(OS.get_environment("CLOSE").split(","))
+		if rows == ["all"]:
+			rows = CLOSE_UPS.keys()
+		camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+		camera.fov = 45
+	var sheet := Image.create(cell.x * m[2], cell.y * rows.size(), false, Image.FORMAT_RGB8)
 	var frame := 0
 	for i in int(m[2]):
 		var until: float = m[0] + m[1] * i
@@ -138,8 +174,8 @@ func _sheet(motion: String, out: String) -> void:
 			rig.advance(STEP)
 			if second == "eyes":
 				eyes.follow(STEP)
-		for row in 2:
-			_aim("side" if row == 0 else second)
+		for row in rows.size():
+			_aim(rows[row])
 			await RenderingServer.frame_post_draw
 			var shot := get_viewport().get_texture().get_image()
 			shot.convert(Image.FORMAT_RGB8)
@@ -155,6 +191,14 @@ func _aim(view: String) -> void:
 		eyes.current = true
 		return
 	camera.current = true
+	if view in CLOSE_UPS:
+		var c: Array = CLOSE_UPS[view]
+		var skeleton: Skeleton3D = rig.get_skeleton()
+		var at := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(c[0])).origin
+		at += rig.global_basis * c[1]
+		camera.near = 0.03
+		camera.look_at_from_position(at + rig.global_basis * c[2], at)
+		return
 	var middle := rig.position + Vector3(0, 0.95, 0)
 	var from: Vector3 = {side = Vector3(4, 0.5, 0), front = Vector3(-0.8, 0.8, -4), back = Vector3(-0.8, 0.8, 4)}[view]
 	# Close enough to stay clear of the course's walls.
