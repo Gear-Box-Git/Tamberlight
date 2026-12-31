@@ -26,6 +26,8 @@ func _run() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--pictures="):
 			pictures = a.trim_prefix("--pictures=")
+	# Frames nobody sees cost minutes without a graphics card.
+	RenderingServer.render_loop_enabled = pictures == ""
 	game = root.get_node("Game")
 	boot = load("res://boot/boot.tscn").instantiate()
 	root.add_child(boot)
@@ -89,8 +91,11 @@ func _picture(name: String) -> void:
 	if pictures == "":
 		return
 	await _wait(6.0) # outposts are built a little each frame
-	await RenderingServer.frame_post_draw
+	RenderingServer.render_loop_enabled = true
+	for i in 6:
+		await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(pictures.path_join(name.replace(" ", "_") + ".png"))
+	RenderingServer.render_loop_enabled = false
 
 
 func _press(action: String) -> void:

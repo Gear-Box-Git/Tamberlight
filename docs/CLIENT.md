@@ -41,7 +41,27 @@ Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real
 
 `local_state().wick` is there only when your ship carries a Wick drive: `glass` and `glass_max` in kg, `rest_s`, `dark_s`, `warm_s` (its whole warm-up) and `trouble`, one word for why it would not light now, or empty: `fight`, `net`, `tether`, `harbour`, `broken`, `too_deep`, `too_fast`, `strayed`, `too_heavy`, `no_glass`, `resting`. With a crossing plotted it also has `to`, `distance`, `cost` in kg, `warmed` 0 to 1, `off_line` in degrees and `state`: `align`, `ready` or `warming`. For the map, each place in `trips()` then also has `wick`: `cost` and `trouble` (empty, `no_glass`, or `blocked` when a body is in the way, with no cost). A place that cannot be crossed to has none.
 
-To try an unfinished feature, start the game with `-- --preview=NAME`. It is passed on to the server the game runs. `tamberlight-server --help` lists the option.
+To try an unfinished feature, use test mode (below), or start the game with `-- --preview=NAME`. It is passed on to the server the game runs. `tamberlight-server --help` lists the option.
+
+## Test mode
+
+"Test mode" on the title screen opens a world of its own, on this computer only, with every unfinished feature on. F2 opens its menu: "Try this" puts the player at the start of each way to play, and the other pages go to any place on foot or with the ship, change the ship, repair, refuel, give money and crates, turn damage off and skip to a time of day. F8 works in every world: it saves a picture and a text file with the place, the ship and the version in the folder Pictures, under "Tamberlight faults".
+
+**Every feature that can be played adds its row.** That is all it takes for someone to try it:
+
+- A way to play: a row in `client/test/try_list.gd`. With `needs`, it says "Not in this version yet" until that preview is on.
+- A place: a line in `crates/tl-sim/src/spots.rs`. New outposts are listed by themselves.
+- Something new to ask of the server: a variant of `TestAsk` in `crates/tl-core/src/test.rs`, answered in `crates/tl-server/src/testmode.rs`.
+- A state kept beside each ship, as ship systems and drives have: make it good again under `TestAsk::Mend`, and pass it on in `swap_ship`.
+- Models that only a preview shows must not be on the list of what the download leaves out, in `tools/build/build.py`.
+
+`crates/tl-server/tests/testmode.rs` goes to every place there is. `client/test/tests/live.gd` starts every row in the running game, and saves pictures of them with `-- --pictures=FOLDER`.
+
+| Call | What it does |
+|---|---|
+| `play_test(player_name, fresh)` | Opens the test world, or begins a new one |
+| `is_testing() -> bool`, `has_preview(name) -> bool` | About the world being played |
+| `test_places() -> Array`, `test_ships() -> Array` | What the menu lists |
 
 ## Shape of the dictionaries
 
