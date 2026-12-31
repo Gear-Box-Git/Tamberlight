@@ -6,34 +6,24 @@ body it rides on (NODES). Each node's pivot is that part's joint, so the game ca
 A Surface is a skin you can lay things on: at(t, a, off) gives the point at t along it, a degrees
 round it (0 front, 90 outwards, 180 back, -90 towards the middle) and off metres above the cloth.
 """
+import json
 import math
+from pathlib import Path
+
+import numpy as np
 
 from kit import Kit, smooth  # first: it loads Blender, which provides the next two
 
 import bmesh
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
-# Joints of a 1.80 m person standing with arms a little out. Left is the mirror image.
-JOINTS = {
-    "hips": (0, 0, 0.96), "spine": (0, 0, 1.08), "chest": (0, 0, 1.22), "head": (0, 0, 1.52),
-    "upper_arm": (0.190, -0.010, 1.420), "forearm": (0.262, -0.005, 1.150), "hand": (0.312, 0.030, 0.905),
-    "thigh": (0.095, 0.000, 0.930), "shin": (0.115, 0.008, 0.500), "foot": (0.125, -0.012, 0.095),
-}
+# Measured from the game's own person in a pressure suit by measure.py, arms hanging.
+MEASURED = json.loads((Path(__file__).resolve().parent / "body.json").read_text())
+JOINTS = {k: tuple(v) for k, v in MEASURED["joints"].items()}
+JOINTS["shoulder"] = JOINTS["upper_arm"]  # caps, which turn only part of the way with the arm
 TIPS = {"upper_arm": "forearm", "forearm": "hand", "thigh": "shin", "shin": "foot"}
-SIDED = ("upper_arm", "forearm", "hand", "thigh", "shin", "foot")
-# Outside of the pressure suit: height, half width, front depth, back depth, centre y.
-TORSO = [(0.80, 0.150, 0.100, 0.115, 0.0), (0.88, 0.180, 0.118, 0.135, 0.0), (0.95, 0.182, 0.122, 0.135, 0.0),
-         (1.02, 0.168, 0.120, 0.120, 0.0), (1.09, 0.162, 0.122, 0.112, 0.0), (1.17, 0.170, 0.130, 0.116, 0.0),
-         (1.26, 0.184, 0.140, 0.126, 0.0), (1.34, 0.190, 0.140, 0.132, 0.0), (1.41, 0.180, 0.122, 0.126, -0.004),
-         (1.455, 0.145, 0.098, 0.108, -0.008), (1.49, 0.098, 0.084, 0.090, -0.010), (1.53, 0.080, 0.078, 0.080, -0.006)]
-LIMB = {  # share along the bone, radius
-    "upper_arm": [(-0.25, 0.060), (0.0, 0.076), (0.3, 0.071), (0.7, 0.062), (1.0, 0.059), (1.2, 0.055)],
-    "forearm": [(-0.2, 0.055), (0.0, 0.059), (0.25, 0.062), (0.7, 0.052), (1.0, 0.044), (1.2, 0.040)],
-    "thigh": [(-0.15, 0.090), (0.0, 0.102), (0.3, 0.099), (0.7, 0.084), (1.0, 0.073), (1.1, 0.070)],
-    "shin": [(-0.1, 0.070), (0.0, 0.073), (0.25, 0.076), (0.6, 0.064), (0.9, 0.053), (1.0, 0.052), (1.2, 0.052)],
-}
-
-
+SIDED = ("shoulder", "upper_arm", "forearm", "hand", "thigh", "shin", "foot")
 def _mix(table, t):
     if t <= table[0][0]:
         return table[0][1:]
@@ -70,11 +60,46 @@ class Surface:
         return self.at(t, a, off), tuple(math.degrees(v) for v in m.to_euler("XYZ"))
 
 
-class Torso(Surface):
-    """t is height in metres."""
+def _curve(p, q, r, s, f):
+    return 0.5 * (2 * q + (r - p) * f + (2 * p - 5 * q + 4 * r - s) * f * f + (3 * q - p - 3 * r + s) * f ** 3)
+
+
+def _grid(rows, at, step, t, a):
+    """Smooth value from measured rows (one every `step` from `at`) of evenly spaced angles."""
+    y = min(max((t - at) / step, 0.0), len(rows) - 1.0)
+    j = min(int(y), len(rows) - 2)
+    wide = len(rows[0])
+    x = (a % 360) / 360 * wide
+    i = int(x) % wide
+    f, g = x - int(x), y - j
+    line = []
+    for k in (j - 1, j, j + 1, j + 2):
+        r = rows[min(max(k, 0), len(rows) - 1)]
+        line.append(_curve(r[i - 1], r[i], r[(i + 1) % wide], r[(i + 2) % wide], f))
+    return _curve(*line, g)
+
+
+class Trunk(Surface):
+    """The measured torso. t is height in metres."""
     unit, rise = 1.0, 1
 
-    def __init__(self, table=TORSO, power=2.35):
+    def __init__(self):
+        h, m = MEASURED["heights"], MEASURED["torso"]
+        self.at0, self.step, self.rows, self.line = h[0], h[1] - h[0], m["radius"], [[v] * 4 for v in m["middle"]]
+
+    def middle(self, t):
+        return Vector((0, _grid(self.line, self.at0, self.step, t, 0), t))
+
+    def skin(self, t, a):
+        r = _grid(self.rows, self.at0, self.step, t, a)
+        return self.middle(t) + Vector((math.sin(math.radians(a)) * r, math.cos(math.radians(a)) * r, 0))
+
+
+class Torso(Surface):
+    """Any upright shape from a table. t is height in metres."""
+    unit, rise = 1.0, 1
+
+    def __init__(self, table, power=2.35):
         self.table, self.power = table, power
 
     def middle(self, t):
@@ -93,9 +118,11 @@ class Limb(Surface):
     rise = -1
 
     def __init__(self, name, side):
+        self.name = name
         flip = Vector((side, 1, 1))
         self.a, self.b = Vector(JOINTS[name]) * flip, Vector(JOINTS[TIPS[name]]) * flip
-        self.table = LIMB[name]
+        along = MEASURED["along"]
+        self.at0, self.step, self.rows = along[0], along[1] - along[0], MEASURED["limbs"][name]
         axis = (self.b - self.a)
         self.unit = 1 / axis.length
         axis.normalize()
@@ -107,7 +134,7 @@ class Limb(Surface):
         return self.a + (self.b - self.a) * t
 
     def skin(self, t, a):
-        r = _mix(self.table, t)[0]
+        r = _grid(self.rows, self.at0, self.step, t, a)
         return self.middle(t) + (self.front * math.cos(math.radians(a)) + self.out * math.sin(math.radians(a))) * r
 
 
@@ -140,7 +167,34 @@ class Can(Surface):
         self.middle, self.skin = self.t.middle, self.t.skin
 
 
-TORSO_SKIN = Torso()
+TORSO_SKIN = Trunk()
+
+
+with np.load(Path(__file__).resolve().parent / "body_shell.npz") as _shell:
+    SUIT = BVHTree.FromPolygons(_shell["p"].tolist(), _shell["f"].tolist())
+# The neck ring of the game's pressure suit, as (y, z) of its front and back edge. Straps pass outside it.
+RING = ((0.141, 1.473), (-0.156, 1.545))
+RING_WIDE = 0.155
+
+
+def proud(skin, t, a):
+    """How far cloth can stand out past a measured skin here, for straps that must lie on top of folds and pockets."""
+    if isinstance(skin, Limb):
+        rows = MEASURED["straps"][skin.name]
+        j = min(max(round((t - skin.at0) / skin.step), 0), len(rows) - 1)
+        i = round((a % 360) / 360 * len(rows[0]))
+        most = max(rows[j][(i + k) % len(rows[0])] for k in (-1, 0, 1)) - _grid(skin.rows, skin.at0, skin.step, t, a)
+        return min(max(most, 0.0), 0.016)
+    if skin is not TORSO_SKIN:
+        return 0.0
+    most = 0.0
+    for da in (-6, 0, 6):
+        c, p = skin.middle(t), skin.skin(t, a + da)
+        d = (p - c).normalized()
+        hit = SUIT.ray_cast(p + d * 0.03, -d, 0.03)
+        if hit[0]:
+            most = max(most, 0.03 - hit[3])
+    return most
 
 
 def limb(name, side):
@@ -157,11 +211,21 @@ class Worn(Kit):
     """One piece of armour. Use with k.on("chest"): or k.on("shin", side): to choose what it rides on."""
 
     def export(self, folder, **kw):
-        # Packs stand clear of the thickest back plate any maker fits.
-        if self.name.endswith("_pack") and "powered" not in self.name:
-            for ob, _ in self.parts:
-                ob.location.y -= 0.012
+        """Helmets, packs and boots are drawn at handy round numbers, then moved onto the measured person."""
+        for ob, node in self.parts:
+            ob["move"] = [v for row in self.fitting(node) for v in row]
+        self.empties = [(n, self.fitting(p) @ Vector(v), r, p) for n, v, r, p in self.empties]
         return super().export(folder, **kw)
+
+    def fitting(self, node):
+        if self.name.endswith("_helmet"):
+            return Matrix.Translation((0, 0.037, 0.028) if node == "head" else (0, 0.010, 0.028))
+        if self.name.endswith("_pack") and "powered" not in self.name:
+            return Matrix.Translation((0, -0.012, 0))  # clear of the thickest back plate
+        if node.startswith("foot") and not self.name.startswith("stand_in"):
+            x = JOINTS["foot"][0] * (1 if node.endswith("_r") else -1)
+            return Matrix.Translation((x, -0.0095, -0.022)) @ Matrix.Diagonal((1.12, 1.107, 1.0, 1.0)) @ Matrix.Translation((-x, 0, 0))
+        return Matrix.Identity(4)
 
     def on(self, part, side=1):
         name = part + ("_r" if side > 0 else "_l") if part in SIDED else part
@@ -234,7 +298,8 @@ class Worn(Kit):
         rows = []
         for i in range(count):
             aa = a[0] + (a[1] - a[0]) * i / steps
-            rows.append([bm.verts.new(skin.at(tt, aa, h)) for tt, h in
+            up = max(proud(skin, t[0], aa), proud(skin, t[1], aa))
+            rows.append([bm.verts.new(skin.at(tt, aa, h + up)) for tt, h in
                          ((t[0], off), (t[0], off + thick), (t[1], off + thick), (t[1], off))])
         for i in range(count if whole else count - 1):
             p, q = rows[i], rows[(i + 1) % count]
@@ -248,7 +313,7 @@ class Worn(Kit):
     def line(self, skin, path, r, mat, off=0.004, sides=6, flat=1.0, n=5):
         """Tube, seam or cable along [(t, a)...] on a skin."""
         pts = smooth(path, n) if n else path
-        return self.sweep([tuple(skin.at(t, a, off)) for t, a in pts], r, mat, sides=sides, flat=flat, n=0)
+        return self.sweep([tuple(skin.at(t, a, off + proud(skin, t, a))) for t, a in pts], r, mat, sides=sides, flat=flat, n=0)
 
     def strap(self, points, width, thick, mat, facing=None, n=6):
         """Flat strap through (x, y, z) points. facing(p) gives the outward direction (default: away from the spine)."""
@@ -268,6 +333,53 @@ class Worn(Kit):
         bm.faces.new(rows[0])
         bm.faces.new(rows[-1][::-1])
         return self._add(bm, mat, thick * 0.25)
+
+    def harness(self, side, x, front, back, width, thick, mat, off=0.004, steps=26):
+        """Strap lying on the suit from the chest (at height front, x out from the middle) over the shoulder,
+        outside the neck ring, to the back (at height back)."""
+        path = []
+        for i in range(181):
+            q = math.radians(i)
+            out = x + (RING_WIDE + 0.004 + width / 2 - x) * min(1.0, math.sin(q) * 1.12) ** 2.5
+            c = Vector((side * out, -0.012, 1.345))
+            d = Vector((0, math.cos(q), math.sin(q)))
+            # Three rays across the width, so an edge does not sink in where the shoulder slopes.
+            far = [0.3 - hit[3] for w in (-0.4, 0, 0.4) if (hit := SUIT.ray_cast(c + Vector((side * w * width, 0, 0)) + d * 0.3, -d))[0]]
+            path.append((c + d * (sorted(far)[len(far) // 2] + off), q))
+        half = len(path) // 2
+        a = next(i for i in range(half) if path[i][0].z >= front)
+        b = next(i for i in range(len(path) - 1, half, -1) if path[i][0].z >= back)
+        keep = [path[a + round((b - a) * i / steps)][0] for i in range(steps + 1)]
+        for _ in range(2):
+            keep = [keep[0]] + [(p + q * 2 + r) / 4 for p, q, r in zip(keep, keep[1:], keep[2:])] + [keep[-1]]
+        def facing(p):
+            hit = SUIT.find_nearest(p)
+            return hit[1]
+        return self.strap([tuple(p) for p in keep], width, thick, mat, facing, n=2)
+
+    def seat(self, r, mat, clamp, pleats=3, high=1.503, middle=-0.002):
+        """Bellows from the suit's neck ring up to a maker's own collar of radius r. Call it on the chest node of a
+        helmet, whose parts are moved by `fitting` afterwards."""
+        back = self.fitting("chest").inverted()
+        front, rear = back @ Vector((0, *RING[0])), back @ Vector((0, *RING[1]))
+        c, half = (front + rear) / 2, (front - rear) / 2
+
+        def edge(a, inset=0.0, up=0.0):
+            s, q = math.sin(math.radians(a)), math.cos(math.radians(a))
+            k = 1 - inset / half.length
+            return c + half * q * k + Vector((s * RING_WIDE * k, 0, up))
+
+        def at(t, a):
+            low = edge(a, 0.010, 0.002)
+            top = Vector((math.sin(math.radians(a)) * r, math.cos(math.radians(a)) * r + middle, max(high, low.z + 0.008)))
+            return low.lerp(top, t)
+
+        class Seat(Surface):
+            unit, rise = 20.0, 1
+            middle = staticmethod(lambda t: Vector((0, 0, 1.3)))
+            skin = staticmethod(at)
+        self._skin(Seat(), 0.0, 1.0, mat, pleats * 4, 40, lambda t, a: 0.0035 * abs(math.sin(math.pi * pleats * t)) ** 0.7, close=False)
+        self.sweep([tuple(edge(i * 7.5, 0.006, 0.004)) for i in range(48)], 0.0062, clamp, sides=8, closed=True, n=0)
 
     def bolt(self, skin, t, a, off, r=0.006, mat="steel", hexed=True, tall=0.7):
         """Bolt or rivet standing on a skin."""

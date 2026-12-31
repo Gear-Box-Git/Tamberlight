@@ -62,6 +62,7 @@ def buckle(k, skin, t, a, off, wide=0.026, tall=0.024):
 # ---- helmets -------------------------------------------------------------
 def collar(k, high, bolts=12):
     with k.on("chest"):
+        k.seat(0.128, "canvas_tan", STEEL, 3, middle=-0.004)
         upright(k, [(1.489, 0.086), (1.489, 0.128), (1.496, 0.133), (1.504, 0.133), (1.508, 0.126), (1.508, 0.086)], RUBBER, (0, -0.004, 0), 44)
         upright(k, [(1.507, 0.086), (1.507, 0.134), (1.511, 0.138), (1.516, 0.138), (1.520, 0.130), (1.524, 0.130), (high - 0.004, 0.136), (high, 0.132), (high, 0.086)], STEEL, (0, -0.004, 0), 48)
         for i in range(bolts):
@@ -218,11 +219,10 @@ def lantern(k):
 
 
 # ---- chest ---------------------------------------------------------------
-def braces(k, x, width, low=1.375, back=1.360):
+def braces(k, x, width, low=1.375, back=1.345):
     """Leather shoulder straps with buckles."""
     for s in (1, -1):
-        k.strap([(s * (x - 0.010), 0.139, low), (s * x, 0.112, 1.430), (s * (x + 0.006), 0.066, 1.462), (s * (x + 0.006), 0.0, 1.473), (s * x, -0.066, 1.460), (s * (x - 0.008), -0.128, 1.405), (s * (x - 0.012), -0.138, back)],
-                width, 0.005, LEATHER, lambda p: (p.x * 0.5, p.y, p.z - 1.34))
+        k.harness(s, x - 0.008, low, back, width, 0.005, LEATHER)
 
 
 def instruments(k, t, top, dials, wide):
@@ -325,7 +325,7 @@ def stripe(k, skin, t, a=(-180, 180), off=0.003):
 def dome(k, s, grow, depth, seed):
     """Pressed shoulder dome with a rolled lip. depth is the share of the ball it covers."""
     x, y, z = JOINTS["upper_arm"]
-    ball = Ball(((x + 0.022) * s, y, z + 0.004), (0.114 * grow, 0.114 * grow, 0.100 * grow), 2.0, s, 38)
+    ball = Ball(((x + 0.030) * s, y, z + 0.021), (0.114 * grow, 0.114 * grow, 0.100 * grow), 2.0, s, 38)
     k._skin(ball, 0.004, depth, YELLOW, 16, 40, lambda t, a: 0.0018 * math.sin(math.radians(3 * a) + seed) * math.sin(9 * t + seed), close=True)
     k.sweep([tuple(ball.at(depth, a, -0.001)) for a in range(0, 360, 9)], 0.0058, YELLOW, 8, closed=True, n=0)
     return ball
@@ -335,29 +335,33 @@ def arms(w):
     k = Worn(f"harrow_{w}_arms")
     for s in (1, -1):
         upper, fore = limb("upper_arm", s), limb("forearm", s)
-        with k.on("upper_arm", s):
+        with k.on("shoulder", s):
             if w == "light":  # a small cap with a canvas short sleeve
                 k.patch(upper, (-0.14, 0.24), (22, 158), YELLOW, 0.012, 0.007, 3.4, 0.006, 14, 10, (0.72, 1.0), 0.002,
                         lambda u, v: dents(s + 1)(u, v) - 0.020 * max(0, -v - 0.25) ** 1.5)
-                k.band(upper, (0.36, 0.44), CANVAS, 0.002, 0.008, (-14, 194), steps=30, bevel=0.003)
-                stripe(k, upper, (0.27, 0.35), (-14, 194))
                 for a in (50, 130):
                     k.bolt(upper, 0.17, a, 0.021, 0.006)
+                with k.on("upper_arm", s):
+                    k.band(upper, (0.36, 0.44), CANVAS, 0.002, 0.008, (-14, 194), steps=30, bevel=0.003)
+                    stripe(k, upper, (0.27, 0.35), (-14, 194))
             elif w == "medium":  # flat boards that jut past the arm
                 x, y, z = JOINTS["upper_arm"]
                 for i, (dz, wide, deep, tilt) in enumerate(((0.068, 0.122, 0.190, 16), (0.036, 0.104, 0.172, 40))):
-                    k.box((s * (x + 0.012 + i * 0.044), y, z + dz - i * 0.010), (wide, deep, 0.012), YELLOW if i == 0 else GREY, 0.004, (0, s * tilt, 0), segments=3)
+                    k.box((s * (x + 0.012 + i * 0.044), y, z + dz + 0.021 - i * 0.012), (wide, deep, 0.012), YELLOW if i == 0 else GREY, 0.004, (0, s * tilt, 0), segments=3)
                     for yy in (-0.066, 0.066):
                         q = math.radians(tilt)
-                        k.lathe([(0, 0), (0, 0.0068), (0.005, 0.005), (0.005, 0)], STEEL, (s * (x + 0.012 + i * 0.044 + 0.030 * math.cos(q)), y + yy, z + dz - i * 0.010 - 0.030 * math.sin(q) + 0.006), (90, s * tilt, 0), 6)
-                k.box((s * (x + 0.012), y, z + 0.052), (0.080, 0.130, 0.020), LEATHER, 0.008, (0, s * 14, 0))
-                sheet(k, upper, (0.10, 0.36), (34, 146), 0.008, 0.007, s + 4, 6, 0.003, bolts=(30, 150), mat=DARK, across=12, along=7, lip=0)
-                stripe(k, upper, (0.42, 0.52), (-14, 194))
+                        k.lathe([(0, 0), (0, 0.0068), (0.005, 0.005), (0.005, 0)], STEEL, (s * (x + 0.012 + i * 0.044 + 0.030 * math.cos(q)), y + yy, z + dz + 0.021 - i * 0.012 - 0.030 * math.sin(q) + 0.006), (90, s * tilt, 0), 6)
+                k.box((s * (x + 0.012), y, z + 0.075), (0.080, 0.130, 0.020), LEATHER, 0.008, (0, s * 14, 0))
+                with k.on("upper_arm", s):
+                    sheet(k, upper, (0.10, 0.36), (34, 146), 0.008, 0.007, s + 4, 6, 0.003, bolts=(30, 150), mat=DARK, across=12, along=7, lip=0)
+                    stripe(k, upper, (0.42, 0.52), (-14, 194))
             else:
                 ball = dome(k, s, 1.0, 0.42, s + 2.0)
                 for a in (62, 118):
                     k.bolt(ball, 0.365, a, 0.0, 0.0085)
                 k.words(ball, 0.20, 90, 0.0022, "6", 0.050, "ink")
+        with k.on("upper_arm", s):
+            if w == "heavy":
                 sheet(k, upper, (0.18, 0.40), (12, 168), 0.018, 0.007, s + 5, 9, 0.002, bolts=(), mat=STEEL, across=18, along=6, lip=0.003)
                 sheet(k, upper, (0.35, 0.52), (20, 160), 0.012, 0.006, s + 6, 9, 0.002, bolts=(), mat=STEEL, across=18, along=5, lip=0.003)
                 for a in (38, 142):

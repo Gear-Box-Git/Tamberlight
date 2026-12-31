@@ -102,6 +102,12 @@ impl Link for Net {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+pub struct HostedOptions {
+    /// The single-player world, which never opens as an online one.
+    pub solo: bool,
+}
+
 /// A server program run by this game, for playing alone or letting friends join.
 pub struct Hosted {
     /// Closing its standard input tells it to save and stop.
@@ -113,10 +119,14 @@ pub struct Hosted {
 }
 
 impl Hosted {
-    pub fn start(program: &Path, data: &Path, folder: &Path, name: &str) -> Result<Self, String> {
+    /// `folder` keeps the world and who the player is in it.
+    pub fn start(program: &Path, data: &Path, folder: &Path, name: &str, options: HostedOptions) -> Result<Self, String> {
         let program = program.join(format!("tamberlight-server{}", std::env::consts::EXE_SUFFIX));
         let mut command = Command::new(&program);
         command.args(["--port", "0", "--bind", "127.0.0.1", "--with-parent", "--save"]).arg(folder.join("world")).arg("--data").arg(data);
+        if options.solo {
+            command.arg("--solo");
+        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;

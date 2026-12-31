@@ -24,6 +24,8 @@ func _initialize() -> void:
 				for h in held:
 					h.free()
 	await _bend(person, bones)
+	for body: String in BodyFit.PEOPLE:
+		await _fit(body)
 	print("armour: %d pieces, %d wrong" % [count, _wrong])
 	quit(1 if _wrong or count != 96 else 0)
 
@@ -47,7 +49,12 @@ func _build(person: Skeleton3D) -> Dictionary:
 		at["foot" + s] = Vector3(0.1 * x, 0.095, 0)
 	var parents := {"spine": "hips", "chest": "spine", "head": "chest", "upper_arm": "chest", "forearm": "upper_arm", "hand": "forearm", "thigh": "hips", "shin": "thigh", "foot": "shin"}
 	var bones := {}
+	at["shoulder_r"] = at["upper_arm_r"]
+	at["shoulder_l"] = at["upper_arm_l"]
 	for part: String in at:
+		if part.begins_with("shoulder"):
+			bones[part] = "B-upper_arm" + part.right(2)
+			continue
 		var bone := person.add_bone("B-" + part)
 		bones[part] = "B-" + part
 		var whole := Transform3D(Basis.from_euler(Vector3(0.3 * bone, 1.1 * bone, 0.2)), at[part])
@@ -103,3 +110,34 @@ func _bend(person: Skeleton3D, bones: Dictionary) -> void:
 	await process_frame
 	var after := person.get_bone_global_pose(shin).affine_inverse() * plate.global_transform.origin
 	_check(before.distance_to(after) < 0.001 and was.distance_to(_box(plate).get_center()) > 0.05, "the shin plate did not follow the knee")
+
+
+## On the game's own people: every part finds its bone, the soft layers take a maker's cloth, and a shoulder cap
+## stays on top of the shoulder when the arm comes up to aim.
+func _fit(body: String) -> void:
+	var person := (load("res://assets/character/suit_dray_%s.glb" % body) as PackedScene).instantiate() as Node3D
+	root.add_child(person)
+	var skeleton := person.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	SuitLook.dress(person, "harrow")
+	var suit := person.find_child("suit_pressure", true, false) as MeshInstance3D
+	_check(suit.get_surface_override_material(0) is ShaderMaterial, "%s: the pressure suit kept its own cloth" % body)
+	SuitLook.dress(person, "dray")
+	_check(suit.get_surface_override_material(0) == null, "%s: the pressure suit did not go back to Dray" % body)
+	for slot in ArmourModel.SLOTS:
+		_check(ArmourModel.wear(skeleton, ArmourModel.BONES, "harrow", "heavy", slot, [], 0.2, 0.05, body).size() > 0, "%s: nothing to wear for %s" % [body, slot])
+	await process_frame
+	var feet := AABB()
+	for h: Node3D in skeleton.find_children("boots_foot_*", "BoneAttachment3D", true, false):
+		feet = _box(h) if feet.size == Vector3.ZERO else feet.merge(_box(h))
+	_check(absf(feet.position.y + 0.022) < 0.008, "%s: soles should be 22 mm under the bare foot, are at %.3f" % [body, feet.position.y])
+	var cap := (skeleton.find_child("arms_shoulder_r", true, false) as Node3D).get_child(0) as ShoulderCap
+	var arm := skeleton.find_child("arms_upper_arm_r", true, false) as Node3D
+	var cap_was := cap.global_basis.y
+	var arm_was := arm.global_basis.y
+	GearPoses.strike(skeleton, "aim")
+	await process_frame
+	await process_frame
+	var cap_turn := cap_was.angle_to(cap.global_basis.y)
+	var arm_turn := arm_was.angle_to(arm.global_basis.y)
+	_check(cap_turn > 0.1 and cap_turn < arm_turn * 0.8, "%s: the shoulder cap turned %.2f while the arm turned %.2f" % [body, cap_turn, arm_turn])
+	person.free()

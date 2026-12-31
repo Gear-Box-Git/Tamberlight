@@ -70,7 +70,7 @@ func _ready() -> void:
 	if join != "":
 		Game.connect_to(join, "Pilot")
 	elif smoke or capture != "":
-		Game.host_local("Pilot")
+		Game.play_solo("Pilot")
 	if smoke:
 		_smoke()
 	elif capture != "":
