@@ -82,6 +82,8 @@ static func lesson(news: Dictionary) -> Array:
 	match news["type"]:
 		"Began":
 			return ["Your lesson with %s has begun. It counts after %d minutes" % [news["with"], news["minutes"]] if news["teaching"] else "%s is your mentor now. They cannot take money, cargo or ships from you" % news["with"], "good"]
+		"NotYet":
+			return ["You and %s have work to finish that one of you pays the other for. The lesson can begin after it" % news["with"], ""]
 		"Counts":
 			return ["Your lesson with %s counts now" % news["with"], "good"]
 		"Over":

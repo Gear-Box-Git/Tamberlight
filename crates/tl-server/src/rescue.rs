@@ -118,7 +118,7 @@ impl<S: Storage> Game<S> {
         }
         let at = self.in_system(&me.pose());
         let near = |s: &Ship| self.in_system(&s.state.pose).distance(at);
-        let mine = self.ships.iter().filter(|(_, s)| s.state.on_ground() && self.may_fly(who, s.owner) && near(s) < HOSE);
+        let mine = self.ships.iter().filter(|(_, s)| s.state.on_ground() && self.may_fly(who, s.owner) && self.may_take(s.owner, who) && near(s) < HOSE);
         let (id, s) = mine.min_by(|a, b| near(a.1).total_cmp(&near(b.1))).ok_or(Refusal::TooFar)?;
         let (id, tank, had) = (*id, self.specs[&s.model].fuel_capacity, s.state.fuel);
         let empty = 1.0 - had / tank;

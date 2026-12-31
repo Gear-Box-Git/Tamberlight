@@ -39,6 +39,9 @@ pub struct Company {
     /// Highest first. The first is the head's and may do everything.
     pub ranks: Vec<Rank>,
     pub members: BTreeMap<AccountId, Member>,
+    /// Who left, and when. What they paid in is still here, so their mentors must not get at it.
+    #[serde(default)]
+    pub left: BTreeMap<AccountId, u64>,
     pub invited: BTreeMap<AccountId, Invitation>,
     /// The day, and how much each person took from the bank on it, also if they left since.
     pub spent: (u64, BTreeMap<AccountId, i64>),
@@ -54,6 +57,10 @@ pub fn company_account(company: u64) -> AccountId {
 }
 
 impl Company {
+    /// Whose money may be in the bank: members, and those who left lately.
+    fn givers(&self) -> impl Iterator<Item = &AccountId> {
+        self.members.keys().chain(self.left.keys())
+    }
     pub fn head(&self) -> Option<AccountId> {
         self.members.iter().find(|(_, m)| m.rank == 0).map(|(who, _)| *who)
     }
@@ -107,6 +114,7 @@ impl Social {
                     Rank { name: "Member".into(), may: [Right::Use].into(), daily: 0 },
                 ],
                 members: BTreeMap::from([(who, Member { rank: 0, joined: ctx.now })]),
+                left: BTreeMap::new(),
                 invited: BTreeMap::new(),
                 spent: (0, BTreeMap::new()),
                 paint: None,
@@ -156,10 +164,11 @@ impl Social {
                 if s.company_of(who).is_some() || s.at_war(company) {
                     return Err(Refusal::Busy);
                 }
-                if !s.may_all_take(|m| m == who, x.members.keys(), ctx.now) || !s.may_all_take(|m| x.members.contains_key(&m), [&who], ctx.now) {
+                if !s.may_all_take(|m| m == who, x.givers(), ctx.now) || !s.may_all_take(|m| x.members.contains_key(&m), [&who], ctx.now) {
                     return Err(Refusal::NotAllowed);
                 }
                 let rank = (x.ranks.len() - 1) as u8;
+                x.left.remove(&who);
                 x.members.insert(who, Member { rank, joined: ctx.now });
             }
             c.companies.insert(company, Some(x));
@@ -195,6 +204,9 @@ impl Social {
     fn part(&self, company: u64, x: &Company, who: AccountId, now: u64, c: &mut Change) {
         let mut x = x.clone();
         x.members.remove(&who);
+        // Remembered for as long as a mentor's hands are tied, and longer while any still are.
+        x.left.retain(|a, at| now < *at + self.rules.mentor.hands_off_days * 86_400 || !self.may_all_take(|_| true, [&*a], now));
+        x.left.insert(who, now);
         c.notices.push(Notice::PersonChanged { who });
         c.companies.insert(company, Some(x));
         c.notices.push(Notice::CompanyChanged { company });
@@ -209,7 +221,7 @@ impl Social {
             let mine = x.members[&by].rank;
             let to = x.ranks.get(usize::from(rank)).ok_or(Refusal::Invalid)?;
             // The head gets the money if the company ends, so a mentor cannot be handed a student's.
-            let fair = rank != 0 || s.may_all_take(|m| m == who, x.members.keys(), ctx.now);
+            let fair = rank != 0 || s.may_all_take(|m| m == who, x.givers(), ctx.now);
             if !x.above(by, who) || (rank <= mine && mine != 0) || !x.within(by, to) || !fair {
                 return Err(Refusal::NotAllowed);
             }
@@ -313,7 +325,7 @@ impl Social {
     }
     /// The other way round: none of `takers` teaches anyone in it.
     fn no_student(&self, x: &Company, takers: &[AccountId], now: u64) -> Result<(), Refusal> {
-        if self.may_all_take(|m| takers.contains(&m), x.members.keys(), now) { Ok(()) } else { Err(Refusal::NotAllowed) }
+        if self.may_all_take(|m| takers.contains(&m), x.givers(), now) { Ok(()) } else { Err(Refusal::NotAllowed) }
     }
 
     pub fn set_paint<S: Storage>(&mut self, l: &mut Ledger<S>, ctx: Ctx, by: AccountId, paint: Option<String>) -> Result<Outcome, SocialError> {

@@ -568,6 +568,11 @@ impl Fight {
         }
     }
 
+    /// Whose pack this is.
+    pub(crate) fn pack_of(&self, id: EntityId) -> Option<AccountId> {
+        self.remains.iter().find(|r| r.entity == id).map(|r| r.owner)
+    }
+
     fn take_pack(&mut self, h: &mut Here, tx: TxId, id: EntityId, who: AccountId) -> Result<(), Refusal> {
         let i = self.remains.iter().position(|r| r.entity == id).ok_or(Refusal::Gone)?;
         let r = &self.remains[i];

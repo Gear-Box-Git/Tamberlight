@@ -453,11 +453,14 @@ func _own_lessons() -> void:
 		return
 	if l.get("asking", false):
 		_detail.add_child(UiKit.wrapped("Players who teach can see that you wait. One of them may ask you to join their party. The lesson begins when they sit down in your ship with you aboard."))
-	foot_button("Stop waiting for a mentor" if l.get("asking", false) else "Ask for a mentor", _do.bind({"type": "AskMentor", "value": not l.get("asking", false)}))
+	if l.get("asking", false):
+		foot_button("Stop waiting for a mentor", _do.bind({"type": "AskMentor", "value": false}))
+	elif not l.get("may_teach", false):
+		foot_button("Ask for a mentor", _do.bind({"type": "AskMentor", "value": true}))
+	if l.get("paused", false):
+		_detail.add_child(UiKit.wrapped("Students were not happy with their lessons, so you cannot start new ones for two weeks.", "Quiet"))
 	if l.get("teaches", false):
 		_detail.add_child(UiKit.wrapped("You offer to teach. Those who wait are listed here. Invite one to your party, go to them and sit down in the spare seat of their ship."))
-		if not l["may_teach"]:
-			_detail.add_child(UiKit.wrapped("Your ratings are too low at the moment, so you cannot start new lessons.", "Quiet"))
 		foot_button("Stop teaching", _do.bind({"type": "Teach", "value": false}))
 	else:
 		foot_button("Offer to teach", _do.bind({"type": "Teach", "value": true}), not l.get("may_teach", false))
@@ -484,6 +487,8 @@ func _lesson(r: Dictionary) -> void:
 		_detail.add_child(UiKit.wrapped("In your party."))
 	elif party().is_empty() or leads():
 		foot_button("Invite to your party", _do.bind({"type": "Invite", "value": _known(r)}))
+	else:
+		_detail.add_child(UiKit.wrapped("Only the leader of your party can invite them. You can also leave it and invite them to one of your own.", "Quiet"))
 	_block_button(r["name"], _known(r))
 
 

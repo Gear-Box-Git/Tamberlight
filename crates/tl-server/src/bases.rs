@@ -326,7 +326,7 @@ impl Making {
         h.bases.ready(jobs.ledger_mut()).map_err(why)?;
         let Some(id) = h.at(land, who).filter(|id| h.bases.friend(*id, by(who))) else { return Ok(None) };
         let (Some(b), Some(goods)) = (h.bases.base(id), h.bases.holder(id)) else { return Ok(None) };
-        if self.hands_off.iter().any(|a| b.owner == Owner::Person(*a)) {
+        if self.hands_off.iter().any(|a| b.owner == Owner::Person(*a)) || people(b).any(|a| self.students.contains(&a)) {
             return Err(Refusal::NotAllowed.into());
         }
         let r = h.bases.rules();
@@ -392,6 +392,10 @@ impl Making {
         }
         let h = self.homes.as_mut().ok_or(Refusal::Invalid)?;
         let store = h.bases.holder(id).ok_or(Refusal::Gone)?;
+        // In a third person's base a student may have left things that their mentor could carry off.
+        if matches!(ask, A::Unrack { .. }) && h.bases.base(id).is_some_and(|b| people(b).any(|a| self.students.contains(&a))) {
+            return Err(Refusal::NotAllowed.into());
+        }
         match ask {
             _ if again => {}
             A::Base => {}

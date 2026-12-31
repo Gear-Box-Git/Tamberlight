@@ -85,6 +85,8 @@ pub enum SocialNews {
 pub enum LessonNews {
     /// `with` is the other one of the two.
     Began { with: String, teaching: bool, minutes: u32 },
+    /// They sit together, but have work to finish that one of them is paid for by the other.
+    NotYet { with: String, teaching: bool },
     /// It has been long enough to count.
     Counts { with: String, teaching: bool },
     Over { with: String, teaching: bool, counted: bool },
@@ -128,9 +130,11 @@ pub struct Circle {
 pub struct Lessons {
     /// You wait for a mentor.
     pub asking: bool,
-    /// You offer to teach, and whether you may: you know the game well enough and are not paused.
+    /// You offer to teach, and whether you may: you know the game well enough. Until then you may ask.
     pub teaches: bool,
     pub may_teach: bool,
+    /// Students were not happy, so no new ones for some days.
+    pub paused: bool,
     pub now: Option<LessonCard>,
     /// People online who wait for a mentor. Only for those who teach.
     pub waiting: Vec<Contact>,

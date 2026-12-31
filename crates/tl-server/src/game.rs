@@ -680,6 +680,7 @@ impl<S: Storage> Game<S> {
         }
         let apart = self.circles.as_ref().map(|c| c.social().hands_off(who, self.now)).unwrap_or_default();
         let done = self.with_making(|m, jobs, town, world, tick| {
+            m.students = apart.1.iter().copied().collect();
             m.hands_off = apart.0.into_iter().chain(apart.1).collect();
             m.ask(jobs, town, world, tick, ctx, who, ask)
         }).unwrap_or(Err(Refusal::Invalid.into()));
@@ -731,6 +732,10 @@ impl<S: Storage> Game<S> {
     /// Everyone in this person's party and those linked with it, themselves included.
     pub fn crew(&self, who: AccountId) -> Vec<AccountId> {
         self.circles.as_ref().map_or_else(|| vec![who], |c| c.crew(who))
+    }
+    /// False for a mentor and what belongs to their student.
+    fn may_take(&self, taker: AccountId, owner: AccountId) -> bool {
+        self.circles.as_ref().is_none_or(|c| c.social().may_take(taker, owner, self.now))
     }
     fn may_fly(&self, who: AccountId, owner: AccountId) -> bool {
         who == owner || self.circles.as_ref().is_some_and(|c| c.may_fly(who, owner, self.now))
@@ -1073,6 +1078,8 @@ impl<S: Storage> Game<S> {
             return Err(Refusal::NotAllowed);
         }
         let result = match action {
+            // A mentor does not search the pack of a student who died.
+            Action::Fight(tl_core::fight::FightAction::Search { who: pack }) if self.fight.as_ref().and_then(|f| f.pack_of(pack)).is_some_and(|owner| !self.may_take(who, owner)) => Err(Refusal::NotAllowed),
             Action::Fight(a) => self.fight(|f, h| f.ask(h, who, tx, a)).unwrap_or(Err(Refusal::Invalid)),
             Action::PlotBurn { to } => self.plot(who, to),
             Action::PlotWick { to } => self.plot_wick(who, to),

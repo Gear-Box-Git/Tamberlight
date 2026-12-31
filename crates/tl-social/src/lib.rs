@@ -22,7 +22,7 @@ pub use tl_core::social::{Asking, Right};
 pub use war::{Goal, Phase, Side, Stake, Terms, War};
 
 use serde::{de::DeserializeOwned, Serialize};
-use std::{collections::BTreeMap, fmt};
+use std::{collections::{BTreeMap, BTreeSet}, fmt};
 use tl_core::{msg::Refusal, AccountId, ItemId, TxId};
 use tl_ledger::{derive_id, Asset, Batch, Entry, Ledger, LedgerError, Outcome, RecordChange, Storage};
 
@@ -119,6 +119,10 @@ pub struct Social {
     pub(crate) people: BTreeMap<AccountId, Person>,
     /// Which party each person is in, worked out from `parties`.
     in_party: BTreeMap<AccountId, u64>,
+    /// Worked out from `people`: everyone each mentor ever taught, who waits, and who has a lesson now.
+    pupils: BTreeMap<AccountId, BTreeSet<AccountId>>,
+    waiting: BTreeSet<AccountId>,
+    taught_now: BTreeSet<AccountId>,
     notices: Vec<Notice>,
     /// `Ledger::reloads` when the rest was last read.
     loaded: Option<u64>,
@@ -126,7 +130,7 @@ pub struct Social {
 
 impl Social {
     pub fn open<S: Storage>(ledger: &mut Ledger<S>, rules: Rules) -> Result<Self, SocialError> {
-        let mut s = Self { rules, parties: BTreeMap::new(), companies: BTreeMap::new(), wars: BTreeMap::new(), people: BTreeMap::new(), in_party: BTreeMap::new(), notices: Vec::new(), loaded: None };
+        let mut s = Self { rules, parties: BTreeMap::new(), companies: BTreeMap::new(), wars: BTreeMap::new(), people: BTreeMap::new(), in_party: BTreeMap::new(), pupils: BTreeMap::new(), waiting: BTreeSet::new(), taught_now: BTreeSet::new(), notices: Vec::new(), loaded: None };
         s.ready(ledger)?;
         s.notices.clear();
         Ok(s)
@@ -156,6 +160,7 @@ impl Social {
             self.wars = load(ledger, KIND_WAR, number)?;
             self.people = load(ledger, KIND_PERSON, |k| u128::from_str_radix(k, 16).ok().map(AccountId))?;
             self.sort_people();
+            self.sort_mentors();
             self.loaded = Some(ledger.reloads());
             self.notices.push(Notice::Reloaded);
         }
@@ -188,7 +193,9 @@ impl Social {
         }
         update(&mut self.companies, c.companies);
         update(&mut self.wars, c.wars);
+        let changed: Vec<_> = c.people.keys().copied().collect();
         update(&mut self.people, c.people);
+        self.note_mentors(&changed);
         self.notices.append(&mut c.notices);
         Ok(Outcome::Applied)
     }

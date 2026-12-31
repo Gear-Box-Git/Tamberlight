@@ -108,6 +108,8 @@ pub struct Making {
     clock: Clock,
     /// Mentors and students of whoever asks now. They keep out of each other's stores.
     pub(crate) hands_off: BTreeSet<AccountId>,
+    /// Those of them whom the one asking teaches.
+    pub(crate) students: BTreeSet<AccountId>,
     pub(crate) names: BTreeMap<AccountId, String>,
     new_names: BTreeSet<AccountId>,
     /// Orders ready up to this minute have been announced.
@@ -167,7 +169,7 @@ impl Making {
         let crafts = Crafts::open(l, Rules::standard()).map_err(|e| text(&e))?;
         let homes = if bases { Some(Homes::open(l, secret.into())?) } else { None };
         let told = clock.now(tick);
-        Ok(Self { crafts, homes, clock, hands_off: BTreeSet::new(), names, new_names: BTreeSet::new(), told, out: vec![], moved: vec![] })
+        Ok(Self { crafts, homes, clock, hands_off: BTreeSet::new(), students: BTreeSet::new(), names, new_names: BTreeSet::new(), told, out: vec![], moved: vec![] })
     }
 
     pub fn crafts(&self) -> &Crafts {

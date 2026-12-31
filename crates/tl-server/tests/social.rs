@@ -546,6 +546,7 @@ fn lesson(disk: &MemoryStorage) -> Play {
     p.ask(BOB, SocialAsk::AskMentor(true)).unwrap();
     assert!(p.circles[&BOB].lessons.asking && p.circles[&ANN].lessons.waiting.is_empty(), "nobody teaches yet");
     assert_eq!(p.ask(CAT, SocialAsk::Teach(true)), Err(Refusal::NotAllowed), "Cat is new herself");
+    assert_eq!(p.ask(ANN, SocialAsk::AskMentor(true)), Err(Refusal::NotAllowed), "Ann is not");
     p.ask(ANN, SocialAsk::Teach(true)).unwrap();
     assert_eq!(p.circles[&ANN].lessons.waiting.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Bob"]);
     assert!(p.circles[&CAT].lessons.waiting.is_empty());
@@ -642,4 +643,99 @@ fn a_mentor_takes_no_money_from_a_student_but_may_give() {
     assert_eq!(p.game.request(BOB, TxId(3), Action::Deal(tl_core::deal::DealAsk::Pay { to: ann, amount: 5 })), Err(Refusal::NotAllowed));
     p.game.set_now(1_000 + 9 * 86_400);
     assert_eq!(p.game.request(BOB, TxId(4), Action::Deal(tl_core::deal::DealAsk::Pay { to: ann, amount: 5 })), Ok(()));
+}
+
+/// Coming back every two minutes for a moment is no lesson.
+#[test]
+fn only_the_time_near_each_other_counts() {
+    let disk = MemoryStorage::new();
+    let (mut p, mut now) = (lesson(&disk), 1_000);
+    let seat = p.game.where_is(ANN).unwrap();
+    let far = Pose { frame: FrameId::Body(tl_world::body::VANTRY), pos: DVec3::new(0.0, 900.0, 0.0), rot: DQuat::IDENTITY };
+    for _ in 0..16 {
+        p.game.move_person(ANN, far);
+        wait(&mut p, &mut now, 100);
+        p.game.move_person(ANN, seat);
+        wait(&mut p, &mut now, 10);
+    }
+    let card = p.circles[&BOB].lessons.now.clone().expect("never two minutes apart");
+    assert!(!card.counts, "half an hour on the clock, three minutes together");
+}
+
+#[test]
+fn no_lesson_while_one_still_owes_the_other_for_work() {
+    let disk = MemoryStorage::new();
+    let mut p = settled_ann(&disk);
+    p.party(ANN, BOB, "Bob");
+    p.game.offer_all_work(true);
+    let offer = p.game.jobs().offers(ANN).into_iter().find(|o| o.def == "courier_cake_for_pim").unwrap().id;
+    p.game.request(ANN, TxId(rand::random()), Action::AcceptJob { offer }).unwrap();
+    let job = p.game.jobs().jobs_of(BOB).next().expect("Bob shares it").id;
+    p.ask(BOB, SocialAsk::AskMentor(true)).unwrap();
+    p.ask(ANN, SocialAsk::Teach(true)).unwrap();
+    sit_beside(&mut p, ANN, BOB);
+    p.run(150);
+    assert_eq!(lessons(&p, ANN), [LessonNews::NotYet { with: "Bob".into(), teaching: true }], "said once");
+    p.game.request(ANN, TxId(rand::random()), Action::AbandonJob { job }).unwrap();
+    p.run(60);
+    assert!(matches!(lessons(&p, BOB).last(), Some(LessonNews::Began { .. })));
+}
+
+#[test]
+fn a_mentor_does_not_search_the_pack_of_a_student() {
+    let disk = MemoryStorage::new();
+    let floor = tl_sim::scene()[0].out(DVec3::new(-15.0, 0.02, 5.0), DQuat::IDENTITY);
+    let pack = serde_json::json!({ "owner": BOB, "name": "Bob", "pose": floor, "since": 1_000, "pack": { "pouch": { "belt": [], "pack": [], "loose": [] }, "thrown": {}, "dressings": 2 } });
+    let mut l = Ledger::open(disk.clone()).unwrap();
+    l.commit(Batch { tx: TxId(5), entries: vec![], records: vec![RecordChange::put("remains", "x", serde_json::to_vec(&pack).unwrap())] }).unwrap();
+    drop(l);
+    let mut p = lesson(&disk);
+    p.game.turn_on(Preview::Fight).unwrap();
+    for (who, name) in ALL {
+        p.game.join(who, name).unwrap();
+    }
+    p.run(5);
+    let id = p.game.fighting().unwrap().others().find(|o| matches!(o.1, EntityKind::Pack { .. })).expect("a pack").0;
+    let search = |p: &mut Play, who| p.game.request(who, TxId(rand::random()), Action::Fight(tl_core::fight::FightAction::Search { who: id }));
+    p.game.request(ANN, TxId(6), Action::LeaveSeat).unwrap();
+    for who in [ANN, CAT] {
+        p.game.request(who, TxId(rand::random()), Action::LeaveSeat).ok();
+        p.game.move_person(who, floor);
+    }
+    p.run(2);
+    assert_eq!(search(&mut p, ANN), Err(Refusal::NotAllowed));
+    assert_eq!(search(&mut p, CAT), Ok(()));
+}
+
+/// Bob presses a pump beside Ann's ship, and the button for repairs in it.
+#[test]
+fn a_student_does_not_pay_for_the_ship_of_their_mentor() {
+    let disk = MemoryStorage::new();
+    let mut p = lesson(&disk);
+    p.party(ANN, BOB, "Bob");
+    p.ask(ANN, SocialAsk::Lend(true)).unwrap();
+    p.game.turn_on(Preview::Combat).unwrap();
+    let (ship, item) = (p.ship(ANN).1, p.ship(ANN).0);
+    p.game.request(BOB, TxId(rand::random()), Action::LeaveSeat).unwrap();
+    p.game.move_person(BOB, Pose { frame: FrameId::Interior(ship), pos: DVec3::new(0.0, 0.3, -11.0), rot: DQuat::IDENTITY });
+    let repair = |p: &mut Play| p.game.request(BOB, TxId(rand::random()), Action::Combat(tl_combat::encode(&tl_combat::Ask::Repair)));
+    assert_eq!(repair(&mut p), Err(Refusal::NotAllowed));
+
+    let hangar = tl_sim::scene().into_iter().find(|b| b.name == "corrin_hangar").unwrap();
+    let desk = hangar.place.point("term_ship").unwrap().at;
+    let out = |x: DVec3| Pose { frame: hangar.pose.frame, pos: hangar.pose.pos + hangar.pose.rot * x, rot: hangar.pose.rot };
+    p.game.move_person(BOB, out(desk + DVec3::Y * 0.02));
+    // Only Ann's ship is near.
+    let bobs = p.ship(BOB).0;
+    p.game.ship_mut(bobs).unwrap().pose.pos += DVec3::Y * 5_000.0;
+    let here = out(desk + DVec3::Z * 10.0).pos;
+    let s = p.game.ship_mut(item).unwrap();
+    (s.pose.pos, s.fuel) = (here, s.fuel / 2.0);
+    let target = p.game.building_named("corrin_hangar").unwrap();
+    let fill = |p: &mut Play| p.game.request(BOB, TxId(rand::random()), Action::Interact { target, point: "term_ship".into() });
+    assert_eq!(fill(&mut p), Err(Refusal::TooFar), "as if it were not there");
+    p.game.set_now(1_000 + 9 * 86_400);
+    p.ask(BOB, SocialAsk::EndLesson).unwrap();
+    p.game.set_now(1_000 + 18 * 86_400);
+    assert_eq!(fill(&mut p), Ok(()), "between friends it is fine");
 }
