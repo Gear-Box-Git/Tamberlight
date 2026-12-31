@@ -782,3 +782,101 @@ fn the_yard_takes_what_the_store_cannot_and_empties_into_it() {
     assert_eq!(r.kg(&Bases::lost(Owner::Person(ANN)), "hull_plate"), 5000 - 40 - 4000 + 40 * 40 / 100);
     r.l.audit().unwrap();
 }
+
+/// Shots, robbers, raiders and storms, while the owner builds, fetches and takes down, and the disk fails now and then.
+#[test]
+fn a_base_under_attack_never_loses_or_doubles_anything() {
+    const GOODS: [&str; 4] = ["fine_steel", "copper_wire", "ceramic", "food"];
+    let (mut robbed, mut raided, mut broke, mut full, mut fell) = (0, 0, 0, 0, 0);
+    // CROWD=12 plays many more, by hand.
+    let seeds = std::env::var("CROWD").ok().and_then(|n| n.parse().ok()).unwrap_or(2);
+    for seed in 0..seeds {
+        let mut n = 0u128;
+        let mut roll = |most: u128| {
+            n += 1;
+            tl_ledger::derive_id("dice", &[seed, n]) % most
+        };
+        let mut r = Rig::new();
+        let id = r.base(flat(body::ORU));
+        r.town(id, &[("store", at(0, 0)), ("wind_tower", at(5, 0)), ("gun_post", at(8, 0))]);
+        // Out where the law ends.
+        let (heart, clear) = the_belt().station();
+        let rock = the_belt().rocks_near(heart, clear + 40_000.0, 150.0)[0].id.0;
+        let mut b = r.b.base(id).unwrap().clone();
+        b.spot = Spot::Rock { id: rock, out: (0.0, 0.0, 1.0), heading: 0.0 };
+        let record = tl_ledger::RecordChange::put("base", id.to_string(), serde_json::to_vec(&b).unwrap());
+        let tx = r.tx();
+        r.l.commit(Batch { tx, entries: vec![], records: vec![record] }).unwrap();
+        r.reopen();
+        r.tx = 10_000;
+        for g in GOODS.iter().chain(&["hull_plate"]) {
+            r.give(&hold(ANN), g, 9_000);
+        }
+        // What the owner, the robber and the raiders have, and what is built or being built.
+        let everywhere = |r: &Rig, good: &str| -> i64 {
+            let had: i64 = r.l.holdings().filter(|(h, a, _)| *a == Asset::Bulk(good.into()) && ([ANN, BOB].contains(&h.owner) || **h == tl_bases::raiders())).map(|h| h.2).sum();
+            let b = r.b.base(id).unwrap();
+            let queued: i64 = b.queue.iter().flat_map(|q| &q.took).filter(|t| t.0 == good).map(|t| t.1).sum();
+            let levels = b.modules.values().flat_map(|m| &r.b.rules().modules[&m.kind].levels[..usize::from(m.level)]);
+            had + queued + levels.flat_map(|l| &l.cost).filter(|c| c.0 == good).map(|c| c.1).sum::<i64>()
+        };
+        let mut now = 9 * DAY;
+        r.wait(id, now, &FAIR);
+        let mut had: Vec<i64> = GOODS.iter().map(|g| everywhere(&r, g)).collect();
+        for turn in 0..120 {
+            now += [0, 0, 3, 40, DAY / 2][roll(5) as usize];
+            let sky: &dyn Weather = if roll(4) == 0 { &STORM } else { &FAIR };
+            let modules: Vec<u32> = r.b.base(id).unwrap().modules.keys().copied().chain([99]).collect();
+            let module = modules[roll(modules.len() as u128) as usize];
+            let (good, kg) = (GOODS[roll(4) as usize], 1 + roll(1500) as i64);
+            let ctx = Ctx { tx: r.tx(), now, survey: survey(), weather: sky };
+            let fails = roll(8) == 0;
+            if fails {
+                r.disk.fail_after(roll(3) as u64, [Bad::BeforeCommit, Bad::AfterCommit, Bad::LostReply][roll(3) as usize]);
+            }
+            let what = roll(9);
+            let spot = at(roll(14) as i32, 5 + roll(9) as i32);
+            let act = |r: &mut Rig| {
+                let (l, c) = (&mut r.l, &mut r.c);
+                let home = r.b.holder(id).unwrap();
+                match what {
+                    0 => r.b.put(l, c, ctx, by(ANN), id, &hold(ANN), good, kg),
+                    1 => r.b.take(l, c, ctx, by(ANN), id, &hold(ANN), good, kg),
+                    2 => r.b.place(l, c, ctx, by(ANN), id, ["generator", "sun_field", "living"][kg as usize % 3], spot, 0, &home),
+                    3 => r.b.upgrade(l, c, ctx, by(ANN), id, module, &hold(ANN)),
+                    4 => r.b.cancel(l, c, ctx, by(ANN), id, module),
+                    5 => r.b.take_down(l, c, ctx, by(ANN), id, module),
+                    6 => r.b.bring(l, c, ctx, by(ANN), id, &hold(ANN), good, kg * 5),
+                    7 => r.b.hit(l, c, ctx, id, module, 60.0 + kg as f64 / 4.0),
+                    _ => r.b.rob(l, c, ctx, by(BOB), id, 0, &[(good.into(), 1 + kg / 20)], &hold(BOB)),
+                }
+            };
+            let mut got = act(&mut r);
+            if fails {
+                fell += 1;
+                r.reopen();
+                // Asked again with the same number, as the server would.
+                got = act(&mut r);
+            }
+            let twice = act(&mut r);
+            let done = got.is_ok();
+            assert!(!done || matches!(twice, Ok(Outcome::AlreadyApplied)), "seed {seed}, turn {turn}: {what} again gave {twice:?}");
+            robbed += i32::from(what == 8 && done);
+            full += i32::from(matches!(got, Err(Fault::No(BaseError::NoRoom))));
+            for (_, n) in r.b.take_news() {
+                raided += i32::from(matches!(n, News::Raid { held: false, .. }));
+                broke += i32::from(matches!(n, News::Broken { .. }));
+            }
+            let is: Vec<i64> = GOODS.iter().map(|g| everywhere(&r, g)).collect();
+            let wastes = matches!(what, 4 | 5);
+            for (k, g) in GOODS.iter().enumerate() {
+                assert!(is[k] <= had[k] && (wastes || is[k] == had[k]), "seed {seed}, turn {turn}, {what} on {module}: {g} went from {} to {}", had[k], is[k]);
+            }
+            had = is;
+            r.l.audit().unwrap();
+            assert!(r.l.holdings().all(|(h, _, n)| n >= 0 || ![ANN, BOB].contains(&h.owner)));
+        }
+    }
+    println!("{robbed} robberies, {raided} raids, {broke} things broken, {full} times no room, {fell} failures of the disk");
+    assert!(robbed > 0 && raided > 0 && broke > 1 && full > 1 && fell > 20);
+}
