@@ -177,12 +177,12 @@
   {"name": "fin_left", "points": [[-1.03, 0.92, 3.4], [-1.13, 0.92, 3.4], [-1.03, 0.92, 5.68], [-1.13, 0.92, 5.68], [-1.27, 2.15, 4.92], [-1.37, 2.15, 4.92], [-1.27, 2.15, 6.02], [-1.37, 2.15, 6.02], [-1.36, 2.6, 5.5], [-1.46, 2.6, 5.5], [-1.36, 2.6, 5.94], [-1.46, 2.6, 5.94]]}
  ],
  "screens": [
-  {"name": "dash_1", "part": "screen_dash_1", "size": [0.3, 0.22]},
-  {"name": "dash_2", "part": "screen_dash_2", "size": [0.3, 0.22]},
-  {"name": "dash_3", "part": "screen_dash_3", "size": [0.3, 0.22]}
+  {"name": "screen_main", "part": "screen_main", "size": [0.3, 0.22]},
+  {"name": "screen_map", "part": "screen_map", "size": [0.3, 0.22]},
+  {"name": "screen_load", "part": "screen_load", "size": [0.3, 0.22]}
  ],
  "entries": [
   {"name": "entry", "pos": [3.45, -2.304, -1.375], "group": "door_entry"}
  ],
- "marks": {"nose": [0.0, -0.49, -7.7]}
+ "marks": {"cam_belly": [0.0, -1.42, 0.0], "nose": [0.0, -0.49, -7.7]}
 }

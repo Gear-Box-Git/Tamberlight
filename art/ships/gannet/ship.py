@@ -10,6 +10,7 @@ import numpy as np
 from shipkit import Atlas, Hull, Mesh, Ship, T, chain, detail, fine, prims as P, rot
 from shipkit.mats import BLACK, DARK, GREEN, GREY, ORANGE, RED, STEEL, WHITE, YELLOW, pal
 from wren import dray as D
+from .dressing import furnish
 from .build import (Decks, MED, TEAL, bed, bench, reactor, scanner_ring, screen_curtain, stretcher, suit, tank,
                     theatre_lamp, theatre_table)
 
@@ -926,7 +927,7 @@ def bridge(ship, k, up5):
         k.put(D.pilot_seat(), x, 101.4, zp, low=1.0)
         ship.seat(f"seat_{n}", (x, Y(101.4), zp+.52), (x, Y(101.5), zp+1.28), role)
         D.stick(ship, n, (x+(.42 if x < 0 else -.42)*-1, Y(101.7), zp+.66))
-    D.dash(ship, "dash", (0, Y(102.6), zp+.42), 4.2, 5, .36, .5, floor=zp)
+    D.dash(ship, ("main", "map", "systems", "load", "crew"), (0, Y(102.6), zp+.42), 4.2, .36, .5, floor=zp)
     ship.solid((0, Y(102.75), zp+.45), (4.2, .5, .9), kind="furniture")
     D.console(ship, (0, Y(101.8), zp), 4, 1.1, .6)
     ship.solid((0, Y(101.8), zp+.3), (.36, 1.1, .6), kind="furniture")
@@ -945,7 +946,7 @@ def bridge(ship, k, up5):
             p = ship.part(f"screen_{n}_{(j+3)//2}", (x+sd*.28, Y(s)+j*.4, z+.93), where="inside")
             v = [(0, -.17*sd*-1, -.11), (0, .17*sd*-1, -.11), (0, .17*sd*-1, .11), (0, -.17*sd*-1, .11)]
             p.add(v, [(0, 1, 2, 3)], "screen", [[(0, 0), (1, 0), (1, 1), (0, 1)]])
-            ship.screen(f"{n}_{(j+3)//2}", p, (.34, .22))
+            ship.screen(f"screen_{n}_{(j+3)//2}", p, (.34, .22))
         sx = sd*3.15
         k.put(D.pilot_seat(), sx, s, z, -90*sd, low=1.0)
         ship.seat(f"seat_{n}", (sx, Y(s), z+.52), (sx, Y(s), z+1.25), role, (sd, 0, 0))
@@ -959,4 +960,7 @@ def build():
     ship = Ship("gannet", "Dray & Sons", LENGTH, GROUND, flies=("vtol",))
     outside(ship)
     inside(ship)
+    if fine():
+        furnish(ship, Decks(ship, HULL))
+    ship.mark("cam_belly", (0, 0, -12.4))                    # the hand-landing view looks straight down from here
     return ship

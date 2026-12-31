@@ -403,9 +403,10 @@ def pilot_seat():
     return m
 
 
-def dash(ship, name, at, w=1.7, screens=3, h=.36, depth=.4, levers=0, floor=None):
+def dash(ship, screens, at, w=1.7, h=.36, depth=.4, levers=0, floor=None):
     """Instrument board facing aft (-Y) with a brown glare shield. at: middle of its lower edge.
-    Each screen is its own part so the interface can draw on it."""
+    screens: names, port to starboard. Each is its own part, screen_<name>, so the interface can draw on it."""
+    names, screens = screens, len(screens)
     x0, y0, z0 = at
     ins = ship.inside
     tilt = 14
@@ -418,11 +419,11 @@ def dash(ship, name, at, w=1.7, screens=3, h=.36, depth=.4, levers=0, floor=None
     for k in range(screens):
         x = (k-(screens-1)/2)*(sw+.1)
         ins.join(P.box(sw+.05, .03, sh+.05, BLACK, .008), face(x, h*.54, .03))
-        p = ship.part(f"screen_{name}_{k+1}", face(x, h*.54, .049)[:3, 3], where="inside")
+        p = ship.part(f"screen_{names[k]}", face(x, h*.54, .049)[:3, 3], where="inside")
         c = [(-sw/2, 0, -sh/2), (sw/2, 0, -sh/2), (sw/2, 0, sh/2), (-sw/2, 0, sh/2)]
         p.add(c, [(0, 1, 2, 3)], "screen", [[(0, 0), (1, 0), (1, 1), (0, 1)]])
         p.v = [tuple(q) for q in (np.asarray(p.v) @ rot("x", -tilt)[:3, :3].T)]
-        ship.screen(f"{name}_{k+1}", p, (sw, sh))
+        ship.screen(f"screen_{names[k]}", p, (sw, sh))
     if fine():
         edge = screens*(sw+.1)/2+.05
         for s in (-1, 1):
@@ -524,3 +525,41 @@ def cove(ship, hull, s0, s1, z, inset=.14, mat="lining", step=.6):
         v = [(p[0]+(.0 if k < 2 else .01), p[1], p[2]) for k, p in enumerate(v)]
         m.add(v, [(0, 1, 2, 3), (3, 2, 1, 0)], mat)
     ship.inside.join(m).join(m.mirrored())
+
+
+# ---------------------------------------------------------------- lettering inside
+_GLYPHS = {}
+
+
+def letters(text, height, mat, font="Barlow-SemiBold.ttf"):
+    """Flat lettering cut from the kit's font, centred on the origin and read from +Y (wall at y = 0)."""
+    import os
+    import bpy
+    from shipkit.paint import FONTS
+    if text not in _GLYPHS:
+        cu = bpy.data.curves.new("sign", "FONT")
+        cu.font = bpy.data.fonts.load(os.path.join(FONTS, font), check_existing=True)
+        cu.body, cu.align_x, cu.align_y, cu.resolution_u = text, "CENTER", "CENTER", 1
+        ob = bpy.data.objects.new("sign", cu)
+        me = ob.to_mesh()
+        v = np.array([tuple(q.co) for q in me.vertices])
+        v[:, :2] -= (v[:, :2].min(0)+v[:, :2].max(0))/2
+        f = []
+        for p in me.polygons:
+            i = list(p.vertices)
+            a, b, c = v[i[0]], v[i[1]], v[i[2]]
+            f.append(i if np.cross(b-a, c-a)[2] > 0 else i[::-1])
+        ob.to_mesh_clear()
+        bpy.data.objects.remove(ob)
+        _GLYPHS[text] = v/np.ptp(v[:, 1]), f
+    v, f = _GLYPHS[text]
+    return Mesh().add([(-x*height, 0, y*height) for x, y, _ in v], f, mat)
+
+
+def sign(text, height=.1, plate=GREEN, ink=WHITE):
+    """Wall plate with a name on it, back at y = 0, facing +Y."""
+    if not fine():
+        return Mesh()
+    m = letters(text, height, ink)
+    a, b = m.bounds()
+    return m.at(0, .017, 0).join(P.box(b[0]-a[0]+height*1.6, .015, height*2.1, plate, .004, (0, .0075, 0)))
