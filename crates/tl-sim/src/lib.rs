@@ -14,6 +14,7 @@ mod person;
 pub mod place;
 mod scene;
 mod ship;
+mod shot;
 
 pub use burn::{clear_burn, plot_burn};
 pub use frames::{change_ship_frame, frame_for};
@@ -23,3 +24,4 @@ pub use person::{first_hit, leave_seat, people_agree, seat_pose, step_person, Ab
 pub use pads::{pad_target, pads};
 pub use scene::{scene, Built};
 pub use ship::{coasting, ground_under, ships_agree, step_ship};
+pub use shot::{through, Struck};
