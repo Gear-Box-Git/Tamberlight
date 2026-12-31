@@ -12,6 +12,11 @@ pub fn to_variant(v: &Value) -> Variant {
         },
         Value::String(s) => s.to_variant(),
         Value::Array(a) => a.iter().map(to_variant).collect::<VarArray>().to_variant(),
+        // How the rest of the crate writes a drawn position.
+        Value::Object(o) if o.len() == 1 && o.contains_key("Vector3") => {
+            let at = |i: usize| v["Vector3"][i].as_f64().unwrap_or(0.0) as f32;
+            Vector3::new(at(0), at(1), at(2)).to_variant()
+        }
         Value::Object(_) => to_dict(v).to_variant(),
     }
 }

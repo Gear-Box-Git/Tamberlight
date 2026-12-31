@@ -1,6 +1,6 @@
 # Workstreams
 
-Sixteen tracks. A to K build milestone 1. L to P run ahead of it, and nothing they add is switched on until its step. Each owns its folders outright: nobody else edits them. Inside a track, use as many helpers as you like.
+Seventeen tracks. A to K build milestone 1. L to Q run ahead of it, and nothing they add is switched on until its step. Each owns its folders outright: nobody else edits them. Inside a track, use as many helpers as you like.
 
 ## Repository layout and owners
 
@@ -9,12 +9,12 @@ Sixteen tracks. A to K build milestone 1. L to P run ahead of it, and nothing th
 | **A. Foundation** | `crates/tl-core`, `crates/tl-client` (Godot binding), `client/project.godot`, `client/boot`, root files, `.github`, `docs`, `tools/build` | Client starts, connects and shows a flying box in the first hours; then nightly Windows and Linux builds, releases, integration |
 | **B. Flight** | `crates/tl-flight`, `data/ships` | Space and air model for winged and VTOL ships, heat, stall, wind, glide, hover fuel cost, long burn, assists, autoland |
 | **C. World** | `crates/tl-world`, `client/world`, `data/world` | Tamber system, Oru terrain and sky, Ondra, day and night, wind field, Ring and Vantry positions |
-| **D. Server** | `crates/tl-server`, `crates/tl-net`, `crates/tl-store` | 4-player server, prediction and correction, areas, saving, reconnect, self-host package |
+| **D. Server** | `crates/tl-server`, `crates/tl-net`, `crates/tl-store`, except `crates/tl-server/src/work.rs` (crates and job progress in the running server), which track I writes | 4-player server, prediction and correction, areas, saving, reconnect, self-host package |
 | **E. People** | `crates/tl-foot`, `client/character`, `art/character`, `client/assets/character` | Body, first and third person, walk, run, climb, swim, zero-g, doors, seats, ladders, carrying, two suit layers |
 | **F. Ships** | `art/ships`, `client/assets/ships`, `client/ships` | Tern inside and out with moving parts and detail levels; ship kit for the other 20 |
 | **G. Places** | `art/places`, `client/assets/places`, `client/places` | Corrin hangar and flat, Vantry pad, street and clinic |
 | **H. Interface** | `client/ui`, `client/assets/fonts` | HUD, cockpit screens, wrist device, menus, settings, remapping, subtitles |
-| **I. Jobs and money** | `crates/tl-jobs`, `crates/tl-ledger`, `data/jobs`, `data/goods`, `data/dialogue` | First delivery with guide, escrow ledger, crates, tower lines, contract framework |
+| **I. Jobs and money** | `crates/tl-jobs`, `crates/tl-ledger`, `crates/tl-social`, `data/social`, `data/jobs`, `data/goods`, `data/dialogue` | First delivery with guide, escrow ledger, crates, tower lines, contract framework |
 | **J. Sound and effects** | `art/audio`, `client/assets/audio`, `client/audio`, `client/vfx` | Tern engine, silence to roar, re-entry glow, dust, footsteps, two music themes |
 | **K. Testing** | `crates/tl-bots`, `tests`, `tools/check` | Bot plays the whole delivery, bad networks, soak, animation checks, captures beside artifact pictures |
 
@@ -25,6 +25,7 @@ Sixteen tracks. A to K build milestone 1. L to P run ahead of it, and nothing th
 | **N. Markets and law** | `crates/tl-market`, `crates/tl-law`, `data/market`, `data/law` |
 | **O. Stories** | `crates/tl-residents`, `data/stories`, `data/characters` |
 | **P. Animals** | `crates/tl-animals`, `data/animals`, `art/animals`, `client/assets/animals`, `client/animals` |
+| **Q. Look** | `client/look`, `tools/look` |
 
 A starts first, by a few hours at most. Everyone else can begin at once against `tl-core`, because each crate and model can be built and tested alone.
 
@@ -49,7 +50,7 @@ Allowed crate dependencies. A crate may use any layer above its own, never its o
 
 1. `tl-core`
 2. `tl-flight`, `tl-foot`, `tl-ledger`, `tl-gear`, `tl-systems`, `tl-animals`, `tl-law`
-3. `tl-world`, `tl-jobs`, `tl-market`, `tl-residents`, `tl-store`, `tl-net`
+3. `tl-world`, `tl-jobs`, `tl-social`, `tl-market`, `tl-residents`, `tl-store`, `tl-net`
 4. `tl-sim`: one tick of a ship or person with everything around it, shared by server and client. Owned by D
 5. `tl-server`, `tl-client`, `tl-bots`
 

@@ -116,6 +116,25 @@ class SampleShip(unittest.TestCase):
                              (lambda d: d["motions"][0].update(part="nope"), "missing part")):
             self.assertIn(says, self.faults(change))
 
+    def test_pilot_must_see_the_ground(self):
+        def low(d):
+            d["seats"][0]["eye"][1] -= .6
+        def low_with_camera(d):
+            low(d)
+            d["marks"]["cam_belly"] = [0, -1, 0]
+        self.assertIn("degrees down", self.faults(low))
+        self.assertNotIn("degrees down", self.faults(low_with_camera))
+
+    def test_down_view_angle(self):
+        def wall(top, bottom, z):
+            return np.array([[[-9, top, z], [9, top, z], [9, bottom, z]], [[-9, top, z], [9, bottom, z], [-9, bottom, z]]], float)
+        dash = wall(-np.tan(np.radians(15.2)), -9, -1)                  # top edge 15.2 degrees down
+        frame = wall(-np.tan(np.radians(5.2)), -np.tan(np.radians(6.2)), -1)
+        self.assertEqual(check.down_view(dash, (0, 0, 0)), 15)
+        self.assertEqual(check.down_view(np.concatenate([dash, frame]), (0, 0, 0)), 15)
+        self.assertEqual(check.down_view(wall(1, -9, -1), (0, 0, 0)), -1)
+        self.assertEqual(check.down_view(wall(1, -9, 1), (0, 0, 0)), 44.5)   # behind the pilot
+
 
 if __name__ == "__main__":
     unittest.main()

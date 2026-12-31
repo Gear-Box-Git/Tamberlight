@@ -9,6 +9,12 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 glam.workspace = true
 godot.workspace = true
+ron.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tl-core.workspace = true
+tl-flight.workspace = true
+tl-jobs.workspace = true
+tl-net.workspace = true
+tl-sim.workspace = true
+tl-world = { workspace = true, features = ["godot"] }

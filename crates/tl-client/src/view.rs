@@ -4,38 +4,30 @@ use glam::{DQuat, DVec3};
 use std::collections::{HashMap, VecDeque};
 use tl_core::msg::EntityState;
 use tl_core::{EntityId, FrameId, Pose, Tick, TICK_DT};
+use tl_net::ViewClock;
+use tl_world::{data::Body, Environment, World};
 
-/// Things are drawn this far in the past, so there is normally a newer snapshot to move towards.
-pub const DELAY: f64 = 0.1;
 /// Longest guess past the newest snapshot, seconds.
 const MAX_GUESS: f64 = 0.25;
 /// The drawing origin moves once the player is this far from it, metres.
 const RECENTRE: f64 = 1024.0;
 const KEEP: usize = 32;
 
-/// Where bodies and stations are. The world crate supplies the real one.
-pub trait Bodies {
-    /// Pose in [`FrameId::System`] at a time in seconds.
-    fn pose(&self, body: u16, time: f64) -> Pose;
-}
-
-pub struct NoBodies;
-impl Bodies for NoBodies {
-    fn pose(&self, _: u16, _: f64) -> Pose {
-        Pose { frame: FrameId::System, pos: DVec3::ZERO, rot: DQuat::IDENTITY }
-    }
-}
-
 pub struct View {
-    pub bodies: Box<dyn Bodies>,
+    world: World,
     entities: HashMap<EntityId, VecDeque<(f64, EntityState)>>,
-    clock: Option<f64>,
+    /// Drawn here instead of where snapshots say: what this player controls.
+    predicted: HashMap<EntityId, Pose>,
+    clock: ViewClock,
+    /// The moment being drawn, in server seconds.
+    now: f64,
+    newest: Tick,
     origin: (FrameId, DVec3),
 }
 
 impl Default for View {
     fn default() -> Self {
-        Self { bodies: Box::new(NoBodies), entities: HashMap::new(), clock: None, origin: (FrameId::System, DVec3::ZERO) }
+        Self { world: World::tamber(), entities: HashMap::new(), predicted: HashMap::new(), clock: ViewClock::default(), now: 0.0, newest: Tick(0), origin: (FrameId::System, DVec3::ZERO) }
     }
 }
 
@@ -46,6 +38,7 @@ impl View {
 
     pub fn despawn(&mut self, id: EntityId) {
         self.entities.remove(&id);
+        self.predicted.remove(&id);
     }
 
     /// Adds newer state for something already spawned. Late and repeated snapshots are ignored.
@@ -61,24 +54,36 @@ impl View {
         true
     }
 
-    /// Follows the server clock gently, so uneven arrival does not show as uneven movement.
     pub fn heard(&mut self, tick: Tick) {
-        let server = secs(tick);
-        self.clock = Some(match self.clock {
-            Some(c) if (server - c).abs() < 0.5 => c + (server - c) * 0.05,
-            _ => server,
-        });
+        self.clock.received(tick);
+        self.newest = self.newest.max(tick);
+    }
+
+    /// The latest tick heard of.
+    pub fn newest(&self) -> Tick {
+        self.newest
     }
 
     pub fn advance(&mut self, dt: f64) {
-        if let Some(c) = &mut self.clock {
-            *c += dt;
+        if let Some(tick) = self.clock.advance(dt) {
+            self.now = tick * TICK_DT;
         }
     }
 
-    /// The moment being drawn, in server seconds.
     pub fn now(&self) -> f64 {
-        self.clock.unwrap_or(0.0) - DELAY
+        self.now
+    }
+
+    pub fn ids(&self) -> Vec<EntityId> {
+        self.entities.keys().copied().collect()
+    }
+
+    /// Draws `id` at `pose` until told otherwise. `None` goes back to snapshots.
+    pub fn predict(&mut self, id: EntityId, pose: Option<Pose>) {
+        match pose {
+            Some(p) => self.predicted.insert(id, p),
+            None => self.predicted.remove(&id),
+        };
     }
 
     pub fn latest(&self, id: EntityId) -> Option<&EntityState> {
@@ -87,8 +92,11 @@ impl View {
 
     /// Smoothed pose in whatever frame the thing is in.
     pub fn pose(&self, id: EntityId) -> Option<Pose> {
+        if let Some(p) = self.predicted.get(&id) {
+            return Some(*p);
+        }
         let buf = self.entities.get(&id)?;
-        let now = self.now();
+        let now = self.now;
         let after = buf.iter().position(|(t, _)| *t > now);
         let (t1, b) = match after {
             Some(0) => return Some(buf[0].1.pose),
@@ -117,7 +125,7 @@ impl View {
     }
 
     /// Steps out of ships until the pose is measured from a body or the star.
-    fn outside(&self, mut pose: Pose, depth: u8) -> Option<Pose> {
+    pub fn outside(&self, mut pose: Pose, depth: u8) -> Option<Pose> {
         let mut left = 8u8.checked_sub(depth)?;
         while let FrameId::Interior(ship) = pose.frame {
             left = left.checked_sub(1)?;
@@ -128,7 +136,7 @@ impl View {
 
     fn system(&self, pose: Pose) -> Pose {
         match pose.frame {
-            FrameId::Body(b) => pose.out_of(&self.bodies.pose(b, self.now())),
+            FrameId::Body(b) => pose.out_of(&self.world.body_pose_at(b, self.now)),
             _ => pose,
         }
     }
@@ -144,7 +152,7 @@ impl View {
         let sys = self.system(out);
         match frame {
             FrameId::System => Some(sys),
-            FrameId::Body(b) => Some(sys.into_frame(&self.bodies.pose(b, self.now()), frame)),
+            FrameId::Body(b) => Some(sys.into_frame(&self.world.body_pose_at(b, self.now), frame)),
             FrameId::Interior(ship) => {
                 let parent = self.system(self.outside(self.pose(ship)?, depth + 1)?);
                 Some(sys.into_frame(&parent, frame))
@@ -160,6 +168,47 @@ impl View {
             self.origin = (at.frame, at.pos);
         }
         moved
+    }
+
+    /// The air at a place, and how high it is above the ground of the nearest moon.
+    pub fn surroundings(&self, pose: Pose) -> Option<(tl_world::Env, Option<f64>)> {
+        let tick = Tick((self.now / TICK_DT) as u64);
+        let out = self.outside(pose, 0)?;
+        let env = self.world.sample(&out, tick);
+        let height = self.world.nearest_body(self.system(out).pos, tick).and_then(|id| {
+            let at = self.resolve(out, FrameId::Body(id), 0)?.pos;
+            let body = self.world.body(id)?;
+            Some(at.length() - body.radius - self.world.height(id, at.normalize_or(DVec3::Y)))
+        });
+        Some((env, height))
+    }
+
+    pub fn bodies(&self) -> &[Body] {
+        self.world.bodies()
+    }
+
+    pub fn name(&self, body: u16) -> Option<&str> {
+        self.world.body(body).map(|b| b.name.as_str())
+    }
+
+    /// A pose measured from somewhere else, now.
+    pub fn seen_from(&self, pose: Pose, frame: FrameId) -> Option<Pose> {
+        self.resolve(pose, frame, 0)
+    }
+
+    /// The moon or giant whose pull or air reaches this far.
+    pub fn pulled_by(&self, pose: Pose) -> Option<u16> {
+        self.world.nearest_body(self.seen_from(pose, FrameId::System)?.pos, Tick((self.now / TICK_DT) as u64))
+    }
+
+    /// `corrin` finds Corrin Ring.
+    pub fn body_named(&self, place: &str) -> Option<u16> {
+        let named = |n: &str| n.to_lowercase().split(' ').next() == Some(place);
+        self.world.bodies().iter().find(|b| named(&b.name)).map(|b| b.id)
+    }
+
+    pub fn body_origin(body: u16) -> Pose {
+        Pose { frame: FrameId::Body(body), pos: DVec3::ZERO, rot: DQuat::IDENTITY }
     }
 
     pub fn origin(&self) -> (FrameId, DVec3) {
@@ -183,9 +232,16 @@ fn secs(t: Tick) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn standing_at_vantry_has_air_and_ground() {
+        let v = View::default();
+        let pose = Pose { frame: FrameId::Body(tl_world::body::VANTRY), pos: DVec3::Y * 100.0, rot: DQuat::IDENTITY };
+        let (env, height) = v.surroundings(pose).unwrap();
+        assert!(env.air_density > 0.1 && env.gravity.y < -0.5, "{env:?}");
+        assert!((50.0..500.0).contains(&height.unwrap()), "{height:?}");
+    }
+
     use super::*;
-    use crate::link::{Demo, Incoming, Link};
-    use tl_core::msg::ToClient;
     use tl_core::Velocity;
 
     fn state(id: u64, frame: FrameId, pos: DVec3, vel: DVec3) -> EntityState {
@@ -199,26 +255,25 @@ mod tests {
     }
 
     #[test]
-    fn demo_box_moves_smoothly() {
-        let (mut view, mut link) = (View::default(), Demo::default());
+    fn uneven_frames_do_not_show_as_uneven_movement() {
+        let mut view = View::default();
+        let path = |t: f64| DVec3::X * 200.0 * (t * 0.2).sin();
+        let at = |tick: u64| state(1, FrameId::System, path(tick as f64 * TICK_DT), DVec3::X * 40.0 * (tick as f64 * TICK_DT * 0.2).cos());
+        view.heard(Tick(0));
+        view.spawn(at(0), Tick(0));
+        let (mut time, mut tick) = (0.0, 0);
         let mut last: Option<DVec3> = None;
         for frame in 0..600 {
             let dt = if frame % 3 == 0 { 0.022 } else { 0.0135 };
+            time += dt;
             view.advance(dt);
-            for m in link.poll(dt) {
-                match m {
-                    Incoming::Message(ToClient::Spawn { id, pose, .. }) => {
-                        view.spawn(EntityState { id, pose, vel: Velocity::default(), ship: None, person: None }, Tick(0))
-                    }
-                    Incoming::Snapshot(s) => {
-                        view.heard(s.tick);
-                        s.entities.iter().for_each(|e| _ = view.update(e, s.tick));
-                    }
-                    _ => {}
-                }
+            while (tick + 2) as f64 * TICK_DT <= time {
+                tick += 2;
+                view.heard(Tick(tick));
+                view.update(&at(tick), Tick(tick));
             }
             let p = view.pose(EntityId(1)).unwrap().pos;
-            // Fastest point of the path is about 40 m/s; allow for clock corrections.
+            // Fastest point of the path is 40 m/s; allow for clock corrections.
             if let Some(l) = last.filter(|_| frame > 30) {
                 assert!(p.distance(l) < 40.0 * dt * 1.5, "jumped {} m in {dt} s at frame {frame}", p.distance(l));
             }
@@ -248,7 +303,7 @@ mod tests {
         v.spawn(state(2, FrameId::Interior(EntityId(1)), DVec3::X, DVec3::ZERO), Tick(0));
         v.update(&state(2, FrameId::System, ship + DVec3::X * 1.1, DVec3::ZERO), Tick(2));
         for i in 0..=10 {
-            v.clock = Some(DELAY + i as f64 * 0.1 * 2.0 * TICK_DT);
+            v.now = i as f64 * 0.1 * 2.0 * TICK_DT;
             let at = v.drawn(EntityId(2)).unwrap().0;
             assert!((at - ship - DVec3::X).length() < 0.11, "{at}");
         }
