@@ -445,7 +445,6 @@ impl<S: Storage> Game<S> {
         let (saved, state) = saved.map_or((None, None), |(s, state)| (Some(s), Some(state)));
         let mut state = state.unwrap_or_else(|| {
             let station = &self.stations[0];
-            let frame = FrameId::Body(station.id);
             let under = |s: &Ship| station.pad_under(&self.world, &s.state.pose, self.tick);
             let taken: HashSet<u16> = self.ships.values().filter_map(under).collect();
             let spot = station.free_pad(|p| taken.contains(&p)).map(|p| Pose { pos: p.pos + p.up() * spec.standing_height(), ..p });
