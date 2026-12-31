@@ -8,13 +8,13 @@
     fuel_capacity: 5000000.0,
     cargo_capacity: 3000000.0,
     gyration: (38.4, 40.0, 8.075),
-    main: (thrust: 67500000.0, exhaust: 40000.0, nozzle_loss: 0.12, spool: 2.0, boost: 1.5),
+    main: (thrust: 84400000.0, exhaust: 40000.0, nozzle_loss: 0.12, spool: 1.2, boost: 1.5),
     lift: Some((
         engine: (thrust: 189000000.0, exhaust: 28000.0, nozzle_loss: 0.05, spool: 0.8, boost: 1.0),
         nozzles: [(13.7, -10.2, -28.8), (-13.7, -10.2, -28.8), (13.7, -10.2, 28.8), (-13.7, -10.2, 28.8), (13.7, -10.2, -57.6), (-13.7, -10.2, -57.6), (13.7, -10.2, 57.6), (-13.7, -10.2, 57.6)],
         reserve: 60.0,
     )),
-    thrusters: (push: (42000000.0, 42000000.0, 60000000.0), torque: (1630000000.0, 1760000000.0, 87900000.0), exhaust: 25000.0),
+    thrusters: (push: (63000000.0, 63000000.0, 90000000.0), torque: (2930000000.0, 3170000000.0, 158000000.0), exhaust: 25000.0),
     wing: None,
     hull: (
         drag_front: 736.0, drag_side: 4730.0, drag_belly: 6690.0,
@@ -26,6 +26,6 @@
         feet: [(16.0, -21.0, -48.0), (-16.0, -21.0, -48.0), (16.0, -21.0, 48.0), (-16.0, -21.0, 48.0), (16.0, -21.0, 0.0), (-16.0, -21.0, 0.0)],
         stroke: 2.0, time: 8.0, time_by_hand: 24.0, max_speed: 130.0, max_sink: 3.5, wheels: false,
     ),
-    limits: (turn_rate: (0.09, 0.09, 0.11), g: 1.5, panel_time: 10.0, mode_time: 8.0),
+    limits: (turn_rate: (0.112, 0.112, 0.138), g: 1.5, panel_time: 10.0, mode_time: 8.0),
     drive: (speed: 1.0, fuel_rate: 2500.0),
 )
