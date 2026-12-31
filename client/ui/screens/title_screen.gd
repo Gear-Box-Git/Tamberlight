@@ -4,16 +4,19 @@ extends UiScreen
 ## Emits play_here, and go with "servers", "settings", "credits" or "quit".
 
 signal play_here(player_name: String)
+signal test_here(player_name: String, fresh: bool) ## fresh: throw the old test world away
 
 const WORDS := [
 	["Single player", "The whole game on your own, on this computer. Its character, progress and property stay separate from multiplayer."],
 	["Multiplayer", "Join a server, or let friends join you. Nothing comes over from single player."],
+	["Test mode", "A separate world for trying things. Go anywhere at once, fly any finished ship, and have everything unfinished switched on. Your own worlds are not touched."],
 	["Settings", "Text, comfort, controls, sound and picture."],
 	["Credits", "Who and what made this."],
 	["Quit", "Close the game."],
 ]
 
 var about: Label
+var confirm: UiPauseScreen.Confirm
 var status: Label
 
 
@@ -67,7 +70,7 @@ func build() -> void:
 	body.add_child(s)
 	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.alignment = BoxContainer.ALIGNMENT_END
-	UiPauseScreen.menu_hints(self, [["Enter", "A", "Choose"]])
+	show_hints([["Enter", "A", "Choose"]])
 	hints.add_child(UiKit.space())
 	hints.add_child(UiKit.label("Playing as %s" % UiServersScreen.saved_name(), "HudQuiet"))
 	var version: String = str(ProjectSettings.get_setting("application/config/version", ""))
@@ -86,4 +89,16 @@ func _chosen(word: String) -> void:
 	match word:
 		"Single player": play_here.emit(UiServersScreen.saved_name())
 		"Multiplayer": go.emit("servers")
+		"Test mode": _ask_test()
 		_: go.emit(word.to_lower())
+
+
+func _ask_test() -> void:
+	confirm = UiPauseScreen.Confirm.ask(self, "Test mode",
+		"Go on in the test world as you left it, or begin a new one? A new one throws the old test world away, and nothing else.",
+		"Begin a new one", func() -> void: test_here.emit(UiServersScreen.saved_name(), true),
+		"Go on", func() -> void: test_here.emit(UiServersScreen.saved_name(), false))
+
+
+func back() -> bool:
+	return UiPauseScreen.Confirm.dismiss(confirm)

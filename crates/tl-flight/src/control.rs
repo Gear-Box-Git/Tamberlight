@@ -181,7 +181,7 @@ impl Plant<'_> {
         let mut brake = 0.0;
         let grip = self.flow.q * self.spec.hull.drag_brake;
         if self.state.visible.mode == FlightMode::Air && input.translate.z > 0.02 && self.flow.vel.z < 0.0 && grip > 0.0 {
-            let want = (input.translate.z * slowing(self.spec, &self.flow, self.mass)).min(grip + max.z);
+            let want = (input.translate.z * slowing(self.spec, self.flow, self.mass)).min(grip + max.z);
             brake = (want / grip).min(1.0);
             push.z = want - brake * grip;
         }

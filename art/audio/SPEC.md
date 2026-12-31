@@ -1,6 +1,6 @@
 # Sound contract
 
-Generators in this folder write `.ogg` files and one json index per bank into `client/assets/audio`. The client plays sounds by id and never by file name. Shared code: `tl_audio.py`. Run one bank with `python art/audio/gen_ship.py`; needs numpy, scipy and ffmpeg.
+Generators in this folder write `.ogg` files and one json index per bank into `client/assets/audio`. The client plays sounds by id and never by file name. Shared code: `tl_audio.py`. Run one bank with `python art/audio/gen_ship.py`, or part of one by adding names; needs numpy, scipy and ffmpeg.
 
 Loudness: loops at about -20 dB RMS, quiet beds at -28, one-shots peak at -3 or lower. The mix is done at playback. Steady layers must stay seamless: no tick at the seam and no obvious repeated event. Loops are at least 6 s, beds at least 20 s.
 
@@ -47,6 +47,39 @@ Character: grounded and industrial. Heavy, damped, dry. No laser zaps, no synth 
 
 No intelligible speech in crowd beds.
 
+## Bank `fight` (gen_fight.py)
+
+Guns are dry and heavy, with the room or the open left to the reverb. No science-fiction zaps: beams crackle and rails crack.
+
+| id | what | bus |
+|---|---|---|
+| `gun/pistol`, `short`, `shotgun`, `rifle`, `long`, `support`, `launcher`, `rail`, `beam`, `torch` | one shot of each kind, 3 or 4 takes | World |
+| `gun/far` | a shot from a long way off, rolling | World |
+| `gun/mag_out`, `mag_in`, `round_in`, `bolt`, `open`, `close`, `lever`, `empty`, `jam`, `hot` | working the gun | World |
+| `hit/wall`, `hit/plate`, `hit/body`, `hit/fall` | a shot landing; someone going down | World |
+| `blast/frag`, `flash`, `smoke`, `pulse` | thrown things going off | World |
+| `melee/swing`, `throw`, `flare` | a blade or arm through the air; a flare lit | World |
+## Bank `more` (gen_more.py)
+
+| id | what | bus |
+|---|---|---|
+| `knock/hull.1-4`, `knock/hard.1-2` | something light, or heavy, meets the hull, heard from inside | Ship |
+| `knock/scrape` | loop: hull dragged along something, sticking and slipping | Ship |
+| `step/water_walk.1-6`, `water_run.1-6`, `water_land.1-3` | shallow water, played like any other surface | Foot |
+| `swim/stroke.1-4`, `swim/splash.1-3`, `swim/under` | an arm through water; falling in; loop with the head under | Foot |
+| `foot/helmet_on`, `helmet_off`, `foot/fall.1-3` | seal, two latches and air; a body meeting the ground | Foot |
+| `tool/out`, `tool/away` | hand tool leaving and entering its holster | Foot |
+| `tool/beam`, `patch`, `cutter`, `drill`, `scan`, `med` | loops, one for each head, under load | World |
+| `weather/wind`, `weather/storm`, `weather/grit` | loops, stereo: wind; a dust storm; dust on a helmet or hull | Outside |
+| `weather/gust.1-3` | one swell of wind over the loops, stereo | Outside |
+| `bed/cave`, `cave/drip.1-3` | stereo place bed; a drop into water, placed | World |
+| `wick/warm`, `wick/glass` | loops: the drive taking hold; the thin note left when all else is off | Ship |
+| `wick/down.1-4` | one system running down, for each that stops | Ship |
+| `wick/snuffed`, `wick/arrive` | the rod cracking; the first pump starting after a crossing | Ship |
+| `wick/ember` | the ember settling: small ticks of cooling glass | Outside |
+| `seam/crack.1-3` | a hot seam of ore giving way, and its rubble | World |
+| `place/terminal`, `place/vent` | loops, placed: a screen's fan and hum; an air vent | World |
+
 ## Bank `combat` (gen_combat.py)
 
 Ship fights, heard through your own hull. Another ship's guns are heard only through air, like the rest of it.
@@ -69,4 +102,8 @@ Ship fights, heard through your own hull. Another ship's guns are heard only thr
 
 ## Bank `voice` (gen_voice.py)
 
-Tower speech, licensed synthetic, radio-filtered.
+Everything in `data/dialogue`, licensed synthetic, radio-filtered: `voice/tower_*` and Rosa over the wrist device, `voice/fd_*`.
+
+## Checks
+
+`python art/audio/check_bank.py` measures every file and exits 1 on a fault. The limits, and why each is where it is, are at the top of the file. A sound that breaks one on purpose is named in `ALLOWED` there. It cannot tell whether a sound is right, only whether it is broken.

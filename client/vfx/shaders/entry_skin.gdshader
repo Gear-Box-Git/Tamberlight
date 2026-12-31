@@ -3,12 +3,12 @@
 shader_type spatial;
 render_mode unshaded, blend_add, cull_front, depth_test_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 #include "common.gdshaderinc"
+#include "rooms.gdshaderinc"
 
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform sampler2D normal_tex : hint_normal_roughness_texture, filter_nearest;
 uniform sampler3D noise3 : repeat_enable, filter_linear;
 uniform vec3 half_size = vec3(12.0, 5.0, 21.0);
-uniform vec3 cabin = vec3(2.6, 2.7, 19.0);
 uniform vec3 heading = vec3(0.0, 0.0, -1.0); // ship axes, the way the ship moves
 uniform float kelvin = 300.0;
 uniform float amount : hint_range(0.0, 1.0) = 0.0;
@@ -28,9 +28,8 @@ void fragment() {
 	vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0);
 	vec3 p = cam + to_local * (mat3(INV_VIEW_MATRIX) * (v.xyz / v.w));
 	vec3 q = abs(p) / half_size;
-	// Seen from inside the hull, the walls must not glow.
-	vec3 c = abs(cam) / cabin;
-	if (d <= 0.0 || max(max(q.x, q.y), q.z) > 1.0 || max(max(c.x, c.y), c.z) < 1.0) {
+	vec3 world = (INV_VIEW_MATRIX * vec4(v.xyz / v.w, 1.0)).xyz;
+	if (d <= 0.0 || max(max(q.x, q.y), q.z) > 1.0 || in_a_room(world)) {
 		discard;
 	}
 	vec3 n = normalize(textureLod(normal_tex, SCREEN_UV, 0.0).xyz * 2.0 - 1.0);

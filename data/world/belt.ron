@@ -1,5 +1,5 @@
 // The Grindstone: the asteroid belt round Ondra. Metres, seconds, degrees. See data/world/README.md.
-// Nothing in the game loads this unless it asks for `Belt::grindstone()` or uses `client/world/belt.tscn`.
+// `World::current()` opens it, on the server and the client.
 // Changing any number moves rocks, and so changes what a saved rock id means.
 (
     body: 1,

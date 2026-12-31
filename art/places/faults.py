@@ -59,6 +59,11 @@ class Shapes:
         n = np.where((n * np.concatenate(self.nrm)).sum(1, keepdims=True) < 0, -n, n)  # the way it faces, as the exporter decides it
         self.t, self.n = t[keep], n[keep] / np.linalg.norm(n[keep], axis=1, keepdims=True)
         self.part, self.glass, self.double = (np.concatenate(x)[keep] for x in (self.part, self.glass, self.double))
+        _, same = np.unique(np.sort(np.round(self.t * 1e4).astype(int).view("i8,i8,i8")[..., 0], axis=1), axis=0, return_inverse=True)
+        turned = np.zeros((2, same.max() + 1), bool)  # one triangle laid on another that faces the other way is seen from both sides
+        up = (self.n * (1.0, 1.7, 2.9)).sum(1) > 0
+        turned[up.astype(int), same.ravel()] = True
+        self.double |= turned.all(0)[same.ravel()]
         self.scene = rtcore_scene.EmbreeScene()
         TriangleMesh(self.scene, self.t.astype(np.float32))
         return self
@@ -84,12 +89,12 @@ class Shapes:
 
 
 def scene(place, hull=False):
-    """Everything drawn, with doors shut and lifts down. `hull` adds the outside skin."""
+    """Everything drawn, with doors shut and lifts down. `hull` adds the outside skin and the ground outside."""
     s = Shapes()
-    for lo, hi in getattr(importlib.import_module(f"art.places.sites.{place.name}"), "OPEN", ()):  # ways out that are meant count as glass
+    for lo, hi in getattr(importlib.import_module(f"art.places.sites.{place.name}"), "WAYS_OUT", ()):  # ways out that are meant count as glass
         q = Mesh().slab("glass", lo[0], hi[0], lo[1], hi[1], lo[2], hi[2], bevel=0)
         s.add(q)
-    keep = ("", "hull") if hull else ("",)
+    keep = ("", "hull", "standin_terrain") if hull else ("",)
     moves = {p["name"]: p for p in place.points if p["moves"]}
     for name, mesh in place.own.items():
         if place.parent[name] in keep:
@@ -135,7 +140,7 @@ def floor(place, s, stood, pitch=0.05, gap=0.06):
         near = np.flatnonzero((np.abs(o - c) < np.abs(r) @ h + 0.1).all(1))
         solid[near] |= (np.abs((o[near] - (0, 0.04, 0) - c) @ r) < np.asarray(h)).all(1)
     o, top = o[solid], top[solid]
-    _, hit = s.shoot(top, np.tile([0, -1.0, 0], (len(o), 1)), 0.35 + gap, lambda k, r: s.n[k, 1] > 0.2)
+    _, hit = s.shoot(top, np.tile([0, -1.0, 0], (len(o), 1)), 0.35 + gap, lambda k, r: np.where(s.double[k], abs(s.n[k, 1]), s.n[k, 1]) > 0.2)
     return _spots(o[hit < 0], 0.5)
 
 
@@ -255,7 +260,7 @@ def floating(place):
         s.add(mesh, m, at + (0, 0.0006, 0), i + 1)  # a hair up, or its underside and the floor would be one hit
     moves = {p["name"]: p for p in place.points if p["moves"]}
     for name, mesh in place.own.items():
-        if not place.parent[name]:
+        if place.parent[name] in ("", "standin_terrain"):
             p = moves.get(name)
             s.add(mesh, ry(p["yaw"]) if p else np.eye(3), p["origin"] if p else np.zeros(3), 0)
     for (_, piece, group), items in place.inst.items():
@@ -335,7 +340,7 @@ def look(name, closed=True):
     # A person's eye is never inside a solid thing, so standing spots serve as eyes. Outdoor places have no walls to see past.
     inside = [q for q in stood if any((np.abs(np.array([q[0][0] * CELL, q[1] + 1.0, q[0][1] * CELL]) - c) < h - 0.6).all() for _, kind, c, h, _ in place.volumes if kind == "interior")]
     out = {"floor": floor(place, whole, stood)}
-    if closed:
+    if closed and inside:
         at = eyes(inside)
         out["cracks"], out["leaks"] = cracks(s, at), leaks(whole, at)
     out["loose"] = [f"{piece}: {x}" for piece, mesh in {p: q for p, _, _, q in props(place)}.items() for x in loose(mesh, piece in WALLED)]

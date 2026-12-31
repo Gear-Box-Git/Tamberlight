@@ -91,6 +91,17 @@ impl Pilot {
         Some(v)
     }
 
+    /// Whether the server has put the ship somewhere else altogether, as test worlds do.
+    pub fn moved_away(&self, truth: &ShipState, tick: Tick) -> bool {
+        const FAR: f64 = 2_000.0; // much more than a late answer explains outside a long burn
+        let here = self.state();
+        if here.burn.is_some() && truth.burn.is_some() {
+            return false;
+        }
+        let there = self.world.change_frame(&truth.pose, &truth.vel, here.pose.frame, tick);
+        there.is_none_or(|(p, _)| p.pos.distance(here.pose.pos) > FAR)
+    }
+
     /// The `ship` and `burn` parts of the interface's state.
     pub fn instruments(&self) -> (Value, Value) {
         let s = self.state();
@@ -100,6 +111,12 @@ impl Pilot {
             "hull": s.hull,
             "g": t.felt_g.length(),
             "stalling": t.warnings.stall,
+            "too_hot": t.warnings.overheat,
+            "too_fast_for_gear": t.warnings.gear_speed,
+            "sinking_fast": t.warnings.sink_rate,
+            "gear_lost": s.faults.gear_lost,
+            "panels_lost": s.faults.panels_lost,
+            "flap_jammed": s.faults.flap_jam.iter().any(Option::is_some),
             "lift_engines": s.visible.lift > 0.01,
             "burn_ended": self.ended.map_or("", end_word),
         });
@@ -188,20 +205,23 @@ impl Pilot {
         self.watch_burn(&before);
     }
 
-    pub fn correct(&mut self, tick: Tick, truth: ShipState, wick: Option<Fitted>, doors: &AllDoors) {
+    /// Returns how far off the guess was now, in metres, if it was wrong.
+    pub fn correct(&mut self, tick: Tick, truth: ShipState, wick: Option<Fitted>, doors: &AllDoors) -> Option<f64> {
         let before = self.state().clone();
         let old = before.pose;
         let (spec, world) = (&self.spec, &self.world);
         let done = self.predictor.correct(tick, Craft { ship: truth, wick }, Craft::agrees, |s, i| s.step(&i.1, spec, world, doors, i.0));
         if done == Correction::None {
-            return;
+            return None;
         }
         self.watch_burn(&before);
         let new = self.state().pose;
         if new.frame == old.frame {
             self.smoother.corrected((old.pos, old.rot), (new.pos, new.rot));
+            Some(old.pos.distance(new.pos))
         } else {
             self.smoother = Smoother::default();
+            Some(0.0)
         }
     }
 

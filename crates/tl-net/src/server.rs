@@ -19,7 +19,7 @@ use std::{
 };
 use tl_core::{
     msg::{Action, Control, Refusal, Snapshot, ToClient},
-    AccountId, Tick, TxId,
+    AccountId, EntityId, Tick, TxId,
 };
 use tokio::{sync::mpsc, time::timeout};
 
@@ -108,6 +108,8 @@ struct Shared {
 struct State {
     peers: HashMap<AccountId, Peer>,
     sessions: HashMap<AccountId, Session>,
+    hearing: HashMap<AccountId, (EntityId, Vec<AccountId>)>,
+    speaking: HashMap<AccountId, Speech>,
     events: std_mpsc::Sender<ServerEvent>,
 }
 
@@ -119,6 +121,15 @@ struct Peer {
     resumed: bool,
     inputs: InputBuffer,
 }
+
+struct Speech {
+    last: Instant,
+    /// Came before anyone said who can hear it.
+    held: Vec<(u16, Vec<u8>)>,
+}
+
+/// Someone silent for this long is no longer speaking.
+const PAUSE: Duration = Duration::from_secs(2);
 
 /// Outlives a connection, so a reply lost with it can be given again.
 struct Session {
@@ -135,6 +146,8 @@ const QUEUE: usize = 8192;
 const RATE: f64 = 20.0;
 const BURST: f64 = 40.0;
 const INPUT_PACKETS_PER_SECOND: u32 = 120;
+/// Speech is 50 a second. The rest is for ones that were held up and come together.
+const VOICE_PACKETS_PER_SECOND: u32 = 75;
 const INTRODUCTION: Duration = Duration::from_secs(5);
 
 impl Shared {
@@ -171,7 +184,7 @@ impl Server {
         let shared = Arc::new(Shared {
             now: AtomicU64::new(0),
             next_conn: AtomicU64::new(1),
-            state: Mutex::new(State { peers: HashMap::new(), sessions: HashMap::new(), events: tx }),
+            state: Mutex::new(State { peers: HashMap::new(), sessions: HashMap::new(), hearing: HashMap::new(), speaking: HashMap::new(), events: tx }),
         });
         runtime.spawn(listen(endpoint.clone(), shared.clone(), options.max_connections));
         Ok(Self { runtime, endpoint, shared, events: Mutex::new(rx), fingerprint: options.identity.fingerprint() })
@@ -265,6 +278,27 @@ impl Server {
         }
         if let (true, Some(own)) = (by_stream, own) {
             let _ = out.try_send(FromServer::Own { tick: snap.tick, acked_input: snap.acked_input, state: own.to_vec() });
+        }
+    }
+
+    /// Who is speaking, and whether that includes someone not in the last [`Server::set_hearing`].
+    pub fn speaking(&self) -> (Vec<AccountId>, bool) {
+        let mut state = self.shared.state();
+        let state = &mut *state;
+        state.speaking.retain(|_, s| s.last.elapsed() < PAUSE);
+        let new = state.speaking.keys().any(|a| !state.hearing.contains_key(a));
+        (state.speaking.keys().copied().collect(), new)
+    }
+
+    /// Who can hear whom from now on: for each player who is speaking, what they are in the world
+    /// and who hears them. Speech is passed on as it arrives, without waiting for a tick. Only the
+    /// first of it waits here for this call.
+    pub fn set_hearing(&self, hearing: HashMap<AccountId, (EntityId, Vec<AccountId>)>) {
+        let mut state = self.shared.state();
+        state.hearing = hearing;
+        let held: Vec<_> = state.speaking.iter_mut().flat_map(|(a, s)| std::mem::take(&mut s.held).into_iter().map(|(seq, f)| (*a, seq, f))).collect();
+        for (from, seq, frame) in held {
+            to_hearers(&state, from, seq, &frame);
         }
     }
 
@@ -409,10 +443,18 @@ async fn serve(
         }
     };
     let inputs = async {
-        let (mut second, mut count) = (Instant::now(), 0);
+        let (mut second, mut count, mut spoken) = (Instant::now(), 0, 0);
         while let Ok(bytes) = link.read_datagram().await {
             if second.elapsed() > Duration::from_secs(1) {
-                (second, count) = (Instant::now(), 0);
+                (second, count, spoken) = (Instant::now(), 0, 0);
+            }
+            if let Some(voice) = read_voice_up(&bytes) {
+                let Some((seq, frame)) = voice else { return Some(RefuseReason::BadData) };
+                spoken += 1;
+                if spoken <= VOICE_PACKETS_PER_SECOND {
+                    pass_on(&shared, account, conn, seq, frame);
+                }
+                continue;
             }
             count += 1;
             if count > INPUT_PACKETS_PER_SECOND {
@@ -445,6 +487,29 @@ async fn serve(
     }
     if let Some(s) = state.sessions.get_mut(&account).filter(|s| s.id == hello.session) {
         s.seen = Instant::now();
+    }
+}
+
+fn pass_on(shared: &Shared, account: AccountId, conn: ConnId, seq: u16, frame: &[u8]) {
+    let mut state = shared.state();
+    if !state.peers.get(&account).is_some_and(|p| p.conn == conn && p.accepted) {
+        return;
+    }
+    let known = state.hearing.contains_key(&account);
+    let speech = state.speaking.entry(account).or_insert_with(|| Speech { last: Instant::now(), held: Vec::new() });
+    speech.last = Instant::now();
+    if known {
+        to_hearers(&state, account, seq, frame);
+    } else if speech.held.len() < 10 {
+        speech.held.push((seq, frame.to_vec()));
+    }
+}
+
+fn to_hearers(state: &State, from: AccountId, seq: u16, frame: &[u8]) {
+    let Some((speaker, to)) = state.hearing.get(&from) else { return };
+    let bytes = voice_down(*speaker, seq, frame);
+    for p in to.iter().filter_map(|a| state.peers.get(a)).filter(|p| p.accepted) {
+        let _ = p.link.send_datagram(bytes.clone().into());
     }
 }
 

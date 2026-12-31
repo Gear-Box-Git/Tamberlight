@@ -22,14 +22,17 @@ const HEAT_FROM := 700.0
 const HEAT_FULL := 1500.0
 const HEATED := ["tile", "tilegrey"]
 const BLINKING := &"nav"
+const COCKPIT_SOFT := 0.5                        # soft light of a cockpit, which has few lamps so that one can see out
 ## Red lamps and strips. Off until set_lights(&"alarm", true).
 const ALARM := &"alarm"
 const BLINK_ON := 0.15
 const BLINK_OFF := 1.1
 ## Parts of the inside with this start are small fittings, one part for each room.
 const SMALL := "small_"
+## A part called one of these and then a room's name is drawn only while that room is in sight.
+const ROOM_PARTS: Array[String] = [SMALL, "room_"]
 ## By quality level, 0 to 3. Two is the look the ships were made for.
-const SMALL_REACH := [3.0, 9.0, INF, INF]        # metres beyond the room at which small fittings appear
+const SMALL_REACH := [3.0, 9.0, 16.0, INF]       # metres beyond the room at which small fittings appear
 const NEAR_MODEL := [0.6, 0.8, 1.0, 1.5]         # how far out the most detailed outside is kept
 const CABIN_SHADOWS := [0, 0, 1, 3]              # nearest cabin lamps that cast shadows
 const OUTSIDE_SHADOWS := [0, 1, 1, 2]
@@ -115,6 +118,8 @@ var _all_rooms: ReflectionProbe
 var _look: Timer
 var _looks := 0
 var _plan: ShipRooms
+## Parts that belong to one room, by its number: hidden while the room is out of sight.
+var _room_parts: Dictionary[int, Array] = {}
 ## Rooms the camera can see, in the order of data.rooms.
 var _in_sight := PackedByteArray()
 var _lamp_room := PackedInt32Array()
@@ -405,22 +410,24 @@ func set_lamp_shadows(inside: int, outside: int) -> void:
 	var rooms: Array[Light3D] = []
 	for l in _lamps:
 		if l.light_cull_mask == INSIDE_LAYER:
-			l.shadow_enabled = false
 			if l.visible:
 				rooms.append(l)
+			else:
+				l.shadow_enabled = false
 		else:
 			l.shadow_enabled = outside > 0
 			outside -= 1
-	if inside <= 0 or not is_inside_tree():
-		return
-	var camera := get_viewport().get_camera_3d()
-	if camera == null:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if inside <= 0 or camera == null:
+		for l in rooms:
+			l.shadow_enabled = false
 		return
 	var eye := to_local(camera.global_position)
 	rooms.sort_custom(func(a: Light3D, b: Light3D) -> bool:
 		return a.position.distance_squared_to(eye) < b.position.distance_squared_to(eye))
-	for l in rooms.slice(0, inside):
-		l.shadow_enabled = true
+	# Never off and on again: that makes the shadow be drawn anew, with everything in it.
+	for i in rooms.size():
+		rooms[i].shadow_enabled = i < inside
 
 
 ## Put a person or thing on the rooms' lamps when it comes aboard, and back when it leaves.
@@ -490,6 +497,9 @@ func _see(rooms: PackedByteArray) -> void:
 		_show_lamp(i)
 	for i in _probes.size():
 		_probes[i].visible = _in_sight[i] == 1
+	for i: int in _room_parts:
+		for g: GeometryInstance3D in _room_parts[i]:
+			g.visible = _in_sight[i] == 1
 	_place_shadows()
 
 
@@ -576,6 +586,8 @@ func _place_probes() -> void:
 	if wanted:
 		for r in data.rooms:
 			_probes.append(_probe("Probe_" + String(r.name), AABB(r.min, r.max - r.min)))
+			if data.room_at(data.seat("pilot").get("pos", Vector3.INF)) == r.name:
+				_probes[-1].ambient_color_energy = COCKPIT_SOFT
 			_probes[-1].visible = _in_sight[_probes.size() - 1] == 1
 
 
@@ -769,6 +781,7 @@ func _build_lamps() -> void:
 		l.light_color = Color.html(d.color)
 		l.light_energy = d.energy
 		l.light_cull_mask = INSIDE_LAYER if inside else ~INSIDE_LAYER & 0xFFFFF
+		l.shadow_caster_mask = l.light_cull_mask    # what a lamp does not light needs no shadow from it
 		l.distance_fade_enabled = true
 		l.distance_fade_begin = ShipFiles.INSIDE_NEAR * 0.7 if inside else 200.0 + d.range
 		l.distance_fade_length = ShipFiles.INSIDE_NEAR * 0.3 if inside else 100.0
@@ -783,6 +796,12 @@ func _build_lamps() -> void:
 		if data.lamps[i].group == ALARM:
 			homes[i] = -1
 	_make_up = _plan.make_up(data.lamps, homes)
+	if _rooms:
+		for i in data.rooms.size():
+			for start: String in ROOM_PARTS:
+				var part := _rooms.find_child(start + String(data.rooms[i].name), true, false) as GeometryInstance3D
+				if part:
+					_room_parts.get_or_add(i, []).append(part)
 	_look = Timer.new()                       # follows the camera from room to room
 	_look.wait_time = 0.1
 	_look.timeout.connect(_look_round)

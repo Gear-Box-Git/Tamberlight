@@ -154,10 +154,10 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **CHR-006** Three pack sizes with weight; removable and shareable. _Accept:_ Over-limit load tires faster and jumps lower; light chest refuses heavy pack. (step 3; C06)
 - [ ] **CHR-007** Suits show warmth, air and dose; coldest and hottest piece both count. _Accept:_ Wrong suit gives minutes, not instant death, on Sill and Vantry midday. (step 5; C07; P09)
 - [ ] **CHR-008** Slow hunger and thirst; hot meal gives small long stamina boost. _Accept:_ About one meal per several-hour session; galley works. (step 7; C08)
-- [ ] **CHR-009** Six body parts, three injury steps, armour shows damage. _Accept:_ Each part and step has a symptom test. (step 4; C09; brief on foot)
+- [x] **CHR-009** Six body parts, three injury steps, armour shows damage. _Accept:_ Each part and step has a symptom test. (step 4; C09; brief on foot) _Evidence:_ `crates/tl-body/tests/body.rs`: `every_part_and_step_has_a_symptom`; the locker and the Gear page list what is left of each plate (`client/fight/tests/run.gd`).
 - [ ] **CHR-010** Three grades of medical bed; ship sick bay is middle grade and needs stock. _Accept:_ Respawn range follows grade; empty stock blocks it. (step 4; C10; brief on foot)
 - [ ] **CHR-011** Downed state: talk, light flare, press one wound, be rescued. _Accept:_ Each action slows or signals as designed. (step 4; C11; brief on foot)
-- [ ] **CHR-012** Equipped gear returns worn; backpack items stay on the body. _Accept:_ Item totals before and after death are equal. (step 4; C12; brief failure)
+- [x] **CHR-012** Equipped gear returns worn; backpack items stay on the body. _Accept:_ Item totals before and after death are equal. (step 4; C12; brief failure) _Evidence:_ `crates/tl-server/tests/fight.rs`: `shots_go_through_armour_put_someone_down_and_death_loses_nothing`.
 - [ ] **CHR-013** Armour lowers turning tolerance, shown per piece. _Accept:_ Blackout threshold falls by the displayed amount. (step 4; C13)
 - [ ] **CHR-014** Nine clothing kinds with local shop styles. _Accept:_ Eyewear, footwear, gloves, headgear, legwear, outerwear, shirts, belts, patches all sold. (step 5; C14)
 - [ ] **CHR-015** Maker colours plus free paint of two colours, trim, wear, number; crew schemes. _Accept:_ Saved scheme applies to all crew. (step 4; C15)

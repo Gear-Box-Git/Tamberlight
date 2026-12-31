@@ -5,6 +5,7 @@
 [ext_resource type="Shader" path="res://world/atmosphere.gdshader" id="3"]
 [ext_resource type="Shader" path="res://world/ground.gdshader" id="4"]
 [ext_resource type="Texture2D" path="res://world/ground_noise.png" id="5"]
+[ext_resource type="Texture2D" path="res://world/ground_rock.png" id="6"]
 
 [sub_resource type="ShaderMaterial" id="sky_material"]
 shader = ExtResource("2")
@@ -34,6 +35,7 @@ size = Vector2(2, 2)
 [sub_resource type="ShaderMaterial" id="ground_material"]
 shader = ExtResource("4")
 shader_parameter/noise = ExtResource("5")
+shader_parameter/rock_close = ExtResource("6")
 
 [node name="World" type="Node3D"]
 script = ExtResource("1")

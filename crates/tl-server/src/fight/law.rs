@@ -1,0 +1,131 @@
+//! The law as the server keeps it: where each area is, who saw what, and what is saved.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use tl_core::{
+    fight::{CrimeCard, RecordCard, Threat},
+    AccountId, FrameId,
+};
+use tl_law::{
+    book::Witness,
+    hits::{Damage, HitLog, Standing, Verdict},
+    marshal::{active_minutes, MarshalOffice},
+    prison::Prison,
+    Crime, LawBook, LawSpec, Level, Relation, Report, Reported, Time,
+};
+use tl_world::body;
+
+/// Area keys, whether they are lawless, and their names on the screen.
+const AREAS: [(&str, bool, &str); 6] = [
+    ("open", true, "Open space"),
+    ("oru", false, "Oru"),
+    ("vantry", false, "Vantry"),
+    ("corrin", false, "Corrin"),
+    ("sill", false, "Sill"),
+    ("hale", false, "Hale"),
+];
+
+pub fn area(outside: FrameId) -> &'static str {
+    match outside {
+        FrameId::Body(body::ORU) => "oru",
+        FrameId::Body(body::VANTRY) => "vantry",
+        FrameId::Body(body::CORRIN | body::CORRIN_RIM) => "corrin",
+        FrameId::Body(body::SILL) => "sill",
+        FrameId::Body(body::HALE) => "hale",
+        _ => "open",
+    }
+}
+
+pub fn area_name(key: &str) -> &'static str {
+    AREAS.iter().find(|a| a.0 == key).map_or("Open space", |a| a.2)
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Law {
+    pub book: LawBook,
+    pub office: MarshalOffice,
+    pub prison: Prison,
+    /// When each hunter was last paid for each of the computer's outlaws, by key.
+    pub paid: BTreeMap<AccountId, BTreeMap<String, Time>>,
+    #[serde(skip)]
+    hits: HitLog,
+    /// What marshals on shift have done since they were last paid.
+    #[serde(skip)]
+    pub acts: BTreeMap<AccountId, Vec<Time>>,
+    #[serde(skip)]
+    pub unsaved: bool,
+}
+
+impl Law {
+    pub fn open(saved: Option<&[u8]>, now: Time) -> Result<Self, String> {
+        let areas = AREAS.map(|(key, lawless, _)| (key, lawless));
+        let Some(saved) = saved else {
+            return Ok(Self {
+                book: LawBook::new(LawSpec::standard(), &areas, now),
+                office: MarshalOffice::default(),
+                prison: Prison::default(),
+                paid: BTreeMap::new(),
+                hits: HitLog::default(),
+                acts: BTreeMap::new(),
+                unsaved: false,
+            });
+        };
+        let mut law: Self = serde_json::from_slice(saved).map_err(|e| format!("saved law: {e}"))?;
+        law.book.refresh(LawSpec::standard(), &areas, now);
+        Ok(law)
+    }
+
+    pub fn tidy(&mut self, now: Time) {
+        self.hits.tidy(now);
+    }
+
+    /// One person hurt another. `lasting` is false for what a plate took whole.
+    /// Returns whether to warn the attacker, and the crime if one went on record.
+    #[allow(clippy::too_many_arguments)]
+    pub fn harmed(&mut self, by: AccountId, on: AccountId, died: bool, lasting: bool, outlaw: bool, area: &str, witnesses: impl FnOnce() -> Vec<(Witness, bool)>, now: Time) -> (bool, Option<(u64, Crime)>) {
+        let damage = if died { Damage::Kill } else if lasting { Damage::Hull } else { Damage::Shield };
+        let standing = Standing { victim_is_outlaw: outlaw || self.book.is_outlaw(on), ..Standing::default() };
+        match self.hits.hit(by, on, damage, standing, now) {
+            Verdict::Crime(crime) => (false, self.report(crime, by, Some(on), area, witnesses(), now)),
+            Verdict::Warning => (true, None),
+            _ => (false, None),
+        }
+    }
+
+    pub fn report(&mut self, crime: Crime, by: AccountId, victim: Option<AccountId>, area: &str, witnesses: Vec<(Witness, bool)>, now: Time) -> Option<(u64, Crime)> {
+        let report = Report { area: area.into(), crime, by, victim, relation: Relation::Strangers, witnesses, taken: 0 };
+        self.unsaved = true;
+        match self.book.report(&report, now) {
+            Ok(Reported::Recorded { id, .. }) => Some((id, crime)),
+            _ => None,
+        }
+    }
+
+    pub fn card(&self, who: AccountId) -> RecordCard {
+        let crimes = AREAS.iter().flat_map(|a| self.book.record(who, a.0));
+        RecordCard {
+            wanted: self.book.is_outlaw(who),
+            crimes: crimes.map(|(id, c)| CrimeCard { id, crime: format!("{c:?}") }).collect(),
+            fines: self.book.owed(who),
+            bounty: self.book.bounty(who),
+            sentence: self.book.sentence(who),
+            rank: self.office.rank(who).map(|r| format!("{r:?}")),
+            on_shift: self.office.on_shift(who),
+        }
+    }
+
+    pub fn threat(&mut self, area: &str, now: Time) -> (Option<Threat>, i64) {
+        let level = self.book.level(area, now).ok().flatten().map(|l| match l {
+            Level::Calm => Threat::Calm,
+            Level::Watch => Threat::Watch,
+            Level::Crackdown => Threat::Crackdown,
+            Level::Lockdown => Threat::Lockdown,
+        });
+        (level, self.book.tax_bp(area, now).unwrap_or(0))
+    }
+
+    /// The minutes in which this marshal did something, taken out to be paid.
+    pub fn take_minutes(&mut self, who: AccountId) -> i64 {
+        active_minutes(&self.acts.remove(&who).unwrap_or_default())
+    }
+}

@@ -175,7 +175,7 @@ def workings(p):
         p.put("hp_ore_cart", (x, U, 1.0))
     p.put("hp_desk", (9, U, -5.0))
     p.point("term_assay", "terminal", (9, U, -3.9), 1.8, label="Assay desk")
-    p.put("pr_locker", (-6, U, -5.6)).put("pr_bench", (-3.6, U, -5.4)).put("hp_extinguisher", (-9, U, -5.3)).put("hp_toolbox", (13.8, U, -4.6), 20)
+    p.put("pr_locker", (-6, U, -5.88)).put("pr_bench", (-3.6, U, -5.4)).put("hp_extinguisher", (-9, U, -5.3)).put("hp_toolbox", (13.8, U, -4.6), 20)
     p.put("pr_drum", (-9.5, U, 5.0)).put("pr_drum", (-8.8, U, 5.2)).put("pr_crate_orange", (6, U, 4.9), 12).put("pr_crate_white", (7.5, U, 4.8), -5)
     p.volume("face_east", "job", (45.5, U + 1.5, 0), (3, 3, 4.5))
     p.volume("face_west", "job", (-37.5, U + 1.5, 0), (3, 3, 4.5))
@@ -199,7 +199,7 @@ def surface(p):
         p.point(f"bed_{n + 1}", "bed", (x, F, 3.7), 1.4, label="Bunk")
     p.put("hp_table", (-22.6, F, 3.9)).put("hp_stove", (-18.9, F, 3.0), 30).put("hp_job_board", (-25.8, F, 4.1), 90)
     p.point("term_jobs", "terminal", (-24.9, F, 4.6), 1.6, label="Job board")
-    p.put("pr_locker", (-33.4, F, 8.0), 90).put("hp_bucket", (-29.5, F, 9.0))
+    p.put("pr_locker", (-33.56, F, 8.0), 90).put("hp_bucket", (-29.5, F, 9.0))
     # winding house: a drum in an open steel shed behind the headframe
     m = Mesh()
     m.rod("rust", (-2.6, 2.6, -26), (2.6, 2.6, -26), 1.7, seg=24, caps=True)

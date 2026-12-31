@@ -17,8 +17,38 @@ func _initialize() -> void:
 				people += 1
 				_round(file, r)
 	check(people > 0, "found people")
+	await process_frame
+	_ring()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
+
+
+## Only hangars that can be seen are drawn, and those always are.
+func _ring() -> void:
+	var ring := CorrinRing.new()
+	root.add_child(ring)
+	var shown := func(eye: Vector3) -> Array:
+		ring.look_from(eye)
+		return ring.hangars.map(func(h: Place) -> bool: return h._inside_shown)
+	for i in 4:
+		var h := ring.hangars[i]
+		var only := [0, 1, 2, 3].map(func(k: int) -> bool: return k == i)
+		# The floor, the flat, the lift by the gallery, a high corner and the doorway.
+		for at: Vector3 in [Vector3(0, 1.7, 0), Vector3(27, 1.7, 20), Vector3(26, 5, 3), Vector3(-21, 17, 32), Vector3(0, 5, -32.9)]:
+			check(shown.call(h.to_global(at)) == only, "from %s in hangar %d only that hangar is drawn" % [at, i + 1])
+			check(ring.rim.visible, "the wheel is still there for the windows")
+		for at: Vector3 in [Vector3(0, 5, -40), Vector3(60, 40, -300)]:
+			check(shown.call(h.to_global(at))[i], "hangar %d can be seen from %s before its door" % [i + 1, at])
+			check(ring.hub.visible, "the hub is drawn for someone outside")
+		check(not shown.call(h.to_global(Vector3(0, 10, 200)))[i], "hangar %d is not drawn from behind it" % (i + 1))
+		for way: Vector3 in [Vector3.FORWARD, Vector3.RIGHT]:
+			check(h.lets_in(h.global_basis * way) and not h.lets_in(h.global_basis * -way), "sunlight gets into hangar %d by its door or the flat's window alone" % (i + 1))
+		h.show_inside(false)
+		check(h.find_children("*", "GeometryInstance3D", true, false).any(func(n: Node) -> bool: return n.is_visible_in_tree() and n.layers == Place.HULL_LAYER), "its outside stays")
+		check(h.get_children().all(func(n: Node) -> bool: return not n is Light3D or not n.visible or not h._indoors(n.position)), "its lamps are out")
+		h.show_inside(true)
+		check(h.get_children().all(func(n: Node) -> bool: return not n is Light3D or n.visible), "its lamps come back")
+	ring.free()
 
 
 func check(ok: bool, what: String) -> void:

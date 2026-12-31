@@ -13,6 +13,8 @@ var context := "menu"
 var connected := false
 ## Playing alone, in a world that stops when we leave it.
 var solo := false
+## In the test world, where the test menu opens and nothing counts.
+var testing := false
 ## The port friends can join at, when this computer runs the game for them. 0 when it does not.
 var open_port := 0
 ## The connection dropped and is being retried. Everything else keeps its last value meanwhile.
@@ -44,7 +46,8 @@ var person := {}
 
 ## {"name", "model", "mode": "Work|Travel|Air", "speed", "height", "climb", "pitch" (degrees, nose up +), "roll" (degrees, left +, as in tl-core),
 ##  "path": Vector2 degrees right and up of the nose, "throttle", "lift", "lift_engines", "hull", "shield",
-##  "fuel" 0..1, "fuel_kg", "reserve_kg", "gear", "panels", "skin_temp", "heat", "stalling", "stall_near" 0..1,
+##  "fuel" 0..1, "fuel_kg", "reserve_kg", "gear", "panels", "skin_temp", "heat", "stalling", "too_hot", "too_fast_for_gear",
+##  "sinking_fast", "gear_lost", "panels_lost", "flap_jammed", "stall_near" 0..1,
 ##  "flaps": [l, r], "g", "wind_speed", "wind_from", "engines": [4 x 0..1], "assists": {}, "docked": "",
 ##  "cargo": {"crates", "room", "kg", "balance" -1..1}, "parts": [{"name", "state" 0..1, "note"}],
 ##  "power": {"used", "total"}}
@@ -72,6 +75,9 @@ var jobs: Array = []
 var money: Variant = null
 var money_log: Array = [] ## [{"text", "amount", "when"}], newest first
 var law := "" ## "clean"
+## What `client/fight` knows: "kit", "record", "wrongs", "area" and so on, or empty with fighting switched off.
+var fight := {}
+var shelf := {} ## the counter being looked at: {"target", "point", "rows", "stored"}
 var crew: Array = [] ## [{"name", "where", "doing", "online", "talking", "leader", "you"}]
 ## id -> {"trip_min", "fuel" 0..1, "weather", "weather_tone", "law", "crew": [names], "note",
 ##  "wick": {"cost": kg, "trouble": "|no_glass|blocked"} where the Wick could cross to}
@@ -106,6 +112,8 @@ func take(from: Dictionary) -> void:
 			"offers", "jobs": changed.emit("jobs")
 			"money", "money_log": changed.emit("money")
 			"crew": changed.emit("crew")
+			"fight": changed.emit("fight")
+			"shelf": changed.emit("shelf")
 			"places", "route", "here", "raiders": changed.emit("places")
 			"context": changed.emit("context")
 			"terminal": changed.emit("terminal")

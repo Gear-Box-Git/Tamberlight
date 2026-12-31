@@ -44,18 +44,21 @@ impl Walker {
         self.predictor.predict(tick, (tick, input), |s, i| step_person(s, &i.1, &near.at(world, i.0)));
     }
 
-    pub fn correct(&mut self, tick: Tick, truth: FootState, near: &Nearby) {
+    /// Returns how far off the guess was now, in metres, if it was wrong.
+    pub fn correct(&mut self, tick: Tick, truth: FootState, near: &Nearby) -> Option<f64> {
         let old = self.state().pose();
         let world = &self.world;
         let done = self.predictor.correct(tick, truth, people_agree, |s, i| step_person(s, &i.1, &near.at(world, i.0)));
         if done == Correction::None {
-            return;
+            return None;
         }
         let new = self.state().pose();
         if new.frame == old.frame {
             self.smoother.corrected((old.pos, old.rot), (new.pos, new.rot));
+            Some(old.pos.distance(new.pos))
         } else {
             self.smoother = Smoother::default();
+            Some(0.0)
         }
     }
 
