@@ -10,11 +10,22 @@ use tl_flight::{ShipSpec, ShipState};
 use tl_sim::coasting;
 
 pub const KIND_SHIP: &str = "ship_state";
+pub const KIND_PERSON: &str = "person";
 pub const KIND_WORLD: &str = "world";
 pub const KEY_TICK: &str = "tick";
 
 pub fn key(item: ItemId) -> String {
     format!("{:032x}", item.0)
+}
+
+/// Where someone was. Ship numbers change from run to run, so a ship is named by its item.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct SavedPerson {
+    pub pose: Pose,
+    #[serde(default)]
+    pub aboard: Option<ItemId>,
+    #[serde(default)]
+    pub seat: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

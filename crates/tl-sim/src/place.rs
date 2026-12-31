@@ -299,6 +299,13 @@ impl Doors {
         told
     }
 
+    /// How fast a sliding door or lift is moving, metres a second.
+    pub fn speed(&self, place: &Place, p: &Point) -> DVec3 {
+        let Some(d) = self.0.get(&p.name).filter(|d| d.open != d.heading) else { return DVec3::ZERO };
+        let waits = p.kind == "lift" && place.points.iter().any(|q| self.open(&q.name) > 0.0 && place.landing(q).is_some_and(|(l, _)| l.name == p.name));
+        if waits { DVec3::ZERO } else { p.travel * ((d.heading - d.open).signum() / p.seconds) }
+    }
+
     /// The boxes that move with one door or lift, where they are now.
     pub fn parts<'a>(&'a self, place: &'a Place, p: &'a Point) -> impl Iterator<Item = Block> + 'a {
         let own = place.colliders.iter().filter(move |b| b.point.as_ref() == Some(&p.name));
