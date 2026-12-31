@@ -22,6 +22,7 @@ const HEAT_FROM := 700.0
 const HEAT_FULL := 1500.0
 const HEATED := ["tile", "tilegrey"]
 const BLINKING := &"nav"
+const COCKPIT_SOFT := 0.5                        # soft light of a cockpit, which has few lamps so that one can see out
 ## Red lamps and strips. Off until set_lights(&"alarm", true).
 const ALARM := &"alarm"
 const BLINK_ON := 0.15
@@ -585,6 +586,8 @@ func _place_probes() -> void:
 	if wanted:
 		for r in data.rooms:
 			_probes.append(_probe("Probe_" + String(r.name), AABB(r.min, r.max - r.min)))
+			if data.room_at(data.seat("pilot").get("pos", Vector3.INF)) == r.name:
+				_probes[-1].ambient_color_energy = COCKPIT_SOFT
 			_probes[-1].visible = _in_sight[_probes.size() - 1] == 1
 
 
