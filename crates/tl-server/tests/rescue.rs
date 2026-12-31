@@ -275,6 +275,25 @@ fn a_crate_in_hand_when_the_server_dies_stands_on_the_floor_after() {
     let rests = floor.pos;
     drop(g);
     let g = open(&disk);
-    let c = g.crates().crates().next().unwrap().1.pose;
-    assert!((c.pos - rests).dot(floor.up()).abs() < 0.1, "{} but the floor is at {rests}", c.pos);
+    let c = g.crates().crates().next().unwrap().1;
+    assert!(c.held.is_none() && (c.pose.pos - rests).dot(floor.up()).abs() < 0.1, "{} but the floor is at {rests}", c.pose.pos);
+}
+
+#[test]
+fn a_crate_let_go_of_does_not_end_inside_another() {
+    let mut g = open(&MemoryStorage::new());
+    let mut spot = None;
+    for who in [ANN, BOB] {
+        g.join(who, "Ann").unwrap();
+        let offer = g.jobs().offers(who).into_iter().find(|o| o.def == "first_delivery").unwrap().id;
+        ask(&mut g, who, Action::AcceptJob { offer }).unwrap();
+        let (id, at) = g.crates().crates().filter(|(_, c)| c.held.is_none()).map(|(id, c)| (id, c.pose)).last().unwrap();
+        g.move_person(who, at);
+        ask(&mut g, who, Action::PickUp { item: id }).unwrap();
+        g.move_person(who, *spot.get_or_insert(at));
+        g.quit(who);
+        run(&mut g, 7);
+    }
+    let at: Vec<_> = g.crates().crates().map(|(_, c)| c.pose.pos).collect();
+    assert!(at.len() == 2 && at[0].distance(at[1]) > 0.5, "{at:?}");
 }

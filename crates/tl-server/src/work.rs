@@ -330,10 +330,12 @@ impl Work {
         let from = jobs.item(item).and_then(|i| if let ItemKind::Crate { job, .. } = &i.kind { *job } else { None }).and_then(|j| jobs.job(j)).map(|j| j.from.clone());
         let back = || self.appear(jobs.content(), from.as_deref(), None, around, edge).or_else(|| self.appear(jobs.content(), None, None, around, edge));
         let pose = if kept(&pose) { pose } else { back().ok_or(Refusal::NoSpace)? };
+        // On the floor and not inside another crate, if there is room anywhere near.
+        let free = self.free_spot(around, &self.upright(&pose), edge, |_| true);
         match pose.frame {
             // It must go somewhere, so a full hold does not matter here.
-            FrameId::Interior(_) => self.put_aboard(jobs, around, ctx, who, id, pose, false, usize::MAX),
-            _ => self.put_down(jobs, around, ctx, who, id, self.settled(&self.upright(&pose), edge)),
+            FrameId::Interior(_) => self.put_aboard(jobs, around, ctx, who, id, free.unwrap_or(pose), false, usize::MAX),
+            _ => self.put_down(jobs, around, ctx, who, id, free.unwrap_or_else(|| self.settled(&self.upright(&pose), edge))),
         }
     }
 
@@ -588,9 +590,6 @@ impl Work {
             }
             _ => None,
         };
-        // One that was in somebody's hands when the server died was saved where they stood.
-        let stray = |b: &(Pose, bool, Option<AccountId>)| saved.is_some() && old.is_none() && !b.1 && b.2.is_none();
-        let body = body.map(|b| if stray(&b) { (self.free_spot(around, &b.0, edge, |_| true).unwrap_or(b.0), b.1, b.2) } else { b });
         match body {
             Some((pose, strapped, held)) => {
                 self.gone.remove(&item);
