@@ -102,7 +102,7 @@ func _process(_dt: float) -> void:
 	if ms > FREEZE and freezes < MOST_FREEZES:
 		freezes += 1
 		_file.store_line("freeze\t%.1f s\t%.0f ms\t%d shaders (%s)\t%+d MB\t%+d nodes\t%s\t%s" % [now / 1e6, ms, sum - _shaders, " ".join(range(5).map(func(i: int) -> String: return str(made[i] - _made[i]))),
-			(video - _video) / 1048576, nodes - _nodes, _what(now), place.call()])
+			(video - _video) / 1048576, nodes - _nodes, _what(now), place.call() if place.is_valid() else "title"])
 		_file.flush()
 	_doing.clear()
 	_made = made

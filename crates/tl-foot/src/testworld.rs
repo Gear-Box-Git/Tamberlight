@@ -325,11 +325,14 @@ impl Convex {
         for (i, a) in points.iter().enumerate() {
             for (j, b) in points.iter().enumerate().skip(i + 1) {
                 for c in &points[j + 1..] {
-                    let Some(n) = (*b - *a).cross(*c - *a).try_normalize() else { continue };
+                    let Some(n) = (*b - *a).cross(*c - *a).try_normalize() else {
+                        continue;
+                    };
                     for n in [n, -n] {
                         let d = n.dot(*a);
                         let known = |s: &Side| s.0.dot(n) > 0.999_99 && (s.1 - d).abs() < 1e-3;
-                        if !sides.iter().any(known) && points.iter().all(|p| n.dot(*p) <= d + 1e-4) {
+                        if !sides.iter().any(known) && points.iter().all(|p| n.dot(*p) <= d + 1e-4)
+                        {
                             sides.push((n, d));
                         }
                     }
@@ -337,8 +340,17 @@ impl Convex {
             }
         }
         // Round sharp edges the sides alone would keep people too far off.
-        for n in [DVec3::X, DVec3::Y, DVec3::Z].into_iter().flat_map(|n| [n, -n]) {
-            sides.push((n, points.iter().map(|p| n.dot(*p)).fold(f64::NEG_INFINITY, f64::max)));
+        for n in [DVec3::X, DVec3::Y, DVec3::Z]
+            .into_iter()
+            .flat_map(|n| [n, -n])
+        {
+            sides.push((
+                n,
+                points
+                    .iter()
+                    .map(|p| n.dot(*p))
+                    .fold(f64::NEG_INFINITY, f64::max),
+            ));
         }
         sides.into()
     }
@@ -355,7 +367,9 @@ impl Convex {
         let mid = inv * (centre - self.centre);
         let gap = |(n, d): &Side| n.dot(mid) - d - n.dot(arm).abs() - shape.radius;
         let far = self.sides.iter().map(|s| (gap(s), s.0));
-        let (gap, n) = far.max_by(|a, b| a.0.total_cmp(&b.0)).unwrap_or((f64::MAX, DVec3::Y));
+        let (gap, n) = far
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .unwrap_or((f64::MAX, DVec3::Y));
         (gap, self.rot * n)
     }
 
@@ -366,7 +380,8 @@ impl Convex {
         // Already inside counts only when going deeper.
         let (gap, deepest) = self.gap(shape, centre, up);
         if gap <= 0.0 {
-            return (deepest.dot(delta) < -1e-12).then(|| self.hit(0.0, deepest, centre - deepest * shape.radius));
+            return (deepest.dot(delta) < -1e-12)
+                .then(|| self.hit(0.0, deepest, centre - deepest * shape.radius));
         }
         let (mut near, mut far, mut normal) = (0.0, 1.0, None);
         for (n, d) in self.sides.iter() {
@@ -386,7 +401,8 @@ impl Convex {
             }
         }
         let n = self.rot * normal.filter(|_| near <= far)?;
-        let reach = (up * n.dot(up).signum() * (shape.height * 0.5 - shape.radius).max(0.0)) + n * shape.radius;
+        let reach = (up * n.dot(up).signum() * (shape.height * 0.5 - shape.radius).max(0.0))
+            + n * shape.radius;
         Some(self.hit(near, n, centre + delta * near - reach))
     }
 
@@ -396,11 +412,24 @@ impl Convex {
     }
 
     fn hit(&self, fraction: f64, normal: DVec3, point: DVec3) -> Hit {
-        Hit { fraction, normal, point, surface_velocity: self.moves(point) }
+        Hit {
+            fraction,
+            normal,
+            point,
+            surface_velocity: self.moves(point),
+        }
     }
 
     fn ray(&self, from: DVec3, delta: DVec3) -> Option<Hit> {
-        self.sweep(Capsule { radius: 0.0, height: 0.0 }, from, DVec3::Y, delta)
+        self.sweep(
+            Capsule {
+                radius: 0.0,
+                height: 0.0,
+            },
+            from,
+            DVec3::Y,
+            delta,
+        )
     }
 }
 
@@ -411,16 +440,32 @@ fn first(hits: impl Iterator<Item = Hit>) -> Option<Hit> {
 impl TestWorld {
     /// The nearest surface to a point and how it moves, for holding on to.
     pub fn nearest(&self, at: DVec3, within: f64) -> Option<Grip> {
-        let dot = Capsule { radius: 0.0, height: 0.0 };
+        let dot = Capsule {
+            radius: 0.0,
+            height: 0.0,
+        };
         let boxes = self.solids.iter().map(|s| {
             let (far, normal, _) = s.gap(dot, at, DVec3::Y);
-            Grip { normal, far, vel: s.vel, spin: DVec3::ZERO }
+            Grip {
+                normal,
+                far,
+                vel: s.vel,
+                spin: DVec3::ZERO,
+            }
         });
         let hulls = self.convex.iter().map(|c| {
             let (far, normal) = c.gap(dot, at, DVec3::Y);
-            Grip { normal, far, vel: c.moves(at), spin: c.spin }
+            Grip {
+                normal,
+                far,
+                vel: c.moves(at),
+                spin: c.spin,
+            }
         });
-        boxes.chain(hulls).filter(|g| g.far < within).min_by(|a, b| a.far.total_cmp(&b.far))
+        boxes
+            .chain(hulls)
+            .filter(|g| g.far < within)
+            .min_by(|a, b| a.far.total_cmp(&b.far))
     }
 }
 
@@ -430,7 +475,11 @@ impl Collision for TestWorld {
             self.solids
                 .iter()
                 .filter_map(|s| s.sweep(shape, centre, up, delta))
-                .chain(self.convex.iter().filter_map(|c| c.sweep(shape, centre, up, delta))),
+                .chain(
+                    self.convex
+                        .iter()
+                        .filter_map(|c| c.sweep(shape, centre, up, delta)),
+                ),
         )
     }
 
@@ -458,7 +507,12 @@ impl Collision for TestWorld {
 
     fn ray(&self, from: DVec3, delta: DVec3) -> Option<Hit> {
         let hulls = self.convex.iter().filter_map(|c| c.ray(from, delta));
-        first(self.solids.iter().filter_map(|s| s.ray(from, delta)).chain(hulls))
+        first(
+            self.solids
+                .iter()
+                .filter_map(|s| s.ray(from, delta))
+                .chain(hulls),
+        )
     }
 
     fn surroundings(&self, at: DVec3) -> Surroundings {

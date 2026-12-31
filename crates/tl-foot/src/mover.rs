@@ -828,7 +828,14 @@ impl Mover<'_> {
         }
     }
 
-    fn float(&mut self, wish: &Wish, turn: DQuat, rest: Option<DVec3>, input: &FootInput, around: &crate::Surroundings) {
+    fn float(
+        &mut self,
+        wish: &Wish,
+        turn: DQuat,
+        rest: Option<DVec3>,
+        input: &FootInput,
+        around: &crate::Surroundings,
+    ) {
         let dampeners = input.dampeners;
         let s = &mut *self.s;
         if s.stance != Stance::Float {
@@ -875,7 +882,11 @@ impl Mover<'_> {
             let reach = grip.normal * ((ARM - grip.far) * 2.0).clamp(-HAUL, HAUL);
             let want = grip.vel + along + reach;
             self.s.vel += (want - self.s.vel).clamp_length_max(12.0 * self.dt);
-            self.turn_to(DQuat::from_scaled_axis(grip.spin * self.dt) * self.s.basis, self.s.height, true);
+            self.turn_to(
+                DQuat::from_scaled_axis(grip.spin * self.dt) * self.s.basis,
+                self.s.height,
+                true,
+            );
             self.s.holding = true;
             return self.drift();
         }
