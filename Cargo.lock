@@ -268,6 +268,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "tl-bots"
+version = "0.0.1"
+dependencies = [
+ "glam",
+ "tl-core",
+]
+
+[[package]]
 name = "tl-core"
 version = "0.0.1"
 dependencies = [
