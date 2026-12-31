@@ -1,0 +1,266 @@
+{
+ "size": 5.4,
+ "glow": [
+  0.35,
+  0.85,
+  1.0
+ ],
+ "clips": {
+  "swim": {
+   "seconds": 1.8,
+   "loop": true,
+   "speed": 1.6,
+   "turn": 0,
+   "side": 0.0,
+   "cycle": "swim",
+   "wave": [
+    "front4",
+    "front3",
+    "front2",
+    "front1",
+    "body",
+    "back1",
+    "back2",
+    "back3",
+    "back4",
+    "back5",
+    "back6",
+    "back7",
+    "back8",
+    "back9"
+   ],
+   "swim_wave": 2.222
+  },
+  "swim_left": {
+   "seconds": 1.8,
+   "loop": true,
+   "speed": 1.6,
+   "turn": 0.35,
+   "side": 0.0,
+   "cycle": "swim",
+   "wave": [
+    "front4",
+    "front3",
+    "front2",
+    "front1",
+    "body",
+    "back1",
+    "back2",
+    "back3",
+    "back4",
+    "back5",
+    "back6",
+    "back7",
+    "back8",
+    "back9"
+   ],
+   "swim_wave": 2.222
+  },
+  "swim_right": {
+   "seconds": 1.8,
+   "loop": true,
+   "speed": 1.6,
+   "turn": -0.35,
+   "side": 0.0,
+   "cycle": "swim",
+   "wave": [
+    "front4",
+    "front3",
+    "front2",
+    "front1",
+    "body",
+    "back1",
+    "back2",
+    "back3",
+    "back4",
+    "back5",
+    "back6",
+    "back7",
+    "back8",
+    "back9"
+   ],
+   "swim_wave": 2.222
+  },
+  "dash": {
+   "seconds": 0.6,
+   "loop": true,
+   "speed": 6.0,
+   "turn": 0,
+   "side": 0.0,
+   "cycle": "dash",
+   "wave": [
+    "front4",
+    "front3",
+    "front2",
+    "front1",
+    "body",
+    "back1",
+    "back2",
+    "back3",
+    "back4",
+    "back5",
+    "back6",
+    "back7",
+    "back8",
+    "back9"
+   ],
+   "swim_wave": 7.302
+  },
+  "dash_left": {
+   "seconds": 0.6,
+   "loop": true,
+   "speed": 6.0,
+   "turn": 0.6,
+   "side": 0.0,
+   "cycle": "dash",
+   "wave": [
+    "front4",
+    "front3",
+    "front2",
+    "front1",
+    "body",
+    "back1",
+    "back2",
+    "back3",
+    "back4",
+    "back5",
+    "back6",
+    "back7",
+    "back8",
+    "back9"
+   ],
+   "swim_wave": 7.302
+  },
+  "dash_right": {
+   "seconds": 0.6,
+   "loop": true,
+   "speed": 6.0,
+   "turn": -0.6,
+   "side": 0.0,
+   "cycle": "dash",
+   "wave": [
+    "front4",
+    "front3",
+    "front2",
+    "front1",
+    "body",
+    "back1",
+    "back2",
+    "back3",
+    "back4",
+    "back5",
+    "back6",
+    "back7",
+    "back8",
+    "back9"
+   ],
+   "swim_wave": 7.302
+  },
+  "idle": {
+   "seconds": 5.0,
+   "loop": true,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "wave": [
+    "front4",
+    "front3",
+    "front2",
+    "front1",
+    "body",
+    "back1",
+    "back2",
+    "back3",
+    "back4",
+    "back5",
+    "back6",
+    "back7",
+    "back8",
+    "back9"
+   ],
+   "swim_wave": 0.708
+  },
+  "strike": {
+   "seconds": 1.6,
+   "loop": false,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "start": "idle",
+   "end": "idle",
+   "events": [
+    [
+     "coil",
+     0.5
+    ],
+    [
+     "jaw_open",
+     0.64
+    ],
+    [
+     "hit",
+     0.73
+    ]
+   ]
+  },
+  "threat": {
+   "seconds": 2.5,
+   "loop": false,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "start": "idle",
+   "end": "idle",
+   "events": [
+    [
+     "coil",
+     0.6
+    ],
+    [
+     "jaw_open",
+     0.8
+    ]
+   ]
+  },
+  "hurt": {
+   "seconds": 0.6,
+   "loop": false,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "start": "idle",
+   "end": "idle"
+  },
+  "collapse": {
+   "seconds": 4.0,
+   "loop": false,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "start": "idle",
+   "end": "dead",
+   "events": [
+    [
+     "limp",
+     3.0
+    ]
+   ]
+  }
+ },
+ "name": "ice_eel",
+ "forward": "-Z",
+ "up": "+Y",
+ "tris": 37904,
+ "bounds": [
+  [
+   -0.437,
+   -0.225,
+   -2.31
+  ],
+  [
+   0.437,
+   0.37,
+   3.062
+  ]
+ ]
+}

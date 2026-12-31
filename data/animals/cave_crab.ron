@@ -1,0 +1,25 @@
+Spec(
+    kind: CaveCrab,
+    name: "Cave crab",
+    mass: 21.0,
+    health: Some(90.0),
+    radius: 0.5,
+    gaits: [
+        Gait(clip: "sidle", min: 0.25, max: 0.75, turn: 0.6),
+        Gait(clip: "scuttle", min: 0.9, max: 2.2, turn: 0.6),
+    ],
+    pivot: 1.3,
+    accel: 6.0,
+    notice: 5.0,
+    acts: { Threat: 2.0, Attack: 0.6, Tuck: 0.5, Untuck: 1.4 },
+    mind: Lurker(light_range: 7.0, warn_at: 1.8, reach: 0.95, pinch: 9.0, pinch_at: 0.28, wander: 0.4),
+    scan_range: 25.0,
+    scan_seconds: 7.0,
+    notes: [
+        Note(at: 0.0, text: "Armoured scavenger. Blind."),
+        Note(at: 0.3, text: "It has no eyes, but its shell feels light. A suit lamp drives it off."),
+        Note(at: 0.6, text: "It flattens against the rock when the cave shakes. If the crabs go flat, look up."),
+        Note(at: 1.0, text: "The right claw crushes and the left one picks. Step round to its left."),
+    ],
+    film: [Feed, Threat, Tucked],
+)

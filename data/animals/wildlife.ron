@@ -1,0 +1,22 @@
+// Where animals live. `enabled` is the master switch: leave it false until build step 7.
+WildlifePlan(
+    enabled: false,
+    wake_range: 1500.0,
+    sites: [
+        // Oru: dunes and dry seabed, away from Vantry
+        Site(kind: DuneGrazer, body: "oru", at: Surface(lat: 12.0, lon: 24.0), range: 900.0, count: (14, 22), regrow_hours: 2.0),
+        Site(kind: DuneGrazer, body: "oru", at: Surface(lat: -8.0, lon: 41.0), range: 1200.0, count: (18, 30), regrow_hours: 2.0),
+        Site(kind: DuneGrazer, body: "oru", at: Surface(lat: 21.0, lon: -63.0), range: 900.0, count: (9, 16), regrow_hours: 2.0),
+        Site(kind: PackHunter, body: "oru", at: Surface(lat: 12.1, lon: 24.15), range: 1500.0, count: (4, 6), regrow_hours: 4.0),
+        Site(kind: PackHunter, body: "oru", at: Surface(lat: -8.1, lon: 41.2), range: 1500.0, count: (5, 7), regrow_hours: 4.0),
+        Site(kind: CaveCrab, body: "oru", at: Cave(1), range: 40.0, count: (6, 12), regrow_hours: 1.0),
+        Site(kind: CaveCrab, body: "oru", at: Cave(2), range: 60.0, count: (10, 18), regrow_hours: 1.0),
+        // Sill: the sea under the crust, and the one giant
+        Site(kind: IceEel, body: "sill", at: Volume(lat: 34.0, lon: 10.0, height: -60.0), range: 120.0, count: (1, 1), regrow_hours: 6.0),
+        Site(kind: IceEel, body: "sill", at: Volume(lat: 34.3, lon: 10.4, height: -75.0), range: 120.0, count: (1, 1), regrow_hours: 6.0),
+        Site(kind: SillGiant, body: "sill", at: Surface(lat: -20.0, lon: 75.0), range: 4000.0, count: (1, 1), regrow_hours: 1.0),
+        // Ondra: cloud tops
+        Site(kind: GasDrifter, body: "ondra", at: Volume(lat: 3.0, lon: 0.0, height: 0.0), range: 2500.0, count: (5, 11), regrow_hours: 3.0),
+        Site(kind: GasDrifter, body: "ondra", at: Volume(lat: -11.0, lon: 130.0, height: 0.0), range: 2500.0, count: (7, 14), regrow_hours: 3.0),
+    ],
+)
