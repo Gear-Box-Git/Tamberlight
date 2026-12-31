@@ -242,18 +242,18 @@ def door(p, name, x, z, yaw, y=0.0, slide=1, style="lock", color=1.0):
     and yaw turns +Z to face out. It slides to local +X, or -X if slide is -1."""
     r = ry(yaw)
     leaf, run = (S.lock_leaf(Mesh()), 1.86) if style == "lock" else (S.room_leaf(Mesh(), color), 1.24)
-    at = np.array([x, y + 0.02, z]) + r @ np.array([0, 0, -0.29])
+    at = np.array([x, y + 0.02, z]) + r @ np.array([0, 0, -0.306 if style == "lock" else -0.27])
     wide, high = (1.86, 2.44) if style == "lock" else (1.24, 2.18)
     m = Mesh()  # the track it hangs from: a hood over both places the leaf can be, a floor channel, a stop at each end
     c, L = slide * run / 2, wide + run
     P = lambda *v: np.array([x, y, z]) + r @ np.array(v, float)
-    m.box("steel_dark", (L + 0.08, 0.15, 0.02), P(c, high + 0.105, -0.365), r, bevel=0.003)
-    m.box("steel_dark", (L + 0.08, 0.02, 0.18), P(c, high + 0.185, -0.285), r, bevel=0.003)
+    m.box("steel_dark", (L + 0.08, 0.15, 0.02), P(c, high + 0.105, -0.375), r, bevel=0.003)
+    m.box("steel_dark", (L + 0.08, 0.02, 0.19), P(c, high + 0.185, -0.29), r, bevel=0.003)
     for e in (-1, 1):
-        m.box("steel_dark", (0.02, 0.16, 0.17), P(c + e * (L / 2 + 0.03), high + 0.1, -0.285), r, bevel=0.003)
+        m.box("steel_dark", (0.02, 0.16, 0.18), P(c + e * (L / 2 + 0.03), high + 0.1, -0.29), r, bevel=0.003)
         m.box("rubber", (0.03, 0.12, 0.1), P(c + e * (L / 2 + 0.018), 0.1, -0.25), r, bevel=0.004)
         for v in (0.25, 0.75):
-            m.cyl("steel", 0.012, 0.008, P(c + e * L * v / 2, high + 0.1, -0.375), r @ rx(-90), seg=6)
+            m.cyl("steel", 0.012, 0.008, P(c + e * L * v / 2, high + 0.1, -0.385), r @ rx(-90), seg=6)
     m.box("steel_dark", (L, 0.012, 0.012), P(c, 0.012, -0.235), r, bevel=0)
     p.own_mesh(name + "_track", m, solid=False, far=60, shadow=False)
     p.moving(name, "door", S.fold(leaf, ("cloth",)), at, r @ np.array([slide * run, 0, 0]), 1.4 if style == "lock" else 0.8, yaw=yaw, radius=2.0,

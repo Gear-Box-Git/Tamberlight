@@ -426,7 +426,7 @@ def sealed(p):
     for i in range(5):
         m.box("steel_dark", (0.04, 2.2, 0.16), (14.76 + 1.12 * i, 1.1, -20.72), bevel=0.004)
     m.box("steel_dark", (4.6, 0.05, 0.2), (17, 2.22, -20.7), bevel=0.004)
-    m.text("paint_white", "CAP LAMPS   ONE EACH", 0.1, (17, 2.3, -20.77), depth=0.004)
+    m.text("paint_white", "CAP LAMPS   ONE EACH", 0.084, (17, 2.3, -20.77), depth=0.004)
     for j in range(4):
         m.box("steel_dark", (4.48, 0.03, 0.15), (17, 0.32 + 0.47 * j, -20.725), bevel=0)
         for i in range(16):

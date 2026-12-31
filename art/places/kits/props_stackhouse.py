@@ -89,7 +89,7 @@ class Mesh(mesh.Mesh):
     def text(self, mat, s, size, at=(0, 0, 0), rot=I3, depth=0.004, font=mesh.SANS, align="c", color=1.0, track=0.0):
         if depth < 0.0055 or size < 0.03:  # too thin to show as relief
             at, depth = np.asarray(at, float) + rot @ np.array([0, 0, min(depth, 0.002)]), 0
-        glyphs, width = _letters(s, font, track, 0.03 if size < 0.03 else 0.015 if size < 0.12 else 0.006)
+        glyphs, width = _letters(s, font, track, 0.012 if size < 0.03 else 0.015 if size < 0.12 else 0.006)
         k = size / mesh._font(font)[2]
         off = {"l": 0, "c": -width / 2, "r": -width}[align]
         for x, rings in glyphs:
@@ -492,7 +492,7 @@ def desk_screen(m, screen, w=0.62, color="#33373A"):
     c = np.array([0, 0.12 + h / 2, 0])
     m.box("plastic", (w + 0.04, h + 0.045, 0.03), c + q @ np.array([0, -0.004, -0.017]), q, bevel=0.007, color=color)
     for k in range(5):
-        m.box("black", (w * 0.4, 0.005, 0.001), c + q @ np.array([0, h * 0.2 + 0.016 * k, -0.0325]), q, bevel=0)
+        m.box("black", (w * 0.4, 0.005, 0.008), c + q @ np.array([0, h * 0.2 + 0.016 * k, -0.029]), q, bevel=0)
     page(m, screen, (w, h), c, q)
     m.box("lamp_green", (0.008, 0.004, 0.002), c + q @ np.array([w * 0.46, -h / 2 - 0.012, -0.002]), q, bevel=0, color=0.35)
 
@@ -653,7 +653,7 @@ def vending(m, name="SNACKS", color="#2F5A5C", seed=3):
     m.text("plastic", "PUSH", 0.03, (cx, 0.36, D + 0.0068), rx(-3), 0.0008, color="#D8D2C4")
     m.text("plastic", name, 0.075, (0, H - 0.128, D - 0.005), depth=0.003, color="#E4DDD2", track=0.08)
     for k in range(18):  # air slots
-        m.box("black", (0.01, 0.08, 0.002), (-0.255 + 0.03 * k, 0.17, D - 0.0045), bevel=0, skip="-x+x-y+y-z")
+        m.box("black", (0.01, 0.08, 0.007), (-0.255 + 0.03 * k, 0.17, D - 0.0065), bevel=0, skip="-z")
 
 
 # ---------------------------------------------------------------- washing
@@ -850,7 +850,7 @@ def rock_drill(m, color="#B5602F"):
     m.box("plastic", (1.25, 0.62, 0.95), (-0.35, 0.82, 0), bevel=0.05, color=color)
     for s in (-1, 1):
         for k in range(8):
-            m.box("black", (0.5, 0.018, 0.004), (-0.5, 0.68 + 0.04 * k, s * 0.476), bevel=0)
+            m.box("black", (0.5, 0.018, 0.008), (-0.5, 0.68 + 0.04 * k, s * 0.474), bevel=0)
         m.box("steel_satin", (0.02, 0.08, 0.02), (0.1, 0.85, s * 0.485), bevel=0.004)
     m.rod("steel_dark", (-0.75, 1.12, 0.3), (-0.75, 1.42, 0.3), 0.045, seg=18, caps=True)
     m.box("steel_dark", (0.3, 0.34, 0.5), (0.2, 1.24, -0.2), rz(12), bevel=0.02)  # controls
@@ -888,7 +888,7 @@ def cap_lamp(m, lit="lamp_green", bay=1):
     """Miner's cap lamp in its charging bay, 0.26 x 0.4 m, back at z=0: a lamp head on a hook, a battery in the cradle, the lead between."""
     m.box("steel_satin", (0.27, 0.02, 0.12), (0, 0.02, 0.06), bevel=0.002)
     for s in (-1, 1):
-        m.box("steel_satin", (0.006, 0.07, 0.11), (s * 0.07, 0.06, 0.055), bevel=0)
+        m.box("steel_satin", (0.008, 0.07, 0.11), (s * 0.07, 0.06, 0.055), bevel=0)
     m.box("steel_satin", (0.146, 0.03, 0.006), (0, 0.045, 0.112), bevel=0)
     m.box("plastic", (0.125, 0.16, 0.07), (0, 0.11, 0.06), bevel=0.012, color="#26282A")
     m.box("plastic", (0.08, 0.04, 0.002), (0, 0.13, 0.0958), bevel=0, color="#B8923A")
@@ -924,7 +924,7 @@ def radio_set(m, seed=0, w=1.3, h=0.36):
 
     def meter_(x, y, s):
         m.box("plastic", (s * 1.12, s * 0.86, 0.012), (x, y, 0.006), bevel=0.003, color="#1B1D1F")
-        m.box("window_warm", (s, s * 0.72, 0.001), (x, y, 0.0125), bevel=0, color=0.35)
+        m.box("window_warm", (s, s * 0.72, 0.008), (x, y, 0.009), bevel=0, color=0.35)
         for i in range(7):
             a = math.radians(140 - 100 * i / 6)
             m.box("plastic", (0.0018, s * 0.09, 0.0006), (x + s * 0.5 * math.cos(a), y - s * 0.28 + s * 0.52 * math.sin(a), 0.0133), rz(math.degrees(a) - 90), bevel=0, color=INK)
@@ -933,7 +933,7 @@ def radio_set(m, seed=0, w=1.3, h=0.36):
     if k == 0:
         m.lathe("plastic", [(0.075, 0.003), (0.075, 0.02), (0.06, 0.03), (0, 0.03)], (-0.32, h * 0.5, 0), q, seg=36, color="#1B1D1F", crease=50)
         m.cyl("plastic", 0.012, 0.02, (-0.29, h * 0.5 + 0.035, 0.03), q, seg=14, color="#1B1D1F")
-        m.box("window_warm", (0.44, 0.07, 0.002), (0.12, h * 0.68, 0.001), bevel=0, color=0.35)
+        m.box("window_warm", (0.44, 0.07, 0.008), (0.12, h * 0.68, -0.002), bevel=0, color=0.35)
         for i in range(23):
             m.box("plastic", (0.0018, 0.03 if i % 5 == 0 else 0.018, 0.0006), (-0.08 + 0.018 * i, h * 0.68 + 0.012, 0.0023), bevel=0, color=INK)
         m.box("plastic", (0.003, 0.06, 0.001), (0.02 + 0.2 * g.random(), h * 0.68, 0.003), bevel=0, color="#8E221A")
@@ -964,7 +964,7 @@ def radio_set(m, seed=0, w=1.3, h=0.36):
                 m.box(("lamp_green", "lamp_amber")[int(g.random() < 0.25)], (0.008, 0.008, 0.002), (x, y + 0.04, 0.001), bevel=0, color=0.4 if g.random() < 0.7 else 0.05)
     else:
         for i in range(6):  # speaker slots
-            m.box("black", (0.22, 0.008, 0.002), (-0.42, h * 0.22 + 0.034 * i, 0.0005), bevel=0)
+            m.box("black", (0.22, 0.008, 0.008), (-0.42, h * 0.22 + 0.034 * i, -0.0025), bevel=0)
         for i in range(12):
             x = -0.2 + 0.055 * i
             m.box("black", (0.007, h * 0.62, 0.002), (x, h * 0.5, 0.0005), bevel=0)
@@ -1171,7 +1171,7 @@ def ambulance(m, body="#C4C0B4", band="#5E8C7F"):
     m.rod("steel_dark", (0.6, 2.3, 1.7), (0.6, 3.2, 1.7), 0.008, seg=8, caps=True)
     m.box("white", (1.1, 0.14, 0.9), (0, 2.36, 0.9), bevel=0.03, color=body)
     for k in range(6):
-        m.box("black", (0.9, 0.004, 0.05), (0, 2.432, 0.6 + 0.12 * k), bevel=0)
+        m.box("black", (0.9, 0.012, 0.05), (0, 2.428, 0.6 + 0.12 * k), bevel=0)
 
 
 @put
@@ -1245,7 +1245,7 @@ def ice_block(m, size=(1.5, 1.0, 1.0), seed=0):
     for k in range(12):
         x = -S[0] / 2 + S[0] * (k + 0.3 + 0.4 * g.random()) / 12
         for s in (-1, 1):
-            m.box("paint_white", (0.012, S[1] * 0.9, 0.003), (x, S[1] / 2, s * (S[2] / 2 + 0.002)), rz(3 * g.normal()), bevel=0, color="#C6D6DF")
+            m.box("paint_white", (0.012, S[1] * 0.9, 0.008), (x, S[1] / 2, s * (S[2] / 2 - 0.0005)), rz(3 * g.normal()), bevel=0, color="#C6D6DF")
     tri = []
     for _ in range(16):  # frost chips along the arrises
         o = np.array([S[0] * (g.random() - 0.5) * 0.95, S[1] * (g.random() > 0.3) * 0.985 + 0.004, g.choice([-1, 1]) * S[2] * 0.49])

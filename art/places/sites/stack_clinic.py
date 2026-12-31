@@ -94,7 +94,7 @@ def arms(p):
     q = room(p, "staff", 0, Z + 10, 8, 8, "navy", [("-z", *entry(0, *WIDE)), ("-x", -2, 2, 1.0, 2.3, "glass"), ("+x", -2, 2, 1.0, 2.3, "glass")], lining="timber_pale")
     door(p, "door_staff", 0, Z + 6, 180)
     q.put("sk_bunk", -2.6, 3.8, 180).put("sk_bunk", 2.6, 3.8, 180).put("sk_kitchenette", 0, 3.8, 180).put("sk_table", 1.8, -0.4).put("sk_stool", 1.1, -0.4)
-    q.put("pr_locker", -2.8, -3.55).put("sk_washer", 2.5, -3.8).put("sk_washer_b", 3.15, -3.8)
+    q.put("pr_locker", -3.45, -3.55).put("sk_washer", 2.5, -3.8).put("sk_washer_b", 3.15, -3.8)
     q.use("bed_7", "bed", 2.6, 2.4, 1.3, label="Staff bunk")
 
 

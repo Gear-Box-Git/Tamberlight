@@ -368,9 +368,9 @@ def atrium(p):
     q.collide((2.6, 0.14, 2.6), (0, -0.07, 0))
     p.moving("lift_stack", "lift", q, (lx, 0.012, lz), (0, (WALK - 1) * L - 0.012, 0), 7.0, radius=2.6, use_at=(lx - 0.6, 0, lz))
     gate = KIT.pieces["sk_gate"]
-    p.moving("door_lift_low", "door", Mesh().merge(gate), (lx - w - 0.06, 0.02, lz), (0, 0, 1.75), 0.8, yaw=90, radius=1.8,
+    p.moving("door_lift_low", "door", Mesh().merge(gate), (lx - w - 0.125, 0.02, lz), (0, 0, 1.75), 0.8, yaw=90, radius=1.8,
              use_at=(lx - w - 0.7, 0, lz))
-    p.moving("door_lift_high", "door", Mesh().merge(gate), (-8.94, (WALK - 1) * L + 0.02, lz), (0, 0, 1.75), 0.8, yaw=90, radius=1.8,
+    p.moving("door_lift_high", "door", Mesh().merge(gate), (-9.13, (WALK - 1) * L + 0.02, lz), (0, 0, 1.75), 0.8, yaw=90, radius=1.8,
              use_at=(-9.8, (WALK - 1) * L, lz))
     # sill between the top landing and the platform
     m.box("steel_dark", (0.36, 0.08, 2.6), (lx - 1.45, (WALK - 1) * L - 0.05, lz), bevel=0)
@@ -419,7 +419,7 @@ def atrium(p):
         c.rod("black", (x, 14.6, -1.7), (x, 15.3, -1.7), 0.007, seg=8)
     for s in (0, 1):
         for i, w_ in enumerate(("ROOMS", "BY THE", "HOUR")):
-            c.text("paint_white", w_, 0.3, (-4.65, 13.3 - 0.6 * i, -1.7 + (0.016 if s == 0 else -0.016)), ry(180 * s), depth=0.0015)
+            c.text("paint_white", w_, 0.3, (-4.65, 13.3 - 0.6 * i, -1.7 + (0.016 if s == 0 else -0.016)), ry(180 * s), depth=0.006)
     p.own_mesh("well_dressing", c, solid=False)
 
 
@@ -451,8 +451,8 @@ def arrivals(p):
     p.collide((2, 0.7, 0.14), (-3, 2.86, -4.09))
     u.add(m, S.shop_sign(Mesh(), "TO THE PAD", 3.2, 0.5, "#A9823C", "black"), 0, 2.62, 0.02)
     p.own_mesh("box_lock", m)
-    p.moving("door_lock_out", "door", S.lock_leaf(Mesh()), (-3, 0.02, -7.72), (1.9, 0, 0), 1.6, radius=2.2, use_at=(-3, 0, -7.9))
-    p.moving("door_lock_in", "door", S.lock_leaf(Mesh()), (-3, 0.02, -4.26), (1.9, 0, 0), 1.6, radius=2.2, use_at=(-3, 0, -4.1))
+    p.moving("door_lock_out", "door", S.lock_leaf(Mesh()), (-3, 0.02, -7.69), (1.9, 0, 0), 1.6, radius=2.2, use_at=(-3, 0, -7.9))
+    p.moving("door_lock_in", "door", S.lock_leaf(Mesh()), (-3, 0.02, -4.31), (1.9, 0, 0), 1.6, radius=2.2, use_at=(-3, 0, -4.1))
     u.light(energy=2.5, color="#F2EDE4")
 
     # suit room

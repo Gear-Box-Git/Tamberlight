@@ -75,6 +75,7 @@ def walls(p):
         for i in range(6):
             m.box("black", (0.42, 0.3, 4.12), (x, 0.4 + 0.64 * i, 4), bevel=0)
     m.box("steel_dark", (12, 0.4, 0.5), (-2, 3.75, 2.6), bevel=0)
+    m.box("black", (0.02, 3.6, 0.34), (3.585, 1.8, 3.1), bevel=0)  # slot the gate shuts into
     leaf(m, (-5.02, 0, 2.75))  # the dead leaf, welded to its post
     for y in (0.5, 1.75, 2.9):
         m.box("steel_dark", (0.3, 0.16, 0.03), (-7.45, y, 2.66), bevel=0)

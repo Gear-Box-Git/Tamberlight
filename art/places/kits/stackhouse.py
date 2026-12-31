@@ -241,7 +241,7 @@ def box12(m, kind="plain", seed=1):
             m.rod("steel", (-5.5, y, f - 0.02), (5.5, y, f - 0.02), 0.025, seg=6)
     # a stencilled patch and a mismatched panel
     m.box("paint_white", (1.1, 0.34, 0.012), (4.7, 3.02, f + 0.005), bevel=0, color=0.8)
-    m.text("black", f"SH {100 + seed * 37 % 900}", 0.2, (4.7, 2.92, f + 0.011), depth=0.004)
+    m.text("black", f"SH {100 + seed * 41 % 900}", 0.2, (4.7, 2.92, f + 0.011), depth=0.004)
     m.collide((2 * X, H, 2 * Z), (0, (B + T) / 2, 0))
     return m
 
@@ -380,7 +380,7 @@ def front(m, kind, seed):
     m.box("black", (0.2, 0.006, 0.002), (-1.7, 1.175, 0.0035), bevel=0)
     m.lathe("steel_bright", [(0.016, 0), (0.014, 0.006), (0.007, 0.007)], (-1.7, 1.56, -0.002), rx(90), seg=16)
     m.cyl("black", 0.007, 0.001, (-1.7, 1.56, 0.0035), rx(90), seg=12)
-    m.text("steel_bright", ("104", "117", "122", "131")[i], 0.1, (-1.7, 1.68, -0.002), depth=0.004)
+    m.text("steel_bright", ("104", "117", "122", "131")[i], 0.084, (-1.7, 1.68, -0.002), depth=0.004)
     m.box("rubber", (0.96, 0.012, 0.1), (-1.7, 0.006, 0.0), bevel=0.003)
     m.box("steel_dark", (0.24, 0.12, 0.2), (-1.7, 2.42, 0.08), bevel=0.02)
     m.box("lamp_warm", (0.18, 0.012, 0.12), (-1.7, 2.357, 0.1), bevel=0, color=0.6)
@@ -525,16 +525,16 @@ def lock_leaf(m, w=1.86, h=2.44):
             a = math.pi * (k + 0.5) / 4
             q.cyl("steel", 0.011, 0.007, (0.216 * math.cos(a), 1.76 + 0.216 * math.sin(a), 0.092), rx(90), seg=6)
         a = np.linspace(0, 2 * math.pi, 29)  # wheel that opens it by hand
-        q.tube("red", np.column_stack([-0.45 + 0.11 * np.cos(a), 1.3 + 0.11 * np.sin(a), 0 * a + 0.09]), 0.009, 8, caps=False)
+        q.tube("red", np.column_stack([-0.45 + 0.11 * np.cos(a), 1.3 + 0.11 * np.sin(a), 0 * a + 0.088]), 0.009, 8, caps=False)
         q.cyl("steel_dark", 0.026, 0.04, (-0.45, 1.3, 0.058), rx(90), seg=18)
         for k in range(3):
             t = 2.094 * k + 0.5
             q.rod("red", (-0.45, 1.3, 0.09), (-0.45 + 0.108 * math.cos(t), 1.3 + 0.108 * math.sin(t), 0.09), 0.007, seg=8)
         for s in (-1, 1):
-            Q.handle(q, (s * (w / 2 - 0.27), 1.2, 0.05), 0.42, rz(90), "steel_bright", 0.048, 0.011)
+            Q.handle(q, (s * (w / 2 - 0.27), 1.2, 0.05), 0.42, rz(90), "steel_bright", 0.04, 0.01)
         for k in range(10):
             q.box("yellow" if k % 2 else "black", ((w - 0.1) / 10, 0.1, 0.004), (-w / 2 + 0.05 + (w - 0.1) * (k + 0.5) / 10, 0.09, 0.0462), bevel=0)
-        q.text("paint_white", "AIRLOCK", 0.09, (0, 0.6, 0.062), depth=0.0015, track=0.08)
+        q.text("paint_white", "AIRLOCK", 0.084, (0, 0.6, 0.062), depth=0.0015, track=0.08)
         q.text("paint_white", "TURN WHEEL IF POWER FAILS", 0.026, (0, 0.5, 0.062), depth=0.0012, track=0.03)
         m.merge(q, rot=ry(yaw))
     m.collide((w, h, 0.12), (0, h / 2, 0))
@@ -1297,7 +1297,7 @@ def sk_fuel_post(m):
     m.box("plastic", (0.846, 0.626, 0.014), (0, 0.46, 0.337), bevel=0.004, color=Y)
     Q.lever(m, (0.35, 0.5, 0.344), I3, -1)
     for k in range(14):  # air slots
-        m.box("black", (0.012, 0.13, 0.002), (-0.31 + 0.03 * k, 0.285, 0.3445), bevel=0, skip="-x+x-y+y-z")
+        m.box("black", (0.012, 0.13, 0.007), (-0.31 + 0.03 * k, 0.285, 0.342), bevel=0, skip="-z")
     m.text("plastic", "FUEL", 0.15, (-0.05, 0.56, 0.344), depth=0.002, color=Q.INK, track=0.04)
     m.box("plastic", (0.66, 0.5, 0.05), (0, 1.17, 0.34), bevel=0.014, color="#33373A")
     page(m, "stack_fuel", (0.5, 0.33), (0, 1.22, 0.3665))
@@ -1493,7 +1493,7 @@ def sk_mushrooms(m):
                                           z + r0 * (1 + 0.05 * math.sin(17 * v + q) + 0.05 * math.sin(6 * 6.283 * u)) * math.cos(6.283 * u))
             m.sheet("clay", log, 18, 7, color="#5A4232", both=False)
             for s in (-1, 1):
-                m.cyl("timber_pale", r0 * 0.95, 0.004, (s * 1.095, y + 0.01 + r0, z), rz(-90 * s), seg=12)
+                m.cyl("timber_pale", r0 * 0.95, 0.008, (s * 1.091, y + 0.01 + r0, z), rz(-90 * s), seg=12)
             for _ in range(7):  # they grow in clumps, up and out of the bark
                 x, a = 2.0 * g.random() - 1.0, 0.35 + 2.4 * g.random()
                 for _k in range(2):
