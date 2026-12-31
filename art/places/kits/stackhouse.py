@@ -472,7 +472,7 @@ def sk_walk_4(m):
     """Walkway 4 m long and 2 m deep: worn plate in a painted tray."""
     for x in (-1, 1):
         m.box("wall_panel_dark", (1.99, 0.03, 1.9), (x, -0.015, 0), bevel=0.005, color=0.75)
-    for x in (-1.98, -0.66, 0.66, 1.98):
+    for x in (-1.98, 0, 1.98):  # one under the joint, so nobody sees down through it
         m.box("steel_dark", (0.05, 0.14, 1.9), (x, -0.1, 0), bevel=0)
     for z in (-0.96, 0.96):
         m.box("white", (4, 0.26, 0.08), (0, -0.13, z), bevel=0)

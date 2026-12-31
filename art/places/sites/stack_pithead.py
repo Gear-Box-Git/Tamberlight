@@ -464,7 +464,7 @@ def sealed(p):
             m.merge(k, (14.90 + 0.28 * i, 0.335 + 0.47 * j, -20.77))
     m.collide((4.6, 2.0, 0.4), (17, 1.2, -20.6))
     p.own_mesh("lamp_rack", m)
-    s.put("pr_workbench", 3.4, 0.8, -90).put("pr_locker", -0.8, 3.55, 180).put("pr_locker", 0.5, 3.55, 180).put("sk_counter", -1, -1.4, 0)
+    s.put("pr_workbench", 3.4, 0.8, -90).put("pr_locker", -3.18, 3.51, 180).put("pr_locker", 3.18, 3.51, 180).put("sk_counter", -1, -1.4, 0)
     s.use("term_repair", "terminal", 2.2, 0.8, 1.5, yaw=-90, label="Tool repairs").use("term_shop", "terminal", -1, -0.4, 1.4, label="Mine store")
     q = room(p, "bunks", 24, -19, 8, 4, "green", [("-x", *entry(0))], lining="timber_pale")
     p.own_mesh("bunk_sign", Mesh().text("black", "QUIET", 0.2, (19.7995, 2.35, -19), ry(-90), depth=0.006))
