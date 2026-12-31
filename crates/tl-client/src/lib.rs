@@ -12,6 +12,7 @@ pub mod nav;
 mod people;
 pub mod pilot;
 pub mod social;
+pub mod tales;
 mod variant;
 pub mod view;
 pub mod walker;

@@ -180,6 +180,15 @@ pub struct StoryRun {
     pub story: String,
     pub beat: String,
     pub progress: u32,
+    /// Tasks of the beat's stage already done, and crates brought for the one in hand. See
+    /// [`crate::stage`].
+    #[serde(default)]
+    pub step: u32,
+    #[serde(default)]
+    pub brought: u32,
+    /// The beat's opening lines have been spoken.
+    #[serde(default)]
+    pub heard: bool,
     pub asking: bool,
     pub facts: BTreeSet<String>,
     pub ended: Option<String>,
@@ -191,6 +200,9 @@ impl StoryRun {
             story: story.id.clone(),
             beat: String::new(),
             progress: 0,
+            step: 0,
+            brought: 0,
+            heard: false,
             asking: false,
             facts: BTreeSet::new(),
             ended: None,
@@ -200,18 +212,32 @@ impl StoryRun {
         (run, out)
     }
 
-    fn beat<'a>(&self, story: &'a Story) -> Option<&'a Beat> {
+    /// Where the player is, unless the story is over.
+    pub fn beat<'a>(&self, story: &'a Story) -> Option<&'a Beat> {
         if self.ended.is_some() || self.story != story.id { None } else { story.beat(&self.beat) }
     }
 
     fn enter(&mut self, story: &Story, id: &str, out: &mut Vec<Notice>) {
         self.beat = id.to_owned();
         self.progress = 0;
+        self.step = 0;
+        self.brought = 0;
+        self.heard = false;
         self.asking = false;
         if let Some(beat) = story.beat(id) {
-            self.speak(&beat.say, out);
             out.push(self.objective(beat));
         }
+    }
+
+    /// The beat's opening lines, once. Call it when the player gets there. `did` says them itself if
+    /// nobody has.
+    pub fn arrive(&mut self, story: &Story) -> Vec<Notice> {
+        let mut out = Vec::new();
+        if let Some(beat) = self.beat(story).filter(|_| !self.heard) {
+            self.heard = true;
+            self.speak(&beat.say, &mut out);
+        }
+        out
     }
 
     fn speak(&self, speeches: &[Speech], out: &mut Vec<Notice>) {
@@ -232,6 +258,23 @@ impl StoryRun {
         }
     }
 
+    /// A run standing at the start of `chapter`, the way the first route there leads. For tests and for
+    /// the test mode.
+    pub fn at_chapter(story: &Story, chapter: &str) -> Option<Self> {
+        let route = story.routes(&mut Vec::new()).into_iter().find(|r| r.beats.iter().any(|b| b == chapter))?;
+        let mut run = Self::start(story).0;
+        let mut choices = route.choices.iter();
+        while run.beat != chapter {
+            if run.asking {
+                run.choose(story, choices.next()?, i64::MAX).ok()?;
+            } else {
+                let Goal(verb, target, count) = &run.beat(story)?.goal;
+                run.did(story, *verb, target, *count);
+            }
+        }
+        Some(run)
+    }
+
     /// What to show again after a reconnect. Speaks nothing and changes nothing.
     pub fn resume(&self, story: &Story) -> Vec<Notice> {
         match self.beat(story) {
@@ -249,6 +292,7 @@ impl StoryRun {
         if self.asking || count == 0 || beat.goal.0 != verb || beat.goal.1 != target {
             return out;
         }
+        out.extend(self.arrive(story));
         self.progress = self.progress.saturating_add(count).min(beat.goal.2);
         out.push(self.objective(beat));
         if self.progress < beat.goal.2 {

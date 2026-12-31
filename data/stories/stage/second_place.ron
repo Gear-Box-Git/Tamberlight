@@ -1,0 +1,190 @@
+// Where `second_place` happens. data/stories/README.md explains the fields.
+// The race office is the corner of Vantry's port by pad 1. Corrin's hangar stands in for its hiring
+// hall and the Long Table, and False Bottom for Grindstone Station.
+#![enable(implicit_some)]
+{
+    "grid": (
+        way: "The race office is at the north corner of pad 1 at Vantry. Look for a red team jacket.",
+        spot: (near: Place("vantry"), at: (21.6, 0.0, -10.6), yaw: -40.0),
+        people: [
+            (who: "fitz", spot: (near: Place("vantry"), at: (26.0, 0.0, -13.0), yaw: 90.0)),
+            (who: "vex", spot: (near: Place("vantry"), at: (24.2, 0.0, -14.6), yaw: 160.0)),
+        ],
+    ),
+    "canyon": (
+        way: "Take off from Vantry and go down into the canyon. The first gate is north of the pads.",
+        spot: (near: Place("vantry"), at: (21.6, 0.0, -10.6), yaw: 90.0),
+        radio: true,
+        people: [
+            (who: "fitz", spot: (near: Place("vantry"), at: (26.0, 0.0, -13.0), yaw: 90.0)),
+            (who: "vex", spot: (near: Place("vantry"), at: (24.2, 0.0, -14.6), yaw: 160.0), until: 0),
+        ],
+        tasks: [
+            (text: "Start at gate 1", act: Fly, spot: (near: Place("vantry"), at: (-220.0, -60.0, -500.0)), radius: 55.0),
+            (text: "Gate 2", act: Fly, spot: (near: Place("vantry"), at: (-190.0, -90.0, -750.0)), radius: 55.0),
+            (text: "Gate 3", act: Fly, spot: (near: Place("vantry"), at: (-160.0, -120.0, -1000.0)), radius: 55.0),
+            (text: "Gate 4", act: Fly, spot: (near: Place("vantry"), at: (-125.0, -125.0, -1250.0)), radius: 55.0),
+            (text: "Gate 5", act: Fly, spot: (near: Place("vantry"), at: (-90.0, -130.0, -1500.0)), radius: 55.0),
+            (text: "Gate 6", act: Fly, spot: (near: Place("vantry"), at: (-65.0, -130.0, -1750.0)), radius: 55.0),
+            (text: "Gate 7", act: Fly, spot: (near: Place("vantry"), at: (-40.0, -130.0, -2000.0)), radius: 55.0),
+            (text: "Gate 8", act: Fly, spot: (near: Place("vantry"), at: (-80.0, -130.0, -2500.0)), radius: 55.0),
+            (text: "Gate 9", act: Fly, spot: (near: Place("vantry"), at: (-190.0, -140.0, -3000.0)), radius: 55.0),
+            (text: "Gate 10", act: Fly, spot: (near: Place("vantry"), at: (-330.0, -150.0, -3500.0)), radius: 55.0),
+            (text: "Gate 11", act: Fly, spot: (near: Place("vantry"), at: (-415.0, -155.0, -3750.0)), radius: 55.0),
+            (text: "Finish at gate 12", act: Fly, spot: (near: Place("vantry"), at: (-500.0, -160.0, -4000.0)), radius: 55.0),
+        ],
+        clock: 150,
+    ),
+    "fitz": (
+        way: "Fitz is back at the race office, by pad 1 at Vantry.",
+        spot: (near: Place("vantry"), at: (21.6, 0.0, -10.6), yaw: -60.0),
+        people: [(who: "fitz", spot: (near: Place("vantry"), at: (26.0, 0.0, -13.0), yaw: 90.0))],
+    ),
+    "parcel": (
+        way: "Ruben hands out the work beside the hangar door at Corrin Ring. Benno's table is at the back.",
+        spot: (near: Place("corrin_hangar"), at: (18.0, 0.0, -11.0), yaw: -40.0),
+        people: [
+            (who: "ruben", spot: (near: Place("corrin_hangar"), at: (20.6, 0.0, -14.0), yaw: 90.0)),
+            (who: "vex", spot: (near: Place("corrin_hangar"), at: (19.0, 0.0, -15.6), yaw: 150.0)),
+            (who: "benno", spot: (near: Place("corrin_hangar"), at: (-8.0, 0.0, 30.0), yaw: 0.0)),
+        ],
+        tasks: [
+            (text: "Carry the parcel to Benno at the Long Table", act: Bring(good: "story_race_parts", crates: 1, from: (near: Place("corrin_hangar"), at: (17.6, 0.0, -13.4))),
+                spot: (near: Place("corrin_hangar"), at: (-5.0, 0.0, 26.5)), radius: 2.5),
+        ],
+    ),
+    "tune": (
+        way: "Rosa works by the ship's panel on the west wall of the hangar at Corrin Ring.",
+        spot: (near: Place("corrin_hangar"), at: (-16.8, 0.0, -8.6), yaw: 60.0),
+        people: [(who: "rosa", spot: (near: Place("corrin_hangar"), at: (-17.0, 0.0, -6.5), yaw: -120.0))],
+        props: [
+            (model: "bench", spot: (near: Place("corrin_hangar"), at: (-19.0, 0.0, -10.0), yaw: 90.0)),
+            (model: "nozzle", spot: (near: Place("corrin_hangar"), at: (-19.0, 0.9, -10.0))),
+        ],
+        tasks: [
+            (text: "Seal the nozzle on Rosa's bench", act: Tool(Patch), spot: (near: Place("corrin_hangar"), at: (-19.0, 1.1, -10.0)), radius: 3.0, seconds: 4.0),
+            (text: "Scan it for cracks", act: Tool(Scan), spot: (near: Place("corrin_hangar"), at: (-19.0, 1.1, -10.0)), radius: 3.0, seconds: 3.0),
+            (text: "Set the balance at the ship's panel", act: Look, spot: (near: Place("corrin_hangar"), at: (-14.3, 1.1, -4.8)), radius: 2.2,
+                found: "Rosa's bench holds a second bell nozzle, cracked halfway round. The tag on it says TOLLIVER, NOT COLLECTED."),
+        ],
+    ),
+    "warn": (
+        way: "Vex is eating at Benno's table, at the back of the hangar at Corrin Ring.",
+        spot: (near: Place("corrin_hangar"), at: (-4.0, 0.0, 26.5), yaw: 150.0),
+        people: [
+            (who: "vex", spot: (near: Place("corrin_hangar"), at: (-5.0, 0.0, 29.6), yaw: 0.0)),
+            (who: "benno", spot: (near: Place("corrin_hangar"), at: (-8.0, 0.0, 30.0), yaw: 0.0)),
+        ],
+    ),
+    "heat": (
+        way: "Take off from Corrin Ring. The heat runs round the outside of the station.",
+        spot: (near: Place("corrin_hangar"), at: (-18.0, 0.0, 26.0), yaw: -30.0),
+        radio: true,
+        tasks: [
+            (text: "Start at gate 1", act: Fly, spot: (near: Body("Corrin Ring"), at: (0.0, 60.0, -1100.0)), radius: 70.0),
+            (text: "Gate 2", act: Fly, spot: (near: Body("Corrin Ring"), at: (550.0, 160.0, -950.0)), radius: 70.0),
+            (text: "Gate 3", act: Fly, spot: (near: Body("Corrin Ring"), at: (950.0, 20.0, -550.0)), radius: 70.0),
+            (text: "Gate 4", act: Fly, spot: (near: Body("Corrin Ring"), at: (1100.0, -120.0, 0.0)), radius: 70.0),
+            (text: "Gate 5", act: Fly, spot: (near: Body("Corrin Ring"), at: (950.0, 20.0, 550.0)), radius: 70.0),
+            (text: "Gate 6", act: Fly, spot: (near: Body("Corrin Ring"), at: (550.0, 160.0, 950.0)), radius: 70.0),
+            (text: "Gate 7", act: Fly, spot: (near: Body("Corrin Ring"), at: (0.0, 60.0, 1100.0)), radius: 70.0),
+            (text: "Gate 8", act: Fly, spot: (near: Body("Corrin Ring"), at: (-550.0, -100.0, 950.0)), radius: 70.0),
+            (text: "Gate 9", act: Fly, spot: (near: Body("Corrin Ring"), at: (-950.0, 20.0, 550.0)), radius: 70.0),
+        ],
+        clock: 180,
+    ),
+    "which": (
+        way: "Three gates to go. Vex is falling away below you.",
+        spot: (near: Place("corrin_hangar"), at: (-18.0, 0.0, 26.0), yaw: -30.0),
+        radio: true,
+        props: [(model: "ship:stray", spot: (near: Body("Corrin Ring"), at: (-1250.0, -260.0, 250.0), yaw: 70.0), tilt: (35.0, 60.0))],
+        tasks: [
+            (text: "Reach gate 10, where the course and Vex's smoke part", act: Fly, spot: (near: Body("Corrin Ring"), at: (-1100.0, -40.0, 100.0)), radius: 90.0),
+        ],
+    ),
+    "rescue": (
+        way: "Vex came down on Hale, in the open yard of the Harrow depot. Plot a course there and land on its pad.",
+        spot: (near: Place("harrow_depot"), at: (-33.0, 0.0, 22.0), yaw: 0.0),
+        heard: 1500.0,
+        people: [
+            (who: "vex", spot: (near: Place("harrow_depot"), at: (-38.0, 0.0, 24.0), yaw: 90.0), how: Lie, until: 1),
+        ],
+        props: [
+            (model: "ship:stray", spot: (near: Place("harrow_depot"), at: (-42.0, 2.0, 34.0), yaw: 40.0), tilt: (12.0, 168.0)),
+            (model: "smoke", spot: (near: Place("harrow_depot"), at: (-44.0, 1.0, 34.0))),
+        ],
+        tasks: [
+            (text: "Cut Vex out of the straps", act: Tool(Cutter), spot: (near: Place("harrow_depot"), at: (-38.0, 0.3, 24.0)), radius: 3.2, seconds: 5.0),
+            (text: "Splint his leg with the medical head", act: Tool(Med), spot: (near: Place("harrow_depot"), at: (-38.0, 0.3, 24.0)), radius: 3.2, seconds: 5.0,
+                found: "The crack in the nozzle runs all the way round now. He flew nine gates on it."),
+            (text: "Help him to your ship and get aboard", act: Aboard, spot: (near: Place("harrow_depot"), at: (-38.0, 0.0, 24.0)), radius: 5.0),
+        ],
+    ),
+    "clinic": (
+        way: "Vex is in the Port Clinic, on the south side of the street at Vantry.",
+        spot: (near: Place("vantry"), at: (69.0, 0.3, 4.4), yaw: 200.0),
+        people: [
+            (who: "samir", spot: (near: Place("vantry"), at: (68.2, 0.3, 7.6), yaw: 100.0)),
+            (who: "vex", spot: (near: Place("vantry"), at: (65.8, 0.9, 4.45), yaw: 90.0), how: Lie),
+        ],
+    ),
+    "debt": (
+        way: "Magda Roake does business behind the junk at False Bottom, a station in Ondra's rings.",
+        spot: (near: Place("false_bottom"), at: (4.2, 0.0, -11.0), yaw: 160.0),
+        people: [(who: "magda", spot: (near: Place("false_bottom"), at: (3.4, 0.0, -8.4), yaw: 90.0))],
+        tasks: [
+            (text: "Fly out to the first black buoy", act: Fly, spot: (near: Place("false_bottom"), at: (0.0, 60.0, -900.0)), radius: 80.0),
+            (text: "Second buoy, no lights", act: Fly, spot: (near: Place("false_bottom"), at: (700.0, 180.0, -1300.0)), radius: 80.0),
+            (text: "Third buoy", act: Fly, spot: (near: Place("false_bottom"), at: (1300.0, -60.0, -700.0)), radius: 80.0),
+            (text: "Fourth buoy", act: Fly, spot: (near: Place("false_bottom"), at: (1200.0, -220.0, 300.0)), radius: 80.0),
+            (text: "Pick up Magda's marker at the far buoy", act: Fly, spot: (near: Place("false_bottom"), at: (300.0, 120.0, 1200.0)), radius: 80.0),
+            (text: "Bring the marker back past the station", act: Fly, spot: (near: Place("false_bottom"), at: (0.0, 60.0, -400.0)), radius: 120.0,
+                found: "Magda's marker: a pilot's ring on a chain, the same as the one she wears."),
+        ],
+        clock: 300,
+    ),
+    "spanner": (
+        way: "Rosa has Vex's ship in pieces at her bench in the hangar at Corrin Ring.",
+        spot: (near: Place("corrin_hangar"), at: (-16.8, 0.0, -8.6), yaw: 60.0),
+        people: [
+            (who: "rosa", spot: (near: Place("corrin_hangar"), at: (-17.0, 0.0, -6.5), yaw: -120.0)),
+            (who: "vex", spot: (near: Place("corrin_hangar"), at: (-19.8, 0.0, -13.0), yaw: 180.0)),
+        ],
+        props: [
+            (model: "bench", spot: (near: Place("corrin_hangar"), at: (-19.0, 0.0, -10.0), yaw: 90.0)),
+            (model: "nozzle", spot: (near: Place("corrin_hangar"), at: (-19.0, 0.9, -10.0))),
+        ],
+        tasks: [
+            (text: "Cut the cracked bell off its collar", act: Tool(Cutter), spot: (near: Place("corrin_hangar"), at: (-19.0, 1.1, -10.0)), radius: 3.0, seconds: 4.0),
+            (text: "Seal the used nozzle in its place", act: Tool(Patch), spot: (near: Place("corrin_hangar"), at: (-19.0, 1.1, -10.0)), radius: 3.0, seconds: 5.0),
+        ],
+    ),
+    "final": (
+        way: "The final runs the same way round Corrin Ring. Take off and find gate 1.",
+        spot: (near: Place("corrin_hangar"), at: (-18.0, 0.0, 26.0), yaw: -30.0),
+        radio: true,
+        tasks: [
+            (text: "Start at gate 1", act: Fly, spot: (near: Body("Corrin Ring"), at: (0.0, 60.0, -1100.0)), radius: 60.0),
+            (text: "Gate 2", act: Fly, spot: (near: Body("Corrin Ring"), at: (550.0, 160.0, -950.0)), radius: 60.0),
+            (text: "Gate 3", act: Fly, spot: (near: Body("Corrin Ring"), at: (950.0, 20.0, -550.0)), radius: 60.0),
+            (text: "Gate 4", act: Fly, spot: (near: Body("Corrin Ring"), at: (1100.0, -120.0, 0.0)), radius: 60.0),
+            (text: "Gate 5", act: Fly, spot: (near: Body("Corrin Ring"), at: (950.0, 20.0, 550.0)), radius: 60.0),
+            (text: "Gate 6", act: Fly, spot: (near: Body("Corrin Ring"), at: (550.0, 160.0, 950.0)), radius: 60.0),
+            (text: "Gate 7", act: Fly, spot: (near: Body("Corrin Ring"), at: (0.0, 60.0, 1100.0)), radius: 60.0),
+            (text: "Gate 8", act: Fly, spot: (near: Body("Corrin Ring"), at: (-550.0, -100.0, 950.0)), radius: 60.0),
+            (text: "Gate 9", act: Fly, spot: (near: Body("Corrin Ring"), at: (-950.0, 20.0, 550.0)), radius: 60.0),
+            (text: "Gate 10", act: Fly, spot: (near: Body("Corrin Ring"), at: (-1100.0, -40.0, 0.0)), radius: 60.0),
+            (text: "The last gate", act: Fly, spot: (near: Body("Corrin Ring"), at: (-950.0, 60.0, -550.0)), radius: 60.0),
+        ],
+        clock: 180,
+    ),
+    "line": (
+        way: "The finish line is just ahead, and so is Vex.",
+        spot: (near: Place("corrin_hangar"), at: (-18.0, 0.0, 26.0), yaw: -30.0),
+        radio: true,
+        props: [(model: "ship:stray", spot: (near: Body("Corrin Ring"), at: (-590.0, 95.0, -905.0), yaw: -60.0), tilt: (0.0, 18.0))],
+        tasks: [
+            (text: "Come up beside Vex, short of the line", act: Fly, spot: (near: Body("Corrin Ring"), at: (-620.0, 80.0, -880.0)), radius: 110.0),
+        ],
+    ),
+}

@@ -138,6 +138,8 @@ pub struct KitCard {
     pub blade: Option<String>,
     pub thrown: Vec<(String, u32)>,
     pub dressings: u32,
+    /// Medical supplies, for a ship's sick bay.
+    pub supplies: u32,
     pub weight_kg: f32,
     pub limit_kg: f32,
 }
@@ -289,6 +291,9 @@ pub enum FightEvent {
     /// Waking in a bed after this many seconds.
     Died { by: Option<EntityId>, wakes_in: f32 },
     Woke { place: String },
+    /// Lying down in a bed: how many can still wake there, and how many it holds. None for a bed
+    /// that never runs out.
+    Bed { place: String, left: Option<(u32, u32)> },
     /// What a locker or counter sells, and what is stored there.
     Shelf { rows: Vec<ShelfRow>, stored: Vec<StoredCard> },
     Record(RecordCard),

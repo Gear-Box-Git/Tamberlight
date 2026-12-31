@@ -23,7 +23,7 @@ func show_marks(marks: Array) -> void:
 	for i in marks.size():
 		var m: Dictionary = marks[i]
 		var ring := _rings[i]
-		var size: float = m["radius"] if m["ship"] else (HOVER if m["hold"] else SMALL)
+		var size: float = m["radius"] if m["ship"] else m.get("size", HOVER if m["hold"] else SMALL)
 		var up: Vector3 = m["up"]
 		var way: Vector3 = m["way"] if m["ship"] else up
 		ring.global_transform = Transform3D(_facing(way).scaled(Vector3.ONE * size), m["position"] + up * float(m["over"]))

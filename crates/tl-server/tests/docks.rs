@@ -55,7 +55,7 @@ fn come(game: &mut World, who: AccountId, name: &str) -> (ItemId, EntityId) {
     let d = dock_target(port, &ShipSpec::tern()).unwrap();
     let s = game.ship_mut(item).unwrap();
     s.pose = Pose { frame: port.pose.frame, pos: d.gate() + d.out * 20.0, rot: d.attitude() };
-    fly(game, 2, PilotInput::default());
+    fly(game, 6, PilotInput::default());
     ask(game, who, Action::HailTower { station }).unwrap();
     (item, game.ship(item).unwrap().0)
 }

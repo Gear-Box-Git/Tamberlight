@@ -21,8 +21,13 @@ fn wait(s: &mut FootState, around: &Around, ticks: u32, input: FootInput) {
     (0..ticks).for_each(|_| step_person(s, &input, around));
 }
 
-/// How far they get in the best direction in two seconds.
+/// How far they get in the best direction in two seconds, with the doors open: small cockpits end
+/// at theirs.
 fn reach(s: &FootState, around: &Around) -> f64 {
+    let ship = &around.ships[0];
+    let doors = cabin(ship.model).unwrap().all_open();
+    let ships = vec![Aboard { doors: &doors, id: ship.id, model: ship.model, pose: ship.pose, vel: ship.vel, air: None }];
+    let around = &Around { world: around.world, doors: around.doors, ships, crates: around.crates.clone(), tick: around.tick };
     let walk = |i: u32| {
         let mut me = *s;
         let yaw = me.last_input_yaw + f64::from(i) * std::f64::consts::FRAC_PI_4;

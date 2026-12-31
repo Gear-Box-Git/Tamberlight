@@ -37,9 +37,18 @@ impl<S: Storage> Game<S> {
     pub(super) fn test_ask(&mut self, who: AccountId, ctx: Ctx, ask: TestAsk) -> Result<(), Refusal> {
         let test = self.test.as_mut().ok_or(Refusal::NotAllowed)?;
         match ask {
-            TestAsk::Go { to, ship } => self.go(who, &to, ship),
+            TestAsk::Go { to, ship } => {
+                self.go(who, &to, ship)?;
+                if let Some(f) = &mut self.fight {
+                    f.clean_slate(who, false);
+                }
+                Ok(())
+            }
             TestAsk::Ship { model } => self.swap_ship(who, ctx, &model),
             TestAsk::Mend => {
+                if let Some(f) = &mut self.fight {
+                    f.clean_slate(who, true);
+                }
                 let id = self.own_ship(who).ok_or(Refusal::Gone)?;
                 let s = self.ships.get_mut(&id).ok_or(Refusal::Gone)?;
                 mend(&mut s.state, &self.specs[&s.model]);
@@ -68,6 +77,13 @@ impl<S: Storage> Game<S> {
                 let ship = self.own_ship(who).map(|id| self.ships[&id].item).ok_or(Refusal::Gone)?;
                 let aboard: Vec<ItemId> = self.jobs.ledger().items_at(&tl_ledger::Place::Ship(ship)).collect();
                 aboard.into_iter().try_for_each(|item| done("test hold", self.jobs.destroy(Ctx::new(TxId(rand::random()), self.now), item)))
+            }
+            TestAsk::Story { story, chapter } => {
+                let at = self.play_story(who, &story, &chapter)?;
+                self.stand_up(who);
+                let me = self.people.get_mut(&who).ok_or(Refusal::Gone)?;
+                (me.foot, me.fell_from) = (standing(&at), None);
+                Ok(())
             }
             TestAsk::Hour(hour) => self.wait_until(who, hour),
             TestAsk::Safe { on } => {

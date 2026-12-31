@@ -17,12 +17,18 @@ const TRADE_REACH := 3.0
 ## From the foot of a ramp or stair, whose door is up out of reach.
 const FOOT_REACH := 2.5
 const LADDER_REACH := 1.6
+## The same for talking to people in stories.
+const TALK_REACH := 3.0
+## Longer words than this do not fit beside a key.
+const LONGEST := 44
 ## Where a crate goes down: this far in front of the feet.
 const PUT_DOWN := 0.9
 ## Corrin's tower, which sends a tow to wrecks that are near no port.
 const CORRIN := 5
 
 var entities: Node3D
+## The people of the stories. Null where there are none.
+var scene: Node3D
 ## Other parts of the game add what can be done near the feet here: functions from the feet to a
 ## list of {"at", "reach", "text", "action"}.
 var more: Array[Callable] = []
@@ -30,6 +36,7 @@ var more: Array[Callable] = []
 ## `why` says in words why the server would refuse it, by refusal.
 var use := {}
 var _me := -1
+var _marks: Array = []
 var _trade := false # shops and trade are switched on here
 ## The ship's combat state, empty while there is none.
 var fight := {}
@@ -43,6 +50,7 @@ func _init(all: Node3D) -> void:
 func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Array:
 	use = {}
 	_me = me.get("id", -1)
+	_marks = me.get("marks", [])
 	_trade = me.get("deals", {}).get("open", false)
 	if me["context"] == "pilot":
 		var seated := [{"action": "leave_seat", "text": "Leave the seat"}]
@@ -57,7 +65,7 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 		if next != null:
 			out.push_front({"action": "gun_next", "text": "Let go of the turret" if next["order"] == null else "Next turret"})
 		return out
-	if CombatRoot.at_station(me.get("combat", {}), me["context"], me["person"]):
+	if UiState.at_station(me.get("combat", {}), me["context"], me["person"]):
 		return _station(me["combat"])
 	if me["person"]["stance"] == "Seated":
 		use = {"text": "Stand up", "action": {"type": "LeaveSeat"}}
@@ -85,7 +93,7 @@ func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 		return {"type": "LeaveSeat"} if pressed.call("leave_seat") else {}
 	if me["context"] == "gunner":
 		return {"type": "LeaveSeat"} if pressed.call("gun_leave") else {}
-	if CombatRoot.at_station(me.get("combat", {}), me["context"], me["person"]):
+	if UiState.at_station(me.get("combat", {}), me["context"], me["person"]):
 		return {"type": "LeaveSeat"} if pressed.call("seat_leave") else {}
 	if _carried(me) >= 0:
 		for strap: bool in [true, false]:
@@ -198,6 +206,14 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			if entities.crates[id] is CargoCrate and entities.crates[id].edge >= CargoCrate.FREIGHT_EDGE:
 				continue # a tonne; dock hands shift those
 			out.append({"at": entities.nodes[id].global_position, "reach": CRATE_REACH, "text": "Pick up the crate", "action": {"type": "PickUp", "item": id}})
+	if ship < 0:
+		for m: Dictionary in _marks:
+			if m.get("act", "") == "Look":
+				var words: String = m["text"]
+				out.append({"at": m["position"], "reach": m["radius"], "text": words if words.length() <= LONGEST else "Look closer", "action": _story("Look")})
+		if scene != null:
+			for p: Dictionary in scene.people():
+				out.append({"at": p["at"], "reach": TALK_REACH, "text": "Talk to " + p["name"], "action": _story({"type": "Talk", "who": p["who"]})})
 	if _trade:
 		for id: int in entities.people:
 			if id != _me:
@@ -223,6 +239,10 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 		"terminal" when _trade and (p["name"].begins_with("term_shop") or p["name"].begins_with("term_port")):
 			return "Buy and sell"
 	return ""
+
+
+static func _story(ask: Variant) -> Dictionary:
+	return {"type": "Story", "value": ask}
 
 
 static func _interact(target: int, point: String) -> Dictionary:

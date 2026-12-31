@@ -25,6 +25,8 @@ func build() -> void:
 		v.add_child(UiKit.button("Test menu", func() -> void: go.emit("test"), "WordButton"))
 	if state.making.get("bases", false):
 		v.add_child(UiKit.button("Your bases", func() -> void: go.emit("bases"), "WordButton"))
+	if state.story.get("open", false):
+		v.add_child(UiKit.button("Stories", func() -> void: go.emit("stories"), "WordButton"))
 	if state.social.get("open", false):
 		v.add_child(UiKit.button("Friends and party", func() -> void: go.emit("people"), "WordButton"))
 	if state.context == "foot":
