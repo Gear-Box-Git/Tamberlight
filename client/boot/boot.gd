@@ -4,6 +4,7 @@ extends Node3D
 ##   -- --smoke          start a world, fly for a moment without a screen, then quit
 ##   -- --preview=NAME   switch on an unfinished feature in worlds started from here, such as outposts
 ##   -- --walkabout      start at home, walk to the ship and into it with real keys, then quit
+##   -- --try-all        start every row of the test menu in a new test world, then quit
 ##   -- --at-home        with --capture, start in the flat instead of the pilot's seat
 ##   -- --capture=PATH   start a world, save one picture, then quit
 ##   -- --outside        start with the view behind the ship
@@ -42,12 +43,15 @@ func _ready() -> void:
 	var join := ""
 	var at_home := false
 	var walkabout := false
+	var try_all := false
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--smoke":
 			smoke = true
 		elif arg == "--walkabout":
 			walkabout = true
 			at_home = true
+		elif arg == "--try-all":
+			try_all = true
 		elif arg == "--at-home":
 			at_home = true
 		elif arg == "--outside":
@@ -110,6 +114,10 @@ func _ready() -> void:
 		Game.play_solo("Pilot")
 	if smoke:
 		_smoke()
+	elif try_all:
+		var good: bool = await TryAll.new().run(self)
+		print("TRY ALL OK" if good else "TRY ALL FAILED")
+		get_tree().quit(0 if good else 1)
 	elif walkabout:
 		await _joined()
 		var good: bool = await Walkabout.new().run(self)
@@ -228,9 +236,8 @@ func _go_aboard(ship: int) -> void:
 
 
 func _use_hands(me: Dictionary) -> void:
-	var arms: PersonHands = entities.hands.get(me["id"])
 	# The slate on the arm is for eyes that can see it. Seated, or from outside, the flat one shows.
-	ui.use_slate(arms.slate if arms and ui.state.context == "foot" and not outside else null)
+	ui.use_slate(entities.slate_of(me["id"]) if ui.state.context == "foot" and not outside else null)
 	var ship: int = Game.ship_of(me["id"])
 	var feet: Vector3 = Game.transform_of(me["id"]).origin
 	var prompts := hands.look(me, ship, feet, camera.global_transform)

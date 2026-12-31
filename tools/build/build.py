@@ -253,6 +253,7 @@ def main():
         licences(out / "licences", g)
         checked([str(out / exe), "--headless", "--", "--smoke"], 120, "SMOKE OK", fresh_player())
         checked([str(out / exe), "--headless", "--", "--walkabout"], 240, "WALKABOUT OK", fresh_player())
+        checked([str(out / exe), "--headless", "--", "--try-all"], 240, "TRY ALL OK", fresh_player())
         log = out / "frame-rate.txt"
         if "Graphics card:" not in log.read_text("utf-8"):
             sys.exit("the frame rate log is empty")
