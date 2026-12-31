@@ -52,6 +52,7 @@ for hand, h in ((1, "r"), (-1, "l")):
 for what in ("plain", "door"):
     pair(f"glass_side_{what}", lambda m, lit: shell.glass_side(m, what))
 shell.leaf(KIT.add("door_leaf", Mesh()))
+shell.shutter(KIT.add("shutter_leaf", Mesh()))
 
 
 def strip(lit, m, x, y, l=3.2, mat="lamp_cool"):
@@ -114,6 +115,24 @@ def brace(m):
 def pole(m):
     """One metre of round tower base, hanging from y=0."""
     m.cyl("wall_panel", 0.42, 1.0, (0, -1, 0), seg=16, color=TAN)
+
+
+@piece()
+def site(m):
+    """What lies on the floor while something is being built: strapped panels on bearers, and two trestles."""
+    for z in (-0.7, 0.7):
+        m.box("steel_dark", (1.3, 0.1, 0.1), (0, 0.05, z), bevel=0)
+    for i in range(5):
+        m.box("wall_panel", (1.2, 0.07, 1.9), (0.02 * (i % 2), 0.14 + 0.08 * i, 0.03 * (i % 3)), color=TAN, bevel=0.01)
+    for z in (-0.55, 0.55):
+        m.box("yellow", (1.26, 0.43, 0.05), (0.01, 0.31, z), bevel=0)
+    m.collide((1.3, 0.52, 1.96), (0.01, 0.26, 0.03))
+    for s in (-1, 1):
+        for z in (-0.6, 0.6):
+            for x in (-0.22, 0.22):
+                m.rod("yellow", (s * 1.5 + x, 0, z), (s * 1.5, 0.9, z), 0.02, seg=6)
+        m.box("steel", (0.09, 0.09, 1.7), (s * 1.5, 0.93, 0), bevel=0.01)
+        m.collide((0.5, 0.95, 1.7), (s * 1.5, 0.48, 0))
 
 
 @piece()
@@ -392,36 +411,95 @@ def deck(m, w, d, mat="grating"):
     m.collide((w, 0.24, d), (0, -0.12, 0))
 
 
+TENT_A = np.radians(np.linspace(0, 90, 13))
+TENT = np.column_stack([2.05 * np.cos(TENT_A) ** 0.7, 2.75 * np.sin(TENT_A) ** 0.8])
+TENT[-1] = (0, 2.75)
+FLAP = 2.2  # how high the eighths that can hold a doorway are cut out
+
+
+def tent_at(deg, y, inner=False):
+    """On the dome, `deg` round from +Z towards +X."""
+    k = 0.96 if inner else 1.0
+    r, t = np.interp(y / k, TENT[:, 1], TENT[:, 0]) * k, math.radians(deg)
+    return np.array([r * math.sin(t), y, r * math.cos(t)])
+
+
+def tent_skin(m, deg, low, high, off=(0, 0, 0)):
+    """An eighth of the dome round `deg`, both sides of it. Closer steps near the crown, where it curves."""
+    for inner, mat, color in ((False, "tent_cloth", 1.0), (True, "cloth", (0.75, 0.55, 0.42))):
+        top = high * (0.96 if inner and high > FLAP else 1.0)
+        h = lambda v: low + (top - low) * (1 - (1 - v) ** (2 if high > FLAP else 1))
+        m.sheet(mat, lambda u, v: tent_at(deg + 45 * ((1 - u if inner else u) - 0.5), h(v), inner) + off, 4, 8, color=color, both=False)
+
+
+def tent_hem(m, deg, off=(0, 0, 0)):
+    edge = ((2.25, -0.05), (2.25, 0.18), (2.05, 0.26))
+    for (r0, y0), (r1, y1) in zip(edge, edge[1:]):
+        m.sheet("cloth", lambda u, v: ry(deg + 45 * (u - 0.5)) @ np.array([0, y0 + (y1 - y0) * v, r0 + (r1 - r0) * v]) + off, 4, 1, color=(0.5, 0.3, 0.2))
+
+
 def tent(m, lit):
-    """Air-filled shelter over a hoop frame, one cell. Its doorways are separate."""
-    a = np.radians(np.linspace(0, 90, 13))
-    pr = np.column_stack([2.05 * np.cos(a) ** 0.7, 2.75 * np.sin(a) ** 0.8])
-    pr[-1] = (0, 2.75)
-    m.lathe("tent_cloth", pr, seg=32, color=1.0)
-    m.lathe("cloth", (pr * 0.96)[::-1], seg=32, color=(0.75, 0.55, 0.42))
+    """Air-filled shelter over a hoop frame, one cell. The eighth on each side is only there above FLAP: a flap or
+    a doorway fills the rest."""
     for k in range(8):
+        tent_skin(m, 45 * k, FLAP if k % 2 == 0 else 0.0, 2.75)
         d = ry(45 * k + 22.5)
-        m.tube("cloth", np.column_stack([pr, 0 * a]) @ d.T, 0.09, seg=6, color=(0.62, 0.36, 0.24), caps=False)
-    m.lathe("cloth", [(2.25, -0.05), (2.25, 0.18), (2.05, 0.26)], seg=32, color=(0.5, 0.3, 0.2))
+        m.tube("cloth", np.column_stack([TENT, 0 * TENT_A]) @ d.T, 0.09, seg=6, color=(0.62, 0.36, 0.24), caps=False)
+        if k % 2:
+            tent_hem(m, 45 * k)
+            m.collide((1.62, 2.2, 0.12), ry(45 * k) @ np.array([0, 1.1, 1.92]), ry(45 * k))
     m.cyl("steel_dark", 2.3, 0.1, (0, -0.1, 0), seg=32)
     lit.sphere("lamp_warm", 0.1, (0, 2.3, 0), seg=10, rings=6)
-    m.box("steel_dark", (0.75, 0.3, 1.9), (-1.05, 0.15, 0), bevel=0.02)
-    m.box("linen", (0.7, 0.12, 1.85), (-1.05, 0.36, 0), bevel=0.05)
-    m.box("blanket_blue", (0.74, 0.06, 1.2), (-1.05, 0.44, 0.3), bevel=0.028)
+    # The bunk stands across a corner, clear of all four doorways.
+    q = ry(45)
+    at = lambda x, y, z=0.0: q @ np.array([x, y, z])
+    m.box("steel_dark", (0.68, 0.3, 1.74), at(-1.3, 0.15), q, bevel=0.02)
+    m.box("linen", (0.63, 0.12, 1.7), at(-1.3, 0.36), q, bevel=0.05)
+    m.box("blanket_blue", (0.67, 0.06, 1.1), at(-1.3, 0.44, 0.28), q, bevel=0.028)
     m.box("yellow", (0.5, 0.4, 0.6), (1.2, 0.2, 0.9), bevel=0.03, color=YEL)
-    m.collide((4.2, 0.2, 4.2), (0, -0.1, 0)).collide((0.8, 0.5, 1.9), (-1.05, 0.25, 0))
+    m.collide((4.2, 0.2, 4.2), (0, -0.1, 0)).collide((0.7, 0.45, 1.74), at(-1.3, 0.23), q)
 
 
 pair("tent", tent)
 
 
-def tent_door(m, lit):
+def tent_shut(m, deg, off=(0, 0, 0)):
+    tent_skin(m, deg, 0.0, FLAP, off)
+    tent_hem(m, deg, off)
+    m.tube("cloth", [tent_at(deg + a, FLAP) * [1.01, 1, 1.01] + off for a in np.linspace(-22.5, 22.5, 7)], 0.035, seg=6, color=(0.62, 0.36, 0.24), caps=False)
+    m.collide((1.62, 2.2, 0.12), ry(deg) @ np.array([0, 1.1, 1.92]) + off, ry(deg))
+
+
+def tent_throat(m, deg, off=(0, 0, 0)):
+    """Cloth from the edge of the hole in the dome to the frame of the doorway."""
+    edge = [(-22.5, y) for y in np.linspace(0, FLAP, 7)] + [(a, FLAP) for a in np.linspace(-22.5, 22.5, 7)[1:-1]] + [(22.5, y) for y in np.linspace(FLAP, 0, 7)]
+    frame = [(-0.73, y) for y in np.linspace(0, 2.3, 7)] + [(x, 2.3) for x in np.linspace(-0.73, 0.73, 7)[1:-1]] + [(0.73, y) for y in np.linspace(2.3, 0, 7)]
+    n = len(edge) - 1
+    q = ry(deg)
+
+    def f(u, v):
+        i = round(u * n)
+        a = tent_at(deg + edge[i][0], edge[i][1])
+        b = q @ np.array([frame[i][0], frame[i][1], 1.85])
+        return a + (b - a) * v + off
+    m.sheet("cloth", f, n, 1, color=(0.62, 0.42, 0.32))
+
+
+def tent_side_door(m, lit):
     shell.door(m, "drum", "x", 1.72, C / 2)
+    tent_throat(m, 90)
 
 
-pair("tent_side_door", tent_door)
-pair("tent_end_door", lambda m, lit: shell.door(m, "drum", "z", -C / 2 + 1.72, 0.0))
-KIT.add("tent_side_plain", Mesh().box("cloth", (0.08, 0.5, 0.7), (1.99, 1.3, 0), rz(8), bevel=0.03, color=(0.85, 0.8, 0.7)))
+def tent_end_door(m, lit):
+    shell.door(m, "drum", "z", -C / 2 + 1.72, 0.0)
+    tent_throat(m, 180, (0, 0, C / 2))
+
+
+pair("tent_side_door", tent_side_door)
+pair("tent_end_door", tent_end_door)
+tent_shut(KIT.add("tent_side_plain", Mesh()), 90)
+KIT.pieces["tent_side_plain"].box("cloth", (0.08, 0.5, 0.7), (1.99, 1.3, 0), rz(8), bevel=0.03, color=(0.85, 0.8, 0.7))
+tent_shut(KIT.add("tent_end_plain", Mesh()), 180, (0, 0, C / 2))
 
 
 def wind_tower(m, lit):
@@ -529,6 +607,37 @@ def generator(m, lit):
 
 
 pair("generator", generator)
+
+
+@piece()
+def gen_stack(m):
+    """One more stack for a generator's roof, with its base at y=0."""
+    m.lathe("steel_dark", [(0.34, 0), (0.34, 0.12), (0.26, 0.12)], seg=16)
+    m.cyl("steel", 0.22, 1.2, seg=16, color=(0.6, 0.45, 0.36))
+    m.lathe("rust", [(0.25, 0), (0.25, 0.16)], (0, 1.05, 0), seg=16)
+
+
+@piece()
+def gas_bottles(m):
+    """A rack of five tall bottles, along X."""
+    for i in range(5):
+        x = (i - 2) * 0.36
+        m.lathe("wall_panel", [(0.15, 0.06), (0.16, 0.1), (0.16, 1.3), (0.07, 1.45), (0.05, 1.55), (0, 1.55)], (x, 0, 0), seg=12, color=BAND)
+    m.box("steel_dark", (1.9, 0.06, 0.44), (0, 0.03, 0), bevel=0)
+    for y in (0.45, 1.05):
+        m.box("yellow", (1.9, 0.07, 0.03), (0, y, -0.19), bevel=0, color=YEL)
+        m.box("yellow", (1.9, 0.07, 0.03), (0, y, 0.19), bevel=0, color=YEL)
+    m.collide((1.9, 1.55, 0.44), (0, 0.78, 0))
+
+
+@piece()
+def tray(m):
+    """What a cabinet stands on where there is only a frame."""
+    m.box("grating", (1.5, 0.04, 1.7), (0, 0.0, 0), bevel=0)
+    for s in (-1, 1):
+        m.box("steel_dark", (1.5, 0.12, 0.06), (0, -0.05, s * 0.85), bevel=0)
+        m.box("steel_dark", (0.06, 0.12, 1.7), (s * 0.75, -0.05, 0), bevel=0)
+    m.collide((1.5, 0.12, 1.7), (0, -0.04, 0))
 
 
 @piece()
@@ -652,11 +761,35 @@ def watch_mast(m, lit):
     for z in (-0.5, 0.5):
         m.box("white_panel", (0.22, 0.2, 0.36), (0, 9.7, z * 1.3), bevel=0.03)
         m.cyl("glass_dark", 0.07, 0.03, (0, 9.7, z * 1.67), rx(90 if z > 0 else -90), seg=12)
+    m.rod("steel_dark", (0, 9.66, -0.7), (0, 9.66, 0.7), 0.03, seg=6)
     lit.sphere("lamp_red", 0.08, (0.35, 11.62, 0.35), seg=8, rings=4)
     m.collide((1.1, 11.5, 1.1), (0, 5.75, 0))
 
 
 pair("watch_mast", watch_mast)
+
+
+@piece()
+def mast_eyes(m):
+    """Four more cameras on arms, lower down a watch mast."""
+    for k in range(4):
+        q = ry(90 * k)
+        at = lambda *p: q @ np.array(p)
+        m.rod("steel_dark", at(0, 6.2, 0), at(0, 6.2, 1.25), 0.03, seg=6)
+        m.rod("steel_dark", at(0, 5.5, 0.3), at(0, 6.2, 1.05), 0.02, seg=5)
+        m.box("white_panel", (0.26, 0.24, 0.42), at(0, 6.34, 1.15), q, bevel=0.03)
+        m.cyl("glass_dark", 0.08, 0.03, at(0, 6.34, 1.36), q @ rx(90), seg=12)
+
+
+@piece()
+def shield_ring(m):
+    """A wide coil on three posts round the foot of a shield mast."""
+    a = np.linspace(0, 2 * np.pi, 33)
+    m.tube("gold_foil", np.column_stack([1.5 * np.cos(a), 0 * a + 2.3, 1.5 * np.sin(a)]), 0.13, seg=8, caps=False)
+    for k in range(3):
+        d = ry(120 * k)
+        m.rod("steel_dark", d @ np.array([1.5, 0, 0]), d @ np.array([1.5, 2.3, 0]), 0.07, seg=8)
+        m.lathe("ceramic_bone", [(0.09, 0), (0.16, 0.05), (0.16, 0.2), (0.09, 0.25)], d @ np.array([1.5, 1.9, 0]), seg=12)
 
 
 @piece()
@@ -755,6 +888,11 @@ def level(n, *items):
     return [{"piece": p, "at": _r(at), "turn": t, "from": n, "to": 9} for p, at, t in items]
 
 
+def bones(*items):
+    """Pieces that are only there while it is being built."""
+    return [{**i, "from": 0, "to": 0} for i in level(1, *items)]
+
+
 def drums(d):
     zs = [(i - (d - 1) / 2) * C for i in range(d)]
     return [(p, (0, 0, z), 0) for z in zs for p in ("drum_floor", "drum_lamp")] + [("saddle", (0, 0, z + s * 1.6), 0) for z in zs for s in (-1, 1)]
@@ -768,7 +906,7 @@ def vaults(d, lamps=True):
 TOP = 3.77
 VTOP = 4.7
 MODULES = {
-    "tent": {"slots": slots("tent", 1, 1, lambda i, s: ("tent_side_plain", "tent_side_door"), lambda s, i: ("", "tent_end_door")),
+    "tent": {"slots": slots("tent", 1, 1, lambda i, s: ("tent_side_plain", "tent_side_door"), lambda s, i: ("tent_end_plain", "tent_end_door")),
              "fixed": level(1, ("tent", (0, 0, 0), 0)), "legs": grid(5, 5, 1.0), "lean": 0.0, "top": -0.1},
     "living": {"slots": slots("drum", 1, 3, lambda i, s: ("drum_side_window", "drum_side_door"), lambda s, i: ("drum_end_window", "drum_end_door")),
                "fixed": level(1, *drums(3), ("in_bunk", (-1.25, 0, 2.5), 0), ("in_galley", (1.35, 0, -2.5), 180), ("in_table", (-1.2, 0, -2.5), 0),
@@ -804,10 +942,11 @@ MODULES = {
     "wind_tower": {"fixed": level(1, ("wind_tower", (0, 0, 0), 0)) + level(2, ("battery", (-1.7, 0, 0), 0)) + level(3, ("battery", (-1.7, 0, 1.4), 0)),
                    "moving": [{"piece": f"wind_rotor_{n}", "at": [0, 15, 0], "from": n, "to": n, "how": "wind"} for n in (1, 2, 3)],
                    "deck": "deck_5", "legs": grid(5, 5, 0.5), "lean": 0.3, "top": -0.2},
-    "sun_field": {"fixed": level(1, ("sun_frame", (0, 0, 0), 0), ("sun_row", (0, 0, 2.4), 0), ("sun_row", (0, 0, -2.6), 0)) + level(2, ("battery", (4.2, 0, -4.2), 0))
-                  + level(3, ("battery", (2.8, 0, -4.2), 90)),
+    "sun_field": {"fixed": level(1, ("sun_frame", (0, 0, 0), 0), ("sun_row", (0, 0, 2.4), 0), ("sun_row", (0, 0, -2.6), 0)) + level(2, ("tray", (4, 0, 0), 0), ("battery", (4, 0.02, 0), 0))
+                  + level(3, ("tray", (-4, 0, 0), 0), ("battery", (-4, 0.02, 0), 180)),
                   "legs": [[x, z] for x in (-4, 0, 4) for z in (-2.6, 2.4)], "lean": 0.0, "top": -0.2},
-    "generator": {"fixed": level(1, ("generator", (0, 0, 0), 0)), "deck": "deck_5", "legs": grid(5, 5, 0.5), "lean": 0.0, "top": -0.2},
+    "generator": {"fixed": level(1, ("generator", (0, 0, 0), 0)) + level(2, ("gen_stack", (0.3, 2.04, -0.9), 0), ("gas_bottles", (0.9, 0, -2.0), 0))
+                  + level(3, ("gen_stack", (1.5, 2.04, -0.9), 0), ("gas_bottles", (0.9, 0, 2.2), 180)), "deck": "deck_5", "legs": grid(5, 5, 0.5), "lean": 0.0, "top": -0.2},
     "water_works": {"fixed": level(1, ("well_head", (-2.6, 0, 0), 0), ("tank", (1.4, 0, 0), 0)) + level(2, ("tank", (3.6, 0, 0), 0)) + level(3, ("aerial", (1.4, 2.3, 0), 0)),
                     "deck": "", "legs": grid(10, 5, 0.5), "lean": 0.0, "top": -0.2},
     "drill": {"fixed": level(1, ("drill", (0, 0, 0), 0), ("hopper", (-3.6, 0, 0), 0)) + level(2, ("tank", (3.8, 0, 2.6), 0)) + level(3, ("battery", (3.9, 0, -2.4), 180), ("battery", (3.9, 0, -3.8), 180)),
@@ -815,12 +954,15 @@ MODULES = {
               "deck": "deck_10", "legs": grid(10, 10, 0.5), "lean": 0.0, "top": -0.2},
     "landing_pad": {"fixed": level(1, ("landing_pad", (0, 0, 0), 0)) + level(2, ("fuel_post", (22, 0, -20), 0)) + level(1, *[("yard_lamp", (x, 0, z), 0) for x in (-24, 24) for z in (-24, 24)]),
                     "legs": [[x, z] for x in (-22.5, -11.2, 0, 11.2, 22.5) for z in (-22.5, -11.2, 0, 11.2, 22.5)], "lean": 0.0, "top": -0.6},
-    "watch_mast": {"fixed": level(1, ("watch_mast", (0, 0, 0), 0)) + level(3, ("battery", (-1.0, 0, 1.2), 0)),
+    "watch_mast": {"fixed": level(1, ("watch_mast", (0, 0, 0), 0)) + level(2, ("mast_eyes", (0, 0, 0), 0)) + level(3, ("battery", (-1.0, 0, 1.2), 0)),
                    "moving": [{"piece": "radar_dish", "at": [0, 11.5, 0], "from": 1, "to": 9, "how": "turn"}], "deck": "deck_5", "legs": grid(5, 5, 0.5), "lean": 0.0, "top": -0.2},
     "gun_post": {"fixed": level(1, ("gun_post", (0, 0, 0), 0)), "moving": [{"piece": f"gun_head_{n}", "at": [0, 2.9, 0], "from": n, "to": n, "how": "aim"} for n in (1, 2, 3)],
                  "deck": "deck_5", "legs": grid(5, 5, 0.5), "lean": 0.0, "top": -0.2},
-    "shield": {"fixed": level(1, ("shield", (0, 0, 0), 0)) + level(3, ("battery", (-1.9, 0, 1.9), 45)), "deck": "deck_5", "legs": grid(5, 5, 0.5), "lean": 0.0, "top": -0.2},
+    "shield": {"fixed": level(1, ("shield", (0, 0, 0), 0)) + level(2, ("shield_ring", (0, 0, 0), 0)) + level(3, ("battery", (-1.9, 0, 1.9), 45)), "deck": "deck_5", "legs": grid(5, 5, 0.5), "lean": 0.0, "top": -0.2},
 }
+MODULES["sun_field"]["fixed"] += bones(("deck_5", (0, 0, 0), 0))
+MODULES["tent"]["fixed"] += bones(("deck_5", (0, 0, 0), 0))
+MODULES["landing_pad"]["fixed"] += bones(*[("deck_10", (x, 0, z), 0) for x in (-18, 0, 18) for z in (-18, 0, 18)], ("site", (18, 0, 18), 20), ("site", (-18, 0, -18), 70))
 MODULES["water_works"]["fixed"] += level(1, ("deck_5", (-2.5, 0, 0), 0), ("deck_5", (2.5, 0, 0), 0))
 
 
@@ -841,7 +983,7 @@ def layout():
     assert set(rules) == set(MODULES), set(rules) ^ set(MODULES)
     out = {}
     for key, m in MODULES.items():
-        fixed = list(m["fixed"]) + (level(1, (m["deck"], (0, 0, 0), 0)) if m.get("deck") else [])
+        fixed = list(m["fixed"]) + bones(("site", (0, 0, 0), 0)) + (level(1, (m["deck"], (0, 0, 0), 0)) if m.get("deck") else [])
         out[key] = {**rules[key], "fixed": fixed, "slots": m.get("slots", []), "moving": m.get("moving", []),
                     "legs": m["legs"], "lean": m["lean"], "top": m["top"], "ramp": m.get("ramp")}
     return out

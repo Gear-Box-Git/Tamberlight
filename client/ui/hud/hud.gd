@@ -33,6 +33,7 @@ var trip: UiTripPanel
 var party: UiPartyList
 var hints: UiHintList
 var chat: UiChatBox
+var tips: UiTips
 var net: Label
 
 var _vignette: ColorRect
@@ -78,8 +79,9 @@ func _ready() -> void:
 	party = UiPartyList.make()
 	warnings = UiWarnings.make(state)
 	chat = UiChatBox.make(link)
+	tips = UiTips.make(controls)
 	net = UiKit.label("", "HudSmall")
-	for w in [speech, party, warnings, chat, net]:
+	for w in [speech, party, warnings, chat, tips, net]:
 		add_child(w)
 	chat.opened.connect(_chat_changed)
 	UiSettings.shared().changed.connect(_setting)
@@ -120,6 +122,7 @@ func refresh(dt: float) -> void:
 	hints.show_state(state)
 	party.show_state(state, not quiet)
 	warnings.show_state(state, quiet)
+	tips.tick(state, not quiet and not chat.visible and not state.retrying, dt)
 	speed.put(UiReadout.speed_of(state) if air else [])
 	height.put(UiReadout.height_of(state) if air else [], UiReadout.air_facts(state))
 	var s := UiReadout.speed_of(state) if flying and not air else []
@@ -174,7 +177,7 @@ func _layout(_air: bool) -> void:
 	speech.position = Vector2(side, TOP + 2)
 	speech.fit((left_mid if speed_h > 0.0 else h * 0.5) - GAP - TOP)
 	speech.size.y = 0
-	var party_top := left_mid + speed_h + GAP if speed_h > 0.0 else maxf(h * 0.5, speech.position.y + speech.size.y + GAP)
+	var party_top := maxf(left_mid + speed_h + GAP if speed_h > 0.0 else h * 0.5, speech.position.y + speech.size.y + GAP)
 	party.fit(status_top - GAP - party_top)
 	var party_size := party.get_combined_minimum_size()
 	_put(party, Vector2(side, status_top - GAP - party_size.y), party_size)
@@ -182,7 +185,7 @@ func _layout(_air: bool) -> void:
 	speech.over_menu = quiet
 	if quiet:
 		# A menu is up. Its title is top left, so speech moves to the bottom middle.
-		speech.size.x = minf(640.0, w - 2.0 * side)
+		speech.size.x = minf(640.0, w - 2.0 * (UiStyle.MARGIN + party_size.x + GAP))
 		speech.fit(150.0 * scale_now)
 		speech.size.y = 0
 		speech.position = Vector2((w - speech.size.x) / 2.0, h - 60.0 - speech.get_combined_minimum_size().y)
@@ -197,7 +200,7 @@ func _layout(_air: bool) -> void:
 	objective.fit((h * 0.48 if not height.visible else h * 0.5 - 30.0) - TOP)
 	objective.size = Vector2(obj_w, 0)
 	var obj_end := TOP + objective.get_combined_minimum_size().y if objective.visible else TOP
-	hints.fit(floor_y - obj_end - GAP * 2.0 - height_size.y)
+	hints.fit(floor_y - obj_end - GAP * 2.0 - height_size.y, w * 0.27)
 	var hint_size := hints.get_combined_minimum_size()
 	_put(hints, Vector2(right - hint_size.x, floor_y - hint_size.y), hint_size)
 	if height.visible:
@@ -213,11 +216,17 @@ func _layout(_air: bool) -> void:
 		_put(space_speed, Vector2((w - ss.x) / 2.0, y), ss)
 		y -= GAP
 	if trip.visible and not quiet:
+		var corner := maxf(status_size.x, party_size.x)
+		trip.fit(w - 2.0 * (side + corner + GAP))
 		var ts := trip.get_combined_minimum_size()
 		ts.x = maxf(ts.x, 340.0)
 		if ts.x > room:
 			# Too wide to sit between the corners, so stand on top of them.
 			y = minf(y, minf(status_top, floor_y - hint_size.y) - GAP)
+			if y - ts.y < speech.position.y + speech.get_combined_minimum_size().y + GAP:
+				trip.fit(w - 2.0 * (side + maxf(corner, speech.size.x) + GAP))
+				ts = trip.get_combined_minimum_size()
+				ts.x = maxf(ts.x, 340.0)
 		y -= ts.y
 		_put(trip, Vector2((w - ts.x) / 2.0, y), ts)
 		y -= GAP
@@ -225,9 +234,26 @@ func _layout(_air: bool) -> void:
 		var cs := chat.get_combined_minimum_size()
 		cs.x = 520.0
 		y = minf(y, minf(status_top, floor_y - hint_size.y) - GAP) - cs.y
+		if y < maxf(speech.position.y + speech.get_combined_minimum_size().y, obj_end) + GAP:
+			cs.x = minf(cs.x, w - 2.0 * (side + maxf(speech.size.x, obj_w) + GAP)) # up between the corners
 		_put(chat, Vector2((w - cs.x) / 2.0, y), cs)
-	var alert := warnings.get_combined_minimum_size()
+	if tips.visible:
+		tips.fit(minf(room, 560.0))
+		var tip := tips.get_combined_minimum_size()
+		if state.context == "foot" and not state.fight.is_empty():
+			y = minf(y, h - 146.0) # the rounds left and the mine's count stand below (FightHud)
+		if y - tip.y < h * 0.5 or tip.x > room:
+			tips.visible = false # no space for it now
+		else:
+			y -= tip.y
+			_put(tips, Vector2((w - tip.x) / 2.0, y), tip)
+			y -= GAP
 	var alert_y := 44.0 + 34.0 + UiStyle.px(17) * 1.15
+	var corners := maxf(speech.size.x if not quiet else 0.0, obj_w if objective.visible and not quiet else 0.0)
+	var alert_w := w - 2.0 * (side + corners + GAP)
+	var low := y if (w + alert_w) / 2.0 < right - hint_size.x else minf(y, floor_y - hint_size.y)
+	warnings.fit(alert_w, low - alert_y - GAP)
+	var alert := warnings.get_combined_minimum_size()
 	_put(warnings, Vector2((w - alert.x) / 2.0, alert_y), alert)
 
 	var inner_l := side + 330.0
@@ -239,7 +265,7 @@ func _layout(_air: bool) -> void:
 ## Screen places of every block now showing. Used to keep labels off them, and by the tests.
 func blocks() -> Array[Rect2]:
 	var out: Array[Rect2] = []
-	for b: Control in [compass, objective, speech, status, speed, height, space_speed, trip, hints, party, warnings, chat]:
+	for b: Control in [compass, objective, speech, status, speed, height, space_speed, trip, hints, party, warnings, chat, tips]:
 		if b.is_visible_in_tree() and b.size.x > 1 and b.size.y > 1 and b.get_combined_minimum_size().y > 1:
 			out.append(Rect2(b.position, b.size))
 	return out

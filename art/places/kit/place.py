@@ -34,14 +34,15 @@ def _r(v, n=4):
 
 
 class Kit:
-    """A named set of pieces saved in one .glb: `far` is the distance at which a piece is no longer drawn."""
+    """A named set of pieces saved in one .glb: `far` is the distance at which a piece is no longer drawn. `how` may also hold
+    `near`, the distance from which it is drawn, and `shadow`: False for none, "only" for a piece that is never seen itself."""
 
     def __init__(self, name):
-        self.name, self.pieces, self.far = name, {}, {}
+        self.name, self.pieces, self.far, self.how = name, {}, {}, {}
 
-    def add(self, name, mesh, far=0.0):
+    def add(self, name, mesh, far=0.0, **how):
         assert name not in self.pieces, name
-        self.pieces[name], self.far[name] = mesh, far
+        self.pieces[name], self.far[name], self.how[name] = mesh, far, how
         return mesh
 
     def piece(self, name=None, far=0.0):
@@ -83,12 +84,12 @@ class Place:
                 self.colliders.append((r @ (np.asarray(c) * s) + at, np.asarray(h) * s, r @ q, None))
         return self
 
-    def own_mesh(self, name, mesh, group="", solid=True, far=0.0, shadow=True, indoors=False):
+    def own_mesh(self, name, mesh, group="", solid=True, far=0.0, shadow=True, indoors=False, near=0.0):
         """A one-off model already in place coordinates. `far` hides it beyond that distance.
-        Turn `shadow` off for busy small things, which would otherwise be drawn up to five times.
+        Turn `shadow` off for busy small things, which would otherwise be drawn up to five times. `near` and "only" are as in Kit.
         `indoors` marks walls that reach out past their room, so the planet's glow, which has no shadow, stays off them."""
-        if far or not shadow or indoors:
-            self.how[name] = {"far": far, "shadow": shadow, "indoors": indoors}
+        if far or near or shadow is not True or indoors:
+            self.how[name] = {"far": far, "shadow": shadow, "indoors": indoors} | ({"near": near} if near else {})
         assert name not in self.own, name
         self.own[name], self.parent[name] = mesh, group
         if solid:
@@ -169,7 +170,7 @@ class Place:
             glb.write(f"{out}/{self.name}.glb", self.own)
         inst = []
         for (kit, piece, group), items in self.inst.items():
-            inst.append({"kit": kit, "piece": piece, "group": group, "far": self._find(piece)[0].far[piece],
+            inst.append({"kit": kit, "piece": piece, "group": group, "far": self._find(piece)[0].far[piece], **self._find(piece)[0].how[piece],
                          "xf": [_r(np.column_stack([b, a]).T) for b, a, _ in items],
                          "tint": [_tint(t) for *_, t in items] if any(t is not None for *_, t in items) else []})
         doc = {"name": self.name, "own": bool(self.own), "instances": inst, "groups": {n: g for n, g in self.parent.items() if g},

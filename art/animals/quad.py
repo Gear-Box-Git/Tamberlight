@@ -3,6 +3,13 @@ import math
 from kit import *
 
 
+def muscle(c, bone, a, b, at, length, thick, k):
+    """A swelling along the bone from a to b, its middle at the given share of the way."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    f = frame(b - a, (1, 0, 0))
+    c.blob(bone, a + (b - a) * at, (length, thick[0], thick[1]), k, f)
+
+
 def stand(c, p, drop=0.0, targets=None, pads=None, cannons=None):
     """Plant all four feet at home (or at given offsets)."""
     worst = 0

@@ -351,4 +351,178 @@
             (goal: Do(Scoop, "clean_air", 1000), title: "Scoop 1000 kg of air", hint: "Hold still for twelve seconds at each marker. Come in slowly, because stopping takes longer up here."),
         ],
     ),
+
+    // Medical rescue
+
+    "medical_too_much_sun": (
+        title: "Too much sun",
+        summary: "Four port workers have been out on the hot concrete since dawn and one has started singing. Check them all and cool them down.",
+        work: MedicalRescue, grade: Beginner, trial: true,
+        client: "vantry.clinic", danger: Low, from: "vantry.pad", to: "vantry.pad", pay: 750,
+        setup: [(tag: "hot_worker", what: "person_with_heatstroke", at: "vantry.pad", count: 4)],
+        steps: [
+            (goal: Do(Scan, "hot_worker", 4), title: "Check 4 workers", hint: "Hold the scanner on each of them. They will all say they are fine."),
+            (goal: Do(Treat, "hot_worker", 4), title: "Treat all 4", hint: "Change to the medical head and stay with each one until the colour comes back."),
+        ],
+    ),
+    "medical_fall_on_pad_four": (
+        title: "A fall on pad four",
+        summary: "Someone has come off a ladder at the far pad. Get there on foot, stop the bleeding and help them back to the clinic.",
+        work: MedicalRescue, grade: Skilled, trial: true,
+        client: "vantry.clinic", danger: Medium, from: "vantry.pad", to: "vantry.clinic", pay: 1400, after: "medical_too_much_sun",
+        due_minutes: 8, late_loses: 40,
+        setup: [(tag: "fallen_worker", what: "person_bleeding_leg", at: "vantry.pad")],
+        steps: [
+            (goal: Do(Reach, "fallen_worker", 1), title: "Run to pad four", hint: "It is the pad furthest along the canyon. Go straight past pad two."),
+            (goal: Do(Treat, "fallen_worker", 1), title: "Stop the bleeding", hint: "Hold the medical head on the leg for eight seconds and do not let go."),
+            (goal: Do(Drop, "fallen_worker", 1), title: "Lead them to a clinic bed", hint: "They can lean on you now. The clinic door is on the street."),
+        ],
+    ),
+
+    // Passengers
+
+    "passengers_the_late_shift": (
+        title: "The late shift",
+        summary: "Three dock hands missed the last boat back to Corrin Ring. They are tired, polite and very ready to go home.",
+        work: Passengers, grade: Beginner, trial: true, ships: ["tern"],
+        client: "hiring_hall", danger: Low, from: "vantry.pad", to: "corrin.freight", pay: 1300, after: "first_delivery",
+        setup: [(tag: "dock_hand", what: "person_waiting", at: "vantry.pad", count: 3)],
+        steps: [
+            (goal: Do(Board, "dock_hand", 3), title: "Call 3 dock hands aboard", hint: "Land at Vantry first. Then walk up to each of them by the port office."),
+            (goal: Clearance("vantry"), title: "Call the tower", hint: "Ask for permission to leave once everyone is in."),
+            (goal: Leave("vantry"), title: "Leave Vantry", hint: "Lift off gently. Somebody is already asleep."),
+            (goal: Burn, title: "Start the long burn", hint: "Line up with the marker, open the heat panels, then go."),
+            (goal: Do(Drop, "dock_hand", 3), title: "Set them down at Corrin", hint: "Land in the hangar and open up. They know the way from there."),
+        ],
+    ),
+    "passengers_first_time_down": (
+        title: "First time down",
+        summary: "Two people born on Corrin Ring have never stood on a planet. Fly them to Vantry and show them the street.",
+        work: Passengers, grade: Skilled, trial: true, ships: ["tern"],
+        client: "tea_house", danger: Low, from: "corrin.freight", to: "vantry.pad", pay: 1900, after: "passengers_the_late_shift",
+        setup: [(tag: "ring_born", what: "person_waiting", at: "corrin.freight", count: 2)],
+        steps: [
+            (goal: Do(Board, "ring_born", 2), title: "Wait while 2 people come aboard", hint: "Keep the ship on its pad at Corrin. They are bringing far too much luggage."),
+            (goal: Leave("corrin"), title: "Leave Corrin", hint: "Call the tower, then lift off."),
+            (goal: Burn, title: "Start the long burn", hint: "Line up with the marker, open the heat panels, then go."),
+            (goal: Air("oru"), title: "Come down through the air", hint: "Close the heat panels and tell them that the shaking is normal."),
+            (goal: Land("vantry"), title: "Land at Vantry", hint: "Call the tower for a pad and put the gear down."),
+            (goal: Do(Drop, "ring_born", 2), title: "Walk them to the street", hint: "Go to the marker outside the clinic. They will follow you and stare at the sky."),
+        ],
+    ),
+
+    // Investigation. Who might have done it is in cases.ron.
+
+    "investigation_the_missing_lamps": (
+        title: "The missing lamps",
+        summary: "A box of new pad lamps was emptied overnight. Four people were on shift, and one of them has very bright windows.",
+        work: Investigation, grade: Beginner, trial: true,
+        client: "harbour_board", danger: None, from: "vantry.pad", to: "vantry.pad", pay: 1100, after: "surveying_dark_lamps",
+        setup: [
+            (tag: "clue", what: "lamp_box_scene", at: "vantry.pad", count: 3),
+            (tag: "statement", what: "suspect_statement", at: "vantry.pad", count: 4),
+            (tag: "culprit", what: "suspect_loader", at: "vantry.pad"),
+            (tag: "innocent", what: "suspect_loader", at: "vantry.pad", count: 3),
+        ],
+        mishaps: [(when: Accuse, what: "innocent", loses: 50, warning: "Naming the wrong person costs you half of the pay each time.")],
+        steps: [
+            (goal: Do(Scan, "clue", 3), title: "Scan 3 clues", hint: "Hold the scanner on each spot. What you find is written on your job card."),
+            (goal: Do(Compare, "statement", 4), title: "Question 4 people", hint: "Scan each of the four. They will tell you more than they mean to."),
+            (goal: Do(Accuse, "culprit", 1), title: "Name who did it", hint: "Hold the scanner for five seconds on the one person whom every clue fits."),
+        ],
+    ),
+    "investigation_who_cut_the_cable": (
+        title: "Who cut the cable?",
+        summary: "Someone cut the tower cable last night and the whole port went quiet. Five people were near the fence and nobody saw a thing.",
+        work: Investigation, grade: Skilled, trial: true,
+        client: "harbour_board", danger: None, from: "vantry.pad", to: "vantry.pad", pay: 2100, after: "investigation_the_missing_lamps",
+        setup: [
+            (tag: "clue", what: "cut_cable_scene", at: "vantry.pad", count: 4),
+            (tag: "statement", what: "suspect_statement", at: "vantry.pad", count: 5),
+            (tag: "culprit", what: "suspect_loader", at: "vantry.pad"),
+            (tag: "innocent", what: "suspect_loader", at: "vantry.pad", count: 4),
+        ],
+        mishaps: [(when: Accuse, what: "innocent", loses: 40, warning: "Naming the wrong person costs you two fifths of the pay each time.")],
+        steps: [
+            (goal: Do(Scan, "clue", 4), title: "Scan 4 clues", hint: "Start by the fence at the end of the street and work back to the pads."),
+            (goal: Do(Compare, "statement", 5), title: "Question 5 people", hint: "Scan each of the five. Listen for the cough and the whistling."),
+            (goal: Do(Accuse, "culprit", 1), title: "Name who did it", hint: "Check all four clues first. Then hold the scanner on that person for five seconds."),
+        ],
+    ),
+
+    // Salvage
+
+    "salvage_old_power_carts": (
+        title: "Two dead power carts",
+        summary: "Two old power carts by the pads will never start again, but the circuits inside are fine. A shop on the Ring wants them.",
+        work: Salvage, grade: Beginner, trial: true, ships: ["tern"],
+        client: "harbour_board", danger: Low, good: "salvaged_circuits", crates: 2, crates_at_step: 2,
+        from: "vantry.pad", to: "corrin.freight", pay: 1700, damage_loses: 50, after: "repair_four_leaks",
+        setup: [(tag: "cart", what: "dead_power_cart", at: "vantry.pad", count: 2), (tag: "panel", what: "cart_panel", at: "vantry.pad", count: 4)],
+        steps: [
+            (goal: Do(Isolate, "cart", 2), title: "Make 2 carts safe", hint: "Hold the patch head on each cart until the last charge is gone."),
+            (goal: Do(Cut, "panel", 4), title: "Cut out 4 panels", hint: "Change to the cutter. There are two panels in each cart."),
+            (goal: Load, title: "Load 2 crates", hint: "The pieces are packed and waiting by pad one. Carry them aboard and strap them down."),
+            (goal: Leave("vantry"), title: "Leave Vantry", hint: "Call the tower, then lift off."),
+            (goal: Burn, title: "Start the long burn", hint: "Line up with the marker, open the heat panels, then go."),
+            (goal: Land("corrin"), title: "Land at Corrin", hint: "Call the tower for a pad and put the gear down softly. Circuits crack."),
+            (goal: Deliver, title: "Hand over the circuits", hint: "Carry both crates to the freight lift and put them down."),
+        ],
+    ),
+    "salvage_two_fuel_wagons": (
+        title: "Two worn out fuel wagons",
+        summary: "The fuel wagons on pads two and three leak and have to go. Cut them up and take four tonnes of good steel to the Ring.",
+        work: Salvage, grade: Skilled, trial: true, ships: ["tern"],
+        client: "harbour_board", danger: Medium, good: "scrap_tonne", crates: 4, crates_at_step: 2,
+        from: "vantry.pad", to: "corrin.freight", pay: 2700, damage_loses: 50, after: "salvage_old_power_carts",
+        setup: [(tag: "wagon", what: "worn_fuel_wagon", at: "vantry.pad", count: 2), (tag: "seam", what: "wagon_seam", at: "vantry.pad", count: 6)],
+        steps: [
+            (goal: Do(Scan, "wagon", 2), title: "Check 2 wagons for fuel", hint: "Never cut a tank before you have scanned it. One wagon is on each of the end pads."),
+            (goal: Do(Cut, "seam", 6), title: "Cut 6 seams", hint: "Hold the cutter on each mark for six seconds. Follow the sparks."),
+            (goal: Load, title: "Have 4 tonnes loaded", hint: "Open the shop from the job board, choose Job cargo and have it loaded."),
+            (goal: Leave("vantry"), title: "Leave Vantry", hint: "The ship is heavy now. Give the engines time to lift her."),
+            (goal: Burn, title: "Start the long burn", hint: "Line up with the marker, open the heat panels, then go."),
+            (goal: Land("corrin"), title: "Land at Corrin", hint: "Slow down early. Four tonnes take longer to stop."),
+            (goal: Deliver, title: "Hand over the scrap", hint: "Open the shop, choose Job cargo and have it unloaded."),
+        ],
+    ),
+
+    // Smuggling
+
+    "smuggling_spirits_up_the_canyon": (
+        title: "Spirits for a quiet party",
+        summary: "Two crates of spirits need to reach Vantry without a stamp. The watchtower cannot see into the canyon, so come in that way.",
+        work: Smuggling, grade: Skilled, trial: true, illegal: true, ships: ["tern"],
+        client: "ice_bar", danger: Medium, good: "spirits", crates: 2, from: "corrin.freight", to: "vantry.pad",
+        pay: 2900, damage_loses: 60, after: "racing_down_the_canyon",
+        setup: [(tag: "watchtower", what: "watchtower_lookout", at: "vantry.pad")],
+        mishaps: [(when: Seen, what: "watchtower", loses: 20, warning: "Each time you climb above the town on the way in, a bribe costs you a fifth of the pay.")],
+        steps: [
+            (goal: Load, title: "Load 2 crates", hint: "They are marked as lamp oil. Carry them aboard yourself and say nothing."),
+            (goal: Clearance("corrin"), title: "Call the tower", hint: "Ask for permission to leave, as you always would."),
+            (goal: Leave("corrin"), title: "Leave Corrin", hint: "Fly slowly. An ordinary flight is the best disguise."),
+            (goal: Burn, title: "Start the long burn", hint: "Line up with the marker, open the heat panels, then go."),
+            (goal: Air("oru"), title: "Come down through the air", hint: "Close the heat panels and head for the far end of the canyon."),
+            (goal: Do(SlipPast, "watchtower", 7), title: "Fly 7 gates up the canyon", hint: "Once you are in, stay lower than the town. Slow down for the bends."),
+            (goal: Land("vantry"), title: "Land at Vantry", hint: "Call the tower for a pad. Sound bored."),
+            (goal: Deliver, title: "Hand over the spirits", hint: "Set both crates down on the landing pad. Somebody will fetch them."),
+        ],
+    ),
+    "smuggling_plain_boxes_out_of_town": (
+        title: "Three plain boxes",
+        summary: "Three boxes with no label must leave Vantry unseen. Nobody will tell you what is in them, and you did not ask.",
+        work: Smuggling, grade: Expert, trial: true, illegal: true, ships: ["tern"],
+        client: "ice_bar", danger: High, good: "unlabelled_box", crates: 3, from: "vantry.pad", to: "corrin.freight",
+        pay: 3600, damage_loses: 60, after: "smuggling_spirits_up_the_canyon",
+        setup: [(tag: "watchtower", what: "watchtower_lookout", at: "vantry.pad")],
+        mishaps: [(when: Seen, what: "watchtower", loses: 25, warning: "Each time you climb above the town before the last gate, it costs you a quarter of the pay.")],
+        steps: [
+            (goal: Load, title: "Load 3 boxes", hint: "Carry them aboard yourself. Do not shake them."),
+            (goal: Leave("vantry"), title: "Leave Vantry", hint: "Call the tower, lift off and drop into the canyon."),
+            (goal: Do(SlipPast, "watchtower", 7), title: "Fly 7 gates down the canyon", hint: "From the first gate to the last, stay lower than the town."),
+            (goal: Burn, title: "Start the long burn", hint: "Climb out, line up with the marker, open the heat panels, then go."),
+            (goal: Land("corrin"), title: "Land at Corrin", hint: "Call the tower for a pad and put the gear down."),
+            (goal: Deliver, title: "Hand over the boxes", hint: "Carry them to the freight lift and put them down."),
+        ],
+    ),
 }

@@ -218,6 +218,9 @@ pub struct GunSpec {
     pub far: f64,
     /// Seconds for a whole reload, or for each round into a tube.
     pub reload: f64,
+    /// How much its own sight magnifies, used until another sight is fitted.
+    #[serde(default = "one")]
+    pub zoom: f64,
     pub heat: f64,
     pub price: i64,
 }

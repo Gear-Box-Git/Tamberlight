@@ -29,6 +29,8 @@ pub struct Track {
     pub throttle: f64,
     pub panels: f64,
     pub skin_temp: f64,
+    /// Seconds of dark left after a Wick crossing.
+    pub dark: f64,
     /// Too near a port to fire or be fired on.
     pub held: bool,
     /// On a long burn: too fast to fight.

@@ -6,7 +6,9 @@ class FakeGame:
 	signal event(e: Dictionary)
 	var sent: Array = []
 	var now := {}
-	func request(a: Variant) -> void: sent.append(a)
+	func request(a: Variant) -> int:
+		sent.append(a)
+		return sent.size()
 	func local_state() -> Dictionary: return now
 	func ship_of(_id: int) -> int: return 3
 	func trips() -> Dictionary: return {"oru": {"trip_min": 3.6, "fuel": 0.2}, "sill": {"blocked": true, "wick": {"cost": 30.0, "trouble": ""}}}
@@ -26,6 +28,18 @@ func test_words() -> void:
 	same(UiWords.speed(12500), ["12.5", "km/s"], "fast")
 	same(UiWords.tower(7, {"type": "Cleared", "pad": 13}), "You're clear for pad 14. Follow the lights, and mind the wind.", "Vantry")
 	same(UiWords.tower(5, {"Queue": {"place": 3}}), "All pads are full. You are number 3 in the queue. Please hold where you are.", "Corrin")
+
+
+func test_docking_is_not_landing() -> void:
+	var l := _link()
+	l.state.context = "pilot"
+	var c := UiControls.new()
+	var dock := {"station": "Picket 9", "pad": 0, "state": "cleared", "distance": 80.0, "dock": true, "leaving": false}
+	l.state.landing = l._landing(dock)
+	same(UiFlightHints.of(l.state, c)[0]["text"], "Dock for me", "coming in, though near")
+	dock["leaving"] = true
+	l.state.landing = l._landing(dock)
+	same(UiFlightHints.of(l.state, c)[0]["text"], "Push away", "going out")
 
 
 func test_tower_words_match_the_voices() -> void:
@@ -236,4 +250,62 @@ func test_chat_is_trimmed() -> void:
 	l.say("   ")
 	l.say(" hi ")
 	same(l.game.sent, [{"type": "Say", "channel": "Nearby", "text": "hi"}], "only real text is sent")
+	l.free()
+
+
+func test_a_lost_job_and_a_refused_course_say_why() -> void:
+	var l := _link()
+	var said := []
+	l.state.notice.connect(func(t: String, _k: String) -> void: said.append(t))
+	var held := func(ids: Array) -> void:
+		l.game.now = {"connected": true, "context": "pilot", "jobs": ids.map(func(i: int) -> Dictionary: return {"id": i, "title": "Job %d" % i})}
+		l.pull()
+	held.call([5, 6, 7])
+	l.request({"type": "AbandonJob", "job": 6})
+	l.on_event({"type": "JobChanged", "job": 7, "stage": 9, "done": true})
+	l.on_event({"type": "Jobs", "offers": [], "active": []})
+	same(said, ["Job finished", "Job over without pay: Job 5"], "only the one nobody ended")
+	l._courses = {1: "set_course", 2: "set_crossing"}
+	l._on_reply(1, "NotAllowed")
+	l._on_reply(2, "NotAllowed")
+	l._on_reply(3, "NotAllowed")
+	same(said.slice(2), [UiWords.COURSE["set_course"]["NotAllowed"], "Not enough lampglass to get there", UiWords.REFUSALS["NotAllowed"]], "each in its own words")
+	said.clear()
+	l._why = {4: UiWords.BACK}
+	l._on_reply(4, "Busy")
+	l.on_event({"type": "Back", "value": {"type": "Wait", "seconds": 10}})
+	l.on_event({"type": "Back", "value": "Stopped"})
+	l.on_event({"type": "Back", "value": {"type": "Done", "fee": 0}})
+	l.on_event({"type": "Back", "value": {"type": "Done", "fee": 150}})
+	same(said, [UiWords.BACK["Busy"], "Stand still for 10 seconds and you will be brought back",
+		"You moved or were disturbed, so you were not brought back", "You are back",
+		"You were too far out, so you were fetched home. It cost 150 credits"], "being brought back")
+	l.free()
+
+
+func test_a_landing_fine_and_a_full_tank_say_so() -> void:
+	var l := _link()
+	var said := []
+	l.state.notice.connect(func(t: String, _k: String) -> void: said.append(t))
+	var rules := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../data/jobs/new_player.ron"))
+	check(rules.contains("landing_fine: %d," % UiGameLink.LANDING_FINE), "the same fine as the server takes")
+	l.state.context = "pilot"
+	l.on_event({"type": "Paid", "amount": -250, "balance": 750})
+	l.on_event({"type": "Paid", "amount": -30, "balance": 720})
+	check(said[0].contains("fine for landing without asking"), "the fine is named")
+	same(said[1], "30 credits taken", "other costs as before")
+	l.state.context = "foot"
+	l.state.prompts = [{"action": "use", "text": "Fill the ship's tank, up to 200 credits"}]
+	l._on_reply(9, "NoSpace")
+	same(said[2], "The tank is full already", "at a pump")
+	l.free()
+
+func test_refusals_in_the_words_of_the_asker() -> void:
+	var l := _link()
+	var told: Array = []
+	l.state.notice.connect(func(text: String, _tone: String) -> void: told.append(text))
+	l.request({"type": "Interact"}, {"NotAllowed": "Land first."})
+	l._on_reply(1, "NotAllowed")
+	l._on_reply(1, "NotAllowed")
+	same(told, ["Land first.", UiWords.refusal("NotAllowed")], "for that request only")
 	l.free()

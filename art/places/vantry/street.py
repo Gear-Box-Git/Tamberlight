@@ -322,12 +322,7 @@ def props(p):
         b.box("timber_dark", (0.56, 0.95, 0.025), (0, 0.5, s * 0.12), rx(-s * 13), bevel=0.006)
         b.box(VG.G, (0.48, 0.84, 0.028), (0, 0.51, s * 0.12), rx(-s * 13), bevel=0, color="#24282A")
         r = ry(0 if s > 0 else 180) @ rx(-13)
-        o = np.array([0, 0.51, s * 0.12])
-        b.text(VG.G, "ODA'S", 0.075, o + r @ np.array([0, 0.3, 0.0145]), r, 0, SERIF, color="#EFE6D0")
-        for k, (q, c) in enumerate((("BROTH", "4"), ("EGG", "5"), ("PEPPER", "6"), ("DUMPLINGS", "7"), ("TEA", "1"))):
-            y = 0.17 - 0.105 * k
-            b.text(VG.G, q, 0.043, o + r @ np.array([-0.2, y, 0.0145]), r, 0, SANS, "l", "#EFE6D0")
-            b.text(VG.G, c, 0.043, o + r @ np.array([0.2, y, 0.0145]), r, 0, SANS, "r", "#E0B04A")
+        b.printed("vantry", "v_menu", np.array([0, 0.51, s * 0.12]) + r @ np.array([0, 0, 0.0145]), r, hold="flat", shadow=False)
     b.collide((0.56, 1.0, 0.45), (0, 0.5, 0))
     m.merge(b, (39.6, Y, -1.75), ry(-20))
     # benches

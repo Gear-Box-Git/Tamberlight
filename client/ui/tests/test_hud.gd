@@ -26,13 +26,14 @@ func test_nothing_overlaps_at_any_text_size_or_shape() -> void:
 	for dims: Vector2 in [Vector2(1440, 810), Vector2(1890, 810), Vector2(1440, 1080)]:
 		for text: float in [0.8, 1.0, 2.0]:
 			UiSettings.shared().set_value("text_scale", text)
-			for scene in ["hud_foot", "hud_air", "hud_space", "hud_busy", "hud_wick"]:
+			for scene in ["hud_foot", "hud_air", "hud_space", "hud_busy", "hud_wick", "hud_tip", "hud_tip_ship"]:
 				var made := _hud(scene, dims)
 				await frames(4)
 				var h: UiHud = made[1]
 				var where := "%s %s text %s" % [scene, dims, text]
 				var all := h.blocks()
 				check(all.size() >= 5, where + " shows its blocks")
+				check(h.tips.visible or not scene.begins_with("hud_tip") or text > 1.0, where + " shows its tip")
 				for i in all.size():
 					check(Rect2(Vector2.ZERO, dims).encloses(all[i]), "%s: %s leaves the screen" % [where, all[i]])
 					for j in i:
@@ -281,6 +282,10 @@ func test_flying_shows_the_next_key() -> void:
 	same(next.call(), ["panels", "flight_mode", "gear"], "coming down")
 	c.flight_mode = "Air"
 	same(next.call(), ["panels", "autoland", "gear"], "the ship can land itself once in air mode")
+	c.autoland = true
+	same(next.call(), ["autoland", "panels", "gear"], "and says so while it does")
+	s.ship["gear_lost"] = true
+	same(next.call(), ["autoland", "panels"], "no asking for legs that are gone")
 	for id in ["lift_engines", "push_up", "push_forward", "gear", "panels", "flight_mode", "throttle_up", "autoland"]:
 		check(UiActions.ALL.has(id), "%s is a real action" % id)
 	c.free()
@@ -343,3 +348,23 @@ class FakeGame:
 	extends RefCounted
 	var sent: Array = []
 	func request(a: Dictionary) -> void: sent.append(a)
+
+
+func test_every_ship_fault_has_a_warning() -> void:
+	var s := UiState.new()
+	s.context = "pilot"
+	for f: Array in [["too_hot", "Hull too hot"], ["too_fast_for_gear", "Too fast for the landing gear"], ["sinking_fast", "Coming down too fast"],
+			["gear_lost", "Landing gear torn off"], ["panels_lost", "Heat panels torn off"], ["flap_jammed", "A flap is jammed"]]:
+		s.ship = {f[0]: true, "gear": 0.0, "panels": 0.0}
+		same(UiWarnings.of(s).map(func(w: Dictionary) -> bool: return w["text"].begins_with(f[1])), [true], f[0])
+
+
+func test_a_burn_that_leaves_too_little_fuel_warns() -> void:
+	var s := UiState.new()
+	s.context = "pilot"
+	s.ship = {"fuel": 0.4}
+	s.burn = {"to": "Oru", "state": "ready", "fuel": 0.2, "fuel_after": 0.2, "enough_to_land": false}
+	var rows: Array = UiTripPanel.content(s)["rows"]
+	same(rows[-1], ["todo", "Only 20% left on arrival, too little to land. Fill the tank first", "danger"], "before it is lit")
+	s.burn["enough_to_land"] = true
+	same(UiTripPanel.content(s)["rows"].size(), 1, "and only then")

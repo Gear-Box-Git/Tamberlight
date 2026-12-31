@@ -33,6 +33,17 @@ uniform vec3 aside_right;
 uniform vec3 aside_left;
 #endif
 
+#ifdef NUMBER
+// Up to three figures, painted flat on whatever faces `side`, as through a stencil.
+uniform sampler2D digits : filter_linear_mipmap, repeat_disable;
+uniform ivec3 figures;
+uniform int count = 0;
+uniform vec3 spot; // the middle, in the space of the node
+uniform vec3 side; // the way it faces
+uniform float tall = 0.1; // metres
+uniform vec3 ink : source_color;
+#endif
+
 void vertex() {
 	local = VERTEX;
 	facing = NORMAL;
@@ -63,6 +74,18 @@ void fragment() {
 	vec3 colour = base * (1.0 + light * tone) * (0.94 + 0.12 * COLOR.b);
 	float worn = smoothstep(0.55, 0.75, COLOR.r * (0.55 + wear * 0.75) + light * 0.35 - 0.15 + wear * 0.1) * step(0.01, wear);
 	colour = mix(colour, bare * (1.0 + light * 0.3), worn);
+#ifdef NUMBER
+	vec3 across = cross(vec3(0.0, 1.0, 0.0), side);
+	float u = dot(local - spot, across) / (tall * 0.6) + float(count) * 0.5;
+	float v = 0.5 - (local.y - spot.y) / tall;
+	int nth = int(floor(u));
+	if (nth >= 0 && nth < count && v > 0.0 && v < 1.0 && dot(facing, side) > 0.3) {
+		vec2 at = vec2((float(figures[nth]) + fract(u)) * 0.1, v);
+		float drawn = textureGrad(digits, at, vec2(dFdx(u) * 0.1, dFdx(v)), vec2(dFdy(u) * 0.1, dFdy(v))).r;
+		// Paint chips off with the rest.
+		colour = mix(colour, ink, smoothstep(0.35, 0.65, drawn) * (1.0 - worn));
+	}
+#endif
 	float settled = clamp((1.0 - COLOR.g) * 1.6 + max(0.0, facing.y) * 0.25 + light * 0.3, 0.0, 1.0);
 	float dusty = clamp(settled * dirt * 1.8, 0.0, 0.92);
 

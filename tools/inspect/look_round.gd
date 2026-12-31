@@ -1,10 +1,12 @@
 extends SceneTree
 ## Photographs one thing from every side a player can reach, in the game's own renderer. See README.md.
 ##   godot --path client -s "$PWD/tools/inspect/look_round.gd" -- subject=ship:tern out=/tmp/look [sets=walk,rooms] [only=text] [level=high] [size=1280x720]
-## subject: ship:<name>, place:<name>, kit:<file in assets/places>, gun:<name>, model:<res path>,
-##   person:<look in people.json>, armour:<body>:<maker_weight>
-## sets, for a ship: orbit, walk, near, under, moves, rooms, states, far. For a place: floors, things. Others have one set.
-## cam=x,y,z,tx,ty,tz,fov takes one picture of your own instead. pose=gear:1,door_side:1 sets a ship's parts for it, and stage=space or ground.
+## subject: ship:<name>, place:<name>, kit:<file in assets/places>, gun:<name>[+part...], model:<res path>,
+##   person:<body>[:<clothes>], armour:<body>:<maker_weight>, animal:<kind>, module:<piece of a base>,
+##   base:<kind of module, or a few joined with +>
+## sets, for a ship: orbit, walk, near, under, moves, motion, rooms, states, far. For a place: floors, things.
+##   For the rest: still, motion, damaged (people and base modules). levels works on all of them, when asked for.
+## cam=x,y,z,tx,ty,tz,fov takes a picture of your own instead; give more with ; between, each as name@pose@numbers. pose=gear:1,door_side:1 sets a ship's parts for it, and stage=space or ground.
 ## Beside each picture goes a second one for the machine: holes (green) and the backs of surfaces (magenta).
 ## views.json lists every camera with the share of both, so any picture can be taken again.
 
@@ -14,7 +16,7 @@ const HIGH := Vector3(0, 400, 0)     ## Ships are looked at on an apron this far
 const FOV := 80.0
 
 var arg := {"subject": "", "out": "/tmp/look", "sets": "", "only": "", "level": "high", "size": "1280x720", "cam": "", "pose": "", "stage": "",
-	"step": "", "checks": "1", "list": "", "time": "0", "ship": "tern", "frames": "4"}
+	"step": "", "checks": "1", "list": "", "time": "0", "ship": "tern", "frames": "4", "warm": "90"}
 var world: Node3D
 var cam := Camera3D.new()
 var _stage: Node3D
@@ -43,8 +45,11 @@ func _run() -> void:
 	root.size = Vector2i(int(wh[0]), int(wh[1]))
 	root.content_scale_size = root.size
 	DirAccess.make_dir_recursive_absolute(arg.out)
-	world = load("res://world/world.tscn").instantiate()
-	root.add_child(world)
+	var kind: String = arg.subject.get_slice(":", 0)
+	var studio: bool = arg.stage == "studio" or arg.stage != "world" and kind not in ["ship", "place"]
+	if not studio:
+		world = load("res://world/world.tscn").instantiate()
+		root.add_child(world)
 	cam.near = 0.05
 	cam.far = 1000000.0
 	cam.keep_aspect = Camera3D.KEEP_WIDTH
@@ -52,9 +57,12 @@ func _run() -> void:
 	cam.current = true
 	UiSettings.shared().set_value("graphics", arg.level)
 	Quality.shared().apply_to(root)
-	var look: Node = load("res://look/look.gd").new()
-	look.world = world
-	root.add_child(look)
+	if studio:
+		_studio()
+	else:
+		var look: Node = load("res://look/look.gd").new()
+		look.world = world
+		root.add_child(look)
 	_plain.background_mode = Environment.BG_COLOR
 	_plain.background_color = Color(0, 1, 0)
 	_plain.tonemap_mode = Environment.TONE_MAPPER_LINEAR
@@ -64,36 +72,81 @@ func _run() -> void:
 	_back.shader = sh
 	_stage = Node3D.new()
 	root.add_child(_stage)
-	var kind: String = arg.subject.get_slice(":", 0)
 	var name: String = arg.subject.get_slice(":", 1)
 	match kind:
 		"ship": await _plan_ship(name)
 		"place": await _plan_place(name)
 		"kit": _plan_kit(name)
-		"gun", "model", "person", "armour": await _plan_model(kind, arg.subject.substr(kind.length() + 1))
+		"base": _plan_base(name)
+		"gun", "model", "person", "armour", "animal", "module": await _plan_model(kind, arg.subject.substr(kind.length() + 1))
 		_: push_error("no subject like " + arg.subject)
 	if arg.cam != "":
-		var c: PackedFloat64Array = arg.cam.split_floats(",")
-		_views = [{"name": "cam", "from": Vector3(c[0], c[1], c[2]), "to": Vector3(c[3], c[4], c[5]), "fov": c[6] if c.size() > 6 else FOV, "stage": arg.stage}]
-		if arg.pose != "":
-			_views[0].pose = arg.pose
+		_views = []
+		for one: String in arg.cam.split(";", false):
+			var c: PackedFloat64Array = one.get_slice("@", one.count("@")).split_floats(",")
+			var v := {"name": one.get_slice("@", 0) if "@" in one else "cam%d" % _views.size(), "from": Vector3(c[0], c[1], c[2]), "to": Vector3(c[3], c[4], c[5]), "fov": c[6] if c.size() > 6 else FOV, "stage": arg.stage}
+			v.pose = one.get_slice("@", 1) if one.count("@") > 1 else arg.pose
+			_views.append(v)
+	if "levels" in arg.sets.split(","):
+		_level_views()
 	if arg.only != "":
 		var some := RegEx.create_from_string(arg.only)
 		_views = _views.filter(func(v: Dictionary) -> bool: return some.search(v.name) != null)
 	print("views ", _views.size())
+	_save_views()                    # so a run that is cut short still has its list
 	if arg.list == "":
 		for v in _views:
 			await _shoot(v)
+	_save_views()
+	print("DONE")
+	OS.kill(OS.get_process_id())     # the world's threads can hold up a normal quit
+
+
+## Single models stand in plain daylight: many times faster than the real world round them. stage=world gives that.
+func _studio() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = Sky.new()
+	var sky := ProceduralSkyMaterial.new()
+	sky.sky_top_color = Color(0.32, 0.36, 0.42)
+	sky.sky_horizon_color = Color(0.62, 0.62, 0.6)
+	sky.ground_bottom_color = Color(0.2, 0.19, 0.18)
+	sky.ground_horizon_color = Color(0.5, 0.49, 0.47)
+	env.sky.sky_material = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 1.3
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.ssao_enabled = true
+	env.ssao_radius = 0.3
+	var around := WorldEnvironment.new()
+	around.environment = env
+	root.add_child(around)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-42, 215, 0)
+	sun.light_energy = 2.2
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 60.0 if arg.subject.begins_with("ship") or arg.subject.begins_with("place") else 12.0
+	root.add_child(sun)
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-15, 50, 0)
+	fill.light_energy = 0.7
+	fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	root.add_child(fill)
+	root.use_taa = false             # or the picture before shows through
+	root.msaa_3d = Viewport.MSAA_4X
+
+
+func _save_views() -> void:
 	var f := FileAccess.open(arg.out + "/views.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify({"subject": arg.subject, "views": _views.map(func(v: Dictionary) -> Dictionary:
 		var o := v.duplicate()
 		o.from = [v.from.x, v.from.y, v.from.z]
 		o.to = [v.to.x, v.to.y, v.to.z]
-		o.erase("show")
+		for key in ["show", "act"]:
+			o.erase(key)
 		return o)}, " "))
 	f.close()
-	print("DONE")
-	OS.kill(OS.get_process_id())     # the world's threads can hold up a normal quit
 
 
 func _view(name: String, from: Vector3, to: Vector3, more := {}) -> void:
@@ -105,8 +158,13 @@ func _view(name: String, from: Vector3, to: Vector3, more := {}) -> void:
 
 
 func _shoot(v: Dictionary) -> void:
+	if v.has("level") and v.level != UiSettings.shared().get_value("graphics"):
+		UiSettings.shared().set_value("graphics", v.level)
+		Quality.shared().apply_to(root)
 	if _ship:
 		_pose_ship(v)
+	if v.has("act"):         # puts it part-way through something
+		v.act.call()
 	if v.has("show"):
 		for n: Node3D in _stage.get_children():
 			n.visible = n == v.show
@@ -115,8 +173,12 @@ func _shoot(v: Dictionary) -> void:
 	cam.fov = v.fov
 	await _settle()
 	if _place:
-		_place.run_to(float(arg.time), cam.global_position)
-	for i in int(arg.frames):
+		RenderingServer.viewport_set_disable_3d(root.get_viewport_rid(), true)
+		for i in int(arg.warm):         # people come in one a frame, and need a few seconds to find their stride
+			_place.run_to(float(arg.time) + (i + 1 - int(arg.warm)) / 60.0, cam.global_position)
+			await process_frame
+		RenderingServer.viewport_set_disable_3d(root.get_viewport_rid(), false)
+	for i in int(arg.frames) + (4 if v.has("level") else 0):
 		await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_jpg("%s/%s.jpg" % [arg.out, v.name], 0.92)
@@ -139,7 +201,7 @@ func _check(v: Dictionary) -> void:
 				mats[m] = true
 				m.next_pass = _back
 	cam.environment = _plain
-	var haze: Node3D = world.get_node("Haze")
+	var haze: Node3D = world.get_node("Haze") if world else Node3D.new()
 	var hazy := haze.visible
 	haze.visible = false
 	root.debug_draw = Viewport.DEBUG_DRAW_UNSHADED
@@ -149,6 +211,8 @@ func _check(v: Dictionary) -> void:
 	var im := root.get_texture().get_image()
 	root.debug_draw = Viewport.DEBUG_DRAW_DISABLED
 	haze.visible = hazy
+	if world == null:
+		haze.free()
 	cam.environment = null
 	for m: Material in mats:
 		m.next_pass = null
@@ -179,6 +243,8 @@ static func _solid(m: Material) -> bool:
 
 ## Waits, without drawing, until the ground round the camera is built.
 func _settle() -> void:
+	if world == null:
+		return
 	var at: Vector3 = _at + cam.global_position
 	world.position = cam.global_position
 	RenderingServer.viewport_set_disable_3d(root.get_viewport_rid(), true)
@@ -194,6 +260,26 @@ func _sets(all: Array) -> Array:
 	return all if arg.sets == "" else Array(arg.sets.split(","))
 
 
+## The same views at every graphics level: those that fit `only`, or six spread over all there are.
+func _level_views() -> void:
+	var from := _views
+	if arg.only != "":
+		var some := RegEx.create_from_string(arg.only)
+		from = _views.filter(func(v: Dictionary) -> bool: return some.search(v.name) != null)
+	elif from.size() > 6:
+		from = []
+		for i in 6:
+			from.append(_views[i * (_views.size() - 1) / 5])
+	arg.only = ""
+	_views = []
+	for level: String in ["low", "medium", "high", "ultra"]:     # all of one level together: changing it is slow
+		for v in from:
+			var o := v.duplicate()
+			o.name = "%s_level_%s" % [v.name, level]
+			o.level = level
+			_views.append(o)
+
+
 # --- ships ---------------------------------------------------------------------------------------
 
 func _pose_ship(v: Dictionary) -> void:
@@ -207,6 +293,14 @@ func _pose_ship(v: Dictionary) -> void:
 		_ship.set_group("gear", 1.0)
 	for p: String in str(v.get("pose", "")).split(",", false):
 		_ship.set_group(p.get_slice(":", 0), p.get_slice(":", 1).to_float())
+	for t: ShipTurret in _ship._turrets:                     # straight there, not over the seconds it takes
+		var called := StringName(t.data.name)
+		if v.has("aim") or t.want != Vector3.ZERO:
+			_ship.set_group(called, 1.0 if v.has("aim") else 0.0)
+			_ship.aim_turret(t.data.name, v.get("aim"))
+			for i in 200:
+				if not _ship._step_turret(t, 0.1):
+					break
 	var state := {"throttle": 0.0, "lift": 0.0, "skin_temp": 290.0, "dimmed": 0.0}
 	state.merge(v.get("state", {}), true)
 	_ship.apply_visible(state, 0.0)
@@ -240,7 +334,9 @@ func _plan_ship(name: String) -> void:
 	var solid := _solids_of(_ship)
 	for i in 3:
 		await physics_frame
-	var sets := _sets(["orbit", "walk", "near", "under", "moves", "rooms", "states", "far"])
+	var sets := _sets(["orbit", "walk", "near", "under", "moves", "motion", "rooms", "states", "far"])
+	if arg.sets == "levels":
+		sets = ["orbit", "rooms"]
 	if "orbit" in sets:
 		var far := box.size.length() * 0.85
 		for up: float in [-50.0, -15.0, 15.0, 50.0]:
@@ -257,6 +353,7 @@ func _plan_ship(name: String) -> void:
 			_view("walk_%02d" % i, p, to)
 	if "near" in sets:       # an arm's length from the skin, straight on and along it
 		var n := 0
+		var seen: Array[Vector3] = []
 		for p: Vector3 in _outline(box, 1.0, maxf(2.5, d.length / 20.0)):
 			var inward := Vector3(0, 0, mid.z) - Vector3(p.x, 0, clampf(p.z, box.position.z * 0.7, box.end.z * 0.7))
 			inward = Vector3(-p.x, 0, clampf(p.z, box.position.z * 0.85, box.end.z * 0.85) - p.z).normalized()
@@ -264,6 +361,9 @@ func _plan_ship(name: String) -> void:
 				var hit := _hit(solid, Vector3(p.x, d.ground + high, p.z), inward, box.size.length())
 				if hit.is_empty():
 					continue
+				if seen.any(func(s: Vector3) -> bool: return s.distance_to(hit.position) < 1.2):
+					continue
+				seen.append(hit.position)
 				var out: Vector3 = hit.normal
 				var from: Vector3 = hit.position + (out * Vector3(1, 0.3, 1)).normalized() * 1.3
 				from.y = maxf(from.y, d.ground + 0.5)
@@ -318,6 +418,22 @@ func _plan_ship(name: String) -> void:
 				for open: float in [low, 0.5, 1.0]:
 					_view("moves_%s_%d_%s" % [g, i, {-1.0: "low", 0.0: "shut", 0.5: "half", 1.0: "open"}[open]], eyes[i], c,
 						{"pose": "%s:%s" % [g, open], "stage": "space" if g in ["dock", "hatch_dock"] else "ground"})
+	if "motion" in sets:     # everything on its way at once, as when a pilot starts up in a hurry; then the guns
+		var all: Array = Array(d.groups())
+		var r2 := box.size.length() * 0.8
+		for at: float in [0.25, 0.75]:
+			for c: Array in [["front", Vector3(1, 0.15, -1)], ["rear", Vector3(-1, 0.15, 1)], ["below", Vector3(0.5, -0.8, 0.3)]]:
+				_view("motion_%02d_%s" % [at * 100, c[0]], mid + (c[1] as Vector3).normalized() * r2, mid,
+					{"stage": "space", "pose": ",".join(all.map(func(g: String) -> String: return "%s:%s" % [g, at]))})
+		for g in _ship.turret_names():
+			var gb := _group_box(g)
+			if gb.size == Vector3.ZERO:
+				for t: ShipTurret in _ship._turrets:
+					if t.data.name == String(g):
+						gb = AABB(_ship.turret_muzzle(g).origin, Vector3.ZERO).grow(0.8)
+			var c := gb.get_center()
+			for way: Array in [["ahead", Vector3.FORWARD], ["right", Vector3(1, 0, -0.3)], ["back", Vector3(0.2, 0, 1)], ["steep", Vector3(-0.6, signf(c.y - mid.y), -0.6)]]:
+				_view("motion_%s_%s" % [g, way[0]], c + Vector3(1.0, 0.45 * signf(c.y - mid.y), -0.8).normalized() * clampf(gb.size.length() * 1.6, 2.0, 12.0), c, {"stage": "space", "aim": way[1]})
 	if "rooms" in sets:
 		for r in d.rooms:
 			_room_views(r)
@@ -444,7 +560,11 @@ func _plan_place(name: String) -> void:
 		x += step
 	# Roofs and ledges nobody can walk to are left out: keep floors joined to a place where people appear.
 	var starts: Array = _place.data.spawns.filter(func(s: Dictionary) -> bool: return not s.name.begins_with("ship") and not s.name.begins_with("hangar_origin")).map(func(s: Dictionary) -> Vector3: return Place._v(s.at) + Vector3.UP * EYE)
-	var walk := _joined(spots, starts, step)
+	for s: ShipModel in _place.find_children("*", "ShipModel", false, false):     # not inside a parked ship
+		spots = spots.filter(func(p: Vector3) -> bool:
+			var q := s.to_local(p)
+			return absf(q.x) > 3.5 or absf(q.z) > s.data.length / 2 + 1.0)
+	var walk := _joined(spots, starts, step, space)
 	print("floor spots ", spots.size(), ", walkable ", walk.size())
 	if walk.size() < 12:
 		walk = spots
@@ -465,6 +585,14 @@ func _plan_place(name: String) -> void:
 			for k in 4:
 				_view("floor_%02d_%d" % [i, k], p, p + Vector3(sin(first + k * PI / 2), [-0.12, -0.4, -0.12, 0.35][k], cos(first + k * PI / 2)),
 					{"inside": _place.is_indoors(p)})
+	if arg.sets == "levels" and "floors" not in sets:
+		for p in _spread(walk, 6):
+			_view("floor_%d" % _views.size(), p, p + Vector3(sin(_views.size() * 2.0), -0.15, cos(_views.size() * 2.0)), {"inside": _place.is_indoors(p)})
+	while walk.size() > 3000:         # enough to stand on, or a town takes minutes
+		var few: Array[Vector3] = []
+		for i in range(0, walk.size(), 2):
+			few.append(walk[i])
+		walk = few
 	if "things" in sets:     # each kind of piece, from where a player would stand to look at it
 		for set: Dictionary in _place.data.instances:
 			var mesh: Mesh = Place.meshes(set.kit)[set.piece]
@@ -485,7 +613,7 @@ func _ship_part(n: Node) -> bool:
 
 func _thing(walk: Array[Vector3], name: String, boxes: Array) -> void:
 	var best: Array = []
-	for b: AABB in boxes.slice(0, 60):
+	for b: AABB in _few(boxes, 12):
 		var want := clampf(b.size.length() * 0.8, 0.9, 14.0)
 		for p in walk:
 			var near := p.clamp(b.position, b.end)
@@ -506,7 +634,11 @@ func _thing(walk: Array[Vector3], name: String, boxes: Array) -> void:
 			break
 
 
-static func _joined(spots: Array[Vector3], starts: Array, step: float) -> Array[Vector3]:
+static func _few(all: Array, most: int) -> Array:
+	return all if all.size() <= most else range(most).map(func(i: int) -> Variant: return all[i * all.size() / most])
+
+
+static func _joined(spots: Array[Vector3], starts: Array, step: float, space: PhysicsDirectSpaceState3D) -> Array[Vector3]:
 	var cells := {}
 	for p in spots:
 		cells.get_or_add(Vector2i(roundi(p.x / step), roundi(p.z / step)), []).append(p)
@@ -523,7 +655,7 @@ static func _joined(spots: Array[Vector3], starts: Array, step: float) -> Array[
 		for i in range(-1, 2):
 			for j in range(-1, 2):
 				for q: Vector3 in cells.get(c + Vector2i(i, j), []):
-					if not seen.has(q) and absf(q.y - p.y) < step * 0.9:
+					if not seen.has(q) and absf(q.y - p.y) < step * 0.9 and space.intersect_ray(PhysicsRayQueryParameters3D.create(p, q)).is_empty():
 						seen[q] = true
 						todo.append(q)
 	var out: Array[Vector3] = []
@@ -547,42 +679,259 @@ func _plan_kit(name: String) -> void:
 func _plan_model(kind: String, what: String) -> void:
 	_frame = 7
 	_at = HIGH
+	var name := what.get_file().get_basename().replace(":", "_").replace("+", "_")
+	var sets := _sets(["still", "motion", "damaged"])
+	var still: bool = "still" in sets or arg.sets == "levels"
 	var n: Node3D
 	match kind:
+		"person":
+			_plan_person(what, sets, still)
+			return
 		"gun":
 			n = GunModel.new()
 			_stage.add_child(n)
-			n.build(what)
+			var parts: Array[String] = []
+			parts.assign(what.split("+").slice(1))
+			(n as GunModel).build(what.get_slice("+", 0), parts)
 		"model":
 			n = (load(what) as PackedScene).instantiate()
 			_stage.add_child(n)
-			if what.contains("/gear/"):
+			if what.contains("/gear/") and not n.find_children("*", "MeshInstance3D", true, false).any(func(g: MeshInstance3D) -> bool: return g.mesh.surface_get_material(0).resource_name == "palette"):
 				GearLook.dress(n, [], 0.2, 0.05)
-		_:
-			var body := what.get_slice(":", 0)
-			n = (load("res://assets/character/%s.glb" % body) as PackedScene).instantiate()
+		"animal":
+			n = Animal.build(what)
 			_stage.add_child(n)
-			if kind == "armour":
-				var dress := what.get_slice(":", 1)
-				SuitLook.dress(n, dress.get_slice("_", 0))
-				var bones: Skeleton3D = n.find_children("*", "Skeleton3D", true, false)[0]
-				for slot in ArmourModel.SLOTS:
-					ArmourModel.wear(bones, ArmourModel.BONES, dress.get_slice("_", 0), dress.get_slice("_", 1), slot, [], 0.2, 0.05, body)
+		"module":
+			n = BaseModel.new()
+			_stage.add_child(n)
+			_module(n, what, 1.0, true)
+		"armour":
+			var body := what.get_slice(":", 0)
+			var dress := what.get_slice(":", 1)
+			n = (load("res://assets/character/suit_dray_%s.glb" % body) as PackedScene).instantiate()
+			_stage.add_child(n)
+			SuitLook.dress(n, dress.get_slice("_", 0))
+			var bones: Skeleton3D = n.find_children("*", "Skeleton3D", true, false)[0]
+			for slot in ArmourModel.SLOTS:
+				ArmourModel.wear(bones, ArmourModel.BONES, dress.get_slice("_", 0), dress.get_slice("_", 1), slot, [], 0.2, 0.05, body)
 	await process_frame
-	_turn_round(what.get_file().replace(":", "_"), n, _box_of(n, false))
+	var box := _box_of(n, false)
+	if still:
+		_turn_round(name, n, box, kind == "armour")
+	if "motion" in sets:
+		_motion_views(kind, name, n, box)
+	if "damaged" in sets and kind == "module":
+		for state: Array in [["worn", 0.6, true], ["broken", 0.15, false]]:
+			_view("%s_damaged_%s" % [name, state[0]], box.get_center() + Vector3(0.6, 0.35, 0.8).normalized() * box.size.length(), box.get_center(),
+				{"show": n, "act": _module.bind(n, what, state[1], state[2]), "fov": 62.0})
 
 
-func _turn_round(name: String, n: Node3D, box: AABB) -> void:
+func _module(n: BaseModel, key: String, health: float, running: bool) -> void:
+	n.build([{"key": key, "cell": Vector2i(7, 7), "turn": 0, "level": 3, "running": running, "health": health}])
+
+
+## Things caught part-way through what they do.
+func _motion_views(kind: String, name: String, n: Node3D, box: AABB) -> void:
+	var c := box.get_center()
+	var far := maxf(box.size.length() * 0.95, 0.12)
+	match kind:
+		"gun":
+			for a: Array in [["trigger", "", 0, 0.0], ["shot_early", "Shot", 0, 0.02], ["shot_late", "Shot", 0, 0.06], ["lever", "LeverMoving", 1, 0.3], ["mag_out", "MagazineOut", 0, 0.1], ["mag_in", "MagazineIn", 0, 0.1]]:
+				for side: float in [70.0, 290.0]:
+					_view("%s_motion_%s_%03d" % [name, a[0], side], c + Vector3.BACK.rotated(Vector3.UP, deg_to_rad(side)) * far, c, {"show": n, "act": _gun_at.bind(n, a[1], a[2], a[3]), "fov": 62.0})
+		"armour":                    # the hard poses, where plates run into each other
+			for pose: String in ["squat", "reach", "aim", "run", "sit"]:
+				for side: float in [0.0, 60.0, 150.0]:
+					_view("%s_motion_%s_%03d" % [name, pose, side], c + Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(side)) * 2.0, c - Vector3(0, 0.1, 0),
+						{"show": n, "act": func() -> void: GearPoses.strike(n.find_children("*", "Skeleton3D", true, false)[0], pose), "fov": 62.0})
+		"animal", "model":
+			for p: AnimationPlayer in n.find_children("*", "AnimationPlayer", true, false):
+				for clip in p.get_animation_list():
+					if clip == "RESET":
+						continue
+					for at: float in [0.3, 0.7]:
+						_view("%s_motion_%s_%02d" % [name, clip.replace("/", "_"), at * 100], c + Vector3(0.9, 0.3, -0.6).normalized() * box.size.length(), c, {"show": n, "act": _clip_at.bind(n, p, clip, at), "fov": 62.0})
+
+
+func _clip_at(n: Node, p: AnimationPlayer, clip: String, at: float) -> void:
+	n.process_mode = Node.PROCESS_MODE_DISABLED
+	for tree: AnimationTree in n.find_children("*", "AnimationTree", true, false):
+		tree.active = false
+	p.active = true
+	p.play(clip)
+	p.seek(p.get_animation(clip).length * at, true)
+	p.advance(0.0)
+
+
+## Runs one event of a gun and stops it dead after `after` seconds.
+func _gun_at(n: GunModel, event: String, value: int, after: float) -> void:
+	n.build(n.id)
+	if event == "":
+		n.set_trigger(true)
+		return
+	n.show_event(event, value, 0.12)
+	for t: Tween in n._moves.values():
+		if t and t.is_valid():
+			t.pause()
+			t.custom_step(after)
+
+
+## What a person is caught doing: speed ahead, stance (Stand, Crouch, Fall, Climb, Swim, Float, Seated), look right, look up, seconds in.
+const ACTS := {
+	"stand": [0.0, 0, 0.0, 0.0, 1.3], "look": [0.0, 0, 1.1, 0.5, 1.0], "walk_a": [1.4, 0, 0.0, 0.0, 2.0], "walk_b": [1.4, 0, 0.0, 0.0, 2.27],
+	"run_a": [4.5, 0, 0.0, 0.0, 2.0], "run_b": [4.5, 0, 0.0, 0.0, 2.18], "crouch": [0.9, 1, 0.0, 0.0, 2.0], "fall": [0.0, 2, 0.0, 0.0, 0.6],
+	"swim": [1.0, 4, 0.0, 0.0, 2.2], "float": [0.3, 5, 0.2, 0.1, 1.5], "sit": [0.0, 6, 0.4, 0.0, 1.0],
+	"gun_low": [1.4, 0, 0.0, 0.0, 2.0], "gun_aim": [0.0, 0, 0.3, 0.1, 1.5]}
+
+
+## Dressed and moved by the same rig as in the game. clothes: work (as people wear), suit_dray, or none.
+func _plan_person(what: String, sets: Array, still: bool) -> void:
+	var body := what.get_slice(":", 0)
+	var wear := what.get_slice(":", 1) if ":" in what else "work"
+	var rig: Node3D = load("res://character/person.tscn").instantiate()
+	rig.auto_update = false
+	rig.always_animate = true
+	_stage.add_child(rig)
+	cam.current = true
+	for extra in ["Camera", "Hands"]:
+		rig.get_node(extra).process_mode = Node.PROCESS_MODE_DISABLED
+	var file := "res://assets/character/%s.glb"
+	if not rig.set_look(file % body, file % (wear + "_" + body) if wear != "none" else "", false):
+		return
+	_person_at(rig, "stand")
+	var name := body + "_" + wear
+	var tall := 1.75
+	var mid := Vector3(0, tall / 2, 0)
+	if still:
+		for v: Array in [["front", 0.0, 0.1], ["side", 90.0, 0.1], ["back", 180.0, 0.1], ["above", 35.0, 1.0]]:
+			_view("%s_%s" % [name, v[0]], mid + Vector3(0, v[2], -1.9).rotated(Vector3.UP, deg_to_rad(v[1])), mid, {"act": _person_at.bind(rig, "stand"), "fov": 62.0})
+		for spot: Array in [["face", "head", [0.0, 50.0, 90.0, 180.0], 0.45, Vector3(0, 0.09, -0.04)], ["hand", "hand_r", [20.0, 90.0, 200.0], 0.33, Vector3(0, -0.08, 0)], ["feet", "foot_l", [30.0, 200.0], 0.7, Vector3.ZERO]]:
+			for a: float in spot[2]:
+				_close("%s_%s_%03d" % [name, spot[0], a], rig, "stand", spot[1], a, spot[3], spot[4])
+	if "motion" in sets:
+		for act: String in ACTS:
+			if act in ["stand", "look"]:
+				_close("%s_motion_%s" % [name, act], rig, act, "neck_01", 25.0, 0.9, Vector3.ZERO)
+				continue
+			for a: float in [90.0, 330.0]:
+				_close("%s_motion_%s_%03d" % [name, act, a], rig, act, "pelvis", a, 2.0, Vector3.ZERO)
+		for joint: Array in [["elbow", "gun_aim", "lowerarm_r"], ["grip", "gun_aim", "hand_l"], ["knee", "run_a", "calf_r"], ["hip", "sit", "pelvis"], ["shoulder", "gun_aim", "upperarm_l"]]:
+			_close("%s_motion_%s_close" % [name, joint[0]], rig, joint[1], joint[2], 50.0, 0.6, Vector3.ZERO)
+	if "damaged" in sets:            # hurt people limp and favour an arm, or lie down: no wounds are drawn
+		for act: String in ["hurt_leg", "hurt_arm", "down"]:
+			_close("%s_damaged_%s" % [name, act], rig, act, "pelvis", 60.0, 2.2, Vector3.ZERO)
+
+
+func _close(name: String, rig: Node3D, act: String, bone: String, turn: float, far: float, off: Vector3) -> void:
+	_person_at(rig, act)
+	var bones: Skeleton3D = rig.get_skeleton()
+	var i := bones.find_bone(bone)
+	if i < 0:
+		push_warning("no bone " + bone)
+		return
+	var at := bones.global_transform * bones.get_bone_global_pose(i).origin + off
+	_view(name, at + Vector3(0, far * 0.12, -far).rotated(Vector3.UP, deg_to_rad(-turn)), at, {"act": _person_at.bind(rig, act), "fov": 62.0})
+
+
+func _person_at(rig: Node3D, act: String) -> void:
+	for old in rig.tool_mount().get_children():
+		old.free()
+	rig.clear_gun()
+	var a: Array = ACTS.get(act, [1.0 if act == "hurt_leg" else 0.0, 0, 0.0, 0.0, 2.0])
+	rig.set_hurt(1.0 if act == "hurt_leg" else 0.0, 0.0, 0.0, 1.0 if act == "hurt_arm" else 0.0)
+	if act.begins_with("gun"):
+		var gun := GunModel.new()
+		rig.tool_mount().add_child(gun)
+		gun.build("dray_no20")
+		var up := 1.0 if act == "gun_aim" else 0.0
+		rig.set_gun(gun.to_local(gun.point("hand_left").global_position), gun.eye(), up, up)
+	var frames := roundi(a[4] * 60)
+	var y := 1.0 if a[1] in [2, 4, 5] else 0.0
+	for i in 30:                     # forget what it did before
+		rig.set_down(0)
+		rig.set_motion(Vector3(0, y, 0), Basis.IDENTITY, Vector3.ZERO, a[1], 0.0, 0.0)
+		rig.advance(0.2)
+	for i in frames:                 # ends at the middle of the stage
+		if act == "down" and i == 20:
+			rig.set_down(2)
+		rig.set_motion(Vector3(0, y, a[0] * (frames - 1 - i) / 60.0), Basis.IDENTITY, Vector3(0, 0, -a[0]), a[1], a[2], a[3])
+		rig.advance(1.0 / 60.0)
+
+
+func _turn_round(name: String, n: Node3D, box: AABB, person := false) -> void:
 	var far := maxf(box.size.length() * 0.85, 0.12)
 	var c := box.get_center()
-	var tall := box.size.y > 1.5 and box.size.y < 2.6
 	for v: Array in [["front", 0.0, 12.0], ["right", 90.0, 12.0], ["back", 180.0, 12.0], ["left", 270.0, 12.0], ["above", 35.0, 55.0], ["below", 215.0, -50.0]]:
-		var way := Vector3.BACK.rotated(Vector3.RIGHT, -deg_to_rad(v[2])).rotated(Vector3.UP, deg_to_rad(v[1]))
+		var turn: float = v[1] + (180.0 if person else 0.0)       # people face -Z
+		var way := Vector3.BACK.rotated(Vector3.RIGHT, -deg_to_rad(v[2])).rotated(Vector3.UP, deg_to_rad(turn))
 		_view("%s_%s" % [name, v[0]], c + way * far, c, {"show": n, "fov": 62.0})
-	if tall:                       # a person: the face and the hands, as close as talking to them
+	if person:                     # a person: the face and the hands, as close as talking to them
 		var head := Vector3(c.x, box.end.y - 0.17, c.z)
 		for a: float in [0.0, 60.0, 180.0, 300.0]:
-			_view("%s_head_%03d" % [name, a], head + Vector3.BACK.rotated(Vector3.UP, deg_to_rad(a)) * 0.6, head, {"show": n, "fov": 55.0})
+			_view("%s_head_%03d" % [name, a], head + Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(a)) * 0.6, head, {"show": n, "fov": 55.0})
+
+
+# --- players' bases -------------------------------------------------------------------------------
+
+## Each level from every side, each state it can be in, on level ground and on a slope, and the rooms inside.
+## Modules joined with + stand side by side, so that their walls get doorways.
+func _plan_base(name: String) -> void:
+	_frame = 7
+	_at = HIGH
+	var kinds := name.split("+")
+	var sets := _sets(["levels", "states", "inside"])
+	var looks := {}
+	for level in [1, 2, 3]:
+		looks["l%d" % level] = {"level": level}
+	looks.merge({"building": {"level": 0}, "worn": {"health": 0.5}, "broken": {"health": 0.08, "running": false}, "off": {"running": false}, "steep": {"slope": 0.2}, "sunk": {"slope": -0.2}})
+	if name == "tent":
+		looks.erase("l2")
+		looks.erase("l3")
+	for look: String in looks:
+		var slope: float = looks[look].get("slope", 0.0)
+		var list := []
+		var x := 4 if kinds[0] != "landing_pad" else 2
+		for k in kinds:
+			var m := {"id": x, "key": k, "cell": Vector2i(x, 5 if k != "landing_pad" else 2), "turn": 0, "level": 1, "running": true, "health": 1.0}
+			m.merge(looks[look], true)
+			x += BaseModel.footprint(k, 0).x
+			list.append(m)
+		var b := BaseModel.new()
+		_stage.add_child(b)
+		var middle := BaseModel.middle(kinds[0], list[0].cell, 0)
+		b.ground = func(px: float, _z: float) -> float: return 1.5 + slope * (px - middle.x)
+		b.build(list)
+		var ground := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = Vector2.ONE * 160.0
+		var paint := StandardMaterial3D.new()
+		paint.albedo_color = Color(0.36, 0.3, 0.26)
+		plane.material = paint
+		ground.mesh = plane
+		ground.position = Vector3(middle.x, -1.5, middle.z)
+		ground.rotation.z = -atan(slope)
+		b.add_child(ground)
+		var box := AABB()
+		for g in b.find_children("*", "GeometryInstance3D", true, false):
+			if g != ground:
+				var one: AABB = g.global_transform * g.get_aabb()
+				box = one if box.size == Vector3.ZERO else box.merge(one)
+		var c := box.get_center()
+		var plain: bool = looks[look].has("level") and look != "building"
+		if ("levels" if plain else "states") in sets:
+			var far := maxf(box.size.x, maxf(box.size.y, box.size.z)) * 0.75 + 5.0
+			for a: float in ([20.0, 110.0, 200.0, 290.0] if plain else [20.0, 200.0]):
+				var eye := c + Vector3.FORWARD.rotated(Vector3.UP, -deg_to_rad(a)) * far
+				eye.y = -1.5 - slope * (eye.x - middle.x) + EYE
+				_view("%s_%03d" % [look, a], eye, Vector3(c.x, lerpf(c.y, eye.y, 0.4), c.z), {"show": b})
+			_view(look + "_above", c + Vector3(-0.5, 0.9, -0.7) * far, c, {"show": b})
+		var s: Dictionary = BaseModel.spec.modules[kinds[0]]
+		if "inside" in sets and s.sealed and (plain or look == "broken" or look == "off"):
+			var deep: float = s.size[1] * float(BaseModel.spec.cell) * 0.5
+			for z: float in ([-0.7, 0.35] if deep > 3.0 else [0.0]):
+				var at := middle + Vector3(0, EYE, z * deep)
+				for a in ([20, 110, 200, 290] if plain else [20, 200]):
+					_view("%s_in%d_%03d" % [look, 1 if z < 0 else 2, a], at, at + Vector3.FORWARD.rotated(Vector3.UP, -deg_to_rad(a)) - Vector3(0, 0.1, 0), {"show": b, "inside": true, "fov": 62.0 if deep > 3.0 else 95.0})
 
 
 # --- helpers -------------------------------------------------------------------------------------
@@ -597,6 +946,10 @@ func _box_of(n: Node, seen_only: bool) -> AABB:
 			continue
 		var b := g.global_transform * g.get_aabb()
 		out = b if out.size == Vector3.ZERO else out.merge(b)
+	for m: MultiMeshInstance3D in n.find_children("*", "MultiMeshInstance3D", true, false):
+		for i in m.multimesh.instance_count:        # its own box is not ready until it has been drawn
+			var b := m.global_transform * m.multimesh.get_instance_transform(i) * m.multimesh.mesh.get_aabb()
+			out = b if out.size == Vector3.ZERO else out.merge(b)
 	return out
 
 

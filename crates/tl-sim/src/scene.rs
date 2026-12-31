@@ -1,6 +1,6 @@
 //! Buildings standing in the world, from the files their builders write.
 
-use crate::place::{Block, Place, Spawn, Volume};
+use crate::place::{Block, Doors, Place, Point, Spawn, Volume};
 use glam::{DQuat, DVec3};
 use std::{f64::consts::FRAC_PI_2, sync::OnceLock};
 use tl_core::{FrameId, Pose, Tick, Velocity};
@@ -17,6 +17,8 @@ pub struct Built {
     pub place: Place,
     /// Middle and reach of each solid box, to skip most of them quickly.
     pub(crate) round: Vec<(DVec3, f64)>,
+    /// Boxes that move, by place in `colliders`, each with the point it moves with, by place in `points`.
+    moving: Vec<(usize, usize)>,
     /// How far its furthest box is from its origin.
     pub(crate) reach: f64,
     /// Where an outpost never moves from: its moon's frame, or the system's.
@@ -50,6 +52,10 @@ pub fn scene() -> &'static [Built] {
         let homes: Vec<_> = (1..=4).filter_map(|i| hub.place.spawn(&format!("hangar_origin_{i}"))).map(|s| (s.at, s.rot())).collect();
         let mut all: Vec<_> = homes.into_iter().map(|(pos, rot)| at(file!("corrin_hangar"), body::CORRIN, pos, rot)).collect();
         all.push(hub);
+        // On level ground, half a metre clear of the highest of it.
+        let (lon, lat) = (2.7222_f64, 0.36_f64);
+        let up = DVec3::new(lat.cos() * lon.cos(), lat.sin(), lat.cos() * lon.sin());
+        all.push(at(file!("hale_prison"), body::HALE, up * 90_168.62, DQuat::from_rotation_arc(DVec3::Y, up)));
         all.push(at(file!("vantry"), body::VANTRY, DVec3::ZERO, DQuat::IDENTITY));
         if outposts {
             let world = World::with_sites();
@@ -67,7 +73,19 @@ impl Built {
         let round: Vec<(DVec3, f64)> = place.colliders.iter().map(|b| (b.at, b.half.length())).collect();
         // Room for doors, which slide.
         let reach = round.iter().map(|(at, r)| at.length() + r).fold(0.0, f64::max) + 20.0;
-        Self { name, pose, place, round, reach, anchor: None }
+        let own = |(k, p): (usize, &Point)| {
+            let parts = place.colliders.iter().enumerate().filter(|(_, b)| b.point.as_ref() == Some(&p.name));
+            parts.map(|(i, _)| (i, k)).collect::<Vec<_>>()
+        };
+        let moving = place.points.iter().enumerate().filter(|(_, p)| p.moves()).flat_map(own).collect();
+        Self { name, pose, place, round, moving, reach, anchor: None }
+    }
+    /// The boxes of doors and lifts, where they are now, each with the point it moves with.
+    pub(crate) fn leaves<'a>(&'a self, doors: &'a Doors) -> impl Iterator<Item = (Block, &'a Point)> + 'a {
+        self.moving.iter().map(|&(i, k)| {
+            let p = &self.place.points[k];
+            (p.moved(&self.place.colliders[i], doors.open(&p.name)), p)
+        })
     }
     /// Something of this place's, in the frame of its station or town.
     pub fn out(&self, at: DVec3, rot: DQuat) -> Pose {

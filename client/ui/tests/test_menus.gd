@@ -1,11 +1,12 @@
 extends UiTest
 
 
-func _open(screen: UiScreen) -> UiScreen:
+func _open(screen: UiScreen, context := "menu") -> UiScreen:
 	UiServersScreen.path = "user://test_servers.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(UiServersScreen.path))
 	tree.root.size = Vector2i(UiStyle.REF) # headless windows start tiny
 	var s := UiState.new()
+	s.context = context
 	screen.setup(s, UiGameLink.new(s), UiControls.new())
 	tree.root.add_child(screen)
 	await frames(3)
@@ -91,6 +92,17 @@ func test_nothing_cut_at_double_text() -> void:
 				if sc != null:
 					check(b.get_global_rect().end.x <= sc.get_global_rect().end.x + 1, "%s %s: button '%s' is cut" % [made.get_global_name(), p, b.text])
 		_shut(s)
+
+
+func test_hints_name_the_device_in_hand() -> void:
+	var s := await _open(UiSettingsScreen.new())
+	var caps := func() -> Array: return s.hints.get_children().filter(func(c: Node) -> bool: return c is UiKeyHint and c.visible).map(func(k: UiKeyHint) -> String: return k.fixed)
+	same(caps.call(), ["Enter", "Left / Right", "Page Up / Down", "Esc"], "keyboard")
+	s.controls._use_device("pad")
+	same(caps.call(), ["A", "D-pad", "LB / RB", "B"], "controller")
+	s.controls._use_device("stick")
+	same(caps.call(), ["Button 1", "Hat", "Button 2"], "flight stick")
+	_shut(s)
 
 
 func test_title_words() -> void:
@@ -181,6 +193,22 @@ func test_leaving_needs_an_answer() -> void:
 	p._ask_leave()
 	p.confirm.yes.pressed.emit()
 	same(left[0], 1, "yes leaves")
+	_shut(p)
+
+
+func test_bring_me_back_is_for_people_on_foot_and_asks_first() -> void:
+	var p: UiPauseScreen = await _open(UiPauseScreen.new())
+	var texts := func(s: UiPauseScreen) -> Array: return s.find_children("*", "Button", true, false).map(func(b: Button) -> String: return b.text)
+	check(not "Bring me back" in texts.call(p), "not from a seat")
+	_shut(p)
+	p = await _open(UiPauseScreen.new(), "foot")
+	check("Bring me back" in texts.call(p), "on foot")
+	var asked := [0]
+	p.bring_back.connect(func() -> void: asked[0] += 1)
+	p._ask_back()
+	same(asked[0], 0, "asks first")
+	p.confirm.yes.pressed.emit()
+	same(asked[0], 1, "yes")
 	_shut(p)
 
 

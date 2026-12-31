@@ -47,5 +47,10 @@ func refresh() -> void:
 	_cap.text = fixed if fixed != "" else UiBindings.shared().glyph(action, controls.device if controls else "keys")
 
 
+func fold(most: float) -> void:
+	UiHudDraw.fold(_text, most, UiStyle.SIZE_BODY)
+	_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+
 func shown() -> String:
 	return "%s %s" % [_cap.text, _text.text]

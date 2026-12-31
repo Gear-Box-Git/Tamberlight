@@ -6,6 +6,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, align_y, rx, ry, rz
 from ..kit.place import Kit, Place
+from ..kits import hullwork as hw
 from ..kits.station import KIT as STATION, drum_dark, module
 
 HANGAR = (0.0, 60.0, -63.0)  # any closer and the corners of the four homes touch
@@ -14,12 +15,12 @@ UP = rx(-90)  # turns a module's length onto Y
 
 
 def mast(m):
-    def sec(r, y0, y1, seed, windows=0.6, dark=False, seg=24):
+    def sec(r, y0, y1, seed, windows=0.6, dark=False, seg=48):
         t = Mesh()
         if dark:
             drum_dark(t, r, y1 - y0, seg=seg, bars=32, rings=4)
         else:
-            module(t, r=r, length=y1 - y0, seg=seg, seed=seed, windows=windows, ribs=4)
+            module(t, r=r, length=y1 - y0, seg=seg, seed=seed, windows=windows, ribs=4, near="~450")
         m.merge(t, (0, (y0 + y1) / 2, 0), UP, col=False)
         m.collide((r * 1.75, y1 - y0, r * 1.75), (0, (y0 + y1) / 2, 0))
         m.collide((r * 1.3, y1 - y0, r * 2), (0, (y0 + y1) / 2, 0)).collide((r * 2, y1 - y0, r * 1.3), (0, (y0 + y1) / 2, 0))
@@ -35,13 +36,13 @@ def mast(m):
     sec(9.5, 119, 131, 8, dark=True)
     # collars between the steps
     for y, r in ((-51.5, 13.4), (-29.5, 15), (27.5, 16), (50.5, 15.2), (84.5, 15.2), (118.5, 13)):
-        m.lathe("steel_dark", [(r - 4, -0.9), (r, -0.9), (r, 0.9), (r - 4, 0.9)], (0, y, 0), seg=32)
+        m.lathe("hull_dark", [(r - 4, -0.9), (r - 0.2, -0.9), (r, -0.7), (r, 0.7), (r - 0.2, 0.9), (r - 4, 0.9)], (0, y, 0), seg=64)
     # round control sphere on top, tapering to the mast head
     m.lathe("steel_dark", [(8, 131), (8, 134)], seg=24)
-    m.sphere("white_panel", 12.5, (0, 144, 0), seg=32, rings=20)
+    m.sphere("hull_white", 12.5, (0, 144, 0), seg=64, rings=32)
     for k, y in enumerate((138, 142.5, 147, 151)):
         r = np.sqrt(12.5 ** 2 - (y - 144) ** 2)
-        m.lathe("steel", [(r + 0.02, y - 0.3), (r + 0.25, y - 0.3), (r + 0.25, y + 0.3), (r + 0.02, y + 0.3)], seg=32)
+        m.lathe("steel", [(r + 0.02, y - 0.3), (r + 0.25, y - 0.3), (r + 0.25, y + 0.3), (r + 0.02, y + 0.3)], seg=64)
         for i in range(24):
             if (i * 7 + k * 5) % 9 > 3 and k != 3:
                 q = ry(15 * i)
@@ -53,14 +54,14 @@ def mast(m):
     for i, (x, z, h) in enumerate(((1.8, 0, 11), (-1.5, 1.2, 7), (0, -2, 9))):
         m.rod("steel", (x, 160, z), (x, 160 + h, z), 0.14, seg=6)
         m.sphere("lamp_red", 0.4, (x, 160 + h, z), seg=8, rings=4)
-    # service pods bolted on
+    # equipment bolted on between the frames
     g = np.random.default_rng(4)
-    for _ in range(26):
-        y = [-60, -40, -20, 18, 40, 95, 108][g.integers(7)] + 5 * g.random()
-        r = {-60: 9.5, -40: 12.5, -20: 14, 18: 15, 40: 12.5, 95: 12, 108: 12}[min((-60, -40, -20, 18, 40, 95, 108), key=lambda v: abs(v + 2.5 - y))]
+    for k in range(30):
+        y, r = [(-62, 9.5), (-40, 12.5), (-20, 14), (19, 15), (39, 12.5), (100, 12), (110, 12), (68, 14)][k % 8]
         q = ry(360 * g.random())
-        s = 1.5 + 3 * g.random(3)
-        m.box(["white_panel", "wall_panel", "wall_panel_dark"][g.integers(3)], s, q @ np.array([r + s[0] / 2 - 0.2, y, 0]), q, bevel=0.15)
+        at = q @ np.array([r - 0.05, y + 4 * g.random() - 2, 0])
+        kind = ("cabinets", "bottles", "vents", "radiator")[k % 4]
+        hw.fit(m, kind, at, q @ ry(90), 5.0, 4.0, k)
     return m
 
 
@@ -98,17 +99,27 @@ def tail(m):
 
 def neck(m):
     """Joins the home hangar's back wall (z = -29, y 58..82) to the mast."""
-    m.slab("wall_panel_dark", -13, 13, 57.5, 79, -29.0, -11, bevel=0.3)
-    for i in range(6):
+    y0, y1, z0, z1 = 57.5, 79.0, -29.0, -11.0
+    m.slab("hull_white", -13, 13, y0, y1, z0, z1, bevel=0)
+    for z in (-27.6, -20, -12.4):
         for s in (-1, 1):
-            m.slab("white_panel", s * 13 - 0.35, s * 13 + 0.35, 58 + 3.5 * i, 61.2 + 3.5 * i, -28.4, -12, bevel=0.1)
-    for i in range(6):
-        for y, t in ((79.1, 0.5), (57.4, 0.5)):
-            m.slab("white_panel" if i != 2 else "orange_panel", -12.9 + 4.3 * i, -8.9 + 4.3 * i, y - t / 2, y + t / 2, -28.4, -12, bevel=0.1)
+            hw.frame(m, (s * 13, y0, z), (s * 13, y1, z), (s, 0, 0))
+        hw.frame(m, (-13, y1, z), (13, y1, z), (0, 1, 0))
+        hw.frame(m, (-13, y0, z), (13, y0, z), (0, -1, 0))
+    for s in (-1, 1):
+        for y in (y0, y1):
+            m.box("hull_grey", (0.9, 0.9, z1 - z0), (s * 13, y, (z0 + z1) / 2), bevel=0.2)
+        for i, z in enumerate((-23.8, -16.2)):
+            for j, y in enumerate((61.0, 66.0, 71.0, 76.0)):
+                kind = (("windows", "pipes", "windows", "radiator"), ("vents", "windows", "bottles", "windows"))[i][j]
+                hw.fit(m, kind, (s * 13, y, z), ry(90 * s), 6.6, 4.4, i + j)
+            hw.fit(m, ("radiator", "cabinets")[i], (6.5 * s, y1, z), rx(-90), 9.0, 6.4, i)
+            hw.fit(m, "pipes", (6.5 * s, y0, z), rx(90), 11.0, 6.4, i)
     for s in (-1, 1):  # raking struts and pipes
         for y in (62, 76):
-            m.rod("steel", (s * 24, y, -28.9), (s * 9, y, -10), 0.7, seg=10)
-        m.rod("orange_panel", (s * 14.4, 80, -29), (s * 9, 86, -8), 0.5, seg=10)
+            m.rod("steel", (s * 24, y, -28.9), (s * 9, y, -10), 0.7, seg=14)
+            m.rod("steel_dark", (s * 24, y, -29.0), (s * 23.4, y, -28.2), 1.1, seg=14, caps=True)
+        m.rod("hull_orange", (s * 14.4, 80, -29), (s * 9, 86, -8), 0.5, seg=14)
     m.collide((26, 21.5, 18), (0, 68.25, -20))
     return m
 
@@ -116,50 +127,76 @@ def neck(m):
 def hangar_block(m):
     """A neighbour's shut hangar. Floor centre at the origin, door to -Z, neck to +Z."""
     x, y0, y1, z0, z1 = 22, -2, 20, -31, 31
-    m.slab("wall_panel_dark", -x, x, y0, y1, z0, z1, bevel=0.4)
-    g = np.random.default_rng(6)
-    for i in range(8):
-        z = z0 + 7.75 * (i + 0.5)
-        for j in range(4):
-            for s in (-1, 1):
-                mat = "orange_panel" if g.random() < 0.06 else "wall_panel" if g.random() < 0.35 else "wall_panel_dark" if g.random() < 0.15 else "white_panel"
-                y = y0 + 5.5 * (j + 0.5)
-                m.box(mat, (0.5, 5.2, 7.4), (s * x, y, z), bevel=0.08)
-                if j == 2 and g.random() < 0.7:
-                    m.box("window_warm", (0.12, 1.0, 5.0), (s * (x + 0.26), y + 1, z), bevel=0)
-        for j in range(5):
-            mat = "wall_panel" if g.random() < 0.4 else "wall_panel_dark" if g.random() < 0.15 else "white_panel"
-            for y in (y1, y0):
-                m.box(mat, (8.5, 0.5, 7.4), (-17.6 + 8.8 * j, y, z), bevel=0.08)
-        m.box("steel", (2 * x + 1.6, 0.8, 0.7), (0, y1 + 0.4, z0 + 7.75 * i), bevel=0)
-    # roof plant and side ribs, so it never reads as a bare box
-    for i in range(9):
-        q = 2 + 4 * g.random(3) * (1, 0.6, 1)
-        m.box(["wall_panel", "white_panel", "steel_dark"][g.integers(3)], q, (-16 + 32 * g.random(), y1 + q[1] / 2, -22 + 48 * g.random()), bevel=0.15)
-    m.rod("white_panel", (-12, y1 + 1.8, -20), (-12, y1 + 1.8, 24), 1.3, seg=12, caps=True)
-    m.rod("orange_panel", (15, y1 + 1.2, -12), (15, y1 + 1.2, 28), 0.6, seg=10, caps=True)
-    for i in range(5):
-        for s in (-1, 1):
-            m.box("steel", (1.0, y1 - y0 + 1, 0.8), (s * (x + 0.4), (y0 + y1) / 2, z0 + 0.4 + 15.3 * i), bevel=0)
-    # door: yellow frame, five glazed bays
-    w, h = 34, 14
+    m.slab("hull_white", -x, x, y0, y1, z0, z1, bevel=0)
+    fz = [z0 + 0.4 + 8.743 * i for i in range(8)]
+    plan = {-1: ("radiator hatch pipes windows2 radiator pipes cabinets", "bottles windows sign sign plate vents windows", "windows vents windows pipes windows cabinets windows"),
+            1: ("pipes radiator windows2 hatch radiator bottles pipes", "windows plate vents windows sign sign windows", "windows cabinets windows windows vents plate windows")}
     for s in (-1, 1):
-        m.slab("yellow", s * w / 2 - 0.6, s * w / 2 + 0.6, 0, h + 1.2, z0 - 0.7, z0 + 0.1, bevel=0.1)
-        m.slab("white_panel", *sorted((s * (w / 2 + 0.7), s * x)), y0, y1, z0 - 0.35, z0, bevel=0.1)
-    m.slab("yellow", -w / 2, w / 2, h, h + 1.2, z0 - 0.7, z0 + 0.1, bevel=0.1)
-    m.slab("white_panel", -w / 2, w / 2, h + 1.3, y1, z0 - 0.35, z0, bevel=0.1)
-    m.slab("steel_dark", -w / 2, w / 2, y0, 0, z0 - 0.5, z0, bevel=0.1)
+        rot = ry(90 * s)
+        for z in fz:
+            hw.frame(m, (s * x, y0, z), (s * x, y1, z), (s, 0, 0))
+        for i in range(7):
+            z = (fz[i] + fz[i + 1]) / 2
+            for y in (6.2, 13.2):
+                m.box("hull_grey", (0.3, 0.34, 8.1), (s * (x + 0.12), y, z), bevel=0.04)
+            m.box("hull_dark", (0.5, 2.3, 8.1), (s * (x + 0.2), y0 + 1.3, z), bevel=0.06)
+            for t, (a, b) in enumerate(((0.9, 5.8), (6.8, 12.8), (13.8, 19.6))):
+                kind = plan[s][t].split()[i]
+                if kind != "sign":
+                    hw.fit(m, kind, (s * x, (a + b) / 2, z), rot, 7.6, b - a, i + 2 * t)
+        n = [i for i, kind in enumerate(plan[s][1].split()) if kind == "sign"][::-s]
+        for i, word, size, y in ((n[0], "CORRIN", 1.75, 8.9), (n[1], "HUB", 2.4, 8.6)):
+            m.text("black", word, size, (s * (x + 0.02), y, (fz[i] + fz[i + 1]) / 2), rot, 0.0, track=0.05)
+        for y in (y0, y1):
+            m.box("hull_grey", (0.9, 0.9, z1 - z0 + 0.4), (s * x, y, 0), bevel=0.2)
+        for z in (z0, z1):
+            m.box("hull_grey", (0.9, y1 - y0 + 0.9, 0.9), (s * x, (y0 + y1) / 2, z), bevel=0.2)
+    for z in fz:
+        hw.frame(m, (-x, y1, z), (x, y1, z), (0, 1, 0))
+        hw.frame(m, (-x, y0, z), (x, y0, z), (0, -1, 0))
+    for i in range(7):
+        z = (fz[i] + fz[i + 1]) / 2
+        for k, cx in enumerate((-15, 0, 15)):
+            hw.fit(m, ("radiator", "bottles", "vents", "plate", "radiator", "cabinets")[(i * 2 + k) % 6], (cx, y1, z), rx(-90), 11.0, 7.0, i)
+        hw.fit(m, ("pipes", "radiator")[i % 2], (0, y0, z), rx(90), 22, 6.4, i)
+    m.rod("hull_white", (-7.6, y1 + 1.8, -20), (-7.6, y1 + 1.8, 24), 1.1, seg=20, caps=True)
+    m.rod("hull_orange", (7.6, y1 + 1.2, -12), (7.6, y1 + 1.2, 28), 0.6, seg=16, caps=True)
+    # door: a deep frame, five shut leaves with lit panes, lamps and a sill
+    w, h = 34, 14
+    back = ry(180)
+    for s in (-1, 1):
+        m.slab("yellow", s * w / 2 - 0.6, s * w / 2 + 0.6, 0, h + 1.2, z0 - 0.9, z0 + 0.1, bevel=0.1)
+        for k in range(10):
+            m.box("black", (0.8, 0.24, 0.01), (s * w / 2, 1.0 + 1.35 * k, z0 - 0.903), rz(40 * s), bevel=0)
+        hw.ladder(m, (s * 19.6, 8, z0), back, 17)
+    m.slab("yellow", -w / 2, w / 2, h, h + 1.2, z0 - 0.9, z0 + 0.1, bevel=0.1)
+    m.slab("hull_dark", -w / 2, w / 2, y0, 0, z0 - 0.7, z0, bevel=0.1)
+    hw.windows(m, (0, 17.6, z0), back, 5)
+    for sx in (-10, 10):
+        hw.windows(m, (sx, 17.6, z0), back, 4, lit=(1, 0, 1, 1))
     for i in range(5):
         bx = -w / 2 + w / 5 * (i + 0.5)
-        m.box("steel", (0.5, h, 0.5), (bx - w / 10, h / 2, z0 - 0.3), bevel=0)
-        for k, y in enumerate((3.2, 9.4)):
-            m.box("window_warm", (w / 5 - 0.9, 5.6, 0.1), (bx, y + 0.4, z0 - 0.1), bevel=0, color=0.55 + 0.35 * ((i * 3 + k) % 4 == 1))
-    m.box("steel", (w, 0.5, 0.4), (0, 6.8, z0 - 0.3), bevel=0)
+        ww = w / 5 - 0.12
+        m.box("hull_grey", (ww, h, 0.3), (bx, h / 2, z0 - 0.12 - 0.12 * (i % 2)), bevel=0.05)
+        for k, y in enumerate((3.4, 10.2)):
+            zf = z0 - 0.27 - 0.12 * (i % 2)
+            hw.plate(q := Mesh(), "steel_dark", ww - 0.7, 5.6, 0.1, 0.2, hole=(ww - 1.2, 5.0, 0.12))
+            m.merge(q, (bx, y, zf), back, col=False)
+            m.box("window_warm", (ww - 1.2, 5.0, 0.02), (bx, y, zf - 0.01), bevel=0, color=0.2 + 0.25 * ((i * 3 + k) % 4 == 1))
+            for j in (-1, 0, 1):
+                m.box("steel_dark", (0.09, 5.0, 0.06), (bx + j * (ww - 1.2) / 4, y, zf - 0.03), bevel=0)
     for s in (-1, 1):
-        m.sphere("lamp_amber", 0.5, (s * (x - 1.5), y1 + 0.7, z0 + 1), seg=8, rings=4)
-    m.slab("wall_panel_dark", -11, 11, 0, 17, z1, z1 + 24, bevel=0.4)
+        m.sphere("lamp_amber", 0.5, (s * (x - 1.5), y1 + 0.7, z0 + 1), seg=14, rings=8)
+    m.slab("hull_white", -11, 11, 0, 17, z1, z1 + 24, bevel=0)
+    for z in (z1 + 1, z1 + 8.5, z1 + 16, z1 + 23.4):
+        for s in (-1, 1):
+            hw.frame(m, (s * 11, 0, z), (s * 11, 17, z), (s, 0, 0))
+        hw.frame(m, (-11, 17, z), (11, 17, z), (0, 1, 0))
+        hw.frame(m, (-11, 0, z), (11, 0, z), (0, -1, 0))
     for i in range(3):
-        m.slab("white_panel", -11.4, 11.4, -0.4, 17.4, z1 + 1 + 7.5 * i, z1 + 6.5 + 7.5 * i, bevel=0.2)
+        for s in (-1, 1):
+            for j, y in enumerate((3.2, 8.5, 13.8)):
+                hw.fit(m, ("windows", "pipes", "radiator", "vents", "windows")[(i * 2 + j) % 5], (s * 11, y, z1 + 4.75 + 7.5 * i), ry(90 * s), 6.4, 4.6, i + j)
     m.collide((2 * x + 1, y1 - y0 + 1, z1 - z0), (0, (y0 + y1) / 2, 0)).collide((23, 18, 24), (0, 8.5, z1 + 12))
     return m
 
@@ -170,7 +207,7 @@ def dock_arm(m, seed):
     K = STATION.pieces
     L = 8 if seed % 2 else 10
     x1 = 8 + 12 * L
-    m.rod("wall_panel", (6, 0, 0), (x1, 0, 0), 1.1, seg=10)
+    m.rod("hull_grey", (6, 0, 0), (x1, 0, 0), 1.1, seg=18)
     for y in (-1.9, 1.9):
         for z in (-1.9, 1.9):
             m.beam("steel", (8, y, z), (x1, y, z), 0.5)
@@ -180,7 +217,7 @@ def dock_arm(m, seed):
             m.beam("steel", (x, -1.9 * s, z), (x + 4, 1.9 * s, z), 0.3)
             m.beam("steel", (x, z, -1.9 * s), (x + 4, z, 1.9 * s), 0.3)
     for i in range(L):
-        m.rod("white_panel", (9 + 12 * i, 0, 0), (12 + 12 * i, 0, 0), 1.5, seg=12, caps=True)
+        m.rod("hull_white", (9 + 12 * i, 0, 0), (12 + 12 * i, 0, 0), 1.5, seg=20, caps=True)
     m.collide((12 * L, 3.4, 3.4), (8 + 6 * L, 0, 0))
     for i in range(L):
         x, u = 14 + 12 * i, g.random()
@@ -203,27 +240,27 @@ def dock_arm(m, seed):
     return m
 
 
-hangar_block(KIT.add("hub_hangar_block", Mesh()))
-dock_arm(KIT.add("hub_dock_arm_a", Mesh()), 1)
-dock_arm(KIT.add("hub_dock_arm_b", Mesh()), 2)
+hw.pieces(KIT, "hub_hangar_block", hangar_block(Mesh()), (0, 9, 12))
+hw.pieces(KIT, "hub_dock_arm_a", dock_arm(Mesh(), 1), (60, 0, 0))
+hw.pieces(KIT, "hub_dock_arm_b", dock_arm(Mesh(), 2), (70, 0, 0))
 
 
-neck(KIT.add("hub_hangar_neck", Mesh()))
+hw.pieces(KIT, "hub_hangar_neck", neck(Mesh()), (0, 68, -20))
 HOMES = (0, 90, 180, 270)  # one home hangar per player, turned about +Y
 
 
 def add(p):
     for n, f in (("hub_mast", mast), ("hub_tail", tail)):
-        p.own_mesh(n, f(Mesh()))
+        hw.own(p, n, f(Mesh()))
     for a in HOMES:
-        p.put("hub_hangar_neck", yaw=a)
+        hw.put_all(p, "hub_hangar_neck", yaw=a)
     # Shut hangars above, turned half way between.
     for a, r, y in ((135, 64, 90), (225, 64, 90)):
         at = ry(a) @ np.array([0, y, -r])
-        p.put("hub_hangar_block", at, yaw=a)
+        hw.put_all(p, "hub_hangar_block", at, yaw=a)
     # Arms point away from -Z, where ships come and go.
     for a, y, k in ((-20, 127, "a"), (35, 138, "b"), (95, 129, "a"), (155, 140, "b"), (205, 126, "a")):
-        p.put(f"hub_dock_arm_{k}", (0, y, 0), yaw=-a)
+        hw.put_all(p, f"hub_dock_arm_{k}", (0, y, 0), yaw=-a)
 
 
 def build():

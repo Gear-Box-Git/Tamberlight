@@ -2,12 +2,14 @@ extends Node3D
 ## Starts the game: puts up the interface, passes the controls on, and follows the player with
 ## the camera. Also runs the automatic checks.
 ##   -- --smoke          start a world, fly for a moment without a screen, then quit
-##   -- --preview=NAME   switch on an unfinished feature in worlds started from here, such as outposts
+##   -- --preview=NAME   switch on an unfinished feature in worlds started from here, such as outposts or ships
 ##   -- --walkabout      start at home, walk to the ship and into it with real keys, then quit
 ##   -- --try-all        start every row of the test menu in a new test world, then quit
 ##   -- --at-home        with --capture, start in the flat instead of the pilot's seat
 ##   -- --capture=PATH   start a world, save one picture, then quit
+##   -- --fleet=FOLDER  with --preview=ships, borrow every ship in turn, fly it a little, save pictures, then quit
 ##   -- --outside        start with the view behind the ship
+##   -- --speed-test     time the fixed views, as F5 on the title does, then quit; =hangar,hold for only those
 ##   -- --join=ADDRESS   join a server at once; works with the two above
 
 const FOV := 75.0
@@ -18,8 +20,11 @@ const NECK := Vector2(1.9, 1.2) ## how far a pilot can turn their head, in radia
 @onready var world: World = $World
 @onready var scenery: Scenery = $Scenery
 @onready var entities: Node3D = $Entities
+var caves: CaveView = preload("res://world/cave.tscn").instantiate()
+var belt: BeltView
 var ui: UiRoot
 var hands: Hands
+var guns: Fight
 var fight: CombatRoot
 var tools := ToolChoice.new()
 var marks := JobMarks.new()
@@ -39,6 +44,7 @@ func _ready() -> void:
 	var capture := ""
 	var join := ""
 	var at_home := false
+	var fleet := ""
 	var walkabout := false
 	var try_all := false
 	for arg in OS.get_cmdline_user_args():
@@ -47,6 +53,8 @@ func _ready() -> void:
 		elif arg == "--walkabout":
 			walkabout = true
 			at_home = true
+		elif arg.begins_with("--speed-test"):
+			_time_views()
 		elif arg == "--try-all":
 			try_all = true
 		elif arg == "--at-home":
@@ -55,26 +63,35 @@ func _ready() -> void:
 			outside = true
 		elif arg.begins_with("--capture="):
 			capture = arg.trim_prefix("--capture=")
+		elif arg.begins_with("--fleet="):
+			fleet = arg.trim_prefix("--fleet=")
 		elif arg.begins_with("--join="):
 			join = arg.trim_prefix("--join=")
 		elif arg.begins_with("--preview="):  # an unfinished feature, for worlds started here
 			Game.preview(arg.trim_prefix("--preview="))
+	add_child(caves)
+	caves.open(world)
+	_lay_belt()
 	ui = preload("res://ui/ui_root.tscn").instantiate()
 	add_child(ui)
-	add_child(Levers.new(ui, tools))
 	hands = Hands.new(entities)
+	guns = Fight.new(ui, entities, camera)
+	add_child(guns)
+	hands.more.append(guns.things)
+	tools.guns = guns
+	add_child(Levers.new(ui, tools, guns))
 	fight = CombatRoot.new(ui, entities)
 	add_child(fight)
 	add_child(marks)
 	entities.own_slate = func() -> UiWristSlate: return UiWristSlate.make(ui.state, ui.link)
 	add_child(AudioDirector.new())
 	add_child(VfxRoot.new())
+	add_child(VoiceChat.new(ui, entities))
 	var look := Look.new()
 	look.world = world
 	add_child(look)
-	var log := FrameLog.new()
+	var log := FrameLog.begin(get_tree())
 	log.place = _where
-	add_child(log)
 	add_child(FaultReport.new(ui, _where))
 	var measure := LookMeasure.new(look)
 	measure.place = log.place
@@ -89,6 +106,8 @@ func _ready() -> void:
 		ui.controls.gear_down = levers["gear_down"]
 		ui.controls.panels_open = levers["panels_open"]
 		ui.controls.lift_engines = levers["lift_engines"])
+	# Some servers have outposts in the belt, with no rocks round them.
+	Game.connected.connect(func(_you: int) -> void: _lay_belt())
 	if capture == "":
 		Game.connected.connect(func(_you: int) -> void:
 			var curtain := Curtain.new()
@@ -97,22 +116,31 @@ func _ready() -> void:
 			curtain.lift_when_steady())
 	if join != "":
 		Game.connect_to(join, "Pilot")
-	elif smoke or walkabout or capture != "":
+	elif smoke or walkabout or capture != "" or fleet != "":
 		Game.start_seated = not at_home
 		Game.play_solo("Pilot")
 	if smoke:
 		_smoke()
 	elif try_all:
 		var good: bool = await TryAll.new().run(self)
-		print("TRY ALL OK" if good else "TRY ALL FAILED")
-		get_tree().quit(0 if good else 1)
+		await _finish("TRY ALL", good)
 	elif walkabout:
 		await _joined()
 		var good: bool = await Walkabout.new().run(self)
-		print("WALKABOUT OK" if good else "WALKABOUT FAILED")
-		get_tree().quit(0 if good else 1)
+		await _finish("WALKABOUT", good)
 	elif capture != "":
 		_capture(capture)
+	elif fleet != "":
+		var tour := FleetTour.new(self, fleet)
+		add_child(tour)
+		tour.run()
+
+
+func _lay_belt() -> void:
+	if belt:
+		belt.queue_free()
+	belt = preload("res://world/belt.tscn").instantiate()
+	add_child(belt)
 
 
 ## Passes the controls on before Game steps, so that a key counts in the very next picture.
@@ -120,10 +148,12 @@ class Levers:
 	extends Node
 	var ui: UiRoot
 	var tools: ToolChoice
+	var guns: Fight
 
-	func _init(from: UiRoot, held: ToolChoice) -> void:
+	func _init(from: UiRoot, held: ToolChoice, armed: Fight) -> void:
 		ui = from
 		tools = held
+		guns = armed
 		process_priority = -200
 
 	func _ready() -> void:
@@ -132,13 +162,25 @@ class Levers:
 	func _process(dt: float) -> void:
 		match ui.state.context:
 			"foot":
-				var input := ui.controls.foot_input(dt)
-				input.merge(tools.input(Game.local_state()))
+				var me := Game.local_state()
+				var held := tools.input(me)
+				var input := guns.foot(ui.controls.foot_input(dt), dt)
+				# The trigger is the gun's while one is out.
+				input.merge(held, not guns.on or guns.gun().is_empty() and not guns.is_down())
 				Game.set_foot(input)
 			"pilot":
 				Game.set_pilot(ui.controls.pilot_input(dt))
 			"gunner":
 				Game.set_pilot(ui.controls.gunner_input(dt))
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F5 and not ui.state.connected:
+		_time_views()
+
+
+func _time_views() -> void:
+	get_tree().change_scene_to_file.call_deferred(SpeedTest.SCENE)
 
 
 func _process(dt: float) -> void:
@@ -153,8 +195,11 @@ func _process(dt: float) -> void:
 	_look_from(me, dt)
 	_use_hands(me)
 	scenery.run_to(me["time"], camera.global_position)
-	world.global_position = camera.global_position
-	world.callv("set_view", Game.true_place(camera.global_position))
+	var place: Array = Game.true_place(camera.global_position)
+	for part: Node3D in [world, caves, belt]:
+		part.global_position = camera.global_position
+		part.callv("set_view", place)
+	caves.light_way(camera.global_basis, me["context"] == "foot")
 
 
 func _look_from(me: Dictionary, dt: float) -> void:
@@ -168,6 +213,8 @@ func _look_from(me: Dictionary, dt: float) -> void:
 	_go_aboard(-1 if (seated and outside) or gunning else ship)
 	if not gunning:
 		camera.fov = FOV
+	if seated and entities.people.has(me["id"]):
+		entities.people[me["id"]].auto_update = true  # moved on here only while it carries the camera
 	if seated and outside:
 		var length: float = entities.ships[ship].data.length if entities.ships.has(ship) else 40.0
 		camera.global_transform = _behind.place(subject, length, ui.controls.around, ui.controls.zoom, dt, Game.clear_outside.bind(ship))
@@ -215,20 +262,25 @@ func _use_hands(me: Dictionary) -> void:
 	var feet: Vector3 = Game.transform_of(me["id"]).origin
 	var prompts := hands.look(me, ship, feet, camera.global_transform)
 	prompts.append_array(tools.prompts(me, entities.seams.values(), camera.global_transform))
-	ui.state.take({"prompts": prompts})
+	ui.state.take({"prompts": guns.prompts(prompts)})
 	marks.show_marks(me.get("marks", []))
-	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim"))
+	if guns.on and guns.is_down():
+		return
+	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim") and not (guns.on and not guns.gun().is_empty()))
 	if ui.state.context == "foot":
 		ui.state.take({"markers": Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null)})
 	var act := hands.press(me, ship, Input.is_action_just_pressed)
-	if act.has("order"):
+	if ui.state.retrying and not act.is_empty(): # it would all happen at once on coming back
+		ui.state.notice.emit("Wait until the connection is back.", "attention")
+	elif act.has("order"):
 		Game.ship_order(act["order"])
 	elif act.has("screen"):
 		ui.open(act["screen"])
 		if act.has("then"):
 			Game.request(act["then"])
 	elif not act.is_empty():
-		Game.request(act)
+		guns.sent(act)
+		ui.link.request(act, hands.use.get("why", {}) if act == hands.use.get("action") else {})
 
 
 func _on_disconnected(reason: String) -> void:
@@ -264,7 +316,17 @@ func _smoke() -> void:
 	var outposts: bool = world.get_node("Ground").site("burrow_old_four") >= 0
 	print("outposts: %s" % outposts)
 	good = good and outposts == ("--preview=outposts" in OS.get_cmdline_user_args())
-	print("SMOKE OK" if good else "SMOKE FAILED")
+	await _finish("SMOKE", good)
+
+
+## Says how a check went and quits. Godot counts a sound that still plays as it closes as an error.
+func _finish(check: String, good: bool) -> void:
+	get_tree().paused = true
+	for kind: String in ["AudioStreamPlayer", "AudioStreamPlayer3D"]:
+		for player in get_tree().root.find_children("*", kind, true, false):
+			player.stop()
+	await get_tree().create_timer(0.5).timeout
+	print(check + (" OK" if good else " FAILED"))
 	get_tree().quit(0 if good else 1)
 
 

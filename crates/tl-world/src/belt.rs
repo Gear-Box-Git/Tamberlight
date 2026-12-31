@@ -1,7 +1,6 @@
 //! The Grindstone: which rocks are where, how rich they are, and how dangerous it is there.
 //!
-//! Off by default. Nothing here is used unless someone builds a [`Belt`], and [`World`] does not
-//! know about it. Like the rest of the crate it is a pure function of position and time.
+//! In the world only after [`World::open_belt`], which [`World::current`] calls. Like the rest of the crate it is a pure function of position and time.
 //!
 //! Space round Ondra is cut into cubes, one grid for each size of rock. A cube holds one rock or
 //! none, and all of that rock, so a rock's id is just its size and its cube.
@@ -101,6 +100,18 @@ pub struct RockHit {
     pub distance: f64,
     /// Outward, in system axes.
     pub normal: DVec3,
+}
+
+impl World {
+    /// Puts the Grindstone in. Costs next to nothing: rocks are worked out where someone looks.
+    pub fn open_belt(&self) -> &Belt {
+        self.belt.get_or_init(|| Belt::grindstone(self))
+    }
+
+    /// The belt, if it has been put in.
+    pub fn belt(&self) -> Option<&Belt> {
+        self.belt.get()
+    }
 }
 
 /// All positions are in the system frame, in metres.

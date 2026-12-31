@@ -6,7 +6,7 @@ use std::cell::Cell;
 use serde_json::{json, Value};
 use tl_core::msg::{GameEvent, TowerLine};
 use tl_core::{EntityId, FrameId, Pose};
-use tl_sim::pads;
+use tl_sim::{berths, mated, pads, ports, ship_docks};
 use tl_world::body;
 use tl_world::data::Kind;
 
@@ -18,6 +18,9 @@ const APPROACH: f64 = 20_000.0;
 const ON_PAD: f64 = 25.0;
 /// Once this far away again after landing, the landing is over.
 const GONE: f64 = 300.0;
+
+/// The ship players fly.
+const MODEL: &str = "tern";
 
 /// What a tower last told this player.
 #[derive(Clone, Copy)]
@@ -55,11 +58,12 @@ impl Nav {
         self.told.set(Some(Told { station, pad, queue, state, fresh: state == "cleared" }));
     }
 
-    /// The `place`, `here`, `markers` and `landing` keys. `subject` is your ship, or you.
+    /// The `place`, `here`, `tower`, `markers` and `landing` keys. `subject` is your ship, or you.
     pub fn show(&self, view: &View, subject: EntityId, flying: bool, into: &mut Value) {
         let Some(at) = view.pose(subject) else { return };
         let (place, here) = where_is(view, at);
         into["landing"] = self.landing(view, at, &here).unwrap_or_else(|| json!({}));
+        into["tower"] = tower_at(view, &here).into();
         into["place"] = place.into();
         into["here"] = here.into();
         // On foot, client/boot/guide.gd points the way.
@@ -73,8 +77,13 @@ impl Nav {
         let mut t = self.told.get().filter(|t| t.state != "cleared" || here == map_id(t.station, view.name(t.station).unwrap_or("")))?;
         // Along the pad's own axes: x to its right, y above it.
         let from = |p: u16| {
-            let there = *pads(t.station).get(usize::from(p))?;
-            Some(there.rot.inverse() * (view.seen_from(at, there.frame)?.pos - there.pos))
+            let there = *berths(t.station).get(usize::from(p))?;
+            let mut ship = view.seen_from(at, there.frame)?;
+            if usize::from(p) >= pads(t.station).len() {
+                // It is her door that has to be there, not her middle.
+                ship.pos += ship.rot * ship_docks(MODEL).first()?.pos;
+            }
+            Some(there.rot.inverse() * (ship.pos - there.pos))
         };
         // Asked while standing on a pad: the tower answers once the door is open.
         let on = (0..pads(t.station).len() as u16).find(|p| from(*p).is_some_and(|f| f.length() < ON_PAD));
@@ -98,6 +107,12 @@ impl Nav {
         }
         let Some(pad) = t.pad else { return Some(v) };
         v["pad"] = pad.into();
+        if usize::from(pad) >= pads(t.station).len() {
+            v["dock"] = true.into();
+            let there = berths(t.station).get(usize::from(pad))?.frame;
+            let mating = view.seen_from(at, there).is_some_and(|ship| mated(MODEL, &ship).is_some());
+            v["leaving"] = (matches!(t.state, "cleared" | "leaving") && mating).into();
+        }
         let from = from?;
         if matches!(t.state, "landed" | "leaving") && from.length() > GONE {
             return None;
@@ -111,6 +126,13 @@ impl Nav {
         }
         Some(v)
     }
+}
+
+/// The body whose tower answers here, or -1.
+fn tower_at(view: &View, here: &str) -> i64 {
+    let named = |id: &u16| view.name(*id).is_some_and(|n| map_id(*id, n) == here);
+    let docks = ports().iter().filter_map(|p| if let FrameId::Body(b) = p.pose.frame { Some(b) } else { None });
+    [body::CORRIN, body::VANTRY].into_iter().chain(docks).find(named).map_or(-1, i64::from)
 }
 
 /// Its name, and its id on the map.

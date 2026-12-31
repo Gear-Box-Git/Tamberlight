@@ -13,6 +13,7 @@ from ..kit.mesh import Mesh, rx, ry, rz, smooth_path
 from ..kit.place import Place
 from ..kit.screens import page
 from ..kits.hangar import KIT as HANGAR
+from ..kits import hullwork as hw
 from ..kits import props as pp
 from ..kits.station import KIT as STATION
 from . import corrin_print
@@ -135,19 +136,25 @@ def shell(p, g):
         for s in (-1, 1):
             z = -Z + 13 * (i % 5)
             r.beam("steel_dark", (s * 20, 16.05, z), (s * 0.3, 16.05, z + 13), 0.09)
+    run, long = [-Z + 2 * Z * (i + 0.5) / 6 for i in range(6)], (2 * Z / 6 / 9.75, 1, 1)  # pipes and ducts go from wall to wall
     for x in (-11, 8):
         for i in range(6):
-            add("hg_pipes_10", (x, 15.5, -24.4 + 9.75 * i), 90)
+            add("hg_pipes_10", (x, 15.5, run[i]), 90, long)
     for i in range(8):
         for j in range(10):
             add("st_lamp_panel", (-18.5 + 5.28 * i, 15.72, -Z + 3.25 + 6.5 * j), scale=(1.15, 1, 1.15))
     for i in range(6):
-        add("hg_duct_10", (X - 0.75, 8.55, -24.4 + 9.75 * i), 90)
-        add("hg_duct_10", (-X + 0.75, 10.6, -24.4 + 9.75 * i), 90)
-        add("hg_pipes_10", (-X + 0.3, 6.6, -24.4 + 9.75 * i), 90)
-        add("hg_pipes_10", (X - 0.3, 7.2, -24.4 + 9.75 * i), -90)
+        add("hg_duct_10", (X - 0.75, 8.55, run[i]), 90, long)
+        add("hg_duct_10", (-X + 0.75, 10.6, run[i]), 90, long)
+        add("hg_pipes_10", (-X + 0.3, 6.6, run[i]), 90, long)
+        add("hg_pipes_10", (X - 0.3, 7.2, run[i]), -90, long)
+    for z, t in ((-Z, 1), (Z, -1)):  # collars where they go through
+        for x, y in ((X - 0.75, 8.55), (-X + 0.75, 10.6)):
+            r.cyl("steel_dark", 0.5, 0.05, (x, y, z), rx(90 * t), seg=24, bevel=0.01)
+        for x, y in ((-X + 0.3, 6.6), (X - 0.3, 7.2), (-11, 15.5), (8, 15.5)):
+            r.box("steel_dark", (0.3, 0.95, 0.05), (x, y + 0.29, z + 0.02 * t), bevel=0.01)
     p.own_mesh("roof", r)
-    p.put("hg_crane", (0, 13.1, 3.5), solid=False)
+    p.put("hg_crane", (0, 13.1, 3.5))
     p.own_mesh("shell", m, indoors=True)
 
 
@@ -173,7 +180,7 @@ def markings(p):
         line(-16.46, -13.94, z - 0.06, z + 0.06)
     m.text("yellow", "LOAD", 0.8, (-13.2, 0.002, -8.0), ry(90) @ flat, 0.005, color=0.9)
     # wall lettering
-    m.text("steel_dark", "07", 2.4, (-X + 0.02, 6.9, -20), ry(90), 0.02)
+    m.text("steel_dark", "07", 2.3, (-X + 0.02, 7.65, -14.9), ry(90), 0.02)  # between two columns, above the pipes
     m.text("steel_dark", "CORRIN HUB  BAY 07", 0.9, (0, 13.3, -Z + 0.02), depth=0.02)
     m.text("steel_dark", "FREIGHT LIFT", 0.32, (X - 0.02, 6.5, 3.25), ry(-90), 0.01)
     m.text("steel_dark", "FLAT 07", 0.2, (X - 0.02, 2.62, 14.62), ry(-90), 0.01)
@@ -210,89 +217,177 @@ def main_door(p):
 
 
 def hull(p, g):
-    """Outside plating on a 4 m grid, round x -24..32 (flat side stepped), y -2..19, z -36..34."""
-    skin = Mesh()
-
-    def face(origin, u, v, nu, nv, rot, skip=lambda a, b: False):
-        for i in range(nu):
-            for j in range(nv):
-                if skip(i, j):
-                    continue
-                q = g.random()
-                n = "hg_hull" if q < 0.62 else "hg_hull_b" if q < 0.8 else "hg_hull_win" if q < 0.88 else "hg_hull_tech" if q < 0.975 else "hg_hull_accent"
-                turn = rz(90 * g.integers(4)) if n in ("hg_hull", "hg_hull_b") else np.eye(3)
-                skin.merge(HANGAR.pieces[n], np.asarray(origin) + np.asarray(u) * 4.0 * (i + 0.5) + np.asarray(v) * 4.0 * (j + 0.5),
-                           rot @ turn, tint=0.72 + 0.28 * g.random() ** 0.6, col=False)
-    y0 = -1.6
-    face((-24, y0, -35.7), (1, 0, 0), (0, 1, 0), 12, 5, ry(180), lambda i, j: 1 <= i <= 10 and j < 4)
-    face((-24, y0, 34.3), (1, 0, 0), (0, 1, 0), 12, 5, ry(0))
-    face((-24, y0, -35.7), (0, 0, 1), (0, 1, 0), 17, 5, ry(-90))
-    face((24, y0, -35.7), (0, 0, 1), (0, 1, 0), 17, 5, ry(90), lambda i, j: (9 <= i <= 10 and j <= 2) or (12 <= i <= 15 and j == 0))
-    face((-24, y0 + 20, -35.7), (1, 0, 0), (0, 0, 1), 12, 17, rx(-90))
-    face((-24, y0, -35.7), (1, 0, 0), (0, 0, 1), 12, 17, rx(90))
+    """The outside, x -24..31, y -1.6..18.4, z -35.7..34.3: skin, frames every 8.65 m, and something with a use in each bay."""
     m = Mesh()
-    # collars where the 4 m grid leaves gaps: ends and door surround
-    m.slab("wall_panel_dark", -24, 24, y0 + 0.1, 18.2, 32.95, 34.0, bevel=0)
+    y0, y1, za, zb = -1.6, 18.4, -35.7, 34.3
+    fz = [-35.35 + 8.63 * i for i in range(9)]
+    tiers = ((1.3, 6.3), (7.1, 12.3), (13.1, 18.0))
+    low = Mesh()  # small fittings, drawn only from nearby
+    # skins. The +X side is open where the lift shaft and the flat stand out
+    m.slab("hull_white", -24, -23.6, y0, y1, za, zb, bevel=0)
+    for a, b, c, d in ((za, -0.6, y0, y1), (-0.6, 7.1, 9.3, y1), (7.1, zb, 3.6, y1), (7.1, 12.8, y0, 3.6), (27.8, zb, y0, 3.6), (12.8, 27.8, y0, -1.3)):
+        m.slab("hull_white", 23.6, 24, c, d, a, b, bevel=0)
+    m.slab("hull_white", -24, 24, y1 - 0.4, y1, za, zb, bevel=0)
+    m.slab("hull_grey", -24, 24, y0, y0 + 0.4, za, zb, bevel=0)
+    m.slab("hull_white", -24, 24, y0, y1, zb - 0.4, zb, bevel=0)
+    plan = {-1: ("windows radiator hatch pipes windows2 radiator pipes hatch", "bottles windows plate windows2 sign sign windows vents", "windows cabinets windows vents pipes windows plate windows"),
+            1: ("hatch radiator pipes radiator . . . cabinets", "windows2 vents windows bottles . sign sign windows", "pipes windows plate windows vents windows cabinets windows")}
+    for s in (-1, 1):
+        rot, x = ry(90 * s), 24.0 * s
+        out = (s, 0, 0)
+        gaps = ((-0.6, 7.1, -2, 9.9), (12.8, 27.8, -2, 3.9)) if s > 0 else ()  # where the blocks stand
+        def clear(z, y):
+            return not any(a - 0.5 < z < b + 0.5 and c < y < d for a, b, c, d in gaps)
+        for i, z in enumerate(fz):
+            hw.frame(m, (x, y0 if clear(z, 0) else 4.0 if clear(z, 5) else 10.0, z), (x, y1, z), out)
+            if i % 2 == 0 and clear(z, 12):
+                hw.flood(low, (x + 0.5 * s, 12.7, z), rot, down=True)
+        for i in range(8):
+            z, w = (fz[i] + fz[i + 1]) / 2, 8.63 - 1.0
+            for y in (6.7, 12.7):  # stringers
+                if clear(z, y):
+                    m.box("hull_grey", (0.3, 0.34, 8.0), (x + 0.12 * s, y, z), bevel=0.04)
+            if clear(z, 0):
+                m.box("hull_dark", (0.5, 2.3, 8.0), (x + 0.2 * s, -0.4, z), bevel=0.06)
+                m.box("hull_orange", (0.02, 0.22, 8.0), (x + 0.455 * s, 0.35, z), bevel=0)
+            for t, (a, b) in enumerate(tiers):
+                kind = plan[s][t].split()[i]
+                if kind == "sign":
+                    continue
+                if kind != "." and clear(z, a + 0.2):
+                    hw.fit(m if kind in ("windows", "windows2", "radiator", "plate") else low, kind, (x, (a + b) / 2, z), rot, w, b - a, i + 3 * t)
+        n = [i for i, kind in enumerate(plan[s][1].split()) if kind == "sign"][::s and -s]  # read from the left as you look at it
+        for i, word, size, y in ((n[0], "CORRIN", 1.75, 8.85), (n[1], "07", 3.1, 8.15)):  # one word to a bay, clear of the frames
+            m.text("black", word, size, (x + 0.02 * s, y, (fz[i] + fz[i + 1]) / 2), rot, 0.0, track=0.05)
+    # top: ducts, heat panels, tanks, a walkway
+    up = rx(-90)
+    for z in fz:
+        hw.frame(m, (-24, y1, z), (24, y1, z), (0, 1, 0))
+        hw.frame(m, (-24, y0, z), (24, y0, z), (0, -1, 0))
+    for x in (-14, 14):
+        m.slab("hull_grey", x - 1.2, x + 1.2, y1 + 0.3, y1 + 1.7, -30, 28, bevel=0.15)
+        for i in range(12):
+            m.box("steel_dark", (2.6, 1.55, 0.18), (x, y1 + 1.0, -28.5 + 5.0 * i), bevel=0.03)
+    for i in range(8):
+        z = (fz[i] + fz[i + 1]) / 2
+        for x, kinds in ((-19.6, "radiator vents radiator cabinets"), (-7.2, "radiator bottles plate radiator"), (7.2, "plate radiator cabinets bottles"), (19.6, "vents radiator pipes radiator")):
+            kind = kinds.split()[(i * 3 + int(x)) % 4]
+            hw.fit(m if kind in ("radiator", "plate") else low, kind, (x, y1, z), up, 7.0 if abs(x) > 10 else 9.0, 7.0, i)
+        for s in (-1, 1):  # underside: pipes and heat panels
+            hw.fit(low, ("pipes", "vents", "radiator")[(i + s) % 3], (12 * s, y0, z), rx(90), 14, 6.0, i)
+    m.box("grating", (1.2, 0.03, 62), (0, y1 + 0.75, -1), bevel=0)
+    for s in (-1, 1):
+        m.box("steel_dark", (0.06, 0.16, 62), (0.6 * s, y1 + 0.72, -1), bevel=0)
+        for y in (0.55, 1.05):
+            low.rod("yellow", (0.6 * s, y1 + 0.75 + y, -32), (0.6 * s, y1 + 0.75 + y, 30), 0.025, seg=6)
+        for z in np.arange(-32, 30.5, 3.1):
+            low.rod("yellow", (0.6 * s, y1 + 0.7, z), (0.6 * s, y1 + 1.8, z), 0.03, seg=6)
+    # corners where the faces meet
+    for x in (-24, 24):
+        for y in (y0, y1):
+            m.box("hull_grey", (0.9, 0.9, zb - za + 0.4), (x, y, (za + zb) / 2), bevel=0.2)
+        for z in (za, zb):
+            m.box("hull_grey", (0.9, y1 - y0 + 0.9, 0.9), (x, (y0 + y1) / 2, z), bevel=0.2)
+    for z in (za, zb):
+        for y in (y0, y1):
+            m.box("hull_grey", (48, 0.9, 0.9), (0, y, z), bevel=0.2)
+    # the front: a deep door surround, wide jambs with a number, a ladder and lamps, a lit name over the door
     w, h = DOOR_W, DOOR_H + 0.2
-    for sx in (-1, 1):
-        m.slab("orange_panel", *sorted((sx * w, sx * (w + 0.8))), -0.2, h + 0.9, -36.0, -35.0, bevel=0.05)
-        m.box("lamp_cool", (0.18, 7, 0.05), (sx * (w + 0.4), 6.5, -36.03), bevel=0)
-        m.slab("white_panel", *sorted((sx * (w + 0.8), sx * 20.1)), -1.6, h + 1.0, -35.85, -35.2, bevel=0.05)
-        m.slab("white_panel", *sorted((sx * 0.05, sx * 20.1)), h + 0.95, 14.5, -35.85, -35.2, bevel=0.05)
-    m.slab("orange_panel", -w - 0.8, w + 0.8, h, h + 0.9, -36.0, -35.0, bevel=0.05)
-    m.text("black", "CORRIN  07", 0.62, (0, h + 0.15, -36.0), ry(180), 0.01, track=0.1)
     m.slab("steel_dark", -w, w, h, 17.4, -35.2, -33.0, bevel=0)
-    for i in range(9):  # frames round the block
-        z = -35.4 + 8.65 * i
-        for sx in (-1, 1):
-            if sx > 0 and 0 < z < 28.5:
-                continue
-            m.box("wall_panel", (0.5, 20.4, 0.7), (sx * 24.1, 8.5, z), bevel=0.08)
-        for y in (-1.8, 18.6):
-            m.box("wall_panel", (48.6, 0.5, 0.7), (0, y, z), bevel=0.08)
-    for y in (14.9, 17.2):
-        m.tube("steel", [(-24, y, -35.95), (0, y, -35.95), (24, y, -35.95)], 0.12, 8)
-    for x in (-20, -8, 8, 20):
-        m.box("steel_dark", (0.7, 0.35, 0.4), (x, 14.2, -36.0), bevel=0.04)
-        m.box("lamp_cool", (0.6, 0.03, 0.3), (x, 14.01, -36.0), bevel=0)
+    m.slab("hull_white", -23.6, 23.6, h + 0.95, y1 - 0.4, -35.85, -35.2, bevel=0)
+    back = ry(180)
+    for sx in (-1, 1):
+        m.slab("hull_white", *sorted((sx * (w + 0.8), sx * 23.6)), y0, h + 1.0, -35.85, -35.2, bevel=0)
+        m.slab("hull_orange", *sorted((sx * w, sx * (w + 0.95))), -0.2, h + 0.95, -36.3, -35.0, bevel=0.08)
+        m.slab("steel_dark", *sorted((sx * (w + 0.95), sx * (w + 1.2))), -0.2, h + 0.95, -36.1, -35.0, bevel=0.04)
+        for k in range(10):  # chevrons up the jamb
+            m.box("black", (0.62, 0.2, 0.01), (sx * (w + 0.47), 0.9 + 1.2 * k, -36.303), rz(40 * sx), bevel=0)
+        m.box("steel_dark", (0.3, 7.4, 0.12), (sx * (w + 1.7), 6.5, -35.9), bevel=0.03)
+        m.box("lamp_cool", (0.12, 7, 0.02), (sx * (w + 1.7), 6.5, -35.965), bevel=0)
+        m.text("black", "07", 3.2, (sx * 21.2, 8.2, -35.855), back, 0.0, track=0.02, color=2.2)
+        hw.ladder(low, (sx * 19.4, 6.0, -35.85), back, 13.0)
+        hw.fit(low, "cabinets" if sx < 0 else "vents", (sx * 21.4, 2.9, -35.85), back, 3.6, 4.0, 1)
+        hw.windows(m, (sx * 19.5, 15.6, -35.85), back, 4, lit=(1, 0, 1, 1))
+        m.box("hull_grey", (0.5, 4.2, 0.4), (sx * 12.0, 15.6, -35.95), bevel=0.06)
+    m.slab("hull_orange", -w - 0.95, w + 0.95, h, h + 0.95, -36.3, -35.0, bevel=0.08)
+    m.box("steel_dark", (19, 2.3, 0.3), (0, 15.6, -35.95), bevel=0.06)
+    m.box("black", (18.6, 1.9, 0.02), (0, 15.6, -36.11), bevel=0)
+    m.text("window_warm", "CORRIN RING   BAY 07", 0.95, (0, 15.15, -36.125), back, 0.02, track=0.1)
+    for x in np.arange(-14.4, 14.5, 4.8):  # lamps under the lintel shine on the sill
+        m.box("steel_dark", (1.3, 0.22, 0.5), (x, h - 0.1, -35.9), bevel=0.04)
+        m.box("lamp_cool", (1.1, 0.02, 0.3), (x, h - 0.22, -35.9), bevel=0)
     # sill pad
     m.box("steel_dark", (36, 0.5, 6.4), (0, -0.27, -38.4), bevel=0.04)
     m.box("apron", (29.4, 0.04, 6.0), (0, -0.01, -38.4), bevel=0)
+    m.box("hull_orange", (36.2, 0.3, 0.12), (0, -0.27, -41.62), bevel=0.02)
     for x in range(-14, 15, 2):
         m.slab("yellow" if (x // 2) % 2 else "black", x - 1, x + 1, 0.011, 0.018, -41.4, -40.9, bevel=0)
     for x in (-12, -4, 4, 12):
-        m.beam("steel", (x, -0.4, -41.0), (x, -4.5, -35.6), 0.35)
+        m.beam("hull_grey", (x, -0.4, -41.0), (x, -4.5, -35.6), 0.45)
+        m.beam("hull_grey", (x, -4.5, -35.9), (x, -1.4, -35.9), 0.45)
+        m.box("steel_dark", (1.0, 0.9, 0.3), (x, -4.4, -35.95), bevel=0.05)
     for x in (-14.7, 14.7):
         for z in (-41.2, -38.4, -36.2):
             m.cyl("steel_dark", 0.1, 0.25, (x, 0, z), seg=8)
             m.sphere("lamp_green" if x > 0 else "lamp_red", 0.12, (x, 0.32, z), seg=10, rings=6)
-    p.collide((30, 0.5, 6.4), (0, -0.25, -38.4))
-    # lift and flat blocks on the +X side
-    m.slab("white_panel", LX1 + 0.3, LX1 + 0.8, -1.2, 9.6, LZ0 - 1, LZ1 + 1, bevel=0.08)
-    m.slab("white_panel", 23.5, LX1 + 0.8, 9.2, 9.9, LZ0 - 1, LZ1 + 1, bevel=0.08)
-    m.slab("wall_panel", 23.5, LX1 + 0.6, -1.0, 9.4, LZ0 - 0.9, LZ0 - 0.4, bevel=0.05)
-    m.slab("wall_panel", 23.5, LX1 + 0.6, -1.0, 9.4, LZ1 + 0.4, LZ1 + 0.9, bevel=0.05)
-    m.slab("wall_panel", 23.5, LX1 + 0.6, -1.6, -1.0, LZ0 - 0.9, LZ1 + 0.9, bevel=0.05)
-    m.slab("white_panel", 23.2, FX1 + 0.6, FH + 0.25, FH + 0.9, FZ0 - 0.5, FZ1 + 0.5, bevel=0.1)
-    m.slab("white_panel", 23.2, FX1 + 0.6, -1.4, -0.45, FZ0 - 0.5, FZ1 + 0.5, bevel=0.1)
-    m.slab("wall_panel", 23.2, FX1 + 0.4, -0.5, FH + 0.3, FZ0 - 0.4, FZ0 - 0.15, bevel=0.03)
-    m.slab("wall_panel", 23.2, FX1 + 0.4, -0.5, FH + 0.3, FZ1 + 0.15, FZ1 + 0.4, bevel=0.03)
+    p.collide((36, 0.5, 6.4), (0, -0.25, -38.4))
+    # lift shaft on the +X side: skin, corner posts, a goods hatch to dock at, its number
+    lx, ly0, ly1, a, b = LX1 + 0.8, -1.6, 9.9, LZ0 - 1, LZ1 + 1
+    m.slab("hull_white", LX1 + 0.3, lx, ly0, ly1, a, b, bevel=0)
+    m.slab("hull_grey", 23.5, lx, 9.2, ly1, a, b, bevel=0)
+    m.slab("hull_white", 23.5, lx, ly0, 9.4, a, a + 0.5, bevel=0)
+    m.slab("hull_white", 23.5, lx, ly0, 9.4, b - 0.5, b, bevel=0)
+    m.slab("hull_grey", 23.5, lx, ly0, -1.0, a, b, bevel=0)
+    for z, o in ((a, -1), (b, 1)):
+        m.box("hull_grey", (0.7, ly1 - ly0 + 0.5, 0.7), (lx - 0.1, (ly0 + ly1) / 2, z), bevel=0.12)
+        hw.pipes(low, (26.6, 7.4, z), ry(90 - 90 * o), 5.0, 3, 2 + o)
+        hw.fit(low, "vents", (26.6, 2.4, z), ry(90 - 90 * o), 5.4, 4.0, 1)
+    for y in (ly0, ly1):
+        m.box("hull_grey", (0.7, 0.7, b - a + 0.7), (lx - 0.1, y, (a + b) / 2), bevel=0.12)
+        for z in (a, b):
+            m.box("hull_grey", (6.2, 0.7, 0.7), (26.6, y, z), bevel=0.12)
+    zc, rot = (a + b) / 2, ry(90)
+    q = Mesh()
+    hw.plate(q, "hull_orange", 5.2, 5.2, 0.05, 0.4)
+    hw.plate(q, "steel_dark", 4.6, 4.6, 0.3, 0.35, hole=(3.9, 3.9, 0.25))
+    hw.bolts(q, 4.25, 4.25, 0.5, 0.3, 0.035)
+    for k in range(6):  # roller door
+        q.box("hull_grey", (3.9, 0.6, 0.1), (0, -1.62 + 0.65 * k, 0.08), bevel=0.03)
+    for sg in (-1, 1):
+        q.box("yellow", (0.5, 0.16, 0.5), (sg * 2.0, -2.35, 0.25), bevel=0.03)
+        q.box("lamp_amber", (0.3, 0.12, 0.02), (sg * 1.6, 2.13, 0.31), bevel=0)
+    m.merge(q, (lx, 3.6, zc), rot, col=False)
+    m.text("black", "FREIGHT 07", 0.75, (lx + 0.01, 7.3, zc), rot, 0.0, track=0.06, color=2.2)
+    # the flat: a lighter block with its own frame, a hooded window, a heat panel and a planted look
+    fx, a, b = FX1 + 0.42, FZ0 - 0.4, FZ1 + 0.4
+    for c, d, e, f in ((-0.45, 0.8, a, b), (2.4, FH + 0.3, a, b), (0.8, 2.4, a, 16.8), (0.8, 2.4, 22.0, b)):
+        m.slab("hull_white", fx - 0.05, fx + 0.02, c, d, e, f, bevel=0)
+    m.slab("hull_white", 23.2, fx + 0.02, FH + 0.25, FH + 0.9, a - 0.1, b + 0.1, bevel=0)
+    m.slab("hull_grey", 23.2, fx + 0.02, -1.4, -0.45, a - 0.1, b + 0.1, bevel=0)
+    for z in (a + 0.12, b - 0.12):
+        m.slab("hull_white", 23.2, fx, -0.5, FH + 0.3, z - 0.12, z + 0.12, bevel=0)
+    for y in (-1.4, FH + 0.9):
+        m.box("hull_grey", (0.5, 0.5, b - a + 0.7), (fx, y, (a + b) / 2), bevel=0.1)
+        for z in (a, b):
+            m.box("hull_grey", (7.8, 0.5, 0.5), (27.1, y, z), bevel=0.1)
+    for z in (a, b):
+        m.box("hull_grey", (0.5, FH + 2.7, 0.5), (fx, 1.2, z), bevel=0.1)
+    m.slab("hull_orange", fx, fx + 0.5, 2.42, 2.6, 16.4, 22.4, bevel=0.03)  # hood over the window
+    m.slab("hull_orange", fx, fx + 0.3, 0.6, 0.78, 16.4, 22.4, bevel=0.03)
+    for z in (16.6, 22.2):
+        m.slab("hull_grey", fx, fx + 0.35, 0.7, 2.5, z - 0.14, z + 0.14, bevel=0.03)
+    hw.fit(low, "cabinets", (fx + 0.02, 1.0, 25.1), rot, 4.2, 3.0, 1)
+    hw.vents(low, (fx + 0.02, 1.2, 14.8), rot, 1.9, 1.3)
+    m.text("black", "FLAT 07", 0.42, (fx + 0.03, 2.85, 24.9), rot, 0.0, track=0.06, color=2.2)
     for i in range(3):
-        m.box("orange_panel", (0.1, 0.5, 1.6), (FX1 + 0.6, FH + 0.58, FZ0 + 2 + 5 * i), bevel=0.02)
-    # roof: mast collar, trunks, tanks
-    for x in (-14, 14):
-        m.slab("wall_panel", x - 1.2, x + 1.2, 18.3, 19.6, -30, 28, bevel=0.15)
-        for i in range(8):
-            m.box("steel_dark", (2.7, 1.5, 0.3), (x, 18.95, -28 + 7.8 * i), bevel=0.03)
-    p.own_mesh("hull", m, group="hull", solid=False)
-    p.own_mesh("hull_skin", skin, group="hull", solid=False)
+        hw.fit(m, ("radiator", "plate", "radiator")[i], (27.0, FH + 0.9, a + 2.6 + 4.8 * i), rx(-90) @ rz(0), 6.0, 4.0, i)
+    m.merge(hw.seen_to(low, 450))
+    hw.own(p, "hull", m, group="hull", solid=False)
     p.put("ex_radiator", (-8, 20.2, -14), 0, solid=False, group="hull")
-    p.put("ex_radiator", (-8, 20.2, 8), 0, solid=False, group="hull")
-    p.put("ex_dish", (0, 18.4, 28), 0, solid=False, group="hull")
-    p.put("ex_tanks", (-26.2, 4, 10), solid=False, group="hull")
+    p.put("ex_dish", (4.2, 18.4, 28), 0, solid=False, group="hull")
     for x in (-24, 24):
         for z in (-35, 34):
-            p.put("ex_nav_light", (x, 18.4, z), scale=2, solid=False, group="hull")
+            p.put("ex_nav_light", (x, 18.8, z), scale=2, solid=False, group="hull")
 
 
 def gallery(p):
@@ -329,6 +424,7 @@ def lift(p):
         m.slab("wall_panel", a, b, -1.0, top, c, d, bevel=0)
         p.collide((b - a, top + 1, d - c), ((a + b) / 2, (top - 1) / 2, (c + d) / 2))
     m.slab("steel_dark", LX0, LX1, top, top + 0.2, LZ0, LZ1, bevel=0)
+    p.collide((LX1 - LX0 + 0.6, 0.4, LZ1 - LZ0 + 0.6), (cx, top + 0.2, cz))
     for z in (LZ0 + 0.14, LZ1 - 0.14):
         for x in (24.4, 27.4):
             m.slab("yellow", x - 0.12, x + 0.12, 0, top, z - 0.1, z + 0.1, bevel=0.01)
@@ -470,6 +566,7 @@ def flat(p):
     m.slab("steel_dark", FX1 + 0.04, FX1 + 0.4, 0.8, 2.4, FZ0, 16.8, bevel=0)
     m.slab("steel_dark", FX1 + 0.04, FX1 + 0.4, 0.8, 2.4, 22.0, FZ1, bevel=0)
     # ceiling with beams, twin strips and a pipe
+    p.collide((FX1 - FX0 + 1.0, 0.4, FZ1 - FZ0 + 1.0), ((FX0 + FX1) / 2, FH + 0.2, (FZ0 + FZ1) / 2))
     m.slab("wall_panel", FX0 - 0.4, FX1, FH, FH + 0.1, FZ0, FZ1, bevel=0)
     for i in range(7):
         z = FZ0 + 0.2 + (d - 0.4) * i / 6
@@ -481,11 +578,31 @@ def flat(p):
             m.box("steel_dark", (0.24, 0.03, 1.6), (x, FH - 0.008, z), bevel=0)
     m.rod("steel", (FX0 + 0.25, 2.72, FZ0), (FX0 + 0.25, 2.72, FZ1), 0.08, seg=12)
     m.rod("red", (FX0 + 0.45, 2.78, FZ0), (FX0 + 0.45, 2.78, FZ1), 0.03, seg=8)
+    for z, t in ((FZ0 + 0.028, 90), (FZ1 - 0.028, -90)):  # collars on the panels at both ends
+        m.cyl("steel_dark", 0.13, 0.03, (FX0 + 0.25, 2.72, z), rx(t), seg=20, bevel=0.006)
+        m.cyl("steel_dark", 0.055, 0.025, (FX0 + 0.45, 2.78, z), rx(t), seg=14, bevel=0.004)
     # half partition before the sleeping end
     pz = 23.0
     m.slab("satin", 26.7, FX1, 0, 2.45, pz - 0.06, pz + 0.06, bevel=0.008)
     p.collide((FX1 - 26.7, 2.45, 0.12), ((FX1 + 26.7) / 2, 1.22, pz))
     m.box("steel_dark", (0.1, 2.5, 0.2), (26.7, 1.25, pz), bevel=0.01)
+    # pictures and a clock on the end wall; hooks with what you wear every day behind the partition
+    for x, y, name, sheet, fw, fh in ((27.6, 1.55, "tern", "poster_dray", 0.58, 0.76), (26.75, 1.6, "corrin", "c_table", 0.5, 0.67)):
+        m.box("steel_dark", (fw, fh, 0.022), (x, y, FZ1 - 0.041), bevel=0.004)
+        m.printed(name, sheet, at=(x, y, FZ1 - 0.0525), rot=ry(180), hold="flat", shadow=False)
+    m.lathe("steel_dark", [(0.16, 0), (0.16, 0.03), (0.145, 0.035), (0.142, 0.022), (0, 0.022)], (27.15, 2.3, FZ1 - 0.03), rx(-90), seg=36)
+    m.cyl("enamel", 0.14, 0.001, (27.15, 2.3, FZ1 - 0.0525), rx(-90), seg=36)
+    for k in range(12):
+        q = rz(30 * k)
+        m.box("black", (0.006, 0.026 if k % 3 == 0 else 0.014, 0.001), np.array([27.15, 2.3, FZ1 - 0.054]) + q @ np.array([0, 0.118, 0]), q, bevel=0)
+    for a, l, t in ((-55, 0.07, 0.01), (75, 0.105, 0.006)):
+        m.box("black", (t, l, 0.001), np.array([27.15, 2.3, FZ1 - 0.0555]) + rz(a) @ np.array([0, l / 2 - 0.01, 0]), rz(a), bevel=0)
+    m.box("timber_pale", (1.1, 0.09, 0.02), (27.55, 1.8, pz + 0.07), bevel=0.004)
+    for k in range(5):
+        x = 27.12 + 0.215 * k
+        m.tube("steel_clean", smooth_path([(x, 1.81, pz + 0.075), (x, 1.795, pz + 0.12), (x, 1.82, pz + 0.13)], 4), 0.006, 7)
+    m.merge(garment("m", "#8A5A2C", "jacket"), (27.12, 1.82, pz + 0.125), ry(0), (0.8, 1, 0.9))
+    m.merge(garment("f", "#3E4F60", "jacket"), (27.765, 1.82, pz + 0.125), ry(0), (0.8, 1, 0.9))
     # rug, window seat
     m.slab("cloth", 25.4, 28.8, 0.021, 0.032, 18.6, 21.8, bevel=0, color="#6E3B2C")
     m.slab("cloth", 25.6, 28.6, 0.031, 0.036, 18.8, 21.6, bevel=0, color="#8A6A4C")
@@ -544,8 +661,54 @@ def flat(p):
     p.probe((cx, 1.5, cz), (w + 0.6, 3.2, d + 0.6), "#B5AFA6", 0.55)
 
 
+def worn_floor(p):
+    """What years of work leave on a floor: wheel marks along the way in, oil under where ships stand, chipped paint."""
+    m, g = Mesh(), np.random.default_rng(41)
+
+    def blot(mat, x, z, r, y, n=18, rough=0.16):
+        a = np.arange(n) * 2 * math.pi / n
+        ph = g.random(3) * 6.28
+        q = r * (1 + rough * np.sin(2 * a + ph[0]) + rough * 0.7 * np.sin(3 * a + ph[1]) + rough * 0.4 * np.sin(5 * a + ph[2]))
+        P = np.column_stack([x + q * np.cos(a) * 1.25, 0 * a + y, z + q * np.sin(a)])
+        m.add(mat, np.vstack([P, [[x, y, z]]]), np.tile([0, 1.0, 0], (n + 1, 1)), np.vstack([P, [[x, y, z]]])[:, [0, 2]], [(k, (k + 1) % n, n) for k in range(n)])
+
+    for x, z, r in ((-2.4, 9.5, 0.7), (2.1, 10.4, 0.5), (0.4, -11.2, 0.55), (1.6, 13.8, 0.9), (-1.7, 15.2, 0.6), (-16.4, 12.6, 0.8), (-15.9, 19.9, 0.35), (16.3, 9.9, 0.4), (-19.6, -12.9, 0.5),
+                    (6.8, 1.9, 0.35), (-8.1, -4.4, 0.4), (10.9, 29.4, 0.45), (15.7, -13.0, 0.5)):
+        for k in range(4):  # four thin coats, each smaller, so the edge is soft
+            blot("stain", x, z, r * (1 - 0.2 * k), 0.0012 + 0.0003 * k)
+        for _ in range(5):
+            a, d = 6.28 * g.random(), r * (1.3 + 0.8 * g.random())
+            blot("stain", x + d * math.cos(a), z + d * math.sin(a), 0.03 + 0.05 * g.random(), 0.0012, 9)
+
+    def wheel(path, w=0.24):
+        """A rubber mark that comes and goes along a path."""
+        c = np.asarray(smooth_path(path, 14), float)
+        t = np.gradient(c, axis=0)
+        s = np.column_stack([-t[:, 2], 0 * t[:, 0], t[:, 0]]) / np.linalg.norm(t, axis=1)[:, None]
+        for lane, wide in ((0, w), (-0.07, 0.05), (0.06, 0.07)):
+            on = np.sin(np.arange(len(c)) * 0.21 + 6.28 * g.random()) + 0.9 * g.random(len(c)) > -0.15
+            for k in range(len(c) - 1):
+                if on[k]:
+                    q = np.array([c[k] + s[k] * (lane - wide / 2), c[k] + s[k] * (lane + wide / 2), c[k + 1] + s[k + 1] * (lane + wide / 2), c[k + 1] + s[k + 1] * (lane - wide / 2)])
+                    q[:, 1] = 0.0026 + 0.0003 * (lane != 0) + 0.0001 * (lane > 0)
+                    m.add("stain", q, np.tile([0, 1.0, 0], (4, 1)), q[:, [0, 2]], [(0, 1, 2), (0, 2, 3)])
+
+    for x in (-2.3, 2.3, -0.28, 0.28):
+        wheel([(x, 0, -31), (x + 0.1, 0, -20), (x - 0.12, 0, -8), (x + 0.05, 0, 4), (x, 0, 12)], 0.3 if abs(x) > 1 else 0.2)
+    for off in (0, 1.15):  # carts, from the lift and round to the benches
+        wheel([(21.5, 0, 2.6 + off), (18.5 - off * 0.3, 0, 3.0 + off), (16.6 - off, 0, 6 + off * 0.4), (16.2 - off, 0, 16), (15.0 - off, 0, 25 - off), (11.5, 0, 29.6 - off)], 0.09)
+        wheel([(21, 0, 4 - off), (17, 0, 3.4 - off), (12, 0, -14 - off), (0, 0, -17.6 - off), (-12, 0, -13 - off), (-17, 0, -6 + off * 0.2)], 0.09)
+        wheel([(-20, 0, -17 + off), (-16.4 + off, 0, -12), (-16 + off, 0, 2), (-15.2 + off, 0, 9), (-15.6 + off, 0, 24)], 0.09)
+    lines = [(s * 13.4, z) for s in (-1, 1) for z in np.arange(-30, 23, 1.5)] + [(s * 17.66, z) for s in (-1, 1) for z in np.arange(-29, 25, 2.2)] + [(x, 23.1) for x in np.arange(-13, 13, 1.7)]
+    for x, z in lines:  # paint knocked off the lines
+        if g.random() < 0.7:
+            blot("paint_gone", x + 0.2 * (g.random() - 0.5), z + g.random(), 0.02 + 0.075 * g.random() ** 2, 0.0074, 7, 0.3)
+    p.own_mesh("worn_floor", m, solid=False, shadow=False, indoors=True)
+
+
 def dressing(p, g):
     m = Mesh()
+    worn_floor(p)
     p.put("hg_engine", (-17.6, 0, 13.0), 25)
     p.put("pr_workbench_c", (-17.2, 0, 21.2), 28)
     p.put("hg_stand", (-14.75, 0, -9.5))
@@ -554,6 +717,13 @@ def dressing(p, g):
     p.put("pr_scaffold", (5.4, 0, 23.4), 90)
     for n, x, z, a in (("teal", -14.6, -1.0, 12), ("red", -13.9, 3.2, -20), ("yellow", 15.4, 7.6, 80), ("red", 16.0, 9.2, 95), ("teal", 18.9, -20, 10)):
         p.put(f"pr_tool_cart_{n}", (x, 0, z), a)
+    # things standing round a ship at work, all behind the yellow line it leaves between
+    p.put("pr_scaffold", (15.6, 0, -11.6), 90)
+    p.put("pr_scaffold", (-15.3, 0, -17.6), 0)
+    for n, x, z, a in (("yellow", -14.7, -13.2, 100), ("red", 15.2, -4.4, 82), ("yellow", -15.0, 9.4, 14), ("teal", 14.8, 17.4, 95)):
+        p.put(f"pr_tool_cart_{n}", (x, 0, z), a)
+    for x, z in ((-4.2, -18.2), (4.0, -18.6), (0.4, -21.6), (-11.9, 9.6), (11.9, 9.2), (-5.6, 18.6), (5.4, 18.9)):  # cones at the nose, the wing tips and the tail
+        p.put("pr_cone", (x, 0, z), 37 * x)
     for x, z in ((-13.9, 6.4), (15.0, 11.4), (13.8, -29.8), (-13.8, -29.8), (-14.2, -4.6), (13.9, 24)):
         p.put("pr_cone", (x, 0, z), 10 * x)
     for n, x, y, z, a in (("teal", -20.6, 0, 6.0, 3), ("teal", -20.6, 0, 7.4, -2), ("white", -20.5, 1.25, 6.7, 5), ("white", -19.0, 0, 6.9, 12),

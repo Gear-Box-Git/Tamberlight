@@ -5,6 +5,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, catenary, rx, ry, rz, smooth_path
 from ..kits.canyon import KIT
+from ..kits.station import stairs
 
 R = 30.0
 APRON_X, APRON_Z = 36.0, 24.0
@@ -139,6 +140,27 @@ def way_in():
     return tuple(APRON_Z + (e - APRON_Z) * i / q for i in (7, 8))
 
 
+STEPS = 2  # which stretch of the walkways to pads 2 and 3 has steps to the ground
+
+
+def service_steps(p, z, wide):
+    """Steps from a walkway to the ground behind the port, 2.8 m down, for whoever climbs over a rail. `wide` is the
+    stretch of rail they replace; short rails close the rest of it."""
+    x, rise, run, w = WALK[1], 2.78, 3.9, 1.3
+    m = Mesh()
+    m.merge(stairs(Mesh(), rise, run, w), (x + run, -rise, z), ry(90))
+    m.box("concrete", (2.0, 1.0, 2.2), (x + run + 0.95, -rise - 0.5, z), solid=True)
+    m.box("steel_dark", (0.12, 0.06, w + 0.1), (x, -0.03, z), bevel=0)
+    for s in (-1, 1):
+        m.beam("rust", (x + 1.6, -1.35, z + s * w / 2), (x + 0.2, -3.6, z + s * w / 2), 0.14)
+    m.box("yellow", (0.03, 0.26, 1.0), (x - 0.2, 1.5, z - w / 2 - 0.62), bevel=0.005)
+    m.text("black", "SERVICE STEPS", 0.09, (x - 0.217, 1.47, z - w / 2 - 0.62), ry(-90))
+    p.own_mesh(f"service_steps_{'n' if z > 0 else 's'}", m, far=250)
+    side = (wide - w) / 2 - 0.06
+    for s in (-1, 1):
+        p.put("pt_rail", (WALK[1] - 0.15, 0, z + s * (wide - side) / 2), yaw=-90, scale=(side / 3.87, 1, 1))
+
+
 def side_pads(p):
     """Pads 2 (north), 3 (south) and 4 (past pad 2), smaller than the main one and reached by railed walkways.
     Four, because one server holds four players and all of them must be able to land at once."""
@@ -192,6 +214,9 @@ def side_pads(p):
             for i in range(q):
                 if num == 2 and x == WALK[1] and i == 7:  # way_in()
                     assert q == 11
+                    continue
+                if num < 4 and x == WALK[1] and i == STEPS:
+                    service_steps(p, s * (b + (e - b) * (i + 0.5) / q), (e - b) / q)
                     continue
                 p.put("pt_rail", (x + (0.15 if x == WALK[0] else -0.15), 0, s * (b + (e - b) * (i + 0.5) / q)), yaw=90 if x == WALK[0] else -90,
                       scale=((e - b) / q / 3.87, 1, 1))

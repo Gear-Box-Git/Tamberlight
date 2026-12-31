@@ -45,6 +45,8 @@ impl Glow {
 
 struct Aboard {
     item: ItemId,
+    /// On loan, so never saved.
+    lent: bool,
     fitted: Fitted,
     hit: Option<Tick>,
     /// A net or a tether, for as long as whoever set it says so.
@@ -87,7 +89,15 @@ impl Wicks {
         let mut wick = self.saved.remove(&key(item)).unwrap_or(Wick::full(&drive));
         wick.glass = wick.glass.min(drive.glass);
         wick.rest = wick.rest.min(drive.rest);
-        self.aboard.insert(ship, Aboard { item, fitted: Fitted { drive, wick, hold: None }, hit: None, caught: None });
+        self.aboard.insert(ship, Aboard { item, lent: false, fitted: Fitted { drive, wick, hold: None }, hit: None, caught: None });
+    }
+
+    /// The drive of a ship on loan, which is never saved.
+    pub fn lend(&mut self, ship: EntityId, item: ItemId, model: &str) {
+        self.add(ship, item, model);
+        if let Some(a) = self.aboard.get_mut(&ship) {
+            a.lent = true;
+        }
     }
 
     pub fn remove(&mut self, ship: EntityId) {
@@ -194,7 +204,7 @@ impl Wicks {
             let w = a.fitted.wick;
             RecordChange::put(KIND_WICK, key(a.item), serde_json::to_vec(&Saved { glass: w.glass, rest: w.rest }).expect("finite numbers"))
         };
-        self.aboard.values().map(one).collect()
+        self.aboard.values().filter(|a| !a.lent).map(one).collect()
     }
 }
 

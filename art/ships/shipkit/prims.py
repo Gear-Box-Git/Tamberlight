@@ -4,7 +4,7 @@ import math
 import numpy as np
 from .mesh import Mesh, T, rot, seg, fine, detail
 from . import mats
-from .mats import pal, STEEL, DARK, BLACK, YELLOW, RED, GREY
+from .mats import pal, STEEL, DARK, BLACK, YELLOW, RED, GREY, GREEN, WHITE
 
 
 def box(sx, sy, sz, mat, bevel=0.0, at=(0, 0, 0)):
@@ -305,7 +305,7 @@ def door_frame(w, h, depth=.14, mat=GREY, bar=.09):
     """Frame for a w x h opening, standing on z = 0, opening along Y."""
     m = box(bar, depth, h+bar, mat, .012, (-w/2-bar/2, 0, (h+bar)/2))
     m.join(box(bar, depth, h+bar, mat, .012, (w/2+bar/2, 0, (h+bar)/2)))
-    return m.join(box(w, depth, bar, mat, .012, (0, 0, h+bar/2)))
+    return m.join(box(w+.03, depth-.002, bar-.001, mat, .012, (0, 0, h+(bar-.001)/2)))      # let into the posts, or light shows at the corners
 
 
 def rail(points, r=.02, mat=YELLOW, posts=True, floor=None):
@@ -394,7 +394,64 @@ def seat(frame=STEEL, cushion="cloth", trim="leather"):
 
 
 def extinguisher():
-    """Stands on z = 0, back towards +Y."""
-    m = lathe([(.07, 0), (.075, .03), (.075, .40), (.055, .46), (.02, .49)], RED, 16, True, True)
-    m.join(box(.03, .10, .03, BLACK, .005, (0, -.02, .52)))
-    return m.join(tube([(0, -.03, .5), (.07, -.05, .46), (.09, -.04, .2)], .011, BLACK, 6, .05))
+    """Fire extinguisher in its wall bracket. Stands on z = 0, back towards +Y: the bracket's back is at y = .08."""
+    m = Mesh()
+    for q in extinguisher_parts().values():
+        m.join(q)
+    if fine():
+        m.join(box(.052, .007, .40, STEEL, .002, (0, .0765, .205)))                      # back plate, foot and strap
+        for z in (.035, .375):
+            m.join(cyl(.006, .004, DARK, 8).turned("x", 90).at(0, .073, z))
+        m.join(box(.07, .10, .005, STEEL, .001, (0, .025, -.0035))).join(box(.07, .004, .03, STEEL, .001, (0, -.026, .009)))
+        m.join(lathe([(.0705, .262), (.0725, .263), (.0725, .285), (.0705, .286)], DARK, 24))
+        for s in (-1, 1):
+            m.join(box(.006, .05, .022, DARK, 0, (s*.069, .052, .274)))
+        m.join(box(.034, .010, .030, STEEL, .002, (0, -.076, .274))).join(box(.018, .006, .036, STEEL, .002, (0, -.082, .280)))
+    else:
+        m.join(box(.05, .02, .4, STEEL, 0, (0, .07, .2)))
+    return m
+
+
+def extinguisher_parts():
+    """The bottle itself, axis up through the origin: body, lever, pin and hose, so that it can also be held and used."""
+    r, brass = .0695, pal("#A98B4C", .35, .9)
+    shoulder = [(r*math.cos(t)*.86+r*.14*math.cos(t)**.3, .398+.062*math.sin(t)) for t in (0, .3, .6, .9, 1.15, 1.35)]
+    if not fine():
+        shoulder = shoulder[::2]
+    body = lathe([(.030, .006), (.052, .001), (.062, .004), (r-.001, .016), (r, .026)]+shoulder+[(.021, .463), (.021, .470)], RED, 24, True, True)
+    body.join(lathe([(r+.0008, .036), (r+.0008, .046)], BLACK, 28))
+    if fine():
+        body.join(lathe([(.024, .468), (.024, .480), (.019, .483)], brass, 18, True, True))
+        # printed plate round the front: heading, pictures of what it puts out, steps
+        def plate(z0, z1, a, mid, mat, lift=.0009):
+            return lathe([(r+lift, z0), (r+lift, z1)], mat, max(3, round(a/11)), arc=a).turned("z", -90+mid-a/2)
+        body.join(plate(.10, .235, 112, 0, WHITE)).join(plate(.207, .235, 112, 0, BLACK, .0013))
+        for k in range(3):
+            body.join(plate(.170, .196, 24, -34+34*k, (GREEN, RED, "pal:#50627A:0.60:0.00")[k], .0013))
+        for k in range(4):
+            body.join(plate(.158-.012*k, .162-.012*k, (92, 74, 86, 50)[k], (0, -9, -3, -21)[k], DARK, .0013))
+        body.join(plate(.214, .228, 78, 0, YELLOW, .0017))
+    body.join(box(.030, .026, .040, brass, .003, (0, 0, .500)))
+    body.join(cyl(.0145, .012, DARK, 14, bevel=.002).turned("x", 90).at(0, -.012, .497))   # gauge
+    if fine():
+        body.join(cyl(.0118, .0008, WHITE, 14).turned("x", 90).at(0, -.0238, .497)).join(box(.0016, .0006, .009, RED, 0, (0, -.0248, .500)))
+        body.join(lathe([(.0075, 0), (.0118, 0)], GREEN, 5, arc=80).flipped().turned("z", 50).turned("x", 90).at(0, -.0249, .497))
+    body.join(cyl(.008, .022, brass, 10).turned("y", 90).at(.012, 0, .494))
+    def strip(p, w, mat):                                                                    # pressed steel channel along x
+        out = Mesh()
+        for (x0, z0), (x1, z1) in zip(p, p[1:]):
+            out.join(box(math.hypot(x1-x0, z1-z0)+.002, w, .004, mat).turned("y", -math.degrees(math.atan2(z1-z0, x1-x0))).at((x0+x1)/2, 0, (z0+z1)/2))
+        return out
+    body.join(strip([(-.010, .512), (-.045, .512), (-.100, .500), (-.112, .490)], .022, BLACK))
+    lever = strip([(.012, .532), (-.030, .536), (-.098, .556), (-.112, .553)], .020, BLACK)
+    lever.join(box(.022, .006, .022, BLACK, 0, (.004, .011, .524))).join(box(.022, .006, .022, BLACK, 0, (.004, -.011, .524)))
+    pin = tube([(-.014, -.020, .524), (-.014, .018, .524)], .0022, STEEL, 6)
+    if fine():
+        pin.join(lathe([(.0110, 0), (.0125, -.0015), (.0140, 0), (.0125, .0015), (.0110, 0)], STEEL, 14).turned("y", 90).at(-.014, -.022, .511))
+        pin.join(box(.003, .012, .020, YELLOW, .001, (-.014, .021, .513)))
+    hose = tube([(.030, 0, .494), (.066, -.002, .492), (.100, -.010, .435), (.094, -.012, .300), (.090, -.010, .215)], .0085, BLACK, 8, .045)
+    if fine():
+        hose.join(cyl(.0115, .016, STEEL, 12).turned("y", 90).at(.030, 0, .494))
+        hose.join(box(.020, .024, .012, DARK, .002, (.077, -.006, .190)))                        # clip on the bottle
+    hose.join(lathe([(.0085, 0), (.013, -.008), (.013, -.030), (.0105, -.036), (.017, -.115), (.0185, -.118), (.016, -.115), (.009, -.05)][::-1], BLACK, 14, True).at(.0905, -.010, .218))
+    return dict(body=body, lever=lever, pin=pin, hose=hose)

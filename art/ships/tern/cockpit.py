@@ -203,6 +203,7 @@ def headliner(ship):
     for i, (x, s) in enumerate(((0, 32.68), (0, 33.9))):
         m.join(P.lathe([(.095, 0), (.095, .02), (.08, .028)], FRAME, 24).join(P.lathe([(.08, .028), (.055, .040), (0, .045)], "lightwarm", 20)).turned("x", 180).at(x, Y(s), CEIL))
         ship.lamp(f"light_cockpit_{i+1}", (x, Y(s), CEIL-.16), "#FFD9AE", (.42, .30)[i], 4.0, "cockpit")
+    ship.lamp("light_cockpit_dash", (0, Y(34.62), CEIL-.42), "#FFE3BE", .42, 2.6, "cockpit")      # under the lip of the overhead panel, on the dash
 
 
 # ---------------------------------------------------------------- dash
@@ -708,12 +709,10 @@ def back(ship):
             xx = wall_x(k, 1.9)
             m.join(P.rod((sg*(xx-.055), Y(k), SILL_Z+.055), (sg*(xx+.02), Y(k), SILL_Z-.01), .009, STEEL))
     z = 1.885+.022
-    # port: books held by a bar, a folded blanket, a tin box
+    # port: books in their rack, a folded blanket, a tin box
     rng = np.random.default_rng(5)
     row = books(10, 5, .165)
     m.join(row.turned("z", 90).at(-2.10, Y(31.80), z))
-    y = Y(31.80)+max(v[0] for v in row.v)
-    m.join(P.box(.17, .012, .15, STEEL, .002, (-2.10, y+.008, z+.075))).join(P.rod((-2.005, Y(31.78), z+.10), (-2.005, y+.012, z+.10), .006, STEEL)).join(P.box(.17, .012, .15, STEEL, .002, (-2.10, Y(31.79), z+.075)))
     for k in range(3):
         m.join(C.pillow(.30, .36, .060, ("cloth", pal("#1F4A38", .95), "cloth")[k], .3, 20, 7, .012, k+30).at(-2.10, Y(32.52), z+.030+k*.050))
     m.join(P.box(.24, .34, .15, pal("#8A8A4E", .6), .010, (-2.08, Y(33.0), z+.075))).join(P.box(.25, .35, .02, pal("#8A8A4E", .6), .006, (-2.08, Y(33.0), z+.142))).join(P.box(.012, .05, .04, STEEL, .003, (-1.954, Y(33.0), z+.125))).join(label("TOOLS", .03, C.INK).moved(face((-1.957, Y(33.0), z+.065), (1, 0, 0))))

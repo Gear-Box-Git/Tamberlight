@@ -258,6 +258,7 @@ fn sys_006_missiles_chase_and_torpedoes_are_slow() {
             target: Some(WHO),
             pos: DVec3::ZERO,
             vel: DVec3::NEG_Z * 50.0,
+            base: DVec3::ZERO,
             hp: m.hp,
             left: m.burn,
         };

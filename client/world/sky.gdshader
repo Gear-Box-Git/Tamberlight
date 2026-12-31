@@ -27,7 +27,7 @@ uniform float moon_radius[3];
 uniform vec3 moon_color[3];
 
 uniform int cloud_octaves : hint_range(3, 7) = 5;
-uniform float star_brightness = 0.05;
+uniform float star_brightness = 0.22;
 // Light of the whole starry sky on the ground, so that night is dark but never blind.
 uniform vec3 starlight = vec3(0.0);
 
@@ -78,15 +78,19 @@ vec3 ondra_surface(vec3 n, float w, bool cheap) {
 	if (cheap) {
 		return mix(ondra_light, ondra_dark, 0.45);
 	}
+	// Finer swirls on the way down to her. They fade in, so nothing pops.
+	int more = w < 0.0012 ? 3 : 0;
 	// Squeezing x and z against y draws the turbulence out along the winds.
-	float swirl = fbm(vec3(n.xz * 3.5, lat * 9.0).xzy, cloud_octaves - 1, w * 9.0) - 0.5;
+	float swirl = fbm(vec3(n.xz * 3.5, lat * 9.0).xzy, cloud_octaves - 1 + more, w * 9.0) - 0.5;
 	vec3 q = vec3(n.x * 5.0, lat * 34.0 + swirl * 9.0, n.z * 5.0);
-	float streak = fbm(q, cloud_octaves, w * 34.0) - 0.5;
+	float streak = fbm(q, cloud_octaves + more, w * 34.0) - 0.5;
 	float l = lat + swirl * 0.085 + streak * 0.055;
 	float broad = noise1(l * 7.0 + 3.7) * 0.62 + noise1(l * 17.0 + 11.0) * 0.38;
 	float fine = mix(0.5, noise1(l * 85.0 + streak * 3.0), clamp(1.5 - w * 85.0, 0.0, 1.0));
 	float d = smoothstep(0.22, 0.82, broad + streak * 0.55 + (fine - 0.5) * 0.16);
 	vec3 c = mix(ondra_light, ondra_dark, d * 0.62);
+	// Up close the wide bands alone look empty.
+	c *= 1.0 + 0.9 * (fbm(q * 9.0 + swirl * 20.0, 5, w * 306.0) - 0.5) * smoothstep(0.0012, 0.0002, w);
 	c *= 0.93 + 0.34 * streak + 0.1 * (fine - 0.5);
 	return mix(c, c * vec3(0.86, 0.87, 0.90), smoothstep(0.72, 1.0, abs(lat)));
 }
@@ -129,9 +133,12 @@ vec3 stars(vec3 d, float px) {
 	}
 	vec2 o = 0.2 + 0.6 * vec2(hash3(vec3(c, face + 20.0)), hash3(vec3(c, face + 40.0)));
 	float r = length(g - c - o) / 42.0;
-	float mag = pow(hash3(vec3(c, face + 60.0)), 7.0) + 0.05;
-	float size = max(px * 0.9, 0.0002);
-	return vec3(mag * exp(-r * r / (size * size)));
+	// Many faint ones, a few bright, from bluish to orange.
+	float mag = 2.8 * pow(hash3(vec3(c, face + 60.0)), 14.0) + 0.09;
+	vec3 tint = mix(vec3(0.72, 0.84, 1.0), vec3(1.0, 0.80, 0.58), hash3(vec3(c, face + 80.0)));
+	// The same light over more pixels at low resolution, so stars do not twinkle when turning.
+	float size = max(px * 0.9, 0.0002) * (1.0 + 0.35 * min(mag, 1.5));
+	return mix(vec3(1.0), tint, 0.7) * mag * exp(-r * r / (size * size));
 }
 
 void sky() {
@@ -146,7 +153,9 @@ void sky() {
 	if (!cheap) {
 		float glare = 0.05 / (0.05 + max(sa - 0.02, 0.0)) ;
 		float near_ondra = smoothstep(1.2, 3.5, length(d * oc_t - ondra_position) / ondra_radius + (oc_t < 0.0 ? 9.0 : 0.0));
-		col += stars(d, px) * star_brightness * (1.0 - 0.8 * glare) * (0.15 + 0.85 * near_ondra);
+		// A bright sky drowns them.
+		float air = dot(1.0 - atmo_transmittance_to_space(d), vec3(0.333)) * smoothstep(-0.2, 0.05, dot(sun_direction, normalize(-atmo_planet_center)));
+		col += stars(d, px) * exp(-25.0 * air) * star_brightness * (1.0 - 0.8 * glare) * (0.15 + 0.85 * near_ondra);
 		float disc = clamp((sun_angular_radius - sa) / px + 0.5, 0.0, 1.0);
 		float k = sa / sun_angular_radius;
 		col += sun_color * (disc * sun_disc_gain + sun_glow * (0.5 * exp(-k * 0.55) + 0.02 / (1.0 + 0.05 * k * k)) * smoothstep(60.0, 10.0, k));
@@ -229,7 +238,9 @@ void sky() {
 			float rs = length(n * ondra_radius + sun_direction * ts);
 			sun_lit *= mix(1.0, exp(-ring_depth(rs, 0.03 + w)), 0.45);
 		}
-		vec3 surf = ondra_surface(b, w / ondra_radius / max(ndv, 0.15), cheap);
+		// To where the ray meets her, which is much nearer than her middle when flying low.
+		float reach = px * max(oc_t - depth_in, 1e-4);
+		vec3 surf = ondra_surface(b, reach / ondra_radius / max(ndv, 0.15), cheap);
 		surf = mix(surf, vec3(0.62, 0.55, 0.47), 0.45 * pow(1.0 - ndv, 4.0));
 		vec3 oc = surf * sun_color * (sun_lit * (0.72 + 0.28 * ndv) + 0.0006);
 		col = mix(col, oc, clamp((ondra_radius - q) / w + 0.5, 0.0, 1.0));

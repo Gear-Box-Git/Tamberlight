@@ -12,6 +12,7 @@
 //! messages, so this crate can change them alone.
 
 mod crew;
+mod hired;
 mod dock;
 mod raiders;
 mod shots;
@@ -21,7 +22,7 @@ mod wire;
 pub use dock::Bill;
 pub use shots::time_to_meet;
 pub use raiders::{Lair, RaiderData};
-pub use wire::{decode, decode_all, encode, Ask, Contact, Docked, Incoming, Report, Side, Struck, Tell, To};
+pub use wire::{decode, decode_all, encode, Ask, Contact, Docked, Incoming, Look, Mark, Report, Side, Struck, Tell, To};
 
 use crate::{raiders::Raiders, shots::{Flying, Round}, space::{Place, Track}};
 use glam::DVec3;
@@ -29,7 +30,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tl_core::{ship::PilotInput, EntityId, FrameId, Tick, TICK_DT, TICK_HZ};
 use tl_flight::{ShipSpec, ShipState};
 use tl_sim::AllDoors;
-use tl_systems::{bots::Crew, guns, spec::Mount, Event, Outside, Status, Systems, SystemsSpec};
+use tl_systems::{bots::Crew, guns, spec::Mount, Damage, Event, Hit, Outside, Status, Systems, SystemsSpec};
 use tl_world::World;
 
 const SECOND: u64 = TICK_HZ as u64;
@@ -51,6 +52,8 @@ pub struct ShipNow<'a> {
     pub state: &'a ShipState,
     /// Standing at a port, where it can be mended.
     pub docked: bool,
+    /// Seconds of dark left after a Wick crossing: no guns, no shields.
+    pub dark: f64,
     /// Which pairs of rooms have an open door between them. `None` if the server does not know.
     pub open: Option<IsOpen<'a>>,
 }
@@ -71,7 +74,17 @@ pub struct Aboard<'a> {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Happened {
     /// A raider is out of the fight. `by` lists the ships that did it, most damage first.
-    Beaten { ship: EntityId, model: String, bounty: i64, by: Vec<EntityId> },
+    Beaten { ship: EntityId, model: String, bounty: i64, by: Vec<EntityId>, tag: Option<u64> },
+    /// A raider left without being beaten. `bounty` is a smaller one for seeing her off, or 0 if she
+    /// was not hurt.
+    Away { ship: EntityId, model: String, bounty: i64, by: Vec<EntityId>, tag: Option<u64> },
+    /// A freighter got where she was going.
+    Arrived { ship: EntityId, tag: Option<u64> },
+    /// A freighter is dead in space. If a player did most of it, her crew give up and leave her so.
+    /// Otherwise they mend her and go on.
+    Stopped { ship: EntityId, tag: Option<u64>, by: Vec<EntityId> },
+    /// A freighter blew up.
+    ConvoyLost { ship: EntityId, tag: Option<u64>, by: Vec<EntityId> },
     /// A player's ship blew up.
     Lost { ship: EntityId },
     /// Harm to somebody aboard, where 100 is about a life. Fire hurts a little every second.
@@ -104,6 +117,9 @@ struct Hull {
     lock: f64,
     /// The pilot has pressed the button.
     launch: bool,
+    /// The same two for the torpedo tubes.
+    tube_lock: f64,
+    launch_tube: bool,
     /// Seconds since it last fired or was hit.
     quiet: f64,
     /// Damage taken from each ship, for the bounty.
@@ -113,6 +129,11 @@ struct Hull {
     mending: Option<f64>,
     npc: Option<Box<raiders::Npc>>,
     told_lost: bool,
+    /// Out of action at the last look.
+    down: bool,
+    /// Scorch marks, newest last, and what everybody was last told of them.
+    marks: Vec<Mark>,
+    shown: Look,
 }
 
 impl Hull {
@@ -128,19 +149,50 @@ impl Hull {
             target: None,
             lock: 0.0,
             launch: false,
+            tube_lock: 0.0,
+            launch_tube: false,
             quiet: FRESH,
             hurt_by: BTreeMap::new(),
             docked: false,
             mending: None,
             npc: None,
             told_lost: false,
+            down: false,
+            marks: Vec::new(),
+            shown: Look { hull: 100, marks: Vec::new() },
         }
+    }
+    fn look(&self) -> Look {
+        Look { hull: (self.sys.hull / self.spec.hull * 100.0).clamp(0.0, 100.0).ceil() as u8, marks: self.marks.clone() }
+    }
+    /// Leaves a mark where something got through, or makes one that is there already bigger.
+    fn scorch(&mut self, at: DVec3, damage: f64) {
+        /// Most marks on one ship.
+        const MOST: usize = 14;
+        let to = |a: f64, h: f64| (a / h.max(0.1) * 127.0).clamp(-127.0, 127.0) as i8;
+        let spot = [to(at.x, self.spec.half.x), to(at.y, self.spec.half.y), to(at.z, self.spec.half.z)];
+        let size = (damage.sqrt() * 2.2).clamp(6.0, 90.0);
+        let real = |m: &Mark| DVec3::from(m.at.map(f64::from)) / 127.0 * self.spec.half;
+        if let Some(i) = self.marks.iter().position(|m| real(m).distance(at) < f64::from(m.size) * 0.05 + 0.6) {
+            let mut m = self.marks.remove(i);
+            m.size = (f64::from(m.size).powi(2) + size * size).sqrt().min(120.0) as u8;
+            self.marks.push(m);
+            return;
+        }
+        if self.marks.len() == MOST {
+            self.marks.remove(0);
+        }
+        self.marks.push(Mark { at: spot, size: size as u8 });
     }
     fn status(&self) -> Status {
         self.sys.status(&self.spec)
     }
     fn side(&self) -> Side {
-        if self.npc.is_some() { Side::Raider } else { Side::Player }
+        match &self.npc {
+            None => Side::Player,
+            Some(n) if n.trip.is_some() => Side::Trader,
+            Some(_) => Side::Raider,
+        }
     }
 }
 
@@ -180,7 +232,14 @@ impl Combat {
     pub fn add(&mut self, id: EntityId, name: &str, model: &str, saved: Option<&[u8]>) -> bool {
         let Some(spec) = SystemsSpec::named(model) else { return false };
         let sys = saved.and_then(|b| crew::restore(b, &spec)).unwrap_or_else(|| Systems::new(&spec, self.dice.next()));
-        self.ships.insert(id, Hull::new(name, model, spec, sys));
+        let mut h = Hull::new(name, model, spec, sys);
+        // Where she was hit is not saved, only how badly she is hurt.
+        for _ in 0..((1.0 - h.sys.hull / h.spec.hull) * 10.0) as usize {
+            let way = self.dice.way();
+            let at = way / (way / h.spec.half).abs().max_element();
+            h.scorch(at, 60.0);
+        }
+        self.ships.insert(id, h);
         true
     }
     pub fn remove(&mut self, id: EntityId) {
@@ -203,6 +262,16 @@ impl Combat {
     /// For tests and moderators' tools.
     pub fn systems_mut(&mut self, id: EntityId) -> Option<&mut Systems> {
         self.ships.get_mut(&id).map(|h| &mut h.sys)
+    }
+
+    /// The ship this one has marked.
+    pub fn target_of(&self, id: EntityId) -> Option<EntityId> {
+        self.ships.get(&id)?.target
+    }
+    /// Damage as if one ship had shot another in the side. For tests and moderators' tools.
+    pub fn harm(&mut self, by: EntityId, id: EntityId, damage: f64) {
+        let Some(at) = self.ships.get(&id).map(|h| DVec3::X * h.spec.half.x) else { return };
+        self.strike(by, id, &Hit { at, dir: DVec3::NEG_X, damage, kind: Damage::Blast, weak_spots: false });
     }
 
     pub fn take_out(&mut self) -> Vec<(To, Tell)> {
@@ -243,7 +312,7 @@ impl Combat {
     /// First words about a ship to somebody who has just been shown it.
     pub fn introduce(&self, ship: EntityId) -> Option<Tell> {
         let h = self.ships.get(&ship)?;
-        Some(Tell::Contact(Contact { ship, name: h.name.clone(), model: h.model.clone(), side: h.side(), status: h.status() }))
+        Some(Tell::Contact(Contact { ship, name: h.name.clone(), model: h.model.clone(), side: h.side(), status: h.status(), running: h.npc.as_ref().is_some_and(|n| n.running()), look: h.look() }))
     }
 
     /// Somebody's controls this tick, whatever seat they are in. Not calling it lets go.
@@ -273,6 +342,7 @@ impl Combat {
         self.near.clear();
         let here: BTreeSet<EntityId> = ships.iter().map(|s| s.id).collect();
         self.ships.retain(|id, h| h.npc.is_some() || here.contains(id));
+        let mut renamed = Vec::new();
         for s in ships {
             if !self.ships.contains_key(&s.id) && !self.add(s.id, s.name, s.model, None) {
                 continue;
@@ -281,11 +351,16 @@ impl Combat {
             h.docked = s.docked;
             if h.name != s.name {
                 h.name = s.name.into(); // the owner has joined
+                renamed.push(s.id);
             }
+            h.track.dark = s.dark;
             h.track.push(tick, s.state, space::held(world, &s.state.pose, tick));
             if let Some(open) = s.open {
                 crew::set_doors(h, open);
             }
+        }
+        for id in renamed {
+            self.out.extend(self.introduce(id).map(|t| (To::Seers(id), t)));
         }
         self.sync_people(people);
         self.run_raiders(world, doors, next_id);
@@ -295,7 +370,7 @@ impl Combat {
         self.move_rounds(world);
         self.launch_missiles(world, next_id);
         self.move_missiles(world);
-        self.count_losses();
+        self.count_losses(world);
         self.report(world);
     }
 
@@ -309,12 +384,14 @@ impl Combat {
                 throttle: h.track.throttle,
                 air: (air / BREATHABLE).min(1.0),
                 skin_temp: h.track.skin_temp,
-                dark: 0.0,
+                dark: h.track.dark,
             };
             tl_systems::step(&mut h.sys, &h.spec, &out, TICK_DT, &mut events);
             if let Some(npc) = &mut h.npc {
                 npc.crew.hurt(&events);
-                npc.crew.step(&mut h.sys, &h.spec, TICK_DT);
+                if !npc.trip.as_ref().is_some_and(|t| t.yielded) {
+                    npc.crew.step(&mut h.sys, &h.spec, TICK_DT);
+                }
             } else {
                 for p in &h.sys.people {
                     let fire = h.sys.hazard(p.room).fire;
@@ -328,12 +405,21 @@ impl Combat {
         }
     }
 
-    fn count_losses(&mut self) {
-        let mut gone = Vec::new();
+    fn count_losses(&mut self, world: &World) {
+        let (mut gone, mut stopped, from) = (Vec::new(), Vec::new(), self.happened.len());
+        let players: BTreeSet<EntityId> = self.ships.iter().filter(|(_, h)| h.npc.is_none()).map(|(id, _)| *id).collect();
         for (id, h) in &mut self.ships {
             let status = h.status();
+            if h.npc.is_none() && status != Status::Working && !h.down && !h.hurt_by.is_empty() {
+                stopped.push(*id);
+            }
+            h.down = status != Status::Working;
             if h.npc.is_some() {
-                raiders::judge(*id, h, &mut self.happened);
+                if h.raider() {
+                    raiders::judge(*id, h, &mut self.happened);
+                } else {
+                    hired::judge(*id, h, &|b| players.contains(&b), &mut self.happened);
+                }
                 if status == Status::Destroyed {
                     gone.push(*id);
                 }
@@ -346,6 +432,10 @@ impl Combat {
                 h.told_lost = false;
             }
         }
+        for id in stopped {
+            self.stopped(id);
+        }
+        self.keep_score(world, from);
         for id in gone {
             self.ships.remove(&id);
         }
@@ -367,6 +457,15 @@ impl Combat {
     }
 
     fn report(&mut self, world: &World) {
+        if self.tick.0.is_multiple_of(SECOND) {
+            for (id, h) in &mut self.ships {
+                let now = h.look();
+                if now.marks != h.shown.marks || now.hull.abs_diff(h.shown.hull) >= 4 || (now.hull == 100) != (h.shown.hull == 100) {
+                    h.shown = now.clone();
+                    self.out.push((To::Seers(*id), Tell::Look { ship: *id, look: now }));
+                }
+            }
+        }
         let mut made = Vec::new();
         // Ships take turns, so that a crowd's reports do not all come in one tick.
         for (id, h) in self.ships.iter().filter(|(id, _)| (id.0 + self.tick.0).is_multiple_of(REPORT)) {
@@ -391,6 +490,7 @@ impl Combat {
                 systems: crew::shown(&h.sys),
                 target: h.target,
                 lock: h.lock.clamp(0.0, 1.0) as f32,
+                tube_lock: h.tube_lock.clamp(0.0, 1.0) as f32,
                 incoming,
                 held: h.track.held,
                 docked: h.docked.then(|| dock::docked(h)),

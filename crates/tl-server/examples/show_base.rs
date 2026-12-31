@@ -17,7 +17,7 @@ use tl_world::{body, Environment, World};
 
 const PLAN: [(&str, i32, i32, u8); 12] = [
     ("living", 6, 5, 1),
-    ("living", 4, 4, 0),
+    ("living", 5, 4, 0),
     ("greenhouse", 0, 3, 0),
     ("workshop", 9, 5, 1),
     ("store", 6, 6, 1),
@@ -26,7 +26,7 @@ const PLAN: [(&str, i32, i32, u8); 12] = [
     ("wind_tower", 6, 10, 0),
     ("water_works", 12, 8, 0),
     ("generator", 5, 9, 0),
-    ("tent", 1, 1, 0),
+    ("tent", 10, 1, 0),
     ("watch_mast", 3, 8, 0),
 ];
 
@@ -93,7 +93,7 @@ fn main() {
     }
     let s = g.ship_mut(ship).unwrap();
     let mut beside = at(75.0, -20.0);
-    beside.pos += beside.pos.normalize() * 4.5;
+    beside.pos += beside.pos.normalize() * 3.0;
     (s.pose, s.vel, s.visible.mode, s.visible.gear) = (beside, Default::default(), tl_core::ship::FlightMode::Air, 1.0);
     step(&mut g, 400);
     // Looking at it: -z is the front, so turn round.

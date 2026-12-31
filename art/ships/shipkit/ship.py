@@ -36,7 +36,7 @@ class Ship:
         self.atlas = None
         self.data = {
             "format": 1, "name": name, "maker": maker, "length": length, "ground": ground,
-            "flies": list(flies), "motions": [], "engines": [], "gear": [], "rooms": [], "doors": [],
+            "flies": list(flies), "motions": [], "docks": [], "engines": [], "gear": [], "rooms": [], "doors": [],
             "seats": [], "ladders": [], "terms": [], "lifts": [], "bays": [], "crates": [], "lamps": [],
             "solids": [], "shape": [], "screens": [], "entries": [], "turrets": [], "marks": {},
         }
@@ -79,6 +79,13 @@ class Ship:
         """pos: middle of the opening at floor height. size: width, height. joins: two room names, or 'outside'."""
         self.data["doors"].append({"name": name, "pos": game(pos), "size": list(size), "joins": list(joins),
                                    "airtight": airtight, "group": group or name, "seconds": seconds})
+
+    def dock(self, name, pos, faces, size, door, group, seconds=6):
+        """A doorway that can meet a station or another ship. pos: middle of the opening at floor height. faces: outwards.
+        size: width, height. door: the door it opens. group: motion group that opens the leaf and folds any steps out of
+        the way. While docked that group goes to 1, the door's own stays at 0, and the door's "shut" boxes must go."""
+        self.data["docks"].append({"name": name, "pos": game(pos), "faces": game(faces), "size": list(size),
+                                   "door": door, "group": group, "seconds": seconds})
 
     def button(self, door, pos):
         """One more place to work a door that leads outside: a button a person on the ground can reach."""
@@ -163,7 +170,7 @@ class Ship:
                 if lod == 2:
                     mine = self._far(mine)
                 if where == "inside" and lod == 0:
-                    mine = self._small(mine)
+                    mine = self._split(self._small(mine))
                 parents = {p.parent for p in mine if p.f}
                 parts = [p for p in mine if p.f or p.name in parents]   # empty links keep their children attached
                 if not parts or (where == "inside" and lod):
@@ -171,7 +178,7 @@ class Ship:
                 bpy.ops.wm.read_factory_settings(use_empty=True)
                 path = os.path.join(folder, stem+".glb")
                 self._write(bpy, parts, path, tmp, fast, lod)
-                facing = _facing({p.name: p.pivot for p in parts if p.name not in ("hull", "rooms") and not p.name.startswith("small_")})
+                facing = _facing({p.name: p.pivot for p in parts if p.name not in ("hull", "rooms") and not p.name.startswith(("small_", "room_"))})
                 with open(os.path.join(folder, stem+".anim.json"), "w") as f:      # for tools/check/anim
                     json.dump({"format": 1, "forward": facing, "clips": {}}, f)
                     f.write("\n")
@@ -204,7 +211,11 @@ class Ship:
                 rest.f += faces
                 continue
             c = np.array(game((p.max(0)+p.min(0))/2))
-            r = int(np.argmin([np.linalg.norm(np.maximum(0, np.maximum(a-c, c-b))) for a, b in zip(lo, hi)]))
+            far = [np.linalg.norm(np.maximum(0, np.maximum(a-c, c-b))) for a, b in zip(lo, hi)]
+            r = int(np.argmin(far))
+            if sum(f < far[r]+.02 for f in far) > 1:          # between two rooms: draw it with either
+                rest.f += faces
+                continue
             to = small.setdefault(r, Part("small_"+self.data["rooms"][r]["name"], (0, 0, 0), None, "inside"))
             new = {k: len(to.v)+i for i, k in enumerate(ids)}
             to.v += [whole.v[k] for k in ids]
@@ -213,6 +224,96 @@ class Ship:
         new = {k: i for i, k in enumerate(used)}
         rest.v, rest.f = [whole.v[k] for k in used], [(tuple(new[k] for k in f[0]), *f[1:]) for f in rest.f]
         return [rest if p is whole else p for p in parts]+[small[r] for r in sorted(small)]
+
+    def _split(self, parts, reach=1.5, clear=.02):
+        """Move what belongs to one room alone out of the big mesh into room_<name>, so the game need not draw rooms out of sight.
+        A face goes with a room when every corner, and the air in front of it, is nearer to it than to any other room, and within `reach` metres.
+        Whatever lies between rooms stays in "rooms", which is always drawn. Also finds the holes people can see through."""
+        whole = next((p for p in parts if p.name == "rooms"), None)
+        rooms = self.data["rooms"]
+        if whole is None or len(rooms) < 2:
+            return parts
+        v, names = np.asarray(whole.v), [r["name"] for r in rooms]
+
+        def homes(p):
+            """The room each point is nearest to, or -1 if two are as near."""
+            g = p[:, [0, 2, 1]]*(1, 1, -1)
+            far = np.stack([np.linalg.norm(np.maximum(0, np.maximum(np.array(r["min"])-g, g-np.array(r["max"]))), axis=1) for r in rooms], 1)
+            order = np.argsort(far, 1, kind="stable")
+            near = np.take_along_axis(far, order[:, :2], 1)
+            home = np.where((near[:, 0] <= reach) & (near[:, 1] > near[:, 0]+clear), order[:, 0], -1)
+            for d in self.data["doors"]:                  # past a door means past its whole wall, as high as that goes
+                if d["joins"][0] in names and d["joins"][1] in names and d["joins"][0] != d["joins"][1]:
+                    for me, other in (d["joins"], d["joins"][::-1]):
+                        a, b = rooms[names.index(me)], rooms[names.index(other)]
+                        gap = [max(b["min"][k]-a["max"][k], a["min"][k]-b["max"][k]) for k in (0, 2)]
+                        k = (0, 2)[int(np.argmax(gap))]
+                        side = 1 if a["min"][k]+a["max"][k] > b["min"][k]+b["max"][k] else -1
+                        home[(home == names.index(me)) & ((g[:, k]-d["pos"][k])*side < 0)] = -1
+            return home
+        home = homes(v)
+        ends = np.array([[f[0][0], f[0][1], f[0][2]] for f in whole.f])
+        way = np.cross(v[ends[:, 1]]-v[ends[:, 0]], v[ends[:, 2]]-v[ends[:, 0]])
+        way /= np.maximum(np.linalg.norm(way, axis=1), 1e-12)[:, None]
+        faced = homes(np.array([v[list(f[0])].mean(0) for f in whole.f])+way*.3)
+        heaps = {}
+        for f, to in zip(whole.f, faced):
+            h = {int(home[k]) for k in f[0]} | {int(to)}
+            heaps.setdefault(h.pop() if len(h) == 1 else -1, []).append(f)
+        made = []
+        for r in [-1]+list(range(len(rooms))):
+            if r >= 0 and r not in heaps:
+                continue
+            m = Part("rooms" if r < 0 else "room_"+rooms[r]["name"], whole.pivot, whole.parent, "inside")
+            ids = sorted({k for f in heaps.get(r, []) for k in f[0]})
+            new = {k: i for i, k in enumerate(ids)}
+            m.v = [whole.v[k] for k in ids]
+            m.f = [(tuple(new[k] for k in f[0]), *f[1:]) for f in heaps.get(r, [])]
+            made.append(m)
+        self.data["openings"] = self._openings()
+        return [q for p in parts for q in (made if p is whole else [p])]
+
+    def _openings(self, cell=.04):
+        """Holes between rooms that touch, doors aside, found by looking through the finished walls and floors.
+        Moving parts and glass do not count as walls."""
+        from mathutils.bvhtree import BVHTree
+        faces = [f[0] for f in self.inside.f if not f[1].startswith("glass")]
+        tree = BVHTree.FromPolygons([tuple(p) for p in self.inside.v], faces)
+        around = [(x, y, z) for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1) if x or y or z]
+
+        def indoors(p):                                   # behind the lining most of what you see is the back of it, or nothing
+            seen = [(tree.ray_cast(p, d), d) for d in around]
+            return sum(h[0] is not None and h[1].dot(d) < 0 for h, d in seen) > len(around)*.4
+        rooms, out = self.data["rooms"], []
+        for i, a in enumerate(rooms):
+            for b in rooms[i+1:]:
+                lo, hi = np.maximum(a["min"], b["min"]), np.minimum(a["max"], b["max"])
+                over = hi-lo
+                k = int(np.argmin(over))
+                u, w = [q for q in range(3) if q != k]
+                if over[k] < -.6 or over[u] < .2 or over[w] < .2:
+                    continue
+                mid, half = (lo[k]+hi[k])/2, abs(over[k])/2+.12
+                us, ws = np.arange(lo[u]+cell/2, hi[u], cell), np.arange(lo[w]+cell/2, hi[w], cell)
+                doors = [d for d in self.data["doors"] if set(d["joins"]) == {a["name"], b["name"]}]
+                hole = np.zeros((len(us), len(ws)), bool)
+                for x, p in enumerate(us):
+                    for y, q in enumerate(ws):
+                        at, way = np.zeros(3), np.zeros(3)
+                        at[u], at[w], at[k], way[k] = p, q, mid-half, 1
+                        along = at[2] if k == 0 else at[0]             # the doorway itself is left out
+                        if k != 1 and any(abs(along-d["pos"][2 if k == 0 else 0]) < d["size"][0]/2+.12
+                                          and -.12 < at[1]-d["pos"][1] < d["size"][1]+.12 for d in doors):
+                            continue
+                        if tree.ray_cast((at[0], -at[2], at[1]), (way[0], -way[2], way[1]), 2*half)[0] is None:
+                            at[k] = mid
+                            hole[x, y] = indoors((at[0], -at[2], at[1]))
+                for x0, x1, y0, y1 in _patches(hole):
+                    p, q = np.zeros(3), np.zeros(3)
+                    p[k] = q[k] = mid
+                    p[u], q[u], p[w], q[w] = us[x0]-cell, us[x1]+cell, ws[y0]-cell, ws[y1]+cell
+                    out.append({"joins": [a["name"], b["name"]], "min": [round(float(c), 3) for c in p], "max": [round(float(c), 3) for c in q]})
+        return out
 
     def _far(self, parts):
         """Far away, nothing but the legs moves: fold the rest into one mesh to save draw calls."""
@@ -247,7 +348,8 @@ class Ship:
             uvl = me.uv_layers.new(name="UVMap")
             uvs = np.zeros((sum(len(i) for i, *_ in p.f), 2), np.float32)
             mi, sm, k = [], [], 0
-            for idx, mat, smooth, uv in p.f:
+            grain = _grain(p)
+            for j, (idx, mat, smooth, uv) in enumerate(p.f):
                 m = slot(mat)
                 if m.name not in names:
                     names.append(m.name)
@@ -259,6 +361,8 @@ class Ship:
                     uvs[k:k+n] = pal.uv(mat)
                 elif uv is not None:
                     uvs[k:k+n] = uv
+                elif j in grain:
+                    uvs[k:k+n] = _along(v[list(idx)], TILE[mat][3], *grain[j])
                 elif mat in TILE:
                     uvs[k:k+n] = _boxmap(v[list(idx)], TILE[mat][3])
                 elif mat == "screen":
@@ -324,6 +428,52 @@ def _facing(at):
     long = max(p[0] for p in pairs)/2
     ahead, _, front, back = min((p for p in pairs if p[0] >= long), key=lambda p: (round(p[1]/p[0], 3), -p[0]))
     return [{"front": front, "back": back}]
+
+
+def _patches(hole):
+    """Boxes (first and last row, first and last column) round each patch of touching cells."""
+    left, out = {tuple(c) for c in np.argwhere(hole)}, []
+    while left:
+        todo, patch = [left.pop()], []
+        while todo:
+            x, y = todo.pop()
+            patch.append((x, y))
+            for c in [(x+i, y+j) for i in (-1, 0, 1) for j in (-1, 0, 1)]:
+                if c in left:
+                    left.remove(c)
+                    todo.append(c)
+        p = np.array(patch)
+        out.append((*(int(q) for q in (p[:, 0].min(), p[:, 0].max(), p[:, 1].min(), p[:, 1].max())),))
+    return sorted(out)
+
+
+def _grain(m):
+    """For every wooden face: which axis its piece is longest along, and the piece's low corner. Wood is cut along the grain."""
+    at = [j for j, f in enumerate(m.f) if TILE.get(f[1], ("",)*5)[4] == "wood" and f[3] is None]
+    if not at:
+        return {}
+    some = Mesh()
+    some.v, some.f = m.v, [m.f[j] for j in at]
+    v, piece, out = np.asarray(m.v), some.pieces(), {}
+    for q in np.unique(piece):
+        mine = np.flatnonzero(piece == q)
+        p = v[sorted({i for j in mine for i in some.f[j][0]})]
+        low, size = p.min(0), np.ptp(p, axis=0)
+        for j in mine:
+            out[at[j]] = (int(np.argmax(size)), low)
+    return out
+
+
+def _along(p, size, axis, low):
+    """Flat mapping with the picture's x along `axis`, so grain runs the length of a board."""
+    n = np.cross(p[1]-p[0], p[2]-p[0])
+    a = int(np.argmax(np.abs(n)))
+    if a == axis:                                            # the cut end
+        u, w = [k for k in (0, 1, 2) if k != a]
+    else:
+        u, w = axis, 3-a-axis
+    shift = np.array([.37*low[0]+.61*low[1]+.23*low[2], .013])
+    return (p-low)[:, [u, w]]/size+shift
 
 
 def _boxmap(p, size):

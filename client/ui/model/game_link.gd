@@ -11,6 +11,7 @@ var me := -1 ## our own body
 var ships := {} ## EntityId -> {"model", "state": the latest state_changed}
 ## Why the game last ended, as a plain sentence. Empty when the player chose to leave.
 var last_reason := ""
+var _why := {} ## by request number
 var _back := false # the server let us in again, but our body has not arrived yet
 
 ## Nearer than this to a body's middle, it is no moon but a station or a settlement.
@@ -22,6 +23,7 @@ const SITES := [7]
 const BODIES := {1: "Ondra", 2: "Oru", 3: "Sill", 4: "Hale", 5: "Corrin Ring", 6: "Corrin Ring", 7: "Vantry"}
 
 ## Cleared this close to the pad, you are on it and leaving, not landing.
+const LANDING_FINE := 250 ## as in data/jobs/new_player.ron, which a test compares
 const ON_PAD := 300.0
 ## Seconds the hangar door takes, for towers that have one. The same as in corrin_hangar.
 const DOOR_SECONDS := {"Corrin Ring": 14.0}
@@ -35,6 +37,9 @@ signal answered(refusal: String) ## to any request; empty when the server agreed
 
 var _leaving: Variant = null # whether the clearance we hold is to leave, once we know
 var _opening := 0 # when the hangar door began to open for us, in ms, or 0
+var spot := Vector3.INF ## where our body is, in whatever it stands in
+var _courses := {} ## courses asked for and not answered yet: request number to how
+var _ended_jobs := {} ## jobs that were paid or given up, so their going needs no words
 var _trips_due := 0 # when to ask again how far every place is, in ms
 
 
@@ -113,15 +118,26 @@ func _on_state(id: int, now: Dictionary) -> void:
 		ships[id]["state"] = now
 
 
-func _on_reply(_seq: int, refusal: String) -> void:
+func _on_reply(seq: int, refusal: String) -> void:
 	answered.emit(refusal)
-	if refusal != "":
-		state.notice.emit(UiWords.refusal(refusal), "attention")
+	var why: Dictionary = _why.get(seq, {})
+	_why.erase(seq)
+	var how: String = _courses.get(seq, "")
+	_courses.erase(seq)
+	if refusal == "":
+		return
+	var words: String = why.get(refusal, UiWords.refusal(refusal))
+	if how != "":
+		words = "Only the pilot can set a course, from the pilot's seat" if state.context != "pilot" else UiWords.COURSE[how].get(refusal, words)
+	elif refusal == "NoSpace" and state.prompts.any(func(p: Dictionary) -> bool: return str(p.get("text", "")).begins_with("Fill the ship's tank")):
+		words = "The tank is full already"
+	state.notice.emit(words, "attention")
 
 
 func _on_ended(reason: String) -> void:
 	last_reason = reason
 	state.take({"retrying": false})
+	_why.clear()
 	names.clear()
 	ships.clear()
 	ended.emit(reason)
@@ -131,6 +147,7 @@ func _on_ended(reason: String) -> void:
 ## keys wins; the rest is worked out from tl-core values and poses when they are there.
 func translate(d: Dictionary) -> Dictionary:
 	var out := d.duplicate()
+	spot = _vector(d["pose"].get("pos")) if d.get("pose") is Dictionary else Vector3.INF
 	# The step's hint tells a new player how, so it goes on the HUD under the step.
 	if d.get("jobs") is Array and not d["jobs"].is_empty() and d.get("objective") is Dictionary \
 			and d["objective"].get("title") == d["jobs"][0].get("title") and d["jobs"][0].get("hint", "") != "":
@@ -199,6 +216,8 @@ func _landing(l: Dictionary) -> Dictionary:
 	elif l.get("state", "") != "cleared" or l.get("distance") == null:
 		_leaving = null
 		return out
+	if l.has("leaving"): # at a dock it can tell
+		_leaving = l["leaving"]
 	if _leaving == null:
 		_leaving = l["distance"] < ON_PAD
 	if _leaving and l.get("distance", 0.0) > LEFT:
@@ -297,12 +316,28 @@ static func _turn(pose: Dictionary) -> Quaternion:
 	return Quaternion(r[0], r[1], r[2], r[3]).normalized() if r is Array and r.size() == 4 else Quaternion.IDENTITY
 
 
+## Plots a burn ("set_course") or a crossing ("set_crossing"); an empty place gives it up. False when
+## the game cannot do it.
+func set_course(place: String, how: String) -> bool:
+	if game == null or not game.has_method(how):
+		return false
+	var seq: Variant = game.call(how, place)
+	if seq is int and seq >= 0:
+		_courses[seq] = how
+	return true
+
+
 ## `action` is a tl_core::msg::Action with its name under "type": {"type": "AcceptJob", "offer": 3}.
-func request(action: Dictionary) -> void:
+## `why` has better words than the usual ones for some refusals: {"NotAllowed": "Land first."}.
+func request(action: Dictionary, why := {}) -> void:
 	if state.retrying:
 		state.notice.emit("Wait until the connection is back.", "attention")
 	elif game != null and game.has_method("request"):
-		game.call("request", action)
+		if action.get("type") == "AbandonJob":
+			_ended_jobs[action["job"]] = true
+		var seq: Variant = game.call("request", action)
+		if not why.is_empty():
+			_why[seq] = why
 	else:
 		state.notice.emit("You are not connected to a game.", "attention")
 
@@ -338,6 +373,15 @@ static func variant(v: Variant) -> Array:
 	return [str(v), {}]
 
 
+## A job that ran out or lost its cargo is just missing from the next list, so say that it is gone.
+func _miss_jobs(active: Array) -> void:
+	var held := active.map(func(c: Dictionary) -> int: return int(c["id"]))
+	for j in state.jobs:
+		if not int(j["id"]) in held and not _ended_jobs.has(j["id"]) and state.connected:
+			_ended_jobs[j["id"]] = true
+			state.notice.emit("Job over without pay: %s" % j.get("title", ""), "danger")
+
+
 ## A tl_core::msg::ToClient or GameEvent as a dictionary.
 func on_event(e: Variant) -> void:
 	if not (e is Dictionary) or e.is_empty():
@@ -363,8 +407,12 @@ func on_event(e: Variant) -> void:
 		"Speech": # a guide or character line, already looked up
 			state.said.emit({"who": str(b.get("who", "")), "text": str(b.get("text", "")), "channel": "Radio", "kind": "speech"})
 		"Jobs":
+			_miss_jobs(b.get("active", []))
 			if b.has("balance"):
 				state.take({"money": b["balance"]})
+		"Back":
+			var news := UiWords.back(variant(b["value"]))
+			state.notice.emit(news[0], news[1])
 		"Tower":
 			var at := int(b.get("station", 5))
 			_leaving = null
@@ -379,6 +427,10 @@ func on_event(e: Variant) -> void:
 			state.notice.emit("%s %s. See Friends and party in the menu." % [b["by"], UiWords.ASKED.get(b["what"], "asks you something")], "")
 		"CompanyChanged":
 			company_changed.emit()
+		"Suit":
+			var news: Array = UiWords.SUIT.get(variant(b.get("news", b.get("value")))[0], [])
+			if not news.is_empty():
+				state.notice.emit(news[0], news[1])
 		"EmberRead":
 			state.notice.emit("This ember leads to %s" % BODIES.get(int(b["to"]), "a place not on your map"), "")
 		"SwapAsked":
@@ -390,9 +442,13 @@ func on_event(e: Variant) -> void:
 			var log: Array = state.money_log.duplicate()
 			log.push_front({"text": "Payment" if b["amount"] >= 0 else "Cost", "amount": b["amount"], "when": state.clock})
 			state.take({"money_log": log.slice(0, 50)})
+			if b["amount"] == -LANDING_FINE and state.context == "pilot":
+				state.notice.emit("250 credits taken. That is the tower's fine for landing without asking", "attention")
+				return
 			state.notice.emit("%s credits %s" % [UiWords.number(abs(b["amount"])), "paid to you" if b["amount"] >= 0 else "taken"], "good" if b["amount"] >= 0 else "attention")
 		"JobChanged":
 			if b["done"]:
+				_ended_jobs[b["job"]] = true
 				state.notice.emit("Job finished", "good")
 			# A job just taken comes with nothing but its number, and a finished one opens others.
 			if b["done"] or not state.jobs.any(func(j: Dictionary) -> bool: return j["id"] == b["job"]):

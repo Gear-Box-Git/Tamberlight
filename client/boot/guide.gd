@@ -10,7 +10,8 @@ const CHEST := Vector3(0, 1.2, 0)
 static func markers(state: UiState, entities: Node, feet: Vector3, ship: int, carrying: bool) -> Array:
 	if state.context != "foot":
 		return []
-	var to := _next(state, entities, feet, ship, carrying)
+	# Out in a suit, the way back comes first.
+	var to := _door(entities, feet) if state.person.get("stance", "") == "Float" else _next(state, entities, feet, ship, carrying)
 	if to.is_empty():
 		return []
 	to["distance"] = feet.distance_to(to["position"])

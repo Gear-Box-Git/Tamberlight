@@ -1,0 +1,332 @@
+extends UiTest
+## Every screen, in every state we can think of, at every window shape and text size.
+
+const Fight := preload("res://ui/tests/test_combat.gd")
+const Bases := preload("res://bases/tests/demo.gd")
+
+const SIZES: Array[Vector2i] = [Vector2i(1440, 810), Vector2i(1024, 768), Vector2i(1280, 1024), Vector2i(1920, 1200), Vector2i(2560, 1080), Vector2i(3840, 1080)]
+const TEXTS: Array[float] = [1.0, 0.8, 2.0]
+const LONG := "Bartholomew Featherstonehaugh"
+
+
+## Facts at the far end of what the server allows.
+static func extreme(s: UiState) -> void:
+	UiDemo.fill(s)
+	var offers := []
+	for i in 40:
+		var o: Dictionary = UiDemo.offers()[i % 7].duplicate(true)
+		o["id"] = 100 + i
+		o["title"] = "Carry the last of the winter medicine to the far side of the canyon"
+		o["line"] = "Hauling, 128 crates of unusually fragile laboratory glass, spoils in 38 min"
+		o["pay"] = 98765432
+		o["why_not"] = "They trust you 1 of 5, and need 3. You also need a ship with room for 128 crates."
+		offers.append(o)
+	var crew := []
+	var jobs := []
+	for i in 16:
+		crew.append({"name": LONG + " %d" % i, "where": "Wreck of the Patience, forward cargo handling deck", "doing": "Cutting the long drive out of its bay", "online": i % 3 != 0, "talking": i % 2 == 0, "you": i == 0})
+	for i in 6:
+		var j := UiDemo.first_job()
+		j.merge({"id": 200 + i, "title": offers[0]["title"], "line": offers[0]["line"], "pay": 98765432, "hint": "Take the lift from your flat, then walk to the far end of the hangar and round the back of the ship."}, true)
+		jobs.append(j)
+	var log := range(50).map(func(i: int) -> Dictionary: return {"text": "Wreck of the Patience, salvage share", "amount": -98765432, "when": "23:59"})
+	s.take({"player_name": LONG, "offers": offers, "crew": crew, "jobs": jobs, "money": 9876543210, "money_log": log, "law": "wanted in every port",
+		"places": {"oru": {"trip_min": 4000.0, "fuel": 1.5, "weather": "Sandstorm in the southern basin", "law": "City guard, very strict", "crew": [LONG, LONG + " 2", "Juno", "Ari"],
+			"note": "Something is in the way from here. Fly round it first.", "note_tone": "attention", "wick": {"cost": 9876.0, "trouble": "no_glass"}}},
+		"wick": {"glass": 12.0, "glass_max": 9999.0, "warm_s": 60.0}, "route": "",
+		"objective": {"title": offers[0]["title"], "steps": range(6).map(func(i: int) -> Dictionary: return {"text": "Carry crate %d to the clinic behind the market" % i, "done": i < 2}), "hint": jobs[0]["hint"]}})
+
+
+static func blank(s: UiState) -> void:
+	s.take({"connected": true, "context": "foot"})
+
+
+## What a player would see as broken: words cut off, off the window, or on top of each other.
+static func faults(under: Control, seen: Rect2) -> Array[String]:
+	var out: Array[String] = []
+	var kept: Array = [] # [control, what shows of it]
+	for c: Control in under.find_children("*", "Control", true, false):
+		if not (c is Label or c is Button or c is LineEdit) or not c.is_visible_in_tree() or c.modulate.a < 0.05:
+			continue
+		var words := str(c.get("text")).left(34)
+		if words == "" and not c is LineEdit:
+			continue
+		var r := c.get_global_rect()
+		var shows := r
+		var inside := false
+		var p := c.get_parent()
+		while p != null and p != under.get_parent():
+			if p is ScrollContainer or (p is Control and p.clip_contents):
+				var hole: Rect2 = p.get_global_rect()
+				var slides: bool = p is ScrollContainer and p.horizontal_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED
+				if not slides and not inside and (r.position.x < hole.position.x - 1 or r.end.x > hole.end.x + 1):
+					out.append("'%s' is cut at the side" % words)
+				inside = p is ScrollContainer or inside
+				if not inside and (r.position.y < hole.position.y - 1 or r.end.y > hole.end.y + 1):
+					out.append("'%s' is cut above or below" % words)
+				shows = shows.intersection(hole)
+			p = p.get_parent()
+		if c is Label and c.text_overrun_behavior == TextServer.OVERRUN_NO_TRIMMING and c.size.x + 1 < c.get_combined_minimum_size().x:
+			out.append("'%s' is squeezed" % words)
+		if not inside and not seen.grow(1).encloses(r):
+			out.append("'%s' leaves the window: %s" % [words, r])
+		if shows.size.x > 2 and shows.size.y > 2:
+			for k in kept:
+				var other: Rect2 = k[1]
+				var both := shows.intersection(other)
+				if both.size.x > 3 and both.size.y > 5 and not k[0].is_ancestor_of(c) and not c.is_ancestor_of(k[0]):
+					out.append("'%s' covers '%s'" % [words, str(k[0].get("text")).left(34)])
+			kept.append([c, shows])
+	return out
+
+
+func _sweep(name: String, make: Callable, prepare: Callable) -> void:
+	var told := {}
+	for facts: Array in [["no facts", blank], ["normal", func(s: UiState) -> void: UiDemo.fill(s)], ["extreme", extreme]]:
+		for text in TEXTS:
+			UiSettings.shared().set_value("text_scale", text)
+			var s := UiState.new()
+			(facts[1] as Callable).call(s)
+			var link := UiGameLink.new(s)
+			var c := UiControls.new()
+			tree.root.add_child(link)
+			tree.root.add_child(c)
+			var screen: UiScreen = make.call()
+			screen.setup(s, link, c)
+			tree.root.add_child(screen)
+			for dims in SIZES:
+				tree.root.size = dims
+				await frames(2)
+				for page: Array in prepare.call(screen, facts[0]):
+					(page[1] as Callable).call()
+					await frames(3)
+					var where := "%s%s" % [name, " " + page[0] if page[0] != "" else ""]
+					for f in faults(screen, tree.root.get_visible_rect()):
+						var id := "%s: %s" % [where, f.get_slice(":", 0)]
+						if not told.has(id):
+							told[id] = true
+							check(false, "%s, %s, %s, text %s: %s" % [where, facts[0], dims, text, f])
+					var has := tree.root.gui_get_focus_owner()
+					if (has == null or not screen.is_ancestor_of(has)) and not told.has(where):
+						told[where] = true
+						check(false, "%s, %s, %s, text %s: nothing has focus" % [where, facts[0], dims, text])
+			screen.free()
+			link.free()
+			c.free()
+	tree.root.size = Vector2i(UiStyle.REF)
+
+
+func _plain(_s: UiScreen, _f: String) -> Array:
+	return [["", func() -> void: pass]]
+
+
+func _setup() -> void:
+	var r := tree.root
+	r.content_scale_size = Vector2i(UiStyle.REF)
+	r.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	r.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+
+
+func test_menus_everywhere() -> void:
+	_setup()
+	for made: GDScript in [UiTitleScreen, UiServersScreen, UiPauseScreen, UiCreditsScreen]:
+		await _sweep(made.get_global_name(), made.new, _plain)
+
+
+func test_settings_everywhere() -> void:
+	_setup()
+	await _sweep("Settings", UiSettingsScreen.new, func(s: UiSettingsScreen, _f: String) -> Array:
+		return UiSettingsScreen.page_names().map(func(p: String) -> Array: return [p, func() -> void:
+			s.open_page(p)
+			s.first_focus()]))
+
+
+func test_map_and_jobs_everywhere() -> void:
+	_setup()
+	await _sweep("Map", UiMapScreen.new, func(s: UiMapScreen, _f: String) -> Array:
+		return ["corrin", "oru", "grindstone"].map(func(p: String) -> Array: return [p, func() -> void: s.view.select(p)]))
+	await _sweep("Jobs", UiJobsScreen.new, _plain)
+
+
+func test_wrist_everywhere() -> void:
+	_setup()
+	await _sweep("Wrist", UiWristFlat.new, func(s: UiWristFlat, _f: String) -> Array:
+		return UiWristApps.APPS.map(func(a: String) -> Array: return [a, s.open_app.bind(a)]))
+
+
+func test_deals_everywhere() -> void:
+	_setup()
+	for made: GDScript in [UiTradeScreen, UiContractScreen, UiWorksScreen, UiSwapScreen]:
+		await _sweep(made.get_global_name(), made.new, func(s: UiDealScreen, f: String) -> Array:
+			if f != "no facts":
+				s.link.names[4] = "Ari" if f == "normal" else LONG
+				s.state.take({"deals": UiDemo.deals().merged({"works": UiDemo.works(), "swap": UiDemo.swap()})})
+			return [["", s.first_focus]])
+
+
+## Situations a HUD can be in: [name, scene, what to change].
+static func _situations() -> Array:
+	var out := []
+	var crowd := func(h: UiHud) -> void:
+		var x := UiState.new()
+		extreme(x)
+		h.state.take({"objective": x.objective, "crew": x.crew, "player_name": LONG})
+		for i in 3:
+			h.state.said.emit({"who": LONG, "text": "Everybody hold on to something, the wind over this canyon is much worse than the tower told us it would be, and the left flap is stiff.", "channel": "Party", "kind": "speech"})
+			h.state.notice.emit("The wick went out and its glass is lost. Too near the station, fly 10 km out (%d)" % i, "danger")
+		h.state.prompts = ["use", "put_down", "strap", "wrist", "tool_use", "tool_aim", "lamp", "menu"].map(func(a: String) -> Dictionary: return {"action": a, "text": "Open the locked cargo door behind you", "hold": true, "off": "It is stuck"})
+	out.append(["crowded foot", "hud_foot", crowd])
+	out.append(["crowded air", "hud_air", func(h: UiHud) -> void:
+		crowd.call(h)
+		h.state.ship.merge({"hull": 0.1, "fuel": 0.01, "stalling": true, "heat": 0.95, "gear": 0.5, "panels": 0.5, "g": 7.0, "speed": 123456.0, "height": 9876543.0, "climb": -900.0}, true)
+		h.chat.open()])
+	out.append(["crowded space", "hud_space", crowd])
+	out.append(["lost connection", "hud_space", func(h: UiHud) -> void: h.state.take({"retrying": true})])
+	out.append(["over a menu", "hud_foot", func(h: UiHud) -> void:
+		crowd.call(h)
+		h.quiet = true])
+	for l: Dictionary in [{"state": "asked"}, {"state": "queued", "queue": 12, "station": "Corrin Ring"}, {"state": "cleared", "station": "Corrin Ring", "pad": 14, "distance": 98765432.0, "height": 1234567.0, "side": -98765.0},
+			{"state": "cleared", "station": "Corrin Ring", "pad": 1, "leaving": true, "door_s": 14.0, "side": 11.0, "distance": 5.0}, {"state": "landed", "station": "Vantry"}]:
+		out.append(["landing %s" % l, "hud_air", func(h: UiHud) -> void: h.state.take({"landing": l})])
+	for why: String in [""] + UiWords.WICK.keys():
+		out.append(["wick %s" % why, "hud_wick", func(h: UiHud) -> void: h.state.take({"wick": UiDemo.wick(0.5, why)})])
+	return out
+
+
+func test_hud_everywhere() -> void:
+	const Scenes := preload("res://ui/tests/scenes_hud.gd")
+	var told := {}
+	for text in TEXTS:
+		UiSettings.shared().set_value("text_scale", text)
+		for at: Array in _situations():
+			for dims: Vector2 in [Vector2(1440, 810), Vector2(1440, 1152), Vector2(1440, 900), Vector2(1920, 810), Vector2(2880, 810)]:
+				var box := SubViewport.new()
+				box.size = Vector2i(dims)
+				tree.root.add_child(box)
+				var h: UiHud = (Scenes as GDScript).call(at[1], box)
+				await frames(1)
+				(at[2] as Callable).call(h)
+				await frames(3)
+				var all := h.blocks()
+				if h.quiet:
+					all.assign([h.speech, h.warnings, h.party].filter(func(c: Control) -> bool: return c.is_visible_in_tree() and c.size.y > 1).map(func(c: Control) -> Rect2: return Rect2(c.position, c.size)))
+				var bad := ""
+				for i in all.size():
+					if not Rect2(Vector2.ZERO, dims).grow(1).encloses(all[i]): bad = "%s leaves the screen" % all[i]
+					for j in i:
+						if all[i].grow(-1).intersects(all[j].grow(-1)): bad = "%s covers %s" % [all[i], all[j]]
+				if bad != "" and not told.has(at[0]):
+					told[at[0]] = true
+					check(false, "%s, %s, text %s: %s" % [at[0], dims, text, bad])
+				box.free()
+
+
+func test_people_everywhere() -> void:
+	_setup()
+	await _sweep("People", UiPeopleScreen.new, func(s: UiPeopleScreen, f: String) -> Array:
+		if f != "no facts":
+			s.link.names = {11: "Sam", 12: "Ari" if f == "normal" else LONG, 14: "Teo"}
+			s.link.me = 11
+			s.state.take({"social": UiDemo.social()})
+		return [UiPeopleScreen.WAITING, UiPeopleScreen.PARTY, UiPeopleScreen.FRIENDS, UiPeopleScreen.NEAR, UiPeopleScreen.MET, UiPeopleScreen.COMPANY, UiPeopleScreen.RANKS, UiPeopleScreen.BLOCKED].map(func(g: String) -> Array:
+			return [g, func() -> void:
+				s.group = g
+				s.refresh()
+				s.first_focus()]))
+
+
+func test_systems_everywhere() -> void:
+	_setup()
+	await _sweep("Systems", UiSystemsScreen.new, func(s: UiSystemsScreen, f: String) -> Array:
+		if f != "no facts" and s.state.combat.is_empty():
+			s.state.combat = Fight.fight()
+			s.state.combat["role"] = "Engineer"
+			s.state.combat["docked"] = {"price": 1234 if f == "normal" else 98765432, "seconds": 40, "left": null}
+		return [["", s.first_focus]])
+
+
+## What the server says of one base and its workbench.
+static func making(base_name: String) -> Dictionary:
+	var card := {"id": 9, "name": base_name, "body": 2, "lat": 36.0, "lon": -18.0, "rent_minutes": 5000, "last": [3, "NoFuel"]}
+	var goods := ["copper_wire", "hull_plate", "metal_ore", "fine_steel"].map(func(g: String) -> Dictionary: return {"good": g, "kg": 8400, "quality": 500, "crates": [{"kind": g, "kg": 40, "by_hand": true}]})
+	return {"open": true, "bases": true, "mine": [card],
+		"base": {"card": card, "may": {"build": true, "own": true}, "plots": [[0, 0]], "modules": [{"id": 1, "kind": "tent", "x": 8, "z": 8, "turn": 0, "level": 1, "running": true, "on": true, "health": 900}],
+			"queue": [], "power": [0, 0, 0, 0, 0], "air": true, "goods": goods, "room": 50000, "yard": [], "yard_room": 100, "racks": 4, "things": [], "crates": [],
+			"guests": [{"id": 5, "name": base_name, "role": "Builder"}], "ore_left": 0, "log": [[3, "NoFuel"]]},
+		"bench": {"bench": "base.9", "level": 0, "goods": goods, "crates": [], "things": [], "orders": [], "known": [], "trust": []}}
+
+
+func test_bases_everywhere() -> void:
+	_setup()
+	var fill := func(s: UiScreen, f: String) -> void:
+		if f != "no facts": s.state.take({"making": making("Dust & Tea" if f == "normal" else LONG)})
+	await _sweep("Bases", HomesScreen.new, func(s: HomesScreen, f: String) -> Array:
+		fill.call(s, f)
+		return [HomesScreen.MINE, HomesScreen.GROUND].map(func(g: String) -> Array: return [g, s._pick_group.bind(g)]))
+	var at_base := func() -> StoresScreen:
+		var s := StoresScreen.new()
+		s.at_base = true
+		return s
+	await _sweep("Stores", at_base, func(s: StoresScreen, f: String) -> Array:
+		fill.call(s, f)
+		return [StoresScreen.STORE, StoresScreen.YARD, StoresScreen.CRATES, StoresScreen.THINGS, StoresScreen.RACKS, StoresScreen.PEOPLE].map(func(g: String) -> Array: return [g, s._pick_group.bind(g)]))
+	await _sweep("Workbench", CraftScreen.new, func(s: CraftScreen, f: String) -> Array:
+		if f != "no facts": s.craft = Bases.craft()
+		return CraftScreen.GROUPS.map(func(g: String) -> Array: return [g, func() -> void:
+			s.group = g
+			s.refresh()
+			s.first_focus()]))
+	await _sweep("Base", BaseScreen.new, func(s: BaseScreen, f: String) -> Array:
+		if f != "no facts": s.base = Bases.base()
+		return ["running", "build"].map(func(p: String) -> Array: return [p, func() -> void:
+			s.open(p)
+			s.first_focus()]))
+
+
+## What a counter sells and what you have on, with names of any length.
+static func shelf(name: String, price: int) -> Dictionary:
+	var rows := []
+	for k: Array in [["gun", "gun_a"], ["part", "sight_a"], ["ammo", "rounds_a"], ["thrown", "thrown_a"], ["blade", "blade_a"], ["care", "dressing"],
+			["armour", "armour_a_helmet"], ["armour", "armour_a_chest"], ["armour", "armour_a_arms"], ["armour", "armour_a_legs"], ["armour", "armour_a_boots"],
+			["armour", "armour_a_pack"], ["armour", "armour_a_pressure"], ["armour", "armour_a_skin"]]:
+		rows.append({"id": k[1], "kind": k[0], "name": name, "line": name + " · 4.2 kg · Harrow", "price": price})
+	return {"target": 1, "point": "", "rows": rows, "stored": ["sight_a", "thrown_a", "armour_a_helmet"]}
+
+
+static func kit(name: String) -> Dictionary:
+	var gun := {"name": name, "loaded": 30, "capacity": 30, "spare": 1200, "mode": 0}
+	return {"guns": [gun, gun], "in_hand": 0, "worn": [{"name": name, "sides": [0.2, 0.9]}, {"name": name, "sides": [1.0, 0.9]}],
+		"blade": "blade_a", "thrown": [["thrown_a", 3]], "dressings": 4, "weight_kg": 32.0, "limit_kg": 30.0}
+
+
+func test_shelf_everywhere() -> void:
+	_setup()
+	await _sweep("Shelf", ShelfScreen.new, func(s: ShelfScreen, f: String) -> Array:
+		if f != "no facts":
+			var name := "Harrow long rifle" if f == "normal" else LONG
+			s.state.take({"shelf": shelf(name, 1200 if f == "normal" else 98765432), "fight": {"kit": kit(name)}})
+		return ["", "gun", "armour:pressure"].map(func(k: String) -> Array: return [k, func() -> void:
+			s.kind = k
+			s.refresh()
+			s.first_focus()]))
+
+
+class TestGame:
+	extends RefCounted
+	var place := "Vantry"
+	func test_places() -> Array:
+		return ["Corrin Ring", "Harrow"].map(func(g: String) -> Dictionary: return {"group": g, "id": "a", "name": place, "foot": true, "ship": true})
+	func test_ships() -> Array: return [{"name": "Tern", "maker": place, "model": "tern"}]
+	func has_preview(_p: String) -> bool: return place == "Vantry"
+
+
+func test_test_menu_everywhere() -> void:
+	_setup()
+	await _sweep("Test menu", TestScreen.new, func(s: TestScreen, f: String) -> Array:
+		if s.link.game == null: # it only opens in a game
+			s.link.game = TestGame.new()
+			if f != "normal" and f != "no facts": s.link.game.place = LONG
+			s._places = s.link.game.test_places()
+		return ["Try this", "Ships", "Repairs and supplies", "Time of day"].map(func(p: String) -> Array: return [p, func() -> void:
+			s.open_page(p)
+			s.first_focus()]))

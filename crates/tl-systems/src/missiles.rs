@@ -73,6 +73,8 @@ pub struct InFlight {
     pub target: Option<EntityId>,
     pub pos: DVec3,
     pub vel: DVec3,
+    /// How the ship that let it go was moving. Its motor's speed counts from there.
+    pub base: DVec3,
     pub hp: f64,
     pub left: f64,
 }
@@ -136,7 +138,7 @@ pub fn fly(f: &mut InFlight, m: &Missile, target: Option<(DVec3, DVec3)>, reach:
     let mut arrived = false;
     if let (Some((pos, vel)), true) = (target.filter(|_| f.target.is_some()), f.left > 0.0) {
         let time = f.pos.distance(pos) / m.speed;
-        let want = (pos + vel * time - f.pos).normalize_or(f.vel) * m.speed;
+        let want = f.base + (pos + (vel - f.base) * time - f.pos).normalize_or(f.vel - f.base) * m.speed;
         f.vel += (want - f.vel).clamp_length_max(m.turn * dt);
         // Closest approach within this tick, so fast ones cannot jump over the target.
         let (gap, drift) = (pos - f.pos, f.vel - vel);

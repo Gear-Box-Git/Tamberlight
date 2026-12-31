@@ -42,6 +42,9 @@ pub struct Host {
     online: HashSet<AccountId>,
 }
 
+/// Ticks between working out who can hear whom, while the same people speak.
+pub const HEARING_EVERY: u64 = 6;
+
 fn unix_now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
@@ -170,6 +173,15 @@ impl Host {
         let tick = self.games.tick();
         self.net.finished(tick);
         self.deliver();
+        let (speaking, new) = self.net.speaking();
+        if new || tick.0.is_multiple_of(HEARING_EVERY) {
+            let mut hearing = std::collections::HashMap::new();
+            for (_, game) in self.games.games() {
+                let here: Vec<_> = speaking.iter().copied().filter(|a| game.has(*a)).collect();
+                hearing.extend(game.hearing(&here));
+            }
+            self.net.set_hearing(hearing);
+        }
         if tick.0.is_multiple_of(u64::from(TICK_HZ / SNAPSHOT_HZ)) {
             for (_, game) in self.games.games() {
                 let packed = game.sight().encode();

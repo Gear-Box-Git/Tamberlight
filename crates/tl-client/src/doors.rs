@@ -1,5 +1,6 @@
 //! Which doors and lifts are open, so that what this player controls stops at the shut ones.
 
+use glam::{DVec3, Vec3};
 use std::collections::HashMap;
 use tl_core::make::ModuleLook;
 use tl_core::msg::{EntityKind, GameEvent, ToClient};
@@ -7,7 +8,7 @@ use tl_core::{EntityId, FrameId, Pose, TICK_DT};
 use crate::view::View;
 use tl_sim::cabin::{cabin, CabinDoors};
 use tl_world::World;
-use tl_sim::place::{crate_block, Block};
+use tl_sim::place::{box_block, Block};
 use tl_sim::{base, scene, AllDoors, Aboard};
 
 #[derive(Default)]
@@ -81,6 +82,11 @@ pub struct Ships {
 }
 
 impl Ships {
+    /// Which kind of ship this is.
+    pub fn model(&self, ship: EntityId) -> Option<&str> {
+        self.all.get(&ship).map(|(model, _)| model.as_str())
+    }
+
     pub fn hear(&mut self, m: &ToClient) {
         match m {
             ToClient::Spawn { id, kind: EntityKind::Ship { model }, .. } => {
@@ -120,17 +126,20 @@ impl Ships {
     }
 }
 
-/// The crates in view and how long their sides are, metres.
+/// The crates and set foam in view, and their sizes, metres.
 #[derive(Default)]
 pub struct Crates {
-    all: HashMap<EntityId, f64>,
+    all: HashMap<EntityId, DVec3>,
 }
 
 impl Crates {
     /// `edge` gives the size of a crate of some good.
     pub fn hear(&mut self, m: &ToClient, edge: impl Fn(&str) -> f64) {
         match m {
-            ToClient::Spawn { id, kind: EntityKind::Crate { good }, .. } => drop(self.all.insert(*id, edge(good))),
+            ToClient::Spawn { id, kind: EntityKind::Crate { good }, .. } => drop(self.all.insert(*id, DVec3::splat(edge(good)))),
+            ToClient::Spawn { id, kind: EntityKind::Stuck { size, .. }, .. } if size[0] > 0.0 => {
+                self.all.insert(*id, Vec3::from_array(*size).as_dvec3());
+            }
             ToClient::Despawn { id } => drop(self.all.remove(id)),
             _ => {}
         }
@@ -138,9 +147,9 @@ impl Crates {
 
     /// Those nobody is carrying.
     pub fn solid(&self, view: &View) -> Vec<(FrameId, Block)> {
-        let one = |(id, edge): (&EntityId, &f64)| {
+        let one = |(id, size): (&EntityId, &DVec3)| {
             let pose = view.latest(*id).filter(|_| view.carrier(*id).is_none())?.pose;
-            Some((pose.frame, crate_block(&pose, *edge)))
+            Some((pose.frame, box_block(&pose, *size)))
         };
         self.all.iter().filter_map(one).collect()
     }

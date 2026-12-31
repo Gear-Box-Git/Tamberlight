@@ -1,6 +1,6 @@
 class_name CombatSparks
 extends Node3D
-## Everything small, bright and brief in a ship fight, drawn in two calls however many there are.
+## Everything small, bright and brief in a ship fight, and smoke, drawn in three calls however many there are.
 ## Positions are drawn-world ones, so call `shift` when the game moves its origin.
 
 const MOST := 1536
@@ -13,13 +13,16 @@ const STUN := Color(1.6, 2.2, 4.5)
 ## Each is [position, velocity, seconds left, full life, length or size, width, colour, node to stay on].
 var dashes: Array[Array] = []
 var flashes: Array[Array] = []
+var puffs: Array[Array] = []
 var _dash: MultiMesh
 var _flash: MultiMesh
+var _smoke: MultiMesh
 
 
 func _ready() -> void:
 	_dash = _batch("dash")
 	_flash = _batch("flash")
+	_smoke = _batch("smoke")
 
 
 func _batch(shader: String) -> MultiMesh:
@@ -59,6 +62,12 @@ func flash(at: Vector3, vel: Vector3, life: float, size: float, colour: Color) -
 		flashes.append([at, vel, life, life, size, 0.0, colour])
 
 
+## Smoke: spreads to three times its size and thins out. The alpha of `colour` is how thick it starts.
+func smoke(at: Vector3, vel: Vector3, life: float, size: float, colour: Color) -> void:
+	if puffs.size() < MOST / 4:
+		puffs.append([at, vel, life, life, size, 0.0, colour])
+
+
 func burst(at: Vector3, vel: Vector3, count: int, speed: float, life: float, colour: Color, toward := Vector3.ZERO) -> void:
 	for i in count:
 		var way := (Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).normalized() + toward).normalized()
@@ -68,17 +77,19 @@ func burst(at: Vector3, vel: Vector3, count: int, speed: float, life: float, col
 func shift(by: Vector3) -> void:
 	for d in dashes:
 		d[0] += by
-	for f in flashes:
+	for f in flashes + puffs:
 		f[0] += by
 
 
 func clear() -> void:
 	dashes.clear()
 	flashes.clear()
+	puffs.clear()
 
 
 func _process(dt: float) -> void:
-	if _dash.visible_instance_count == 0 and _flash.visible_instance_count == 0 and dashes.is_empty() and flashes.is_empty():
+	if _dash.visible_instance_count == 0 and _flash.visible_instance_count == 0 and dashes.is_empty() and flashes.is_empty() \
+			and _smoke.visible_instance_count == 0 and puffs.is_empty():
 		return
 	dashes = _age(dashes, dt)
 	flashes = _age(flashes, dt)
@@ -99,6 +110,15 @@ func _process(dt: float) -> void:
 		var c: Color = f[6]
 		c.a = left * left
 		_flash.set_instance_color(i, c)
+	puffs = _age(puffs, dt)
+	for i in puffs.size():
+		var p := puffs[i]
+		var left: float = p[2] / p[3]
+		_smoke.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * p[4] * (3.0 - 2.0 * left)), p[0]))
+		var c: Color = p[6]
+		c.a *= minf(left, (1.0 - left) * 8.0)
+		_smoke.set_instance_color(i, c)
+	_smoke.visible_instance_count = puffs.size()
 	_dash.visible_instance_count = dashes.size()
 	_flash.visible_instance_count = flashes.size()
 

@@ -18,11 +18,9 @@ const SPEC := {
 	"text_scale": ["Reading", "Text size", 1.0, "range", [0.8, 2.0, 0.1, "%"], "Changes all text, on the HUD and in menus."],
 	"colours": ["Reading", "Status colours", "standard", "choice", {"standard": "Standard", "red_green": "Safe for red-green", "blue_yellow": "Safe for blue-yellow"}, "Every colour also has a word or a shape."],
 	"hud_opacity": ["Reading", "HUD strength", 1.0, "range", [0.3, 1.0, 0.1, "%"], "How solid the flight and foot HUD looks."],
+	"tips": ["Reading", "Tips for new players", true, "switch", null, "Each shows once, when it helps. Switch off and on to see them all again."],
 
-	"shake": ["Comfort", "Camera shake", 1.0, "range", [0.0, 1.0, 0.1, "%"], "Zero turns shaking off completely."],
-	"head_bob": ["Comfort", "Head movement when walking", 1.0, "range", [0.0, 1.0, 0.1, "%"], "Zero keeps the view level."],
 	"flashes": ["Comfort", "Soften bright flashes", false, "switch", null, "Dims explosions and lightning."],
-	"motion_blur": ["Comfort", "Motion blur", false, "switch", null, ""],
 	"grain": ["Comfort", "Film grain", 0.25, "range", [0.0, 1.0, 0.05, "%"], ""],
 	"fov": ["Comfort", "Field of view", 75.0, "range", [60.0, 110.0, 1.0, "°"], ""],
 
@@ -34,7 +32,7 @@ const SPEC := {
 	"deadzone": ["Controls", "Stick dead zone", 0.12, "range", [0.0, 0.5, 0.01, "%"], "Raise this if you drift with your hands off."],
 	"hold_run": ["Controls", "Hold to run", true, "switch", null, "Off means press once to start, once to stop."],
 	"hold_crouch": ["Controls", "Hold to crouch", false, "switch", null, ""],
-	"rumble": ["Controls", "Controller rumble", 1.0, "range", [0.0, 1.0, 0.1, "%"], ""],
+	"rumble": ["Controls", "Controller rumble", 1.0, "range", [0.0, 1.0, 0.1, "%"], "When something hits your ship."],
 
 	"assist_g": ["Flying", "Limit turning force", true, "switch", null, "Keeps you awake in hard turns."],
 	"assist_stall": ["Flying", "Prevent stalls", true, "switch", null, "Lowers the nose before the wings let go."],
@@ -45,7 +43,6 @@ const SPEC := {
 	"vol_music": ["Sound", "Music", 0.7, "range", [0.0, 1.0, 0.05, "%"], ""],
 	"vol_voice": ["Sound", "Other players", 1.0, "range", [0.0, 1.0, 0.05, "%"], ""],
 	"voice_mode": ["Sound", "Your microphone", "push", "choice", {"off": "Off", "push": "Hold a key to talk", "open": "Always on"}, "People near you hear you. Walls and helmets muffle it."],
-	"voice_text": ["Sound", "Show speech from players as text", false, "switch", null, "Needs a server that offers it."],
 
 	"window": ["Picture", "Window", "borderless", "choice", {"window": "Window", "borderless": "Borderless", "full": "Full screen"}, ""],
 	"vsync": ["Picture", "Match screen refresh", true, "switch", null, ""],
@@ -69,6 +66,8 @@ var path := PATH
 ## What Quality learned about this computer: the best level that ran well, and on which card.
 var auto_level := -1
 var auto_card := ""
+## Ids of the tips this player has had, from UiTips.
+var tips_seen: Array = []
 var _values := {}
 
 
@@ -99,6 +98,8 @@ func set_value(key: String, value: Variant) -> bool:
 	if clean == get_value(key):
 		return true
 	_values[key] = clean
+	if key == "tips" and clean:
+		tips_seen.clear()
 	if key in ["text_scale", "colours"]:
 		UiStyle.refresh()
 	changed.emit(key)
@@ -124,6 +125,8 @@ func load_file() -> void:
 			_values[k] = v
 	var level: Variant = f.get_value("computer", "graphics_level", -1)
 	auto_level = level if level is int and level < 4 else -1
+	var had: Variant = f.get_value("tips", "seen", [])
+	tips_seen = had if had is Array else []
 	auto_card = str(f.get_value("computer", "graphics_card", ""))
 
 
@@ -134,7 +137,14 @@ func save_file() -> Error:
 		f.set_value("settings", k, get_value(k))
 	f.set_value("computer", "graphics_level", auto_level)
 	f.set_value("computer", "graphics_card", auto_card)
+	f.set_value("tips", "seen", tips_seen)
 	return f.save(path)
+
+
+func see_tip(id: String) -> void:
+	if not tips_seen.has(id):
+		tips_seen.append(id)
+		save_file()
 
 
 static func _clean(key: String, value: Variant) -> Variant:

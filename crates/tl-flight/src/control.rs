@@ -75,6 +75,12 @@ pub fn pull_range(input: &PilotInput, spec: &ShipSpec) -> f64 {
     }
 }
 
+/// Hardest push back at full stick, N, off the wings: air brakes and nose thrusters together.
+pub fn slowing(spec: &ShipSpec, flow: &Flow, mass: f64) -> f64 {
+    let push = spec.thrusters.push.z;
+    (push + flow.q * spec.hull.drag_brake).min((spec.limits.g * EARTH_G * mass * 0.8).max(push))
+}
+
 /// Weight the wings could carry now, as a multiple of the ship's weight.
 pub fn wing_share(flow: &Flow, env: &Env, spec: &ShipSpec, mass: f64) -> f64 {
     let Some(w) = &spec.wing else { return 0.0 };
@@ -170,7 +176,16 @@ impl Plant<'_> {
             let round = pos.cross(self.state.vel.linear - self.env.rest) / pos.length_squared().max(1.0);
             rate += self.state.pose.rot.inverse() * round;
         }
-        Command { throttle: input.throttle, push: push.clamp(-max, max), rate, ..Default::default() }
+        let mut push = push.clamp(-max, max);
+        // Asked to slow down in air, the brakes add to the thrusters, and do what they can first.
+        let mut brake = 0.0;
+        let grip = self.flow.q * self.spec.hull.drag_brake;
+        if self.state.visible.mode == FlightMode::Air && input.translate.z > 0.02 && self.flow.vel.z < 0.0 && grip > 0.0 {
+            let want = (input.translate.z * slowing(self.spec, self.flow, self.mass)).min(grip + max.z);
+            brake = (want / grip).min(1.0);
+            push.z = want - brake * grip;
+        }
+        Command { throttle: input.throttle, push, rate, brake, ..Default::default() }
     }
 
     /// Climb asked for with the lift engines on, m/s. The landing assist slows it near the ground.
@@ -200,7 +215,8 @@ impl Plant<'_> {
         let lift = if help.hold_velocity {
             let climb = self.climb_wanted(input);
             if state.on_ground() && input.translate.y < 0.02 {
-                0.0 // Down and staying down.
+                // Down and staying down. On a slope the last legs are lowered, not dropped.
+                if state.telemetry.feet_down < 3 { weight * 0.75 } else { 0.0 }
             } else {
                 weight + (climb - v.dot(up)) * self.mass * 1.5
             }
@@ -234,6 +250,9 @@ impl Plant<'_> {
         let has_up = env.has_weight() || env.ground.is_some();
         if help.hold_velocity && has_up {
             // Stick lets go: the ship levels itself. `up x Y` is the turn that brings them together.
+            // With a leg on the ground and nobody lifting off, it lies down along the ground instead.
+            let landing = state.telemetry.feet_down > 0 && input.translate.y < 0.02;
+            let up = env.ground.filter(|_| landing).map_or(up, |g| inv * g.normal);
             let axis = DVec3::Y.cross(up);
             let angle = axis.length().atan2(up.y);
             // Exactly upside down, any way round will do: roll.

@@ -1090,7 +1090,7 @@
   {"pos": [-1.7992, 3.5, -45.3308], "half": [0.06, 1.2, 1.0192], "quat": [0.0, -0.524995, 0.0, 0.851105], "kind": "wall", "door": null, "when": null},
   {"pos": [1.7992, 3.5, -45.3308], "half": [0.06, 1.2, 1.0192], "quat": [0.0, 0.524995, 0.0, 0.851105], "kind": "wall", "door": null, "when": null},
   {"pos": [0.0, 3.5, -45.7769], "half": [1.2, 1.2, 0.06], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "wall", "door": null, "when": null},
-  {"pos": [0.0, 2.45, -41.4], "half": [2.3, 0.15, 1.8], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
+  {"pos": [0.0, 2.45, -41.4], "half": [2.3, 0.15, 1.8], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "floor", "door": null, "when": null},
   {"pos": [-1.15, 3.0896, -41.3331], "half": [0.345, 0.4896, 0.3369], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
   {"pos": [1.15, 3.0896, -41.3331], "half": [0.345, 0.4896, 0.3369], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
   {"pos": [0.0, 3.05, -42.75], "half": [2.1, 0.45, 0.25], "quat": [0.0, 0.0, 0.0, 1.0], "kind": "furniture", "door": null, "when": null},
