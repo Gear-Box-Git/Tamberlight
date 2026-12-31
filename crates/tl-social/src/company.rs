@@ -205,7 +205,7 @@ impl Social {
         let mut x = x.clone();
         x.members.remove(&who);
         // Remembered for as long as a mentor's hands are tied, and longer while any still are.
-        x.left.retain(|a, at| now < *at + self.rules.mentor.hands_off_days * 86_400 || !self.may_all_take(|_| true, [&*a], now));
+        x.left.retain(|a, at| now < *at + self.rules.mentor.hands_off_days * 86_400 || !self.may_all_take(|_| true, [a], now));
         x.left.insert(who, now);
         c.notices.push(Notice::PersonChanged { who });
         c.companies.insert(company, Some(x));

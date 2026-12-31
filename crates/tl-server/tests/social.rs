@@ -721,7 +721,7 @@ fn a_student_does_not_pay_for_the_ship_of_their_mentor() {
     let repair = |p: &mut Play| p.game.request(BOB, TxId(rand::random()), Action::Combat(tl_combat::encode(&tl_combat::Ask::Repair)));
     assert_eq!(repair(&mut p), Err(Refusal::NotAllowed));
 
-    let hangar = tl_sim::scene().into_iter().find(|b| b.name == "corrin_hangar").unwrap();
+    let hangar = tl_sim::scene().iter().find(|b| b.name == "corrin_hangar").unwrap();
     let desk = hangar.place.point("term_ship").unwrap().at;
     let out = |x: DVec3| Pose { frame: hangar.pose.frame, pos: hangar.pose.pos + hangar.pose.rot * x, rot: hangar.pose.rot };
     p.game.move_person(BOB, out(desk + DVec3::Y * 0.02));
