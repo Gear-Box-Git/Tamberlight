@@ -865,7 +865,7 @@ impl<S: Storage> Game<S> {
             self.main_door(station, pad, true);
             let shut = !self.door_open(station, pad);
             let Some(s) = self.ships.get_mut(&ship) else { return };
-            s.waiting = Some(pad).filter(|_| shut && s.at == Some(station));
+            s.waiting = (shut && s.at == Some(station)).then_some(pad);
             if s.waiting.is_some() {
                 return; // `let_out` tells them when the way is clear
             }
