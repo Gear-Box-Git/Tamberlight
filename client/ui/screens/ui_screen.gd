@@ -44,6 +44,7 @@ func _ready() -> void:
 	hints.add_theme_constant_override("h_separation", 24)
 	v.add_child(hints)
 	build()
+	UiNav.add_to(self)
 	first_focus.call_deferred()
 
 

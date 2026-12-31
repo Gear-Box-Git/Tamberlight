@@ -66,9 +66,12 @@ static func gait(rot: Array, vel: Dictionary) -> Dictionary:
 
 
 func _on_event(e: Dictionary) -> void:
-	if e["type"] != "Animal":
-		return
-	var news: Dictionary = e["value"]
+	match e["type"]:
+		"Animal":
+			_hear(e["value"])
+
+
+func _hear(news: Dictionary) -> void:
 	match news["type"]:
 		"Act":
 			if animals.has(news["id"]):

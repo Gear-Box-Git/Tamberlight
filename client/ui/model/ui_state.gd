@@ -17,6 +17,8 @@ var solo := false
 var testing := false
 ## The port friends can join at, when this computer runs the game for them. 0 when it does not.
 var open_port := 0
+## Everyone who is playing: {"name", "hangar": where their ship stands, from 0, or null}. Empty on a large server.
+var playing: Array = []
 ## The connection dropped and is being retried. Everything else keeps its last value meanwhile.
 var retrying := false
 var ping_ms := 0
