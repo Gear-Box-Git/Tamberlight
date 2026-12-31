@@ -91,6 +91,7 @@ fn autoland_reaches_vantry_from_every_side() {
 
 /// Salt flats are smooth enough to put down on at speed. Dunes and broken ground are not: about half
 /// of the glides that end there lose their legs or worse, so pilots must pick their spot.
+/// Not every salt flat is flat all over either, so the search looks 4 km round.
 #[test]
 fn dead_engine_glides_end_well_on_a_salt_flat() {
     let (world, spec) = (World::tamber(), ShipSpec::tern());
@@ -106,7 +107,11 @@ fn dead_engine_glides_end_well_on_a_salt_flat() {
         .take(4);
     let mut tried = 0;
     for (i, dir) in flats.enumerate() {
-        let pad = auto::smoothest(dir * (oru.radius + land(dir)), 1_000.0, land);
+        let pad = auto::smoothest(dir * (oru.radius + land(dir)), 4_000.0, land);
+        let level = land(pad.pos);
+        let side = pad.heading.cross(pad.up);
+        let bank = (-20..=20).flat_map(|a| (-20..=20).map(move |b| (a as f64 * 50.0, b as f64 * 50.0)));
+        println!("flat {i}: tallest thing within a kilometre {:.0} m", bank.map(|(a, b)| land(pad.pos + pad.heading * a + side * b) - level).fold(0.0, f64::max));
         let mut s = start(&pad, &spec, i as f64 * 1.7, 25_000.0, 10_000.0 + land(dir), 150.0);
         s.faults.engines_dead = true;
         let f = fly(&world, s, &spec, i as u64 * 9_000, 1500.0);

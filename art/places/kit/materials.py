@@ -1,0 +1,92 @@
+"""Every material places may use. `tex` names a texture set in textures.py, `tile` its size in metres.
+Colours are paint targets from docs/STYLE_GUIDE.md. Add here rather than inventing one in a model."""
+
+
+def _m(color, rough=0.6, metal=0.0, tex=None, tile=2.0, emit=0.0, **k):
+    return {"color": color, "rough": rough, "metal": metal, "tex": tex, "tile": tile, "emit": emit, **k}
+
+
+MATERIALS = {
+    # structure
+    "wall_panel": _m("#9A9EA0", 0.55, 0.0, "metal_paint", 3.0),
+    "wall_panel_dark": _m("#7C8184", 0.55, 0.0, "metal_paint", 3.0),
+    "white_panel": _m("#DAD8D2", 0.5, 0.0, "metal_paint", 3.0),
+    "orange_panel": _m("#B5602F", 0.55, 0.0, "metal_paint", 3.0),
+    "steel_dark": _m("#3C3F42", 0.6, 0.35, "metal_paint", 2.0),
+    "steel": _m("#8B8F92", 0.42, 0.85, "metal_paint", 2.0),
+    "steel_bright": _m("#C4C7C8", 0.25, 1.0, "metal_paint", 2.0),
+    "rust": _m("#6E4630", 0.85, 0.3, "metal_paint", 1.5),
+    "yellow": _m("#B8923A", 0.5, 0.0, "metal_paint", 2.0),
+    "red": _m("#9A3B2C", 0.5, 0.0, "metal_paint", 2.0),
+    "teal": _m("#2F5A5C", 0.5, 0.0, "metal_paint", 2.0),
+    "green": _m("#1F4A38", 0.5, 0.0, "metal_paint", 2.0),
+    "sign_green": _m("#4F7566", 0.6, 0.0, "metal_paint", 2.0),
+    "blue_grey": _m("#4C5A66", 0.55, 0.0, "metal_paint", 2.0),
+    "black": _m("#17181A", 0.55, 0.0, "metal_paint", 2.0),
+    "white": _m("#E4DDD2", 0.5, 0.0, "metal_paint", 2.0),
+    "orange": _m("#C2622B", 0.5, 0.0, "metal_paint", 2.0),
+    "paint_white": _m("#D8D6D0", 0.7),
+    "gold_foil": _m("#B08A4A", 0.3, 1.0, "cloth", 1.0),
+    "solar": _m("#141B2B", 0.25, 0.4),
+    "rubber": _m("#1D1D1E", 0.85),
+    "plastic_orange": _m("#C8552A", 0.45),
+    "grating": _m("#55585A", 0.6, 0.6, "grating", 1.0, cut=True),
+    "hangar_panel": _m("#B4B8BA", 0.55, 0.0, "metal_paint", 3.2),
+    "blanket_blue": _m("#4B6076", 0.95, 0.0, "cloth", 1.0),
+    "linen": _m("#C9C0AF", 0.95, 0.0, "cloth", 1.0, double=True),
+    # ground and building
+    "floor_polished": _m("#6A6A69", 0.75, 0.0, "damp_concrete", 12.0, bump=0.3),
+    "concrete": _m("#8E8A84", 0.85, 0.0, "concrete", 4.0),
+    "apron": _m("#6E6A64", 0.8, 0.0, "damp_slab", 14.0),
+    "pad_slab": _m("#6E6A64", 0.75, 0.0, "damp_slab", 24.0),
+    "cliff": _m("#A8714F", 0.95, 0.0, "rock", 60.0),
+    "terrazzo": _m("#C9C3BB", 0.3, 0.0, "terrazzo", 2.0),
+    "timber": _m("#7A5C43", 0.6, 0.0, "wood", 1.5),
+    "timber_dark": _m("#4A3526", 0.7, 0.0, "wood", 1.5),
+    "timber_pale": _m("#A88A66", 0.6, 0.0, "wood", 1.5),
+    "plaster": _m("#CDBfA6".upper(), 0.9, 0.0, "plaster", 4.0),
+    "plaster_ochre": _m("#B07A52", 0.9, 0.0, "plaster", 4.0),
+    "plaster_red": _m("#9A5236", 0.9, 0.0, "plaster", 4.0),
+    "brick": _m("#9C6245", 0.9, 0.0, "brick", 1.6),
+    "brick_dark": _m("#6F4433", 0.9, 0.0, "brick", 1.6),
+    "flagstone": _m("#5C5148", 0.6, 0.0, "flagstone", 4.0),
+    "flagstone_wet": _m("#5C5148", 0.34, 0.0, "flagstone", 4.0),
+    "rock": _m("#A8714F", 0.95, 0.0, "rock", 14.0),
+    "tile_white": _m("#D6D8D4", 0.25, 0.0, "tile", 1.2),
+    # soft
+    "cloth": _m("#FFFFFF", 0.95, 0.0, "cloth", 1.0, double=True),
+    "leather": _m("#5A3A28", 0.6, 0.0, "cloth", 0.7),
+    "foliage": _m("#4A6138", 0.8, double=True),
+    "clay": _m("#9A7F66", 0.9, 0.0, "plaster", 1.0),
+    "skin_fruit": _m("#FFFFFF", 0.5),
+    # glass and light
+    "glass": _m("#20282B", 0.06, 0.0, alpha=0.25),
+    "glass_dark": _m("#0C1012", 0.08, 0.3),
+    "screen": _m("#111C1E", 0.2, emit=0.0),
+    "screen_lit": _m("#D5E9EA", 0.3, emit=1.6),
+    "lamp_cool": _m("#F2F5FF", 0.5, emit=7.0),
+    "lamp_warm": _m("#FFC98A", 0.5, emit=6.0),
+    "window_warm": _m("#FFCE93", 0.4, emit=1.4),
+    "lamp_red": _m("#FF4A32", 0.5, emit=5.0),
+    "lamp_green": _m("#6BE08E", 0.5, emit=4.0),
+    "lamp_amber": _m("#FFA640", 0.5, emit=5.0),
+}
+
+
+def linear(h):
+    h = h.lstrip("#")
+    return [round((int(h[i:i + 2], 16) / 255) ** 2.2, 4) for i in (0, 2, 4)]
+
+
+def fallback(name):
+    m = MATERIALS[name]
+    d = {"name": name, "pbrMetallicRoughness": {
+        "baseColorFactor": linear(m["color"]) + [m.get("alpha", 1.0)],
+        "metallicFactor": m["metal"], "roughnessFactor": m["rough"]}}
+    if m["emit"]:
+        d["emissiveFactor"] = linear(m["color"])
+    if "alpha" in m:
+        d["alphaMode"] = "BLEND"
+    if m.get("double"):
+        d["doubleSided"] = True
+    return d

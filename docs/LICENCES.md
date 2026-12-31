@@ -2,5 +2,8 @@
 
 | Item | Source | Licence | Used in |
 |---|---|---|---|
+| Barlow Condensed SemiBold | github.com/google/fonts, ofl/barlowcondensed | SIL OFL 1.1 (copy in `art/places/fonts`) | Raised lettering in places |
+| Vollkorn SC Bold | github.com/google/fonts, ofl/vollkornsc | SIL OFL 1.1 (copy in `art/places/fonts`) | Vantry shop signs |
 | Barlow and Barlow Condensed, used for raised lettering on models | Google Fonts, github.com/google/fonts, `ofl/barlow` and `ofl/barlowcondensed` | SIL Open Font License 1.1, copy in `art/gear/fonts/OFL.txt` | `art/gear` |
 | Barlow and Barlow Condensed (Regular, Medium, SemiBold) | github.com/google/fonts, by The Barlow Project Authors | SIL Open Font Licence 1.1, text in `client/assets/fonts/OFL-Barlow.txt` | All interface text |
+| Tower voices, and the blurred crowd in place sounds | Made with Kokoro-82M (huggingface.co/hexgrad/Kokoro-82M) through kokoro-onnx (github.com/thewh1teagle/kokoro-onnx). The model is not shipped | Apache 2.0 (model), MIT (kokoro-onnx) | `client/assets/audio/voice`, `art/audio/source/crowd.ogg`, three beds in `client/assets/audio/bed` |

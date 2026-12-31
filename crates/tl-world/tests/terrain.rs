@@ -118,3 +118,29 @@ fn drawing_has_no_holes_overlaps_or_runaway_counts() {
         println!("{altitude} m: {} drawn, {} loaded", draw.len(), loaded.len());
     }
 }
+
+#[test]
+fn every_moon_has_sound_ground() {
+    let w = World::tamber();
+    for (id, radius) in [(body::ORU, 200_000.0), (body::SILL, 125_000.0), (body::HALE, 90_000.0)] {
+        let (mut low, mut high) = (f64::MAX, f64::MIN);
+        for k in 0..60 {
+            // Spread evenly over the ball.
+            let y = 1.0 - (k as f64 + 0.5) / 30.0;
+            let turn = k as f64 * 2.399963;
+            let dir = DVec3::new((1.0 - y * y).sqrt() * turn.cos(), y, (1.0 - y * y).sqrt() * turn.sin());
+            let p = w.piece(id, PieceId::under(dir, FINEST)).unwrap();
+            let up = p.origin.normalize().as_vec3();
+            assert!(p.normals.iter().all(|n| n.dot(up) > 0.0), "moon {id} at {dir}");
+            let middle = p.origin + p.points[p.triangles[300] as usize].as_dvec3();
+            let (h, _) = w.surface(id, middle).unwrap();
+            assert!((radius + h - middle.length()).abs() < 0.001);
+            for c in &p.cover {
+                (low, high) = (low.min(c[4] as f64), high.max(c[4] as f64));
+                assert!(c[..4].iter().all(|v| (-0.001..=1.001).contains(v)), "{c:?}");
+            }
+        }
+        // The horizon and stand-in ground sums assume these limits.
+        assert!(low > -3_000.0 && high < 2_600.0 && high - low > 300.0, "moon {id}: {low} to {high}");
+    }
+}
