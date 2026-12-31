@@ -278,7 +278,9 @@ impl World {
                     continue;
                 }
                 let lean = (ground(1.0, 0.0).0 - at).cross(ground(0.0, 1.0).0 - at).normalize().as_vec3();
-                if lean.dot(up) < 0.85 {
+                // Nor does one lie on a ledge or in a crack, where it would hang in the air or be buried.
+                let behind = (at - ground(-1.0, 0.0).0).cross(at - ground(0.0, -1.0).0).normalize().as_vec3();
+                if lean.dot(up) < 0.85 || lean.dot(behind) < 0.95 {
                     continue;
                 }
                 let size = 0.45 + 1.35 * size.powi(2);
@@ -405,7 +407,7 @@ pub fn choose(world: &World, body: u16, camera: DVec3, detail: f64, ready: &mut 
         if middle.dot(camera / distance.max(1.0)).clamp(-1.0, 1.0).acos() - half > sight {
             continue;
         }
-        let height = (distance - b.radius).clamp(-1_000.0, 2_500.0);
+        let height = (distance - b.radius).min(2_500.0);
         let gap = ((middle * (b.radius + height) - camera).length() - edge * 0.71).max(0.0);
         // Ground with a cave mouth in it stays fine for longer, so the hole does not come and go.
         // The same for ground under a site, which would poke through its floors if it were coarse.

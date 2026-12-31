@@ -1,6 +1,6 @@
 //! The inside of a ship, from the file its builder writes. Everything is in the ship's own axes.
 
-use crate::place::Block;
+use crate::{docks::{self, ShipDock}, place::Block};
 use glam::{BVec3, DMat3, DQuat, DVec3};
 use serde::Deserialize;
 use std::{collections::BTreeMap, sync::{Arc, OnceLock}};
@@ -20,6 +20,9 @@ pub struct Cabin {
     /// Where people on the ground come aboard.
     pub entries: Vec<Entry>,
     pub ladders: Vec<Rungs>,
+    /// Doors that fit a station's port, best first.
+    #[serde(default)]
+    pub docks: Vec<ShipDock>,
     /// How far its walls and ramps go from its middle, metres.
     #[serde(skip)]
     pub reach: f64,
@@ -186,6 +189,9 @@ ships!(
 
 fn read(model: &str) -> Cabin {
     let mut cabin: Cabin = serde_json::from_str(cabin_file(model).unwrap_or_default()).unwrap_or_else(|e| panic!("{model}.json: {e}"));
+    if cabin.docks.is_empty() {
+        cabin.docks = docks::not_in_file(model);
+    }
     let more = shell(&cabin);
     cabin.solids.extend(more);
     cabin.reach = cabin.solids.iter().map(|s| s.pos.length() + s.half.length()).fold(0.0, f64::max);
@@ -433,7 +439,8 @@ impl Cabin {
     /// Every solid box, with one door on a station's port: its steps stay folded away, because there is a
     /// floor where they would go.
     pub fn solid_docked<'a>(&'a self, doors: &'a CabinDoors, docked: Option<&'a str>) -> impl Iterator<Item = Block> + 'a {
-        self.solids.iter().filter(move |s| s.there(doors, docked)).map(Solid::block)
+        let port = self.port(docked);
+        self.solids.iter().filter(move |s| s.there(doors, port)).map(Solid::block).chain(port.map(ShipDock::lip))
     }
     /// Those of `solid_docked` that may reach to within `reach` of a point, in the same order. A step
     /// asks this for every person, and big ships have more than a thousand boxes.
@@ -445,15 +452,21 @@ impl Cabin {
         let ([x, y, z], far) = (at.as_vec3().to_array(), reach as f32);
         let round = move |b: &[f32; 4]| (b[0] - x).powi(2) + (b[1] - y).powi(2) + (b[2] - z).powi(2) < (b[3] + far).powi(2);
         let close = balls.iter().zip(&self.solids).filter(move |(b, _)| round(b)).map(|(_, s)| s);
-        close.filter(move |s| s.pos.distance(at) < reach + s.half.length() && s.there(doors, docked)).map(Solid::block)
+        let port = self.port(docked);
+        let solids = close.filter(move |s| s.pos.distance(at) < reach + s.half.length() && s.there(doors, port)).map(Solid::block);
+        solids.chain(port.map(ShipDock::lip).filter(move |b| b.at.distance(at) < reach + b.half.length()))
+    }
+    fn port(&self, docked: Option<&str>) -> Option<&ShipDock> {
+        docked.and_then(|d| self.docks.iter().find(|k| k.door == d))
     }
 }
 
 impl Solid {
-    /// Whether it is there with the doors as they are.
-    fn there(&self, doors: &CabinDoors, docked: Option<&str>) -> bool {
+    /// Whether it is there with the doors as they are. Steps and their rails stay folded in at a port.
+    fn there(&self, doors: &CabinDoors, port: Option<&ShipDock>) -> bool {
+        let folds = |k: &ShipDock| self.door.as_ref() == Some(&k.door) && (self.kind == "ramp" || (self.pos - k.pos).dot(k.faces) > 0.0);
         match (&self.door, self.when) {
-            (Some(d), Some(_)) if self.kind == "ramp" && docked == Some(d) => false,
+            (_, Some(When::Open)) if port.is_some_and(folds) => false,
             (Some(d), Some(when)) => (when == When::Open) == (doors.open(d) >= WIDE),
             _ => true,
         }
