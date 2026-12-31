@@ -1,5 +1,21 @@
 {
  "size": 3.4,
+ "look": {
+  "grain": "hide",
+  "grain_size": 0.2,
+  "grain_depth": 0.45,
+  "grain_shade": 0.45,
+  "iris": "#5A3416",
+  "iris_rim": "#160B05",
+  "white": "#4A3428",
+  "iris_size": 0.92,
+  "pupil": [
+   0.62,
+   0.24
+  ],
+  "lid": "#6E4A35",
+  "through": "#6A2A18"
+ },
  "clips": {
   "idle": {
    "seconds": 5.0,
@@ -952,17 +968,17 @@
  "name": "dune_grazer",
  "forward": "-Z",
  "up": "+Y",
- "tris": 29302,
+ "tris": 60440,
  "bounds": [
   [
-   -0.44,
-   0.001,
-   -2.391
+   -0.494,
+   0.0,
+   -2.393
   ],
   [
-   0.44,
-   2.342,
-   1.412
+   0.493,
+   2.354,
+   1.438
   ]
  ]
 }
