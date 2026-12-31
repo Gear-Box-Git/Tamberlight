@@ -2,6 +2,7 @@
 shader_type spatial;
 render_mode blend_mix, cull_disabled, depth_draw_never, shadows_disabled, skip_vertex_transform, specular_disabled;
 #include "common.gdshaderinc"
+#include "rooms.gdshaderinc"
 
 uniform sampler2D noise2 : repeat_enable, filter_linear_mipmap;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
@@ -28,7 +29,7 @@ void vertex() {
 void fragment() {
 	vec2 q = UV * 2.0 - 1.0;
 	float r2 = dot(q, q);
-	if (r2 >= 1.0) {
+	if (r2 >= 1.0 || in_a_room((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz)) {
 		discard;
 	}
 	vec2 nuv = UV * 0.42 + vec2(rnd.y * 7.13, rnd.y * 3.71);

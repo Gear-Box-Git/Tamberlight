@@ -1,8 +1,12 @@
 """Bank `ship`: the Tern's engines, air on the hull, mechanisms, hull noises and cockpit warnings.
 
+Run: python gen_ship.py                 whole bank and ship.json
+     python gen_ship.py air/whistle     only ids that start so, the others left as they are
+
 Every loop is built on a circle: periodic noise, periodic modulation and circular filters, so the last
 sample runs into the first. See SPEC.md for the ids, check_bank.py for measurements.
 """
+import json, sys
 from multiprocessing import Pool
 from multiprocessing.pool import ThreadPool
 import numpy as np
@@ -431,7 +435,7 @@ def _(n, i):
     return .5 * x + .5 * hull(x, bright, .7)
 
 
-@sound("ship/touchdown.1-3", peak=-1.5)
+@sound("ship/touchdown.1-3", peak=-2.5)
 def _(n, i):
     T, hits = [(1.8, [(0, 62, .7), (.09, 71, .4)]), (2.2, [(0, 55, .8), (.05, 60, .6), (.46, 68, .7)]),
                (2.4, [(0, 43, 1.1), (.03, 52, .8), (.27, 58, .45)])][i - 1]
@@ -501,12 +505,12 @@ def _(n):
     return soft(x * .28, 1.6)
 
 
-@loop("air/whistle", "Outside", rms=-24)
+@loop("air/whistle", "Outside", rms=-27)
 def _(n):
     T = 12
     def one(s):
-        x = .8 * norm(filt(noise(T, n + s), 2600, 9000, 1) * np.exp(.35 * slow(T, n + s + "a", 0, 3)))
-        for k, (f, g) in enumerate([(2130, 1), (2870, .7), (3940, .45)]):               # edges singing: noise-wide lines that wander
+        x = .8 * norm(filt(noise(T, n + s), 1500, 5000, 1) * np.exp(.35 * slow(T, n + s + "a", 0, 3)))
+        for k, (f, g) in enumerate([(1240, 1), (1710, .7), (2380, .35)]):               # edges singing: noise-wide lines that wander
             w = f"{n}{s}{k}"
             ph = 2 * np.pi * round(f * T) * t(T) / T + 350 * slow(T, n + f"dr{k}", 0, .35) + 3 * slow(T, w + "p", 2, 40)
             c = slow(T, w + "i", 0, 45) * np.cos(ph) + slow(T, w + "q", 0, 45) * np.sin(ph)
@@ -519,9 +523,9 @@ def _(n):
 def _(n):
     T = 10
     def one(s):
-        sand = filt(scatter(T, n + s, 2600, 1.0, .5), 1700, 8000, 1)
-        pings = ring(scatter(T, n + s + "p", 60, .7, .7), [620, 1040, 1730, 2600], 12, [.6, 1, .8, .5])
-        wash = flow(T, n + s, [(500, -5), (1200, -2), (2600, 0), (5200, -3)], .35, 2)
+        sand = filt(scatter(T, n + s, 2600, 1.0, .5), 500, 1300)
+        pings = ring(scatter(T, n + s + "p", 60, .7, .7), [520, 870, 1310, 1980], 12, [.7, 1, .8, .4])
+        wash = flow(T, n + s, [(500, -2), (1200, 0), (2600, -6)], .35, 2)
         return norm(sand) + .3 * norm(pings) + .7 * norm(wash)
     return wide(one, .5)
 
@@ -569,10 +573,14 @@ def make(i):
 
 
 if __name__ == "__main__":
-    bank = Bank("ship")
+    bank, want = Bank("ship"), tuple(sys.argv[1:])
+    todo = [i for i, (sid, *_) in enumerate(MAKERS) if not want or sid.startswith(want)]
+    if want:
+        bank.items = {k: v for k, v in json.loads((OUT / "ship.json").read_text()).items() if not k.startswith(want)}
     with Pool() as pool, ThreadPool() as savers:
         waits = []
-        for (sid, _, _, kw), x in zip(MAKERS, pool.imap(make, range(len(MAKERS)))):
+        for i, x in zip(todo, pool.imap(make, todo)):
+            sid, _, _, kw = MAKERS[i]
             if kw.get("loop"): waits.append(savers.apply_async(save_loop, (bank, sid, x, kw)))
             else: bank.save(sid, x, **kw)
         for w in waits: w.get()

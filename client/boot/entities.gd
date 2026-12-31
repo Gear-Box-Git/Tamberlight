@@ -74,6 +74,7 @@ func _on_spawned(id: int, info: Dictionary) -> void:
 	var node: Node3D = crates[id] if crates.has(id) else _ship(id, kind["model"])
 	nodes[id] = node
 	add_child(node)
+	_appeared[id] = _now()
 	Game.follow(id, node)
 	if ships.has(id):
 		VfxRoot.current.fit(id, node)
@@ -198,7 +199,11 @@ func _on_event(event: Dictionary) -> void:
 		"BaseChanged" when bases.has(event["id"]):
 			bases[event["id"]].show_modules(event["modules"])
 		"PointChanged" when ships.has(event["target"]):
-			ships[event["target"]].set_door(event["point"], event["open"] > 0.5)
+			var ship := ships[event["target"]]
+			if _now() - _appeared[event["target"]] < SETTLE_SECONDS:
+				ship.set_group(ship.data.door(event["point"])["group"], event["open"])
+			else:
+				ship.set_door(event["point"], event["open"] > 0.5)
 		"Seam" when places.has(event["target"]):
 			_seam(event["target"], event["point"], event["state"])
 		"Seated":
