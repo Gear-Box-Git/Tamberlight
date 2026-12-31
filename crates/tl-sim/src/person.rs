@@ -76,7 +76,27 @@ pub fn step_person(s: &mut FootState, input: &FootInput, around: &Around) {
         around.settle_frame(s);
     }
     let Some(space) = around.near(s) else { return };
+    let was = s.pos;
     tl_foot::step(s, input, &space, TICK_DT);
+    if !matches!(s.frame, FrameId::Interior(_)) && s.climb.is_none() && s.pos.distance_squared(was) < 1e-8 {
+        climb_out(s, &space);
+    }
+}
+
+/// Puts someone on top of a floor that was built through them, with too little room under it to crouch.
+/// Never in a ship, where the next deck up may be the hull.
+fn climb_out(s: &mut FootState, space: &Space) {
+    let up = s.up();
+    if space.push_out(s.capsule(), s.centre(), up).length() < OVERLAP {
+        return;
+    }
+    let low = Capsule { height: FootState::CROUCH_HEIGHT, ..s.capsule() };
+    let middle = up * (low.height * 0.5);
+    let above = (1..=24).map(|k| s.pos + up * (0.125 * f64::from(k)));
+    let clear = |at: &DVec3| space.push_out(low, *at + middle, up).length() < 1e-3 && space.ray(*at + middle, up * -(low.height * 0.5 + 0.3)).is_some();
+    if let Some(at) = above.into_iter().find(clear) {
+        (s.pos, s.height) = (at, low.height);
+    }
 }
 
 /// Gets someone out of their seat: back to where they sat down from if they came on foot, else to the nearest place they can stand and walk away from: ahead,
@@ -93,7 +113,7 @@ pub fn leave_seat(s: &mut FootState, around: &Around, back: Option<DVec3>) -> bo
     let indoors = |at: DVec3| ship.is_none_or(|c| inside(c, at + up * 0.3, 0.1));
     if let Some(pos) = back {
         let mut stood = *s;
-        if tl_foot::leave_seat(&mut stood, &space, &[Exit { pos: pos + up * 0.01, yaw: 0.0 }]) && stood.pos.distance(pos) < 0.05 {
+        if tl_foot::get_up_at(&mut stood, &space, &Exit { pos: pos + up * 0.01, yaw: 0.0 }) && stood.pos.distance(pos) < 0.05 {
             *s = stood;
             return true;
         }
@@ -116,8 +136,7 @@ pub fn leave_seat(s: &mut FootState, around: &Around, back: Option<DVec3>) -> bo
                 let Some(floor) = space.ray(chest + way * far, up * (-high - 1.1)).filter(|h| h.normal.dot(up) > 0.7 && (h.point.dot(up) - deck).abs() < level) else { continue };
                 let mut stood = *s;
                 let pos = floor.point + up * 0.01;
-                // `leave_seat` looks further by itself if this spot is taken, and this does that better.
-                if tl_foot::leave_seat(&mut stood, &space, &[Exit { pos, yaw: 0.0 }]) && stood.pos.distance(pos) < 0.05 && (low || stood.height >= FootState::STAND_HEIGHT) && indoors(pos) && (!free || open(&ajar, &stood)) {
+                if tl_foot::get_up_at(&mut stood, &space, &Exit { pos, yaw: 0.0 }) && stood.pos.distance(pos) < 0.05 && (low || stood.height >= FootState::STAND_HEIGHT) && indoors(pos) && (!free || open(&ajar, &stood)) {
                     *s = stood;
                     return true;
                 }
@@ -187,7 +206,7 @@ pub fn first_hit(around: &Around, from: &Pose, delta: DVec3, radius: f64) -> Opt
 /// Whether someone could walk a metre from here in some direction. Tried by walking, as a low
 /// cushion or the side of a seat may stop feet where there is room above.
 fn open(space: &Space, s: &FootState) -> bool {
-    let centre = s.centre() + s.up() * STEP;
+    let centre = s.centre() + s.up() * (STEP * 0.5); // so the head stays where it is
     let floating = space.surroundings(s.centre()).gravity.length() < 0.1;
     (0..8).any(|i| {
         let turn = f64::from(i) * std::f64::consts::FRAC_PI_4;

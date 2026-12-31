@@ -111,6 +111,22 @@ static func swap() -> Dictionary:
 	return {"with": 4, "rev": 3, "mine": {"credits": 0, "crates": [c[0]], "agreed": false}, "theirs": {"credits": 75, "crates": [], "agreed": true}, "can_offer": c.slice(0, 2)}
 
 
+## In the shape that crates/tl-client/src/tales.rs makes.
+static func stories() -> Dictionary:
+	var tale := func(id: String, title: String, now: String, more: Dictionary) -> Dictionary:
+		var t := {"id": id, "title": title, "summary": "Vex Tolliver wants to beat you more than he wants to win. Then his ship comes apart in the middle of a race.",
+			"state": now, "starts_with": "Vex Tolliver", "chapter": "Lap times", "objective": "Ask Fitz what it takes to reach the Ring Cup",
+			"way": "The race office is by pad 1 at Vantry.", "notes": null, "ending": null, "ask": null}
+		t.merge(more, true)
+		return t
+	return {"open": true, "following": "second_place", "seeking": null, "stories": [
+		tale.call("second_place", "Second Place", "on", {"notes": ["His tail plume burns white on one side.", "The seal is cracked and has been painted over."],
+			"ask": {"question": "What do you do first?", "options": [{"id": "stop", "text": "Stop, and pull him out of the wreck", "cost": null}, {"id": "pay", "text": "Pay for a tug and fly on", "cost": 1200}]}}),
+		tale.call("cold_hands", "Cold Hands", "on", {}),
+		tale.call("find_the_marrow", "Find the Marrow", "new", {"starts_with": "Sefa Brandt"}),
+		tale.call("dace_orrin", "Dace Orrin, Alive", "ended", {"ending": {"title": "Heard out", "text": "You played the tape in the open hall, and nobody left before it ended."}})]}
+
+
 ## In the shape that crates/tl-client/src/social.rs makes.
 static func social() -> Dictionary:
 	var person := func(n: int, name: String, online := false) -> Dictionary: return {"who": n, "name": name, "online": online, "body": n + 100 if online else null}

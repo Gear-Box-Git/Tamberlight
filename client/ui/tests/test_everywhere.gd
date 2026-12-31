@@ -289,14 +289,15 @@ static func shelf(name: String, price: int) -> Dictionary:
 	for k: Array in [["gun", "gun_a"], ["part", "sight_a"], ["ammo", "rounds_a"], ["thrown", "thrown_a"], ["blade", "blade_a"], ["care", "dressing"],
 			["armour", "armour_a_helmet"], ["armour", "armour_a_chest"], ["armour", "armour_a_arms"], ["armour", "armour_a_legs"], ["armour", "armour_a_boots"],
 			["armour", "armour_a_pack"], ["armour", "armour_a_pressure"], ["armour", "armour_a_skin"]]:
-		rows.append({"id": k[1], "kind": k[0], "name": name, "line": name + " · 4.2 kg · Harrow", "price": price})
-	return {"target": 1, "point": "", "rows": rows, "stored": ["sight_a", "thrown_a", "armour_a_helmet"]}
+		rows.append({"id": k[1], "kind": k[0], "name": name, "line": name + " · 4.2 kg · Harrow", "price": price, "left": [null, 0, 12][rows.size() % 3]})
+	return {"target": 1, "point": "", "rows": rows, "stored": [{"id": "sight_a", "sides": null, "parts": []}, {"id": "thrown_a", "sides": null, "parts": []},
+		{"id": "armour_a_helmet", "sides": [0.2, 0.9, 1.0, 0.5], "parts": []}]}
 
 
 static func kit(name: String) -> Dictionary:
 	var gun := {"name": name, "loaded": 30, "capacity": 30, "spare": 1200, "mode": 0}
 	return {"guns": [gun, gun], "in_hand": 0, "worn": [{"name": name, "sides": [0.2, 0.9]}, {"name": name, "sides": [1.0, 0.9]}],
-		"blade": "blade_a", "thrown": [["thrown_a", 3]], "dressings": 4, "weight_kg": 32.0, "limit_kg": 30.0}
+		"blade": "blade_a", "thrown": [["thrown_a", 3]], "dressings": 4, "supplies": 2, "weight_kg": 32.0, "limit_kg": 30.0}
 
 
 func test_shelf_everywhere() -> void:

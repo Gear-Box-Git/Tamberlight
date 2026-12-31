@@ -1,8 +1,8 @@
 //! The people of Tamber: named characters and what they remember, the six stories,
 //! and the 5,000 simulated residents.
 //!
-//! Step 7 work, running ahead. Nothing on `main` depends on this crate, so it is switched off
-//! until the server chooses to call it. It has no clock, network, storage or engine: the caller
+//! The server plays the stories with `--preview stories`: see `crates/tl-server/src/tales.rs`. The
+//! simulated residents are not used yet. This crate has no clock, network, storage or engine: the caller
 //! passes in the time and what happened, and carries out what comes back. Money is only ever
 //! *asked for* here ([`story::Notice::Pay`]); the ledger moves it.
 
@@ -10,13 +10,17 @@ pub mod cast;
 pub mod memory;
 pub mod residents;
 pub mod setting;
+pub mod stage;
 pub mod story;
 
 pub use cast::{Character, Deed, Line};
 pub use memory::Memories;
 pub use residents::Population;
 pub use setting::Setting;
+pub use stage::Stages;
 pub use story::{Story, StoryRun};
+
+pub use tl_core::story::STORY_GOOD;
 
 use std::{collections::BTreeMap, fmt, fs, path::Path};
 

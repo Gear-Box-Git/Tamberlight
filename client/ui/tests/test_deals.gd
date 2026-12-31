@@ -97,6 +97,24 @@ func test_sell_and_load() -> void:
 	_shut(s)
 
 
+## Freight for a job goes aboard all at once, or a crate at a time.
+func test_load_job_cargo() -> void:
+	var s := UiTradeScreen.new()
+	var deals := UiDemo.deals()
+	var crates := []
+	for item in ["7", "8", "9"]:
+		crates.append({"item": item, "name": "Hull plate", "condition": 1.0, "aboard": false, "by_hand": false})
+	deals["shop"]["cargo"] = crates
+	var g: FakeGame = await _deal(s, deals)
+	s._pick_group(UiTradeScreen.CARGO)
+	_button(s, "Load 3").pressed.emit()
+	same(g.asked[-1], {"type": "Shift", "items": ["7", "8", "9"], "aboard": true}, "all three")
+	s.state.take({"deals": deals.merged({"n": 1})})
+	_button(s, "Load only").pressed.emit()
+	same(g.asked[-1], {"type": "Shift", "items": ["7"], "aboard": true}, "only the chosen one")
+	_shut(s)
+
+
 func test_stall_and_order() -> void:
 	var s := UiTradeScreen.new()
 	var g: FakeGame = await _deal(s)

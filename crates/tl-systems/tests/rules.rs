@@ -411,6 +411,23 @@ fn sys_010_used_blocks_make_heat() {
     assert!(s.part(PartKind::Reactor).temp > hot(Preset::Work) + 10.0);
 }
 
+/// The way down to a moon and a long stand on its pad, with the heat panels shut all the while.
+#[test]
+fn sys_010_no_fuse_blows_on_the_way_down_or_on_the_pad() {
+    for (name, _) in spec::HULLS {
+        let spec = SystemsSpec::named(name).unwrap();
+        let flight = std::fs::read_to_string(format!("{}/../../data/ships/{name}.ron", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let limit: f64 = flight.split("heat: (").nth(1).and_then(|t| t.split("limit: ").nth(1)).unwrap().split([',', ')']).next().unwrap().parse().unwrap();
+        for seed in 0..3 {
+            let mut s = Systems::new(&spec, seed);
+            for (skin_temp, seconds) in [(420.0, 200.0), (limit * 0.85, 80.0), (420.0, 400.0)] {
+                let events = run(&mut s, &spec, &Outside { panels: 0.0, air: 1.0, skin_temp, ..Outside::default() }, seconds);
+                assert!(events.is_empty(), "{name} at {skin_temp} K: {events:?}");
+            }
+        }
+    }
+}
+
 #[test]
 fn sys_011_the_engineer_sees_what_to_fix_first_and_how_far() {
     let spec = SystemsSpec::tern();
