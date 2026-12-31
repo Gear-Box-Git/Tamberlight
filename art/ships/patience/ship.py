@@ -26,6 +26,9 @@ S = lambda y: y+ORIGIN
 Q = lambda y, z, port=False: HULL.q_at(S(y), z, port)
 CAST = K.CAST
 LIFT = .45                                                       # how far armour stands off the frame
+DOOR_IN, DOOR_OUT = LIFT+.34, LIFT+.92                            # inner and outer face of the hangar doors, clear of the armour
+GONE = []                                                        # plates the wreck has lost, as (s0, s1, q0, q1)
+HELD = [(-43.7, 21.5, -14.4), (16.4, -47.1, 14.5), (-7.4, 67.2, 11.5), (17, 28, 14)]    # fittings whose plate has held
 
 HANGAR = (-52, -10, -16.3, -5.0)                                 # y0, y1, sill, head of both side doors
 RAMP = (-53, -12, 5.0)                                           # y0, y1, half width
@@ -55,7 +58,13 @@ def Q0(s, z, port):
     return HULL.q_at(s, z, port)
 
 
-def windows(m, quad, rows, every=2.6, size=(1.0, .62), skip=.18, seed=1, out=.06, mat="lightwarm", ends=.04):
+def bare(o):
+    """Is the plate under this spot of the hull gone?"""
+    s, q = S(o[1]), Q(o[1], o[2], o[0] < 0)
+    return any(a < s < b and c < q < d for a, b, c, d in GONE)
+
+
+def windows(m, quad, rows, every=2.6, size=(1.0, .62), skip=.18, seed=1, out=.06, mat="lightwarm", ends=.04, hull=False):
     """Rows of small lit windows on a flat face (corners as you see it, bottom left first)."""
     a, b, c, d = (np.asarray(q, float) for q in quad)
     n = np.cross(b-a, d-a)
@@ -70,12 +79,19 @@ def windows(m, quad, rows, every=2.6, size=(1.0, .62), skip=.18, seed=1, out=.06
             if rng.random() < skip:
                 continue
             o = p+r*(ln*ends+every*(i+.5))+n*out
+            if hull and bare(o):                                 # no armour: it sits in the frame behind
+                o = o-n*LIFT
             w, h = size[0]/2, size[1]/2
             m.add([o-r*w-u*h, o+r*w-u*h, o+r*w+u*h, o-r*w+u*h], [(0, 1, 2, 3)], mat)
-            if fine():                                           # frame round each
-                for s in (-1, 1):
-                    m.join(P.box(size[0]+.24, .1, .12, O.DGREY, 0).moved(basis(o+u*s*(h+.06), r, n, u)))
-                    m.join(P.box(.12, .1, size[1], O.DGREY, 0).moved(basis(o+r*s*(w+.06), r, n, u)))
+            if fine():                                           # frame round each, let into the armour
+                m.join(FRAME(w, h, n, r, u, o))
+
+
+def FRAME(w, h, n, r, u, o, wide=.12, proud=.05, deep=.24):
+    """Steel frame round a window of half size w, h, open behind."""
+    ring = lambda e, d: [o+r*a*(w+e)+u*b*(h+e)+n*d for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    v = ring(0, 0)+ring(0, proud)+ring(wide, proud)+ring(wide, -deep)
+    return Mesh().add([tuple(q) for q in v], [(k*4+i, k*4+(i+1) % 4, k*4+4+(i+1) % 4, k*4+4+i)[::-1] for k in range(3) for i in range(4)], O.DGREY)
 
 
 def basis(o, x, y, z):
@@ -97,8 +113,10 @@ def faces(lo, hi, z0, z1, top, nose, tail=0.0, cut=3.0):
 def lost(c, rng):
     """Has the wreck lost this plate?"""
     y, q = (c[0]+c[1])/2-ORIGIN, (c[2]+c[3])/2
+    box = np.array([HULL.point(a, b) for a in c[:2] for b in c[2:4]])
+    held = any(np.all((box.min(0)-1 < p) & (box.max(0)+1 > p)) for p in HELD)
     near = math.hypot(y+45, 0 if .55 < q < .95 else 80)
-    return rng.random() < (.62 if near < 38 else .30 if near < 75 else .09)
+    return rng.random() < (.62 if near < 38 else .30 if near < 75 else .09) and not held
 
 
 def armour(ship, wreck):
@@ -112,9 +130,11 @@ def armour(ship, wreck):
     out.join(h.cap(h.s1, "armourbelly", True))
     rng, belly, roof = np.random.default_rng(9), h.cq(2), h.cq(4)
     parts, frames = {}, Mesh()
+    GONE.clear()
     for c in pl.cells:
         y, q = (c[0]+c[1])/2-ORIGIN, min(c[2], 1-c[3])
         if wreck and lost(c, rng):
+            GONE.append(tuple(c[:4]))
             if detail() < 2:                                     # ribs and stringers where the plate was
                 n = max(2, round((c[1]-c[0])/3.2))
                 for i in range(n):
@@ -136,14 +156,14 @@ def armour(ship, wreck):
             name = "plate_back_" + ("fore" if y > -8 else "aft")
         else:
             name = "plate_%s_%s" % ("left" if c[2] >= .5 else "right", "bow" if y > 44 else "waist" if y > -62 else "quarter")
-        r = rng.random()
+        r, dent = rng.random(), -abs(float(rng.normal(0, .035)))
         mat = "armourbelly" if q < belly-1e-4 or (y > 138) else "armourdark" if r < .16 else "armour"
         if wreck and .55 < (c[2]+c[3])/2 < .97 and math.hypot(y+46, 0) < 34 and r > .35:
             mat = pal("#2A2826", .9, .1)                         # scorched
         m = parts.get(name) or parts.setdefault(name, ship.part(name))
         o = pl.outline(c, .07 if fine() else 0) if fine() else [(c[1], c[2]), (c[1], c[3]), (c[0], c[3]), (c[0], c[2])]
-        n, up = len(o), LIFT*(1 if fine() else .9)+(-abs(float(rng.normal(0, .035))) if fine() else 0)
-        top = [h.point(*v, up) for v in o]
+        n, up = len(o), LIFT*(1 if fine() else .9)+(dent if fine() else 0)
+        top = [h.point(*v, up if fine() or v[0] < h.s1-.01 else 0) for v in o]   # far off, the bow plates meet the cap
         m.add(top, [tuple(range(n))], mat)
         if fine():
             m.add(top+[h.point(*v, -.02) for v in o], [(k, n+k, n+(k+1) % n, (k+1) % n) for k in range(n)], mat)
@@ -183,9 +203,9 @@ def legs_and_lift(ship):
             F.lift_rocket(ship, f"engine_lift_{name}_{tag}", x, y, z+.1, 3.4, top-LIFT-z-.1)
     for y, folds, name in ((90, -1, "fore"), (0, 1, "mid"), (-90, 1, "aft")):
         for s, tag in ((1, "right"), (-1, "left")):
-            x, z = s*30.2, -20.5
+            x, z = s*30.2, F.PIVOT
             y0, y1 = sorted((y-folds*2.6, y+folds*17.4))
-            out.join(O.wedge((x-3.4, y0), (x+3.4, y1), -16.5, -22.95, "armourbelly", 1.0, .5, 1.2, 1.2))
+            out.join(F.well(x, y, y0, y1, folds))
             F.leg(ship, f"gear_{name}_{tag}", x, y, z, GROUND, folds, -s if name == "mid" else 0)
             F.well_doors(ship, f"gear_{name}_{tag}", x, y, folds)
 
@@ -296,15 +316,15 @@ def details(ship, wreck):
     out, h = ship.outside, HULL
     lit = ship.part("windows_hull")
     for port in (False, True):
-        for y0, y1, rows, k in ((-126, -82, (.22, .62), 1), (-78, 40, (.22, .62, .84), 2), (46, 110, (.3, .66), 3)):
+        for y0, y1, rows, k in ((-126, -82, (.22, .62), 1), (-78, 40, (.22, .62, .84), 2), (46, 58, (.3, .66), 3)):
             z = lambda y, c: h.point(S(y), h.cq(c, port), LIFT)
             a, b = (y1, y0) if port else (y0, y1)
             quad = [z(a, 3), z(b, 3), z(b, 4), z(a, 4)]
             if wreck and port and k == 2:                        # none where the hole is
                 for ya, yb in ((-78, -65), (-29, 40)):
-                    windows(lit, [z(yb, 3), z(ya, 3), z(ya, 4), z(yb, 4)], rows, 3.1, seed=k, out=.1)
+                    windows(lit, [z(yb, 3), z(ya, 3), z(ya, 4), z(yb, 4)], rows, 3.1, seed=k, out=.1, hull=True)
             else:
-                windows(lit, quad, rows, 3.1, seed=k+10*port, out=.1)
+                windows(lit, quad, rows, 3.1, seed=k+10*port, out=.1, hull=True)
     # crew ladder up the port side by the lock, with the painted plate beside it
     if detail() < 2:
         for y in (22.3,):
@@ -327,7 +347,7 @@ def details(ship, wreck):
             sign(ship, 66, -8.4, 31, 4.5, port, F.words("PATIENCE", 2.7, O.TAG, .42))
             sign(ship, -104, -8.4, 16, 2.6, port, F.words("OSTRELL HEAVY", 1.25, O.TAG, .24))
     z = HULL.point(S(20), .5)[2]+LIFT
-    out.join(P.box(14, 9, .24, "armourdark", .03 if fine() else 0, (0, 34.5, z-.05))).join(F.words("171", 5.6, O.TAG, .22).at(0, 34.5, z+.085))
+    out.join(P.box(14, 9, .24, "armourdark", .03 if fine() else 0, (0, 34.5, z-.05))).join(F.words("171", 5.6, O.TAG, .22).at(0, 34.5, z+.082))
     if detail() < 2:                                             # landing deck markings on the flat back
         for y in (14,):
             zz = z+.03
@@ -358,7 +378,7 @@ def details(ship, wreck):
             out.join(make().turned("z", 90*int(rng.integers(4))).turned("x", slope).at(x, y, HULL.point(S(y), .5)[2]+LIFT-.05))
         for port in (False, True):                               # service boxes along the waterline crease
             for i, y in enumerate(np.arange(-120, 108, 12.5)):
-                if -76 < y < 16:
+                if -76 < y < 20:
                     continue
                 p = np.array(h.point(S(y), h.cq(2, port)+(.004 if not port else -.004), LIFT))
                 a = np.array(h.point(S(y+1), h.cq(2, port)+(.004 if not port else -.004), LIFT))
@@ -382,10 +402,17 @@ def details(ship, wreck):
         ship.lamp(f"light_landing_{tag}", p, "#FFF4E0", 60, 300, "landing", (side*.2, .5, -.8))
         # heat panels: long flaps on the shoulders that open once clear of the air
         for k, y in enumerate((60, 84)):
-            a = [np.array(h.point(S(yy), h.cq(3, side < 0)+(h.cq(4, side < 0)-h.cq(3, side < 0))*f, LIFT+.1)) for yy, f in ((y, .12), (y+20, .12), (y+20, .9), (y, .9))]
+            a = [np.array(h.point(S(yy), h.cq(3, side < 0)+(h.cq(4, side < 0)-h.cq(3, side < 0))*f, LIFT+.32)) for yy, f in ((y, .12), (y+20, .12), (y+20, .9), (y, .9))]
             q = a if side > 0 else a[::-1]
             m = O.slab4(q, .55, 0, "armourdark").join(O.slab4(q[::-1], -.15, 0, pal("#4A3A30", .7, .2)))
-            O.hinged(ship, f"panel_{'fore' if k else 'mid'}_{tag}", m, a[3], a[2], "panels", 58*side)
+            O.hinged(ship, f"panel_{'fore' if k else 'mid'}_{tag}", m, a[3], a[2], "panels", -58*side)
+            r = [np.array(p) for p in q]                         # the hot pipes they uncover
+            n = np.cross(r[2]-r[0], r[3]-r[1])
+            r = [p-n/np.linalg.norm(n)*.30 for p in r]
+            if detail() < 2:
+                out.add([tuple(r[0]+(sum(r)/4-r[0])*.04), *(tuple(p+(sum(r)/4-p)*.04) for p in r[1:])], [(0, 1, 2, 3)], pal("#2A2826", .9))
+            for k_ in np.linspace(.08, .92, 9) if fine() else ():
+                out.join(P.rod(r[0]+(r[3]-r[0])*k_+(r[1]-r[0])*.03, r[1]+(r[2]-r[1])*k_-(r[1]-r[0])*.03, .10, K.COPPER, 6))
 
 
 def hangar_doors(ship, wreck):
@@ -394,14 +421,14 @@ def hangar_doors(ship, wreck):
     mid = (y0+y1)/2
     for port in (False, True):
         tag, s = ("left", -1) if port else ("right", 1)
-        n, zs = 8, np.linspace(zb-.7, zt+.7, 9)
+        zs = np.linspace(zb-.35, zt+.7, 9)
         saw = [(mid+(1.1 if k % 2 else -1.1), z) for k, z in enumerate(zs)]
         for leaf, edge, slide in (("fore", y1+1.2, y1-mid+1.5), ("aft", y0-1.2, -(mid-y0+1.5))):
             if wreck and port and leaf == "aft":
                 continue
             ring = [(y, z) for y, z in saw]+[(edge, zs[-1]), (edge, zs[0])]
-            o = [HULL.point(S(-30), Q(-30, z, port), LIFT+.75) for _, z in ring]
-            i = [HULL.point(S(-30), Q(-30, z, port), LIFT+.15) for _, z in ring]
+            o = [HULL.point(S(-30), Q(-30, z, port), DOOR_OUT) for _, z in ring]
+            i = [HULL.point(S(-30), Q(-30, z, port), DOOR_IN) for _, z in ring]
             v = [(p[0], y, p[2]) for p, (y, _) in zip(o, ring)]+[(p[0], y, p[2]) for p, (y, _) in zip(i, ring)]
             k = len(ring)
             m = Mesh()
@@ -409,19 +436,19 @@ def hangar_doors(ship, wreck):
             f = [tuple(range(k)), tuple(range(k, 2*k))[::-1]]+[(a, k+a, k+(a+1) % k, (a+1) % k) for a in range(k)]
             m.add(v, f if fwd else [q[::-1] for q in f], "armourdark")
             for z in np.linspace(zb, zt, 4)[1:-1] if detail() < 2 else ():
-                p = HULL.point(S(-30), Q(-30, z, port), LIFT+.8)
+                p = HULL.point(S(-30), Q(-30, z, port), DOOR_OUT+.05)
                 ya, yb = sorted((edge, mid+(1.6 if leaf == "fore" else -1.6)))
-                m.join(P.box(.25, yb-ya, .5, O.DGREY, .05, (p[0], (ya+yb)/2, z)))
+                m.join(P.box(.25, yb-ya, .5, O.DGREY if fine() else "armourdark", .05, (p[0], (ya+yb)/2, z)))
             if fine():
-                at = lambda y, z, o: (HULL.point(S(-30), Q(-30, z, port), LIFT+.75+o)[0], y, z)
+                at = lambda y, z, o: (HULL.point(S(-30), Q(-30, z, port), DOOR_OUT+o)[0], y, z)
                 ya, yb = sorted((edge, mid+(1.9 if leaf == "fore" else -1.9)))
                 for y in np.linspace(ya+.6, yb-.6, 6):           # ribs, and the trucks it hangs from
-                    m.join(D.bar(at(y, zb-.5, .05), at(y, zt+.5, .05), .30, O.DGREY, .34))
-                    for z, e in ((zb-.72, 1), (zt+.72, -1)):
-                        q = at(y, z, -.22)
-                        m.join(P.box(.34, 1.5, .5, CAST, .04, (q[0]+s*.12, y, z+e*.14)))
+                    m.join(D.bar(at(y, zb-.25, .05), at(y, zt+.5, .05), .30, O.DGREY, .34))
+                    for z, e, r in ((zb-.40, 1, .165), (zt+.71, -1, .24)):
+                        q = at(y, z, -.14)
+                        m.join(P.box(.42, 1.5, .44, CAST, .04, (q[0]+s*.08, y, z+e*.24)))
                         for u in (-.45, .45):
-                            m.join(P.cyl(.24, .16, STEEL, 16).turned("y", 90).at(q[0]+s*.32-(.16 if s < 0 else 0), y+u, z+e*.02))
+                            m.join(P.cyl(r, .16, STEEL, 16).turned("y", 90).at(q[0]+s*.10-(.16 if s < 0 else 0), y+u, z))
                 for (u0, w0), (u1, w1) in zip(saw, saw[1:]):     # yellow edge along the teeth
                     e = .22 if leaf == "fore" else -.22
                     g = [at(u0, w0, .02), at(u1, w1, .02), at(u1+e, w1, .02), at(u0+e, w0, .02)]
@@ -432,12 +459,12 @@ def hangar_doors(ship, wreck):
             ship.moves(p, f"door_hangar_{tag}", slide=slide, axis="y")
         x = s*42.6
         ship.door(f"door_hangar_{tag}", (x, mid, zb), (y1-y0, zt-zb), ("hangar", "outside"), airtight=True, seconds=12)
-        ship.solid((s*44.2, mid, (zb+zt)/2), (1.0, y1-y0+2, zt-zb+1), door=f"door_hangar_{tag}")
+        ship.solid((s*44.4, mid, (zb+zt)/2), (1.0, y1-y0+2, zt-zb+1), door=f"door_hangar_{tag}")
         if not (wreck and port):
             ship.outside.join(HULL.jamb(*DOORS[port], 2.6, "armourdark"))
-        for z in (zb-.9, zt+.9):                                 # rails the leaves run on
-            p = HULL.point(S(-30), Q(-30, z, port), LIFT+.2)
-            ship.outside.join(P.box(.5, 88, .3, "bare", .05, (p[0], mid, z)))
+        for z in (zb-.75, zt+1.1):                               # rails the leaves run on
+            p = HULL.point(S(-30), Q(-30, max(z, -16.95), port), 0)
+            ship.outside.join(P.box(1.2, 88, .3, "bare", .05, (p[0]+s*.68, mid, z)))
     # belly ramp
     a, b, w = RAMP
     fl = crew.D5
@@ -466,30 +493,40 @@ def hangar_doors(ship, wreck):
     if not wreck:
         ship.entry("entry", (0, a+run+1.5, GROUND), "door_ramp")
     for e in (-1, 1):                                            # its buttons stand on the feet of the middle legs
-        ship.button("door_ramp", (e*28.1, 0, GROUND+1.45))
+        ship.button("door_ramp", (e*28.3, 0, GROUND+1.45))
     # port lock: a hatch the size of a person
-    hatch = ship.part("door_port_lock", HULL.point(S(20), Q(20, -16.3, True), .3))
+    off = LIFT+.12                                               # it slides along the outside of the armour, hung from a rail
+    hatch = ship.part("door_port_lock", HULL.point(S(20), Q(20, -16.3, True), off))
     piv = np.array(hatch.pivot)
-    pts = [HULL.point(s_, q_, .32) for s_, q_ in ((LOCK[0]+.02, LOCK[2]), (LOCK[0]+.02, LOCK[3]), (LOCK[1]-.02, LOCK[3]), (LOCK[1]-.02, LOCK[2]))]
+    top_q = Q(20, -14.12, True)
+    pts = [HULL.point(s_, q_, off) for s_, q_ in ((LOCK[0]-.07, top_q), (LOCK[0]-.07, LOCK[3]), (LOCK[1]+.07, LOCK[3]), (LOCK[1]+.07, top_q))]
     hatch.join(O.slab4(pts[::-1], .1, 0, O.ORANGE).at(*-piv)).join(O.slab4(pts, .02, 0, O.RIB).at(*-piv))
     up = np.array(pts[0])-np.array(pts[1])
     if fine():
-        c = np.mean([HULL.point(s_, q_, .425) for s_, q_ in ((LOCK[0], LOCK[2]), (LOCK[1], LOCK[3]))], 0)
+        c = np.mean([HULL.point(s_, q_, off+.105) for s_, q_ in ((LOCK[0], LOCK[2]), (LOCK[1], LOCK[3]))], 0)
         g = P.lathe([(.21, 0), (.20, .018), (.14, .018), (.13, .002), (0, .002)], [STEEL, STEEL, STEEL, "glass"], 20).turned("x", 90).at(0, 0, .55)
         g.join(K.quad(0, -.004, 0, .30, .16, O.BLACK)).join(P.box(.22, .018, .04, STEEL, 0, (0, -.010, 0)))
         for q in (.95, .20, -.24, -.95):
             g.join(K.quad(0, -.006, q, .86, .05, O.RIB))
         hatch.join(g.moved(F.at_basis(tuple(c), (0, -1, 0), up)).at(*-piv))
-        b = F.at_basis(HULL.point(S(18.6), Q(18.6, -15.1, True), LIFT), (0, -1, 0), up)  # its button, beside the step
-        ship.outside.join(P.box(.26, .16, .36, O.YELLOW, .02).join(K.disc(.05, .02, STEEL, 14).at(0, -.08, .05)).join(K.disc(.038, .045, "lightgreen", 14).at(0, -.08, .05)).join(P.rod((0, .0, .18), (0, .0, 1.6), .025, O.BLACK, 6)).moved(b))
+        for e in (-.45, .45):                                    # hangers on the rail
+            g = P.box(.12, .05, .30, STEEL, 0, (0, -.03, 0)).join(P.cyl(.07, .06, CAST, 14).turned("x", 90).at(0, -.03, .11))
+            hatch.join(g.moved(F.at_basis(HULL.point(S(20+e), Q(20, -14.05, True), off+.10), (0, -1, 0), up)).at(*-piv))
+        for z, w in ((-13.92, .08), (-16.38, .06)):              # the rail and the guide at its foot, standing on the armour
+            p = HULL.point(S(19.4), Q(20, z, True), LIFT+.12)
+            ship.outside.join(P.box(.32, 2.9, w, "bare", 0, (p[0], 19.35, z)))
+        b = F.at_basis(HULL.point(S(21.45), Q(21.45, -15.1, True), LIFT), (0, -1, 0), up)  # its button, beside the step
+        ship.outside.join(P.box(.26, .24, .36, O.YELLOW, .02, (0, .04, 0)).join(K.disc(.05, .02, STEEL, 14).at(0, -.08, .05)).join(K.disc(.038, .045, "lightgreen", 14).at(0, -.08, .05)).join(P.tube([(0, -.02, .16), (0, -.02, 1.6), (0, .12, 1.6)], .025, O.BLACK, 6)).moved(b))
     ship.moves(hatch, "door_port_lock", slide=-1.3, axis="y")
     ship.door("door_port_lock", (-43, 20, -16.3), (1.2, 2.1), ("port_lock", "outside"), airtight=True, seconds=2)
     ship.solid((-43.0, 20, -15.2), (.3, 1.2, 2.2), door="door_port_lock")
     ship.outside.join(HULL.jamb(*LOCK, .5, O.DGREY))
-    ship.outside.join(P.box(.9, 1.6, .06, "grate", 0, (-43.9, 20, -16.45)))
-    ship.button("door_port_lock", (-43.8, 18.6, -15.1))
-    for y in (19.25, 20.75) if detail() < 2 else ():             # brackets and a frame for the step
-        ship.outside.join(P.box(.95, .08, .12, O.DGREY, 0, (-43.88, y, -16.5))).join(D.bar((-43.0, y, -17.0), (-44.25, y, -16.52), .08, O.DGREY)).join(P.tube([(-44.3, y, -16.45), (-44.3, y, -15.35), (-43.3, y, -15.35)], .025, O.YELLOW, 6, .1))
+    ship.outside.join(P.box(1.5, 1.6, .06, "grate", 0, (-44.2, 20, -16.45)))
+    ship.solid((-44.2, 20, -16.52), (1.5, 1.6, .2), kind="floor")
+    ship.button("door_port_lock", (-43.9, 21.45, -15.1))
+    for y in (19.25, 20.75) if detail() < 2 else ():             # brackets for the step, and a rail each side that the hatch passes behind
+        ship.outside.join(P.box(1.6, .08, .12, O.DGREY, 0, (-44.13, y, -16.5))).join(D.bar((-43.0, y, -17.05), (-44.85, y, -16.52), .08, O.DGREY))
+        ship.outside.join(P.tube([(-44.28, y, -16.45), (-44.28, y, -15.35), (-44.90, y, -15.35), (-44.90, y, -16.45)], .025, O.YELLOW, 6, .1)).join(P.rod((-44.28, y, -15.9), (-44.90, y, -15.9), .018, O.YELLOW, 6))
 
 
 def damage(ship):
@@ -516,6 +553,8 @@ def damage(ship):
         k = i % 4
         s, q = [(s0+(s1-s0)*t, q0), (s0+(s1-s0)*t, q1), (s0, q0+(q1-q0)*t), (s1, q0+(q1-q0)*t)][k]
         ds, dq = [(0, 1), (0, -1), (1, 0), (-1, 0)][k]
+        if k == 3 and Q(-30, HANGAR[3]+1.5, True) < q < Q(-30, HANGAR[2]-.7, True):
+            continue                                             # that is the open doorway: no plate there to be torn
         w, ln = rng.uniform(1.0, 2.8), rng.uniform(1.2, 4.6)
         per = HULL.perimeter(s)
         a = P_(s-(w if ds == 0 else 0), q-(w/per if dq == 0 else 0))
@@ -582,6 +621,7 @@ def build(wreck=False):
     details(ship, wreck)
     if wreck:
         damage(ship)
+    set_round(.54)                                               # eighteen rooms full of pipes
     crew.fit(ship, wreck)
     if detail():
         far(ship)

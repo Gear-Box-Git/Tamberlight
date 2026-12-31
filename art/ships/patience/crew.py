@@ -10,13 +10,16 @@ import math
 import numpy as np
 from shipkit import Mesh, T, chain, fine, prims as P, rot
 from shipkit.mats import STEEL, pal
+from shipkit.print import printed
 from stoat import ostrell as O
 from . import decks as D, kit as K
+from .outfit import words
 
 D5, D4, D3, D2, CAP, BRIDGE = -16.5, -13.0, -9.5, -6.0, 23.3, 26.8
 TOP5 = -3.5                                                      # hangar ceiling
 STAIR = (-4.7, -62.1, -1.9, -58.0)                               # hole in decks 2 to 4: x0, y0, x1, y1
 LIFT = (2.0, -65.6, 4.4, -63.2)
+WELL = (2.0, -65.6, 4.54, -63.2)                                 # its hole in the decks, with room for the wheels on their racks
 
 
 def fit(ship, wreck):
@@ -30,7 +33,7 @@ def fit(ship, wreck):
     door("door_fuel_stair", -5, -57.1, D5, "x", 1.1, 2.1, ("fuel_dock", "stair"), slide=-1)
     door("door_magazine_stair", 5, -57.1, D5, "x", 1.1, 2.1, ("stair", "magazine"), slide=-1)
     door("door_engine_deck", 0, -66, D5, "y", 1.6, 2.3, ("stair", "engine_control"), True, slide=-1)
-    door("way_engine_deck", 0, -72.12, D5, "y", 3.0, 2.6, ("engine_control", "engine_deck"), leaf=False)
+    door("way_engine_deck", 0, -72.12, D5, "y", 3.0, 2.6, ("engine_control", "engine_deck"), leaf=False, thick=.121)
     door("door_port_passage", -34.5, -6, D5, "y", 1.2, 2.1, ("hangar", "port_passage"), True)
     door("door_port_lock_inner", -34.5, 18, D5, "y", 1.2, 2.1, ("port_passage", "port_lock"), True)
     for z, port, star in ((D4, "ready_room", "flight_control"), (D3, "galley", "stores"), (D2, "bunks", "sick_bay")):
@@ -64,15 +67,15 @@ def fit(ship, wreck):
     ins.add([(-5, -66, D5), (5, -66, D5), (5, -56, D5), (-5, -56, D5)], [(0, 1, 2, 3)], "deckdark")
     ship.solid((0, -61, D5-.1), (10.04, 10.04, .2), kind="floor")
     for z in (D4, D3, D2):
-        for u0, u1, v0, v1 in D.grid((-5, 5), (-66, -56), [STAIR, LIFT]):
+        for u0, u1, v0, v1 in D.grid((-5, 5), (-66, -56), [STAIR, WELL]):
             ins.add([(u0, v0, z), (u1, v0, z), (u1, v1, z), (u0, v1, z)], [(0, 1, 2, 3)], "deckdark")
             ins.add([(u0, v1, z-.2), (u1, v1, z-.2), (u1, v0, z-.2), (u0, v0, z-.2)], [(0, 1, 2, 3)], "armourdark")
             ship.solid(((u0+u1)/2, (v0+v1)/2, z-.1), (u1-u0+.04, v1-v0+.04, .2), kind="floor")  # lapped, so no seam
-        for y in (-64.6, -61.3, -57.4):                          # beams and a run of pipe under each deck
-            ins.join(P.box(3.7, .10, .16, O.DGREY, 0, (.05, y, z-.28)))
+        for y, a, b in ((-64.6, -4.9, 1.97), (-61.3, -1.87, 4.9), (-57.4, -4.9, 4.9)):  # beams and a run of pipe under each deck
+            ins.join(P.box(b-a, .10, .16, O.DGREY, 0, ((a+b)/2, y, z-.28)))
         for x, r, m in ((-1.3, .05, O.RED), (-1.12, .035, "bare"), (-.95, .025, O.BLACK)):
             ins.join(K.rod((x, -65.9, z-.31), (x, -56.1, z-.31), r, m, 8))
-        for hole in (STAIR, LIFT):
+        for hole in (STAIR, WELL):
             rim(ins, hole, z, .24)
         dk.rail((STAIR[2]+.05, STAIR[3]), (STAIR[2]+.05, STAIR[1]-.05), (STAIR[0], STAIR[1]-.05), z=z)
         dk.rail((LIFT[0], LIFT[3]+.05), (LIFT[2]+.4, LIFT[3]+.05), z=z)
@@ -95,10 +98,8 @@ def fit(ship, wreck):
         for x, y in ((0, -57), (0.4, -63.4)):
             K.square_lamp(ship, f"light_stair_{t}_{'a' if y > -60 else 'b'}", x, y, top if z != D2 else z+3.1, 3.2, 8)
         ins.join(P.box(.9, .03, .9, O.ORANGE, .01, (2.6, -56.115, z+1.7))).join(K.screws(K.corners(.9, .9, 0, .05)).at(2.6, -56.13, z+1.7))
+        ins.join(words("DECK", .13, O.TAG).turned("x", 90).at(2.6, -56.133, z+2.0)).join(words(t, .52, O.TAG).turned("x", 90).at(2.6, -56.133, z+1.60))
         dk.keep(2.6, -56.2, z+1.7, .7)
-        n = int(t)
-        for i in range(n):                                       # deck number as bars, readable in the dark
-            ins.join(P.box(.09, .02, .5, O.TAG, 0, (2.6+(i-(n-1)/2)*.16, -56.138, z+1.7)))
         O.alert_lamp(ship, 4.866, -59.6, z+2.3, 1)
     K.fuses(ship, "term_fuses", 4.84, -61.4, D5+1.3, 1)
     for z in (D5, D4, D3, D2):
@@ -119,12 +120,13 @@ def fit(ship, wreck):
             ins.join(O.beam((*a, z), (*b, z), .14, O.RIB))
     hatch = (3.6, -61.8, 4.9, -60.5)
     dk.room("tower_landing", "Tower landing", -2, 5, -66, -60, CAP, BRIDGE-.25, 1, lamps=(1, 2), pipes=False,
-            floor_holes=[LIFT, hatch], ceil_holes=[(-2, -61.9, -.8, -60.6), LIFT], lean=("y+",))
+            floor_holes=[WELL, hatch], ceil_holes=[(-2, -61.9, -.8, -60.6), WELL], lean=("y+",))
     dk.lift("lift_main", *(LIFT[0], LIFT[2], LIFT[1], LIFT[3]), [D5, D4, D3, D2, CAP, BRIDGE])
     dk.rail((LIFT[0], LIFT[3]+.05), (LIFT[2]+.4, LIFT[3]+.05), z=CAP)
     dk.rail((hatch[0]-.05, hatch[3]+.05), (hatch[2], hatch[3]+.05), z=CAP)
-    for hole, z in ((LIFT, CAP), (hatch, CAP), (LIFT, BRIDGE), ((-2, -61.9, -.8, -60.6), BRIDGE)):
+    for hole, z in ((WELL, CAP), (hatch, CAP), (WELL, BRIDGE), ((-2, -61.9, -.8, -60.6), BRIDGE)):
         rim(ins, hole, z, .25)
+    ins.join(P.box(.13, 1.36, .28, O.YELLOW, 0, (-1.955, -61.25, BRIDGE-.146)))     # over the top of the landing's wall
     ins.join(K.ladder(CAP-D2+1.1).turned("z", -90).at(4.8, -61.2, D2))
     ship.ladder("ladder_shaft", (4.35, -61.2, D2), (3.2, -61.2, CAP), (1, 0, 0))
     ins.join(K.ladder(BRIDGE-CAP+1.1).turned("z", 90).at(-1.80, -61.2, CAP))
@@ -139,13 +141,46 @@ def fit(ship, wreck):
     bridge(ship, dk, put, wreck)
     dk.hang_doors()
     dk.dress()
+    plain(ship)
+
+
+def plain(ship, most=10.0):
+    """Where a room has only a few square metres of a metal or cloth, plain colour does: every material in a room is one more thing to draw."""
+    to = {"bare": pal("#8A8884", .38, .95), "darkmetal": pal("#33322F", .5, .8), "canvas": pal("#A39A84", .92)}
+    m, v = ship.inside, np.array(ship.inside.v)
+    rooms = [(np.array(r["min"]), np.array(r["max"])) for r in ship.data["rooms"]]
+    found = {}
+    for i, f in enumerate(m.f):
+        if f[1] in to:
+            p = v[list(f[0])]
+            c = p.mean(0)[[0, 2, 1]]*(1, 1, -1)
+            k = f[1], min(range(len(rooms)), key=lambda j: np.abs(c-np.clip(c, *rooms[j])).sum())
+            a = sum(np.linalg.norm(np.cross(p[j]-p[0], p[j+1]-p[0]))/2 for j in range(1, len(p)-1))
+            q = found.setdefault(k, [0.0, []])
+            q[0] += a
+            q[1].append(i)
+    for (name, _), (area, faces) in found.items():
+        if area < most:
+            for i in faces:
+                m.f[i] = (m.f[i][0], to[name], *m.f[i][2:])
+
+
+def flight_sign():
+    """What the side doors are for, beside their buttons."""
+    m = P.box(1.05, .02, .62, O.YELLOW, .004, (0, -.01, 0)).join(K.screws(K.corners(1.05, .62, -.02, .035)))
+    for t, h, z in (("FLIGHT DOOR", .115, .17), ("SHIPS ONLY", .10, -.01), ("PEOPLE USE THE RAMP", .061, -.18)):
+        m.join(words(t, h, O.BLACK, .16).turned("x", 90).at(0, -.0235, z))
+    return m
 
 
 def rim(ins, hole, z, deep):
     """The four edges of a hole in a deck, so it is as thick as a deck is."""
     x0, y0, x1, y1 = hole
-    for a, b in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))):
-        ins.join(D.bar((*a, z-deep/2+.004), (*b, z-deep/2+.004), .06, O.YELLOW, deep+.012) if a[1] == b[1] else D.bar((*a, z-deep/2+.004), (*b, z-deep/2+.004), deep+.012, O.YELLOW, .06))
+    c, h = z-deep/2+.004, deep+.012
+    for x in (x0, x1):
+        ins.join(P.box(.06, y1-y0+.06, h, O.YELLOW, 0, (x, (y0+y1)/2, c)))
+    for y in (y0, y1):
+        ins.join(P.box(x1-x0-.06, .06, h, O.YELLOW, 0, ((x0+x1)/2, y, c)))
 
 
 def suit_hooks():
@@ -156,8 +191,8 @@ def suit_hooks():
         m.join(K.tube([(x, -.02, .02), (x, -.09, .01), (x, -.10, .06)], .008, STEEL, 6, .02))
         if i in (1, 4):
             for k in range(3):
-                m.join(K.tube([(x+(.10+.02*k)*math.sin(t), -.05-.012*k, -.20-.22*math.cos(t)+.02) for t in np.linspace(math.pi, 3*math.pi, 15)], .009, O.ORANGE, 6))
-            m.join(K.tube([(x+.02+.03*math.sin(t), -.10, -.45-.05*math.cos(t)) for t in np.linspace(0, 2*math.pi, 11)], .006, STEEL, 6))
+                m.join(K.tube([(x+(.10+.02*k)*math.sin(t), -.05-.012*k, -.20-.22*math.cos(t)) for t in np.linspace(math.pi, 3*math.pi, 15)], .009, O.ORANGE, 6))
+            m.join(K.tube([(x+.02+.03*math.sin(t), -.070, -.45-.05*math.cos(t)) for t in np.linspace(0, 2*math.pi, 11)], .006, STEEL, 6))
     return m
 
 
@@ -232,6 +267,9 @@ def hangar(ship, dk, put, wreck):
     for s, tag in ((1, "right"), (-1, "left")):
         ship.term(f"term_hangar_door_{tag}", (s*40.8, -8.2, D5+1.3), "door", (-s, 0, 0))
         dk.on_wall("x+" if s > 0 else "x-", s*42, -8.2, D5+1.3, K.doorbox())
+        dk.on_wall("x+" if s > 0 else "x-", s*42, -6.72, D5+1.75, flight_sign())
+        if fine():
+            ins.join(words("SHIPS ONLY   19 METRE DROP", .75, O.YELLOW).turned("z", -90*s).at(s*39.2, -20.5, D5+.012))
     for s in (-1, 1):
         for y in (-41.75, -20.25):
             ship.mark(f"park_{'left' if s < 0 else 'right'}_{'aft' if y < -30 else 'fore'}", (s*24, y, D5))
@@ -266,8 +304,11 @@ def wall_fittings(ship, dk, put, wreck):
             dk.ship.solid((x, -55.5, D5+1), (.6, .8, 2), kind="furniture")
     for side, line, face in both:
         s = 1 if side == "y+" else -1
-        for z, spans in ((-9.7, ((-41.5, 41.5),) if s > 0 else ((-41.5, -17), (17, 41.5))), (-13.05, ((-32, 41.5),) if s > 0 else ((-41.5, -23), (18.5, 41.5)))):
+        for z, spans in ((-9.7, ((-41.87, 41.87),) if s > 0 else ((-41.87, -17), (17, 41.87))), (-13.05, ((-32, 41.87),) if s > 0 else ((-41.87, -23), (18.5, 41.87)))):
             for a, b in spans:
+                for e in (a, b):                                 # where the cables go through the wall
+                    if abs(e) < 41:
+                        ins.join(P.box(.40, .72, .34, O.DGREY, .02, (e, face-s*.36, z+.05))).join(P.box(.50, .04, .44, O.RIB, 0, (e, face-s*.02, z+.05)))
                 ins.join(K.tray(b-a, .40, 4).turned("z", -90).at(a, face-s*.55, z))
                 for x in np.arange(a+1.2, b, 3.0):               # brackets
                     ins.join(P.box(.06, .74, .06, O.DGREY, 0, (x, face-s*.37, z-.03))).join(D.bar((x, face-s*.02, z-.5), (x, face-s*.6, z-.05), .05, O.DGREY))
@@ -280,7 +321,7 @@ def wall_fittings(ship, dk, put, wreck):
     for side, line, x in (("y+", -6, -20.1), ("y+", -6, 3.4), ("y+", -6, 20.3), ("y-", -56, -27.5), ("y-", -56, 22)):
         dk.on_wall(side, line, x, D5+1.75, K.reel(.45))
     for side, line, x in (("y+", -6, -36.6), ("y+", -6, -5.6), ("y+", -6, 12.6), ("y-", -56, -17.2), ("y-", -56, 5.4)):
-        dk.on_wall(side, line, x, D5+1.6, K.jbox(1.7, 1.2, ("lightgreen", "lightamber", "lightgreen")))
+        dk.on_wall(side, line, x, D5+1.6, K.jbox(1.7, 1.2, ("lightgreen", "lightamber", "lightgreen"), True))
     for side, line, x in (("y+", -6, 5.1), ("y-", -56, -4.7), ("y-", -56, -33.2)):
         dk.on_wall(side, line, x, D5+1.55, K.intercom())
     for x in (-22, 7.1):                                         # workshops
@@ -392,10 +433,10 @@ def engine_deck(ship, dk, put, wreck):
         ins.join(K.rod((x, y, z), (x, y, top), .16, "bare", 18)).join(K.flange(.16).at(x, y, z)).join(K.flange(.16).flipped().moved(np.diag([1, 1, -1, 1])).at(x, y, top))
         for zz in (z+2.4, z+4.6):
             ins.join(K.cyl(.20, .06, STEEL, 18).at(x, y, zz-.03)).join(P.box(.55, .10, .06, STEEL, 0, (x+.28, y, zz)))
-        ins.join(P.box(.02, .40, .22, O.RED, 0, (x-.19, y, z+1.95))).join(K.cyl(.175, .22, O.RED, 18).at(x, y, z+1.84))
+        ins.join(P.box(.05, .40, .22, O.RED, 0, (x-.185, y, z+1.95))).join(K.cyl(.175, .22, O.RED, 18).at(x, y, z+1.84))
         ins.join(K.valve(.16, .2+i*.3).turned("z", -90).at(x, y, z+1.25))
         ins.join(K.pipe([(x, y+.12, z+.75), (x, y+.42, z+.75), (x, y+.42, z+.30)], .05, O.YELLOW, 10, .1)).join(K.cyl(.075, .09, O.RED, 12).at(x, y+.42, z+.22))
-        ship.term(f"term_fuel_line_{i+1}", (x-.4, y, z+1.25), "valve", (-1, 0, 0))
+        ship.term(f"term_fuel_line_{i+1}", (x-.72, y, z+1.25), "valve", (-1, 0, 0))
         ship.solid((x, y, z+1.5), (.6, .6, 3.0), kind="furniture")
         ship.mark(f"fuel_line_{i+1}", (x, y, z+1.2))
     if fine():
@@ -404,9 +445,9 @@ def engine_deck(ship, dk, put, wreck):
             for y, f in ((-105.88, -90), (-72.36, 90)):          # rings where they go through the end walls
                 ins.join(K.cyl(r+.05, .04, STEEL, 14).turned("x", f).at(x, y, -10.62))
         for y in range(-104, -73, 5):
-            ins.join(P.box(25.7, .10, .5, O.DGREY, 0, (0, y, top-.25))).join(P.box(25.7, .34, .05, O.DGREY, 0, (0, y, top-.51)))
+            ins.join(P.box(25.78, .10, .5, O.DGREY, 0, (0, y, top-.25))).join(P.box(25.78, .34, .05, O.DGREY, 0, (0, y, top-.51)))
             for x, r in ((-7, .16), (-6.5, .09), (6.6, .09), (7.2, .16), (7.7, .09)):
-                ins.join(P.box(r*2+.08, .12, .04, STEEL, 0, (x, y, -10.62-r-.02)))
+                ins.join(P.box(r*2+.08, .12, .04, STEEL, 0, (x, y, -10.62-r-.005)))
     station(ship, "engineer_2", 2.6, -69.0, z, "x+")
     fix_role(ship, "engineer")
     K.fuses(ship, "term_fuses_engine", -4.55, -69.6, z+1.3, -1)
@@ -442,10 +483,10 @@ def engine_deck(ship, dk, put, wreck):
             ins.join(P.box(1.4, .03, .26, O.YELLOW, 0, (s*5.1, y+.28+e*.40, z+.13)))
         ship.solid((s*5.1, y+.28, z+.14), (1.4, .86, .28), kind="floor")
     for y in (-73.6, -89, -101.6):                               # beams across, a cable tray lying on them
-        ins.join(P.box(25.7, .30, .05, O.YELLOW, 0, (0, y, -10.86))).join(P.box(25.7, .08, .22, O.YELLOW, 0, (0, y, -10.98))).join(P.box(25.7, .30, .05, O.YELLOW, 0, (0, y, -11.1)))
+        ins.join(P.box(25.78, .30, .05, O.YELLOW, 0, (0, y, -10.86))).join(P.box(25.78, .08, .22, O.YELLOW, 0, (0, y, -10.98))).join(P.box(25.78, .30, .05, O.YELLOW, 0, (0, y, -11.1)))
         for s in (-1, 1):
-            ins.join(P.box(.04, .5, .5, STEEL, 0, (s*12.85, y, -10.98)))
-    ins.join(K.tray(33.4, .7, 6).at(4.0, -105.8, -10.835))
+            ins.join(P.box(.06, .5, .5, STEEL, 0, (s*12.88, y, -10.98)))
+    ins.join(K.tray(33.6, .7, 6).at(4.0, -105.95, -10.835))
     for y in (-81.3, -97.6):
         for e in (-.42, .42):
             ins.join(K.rod((4.0+e, y, top), (4.0+e, y, -10.86), .012, STEEL, 6))
@@ -567,8 +608,8 @@ def middle_decks(ship, dk, put, wreck):
     for i in range(4):
         x = -3.7+i*2.45
         a, b = (-4.88 if i == 0 else x-1.20), (4.88 if i == 3 else x+1.20)
-        put(K.toilet(), x+.55, -73.55, z, (.5, .7, .9), 180)
-        put(K.basin(), x-.42, -73.62, z, (.6, .4, .9), 180)
+        put(K.toilet(), x+.55, -73.65, z, (.5, .7, .9), 180)
+        put(K.basin(), x-.42, -73.665, z, (.6, .4, .9), 180)
         if i < 3:
             part(.04, 1.72, 2.0, x+1.225, -73.04, .12)
         for u, v in ((a, x-.42), (x+.42, b)):                    # the front, with a door folded in against its wall
@@ -582,7 +623,7 @@ def middle_decks(ship, dk, put, wreck):
             ins.join(K.rod((u, -72.2, z), (u, -72.2, z+.13), .016, STEEL, 8))
     for y in (-71.0, -69.6, -68.2):                              # showers
         for s in (-1, 1):
-            ins.join(K.shower(s, 1.34).at(s*4.42, y, z)).join(K.rail(1.34, .75).at(s*3.98, y, z+2.10)).join(K.curtain(.62, 1.95, 5, K.CLOTH, int(y*-10)).at(s*3.98, y-.33, z+2.10))
+            ins.join(K.shower(s, 1.34).at(s*4.455, y, z)).join(K.rail(1.34, .75).at(s*3.98, y, z+2.10)).join(K.curtain(.62, 1.95, 5, K.CLOTH, int(y*-10)).at(s*3.98, y-.33, z+2.10))
     for y in (-71.7, -70.3, -68.9, -67.5):
         for s in (-1, 1):
             part(.95, .04, 2.0, s*4.41, y)
@@ -628,7 +669,8 @@ def galley_and_stores(ship, dk, put, wreck):
     put(K.lockers(1.4, 2.0, .6, 2, 1, "bare"), -6.3, -69.55, z, (1.4, .6, 2.0), 180)
     for x, r in ((-13.4, 2.0), (-10.0, 1.6), (-6.3, .8)):
         dk.keep(x, -69.8, z+1.7, r)
-    dk.on_wall("x+", -5, -66.6, z+1.6, K.board(1.6, 1.0))
+    dk.on_wall("x+", -5, -66.6, z+1.6, cork())
+    dk.keep(-5.2, -69.4, z+.7, .7)
     dk.keep(-5.2, -66.6, z+1.6, .9)
     # thirty-five hooks by the door, a mug on every one
     ins.join(D.hooks().turned("z", -90).at(-5.13, -59.6, z+.75))
@@ -645,13 +687,29 @@ def galley_and_stores(ship, dk, put, wreck):
     # "Look under 'fuel, received'. That's my handwriting."
     put(K.table(1.7, .8, .78, "wood"), 14.6, -56.9, z, (1.7, .8, .78))
     for i in range(3):
-        ins.join(P.box(.21, .3, .006, O.TAG, 0).turned("z", (-8, 3, 12)[i]).at(14.1+i*.42, -56.95, z+.784))
+        ins.join(delivery(i).turned("z", (-8, 3, 12)[i]).at(14.1+i*.42, -56.95, z+.781))
         ship.mark(f"delivery_sheet_{i+1}", (14.1+i*.42, -56.95, z+.8))
     ins.join(K.carton(.32, .26, .24, pal("#A9834A", .8)).at(15.25, -56.72, z+.78)).join(K.desk_lamp().at(13.95, -56.65, z+.78))
     ship.lamp("light_stores_desk", (14.1, -56.9, z+1.25), "#FFC98A", .4, 3)
     ship.term("term_sheets", (14.6, -57.35, z+.9), "look", (0, -1, 0))
-    put(K.chair(), 14.6, -57.75, z, (.5, .5, .5))
-    ship.seat("seat_quartermaster", (14.6, -57.75, z+.52), (14.6, -57.7, z+1.25), "passenger")
+    put(K.chair(), 14.6, -58.0, z, (.5, .5, .5))
+    ship.seat("seat_quartermaster", (14.6, -58.0, z+.52), (14.6, -57.95, z+1.25), "passenger")
+
+
+def cork():
+    """The galley's board: what somebody took off the stores and thought worth pinning up."""
+    m = K.board(1.6, 1.0)
+    for i, (n, x, z, t, s) in enumerate(((18, -.50, .24, -4, 1.9), (24, .02, .29, 2, 1.7), (15, .52, .20, -3, 1.8), (8, -.55, -.10, 3, 1.5), (9, -.27, -.13, -5, 1.5), (12, .17, -.03, 4, 1.8), (16, .56, -.16, -2, 1.7), (1, -.38, -.35, -2, 1.5), (17, .08, -.34, 3, 1.7))):
+        m.join(printed("ostrell", f"tag_{n:02d}", hold="one", curl=.006, lean=(-1)**i, pins=i, scale=s).turned("y", t).at(x, -.0205, z))
+    return m
+
+
+def delivery(i):
+    """One sheet of 'fuel, received': the stubs off four deliveries, stuck in a column."""
+    m = P.box(.21, .3, .003, O.TAG, 0, (0, 0, .0015))
+    for k in range(4):
+        m.join(printed("ostrell", f"tag_{(i*7+k*5+3) % 24+1:02d}", hold="flat", scale=.93, shadow=False).turned("x", -90).turned("z", (2, -3, 1, -1)[(i+k) % 4]).at(-.035, .108-k*.071, .0036))
+    return m
 
 
 def captain(ship, dk, put, wreck):
@@ -694,6 +752,9 @@ def captain(ship, dk, put, wreck):
             c.join(K.rod((pts[i-1][0], -.021, pts[i-1][1]), (x, -.021, y), .004, O.TAG, 4))
     for x, y, r in ((-.38, .16, .07), (.05, -.2, .11), (.40, -.08, .05)):
         c.join(K.lathe([(r-.006, 0), (r, 0), (r, .004), (r-.006, .004)], pal("#7D8E98", .8), 24).turned("x", 90).at(x, -.018, y))
+    c.join(words("THE GRINDSTONE", .040, O.TAG).turned("x", 90).at(-.28, -.0215, .30))
+    for i, (x, y) in enumerate(pts):
+        c.join(words("12345"[i], .038, O.TAG).turned("x", 90).at(x+.035, -.0215, y-.055))
     dk.on_wall("y+", -57, -7.7, z+1.6, c)
     dk.keep(-5.2, -57.2, z+1.75, 1.0)
     dk.keep(-7.7, -57.2, z+1.6, .7)
@@ -703,7 +764,7 @@ def bridge(ship, dk, put, wreck):
     ins, z = ship.inside, BRIDGE
     zt = 29.7
     dk.room("bridge", "Bridge", -8.6, 8.6, -66, -50.6, z, zt, 0, windows=[("y+", -8.2, 8.2, z+.85, z+2.72), ("x-", -57.6, -51, z+.85, z+2.72), ("x+", -57.6, -51, z+.85, z+2.72)],
-            floor_holes=[LIFT, (-2, -61.9, -.8, -60.6)], lamps=(3, 3), energy=.55, walk=[(-.6, .6, -60, -58.2)], lean=("y-",))
+            floor_holes=[WELL, (-2, -61.9, -.8, -60.6)], lamps=(3, 3), energy=.55, walk=[(-.6, .6, -60, -58.2)], lean=("y-",))
     dk.rail((LIFT[0], LIFT[3]+.05), (LIFT[2]+.05, LIFT[3]+.05), (LIFT[2]+.05, LIFT[1]-.05), z=z)
     dk.rail((-2.05, -60.55), (-2.05, -61.95), (-.75, -61.95), z=z)
     low_station(ship, "pilot", 0, -53.4, z, .4, 1.5)
