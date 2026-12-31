@@ -19,6 +19,7 @@ use tl_core::person::{PersonOwn, Stance};
 use tl_core::ship::{PilotInput, ShipOwn};
 use tl_core::{EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_foot::PersonRig;
+use tl_net::voice::{loudness, Microphone, Voices};
 use tl_net::InputClock;
 use tl_sim::{first_hit, Own};
 
@@ -52,6 +53,8 @@ pub struct Game {
     ships: Ships,
     followers: HashMap<EntityId, Vec<InstanceId>>,
     people: People,
+    microphone: Option<(f64, Microphone)>,
+    voices: Voices,
     /// Things standing on a body or station, by its id.
     fixed: Vec<(u16, InstanceId)>,
 }
@@ -84,6 +87,9 @@ impl INode for Game {
                     return;
                 }
             }
+        }
+        while let Some(heard) = self.link.as_mut().and_then(|l| l.poll_voice()) {
+            self.voices.hear(heard);
         }
         self.run_ticks(dt);
         self.place_followers();
@@ -167,6 +173,61 @@ impl Game {
             self.nav.asked(station);
         }
         self.link.as_mut().and_then(|l| l.request(action)).map_or(-1, i64::from)
+    }
+
+    /// Says what the microphone heard to whoever is near. Call with everything it hears, `rate`
+    /// frames a second, while the player wants to talk. Whether any of it was loud enough to send.
+    #[func]
+    fn talk(&mut self, sound: PackedVector2Array, rate: f64) -> bool {
+        let Some(link) = &mut self.link else { return false };
+        if self.microphone.as_ref().is_none_or(|(r, _)| *r != rate) {
+            match Microphone::new(rate) {
+                Ok(m) => self.microphone = Some((rate, m)),
+                Err(e) => {
+                    godot_error!("Game.talk: {e}");
+                    return false;
+                }
+            }
+        }
+        let Some((_, microphone)) = &mut self.microphone else { return false };
+        let sound: Vec<f32> = sound.as_slice().iter().map(|s| (s.x + s.y) / 2.0).collect();
+        let spoken = microphone.push(&sound);
+        spoken.iter().for_each(|s| link.say_aloud(s));
+        !spoken.is_empty()
+    }
+
+    /// Call when the player lets go of the talk key.
+    #[func]
+    fn stop_talking(&mut self) {
+        if let Some((_, m)) = &mut self.microphone {
+            m.stop();
+        }
+    }
+
+    /// Everyone near who is talking now.
+    #[func]
+    fn talkers(&self) -> PackedInt64Array {
+        self.voices.talking().map(|id| id.0 as i64).collect()
+    }
+
+    /// The next `frames` of what this person says, at 48,000 a second. Silence in pauses.
+    #[func]
+    fn voice_of(&mut self, id: i64, frames: i64) -> PackedVector2Array {
+        let mut out = vec![0.0; frames.clamp(0, 48_000) as usize];
+        self.voices.play(EntityId(id as u64), &mut out);
+        out.into_iter().map(|s| Vector2::new(s, s)).collect()
+    }
+
+    /// How loud a voice is from this many metres away, 0 to 1.
+    #[func]
+    fn voice_level(metres: f64) -> f32 {
+        loudness(metres)
+    }
+
+    /// Lasts until one of you leaves.
+    #[func]
+    fn mute_person(&mut self, id: i64, muted: bool) {
+        self.voices.mute(EntityId(id as u64), muted);
     }
 
     /// Plots a long burn to a place on the map, such as `oru` or `corrin`. Empty clears it.
@@ -346,6 +407,7 @@ impl Game {
     fn forget_world(&mut self) {
         let ids = self.view.ids();
         self.view = View::default();
+        self.voices.clear();
         self.jobs.clear();
         self.nav = Nav::default();
         self.buildings = Buildings::default();
@@ -385,6 +447,7 @@ impl Game {
             }
             ToClient::Despawn { id } => {
                 self.view.despawn(id);
+                self.voices.forget(id);
                 self.followers.remove(&id);
                 self.people.remove(id);
                 self.signals().despawned().emit(id.0 as i64);

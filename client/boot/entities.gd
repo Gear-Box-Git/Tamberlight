@@ -104,6 +104,10 @@ func _dress(id: int, body: Dictionary) -> void:
 		rig.set_hands(held * crate.hand("left"), held * crate.hand("right"))
 
 
+func wears_helmet(id: int) -> bool:
+	return _helmets.get(id, false)
+
+
 ## Rooms have lamps of their own. It is slow to change, so only when someone goes in or out.
 func _light(id: int, node: Node3D) -> void:
 	var inside: bool = Game.ship_of(id) >= 0

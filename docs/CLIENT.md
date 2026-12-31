@@ -21,6 +21,8 @@ Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real
 | `local_state() -> Dictionary` | Your own state now: `id`, `time`, `own_ship`, `pilot`, what the interface reads (listed in `client/ui/README.md`), and everything in `state_changed` |
 | `follow(id, node)` | Moves your `Node3D` with that thing every frame |
 | `follow_body(body, node)` | The same for a moon or a station, so what you put in the node stands on it |
+| `talk(sound, rate)`, `stop_talking()` | Sends what the microphone hears to people near. `client/audio/voice_chat.gd` calls these while the `talk` key is held |
+| `talkers()`, `voice_of(id, frames)`, `voice_level(metres)`, `mute_person(id, muted)` | Who is talking, their sound at 48,000 a second, how loud it is from that far, and silencing someone |
 | `true_place(position) -> Array` | A drawn position as `[frame, x, y, z, seconds]`, with 64-bit numbers |
 | `transform_of(id)`, `ship_of(id)` | Where it is drawn; which ship it is inside, or -1 |
 
