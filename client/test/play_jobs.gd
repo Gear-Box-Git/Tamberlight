@@ -215,7 +215,7 @@ func _carry(goal: String, here: Callable) -> void:
 	if boot.hands.use.get("text", "") == "Pick up the crate" and not carrying and _flat(to["position"]).length() < 2.0:
 		await _tap(KEY_F, 0.6)
 		return
-	if carrying and goal != "Load" and _flat(to["position"]).length() < (3.0 if to["name"] == "Landing pad" else 0.8): # a pad has room, and crates in the middle
+	if carrying and goal != "Load" and _flat(to["position"]).length() < (6.0 if to["name"] == "Landing pad" else 0.8): # a pad has room, and crates in the middle
 		await _tap(KEY_G, 0.6)
 		return
 	if goal == "Deliver" and not carrying and not inside:
