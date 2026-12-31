@@ -35,7 +35,7 @@ func show_state(s: UiState, cam: Camera3D, vertical_fov: float) -> void:
 
 ## Other worlds are only in the way at a port or near the ground, unless you are setting off for one.
 static func wanted(m: Dictionary, s: UiState) -> bool:
-	return s.context != "pilot" or float(m.get("distance", 0.0)) < FAR or s.here == "" \
+	return m.get("goal", false) or s.context != "pilot" or float(m.get("distance", 0.0)) < FAR or s.here == "" \
 		or s.ship.get("mode", "") == "Travel" or str(m.get("name", "")) == str(s.burn.get("to", "-"))
 
 

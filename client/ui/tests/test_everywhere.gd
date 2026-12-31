@@ -444,6 +444,8 @@ class TestGame:
 		return ["Corrin Ring", "Harrow"].map(func(g: String) -> Dictionary: return {"group": g, "id": "a", "name": place, "foot": true, "ship": true})
 	func test_ships() -> Array: return [{"name": "Tern", "maker": place, "model": "tern"}]
 	func has_preview(_p: String) -> bool: return place == "Vantry"
+	func test_jobs() -> Array:
+		return [{"key": "a", "title": "Medicine for " + place, "line": "Hauling, 1 crate", "about": "Take it to %s." % place, "station": "corrin", "seated": false, "fights": false}]
 
 
 func test_test_menu_everywhere() -> void:
@@ -453,7 +455,7 @@ func test_test_menu_everywhere() -> void:
 			s.link.game = TestGame.new()
 			if f != "normal" and f != "no facts": s.link.game.place = LONG
 			s._places = s.link.game.test_places()
-		return ["Try this", "Ships", "Repairs and supplies", "Time of day"].map(func(p: String) -> Array: return [p, func() -> void:
+		return ["Try this", "Jobs", "Ships", "Repairs and supplies", "Time of day"].map(func(p: String) -> Array: return [p, func() -> void:
 			s.open_page(p)
 			s.first_focus()]))
 

@@ -238,6 +238,7 @@ func test_other_worlds_only_when_setting_off() -> void:
 	s.here = "corrin"
 	s.ship = {"mode": "Work"}
 	check(not UiMarkers.wanted(oru, s), "not in the hangar")
+	check(UiMarkers.wanted(oru.merged({"goal": true}), s), "but always where the job or the course goes")
 	check(UiMarkers.wanted({"name": "Pad", "distance": 900.0}, s), "near things always")
 	s.ship = {"mode": "Travel"}
 	check(UiMarkers.wanted(oru, s), "in travel mode")
