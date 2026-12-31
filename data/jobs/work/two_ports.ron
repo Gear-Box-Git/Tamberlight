@@ -191,7 +191,7 @@
         summary: "Eight lit gates circle Corrin Ring. Take them in order and see how fast you can be home for tea.",
         work: Racing, grade: Beginner, trial: true, ships: ["tern"],
         client: "harbour_board", danger: Low, from: "corrin.freight", to: "corrin.freight", pay: 900, after: "first_delivery",
-        score: (what: "Race time, seconds", lower_is_better: true, tiers: [(150, 100), (220, 85), (320, 70)], otherwise: 50),
+        score: (what: "Race time, seconds", lower_is_better: true, tiers: [(80, 100), (105, 85), (150, 70)], otherwise: 50),
         setup: [(tag: "gate", what: "race_gate_lit", at: "corrin.freight", count: 8)],
         steps: [
             (goal: Clearance("corrin"), title: "Call the tower", hint: "Ask for permission to leave. The clock has not started yet."),
@@ -204,7 +204,7 @@
         summary: "Twelve small gates, high and low by turns, close to the Ring's hull. The harbour pays because people pay to watch.",
         work: Racing, grade: Skilled, trial: true, ships: ["tern"],
         client: "harbour_board", danger: Medium, from: "corrin.freight", to: "corrin.freight", pay: 2000, after: "racing_round_the_ring",
-        score: (what: "Race time, seconds", lower_is_better: true, tiers: [(170, 100), (240, 85), (340, 70)], otherwise: 50),
+        score: (what: "Race time, seconds", lower_is_better: true, tiers: [(120, 100), (160, 85), (230, 70)], otherwise: 50),
         setup: [(tag: "gate", what: "race_gate_lit", at: "corrin.freight", count: 12)],
         steps: [
             (goal: Clearance("corrin"), title: "Call the tower", hint: "Ask for permission to leave. The clock has not started yet."),
@@ -296,12 +296,12 @@
         ],
     ),
 
-    // Investigation
+    // More surveying
 
-    "investigation_missing_rods": (
-        title: "The missing rods",
-        summary: "A crate of lampglass left the port last night without its papers. Bram wants somebody new to look, because everyone here is somebody's cousin.",
-        work: Investigation, grade: Beginner, trial: true,
+    "surveying_tracks_and_dust": (
+        title: "Tracks and dust",
+        summary: "A crate of lampglass left the port last night without its papers. Bram wants readings of what it left behind before the wind takes them.",
+        work: Surveying, grade: Beginner, trial: true,
         client: "vantry.guard", danger: Low, from: "vantry.pad", to: "vantry.clinic", pay: 900,
         setup: [
             (tag: "track", what: "trolley_track", at: "vantry.pad", count: 4),
@@ -314,10 +314,10 @@
             (goal: Do(Compare, "clinic_bench", 1), title: "Compare them at the clinic", hint: "Hold the scanner over the counter there. The clinic knows its own glass."),
         ],
     ),
-    "investigation_who_cut_the_lamps": (
-        title: "Who cut the lamps",
-        summary: "Five lamps round pad one went dark in one night. The guard thinks it was an accident. The council would like to be sure.",
-        work: Investigation, grade: Beginner, trial: true,
+    "surveying_dark_lamps": (
+        title: "Five dark lamps",
+        summary: "Five lamps round pad one went dark in one night. The council wants a reading of each one before it buys new cable.",
+        work: Surveying, grade: Beginner, trial: true,
         client: "vantry.council", danger: Low, from: "vantry.pad", to: "vantry.pad", pay: 600,
         setup: [(tag: "lamp_base", what: "lamp_base_cut", at: "vantry.pad", count: 5)],
         steps: [
