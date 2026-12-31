@@ -55,4 +55,8 @@ Walls err towards showing: someone is hidden only if no step, jump or lean by ei
 
 ## Several servers
 
-`crates/tl-match` decides which shard each player goes to, reunites groups, opens copies of crowded halls, and refuses to let anyone change shard, or log out and back in, to escape a fight, stolen cargo or a bounty. It has the rules and their tests only. Nothing runs several servers yet, so no player meets it.
+`crates/tl-match` decides which shard each player goes to, reunites groups, opens copies of crowded halls, and refuses to let anyone change shard, or log out and back in, to escape a fight, stolen cargo or a bounty. It has the rules and their tests only.
+
+Each server has its own save. `Game::pack` and `Game::unpack` (`travel.rs`) take a group out of one and put it into another, with their credits, ships, cargo, jobs and places. `tl_ledger::parcel` makes sure that a crash on either side at any point loses and doubles nothing. Players can only go while their ships stand on the ground, and those who are on a job together or have a deal between them go together.
+
+Still missing: a program in front that knows which server each player is on, sends them there and carries the parcels. So no player meets any of this yet. A module that saves its own records about a player, such as crafting or bases, must also add them to `Game::pack` before it is used with several servers.

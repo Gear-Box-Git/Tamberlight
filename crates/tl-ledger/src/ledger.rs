@@ -1,4 +1,4 @@
-use crate::{Asset, Batch, Entry, Holder, Outcome, Place, Storage, StorageError, TxRecord, MINT, SCRAP};
+use crate::{Asset, Batch, Entry, Holder, Outcome, Place, Storage, StorageError, TxRecord, AWAY, MINT, SCRAP};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     fmt,
@@ -15,6 +15,8 @@ pub enum LedgerError {
     ItemUsed(ItemId),
     /// A sum does not fit in 64 bits.
     TooLarge,
+    /// A parcel for another server with no property in it.
+    NothingSent,
     /// This id was used before for a different change.
     TxReused(TxId),
     /// Credits only sit in wallets and escrow, and things never do (except at [`MINT`] and [`SCRAP`]).
@@ -31,6 +33,7 @@ impl fmt::Display for LedgerError {
             Self::NotHeld { holder, asset } => write!(f, "{holder:?} does not hold enough {asset:?}"),
             Self::ItemUsed(i) => write!(f, "item {:032x} already exists or was destroyed", i.0),
             Self::TooLarge => write!(f, "amount too large"),
+            Self::NothingSent => write!(f, "nothing to send"),
             Self::TxReused(t) => write!(f, "transaction {:032x} was used for a different change", t.0),
             Self::WrongPlace { holder, asset } => write!(f, "{asset:?} cannot be kept at {holder:?}"),
             Self::Storage(e) => e.fmt(f),
@@ -43,7 +46,7 @@ impl std::error::Error for LedgerError {}
 /// Totals from [`Ledger::audit`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Audit {
-    /// Credits held by everyone, wallets and escrow, which equals what was ever minted less what came back.
+    /// Credits held by everyone, wallets and escrow, which equals what was ever minted or sent here less what came back or was sent away.
     pub credits: i64,
     /// Items that exist now.
     pub items: usize,
@@ -131,7 +134,7 @@ impl<S: Storage> Ledger<S> {
             if change == 0 {
                 continue;
             }
-            let special = holder.owner == MINT || holder.owner == SCRAP;
+            let special = matches!(holder.owner, MINT | SCRAP | AWAY);
             let wallet = holder.place == Place::Wallet;
             let money_place = wallet || matches!(holder.place, Place::Escrow(_));
             let fits = match &asset {
@@ -145,7 +148,7 @@ impl<S: Storage> Ledger<S> {
             let total = i128::from(self.balance(&holder, &asset)) + change;
             let total = i64::try_from(total).map_err(|_| LedgerError::TooLarge)?;
             let allowed = match &asset {
-                Asset::Credits | Asset::Bulk(_) => holder.owner == MINT || total >= 0,
+                Asset::Credits | Asset::Bulk(_) => matches!(holder.owner, MINT | AWAY) || total >= 0,
                 // An item leaves the mint once and never goes back; it leaves scrap never.
                 Asset::Item(item) if holder.owner == MINT => {
                     if total != -1 {
@@ -154,6 +157,7 @@ impl<S: Storage> Ledger<S> {
                     true
                 }
                 Asset::Item(_) if holder.owner == SCRAP => total == 1,
+                Asset::Item(_) if holder.owner == AWAY => (-1..=1).contains(&total),
                 Asset::Item(_) => total == 0 || total == 1,
             };
             if !allowed {
@@ -166,7 +170,7 @@ impl<S: Storage> Ledger<S> {
 
     fn set(&mut self, holder: Holder, asset: Asset, amount: i64) {
         if let Asset::Item(item) = asset {
-            if holder.owner != MINT && holder.owner != SCRAP {
+            if !matches!(holder.owner, MINT | SCRAP | AWAY) {
                 if amount == 0 {
                     self.items.remove(&item);
                     if let Some(set) = self.by_place.get_mut(&holder.place) {
@@ -206,6 +210,10 @@ impl<S: Storage> Ledger<S> {
     pub fn items(&self) -> impl Iterator<Item = (ItemId, &Holder)> + '_ {
         self.items.iter().map(|(i, h)| (*i, h))
     }
+    /// Every balance that is not zero, in no particular order.
+    pub fn holdings(&self) -> impl Iterator<Item = (&Holder, &Asset, i64)> + '_ {
+        self.balances.iter().map(|((h, a), n)| (h, a, *n))
+    }
     /// How often everything was read from storage. Anything cached beside the ledger is out of date
     /// when this changes.
     pub fn reloads(&self) -> u64 {
@@ -240,7 +248,7 @@ impl<S: Storage> Ledger<S> {
             }
             *sums.entry(asset.clone()).or_default() += i128::from(amount);
             match asset {
-                _ if holder.owner == MINT => {}
+                _ if matches!(holder.owner, MINT | AWAY) => {}
                 _ if amount < 0 => return Err(format!("{holder:?} has {amount} of {asset:?}")),
                 Asset::Credits => audit.credits += amount,
                 Asset::Bulk(_) => {}
