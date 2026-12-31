@@ -115,7 +115,7 @@ func _all() -> void:
 		return
 	m.free()
 	for t: Callable in [_parts_exist, _no_scale, _poses, _sweeps, _open_and_back, _turrets, _nose_forward, _gear, _doors,
-			_visible_glides, _covers, _engines, _lamps, _dimmed, _sight, _out_of_sight, _screens, _draw_ranges, _quality, _own_hull, _heat, _rooms, _no_leaks]:
+			_visible_glides, _covers, _engines, _lamps, _dimmed, _sight, _hidden_rooms, _screens, _draw_ranges, _quality, _own_hull, _heat, _rooms, _no_leaks]:
 		m = ShipModel.create(_ship)
 		t.call(m)
 		m.free()
@@ -556,7 +556,7 @@ const MOST_TRIS_OPEN := 370000                   # with doors open, looking the 
 const MOST_SURFACES := 200
 const TALL := 0.767                              # tangent of half the height of the view
 
-func _out_of_sight(m: ShipModel) -> void:
+func _hidden_rooms(m: ShipModel) -> void:
 	if m._room_parts.is_empty():
 		_ok(m.find_children("room_*", "", true, false).is_empty(), "comes apart by rooms, but nothing says so")
 		return
