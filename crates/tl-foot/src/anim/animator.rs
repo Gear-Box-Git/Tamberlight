@@ -41,6 +41,8 @@ struct Memory {
     dip: (f32, f32),
     /// How far the hips are down so that both feet reach the floor.
     sink: f32,
+    /// Standing with straight legs, 0..1.
+    still: f32,
     fall: f32,
     roll: [f32; 2],
     lift_roll: [f32; 2],
@@ -200,8 +202,16 @@ const ARM: [[Bone; 4]; 2] = [
 ];
 /// Share of its full length a leg uses before it starts to run out of reach.
 const EASY_REACH: f32 = 0.982;
+/// The same for a leg somebody stands still on.
+const STANDING: f32 = 0.991;
+/// Where that leg starts to ease off.
+const EASE: f32 = 0.99;
 /// From the head joint to between the eyes, for a body of ordinary size.
 const EYE: Vec3 = Vec3::new(0.0, 0.06, -0.08);
+/// From there to the right eye.
+const EYE_SIDE: Vec3 = Vec3::new(0.032, 0.0, 0.0);
+/// How far the head tips over to a stock.
+const CHEEK_ROLL: f32 = 0.22;
 /// From the palm to the middle of a grip held in it.
 const GRIP_DEPTH: f32 = 0.03;
 /// From the bones of the palm to its skin, or a glove over it.
@@ -417,6 +427,11 @@ impl Animator {
         })
     }
 
+    /// From between the eyes to the one that looks down the gun, in the head's axes.
+    pub fn eye_shift(&self) -> Vec3 {
+        EYE_SIDE * self.m.size * self.mem.as_ref().map_or(0.0, Memory::cheek)
+    }
+
     /// Forgets the past: the next pose starts fresh wherever the person is.
     pub fn reset(&mut self) {
         self.mem = None;
@@ -448,6 +463,7 @@ impl Animator {
         mem.sense(input, dt);
 
         let mut falls = vec![];
+        mem.still = 0.0;
         let mut plan = match mode {
             Mode::Ground => {
                 let g = mem.gait.update(input, self.m.build, mem.crouch, ground, dt);
@@ -477,12 +493,20 @@ impl Animator {
         if let (0.0.., Some(g)) = mem.gun {
             let long = ramp(0.1, 0.2, g.left.length());
             plan.chest *= yaw(-0.58 / self.m.size.min(1.0) * long * smooth(mem.gun.0));
+            // And leans in behind the sights.
+            plan.chest = plan.chest * yaw(-0.3 * mem.cheek()) * pitch(-0.1 * mem.cheek());
         }
         let mut out = self.solve(&plan, &mut mem, dt);
         if changed {
             mem.leave(input);
         }
         self.fade(&mut out, &plan, &mem, mode);
+        if matches!(mode, Mode::Down | Mode::Rise) {
+            // Halfway between two poses the feet can be lower than in either.
+            let feet = [Bone::FootL, Bone::FootR, Bone::BallL, Bone::BallR];
+            let low = feet.map(|b| out.pos[b as usize].y).into_iter().fold(0.0, f32::min);
+            out.pos.iter_mut().skip(1).for_each(|p| p.y -= low);
+        }
         self.mount(&mut out, smooth(mem.tools.read));
         out.footfalls = falls;
         mem.remember(&out, input, dt);
@@ -553,6 +577,7 @@ impl Animator {
         let g = &mem.gait;
         let (pace, crouch) = (g.pace, mem.crouch);
         let go = ramp(0.1, 0.9, pace);
+        mem.still = (1.0 - go) * (1.0 - g.steep.min(1.0)) * (1.0 - mem.crouch);
         let run = mem.run;
         // On stairs or a steep slope.
         let steep = g.steep;
@@ -635,7 +660,11 @@ impl Animator {
         });
         let tilt = gives[0] - gives[1];
         let stand = m.ankle
-            + m.leg() * (0.985 - 0.030 * run - 0.40 * crouch - 0.06 * (gives[0] + gives[1]));
+            + m.leg()
+                * (0.985 + 0.015 * mem.still
+                    - 0.030 * run
+                    - 0.40 * crouch
+                    - 0.06 * (gives[0] + gives[1]));
         // Runners lean the way they go, on top of leaning into any push.
         let lean =
             mem.lean + g.vel.normalize_or_zero() * 0.12 * run * ramp(0.5, 2.0, g.vel.length());
@@ -651,14 +680,15 @@ impl Animator {
 
         // Hips come down until every loaded foot reaches the floor: a soft minimum, so a leg taking
         // or losing weight never snaps straight.
-        let soft = 0.02 * m.size;
+        // Standing still, the knees are all but straight, and the minimum is sharp enough to leave them so.
+        let soft = (0.02 - 0.017 * mem.still) * m.size;
+        let reach = m.leg() * (EASY_REACH + (STANDING - EASY_REACH) * mem.still);
         let mut sum = 1.0;
         for (i, f) in feet.iter().enumerate() {
             let loaded = g.feet[i].swing.map_or(1.0, |s| {
                 (1.0 - smooth(s.t / 0.35)).max(ramp(0.55 + 0.18 * run, 1.0, s.t))
             });
             let joint = hips + self.hip_offset(i, hips_rot);
-            let reach = m.leg() * EASY_REACH;
             let flat = Vec3::new(joint.x - f.ankle.x, 0.0, joint.z - f.ankle.z)
                 .length()
                 .min(reach * 0.93);
@@ -1056,7 +1086,7 @@ impl Animator {
             let mut rot = vec![Quat::IDENTITY; BONES.len()];
             let mut pos = vec![Vec3::ZERO; BONES.len()];
             let hip = hips + self.hip_offset(i, hips_rot);
-            let leg = self.leg_to(hip, feet[i].ankle, feet[i].knee);
+            let leg = self.leg_to(hip, feet[i].ankle, feet[i].knee, 0.0);
             self.set_leg(&mut rot, i, leg);
             pos[LEG[i][0] as usize] = hip;
             pos[LEG[i][1] as usize] = hip + leg.0 * m.thigh;
@@ -1344,8 +1374,14 @@ impl Animator {
         rot[Spine1 as usize] = bend(0.3);
         rot[Spine2 as usize] = bend(0.65);
         rot[Spine3 as usize] = plan.chest;
-        rot[Neck as usize] = plan.chest.slerp(plan.head, 0.45);
-        rot[Head as usize] = plan.head;
+        // Behind a long gun's sights the head goes forward and over to the stock.
+        let cheek = mem.cheek();
+        let over = |roll: f32, nod: f32| {
+            let lean = Quat::from_rotation_z(-roll * cheek) * pitch(-nod * cheek);
+            plan.head * lean * plan.head.inverse()
+        };
+        rot[Neck as usize] = over(0.45, 0.2) * plan.chest.slerp(plan.head, 0.45);
+        rot[Head as usize] = plan.head * Quat::from_rotation_z(-CHEEK_ROLL * cheek);
         for i in 0..2 {
             let f = &plan.feet[i];
             let joint = plan.hips + self.hip_offset(i, plan.hips_rot);
@@ -1356,7 +1392,7 @@ impl Animator {
             } else {
                 f.knee
             };
-            let (u, l, h) = self.leg_to(joint, f.ankle, knee);
+            let (u, l, h) = self.leg_to(joint, f.ankle, knee, mem.still);
             self.set_leg(&mut rot, i, (u, l, h));
             rot[LEG[i][2] as usize] = f.rot;
             rot[LEG[i][3] as usize] = f.toe;
@@ -1712,7 +1748,8 @@ impl Animator {
         let s = self.m.size;
         let t = mem.tools;
         let [out, aiming, patch, read] = [t.out, t.aim, t.patch, t.read].map(smooth);
-        let eye = head + plan.head * EYE * s;
+        // One eye looks down a long gun, not the bridge of the nose.
+        let eye = head + rot[Bone::Head as usize] * (EYE + EYE_SIDE * mem.cheek()) * s;
         // Right hand: palm is left of the grip's middle.
         let tool = |at: Vec3, turn: Quat| Grip {
             pos: at + turn * Vec3::X * GRIP_DEPTH,
@@ -1842,7 +1879,7 @@ impl Animator {
         [
             Grip {
                 pos: at
-                    + turn * gun.left.with_z(gun.left.z * s.min(1.0))
+                    + turn * gun.left.with_z(gun.left.z * s.min(1.0) * (1.0 - 0.1 * long * aimed))
                     + hold(Vec3::new(-0.045, -0.015, -0.01), Vec3::NEG_Y * 0.03),
                 fingers: hold(Vec3::new(0.35, 0.1, -0.93), Vec3::new(0.8, 0.15, -0.6)),
                 palm: hold(Vec3::new(0.93, 0.0, 0.35), Vec3::new(-0.1, 0.97, 0.15)),
@@ -1856,12 +1893,13 @@ impl Animator {
     }
 
     /// Bends a leg to put the ankle at `to`, easing off near full stretch and never folding flat.
-    fn leg_to(&self, hip: Vec3, to: Vec3, knee: Vec3) -> (Vec3, Vec3, Vec3) {
+    fn leg_to(&self, hip: Vec3, to: Vec3, knee: Vec3, still: f32) -> (Vec3, Vec3, Vec3) {
         let l = self.m.leg();
+        let ease = EASY_REACH + (EASE - EASY_REACH) * still;
         let d = hip.distance(to);
-        let give = (1.0 - EASY_REACH) * l;
-        let eased = if d > EASY_REACH * l {
-            l - give * (-(d - EASY_REACH * l) / give).exp()
+        let give = (1.0 - ease) * l;
+        let eased = if d > ease * l {
+            l - give * (-(d - ease * l) / give).exp()
         } else {
             d.max(FOLDED * l)
         };
@@ -1958,7 +1996,7 @@ impl Animator {
                 // The knee keeps the hinge it has, which never flips, unlike a direction to point it in.
                 let hinge = out.rot[LEG[i][0] as usize] * Vec3::NEG_X;
                 let ankle = out.pos[LEG[i][2] as usize].lerp(foot.ankle, near);
-                let leg = self.leg_to(hip, ankle, (ankle - hip).cross(hinge));
+                let leg = self.leg_to(hip, ankle, (ankle - hip).cross(hinge), 0.0);
                 self.set_leg(&mut out.rot, i, leg);
             }
             out.pos = self.joints(&out.rot, pelvis);
@@ -2010,6 +2048,12 @@ impl Plan {
 }
 
 impl Memory {
+    fn cheek(&self) -> f32 {
+        self.gun.1.map_or(0.0, |g| {
+            smooth(self.gun.0) * smooth(g.aimed) * ramp(0.1, 0.2, g.left.length())
+        })
+    }
+
     fn new(input: &AnimInput, m: &Measures, rig: &Rig, mode: Mode) -> Self {
         let nowhere = Mount {
             pos: Vec3::ZERO,
@@ -2041,6 +2085,7 @@ impl Memory {
             run: 0.0,
             apart: 0.0,
             sink: 0.0,
+            still: 0.0,
             dip: (0.0, 0.0),
             fall: 0.0,
             roll: [0.0; 2],
