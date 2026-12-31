@@ -97,6 +97,24 @@ func test_sell_and_load() -> void:
 	_shut(s)
 
 
+## Freight for a job goes aboard all at once, or a crate at a time.
+func test_load_job_cargo() -> void:
+	var s := UiTradeScreen.new()
+	var deals := UiDemo.deals()
+	var crates := []
+	for item in ["7", "8", "9"]:
+		crates.append({"item": item, "name": "Hull plate", "condition": 1.0, "aboard": false, "by_hand": false})
+	deals["shop"]["cargo"] = crates
+	var g: FakeGame = await _deal(s, deals)
+	s._pick_group(UiTradeScreen.CARGO)
+	_button(s, "Load 3").pressed.emit()
+	same(g.asked[-1], {"type": "Shift", "items": ["7", "8", "9"], "aboard": true}, "all three")
+	s.state.take({"deals": deals.merged({"n": 1})})
+	_button(s, "Load only").pressed.emit()
+	same(g.asked[-1], {"type": "Shift", "items": ["7"], "aboard": true}, "only the chosen one")
+	_shut(s)
+
+
 func test_stall_and_order() -> void:
 	var s := UiTradeScreen.new()
 	var g: FakeGame = await _deal(s)
@@ -115,6 +133,26 @@ func test_stall_and_order() -> void:
 	s._pick_group(UiTradeScreen.WANTED)
 	_button(s, "Hand one").pressed.emit()
 	same(g.asked[-1], {"type": "Fill", "id": 6, "item": "101"}, "fill")
+	_shut(s)
+
+
+func test_made_gear_is_sold_under_its_makers_name() -> void:
+	var s := UiTradeScreen.new()
+	var g: FakeGame = await _deal(s)
+	var said := func() -> String: return " ".join(s._detail.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
+	s._pick_group(UiTradeScreen.GEAR)
+	check("Ari" in said.call() and "80%" in said.call(), "who made it and how worn it is: %s" % said.call())
+	_button(s, "Sell it").pressed.emit()
+	_set_amount(s, "Your price", 900)
+	_button(s, "Put it up").pressed.emit()
+	same(g.asked[-1], {"type": "List", "item": "702", "price": 900}, "gear on a stall")
+	s.state.take({"deals": UiDemo.deals().merged({"n": 1})})
+	s._pick_group(UiTradeScreen.STALLS)
+	s._pick("7")
+	s.refresh()
+	check("Juno" in said.call() and "Fitted" in said.call(), "a buyer sees the maker and the parts: %s" % said.call())
+	_button(s, "Buy it").pressed.emit()
+	same(g.asked[-1], {"type": "BuyListed", "id": 7}, "buying it")
 	_shut(s)
 
 

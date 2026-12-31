@@ -2,12 +2,22 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled, skip_vertex_transform, fog_disabled;
 
+// Seconds. Each instance's matrix is not a turn and a size: its columns are [width, when it began,
+// how long it lasts], the line it lies along, and its velocity. See sparks.gd.
+uniform float clock = 0.0;
+
 varying vec4 tone;
 
 void vertex() {
 	tone = COLOR;
-	vec3 c = (MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	VERTEX = c + vec3(VERTEX.xy * length(MODEL_MATRIX[0].xyz), 0.0);
+	float age = (clock - MODEL_MATRIX[0].y) / MODEL_MATRIX[0].z;
+	float left = 1.0 - age;
+	vec3 c = (VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz + MODEL_MATRIX[2].xyz * age * MODEL_MATRIX[0].z, 1.0)).xyz;
+	tone.a *= min(left, age * 8.0);
+	VERTEX = c + vec3(VERTEX.xy * MODEL_MATRIX[0].x * (1.0 + 2.0 * age), 0.0);
+	if (left <= 0.0) {
+		VERTEX = vec3(0.0); // gone out: nothing to draw
+	}
 }
 
 void fragment() {

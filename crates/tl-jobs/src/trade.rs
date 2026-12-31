@@ -16,6 +16,9 @@ pub const MOST_ORDERED: u32 = 200;
 /// A standing order takes crates at least this sound, of 1000.
 pub const SOUND: u16 = 900;
 
+/// Where guns, armour and parts wait that someone made or bought from their maker, and does not wear.
+pub const LOCKER: &str = "locker";
+
 /// The id of the crate that a [`Jobs::pack`] request made.
 pub fn crate_id(tx: TxId) -> ItemId {
     ItemId(derive_id("pack", &[tx.0]))
@@ -116,6 +119,10 @@ impl SwapTable {
     }
 }
 
+pub fn locker(who: AccountId) -> Holder {
+    Holder::new(who, Place::Store(LOCKER.into()))
+}
+
 impl<S: Storage> Jobs<S> {
     pub fn listings(&self) -> impl Iterator<Item = (u64, &Listing)> + '_ {
         self.listings.iter().map(|(id, l)| (*id, l))
@@ -130,6 +137,7 @@ impl<S: Storage> Jobs<S> {
             Some(i) => match &i.kind {
                 ItemKind::Crate { good, .. } => self.content.goods.get(good).map_or(0, |g| g.value * i64::from(i.condition) / 1000),
                 ItemKind::Ship { .. } => 1_000_000,
+                ItemKind::Gear { worth, .. } => *worth,
             },
             None => 0,
         }
@@ -169,8 +177,9 @@ impl<S: Storage> Jobs<S> {
         let at = self.ledger.holder(item).ok_or(Refusal::Gone)?;
         let info = self.items.get(&item).ok_or(Refusal::Gone)?;
         let busy = matches!(info.kind, ItemKind::Crate { job: Some(_), .. }) || info.listed;
+        let of_a_story = matches!(&info.kind, ItemKind::Crate { good, .. } if good.starts_with(tl_core::story::STORY_GOOD));
         let free_ship = self.players.get(&who).is_some_and(|p| p.first_ship == item);
-        if at.owner != who || busy || free_ship || matches!(at.place, Place::Hands(h) if h != who) {
+        if at.owner != who || busy || of_a_story || free_ship || matches!(at.place, Place::Hands(h) if h != who) {
             return Err(Refusal::NotAllowed.into());
         }
         Ok(at.clone())
@@ -185,7 +194,7 @@ impl<S: Storage> Jobs<S> {
                 self.pay_share(id, price.max(self.worth(item)), c);
             }
             info.listed = false;
-            c.items.insert(item, Some(info));
+            c.items.insert(item, (!self.is_gear(item)).then_some(info));
         }
     }
 
@@ -536,7 +545,39 @@ impl<S: Storage> Jobs<S> {
         self.save(ctx.tx, c)
     }
 
-    /// Buys from a stall. The buyer must be there; the item is put out for them.
+    /// Puts something a player made on a stall, straight from the seller's locker. What is worn, on a
+    /// rack or already for sale is elsewhere, so it is refused.
+    pub fn list_gear(&mut self, ctx: Ctx, seller: AccountId, item: ItemId, site: &str, price: i64, info: ItemInfo) -> Result<Outcome, JobError> {
+        if self.repeated(ctx.tx)? {
+            return Ok(Outcome::AlreadyApplied);
+        }
+        let at = locker(seller);
+        if self.ledger.holder(item) != Some(&at) {
+            return Err(Refusal::Gone.into());
+        }
+        let ItemKind::Gear { worth, .. } = info.kind else { return Err(Refusal::Invalid.into()) };
+        if price <= 0 || !self.content.sites.contains_key(site) {
+            return Err(Refusal::Invalid.into());
+        }
+        let mut c = Change::with(ctx.records);
+        self.allow(&mut c, seller, worth - price, ctx.now)?;
+        c.entries.extend(Entry::item(at, Holder::new(seller, Place::Store(site.into())), item));
+        c.items.insert(item, Some(ItemInfo { listed: true, ..info }));
+        c.listings.insert(deal_id(ctx.tx), Some(Listing { seller, item, site: site.into(), price, placed: ctx.now }));
+        self.save(ctx.tx, c)
+    }
+
+    fn is_gear(&self, item: ItemId) -> bool {
+        matches!(self.items.get(&item).map(|i| &i.kind), Some(ItemKind::Gear { .. }))
+    }
+
+    /// Where something from a stall goes when it leaves.
+    fn off_stall(&self, l: &Listing, to: AccountId) -> Holder {
+        if self.is_gear(l.item) { locker(to) } else { Holder::new(to, Place::Site(l.site.clone())) }
+    }
+
+    /// Buys from a stall. The buyer must be there; a crate is put out for them, and gear goes to their
+    /// locker.
     pub fn buy(&mut self, ctx: Ctx, buyer: AccountId, id: u64) -> Result<Outcome, JobError> {
         if self.repeated(ctx.tx)? {
             return Ok(Outcome::AlreadyApplied);
@@ -549,7 +590,8 @@ impl<S: Storage> Jobs<S> {
         self.allow(&mut c, buyer, l.price - self.worth(l.item), ctx.now)?;
         c.pay(buyer, l.seller, l.price);
         let store = Holder::new(l.seller, Place::Store(l.site.clone()));
-        self.sell(l.item, store, Holder::new(buyer, Place::Site(l.site.clone())), l.price, &mut c);
+        let to = self.off_stall(&l, buyer);
+        self.sell(l.item, store, to, l.price, &mut c);
         c.listings.insert(id, None);
         self.put_out(l.item, &l.site, &mut c);
         self.save_sale(ctx.tx, c)
@@ -564,8 +606,8 @@ impl<S: Storage> Jobs<S> {
             return Err(Refusal::NotAllowed.into());
         }
         let mut c = Change::with(ctx.records);
-        c.entries.extend(Entry::item(Holder::new(who, Place::Store(l.site.clone())), Holder::new(who, Place::Site(l.site.clone())), l.item));
-        c.items.insert(l.item, self.items.get(&l.item).map(|i| ItemInfo { listed: false, ..i.clone() }));
+        c.entries.extend(Entry::item(Holder::new(who, Place::Store(l.site.clone())), self.off_stall(&l, who), l.item));
+        c.items.insert(l.item, self.items.get(&l.item).filter(|_| !self.is_gear(l.item)).map(|i| ItemInfo { listed: false, ..i.clone() }));
         c.listings.insert(id, None);
         self.ungive(&mut c, who, self.worth(l.item) - l.price, l.placed, ctx.now);
         self.put_out(l.item, &l.site, &mut c);

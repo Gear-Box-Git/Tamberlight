@@ -76,6 +76,14 @@ func _run() -> void:
 		await _gear()
 	if part in ["foam", "buy"]:
 		await _foam()
+	if part == "cameras":
+		await _cameras()
+	if part == "sickbay": # needs a server started without --start, so that they wake at the controls
+		game.call("request", {"type": "LeaveSeat"})
+		await wait(1.5)
+		var ship: Transform3D = game.call("transform_of", game.call("ship_of", game.call("local_state")["id"]))
+		var bed: Array = fight.call("things", ship * Vector3(0.2, 0.3, 2.4)).filter(func(t: Dictionary) -> bool: return t["action"]["value"].get("point") == "term_medical")
+		check(bed.size() == 1 and bed[0]["at"].distance_to(ship * Vector3(0.2, 0.3, 2.4)) < bed[0]["reach"], "the sick bay offers a bed: %s" % [bed])
 	if part == "robbers":
 		await _robbers()
 	if part == "here": # wherever the save has them
@@ -85,10 +93,16 @@ func _run() -> void:
 		await picture("here_law")
 	if part == "town":
 		await _town()
+	await _more()
 	print("seen: ", seen)
 	print("PLAYED" if failed == 0 else "FAILED %d" % failed)
 	_done()
 	quit(1 if failed else 0)
+
+
+## For whoever extends this.
+func _more() -> void:
+	pass
 
 
 func _gun() -> void:
@@ -240,6 +254,24 @@ func _foam() -> void:
 		eye.look_at_from_position(n.global_position + t.basis.y * (1.5 if n.get_child(0) is MultiMeshInstance3D else -0.4) + (t.origin - n.global_position).slide(t.basis.y).normalized().rotated(t.basis.y, 0.9) * 1.9, n.global_position + t.basis.y * 0.3, t.basis.y)
 		eye.make_current()
 		await picture("stuck_%d" % n.get_child_count())
+
+
+## The police cameras on the walls near here.
+func _cameras() -> void:
+	var near := func() -> Array: return boot.get("entities").nodes.values().filter(func(n: Node3D) -> bool: return n is StuckThing)
+	await until(func() -> bool: return near.call().size() > 0, 20.0)
+	check(near.call().size() > 0, "cameras hang here: %d" % near.call().size())
+	var eye := Camera3D.new()
+	root.add_child(eye)
+	var i := 0
+	for n: Node3D in near.call():
+		var t := n.global_transform
+		eye.look_at_from_position(t * Vector3(0.7, -0.25, -0.9), t * Vector3(0, 0.07, 0.05), t.basis.y)
+		eye.make_current()
+		await picture("camera_%d" % i)
+		eye.global_transform = t.translated_local(Vector3(0, 0.08, -0.3))
+		await picture("camera_%d_sees" % i)
+		i += 1
 
 
 ## Shoots it out with the robbers in the gorge until one side is down.

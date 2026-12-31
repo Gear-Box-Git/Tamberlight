@@ -114,6 +114,7 @@ impl Social {
             } else {
                 p.blocked.insert(who);
                 s.part_ways(by, who, c);
+                s.break_off(by, who, ctx.now, c);
                 s.withdraw_asks(by, who, c);
                 if let Some((_, p)) = s.party_of(by).filter(|(_, p)| p.has(who)) {
                     s.quit(if p.leader == by { who } else { by }, ctx.now, c);

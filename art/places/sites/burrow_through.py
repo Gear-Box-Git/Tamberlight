@@ -26,7 +26,7 @@ HX, HZ, HH = 10.0, 9.0, 8.6     # half size of the hall, and its height
 
 @pb.thrift(0.0012, 0.0035)
 def build():
-    p = Place("burrow_through", [STATION, BURROW])
+    p = Place("burrow_through", [STATION, BURROW, B.GOODS])
 
     def f(q):
         d = ell(q, (6, -3, 0), (56, 21, 27)) + rough(q, 9, 17, 55) + rough(q, 2.2, 4, 56)

@@ -18,7 +18,7 @@ DIRT = dict(mat="apron", color=0.8)
 
 
 def build():
-    p = Place("tall_story", [pw.KIT, pl.KIT, STATION])
+    p = Place("tall_story", [pw.KIT, pw.GOODS, pl.KIT, STATION])
     g = Mesh()
     pl.footing(g, [(-10, 10, -10, 11), (-13, 13, 11, 37)], holes=[(-4, 4, -4, 4)], **DIRT)
     pl.ramp(g, 0, 37, 0, 6, **DIRT)

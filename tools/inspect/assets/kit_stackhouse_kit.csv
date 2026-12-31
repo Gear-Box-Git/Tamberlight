@@ -37,7 +37,7 @@ sk_front_room_d,places/stackhouse_kit.glb,3212,0,0,0,0,yes,/mnt/project-files/st
 sk_front_shut,places/stackhouse_kit.glb,1784,0,0,0,0,yes,/mnt/project-files/stations/stackhouse_kit.jpg,"front, side, back, below",,
 sk_fuel_post,places/stackhouse_kit.glb,7428,0,0,0,0,yes,/mnt/project-files/stations/stackhouse_kit.jpg,"front, side, back, below",,
 sk_gate,places/stackhouse_kit.glb,1094,0,0,0,0,yes,/mnt/project-files/stations/stackhouse_kit.jpg,"front, side, back, below",,
-sk_jobboard,places/stackhouse_kit.glb,6458,0,0,0,0,yes,/mnt/project-files/stations/stackhouse_kit.jpg,"front, side, back, below",,
+sk_jobboard,places/stackhouse_kit.glb,6458,0,1,0,0,yes,/mnt/project-files/stations/stackhouse_kit.jpg,"front, side, back, below",,
 sk_kitchenette,places/stackhouse_kit.glb,10574,2,0,0,0,yes,/mnt/project-files/stations/stackhouse_kit.jpg,"front, side, back, below",,
 sk_lock_panel,places/stackhouse_kit.glb,1988,0,0,0,0,yes,/mnt/project-files/stations/stackhouse_kit.jpg,"front, side, back, below",,
 sk_mast,places/stackhouse_kit.glb,126,0,0,0,0,yes,/mnt/project-files/stations/stackhouse_kit.jpg,"front, side, back, below",,

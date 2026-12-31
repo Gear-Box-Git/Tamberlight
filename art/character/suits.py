@@ -1047,7 +1047,7 @@ class Suit:
             lab = np.repeat(lab, 4)
         B = self.B3
         mirv = cKDTree(B).query(B * [-1, 1, 1])[1]
-        left = np.where(np.repeat(is_left, 64))[0]
+        self.left_faces = left = np.where(np.repeat(is_left, 64))[0]       # the halves' faces, in their order
         uvv = {}
         look = {tuple(sorted(q)): i for i, q in enumerate(Q3.tolist())}
         rf = np.array([look[tuple(sorted(q))] for q in mirv[Q3[left]].tolist()])
@@ -1800,7 +1800,7 @@ def atlas(parts):
         p.key = {}
         for c in np.unique(p.chart):
             stem = "cloth" if p.name.startswith("cloth") else p.name
-            if p.paint in ("buckle", "pouch", "flap"):
+            if p.paint in ("buckle", "pouch", "flap") and "size" in p.info:
                 stem = (p.paint,) + tuple(np.round(p.info["size"], 3))      # identical small parts share texels
             m = p.chart == c
             u = p.uv[m]

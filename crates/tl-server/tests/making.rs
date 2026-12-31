@@ -3,7 +3,7 @@
 use glam::{DQuat, DVec3};
 use std::{collections::HashMap, path::Path, sync::OnceLock};
 use tl_bases::{Spot, Survey};
-use tl_core::{make::*, msg::*, AccountId, EntityId, FrameId, ItemId, Pose, TxId};
+use tl_core::{make::*, msg::*, ship::PilotInput, AccountId, EntityId, FrameId, ItemId, Pose, TxId};
 use tl_flight::ShipSpec;
 use tl_jobs::{Content, Ctx, Jobs};
 use tl_ledger::{derive_id, Asset, Entry, Fault, Holder, Ledger, MemoryStorage, Place, MINT};
@@ -413,6 +413,9 @@ fn a_base_stands_in_the_world_and_opens_to_its_own_people() {
     });
     let (id, name, n) = spawned.expect("Bob sees the base");
     assert_eq!((name.as_str(), n), ("Dust & Tea", 0));
+    for (n, (x, z)) in [(i32::MAX, 0), (i32::MIN, i32::MIN)].into_iter().enumerate() {
+        assert_eq!(ask(&mut g, ANN, &format!("far off {n}"), MakeAsk::Place { module: "tent".into(), x, z, turn: 0 }), Err(Refusal::NoSpace));
+    }
     // Her ship stands 75 m east, which is on the next plot: joined on, nothing can go under it.
     ask(&mut g, ANN, "extend", MakeAsk::Extend { x: 1, z: 0 }).unwrap();
     let put = |x| MakeAsk::Place { module: "tent".into(), x, z: 8, turn: 0 };
@@ -485,6 +488,10 @@ fn two_builders_at_once_get_and_pay_for_one_of_each_thing() {
     ask(&mut g, ANN, "ann", put("tent", 9, 9, 0)).unwrap();
     let one = had - kg(&base(&mut g, ANN).yard, "hull_plate");
     assert_eq!(ask(&mut g, BOB, "bob", put("tent", 9, 9, 0)), Err(Refusal::NoSpace));
+    // A cell so far off that adding to it goes over the end of the numbers.
+    for x in [i32::MAX, i32::MIN] {
+        assert_eq!(ask(&mut g, ANN, &format!("far {x}"), put("tent", x, 9, 0)), Err(Refusal::NoSpace));
+    }
     assert_eq!(ask(&mut g, BOB, "bob 2", put("living", 9, 8, 0)), Err(Refusal::NoSpace));
     assert_eq!(kg(&base(&mut g, ANN).yard, "hull_plate"), had - one, "only the first is paid for");
     // Something that would leave the tent with no way in, and the same a little further off.
@@ -542,4 +549,293 @@ fn a_crate_falls_to_the_ground_when_the_floor_under_it_goes() {
     let g = later(g, &disk, &mut now, 1);
     let again = lie(&g);
     assert!(again.iter().zip(&after).all(|(a, b)| (a - b).abs() < 0.01), "{after:?} then {again:?}");
+}
+
+/// Numbers that look random and are the same every time.
+struct Dice(u128, u64);
+impl Dice {
+    fn roll(&mut self, n: usize) -> usize {
+        self.1 += 1;
+        (derive_id("dice", &[self.0, self.1.into()]) % n as u128) as usize
+    }
+    fn of<T: Clone>(&mut self, all: &[T]) -> T {
+        all[self.roll(all.len())].clone()
+    }
+}
+
+const CAT: AccountId = AccountId(1002);
+const GOODS: [&str; 5] = ["fine_steel", "copper_wire", "suit_cloth", "resin", "ceramic"];
+
+/// Kilograms of a good that people have, or that are in something they ordered or built here. Nothing the players
+/// can do makes this grow.
+fn everywhere(g: &G, good: &str) -> i64 {
+    let had: i64 = g.jobs().ledger().holdings().filter(|(h, a, _)| *a == Asset::Bulk(good.into()) && [ANN, BOB, CAT].contains(&h.owner)).map(|h| h.2).sum();
+    let making = g.making().unwrap();
+    let crates: i64 = g.jobs().ledger().items().filter(|(_, h)| [ANN, BOB, CAT].contains(&h.owner)).filter_map(|(i, _)| g.jobs().contents(i)).filter(|c| c.0 == good).map(|c| c.1).sum();
+    let ordered: i64 = making.crafts().orders().flat_map(|(_, o)| &o.took).filter(|m| m.good == good).map(|m| m.kg).sum();
+    let bases = making.homes().unwrap().bases();
+    let mut built = 0;
+    for (_, b) in bases.bases() {
+        built += b.queue.iter().flat_map(|q| &q.took).filter(|t| t.0 == good).map(|t| t.1).sum::<i64>();
+        for m in b.modules.values() {
+            let levels = &bases.rules().modules[&m.kind].levels[..usize::from(m.level)];
+            built += levels.iter().flat_map(|l| &l.cost).filter(|c| c.0 == good).map(|c| c.1).sum::<i64>();
+        }
+    }
+    had + crates + ordered + built
+}
+
+fn racked(g: &G, base: u64) -> Vec<ItemId> {
+    g.jobs().ledger().items_at(&Place::Store(format!("base.{base}"))).collect()
+}
+
+/// What must hold after anything at all.
+fn sound(g: &G, what: &str) {
+    for (h, a, n) in g.jobs().ledger().holdings() {
+        assert!(n >= 0 || ![ANN, BOB, CAT].contains(&h.owner), "{what}: {h:?} owes {n} of {a:?}");
+    }
+    let bases = g.making().unwrap().homes().unwrap().bases();
+    for (id, b) in bases.bases() {
+        let mut cells = std::collections::BTreeSet::new();
+        for (n, m) in &b.modules {
+            let (w, d) = bases.rules().modules[&m.kind].size;
+            let (w, d) = if m.turn % 2 == 0 { (w, d) } else { (d, w) };
+            for c in (0..w).flat_map(|x| (0..d).map(move |z| (m.at.x + x, m.at.z + z))) {
+                assert!(cells.insert(c), "{what}: two things in one place at {c:?}");
+            }
+            assert!(m.level > 0 || b.queue.iter().any(|q| q.module == *n), "{what}: a site nobody will build");
+        }
+        assert!(b.queue.iter().all(|q| b.modules.contains_key(&q.module)), "{what}: work on something that is gone");
+        assert!(racked(g, id).len() <= b.racks(bases.rules()), "{what}: more on the racks than fits");
+    }
+    // Each crate that lies about is one the books know, and the other way round.
+    for (_, c) in g.crates().crates() {
+        let h = g.jobs().ledger().holder(c.item);
+        assert!(h.is_some_and(|h| !matches!(h.place, Place::Store(_))), "{what}: a crate on the floor that the books have at {h:?}");
+    }
+}
+
+/// Ann owns the base, Bob builds and Cat keeps the store. All ask for things as they please, and again, and at the
+/// same moment as each other, while the server and its disk give out now and then.
+fn crowd(seed: u128, turns: usize) -> usize {
+    let disk = MemoryStorage::new();
+    stock(&disk, CAT, &[("copper_wire", 1)]);
+    let mut l = Ledger::open(disk.clone()).unwrap();
+    let mut c = tl_craft::Crafts::open(&mut l, tl_craft::Rules::standard()).unwrap();
+    for (n, who) in [ANN, BOB, CAT].into_iter().enumerate() {
+        c.teach(&mut l, tx(&format!("teach {n}")), who, "gun.ostrell_p9", 100).unwrap();
+        c.teach(&mut l, tx(&format!("teach part {n}")), who, "part.muzzle_hider", 100).unwrap();
+    }
+    drop((c, l));
+    let mut g = shared(&disk);
+    let mut now = START;
+    let cat = join(&mut g, CAT, "Cat", oru_pose(1.0));
+    ask(&mut g, ANN, "admit cat", MakeAsk::Admit { who: cat, role: GuestRole::Keeper }).unwrap();
+    // A workshop with power to begin with, and plenty to use up.
+    let (yard, more) = {
+        let homes = g.making().unwrap().homes().unwrap().bases();
+        (homes.yard(homes.bases().next().unwrap().0).unwrap(), GOODS.iter().chain(&["hull_plate", "ondra_fuel"]))
+    };
+    for good in more {
+        g.give(tx(&format!("more {good}")), &Entry::transfer(Holder::wallet(MINT), yard.clone(), Asset::Bulk((*good).into()), if *good == "hull_plate" { 9_000 } else { 2_500 }));
+    }
+    for (name, a) in [("a shop", put("workshop", 1, 1, 0)), ("its power", put("generator", 5, 1, 0)), ("a store", put("store", 13, 1, 0))] {
+        ask(&mut g, ANN, name, a).unwrap();
+    }
+    g.save();
+    drop(g);
+    now += 5 * 60 * 60;
+    let back = |disk: &MemoryStorage, now: u64| {
+        let mut g = open(disk, now);
+        for (n, (who, name)) in [(ANN, "Ann"), (BOB, "Bob"), (CAT, "Cat")].into_iter().enumerate() {
+            g.join(who, name).unwrap();
+            g.move_person(who, oru_pose(n as f64));
+        }
+        (0..40).for_each(|_| g.step(|_, _| Control::None));
+        g
+    };
+    drop(back(&disk, now));
+    now += 20 * 60;
+    let mut g = back(&disk, now);
+    assert_eq!(bench(&mut g, BOB).level, 1);
+    let mut d = Dice(seed, 0);
+    let mut last: Vec<(AccountId, TxId, MakeAsk)> = vec![];
+    let mut told = vec![];
+    let mut had: Vec<i64> = GOODS.iter().map(|x| everywhere(&g, x)).collect();
+    for turn in 0..turns {
+        let who = d.of(&[ANN, BOB, BOB, CAT]);
+        let id = TxId(derive_id("crowd", &[seed, turn as u128]));
+        let bases = g.making().unwrap().homes().unwrap().bases();
+        let (base, b) = bases.bases().next().unwrap();
+        // The first two keep the workshop going.
+        let mut modules: Vec<u32> = b.modules.keys().copied().filter(|m| *m > 2).collect();
+        modules.push(99);
+        let racked = racked(&g, base);
+        let mut crates: Vec<ItemId> = g.jobs().ledger().items().filter(|(i, h)| h.owner == who && g.jobs().contents(*i).is_some()).map(|(i, _)| i).collect();
+        crates.sort_unstable();
+        let things: Vec<ItemId> = crates.iter().chain(&racked).copied().chain([ItemId(5)]).collect();
+        let mut orders: Vec<u64> = g.making().unwrap().crafts().orders().map(|(i, _)| i).collect();
+        orders.sort_unstable();
+        orders.push(5);
+        let a = match d.roll(19) {
+            0..=4 => {
+                let kind = d.of(&["tent", "living", "store", "wind_tower", "generator", "sun_field"]);
+                put(kind, 1 + d.roll(13) as i32, 6 + d.roll(8) as i32, d.roll(4) as u8)
+            }
+            5 => MakeAsk::Upgrade { id: d.of(&modules) },
+            6 => MakeAsk::CancelBuild { id: d.of(&modules) },
+            7 => MakeAsk::TakeDown { id: d.of(&modules) },
+            8 => MakeAsk::Switch { id: d.of(&modules), on: d.roll(2) == 0 },
+            9 | 10 => MakeAsk::Pack { crate_of: d.of(&["copper_wire", "resin", "suit_cloth"]).into(), aboard: false },
+            11 | 12 if !crates.is_empty() => MakeAsk::Bring { items: vec![d.of(&crates)] },
+            13 if !crates.is_empty() => MakeAsk::Rack { item: d.of(&crates) },
+            13 => MakeAsk::Rack { item: d.of(&things) },
+            14 if !racked.is_empty() => MakeAsk::Unrack { item: d.of(&racked) },
+            14 => MakeAsk::Unrack { item: d.of(&things) },
+            15 => MakeAsk::Stop { order: d.of(&orders) },
+            16 => MakeAsk::Collect { order: d.of(&orders) },
+            _ => MakeAsk::Make { design: d.of(&["gun.ostrell_p9", "part.muzzle_hider"]).into() },
+        };
+        // Some of it is asked for again, late, after others have changed things.
+        let (who, id, a) = if !last.is_empty() && d.roll(5) == 0 { d.of(&last) } else { (who, id, a) };
+        let what = format!("seed {seed}, turn {turn}, {who:?} {a:?}");
+        g.save();
+        // The disk gives out in the middle, and the server is started again.
+        let falls = d.roll(9) == 0;
+        if falls {
+            disk.fail_after(d.roll(3) as u64, d.of(&[Fault::BeforeCommit, Fault::AfterCommit, Fault::LostReply]));
+        }
+        let got = g.request(who, id, Action::Make(a.clone()));
+        told.push(format!("{who:?} {a:?} {got:?}"));
+        // Goods are spent for nothing only by stopping or taking down what has begun.
+        let wastes = matches!(a, MakeAsk::CancelBuild { .. } | MakeAsk::TakeDown { .. } | MakeAsk::Stop { .. } | MakeAsk::Collect { .. });
+        last.push((who, id, a));
+        let is: Vec<i64>;
+        if falls {
+            disk.restart();
+            drop(g);
+            now += d.roll(4) as u64 * 60;
+            g = back(&disk, now);
+            is = GOODS.iter().map(|x| everywhere(&g, x)).collect();
+        } else {
+            is = GOODS.iter().map(|x| everywhere(&g, x)).collect();
+            (0..d.roll(3)).for_each(|_| g.step(|_, _| Control::None));
+        }
+        g.take_out();
+        let tail = told[told.len().saturating_sub(12)..].join("\n  ");
+        for (k, good) in GOODS.iter().enumerate() {
+            assert!(is[k] <= had[k] && (wastes || is[k] == had[k]), "{what}: {good} went from {} to {}\n  {tail}", had[k], is[k]);
+        }
+        had = is;
+        sound(&g, &format!("{what}\n  {tail}"));
+        // Time passes, a few minutes or an hour, and what was ordered gets built.
+        if turn % 12 == 11 {
+            g.save();
+            drop(g);
+            now += 60 * d.of(&[3, 20, 90]);
+            g = back(&disk, now);
+            sound(&g, &format!("{what}, some time later"));
+            had = GOODS.iter().map(|x| everywhere(&g, x)).collect();
+        }
+    }
+    told.iter().filter(|t| t.ends_with("Ok(())")).count()
+}
+
+#[test]
+fn a_crowd_at_one_base_never_loses_or_doubles_anything() {
+    // CROWD=200 plays many more, by hand.
+    let seeds = std::env::var("CROWD").ok().and_then(|n| n.parse().ok()).unwrap_or(4);
+    let done: usize = (0..seeds).map(|seed| crowd(seed, 100)).sum();
+    assert!(done as u128 > seeds * 25, "nearly everything was refused: {done} went through");
+}
+
+/// Bob, a helper, turns some of Ann's ore into plate and is then shown the door.
+#[test]
+fn what_a_guest_left_on_the_bench_is_not_lost_with_them() {
+    let disk = MemoryStorage::new();
+    let mut now = START;
+    let mut l = Ledger::open(disk.clone()).unwrap();
+    tl_craft::Crafts::open(&mut l, tl_craft::Rules::standard()).unwrap().teach(&mut l, tx("teach"), BOB, "part.muzzle_hider", 100).unwrap();
+    drop(l);
+    let mut g = shared(&disk);
+    let homes = g.making().unwrap().homes().unwrap().bases();
+    let store = homes.holder(homes.bases().next().unwrap().0).unwrap();
+    ask(&mut g, ANN, "shop", put("workshop", 1, 1, 0)).unwrap();
+    ask(&mut g, ANN, "power", put("generator", 5, 1, 0)).unwrap();
+    ask(&mut g, ANN, "store", put("tent", 9, 1, 0)).unwrap();
+    let stand = |g: &mut G| {
+        g.move_person(ANN, oru_pose(0.0));
+        g.move_person(BOB, oru_pose(2.0));
+    };
+    for _ in 0..2 {
+        g = later(g, &disk, &mut now, 240);
+        stand(&mut g);
+    }
+    for (good, kg) in [("scrap", 200), ("fine_steel", 20)] {
+        g.give(tx(&format!("inside {good}")), &Entry::transfer(Holder::wallet(MINT), store.clone(), Asset::Bulk(good.into()), kg));
+    }
+    ask(&mut g, BOB, "wire", MakeAsk::Refine { process: "copper_wire".into(), batches: 4 }).unwrap();
+    for name in ["a part", "another"] {
+        ask(&mut g, BOB, name, MakeAsk::Make { design: "part.muzzle_hider".into() }).unwrap();
+    }
+    let guest = base(&mut g, ANN).guests[0].id;
+    ask(&mut g, ANN, "out", MakeAsk::Dismiss { guest }).unwrap();
+    g = later(g, &disk, &mut now, 60);
+    stand(&mut g);
+    let wire = |g: &mut G| {
+        let b = base(g, ANN);
+        kg(&b.goods, "copper_wire") + kg(&b.yard, "copper_wire")
+    };
+    let had = wire(&mut g);
+    let all: Vec<(u64, bool)> = g.making().unwrap().crafts().orders().map(|(id, o)| (id, matches!(o.work, tl_craft::Work::Goods { .. }))).collect();
+    let order = all.iter().find(|o| o.1).unwrap().0;
+    let parts: Vec<u64> = all.iter().filter(|o| !o.1).map(|o| o.0).collect();
+    assert_eq!(ask(&mut g, BOB, "mine", MakeAsk::Collect { order }), Err(Refusal::TooFar));
+    let shown = bench(&mut g, ANN).orders;
+    assert!(shown.iter().any(|o| o.id == order), "{shown:?}");
+    ask(&mut g, ANN, "ours", MakeAsk::Collect { order }).unwrap();
+    ask(&mut g, ANN, "ours", MakeAsk::Collect { order }).unwrap();
+    assert_eq!(wire(&mut g), had + 88);
+
+    // The parts are his. They are not for her to take, and wait for him at any port.
+    assert_eq!(ask(&mut g, ANN, "not hers", MakeAsk::Collect { order: parts[0] }), Err(Refusal::Gone));
+    g.move_person(BOB, hangar());
+    ask(&mut g, BOB, "his", MakeAsk::Collect { order: parts[0] }).unwrap();
+    assert_eq!(bench(&mut g, BOB).orders.len(), 1);
+    // So does the other, once there is no base at all.
+    ask(&mut g, ANN, "leave", MakeAsk::Abandon).unwrap();
+    for _ in 0..2 {
+        ask(&mut g, BOB, "his too", MakeAsk::Collect { order: parts[1] }).unwrap();
+    }
+    assert_eq!(bench(&mut g, BOB).things.len(), 2);
+}
+
+/// She lands on ground that is only marked out, and then the drones finish building there.
+#[test]
+fn a_ship_that_lands_on_a_building_site_is_not_built_into() {
+    let disk = MemoryStorage::new();
+    let mut now = START;
+    let mut g = shared(&disk);
+    ask(&mut g, ANN, "hall", put("living", 8, 8, 0)).unwrap();
+    let ship = g.jobs().player(ANN).unwrap().first_ship;
+    let mut pose = at_base(&g, DVec3::new(2.5, 3.0, 7.5));
+    pose.pos += pose.up() * 1.0;
+    let s = g.ship_mut(ship).unwrap();
+    (s.pose, s.vel, s.visible.mode, s.visible.gear) = (pose, Default::default(), tl_core::ship::FlightMode::Air, 1.0);
+    (0..600).for_each(|_| g.step(|_, _| Control::None));
+    let landed = g.ship(ship).unwrap().1.pose.pos;
+    assert!(g.ship(ship).unwrap().1.on_ground());
+    g = later(g, &disk, &mut now, 300);
+    assert_eq!(base(&mut g, ANN).modules[0].level, 1);
+    (0..300).for_each(|_| g.step(|_, _| Control::None));
+    // The roof is under her now, not through her, and she can leave.
+    let s = g.ship(ship).unwrap().1;
+    assert!(s.pose.pos.length() - landed.length() > 3.0 && s.vel.linear.length() < 0.1);
+    let was = s.pose.pos.length();
+    let there = g.ship(ship).unwrap().0;
+    g.move_person(ANN, Pose { frame: FrameId::Interior(there), pos: DVec3::new(0.0, 1.15, -16.5), rot: DQuat::IDENTITY });
+    g.request(ANN, tx("sit"), Action::Interact { target: there, point: "seat_pilot".into() }).unwrap();
+    let up = PilotInput { translate: DVec3::Y, lift_engines: true, mode: tl_core::ship::FlightMode::Air, gear_down: true, ..Default::default() };
+    (0..300).for_each(|_| g.step(|_, _| Control::Pilot(up)));
+    assert!(g.ship(ship).unwrap().1.pose.pos.length() > was + 5.0);
 }

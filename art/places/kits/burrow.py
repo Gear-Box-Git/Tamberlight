@@ -18,6 +18,7 @@ import math
 import numpy as np
 
 from ..kit.borrow import crate as cargo_crate
+from ..kit.fewer import fewer
 from ..kit.mesh import I3, SERIF, Mesh, _rgb, align_y, catenary, rx, ry, rz, smooth_path
 from ..kit.place import Kit
 from ..kit.screens import page
@@ -2249,3 +2250,11 @@ grow_light(KIT.add("bw_grow_light_blue", Mesh(), 120), "lamp_cool", "white_panel
 for _m in KIT.pieces.values():
     b.grain(_m)
 THRIFT.__exit__()
+
+
+# Furniture and goods go in a file of their own, so that a tunnel does not bring a kitchen with it.
+fewer(KIT, 510)
+GOODS = Kit("burrow_goods")
+_all = list(KIT.pieces)
+for _n in _all[_all.index("bw_table_4"):]:
+    GOODS.pieces[_n], GOODS.far[_n], GOODS.how[_n] = KIT.pieces.pop(_n), KIT.far.pop(_n), KIT.how.pop(_n, {})

@@ -28,7 +28,7 @@ def dish_y(r):
 
 @pb.thrift(0.0012, 0.0035)
 def build():
-    p = Place("burrow_listener", [STATION, BURROW])
+    p = Place("burrow_listener", [STATION, BURROW, B.GOODS])
 
     def f(q):
         r = np.hypot(q[..., 0] - MID[0], q[..., 2] - MID[2])

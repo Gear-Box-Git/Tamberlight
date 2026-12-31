@@ -105,7 +105,7 @@ def ramparts(p, g):
         for i in range(12):
             d.beam("yellow" if i % 2 else "black", (*e[i], z * 1.3), (*e[i + 1], z * 1.3), 0.3, 0.03 + 0.012 * (i % 2), bevel=0)
     d.collide((2 * GATE, 3.45, 0.66), (0, 1.72, 0))
-    p.moving("bay_gate", "bay", d, (0, 0, -A + 2.6), (2 * GATE + 0.3, 0, 0), 6.0, radius=4.0, use_at=(3.4, 0, -A + 6.2))
+    p.moving("bay_gate", "bay", d, (0, 0, -A + 2.6), (2 * GATE + 0.3, 0, 0), 6.0, radius=5.5, use_at=(3.4, 0, -A + 6.2))
 
 
 def keep(p, g):

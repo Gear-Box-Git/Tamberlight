@@ -2,6 +2,7 @@ extends UiTest
 ## Every screen, in every state we can think of, at every window shape and text size.
 
 const Fight := preload("res://ui/tests/test_combat.gd")
+const Shot := preload("res://gear/dev/locker_shot.gd")
 const Bases := preload("res://bases/tests/demo.gd")
 
 const SIZES: Array[Vector2i] = [Vector2i(1440, 810), Vector2i(1024, 768), Vector2i(1280, 1024), Vector2i(1920, 1200), Vector2i(2560, 1080), Vector2i(3840, 1080)]
@@ -289,14 +290,15 @@ static func shelf(name: String, price: int) -> Dictionary:
 	for k: Array in [["gun", "gun_a"], ["part", "sight_a"], ["ammo", "rounds_a"], ["thrown", "thrown_a"], ["blade", "blade_a"], ["care", "dressing"],
 			["armour", "armour_a_helmet"], ["armour", "armour_a_chest"], ["armour", "armour_a_arms"], ["armour", "armour_a_legs"], ["armour", "armour_a_boots"],
 			["armour", "armour_a_pack"], ["armour", "armour_a_pressure"], ["armour", "armour_a_skin"]]:
-		rows.append({"id": k[1], "kind": k[0], "name": name, "line": name + " · 4.2 kg · Harrow", "price": price})
-	return {"target": 1, "point": "", "rows": rows, "stored": ["sight_a", "thrown_a", "armour_a_helmet"]}
+		rows.append({"id": k[1], "kind": k[0], "name": name, "line": name + " · 4.2 kg · Harrow", "price": price, "left": [null, 0, 12][rows.size() % 3]})
+	return {"target": 1, "point": "", "rows": rows, "stored": [{"id": "sight_a", "sides": null, "parts": []}, {"id": "thrown_a", "sides": null, "parts": []},
+		{"id": "armour_a_helmet", "sides": [0.2, 0.9, 1.0, 0.5], "parts": []}]}
 
 
 static func kit(name: String) -> Dictionary:
 	var gun := {"name": name, "loaded": 30, "capacity": 30, "spare": 1200, "mode": 0}
 	return {"guns": [gun, gun], "in_hand": 0, "worn": [{"name": name, "sides": [0.2, 0.9]}, {"name": name, "sides": [1.0, 0.9]}],
-		"blade": "blade_a", "thrown": [["thrown_a", 3]], "dressings": 4, "weight_kg": 32.0, "limit_kg": 30.0}
+		"blade": "blade_a", "thrown": [["thrown_a", 3]], "dressings": 4, "supplies": 2, "weight_kg": 32.0, "limit_kg": 30.0}
 
 
 func test_shelf_everywhere() -> void:
@@ -330,3 +332,58 @@ func test_test_menu_everywhere() -> void:
 		return ["Try this", "Ships", "Repairs and supplies", "Time of day"].map(func(p: String) -> Array: return [p, func() -> void:
 			s.open_page(p)
 			s.first_focus()]))
+
+
+func test_stories_everywhere() -> void:
+	_setup()
+	await _sweep("Stories", UiStoriesScreen.new, func(s: UiStoriesScreen, f: String) -> Array:
+		if f != "no facts":
+			s.state.take({"story": _tales(f == "extreme")})
+		return UiStoriesScreen.GROUPS.map(func(g: Array) -> Array: return [g[1], func() -> void:
+			s._pick_group(g[0])
+			s.first_focus()]))
+	await _sweep("Talk", UiTalkScreen.new, func(s: UiTalkScreen, f: String) -> Array:
+		if f == "no facts":
+			return [["", s.first_focus]]
+		var long := f == "extreme"
+		s.state.take({"story": _tales(long)})
+		var says := {"who": LONG if long else "Vex", "text": UiDemo.stories()["stories"][0]["summary"].repeat(5 if long else 1)}
+		return [["speaking", func() -> void:
+				s.lines = [says, says]
+				s.at = 0
+				s._redraw()],
+			["asking", func() -> void:
+				s.lines = [says]
+				s.at = 0
+				s.why = UiWords.refusal("NotEnoughMoney")
+				s._redraw()],
+			["offering", func() -> void:
+				s.hear({"type": "StoryTalk", "who": "Vex", "lines": [], "offer": {"id": "x", "title": "Second Place", "summary": says["text"], "begun": false}})
+				s.offer = null]])
+
+
+## The longest a writer could make them.
+static func _tales(long: bool) -> Dictionary:
+	var out := UiDemo.stories()
+	if long:
+		for s: Dictionary in out["stories"]:
+			for k: String in ["title", "starts_with", "chapter", "objective", "way", "summary"]:
+				s[k] = LONG + ", " + str(s[k]).repeat(3)
+			if s["ask"] != null:
+				for o: Dictionary in s["ask"]["options"]:
+					o["text"] = str(o["text"]).repeat(3)
+	return out
+
+
+func test_gear_everywhere() -> void:
+	_setup()
+	for made: GDScript in [SuitLockerScreen, WorkbenchScreen]:
+		await _sweep(made.get_global_name(), made.new, func(s: GearScreen, f: String) -> Array:
+			if f != "no facts":
+				Shot.fill(s)
+			var slots := [""] if f == "no facts" else (["", "chest", "skin"] if s is SuitLockerScreen else ["", "sight"])
+			return slots.map(func(p: String) -> Array: return [p, s.open_slot.bind(p)]))
+	for gun: String in ["", "ostrell_p9"]:
+		RangeScreen.trying = {} if gun == "" else {"id": gun, "parts": [], "seed": 3}
+		await _sweep("Range " + gun, RangeScreen.new, _plain)
+	RangeScreen.trying = {}

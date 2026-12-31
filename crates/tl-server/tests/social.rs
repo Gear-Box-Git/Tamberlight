@@ -526,3 +526,243 @@ fn a_job_pays_everyone_in_the_party_who_is_here() {
     assert!(gift.paid_by_mint);
     assert_eq!(sign(&mut p, "first_delivery"), [(ANN, 1)], "one-off pay is not shared");
 }
+
+// Mentors
+
+const MINUTE: u64 = 60;
+
+/// Ten seconds of the clock go by with every second of the game, so that a lesson does not take all day.
+fn wait(p: &mut Play, now: &mut u64, seconds: u64) {
+    for _ in 0..seconds / 10 {
+        *now += 10;
+        p.game.set_now(*now);
+        p.run(30);
+    }
+}
+
+/// Ann knows the game and teaches, Bob asked for a mentor, and she sits beside him in his ship.
+fn lesson(disk: &MemoryStorage) -> Play {
+    let mut p = settled_ann(disk);
+    p.ask(BOB, SocialAsk::AskMentor(true)).unwrap();
+    assert!(p.circles[&BOB].lessons.asking && p.circles[&ANN].lessons.waiting.is_empty(), "nobody teaches yet");
+    assert_eq!(p.ask(CAT, SocialAsk::Teach(true)), Err(Refusal::NotAllowed), "Cat is new herself");
+    assert_eq!(p.ask(ANN, SocialAsk::AskMentor(true)), Err(Refusal::NotAllowed), "Ann is not");
+    p.ask(ANN, SocialAsk::Teach(true)).unwrap();
+    assert_eq!(p.circles[&ANN].lessons.waiting.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Bob"]);
+    assert!(p.circles[&CAT].lessons.waiting.is_empty());
+    sit_beside(&mut p, ANN, BOB);
+    p.run(60);
+    p
+}
+
+fn sit_beside(p: &mut Play, guest: AccountId, owner: AccountId) {
+    let ship = p.ship(owner).1;
+    let cabin = tl_sim::cabin::cabin("tern").unwrap();
+    let seat = cabin.seats.iter().find(|s| s.name != PILOT).unwrap();
+    p.game.move_person(guest, Pose { frame: FrameId::Interior(ship), pos: seat.pos, rot: DQuat::IDENTITY });
+    p.game.request(guest, TxId(rand::random()), Action::Interact { target: ship, point: seat.name.clone() }).unwrap();
+}
+
+fn lessons(p: &Play, who: AccountId) -> Vec<LessonNews> {
+    p.log.iter().filter(|l| l.0 == who).filter_map(|l| if let GameEvent::Social(SocialNews::Lesson(n)) = &l.1 { Some(n.clone()) } else { None }).collect()
+}
+
+#[test]
+fn a_lesson_begins_in_the_spare_seat_and_earns_a_look_after_twenty_minutes() {
+    let disk = MemoryStorage::new();
+    let (mut p, mut now) = (lesson(&disk), 1_000);
+    assert_eq!(lessons(&p, ANN), [LessonNews::Began { with: "Bob".into(), teaching: true, minutes: 20 }]);
+    assert_eq!(lessons(&p, BOB), [LessonNews::Began { with: "Ann".into(), teaching: false, minutes: 20 }]);
+    let card = p.circles[&BOB].lessons.now.clone().unwrap();
+    assert_eq!((card.with.name.as_str(), card.teaching, card.counts), ("Ann", false, false));
+    assert!(p.circles[&ANN].lessons.waiting.is_empty() && !p.circles[&BOB].lessons.asking);
+    let ann = p.who(ANN);
+    assert_eq!(p.ask(BOB, SocialAsk::Rate { who: ann, stars: 5 }), Err(Refusal::NotAllowed), "not before it was a lesson");
+    wait(&mut p, &mut now, 20 * MINUTE + 10);
+    assert!(p.circles[&ANN].lessons.now.as_ref().unwrap().counts);
+    p.ask(BOB, SocialAsk::EndLesson).unwrap();
+    p.run(30);
+    assert!(lessons(&p, ANN).ends_with(&[LessonNews::Counts { with: "Bob".into(), teaching: true }, LessonNews::Earned { look: "patch_first_lesson".into() }, LessonNews::Over { with: "Bob".into(), teaching: true, counted: true }]), "{:?}", lessons(&p, ANN));
+    let mine = &p.circles[&ANN].lessons;
+    assert_eq!((mine.students, mine.looks.as_slice(), mine.now.is_none(), mine.stars), (1, &["patch_first_lesson".to_string()][..], true, None));
+    p.ask(BOB, SocialAsk::Rate { who: ann, stars: 5 }).unwrap();
+    assert_eq!(p.circles[&BOB].lessons.mentors.iter().map(|m| (m.name.as_str(), m.stars)).collect::<Vec<_>>(), [("Ann", Some(5))]);
+    assert_eq!(p.circles[&ANN].lessons.stars, None, "one rating stays private");
+
+    // She puts it on, and Bob sees it. He cannot wear one himself.
+    let patch = |on| SocialAsk::WearLook { look: "patch_first_lesson".into(), on };
+    assert_eq!(p.ask(BOB, patch(true)), Err(Refusal::NotAllowed));
+    let body = p.log.iter().find_map(|l| if let GameEvent::Seated { who, .. } = &l.1 { Some(*who) } else { None }).unwrap();
+    let seen = |p: &Play, by| {
+        let all = p.log.iter().filter(|l| l.0 == by).filter_map(|l| if let GameEvent::Social(SocialNews::Wears { who, looks }) = &l.1 { Some((*who, looks.clone())) } else { None });
+        all.collect::<Vec<_>>()
+    };
+    assert!(seen(&p, BOB).is_empty());
+    p.ask(ANN, patch(true)).unwrap();
+    p.run(2);
+    let on = (body, vec!["patch_first_lesson".to_string()]);
+    assert_eq!((seen(&p, BOB), seen(&p, ANN)), (vec![on.clone()], vec![on.clone()]));
+    assert_eq!(p.circles[&ANN].lessons.wears, on.1);
+
+    // Whoever comes to see her later hears it too, and after a restart it is still on.
+    p.game.save();
+    drop(p);
+    let mut p = three(&disk);
+    p.run(30);
+    let hers = seen(&p, ANN);
+    let body = hers.last().unwrap().0;
+    assert_eq!((hers, seen(&p, BOB)), (vec![(body, on.1.clone())], vec![(body, on.1)]));
+    p.ask(ANN, patch(false)).unwrap();
+    p.run(2);
+    assert_eq!(seen(&p, BOB).last(), Some(&(body, vec![])));
+}
+
+#[test]
+fn a_lesson_ends_when_the_two_part_and_that_time_does_not_count() {
+    let disk = MemoryStorage::new();
+    let (mut p, mut now) = (lesson(&disk), 1_000);
+    wait(&mut p, &mut now, 19 * MINUTE);
+    // Ann goes home. Two minutes later it is over, a little short of twenty.
+    let far = Pose { frame: FrameId::Body(tl_world::body::VANTRY), pos: DVec3::new(0.0, 900.0, 0.0), rot: DQuat::IDENTITY };
+    p.game.move_person(ANN, far);
+    wait(&mut p, &mut now, MINUTE);
+    assert!(p.circles[&BOB].lessons.now.is_some(), "she may come back");
+    wait(&mut p, &mut now, 2 * MINUTE);
+    assert_eq!(lessons(&p, BOB).last(), Some(&LessonNews::Over { with: "Ann".into(), teaching: false, counted: false }));
+    assert!(p.circles[&ANN].lessons.looks.is_empty());
+}
+
+#[test]
+fn a_server_that_stopped_forgets_the_time() {
+    let disk = MemoryStorage::new();
+    let (mut p, mut now) = (lesson(&disk), 1_000);
+    wait(&mut p, &mut now, 15 * MINUTE);
+    p.game.save();
+    drop(p);
+    // Both are still in their seats, so it begins afresh.
+    let (mut p, mut now) = (three(&disk), 5_000);
+    p.game.set_now(now);
+    p.run(30);
+    assert_eq!(lessons(&p, ANN), [LessonNews::Began { with: "Bob".into(), teaching: true, minutes: 20 }]);
+    wait(&mut p, &mut now, 10 * MINUTE);
+    p.ask(BOB, SocialAsk::EndLesson).unwrap();
+    assert_eq!(lessons(&p, BOB).last(), Some(&LessonNews::Over { with: "Ann".into(), teaching: false, counted: false }));
+}
+
+#[test]
+fn a_mentor_takes_no_money_from_a_student_but_may_give() {
+    let disk = MemoryStorage::new();
+    let mut p = settled_ann(&disk);
+    p.game.market = Some(tl_market::MarketSpec::standard());
+    p.game.turn_on(Preview::Trade).unwrap();
+    p.ask(BOB, SocialAsk::AskMentor(true)).unwrap();
+    p.ask(ANN, SocialAsk::Teach(true)).unwrap();
+    let (ann, bob) = (p.body(ANN, "Ann"), p.body(BOB, "Bob"));
+    sit_beside(&mut p, ANN, BOB);
+    p.run(60);
+    let beside = p.game.where_is(BOB).unwrap();
+    p.game.move_person(ANN, Pose { pos: beside.pos + DVec3::Z, ..beside });
+    let mut pay = |from, to, amount| p.game.request(from, TxId(rand::random()), Action::Deal(tl_core::deal::DealAsk::Pay { to, amount }));
+    assert_eq!(pay(BOB, ann, 5), Err(Refusal::NotAllowed));
+    assert_eq!(pay(ANN, bob, 5), Ok(()));
+    // Also after the lesson, for a week.
+    p.ask(ANN, SocialAsk::EndLesson).unwrap();
+    assert_eq!(p.game.request(BOB, TxId(3), Action::Deal(tl_core::deal::DealAsk::Pay { to: ann, amount: 5 })), Err(Refusal::NotAllowed));
+    p.game.set_now(1_000 + 9 * 86_400);
+    assert_eq!(p.game.request(BOB, TxId(4), Action::Deal(tl_core::deal::DealAsk::Pay { to: ann, amount: 5 })), Ok(()));
+}
+
+/// Coming back every two minutes for a moment is no lesson.
+#[test]
+fn only_the_time_near_each_other_counts() {
+    let disk = MemoryStorage::new();
+    let (mut p, mut now) = (lesson(&disk), 1_000);
+    let seat = p.game.where_is(ANN).unwrap();
+    let far = Pose { frame: FrameId::Body(tl_world::body::VANTRY), pos: DVec3::new(0.0, 900.0, 0.0), rot: DQuat::IDENTITY };
+    for _ in 0..16 {
+        p.game.move_person(ANN, far);
+        wait(&mut p, &mut now, 100);
+        p.game.move_person(ANN, seat);
+        wait(&mut p, &mut now, 10);
+    }
+    let card = p.circles[&BOB].lessons.now.clone().expect("never two minutes apart");
+    assert!(!card.counts, "half an hour on the clock, three minutes together");
+}
+
+#[test]
+fn no_lesson_while_one_still_owes_the_other_for_work() {
+    let disk = MemoryStorage::new();
+    let mut p = settled_ann(&disk);
+    p.party(ANN, BOB, "Bob");
+    p.game.offer_all_work(true);
+    let offer = p.game.jobs().offers(ANN).into_iter().find(|o| o.def == "courier_cake_for_pim").unwrap().id;
+    p.game.request(ANN, TxId(rand::random()), Action::AcceptJob { offer }).unwrap();
+    let job = p.game.jobs().jobs_of(BOB).next().expect("Bob shares it").id;
+    p.ask(BOB, SocialAsk::AskMentor(true)).unwrap();
+    p.ask(ANN, SocialAsk::Teach(true)).unwrap();
+    sit_beside(&mut p, ANN, BOB);
+    p.run(150);
+    assert_eq!(lessons(&p, ANN), [LessonNews::NotYet { with: "Bob".into(), teaching: true }], "said once");
+    p.game.request(ANN, TxId(rand::random()), Action::AbandonJob { job }).unwrap();
+    p.run(60);
+    assert!(matches!(lessons(&p, BOB).last(), Some(LessonNews::Began { .. })));
+}
+
+#[test]
+fn a_mentor_does_not_search_the_pack_of_a_student() {
+    let disk = MemoryStorage::new();
+    let floor = tl_sim::scene()[0].out(DVec3::new(-15.0, 0.02, 5.0), DQuat::IDENTITY);
+    let pack = serde_json::json!({ "owner": BOB, "name": "Bob", "pose": floor, "since": 1_000, "pack": { "pouch": { "belt": [], "pack": [], "loose": [] }, "thrown": {}, "dressings": 2 } });
+    let mut l = Ledger::open(disk.clone()).unwrap();
+    l.commit(Batch { tx: TxId(5), entries: vec![], records: vec![RecordChange::put("remains", "x", serde_json::to_vec(&pack).unwrap())] }).unwrap();
+    drop(l);
+    let mut p = lesson(&disk);
+    p.game.turn_on(Preview::Fight).unwrap();
+    for (who, name) in ALL {
+        p.game.join(who, name).unwrap();
+    }
+    p.run(5);
+    let id = p.game.fighting().unwrap().others().find(|o| matches!(o.1, EntityKind::Pack { .. })).expect("a pack").0;
+    let search = |p: &mut Play, who| p.game.request(who, TxId(rand::random()), Action::Fight(tl_core::fight::FightAction::Search { who: id }));
+    p.game.request(ANN, TxId(6), Action::LeaveSeat).unwrap();
+    for who in [ANN, CAT] {
+        p.game.request(who, TxId(rand::random()), Action::LeaveSeat).ok();
+        p.game.move_person(who, floor);
+    }
+    p.run(2);
+    assert_eq!(search(&mut p, ANN), Err(Refusal::NotAllowed));
+    assert_eq!(search(&mut p, CAT), Ok(()));
+}
+
+/// Bob presses a pump beside Ann's ship, and the button for repairs in it.
+#[test]
+fn a_student_does_not_pay_for_the_ship_of_their_mentor() {
+    let disk = MemoryStorage::new();
+    let mut p = lesson(&disk);
+    p.party(ANN, BOB, "Bob");
+    p.ask(ANN, SocialAsk::Lend(true)).unwrap();
+    p.game.turn_on(Preview::Combat).unwrap();
+    let (ship, item) = (p.ship(ANN).1, p.ship(ANN).0);
+    p.game.request(BOB, TxId(rand::random()), Action::LeaveSeat).unwrap();
+    p.game.move_person(BOB, Pose { frame: FrameId::Interior(ship), pos: DVec3::new(0.0, 0.3, -11.0), rot: DQuat::IDENTITY });
+    let repair = |p: &mut Play| p.game.request(BOB, TxId(rand::random()), Action::Combat(tl_combat::encode(&tl_combat::Ask::Repair)));
+    assert_eq!(repair(&mut p), Err(Refusal::NotAllowed));
+
+    let hangar = tl_sim::scene().iter().find(|b| b.name == "corrin_hangar").unwrap();
+    let desk = hangar.place.point("term_ship").unwrap().at;
+    let out = |x: DVec3| Pose { frame: hangar.pose.frame, pos: hangar.pose.pos + hangar.pose.rot * x, rot: hangar.pose.rot };
+    p.game.move_person(BOB, out(desk + DVec3::Y * 0.02));
+    // Only Ann's ship is near.
+    let bobs = p.ship(BOB).0;
+    p.game.ship_mut(bobs).unwrap().pose.pos += DVec3::Y * 5_000.0;
+    let here = out(desk + DVec3::Z * 10.0).pos;
+    let s = p.game.ship_mut(item).unwrap();
+    (s.pose.pos, s.fuel) = (here, s.fuel / 2.0);
+    let target = p.game.building_named("corrin_hangar").unwrap();
+    let fill = |p: &mut Play| p.game.request(BOB, TxId(rand::random()), Action::Interact { target, point: "term_ship".into() });
+    assert_eq!(fill(&mut p), Err(Refusal::TooFar), "as if it were not there");
+    p.game.set_now(1_000 + 9 * 86_400);
+    p.ask(BOB, SocialAsk::EndLesson).unwrap();
+    p.game.set_now(1_000 + 18 * 86_400);
+    assert_eq!(fill(&mut p), Ok(()), "between friends it is fine");
+}

@@ -33,11 +33,16 @@ const LIMBS: Array[String] = ["head", "chest", "left_arm", "right_arm", "left_le
 
 signal ended(reason: String)
 signal company_changed() ## what we know of our company is out of date
+signal told(news: Dictionary) ## a story's people speak, or it ends. Whoever hears it calls `pass_on` if it has no better use for it
 signal answered(refusal: String) ## to any request; empty when the server agreed
 
 var _leaving: Variant = null # whether the clearance we hold is to leave, once we know
 var _opening := 0 # when the hangar door began to open for us, in ms, or 0
 var spot := Vector3.INF ## where our body is, in whatever it stands in
+var _knocked := {} ## crates damaged in the last second: id to what is left
+var _knocked_for := 0.0
+var _lines: Array = [] # what people in a story still have to say, one after another
+var _line_left := 0.0 # seconds until the next of them
 var _courses := {} ## courses asked for and not answered yet: request number to how
 var _ended_jobs := {} ## jobs that were paid or given up, so their going needs no words
 var _trips_due := 0 # when to ask again how far every place is, in ms
@@ -56,8 +61,22 @@ func attach(g: Object) -> void:
 			g.connect(pair[0], pair[1])
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
 	pull()
+	_speak(dt)
+	_tell_of_crates(dt)
+
+
+## A crash hurts a whole hold in a moment, so its crates are counted and told of together.
+func _tell_of_crates(dt: float) -> void:
+	_knocked_for += dt
+	if _knocked.is_empty() or _knocked_for < 1.0:
+		return
+	var worst: float = _knocked.values().min()
+	var left := UiWords.percent(worst)
+	state.notice.emit("A crate is damaged, %s left" % left if _knocked.size() == 1 else "%d crates are damaged, the worst has %s left" % [_knocked.size(), left],
+		"danger" if worst < 0.5 else "attention")
+	_knocked.clear()
 
 
 func pull() -> void:
@@ -70,7 +89,10 @@ func pull() -> void:
 					return
 				state.take({"retrying": false})
 				state.notice.emit("Connected again", "good")
-			state.take(translate(d))
+			var now := translate(d)
+			if now.get("context") == "foot":
+				now.erase("markers") # boot.gd adds its own to these
+			state.take(now)
 
 
 ## How long and how much fuel to every place. Working it out takes a moment, so only for a map on screen.
@@ -86,6 +108,36 @@ func look_up_trips() -> void:
 			if wick != null:
 				found[id]["wick"] = wick
 	state.take({"places": found})
+
+
+## One line at a time, each left long enough to read.
+func _speak(dt: float) -> void:
+	_line_left -= dt
+	if _lines.is_empty() or _line_left > 0.0:
+		return
+	var l: Dictionary = _lines.pop_front()
+	_line_left = UiSpeech.reading_time(l["text"]) * 0.8
+	state.said.emit({"who": l["who"], "text": l["text"], "channel": "Radio", "kind": "speech"})
+
+
+## Everything not said yet, for a conversation that takes it over.
+func take_lines() -> Array:
+	var left := _lines
+	_lines = []
+	return left
+
+
+## Story news as subtitles and notices.
+func pass_on(news: Dictionary) -> void:
+	match news["type"]:
+		"StoryTalk", "StoryHeard":
+			_lines.append_array(news["lines"])
+		"StoryFound":
+			state.notice.emit(news["text"], "good")
+		"StoryAgain":
+			state.notice.emit(news["text"], "attention")
+		"StoryEnded":
+			state.notice.emit("%s is over. Read how it ended under Stories in the menu" % news["title"], "good")
 
 
 func _on_lost() -> void:
@@ -140,6 +192,7 @@ func _on_ended(reason: String) -> void:
 	_why.clear()
 	names.clear()
 	ships.clear()
+	_lines.clear()
 	ended.emit(reason)
 
 
@@ -153,8 +206,8 @@ func translate(d: Dictionary) -> Dictionary:
 			and d["objective"].get("title") == d["jobs"][0].get("title") and d["jobs"][0].get("hint", "") != "":
 		out["objective"] = d["objective"].duplicate()
 		out["objective"]["hint"] = d["jobs"][0]["hint"]
-	# A new player starts with no job, so say where the first one is.
-	if d.get("jobs") is Array and d["jobs"].is_empty() and d.get("objective", {}).is_empty() \
+	# A new player starts with no job, so say where the first one is. Not to someone who went elsewhere.
+	if d.get("here", "corrin") == "corrin" and d.get("jobs") is Array and d["jobs"].is_empty() and d.get("objective", {}).is_empty() \
 			and d.get("offers") is Array and d["offers"].any(func(o: Dictionary) -> bool: return o.get("guide", false)):
 		out["objective"] = {"title": "Find work", "steps": [{"text": "Take a job from the job board", "done": false}],
 			"hint": "It is on the wall by the door of your flat."}
@@ -336,6 +389,8 @@ func request(action: Dictionary, why := {}) -> void:
 		if action.get("type") == "AbandonJob":
 			_ended_jobs[action["job"]] = true
 		var seq: Variant = game.call("request", action)
+		if why.is_empty() and action.get("type") == "HailTower":
+			why = {"NoSpace": UiWords.TOO_BIG[UiWords.TOWER_OF.get(action["station"], "corrin")]}
 		if not why.is_empty():
 			_why[seq] = why
 	else:
@@ -423,8 +478,16 @@ func on_event(e: Variant) -> void:
 			var words := Making.notice(b["value"])
 			if not words.is_empty():
 				state.notice.emit(words[0], words[1])
+		"StoryTalk", "StoryHeard", "StoryFound", "StoryAgain", "StoryEnded":
+			if told.has_connections():
+				told.emit(b)
+			else:
+				pass_on(b)
 		"Asked":
 			state.notice.emit("%s %s. See Friends and party in the menu." % [b["by"], UiWords.ASKED.get(b["what"], "asks you something")], "")
+		"Lesson":
+			var words := UiWords.lesson(b["value"])
+			state.notice.emit(words[0], words[1])
 		"CompanyChanged":
 			company_changed.emit()
 		"Suit":
@@ -445,7 +508,7 @@ func on_event(e: Variant) -> void:
 			if b["amount"] == -LANDING_FINE and state.context == "pilot":
 				state.notice.emit("250 credits taken. That is the tower's fine for landing without asking", "attention")
 				return
-			state.notice.emit("%s credits %s" % [UiWords.number(abs(b["amount"])), "paid to you" if b["amount"] >= 0 else "taken"], "good" if b["amount"] >= 0 else "attention")
+			state.notice.emit("%s credits %s" % [UiWords.number(abs(b["amount"])), "paid to you" if b["amount"] >= 0 else "taken"], "good" if b["amount"] >= 0 else "")
 		"JobChanged":
 			if b["done"]:
 				_ended_jobs[b["job"]] = true
@@ -454,4 +517,6 @@ func on_event(e: Variant) -> void:
 			if b["done"] or not state.jobs.any(func(j: Dictionary) -> bool: return j["id"] == b["job"]):
 				request({"type": "ListJobs"})
 		"CrateDamaged":
-			state.notice.emit("A crate is damaged, %s left" % UiWords.percent(b["condition"]), "danger" if b["condition"] < 0.5 else "attention")
+			if _knocked.is_empty():
+				_knocked_for = 0.0
+			_knocked[b["id"]] = float(b["condition"])

@@ -3,7 +3,7 @@
 
 use glam::{DQuat, DVec3};
 use std::{collections::HashMap, path::Path};
-use tl_combat::{decode, encode, Ask, Report, Tell};
+use tl_combat::{decode_all, encode, Ask, Report, Tell};
 use tl_core::{msg::*, ship::PilotInput, AccountId, EntityId, FrameId, ItemId, Pose, TxId, Velocity};
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
@@ -84,9 +84,9 @@ impl Play {
         }
     }
     fn tells(&self, who: AccountId) -> impl Iterator<Item = Tell> + '_ {
-        self.told.iter().filter(move |(a, _)| *a == who).filter_map(|(_, m)| match m {
-            ToClient::Combat(b) => Some(decode(b).expect("whatever we send can be read")),
-            _ => None,
+        self.told.iter().filter(move |(a, _)| *a == who).flat_map(|(_, m)| match m {
+            ToClient::Combat(b) => decode_all(b).expect("whatever we send can be read"),
+            _ => Vec::new(),
         })
     }
     fn report(&self, who: AccountId) -> Report {
@@ -306,6 +306,20 @@ fn a_wreck_and_a_tow_bring_everybody_home() {
         p.ask(ANN, Action::LeaveSeat).unwrap();
         p.ask(ANN, Action::Interact { target: ship, point: PILOT.into() }).unwrap();
     }
+}
+
+/// The button that a wreck's pilot is shown asks the tower, not the engineer's screen.
+#[test]
+fn a_wreck_towed_by_the_tower_can_fly_again() {
+    let mut p = Play::crewed(&MemoryStorage::new());
+    let (ship, item) = (p.ship(), p.item());
+    p.game.combat_mut().unwrap().systems_mut(ship).unwrap().hull = 0.0;
+    p.run(30);
+    assert_eq!(p.game.ship(item).unwrap().1.hull, 0.0);
+    p.ask(ANN, Action::HailTower { station: tl_world::body::CORRIN }).unwrap();
+    p.run(60);
+    let s = p.game.ship(item).unwrap().1.clone();
+    assert!(s.hull >= 0.4 && !s.faults.engines_dead && s.on_ground(), "{s:?}");
 }
 
 #[test]

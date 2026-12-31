@@ -97,6 +97,7 @@ func _run() -> void:
 	_walls()
 	_flying()
 	_landing()
+	_ships_meet()
 	_thrusters()
 	_levers()
 	await _warnings()
@@ -112,7 +113,7 @@ func _run() -> void:
 	SoundBank._shared = null
 	ok(errors.seen.is_empty(), "no errors: " + "\n".join(errors.seen))
 	print("OK %d checks" % checks if bad == 0 else "%d of %d checks failed" % [bad, checks])
-	await create_timer(0.3).timeout # the mixer lets go of what was playing
+	await Ears.let_go(self)
 	quit(1 if bad > 0 else 0)
 
 
@@ -193,6 +194,36 @@ func _walls() -> void:
 	game.me["pilot"]["translate"] = [0.0, 0.0, 0.0]
 	report(1.0)
 	ok(loop(ShipKnocks, "knock/scrape") == 0.0, "and stops when let go")
+
+
+## Far from any port, going round the sun at 30 km/s.
+func _ships_meet() -> void:
+	const SUN := {"type": "System"}
+	var speed := Vector3(0, 0, -30000)
+	game.spawned.emit(20, {"kind": {"type": "Ship", "model": "pick"}})
+	var tell := func(ours: Vector3, theirs: Vector3, apart: float) -> Array[String]:
+		played.clear()
+		for one: Array in [[10, ours, 0.0], [20, theirs, apart]]:
+			var v: Vector3 = one[1] + speed
+			game.state_changed.emit(one[0], {"ship": ship.duplicate(true), "pose": {"frame": SUN, "pos": [2.0e11 + one[2], 0.0, 0.0], "rot": [0.0, 0.0, 0.0, 1.0]},
+				"vel": {"linear": [v.x, v.y, v.z], "angular": [0.0, 0.0, 0.0]}, "speed": v.length(), "air_density": 0.0})
+		pass_time(STEP)
+		return knocks(played)
+	ship["lift"] = 0.0
+	for i in 20:
+		tell.call(Vector3(3, 0, 0), Vector3.ZERO, 20.0)
+	ok(tell.call(Vector3(3, 0, 0), Vector3.ZERO, 18.0).is_empty(), "coming up to another ship is silent")
+	var hit: Array = tell.call(Vector3(1.0, 0, 0), Vector3(1.3, 0, 0), 18.0)
+	ok("knock/hull" in hit, "running into another ship is heard: %s" % [hit])
+	ok(tell.call(Vector3(1.0, 0, 0), Vector3(1.3, 0, 0), 18.1).is_empty(), "once")
+	for i in 20:
+		tell.call(Vector3(3, 0, 0), Vector3.ZERO, 900.0)
+	ok(tell.call(Vector3(1.0, 0, 0), Vector3(1.3, 0, 0), 900.0).is_empty(), "far apart nothing touched")
+	for i in 20:
+		tell.call(Vector3(0, 0, 0), Vector3.ZERO, 18.0)
+	ok(tell.call(Vector3(-2.0, 0, 0), Vector3.ZERO, 18.0).is_empty(), "backing off is no knock")
+	game.despawned.emit(20)
+	report(1.0)
 
 
 func _flying() -> void:
@@ -293,6 +324,12 @@ func _levers() -> void:
 	for change: Array in [["mode", "Travel"], ["gear_down", false], ["panels_open", true], ["lift_engines", true], ["throttle", 1.0], ["throttle", 0.0]]:
 		pilot[change[0]] = change[1]
 		ok(clicks.call(report(0.5)) == 1, "one click for %s" % change[0])
+	pilot["throttle"] = 1.0
+	report(0.5)
+	game.me["wick"] = {"dark_s": 8.0}
+	pilot["throttle"] = 0.0
+	ok(clicks.call(report(0.5)) == 0, "a crossing cuts the throttle without a click")
+	game.me.erase("wick")
 	pilot["throttle"] = 0.5
 	ok(clicks.call(report(0.5)) == 0, "none in the middle of the throttle")
 	game.me["context"] = "foot"
@@ -363,6 +400,8 @@ func _cargo() -> void:
 	ok(_now_heard().is_empty(), "a carried crate moves without a sound")
 	game.state_changed.emit(2, someone.call(null))
 	_now_heard()
+	game.state_changed.emit(30, stands.call(9.0))
+	ok(_now_heard().is_empty(), "where it was carried to is no second bang")
 	game.event.emit({"type": "CrateStrapped", "id": 30, "strapped": true})
 	ok(_now_heard() == ["crate/strap"], "strapped")
 	game.event.emit({"type": "CrateStrapped", "id": 30, "strapped": false})
@@ -425,7 +464,8 @@ func _wick() -> void:
 		downs += report(1.0, "System").count("wick/down")
 	ok(downs == 3, "three systems stop one at a time: %d" % downs)
 	ok(on.call("ship/reactor") == 0.0 and on.call("ship/cabin_air") == 0.0 and on.call("ship/cooler") == 0.0, "until none is left")
-	ok(loop(WickSound, "wick/glass") > 0.5 and loop(WickSound, "wick/warm") == 0.0, "but the glass")
+	ok(loop(WickSound, "foot/breath_calm") > 0.1, "but breath")
+	ok(loop(WickSound, "wick/glass") > 0.5 and loop(WickSound, "wick/warm") == 0.0, "and the glass")
 	ship["dimmed"] = 1.0
 	report(STEP, "System")
 	game.event.emit({"type": "Wick", "ship": 10, "news": "Crossed"})
@@ -437,6 +477,15 @@ func _wick() -> void:
 	ok(all == ["wick/arrive"] and on.call("ship/cooler") > 0.1, "then the first pump, and the rest: %s" % [all])
 	ship["dimmed"] = 0.4
 	report(1.0, "System")
+	ship["dimmed"] = 0.0
+	ok(report(1.0, "System") == ["wick/snuffed"], "another course puts it out")
+	d._music.stream = SoundBank.shared().stream("music/corrin")
+	d._music.play()
+	report(1.5, "System")
+	ship["dimmed"] = 0.4
+	report(1.0, "System")
+	ok(d._music.volume_db < -4.0, "the port's music makes way for the quiet")
+	d._music.stop()
 	ship["dimmed"] = 0.0
 	game.event.emit({"type": "Wick", "ship": 10, "news": "Snuffed"})
 	report(1.0, "System")
@@ -455,12 +504,17 @@ func _others() -> void:
 	game.spawned.emit(11, {"kind": {"type": "Ship", "model": "tern"}})
 	game.in_ship = -1
 	game.me["context"] = "foot"
-	boot.world.surroundings = {}
-	d.room_air = true
+	boot.world.surroundings = {"air_density": 1.2}
 	game.state_changed.emit(11, {"ship": ship.merged({"throttle": 1.0, "lift": 1.0}, true), "pose": {"frame": PORT, "pos": [0, 50, 0], "rot": [0, 0, 0, 1]},
 		"vel": {"linear": [0, 0, 0], "angular": [0, 0, 0]}, "speed": 0.0, "air_density": 1.2})
 	pass_time(3.0)
 	var layers: Dictionary = d.ships[11]._layers
 	ok(layers["dray/engine_out_near"].player.position.z > 5.0, "its engines are heard from the tail")
 	ok(layers["dray/lift_out"].player.position.y < -1.0, "and its lift engines from the belly")
-	d.room_air = false
+	var tern_pitch: float = layers["dray/engine_out_near"].player.pitch_scale
+	tern.data.length *= 5.0
+	d.ships[11]._fitted = false
+	pass_time(0.5)
+	ok(layers["dray/engine_out_near"].player.pitch_scale < tern_pitch * 0.8, "a ship five times as long is deeper")
+	tern.data.length /= 5.0
+	boot.world.surroundings = {}

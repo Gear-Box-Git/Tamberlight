@@ -1,7 +1,8 @@
 //! A small world of boxes, ladders, water and lifts for tests.
 
-use crate::{Capsule, Collision, Fluid, Hit, Ladder, Surroundings};
+use crate::{Capsule, Collision, Fluid, Grip, Hit, Ladder, Surroundings, Tow};
 use glam::{DQuat, DVec3};
+use std::sync::Arc;
 
 /// A solid box, possibly turned and moving.
 #[derive(Clone, Copy, Debug)]
@@ -10,6 +11,19 @@ pub struct Solid {
     pub half: DVec3,
     pub rot: DQuat,
     pub vel: DVec3,
+}
+
+/// One flat side: which way it faces and how far out it is.
+pub type Side = (DVec3, f64);
+
+/// A solid with flat sides and no hollows, such as a piece of a ship's hull. `sides` are in its own axes.
+#[derive(Clone, Debug)]
+pub struct Convex {
+    pub sides: Arc<[Side]>,
+    pub centre: DVec3,
+    pub rot: DQuat,
+    pub vel: DVec3,
+    pub spin: DVec3,
 }
 
 /// A box of water whose local +Y face is the surface.
@@ -41,24 +55,30 @@ pub enum Gravity {
 #[derive(Clone, Debug)]
 pub struct TestWorld {
     pub solids: Vec<Solid>,
+    pub convex: Vec<Convex>,
     pub ladders: Vec<Ladder>,
     pub water: Vec<Water>,
     pub gravity: Gravity,
     pub air_density: f64,
     pub wind: DVec3,
     pub rest: Option<DVec3>,
+    pub tow: Option<Tow>,
+    pub grip: Option<Grip>,
 }
 
 impl TestWorld {
     pub fn new(gravity: Gravity) -> Self {
         Self {
             solids: vec![],
+            convex: vec![],
             ladders: vec![],
             water: vec![],
             gravity,
             air_density: 0.0,
             wind: DVec3::ZERO,
             rest: Some(DVec3::ZERO),
+            tow: None,
+            grip: None,
         }
     }
 
@@ -118,6 +138,10 @@ impl TestWorld {
         let at = |p: DVec3| rot * p + offset;
         for s in &mut w.solids {
             (s.centre, s.rot, s.vel) = (at(s.centre), rot * s.rot, rot * s.vel);
+        }
+        for c in &mut w.convex {
+            (c.centre, c.rot) = (at(c.centre), rot * c.rot);
+            (c.vel, c.spin) = (rot * c.vel, rot * c.spin);
         }
         for l in &mut w.ladders {
             (l.bottom, l.up, l.out) = (at(l.bottom), rot * l.up, rot * l.out);
@@ -294,8 +318,155 @@ impl Solid {
     }
 }
 
+impl Convex {
+    /// The sides of the smallest such solid round some points.
+    pub fn round(points: &[DVec3]) -> Arc<[Side]> {
+        let mut sides: Vec<Side> = Vec::new();
+        for (i, a) in points.iter().enumerate() {
+            for (j, b) in points.iter().enumerate().skip(i + 1) {
+                for c in &points[j + 1..] {
+                    let Some(n) = (*b - *a).cross(*c - *a).try_normalize() else {
+                        continue;
+                    };
+                    for n in [n, -n] {
+                        let d = n.dot(*a);
+                        let known = |s: &Side| s.0.dot(n) > 0.999_99 && (s.1 - d).abs() < 1e-3;
+                        if !sides.iter().any(known) && points.iter().all(|p| n.dot(*p) <= d + 1e-4)
+                        {
+                            sides.push((n, d));
+                        }
+                    }
+                }
+            }
+        }
+        // Round sharp edges the sides alone would keep people too far off.
+        for n in [DVec3::X, DVec3::Y, DVec3::Z]
+            .into_iter()
+            .flat_map(|n| [n, -n])
+        {
+            sides.push((
+                n,
+                points
+                    .iter()
+                    .map(|p| n.dot(*p))
+                    .fold(f64::NEG_INFINITY, f64::max),
+            ));
+        }
+        sides.into()
+    }
+
+    /// How fast it moves at some point.
+    pub fn moves(&self, at: DVec3) -> DVec3 {
+        self.vel + self.spin.cross(at - self.centre)
+    }
+
+    /// Gap to a capsule and the side it is measured from. Never more than the true gap.
+    pub fn gap(&self, shape: Capsule, centre: DVec3, up: DVec3) -> (f64, DVec3) {
+        let inv = self.rot.inverse();
+        let arm = inv * up * (shape.height * 0.5 - shape.radius).max(0.0);
+        let mid = inv * (centre - self.centre);
+        let gap = |(n, d): &Side| n.dot(mid) - d - n.dot(arm).abs() - shape.radius;
+        let far = self.sides.iter().map(|s| (gap(s), s.0));
+        let (gap, n) = far
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .unwrap_or((f64::MAX, DVec3::Y));
+        (gap, self.rot * n)
+    }
+
+    fn sweep(&self, shape: Capsule, centre: DVec3, up: DVec3, delta: DVec3) -> Option<Hit> {
+        let inv = self.rot.inverse();
+        let arm = inv * up * (shape.height * 0.5 - shape.radius).max(0.0);
+        let (from, way) = (inv * (centre - self.centre), inv * delta);
+        // Already inside counts only when going deeper.
+        let (gap, deepest) = self.gap(shape, centre, up);
+        if gap <= 0.0 {
+            return (deepest.dot(delta) < -1e-12)
+                .then(|| self.hit(0.0, deepest, centre - deepest * shape.radius));
+        }
+        let (mut near, mut far, mut normal) = (0.0, 1.0, None);
+        for (n, d) in self.sides.iter() {
+            let gap = n.dot(from) - d - n.dot(arm).abs() - shape.radius;
+            let rate = n.dot(way);
+            if rate.abs() < 1e-12 {
+                if gap > 0.0 {
+                    return None;
+                }
+            } else if rate < 0.0 {
+                let t = -gap / rate;
+                if t >= near {
+                    (near, normal) = (t, Some(*n));
+                }
+            } else {
+                far = f64::min(far, -gap / rate);
+            }
+        }
+        let n = self.rot * normal.filter(|_| near <= far)?;
+        let reach = (up * n.dot(up).signum() * (shape.height * 0.5 - shape.radius).max(0.0))
+            + n * shape.radius;
+        Some(self.hit(near, n, centre + delta * near - reach))
+    }
+
+    /// Whether something moving this way goes into it at all, or starts in it and does not leave at once.
+    pub fn crossed(&self, shape: Capsule, from: DVec3, delta: DVec3) -> bool {
+        self.sweep(shape, from, DVec3::Y, delta).is_some()
+    }
+
+    fn hit(&self, fraction: f64, normal: DVec3, point: DVec3) -> Hit {
+        Hit {
+            fraction,
+            normal,
+            point,
+            surface_velocity: self.moves(point),
+        }
+    }
+
+    fn ray(&self, from: DVec3, delta: DVec3) -> Option<Hit> {
+        self.sweep(
+            Capsule {
+                radius: 0.0,
+                height: 0.0,
+            },
+            from,
+            DVec3::Y,
+            delta,
+        )
+    }
+}
+
 fn first(hits: impl Iterator<Item = Hit>) -> Option<Hit> {
     hits.min_by(|a, b| a.fraction.total_cmp(&b.fraction))
+}
+
+impl TestWorld {
+    /// The nearest surface to a point and how it moves, for holding on to.
+    pub fn nearest(&self, at: DVec3, within: f64) -> Option<Grip> {
+        let dot = Capsule {
+            radius: 0.0,
+            height: 0.0,
+        };
+        let boxes = self.solids.iter().map(|s| {
+            let (far, normal, _) = s.gap(dot, at, DVec3::Y);
+            Grip {
+                normal,
+                far,
+                vel: s.vel,
+                spin: DVec3::ZERO,
+            }
+        });
+        let hulls = self.convex.iter().map(|c| {
+            let (far, normal) = c.gap(dot, at, DVec3::Y);
+            Grip {
+                normal,
+                far,
+                vel: c.moves(at),
+                spin: c.spin,
+            }
+        });
+        boxes
+            .chain(hulls)
+            .filter(|g| g.far < within)
+            .min_by(|a, b| a.far.total_cmp(&b.far))
+    }
 }
 
 impl Collision for TestWorld {
@@ -303,7 +474,12 @@ impl Collision for TestWorld {
         first(
             self.solids
                 .iter()
-                .filter_map(|s| s.sweep(shape, centre, up, delta)),
+                .filter_map(|s| s.sweep(shape, centre, up, delta))
+                .chain(
+                    self.convex
+                        .iter()
+                        .filter_map(|c| c.sweep(shape, centre, up, delta)),
+                ),
         )
     }
 
@@ -312,8 +488,10 @@ impl Collision for TestWorld {
         let mut worst = DVec3::ZERO;
         for _ in 0..12 {
             let gaps = self.solids.iter().map(|s| s.gap(shape, centre + moved, up));
+            let gaps = gaps.map(|(gap, normal, _)| (gap, normal));
+            let gaps = gaps.chain(self.convex.iter().map(|c| c.gap(shape, centre + moved, up)));
             match gaps.min_by(|a, b| a.0.total_cmp(&b.0)) {
-                Some((gap, normal, _)) if gap < -1e-6 => {
+                Some((gap, normal)) if gap < -1e-6 => {
                     let push = normal * -gap;
                     moved += push;
                     if push.length() > worst.length() {
@@ -328,7 +506,13 @@ impl Collision for TestWorld {
     }
 
     fn ray(&self, from: DVec3, delta: DVec3) -> Option<Hit> {
-        first(self.solids.iter().filter_map(|s| s.ray(from, delta)))
+        let hulls = self.convex.iter().filter_map(|c| c.ray(from, delta));
+        first(
+            self.solids
+                .iter()
+                .filter_map(|s| s.ray(from, delta))
+                .chain(hulls),
+        )
     }
 
     fn surroundings(&self, at: DVec3) -> Surroundings {
@@ -351,6 +535,8 @@ impl Collision for TestWorld {
             air_density: self.air_density,
             wind: self.wind,
             rest: self.rest,
+            tow: self.tow,
+            grip: self.grip,
             water,
         }
     }

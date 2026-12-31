@@ -55,7 +55,7 @@ fn come(game: &mut World, who: AccountId, name: &str) -> (ItemId, EntityId) {
     let d = dock_target(port, &ShipSpec::tern()).unwrap();
     let s = game.ship_mut(item).unwrap();
     s.pose = Pose { frame: port.pose.frame, pos: d.gate() + d.out * 20.0, rot: d.attitude() };
-    fly(game, 2, PilotInput::default());
+    fly(game, 6, PilotInput::default());
     ask(game, who, Action::HailTower { station }).unwrap();
     (item, game.ship(item).unwrap().0)
 }
@@ -117,6 +117,9 @@ fn a_ship_docks_is_saved_there_and_leaves() {
     let (other, _) = come(&mut game, BOB, "Bob");
     assert!(game.ship(other).unwrap().1.docking.is_none());
     assert!(heard(&mut game, BOB).iter().any(|m| matches!(m, ToClient::Event(GameEvent::Tower { line: TowerLine::Queue { .. }, .. }))));
+
+    // Out of Ann's way, or she would run into him when she leaves.
+    game.ship_mut(other).unwrap().pose.pos += DVec3::Y * 300.0;
 
     let there = game.ship(item).unwrap().1.pose;
     // Plotting a burn would take her out of the station's frame, with people in the doorway.

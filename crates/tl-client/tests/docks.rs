@@ -64,7 +64,7 @@ fn docking_is_foreseen() {
     let (world, spec, doors) = (World::current(), ShipSpec::tern(), AllDoors::default());
     let mut truth = ShipState::new(Pose { frame: FrameId::Body(id), pos: d.berth() + d.out * 4.0, rot: d.attitude() }, &spec);
     truth.docking = Some(d);
-    let mut me = Pilot::new(SHIP, truth.clone(), None);
+    let mut me = Pilot::new(SHIP, "tern", truth.clone(), None);
     let mut input = PilotInput::default();
     input.assists.autoland = true;
     let mut history = vec![];

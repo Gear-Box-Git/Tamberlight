@@ -82,9 +82,13 @@ static func deals() -> Dictionary:
 		shelf.call("hull_plate", "Hull plate", 95000, 262, 240), shelf.call("drinking_water", "Drinking water", 22000, 64, 18), shelf.call("salvaged_circuits", "Salvaged circuits", 0, 470, null)]
 	shelves[0]["bring"] = [59, 106, 165]
 	shelves[4]["buy"] = []
+	var gear := func(item: String, design: String, quality: int, maker: String, parts: Array) -> Dictionary:
+		return {"item": item, "design": design, "quality": quality, "maker": maker, "condition": 1.0 if parts else 0.8, "parts": parts, "worth": 1200}
 	return {"open": true,
 		"shop": {"place": "Corrin Ring", "tax": 0.02, "shelves": shelves, "crates": tea, "cargo": []},
-		"stalls": {"place": "Corrin Ring", "stored": [], "listings": [{"id": 5, "name": "Hull plate, one tonne", "condition": 0.9, "price": 230, "seller": "Ari", "mine": false}],
+		"stalls": {"place": "Corrin Ring", "stored": [], "listings": [{"id": 5, "name": "Hull plate, one tonne", "condition": 0.9, "price": 230, "seller": "Ari", "mine": false, "good": "hull_plate_tonne", "gear": null},
+				{"id": 7, "name": "gun.ostrell_p9", "condition": 1.0, "price": 1400, "seller": "Juno", "mine": false, "good": "gun.ostrell_p9", "gear": gear.call("701", "gun.ostrell_p9", 940, "Juno", ["sight_window"])}],
+			"gear": [gear.call("702", "armour.dray.medium.chest", 720, "Ari", [])],
 			"orders": [{"id": 6, "good": "tea_and_coffee_tonne", "name": "Tea and coffee, one tonne", "price": 75, "left": 3, "buyer": "Juno", "mine": false, "ends": 0}]},
 		"contracts": {"sites": [{"key": "vantry.pad", "name": "Vantry landing pads"}], "open": [
 			{"id": 9, "title": "Haul crates", "summary": "Carry someone's crates from one place to another.", "about": "", "poster": "Juno", "mine": false, "ends": 0,
@@ -111,6 +115,22 @@ static func swap() -> Dictionary:
 	return {"with": 4, "rev": 3, "mine": {"credits": 0, "crates": [c[0]], "agreed": false}, "theirs": {"credits": 75, "crates": [], "agreed": true}, "can_offer": c.slice(0, 2)}
 
 
+## In the shape that crates/tl-client/src/tales.rs makes.
+static func stories() -> Dictionary:
+	var tale := func(id: String, title: String, now: String, more: Dictionary) -> Dictionary:
+		var t := {"id": id, "title": title, "summary": "Vex Tolliver wants to beat you more than he wants to win. Then his ship comes apart in the middle of a race.",
+			"state": now, "starts_with": "Vex Tolliver", "chapter": "Lap times", "objective": "Ask Fitz what it takes to reach the Ring Cup",
+			"way": "The race office is by pad 1 at Vantry.", "notes": null, "ending": null, "ask": null}
+		t.merge(more, true)
+		return t
+	return {"open": true, "following": "second_place", "seeking": null, "stories": [
+		tale.call("second_place", "Second Place", "on", {"notes": ["His tail plume burns white on one side.", "The seal is cracked and has been painted over."],
+			"ask": {"question": "What do you do first?", "options": [{"id": "stop", "text": "Stop, and pull him out of the wreck", "cost": null}, {"id": "pay", "text": "Pay for a tug and fly on", "cost": 1200}]}}),
+		tale.call("cold_hands", "Cold Hands", "on", {}),
+		tale.call("find_the_marrow", "Find the Marrow", "new", {"starts_with": "Sefa Brandt"}),
+		tale.call("dace_orrin", "Dace Orrin, Alive", "ended", {"ending": {"title": "Heard out", "text": "You played the tape in the open hall, and nobody left before it ended."}})]}
+
+
 ## In the shape that crates/tl-client/src/social.rs makes.
 static func social() -> Dictionary:
 	var person := func(n: int, name: String, online := false) -> Dictionary: return {"who": n, "name": name, "online": online, "body": n + 100 if online else null}
@@ -120,6 +140,8 @@ static func social() -> Dictionary:
 		"played_with": [person.call(3, "Juno")], "blocked": [person.call(9, "Loud Pete")],
 		"parties": [{"id": 71, "leader": 1, "follows": false, "members": [mate.call(1, "Sam", 11), mate.call(2, "Ari", 12, 2, true), mate.call(3, "Juno", 13)]}],
 		"invites": [{"id": 72, "by": 7, "name": "Teo"}], "link": null, "offers": [],
+		"lessons": {"asking": false, "teaches": true, "may_teach": true, "paused": false, "now": null, "waiting": [person.call(6, "Pip")], "mentors": [{"who": 3, "name": "Juno", "stars": null}],
+			"students": 6, "stayed": 1, "stars": 4.4, "looks": ["paint_training_stripes", "patch_first_lesson", "patch_still_flying"], "wears": ["patch_first_lesson"]},
 		"company": {"id": 81, "name": "Lamp and Line", "tag": "LAMP"},
 		"roster": {"company": {"id": 81, "name": "Lamp and Line", "tag": "LAMP"}, "bank": 12400,
 			"ranks": [{"name": "Head", "may": UiPeopleScreen.RIGHTS.keys(), "daily": 0}, {"name": "Officer", "may": ["Invite", "Dismiss", "Ranks", "Spend"], "daily": 2000}, {"name": "Member", "may": [], "daily": 0}],

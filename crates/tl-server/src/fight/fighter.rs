@@ -5,10 +5,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use tl_body::{Body, Grade};
 use tl_core::{
-    fight::{Burst, Fettle, FightEvent, GunCard, GunHold, Hands, KitCard, Paint, PieceCard, RecordCard, Threat, Work},
-    msg::GameEvent,
+    fight::{Burst, Fettle, GunCard, GunHold, Hands, KitCard, MadeCard, Paint, PieceCard, RecordCard, Threat, Work},
     person::Outside,
-    AccountId, EntityId, Tick,
+    AccountId, EntityId, ItemId, Tick,
 };
 use tl_foot::{FootInput, FootState};
 use tl_gear::{
@@ -16,7 +15,8 @@ use tl_gear::{
     catalogue::{Ammo, Catalogue, Feed, GunSpec, Kind, Maker},
     gun::{Gun, GunInput, Magazine, Pouch, Round},
     hold,
-    stats::{fit, Stats},
+    made::Made,
+    stats::Stats,
 };
 
 /// Guns a person can carry, and of those how many may be longer than a pistol.
@@ -30,6 +30,7 @@ pub enum Stored {
     Gun(Gun),
     Piece(Piece),
     Part(String),
+    Blade(String),
 }
 
 /// What dying does not take, what it does, and what waits at home.
@@ -42,6 +43,9 @@ pub struct Kit {
     pub pouch: Pouch,
     pub thrown: BTreeMap<String, u32>,
     pub dressings: u32,
+    /// Medical supplies for a ship's sick bay.
+    #[serde(default)]
+    pub supplies: u32,
     pub stored: Vec<Stored>,
     #[serde(default)]
     pub paint: Paint,
@@ -151,7 +155,7 @@ impl Kit {
         let mags: f64 = mags.map(|m| 110.0 + f64::from(m.count) * m.ammo.round_g()).sum();
         let loose: f64 = self.pouch.loose.iter().map(|((a, _), n)| f64::from(*n) * a.round_g()).sum();
         let thrown: f64 = self.thrown.iter().map(|(k, n)| cat.thrown.iter().find(|t| t.id == *k).map_or(0.0, |t| t.weight_g) * f64::from(*n)).sum();
-        (guns + mags + loose + thrown + 60.0 * f64::from(self.dressings)) / 1000.0
+        (guns + mags + loose + thrown + 60.0 * f64::from(self.dressings) + 1500.0 * f64::from(self.supplies)) / 1000.0
     }
 
     pub fn card(&self, cat: &Catalogue, in_hand: Option<usize>) -> KitCard {
@@ -169,10 +173,11 @@ impl Kit {
                 condition: g.condition as f32,
                 dirt: g.dirt as f32,
                 seed: g.seed as i64,
+                made: made_card(&g.made),
             })
         });
         let totals = self.worn.totals(&cat.armour, self.load_kg(cat));
-        let worn = self.worn.pieces.iter().map(|p| PieceCard { id: p.id(), name: cat.armour.name(p).unwrap_or_default().into(), sides: p.sides.map(|s| s as f32) });
+        let worn = self.worn.pieces.iter().map(|p| PieceCard { id: p.id(), name: cat.armour.name(p).unwrap_or_default().into(), sides: p.sides.map(|s| s as f32), made: made_card(&p.made) });
         KitCard {
             guns: guns.collect(),
             in_hand: in_hand.map(|i| i as u8),
@@ -181,10 +186,15 @@ impl Kit {
             blade: self.blade.clone(),
             thrown: self.thrown.iter().filter(|(_, n)| **n > 0).map(|(k, n)| (k.clone(), *n)).collect(),
             dressings: self.dressings,
+            supplies: self.supplies,
             weight_kg: totals.weight_kg as f32,
             limit_kg: totals.limit_kg as f32,
         }
     }
+}
+
+pub fn made_card(m: &Option<Made>) -> Option<MadeCard> {
+    m.as_ref().map(|m| MadeCard { item: ItemId(m.item), quality: m.quality, by: m.by.clone() })
 }
 
 pub fn full(spec: &GunSpec) -> Magazine {
@@ -202,7 +212,10 @@ pub struct Doing {
 /// Where someone wakes after dying.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Bed {
+    /// A building, or empty for a bed aboard `ship`.
     pub place: String,
+    #[serde(default)]
+    pub ship: Option<ItemId>,
     /// Which of the buildings of that name.
     #[serde(default)]
     pub nth: usize,
@@ -348,7 +361,7 @@ impl Fighter {
     /// Whoever sees them hears of the shots that waited. The shooter knows already.
     pub fn tell_burst(&mut self, who: AccountId) -> Option<Say> {
         let (burst, _) = self.burst.take()?;
-        Some(Say::Others(who, self.id, GameEvent::Fight(FightEvent::Shots { who: self.id, burst })))
+        Some(Say::Shots(who, self.id, burst))
     }
 
     pub fn able(&self, now: Tick) -> bool {
@@ -367,7 +380,7 @@ impl Fighter {
         self.in_hand = gun.filter(|i| *i < self.kit.guns.len());
         self.hold = hold::Hold::default();
         self.press = GunInput::default();
-        self.stats = self.gun(cat).and_then(|(g, spec)| fit(cat, spec, &g.parts, g.seed).ok());
+        self.stats = self.gun(cat).and_then(|(g, _)| g.stats(cat).ok());
         self.untold = true;
     }
 

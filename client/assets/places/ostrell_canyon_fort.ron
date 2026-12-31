@@ -579,7 +579,7 @@
         (at: (3.0, 0.25, -47.6), half: (0.775, 0.25, 0.25), rot: (0.0, 1.0, 0.0, 0.0), point: None),
     ],
     points: [
-        (name: "bay_gate", kind: "bay", at: (3.4, 0.0, -37.8), radius: 4.0, yaw: 0.0, origin: (0.0, 0.0, -41.4), travel: (9.5, 0.0, 0.0), turn: 0.0, seconds: 6.0),
+        (name: "bay_gate", kind: "bay", at: (3.4, 0.0, -37.8), radius: 5.5, yaw: 0.0, origin: (0.0, 0.0, -41.4), travel: (9.5, 0.0, 0.0), turn: 0.0, seconds: 6.0),
         (name: "door_cells", kind: "door", at: (0.0, 0.0, 16.9), radius: 2.0, yaw: 0.0, origin: (0.0, 0.0, 16.9), travel: (1.5, 0.0, 0.0), turn: 0.0, seconds: 0.7),
         (name: "door_keep", kind: "door", at: (0.0, 0.0, 8.3), radius: 2.0, yaw: 180.0, origin: (0.0, 0.0, 8.3), travel: (-1.5, 0.0, 0.0), turn: 0.0, seconds: 0.7),
         (name: "term_shop", kind: "terminal", at: (-3.0, 0.0, 12.2), radius: 1.6, yaw: 0.0, origin: (0.0, 0.0, 0.0), travel: (0.0, 0.0, 0.0), turn: 0.0, seconds: 0.0),

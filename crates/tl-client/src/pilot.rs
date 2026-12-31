@@ -8,7 +8,7 @@ use tl_core::{EntityId, Pose, Tick};
 use tl_flight::{auto::LANDING_FUEL, burn::{self, BurnEnd, PlotError, LINE_UP}, wick, ShipSpec, ShipState};
 use tl_net::{Correction, Predictor, Smoother};
 use tl_sim::wick::{quote_crossing, step_fitted, trouble, wicks_agree, Fitted};
-use tl_sim::{cabin::ship_spec, plot_burn, ships_agree, step_ship, AllDoors};
+use tl_sim::{cabin::ship_spec, ground_under, no_room_to_turn, plot_burn, ships_agree, step_ship, stop_at_ships, AllDoors, Other};
 use tl_world::data::{Body, Kind};
 use tl_world::World;
 
@@ -20,13 +20,14 @@ struct Craft {
 }
 
 impl Craft {
-    fn step(&mut self, input: &PilotInput, spec: &ShipSpec, world: &World, doors: &AllDoors, tick: Tick) {
+    fn step(&mut self, input: &PilotInput, spec: &ShipSpec, world: &World, doors: &AllDoors, others: &[Other], tick: Tick) {
         match &mut self.wick {
             Some(w) => {
                 step_fitted(&mut self.ship, w, input, spec, world, doors, tick);
             }
             None => step_ship(&mut self.ship, input, spec, world, doors, tick),
         }
+        stop_at_ships(world, doors, &mut self.ship, spec, others, tick);
     }
 
     fn agrees(&self, other: &Self) -> bool {
@@ -47,13 +48,15 @@ pub struct Pilot {
     smoother: Smoother,
     /// How the last burn went, until the next is plotted.
     ended: Option<BurnEnd>,
+    /// The other ships in sight.
+    others: Vec<Other>,
 }
 
 impl Pilot {
     /// `model` is which kind of ship it is, as the server flies each kind by its own numbers.
     pub fn new(ship: EntityId, model: &str, state: ShipState, wick: Option<Fitted>) -> Self {
         let spec = ship_spec(model).cloned().unwrap_or_else(ShipSpec::tern);
-        Self { ship, spec, world: World::current(), predictor: Predictor::new(Craft { ship: state, wick }), smoother: Smoother::default(), ended: None }
+        Self { ship, spec, world: World::current(), predictor: Predictor::new(Craft { ship: state, wick }), smoother: Smoother::default(), ended: None, others: Vec::new() }
     }
 
     pub fn ship(&self) -> EntityId {
@@ -62,6 +65,12 @@ impl Pilot {
 
     pub fn state(&self) -> &ShipState {
         &self.predictor.state().ship
+    }
+
+    /// From the feet of the ship to the pad, floor or ground below, metres. `None` high up.
+    pub fn clearance(&self, tick: Tick) -> Option<f64> {
+        let below = ground_under(&self.world, &self.state().pose, tick)?;
+        Some((below.height - self.spec.standing_height()).max(0.0))
     }
 
     /// The `wick` part of the interface's state. Nothing for a ship without the drive.
@@ -105,7 +114,7 @@ impl Pilot {
     }
 
     /// The `ship` and `burn` parts of the interface's state.
-    pub fn instruments(&self) -> (Value, Value) {
+    pub fn instruments(&self, tick: Tick) -> (Value, Value) {
         let s = self.state();
         let t = &s.telemetry;
         let ship = json!({
@@ -134,6 +143,7 @@ impl Pilot {
             json!({
                 "to": self.nearest(b.to),
                 "state": stage,
+                "no_room": b.elapsed.is_none() && no_room_to_turn(&self.world, s, &self.spec, tick),
                 "off_line": off.to_degrees(),
                 "total_s": b.duration,
                 "left_s": (b.duration - gone).max(0.0),
@@ -200,10 +210,15 @@ impl Pilot {
         }
     }
 
+    /// Tells it which other ships are about, so that it does not fly through them.
+    pub fn sees(&mut self, others: Vec<Other>) {
+        self.others = others;
+    }
+
     pub fn predict(&mut self, tick: Tick, input: PilotInput, doors: &AllDoors) {
         let before = self.state().clone();
-        let (spec, world) = (&self.spec, &self.world);
-        self.predictor.predict(tick, (tick, input), |s, i| s.step(&i.1, spec, world, doors, i.0));
+        let (spec, world, others) = (&self.spec, &self.world, &self.others[..]);
+        self.predictor.predict(tick, (tick, input), |s, i| s.step(&i.1, spec, world, doors, others, i.0));
         self.watch_burn(&before);
     }
 
@@ -211,8 +226,8 @@ impl Pilot {
     pub fn correct(&mut self, tick: Tick, truth: ShipState, wick: Option<Fitted>, doors: &AllDoors) -> Option<f64> {
         let before = self.state().clone();
         let old = before.pose;
-        let (spec, world) = (&self.spec, &self.world);
-        let done = self.predictor.correct(tick, Craft { ship: truth, wick }, Craft::agrees, |s, i| s.step(&i.1, spec, world, doors, i.0));
+        let (spec, world, others) = (&self.spec, &self.world, &self.others[..]);
+        let done = self.predictor.correct(tick, Craft { ship: truth, wick }, Craft::agrees, |s, i| s.step(&i.1, spec, world, doors, others, i.0));
         if done == Correction::None {
             return None;
         }
@@ -232,7 +247,7 @@ impl Pilot {
     pub fn drawn(&mut self, part: f64, dt: f64, next: Tick, input: PilotInput, doors: &AllDoors) -> Pose {
         let now = self.state().pose;
         let mut ahead = self.predictor.state().clone();
-        ahead.step(&input, &self.spec, &self.world, doors, next);
+        ahead.step(&input, &self.spec, &self.world, doors, &self.others, next);
         let ahead = ahead.ship.pose;
         // A crossing is over in one tick: do not draw the ship halfway to another moon.
         let (pos, rot) = if ahead.frame == now.frame && ahead.pos.distance(now.pos) < wick::MIN_DISTANCE / 2.0 {
@@ -322,6 +337,22 @@ mod tests {
         assert!(still.rot.angle_between(turned.rot) > 1e-5);
     }
 
+    // The ground under Vantry's pads is 90 m down, and the panel once gave the height above that.
+    #[test]
+    fn a_ship_on_a_pad_is_at_no_height() {
+        use tl_world::body;
+        let (spec, world) = (ShipSpec::tern(), World::current());
+        for pad in 0..tl_sim::pads(body::VANTRY).len() as u16 {
+            let t = tl_sim::pad_target(&world, body::VANTRY, pad).unwrap();
+            for up in [0.0, 30.0] {
+                let pose = Pose { frame: FrameId::Body(body::ORU), pos: t.pos + t.up * (spec.standing_height() + up), rot: t.attitude() };
+                let me = Pilot::new(EntityId(1), "tern", ShipState::new(pose, &spec), None);
+                let height = me.clearance(Tick(0)).unwrap();
+                assert!((height - up).abs() < 0.5, "pad {pad}, {up} m up: {height}");
+            }
+        }
+    }
+
     #[test]
     fn a_burn_says_what_it_leaves_and_how_it_ended() {
         use tl_core::ship::FlightMode;
@@ -336,7 +367,8 @@ mod tests {
             s.fuel = spec.fuel_capacity * fuel;
             plot_burn(&world, &mut s, &spec, body::ORU, Tick(0)).unwrap();
             let mut me = Pilot::new(EntityId(1), "tern", s, None);
-            let (ship, burn) = me.instruments();
+            let (ship, burn) = me.instruments(Tick(0));
+            assert_eq!(burn["no_room"], false);
             assert_eq!((&ship["burn_ended"], &burn["enough_to_land"]), (&json!(""), &json!(enough)), "{burn}");
             let after = burn["fuel_after"].as_f64().unwrap();
             for t in 1..=30 * 600 {
@@ -346,10 +378,15 @@ mod tests {
                     break;
                 }
             }
-            assert_eq!(me.instruments().0["burn_ended"], said);
+            assert_eq!(me.instruments(Tick(0)).0["burn_ended"], said);
             let left = me.state().fuel / spec.fuel_capacity;
             assert!(said != "arrived" || (left - after).abs() < 0.03, "{left}, said {after}");
         }
+        // Close beside the station the computer will not turn the ship, and the interface must know.
+        let near = Pose { pos: hub + DVec3::Z * 300.0, ..start };
+        let mut s = ShipState::new(near, &spec);
+        plot_burn(&world, &mut s, &spec, body::ORU, Tick(0)).unwrap();
+        assert_eq!(Pilot::new(EntityId(1), "tern", s, None).instruments(Tick(0)).1["no_room"], true);
         // Run dry on the way.
         let mut s = ShipState::new(start, &spec);
         plot_burn(&world, &mut s, &spec, body::ORU, Tick(0)).unwrap();
@@ -358,7 +395,7 @@ mod tests {
         for t in 1..=30 * 600 {
             me.predict(Tick(t), go, &doors);
         }
-        assert_eq!(me.instruments().0["burn_ended"], "no_fuel");
+        assert_eq!(me.instruments(Tick(0)).0["burn_ended"], "no_fuel");
     }
 
     #[test]

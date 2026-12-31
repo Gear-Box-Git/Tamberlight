@@ -21,7 +21,7 @@ AX, R = 9.0, 16.2        # height of the shaft's axis and its radius: the big sh
 
 @pb.thrift(0.0012, 0.0035)
 def build():
-    p = Place("burrow_old_four", [STATION, BURROW])
+    p = Place("burrow_old_four", [STATION, BURROW, B.GOODS])
     far = -44.0
 
     def f(q):

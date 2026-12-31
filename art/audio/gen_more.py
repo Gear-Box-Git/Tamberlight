@@ -160,6 +160,13 @@ def buzz_motor(n, T, shaft, mesh, load, grain, cut):
     return band(0.55 * hum + 0.55 * teeth * np.exp(0.3 * load * drag) + 0.2 * flow + grain * np.exp(0.6 * load * drag), 70, cut), drag
 
 
+def suit():
+    """Cold gas from a nozzle on the back: a valve, a short soft rush, and the valve again, heard through the suit."""
+    xs = [mix((snap(f"sj{i}", 620, 140), 0, 0.25), (air(f"sj{i}", [(0, 0), (0.02, 1), (s, 0.8), (s + 0.1, 0)], 220, 2200, 0.2, -4), 0.01, 0.7), (snap(f"sje{i}", 540, 130), s, 0.15))
+          for i, s in enumerate((0.22, 0.28, 0.25), 1)]
+    takes("suit/jet", xs, "Foot", -8, 1.3, 2, -4)
+
+
 def tool():
     takes("tool/out", [mix((rustle("to", 0.32, 1), 0, 0.22), (snap("to1", 760, 170), 0.10, 0.45), (burst("to", 0.03, 300, 2600, 0.01, -4), 0.14, 0.3), (slam("to", 135, 0.018, 360, 0.025), 0.30, 0.6), (snap("to2", 1050, 210), 0.36, 0.5))], "Foot", -7, 1.3, 2, -4)
     takes("tool/away", [mix((snap("ta1", 960, 200), 0, 0.4), (burst("ta", 0.035, 280, 2200, 0.012, -4), 0.08, 0.35), (rustle("ta", 0.3, 1), 0.05, 0.22), (slam("ta", 110, 0.024, 290, 0.03), 0.25, 0.75), (snap("ta2", 720, 160), 0.33, 0.45))], "Foot", -7, 1.3, 2, -4)
@@ -305,7 +312,7 @@ def wick():
     # an ember left alone: glass giving up its heat, a few small ticks and a breath
     d, r = 2.4, rng("ember")
     ticks = [(metal(f"em{k}", 1700 * r.uniform(0.9, 1.3), 5200, 4, 0.012, 1.2), a, g) for k, (a, g) in enumerate(((0, .8), (0.31, .35), (0.52, .5), (0.98, .22), (1.52, .12)))]
-    takes("wick/ember", [room(mix((thud("em", 118, 0.05, 0.4), 0, 0.5), *ticks, (glass_note(d, "em", 1318) * np.exp(-t(d) / 0.45) * np.minimum(1, t(d) / 0.05) * env(d, [(0, 1), (2, 0.2), (d, 0)]), 0.02, 0.035)), 0.8, "ember", 0.2, 2600)], "Outside", -12, 1.0, 4)
+    takes("wick/ember", [room(mix((thud("em", 118, 0.05, 0.4), 0, 0.5), *ticks, (glass_note(d, "em", 1318) * np.exp(-t(d) / 0.45) * np.minimum(1, t(d) / 0.05) * env(d, [(0, 1), (2, 0.2), (d, 0)]), 0.02, 0.035)), 0.8, "ember", 0.2, 2600)], "Ship", -12, 1.0, 4)
 
 
 # ---------------------------------------------------------------- small machines in rooms
@@ -321,7 +328,24 @@ def place():
     loop("place/vent", band(vent + 0.45 * duct, 70, 4000), -27, radius=2.5, gain=-3)
 
 
-GROUPS = {f.__name__: f for f in (water, mining, tool, weather, cave, wick, knock, body, place)}
+# ---------------------------------------------------------------- airlocks
+
+
+def lock():
+    T = 12
+    air_flow = unit(S.flow(T, "lockf", [(300, -8), (600, -3), (1200, 0), (2400, -3), (4800, -10)], .18, .9))
+    pipe = unit(S.ring(noise(T, "lockp", -3), [212, 394, 655], 7, [1, .7, .4]))
+    pump, _ = buzz_motor("lockm", T, 47, 610, 0.3, 0.05 * unit(noise(T, "lockg", -2)), 2400)
+    loop("lock/pump", band(0.8 * air_flow + 0.5 * pipe + 0.55 * unit(pump), 60, 6000), -24, radius=1.5)
+    # The air of a room gone through an open door: a blast that thins and drops as there is less to carry it.
+    d = 2.2
+    rush = air("lockr", [(0, 0), (0.03, 1), (0.35, 0.7), (1.1, 0.15), (d - 0.1, 0)], 90, 2600, 0.3, -5)
+    takes("lock/rush", [mix((rush, 0, 1.0), (thud("lockr", 62, 0.12, 0.8), 0, 0.7), (S.rattle("lockr", 0.9, 380, 24, 0.25, 9), 0.05, 0.08))], "Ship", -5, 2.2, 8)
+    # With no air round the suit, a door is only what comes up through the boots and gloves.
+    takes("lock/felt", [band(mix((thud(f"lf{i}", 74 + 9 * i, 0.07, 0.6), 0, 0.8), (thud(f"lfb{i}", 236 + 14 * i, 0.03, 0.6), 0.19, 0.5)), 40, 900) for i in (1, 2)], "Foot", -9, 0.9, 3)
+
+
+GROUPS = {f.__name__: f for f in (water, mining, suit, tool, weather, cave, wick, knock, body, place, lock)}
 
 
 def run(name):

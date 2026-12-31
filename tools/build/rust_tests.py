@@ -7,11 +7,13 @@
 
 It always builds the whole workspace, so that every part of a split run shares one cache.
 """
-import argparse, json, os, subprocess, sys, time
+import argparse, itertools, json, os, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+# These hold a real server to real seconds, so nothing else may run beside them.
+ALONE = {("tl-bots", "nonsense"), ("tl-server", "online"), ("tl-server", "battle")}
 
 
 def programs():
@@ -40,14 +42,20 @@ def main():
     p.add_argument("--at-once", type=int, default=3)
     a = p.parse_args()
     todo = list(programs())
+    # Those in /tests run only if a Cargo.toml names them, and a merge can lose that.
+    lost = {f.stem for f in ROOT.glob("tests/*.rs")} - {t[1] for t in todo}
+    if lost:
+        sys.exit(f"tests/ has {', '.join(sorted(lost))}, which no Cargo.toml lists")
     unknown = {*(a.only or []), *a.without} - {t[0] for t in todo}
     if unknown:
         sys.exit(f"no tests in {', '.join(sorted(unknown))}")
     todo = [t for t in todo if t[0] not in a.without and (not a.only or t[0] in a.only)]
     failed, passed = [], 0
+    together = [t for t in todo if t[:2] not in ALONE]
+    alone = [t for t in todo if t[:2] in ALONE]
     with ThreadPoolExecutor(a.at_once) as pool:
-        for each in as_completed([pool.submit(run, *t) for t in todo]):
-            name, got, took = each.result()
+        first = (each.result() for each in as_completed([pool.submit(run, *t) for t in together]))
+        for name, got, took in itertools.chain(first, (run(*t) for t in alone)):
             lines = got.stdout.splitlines()
             passed += sum(l.startswith("test ") and l.endswith("... ok") for l in lines)
             if got.returncode:

@@ -25,7 +25,7 @@ LOW, MID, TOP = (-18, 0, 18), (-9, 9), (-18, 0, 18)     # x of the doors on each
 
 @pb.thrift(0.0012, 0.0035)
 def build():
-    p = Place("burrow_ledges", [STATION, BURROW])
+    p = Place("burrow_ledges", [STATION, BURROW, B.GOODS])
 
     def f(q):
         d = ell(q, (3, -6, 30), (52, 29, 36)) + rough(q, 10, 19, 65) + rough(q, 2.5, 4.5, 66)

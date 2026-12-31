@@ -291,6 +291,8 @@ func _jobs() -> void:
 		left.add_child(UiKit.wrapped("You have no jobs. Visit a job board to find work."))
 	for j in state.jobs:
 		left.add_child(_job(j))
+	if state.story.get("open", false):
+		left.add_child(_small("Stories", func() -> void: go.emit("stories"), "stories"))
 	var right := UiKit.vbox(8)
 	var clock := UiKit.label("", "Heading")
 	_live.append(func() -> void: clock.text = state.clock)

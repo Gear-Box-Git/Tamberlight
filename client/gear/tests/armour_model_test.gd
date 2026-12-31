@@ -178,9 +178,9 @@ func _neck(body: String) -> void:
 		var at: PackedVector3Array = skin.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		var bare := 0
 		for i in at.size():
-			if at[i].y < joint.y - 0.07 or at[i].z > joint.z + 0.05 and at[i].y < joint.y + 0.03:
+			if at[i].y < joint.y - 0.045 or at[i].z > joint.z + 0.05 and at[i].y < joint.y + 0.03:
 				bare += 0 if covered.has(i) else 1
-		_check(bare == 0, "%s: %d points of the neck are bare" % [body, bare])
+		_check(bare == 0, "%s: %d points of the neck and chin are bare" % [body, bare])
 		ArmourModel.set_layer(held, PersonRig.OWN_HEAD_LAYER)
 		_check(person.find_children("*", "MeshInstance3D", true, false).filter(func(m: MeshInstance3D) -> bool: return m.layers == PersonRig.OWN_HEAD_LAYER).size() >= 3, "%s: the wearer would see the inside of the helmet" % body)
 	person.free()

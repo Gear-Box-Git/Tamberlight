@@ -18,7 +18,7 @@ LIFT = UP + 0.62 - 0.17  # middle of the lift's arms, under its frame
 
 
 def build():
-    p = Place("slow_puncture", [pw.KIT, pl.KIT, STATION])
+    p = Place("slow_puncture", [pw.KIT, pw.GOODS, pl.KIT, STATION])
     d, c = DOORS["dray"][:2], DOORS["calloway"][:2]
     g = Mesh()
     pl.footing(g, [(-14, 20, -28, 13), (-13, 13, 13, 38)], holes=[(-6, 6, -8, 8), (7, 15, -8, 0), (7, 15, 1, 9)], **DIRT)

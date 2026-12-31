@@ -26,7 +26,7 @@ V = 15.0        # vaults stand at x = -V, 0 and V
 
 @pb.thrift(0.0012, 0.0035)
 def build():
-    p = Place("burrow_cellars", [STATION, BURROW])
+    p = Place("burrow_cellars", [STATION, BURROW, B.GOODS])
 
     def f(q):
         d = np.full(q.shape[:-1], 1e3)

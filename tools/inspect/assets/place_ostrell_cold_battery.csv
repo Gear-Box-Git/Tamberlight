@@ -6,4 +6,4 @@ door_b,places/ostrell_cold_battery.glb,1508,0,0,0,0,yes,/mnt/project-files/stati
 door_c,places/ostrell_cold_battery.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"half open, both sides",,
 door_d,places/ostrell_cold_battery.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"half open, both sides",,
 door_front,places/ostrell_cold_battery.glb,1508,0,0,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"half open, both sides",,
-door_hidden,places/ostrell_cold_battery.glb,4984,0,0,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,"half way",,
+door_hidden,places/ostrell_cold_battery.glb,4984,0,0,0,0,yes,/mnt/project-files/stations/ostrell_cold_battery.jpg,half way,,

@@ -21,7 +21,7 @@ HATCH = (0.0, -8.0)                # loose plate
 
 
 def build():
-    p = Place("false_bottom", [pw.KIT, pl.KIT, STATION])
+    p = Place("false_bottom", [pw.KIT, pw.GOODS, pl.KIT, STATION])
     for f in (hull, mouth, junk, back_room, market, crawl):
         f(p)
     down = (0, -9.81, 0)

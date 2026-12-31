@@ -143,8 +143,11 @@ impl Jobs {
             "now": d.steps.get(stage).map_or(String::new(), |s| so_far(&s.title, &s.goal, c.done)),
             "hint": d.steps.get(stage).map_or("", |s| s.hint.as_str()),
             "good": d.good,
+            "from": d.from,
+            "to": d.to,
             "cargo": self.content.goods.get(&d.good).map_or("", |g| g.name.as_str()),
             "goal": d.steps.get(stage).map_or("", |s| goal(&s.goal)),
+            "wants": d.steps.get(stage).and_then(|s| if let Goal::Do(verb, what, n) = &s.goal { Some(json!([format!("{verb:?}"), what, n])) } else { None }),
             "steps": steps,
             "notes": c.notes,
         })
@@ -198,6 +201,8 @@ fn goal(g: &Goal) -> &'static str {
         Goal::Air(_) => "Air",
         Goal::Land(_) => "Land",
         Goal::Deliver => "Deliver",
+        Goal::Do(Verb::Buy | Verb::Sell | Verb::Refine, ..) => "Shop",
+        Goal::Do(Verb::Sample | Verb::Crack, what, _) if what == "lampstone" => "Seam",
         Goal::Do(..) => "Do",
     }
 }

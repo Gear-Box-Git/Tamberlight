@@ -18,7 +18,7 @@ HX0, HX1 = 10.0, 22.0
 
 
 def build():
-    p = Place("second_crop", [pw.KIT, pl.KIT, STATION])
+    p = Place("second_crop", [pw.KIT, pw.GOODS, pl.KIT, STATION])
     g = Mesh()
     holes = [(HX0, HX1, -4, 4), (HX1 + 1, HX1 + 9, -4, 4), (-HX1, -HX0, -4, 4)]
     pl.footing(g, [(-28, 34, -23, 29), (-13, 13, -48, -23)], holes=holes, **DIRT)

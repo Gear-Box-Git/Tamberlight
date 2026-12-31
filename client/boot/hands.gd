@@ -6,6 +6,8 @@ extends RefCounted
 ## A thing a little to the side is still what you mean; one behind you is not.
 const FACING := 0.35
 const CRATE_REACH := 2.2
+## As long as the server waits for the second ask.
+const WARN_SECONDS := 6.0
 const DOOR_REACH := 2.0
 const SEAT_REACH := 1.3
 ## From the feet to a button on a hull, which hangs at chest height.
@@ -15,12 +17,21 @@ const TRADE_REACH := 3.0
 ## From the foot of a ramp or stair, whose door is up out of reach.
 const FOOT_REACH := 2.5
 const LADDER_REACH := 1.6
+## Drawers are close together, so it is the one looked straight at, from the eyes.
+const DRAWER_REACH := 1.9
+const DRAWER_AIM := 0.95
+## The same for talking to people in stories.
+const TALK_REACH := 3.0
+## Longer words than this do not fit beside a key.
+const LONGEST := 44
 ## Where a crate goes down: this far in front of the feet.
 const PUT_DOWN := 0.9
 ## Corrin's tower, which sends a tow to wrecks that are near no port.
 const CORRIN := 5
 
 var entities: Node3D
+## The people of the stories. Null where there are none.
+var scene: Node3D
 ## Other parts of the game add what can be done near the feet here: functions from the feet to a
 ## list of {"at", "reach", "text", "action"}.
 var more: Array[Callable] = []
@@ -28,6 +39,7 @@ var more: Array[Callable] = []
 ## `why` says in words why the server would refuse it, by refusal.
 var use := {}
 var _me := -1
+var _marks: Array = []
 var _trade := false # shops and trade are switched on here
 ## The ship's combat state, empty while there is none.
 var fight := {}
@@ -41,6 +53,7 @@ func _init(all: Node3D) -> void:
 func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Array:
 	use = {}
 	_me = me.get("id", -1)
+	_marks = me.get("marks", [])
 	_trade = me.get("deals", {}).get("open", false)
 	if me["context"] == "pilot":
 		var seated := [{"action": "leave_seat", "text": "Leave the seat"}]
@@ -55,7 +68,7 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 		if next != null:
 			out.push_front({"action": "gun_next", "text": "Let go of the turret" if next["order"] == null else "Next turret"})
 		return out
-	if CombatRoot.at_station(me.get("combat", {}), me["context"], me["person"]):
+	if UiState.at_station(me.get("combat", {}), me["context"], me["person"]):
 		return _station(me["combat"])
 	if me["person"]["stance"] == "Seated":
 		use = {"text": "Stand up", "action": {"type": "LeaveSeat"}}
@@ -70,6 +83,10 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 	if use.is_empty() and fight.get("fix") != null and fight.get("doing") == null:
 		use = {"text": fight["fix"], "order": {"type": "FixHere"}}
 		return [{"action": "use", "text": use["text"]}]
+	if use.is_empty() and entities.ships.has(ship):
+		use = _drawer(entities.ships[ship], camera)
+		if not use.is_empty():
+			return [{"action": "use", "text": use["text"]}]
 	return here
 
 
@@ -83,13 +100,17 @@ func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 		return {"type": "LeaveSeat"} if pressed.call("leave_seat") else {}
 	if me["context"] == "gunner":
 		return {"type": "LeaveSeat"} if pressed.call("gun_leave") else {}
-	if CombatRoot.at_station(me.get("combat", {}), me["context"], me["person"]):
+	if UiState.at_station(me.get("combat", {}), me["context"], me["person"]):
 		return {"type": "LeaveSeat"} if pressed.call("seat_leave") else {}
 	if _carried(me) >= 0:
 		for strap: bool in [true, false]:
 			if pressed.call("strap" if strap else "put_down") and (ship >= 0 or not strap):
-				return {"type": "Place", "pose": _in_front(me["pose"]), "strap": strap}
+				return {"type": "Place", "pose": _in_front(me["pose"], me["person"].get("look_yaw", 0.0)), "strap": strap}
 	if use.is_empty() or not pressed.call("use"):
+		return {}
+	if use.has("drawer"): # nothing is kept in them, so only this player's own picture changes
+		var model: ShipModel = entities.ships[ship]
+		model.move_group(use["drawer"], 0.0 if model.group_value(use["drawer"]) > 0.5 else 1.0, 0.45)
 		return {}
 	if use.has("order"):
 		return {"order": use["order"]}
@@ -136,6 +157,22 @@ func _use_prompt(ship: int, feet: Vector3, camera: Transform3D, hands_free: bool
 	return [] if use.is_empty() else [{"action": "use", "text": use["text"]}]
 
 
+## The drawer the eyes are on, or {}. Doors, seats and crates come first.
+func _drawer(model: ShipModel, camera: Transform3D) -> Dictionary:
+	var out := {}
+	var best := DRAWER_AIM
+	for m: Dictionary in model.data.motions:
+		if not String(m["group"]).begins_with("drawer_"):
+			continue
+		var front := model.find_child(m["part"], true, false) as Node3D
+		var to := front.global_position - camera.origin
+		var aim := to.normalized().dot(-camera.basis.z)
+		if to.length() < DRAWER_REACH and aim > best:
+			best = aim
+			out = {"drawer": StringName(m["group"]), "text": "Shut the drawer" if model.group_value(m["group"]) > 0.5 else "Open the drawer"}
+	return out
+
+
 func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 	var out := []
 	# A base offers its doors and desks as a place does.
@@ -163,16 +200,16 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 		for d: Dictionary in model.data.doors:
 			if ship != id and not "outside" in d["joins"]:
 				continue
-			var word := "Shut" if model.group_value(d["group"]) > 0.2 else "Open"
+			var words := _door_words(id, d)
 			var act := _interact(id, d["name"])
 			var shut := {"NotAllowed": "Land before you open this door."}
 			for at: Vector3 in [d["pos"]] + (d.get("buttons", []) if ship != id else []):
-				out.append({"at": model.global_transform * at, "reach": DOOR_REACH if at == d["pos"] else BUTTON_REACH, "text": word + " the door", "action": act, "why": shut})
+				out.append({"at": model.global_transform * at, "reach": DOOR_REACH if at == d["pos"] else BUTTON_REACH, "text": words, "action": act, "why": shut})
 			# Ships without a button outside open from the foot of the ramp.
 			if ship != id and not d.has("buttons"):
 				for e: Dictionary in model.data.raw["entries"]:
 					if e.get("group") == d["group"]:
-						out.append({"at": model.global_transform * e["pos"], "reach": FOOT_REACH, "text": word + " the door", "action": act, "why": shut})
+						out.append({"at": model.global_transform * e["pos"], "reach": FOOT_REACH, "text": words, "action": act, "why": shut})
 		if hands_free:
 			for l: Dictionary in model.data.raw["ladders"]:
 				for end: String in ["foot", "top"]:
@@ -196,9 +233,17 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			if entities.crates[id] is CargoCrate and entities.crates[id].edge >= CargoCrate.FREIGHT_EDGE:
 				continue # a tonne; dock hands shift those
 			out.append({"at": entities.nodes[id].global_position, "reach": CRATE_REACH, "text": "Pick up the crate", "action": {"type": "PickUp", "item": id}})
+	if ship < 0:
+		for m: Dictionary in _marks:
+			if m.get("act", "") == "Look":
+				var words: String = m["text"]
+				out.append({"at": m["position"], "reach": m["radius"], "text": words if words.length() <= LONGEST else "Look closer", "action": _story("Look")})
+		if scene != null:
+			for p: Dictionary in scene.people():
+				out.append({"at": p["at"], "reach": TALK_REACH, "text": "Talk to " + p["name"], "action": _story({"type": "Talk", "who": p["who"]})})
 	if _trade:
 		for id: int in entities.people:
-			if id != _me:
+			if id != _me and entities.players.has(id):
 				out.append({"at": entities.people[id].global_position, "reach": TRADE_REACH, "text": "Trade with them", "action": {"type": "Deal", "value": {"type": "Swap", "with": id}}})
 	return out
 
@@ -208,6 +253,8 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 	match p["kind"]:
 		"door":
 			return "Shut the door" if place.point_open(p["name"]) > 0.5 else "Open the door"
+		"bay" when p.get("moves", false):
+			return "Shut the gate" if place.point_open(p["name"]) > 0.5 else "Open the gate"
 		"lift":
 			return "Use the lift"
 		"terminal" when p["name"].begins_with("term_jobs"):
@@ -223,6 +270,10 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 	return ""
 
 
+static func _story(ask: Variant) -> Dictionary:
+	return {"type": "Story", "value": ask}
+
+
 static func _interact(target: int, point: String) -> Dictionary:
 	return {"type": "Interact", "target": target, "point": point}
 
@@ -232,11 +283,14 @@ static func _carried(me: Dictionary) -> int:
 	return body["carrying"] if body is Dictionary and body.get("carrying") != null else -1
 
 
-static func _in_front(pose: Dictionary) -> Dictionary:
+## Where they look, `turn` from where the body faces: someone who stands still turns the head a long way
+## before the feet follow, and a crate has to land on the square they are looking at.
+static func _in_front(pose: Dictionary, turn: float) -> Dictionary:
 	var p: Array = pose["pos"]
 	var r: Array = pose["rot"]
-	var ahead := Quaternion(r[0], r[1], r[2], r[3]) * Vector3(0, 0, -PUT_DOWN)
-	return {"frame": pose["frame"], "pos": [p[0] + ahead.x, p[1] + ahead.y, p[2] + ahead.z], "rot": r}
+	var to := Quaternion(r[0], r[1], r[2], r[3]) * Quaternion(Vector3.UP, turn)
+	var ahead := to * Vector3(0, 0, -PUT_DOWN)
+	return {"frame": pose["frame"], "pos": [p[0] + ahead.x, p[1] + ahead.y, p[2] + ahead.z], "rot": [to.x, to.y, to.z, to.w]}
 
 
 func _wrecked(me: Dictionary) -> bool:
@@ -246,3 +300,22 @@ func _wrecked(me: Dictionary) -> bool:
 ## The same names as `is_pump` in crates/tl-server/src/rescue.rs.
 static func _is_pump(point: String) -> bool:
 	return point.begins_with("term_fuel") or point == "term_ship"
+
+
+## The air in a room of a ship, 0 to 1.
+func _air(ship: int, room: String) -> float:
+	return entities.locks.get("%d/air_%s" % [ship, room], [1.0, 0.0])[0]
+
+
+## What using a ship's door would do, or what it is doing.
+func _door_words(ship: int, door: Dictionary) -> String:
+	var key := "%%d/%%s_%s" % door["name"]
+	if entities.locks.get(key % [ship, "wait"], [0.0, 0.0])[0] > 0.5:
+		var room: String = door["joins"][0]
+		for r: String in door["joins"]:
+			if r != "outside" and _air(ship, r) < _air(ship, room):
+				room = r
+		return "Stop. The door opens when the pressure matches, air now %d%%" % roundi(_air(ship, room) * 100.0)
+	if Time.get_ticks_msec() / 1000.0 - entities.locks.get(key % [ship, "warn"], [0.0, -100.0])[1] < WARN_SECONDS:
+		return "Press again to let all the air out and open the door to space"
+	return ("Shut" if entities.ships[ship].group_value(door["group"]) > 0.5 else "Open") + " the door"

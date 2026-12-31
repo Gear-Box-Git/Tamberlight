@@ -6,7 +6,7 @@ use crate::{
 };
 use glam::DVec3;
 use std::collections::{BTreeMap, BTreeSet};
-use tl_bases::{Base, BaseError, Bases, By, Cell, Fault, Need, News, Owner, Role, Rules, Sky, Spot, Survey, Trouble, Weather, STEP};
+use tl_bases::{Base, BaseError, Bases, By, Cell, Fault, Need, News, Owner, Role, Rules, Sky, Spot, Survey, Trouble, Weather};
 use tl_core::{make::*, msg::{EntityKind, Refusal}, AccountId, EntityId, FrameId, ItemId, Pose, TxId};
 use tl_jobs::{Ctx, ItemKind, JobError, Jobs, Notice};
 use tl_ledger::{derive_id, Asset, Holder, Ledger, Outcome, Place, RecordChange, Storage};
@@ -272,7 +272,8 @@ impl Making {
         let Some(h) = &mut self.homes else { return Ok(()) };
         h.bases.ready(jobs.ledger_mut()).map_err(why)?;
         self.crafts.ready(jobs.ledger_mut()).map_err(bad_craft)?;
-        let behind = |(_, b): &(u64, &Base)| at.now >= b.at + STEP;
+        let here = Here { survey: survey(at.world), ahead: at.ahead };
+        let behind = |(_, b): &(u64, &Base)| h.bases.behind(b, &here, at.now);
         let mut due: Vec<u64> = h.bases.bases().filter(behind).map(|(id, _)| id).collect();
         due.sort_unstable_by_key(|id| (*id <= h.last, *id));
         let mut result = Ok(());
@@ -324,6 +325,9 @@ impl Making {
         h.bases.ready(jobs.ledger_mut()).map_err(why)?;
         let Some(id) = h.at(land, who).filter(|id| h.bases.friend(*id, by(who))) else { return Ok(None) };
         let (Some(b), Some(goods)) = (h.bases.base(id), h.bases.holder(id)) else { return Ok(None) };
+        if self.hands_off.iter().any(|a| b.owner == Owner::Person(*a)) || people(b).any(|a| self.students.contains(&a)) {
+            return Err(Refusal::NotAllowed.into());
+        }
         let r = h.bases.rules();
         Ok(Some(Desk { key: Bases::bench_key(id), level: b.bench(r), base: Some(id), goods, room: h.space(jobs, id, b).0, freight: None, may: h.may(id, who) }))
     }
@@ -342,11 +346,13 @@ impl Making {
         let tx = ctx.tx;
         let h = self.homes.as_mut().ok_or(Refusal::Invalid)?;
         h.bases.ready(jobs.ledger_mut()).map_err(why)?;
+        let apart = |h: &Homes, id: u64| h.bases.base(id).is_some_and(|b| self.hands_off.iter().any(|a| b.owner == Owner::Person(*a)));
         match ask {
             A::Mine => {
                 self.show_mine(at, who);
                 return Ok(());
             }
+            A::PayRent { base, .. } if apart(h, base) => return Err(Refusal::NotAllowed.into()),
             A::PayRent { base, days } => {
                 change!(self, jobs, at, tx, pay_rent(by(who), base, days.into()))?;
                 self.show_mine(at, who);
@@ -373,7 +379,7 @@ impl Making {
         let again = jobs.ledger_mut().applied(tx)?.is_some();
         let Some(id) = h.at(land, who) else { return if again { Ok(()) } else { Err(Refusal::TooFar.into()) } };
         let may = h.may(id, who);
-        if !h.bases.friend(id, by(who)) {
+        if !h.bases.friend(id, by(who)) || (apart(h, id) && !matches!(ask, A::Base | A::Ground)) {
             return Err(Refusal::NotAllowed.into());
         }
         // Anything left on the way by a crash comes in first.
@@ -385,6 +391,10 @@ impl Making {
         }
         let h = self.homes.as_mut().ok_or(Refusal::Invalid)?;
         let store = h.bases.holder(id).ok_or(Refusal::Gone)?;
+        // In a third person's base a student may have left things that their mentor could carry off.
+        if matches!(ask, A::Unrack { .. }) && h.bases.base(id).is_some_and(|b| people(b).any(|a| self.students.contains(&a))) {
+            return Err(Refusal::NotAllowed.into());
+        }
         match ask {
             _ if again => {}
             A::Base => {}
@@ -393,6 +403,9 @@ impl Making {
             A::Rename { name } => drop(change!(self, jobs, at, tx, rename(by(who), id, &name))?),
             A::Admit { who: guest, role: r } => {
                 let guest = land.account(guest).filter(|g| *g != who).ok_or(Refusal::Gone)?;
+                if self.hands_off.contains(&guest) {
+                    return Err(Refusal::NotAllowed.into());
+                }
                 if land.apart(who, guest) > TALK {
                     return Err(Refusal::TooFar.into());
                 }
@@ -406,10 +419,15 @@ impl Making {
             A::Place { module, x, z, turn } => {
                 let b = h.bases.base(id).ok_or(Refusal::Gone)?;
                 let here = pose(b).ok_or(Refusal::Invalid)?;
+                if !h.bases.sane(Cell { x, z }) {
+                    return Err(Refusal::NoSpace.into());
+                }
                 let new = ModuleLook { id: 0, kind: module.clone(), x, z, turn, level: 1, running: false, health: 10 };
                 if land.heavy_things(&here).into_iter().any(|(at, r)| base::in_the_way(&new, at, r)) {
                     return Err(Refusal::NoSpace.into());
                 }
+                // Also keeps a place millions of cells away out of the sums below.
+                h.bases.fits(b, &survey(at.world), &module, Cell { x, z }, turn).map_err(|e| why(e.into()))?;
                 let looks = looks_of(b, h.bases.rules());
                 if shuts_in(at.world, &here, &looks, looks.iter().cloned().chain([new]).collect()) {
                     return Err(Refusal::NoSpace.into());
@@ -528,10 +546,8 @@ impl Making {
             running: m.running,
             health: (m.strength(r) * 10).clamp(0, 1000) as u16,
         };
-        let queue = b.queue.iter().map(|q| {
-            let minutes = b.modules.get(&q.module).map_or(q.minutes_left, |m| m.spec(r).levels[usize::from(q.level) - 1].minutes);
-            BuildView { module: q.module, level: q.level, left: q.minutes_left, minutes }
-        });
+        let waits = b.waits(r, &here, at.now);
+        let queue = b.queue.iter().zip(waits).map(|(q, (left, minutes))| BuildView { module: q.module, level: q.level, left, minutes });
         let store = h.bases.holder(id).ok_or(Refusal::Gone)?;
         let yard = h.bases.yard(id).ok_or(Refusal::Gone)?;
         let mut things: Vec<ItemId> = jobs.ledger().items_at(&store.place).collect();

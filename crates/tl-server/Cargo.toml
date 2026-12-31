@@ -11,6 +11,7 @@ path = "src/main.rs"
 ctrlc.workspace = true
 glam.workspace = true
 rand.workspace = true
+rayon.workspace = true
 ron.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -28,8 +29,13 @@ tl-ledger.workspace = true
 tl-market.workspace = true
 tl-match.workspace = true
 tl-net.workspace = true
+tl-residents.workspace = true
 tl-sim.workspace = true
 tl-social.workspace = true
 tl-store.workspace = true
 tl-systems.workspace = true
 tl-world.workspace = true
+
+[dev-dependencies]
+postcard.workspace = true
+rusqlite.workspace = true

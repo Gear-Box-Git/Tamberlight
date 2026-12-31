@@ -602,7 +602,7 @@ def right(p):
 
 
 def build():
-    p = Place("odd_lot", [KIT, STATION])
+    p = Place("odd_lot", [KIT, pw.GOODS, STATION])
     p.spawn("deck", (0, 0, -18), 180)
     p.spawn("hall", (0, 0, -5), 180)
     for f in (hulls, bulkhead, wheel, clutter, deck, lock, hall, lookout, hold, repair, left, right):

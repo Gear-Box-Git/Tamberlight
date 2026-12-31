@@ -70,7 +70,9 @@ static func _wide(accuracy: float) -> float:
 
 
 static func _signed(form: String, n: float, change: bool) -> String:
-	var body := form % absf(n)
+	# Rounded here, because Windows and Linux write a half differently.
+	var tens := pow(10.0, form[2].to_int())
+	var body := form % (roundf(absf(n) * tens) / tens)
 	var nothing := body.lstrip("0.") == ""
 	if nothing or not change:
 		return body if n >= 0 or nothing else "−" + body

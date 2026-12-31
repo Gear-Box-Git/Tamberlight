@@ -19,7 +19,7 @@ from ..kits.station import KIT as STATION
 
 @pb.thrift(0.0012, 0.0035)
 def build():
-    p = Place("burrow_prospect", [STATION, BURROW])
+    p = Place("burrow_prospect", [STATION, BURROW, B.GOODS])
     f = lambda q: np.maximum(ell(q, (2, -10, -8), (35, 27, 56)) + rough(q, 13, 20, 5) + rough(q, 4, 5, 6),
                              -slab(q, (-90, -0.6, -90), (90, 60, -1.6)))
     rock = Rock(f, (-44, -46, -76), (48, 28, 58))

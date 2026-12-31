@@ -173,3 +173,28 @@ fn a_disk_that_fails_during_a_move_loses_nobody() {
         }
     }
 }
+
+#[test]
+fn a_full_shard_makes_room_by_letting_go_of_who_dropped_out_longest_ago() {
+    let disks = [MemoryStorage::new()];
+    let mut c = start(&disks);
+    let people = Town::default();
+    for n in 0..3 {
+        c.join(who(n), "Someone", &people).unwrap();
+    }
+    c.leave(who(1), false);
+    wait(&mut c, 30 * 30);
+    c.set_now(1_030);
+    c.leave(who(2), false);
+    assert_eq!(c.join(who(3), "Someone", &people), Err(Refusal::NoSpace), "they may be right back");
+    wait(&mut c, 40 * 30);
+    c.set_now(1_070);
+    assert_eq!(c.join(who(3), "Someone", &people), Ok(A));
+    wait(&mut c, 1);
+    let g = c.game(A).unwrap();
+    assert!(!g.has(who(1)) && [0, 2, 3].iter().all(|n| g.has(who(*n))));
+    assert_eq!(c.join(who(1), "Someone", &people), Err(Refusal::NoSpace));
+    c.leave(who(0), true);
+    assert_eq!(c.join(who(1), "Someone", &people), Ok(A), "and their ship is still there");
+    check(&c, &disks, 4);
+}

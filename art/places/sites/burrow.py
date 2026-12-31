@@ -677,7 +677,7 @@ def stores_and_pump(p):
 
 @pb.thrift(0.0012, 0.0035)
 def build():
-    p = Place("burrow", [STATION, BURROW])
+    p = Place("burrow", [STATION, BURROW, B.GOODS])
     homes(p)       # first, so that the first spawn is a guest bed
     outside(p)
     shaft(p)

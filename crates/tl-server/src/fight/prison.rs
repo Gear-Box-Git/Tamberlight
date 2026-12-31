@@ -17,6 +17,8 @@ const DIG_S: f64 = 6.0;
 const MEND_S: f64 = 5.0;
 const COOK_S: f64 = 5.0;
 const CRAWL_S: f64 = 40.0;
+/// Inmates this far from the prison, metres, have been taken out of it.
+const GROUNDS: f64 = 150.0;
 /// Marshals on shift are paid this often.
 const PAY_EVERY: i64 = 5 * MINUTE;
 
@@ -24,12 +26,16 @@ fn jail() -> Option<(usize, &'static tl_sim::Built)> {
     scene().iter().enumerate().find(|(_, b)| b.name == PLACE)
 }
 
+fn cell(built: &tl_sim::Built, block: u8) -> Option<Pose> {
+    built.place.spawn(&format!("cell_{}", block + 1)).or(built.place.spawns.first()).map(|s| built.out(s.at, s.rot()))
+}
+
 impl Fight {
     pub(super) fn every_second(&mut self, h: &mut Here) {
         self.fill_posts(h);
         let tick = h.tick();
         self.alarm.retain(|_, until| *until > tick);
-        for who in self.law.prison.release(h.now) {
+        for who in self.law.prison.release(h.now, |w| self.fighters.contains_key(&w)) {
             self.law.unsaved = true;
             self.set_free(h, who);
         }
@@ -52,6 +58,11 @@ impl Fight {
                 self.me(who, FightEvent::Prison { left, block: self.law.prison.block(who).unwrap_or(0), dug });
             }
             self.patrol(h, who, area);
+            self.fetch_back(h, who);
+            // Whoever stays in the game need not leave it to get back what they cannot reach.
+            if (tick.0 / SECOND).is_multiple_of(60) {
+                self.give_back(h, who);
+            }
         }
         if h.now % 60 == 0 {
             self.law.tidy(h.now);
@@ -112,7 +123,13 @@ impl Fight {
     pub(super) fn pay_fines(&mut self, h: &mut Here, who: AccountId, tx: TxId) -> Result<(), Refusal> {
         self.settle(h, who, tx, |law, _| law.book.pay(who).ok().map(|e| (e, ())))?;
         self.alarm.remove(&who);
+        self.answered(who);
         Ok(())
+    }
+
+    /// Their record is settled, so whoever later dies of wounds they gave before that is no new crime.
+    fn answered(&mut self, who: AccountId) {
+        self.fighters.values_mut().filter(|f| f.hurt_by.is_some_and(|(by, _)| by == who)).for_each(|f| f.hurt_by = None);
     }
 
     pub(super) fn join_marshals(&mut self, h: &mut Here, who: AccountId) -> Result<(), Refusal> {
@@ -206,14 +223,42 @@ impl Fight {
         let block = self.law.prison.admit(who, sentence, h.now);
         self.law.unsaved = true;
         self.alarm.remove(&who);
+        self.answered(who);
         if let Some(f) = self.fighters.get_mut(&who) {
             // The infirmary sees to them on the way in.
             f.wake(&self.body, tl_body::Grade::SickBay);
         }
-        let spot = built.place.spawn(&format!("cell_{}", block + 1)).or(built.place.spawns.first());
-        if let Some(s) = spot {
-            self.moves.push((who, built.out(s.at, s.rot())));
+        self.moves.extend(cell(built, block).map(|p| (who, p)));
+    }
+
+    /// An inmate who is not at the prison, because the server stopped before it saved where they
+    /// were, or a friend carried them off, is brought back. The vent is the way out.
+    fn fetch_back(&mut self, h: &Here, who: AccountId) {
+        let (Some(block), Some((_, built))) = (self.law.prison.block(who), jail()) else { return };
+        let f = &self.fighters[&who];
+        if !f.body.is_dead() && apart(h.around, &outside(h.around, &f.foot.pose()), &built.pose) > GROUNDS {
+            self.moves.extend(cell(built, block).map(|p| (who, p)));
         }
+    }
+
+    /// Where an inmate wakes after dying: in their cell, seen to by the infirmary.
+    pub(super) fn cell_of(&self, who: AccountId) -> Option<Pose> {
+        cell(jail()?.1, self.law.prison.block(who)?)
+    }
+
+    /// For test worlds: heals someone, frees them and forgets their crimes. Without `anyway`, only for
+    /// those who are down or in prison, who could not get on with anything else.
+    pub fn clean_slate(&mut self, who: AccountId, anyway: bool) {
+        let Some(f) = self.fighters.get_mut(&who) else { return };
+        if !anyway && f.body.is_up() && self.law.prison.block(who).is_none() {
+            return;
+        }
+        f.wake(&self.body, tl_body::Grade::Hospital);
+        self.law.prison.pardon(who);
+        self.law.book.wipe(who);
+        self.law.unsaved = true;
+        self.alarm.remove(&who);
+        self.answered(who);
     }
 
     /// Time served: the transport takes them home.

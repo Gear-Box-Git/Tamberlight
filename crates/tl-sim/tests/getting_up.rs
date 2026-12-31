@@ -13,7 +13,7 @@ const SHIP: EntityId = EntityId(1);
 fn aboard(model: &str, test: impl Fn(&Around)) {
     let (world, all, doors) = (World::tamber(), AllDoors::default(), CabinDoors::default());
     let pose = Pose { frame: FrameId::System, pos: DVec3::X * 5.0e10, rot: DQuat::IDENTITY };
-    let ship = Aboard { id: SHIP, model, pose, vel: Velocity::default(), doors: &doors };
+    let ship = Aboard { id: SHIP, model, pose, vel: Velocity::default(), doors: &doors, air: None };
     test(&Around { world: &world, doors: &all, ships: vec![ship], crates: vec![], tick: Tick(1) });
 }
 
@@ -21,8 +21,13 @@ fn wait(s: &mut FootState, around: &Around, ticks: u32, input: FootInput) {
     (0..ticks).for_each(|_| step_person(s, &input, around));
 }
 
-/// How far they get in the best direction in two seconds.
+/// How far they get in the best direction in two seconds, with the doors open: small cockpits end
+/// at theirs.
 fn reach(s: &FootState, around: &Around) -> f64 {
+    let ship = &around.ships[0];
+    let doors = cabin(ship.model).unwrap().all_open();
+    let ships = vec![Aboard { doors: &doors, id: ship.id, model: ship.model, pose: ship.pose, vel: ship.vel, air: None }];
+    let around = &Around { world: around.world, doors: around.doors, ships, crates: around.crates.clone(), tick: around.tick };
     let walk = |i: u32| {
         let mut me = *s;
         let yaw = me.last_input_yaw + f64::from(i) * std::f64::consts::FRAC_PI_4;
@@ -102,7 +107,7 @@ fn a_crate_stops_people_and_whoever_is_in_one_gets_out() {
     let pose = Pose { frame: FrameId::System, pos: DVec3::X * 5.0e10, rot: DQuat::IDENTITY };
     let floor = Pose { frame: FrameId::Interior(SHIP), pos: DVec3::new(0.0, -2.05, -3.0), rot: DQuat::IDENTITY };
     for edge in [0.6, 0.8, 1.2] {
-        let ship = Aboard { id: SHIP, model: "tern", pose, vel: Velocity::default(), doors: &doors };
+        let ship = Aboard { id: SHIP, model: "tern", pose, vel: Velocity::default(), doors: &doors, air: None };
         let crates = vec![(floor.frame, crate_block(&floor, edge))];
         let around = Around { world: &world, doors: &all, ships: vec![ship], crates, tick: Tick(1) };
         let mut s = FootState::new(floor.frame, floor.pos + DVec3::Z * 2.0, DVec3::Y, 0.0);
@@ -128,7 +133,7 @@ fn someone_outside_comes_to_rest_beside_their_moving_ship() {
     s.vel = vel.linear + DVec3::new(0.0, 2.0, 1.0);
     let mut last = DVec3::ZERO;
     for tick in 1..90 {
-        let list = ships.iter().enumerate().map(|(i, (pose, vel))| Aboard { id: EntityId(i as u64 + 1), model: "tern", pose: *pose, vel: *vel, doors: &doors });
+        let list = ships.iter().enumerate().map(|(i, (pose, vel))| Aboard { id: EntityId(i as u64 + 1), model: "tern", pose: *pose, vel: *vel, doors: &doors, air: None });
         let around = Around { world: &world, doors: &all, ships: list.collect(), crates: vec![], tick: Tick(tick) };
         step_person(&mut s, &FootInput::default(), &around);
         ships.iter_mut().for_each(|(p, v)| p.pos += v.linear * tl_core::TICK_DT);

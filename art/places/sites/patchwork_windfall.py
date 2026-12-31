@@ -16,7 +16,7 @@ SNOW = dict(mat="paint_white", color=0.9)
 
 
 def build():
-    p = Place("windfall", [pw.KIT, pl.KIT, STATION])
+    p = Place("windfall", [pw.KIT, pw.GOODS, pl.KIT, STATION])
     g = Mesh()
     pl.footing(g, [(-9, 9, -13, 13), (9, 33, -12, 12)], **SNOW)
     pl.ramp(g, -9, 0, -90, 4, **SNOW)

@@ -4,6 +4,11 @@ extends SceneTree
 ## `level` is low, medium, high or ultra. `look=off` leaves client/look out.
 ## `cam=x,y,z,tx,ty,tz,fov` tries another camera on the first shot. `env=ssr_enabled:false,...` tries Environment values, `sun=` the
 ## Sun's, and `off=Sun,OndraLight` puts those lights out.
+## `inside=drudge:mess` with shots=hold shows any room of any ship.
+## `place=lantern_long_acre:greenhouse` shows a view of another place: on Vantry's moon with shots=street, in space with
+## shots=bench.
+## `frame=3 at=0,1500,0` puts the shot somewhere else in the system: a body's number in data/world/system.ron, and metres.
+## `time=6000` is night at Vantry, 3800 is dusk.
 ## `cost=1` also times each effect, with LookMeasure. Without a graphics card the times only hint at what is heavy.
 ## Needs the Rust library and a Vulkan driver.
 
@@ -41,7 +46,7 @@ const SHOTS := {
 		"ship": {"name": "tern", "at": Vector3.ZERO, "yaw": 90.0, "gear": 1.0}},
 }
 
-var arg := {"out": "/tmp/shots", "shots": "", "level": "ultra", "look": "on", "size": "1280x720", "cam": "", "env": "", "sun": "", "time": "", "frames": "10", "tag": "", "off": "", "cost": ""}
+var arg := {"out": "/tmp/shots", "shots": "", "level": "ultra", "look": "on", "size": "1280x720", "cam": "", "env": "", "sun": "", "time": "", "frames": "10", "tag": "", "off": "", "cost": "", "inside": "", "place": "", "frame": "", "at": ""}
 var world: Node3D
 var _cost: LookMeasure
 var cam := Camera3D.new()
@@ -98,6 +103,27 @@ func _try(on: Object, what: String) -> void:
 
 func _shot(name: String) -> void:
 	var s: Dictionary = SHOTS[name]
+	if arg.inside != "":
+		s = s.duplicate(true)
+		s.erase("seat")
+		s.ship.name = arg.inside.get_slice(":", 0)
+		s.room = arg.inside.get_slice(":", 1)
+	if arg.place != "":
+		s = s.duplicate(true)
+		s.place = arg.place.get_slice(":", 0)
+		var views: Array = JSON.parse_string(FileAccess.get_file_as_string("res://assets/places/%s.json" % s.place)).views
+		for v: Dictionary in views:
+			if v.name == arg.place.get_slice(":", 1):
+				s.cam = Vector3(v.at[0], v.at[1], v.at[2])
+				s.to = Vector3(v.look[0], v.look[1], v.look[2])
+				s.fov = v.fov
+	if arg.frame != "":
+		s = s.duplicate(true)
+		s.frame = int(arg.frame)
+	if arg.at != "":
+		var at: PackedFloat64Array = arg.at.split_floats(",")
+		s = s.duplicate(true)
+		s.at = Vector3(at[0], at[1], at[2])
 	var stage := Node3D.new()
 	root.add_child(stage)
 	if s.get("place", "") == "corrin_ring":

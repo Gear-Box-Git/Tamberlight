@@ -19,6 +19,7 @@ func _initialize() -> void:
 	check(people > 0, "found people")
 	await process_frame
 	_ring()
+	_shades()
 	print("FAILED: %d" % failed if failed else "all passed, %d people" % people)
 	quit(1 if failed else 0)
 
@@ -54,6 +55,43 @@ func _ring() -> void:
 		h.show_inside(true)
 		check(h.get_children().all(func(n: Node) -> bool: return not n is Light3D or n.visible), "its lamps come back")
 	ring.free()
+
+
+## Things made of several materials cast their shadow from one plain mesh of the same shape.
+func _shades() -> void:
+	var kit := Place.meshes("canyon")
+	var made := 0
+	for name: String in kit:
+		var mesh: Mesh = kit[name]
+		var plain := PlaceShades.of(mesh)
+		if plain == null:
+			continue
+		made += 1
+		check(plain.get_surface_count() <= 2 and plain.get_surface_count() < mesh.get_surface_count(), "%s has a plainer shadow" % name)
+		check(mesh.get_aabb().grow(0.01).encloses(plain.get_aabb()), "%s has a shadow of its own shape" % name)
+		var n := MeshInstance3D.new()
+		n.mesh = mesh
+		n.layers = Place.HULL_LAYER
+		var s := PlaceShades.use(n)
+		check(s.layers == n.layers and s.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and n.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "%s casts one shadow" % name)
+		check(PlaceShades.use(n) == null, "%s is not given another" % name)
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.free()
+	check(made >= 20, "the canyon kit was imported with plain shadows, %d of them" % made)
+	# A model without this is drawn as before, only at more cost, so nobody would notice.
+	for dir: String in ["places", "ships"]:
+		for file in _files("res://assets/%s/" % dir):
+			if file.ends_with(".glb.import"):
+				check(FileAccess.get_file_as_string(file).contains('import_script/path="res://places/shade_import.gd"'), "%s: set import_script/path as the others have it" % file)
+
+
+func _files(under: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	for f in DirAccess.get_files_at(under):
+		out.append(under + f)
+	for d in DirAccess.get_directories_at(under):
+		out.append_array(_files(under + d + "/"))
+	return out
 
 
 func check(ok: bool, what: String) -> void:

@@ -21,7 +21,7 @@ LOFT = 2.5
 
 
 def build():
-    p = Place("keel_up", [pw.KIT, pl.KIT, STATION])
+    p = Place("keel_up", [pw.KIT, pw.GOODS, pl.KIT, STATION])
     ground = Mesh()
     pl.footing(ground, [(-9, 9, -18, 17), (-13, 13, -44, -18)], **SNOW)
     pl.ramp(ground, 0, -44, 180, 8, **SNOW)

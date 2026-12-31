@@ -12,6 +12,7 @@ import math
 
 import numpy as np
 
+from ..kit.fewer import fewer
 from ..kit.materials import linear
 from ..kit.mesh import I3, SANS, Mesh, _layout, _rgb, align_y, catenary, rx, ry, rz
 from . import props_patchwork as sv
@@ -1590,3 +1591,11 @@ def ladder(m, h, wall=None):
     for i in range(int(h / 0.3)):
         m.rod("steel_bright", (-0.25, 0.2 + 0.3 * i, 0), (0.25, 0.2 + 0.3 * i, 0), 0.016, seg=10)
     return m
+
+
+# Furniture and goods go in a file of their own, so that a wall does not bring a canteen with it.
+fewer(KIT, 420)
+GOODS = sv.LeanKit("patchwork_goods")
+_all = list(KIT.pieces)
+for _n in _all[_all.index("pw_stall"):]:
+    GOODS.pieces[_n], GOODS.far[_n], GOODS.how[_n] = KIT.pieces.pop(_n), KIT.far.pop(_n), KIT.how.pop(_n, {})

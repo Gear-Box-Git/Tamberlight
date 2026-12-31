@@ -30,7 +30,7 @@ def spot(deg, r, y=0.0):
 
 @pb.thrift(0.0012, 0.0035)
 def build():
-    p = Place("burrow_hollow", [STATION, BURROW])
+    p = Place("burrow_hollow", [STATION, BURROW, B.GOODS])
 
     downs, ups = [40, 75, 110, 250, 285, 320], [22, 58, 94, 266, 302, 338]
 
