@@ -1,0 +1,37 @@
+(
+    id: "magda",
+    name: "Magda Roake",
+    pronouns: SheHer,
+    age: 46,
+    home: "grindstone_station",
+    works_at: "grindstone_station/key_hall",
+    group: "Grindstone crews",
+    role: "Boss of the largest raider crew",
+    from_artifact: false,
+    look: "Lean, shaved head, good coat over bad armour, a pilot's ring on a chain.",
+    voice: "Relaxed, reasonable, almost friendly. Lists consequences as if reading a menu. Never raises her voice.",
+    wants: "The Grindstone to run itself, with her at the desk.",
+    fears: "The marshals coming back with a second Patience.",
+    knows: "Who paid her to stop the survey ship, and that they said 'gently'.",
+    shift: (start: 15, hours: 12),
+    likes: [KeptWord, WonRace],
+    dislikes: [BrokeWord, Arrested],
+    greet: [
+        (id: "magda_greet_a", who: "magda", text: "You came in by the front. I appreciate that. Not everyone gets to leave by it."),
+        (id: "magda_greet_b", who: "magda", text: "Nobody's going to shoot you. It costs money."),
+    ],
+    warm: [
+        (id: "magda_warm_a", who: "magda", text: "You keep your word. Out here, that's worth more than a hull."),
+    ],
+    cold: [
+        (id: "magda_cold_a", who: "magda", text: "You have until I finish this drink. It's a small drink."),
+    ],
+    goodbye: [
+        (id: "magda_goodbye_a", who: "magda", text: "Straight out, no lights, and you never saw a net."),
+    ],
+    recall: [
+        (KeptWord, (id: "magda_recall_kept_word", who: "magda", text: "You owed me, you paid me, you didn't make a song of it. We can do business.")),
+        (BrokeWord, (id: "magda_recall_broke_word", who: "magda", text: "You made me look foolish in my own hall. I'm not angry. I've just told everyone your ship's name.")),
+        (Arrested, (id: "magda_recall_arrested", who: "magda", text: "Two of my crew are digging rock on Hale. They send their regards, and so do I.")),
+    ],
+)

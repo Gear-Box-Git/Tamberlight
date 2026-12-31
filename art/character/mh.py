@@ -208,3 +208,41 @@ class Glb:
             f.write(struct.pack("<III", 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(self.bin)))
             f.write(struct.pack("<II", len(js), 0x4E4F534A) + js)
             f.write(struct.pack("<II", len(self.bin), 0x004E4942) + bytes(self.bin))
+
+
+def externalise(path):
+    """Moves pictures inside a .glb to tex/<hash>.<ext> beside it, so detail levels and people share them."""
+    import hashlib
+    d = open(path, "rb").read()
+    n = struct.unpack_from("<I", d, 12)[0]
+    j, blob = json.loads(d[20:20 + n]), d[28 + n:]
+    moved = set()
+    for im in j.get("images", []):
+        if "bufferView" not in im:
+            continue
+        k = im.pop("bufferView")
+        bv = j["bufferViews"][k]
+        data = blob[bv.get("byteOffset", 0):][:bv["byteLength"]]
+        name = f"tex/{hashlib.sha256(data).hexdigest()[:12]}.{im.pop('mimeType').split('/')[1].replace('jpeg', 'jpg')}"
+        out = os.path.join(os.path.dirname(path), name)
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        open(out, "wb").write(data)
+        im["uri"] = name
+        moved.add(k)
+    new, views, at = bytearray(), [], {}
+    for k, bv in enumerate(j["bufferViews"]):
+        if k in moved:
+            continue
+        new += b"\0" * (-len(new) % 4)
+        at[k] = len(views)
+        views.append({**bv, "byteOffset": len(new)})
+        new += blob[bv.get("byteOffset", 0):][:bv["byteLength"]]
+    new += b"\0" * (-len(new) % 4)
+    for a in j["accessors"]:
+        a["bufferView"] = at[a["bufferView"]]
+    j["bufferViews"], j["buffers"] = views, [{"byteLength": len(new)}]
+    js = json.dumps(j, separators=(",", ":")).encode()
+    js += b" " * (-len(js) % 4)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<III", 0x46546C67, 2, 28 + len(js) + len(new)))
+        f.write(struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(new), 0x004E4942) + new)

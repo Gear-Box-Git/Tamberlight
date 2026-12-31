@@ -17,6 +17,10 @@ impl Animator {
     pub fn rebase(&mut self, _turn: DQuat, _shift: DVec3) {}
 
     pub fn update(&mut self, _input: &AnimInput, _ground: Ground, _dt: f32) -> Posed {
-        Posed { rot: vec![Quat::IDENTITY; self.rig.rest.len()], pos: self.rig.rest.clone(), footfalls: vec![] }
+        Posed {
+            rot: vec![Quat::IDENTITY; self.rig.rest.len()],
+            pos: self.rig.rest.clone(),
+            footfalls: vec![],
+        }
     }
 }

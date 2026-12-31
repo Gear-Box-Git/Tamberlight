@@ -1,0 +1,846 @@
+{
+ "bed/canyon": {
+  "bus": "World",
+  "files": [
+   "bed/canyon.ogg"
+  ],
+  "gain": 0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 45.0
+ },
+ "bed/clinic": {
+  "bus": "World",
+  "files": [
+   "bed/clinic.ogg"
+  ],
+  "gain": -3,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 36.0
+ },
+ "bed/flat": {
+  "bus": "World",
+  "files": [
+   "bed/flat.ogg"
+  ],
+  "gain": -4,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 36.0
+ },
+ "bed/hangar": {
+  "bus": "World",
+  "files": [
+   "bed/hangar.ogg"
+  ],
+  "gain": 0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 42.0
+ },
+ "bed/oru_wind": {
+  "bus": "World",
+  "files": [
+   "bed/oru_wind.ogg"
+  ],
+  "gain": 0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 45.0
+ },
+ "bed/ring_hall": {
+  "bus": "World",
+  "files": [
+   "bed/ring_hall.ogg"
+  ],
+  "gain": 0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 38.0
+ },
+ "bed/vantry_pad": {
+  "bus": "World",
+  "files": [
+   "bed/vantry_pad.ogg"
+  ],
+  "gain": 0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 42.0
+ },
+ "bed/vantry_street": {
+  "bus": "World",
+  "files": [
+   "bed/vantry_street.ogg"
+  ],
+  "gain": 0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 44.0
+ },
+ "crate/bump": {
+  "bus": "World",
+  "files": [
+   "crate/bump.1.ogg",
+   "crate/bump.2.ogg",
+   "crate/bump.3.ogg"
+  ],
+  "gain": -2,
+  "loop": false,
+  "radius": 3,
+  "seconds": 0.35
+ },
+ "crate/lift": {
+  "bus": "World",
+  "files": [
+   "crate/lift.1.ogg",
+   "crate/lift.2.ogg"
+  ],
+  "gain": -2,
+  "loop": false,
+  "radius": 3,
+  "seconds": 0.646
+ },
+ "crate/set": {
+  "bus": "World",
+  "files": [
+   "crate/set.1.ogg",
+   "crate/set.2.ogg",
+   "crate/set.3.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 4,
+  "seconds": 0.552
+ },
+ "crate/strap": {
+  "bus": "World",
+  "files": [
+   "crate/strap.ogg"
+  ],
+  "gain": -2,
+  "loop": false,
+  "radius": 3,
+  "seconds": 1.691
+ },
+ "crate/unstrap": {
+  "bus": "World",
+  "files": [
+   "crate/unstrap.ogg"
+  ],
+  "gain": -2,
+  "loop": false,
+  "radius": 3,
+  "seconds": 0.776
+ },
+ "door/airlock": {
+  "bus": "World",
+  "files": [
+   "door/airlock.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 7,
+  "seconds": 6.46
+ },
+ "door/hangar_end": {
+  "bus": "World",
+  "files": [
+   "door/hangar_end.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 20,
+  "seconds": 4.146
+ },
+ "door/hangar_loop": {
+  "bus": "World",
+  "files": [
+   "door/hangar_loop.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 20,
+  "seconds": 10.0
+ },
+ "door/ramp_end": {
+  "bus": "World",
+  "files": [
+   "door/ramp_end.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 9,
+  "seconds": 1.551
+ },
+ "door/ramp_loop": {
+  "bus": "World",
+  "files": [
+   "door/ramp_loop.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 8,
+  "seconds": 8.0
+ },
+ "door/ship_close": {
+  "bus": "World",
+  "files": [
+   "door/ship_close.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 5,
+  "seconds": 1.448
+ },
+ "door/ship_open": {
+  "bus": "World",
+  "files": [
+   "door/ship_open.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 5,
+  "seconds": 1.642
+ },
+ "door/shop": {
+  "bus": "World",
+  "files": [
+   "door/shop.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 4,
+  "seconds": 1.209
+ },
+ "foot/breath_calm": {
+  "bus": "Foot",
+  "files": [
+   "foot/breath_calm.ogg"
+  ],
+  "gain": -6,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 21.5
+ },
+ "foot/breath_hard": {
+  "bus": "Foot",
+  "files": [
+   "foot/breath_hard.ogg"
+  ],
+  "gain": -3,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 17.5
+ },
+ "foot/cloth": {
+  "bus": "Foot",
+  "files": [
+   "foot/cloth.1.ogg",
+   "foot/cloth.2.ogg",
+   "foot/cloth.3.ogg",
+   "foot/cloth.4.ogg",
+   "foot/cloth.5.ogg",
+   "foot/cloth.6.ogg"
+  ],
+  "gain": -6,
+  "loop": false,
+  "radius": 1.5,
+  "seconds": 0.388
+ },
+ "foot/grab": {
+  "bus": "Foot",
+  "files": [
+   "foot/grab.1.ogg",
+   "foot/grab.2.ogg",
+   "foot/grab.3.ogg"
+  ],
+  "gain": -4,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.448
+ },
+ "foot/ladder": {
+  "bus": "Foot",
+  "files": [
+   "foot/ladder.1.ogg",
+   "foot/ladder.2.ogg",
+   "foot/ladder.3.ogg",
+   "foot/ladder.4.ogg",
+   "foot/ladder.5.ogg"
+  ],
+  "gain": -3,
+  "loop": false,
+  "radius": 3,
+  "seconds": 0.502
+ },
+ "foot/mag": {
+  "bus": "Foot",
+  "files": [
+   "foot/mag.1.ogg",
+   "foot/mag.2.ogg",
+   "foot/mag.3.ogg",
+   "foot/mag.4.ogg"
+  ],
+  "gain": -3,
+  "loop": false,
+  "radius": 3,
+  "seconds": 0.491
+ },
+ "hangar/crane": {
+  "bus": "World",
+  "files": [
+   "hangar/crane.ogg"
+  ],
+  "gain": -3,
+  "loop": false,
+  "radius": 18,
+  "seconds": 9.227
+ },
+ "hangar/pa_chime": {
+  "bus": "World",
+  "files": [
+   "hangar/pa_chime.ogg"
+  ],
+  "gain": -5,
+  "loop": false,
+  "radius": 25,
+  "seconds": 4.429
+ },
+ "hangar/tool": {
+  "bus": "World",
+  "files": [
+   "hangar/tool.1.ogg",
+   "hangar/tool.2.ogg",
+   "hangar/tool.3.ogg",
+   "hangar/tool.4.ogg",
+   "hangar/tool.5.ogg"
+  ],
+  "gain": -3,
+  "loop": false,
+  "radius": 6,
+  "seconds": 2.948
+ },
+ "lift/loop": {
+  "bus": "World",
+  "files": [
+   "lift/loop.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 4,
+  "seconds": 9.0
+ },
+ "lift/stop": {
+  "bus": "World",
+  "files": [
+   "lift/stop.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 4,
+  "seconds": 1.499
+ },
+ "radio/close": {
+  "bus": "Speech",
+  "files": [
+   "radio/close.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0,
+  "seconds": 0.261
+ },
+ "radio/hiss": {
+  "bus": "Speech",
+  "files": [
+   "radio/hiss.ogg"
+  ],
+  "gain": 0.0,
+  "loop": true,
+  "radius": 0.0,
+  "seconds": 8.0
+ },
+ "radio/open": {
+  "bus": "Speech",
+  "files": [
+   "radio/open.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0,
+  "seconds": 0.258
+ },
+ "step/concrete_land": {
+  "bus": "Foot",
+  "files": [
+   "step/concrete_land.1.ogg",
+   "step/concrete_land.2.ogg",
+   "step/concrete_land.3.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 4.0,
+  "seconds": 0.439
+ },
+ "step/concrete_run": {
+  "bus": "Foot",
+  "files": [
+   "step/concrete_run.1.ogg",
+   "step/concrete_run.2.ogg",
+   "step/concrete_run.3.ogg",
+   "step/concrete_run.4.ogg",
+   "step/concrete_run.5.ogg",
+   "step/concrete_run.6.ogg"
+  ],
+  "gain": -2,
+  "loop": false,
+  "radius": 3.0,
+  "seconds": 0.239
+ },
+ "step/concrete_walk": {
+  "bus": "Foot",
+  "files": [
+   "step/concrete_walk.1.ogg",
+   "step/concrete_walk.2.ogg",
+   "step/concrete_walk.3.ogg",
+   "step/concrete_walk.4.ogg",
+   "step/concrete_walk.5.ogg",
+   "step/concrete_walk.6.ogg"
+  ],
+  "gain": -5,
+  "loop": false,
+  "radius": 2.0,
+  "seconds": 0.251
+ },
+ "step/deck_land": {
+  "bus": "Foot",
+  "files": [
+   "step/deck_land.1.ogg",
+   "step/deck_land.2.ogg",
+   "step/deck_land.3.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 4.0,
+  "seconds": 0.508
+ },
+ "step/deck_run": {
+  "bus": "Foot",
+  "files": [
+   "step/deck_run.1.ogg",
+   "step/deck_run.2.ogg",
+   "step/deck_run.3.ogg",
+   "step/deck_run.4.ogg",
+   "step/deck_run.5.ogg",
+   "step/deck_run.6.ogg"
+  ],
+  "gain": -2,
+  "loop": false,
+  "radius": 3.0,
+  "seconds": 0.358
+ },
+ "step/deck_walk": {
+  "bus": "Foot",
+  "files": [
+   "step/deck_walk.1.ogg",
+   "step/deck_walk.2.ogg",
+   "step/deck_walk.3.ogg",
+   "step/deck_walk.4.ogg",
+   "step/deck_walk.5.ogg",
+   "step/deck_walk.6.ogg"
+  ],
+  "gain": -5,
+  "loop": false,
+  "radius": 2.0,
+  "seconds": 0.526
+ },
+ "step/dust_land": {
+  "bus": "Foot",
+  "files": [
+   "step/dust_land.1.ogg",
+   "step/dust_land.2.ogg",
+   "step/dust_land.3.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 4.0,
+  "seconds": 0.439
+ },
+ "step/dust_run": {
+  "bus": "Foot",
+  "files": [
+   "step/dust_run.1.ogg",
+   "step/dust_run.2.ogg",
+   "step/dust_run.3.ogg",
+   "step/dust_run.4.ogg",
+   "step/dust_run.5.ogg",
+   "step/dust_run.6.ogg"
+  ],
+  "gain": -2,
+  "loop": false,
+  "radius": 3.0,
+  "seconds": 0.238
+ },
+ "step/dust_walk": {
+  "bus": "Foot",
+  "files": [
+   "step/dust_walk.1.ogg",
+   "step/dust_walk.2.ogg",
+   "step/dust_walk.3.ogg",
+   "step/dust_walk.4.ogg",
+   "step/dust_walk.5.ogg",
+   "step/dust_walk.6.ogg"
+  ],
+  "gain": -5,
+  "loop": false,
+  "radius": 2.0,
+  "seconds": 0.253
+ },
+ "step/grate_land": {
+  "bus": "Foot",
+  "files": [
+   "step/grate_land.1.ogg",
+   "step/grate_land.2.ogg",
+   "step/grate_land.3.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 4.0,
+  "seconds": 0.531
+ },
+ "step/grate_run": {
+  "bus": "Foot",
+  "files": [
+   "step/grate_run.1.ogg",
+   "step/grate_run.2.ogg",
+   "step/grate_run.3.ogg",
+   "step/grate_run.4.ogg",
+   "step/grate_run.5.ogg",
+   "step/grate_run.6.ogg"
+  ],
+  "gain": -2,
+  "loop": false,
+  "radius": 3.0,
+  "seconds": 0.382
+ },
+ "step/grate_walk": {
+  "bus": "Foot",
+  "files": [
+   "step/grate_walk.1.ogg",
+   "step/grate_walk.2.ogg",
+   "step/grate_walk.3.ogg",
+   "step/grate_walk.4.ogg",
+   "step/grate_walk.5.ogg",
+   "step/grate_walk.6.ogg"
+  ],
+  "gain": -5,
+  "loop": false,
+  "radius": 2.0,
+  "seconds": 0.645
+ },
+ "step/stone_land": {
+  "bus": "Foot",
+  "files": [
+   "step/stone_land.1.ogg",
+   "step/stone_land.2.ogg",
+   "step/stone_land.3.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 4.0,
+  "seconds": 0.435
+ },
+ "step/stone_run": {
+  "bus": "Foot",
+  "files": [
+   "step/stone_run.1.ogg",
+   "step/stone_run.2.ogg",
+   "step/stone_run.3.ogg",
+   "step/stone_run.4.ogg",
+   "step/stone_run.5.ogg",
+   "step/stone_run.6.ogg"
+  ],
+  "gain": -2,
+  "loop": false,
+  "radius": 3.0,
+  "seconds": 0.231
+ },
+ "step/stone_walk": {
+  "bus": "Foot",
+  "files": [
+   "step/stone_walk.1.ogg",
+   "step/stone_walk.2.ogg",
+   "step/stone_walk.3.ogg",
+   "step/stone_walk.4.ogg",
+   "step/stone_walk.5.ogg",
+   "step/stone_walk.6.ogg"
+  ],
+  "gain": -5,
+  "loop": false,
+  "radius": 2.0,
+  "seconds": 0.231
+ },
+ "step/tile_land": {
+  "bus": "Foot",
+  "files": [
+   "step/tile_land.1.ogg",
+   "step/tile_land.2.ogg",
+   "step/tile_land.3.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 4.0,
+  "seconds": 0.409
+ },
+ "step/tile_run": {
+  "bus": "Foot",
+  "files": [
+   "step/tile_run.1.ogg",
+   "step/tile_run.2.ogg",
+   "step/tile_run.3.ogg",
+   "step/tile_run.4.ogg",
+   "step/tile_run.5.ogg",
+   "step/tile_run.6.ogg"
+  ],
+  "gain": -2,
+  "loop": false,
+  "radius": 3.0,
+  "seconds": 0.219
+ },
+ "step/tile_walk": {
+  "bus": "Foot",
+  "files": [
+   "step/tile_walk.1.ogg",
+   "step/tile_walk.2.ogg",
+   "step/tile_walk.3.ogg",
+   "step/tile_walk.4.ogg",
+   "step/tile_walk.5.ogg",
+   "step/tile_walk.6.ogg"
+  ],
+  "gain": -5,
+  "loop": false,
+  "radius": 2.0,
+  "seconds": 0.232
+ },
+ "step/wood_land": {
+  "bus": "Foot",
+  "files": [
+   "step/wood_land.1.ogg",
+   "step/wood_land.2.ogg",
+   "step/wood_land.3.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 4.0,
+  "seconds": 0.43
+ },
+ "step/wood_run": {
+  "bus": "Foot",
+  "files": [
+   "step/wood_run.1.ogg",
+   "step/wood_run.2.ogg",
+   "step/wood_run.3.ogg",
+   "step/wood_run.4.ogg",
+   "step/wood_run.5.ogg",
+   "step/wood_run.6.ogg"
+  ],
+  "gain": -2,
+  "loop": false,
+  "radius": 3.0,
+  "seconds": 0.254
+ },
+ "step/wood_walk": {
+  "bus": "Foot",
+  "files": [
+   "step/wood_walk.1.ogg",
+   "step/wood_walk.2.ogg",
+   "step/wood_walk.3.ogg",
+   "step/wood_walk.4.ogg",
+   "step/wood_walk.5.ogg",
+   "step/wood_walk.6.ogg"
+  ],
+  "gain": -5,
+  "loop": false,
+  "radius": 2.0,
+  "seconds": 0.327
+ },
+ "ui/back": {
+  "bus": "UI",
+  "files": [
+   "ui/back.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0,
+  "seconds": 0.196
+ },
+ "ui/job": {
+  "bus": "UI",
+  "files": [
+   "ui/job.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0,
+  "seconds": 0.915
+ },
+ "ui/message": {
+  "bus": "UI",
+  "files": [
+   "ui/message.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0,
+  "seconds": 0.536
+ },
+ "ui/move": {
+  "bus": "UI",
+  "files": [
+   "ui/move.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0,
+  "seconds": 0.07
+ },
+ "ui/ok": {
+  "bus": "UI",
+  "files": [
+   "ui/ok.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0,
+  "seconds": 0.204
+ },
+ "ui/paid": {
+  "bus": "UI",
+  "files": [
+   "ui/paid.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0,
+  "seconds": 0.655
+ },
+ "ui/refuse": {
+  "bus": "UI",
+  "files": [
+   "ui/refuse.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0,
+  "seconds": 0.53
+ },
+ "use/button": {
+  "bus": "World",
+  "files": [
+   "use/button.1.ogg",
+   "use/button.2.ogg",
+   "use/button.3.ogg"
+  ],
+  "gain": -4,
+  "loop": false,
+  "radius": 1.5,
+  "seconds": 0.152
+ },
+ "use/harness": {
+  "bus": "World",
+  "files": [
+   "use/harness.ogg"
+  ],
+  "gain": -3,
+  "loop": false,
+  "radius": 2,
+  "seconds": 1.339
+ },
+ "use/lever": {
+  "bus": "World",
+  "files": [
+   "use/lever.1.ogg",
+   "use/lever.2.ogg"
+  ],
+  "gain": -2,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.551
+ },
+ "use/seat_in": {
+  "bus": "World",
+  "files": [
+   "use/seat_in.ogg"
+  ],
+  "gain": -3,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.678
+ },
+ "use/seat_out": {
+  "bus": "World",
+  "files": [
+   "use/seat_out.ogg"
+  ],
+  "gain": -3,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.931
+ },
+ "use/switch": {
+  "bus": "World",
+  "files": [
+   "use/switch.1.ogg",
+   "use/switch.2.ogg",
+   "use/switch.3.ogg",
+   "use/switch.4.ogg"
+  ],
+  "gain": -4,
+  "loop": false,
+  "radius": 1.5,
+  "seconds": 0.124
+ },
+ "vantry/shutter": {
+  "bus": "World",
+  "files": [
+   "vantry/shutter.1.ogg",
+   "vantry/shutter.2.ogg"
+  ],
+  "gain": -2,
+  "loop": false,
+  "radius": 6,
+  "seconds": 2.556
+ },
+ "vantry/steam": {
+  "bus": "World",
+  "files": [
+   "vantry/steam.ogg"
+  ],
+  "gain": -4,
+  "loop": false,
+  "radius": 5,
+  "seconds": 3.58
+ },
+ "vantry/tram": {
+  "bus": "World",
+  "files": [
+   "vantry/tram.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 15,
+  "seconds": 9.524
+ },
+ "vantry/washing": {
+  "bus": "World",
+  "files": [
+   "vantry/washing.ogg"
+  ],
+  "gain": -5,
+  "loop": false,
+  "radius": 4,
+  "seconds": 5.171
+ }
+}

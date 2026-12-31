@@ -1,0 +1,291 @@
+## A gun as seen: its body, whatever parts are fitted, and its moving pieces.
+## It shows what tl-gear decided. Call `show_event` with each GunEvent by name.
+class_name GunModel
+extends Node3D
+
+const GUNS := "res://assets/gear/guns/%s.glb"
+const PARTS := "res://assets/gear/parts/%s.glb"
+const PLACES: Array[String] = ["sight", "muzzle", "barrel", "shroud", "grip", "light", "stock", "mag", "handle"]
+const MOUNTS := {"grip": "front_grip", "mag": "magazine"}
+## Metres a barrel adds. The same numbers as length_mm in data/gear/parts.ron.
+const BARREL_ADDS := {"barrel_long": 0.16, "barrel_short": -0.17}
+const SEGMENT := 0.04
+## Pistols have deep frames, so a replacement handle is made deeper to wrap round them.
+const DEEP_HANDLES := {"ostrell_sp2": 1.45, "dray_courier": 1.35, "kettle_pocket": 1.45, "cal_regent": 1.12}
+## Guns whose action is worked by hand, and how.
+const BY_HAND := {"harrow_breaker": "pump", "harrow_tamper": "pump", "dray_porter": "pump", "kettle_lever": "lever", "cal_sporting": "bolt_handle"}
+
+var id := ""
+var _model: Node3D
+var _rest := {}
+var _fitted: Array[Node3D] = []
+var _moves: Dictionary[String, Tween] = {}
+var _paint: Array[Color] = []
+var _wear := 0.2
+var _dirt := 0.05
+
+
+func build(gun: String, parts: Array[String] = [], paint: Array[Color] = [], wear := 0.2, dirt := 0.05) -> void:
+	for old in get_children():
+		old.free()
+	_fitted.clear()
+	_moves.clear()
+	_rest.clear()
+	id = gun
+	_paint = paint
+	_wear = wear
+	_dirt = dirt
+	_model = (load(GUNS % gun) as PackedScene).instantiate()
+	add_child(_model)
+	GearLook.dress(_model, paint, wear, dirt)
+	for piece: Node3D in _model.find_children("*", "Node3D", true, false):
+		_rest[piece.name] = piece.transform
+	# Barrel first, then shroud, because the muzzle and the front end sit on them.
+	var order := parts.duplicate()
+	order.sort_custom(func(a: String, b: String) -> bool: return _order(a) < _order(b))
+	for part: String in order:
+		_fit(part)
+
+
+func point(marker: String) -> Node3D:
+	return _model.find_child(marker) as Node3D
+
+
+## Where the eye goes when aiming, on the line of whatever sight is fitted.
+func eye() -> Vector3:
+	var at := _at("eye")
+	for part in _fitted:
+		var line := part.find_child("eye_line") as Node3D
+		if line:
+			at.y = to_local(line.global_position).y
+	return at
+
+
+func set_trigger(held: bool) -> void:
+	_pose("trigger", Vector3.ZERO, Vector3(-14, 0, 0) if held else Vector3.ZERO)
+
+
+## `gap` is seconds between shots, from the gun's rate of fire.
+func show_event(event: StringName, value := 0, gap := 0.1) -> void:
+	match event:
+		&"Shot":
+			_shot(gap)
+		&"LeverMoving":
+			_go("mode_lever", [[0.18, Vector3.ZERO, Vector3(28 * value, 0, 0)]])
+		&"MagazineOut":
+			_go("mag", [[0.22, Vector3(0, -0.20, 0.02), Vector3(8, 0, 0)]], func() -> void: _show("mag", false))
+		&"MagazineIn":
+			_show("mag", true)
+			_pose("mag", Vector3(0, -0.20, 0.02), Vector3(8, 0, 0))
+			_go("mag", [[0.20, Vector3(0, -0.012, 0), Vector3.ZERO], [0.05, Vector3.ZERO, Vector3.ZERO]])
+		&"Opened":
+			_go("barrels", [[0.25, Vector3.ZERO, Vector3(-32, 0, 0)]])
+		&"Closed":
+			_go("barrels", [[0.12, Vector3.ZERO, Vector3.ZERO]])
+		&"ReloadDone":
+			if not BY_HAND.has(id) and not point("barrels"):
+				_cycle_bolt(0.16)
+		&"Cleared":
+			_cycle_bolt(0.25)
+
+
+## Pieces that are away from where they rest. Empty once everything has settled.
+func unsettled() -> Array[String]:
+	var out: Array[String] = []
+	for piece: String in _moves:
+		var node := point(piece)
+		if node and not node.transform.is_equal_approx(_rest[piece]):
+			out.append(piece)
+	return out
+
+
+func _shot(gap: float) -> void:
+	# The hammer drops for the shot and is drawn back as the action works.
+	_go("hammer", [[0.03, Vector3.ZERO, Vector3(-30, 0, 0)], [minf(gap * 0.6, 0.12), Vector3.ZERO, Vector3.ZERO]])
+	var turret := point("cylinder")
+	if turret:
+		turret.rotate_object_local(Vector3.BACK, TAU / 5)
+		_rest["cylinder"] = turret.transform
+	match BY_HAND.get(id, ""):
+		"":
+			# Break-open guns do nothing until they are opened.
+			if not point("barrels"):
+				_cycle_bolt(minf(gap * 0.85, 0.09))
+		"pump":
+			var t := minf(gap * 0.35, 0.22)
+			_go("pump", [[0.12, Vector3.ZERO, Vector3.ZERO], [t, Vector3(0, 0, 0.075), Vector3.ZERO], [t, Vector3.ZERO, Vector3.ZERO]])
+			_cycle_bolt(t * 2, 0.12)
+		"lever":
+			var t := minf(gap * 0.35, 0.20)
+			_go("lever", [[0.10, Vector3.ZERO, Vector3.ZERO], [t, Vector3.ZERO, Vector3(52, 0, 0)], [t, Vector3.ZERO, Vector3.ZERO]])
+			_cycle_bolt(t * 2, 0.10)
+		"bolt_handle":
+			# Lift, back, forward, down.
+			_go("bolt", [[0.15, Vector3.ZERO, Vector3.ZERO], [0.14, Vector3.ZERO, Vector3(0, 0, 55)], [0.18, Vector3(0, 0, 0.07), Vector3(0, 0, 55)],
+					[0.18, Vector3.ZERO, Vector3(0, 0, 55)], [0.14, Vector3.ZERO, Vector3.ZERO]])
+
+
+func _cycle_bolt(seconds: float, wait := 0.0) -> void:
+	var back := Vector3(0, 0, 0.022 if point("hand_left").position.z > -0.12 else 0.05)
+	var keys := [[seconds * 0.4, back, Vector3.ZERO], [seconds * 0.6, Vector3.ZERO, Vector3.ZERO]]
+	if wait > 0:
+		keys.push_front([wait, Vector3.ZERO, Vector3.ZERO])
+	_go("bolt", keys)
+
+
+## Move a piece through [seconds, offset, degrees] keys measured from where it rests.
+func _go(piece: String, keys: Array, done := Callable()) -> void:
+	var node := point(piece)
+	if not node:
+		return
+	if _moves.has(piece) and _moves[piece]:
+		_moves[piece].kill()
+	var tween := create_tween()
+	_moves[piece] = tween
+	for key: Array in keys:
+		tween.tween_property(node, "transform", _target(piece, key[1], key[2]), maxf(key[0], 0.001))
+	if done.is_valid():
+		tween.tween_callback(done)
+
+
+func _pose(piece: String, offset: Vector3, degrees: Vector3) -> void:
+	var node := point(piece)
+	if node:
+		node.transform = _target(piece, offset, degrees)
+
+
+func _target(piece: String, offset: Vector3, degrees: Vector3) -> Transform3D:
+	return (_rest[piece] as Transform3D) * Transform3D(Basis.from_euler(degrees * PI / 180.0), offset)
+
+
+func _show(piece: String, yes: bool) -> void:
+	var node := point(piece)
+	if node:
+		node.visible = yes
+
+
+func _order(part: String) -> int:
+	return ["barrel", "shroud"].find(part.get_slice("_", 0)) if part.get_slice("_", 0) in ["barrel", "shroud"] else 9
+
+
+func _at(marker: String) -> Vector3:
+	var node := point(marker)
+	return to_local(node.global_position) if is_inside_tree() else _model_space(node).origin
+
+
+func _model_space(node: Node3D) -> Transform3D:
+	var t := node.transform
+	var up := node.get_parent()
+	while up is Node3D and up != self:
+		t = (up as Node3D).transform * t
+		up = up.get_parent()
+	return t
+
+
+func _fit(part: String) -> void:
+	var place := part.get_slice("_", 0)
+	var marker := "mount_" + str(MOUNTS.get(place, place))
+	var mount := point(marker)
+	if not mount:
+		push_error("gear: %s has no place for %s" % [id, part])
+		return
+	if place != "mag":
+		_show("std_" + str(MOUNTS.get(place, place)), false)
+	if part in ["mag_short", "mag_long", "mag_twin"]:
+		_reshape_magazine(part)
+		return
+	var piece := (load(PARTS % part) as PackedScene).instantiate() as Node3D
+	piece.name = part
+	# Fitted parts ride on whatever their mount rides on, such as a pistol's slide.
+	mount.get_parent().add_child(piece)
+	piece.position = mount.position
+	_fitted.append(piece)
+	GearLook.dress(piece, _paint, _wear, _dirt)
+	match place:
+		"barrel":
+			_lay_barrel(piece, part)
+		"shroud":
+			_lay_shroud(piece)
+		"handle":
+			piece.scale = Vector3(1.12, 1.0, 1.0) if DEEP_HANDLES.has(id) else Vector3.ONE
+			piece.scale.z = DEEP_HANDLES.get(id, 1.0)
+		"grip":
+			if _has("shroud"):
+				piece.position.y = _at("mount_shroud").y - 0.022
+		"light":
+			_turn_light(piece, mount)
+		"mag":
+			var magazine := point("mag")
+			piece.reparent(magazine)
+			if part == "mag_drum":
+				for skin: MeshInstance3D in magazine.find_children("*", "MeshInstance3D", false, false):
+					skin.visible = skin == piece or piece.is_ancestor_of(skin)
+				if magazine is MeshInstance3D:
+					(magazine as MeshInstance3D).mesh = null
+
+
+func _has(place: String) -> bool:
+	return _fitted.any(func(p: Node3D) -> bool: return p.name.begins_with(place + "_"))
+
+
+func _lay_barrel(piece: Node3D, part: String) -> void:
+	var muzzle := point("mount_muzzle") if point("mount_muzzle") else point("muzzle")
+	var length: float = piece.position.z - muzzle.position.z + BARREL_ADDS.get(part, 0.0)
+	# There is always a little barrel left to hold the muzzle.
+	length = maxf(length, 0.05)
+	(piece.find_child("tube") as Node3D).scale.z = (length - 0.01) / 0.1
+	(piece.find_child("tip") as Node3D).position.z = -length
+	var shift := piece.position.z - length - muzzle.position.z
+	for marker: String in ["mount_muzzle", "muzzle", "std_muzzle"]:
+		var node := point(marker)
+		if node:
+			node.position.z += shift
+			_rest[marker] = node.transform
+
+
+func _lay_shroud(piece: Node3D) -> void:
+	var start := piece.position.z
+	var end := start - 0.20
+	var old := point("std_shroud") as MeshInstance3D
+	if old:
+		end = old.position.z + old.get_aabb().position.z
+	var muzzle := point("mount_muzzle")
+	if muzzle:
+		end = maxf(end, muzzle.position.z + 0.03)
+	var room := maxf(start - end - 0.024, SEGMENT)
+	var count := maxi(1, roundi(room / SEGMENT))
+	var stretch := room / (count * SEGMENT)
+	var first := piece.find_child("segment") as Node3D
+	for i in count:
+		var s := first if i == 0 else first.duplicate() as Node3D
+		if i > 0:
+			first.get_parent().add_child(s)
+		s.scale.z = stretch
+		s.position.z = -0.014 - i * SEGMENT * stretch
+	(piece.find_child("tip") as Node3D).position.z = end - start
+
+
+## Lights are built facing up. Turn them to face away from the barrel on the side the mount is on.
+func _turn_light(piece: Node3D, mount: Node3D) -> void:
+	var out := _at(mount.name) - _at("muzzle")
+	if absf(out.x) > absf(out.y):
+		piece.rotation.z = -PI / 2 if out.x > 0 else PI / 2
+		if _has("shroud"):
+			piece.position.x = 0.020 * signf(out.x)
+	elif out.y < 0:
+		piece.rotation.z = PI
+
+
+func _reshape_magazine(part: String) -> void:
+	var magazine := point("mag")
+	match part:
+		"mag_short":
+			magazine.scale.y *= 0.72
+		"mag_long":
+			magazine.scale.y *= 1.35
+		"mag_twin":
+			var other := magazine.duplicate() as Node3D
+			other.name = "mag_second"
+			magazine.add_child(other)
+			other.transform = Transform3D(Basis.IDENTITY, Vector3(0.027, -0.018, 0))
+	_rest["mag"] = magazine.transform

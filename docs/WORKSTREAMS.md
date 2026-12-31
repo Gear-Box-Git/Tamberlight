@@ -1,6 +1,6 @@
 # Workstreams
 
-Eleven tracks (A to K). Each owns its folders outright: nobody else edits them. Inside a track, use as many helpers as you like.
+Sixteen tracks. A to K build milestone 1. L to P run ahead of it, and nothing they add is switched on until its step. Each owns its folders outright: nobody else edits them. Inside a track, use as many helpers as you like.
 
 ## Repository layout and owners
 
@@ -18,6 +18,14 @@ Eleven tracks (A to K). Each owns its folders outright: nobody else edits them. 
 | **J. Sound and effects** | `art/audio`, `client/assets/audio`, `client/audio`, `client/vfx` | Tern engine, silence to roar, re-entry glow, dust, footsteps, two music themes |
 | **K. Testing** | `crates/tl-bots`, `tests`, `tools/check` | Bot plays the whole delivery, bad networks, soak, animation checks, captures beside artifact pictures |
 
+| Track running ahead | Owns |
+|---|---|
+| **L. Gear** | `crates/tl-gear`, `data/gear`, `art/gear`, `client/assets/gear`, `client/gear` |
+| **M. Ship systems** | `crates/tl-systems`, `data/systems` |
+| **N. Markets and law** | `crates/tl-market`, `crates/tl-law`, `data/market`, `data/law` |
+| **O. Stories** | `crates/tl-residents`, `data/stories`, `data/characters` |
+| **P. Animals** | `crates/tl-animals`, `data/animals`, `art/animals`, `client/assets/animals`, `client/animals` |
+
 A starts first, by a few hours at most. Everyone else can begin at once against `tl-core`, because each crate and model can be built and tested alone.
 
 Finished models, sound and fonts live inside the Godot project, in `client/assets`, so `res://assets/ships/tern.glb` is the same file on every system. No copying or links. Commit the small `.import` file Godot writes next to each one.
@@ -34,16 +42,25 @@ All shared types are in `crates/tl-core`, which compiles today. Each track expos
 | I | D | `Ledger::apply(TxId, &[Entry]) -> Result<(), LedgerError>`. Entries must sum to zero for each currency and item |
 | D | I | `trait Storage`, defined in `tl-ledger`, implemented in `tl-store` |
 | D | A | Client half of `tl-net`: `connect`, `send_input`, `request`, `poll -> Snapshot / ToClient` |
-| A | E-J | Godot node `Game` with signals `spawned`, `despawned`, `state_changed`, `event`, and methods `request`, `local_state` |
+| A | E-J | Godot autoload `/root/Game`, described in `docs/CLIENT.md` |
 | F, G, E | all | `.glb` files using the names in `ARCHITECTURE.md` |
 
-Allowed crate dependencies, lowest first: `tl-core`; then `tl-flight`, `tl-foot`, `tl-ledger`; then `tl-world`, `tl-jobs`, `tl-store`, `tl-net`; then `tl-server`, `tl-client`, `tl-bots`.
+Allowed crate dependencies. A crate may use any layer above its own, never its own layer or below:
+
+1. `tl-core`
+2. `tl-flight`, `tl-foot`, `tl-ledger`, `tl-gear`, `tl-systems`, `tl-animals`, `tl-law`
+3. `tl-world`, `tl-jobs`, `tl-market`, `tl-residents`, `tl-store`, `tl-net`
+4. `tl-sim`: one tick of a ship or person with everything around it, shared by server and client. Owned by D
+5. `tl-server`, `tl-client`, `tl-bots`
 
 ## Rules
 
 1. Branch `track/short-name`, small pull requests, merge your own once checks pass. `main` always starts and plays.
 2. A change to `tl-core` is its own pull request, by A or approved by A. Bump `PROTOCOL` when `msg.rs` changes.
-3. New dependencies go in the root `Cargo.toml`, alphabetical, one per line, so merges stay easy.
+3. New dependencies go in the root `Cargo.toml`, alphabetical, one per line, so merges stay easy. Never reorder lines you didn't add.
+   - After merging `main` into your branch, run `cargo metadata > /dev/null` and commit `Cargo.lock` if it changed. If `Cargo.lock` conflicts, take `main`'s copy first, then do the same.
+   - Two pull requests can each be right and still leave the lock file on `main` missing an entry. Checks therefore let cargo add what is missing; versions already listed stay fixed. The next pull request carries the repaired file.
+   - If `main` turns red for any other reason, whoever merged last fixes it before anything else.
 4. No placeholder waits: if you need something from another track, use a grey box or a fake and carry on.
 5. Tick a requirement in `docs/REQUIREMENTS.md` only with a test or capture linked beside it.
 6. Never write "60 fps" or "feels good" as done without a run on a real PC.

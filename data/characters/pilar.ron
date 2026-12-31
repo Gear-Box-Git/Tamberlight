@@ -1,0 +1,37 @@
+(
+    id: "pilar",
+    name: "Pilar Stennett",
+    pronouns: SheHer,
+    age: 36,
+    home: "vantry",
+    works_at: "vantry/port_clinic",
+    group: "Vantry Port Clinic",
+    role: "Keeps the clinic's stores",
+    from_artifact: false,
+    look: "Hair in a tight knot, thermometer on a cord round her neck, a pencil behind each ear.",
+    voice: "Tired and exact. Counts aloud. Kind once the count is right.",
+    wants: "To sign for a delivery without having to cross anything out.",
+    fears: "A warm crate.",
+    knows: "What the clinic runs out of, and when, to the hour.",
+    shift: (start: 6, hours: 10),
+    likes: [OnTime, ToldTruth],
+    dislikes: [BrokeCargo, Lied],
+    greet: [
+        (id: "pilar_greet_a", who: "pilar", text: "Crates on the yellow line. Not near it. On it."),
+        (id: "pilar_greet_b", who: "pilar", text: "Is it cold? Then hello."),
+    ],
+    warm: [
+        (id: "pilar_warm_a", who: "pilar", text: "I don't check your seals any more. All right, I do. But I smile."),
+    ],
+    cold: [
+        (id: "pilar_cold_a", who: "pilar", text: "I'll need to open every one of these. Yes. While you stand there."),
+    ],
+    goodbye: [
+        (id: "pilar_goodbye_a", who: "pilar", text: "That's you signed off. Go before I find something."),
+    ],
+    recall: [
+        (BrokeCargo, (id: "pilar_recall_broke_cargo", who: "pilar", text: "One, two, three, four, wet. I still have the wet one. I look at it when I'm angry.")),
+        (OnTime, (id: "pilar_recall_on_time", who: "pilar", text: "You were early. I didn't have a box on the form for early.")),
+        (ToldTruth, (id: "pilar_recall_told_truth", who: "pilar", text: "You said you dropped one before I found it. That saved me an hour and maybe a patient.")),
+    ],
+)

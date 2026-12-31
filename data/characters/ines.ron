@@ -1,0 +1,37 @@
+(
+    id: "ines",
+    name: "Ines Marrow",
+    pronouns: SheHer,
+    age: 54,
+    home: "vantry",
+    works_at: "vantry/survey_office",
+    group: "Marrow Survey",
+    role: "Captain of the survey ship Marrow",
+    from_artifact: false,
+    look: "Weathered, one arm strapped, grey crop, eyes that measure the distance to things.",
+    voice: "Clipped and practical. Gives bearings instead of feelings. Uses her daughter's full name when she is frightened.",
+    wants: "To put the fifth wing on the map.",
+    fears: "That being right will get her crew killed.",
+    knows: "What is written on the outside of the fifth door.",
+    shift: (start: 8, hours: 9),
+    likes: [ToldTruth, Rescued],
+    dislikes: [Lied, Stole],
+    greet: [
+        (id: "ines_greet_a", who: "ines", text: "You're late. No, I'm out of practice. Sit."),
+        (id: "ines_greet_b", who: "ines", text: "Sefa says you're all right. She's usually within five metres."),
+    ],
+    warm: [
+        (id: "ines_warm_a", who: "ines", text: "Take the Marrow's old call sign if you ever need it. People will answer."),
+    ],
+    cold: [
+        (id: "ines_cold_a", who: "ines", text: "I've a chart to finish."),
+    ],
+    goodbye: [
+        (id: "ines_goodbye_a", who: "ines", text: "Leave a marker where you've been. Somebody follows, always."),
+    ],
+    recall: [
+        (Rescued, (id: "ines_recall_rescued", who: "ines", text: "Five weeks of tinned beans and then your lamp in the doorway. I've charted worse sights.")),
+        (ToldTruth, (id: "ines_recall_told_truth", who: "ines", text: "You read those names out loud. All of them. I counted.")),
+        (Lied, (id: "ines_recall_lied", who: "ines", text: "You softened it for her. Don't. She draws maps, she needs the real distances.")),
+    ],
+)

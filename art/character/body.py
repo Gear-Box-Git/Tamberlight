@@ -954,6 +954,7 @@ def build(name, cloth):
         g.j["asset"]["extras"] = {"person": info}
         path = f"{OUT}/{name}{lod}.glb"
         g.save(path)
+        mh.externalise(path)
         tris = {n: len(m["tris"]) for n, m in lodded.items()}
         report[lod or "full"] = sum(tris.values())
         print(name, lod or "full", sum(tris.values()), f"{os.path.getsize(path) / 1e6:.2f} MB", tris, flush=True)

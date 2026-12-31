@@ -2,3 +2,13 @@
 
 | Item | Source | Licence | Used in |
 |---|---|---|---|
+| Barlow Bold, Barlow SemiBold, Barlow Condensed SemiBold (lettering painted on ships) | https://github.com/google/fonts/tree/main/ofl/barlow | SIL Open Font License 1.1, copy in `art/ships/fonts/OFL.txt` | `art/ships` |
+| Godot 4.8 | godotengine.org | MIT | Client engine |
+| Rust crates | crates.io, listed in `Cargo.lock` | Each crate's own; to be checked automatically before the first release | Client and server |
+| Barlow Condensed SemiBold | github.com/google/fonts, ofl/barlowcondensed | SIL OFL 1.1 (copy in `art/places/fonts`) | Raised lettering in places |
+| Vollkorn SC Bold | github.com/google/fonts, ofl/vollkornsc | SIL OFL 1.1 (copy in `art/places/fonts`) | Vantry shop signs |
+| Barlow and Barlow Condensed, used for raised lettering on models | Google Fonts, github.com/google/fonts, `ofl/barlow` and `ofl/barlowcondensed` | SIL Open Font License 1.1, copy in `art/gear/fonts/OFL.txt` | `art/gear` |
+| Barlow and Barlow Condensed (Regular, Medium, SemiBold) | github.com/google/fonts, by The Barlow Project Authors | SIL Open Font Licence 1.1, text in `client/assets/fonts/OFL-Barlow.txt` | All interface text |
+| Tower voices, and the blurred crowd in place sounds | Made with Kokoro-82M (huggingface.co/hexgrad/Kokoro-82M) through kokoro-onnx (github.com/thewh1teagle/kokoro-onnx). The model is not shipped | Apache 2.0 (model), MIT (kokoro-onnx) | `client/assets/audio/voice`, `art/audio/source/crowd.ogg`, three beds in `client/assets/audio/bed` |
+| Vollkorn SC Bold (Calloway & Finch and Kettle & Pike lettering) | github.com/google/fonts, ofl/vollkornsc | SIL OFL 1.1 (copy in `art/ships/fonts/OFL-VollkornSC.txt`) | `art/ships` |
+| Character bodies, skins, eyes, brows, lashes and hair (MakeHuman, by Data Collection AB, Joel Palmius and Jonas Hauquier; bun hairstyle by RehmanPolanski) | MPFB2 data in `anny` 0.6.2 (pypi.org) and `ara3d-data` 1.4.0 (npmjs.com); `art/character/fetch_sources.sh` | CC0 1.0 | `client/assets/character`. No motion capture is used |

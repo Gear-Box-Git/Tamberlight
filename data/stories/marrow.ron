@@ -1,0 +1,368 @@
+(
+    id: "marrow",
+    title: "Find the Marrow",
+    person: "sefa",
+    job: Investigation,
+    paid_by: "vantry_council",
+    pay: 9800,
+    no_pay_if: [],
+    summary: "A survey ship is five weeks overdue. Three clues lead from a noodle counter to a sealed door under the desert.",
+    truth: "Ines Marrow found that First Landing's fifth wing was sealed on purpose. Nadia Perrault paid Magda Roake to delay her, because the insurer's reserves rest on the Ring's founding toll.",
+    start: "noodles",
+    beats: [
+        (
+            id: "noodles",
+            title: "A light left on",
+            place: "vantry/oda_noodles",
+            minutes: 6,
+            goal: (Talk, "sefa", 1),
+            objective: "Meet Sefa Marrow at Oda's Noodles",
+            say: [
+                (lines: [
+                    (id: "mw_noodles_01", who: "oda", text: "You're here for the girl. Corner stool. She's ordered nothing for an hour, so I gave her soup."),
+                    (id: "mw_noodles_02", who: "sefa", text: "You're the one from the board. Good. My mother's ship is five weeks late, and everyone has started saying 'was'."),
+                    (id: "mw_noodles_03", who: "sefa", text: "She had three crew and food for eight weeks. She doesn't get lost. She makes the things people get lost without."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "mw_noodles_04", who: "sefa", text: "She filed one flight plan from Corrin Ring, then changed it by radio. The tower would know where to. They won't tell me."),
+                    (id: "mw_noodles_05", who: "sefa", text: "Three questions. Where did she go, who knew, and why has the insurer already paid?"),
+                ]),
+            ],
+            next: To("tower"),
+        ),
+        (
+            id: "tower",
+            title: "What the tower kept",
+            place: "corrin_ring/tower",
+            minutes: 10,
+            goal: (Talk, "hollis", 1),
+            objective: "Ask Corrin tower for the Marrow's last call",
+            say: [
+                (lines: [
+                    (id: "mw_tower_01", who: "hollis", text: "The Marrow. Yes. A tidy pilot. I would like to say I'm not permitted to discuss it."),
+                    (id: "mw_tower_02", who: "hollis", text: "Unfortunately nobody has ever asked for a log before, so nobody has ever thought to forbid it."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "mw_tower_03", who: "hollis", text: "She asked for the outer ring lane at 04:10. Six minutes later another ship asked for the same lane. No name. It paid in cash."),
+                    (id: "mw_tower_04", who: "hollis", text: "Take a copy. And do look at the time stamps. I was rather proud of that shift."),
+                ]),
+            ],
+            next: To("insurer"),
+        ),
+        (
+            id: "insurer",
+            title: "Four days",
+            place: "corrin_ring/tamber_mutual",
+            minutes: 8,
+            goal: (Talk, "nadia", 1),
+            objective: "Ask Tamber Mutual why it paid so quickly",
+            say: [
+                (lines: [
+                    (id: "mw_insurer_01", who: "nadia", text: "Miss Marrow's claim. Yes. We paid in four days. I thought it was the kind thing to do."),
+                    (id: "mw_insurer_02", who: "nadia", text: "You're wondering whether kindness is usual here. It isn't. I'm allowed one a year."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "mw_insurer_03", who: "nadia", text: "If you find the ship, tell me before you tell the family. It's gentler that way, and I can have things ready."),
+                    (id: "mw_insurer_04", who: "sefa", text: "She said 'if you find the ship'. Not 'if she comes back'. Did you hear that? I'm not being strange, am I?"),
+                ]),
+            ],
+            next: To("rings"),
+        ),
+        (
+            id: "rings",
+            title: "Into the rings",
+            place: "ondra_rings",
+            minutes: 11,
+            goal: (Scan, "marrow_buoy", 2),
+            objective: "Sweep the outer rings for the Marrow's log buoy",
+            say: [
+                (lines: [
+                    (id: "mw_rings_01", who: "sefa", text: "She drops a buoy every hour so somebody can follow her. It's a habit. It's a very annoying habit."),
+                    (id: "mw_rings_02", who: "sefa", text: "They're the size of a kettle. Look for one warm thing in a lot of cold ones."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "mw_rings_03", who: "sefa", text: "That's her voice. Sorry. Play it again. No, don't. She's reading a heading. There's a second ship behind her and she's not worried yet."),
+                ]),
+            ],
+            retry: "The rings are full of false echoes. Sweep again from further out.",
+            next: To("hull"),
+        ),
+        (
+            id: "hull",
+            title: "The Marrow",
+            place: "ondra_rings/marrow_wreck",
+            minutes: 12,
+            goal: (Find, "marrow_clue", 4),
+            objective: "Go aboard the Marrow and find four things that don't fit",
+            say: [
+                (lines: [
+                    (id: "mw_hull_01", who: "sefa", text: "The hull's in one piece. That's good. Is that good? Tell me what you see. Exactly what you see."),
+                    (id: "mw_hull_02", who: "sefa", text: "Scorch marks on the engine bell and nowhere else. Somebody wanted her stopped. They didn't want her dead."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "mw_hull_03", who: "sefa", text: "Lifeboat gone. Sample rack empty. And a rubbing of old lettering, 'W5', folded in her chart like a bookmark."),
+                    (id: "mw_hull_04", who: "sefa", text: "Only First Landing numbers its doors like that. There were five wings. Four are on the tour."),
+                ]),
+            ],
+            retry: "You came away with the wrong things. The four that matter are still aboard.",
+            next: To("desk"),
+        ),
+        (
+            id: "desk",
+            title: "The menu",
+            place: "grindstone_station/key_hall",
+            minutes: 12,
+            goal: (Talk, "magda", 1),
+            objective: "Ask Magda Roake who hired the second ship",
+            say: [
+                (lines: [
+                    (id: "mw_desk_01", who: "magda", text: "A survey ship. Engine only. Yes, that was mine. Neat work, I thought, until somebody got excited."),
+                    (id: "mw_desk_02", who: "magda", text: "You'd like a name. Names are on the menu. They're under 'expensive'."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "mw_desk_03", who: "magda", text: "The client said 'gently'. I remember it because nobody ever says that. It was typed on very good paper."),
+                ]),
+            ],
+            next: Choice("How do you get the rest out of Magda?", [
+                (id: "pay", text: "Pay her price for the paper itself.", to: Beat("burrow"), facts: ["has_letter"], regard: [("magda", 1)], money: (from: "player", to: "magda", credits: 1200)),
+                (id: "favour", text: "Offer her a favour, to be named later.", to: Beat("burrow"), facts: ["has_letter", "owes_magda"], regard: [("magda", 2), ("ilse", -1)]),
+                (id: "threat", text: "Tell her the marshals would love to know the way in.", to: Beat("burrow"), facts: ["no_letter"], regard: [("magda", -2)]),
+            ]),
+        ),
+        (
+            id: "burrow",
+            title: "The old pump room",
+            place: "burrow/shaft_one",
+            minutes: 10,
+            goal: (Find, "lifeboat", 1),
+            objective: "Follow the lifeboat's fuel trail to Burrow",
+            say: [
+                (lines: [
+                    (id: "mw_burrow_01", who: "philippa", text: "Lifeboat? What lifeboat? That's not a lifeboat, that's a shed. Tilda, move the shed!"),
+                    (id: "mw_burrow_02", who: "philippa", text: "Oh, sit down. You've got an honest face and she's run out of beans. Pump room. Knock twice."),
+                    (id: "mw_burrow_03", who: "ines", text: "Whoever you are, you walk like somebody carrying a lamp and not a gun. Come round slowly."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "mw_burrow_04", who: "ines", text: "All four of us are alive. If I use a radio, whoever sent that ship knows I'm breathing. How is she? How's Sefa?"),
+                    (id: "mw_burrow_05", who: "sefa", text: "Mum? You absolute... Five weeks! I've had your soup bowl on the shelf for five weeks!"),
+                    (id: "mw_burrow_06", who: "ines", text: "Sefa Louise Marrow. Shout at me later. There's a door I need you both to open."),
+                ]),
+            ],
+            next: To("dig"),
+        ),
+        (
+            id: "dig",
+            title: "First Landing",
+            place: "first_landing/wing_four",
+            minutes: 20,
+            goal: (Fix, "power_node", 3),
+            objective: "Bring power back to three nodes and reach the fifth wing",
+            say: [
+                (lines: [
+                    (id: "mw_dig_01", who: "ines", text: "Follow the old cable. Three nodes, then the door. The dust in here is older than anyone you've ever met."),
+                    (id: "mw_dig_02", who: "ines", text: "The story says the roof came down on wing five. Look up when you get there. Tell me about the roof."),
+                    (id: "mw_dig_03", who: "sefa", text: "The roof's fine. The roof is completely fine."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "mw_dig_04", who: "ines", text: "Now look at the bolts. Which side are they on?"),
+                ]),
+            ],
+            retry: "The breaker has tripped. The nodes you fixed are still good; carry on from there.",
+            next: To("door"),
+        ),
+        (
+            id: "door",
+            title: "One hundred and eighteen",
+            place: "first_landing/wing_five",
+            minutes: 11,
+            goal: (Scan, "wing_five_door", 1),
+            objective: "Read what is written on the fifth door",
+            say: [
+                (lines: [
+                    (id: "mw_door_01", who: "sefa", text: "It's an order. It's dated. 'Air for four. God forgive me, I have counted it six times.' It's signed."),
+                    (id: "mw_door_02", who: "sefa", text: "Aurel Corrin. There's a statue of him in the arrivals hall. I had my school photograph taken with it."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "mw_door_03", who: "ines", text: "They scratched their names on the inside. All of them. Would you read them out? Somebody ought to."),
+                    (id: "mw_door_04", who: "sefa", text: "The Ring takes its toll on every crate because he saved the colony. All of it. That's what the grant says."),
+                ]),
+            ],
+            next: To("compare"),
+        ),
+        (
+            id: "compare",
+            title: "Everyone's version",
+            place: "corrin_ring/harbour_board",
+            minutes: 10,
+            goal: (Talk, "perpetua", 1),
+            objective: "Put the door to the head of the Harbour Board",
+            say: [
+                (lines: [
+                    (id: "mw_compare_01", who: "perpetua", text: "So it's true. My grandmother told me once, after a great deal of brandy. I chose to think it was the brandy."),
+                    (id: "mw_compare_02", who: "perpetua", text: "You think I stopped that ship. I'd have been a fool to. The Board can live without the toll. We'd grumble. We'd manage."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "mw_compare_03", who: "perpetua", text: "Ask who couldn't manage. Ask who lent money against it. I'd look for good paper."),
+                ]),
+                (only_if: "has_letter", lines: [
+                    (id: "mw_compare_04", who: "ines", text: "Hold that letter to the light. See the mark? That paper is made for one office on the Ring."),
+                ]),
+                (only_if: "no_letter", lines: [
+                    (id: "mw_compare_05", who: "sefa", text: "We never got the letter. So it's just what people told us, and who told us first."),
+                ]),
+            ],
+            next: To("name"),
+        ),
+        (
+            id: "name",
+            title: "Say it out loud",
+            place: "corrin_ring/marshals_office",
+            minutes: 5,
+            goal: (Talk, "ilse", 1),
+            objective: "Tell Marshal Maddock who ordered the attack",
+            say: [
+                (lines: [
+                    (id: "mw_name_01", who: "ilse", text: "Before you start. If you give me a name, I act on it. Somebody's day gets very bad. So be right."),
+                ]),
+            ],
+            done: [
+            ],
+            next: Choice("Who paid to have the Marrow stopped?", [
+                (id: "nadia", text: "Nadia Perrault, at Tamber Mutual.", to: Beat("hearing"), facts: ["named_nadia"], regard: [("ilse", 1)]),
+                (id: "perpetua", text: "Perpetua Lisle, at the Harbour Board.", to: Beat("wrong"), facts: ["named_perpetua"], regard: [("perpetua", -2)]),
+                (id: "isolde", text: "Isolde Quay. Reefwright wanted the samples.", to: Beat("wrong"), facts: ["named_isolde"], regard: [("isolde", -2)]),
+                (id: "nobody", text: "Nobody. You can't prove it.", to: Beat("quiet"), facts: ["named_nobody"], regard: [("ilse", 1)]),
+            ]),
+        ),
+        (
+            id: "hearing",
+            title: "Good paper",
+            place: "corrin_ring/tamber_mutual",
+            minutes: 12,
+            goal: (Talk, "nadia", 1),
+            objective: "Go with the marshal to see Nadia Perrault",
+            say: [
+                (lines: [
+                    (id: "mw_hearing_01", who: "nadia", text: "I said gently. I had it typed. I wanted a month, to move the reserves somewhere safe before the news broke."),
+                    (id: "mw_hearing_02", who: "nadia", text: "Do you know what we hold? Every ship. Every clinic. If the toll dies overnight, nobody in this system is insured by morning."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "mw_hearing_03", who: "ilse", text: "You could have asked for a month."),
+                    (id: "mw_hearing_04", who: "nadia", text: "Yes. I've thought about that rather a lot."),
+                ]),
+            ],
+            next: To("publish"),
+        ),
+        (
+            id: "wrong",
+            title: "The wrong door",
+            place: "corrin_ring/marshals_office",
+            minutes: 13,
+            goal: (Find, "mutual_paper", 1),
+            objective: "The marshal has arrested the wrong person. Find the proof that clears them",
+            say: [
+                (lines: [
+                    (id: "mw_wrong_01", who: "ilse", text: "I held them for nine hours. They were very polite about it. That's worse. The paper doesn't match. Go and find what does."),
+                    (id: "mw_wrong_02", who: "sefa", text: "We were so sure. I was so sure. Is this how it happened the first time? Everyone being sure?"),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "mw_wrong_03", who: "ilse", text: "Tamber Mutual. Their letterhead, their mark. She came in by herself while you were out looking. Said she was tired."),
+                    (id: "mw_wrong_04", who: "nadia", text: "I'd have let them take the blame until Friday. I'd like you to know I'd stopped sleeping."),
+                ]),
+            ],
+            retry: "That paper is common stock. Look for the sheet with the watermark.",
+            next: To("publish"),
+        ),
+        (
+            id: "quiet",
+            title: "What you can live with",
+            place: "vantry/oda_noodles",
+            minutes: 12,
+            goal: (Talk, "ines", 1),
+            objective: "Go back to Sefa and Ines without a name",
+            say: [
+                (lines: [
+                    (id: "mw_quiet_01", who: "ines", text: "You said you didn't know, when you didn't. That's the whole of my trade. I'm not disappointed."),
+                    (id: "mw_quiet_02", who: "oda", text: "A woman in a charcoal suit came in. Ordered nothing. Left this envelope for the girl and cried on my counter."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "mw_quiet_03", who: "sefa", text: "It's from Nadia Perrault. It's all in here. She says she'd been waiting for someone to come and arrest her."),
+                ]),
+            ],
+            next: To("publish"),
+        ),
+        (
+            id: "publish",
+            title: "The fifth door",
+            place: "vantry/survey_office",
+            minutes: 5,
+            goal: (Talk, "sefa", 1),
+            objective: "Decide what happens to the order on the door",
+            say: [
+                (lines: [
+                    (id: "mw_publish_01", who: "sefa", text: "So that's the door, and the names, and the man who signed it. And a toll that everybody still pays."),
+                    (id: "mw_publish_02", who: "ines", text: "Put it on the map and the toll ends, and the Mutual shakes. Keep it off, and those people stay a roof fall."),
+                ]),
+            ],
+            done: [
+            ],
+            next: Choice("What should happen to the fifth door?", [
+                (id: "map", text: "Put it on the map, today, for everyone.", to: End("mapped"), facts: ["truth_public"], regard: []),
+                (id: "month", text: "Tell the Compact now and the public in a month, once policies are safe.", to: End("month"), facts: ["truth_delayed"], regard: []),
+                (id: "names", text: "Publish the names, but not who shut the door.", to: End("names"), facts: ["names_only"], regard: []),
+            ]),
+        ),
+    ],
+    endings: [
+        (
+            id: "mapped",
+            title: "On the map",
+            text: "The chart sells out in a day. People come from every moon to read the names. The Ring's toll is suspended, and for one bad week no ship can buy insurance.",
+            news: "The Marrow is home. First Landing's fifth wing was sealed by order, survey shows.",
+            regard: [("sefa", 2), ("ines", 2), ("maeve", 1), ("perpetua", -1), ("nadia", -1)],
+            remember: [("sefa", ToldTruth), ("ines", ToldTruth), ("ines", Rescued)],
+        ),
+        (
+            id: "month",
+            title: "A month's grace",
+            text: "It takes thirty-one days. The policies move, the toll ends on a Tuesday, and hardly anyone misses a meal. Sefa counts every one of the thirty-one.",
+            news: "Founding toll to end. Compact publishes the truth about First Landing.",
+            regard: [("sefa", 1), ("ines", 1), ("nadia", 1), ("perpetua", 1), ("ilse", 1)],
+            remember: [("sefa", KeptWord), ("ines", Rescued), ("perpetua", KeptWord)],
+        ),
+        (
+            id: "names",
+            title: "One hundred and eighteen names",
+            text: "The names are cut into the canyon wall. Flowers appear. Nobody asks how a roof fell without leaving a mark, and Sefa folds down the corner of the chart.",
+            news: "The Marrow is home. Vantry unveils a memorial to the fifth wing.",
+            regard: [("sefa", -1), ("ines", -1), ("perpetua", 2)],
+            remember: [("ines", Lied), ("ines", Rescued), ("perpetua", KeptWord)],
+        ),
+    ],
+)

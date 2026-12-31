@@ -1,0 +1,37 @@
+(
+    id: "cass",
+    name: "Cass Finch",
+    pronouns: TheyThem,
+    age: 31,
+    home: "corrin_ring",
+    works_at: "corrin_ring/calloway_salon",
+    group: "Calloway & Finch",
+    role: "Saleroom host and reluctant heir",
+    from_artifact: false,
+    look: "Immaculate ivory jacket, copper thread at the cuffs, engine grease under one fingernail they hope nobody sees.",
+    voice: "Smooth and amused. Speaks in compliments that might be insults. Drops the polish entirely when talking about engines.",
+    wants: "To build one ship with their own hands before they inherit the company.",
+    fears: "Being good at dinner and nothing else.",
+    knows: "Which of the Nocturne's guests travel under other people's names.",
+    shift: (start: 10, hours: 8),
+    likes: [WonRace, Paid],
+    dislikes: [BrokeCargo, Crashed],
+    greet: [
+        (id: "cass_greet_a", who: "cass", text: "Welcome in. Touch anything you like. It's all insured, and so am I."),
+        (id: "cass_greet_b", who: "cass", text: "You walked past the cheap ones without slowing. Promising."),
+    ],
+    warm: [
+        (id: "cass_warm_a", who: "cass", text: "Come round the back. There's a cooler in pieces and I need someone to hold the lamp."),
+    ],
+    cold: [
+        (id: "cass_cold_a", who: "cass", text: "We do have a catalogue. It's outside, near the exit."),
+    ],
+    goodbye: [
+        (id: "cass_goodbye_a", who: "cass", text: "Do come back. Bring the boots or don't, I'm past caring."),
+    ],
+    recall: [
+        (WonRace, (id: "cass_recall_won_race", who: "cass", text: "I had money on you. Please never tell my mother.")),
+        (Crashed, (id: "cass_recall_crashed", who: "cass", text: "I heard how you parked. We had a small silence for the ship.")),
+        (BrokeCargo, (id: "cass_recall_broke_cargo", who: "cass", text: "Forty glasses went into that crate. Thirty-one pieces of glass came out, then many more.")),
+    ],
+)

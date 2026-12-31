@@ -1,0 +1,28 @@
+[package]
+name = "tl-bots"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+glam.workspace = true
+tl-core.workspace = true
+tl-flight.workspace = true
+tl-jobs.workspace = true
+tl-ledger.workspace = true
+tl-world.workspace = true
+
+[dev-dependencies]
+tl-server = { path = "../tl-server" }
+tl-sim.workspace = true
+
+[[test]]
+name = "delivery"
+path = "../../tests/delivery.rs"
+
+[[test]]
+name = "trip"
+path = "../../tests/trip.rs"
+
+[[test]]
+name = "server"
+path = "../../tests/server.rs"

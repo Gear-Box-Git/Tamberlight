@@ -1,0 +1,153 @@
+"""Walks every reachable spot of a place on its solid boxes and lists problems.
+
+    python -m art.places.check vantry corrin_hangar
+
+Fails if a point or spawn cannot be reached on foot, with doors open and lifts running.
+Also lists open drops of more than 3 m that a player could walk off.
+"""
+import collections
+import json
+import sys
+
+import numpy as np
+
+from .kit.place import OUT
+
+CELL, STEP, HEAD, BODY = 0.25, 0.36, 1.8, 1
+
+
+def rot(q):
+    x, y, z, w = q
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
+def columns(boxes):
+    """cell -> list of (low, high) solid spans, from vertical rays through each box."""
+    out = collections.defaultdict(list)
+    for at, half, r in boxes:
+        # Thin rails could fall between two rays, so level half sizes are at least half a cell.
+        half = np.where(np.abs(r[1]) < 0.7, np.maximum(half, CELL / 2 + 0.005), half)
+        ext = np.abs(r) @ half
+        i = np.arange(np.ceil((at[0] - ext[0]) / CELL), np.floor((at[0] + ext[0]) / CELL) + 1).astype(int)
+        k = np.arange(np.ceil((at[2] - ext[2]) / CELL), np.floor((at[2] + ext[2]) / CELL) + 1).astype(int)
+        if not len(i) or not len(k):
+            continue
+        I, K = (g.ravel() for g in np.meshgrid(i, k, indexing="ij"))
+        o = np.column_stack([I * CELL - at[0], np.zeros(len(I)), K * CELL - at[2]]) @ r
+        d = r[1]
+        lo, hi = np.full(len(I), -1e9), np.full(len(I), 1e9)
+        for a in range(3):
+            if abs(d[a]) < 1e-9:
+                hi[np.abs(o[:, a]) > half[a] + 1e-9] = -2e9
+            else:
+                t = np.sort(np.stack([(-half[a] - o[:, a]) / d[a], (half[a] - o[:, a]) / d[a]]), 0)
+                lo, hi = np.maximum(lo, t[0]), np.minimum(hi, t[1])
+        for n in np.nonzero(hi > lo + 1e-6)[0]:
+            out[(int(I[n]), int(K[n]))].append((lo[n] + at[1], hi[n] + at[1]))
+    return out
+
+
+def walk(name, out=OUT, verbose=True):
+    with open(f"{out}/{name}.json") as f:
+        d = json.load(f)
+    pts = {p["name"]: p for p in d["points"]}
+    boxes = []
+    for c in d["colliders"]:
+        at, half, r = np.array(c["at"]), np.array(c["half"]), rot(c["rot"])
+        p = pts.get(c["point"])
+        if p and p["kind"] in ("door", "bay"):
+            continue
+        boxes.append((at, half, r))
+        if p and p["kind"] == "lift" and half[1] < 0.3:  # platform at the far end too
+            boxes.append((at + p["travel"], half, r))
+    col = columns(boxes)
+
+    def clear(c, y):
+        for i in range(-BODY, BODY + 1):
+            for k in range(-BODY, BODY + 1):
+                for lo, hi in col.get((c[0] + i, c[1] + k), ()):
+                    if lo < y + HEAD and hi > y + STEP + 0.02:
+                        return False
+        return True
+
+    floors, ok = {}, {}
+
+    def levels(c):
+        if c not in floors:
+            floors[c] = sorted({round(hi, 3) for _, hi in col.get(c, ())})
+        return floors[c]
+
+    def stand(c, y):
+        if (c, y) not in ok:
+            ok[(c, y)] = clear(c, y)
+        return ok[(c, y)]
+
+    def nearest(at, reach):
+        best = None
+        n = int(reach / CELL) + 1
+        c0 = (round(at[0] / CELL), round(at[2] / CELL))
+        for i in range(-n, n + 1):
+            for k in range(-n, n + 1):
+                c = (c0[0] + i, c0[1] + k)
+                for y in levels(c):
+                    if -1.9 < y - at[1] < 0.6 and stand(c, y):
+                        q = (i * i + k * k) * CELL * CELL + (y - at[1]) ** 2
+                        if best is None or q < best[0]:
+                            best = (q, c, y)
+        return best and (best[1], best[2])
+
+    links = collections.defaultdict(list)
+    for p in d["points"]:
+        if p["kind"] in ("lift", "ladder") and any(p["travel"]):
+            if p["kind"] == "lift":
+                a = next((np.array(c["at"]) + [0, c["half"][1], 0] for c in d["colliders"] if c["point"] == p["name"] and c["half"][1] < 0.3),
+                         np.array(p["origin"]))
+            else:
+                a = np.array(p["at"])
+            s, e = nearest(a, 1.0), nearest(a + p["travel"], 1.2)
+            if s and e:
+                links[s].append(e)
+                links[e].append(s)
+    start = [n for n in (nearest(s["at"], 0.6) for s in d["spawns"][:1]) if n]
+    seen, q, drops = set(start), collections.deque(start), []
+    while q:
+        c, y = n = q.popleft()
+        nxt = list(links.get(n, ()))
+        for dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            e = (c[0] + dc[0], c[1] + dc[1])
+            up = [v for v in levels(e) if abs(v - y) <= STEP]
+            nxt += [(e, v) for v in up if stand(e, v)]
+            if not up and clear(e, y) and not any(y - 3 < v <= y + STEP for v in levels(e)):
+                drops.append((round(c[0] * CELL, 1), round(y, 1), round(c[1] * CELL, 1)))
+        for m in nxt:
+            if m not in seen:
+                seen.add(m)
+                q.append(m)
+    near = collections.defaultdict(list)
+    for (c, y) in seen:
+        near[c].append(y)
+
+    def reached(at, reach):
+        n = int(reach / CELL)
+        c0 = (round(at[0] / CELL), round(at[2] / CELL))
+        return any(-2.0 < y - at[1] < 0.8 for i in range(-n, n + 1) for k in range(-n, n + 1) if i * i + k * k <= n * n
+                   for y in near.get((c0[0] + i, c0[1] + k), ()))
+
+    bad = [f"spawn {s['name']} unreachable" for s in d["spawns"] if not reached(s["at"], 0.6)]
+    bad += [f"point {p['name']} unreachable" for p in d["points"] if not reached(p["at"], p["radius"])]
+    if not start:
+        bad.insert(0, "first spawn has no floor")
+    if verbose:
+        spots = sorted({(round(a / 4) * 4, b, round(c / 4) * 4) for a, b, c in drops})
+        print(f"{name}: {len(seen) * CELL * CELL:.0f} m2 walkable, {len(d['points'])} points, {len(bad)} problems, {len(drops)} open-drop cells")
+        for b in bad:
+            print("  PROBLEM", b)
+        for s in spots[:12]:
+            print("  open drop near", s)
+    return bad, drops
+
+
+if __name__ == "__main__":
+    sys.exit(1 if any([walk(n)[0] for n in sys.argv[1:]]) else 0)

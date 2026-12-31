@@ -80,11 +80,11 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 ## FLT: Flight, space and air
 
 - [ ] **FLT-001** **[STEP 1]** Work mode and travel mode in space, air mode lower down. _Accept:_ Mode change takes the documented seconds, replicates to observers and unfolds heat panels; panels shut in air. (step 1; S19; #systems)
-- [ ] **FLT-002** **[STEP 1]** Adjustable assists: drift, G limit, cruise, boost, hover, landing mode, speed limiter, autoland, descent guide line, stall warning. _Accept:_ Each assist toggles alone, defaults on for new players, and a test shows its effect. (step 1; S20; brief flight)
-- [ ] **FLT-003** **[STEP 1]** Every ship flies in air on wings, on VTOL thrust, or on both. Drag, wind and entry heat affect all of them. VTOL flight costs more fuel. _Accept:_ Winged: lift falls past stall angle and nose down recovers. VTOL: holds height at zero speed, never stalls, and uses more fuel than a winged ship of the same mass over the same trip. Gusts move both. (step 1; S21; #air; Stephen, 31 Dec 2026)
-- [ ] **FLT-004** **[STEP 1]** Re-entry heat with too-steep and too-shallow outcomes. _Accept:_ Steep entry overheats, shallow entry skips out, guide-line entry lands undamaged. (step 1; brief flight; #air)
+- [x] **FLT-002** **[STEP 1]** Adjustable assists: drift, G limit, cruise, boost, hover, landing mode, speed limiter, autoland, descent guide line, stall warning. _Accept:_ Each assist toggles alone, defaults on for new players, and a test shows its effect. (step 1; S20; brief flight) _Evidence:_ `crates/tl-flight/tests/flight.rs`: `drift_assist_stops_sideways_drift`, `g_limit_caps_the_pull`, `cruise_holds_speed_and_the_limiter_caps_it`, `boost_pushes_harder_and_drinks_more`, `landing_assist_softens_a_full_stick_drop`, `hover_holds_height_and_costs_far_more_than_wings`, `wings_stall_and_nose_down_recovers`; `tests/descent.rs` for autoland; `tests/regressions.rs`: `the_line_works_all_the_way_round_a_moon`.
+- [x] **FLT-003** **[STEP 1]** Every ship flies in air on wings, on VTOL thrust, or on both. Drag, wind and entry heat affect all of them. VTOL flight costs more fuel. _Accept:_ Winged: lift falls past stall angle and nose down recovers. VTOL: holds height at zero speed, never stalls, and uses more fuel than a winged ship of the same mass over the same trip. Gusts move both. (step 1; S21; #air; Stephen, 31 Dec 2026) _Evidence:_ `crates/tl-flight/tests/flight.rs`: `wings_stall_and_nose_down_recovers`, `hover_holds_height_and_costs_far_more_than_wings`, `a_wingless_ship_uses_more_fuel_over_the_same_trip`, `gusts_move_both_kinds`.
+- [x] **FLT-004** **[STEP 1]** Re-entry heat with too-steep and too-shallow outcomes. _Accept:_ Steep entry overheats, shallow entry skips out, guide-line entry lands undamaged. (step 1; brief flight; #air) _Evidence:_ `crates/tl-flight/tests/flight.rs`: `entry_too_steep_burns_too_shallow_skips_and_the_line_is_safe`.
 - [ ] **FLT-005** **[STEP 1]** Dead engines in air: winged ships glide; VTOL ships fall, with one short emergency burn from a separate reserve. _Accept:_ A correctly timed reserve burn is survivable (step 2 on). Tern with engines off from set height reaches a pad within its glide ratio with hand-lowered gear. (step 1; brief flight; #air; Stephen, 31 Dec 2026)
-- [ ] **FLT-006** **[STEP 1]** Space flight keeps inertia and uses small thrusters. _Accept:_ With no input and assists off, velocity is constant; turning uses thrusters and flaps do nothing in vacuum. (step 1; brief flight; #air)
+- [x] **FLT-006** **[STEP 1]** Space flight keeps inertia and uses small thrusters. _Accept:_ With no input and assists off, velocity is constant; turning uses thrusters and flaps do nothing in vacuum. (step 1; brief flight; #air) _Evidence:_ `crates/tl-flight/tests/flight.rs`: `space_keeps_inertia_and_flaps_do_nothing`.
 - [ ] **FLT-007** **[STEP 1]** Long burn of 2-9 minutes: plot, line up, unfold panels, go. _Accept:_ Every pair of destinations takes 120-540 s, and players can walk the ship during it. (step 1; S22; brief flight)
 - [ ] **FLT-008** Friends can fly inside one burn shell. _Accept:_ Two ships burn together and arrive within 1 km of each other. (step 2; S22)
 - [ ] **FLT-009** **[STEP 1]** Traffic control: call tower, voice reply, assigned pad, lit path, visible queue. _Accept:_ Landing without clearance draws a fine before any impound; two ships never get one pad. (step 1; S24; #compare)
@@ -93,9 +93,9 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **FLT-012** Jammed flaps and lost heat tiles change handling. _Accept:_ Jammed flap gives a steady roll or yaw needing held stick; lost tile raises local belly heat. (step 2; brief flight; #order)
 - [ ] **FLT-013** Cargo weight and balance change flight and landing. _Accept:_ Full hold raises landing speed and distance; tail-heavy load trims nose up. (step 3; brief flight; #air)
 - [ ] **FLT-014** Three different airs: thick Oru, medium Sill, thin Hale. _Accept:_ Same Tern stalls at three different speeds; Hale landing needs landing engines. (step 5; S21; #places)
-- [ ] **FLT-015** **[STEP 1]** Landing engines usable near ground at high fuel cost. _Accept:_ Hover burn rate is measurably higher than winged flight. (step 1; #air)
+- [x] **FLT-015** **[STEP 1]** Landing engines usable near ground at high fuel cost. _Accept:_ Hover burn rate is measurably higher than winged flight. (step 1; #air) _Evidence:_ `crates/tl-flight/tests/flight.rs`: `hover_holds_height_and_costs_far_more_than_wings`.
 - [ ] **FLT-016** Ship size and shape change feel. _Accept:_ Gust response falls with mass; Volt and Reefwright glide farther than Harrow; VTOL ships feel heavy and steady, not wing-like. (step 6; #air)
-- [ ] **FLT-017** **[STEP 1]** Space silence turns to roar on descent. _Accept:_ Outside audio level follows air density curve. (step 1; #air; brief audio)
+- [x] **FLT-017** **[STEP 1]** Space silence turns to roar on descent. _Accept:_ Outside audio level follows air density curve. (step 1; #air; brief audio) _Evidence:_ `client/audio/tests/run.gd`: "outside level climbs smoothly with air density", "roar only grows on the way down".
 - [ ] **FLT-018** Pirate net laid by hand, seen by a good scanner. _Accept:_ Travellers can go round, cut it or be stopped by it; each path is tested. (step 4; S23)
 
 ## SHP: Ships and fitting
@@ -107,7 +107,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **SHP-005** Ship sizes match the roster. _Accept:_ Bounding length is within 2% of the roster table. (step 6; #ships)
 - [ ] **SHP-006** One Tern takes different work: cargo, medical, escort fits. _Accept:_ Fits change weight, power, drag and rooms; escort is +60% armour, 14% slower turn, 8 crates not 24. (step 3; #fit)
 - [ ] **SHP-007** Fitting screen with part slots showing weight, power, price. _Accept:_ Matches pictured layout; totals equal server values. (step 3; #fit; brief UI)
-- [ ] **SHP-008** **[STEP 1]** Tern interior of two decks. _Accept:_ Upper: suit room, sick bay, washroom, galley, bunks, lobby. Lower: engineer bay, hold, docking lobby. Cockpit forward; all walkable. (step 1; #inside; brief ships)
+- [x] **SHP-008** **[STEP 1]** Tern interior of two decks. _Accept:_ Upper: suit room, sick bay, washroom, galley, bunks, lobby. Lower: engineer bay, hold, docking lobby. Cockpit forward; all walkable. (step 1; #inside; brief ships) Evidence: the walk check in `art/ships/check.py`, run by `python art/ships/build.py tern`
 - [ ] **SHP-009** Interiors carry the maker's character. _Accept:_ Blind reviewer names the maker from interior captures for all seven. (step 6; #inside)
 - [ ] **SHP-010** Makers can be told apart by outline and engine sound. _Accept:_ Silhouette test and blind audio test pass for all seven. (step 6; #ships; #life)
 - [ ] **SHP-011** Plain paint earned, special paint bought, no gameplay effect. _Accept:_ Paint does not change scan, flight or hitbox values. (step 4; S28; brief money)
@@ -118,23 +118,23 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 
 - [ ] **SYS-001** Eight reachable parts: reactor, cooler, shield, long drive, air plant, scanner, engines, tanks. _Accept:_ Each sits in a bay a player can walk to, open and pull; flaps and tiles are reached outside. (step 2; S04; brief ship systems)
 - [ ] **SYS-002** Part sizes 0-4, bay sets the limit. _Accept:_ Oversize parts are refused by the server. (step 2; S05)
-- [ ] **SYS-003** Four grades, and the maker is the type. _Accept:_ Ostrell tough, Halloran fast and hot, Reefwright quiet, Harrow heavy and lasting, shown in data and tests. (step 6; S06)
+- [x] **SYS-003** Four grades, and the maker is the type. _Accept:_ Ostrell tough, Halloran fast and hot, Reefwright quiet, Harrow heavy and lasting, shown in data and tests. (step 6; S06) _Test:_ `sys_003_the_maker_is_the_type` in `crates/tl-systems/tests/rules.rs`.
 - [ ] **SYS-004** Shell, beam and stunner guns in five shapes: cannon, rotary, scatter, rail, cutter. _Accept:_ Ammo or heat is visible on the gun model. (step 2; S07)
-- [ ] **SYS-005** Gun sizes 1-8; swivel costs one size, turret two. _Accept:_ Fitting validation tests cover every size. (step 2; S08)
+- [x] **SYS-005** Gun sizes 1-8; swivel costs one size, turret two. _Accept:_ Fitting validation tests cover every size. (step 2; S08) _Test:_ `sys_005_swivels_cost_one_size_and_turrets_two` in `crates/tl-systems/tests/rules.rs`.
 - [ ] **SYS-006** Heat, radar and shape locks, sizes 1-9; torpedoes slow, shootable, crew loaded. _Accept:_ Each lock has a working counter; torpedoes can be shot down. (step 2; S09)
 - [ ] **SYS-007** Crewed, remote and point-defence turrets; crewed ones silent until occupied. _Accept:_ NPC ships obey the same rule: disabled gunner silences the gun. (step 2; S10; #crew)
-- [ ] **SYS-008** Shields in two sides on small ships, four on big; strength can be shifted. _Accept:_ Shift moves strength without creating any. (step 2; S11)
+- [x] **SYS-008** Shields in two sides on small ships, four on big; strength can be shifted. _Accept:_ Shift moves strength without creating any. (step 2; S11) _Test:_ `sys_008_shifting_shields_makes_nothing` in `crates/tl-systems/tests/rules.rs`.
 - [ ] **SYS-009** Armour is real plates that can be lost and salvaged. _Accept:_ Lost plate shows bare metal, adds one-sided drag in air, and exists as an item. (step 2; S12; brief ship systems)
 - [ ] **SYS-010** Power in blocks (24 on Tern), saved set-ups fight, run, work, hide. _Accept:_ One key moves a block; used blocks produce heat. (step 2; S13; #systems)
 - [ ] **SYS-011** Engineer screen over a cutaway of your own ship. _Accept:_ Shows rooms, parts, power, heat and next fix; matches server state within 250 ms. (step 2; S14; brief UI)
 - [ ] **SYS-012** Eight glass fuses per bay, visibly dead, hand swapped. _Accept:_ Dead fuse lowers power; spare from pack restores it. (step 2; S15)
 - [ ] **SYS-013** Fire spreads by room, fought by extinguisher or venting; smoke and doors matter. _Accept:_ Vented room puts fire out and harms anyone without a helmet. (step 2; S16)
 - [ ] **SYS-014** In-flight patching is partial; dock repair is full. _Accept:_ Patched part shows a scar, runs hotter, and only a dock clears it. (step 2; S17; brief ship systems)
-- [ ] **SYS-015** Overheat chain: fuses, then parts, then fire. _Accept:_ Forced overheat gives that order in a simulation test. (step 2; #systems)
-- [ ] **SYS-016** Ships are disabled before they explode. _Accept:_ In 1,000 bot fights nearly all losses pass through a disabled state; share is reported. (step 3; S18; brief ship systems)
+- [x] **SYS-015** Overheat chain: fuses, then parts, then fire. _Accept:_ Forced overheat gives that order in a simulation test. (step 2; #systems) _Test:_ `sys_015_overheating_takes_fuses_then_parts_then_starts_fires` in `crates/tl-systems/tests/rules.rs`.
+- [x] **SYS-016** Ships are disabled before they explode. _Accept:_ In 1,000 bot fights nearly all losses pass through a disabled state; share is reported. (step 3; S18; brief ship systems) _Test:_ `sys_016_ships_are_disabled_before_they_explode` in `crates/tl-systems/tests/battles.rs`.
 - [ ] **SYS-017** One player can fly, fight and land any ship. _Accept:_ Solo bot completes flight and landing in every shipped hull, including the carrier at step 6. (step 2; S25; #crew; brief crew)
 - [ ] **SYS-018** Player ships never have NPC crew. _Accept:_ No code path puts an NPC in a player ship's operating seat. (step 2; #crew; brief crew)
-- [ ] **SYS-019** Crew strength 0.9/2.4/3.7/5 for 1/2/3/4. _Accept:_ Bot tournament results fall within 10% of targets. (step 2; #crew; brief crew)
+- [x] **SYS-019** Crew strength 0.9/2.4/3.7/5 for 1/2/3/4. _Accept:_ Bot tournament results fall within 10% of targets. (step 2; #crew; brief crew) _Test:_ `sys_019_crew_strength` in `crates/tl-systems/tests/battles.rs`.
 - [ ] **SYS-020** Gunner role: turrets, mining or salvage arm aim. _Accept:_ Works in fight, descent and work contexts as listed. (step 2; #crew)
 - [ ] **SYS-021** Engineer role: power, fuses, fires, fuel pumping, range. _Accept:_ Crewed engineer measurably extends survival and range. (step 2; #crew)
 - [ ] **SYS-022** Scanner role: earlier targets, jamming, weak spots, wind and ground reading. _Accept:_ Detection range and jam success rise when seat is filled. (step 2; #crew)
@@ -159,7 +159,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **CHR-013** Armour lowers turning tolerance, shown per piece. _Accept:_ Blackout threshold falls by the displayed amount. (step 4; C13)
 - [ ] **CHR-014** Nine clothing kinds with local shop styles. _Accept:_ Eyewear, footwear, gloves, headgear, legwear, outerwear, shirts, belts, patches all sold. (step 5; C14)
 - [ ] **CHR-015** Maker colours plus free paint of two colours, trim, wear, number; crew schemes. _Accept:_ Saved scheme applies to all crew. (step 4; C15)
-- [ ] **CHR-016** Five armour makers, three weights each, readable by outline. _Accept:_ Harrow, Ostrell, Reefwright, Calloway & Finch, Dray & Sons pass a silhouette test. (step 4; C16; #people)
+- [x] **CHR-016** Five armour makers, three weights each, readable by outline. _Accept:_ Harrow, Ostrell, Reefwright, Calloway & Finch, Dray & Sons pass a silhouette test. (step 4; C16; #people) _Evidence:_ `python art/gear/check_armour.py outline`: all 15 sets matched to their maker from five angles they were not learned at, 64 pixels tall. No person has been asked yet.
 - [ ] **CHR-017** Suit locker screen as pictured. _Accept:_ Shows weight, protection, heat range and flying effect live. (step 4; #people; brief UI)
 - [ ] **CHR-018** **[STEP 1]** Walk, run, climb, swim and zero-g movement. _Accept:_ All pass the ANI checks at every speed and direction. (step 1; brief on foot)
 
@@ -169,7 +169,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 - [ ] **GUN-002** Eight gun makers that each change how a gun works. _Accept:_ Harrow field-fixable, Ostrell shared parts, Reefwright self-mending, Halloran light and hot, Calloway exact and dear, Dray cheap, Patchwork unique, Kettle & Pike no power, never jams. (step 4; G02; #guns; brief on foot)
 - [ ] **GUN-003** Bullets, rail, beam and cutting heat. _Accept:_ Bullets weigh and kick more in low gravity; energy guns use batteries and heat. (step 4; G03)
 - [ ] **GUN-004** Eight part places on a rifle, plus handle and finish. _Accept:_ Sight, muzzle, barrel, shroud, front grip, light, stock, magazine; size and maker limits enforced. (step 4; G04)
-- [ ] **GUN-005** About 40 functional parts. _Accept:_ At least 40 parts, none colour-only. (step 4; G05; brief on foot)
+- [x] **GUN-005** About 40 functional parts. _Accept:_ At least 40 parts, none colour-only. (step 4; G05; brief on foot) _Evidence:_ `crates/tl-gear/tests/data.rs`: `every_part_gains_and_costs` over 44 parts; each has a model (`tests/models.rs`: `every_part_has_a_model`).
 - [ ] **GUN-006** Every part has a gain and a cost, shown before buying. _Accept:_ Data test fails any part without both; seven bars shown. (step 4; G06; brief on foot; #guns)
 - [ ] **GUN-007** Per-gun fire modes with a moving lever, charge rail, held cutter. _Accept:_ Lever animates before mode changes. (step 4; G07)
 - [ ] **GUN-008** Magazines keep count, pack reload is longer, three round types. _Accept:_ Rounds are conserved through every reload and refill. (step 4; G08)
@@ -296,7 +296,7 @@ Per step: step 1: 58, step 2: 28, step 3: 27, step 4: 45, step 5: 37, step 6: 11
 ## AUD: Audio, music, effects
 
 - [ ] **AUD-001** **[STEP 1]** Sparse music, one theme per place and maker, only at real moments. _Accept:_ Trigger list documented; no looping bed. (step 1; J19; brief audio)
-- [ ] **AUD-002** **[STEP 1]** Only your ship is heard in space. _Accept:_ Other ships' sounds are absent in vacuum. (step 1; #life; brief audio)
+- [x] **AUD-002** **[STEP 1]** Only your ship is heard in space. _Accept:_ Other ships' sounds are absent in vacuum. (step 1; #life; brief audio) _Evidence:_ `client/audio/tests/run.gd`: "another ship is silent in space", "sound needs air at both ends".
 - [ ] **AUD-003** Distinct engine voice per maker. _Accept:_ Blind test names all seven. (step 6; #life; brief audio)
 - [ ] **AUD-004** Convincing storms, fire and weighty animation. _Accept:_ Capture review against artifact passes. (step 5; brief audio)
 

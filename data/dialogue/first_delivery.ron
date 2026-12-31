@@ -1,0 +1,12 @@
+// Rosa talks a new player through the first delivery, over the wrist device.
+[
+    (id: "fd_hangar", who: "rosa", text: "Morning. The clinic in Vantry needs medicine, and you own a Tern with nothing in it. Go down to your hangar."),
+    (id: "fd_load", who: "rosa", text: "The crate is by your ramp. Carry it in and strap it to a rail. Loose cargo breaks things. You are one of the things."),
+    (id: "fd_sit", who: "rosa", text: "That will hold. Up the ladder and forward to the cockpit."),
+    (id: "fd_tower", who: "rosa", text: "Call the tower before you touch anything. Hollis likes to be asked."),
+    (id: "fd_leave", who: "rosa", text: "You are clear. Lift off slowly and follow the lights. I have only just painted that door."),
+    (id: "fd_burn", who: "rosa", text: "Plot Vantry and line up with the marker. Heat panels open, then burn. You can leave your seat once it is steady."),
+    (id: "fd_air", who: "rosa", text: "Oru is ahead. Close the heat panels before you touch the air, and stay on the guide line."),
+    (id: "fd_land", who: "rosa", text: "That was the hard part. Ask Vantry tower for a pad, then put your gear down."),
+    (id: "fd_deliver", who: "rosa", text: "Down in one piece. The clinic is along the street. Give the crate to Pilar at the counter and you get paid."),
+]

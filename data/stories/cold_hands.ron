@@ -1,0 +1,278 @@
+(
+    id: "cold_hands",
+    title: "Cold Hands",
+    person: "noor",
+    job: MedicalRescue,
+    paid_by: "sill_camp",
+    pay: 9000,
+    no_pay_if: [],
+    summary: "The ice cutters of Sill are falling ill. The ice that is hurting them is the ice Vantry drinks.",
+    truth: "The new cut runs through a lampstone seam. Heaters dry the meltwater and the camp breathes the dust. Closing the cut would leave Vantry short.",
+    start: "door",
+    beats: [
+        (
+            id: "door",
+            title: "Shut the door",
+            place: "sill_camp/clinic",
+            minutes: 8,
+            goal: (Talk, "noor", 1),
+            objective: "Report to the camp doctor on Sill",
+            say: [
+                (lines: [
+                    (id: "ch_door_01", who: "noor", text: "Door! Good. You're the pilot. Can you lift? Can you keep your head when someone's shouting? Then you're also the nurse."),
+                    (id: "ch_door_02", who: "noor", text: "Eight beds. Six rescues a week. And a cough going round that I don't like the sound of."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "ch_door_03", who: "noor", text: "Stay by the radio. It's never quiet for long. In, two, three. Sorry. Habit. I count."),
+                ]),
+            ],
+            next: To("crevasse"),
+        ),
+        (
+            id: "crevasse",
+            title: "Four on a rope",
+            place: "sill/new_cut_crevasse",
+            minutes: 12,
+            goal: (Rescue, "cutter", 4),
+            objective: "Bring four cutters up out of a crevasse",
+            say: [
+                (lines: [
+                    (id: "ch_crevasse_01", who: "kit", text: "Four down! The edge went! I can see lamps, I can see three lamps, there should be four!"),
+                    (id: "ch_crevasse_02", who: "kit", text: "I'll hold the light. You go down. Don't look at the blue bit, the blue bit goes on for ever."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "ch_crevasse_03", who: "kit", text: "Four! That's four! Oh, I could kiss this winch. Sorry, winch. Thank you, winch."),
+                ]),
+            ],
+            retry: "The rope has iced. Warm it and go down again. They are cold, but they are holding on.",
+            next: To("treat"),
+        ),
+        (
+            id: "treat",
+            title: "Warm slowly",
+            place: "sill_camp/clinic",
+            minutes: 9,
+            goal: (Treat, "cutter", 4),
+            objective: "Treat the four cutters for cold and broken bones",
+            say: [
+                (lines: [
+                    (id: "ch_treat_01", who: "noor", text: "Slowly. Heat them fast and you'll kill them. Core first, hands last. Talk to them. It doesn't matter what about."),
+                    (id: "ch_treat_02", who: "noor", text: "Listen to this one's chest. No, under the shiver. Hear that? Like someone walking on sugar."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "ch_treat_03", who: "noor", text: "All four have it. They work the same face. That's eleven now. Eleven people don't catch the same cold in one tunnel and nowhere else."),
+                ]),
+            ],
+            retry: "He has slipped back. Start again at the core. You have time, if you begin now.",
+            next: To("storm_post"),
+        ),
+        (
+            id: "storm_post",
+            title: "Dust in the snow",
+            place: "sill_camp/weather_post",
+            minutes: 10,
+            goal: (Talk, "edda", 1),
+            objective: "Ask the storm watcher about the still nights",
+            say: [
+                (lines: [
+                    (id: "ch_storm_post_01", who: "edda", text: "Every still night since they opened the new cut, my snow gauge comes in grey. I had been blaming the gauge."),
+                    (id: "ch_storm_post_02", who: "edda", text: "Turn the lamp off a moment. There. Do you see it? It's glowing. Pretty, isn't it? I've been drinking it in my tea."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "ch_storm_post_03", who: "edda", text: "Lampstone. Ninety-five chances in a hundred. It's in the snow, so it's in the air. I shall stop finding it pretty."),
+                ]),
+            ],
+            next: To("cores"),
+        ),
+        (
+            id: "cores",
+            title: "The new cut",
+            place: "sill/new_cut_face",
+            minutes: 14,
+            goal: (Scan, "ice_core", 4),
+            objective: "Take four ice cores along the face of the new cut",
+            say: [
+                (lines: [
+                    (id: "ch_cores_01", who: "noor", text: "Four cores, one every hundred metres. Mask on, and don't take it off to be polite."),
+                    (id: "ch_cores_02", who: "halvard", text: "That's the face that pays us. Before it, we were eleven people and a stove. I thought you should know that. Going in."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "ch_cores_03", who: "noor", text: "The seam runs right through it. They cut it, the heaters dry it, the vents blow it over the bunks. We've been breathing the wall."),
+                ]),
+            ],
+            retry: "That core cracked in the tube. Take another a metre along.",
+            next: To("gardens"),
+        ),
+        (
+            id: "gardens",
+            title: "Drum two",
+            place: "lantern_gardens/drum_two",
+            minutes: 12,
+            goal: (Deliver, "ice_core", 4),
+            objective: "Take the cores to Hana Whitlock at Lantern Gardens",
+            say: [
+                (lines: [
+                    (id: "ch_gardens_01", who: "hana", text: "Shoes off, please, even for an emergency. Give me those. I'll put them under the good lamp."),
+                    (id: "ch_gardens_02", who: "hana", text: "We had this in the bean rows once. It isn't poison. It's a very small sort of glass that keeps on shining. You have to wash it out."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "ch_gardens_03", who: "hana", text: "There's a medicine. It has to stay cold and it has to be soon. Corrin Ring keeps it for the refinery people. Tell Noor that they can get better. Tell her that first."),
+                ]),
+            ],
+            next: To("medicine"),
+        ),
+        (
+            id: "medicine",
+            title: "Three degrees",
+            place: "corrin_ring/hiring_hall",
+            minutes: 14,
+            goal: (Deliver, "cold_medicine", 6),
+            objective: "Fly six crates of cold medicine to Sill through an ice storm",
+            say: [
+                (lines: [
+                    (id: "ch_medicine_01", who: "ruben", text: "Six crates of the cold stuff. It's got a clock on it. No fee from me. Don't tell anyone, I've a reputation."),
+                    (id: "ch_medicine_02", who: "edda", text: "You have a gap. Forty minutes, from the south-west. I've never been so sure of anything, which worries me. Come now."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "ch_medicine_03", who: "noor", text: "Three degrees. Every crate. In, two, three. I'm fine. I'm just going to stand here with my head against this box for a second."),
+                ]),
+            ],
+            retry: "The gap has closed. Edda finds you another. The crates are cold and still yours.",
+            next: To("night"),
+        ),
+        (
+            id: "night",
+            title: "The long night",
+            place: "sill_camp/clinic",
+            minutes: 18,
+            goal: (Treat, "cutter", 9),
+            objective: "Keep nine patients alive until morning",
+            say: [
+                (lines: [
+                    (id: "ch_night_01", who: "noor", text: "Six beds went down at once. We'll use the floor. You take that side. If the number goes red, shout. If I don't answer, shout louder."),
+                    (id: "ch_night_02", who: "kit", text: "I can do something. Let me do something. I'll hold the bag. I can hold a bag all night. I've got really strong hands."),
+                    (id: "ch_night_03", who: "solveig", text: "This is the Ice Bar in Vantry. I know it's a medical channel. I know. Is Anders Marsh there? He's my brother. He's got my ears."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "ch_night_04", who: "noor", text: "Is it light out? It's light out. Count them. No, you count them, I don't trust myself. Nine? Say it again."),
+                    (id: "ch_night_05", who: "kit", text: "Nine! It's nine! I'm writing it on the wall!"),
+                ]),
+            ],
+            retry: "Red light at bed four. Noor is there with you. Go back to the core and hold on.",
+            next: To("meeting"),
+        ),
+        (
+            id: "meeting",
+            title: "Raised gloves",
+            place: "sill_camp/the_thaw",
+            minutes: 8,
+            goal: (Talk, "halvard", 1),
+            objective: "Speak to the camp before it votes",
+            say: [
+                (lines: [
+                    (id: "ch_meeting_01", who: "halvard", text: "Well. Doctor says the cut's killing us. Books say the cut's feeding us. Both true. So."),
+                    (id: "ch_meeting_02", who: "halvard", text: "You carried half this room in here. You get to speak. Then we vote."),
+                    (id: "ch_meeting_03", who: "maeve", text: "Vantry here, on the radio. I'll say it straight. That cut is half our water. The city has nineteen days. I told people it was forty."),
+                ]),
+            ],
+            done: [
+            ],
+            next: Choice("What do you tell the camp?", [
+                (id: "close", text: "Close it. No ice is worth this.", to: Beat("vantry_run"), facts: ["cut_closed"], regard: [("noor", 2), ("maeve", -1)]),
+                (id: "slow", text: "Seal the vents, wear masks, and cut at half speed.", to: Beat("vantry_run"), facts: ["cut_slowed"], regard: [("halvard", 1), ("noor", 1)]),
+                (id: "move", text: "Leave the seam. Move the whole face two hundred metres north.", to: Beat("vantry_run"), facts: ["cut_moved"], regard: [("halvard", 1), ("maeve", 1)]),
+            ]),
+        ),
+        (
+            id: "vantry_run",
+            title: "Nineteen days",
+            place: "vantry/council_hall",
+            minutes: 14,
+            goal: (Deliver, "core_ice", 12),
+            objective: "Carry clean ice to Vantry before the taps slow",
+            say: [
+                (lines: [
+                    (id: "ch_vantry_run_01", who: "maeve", text: "I've called the council for noon. I'm going to tell them the real number. I'd like there to be some ice in the room when I do."),
+                ]),
+                (only_if: "cut_closed", lines: [
+                    (id: "ch_vantry_run_02", who: "kit", text: "We've gone back to the old face with hand cutters. It's slow. We sing. It's a bit like it used to be, Halvard says."),
+                ]),
+                (only_if: "cut_slowed", lines: [
+                    (id: "ch_vantry_run_03", who: "kit", text: "Everyone looks like a beetle in the masks. But the snow came in white this morning. Edda cried on it."),
+                ]),
+                (only_if: "cut_moved", lines: [
+                    (id: "ch_vantry_run_04", who: "kit", text: "We dragged the whole rig north. By hand! With ropes! Halvard pulled at the front and said 'well' the entire way."),
+                ]),
+            ],
+            done: [
+                (lines: [
+                    (id: "ch_vantry_run_05", who: "maeve", text: "Twelve loads. That buys me six days and a bit of dignity. Stay for the meeting. I may need somebody to look at."),
+                ]),
+            ],
+            retry: "Some of the load melted on the way in. What's left counts. Bring the rest.",
+            next: To("last"),
+        ),
+        (
+            id: "last",
+            title: "What comes out of the tap",
+            place: "vantry/council_hall",
+            minutes: 5,
+            goal: (Talk, "maeve", 1),
+            objective: "Help Maeve face the council",
+            say: [
+                (lines: [
+                    (id: "ch_last_01", who: "maeve", text: "Four hundred people in there, and they think they have forty days. What would you say, if it were you?"),
+                ]),
+            ],
+            done: [
+            ],
+            next: Choice("What should Maeve tell the city?", [
+                (id: "all", text: "Everything. The number, the ice, and who got ill cutting it.", to: End("open"), facts: ["city_told"], regard: []),
+                (id: "ration", text: "The number only. Start rationing today and keep people calm.", to: End("ration"), facts: ["city_rationed"], regard: []),
+                (id: "hire", text: "Say it's a job, and pay whoever will fly ice.", to: End("fleet"), facts: ["city_hired"], regard: []),
+            ]),
+        ),
+    ],
+    endings: [
+        (
+            id: "open",
+            title: "Told straight",
+            text: "Nobody shouts. That's what Maeve remembers. A woman at the back asks for the cutters' names, and by evening there is a collection bucket on every tram.",
+            news: "Vantry has nineteen days of water. Council publishes the figures, and the names of the sick.",
+            regard: [("noor", 2), ("maeve", 2), ("solveig", 1), ("halvard", 1)],
+            remember: [("noor", ToldTruth), ("maeve", ToldTruth), ("noor", Rescued)],
+        ),
+        (
+            id: "ration",
+            title: "One bucket each",
+            text: "The lines are orderly. The lie is a small one, and it holds. Solveig hears about her brother from you, not from the council, and hangs a clean glass over the bar.",
+            news: "Vantry to ration water from today. Council thanks the ice crews of Sill.",
+            regard: [("noor", 1), ("maeve", 1), ("solveig", -1)],
+            remember: [("noor", Rescued), ("maeve", KeptWord)],
+        ),
+        (
+            id: "fleet",
+            title: "Anything that flies",
+            text: "Two hundred ships answer in a week, some of them hardly ships. Sill Camp needs a second landing strip and a second stove. Halvard makes a speech. It is one word long.",
+            news: "Ice wanted, good rates. Vantry hires every hauler it can find.",
+            regard: [("noor", 1), ("maeve", 2), ("kit", 1), ("halvard", 2)],
+            remember: [("noor", Rescued), ("maeve", OnTime), ("halvard", Rescued)],
+        ),
+    ],
+)

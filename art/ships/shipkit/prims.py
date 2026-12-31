@@ -1,0 +1,375 @@
+"""Ready-made parts. All return a Mesh around the origin unless the comment says otherwise.
+Everything thins itself out at lower detail."""
+import math
+import numpy as np
+from .mesh import Mesh, T, rot, seg, fine, detail
+from . import mats
+from .mats import pal, STEEL, DARK, BLACK, YELLOW, RED, GREY
+
+
+def box(sx, sy, sz, mat, bevel=0.0, at=(0, 0, 0)):
+    """Box centred on `at`. bevel cuts the edges so they catch light; dropped at lower detail."""
+    hx, hy, hz = sx/2, sy/2, sz/2
+    m = Mesh()
+    b = min(bevel, hx*.9, hy*.9, hz*.9) if fine() else 0
+    if b <= 0:
+        v = [(x, y, z) for z in (-hz, hz) for y in (-hy, hy) for x in (-hx, hx)]
+        m.add(v, [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)], mat)
+        return m.at(*at)
+    v, idx = [], {}
+    for sgx in (-1, 1):
+        for sgy in (-1, 1):
+            for sgz in (-1, 1):
+                for ax in range(3):
+                    p = [sgx*(hx-b), sgy*(hy-b), sgz*(hz-b)]
+                    p[ax] = (sgx*hx, sgy*hy, sgz*hz)[ax]
+                    idx[sgx, sgy, sgz, ax] = len(v)
+                    v.append(p)
+    f = []
+    def face(ids):
+        a, bb, c = (np.asarray(v[i]) for i in ids[:3])
+        ids = list(ids)
+        if np.dot(np.cross(bb-a, c-a), np.mean([v[i] for i in ids], 0)) < 0:
+            ids.reverse()
+        f.append(ids)
+    S = (-1, 1)
+    for ax in range(3):
+        o = [k for k in range(3) if k != ax]
+        for s in S:
+            q = []
+            for a, c in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                k = [0, 0, 0]
+                k[ax], k[o[0]], k[o[1]] = s, a, c
+                q.append(idx[(*k, ax)])
+            face(q)
+        for a in S:
+            for c in S:
+                k0, k1 = [0]*3, [0]*3
+                k0[ax], k1[ax] = -1, 1
+                k0[o[0]] = k1[o[0]] = a
+                k0[o[1]] = k1[o[1]] = c
+                face([idx[(*k0, o[0])], idx[(*k1, o[0])], idx[(*k1, o[1])], idx[(*k0, o[1])]])
+    for a in S:
+        for c in S:
+            for d in S:
+                face([idx[a, c, d, k] for k in range(3)])
+    return m.add(v, f, mat).at(*at)
+
+
+def between(a, b):
+    """Transform whose +Z runs from a to b."""
+    a, b = np.asarray(a, float), np.asarray(b, float)
+    z = (b-a)/np.linalg.norm(b-a)
+    x = np.cross((0, 1, 0) if abs(z[1]) < .9 else (1, 0, 0), z)
+    x /= np.linalg.norm(x)
+    m = np.eye(4)
+    m[:3, 0], m[:3, 1], m[:3, 2], m[:3, 3] = x, np.cross(z, x), z, a
+    return m
+
+
+def lathe(profile, mat, n=24, cap0=False, cap1=False, uv=None, arc=360, smooth=True):
+    """Spin (radius, z) points round +Z. Points going up in z face outwards.
+    mat may be a list with one name per ring. uv(z_index, turn 0..1) -> (u, v)."""
+    n = seg(n)
+    m = Mesh()
+    full = arc >= 360
+    cols = n if full else n+1
+    a = [math.radians(arc)*k/n for k in range(cols)]
+    v = [(r*math.cos(t), r*math.sin(t), z) for r, z in profile for t in a]
+    for i in range(len(profile)-1):
+        r0, r1 = profile[i][0], profile[i+1][0]
+        for k in range(n):
+            k1 = (k+1) % cols
+            ids = [i*cols+k, i*cols+k1, (i+1)*cols+k1, (i+1)*cols+k]
+            us = [uv(i, k/n), uv(i, (k+1)/n), uv(i+1, (k+1)/n), uv(i+1, k/n)] if uv else None
+            if r0 < 1e-6:
+                ids, us = [ids[0], ids[2], ids[3]], us and [us[0], us[2], us[3]]
+            elif r1 < 1e-6:
+                ids, us = ids[:3], us and us[:3]
+            m.f.append((tuple(ids), mat[i] if isinstance(mat, list) else mat, smooth, us))
+    m.v = v
+    last = (len(profile)-1)*cols
+    one = mat if not isinstance(mat, list) else mat[0]
+    if cap0:
+        m.f.append((tuple(range(cols))[::-1], one, False, None))
+    if cap1:
+        m.f.append((tuple(range(last, last+cols)), mat[-1] if isinstance(mat, list) else mat, False, None))
+    return m
+
+
+def cyl(r, h, mat, n=16, r2=None, bevel=0.0):
+    """Closed cylinder standing on z = 0."""
+    r2 = r if r2 is None else r2
+    b = bevel if fine() else 0
+    p = [(r-b, 0), (r, b), (r2, h-b), (r2-b, h)] if b else [(r, 0), (r2, h)]
+    return lathe(p, mat, n, True, True)
+
+
+def rod(a, b, r, mat, n=8):
+    """Closed round bar from a to b."""
+    return cyl(r, float(np.linalg.norm(np.subtract(b, a))), mat, n).moved(between(a, b))
+
+
+def tube(points, r, mat, n=8, corner=0.0):
+    """Pipe through points, rounding the corners."""
+    p = [np.asarray(q, float) for q in points]
+    if corner and detail() < 2:
+        out = [p[0]]
+        for i in range(1, len(p)-1):
+            a, b = p[i-1]-p[i], p[i+1]-p[i]
+            c = min(corner, np.linalg.norm(a)*.45, np.linalg.norm(b)*.45)
+            a, b = p[i]+a/np.linalg.norm(a)*c, p[i]+b/np.linalg.norm(b)*c
+            k = 5 if fine() else 2
+            out += [(1-t)**2*a+2*t*(1-t)*p[i]+t*t*b for t in np.linspace(0, 1, k)]
+        p = out+[p[-1]]
+    n = seg(n, 5)
+    m = Mesh()
+    rings, up = [], None
+    for i, c in enumerate(p):
+        d = (p[min(i+1, len(p)-1)]-p[max(i-1, 0)])
+        d /= np.linalg.norm(d)
+        if up is None:
+            up = np.cross(d, (0, 0, 1) if abs(d[2]) < .9 else (1, 0, 0))
+        up = up-d*np.dot(up, d)
+        up /= np.linalg.norm(up)
+        w = np.cross(d, up)
+        rings.append([tuple(c+r*(math.cos(t)*up+math.sin(t)*w)) for t in np.linspace(0, 2*math.pi, n, endpoint=False)])
+    f = [(i*n+k, i*n+(k+1) % n, (i+1)*n+(k+1) % n, (i+1)*n+k) for i in range(len(p)-1) for k in range(n)]
+    m.add([q for ring in rings for q in ring], f, mat, smooth=True)
+    e = (len(p)-1)*n
+    m.f.append((tuple(range(n))[::-1], mat, False, None))
+    m.f.append((tuple(range(e, e+n)), mat, False, None))
+    return m
+
+
+def slab(outline, z0, z1, mat, side=None, uv=None):
+    """Flat plate from a counter-clockwise (x, y) outline. Must be convex or nearly so."""
+    n = len(outline)
+    v = [(x, y, z0) for x, y in outline]+[(x, y, z1) for x, y in outline]
+    m = Mesh()
+    m.v = [tuple(map(float, p)) for p in v]
+    u = [uv(x, y) for x, y in outline] if uv else None
+    m.f = [(tuple(range(n, 2*n)), mat, False, u), (tuple(range(n))[::-1], mat, False, u and u[::-1])]
+    m.f += [((k, (k+1) % n, n+(k+1) % n, n+k), side or mat, False, None) for k in range(n)]
+    return m
+
+
+def rounded(w, h, r, k=4):
+    """Rounded rectangle outline, counter-clockwise, centred."""
+    k = k if fine() else 1
+    out = []
+    for cx, cy, a0 in ((w/2-r, h/2-r, 0), (-w/2+r, h/2-r, 90), (-w/2+r, -h/2+r, 180), (w/2-r, -h/2+r, 270)):
+        out += [(cx+r*math.cos(math.radians(a0+90*i/k)), cy+r*math.sin(math.radians(a0+90*i/k))) for i in range(k+1)]
+    return out
+
+
+def ring(outer, inner, z0, z1, mat):
+    """Frame between two outlines with the same number of points."""
+    n = len(outer)
+    v = [(x, y, z) for z in (z0, z1) for o in (outer, inner) for x, y in o]
+    f = []
+    for k in range(n):
+        j = (k+1) % n
+        f += [(2*n+k, 2*n+j, 3*n+j, 3*n+k), (k, n+k, n+j, j), (k, j, 2*n+j, 2*n+k), (n+k, 3*n+k, 3*n+j, n+j)]
+    return Mesh().add(v, f, mat)
+
+
+# ---------------------------------------------------------------- engines
+def bell(r, length, throat=.32, outer="darkmetal", hoops=5, n=40):
+    """Rocket bell pointing down -Z, mouth at z = 0, throat at z = +length. Never a fan or intake."""
+    k = 9 if fine() else 5 if detail() == 1 else 3
+    pr = [(r*(throat+(1-throat)*(1-t)**.62), length*t) for t in np.linspace(0, 1, k)]
+    m = lathe(pr, outer, n)
+    m.join(lathe([(q*.965, z+.002) for q, z in pr], "throat", n).flipped())
+    m.join(lathe([(r*.965, .002), (r, 0)], outer, n).flipped())
+    m.join(cyl(r*throat, .02, "throat", n).at(z=length))
+    if detail() < 2:
+        for t in np.linspace(.08, .72, hoops):
+            q = float(np.interp(length*t, [z for _, z in pr], [a for a, _ in pr]))
+            w = length*.018
+            m.join(lathe([(q, length*t-w), (q+w*1.5, length*t-w*.6), (q+w*1.5, length*t+w*.6), (q, length*t+w)], STEEL, n))
+    m.join(cyl(r*throat*1.5, length*.28, "darkmetal", 20, r2=r*throat*1.1).at(z=length+.022))
+    return m
+
+
+def thruster_block(rows=2, cols=2, pitch=.2, r=.07):
+    """Small thruster ports in a plate, firing along +Z. Plate on z = 0."""
+    w, h = cols*pitch+.1, rows*pitch+.1
+    m = box(w, h, .03, GREY, .008, (0, 0, .015))
+    for i in range(cols):
+        for j in range(rows):
+            c = T((i-(cols-1)/2)*pitch, (j-(rows-1)/2)*pitch, .03)
+            m.join(lathe([(r*1.2, 0), (r*1.2, .015), (r, .018)], STEEL, 16), c)
+            m.join(lathe([(r*.45, -.02), (r, .018)], "throat", 16).flipped(), c)
+            m.join(lathe([(0, -.0199), (r*.45, -.02)], "throat", 16).flipped(), c)
+    return m
+
+
+# ---------------------------------------------------------------- landing gear
+def wheel(r=.45, w=.32, hub=GREY):
+    """Tyre and hub, axle along X."""
+    b = w*.28
+    p = [(r*.62, -w/2), (r-b, -w/2), (r, -w/2+b), (r, w/2-b), (r-b, w/2), (r*.62, w/2)]
+    m = lathe(p, "rubber", 28)
+    h = [(0, -w*.30), (r*.3, -w*.32), (r*.34, -w*.2), (r*.54, -w*.18), (r*.62, -w/2)]
+    m.join(lathe([(a, z) for a, z in h], hub, 28).flipped())
+    m.join(lathe([(a, -z) for a, z in h], hub, 28))
+    if fine():
+        for k in range(6):
+            t = math.radians(60*k)
+            for s in (-1, 1):
+                m.join(cyl(.025, .03, STEEL, 6).at(r*.22*math.cos(t), r*.22*math.sin(t), s*w*.32-.015))
+    return m.turned("y", 90)
+
+
+def gear_leg(length, wheels=2, r=.45, w=.32, strut=.09, track=None):
+    """Leg hanging from its pivot at the origin; wheel bottoms at z = -length."""
+    track = track or w*1.9
+    ax = -length+r
+    m = cyl(strut*1.35, length*.45, pal("#D8D4CA", .5), 16, bevel=.01).at(z=-length*.45)
+    m.join(cyl(strut, abs(ax)-length*.4, STEEL, 16).at(z=ax))
+    m.join(rod((-track/2, 0, ax), (track/2, 0, ax), strut*.8, "darkmetal", 12))
+    m.join(rod((-strut*2.2, 0, 0), (strut*2.2, 0, 0), strut*1.1, "darkmetal", 12))
+    xs = [0] if wheels == 1 else [-track/2, track/2]
+    for x in xs:
+        m.join(wheel(r, w), T(x, 0, ax))
+    if detail() < 2:                                            # torque links and brake pipe
+        m.join(box(.05, .22, .05, DARK, .01, (0, .13, -length*.45)))
+        m.join(rod((0, .24, -length*.45), (0, strut, ax+.15), .025, DARK, 6))
+        m.join(tube([(strut*1.5, -strut, -.05), (strut*1.5, -strut, -length*.4), (strut*2, 0, ax+.05)], .012, BLACK, 6, .05))
+    return m
+
+
+def gear_pad(length, r=.5, strut=.12):
+    """Leg with a wide foot, for VTOL makers."""
+    m = cyl(strut*1.4, length*.5, YELLOW, 16, bevel=.01).at(z=-length*.5)
+    m.join(cyl(strut, length*.5-.1, STEEL, 16).at(z=-length+.1))
+    m.join(lathe([(r, 0), (r, .05), (r*.35, .16), (0, .16)], "darkmetal", 24, cap0=True).at(z=-length))
+    return m
+
+
+# ---------------------------------------------------------------- doors, windows, rails
+def window(w, h, frame=STEEL, glass="glass", depth=.05, r=.06, bar=.05):
+    """Window on the XY plane looking along +Z. Glass on z = 0, frame stands proud."""
+    a, b = rounded(w, h, r), rounded(w-2*bar, h-2*bar, max(.01, r-bar*.4))
+    m = ring(a, b, -depth/2, depth/2, frame)
+    m.f.append((tuple(range(len(m.v), len(m.v)+len(b))), glass, False, None))
+    m.v += [(x, y, 0.0) for x, y in b]
+    if fine():
+        for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            m.join(cyl(.008, .008, DARK, 6).at(x*(w/2-bar/2), y*(h/2-bar/2-.03), depth/2))
+    return m
+
+
+def door_leaf(w, h, mat="lining", stripe=None, thick=.06, port=True):
+    """Inside door, centred on X, standing on z = 0, facing -Y and +Y."""
+    m = box(w, thick, h, mat, .015, (0, 0, h/2))
+    for s in (-1, 1):
+        for z in (h*.25, h*.74):
+            m.join(box(w*.78, .012, h*.36, mat, .005, (0, s*(thick/2+.004), z)))
+        if stripe:
+            m.join(box(w*.98, .006, .07, stripe, 0, (0, s*(thick/2+.004), h*.5)))
+        m.join(box(.03, .05, .22, RED, .008, (w*.40, s*(thick/2+.025), h*.5)))
+    if port and fine():
+        for s in (-1, 1):
+            m.join(window(.24, .34, STEEL, "glass", .02, .05, .03).turned("x", -90*s).at(0, s*(thick/2+.014), h*.74))
+    return m
+
+
+def door_frame(w, h, depth=.14, mat=GREY, bar=.09):
+    """Frame for a w x h opening, standing on z = 0, opening along Y."""
+    m = box(bar, depth, h+bar, mat, .012, (-w/2-bar/2, 0, (h+bar)/2))
+    m.join(box(bar, depth, h+bar, mat, .012, (w/2+bar/2, 0, (h+bar)/2)))
+    return m.join(box(w, depth, bar, mat, .012, (0, 0, h+bar/2)))
+
+
+def rail(points, r=.02, mat=YELLOW, posts=True, floor=None):
+    """Handrail through points; posts drop to `floor` height (or 1 m)."""
+    m = tube(points, r, mat, 8, .08)
+    if posts:
+        for p in points:
+            m.join(rod((p[0], p[1], floor if floor is not None else p[2]-1.0), p, r*.9, mat, 8))
+    return m
+
+
+def handle(length=.25, mat=YELLOW, r=.014, stand=.05):
+    """Grab handle along X, standing out along +Z from z = 0."""
+    h = length/2
+    return tube([(-h, 0, 0), (-h, 0, stand), (h, 0, stand), (h, 0, 0)], r, mat, 8, .03)
+
+
+def steps(rise, run, width, n, tread="grate", side=YELLOW, rails=True):
+    """Open stair going up along +Y from the origin to (0, run, rise)."""
+    m = Mesh()
+    for i in range(n):
+        m.join(box(width, run/n*1.05, .035, tread, .005, (0, run*(i+.5)/n, rise*(i+1)/n-.018)))
+    for s in (-1, 1):
+        x = s*(width/2+.02)
+        m.join(slab([(0, -.04), (run, rise-.16), (run, rise), (0, .12)], -.02, .02, side)
+               .moved(np.array([[0, 0, 1, x], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1.0]])))
+        if rails:
+            m.join(rail([(x, .1, .95), (x, run-.05, rise+.9)], .018, side, False))
+            m.join(rod((x, .1, .05), (x, .1, .95), .015, side))
+            m.join(rod((x, run-.05, rise-.1), (x, run-.05, rise+.9), .015, side))
+    return m
+
+
+def ladder(height, width=.42, mat=RED, every=.3):
+    """Ladder standing on the origin, rungs along X, climbed from the -Y side."""
+    m = Mesh()
+    for s in (-1, 1):
+        m.join(rod((s*width/2, 0, 0), (s*width/2, 0, height), .02, mat))
+    for k in range(int(height/every)):
+        m.join(rod((-width/2, 0, every*(k+.7)), (width/2, 0, every*(k+.7)), .015, mat))
+    return m
+
+
+def strip_light(length, width=.12, mat="light"):
+    """Ceiling light along Y, face down, top on z = 0."""
+    return box(width+.05, length+.05, .04, GREY, .008, (0, 0, -.02)).join(box(width, length, .012, mat, 0, (0, 0, -.045)))
+
+
+def nav_light(mat="lightred", r=.06):
+    """Lamp on z = 0 facing +Z."""
+    m = cyl(r*1.3, .025, DARK, 16)
+    return m.join(lathe([(r, .025), (r*.85, .06), (r*.4, .085), (0, .09)], mat, 12))
+
+
+# ---------------------------------------------------------------- things people use
+def crate(color="#2F5A47", s=1.2, h=1.15):
+    """Cargo crate standing on the origin."""
+    c = pal(color, .6)
+    m = box(s, s, h, c, .025, (0, 0, h/2))
+    if detail() < 2:
+        for x in (-1, 1):
+            for y in (-1, 1):
+                m.join(box(.07, .07, h+.02, "darkmetal", .01, (x*(s/2-.02), y*(s/2-.02), h/2)))
+        m.join(box(s*.96, s*.96, .03, DARK, .01, (0, 0, h+.005)))
+    if fine():
+        for y in (-1, 1):
+            m.join(box(.22, .01, .16, pal("#D9D4C6", .8), 0, (.2, y*(s/2+.004), h*.62)))
+            m.join(handle(.24, DARK).turned("x", 90 if y < 0 else -90).at(-.2, y*s/2, h*.62))
+    return m
+
+
+def seat(frame=STEEL, cushion="cloth", trim="leather"):
+    """Pilot or crew seat facing +Y, feet on z = 0, hip point near (0, 0, 0.52)."""
+    m = box(.5, .5, .12, cushion, .04, (0, .02, .46))
+    m.join(box(.48, .12, .72, cushion, .04).turned("x", 10).at(0, -.27, .86))
+    m.join(box(.34, .11, .2, trim, .045).turned("x", 8).at(0, -.36, 1.36))
+    m.join(tube([(-.27, -.2, .42), (-.27, -.34, 1.2), (.27, -.34, 1.2), (.27, -.2, .42)], .02, frame, 8, .12))
+    for s in (-1, 1):
+        m.join(box(.07, .34, .05, trim, .02, (s*.31, .02, .68)))
+        m.join(rod((s*.31, -.12, .42), (s*.31, -.12, .67), .015, frame))
+        m.join(box(.05, .015, .62, "canvas", 0).turned("x", 10).turned("y", s*6).at(s*.11, -.195, .88))
+        m.join(box(.05, .5, .05, "darkmetal", .008, (s*.17, 0, .03)))
+        m.join(rod((s*.17, .15, .04), (s*.17, -.1, .42), .022, "darkmetal"))
+        m.join(rod((s*.17, -.18, .04), (s*.17, .1, .42), .022, "darkmetal"))
+    return m.join(box(.09, .03, .08, STEEL, .008, (0, -.12, .6)))
+
+
+def extinguisher():
+    """Stands on z = 0, back towards +Y."""
+    m = lathe([(.07, 0), (.075, .03), (.075, .40), (.055, .46), (.02, .49)], RED, 16, True, True)
+    m.join(box(.03, .10, .03, BLACK, .005, (0, -.02, .52)))
+    return m.join(tube([(0, -.03, .5), (.07, -.05, .46), (.09, -.04, .2)], .011, BLACK, 6, .05))

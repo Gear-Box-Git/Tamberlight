@@ -1,0 +1,95 @@
+class_name VfxRoot
+extends Node3D
+## Flight effects for every ship. Add one to the main scene: it finds the `Game` autoload by itself.
+## When a ship's model is ready, call `fit(id, model)` so flames come out of the real nozzles.
+
+static var current: VfxRoot
+
+var ships: Dictionary[int, ShipVfx] = {}
+var steps := FootVfx.new()
+var _states: Dictionary[int, Dictionary] = {}
+var _game: Node
+
+
+func _enter_tree() -> void:
+	current = self
+
+
+func _exit_tree() -> void:
+	if current == self:
+		current = null
+
+
+func _ready() -> void:
+	add_child(steps)
+	listen_to(get_node_or_null("/root/Game"))
+
+
+func listen_to(game: Node) -> void:
+	_game = game
+	if game == null:
+		return
+	game.connect("spawned", func(id: int, info: Dictionary) -> void:
+		_remove(id)
+		if info.get("kind", {}).get("type") == "Ship":
+			_add(id))
+	game.connect("despawned", _remove)
+	game.connect("state_changed", func(id: int, state: Dictionary) -> void:
+		if ships.has(id):
+			_states[id] = state)
+	game.connect("disconnected", func(_why: Variant) -> void:
+		for id: int in ships.keys():
+			_remove(id))
+
+
+## Uses the engine_*, panel_* and hull shapes of the finished model instead of the built-in Tern ones.
+func fit(id: int, model: Node3D) -> void:
+	if ships.has(id):
+		ships[id].setup(model)
+
+
+func set_quality(quality: int) -> void:
+	for id: int in ships:
+		ships[id].quality = quality
+
+
+func _add(id: int) -> void:
+	var v := ShipVfx.new()
+	add_child(v)
+	var bare := Node3D.new()
+	v.add_child(bare)
+	v.setup(bare)
+	ships[id] = v
+	_states[id] = {}
+
+
+func _remove(id: int) -> void:
+	if ships.has(id):
+		ships[id].queue_free()
+		ships.erase(id)
+		_states.erase(id)
+
+
+func _process(dt: float) -> void:
+	for id: int in ships:
+		var at: Transform3D = _game.call("transform_of", id)
+		ships[id].global_transform = at
+		ships[id].update(ship_state(_states[id]), dt)
+
+
+## Turns what `Game` sends into what ShipVfx reads: one flat dictionary, velocity in ship axes.
+static func ship_state(state: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	if state.get("ship") is Dictionary:
+		out = state["ship"].duplicate()
+	for key: String in ["air_density", "height", "speed"]:
+		if state.has(key):
+			out[key] = state[key]
+	var pose: Variant = state.get("pose")
+	var vel: Variant = state.get("vel")
+	if pose is Dictionary and vel is Dictionary and pose.has("rot") and vel.has("linear"):
+		var r: Variant = pose["rot"]
+		var v: Variant = vel["linear"]
+		var turn: Quaternion = r if r is Quaternion else Quaternion(r[0], r[1], r[2], r[3])
+		out["velocity"] = turn.normalized().inverse() * (v if v is Vector3 else Vector3(v[0], v[1], v[2]))
+	return out

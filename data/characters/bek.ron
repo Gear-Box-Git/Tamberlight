@@ -1,0 +1,37 @@
+(
+    id: "bek",
+    name: "Bek Sorley",
+    pronouns: TheyThem,
+    age: 33,
+    home: "patchwork_wheel",
+    works_at: "patchwork_wheel/salvage_yard",
+    group: "Patchwork Union",
+    role: "Salvager",
+    from_artifact: true,
+    look: "Half-shaved head, cutter burns on the gloves, a jacket made of three jackets.",
+    voice: "Wry and laid back. Names every machine. Gets very quiet and quick near live fuel lines.",
+    wants: "One wreck worth more whole than in pieces.",
+    fears: "Opening a door and finding someone behind it.",
+    knows: "The Patience's lights have been on for nine years, and reactors don't do that alone.",
+    shift: (start: 8, hours: 12),
+    likes: [KeptWord, Rescued],
+    dislikes: [Stole, Abandoned],
+    greet: [
+        (id: "bek_greet_a", who: "bek", text: "Pass me that. No, the other that."),
+        (id: "bek_greet_b", who: "bek", text: "Don't lean there. Or there. You're all right where you are, more or less."),
+    ],
+    warm: [
+        (id: "bek_warm_a", who: "bek", text: "You cut straight and you share the good bits. Marry me. Joking. Pass me that."),
+    ],
+    cold: [
+        (id: "bek_cold_a", who: "bek", text: "Yard's open to members. You used to look like a member."),
+    ],
+    goodbye: [
+        (id: "bek_goodbye_a", who: "bek", text: "If it hisses, leave. If it stops hissing, leave faster."),
+    ],
+    recall: [
+        (KeptWord, (id: "bek_recall_kept_word", who: "bek", text: "Half each, you said, and it was half each. I weighed it. Sorry. Habit.")),
+        (Stole, (id: "bek_recall_stole", who: "bek", text: "You took the pump. The pump, of all things. I'd have given you the pump.")),
+        (Rescued, (id: "bek_recall_rescued", who: "bek", text: "You cut me out of that hold with two minutes of air left on your gauge. I saw the gauge.")),
+    ],
+)

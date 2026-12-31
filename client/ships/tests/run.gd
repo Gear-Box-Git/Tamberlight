@@ -1,0 +1,548 @@
+extends SceneTree
+## Checks the ship code and every ship in res://assets/ships. Import the project once first.
+##   godot --headless --path client --import
+##   godot --headless --path client -s res://ships/tests/run.gd
+## The expected poses are worked out here from the JSON alone, not with the code under test.
+
+var _checks := 0
+var _fails := 0
+var _ship := ""
+var _json: Dictionary
+var _told := {}
+
+
+func _initialize() -> void:
+	await process_frame                            # nodes are in the tree only from here on
+	seed(7)
+	var ships := DirAccess.get_directories_at("res://assets/ships")
+	_ship = "all"
+	_ok(ships.size() > 0, "no ships in res://assets/ships")
+	for s in ships:
+		_ship = s
+		_json = JSON.parse_string(FileAccess.get_file_as_string("res://assets/ships/%s/%s.json" % [s, s]))
+		var before := _fails
+		_all()
+		print("%s: %s" % [s, "ok" if _fails == before else "%d failed" % (_fails - before)])
+	print("%d checks, %d failed" % [_checks, _fails])
+	quit(1 if _fails else 0)
+
+
+func _all() -> void:
+	var m := ShipModel.create(_ship)
+	if not _ok(m != null, "does not load"):
+		return
+	m.free()
+	for t: Callable in [_parts_exist, _no_scale, _poses, _sweeps, _open_and_back, _nose_forward, _gear, _doors,
+			_visible_glides, _covers, _engines, _lamps, _screens, _draw_ranges, _quality, _heat, _rooms, _no_leaks]:
+		m = ShipModel.create(_ship)
+		t.call(m)
+		m.free()
+
+
+func _ok(good: bool, what: String) -> bool:
+	_checks += 1
+	if not good:
+		_fails += 1
+		var line := "  FAIL %s: %s" % [_ship, what]
+		if not _told.has(line):
+			_told[line] = true
+			if _told.size() <= 100:
+				printerr(line)
+	return good
+
+
+# ---------------------------------------------------------------- the sums, done separately
+
+func _v(a: Array) -> Vector3:
+	return Vector3(a[0], a[1], a[2])
+
+
+func _signed(m: Dictionary) -> bool:
+	return (m.group.begins_with("flap_") or m.group.begins_with("rudder_") or m.group.begins_with("stick")) and m.start == 0 and m.rest == 0
+
+
+func _by(m: Dictionary, value: float) -> float:
+	var t: float = (value - m.start) / (m.end - m.start)
+	return m.amount * (minf(1, maxf(-1 if _signed(m) else 0, t)) - m.rest)
+
+
+## Where a part should be, with each group at the value given (0 if not).
+func _expect(part: String, home: Vector3, at: Dictionary) -> Transform3D:
+	var b := Basis.IDENTITY
+	for m: Dictionary in _json.motions:
+		if m.part == part:
+			if m.kind == "turn":
+				b = b * Basis(_v(m.axis).normalized(), _by(m, at.get(m.group, 0.0)))
+			else:
+				home += _v(m.axis).normalized() * _by(m, at.get(m.group, 0.0))
+	return Transform3D(b, home)
+
+
+## Untouched copies of the model files: level -> {part name -> node}
+func _models() -> Array[Node]:
+	var out: Array[Node] = []
+	var f := ShipFiles.load_ship(_ship)
+	for s in f.outside + ([f.inside] if f.inside else []):
+		out.append(s.instantiate())
+	return out
+
+
+func _moving() -> Array:
+	var out := []
+	for m: Dictionary in _json.motions:
+		if m.part not in out:
+			out.append(m.part)
+	return out
+
+
+func _groups() -> Array:
+	var out := []
+	for m: Dictionary in _json.motions:
+		if m.group not in out:
+			out.append(m.group)
+	return out
+
+
+func _low(group: String) -> float:
+	return -1.0 if _json.motions.any(func(m: Dictionary) -> bool: return m.group == group and _signed(m)) else 0.0
+
+
+func _nodes(m: ShipModel, part: String) -> Array[Node]:
+	return m.find_children(part, "Node3D", true, false)
+
+
+## Lowest point of a mesh, and everything hanging from it if `deep`.
+func _lowest(m: ShipModel, n: Node3D, deep: bool) -> float:
+	var y := INF
+	if n is MeshInstance3D:
+		var at := n.transform
+		var up := n.get_parent()
+		while up != m:
+			at = up.transform * at
+			up = up.get_parent()
+		for s in n.mesh.get_surface_count():
+			for p: Vector3 in n.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
+				y = minf(y, (at * p).y)
+	if deep:
+		for c in n.get_children():
+			if c is Node3D:
+				y = minf(y, _lowest(m, c, true))
+	return y
+
+
+func _run(m: ShipModel, seconds: float, dt := 1.0 / 60) -> void:
+	while seconds > 0:
+		if m.is_processing():
+			m._process(dt)
+		seconds -= dt
+
+
+# ---------------------------------------------------------------- tests
+
+func _parts_exist(_m: ShipModel) -> void:
+	var models := _models()
+	for part in _moving():
+		var most := {}
+		for i in models.size():
+			var n := models[i].find_child(part, true, false)
+			if n:
+				most[i] = n
+		_ok(not most.is_empty(), "%s moves but is in no model" % part)
+		# A part in the far level must be in the nearer ones, else it would appear as you leave.
+		for i in range(1, models.size() - (1 if ShipFiles.load_ship(_ship).inside else 0)):
+			if most.has(i):
+				_ok(most.has(i - 1), "%s is in lod%d but not lod%d" % [part, i, i - 1])
+		if most.is_empty():
+			continue
+		var first: Node3D = most.values()[0]
+		for n: Node3D in most.values():
+			_ok(n.position.is_equal_approx(first.position) and n.get_parent().name.begins_with(_ship) == first.get_parent().name.begins_with(_ship),
+				"%s hangs differently in two levels" % part)
+	for d: Dictionary in _json.doors:
+		_ok(d.group in _groups(), "door %s has no moving part" % d.name)
+	for x in models:
+		x.free()
+
+
+func _no_scale(m: ShipModel) -> void:
+	for g in _groups():
+		m.set_group(g, 0.6)
+	for part in _moving():
+		for n: Node3D in _nodes(m, part):
+			_ok(n.basis.is_equal_approx(n.basis.orthonormalized()) and n.basis.determinant() > 0, "%s is scaled or mirrored" % part)
+	for x in _models():
+		for n: Node3D in x.find_children("*", "Node3D", true, false):
+			_ok(n.basis == Basis.IDENTITY, "%s is turned or scaled in the file" % n.name)
+		x.free()
+
+
+func _poses(m: ShipModel) -> void:
+	var home := {}
+	for x in _models():
+		for n: Node3D in x.find_children("*", "Node3D", true, false):
+			home[String(n.name)] = n.position
+		x.free()
+	# Exactly where it was modelled, when every motion is at its rest end.
+	for g in _groups():
+		m.set_group(g, _json.motions.filter(func(k: Dictionary) -> bool: return k.group == g)[0].rest)
+	for part in _moving():
+		var own: Array = _json.motions.filter(func(k: Dictionary) -> bool: return k.part == part)
+		if own.all(func(k: Dictionary) -> bool: return k.rest in [0.0, 1.0] and _by(k, m.group_value(k.group)) == 0.0):
+			for n: Node3D in _nodes(m, part):
+				_ok(n.transform == Transform3D(Basis.IDENTITY, home[part]), "%s is not back where it was modelled" % part)
+	for value: float in [0.0, 1.0, 0.37, -1.0]:
+		var at := {}
+		for g in _groups():
+			at[g] = maxf(value, _low(g))
+			m.set_group(g, value)
+		for part in _moving():
+			if home.has(part):
+				var want := _expect(part, home[part], at)
+				for n: Node3D in _nodes(m, part):
+					_ok(n.position.distance_to(want.origin) < 1e-4 and n.basis.is_equal_approx(want.basis), "%s wrong with groups at %s" % [part, value])
+
+
+## Small steps in give small steps out, always the same way, both when set and when played.
+func _sweeps(m: ShipModel) -> void:
+	for g in _groups():
+		var parts := {}
+		for k: Dictionary in _json.motions:
+			if k.group == g and _nodes(m, k.part):
+				parts[k.part] = _nodes(m, k.part)[0]
+		m.set_group(g, _low(g))
+		_sweep(m, g, parts, 300, func(i: int) -> void: m.set_group(g, lerpf(_low(g), 1.0, i / 300.0)), "set")
+		m.set_group(g, _low(g))
+		m.move_group(g, 1.0, 3.0)
+		_sweep(m, g, parts, 200, func(_i: int) -> void: _run(m, 0.0001, randf_range(0.005, 0.035)), "played")
+		_ok(m.group_value(g) == 1.0 and not m.is_processing(), "%s did not finish" % g)
+		m.set_group(g, _low(g))
+
+
+func _sweep(m: ShipModel, g: String, parts: Dictionary, steps: int, go: Callable, how: String) -> void:
+	var was := {}
+	for p in parts:
+		was[p] = parts[p].transform
+	var last := m.group_value(g)
+	for i in range(1, steps + 1):
+		go.call(i)
+		var now := m.group_value(g)
+		_ok(now >= last, "%s %s runs backwards" % [g, how])
+		_ok(now - last < 0.025 * (1.0 - _low(g)), "%s %s jumps" % [g, how])
+		for p in parts:
+			var most_turn := 0.0
+			var most_slide := 0.0
+			var active: Array[Dictionary] = []
+			for k: Dictionary in _json.motions:
+				if k.part == p and k.group == g:
+					var share: float = absf(k.amount) * (now - last) / (k.end - k.start)
+					if k.kind == "turn":
+						most_turn += share
+					else:
+						most_slide += share
+					if _by(k, now) != _by(k, last):
+						active.append(k)
+			var step: Transform3D = was[p].affine_inverse() * parts[p].transform
+			var angle := step.basis.get_rotation_quaternion().get_angle()
+			var slid: Vector3 = parts[p].position - was[p].origin
+			_ok(angle <= most_turn + 2e-3 and slid.length() <= most_slide + 1e-4, "%s jumps as %s is %s" % [p, g, how])
+			if active.size() == 1:
+				var way := _v(active[0].axis) * signf(active[0].amount)
+				if active[0].kind == "slide":
+					_ok(slid.dot(way) > -1e-5, "%s goes backwards as %s is %s" % [p, g, how])
+				elif angle > 2e-3:
+					_ok(step.basis.get_rotation_quaternion().get_axis().dot(way) > 0, "%s turns backwards as %s is %s" % [p, g, how])
+			was[p] = parts[p].transform
+		last = now
+
+
+func _open_and_back(m: ShipModel) -> void:
+	var was := {}
+	for part in _moving():
+		for n: Node3D in _nodes(m, part):
+			was[n] = n.transform
+	for g in _groups():
+		m.move_group(g, 1.0, 2.0)
+	_run(m, 1.3)                                         # turned round part way
+	for g in _groups():
+		m.move_group(g, 0.0, 2.0)
+	_run(m, 2.1)
+	for n: Node3D in was:
+		_ok(n.transform == was[n], "%s did not come back" % n.name)
+	_ok(not m.is_processing(), "still working with nothing moving")
+
+
+func _nose_forward(m: ShipModel) -> void:
+	var pilot := m.data.seat("pilot")
+	if _ok(not pilot.is_empty(), "no pilot seat"):
+		_ok((-m.data.eye("pilot").basis.z).z < -0.99, "the pilot does not look along -Z")
+	var lo := INF
+	var hi := -INF
+	for mi: MeshInstance3D in m.find_child("Outside0", false, false).find_children("*", "MeshInstance3D", false, false):
+		var box := mi.get_aabb()
+		lo = minf(lo, mi.position.z + box.position.z)
+		hi = maxf(hi, mi.position.z + box.end.z)
+	var main := m.engine_points(&"main")
+	_ok(main.size() > 0, "no main engines")
+	for e in main:
+		_ok(e.position.z > lerpf(lo, hi, 0.6), "%s is not at the back" % e.name)
+		_ok((-e.basis.z).z > 0.9, "%s does not fire backwards" % e.name)
+
+
+func _gear(m: ShipModel) -> void:
+	var legs: Array[Node3D] = []
+	for part in _moving():
+		var on_gear: bool = _json.motions.any(func(k: Dictionary) -> bool: return k.part == part and k.group == "gear")
+		var n := m.find_child("Outside0", false, false).find_child(part, true, false) as Node3D
+		if on_gear and n:
+			legs.append(n)
+	if not _ok(legs.size() > 0, "no gear"):
+		return
+	m.set_group(&"gear", 1.0)
+	var down := INF
+	for n in legs:
+		down = minf(down, _lowest(m, n, true))
+	_ok(absf(down - _json.ground) < 0.05, "gear down reaches %.3f, ground is %.3f" % [down, _json.ground])
+	m.set_group(&"gear", 0.0)
+	var up := INF
+	for n in legs:
+		up = minf(up, _lowest(m, n, true))
+	var hull := INF
+	for n: Node3D in m.find_child("Outside0", false, false).find_children("*", "MeshInstance3D", true, false):
+		if not legs.any(func(l: Node3D) -> bool: return n == l or l.is_ancestor_of(n)):
+			hull = minf(hull, _lowest(m, n, false))
+	_ok(up >= hull - 0.01, "gear up hangs to %.3f, below the hull at %.3f" % [up, hull])
+
+
+func _doors(m: ShipModel) -> void:
+	for d: Dictionary in _json.doors:
+		var was := {}
+		for k: Dictionary in _json.motions:
+			if k.group == d.group:
+				for n: Node3D in _nodes(m, k.part):
+					was[n] = n.transform
+		var open := {}
+		var good := true
+		for i in 1000:
+			m.set_door(d.name, true)
+			_run(m, d.seconds + 0.01, d.seconds * randf_range(0.2, 0.45))
+			good = good and m.group_value(d.group) == 1.0
+			for n: Node3D in was:
+				if i == 0:
+					open[n] = n.transform
+					good = good and n.transform != was[n]
+				good = good and n.transform == open[n]
+			m.set_door(d.name, false)
+			_run(m, d.seconds + 0.01, d.seconds * randf_range(0.2, 0.45))
+			for n: Node3D in was:
+				good = good and n.transform == was[n]
+		_ok(good, "%s drifts or sticks over 1,000 goes" % d.name)
+
+
+## 15 updates a second with a third of them lost, drawn at 60 a second.
+func _visible_glides(m: ShipModel) -> void:
+	var flap := [1.0, 1.0]
+	for i in 2:
+		for k: Dictionary in _json.motions:
+			if k.group == ["flap_left", "flap_right"][i]:
+				flap[i] = absf(k.amount)
+	var read := {
+		throttle = func() -> float: return m.engine_level(&"main"),
+		lift = func() -> float: return m.engine_level(&"lift"),
+		gear = func() -> float: return m.group_value(&"gear"),
+		panels = func() -> float: return m.group_value(&"panels"),
+		flap_left = func() -> float: return m.group_value(&"flap_left"),
+		flap_right = func() -> float: return m.group_value(&"flap_right"),
+	}
+	var target := {}
+	var was := {}
+	for k in read:
+		target[k] = 0.0
+	m.apply_visible({mode = 0, throttle = 0.0, lift = 0.0, gear = 0.0, panels = 0.0, flaps = [0.0, 0.0], skin_temp = 290.0})
+	var exists := {throttle = true, lift = m.engine_points(&"lift").size() > 0, gear = m.has_group(&"gear"), panels = m.has_group(&"panels"),
+		flap_left = m.has_group(&"flap_left"), flap_right = m.has_group(&"flap_right")}
+	for k in read:
+		was[k] = 0.0
+	for frame in 1200:
+		if frame % 4 == 0 and randf() > 0.33:
+			if randf() < 0.3:
+				for k in ["throttle", "lift", "gear", "panels"]:
+					target[k] = [0.0, 1.0, randf()].pick_random()
+				target.flap_left = randf_range(-1.0, 1.0)
+				target.flap_right = randf_range(-1.0, 1.0)
+			m.apply_visible({mode = 0, throttle = target.throttle, lift = target.lift, gear = target.gear, panels = target.panels,
+				flaps = [target.flap_left * flap[0], target.flap_right * flap[1]], skin_temp = 290.0})
+		_run(m, 0.0001, 1.0 / 60)
+		for k in read:
+			if exists[k]:
+				var now: float = read[k].call()
+				var past: bool = (now - was[k]) * (target[k] - now) >= -1e-5
+				_ok(past, "%s overshoots: %.4f to %.4f, aiming for %.4f" % [k, was[k], now, target[k]])
+				_ok(absf(now - was[k]) < 0.35, "%s jumps" % k)
+				was[k] = now
+	m.apply_visible({mode = 0, throttle = target.throttle, lift = target.lift, gear = target.gear, panels = target.panels,
+		flaps = [target.flap_left * flap[0], target.flap_right * flap[1]], skin_temp = 290.0})
+	_run(m, 5.0)
+	for k in read:
+		if exists[k]:
+			_ok(absf(read[k].call() - target[k]) < 1e-4, "%s never arrives" % k)
+	_ok(not m.is_processing(), "still working with nothing moving")
+
+
+func _covers(m: ShipModel) -> void:
+	if not m.has_group(&"lift"):
+		return
+	m.apply_visible({lift = 0.0})
+	_ok(m.group_value(&"lift") == 0.0, "lift covers start open")
+	m.apply_visible({lift = 0.4})
+	_run(m, 2.0)
+	_ok(m.group_value(&"lift") == 1.0, "lift covers shut with the engines running")
+	m.apply_visible({lift = 0.0})
+	_run(m, 5.0)
+	_ok(m.group_value(&"lift") == 0.0, "lift covers stay open")
+	m.lift_armed = true
+	_run(m, 2.0)
+	_ok(m.group_value(&"lift") == 1.0, "lift covers shut with the engines armed")
+
+
+func _engines(m: ShipModel) -> void:
+	var heard := {}
+	m.engine_level_changed.connect(func(kind: StringName, level: float) -> void: heard[kind] = level)
+	for e: Dictionary in _json.engines:
+		var p := m.find_child(e.name, false, false) as EnginePoint
+		if _ok(p != null and p in m.engine_points(e.kind), "%s has no engine point" % e.name):
+			_ok((-p.basis.z).dot(_v(e.fires)) > 0.999 and p.position.is_equal_approx(_v(e.pos)), "%s points the wrong way" % e.name)
+			m.set_engine_level(e.kind, 0.7)
+			_ok(heard.get(StringName(e.kind)) == 0.7 and m.engine_level(e.kind) == 0.7, "%s level is not told" % e.kind)
+
+
+func _lamps(m: ShipModel) -> void:
+	for n: Node3D in m.find_children("lamps_alarm", "Node3D", true, false):
+		_ok(not n.visible, "alarm strips glow on a quiet ship")
+		m.set_lights(&"alarm", true)
+		_ok(n.visible, "alarm strips stay dark in an alarm")
+		m.set_lights(&"alarm", false)
+	for l: Dictionary in _json.lamps:
+		var n := m.find_child(l.name, false, false) as Light3D
+		if _ok(n != null, "%s has no lamp" % l.name):
+			_ok(n.distance_fade_enabled, "%s never fades" % l.name)
+			for on: bool in [true, false]:
+				m.set_lights(l.group, on)
+				_ok(n.visible == on, "%s does not switch" % l.name)
+
+
+func _screens(m: ShipModel) -> void:
+	for s: Dictionary in _json.screens:
+		var mat := m.screen_material(s.name)
+		if not _ok(mat != null, "%s has no screen" % s.name):
+			continue
+		var used := false
+		for n in _nodes(m, s.part):
+			if n is MeshInstance3D:
+				for i in n.mesh.get_surface_count():
+					used = used or n.get_surface_override_material(i) == mat
+		_ok(used, "%s: part %s has no 'screen' surface" % [s.name, s.part])
+		var pic := GradientTexture2D.new()
+		m.set_screen_texture(s.name, pic)
+		_ok(mat.albedo_texture == pic, "%s does not take a picture" % s.name)
+
+
+## At any distance something is drawn, and never more than two levels.
+func _draw_ranges(m: ShipModel) -> void:
+	for aboard: bool in [false, true]:
+		m.set_aboard(aboard)
+		var places: Array[float] = [0.0, 9000.0]
+		for g: GeometryInstance3D in m.find_children("*", "GeometryInstance3D", true, false):
+			for edge: float in [g.visibility_range_begin, g.visibility_range_end]:
+				if edge > 0.0 and edge * 0.99 not in places:
+					places.append_array([edge * 0.99, edge * 1.01])
+		for metres in places:
+			var drawn := 0
+			for i in ShipFiles.load_ship(_ship).outside.size():
+				var n := m.find_child("Outside%d" % i, false, false) as Node3D
+				var g: GeometryInstance3D = n.find_children("*", "GeometryInstance3D", true, false)[0]
+				if n.visible and metres >= g.visibility_range_begin and (g.visibility_range_end == 0.0 or metres < g.visibility_range_end):
+					drawn += 1
+			_ok(drawn >= 1 and drawn <= 2 and (not aboard or drawn == 1), "%d levels drawn at %d m" % [drawn, metres])
+
+
+func _quality(m: ShipModel) -> void:
+	root.add_child(m)
+	var camera := Camera3D.new()
+	m.add_child(camera)
+	camera.make_current()
+	var last_small := -1.0
+	var far: Array[Array] = []
+	for q in 4:
+		m.set_quality(q, q, q)
+		for aboard: bool in [false, true]:
+			_draw_ranges(m)
+			m.set_aboard(aboard)
+			var cabin := 0
+			for l: Dictionary in _json.lamps:
+				var n := m.find_child(l.name, false, false) as Light3D
+				if n.light_cull_mask == ShipModel.INSIDE_LAYER and n.shadow_enabled:
+					cabin += 1
+					_ok(n.visible, "a dark lamp casts shadows")
+			_ok(cabin == 0 or (aboard and q == 3), "%d cabin lamps cast shadows at level %d" % [cabin, q])
+			if q == 3 and aboard and not _json.rooms.is_empty():
+				_ok(cabin > 0, "no cabin shadows at the top level")
+			var probes := 0
+			for n in m.get_children():
+				probes += int(n is ReflectionProbe and not n.is_queued_for_deletion())
+			_ok(probes == (_json.rooms.size() if q == 3 and aboard else 0), "%d reflection probes at level %d" % [probes, q])
+		# small fittings reach further at each level, 0 meaning any distance
+		for n: GeometryInstance3D in m.find_children("small_*", "GeometryInstance3D", true, false):
+			var reach := INF if n.visibility_range_end == 0.0 else n.visibility_range_end
+			_ok(reach > n.get_aabb().size.length() * 0.5, "%s vanishes while you are in the room" % n.name)
+			if n.name == m.find_children("small_*", "GeometryInstance3D", true, false)[0].name:
+				_ok(reach >= last_small, "%s shows from less far at level %d" % [n.name, q])
+				last_small = reach
+		# seeing a ship first is an advantage, so nothing about the far models or outside lamps may change
+		m.set_aboard(false)
+		var now: Array = []
+		for i in range(1, ShipFiles.load_ship(_ship).outside.size()):
+			var g: GeometryInstance3D = m.find_child("Outside%d" % i, false, false).find_children("*", "GeometryInstance3D", true, false)[0]
+			now.append(g.visibility_range_end)
+		for l: Dictionary in _json.lamps:
+			now.append((m.find_child(l.name, false, false) as Light3D).distance_fade_begin)
+		far.append(now)
+		_ok(far[0] == now, "the ship is seen from another distance at level %d" % q)
+
+
+func _heat(m: ShipModel) -> void:
+	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var raw := mi.mesh.surface_get_material(i) as BaseMaterial3D
+			if raw and (raw.resource_name.begins_with("tile") or (raw.resource_name == "paint" and raw.emission_texture)):
+				var mat := mi.get_surface_override_material(i) as BaseMaterial3D
+				if not _ok(mat != null, "tiles on %s cannot glow" % mi.name):
+					continue
+				# multiplying by a map that is not there gives black
+				_ok((mat.emission_texture != null) == (mat.emission_operator == BaseMaterial3D.EMISSION_OP_MULTIPLY), "tiles on %s mix their glow wrongly" % mi.name)
+				m.apply_visible({skin_temp = 650.0}, 0.0)
+				_ok(mat.emission_energy_multiplier == 0.0, "tiles glow when cool")
+				m.apply_visible({skin_temp = 1100.0}, 0.0)
+				var dull := mat.emission_energy_multiplier
+				m.apply_visible({skin_temp = 1500.0}, 0.0)
+				_ok(dull > 0.0 and mat.emission_energy_multiplier > dull, "tiles do not glow when hot")
+
+
+func _rooms(m: ShipModel) -> void:
+	for r: Dictionary in _json.rooms:
+		_ok(m.data.room_at((_v(r.min) + _v(r.max)) / 2) == r.name, "the middle of %s is not in it" % r.name)
+	_ok(m.data.room_at(Vector3(0, 1000, 0)) == "", "far away is in a room")
+
+
+func _no_leaks(_m: ShipModel) -> void:
+	var objects := Performance.get_monitor(Performance.OBJECT_COUNT)
+	var orphans := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
+	for i in 5:
+		var m := ShipModel.create(_ship)
+		root.add_child(m)
+		m.set_lights(&"nav", true)
+		for g in _groups():
+			m.move_group(g, 1.0, 1.0)
+		_run(m, 0.3)
+		m.free()
+	_ok(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) <= orphans, "nodes left behind")
+	_ok(Performance.get_monitor(Performance.OBJECT_COUNT) <= objects, "%d objects left behind" % (Performance.get_monitor(Performance.OBJECT_COUNT) - objects))

@@ -1,0 +1,37 @@
+(
+    id: "fen",
+    name: "Fen Abara",
+    pronouns: TheyThem,
+    age: 35,
+    home: "stackhouse",
+    works_at: "stackhouse/front_desk",
+    group: "Stackhouse",
+    role: "Manager of Stackhouse",
+    from_artifact: false,
+    look: "Bright patterned shirt, tape measure on the hip, a clipboard map with every room in pencil.",
+    voice: "Breezy and rapid, prices included. Half salesperson, half caretaker. Apologises for the lifts before you ask.",
+    wants: "To fill every box and lose nobody in them.",
+    fears: "Selling a stack with someone still asleep in it. Again.",
+    knows: "Who rents by the hour, and who hasn't opened their door in a week.",
+    shift: (start: 6, hours: 14),
+    likes: [Paid, OnTime],
+    dislikes: [Stole, Late],
+    greet: [
+        (id: "fen_greet_a", who: "fen", text: "Welcome to Stackhouse! You're on level nine. That was level six yesterday, sorry."),
+        (id: "fen_greet_b", who: "fen", text: "Room, storage, or lost? We do all three."),
+    ],
+    warm: [
+        (id: "fen_warm_a", who: "fen", text: "I kept your box where it was. I moved four hundred others, but not yours."),
+    ],
+    cold: [
+        (id: "fen_cold_a", who: "fen", text: "We're full. That noise is just the empty ones settling."),
+    ],
+    goodbye: [
+        (id: "fen_goodbye_a", who: "fen", text: "Take a map. It's good until about four o'clock."),
+    ],
+    recall: [
+        (Paid, (id: "fen_recall_paid", who: "fen", text: "You paid the month in one go. I had it framed. Then I spent it on a lift.")),
+        (Late, (id: "fen_recall_late", who: "fen", text: "I had to sell your crate space. And the space around it. And, well, the corridor.")),
+        (Rescued, (id: "fen_recall_rescued", who: "fen", text: "You got nineteen people out of stack C before it shifted. I still count to nineteen when I can't sleep.")),
+    ],
+)

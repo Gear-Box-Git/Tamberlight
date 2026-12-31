@@ -1,0 +1,88 @@
+class_name UiState
+extends RefCounted
+## Everything the interface shows. Screens read this and nothing else, so they work the same
+## with the real game, the demo and the tests. A missing fact stays null or empty and the
+## screens leave it out: never show a made-up number.
+
+signal changed(part: String) ## "jobs", "money", "crew", "places", "context", "party"
+signal said(line: Dictionary) ## {"who", "text", "channel", "kind": "speech|chat|sound|system"}
+signal notice(text: String, tone: String)
+
+## "menu", "foot" or "pilot"
+var context := "menu"
+var connected := false
+var ping_ms := 0
+## The game sets this while you stand at a terminal: "jobs" or "map". It opens that screen.
+var terminal := ""
+var clock := "" ## "14:22"
+var place := "" ## "Corrin Ring"
+var player_name := ""
+
+## False in open space, where there is no north.
+var heading_known := true
+var heading := 0.0 ## degrees, 0 north, clockwise
+## {"name", "tone", "position": Vector3 in the scene, "distance": m, "note", "bearing": degrees}
+var markers: Array = []
+## {"title", "steps": [{"text", "done"}]}
+var objective := {}
+## What can be done right now: [{"action": id, "text", "hold": bool, "off": reason or ""}]
+var prompts: Array = []
+var talking: Array = [] ## names of people speaking on voice now
+var mic_live := false
+
+## 0..1 where null means unknown.
+## {"health", "air", "outside": "safe|thin|none|bad", "helmet", "suit_leak", "patching": 0..1,
+##  "temperature": kelvin, "limbs": {"head","chest","left_arm","right_arm","left_leg","right_leg": 0..1},
+##  "carrying": name, "tool": name, "stance"}
+var person := {}
+
+## {"name", "model", "mode": "Work|Travel|Air", "speed", "height", "climb", "pitch" (degrees, nose up +), "roll" (degrees, left +, as in tl-core),
+##  "path": Vector2 degrees right and up of the nose, "throttle", "lift", "lift_engines", "hull", "shield",
+##  "fuel" 0..1, "fuel_kg", "reserve_kg", "gear", "panels", "skin_temp", "heat", "stalling", "stall_near" 0..1,
+##  "flaps": [l, r], "g", "wind_speed", "wind_from", "engines": [4 x 0..1], "assists": {}, "docked": "",
+##  "cargo": {"crates", "room", "kg", "balance" -1..1}, "parts": [{"name", "state" 0..1, "note"}],
+##  "power": {"used", "total"}}
+var ship := {}
+## [{"name", "tone", "x": right m, "y": ahead m}]
+var radar: Array = []
+var radar_range := 2000.0
+## {"to", "state": "plan|align|ready|burning", "off_line": degrees, "total_s", "left_s", "distance", "fuel" 0..1}
+var burn := {}
+## {"station", "pad", "queue", "state": "none|asked|queued|cleared|landed", "distance", "height", "side" m off centre}
+var landing := {}
+
+## Offers and jobs you hold. See README.md for the fields.
+var offers: Array = []
+var jobs: Array = []
+var money: Variant = null
+var money_log: Array = [] ## [{"text", "amount", "when"}], newest first
+var law := "" ## "clean"
+var crew: Array = [] ## [{"name", "where", "doing", "online", "talking", "leader", "you"}]
+## id -> {"trip_min", "fuel" 0..1, "weather", "weather_tone", "law", "crew": [names], "note"}
+var places := {}
+var route := "" ## place id we have a course to
+var here := "" ## place id
+var raiders: Array = [] ## [[from id, to id]]
+
+
+## Copies known keys. Unknown keys are ignored so the game can send more than we show.
+func take(from: Dictionary) -> void:
+	for k in from:
+		if k in ["changed", "said", "notice"] or not (k in self):
+			continue
+		var v: Variant = from[k]
+		var old: Variant = get(k)
+		if typeof(old) != TYPE_NIL and typeof(v) != typeof(old) \
+				and not (typeof(old) in [TYPE_INT, TYPE_FLOAT] and typeof(v) in [TYPE_INT, TYPE_FLOAT]):
+			continue
+		if old == v:
+			continue
+		set(k, v)
+		match k:
+			"offers", "jobs": changed.emit("jobs")
+			"money", "money_log": changed.emit("money")
+			"crew": changed.emit("crew")
+			"places", "route", "here", "raiders": changed.emit("places")
+			"context": changed.emit("context")
+			"terminal": changed.emit("terminal")
+			"connected": changed.emit("connected")

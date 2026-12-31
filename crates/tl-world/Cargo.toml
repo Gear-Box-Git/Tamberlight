@@ -1,0 +1,22 @@
+[package]
+name = "tl-world"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+glam.workspace = true
+ron.workspace = true
+serde.workspace = true
+tl-core.workspace = true
+tl-flight.workspace = true
+godot = { workspace = true, optional = true }
+
+[features]
+# Classes for the game client. `tl-client` turns this on.
+godot = ["dep:godot"]
+
+# The world on its own in Godot, for captures. See client/world/README.md.
+[[example]]
+name = "world_view"
+crate-type = ["cdylib"]
+required-features = ["godot"]

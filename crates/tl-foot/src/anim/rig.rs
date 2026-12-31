@@ -93,9 +93,20 @@ impl Rig {
         }
         let r = Self { rest };
         let check = [
-            (r.at(Bone::BallL).z < r.at(Bone::FootL).z && r.at(Bone::BallR).z < r.at(Bone::FootR).z, "toes do not point to -Z"),
-            (r.at(Bone::HandL).x < 0.0 && r.at(Bone::HandR).x > 0.0, "left and right are swapped"),
-            (r.at(Bone::Head).y > r.at(Bone::Pelvis).y && r.at(Bone::Pelvis).y > r.at(Bone::CalfL).y, "not standing upright"),
+            (
+                r.at(Bone::BallL).z < r.at(Bone::FootL).z
+                    && r.at(Bone::BallR).z < r.at(Bone::FootR).z,
+                "toes do not point to -Z",
+            ),
+            (
+                r.at(Bone::HandL).x < 0.0 && r.at(Bone::HandR).x > 0.0,
+                "left and right are swapped",
+            ),
+            (
+                r.at(Bone::Head).y > r.at(Bone::Pelvis).y
+                    && r.at(Bone::Pelvis).y > r.at(Bone::CalfL).y,
+                "not standing upright",
+            ),
             (r.at(Bone::FootL).y.abs() < 0.2, "origin is not at the feet"),
         ];
         match check.iter().find(|c| !c.0) {

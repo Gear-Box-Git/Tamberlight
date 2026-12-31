@@ -1,0 +1,37 @@
+(
+    id: "perpetua",
+    name: "Perpetua Lisle",
+    pronouns: SheHer,
+    age: 67,
+    home: "corrin_ring",
+    works_at: "corrin_ring/harbour_board",
+    group: "Corrin Harbour Board",
+    role: "Chair of the Harbour Board",
+    from_artifact: false,
+    look: "Silver hair cut close, plain dark coat of very good cloth, a walking stick she uses mostly for pointing.",
+    voice: "Quiet, so that people lean in. Finishes other people's sentences correctly. Never apologises twice.",
+    wants: "The Ring still turning a hundred years after her.",
+    fears: "That the worst thing she ever did was also the right thing.",
+    knows: "Nine years ago she sent the Patience's fuel money to feed people, and told nobody the carrier was going dry.",
+    shift: (start: 8, hours: 11),
+    likes: [KeptWord, ToldTruth],
+    dislikes: [BrokeWord, Stole],
+    greet: [
+        (id: "perpetua_greet_a", who: "perpetua", text: "You have four minutes. Most people need two."),
+        (id: "perpetua_greet_b", who: "perpetua", text: "Sit. I read your record, so we can skip the part where you describe yourself."),
+    ],
+    warm: [
+        (id: "perpetua_warm_a", who: "perpetua", text: "I find I look forward to you. At my age that is a short list."),
+    ],
+    cold: [
+        (id: "perpetua_cold_a", who: "perpetua", text: "You may speak to my office. It is the door you came in by."),
+    ],
+    goodbye: [
+        (id: "perpetua_goodbye_a", who: "perpetua", text: "Mind the step. It has been there forty years and still catches people."),
+    ],
+    recall: [
+        (KeptWord, (id: "perpetua_recall_kept_word", who: "perpetua", text: "You did what you said you would. I have built whole budgets on people who couldn't manage that.")),
+        (BrokeWord, (id: "perpetua_recall_broke_word", who: "perpetua", text: "You gave me your word and then you spent it elsewhere. I noticed.")),
+        (ToldTruth, (id: "perpetua_recall_told_truth", who: "perpetua", text: "You told me something I did not want to hear, in plain words. Please continue.")),
+    ],
+)

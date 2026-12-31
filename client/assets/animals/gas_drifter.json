@@ -1,0 +1,230 @@
+{
+ "size": 16.0,
+ "glow": [
+  1.0,
+  0.62,
+  0.32
+ ],
+ "clips": {
+  "drift": {
+   "seconds": 5.0,
+   "loop": true,
+   "speed": 1.6,
+   "turn": 0,
+   "side": 0.0,
+   "cycle": "drift",
+   "wave": [
+    "fintip_R1",
+    "fintip_R2",
+    "fintip_R3",
+    "fintip_R4",
+    "fintip_R5",
+    "fintip_R6",
+    "fintip_R7"
+   ],
+   "swim_wave": 1.68
+  },
+  "drift_left": {
+   "seconds": 5.0,
+   "loop": true,
+   "speed": 1.6,
+   "turn": 0.1,
+   "side": 0.0,
+   "cycle": "drift",
+   "wave": [
+    "fintip_R1",
+    "fintip_R2",
+    "fintip_R3",
+    "fintip_R4",
+    "fintip_R5",
+    "fintip_R6",
+    "fintip_R7"
+   ],
+   "swim_wave": 1.68
+  },
+  "drift_right": {
+   "seconds": 5.0,
+   "loop": true,
+   "speed": 1.6,
+   "turn": -0.1,
+   "side": 0.0,
+   "cycle": "drift",
+   "wave": [
+    "fintip_R1",
+    "fintip_R2",
+    "fintip_R3",
+    "fintip_R4",
+    "fintip_R5",
+    "fintip_R6",
+    "fintip_R7"
+   ],
+   "swim_wave": 1.68
+  },
+  "flee": {
+   "seconds": 2.0,
+   "loop": true,
+   "speed": 4.2,
+   "turn": 0,
+   "side": 0.0,
+   "cycle": "flee",
+   "wave": [
+    "fintip_R1",
+    "fintip_R2",
+    "fintip_R3",
+    "fintip_R4",
+    "fintip_R5",
+    "fintip_R6",
+    "fintip_R7"
+   ],
+   "swim_wave": 4.2
+  },
+  "flee_left": {
+   "seconds": 2.0,
+   "loop": true,
+   "speed": 4.2,
+   "turn": 0.16,
+   "side": 0.0,
+   "cycle": "flee",
+   "wave": [
+    "fintip_R1",
+    "fintip_R2",
+    "fintip_R3",
+    "fintip_R4",
+    "fintip_R5",
+    "fintip_R6",
+    "fintip_R7"
+   ],
+   "swim_wave": 4.2
+  },
+  "flee_right": {
+   "seconds": 2.0,
+   "loop": true,
+   "speed": 4.2,
+   "turn": -0.16,
+   "side": 0.0,
+   "cycle": "flee",
+   "wave": [
+    "fintip_R1",
+    "fintip_R2",
+    "fintip_R3",
+    "fintip_R4",
+    "fintip_R5",
+    "fintip_R6",
+    "fintip_R7"
+   ],
+   "swim_wave": 4.2
+  },
+  "idle": {
+   "seconds": 8.0,
+   "loop": true,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "wave": [
+    "fintip_R1",
+    "fintip_R2",
+    "fintip_R3",
+    "fintip_R4",
+    "fintip_R5",
+    "fintip_R6",
+    "fintip_R7"
+   ],
+   "swim_wave": 1.05
+  },
+  "feed": {
+   "seconds": 6.0,
+   "loop": true,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "wave": [
+    "fintip_R1",
+    "fintip_R2",
+    "fintip_R3",
+    "fintip_R4",
+    "fintip_R5",
+    "fintip_R6",
+    "fintip_R7"
+   ],
+   "swim_wave": 1.4
+  },
+  "vent": {
+   "seconds": 4.0,
+   "loop": false,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "start": "idle",
+   "end": "idle",
+   "events": [
+    [
+     "gas",
+     0.35
+    ],
+    [
+     "refill",
+     2.8
+    ]
+   ]
+  },
+  "call": {
+   "seconds": 3.6,
+   "loop": false,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "start": "idle",
+   "end": "idle",
+   "events": [
+    [
+     "bag_full",
+     0.9
+    ],
+    [
+     "voice",
+     1.0
+    ]
+   ]
+  },
+  "hurt": {
+   "seconds": 1.2,
+   "loop": false,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "start": "idle",
+   "end": "idle"
+  },
+  "collapse": {
+   "seconds": 6.0,
+   "loop": false,
+   "speed": 0.0,
+   "turn": 0.0,
+   "side": 0.0,
+   "start": "idle",
+   "end": "dead",
+   "events": [
+    [
+     "limp",
+     5.0
+    ]
+   ]
+  }
+ },
+ "name": "gas_drifter",
+ "forward": "-Z",
+ "up": "+Y",
+ "tris": 36496,
+ "bounds": [
+  [
+   -4.915,
+   -7.983,
+   -7.14
+  ],
+  [
+   4.915,
+   3.071,
+   8.704
+  ]
+ ]
+}
