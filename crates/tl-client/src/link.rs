@@ -102,7 +102,7 @@ impl Link for Net {
     }
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 pub struct HostedOptions {
     /// The single-player world, which never opens as an online one.
     pub solo: bool,
