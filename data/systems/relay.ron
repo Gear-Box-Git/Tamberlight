@@ -1,0 +1,63 @@
+// Halloran Volt Relay, 30 m. Written by crates/tl-systems/layouts/build.py; change that, not this.
+// Rooms from the finished model.
+(
+    name: "Relay",
+    half: (8.5, 2.5, 15.0),
+    hull: 360.0,
+    structure: 290.0,
+    // Columns: guns, shield, engines, long drive, air, cooling.
+    power: (
+        blocks: 24,
+        normal: (4, 5, 6, 4, 2, 5),
+        most: (6, 8, 10, 6, 3, 8),
+        fight: (5, 6, 6, 0, 2, 5),
+        run: (0, 4, 8, 4, 2, 6),
+        work: (2, 3, 6, 4, 2, 6),
+        hide: (0, 0, 4, 0, 2, 4),
+    ),
+    shield: (sides: 2, strength: 210.0, regen: 17.9),
+    rooms: [
+        (name: "washroom", at: (-1.39, -0.05, -1.88), half: (0.56, 1.15, 0.73)), // 0
+        (name: "engine_bay", at: (0.0, -0.05, 5.5), half: (2.11, 1.15, 2.6)), // 1
+        (name: "hold", at: (0.0, -0.05, 0.9), half: (1.97, 1.15, 2.0)), // 2
+        (name: "cabin", at: (0.0, -0.05, -3.75), half: (1.82, 1.15, 2.65)), // 3
+        (name: "cockpit", at: (0.0, -0.05, -7.67), half: (1.1, 1.15, 1.27)), // 4
+    ],
+    doors: [(1, 2), (2, 3), (3, 4), (0, 3)],
+    passages: [],
+    bays: [
+        (part: Reactor, room: 1, at: (1.43, 0.27, 5.32), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
+        (part: Cooler, room: 1, at: (-1.43, 0.27, 5.32), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
+        (part: Shield, room: 1, at: (1.6, -0.56, 3.95), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
+        (part: LongDrive, room: 1, at: (0.0, -0.12, 5.77), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
+        (part: AirPlant, room: 1, at: (-1.6, -0.56, 3.95), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
+        (part: Scanner, room: 3, at: (-1.45, -0.62, -3.35), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
+        (part: Engines, room: 1, at: (1.43, 0.27, 6.3), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
+        (part: Tanks, room: 1, at: (-1.43, 0.27, 6.3), size: 2, fitted: (maker: Halloran, grade: C, size: 2)),
+    ],
+    plates: [
+        (name: "nose", at: (0.0, 0.0, -15.0), hp: 40.0, stops: 0.15, mass: 68.0, drag: 5.6),
+        (name: "tail", at: (0.0, 0.0, 15.0), hp: 40.0, stops: 0.15, mass: 68.0, drag: 5.6),
+        (name: "left 1", at: (-8.5, 0.0, -7.5), hp: 40.0, stops: 0.15, mass: 68.0, drag: 5.6),
+        (name: "right 1", at: (8.5, 0.0, -7.5), hp: 40.0, stops: 0.15, mass: 68.0, drag: 5.6),
+        (name: "left 2", at: (-8.5, 0.0, 7.5), hp: 40.0, stops: 0.15, mass: 68.0, drag: 5.6),
+        (name: "right 2", at: (8.5, 0.0, 7.5), hp: 40.0, stops: 0.15, mass: 68.0, drag: 5.6),
+        (name: "back 1", at: (0.0, 2.5, 0.0), hp: 40.0, stops: 0.15, mass: 68.0, drag: 5.6),
+        (name: "belly 1", at: (0.0, -2.5, 0.0), hp: 40.0, stops: 0.15, mass: 68.0, drag: 5.6),
+    ],
+    seats: [
+        (name: "seat_pilot", role: Pilot, room: 4),
+        (name: "seat_crew", role: Engineer, room: 4),
+    ],
+    hardpoints: [
+        (name: "nose gun 1", mount: Swivel, size: 2, at: (-2.55, -0.88, -13.5), facing: (0.0, 0.0, -1.0), arc: 0.12, fitted: Some((model: "Lash", size: 1))),
+        (name: "nose gun 2", mount: Swivel, size: 2, at: (2.55, -0.88, -13.5), facing: (0.0, 0.0, -1.0), arc: 0.12, fitted: Some((model: "Lash", size: 1))),
+        (name: "turret 1", mount: Remote, size: 4, at: (0.0, 2.5, -1.5), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Lash", size: 2))),
+    ],
+    racks: [(missile: "Ember", count: 2, size: 1, at: (0.0, -2.0, 0.0))],
+    tubes: [],
+    scan_range: 11000.0,
+    decoys: 6,
+    // Only for simulated battles. Real flight is tl-flight's.
+    handling: (push: 42.73, turn: 0.5, speed: 150.0),
+)

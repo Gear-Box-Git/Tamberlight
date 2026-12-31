@@ -1,0 +1,98 @@
+// Reefwright Shoal, 140 m. Written by crates/tl-systems/layouts/build.py; change that, not this.
+// Rooms from the finished model.
+(
+    name: "Shoal",
+    half: (62.5, 9.0, 70.0),
+    hull: 4920.0,
+    structure: 3940.0,
+    // Columns: guns, shield, engines, long drive, air, cooling.
+    power: (
+        blocks: 72,
+        normal: (12, 15, 18, 12, 6, 15),
+        most: (18, 24, 30, 18, 9, 24),
+        fight: (15, 18, 18, 0, 6, 15),
+        run: (0, 12, 24, 12, 6, 18),
+        work: (6, 9, 18, 12, 6, 18),
+        hide: (0, 0, 12, 0, 6, 12),
+    ),
+    shield: (sides: 4, strength: 1440.0, regen: 122.4),
+    rooms: [
+        (name: "whorl", at: (0.0, 1.2, -6.0), half: (3.79, 5.7, 8.0)), // 0
+        (name: "hold", at: (0.0, -2.3, 13.0), half: (5.44, 2.2, 11.0)), // 1
+        (name: "probes", at: (0.0, -2.4, -23.5), half: (4.27, 2.1, 9.5)), // 2
+        (name: "fore", at: (0.0, 1.75, -27.0), half: (1.21, 1.55, 13.0)), // 3
+        (name: "aft", at: (0.0, 1.75, 15.0), half: (1.21, 1.55, 13.0)), // 4
+        (name: "canteen", at: (-5.0, 1.7, -20.5), half: (2.19, 1.5, 5.5)), // 5
+        (name: "cabin_a", at: (-5.0, 1.7, -29.8), half: (2.19, 1.5, 2.8)), // 6
+        (name: "cabin_b", at: (-5.0, 1.7, -36.2), half: (2.19, 1.5, 2.8)), // 7
+        (name: "sickbay", at: (5.0, 1.7, -19.25), half: (2.19, 1.5, 4.25)), // 8
+        (name: "wetlab", at: (5.0, 1.7, -28.25), half: (2.19, 1.5, 3.75)), // 9
+        (name: "drylab", at: (5.0, 1.7, -36.0), half: (2.19, 1.5, 3.0)), // 10
+        (name: "maproom", at: (-5.0, 1.7, 8.5), half: (2.19, 1.5, 5.5)), // 11
+        (name: "workshop", at: (-5.0, 1.7, 21.0), half: (2.19, 1.5, 6.0)), // 12
+        (name: "samples", at: (5.0, 1.7, 8.5), half: (2.19, 1.5, 5.5)), // 13
+        (name: "suits", at: (5.0, 1.7, 21.0), half: (2.19, 1.5, 6.0)), // 14
+        (name: "muster", at: (0.0, 1.95, -44.0), half: (3.94, 1.75, 4.0)), // 15
+        (name: "bridge", at: (0.0, 3.07, -59.0), half: (2.58, 2.52, 11.0)), // 16
+        (name: "engines", at: (0.0, 2.7, 38.5), half: (4.56, 2.5, 10.5)), // 17
+        (name: "garden", at: (0.0, 5.4, -22.5), half: (3.56, 1.5, 8.5)), // 18
+        (name: "officers", at: (0.0, 5.3, 9.5), half: (3.02, 1.4, 7.5)), // 19
+    ],
+    doors: [(0, 1), (0, 2), (0, 3), (0, 4), (0, 18), (0, 19), (3, 15), (15, 16), (4, 17), (3, 5), (3, 6), (3, 7), (3, 8), (3, 9), (3, 10), (4, 11), (4, 12), (4, 13), (4, 14)],
+    passages: [],
+    bays: [
+        (part: Reactor, room: 17, at: (0.0, 1.2, 36.83), size: 4, fitted: (maker: Reefwright, grade: C, size: 4)),
+        (part: Cooler, room: 17, at: (2.94, 1.2, 32.0), size: 4, fitted: (maker: Reefwright, grade: C, size: 4)),
+        (part: Shield, room: 17, at: (3.13, 1.2, 37.0), size: 4, fitted: (maker: Reefwright, grade: C, size: 4)),
+        (part: LongDrive, room: 17, at: (0.0, 1.2, 42.81), size: 4, fitted: (maker: Reefwright, grade: C, size: 4)),
+        (part: AirPlant, room: 17, at: (2.83, 1.2, 46.4), size: 4, fitted: (maker: Reefwright, grade: C, size: 4)),
+        (part: Scanner, room: 10, at: (5.04, 1.2, -34.6), size: 4, fitted: (maker: Reefwright, grade: C, size: 4)),
+        (part: Engines, room: 17, at: (-2.83, 1.2, 46.4), size: 4, fitted: (maker: Reefwright, grade: C, size: 4)),
+        (part: Tanks, room: 17, at: (3.13, 1.2, 42.0), size: 4, fitted: (maker: Reefwright, grade: C, size: 4)),
+    ],
+    plates: [
+        (name: "nose", at: (0.0, 0.0, -70.0), hp: 570.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "tail", at: (0.0, 0.0, 70.0), hp: 570.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "left 1", at: (-62.5, 0.0, -58.33), hp: 570.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "right 1", at: (62.5, 0.0, -58.33), hp: 570.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "left 2", at: (-62.5, 0.0, -35.0), hp: 570.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "right 2", at: (62.5, 0.0, -35.0), hp: 570.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "left 3", at: (-62.5, 0.0, -11.67), hp: 570.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "right 3", at: (62.5, 0.0, -11.67), hp: 570.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "left 4", at: (-62.5, 0.0, 11.67), hp: 570.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "right 4", at: (62.5, 0.0, 11.67), hp: 570.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "left 5", at: (-62.5, 0.0, 35.0), hp: 570.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "right 5", at: (62.5, 0.0, 35.0), hp: 570.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "left 6", at: (-62.5, 0.0, 58.33), hp: 570.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "right 6", at: (62.5, 0.0, 58.33), hp: 570.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "back 1", at: (0.0, 9.0, -46.67), hp: 570.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "belly 1", at: (0.0, -9.0, -46.67), hp: 570.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "back 2", at: (0.0, 9.0, 0.0), hp: 570.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "belly 2", at: (0.0, -9.0, 0.0), hp: 570.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "back 3", at: (0.0, 9.0, 46.67), hp: 570.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+        (name: "belly 3", at: (0.0, -9.0, 46.67), hp: 570.0, stops: 0.21, mass: 3705.0, drag: 31.5),
+    ],
+    seats: [
+        (name: "seat_pilot", role: Pilot, room: 16),
+        (name: "seat_scanner_1", role: Scanner, room: 16),
+        (name: "seat_engineer_2", role: Engineer, room: 16),
+        (name: "seat_scanner_3", role: Scanner, room: 16),
+        (name: "seat_crew_4", role: Loader, room: 16),
+        (name: "seat_crew_5", role: Loader, room: 16),
+        (name: "seat_crew_6", role: Loader, room: 16),
+        (name: "seat_engineer", role: Engineer, room: 17),
+    ],
+    hardpoints: [
+        (name: "turret 1", mount: Remote, size: 6, at: (0.0, 9.0, -23.33), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Quill", size: 4))),
+        (name: "turret 2", mount: Remote, size: 6, at: (0.0, -9.0, 0.0), facing: (0.0, -1.0, 0.0), arc: 1.7, fitted: Some((model: "Quill", size: 4))),
+        (name: "turret 3", mount: Remote, size: 6, at: (0.0, 9.0, 23.33), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Quill", size: 4))),
+        (name: "guard 1", mount: PointDefence, size: 4, at: (56.25, 0.0, -24.5), facing: (1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
+        (name: "guard 2", mount: PointDefence, size: 4, at: (-56.25, 0.0, 24.5), facing: (-1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
+    ],
+    racks: [],
+    tubes: [],
+    scan_range: 30000.0,
+    decoys: 20,
+    // Only for simulated battles. Real flight is tl-flight's.
+    handling: (push: 13.33, turn: 0.08, speed: 80.0),
+)

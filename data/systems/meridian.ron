@@ -1,0 +1,77 @@
+// Halloran Volt Meridian, 90 m. Written by crates/tl-systems/layouts/build.py; change that, not this.
+// Rooms from the finished model.
+(
+    name: "Meridian",
+    half: (26.0, 6.5, 45.0),
+    hull: 1880.0,
+    structure: 1500.0,
+    // Columns: guns, shield, engines, long drive, air, cooling.
+    power: (
+        blocks: 48,
+        normal: (8, 10, 12, 8, 4, 10),
+        most: (12, 16, 20, 12, 6, 16),
+        fight: (10, 12, 12, 0, 4, 10),
+        run: (0, 8, 16, 8, 4, 12),
+        work: (4, 6, 12, 8, 4, 12),
+        hide: (0, 0, 8, 0, 4, 8),
+    ),
+    shield: (sides: 4, strength: 830.0, regen: 70.6),
+    rooms: [
+        (name: "wash_left", at: (-3.0, 0.6, 13.95), half: (1.6, 1.3, 1.45)), // 0
+        (name: "wash_right", at: (3.0, 0.6, 13.95), half: (1.6, 1.3, 1.45)), // 1
+        (name: "engine_room", at: (0.0, -2.3, 20.75), half: (3.4, 1.2, 6.75)), // 2
+        (name: "hold", at: (0.0, -2.3, 2.0), half: (5.0, 1.2, 12.0)), // 3
+        (name: "lobby", at: (0.0, -2.3, -16.5), half: (3.4, 1.2, 6.5)), // 4
+        (name: "bar", at: (0.0, 0.6, 18.95), half: (6.13, 1.3, 3.55)), // 5
+        (name: "washrooms", at: (0.0, 0.6, 13.95), half: (5.93, 1.3, 1.45)), // 6
+        (name: "cabin", at: (0.0, 0.6, 1.25), half: (5.49, 1.3, 11.25)), // 7
+        (name: "crew", at: (0.0, 0.6, -20.5), half: (4.78, 1.3, 3.0)), // 8
+        (name: "hall", at: (0.0, 0.6, -13.75), half: (5.2, 1.3, 3.75)), // 9
+        (name: "cockpit", at: (0.0, 0.6, -27.35), half: (3.0, 1.3, 3.85)), // 10
+    ],
+    doors: [(2, 3), (3, 4), (5, 6), (6, 7), (7, 9), (8, 9), (1, 6), (0, 6), (8, 10)],
+    passages: [(4, 9)],
+    bays: [
+        (part: Reactor, room: 2, at: (2.31, -2.31, 25.0), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
+        (part: Cooler, room: 2, at: (-2.31, -2.31, 25.0), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
+        (part: Shield, room: 2, at: (-2.31, -2.31, 22.25), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
+        (part: LongDrive, room: 2, at: (2.31, -2.31, 22.25), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
+        (part: AirPlant, room: 2, at: (-2.31, -2.31, 16.75), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
+        (part: Scanner, room: 2, at: (2.31, -2.31, 16.75), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
+        (part: Engines, room: 2, at: (2.31, -2.31, 19.5), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
+        (part: Tanks, room: 2, at: (-2.31, -2.31, 19.5), size: 3, fitted: (maker: Halloran, grade: C, size: 3)),
+    ],
+    plates: [
+        (name: "nose", at: (0.0, 0.0, -45.0), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "tail", at: (0.0, 0.0, 45.0), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "left 1", at: (-26.0, 0.0, -33.75), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "right 1", at: (26.0, 0.0, -33.75), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "left 2", at: (-26.0, 0.0, -11.25), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "right 2", at: (26.0, 0.0, -11.25), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "left 3", at: (-26.0, 0.0, 11.25), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "right 3", at: (26.0, 0.0, 11.25), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "left 4", at: (-26.0, 0.0, 33.75), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "right 4", at: (26.0, 0.0, 33.75), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "back 1", at: (0.0, 6.5, -22.5), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "belly 1", at: (0.0, -6.5, -22.5), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "back 2", at: (0.0, 6.5, 22.5), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+        (name: "belly 2", at: (0.0, -6.5, 22.5), hp: 220.0, stops: 0.15, mass: 1050.0, drag: 21.9),
+    ],
+    seats: [
+        (name: "seat_engineer", role: Engineer, room: 2),
+        (name: "seat_pilot", role: Pilot, room: 10),
+        (name: "seat_navigator", role: Scanner, room: 10),
+        (name: "seat_scanner", role: Scanner, room: 10),
+    ],
+    hardpoints: [
+        (name: "turret 1", mount: Remote, size: 5, at: (0.0, 6.5, -11.25), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Lash", size: 3))),
+        (name: "turret 2", mount: Remote, size: 5, at: (0.0, -6.5, 11.25), facing: (0.0, -1.0, 0.0), arc: 1.7, fitted: Some((model: "Lash", size: 3))),
+        (name: "guard 1", mount: PointDefence, size: 4, at: (23.4, 0.0, 0.0), facing: (1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
+    ],
+    racks: [],
+    tubes: [],
+    scan_range: 14000.0,
+    decoys: 20,
+    // Only for simulated battles. Real flight is tl-flight's.
+    handling: (push: 21.84, turn: 0.2, speed: 110.0),
+)

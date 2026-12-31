@@ -59,7 +59,7 @@ pub fn hit(s: &mut Systems, spec: &SystemsSpec, h: &Hit, events: &mut Vec<Event>
         Damage::Stunner => (1.0, 1.6),
         Damage::Blast => (1.0, 1.0),
     };
-    let up = s.shield.sides[side];
+    let up = if s.dark { 0.0 } else { s.shield.sides[side] };
     if up > 0.0 {
         let soaked = (left * stopped).min(up / drain);
         s.shield.sides[side] -= soaked * drain;

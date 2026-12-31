@@ -1,0 +1,122 @@
+// Ostrell Heavy Patience, 300 m. Written by crates/tl-systems/layouts/build.py; change that, not this.
+// Rooms from a plan: this ship has no model yet.
+(
+    name: "Patience",
+    half: (45.0, 30.0, 150.0),
+    hull: 34530.0,
+    structure: 27620.0,
+    // Columns: guns, shield, engines, long drive, air, cooling.
+    power: (
+        blocks: 120,
+        normal: (20, 25, 30, 20, 10, 25),
+        most: (30, 40, 50, 30, 15, 40),
+        fight: (25, 30, 30, 0, 10, 25),
+        run: (0, 20, 40, 20, 10, 30),
+        work: (10, 15, 30, 20, 10, 30),
+        hide: (0, 0, 20, 0, 10, 20),
+    ),
+    shield: (sides: 4, strength: 4140.0, regen: 351.9),
+    rooms: [
+        (name: "bridge", at: (0.0, 20.0, -24.0), half: (9.0, 2.0, 6.0)), // 0
+        (name: "flag_room", at: (0.0, 20.0, -12.0), half: (9.0, 2.0, 6.0)), // 1
+        (name: "sensor_room", at: (0.0, 20.0, 0.0), half: (9.0, 2.0, 6.0)), // 2
+        (name: "gun_control", at: (0.0, 10.0, -52.0), half: (10.0, 2.0, 8.0)), // 3
+        (name: "tubes", at: (0.0, -5.0, -107.5), half: (12.0, 3.0, 12.5)), // 4
+        (name: "fore_magazine", at: (0.0, -5.0, -85.0), half: (12.0, 3.0, 10.0)), // 5
+        (name: "hangar_fore", at: (0.0, -8.0, -37.5), half: (30.0, 8.0, 37.5)), // 6
+        (name: "hangar_aft", at: (0.0, -8.0, 30.0), half: (30.0, 8.0, 30.0)), // 7
+        (name: "mess", at: (0.0, 10.0, -29.0), half: (14.0, 2.0, 15.0)), // 8
+        (name: "bunks_fore", at: (0.0, 10.0, 0.0), half: (14.0, 2.0, 14.0)), // 9
+        (name: "bunks_aft", at: (0.0, 10.0, 27.0), half: (14.0, 2.0, 13.0)), // 10
+        (name: "hospital", at: (0.0, 10.0, 49.0), half: (12.0, 2.0, 9.0)), // 11
+        (name: "stores", at: (0.0, 3.0, 70.0), half: (20.0, 3.0, 10.0)), // 12
+        (name: "damage_control", at: (0.0, 10.0, 65.0), half: (12.0, 2.0, 7.0)), // 13
+        (name: "generator_hall", at: (0.0, -7.0, 92.0), half: (20.0, 7.0, 12.0)), // 14
+        (name: "engine_hall", at: (0.0, -5.0, 119.0), half: (24.0, 9.0, 15.0)), // 15
+    ],
+    doors: [(0, 1), (1, 2), (3, 8), (8, 9), (9, 10), (10, 11), (11, 13), (4, 5), (5, 6), (6, 7), (7, 12), (12, 14), (14, 15)],
+    passages: [(2, 9), (8, 6), (13, 12)],
+    bays: [
+        (part: Reactor, room: 14, at: (-8.0, -9.1, 92.0), size: 4, fitted: (maker: Ostrell, grade: C, size: 4)),
+        (part: Cooler, room: 14, at: (10.0, -9.1, 87.2), size: 4, fitted: (maker: Ostrell, grade: C, size: 4)),
+        (part: Shield, room: 13, at: (-6.0, 9.4, 62.2), size: 4, fitted: (maker: Ostrell, grade: C, size: 4)),
+        (part: LongDrive, room: 14, at: (0.0, -9.1, 96.8), size: 4, fitted: (maker: Ostrell, grade: C, size: 4)),
+        (part: AirPlant, room: 12, at: (12.0, 2.1, 72.0), size: 4, fitted: (maker: Ostrell, grade: C, size: 4)),
+        (part: Scanner, room: 2, at: (0.0, 19.4, -1.2), size: 4, fitted: (maker: Ostrell, grade: C, size: 4)),
+        (part: Engines, room: 14, at: (0.0, -9.1, 101.6), size: 4, fitted: (maker: Ostrell, grade: C, size: 4)),
+        (part: Tanks, room: 14, at: (-12.0, -9.1, 100.4), size: 4, fitted: (maker: Ostrell, grade: C, size: 4)),
+    ],
+    plates: [
+        (name: "nose", at: (0.0, 0.0, -150.0), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "tail", at: (0.0, 0.0, 150.0), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "left 1", at: (-45.0, 0.0, -137.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "right 1", at: (45.0, 0.0, -137.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "left 2", at: (-45.0, 0.0, -112.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "right 2", at: (45.0, 0.0, -112.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "left 3", at: (-45.0, 0.0, -87.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "right 3", at: (45.0, 0.0, -87.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "left 4", at: (-45.0, 0.0, -62.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "right 4", at: (45.0, 0.0, -62.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "left 5", at: (-45.0, 0.0, -37.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "right 5", at: (45.0, 0.0, -37.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "left 6", at: (-45.0, 0.0, -12.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "right 6", at: (45.0, 0.0, -12.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "left 7", at: (-45.0, 0.0, 12.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "right 7", at: (45.0, 0.0, 12.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "left 8", at: (-45.0, 0.0, 37.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "right 8", at: (45.0, 0.0, 37.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "left 9", at: (-45.0, 0.0, 62.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "right 9", at: (45.0, 0.0, 62.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "left 10", at: (-45.0, 0.0, 87.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "right 10", at: (45.0, 0.0, 87.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "left 11", at: (-45.0, 0.0, 112.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "right 11", at: (45.0, 0.0, 112.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "left 12", at: (-45.0, 0.0, 137.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "right 12", at: (45.0, 0.0, 137.5), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "back 1", at: (0.0, 30.0, -125.0), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "belly 1", at: (0.0, -30.0, -125.0), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "back 2", at: (0.0, 30.0, -75.0), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "belly 2", at: (0.0, -30.0, -75.0), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "back 3", at: (0.0, 30.0, -25.0), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "belly 3", at: (0.0, -30.0, -25.0), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "back 4", at: (0.0, 30.0, 25.0), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "belly 4", at: (0.0, -30.0, 25.0), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "back 5", at: (0.0, 30.0, 75.0), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "belly 5", at: (0.0, -30.0, 75.0), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "back 6", at: (0.0, 30.0, 125.0), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+        (name: "belly 6", at: (0.0, -30.0, 125.0), hp: 3970.0, stops: 0.42, mass: 48000.0, drag: 112.5),
+    ],
+    seats: [
+        (name: "seat_pilot", role: Pilot, room: 0),
+        (name: "seat_gunner_1", role: Gunner, room: 3),
+        (name: "seat_gunner_2", role: Gunner, room: 3),
+        (name: "seat_gunner_3", role: Gunner, room: 3),
+        (name: "seat_gunner_4", role: Gunner, room: 3),
+        (name: "seat_engineer_1", role: Engineer, room: 13),
+        (name: "seat_engineer_2", role: Engineer, room: 14),
+        (name: "seat_scanner_1", role: Scanner, room: 2),
+        (name: "seat_scanner_2", role: Scanner, room: 2),
+        (name: "seat_loader", role: Loader, room: 4),
+    ],
+    hardpoints: [
+        (name: "turret 1", mount: Crewed(1), size: 8, at: (0.0, 30.0, -64.29), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Pattern 60", size: 6))),
+        (name: "turret 2", mount: Crewed(2), size: 8, at: (0.0, -30.0, -42.86), facing: (0.0, -1.0, 0.0), arc: 1.7, fitted: Some((model: "Pattern 60", size: 6))),
+        (name: "turret 3", mount: Crewed(3), size: 8, at: (0.0, 30.0, -21.43), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Pattern 60", size: 6))),
+        (name: "turret 4", mount: Crewed(4), size: 8, at: (0.0, -30.0, 0.0), facing: (0.0, -1.0, 0.0), arc: 1.7, fitted: Some((model: "Pattern 60", size: 6))),
+        (name: "turret 5", mount: Remote, size: 7, at: (0.0, 30.0, 21.43), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Pattern 60", size: 5))),
+        (name: "turret 6", mount: Remote, size: 7, at: (0.0, -30.0, 42.86), facing: (0.0, -1.0, 0.0), arc: 1.7, fitted: Some((model: "Pattern 60", size: 5))),
+        (name: "turret 7", mount: Remote, size: 7, at: (0.0, 30.0, 64.29), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Pattern 60", size: 5))),
+        (name: "guard 1", mount: PointDefence, size: 4, at: (40.5, 0.0, -87.5), facing: (1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
+        (name: "guard 2", mount: PointDefence, size: 4, at: (-40.5, 0.0, -52.5), facing: (-1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
+        (name: "guard 3", mount: PointDefence, size: 4, at: (40.5, 0.0, -17.5), facing: (1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
+        (name: "guard 4", mount: PointDefence, size: 4, at: (-40.5, 0.0, 17.5), facing: (-1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
+        (name: "guard 5", mount: PointDefence, size: 4, at: (40.5, 0.0, 52.5), facing: (1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
+        (name: "guard 6", mount: PointDefence, size: 4, at: (-40.5, 0.0, 87.5), facing: (-1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
+    ],
+    racks: [(missile: "Long Tally", count: 24, size: 4, at: (0.0, -24.0, 0.0))],
+    tubes: [(torpedo: "Last Word", size: 9, room: 4, spares: 4), (torpedo: "Last Word", size: 9, room: 4, spares: 4)],
+    scan_range: 30000.0,
+    decoys: 20,
+    // Only for simulated battles. Real flight is tl-flight's.
+    handling: (push: 8.53, turn: 0.08, speed: 80.0),
+)

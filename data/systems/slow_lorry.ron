@@ -1,0 +1,101 @@
+// Harrow Slow Lorry, 205 m. Written by crates/tl-systems/layouts/build.py; change that, not this.
+// Rooms from the finished model.
+(
+    name: "Slow Lorry",
+    half: (28.0, 21.0, 102.5),
+    hull: 13490.0,
+    structure: 10790.0,
+    // Columns: guns, shield, engines, long drive, air, cooling.
+    power: (
+        blocks: 96,
+        normal: (16, 20, 24, 16, 8, 20),
+        most: (24, 32, 40, 24, 12, 32),
+        fight: (20, 24, 24, 0, 8, 20),
+        run: (0, 16, 32, 16, 8, 24),
+        work: (8, 12, 24, 16, 8, 24),
+        hide: (0, 0, 16, 0, 8, 16),
+    ),
+    shield: (sides: 4, strength: 2430.0, regen: 206.6),
+    rooms: [
+        (name: "hold", at: (0.0, -18.56, -84.15), half: (7.0, 1.94, 6.65)), // 0
+        (name: "suit_room", at: (0.3, -15.2, -81.65), half: (4.9, 1.3, 6.35)), // 1
+        (name: "stair", at: (2.95, -3.2, -72.6), half: (1.35, 13.3, 2.6)), // 2
+        (name: "workshop", at: (2.2, -11.2, -79.65), half: (3.8, 1.3, 4.35)), // 3
+        (name: "sick_bay", at: (-1.45, -11.2, -71.8), half: (2.95, 1.3, 3.4)), // 4
+        (name: "mess", at: (6.25, -7.2, -79.35), half: (5.65, 1.3, 4.05)), // 5
+        (name: "bunks", at: (6.25, -3.2, -80.15), half: (5.65, 1.3, 4.85)), // 6
+        (name: "washroom", at: (-0.95, -3.2, -72.35), half: (2.45, 1.3, 2.85)), // 7
+        (name: "captain", at: (6.45, 0.8, -79.15), half: (5.45, 1.3, 3.85)), // 8
+        (name: "instruments", at: (3.0, 4.8, -79.35), half: (2.6, 1.3, 4.05)), // 9
+        (name: "bridge", at: (0.0, 8.8, -83.4), half: (6.0, 1.3, 8.1)), // 10
+        (name: "corridor_1", at: (0.0, -15.2, -68.62), half: (1.5, 1.3, 6.58)), // 11
+        (name: "corridor_2", at: (0.0, -15.2, -53.0), half: (1.5, 1.3, 8.95)), // 12
+        (name: "corridor_3", at: (0.0, -15.2, -35.0), half: (1.5, 1.3, 8.95)), // 13
+        (name: "corridor_4", at: (0.0, -15.2, -17.0), half: (1.5, 1.3, 8.95)), // 14
+        (name: "corridor_5", at: (0.0, -15.2, 1.0), half: (1.5, 1.3, 8.95)), // 15
+        (name: "corridor_6", at: (0.0, -15.2, 19.0), half: (1.5, 1.3, 8.95)), // 16
+        (name: "corridor_7", at: (0.0, -15.2, 37.0), half: (1.5, 1.3, 8.95)), // 17
+        (name: "corridor_8", at: (0.0, -15.2, 55.0), half: (1.5, 1.3, 8.95)), // 18
+        (name: "engine_hall", at: (0.0, -13.55, 76.05), half: (9.0, 2.95, 11.95)), // 19
+    ],
+    doors: [(1, 11), (2, 3), (2, 4), (2, 5), (2, 6), (2, 7), (2, 8), (2, 9), (2, 10), (2, 11), (11, 12), (12, 13), (13, 14), (14, 15), (15, 16), (16, 17), (17, 18), (18, 19)],
+    passages: [(0, 1)],
+    bays: [
+        (part: Reactor, room: 19, at: (-7.83, -15.36, 77.7), size: 4, fitted: (maker: Harrow, grade: C, size: 4)),
+        (part: Cooler, room: 19, at: (7.83, -15.36, 68.5), size: 4, fitted: (maker: Harrow, grade: C, size: 4)),
+        (part: Shield, room: 19, at: (-7.83, -15.36, 68.5), size: 4, fitted: (maker: Harrow, grade: C, size: 4)),
+        (part: LongDrive, room: 19, at: (7.83, -15.36, 77.7), size: 4, fitted: (maker: Harrow, grade: C, size: 4)),
+        (part: AirPlant, room: 19, at: (-7.83, -15.36, 73.1), size: 4, fitted: (maker: Harrow, grade: C, size: 4)),
+        (part: Scanner, room: 10, at: (3.9, 8.4, -89.95), size: 4, fitted: (maker: Harrow, grade: C, size: 4)),
+        (part: Engines, room: 19, at: (-7.83, -15.36, 82.3), size: 4, fitted: (maker: Harrow, grade: C, size: 4)),
+        (part: Tanks, room: 19, at: (7.83, -15.36, 82.3), size: 4, fitted: (maker: Harrow, grade: C, size: 4)),
+    ],
+    plates: [
+        (name: "nose", at: (0.0, 0.0, -102.5), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "tail", at: (0.0, 0.0, 102.5), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "left 1", at: (-28.0, 0.0, -89.69), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "right 1", at: (28.0, 0.0, -89.69), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "left 2", at: (-28.0, 0.0, -64.06), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "right 2", at: (28.0, 0.0, -64.06), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "left 3", at: (-28.0, 0.0, -38.44), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "right 3", at: (28.0, 0.0, -38.44), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "left 4", at: (-28.0, 0.0, -12.81), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "right 4", at: (28.0, 0.0, -12.81), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "left 5", at: (-28.0, 0.0, 12.81), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "right 5", at: (28.0, 0.0, 12.81), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "left 6", at: (-28.0, 0.0, 38.44), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "right 6", at: (28.0, 0.0, 38.44), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "left 7", at: (-28.0, 0.0, 64.06), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "right 7", at: (28.0, 0.0, 64.06), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "left 8", at: (-28.0, 0.0, 89.69), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "right 8", at: (28.0, 0.0, 89.69), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "back 1", at: (0.0, 21.0, -76.88), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "belly 1", at: (0.0, -21.0, -76.88), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "back 2", at: (0.0, 21.0, -25.62), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "belly 2", at: (0.0, -21.0, -25.62), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "back 3", at: (0.0, 21.0, 25.62), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "belly 3", at: (0.0, -21.0, 25.62), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "back 4", at: (0.0, 21.0, 76.88), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+        (name: "belly 4", at: (0.0, -21.0, 76.88), hp: 1550.0, stops: 0.31, mass: 14538.0, drag: 80.7),
+    ],
+    seats: [
+        (name: "seat_pilot", role: Pilot, room: 10),
+        (name: "seat_navigator", role: Scanner, room: 10),
+        (name: "seat_scanner", role: Scanner, room: 10),
+        (name: "seat_engineer", role: Engineer, room: 10),
+        (name: "seat_hall", role: Engineer, room: 19),
+    ],
+    hardpoints: [
+        (name: "turret 1", mount: Remote, size: 6, at: (0.0, 21.0, -34.17), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Gravel", size: 4))),
+        (name: "turret 2", mount: Remote, size: 6, at: (0.0, -21.0, 0.0), facing: (0.0, -1.0, 0.0), arc: 1.7, fitted: Some((model: "Gravel", size: 4))),
+        (name: "turret 3", mount: Remote, size: 6, at: (0.0, 21.0, 34.17), facing: (0.0, 1.0, 0.0), arc: 1.7, fitted: Some((model: "Gravel", size: 4))),
+        (name: "guard 1", mount: PointDefence, size: 4, at: (25.2, 0.0, -35.88), facing: (1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
+        (name: "guard 2", mount: PointDefence, size: 4, at: (-25.2, 0.0, 35.88), facing: (-1.0, 0.0, 0.0), arc: 1.6, fitted: Some((model: "Lash", size: 2))),
+    ],
+    racks: [],
+    tubes: [],
+    scan_range: 14000.0,
+    decoys: 20,
+    // Only for simulated battles. Real flight is tl-flight's.
+    handling: (push: 15.64, turn: 0.08, speed: 80.0),
+)
