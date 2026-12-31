@@ -361,6 +361,11 @@ impl Fight {
         PersonOwn { limbs: f.body.health(), air: f.air as f32, outside: f.outside, suit_leak: f.torn, ..PersonOwn::default() }
     }
 
+    /// Whether they have a gun in hand, so that no tool may be.
+    pub fn gun_out(&self, who: AccountId) -> bool {
+        self.fighters.get(&who).is_some_and(|f| f.in_hand.is_some() && !f.seated && f.body.is_up())
+    }
+
     pub fn helmet_on(&self, who: AccountId) -> bool {
         self.fighters.get(&who).is_some_and(|f| f.outside != Outside::Safe && f.kit.worn.get(PieceSlot::Helmet).is_some())
     }

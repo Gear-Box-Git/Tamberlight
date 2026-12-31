@@ -72,6 +72,8 @@ func _run() -> void:
 		await picture("front")
 	if part in ["", "gear"]:
 		await _gear()
+	if part == "foam":
+		await _foam()
 	if part == "robbers":
 		await _robbers()
 	if part == "here": # wherever the save has them
@@ -156,6 +158,33 @@ func _gear() -> void:
 	await wait(0.5)
 	await picture("law")
 	boot.get("ui").close_all()
+
+
+## Foam on the floor and a light on the wall.
+func _foam() -> void:
+	await go_to("term_guns")
+	await tap(KEY_F)
+	await until(func() -> bool: return boot.get("ui").screen_name == "shelf", 3.0)
+	for id: String in ["harrow_foam", "dray_sticky_light"]:
+		press_row("buy:%s" % id)
+		await wait(0.6)
+	boot.get("ui").close_all()
+	var me: int = game.call("local_state")["id"]
+	var t: Transform3D = game.call("transform_of", me)
+	var ahead: Vector3 = -root.get_viewport().get_camera_3d().global_basis.z.slide(t.basis.y).normalized()
+	for throw: Array in [["dray_sticky_light", -ahead + t.basis.y * 0.25], ["harrow_foam", -ahead - t.basis.y * 0.6]]:
+		fight.call("ask", {"type": "Throw", "kind": throw[0], "dir": game.call("way_from", me, throw[1])})
+		await wait(1.5)
+	var there := func() -> Array: return boot.get("entities").nodes.values().filter(func(n: Node3D) -> bool: return n is StuckThing)
+	await until(func() -> bool: return there.call().size() == 2, 8.0)
+	check(there.call().size() == 2, "foam and a light stay where they landed: %s" % seen)
+	await wait(1.0)
+	var eye := Camera3D.new()
+	root.add_child(eye)
+	for n: Node3D in there.call():
+		eye.look_at_from_position(t.origin + t.basis.y * 1.7 + ahead * 0.3, n.global_position + t.basis.y * 0.3, t.basis.y)
+		eye.make_current()
+		await picture("stuck_%d" % n.get_child_count())
 
 
 ## Shoots it out with the robbers in the gorge until one side is down.
@@ -314,7 +343,7 @@ func go_to(point: String) -> void:
 			var here: Vector3 = p.global_transform * Vector3(q["at"][0], q["at"][1], q["at"][2])
 			if q["name"] == point and here.distance_to(game.call("transform_of", me).origin) < at.distance_to(game.call("transform_of", me).origin):
 				at = here
-	var end := Time.get_ticks_msec() + 9000
+	var end := Time.get_ticks_msec() + 25000
 	var walking := false
 	while Time.get_ticks_msec() < end:
 		var t: Transform3D = game.call("transform_of", me)
