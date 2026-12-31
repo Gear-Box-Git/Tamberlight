@@ -210,6 +210,7 @@ impl PersonRig {
         look_pitch: f32,
     ) {
         use Stance::*;
+        let was = self.motion.stance;
         self.motion = Motion {
             pos: position,
             rot: basis.get_quaternion(),
@@ -220,6 +221,9 @@ impl PersonRig {
             look_yaw,
             look_pitch,
         };
+        if (was == Stance::Seated) != (self.motion.stance == Stance::Seated) {
+            self.refresh_parts();
+        }
     }
 
     /// The ladder being climbed, in the parent's space. A `length` of 0 means none.
@@ -239,7 +243,8 @@ impl PersonRig {
         self.floor_vel = velocity;
     }
 
-    /// Height of the seat above the feet.
+    /// Height of the seat above the feet; 0 is a usual one. Someone seated is placed on the floor right
+    /// under their hips.
     #[func]
     pub fn set_seat(&mut self, height: f32) {
         self.seat_height = height;
@@ -687,13 +692,15 @@ impl PersonRig {
                 .iter()
                 .any(|p| p.suit && p.name.starts_with(name))
         };
-        let (pressure, gloves) = (worn("suit_pressure"), worn("gloves"));
+        let (dressed, gloves) = (worn("suit_pressure") || worn("coverall"), worn("gloves"));
         for p in &mut body.parts {
             let is = |names: &[&str]| names.iter().any(|n| p.name.starts_with(n));
             let covered =
-                !p.suit && (pressure && is(&["suit_skin"]) || gloves && is(&["skin_hands"]));
+                !p.suit && (dressed && is(&["suit_skin"]) || gloves && is(&["skin_hands"]));
+            // A pack would go through the back of the seat.
+            let stowed = self.motion.stance == Stance::Seated && p.suit && is(&["pack"]);
             p.mesh
-                .set_visible(!covered && (self.helmet || !is(&["helmet", "visor"])));
+                .set_visible(!covered && !stowed && (self.helmet || !is(&["helmet", "visor"])));
             let head = is(&[
                 "skin_head",
                 "eyes",

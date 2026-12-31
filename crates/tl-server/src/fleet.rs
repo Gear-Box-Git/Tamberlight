@@ -1,5 +1,5 @@
 //! Ships on loan, for trying out hulls that nobody can buy yet: `--preview ships`, then say
-//! `/ship NAME`. They stand on open ground near Vantry, are never saved, and jobs never hear of
+//! `/ship NAME`, or `/ship NAME fly` to begin at the controls. They stand on open ground near Vantry, are never saved, and jobs never hear of
 //! them.
 
 use glam::{DQuat, DVec3};
@@ -12,6 +12,8 @@ use tl_world::{body, World};
 
 /// What a player says to borrow a ship.
 pub const COMMAND: &str = "/ship";
+/// Said after the name, it puts them in the pilot's seat.
+pub const FLY: &str = "fly";
 /// Metres from the middle of Vantry. Nearer are its roofs; further, and people leave its frame.
 const NEAR: f64 = 700.0;
 const FAR: f64 = 2_600.0;

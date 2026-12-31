@@ -8,6 +8,9 @@ const FACING := 0.35
 const CRATE_REACH := 2.2
 const DOOR_REACH := 2.0
 const SEAT_REACH := 1.3
+## From the foot of a ramp or stair, whose door is up out of reach.
+const FOOT_REACH := 2.5
+const LADDER_REACH := 1.6
 ## Where a crate goes down: this far in front of the feet.
 const PUT_DOWN := 0.9
 ## Which tower answers, by map id.
@@ -98,7 +101,16 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			if ship != id and not "outside" in d["joins"]:
 				continue
 			var word := "Shut" if model.group_value(d["group"]) > 0.5 else "Open"
-			out.append({"at": model.global_transform * d["pos"], "reach": DOOR_REACH, "text": word + " the door", "action": _interact(id, d["name"])})
+			var act := _interact(id, d["name"])
+			out.append({"at": model.global_transform * d["pos"], "reach": DOOR_REACH, "text": word + " the door", "action": act})
+			if ship != id:
+				for e: Dictionary in model.data.raw["entries"]:
+					if e.get("group") == d["group"]:
+						out.append({"at": model.global_transform * e["pos"], "reach": FOOT_REACH, "text": word + " the door", "action": act})
+		if hands_free:
+			for l: Dictionary in model.data.raw["ladders"]:
+				for end: String in ["foot", "top"]:
+					out.append({"at": model.global_transform * l[end], "reach": LADDER_REACH, "text": "Climb the ladder", "action": _interact(id, l["name"])})
 		if ship != id or not hands_free:
 			continue
 		for s: Dictionary in model.data.seats:

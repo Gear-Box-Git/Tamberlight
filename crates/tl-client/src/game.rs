@@ -1,4 +1,4 @@
-use crate::doors::{Buildings, Ships};
+use crate::doors::{Buildings, Crates, Ships};
 use crate::jobs::Jobs;
 use crate::link::{Hosted, HostedOptions, Incoming, Link, Net};
 use crate::nav::Nav;
@@ -30,6 +30,12 @@ pub struct Game {
     link: Option<Box<dyn Link>>,
     /// The world being played, or last played, is the single-player one.
     solo: bool,
+    /// New players in a world started here begin in the pilot's seat, not in their flat. For checks and pictures.
+    #[var]
+    start_seated: bool,
+    /// Unfinished features to switch on in a world started here, by the server's names for them, with spaces between.
+    #[var]
+    previews: GString,
     view: View,
     you: Option<EntityId>,
     own_ship: Option<ShipOwn>,
@@ -45,6 +51,7 @@ pub struct Game {
     jobs: Jobs,
     nav: Nav,
     buildings: Buildings,
+    crates: Crates,
     ships: Ships,
     followers: HashMap<EntityId, Vec<InstanceId>>,
     people: People,
@@ -282,6 +289,7 @@ impl Game {
         let mut v = json!({
             "connected": true,
             "solo": self.solo,
+            "open_port": self.link.as_ref().and_then(|l| l.open_port()).unwrap_or(0),
             "context": if seat.is_some() { "pilot" } else { "foot" },
             "id": me.id.0,
             "pose": wire::to_script(&me.pose),
@@ -317,7 +325,7 @@ impl Game {
         self.leave();
         self.solo = solo;
         let (program, data) = folders();
-        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo }));
+        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, open: !solo, seated: self.start_seated, previews: self.previews.to_string() }));
     }
 
     fn join<L: Link + 'static>(&mut self, link: Result<L, String>) {
@@ -328,7 +336,7 @@ impl Game {
     }
 
     fn feel(&self, from: Pose, way: DVec3, radius: f64) -> Option<tl_foot::Hit> {
-        let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, view: &self.view };
+        let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view };
         first_hit(&near.at(self.view.world(), Tick((self.view.now() / TICK_DT) as u64)), &from, way, radius)
     }
 
@@ -344,6 +352,7 @@ impl Game {
         self.jobs.clear();
         self.nav = Nav::default();
         self.buildings = Buildings::default();
+        self.crates = Crates::default();
         self.ships = Ships::default();
         self.you = None;
         self.own_ship = None;
@@ -360,6 +369,7 @@ impl Game {
 
     fn on_message(&mut self, m: ToClient) {
         self.buildings.hear(&m);
+        self.crates.hear(&m, |good| self.jobs.crate_edge(good));
         self.ships.hear(&m);
         match m {
             ToClient::Welcome { you, tick } => {
@@ -445,7 +455,7 @@ impl Game {
                             lift_engines: v.lift > 0.01,
                             ..Default::default()
                         };
-                        self.flying = Some(Pilot::new(id, *state));
+                        self.flying = Some(Pilot::new(id, self.ships.model(id).unwrap_or_default(), *state));
                         let levers = to_dict(&wire::to_script(&self.pilot));
                         self.signals().took_levers().emit(&levers);
                     }
@@ -455,7 +465,7 @@ impl Game {
                 if let Some(old) = self.flying.take() {
                     self.view.predict(old.ship(), None);
                 }
-                let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, view: &self.view };
+                let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view };
                 match &mut self.walking {
                     Some(w) => w.correct(s.tick, *state, &near),
                     None => {
@@ -505,7 +515,7 @@ impl Game {
             self.buildings.step();
             self.ships.step();
             if let Some(w) = &mut self.walking {
-                w.predict(tick, foot, &Nearby { doors: &self.buildings.doors, ships: &self.ships, view: &self.view });
+                w.predict(tick, foot, &Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view });
             }
             if let Some(p) = &mut self.flying {
                 p.predict(tick, self.pilot, &self.buildings.doors);
@@ -516,7 +526,7 @@ impl Game {
             self.view.predict(p.ship(), Some(pose));
         }
         if let (Some(w), Some(you)) = (&mut self.walking, self.you) {
-            let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, view: &self.view };
+            let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view };
             let drawn = w.drawn(part, dt, next, FootInput { jump: self.foot.jump | self.jump_tapped, ..self.foot }, &near);
             self.view.predict_person(you, Some(drawn));
         }

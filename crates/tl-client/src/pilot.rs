@@ -6,7 +6,7 @@ use tl_core::ship::PilotInput;
 use tl_core::{EntityId, Pose, Tick};
 use tl_flight::{burn::LINE_UP, ShipSpec, ShipState};
 use tl_net::{Correction, Predictor, Smoother};
-use tl_sim::{ships_agree, step_ship, AllDoors};
+use tl_sim::{cabin::ship_spec, ships_agree, step_ship, AllDoors};
 use tl_world::data::{Body, Kind};
 use tl_world::World;
 
@@ -19,8 +19,10 @@ pub struct Pilot {
 }
 
 impl Pilot {
-    pub fn new(ship: EntityId, state: ShipState) -> Self {
-        Self { ship, spec: ShipSpec::tern(), world: World::tamber(), predictor: Predictor::new(state), smoother: Smoother::default() }
+    /// `model` is which kind of ship it is, as the server flies each kind by its own numbers.
+    pub fn new(ship: EntityId, model: &str, state: ShipState) -> Self {
+        let spec = ship_spec(model).cloned().unwrap_or_else(ShipSpec::tern);
+        Self { ship, spec, world: World::tamber(), predictor: Predictor::new(state), smoother: Smoother::default() }
     }
 
     pub fn ship(&self) -> EntityId {
@@ -118,7 +120,7 @@ mod tests {
         let (spec, world) = (ShipSpec::tern(), World::tamber());
         let doors = AllDoors::default();
         let mut truth = ShipState::new(start, &spec);
-        let mut me = Pilot::new(EntityId(1), truth.clone());
+        let mut me = Pilot::new(EntityId(1), "tern", truth.clone());
         let input = PilotInput { throttle: 1.0, rotate: DVec3::Y * 0.3, ..Default::default() };
         let mut history = vec![];
         let mut last: Option<Pose> = None;
@@ -148,7 +150,7 @@ mod tests {
     fn a_key_turns_the_ship_in_the_next_picture() {
         let start = Pose { frame: FrameId::System, pos: DVec3::X * 5.0e10, rot: DQuat::IDENTITY };
         let doors = AllDoors::default();
-        let mut me = Pilot::new(EntityId(1), ShipState::new(start, &ShipSpec::tern()));
+        let mut me = Pilot::new(EntityId(1), "tern", ShipState::new(start, &ShipSpec::tern()));
         let still = me.drawn(0.5, 0.013, Tick(1), PilotInput::default(), &doors);
         let turned = me.drawn(0.5, 0.0, Tick(1), PilotInput { rotate: DVec3::Z, ..Default::default() }, &doors);
         assert!(still.rot.angle_between(turned.rot) > 1e-5);

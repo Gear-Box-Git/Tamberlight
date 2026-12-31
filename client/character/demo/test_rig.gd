@@ -20,6 +20,8 @@ func _initialize() -> void:
 	_rebase()
 	_hands()
 	_fighting()
+	_clothes()
+	_sitting()
 	await _course()
 	print("FAILED: %d" % failed if failed else "all passed")
 	quit(1 if failed else 0)
@@ -173,6 +175,38 @@ func _fighting() -> void:
 	rig.free()
 
 
+func _clothes() -> void:
+	for who: String in ["body_m", "body_f", "body_m2", "body_f2"]:
+		var rig := _rig("res://assets/character/%s.glb" % who, "res://assets/character/work_%s.glb" % who)
+		var seen := []
+		var dyed := false
+		for m: MeshInstance3D in rig.get_skeleton().find_children("*", "MeshInstance3D", true, false):
+			if m.visible:
+				seen.append(str(m.name))
+			for i in m.mesh.get_surface_count():
+				dyed = dyed or m.mesh.surface_get_material(i).resource_name == "suit"
+		check(rig.get_error() == "" and dyed and ["coverall", "boots", "belt", "skin_hands", "coverall_lod2"].all(func(n): return n in seen)
+				and not seen.any(func(n): return n.begins_with("suit_skin")), "%s wears work clothes, hands bare, nothing poking through" % who)
+		rig.free()
+
+
+func _sitting() -> void:
+	var rig := _rig()
+	var pack: Array = rig.get_skeleton().find_children("pack*", "MeshInstance3D", true, false)
+	var shown := func(stance: int) -> bool:
+		rig.set_motion(Vector3.ZERO, Basis.IDENTITY, Vector3.ZERO, stance, 0.0, 0.0)
+		for i in 40:
+			rig.advance(DT)
+		return pack.any(func(m): return m.visible)
+	var before: bool = shown.call(0)
+	var seated: bool = shown.call(6)
+	var skeleton: Skeleton3D = rig.get_skeleton()
+	var hips := (skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("pelvis"))).origin
+	check(absf(hips.z) < 0.05 and hips.y > 0.5, "sits with the hips over the seat (%s)" % hips)
+	check(before and not seated and shown.call(0), "the pack comes off to sit and goes back on")
+	rig.free()
+
+
 func _footfalls() -> void:
 	var rig := _rig()
 	steps.clear()
@@ -287,7 +321,7 @@ func _course() -> void:
 	go.call(Vector3.UP, 0.5)
 	check(w.stance() == 5, "floats in the zero-g box")
 	w.place(Course.CHAIR + Vector3(0, 0, -1), 0.0)
-	w.sit(Course.CHAIR + Vector3(0, 0, -0.4))
+	w.sit(Course.CHAIR)
 	check(w.stance() == 6, "sits")
 	w.leave()
 	at = go.call(Vector3.ZERO, 0.5)

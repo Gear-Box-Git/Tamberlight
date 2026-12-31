@@ -54,6 +54,12 @@ func _run() -> void:
 	expect(hands.press(me, 2, use), {"type": "Interact", "target": 2, "point": "seat_pilot"})
 	expect(offer(hands, me, -1, seat + Vector3(0, 0, 1), seat), [])
 
+	# The side door, from the foot of its stair. Up at the door itself it is out of reach.
+	var foot: Vector3 = tern.global_transform * tern.data.raw["entries"][0]["pos"]
+	expect(offer(hands, me, -1, foot + Vector3(0.5, 0, 0), foot), ["Open the door"])
+	expect(hands.press(me, -1, use), {"type": "Interact", "target": 2, "point": "door_side"})
+	expect(offer(hands, me, 2, foot + Vector3(0.5, 0, 0), foot), [])
+
 	# A crate: lift it, then put it down in front.
 	expect(offer(hands, me, -1, Vector3(500, 0, 0), crate.position), ["Pick up the crate"])
 	expect(hands.press(me, -1, use), {"type": "PickUp", "item": 3})
@@ -76,8 +82,18 @@ func _run() -> void:
 	me["landing"] = {"state": "cleared"}
 	expect(offer(hands, me, 2, seat, seat + Vector3.FORWARD), ["Leave the seat"])
 
+	# The server says when a crate is strapped down and let go.
+	var entities: Node3D = load("res://boot/entities.gd").new()
+	var held := CargoCrate.create("cold_medicine")
+	entities.crates[9] = held
+	for on: bool in [true, false]:
+		entities._on_event({"type": "CrateStrapped", "id": 9, "strapped": on})
+		expect(held._straps.size() > 0 and held._straps.all(func(n: Node3D) -> bool: return n.visible == on), true)
+	held.free()
+	entities.free()
+
 	print("boot: %d checks, %d failed" % [checks, failed])
-	quit(1 if failed > 0 or checks < 19 else 0)
+	quit(1 if failed > 0 or checks < 24 else 0)
 
 
 func offer(hands: Hands, me: Dictionary, ship: int, feet: Vector3, at: Vector3) -> Array:

@@ -2,11 +2,16 @@ extends Node3D
 ## Starts the game: puts up the interface, passes the controls on, and follows the player with
 ## the camera. Also runs the automatic checks.
 ##   -- --smoke          start a world, fly for a moment without a screen, then quit
+##   -- --at-home        with --capture, start in the flat instead of the pilot's seat
 ##   -- --capture=PATH   start a world, save one picture, then quit
+##   -- --fleet=FOLDER  with --preview=ships, borrow every ship in turn, fly it a little, save pictures, then quit
 ##   -- --outside        start with the view behind the ship
+##   -- --preview=NAME  switch on an unfinished feature in worlds started here, such as ships
 ##   -- --join=ADDRESS   join a server at once; works with the two above
 
+## Behind the Tern, which is 40 m long. Further for longer ships.
 const CHASE := Vector3(14, 9, 34)
+const CHASE_LENGTH := 40.0
 
 @onready var camera: PersonCamera = $Camera
 @onready var world: World = $World
@@ -27,13 +32,21 @@ func _ready() -> void:
 	var smoke := false
 	var capture := ""
 	var join := ""
+	var at_home := false
+	var fleet := ""
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--smoke":
 			smoke = true
+		elif arg == "--at-home":
+			at_home = true
 		elif arg == "--outside":
 			outside = true
 		elif arg.begins_with("--capture="):
 			capture = arg.trim_prefix("--capture=")
+		elif arg.begins_with("--fleet="):
+			fleet = arg.trim_prefix("--fleet=")
+		elif arg.begins_with("--preview="):
+			Game.previews += " " + arg.trim_prefix("--preview=")
 		elif arg.begins_with("--join="):
 			join = arg.trim_prefix("--join=")
 	ui = preload("res://ui/ui_root.tscn").instantiate()
@@ -69,12 +82,17 @@ func _ready() -> void:
 			curtain.lift_when_steady())
 	if join != "":
 		Game.connect_to(join, "Pilot")
-	elif smoke or capture != "":
+	elif smoke or capture != "" or fleet != "":
+		Game.start_seated = not at_home
 		Game.play_solo("Pilot")
 	if smoke:
 		_smoke()
 	elif capture != "":
 		_capture(capture)
+	elif fleet != "":
+		var tour := FleetTour.new(self, fleet)
+		add_child(tour)
+		tour.run()
 
 
 ## Passes the controls on before Game steps, so that a key counts in the very next picture.
@@ -119,7 +137,8 @@ func _look_from(me: Dictionary, dt: float) -> void:
 	# Behind a parked ship is still inside it for someone who is walking about in there.
 	_go_aboard(-1 if seated and outside else ship)
 	if seated and outside:
-		camera.global_position = subject * CHASE
+		var size: float = entities.ships[ship].data.length if entities.ships.has(ship) else CHASE_LENGTH
+		camera.global_position = subject * (CHASE * maxf(size / CHASE_LENGTH, 0.6))
 		camera.look_at(subject.origin, subject.basis.y)
 		camera.snap()
 	elif seated:

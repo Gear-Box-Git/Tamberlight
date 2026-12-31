@@ -38,6 +38,8 @@ struct Memory {
     apart: f32,
     /// Knees giving on landing: height and speed.
     dip: (f32, f32),
+    /// How far the hips are down so that both feet reach the floor.
+    sink: f32,
     fall: f32,
     roll: [f32; 2],
     lift_roll: [f32; 2],
@@ -471,6 +473,7 @@ impl Animator {
             mem.roll = [0.0; 2];
             mem.lift_roll = [0.0; 2];
             mem.gait.moving = false;
+            mem.sink = 0.0;
             if mem.mode == Mode::Rise {
                 mem.crouch = 1.0;
             }
@@ -522,6 +525,8 @@ impl Animator {
         let (pace, crouch) = (g.pace, mem.crouch);
         let go = ramp(0.1, 0.9, pace);
         let run = mem.run;
+        // On stairs or a steep slope.
+        let steep = g.steep;
         let (_, duty) = super::gait::cadence(pace, crouch);
 
         // Feet: planted ones roll over heel and ball, swinging ones lift.
@@ -531,7 +536,7 @@ impl Animator {
         for i in 0..2 {
             let f = &g.feet[i];
             let n = local(f.normal);
-            let dir = yaw(-SIDE[i] * 0.1) * across(local(f.yaw_dir), n, Vec3::NEG_Z);
+            let dir = across(yaw(-SIDE[i] * 0.1) * local(f.yaw_dir), n, Vec3::NEG_Z);
             let along = g.vel.normalize_or_zero().dot(dir) * go;
             let strike = if along >= 0.0 { 0.34 - 0.24 * run } else { 0.3 } * along;
             let push = if along >= 0.0 { -0.85 } else { -0.25 } * along;
@@ -557,7 +562,8 @@ impl Animator {
                 let arc = (PI * s.t).sin();
                 ankle += n
                     * m.size
-                    * (arc * (0.05 + 0.02 * go) + (PI * s.t.powf(0.8)).sin().powi(2) * 0.17 * run);
+                    * (arc * (0.05 + 0.02 * go)
+                        + (PI * s.t.powf(0.8)).sin().powi(2) * 0.17 * run * (1.0 - 0.8 * steep));
             }
             let toe = if roll < 0.0 && f.swing.is_none_or(|s| s.t < 0.3 || s.t > 0.7) {
                 let bent = f.swing.map_or(1.0, |s| ramp(0.2, 0.5, (s.t - 0.5).abs()));
@@ -574,7 +580,7 @@ impl Animator {
                 knee,
             });
         }
-        let feet: [FootPlan; 2] = feet.try_into().ok().unwrap();
+        let mut feet: [FootPlan; 2] = feet.try_into().ok().unwrap();
 
         // How far the left foot is ahead of the right, in leg lengths, along the hips.
         let ahead = yaw(g.hips) * Vec3::NEG_Z;
@@ -631,7 +637,27 @@ impl Animator {
             let over = ((joint.y - most) / soft).min(40.0);
             sum += loaded * (over * if over > 0.0 { loaded } else { 1.0 }).exp();
         }
-        hips.y -= (soft * sum.ln()).min(0.27 * m.leg());
+        let sink = (soft * sum.ln()).min(0.27 * m.leg());
+        // Hips have weight: small changes follow the feet at once, big ones, on steps, take a moment.
+        mem.sink += (sink - mem.sink) * ease(0.055, dt);
+        let free = 0.02 * m.size;
+        let late = mem.sink + free * ((sink - mem.sink) / free).tanh();
+        hips.y -= sink + (late - sink) * steep;
+        // A swinging foot comes no nearer to the hip than the knee folds, however high the next step.
+        for (i, f) in feet.iter_mut().enumerate() {
+            if g.feet[i].swing.is_some() {
+                let joint = hips + self.hip_offset(i, hips_rot);
+                let near = (1.0 + 0.08 * steep) * FOLDED * m.leg();
+                let flat = (f.ankle - joint).with_y(0.0).length();
+                let below = (near * near - flat * flat)
+                    .max(0.0)
+                    .sqrt()
+                    .hypot(0.2 * m.leg());
+                let over = f.ankle.y - (joint.y - below);
+                let soft = (0.008 + 0.022 * steep) * m.size;
+                f.ankle.y -= soft * (over / soft).min(40.0).exp().ln_1p().max(over / soft);
+            }
+        }
 
         let breath = (mem.clock * 1.5).sin() * 0.012;
         let look = mem.look;
@@ -966,19 +992,20 @@ impl Animator {
         let seat = if input.seat_height > 0.1 {
             input.seat_height
         } else {
-            0.45
+            0.5
         };
-        let hips = Vec3::new(0.0, seat + 0.095 * m.size, 0.42 * m.size);
+        // The hips are over the origin, where the seat is, and the feet out in front.
+        let hips = Vec3::new(0.0, seat + 0.095 * m.size, 0.0);
         let hips_rot = pitch(0.12);
         let chest = pitch(0.05 + 0.012 * (mem.clock * 1.5).sin())
             * yaw((mem.look.0.abs() - 0.9).max(0.0).copysign(mem.look.0) * 0.5);
         let feet = [0, 1].map(|i| {
             let dir = yaw(-SIDE[i] * 0.12);
             FootPlan {
-                ankle: Vec3::new(SIDE[i] * m.build.track * 1.15, m.ankle, 0.0),
+                ankle: Vec3::new(SIDE[i] * m.build.track * 1.15, m.ankle, -0.42 * m.size),
                 rot: dir,
                 toe: dir,
-                knee: Vec3::new(SIDE[i] * 0.12, 1.0, -0.6),
+                knee: Vec3::new(SIDE[i] * 0.12, 1.0, -0.6 - 0.42 * m.size),
             }
         });
         let arms = [0, 1].map(|i| {
@@ -1270,7 +1297,14 @@ impl Animator {
         for i in 0..2 {
             let f = &plan.feet[i];
             let joint = plan.hips + self.hip_offset(i, plan.hips_rot);
-            let (u, l, h) = self.leg_to(joint, f.ankle, f.knee);
+            // Walking, the knee bends about the sideways axis, wherever the leg points: on steep steps
+            // it can point the way the knee does.
+            let knee = if mem.mode == Mode::Ground {
+                f.knee.cross(Vec3::Y).cross(f.ankle - joint)
+            } else {
+                f.knee
+            };
+            let (u, l, h) = self.leg_to(joint, f.ankle, knee);
             self.set_leg(&mut rot, i, (u, l, h));
             rot[LEG[i][2] as usize] = f.rot;
             rot[LEG[i][3] as usize] = f.toe;
@@ -1746,6 +1780,7 @@ impl Memory {
             },
             run: 0.0,
             apart: 0.0,
+            sink: 0.0,
             dip: (0.0, 0.0),
             fall: 0.0,
             roll: [0.0; 2],

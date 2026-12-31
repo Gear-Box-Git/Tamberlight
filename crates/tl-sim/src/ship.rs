@@ -9,7 +9,7 @@ use tl_world::{Env, Environment, World};
 /// Moves a ship from the tick before `tick` to `tick`.
 pub fn step_ship(ship: &mut ShipState, input: &PilotInput, spec: &ShipSpec, world: &World, doors: &AllDoors, tick: Tick) {
     let mut env = world.sample(&ship.pose, tick);
-    env.ground = land_under(world, &ship.pose, tick);
+    env.ground = land_below(world, &ship.pose, spec, tick);
     indoors(world, &ship.pose, &mut env, tick);
     let from = ship.pose.pos;
     tl_flight::step(ship, input, &env, spec, TICK_DT);
@@ -43,6 +43,32 @@ pub(crate) fn land_under(world: &World, pose: &Pose, tick: Tick) -> Option<Groun
     let (land, normal) = world.surface(id, here.pos)?;
     let height = altitude - land;
     (height < NEAR).then(|| Ground { height, normal: (pose.rot * here.rot.inverse() * normal).normalize() })
+}
+
+/// Ships at least this long stand on the lie of the land under all their feet, metres.
+const LONG: f64 = 60.0;
+
+/// The land under a ship. The slope at its middle says little about what is 150 m off, and carried
+/// on that far it would strike a carrier crossing a hill with plenty of room.
+fn land_below(world: &World, pose: &Pose, spec: &ShipSpec, tick: Tick) -> Option<Ground> {
+    let near = land_under(world, pose, tick)?;
+    let half = spec.gear.feet.iter().fold(DVec3::ZERO, |a, f| a.max(f.abs()));
+    if spec.size.x < LONG || half.x < 1.0 || half.z < 1.0 {
+        return Some(near);
+    }
+    let still = Velocity::default();
+    let (sys, _) = world.change_frame(pose, &still, FrameId::System, tick)?;
+    let (here, _) = world.change_frame(pose, &still, FrameId::Body(world.nearest_body(sys.pos, tick)?), tick)?;
+    let up = here.rot.inverse() * here.pos.normalize();
+    let ways = [DVec3::X * half.x, DVec3::Z * half.z].map(|w| w.reject_from_normalized(up));
+    let drop = |way: DVec3| {
+        let there = Pose { pos: pose.pos + pose.rot * way, ..*pose };
+        Some(way - up * land_under(world, &there, tick)?.height)
+    };
+    let (right, left) = (drop(ways[0])?, drop(-ways[0])?);
+    let (back, front) = (drop(ways[1])?, drop(-ways[1])?);
+    let normal = (back - front).cross(right - left).normalize();
+    Some(Ground { height: -(right + left + back + front).dot(up) / 4.0, normal: pose.rot * normal })
 }
 
 /// What a ship does with nobody at the controls: levers stay where they were, sticks centre

@@ -32,11 +32,11 @@ var motions := {
 	float = [1.0, 0.4, 8, "front", func(t):
 		var b := Basis.from_euler(Vector3(0.4 * sin(t), 0.3 * t, 0.3 * t))
 		return [Vector3(-6.5, 1.0, 5.5) + Vector3(0, 0, -0.3 * t), b, Vector3(0, 0, -0.3), FLOAT, 0.2, 0.1]],
-	sit = [1.0, 0.5, 4, "front", func(t): return _go(Course.CHAIR + Vector3(0, 0, -0.4), Vector3.ZERO, t, SEATED, 0.5 * sin(t), 0.0)],
+	sit = [1.0, 0.5, 4, "front", func(t): return _go(Course.CHAIR, Vector3.ZERO, t, SEATED, 0.5 * sin(t), 0.0)],
 	carry = [1.5, 0.13, 8, "front", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.2), t)],
 	eyes_down = [1.5, 0.13, 8, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t, STAND, 0.0, -1.2)],
 	eyes_level = [1.5, 0.2, 5, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t, STAND, 0.0, -0.5)],
-	eyes_seat = [1.0, 0.4, 3, "eyes", func(t): return _go(Course.CHAIR + Vector3(0, 0, -0.4), Vector3.ZERO, t, SEATED, 0.0, -0.8)],
+	eyes_seat = [1.0, 0.4, 3, "eyes", func(t): return _go(Course.CHAIR, Vector3.ZERO, t, SEATED, 0.0, -0.8)],
 	eyes_carry = [1.5, 0.2, 5, "eyes", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.2), t, STAND, 0.0, -0.7)],
 	tool_low = [1.5, 0.13, 8, "front", func(t): return _go(Vector3(-1.5, 0, 8), Vector3(0, 0, -1.4), t)],
 	tool_run = [1.2, 0.08, 8, "front", func(t): return _go(Vector3(-1.5, 0, 9), Vector3(0, 0, -4.5), t)],
@@ -90,7 +90,10 @@ func _sheet(motion: String, out: String) -> void:
 	eyes = rig.get_node("Camera")
 	eyes.set_process(false)
 	eyes.near = 0.04
-	if not rig.set_look("res://assets/character/body_m.glb", "res://assets/character/suit_dray_body_m.glb", motion.hash() % 2 == 0):
+	var who := OS.get_environment("WHO") if OS.has_environment("WHO") else "body_m"
+	var wear := OS.get_environment("WEAR") if OS.has_environment("WEAR") else "suit_dray"
+	var model := "res://assets/character/%s.glb"
+	if not rig.set_look(model % who, model % (wear + "_" + who), motion.hash() % 2 == 0):
 		get_tree().quit(1)
 		return
 	if m[4].call(0.0)[3] == CLIMB:
