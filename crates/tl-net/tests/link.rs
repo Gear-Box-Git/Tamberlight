@@ -336,3 +336,69 @@ fn speech_goes_only_to_those_who_may_hear_it() {
     assert!((1..=150).contains(&got), "{got} frames of 300 got through");
     assert!(server.poll().is_none());
 }
+
+/// Passes packets on, but until `deaf` is over loses what the client says after shaking hands.
+fn deaf_line(server: std::net::SocketAddr, deaf: Duration) -> std::net::SocketAddr {
+    let (near, far) = [(); 2].map(|_| std::net::UdpSocket::bind("127.0.0.1:0").unwrap()).into();
+    far.connect(server).unwrap();
+    let addr = near.local_addr().unwrap();
+    let client = std::sync::Arc::new(std::sync::Mutex::new(addr));
+    let (near2, far2, client2) = (near.try_clone().unwrap(), far.try_clone().unwrap(), client.clone());
+    std::thread::spawn(move || {
+        let (start, mut b) = (Instant::now(), [0; 2048]);
+        while let Ok((n, from)) = near.recv_from(&mut b) {
+            *client.lock().unwrap() = from;
+            // The packets of a handshake start with this bit, and no others.
+            if b[0] & 0x80 != 0 || start.elapsed() > deaf {
+                let _ = far.send(&b[..n]);
+            }
+        }
+    });
+    std::thread::spawn(move || {
+        let mut b = [0; 2048];
+        while let Ok(n) = far2.recv(&mut b) {
+            let to = *client2.lock().unwrap();
+            let _ = near2.send_to(&b[..n], to);
+        }
+    });
+    addr
+}
+
+#[test]
+fn a_greeting_that_does_not_get_through_is_tried_again() {
+    let server = server();
+    let line = deaf_line(server.local_addr().unwrap(), Duration::from_secs(6));
+    let mut client = Client::connect(ConnectOptions { first_try: Duration::from_secs(18), ..options(line) }).unwrap();
+    join(&server);
+    assert!(matches!(next(&mut client, "connected"), ClientEvent::Connected { .. }));
+}
+
+#[test]
+fn whoever_cannot_keep_up_comes_back_and_still_gets_the_answer() {
+    let server = server();
+    let mut client = Client::connect(options(server.local_addr().unwrap())).unwrap();
+    let account = join(&server);
+    assert!(matches!(next(&mut client, "connected"), ClientEvent::Connected { .. }));
+    let seq = client.request(Action::LeaveSeat).unwrap();
+    let id = until("request", || match server.poll() {
+        Some(ServerEvent::Request { id, .. }) => Some(id),
+        _ => None,
+    });
+    // More at once than may wait to be sent.
+    let many = ToClient::Welcome { you: EntityId(7), tick: Tick(100), previews: vec!["x".repeat(500); 4] };
+    (0..30_000).for_each(|_| server.send(account, many.clone()));
+    server.reply(account, id, Ok(()));
+    let (mut lost, mut answers) = (0, 0);
+    until("the answer after coming back", || {
+        if let Some(ServerEvent::Join { account, conn, .. }) = server.poll() {
+            server.accept(account, conn, Tick(100));
+        }
+        match client.poll() {
+            Some(ClientEvent::Lost) => lost += 1,
+            Some(ClientEvent::Message(ToClient::Reply { seq: s, .. })) if s == seq => answers += 1,
+            Some(ClientEvent::Ended(why)) => panic!("{why:?}"),
+            _ => {}
+        }
+        (lost > 0 && answers == 1).then_some(())
+    });
+}
