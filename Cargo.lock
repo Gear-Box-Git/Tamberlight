@@ -1466,6 +1466,7 @@ dependencies = [
  "tl-match",
  "tl-net",
  "tl-sim",
+ "tl-social",
  "tl-store",
  "tl-systems",
  "tl-world",
@@ -1495,6 +1496,7 @@ dependencies = [
  "serde_json",
  "tl-core",
  "tl-ledger",
+ "tl-match",
 ]
 
 [[package]]

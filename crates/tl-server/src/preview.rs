@@ -17,10 +17,12 @@ pub enum Preview {
     Craft,
     /// Bases of players' own, and workshops with them.
     Bases,
+    /// Friends, parties and companies.
+    Social,
 }
 
 impl Preview {
-    pub const ALL: [Self; 7] = [Self::Trade, Self::Combat, Self::Fight, Self::Outposts, Self::Wick, Self::Craft, Self::Bases];
+    pub const ALL: [Self; 8] = [Self::Trade, Self::Combat, Self::Fight, Self::Outposts, Self::Wick, Self::Craft, Self::Bases, Self::Social];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -31,6 +33,7 @@ impl Preview {
             Self::Wick => "wick",
             Self::Craft => "craft",
             Self::Bases => "bases",
+            Self::Social => "social",
         }
     }
 

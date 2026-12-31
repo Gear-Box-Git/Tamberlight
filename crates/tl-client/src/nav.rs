@@ -85,7 +85,7 @@ impl Nav {
 }
 
 /// Its name, and its id on the map.
-fn where_is(view: &View, at: Pose) -> (String, String) {
+pub fn where_is(view: &View, at: Pose) -> (String, String) {
     let frame = view.outside(at, 0).map(|p| p.frame);
     let id = match frame {
         Some(FrameId::Body(body::CORRIN_RIM)) => Some(body::CORRIN),

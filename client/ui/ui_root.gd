@@ -22,6 +22,7 @@ const SCREENS := {
 	"base": preload("res://bases/base_screen.gd"),
 	"base_stores": preload("res://bases/stores_screen.gd"),
 	"bases": preload("res://bases/homes_screen.gd"),
+	"people": preload("res://ui/screens/people_screen.gd"),
 	"wrist": preload("res://ui/wrist/wrist_flat.gd"),
 	"systems": preload("res://combat/systems_screen.gd"),
 }
@@ -217,6 +218,9 @@ func use_slate(s: UiWristSlate) -> void:
 	slate = s
 	if s != null:
 		s.apps.course_chosen.connect(_set_course)
+		s.apps.go.connect(func(to: String) -> void:
+			s.close()
+			open(to))
 		s.folded.connect(_settle)
 
 

@@ -4,7 +4,7 @@ extends RefCounted
 ## with the real game, the demo and the tests. A missing fact stays null or empty and the
 ## screens leave it out: never show a made-up number.
 
-signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "context", "party", "connected", "retrying"
+signal changed(part: String) ## "jobs", "money", "crew", "places", "deals", "making", "social", "context", "party", "connected", "retrying"
 signal said(line: Dictionary) ## {"who", "text", "channel", "kind": "speech|chat|sound|system"}
 signal notice(text: String, tone: String)
 
@@ -78,6 +78,9 @@ var here := "" ## place id
 var deals := {}
 ## Workshops and bases, as client/bases/making.gd keeps it: "open" once the server has them switched on.
 var making := {}
+## Friends, party and company, as crates/tl-client/src/social.rs makes it: "open" once the server has them
+## switched on, the fields of `Circle` in crates/tl-core/src/social.rs, and "roster" once asked for.
+var social := {}
 var raiders: Array = [] ## [[from id, to id]]
 
 
@@ -103,5 +106,6 @@ func take(from: Dictionary) -> void:
 			"terminal": changed.emit("terminal")
 			"deals": changed.emit("deals")
 			"making": changed.emit("making")
+			"social": changed.emit("social")
 			"connected": changed.emit("connected")
 			"retrying": changed.emit("retrying")

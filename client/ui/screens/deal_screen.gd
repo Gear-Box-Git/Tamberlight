@@ -1,9 +1,13 @@
 class_name UiDealScreen
 extends UiScreen
-## What the shop, contract and trade screens share: three columns, and asking the server for one
+## What the shop, contract, trade and people screens share: three columns, and asking the server for one
 ## thing at a time. The server owns every price and every crate; these only show and ask.
 
 const WAIT_S := 8.0
+
+## The request this screen sends, and the part of `UiState` that answers.
+var verb := "Deal"
+var part_shown := "deals"
 
 var waiting := false
 var answer := "" ## why the last request failed
@@ -155,7 +159,7 @@ func ask(what: Variant) -> void:
 	waiting = true
 	_waited = 0.0
 	answer = ""
-	link.request({"type": "Deal", "value": what})
+	link.request({"type": verb, "value": what})
 	refresh()
 
 
@@ -165,7 +169,7 @@ func explain(words: String) -> String:
 
 
 func _on_changed(part: String) -> void:
-	if part == "deals":
+	if part == part_shown:
 		waiting = false
 		refresh()
 	elif part == "money":

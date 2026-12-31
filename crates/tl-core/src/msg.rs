@@ -1,6 +1,6 @@
 //! What crosses the network. The client only asks; the server decides.
 
-use crate::{deal::{DealAsk, DealNews}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, EntityId, ItemId, Pose, Tick, Velocity};
+use crate::{deal::{DealAsk, DealNews}, make::{MakeAsk, MakeNews, ModuleLook}, person::{PersonOwn, PersonVisible, ToolHead}, ship::{PilotInput, ShipOwn, ShipVisible}, social::{SocialAsk, SocialNews}, EntityId, ItemId, Pose, Tick, Velocity};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
@@ -91,6 +91,8 @@ pub enum Action {
     Combat(Vec<u8>),
     /// Workshops and bases.
     Make(MakeAsk),
+    /// Friends, parties and companies.
+    Social(SocialAsk),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -234,6 +236,7 @@ pub enum GameEvent {
     BaseChanged { id: EntityId, modules: Vec<ModuleLook> },
     /// A seam of ore in the wall of a built place: `point` is its name there.
     Seam { target: EntityId, point: String, state: SeamState },
+    Social(SocialNews),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

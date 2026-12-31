@@ -1,11 +1,12 @@
 //! Mentors fly in the spare seat and show new players round. They earn looks and nothing else, and
-//! cannot take anything from their student. Also who has blocked whom.
+//! cannot take anything from their student.
 
 use crate::{Change, Ctx, Notice, Social, SocialError};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use tl_core::{msg::Refusal, AccountId};
 use tl_ledger::{Ledger, Outcome, Storage};
+use tl_match::Contacts;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lesson {
@@ -32,9 +33,19 @@ pub struct Taught {
 }
 
 /// What this crate remembers of one player.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Person {
+    /// As last seen, to show while they are away.
+    pub name: String,
+    /// Always both ways round.
+    pub friends: BTreeSet<AccountId>,
+    /// Who would like to be their friend.
+    pub asked_by: BTreeSet<AccountId>,
     pub blocked: BTreeSet<AccountId>,
+    pub met: Contacts,
+    /// Their party may fly their ships.
+    pub lends: bool,
     /// As a student: waiting for a mentor.
     pub asking: bool,
     pub lesson: Option<Lesson>,
@@ -56,28 +67,8 @@ impl Social {
     pub fn person(&self, who: AccountId) -> Option<&Person> {
         self.people.get(&who)
     }
-    fn person_in<'c>(&self, c: &'c mut Change, who: AccountId) -> &'c mut Person {
+    pub(crate) fn person_in<'c>(&self, c: &'c mut Change, who: AccountId) -> &'c mut Person {
         c.people.entry(who).or_default().get_or_insert_with(|| self.people.get(&who).cloned().unwrap_or_default())
-    }
-
-    /// True if either has blocked the other.
-    pub fn blocked(&self, a: AccountId, b: AccountId) -> bool {
-        let has = |x, y| self.people.get(&x).is_some_and(|p| p.blocked.contains(&y));
-        has(a, b) || has(b, a)
-    }
-    pub fn block<S: Storage>(&mut self, l: &mut Ledger<S>, ctx: Ctx, by: AccountId, who: AccountId, yes: bool) -> Result<Outcome, SocialError> {
-        self.act(l, ctx.tx, |s, _, c| {
-            if by == who {
-                return Err(Refusal::Invalid);
-            }
-            let p = s.person_in(c, by);
-            if yes {
-                p.blocked.insert(who);
-            } else {
-                p.blocked.remove(&who);
-            }
-            Ok(())
-        })
     }
 
     /// Students waiting for a mentor.

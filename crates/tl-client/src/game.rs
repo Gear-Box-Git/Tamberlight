@@ -6,6 +6,7 @@ use crate::link::{Hosted, HostedOptions, Incoming, Link, Net};
 use crate::nav::Nav;
 use crate::people::{vec, People};
 use crate::pilot::Pilot;
+use crate::social::Friends;
 use crate::variant::{from_dict, to_dict};
 use crate::view::View;
 use crate::walker::{Nearby, Walker};
@@ -19,6 +20,7 @@ use std::path::{Path, PathBuf};
 use tl_core::msg::{Action, Control, EntityState, FootInput, GameEvent, InputFrame, Snapshot, ToClient};
 use tl_core::person::{PersonOwn, Stance};
 use tl_core::ship::{PilotInput, ShipOwn};
+use tl_core::social::{Marked, SocialAsk, SocialNews};
 use tl_core::{EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_foot::PersonRig;
 use tl_jobs::marks::By;
@@ -55,6 +57,9 @@ pub struct Game {
     walking: Option<Walker>,
     jobs: Jobs,
     deals: Deals,
+    friends: Friends,
+    /// `Friends::shown`, made once for each change.
+    friends_shown: VarDictionary,
     /// `Deals::shown`, made once for each change because it is read every frame.
     deals_shown: VarDictionary,
     nav: Nav,
@@ -246,6 +251,15 @@ impl Game {
         to_dict(&self.flying.as_ref().map_or_else(|| json!({}), |p| p.trips(Tick((self.view.now() / TICK_DT) as u64))))
     }
 
+    /// Marks for the party where the player is now. Answers like `request`.
+    #[func]
+    fn mark_here(&mut self, label: GString) -> i64 {
+        let at = self.you.and_then(|y| self.view.pose(y)).and_then(|p| self.view.outside(p, 0));
+        let Some(at) = at else { return -1 };
+        let ask = SocialAsk::Mark(Some(Marked { at, label: label.to_string() }));
+        self.link.as_mut().and_then(|l| l.request(Action::Social(ask))).map_or(-1, i64::from)
+    }
+
     /// Any `PilotInput` fields. Fields left out keep their value.
     #[func]
     fn set_pilot(&mut self, input: VarDictionary) {
@@ -403,8 +417,10 @@ impl Game {
         self.combat.show(&self.view, me.id, &mut v);
         self.jobs.show(&mut v);
         self.show_marks(seat.unwrap_or(me.id), &mut v);
+        self.friends.show(&self.view, me.id, &mut v);
         let mut state = to_dict(&v);
         state.set("deals", &self.deals_shown);
+        state.set("social", &self.friends_shown);
         state
     }
 }
@@ -441,6 +457,8 @@ impl Game {
         self.jobs.clear();
         self.deals.clear();
         self.deals_shown = VarDictionary::new();
+        self.friends = Friends::default();
+        self.friends_shown = VarDictionary::new();
         self.nav = Nav::default();
         self.combat = Combat::default();
         self.buildings = Buildings::default();
@@ -505,6 +523,13 @@ impl Game {
                 self.deals_shown = to_dict(self.deals.shown());
                 if let Some(now) = now {
                     self.signals().event().emit(&to_dict(&now));
+                }
+            }
+            ToClient::Event(GameEvent::Social(news)) => {
+                self.friends.hear(&news);
+                self.friends_shown = to_dict(&self.friends.shown());
+                if let SocialNews::Asked { .. } | SocialNews::CompanyChanged = news {
+                    self.signals().event().emit(&to_dict(&wire::to_script(&news)));
                 }
             }
             ToClient::Event(e) => {

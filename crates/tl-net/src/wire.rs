@@ -9,6 +9,7 @@ use tl_core::{
     person::PersonVisible,
     person::PersonOwn,
     ship::{FlightMode, ShipOwn, ShipVisible},
+    social::{Right, SocialAsk, Whom},
     EntityId, FrameId, Pose, Tick, Velocity,
 };
 
@@ -284,8 +285,10 @@ pub(crate) const MAX_NAME: usize = 32;
 pub(crate) const MAX_POINT: usize = 64;
 pub(crate) const MAX_SAY: usize = 400;
 pub(crate) const MAX_COMBAT: usize = 128;
-/// Crates in one request.
+/// Crates or people in one request.
 pub(crate) const MAX_ITEMS: usize = 64;
+/// Short words people make up, in bytes.
+pub(crate) const MAX_LABEL: usize = 128;
 
 /// Trims a player's name to something safe to print, or refuses it.
 pub(crate) fn clean_name(name: &str) -> Option<String> {
@@ -300,6 +303,7 @@ pub(crate) fn sizes_ok(action: &Action) -> bool {
         Action::Say { text, .. } => !text.trim().is_empty() && text.len() <= MAX_SAY,
         Action::Combat(bytes) => bytes.len() <= MAX_COMBAT,
         Action::Deal(ask) => deal_ok(ask),
+        Action::Social(ask) => social_ok(ask),
         Action::Make(ask) => make_ok(ask),
         _ => true,
     }
@@ -330,6 +334,19 @@ fn deal_ok(ask: &DealAsk) -> bool {
     }
 }
 
+/// The rules check what names and numbers mean; this only keeps what is stored and searched small.
+fn social_ok(ask: &SocialAsk) -> bool {
+    let whom = |w: &Whom| !matches!(w, Whom::Named(n) if n.len() > MAX_NAME);
+    match ask {
+        SocialAsk::Befriend(w) | SocialAsk::Block { who: w, .. } | SocialAsk::Invite(w) | SocialAsk::Link(w) | SocialAsk::Recruit(w) => whom(w),
+        SocialAsk::Split(parts) => parts.len() <= MAX_ITEMS,
+        SocialAsk::Mark(Some(m)) => m.label.len() <= MAX_LABEL && m.at.pos.is_finite() && m.at.rot.is_finite(),
+        SocialAsk::Found { name, tag } => name.len() <= MAX_LABEL && tag.len() <= MAX_LABEL,
+        SocialAsk::EditRank { to, .. } => to.name.len() <= MAX_LABEL && to.may.len() <= Right::ALL.len(),
+        _ => true,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -348,6 +365,29 @@ mod tests {
             ship: Some(ShipVisible { throttle: 0.5, gear: 1.0, flaps: [-0.4, 0.4], skin_temp: 1400.0, ..Default::default() }),
             person: None,
         }
+    }
+
+    #[test]
+    fn oversized_social_asks_are_refused() {
+        use tl_core::social::{Marked, RankCard, Who};
+        let long = |n: usize| "x".repeat(n);
+        let at = |x: f64| Pose { frame: FrameId::System, pos: DVec3::splat(x), rot: DQuat::IDENTITY };
+        let both = |fits: SocialAsk, not: SocialAsk| {
+            assert!(sizes_ok(&Action::Social(fits.clone())), "{fits:?}");
+            assert!(!sizes_ok(&Action::Social(not.clone())), "{not:?}");
+        };
+        let by_name = |n: usize| Whom::Named(long(n));
+        both(SocialAsk::Befriend(by_name(MAX_NAME)), SocialAsk::Befriend(by_name(MAX_NAME + 1)));
+        both(SocialAsk::Recruit(by_name(MAX_NAME)), SocialAsk::Recruit(by_name(MAX_NAME + 1)));
+        both(SocialAsk::Block { who: by_name(1), yes: true }, SocialAsk::Block { who: by_name(MAX_NAME + 1), yes: true });
+        both(SocialAsk::Split(vec![(Who(1), 1); MAX_ITEMS]), SocialAsk::Split(vec![(Who(1), 1); MAX_ITEMS + 1]));
+        let mark = |n: usize, x: f64| SocialAsk::Mark(Some(Marked { at: at(x), label: long(n) }));
+        both(mark(MAX_LABEL, 1.0), mark(MAX_LABEL + 1, 1.0));
+        both(mark(0, 1.0), mark(0, f64::NAN));
+        both(SocialAsk::Found { name: long(3), tag: long(3) }, SocialAsk::Found { name: long(3), tag: long(MAX_LABEL + 1) });
+        let rank = |n: usize, rights: usize| SocialAsk::EditRank { rank: None, to: RankCard { name: long(n), may: vec![Right::Use; rights], daily: 0 } };
+        both(rank(3, Right::ALL.len()), rank(3, Right::ALL.len() + 1));
+        both(rank(3, 0), rank(MAX_LABEL + 1, 0));
     }
 
     #[test]
