@@ -227,13 +227,6 @@ fn weave(t: Tick) -> PilotInput {
     PilotInput { throttle: 0.5 + 0.5 * x.sin(), rotate: glam::DVec3::new(0.3 * x.cos(), 0.5 * (x * 0.7).sin(), 0.0), ..Default::default() }
 }
 
-fn run(players: &mut [Player], secs: f64, mut each: impl FnMut(f64, &mut [Player])) {
-    run_until(players, |t, players| {
-        each(t, players);
-        t >= secs
-    });
-}
-
 /// One unbroken run: the players' clocks lose time between runs.
 fn run_until(players: &mut [Player], mut done: impl FnMut(f64, &mut [Player]) -> bool) {
     let start = Instant::now();
@@ -315,27 +308,37 @@ fn killing_the_server_loses_nothing() {
     let mut players = [player];
     let mut kills = 0;
     let mut asked = 0.0;
-    // Far enough apart to get back in: a new server works out its caves first, over a second here.
-    run(&mut players, 30.0, |t, players| {
-        if kills < 5 && t > 4.5 * (kills + 1) as f64 {
+    // When the last server was up, and when the player was back in it.
+    let (mut up, mut back) = (0.0, None);
+    run_until(&mut players, |t, players| {
+        let p = &mut players[0];
+        if p.joins > kills && back.is_none() {
+            back = Some(t);
+            println!("in after {:.1} s", t - up);
+        }
+        // Six seconds of silence would do it too, so the new server must have said that it is new.
+        assert!(back.is_some() || t - up < 6.0, "not back in 6 s after kill {kills}");
+        let Some(since) = back.map(|b| t - b) else { return false };
+        if kills < 5 && since > 2.0 {
             kills += 1;
             server.take().unwrap().kill();
             server = Some(Program::start(&folder.0, addr.port()));
+            // Starting it held this loop up, so the next step counts from there.
+            (up, back) = (t + 2.0, None);
+            return false;
         }
         // Quiet at the end, so that the last balance told is the last there is.
-        if t > asked + 0.25 && t < 26.0 {
+        if t > asked + 0.25 && (kills < 5 || since < 2.0) {
             asked = t;
-            let p = &mut players[0];
             let job = p.active.pop().map(|job| Action::AbandonJob { job });
             if let Some(action) = job.or_else(|| p.offers.pop().map(|offer| Action::AcceptJob { offer })) {
                 p.client.request(action);
             }
             p.client.request(Action::ListJobs);
         }
+        kills == 5 && since > 6.0
     });
-    println!("joined {} times, {} requests worked", players[0].joins, players[0].done);
-    // Six seconds of silence would mean missing most of these: the new server must say so.
-    assert!(players[0].joins >= 5, "joined {} times", players[0].joins);
+    assert_eq!(players[0].joins, 6);
     assert!(players[0].clock.is_some(), "back in at the end");
     assert!(players[0].done > 20, "only {} requests worked", players[0].done);
     let (balance, done) = (players[0].balance.expect("told the balance"), players[0].done);
