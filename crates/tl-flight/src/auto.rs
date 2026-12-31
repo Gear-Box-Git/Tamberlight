@@ -18,6 +18,8 @@ use tl_core::{
 const HOVER_RANGE: f64 = 2500.0;
 /// Lowest height of the line where hovering starts, metres above the pad.
 const GATE_HEIGHT: f64 = 150.0;
+/// Room to keep above land on the way to a pad, metres.
+const LAND_ROOM: f64 = 130.0;
 /// Dead-engine circles round the pad: radius, and the height at which to turn in. Metres.
 const CIRCLE: f64 = 4000.0;
 const CIRCLE_EXIT: f64 = 1300.0;
@@ -260,6 +262,16 @@ pub fn land(state: &ShipState, env: &Env, spec: &ShipSpec, held: &PilotInput) ->
     Some(out)
 }
 
+/// Least climb, m/s, that keeps the ship above the land outside the part a pad's clearance covers.
+/// Reads only the ground below and its slope, so it helps on hills but cannot see a cliff coming.
+fn over_land(state: &ShipState, env: &Env, b: &Bearing) -> f64 {
+    let Some(g) = env.ground.filter(|_| b.range > HOVER_RANGE) else { return f64::NEG_INFINITY };
+    let level = (state.vel.linear - env.rest).reject_from_normalized(b.up);
+    let rise = -level.dot(g.normal) / g.normal.dot(b.up).max(0.2);
+    // Uphill, aim higher the faster it comes up.
+    (LAND_ROOM + rise.max(0.0) * 4.0 - g.height) * 0.3 + rise
+}
+
 /// Stick to yaw the nose towards a level direction while upright.
 fn yaw_to(state: &ShipState, spec: &ShipSpec, up: DVec3, towards: DVec3) -> f64 {
     let nose = state.pose.forward().reject_from_normalized(up).normalize_or(towards);
@@ -281,6 +293,7 @@ fn carry(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b: 
     // Never drop faster than can be stopped above the line's lowest point.
     let safe = (2.0 * 3.0 * (b.height - pad.clearance.max(GATE_HEIGHT) * 0.6).max(0.0)).sqrt();
     let climb = (-over * 0.04).clamp(-250.0_f64.min(safe), 60.0);
+    let climb = climb.max(over_land(state, env, b).min(60.0));
     out.translate.y = (climb / climb_range(false, env)).clamp(-1.0, 1.0);
     let ask = (want - forward) * 0.4;
     let mass = state.mass(spec);
@@ -333,6 +346,7 @@ fn cruise(
     let climb = ((want_height - b.height) / ahead.max(500.0)).atan().clamp(-0.45, 0.25);
     // Up high, come down no faster than the thin air can slow the ship.
     let climb = climb.max(-(b.height * 0.006).clamp(60.0, 250.0) / speed);
+    let climb = climb.max((over_land(state, env, b) / speed).clamp(-1.0, 0.45));
     // Low down, a wide ship must not dip a wingtip into the ground.
     let room = env.ground.map_or(f64::INFINITY, |g| g.height - 25.0) / (spec.size.z * 0.5);
     let bank = bank_to(vel, b.up, b.towards, env.gravity.length(), room.clamp(0.05, 1.0).asin().min(0.8));
@@ -385,6 +399,7 @@ fn settle(state: &ShipState, env: &Env, spec: &ShipSpec, pad: &LandingTarget, b:
     } else {
         -((-gap * 0.2).min((1.5 * -gap).sqrt()).min(200.0))
     } - if last { 0.9 } else { 0.0 };
+    let climb = climb.max(over_land(state, env, b).min(60.0));
 
     let inv = state.pose.rot.inverse();
     if ease < HOVER_SPEED && vel.reject_from_normalized(b.up).length() < HOVER_SPEED * 1.2 && height < 1500.0 {

@@ -5,8 +5,8 @@ Keep every file in this folder together. There is nothing to install.
 
 Windows may say it doesn't know this program, because the build isn't signed.
 Choose "More info", then "Run anyway".
-If Windows asks about network access for tamberlight-server, you can say no:
-playing alone stays on this computer.
+If Windows asks about network access for tamberlight-server, say yes only if you
+want friends to join your game. Playing alone stays on this computer.
 
 What works: choose Single player on the title screen and fly the Tern near Corrin Ring.
 You start in the pilot's seat, in a hangar. You can get up, walk about, and sit
@@ -25,6 +25,10 @@ back down.
   T                 call the tower, to have the hangar door opened
   F                 leave the seat
   Escape            menu, with settings
+
+To play with friends: one of you chooses Multiplayer, then Host a game. The menu
+(Escape) then shows the address the others type in. Everyone needs this same
+version.
 
 On foot:
   W A S D, mouse    walk, look

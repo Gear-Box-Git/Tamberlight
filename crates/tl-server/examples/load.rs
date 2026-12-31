@@ -1,0 +1,287 @@
+//! How long a tick takes, and how much each player is sent, with many players.
+//!
+//! `cargo run --release -p tl-server --example load -- game battle 500 [seconds]`
+//!
+//! `game` runs the world alone in this process. `net` starts the real server program and connects
+//! that many real clients to it on this computer, so both share its processors.
+//! `TL_SERVER` names another build of the server to compare with.
+//! `save` times saves to disk, which happen every ten seconds.
+//! Scenes: `battle` is everyone's ship within 5 km, `hall` everyone on foot on one pad at Vantry,
+//! `spread` groups of ten far apart, `join` just as they arrive.
+
+use glam::{DQuat, DVec3};
+use rand::{rngs::StdRng, Rng, SeedableRng};
+use std::{
+    collections::HashMap,
+    io::{BufRead, BufReader},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    time::{Duration, Instant},
+};
+use tl_core::{msg::*, ship::PilotInput, AccountId, FrameId, Pose, Tick, SNAPSHOT_HZ, TICK_HZ};
+use tl_flight::ShipSpec;
+use tl_jobs::Content;
+use tl_ledger::{MemoryStorage, Storage};
+use tl_net::{Client, ClientEvent, ConnectOptions, Identity, InputClock};
+use tl_server::game::Game;
+use tl_world::body;
+
+fn data() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")
+}
+
+fn open<S: Storage>(store: S) -> Game<S> {
+    let ships = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
+    Game::open(store, Content::load(&data()).unwrap(), ships, 1_000).unwrap()
+}
+
+fn in_ball(rng: &mut StdRng, radius: f64) -> DVec3 {
+    loop {
+        let v = DVec3::new(rng.random_range(-1.0..1.0), rng.random_range(-1.0..1.0), rng.random_range(-1.0..1.0));
+        if v.length_squared() < 1.0 {
+            return v * radius;
+        }
+    }
+}
+
+fn arrange<S: Storage>(game: &mut Game<S>, scene: &str, who: &[AccountId]) {
+    let mut rng = StdRng::seed_from_u64(7);
+    let corrin = FrameId::Body(body::CORRIN);
+    let mut group = DVec3::ZERO;
+    for (i, a) in who.iter().enumerate() {
+        let item = game.jobs().player(*a).unwrap().first_ship;
+        let pos = match scene {
+            "battle" => DVec3::new(0.0, 0.0, -20_000.0) + in_ball(&mut rng, 5_000.0),
+            "spread" => {
+                if i % 10 == 0 {
+                    group = in_ball(&mut rng, 5.0e6);
+                }
+                group + in_ball(&mut rng, 1_000.0)
+            }
+            "hall" => {
+                // Standing in rows on pad 1 at Vantry, until there is a hall this big.
+                let hub = tl_sim::scene().iter().find(|b| b.name == "vantry").unwrap();
+                let (x, z) = (i % 10, i / 10);
+                let pos = DVec3::new(x as f64 * 1.5 - 7.0, 0.05, z as f64 * 1.5 - 7.0);
+                game.move_person(*a, hub.out(pos, DQuat::IDENTITY));
+                continue;
+            }
+            _ => continue,
+        };
+        let turn = DQuat::from_euler(glam::EulerRot::YXZ, rng.random_range(-3.0..3.0), rng.random_range(-1.0..1.0), 0.0);
+        game.ship_mut(item).unwrap().pose = Pose { frame: corrin, pos, rot: turn };
+    }
+}
+
+fn control(scene: &str, i: usize, tick: Tick) -> Control {
+    let t = tick.0 as f64 / 30.0 + i as f64;
+    if scene == "hall" {
+        let yaw = (t * 0.3).sin() * 3.0;
+        return Control::Foot(FootInput { move_dir: DVec3::NEG_Z, yaw, ..Default::default() });
+    }
+    let rotate = DVec3::new((t * 0.7).sin(), (t * 0.4).cos(), 0.0) * 0.5;
+    let throttle = if (t * 0.2).sin() > 0.0 { 0.4 } else { 0.0 };
+    Control::Pilot(PilotInput { throttle, rotate, ..Default::default() })
+}
+
+fn show(what: &str, mut ms: Vec<f64>) {
+    if ms.is_empty() {
+        return;
+    }
+    ms.sort_by(f64::total_cmp);
+    let at = |q: f64| ms[((ms.len() - 1) as f64 * q) as usize];
+    println!("  {what:<10} mean {:8.2} ms   middle {:8.2}   99% {:8.2}   worst {:8.2}", ms.iter().sum::<f64>() / ms.len() as f64, at(0.5), at(0.99), at(1.0));
+}
+
+fn alone(scene: &str, players: usize, seconds: f64) {
+    let mut game = open(MemoryStorage::new());
+    let who: Vec<_> = (0..players).map(|i| AccountId(1000 + i as u128)).collect();
+    let start = Instant::now();
+    for a in &who {
+        game.join(*a, "Someone").unwrap();
+    }
+    println!("  joining    {:.2} ms each", start.elapsed().as_secs_f64() * 1000.0 / players as f64);
+    arrange(&mut game, scene, &who);
+    let index: HashMap<_, _> = who.iter().enumerate().map(|(i, a)| (*a, i)).collect();
+    // Everyone comes into view first; that is a one-off.
+    for _ in 0..6 {
+        game.step(|a, t| control(scene, index[&a], t));
+    }
+    game.take_out();
+    let (mut steps, mut snaps, mut whole) = (vec![], vec![], vec![]);
+    let (mut bytes, mut packets, mut seen, mut events) = (0, 0, 0, 0);
+    let begin = Instant::now();
+    while begin.elapsed().as_secs_f64() < seconds || steps.len() < 30 {
+        let t0 = Instant::now();
+        game.step(|a, t| control(scene, index[&a], t));
+        events += game.take_out().len();
+        let step = t0.elapsed();
+        steps.push(step.as_secs_f64() * 1000.0);
+        let mut snap_time = Duration::ZERO;
+        if game.tick().0.is_multiple_of(u64::from(TICK_HZ / SNAPSHOT_HZ)) {
+            let t = Instant::now();
+            let packed = game.sight().encode();
+            for a in &who {
+                let (head, own) = game.own_view(*a).unwrap();
+                let things: Vec<_> = game.picked(*a).into_iter().filter_map(|i| packed[i].as_ref()).collect();
+                let own = own.map(|o| o.to_bytes());
+                let (n, size) = tl_net::packed_size(&head, &things, own.as_deref(), 1_150);
+                seen += things.len();
+                packets += n;
+                bytes += size;
+            }
+            snap_time = t.elapsed();
+            snaps.push(snap_time.as_secs_f64() * 1000.0);
+        }
+        whole.push((step + snap_time).as_secs_f64() * 1000.0);
+    }
+    let ticks = steps.len() as f64;
+    let sent = snaps.len() as f64 * players as f64;
+    show("step", steps);
+    show("snapshots", snaps);
+    show("whole tick", whole);
+    println!("  each player: {:.0} things and {:.1} packets a snapshot, {:.0} kbit/s, {:.1} messages/s", seen as f64 / sent, packets as f64 / sent, bytes as f64 / sent * f64::from(SNAPSHOT_HZ) * 8.0 / 1000.0, events as f64 / ticks / players as f64 * 30.0);
+}
+
+/// How long a save holds up the world, on this computer's disk.
+fn saving(scene: &str, players: usize) {
+    let folder = std::env::temp_dir().join(format!("tl-load-{:016x}", rand::random::<u64>()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut game = open(tl_store::SqliteStore::open(folder.join("world.tlsave")).unwrap());
+    let who: Vec<_> = (0..players).map(|i| AccountId(1000 + i as u128)).collect();
+    for a in &who {
+        game.join(*a, "Someone").unwrap();
+    }
+    arrange(&mut game, scene, &who);
+    let saves = (0..30).map(|_| {
+        game.step(|_, t| control(scene, 0, t));
+        let t = Instant::now();
+        game.save();
+        t.elapsed().as_secs_f64() * 1000.0
+    });
+    show("save", saves.collect());
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+fn cpu_seconds(pid: u32) -> f64 {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+    let f: Vec<&str> = stat.rsplit(") ").next().unwrap_or("").split(' ').collect();
+    let n = |i: usize| f.get(i).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+    (n(11) + n(12)) / 100.0
+}
+
+fn online(scene: &str, players: usize, seconds: f64) {
+    let folder = std::env::temp_dir().join(format!("tl-load-{:016x}", rand::random::<u64>()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let ids: Vec<_> = (0..players).map(|_| Identity::generate().unwrap()).collect();
+    {
+        let mut game = open(tl_store::SqliteStore::open(folder.join("world.tlsave")).unwrap());
+        let who: Vec<_> = ids.iter().map(|i| i.account()).collect();
+        for a in &who {
+            game.join(*a, "Someone").unwrap();
+        }
+        arrange(&mut game, scene, &who);
+        game.save();
+    }
+    let beside = || std::env::current_exe().unwrap().parent().unwrap().parent().unwrap().join("tamberlight-server");
+    let program = std::env::var_os("TL_SERVER").map_or_else(beside, PathBuf::from);
+    let mut server = Command::new(program)
+        .args(["--port", "0", "--bind", "127.0.0.1", "--with-parent", "--players", &players.to_string(), "--save"])
+        .arg(&folder)
+        .arg("--data")
+        .arg(data())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("build tamberlight-server with the same profile first");
+    let mut line = String::new();
+    let mut said = BufReader::new(server.stdout.take().unwrap());
+    said.read_line(&mut line).unwrap();
+    let port = line.strip_prefix("LISTENING port=").and_then(|l| l.split(' ').next()).unwrap().to_string();
+    let mut clients = Vec::new();
+    for id in ids {
+        clients.push((Client::connect(ConnectOptions::new(format!("127.0.0.1:{port}"), "Someone", id)).unwrap(), None::<InputClock>));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let settle = Duration::from_secs_f64(5.0 + players as f64 / 50.0);
+    let (start, mut last) = (Instant::now(), Instant::now());
+    let mut counting: Option<(Instant, f64)> = None;
+    let (mut lost, mut ended, mut things, mut first, mut newest) = (0, 0, 0u64, u64::MAX, 0);
+    let mut heard = vec![0u64; players];
+    let mut late = 0u64;
+    loop {
+        let dt = last.elapsed().as_secs_f64();
+        last = Instant::now();
+        for (i, (client, clock)) in clients.iter_mut().enumerate() {
+            while let Some(e) = client.poll() {
+                match e {
+                    ClientEvent::Connected { tick, rtt, .. } => *clock = Some(InputClock::new(tick, rtt.as_secs_f64())),
+                    ClientEvent::Lost => {
+                        lost += 1;
+                        *clock = None;
+                    }
+                    ClientEvent::Ended(r) => {
+                        ended += 1;
+                        eprintln!("ended: {r:?}");
+                    }
+                    ClientEvent::Snapshot { snap, margin, own } => {
+                        if let Some(c) = clock {
+                            c.feedback(snap.tick, margin);
+                        }
+                        if counting.is_some() {
+                            things += snap.entities.len() as u64;
+                            first = first.min(snap.tick.0);
+                            newest = newest.max(snap.tick.0);
+                            heard[i] += u64::from(own.is_some());
+                            late += u64::from(margin < 0);
+                        }
+                    }
+                    ClientEvent::Message(_) => {}
+                }
+            }
+            if let Some(c) = clock {
+                for t in c.advance(dt) {
+                    client.send_input(InputFrame { tick: t, control: control(scene, i, t) });
+                }
+            }
+        }
+        match counting {
+            None if start.elapsed() > settle => counting = Some((Instant::now(), cpu_seconds(server.id()))),
+            Some((since, cpu)) if since.elapsed().as_secs_f64() > seconds => {
+                let secs = since.elapsed().as_secs_f64();
+                let inside = clients.iter().filter(|c| c.1.is_some()).count();
+                heard.sort_unstable();
+                println!("  {inside} of {players} connected, {lost} dropped, {ended} ended");
+                println!("  server ran {:.1} ticks a second (30 wanted) using {:.2} processors", (newest - first) as f64 / secs, (cpu_seconds(server.id()) - cpu) / secs);
+                println!("  own-state snapshots a second: middle {:.1}, worst player {:.1}; {late} came with late input", heard[players / 2] as f64 / secs, heard[0] as f64 / secs);
+                println!("  {:.0} things a second each", things as f64 / secs / players as f64);
+                let ping = |c: &Client| c.stats().map_or(0.0, |s| s.rtt.as_secs_f64() * 1000.0);
+                println!("  slowest connection answers in {:.0} ms", clients.iter().map(|c| ping(&c.0)).fold(0.0, f64::max));
+                break;
+            }
+            _ => {}
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let _ = server.kill();
+    let _ = server.wait();
+    let _ = std::fs::remove_dir_all(folder);
+    // Hundreds of clients saying goodbye one by one to nobody would take minutes.
+    std::process::exit(0)
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let word = |i: usize, or: &str| args.get(i).cloned().unwrap_or(or.into());
+    let (mode, scene) = (word(0, "game"), word(1, "battle"));
+    let players = word(2, "50").parse().expect("how many players");
+    let seconds = word(3, "5").parse().expect("seconds");
+    println!("{mode} {scene} {players}");
+    if mode == "net" {
+        online(&scene, players, seconds);
+    } else if mode == "save" {
+        saving(&scene, players);
+    } else {
+        alone(&scene, players, seconds);
+    }
+}

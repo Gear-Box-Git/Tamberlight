@@ -33,7 +33,6 @@ pub struct SystemsSpec {
     pub scan_range: f64,
     /// Flares, chaff and blinders carried, each.
     pub decoys: u16,
-    pub handling: Handling,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -205,18 +204,6 @@ pub struct Tube {
     /// Where somebody has to stand to load it.
     pub room: usize,
     pub spares: u16,
-}
-
-/// Rough movement for simulated battles only. Real flight is tl-flight's.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Handling {
-    /// m/s².
-    pub push: f64,
-    /// rad/s.
-    pub turn: f64,
-    /// m/s kept to in a fight.
-    pub speed: f64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

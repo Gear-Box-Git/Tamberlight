@@ -63,7 +63,7 @@ class Place:
         self.name, self.kits = name, list(kits)
         self.inst, self.own, self.parent, self.how = {}, {}, {}, {}
         self.colliders, self.points, self.spawns, self.volumes = [], [], [], []
-        self.lights, self.probes, self.views = [], [], []
+        self.lights, self.probes, self.views, self.residents = [], [], [], []
 
     # ---- looks -----------------------------------------------------------
     def _find(self, piece):
@@ -128,6 +128,13 @@ class Place:
         self.colliders.append((np.asarray(at, float), half_size(size, at), np.asarray(rot, float), point))
         return self
 
+    def resident(self, *stops, body="m", suit=None, speed=1.25):
+        """Someone who lives or works here: drawn by client/places/residents.gd, not solid, and not on the server.
+        Each stop is (x, y, z, seconds, yaw). They walk from stop to stop and back again for ever, facing `yaw`
+        (0 is -Z, 90 is -X) while they stand. A stop of 0 seconds is only a corner. One stop means they stay put.
+        body: m, f, m2 or f2 (the 2s are older). suit: a tint for the pressure suit, or None for the plain dark one."""
+        self.residents.append({"stops": [[round(float(v), 3) for v in s] for s in stops], "body": body, "suit": suit, "speed": speed})
+
     # ---- light and pictures ----------------------------------------------
     def light(self, at, color="#FFFFFF", energy=1.0, reach=10.0, spot=None, aim=(0, -1, 0), shadow=False, far=60.0):
         """Point light, or a spot if `spot` (half angle in degrees) is given."""
@@ -171,6 +178,8 @@ class Place:
                "lights": self.lights, "probes": self.probes, "views": self.views,
                "spawns": [{"name": n, "at": _r(a), "yaw": y} for n, a, y in self.spawns],
                "colliders": [{"at": _r(c), "half": _r(h), "rot": _r(quat(r), 6), "point": p or ""} for c, h, r, p in self.colliders]}
+        if self.residents:
+            doc["residents"] = self.residents
         with open(f"{out}/{self.name}.json", "w") as f:
             json.dump(doc, f, separators=(",", ":"))
         self._ron(f"{out}/{self.name}.ron")
