@@ -4,6 +4,7 @@ import unittest
 import numpy as np
 
 import checks
+import mirrored
 import swing
 from space import Space
 
@@ -174,6 +175,14 @@ class List(unittest.TestCase):
             self.assertEqual(assets.bad(), ["test: mug"])
         finally:
             assets.LIST = keep
+
+
+class Mirrored(unittest.TestCase):
+    def test_only_the_turned_over_triangle(self):
+        right = np.array([[(0, 1), (1, 1), (0, 0)]], float)      # as every painted sheet in the ships: counted from the top, seen turned
+        self.assertEqual(mirrored.flipped([("NO STEP", (.2, .6))], right), [])
+        self.assertEqual(mirrored.flipped([("NO STEP", (.2, .6))], right[:, [0, 2, 1]]), [("NO STEP", 0)])
+        self.assertEqual(mirrored.flipped([("NO STEP", (.9, .1))], right[:, [0, 2, 1]]), [])
 
 
 if __name__ == "__main__":
