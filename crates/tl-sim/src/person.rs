@@ -115,12 +115,13 @@ fn open(space: &TestWorld, s: &FootState) -> bool {
     })
 }
 
-/// Where the soles of someone in this seat are.
+/// Height of every ship's seat points, which are at the hips, over whatever the seat stands on.
+const SEAT_HEIGHT: f64 = 0.5;
+
+/// Where the soles of someone in this seat are. Not on the room's floor: many seats stand on a step.
 pub fn seat_pose(cabin: &Cabin, name: &str, ship: EntityId) -> Option<Pose> {
-    let seat = cabin.seat(name)?;
-    let pose = seat.pose(ship);
-    let floor = cabin.room(seat.pos).map_or(pose.pos.y, |r| r.min.y);
-    Some(Pose { pos: pose.pos.with_y(floor), ..pose })
+    let pose = cabin.seat(name)?.pose(ship);
+    Some(Pose { pos: pose.pos - DVec3::Y * SEAT_HEIGHT, ..pose })
 }
 
 /// Close enough that the client's guess can stand.
@@ -193,6 +194,18 @@ impl Around<'_> {
                 return;
             }
         }
+    }
+
+    /// How fast something still beside this person moves. That is a ship nearby, or the place or moon
+    /// they are measured from: whichever they move with most, so a ship flying past drags nobody along.
+    fn still_beside(&self, s: &FootState, air: DVec3) -> Option<DVec3> {
+        let ships = self.ships.iter().filter_map(|ship| self.near_ship(ship, s));
+        let ships = ships.map(|(p, v)| v.linear + (p.rot * v.angular).cross(s.pos - p.pos));
+        let place = match s.frame {
+            FrameId::System => (air != DVec3::ZERO).then_some(air),
+            _ => Some(DVec3::ZERO),
+        };
+        ships.chain(place).min_by(|a, b| a.distance_squared(s.vel).total_cmp(&b.distance_squared(s.vel)))
     }
 
     fn near_ship(&self, ship: &Aboard, s: &FootState) -> Option<(Pose, Velocity)> {
@@ -269,6 +282,7 @@ impl Around<'_> {
                 out.solids.extend(close.map(|c| put(&c, doors.speed(&b.place, p))));
             }
         }
+        out.rest = self.still_beside(s, env.rest);
         out.solids.extend(self.crates_near(s.frame, mid, reach));
         if let Some(g) = land_under(self.world, &here, self.tick).filter(|g| g.height < reach) {
             // The land is flat enough across a stride.

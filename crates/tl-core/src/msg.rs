@@ -5,7 +5,7 @@ use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 /// Bump on any change to this file. Client and server must match.
-pub const PROTOCOL: u32 = 9;
+pub const PROTOCOL: u32 = 10;
 
 /// Sent every tick, unreliably, with the last few repeated to cover loss.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -21,7 +21,7 @@ pub enum Control {
     None,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FootInput {
     /// Local axes, length at most 1: +X right, +Y up (swim, zero-g), -Z forward.
     pub move_dir: DVec3,
@@ -31,6 +31,9 @@ pub struct FootInput {
     pub pitch: f64,
     /// Floating only, -1..=1: positive rolls left, about +Z.
     pub roll: f64,
+    /// Floating only: come to rest beside the nearest ship or station when not pushing. Off, the
+    /// person keeps drifting. On unless the player switches it off.
+    pub dampeners: bool,
     pub run: bool,
     pub crouch: bool,
     pub jump: bool,
@@ -38,6 +41,23 @@ pub struct FootInput {
     pub tool: Option<ToolHead>,
     /// Tool trigger held.
     pub trigger: bool,
+}
+
+impl Default for FootInput {
+    fn default() -> Self {
+        Self {
+            move_dir: DVec3::ZERO,
+            yaw: 0.0,
+            pitch: 0.0,
+            roll: 0.0,
+            dampeners: true,
+            run: false,
+            crouch: false,
+            jump: false,
+            tool: None,
+            trigger: false,
+        }
+    }
 }
 
 /// One-off requests. Reliable and ordered; each gets a `Reply` with the same `seq`.
