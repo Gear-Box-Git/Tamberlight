@@ -1,0 +1,20 @@
+## Runs every gear test, each in a Godot of its own because each one is a whole main loop. Import the project first.
+##   godot --headless --path client -s res://gear/tests/run.gd
+extends SceneTree
+
+
+func _initialize() -> void:
+	var failed := 0
+	var ran := 0
+	for file in DirAccess.get_files_at("res://gear/tests"):
+		if not file.ends_with("_test.gd"):
+			continue
+		ran += 1
+		var said: Array = []
+		var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "-s", "res://gear/tests/" + file], said, true)
+		print("%s\n%s" % [file, "".join(said).strip_edges()])
+		if code != 0:
+			failed += 1
+			printerr("FAIL %s ended with %d" % [file, code])
+	print("gear: %d tests, %d failed" % [ran, failed])
+	quit(1 if failed or ran < 3 else 0)
