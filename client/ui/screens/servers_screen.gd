@@ -25,7 +25,7 @@ var _recent: VBoxContainer
 
 func build() -> void:
 	var page := UiKit.vbox(18)
-	page.add_child(UiKit.label("Play with friends", "Title"))
+	page.add_child(UiKit.label("Multiplayer", "Title"))
 	var cols := UiKit.hbox(64)
 	page.add_child(cols)
 

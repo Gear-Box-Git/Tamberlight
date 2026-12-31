@@ -35,13 +35,19 @@ func back() -> bool:
 
 func _ask_leave() -> void:
 	confirm = Confirm.ask(self, "Leave this game?",
-		"You go back to the title screen. The server keeps your ship, cargo and credits, and the game carries on without you.",
+		"You go back to the title screen. " + _what_is_kept(),
 		"Leave game", func() -> void: leave_game.emit())
+
+
+func _what_is_kept() -> String:
+	if state.solo:
+		return "Your world is saved and stops until you come back."
+	return "The server keeps your ship, cargo and credits, and the game carries on without you."
 
 
 func _ask_quit() -> void:
 	confirm = Confirm.ask(self, "Quit to desktop?",
-		"Tamberlight closes. The server keeps your ship, cargo and credits, and the game carries on without you.",
+		"Tamberlight closes. " + _what_is_kept(),
 		"Quit", func() -> void: go.emit("quit"))
 
 

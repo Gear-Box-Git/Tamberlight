@@ -4,14 +4,37 @@
 use serde::{Deserialize, Serialize};
 use tl_core::{
     ship::{FlightMode, PilotInput},
-    FrameId, ItemId, Pose, Velocity,
+    FrameId, ItemId, Pose, TxId, Velocity,
 };
 use tl_flight::{ShipSpec, ShipState};
+use tl_ledger::{Batch, RecordChange, Storage};
 use tl_sim::coasting;
 
 pub const KIND_SHIP: &str = "ship_state";
 pub const KIND_WORLD: &str = "world";
 pub const KEY_TICK: &str = "tick";
+/// Present only in a single-player save.
+const KEY_SOLO: &str = "solo";
+
+/// Keeps single-player and online property apart: a save stays the kind it was begun as. One
+/// without the mark is online, unless nothing has happened in it yet.
+pub fn claim(store: &mut impl Storage, solo: bool) -> Result<(), String> {
+    let say = |e: tl_ledger::StorageError| e.to_string();
+    let world = store.records(KIND_WORLD).map_err(say)?;
+    let marked = world.iter().any(|(k, _)| k == KEY_SOLO);
+    if marked == solo {
+        return Ok(());
+    }
+    if marked {
+        return Err("This is a single-player world, so it cannot be opened for others.".into());
+    }
+    if !world.is_empty() || !store.balances().map_err(say)?.is_empty() {
+        return Err("This is an online world, so it cannot be used for single player.".into());
+    }
+    let records = vec![RecordChange::put(KIND_WORLD, KEY_SOLO, b"true".to_vec())];
+    store.commit(&Batch { tx: TxId(rand::random()), entries: Vec::new(), records }).map_err(say)?;
+    Ok(())
+}
 
 pub fn key(item: ItemId) -> String {
     format!("{:032x}", item.0)

@@ -11,6 +11,7 @@ class FakeGame:
 	var now := {}
 	func local_state() -> Dictionary: return now
 	func request(a: Dictionary) -> void: calls.append(["request", a])
+	func play_solo(n: String) -> void: calls.append(["play_solo", n])
 	func host_local(n: String) -> void: calls.append(["host_local", n])
 	func connect_to(a: String, n: String) -> void: calls.append(["connect_to", a, n])
 	func leave() -> void: calls.append(["leave"])
@@ -36,14 +37,22 @@ func _join(ui: UiRoot) -> void:
 	await frames(2)
 
 
-func test_starts_at_title_and_hosts() -> void:
+func test_starts_at_title_and_plays_alone() -> void:
 	var ui := _ui()
 	same(ui.screen_name, "title", "first screen")
 	ui.screen.play_here.emit("Sam")
-	same(ui.link.game.calls, [["host_local", "Sam"]], "asks the game to host")
+	same(ui.link.game.calls, [["play_solo", "Sam"]], "the single-player world, not the shared one")
 	await _join(ui)
 	same(ui.screen_name, "", "menus close once connected")
 	check(ui.hud.visible, "HUD shows")
+	ui.free()
+
+
+func test_hosting_is_not_single_player() -> void:
+	var ui := _ui()
+	ui.open("servers")
+	ui.screen.host.emit("Sam")
+	same(ui.link.game.calls, [["host_local", "Sam"]], "the shared world")
 	ui.free()
 
 

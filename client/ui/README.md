@@ -13,7 +13,7 @@ Boot adds one node, `res://ui/ui_root.tscn`. It finds the `Game` autoload, opens
 
 ## What Game provides
 
-All optional. Methods: `request(action)`, `local_state()`, `connect_to(address, name)`, `host_local(name)`, `leave()`, `set_course(place_id)`. Signal: `event(dictionary)`. When a join fails, call `join_failed("A plain sentence.")` on the `UiRoot`.
+All optional. Methods: `request(action)`, `local_state()`, `connect_to(address, name)`, `play_solo(name)`, `host_local(name)`, `leave()`, `set_course(place_id)`. Signal: `event(dictionary)`. When a join fails, call `join_failed("A plain sentence.")` on the `UiRoot`.
 
 `UiGameLink` also listens to `spawned`, `state_changed`, `replied`, `connected`, `connection_lost` and `disconnected`, and works out heading, pitch, roll and the flight path from poses measured from a body.
 
