@@ -237,6 +237,14 @@ impl PersonRig {
                 || self.body.as_ref().is_some_and(of_suit))
     }
 
+    /// Tells the arms how wide the pack is that hangs on the back, in metres from side to side; 0 for none.
+    #[func]
+    pub fn set_pack_width(&mut self, width: f32) {
+        if let Some(b) = &mut self.body {
+            b.animator.set_pack(width * 0.5);
+        }
+    }
+
     #[func]
     pub fn set_helmet(&mut self, on: bool) {
         self.helmet = on;
