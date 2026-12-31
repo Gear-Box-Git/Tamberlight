@@ -86,6 +86,10 @@ pub struct PersonRig {
     /// Bodies the ground rays ignore, such as the person's own.
     #[var]
     ground_exclude: Array<Rid>,
+    /// Render layers the person is drawn and lit on: whatever the place they are in uses.
+    #[var(get, set = set_light_layer)]
+    #[init(val = 1)]
+    light_layer: u32,
 
     body: Option<Body>,
     error: GString,
@@ -100,6 +104,7 @@ pub struct PersonRig {
     ladder: Option<Ladder>,
     #[init(val = 0.45)]
     seat_height: f32,
+    floor_vel: Vector3,
     hands: [Option<Grip>; 2],
     probe: Option<Callable>,
     /// Time not yet animated.
@@ -166,6 +171,19 @@ impl PersonRig {
     }
 
     #[func]
+    pub fn get_light_layer(&self) -> u32 {
+        self.light_layer
+    }
+
+    #[func]
+    pub fn set_light_layer(&mut self, layers: u32) {
+        if layers != self.light_layer {
+            self.light_layer = layers;
+            self.refresh_parts();
+        }
+    }
+
+    #[func]
     pub fn set_helmet(&mut self, on: bool) {
         self.helmet = on;
         self.refresh_parts();
@@ -206,6 +224,12 @@ impl PersonRig {
             out: d3(out).normalize(),
             length,
         });
+    }
+
+    /// How fast the floor moves in the same space as `set_motion`: a tram, not a ship's own frame.
+    #[func]
+    pub fn set_floor_velocity(&mut self, velocity: Vector3) {
+        self.floor_vel = velocity;
     }
 
     /// Height of the seat above the feet.
@@ -365,6 +389,7 @@ impl PersonRig {
             pos: DVec3::ZERO,
             rot: dq(m.rot),
             vel: d3(m.vel),
+            floor_vel: d3(self.floor_vel),
             stance: m.stance,
             look_yaw: m.look_yaw,
             look_pitch: m.look_pitch,
@@ -557,7 +582,7 @@ impl PersonRig {
             p.mesh.set_layer_mask(if head && self.first_person {
                 Self::OWN_HEAD_LAYER
             } else {
-                1
+                self.light_layer
             });
         }
     }
