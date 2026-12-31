@@ -107,6 +107,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "tl-flight"
+version = "0.0.1"
+dependencies = [
+ "glam",
+ "ron",
+ "serde",
+ "tl-core",
+]
+
+[[package]]
+name = "tl-ledger"
+version = "0.0.1"
+dependencies = [
+ "serde",
+ "tl-core",
+]
+
+[[package]]
 name = "tl-residents"
 version = "0.0.1"
 dependencies = [
