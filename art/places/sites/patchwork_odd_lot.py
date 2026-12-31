@@ -15,7 +15,7 @@ import numpy as np
 
 from ..kit.mesh import Mesh, catenary, rx, ry, rz
 from ..kit.place import Place
-from ..kits import patchwork as pw
+from ..kits import patchwork as pw, patchwork_land as pl
 from ..kits import props_patchwork as sv
 from ..kits.patchwork import CREAM, DOORS, KIT, ORANGE, PAINT, hand, leaf, paint, room, sign
 from ..kits.station import KIT as STATION, stairs
@@ -391,7 +391,7 @@ def lookout(p):
     p.point("term_deck", "terminal", (0, MY, -11.7), 1.8, label="Deck control")
     p.point("seat_lookout", "seat", (2.6, MY, -11.4), 1.4)
     p.put("pw_seat", (2.6, MY, -11.4))
-    p.put("pr_locker", (5.6, MY, -9), -90, tint=ORANGE)
+    p.put("pr_locker", (5.73, MY, -9), -90, tint=ORANGE)
     p.put("pw_shelf_c", (-5.6, MY, -10.5), 90)
     p.light((0, MY + 2.8, -9.5), "#FFC98A", 1.3, 7, far=70)
     p.view("lookout", (-2.6, MY + 1.75, -8.0), (1.2, MY + 0.9, -14), 82)
@@ -425,6 +425,21 @@ def hold(p):
         q.box("yellow", (0.12, 0.02, 3.9), (s * 1.88, 0.025, 0), bevel=0)
         q.box("yellow", (3.9, 0.02, 0.12), (0, 0.025, s * 1.88), bevel=0)
     p.moving("lift_hold", "lift", q, (0, y, 10), (0, -y, 0), 7.0, radius=3.0, use_at=(-2.6, 0, 12.6))
+    # down here: rails, and a gate that rises in its posts when the lift stands behind it
+    g = Mesh()
+    for s in (-1, 1):
+        pl.rail(g, (s * 2.09, y, 8.0), (s * 2.09, y, 11.9))
+        g.box("steel_dark", (0.1, 3.2, 0.14), (s * 2.12, y + 1.6, 7.86), bevel=0.006)
+        g.box("yellow", (0.16, 0.02, 0.24), (s * 2.12, y + 0.01, 7.86), bevel=0)
+        g.collide((0.1, 3.2, 0.14), (s * 2.12, y + 1.6, 7.86))
+    p.own_mesh("hold_rail", g)
+    k = Mesh()
+    for h in (0.12, 0.6, 1.05):
+        k.rod("orange", (-2.06, h, 0), (2.06, h, 0), 0.03, seg=12)
+    for x in (-2.0, -1, 0, 1, 2.0):
+        k.rod("orange", (x, 0.1, 0), (x, 1.05, 0), 0.02, seg=10)
+    k.collide((4.1, 1.1, 0.08), (0, 0.55, 0))
+    p.moving("door_lift_hold_low", "door", k, (0, y, 7.86), (0, 2.05, 0), 1.5, use_at=(0, y, 7.0))
     # hall side: rail on three sides, gate on the fourth
     r = Mesh()
     for a, b in (((-2.05, 7.9), (2.05, 7.9)), ((-2.05, 7.9), (-2.05, 12.1)), ((2.05, 7.9), (2.05, 12.1))):
@@ -515,7 +530,7 @@ def left(p):
     p.put("pw_table", (-26.4, 0, 5.6), 30)
     p.put("pr_bench", (x0 + 0.35, 0, 1.4), 90)
     p.put("pw_shelf_food", (x0 + 0.4, 0, 5.4), 90)
-    p.put("pr_locker", (-24.4, 0, -1.6), -90, tint="#D8C8A8")
+    p.put("pr_locker", (-24.28, 0, -1.6), -90, tint="#D8C8A8")
     p.put("pr_drum", (-24.5, 0, -3.3), tint=ORANGE)
     p.put("pr_crate_teal", (-31.2, 0, -3.2))
     for i, (x, z) in enumerate(((-30.4, 1.8), (-28.8, 0.2), (-26.1, 4.5))):

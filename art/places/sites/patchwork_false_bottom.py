@@ -25,7 +25,7 @@ def build():
     for f in (hull, mouth, junk, back_room, market, crawl):
         f(p)
     down = (0, -9.81, 0)
-    p.volume("gravity_deck", "gravity", (0, 4.5, (Z0 + ZB) / 2), (21, 9, ZB - Z0), down)
+    p.volume("gravity_deck", "gravity", (0, 4.5, (Z0 + ZB) / 2), (2 * RI, 9, ZB - Z0), down)
     p.volume("gravity_rooms", "gravity", (0, -0.2, 5.5), (17, 9.4, 30), down)
     p.volume("interior", "interior", (0, -0.2, 5.6), (16.6, 9.2, 30))
     p.view("outside", (-34, 13, -70), (2, 0, -6), 60)
@@ -114,7 +114,7 @@ def mouth(p):
     p.point("term_fuel", "terminal", (-8.0, 0, -15), 1.8, label="Fuel")
     for x, z, c in ((9.2, -14.6, "teal"), (9.3, -16.0, "orange"), (9.2, -30.6, "green"), (-9.2, -30.2, "white")):
         p.put(f"pr_crate_{c}", (x, 0, z), 4)
-    p.put("pr_locker", (4.2, 0, ZB - 0.55), 180)
+    p.put("pr_locker", (4.2, 0, ZB - 0.41), 180)
     p.spawn("pad", (0, 0, -13), 180)
     for x in (-6, 6):
         p.light((x, 7.2, -12), "#FFB070", 5, 16, far=200, shadow=x > 0)
@@ -243,11 +243,13 @@ def crawl(p):
     hx, hz = HATCH
     m = Mesh()
     pl.holed_floor(m, LOW + 4.0, -3.99, 3.99, -8.99, -5.01, hx - 0.7, hx + 0.7, hz - 0.7, hz + 0.7, t=0.1)
-    m.merge(pw.ladder(Mesh(), -LOW + 1.0), (hx, LOW, hz + 0.62), ry(180))
+    m.merge(pw.ladder(Mesh(), -LOW + 1.0), (hx + 0.42, LOW, hz + 0.62), ry(180))
     p.own_mesh("crawl_fit", m)
-    pl.climb(p, "ladder_out", (hx, LOW, hz + 0.05), -LOW)
+    pl.climb(p, "ladder_out", (hx + 0.42, LOW, hz + 0.05), -LOW)
     p.points[-1]["travel"] = (0, -LOW, -1.4)
     p.put("pr_crate_green", (3.3, LOW, -8.2))
-    p.put("pr_locker", (3.3, LOW, -5.35), 180, tint=ORANGE)
+    for x, y, c in ((-0.52, 0, "white"), (-0.5, 1.25, "teal"), (-1.76, 0, "orange")):  # steps up to the hatch
+        p.put(f"pr_crate_{c}", (hx + x, LOW + y, hz))
+    p.put("pr_locker", (3.3, LOW, -5.26), 180, tint=ORANGE)
     p.light((1.5, LOW + 3, -7), "#FF6A50", 1.6, 6, far=40)
     p.probe((0, LOW + 2, -7), (8, 4, 4), "#5A4A48", 0.5)

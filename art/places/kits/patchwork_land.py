@@ -8,13 +8,13 @@ import math
 import numpy as np
 
 from ..kit.mesh import I3, Mesh, _rgb, align_y, rx, ry, rz
-from ..kit.place import Kit
-from . import props as pp, props_patchwork as sv
+from . import props_patchwork as sv
+from .props_patchwork import pp
 from ..kit.mesh import SANS, _layout
 from .patchwork import BLUE, CREAM, DARK, GREEN, GREY, OCHRE, ORANGE, PAINT, RED, hand, heap, lattice, paint, pick
 from .props_patchwork import INK
 
-KIT = Kit("patchwork_land")
+KIT = sv.LeanKit("patchwork_land")
 piece = KIT.piece
 FOOT = 3.0
 
@@ -220,7 +220,7 @@ def cube(m, seed):
 
 
 for _i in range(3):
-    cube(KIT.add(f"pl_cube_{'abc'[_i]}", Mesh(), 260), _i).collide((1.56, 1.56, 1.56), (0, 0.78, 0))
+    cube(KIT.add(f"pl_cube_{'abc'[_i]}", sv.Lean(), 260), _i).collide((1.56, 1.56, 1.56), (0, 0.78, 0))
 
 
 @piece(far=300)
@@ -249,22 +249,24 @@ def pl_fence_4(m):
     m.collide((4.02, 2.7, 0.26), (0, 1.35, 0))
 
 
-def tyre(m, at=(0, 0, 0), rot=I3, r=0.65, w=0.42, seg=36, blocks=18):
+def tyre(m, at=(0, 0, 0), rot=I3, r=0.65, w=0.42, seg=26, blocks=18, inside=True):
     """Tyre lying flat, open in the middle: rounded walls, a rim bead, blocks round the tread."""
     k = r / 0.65
     prof = [(0.36, 0.06), (0.34, 0.03), (0.37, 0.012), (0.46, 0.0), (0.56, 0.012), (0.615, 0.05), (0.63, 0.12), (0.63, 0.30), (0.615, 0.37), (0.56, 0.408), (0.46, 0.42), (0.37, 0.408), (0.34, 0.39), (0.36, 0.36), (0.44, 0.33), (0.58, 0.28), (0.58, 0.14), (0.44, 0.09), (0.36, 0.06)]
+    if not inside:  # on a wheel
+        prof = prof[2:12]
     m.lathe("rubber", [(a * k, b * w / 0.42) for a, b in prof], at, rot, seg=seg, crease=50)
     at = np.asarray(at, float)
     for i in range(blocks):
         for s in (-1, 1):
             q = rot @ ry(360 / blocks * (i + (0.5 if s > 0 else 0)))
-            m.box("rubber", (0.05 * k, 0.19 * w / 0.42, 0.13 * k), at + q @ np.array([0.632 * k, (0.21 + s * 0.1) * w / 0.42, 0]), q @ rx(16 * s), bevel=0, color=0.85)
+            m.box("rubber", (0.05 * k, 0.19 * w / 0.42, 0.13 * k), at + q @ np.array([0.632 * k, (0.21 + s * 0.1) * w / 0.42, 0]), q @ rx(16 * s), color=0.85, skip="-x")
     for y in (0.02, 0.40):  # raised ring on the wall
         m.lathe("rubber", [(0.475 * k, (y - 0.02 if y < 0.2 else y + 0.016) * w / 0.42), (0.49 * k, (y - 0.026 if y < 0.2 else y + 0.026) * w / 0.42), (0.505 * k, (y - 0.02 if y < 0.2 else y + 0.016) * w / 0.42)], at, rot, seg=seg)
     return m
 
 
-tyre(KIT.add("pl_tyre", Mesh(), 120)).collide((1.1, 0.42, 1.1), (0, 0.21, 0))
+tyre(KIT.add("pl_tyre", sv.Lean(), 120)).collide((1.1, 0.42, 1.1), (0, 0.21, 0))
 
 
 def rover(m, jack=True):
@@ -355,23 +357,23 @@ def rover(m, jack=True):
         for k, z in enumerate((-1.5, 0, 1.5)):
             m.beam("steel", (s * 0.5, 0.62, z - 0.24), (s * 0.84, 0.55, z), 0.07)
             m.beam("steel", (s * 0.5, 0.62, z + 0.24), (s * 0.84, 0.55, z), 0.07)
-            m.rod("steel_dark", (s * 0.56, 0.95, z), (s * 0.78, 0.58, z), 0.035, seg=14, caps=True)
+            m.rod("steel_dark", (s * 0.56, 0.95, z), (s * 0.78, 0.58, z), 0.035, seg=10)
             for t in range(4):
                 f = 0.2 + 0.15 * t
                 c = np.array([s * 0.56, 0.95, z]) * (1 - f) + np.array([s * 0.78, 0.58, z]) * f
-                m.lathe("yellow", [(0.045, -0.01), (0.06, 0), (0.045, 0.01)], c, align_y((s * 0.22, -0.37, 0)), seg=14)
+                m.lathe("yellow", [(0.034, -0.012), (0.06, 0), (0.034, 0.012)], c, align_y((s * 0.22, -0.37, 0)), seg=10)
             hub = rz(-90 * s)
-            m.cyl("steel_dark", 0.13, 0.1, (s * 0.8, 0.55, z), hub, seg=24, bevel=0.01)
+            m.cyl("steel_dark", 0.13, 0.1, (s * 0.8, 0.55, z), hub, seg=14)
             m.cyl("steel_satin", 0.05, 0.05 if (s, k) != (1, 2) else 0.12, (s * 0.9, 0.55, z), hub, seg=18)
             if (s, k) == (1, 2):
                 for a in range(6):  # bare studs
                     d = hub @ ry(60 * a) @ np.array([0.09, 0, 0])
                     m.rod("steel_clean", d + (s * 0.9, 0.55, z), d + (s * 0.96, 0.55, z), 0.009, seg=8, caps=True)
                 continue
-            tyre(m, (s * 0.84, 0.55, z), hub, 0.55, 0.36, 22, 12)
+            tyre(m, (s * 0.84, 0.55, z), hub, 0.55, 0.36, 22, 12, inside=False)
             c = np.array([s * 0.84, 0.55, z])
-            m.lathe("steel", [(0.05, 0.30), (0.1, 0.3), (0.13, 0.22), (0.24, 0.2), (0.29, 0.27), (0.3, 0.33), (0.31, 0.33), (0.31, 0.03), (0.3, 0.03), (0.28, 0.1), (0.05, 0.12)], c, hub, seg=22)
-            m.cyl("steel_dark", 0.07, 0.04, c + hub @ np.array([0, 0.28, 0]), hub, seg=18, bevel=0.008)
+            m.lathe("steel", [(0.05, 0.30), (0.1, 0.3), (0.13, 0.22), (0.24, 0.2), (0.29, 0.27), (0.31, 0.33), (0.31, 0.03), (0.28, 0.1), (0.05, 0.12)], c, hub, seg=20)
+            m.lathe("steel_dark", [(0.07, 0.28), (0.07, 0.315), (0.06, 0.325), (0, 0.325)], c, hub, seg=14)
             for a in range(6):
                 sv.bolt(m, c + hub @ (ry(60 * a) @ np.array([0.15, 0.215, 0])), hub, 0.014)
     if jack:  # bottle jack on a plank under the bare corner
@@ -382,11 +384,19 @@ def rover(m, jack=True):
         m.cyl("steel_dark", 0.05, 0.03, (0.62, 0.5, 1.5), seg=14)
         m.rod("steel_satin", (0.7, 0.13, 1.52), (1.15, 0.3, 1.75), 0.012, seg=10, caps=True)
     m.text("paint_white", "17", 0.22, (0, 1.42 - 0.06, -1.402), ry(180), 0.003)
-    m.collide((2.4, 1.9, 4.4), (0, 1.0, 0))
+    m.collide((1.7, 0.75, 4.2), (0, 0.88, 0)).collide((1.62, 0.84, 1.76), (0, 1.66, -0.52)).collide((1.2, 0.3, 1.2), (0, 2.22, -0.6))
+    m.collide((1.52, 0.1, 1.5), hinge + q @ np.array([0, 0, 0.76]), q)
+    for s in (-1, 1):
+        for k, z in enumerate((-1.5, 0, 1.5)):
+            if (s, k) != (1, 2):
+                m.collide((0.4, 1.06, 0.78), (s * 1.0, 0.55, z)).collide((0.4, 0.6, 1.06), (s * 1.0, 0.55, z))
+        m.collide((0.34, 0.12, 3.9), (s * 0.98, 1.2, 0))
+    if jack:
+        m.collide((0.42, 0.6, 0.3), (0.62, 0.3, 1.5))
 
 
-rover(KIT.add("pl_rover", Mesh(), 250))
-rover(KIT.add("pl_rover_up", Mesh(), 250), False)
+rover(KIT.add("pl_rover", sv.Lean(), 250))
+rover(KIT.add("pl_rover_up", sv.Lean(), 250), False)
 
 
 @piece(far=400)
@@ -611,7 +621,7 @@ def bed(m, seed, kind):
 
 
 for _i, (_n, _k) in enumerate((("greens", "greens"), ("red", "toms"), ("gold", "squash"), ("corn", "corn"), ("peppers", "peppers"))):
-    bed(KIT.add(f"pl_bed_{_n}", Mesh(), 90), _i + 1, _k)
+    bed(KIT.add(f"pl_bed_{_n}", sv.Lean(), 90), _i + 1, _k)
 
 
 @piece()
@@ -733,7 +743,7 @@ def pl_stove(m):
         d = ry(120 * a + 20)
         m.beam("steel_dark", d @ np.array([0.6, 1.03, 0]), d @ np.array([0.54, 0.84, 0]), 0.03)
     pp.kettle(m, (0.53, 1.045, 0.1), -30, "#2F5A5C")
-    m.collide((1.6, 1.9, 1.6), (0, 0.95, 0))
+    sv.solid_round(m, ((0.98, 0, 0.12), (0.84, 0.12, 0.45), (0.66, 0.45, 0.8), (0.5, 0.8, 1.15), (0.3, 1.15, 2.0)))
 
 
 @piece(far=200)
@@ -862,7 +872,7 @@ def pl_radio_rack(m):
             m.box(PAINT, (0.715, h - 0.008, 0.02), (s, cy, face), bevel=0.004, color=c)
             for x in (-1, 1):
                 for v in (-1, 1):
-                    m.cyl("steel_clean", 0.006, 0.003, (s + x * 0.34, cy + v * (h / 2 - 0.025), face + 0.01), rx(90), seg=6)
+                    m.lathe("steel_clean", [(0.006, 0), (0.0045, 0.003), (0, 0.003)], (s + x * 0.34, cy + v * (h / 2 - 0.025), face + 0.01), rx(90), seg=6)
                 sv.grip(m, (s + x * 0.3, cy - h * 0.24, face + 0.01), (s + x * 0.3, cy + h * 0.24, face + 0.01), (0, 0, 0.03), r=0.005)
             z = face + 0.01
             if k == 0:  # receiver: readable screen, tuning knob, keys
@@ -875,16 +885,16 @@ def pl_radio_rack(m):
                 n += 1
             elif k == 1:  # patch panel with a few cords
                 for i in range(12):
-                    m.lathe("steel_clean", [(0.005, 0), (0.0095, 0), (0.0095, 0.004), (0.005, 0.004)], (s - 0.24 + 0.0436 * i, cy, z), rx(90), seg=8)
+                    m.lathe("steel_clean", [(0.0095, 0), (0.0085, 0.004), (0.004, 0.001)], (s - 0.24 + 0.0436 * i, cy, z), rx(90), seg=8)
                 for i, j in ((1, 4), (6, 10)):
                     a, b = s - 0.24 + 0.0436 * i, s - 0.24 + 0.0436 * j
-                    m.tube("plastic", sv.smooth_path([(a, cy, z), (a, cy - 0.004, z + 0.035), ((a + b) / 2, cy - 0.07, z + 0.05), (b, cy - 0.004, z + 0.035), (b, cy, z)], 4), 0.004, 6, color=(RED, OCHRE)[i > 3])
+                    m.tube("plastic", sv.smooth_path([(a, cy, z), (a, cy - 0.004, z + 0.035), ((a + b) / 2, cy - 0.07, z + 0.05), (b, cy - 0.004, z + 0.035), (b, cy, z)], 3), 0.004, 4, color=(RED, OCHRE)[i > 3])
             elif k == 2:  # meters and lamps
                 for i in range(2):
                     sv.dial(m, (s - 0.18 + 0.13 * i, cy, z), r=0.045, needle=float(g.uniform(-60, 80)))
                 for i in range(4):
-                    m.cyl("steel_satin", 0.009, 0.004, (s + 0.06 + 0.045 * i, cy + 0.03, z), rx(90), seg=12)
-                    m.sphere(["lamp_green", "lamp_amber", "lamp_green", "lamp_red"][i], 0.006, (s + 0.06 + 0.045 * i, cy + 0.03, z + 0.004), seg=10, rings=6, color=0.35)
+                    m.lathe("steel_satin", [(0.009, 0), (0.008, 0.004), (0.004, 0.004)], (s + 0.06 + 0.045 * i, cy + 0.03, z), rx(90), seg=8)
+                    m.sphere(["lamp_green", "lamp_amber", "lamp_green", "lamp_red"][i], 0.006, (s + 0.06 + 0.045 * i, cy + 0.03, z + 0.004), seg=7, rings=4, color=0.35)
                     m.cyl("steel_clean", 0.0035, 0.02, (s + 0.06 + 0.045 * i, cy - 0.035, z), rx(90 - 18 * (-1) ** i), seg=6)
             else:  # loudspeaker and gain knobs
                 m.cyl("black", 0.07, 0.002, (s - 0.16, cy, z), rx(90), seg=28)
@@ -897,8 +907,8 @@ def pl_radio_rack(m):
             y += h
     # leads out of the top, combed together and through the wall
     for i, x in enumerate((-0.5, -0.2, 0.1, 0.45)):
-        m.cyl("rubber", 0.032, 0.03, (x, 2.2, -0.05), seg=16)
-        m.tube("rubber", sv.smooth_path([(x, 2.2, -0.05), (x, 2.3, -0.06), (x * 0.5, 2.4, -0.14), (-0.06 + 0.04 * i, 2.42, -0.26), (-0.06 + 0.04 * i, 2.42, -0.35)], 5), 0.017, 9)
+        m.cyl("rubber", 0.032, 0.03, (x, 2.2, -0.05), seg=10)
+        m.tube("rubber", sv.smooth_path([(x, 2.2, -0.05), (x, 2.3, -0.06), (x * 0.5, 2.4, -0.14), (-0.06 + 0.04 * i, 2.42, -0.26), (-0.06 + 0.04 * i, 2.42, -0.35)], 3), 0.017, 7)
     m.box("steel_dark", (0.3, 0.16, 0.03), (0, 2.42, -0.34), bevel=0.005)
     for x in (-0.12, 0.12):
         sv.bolt(m, (x, 2.42, -0.325), rx(90), 0.011)
@@ -910,7 +920,7 @@ def pl_bar(m):
     m.lathe(PAINT, [(0, -1.8), (0.2, -1.78), (0.3, -1.66), (0.33, -1.45), (0.33, 1.45), (0.3, 1.66), (0.2, 1.78), (0, 1.8)], (0, 0.5, 0), rz(-90), seg=40, color=paint("#6F7274"), crease=50)
     for i in range(5):
         x = -1.4 + 0.7 * i
-        m.lathe("yellow", [(0.332, -0.05), (0.342, -0.05), (0.342, 0.05), (0.332, 0.05)], (x, 0.5, 0), rz(-90), seg=40)
+        m.lathe("yellow", [(0.328, -0.05), (0.342, -0.05), (0.342, 0.05), (0.328, 0.05)], (x, 0.5, 0), rz(-90), seg=30)
     for x in (-1.2, 0, 1.2):  # cradles down to the floor and up to the top
         m.box("steel_dark", (0.08, 0.2, 0.62), (x, 0.1, 0), bevel=0.006)
         m.box("steel_dark", (0.14, 0.02, 0.7), (x, 0.01, 0), bevel=0.004)
@@ -977,7 +987,7 @@ def pl_mattress(m):
     m.collide((2.0, 0.3, 0.9), (0, 0.15, 0))
 
 
-heap(KIT.add("pl_heap_big", Mesh(), 400), 7, 5.0, 4.2, 230, core=0.8)
+heap(KIT.add("pl_heap_big", sv.Lean(), 400), 7, 5.0, 4.2, 230, core=0.8)
 
 
 # ---------------------------------------------------------------- building helpers
@@ -1017,6 +1027,64 @@ def drum(m, r, y0, y1, seed, cuts=(), windows=0.2, seg=20, facets=12):
     t = hull(Mesh(), r, y0, y1, seed, seg=seg, cuts=local, windows=windows, facets=facets)
     m.merge(t, (0, 0, 0), rx(-90))
     return m
+
+
+def hoist(p, name, at, top, yaw=0.0, seconds=9.0, gates=("foot", "gate")):
+    """Cargo basket that runs up two toothed posts beside a deck at height `top`. `at` is under the basket's middle and the
+    deck's edge is 1.1 m from there on the +Z side (before `yaw`), which is the side people get in and out by. A gate at
+    each end opens only when the basket is there, and calls it: `door_<name>_<gate>`."""
+    r, at = ry(yaw), np.asarray(at, float)
+    m = Mesh()
+    for s in (-1, 1):  # posts, tied back to the deck
+        x = s * 1.17
+        m.box("yellow", (0.14, top + 1.5, 0.14), (x, (top + 1.5) / 2 - 0.1, 0), bevel=0.01)
+        m.box("concrete", (0.6, 0.3, 0.6), (x, 0.06, 0), bevel=0.03, solid=True)
+        for k in range(int((top + 0.3) / 0.14)):
+            m.box("steel_dark", (0.03, 0.07, 0.06), (x - s * 0.08, 0.35 + 0.14 * k, 0), bevel=0, skip="+x" if s > 0 else "-x")
+        m.beam("steel_dark", (x + s * 0.128, top - 0.18, -0.07), (x + s * 0.128, top - 0.18, 1.3), 0.12)
+        m.beam("steel_dark", (x + s * 0.108, top - 1.3, 0), (x + s * 0.108, top - 0.3, 1.25), 0.08)
+        m.collide((0.16, 2.4, 0.16), (x, 1.2, 0)).collide((0.16, 1.5, 0.16), (x, top + 0.7, 0))
+        for h in (0.6, 1.05):  # collars that carry the upper gate
+            m.box("steel_dark", (0.09, 0.1, 0.24), (s * 1.1, top + h, 1.275), bevel=0.01)
+    # the lower gate runs along a rail of its own
+    rail(m, (1.17, 0, 1.36), (3.45, 0, 1.36))
+    m.rod("yellow", (-1.17, 0, 1.36), (-1.17, 1.05, 1.36), 0.027, seg=10)
+    m.collide((0.1, 1.1, 0.1), (-1.17, 0.55, 1.36))
+    for h in (0.6, 1.05):
+        for x in (-1.1, 1.24):
+            m.box("steel_dark", (0.09, 0.1, 0.22), (x, h, 1.28), bevel=0.01)
+    p.own_mesh(name + "_posts", Mesh().merge(m, at, r))
+    q = Mesh()
+    q.box("steel_dark", (2.0, 0.08, 2.0), (0, -0.02, 0), solid=True)
+    q.box("grating", (1.9, 0.01, 1.9), (0, 0.026, 0), bevel=0)
+    for y, t in ((1.05, 0.03), (0.55, 0.022)):
+        for a, b in (((-1, -1), (-1, 1)), ((1, -1), (1, 1)), ((-1, -1), (1, -1))):
+            q.rod("orange", (a[0], y, a[1]), (b[0], y, b[1]), t, seg=12)
+    q.box("orange", (2.0, 0.14, 0.02), (0, 0.09, -1), bevel=0)
+    q.collide((2.0, 1.1, 0.06), (0, 0.55, -1))
+    for x in (-1, 1):
+        for z in (-1, 1):
+            q.rod("orange", (x, 0, z), (x, 1.05, z), 0.03, seg=12)
+        q.box("orange", (0.02, 0.14, 2.0), (x, 0.09, 0), bevel=0)
+        q.box("orange", (0.05, 1.04, 0.1), (x, 0.53, 0), bevel=0.005)
+        for y in (0.2, 0.9):  # shoes that run on the posts
+            q.box("steel_dark", (0.05, 0.16, 0.34), (x * 1.035, y, 0), bevel=0.006)
+            for z in (-0.12, 0.12):
+                q.box("steel_dark", (0.2, 0.1, 0.05), (x * 1.13, y, z), bevel=0.006)
+        q.collide((0.06, 1.1, 2.0), (x, 0.55, 0))
+    q.box("yellow", (0.2, 0.34, 0.4), (0.885, 0.55, 0), bevel=0.02)  # motor and its two buttons
+    for y, c in ((0.63, "#2F6A3C"), (0.5, "#B03A22")):
+        q.cyl("plastic", 0.024, 0.016, (0.785, y, 0), rz(90), seg=12, color=c)
+    put = lambda x, y, z: at + r @ np.array([x, y, z])
+    p.moving(name, "lift", q, put(0, 0.02, 0), (0, top - 0.02, 0), seconds, yaw=yaw, radius=3.0, use_at=put(1.8, top, 2.5))
+    for tag, y, z in ((gates[0], 0, 1.21), (gates[1], top, 1.2)):
+        k = Mesh()
+        for h in (0.15, 0.6, 1.05):
+            k.rod("orange", (-1.1, h, 0), (1.1, h, 0), 0.03, seg=12)
+        for x in (-1.08, 0, 1.08):
+            k.rod("orange", (x, 0.13, 0), (x, 1.07, 0), 0.026, seg=12)
+        k.collide((2.2, 1.1, 0.1), (0, 0.55, 0))
+        p.moving(f"door_{name}_{tag}", "door", k, put(0, y, z), r @ np.array([2.3, 0, 0]), 1.2, yaw=yaw, use_at=put(0, y, 2.5))
 
 
 def climb(p, name, at, height, label="Climb"):

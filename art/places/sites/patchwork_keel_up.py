@@ -72,9 +72,10 @@ def build():
             f.box("rust", (0.16, LOFT - 0.14, 0.16), (s * 2.8, (LOFT - 0.14) / 2, z), bevel=0.01, solid=True)
         pl.rail(f, (s * 2.75, LOFT, -5), (s * 2.75, LOFT, 6.4))
         pl.rail(f, (s * 2.75, LOFT, -5), (s * 4.7, LOFT, -5), first=False)
-        f.merge(pw.ladder(Mesh(), LOFT + 1.0, (LOFT - 0.07, LOFT)), (s * 2.52, 0, 7.2), ry(-90 * s))
-        pl.climb(p, f"ladder_loft_{'left' if s < 0 else 'right'}", (s * 2.0, 0, 7.2), LOFT)
+        f.merge(pw.ladder(Mesh(), LOFT + 1.0, (LOFT - 0.07, LOFT)), (s * 2.52, 0, 6.8), ry(-90 * s))
+        pl.climb(p, f"ladder_loft_{'left' if s < 0 else 'right'}", (s * 2.0, 0, 6.8), LOFT)
         p.points[-1]["travel"] = (s * 1.4, LOFT, 0)
+        p.put("pr_crate_orange" if s < 0 else "pr_crate_green", (s * 2.04, 0, 7.72))  # a step up to the loft
         for i, z in enumerate((-3.4, 0.6, 4.4)):
             for y in (0, LOFT):
                 n += 1
@@ -135,8 +136,8 @@ def build():
     p.put("pw_table", (0, 0, -4.4), 20)
     p.put("pr_bench", (-1.9, 0, -9.2), 0)
     p.put("pw_galley", (3.75, 0, -9.19), 0, scale=(0.8, 1, 1))
-    p.put("pr_locker", (-3.6, 0, -12.2), 0)
-    p.put("pr_locker", (3.4, 0, -12.2), 0, tint=ORANGE)
+    p.put("pr_locker", (-3.6, 0, -12.63), 0)
+    p.put("pr_locker", (3.4, 0, -12.63), 0, tint=ORANGE)
     p.own_mesh("lamps", sv.lamp_string(sv.lamp_string(Mesh(), (0, 3.75, -9.46), (0, 3.75, 1.02), 0.6, 0.7, 3, ((0, 0, 1), None)), (0, 3.75, 1.38), (0, 3.55, 9.26), 0.45, 0.7, 4, (None, (0, 0, -1))), far=60)
     p.put("pr_terminal", (2.6, 0, -7.2), -90)
     p.point("term_rescue", "terminal", (1.7, 0, -7.2), 1.6, label="Distress radio")
