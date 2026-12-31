@@ -52,7 +52,9 @@ func _draw() -> void:
 		if _s["role"] == "Gunner" or _s["turret"] != null:
 			_sight(mid, UiStyle.TEXT)
 		elif _s["role"] == "Pilot":
-			_sight(_ahead(cam), UiStyle.TEXT)
+			var nose := _ahead(cam)
+			if nose.is_finite():
+				_sight(nose, UiStyle.TEXT)
 		_guns(mid + Vector2(230, 60))
 		_ship(mid + Vector2(-230, 60))
 		for c: Dictionary in _s["contacts"]: # who comes first keeps its place, so the chosen one, then missiles
@@ -97,12 +99,18 @@ func _clear(block: Rect2) -> float:
 	return maxf(block.position.y, 0.0)
 
 
-## Where the nose points, on screen. The middle when the view is from outside or turned away.
+## Where the nose points, on screen, or INF when the view is turned away from it.
 func _ahead(cam: Camera3D) -> Vector2:
 	# Not by its name, or nothing that uses this class would load in a test.
 	var ship: Transform3D = get_node("/root/Game").transform_of(_s["ship"])
-	var p := cam.global_position - ship.basis.z * 2000.0
-	return size / 2.0 if cam.is_position_behind(p) else _on_screen(cam, p)
+	# As far off as what it aims at. From outside the camera is well away from the guns, and the sight
+	# would lie beside the lead mark when the aim is good.
+	var far := 2000.0
+	for c: Dictionary in _s["contacts"]:
+		if c["id"] == _s["target"]:
+			far = maxf(c["far"], 50.0)
+	var p := ship.origin - ship.basis.z * far
+	return Vector2.INF if cam.is_position_behind(p) else _on_screen(cam, p)
 
 
 func _on_screen(cam: Camera3D, p: Vector3) -> Vector2:
