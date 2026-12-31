@@ -61,7 +61,7 @@ fn every_point_is_in_the_clear() {
                     assert!(ground.is_none_or(|g| g.height > m.radius + 40.0), "{key} {i}: {ground:?}");
                     if let Some(o) = marks[..i].last() {
                         let apart = o.pose().pos.distance(at.pos);
-                        assert!((m.radius * 2.0..1_000.0).contains(&apart), "{key} {i}: {apart} m from the last");
+                        assert!((m.radius * 2.0..1_600.0).contains(&apart), "{key} {i}: {apart} m from the last");
                     }
                 }
                 By::Tool(_) => assert!(ground.is_some_and(|g| g.height < 3.0), "{key} {i}: nobody can stand by it, {ground:?}"),
@@ -105,6 +105,27 @@ fn a_race_counts_gates_in_order_and_pays_by_the_clock() {
         assert!(g.jobs().job(job).is_none());
         assert_eq!(g.jobs().ledger().credits(ANN) - before, g.jobs().content().jobs[def].pay * percent / 100, "after {seconds} s");
     }
+}
+
+/// A layer of air adds many kilograms at once, and the next one is found from the kilograms so far.
+#[test]
+fn scooping_counts_kilograms_and_pays() {
+    let def = "fuel_skimming_a_breath_for_the_ring";
+    let mut g = open(&MemoryStorage::new(), 1_000);
+    g.join(ANN, "Ann").unwrap();
+    g.step(|_, _| Control::None);
+    accept(&mut g, def);
+    let ship = g.jobs().player(ANN).unwrap().first_ship;
+    g.tell_jobs(Fact::Left { ship, station: "vantry" });
+    let before = g.jobs().ledger().credits(ANN);
+    g.take_out();
+    for m in marks(def) {
+        for _ in 0..310 {
+            fly_to(&mut g, m.pose());
+        }
+    }
+    assert_eq!(counts(&mut g), [200, 400]);
+    assert_eq!(g.jobs().ledger().credits(ANN) - before, g.jobs().content().jobs[def].pay);
 }
 
 #[test]

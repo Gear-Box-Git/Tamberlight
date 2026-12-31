@@ -94,4 +94,15 @@
         (step: 0, by: Tool(Scan), near: Vantry, at: (-9.0, 0.2, -20.0), radius: 4.0, seconds: 3.0),
         (step: 0, by: Tool(Scan), near: Vantry, at: (24.0, 0.2, 0.0), radius: 4.0, seconds: 3.0),
     ],
+    "fuel_skimming_a_breath_for_the_ring": [
+        (step: 2, by: Ship, near: Vantry, at: (0.0, 4000.0, -600.0), radius: 150.0, seconds: 10.0, counts: 200),
+        (step: 2, by: Ship, near: Vantry, at: (800.0, 4300.0, -1000.0), radius: 150.0, seconds: 10.0, counts: 200),
+        (step: 2, by: Ship, near: Vantry, at: (1500.0, 4000.0, -1500.0), radius: 150.0, seconds: 10.0, counts: 200),
+    ],
+    "fuel_skimming_thin_and_clean": [
+        (step: 2, by: Ship, near: Vantry, at: (0.0, 8000.0, -900.0), radius: 120.0, seconds: 12.0, counts: 250),
+        (step: 2, by: Ship, near: Vantry, at: (-900.0, 8300.0, -1300.0), radius: 120.0, seconds: 12.0, counts: 250),
+        (step: 2, by: Ship, near: Vantry, at: (-1800.0, 8600.0, -1000.0), radius: 120.0, seconds: 12.0, counts: 250),
+        (step: 2, by: Ship, near: Vantry, at: (-2400.0, 8300.0, -300.0), radius: 120.0, seconds: 12.0, counts: 250),
+    ],
 }

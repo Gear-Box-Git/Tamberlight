@@ -36,6 +36,9 @@ pub struct Mark {
     /// How long it takes, inside the radius all the while.
     #[serde(default)]
     pub seconds: f64,
+    /// What it adds to the step, such as kilograms.
+    #[serde(default = "one")]
+    pub counts: u32,
     #[serde(default)]
     pub look: Option<Look>,
 }
@@ -56,21 +59,31 @@ impl Mark {
     }
 }
 
-/// The point to go to now, its number from 0, and how many the step has.
-pub fn next(marks: &[Mark], stage: u8, done: u32) -> Option<(&Mark, u32, u32)> {
+/// The point to go to now, its number from 0, and how many the step has. `done` counts what the step
+/// counts, which is more than one a point for some.
+pub fn next(marks: &[Mark], stage: u8, mut done: u32) -> Option<(&Mark, u32, u32)> {
     let of: Vec<_> = marks.iter().filter(|m| m.step == stage).collect();
-    of.get(done as usize).map(|m| (*m, done, of.len() as u32))
+    let i = of.iter().position(|m| {
+        let here = done < m.counts;
+        done = done.saturating_sub(m.counts);
+        here
+    })?;
+    Some((of[i], i as u32, of.len() as u32))
+}
+
+fn one() -> u32 {
+    1
 }
 
 pub(crate) fn check(def: &JobDef, marks: &[Mark]) -> Result<(), String> {
     for m in marks {
         let Some(step) = def.steps.get(usize::from(m.step)) else { return Err(format!("no step {}", m.step)) };
-        let have = marks.iter().filter(|o| o.step == m.step).count() as u32;
+        let have: u32 = marks.iter().filter(|o| o.step == m.step).map(|o| o.counts).sum();
         match step.goal {
             Goal::Do(_, _, n) if n == have => {}
             _ => return Err(format!("step {} does not ask for {have} things", m.step)),
         }
-        if m.radius <= 0.0 || m.seconds < 0.0 {
+        if m.counts == 0 || m.radius <= 0.0 || m.seconds < 0.0 {
             return Err("impossible numbers".into());
         }
     }

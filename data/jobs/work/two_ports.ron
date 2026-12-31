@@ -324,4 +324,31 @@
             (goal: Do(Scan, "lamp_base", 5), title: "Scan 5 lamp bases", hint: "Go round the pad once. A clean cut and a worn cable look nothing alike to a scanner."),
         ],
     ),
+
+    // Fuel skimming. The ship's intakes do the work while it stays inside a marked layer.
+
+    "fuel_skimming_a_breath_for_the_ring": (
+        title: "A breath for the Ring",
+        summary: "Everybody on Corrin Ring breathes air that somebody fetched. Fill the tanks above Vantry, where the dust does not reach.",
+        work: FuelSkimming, grade: Beginner, trial: true, ships: ["tern"],
+        client: "harbour_board", danger: Low, from: "vantry.pad", to: "vantry.pad", pay: 1000, after: "first_delivery",
+        setup: [(tag: "clean_air", what: "air_layer", at: "vantry.pad")],
+        steps: [
+            (goal: Clearance("vantry"), title: "Call the tower", hint: "Ask for permission to leave before the engines are warm."),
+            (goal: Leave("vantry"), title: "Leave Vantry", hint: "Climb straight up. The markers are above the canyon."),
+            (goal: Do(Scoop, "clean_air", 600), title: "Scoop 600 kg of air", hint: "Stop at each marker and hold still for ten seconds while the tanks fill."),
+        ],
+    ),
+    "fuel_skimming_thin_and_clean": (
+        title: "Thin and clean",
+        summary: "The clinic on the Ring wants air from as high as a Tern can stand still. There is little lift up there, so mind the engines.",
+        work: FuelSkimming, grade: Skilled, trial: true, ships: ["tern"],
+        client: "harbour_board", danger: Medium, from: "vantry.pad", to: "vantry.pad", pay: 2200, after: "fuel_skimming_a_breath_for_the_ring",
+        setup: [(tag: "clean_air", what: "air_layer", at: "vantry.pad")],
+        steps: [
+            (goal: Clearance("vantry"), title: "Call the tower", hint: "Ask for permission to leave before the engines are warm."),
+            (goal: Leave("vantry"), title: "Leave Vantry", hint: "Climb straight up. The markers are above the canyon."),
+            (goal: Do(Scoop, "clean_air", 1000), title: "Scoop 1000 kg of air", hint: "Hold still for twelve seconds at each marker. Come in slowly, because stopping takes longer up here."),
+        ],
+    ),
 }

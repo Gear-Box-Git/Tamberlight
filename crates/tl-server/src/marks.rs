@@ -66,7 +66,7 @@ impl Marks {
                 let def = &content.jobs[&def];
                 let Goal::Do(verb, target, _) = def.steps[usize::from(stage)].goal.clone() else { continue };
                 let timed = def.score.is_some();
-                if let Err(e) = self.reached(jobs, v.who, job, (verb, &target), (n, of), timed, now) {
+                if let Err(e) = self.reached(jobs, v.who, job, (verb, &target), (n, of), mark.counts, timed, now) {
                     eprintln!("marks: {e}");
                 }
             }
@@ -76,7 +76,7 @@ impl Marks {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn reached<S: Storage>(&mut self, jobs: &mut Jobs<S>, who: AccountId, job: u64, (verb, target): (Verb, &str), (n, of): (u32, u32), timed: bool, now: u64) -> Result<(), JobError> {
+    fn reached<S: Storage>(&mut self, jobs: &mut Jobs<S>, who: AccountId, job: u64, (verb, target): (Verb, &str), (n, of): (u32, u32), counts: u32, timed: bool, now: u64) -> Result<(), JobError> {
         let mut ctx = Ctx::new(TxId(rand::random()), now);
         if timed && n == 0 {
             ctx.records.push(RecordChange::put(KIND_CLOCK, job.to_string(), serde_json::to_vec(&now).expect("a number")));
@@ -87,7 +87,7 @@ impl Marks {
             }
             ctx.records.push(RecordChange::delete(KIND_CLOCK, job.to_string()));
         }
-        jobs.did(ctx, who, Some(job), verb, target, 1)?;
+        jobs.did(ctx, who, Some(job), verb, target, counts)?;
         if timed && n == 0 {
             self.clocks.insert(job, now);
         }
