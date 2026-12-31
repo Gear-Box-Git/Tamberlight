@@ -12,6 +12,7 @@ mod job;
 mod jobs;
 pub mod cases;
 pub mod fights;
+mod testing;
 pub mod marks;
 mod tower;
 mod trade;

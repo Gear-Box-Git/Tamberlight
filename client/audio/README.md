@@ -8,6 +8,11 @@ Add one `AudioDirector` node to the main scene, and one `VfxRoot` (`client/vfx`)
 | `audio_director.gd` | Listens to `Game`, plays everything, makes the buses |
 | `ship_sound.gd` | One ship: engines, air, legs, panels, warnings |
 | `music_cues.gd` | The whole list of moments that have music |
+| `person_sound.gd` | Steps, breath, helmets, seats and tools of the player and everyone near |
+| `place_sound.gd`, `place_spots.gd` | Rooms, background, machines, trams and crowds. When a place is rebuilt, look at the spots |
+| `door_sound.gd` | Doors, ramps and lifts, heard at the door for as long as it moves |
+| `ship_knocks.gd` | Touchdown, knocks, scrapes, levers, and tones for the warnings on the HUD |
+| `cargo_sound.gd`, `weather_sound.gd`, `wick_sound.gd` | Crates, being out of doors, and the Wick drive |
 | `placed_sound.gd` | A sound at a spot in a place |
 | `sound_bank.gd`, `loop_layer.gd` | Finding sounds, and fading loops |
 | `lab/demo_trip.tscn` | A trip in 100 seconds, for listening |
@@ -18,8 +23,7 @@ Sounds are made by the scripts in `art/audio`; `art/audio/SPEC.md` lists every i
 
 Use `AudioDirector.current`, which is null if there is no sound.
 
-- **People:** `footstep(surface, gait, position)` when a foot lands. Surfaces: `deck`, `grate`, `concrete`, `tile`, `dust`, `stone`, `wood`. Gaits: `walk`, `run`, `land`. On dust, also `VfxRoot.current.steps.step(position)`. `set_effort(0..1)` drives breathing in a helmet.
-- **Places:** `set_place("hangar")` on entering, `set_place("")` on leaving. Choices: `hangar`, `ring_hall`, `flat`, `vantry_street`, `vantry_pad`, `clinic`, `canyon`, `oru_wind`. Put `PlacedSound` nodes in scenes for details such as `vantry/steam`. `PlaceVfx` has steam, dust and welding sparks.
+- **People and places** need no calls. Steps come from `PersonRig.footfall`, rooms and doors from `Place`. New floors go in `PersonSound.FLOORS` and `DECKS`, new machines in `PlaceSpots`.
 - **Ships:** when a model is loaded, `VfxRoot.current.fit(id, model)`.
 - **Interface:** `play("ui/ok")` and the other `ui/*` sounds. Connect `captioned(text)` to show warnings as text. Tower speech follows `data/dialogue/tower.ron` word for word, so subtitles should too.
 
@@ -32,9 +36,9 @@ Use `AudioDirector.current`, which is null if there is no sound.
 
 ## Checking
 
-`godot --headless --path client -s res://audio/tests/run.gd` and the same for `res://vfx/tests/run.gd`.
+`godot --headless --path client -s res://audio/tests/run.gd` and the same for `res://vfx/tests/run.gd`. The first also runs every `*_test.gd` beside it. `art/audio/check_bank.py` measures the sound files.
 
-No person has judged the mix yet, and the effects have only been drawn on a processor, with a grey-box ship.
+No person has judged the mix yet, and the effects have only been drawn on a processor.
 
 ## Effects quality
 

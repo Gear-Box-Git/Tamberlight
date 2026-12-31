@@ -1,0 +1,33 @@
+//! What someone in a test world may ask for. Every other server refuses all of it.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum TestAsk {
+    /// To a place in `tl_sim::spots`, by its id: on foot, or at the controls of your ship.
+    Go { to: String, ship: bool },
+    /// Your ship becomes this model, a key into `data/ships`, and you sit at its controls.
+    Ship { model: String },
+    /// Hull, faults and fuel as new.
+    Mend,
+    /// Puts your ship back on its legs, a little above where it lies.
+    Upright,
+    /// New credits.
+    Money { amount: i64 },
+    /// New crates, strapped down in your ship's hold.
+    Crates { good: String, count: u8 },
+    /// Destroys every crate in your ship's hold. Another model can only be had with an empty one.
+    EmptyHold,
+    /// Moves time on until it is this time of day where you are. Everyone is connected again.
+    Hour(Hour),
+    /// While on, ships take no damage and burn no fuel.
+    Safe { on: bool },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Hour {
+    Morning,
+    Noon,
+    Evening,
+    Night,
+}

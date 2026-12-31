@@ -40,6 +40,8 @@ pub struct Game {
     solo: bool,
     /// Unfinished features for worlds started from here.
     previews: Vec<String>,
+    /// Those that are on in the world being played.
+    switched_on: Vec<String>,
     /// New players in a world started here begin in the pilot's seat, not in their flat. For checks and pictures.
     #[var]
     start_seated: bool,
@@ -161,6 +163,61 @@ impl Game {
     #[func]
     fn play_solo(&mut self, player_name: GString) {
         self.start_here(&user_folder().join("solo"), player_name, true);
+    }
+
+    /// Plays alone in the test world, where `Test` requests are answered and everything unfinished
+    /// is on. It has a folder of its own too. `fresh` throws the old one away first.
+    #[func]
+    fn play_test(&mut self, player_name: GString, fresh: bool) {
+        self.leave();
+        let folder = user_folder().join("test");
+        if fresh {
+            if let Err(e) = std::fs::remove_dir_all(folder.join("world")) {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    self.signals().disconnected().emit(format!("The old test world could not be removed ({e}).").as_str());
+                    return;
+                }
+            }
+        }
+        self.solo = true;
+        let (program, data) = folders();
+        self.join(Hosted::start(&program, &data, &folder, &player_name.to_string(), HostedOptions { test: true, seated: self.start_seated, ..Default::default() }));
+    }
+
+    /// Whether `Test` requests are answered in this world.
+    #[func]
+    fn is_testing(&self) -> bool {
+        self.has_preview("test".into())
+    }
+
+    /// Whether an unfinished feature is on in this world, by its `--preview` name.
+    #[func]
+    fn has_preview(&self, name: GString) -> bool {
+        self.switched_on.iter().any(|p| name == p.as_str())
+    }
+
+    /// Every place a test world can take you: `id`, `name`, `group`, and whether you can go on `foot`
+    /// or by `ship`.
+    #[func]
+    fn test_places(&self) -> VarArray {
+        let all = tl_sim::spots::spots(self.view.world());
+        all.iter().map(|s| to_dict(&json!({ "id": s.id, "name": s.name, "group": s.group, "foot": s.foot.is_some(), "ship": s.ship.is_some() })).to_variant()).collect()
+    }
+
+    /// Ships that can be boarded and flown: `model`, `name` and `maker`, by maker.
+    #[func]
+    fn test_ships(&self) -> VarArray {
+        let files = std::fs::read_dir(folders().1.join("ships")).into_iter().flatten().flatten().map(|f| f.path());
+        let mut all: Vec<(String, String, String)> = files
+            .filter_map(|f| {
+                let model = f.file_stem()?.to_str()?.to_owned();
+                tl_sim::cabin::cabin(&model)?;
+                let spec = tl_flight::ShipSpec::from_ron(&std::fs::read_to_string(&f).ok()?).ok()?;
+                Some((spec.maker, spec.name, model))
+            })
+            .collect();
+        all.sort();
+        all.iter().map(|(maker, name, model)| to_dict(&json!({ "model": model, "name": name, "maker": maker })).to_variant()).collect()
     }
 
     /// Starts a multiplayer world on this computer and joins it. It is saved and stopped on leaving.
@@ -408,6 +465,7 @@ impl Game {
         let mut v = json!({
             "connected": true,
             "solo": self.solo,
+            "testing": self.is_testing(),
             "open_port": self.link.as_ref().and_then(|l| l.open_port()).unwrap_or(0),
             "context": if seat.is_some() { "pilot" } else { "foot" },
             "id": me.id.0,
@@ -454,7 +512,7 @@ impl Game {
         self.leave();
         self.solo = solo;
         let (program, data) = folders();
-        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, open: !solo, seated: self.start_seated, previews: self.previews.clone() }));
+        self.join(Hosted::start(&program, &data, folder, &player_name.to_string(), HostedOptions { solo, test: false, open: !solo, seated: self.start_seated, previews: self.previews.clone() }));
     }
 
     fn join<L: Link + 'static>(&mut self, link: Result<L, String>) {
@@ -516,6 +574,7 @@ impl Game {
                     self.view = View::default();
                     self.buildings = Buildings::default();
                 }
+                self.switched_on = previews;
                 self.you = Some(you);
                 self.view.heard(tick);
                 self.signals().connected().emit(you.0 as i64);
@@ -674,6 +733,11 @@ impl Game {
                 }
                 if self.seat() != Some(id) {
                     return;
+                }
+                if self.is_testing() && self.flying.as_ref().is_some_and(|p| p.moved_away(&state, s.tick)) {
+                    // Its levers are not where the player left them, either.
+                    self.view.predict(id, None);
+                    self.flying = None;
                 }
                 match &mut self.flying {
                     Some(p) => p.correct(s.tick, *state, wick.map(|w| *w), &self.buildings.doors),
