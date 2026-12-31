@@ -3,6 +3,7 @@
 
 use crate::{crew::missiles_model, space::{apart, ground_between, Place, Track}, Combat, Dice, Happened, Hull, Side, Struck, Tell, To};
 use glam::{DQuat, DVec3};
+use std::collections::BTreeMap;
 use tl_core::{EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_systems::{
     guns::{self, may_use, swing, try_fire},
@@ -58,6 +59,36 @@ impl Flying {
     }
     pub fn distance(&self, world: &World, to: &Track, tick: Tick) -> Option<f64> {
         Some(apart(world, &self.place().pose, &to.now()?.pose, tick))
+    }
+}
+
+/// Every ship that can be hit, as a shooter saw them, in order along one axis. In a big fight a
+/// round then meets a few of them instead of all.
+pub struct Near {
+    ships: Vec<(EntityId, Place)>,
+    /// The most any of them can add to a round's reach.
+    reach: f64,
+}
+
+impl Near {
+    fn new(ships: &BTreeMap<EntityId, Hull>, world: &World, frame: FrameId, lag: u8, tick: Tick) -> Self {
+        let mut reach = 0.0f64;
+        let mut all: Vec<_> = ships
+            .iter()
+            .filter(|(_, h)| !h.track.held)
+            .filter_map(|(id, h)| {
+                let at = h.track.back(lag)?.seen_from(world, frame, tick)?;
+                reach = reach.max(h.spec.half.length() + at.vel.linear.length() * TICK_DT + 1.0);
+                Some((*id, at))
+            })
+            .collect();
+        all.sort_by(|a, b| a.1.pose.pos.x.total_cmp(&b.1.pose.pos.x));
+        Self { ships: all, reach }
+    }
+    fn beside(&self, at: DVec3, step: f64) -> impl Iterator<Item = &(EntityId, Place)> {
+        let far = self.reach + step;
+        let first = self.ships.partition_point(|s| s.1.pose.pos.x < at.x - far);
+        self.ships[first..].iter().take_while(move |s| s.1.pose.pos.x <= at.x + far)
     }
 }
 
@@ -219,12 +250,13 @@ impl Combat {
         r.pos = to;
         let quick = r.vel == DVec3::ZERO;
         let mut first: Option<(f64, EntityId, DVec3, DVec3)> = None;
-        for (id, h) in &self.ships {
+        let near = self.near.entry((r.frame, r.lag)).or_insert_with(|| Near::new(&self.ships, world, r.frame, r.lag, self.tick));
+        for (id, t) in near.beside(from, step.length()) {
+            let h = &self.ships[id];
             // Raiders look where they shoot.
-            if *id == r.by || h.track.held || (r.side == Side::Raider && h.npc.is_some()) {
+            if *id == r.by || (r.side == Side::Raider && h.npc.is_some()) {
                 continue;
             }
-            let Some(t) = h.track.back(r.lag).and_then(|p| p.seen_from(world, r.frame, self.tick)) else { continue };
             let drift = if quick { DVec3::ZERO } else { t.vel.linear * TICK_DT };
             let reach = h.spec.half.length() + step.length() + drift.length() + 1.0;
             if t.pose.pos.distance_squared(from) > reach * reach {
@@ -232,7 +264,7 @@ impl Combat {
             }
             let inv = t.pose.rot.inverse();
             let (a, b) = (inv * (from - (t.pose.pos - drift)), inv * (to - t.pose.pos));
-            if let Some(k) = meets(a, b, h.spec.half).filter(|k| first.is_none_or(|f| *k < f.0)) {
+            if let Some(k) = meets(a, b, h.spec.half).filter(|k| first.is_none_or(|f| (*k, *id) < (f.0, f.1))) {
                 first = Some((k, *id, a.lerp(b, k), b - a));
             }
         }

@@ -26,7 +26,7 @@ pub use wire::{decode, encode, Ask, Contact, Docked, Incoming, Report, Side, Str
 use crate::{raiders::Raiders, shots::{Flying, Round}, space::{Place, Track}};
 use glam::DVec3;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use tl_core::{ship::PilotInput, EntityId, Tick, TICK_DT, TICK_HZ};
+use tl_core::{ship::PilotInput, EntityId, FrameId, Tick, TICK_DT, TICK_HZ};
 use tl_flight::{ShipSpec, ShipState};
 use tl_sim::AllDoors;
 use tl_systems::{bots::Crew, guns, spec::Mount, Event, Outside, Status, Systems, SystemsSpec};
@@ -145,6 +145,8 @@ pub struct Combat {
     ships: BTreeMap<EntityId, Hull>,
     flight: HashMap<String, ShipSpec>,
     rounds: Vec<Round>,
+    /// Who a round could meet, by its frame and its shooter's delay. Only good for one tick.
+    near: HashMap<(FrameId, u8), shots::Near>,
     missiles: BTreeMap<EntityId, Flying>,
     raiders: Raiders,
     out: Vec<(To, Tell)>,
@@ -160,6 +162,7 @@ impl Combat {
             ships: BTreeMap::new(),
             flight,
             rounds: Vec::new(),
+            near: HashMap::new(),
             missiles: BTreeMap::new(),
             raiders: Raiders::new(raiders),
             out: Vec::new(),
@@ -264,6 +267,7 @@ impl Combat {
     /// new ships and missiles.
     pub fn step(&mut self, world: &World, doors: &AllDoors, tick: Tick, ships: &[ShipNow], people: &[Aboard], next_id: &mut impl FnMut() -> EntityId) {
         self.tick = tick;
+        self.near.clear();
         let here: BTreeSet<EntityId> = ships.iter().map(|s| s.id).collect();
         self.ships.retain(|id, h| h.npc.is_some() || here.contains(id));
         for s in ships {
