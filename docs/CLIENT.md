@@ -6,7 +6,7 @@ Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real
 
 ## What is in the starting scene
 
-`client/boot/boot.tscn` holds the interface, the world, the sound director, the effects and two scripts of its own. `entities.gd` makes a node for each thing the server shows you. `scenery.gd` holds the places, each fixed to the body it stands on. `hands.gd` works out what the player can do right here, shows it as a prompt, and sends the request when the button is pressed. `tool_choice.gd` does the same for the hand tool: which head is out, and what it can do to the seam of ore in front of you. `seam_rock.gd` draws a seam as hot as the server says it is. Tools and seams show only where trade is switched on.
+`client/boot/boot.tscn` holds the interface, the world, the sound director, the effects and two scripts of its own. `entities.gd` makes a node for each thing the server shows you. `scenery.gd` holds the places, each fixed to the body it stands on. `hands.gd` works out what the player can do right here, shows it as a prompt, and sends the request when the button is pressed. `tool_choice.gd` does the same for the hand tool: which head is out, and what it can do to the seam of ore in front of you. `seam_rock.gd` draws a seam as hot as the server says it is. Tools and seams show only where trade is switched on. `job_marks.gd` draws the next gates to fly through and points to scan, from `marks` in `Game.local_state()`.
 
 ## Game
 

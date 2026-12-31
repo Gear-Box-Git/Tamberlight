@@ -5,7 +5,7 @@ extends RefCounted
 
 ## Those that do something so far, in the order the button goes through them.
 const HEADS := ["Cutter", "Drill"]
-const NAMES := {"Cutter": "cutter", "Drill": "drill"}
+const NAMES := {"Cutter": "cutter", "Drill": "drill", "Scan": "scanner"}
 ## As in crates/tl-server/src/mining.rs.
 const REACH := 2.6
 const ACROSS := 0.7
@@ -21,7 +21,7 @@ func input(me: Dictionary, pressed := Input.is_action_just_pressed, held := Inpu
 	if not _can_hold(me):
 		return {"tool": null, "trigger": false}
 	if pressed.call("tool_head"):
-		head = _next()
+		head = _next(me)
 	return {"tool": head if head != "" else null, "trigger": head != "" and held.call("tool_use")}
 
 
@@ -30,10 +30,14 @@ func prompts(me: Dictionary, seams: Array, camera: Transform3D) -> Array:
 		return []
 	var rock := _aimed_at(seams, camera)
 	var out := []
-	if rock != null and head != "":
+	var scan := _scan_at(me, camera)
+	if scan and head == "Scan":
+		out = [_use("Scan it")]
+	elif rock != null and head in HEADS:
 		out = _work(rock.state)
-	if rock != null or head != "":
-		out.append({"action": "tool_head", "text": "Put the tool away" if _next() == "" else "Take out the " + NAMES[_next()]})
+	if rock != null or scan or head != "":
+		var after := _next(me)
+		out.append({"action": "tool_head", "text": "Put the tool away" if after == "" else "Take out the " + NAMES[after]})
 	return out
 
 
@@ -54,9 +58,18 @@ static func _use(text: String, off := "") -> Dictionary:
 	return {"action": "tool_use", "text": text, "hold": true, "off": off}
 
 
-func _next() -> String:
-	var i := HEADS.find(head) + 1
-	return HEADS[i] if i < HEADS.size() else ""
+## The scanner comes first while a job asks for it, and is left out otherwise.
+func _next(me: Dictionary) -> String:
+	var heads := (["Scan"] if me.get("marks", []).any(func(m: Dictionary) -> bool: return m["scan"]) else []) + HEADS
+	var i := heads.find(head) + 1
+	return heads[i] if i < heads.size() else ""
+
+
+## Whether the next thing to scan is in front of the camera and near enough. As in marks.rs on the server.
+static func _scan_at(me: Dictionary, camera: Transform3D) -> bool:
+	return me.get("marks", []).any(func(m: Dictionary) -> bool:
+		var to: Vector3 = m["position"] - camera.origin
+		return m["next"] and m["scan"] and to.length() < m["radius"] and to.normalized().dot(-camera.basis.z) > 0.9)
 
 
 ## Seams come with shops and trade, and both hands must be free.

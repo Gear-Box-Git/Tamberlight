@@ -183,4 +183,81 @@
             (goal: Do(Refine, "lampstone", 600), title: "Melt 4 crates of lampstone", hint: "Set them down on a landing pad or load your ship. Open the shop and choose Furnace. You pay for the melt."),
         ],
     ),
+
+    // Racing. Only a ship's pilot can pass a gate, and the clock runs from the first to the last.
+
+    "racing_round_the_ring": (
+        title: "Once round the Ring",
+        summary: "Eight lit gates circle Corrin Ring. Take them in order and see how fast you can be home for tea.",
+        work: Racing, grade: Beginner, trial: true, ships: ["tern"],
+        client: "harbour_board", danger: Low, from: "corrin.freight", to: "corrin.freight", pay: 900, after: "first_delivery",
+        score: (what: "Race time, seconds", lower_is_better: true, tiers: [(150, 100), (220, 85), (320, 70)], otherwise: 50),
+        setup: [(tag: "gate", what: "race_gate_lit", at: "corrin.freight", count: 8)],
+        steps: [
+            (goal: Clearance("corrin"), title: "Call the tower", hint: "Ask for permission to leave. The clock has not started yet."),
+            (goal: Leave("corrin"), title: "Leave Corrin", hint: "Take your time. The clock starts at the first gate."),
+            (goal: Do(Pass, "gate", 8), title: "Fly through 8 gates", hint: "Look at the gate after the one you are in, and turn early."),
+        ],
+    ),
+    "racing_up_and_over": (
+        title: "Up and over",
+        summary: "Twelve small gates, high and low by turns, close to the Ring's hull. The harbour pays because people pay to watch.",
+        work: Racing, grade: Skilled, trial: true, ships: ["tern"],
+        client: "harbour_board", danger: Medium, from: "corrin.freight", to: "corrin.freight", pay: 2000, after: "racing_round_the_ring",
+        score: (what: "Race time, seconds", lower_is_better: true, tiers: [(170, 100), (240, 85), (340, 70)], otherwise: 50),
+        setup: [(tag: "gate", what: "race_gate_lit", at: "corrin.freight", count: 12)],
+        steps: [
+            (goal: Clearance("corrin"), title: "Call the tower", hint: "Ask for permission to leave. The clock has not started yet."),
+            (goal: Leave("corrin"), title: "Leave Corrin", hint: "Take your time. The clock starts at the first gate."),
+            (goal: Do(Pass, "gate", 12), title: "Fly through 12 gates", hint: "Push up and down with the small engines and keep the nose level."),
+        ],
+    ),
+    "racing_down_the_canyon": (
+        title: "Down the canyon",
+        summary: "Eight gates between the canyon walls north of Vantry. Fitz Halloran holds the watch and has seen every mistake there is.",
+        work: Racing, grade: Skilled, trial: true, ships: ["tern"],
+        client: "race_office", danger: High, from: "vantry.pad", to: "vantry.pad", pay: 2400, after: "racing_round_the_ring",
+        score: (what: "Race time, seconds", lower_is_better: true, tiers: [(60, 100), (90, 85), (140, 70)], otherwise: 50),
+        setup: [(tag: "gate", what: "race_gate_lit", at: "vantry.pad", count: 8)],
+        steps: [
+            (goal: Clearance("vantry"), title: "Call the tower", hint: "Ask for permission to leave. The clock has not started yet."),
+            (goal: Leave("vantry"), title: "Leave Vantry", hint: "Take your time. The clock starts at the first gate."),
+            (goal: Do(Pass, "gate", 8), title: "Fly through 8 gates", hint: "Stay in the middle. The walls bend left, then right, then left again."),
+        ],
+    ),
+
+    // Surveying
+
+    "surveying_the_cutting": (
+        title: "What is in the wall",
+        summary: "Ines wants readings of the rock in Vantry's new cutting before anybody digs deeper. Scan five places with your hand tool.",
+        work: Surveying, grade: Beginner, trial: true,
+        client: "survey_office", danger: Low, from: "vantry.pad", to: "vantry.pad", pay: 500,
+        setup: [(tag: "rock_face", what: "survey_marker", at: "vantry.pad", count: 5)],
+        steps: [
+            (goal: Do(Scan, "rock_face", 5), title: "Scan 5 places in the cutting", hint: "It is east of the landing pads. Take out the scanner and hold it on each marker."),
+        ],
+    ),
+    "surveying_tired_concrete": (
+        title: "Tired concrete",
+        summary: "Heavy ships have been landing at Vantry for sixty years. Scan six patches on three pads, so the council knows which will crack first.",
+        work: Surveying, grade: Beginner, trial: true,
+        client: "vantry.council", danger: Low, from: "vantry.pad", to: "vantry.pad", pay: 650,
+        setup: [(tag: "pad_patch", what: "survey_marker", at: "vantry.pad", count: 6)],
+        steps: [
+            (goal: Do(Scan, "pad_patch", 6), title: "Scan 6 patches on the pads", hint: "Hold the scanner on each marker for a few seconds. Look up before you walk under a ship."),
+        ],
+    ),
+    "surveying_the_ring_from_outside": (
+        title: "The Ring from outside",
+        summary: "Nobody has looked over Corrin Ring's hull since spring. Hold your ship still at five points around it while the cameras work.",
+        work: Surveying, grade: Skilled, trial: true, ships: ["tern"],
+        client: "harbour_board", danger: Low, from: "corrin.freight", to: "corrin.freight", pay: 1400, after: "first_delivery",
+        setup: [(tag: "hull_side", what: "survey_marker", at: "corrin.freight", count: 5)],
+        steps: [
+            (goal: Clearance("corrin"), title: "Call the tower", hint: "Ask for permission to leave before the engines are warm."),
+            (goal: Leave("corrin"), title: "Leave Corrin", hint: "Fly gently. The first point is close by."),
+            (goal: Do(Scan, "hull_side", 5), title: "Look over 5 sides of the Ring", hint: "Stop near the marker and stay there for eight seconds."),
+        ],
+    ),
 }

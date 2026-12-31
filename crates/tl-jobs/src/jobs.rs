@@ -87,6 +87,7 @@ pub enum Fact<'a> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Notice {
     JobChanged { to: AccountId, job: u64, stage: u8 },
+    JobCount { to: AccountId, job: u64, stage: u8, done: u32 },
     JobClosed { to: AccountId, job: u64, stage: u8, how: Closed },
     /// `amount` is negative for a charge.
     Paid { to: AccountId, amount: i64, balance: i64 },
@@ -326,8 +327,8 @@ impl<S: Storage> Jobs<S> {
 
     /// The whole jobs screen for this player, ready to send.
     pub fn screen(&self, who: AccountId) -> GameEvent {
-        let offers = self.offers(who).into_iter().map(|o| JobCard { id: o.id, stage: 0, pay: self.content.jobs[&o.def].pay, due: None, crates: Vec::new(), key: o.def });
-        let active = self.jobs_of(who).map(|j| JobCard { id: j.id, key: j.def.clone(), stage: j.stage, pay: j.pay, due: j.due, crates: j.waiting().collect() });
+        let offers = self.offers(who).into_iter().map(|o| JobCard { id: o.id, stage: 0, done: 0, pay: self.content.jobs[&o.def].pay, due: None, crates: Vec::new(), key: o.def });
+        let active = self.jobs_of(who).map(|j| JobCard { id: j.id, key: j.def.clone(), stage: j.stage, done: j.count(), pay: j.pay, due: j.due, crates: j.waiting().collect() });
         GameEvent::Jobs { offers: offers.collect(), active: active.collect(), balance: self.ledger.credits(who) }
     }
 
@@ -517,6 +518,10 @@ impl<S: Storage> Jobs<S> {
         }
         if announce {
             self.announce(&job, c);
+        }
+        let (id, stage, done) = (job.id, job.stage, job.count());
+        if done > 0 && self.jobs.get(&id).is_none_or(|j| (j.stage, j.count()) != (stage, done)) {
+            c.notices.extend(job.crew.iter().map(|to| Notice::JobCount { to: to.who, job: id, stage, done }));
         }
         c.jobs.insert(job.id, Some(job));
     }

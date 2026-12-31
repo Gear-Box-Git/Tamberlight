@@ -16,6 +16,7 @@ const CHASE := Vector3(14, 9, 34)
 var ui: UiRoot
 var hands: Hands
 var tools := ToolChoice.new()
+var marks := JobMarks.new()
 ## Seen from behind instead of from the player's own eyes.
 var outside := false
 var _aboard := -1
@@ -45,6 +46,7 @@ func _ready() -> void:
 	add_child(ui)
 	add_child(Levers.new(ui, tools))
 	hands = Hands.new(entities)
+	add_child(marks)
 	add_child(AudioDirector.new())
 	add_child(VfxRoot.new())
 	var look := Look.new()
@@ -165,6 +167,7 @@ func _use_hands(me: Dictionary) -> void:
 	var prompts := hands.look(me, ship, feet, camera.global_transform)
 	prompts.append_array(tools.prompts(me, entities.seams.values(), camera.global_transform))
 	ui.state.take({"prompts": prompts})
+	marks.show_marks(me.get("marks", []))
 	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim"))
 	var act := hands.press(me, ship, Input.is_action_just_pressed)
 	if act.has("screen"):

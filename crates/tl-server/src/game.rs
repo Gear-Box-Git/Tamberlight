@@ -1,5 +1,6 @@
 use crate::{
     deals::{Deals, Town},
+    marks::{Marks, Visitor},
     mining::{Mining, Worker},
     preview::Preview,
     save::{key, SavedPerson, SavedShip, KEY_TICK, KIND_PERSON, KIND_SHIP, KIND_WORLD},
@@ -98,6 +99,8 @@ pub struct Game<S> {
     deals: Option<Deals>,
     /// Seams of ore. Comes with trade.
     mining: Option<Mining>,
+    /// Gates to fly through and things to scan. Comes with trade.
+    marks: Option<Marks>,
     /// What the shops sell and make, for when trade is switched on.
     pub market: Option<tl_market::MarketSpec>,
     sight: Sight,
@@ -305,6 +308,7 @@ impl<S: Storage> Game<S> {
             holds,
             deals: None,
             mining: None,
+            marks: None,
             market: None,
             sight: Sight::default(),
             out: Vec::new(),
@@ -338,6 +342,7 @@ impl<S: Storage> Game<S> {
                 let spec = self.market.take().ok_or("the market's data is missing")?;
                 self.deals = Some(Deals::open(&mut self.jobs, spec).map_err(|e| e.to_string())?);
                 self.jobs.offer_trials(true);
+                self.marks = Some(Marks::open(&mut self.jobs).map_err(|e| e.to_string())?);
                 self.mining = Some(Mining::open(&mut self.jobs, &self.buildings, scene(), self.now).map_err(|e| e.to_string())?);
                 Ok(())
             }
@@ -629,7 +634,7 @@ impl<S: Storage> Game<S> {
                 self.send(who, ToClient::Event(self.jobs.screen(who)));
                 Ok(())
             }
-            Action::AcceptJob { offer } => self.job_call(who).and_then(|()| done("accept", self.jobs.accept(ctx, who, offer, 1, &[]))),
+            Action::AcceptJob { offer } => self.job_call(who).and_then(|()| self.take_job(who, ctx, offer)),
             Action::AbandonJob { job } => self.job_call(who).and_then(|()| done("abandon", self.jobs.abandon(ctx, who, job))),
             Action::HailTower { station } => self.hail(who, station),
             Action::Deal(ask) => self.deal(who, ctx, ask),
@@ -656,6 +661,16 @@ impl<S: Storage> Game<S> {
             return Err(Refusal::Busy);
         }
         calls.push(tick);
+        Ok(())
+    }
+
+    fn take_job(&mut self, who: AccountId, ctx: Ctx, offer: u64) -> Result<(), Refusal> {
+        done("accept", self.jobs.accept(ctx, who, offer, 1, &[]))?;
+        // Taken while already at the controls: nobody will sit down to say which ship it is for.
+        let seat = self.people.get(&who).and_then(|p| p.seat.as_ref()).filter(|s| s.name == PILOT);
+        if let Some(ship) = seat.and_then(|s| self.ships.get(&s.ship)).map(|s| s.item) {
+            self.report(Fact::Sat { who, ship });
+        }
         Ok(())
     }
 
@@ -986,6 +1001,10 @@ impl<S: Storage> Game<S> {
 
     // Jobs
 
+    /// For tests that do not fly.
+    pub fn tell_jobs(&mut self, fact: Fact<'_>) {
+        self.report(fact);
+    }
     fn report(&mut self, fact: Fact<'_>) {
         if let Err(e) = self.jobs.report(fact) {
             log("job progress", e);
@@ -1007,6 +1026,7 @@ impl<S: Storage> Game<S> {
             }
             let (to, event) = match n {
                 Notice::JobChanged { to, job, stage } => (to, GameEvent::JobChanged { job, stage, done: false }),
+                Notice::JobCount { to, job, stage, done } => (to, GameEvent::JobCount { job, stage, done }),
                 Notice::JobClosed { to, job, stage, how } => {
                     screens.insert(to);
                     (to, GameEvent::JobChanged { job, stage, done: how == Closed::Paid })
@@ -1156,6 +1176,24 @@ impl<S: Storage> Game<S> {
         for (place, event) in news {
             self.send_seen(place, event);
         }
+        self.visit_marks(&workers);
+    }
+
+    /// Job by job, the ships and scanners that may be at the next point.
+    fn visit_marks(&mut self, workers: &[Worker]) {
+        let Some(marks) = self.marks.as_mut() else { return };
+        let mut visitors = Vec::new();
+        for (who, p) in self.people.iter().filter(|(_, p)| p.gone.is_none()) {
+            // Only the pilot: a gate counts once, however many are aboard.
+            let ship = p.seat.as_ref().filter(|s| s.name == PILOT).and_then(|s| self.ships.get(&s.ship));
+            let scans = workers.iter().find(|w| w.who == *who && w.tool == ToolHead::Scan).map(|w| w.eyes);
+            if ship.is_some() || scans.is_some() {
+                visitors.push(Visitor { who: *who, ship: ship.map(|s| s.state.pose), scans });
+            }
+        }
+        let (world, tick) = (&self.world, self.tick);
+        let into = |p: &Pose, frame| world.change_frame(p, &Velocity::default(), frame, tick).map(|(p, _)| p);
+        marks.step(&mut self.jobs, &visitors, into, self.now, 1.0 / SECOND as f64);
     }
 
     fn move_people(&mut self, walks: &HashMap<AccountId, FootInput>) {

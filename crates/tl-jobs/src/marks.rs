@@ -1,0 +1,69 @@
+//! Where the points of a job are, for steps such as flying through gates or scanning rocks.
+//! `data/jobs/marks.ron` maps a job's key to its points. A step's points are visited in order, so how
+//! many are done also says which is next. The server watches for them and the client shows them.
+
+use crate::{Goal, JobDef};
+use glam::DVec3;
+use serde::Deserialize;
+use tl_core::{FrameId, Pose};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum By {
+    /// The ship you fly goes through it.
+    Ship,
+    /// The scanner of the hand tool is held on it.
+    Scanner,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Mark {
+    /// Index of the step it belongs to.
+    pub step: u8,
+    pub by: By,
+    pub near: Near,
+    /// Metres from the middle of that place, in its own axes. In a town, Y is up.
+    pub at: (f64, f64, f64),
+    /// How near counts, metres.
+    pub radius: f64,
+    /// How long it takes, inside the radius all the while.
+    #[serde(default)]
+    pub seconds: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum Near {
+    Corrin,
+    Vantry,
+}
+
+impl Mark {
+    pub fn pose(&self) -> Pose {
+        let body = match self.near {
+            Near::Corrin => 5,
+            Near::Vantry => 7,
+        };
+        Pose { frame: FrameId::Body(body), pos: DVec3::from(self.at), rot: glam::DQuat::IDENTITY }
+    }
+}
+
+/// The point to go to now, its number from 0, and how many the step has.
+pub fn next(marks: &[Mark], stage: u8, done: u32) -> Option<(&Mark, u32, u32)> {
+    let of: Vec<_> = marks.iter().filter(|m| m.step == stage).collect();
+    of.get(done as usize).map(|m| (*m, done, of.len() as u32))
+}
+
+pub(crate) fn check(def: &JobDef, marks: &[Mark]) -> Result<(), String> {
+    for m in marks {
+        let Some(step) = def.steps.get(usize::from(m.step)) else { return Err(format!("no step {}", m.step)) };
+        let have = marks.iter().filter(|o| o.step == m.step).count() as u32;
+        match step.goal {
+            Goal::Do(_, _, n) if n == have => {}
+            _ => return Err(format!("step {} does not ask for {have} things", m.step)),
+        }
+        if m.radius <= 0.0 || m.seconds < 0.0 {
+            return Err("impossible numbers".into());
+        }
+    }
+    Ok(())
+}

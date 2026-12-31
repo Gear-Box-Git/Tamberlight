@@ -140,8 +140,23 @@ func _run() -> void:
 	expect(tools.input(me, nothing, trigger), {"tool": null, "trigger": false})
 	expect(hints.call(), [])
 
+	# A job that asks for scans puts the scanner first.
+	me = {"context": "foot", "deals": {"open": true}, "person": {"carrying": null, "stance": "Stand"}, "marks": [
+		{"position": rock.position, "way": Vector3.UP, "radius": 4.0, "ship": false, "scan": true, "next": true}]}
+	tools.head = ""
+	hints = func() -> Array: return tools.prompts(me, [], view).map(UiHintList.words)
+	expect(hints.call(), ["Take out the scanner"])
+	expect(tools.input(me, change, trigger), {"tool": "Scan", "trigger": true})
+	expect(hints.call(), ["Scan it (hold)", "Take out the cutter"])
+	var marks := JobMarks.new()
+	all.add_child(marks)
+	marks.show_marks([{"position": Vector3(1, 2, 3), "way": Vector3.FORWARD, "radius": 60.0, "ship": true, "scan": false, "next": true}] + me["marks"])
+	marks.show_marks([{"position": Vector3(1, 2, 3), "way": Vector3.FORWARD, "radius": 60.0, "ship": true, "scan": false, "next": true}])
+	expect(marks._rings.map(func(r: Node3D) -> bool: return r.visible), [true, false])
+	expect(marks._rings[0].global_basis.y.normalized().is_equal_approx(Vector3.FORWARD), true)
+
 	print("boot: %d checks, %d failed" % [checks, failed])
-	quit(1 if failed > 0 or checks < 40 else 0)
+	quit(1 if failed > 0 or checks < 45 else 0)
 
 
 func offer(hands: Hands, me: Dictionary, ship: int, feet: Vector3, at: Vector3) -> Array:

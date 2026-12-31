@@ -20,6 +20,7 @@ use tl_core::person::{PersonOwn, Stance};
 use tl_core::ship::{PilotInput, ShipOwn};
 use tl_core::{EntityId, FrameId, Pose, Tick, Velocity, TICK_DT};
 use tl_foot::PersonRig;
+use tl_jobs::marks::By;
 use tl_net::InputClock;
 use tl_sim::{first_hit, Own};
 
@@ -328,6 +329,7 @@ impl Game {
         }
         self.nav.show(&self.view, seat.unwrap_or(me.id), seat.is_some(), &mut v);
         self.jobs.show(&mut v);
+        self.show_marks(seat.unwrap_or(me.id), &mut v);
         let mut state = to_dict(&v);
         state.set("deals", &self.deals_shown);
         state
@@ -429,6 +431,35 @@ impl Game {
                 self.signals().event().emit(&to_dict(&speech.unwrap_or_else(|| wire::to_script(&e))));
             }
         }
+    }
+
+    /// The next points of a job, nearest in turn: `marks` for drawing them, and a marker that leads
+    /// to the first.
+    fn show_marks(&self, me: EntityId, into: &mut serde_json::Value) {
+        into["marks"] = json!([]);
+        let Some((marks, done, of)) = self.jobs.marks() else { return };
+        let mut shown = Vec::new();
+        for (i, m) in marks.iter().enumerate().take(3) {
+            let mut pose = m.pose();
+            // A gate faces the way through it: on from the last one, or towards the next.
+            let way = marks.get(i + 1).map(|n| n.pose().pos - pose.pos).or_else(|| Some(pose.pos - marks.get(i.checked_sub(1)?)?.pose().pos));
+            pose.rot = DQuat::from_rotation_arc(DVec3::Z, way.and_then(DVec3::try_normalize).unwrap_or(DVec3::Z));
+            let Some((at, rot)) = self.view.draw_pose(pose) else { return };
+            let axis = rot * DVec3::Z;
+            shown.push(json!({
+                "position": { "Vector3": [at.x, at.y, at.z] }, "way": { "Vector3": [axis.x, axis.y, axis.z] },
+                "radius": m.radius, "ship": m.by == By::Ship && m.seconds == 0.0, "scan": m.by == By::Scanner, "next": i == 0,
+            }));
+            if i == 0 {
+                let here = self.view.latest(me).and_then(|s| self.view.draw_pose(s.pose));
+                let away = here.map(|(p, _)| p.distance(at));
+                let marker = json!({ "name": format!("{} of {of}", done + 1), "tone": "good", "distance": away, "position": { "Vector3": [at.x, at.y, at.z] } });
+                if let Some(all) = into["markers"].as_array_mut() {
+                    all.insert(0, marker);
+                }
+            }
+        }
+        into["marks"] = shown.into();
     }
 
     fn on_snapshot(&mut self, s: Snapshot, own: Option<Vec<u8>>, margin: i32) {
