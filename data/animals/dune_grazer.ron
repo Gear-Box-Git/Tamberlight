@@ -1,0 +1,25 @@
+Spec(
+    kind: DuneGrazer,
+    name: "Dune grazer",
+    mass: 620.0,
+    health: Some(420.0),
+    radius: 1.5,
+    gaits: [
+        Gait(clip: "walk", min: 0.8, max: 2.1, turn: 0.5),
+        Gait(clip: "run", min: 5.5, max: 10.5, turn: 0.6),
+    ],
+    pivot: 0.55,
+    accel: 4.5,
+    notice: 28.0,
+    acts: { GrazeStart: 1.6, GrazeStop: 1.4, LieDown: 3.2, GetUp: 2.8, Alert: 2.5, Call: 2.4, Hurt: 0.5667 },
+    mind: Herd(spacing: 7.0, flee_at: 22.0, safe_at: 90.0, wander: 1.2),
+    scan_range: 120.0,
+    scan_seconds: 10.0,
+    notes: [
+        Note(at: 0.0, text: "Large herd animal. Calm."),
+        Note(at: 0.3, text: "Split pads spread its weight, so it does not sink in dust."),
+        Note(at: 0.6, text: "The throat sac strains dust out of each breath. A full sac makes the herd call."),
+        Note(at: 1.0, text: "Back plates shed heat at midday. Walk slowly and it lets you within about fifteen metres."),
+    ],
+    film: [Graze, Call, Rest],
+)

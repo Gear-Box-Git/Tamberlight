@@ -1,0 +1,70 @@
+# Jobs as data
+
+- `board/<key>.ron`: one job in each file. These three are open.
+- `work/<kind>.ron`: every variant of one kind of work, as a map from key to job. All closed (`open` left out) until the server can report the facts they need.
+- `contracts.ron`: what players can ask each other for.
+- `clients.ron`: who gives out work, who speaks for them, and who their rival is.
+- `sites.ron`: extra spots. Every place and spot in `data/characters/setting/places.ron` is a site already, as `sill_camp.clinic` or `ondra_rings`.
+
+Types, with a comment on every field, are in `crates/tl-jobs/src/content.rs` (`JobDef`, `Step`, `Goal`, `Verb`, `Prop`, `Mishap`, `Score`).
+Check with `cargo test -p tl-jobs --test variants --test every_job`: each variant is played to the end and must pay what it says.
+
+## Rules the loader and tests enforce
+
+- A job with crates has a `good`, a number of `crates`, different `from` and `to`, and exactly one `Load` step followed later by one `Deliver` step. A job without crates has none of these.
+- `crates_at_step: n` makes the crates appear at `from` when step n (counting from 0) begins, for things found or made on the way. It may be at most the index of `Load`.
+- The last step is `Deliver`, or a `Do` that is not optional.
+- `Do(Verb, "target", count)`: the target is a tag from `setup`, a site, a good or a person (a file name in `data/characters`). Mishap targets follow the same rule.
+- `Do` steps count in any order, but the job ends only when all that are not optional are done. `Enter`, `Sit`, `Clearance`, `Leave`, `Burn`, `Air`, `Land` only guide: doing a later step skips them.
+- `Clearance`, `Leave` and `Land` take a port: `corrin`, `vantry` or a place id such as `sill_camp`. `Air` takes `oru`, `sill`, `hale` or `ondra`.
+- `optional: true, worth: 15` means skipping the step costs 15 percent. All optional steps together: at most 90.
+- `score` tiers run from best to worst and the best is 100. `otherwise` applies when no tier is met.
+- `mishaps`: `loses` percent of the pay each time, or `ends: true` when the job is lost. The `warning` is shown before the player accepts.
+- `late_loses` needs `due_minutes`; `expires_minutes` must be longer than `due_minutes`.
+- Titles: at most 40 characters and used once in the whole game. Step titles 48, hints 110, warnings 110, summary 200.
+- Text is plain and friendly, in full sentences, with no dashes as punctuation, no arrows, semicolons or exclamation marks. No invented jargon.
+
+- When a `Lose` or `Shatter` mishap takes something from the setup, later steps ask only for what is left. Use `ends: true` if the job makes no sense without it.
+- `deposit` is at most 1,500, which is what a new player has, and one ship load is at most 24 crates.
+- `Do` steps count in any order, so do not ask for the same verb and target twice.
+
+## What makes a good set of variants
+
+At least ten for each kind of work, from `Beginner` to `Expert`, at least one with `trust: 0`, `crew: 1` that suits the `tern`. Each must ask for a different list of deeds, so that it plays differently: another place, another danger, another choice, not a bigger number.
+
+| Grade | Pay for each person | Trust | Crew |
+| --- | --- | --- | --- |
+| Beginner | 600 to 2,500 | 0 | 1 |
+| Skilled | 2,500 to 6,000 | 0 or 1 | 1 or 2 |
+| Veteran | 6,000 to 14,000 | 2 or 3 | 1 to 4 |
+| Expert | 14,000 to 35,000 | 3 to 5 | 1 to 12 |
+
+`pay` is for the whole crew. Any job can be flown alone, so `crew` is a suggestion. Pay a little more for danger and for distance. A whole trip between far places takes about 20 to 40 minutes from door to door, so give generous `due_minutes`.
+
+## Verbs, and what the server watches for
+
+| Verb | It counts when |
+| --- | --- |
+| Talk, Report | the player finishes a conversation with that person, or reports at that desk |
+| Reach | someone from the crew gets within sight and reach of it |
+| Scan, Find, Sample, Compare | a scan completes, a hidden thing is discovered, a sample is taken, two pieces of evidence are put side by side |
+| Accuse | someone is named to the client. Only in investigations |
+| Place | a beacon, probe, charge or similar is set down there |
+| Pass, Finish, Miss | a gate is passed, a course is completed, a gate is missed |
+| Hold | seconds held steady inside the marked zone |
+| Scoop, Pump | kilograms of gas or fuel taken in, or pumped across |
+| Hide, SlipPast, Seen, Alarm | goods put behind a panel, a patrol passed unscanned, the crew is scanned or spotted, an alarm goes off |
+| Buy, Sell, Refine | kilograms of a good |
+| Secure, Isolate, Heat, Crack, Cut | made safe, power shut off, brought to the right heat, broken cleanly, cut free |
+| Fit, Fix, Test | a part put in, a fault mended, a test passed |
+| Stow | a loose thing strapped down aboard |
+| Disable, Clamp, Breach, Clear, Take | engines stopped, docked by force, cut through, a room emptied of fighters, a thing or place taken |
+| Arrest, Repel | someone taken alive, an attacker driven off |
+| Arrive | the ship or person being looked after gets there |
+| Guard | minutes at a post, a door or a turret |
+| Board, Seat, Feed, Drop | a passenger comes aboard, straps in, is fed, or is brought to the target place or bed |
+| Treat, Warm | a wound treated, a cold person warmed |
+| Lose, Hurt, Kill | the thing or person looked after is lost, a person is hurt, a person is killed |
+| Shatter, Overheat, Spill, Break, Stray | ore ruined by heat, the hull too hot, fuel or cargo spilled, a thing broken, the crew left what it was guarding |
+
+`setup.what` is free text for the world builders: a short snake_case name for what to build, such as `raider_stoat`, `ice_rock_rich`, `wreck_magpie` or `person_hidden`.

@@ -1,6 +1,7 @@
 (
     title: "Medicine for Vantry",
     summary: "The clinic in Vantry is short of medicine. Take one crate from your hangar down to Oru and hand it over at the counter.",
+    open: true,
     client: "vantry.clinic",
     danger: None,
     good: "cold_medicine",

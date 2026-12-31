@@ -1,6 +1,7 @@
 (
     title: "Filters before the storm",
     summary: "Dust season is close and the clinic wants fresh air filters. Four crates, on time and undented.",
+    open: true,
     client: "vantry.clinic",
     danger: Low,
     good: "air_filters",
