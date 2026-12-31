@@ -220,9 +220,9 @@ fn alone(scene: &str, players: usize, seconds: f64) {
         if game.tick().0.is_multiple_of(u64::from(TICK_HZ / SNAPSHOT_HZ)) {
             let t = Instant::now();
             let packed = game.sight().encode();
-            for a in &who {
+            for (a, picked) in who.iter().zip(game.picked(&who)) {
                 let (head, own) = game.own_view(*a).unwrap();
-                let things: Vec<_> = game.picked(*a).into_iter().filter_map(|i| packed[i].as_ref()).collect();
+                let things: Vec<_> = picked.into_iter().filter_map(|i| packed[i].as_ref()).collect();
                 let own = own.map(|o| o.to_bytes());
                 let (n, size) = tl_net::packed_size(&head, &things, own.as_deref(), 1_150);
                 seen += things.len();

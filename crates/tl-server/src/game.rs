@@ -2743,9 +2743,11 @@ impl<S: Storage> Game<S> {
         &self.sight
     }
 
-    /// Which of those things go in this player's snapshot, as places in [`Sight::encode`].
-    pub fn picked(&self, who: AccountId) -> Vec<usize> {
-        self.people.get(&who).map_or(Vec::new(), |me| self.sight.pick(me.id, &me.known, self.tick))
+    /// Which of those things go in the next snapshot of each of these players, as places in
+    /// [`Sight::encode`].
+    pub fn picked(&self, who: &[AccountId]) -> Vec<Vec<usize>> {
+        let (people, sight, tick) = (&self.people, &self.sight, self.tick);
+        side_by_side(who, |w| people.get(w).map_or(Vec::new(), |me| sight.pick(me.id, &me.known, tick)))
     }
 
     /// For each of these who are speaking: what they are in the world, and who hears them. Both
