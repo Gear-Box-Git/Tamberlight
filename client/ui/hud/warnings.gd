@@ -100,6 +100,23 @@ func add_notice(text: String, tone: String) -> void:
 		_notes.get_child(0).free()
 
 
+## Long words take more lines. What does not fit goes: old notices first, then the mildest warnings,
+## but never the worst one.
+func fit(width: float, height: float) -> void:
+	var all := _warn.get_children() + _notes.get_children()
+	for p: Control in all:
+		p.visible = true
+		UiHudDraw.fold(p.get_meta("label"), width - 48.0, UiStyle.SIZE_BODY, true)
+	var order := _notes.get_children()
+	var warned := _warn.get_children()
+	warned.reverse()
+	order.append_array(warned)
+	for p: Control in order.slice(0, -1):
+		if get_combined_minimum_size().y <= height:
+			return
+		p.visible = false
+
+
 func notices() -> Array:
 	return _notes.get_children().map(func(c: Node) -> String: return c.get_meta("text"))
 
@@ -119,6 +136,8 @@ func _plate(text: String, tone: String) -> PanelContainer:
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var h := UiKit.hbox(9)
 	h.add_child(UiToneMark.make(tone))
-	h.add_child(UiKit.label(text, "Strong", tone if tone in ["danger", "attention"] else ""))
+	var l := UiKit.label(text, "Strong", tone if tone in ["danger", "attention"] else "")
+	h.add_child(l)
+	p.set_meta("label", l)
 	p.add_child(h)
 	return p

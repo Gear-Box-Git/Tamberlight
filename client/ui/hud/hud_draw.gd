@@ -34,6 +34,14 @@ static func diamond(on: CanvasItem, c: Vector2, r: float, colour: Color, filled 
 
 ## Height of wrapped text. Asking a hidden label gives a stale answer, so lists that shorten
 ## themselves measure with this.
+## Lets a label be as wide as its words, or `most`, and then as many lines as that takes.
+static func fold(l: Label, most: float, size: int, strong := false) -> void:
+	var wide := ceilf(UiStyle.font(strong).get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.px(size)).x) + 2.0
+	var over := wide > most
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if over else TextServer.AUTOWRAP_OFF
+	l.custom_minimum_size = Vector2(most, wrapped_height(l.text, most, size, strong)) if over else Vector2.ZERO
+
+
 static func wrapped_height(words: String, width: float, size: int, strong := false) -> float:
 	return UiStyle.font(strong).get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, maxf(width, 40.0), UiStyle.px(size)).y
 
