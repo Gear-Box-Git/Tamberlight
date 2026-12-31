@@ -145,7 +145,7 @@ func _on_event(event: Dictionary) -> void:
 			var settling := _now() - _appeared[event["target"]] < SETTLE_SECONDS
 			places[event["target"]].set_point(event["point"], event["open"], 0.0 if settling else -1.0)
 		"PointChanged" when ships.has(event["target"]):
-			ships[event["target"]].set_door(event["point"], event["open"] > 0.5)
+			ships[event["target"]].set_door(event["point"], event["open"] > 0.5, Game.docked_door(event["target"]) == event["point"])
 		"Seated":
 			seats[event["who"]] = event["seat"]
 		"LeftSeat":

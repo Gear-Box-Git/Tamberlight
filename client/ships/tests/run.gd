@@ -414,6 +414,16 @@ func _doors(m: ShipModel) -> void:
 			for n: Node3D in was:
 				good = good and n.transform == was[n]
 		_ok(good, "%s drifts or sticks over 1,000 goes" % d.name)
+		# On a station's port only the leaf moves: steps would go through the floor there.
+		var steps := was.keys().filter(func(n: Node3D) -> bool: return n.name.contains("carriage"))
+		if not steps.is_empty():
+			m.set_door(d.name, true, true)
+			_run(m, d.seconds + 0.01, 0.1)
+			_ok(steps.all(func(n: Node3D) -> bool: return not n.visible), "%s has its steps in the way when docked" % d.name)
+			_ok(m.group_value(d.group) > 0.3 and m.group_value(d.group) < 0.5, "%s opens wrong when docked" % d.name)
+			m.set_door(d.name, false)
+			_run(m, d.seconds + 0.01, 0.1)
+			_ok(steps.all(func(n: Node3D) -> bool: return n.visible), "%s lost its steps" % d.name)
 
 
 ## 15 updates a second with a third of them lost, drawn at 60 a second.

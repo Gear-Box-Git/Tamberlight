@@ -57,7 +57,7 @@ impl Around<'_> {
         let (mid, reach) = (from + along * 0.5, along.length() * 0.5);
         if let FrameId::Interior(id) = frame {
             let ship = self.ships.iter().find(|s| s.id == id)?;
-            cabin(ship.model)?.solid(ship.doors).filter_map(|b| through(&b, from, along)).for_each(&mut meet);
+            cabin(ship.model)?.solid_docked(ship.doors, ship.docked()).filter_map(|b| through(&b, from, along)).for_each(&mut meet);
             return best;
         }
         for (i, b) in scene().iter().enumerate().filter(|(_, b)| b.pose.frame == frame) {
@@ -81,7 +81,7 @@ impl Around<'_> {
             }
             let turn = p.rot.inverse();
             let (local, way) = (turn * (from - p.pos), turn * along);
-            c.solid(ship.doors).filter_map(|b| through(&b, local, way)).map(|s| Struck { normal: p.rot * s.normal, ..s }).for_each(&mut meet);
+            c.solid_docked(ship.doors, ship.docked()).filter_map(|b| through(&b, local, way)).map(|s| Struck { normal: p.rot * s.normal, ..s }).for_each(&mut meet);
         }
         if let Some(s) = self.land(frame, from, along) {
             meet(s);

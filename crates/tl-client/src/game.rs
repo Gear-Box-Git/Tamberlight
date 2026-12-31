@@ -309,6 +309,14 @@ impl Game {
         self.view.is_on_ground(body)
     }
 
+    /// The door of a ship that is on a station's port, or "" if she is not docked.
+    #[func]
+    fn docked_door(&self, ship: i64) -> GString {
+        let id = EntityId(ship as u64);
+        let docked = self.ships.aboard(&self.view).into_iter().find(|s| s.id == id).and_then(|s| s.docked());
+        docked.unwrap_or("").into()
+    }
+
     /// Where `id` is drawn this frame.
     #[func]
     fn transform_of(&self, id: i64) -> Transform3D {

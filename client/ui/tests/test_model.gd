@@ -28,6 +28,18 @@ func test_words() -> void:
 	same(UiWords.tower(5, {"Queue": {"place": 3}}), "All pads are full. You are number 3 in the queue. Please hold where you are.", "Corrin")
 
 
+func test_docking_is_not_landing() -> void:
+	var l := _link()
+	l.state.context = "pilot"
+	var c := UiControls.new()
+	var dock := {"station": "Picket 9", "pad": 0, "state": "cleared", "distance": 80.0, "dock": true, "leaving": false}
+	l.state.landing = l._landing(dock)
+	same(UiFlightHints.of(l.state, c)[0]["text"], "Dock for me", "coming in, though near")
+	dock["leaving"] = true
+	l.state.landing = l._landing(dock)
+	same(UiFlightHints.of(l.state, c)[0]["text"], "Push away", "going out")
+
+
 func test_tower_words_match_the_voices() -> void:
 	var path := ProjectSettings.globalize_path("res://").path_join("../data/dialogue/tower.ron")
 	var file := FileAccess.get_file_as_string(path)

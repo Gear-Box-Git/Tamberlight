@@ -69,7 +69,7 @@ impl Pilot {
         let mut out = serde_json::Map::new();
         for b in self.world.bodies().iter().filter(|b| matches!(b.kind, Kind::Moon | Kind::Station)) {
             // As if the tank were full, so that the map can say how much is missing.
-            let mut there = ShipState { fuel: self.spec.fuel_capacity, burn: None, ..self.state().clone() };
+            let mut there = ShipState { fuel: self.spec.fuel_capacity, burn: None, held: false, ..self.state().clone() };
             let trip = match plot_burn(&self.world, &mut there, &self.spec, b.id, tick) {
                 Err(PlotError::Blocked(_)) => json!({ "blocked": true }),
                 Err(_) => continue,

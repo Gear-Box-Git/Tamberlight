@@ -14,8 +14,6 @@ const BUTTON_REACH := 2.4
 const TRADE_REACH := 3.0
 ## Where a crate goes down: this far in front of the feet.
 const PUT_DOWN := 0.9
-## Which tower answers, by map id.
-const TOWERS := {"corrin": 5, "oru": 7}
 
 var entities: Node3D
 ## What `use` does now: {"text", "action"} or {"text", "screen"}. Empty when there is nothing.
@@ -35,7 +33,7 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 	_trade = me.get("deals", {}).get("open", false)
 	if me["context"] == "pilot":
 		var seated := [{"action": "leave_seat", "text": "Leave the seat"}]
-		if TOWERS.has(me.get("here", "")) and not me["landing"].get("state", "") in ["asked", "queued", "cleared"]:
+		if me.get("tower", -1) >= 0 and not me["landing"].get("state", "") in ["asked", "queued", "cleared"]:
 			seated.push_front({"action": "tower", "text": "Call the tower"})
 		return seated
 	if me["person"]["stance"] == "Seated":
@@ -52,8 +50,8 @@ func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Arra
 ## The request for a button pressed this moment, or {}. A screen to open comes back as {"screen"}.
 func press(me: Dictionary, ship: int, pressed: Callable) -> Dictionary:
 	if me["context"] == "pilot":
-		if pressed.call("tower") and TOWERS.has(me.get("here", "")):
-			return {"type": "HailTower", "station": TOWERS[me["here"]]}
+		if pressed.call("tower") and me.get("tower", -1) >= 0:
+			return {"type": "HailTower", "station": me["tower"]}
 		return {"type": "LeaveSeat"} if pressed.call("leave_seat") else {}
 	if _carried(me) >= 0:
 		for strap: bool in [true, false]:
@@ -107,7 +105,7 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 		for d: Dictionary in model.data.doors:
 			if ship != id and not "outside" in d["joins"]:
 				continue
-			var word := "Shut" if model.group_value(d["group"]) > 0.5 else "Open"
+			var word := "Shut" if model.group_value(d["group"]) > 0.2 else "Open"
 			for at: Vector3 in [d["pos"]] + (d.get("buttons", []) if ship != id else []):
 				out.append({"at": model.global_transform * at, "reach": DOOR_REACH if at == d["pos"] else BUTTON_REACH, "text": word + " the door", "action": _interact(id, d["name"])})
 		if ship != id or not hands_free:

@@ -27,7 +27,7 @@ use tl_sim::{
     cabin::{cabin, cabin_file, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    plot_burn, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Own,
+    mated, plot_burn, ports, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port,
 };
 use tl_world::{body, Environment, World};
 
@@ -151,6 +151,16 @@ struct Ship {
     excused: bool,
 }
 
+impl Ship {
+    /// Whether an outer door leads somewhere: the ground, or a station when it is on a port.
+    fn may_open(&self, door: &str) -> bool {
+        self.state.on_ground() || self.port().is_some_and(|m| m.door == door)
+    }
+    fn port(&self) -> Option<Mated> {
+        mated(&self.model, &self.state.pose).filter(|_| self.state.held)
+    }
+}
+
 /// Facts already reported, so each is reported once when it starts.
 #[derive(Default)]
 struct Was {
@@ -229,7 +239,7 @@ impl Town for Streets<'_> {
         let pose = self.here(who)?.pose();
         let (pose, tick) = match pose.frame {
             FrameId::Interior(ship) => {
-                let s = self.near.ships.get(&ship).filter(|s| s.state.on_ground())?;
+                let s = self.near.ships.get(&ship).filter(|s| s.state.is_down())?;
                 (pose.out_of(&s.state.pose), self.near.tick)
             }
             _ => (pose, self.near.tick),
@@ -238,7 +248,7 @@ impl Town for Streets<'_> {
         self.stations.iter().find(near).map(|s| s.key)
     }
     fn docked(&self, ship: ItemId) -> Option<(&'static str, Vec<f64>)> {
-        let s = self.near.ships.values().find(|s| s.item == ship).filter(|s| s.state.on_ground())?;
+        let s = self.near.ships.values().find(|s| s.item == ship).filter(|s| s.state.is_down())?;
         let bays = self.near.holds.get(&s.model).map(|h| h.bays.iter().map(|b| b.size).collect());
         Some((self.stations[s.at?].key, bays.unwrap_or_default()))
     }
@@ -467,12 +477,17 @@ impl<S: Storage> Game<S> {
         if let Some((i, pad)) = parked {
             self.stations[i].park(item, pad);
         }
+        // One that was docked is held again: the doors tell.
+        if let (Some((i, pad)), Some(_)) = (parked, mated(&model, &state.pose)) {
+            state.vel = Velocity::default();
+            self.stations[i].point_out(pad, &mut state, spec);
+            state.held = state.docking.is_some();
+        }
         // Still cleared, and the autopilot still knows where to put it.
         if let Some((station, pad)) = saved.as_ref().and_then(|s| s.pad).filter(|_| parked.is_none()) {
-            let frame = state.pose.frame;
             if let Some(st) = self.stations.iter_mut().find(|s| s.id == station) {
-                if st.tower.keep(item, pad, self.now) && frame == st.target_frame() {
-                    state.landing = st.target(pad);
+                if st.tower.keep(item, pad, self.now) {
+                    st.point_out(pad, &mut state, spec);
                 }
             }
         }
@@ -732,6 +747,9 @@ impl<S: Storage> Game<S> {
         if s.state.burn.is_some_and(|b| b.elapsed.is_some()) {
             return Err(Refusal::Busy); // drop out first
         }
+        if s.state.held {
+            return Err(Refusal::NotAllowed); // push off first: plotting takes her out of the station's frame
+        }
         // Oru has one port, so that is where people going there want to be.
         let to = if to == body::ORU { body::VANTRY } else { to };
         plot_burn(&self.world, &mut s.state, &self.specs[&s.model], to, self.tick).map_err(|e| match e {
@@ -744,6 +762,9 @@ impl<S: Storage> Game<S> {
         let ship = self.flying(who).ok_or(Refusal::NotAllowed)?;
         let item = self.ships[&ship].item;
         let i = self.stations.iter().position(|s| s.id == station).ok_or(Refusal::Invalid)?;
+        if !self.stations[i].takes(&self.specs[&self.ships[&ship].model]) {
+            return Err(Refusal::NoSpace);
+        }
         let line = self.stations[i].tower.hail(item, self.now);
         self.tower_says(i, ship, line);
         Ok(())
@@ -756,11 +777,11 @@ impl<S: Storage> Game<S> {
         if let TowerLine::Cleared { pad } = line {
             self.main_door(station, pad, true);
             let Some(s) = self.ships.get_mut(&ship) else { return };
-            // A ship already standing here is cleared to go, not to land.
-            if s.at != Some(station) {
-                // Far away in another frame there is no use for it yet: hail again when closer.
-                let target = self.stations[station].target(pad);
-                s.state.landing = target.filter(|_| s.state.pose.frame == self.stations[station].target_frame());
+            // A ship already standing here is cleared to go, not to land. One that has only just pushed
+            // off from a port may want to go back.
+            let st = &self.stations[station];
+            if s.at != Some(station) || st.port(pad).is_some() {
+                st.point_out(pad, &mut s.state, &self.specs[&s.model]);
             }
             self.report(Fact::Cleared { ship: item, station: key });
         }
@@ -814,7 +835,7 @@ impl<S: Storage> Game<S> {
             return Err(Refusal::TooFar);
         }
         let open = ship.doors.heading(name) == 0.0;
-        if open && door.is_outer() && !ship.state.on_ground() {
+        if open && door.is_outer() && !ship.may_open(name) {
             return Err(Refusal::NotAllowed);
         }
         self.ships.get_mut(&id).ok_or(Refusal::Gone)?.doors.set(name, open);
@@ -840,8 +861,8 @@ impl<S: Storage> Game<S> {
             let mut doors = s.doors.clone();
             let mut told = Vec::new();
             if !s.state.on_ground() {
-                // Taking off shuts whatever leads outside.
-                for d in cabin.doors.iter().filter(|d| d.is_outer() && s.doors.heading(&d.name) > 0.0) {
+                // Taking off shuts whatever leads outside, and so does leaving a port.
+                for d in cabin.doors.iter().filter(|d| d.is_outer() && !s.may_open(&d.name) && s.doors.heading(&d.name) > 0.0) {
                     doors.set(&d.name, false);
                     told.push(d.name.clone());
                 }
@@ -869,9 +890,30 @@ impl<S: Storage> Game<S> {
         if !riding && here.distance(point.at) > point.radius + SLACK {
             return Err(Refusal::TooFar);
         }
+        // A port's door opens from the inside only on to a ship. From the outside it always does, so
+        // that nobody is left in the collar.
+        if let Some(port) = ports().iter().find(|p| p.built == i && p.door == name) {
+            let within = (here - point.at).dot(built.pose.rot.inverse() * port.pose.forward()) < 0.0;
+            if within && self.doors.0[i].heading(name) == 0.0 && !self.at_port(port) {
+                return Err(Refusal::NotAllowed);
+            }
+        }
         let told = self.doors.0[i].use_point(&built.place, name);
         self.tell_points(i, told);
         Ok(())
+    }
+
+    fn at_port(&self, port: &Port) -> bool {
+        self.ships.values().filter_map(Ship::port).any(|m| std::ptr::eq(m.port, port))
+    }
+
+    /// Shuts a port's door when its ship lets go.
+    fn shut_port(&mut self, station: usize, pad: u16) {
+        let Some(port) = self.stations[station].port(pad) else { return };
+        if !self.at_port(port) {
+            let told = self.doors.0[port.built].set(&scene()[port.built].place, port.door, false);
+            self.tell_points(port.built, told);
+        }
     }
 
     /// Where a pose is in a building's own axes.
@@ -1151,7 +1193,7 @@ impl<S: Storage> Game<S> {
             let Some(p) = self.people.get_mut(&who) else { continue };
             match (p.foot.frame, foot.frame) {
                 (_, FrameId::Interior(_)) => p.fell_from = None,
-                (FrameId::Interior(ship), _) if self.ships.get(&ship).is_some_and(|s| !s.state.on_ground()) => p.fell_from = Some((ship, self.tick)),
+                (FrameId::Interior(ship), _) if self.ships.get(&ship).is_some_and(|s| !s.state.is_down()) => p.fell_from = Some((ship, self.tick)),
                 _ => {}
             }
             p.foot = foot;
@@ -1172,8 +1214,9 @@ impl<S: Storage> Game<S> {
         let started_burn = burning && !s.was.burning;
         s.was.burning = burning;
         // Only a ship on its legs or berthed is down.
-        let down = s.state.on_ground();
+        let down = s.state.is_down();
         let touched = down && !s.was.down;
+        let lifted = !down && s.was.down;
         s.was.down = down;
         let (at, speed) = (s.at, s.state.telemetry.touchdown);
         let env = self.world.sample(&pose, self.tick);
@@ -1197,6 +1240,11 @@ impl<S: Storage> Game<S> {
                 self.stations[i].tower.left(item);
                 self.report(Fact::Left { ship: item, station: self.stations[i].key });
                 self.record_place(id, None);
+            }
+        }
+        if let Some(i) = at.filter(|_| lifted) {
+            if let Some(pad) = self.stations[i].pad_under(&self.world, &pose, self.tick) {
+                self.shut_port(i, pad);
             }
         }
         if touched {

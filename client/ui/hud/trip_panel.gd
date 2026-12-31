@@ -55,7 +55,12 @@ static func content(s: UiState) -> Dictionary:
 		var name := str(l.get("station", ""))
 		if l.get("pad") != null:
 			name = ("%s, pad %d" % [name, l["pad"]]) if name != "" else "Pad %d" % l["pad"]
+		var dock: bool = l.get("dock", false)
+		if dock:
+			name = str(l.get("station", ""))
 		var word: String = LANDING[l["state"]]
+		if dock:
+			word = {"cleared": "Cleared to dock", "landed": "Docked"}.get(l["state"], word)
 		if l["state"] == "queued" and l.get("queue") != null:
 			word = "Number %d in the queue" % l["queue"]
 		if l.get("leaving", false):
@@ -65,7 +70,7 @@ static func content(s: UiState) -> Dictionary:
 		if l["state"] == "cleared":
 			var facts: Array[String] = []
 			if l.get("height") != null:
-				facts.append("%s m above the pad" % UiWords.number(l["height"]))
+				facts.append(("%s m above the port" if dock else "%s m above the pad") % UiWords.number(l["height"]))
 			if l.get("side") != null:
 				out["side"] = l["side"]
 				facts.append(side_words(l["side"]))

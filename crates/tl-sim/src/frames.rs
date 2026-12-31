@@ -44,7 +44,8 @@ pub fn frame_for(world: &World, pose: &Pose, burning: bool, tick: Tick) -> Frame
 }
 
 /// Moves a ship to another frame without changing its real motion. A landing pad keeps its real
-/// place too; a long burn is dropped, because it only means something where it was plotted.
+/// place too; a long burn and a port to dock at are dropped, because they only mean something where they
+/// were given.
 pub fn change_ship_frame(world: &World, ship: &mut ShipState, to: FrameId, tick: Tick) {
     let from = ship.pose.frame;
     if from == to {
@@ -61,6 +62,8 @@ pub fn change_ship_frame(world: &World, ship: &mut ShipState, to: FrameId, tick:
             pad.heading = turn * pad.heading;
         }
     }
+    // A port can only be flown to from its station's frame, where it stands still.
+    (ship.docking, ship.held) = (None, false);
     ship.burn = None;
     (ship.pose, ship.vel) = (pose, vel);
 }

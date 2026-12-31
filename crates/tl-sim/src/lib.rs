@@ -6,6 +6,7 @@
 
 mod burn;
 pub mod cabin;
+mod docks;
 mod frames;
 mod hull;
 mod outposts;
@@ -19,11 +20,12 @@ mod ship;
 mod shot;
 
 pub use burn::{clear_burn, plot_burn};
+pub use docks::{dock_target, mated, ports, ship_docks, Mated, Port, ShipDock};
 pub use frames::{change_ship_frame, frame_for};
 pub use hull::{balls, ship_in_way, AllDoors};
 pub use own::Own;
 pub use person::{bring_in, first_hit, leave_seat, people_agree, seat_pose, step_person, Aboard, Around};
-pub use pads::{pad_target, pads};
+pub use pads::{berths, pad_target, pads};
 pub use scene::{scene, Built};
 pub use ship::{coasting, ground_under, ships_agree, step_ship};
 pub use shot::{through, Struck};
