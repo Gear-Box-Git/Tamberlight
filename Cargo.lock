@@ -117,11 +117,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "tl-law"
+version = "0.0.1"
+dependencies = [
+ "ron",
+ "serde",
+ "tl-core",
+ "tl-ledger",
+]
+
+[[package]]
 name = "tl-ledger"
 version = "0.0.1"
 dependencies = [
  "serde",
  "tl-core",
+]
+
+[[package]]
+name = "tl-market"
+version = "0.0.1"
+dependencies = [
+ "ron",
+ "serde",
+ "tl-core",
+ "tl-ledger",
 ]
 
 [[package]]

@@ -15,3 +15,7 @@ serde = { version = "1", features = ["derive"] }
 
 [profile.dev.package."*"]
 opt-level = 2
+
+# Months of simulated trade run in its tests.
+[profile.dev.package.tl-market]
+opt-level = 2
