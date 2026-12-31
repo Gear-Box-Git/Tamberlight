@@ -138,7 +138,7 @@ def build():
             p.put("lg_lamp_post", (x, 0, z))
     path_light(p, (0, 0, 41.5), 3.6, 11)
     p.own_mesh("building", m)
-    p.own_mesh("stones", ld.gravel(Mesh(), 110, 150, 15, "#8F8C87", mat="concrete", keep=lambda x, z: math.hypot(x, z) > 46 and math.hypot(x, z - PAD_Z) > 20), solid=False)
+    p.own_mesh("stones", ld.gravel(Mesh(), 90, 150, 15, "#8F8C87", mat="concrete", keep=lambda x, z: abs(x) < 44 and -44 < z < 80 and math.hypot(x, z) > 46 and math.hypot(x, z - PAD_Z) > 20), solid=False)
     ld.stand_in(p, "#A9A59D", 21, mat="concrete")
     p.probe((0, 8, 0), (61, 17, 61), "#B9BCA8", 0.9)
     p.volume("interior_acre", "interior", (0, 8, 0), (60, 16.5, 60))

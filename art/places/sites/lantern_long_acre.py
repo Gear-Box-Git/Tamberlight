@@ -164,7 +164,6 @@ def build():
     for x in (-10, 8, 18):
         path_light(p, (x, 0, 8.2))
     p.own_mesh("building", m)
-    p.own_mesh("stones", ld.gravel(Mesh(), 110, 170, 8, "#A8714F", lambda x, z: abs(x) > 32 or z > 54 or z < -53), solid=False)
     ld.stand_in(p, "#B98A64", 9)
     p.volume("interior_hall", "interior", (0, 2.6, 0), (2 * HW, 5.4, 2 * HD))
     p.probe((0, 2.4, 0), (2 * HW, 5.2, 2 * HD), "#B8B4A6", 0.7)
