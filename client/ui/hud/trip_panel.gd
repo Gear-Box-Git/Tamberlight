@@ -54,6 +54,8 @@ static func content(s: UiState) -> Dictionary:
 		var word: String = LANDING[l["state"]]
 		if l["state"] == "queued" and l.get("queue") != null:
 			word = "Number %d in the queue" % l["queue"]
+		if l.get("leaving", false):
+			return {"title": name, "right": "", "bar": null, "side": null, "rows": [["text", "Cleared to leave", "good"]]}
 		var out := {"title": name, "right": UiWords.distance(l["distance"]) if l.get("distance") != null else "", "bar": null, "side": null,
 			"rows": [["text", word, "good" if l["state"] in ["cleared", "landed"] else "attention"]]}
 		if l["state"] == "cleared":
