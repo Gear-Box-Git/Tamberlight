@@ -107,6 +107,18 @@
   "radius": 2.5,
   "seconds": 16.0
  },
+ "seam/crack": {
+  "bus": "World",
+  "files": [
+   "seam/crack.1.ogg",
+   "seam/crack.2.ogg",
+   "seam/crack.3.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 6,
+  "seconds": 2.82
+ },
  "step/water_land": {
   "bus": "Foot",
   "files": [

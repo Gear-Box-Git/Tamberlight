@@ -9,6 +9,7 @@ signal captioned(text: String)
 const CAPTIONS := {
 	"alarm.stall": "Stall warning", "alarm.heat": "Heat warning", "alarm.gear": "Landing gear warning",
 	"alarm.fuel": "Low fuel warning", "alarm.caution": "Caution tone",
+	"alarm.missile": "Missile warning",
 }
 ## Bus, and the bus it feeds. Effects, Speech, Music and Voice are the player's volume settings.
 const BUSES := [["Effects", "Master"], ["Speech", "Master"], ["Music", "Master"], ["Voice", "Master"],
@@ -172,7 +173,11 @@ func on_event(e: Dictionary) -> void:
 			play("ui/paid" if int(e["amount"]) >= 0 else "ui/message")
 		"Speech":
 			radio(str(e.get("line", "")))
-		"Said":
+		"Said", "Asked", "SwapAsked":
+			play("ui/message", -6.0)
+		"SwapOver":
+			play("ui/ok" if e["done"] else "ui/back")
+		"Make" when e["value"] is Dictionary and e["value"].get("type") in ["Ready", "Happened"]:
 			play("ui/message", -6.0)
 
 

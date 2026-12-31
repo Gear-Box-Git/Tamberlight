@@ -36,6 +36,9 @@ static func make(l: UiGameLink) -> UiChatBox:
 func open() -> void:
 	if visible:
 		return
+	if link.state.crew.is_empty():
+		channel = 0
+	_label()
 	visible = true
 	edit.clear()
 	edit.grab_focus()
@@ -62,7 +65,7 @@ func _key(e: InputEvent) -> void:
 		close()
 	elif e.is_action_pressed("ui_up") or e.is_action_pressed("ui_down"):
 		edit.accept_event()
-		channel = posmod(channel + 1, CHANNELS.size())
+		channel = 0 if link.state.crew.is_empty() else posmod(channel + 1, CHANNELS.size())
 		_label()
 
 

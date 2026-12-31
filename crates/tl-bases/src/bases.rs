@@ -160,11 +160,16 @@ impl Bases {
 
     /// The id of the base a claim makes.
     pub fn id_of(tx: TxId) -> u64 {
-        derive_id("base", &[tx.0]) as u64
+        (derive_id("base", &[tx.0]) as u64) >> 1
     }
     /// Where a base's goods and things are kept. Also the `goods` to give [`Crafts::make`].
     pub fn holder(&self, id: u64) -> Option<Holder> {
         Some(store(id, self.bases.get(&id)?.owner))
+    }
+    /// Goods beside the pad: what was brought for the drones, and what the store had no room for. Each
+    /// time the base moves on, as much goes into the store as fits. Raiders leave it alone.
+    pub fn yard(&self, id: u64) -> Option<Holder> {
+        Some(yard(id, self.bases.get(&id)?.owner))
     }
     /// Names its benches for [`Crafts`]. Their level is [`Base::bench`].
     pub fn bench_key(id: u64) -> String {
@@ -173,8 +178,14 @@ impl Bases {
 
     /// Loose goods in the store, kilograms by good.
     pub fn stock<S: Storage>(&self, l: &Ledger<S>, id: u64) -> BTreeMap<String, i64> {
-        let Some(h) = self.holder(id) else { return BTreeMap::new() };
-        let of = |g: &String| (g.clone(), l.balance(&h, &Asset::Bulk(g.clone())));
+        self.holder(id).map(|h| self.goods_at(l, &h)).unwrap_or_default()
+    }
+    /// The same for its yard.
+    pub fn in_yard<S: Storage>(&self, l: &Ledger<S>, id: u64) -> BTreeMap<String, i64> {
+        self.yard(id).map(|h| self.goods_at(l, &h)).unwrap_or_default()
+    }
+    fn goods_at<S: Storage>(&self, l: &Ledger<S>, h: &Holder) -> BTreeMap<String, i64> {
+        let of = |g: &String| (g.clone(), l.balance(h, &Asset::Bulk(g.clone())));
         self.rules.goods.iter().map(of).filter(|(_, kg)| *kg > 0).collect()
     }
 
@@ -225,7 +236,8 @@ impl Bases {
         .collect()
     }
 
-    fn ready<S: Storage>(&mut self, l: &mut Ledger<S>) -> Result<(), Fault> {
+    /// Reads everything again after a storage failure. Every change does this first; call it before only looking.
+    pub fn ready<S: Storage>(&mut self, l: &mut Ledger<S>) -> Result<(), Fault> {
         if l.needs_reload() {
             l.reload()?;
         }
@@ -307,6 +319,16 @@ impl Bases {
             for (g, kg) in &tally.taken {
                 c.entries.extend(Entry::transfer(home.clone(), raiders(), Asset::Bulk(g.clone()), *kg));
             }
+            let held = stock.values().sum::<i64>() + tally.goods.values().sum::<i64>() - tally.taken.values().sum::<i64>();
+            let mut free = b.room(&s.rules) - held;
+            // Fuel first, then the smallest heaps, so a mountain of plate never keeps the lights off.
+            let mut waiting: Vec<_> = s.in_yard(l, id).into_iter().collect();
+            waiting.sort_by_key(|(g, kg)| (g != crate::rules::FUEL, *kg));
+            for (g, kg) in waiting {
+                let kg = kg.min(free);
+                carry(c, yard(id, b.owner), home.clone(), &g, kg);
+                free -= kg.max(0);
+            }
             c.fresh.insert("metal_ore".into(), under.quality);
             if dug != before {
                 c.dug.insert(key, Some(dug));
@@ -339,6 +361,9 @@ impl Bases {
         let lost = Self::lost(b.owner);
         for (g, kg) in self.stock(l, *id) {
             c.entries.extend(Entry::transfer(home.clone(), lost.clone(), Asset::Bulk(g), kg));
+        }
+        for (g, kg) in self.in_yard(l, *id) {
+            carry(c, yard(*id, b.owner), lost.clone(), &g, kg);
         }
         for item in l.items_at(&home.place) {
             // Things left here by guests are theirs.
@@ -382,30 +407,37 @@ impl Bases {
     /// [`Bases::id_of`] the transaction.
     pub fn claim<S: Storage>(&mut self, l: &mut Ledger<S>, crafts: &mut Crafts, ctx: Ctx, by: By, owner: Owner, name: &str, spot: Spot) -> Result<Outcome, Fault> {
         self.act(l, crafts, ctx.tx, |s, _, c| {
-            let r = &s.rules.base;
-            let limit = match owner {
-                Owner::Person(p) if p == by.who => r.person,
-                Owner::Company(id) if by.social.and_then(|x| x.company(id)).is_some_and(|x| x.may(by.who, Right::Station)) => r.company,
-                _ => return Err(BaseError::NotAllowed.into()),
-            };
-            if s.bases.values().filter(|b| b.owner == owner).count() >= limit.bases {
-                return Err(BaseError::TooMany.into());
-            }
             if !good_name(name) {
                 return Err(BaseError::BadAmount.into());
             }
-            if !spot.sound() || !ctx.survey.holds(&s.rules, &spot) {
-                return Err(BaseError::BadGround.into());
-            }
-            if ctx.survey.to_places(&spot) < r.from_places || s.bases.values().any(|b| ctx.survey.between(&b.spot, &spot).is_some_and(|d| d < r.from_bases)) {
-                return Err(BaseError::TooNear.into());
-            }
-            let level = ctx.survey.level(&spot, r.plot_cells).ok_or(BaseError::BadGround)?;
-            s.flat_enough(ctx.survey, &spot, level, (0, 0))?;
+            let level = s.could_claim(ctx.survey, by, owner, &spot)?;
+            let r = &s.rules.base;
             pay(c, by.who, r.claim_fee);
             c.bases.insert(Self::id_of(ctx.tx), Some(Base::new(owner, name, spot, level, ctx.now, r.free_days)));
             Ok(())
         })
+    }
+
+    /// Whether this owner could claim that spot, money aside. Gives the height its floor would have.
+    pub fn could_claim(&self, survey: &Survey, by: By, owner: Owner, spot: &Spot) -> Result<f64, BaseError> {
+        let r = &self.rules.base;
+        let limit = match owner {
+            Owner::Person(p) if p == by.who => r.person,
+            Owner::Company(id) if by.social.and_then(|x| x.company(id)).is_some_and(|x| x.may(by.who, Right::Station)) => r.company,
+            _ => return Err(BaseError::NotAllowed),
+        };
+        if self.bases.values().filter(|b| b.owner == owner).count() >= limit.bases {
+            return Err(BaseError::TooMany);
+        }
+        if !spot.sound() || !survey.holds(&self.rules, spot) {
+            return Err(BaseError::BadGround);
+        }
+        if survey.to_places(spot) < r.from_places || self.bases.values().any(|b| survey.between(&b.spot, spot).is_some_and(|d| d < r.from_bases)) {
+            return Err(BaseError::TooNear);
+        }
+        let level = survey.level(spot, r.plot_cells).ok_or(BaseError::BadGround)?;
+        self.flat_enough(survey, spot, level, (0, 0))?;
+        Ok(level)
     }
 
     /// At least half of a plot must be within reach of a module's legs.
@@ -513,7 +545,7 @@ impl Bases {
         Ok(())
     }
 
-    /// Takes what a level costs, from the base's store or from goods the builder brought.
+    /// Takes what a level costs: from the base's store and then its yard, or from goods the builder holds.
     fn order<S: Storage>(&self, l: &Ledger<S>, crafts: &Crafts, by: By, id: u64, b: &mut Base, module: u32, level: u8, from: &Holder, c: &mut Change) -> Result<(), BaseError> {
         if from.owner != by.who && *from != store(id, b.owner) {
             return Err(BaseError::NotAllowed);
@@ -521,11 +553,17 @@ impl Bases {
         let l1 = &b.modules[&module].spec(&self.rules).levels[usize::from(level) - 1];
         let mut took = Vec::new();
         for (g, kg) in &l1.cost {
-            if l.balance(from, &Asset::Bulk(g.clone())) < *kg {
+            let ours = *from == store(id, b.owner);
+            let near = l.balance(from, &Asset::Bulk(g.clone())).min(*kg);
+            let rest = kg - near;
+            let outside = yard(id, b.owner);
+            if rest > 0 && (!ours || l.balance(&outside, &Asset::Bulk(g.clone())) < rest) {
                 return Err(BaseError::NotEnoughGoods);
             }
-            took.push((g.clone(), *kg, crafts.quality(l, from, g)));
-            carry(c, from.clone(), world(), g, *kg);
+            let quality = near * crafts.quality(l, from, g) + rest * crafts.quality(l, &outside, g);
+            took.push((g.clone(), *kg, quality / kg));
+            carry(c, from.clone(), world(), g, near);
+            carry(c, outside, world(), g, rest);
         }
         b.queue.push(Build { module, level, minutes_left: l1.minutes, begun: false, took });
         Ok(())
@@ -637,13 +675,34 @@ impl Bases {
         })
     }
 
-    /// Loose goods out of the store. Works when the rent is owed, so nothing is ever held to ransom.
+    /// Goods brought to the base: into the store as far as they fit, and the rest into the yard.
+    pub fn bring<S: Storage>(&mut self, l: &mut Ledger<S>, crafts: &mut Crafts, ctx: Ctx, by: By, id: u64, from: &Holder, good: &str, kg: i64) -> Result<Outcome, Fault> {
+        self.change(l, crafts, ctx, id, Some((by, Need::Use)), |s, l, b, c| {
+            if kg <= 0 || from.owner != by.who || !s.rules.goods.iter().any(|g| g == good) {
+                return Err(BaseError::BadAmount.into());
+            }
+            let held: i64 = s.stock(l, id).values().sum();
+            let inside = kg.min((b.room(&s.rules) - held).max(0));
+            let waiting: i64 = s.in_yard(l, id).values().sum();
+            if waiting + (kg - inside) > s.rules.base.yard && kg > inside {
+                return Err(BaseError::NoRoom.into());
+            }
+            carry(c, from.clone(), store(id, b.owner), good, inside);
+            carry(c, from.clone(), yard(id, b.owner), good, kg - inside);
+            Ok(())
+        })
+    }
+
+    /// Loose goods out of the store, or the yard if that has more of them. Works when the rent is owed, so nothing is ever held to ransom.
     pub fn take<S: Storage>(&mut self, l: &mut Ledger<S>, crafts: &mut Crafts, ctx: Ctx, by: By, id: u64, to: &Holder, good: &str, kg: i64) -> Result<Outcome, Fault> {
-        self.change(l, crafts, ctx, id, Some((by, Need::Take)), |_, _, b, c| {
+        self.change(l, crafts, ctx, id, Some((by, Need::Take)), |_, l, b, c| {
             if kg <= 0 || to.owner != by.who {
                 return Err(BaseError::BadAmount.into());
             }
-            carry(c, store(id, b.owner), to.clone(), good, kg);
+            let (inside, outside) = (store(id, b.owner), yard(id, b.owner));
+            let has = |h: &Holder| l.balance(h, &Asset::Bulk(good.into()));
+            let from = if has(&inside) < kg && has(&outside) >= kg { outside } else { inside };
+            carry(c, from, to.clone(), good, kg);
             Ok(())
         })
     }
@@ -737,7 +796,8 @@ impl Bases {
     }
 }
 
-const LOST: &str = "lost_property";
+/// Where things wait after their base is gone.
+pub const LOST: &str = "lost_property";
 
 fn account(owner: Owner) -> AccountId {
     match owner {
@@ -748,6 +808,10 @@ fn account(owner: Owner) -> AccountId {
 
 fn store(id: u64, owner: Owner) -> Holder {
     Holder::new(account(owner), Place::Store(format!("base.{id}")))
+}
+
+fn yard(id: u64, owner: Owner) -> Holder {
+    Holder::new(account(owner), Place::Store(format!("base.{id}.yard")))
 }
 
 /// What raiders have carried off, for bounty hunters and salvagers to win back.

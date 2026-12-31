@@ -1,6 +1,6 @@
 class_name CargoSound
 extends SoundPart
-## Crates picked up, put down, strapped, knocked and shifted by dock hands, by anyone within earshot.
+## Crates picked up, put down, strapped, knocked and shifted by dock hands, and ore broken out of rock, by anyone within earshot.
 
 const EARSHOT := 40.0
 ## The server tells what is strapped and carried just after a crate or person appears. That is not news.
@@ -16,6 +16,8 @@ var _holds: Dictionary[int, int] = {}
 ## By crate, where it was last: its frame, then x, y, z.
 var _places: Dictionary[int, Array] = {}
 var _condition: Dictionary[int, float] = {}
+## Seams of ore that are worked out, by place and point.
+var _spent: Dictionary[String, bool] = {}
 var _bumped := -9.0
 var _bumps := 0
 
@@ -30,7 +32,7 @@ func hear(dt: float, _me: Dictionary) -> void:
 
 
 func forget() -> void:
-	for all: Dictionary in [_appeared, _holds, _places, _condition]:
+	for all: Dictionary in [_appeared, _holds, _places, _condition, _spent]:
 		all.clear()
 
 
@@ -38,6 +40,14 @@ func on_event(e: Dictionary) -> void:
 	match str(e.get("type", "")):
 		"CrateStrapped" when _settled(e["id"]):
 			_sound("crate/strap" if e["strapped"] else "crate/unstrap", e["id"])
+		"Seam":
+			var key := "%d/%s" % [e["target"], e["point"]]
+			var gone: bool = e["state"]["gone"]
+			if gone and not _spent.get(key, true) and director.stage:
+				var rock: Node3D = director.stage.seams.get(key)
+				if rock:
+					director.play_at("seam/crack", rock.global_position)
+			_spent[key] = gone
 		"CrateDamaged":
 			var id: int = e["id"]
 			var lost: float = _condition.get(id, 1.0) - float(e["condition"])

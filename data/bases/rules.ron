@@ -18,6 +18,8 @@
     from_bases: 1500.0,
     // Smallest asteroid that will hold a base. Smaller ones turn.
     least_rock: 150.0,
+    // Kilograms of goods that may lie in the yard, brought for the drones or waiting for room in the store.
+    yard: 12000,
     // Hundredths of the material that come back from work already begun, or from a module taken down.
     returns: 40,
     // Share of full strength below which a module stops working, in hundredths, and the least that is ever left of one.

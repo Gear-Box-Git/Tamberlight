@@ -117,6 +117,17 @@ def water():
     loop("swim/under", band(deep + 0.35 * past + 0.5 * mix(*p, loop=s), 45, 900), -26, "Foot", gain=-2, q=8)
 
 
+# ---------------------------------------------------------------- mining
+
+
+def mining():
+    r, xs = rng("seam"), []
+    for i in (1, 2, 3):
+        bits = [(burst(f"se{i}{k}", 0.05, 600, 3200, 0.005, -4), 0.12 + r.uniform(0, 0.9) ** 1.6, r.uniform(0.04, 0.16)) for k in range(16)]
+        xs.append(mix((burst(f"se{i}", 0.12, 300, 2600, 0.012, -3), 0, 0.9), (burst(f"sel{i}", 0.4, 90, 700, 0.07, -5), 0.004, 0.8), (thud(f"se{i}", 78, 0.07, 0.9), 0.01, 0.8), *bits))
+    takes("seam/crack", xs, "World", -3, 1.4, 6)
+
+
 # ---------------------------------------------------------------- body and suit
 
 
@@ -310,7 +321,7 @@ def place():
     loop("place/vent", band(vent + 0.45 * duct, 70, 4000), -27, radius=2.5, gain=-3)
 
 
-GROUPS = {f.__name__: f for f in (water, tool, weather, cave, wick, knock, body, place)}
+GROUPS = {f.__name__: f for f in (water, mining, tool, weather, cave, wick, knock, body, place)}
 
 
 def run(name):

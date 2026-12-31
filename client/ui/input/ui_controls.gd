@@ -16,7 +16,7 @@ const ZOOMS := [0.4, 3.0] ## nearest and furthest outside view, times the usual 
 const ZOOM_STEP := 1.15
 const LOOK_LIMIT := 1.5 ## radians up or down while standing
 
-## "foot", "pilot" or "none". Actions of the other context stay released.
+## "foot", "pilot", "gunner" or "none". Actions of the other context stay released.
 var context := "foot": set = _set_context
 ## A menu, the wrist device or chat is open: only "any" actions other than looking work.
 var blocked := false
@@ -36,6 +36,9 @@ var autoland := false
 var dampeners := true
 var yaw := 0.0
 var pitch := 0.0
+## Where a gunner aims, in the ship's own axes, radians.
+var gun_yaw := 0.0
+var gun_pitch := 0.0
 ## How far the view is turned away from straight ahead while looking around: x to the left, y up.
 var around := Vector2.ZERO
 var zoom := 1.0
@@ -214,7 +217,23 @@ func pilot_input(dt: float) -> Dictionary:
 			"hold_velocity": dampeners, "limit_g": opts.get_value("assist_g"),
 			"prevent_stall": opts.get_value("assist_stall"), "autoland": autoland,
 		},
+		"trigger": _trigger("fire", "fire_stun"),
 	}
+
+
+## The gun fields of PilotInput, for somebody at a turret. Everything about flying stays as it is.
+func gunner_input(dt: float) -> Dictionary:
+	var look := _look(dt) * (0.35 if strength("gun_slow") > 0.5 else 1.0)
+	gun_yaw = wrapf(gun_yaw - look.x, -PI, PI)
+	var flip := -1.0 if UiSettings.shared().get_value("invert_look") else 1.0
+	gun_pitch = clampf(gun_pitch - look.y * flip, -LOOK_LIMIT, LOOK_LIMIT)
+	var way := Basis.from_euler(Vector3(gun_pitch, gun_yaw, 0)) * Vector3.FORWARD
+	return {"aim": way, "trigger": _trigger("gun_fire", "gun_stun")}
+
+
+## Bit 1 is the guns, bit 2 the stunners, as in tl-core.
+func _trigger(guns: String, stunners: String) -> int:
+	return int(strength(guns) > 0.5) | int(strength(stunners) > 0.5) << 1
 
 
 func _pressed(id: String) -> void:
@@ -260,7 +279,7 @@ func _strength(id: String) -> float:
 ## The key that sat you down must not also stand you up again, so whatever is held as the controls
 ## change between walking and flying only counts once it has been let go. Levers are where they are.
 func _set_context(to: String) -> void:
-	if to != context and "pilot" in [to, context] and "foot" in [to, context]:
+	if to != context and not "none" in [to, context]:
 		_tapped.clear()
 		for key: String in _held:
 			if _held[key] > 0.0 and not (key.ends_with("+") or key.ends_with("-")):

@@ -54,6 +54,7 @@ ALLOWED = {
     "foot/breath": {"rep"}, "tool/med": {"rep"},    # breath and a pump
     "wick/glass": {"spike", "silent"},              # one thin note, only for a silent ship
     "ship/creak": {"click"},                        # metal letting go is a row of small clicks
+    "combat/beam": {"click"}, "combat/shield_hit": {"click"},  # electric arcs crackle
     "music/": {"spike"},                            # notes are lines
     "radio/": {"harsh", "click"},                   # a radio is a narrow band, and its relay does click
 }

@@ -7,6 +7,20 @@ static func _state(scene: String) -> UiState:
 	return s
 
 
+## The course screen through a crossing: lining up, warming, held up and dark.
+static func cockpit_wick(root: Window) -> void:
+	var at := Vector2(20, 20)
+	for w: Dictionary in [UiDemo.wick(), UiDemo.wick(0.45), UiDemo.wick(0.2, "strayed"), {"dark_s": 6.0}]:
+		var s := UiState.new()
+		UiDemo.fill(s, "space")
+		s.take({"burn": {}, "wick": w})
+		var p := UiCockpitPanel.make("course", s)
+		p.position = at
+		p.scale = Vector2.ONE * 0.75
+		root.add_child(p)
+		at = Vector2(520, at.y) if at.x < 100 else Vector2(20, at.y + 380)
+
+
 ## The five cockpit screens side by side, in space and in air.
 static func cockpit(root: Window) -> void:
 	var grid := GridContainer.new()

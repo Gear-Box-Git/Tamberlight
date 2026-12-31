@@ -48,6 +48,10 @@ func on_event(e: Dictionary) -> void:
 		return
 	if director.stage.places.has(id):
 		_place_door(id, director.stage.places[id], e["point"], e["open"])
+	elif _bases().has(id):
+		for p: Dictionary in _bases()[id].points():
+			if p.name == e["point"] and _bases()[id].point_open(p.name) != float(e["open"]):
+				_play("door/shop", _bases()[id].to_global(Place._v(p.at) + CHEST), _hall().loss_to(_bases()[id].global_position))
 	elif director.stage.ships.has(id):
 		_ship_door(id, director.stage.ships[id], e["point"], e["open"])
 
@@ -73,13 +77,19 @@ func hear(dt: float, me: Dictionary) -> void:
 			m.layer.to(db_to_linear(loss) if loss > PlaceSound.SILENT else 0.0, dt, m.pitch)
 
 
+## Bases that players have built, whose doors are all small sliding ones.
+func _bases() -> Dictionary:
+	var all: Variant = director.stage.get("bases")
+	return all if all is Dictionary else {}
+
+
 ## A long frame counts as a short one, or a slow join would pass for a second.
 func _count(dt: float) -> void:
 	var stage := director.stage
 	for id: int in _seen.keys():
-		if not stage.places.has(id) and not stage.ships.has(id):
+		if not stage.places.has(id) and not stage.ships.has(id) and not _bases().has(id):
 			_seen.erase(id)
-	for all: Dictionary in [stage.places, stage.ships]:
+	for all: Dictionary in [stage.places, stage.ships, _bases()]:
 		for id: int in all:
 			_seen[id] = _seen.get(id, 0.0) + minf(dt, 0.1)
 

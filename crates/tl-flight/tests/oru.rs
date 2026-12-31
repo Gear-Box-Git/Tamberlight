@@ -21,13 +21,18 @@ struct Flight {
     seconds: f64,
     /// Least room under the ship before it is over the pad.
     room: f64,
+    /// Hardest push felt before touching down, in g, and the hottest the skin got.
+    hardest: f64,
+    hottest: f32,
+    stalled: bool,
 }
 
 fn fly(world: &World, mut s: ShipState, spec: &ShipSpec, start: u64, limit: f64) -> Flight {
     let pad = s.landing.unwrap();
     let mut input = air();
     input.assists.autoland = true;
-    let (mut t, mut room) = (0.0, f64::INFINITY);
+    let (mut t, mut room, mut hardest, mut hottest) = (0.0, f64::INFINITY, 0.0f64, 0.0f32);
+    let mut stalled = false;
     let mut tick = Tick(start);
     while t < limit && !(s.vel.linear.length() < 0.05 && s.telemetry.feet_down > 1) {
         let mut env = world.sample(&s.pose, tick);
@@ -47,16 +52,21 @@ fn fly(world: &World, mut s: ShipState, spec: &ShipSpec, start: u64, limit: f64)
         }
         step(&mut s, &input, &env, spec, TICK_DT);
         t += TICK_DT;
+        stalled |= s.telemetry.warnings.stall;
+        hottest = hottest.max(s.visible.skin_temp);
+        if !s.on_ground() {
+            hardest = hardest.max(s.telemetry.felt_g.length());
+        }
         tick.0 += 1;
         if std::env::var("TRACE").is_ok() && tick.0.is_multiple_of(300) {
             let away = s.pose.pos.distance(pad.pos);
-            eprintln!("{t:5.0} h {altitude:8.0} room {:7.0} away {away:8.0} v {:6.1} T {:5.0} hull {:.2} wind {:.0} fuel {:.0}", env.ground.map_or(-1.0, |g| g.height), s.vel.linear.length(), s.visible.skin_temp, s.hull, env.wind.length(), s.fuel);
+            eprintln!("{t:5.0} h {altitude:8.0} room {:7.0} away {away:8.0} v {:6.1} T {:5.0} hull {:.2} wind {:.0} fuel {:.0} nose {:.2} g {:.1}", env.ground.map_or(-1.0, |g| g.height), s.vel.linear.length(), s.visible.skin_temp, s.hull, env.wind.length(), s.fuel, s.pose.forward().dot(s.pose.pos.normalize()), s.telemetry.felt_g.length());
         }
         if s.hull <= 0.0 {
             break;
         }
     }
-    Flight { ship: s, seconds: t, room }
+    Flight { ship: s, seconds: t, room, hardest, hottest, stalled }
 }
 
 /// A Tern somewhere round the pad: compass angle, distance over the ground, height, speed towards it.
@@ -121,4 +131,20 @@ fn dead_engine_glides_end_well_on_a_salt_flat() {
         tried += 1;
     }
     assert_eq!(tried, 4, "not enough salt flats found");
+}
+
+#[test]
+fn from_the_end_of_a_burn_to_the_pad_is_quick() {
+    let world = World::tamber();
+    let pad = vantry(&world);
+    let spec = ShipSpec::tern();
+    // Where the burn from the ring lets go: high above the town, or to one side of it.
+    for (range, limit) in [(0.0, 200.0), (30_000.0, 300.0), (80_000.0, 380.0)] {
+        let f = fly(&world, start(&pad, &spec, 0.6, range, 94_000.0, 0.0), &spec, 0, 1500.0);
+        let miss = f.ship.pose.pos.distance(pad.pos);
+        println!("{range}: {:.0} s, miss {miss:.1}, fuel {:.0}, {:.1} g, {:.0} K", f.seconds, f.ship.fuel, f.hardest, f.hottest);
+        assert!(f.seconds < limit && miss < 4.0 && f.ship.hull > 0.999);
+        assert!(f.hardest < 4.0, "{} g", f.hardest);
+        assert!(!f.stalled, "a stall warning on the way down");
+    }
 }

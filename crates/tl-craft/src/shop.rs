@@ -1,7 +1,7 @@
 //! Benches, orders and what each person knows, saved with the ledger.
 
 use crate::design::Blueprint;
-use crate::grades::{Grades, KIND as KIND_HEAP};
+use crate::grades::{Grades, Moved, KIND as KIND_HEAP, STANDARD};
 use crate::rules::{Made as Recipe, Rules};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -14,6 +14,7 @@ use tl_market::{world, MarketError};
 const KIND_PERSON: &str = "craft_person";
 const KIND_ORDER: &str = "craft_order";
 const KIND_MADE: &str = "craft_made";
+const KIND_CRATE: &str = "craft_crate";
 /// Batches of a process in one order.
 const MOST_BATCHES: i64 = 1000;
 
@@ -146,12 +147,29 @@ struct Change {
     fresh: BTreeMap<String, i64>,
 }
 
+/// What opening or filling a crate does to quality. Save [`Packed::records`] with the crate, then hand
+/// this to [`Crafts::packed`].
+pub struct Packed {
+    moved: Moved,
+    crates: BTreeMap<ItemId, Option<i64>>,
+}
+
+impl Packed {
+    pub fn records(&self) -> Vec<RecordChange> {
+        let mut out = self.moved.records();
+        record(&mut out, KIND_CRATE, &self.crates, |k| format!("{:032x}", k.0));
+        out
+    }
+}
+
 /// All crafting on one server.
 pub struct Crafts {
     rules: Rules,
     people: BTreeMap<AccountId, Knowledge>,
     orders: BTreeMap<u64, Order>,
     made: BTreeMap<ItemId, Made>,
+    /// Quality of the goods in a crate, where it is not [`STANDARD`].
+    crates: BTreeMap<ItemId, i64>,
     grades: Grades,
     /// `Ledger::reloads` when the rest was last read.
     loaded: Option<u64>,
@@ -159,8 +177,8 @@ pub struct Crafts {
 
 impl Crafts {
     pub fn open<S: Storage>(ledger: &mut Ledger<S>, rules: Rules) -> Result<Self, Fault> {
-        let mut s = Self { rules, people: BTreeMap::new(), orders: BTreeMap::new(), made: BTreeMap::new(), grades: Grades::default(), loaded: None };
-        s.fresh(ledger)?;
+        let mut s = Self { rules, people: BTreeMap::new(), orders: BTreeMap::new(), made: BTreeMap::new(), crates: BTreeMap::new(), grades: Grades::default(), loaded: None };
+        s.ready(ledger)?;
         Ok(s)
     }
 
@@ -177,6 +195,10 @@ impl Crafts {
     pub fn orders_of(&self, who: AccountId) -> impl Iterator<Item = (u64, &Order)> + '_ {
         self.orders.iter().filter(move |(_, o)| o.owner == who).map(|(id, o)| (*id, o))
     }
+    /// Every order on every bench.
+    pub fn orders(&self) -> impl Iterator<Item = (u64, &Order)> + '_ {
+        self.orders.iter().map(|(id, o)| (*id, o))
+    }
     /// Quality and creator of a crafted thing. `None` for things from a shop.
     pub fn made(&self, item: ItemId) -> Option<&Made> {
         self.made.get(&item)
@@ -185,8 +207,9 @@ impl Crafts {
         self.grades.of(ledger, holder, good)
     }
 
-    /// Reads everything again after a storage failure left it unclear what was saved.
-    fn fresh<S: Storage>(&mut self, ledger: &mut Ledger<S>) -> Result<(), Fault> {
+    /// Reads everything again after a storage failure left it unclear what was saved. Every change does this
+    /// first; call it before only looking.
+    pub fn ready<S: Storage>(&mut self, ledger: &mut Ledger<S>) -> Result<(), Fault> {
         if ledger.needs_reload() {
             ledger.reload()?;
         }
@@ -195,6 +218,7 @@ impl Crafts {
             self.people = load(ledger, KIND_PERSON, |k| hex(k).map(AccountId))?;
             self.orders = load(ledger, KIND_ORDER, |k| k.parse().ok())?;
             self.made = load(ledger, KIND_MADE, |k| hex(k).map(ItemId))?;
+            self.crates = load(ledger, KIND_CRATE, |k| hex(k).map(ItemId))?;
             self.grades = Grades::load(ledger.records(KIND_HEAP)?).map_err(Fault::BadRecord)?;
             self.loaded = Some(ledger.reloads());
         }
@@ -202,7 +226,7 @@ impl Crafts {
     }
 
     fn act<S: Storage>(&mut self, ledger: &mut Ledger<S>, tx: TxId, work: impl FnOnce(&Self, &Ledger<S>, &mut Change) -> Result<(), Fault>) -> Result<Outcome, Fault> {
-        self.fresh(ledger)?;
+        self.ready(ledger)?;
         if ledger.applied(tx)?.is_some() {
             return Ok(Outcome::AlreadyApplied);
         }
@@ -233,7 +257,7 @@ impl Crafts {
     /// should all go through this.
     pub fn commit<S: Storage>(&mut self, ledger: &mut Ledger<S>, batch: Batch, fresh: &BTreeMap<String, i64>) -> Result<Outcome, LedgerError> {
         if ledger.needs_reload() || self.loaded != Some(ledger.reloads()) {
-            self.fresh(ledger).map_err(|e| match e {
+            self.ready(ledger).map_err(|e| match e {
                 Fault::Ledger(e) => e,
                 other => LedgerError::Storage(tl_ledger::StorageError(other.to_string())),
             })?;
@@ -246,6 +270,31 @@ impl Crafts {
             self.grades.keep(moved);
         }
         Ok(done)
+    }
+
+    /// Quality of what is in a crate.
+    pub fn crate_quality(&self, item: ItemId) -> i64 {
+        self.crates.get(&item).copied().unwrap_or(STANDARD)
+    }
+    /// Before a crate is emptied into someone's loose goods: what that does to quality.
+    pub fn opening<S: Storage>(&mut self, l: &mut Ledger<S>, item: ItemId, good: &str, kg: i64, to: &Holder) -> Result<Packed, Fault> {
+        self.ready(l)?;
+        let fresh = BTreeMap::from([(good.to_owned(), self.crate_quality(item))]);
+        let moved = self.grades.follow(l, &Entry::transfer(world(), to.clone(), Asset::Bulk(good.into()), kg), &fresh);
+        let known = self.crates.contains_key(&item);
+        Ok(Packed { moved, crates: known.then_some((item, None)).into_iter().collect() })
+    }
+    /// Before a crate, which will have this id, is filled from someone's loose goods.
+    pub fn filling<S: Storage>(&mut self, l: &mut Ledger<S>, item: ItemId, good: &str, kg: i64, from: &Holder) -> Result<Packed, Fault> {
+        self.ready(l)?;
+        let quality = self.grades.of(l, from, good);
+        let moved = self.grades.follow(l, &Entry::transfer(from.clone(), world(), Asset::Bulk(good.into()), kg), &BTreeMap::new());
+        Ok(Packed { moved, crates: (quality != STANDARD).then_some((item, Some(quality))).into_iter().collect() })
+    }
+    /// After the crate was saved. Leave it out if that turned out to have been done before.
+    pub fn packed(&mut self, p: Packed) {
+        self.grades.keep(p.moved);
+        update(&mut self.crates, p.crates);
     }
 
     /// When the next order at this bench could begin. Each person has their own queue.
@@ -476,7 +525,7 @@ impl Crafts {
 }
 
 fn id(tx: TxId) -> u64 {
-    derive_id("craft.order", &[tx.0]) as u64
+    (derive_id("craft.order", &[tx.0]) as u64) >> 1
 }
 
 fn pay(c: &mut Change, from: Holder, to: Holder, credits: i64) {
