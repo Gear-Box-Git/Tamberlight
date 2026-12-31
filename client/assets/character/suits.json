@@ -5,6 +5,7 @@
    "gloves",
    "boots",
    "plates",
+   "ankles",
    "pack",
    "helmet",
    "visor",
@@ -28,9 +29,9 @@
      "suit_dray_body_m_lod2.glb"
     ],
     "triangles": [
-     54106,
-     12464,
-     3009
+     55006,
+     12764,
+     3129
     ],
     "sole_drop": 0.022,
     "palm_offset": 0.004,
@@ -50,9 +51,9 @@
      "suit_dray_body_f_lod2.glb"
     ],
     "triangles": [
-     54106,
-     12464,
-     3009
+     55006,
+     12764,
+     3129
     ],
     "sole_drop": 0.022,
     "palm_offset": 0.0038,
@@ -72,9 +73,9 @@
      "suit_dray_body_m2_lod2.glb"
     ],
     "triangles": [
-     54106,
-     12464,
-     3009
+     55006,
+     12764,
+     3129
     ],
     "sole_drop": 0.022,
     "palm_offset": 0.0039,
@@ -94,9 +95,9 @@
      "suit_dray_body_f2_lod2.glb"
     ],
     "triangles": [
-     54106,
-     12464,
-     3009
+     55006,
+     12764,
+     3129
     ],
     "sole_drop": 0.022,
     "palm_offset": 0.0037,

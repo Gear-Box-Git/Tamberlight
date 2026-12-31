@@ -126,7 +126,7 @@ func _first_person() -> void:
 	check(not parts["helmet"].visible and parts["skin_head"].visible, "helmet comes off")
 	var wrong := []
 	for part: String in parts:
-		var hidden := ["helmet", "visor", "suit_skin", "skin_hands"].any(func(n): return part.begins_with(n))
+		var hidden := ["helmet", "visor", "ankles", "suit_skin", "skin_hands"].any(func(n): return part.begins_with(n))
 		var on_head := ["skin_head", "eyes", "brows", "lashes", "hair", "teeth", "helmet", "visor"].any(func(n): return part.begins_with(n))
 		if part.begins_with("@") or parts[part].visible == hidden or (parts[part].layers == own) != on_head:
 			wrong.append(part)
@@ -273,6 +273,11 @@ func _sitting() -> void:
 	rig.set_covered(PackedStringArray(["suit_pressure", "gloves", "ring_neck"]))
 	var skin: Array = rig.get_skeleton().find_children("suit_skin*", "MeshInstance3D", true, false) + rig.get_skeleton().find_children("skin_hands*", "MeshInstance3D", true, false)
 	check(skin.any(func(m): return m.visible), "with the pressure suit taken off, the skin suit shows")
+	rig.set_covered(PackedStringArray())
+	var ankles: Array = rig.get_skeleton().find_children("ankles*", "MeshInstance3D", true, false)
+	var bare: bool = not ankles.any(func(m): return m.visible)
+	rig.set_covered(PackedStringArray(["boots"]))
+	check(not ankles.is_empty() and bare and ankles.all(func(m): return m.visible), "trouser legs go on down when other boots take the place of the suit's own")
 	rig.set_covered(PackedStringArray())
 	check(under and boots.any(func(m): return m.visible) and shown.call(0), "suit parts stay hidden under armour, and come back")
 	rig.free()

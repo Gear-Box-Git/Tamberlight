@@ -770,6 +770,7 @@ impl PersonRig {
                 .any(|p| !self.covered.iter().any(|c| p.name.starts_with(c.as_str())))
         };
         let (dressed, gloves) = (worn("suit_pressure") || worn("coverall"), worn("gloves"));
+        let in_other_boots = dressed && !worn("boots");
         for p in &mut body.parts {
             let is = |names: &[&str]| names.iter().any(|n| p.name.starts_with(n));
             let covered = !p.suit
@@ -780,7 +781,10 @@ impl PersonRig {
             // Long hair is tucked away inside a helmet, and hats come off.
             let tucked = in_helmet && (is(&["hair_tail", "hat"]) || p.name.ends_with("_up"));
             let off = !self.helmet && is(&["helmet", "visor"]);
-            p.mesh.set_visible(!covered && !stowed && !tucked && !off);
+            // The trouser legs inside the suit's own boots, for boots that end lower. In its own they would poke out.
+            let booted = p.suit && is(&["ankles"]) && !in_other_boots;
+            p.mesh
+                .set_visible(!covered && !stowed && !tucked && !off && !booted);
             let head = is(&[
                 "skin_head",
                 "eyes",
