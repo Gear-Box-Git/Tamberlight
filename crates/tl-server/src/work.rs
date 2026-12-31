@@ -13,7 +13,7 @@ use tl_core::{
 };
 use tl_jobs::{Area, Content, Ctx, Fact, Goal, ItemKind, JobError, Jobs, Notice};
 use tl_ledger::{Outcome, Place as Held, RecordChange, Storage};
-use tl_sim::place::{Block, Nearest, Place};
+use tl_sim::place::{crate_block, Block, Nearest, Place};
 
 pub const KIND_CRATE: &str = "crate_at";
 
@@ -129,7 +129,7 @@ pub struct Crate {
 
 impl Crate {
     fn block(&self) -> Block {
-        block(&self.pose, self.edge)
+        crate_block(&self.pose, self.edge)
     }
 }
 
@@ -183,6 +183,10 @@ impl Work {
 
     pub fn crates(&self) -> impl Iterator<Item = (EntityId, &Crate)> + '_ {
         self.crates.iter().map(|(id, c)| (*id, c))
+    }
+    /// Those nobody is carrying, as people bump into them, and the frame each is in.
+    pub fn solid(&self) -> impl Iterator<Item = (FrameId, Block)> + '_ {
+        self.crates.values().filter(|c| c.held.is_none()).map(|c| (c.pose.frame, c.block()))
     }
     pub fn get(&self, id: EntityId) -> Option<&Crate> {
         self.crates.get(&id)
@@ -470,7 +474,7 @@ impl Work {
     fn sync<S: Storage>(&mut self, jobs: &Jobs<S>, around: &impl Around, next_id: &mut u64, item: ItemId, saved: Option<&Saved>) {
         let Some(ItemKind::Crate { good, job }) = jobs.item(item).map(|i| &i.kind) else { return };
         let old = self.id_of(item);
-        let edge = jobs.content().goods.get(good).map_or(0.6, |g| g.crate_edge_m);
+        let edge = jobs.content().crate_edge(good);
         let known = saved.and_then(|s| Some((restore(s, around)?, s.strapped)));
         let known = known.or_else(|| old.map(|id| (self.crates[&id].pose, self.crates[&id].strapped)));
         let leader = job.and_then(|j| jobs.job(j)).map(|j| j.leader);
@@ -646,9 +650,6 @@ fn in_hands(person: &Pose) -> Pose {
 }
 fn middle(pose: &Pose, edge: f64) -> DVec3 {
     pose.pos + pose.up() * edge * 0.5
-}
-fn block(pose: &Pose, edge: f64) -> Block {
-    Block { at: middle(pose, edge), half: DVec3::splat(edge * 0.5), rot: pose.rot, point: None }
 }
 /// From a point to the side of a box, or 0 inside it.
 fn gap(b: &Block, at: DVec3) -> f64 {
