@@ -13,13 +13,27 @@ python3 tools/inspect/sheet.py /tmp/look            # nine to a sheet, with name
 
 | Subject | Sets (all by default; choose with `sets=a,b`) |
 |---|---|
-| `ship:<name>` | `orbit` 32 sides, above and below. `walk` round it at eye height. `near` an arm's length from the skin. `under` crouched below. `moves` every moving part shut, half and open, from outside and in. `rooms` 4 ways from up to 6 places in each room, up and down. `states` dead, lamps, alarm, all open, half open, thrust, lift, hot, panels. `far` each detail level either side of its change |
+| `ship:<name>` | `orbit` 32 sides, above and below. `walk` round it at eye height. `near` an arm's length from the skin. `under` crouched below. `moves` every moving part shut, half and open, from outside and in. `motion` all of them together a quarter and three quarters of the way, and each turret aimed four ways. `rooms` 4 ways from up to 6 places in each room, up and down. `states` dead, lamps, alarm, all open, half open, thrust, lift, hot, panels. `far` each detail level either side of its change |
 | `place:<name>` | `floors` 40 places a player can walk to, 4 ways each. `things` every kind of piece from where a player would stand, from two sides |
 | `kit:<file>` | Every piece of a file in `assets/places`, 4 sides, above and below |
-| `gun:<name>`, `model:<res path>`, `person:<body>`, `armour:<body>:<maker_weight>` | The same, and a face up close for people |
+| `gun:<name>[+part]` | `still` 4 sides, above, below. `motion` trigger held, shot (early and late), lever half over, magazine leaving and going in |
+| `person:<body>[:work, suit_dray or none]` | Moved by the game's own rig. `still` whole, face, hand, feet. `motion` look, walk, run, crouch, fall, swim, float, sit, carry and aim a rifle, and the joints up close. `damaged` hurt leg, hurt arm, down |
+| `armour:<body>:<maker_weight>` | `still` with the helmet up close. `motion` squat, reach, aim, run, sit, where plates run into each other |
+| `animal:<kind>`, `model:<res path>` | `still`, and `motion` every clip at 30% and 70% |
+| `module:<piece of a base>` | `still`, and `damaged` worn and broken, as the game shows it |
+
+`sets=levels` works on every subject: the same views at Low, Medium, High and Ultra. Choose the views with `only=`, or it picks six.
+
+**Damage:** only base modules show it (soot), and people limp or lie down. The game has no damaged look for ships, places, guns or armour,
+so there is nothing to photograph there yet.
+
+Ships and places stand in the real world, which is slow. Single models stand in plain daylight and take about two seconds a picture;
+`stage=world` puts them in the real world too, and `stage=studio`
+gives ships and places the plain daylight, for judging shapes quickly on a machine without a graphics card. Use `size=640x640` for people and guns.
 
 Other options: `only=<pattern>` for some views, `level=low..ultra`, `list=1` to list the views without taking them,
-`cam=x,y,z,tx,ty,tz,fov` with `pose=door_side:1` and `stage=space` for a picture of your own.
+`cam=x,y,z,tx,ty,tz,fov` with `pose=door_side:1` and `stage=space` for a picture of your own. Several go in one run, which is much faster:
+`"cam=open@door_side:1@7,-2,-13,3,-2,-15,80;shut@@7,-2,-13,3,-1,-15,80"` (name, pose, numbers).
 `views.json` holds every camera, so the same picture can be taken again after a fix.
 
 **Yellow names on a sheet** mean the machine saw something. The `.check.png` beside the picture shows it: magenta is the back
