@@ -102,7 +102,7 @@ func _run() -> void:
 	expect(hands.press(me, 2, use), {"type": "LeaveSeat"})
 
 	# Flying: the tower answers near its port, and only until it has cleared you.
-	me = {"context": "pilot", "here": "oru", "landing": {}}
+	me = {"context": "pilot", "here": "oru", "tower": 7, "landing": {}}
 	expect(offer(hands, me, 2, seat, seat + Vector3.FORWARD), ["Call the tower", "Leave the seat"])
 	expect(hands.press(me, 2, func(id: String) -> bool: return id == "tower"), {"type": "HailTower", "station": 7})
 	me["landing"] = {"state": "cleared"}

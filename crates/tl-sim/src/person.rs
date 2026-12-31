@@ -3,6 +3,7 @@
 
 use crate::{
     cabin::{cabin, Cabin, CabinDoors},
+    docks::mated,
     frames::frame_for,
     hull::AllDoors,
     place::{Block, Doors},
@@ -26,6 +27,13 @@ pub struct Aboard<'a> {
     pub pose: Pose,
     pub vel: Velocity,
     pub doors: &'a CabinDoors,
+}
+
+impl Aboard<'_> {
+    /// Her door that is on a station's port, if she is docked.
+    pub fn docked(&self) -> Option<&'static str> {
+        mated(self.model, &self.pose).map(|m| m.door)
+    }
 }
 
 /// Everything round people that matters to walking.
@@ -308,7 +316,7 @@ impl Around<'_> {
             let mut out = TestWorld::new(Gravity::Uniform(WEIGHT));
             out.air_density = 1.2;
             if let Some(c) = cabin(ship.model) {
-                let close = c.solid(ship.doors).filter(|b| b.at.distance(mid) < reach + b.half.length());
+                let close = c.solid_docked(ship.doors, ship.docked()).filter(|b| b.at.distance(mid) < reach + b.half.length());
                 out.solids.extend(close.map(|b| solid(&b, DVec3::ZERO)));
             }
             out.solids.extend(self.crates_near(s.frame, mid, reach));
@@ -354,7 +362,7 @@ impl Around<'_> {
             let Some(c) = cabin(ship.model) else { continue };
             let Some((p, v)) = self.near_ship(ship, s) else { continue };
             let local = p.rot.inverse() * (mid - p.pos);
-            let close = c.solid(ship.doors).filter(|b| b.at.distance(local) < reach + b.half.length());
+            let close = c.solid_docked(ship.doors, ship.docked()).filter(|b| b.at.distance(local) < reach + b.half.length());
             out.solids.extend(close.map(|b| Solid { centre: p.pos + p.rot * b.at, half: b.half, rot: p.rot * b.rot, vel: v.linear }));
         }
         Some(Space { boxes: out, rough })

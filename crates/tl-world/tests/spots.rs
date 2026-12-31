@@ -102,7 +102,8 @@ fn spots(world: &World) -> Vec<Spot> {
     all.push(oru.spot("Oru", "Cliff top", oru.best(|d| if oru.level(d) < 0.98 { -1.0 } else { oru.view(d, 60.0, true).1 }), None));
     let foot = oru.best(|d| if oru.level(d) < 0.98 { -1.0 } else { oru.view(d, 60.0, false).1 });
     all.push(oru.spot("Oru", "Foot of a cliff", foot, Some(oru.view(foot, 60.0, false).0)));
-    all.push(oru.spot("Oru", "Highest butte", oru.best(|d| oru.height(d)), None));
+    // The peaks north of Vantry are higher, but too sharp to stand on, and have a spot of their own.
+    all.push(oru.spot("Oru", "Highest butte", oru.best(|d| if d.dot(vantry) > 0.95 { -1e6 } else { oru.height(d) }), None));
     all.push(oru.spot("Oru", "Far north", direction(86.0, 20.0), None));
     all.push(oru.spot("Oru", "Far side", direction(-10.0, vantry::LON + 180.0), None));
 

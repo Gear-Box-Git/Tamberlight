@@ -214,6 +214,8 @@ func _landing(l: Dictionary) -> Dictionary:
 	elif l.get("state", "") != "cleared" or l.get("distance") == null:
 		_leaving = null
 		return out
+	if l.has("leaving"): # at a dock it can tell
+		_leaving = l["leaving"]
 	if _leaving == null:
 		_leaving = l["distance"] < ON_PAD
 	if _leaving and l.get("distance", 0.0) > LEFT:

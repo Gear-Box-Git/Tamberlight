@@ -16,6 +16,7 @@ pub mod auto;
 pub mod burn;
 mod contact;
 mod control;
+pub mod dock;
 pub mod env;
 mod heat;
 pub mod spec;
@@ -24,6 +25,7 @@ mod step;
 pub mod wick;
 
 pub use burn::Burn;
+pub use dock::Dock;
 pub use env::{Env, Ground};
 pub use spec::ShipSpec;
 pub use state::{Condition, LandingTarget, Load, ShipState};

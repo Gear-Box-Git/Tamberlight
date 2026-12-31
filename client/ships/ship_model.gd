@@ -51,6 +51,8 @@ const LAMP_SHADER := preload("lamp.gdshader")
 const THROAT_SHADER := preload("throat.gdshader")
 const MAX_LAMPS := 96
 const MAX_ENGINES := 48
+## How far a door's group moves to open the leaf alone, for models with no motion of their own for it.
+const LEAF := 0.42
 
 
 ## A value on its way somewhere: a motion group, or an engine or heat level.
@@ -213,13 +215,25 @@ func move_group(group: StringName, target: float, seconds: float) -> void:
 
 
 ## Open or shut a door in the time its data gives, less if it is already part way.
-func set_door(door_name: String, open: bool) -> void:
+## `docked`: on a station's port, where only the leaf opens. The steps stay folded, out of the way.
+func set_door(door_name: String, open: bool, docked := false) -> void:
 	var d := data.door(door_name)
 	if d.is_empty():
 		push_warning("%s has no door '%s'" % [data.name, door_name])
 		return
-	var to := 1.0 if open else 0.0
+	var to := 0.0 if not open else LEAF if docked else 1.0
+	_show_steps(d.group, not (docked and open))
 	move_group(d.group, to, d.seconds * absf(to - group_value(d.group)))
+
+
+## Folded steps stand in the doorway, on a carriage that slides them out.
+func _show_steps(group: StringName, on: bool) -> void:
+	if not _movers.has(group):
+		return
+	for i in _movers[group].parts:
+		for n in _parts[i].nodes:
+			if n.name.contains("carriage"):
+				n.visible = on
 
 
 ## Take what the server says everyone can see: a Dictionary or object with the fields of ShipVisible.

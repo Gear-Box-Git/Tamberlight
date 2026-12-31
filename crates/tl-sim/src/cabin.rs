@@ -52,6 +52,7 @@ struct Solid {
     pos: DVec3,
     half: DVec3,
     quat: DQuat,
+    kind: String,
     door: Option<String>,
     when: Option<When>,
 }
@@ -112,9 +113,11 @@ impl Cabin {
     pub fn room(&self, at: DVec3) -> Option<&Room> {
         self.rooms.iter().find(|r| at.cmpge(r.min).all() && at.cmple(r.max).all())
     }
-    /// Every solid box, with the doors as they are now.
-    pub fn solid<'a>(&'a self, doors: &'a CabinDoors) -> impl Iterator<Item = Block> + 'a {
-        let there = |s: &&Solid| match (&s.door, s.when) {
+    /// Every solid box, with one door on a station's port: its steps stay folded away, because there is a
+    /// floor where they would go.
+    pub fn solid_docked<'a>(&'a self, doors: &'a CabinDoors, docked: Option<&'a str>) -> impl Iterator<Item = Block> + 'a {
+        let there = move |s: &&Solid| match (&s.door, s.when) {
+            (Some(d), Some(_)) if s.kind == "ramp" && docked == Some(d) => false,
             (Some(d), Some(when)) => (when == When::Open) == (doors.open(d) >= WIDE),
             _ => true,
         };
@@ -124,6 +127,10 @@ impl Cabin {
             rot: s.quat.normalize(),
             point: None,
         })
+    }
+    /// The same for a ship that is not docked.
+    pub fn solid<'a>(&'a self, doors: &'a CabinDoors) -> impl Iterator<Item = Block> + 'a {
+        self.solid_docked(doors, None)
     }
 }
 

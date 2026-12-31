@@ -99,6 +99,13 @@ const TOWER := {
 		"Landed": "You are down. Welcome to Corrin Ring.",
 		"Fined": "You landed without asking. That is a fine. Do call next time.",
 	},
+	"picket": {
+		"Cleared": "Picket 9. The arm is yours. Come in slowly, right side to us.",
+		"Queue": "The arm is taken. You are number {place}. Hold well off.",
+		"TooFast": "Too fast. Slow down or turn away.",
+		"Landed": "You are fast to the arm. Open up when you are ready.",
+		"Fined": "You docked without asking. That is a fine.",
+	},
 	"vantry": {
 		"Cleared": "You're clear for pad {pad}. Follow the lights, and mind the wind.",
 		"Queue": "Full house down here. You're number {place} in the queue. Hold where you are.",
@@ -107,8 +114,8 @@ const TOWER := {
 		"Fined": "You never called, so that's a fine. Say hello next time, it's cheaper.",
 	},
 }
-const TOWER_OF := {5: "corrin", 6: "corrin", 7: "vantry"}
-const TOWER_NAMES := {"corrin": "Corrin tower", "vantry": "Vantry tower"}
+const TOWER_OF := {5: "corrin", 6: "corrin", 7: "vantry", 51: "picket"}
+const TOWER_NAMES := {"corrin": "Corrin tower", "vantry": "Vantry tower", "picket": "Picket 9"}
 
 
 static func tower_name(station: int) -> String:
