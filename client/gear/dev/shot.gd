@@ -1,0 +1,94 @@
+## Development only: takes still pictures of gear models for review.
+## godot --path client -s res://gear/dev/shot.gd -- out.png model.glb[,yaw,pitch,zoom] ...
+## Several models are laid out in a grid, each turned by yaw and pitch degrees.
+extends SceneTree
+
+const CELL := Vector2i(1280, 720)
+
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	var shots := args.slice(1)
+	var columns := 1 if shots.size() == 1 else (2 if shots.size() < 7 else 3)
+	var cell := CELL if columns == 1 else CELL / 2 * 3 / columns
+	var sheet := Image.create(cell.x * columns, cell.y * ceili(shots.size() / float(columns)), false, Image.FORMAT_RGB8)
+	var view := _studio(cell)
+	for i in shots.size():
+		var bits := shots[i].split(",")
+		var model := (load("res://assets/gear/" + bits[0]) as PackedScene).instantiate() as Node3D
+		var num := func(at: int, other: float) -> float: return float(bits[at]) if bits.size() > at else other
+		GearLook.dress(model, [], num.call(4, 0.35), num.call(5, 0.08))
+		var turn := Node3D.new()
+		turn.add_child(model)
+		view.add_child(turn)
+		var box := _bounds(model)
+		model.position = -box.get_center()
+		turn.rotation_degrees = Vector3(num.call(2, 12.0), num.call(1, 90.0), 0)
+		var camera := view.get_node("Camera") as Camera3D
+		var size := box.size
+		var yaw := deg_to_rad(num.call(1, 90.0))
+		var across := absf(size.z * sin(yaw)) + absf(size.x * cos(yaw))
+		camera.position.z = maxf(across / (cell.x / float(cell.y)), size.y) * 1.95 / num.call(3, 1.0) + 0.05
+		camera.near = 0.01
+		for frame in 4:
+			await process_frame
+		await RenderingServer.frame_post_draw
+		var image := view.get_texture().get_image()
+		image.convert(Image.FORMAT_RGB8)
+		sheet.blit_rect(image, Rect2i(Vector2i.ZERO, cell), Vector2i(i % columns, i / columns) * cell)
+		turn.free()
+	sheet.save_png(args[0])
+	quit()
+
+
+func _bounds(root: Node3D) -> AABB:
+	var box := AABB()
+	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		var t := mesh.transform
+		var up := mesh.get_parent()
+		while up is Node3D and up != root:
+			t = (up as Node3D).transform * t
+			up = up.get_parent()
+		var b := t * mesh.get_aabb()
+		box = b if box.size == Vector3.ZERO else box.merge(b)
+	return box
+
+
+func _studio(size: Vector2i) -> SubViewport:
+	var view := SubViewport.new()
+	view.size = size
+	view.msaa_3d = Viewport.MSAA_4X
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(view)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("2a2d2f")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.ambient_light_energy = 0.45
+	env.sky = Sky.new()
+	var sky := ProceduralSkyMaterial.new()
+	sky.sky_top_color = Color("b8bcc0")
+	sky.sky_horizon_color = Color("5a5d60")
+	sky.ground_horizon_color = Color("3a3836")
+	sky.ground_bottom_color = Color("1c1a18")
+	sky.sun_angle_max = 0.0
+	env.sky.sky_material = sky
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 0.95
+	var world := WorldEnvironment.new()
+	world.environment = env
+	view.add_child(world)
+	for l: Array in [[Vector3(-38, -35, 0), 2.1, Color("fff1de")], [Vector3(-15, 130, 0), 0.9, Color("cfdcec")], [Vector3(-70, 60, 0), 0.7, Color.WHITE]]:
+		var lamp := DirectionalLight3D.new()
+		lamp.rotation_degrees = l[0]
+		lamp.light_energy = l[1]
+		lamp.light_color = l[2]
+		lamp.shadow_enabled = l[1] > 1.5
+		lamp.directional_shadow_max_distance = 6.0
+		view.add_child(lamp)
+	var camera := Camera3D.new()
+	camera.name = "Camera"
+	camera.fov = 30
+	view.add_child(camera)
+	return view
