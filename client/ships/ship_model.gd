@@ -10,6 +10,8 @@ signal engine_level_changed(kind: StringName, level: float)
 ## Put people and things aboard on it with light_inside().
 const INSIDE_LAYER := 1 << 10
 const OUTSIDE_LAYER := 1
+## The outside of the ship you are aboard, so a belly camera can leave it out and still show other ships.
+const OWN_HULL_LAYER := 1 << 11
 ## A 40 m ship changes detail at these distances. Longer ships change farther off.
 const LEVEL_ENDS := [120.0, 600.0]
 const LEVEL_OVERLAP := 1.04
@@ -455,6 +457,9 @@ func set_aboard(aboard: bool) -> void:
 		var to: float = 0.0 if last else LEVEL_ENDS[i] * size * LEVEL_OVERLAP * (NEAR_MODEL[_detail] if i == 0 else 1.0)
 		_levels[i].visible = i == 0 or not aboard
 		_range(_levels[i], 0.0 if aboard else from, 0.0 if aboard else to)
+		for g: GeometryInstance3D in _levels[i].find_children("*", "GeometryInstance3D", true, false):
+			var others := g.layers & ~(OUTSIDE_LAYER | OWN_HULL_LAYER)       # doors are on the rooms' layer too
+			g.layers = others | (OWN_HULL_LAYER if aboard else OUTSIDE_LAYER)
 	if _rooms:
 		_range(_rooms, 0.0, 0.0 if aboard else ShipFiles.INSIDE_NEAR + data.length * 0.5)
 		for g: GeometryInstance3D in _rooms.find_children("*", "GeometryInstance3D", true, false):
