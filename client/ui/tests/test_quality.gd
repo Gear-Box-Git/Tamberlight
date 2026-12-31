@@ -81,7 +81,17 @@ func test_picture_follows_the_level() -> void:
 	check(is_equal_approx(tree.root.scaling_3d_scale, 0.7), "smaller picture")
 	UiSettings.shared().set_value("graphics", "ultra")
 	same([tree.root.mesh_lod_threshold, tree.root.positional_shadow_atlas_size], [0.5, 8192], "ultra")
-	var before := Quality.shared().changed.get_connections().size()
-	ui.queue_free()
-	await frames(2)
-	same(Quality.shared().changed.get_connections().size(), before - 1, "lets go when freed")
+	ui.free()
+
+
+func test_followers_hear_until_they_are_gone() -> void:
+	var stays := Node.new()
+	var goes := Node.new()
+	var heard := []
+	Quality.follow(stays, func() -> void: heard.append("stays"))
+	Quality.follow(goes, func() -> void: heard.append(goes.name))
+	same(heard.size(), 2, "both at once")
+	goes.free()
+	UiSettings.shared().set_value("graphics", "low")
+	same(heard.slice(2), ["stays"], "a freed node is left alone")
+	stays.free()

@@ -44,6 +44,7 @@ var opts: UiSettings
 var card := "" ## name of the graphics card
 var card_type := RenderingDevice.DEVICE_TYPE_OTHER
 var _setting := false
+var _followers: Array = [] ## [WeakRef to a node, Callable]
 var _slow := 0.0
 
 
@@ -70,11 +71,16 @@ static func level(part: String) -> int:
 
 static func follow(node: Node, apply: Callable) -> void:
 	apply.call()
-	shared().changed.connect(apply)
-	# A node that is freed drops its own methods by itself, but not a lambda it made.
-	node.tree_exiting.connect(func() -> void:
-		if node.is_queued_for_deletion() and shared().changed.is_connected(apply):
-			shared().changed.disconnect(apply))
+	shared()._followers.append([weakref(node), apply])
+
+
+## Forgets nodes that are gone.
+func _tell() -> void:
+	_followers = _followers.filter(func(f: Array) -> bool: return f[0].get_ref() != null)
+	for f in _followers.duplicate():
+		if f[0].get_ref() != null:
+			f[1].call()
+	changed.emit()
 
 
 func of(part: String) -> int:
@@ -140,7 +146,7 @@ func _on_setting(key: String) -> void:
 		_setting = false
 	else:
 		return
-	changed.emit()
+	_tell()
 
 
 func _apply_preset() -> void:
@@ -163,7 +169,7 @@ func watch(gpu_ms: float, dt: float) -> bool:
 	opts.auto_card = card
 	_apply_preset()
 	opts.save_file()
-	changed.emit()
+	_tell()
 	return true
 
 
