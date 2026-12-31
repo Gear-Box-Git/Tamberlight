@@ -36,6 +36,12 @@ const PAD_WORDS := {
 const MOUSE_WORDS := {"left": "Left mouse", "right": "Right mouse", "middle": "Middle mouse", "side1": "Mouse 4", "side2": "Mouse 5", "wheelup": "Wheel up", "wheeldown": "Wheel down"}
 const KEY_WORDS := {"Escape": "Esc", "BracketLeft": "[", "BracketRight": "]", "Semicolon": ";", "Apostrophe": "'", "Comma": ",", "Period": ".", "Slash": "/", "Minus": "-", "Equal": "=", "CapsLock": "Caps", "Backspace": "Back"}
 
+## Settings files from before the dampeners had their own key hold this action. Its usual keys, and
+## the usual keys of the actions that made room for Z, Q and E.
+const OLD_DAMPENERS := "assist_drift"
+const OLD_DAMPENER_KEYS: Array[String] = ["key:B", "key:5", "key:Minus", "pad:lb+b", "stick:b1+b8"]
+const MOVED := {"talk": "key:Z", "tool_head": "key:Q"}
+
 static var _shared: UiBindings
 
 var path := UiSettings.PATH
@@ -199,13 +205,22 @@ func load_file() -> void:
 	for d in DEVICES:
 		if not f.has_section("bind_" + d):
 			continue
+		var from_before := f.has_section_key("bind_" + d, OLD_DAMPENERS)
+		var old := str(f.get_value("bind_" + d, OLD_DAMPENERS, ""))
+		if from_before and not old in OLD_DAMPENER_KEYS and not f.has_section_key("bind_" + d, "dampeners"):
+			f.set_value("bind_" + d, "dampeners", old) # the player had chosen this one
 		for id in UiActions.ALL:
+			if from_before and MOVED.has(id) and f.get_value("bind_" + d, id, "") == MOVED[id]:
+				fresh.append([d, id])
+				continue
 			if not f.has_section_key("bind_" + d, id):
 				fresh.append([d, id])
 				continue
 			var v: Variant = f.get_value("bind_" + d, id)
 			if v is String and (v == "" or not parse(v).is_empty()):
 				_map[d][id] = v
+	for n: Array in fresh:
+		_map[n[0]][n[1]] = "" # so that two that move at once do not stop each other
 	for n: Array in fresh:
 		var usual := UiActions.default_for(n[1], n[0], UiSettings.shared().get_value("layout"))
 		_map[n[0]][n[1]] = usual if clashes(n[1], n[0], usual).is_empty() else "" # never take a key the player chose
@@ -218,6 +233,8 @@ func save_file() -> Error:
 	var f := ConfigFile.new()
 	f.load(path) # keep the settings section
 	for d in DEVICES:
+		if f.has_section_key("bind_" + d, OLD_DAMPENERS):
+			f.erase_section_key("bind_" + d, OLD_DAMPENERS)
 		for id in UiActions.ALL:
 			f.set_value("bind_" + d, id, _map[d][id])
 	return f.save(path)

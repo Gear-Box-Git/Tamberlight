@@ -223,6 +223,13 @@ impl Game {
         self.link.as_mut().and_then(|l| l.request(Action::PlotBurn { to })).map_or(-1, i64::from)
     }
 
+    /// Minutes and fuel to each place on the map, for the ship you are flying. Plots every trip, so
+    /// ask now and then, not every frame.
+    #[func]
+    fn trips(&self) -> VarDictionary {
+        to_dict(&self.flying.as_ref().map_or_else(|| json!({}), |p| p.trips(Tick((self.view.now() / TICK_DT) as u64))))
+    }
+
     /// Any `PilotInput` fields. Fields left out keep their value.
     #[func]
     fn set_pilot(&mut self, input: VarDictionary) {

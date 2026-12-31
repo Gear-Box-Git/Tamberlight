@@ -27,6 +27,7 @@ var state := UiState.new()
 var link: UiGameLink
 var sound: UiSound
 var controls: UiControls
+var _burning := false
 var hud: UiHud
 var screen: UiScreen
 var screen_name := ""
@@ -102,6 +103,8 @@ func _process(dt: float) -> void:
 			and Quality.shared().watch(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), dt):
 		state.notice.emit("Graphics lowered to %s to keep the game smooth" % UiSettings.LEVEL_WORDS[Quality.shared().preset()], "")
 	controls.context = state.context if state.context in ["foot", "pilot", "gunner"] else "none"
+	_watch_burn()
+	state.dampeners = controls.dampeners
 	if screen is UiSettingsScreen and (screen as UiSettingsScreen).is_listening():
 		return
 	if hud.chat_closed_frame == Engine.get_process_frames():
@@ -129,6 +132,15 @@ func _process(dt: float) -> void:
 			open("wrist")
 		elif Input.is_action_just_pressed("systems") and not state.combat.is_empty():
 			open("systems")
+
+
+## The lever is still at full when a burn ends, and would carry the ship straight past the place.
+func _watch_burn() -> void:
+	var burning: bool = state.burn.get("state", "") == "burning"
+	if _burning and state.burn.is_empty() and state.context == "pilot" and not state.retrying:
+		controls.cut_engines()
+		state.notice.emit("The burn is over. Engines off", "good")
+	_burning = burning
 
 
 ## Opens a screen by name. `page` picks a wrist app or a settings page.
