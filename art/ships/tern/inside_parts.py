@@ -344,7 +344,7 @@ def valve(r=.09, mat=RED):
     for k in range(3):
         t = math.pi*k/3
         m.join(P.rod((-r*math.cos(t), -r*math.sin(t), 0), (r*math.cos(t), r*math.sin(t), 0), .008, mat, 6))
-    m.join(P.cyl(.02, .06, STEEL, 8).at(0, 0, -.05))
+    m.join(P.cyl(.02, .07, STEEL, 8).at(0, 0, -.06))
     return m.turned("x", 90).at(0, -.06, 0)
 
 
@@ -490,7 +490,7 @@ def suit(stripe=ORANGE):
     for k, c in enumerate((RED, GREEN, YELLOW)):
         m.join(P.cyl(.013, .012, c, 8).turned("x", 90).at(-.07+.05*k, -.205, 1.24))
     m.join(P.box(.12, .006, .05, INK, 0, (.03, -.207, 1.16)))
-    m.join(P.tube([(.09, -.2, 1.15), (.19, -.24, 1.05), (.2, -.05, 1.3), (.15, .14, 1.35)], .014, DARK, 8, .08))
+    m.join(P.tube([(.09, -.2, 1.15), (.19, -.24, 1.05), (.2, -.05, 1.3), (.13, .085, 1.35)], .014, DARK, 8, .08))
     m.join(P.box(.36, .17, .56, pal("#CFCABD", .6), .04, (0, .21, 1.2)))
     return m.join(helmet(body).at(0, 0, 1.48))
 

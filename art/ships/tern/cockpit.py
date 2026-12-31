@@ -192,7 +192,7 @@ def headliner(ship):
     for s in (32.05, 32.7, 33.35):
         m.join(P.lathe([(.034, -.012), (.039, -.01), (.039, .01), (.034, .012)], DARK, 12).turned("x", 90).at(-.98, Y(s), 3.285))
     for x, s in ((-.98, 33.9), (.98, 33.9)):
-        m.join(P.lathe([(.034, 0), (.038, .03), (.024, .05), (.016, .05), (.014, .02)], SOFT, 14).turned("x", 180).at(x, Y(s), 3.27 if x < 0 else 3.29))
+        m.join(P.lathe([(.034, 0), (.038, .03), (.024, .05), (.016, .05), (.014, .02)], SOFT, 14).turned("x", 180).at(x, Y(s), 3.27 if x < 0 else 3.30))
     # yellow grab handles either side of the overhead panel
     for sg in (-1, 1):
         x = sg*.86
@@ -683,7 +683,7 @@ def back(ship):
             m.join(P.cyl(.0095, .014, SOFT if (r*7+k*3) % 10 else RED, 8).at(-.29+k*.058, 2.443-.108*r, .010), f).join(C.plate(.026, .003, C.INK, -.29+k*.058, 2.413-.108*r, .0112), f)
     m.join(P.box(x1-x0-.05, .40, .014, CREAM, .005, (0, 2.78, .006)), f).join(P.box(.10, .022, .026, RED, .005, (-.28, 2.64, .024)), f).join(label("PAPERS", .034, C.FOLDER, 0, 2.78, .014), f)
     ship.solid((c, Y(s+d/2), CAB+1.0), (x1-x0, d, 2.0), kind="furniture")
-    m.join(P.extinguisher().turned("z", 180).at(-.90, Y(s+.095), CAB+.12)).join(P.box(.17, .16, .03, FRAME, .004, (-.90, Y(s+.09), CAB+.105))).join(P.box(.165, .02, .02, STEEL, 0, (-.90, Y(s+.175), CAB+.42)))
+    m.join(P.extinguisher().turned("z", 180).at(-.90, Y(s+.085), CAB+.12)).join(P.box(.17, .16, .03, FRAME, .004, (-.90, Y(s+.09), CAB+.105))).join(P.box(.165, .02, .02, STEEL, 0, (-.90, Y(s+.175), CAB+.42)))
 
     # low cupboards under the side windows
     a0, a1, xi = s+.02, 33.50, 1.90
@@ -693,14 +693,17 @@ def back(ship):
         q = P.slab([(xi, Y(a0))]+[(wall_x(k, zt)-.015, Y(k)) for k in ss]+[(xi, Y(a1))], CAB+.07, zt, CREAM)
         q.join(P.slab([(xi-.025, Y(a0))]+[(wall_x(k, zt)-.015, Y(k)) for k in ss]+[(xi-.025, Y(a1+.012))], zt, zt+.022, "wood" if sg > 0 else pal("#7D7E78", .6)))
         q.join(P.box(.02, a1-a0, .10, DARK, 0, (xi+.04, Y((a0+a1)/2), CAB+.05)))
+        b0 = a0+(.30 if sg > 0 else 0)                       # to starboard the tall locker stands before the first of it
+        if sg > 0:
+            q.join(P.box(.014, b0-a0-.03, .60, CREAM, .005, (xi-.005, Y((a0+b0)/2), 1.55)))
         for k in range(3):
-            w = (a1-a0)/3
-            y = Y(a0+w*(k+.5))
+            w = (a1-b0)/3
+            y = Y(b0+w*(k+.5))
             for z, h in (((1.42, .36), (1.74, .20)) if (k+sg) % 3 else ((1.55, .60),)):
                 q.join(P.box(.014, w-.03, h, CREAM, .005, (xi-.005, y, z))).join(P.box(.024, .10, .020, RED, .005, (xi-.022, y, z+h/2-.045)))
-        q.join(P.box(.004, .16, .05, C.PAPER, 0, (xi-.0135, Y(a0+.31), 1.45)))
+        q.join(P.box(.004, .16, .05, C.PAPER, 0, (xi-.0135, Y(b0+.31), 1.45)))
         m.join(q if sg > 0 else q.mirrored())
-        m.join(label("LAMPS" if sg > 0 else "MANUALS", .022, C.FOLDER), face((sg*(xi-.0155), Y(a0+.31), 1.45), (-sg, 0, 0)))
+        m.join(label("LAMPS" if sg > 0 else "MANUALS", .022, C.FOLDER), face((sg*(xi-.0155), Y(b0+.31), 1.45), (-sg, 0, 0)))
         ship.solid((sg*(xi+.25), Y((a0+a1)/2), (CAB+zt)/2), (.5, a1-a0, zt-CAB), kind="furniture")
         # green strap rail below the sill
         m.join(P.tube([(sg*(wall_x(k, 1.9)-.055), Y(k), SILL_Z+.055) for k in (31.85, 32.6, 33.35)], .013, GREEN, 8))
