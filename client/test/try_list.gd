@@ -45,11 +45,11 @@ const ALL: Array[Dictionary] = [
 	# Stories. The journal in the menu says what to do next, and Y answers someone who is not in front of you.
 	{"title": "Spacewalk", "about": "At the controls in open space, with a whole ship.",
 		"asks": [["mend"], ["empty"], ["ship", "flight/far"]],
-		"then": "Stand up, leave the cockpit and go down into the galley. The airlock is ahead of it. Go in, open the outer door and step out. Hold Alt to hold on to the hull, and O to be flown home."},
+		"then": "Stand up, leave the cockpit and take the stair down to the docking lobby. The airlock is at its front end. Go in, open the outer door and step out. Hold Alt to hold on to the hull, and O to be flown home."},
 	{"title": "Guns and armour", "about": "At the gunsmith in Vantry with 50,000 credits.", "needs": "fight",
 		"asks": [["mend"], ["money", 50000], ["foot", "vantry/term_gunsmith"]],
 		"then": "Buy a gun and try it, then see to the suits next door. What you cannot carry is kept in the gun locker of your hangar."},
-	{"title": "Mentors", "about": "Learning from another player, and teaching. In your ship outside Corrin Ring.",
+	{"title": "Mentors", "about": "Learning from another player, and teaching. In your ship outside Corrin Ring.", "needs": "social",
 		"asks": [["mend"], ["ship", "flight/near"]],
 		"then": "Esc, Friends and party, Mentors, then ask for one. The lesson itself takes a second player, so it cannot be tried in a test world."},
 	{"title": "Story: Second Place", "about": "A rival pilot who wants to beat you.", "needs": "stories",
