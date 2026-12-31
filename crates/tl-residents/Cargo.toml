@@ -1,0 +1,8 @@
+[package]
+name = "tl-residents"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+ron.workspace = true
+serde.workspace = true

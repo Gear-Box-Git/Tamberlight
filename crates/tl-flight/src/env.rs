@@ -36,12 +36,16 @@ pub struct Ground {
 }
 
 impl Env {
-    /// Straight up here. Falls back to the ground, then +Y, when there is no gravity.
+    /// Straight up here. With next to no gravity it is square to the ground, if there is any.
     pub fn up(&self) -> DVec3 {
-        (-self.gravity)
-            .try_normalize()
-            .or(self.ground.map(|g| g.normal))
-            .unwrap_or(DVec3::Y)
+        let ground = self.ground.map(|g| g.normal);
+        let gravity = (-self.gravity).try_normalize();
+        if self.has_weight() { gravity } else { ground.or(gravity) }.unwrap_or(DVec3::Y)
+    }
+
+    /// Enough gravity to say which way is down.
+    pub fn has_weight(&self) -> bool {
+        self.gravity.length() > 0.5
     }
 
     pub fn sound_speed(&self) -> f64 {

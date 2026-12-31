@@ -1,0 +1,197 @@
+extends UiTest
+
+
+class FakeGame:
+	extends RefCounted
+	signal event(e: Dictionary)
+	var calls: Array = []
+	var now := {}
+	func local_state() -> Dictionary: return now
+	func request(a: Dictionary) -> void: calls.append(["request", a])
+	func host_local(n: String) -> void: calls.append(["host_local", n])
+	func connect_to(a: String, n: String) -> void: calls.append(["connect_to", a, n])
+	func leave() -> void: calls.append(["leave"])
+	func set_course(p: String) -> void: calls.append(["set_course", p])
+
+
+func _ui() -> UiRoot:
+	tree.root.size = Vector2i(1440, 810)
+	var ui: UiRoot = load("res://ui/ui_root.tscn").instantiate()
+	tree.root.add_child(ui)
+	ui.link.attach(FakeGame.new())
+	return ui
+
+
+func _tap(ui: UiRoot, code: Key) -> void:
+	ui.controls.feed(key(code))
+	ui.controls.feed(key(code, false))
+	await frames(3)
+
+
+func _join(ui: UiRoot) -> void:
+	ui.link.game.now = {"connected": true, "context": "foot"}
+	await frames(2)
+
+
+func test_starts_at_title_and_hosts() -> void:
+	var ui := _ui()
+	same(ui.screen_name, "title", "first screen")
+	ui.screen.play_here.emit("Sam")
+	same(ui.link.game.calls, [["host_local", "Sam"]], "asks the game to host")
+	await _join(ui)
+	same(ui.screen_name, "", "menus close once connected")
+	check(ui.hud.visible, "HUD shows")
+	ui.free()
+
+
+func test_failed_join_says_why() -> void:
+	var ui := _ui()
+	ui.open("servers")
+	ui.screen.join.emit("example.org", "Sam")
+	ui.join_failed("That server is full.")
+	same(ui.screen.status.text, "That server is full.", "reason shown")
+	check(not ui.screen.busy, "can try again")
+	ui.free()
+
+
+func test_menu_keys() -> void:
+	var ui := _ui()
+	await _join(ui)
+	await _tap(ui, KEY_ESCAPE)
+	same(ui.screen_name, "pause", "Esc opens the menu")
+	check(ui.controls.blocked, "walking stops")
+	check(not tree.paused, "the game never pauses")
+	ui.screen.go.emit("controls")
+	same(ui.screen_name, "settings", "controls page")
+	await _tap(ui, KEY_ESCAPE)
+	if ui.screen_name == "settings": # the page list may take one step back first
+		await _tap(ui, KEY_ESCAPE)
+	same(ui.screen_name, "pause", "back to where we came from")
+	await _tap(ui, KEY_ESCAPE)
+	same(ui.screen_name, "", "back to the game")
+	check(not ui.controls.blocked, "walking works again")
+	ui.free()
+
+
+func test_speech_shows_over_menus() -> void:
+	var ui := _ui()
+	await _join(ui)
+	ui.open("settings")
+	ui.state.said.emit({"who": "Ari", "text": "Raiders behind us.", "kind": "speech"})
+	await frames(3)
+	check(ui.hud.speech.is_visible_in_tree(), "still shown")
+	check(ui.hud.get_index() > ui.screen.get_index(), "on top of the menu")
+	check(ui.hud.speech.position.y > 600.0, "at the bottom, clear of the title: %s" % ui.hud.speech.position)
+	ui.free()
+
+
+func test_wrist_toggles() -> void:
+	var ui := _ui()
+	await _join(ui)
+	await _tap(ui, KEY_TAB)
+	same(ui.screen_name, "wrist", "Tab opens")
+	await _tap(ui, KEY_TAB)
+	same(ui.screen_name, "", "Tab closes")
+	ui.open("wrist")
+	ui.screen.course_chosen.emit("oru")
+	same(ui.link.game.calls[-1], ["set_course", "oru"], "course reaches the game")
+	ui.free()
+
+
+func test_slate_replaces_flat_wrist() -> void:
+	var ui := _ui()
+	await _join(ui)
+	var slate := UiWristSlate.make(ui.state, ui.link)
+	tree.root.add_child(slate)
+	ui.use_slate(slate)
+	await _tap(ui, KEY_TAB)
+	same(ui.screen_name, "", "no flat screen")
+	check(slate.raised(), "the arm slate opens")
+	check(ui.controls.blocked, "keys go to the slate")
+	await _tap(ui, KEY_TAB)
+	check(not slate.raised(), "and closes")
+	check(not ui.controls.blocked, "walking works again")
+	ui.free()
+	slate.free()
+
+
+func test_lost_connection() -> void:
+	var ui := _ui()
+	await _join(ui)
+	ui.open("map")
+	ui.link.game.now = {"connected": false, "context": "menu"}
+	await frames(2)
+	same(ui.screen_name, "title", "back to the title")
+	check(ui.screen.status.text.contains("lost"), "and told why")
+	ui.free()
+
+
+func test_leaving_is_not_a_lost_connection() -> void:
+	var ui := _ui()
+	await _join(ui)
+	ui.open("pause")
+	ui.link.game.now = {"connected": false, "context": "menu"}
+	ui.screen.leave_game.emit()
+	same(ui.link.game.calls[-1], ["leave"], "tells the game")
+	same(ui.screen_name, "title", "title")
+	check(not ui.screen.status.text.contains("lost"), "no false alarm")
+	ui.free()
+
+
+func test_terminal_opens_jobs() -> void:
+	var ui := _ui()
+	await _join(ui)
+	ui.link.game.now = {"connected": true, "context": "foot", "terminal": "jobs"}
+	await frames(2)
+	same(ui.screen_name, "jobs", "job board opens")
+	same(ui.link.game.calls[-1], ["request", {"type": "ListJobs"}], "asks for the latest jobs")
+	ui.link.game.now = {"connected": true, "context": "foot", "terminal": ""}
+	await frames(2)
+	same(ui.screen_name, "", "walking away closes it")
+	ui.free()
+
+
+func test_typing_does_not_play() -> void:
+	var ui := _ui()
+	await _join(ui)
+	await _tap(ui, KEY_ENTER)
+	check(ui.controls.typing, "chat has the keyboard")
+	ui.controls.feed(key(KEY_V))
+	ui.controls.poll()
+	same(ui.controls.strength("view"), 0.0, "V does not change the view")
+	ui.free()
+
+
+func test_every_screen_opens_with_no_facts() -> void:
+	var ui := _ui()
+	await _join(ui)
+	for s in UiRoot.SCREENS:
+		ui.open(s)
+		await frames(2)
+		same(ui.screen_name, s, "opens")
+		check(ui.get_viewport().gui_get_focus_owner() != null, "%s has focus for a controller" % s)
+	ui.free()
+
+
+func test_cockpit_and_hud_horizons_agree() -> void:
+	# Roll left is positive in tl-core. The drawn horizon then turns clockwise, right end down.
+	var t := UiCockpitPanel.horizon(0.0, 10.0, Vector2.ZERO)
+	check((t * Vector2(100, 0)).y > 0.0, "rolling left drops the right end")
+	check((UiCockpitPanel.horizon(5.0, 0.0, Vector2.ZERO) * Vector2.ZERO).y > 0.0, "nose up lowers the horizon")
+
+
+func test_cockpit_screens_found_by_name() -> void:
+	var ship := Node3D.new()
+	for n in ["screen_course", "screen_load", "screen_systems", "screen_bogus", "door_ramp"]:
+		var m := MeshInstance3D.new()
+		m.name = n
+		m.mesh = QuadMesh.new()
+		ship.add_child(m)
+	tree.root.add_child(ship)
+	var s := UiState.new()
+	var c := UiCockpitScreens.fit(ship, s)
+	same(c.count(), 3, "three known screens")
+	await frames(4) # draws with an empty state
+	UiDemo.fill(s, "air")
+	await frames(6)
+	ship.free()

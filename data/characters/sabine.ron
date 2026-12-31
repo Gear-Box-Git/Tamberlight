@@ -1,0 +1,37 @@
+(
+    id: "sabine",
+    name: "Sabine Crewe",
+    pronouns: SheHer,
+    age: 57,
+    home: "vantry",
+    works_at: "vantry/tea_house",
+    group: "Vantry traders",
+    role: "Tea seller and quiet arranger of cargo",
+    from_artifact: false,
+    look: "Green silk scarf, heavy rings, hands that are always pouring something.",
+    voice: "Honeyed and slow. Never names a thing directly. A pause from her is a price.",
+    wants: "Goods and people to go where they are needed, whatever the form says.",
+    fears: "Being thanked in public.",
+    knows: "Three ways to move a person off Hale, one of which still works.",
+    shift: (start: 13, hours: 11),
+    likes: [KeptWord, Late],
+    dislikes: [BrokeWord, Arrested],
+    greet: [
+        (id: "sabine_greet_a", who: "sabine", text: "Tea first. Then we can not discuss it."),
+        (id: "sabine_greet_b", who: "sabine", text: "Such a pity about your scanner being switched off. For the next hour or so."),
+    ],
+    warm: [
+        (id: "sabine_warm_a", who: "sabine", text: "You never ask what's in the box. Do you know how restful that is?"),
+    ],
+    cold: [
+        (id: "sabine_cold_a", who: "sabine", text: "We only sell tea. I'm surprised you thought otherwise."),
+    ],
+    goodbye: [
+        (id: "sabine_goodbye_a", who: "sabine", text: "Take the back stairs. For the view."),
+    ],
+    recall: [
+        (KeptWord, (id: "sabine_recall_kept_word", who: "sabine", text: "You were stopped, searched and fined, and you still said nothing. Your fine has been paid. By nobody.")),
+        (BrokeWord, (id: "sabine_recall_broke_word", who: "sabine", text: "A friend of mine is in a cell because you talked. She asks after you.")),
+        (Arrested, (id: "sabine_recall_arrested", who: "sabine", text: "You wear the badge very well. It does rather spoil the tea.")),
+    ],
+)

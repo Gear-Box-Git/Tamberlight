@@ -1,0 +1,37 @@
+(
+    id: "ames",
+    name: "Viktor Ames",
+    pronouns: HeHim,
+    age: 62,
+    home: "ostrell_bastion",
+    works_at: "ostrell_bastion/command",
+    group: "Ostrell Heavy",
+    role: "Commander of the Bastion",
+    from_artifact: false,
+    look: "Iron-grey, ramrod, one glove always on, a row of ribbons and a gap where one was removed.",
+    voice: "Formal and clipped. Answers with 'Correct' and 'Negative'. Loses his place when the Patience comes up.",
+    wants: "Discipline to be enough.",
+    fears: "The names on the wall reading him back.",
+    knows: "He pulled the escort that night, on an order he did not question.",
+    shift: (start: 5, hours: 13),
+    likes: [OnTime, Arrested],
+    dislikes: [Late, BrokeWord],
+    greet: [
+        (id: "ames_greet_a", who: "ames", text: "You were scanned on approach, at the door, and just now. Good morning."),
+        (id: "ames_greet_b", who: "ames", text: "State your business. Then sit. Then state it again properly."),
+    ],
+    warm: [
+        (id: "ames_warm_a", who: "ames", text: "At ease. I say that to very few people, and mean it to fewer."),
+    ],
+    cold: [
+        (id: "ames_cold_a", who: "ames", text: "You will be escorted. Throughout."),
+    ],
+    goodbye: [
+        (id: "ames_goodbye_a", who: "ames", text: "Dismissed. That is a courtesy here."),
+    ],
+    recall: [
+        (OnTime, (id: "ames_recall_on_time", who: "ames", text: "Ordered for six. Delivered at six. I have officers who could learn from you.")),
+        (Arrested, (id: "ames_recall_arrested", who: "ames", text: "A live prisoner, documented and unharmed. Correct in every respect.")),
+        (BrokeWord, (id: "ames_recall_broke_word", who: "ames", text: "You left your position. I know what that costs. I would advise you not to learn.")),
+    ],
+)

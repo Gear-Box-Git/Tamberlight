@@ -1,0 +1,14 @@
+[package]
+name = "tl-bots"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+glam.workspace = true
+tl-core.workspace = true
+tl-jobs.workspace = true
+tl-ledger.workspace = true
+
+[[test]]
+name = "delivery"
+path = "../../tests/delivery.rs"

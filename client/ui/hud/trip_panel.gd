@@ -1,0 +1,129 @@
+class_name UiTripPanel
+extends PanelContainer
+## Bottom centre while flying: the long burn, or the landing you are cleared for.
+
+const LANDING := {"asked": "Waiting for the tower", "queued": "In the queue", "cleared": "Cleared to land", "landed": "Landed"}
+
+var _shown: Array = []
+var _rows: VBoxContainer
+
+
+static func make() -> UiTripPanel:
+	var p := UiTripPanel.new()
+	p.theme_type_variation = "Plate"
+	p._rows = UiKit.vbox(5)
+	p._rows.name = "rows"
+	p.add_child(p._rows)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+
+## {"title", "right", "bar" 0..1 or null, "side" metres or null, "rows": [[kind, text, tone]]}
+## Kinds: "done", "todo", "text".
+static func content(s: UiState) -> Dictionary:
+	if s.context != "pilot":
+		return {}
+	var b := s.burn
+	if str(b.get("to", "")) != "" and s.ship.get("mode", "") != "Air":
+		var out := {"title": "Burn to %s" % b["to"], "right": "", "bar": null, "side": null, "rows": []}
+		if b.get("state") == "burning":
+			if b.get("left_s") != null:
+				out["right"] = "%s left" % UiWords.time_left(b["left_s"])
+				if float(b.get("total_s", 0.0)) > 0.0:
+					out["bar"] = 1.0 - clampf(b["left_s"] / float(b["total_s"]), 0, 1)
+			return out
+		if b.get("total_s") != null:
+			out["right"] = UiWords.time_left(b["total_s"])
+		if b.get("off_line") != null:
+			var ok: bool = b["off_line"] <= 1.0
+			out["rows"].append(["done", "Lined up", ""] if ok else ["todo", "Line up, %.1f° off" % b["off_line"], "attention"])
+		if s.ship.get("panels") != null:
+			var p: float = s.ship["panels"]
+			out["rows"].append(["done", "Heat panels open", ""] if p > 0.99 else ["todo", "Heat panels opening" if p > 0.01 else "Open the heat panels", "attention"])
+		if b.get("fuel") != null:
+			var short: bool = s.ship.get("fuel") != null and s.ship["fuel"] < b["fuel"]
+			out["rows"].append(["todo", "Not enough fuel, needs %s" % UiWords.percent(b["fuel"]), "danger"] if short else ["done", "Fuel for the trip, %s" % UiWords.percent(b["fuel"]), ""])
+		if b.get("state") == "ready":
+			out["rows"] = [["done", "Ready to burn", "good"]]
+		return out
+	var l := s.landing
+	if LANDING.has(l.get("state", "")):
+		var name := str(l.get("station", ""))
+		if l.get("pad") != null:
+			name = ("%s, pad %d" % [name, l["pad"]]) if name != "" else "Pad %d" % l["pad"]
+		var word: String = LANDING[l["state"]]
+		if l["state"] == "queued" and l.get("queue") != null:
+			word = "Number %d in the queue" % l["queue"]
+		var out := {"title": name, "right": UiWords.distance(l["distance"]) if l.get("distance") != null else "", "bar": null, "side": null,
+			"rows": [["text", word, "good" if l["state"] in ["cleared", "landed"] else "attention"]]}
+		if l["state"] == "cleared":
+			var facts: Array[String] = []
+			if l.get("height") != null:
+				facts.append("%s m above the pad" % UiWords.number(l["height"]))
+			if l.get("side") != null:
+				out["side"] = l["side"]
+				facts.append(side_words(l["side"]))
+			if not facts.is_empty():
+				out["rows"].append(["text", ", ".join(facts), ""])
+		return out
+	return {}
+
+
+static func side_words(m: float) -> String:
+	if absf(m) < 2.0: return "on the centre line"
+	return "%s m %s of centre" % [UiWords.number(absf(m)), "right" if m > 0 else "left"]
+
+
+func show_state(s: UiState) -> void:
+	var c := content(s)
+	visible = not c.is_empty()
+	if c.is_empty():
+		_shown = []
+		return
+	# Rebuild only when the rows change shape; otherwise just change the words.
+	var shape := [c["bar"] != null, c["side"] != null, c["rows"].map(func(r: Array) -> Array: return [r[0], r[2]])]
+	if shape != _shown:
+		_shown = shape
+		_build(c)
+	(_rows.get_node("head/title") as Label).text = c["title"]
+	(_rows.get_node("head/right") as Label).text = c["right"]
+	if c["bar"] != null: (_rows.get_node("bar") as UiBar).value = c["bar"]
+	if c["side"] != null: (_rows.get_node("side") as UiSideGauge).put(c["side"])
+	for i in c["rows"].size():
+		(_rows.get_node("row%d/text" % i) as Label).text = c["rows"][i][1]
+
+
+func _build(c: Dictionary) -> void:
+	UiKit.clear(_rows)
+	var head := _named(UiKit.hbox(20), "head") as HBoxContainer
+	head.add_child(_named(UiKit.label("", "HudRow"), "title"))
+	head.add_child(UiKit.space())
+	head.add_child(_named(UiKit.label("", "HudRow"), "right"))
+	_rows.add_child(head)
+	_rows.add_child(UiKit.line())
+	if c["bar"] != null:
+		var b := UiBar.make(100, true)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_rows.add_child(_named(b, "bar"))
+	if c["side"] != null:
+		_rows.add_child(_named(UiSideGauge.new(), "side"))
+	for i in c["rows"].size():
+		var r: Array = c["rows"][i]
+		var h := _named(UiKit.hbox(8), "row%d" % i)
+		if r[0] != "text":
+			h.add_child(UiCheckMark.make(r[0] == "done"))
+		h.add_child(_named(UiKit.label("", "HudBody", r[2]), "text"))
+		_rows.add_child(h)
+
+
+static func _named(n: Node, id: String) -> Node:
+	n.name = id
+	return n
+
+
+func words() -> PackedStringArray:
+	var out := PackedStringArray()
+	if visible:
+		for l in find_children("*", "Label", true, false):
+			if l.text != "": out.append(l.text)
+	return out
