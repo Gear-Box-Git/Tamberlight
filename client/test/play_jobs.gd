@@ -74,8 +74,9 @@ func _open_world(from: Node) -> bool:
 	return true
 
 
-## A new player's way to a ship of their own, for `--play-money`: jobs from the board, best pay first and
-## each at most once, on the money they bring in. Then to the seller, to buy a ship, bring it out and
+## A new player's way to a ship of their own, for `--play-money`: jobs from the board on the money they
+## bring in, best pay first. Freight by the tonne is taken again and again, and anything else once, when
+## there is no freight. Then to the seller, to buy a ship, bring it out and
 ## take its seat. Flights are skipped and counted.
 func first_ship(from: Node) -> bool:
 	if not await _open_world(from):
@@ -141,12 +142,15 @@ func _take_best(played: Array[String]) -> bool:
 	await _wait(1.0)
 	var known := Game.test_jobs()
 	var ring: bool = Game.local_state().get("here", "") != "oru"
+	var freight := func(o: Dictionary) -> bool:
+		return known.any(func(j: Dictionary) -> bool: return j["title"] == o["title"] and j["key"].get_slice("_", 0) in ["hauling", "trading"])
 	var fits := func(o: Dictionary) -> bool:
-		return o["can_take"] and o["title"] not in played and (o["guide"] and ring or known.any(func(j: Dictionary) -> bool: return j["title"] == o["title"] and not j["fights"] and not j["seated"] and (j["station"] == "corrin") == ring))
+		return o["can_take"] and (freight.call(o) or o["title"] not in played) and (o["guide"] and ring or known.any(func(j: Dictionary) -> bool: return j["title"] == o["title"] and not j["fights"] and not j["seated"] and (j["station"] == "corrin") == ring))
 	var best: Array = boot.ui.state.offers.filter(fits)
 	if best.is_empty():
 		return false
-	best.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["pay"] > b["pay"])
+	var worth := func(o: Dictionary) -> int: return o["pay"] + (100_000 if o["guide"] or freight.call(o) else 0)
+	best.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return worth.call(a) > worth.call(b))
 	boot.ui.screen._choose(best[0]["id"])
 	boot.ui.screen.take()
 	if not await _until(func() -> bool: return _job().get("title", "") == best[0]["title"], 5.0):
