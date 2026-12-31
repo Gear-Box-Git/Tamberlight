@@ -21,6 +21,7 @@ from ..kits.concourse import BAY, GX, GY, KIT, PX, R, SPRING, SX, WL, WR, XC, be
 from ..kits.station import KIT as STATION
 from ..kits.station import stairs
 
+SUNLESS = True  # the wheel would turn the Sun through its windows every 30 s, so the client keeps sunlight out of these rooms
 BAYS = 16
 END = BAY * BAYS / 2
 mid = lambda i: (i + 0.5) * BAY - END
@@ -94,7 +95,7 @@ def stair(p):
         for j in range(n):
             s = foot + way * run * (j + 0.5)
             at, rot = stand(s, x, rise * (j + 1))
-            m.box("terrazzo_hall", (w, 0.045, run + 0.03), at - rot @ np.array([0, 0.0225, 0]), rot, bevel=0.006)
+            m.box("terrazzo_hall", (w, 0.045, run + 0.07), at - rot @ np.array([0, 0.0225, 0]), rot, bevel=0.006)
             m.box("black", (w - 0.1, 0.002, 0.04), at + rot @ np.array([0, 0.001, -way * (run / 2 - 0.03)]), rot, bevel=0)
             m.box("white_panel", (w - 0.04, rise - 0.02, 0.02), at + rot @ np.array([0, -0.045 - (rise - 0.045) / 2, way * (run / 2 - 0.01)]), rot, bevel=0)
             m.collide((w, rise, run + 0.02), at - rot @ np.array([0, rise / 2, 0]), rot)
@@ -125,7 +126,7 @@ def stair(p):
 
 def ends(p):
     """The bulkheads at both ends: a white wall with a wide pair of doors that lead on round the wheel."""
-    outline = [(WL, 0)] + [(WL, SPRING)] + [cc.vault(t) for t in np.linspace(0, 1, 49)] + [(WR, SPRING), (WR, 0)]
+    outline = [(WL - 0.12, -0.04), (WL - 0.12, SPRING)] + [cc.vault(t, 0.12) for t in np.linspace(0, 1, 49)] + [(WR + 0.12, SPRING), (WR + 0.12, -0.04)]
     for k, (s, way, name, sub) in enumerate(((-END, 1, "Docks A to F", "Crew and passengers with a pass"), (END, -1, "Ring road", "To the quarters, the clinic and the yard"))):
         m = Mesh()
         w, h, x0 = 2.4, 3.0, 0.0
@@ -145,6 +146,7 @@ def ends(p):
             for y in (0.65, 2.35):
                 m.box("steel_clean", (0.56, 0.03, 0.03), (c - side * 0.6, y, -0.01), bevel=0.004)
             m.box("steel_clean", (w - 0.12, 0.28, 0.01), (c, 0.17, -0.016), bevel=0)
+        m.box("black", (2 * w + 0.3, h + 0.3, 0.02), (x0, h / 2 - 0.05, -0.14), bevel=0)  # nothing shows round the leaves
         m.box("rubber", (0.03, h - 0.1, 0.09), (x0, h / 2 - 0.04, -0.055), bevel=0)
         m.box("black", (2 * w + 1.4, 0.62, 0.1), (x0, h + 0.62, 0.05), bevel=0.012)
         m.text("sign_ink", name, 0.24, (x0, h + 0.56, 0.1025), depth=0.0)

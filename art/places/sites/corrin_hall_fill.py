@@ -37,7 +37,7 @@ def counter(m, x, z0, z1, top="timber_pale", front="white_panel", h=0.98, d=0.62
     """Shop counter along z: a kick, a panelled front to the hall, and a top that overhangs."""
     c, w = (z0 + z1) / 2, z1 - z0
     m.box(front, (d - 0.06, h - 0.14, w), (x + 0.02, 0.1 + (h - 0.14) / 2, c), bevel=0.008)
-    m.box("steel_dark", (d - 0.16, 0.1, w - 0.04), (x + 0.04, 0.05, c), bevel=0)
+    m.box("steel_dark", (d - 0.16, 0.13, w - 0.04), (x + 0.04, 0.035, c), bevel=0)
     m.box(top, (d + 0.06, 0.04, w + 0.06), (x, h - 0.02, c), bevel=0.01)
     n = max(1, round(w / 0.7))
     for i in range(1, n):
@@ -67,7 +67,7 @@ def shop(p, i, key, name, board, ink, base, wall="blue_grey", tone=1.0):
             m.cyl("white_panel", 0.09, 0.02, (x, GY - 0.42, z), seg=20)
             m.cyl("lamp_warm", 0.065, 0.004, (x, GY - 0.424, z), seg=20, color=0.6)
     h = GY - 0.4
-    m.box(wall, (0.02, h, 5.84), (BACK - 0.01, h / 2, 0), bevel=0, skip="+x-y+y-z+z", color=tone)
+    cc.along(m, wall, (0.02, h, 5.84), (BACK - 0.01, h / 2, 0), skip="+x-y+y-z+z", color=tone)
     for z in (-1, 1):
         m.box(wall, (BACK - SX - 0.25, h, 0.02), ((BACK + SX + 0.25) / 2, h / 2, z * 2.89), bevel=0, color=tone)
         m.box("steel_dark", (BACK - SX - 0.25, 0.1, 0.03), ((BACK + SX + 0.25) / 2, 0.05, z * 2.875), bevel=0)
@@ -241,8 +241,8 @@ def waiting(p, i):
     """Bay beside the freight desk: seats, a drinking fountain and a plan of the Ring."""
     m = Mesh()
     z0 = 2.0
-    m.box("teal", (0.02, GY - 0.4, 5.76), (BACK - 0.01, (GY - 0.4) / 2, 0), bevel=0, skip="+x-y+y-z+z", color=1.5)
-    m.box("timber_pale", (0.05, 0.9, 5.76), (BACK - 0.03, 0.45, 0), bevel=0.004)
+    cc.along(m, "teal", (0.02, GY - 0.4, 5.76), (BACK - 0.01, (GY - 0.4) / 2, 0), skip="+x-y+y-z+z", color=1.5)
+    cc.along(m, "timber_pale", (0.05, 0.9, 5.76), (BACK - 0.03, 0.45, 0))
     m.box("white_panel", (0.06, 1.7, 2.6), (BACK - 0.05, 1.75, -0.5), bevel=0.008)
     q = lambda x, y, d=0.034: np.array([BACK - 0.05 - d, y, -0.5 + x])
     m.text("black", "Corrin Ring", 0.16, q(-1.2, 2.38), OUT, 0.0, align="l")
@@ -276,8 +276,8 @@ def jobs(p, i):
     m.text("sign_amber", "Work", 0.4, (SX - 0.122, GY - 1.0, 0), OUT, 0.012, track=0.03)
     m.collide((0.2, 0.9, 5.0), (SX, GY - 0.85, 0))
     m.box("timber", (0.06, 2.3, 5.3), (13.2, 1.45, 0), bevel=0.008)
-    m.box("white_panel", (0.2, GY - 0.4, 5.7), (13.33, (GY - 0.4) / 2, 0), bevel=0)
-    m.box("steel_clean", (0.012, 0.12, 5.7), (13.224, 0.06, 0), bevel=0)
+    cc.along(m, "white_panel", (0.2, GY - 0.4, 5.7), (13.33, (GY - 0.4) / 2, 0))
+    cc.along(m, "steel_clean", (0.012, 0.12, 5.7), (13.224, 0.06, 0))
     for z in (-1.9, 1.9):
         m.collide((0.3, GY - 0.4, 1.9), (13.33, (GY - 0.4) / 2, z))
     m.collide((0.3, GY - 0.4, 1.9), (13.33, (GY - 0.4) / 2, 0))
@@ -347,7 +347,7 @@ def long_table(p):
         # the kitchen: counter, back shelf, tiles
         m.box("tile_white", (0.03, 1.5, 5.98), (BACK - 0.015, 1.7, 0), bevel=0, skip="+x-z+z")
         counter(m, 13.0, -3.0 + (0.9 if k == 0 else 0), 3.0 - (0.9 if k == 3 else 0), top="timber_pale", front="tile_white")
-        m.box("steel_satin", (0.6, 0.9, 5.7), (BACK - 0.32, 0.45, 0), bevel=0.008)
+        cc.along(m, "steel_satin", (0.6, 0.9, 5.7), (BACK - 0.32, 0.45, 0))
         m.box("steel_clean", (0.64, 0.03, 5.8), (BACK - 0.33, 0.915, 0), bevel=0.006)
         for z in (-1.9, 0, 1.9):
             m.collide((0.66, 0.93, 1.94), (BACK - 0.33, 0.465, z))

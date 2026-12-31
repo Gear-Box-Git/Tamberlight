@@ -150,7 +150,7 @@ def eyes(stood, n=50, seed=3):
     return pick + np.column_stack([0 * pick[:, 0], np.tile([1.62, 0.9, 1.62, 2.0], n)[:len(pick)], 0 * pick[:, 0]])
 
 
-def cracks(s, at, rays=60000, far=90.0):
+def cracks(s, at, rays=60000, far=130.0):
     """Lines of sight that leave the room without going through glass. A surface seen from behind isn't drawn, so it hides nothing."""
     d = _sphere(rays)
     out = []
@@ -353,7 +353,9 @@ def look(name, closed=True):
     out = {"floor": floor(place, whole, stood)}
     if closed and inside:
         at = eyes(inside)
-        out["cracks"], out["leaks"] = cracks(s, at), leaks(whole, at)
+        out["cracks"] = cracks(s, at)
+        if not getattr(importlib.import_module(f"art.places.sites.{name}"), "SUNLESS", False):
+            out["leaks"] = leaks(whole, at)
     out["loose"] = [f"{piece}: {x}" for piece, mesh in {p: q for p, _, _, q in props(place)}.items() for x in loose(mesh, piece in WALLED)]
     out["floating"], out["through"], out["hollow"] = floating(place), through(place), hollow(place)
     return out

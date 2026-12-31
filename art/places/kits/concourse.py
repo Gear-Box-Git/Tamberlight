@@ -44,6 +44,14 @@ def curve(m):
     return m
 
 
+def along(m, mat, size, at, **k):
+    """A box that runs along the wheel, cut into lengths of at most 2 m, so that it follows the floor and not a chord of it."""
+    n = max(1, math.ceil(size[2] / 2.01))
+    for i in range(n):
+        m.box(mat, (size[0], size[1], size[2] / n), (at[0], at[1], at[2] - size[2] / 2 + size[2] * (i + 0.5) / n), bevel=0, **k)
+    return m
+
+
 def bent(name, far=0.0, **how):
     """Decorator: a kit piece drawn flat and rolled round the wheel."""
     def deco(fn):
@@ -111,11 +119,13 @@ JOINTS = (-6.2, -5.2, -0.5, 5.2, 6.2)     # brass strips along the floor; the ba
 def floor(m, boards=False):
     """The floor of one bay. boards: timber instead of stone behind the pillars, for the Long Table."""
     edges = [WL, *JOINTS, WR]
+    m.sheet("terrazzo_hall", lambda u, v: (WL - 0.1 + (WR - WL + 0.2) * u, -0.012, 3.01 - 6.02 * v), 1, 6, both=False, color=0.3)  # shuts the hairlines
     for i, (a, b) in enumerate(zip(edges, edges[1:])):
         a, b = a + (0.006 if i else 0), b - (0.006 if i < len(JOINTS) else 0)
         dark = i in (1, 4)
         if boards and i == len(edges) - 2:
             b = SX
+            m.sheet("timber_dark", lambda u, v: (SX + (WR - SX) * v, -0.004, -3 + 6 * u), 4, 1, both=False, color=0.3)  # seen between the boards
             for k in range(34):
                 x = SX + (WR - SX) * k / 34
                 cut = ((k * 7) % 5 - 2) * 1.1
@@ -129,7 +139,7 @@ def floor(m, boards=False):
         w = 0.003 if z else 0.006
         m.sheet("gold_foil", lambda u, v: (WL + (WR - WL) * u, 0.0, z + w - 2 * w * v), 1, 1, both=False)
     for z in (-2, 0, 2):
-        m.collide((WR - WL + 1.6, 0.4, 2.02), (XC, -0.2, z))
+        m.collide((WR - WL + 1.6, 0.6, 2.02), (XC, -0.3, z))
 
 
 floor(_boards := Mesh(), True)
@@ -140,9 +150,9 @@ KIT.add("cc_floor_boards", curve(_boards))
 def ceiling(m):
     """White vault with a run of timber slats down the middle and three strips of light."""
     T0, T1 = 0.27, 0.73
-    strip(m, "plaster_white", [vault(t) for t in np.linspace(T0, 0, 13)], -3, 3)
-    strip(m, "plaster_white", [vault(t) for t in np.linspace(1, T1, 13)], -3, 3)
-    strip(m, "black", [vault(t, 0.1) for t in np.linspace(T1, T0, 17)], -3, 3)
+    strip(m, "plaster_white", [vault(t) for t in np.linspace(T0, 0, 13)], -3.01, 3.01)
+    strip(m, "plaster_white", [vault(t) for t in np.linspace(1, T1, 13)], -3.01, 3.01)
+    strip(m, "black", [vault(T1), *(vault(t, 0.1) for t in np.linspace(T1, T0, 17)), vault(T0)], -3.01, 3.01)
     ts = np.linspace(T0, T1, 400)
     p = np.array([vault(t) for t in ts])
     run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
@@ -189,8 +199,9 @@ def arch(m):
 @bent("cc_window")
 def glazing(m):
     """Floor to spring glazing with a warm timber ledge to sit on."""
-    m.box("white_panel", (0.34, 0.4, 5.56), (WL + 0.13, 0.2, 0), bevel=0.01)
-    m.box("timber", (0.44, 0.05, 5.56), (WL + 0.18, 0.425, 0), bevel=0.01)
+    along(m, "steel_dark", (0.1, 0.75, 6.02), (WL - 0.02, 0.14, 0))  # behind the ledge, from under the floor to the glass
+    along(m, "white_panel", (0.34, 0.4, 5.56), (WL + 0.13, 0.2, 0))
+    along(m, "timber", (0.44, 0.05, 5.56), (WL + 0.18, 0.425, 0))
     for z in (-1, 1):
         m.box("steel_dark", (0.16, 4.15, 0.07), (WL, 2.525, z), bevel=0.008)
     for z in (-2.96, 2.96):
@@ -200,7 +211,7 @@ def glazing(m):
             m.box("steel_dark", (0.14, 0.09, 1.93), (WL, y, z), bevel=0, skip="-z+z")
     for y0, y1 in ((0.545, 2.655), (2.745, 4.505)):
         for z in (-2, 0, 2):
-            m.box("glass_hall", (0.02, y1 - y0, 1.93), (WL, (y0 + y1) / 2, z), bevel=0, skip="-y+y-z+z")
+            m.box("glass_hall", (0.02, y1 - y0 + 0.04, 1.98), (WL, (y0 + y1) / 2, z), bevel=0, skip="-y+y-z+z")
     m.collide((0.3, SPRING, 6.0), (WL - 0.05, SPRING / 2, 0)).collide((0.44, 0.45, 5.56), (WL + 0.18, 0.225, 0))
 
 
@@ -240,9 +251,8 @@ def pillar(m):
 @bent("cc_back")
 def back(m):
     """Back wall of the shops and of the gallery."""
-    m.box("plaster_white", (0.12, GY - 0.4, 6), (WR + 0.02, (GY - 0.4) / 2, 0), bevel=0, skip="+x-y+y-z+z")
-    m.box("plaster_white", (0.12, SPRING - GY + 0.02, 6), (WR + 0.02, (GY + SPRING) / 2, 0), bevel=0, skip="+x-y+y-z+z")
-    m.box("steel_clean", (0.012, 0.12, 6), (WR - 0.046, 0.06, 0), bevel=0, skip="-z+z")
+    along(m, "plaster_white", (0.12, SPRING + 0.1, 6.02), (WR + 0.02, SPRING / 2, 0), skip="+x-y-z+z")
+    along(m, "steel_clean", (0.012, 0.12, 6), (WR - 0.046, 0.06, 0), skip="-z+z")
     m.collide((0.3, SPRING + 2, 6), (WR + 0.11, (SPRING + 2) / 2, 0))
 
 
@@ -269,7 +279,7 @@ def shop_front(name, board, ink, base, door=1.5):
     for z in (z0 + 0.04, zd - 0.03, z1 - 0.04):
         m.box("steel_dark", (0.1, top, 0.08), (x, top / 2, z), bevel=0.006)
     m.box("steel_dark", (0.1, 0.07, zd - z0), (x, top - 0.035, (z0 + zd) / 2), bevel=0)
-    m.box(base, (0.16, 0.4, zd - z0 - 0.06), (x, 0.2, (z0 + zd) / 2), bevel=0.01)
+    m.box(base, (0.16, 0.43, zd - z0 - 0.06), (x, 0.185, (z0 + zd) / 2), bevel=0.01)
     mid = (z0 + 0.08 + zd - 0.07) / 2
     m.box("steel_dark", (0.06, top - 0.47, 0.04), (x, 0.4 + (top - 0.47) / 2, mid), bevel=0)
     for a, b in ((z0 + 0.08, mid - 0.02), (mid + 0.02, zd - 0.07)):
@@ -430,7 +440,7 @@ def cc_stool(m):
     """Round timber stool on a steel foot, for the Long Table."""
     m.lathe("timber_pale", [(0, 0.425), (0.15, 0.425), (0.17, 0.435), (0.17, 0.452), (0.15, 0.465), (0, 0.46)], seg=20)
     m.lathe("steel_dark", [(0.18, 0), (0.18, 0.012), (0.04, 0.03), (0.026, 0.06), (0.026, 0.4), (0.09, 0.425)], seg=16)
-    m.collide((0.32, 0.46, 0.32), (0, 0.23, 0))
+    m.collide((0.24, 0.46, 0.24), (0, 0.23, 0))
 
 
 @bent("cc_long_table")
@@ -500,7 +510,7 @@ def cc_rail_seat(m):
     m.lathe("cloth", [(0.5, 0.06), (0.54, 0.09), (0.55, 0.36), (0.51, 0.42), (0.4, 0.445), (0, 0.45)], seg=32, color="#5E6B5A")
     for y in (0.095, 0.395):
         m.lathe("cloth", [(0.545, y - 0.006), (0.556, y), (0.545, y + 0.006)], seg=32, color="#46503F")
-    m.collide((0.86, 0.45, 0.86), (0, 0.225, 0)).collide((0.8, 0.45, 0.8), (0, 0.225, 0), ry(45))
+    m.collide((0.76, 0.45, 0.76), (0, 0.225, 0)).collide((0.76, 0.45, 0.76), (0, 0.225, 0), ry(45))
 
 
 @piece(far=40)
@@ -508,7 +518,7 @@ def cc_table(m):
     """Small round cafe table."""
     m.lathe("timber_pale", [(0, 0.705), (0.36, 0.705), (0.38, 0.715), (0.38, 0.735), (0.36, 0.742), (0, 0.742)], seg=32)
     m.lathe("steel_dark", [(0.24, 0), (0.24, 0.012), (0.05, 0.035), (0.03, 0.08), (0.03, 0.68), (0.14, 0.705)], seg=20)
-    m.collide((0.66, 0.75, 0.66), (0, 0.375, 0))
+    m.collide((0.52, 0.75, 0.52), (0, 0.375, 0)).collide((0.52, 0.75, 0.52), (0, 0.375, 0), ry(45))
 
 
 @piece(far=40)
@@ -659,7 +669,7 @@ def car(m, title):
     m.cyl("steel_dark", 0.05, 0.012, (-0.35, 1.25, -d / 2 + 0.012), rx(90), seg=24)
     m.cyl("lamp_green", 0.036, 0.008, (-0.35, 1.25, -d / 2 + 0.024), rx(90), seg=24, color=0.3)
     m.text("black", "GO", 0.03, (-0.35, 1.135, -d / 2 + 0.0125), depth=0.0)
-    m.text("black", "20 PEOPLE  1 600 KG", 0.03, (-0.72, 2.1, -d / 2 + 0.0005), depth=0.0)
+    m.text("black", "12 PEOPLE  1 000 KG", 0.03, (-0.72, 2.1, -d / 2 + 0.0005), depth=0.0)
     return m
 
 
