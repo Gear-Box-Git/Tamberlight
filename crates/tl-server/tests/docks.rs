@@ -7,7 +7,7 @@ use tl_core::{msg::*, ship::PilotInput, AccountId, EntityId, FrameId, ItemId, Po
 use tl_flight::ShipSpec;
 use tl_jobs::Content;
 use tl_ledger::MemoryStorage;
-use tl_server::game::{Game, Start};
+use tl_server::{game::{Game, Start}, preview::Preview};
 use tl_sim::{dock_target, mated, ports, scene, Own, Port};
 
 const ANN: AccountId = AccountId(1000);
@@ -20,6 +20,7 @@ fn open(disk: &MemoryStorage) -> World {
     let ships = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
     let mut game = Game::open(disk.clone(), Content::load(&data).unwrap(), ships, 1_000).unwrap();
     game.start = Start::Seat;
+    game.turn_on(Preview::Wick).unwrap();
     game
 }
 
@@ -124,7 +125,8 @@ fn a_ship_docks_is_saved_there_and_leaves() {
     let there = game.ship(item).unwrap().1.pose;
     // Plotting a burn would take her out of the station's frame, with people in the doorway.
     let to = Some(tl_world::body::CORRIN);
-    assert_eq!(ask(&mut game, ANN, Action::PlotBurn { to }), Err(Refusal::NotAllowed));
+    assert_eq!(ask(&mut game, ANN, Action::PlotBurn { to }), Err(Refusal::Busy));
+    assert_eq!(ask(&mut game, ANN, Action::PlotWick { to }), Err(Refusal::Busy));
     assert_eq!(game.ship(item).unwrap().1.pose, there);
     game.save();
     drop(game);

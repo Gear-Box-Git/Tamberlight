@@ -342,8 +342,12 @@ impl Worn {
     }
 
     pub fn can_walk(&self) -> bool {
-        let count = self.pieces.iter().filter(|p| p.weight == Weight::Powered && p.slot > PieceSlot::Pressure).count();
-        !self.powered() || (count == 6 && self.cell > 0.0)
+        !self.powered() || (self.whole() && self.cell > 0.0)
+    }
+
+    /// Every piece of a powered suit is on.
+    fn whole(&self) -> bool {
+        self.pieces.iter().filter(|p| p.weight == Weight::Powered && p.slot > PieceSlot::Pressure).count() == 6
     }
 
     pub fn drain(&mut self, data: &ArmourData, moving: bool, dt: f64) {
@@ -401,10 +405,21 @@ impl Worn {
         t.coldest -= widen;
         let borne = if self.powered() && self.can_walk() { 1.0 - data.powered.carries } else { 1.0 };
         let load = t.weight_kg * borne / data.limit_kg;
-        t.slower = if self.can_walk() { (data.limit_slow * load * load).min(0.75) } else { 1.0 };
+        t.slower = if self.can_walk() {
+            (data.limit_slow * load * load).min(0.75)
+        } else if self.whole() {
+            // Without charge the legs lock.
+            1.0
+        } else {
+            // A few pieces are dead weight. Whoever is taken away from their locker in them can still get back to it.
+            SHUFFLE
+        };
         t
     }
 }
+
+/// Share of running speed lost in part of a powered suit.
+const SHUFFLE: f64 = 0.9;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum BodyPart {

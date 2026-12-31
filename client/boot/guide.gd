@@ -9,7 +9,11 @@ const DROPS := {
 	"vantry.pad": ["vantry", "Landing pad", Vector3(18.0, 1.2, 8.0)],
 	"vantry.clinic": ["vantry", "Clinic", Vector3(71.6, 1.2, 4.95)],
 }
-const PAD := 21.0 ## from the middle of a landing pad to its edge
+## Where goods for sale can lie at Vantry, as in data/jobs/spots.ron, and how far each reaches from its middle.
+const PADS: Array[String] = ["pad_1", "pad_2", "pad_3"]
+const PAD := 21.0
+## A crate that cannot be seen from this near is not there any more.
+const NOT_THERE := 3.0
 const CHEST := Vector3(0, 1.2, 0)
 
 
@@ -32,6 +36,9 @@ static func _next(state: UiState, entities: Node, feet: Vector3, ship: int, carr
 	var job: Dictionary = state.jobs[0]
 	# Tonnes are loaded and unloaded by the dock hands, who are asked at a job board.
 	var by_hand: bool = not str(job.get("good", "")).ends_with("_tonne")
+	# At the wrong port there is nothing to do but go back aboard.
+	if job.get("goal", "") == "Deliver" and _drop(entities, feet, job).is_empty():
+		return _door(entities, feet) if ship < 0 else _seat(entities, ship)
 	match job.get("goal", ""):
 		"Shop":
 			return _goods(entities, feet, job, carrying)
@@ -104,14 +111,23 @@ static func _goods(entities: Node, feet: Vector3, job: Dictionary, carrying: boo
 	for id: int in entities.crates:
 		if entities.goods.get(id) == wants[1] and Game.ship_of(id) < 0 and not _on_a_pad(entities, entities.nodes[id].global_position):
 			best = _nearer(best, "Crate to bring to the pad", entities.nodes[id].global_position + Vector3(0, 0.6, 0), feet)
+	for id: int in entities.unseen.keys():
+		var last: Array = entities.unseen[id]
+		if last[0] != wants[1] or not last[1] in entities.places.values():
+			continue
+		var at: Vector3 = last[1].global_transform * last[2]
+		if at.distance_to(feet) < NOT_THERE: # near enough to see that it has gone
+			entities.unseen.erase(id)
+		elif not _on_a_pad(entities, at):
+			best = _nearer(best, "Crate to bring to the pad", at + Vector3(0, 0.6, 0), feet)
 	return best if not best.is_empty() else _board(entities, feet)
 
 
 static func _on_a_pad(entities: Node, at: Vector3) -> bool:
 	for place: Place in entities.places.values():
 		var here := place.global_transform.affine_inverse() * at
-		for p: Dictionary in place.points():
-			if p["name"].begins_with("pad_") and absf(here.x - p["at"][0]) < PAD and absf(here.z - p["at"][2]) < PAD:
+		for p: Dictionary in place.data.get("spawns", []):
+			if p["name"] in PADS and absf(here.x - p["at"][0]) < PAD and absf(here.z - p["at"][2]) < PAD:
 				return true
 	return false
 

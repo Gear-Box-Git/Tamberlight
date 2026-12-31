@@ -733,10 +733,17 @@ def boulder(m, seed):
         d = np.array([math.cos(a) * math.cos(b), math.sin(b), math.sin(a) * math.cos(b)])
         r = 1 + 0.16 * sum(math.sin(1.6 * (k[i] @ d) + ph[i]) for i in range(5)) / 1.6
         return d * r * [1.2, 0.75, 1.0] + [0, 0.35, 0]
-    m.sheet("concrete", f, 14, 9, color=0.42, both=False)
+    m.sheet("concrete", f, 22, 13, color=0.42, both=False)
     P, N, U, C, I = m.parts["concrete"][0]
-    if (N * (P - [0, 0.35, 0])).sum() < 0:
-        m.parts["concrete"][0] = (P, -N, U, C, I)
+    # one normal for each spot, so that neither the seam nor the poles, where the strips meet, show as a notch
+    n = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]])
+    n *= np.sign((n * (P[I].mean(1) - [0, 0.35, 0])).sum(1, keepdims=True))
+    _, spot = np.unique(np.round(P, 4), axis=0, return_inverse=True)
+    N = np.zeros((spot.max() + 1, 3))
+    for c in range(3):
+        np.add.at(N, spot.ravel()[I[:, c]], n)
+    N = N[spot.ravel()]
+    m.parts["concrete"][0] = (P, N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9), U, C, I)
     m.collide((1.8, 1.0, 1.5), (0, 0.45, 0))
 
 

@@ -43,6 +43,15 @@ const ALL: Array[Dictionary] = [
 	{"title": "The Wick drive", "about": "In open space, far enough from Corrin Ring, with a full rack of glass.", "needs": "wick", "asks": [["mend"], ["ship", "flight/far"]],
 		"then": "Plot a crossing, keep the nose on it while the drive warms, and go."},
 	# Stories. The journal in the menu says what to do next, and Y answers someone who is not in front of you.
+	{"title": "Spacewalk", "about": "At the controls in open space, with a whole ship.",
+		"asks": [["mend"], ["empty"], ["ship", "flight/far"]],
+		"then": "Stand up, leave the cockpit and take the stair down to the docking lobby. The airlock is at its front end. Go in, open the outer door and step out. Hold Alt to hold on to the hull, and O to be flown home."},
+	{"title": "Guns and armour", "about": "At the gunsmith in Vantry with 50,000 credits.", "needs": "fight",
+		"asks": [["mend"], ["money", 50000], ["foot", "vantry/term_gunsmith"]],
+		"then": "Buy a gun and try it, then see to the suits next door. What you cannot carry is kept in the gun locker of your hangar."},
+	{"title": "Mentors", "about": "Learning from another player, and teaching. In your ship outside Corrin Ring.", "needs": "social",
+		"asks": [["mend"], ["ship", "flight/near"]],
+		"then": "Esc, Friends and party, Mentors, then ask for one. The lesson itself takes a second player, so it cannot be tried in a test world."},
 	{"title": "Story: Second Place", "about": "A rival pilot who wants to beat you.", "needs": "stories",
 		"asks": [["mend"], ["ship", "pad/7/0"], ["story", "second_place", ""]],
 		"then": "Vex and Fitz are in front of you at the race office. Talk to Vex, then fly the canyon."},
@@ -87,6 +96,15 @@ static func ready(row: Dictionary, on: Callable) -> bool:
 	return (not row.has("needs") or on.call(row["needs"])) and (not row.has("file") or ResourceLoader.exists(row["file"]))
 
 
+## The start of one of `Game.test_jobs()`: its port, money for goods, and at the controls or on foot.
+static func job(j: Dictionary) -> Array:
+	var ring: bool = j["station"] == "corrin"
+	var out := [["mend"], ["empty"], ["ship", "pad/5/0" if ring else "pad/7/0"], ["money", 50000], ["job", j["key"]]]
+	if not j["seated"]:
+		out.append(["foot", "corrin_hangar/term_jobs" if ring else "vantry/term_jobs_vantry"])
+	return out
+
+
 ## A row's short form as the `TestAsk` that Game.request takes.
 static func ask(a: Array) -> Dictionary:
 	var value: Variant
@@ -100,5 +118,7 @@ static func ask(a: Array) -> Dictionary:
 		"crates": value = {"type": "Crates", "good": a[1], "count": a[2]}
 		"story": value = {"type": "Story", "story": a[1], "chapter": a[2]}
 		"hour": value = {"type": "Hour", "value": a[1]}
+		"job": value = {"type": "Job", "key": a[1]}
+		"skip": value = "Skip"
 		"safe": value = {"type": "Safe", "on": a[1]}
 	return {"type": "Test", "value": value}

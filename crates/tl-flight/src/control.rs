@@ -76,8 +76,8 @@ pub fn pull_range(input: &PilotInput, spec: &ShipSpec) -> f64 {
 }
 
 /// Hardest push back at full stick, N, off the wings: air brakes and nose thrusters together.
-pub fn slowing(spec: &ShipSpec, flow: &Flow, mass: f64) -> f64 {
-    let push = spec.thrusters.push.z;
+/// `push` is what the thrusters can give now, N.
+pub fn slowing(spec: &ShipSpec, flow: &Flow, mass: f64, push: f64) -> f64 {
     (push + flow.q * spec.hull.drag_brake).min((spec.limits.g * EARTH_G * mass * 0.8).max(push))
 }
 
@@ -181,7 +181,7 @@ impl Plant<'_> {
         let mut brake = 0.0;
         let grip = self.flow.q * self.spec.hull.drag_brake;
         if self.state.visible.mode == FlightMode::Air && input.translate.z > 0.02 && self.flow.vel.z < 0.0 && grip > 0.0 {
-            let want = (input.translate.z * slowing(self.spec, self.flow, self.mass)).min(grip + max.z);
+            let want = (input.translate.z * slowing(self.spec, self.flow, self.mass, max.z)).min(grip + max.z);
             brake = (want / grip).min(1.0);
             push.z = want - brake * grip;
         }

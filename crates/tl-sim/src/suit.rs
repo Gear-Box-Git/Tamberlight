@@ -9,7 +9,6 @@ use tl_core::{
     FrameId, Velocity, TICK_DT,
 };
 use tl_foot::FootState;
-use tl_world::Environment;
 
 /// Air people can breathe, and air that only stings, Pa.
 const GOOD: f64 = 50_000.0;
@@ -123,7 +122,7 @@ pub fn pressure_at(around: &Around, s: &FootState) -> f64 {
     if let FrameId::Interior(id) = s.frame {
         return ROOM * around.cabin_air(id, s.pos + s.up());
     }
-    let env = around.world.sample(&pose, around.tick);
+    let env = around.world.calm(&pose, around.tick);
     if env.pressure >= GOOD {
         return env.pressure;
     }

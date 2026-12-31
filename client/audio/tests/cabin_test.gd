@@ -95,6 +95,7 @@ func _run() -> void:
 	_drawers()
 	_doors()
 	_legs()
+	_engines()
 	game.disconnected.emit("")
 	ok(cabin._spots.is_empty(), "nothing is left after leaving")
 	boot.free()
@@ -104,6 +105,29 @@ func _run() -> void:
 	print("OK %d checks" % checks if bad == 0 else "%d of %d checks failed" % [bad, checks])
 	await Ears.let_go(self)
 	quit(1 if bad > 0 else 0)
+
+
+## Every maker has a voice, and damaged engines miss.
+func _engines() -> void:
+	for f in ShipData.names():
+		var data := ShipData.load_ship(f)
+		if data == null:
+			continue
+		var voice: String = ShipSound.MAKERS.get(data.raw["maker"], "")
+		for part: String in ["idle", "mid", "full", "start", "stop", "out_near", "out_far"]:
+			ok(SoundBank.shared().has("%s/engine_%s" % [voice, part]), "%s has its maker's engine_%s" % [f, part])
+		ok(SoundBank.shared().has(voice + "/lift_loop") and SoundBank.shared().has(voice + "/lift_out"), f + " has lift engines")
+	var s := d.ships[10]
+	s.lift = 0.0
+	for hurt: float in [0.0, 0.8]:
+		heard.clear()
+		s.running["engines"] = 1.0 - hurt
+		s.throttle = 0.8
+		for i in 300:
+			s._limp(STEP)
+		ok(("engine/misfire" in heard) == (hurt > 0.0), "engines %.0f%% broken" % (hurt * 100.0))
+	s.running.erase("engines")
+	s.throttle = 0.0
 
 
 ## A report with all well, but for `more`.
