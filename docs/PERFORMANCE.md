@@ -40,11 +40,26 @@ The first time the card draws a new kind of surface it needs a small program, or
 | First frame of the title | 125 | 7 |
 | Entering the game | 301 | 81 |
 
+A kind of ship not met before used to load in one frame. Now, if it is more than 150 m away, its pictures load on
+another thread and its models one each frame (`ShipFiles.load_quietly`), and its materials are ready from the title
+(`WarmUp.kin_of`) and imported as they will be worn (`shade_import.gd`). For the Nocturne, measured here without a
+graphics card, the longest stop went from 1.5 s to 0.1 s. The time on a GTX 1070 is not measured.
+
+All 23 kinds loaded together take 1.44 GB of video memory, so they are never unloaded: that would swap room we have
+for freezes.
+
 ## Counting a view
 
     xvfb-run -a godot --fixed-fps 30 --path client -s res://look/lab/view_costs.gd -- shots=hangar,hold
 
 It fails if a view is over budget. Add `why=1` to see what the shadows go to, or `out=/tmp/shots tall=432` for pictures.
+
+## Shadows
+
+Each material of a thing costs a draw in each shadow pass. So places and ships get a second mesh as they are imported,
+with everything solid joined, which alone casts the shadow (`client/places/shades.gd`). It has the same shape, so the
+picture is the same at every setting. A new `.glb` in `assets/places` or `assets/ships` needs `import_script/path` set
+as in the others, which a test checks.
 
 ## Before and after
 
@@ -59,10 +74,13 @@ With somebody walking beside the camera, as in play, which makes every shadow la
 
 | View | Before | After |
 |---|---|---|
-| Hangar | 2,898 draws, 4.06 million triangles | 2,666 draws, 2.71 million |
-| Cockpit, in the hangar | 1,092 draws, 3.89 million | 862 draws, 3.00 million |
-| Tern's hold, in the hangar | 1,855 draws, 4.24 million | 1,635 draws, 3.36 million, still over |
-| 22 Terns under way beside Corrin | 7,097 draws, 8.52 million | 3,968 draws, 6.69 million, still over |
+| Hangar | 2,898 draws, 4.06 million triangles | 1,339 draws, 2.42 million |
+| Cockpit, in the hangar | 1,092 draws, 3.89 million | 451 draws, 2.86 million |
+| Tern's hold, in the hangar | 1,855 draws, 4.24 million | 805 draws, 3.11 million, still over |
+| Tern's galley, in the hangar | 1,535 draws, 3.41 million | 782 draws, 3.06 million, still over |
+| Vantry's landing pad | 2,720 draws, 4.24 million | 1,863 draws, 4.19 million, still over |
+| Vantry's street | 1,725 draws, 4.38 million | 964 draws, 3.83 million, still over |
+| 22 Terns under way beside Corrin | 7,097 draws, 8.52 million | 2,824 draws, 5.69 million, still over |
 
 The cockpit and the hold were counted with whoever happened to walk near by, not with a walker of their own at first, so compare those two with care.
 

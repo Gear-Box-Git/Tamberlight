@@ -31,5 +31,5 @@ void fragment() {
 	// The middle, where the tool points, is hottest.
 	float near = 1.0 - smoothstep(0.1, 0.75, length(at.xy));
 	float h = smoothstep(0.05, 0.9, heat);
-	EMISSION = glow * h * (crack * (1.5 + 3.5 * near) + near * h * (0.25 + 0.7 * fine));
+	EMISSION = glow * h * (crack * (1.0 + 1.4 * near) + near * h * (0.10 + 0.30 * fine));
 }

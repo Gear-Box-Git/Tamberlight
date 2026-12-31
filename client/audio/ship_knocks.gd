@@ -30,6 +30,7 @@ const TONES := {
 	"Fuel low": {"tone": "fuel"},
 	"Hull skin": {"tone": "heat"},
 	"Gear moving": {"tone": ""},
+	"Missile coming": {"tone": ""}, # CombatRoot sounds its own
 	"Turning at": {"tone": ""},
 	"Inertial dampeners off": {"tone": ""},
 	"Slow connection": {"tone": ""},
@@ -46,6 +47,7 @@ const FORGET := 10.0
 class Motion:
 	var state := {}
 	var frame := -2
+	var at := Vector3.ZERO
 	var vel := PackedFloat64Array([0, 0, 0])
 	var turn := Vector3.ZERO
 	## How its speed was changing, m/s2, and along its own up.
@@ -80,6 +82,7 @@ var _felt := PackedFloat32Array()
 
 func forget() -> void:
 	_motions.clear()
+	_seated = 0.0
 	_levers = {}
 	_told.clear()
 
@@ -87,9 +90,9 @@ func forget() -> void:
 func hear(dt: float, me: Dictionary) -> void:
 	_me = me
 	for id: int in _motions.keys():
-		if not director.ships.has(id):
+		if not id in director.heard_ships:
 			_motions.erase(id)
-	for id: int in director.ships:
+	for id: int in director.heard_ships:
 		var m: Motion = _motions.get_or_add(id, Motion.new())
 		m.age += dt
 		m.since_blow += dt
@@ -122,9 +125,12 @@ func _report(id: int, m: Motion, state: Dictionary) -> void:
 	var climb := now.dot(up)
 	var climbing := change.dot(up) / gone
 	var lift := float(ship.get("lift", 0.0))
-	var first := m.state.is_empty() or frame != m.frame or gone > 1.0
+	var at := Vector3(pos[0], pos[1], pos[2])
+	# Put somewhere else altogether, by a tow or a test world, is not flown there.
+	var jumped := at.distance_to(m.at) > (now.length() + change.length()) * gone * 3.0 + 50.0
+	var first := m.state.is_empty() or frame != m.frame or gone > 1.0 or jumped
 	# Positions on a moon count from its middle, at a station from the station.
-	var station := frame >= 0 and Vector3(pos[0], pos[1], pos[2]).length() < PORT
+	var station := frame >= 0 and at.length() < PORT
 	var port := station or _by_a_port(id)
 	var moon := frame >= 0 and not station
 	if id == director.aboard:
@@ -134,13 +140,18 @@ func _report(id: int, m: Motion, state: Dictionary) -> void:
 				_felt.remove_at(0)
 		else:
 			_felt.clear()
+	var low := port or float(state.get("height", INF)) < LOW
 	if first:
 		m.held = 0
+		if jumped:
+			m.down = low
+			m.risen = 0.0
 	elif m.since_blow > 1.0:
 		m.risen += climb * gone
-		m.down = m.down and absf(m.risen) < 0.8
+		# Nothing slides along the floor of a port this fast.
+		m.down = m.down and absf(m.risen) < 0.8 and (moon or now.length() < 25.0)
 	m.lifted = 3.0 if lift > 0.05 else m.lifted - gone
-	if not first and (port or float(state.get("height", INF)) < LOW):
+	if not first and low:
 		if not _touch_down(id, m, ship, climbing, lift, now.slide(up).length(), moon):
 			_blow(id, m, now, change, gone)
 		_drag(id, m, ship, rot.inverse() * now, port)
@@ -150,6 +161,7 @@ func _report(id: int, m: Motion, state: Dictionary) -> void:
 		_thrust(m, ship, rot.inverse() * change / gone, (spin - m.turn).length() / gone, lift, gone)
 	m.state = state
 	m.frame = frame
+	m.at = at
 	m.vel = PackedFloat64Array(linear)
 	m.turn = spin
 	m.climb = climb
@@ -317,7 +329,9 @@ func _pull_levers(dt: float, me: Dictionary) -> void:
 	now["throttle"] = 0 if throttle <= 0.0 else 2 if throttle >= 1.0 else 1
 	if now == _levers:
 		return
-	if _seated > 0.5:
+	# A crossing pulls the throttle back by itself, and must stay silent.
+	var wick: Dictionary = me["wick"] if me.get("wick") is Dictionary else {}
+	if _seated > 0.5 and wick.get("dark_s", 0.0) <= 0.0 and wick.get("warmed", 0.0) < 0.9:
 		for key: String in now:
 			if now[key] != _levers.get(key) and not (key == "throttle" and now[key] == 1):
 				director.play("use/lever" if key == "throttle" else LEVERS.get(key, "use/switch"), -6.0)

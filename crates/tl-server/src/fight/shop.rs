@@ -2,7 +2,7 @@
 
 use super::*;
 use data::Ware;
-use fighter::{full, Stored};
+use fighter::{full, made_card, Stored};
 use tl_core::fight::{Paint, ShelfRow, StoredCard};
 use tl_gear::{
     armour::Piece,
@@ -24,13 +24,15 @@ impl Fight {
     }
 
     pub(super) fn browse(&mut self, h: &mut Here, who: AccountId, target: EntityId, point: &str) -> Result<(), Refusal> {
+        self.settle_up(h);
         let i = self.at_point(h, who, target, point)?;
         let mut rows = self.rows(who, self.sells(i, point)?);
         let stock = self.stock.get(&counter(i, point));
         for r in rows.iter_mut().filter(|r| runs_out(&r.kind)) {
             r.left = Some(stock.unwrap_or(&Stock::default()).left(&r.id, r.price, h.now));
         }
-        let stored = self.fighters[&who].kit.stored.iter().map(stored_card).collect();
+        // What players made comes last: the others go by their place in the list.
+        let stored = self.fighters[&who].kit.stored.iter().chain(&self.in_locker(h, who)).map(stored_card).collect();
         self.me(who, FightEvent::Shelf { rows, stored });
         Ok(())
     }
@@ -183,7 +185,7 @@ impl Fight {
     }
 
     /// At any shelf of theirs.
-    fn at_a_shelf(&self, h: &Here, who: AccountId) -> Result<(), Refusal> {
+    pub(super) fn at_a_shelf(&self, h: &Here, who: AccountId) -> Result<(), Refusal> {
         let near = self.data.shelves.iter().any(|s| scene().iter().zip(h.buildings).any(|(b, id)| b.name == s.place && self.at_point(h, who, *id, &s.point).is_ok()));
         if near { Ok(()) } else { Err(Refusal::TooFar) }
     }
@@ -288,7 +290,11 @@ fn runs_out(kind: &str) -> bool {
     !matches!(kind, "ammo" | "care")
 }
 
+/// Something a player made goes back to their workshop locker instead, which [`Fight::change`] sees to.
 fn put_by(kit: &mut Kit, what: Stored) -> Result<(), Refusal> {
+    if what.made().is_some() {
+        return Ok(());
+    }
     if kit.stored.len() >= MOST_STORED {
         return Err(Refusal::NoSpace);
     }
@@ -296,14 +302,14 @@ fn put_by(kit: &mut Kit, what: Stored) -> Result<(), Refusal> {
     Ok(())
 }
 
-fn put_all_by(kit: &mut Kit, off: Vec<Piece>) -> Result<(), Refusal> {
+pub(super) fn put_all_by(kit: &mut Kit, off: Vec<Piece>) -> Result<(), Refusal> {
     off.into_iter().try_for_each(|p| put_by(kit, Stored::Piece(p)))
 }
 
 fn stored_card(s: &Stored) -> StoredCard {
     match s {
-        Stored::Gun(g) => StoredCard { id: g.spec.clone(), sides: None, parts: g.parts.clone() },
-        Stored::Piece(p) => StoredCard { id: p.id(), sides: Some(p.sides.map(|s| s as f32)), parts: Vec::new() },
-        Stored::Part(p) => StoredCard { id: p.clone(), sides: None, parts: Vec::new() },
+        Stored::Gun(g) => StoredCard { id: g.spec.clone(), sides: None, parts: g.parts.clone(), made: made_card(&g.made) },
+        Stored::Piece(p) => StoredCard { id: p.id(), sides: Some(p.sides.map(|s| s as f32)), parts: Vec::new(), made: made_card(&p.made) },
+        Stored::Part(p) => StoredCard { id: p.clone(), sides: None, parts: Vec::new(), made: None },
     }
 }

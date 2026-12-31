@@ -18,6 +18,18 @@ static func steam_vent() -> Node3D:
 	return _wrap("SteamVent", VfxKit.particles(56, 3.0, p, _puff(Color(0.80, 0.82, 0.84), 0.34, 0.15, 0.03), VfxKit.quad(), AABB(Vector3(-3, -1, -3), Vector3(7, 9, 6))))
 
 
+## Thin dark smoke from something broken, about 8 m tall, leaning with the wind along the node's +X.
+static func dark_smoke() -> Node3D:
+	var p := _process(Vector3(0.1, 1, 0), 10.0, 1.2, 2.0)
+	p.gravity = Vector3(0.4, 0.25, 0.0)
+	p.damping_min = 0.2
+	p.damping_max = 0.4
+	p.scale_min = 0.7
+	p.scale_max = 1.4
+	p.scale_curve = _grow(0.25)
+	return _wrap("DarkSmoke", VfxKit.particles(30, 4.5, p, _puff(Color(0.07, 0.065, 0.06), 0.5, 0.4, 0.05), VfxKit.quad(), AABB(Vector3(-3, -1, -3), Vector3(12, 14, 6))))
+
+
 ## Slow low dust hanging over a street or yard. size is the area in metres.
 static func street_dust(size := Vector3(12, 1.5, 30)) -> Node3D:
 	var p := _process(Vector3(1, 0.05, 0), 40.0, 0.15, 0.55)

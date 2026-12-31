@@ -5,6 +5,14 @@ uniform mat4 to_rooms; // world to that ship
 uniform vec3 room_low[8];
 uniform vec3 room_high[8];
 
+// The moon's haze on the way here, per metre. It is drawn before anything see-through, so each effect has to
+// fade by itself. ShipVfx.haze and BurstVfx.haze fill it in.
+uniform float haze = 0.0;
+
+float through_haze(float metres) {
+	return exp(-haze * metres);
+}
+
 bool in_a_room(vec3 world) {
 	if (room_count == 0) {
 		return false;

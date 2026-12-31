@@ -155,7 +155,7 @@ func _run() -> void:
 	OS.remove_logger(errors)
 	ok(errors.seen.is_empty(), "no errors: " + "\n".join(errors.seen))
 	print("OK %d checks" % checks if bad == 0 else "%d of %d checks failed" % [bad, checks])
-	await create_timer(0.3).timeout # the mixer lets go of what was playing
+	await Ears.let_go(self)
 	quit(1 if bad > 0 else 0)
 
 

@@ -20,7 +20,7 @@ class Space:
         """T (n,3,3) corners, names and mats per triangle."""
         from embreex import rtcore_scene
         from embreex.mesh_construction import TriangleMesh
-        self.data, self.kind = data or {}, kind
+        self.data, self.kind, self.folder, self.inside = data or {}, kind, None, None
         self.T = T = np.asarray(T, float)
         piece, _ = measure.pieces(T, names)
         order = np.argsort(piece, kind="stable")
@@ -92,7 +92,9 @@ def ship(name, inside=None):
         if Path(f).exists():
             P, _, n, m, _, _ = measure.load(f)
             parts.append((P, np.array([("out:" if "_out_" in Path(f).name else "") + x for x in n]), m))
-    return Space(*(np.concatenate(x) for x in zip(*parts)), json.loads((folder / f"{name}.json").read_text()), "ship")
+    s = Space(*(np.concatenate(x) for x in zip(*parts)), json.loads((folder / f"{name}.json").read_text()), "ship")
+    s.folder, s.inside = folder, Path(inside) if inside else None
+    return s
 
 
 def place(name):

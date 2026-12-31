@@ -927,7 +927,6 @@ fn quitting_at_any_moment_and_coming_back_loses_nothing() {
 }
 
 #[test]
-#[ignore = "known fault: a clearance given in another frame never reaches the autopilot"]
 fn a_pad_given_early_still_works_on_arrival() {
     let mut s = Sim::new();
     burning(&mut s);
@@ -940,7 +939,6 @@ fn a_pad_given_early_still_works_on_arrival() {
 }
 
 #[test]
-#[ignore = "known fault: one delivery leaves too little fuel to go anywhere, and nobody sells any"]
 fn after_the_first_delivery_the_ship_can_go_home() {
     let mut s = Sim::new();
     s.stage(Stage::Paid);

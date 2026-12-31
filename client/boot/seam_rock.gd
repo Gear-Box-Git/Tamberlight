@@ -39,10 +39,10 @@ func show_state(to: Dictionary) -> void:
 	_stone.set_shader_parameter("glow", heat_colour(heat))
 	_stone.set_shader_parameter("heat", heat)
 	_crystal.emission = heat_colour(heat)
-	_crystal.emission_energy_multiplier = glow * 0.9
+	_crystal.emission_energy_multiplier = glow * 0.5
 	_glow.visible = glow > 0.02
 	_glow.light_color = heat_colour(heat)
-	_glow.light_energy = glow * 2.5
+	_glow.light_energy = glow
 
 
 func _build(number: int) -> void:
