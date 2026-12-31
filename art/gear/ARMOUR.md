@@ -18,6 +18,7 @@ Rules that let any piece go with any other:
   - **boots**: shin from t 0.78, foot, forearm from t 0.88, hand.
   - **pack**: behind y -0.136 (export moves it back another 12 mm to clear every back plate), z 0.88 to 1.62, within 0.26 m sideways. Hoses or straps may come forward over the shoulder between x 0.125 and 0.165 or outside the helmet space.
 - A piece is under 24,000 triangles. Keep text small and rare.
+- A wearer can have a number from 0 to 999 on the chest, shoulders and pack. `digits.py` draws the figures, and `PACK_NUMBERS` and `CHEST_NUMBERS` in `client/gear/gear_look.gd` say where they go on each set. A new set needs a line in both.
 - `check_armour.py` looks for pieces of different slots passing through each other, for every pair of makers, more than 5 mm deep. The powered suit is only worn whole, so it is left out. It also checks that a set's outline gives away its maker. It looks at the standing pose only.
 - `check_worn.py` puts every set on all four bodies in seven poses and lists cloth above plates and plates of one set inside each other. Joints that overlap by design are listed too, so read it as a list of places to look at, not as pass or fail.
 

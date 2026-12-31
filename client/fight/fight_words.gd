@@ -11,8 +11,12 @@ const LIMBS := ["head", "chest", "left_arm", "right_arm", "left_leg", "right_leg
 const SHELVES := {
 	"term_guns": ["Open the gun locker", "Gun locker"],
 	"term_wardrobe": ["Open the wardrobe", "Wardrobe"],
+	"term_gunsmith": ["Look at the guns", "Gunsmith"],
+	"term_outfitter": ["Look at the suits", "Suits and armour"],
 	"term_clinic": ["Buy medical supplies", "Port Clinic"],
 }
+## Counters that open as a suit locker even with nothing for sale.
+const SUITS := ["term_wardrobe", "term_outfitter"]
 const LABOUR := {"ore": "Dig ore", "weigh": "Weigh in your ore", "mend": "Mend it", "cook": "Cook for the block", "vent": "Crawl into the vent"}
 const THREAT := {"Calm": "Calm", "Watch": "The guards are watchful", "Crackdown": "Crackdown", "Lockdown": "Lockdown"}
 

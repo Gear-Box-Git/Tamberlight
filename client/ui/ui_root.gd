@@ -27,6 +27,9 @@ const SCREENS := {
 	"test": preload("res://test/test_screen.gd"),
 	"shelf": preload("res://fight/shelf_screen.gd"),
 	"systems": preload("res://combat/systems_screen.gd"),
+	"suit_locker": preload("res://gear/locker/suit_locker.gd"),
+	"workbench": preload("res://gear/locker/workbench.gd"),
+	"range": preload("res://gear/locker/range_screen.gd"),
 }
 const MOVES: Array[String] = ["ui_up", "ui_down", "ui_left", "ui_right", "ui_accept", "ui_focus_next", "ui_focus_prev"]
 ## Sound bus for each volume setting. Missing buses are skipped.

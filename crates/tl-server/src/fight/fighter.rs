@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
 use tl_body::{Body, Grade};
 use tl_core::{
-    fight::{Burst, Fettle, FightEvent, GunCard, GunHold, Hands, KitCard, PieceCard, RecordCard, Threat, Work},
+    fight::{Burst, Fettle, FightEvent, GunCard, GunHold, Hands, KitCard, Paint, PieceCard, RecordCard, Threat, Work},
     msg::GameEvent,
     person::Outside,
     AccountId, EntityId, Tick,
@@ -43,6 +43,8 @@ pub struct Kit {
     pub thrown: BTreeMap<String, u32>,
     pub dressings: u32,
     pub stored: Vec<Stored>,
+    #[serde(default)]
+    pub paint: Paint,
 }
 
 /// What a body keeps in its backpack until someone takes it.
@@ -166,14 +168,16 @@ impl Kit {
                 modes: spec.modes.len() as u8,
                 condition: g.condition as f32,
                 dirt: g.dirt as f32,
+                seed: g.seed as i64,
             })
         });
         let totals = self.worn.totals(&cat.armour, self.load_kg(cat));
-        let worn = self.worn.pieces.iter().map(|p| PieceCard { id: piece_id(p), name: cat.armour.name(p).unwrap_or_default().into(), sides: p.sides.map(|s| s as f32) });
+        let worn = self.worn.pieces.iter().map(|p| PieceCard { id: p.id(), name: cat.armour.name(p).unwrap_or_default().into(), sides: p.sides.map(|s| s as f32) });
         KitCard {
             guns: guns.collect(),
             in_hand: in_hand.map(|i| i as u8),
             worn: worn.collect(),
+            paint: self.paint,
             blade: self.blade.clone(),
             thrown: self.thrown.iter().filter(|(_, n)| **n > 0).map(|(k, n)| (k.clone(), *n)).collect(),
             dressings: self.dressings,
@@ -185,17 +189,6 @@ impl Kit {
 
 pub fn full(spec: &GunSpec) -> Magazine {
     Magazine { maker: spec.maker, ammo: spec.ammo, round: Round::Standard, count: spec.capacity, capacity: spec.capacity }
-}
-
-/// Such as `ostrell_medium_chest`, as the armour models are named.
-pub fn piece_id(p: &Piece) -> String {
-    format!("{:?}_{:?}_{:?}", p.maker, p.weight, p.slot).to_lowercase()
-}
-
-pub fn piece_from(id: &str) -> Option<Piece> {
-    let weights = [Weight::Light, Weight::Medium, Weight::Heavy, Weight::Powered];
-    let all = Maker::ALL.into_iter().flat_map(|m| weights.into_iter().flat_map(move |w| PieceSlot::ALL.into_iter().map(move |s| Piece::new(m, w, s))));
-    all.into_iter().find(|p| piece_id(p) == id)
 }
 
 /// Something that takes time and must not be interrupted.
@@ -294,7 +287,8 @@ pub struct Told {
     pub area: Option<(&'static str, Option<Threat>, i64)>,
     pub hands: Hands,
     pub record: RecordCard,
-    pub wearing: Vec<String>,
+    pub wearing: (Vec<(String, u8)>, Paint),
+    pub slung: Vec<(String, Vec<String>)>,
     pub wanted: bool,
     pub prison: Option<i64>,
 }
@@ -375,6 +369,17 @@ impl Fighter {
         self.press = GunInput::default();
         self.stats = self.gun(cat).and_then(|(g, spec)| fit(cat, spec, &g.parts, g.seed).ok());
         self.untold = true;
+    }
+
+    /// What others see on them: each piece, how worn it is in tenths, and their colours.
+    pub fn wearing(&self) -> (Vec<(String, u8)>, Paint) {
+        let worn = |p: &Piece| ((1.0 - p.sides.iter().sum::<f64>() / 4.0) * 10.0).round() as u8;
+        (self.kit.worn.pieces.iter().map(|p| (p.id(), worn(p))).collect(), self.kit.paint)
+    }
+
+    /// The guns on their back or hip.
+    pub fn slung(&self) -> Vec<(String, Vec<String>)> {
+        self.kit.guns.iter().enumerate().filter(|(i, _)| self.in_hand != Some(*i)).map(|(_, g)| (g.spec.clone(), g.parts.clone())).collect()
     }
 
     pub fn fettle(&self) -> Fettle {
