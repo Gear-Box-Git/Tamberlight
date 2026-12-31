@@ -278,9 +278,9 @@ def under(m, seed):
     for z in (-1.5, -0.5, 0.5, 1.5):
         m.box("steel_dark", (4, 0.12, 0.06), (0, -0.09, z), bevel=0)
     for i in range(6):
-        c = ("steel", "red", "yellow", "steel", "steel", "red")[i]
+        c = ("steel", "rust", "steel_dark", "steel", "steel_dark", "rust")[i]  # dull: bright ones turn a whole floor into stripes
         r = 0.05 + 0.04 * g.random()
-        m.rod(c, (-2, -0.3, -1.7 + 0.62 * i), (2, -0.3, -1.7 + 0.62 * i), r, seg=8)
+        m.rod(c, (-2, -0.3, -1.7 + 0.62 * i), (2, -0.3, -1.7 + 0.62 * i), r, seg=8, color=0.45)
 
 
 @piece(far=30)
