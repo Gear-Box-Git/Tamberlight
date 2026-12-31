@@ -1,0 +1,33 @@
+{
+ "size": [2048, 1664],
+ "sheets": {
+  "visiting": {"mm": [240, 170], "uv": [0.517578, 0.588942, 0.751953, 0.793269], "paper": "#EEE6D2", "text": "Visiting Any hour, two at a time. Children may sit on beds. Adults may not. If they are asleep, stay anyway. They know."},
+  "hands": {"mm": [200, 240], "uv": [0.613281, 0.004808, 0.808594, 0.293269], "paper": "#2E5A5E", "text": "Wash them In. Wash. Out. Wash. Touched the rail? Wash. We have more soap than doctors."},
+  "blood": {"mm": [200, 250], "uv": [0.216797, 0.004808, 0.412109, 0.305288], "paper": "#9A2E22", "text": "Give blood Twenty minutes, one biscuit. We are short of O. We are always short of O. Deck 1, triage desk"},
+  "ward_rota": {"mm": [250, 180], "uv": [0.003906, 0.588942, 0.248047, 0.805288], "paper": "#EEEEE6", "text": "Night watch Burns Adaeze Tom Recovery Mikkel Ruth Theatre on call on call Swaps in ink, please. Not in hope."},
+  "menu_ward": {"mm": [190, 250], "uv": [0.419922, 0.004808, 0.605469, 0.305288], "paper": "#EEE6D2", "text": "Today on the ward Morning porridge Noon greens and rice Evening broth Later ask nicely Soft diet: the same, but slower."},
+  "lost_bear": {"mm": [170, 210], "uv": [0.003906, 0.326923, 0.169922, 0.579327], "paper": "#DEA696", "text": "Lost bear One ear. Answers to Captain. Last seen going into theatre two very bravely. Bed 14 cannot sleep."},
+  "bear_found": {"mm": [160, 120], "uv": [0.632812, 0.814904, 0.789062, 0.959135], "paper": "#E2BE5A", "text": "Bear found! He was helping. Bed 14 is asleep. Mikkel"},
+  "choir": {"mm": [210, 260], "uv": [0.003906, 0.004808, 0.208984, 0.317308], "paper": "#222A2A", "text": "Ward choir Stair hall, deck 2, after supper. No voice needed. Some of us have no lungs to speak of."},
+  "stretcher": {"mm": [250, 190], "uv": [0.525391, 0.326923, 0.769531, 0.555288], "paper": "#E2BE5A", "text": "Carrying a stretcher Four people. Not three. Feet first, except up stairs. Say it before you do it. The lift is for beds. You have legs."},
+  "mask": {"mm": [180, 240], "uv": [0.816406, 0.004808, 0.992188, 0.293269], "paper": "#AABECA", "text": "Air mask Yours first. Then theirs. You cannot help from the floor."},
+  "thanks": {"mm": [190, 140], "uv": [0.207031, 0.814904, 0.392578, 0.983173], "paper": "#EEEEE6", "text": "To deck 3 You sewed my hand on straight. I play the drum again. My neighbours say thanks for nothing. Jory, Hale"},
+  "thanks_child": {"mm": [170, 200], "uv": [0.177734, 0.326923, 0.34375, 0.567308], "paper": "#EEEEE6", "text": "Thank you docter I was brave for 11 minits I am keeping the spoon"},
+  "quiet": {"mm": [230, 130], "uv": [0.400391, 0.814904, 0.625, 0.971154], "paper": "#1E4A3A", "text": "Quiet, please Someone behind this wall is having the first sleep in days."},
+  "stairs": {"mm": [170, 200], "uv": [0.351562, 0.326923, 0.517578, 0.567308], "paper": "#EEE6D2", "text": "Walk the stairs Up one deck today. Two tomorrow. Nobody is timing you. Bed 9 is timing you."},
+  "shifts": {"mm": [220, 160], "uv": [0.777344, 0.326923, 0.992188, 0.519231], "paper": "#AABEAA", "text": "End of shift? Eat. Sit down. Then tell someone about it. The kettle in the galley does not keep records."},
+  "crate_meds": {"mm": [210, 170], "uv": [0.759766, 0.588942, 0.964844, 0.793269], "paper": "#CEBA92", "text": "Medicine short Burn dressings 9 boxes Painkiller low Fever tablets OK Hope ample"},
+  "chaplain": {"mm": [200, 150], "uv": [0.003906, 0.814904, 0.199219, 0.995192], "paper": "#EEE6D2", "text": "Need to talk? To anybody, about anything, at any hour: Brother Anders, deck 4. He is a very good listener and a very poor cook."},
+  "gannet_rule": {"mm": [260, 170], "uv": [0.255859, 0.588942, 0.509766, 0.793269], "paper": "#EEEEE6", "text": "Who goes first The worst hurt goes first. Not the first in, not the loudest, not whoever is paying. Every ship that flies this green"}
+ },
+ "patches": {
+  "back": [0.820312, 0.307693],
+  "tape": [0.835938, 0.307693],
+  "steel": [0.851562, 0.307693],
+  "pin_red": [0.867188, 0.307693],
+  "pin_blue": [0.882812, 0.307693],
+  "pin_yellow": [0.898438, 0.307693],
+  "pin_green": [0.914062, 0.307693],
+  "pin_white": [0.929688, 0.307693]
+ }
+}

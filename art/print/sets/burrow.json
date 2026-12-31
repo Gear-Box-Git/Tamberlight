@@ -1,0 +1,28 @@
+{
+ "size": [2048, 2560],
+ "sheets": {
+  "b_miner": {"mm": [240, 300], "uv": [0.003906, 0.003125, 0.238281, 0.2375], "paper": "#EEE6D2", "text": "Miners for shaft one Good air, good soup, two days off in nine. You will be family by the end of the week, like it or not. Philippa Burrow"},
+  "b_lamp": {"mm": [240, 300], "uv": [0.246094, 0.003125, 0.480469, 0.2375], "paper": "#E2BE5A", "text": "Take a lamp Take a spare lamp. Tell somebody. Then go down."},
+  "b_soup": {"mm": [240, 300], "uv": [0.488281, 0.003125, 0.722656, 0.2375], "paper": "#EEE6D2", "text": "Soup rota Nan: first and third. Uncle Wick: second. Everyone else: washing up. If Uncle Wick offers you the red jar, no."},
+  "b_ore": {"mm": [240, 300], "uv": [0.730469, 0.003125, 0.964844, 0.2375], "paper": "#CEBA92", "text": "Hauler wanted Ore out, flour back. Loading dock is low. Your ship is taller than you think."},
+  "b_birth": {"mm": [240, 300], "uv": [0.003906, 0.24375, 0.238281, 0.478125], "paper": "#DEA696", "text": "Family rooms are full So we are digging another. Bring a shovel and an opinion about curtains."},
+  "b_find": {"mm": [240, 300], "uv": [0.246094, 0.24375, 0.480469, 0.478125], "paper": "#EEEEE6", "text": "Pretty stone I found it. It is amber. Gran says put it back and wash. I put it back and washed."},
+  "b_map": {"mm": [240, 300], "uv": [0.488281, 0.24375, 0.722656, 0.478125], "paper": "#EEE6D2", "text": "Closed roads Shaft four, below the second ladder. It is not on the map because we took it off the map."},
+  "b_wed": {"mm": [240, 300], "uv": [0.730469, 0.24375, 0.964844, 0.478125], "paper": "#222A2A", "text": "Married! Kitchen, tenth evening. Whole rock invited. Bring a plate, take a plate. Tilda and Rue"},
+  "b_cards": {"mm": [240, 300], "uv": [0.003906, 0.484375, 0.238281, 0.71875], "paper": "#AABEAA", "text": "Tilda owes Rue nine rations And a husband. Paid in full. T."},
+  "b_quilt": {"mm": [240, 300], "uv": [0.246094, 0.484375, 0.480469, 0.71875], "paper": "#AABECA", "text": "Quilt frame is free Until the next baby, so be quick."},
+  "b_school": {"mm": [240, 300], "uv": [0.488281, 0.484375, 0.722656, 0.71875], "paper": "#EEE6D2", "text": "School Sums before dinner. Rocks after. Nobody goes home until the slate is clean and so is Osk."},
+  "b_year": {"mm": [240, 300], "uv": [0.730469, 0.484375, 0.964844, 0.71875], "paper": "#1E4A3A", "text": "102 years in this rock And only one of us has ever got lost, and he was looking for quiet."},
+  "b_listen": {"mm": [240, 300], "uv": [0.003906, 0.725, 0.238281, 0.959375], "paper": "#E2BE5A", "text": "If you hear knocking Count it. Three is a pump. Four is a pipe. Five, come and get me. Philippa"}
+ },
+ "patches": {
+  "back": [0.976562, 0.00625],
+  "tape": [0.976562, 0.01875],
+  "steel": [0.976562, 0.03125],
+  "pin_red": [0.976562, 0.04375],
+  "pin_blue": [0.976562, 0.05625],
+  "pin_yellow": [0.976562, 0.06875],
+  "pin_green": [0.976562, 0.08125],
+  "pin_white": [0.976562, 0.09375]
+ }
+}
