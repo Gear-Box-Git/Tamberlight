@@ -26,7 +26,7 @@ pub mod spots;
 mod suit;
 pub mod wick;
 
-pub use burn::{clear_burn, plot_burn};
+pub use burn::{clear_burn, plot_burn, plot_burn_in};
 pub use docks::{dock_target, mated, ports, ship_docks, Mated, Port, ShipDock};
 pub use frames::{change_ship_frame, frame_for, give_pad};
 pub use hull::{balls, ship_in_way, AllDoors, Standing};

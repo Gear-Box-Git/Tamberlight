@@ -50,7 +50,7 @@ use tl_sim::{
     cabin::{cabin, cabin_file, Cabin, CabinDoors},
     clear_burn, coasting,
     place::{Block, Nearest},
-    balls, give_pad, keep_apart, make_room, mated, plot_burn, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
+    balls, give_pad, keep_apart, make_room, mated, plot_burn_in, ports, pressure_at, scene, seat_pose, ship_in_way, step_person, step_ship, Aboard, AllDoors, Around, Built, Mated, Own, Port, Suit, Whereabouts,
 };
 use tl_world::{body, Environment, World};
 
@@ -1466,7 +1466,7 @@ impl<S: Storage> Game<S> {
         }
         // Oru has one port, so that is where people going there want to be.
         let to = if to == body::ORU { body::VANTRY } else { to };
-        plot_burn(&self.world, &mut s.state, &self.specs[&s.model], to, self.tick).map_err(|e| match e {
+        plot_burn_in(&self.world, &mut s.state, &self.specs[&s.model], to, s.item.0 as u64, self.tick).map_err(|e| match e {
             PlotError::TooClose => Refusal::Invalid,
             PlotError::Blocked(_) => Refusal::NoSpace,
             PlotError::NotEnoughFuel => Refusal::NotAllowed,

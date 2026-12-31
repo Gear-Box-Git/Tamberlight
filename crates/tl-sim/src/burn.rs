@@ -17,9 +17,26 @@ const OFF_STATION: f64 = 5_000.0;
 /// from where it comes from. Then it ends as near as it can without going through the moon.
 const ROUND: f64 = 80.0;
 
+/// Ships in neighbouring lanes arrive this far apart, metres, and there are this many lanes.
+const LANE: f64 = 300.0;
+const LANES: u64 = 512;
+
+/// Where a lane ends, seen along the way in: sunflower seeds, evenly spread over a few kilometres.
+fn lane_end(lane: u64) -> (f64, f64) {
+    let n = (lane % LANES) as f64;
+    let (sin, cos) = (n * 2.399_963_229_728_653).sin_cos();
+    (sin * LANE * n.sqrt(), cos * LANE * n.sqrt())
+}
+
 /// Plots a burn from where the ship is to a body, town or station, and gives it to the ship.
 /// The pilot then lines up and opens the throttle. On an error nothing changes.
 pub fn plot_burn(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: u16, tick: Tick) -> Result<(), PlotError> {
+    plot_burn_in(world, ship, spec, to, 0, tick)
+}
+
+/// The same for one ship among many. Friends set off together, and without a `lane` for each, any
+/// number of its own, they would all stop at one point in the sky.
+pub fn plot_burn_in(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: u16, lane: u64, tick: Tick) -> Result<(), PlotError> {
     let still = Velocity::default();
     let place = world.body(to).filter(|b| b.id != body::TAMBER).ok_or(PlotError::TooClose)?;
     let (here, vel) = world.change_frame(&ship.pose, &ship.vel, FrameId::System, tick).ok_or(PlotError::TooClose)?;
@@ -42,8 +59,11 @@ pub fn plot_burn(world: &World, ship: &mut ShipState, spec: &ShipSpec, to: u16, 
     } else if moon.gravity.is_none() {
         reach = OFF_STATION;
     }
+    let (x, y) = way.any_orthonormal_pair();
+    let (a, b) = lane_end(lane);
+    let side = x * a + y * b;
     // Left standing over the ground, which turns with the moon.
-    let end = Pose { frame: FrameId::System, pos: centre + way * reach, rot: DQuat::IDENTITY };
+    let end = Pose { frame: FrameId::System, pos: centre + way * reach + side, rot: DQuat::IDENTITY };
     let frame = FrameId::Body(moon.id);
     let (at, _) = world.change_frame(&end, &still, frame, arrive).ok_or(PlotError::TooClose)?;
     let (_, end_vel) = world.change_frame(&at, &still, FrameId::System, arrive).ok_or(PlotError::TooClose)?;
@@ -117,6 +137,27 @@ mod tests {
             burn(&world, &mut s, &mut tick);
             assert_eq!(s.pose.frame, FrameId::Body(body::CORRIN), "hour {hour}");
             assert!((s.pose.pos.length() - OFF_STATION).abs() < 100.0);
+        }
+    }
+
+    #[test]
+    fn ships_that_set_off_together_arrive_apart() {
+        let world = World::tamber();
+        for to in [body::VANTRY, body::CORRIN, body::SILL] {
+            let mut start = leaving_corrin(&world);
+            if to == body::CORRIN {
+                start.pose.pos = world.body_pose(body::ORU, Tick(0)).pos - DVec3::X * 6.0e5;
+            }
+            let ends: Vec<DVec3> = (0..LANES).map(|lane| {
+                let mut s = start.clone();
+                plot_burn_in(&world, &mut s, &ShipSpec::tern(), to, lane, Tick(0)).unwrap();
+                s.burn.unwrap().to
+            }).collect();
+            for (i, a) in ends.iter().enumerate() {
+                let near = ends[..i].iter().map(|b| b.distance(*a)).fold(f64::INFINITY, f64::min);
+                assert!(near > 200.0, "to {to}: lane {i} ends {near:.0} m from another");
+                assert!(a.distance(ends[0]) < 8_000.0);
+            }
         }
     }
 
