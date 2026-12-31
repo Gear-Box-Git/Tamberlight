@@ -29,5 +29,7 @@
   "key that does nothing: zoom_in": "Listed in the settings, but nothing happens when it is pressed.",
   "key that does nothing: zoom_out": "Listed in the settings, but nothing happens when it is pressed.",
   "key that does nothing: fire_stun": "Listed in the settings, but nothing happens when it is pressed.",
-  "key that does nothing: gun_stun": "Listed in the settings, but nothing happens when it is pressed."
+  "key that does nothing: gun_stun": "Listed in the settings, but nothing happens when it is pressed.",
+  "thing to use without a prompt: vantry term_gunsmith": "It is built and has a place to stand, but nothing can be done there and nothing says so.",
+  "thing to use without a prompt: vantry term_outfitter": "It is built and has a place to stand, but nothing can be done there and nothing says so."
 }
