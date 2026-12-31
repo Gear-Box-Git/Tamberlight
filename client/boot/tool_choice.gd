@@ -62,7 +62,7 @@ static func _use(text: String, off := "") -> Dictionary:
 
 ## The head that a job asks for comes first. The others that are of no use are left out.
 func _next(me: Dictionary) -> String:
-	var heads: Array = HEADS.duplicate()
+	var heads: Array = HEADS.duplicate() if me.get("deals", {}).get("open", false) else []
 	for m: Dictionary in me.get("marks", []):
 		if m["next"] and m["tool"] != null:
 			heads.erase(m["tool"])
@@ -81,10 +81,11 @@ static func _wanted_at(me: Dictionary, camera: Transform3D) -> String:
 	return ""
 
 
-## Seams come with shops and trade, and both hands must be free.
+## Seams come with shops and trade, and jobs and stories bring their own work. Both hands must be free.
 static func _can_hold(me: Dictionary) -> bool:
 	var body: Variant = me.get("person")
-	return me.get("context") == "foot" and me.get("deals", {}).get("open", false) and body is Dictionary \
+	var work: bool = me.get("deals", {}).get("open", false) or me.get("marks", []).any(func(m: Dictionary) -> bool: return m["next"] and m["tool"] != null)
+	return me.get("context") == "foot" and work and body is Dictionary \
 		and body.get("carrying") == null and body.get("stance") != "Seated"
 
 

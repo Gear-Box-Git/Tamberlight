@@ -31,10 +31,13 @@ const LIMBS: Array[String] = ["head", "chest", "left_arm", "right_arm", "left_le
 
 signal ended(reason: String)
 signal company_changed() ## what we know of our company is out of date
+signal told(news: Dictionary) ## a story's people speak, or it ends. Whoever hears it calls `pass_on` if it has no better use for it
 signal answered(refusal: String) ## to any request; empty when the server agreed
 
 var _leaving: Variant = null # whether the clearance we hold is to leave, once we know
 var _opening := 0 # when the hangar door began to open for us, in ms, or 0
+var _lines: Array = [] # what people in a story still have to say, one after another
+var _line_left := 0.0 # seconds until the next of them
 var _trips_due := 0 # when to ask again how far every place is, in ms
 
 
@@ -51,8 +54,9 @@ func attach(g: Object) -> void:
 			g.connect(pair[0], pair[1])
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
 	pull()
+	_speak(dt)
 
 
 func pull() -> void:
@@ -65,7 +69,10 @@ func pull() -> void:
 					return
 				state.take({"retrying": false})
 				state.notice.emit("Connected again", "good")
-			state.take(translate(d))
+			var now := translate(d)
+			if now.get("context") == "foot":
+				now.erase("markers") # boot.gd adds its own to these
+			state.take(now)
 
 
 ## How long and how much fuel to every place. Working it out takes a moment, so only for a map on screen.
@@ -81,6 +88,36 @@ func look_up_trips() -> void:
 			if wick != null:
 				found[id]["wick"] = wick
 	state.take({"places": found})
+
+
+## One line at a time, each left long enough to read.
+func _speak(dt: float) -> void:
+	_line_left -= dt
+	if _lines.is_empty() or _line_left > 0.0:
+		return
+	var l: Dictionary = _lines.pop_front()
+	_line_left = UiSpeech.reading_time(l["text"]) * 0.8
+	state.said.emit({"who": l["who"], "text": l["text"], "channel": "Radio", "kind": "speech"})
+
+
+## Everything not said yet, for a conversation that takes it over.
+func take_lines() -> Array:
+	var left := _lines
+	_lines = []
+	return left
+
+
+## Story news as subtitles and notices.
+func pass_on(news: Dictionary) -> void:
+	match news["type"]:
+		"StoryTalk", "StoryHeard":
+			_lines.append_array(news["lines"])
+		"StoryFound":
+			state.notice.emit(news["text"], "good")
+		"StoryAgain":
+			state.notice.emit(news["text"], "attention")
+		"StoryEnded":
+			state.notice.emit("%s is over. Read how it ended under Stories in the menu" % news["title"], "good")
 
 
 func _on_lost() -> void:
@@ -124,6 +161,7 @@ func _on_ended(reason: String) -> void:
 	state.take({"retrying": false})
 	names.clear()
 	ships.clear()
+	_lines.clear()
 	ended.emit(reason)
 
 
@@ -375,6 +413,11 @@ func on_event(e: Variant) -> void:
 			var words := Making.notice(b["value"])
 			if not words.is_empty():
 				state.notice.emit(words[0], words[1])
+		"StoryTalk", "StoryHeard", "StoryFound", "StoryAgain", "StoryEnded":
+			if told.has_connections():
+				told.emit(b)
+			else:
+				pass_on(b)
 		"Asked":
 			state.notice.emit("%s %s. See Friends and party in the menu." % [b["by"], UiWords.ASKED.get(b["what"], "asks you something")], "")
 		"CompanyChanged":

@@ -60,7 +60,7 @@ func _make(w: Dictionary) -> Node3D:
 	if not rig.set_look(BODIES + body + ".glb", BODIES + WEAR[w.spec.wear] + body + ".glb", false):
 		push_warning("resident: " + rig.get_error())
 	rig.set_light_layer(Place.INDOOR_LAYER if _rooms._indoors(w.pose.at) else 1)
-	_dress(rig, w.spec.dye)
+	dress(rig, w.spec.dye)
 	return rig
 
 
@@ -85,7 +85,7 @@ static var _paint: Dictionary = {}
 
 ## Everyone wears one of two outfits, so dye the cloth. Small parts cast no shadow: every lamp that
 ## casts one would draw them all again.
-func _dress(rig: Node3D, dye: String) -> void:
+static func dress(rig: Node3D, dye: String) -> void:
 	for m: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
 		for i in m.mesh.get_surface_count():
 			var old := m.mesh.surface_get_material(i) as BaseMaterial3D

@@ -12,15 +12,22 @@ const SEAT_REACH := 1.3
 const BUTTON_REACH := 2.4
 ## The server lets people trade up to 4 m apart.
 const TRADE_REACH := 3.0
+## The same for talking to people in stories.
+const TALK_REACH := 3.0
+## Longer words than this do not fit beside a key.
+const LONGEST := 44
 ## Where a crate goes down: this far in front of the feet.
 const PUT_DOWN := 0.9
 ## Which tower answers, by map id.
 const TOWERS := {"corrin": 5, "oru": 7}
 
 var entities: Node3D
+## The people of the stories. Null where there are none.
+var scene: Node3D
 ## What `use` does now: {"text", "action"} or {"text", "screen"}. Empty when there is nothing.
 var use := {}
 var _me := -1
+var _marks: Array = []
 var _trade := false # shops and trade are switched on here
 ## The ship's combat state, empty while there is none.
 var fight := {}
@@ -34,6 +41,7 @@ func _init(all: Node3D) -> void:
 func look(me: Dictionary, ship: int, feet: Vector3, camera: Transform3D) -> Array:
 	use = {}
 	_me = me.get("id", -1)
+	_marks = me.get("marks", [])
 	_trade = me.get("deals", {}).get("open", false)
 	if me["context"] == "pilot":
 		var seated := [{"action": "leave_seat", "text": "Leave the seat"}]
@@ -147,6 +155,14 @@ func _things(ship: int, feet: Vector3, hands_free: bool) -> Array:
 			if entities.crates[id] is CargoCrate and entities.crates[id].edge >= CargoCrate.FREIGHT_EDGE:
 				continue # a tonne; dock hands shift those
 			out.append({"at": entities.nodes[id].global_position, "reach": CRATE_REACH, "text": "Pick up the crate", "action": {"type": "PickUp", "item": id}})
+	if ship < 0:
+		for m: Dictionary in _marks:
+			if m.get("act", "") == "Look":
+				var words: String = m["text"]
+				out.append({"at": m["position"], "reach": m["radius"], "text": words if words.length() <= LONGEST else "Look closer", "action": _story("Look")})
+		if scene != null:
+			for p: Dictionary in scene.people():
+				out.append({"at": p["at"], "reach": TALK_REACH, "text": "Talk to " + p["name"], "action": _story({"type": "Talk", "who": p["who"]})})
 	if _trade:
 		for id: int in entities.people:
 			if id != _me:
@@ -172,6 +188,10 @@ func _point_words(p: Dictionary, place: Node3D) -> String:
 		"terminal" when _trade and (p["name"].begins_with("term_shop") or p["name"].begins_with("term_port")):
 			return "Buy and sell"
 	return ""
+
+
+static func _story(ask: Variant) -> Dictionary:
+	return {"type": "Story", "value": ask}
 
 
 static func _interact(target: int, point: String) -> Dictionary:

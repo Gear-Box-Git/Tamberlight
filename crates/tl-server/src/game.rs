@@ -8,6 +8,7 @@ use crate::{
     save::{key, SavedPerson, SavedShip, KEY_TICK, KIND_PERSON, KIND_SHIP, KIND_WORLD},
     sight::{self, Kind, Sight},
     stations::Station,
+    tales::{self, Tales},
     wicks::{Wicks, KIND_WICK},
     work::{Hold, Work},
 };
@@ -27,6 +28,7 @@ use tl_core::{
     person::{PersonOwn, PersonVisible, ToolHead},
     ship::{PilotInput, ShipVisible},
     social::{Doing, SocialAsk},
+    story::StoryAsk,
     AccountId, EntityId, FrameId, ItemId, Pose, Tick, TxId, Velocity, TICK_DT, TICK_HZ,
 };
 use tl_flight::{burn::PlotError, state::Load, wick, ShipSpec, ShipState};
@@ -133,6 +135,10 @@ pub struct Game<S> {
     circles: Option<Circles>,
     /// Their limits, for when they are switched on.
     pub social: Option<tl_social::Rules>,
+    /// The written stories. `None` unless switched on.
+    tales: Option<Tales>,
+    /// The repository's `data` folder, for features that read it when they are switched on.
+    pub data: Option<std::path::PathBuf>,
     sight: Sight,
     /// Wick drives. `None` until switched on.
     wicks: Option<Wicks>,
@@ -412,6 +418,8 @@ impl<S: Storage> Game<S> {
             wicks: None,
             out: Vec::new(),
             combat: None,
+            tales: None,
+            data: None,
             previews: Vec::new(),
             test: None,
         };
@@ -466,6 +474,10 @@ impl<S: Storage> Game<S> {
             Preview::Social => {
                 let rules = self.social.take().ok_or("the limits for parties are missing")?;
                 self.circles = Some(Circles::open(&mut self.jobs, rules).map_err(|e| e.to_string())?);
+            }
+            Preview::Stories => {
+                let data = self.data.as_ref().ok_or("the stories are missing")?;
+                self.tales = Some(Tales::open(&mut self.jobs, data, &self.world)?);
             }
         }
         self.previews.push(preview.name().into());
@@ -824,6 +836,10 @@ impl<S: Storage> Game<S> {
         if let Some(Err(e)) = self.with_circles(|c, jobs, near| c.joined(jobs, near, ctx, who)) {
             log("remembering a name", e);
         }
+        if let Some(t) = &mut self.tales {
+            t.joined(who);
+        }
+        self.pass_on_stories();
         Ok(you)
     }
 
@@ -882,6 +898,9 @@ impl<S: Storage> Game<S> {
             p.gone = Some(Tick(self.tick.0 + LINGER));
         }
         self.with_circles(|c, _, _| c.left(who));
+        if let Some(t) = &mut self.tales {
+            t.left(who);
+        }
     }
 
     /// They chose to go, so their place is free for a friend after a few seconds.
@@ -890,6 +909,9 @@ impl<S: Storage> Game<S> {
             p.gone = Some(Tick(self.tick.0 + GOODBYE));
         }
         self.with_circles(|c, _, _| c.left(who));
+        if let Some(t) = &mut self.tales {
+            t.left(who);
+        }
     }
 
     fn send(&mut self, to: AccountId, msg: ToClient) {
@@ -930,6 +952,7 @@ impl<S: Storage> Game<S> {
             Action::Test(ask) => self.test_ask(who, ctx, ask),
             Action::Make(ask) => self.make(who, ctx, ask),
             Action::Social(ask) => self.social(who, tx, ask),
+            Action::Story(ask) => self.story(who, ctx, ask),
             Action::Say { channel, text } => self.say(who, channel, text.trim()),
             Action::Combat(bytes) => self.combat_ask(who, tx, &bytes),
             Action::Interact { target, point } if self.is_combat_panel(target, &point) => self.use_panel(who, target, &point),
@@ -1451,6 +1474,11 @@ impl<S: Storage> Game<S> {
         }
     }
 
+    /// Someone's feet. For tests and moderators' tools.
+    pub fn where_is(&self, who: AccountId) -> Option<Pose> {
+        self.people.get(&who).map(Person::pose)
+    }
+
     /// Puts someone somewhere, on their feet. For tests and moderators' tools.
     pub fn move_person(&mut self, who: AccountId, pose: Pose) {
         let _ = self.leave_seat(who);
@@ -1645,9 +1673,11 @@ impl<S: Storage> Game<S> {
         }
     }
 
-    /// Shows the tools in people's hands and works the seams with them. Does nothing until mining is on.
+    /// Shows the tools in people's hands and works the seams with them. Does nothing until mining or stories are on.
     fn use_tools(&mut self, walks: &HashMap<AccountId, FootInput>) {
-        let Some(mining) = self.mining.as_mut() else { return };
+        if self.mining.is_none() && self.tales.is_none() {
+            return;
+        }
         let full: HashSet<AccountId> = self.work.crates().filter_map(|(_, c)| c.held).collect();
         let mut workers = Vec::new();
         for (who, p) in &mut self.people {
@@ -1659,7 +1689,9 @@ impl<S: Storage> Game<S> {
                 workers.push(Worker { who: *who, tool, eyes });
             }
         }
+        self.tell_stories(&workers);
         let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
+        let Some(mining) = self.mining.as_mut() else { return };
         let news = mining.step(&mut self.jobs, &mut self.work, &near, &workers, self.tick.0, self.now, 1.0 / SECOND as f64);
         for (place, event) in news {
             self.send_seen(place, event);
@@ -1682,6 +1714,76 @@ impl<S: Storage> Game<S> {
         let (world, tick) = (&self.world, self.tick);
         let into = |p: &Pose, frame| world.change_frame(p, &Velocity::default(), frame, tick).map(|(p, _)| p);
         marks.step(&mut self.jobs, &visitors, into, self.now, 1.0 / SECOND as f64);
+    }
+
+    /// Someone as the stories see them.
+    fn visitor(&self, who: AccountId, workers: &[Worker]) -> Option<tales::Visitor> {
+        let p = self.people.get(&who).filter(|p| p.gone.is_none())?;
+        let (aboard, feet) = match p.foot.frame {
+            FrameId::Interior(ship) => (Some(ship), p.pose().out_of(&self.ships.get(&ship)?.state.pose)),
+            _ => (None, p.pose()),
+        };
+        let flies = p.seat.as_ref().filter(|s| s.name == PILOT).and_then(|s| self.ships.get(&s.ship)).map(|s| s.state.pose);
+        let works = workers.iter().find(|w| w.who == who && aboard.is_none()).map(|w| (w.tool, w.eyes));
+        Some(tales::Visitor { who, feet, aboard, flies, works, crew: self.crew(who) })
+    }
+
+    fn tell_stories(&mut self, workers: &[Worker]) {
+        const EVERY: u64 = 3;
+        if self.tales.is_none() || !self.tick.0.is_multiple_of(EVERY) {
+            return;
+        }
+        let visitors: Vec<_> = self.people.keys().filter_map(|who| self.visitor(*who, workers)).collect();
+        let Some(tales) = self.tales.as_mut() else { return };
+        tales.step(&mut self.jobs, &self.world, self.tick, self.now, EVERY as f64 / SECOND as f64, &visitors);
+        if self.tick.0.is_multiple_of(SECOND / 2) && !self.crates_lost {
+            let near = Near { world: &self.world, tick: self.tick, people: &self.people, ships: &self.ships, holds: &self.holds, specs: &self.specs, doors: &self.doors };
+            tales.carry(&mut self.jobs, &mut self.work, &near, &self.world, self.tick, self.now, &visitors);
+        }
+        self.pass_on_stories();
+    }
+
+    fn pass_on_stories(&mut self) {
+        for (to, news) in self.tales.iter_mut().flat_map(Tales::take_out).collect::<Vec<_>>() {
+            self.send(to, ToClient::Event(GameEvent::Story(news)));
+        }
+    }
+
+    fn story(&mut self, who: AccountId, ctx: Ctx, ask: StoryAsk) -> Result<(), Refusal> {
+        if self.tales.is_none() {
+            return Err(Refusal::Invalid);
+        }
+        if Tales::saves(&ask) {
+            self.job_call(who)?;
+        }
+        let v = self.visitor(who, &[]).ok_or(Refusal::Gone)?;
+        // Only what is done by hand counts for friends as well.
+        let all: Vec<_> = if ask == StoryAsk::Look { v.crew.iter().filter_map(|w| self.visitor(*w, &[])).collect() } else { Vec::new() };
+        let tales = self.tales.as_mut().ok_or(Refusal::Invalid)?;
+        let done = tales.ask(&mut self.jobs, &self.world, self.tick, ctx, &v, &all, ask);
+        self.pass_on_stories();
+        done.map_err(|e| refusal("story", e))
+    }
+
+    /// Every story that can be played: its key and title, its chapters in order, and its endings. For the
+    /// test mode.
+    pub fn stories(&self) -> Vec<(String, String, Vec<String>, Vec<String>)> {
+        let playable = |t: &Tales| t.library.stories.values().filter(|s| t.stages.beats.contains_key(&s.id)).map(|s| (s.id.clone(), s.title.clone(), s.beats.iter().map(|b| b.id.clone()).collect(), s.endings.iter().map(|e| e.id.clone()).collect())).collect();
+        self.tales.as_ref().map(playable).unwrap_or_default()
+    }
+
+    /// Puts someone at the start of a chapter of a story, or of the whole story for an empty one. Says
+    /// where they should stand. For tests and the test mode.
+    pub fn play_story(&mut self, who: AccountId, story: &str, chapter: &str) -> Result<Pose, Refusal> {
+        let from = self.visitor(who, &[]).ok_or(Refusal::Gone)?.feet;
+        let tales = self.tales.as_mut().ok_or(Refusal::Invalid)?;
+        let spot = tales.play(&mut self.jobs, &self.world, self.tick, self.now, who, &from, story, chapter);
+        self.pass_on_stories();
+        spot.map_err(|e| refusal("play a story", e))
+    }
+
+    pub fn tales(&self) -> Option<&Tales> {
+        self.tales.as_ref()
     }
 
     fn move_people(&mut self, walks: &HashMap<AccountId, FootInput>) {
@@ -1850,6 +1952,7 @@ impl<S: Storage> Game<S> {
         records.extend(self.with_crates(|w, _, near, _| w.records(near)));
         records.extend(self.combat_records());
         records.extend(self.wicks.iter().flat_map(Wicks::records));
+        records.extend(self.tales.iter_mut().flat_map(Tales::records));
         let now = self.now;
         records.extend(self.making.iter_mut().flat_map(|m| m.records(now)));
         records.push(RecordChange::put(KIND_WORLD, KEY_TICK, serde_json::to_vec(&self.tick.0).expect("a number")));

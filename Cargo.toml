@@ -34,6 +34,7 @@ tl-ledger = { path = "crates/tl-ledger" }
 tl-market = { path = "crates/tl-market" }
 tl-match = { path = "crates/tl-match" }
 tl-net = { path = "crates/tl-net" }
+tl-residents = { path = "crates/tl-residents" }
 tl-sim = { path = "crates/tl-sim" }
 tl-social = { path = "crates/tl-social" }
 tl-store = { path = "crates/tl-store" }

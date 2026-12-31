@@ -19,6 +19,6 @@ mod travel;
 pub use content::{Area, Client, Content, ContentError, Danger, Goal, Good, Grade, JobDef, Line, Mishap, NewPlayer, Prop, Score, Site, Spot, Step, Verb, Work, BODIES};
 pub use contracts::{deal_id, Contract, NewContract, Posting, ShareOwed, LEAST_PAY, MOST_HOURS, MOST_SHARE_BP, SHARE_DAYS};
 pub use job::{Closed, CrewMember, ItemInfo, ItemKind, Job, Player, Standing, Why};
-pub use jobs::{Ctx, Fact, JobError, Jobs, Notice, Offer, KIND_ITEM, KIND_JOB, KIND_LISTING, KIND_ORDER, KIND_PLAYER, KIND_POSTING, KIND_SHARE, MAX_CREW};
+pub use jobs::{Ctx, Fact, JobError, Jobs, Notice, Offer, Purse, KIND_ITEM, KIND_JOB, KIND_LISTING, KIND_ORDER, KIND_PLAYER, KIND_POSTING, KIND_SHARE, MAX_CREW};
 pub use tower::{Landing, Tower, HOLD_SECONDS};
 pub use trade::{bought_id, crate_id, Listing, NewOrder, Order, Side, SwapTable, MOST_ORDERED, MOST_SWAPPED, NEW_ACCOUNT_DAILY, SETTLED_AFTER_JOBS, SOUND};

@@ -23,6 +23,7 @@ var hands: Hands
 var fight: CombatRoot
 var tools := ToolChoice.new()
 var marks := JobMarks.new()
+var story: StoryScene
 ## Seen from behind instead of from the player's own eyes.
 var outside := false
 var _aboard := -1
@@ -67,6 +68,9 @@ func _ready() -> void:
 	add_child(fight)
 	add_child(marks)
 	entities.own_slate = func() -> UiWristSlate: return UiWristSlate.make(ui.state, ui.link)
+	story = StoryScene.new(scenery)
+	add_child(story)
+	hands.scene = story
 	add_child(AudioDirector.new())
 	add_child(VfxRoot.new())
 	var look := Look.new()
@@ -153,6 +157,7 @@ func _process(dt: float) -> void:
 	_look_from(me, dt)
 	_use_hands(me)
 	scenery.run_to(me["time"], camera.global_position)
+	story.run_to(me["time"], camera, dt)
 	world.global_position = camera.global_position
 	world.callv("set_view", Game.true_place(camera.global_position))
 
@@ -215,11 +220,13 @@ func _use_hands(me: Dictionary) -> void:
 	var feet: Vector3 = Game.transform_of(me["id"]).origin
 	var prompts := hands.look(me, ship, feet, camera.global_transform)
 	prompts.append_array(tools.prompts(me, entities.seams.values(), camera.global_transform))
+	if ui.state.tale().get("ask") != null:
+		prompts.push_front({"action": "answer", "text": "Answer"})
 	ui.state.take({"prompts": prompts})
 	marks.show_marks(me.get("marks", []))
 	entities.aim_tool(me["id"], Input.is_action_pressed("tool_aim"))
 	if ui.state.context == "foot":
-		ui.state.take({"markers": Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null)})
+		ui.state.take({"markers": me.get("markers", []) + Guide.markers(ui.state, entities, feet, ship, me["person"]["carrying"] != null)})
 	var act := hands.press(me, ship, Input.is_action_just_pressed)
 	if act.has("order"):
 		Game.ship_order(act["order"])

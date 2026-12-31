@@ -22,8 +22,8 @@ func show_marks(marks: Array) -> void:
 	for i in marks.size():
 		var m: Dictionary = marks[i]
 		var ring := _rings[i]
-		var size: float = m["radius"] if m["ship"] else (SMALL if m["tool"] != null else HOVER)
-		var way: Vector3 = m["way"] if m["ship"] else Vector3.UP
+		var size: float = m["radius"] if m["ship"] else m.get("size", SMALL if m["tool"] != null else HOVER)
+		var way: Vector3 = m["way"] if m["ship"] or m.has("size") else Vector3.UP
 		ring.global_transform = Transform3D(_facing(way).scaled(Vector3.ONE * size), m["position"])
 		var paint: StandardMaterial3D = ring.material_override
 		paint.albedo_color = NEXT if m["next"] else LATER

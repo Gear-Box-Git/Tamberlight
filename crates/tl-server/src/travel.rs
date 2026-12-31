@@ -43,8 +43,8 @@ impl<S: Storage> Game<S> {
         if self.deals.is_some() {
             return Err(Refusal::NotAllowed);
         }
-        // Friends, party and company would stay behind too.
-        if self.circles.is_some() {
+        // Friends, party, company and stories would stay behind too.
+        if self.circles.is_some() || self.tales.is_some() {
             return Err(Refusal::NotAllowed);
         }
         let theirs = |ship: EntityId| self.ships.get(&ship).is_some_and(|s| who.contains(&s.owner));

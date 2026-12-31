@@ -15,6 +15,8 @@ var link: UiGameLink
 var controls: UiControls
 ## Set while a menu or the wrist device is up: only speech, voices, notices and danger show.
 var quiet := false
+## What is up has a title in the top left corner, where speech usually is.
+var titled := true
 ## Frame on which chat last closed. A menu key pressed on that frame belonged to chat.
 var chat_closed_frame := -10
 var camera: Camera3D ## defaults to the viewport's own
@@ -180,7 +182,7 @@ func _layout(_air: bool) -> void:
 	_put(party, Vector2(side, status_top - GAP - party_size.y), party_size)
 
 	speech.over_menu = quiet
-	if quiet:
+	if quiet and titled:
 		# A menu is up. Its title is top left, so speech moves to the bottom middle.
 		speech.size.x = minf(640.0, w - 2.0 * side)
 		speech.fit(150.0 * scale_now)

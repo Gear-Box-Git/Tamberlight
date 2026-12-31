@@ -1291,6 +1291,7 @@ dependencies = [
  "tl-jobs",
  "tl-market",
  "tl-net",
+ "tl-residents",
  "tl-sim",
  "tl-systems",
  "tl-world",
@@ -1440,8 +1441,12 @@ dependencies = [
 name = "tl-residents"
 version = "0.0.1"
 dependencies = [
+ "glam 0.30.10",
  "ron",
  "serde",
+ "tl-core",
+ "tl-sim",
+ "tl-world",
 ]
 
 [[package]]
@@ -1465,6 +1470,7 @@ dependencies = [
  "tl-market",
  "tl-match",
  "tl-net",
+ "tl-residents",
  "tl-sim",
  "tl-social",
  "tl-store",
