@@ -14,6 +14,7 @@ serde.workspace = true
 serde_json.workspace = true
 tl-core.workspace = true
 tl-flight.workspace = true
+tl-foot = { workspace = true, features = ["godot"] }
 tl-jobs.workspace = true
 tl-net.workspace = true
 tl-sim.workspace = true

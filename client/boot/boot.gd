@@ -7,12 +7,8 @@ extends Node3D
 ##   -- --join=ADDRESS   join a server at once; works with the two above
 
 const CHASE := Vector3(14, 9, 34)
-## Eye height on foot, and the step back for the view from behind.
-const STANDING := 1.65
-const CROUCHED := 1.1
-const BEHIND := Vector3(0.5, 0.2, 2.6)
 
-@onready var camera: Camera3D = $Camera
+@onready var camera: PersonCamera = $Camera
 @onready var world: World = $World
 @onready var scenery: Scenery = $Scenery
 @onready var entities: Node3D = $Entities
@@ -25,6 +21,9 @@ var _screens: UiCockpitScreens
 
 
 func _ready() -> void:
+	# Moved from here, so that everything after it in the frame sees where it went.
+	camera.set_process(false)
+	camera.wall_probe = Game.clear_way
 	var smoke := false
 	var capture := ""
 	var join := ""
@@ -39,6 +38,7 @@ func _ready() -> void:
 			join = arg.trim_prefix("--join=")
 	ui = preload("res://ui/ui_root.tscn").instantiate()
 	add_child(ui)
+	add_child(Levers.new(ui))
 	hands = Hands.new(entities)
 	add_child(AudioDirector.new())
 	add_child(VfxRoot.new())
@@ -46,9 +46,27 @@ func _ready() -> void:
 	look.world = world
 	add_child(look)
 	var log := FrameLog.new()
-	log.place = func() -> String: return ui.state.place if ui.state.connected else "title"
+	log.place = _where
 	add_child(log)
+	var measure := LookMeasure.new(look)
+	measure.place = log.place
+	add_child(measure)
 	Game.disconnected.connect(_on_disconnected)
+	Game.look_from.connect(func(yaw: float, pitch: float) -> void:
+		ui.controls.yaw = yaw
+		ui.controls.pitch = pitch)
+	Game.took_levers.connect(func(levers: Dictionary) -> void:
+		ui.controls.throttle = levers["throttle"]
+		ui.controls.flight_mode = levers["mode"]
+		ui.controls.gear_down = levers["gear_down"]
+		ui.controls.panels_open = levers["panels_open"]
+		ui.controls.lift_engines = levers["lift_engines"])
+	if capture == "":
+		Game.connected.connect(func(_you: int) -> void:
+			var curtain := Curtain.new()
+			curtain.words = "Getting your ship ready"
+			add_child(curtain)
+			curtain.lift_when_steady())
 	if join != "":
 		Game.connect_to(join, "Pilot")
 	elif smoke or capture != "":
@@ -59,43 +77,62 @@ func _ready() -> void:
 		_capture(capture)
 
 
+## Passes the controls on before Game steps, so that a key counts in the very next picture.
+class Levers:
+	extends Node
+	var ui: UiRoot
+
+	func _init(from: UiRoot) -> void:
+		ui = from
+		process_priority = -200
+
+	func _ready() -> void:
+		ui.controls.process_priority = -300
+
+	func _process(dt: float) -> void:
+		match ui.state.context:
+			"foot":
+				Game.set_foot(ui.controls.foot_input(dt))
+			"pilot":
+				Game.set_pilot(ui.controls.pilot_input(dt))
+
+
 func _process(dt: float) -> void:
-	match ui.state.context:
-		"foot":
-			Game.set_foot(ui.controls.foot_input(dt))
-		"pilot":
-			Game.set_pilot(ui.controls.pilot_input(dt))
 	if Input.is_action_just_pressed("view"):
 		outside = not outside
 	var me := Game.local_state()
 	if not me.has("id"):
 		return
-	_look_from(me)
+	_look_from(me, dt)
 	_use_hands(me)
 	scenery.run_to(me["time"], camera.global_position)
 	world.global_position = camera.global_position
 	world.callv("set_view", Game.true_place(camera.global_position))
 
 
-func _look_from(me: Dictionary) -> void:
+func _look_from(me: Dictionary, dt: float) -> void:
 	var ship: int = Game.ship_of(me["id"])
 	var seated: bool = me["context"] == "pilot"
-	var subject: Transform3D = Game.transform_of(ship if seated else me["id"])
-	entities.nodes[me["id"]].visible = outside
+	var subject: Transform3D = Game.transform_of(ship) if seated else Transform3D()
+	# Seated, the camera is at the eyes of a head that the ship does not know about.
+	entities.nodes[me["id"]].visible = outside or not seated
 	# Behind a parked ship is still inside it for someone who is walking about in there.
 	_go_aboard(-1 if seated and outside else ship)
 	if seated and outside:
 		camera.global_position = subject * CHASE
 		camera.look_at(subject.origin, subject.basis.y)
+		camera.snap()
 	elif seated:
 		camera.global_transform = subject * entities.eye(me["id"], ship)
-	else:
-		var body := me["person"] as Dictionary
-		var eyes := subject.translated_local(Vector3(0, CROUCHED if body.get("stance") == "Crouch" else STANDING, 0))
-		# With weight only the head looks up and down; floating, the whole body already has.
-		camera.global_transform = eyes if body.get("stance") == "Float" else eyes.rotated_local(Vector3.RIGHT, ui.controls.pitch)
-		if outside:
-			camera.translate_object_local(BEHIND)
+		camera.snap()
+	elif entities.people.has(me["id"]):
+		var body: PersonRig = entities.people[me["id"]]
+		body.auto_update = false
+		body.advance(dt)
+		camera.rig = body
+		ui.controls.floating = me["person"]["stance"] == "Float"
+		camera.third_person = outside
+		camera.follow(dt)
 
 
 ## A ship draws its rooms, lights them and runs its screens only for a camera that is inside.
@@ -148,11 +185,65 @@ func _smoke() -> void:
 	var opening: int = entities.places.values().filter(func(p: Place) -> bool: return p.point_open("door_main_1") > 0.0).size()
 	var good: bool = moved > 1.0 and seen["states"] > 10 and seen["reply"] \
 		and is_equal_approx(me["pilot"]["throttle"], 0.4) and ui.state.context == "pilot" and ui.state.place == "Corrin Ring" \
-		and opening == 1 and ui.state.landing.get("state") == "cleared" \
+		and entities.people[me["id"]].get_skeleton() != null and opening == 1 and ui.state.landing.get("state") == "cleared" \
 		and drawn.global_position.is_equal_approx(Game.transform_of(ship).origin)
 	print("ship moved %.1f m, %d states, reply %s, %d hangar doors opening, landing %s" % [moved, seen["states"], seen["reply"], opening, ui.state.landing])
+	good = await _smoke_walk() and good
 	print("SMOKE OK" if good else "SMOKE FAILED")
 	get_tree().quit(0 if good else 1)
+
+
+## For the frame log: which place, how the player looks at it, and where they are in that place's own metres.
+func _where() -> String:
+	if not ui.state.connected:
+		return "title"
+	var at := Game.true_place(camera.global_position)
+	var view: String = ui.state.context + (" from behind" if outside else "")
+	if _aboard >= 0:
+		view += ", aboard"
+	return "%s\t%s\t%d: %.0f %.0f %.0f" % [ui.state.place, view, at[0], at[1], at[2], at[3]]
+
+
+## Out of the seat and a few steps on, with the same key a player would press.
+func _smoke_walk() -> bool:
+	Game.request({"type": "LeaveSeat"})
+	await get_tree().create_timer(0.7).timeout
+	var id: int = Game.local_state()["id"]
+	var from := _aboard_at(id)
+	_press(KEY_S, true)
+	await get_tree().create_timer(1.5).timeout
+	var to := _aboard_at(id)
+	print("on foot: %s, walked from %s to %s, eyes %.2f m up" % [Game.local_state()["person"]["stance"], from, to, camera.global_position.distance_to(Game.transform_of(id).origin)])
+	var walked: bool = ui.state.context == "foot" and from.distance_to(to) > 0.4
+	_press(KEY_S, false)
+	return walked and await _smoke_sit()
+
+
+## Back to the seat and into it, the way a player would.
+func _smoke_sit() -> bool:
+	_press(KEY_W, true)
+	for i in 50:
+		await get_tree().create_timer(0.1).timeout
+		if hands.use.get("text", "") == "Take the pilot's seat":
+			break
+	_press(KEY_W, false)
+	_press(KEY_F, true)
+	await get_tree().create_timer(0.2).timeout
+	_press(KEY_F, false)
+	await get_tree().create_timer(1.0).timeout
+	print("back in the seat: %s, offered %s" % [ui.state.context, hands.use.get("text", "nothing")])
+	return ui.state.context == "pilot"
+
+
+func _press(code: Key, down: bool) -> void:
+	var key := InputEventKey.new()
+	key.physical_keycode = code
+	key.pressed = down
+	Input.parse_input_event(key)
+
+
+func _aboard_at(id: int) -> Vector3:
+	return Game.transform_of(Game.ship_of(id)).affine_inverse() * Game.transform_of(id).origin
 
 
 func _joined() -> void:
