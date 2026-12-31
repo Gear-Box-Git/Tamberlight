@@ -469,3 +469,18 @@ fn every_ship_file_loads() {
     }
     assert!(n > 0);
 }
+
+/// Models and other crews draw flaps from these numbers, so the direction must not change.
+#[test]
+fn positive_flaps_are_trailing_edge_up() {
+    let spec = ShipSpec::tern();
+    let flaps = |rotate: DVec3| {
+        let mut s = above(&spec, 1500.0, 150.0, 0.0);
+        run(&mut s, &spec, oru, 0.1, |_, _| PilotInput { rotate, assists: no_help(), ..air() });
+        s.visible.flaps
+    };
+    let [l, r] = flaps(DVec3::X);
+    assert!(l > 0.0 && r > 0.0, "nose up needs both trailing edges up: {l} {r}");
+    let [l, r] = flaps(DVec3::Z);
+    assert!(l > r, "rolling left needs the left one up: {l} {r}");
+}
