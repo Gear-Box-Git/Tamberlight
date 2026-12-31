@@ -44,6 +44,9 @@ impl<S: Storage> Game<S> {
     }
 
     pub(super) fn ask_ship_door(&mut self, who: AccountId, id: EntityId, door: &CabinDoor) -> Result<(), Refusal> {
+        if let Some(done) = self.cut_door(who, id, door) {
+            return done;
+        }
         let ship = &self.ships[&id];
         let cabin = cabin(&ship.model).ok_or(Refusal::Invalid)?;
         let outside = self.air_beyond(ship);
