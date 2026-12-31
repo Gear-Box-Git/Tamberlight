@@ -4,7 +4,9 @@ use crate::{Env, ShipSpec, ShipState};
 use glam::DVec3;
 
 /// Metres of belly clearance when standing. Folding legs rise by this much.
-const LEG: f64 = 1.2;
+pub const LEG: f64 = 1.2;
+/// Anything slower than this, m/s, is held by its grip and not sliding.
+pub const CREEP: f64 = 0.2;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Contact {
@@ -16,6 +18,8 @@ pub struct Contact {
     pub sink: f64,
     /// Sliding speed of the hull times how hard it is pressed, m/s times weights.
     pub grind: f64,
+    /// Points of any kind that are touching.
+    pub points: u8,
     /// Something other than an extended leg is touching.
     pub scraping: bool,
 }
@@ -48,8 +52,8 @@ pub fn forces(state: &ShipState, env: &Env, spec: &ShipSpec, height: f64, brakes
         let crush = if sink > 0.0 { 6.0 } else { 0.5 };
         let press = (spring * (depth - bottomed + crush * bottomed) + damper * sink).max(0.0);
         let slide = vel.reject_from_normalized(n);
-        // Grip builds up over the first 0.2 m/s, which keeps slow contact from chattering.
-        let grip = |v: DVec3, mu: f64| -v * (mu * press / v.length().max(0.2));
+        // Grip builds up to this speed, which keeps slow contact from chattering.
+        let grip = |v: DVec3, mu: f64| -v * (mu * press / v.length().max(CREEP));
         let drag = if leg && spec.gear.wheels {
             let roll = forward * slide.dot(forward);
             grip(slide - roll, 0.8) + grip(roll, if brakes { 0.45 } else { 0.015 })
@@ -60,11 +64,13 @@ pub fn forces(state: &ShipState, env: &Env, spec: &ShipSpec, height: f64, brakes
         out.force += force;
         out.torque += arm.cross(force);
         out.sink = out.sink.max(sink);
+        out.points += 1;
         if leg {
             out.feet_down += 1;
         } else {
             out.scraping = true;
-            out.grind += slide.length() * press / (mass * env.gravity.length().max(2.0));
+            // Slower than this the wind is only leaning on it.
+            out.grind += (slide.length() - CREEP).max(0.0) * press / (mass * env.gravity.length().max(2.0));
         }
     };
 

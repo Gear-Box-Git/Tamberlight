@@ -12,9 +12,12 @@ static func of(mesh: Mesh) -> Mesh:
 
 
 ## Lets the plain mesh cast the shadow of `n`, if there is one. Call it once `n` is set up.
-static func use(n: GeometryInstance3D) -> GeometryInstance3D:
+## `plainer` is a simpler version of the whole thing, if it has one. That casts the shadow instead.
+static func use(n: GeometryInstance3D, plainer: Mesh = null) -> GeometryInstance3D:
 	var copies := n as MultiMeshInstance3D
 	var plain := of(copies.multimesh.mesh if copies else (n as MeshInstance3D).mesh)
+	if plainer:
+		plain = of(plainer) if of(plainer) else plainer
 	if plain == null or n.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
 		return null
 	var s: GeometryInstance3D

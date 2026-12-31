@@ -57,7 +57,7 @@ static func content(s: UiState) -> Dictionary:
 		if b.get("state") == "ready":
 			out["rows"] = [["done", "Ready to burn", "good"]]
 		if not b.get("enough_to_land", true): # said even when ready: there is no way back
-			out["rows"].append(["todo", "Only %s left on arrival, too little to land. Fill the tank first" % UiWords.percent(b.get("fuel_after", 0.0)), "danger"])
+			out["rows"].append(_too_little(b))
 		return out
 	var l := s.landing
 	if LANDING.has(l.get("state", "")):
@@ -89,6 +89,11 @@ static func content(s: UiState) -> Dictionary:
 	return {}
 
 
+## There is no way back from a moon without fuel.
+static func _too_little(trip: Dictionary) -> Array:
+	return ["todo", "Only %s left on arrival, too little to land. Fill the tank first" % UiWords.percent(trip.get("fuel_after", 0.0)), "danger"]
+
+
 ## The minute before a crossing. Whatever stops the wick comes first, because it costs the glass burned.
 static func _crossing(s: UiState) -> Dictionary:
 	var w := s.wick
@@ -106,6 +111,8 @@ static func _crossing(s: UiState) -> Dictionary:
 		out["rows"].append(["done", "Lined up", ""] if w["off_line"] <= 1.0 else ["todo", "Line up, %.1f° off" % w["off_line"], "attention"])
 	if s.ship.get("panels") != null and s.ship["panels"] <= 0.99:
 		out["rows"].append(["todo", "Heat panels opening" if s.ship["panels"] > 0.01 else "Open the heat panels", "attention"])
+	if not w.get("enough_to_land", true):
+		out["rows"].append(_too_little(w))
 	if w.get("state") == "warming":
 		out["rows"].append(["text", "Keep the engine lever open and the stick still", ""])
 	elif w.get("cost") != null and w.get("glass") != null and w.get("trouble") != "no_glass":

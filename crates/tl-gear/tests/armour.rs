@@ -203,6 +203,7 @@ fn powered_suit_needs_charge_and_all_its_pieces() {
     let mut part = suit(&data, Maker::Ostrell, Weight::Powered);
     part.take_off(PieceSlot::Helmet).unwrap();
     assert!(!part.can_walk());
+    assert_eq!(part.totals(&data, 0.0).slower, 0.9, "but it can be shuffled along in, back to the locker");
 }
 
 #[test]
