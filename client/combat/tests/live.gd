@@ -92,7 +92,7 @@ class Pilot:
 		_mark -= dt
 		if c.is_empty() and _mark < 0.0:
 			_mark = 1.0
-			_tap(MOUSE_BUTTON_MIDDLE)
+			_key(KEY_3)
 			return
 		if c.is_empty() or c["lead"] == null:
 			return

@@ -29,15 +29,15 @@ const ME: AccountId = AccountId(1000);
 const DRAWN: usize = 2;
 const DT: f64 = 1.0 / 60.0;
 
-/// One tick: the person, and their ship.
-struct Tick(FootState, Pose);
+/// One tick: the person, their ship, and how many ticks they had spent off their feet by then.
+struct Tick(FootState, Pose, u32);
 
 fn delivery() -> Vec<Tick> {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
     let ships = HashMap::from([("tern".to_string(), ShipSpec::tern())]);
     let mut game = Game::open(MemoryStorage::new(), Content::load(&data).unwrap(), ships, 1_800_000_000).unwrap();
     let (mut pilot, mut wire, mut seq, mut seen, mut now) = (Pilot::default(), Wire::new(Quality::GOOD, Rng(1).bits()), 0, vec![], 0);
-    let mut held = Control::None;
+    let (mut held, mut seated) = (Control::None, 0);
     while pilot.stage != Stage::Paid {
         now += 1;
         assert!(now < 30 * 1800, "stuck {:?}", pilot.stage);
@@ -63,11 +63,13 @@ fn delivery() -> Vec<Tick> {
         if now % 2 == 0 {
             wire.to_client(now, Incoming::Snapshot(snap));
         }
-        if let Some(tl_sim::Own::Person { state, .. }) = own {
-            let ship = game.jobs().player(ME).and_then(|p| game.ship(p.first_ship)).unwrap().1.pose;
-            if state.stance != Stance::Seated {
-                seen.push(Tick(*state, ship));
+        // A pilot is told of the ship, not of themselves.
+        match own {
+            Some(tl_sim::Own::Person { state, .. }) if state.stance != Stance::Seated => {
+                let ship = game.jobs().player(ME).and_then(|p| game.ship(p.first_ship)).unwrap().1.pose;
+                seen.push(Tick(*state, ship, seated));
             }
+            _ => seated += 1,
         }
     }
     seen
@@ -201,7 +203,7 @@ fn look(level: bool) -> Wrong {
     for (name, body) in [("man", &bodies::MAN), ("tall heavy man", &bodies::TALL_HEAVY_MAN), ("short woman", &bodies::SHORT_WOMAN)] {
         let rig = Rig::new(body.iter().map(|p| Vec3::from_array(*p)).collect()).unwrap();
         // Getting out of a seat and changing between ship and ground start again: `rebase` has its own tests.
-        for part in walk.chunk_by(|a, b| a.0.frame == b.0.frame && a.0.pos.distance(b.0.pos) < 1.0) {
+        for part in walk.chunk_by(|a, b| a.0.frame == b.0.frame && a.2 == b.2 && a.0.pos.distance(b.0.pos) < 1.0) {
             let shown = animate(&rig, part, &open);
             let height = |t: &Tick| t.0.pos.dot(part[0].0.up());
             for (n, w) in shown.windows(3).enumerate().skip(30) {

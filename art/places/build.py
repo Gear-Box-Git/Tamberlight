@@ -27,6 +27,8 @@ def main(names):
             m = importlib.import_module(f"{pkg.__name__}.{info.name}")
             if pkg is kits and not hasattr(m, "KIT"):
                 continue  # shared shapes, not a kit
+            if pkg is sites and not hasattr(m, "build"):
+                continue  # part of another site
             if pkg is kits:
                 m.KIT.save()
                 print("kit", info.name, len(m.KIT.pieces), "pieces")
