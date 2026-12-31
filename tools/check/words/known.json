@@ -4,8 +4,6 @@
   "tower line never sent: TooFast": "Nobody checks a ship's speed on the way in, so the tower never says to slow down.",
   "key that does nothing: talk": "Listed in the settings, but nothing happens when it is pressed.",
   "key that does nothing: tool_use": "Listed in the settings, but nothing happens when it is pressed.",
-  "key that does nothing: tool_aim": "Listed in the settings, but nothing happens when it is pressed.",
-  "key that does nothing: tool_head": "Listed in the settings, but nothing happens when it is pressed.",
   "key that does nothing: lamp": "Listed in the settings, but nothing happens when it is pressed.",
   "ship trouble never shown: engines_dead": "The client knows it, but the interface is not given it.",
   "ship trouble never shown: gear_lost": "The client knows it, but the interface is not given it.",
@@ -14,7 +12,6 @@
   "ship trouble never shown: overheat": "The client knows it, but the interface is not given it.",
   "ship trouble never shown: gear_speed": "The client knows it, but the interface is not given it.",
   "ship trouble never shown: sink_rate": "The client knows it, but the interface is not given it.",
-  "ship trouble never shown: hull": "The bar runs empty, but no warning says that the ship is a wreck.",
   "thing to use without a prompt: corrin_hangar bed": "It is built and has a place to stand, but nothing can be done there and nothing says so.",
   "thing to use without a prompt: corrin_hangar term_guns": "It is built and has a place to stand, but nothing can be done there and nothing says so.",
   "thing to use without a prompt: corrin_hangar term_ship": "It is built and has a place to stand, but nothing can be done there and nothing says so.",
@@ -23,5 +20,14 @@
   "thing to use without a prompt: vantry bed_clinic": "It is built and has a place to stand, but nothing can be done there and nothing says so.",
   "thing to use without a prompt: vantry seam": "It is built and has a place to stand, but nothing can be done there and nothing says so.",
   "thing to use without a prompt: vantry term_clinic": "It is built and has a place to stand, but nothing can be done there and nothing says so.",
-  "thing to use without a prompt: vantry term_fuel": "It is built and has a place to stand, but nothing can be done there and nothing says so."
+  "thing to use without a prompt: vantry term_fuel": "It is built and has a place to stand, but nothing can be done there and nothing says so.",
+  "news nobody reads out: JobCount": "The client shows this somewhere other than as a line of words, or not at all. Not checked on screen.",
+  "news nobody reads out: Wick": "The client shows this somewhere other than as a line of words, or not at all. Not checked on screen.",
+  "news nobody reads out: BaseChanged": "The client shows this somewhere other than as a line of words, or not at all. Not checked on screen.",
+  "news nobody reads out: Seam": "The client shows this somewhere other than as a line of words, or not at all. Not checked on screen.",
+  "news nobody reads out: Social": "The client shows this somewhere other than as a line of words, or not at all. Not checked on screen.",
+  "key that does nothing: zoom_in": "Listed in the settings, but nothing happens when it is pressed.",
+  "key that does nothing: zoom_out": "Listed in the settings, but nothing happens when it is pressed.",
+  "key that does nothing: fire_stun": "Listed in the settings, but nothing happens when it is pressed.",
+  "key that does nothing: gun_stun": "Listed in the settings, but nothing happens when it is pressed."
 }

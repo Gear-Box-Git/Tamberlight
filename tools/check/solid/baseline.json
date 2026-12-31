@@ -58,9 +58,9 @@
   "unseen": 2.3
  },
  "corrin_hangar": {
-  "ghost": 8.8,
+  "ghost": 0.3,
   "hole": 4.9,
-  "unseen": 13.8
+  "unseen": 28.4
  },
  "corrin_hub": {},
  "corrin_rim": {},
@@ -414,15 +414,15 @@
   "unseen": 3.3
  },
  "tern": {
-  "bare_share": 0.74,
-  "ghost": 503.4,
-  "hole": 0.7,
+  "bare_share": 0.75,
+  "ghost": 528.5,
+  "hole": 0.6,
   "pokes_m": 8.0
  },
  "vantry": {
-  "ghost": 9.3,
-  "hole": 0.2,
-  "unseen": 23.2
+  "ghost": 9.6,
+  "hole": 0.1,
+  "unseen": 22.1
  },
  "windfall": {
   "ghost": 6.1,

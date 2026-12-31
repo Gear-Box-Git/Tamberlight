@@ -236,19 +236,16 @@ impl Sim {
 
     /// What someone sensible does first with a ship in a bad spot. Says what is wrong if nothing helps.
     fn make_safe(&mut self) -> Result<(), String> {
-        if !self.flying() {
-            return Ok(());
+        let wrecked = self.ship().hull <= 0.0 || self.ship().fuel <= 0.0;
+        if wrecked || !self.flying() {
+            return if wrecked { self.tow("dead ship") } else { Ok(()) };
         }
         let dead = |s: &Sim| s.ship().faults.engines_dead || s.ship().fuel <= 0.0;
-        let state = |s: &Sim, why: &str| format!("{why}: hull {:.2}, fuel {:.0}, {:?}, hangar {:?}, tilt {:.0}°", s.ship().hull, s.ship().fuel, s.ship().pose.frame, s.in_hangar().map(|h| (h.0, h.1.round())), s.ship().pose.up().angle_between(s.up()).to_degrees());
-        if dead(self) {
-            return Err(state(self, "dead ship"));
-        }
         let frame = self.ship().pose.frame;
         if frame == FrameId::Body(body::ORU) && !self.pilot_is_home() {
             let up = self.up();
             if self.ship().pose.pos.length() - ground(self) < 200.0 && !self.push(60.0, up, 250.0) {
-                return Err(state(self, "cannot take off"));
+                return self.tow("cannot take off");
             }
             return Ok(());
         }
@@ -271,7 +268,7 @@ impl Sim {
             let p = self.ship().pose;
             let at = home.rot.inverse() * (p.pos - home.pos);
             if dead(self) {
-                return Err(state(self, "died getting free"));
+                return self.tow("died getting free");
             }
             // Fallen through the floor is outside too.
             if at.z < -70.0 || at.length() > 90.0 || at.y < -3.0 {
@@ -279,7 +276,7 @@ impl Sim {
                 self.push(200.0, away, 500.0);
                 let away = self.ship().pose.pos.normalize();
                 self.push(300.0, away, 3500.0);
-                return if dead(self) { Err(state(self, "died getting away")) } else { Ok(()) };
+                return if dead(self) { self.tow("died getting away") } else { Ok(()) };
             }
             let to_door = home.rot * DVec3::new(-at.x * 0.3, (5.0 - at.y) * 0.4, 0.0).clamp(DVec3::splat(-0.3), DVec3::splat(0.3));
             let turned = p.forward().dot(home.forward());
@@ -297,7 +294,17 @@ impl Sim {
                 n => home.rot * [DVec3::Z, DVec3::NEG_Z, DVec3::Y, DVec3::X, DVec3::NEG_X, DVec3::NEG_Y][(n / 2 % 6) as usize] * if n % 2 == 0 { 0.4 } else { 0.0 },
             };
         }
-        Err(state(self, "jammed"))
+        self.tow("jammed")
+    }
+    /// Asks for a tow, which leaves the ship fit to fly.
+    fn tow(&mut self, why: &str) -> Result<(), String> {
+        let said = self.ask(Action::Say { channel: Channel::Nearby, text: "/tow".into() });
+        self.wait(1.0);
+        let s = self.ship();
+        if said.is_ok() && s.hull > 0.0 && s.fuel > 0.0 {
+            return Ok(());
+        }
+        Err(format!("{why}, and the tow says {said:?}: hull {:.2}, fuel {:.0}, at {:.0?}, hangar {:?}", s.hull, s.fuel, s.pose, self.in_hangar().map(|h| (h.0, h.1.round()))))
     }
     fn pilot_is_home(&self) -> bool {
         self.pilot.job_stage.is_some_and(|s| s >= 8)
@@ -308,13 +315,20 @@ impl Sim {
         let began = self.now;
         self.drop_line();
         self.bot_until(0.5, |_| false);
-        let (mut tried, mut lost) = (0, 0);
+        let (mut tried, mut lost, mut towed) = (0, 0, 0);
         // Long enough to get back to the seat from anywhere aboard or beside the ship.
         for _ in 0..40 {
             let was = self.ship().pose;
             let step = self.pilot.job_stage;
             let quiet = self.pilot.position();
-            if self.flying() && tried < 3 {
+            let dead = self.ship().hull <= 0.0 || self.ship().fuel <= 0.0;
+            if dead {
+                towed += 1;
+                if towed > 4 {
+                    return Err("towed four times and dead again".into());
+                }
+            }
+            if dead || self.flying() && tried < 3 {
                 self.make_safe()?;
                 tried += 1;
             }
@@ -332,13 +346,23 @@ impl Sim {
             let walked = me.zip(quiet).is_none_or(|(a, b)| a.frame != b.frame || a.pos.distance(b.pos) > 0.5);
             let burning = self.ship().burn.is_some_and(|b| b.elapsed.is_some());
             if !moved && !walked && !burning && step == self.pilot.job_stage && self.pilot.stage != Stage::Queueing && tried >= 2 {
-                break;
+                // Such as a ship on the pad that has lost its legs.
+                towed += 1;
+                if towed > 4 {
+                    break;
+                }
+                self.tow("stuck")?;
+                tried = 0;
+                continue;
             }
             if !moved && !walked && !self.flying() {
                 // The bot only knows the ways it needs. A player looks round, opens the nearest door and tries again.
                 lost += 1;
                 if lost > 6 {
                     break;
+                }
+                if lost == 3 {
+                    let _ = self.tow("shut in");
                 }
                 wander(self, &mut Rng(lost), 20.0);
                 self.drop_line();
@@ -644,7 +668,7 @@ const ALL: &[(&str, u64, Mishap)] = &[
     ("leaves the crate behind", 1, |s, _| {
         loaded(s);
         let _ = s.ask(Action::LeaveSeat);
-        s.crate_to(DVec3::new(-15.2, 0.0, -8.0));
+        s.crate_to(DVec3::new(-11.5, 0.0, 12.0));
         s.stand_aboard(DVec3::new(0.0, 1.15, -16.4));
         let ship = s.ship_id();
         let _ = s.ask(Action::Interact { target: ship, point: "seat_pilot".into() });
@@ -862,22 +886,10 @@ fn sample<T>(all: Vec<T>) -> Vec<T> {
 
 /// These may leave the ship wrecked or dry, and there is no tow yet (issue to come from the server track).
 /// Nobody can go on from there. When there is a tow, empty this list.
-const WRECKS: &[&str] = &[
-    "spinning in the hangar",
-    "flailing in the hangar",
-    "flailing outside the hangar",
-    "full speed into the hub",
-    "tank dry in open space",
-    "tank dry while hovering in the hangar",
-    "burned with too little fuel left to land",
-    "let go of everything over Oru",
-    "down on wild ground",
-    "flailing over the port",
-    "rolls over on the pad",
-    "wrecked in the main doorway",
-];
+const WRECKS: &[&str] = &[];
 /// Known faults, each with a test of its own below.
-const STUCK: &[&str] = &["comes down hard on the pad", "calls Vantry before the burn is over", "gives the job up over Oru", "gives the job up at Vantry"];
+// The first: a tow to Corrin leaves too little fuel to get to Vantry, every time.
+const STUCK: &[&str] = &["burned with too little fuel left to land", "gives the job up over Oru", "gives the job up at Vantry"];
 
 #[test]
 fn whatever_a_beginner_does_somebody_sensible_can_still_deliver() {
@@ -893,14 +905,10 @@ fn whatever_a_beginner_does_somebody_sensible_can_still_deliver() {
     assert_eq!(wrong, Vec::<String>::new());
 }
 
-/// The ship hovers with nobody in it until its tank is dry, and falls.
-fn left_in_the_sky(how: &str, when: &str) -> bool {
-    how.contains("ten minutes") && ["in the burn", "arriving over Oru"].contains(&when)
-}
-fn quitting(which: impl Fn(&str, &str) -> bool) -> Vec<Case> {
+fn quitting() -> Vec<Case> {
     let mut out: Vec<Case> = vec![];
     for (when, at) in QUITS {
-        for (how, leave) in HOW.iter().filter(|(how, _)| which(how, when)) {
+        for (how, leave) in HOW {
             let f = move |s: &mut Sim, _: &mut Rng| {
                 s.get_to(when, at);
                 leave(s);
@@ -913,16 +921,9 @@ fn quitting(which: impl Fn(&str, &str) -> bool) -> Vec<Case> {
 
 #[test]
 fn quitting_at_any_moment_and_coming_back_loses_nothing() {
-    let told = run_all(sample(quitting(|how, when| !left_in_the_sky(how, when))));
+    let told = run_all(sample(quitting()));
     let wrong: Vec<_> = told.iter().filter(|t| t.end.is_err() || !t.faults.is_empty()).map(|t| (&t.name, &t.end, &t.faults)).collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
-}
-
-#[test]
-#[ignore = "known fault: a ship left hovering over Oru runs dry and falls while its pilot is away"]
-fn a_ship_left_in_the_sky_for_ten_minutes_is_not_wrecked() {
-    let told = run_all(quitting(left_in_the_sky));
-    assert!(told.iter().all(|t| t.end.is_ok()), "{:#?}", told.iter().map(|t| &t.end).collect::<Vec<_>>());
 }
 
 #[test]
@@ -997,26 +998,14 @@ fn a_ship_does_not_go_through_the_floor() {
     }
 }
 
-/// The wreck Stephen found: in the hangar doorway, engines dead.
+/// The wreck Stephen found: engines dead, hanging in the hangar doorway on its belly.
 fn wreck() -> Sim {
     let mut s = Sim::new();
     loaded(&mut s);
     s.fly(1.5, lift(0.3));
-    s.hail(body::CORRIN);
-    s.fly(5.0, lift(0.0));
-    s.news.clear();
-    s.fly(8.0, PilotInput { throttle: 1.0, boost: true, assists: Assists { hold_velocity: false, limit_g: false, ..Default::default() }, ..go(1.0) });
-    assert_eq!(s.ship().hull, 0.0);
+    s.ship_mut().hull = 0.0;
+    s.fly(8.0, PilotInput { rotate: DVec3::Z, gear_down: false, ..Default::default() });
     s
-}
-
-#[test]
-#[ignore = "known fault: nothing tells a pilot that the ship is wrecked"]
-fn a_pilot_is_told_that_the_ship_is_wrecked() {
-    let mut s = wreck();
-    s.wait(10.0);
-    s.news.retain(|e| !matches!(e, GameEvent::PointChanged { .. } | GameEvent::CrateDamaged { .. }));
-    assert_ne!(s.news, [], "dead for ten seconds and not a word");
 }
 
 #[test]

@@ -2,7 +2,7 @@
 
 Compares what the game draws (`.glb` models and the kit pieces a place puts out) with what stops people and ships (the boxes in `<place>.json` and `<ship>.json`), for every place and ship in `client/assets`. Needs Python and numpy.
 
-    python3 tools/check/solid/solid.py                 # everything, about 40 minutes
+    python3 tools/check/solid/solid.py                 # everything, about 80 minutes, less in parts
     python3 tools/check/solid/solid.py tern vantry     # two of them
     python3 tools/check/solid/solid.py tern --json finds.json --top 20
     python3 -m unittest discover tools/check/solid     # its own tests
