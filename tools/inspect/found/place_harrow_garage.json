@@ -1,0 +1,23 @@
+[
+{"check": "ends", "what": "pipe ends in the air", "part": "hw_skirt#1/rust", "at": [-28.2, -0.25, -18.0], "thick": 0.18, "long": 4.01, "points": [-0.0, -0.0, -1.0], "free": 3.0, "times": 7},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "pr_tool_cart_red#0/steel_clean", "at": [-22.98, 1.44, -17.17], "thick": 0.029, "long": 0.46, "points": [0.0, -0.0, 1.0], "free": 3.0, "times": 2},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "pr_tool_cart_teal#0/steel_clean", "at": [-16.38, 1.44, -17.17], "thick": 0.029, "long": 0.46, "points": [0.0, -0.0, 1.0], "free": 3.0, "times": 2},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:door_bays/steel_bright", "at": [-12.09, 1.45, -8.5], "thick": 0.036, "long": 0.4, "points": [0.0, -1.0, 0.0], "free": 0.95, "times": 4},
+{"check": "ends", "what": "pipe ends in the air", "part": "hw_wall_gear#0/gold_foil", "at": [-8.0, 2.39, -6.27], "thick": 0.028, "long": 2.54, "points": [1.0, 0.0, 0.0], "free": 3.0, "times": 2},
+{"check": "ends", "what": "pipe ends in the air", "part": "hw_wall_gear#0/gold_foil", "at": [-8.0, 2.53, -6.27], "thick": 0.028, "long": 2.41, "points": [1.0, 0.0, 0.0], "free": 3.0},
+{"check": "ends", "what": "pipe ends in the air", "part": "hw_wall_gear#0/gold_foil", "at": [-8.0, 2.6, -6.27], "thick": 0.028, "long": 2.34, "points": [1.0, 0.0, 0.0], "free": 3.0},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:door_stores/steel_bright", "at": [-9.5, 1.45, -10.09], "thick": 0.036, "long": 0.4, "points": [0.0, -1.0, 0.0], "free": 0.95, "times": 4},
+{"check": "ends", "what": "short arm, hose or strut has a bare end", "part": "hw_wall_pipes#0/red", "at": [-6.84, 1.48, -9.37], "thick": 0.032, "long": 0.64, "points": [0.16, -0.99, -0.0], "free": 0.99, "times": 2},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:door_front/steel_bright", "at": [-6.5, 1.45, -6.09], "thick": 0.036, "long": 0.4, "points": [0.0, -1.0, 0.0], "free": 0.95, "times": 4},
+{"check": "ends", "what": "short arm, hose or strut has a bare end", "part": "hw_wall_pipes#0/blue_grey", "at": [-5.27, 2.78, -9.45], "thick": 0.032, "long": 0.41, "points": [0.16, -0.99, -0.0], "free": 2.31, "times": 2},
+{"check": "ends", "what": "short arm, hose or strut has a bare end", "part": "hw_wall_pipes#0/yellow", "at": [-4.91, 1.0, -9.43], "thick": 0.032, "long": 0.44, "points": [0.16, -0.99, -0.0], "free": 0.5, "times": 2},
+{"check": "ends", "what": "pipe ends in the air", "part": "hp_stove#0/steel_dark", "at": [-0.9, 4.43, -13.9], "thick": 0.24, "long": 2.77, "points": [-0.0, 1.0, -0.0], "free": 0.17},
+{"check": "ends", "what": "rail or rod has a bare cut end", "part": "own:door_side/steel_bright", "at": [-0.09, 1.45, -11.5], "thick": 0.036, "long": 0.4, "points": [0.0, -1.0, 0.0], "free": 0.95, "times": 4},
+{"check": "ends", "what": "short arm, hose or strut has a bare end", "part": "hp_fuel_pump#0/red", "at": [11.36, 0.75, 2.5], "thick": 0.032, "long": 0.5, "points": [0.16, -0.99, -0.0], "free": 0.6, "times": 4},
+{"check": "loose", "what": "touches nothing", "part": "own:garage_gear/rubber", "at": [-15.9, 3.0, -17.57], "size": [1.1, 1.1, 0.36], "gap": 0.03, "nearest": "hw_post#8/yellow", "pieces": 2, "times": 2},
+{"check": "loose", "what": "touches nothing", "part": "hw_wall_door#2/steel_dark", "at": [-12.2, 1.75, -9.05], "size": [0.07, 0.24, 0.16], "gap": 0.02, "nearest": "hw_wall_door#2/concrete", "pieces": 2, "times": 4},
+{"check": "loose", "what": "touches nothing", "part": "hw_wall_door#1/steel_dark", "at": [-8.95, 1.75, -10.2], "size": [0.16, 0.24, 0.07], "gap": 0.02, "nearest": "hw_wall_door#1/concrete", "pieces": 2, "times": 4},
+{"check": "loose", "what": "touches nothing", "part": "hw_wall_pipes#0/white_panel", "at": [-6.1, 1.92, -9.52], "size": [0.86, 0.42, 0.09], "gap": 0.042, "nearest": "hw_wall_pipes#0/gold_foil", "pieces": 23},
+{"check": "loose", "what": "touches nothing", "part": "own:garage_trim/yellow", "at": [-2.55, 3.83, -5.79], "size": [0.24, 0.46, 0.02], "gap": 0.06, "nearest": "hw_wall_window#3/wall_panel_dark", "pieces": 1, "times": 3},
+{"check": "loose", "what": "touches nothing", "part": "own:garage_trim/yellow", "at": [-2.17, 3.83, -5.79], "size": [0.28, 0.45, 0.02], "gap": 0.06, "nearest": "hw_wall_window#3/wall_panel_dark", "pieces": 1}
+]
