@@ -5,10 +5,14 @@ extends RefCounted
 
 const GLASS_SHADER := preload("glass.gdshader")
 const GLASS := ["glass", "glassclear", "glasscopper"]
+const GRAIN := preload("grain_col.png")
+const GRAIN_NORMAL := preload("grain_nrm.png")
+const GRAIN_SIZE := 1.2                       # metres one tile covers
 ## The inside is drawn at least this near. By this distance glass has gone solid, so nobody sees through an empty hull.
 const INSIDE_NEAR := 60.0
 
 static var _cache: Dictionary[String, ShipFiles] = {}
+static var _grained: Array[BaseMaterial3D] = []
 
 ## Outside, most detailed first.
 var outside: Array[PackedScene] = []
@@ -60,6 +64,26 @@ static func _scene(path: String, level: int) -> PackedScene:
 	return scene
 
 
+## Fine scuffs over the painted picture, which is only about a centimetre a dot. Laid on from the three sides.
+## Follows the detail setting: off at Low and Medium.
+static func _grain(m: BaseMaterial3D) -> void:
+	m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+	m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+	m.detail_albedo = GRAIN
+	m.detail_normal = GRAIN_NORMAL
+	m.uv2_triplanar = true
+	m.uv2_scale = Vector3.ONE / GRAIN_SIZE
+	_grained.append(m)
+	_set_grain()
+	if not Quality.shared().changed.is_connected(_set_grain):
+		Quality.shared().changed.connect(_set_grain)
+
+
+static func _set_grain() -> void:
+	for m in _grained:
+		m.detail_enabled = Quality.level("detail") >= 2
+
+
 static func _shared(m: BaseMaterial3D, level: int) -> Material:
 	if PrintPaper.is_print(m.resource_name):
 		var paper := PrintPaper.material(m.resource_name)
@@ -67,6 +91,8 @@ static func _shared(m: BaseMaterial3D, level: int) -> Material:
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if level > 0 or m.resource_name == "paint":
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED    # behind a gap or a far open door is dark hull, not sky
+	if m.resource_name == "paint" and level == 0:
+		_grain(m)
 	if m.resource_name not in GLASS:
 		return m
 	if level > 0:
