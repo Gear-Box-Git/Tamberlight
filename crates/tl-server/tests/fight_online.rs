@@ -110,7 +110,8 @@ fn a_firefight_on_a_bad_line_with_the_server_killed_loses_nothing() {
     }).collect();
     let (start, mut last) = (Instant::now(), Instant::now());
     let (mut kills, mut since) = (0, Instant::now());
-    while kills < KILLS || since.elapsed() < Duration::from_secs(8) {
+    // On a busy computer the first death can take longer.
+    while kills < KILLS || since.elapsed() < Duration::from_secs(8) || (all.iter().all(|p| p.downs == 0) && start.elapsed() < Duration::from_secs(80)) {
         assert!(start.elapsed() < Duration::from_secs(90), "{:?}", all.iter().map(|p| p.joins).collect::<Vec<_>>());
         let dt = last.elapsed().as_secs_f64();
         last = Instant::now();

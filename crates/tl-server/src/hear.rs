@@ -46,7 +46,7 @@ pub const NEAREST: usize = 8;
 /// and how many of the rest, about.
 const REST: usize = 2;
 
-/// One tick's shots from guns in the hand.
+/// One tick's shots from guns in the hand, or other small news about people.
 pub struct Gunfire {
     shots: Vec<(EntityId, DVec3, Vec<DVec3>)>,
     tick: usize,
