@@ -107,29 +107,58 @@ impl SnapPacket {
     }
 }
 
+/// One thing's state as it goes on the wire. The same bytes do for everyone who sees it, so a
+/// server makes it once.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PackedEntity(Vec<u8>);
+
+impl PackedEntity {
+    pub fn new(e: &EntityState) -> Self {
+        Self(encode(&Packed::new(e)))
+    }
+}
+
+/// Datagrams and bytes a snapshot takes on the wire, for measuring.
+pub fn packed_size(head: &Snapshot, entities: &[&PackedEntity], own: Option<&[u8]>, room: usize) -> (usize, usize) {
+    let packets = pack(head, entities, own, 0, room).0;
+    (packets.len(), packets.iter().map(Vec::len).sum())
+}
+
 /// Splits a snapshot into datagrams of at most `room` bytes. Each stands alone, so losing one
 /// loses only the things in it. Returns the exact state too if it needs the stream instead.
-pub(crate) fn pack(snap: &Snapshot, own: Option<&[u8]>, margin: i32, room: usize) -> (Vec<Vec<u8>>, bool) {
+/// `head.entities` is not looked at.
+pub(crate) fn pack(head: &Snapshot, entities: &[&PackedEntity], own: Option<&[u8]>, margin: i32, room: usize) -> (Vec<Vec<u8>>, bool) {
     // Tick, acked and margin as the longest varints, option tags, ShipOwn, PersonOwn and the list length.
     const HEAD: usize = 10 + 10 + 5 + 3 + 20 + 34 + 3;
     let own_fits = own.is_none_or(|o| HEAD + 3 + o.len() <= room);
     let own = own.filter(|_| own_fits);
-    let packet = |own_ship, own_person, own, entities| SnapPacket { tick: snap.tick, acked_input: snap.acked_input, margin, own_ship, own_person, own, entities };
+    // An empty list is a single zero at the end, so a full one can be put in its place.
+    let start = |own_ship, own_person, own| {
+        let mut bytes = encode(&SnapPacket { tick: head.tick, acked_input: head.acked_input, margin, own_ship, own_person, own, entities: vec![] });
+        bytes.pop();
+        bytes
+    };
     let mut out = vec![];
-    let mut current = packet(snap.own_ship, snap.own_person, own.map(<[u8]>::to_vec), vec![]);
-    let mut size = HEAD + own.map_or(0, |o| o.len() + 3);
-    for e in &snap.entities {
-        let e = Packed::new(e);
-        let len = encode(&e).len();
-        if size + len > room && (!current.entities.is_empty() || current.own.is_some()) {
-            out.push(encode(&std::mem::replace(&mut current, packet(None, None, None, vec![]))));
-            size = HEAD;
+    let mut rest = entities;
+    loop {
+        let first = out.is_empty();
+        let mut bytes = if first { start(head.own_ship, head.own_person, own.map(<[u8]>::to_vec)) } else { start(None, None, None) };
+        let mut size = HEAD + own.filter(|_| first).map_or(0, |o| o.len() + 3);
+        let fits = rest.iter().take_while(|e| {
+            size += e.0.len();
+            size <= room
+        });
+        // Something too big for any packet still goes, alone.
+        let least = usize::from(!(first && own.is_some()));
+        let (now, later) = rest.split_at(fits.count().max(least).min(rest.len()));
+        bytes.extend(encode(&now.len()));
+        now.iter().for_each(|e| bytes.extend(&e.0));
+        out.push(bytes);
+        rest = later;
+        if rest.is_empty() {
+            return (out, !own_fits);
         }
-        size += len;
-        current.entities.push(e);
     }
-    out.push(encode(&current));
-    (out, !own_fits)
 }
 
 /// An entity in about 50 bytes instead of 170. Positions to the millimetre anywhere in the
@@ -293,9 +322,11 @@ mod tests {
     #[test]
     fn every_packet_fits_and_nothing_is_missed() {
         let snap = Snapshot { tick: Tick(u64::MAX), acked_input: Tick(u64::MAX), own_ship: Some(ShipOwn::default()), own_person: None, entities: (0..100).map(entity).collect() };
+        let packed: Vec<_> = snap.entities.iter().map(PackedEntity::new).collect();
+        let refs: Vec<_> = packed.iter().collect();
         for own in [0usize, 300, 1000, 5000] {
             let state = vec![7u8; own];
-            let (packets, by_stream) = pack(&snap, Some(&state), i32::MIN, 1150);
+            let (packets, by_stream) = pack(&snap, &refs, Some(&state), i32::MIN, 1150);
             assert_eq!(by_stream, own == 5000);
             let mut ids = vec![];
             for (n, p) in packets.iter().enumerate() {

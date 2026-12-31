@@ -48,9 +48,11 @@ const OUT: f64 = 0.4;
 
 /// Moves a person on by one tick. They change frame as they walk in and out of ships.
 pub fn step_person(s: &mut FootState, input: &FootInput, around: &Around) {
-    if s.stance != Stance::Seated {
-        around.settle_frame(s);
+    if s.stance == Stance::Seated {
+        // Only the head moves, so nothing round them matters.
+        return tl_foot::step(s, input, &TestWorld::new(Gravity::Uniform(WEIGHT)), TICK_DT);
     }
+    around.settle_frame(s);
     let Some(space) = around.near(s) else { return };
     tl_foot::step(s, input, &space, TICK_DT);
 }

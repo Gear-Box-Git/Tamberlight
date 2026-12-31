@@ -5,6 +5,7 @@ use crate::works::Works;
 use crate::{ground, weather, Env, Environment};
 use glam::{DMat3, DQuat, DVec3};
 use std::f64::consts::TAU;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tl_core::{FrameId, Pose, Tick, Velocity, TICK_DT};
 
 /// Ids from `data/world/system.ron`.
@@ -33,12 +34,33 @@ struct Seat {
 }
 
 pub struct World {
+    /// Tells this world from any other in [`remembered`].
+    key: u64,
     data: SystemData,
     seats: Vec<Seat>,
     /// Ground reshaped for sites. Empty in the shipped world.
     works: Vec<Works>,
     /// Empty unless someone calls `open_caves`.
     pub(crate) caves: std::sync::OnceLock<crate::cave::Caves>,
+}
+
+/// Everything in a tick asks where the same few bodies are, thousands of times over, so each
+/// thread keeps the latest answers. Each has one place it can be, and new ones replace old.
+const SLOTS: usize = 128;
+type Slots<T> = std::cell::RefCell<Vec<Option<((u64, u16, u64), T)>>>;
+
+fn remembered<T: Copy>(slots: &'static std::thread::LocalKey<Slots<T>>, key: (u64, u16, u64), work: impl FnOnce() -> T) -> T {
+    let slot = (key.2.wrapping_mul(37) as usize).wrapping_add(key.1 as usize) % SLOTS;
+    // Not held while working, since a velocity asks for poses.
+    if let Some(found) = slots.with_borrow(|s| s.get(slot).copied().flatten()).filter(|(k, _)| *k == key) {
+        return found.1;
+    }
+    let answer = work();
+    slots.with_borrow_mut(|s| {
+        s.resize(SLOTS, None);
+        s[slot] = Some((key, answer));
+    });
+    answer
 }
 
 fn v((x, y, z): (f64, f64, f64)) -> DVec3 {
@@ -115,7 +137,8 @@ impl World {
                 return Err(format!("storm on unknown body {}", s.body));
             }
         }
-        Ok(Self { data, seats, works, caves: Default::default() })
+        static WORLDS: AtomicU64 = AtomicU64::new(1);
+        Ok(Self { key: WORLDS.fetch_add(1, Ordering::Relaxed), data, seats, works, caves: Default::default() })
     }
 
     pub fn bodies(&self) -> &[Body] {
@@ -170,6 +193,11 @@ impl World {
 
     /// Velocity of a body's origin and its turning, in system axes.
     pub fn body_velocity(&self, id: u16, tick: Tick) -> Velocity {
+        thread_local!(static SPEEDS: Slots<Velocity> = const { Slots::new(Vec::new()) });
+        remembered(&SPEEDS, (self.key, id, tick.0), || self.find_velocity(id, tick))
+    }
+
+    fn find_velocity(&self, id: u16, tick: Tick) -> Velocity {
         let mut total = Velocity::default();
         let mut next = self.seats.get(id as usize).map(|s| (id, s));
         let origin = self.body_pose(id, tick).pos;
@@ -328,7 +356,25 @@ impl Environment for World {
     }
 
     fn body_pose(&self, body: u16, tick: Tick) -> Pose {
+        thread_local!(static POSES: Slots<Pose> = const { Slots::new(Vec::new()) });
         // Whole ticks per turn when the day divides evenly, so the angle never drifts.
-        self.body_pose_at(body, tick.0 as f64 * TICK_DT)
+        remembered(&POSES, (self.key, body, tick.0), || self.body_pose_at(body, tick.0 as f64 * TICK_DT))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remembered_places_are_the_right_ones() {
+        let (a, b) = (World::tamber(), World::with_sites());
+        // Many more moments and bodies than there is room to remember, in a jumbled order.
+        for i in 0..20_000u64 {
+            let (world, tick) = (if i % 3 == 0 { &a } else { &b }, Tick(i.wrapping_mul(7919) % 400));
+            let id = (i % world.bodies().len() as u64) as u16;
+            assert_eq!(world.body_pose(id, tick), world.body_pose_at(id, tick.0 as f64 * TICK_DT));
+            assert_eq!(world.body_velocity(id, tick), world.find_velocity(id, tick));
+        }
     }
 }
