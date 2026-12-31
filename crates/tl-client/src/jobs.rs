@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
 use tl_core::msg::{GameEvent, JobCard};
-use tl_jobs::{Content, JobDef, Work};
+use tl_jobs::{Content, Goal, JobDef, Work};
 
 #[derive(Default)]
 pub struct Jobs {
@@ -94,6 +94,7 @@ impl Jobs {
             "can_take": true,
             "why_not": "",
             "by_player": false,
+            "guide": d.once,
             "off_record": d.illegal,
             "about": d.summary,
             "route": [{ "name": self.site(&d.from) }, { "name": self.site(&d.to) }],
@@ -112,6 +113,7 @@ impl Jobs {
             "progress": stage as f64 / d.steps.len().max(1) as f64,
             "stage": d.steps.get(stage).map_or("", |s| s.title.as_str()),
             "hint": d.steps.get(stage).map_or("", |s| s.hint.as_str()),
+            "goal": d.steps.get(stage).map_or("", |s| goal(&s.goal)),
             "steps": steps,
         })
     }
@@ -140,6 +142,22 @@ impl Jobs {
             t.push(["If every crate is ruined".into(), format!("Lose {}%", d.damage_loses)]);
         }
         json!(t)
+    }
+}
+
+/// What the step wants, in one word, for the marker that leads there.
+fn goal(g: &Goal) -> &'static str {
+    match g {
+        Goal::Enter(_) => "Enter",
+        Goal::Load => "Load",
+        Goal::Sit => "Sit",
+        Goal::Clearance(_) => "Clearance",
+        Goal::Leave(_) => "Leave",
+        Goal::Burn => "Burn",
+        Goal::Air(_) => "Air",
+        Goal::Land(_) => "Land",
+        Goal::Deliver => "Deliver",
+        Goal::Do(..) => "Do",
     }
 }
 
@@ -211,6 +229,7 @@ mod tests {
         assert_eq!(v["offers"][0]["terms"][0], json!(["Posted by", "Vantry Clinic"]));
         assert_eq!(v["objective"]["steps"][0]["text"], "Load the medicine");
         assert_eq!(v["jobs"][0]["steps"][0]["done"], true);
+        assert_eq!((&v["offers"][0]["guide"], &v["jobs"][0]["goal"]), (&json!(true), &json!("Load")));
 
         jobs.hear(&GameEvent::JobChanged { job: 2, stage: 9, done: true });
         jobs.show(&mut v);
