@@ -23,7 +23,7 @@ const KEY_MARKET: &str = "state";
 /// The market moves on this often, in minutes. One market minute is one real one.
 const MARKET_STEP: i64 = 10;
 /// Trade tax while an area is calm, in hundredths of a percent. The law sets it once it is switched on.
-const CALM_TAX: i64 = 200;
+pub(crate) const CALM_TAX: i64 = 200;
 /// People this near can trade face to face, metres.
 const TALK: f64 = 4.0;
 /// Walking this far off ends it.
@@ -412,14 +412,14 @@ impl Deals {
         Ok(())
     }
 
-    /// A trading job counts what is bought where it starts and what is sold where it ends. Otherwise
+    /// A trading or mining job counts what is bought where it starts and what is sold where it ends. Otherwise
     /// the bonus could be had without flying anywhere. If the server stops between a sale and this, the
     /// sale stands but that crate is not counted.
     #[allow(clippy::too_many_arguments)]
     fn traded<S: Storage>(&self, jobs: &mut Jobs<S>, port: &Port, ctx: Ctx, who: AccountId, verb: Verb, good: &str, kg: i64) -> Result<(), JobError> {
         let on: Vec<u64> = jobs
             .jobs_of(who)
-            .filter(|j| jobs.content().def(&j.def).is_some_and(|d| d.work == Work::Trading))
+            .filter(|j| jobs.content().def(&j.def).is_some_and(|d| matches!(d.work, Work::Trading | Work::Mining)))
             .filter(|j| station_of(jobs, if verb == Verb::Buy { &j.from } else { &j.to }) == Some(port.station))
             .map(|j| j.id)
             .collect();

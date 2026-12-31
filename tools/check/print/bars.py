@@ -92,9 +92,14 @@ def plates(path):
             lab = loose(p, tris)
             order = np.argsort(lab, kind="stable")
             for run in np.split(order, np.flatnonzero(np.diff(lab[order])) + 1):
-                if not 1 < len(run) <= 60:
+                if len(run) < 2:
                     continue
                 ids = np.unique(tris[run])
+                if len(run) > 60:
+                    size = np.ptp(p[ids], axis=0)
+                    if size.max() < 0.08 and size.min() < THIN:      # a letter with many corners, such as an S
+                        yield dict(node=node["name"], letter=(p[ids].min(0) + p[ids].max(0)) / 2)
+                    continue
                 q = p[ids]
                 lo, hi = q.min(0), q.max(0)
                 if (hi - lo).max() > 1.6 or (hi - lo).max() < 0.008:
@@ -115,6 +120,8 @@ def plates(path):
                 if s[2] > THIN or s[0] * s[1] <= 0:
                     continue
                 if area.sum() < 1.7 * s[0] * s[1] * (1 if s[2] < 1e-5 else 2) * 0.55:   # a letter or a ring, not a plate
+                    if max(s[:2]) < 0.08:
+                        yield dict(node=node["name"], letter=(lo + hi) / 2)
                     continue
                 if s[1] > s[0]:
                     u, w, s = w, u, [s[1], s[0], s[2]]
@@ -151,7 +158,19 @@ def groups(items, joins):
 def finds(path):
     cells = defaultdict(list)
     bars, sheets = [], []
+    letters = defaultdict(list)
+    found = []
     for q in plates(path):
+        if "letter" in q:
+            letters[q["node"]].append(q["letter"])
+        else:
+            found.append(q)
+    for q in found:
+        if q["node"] in letters:                    # a card with raised letters on it is written, not blank
+            d = np.array(letters[q["node"]]) - q["mid"]
+            on = (np.abs(d @ q["u"]) < q["s"][0] / 2) & (np.abs(d @ q["w"]) < q["s"][1] / 2) & (np.abs(d @ q["n"]) < 0.004)
+            if on.any():
+                continue
         if q["mat"].startswith(("light", "lamp", "glass", "screen")):
             continue
         long, short, _ = q["s"]

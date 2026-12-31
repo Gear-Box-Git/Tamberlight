@@ -185,7 +185,7 @@ impl Player {
                     if let Some(c) = &mut self.clock {
                         c.feedback(snap.tick, margin);
                     }
-                    let Some(Own::Ship { id, state }) = own.and_then(|o| Own::from_bytes(&o)) else { continue };
+                    let Some(Own::Ship { id, state, wick: None }) = own.and_then(|o| Own::from_bytes(&o)) else { continue };
                     let Some((_, me)) = self.ship.as_mut().filter(|(old, _)| *old == id) else {
                         self.ship = Some((id, Predictor::new(*state)));
                         continue;
@@ -402,6 +402,53 @@ fn single_player_and_online_worlds_never_open_as_each_other() {
 }
 
 #[test]
+fn a_test_world_never_opens_as_any_other_and_no_other_as_one() {
+    let (test, alone, online) = (Folder::new(), Folder::new(), Folder::new());
+    Program::start_with(&test.0, 0, &["--test"]).close();
+    Program::start_with(&alone.0, 0, &["--solo"]).close();
+    Program::start(&online.0, 0).close();
+    assert!(refusal(&test.0, &[]).contains("test world"));
+    assert!(refusal(&test.0, &["--solo"]).contains("test world"));
+    assert!(refusal(&alone.0, &["--test"]).contains("single-player world"));
+    assert!(refusal(&online.0, &["--test"]).contains("online world"));
+    Program::start_with(&test.0, 0, &["--test"]).close();
+    Program::start_with(&alone.0, 0, &["--solo"]).close();
+    Program::start(&online.0, 0).close();
+}
+
+#[test]
+fn after_time_jumps_the_same_client_is_let_in_again_at_the_new_time() {
+    use tl_core::test::{Hour, TestAsk};
+    let folder = Folder::new();
+    let server = Program::start_with(&folder.0, 0, &["--test"]);
+    let mut me = Client::connect(ConnectOptions::new(server.addr.to_string(), "Sam", Identity::generate().unwrap())).unwrap();
+    let mut wait_for = |found: &dyn Fn(&ClientEvent) -> bool, asked: Option<Action>| {
+        if let Some(a) = asked {
+            me.request(a).unwrap();
+        }
+        let end = Instant::now() + Duration::from_secs(20);
+        loop {
+            match me.poll() {
+                Some(ClientEvent::Ended(why)) => panic!("{why:?}"),
+                Some(e) if found(&e) => return e,
+                Some(_) => {}
+                None => std::thread::sleep(Duration::from_millis(5)),
+            }
+            assert!(Instant::now() < end, "nothing came");
+        }
+    };
+    let welcome = |e: &ClientEvent| matches!(e, ClientEvent::Message(ToClient::Welcome { .. }));
+    let ClientEvent::Message(ToClient::Welcome { you, tick, previews }) = wait_for(&welcome, None) else { unreachable!() };
+    assert!(previews.contains(&"test".to_string()));
+    wait_for(&|e| matches!(e, ClientEvent::Message(ToClient::Reply { result: Ok(()), .. })), Some(Action::Test(TestAsk::Go { to: "vantry/arrive_1".into(), ship: false })));
+    let ClientEvent::Message(ToClient::Welcome { you: again, tick: later, .. }) = wait_for(&welcome, Some(Action::Test(TestAsk::Hour(Hour::Night)))) else { unreachable!() };
+    assert_eq!(you, again, "still the same body");
+    assert!(later.0 > tick.0 + 1_000, "{tick:?} {later:?}");
+    drop(me);
+    server.close();
+}
+
+#[test]
 fn a_single_player_world_lets_in_one_player_from_this_computer() {
     let folder = Folder::new();
     // Even when asked for more.
@@ -423,4 +470,87 @@ fn a_single_player_world_lets_in_one_player_from_this_computer() {
     assert_eq!(settle(&mut join("Ari")), Err(EndReason::Refused(RefuseReason::Full)));
     drop(first);
     server.close();
+}
+
+/// The Wick drive with the real program on a bad line: plotted, warmed, crossed, and foreseen by the
+/// client all the way.
+#[test]
+fn a_ship_crosses_to_another_moon() {
+    use tl_sim::wick::{step_fitted, wicks_agree, Fitted};
+    let (folder, id) = (Folder::new(), Identity::generate().unwrap());
+    launch(&folder.0, &[&id]);
+    {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let store = tl_store::SqliteStore::open(folder.0.join("world.tlsave")).unwrap();
+        let ships = [("tern".to_string(), ShipSpec::tern())].into();
+        let mut game = tl_server::game::Game::open(store, tl_jobs::Content::load(&data).unwrap(), ships, 1_000).unwrap();
+        let item = game.jobs().player(id.account()).unwrap().first_ship;
+        game.ship_mut(item).unwrap().pose.pos = glam::DVec3::Z * 12_000.0;
+        game.save();
+    }
+    let server = Program::start_with(&folder.0, 0, &["--preview", "wick"]);
+    let link = BadLink::start(server.addr, Quality::new(150, 15, 3.0)).unwrap();
+    let mut client = Client::connect(ConnectOptions::new(link.addr().to_string(), "Ann", id)).unwrap();
+    let (world, spec, doors) = (World::tamber(), ShipSpec::tern(), AllDoors::default());
+    let go = PilotInput { mode: tl_core::ship::FlightMode::Travel, throttle: 1.0, ..Default::default() };
+    type Craft = (ShipState, Fitted);
+    let step = |s: &mut Craft, t: &Tick| {
+        step_fitted(&mut s.0, &mut s.1, &go, &spec, &world, &doors, *t);
+    };
+    let (mut clock, mut me): (Option<InputClock>, Option<Predictor<Craft, Tick>>) = (None, None);
+    let (mut crossed, mut plotted, mut late) = (0, false, 0);
+    let (mut worst, mut far) = (0.0f64, 0.0f64);
+    let start = Instant::now();
+    let mut last = start;
+    let mut from = None;
+    while crossed == 0 || late < 60 {
+        assert!(start.elapsed().as_secs() < 150, "crossed {crossed}, plotted {plotted}, {:?}", me.map(|m| m.state().1));
+        while let Some(e) = client.poll() {
+            match e {
+                ClientEvent::Connected { tick, rtt, .. } => clock = Some(InputClock::new(tick, rtt.as_secs_f64())),
+                ClientEvent::Message(ToClient::Event(GameEvent::Wick { news: WickNews::Crossed, .. })) => crossed += 1,
+                ClientEvent::Message(ToClient::Reply { result, .. }) => assert_eq!(result, Ok(())),
+                ClientEvent::Snapshot { snap, own, margin } => {
+                    clock.as_mut().unwrap().feedback(snap.tick, margin);
+                    let Some(Own::Ship { state, wick: Some(w), .. }) = own.and_then(|o| Own::from_bytes(&o)) else { continue };
+                    late += (crossed > 0) as u32;
+                    let truth = (*state, *w);
+                    let Some(p) = &mut me else {
+                        from = Some(world.body_pose_at(tl_world::body::CORRIN, 0.0).pos);
+                        me = Some(Predictor::new(truth));
+                        continue;
+                    };
+                    if !plotted {
+                        client.request(Action::PlotWick { to: Some(tl_world::body::ORU) });
+                        plotted = true;
+                    }
+                    let before = p.state().clone();
+                    let warm = |c: &Craft| c.1.wick.crossing.is_some_and(|c| c.warmed > 0.1) || c.1.wick.dark > 0.0;
+                    p.correct(snap.tick, truth, |a, b| ships_agree(&a.0, &b.0) && wicks_agree(&a.1, &b.1), |s, t| step(s, t));
+                    let after = p.state();
+                    if warm(&before) && warm(after) && before.0.pose.frame == after.0.pose.frame {
+                        worst = worst.max(before.0.pose.pos.distance(after.0.pose.pos));
+                    }
+                    if after.0.pose.frame == tl_core::FrameId::System {
+                        far = far.max(after.0.pose.pos.distance(from.unwrap()));
+                    }
+                }
+                ClientEvent::Lost | ClientEvent::Ended(_) => panic!("lost the line"),
+                ClientEvent::Message(_) => {}
+            }
+        }
+        let dt = last.elapsed().as_secs_f64();
+        last = Instant::now();
+        for t in clock.iter_mut().flat_map(|c| c.advance(dt).collect::<Vec<_>>()) {
+            client.send_input(InputFrame { tick: t, control: Control::Pilot(go) });
+            if let Some(p) = &mut me {
+                p.predict(t, t, |s, t| step(s, t));
+            }
+        }
+        std::thread::sleep(Duration::from_millis(8));
+    }
+    println!("crossed after {:.0} s, worst correction {worst:.3} m", start.elapsed().as_secs_f64());
+    assert_eq!(crossed, 1);
+    assert!(far > 1.0e7, "only {far} m away");
+    assert!(worst < 1.0, "put right by {worst} m");
 }

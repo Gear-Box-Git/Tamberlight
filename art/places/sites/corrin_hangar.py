@@ -15,6 +15,7 @@ from ..kit.screens import page
 from ..kits.hangar import KIT as HANGAR
 from ..kits import props as pp
 from ..kits.station import KIT as STATION
+from . import corrin_print
 
 X, Z = 22.5, 32.5          # half width, half length
 SP, EP, H = 3.25, 3.0, 3.2  # side panel width, end panel width, panel height
@@ -22,7 +23,7 @@ DOOR_W, DOOR_H = 16.5, 12.0  # a Tern is 23 wide and, gear down, 9.6 tall
 FX0, FX1, FZ0, FZ1, FH = 22.95, 30.6, 13.3, 27.3, 2.95   # the flat
 LX0, LX1, LZ0, LZ1 = 22.95, 28.9, 0.3, 6.2               # lift shaft
 GY = 4.0                                                  # gallery height
-OPEN = [((-DOOR_W - 0.8, -0.05, -34.9), (DOOR_W + 0.8, DOOR_H + 0.8, -32.9))]  # the main door's glass leaves pass one another: you may see out past them
+WAYS_OUT = [((-DOOR_W - 0.8, -0.05, -34.9), (DOOR_W + 0.8, DOOR_H + 0.8, -32.9))]  # the main door's glass leaves pass one another: you may see out past them
 
 
 def holed(m, w, h, x0, x1, y0, y1, mat, t=0.45, trim="yellow"):
@@ -503,7 +504,7 @@ def flat(p):
         for y in (0.64, 0.76):
             m.rod("steel_clean", (FX0 + 0.43, y, 17.2 + s * 0.06), (FX0 + 0.455, y, 17.2 + s * 0.06), 0.005)
     pp.mug(m, (FX0 + 0.3, 0.905, 17.75), 30, "#4F7566")
-    pp.clipboard(m, (FX0 + 0.26, 0.905, 16.72), 96, "DELIVERIES")
+    pp.clipboard(m, (FX0 + 0.26, 0.905, 16.72), 96, "deliveries")
     m.lathe("enamel", [(0, 0), (0.045, 0), (0.07, 0.02), (0.072, 0.024), (0.045, 0.008), (0, 0.008)], (FX0 + 0.24, 0.905, 17.35), seg=26, color="#2F5A5C", crease=60)
     m.rod("steel_clean", (FX0 + 0.21, 0.915, 17.33), (FX0 + 0.27, 0.925, 17.38), 0.003, caps=True)  # keys in a dish
     p.collide((0.42, 0.92, 1.6), (FX0 + 0.26, 0.46, 17.2))
@@ -676,6 +677,7 @@ def build():
     lift(p)
     flat(p)
     dressing(p, g)
+    corrin_print.hang(p)
     hull(p, g)
     standin(p)
     lights(p)

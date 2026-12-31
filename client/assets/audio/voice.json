@@ -1,4 +1,94 @@
 {
+ "voice/fd_air": {
+  "bus": "Speech",
+  "files": [
+   "voice/fd_air.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 5.613
+ },
+ "voice/fd_burn": {
+  "bus": "Speech",
+  "files": [
+   "voice/fd_burn.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 7.388
+ },
+ "voice/fd_deliver": {
+  "bus": "Speech",
+  "files": [
+   "voice/fd_deliver.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 6.967
+ },
+ "voice/fd_hangar": {
+  "bus": "Speech",
+  "files": [
+   "voice/fd_hangar.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 7.262
+ },
+ "voice/fd_land": {
+  "bus": "Speech",
+  "files": [
+   "voice/fd_land.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 4.951
+ },
+ "voice/fd_leave": {
+  "bus": "Speech",
+  "files": [
+   "voice/fd_leave.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 6.242
+ },
+ "voice/fd_load": {
+  "bus": "Speech",
+  "files": [
+   "voice/fd_load.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 8.301
+ },
+ "voice/fd_sit": {
+  "bus": "Speech",
+  "files": [
+   "voice/fd_sit.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 3.844
+ },
+ "voice/fd_tower": {
+  "bus": "Speech",
+  "files": [
+   "voice/fd_tower.ogg"
+  ],
+  "gain": 0.0,
+  "loop": false,
+  "radius": 0.0,
+  "seconds": 4.419
+ },
  "voice/tower_corrin_cleared_0": {
   "bus": "Speech",
   "files": [

@@ -230,6 +230,11 @@ impl Systems {
         }
     }
 
+    /// A copy safe to show to the crew: it does not give away what chance will do next.
+    pub fn without_dice(&self) -> Self {
+        Self { seed: 0, ..self.clone() }
+    }
+
     pub fn part(&self, kind: PartKind) -> &PartState {
         &self.parts[kind as usize]
     }

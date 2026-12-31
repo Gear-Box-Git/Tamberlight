@@ -21,6 +21,13 @@ static func map(root: Node) -> void:
 	_screen(root, UiMapScreen.new())
 
 
+static func map_wick(root: Node) -> void:
+	var m := UiMapScreen.new()
+	_screen(root, m)
+	m.state.take({"wick": {"glass": 92.0, "warm_s": 60.0, "to": "", "trouble": ""}, "route": "",
+		"places": {"oru": {"trip_min": 3.7, "fuel": 0.11, "wick": {"cost": 28.0, "trouble": ""}}}})
+
+
 static func jobs(root: Node) -> void:
 	var j := UiJobsScreen.new()
 	j.chosen = 11

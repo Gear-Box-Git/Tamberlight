@@ -59,4 +59,8 @@ Walls err towards showing: someone is hidden only if no step, jump or lean by ei
 
 Each server has its own save. `Game::pack` and `Game::unpack` (`travel.rs`) take a group out of one and put it into another, with their credits, ships, cargo, jobs and places. `tl_ledger::parcel` makes sure that a crash on either side at any point loses and doubles nothing. Players can only go while their ships stand on the ground, and those who are on a job together or have a deal between them go together.
 
-Still missing: a program in front that knows which server each player is on, sends them there and carries the parcels. So no player meets any of this yet. A module that saves its own records about a player, such as crafting or bases, must also add them to `Game::pack` before it is used with several servers.
+`Cluster` (`cluster.rs`) runs several shards in one program, each on its own thread and all on the same tick. It asks `tl-match` where to put whoever joins, moves them and theirs there, brings a group together for its leader, and finishes any move that a stop cut short.
+
+Still missing: `Host` does not use `Cluster` yet, and there is no button for the leader, so no player meets any of this. One program can only fill one machine; shards on several machines would need the client to be sent from one address to another.
+
+A module that saves its own records about a player, such as crafting, bases or the price books of `--preview trade`, must also add them to `Game::pack`. Until then `Game::may_leave` refuses to move anyone while trade is on.

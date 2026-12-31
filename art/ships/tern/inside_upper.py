@@ -459,7 +459,7 @@ def galley(k):
     k.put(I.books(8, 5), -2.32, 19.45, 1.09, 90)
     k.put(I.toolbox(GREEN), -2.32, 20.95, 1.09, 90)
     k.put(I.plant(.06, 6), -2.32, 18.45, 1.09)
-    k.put(borrow.prop("carton", (.3, .2, .22), "#B89468", "RICE", step=24, code=False), -2.33, 19.93, 1.09, 85)
+    k.put(borrow.prop("carton", (.3, .2, .22), "#B89468", "RICE", step=24), -2.33, 19.93, 1.09, 85)
     # cross walls
     k.wall_panels(18.2, True, PASS+[(INB+.2, .6), (.6, 1.6)], [(.35, 1.0), (1.0, 1.7), (1.7, 2.4)])
     k.wall_panels(21.2, False, PASS+[(INB+.2, .6), (.6, 1.6)], [(.35, 1.0), (1.0, 1.7), (1.7, 2.4)])
@@ -625,7 +625,7 @@ def lobby(k):
         k.put(label(.18, .06, text=f"Store {i+1}"), 1.425, q+.317, 1.6, -90)
     k.b(1.42, 2.3, 29.96, 31.29, 2.0, 2.03, WORKTOP, .006)
     k.put(I.toolbox(ORANGE), 1.75, 30.2, 2.03, -90)
-    k.put(borrow.prop("carton", (.42, .24, .36), "#A8845A", "FILTERS", 1, step=24, code=False), 1.72, 30.62, 2.03, -86)
+    k.put(borrow.prop("carton", (.42, .24, .36), "#A8845A", "FILTERS", 1, step=24), 1.72, 30.62, 2.03, -86)
     k.put(borrow.prop("tote", (.34, .18, .30), "#2F5A5C", "HOSES", step=24), 1.7, 31.03, 2.03, -92)
     k.fit(-1, 1.32, 30.52, 31.28, Z, 2.1, GREY)
     k.frontx(30.52, -2.2, -1.75, 1.0, 2.05, mat=PANEL, handle="right", vent=True)

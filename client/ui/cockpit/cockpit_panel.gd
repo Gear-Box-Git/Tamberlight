@@ -100,6 +100,9 @@ func _course() -> void:
 		if land.get("height") != null:
 			_right("%s m up" % UiWords.number(land["height"]), Vector2(616, 450), 40, UiStyle.TEXT)
 		return
+	if state.wick.get("to", "") != "" or float(state.wick.get("dark_s", 0.0)) > 0.0:
+		_crossing(state.wick)
+		return
 	if burn.is_empty() or burn.get("to", "") == "":
 		_head("Course")
 		_mid("No course set", Vector2(320, 240), 36, UiStyle.SECONDARY)
@@ -126,6 +129,33 @@ func _course() -> void:
 		_text(UiWords.distance(burn["distance"]), Vector2(24, 450), 40, UiStyle.TEXT)
 	if burn.get("left_s") != null:
 		_right(UiWords.time_left(burn["left_s"]), Vector2(616, 450), 40, UiStyle.TEXT)
+
+
+## The ship's lamps go out from tail to nose while the wick warms, so these do too.
+func _crossing(w: Dictionary) -> void:
+	if float(w.get("dark_s", 0.0)) > 0.0:
+		_mid("Engines back in %s" % UiWords.time_left(w["dark_s"]), Vector2(320, 250), 36, UiStyle.SECONDARY)
+		return
+	var st: String = w.get("state", "align")
+	var warmed := float(w.get("warmed", 0.0))
+	_head("Crossing to %s" % w["to"], {"align": "Line up", "ready": "Ready", "warming": "Warming"}.get(st, ""),
+		UiStyle.good() if st == "ready" else UiStyle.attention())
+	for i in 12:
+		var lit := warmed * 12.0 <= i
+		draw_circle(Vector2(56 + i * 48, 150), 13, UiStyle.TEXT if lit else FAINT, lit, -1.0 if lit else 2.0, true)
+	if w.get("glass") != null and float(w.get("glass_max", 0.0)) > 0.0:
+		_text("Lampglass", Vector2(24, 250), 28, UiStyle.SECONDARY)
+		_right(UiWords.glass(w["glass"]), Vector2(616, 250), 28)
+		_bar(Vector2(24, 268), 592, float(w["glass"]) / float(w["glass_max"]), UiStyle.best())
+	var why := UiWords.wick_trouble(w)
+	if why != "":
+		_mid(why, Vector2(320, 350), 25, UiStyle.attention())
+	if w.get("off_line") != null and float(w["off_line"]) > 1.0:
+		_text("%.1f° off" % float(w["off_line"]), Vector2(24, 450), 40, UiStyle.attention())
+	elif w.get("distance") != null:
+		_text(UiWords.distance(w["distance"]), Vector2(24, 450), 40, UiStyle.TEXT)
+	if w.get("warm_s") != null:
+		_right(UiWords.time_left(float(w["warm_s"]) * (1.0 - warmed)), Vector2(616, 450), 40, UiStyle.TEXT)
 
 
 func _load() -> void:

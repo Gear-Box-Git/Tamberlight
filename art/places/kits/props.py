@@ -466,22 +466,16 @@ def rag(m, color="#A5452E", seed=2):
 
 
 @put
-def clipboard(m, title="CHECKS", lines=8):
-    """A clipboard lying flat with a filled-in form."""
+def clipboard(m, sheet="gear_check"):
+    """A clipboard lying flat with a filled-in form: gear_check, tyres or deliveries, from art/print set "workshop"."""
     m.box("plastic", (0.23, 0.005, 0.32), (0, 0.0025, 0), bevel=0.001, color="#7A5C43")
-    m.box("paper", (0.205, 0.001, 0.28), (0, 0.0056, 0.012), bevel=0, color="#E6DFCE")
-    flat = rx(-90)
-    m.text("plastic", title, 0.016, (-0.09, 0.0062, -0.09), flat, 0.0003, align="l", color=INK)
-    for i in range(lines):
-        z = -0.06 + 0.023 * i
-        m.box("plastic", (0.10 + 0.02 * ((i * 7) % 3), 0.0003, 0.003), (-0.03 + 0.01 * ((i * 7) % 3), 0.0063, z), bevel=0, color="#6A6C6E")
-        m.box("plastic", (0.009, 0.0003, 0.009), (0.082, 0.0063, z), bevel=0, color="#2C5A7A" if i < 5 else "#B9B3A4")
+    m.printed("workshop", sheet, at=(0, 0.005, 0.012), rot=rx(-90), hold="lying", curl=0.006, shadow=False)
     m.box("steel_clean", (0.1, 0.012, 0.03), (0, 0.010, -0.143), bevel=0.003)
 
 
 @put
-def carton(m, size, color="#A07A4E", label="", seed=0, code=True):
-    """Cardboard box, size (x, y, z), shut with tape, with a printed label on the front. code: bar code under the words."""
+def carton(m, size, color="#A07A4E", label="", seed=0):
+    """Cardboard box, size (x, y, z), shut with tape, with a printed label on the front."""
     w, h, d = size
     m.box("paper", (w, h, d), (0, h / 2, 0), bevel=0.004, color=color)
     m.box("plastic", (w + 0.0014, 0.0008, 0.05), (0, h, 0), bevel=0, color="#C7AE84")
@@ -490,10 +484,10 @@ def carton(m, size, color="#A07A4E", label="", seed=0, code=True):
     lw, lh = min(w * 0.5, 0.2), min(h * 0.45, 0.13)
     x = (-0.18 if seed % 2 else 0.18) * w
     m.box("paper", (lw, lh, 0.001), (x, h * 0.45, d / 2 + 0.0005), bevel=0, color="#ECE6D8")
-    s = min(lh * 0.32, lw * 0.85 / max(len(label), 1) / 0.5)
-    m.text("plastic", label, s, (x, h * 0.45 + lh * (0.1 if code else -0.14), d / 2 + 0.001), depth=0.0005, color=INK)
-    for i in range(12 if code else 0):
-        m.box("plastic", (lw * (0.02 + 0.02 * ((i * 5 + seed) % 3)), lh * 0.28, 0.0004), (x - lw * 0.4 + lw * 0.072 * i, h * 0.45 - lh * 0.25, d / 2 + 0.0012), bevel=0, color=INK)
+    s = min(lh * 0.32, lw * 0.85 / max(len(label), 1) / 0.56)
+    m.text("plastic", label, s, (x, h * 0.45 + lh * 0.1, d / 2 + 0.001), depth=0.0005, color=INK)
+    small = ("KEEP DRY", "THIS WAY UP", "HANDLE KINDLY", "ONE OF TWO", "DO NOT STACK")[seed % 5]
+    m.text("plastic", small, min(lh * 0.17, lw * 0.85 / len(small) / 0.5), (x, h * 0.45 - lh * 0.3, d / 2 + 0.001), depth=0.0005, color=INK)
 
 
 @put

@@ -58,6 +58,13 @@ static func fill(s: UiState, scene := "foot") -> void:
 			s.ship.merge({"mode": "Work", "speed": 312.0, "height": null, "path": Vector2(4, 1), "panels": 1.0}, true)
 
 
+
+## A crossing with the Wick drive, `warmed` of the way through its minute. In the shape of tl-client's pilot.rs.
+static func wick(warmed := 0.0, trouble := "") -> Dictionary:
+	return {"glass": 92.0 - 28.0 * warmed, "glass_max": 120.0, "rest_s": 0.0, "dark_s": 0.0, "warm_s": 60.0, "trouble": trouble, "to": "Oru",
+		"distance": 9.2e7, "cost": 28.0, "warmed": warmed, "off_line": 0.2 if warmed > 0.2 else 14.0, "state": "warming" if warmed > 0.0 else "align"}
+
+
 ## In the shape that crates/tl-client/src/deals.rs makes. Prices are the opening ones.
 static func deals() -> Dictionary:
 	var shelf := func(good: String, name: String, stock: int, here: int, there: Variant) -> Dictionary:
@@ -102,6 +109,21 @@ static func works() -> Dictionary:
 static func swap() -> Dictionary:
 	var c: Array = deals()["shop"]["crates"]
 	return {"with": 4, "rev": 3, "mine": {"credits": 0, "crates": [c[0]], "agreed": false}, "theirs": {"credits": 75, "crates": [], "agreed": true}, "can_offer": c.slice(0, 2)}
+
+
+## In the shape that crates/tl-client/src/social.rs makes.
+static func social() -> Dictionary:
+	var person := func(n: int, name: String, online := false) -> Dictionary: return {"who": n, "name": name, "online": online, "body": n + 100 if online else null}
+	var mate := func(n: int, name: String, body: Variant, share := 1, lends := false) -> Dictionary: return {"who": n, "name": name, "body": body, "share": share, "lends": lends}
+	return {"open": true, "you": 1, "lends": false, "founding_fee": 5000,
+		"friends": [person.call(2, "Ari", true), person.call(4, "Moss")], "asking": [person.call(5, "Wren")],
+		"played_with": [person.call(3, "Juno")], "blocked": [person.call(9, "Loud Pete")],
+		"parties": [{"id": 71, "leader": 1, "follows": false, "members": [mate.call(1, "Sam", 11), mate.call(2, "Ari", 12, 2, true), mate.call(3, "Juno", 13)]}],
+		"invites": [{"id": 72, "by": 7, "name": "Teo"}], "link": null, "offers": [],
+		"company": {"id": 81, "name": "Lamp and Line", "tag": "LAMP"},
+		"roster": {"company": {"id": 81, "name": "Lamp and Line", "tag": "LAMP"}, "bank": 12400,
+			"ranks": [{"name": "Head", "may": UiPeopleScreen.RIGHTS.keys(), "daily": 0}, {"name": "Officer", "may": ["Invite", "Dismiss", "Ranks", "Spend"], "daily": 2000}, {"name": "Member", "may": [], "daily": 0}],
+			"members": [{"who": 1, "name": "Sam", "rank": 0, "online": true}, {"who": 2, "name": "Ari", "rank": 1, "online": true}, {"who": 4, "name": "Moss", "rank": 2, "online": false}]}}
 
 
 static func tern() -> Dictionary:

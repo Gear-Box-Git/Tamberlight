@@ -98,9 +98,18 @@ func test_title_words() -> void:
 	var went := []
 	t.go.connect(func(w: String) -> void: went.append(w))
 	t.play_here.connect(func(n: String) -> void: went.append("play " + n))
+	t.test_here.connect(func(n: String, fresh: bool) -> void: went.append("test %s %s" % [n, fresh]))
 	for b in t.find_children("*", "Button", true, false):
 		b.pressed.emit()
 	same(went, ["play Pilot", "servers", "settings", "credits", "quit"], "each word goes somewhere")
+	went.clear()
+	t.confirm.no.pressed.emit()
+	same(went, ["test Pilot false"], "going on in the test world is the safe answer")
+	t._chosen("Test mode")
+	t.confirm.yes.pressed.emit()
+	same(went[-1], "test Pilot true", "and a new one the other")
+	t._chosen("Test mode")
+	check(t.back() and went.size() == 2, "back out of it starts nothing")
 	_shut(t)
 
 

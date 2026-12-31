@@ -1,4 +1,4 @@
-use super::gait::{Build, Gait};
+use super::gait::{Build, Gait, TOES_OUT};
 use super::ik::{across, aim, ease, ramp, smooth, two_bone};
 use super::{AnimInput, Bone, Down, Grip, Ground, Gun, Hurt, Mount, Posed, Rig, ToolPose, BONES};
 use crate::Ladder;
@@ -201,7 +201,7 @@ const EYE: Vec3 = Vec3::new(0.0, 0.06, -0.08);
 const GRIP_DEPTH: f32 = 0.03;
 /// Way round the forearm from the elbow's hinge to the slate.
 const SLATE_ROLL: f32 = -2.95;
-const SIDE: [f32; 2] = [-1.0, 1.0];
+pub const SIDE: [f32; 2] = [-1.0, 1.0];
 
 impl Measures {
     fn new(r: &Rig) -> Self {
@@ -536,7 +536,7 @@ impl Animator {
         for i in 0..2 {
             let f = &g.feet[i];
             let n = local(f.normal);
-            let dir = across(yaw(-SIDE[i] * 0.1) * local(f.yaw_dir), n, Vec3::NEG_Z);
+            let dir = across(yaw(-SIDE[i] * TOES_OUT) * local(f.yaw_dir), n, Vec3::NEG_Z);
             let along = g.vel.normalize_or_zero().dot(dir) * go;
             let strike = if along >= 0.0 { 0.34 - 0.24 * run } else { 0.3 } * along;
             let push = if along >= 0.0 { -0.85 } else { -0.25 } * along;
@@ -656,6 +656,13 @@ impl Animator {
                 let over = f.ankle.y - (joint.y - below);
                 let soft = (0.008 + 0.022 * steep) * m.size;
                 f.ankle.y -= soft * (over / soft).min(40.0).exp().ln_1p().max(over / soft);
+                // Reaching down for a step it stays over its place, and does not swing back under
+                // the hip into the step behind.
+                let far = 0.99 * m.leg();
+                let flat = flat.min(far * 0.93);
+                let short = joint.y - (far * far - flat * flat).sqrt() - f.ankle.y;
+                f.ankle.y +=
+                    steep * soft * (short / soft).min(40.0).exp().ln_1p().max(short / soft);
             }
         }
 

@@ -42,12 +42,15 @@ One set for each ship or place, so that changing one never moves another's sheet
 | `stackhouse` | job slips `s_*`, a card for each box `box_a1` to `box_c12` | `sk_jobboard`, `sk_boxmap` |
 | `vantry` | job slips, `v_menu` | the street's board, Oda's |
 | `lantern` | drawer labels `seed_01` to `seed_88`, five notices | `ld_seed_shelf`, the domes |
+| `goods` | labels for tins, jars, bottles, packets, boxes and crates; the forms on counters | everything in `art/places/vantry/goods.py`, so every place whose shelves use it |
 | `corrin` | dock notices `c_*`, notes for the flat `f_*` | the Corrin hangar and Flat 07 |
+| `workshop` | clipboard forms, a pump drawing, a licence, a photograph | shared benches and shelves (`kits/props.py`) |
 
 ## Hang it
 
 - Ships: `shipkit.print.printed("tern", "routes", hold="four")`, facing -Y with the wall at y = 0. `spine()` for books.
 - Places: `mesh.printed("vantry", "v_water", at=(x, y, z), rot=ry(90), hold="tape")`, facing +Z before `rot`.
+- A label stuck on a tin or a box, without pins or shadow: `goods.label()` and `goods.label_round()` in `art/places/vantry/goods.py`.
 
 The model only names the materials `print_<set>` and `print_shadow`. `client/print/print_paper.gd` puts one shared
 material on every copy, so a whole set costs one picture and one draw call for each mesh it hangs in, plus one for the shadows.

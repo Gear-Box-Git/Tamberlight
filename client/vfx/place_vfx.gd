@@ -2,6 +2,9 @@ class_name PlaceVfx
 ## Ready-made effects for the city and the hangar. Each call returns a new Node3D, already running.
 ## Place it in the world: the particles live in its own axes, so moving the node moves the effect.
 
+## Particles by effects quality, 0 to 3. Each is thicker when there are fewer, so that all hide the same.
+const COUNT := [0.5, 0.75, 1.0, 1.4]
+
 
 ## White steam from a vent or pipe, about 3 m tall. Rises along the node's +Y.
 static func steam_vent() -> Node3D:
@@ -11,8 +14,8 @@ static func steam_vent() -> Node3D:
 	p.damping_max = 1.1
 	p.scale_min = 0.45
 	p.scale_max = 0.85
-	p.scale_curve = _grow(0.16)
-	return _wrap("SteamVent", VfxKit.particles(56, 3.0, p, _puff(Color(0.80, 0.82, 0.84), 0.34, 0.4, 0.05), VfxKit.quad(), AABB(Vector3(-3, -1, -3), Vector3(7, 9, 6))))
+	p.scale_curve = _grow(0.28)
+	return _wrap("SteamVent", VfxKit.particles(56, 3.0, p, _puff(Color(0.80, 0.82, 0.84), 0.34, 0.15, 0.03), VfxKit.quad(), AABB(Vector3(-3, -1, -3), Vector3(7, 9, 6))))
 
 
 ## Slow low dust hanging over a street or yard. size is the area in metres.
@@ -85,6 +88,28 @@ static func welding_sparks(gravity := Vector3(0, -9.8, 0)) -> Node3D:
 	root.add_child(dot)
 	arc.tip = dot
 	return root
+
+
+
+## Starts or stops new particles. Those in the air live out their time.
+static func run(effect: Node3D, on: bool) -> void:
+	var g: GPUParticles3D = effect.get_child(0)
+	if g.emitting != on:
+		g.emitting = on
+
+
+static func set_quality(effect: Node3D, level: int) -> void:
+	var g: GPUParticles3D = effect.get_child(0)
+	if not g.has_meta("amount"):
+		g.set_meta("amount", g.amount)
+	var share: float = COUNT[clampi(level, 0, 3)]
+	g.amount = maxi(int(g.get_meta("amount") * share), 1)
+	var m := g.material_override as ShaderMaterial
+	var density: Variant = m.get_shader_parameter("density")
+	if density != null:
+		if not g.has_meta("density"):
+			g.set_meta("density", density)
+		m.set_shader_parameter("density", 1.0 - pow(1.0 - float(g.get_meta("density")), 1.0 / share))
 
 
 class ArcLight extends OmniLight3D:
