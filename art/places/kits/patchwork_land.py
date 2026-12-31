@@ -254,7 +254,7 @@ def tyre(m, at=(0, 0, 0), rot=I3, r=0.65, w=0.42, seg=26, blocks=18, inside=True
     k = r / 0.65
     prof = [(0.36, 0.06), (0.34, 0.03), (0.37, 0.012), (0.46, 0.0), (0.56, 0.012), (0.615, 0.05), (0.63, 0.12), (0.63, 0.30), (0.615, 0.37), (0.56, 0.408), (0.46, 0.42), (0.37, 0.408), (0.34, 0.39), (0.36, 0.36), (0.44, 0.33), (0.58, 0.28), (0.58, 0.14), (0.44, 0.09), (0.36, 0.06)]
     if not inside:  # on a wheel
-        prof = prof[2:12]
+        prof = prof[1:13]
     m.lathe("rubber", [(a * k, b * w / 0.42) for a, b in prof], at, rot, seg=seg, crease=50)
     at = np.asarray(at, float)
     for i in range(blocks):
@@ -322,6 +322,7 @@ def rover(m, jack=True):
             m.rod("steel_dark", (s * 0.62, 2.06, z), (s * 0.62, 2.12, z), 0.014, seg=8)
     for z in (Z0 + 0.2, (Z0 + Z1) / 2, Z1 - 0.3):
         m.rod("steel_dark", (-0.62, 2.12, z), (0.62, 2.12, z), 0.014, seg=8)
+    m.box("grating", (1.24, 0.01, 1.3), (0, 2.129, (Z0 + Z1) / 2 - 0.05), bevel=0)
     pp.toolbox(m, (-0.25, 2.134, -0.75), 90, "#4C5A70")
     sv.jerrycan(m, (0.3, 2.134, -0.9), 0, GREEN)
     sv.hose_coil(m, (0.25, 2.134, -0.35), 0, 0.17, 3)
@@ -382,7 +383,7 @@ def rover(m, jack=True):
         m.cyl("yellow", 0.055, 0.24, (0.62, 0.08, 1.5), seg=20, bevel=0.006)
         m.cyl("steel_clean", 0.03, 0.2, (0.62, 0.32, 1.5), seg=14)
         m.cyl("steel_dark", 0.05, 0.03, (0.62, 0.5, 1.5), seg=14)
-        m.rod("steel_satin", (0.7, 0.13, 1.52), (1.15, 0.3, 1.75), 0.012, seg=10, caps=True)
+        m.rod("steel_satin", (0.64, 0.107, 1.51), (1.15, 0.3, 1.75), 0.012, seg=10, caps=True)
     m.text("paint_white", "17", 0.22, (0, 1.42 - 0.06, -1.402), ry(180), 0.003)
     m.collide((1.7, 0.75, 4.2), (0, 0.88, 0)).collide((1.62, 0.84, 1.76), (0, 1.66, -0.52)).collide((1.2, 0.3, 1.2), (0, 2.22, -0.6))
     m.collide((1.52, 0.1, 1.5), hinge + q @ np.array([0, 0, 0.76]), q)
@@ -691,7 +692,7 @@ def pl_water_tower(m):
     m.box("red", (0.5, 0.86, 0.26), (0, 0.45, 0.34), bevel=0.03)
     sv.dial(m, (0, 0.72, 0.47), r=0.07, needle=20)
     m.tube("steel_satin", sv.smooth_path([(0, 0.5, 0.46), (0, 0.5, 0.6), (0, 0.46, 0.68), (0, 0.38, 0.69)], 4), 0.025, 12)
-    m.rod("steel_satin", (0, 0.5, 0.56), (0, 0.58, 0.56), 0.012, seg=10)
+    m.rod("steel_satin", (0, 0.5, 0.56), (0, 0.597, 0.56), 0.012, seg=10)
     sv.handwheel(m, (0, 0.6, 0.56), r=0.05, color=BLUE)
     m.lathe("steel_satin", [(0, 0.012), (0.13, 0.012), (0.15, 0), (0.165, 0.25), (0.17, 0.25), (0.155, 0.02), (0, 0.02)], (0, 0, 0.7), seg=26)  # bucket
     # ladder up one leg
@@ -869,10 +870,10 @@ def pl_radio_rack(m):
                 break
             c = pick(g, int(g.integers(6)))
             cy = y + h / 2
-            m.box(PAINT, (0.715, h - 0.008, 0.02), (s, cy, face), bevel=0.004, color=c)
+            m.box(PAINT, (0.752, h - 0.008, 0.02), (s, cy, face), bevel=0.004, color=c)
             for x in (-1, 1):
                 for v in (-1, 1):
-                    m.lathe("steel_clean", [(0.006, 0), (0.0045, 0.003), (0, 0.003)], (s + x * 0.34, cy + v * (h / 2 - 0.025), face + 0.01), rx(90), seg=6)
+                    m.lathe("steel_clean", [(0.006, 0), (0.0045, 0.003), (0, 0.003)], (s + x * 0.36, cy + v * (h / 2 - 0.025), face + 0.01), rx(90), seg=6)
                 sv.grip(m, (s + x * 0.3, cy - h * 0.24, face + 0.01), (s + x * 0.3, cy + h * 0.24, face + 0.01), (0, 0, 0.03), r=0.005)
             z = face + 0.01
             if k == 0:  # receiver: readable screen, tuning knob, keys
@@ -984,7 +985,7 @@ def pl_mattress(m):
     for i in range(12):
         m.box("timber", (0.14, 0.022, 0.9), (-0.93 + 0.1691 * i, 0.091, 0), bevel=0.003, color=0.85 + 0.05 * (i % 4))
     sv.bedding(m, (0, 0.101, 0), 0, 1.9, 0.82, GREEN, seed=7, slept=True)
-    m.collide((2.0, 0.3, 0.9), (0, 0.15, 0))
+    m.collide((2.0, 0.25, 0.9), (0, 0.125, 0))
 
 
 heap(KIT.add("pl_heap_big", sv.Lean(), 400), 7, 5.0, 4.2, 230, core=0.8)

@@ -92,7 +92,7 @@ def build():
         for k in range(9):
             a = 0.7 * k
             w.rod("timber_pale", (x + s * 0.28, 1.45, z - 0.02), (x + s * 0.29 + 0.05 * np.cos(a), 1.23, z - 0.02 + 0.05 * np.sin(a)), 0.004, seg=4, color=(1.0, 0.8, 0.35))
-            w.rod("timber_pale", (x + s * 0.1, 0.55, z), (x + s * 0.1 + 0.05 * np.cos(a), 0.34, z + 0.05 * np.sin(a)), 0.004, seg=4, color=(1.0, 0.8, 0.35))
+            w.rod("timber_pale", (x + s * 0.1, 0.62, z), (x + s * 0.1 + 0.05 * np.cos(a), 0.34, z + 0.05 * np.sin(a)), 0.004, seg=4, color=(1.0, 0.8, 0.35))
     w.collide((0.6, 2.0, 0.4), (x, 1.0, z))
     p.own_mesh("gate", w)
     p.put("pl_wind_pump", (-24, 0, 20), 190)
@@ -100,7 +100,7 @@ def build():
     p.put("pl_rover", (6.4, 0, -20.0), 190, tint="#B9C2A4")
     p.put("pw_job_board", (-4.8, 0, -21.6), 180)
     p.point("term_jobs", "terminal", (-4.8, 0, -22.6), 1.8, label="Farm work")
-    for x, z in ((-7.2, -5.6), (-7.9, -4.9), (6.8, -6.4)):
+    for x, z in ((-7.2, -5.6), (-7.9, -4.9), (8.3, -4.3)):
         p.put("pr_drum", (x, 0, z), tint="#8FA07A")
     for x, z in ((-9.5, 24.8), (-11.8, 24.8)):
         p.put("pl_bed_greens", (x, 0, z), 0, tint=0.8)

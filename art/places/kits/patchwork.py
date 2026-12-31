@@ -424,7 +424,7 @@ def pw_box_home(m):
         for y in (0.4, 1.0, 1.6, 2.2):
             m.box("steel_dark", (0.04, 0.12, 0.08), (-2.99, y, s * 1.16), bevel=0)
     m.cyl("steel_dark", 0.12, 0.35, (1.2, 2.55, 0.6), seg=18)
-    m.lathe("steel_dark", [(0.2, 2.9), (0.2, 2.93), (0, 3.0)], (1.2, 0, 0.6), seg=18)
+    m.lathe("steel_dark", [(0.1, 2.88), (0.2, 2.9), (0.2, 2.93), (0, 3.0)], (1.2, 0, 0.6), seg=18)
     m.box("wall_panel_dark", (0.7, 0.36, 0.6), (-1.0, 2.72, -0.5), bevel=0.02)
     for i in range(6):
         m.box("black", (0.56, 0.02, 0.004), (-1.0, 2.6 + 0.045 * i, -0.198), bevel=0)
@@ -613,10 +613,8 @@ def heap(m, seed, r=2.2, h=1.7, n=46, core=1.0):
             m.lathe("black", [(0.23, 0), (0.19, 0.12), (0.11, 0.27), (0, 0.3)][::-1], at, q, seg=12, crease=70)
         else:  # tank end
             m.lathe(PAINT, [(0.3, 0), (0.3, 0.16), (0.24, 0.25), (0.12, 0.3), (0, 0.31)], at - q[:, 1] * 0.06, q, seg=16, color=pick(g, int(g.integers(6))), crease=60)
-    for y0, y1, k in ((0, 0.28, 0.9), (0.28, 0.6, 0.72), (0.6, 0.92, 0.42)):  # a stepped mound, eight-sided
-        for a in (0, 45):
-            m.collide((2 * r * k * 0.93, h * (y1 - y0), 2 * r * k * 0.93 * 0.45), (0, h * (y0 + y1) / 2, 0), ry(a))
-            m.collide((2 * r * k * 0.93 * 0.45, h * (y1 - y0), 2 * r * k * 0.93), (0, h * (y0 + y1) / 2, 0), ry(a))
+    f = np.linspace(0, 0.78, 7)
+    sv.solid_round(m, [(r * (1 - (a + b) / 2 / 0.9) ** 0.74, h * a, h * b) for a, b in zip(f, f[1:])])
 
 
 heap(KIT.add("pw_heap_a", sv.Lean(), 200), 1)
@@ -816,7 +814,8 @@ def pw_harrow_floor_hatch(m):
 
 def door_leaf(donor):
     """Leaf for that donor's doorway, built on its own origin at floor level. Slide it by its width, or up by its height.
-    The calloway leaf hangs from its left edge instead: stand it at x = -0.6 and turn it."""
+    The calloway leaf hangs from its left edge instead: stand it at x = -0.6 and turn it.
+    Nothing on a sliding leaf stands more than 0.07 m from its middle, or it would come through the wall it slides into."""
     m = Mesh()
     w, h, trim, tint = DOORS[donor]
     z = -0.17
@@ -832,9 +831,8 @@ def door_leaf(donor):
             m.box("black", (0.16, 0.16, 0.106), (w / 2 - 0.12, 0.25 + 0.36 * i, z), rz(45), bevel=0)
         m.box(PAINT, (w * 0.6, h * 0.55, 0.13), (-0.15, h * 0.55, z), bevel=0.05, color=paint("#8C8E90"))
         for f in (-1, 1):
-            for x in (-0.33, 0.03):
-                m.box("steel_dark", (0.05, 0.07, 0.03), (x, 1.05, z + 0.075 * f), bevel=0.003)
-            m.rod("orange", (-0.4, 1.05, z + 0.1 * f), (0.1, 1.05, z + 0.1 * f), 0.018, seg=12, caps=True)
+            m.box("black", (0.62, 0.13, 0.002), (-0.15, 1.05, z + 0.065 * f), bevel=0)  # pull in a shallow pocket
+            m.rod("orange", (-0.44, 1.05, z + 0.052 * f), (0.14, 1.05, z + 0.052 * f), 0.018, seg=12, caps=True)
     elif donor == "reef":
         m.box(PAINT, (w + 0.04, h + 0.02, 0.06), (0, h / 2, z), bevel=0.02, color=paint("#4A4744"))
         for i in range(5):
@@ -845,7 +843,8 @@ def door_leaf(donor):
         m.box("steel_satin", (0.58, 0.58, 0.085), (0, 1.62, z), bevel=0.03)
         m.box("glass_dark", (0.5, 0.5, 0.093), (0, 1.62, z), bevel=0.03)
         for f in (-1, 1):
-            sv.grip(m, (0.5, 0.98, z + 0.034 * f), (0.5, 1.24, z + 0.034 * f), (0, 0, 0.06 * f), r=0.012)
+            m.box("steel_dark", (0.09, 0.32, 0.004), (0.5, 1.11, z + 0.036 * f), bevel=0)
+            sv.grip(m, (0.5, 0.98, z + 0.034 * f), (0.5, 1.24, z + 0.034 * f), (0, 0, 0.026 * f), r=0.009)
     elif donor == "calloway":
         m.box("timber", (w, h, 0.06), (w / 2, h / 2, z), bevel=0.01)
         for y, k in ((0.62, 0.8), (1.7, 1.05)):
@@ -870,12 +869,11 @@ def door_leaf(donor):
         for f in (-1, 1):
             q = ry(0 if f > 0 else 180)
             for y in (0.35, 2.05):  # straps that hold the two halves together
-                m.box("steel_satin", (0.5, 0.06, 0.008), (0, y, z + 0.0595 * f), bevel=0.002)
+                m.box("steel_satin", (0.5, 0.06, 0.008), (0, y, z + 0.056 * f), bevel=0.002)
                 for x in (-0.2, -0.1, 0.1, 0.2):
-                    sv.bolt(m, (x, y, z + 0.063 * f), q @ rx(90), 0.01)
-            m.cyl("steel_satin", 0.07, 0.022, (0.5, 1.15, z + 0.044 * f), q @ rx(90), seg=24, bevel=0.004)
-            m.cyl("steel_clean", 0.02, 0.05, (0.5, 1.15, z + 0.06 * f), q @ rx(90), seg=14)
-            sv.handwheel(m, (0.5, 1.15, z + 0.105 * f), q @ rx(90), 0.17, "#8B8F92")
+                    sv.bolt(m, (x, y, z + 0.058 * f), q @ rx(90), 0.0084)
+            m.lathe("steel_dark", [(0.2, 0), (0.195, 0.004), (0, 0.004)], (0.5, 1.15, z + 0.044 * f), q @ rx(90), seg=28)  # dished plate
+            sv.handwheel(m, (0.5, 1.15, z + 0.0525 * f), q @ rx(90), 0.135, "#8B8F92")
     m.collide((w + 0.04, h + 0.02, 0.1), (0, h / 2, z))
     return m
 
@@ -1096,7 +1094,7 @@ def stall(m, seed, goods):
     at = np.array([1.18, 0.932, -0.02])
     m.box("steel_satin", (0.3, 0.012, 0.2), at + [0, 0.006, 0], bevel=0.003)
     for s in (-1, 1):
-        m.beam("steel_satin", at + [s * 0.06, 0.01, -0.06], at + [s * 0.06, 0.2, -0.03], 0.02, 0.008)
+        m.beam("steel_satin", at + [s * 0.06, 0.01, -0.06], at + [s * 0.06, 0.2, -0.012], 0.02, 0.008)
     r = rx(-14)
     sv.screen(m, "patch_till", (0.3, 0.18), at + [0, 0.2, 0.03], r, color=DARK, depth=0.04)
     m.tube("rubber", [at + [0.02, 0.16, -0.03], at + [0.05, 0.06, -0.12], at + [0.08, 0.004, -0.2], at + [0.1, -0.02, -0.42], at + [0.1, -0.3, -0.36], at + [0.06, -0.5, -0.24]], 0.006, 6)
@@ -1199,15 +1197,15 @@ def bunk(m, seed, cloths=(BLUE, ORANGE)):
             m.box("timber_pale", (0.09, 0.018, 0.82), (-0.88 + 0.22 * i, y - 0.04, 0), bevel=0.002, color=0.85 + 0.03 * (i % 4))
         sv.bedding(m, (0, y - 0.031, 0), 0, 1.88, 0.78, cloths[j], seed=seed + j, slept=(seed + j) % 2 == 0)
     m.box("timber", (1.2, 0.07, 0.025), (-0.33, 1.68, 0.424), bevel=0.004)  # keeps the top sleeper in
-    m.box("timber", (0.05, 0.26, 0.025), (0.25, 1.58, 0.45), bevel=0.004)
+    m.box("timber", (0.05, 0.38, 0.025), (0.25, 1.525, 0.447), bevel=0)
     for x in (0.55, 0.95):  # ladder hung over the rail
         m.box("steel_satin", (0.03, 1.72, 0.012), (x, 0.86, 0.478), bevel=0.002)
         m.box("steel_satin", (0.03, 0.012, 0.055), (x, 1.44, 0.453), bevel=0.002)
         m.box("rubber", (0.036, 0.02, 0.03), (x, 0.01, 0.478), bevel=0.003)
     for i in range(5):
         m.rod("steel_satin", (0.55, 0.28 + 0.28 * i, 0.478), (0.95, 0.28 + 0.28 * i, 0.478), 0.013, seg=12)
-    m.box("plastic", (0.05, 0.09, 0.05), (-0.93, 1.05, -0.36), bevel=0.008, color=DARK)  # reading lamp
-    m.lathe("lamp_warm", [(0.016, 0), (0.02, -0.02), (0, -0.026)][::-1], (-0.9, 1.0, -0.34), seg=14, color=0.3)
+    m.box("plastic", (0.05, 0.09, 0.05), (-0.945, 1.05, -0.36), bevel=0.008, color=DARK)  # reading lamp
+    m.lathe("lamp_warm", [(0.016, 0), (0.02, -0.02), (0, -0.026)][::-1], (-0.94, 1.008, -0.36), seg=12, color=0.3)
     m.collide((2.07, 1.96, 0.92), (0, 0.98, 0))
 
 
@@ -1283,7 +1281,7 @@ def pw_galley(m):
             m.rod("steel_satin", (x - s * 0.386, y - 0.03, 0.02), (x - s * 0.386, y + 0.03, 0.02), 0.006, seg=8, caps=True)
     m.rod("steel_clean", (-1.45, 1.52, -0.19), (0.1, 1.52, -0.19), 0.007, seg=10, caps=True)
     for x in (-1.4, -0.68, 0.05):
-        m.beam("steel_clean", (x, 1.52, -0.19), (x, 1.65, -0.19), 0.01)
+        m.beam("steel_clean", (x, 1.52, -0.19), (x, 1.66, -0.19), 0.01)
     for i in range(6):
         x = -1.28 + 0.24 * i
         m.tube("steel_clean", [(x, 1.53, -0.19), (x + 0.012, 1.522, -0.178), (x + 0.012, 1.49, -0.17), (x, 1.478, -0.172), (x - 0.01, 1.488, -0.176)], 0.003, 5, caps=False)
@@ -1308,7 +1306,7 @@ def pw_reactor(m):
     m.lathe("steel_dark", [(0, 0), (1.0, 0), (1.03, 0.02), (1.03, 0.09), (1.0, 0.11), (1.0, 0.3), (0.95, 0.35), (0.6, 0.35), (0.52, 0.42), (0.42, 0.42)], seg=44)
     for a in range(14):
         t = a * 2 * math.pi / 14
-        sv.bolt(m, (1.015 * math.cos(t) * 0.985, 0.345, 1.015 * math.sin(t) * 0.94), r=0.018)
+        sv.bolt(m, (0.973 * math.cos(t), 0.324, 0.973 * math.sin(t)), align_y((math.cos(t), 1, math.sin(t))), r=0.018)
     # the pod: amber body, darker veins and growth rings, held top and bottom in cups
     ang = np.linspace(-math.pi / 2, math.pi / 2, 21)
     m.lathe("pane_amber", np.column_stack([np.maximum(0.55 * np.cos(ang), 0), 1.45 + 0.72 * np.sin(ang)]), seg=40, crease=80)
@@ -1504,7 +1502,7 @@ def console(m, pages=("patch_wheel", "patch_deck", "patch_air"), seed=6):
     for (x, w), name, c in zip(((-1.06, 0.68), (-0.06, 0.86), (1.0, 0.72)), pages, (DARK, "#3A3F3A", BLUE)):
         sv.screen(m, name, (w, 0.36), (x, 1.13, -0.15), q, color=c)
         for s in (-1, 1):
-            m.beam("steel_satin", (x + s * w * 0.3, 0.8, -0.2), (x + s * w * 0.3, 1.13, -0.235), 0.035, 0.012)
+            m.beam("steel_satin", (x + s * w * 0.3, 0.8, -0.19), (x + s * w * 0.3, 1.13, -0.2), 0.035, 0.012)
         m.tube("rubber", sv.smooth_path([(x, 1.0, -0.2), (x + 0.04, 0.95, -0.29), (x + 0.06, 0.8, -0.32), (x + 0.02, 0.6, -0.3), (x, 0.52, -0.25)], 4), 0.012, 7)
     y = 0.0225
     # keyboard in the middle, switch rows and knobs on the wings, a throttle quadrant

@@ -441,7 +441,7 @@ def actuator(m, l=0.42, color=GREY):
     """Hydraulic ram lying along X on two blocks: barrel, rod, eyes at both ends, hoses cut and capped."""
     q = rz(-90)
     y = 0.055
-    m.lathe("enamel", [(0, 0), (0.034, 0), (0.038, 0.004), (0.038, l * 0.52), (0.034, l * 0.53), (0.02, l * 0.53)], (-l * 0.42, y, 0), q, seg=22, color=color, crease=50)
+    m.lathe("enamel", [(0, 0), (0.034, 0), (0.038, 0.004), (0.038, l * 0.52), (0.034, l * 0.53), (0.014, l * 0.53)], (-l * 0.42, y, 0), q, seg=22, color=color, crease=50)
     for k in (0.02, 0.48):
         m.lathe("steel_satin", [(0.038, -0.012), (0.044, -0.01), (0.044, 0.01), (0.038, 0.012)], (-l * 0.42 + l * k + 0.006, y, 0), q, seg=22)
     m.rod("steel_clean", (l * 0.1, y, 0), (l * 0.44, y, 0), 0.016, seg=16, caps=True)
@@ -460,7 +460,7 @@ def stick(m):
     m.box("plastic", (0.17, 0.07, 0.2), (0, 0.035, 0), bevel=0.006, color=DARK)
     for i in range(5):
         m.lathe("rubber", [(0.05 - 0.007 * i, 0.07 + 0.012 * i), (0.055 - 0.007 * i, 0.076 + 0.012 * i), (0.048 - 0.007 * i, 0.082 + 0.012 * i)], seg=18)
-    m.cyl("steel_satin", 0.011, 0.1, (0, 0.09, 0), seg=12)
+    m.rod("steel_satin", (0, 0.07, 0), (0, 0.19, 0), 0.011, seg=8)
     m.lathe("plastic", [(0.017, 0.185), (0.021, 0.2), (0.019, 0.23), (0.022, 0.26), (0.021, 0.3), (0.024, 0.315), (0.02, 0.33), (0, 0.333)], (0, -0.005, 0), rx(-6), seg=16, color=INK, crease=70)
     m.box("plastic", (0.01, 0.026, 0.014), (0, 0.275, 0.004), rx(-6), bevel=0.003, color=RED)
     m.cyl("plastic", 0.007, 0.006, (0.008, 0.325, -0.04), seg=10, color=OCHRE)
@@ -557,7 +557,7 @@ def pulley(m, color=OCHRE):
         m.prism("enamel", [(-0.07, 0.02), (-0.045, 0), (0.045, 0), (0.07, 0.02), (0.075, 0.12), (0.03, 0.2), (-0.03, 0.2), (-0.075, 0.12)], 0.01, (s * 0.04 - 0.005, 0, 0), SIDE, color=color)
         m.cyl("steel_satin", 0.022, 0.01, (s * 0.045, y, 0), rz(-90 * s), seg=6)
     m.lathe("steel_satin", [(0.02, -0.03), (0.075, -0.03), (0.06, -0.016), (0.075, -0.002), (0.075, 0.002), (0.06, 0.016), (0.075, 0.03), (0.02, 0.03)], (0, y, 0), rz(-90), seg=26)
-    m.cyl("steel_satin", 0.018, 0.05, (0, 0.185, 0), seg=14)
+    m.cyl("steel_satin", 0.018, 0.064, (0, 0.185, 0), seg=10)
     a = np.linspace(-0.6, 4.1, 15)
     m.tube("steel_satin", np.column_stack([0.032 * np.cos(a), 0.275 + 0.032 * np.sin(a), 0 * a]), 0.009, 8)
 
@@ -672,7 +672,7 @@ def stool(m, color=ORANGE, h=0.47, seat="cushion"):
         m.tube("steel_clean", np.column_stack([0.15 * np.cos(t), 0 * t + h * 0.36, 0.15 * np.sin(t)]), 0.009, 8, caps=False)
         for a in range(3):
             m.rod("steel_clean", (0.02 * math.cos(a * 2.094), h * 0.36, 0.02 * math.sin(a * 2.094)), (0.146 * math.cos(a * 2.094), h * 0.36, 0.146 * math.sin(a * 2.094)), 0.007, seg=7)
-    m.lathe("steel_satin", [(0.03, h - 0.075), (0.16, h - 0.058), (0.178, h - 0.052), (0.178, h - 0.034)], seg=18, crease=50)
+    m.lathe("steel_satin", [(0.018, h - 0.077), (0.16, h - 0.058), (0.178, h - 0.052), (0.178, h - 0.034)], seg=18, crease=50)
     m.lathe("leather", [(0.176, h - 0.036), (0.181, h - 0.02), (0.165, h - 0.001), (0.09, h + 0.004), (0, h - 0.004)], seg=18, color=_rgb(color) / _rgb("#6B452F") * 0.8, crease=80)
     m.lathe("plastic", [(0.011, h - 0.004), (0.009, h), (0, h)], seg=8, color=_rgb(color) * 0.6)
 

@@ -149,7 +149,7 @@ def office(p):
         m.prism(PAINT, [(0, -20), (0, -11), (s * 3.2 * k, -11 - 2 * k), (s * 3.4 * k, -20 + 3 * k)][::s], 0.3, (HX + s * 5.9, 1.6, 0), color=paint(GREY))
         m.collide((3.2 * k, 0.3, 6.5), (HX + s * (5.9 + 1.6 * k), 1.75, -15.4))
         for z in (-18.6, -15.5, -12.4):  # spars left sticking out of the cut
-            m.box("steel_dark", (0.5, 0.12, 0.1), (HX + s * (5.9 + (3.3 if abs(z + 15.5) < 1 else 2.9) * k), 1.75, max(min(z, -13.3), -17.0) if s < 0 else z + 0.0), bevel=0.01)
+            m.box("steel_dark", (0.5, 0.12, 0.1), (HX + s * (5.9 + 3.35 * k), 1.75, max(min(z, -13.3), -17.0) if s < 0 else z + 0.0), bevel=0.01)
             m.beam("steel", (HX + s * 6.0, 0.35, z), (HX + s * (5.9 + 1.9 * k), 1.62, max(min(z, -12.9), -17.4)), 0.12)
     for y, r, z in ((0.9, 6.0, -25.2), (0.9, 5.7, -26.4), (0.9, 4.8, -27.5), (0.9, 3.0, -28.6)):  # round tail
         m.collide((2 * r, 1.5 * r, 1.2), (HX, y, z))

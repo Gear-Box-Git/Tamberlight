@@ -56,7 +56,7 @@ def build():
 
     # cold porch, then the long room
     w = Mesh()
-    pl.gable(w, R - 0.05, -9.6, DOORS["patch"][:2], mat="timber", t=0.14)
+    pl.gable(w, R - 0.05, -9.6, DOORS["patch"][:2], mat="timber", t=0.2)
     pl.gable(w, R - 0.05, 9.4, d, mat="timber", t=0.14)
     p.own_mesh("inner_walls", w)
     leaf(p, "door_porch", "ostrell", (0, 0, -Z + 0.18), 0, 1.6)
@@ -138,7 +138,7 @@ def build():
     p.put("pw_galley", (3.75, 0, -9.19), 0, scale=(0.8, 1, 1))
     p.put("pr_locker", (-3.6, 0, -12.63), 0)
     p.put("pr_locker", (3.4, 0, -12.63), 0, tint=ORANGE)
-    p.own_mesh("lamps", sv.lamp_string(sv.lamp_string(Mesh(), (0, 3.75, -9.46), (0, 3.75, 1.02), 0.6, 0.7, 3, ((0, 0, 1), None)), (0, 3.75, 1.38), (0, 3.55, 9.26), 0.45, 0.7, 4, (None, (0, 0, -1))), far=60)
+    p.own_mesh("lamps", sv.lamp_string(sv.lamp_string(Mesh(), (0, 3.75, -9.49), (0, 3.75, 1.02), 0.6, 0.7, 3, ((0, 0, 1), None)), (0, 3.75, 1.38), (0, 3.55, 9.26), 0.45, 0.7, 4, (None, (0, 0, -1))), far=60)
     p.put("pr_terminal", (2.6, 0, -7.2), -90)
     p.point("term_rescue", "terminal", (1.7, 0, -7.2), 1.6, label="Distress radio")
     for i in range(2):
