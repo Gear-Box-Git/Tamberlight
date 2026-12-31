@@ -662,6 +662,8 @@ func _steps(c: Vector2i, from: Dictionary, at: Callable) -> Array:
 func _clear(a: Vector3, b: Vector3, up: Vector3) -> bool:
 	if not _within.is_empty() and absf((_within[0] * b).x) > _within[1]:
 		return false
+	if Game.clear_way(b + up * 0.5, up * -3.0, 0.1) >= 1.0: # over the edge
+		return false
 	for box: Array in _round:
 		var p: Vector3 = box[0] * b
 		if absf(p.x) < box[1] and absf(p.z) < box[2]:
