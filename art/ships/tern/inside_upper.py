@@ -15,6 +15,9 @@ PASS = [(-2.03, UPPER_DOOR_X-DOOR_W/2-.1)]               # piece of cross wall o
 INB = UPPER_DOOR_X+DOOR_W/2+.1                           # and where it starts again to starboard
 
 
+NOTES = ["Crew list", "Routes", "Lost mug", "Lee wash", "Fees", "Rota", "Weather", "Wanted", "Film night", "Mail", "Prices"]   # notice board
+
+
 def slope_z(s):
     return float(np.interp(s, [a for a, _ in SLOPE], [b for _, b in SLOPE]))
 
@@ -69,7 +72,7 @@ def shell(k):
         for f in (False, True):
             y = s+(.05 if f else -.05)
             turn = 180 if f else 0
-            k.put(label(.3, .075, 1, GREEN, WHITE), UPPER_DOOR_X, y+(.045 if f else -.045), UP+DOOR_H+.052, turn)
+            k.put(label(.3, .075, 1, GREEN, WHITE, UPPER[i-1 if f else i][1]), UPPER_DOOR_X, y+(.045 if f else -.045), UP+DOOR_H+.052, turn)
             k.put(I.panel_box(.09, .15, .025, CREAM, ("lightgreen",), 1), INB+.09, y, 1.4, turn)
 
 
@@ -133,7 +136,7 @@ def lobby_front(k):
     for side in (-1, 1):
         x0 = w/2+.06
         k.put(I.panel_box(.36, .3, .06, CREAM, ("lightgreen", "lightgreen", "lightamber"), 3, True), side*.86, s-.05, 2.1)
-    k.put(label(.5, .1, 1, GREEN, WHITE), 0, s-.11, CAB+DOOR_H+.0-.0+.045)
+    k.put(label(.5, .1, 1, GREEN, WHITE, "Cockpit"), 0, s-.11, CAB+DOOR_H+.0-.0+.045)
 
 
 def suits(k):
@@ -152,7 +155,7 @@ def suits(k):
     for x, c in ((-.06, ORANGE), (1.06, GREEN)):
         k.put(I.suit(c), x, back+.32, Z+.12, 180)
         k.rod((x-.54, back+.13, 1.72), (x+.54, back+.13, 1.72), .014, STEEL)
-        k.put(label(.3, .07, 1, WHITE), x, back+.5, 2.375)
+        k.put(label(.3, .07, 1, WHITE, text="Check seals"), x, back+.5, 2.375)
         k.b(x-.35, x+.35, back+.05, back+.075, 2.27, 2.29, "lightwarm", 0)
         for dx in (-.46, .46):
             k.put(I.towel(.12, .3, "canvas", 4), x+dx, back+.12, 1.4)
@@ -180,7 +183,7 @@ def suits(k):
     k.wall_panels(13.1, False, [(INB+.2, .75), (.75, 1.7)], [(.35, 1.0), (1.0, 1.7), (1.7, 2.4)])
     k.put(P.window(.56, .9, STEEL, "glassclear", .02, .05, .03).turned("x", 90).join(P.box(.5, .006, .84, pal("#8F9698", .08, 1), 0)), .15, 13.03, 1.55)
     k.put(I.clipboard(), .95, 13.035, 1.55)
-    k.put(label(.3, .2, 4, PAPER), 1.25, 13.035, 1.55)
+    k.put(label(.3, .2, 4, PAPER, text="Suit drill"), 1.25, 13.035, 1.55)
     k.put(I.stool(.46), -.1, 12.65, Z)
     k.solid(-.25, .05, 12.5, 12.8, Z, Z+.46)
     k.wall_panels(11.1, True, PASS+[(-1.6, -.66)], [(1.05, 1.7), (1.7, 2.4)])
@@ -264,7 +267,7 @@ def sickbay(k):
     for i in range(3):
         k.put(P.box(.12, .16, .09, (WHITE, ORANGE, WHITE)[i], .006, (0, 0, .045)), -2.33, 15.45+.2*i, 1.03, 4*i)
     k.on(-1, 14.45, 14.95, .5, 1.05, INSET+.015, .09, ORANGE)
-    k.put(label(.2, .1, 2), -wx(15.7, 1.6)+.02, 15.85, 1.6, 90)
+    k.put(label(.2, .1, 2, text="First aid"), -wx(15.7, 1.6)+.02, 15.85, 1.6, 90)
     k.wall_panels(16.2, False, PASS+[(INB+.2, -.47)], [(.35, 1.0), (1.0, 1.7), (1.7, 2.4)])
     k.wall_panels(13.1, True, PASS+[(INB+.2, -.32)], [(.35, 1.0), (1.0, 1.7), (1.7, 2.4)])
 
@@ -289,7 +292,7 @@ def washroom(k):
     for z0, z1 in ((.35, 1.0), (1.0, 1.7), (1.7, 2.4)):
         k.b(xw-.054, xw, d1+.1, s1-.02, z0+.01, z1-.01, CREAM, .01)
     k.put(I.towel(.4, .55, "canvas", 5), xw-.06, 17.72, 1.62, -90)
-    k.put(label(.12, .12, 1, GREEN, WHITE), xw-.055, 17.4, 1.95, -90)
+    k.put(label(.16, .08, 1, GREEN, WHITE, "Shower"), xw-.055, 17.4, 1.95, -90)
     # shower in the forward corner behind a curtain
     k.b(-.45, .55, 17.35, s1, Z, Z+.09, PORCELAIN, .02)
     k.solid(-.45, .55, 17.35, s1, Z, Z+.09)
@@ -434,7 +437,7 @@ def galley(k):
         k.put(P.box(.13, .004, .17, (PAPER, PAPER2, SAGE, PAPER)[i], 0).turned("y", (4, -6, -3, 7)[i]), x, 21.13, z)
     k.put(P.extinguisher(), -.35, 18.36, .55, 180)
     k.b(-.42, -.28, 18.26, 18.3, .6, 1.0, STEEL, .004)
-    k.put(label(.3, .2, 4, PAPER), .1, 18.27, 1.75, 180)
+    k.put(label(.3, .2, 4, PAPER, text="Galley rota"), .1, 18.27, 1.75, 180)
     k.put(I.gauge(.12), .75, 18.265, 1.85, 180)
 
 
@@ -450,17 +453,17 @@ def bunks(k):
         # end walls, lower base with drawers, upper deck
         for s in (a, b-.03):
             k.fit(side, X, s, s+.03, Z, 2.42, CREAM, solid=False)
-        k.fit(side, X, a+.01, b-.01, Z, .52, CREAM, solid=False)
-        k.fit(side, X, a+.01, b-.01, 1.17, 1.255, CREAM, solid=False)
-        k.solid(side*X, side*2.55, a, b, Z, .72)
-        k.solid(side*X, side*2.4, a, b, 1.17, 1.4)
+        k.fit(side, X, a+.01, b-.01, Z, .41, CREAM, solid=False)
+        k.fit(side, X, a+.01, b-.01, 1.25, 1.32, CREAM, solid=False)
+        k.solid(side*X, side*2.55, a, b, Z, .58)
+        k.solid(side*X, side*2.4, a, b, 1.25, 1.48)
         n = 3
         for i in range(n):
             q = a+.03+(b-a-.06)*i/n
-            k.front(side, X, q, q+(b-a-.06)/n, Z+.03, .515, grip=INK)
-        for z in (.50, 1.24):                             # lee boards
+            k.front(side, X, q, q+(b-a-.06)/n, Z+.02, .405, grip=INK)
+        for z in (.39, 1.30):                             # lee boards
             k.b(side*(X-.012), side*(X+.018), a+.03, b-.03, z, z+.14, CREAM, .008)
-        for lvl, z in ((0, .52), (1, 1.255)):
+        for lvl, z in ((0, .39), (1, 1.30)):               # 0.73 m over the lower mattress, 1.0 over the upper
             d = min(wx(23.3, z+.02), wx(23.3, z+.12))-.02
             wid = d-X-.03
             col = ((BLUE, SAGE), (pal("#A5583A", .92), BLUE))[side > 0][lvl]
@@ -469,9 +472,9 @@ def bunks(k):
             bl = I.blanket(1.35, wid-.02, .06, col, 3+lvl+2*side)
             k.ins.join((bl if side > 0 else bl.mirrored()).at(side*(X+.03+wid/2), Y(a+.76), z+.13))
             # curtain and rail
-            zr = (1.14, 2.36)[lvl]
+            zr = (1.22, 2.36)[lvl]
             k.rod((side*(X-.02), a, zr), (side*(X-.02), b, zr), .010, CHROME)
-            h = (.52, .84)[lvl]
+            h = (.70, .84)[lvl]
             wd = (.36, .5)[(lvl+(side > 0)) % 2]
             cu = I.cloth(wd, h, 5, .03, "canvas", 1.0, 11+lvl+2*side, .01)
             at = a+.08+wd/2 if (lvl+(side > 0)) % 2 else b-.08-wd/2
@@ -508,7 +511,7 @@ def bunks(k):
     k.bs(-.4, 1.0, s0, s0+.42, Z, 2.36, CREAM, .01)
     for i in range(3):
         k.frontx(s0+.42, -.4+.467*i, .067+.467*i, Z+.08, 2.33, True, handle="right", vent=True, mat=GREEN if i == 1 else None)
-        k.put(label(.14, .05, 1), -.17+.467*i, s0+.445, 2.05, 180)
+        k.put(label(.14, .05, 1, text=f"Crew {i+1}"), -.17+.467*i, s0+.445, 2.05, 180)
     k.wall_panels(24.4, False, PASS+[(INB+.2, .5), (.5, 1.6)], [(.35, 1.0), (1.0, 1.7), (1.7, 2.4)])
     k.wall_panels(21.2, True, PASS, [(.35, 1.0), (1.0, 1.7), (1.7, 2.4)])
     k.b(-.4, 1.35, 24.3, 24.35, 1.88, 1.95, "wood", .008)
@@ -544,7 +547,7 @@ def lobby(k):
     k.fit(1, 1.62, 24.45, 25.65, Z, 2.36, CREAM)
     for i in range(3):
         k.front(1, 1.62, 24.46+.395*i, 24.855+.395*i, Z+.08, 2.33, handle="right", vent=True, mat=(None, GREEN, None)[i])
-        k.put(label(.14, .05, 1), 1.595, 24.66+.395*i, 2.08, -90)
+        k.put(label(.14, .05, 1, text=("Coats", "Tools", "Spares")[i]), 1.595, 24.66+.395*i, 2.08, -90)
     k.term("lockers", 1.62, 25.05, 1.3, "locker", (-1, 0, 0))
     k.wall_panels(24.4, True, PASS+[(INB+.2, .6), (.6, 1.56)], [(.35, 1.0), (1.0, 2.4)])
     k.b(-.25, 1.05, 24.46, 24.49, 1.2, 2.1, "wood", .008)
@@ -553,7 +556,7 @@ def lobby(k):
     for i in range(11):
         w, h = rng.uniform(.12, .22), rng.uniform(.14, .24)
         x, z = -.08+.2*(i % 6)+rng.uniform(-.02, .02), 1.86-.28*(i//6)*1.3+rng.uniform(-.04, .04)
-        k.put(label(w, h, int(rng.integers(2, 5)), (PAPER, PAPER2, SAGE, WHITE, YELLOW)[i % 5]).turned("y", rng.uniform(-6, 6)), x, 24.497+.002*i, z, 180)
+        k.put(label(w, h, int(rng.integers(2, 5)), (PAPER, PAPER2, SAGE, WHITE, YELLOW)[i % 5], text=NOTES[i]).turned("y", rng.uniform(-6, 6)), x, 24.497+.002*i, z, 180)
     # jump seats along the starboard wall
     for i, s in enumerate((28.74, 29.44)):
         x = wx(s, 1.2)-.02
@@ -568,8 +571,8 @@ def lobby(k):
     k.put(P.extinguisher(), 1.72, 29.88, .55)
     k.b(1.64, 1.80, 29.93, 29.97, .6, 1.05, STEEL, .005)
     k.put(P.box(.34, .1, .3, GREEN, .015, (0, -.05, 0)).join(P.box(.05, .004, .17, WHITE, 0, (0, -.102, 0))).join(P.box(.17, .004, .05, WHITE, 0, (0, -.103, 0))), 2.0, 29.965, 1.55)
-    k.put(label(.26, .18, 4, PAPER), 1.69, 29.965, 1.6)
-    k.put(P.box(.5, .015, .68, GREEN, .004).join(P.box(.44, .004, .3, pal("#C9B295", .85), 0, (0, -.009, .13))).join(P.cyl(.09, .003, pal("#A8714F", .85), 24).turned("x", 90).at(.06, -.010, .14)).join(label(.4, .14, 3, GREEN, CREAM).at(0, -.008, -.17)), 1.98, 25.66, 1.5, 180)
+    k.put(label(.26, .18, 4, PAPER, text="Muster here"), 1.69, 29.965, 1.6)
+    k.put(P.box(.5, .015, .68, GREEN, .004).join(P.box(.44, .004, .3, pal("#C9B295", .85), 0, (0, -.009, .13))).join(P.cyl(.09, .003, pal("#A8714F", .85), 24).turned("x", 90).at(.06, -.010, .14)).join(label(.4, .14, 3, GREEN, CREAM, "Dray & Sons").at(0, -.008, -.17)), 1.98, 25.66, 1.5, 180)
     # low cupboard under the second window
     k.fit(1, 1.98, 27.42, 28.42, Z, 1.02, CREAM)
     k.b(1.95, 2.54, 27.4, 28.43, 1.02, 1.055, "wood", .008)
@@ -583,7 +586,7 @@ def lobby(k):
         k.front(1, 1.45, q, q+.635, 1.12, 1.97, handle="bottom", mat=pal("#1E2326", .1) if i == 1 else None)
         for j in range(2):
             k.front(1, 1.45, q, q+.635, Z+.08+.39*j, Z+.47+.39*j)
-        k.put(label(.18, .06, 1), 1.425, q+.317, 1.6, -90)
+        k.put(label(.18, .06, 1, text=f"Store {i+1}"), 1.425, q+.317, 1.6, -90)
     k.b(1.42, 2.3, 29.96, 31.29, 2.0, 2.03, WORKTOP, .006)
     k.put(I.toolbox(ORANGE), 1.75, 30.2, 2.03, -90)
     k.put(P.box(.5, .36, .24, PAPER2, .01, (0, 0, .12)), 1.72, 30.62, 2.03, -85)

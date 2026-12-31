@@ -1,0 +1,38 @@
+// Limits for parties, companies, wars and mentors. All first guesses to test.
+(
+    party: (
+        most: 4,          // 12 once four are proven
+        crew: 50,         // people in parties linked under one leader
+        invite_seconds: 120,
+    ),
+    company: (
+        most: 500,
+        ranks: 6,
+        founding_fee: 5000,
+        invite_days: 14,
+    ),
+    war: (
+        // Hours, from signing. Everyone is told before the first shot counts.
+        notice_minutes: 30,
+        shortest_hours: 2,
+        longest_hours: 336,
+        most_allies: 50,
+        quitter_hours: 24,
+        offer_hours: 72,
+    ),
+    mentor: (
+        // A shorter lesson earns nothing.
+        lesson_minutes: 20,
+        // After a lesson, the mentor still cannot take anything from the student for this long.
+        hands_off_days: 7,
+        stays_days: 30,
+        stays_visits: 5,
+        ratings_shown_from: 5, // and again after this many more
+        mentors_counted: 2, // how many mentors one student can earn a reward for
+        // A mentor whose average falls below this, out of 5, is paused.
+        lowest_average: 2.5,
+        // Looks only. Nothing here can be sold or changes how anything works.
+        lessons: [(1, "patch_first_lesson"), (5, "paint_training_stripes"), (20, "jacket_instructor")],
+        stayed: [(1, "patch_still_flying"), (5, "paint_wingman_white"), (15, "jacket_flight_school")],
+    ),
+)
