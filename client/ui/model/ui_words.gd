@@ -77,6 +77,35 @@ static func refusal(why: String) -> String:
 	return REFUSALS.get(why, REFUSALS["Invalid"])
 
 
+## What mentors earn, by its key.
+const LOOKS := {
+	"patch_first_lesson": "First lesson patch",
+	"paint_training_stripes": "Training stripes paint",
+	"jacket_instructor": "Instructor's jacket",
+	"patch_still_flying": "Still flying patch",
+	"paint_wingman_white": "Wingman white paint",
+	"jacket_flight_school": "Flight school jacket",
+}
+
+
+## News of a lesson: [words, tone].
+static func lesson(news: Dictionary) -> Array:
+	match news["type"]:
+		"Began":
+			return ["Your lesson with %s has begun. It counts after %d minutes" % [news["with"], news["minutes"]] if news["teaching"] else "%s is your mentor now. They cannot take money, cargo or ships from you" % news["with"], "good"]
+		"NotYet":
+			return ["You and %s have work to finish that one of you pays the other for. The lesson can begin after it" % news["with"], ""]
+		"Counts":
+			return ["Your lesson with %s counts now" % news["with"], "good"]
+		"Over":
+			if news["teaching"]:
+				return ["Your lesson with %s is over%s" % [news["with"], "" if news["counted"] else ". It was too short to count"], ""]
+			return ["Your lesson with %s is over. %s" % [news["with"], "Say what you thought of it under Friends and party" if news["counted"] else "You can ask for a mentor again there"], ""]
+		"Earned":
+			return ["You earned something for teaching: %s" % LOOKS.get(news["look"], news["look"]), "good"]
+	return ["", ""]
+
+
 const ASKED := {
 	"Friend": "would like to be friends",
 	"Party": "asks you to join their party",

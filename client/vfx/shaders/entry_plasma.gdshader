@@ -73,5 +73,5 @@ void fragment() {
 		s += even;
 	}
 	// The tail is thin gas and stays redder than the skin.
-	ALBEDO = min(sum * amount * 0.34, vec3(4.0));
+	ALBEDO = min(sum * amount * 0.34, vec3(4.0)) * through_haze(t0 * len);
 }

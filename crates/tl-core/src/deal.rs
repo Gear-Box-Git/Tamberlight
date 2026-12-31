@@ -23,6 +23,7 @@ pub enum DealAsk {
     Shift { items: Vec<ItemId>, aboard: bool },
     /// Stalls and standing orders at this port. Answered with [`DealNews::Stalls`].
     Stalls,
+    /// A crate that stands here, or something you made or bought from its maker that is in your locker.
     List { item: ItemId, price: i64 },
     BuyListed { id: u64 },
     Unlist { id: u64 },
@@ -59,7 +60,7 @@ pub enum DealNews {
     /// Trade is switched on here. Sent on joining.
     Open,
     Shop(Shop),
-    Stalls { place: String, listings: Vec<ListingCard>, orders: Vec<OrderCard>, stored: Vec<OwnCrate> },
+    Stalls { place: String, listings: Vec<ListingCard>, orders: Vec<OrderCard>, stored: Vec<OwnCrate>, gear: Vec<GearCard> },
     /// `sites` are where crates can be sent from this port.
     Contracts { open: Vec<ContractCard>, sites: Vec<String> },
     /// Someone near would like to trade.
@@ -176,6 +177,24 @@ pub struct ListingCard {
     pub price: i64,
     pub seller: String,
     pub mine: bool,
+    /// For something a player made. `good` is its design then, not a kind of crate.
+    pub gear: Option<GearCard>,
+}
+
+/// A gun, a piece of armour or a part that a player made, as a buyer sees it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GearCard {
+    pub item: ItemId,
+    /// As in `tl-craft`, such as `gun.ostrell_p9`.
+    pub design: String,
+    /// 500 is as good as from a shop, 1000 the best there is.
+    pub quality: i64,
+    pub maker: String,
+    pub condition: u16,
+    /// What is fitted to a gun, which is sold with it.
+    pub parts: Vec<String>,
+    /// About what it should bring.
+    pub worth: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

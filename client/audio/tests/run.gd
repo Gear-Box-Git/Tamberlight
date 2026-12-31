@@ -99,6 +99,7 @@ func _run() -> void:
 	SoundBank._shared = null
 	ok(errors.seen.is_empty(), "no errors: " + "\n".join(errors.seen))
 	print("%d sound checks, %d failed" % [checks, bad])
+	await Ears.let_go(self)
 	_others()
 	quit(1 if bad > 0 else 0)
 

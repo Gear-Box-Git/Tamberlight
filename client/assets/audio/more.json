@@ -161,6 +161,18 @@
   "radius": 2.0,
   "seconds": 0.519
  },
+ "suit/jet": {
+  "bus": "Foot",
+  "files": [
+   "suit/jet.1.ogg",
+   "suit/jet.2.ogg",
+   "suit/jet.3.ogg"
+  ],
+  "gain": -4,
+  "loop": false,
+  "radius": 2,
+  "seconds": 0.348
+ },
  "swim/splash": {
   "bus": "Foot",
   "files": [
@@ -342,7 +354,7 @@
   "seconds": 2.634
  },
  "wick/ember": {
-  "bus": "Outside",
+  "bus": "Ship",
   "files": [
    "wick/ember.ogg"
   ],

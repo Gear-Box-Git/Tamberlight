@@ -36,6 +36,7 @@
         mentors_counted: 2, // how many mentors one student can earn a reward for
         // A mentor whose average falls below this, out of 5, is paused.
         lowest_average: 2.5,
+        pause_days: 14,
         // Looks only. Nothing here can be sold or changes how anything works.
         lessons: [(1, "patch_first_lesson"), (5, "paint_training_stripes"), (20, "jacket_instructor")],
         stayed: [(1, "patch_still_flying"), (5, "paint_wingman_white"), (15, "jacket_flight_school")],

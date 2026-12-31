@@ -19,6 +19,13 @@ const ROOM_OUT := 14.0
 const DOOR_OUT := 26.0
 const YARD_OUT := 60.0
 const SIGHT := 12000.0  ## Metres. A tall mast is about a pixel by then.
+## Damage: soot shows below the first of these, and smoke below the second, where a module stops working (`broken` in
+## data/bases/rules.ron). A raid can hurt a whole base, so there is a most of each.
+const SCORCHED := 0.75
+const BROKEN := 0.25
+const MOST_BURNS := 60
+const MOST_SMOKE := 6
+const SIGHT_BURNS := 120.0
 const WARM := Color("#FFC98A")
 const COOL := Color("#E6EEFF")
 
@@ -36,6 +43,8 @@ var leaves: Dictionary = {}  ## The front door of each module: id -> its node. I
 var _leaf_of: Dictionary = {}  # piece -> the modules its doors belong to, in the order of `laid`
 var _movers: Array = []  # [node, how, module]
 var _clock := 0.0
+var _burnt := 0
+var _smoking := 0
 
 
 static func load_spec() -> Dictionary:
@@ -178,6 +187,8 @@ func build(modules: Array) -> void:
 	leaves.clear()
 	_leaf_of.clear()
 	_movers.clear()
+	_burnt = 0
+	_smoking = 0
 	load_spec()
 	var doors := links(modules)
 	var taken := cells(modules)
@@ -218,6 +229,49 @@ func _module(m: Dictionary, doors: Array[Vector2], taken: Dictionary) -> void:
 			_movers.append([n, p.how, m, n.transform])
 	if on and ghost == null:
 		_lamps(m.key, s, at)
+	if health < SCORCHED and ghost == null:
+		_burns(m, s, at, health)
+
+
+## Soot on the outside of something damaged, more of it and larger the worse it is, and smoke once it is broken. In
+## the same places every time, so that nothing jumps about when the base is drawn again.
+func _burns(m: Dictionary, s: Dictionary, at: Transform3D, health: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([m.key, m.cell])
+	var half := Vector3(s.size[0], 0, s.size[1]) * float(spec.cell) * 0.5
+	var bad := clampf(1.0 - health / SCORCHED, 0.0, 1.0)
+	var flat: bool = s.height < 1.0
+	for i in 2 + roundi(bad * 5.0):
+		if _burnt >= MOST_BURNS:
+			break
+		_burnt += 1
+		# Round the four walls in turn, and every third on the roof.
+		var up := flat or i % 3 == 2
+		var way := Vector3.UP if up else Vector3.BACK.rotated(Vector3.UP, PI * 0.5 * i)
+		var wide := (2.0 + 2.0 * bad) * rng.randf_range(0.8, 1.25) * (2.5 if flat else 1.0)
+		var deep := 1.2 if flat else (3.0 if up else 2.6)
+		var from := Vector3(rng.randf_range(-0.7, 0.7) * half.x, minf(s.height, 14.0), rng.randf_range(-0.7, 0.7) * half.z)
+		if flat:
+			from.y = 0.3
+		elif not up:
+			from = Vector3(from.x if absf(way.x) < 0.5 else way.x * half.x, minf(s.height * 0.8, 6.0) * rng.randf_range(0.2, 0.9), from.z if absf(way.z) < 0.5 else way.z * half.z)
+		var d := CombatScars.soot()
+		d.size = Vector3(wide, deep * 2.0, wide)
+		var side := way.cross(Vector3.FORWARD if up else Vector3.UP).normalized().rotated(way, rng.randf_range(0, TAU))
+		d.transform = at * Transform3D(Basis(side, way, side.cross(way)), from)
+		d.distance_fade_begin = SIGHT_BURNS
+		d.distance_fade_length = SIGHT_BURNS * 0.3
+		add_child(d)
+	if health < BROKEN and not flat and _smoking < MOST_SMOKE:
+		_smoking += 1
+		var p := PlaceVfx.dark_smoke()
+		var from := Vector3(half.x * 0.3, minf(s.height, 14.0) * 0.8, half.z * 0.3)
+		if s.height > 8.0:  # out of the tower itself, which need not stand in the middle
+			for part: Dictionary in s.fixed:
+				if part.piece == m.key:
+					from = Vector3(part.at[0], from.y, part.at[2])
+		p.position = at * from
+		add_child(p)
 
 
 func _slot(module: int, k: Dictionary, at: Transform3D, doors: Array[Vector2], way: bool, tint: Color, on: bool) -> void:

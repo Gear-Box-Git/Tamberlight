@@ -13,6 +13,7 @@ uniform float fade_in = 0.12;
 uniform float forward = 0.5; // extra light when looking towards the sun
 
 varying flat vec3 rnd; // age, random, turn
+varying flat float strength; // what age and haze leave of it
 varying float view_z;
 
 void vertex() {
@@ -24,6 +25,11 @@ void vertex() {
 	VERTEX = c + vec3(mat2(vec2(cs, sn), vec2(-sn, cs)) * VERTEX.xy * s, 0.0);
 	NORMAL = vec3(0.0, 0.0, 1.0);
 	view_z = -VERTEX.z;
+	strength = smoothstep(0.0, fade_in, rnd.x) * pow(max(1.0 - rnd.x, 0.0), 1.3) * density * through_haze(-c.z);
+	// The oldest are the largest, and too thin to see: they would be painted for nothing.
+	if (strength < 0.006) {
+		VERTEX = vec3(0.0);
+	}
 }
 
 void fragment() {
@@ -37,7 +43,10 @@ void fragment() {
 	float n = texture(noise2, nuv + vec2(drift, 0.0)).r * 0.62 + texture(noise2, nuv * 2.7 - vec2(0.0, drift)).r * 0.38;
 	float body = (1.0 - r2);
 	float a = smoothstep(0.30, 0.95, body * 0.75 + n * 0.75 - 0.22 - rnd.x * 0.12) * smoothstep(0.0, 0.35, body);
-	a *= smoothstep(0.0, fade_in, rnd.x) * pow(1.0 - rnd.x, 1.3);
+	a *= strength;
+	if (a < 0.002) {
+		discard;
+	}
 	float d = textureLod(depth_tex, SCREEN_UV, 0.0).r;
 	vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0);
 	a *= clamp((-v.z / v.w - view_z) / soft, 0.0, 1.0) * smoothstep(0.3, 0.3 + soft, view_z);
@@ -47,7 +56,7 @@ void fragment() {
 	NORMAL = normalize(vec3(b + (n - 0.5) * 1.2, sqrt(1.0 - r2) + 0.35));
 	ALBEDO = colour.rgb * (0.80 + 0.35 * n);
 	ROUGHNESS = 1.0;
-	ALPHA = clamp(a * density, 0.0, 1.0) * colour.a * COLOR.a;
+	ALPHA = clamp(a, 0.0, 1.0) * colour.a * COLOR.a;
 }
 
 void light() {

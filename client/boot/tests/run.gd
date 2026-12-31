@@ -15,6 +15,7 @@ class Things:
 	var crates := {}
 	var goods := {}
 	var people := {}
+	var locks := {}
 
 
 func _initialize() -> void:
@@ -57,6 +58,20 @@ func _run() -> void:
 	expect(hands.press(me, 2, use), {"type": "Interact", "target": 2, "point": "seat_pilot"})
 	expect(offer(hands, me, -1, seat + Vector3(0, 0, 1), seat), [])
 
+	# The drawers under the Tern's bench: the one looked at, open and shut, and nothing is asked of the server.
+	for n in [1, 5]:
+		var drawer: Node3D = tern.find_child("drawer_bench_%d" % n, true, false)
+		var eyes := drawer.global_position + Vector3(0, 0.9, 1.0)
+		var looking := Transform3D(Basis.looking_at(drawer.global_position - eyes), eyes)
+		var stand := eyes - Vector3(0, 1.65, 0)
+		expect(hands.look(me, 2, stand, looking).map(func(p: Dictionary) -> String: return p["text"]), ["Open the drawer"])
+		expect(String(hands.use["drawer"]), "drawer_bench_%d" % n)
+		expect(hands.press(me, 2, use), {})
+		tern.set_group("drawer_bench_%d" % n, 1.0)
+		looking = Transform3D(Basis.looking_at(drawer.global_position - eyes), eyes)
+		expect(hands.look(me, 2, stand, looking).map(func(p: Dictionary) -> String: return p["text"]), ["Shut the drawer"])
+		tern.set_group("drawer_bench_%d" % n, 0.0)
+
 	# Nobody can sit on a bench yet, so none is offered.
 	for p: Dictionary in vantry.points():
 		if p["kind"] == "seat":
@@ -80,6 +95,16 @@ func _run() -> void:
 	expect(hands.press(me, -1, use), {"type": "Interact", "target": 4, "point": "door_entry"})
 	expect(offer(hands, me, 4, foot + Vector3(0.5, 0, 0), foot), [])
 
+	# In space the door waits for the air, and says so. The hold is only emptied when asked twice.
+	var now := Time.get_ticks_msec() / 1000.0
+	all.locks = {"2/wait_door_side": [1.0, now], "2/air_airlock": [0.4, now]}
+	expect(offer(hands, me, -1, ground, button), ["Stop. The door opens when the pressure matches, air now 40%"])
+	all.locks = {"2/wait_door_side": [0.0, now], "2/air_airlock": [0.4, now]}
+	expect(offer(hands, me, -1, ground, button), ["Open the door"])
+	all.locks = {"2/warn_door_side": [1.0, now]}
+	expect(offer(hands, me, -1, ground, button), ["Press again to let all the air out and open the door to space"])
+	all.locks = {}
+
 	# A crate: lift it, then put it down in front.
 	expect(offer(hands, me, -1, Vector3(500, 0, 0), crate.position), ["Pick up the crate"])
 	expect(hands.press(me, -1, use), {"type": "PickUp", "item": 3})
@@ -89,6 +114,11 @@ func _run() -> void:
 	var down: Dictionary = hands.press(me, -1, func(id: String) -> bool: return id == "put_down")
 	expect(is_equal_approx(down["pose"]["pos"][2], -hands.PUT_DOWN), true)
 	expect(down["strap"], false)
+	# With the head turned a quarter to the left and the feet still ahead, it goes where they look.
+	me["person"]["look_yaw"] = PI / 2
+	down = hands.press(me, -1, func(id: String) -> bool: return id == "put_down")
+	expect(is_equal_approx(down["pose"]["pos"][0], 500.0 - hands.PUT_DOWN) and absf(down["pose"]["pos"][2]) < 0.001, true)
+	me["person"]["look_yaw"] = 0.0
 
 	# Shops and trade, only where they are switched on. A tonne of freight is not for carrying.
 	me["person"]["carrying"] = null
@@ -152,7 +182,33 @@ func _run() -> void:
 	for step: Array in [[0.0, 0.0], [0.4, 0.4], [0.9, 0.9], [0.8, 0.0], [0.0, 0.0]]:
 		entities._wick(8, step[0])
 		expect(is_equal_approx(tern._wick.emission_energy_multiplier, step[1] * 8.0), true)
+	entities.ships.clear()
+
+	# A kind of ship nobody has seen yet loads a little at a time, and then hears what it missed.
+	var fire := VfxRoot.new()
+	root.add_child(fire)
+	entities.scenery = load("res://boot/scenery.gd").new()
+	root.add_child(entities)
+	var fry := {"kind": {"type": "Ship", "model": "fry"}}
+	expect(ShipFiles.is_loaded("fry"), false)
+	entities._bring(20, fry)
+	entities._bring(21, fry)  # goes away before it is there
+	entities._bring(22, fry)
+	entities._on_state(20, {"person": null, "ship": {"gear": 0.0, "dimmed": 0.0}})
+	entities._on_state(20, {"person": null, "ship": {"gear": 1.0, "dimmed": 0.7}})
+	entities._remove(21)
+	expect(entities.ships.size(), 0)
+	for i in 2000:
+		if entities._coming.is_empty():
+			break
+		await process_frame
+	expect(entities.ships.size() == 2 and entities.ships.has_all([20, 22]), true)
+	expect(entities.nodes.size() == 2 and entities.nodes.has_all([20, 22]), true)
+	expect(entities._dimmed.get(20), 0.7)
+	expect(ShipFiles.is_loaded("fry"), true)
+	entities.scenery.free()
 	entities.free()
+	fire.free()
 	var ember := Ember.create(30.0)
 	ember._process(5.0)
 	expect(ember.modulate.a, 1.0)

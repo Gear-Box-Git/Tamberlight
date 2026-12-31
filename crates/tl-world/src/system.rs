@@ -334,7 +334,7 @@ impl Environment for World {
     fn sample(&self, pose: &Pose, tick: Tick) -> Env {
         let still = Velocity::default();
         let (id, in_body) = match pose.frame {
-            FrameId::Interior(_) => return Env::default(),
+            FrameId::Interior(_) | FrameId::Beside(_) => return Env::default(),
             FrameId::Body(id) if self.body(id).is_none() => return Env::default(),
             FrameId::Body(id) if self.data.bodies[id as usize].gravity.is_some() => (id, *pose),
             _ => {

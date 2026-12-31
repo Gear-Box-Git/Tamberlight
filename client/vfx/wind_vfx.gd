@@ -73,6 +73,7 @@ func _field(count: int, box: Vector3, size: float) -> MultiMeshInstance3D:
 	var f := MultiMeshInstance3D.new()
 	f.multimesh = mm
 	f.material_override = VfxKit.material("drift", {"noise2": VfxKit.noise2(), "box": box, "size": size})
+	VfxKit.over_glass(f.material_override, true)
 	f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	f.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	f.custom_aabb = AABB(-box, box * 2.0).grow(size * 2.0)

@@ -3,7 +3,7 @@
 //!
 //! Guns, parts, armour and thrown things go by their names in `data/gear`.
 
-use crate::{person::Limb, EntityId, Pose};
+use crate::{person::Limb, EntityId, ItemId, Pose};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
@@ -55,6 +55,8 @@ pub enum FightAction {
     Buy { target: EntityId, point: String, id: String, count: u32 },
     /// Wear or put away a stored piece, or carry or store a gun, by its place in `Shelf::stored`.
     Take { stored: u16 },
+    /// The same for something a player made, which is not in that order but known by its item.
+    TakeMade { item: ItemId },
     Store { gun: u8 },
     FitPart { gun: u8, part: String },
     /// Take off a worn piece by its place, such as `chest`, with whatever hangs from it. Stored.
@@ -117,6 +119,16 @@ pub struct GunCard {
     pub dirt: f32,
     /// Some makers' guns each differ a little, by this number.
     pub seed: i64,
+    pub made: Option<MadeCard>,
+}
+
+/// What is known of a gun or a piece that a player made. `None` in its place means one from a shop.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MadeCard {
+    pub item: ItemId,
+    /// 500 is as good as from a shop, 1000 the best there is.
+    pub quality: i64,
+    pub by: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -126,6 +138,7 @@ pub struct PieceCard {
     pub name: String,
     /// What is left of each side, 0 to 1.
     pub sides: [f32; 4],
+    pub made: Option<MadeCard>,
 }
 
 /// Everything on the player's own person.
@@ -181,6 +194,7 @@ pub struct StoredCard {
     pub sides: Option<[f32; 4]>,
     /// The parts on a gun.
     pub parts: Vec<String>,
+    pub made: Option<MadeCard>,
 }
 
 /// One small thing a gun did, by its name in `tl-gear`'s `GunEvent`.

@@ -6,6 +6,9 @@ extends Node3D
 ## What a Wick drive stops, in order, by how many of the lights are out.
 const WICK_STOPS := {"ship/cooler": 0.2, "ship/cabin_air": 0.5, "ship/reactor": 0.8}
 
+## Length in metres of the ship the sounds were recorded for.
+const SIZE := 40.0
+
 var maker := "dray"
 var director: AudioDirector
 var throttle := 0.0
@@ -14,6 +17,10 @@ var density := 0.0
 var speed := 0.0
 ## How hard the small thrusters work, 0 to 1. ShipKnocks sets it for the ship the player is in.
 var thrusting := 0.0
+## A large ship's engines are deeper, and louder from outside, than a small one's.
+var deep := 1.0
+var loud := 1.0
+var _fitted := false
 var _state := {}
 var _own := {}
 var _pilot := {}
@@ -43,12 +50,23 @@ func hear(dt: float, aboard: bool, density_here: float) -> void:
 	# The last of it dies away slowly, so the autopilot's short pushes do not flutter.
 	throttle = move_toward(throttle, power, dt * (0.15 if power < throttle and throttle < 0.2 else 1.6))
 	lift = move_toward(lift, float(ship.get("lift", 0.0)), dt * 1.6)
+	if not _fitted:
+		_fit()
 	_aboard(dt, ship, 1.0 if aboard else 0.0)
 	_outside(dt, 0.0 if aboard else AudioMix.outside_gain(density_here, density))
 	if aboard and not ship.is_empty():
 		_changes(ship, dt)
 		_strain(dt)
 	_was = ship if aboard else {}
+
+
+func _fit() -> void:
+	var model := _model()
+	if model:
+		_fitted = true
+		var size := model.data.length / SIZE
+		deep = clampf(pow(size, -0.25), 0.6, 1.35)
+		loud = clampf(sqrt(size), 0.6, 1.8)
 
 
 ## `nozzles` places the sound at the engines of that kind.
@@ -66,10 +84,10 @@ func _aboard(dt: float, ship: Dictionary, on: float) -> void:
 	var lit := smoothstep(0.0, 0.04, throttle)
 	var mix := AudioMix.engine_layers(throttle) * lit * on
 	var push := lerpf(0.55, 1.0, throttle)
-	_layer(maker + "/engine_idle", dt, mix.x * push, 0.95 + throttle * 0.2)
-	_layer(maker + "/engine_mid", dt, mix.y * push, 0.9 + throttle * 0.2)
-	_layer(maker + "/engine_full", dt, mix.z * push, 0.85 + throttle * 0.15)
-	_layer(maker + "/lift_loop", dt, sqrt(lift) * 0.85 * on, 0.9 + lift * 0.15)
+	_layer(maker + "/engine_idle", dt, mix.x * push, deep * (0.95 + throttle * 0.2))
+	_layer(maker + "/engine_mid", dt, mix.y * push, deep * (0.9 + throttle * 0.2))
+	_layer(maker + "/engine_full", dt, mix.z * push, deep * (0.85 + throttle * 0.15))
+	_layer(maker + "/lift_loop", dt, sqrt(lift) * 0.85 * on, deep * (0.9 + lift * 0.15))
 	_layer("ship/reactor", dt, 0.35 * on * _runs(ship, "ship/reactor"))
 	_layer("ship/cabin_air", dt, 0.4 * on * _runs(ship, "ship/cabin_air"))
 	_layer("ship/cooler", dt, on * (0.15 + 0.4 * float(_own.get("heat", 0.0))) * _runs(ship, "ship/cooler"))
@@ -103,15 +121,18 @@ func _shake(ship: Dictionary) -> float:
 
 
 func _outside(dt: float, gain: float) -> void:
-	_layer(maker + "/engine_out_near", dt, gain * sqrt(throttle), 0.85 + throttle * 0.2, &"main")
-	_layer(maker + "/engine_out_far", dt, gain * sqrt(throttle), 0.85 + throttle * 0.2, &"main")
-	_layer(maker + "/lift_out", dt, gain * sqrt(lift), 0.9 + lift * 0.15, &"lift")
+	_layer(maker + "/engine_out_near", dt, gain * loud * sqrt(throttle), deep * (0.85 + throttle * 0.2), &"main")
+	_layer(maker + "/engine_out_far", dt, gain * loud * sqrt(throttle), deep * (0.85 + throttle * 0.2), &"main")
+	_layer(maker + "/lift_out", dt, gain * loud * sqrt(lift), deep * (0.9 + lift * 0.15), &"lift")
+
+
+func _model() -> ShipModel:
+	return director.stage.ships.get(director.ships.find_key(self)) if director and director.stage else null
 
 
 ## The middle of the ship's nozzles of one kind, in its own axes. Its origin if it has no model.
 func _nozzles(kind: StringName) -> Vector3:
-	var id: Variant = director.ships.find_key(self) if director else null
-	var model: ShipModel = director.stage.ships.get(id) if director and director.stage else null
+	var model := _model()
 	var points := model.engine_points(kind) if model else ([] as Array[EnginePoint])
 	var sum := Vector3.ZERO
 	for p in points:
@@ -135,7 +156,7 @@ func _changes(ship: Dictionary, dt: float) -> void:
 	for part: String in ["gear", "panels"]:
 		var now: float = ship.get(part, 0.0)
 		var before: float = _was.get(part, 0.0)
-		if before - now > 0.6: # torn off by the wind
+		if before - now > 0.6 and AudioMix.pressure(density, speed) > 500.0: # torn off by the wind
 			director.play("knock/hard", -2.0)
 			director.play("ship/clank", -4.0)
 		elif not is_equal_approx(now, before):

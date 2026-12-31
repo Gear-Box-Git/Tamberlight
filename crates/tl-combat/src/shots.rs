@@ -15,6 +15,9 @@ use tl_world::World;
 
 /// Guns cross this far out when nothing is marked, metres.
 const CROSS: f64 = 800.0;
+/// How far a player's gun leans by itself from where they aim toward where the marked ship will be,
+/// radians. A steady hand needs none of it. Without it a beginner never hits anything.
+const HELP: f64 = 0.02;
 /// Trigger bits.
 const GUNS: u8 = 1;
 const STUNNERS: u8 = 2;
@@ -162,9 +165,20 @@ impl Combat {
             let bit = if gun.kind == Damage::Stunner { STUNNERS } else { GUNS };
             // A gunner looks from the turret, which on a big ship is a long way from the middle.
             let eye = guns::eye(&h.sys, &h.spec, *who);
-            out.push(Pull { hardpoint: i, who: Some(*who), aim: eye + way * cross - point.at, fire: hands.trigger & bit != 0, lag: hands.seen });
+            let aim = eye + way * cross - point.at;
+            let lead = self.lead(world, h, hands.seen, gun.speed).filter(|l| l.length() < gun.range).map(|l| l - point.at);
+            let aim = lead.filter(|l| l.angle_between(aim) < HELP * 2.0).map_or(aim, |l| guns::toward(aim, l, HELP));
+            out.push(Pull { hardpoint: i, who: Some(*who), aim, fire: hands.trigger & bit != 0, lag: hands.seen });
         }
         out
+    }
+
+    /// Where to aim to hit the marked ship, in the ship's axes, as somebody `lag` ticks behind sees it.
+    fn lead(&self, world: &World, h: &Hull, lag: u8, speed: f64) -> Option<DVec3> {
+        let me = h.track.now()?;
+        let them = self.ships.get(&h.target?)?.track.back(lag)?.seen_from(world, me.pose.frame, self.tick)?;
+        let (gap, drift) = (them.pose.pos - me.pose.pos, them.vel.linear - me.vel.linear);
+        Some(me.pose.rot.inverse() * (gap + drift * time_to_meet(gap, drift, speed)))
     }
 
     fn pull(&mut self, world: &World, id: EntityId, p: &Pull) {

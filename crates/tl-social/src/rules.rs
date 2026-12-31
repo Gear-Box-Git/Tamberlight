@@ -68,6 +68,7 @@ pub struct MentorRules {
     /// A student earns rewards for this many mentors, the first ones.
     pub mentors_counted: usize,
     pub lowest_average: f64,
+    pub pause_days: u64,
     /// `(how many lessons, the look earned)`.
     pub lessons: Vec<(u32, String)>,
     /// `(how many students stayed, the look earned)`.

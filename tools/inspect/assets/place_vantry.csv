@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/vantry.glb,529286,6,10,1,0,no,,,,
+whole place,places/vantry.glb,529286,6,10,1,0,yes,/mnt/project-files/checks/review/vantry_overview.jpg | /mnt/project-files/checks/review/vantry_fuel_truck_blank_box.jpg | /mnt/project-files/checks/review/vantry_power_cart_blank_box.jpg | /mnt/project-files/checks/review/vantry_plain_block_beside_detailed_houses.jpg | /mnt/project-files/checks/review/vantry_port_office_and_plain_blocks.jpg | /mnt/project-files/checks/review/vantry_street_props_few_sided.jpg | /mnt/project-files/checks/review/vantry_deck_lamp_few_sided.jpg | /mnt/project-files/checks/review/vantry_terminal_says_jobs_corrin.jpg,"pads, walkways and street edge only, before PR 155","fuel truck cab is a blank box | power cart is a blank box | blocks beside the pad have flat windows without frames | port office is a plain box | jars, wall lamps, deck lamps and fan show straight edges | a terminal says JOBS CORRIN",
 arch_bridge,places/vantry.glb,3104,0,0,0,0,no,,,,
 bridge_legs_-380,places/vantry.glb,48,0,0,0,0,no,,,,
 bridge_legs_330,places/vantry.glb,48,0,0,0,0,no,,,,
