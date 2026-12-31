@@ -25,6 +25,8 @@ const TO_BAY: f64 = 2.0;
 const DROP: f64 = 3.0;
 /// Let go of higher than this over anything solid, a crate is lost, metres.
 const FALL: f64 = 50.0;
+/// Someone nearer than this to the middle of a hangar's floor is in it, metres.
+const INDOORS: f64 = 45.0;
 /// No part of a base is further than this from its middle, metres.
 const BASE_REACH: f64 = 160.0;
 /// Half the width of a ship's foot, metres.
@@ -464,6 +466,34 @@ impl Work {
             }
         }
         Ok(())
+    }
+
+    /// Crates still waiting where their job begins come over to the hangar its leader is in, if it is
+    /// another one: whoever took the job outside had none yet, and no door joins the hangars. Not
+    /// while someone of the crew is with them.
+    pub fn follow<S: Storage>(&mut self, jobs: &Jobs<S>, around: &impl Around) {
+        let waiting: Vec<_> = self.crates.iter().filter(|(_, c)| c.held.is_none()).map(|(id, c)| (*id, c.item, c.pose, c.edge)).collect();
+        for (id, item, pose, edge) in waiting {
+            let Some(ItemKind::Crate { job: Some(job), .. }) = jobs.item(item).map(|i| &i.kind) else { continue };
+            let Some(job) = jobs.job(*job) else { continue };
+            let Some(place) = jobs.content().spots.get(&job.from).map(|s| s.place.clone()) else { continue };
+            if jobs.ledger().holder(item).is_none_or(|h| h.place != Held::Site(job.from.clone())) {
+                continue;
+            }
+            let house = |at: &Pose| {
+                let same = self.built.iter().enumerate().filter(|(_, b)| b.place.name == place);
+                same.map(|(i, b)| (i, around.apart(at, &b.origin))).filter(|b| b.1 < INDOORS).min_by(|a, b| a.1.total_cmp(&b.1)).map(|b| b.0)
+            };
+            let (Some(leader), Some(here)) = (around.person(job.leader), house(&pose)) else { continue };
+            let with_it = |who: AccountId| around.person(who).is_some_and(|p| house(&p) == Some(here));
+            if house(&leader).is_none_or(|h| h == here) || job.crew.iter().any(|c| with_it(c.who)) {
+                continue;
+            }
+            if let Some(spot) = self.appear(jobs.content(), Some(&job.from), Some(leader), around, edge) {
+                self.rests(id, spot, false);
+                self.fresh.insert(item);
+            }
+        }
     }
 
     /// True if this pose is at the site for this use. Floors are at the very

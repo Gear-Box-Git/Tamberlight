@@ -2174,6 +2174,7 @@ impl<S: Storage> Game<S> {
             if let Err(e) = self.with_crates(|w, jobs, near, _| w.watch(jobs, near, online)) {
                 log("reaching a place", e);
             }
+            self.with_crates(|w, jobs, near, _| w.follow(jobs, near));
         }
         self.tell_of_straps();
         self.sight = self.list();
