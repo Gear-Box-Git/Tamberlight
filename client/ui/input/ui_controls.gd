@@ -8,6 +8,9 @@ extends Node
 
 signal device_changed(device: String)
 
+const LEVER_SPEED := 2.5 ## of the whole engine lever, per second while its key is held
+const AIM_PER_PIXEL := 0.008 ## how far the mouse moves the flight stick: 125 pixels is all the way
+const AIM_RETURN := 4.0 ## how fast that stick springs back, per second
 const LOOK_LIMIT := 1.5 ## radians up or down while standing
 
 ## "foot", "pilot" or "none". Actions of the other context stay released.
@@ -175,13 +178,13 @@ func pilot_input(dt: float) -> Dictionary:
 	if lever >= 0.0:
 		throttle = lever
 	else:
-		throttle = clampf(throttle + (strength("throttle_up") - strength("throttle_down")) * dt * 0.7, 0, 1)
+		throttle = clampf(throttle + (strength("throttle_up") - strength("throttle_down")) * dt * LEVER_SPEED, 0, 1)
 	return {
 		"translate": Vector3(
 			strength("push_right") - strength("push_left"),
 			strength("push_up") - strength("push_down"),
 			strength("push_back") - strength("push_forward")),
-		"rotate": rot, "throttle": throttle, "mode": flight_mode,
+		"rotate": rot, "throttle": throttle, "boost": strength("boost") > 0.5, "mode": flight_mode,
 		"gear_down": gear_down, "panels_open": panels_open, "lift_engines": lift_engines,
 		"assists": {
 			"hold_velocity": opts.get_value("assist_hold"), "limit_g": opts.get_value("assist_g"),
@@ -280,8 +283,8 @@ func _look(dt: float, flying := false) -> Vector2:
 	if blocked:
 		return Vector2.ZERO
 	if flying:
-		# The mouse moves a stick that slowly comes back to the middle.
-		_aim = (_aim * exp(-1.5 * dt) + mouse * 0.004).limit_length(1.0)
+		# The mouse moves a stick that springs back to the middle.
+		_aim = (_aim * exp(-AIM_RETURN * dt) + mouse * AIM_PER_PIXEL).limit_length(1.0)
 		return _aim
 	var stick := Vector2(strength("look_right") - strength("look_left"), strength("look_down") - strength("look_up"))
 	return mouse * 0.0025 + stick * dt * 2.6 * float(opts.get_value("stick_look"))
