@@ -692,8 +692,17 @@ fn a_pilot_walks_out_of_the_ship_as_predicted_and_is_there_after_a_restart() {
     }
     assert_eq!(wrong, 0, "the client would have been corrected");
     let me = game.join(ANN, "Ann").unwrap();
-    let seen = game.snapshot(BOB).unwrap().0.entities.into_iter().find(|e| e.id == me).expect("Bob sees her come out");
-    assert_eq!(seen.pose.frame, FrameId::Body(body::CORRIN));
+    let seen = |g: &Game<MemoryStorage>| g.snapshot(BOB).unwrap().0.entities.into_iter().find(|e| e.id == me).map(|e| e.pose);
+    assert_eq!(seen(&game), None, "Bob is in his own hangar next door");
+    let her = game.own_view(ANN).unwrap().1.map(|o| match o {
+        Own::Person { state, .. } => state.pos,
+        _ => panic!("on foot"),
+    });
+    game.move_person(BOB, Pose { frame: FrameId::Body(body::CORRIN), pos: her.unwrap() + DVec3::NEG_X * 3.0, rot: DQuat::IDENTITY });
+    for _ in 0..6 {
+        game.step(|_, _| Control::None);
+    }
+    assert_eq!(seen(&game).expect("Bob sees her from inside").frame, FrameId::Body(body::CORRIN));
 }
 
 #[test]
