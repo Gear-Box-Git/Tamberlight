@@ -15,6 +15,7 @@ use godot::prelude::*;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 use tl_core::msg::{Action, Control, EntityState, FootInput, GameEvent, InputFrame, Snapshot, ToClient};
 use tl_core::person::{PersonOwn, Stance};
 use tl_core::ship::{PilotInput, ShipOwn};
@@ -60,6 +61,36 @@ pub struct Game {
     people: People,
     /// Things standing on a body or station, by its id.
     fixed: Vec<(u16, InstanceId)>,
+    health: Health,
+}
+
+/// How well guessing ahead of the server goes, and what it costs, since the log last asked.
+#[derive(Default)]
+struct Health {
+    snapshots: u32,
+    /// Snapshots saying that our keys came too late for their tick.
+    late: u32,
+    corrections: u32,
+    /// Metres the player's own body or ship was off by, at most.
+    worst_off: f64,
+    frames: u32,
+    spent: Duration,
+    worst: Duration,
+}
+
+impl Health {
+    fn corrected(&mut self, off: Option<f64>) {
+        if let Some(off) = off {
+            self.corrections += 1;
+            self.worst_off = self.worst_off.max(off);
+        }
+    }
+
+    fn frame(&mut self, took: Duration) {
+        self.frames += 1;
+        self.spent += took;
+        self.worst = self.worst.max(took);
+    }
 }
 
 #[godot_api]
@@ -78,6 +109,14 @@ impl INode for Game {
     }
 
     fn process(&mut self, dt: f64) {
+        let began = Instant::now();
+        self.catch_up(dt);
+        self.health.frame(began.elapsed());
+    }
+}
+
+impl Game {
+    fn catch_up(&mut self, dt: f64) {
         self.view.advance(dt);
         // A handler may leave or join another server, so look at the link again every time.
         while let Some(m) = self.link.as_mut().and_then(|l| l.poll()) {
@@ -133,6 +172,20 @@ impl Game {
     /// Every drawn position moved together. Anything that keeps world positions must be reset.
     #[signal]
     fn origin_moved();
+
+    /// For the frame rate log: what happened since this was last called.
+    #[func]
+    fn take_health(&mut self) -> VarDictionary {
+        let h = std::mem::take(&mut self.health);
+        to_dict(&json!({
+            "snapshots": h.snapshots,
+            "late": h.late,
+            "corrections": h.corrections,
+            "worst_off": h.worst_off,
+            "ms": h.spent.as_secs_f64() * 1000.0 / f64::from(h.frames.max(1)),
+            "worst_ms": h.worst.as_secs_f64() * 1000.0,
+        }))
+    }
 
     /// Switches on an unfinished feature in every world started from here on.
     #[func]
@@ -486,6 +539,8 @@ impl Game {
 
     fn on_snapshot(&mut self, s: Snapshot, own: Option<Vec<u8>>, margin: i32) {
         self.view.heard(s.tick);
+        self.health.snapshots += 1;
+        self.health.late += u32::from(margin < 0);
         if let Some(c) = &mut self.clock {
             c.feedback(s.tick, margin);
         }
@@ -519,7 +574,7 @@ impl Game {
                     return;
                 }
                 match &mut self.flying {
-                    Some(p) => p.correct(s.tick, *state, &self.buildings.doors),
+                    Some(p) => self.health.corrected(p.correct(s.tick, *state, &self.buildings.doors)),
                     None => {
                         // Take the levers as they stand, or the ship would jump to where the last ones were.
                         let v = state.visible;
@@ -543,7 +598,7 @@ impl Game {
                 }
                 let near = Nearby { doors: &self.buildings.doors, ships: &self.ships, crates: &self.crates, view: &self.view };
                 match &mut self.walking {
-                    Some(w) => w.correct(s.tick, *state, &near),
+                    Some(w) => self.health.corrected(w.correct(s.tick, *state, &near)),
                     None => {
                         // Only changes in the angles count, so go on from where they were.
                         let (yaw, pitch) = (state.last_input_yaw, state.last_input_pitch);
