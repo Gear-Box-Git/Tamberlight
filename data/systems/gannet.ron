@@ -3,8 +3,8 @@
 (
     name: "Gannet",
     half: (17.0, 13.0, 60.0),
-    hull: 4190.0,
-    structure: 3350.0,
+    hull: 3660.0,
+    structure: 2930.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
     power: (
         blocks: 72,
@@ -15,7 +15,7 @@
         work: (6, 9, 18, 12, 6, 18),
         hide: (0, 0, 12, 0, 6, 12),
     ),
-    shield: (sides: 4, strength: 1160.0, regen: 98.6),
+    shield: (sides: 4, strength: 1010.0, regen: 85.9),
     rooms: [
         (name: "stairs_1", at: (0.0, -9.5, -16.0), half: (4.5, 1.4, 6.0)), // 0
         (name: "wash_1", at: (-6.15, -9.5, -16.0), half: (1.45, 1.4, 6.0)), // 1
@@ -60,22 +60,22 @@
         (part: Tanks, room: 9, at: (-5.9, -9.7, 27.8), size: 4, fitted: (maker: Dray, grade: C, size: 4)),
     ],
     plates: [
-        (name: "nose", at: (0.0, 0.0, -60.0), hp: 480.0, stops: 0.22, mass: 5250.0, drag: 46.8),
-        (name: "tail", at: (0.0, 0.0, 60.0), hp: 480.0, stops: 0.22, mass: 5250.0, drag: 46.8),
-        (name: "left 1", at: (-17.0, 0.0, -48.0), hp: 480.0, stops: 0.22, mass: 5250.0, drag: 46.8),
-        (name: "right 1", at: (17.0, 0.0, -48.0), hp: 480.0, stops: 0.22, mass: 5250.0, drag: 46.8),
-        (name: "left 2", at: (-17.0, 0.0, -24.0), hp: 480.0, stops: 0.22, mass: 5250.0, drag: 46.8),
-        (name: "right 2", at: (17.0, 0.0, -24.0), hp: 480.0, stops: 0.22, mass: 5250.0, drag: 46.8),
-        (name: "left 3", at: (-17.0, 0.0, 0.0), hp: 480.0, stops: 0.22, mass: 5250.0, drag: 46.8),
-        (name: "right 3", at: (17.0, 0.0, 0.0), hp: 480.0, stops: 0.22, mass: 5250.0, drag: 46.8),
-        (name: "left 4", at: (-17.0, 0.0, 24.0), hp: 480.0, stops: 0.22, mass: 5250.0, drag: 46.8),
-        (name: "right 4", at: (17.0, 0.0, 24.0), hp: 480.0, stops: 0.22, mass: 5250.0, drag: 46.8),
-        (name: "left 5", at: (-17.0, 0.0, 48.0), hp: 480.0, stops: 0.22, mass: 5250.0, drag: 46.8),
-        (name: "right 5", at: (17.0, 0.0, 48.0), hp: 480.0, stops: 0.22, mass: 5250.0, drag: 46.8),
-        (name: "back 1", at: (0.0, 13.0, -30.0), hp: 480.0, stops: 0.22, mass: 5250.0, drag: 46.8),
-        (name: "belly 1", at: (0.0, -13.0, -30.0), hp: 480.0, stops: 0.22, mass: 5250.0, drag: 46.8),
-        (name: "back 2", at: (0.0, 13.0, 30.0), hp: 480.0, stops: 0.22, mass: 5250.0, drag: 46.8),
-        (name: "belly 2", at: (0.0, -13.0, 30.0), hp: 480.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "nose", at: (0.0, 0.0, -60.0), hp: 420.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "tail", at: (0.0, 0.0, 60.0), hp: 420.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "left 1", at: (-17.0, 0.0, -48.0), hp: 420.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "right 1", at: (17.0, 0.0, -48.0), hp: 420.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "left 2", at: (-17.0, 0.0, -24.0), hp: 420.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "right 2", at: (17.0, 0.0, -24.0), hp: 420.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "left 3", at: (-17.0, 0.0, 0.0), hp: 420.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "right 3", at: (17.0, 0.0, 0.0), hp: 420.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "left 4", at: (-17.0, 0.0, 24.0), hp: 420.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "right 4", at: (17.0, 0.0, 24.0), hp: 420.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "left 5", at: (-17.0, 0.0, 48.0), hp: 420.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "right 5", at: (17.0, 0.0, 48.0), hp: 420.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "back 1", at: (0.0, 13.0, -30.0), hp: 420.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "belly 1", at: (0.0, -13.0, -30.0), hp: 420.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "back 2", at: (0.0, 13.0, 30.0), hp: 420.0, stops: 0.22, mass: 5250.0, drag: 46.8),
+        (name: "belly 2", at: (0.0, -13.0, 30.0), hp: 420.0, stops: 0.22, mass: 5250.0, drag: 46.8),
     ],
     seats: [
         (name: "seat_pilot", role: Pilot, room: 28),

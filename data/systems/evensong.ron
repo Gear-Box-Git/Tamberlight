@@ -3,8 +3,8 @@
 (
     name: "Evensong",
     half: (15.5, 4.0, 21.5),
-    hull: 610.0,
-    structure: 490.0,
+    hull: 820.0,
+    structure: 660.0,
     // Columns: guns, shield, engines, long drive, air, cooling.
     power: (
         blocks: 24,
@@ -15,7 +15,7 @@
         work: (2, 3, 6, 4, 2, 6),
         hide: (0, 0, 4, 0, 2, 4),
     ),
-    shield: (sides: 2, strength: 270.0, regen: 23.0),
+    shield: (sides: 2, strength: 360.0, regen: 30.6),
     rooms: [
         (name: "works", at: (0.0, -1.03, 7.12), half: (2.3, 1.07, 1.62)), // 0
         (name: "hold", at: (0.0, -1.03, 3.05), half: (2.57, 1.07, 2.45)), // 1
@@ -43,14 +43,14 @@
         (part: Tanks, room: 0, at: (-1.64, -1.1, 7.05), size: 2, fitted: (maker: Calloway, grade: C, size: 2)),
     ],
     plates: [
-        (name: "nose", at: (0.0, 0.0, -21.5), hp: 70.0, stops: 0.19, mass: 198.0, drag: 12.9),
-        (name: "tail", at: (0.0, 0.0, 21.5), hp: 70.0, stops: 0.19, mass: 198.0, drag: 12.9),
-        (name: "left 1", at: (-15.5, 0.0, -10.75), hp: 70.0, stops: 0.19, mass: 198.0, drag: 12.9),
-        (name: "right 1", at: (15.5, 0.0, -10.75), hp: 70.0, stops: 0.19, mass: 198.0, drag: 12.9),
-        (name: "left 2", at: (-15.5, 0.0, 10.75), hp: 70.0, stops: 0.19, mass: 198.0, drag: 12.9),
-        (name: "right 2", at: (15.5, 0.0, 10.75), hp: 70.0, stops: 0.19, mass: 198.0, drag: 12.9),
-        (name: "back 1", at: (0.0, 4.0, 0.0), hp: 70.0, stops: 0.19, mass: 198.0, drag: 12.9),
-        (name: "belly 1", at: (0.0, -4.0, 0.0), hp: 70.0, stops: 0.19, mass: 198.0, drag: 12.9),
+        (name: "nose", at: (0.0, 0.0, -21.5), hp: 90.0, stops: 0.19, mass: 198.0, drag: 12.9),
+        (name: "tail", at: (0.0, 0.0, 21.5), hp: 90.0, stops: 0.19, mass: 198.0, drag: 12.9),
+        (name: "left 1", at: (-15.5, 0.0, -10.75), hp: 90.0, stops: 0.19, mass: 198.0, drag: 12.9),
+        (name: "right 1", at: (15.5, 0.0, -10.75), hp: 90.0, stops: 0.19, mass: 198.0, drag: 12.9),
+        (name: "left 2", at: (-15.5, 0.0, 10.75), hp: 90.0, stops: 0.19, mass: 198.0, drag: 12.9),
+        (name: "right 2", at: (15.5, 0.0, 10.75), hp: 90.0, stops: 0.19, mass: 198.0, drag: 12.9),
+        (name: "back 1", at: (0.0, 4.0, 0.0), hp: 90.0, stops: 0.19, mass: 198.0, drag: 12.9),
+        (name: "belly 1", at: (0.0, -4.0, 0.0), hp: 90.0, stops: 0.19, mass: 198.0, drag: 12.9),
     ],
     seats: [
         (name: "seat_pilot", role: Pilot, room: 11),

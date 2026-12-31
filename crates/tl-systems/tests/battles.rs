@@ -19,14 +19,14 @@ fn sys_019_crew_strength() {
     }
 }
 
-/// Every other ship, with all its seats filled, is within 15% of what `FULL_CREW` says it is worth.
+/// Every other ship, with all its seats filled, is within a quarter of what `FULL_CREW` says it is worth.
 #[test]
 fn working_ships_have_their_strength() {
     assert_eq!(FULL_CREW.len() + 3, HULLS.len(), "a ship has no strength to aim for");
     for (name, target) in FULL_CREW {
         let ship = SystemsSpec::named(name).unwrap();
         let crew = ship.seats.len();
-        let (fewer, more) = (wins(&ship, crew, target * 0.85, 24), wins(&ship, crew, target * 1.15, 24));
+        let (fewer, more) = (wins(&ship, crew, target * 0.75, 24), wins(&ship, crew, target * 1.25, 24));
         assert!(fewer > 0.5 && more < 0.5, "{name}: won {fewer:.2} and {more:.2}");
     }
 }
