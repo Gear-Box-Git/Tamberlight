@@ -567,7 +567,7 @@ impl Around<'_> {
             if let Some(c) = cabin(ship.model) {
                 out.air_density *= ship.air.map_or(1.0, |a| a.pressure(c, s.pos));
                 let all = open.then(|| c.all_open());
-                let close = c.solid_docked(all.as_ref().unwrap_or(ship.doors), ship.docked()).filter(|b| b.at.distance(mid) < reach + b.half.length());
+                let close = c.solid_near(all.as_ref().unwrap_or(ship.doors), ship.docked(), mid, reach);
                 out.solids.extend(close.map(|b| solid(&b, DVec3::ZERO)));
             }
             out.solids.extend(self.crates_near(s.frame, mid, reach));
@@ -634,7 +634,7 @@ impl Around<'_> {
         for (ship, p, v) in ships {
             let Some(c) = cabin(ship.model) else { continue };
             let local = p.rot.inverse() * (mid - p.pos);
-            let close = c.solid_docked(ship.doors, ship.docked()).filter(|b| b.at.distance(local) < reach + b.half.length());
+            let close = c.solid_near(ship.doors, ship.docked(), local, reach);
             out.solids.extend(close.map(|b| Solid { centre: p.pos + p.rot * b.at, half: b.half, rot: p.rot * b.rot, vel: v.linear + (p.rot * v.angular).cross(p.rot * b.at) }));
             // On the ground people walk up ramps between the wings and the hull, where pieces are too rough.
             if env.gravity.length() < WEIGHTLESS && !c.in_doorway(ship.doors, local) {

@@ -24,6 +24,9 @@ pub struct Cabin {
     #[serde(skip)]
     pub reach: f64,
     solids: Vec<Solid>,
+    /// Middle and radius of a ball round each of `solids`, in the same order.
+    #[serde(skip)]
+    balls: OnceLock<Vec<[f32; 4]>>,
     /// The outside of the hull, as pieces with no hollows.
     #[serde(default)]
     shape: Vec<Piece>,
@@ -430,17 +433,33 @@ impl Cabin {
     /// Every solid box, with one door on a station's port: its steps stay folded away, because there is a
     /// floor where they would go.
     pub fn solid_docked<'a>(&'a self, doors: &'a CabinDoors, docked: Option<&'a str>) -> impl Iterator<Item = Block> + 'a {
-        let there = move |s: &&Solid| match (&s.door, s.when) {
-            (Some(d), Some(_)) if s.kind == "ramp" && docked == Some(d) => false,
+        self.solids.iter().filter(move |s| s.there(doors, docked)).map(Solid::block)
+    }
+    /// Those of `solid_docked` that may reach to within `reach` of a point, in the same order. A step
+    /// asks this for every person, and big ships have more than a thousand boxes.
+    pub fn solid_near<'a>(&'a self, doors: &'a CabinDoors, docked: Option<&'a str>, at: DVec3, reach: f64) -> impl Iterator<Item = Block> + 'a {
+        let balls = self.balls.get_or_init(|| {
+            // A little more than they are, for what is lost by rounding.
+            self.solids.iter().map(|s| [s.pos.x as f32, s.pos.y as f32, s.pos.z as f32, s.half.length() as f32 + 0.001]).collect()
+        });
+        let ([x, y, z], far) = (at.as_vec3().to_array(), reach as f32);
+        let round = move |b: &[f32; 4]| (b[0] - x).powi(2) + (b[1] - y).powi(2) + (b[2] - z).powi(2) < (b[3] + far).powi(2);
+        let close = balls.iter().zip(&self.solids).filter(move |(b, _)| round(b)).map(|(_, s)| s);
+        close.filter(move |s| s.pos.distance(at) < reach + s.half.length() && s.there(doors, docked)).map(Solid::block)
+    }
+}
+
+impl Solid {
+    /// Whether it is there with the doors as they are.
+    fn there(&self, doors: &CabinDoors, docked: Option<&str>) -> bool {
+        match (&self.door, self.when) {
+            (Some(d), Some(_)) if self.kind == "ramp" && docked == Some(d) => false,
             (Some(d), Some(when)) => (when == When::Open) == (doors.open(d) >= WIDE),
             _ => true,
-        };
-        self.solids.iter().filter(there).map(|s| Block {
-            at: s.pos,
-            half: s.half,
-            rot: s.quat.normalize(),
-            point: None,
-        })
+        }
+    }
+    fn block(&self) -> Block {
+        Block { at: self.pos, half: self.half, rot: self.quat.normalize(), point: None }
     }
 }
 
@@ -556,5 +575,41 @@ mod tests {
         doors.set("door_cargo", false);
         let told = (0..30 * 7).filter(|_| !doors.step(tern, 1.0 / 30.0, |_| true).is_empty()).count();
         assert_eq!((told, doors.open("door_cargo")), (1, 1.0));
+    }
+
+    /// Run with `--ignored --nocapture` in release for the time each way takes.
+    fn near_both_ways(model: &str, spots: usize) -> [std::time::Duration; 2] {
+        let c = cabin(model).unwrap();
+        let mut took = [std::time::Duration::ZERO; 2];
+        for doors in [CabinDoors::default(), c.all_open()] {
+            for i in 0..spots {
+                let part = |k: f64| (i as f64 * k).fract() * 2.0 - 1.0;
+                let at = DVec3::new(part(0.618), part(0.414) * 0.4, part(0.732)) * c.reach;
+                let docked = (i % 2 == 0).then_some("door_side");
+                let t = std::time::Instant::now();
+                let slow: Vec<_> = c.solid_docked(&doors, docked).filter(|b| b.at.distance(at) < 1.5 + b.half.length()).collect();
+                took[0] += t.elapsed();
+                let t = std::time::Instant::now();
+                let fast: Vec<_> = c.solid_near(&doors, docked, at, 1.5).collect();
+                took[1] += t.elapsed();
+                assert_eq!(format!("{slow:?}"), format!("{fast:?}"), "{model} at {at}");
+            }
+        }
+        took.map(|t| t / (2 * spots) as u32)
+    }
+
+    #[test]
+    fn the_quick_way_finds_the_same_boxes_in_the_same_order() {
+        for model in ["tern", "shoal", "nocturne", "wren"] {
+            near_both_ways(model, 300);
+        }
+    }
+
+    #[test]
+    #[ignore = "a measurement"]
+    fn how_long_finding_boxes_takes() {
+        for model in ["wren", "gannet", "shoal", "tern"] {
+            println!("{model}: {} boxes, all then near {:?}", cabin(model).unwrap().solids.len(), near_both_ways(model, 5000));
+        }
     }
 }
