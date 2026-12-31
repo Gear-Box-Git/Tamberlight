@@ -52,6 +52,7 @@ class Near:
 	var stance := -1
 	var at := Vector3.ZERO
 	var vel := Vector3.ZERO
+	var went := Vector3.ZERO ## `vel` a moment ago, while floating.
 	var drop := 0.0 ## Downward speed a moment ago, metres a second.
 	var climbed := 0.0
 	var stroke := 0.0
@@ -274,9 +275,13 @@ func _follow(n: Near, dt: float) -> void:
 				n.stroke -= 1.0
 				_play(n, "swim/stroke", _hips(n), lerpf(-14.0, 0.0, smoothstep(0.1, 0.9, n.vel.length())))
 		FLOAT:
-			if n.quiet <= 0.0 and n.age > SETTLE and (n.vel - was).length() > 0.7:
+			# Being stopped is drawn over a few frames. The jets would take far longer.
+			n.went = n.went.lerp(n.vel, minf(dt * 7.0, 1.0))
+			var lost := (n.went - n.vel).length()
+			if n.quiet <= 0.0 and n.age > SETTLE and lost > 0.7:
 				n.quiet = 0.5
-				_play(n, "foot/grab", _hips(n), lerpf(-10.0, 0.0, clampf((n.vel - was).length() / 3.0, 0.0, 1.0)))
+				n.went = n.vel
+				_play(n, "foot/grab", _hips(n), lerpf(-10.0, 0.0, clampf(lost / 3.0, 0.0, 1.0)))
 			# A steady push in mid air can only be the jets.
 			n.pushed = lerpf(n.pushed, (n.vel - was).length() / dt if dt > 0.0 else 0.0, minf(dt * 4.0, 1.0))
 			n.puffed -= dt
@@ -319,6 +324,7 @@ func _change(n: Near, before: int, rise: float) -> void:
 			_play(n, "swim/splash", feet, clampf(remap(n.drop, 0.0, 6.0, -14.0, 0.0), -14.0, 0.0))
 		FLOAT:
 			n.quiet = 0.5
+			n.went = n.vel
 
 
 ## Helmet and hand tool, from what the server says.
@@ -331,8 +337,9 @@ func _wear(n: Near, body: Dictionary, dt: float) -> void:
 	var holding: bool = body.get("holding", false)
 	if holding != n.holding:
 		n.holding = holding
+		var heard := fresh or n.quiet > 0.0
 		n.quiet = 0.5
-		if not fresh:
+		if not heard:
 			_play(n, "foot/grab" if holding else "foot/cloth", _hips(n), -3.0)
 	var tool: Variant = body.get("tool")
 	if tool != n.tool:
