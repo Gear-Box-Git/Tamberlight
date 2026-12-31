@@ -209,7 +209,7 @@ def ramp(m, x, z, yaw, w=5.0, drop=4.0, run=16.0, mat="concrete", color=0.8):
     q = ry(yaw) @ rx(-np.degrees(a))
     size, at = (w, 0.6, np.hypot(run, drop)), np.array([x, -0.01, z]) + q @ np.array([0, -0.3, -np.hypot(run, drop) / 2])
     m.box(mat, (w + 0.08, *size[1:]), at, q, bevel=0, color=color)
-    m.collide(size, at, q)
+    m.collide((w + 0.08, *size[1:]), at, q)
 
 
 def rail(m, a, b, paint="yellow", h=1.08, solid=True):

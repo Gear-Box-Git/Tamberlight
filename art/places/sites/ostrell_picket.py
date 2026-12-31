@@ -58,6 +58,7 @@ def build():
     wins = [("e", -26.6, 1.9, 1.3, 3.1), ("w", -18.6, 1.9, 1.3, 3.1), ("e", -18.6, 1.9, 1.3, 3.1)]
     shell(m, g, -2, 2, *ends, -0.7, 3.8, holes=[(s, z, hw, lo + 0.7, hi + 0.7) for s, z, hw, lo, hi in wins], sides="we", base=0.5, top=0.5, foot=0)
     armour(m, [(-2.5, -0.7, ends[0]), (2.5, -0.7, ends[0]), (2.5, -0.7, ends[1]), (-2.5, -0.7, ends[1])], g, 2, (2, 5), (0.05, 0.2), paint="belly")
+    sl(m, "belly", -2.4, 2.4, -0.6, -0.56, ends[0], ends[1], bevel=0)  # one sheet behind those plates, so no light comes up past the floor
     for x0, x1, y0, y1 in ((-2.5, -0.72, -0.7, 2.26), (0.72, 2.5, -0.7, 2.26), (-2.5, 2.5, 2.26, 3.8), (-0.72, 0.72, -0.7, -0.2)):  # round the door
         z = ends[0] - 0.4
         armour(m, [(x1, y0, z), (x0, y0, z), (x0, y1, z), (x1, y1, z)], g, 1.5, (1.5, 3), (0.04, 0.1))

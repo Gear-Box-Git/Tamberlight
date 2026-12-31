@@ -350,6 +350,8 @@ def ob_wall_window(m):
     bx(m, "mid", (3.996, 0.14, 0.14), f(0, H - 0.05, -0.05), r, bevel=0.01)
     for x, w in ((-1.95, 0.1), (0, 0.12), (1.95, 0.1)):
         bx(m, "mid", (w, length, 0.16), f(x, (H + KNEE) / 2, -0.04), r, bevel=0)
+        if x:
+            bx(m, "mid", (0.16, length + 0.1, 0.05), f(x * 1.03, (H + KNEE) / 2, -0.1), r, bevel=0)  # shuts the corner of two window walls
         for y in (KNEE + 0.25, 2.2, H - 0.3):
             m.cyl("steel_satin", 0.013, 0.006, f(x, y, 0.04), rx(SLOPE + 90), seg=6)
     m.collide((4, KNEE, 0.3), (0, KNEE / 2, -0.15))
