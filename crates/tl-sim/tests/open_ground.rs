@@ -108,8 +108,15 @@ fn set_down(world: &World, moon: u16, seed: u64, low: f64, high: f64) -> Stand {
     let r = world.body(moon).unwrap().radius;
     let (dir, lean) = (0..100_000).find_map(|_| {
         let dir = dice.way();
-        let lean = world.surface(moon, dir).unwrap().1.dot(dir).min(1.0).acos().to_degrees();
-        (lean >= low && lean < high).then_some((dir, lean))
+        let lean = |dir: DVec3| world.surface(moon, dir).unwrap().1.dot(dir).min(1.0).acos().to_degrees();
+        // No pilot sets down with a foot over the edge of a cliff, so look at the land all round.
+        let side = dir.any_orthonormal_vector();
+        let clear = |k: u32| {
+            let way = DQuat::from_axis_angle(dir, f64::from(k % 12) / 12.0 * TAU) * side;
+            lean((dir * r + way * f64::from(k / 12 + 1) * 6.0).normalize()) < high + 17.0
+        };
+        let middle = lean(dir);
+        (middle >= low && middle < high && (0..36).all(clear)).then_some((dir, middle))
     }).unwrap();
     let h = world.surface(moon, dir).unwrap().0;
     let rot = DQuat::from_rotation_arc(DVec3::Y, dir) * DQuat::from_rotation_y(dice.roll() * TAU);

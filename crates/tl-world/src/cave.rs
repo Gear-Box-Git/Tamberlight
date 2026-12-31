@@ -200,6 +200,17 @@ impl World {
     }
 }
 
+fn read(text: &str) -> Result<File, String> {
+    let options = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+    options.from_str(text).map_err(|e| e.to_string())
+}
+
+/// Body, latitude and longitude of every cave.
+pub(crate) fn settled() -> Vec<(u16, f64, f64)> {
+    let file = read(include_str!("../../../data/world/caves.ron")).expect("built-in cave data is valid");
+    file.caves.iter().map(|c| (c.body, c.lat, c.lon)).collect()
+}
+
 impl Caves {
     pub(crate) fn built_in(world: &World) -> Self {
         Self::from_ron(world, include_str!("../../../data/world/caves.ron")).expect("built-in cave data is valid")
@@ -215,8 +226,7 @@ impl Caves {
     }
 
     pub fn from_ron(world: &World, text: &str) -> Result<Self, String> {
-        let options = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
-        let file: File = options.from_str(text).map_err(|e| e.to_string())?;
+        let file = read(text)?;
         let built: Vec<Result<Cave, String>> = std::thread::scope(|s| {
             let work: Vec<_> = file.caves.iter().enumerate().map(|(i, d)| s.spawn(move || Cave::build(world, i as u16, d).map_err(|e| format!("{}: {e}", d.name)))).collect();
             work.into_iter().map(|w| w.join().unwrap_or_else(|_| Err("cave building failed".into()))).collect()

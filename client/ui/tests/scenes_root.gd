@@ -132,6 +132,7 @@ static func _root(root: Window, scene: String) -> UiRoot:
 	root.add_child(pic)
 	var ui: UiRoot = load("res://ui/ui_root.tscn").instantiate()
 	root.add_child(ui)
+	ui.link.game = null # or it would say that nobody is playing
 	UiDemo.fill(ui.state, scene)
 	return ui
 
@@ -166,3 +167,20 @@ static func root_pause(root: Window) -> void:
 
 static func root_wrist(root: Window) -> void:
 	_root(root, "foot").open("wrist", "Ship")
+
+
+## On foot with a gun in hand, in the prison mine, busy with a wound: everything the fight adds in the middle.
+static func root_fight(root: Window) -> void:
+	var ui := _root(root, "foot")
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.make_current()
+	var fight := Fight.new(ui, Node3D.new(), cam)
+	fight.on = true
+	fight.kit["guns"] = [{"id": "ostrell_p9", "name": "Ostrell P9", "parts": [], "mode": 0}]
+	fight.kit["in_hand"] = 0
+	fight.hands.merge({"loaded": 12, "spare": 48, "raised": 1.0, "cone": 1.0}, true)
+	fight.prison = {"left": 1500.0, "block": 1, "dug": [1000.0, 1234000.0, 0.0, 0.0]}
+	fight.doing = {"work": FightWords.WORK.keys()[0], "seconds": 6.0, "gone": 2.0}
+	root.add_child(fight.hud)
+	root.set_meta("fight", fight)

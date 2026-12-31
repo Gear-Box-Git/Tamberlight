@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/windfall.glb,10044,10,3,0,0,no,,,,
+whole place,places/windfall.glb,10044,10,3,0,0,yes,/mnt/project-files/checks/review/rooms_odd_lot_picked_windfall.jpg,"closed rooms from two spots each, two ways",,
 cabin_door_wall,places/windfall.glb,1048,0,0,0,0,no,,,,
 cabin_fit,places/windfall.glb,2687,2,0,0,0,no,,,,
 door_basket_gate,places/windfall.glb,48,0,1,0,0,no,,,,

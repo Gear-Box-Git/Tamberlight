@@ -2,11 +2,12 @@
 //! and the 5,000 simulated residents.
 //!
 //! The server plays the stories with `--preview stories`: see `crates/tl-server/src/tales.rs`. The
-//! simulated residents are not used yet. This crate has no clock, network, storage or engine: the caller
+//! simulated residents come with them: see `residents.rs` beside it. This crate has no clock, network, storage or engine: the caller
 //! passes in the time and what happened, and carries out what comes back. Money is only ever
 //! *asked for* here ([`story::Notice::Pay`]); the ledger moves it.
 
 pub mod cast;
+pub mod crowd;
 pub mod memory;
 pub mod residents;
 pub mod setting;
@@ -53,8 +54,9 @@ impl Library {
         let folder = data.join("characters/setting");
         let places = read_file(&folder.join("places.ron"), &mut errors);
         let rules = read_file(&folder.join("residents.ron"), &mut errors);
-        let (Some(places), Some(rules)) = (places, rules) else { return Err(DataErrors(errors)) };
-        let library = Library { characters, stories, setting: Setting { places, rules } };
+        let spots = read_file::<crowd::Listed>(&folder.join("spots.ron"), &mut errors);
+        let (Some(places), Some(rules), Some(spots)) = (places, rules, spots) else { return Err(DataErrors(errors)) };
+        let library = Library { characters, stories, setting: Setting { places, rules, stands: spots.into_stands() } };
         library.check(&mut errors);
         if errors.is_empty() { Ok(library) } else { Err(DataErrors(errors)) }
     }

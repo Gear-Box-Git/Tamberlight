@@ -19,6 +19,7 @@ func _run() -> void:
 	# Tests must never touch the player's own settings.
 	UiSettings.shared().path = "user://test_settings.cfg"
 	UiBindings.shared().path = "user://test_settings.cfg"
+	OS.low_processor_usage_mode_sleep_usec = 1 # with no window every frame would rest, which takes longer than the tests
 	var errors := Errors.new()
 	OS.add_logger(errors)
 	var only := OS.get_cmdline_user_args()
@@ -41,7 +42,9 @@ func _run() -> void:
 				UiBindings.shared().reset(d)
 			var t: UiTest = script.new()
 			t.tree = self
+			var began := Time.get_ticks_msec()
 			await t.call(name)
+			if OS.has_environment("TIMES"): print("%6.1f s  %s" % [(Time.get_ticks_msec() - began) / 1000.0, name])
 			await process_frame
 			ran += 1
 			t.failures.append_array(errors.seen)

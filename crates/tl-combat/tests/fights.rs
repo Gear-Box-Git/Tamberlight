@@ -40,6 +40,8 @@ struct Sim {
     next: u64,
     told: Vec<(To, Tell)>,
     happened: Vec<Happened>,
+    /// How hard the player's ship was thrown, each time she hit another.
+    knocks: Vec<f64>,
 }
 
 impl Sim {
@@ -52,7 +54,7 @@ impl Sim {
         let levers = PilotInput { panels_open: true, ..Default::default() };
         Self {
             model: model.into(), world: World::tamber(), combat, ship, spec, levers, docked: false, others: vec![], tick: Tick(1000), next: 100,
-            people: vec![(ANN, DVec3::new(0.0, 2.0, -17.0), Some("seat_pilot"))], told: vec![], happened: vec![],
+            people: vec![(ANN, DVec3::new(0.0, 2.0, -17.0), Some("seat_pilot"))], told: vec![], happened: vec![], knocks: vec![],
         }
     }
     fn raider(&mut self, kind: &str, off: DVec3) -> EntityId {
@@ -70,6 +72,8 @@ impl Sim {
         let people: Vec<_> = self.people.iter().map(|(who, at, seat)| Aboard { who: *who, ship: TERN, at: *at, seat: *seat, able: true }).collect();
         let next = &mut self.next;
         self.combat.step(&self.world, &AllDoors::default(), self.tick, &now, &people, &mut || { *next += 1; EntityId(*next) });
+        let knocks = self.combat.part_ships(&self.world, &AllDoors::default(), &mut [(TERN, &self.spec, &mut self.ship)]);
+        self.knocks.extend(knocks.iter().map(|k| k.1));
         self.told.extend(self.combat.take_out());
         self.happened.extend(self.combat.take_happened());
     }
@@ -640,6 +644,44 @@ fn raiders_spread_out_over_the_ships_there_are() {
     s.secs(4.0);
     let after = |t: EntityId, s: &Sim| gang.iter().filter(|g| s.combat.target_of(**g) == Some(t)).count();
     assert_eq!((after(TERN, &s), after(friend, &s)), (2, 2));
+}
+
+#[test]
+fn raiders_are_solid_and_both_ships_are_hurt() {
+    let mut s = Sim::new("tern", 3);
+    let id = s.raider("scrap", DVec3::NEG_Z * 150.0);
+    s.combat.systems_mut(id).unwrap().hull = 1.0; // she can no longer steer out of the way
+    s.combat.systems_mut(id).unwrap().parts.iter_mut().for_each(|p| p.health = 0.0);
+    s.step();
+    let mut hull = s.sys().hull;
+    s.ship.vel.linear += DVec3::NEG_Z * 40.0;
+    let mut nearest = f64::MAX;
+    for _ in 0..30 * 8 {
+        s.step();
+        nearest = nearest.min(s.gap(id).map_or(f64::MAX, |g| g.0.length()));
+    }
+    hull -= s.sys().hull;
+    assert!(!s.knocks.is_empty() && hull > 0.0, "thrown {:?}, lost {hull}", s.knocks);
+    assert!(nearest > 5.0, "{nearest}");
+    assert_ne!(s.combat.systems(id).map(|(sys, spec)| sys.status(spec)), Some(Status::Working));
+}
+
+/// They fly close, and used to go through each other.
+#[test]
+fn raiders_do_not_fly_into_whoever_they_fight_or_each_other() {
+    let mut knocks = 0;
+    for (seed, gang) in [&["scrap", "digger"][..], &["wren", "stoat"], &["drudge", "magpie", "stoat"]].into_iter().enumerate() {
+        let mut s = Sim::new("tern", seed as u64);
+        let ids: Vec<_> = gang.iter().enumerate().map(|(n, k)| s.raider(k, DVec3::new(200.0 * n as f64, 100.0, -3000.0))).collect();
+        for _ in 0..60 {
+            s.secs(1.0);
+            s.combat.systems_mut(TERN).unwrap().hull = s.combat.systems(TERN).unwrap().1.hull; // the fight goes on
+        }
+        println!("{gang:?}: thrown {:?}, their hulls {:?}", s.knocks, ids.iter().map(|id| s.combat.systems(*id).map(|(s, spec)| s.hull / spec.hull)).collect::<Vec<_>>());
+        knocks += s.knocks.len();
+        assert!(ids.iter().all(|id| s.combat.systems(*id).is_some_and(|(s, spec)| s.hull > spec.hull * 0.9)), "{gang:?}");
+    }
+    assert!(knocks <= 1, "{knocks}");
 }
 
 /// A hand that wanders 0.03 radians hit nothing and always lost, until the guns leaned to the mark.

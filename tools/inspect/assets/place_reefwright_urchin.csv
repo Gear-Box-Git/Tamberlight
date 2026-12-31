@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/reefwright_urchin.glb,42396,6,10,0,0,no,,,,
+whole place,places/reefwright_urchin.glb,42396,6,10,0,0,yes,/mnt/project-files/checks/review/rooms_reefwright_small.jpg,"closed rooms from two spots each, two ways",window hole shows outside its round frame,
 ball,places/reefwright_urchin.glb,22120,1,3,0,0,no,,,,
 door_relay,places/reefwright_urchin.glb,1548,0,0,0,0,no,,,,
 door_relay_in,places/reefwright_urchin.glb,1548,0,0,0,0,no,,,,
