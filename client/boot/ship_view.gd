@@ -8,6 +8,9 @@ const FAR := 1.05
 ## Looking down by this much, radians.
 const DOWN := 0.14
 const STEEPEST := 1.45
+## Room to keep round the camera, metres, or the last where that much is not to be had. Beams hang
+## further down than the ceiling that counts.
+const ROOMY := 2.0
 const RADIUS := 0.5
 ## Seconds it lags behind a turning ship, and the most it may, radians. It shows the ship answering the stick.
 const LAG := 0.12
@@ -40,9 +43,13 @@ func place(ship: Transform3D, box: AABB, turn: Vector2, zoom: float, dt: float, 
 	var room := 0.08 * longest
 	var lift := Vector3(0, lerpf(box.position.y - room, box.end.y + room, over), 0)
 	lift = ship.basis * (lift + Vector3(0, 0, box.get_center().z))
-	lift *= float(clear.call(Vector3.ZERO, lift, RADIUS))
+	var up := lift.normalized()
+	lift = up * maxf(0.0, (lift.length() + ROOMY) * float(clear.call(Vector3.ZERO, lift + up * ROOMY, RADIUS)) - ROOMY)
 	var far := FAR * longest * zoom
-	var free := far * float(clear.call(lift, view.z * far, RADIUS))
+	var part := float(clear.call(lift, view.z * far, ROOMY))
+	if part < 0.1:
+		part = float(clear.call(lift, view.z * far, RADIUS))
+	var free := far * part
 	# In at once, so that walls never cut into the picture; out again gently.
 	_out = free if free < _out or _fresh else lerpf(_out, free, 1.0 - exp(-dt / 0.2))
 	_fresh = false
