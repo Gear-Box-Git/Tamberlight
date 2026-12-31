@@ -6,7 +6,7 @@ Doors, windows, rails and steps are the same size as on the small ships.
 """
 import functools
 import numpy as np
-from shipkit import Hull, Ship, T, chain, detail, prims as P, rot
+from shipkit import Hull, Ship, T, chain, detail, prims as P, rot, set_round
 from fry import reef as R
 
 LENGTH, ORIGIN, GROUND = 140.0, 64.0, -8.98
@@ -25,8 +25,9 @@ WING = R.Wing([(0, 13.6, y(103), y(11), .4, 4.2), (.08, 18, y(98), y(12.5), .5, 
                (.95, 61.4, y(30), y(6.5), 6.1, .2), (1, 62.5, y(15), y(1.5), 6.9, .09)],
               [0]+[.09+.072*k for k in range(12)]+[.955, 1], 2.4)
 FIN_M = chain(T(8.2, y(14), 3.35), rot("y", -52))
-FIN = R.Wing([(0, 0, 9, -5, 0, .5), (.5, 4.9, 4.2, -7, 0, .34), (1, 10.1, -2.4, -10, 0, .1)], [k/9 for k in range(10)], .8, FIN_M)
+FIN = R.Wing([(0, 0, 9, -5, 0, .5), (.5, 4.9, 4.2, -7, 0, .34), (1, 10.1, -2.4, -10, 0, .1)], [k/9 for k in range(10)], .8, FIN_M).root(HULL, 0.7)
 
+NOSE, NAME = 136, ("SHOAL", 98, .335, 2.6)
 BROW = (121.5, 134.2, .375, .625)
 RAMP = (45.0, 54.5, 4.0)                                       # s from, s to, width
 
@@ -38,12 +39,12 @@ def scales():
 @functools.cache
 def paint():
     body, wing = scales()
-    at = R.picture(HULL, body, wing, name="SHOAL", lettering=[(98, .335, 74), (98, .665, 74)], dark_from=136, seed=41, per_m=28,
-                   wing_cells=(16, 44))
+    at = R.picture(HULL, body, wing, dark_from=NOSE, seed=41, per_m=28, wing_cells=(16, 44))
     return at
 
 
 def build():
+    set_round(.5)
     ship = Ship("shoal", "Reefwright", LENGTH, GROUND, flies=("wings", "vtol"))
     ship.atlas, reg, top, under = paint()
     body, wing = scales()
@@ -63,13 +64,13 @@ def build():
     b.tail(2.4)
 
     b.well("gear_door_nose", "gear", (99.2, 109.2, -.0175, .0175), "v1", 95, 2.3, 0, .3)
-    R.leg(ship, "nose", 0, 43.4, -4.4, GROUND, 90, .95, .6, .3, start=.3)
+    R.leg(ship, "nose", 0, 43.4, -4.4, GROUND, 90, .95, .6, .3, start=.3, bay=1.0)
     for sx, w in ((1, "right"), (-1, "left")):
         for s, n in ((33.2, "aft"), (64.0, "mid")):
             a, c = q(s-3, 9.7), q(s-3, 12.1)
             cell = (s-9, s+1.5, a, c) if sx > 0 else (s-9, s+1.5, 1-c, 1-a)
             b.well(f"gear_door_{w}_{n}", "gear", cell, "v1" if sx > 0 else "v0", 100, 2.4, 0, .3)
-            R.leg(ship, f"{w}_{n}", sx*10.9, s-ORIGIN, -4.3, GROUND, 90, 1.05, .62, .34, start=.3)
+            R.leg(ship, f"{w}_{n}", sx*10.9, s-ORIGIN, -4.3, GROUND, 95, 1.05, .62, .34, start=.3, bay=1.2)
     # probe hatches under the probe bay
     for k, s in enumerate((82, 87, 92)):
         dq = 1.3/HULL.perimeter(s)
@@ -81,14 +82,22 @@ def build():
     ins.finish()
     R.fits(ship, ins, HULL, [WING], .25)
     if not detail():
+        set_round(.35)
         furnish(ship, ins)
+        R.slim(ship.inside, 318000-sum(p.tris() for p in ship.parts if p.where == "inside")+ship.inside.tris())
+        set_round(.5)
 
-    b.finish(1.9, 72, body, .22, [(94.5, 101.5, .32, .35), (94.5, 101.5, .65, .68)])
+    b.finish(1.9, 72, body, .22, R.name_cells(HULL, *NAME), NOSE)
+    R.name_on(ship, HULL, *NAME)
+    R.door_button(ship, "bay_ramp", (3.1, y(47.2), -7.45), (.3, -1, 0), (3.1, y(47.6), -5.45))
     R.spine(ship, HULL, 12, 117, .3, 2.6)
     R.build_wing(ship, WING, top, under, name="wing", t_flaps=[(.10, .37), (.45, .73)], scales=wing, scale_h=.2, rib_r=.32, gill_turn=-34)
     R.build_wing(ship, FIN, top, top, name="fin", t_flaps=[(.12, .88)], flap="rudder", gills=False, copper=False, c_gill=(.44, .6), c_hinge=.68,
                  rib_r=.16, flap_turn=20)
     outside(ship)
+    rest = sum(p.tris() for p in ship.parts if p.where == "outside")-ship.outside.tris()
+    if detail() < 2:
+        R.slim(ship.outside, (255000, 58000)[detail()]-rest)
     return ship
 
 
@@ -96,19 +105,21 @@ def outside(ship):
     for sd, w in R.SIDES:
         m = lambda v: v if sd > 0 else 1-v
         for n, s in (("nose", 116.5), ("fore", 106), ("tail", 9)):
-            R.jets(ship, f"jet_{n}_{w}", HULL.point, s, m(.315), .9, (sd, 0, .2), .3, 4)
+            R.jets(ship, f"jet_{n}_{w}", HULL.point, s, m(.315), .9, (sd, 0, .2), .3, 3)
         for n, s in (("brow", 112), ("back", 12)):
-            R.jets(ship, f"jet_{n}_{w}", HULL.point, s, m(.44), .9, (0, 0, 1), .3, 4)
-            R.jets(ship, f"jet_{n}_under_{w}", HULL.point, s, m(.09), .9, (0, 0, -1), .3, 4)
-        R.lens(ship, HULL.point, 114.5, m(.385), .95)
-        R.lens(ship, HULL.point, 117.6, m(.355), .55)
+            R.jets(ship, f"jet_{n}_{w}", HULL.point, s, m(.44), .9, (0, 0, 1), .3, 3)
+            R.jets(ship, f"jet_{n}_under_{w}", HULL.point, s, m(.09), .9, (0, 0, -1), .3, 3)
+        R.lens(ship, HULL.point, 114.5, m(.385), .95, .2)
+        R.lens(ship, HULL.point, 117.6, m(.355), .55, .2)
         for k, v in enumerate((.15, .185, .22)):
             R.barbel(ship, HULL, 131-2*k, m(v), 13-2.2*k, .22, 1.2)
+        names = R.name_cells(HULL, *NAME)
         if detail() < 2:                                       # small round windows give the size away
             for z, a, e in ((D1+1.6, 104.6, 115), (D2+1.5, 62, 108)):
                 for s in np.arange(a, e, 1.6 if detail() == 0 else 3.2):
-                    if hash_(s, z) > .3:
-                        R.pane(ship, HULL.point, float(s), HULL.q_at(float(s), z, sd < 0), .26, "lightwarm" if hash_(z, s) > .4 else "glass")
+                    v = HULL.q_at(float(s), z, sd < 0)
+                    if hash_(s, z) > .3 and not any(a-.4 < s < b+.4 and c-.01 < v < d+.01 for a, b, c, d in names):
+                        R.pane(ship, HULL.point, float(s), v, .26, "lightwarm" if hash_(z, s) > .4 else "glass")
         tip = WING.point(.35, .985, 0, 1, sd)
         ship.outside.join(P.nav_light("lightgreen" if sd > 0 else "lightred", .3).at(*tip))
         ship.lamp(f"nav_{w}", tip, "#54F08A" if sd > 0 else "#FF3A26", 1, 20, "nav")
@@ -165,26 +176,44 @@ def rooms(ship):
 
 
 def crate(ship, x, s, z, color="#6E675A", size=1.2, slot=True):
-    ship.inside.join(P.crate(color, size, size*.96).at(x, y(s), z))
+    h, c = size*.96, R.pal(color, .6)
+    m = P.box(size, size, h, c, .03, (0, 0, h/2)).join(P.box(size*.95, size*.95, .03, "darkmetal", 0, (0, 0, h+.005)))
+    for a in (-1, 1):
+        for b in (-1, 1):
+            m.join(P.box(.08, .08, h+.02, "darkmetal", 0, (a*(size/2-.025), b*(size/2-.025), h/2)))
+    f = R.frame((-np.sign(x if abs(x) < 3 or z < 0 else x-5)*(size/2+.001), 0, h*.62), (-np.sign(x if abs(x) < 3 or z < 0 else x-5), 0, 0))
+    m.join(R.pull(.26, "darkmetal", .013, .05), f @ T(-.2, 0, 0)).join(P.box(.22, .16, .008, R.pal("#D9D4C6", .8), 0, (0, 0, 0)), f @ T(.24, 0, 0))
+    ship.inside.join(m.at(x, y(s), z))
     ship.solid((x, y(s), z+size*.48), (size, size, size*.96), kind="furniture")
     if slot:
         ship.crate_slot((x, y(s), z), size)
 
 
 def probe(ship, x, s, z):
-    """A survey probe in its cradle: a sealed seed with folded copper vanes."""
-    m = P.lathe([(0, 0), (.34, .25), (.46, .9), (.40, 1.7), (.18, 2.3), (0, 2.42)], "bone", 24)
-    for k in range(6):
-        t = np.radians(60*k)
-        m.join(R.limb([(r*np.cos(t), r*np.sin(t), h) for r, h in ((.2, .1), (.48, .8), (.44, 1.6), (.16, 2.3))], .035, "copperskin", 6))
-    m.join(P.lathe([(.47, .86), (.485, .9), (.485, .98), (.465, 1.02)], "darkmetal", 24))
-    ship.inside.join(m.turned("x", -90).at(x, y(s)-1.2, z+.85))
-    ship.inside.join(P.slab(P.rounded(.9, 1.7, .2), 0, .45, "darkmetal").at(x, y(s), z))
+    """A survey probe in its cradle: a sealed seed with folded copper vanes, a sensor eye at its nose and a small bell behind."""
+    m = R.lathe([(.10, .10), (.20, .16), (.33, .36), (.43, .75), (.46, 1.10), (.44, 1.45), (.36, 1.85), (.24, 2.14), (.17, 2.22)], "bone", 32)
+    m.join(R.lathe([(.18, 2.19), (.205, 2.22), (.20, 2.27), (.15, 2.30), (.13, 2.27)], R.COPPER, 28)).join(R.lathe([(.14, 2.25), (.10, 2.32), (0, 2.35)], R.pal("#12191B", .05), 28))
+    m.join(R.lathe([(.07, .14), (.09, .08), (.14, -.02), (.16, -.10), (.15, -.105), (.12, -.02), (.05, .06)], "darkmetal", 24))
+    for v, r in ((.62, .405), (1.62, .418)):
+        m.join(R.held(R.lathe([(r-.02, v-.04), (r+.016, v-.03), (r+.016, v+.03), (r-.02, v+.04)], "darkmetal", 32)))
+    for k in range(5):                                         # vanes folded flat against the body
+        t = np.radians(72*k+54)
+        at = lambda u, v, o, t=t: ((float(np.interp(v, (.6, .75, 1.1, 1.45, 1.6), (.40, .43, .46, .44, .42)))+.012+o)*np.cos(t+u/.45), (float(np.interp(v, (.6, .75, 1.1, 1.45, 1.6), (.40, .43, .46, .44, .42)))+.012+o)*np.sin(t+u/.45), v)
+        m.join(R.patch(at, .30, .86, "copperskin", .12, .014, .005, v=1.12))
+    m = m.turned("x", -90).at(0, -1.2, .86)
+    for v in (-.62, .50):                                      # two saddles on a sledge
+        r = .43
+        m.join(R.limb([(-.42, v, .10), (-.52, v, .42), (-r-.03, v, .86)], [.07, .045, .035], "bone")).join(R.limb([(.42, v, .10), (.52, v, .42), (r+.03, v, .86)], [.07, .045, .035], "bone"))
+        m.join(R.limb([((r+.02)*np.cos(a), v, .86+(r+.02)*np.sin(a)) for a in np.radians(np.linspace(180, 360, 9))], .032, "bone"))
+    m.join(R.plate(1.06, 1.85, .11, "bone", 3.6, .04, .02))
+    m.join(R.pebble(.17, .13, .06, R.IVORY, 2.8, 2.6, n=18, rows=5).join(R.led("lightgreen", .010).at(-.03, .02, .029)).join(R.led("lightamber", .010).at(.03, .02, .029)), chain(T(-.36, -.86, .30), R.frame((0, 0, 0), (0, -.8, .6)))).join(R.limb([(-.36, -.84, .09), (-.36, -.83, .29)], .025, R.IVORY))
+    m.join(R.vein([(-.36, -.80, .24), (-.40, -.55, .13), (-.30, -.30, .28), (-.16, -.20, .46)], .014, R.HOSE))
+    ship.inside.join(m.at(x, y(s), z))
     ship.solid((x, y(s), z+.65), (1.0, 2.4, 1.3), kind="furniture")
 
 
 def furnish(ship, ins):
-    I = ship.inside
+    pipes = lambda *names: [R.dress(ship, n, .82, False) for n in names]
     R.whorl(ship, ins, "whorl", y(70), (D0, D1, D2), 1.25, 3.7)
     for s in (63.6, 76.4):
         for sx in (1, -1):
@@ -196,73 +225,103 @@ def furnish(ship, ins):
             for x in (3.3, 4.7):
                 if hash_(s*sx, x) > .22:
                     crate(ship, sx*x, float(s), D0, ("#6E675A", "#7D5A44", "#56605E")[int(hash_(x, s*sx)*3)])
-    ship.term("term_cargo", (2.6, y(61.8), D0+1.2), "cargo", (0, -1, 0), 1.3)
-    ship.term("term_ramp", (-2.6, y(61.8), D0+1.2), "bay_ramp", (0, -1, 0), 1.3)
+    R.term_pod(ship, "term_cargo", (2.6, y(61.8), D0+1.2), "cargo", (0, -1, 0), 1.3, "power")
+    R.term_pod(ship, "term_ramp", (-2.6, y(61.8), D0+1.2), "bay_ramp", (0, -1, 0), 1.3)
+    R.extinguisher(ship, 3.2, y(61.8), D0, (0, -1, 0))
     # probe bay
     for sx in (1, -1):
         for s in (80.5, 84, 87.5, 91, 94.5):
             probe(ship, sx*3.2, s, D0)
     R.screen(ship, "screen_probes", (0, y(96.6), D0+1.5), 1.2, .75)
     ship.term("term_probes", (0, y(96.4), D0+1.1), "bay_probe", (0, -1, 0), 1.3)
-    # canteen, cabins
-    for s in (80.8, 87, 88.9):
-        R.table(ship, -5.4, y(s), D1, .7)
-        for a in (0, 1.57, 3.14, 4.71):
-            R.stool(ship, -5.4+1.15*np.cos(a), y(s)+1.05*np.sin(a), D1, .26) if 80 < s+1.05*np.sin(a) < 89.6 else None
-    R.counter(ship, -7.0, y(84), D1, .7, 3.2)
+    R.wall_fit(ship, R.pod(), (1.0, y(96.4), D0+1.25), (0, 1, 0))
+    # canteen
+    for s in (81.1, 87.7):
+        R.table(ship, -5.3, y(s), D1, .85, things=3)
+        for a in np.radians((36, 108, 180, 252, 324)):
+            R.stool(ship, -5.3+1.27*np.cos(a), y(s)+1.27*np.sin(a), D1, .24)
+    R.counter(ship, -7.0, y(84.4), D1, .7, 3.2, kind="galley")
     ship.term("term_galley", (-6.6, y(84), D1+1), "food", (1, 0, 0), 1.3)
+    R.extinguisher(ship, -3.4, y(79.4), D1, (0, 1, 0))
+    # cabins
     for n, s0, s1 in (("a", 91, 96.6), ("b", 97.4, 103)):
         for s in (s0+1.25, s1-1.25):
             R.bunk(ship, -6.75, y(s), D1, 1.95, .85, -1, 2)
-        R.bunk(ship, -3.6, y(s1-1.25), D1, 1.95, .8, 1, 2)
+        R.bunk(ship, -3.55, y(s1-1.25), D1, 1.95, .8, 1, 2, colour=R.pal("#5F7075", .9))
+        for x in (-4.0, -4.75):
+            R.locker(ship, x, y(s0+.34), D1, (0, 1, 0), .70, .46, 1.86)
         R.stool(ship, -6.6, y((s0+s1)/2), D1, .28)
         ship.term("term_bunk_"+n, (-6.3, y(s0+1.25), D1+.9), "sleep", (1, 0, 0), 1.3)
     # sick bay, labs
     for k, s in enumerate((80.6, 83.2, 85.8)):
-        R.bunk(ship, 6.65, y(s), D1, 1.95, .85, 1)
+        R.bunk(ship, 6.65, y(s), D1, 1.95, .85, 1, colour=R.pal("#7E9490", .9))
         ship.term(f"term_medbed_{k+1}", (6.2, y(s), D1+.8), "medical", (-1, 0, 0), 1.3)
-    R.counter(ship, 3.6, y(86.3), D1, .7, 1.6)
+    R.counter(ship, 4.6, y(87.07), D1, 1.9, .6, kind="med", front=(0, -1))
+    R.locker(ship, 4.6, y(79.34), D1, (0, 1, 0), .8, .46, 1.86)
     for n, s in (("wetlab", 90.4), ("drylab", 101.6)):
-        R.counter(ship, 6.6, y(s), D1, .8, 2.4)
-        R.screen(ship, "screen_"+n, (6.95, y(s), D1+1.45), .9, .58, -90, 6)
+        R.counter(ship, 6.75, y(s), D1, .7, 2.4, kind="galley" if n == "wetlab" else "lab")
+        R.screen(ship, "screen_"+n, (7.1, y(s+(.0 if n == "drylab" else -.75)), D1+1.55), .9, .58, -90, 6)
         ship.term("term_"+n, (6.2, y(s), D1+1), "samples", (-1, 0, 0), 1.3)
-    R.counter(ship, 5.0, y(94.6), D1, 1.8, .9)
-    R.organ(ship, "scanner", 5.6, y(98.6), D1, 1.25, -90, (-1, 0, 0))
-    # map room: a round table to stand over
-    R.table(ship, -5.0, y(55.5), D1, 1.5, .85)
+    R.counter(ship, 5.0, y(95.55), D1, 2.2, .66, kind="lab", front=(0, -1))
+    R.stool(ship, 5.5, y(92.6), D1, .26)
+    R.organ(ship, "scanner", 5.9, y(98.6), D1, 1.25, -90, (-1, 0, 0))
+    R.stool(ship, 5.5, y(101.6), D1, .26)
+    R.locker(ship, 4.0, y(102.66), D1, (0, -1, 0), .8, .46, 1.86)
+    # map room: a round table to stand over, its middle a lit chart
+    R.table(ship, -5.0, y(55.5), D1, 1.5, .85, things=0)
+    for r in (1.18, .74, .32):
+        ship.inside.join(R.lathe([(r, .8485), (r-.006, .853), (r-.022, .853), (r-.028, .8485)], "lightcool" if r > 1 else R.COPPER, 40).at(-5.0, y(55.5), D1))
+    for k in range(9):                                         # islands on it
+        a, r = k*2.4, .16+.10*k
+        ship.inside.join(R.pebble(.16+.05*(k % 3), .12+.04*(k % 2), .05+.02*(k % 4), R.IVORY if k % 3 else R.TEAL, 2.2, n=16, rows=7).turned("z", 50*k).at(-5.0+r*np.cos(a), y(55.5)+r*np.sin(a), D1+.852))
     for a in np.radians((20, 90, 160, 200, 270, 340)):
         R.stool(ship, -5.0+2.05*np.cos(a), y(55.5)+2.6*np.sin(a), D1, .28)
     ship.term("term_map", (-3.6, y(55.5), D1+1), "map", (1, 0, 0), 1.3)
     R.screen(ship, "screen_map", (-7.2, y(55.5), D1+1.6), 1.5, .9, 90, 6)
+    R.counter(ship, -5.0, y(50.42), D1, 2.3, .6, front=(0, 1))
     # workshop, samples, suits
-    R.counter(ship, -6.7, y(39.8), D1, .8, 3.4)
+    R.counter(ship, -6.85, y(39.8), D1, .75, 3.4, kind="bench")
+    for s in (39.2, 40.4):
+        R.wall_fit(ship, R.tools(), (-6.5, y(s), D1+1.62), (-1, 0, 0))
     probe(ship, -4.6, 46.6, D1)
     ship.term("term_workshop", (-6.3, y(39.8), D1+1), "craft", (1, 0, 0), 1.3)
+    R.stool(ship, -5.9, y(41.0), D1, .24)
+    for x in (-4.1, -4.9):
+        R.locker(ship, x, y(37.34), D1, (0, 1, 0), .76, .46, 1.86)
+    R.extinguisher(ship, -3.4, y(48.7), D1, (0, -1, 0))
     for s in (51.2, 52.6, 58.4, 59.8):
         crate(ship, 6.5, s, D1, "#5F7075", 1.0, False)
         crate(ship, 3.6, s, D1, "#5F7075", 1.0, False)
-    ship.term("term_samples", (6.9, y(55.5), D1+1.1), "samples", (-1, 0, 0), 1.6)
+    R.term_pod(ship, "term_samples", (6.9, y(55.5), D1+1.1), "samples", (-1, 0, 0), 1.6, "power")
+    R.counter(ship, 7.0, y(55.5), D1, .62, 1.9, kind="lab")
     for k in range(5):
-        s = 38.2+2.4*k
-        I.join(R.limb([(6.95, y(s), D1+.1), (7.15, y(s), D1+1), (6.9, y(s), D1+2.1)], [.34, .3, .2], "bone", 12))
-        I.join(P.lathe([(.24, 0), (.27, .16), (.2, .32), (0, .38)], R.pal("#1A2224", .1), 18).at(6.6, y(s), D1+1.5))
+        R.suit(ship, 6.95, y(38.2+2.4*k), D1, (-1, 0, 0), ("#8B8578", "#6E7F80", "#9A6B4C")[k % 3])
     ship.term("term_suits", (6.6, y(43), D1+1.1), "locker", (-1, 0, 0), 1.4)
+    for x in (4.6, 5.4):
+        R.locker(ship, x, y(37.34), D1, (0, 1, 0), .76, .46, 1.86)
     for s in (39.4, 46.6):
         R.stool(ship, 4.8, y(s), D1)
     # muster hall and bridge
     for sx in (1, -1):
         for s in (105.5, 108, 110.5):
             R.stool(ship, sx*3.7, y(s), D1)
+        R.locker(ship, sx*2.1, y(104.34), D1, (0, 1, 0), .76, .46, 1.86)
+    R.extinguisher(ship, 1.6, y(111.7), D1, (0, -1, 0))
     H = D1+.35
     R.seat(ship, "seat_pilot", (0, y(127.2), H), "pilot", eye=.98)
-    R.console(ship, 0, y(128.7), H, 3.0, [("screen_left", -.95, .62, .36), ("screen_main", 0, .8, .42), ("screen_right", .95, .62, .36)], h=.64)
-    ship.term("term_pilot", (.7, y(128.0), H+.8), "controls", (0, -1, 0), 1.8)
+    R.console(ship, 0, y(128.35), H, 3.0, [("screen_left", -.95, .62, .36), ("screen_main", 0, .8, .42), ("screen_right", .95, .62, .36)], h=.64)
+    ship.term("term_pilot", (.7, y(127.9), H+.8), "controls", (0, -1, 0), 1.8)
     for k, (role, x, s, turn) in enumerate((("scanner", 3.6, 120.5, -90), ("engineer", -3.6, 120.5, 90), ("scanner", 4.6, 116.5, -90),
                                             ("crew", -4.6, 116.5, 90), ("crew", 1.9, 124.6, 0), ("crew", -1.9, 124.6, 0))):
         R.seat(ship, f"seat_{role}_{k+1}", (x, y(s), H), role, turn)
         if turn:
-            R.screen(ship, f"screen_{role}_{k+1}", (x-np.sign(turn)*.85, y(s), H+1.2), .9, .56, turn, 8, .3)
-    R.table(ship, 0, y(117.3), H, 1.2, .85)
+            R.desk(ship, x-np.sign(turn)*.85, y(s), H, turn, f"screen_{role}_{k+1}", .84, .54, 1.24)
+        else:
+            R.desk(ship, x, y(s+.85), H)
+    R.table(ship, 0, y(117.3), H, 1.2, .85, things=0)
+    for r in (.95, .55):
+        ship.inside.join(R.lathe([(r, .8485), (r-.006, .853), (r-.022, .853), (r-.028, .8485)], "lightcool" if r > .6 else R.COPPER, 40).at(0, y(117.3), H))
+    ship.inside.join(R.lathe([(.24, 0), (.22, .10), (.12, .17), (0, .19)], R.TEAL, 28).at(0, y(117.3), H+.848))
     ship.term("term_chart", (0, y(116.1), H+1), "map", (0, -1, 0), 1.4)
     # engine hall: the parts again, grown to size
     for kind, x, s in (("reactor", 0, 26), ("cooler", 3.7, 32), ("cooler", -3.7, 32), ("shield", 3.9, 27), ("shield", -3.9, 27), ("drive", 0, 20.2),
@@ -271,25 +330,22 @@ def furnish(ship, ins):
         f = (0, 1, 0) if x == 0 else (-np.sign(x), 0, 0)
         n = f"term_{kind}"+("" if x <= 0 or kind in ("air",) else "_2")
         R.organ(ship, kind, x, y(s), D1, k, 0 if x == 0 else 90*np.sign(x), f, n)
-    ship.term("term_power", (1.6, y(35.8), D1+1.2), "power", (0, -1, 0), 1.3)
-    R.screen(ship, "screen_power", (1.75, y(35.75), D1+1.5), .9, .58)
-    R.seat(ship, "seat_engineer", (1.75, y(34.6), D1), "engineer")
+    R.term_pod(ship, "term_power", (1.35, y(35.8), D1+1.2), "power", (0, -1, 0), 1.3, "power")
+    R.screen(ship, "screen_power", (2.1, y(35.75), D1+1.5), .9, .58)
+    R.seat(ship, "seat_engineer", (2.1, y(34.6), D1), "engineer")
+    R.extinguisher(ship, -1.6, y(35.7), D1, (0, -1, 0))
     # garden: beds of grown pots round a walk
     for sx in (1, -1):
-        for s in np.arange(80, 94.5, 2.4):
-            I.join(P.lathe([(.55, 0), (.8, .25), (.85, .5), (.74, .5), (.7, .42), (0, .42)], "bone", 24).at(sx*2.9, y(s), D2))
-            for k in range(9):
-                a, r = k*2.4, .16+.05*k
-                h = .5+.8*hash_(s, k*sx)
-                c = np.array([sx*2.9+r*np.cos(a), y(s)+r*np.sin(a), D2+.42])
-                I.join(R.limb([c, c+(.05*np.cos(a), .05*np.sin(a), h*.6), c+(.3*np.cos(a), .3*np.sin(a), h)], [.02, .035, .006],
-                              R.pal(("#4C6340", "#5E7347", "#6B6A3C")[k % 3], .7), 5))
-            ship.solid((sx*2.9, y(s), D2+.3), (1.5, 1.5, .6), kind="furniture")
+        for k, s in enumerate(np.arange(80, 94.5, 2.4)):
+            R.planter(ship, sx*2.9, y(s), D2, k*2+(sx > 0), .80)
     R.stool(ship, 0, y(93.6), D2)
     ship.term("term_garden", (0, y(94.6), D2+1), "rest", (0, -1, 0), 1.4)
     # officers
     for sx in (1, -1):
         for s in (48.6, 52, 55.4, 58.8):
-            R.bunk(ship, sx*2.55, y(s), D2, 1.95, .85, sx)
+            R.bunk(ship, sx*2.55, y(s), D2, 1.95, .85, sx, colour=R.pal("#5F7075" if sx > 0 else "#7A5B48", .9))
     R.table(ship, 0, y(48.8), D2, .6)
+    for x in (.95, -.95):
+        R.stool(ship, x, y(48.8), D2, .24)
     ship.term("term_bunk_c", (2.1, y(52), D2+.8), "sleep", (-1, 0, 0), 1.3)
+    pipes("hold", "fore", "aft", "engines", "workshop")
