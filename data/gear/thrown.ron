@@ -1,0 +1,16 @@
+// Thrown things. Every fuse starts at the first thing it hits, so in free fall they drift until
+// they touch something. `life` is when an unlucky one gives up, in seconds.
+[
+    (id: "ostrell_frag", name: "Frag", maker: Ostrell, weight_g: 420, fuse: 1.4, bounce: 0.35, sticks: false, life: 60.0, price: 180,
+     effect: Frag(damage: 130.0, inner: 2.0, outer: 6.5)),
+    (id: "ostrell_flash", name: "Flash", maker: Ostrell, weight_g: 310, fuse: 1.0, bounce: 0.40, sticks: false, life: 60.0, price: 140,
+     effect: Flash(radius: 9.0, seconds: 4.0)),
+    (id: "dray_smoke", name: "Smoke", maker: Dray, weight_g: 460, fuse: 0.6, bounce: 0.30, sticks: false, life: 60.0, price: 60,
+     effect: Smoke(radius: 5.0, seconds: 25.0)),
+    (id: "halloran_pulse", name: "Pulse", maker: Halloran, weight_g: 380, fuse: 0.8, bounce: 0.35, sticks: false, life: 60.0, price: 320,
+     effect: Pulse(radius: 6.0, seconds: 8.0)),
+    (id: "harrow_foam", name: "Foam", maker: Harrow, weight_g: 900, fuse: 0.2, bounce: 0.0, sticks: true, life: 60.0, price: 150,
+     effect: Foam(opening_m2: 3.2, grows: 1.5, strength: 420.0)),
+    (id: "dray_sticky_light", name: "Sticky light", maker: Dray, weight_g: 160, fuse: 0.0, bounce: 0.0, sticks: true, life: 600.0, price: 25,
+     effect: Light(range: 18.0, seconds: 1800.0)),
+]

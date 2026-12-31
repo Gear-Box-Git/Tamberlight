@@ -1,0 +1,69 @@
+// Gun parts. Numbers multiply the gun's own figure (1.0, left out, means no change),
+// except weight_g and length_mm, which add. Every part must gain something and cost
+// something: a test fails the build otherwise. Colours are never parts.
+//
+// sizes  smallest and largest gun size it fits. Ostrell parts ignore this on Ostrell guns.
+// only   makers it fits; empty means any gun that takes outside parts in that place.
+[
+    // Sights
+    (id: "sight_ring", name: "Ring sight", slot: Sight, sizes: (1, 4), line: "Quick up close, nothing far away", aim: 0.92, spread: 1.06, weight_g: 60, price: 120),
+    (id: "sight_window", name: "Window sight", slot: Sight, sizes: (1, 4), line: "Clear dot, both eyes open", powered: true, zoom: 1.2, spread: 0.96, aim: 1.03, weight_g: 190, price: 460),
+    (id: "sight_tube", name: "Tube dot", slot: Sight, sizes: (1, 3), line: "Small and steady", powered: true, zoom: 1.4, spread: 0.94, aim: 1.05, weight_g: 160, price: 520),
+    (id: "sight_scope26", name: "Scope, 2 to 6 times", slot: Sight, sizes: (3, 4), line: "Sees a face at 300 m", zoom: 6.0, spread: 0.86, aim: 1.14, weight_g: 480, price: 1450),
+    (id: "sight_scope12", name: "Long glass, 4 to 12 times", slot: Sight, sizes: (4, 4), line: "For one careful shot", zoom: 12.0, spread: 0.78, aim: 1.30, weight_g: 760, price: 3200),
+    (id: "sight_warm", name: "Warm sight", slot: Sight, sizes: (3, 4), line: "Shows heat through dust and smoke", powered: true, sees_heat: true, zoom: 3.0, aim: 1.22, weight_g: 640, price: 5400),
+
+    // Muzzles
+    (id: "muzzle_hider", name: "Flash hider", slot: Muzzle, sizes: (1, 4), line: "Hides the flash in the dark", flash: 0.25, weight_g: 90, length_mm: 45, price: 340),
+    (id: "muzzle_brake", name: "Big brake", slot: Muzzle, sizes: (2, 4), line: "Kicks 22% less, much louder", kick: 0.78, noise: 1.45, flash: 1.5, weight_g: 210, length_mm: 70, price: 890),
+    (id: "muzzle_hush34", name: "Hush 34", slot: Muzzle, sizes: (2, 4), line: "Heard at a third of the distance", damage: 0.97, kick: 0.81, aim: 1.17, spread: 0.87, noise: 0.333, flash: 0.1, pierce: 0.96, weight_g: 380, length_mm: 190, price: 1700),
+    (id: "muzzle_crew", name: "Crew silencer", slot: Muzzle, sizes: (2, 4), line: "Quietest, slower bullet", damage: 0.90, kick: 0.84, aim: 1.22, noise: 0.20, flash: 0.0, pierce: 0.84, reach: 0.75, weight_g: 520, length_mm: 230, price: 2600),
+    (id: "muzzle_thimble", name: "Thimble", slot: Muzzle, sizes: (1, 2), line: "A silencer for a small gun", noise: 0.40, flash: 0.2, aim: 1.10, reach: 0.88, weight_g: 170, length_mm: 110, price: 780),
+    (id: "muzzle_choke", name: "Tight choke", slot: Muzzle, sizes: (3, 3), kinds: [Shotgun], line: "Holds the shot together", spread: 0.66, hip: 0.80, kick: 1.08, weight_g: 120, length_mm: 40, price: 410),
+
+    // Barrels
+    (id: "barrel_long", name: "Long barrel", slot: Barrel, sizes: (2, 4), line: "Hits harder and further", damage: 1.07, reach: 1.25, pierce: 1.12, spread: 0.92, aim: 1.12, weight_g: 420, length_mm: 160, price: 1300),
+    (id: "barrel_short", name: "Short barrel", slot: Barrel, sizes: (2, 4), line: "Quick through a hatch", aim: 0.86, damage: 0.93, reach: 0.72, pierce: 0.88, noise: 1.12, weight_g: -360, length_mm: -170, price: 900),
+    (id: "barrel_heavy", name: "Heavy barrel", slot: Barrel, sizes: (3, 4), line: "Stays true when it is hot", spread: 0.84, kick: 0.92, heat: 0.80, aim: 1.12, weight_g: 900, price: 1650),
+    (id: "barrel_thin", name: "Thin barrel", slot: Barrel, sizes: (1, 4), line: "Saves weight, warms fast", aim: 0.94, spread: 1.12, heat: 1.25, weight_g: -240, price: 640),
+    (id: "barrel_lined", name: "Lined barrel", slot: Barrel, sizes: (1, 4), line: "Dust hardly bothers it", dirt: 0.55, spread: 1.05, weight_g: 80, price: 980),
+
+    // Shrouds
+    (id: "shroud_slotted", name: "Slotted shroud", slot: Shroud, sizes: (2, 4), line: "Cools fast, lets dust in", heat: 0.76, dirt: 1.20, weight_g: -60, price: 520),
+    (id: "shroud_closed", name: "Closed shroud", slot: Shroud, sizes: (2, 4), line: "Keeps dust out, holds heat in", dirt: 0.70, heat: 1.20, weight_g: 110, price: 480),
+    (id: "shroud_wrapped", name: "Wrapped shroud", slot: Shroud, sizes: (2, 4), line: "Steady in cold gloves", sway: 0.82, heat: 1.10, weight_g: 90, price: 260),
+    (id: "shroud_bones", name: "Bare rails", slot: Shroud, sizes: (3, 4), line: "Lightest front end there is", aim: 0.93, sway: 1.12, weight_g: -310, price: 1100),
+
+    // Front grips
+    (id: "grip_stop", name: "Hand stop", slot: FrontGrip, sizes: (2, 4), line: "Your hand lands in the same place", aim: 0.96, weight_g: 50, price: 140),
+    (id: "grip_post", name: "Upright grip", slot: FrontGrip, sizes: (2, 4), line: "Holds down long bursts", kick: 0.88, aim: 1.04, weight_g: 150, price: 380),
+    (id: "grip_slant", name: "Slanted grip", slot: FrontGrip, sizes: (2, 4), line: "Tighter from the hip", hip: 0.80, sway: 1.06, weight_g: 130, price: 420),
+    (id: "grip_legs", name: "Folding legs", slot: FrontGrip, sizes: (3, 4), line: "Rock steady when rested", rest: 0.45, aim: 1.10, weight_g: 460, price: 760),
+    (id: "grip_ballast", name: "Drift weight", slot: FrontGrip, sizes: (2, 4), line: "Tames the kick in low gravity", low_g_kick: 0.40, aim: 1.08, weight_g: 550, price: 690),
+
+    // Lights
+    (id: "light_torch", name: "Torch", slot: Light, sizes: (1, 4), line: "Lights 60 m, and you", powered: true, light_m: 60, weight_g: 140, price: 160),
+    (id: "light_flood", name: "Wide lamp", slot: Light, sizes: (2, 4), line: "Fills a room, seen from afar", powered: true, light_m: 28, hip: 0.95, weight_g: 260, price: 240),
+    (id: "light_line", name: "Aiming line", slot: Light, sizes: (1, 4), line: "Tighter from the hip, others see it", powered: true, hip: 0.72, weight_g: 90, price: 610),
+    (id: "light_range", name: "Range finder", slot: Light, sizes: (3, 4), line: "Reads distance for you", powered: true, ranges: true, spread: 0.95, weight_g: 210, price: 1250),
+
+    // Stocks
+    (id: "stock_heavy", name: "Heavy stock", slot: Stock, sizes: (3, 4), line: "Soaks up kick", kick: 0.83, sway: 0.92, aim: 1.08, weight_g: 520, length_mm: 20, price: 680),
+    (id: "stock_wire", name: "Wire stock", slot: Stock, sizes: (2, 3), line: "Light and folds flat", aim: 0.92, kick: 1.15, weight_g: -380, length_mm: -30, price: 310),
+    (id: "stock_none", name: "End cap", slot: Stock, sizes: (2, 3), line: "Shortest there is, bucks hard", aim: 0.84, hip: 0.96, kick: 1.42, sway: 1.35, weight_g: -650, length_mm: -230, price: 90),
+    (id: "stock_cheek", name: "Cheek stock", slot: Stock, sizes: (3, 4), line: "Your eye finds the glass", sway: 0.76, aim: 1.07, weight_g: 340, price: 940),
+    (id: "stock_sprung", name: "Sprung stock", slot: Stock, sizes: (3, 4), line: "Tames big rounds, one more thing to clean", kick: 0.72, dirt: 1.30, weight_g: 460, price: 1900),
+
+    // Magazines
+    (id: "mag_short", name: "Short magazine", slot: Magazine, sizes: (1, 4), line: "Quick to change", capacity: 0.67, reload: 0.80, aim: 0.98, weight_g: -90, price: 80),
+    (id: "mag_long", name: "Long magazine", slot: Magazine, sizes: (1, 4), line: "Half as many again", capacity: 1.5, reload: 1.15, aim: 1.05, weight_g: 180, price: 260),
+    (id: "mag_drum", name: "Drum", slot: Magazine, sizes: (2, 3), kinds: [ShortGun, Rifle], line: "Three times as many, slow to swap", capacity: 3.0, reload: 1.60, aim: 1.16, dirt: 1.15, weight_g: 900, price: 980),
+    (id: "mag_twin", name: "Paired magazines", slot: Magazine, sizes: (2, 3), line: "Two taped together", reload: 0.62, aim: 1.08, weight_g: 380, price: 190),
+    (id: "mag_sealed", name: "Sealed magazine", slot: Magazine, sizes: (1, 4), line: "Dust and ice stay out", dirt: 0.75, capacity: 0.90, weight_g: 40, price: 340),
+
+    // Handles
+    (id: "handle_rough", name: "Rough grip", slot: Handle, sizes: (1, 4), line: "Never slips, heavier", sway: 0.92, kick: 0.97, weight_g: 70, price: 110),
+    (id: "handle_cord", name: "Corded grip", slot: Handle, sizes: (1, 4), line: "Tie it on yourself", hip: 0.93, aim: 1.02, weight_g: 40, price: 40),
+    (id: "handle_slim", name: "Slim grip", slot: Handle, sizes: (1, 4), line: "Fast in the hand, less to hold", aim: 0.95, kick: 1.06, weight_g: -50, price: 150),
+    (id: "handle_warm", name: "Heated grip", slot: Handle, sizes: (1, 4), line: "Steady hands on Sill", powered: true, cold_sway: 0.45, weight_g: 120, price: 420),
+]
