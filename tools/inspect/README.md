@@ -17,7 +17,7 @@ python3 tools/inspect/sheet.py /tmp/look            # nine to a sheet, with name
 | `place:<name>` | `floors` 40 places a player can walk to, 4 ways each. `things` every kind of piece from where a player would stand, from two sides |
 | `kit:<file>` | Every piece of a file in `assets/places`, 4 sides, above and below |
 | `gun:<name>[+part]` | `still` 4 sides, above, below. `motion` trigger held, shot (early and late), fire lever over, pump, lever or bolt worked by hand, barrels opened, magazine leaving and going in |
-| `person:<body>[:work, suit_dray or none[:<gun to aim>]]` | Moved by the game's own rig. `still` whole, face, hand, feet. `motion` look, walk, run, crouch, fall, swim, float, sit, carry and aim a rifle, and the joints up close. `damaged` hurt leg, hurt arm, down |
+| `person:<body>[:work, suit_dray, armour such as harrow_heavy, or none[:<gun to aim>]]` | Moved by the game's own rig. `still` whole, face, hand, feet. `motion` look, walk, run, crouch, fall, swim, float, sit, carry and aim a rifle, and the joints up close. `damaged` hurt leg, hurt arm, down |
 | `armour:<body>:<maker_weight>` | `still` with the helmet up close. `motion` squat, reach, aim, run, sit, where plates run into each other |
 | `animal:<kind>`, `model:<res path>` | `still`, and `motion` every clip at 30% and 70% |
 | `base:<module>` or `base:living+store` | `levels` each level from four sides and above. `states` half-built, worn, broken, switched off, on a slope up and down. `inside` the room |
@@ -40,6 +40,9 @@ Other options: `only=<pattern>` for some views, `level=low..ultra`, `list=1` to 
 `"cam=open@door_side:1@7,-2,-13,3,-2,-15,80;shut@@7,-2,-13,3,-1,-15,80"` (name, pose, numbers).
 `views.json` holds every camera, so the same picture can be taken again after a fix.
 
+`lamps=0 warm=2` puts out every lamp and keeps only the views indoors: what is still bright in a closed room is sun or planet glow that comes
+through its walls. The cure is `indoors=True` on the walls (glow) and a closed box round them with `shadow="only"` (sun), as in `hale_prison.py`.
+
 **Yellow names on a sheet** mean the machine saw something. The `.check.png` beside the picture shows it: magenta is the back
 of a surface, which the player sees through; green is a hole to the outside. Green through a window is fine.
 
@@ -57,6 +60,14 @@ place of each, in the file's own axes. `--place` stands every piece where the ga
 pushed into each other. In a big town only the parts near where people go are measured; Vantry takes about 45 seconds.
 
 Read its lists as places to look, not as verdicts. Pieces inside a closed part, and glass, are often fine.
+
+### Gaps in walls: `slits.py`
+`python3 tools/inspect/slits.py ostrell_bastion` looks round every closed room of a place and lists the thin gaps through which a player sees out,
+with where they are and how wide. `all` takes about a minute. Leaves against a window, and bunks in front of one, can show up too: look before you mend.
+
+### Words back to front: `mirrored.py`
+`python3 tools/inspect/mirrored.py mastiff stoat` builds a ship quickly from its scripts into a temporary folder and lists painted words that
+read back to front because the piece they are on was mirrored. Your models are not touched. Under half a minute a ship.
 
 ## 3. Put-together checks: `checks.py`
 ```sh

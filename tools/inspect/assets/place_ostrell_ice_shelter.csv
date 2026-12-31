@@ -1,5 +1,5 @@
 asset,file,tris,loose,ends,signs,room,by_eye,picture,states,open,fixed
-whole place,places/ostrell_ice_shelter.glb,21142,2,2,0,0,no,,,,
+whole place,places/ostrell_ice_shelter.glb,21142,2,2,0,0,yes,/mnt/project-files/checks/review/rooms_ostrell_others.jpg,"closed rooms from two spots each, two ways",open gaps at wall corners,
 beacon,places/ostrell_ice_shelter.glb,200,0,0,0,0,no,,,,
 door_inner,places/ostrell_ice_shelter.glb,316,0,0,0,0,no,,,,
 door_outer,places/ostrell_ice_shelter.glb,316,0,0,0,0,no,,,,
