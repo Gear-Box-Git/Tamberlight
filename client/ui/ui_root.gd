@@ -35,7 +35,9 @@ var link: UiGameLink
 var sound: UiSound
 var controls: UiControls
 var quit := func() -> void: get_tree().quit()
-var _burning := false
+var _burn := {} ## the burn as it was a frame ago
+var _gave_up := false ## the pilot took the course away
+var _autoland := false
 var _warming := false
 var _stuck := 0.0 # seconds of pushing without moving; below 0 for a while after saying so
 var _hull := -1.0 # as last spoken of; below 0 when there is none
@@ -115,6 +117,7 @@ func _process(dt: float) -> void:
 		state.notice.emit("Graphics lowered to %s to keep the game smooth" % UiSettings.LEVEL_WORDS[Quality.shared().preset()], "")
 	controls.context = state.context if state.context in ["foot", "pilot", "gunner"] else "none"
 	_watch_burn()
+	_watch_autoland()
 	_watch_wick()
 	_watch_hull()
 	_watch_stuck(dt)
@@ -152,11 +155,41 @@ func _process(dt: float) -> void:
 
 ## The lever is still at full when a burn ends, and would carry the ship straight past the place.
 func _watch_burn() -> void:
-	var burning: bool = state.burn.get("state", "") == "burning"
-	if _burning and state.burn.is_empty() and state.context == "pilot" and not state.retrying:
-		controls.cut_engines()
-		state.notice.emit("The burn is over. Engines off", "good")
-	_burning = burning
+	var b := state.burn
+	if b.is_empty() and not _burn.is_empty() and state.context == "pilot" and not state.retrying:
+		if _burn.get("state") == "burning":
+			controls.cut_engines()
+			if float(_burn.get("left_s", 0.0)) > 2.0:
+				state.notice.emit("The burn stopped early. %s" % _why_no_burn(), "danger")
+			else:
+				state.notice.emit("The burn is over. Engines off", "good")
+		elif not _gave_up:
+			state.notice.emit("The course to %s was dropped. %s" % [_burn.get("to", ""), _why_no_burn()], "attention")
+	_burn = b
+
+
+## What ends a burn or its plan, from the facts we have. The server does not say which it was.
+func _why_no_burn() -> String:
+	var v := state.ship
+	if v.get("hull") != null and v["hull"] <= 0.0: return "The ship is wrecked"
+	if v.get("fuel") != null and v["fuel"] <= 0.0: return "No fuel"
+	if v.get("panels_lost", false): return "The heat panels are torn off"
+	if _burn.get("state") == "burning":
+		if controls.flight_mode != "Travel": return "You left travel mode"
+		if not controls.panels_open: return "The heat panels were shut"
+	return "Set it again on the map"
+
+
+## The landing computer needs a pad from the tower. Left on, it would take the next one by surprise.
+func _watch_autoland() -> void:
+	var may: bool = state.context == "pilot" and state.landing.get("state", "") == "cleared" and not state.landing.get("leaving", false)
+	if controls.autoland and not may:
+		controls.autoland = false
+		if not _autoland and state.context == "pilot":
+			state.notice.emit("Ask the tower for a pad first (%s)" % UiBindings.shared().glyph("tower", controls.device), "attention")
+		elif state.context == "pilot" and state.landing.get("state", "") != "landed":
+			state.notice.emit("The landing computer is off, you have no pad now", "attention")
+	_autoland = controls.autoland
 
 
 ## The same after a crossing. If the wick went out instead, the glass is lost, so say so and why.
@@ -435,8 +468,8 @@ func _leave() -> void:
 func _set_course(place: String, how := "set_course") -> void:
 	if state.retrying:
 		state.notice.emit("Wait until the connection is back.", "attention")
-	elif link.game != null and link.game.has_method(how):
-		link.game.call(how, place)
+	elif link.set_course(place, how):
+		_gave_up = place == "" or how == "set_crossing"
 	else:
 		state.notice.emit("The course computer is not ready.", "attention")
 

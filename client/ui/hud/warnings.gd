@@ -38,10 +38,14 @@ static func of(s: UiState) -> Array:
 		var climb := float(v.get("climb", 0.0)) if v.get("climb") != null else 0.0
 		if air and height != null and climb < -8.0 and float(height) / -climb < 6.0:
 			bad.append("Pull up")
+		elif v.get("sinking_fast", false):
+			bad.append("Coming down too fast")
+		if v.get("too_fast_for_gear", false): bad.append("Too fast for the landing gear")
 		if v.get("heat") != null:
 			if v["heat"] > 0.9: bad.append("Overheating. Cut engine power")
 			elif v["heat"] > 0.75: mild.append("Running hot, %s" % UiWords.percent(v["heat"]))
-		if v.get("skin_temp") != null and v["skin_temp"] > 900.0:
+		if v.get("too_hot", false): bad.append("Hull too hot. Slow down or climb")
+		elif v.get("skin_temp") != null and v["skin_temp"] > 900.0:
 			mild.append("Hull skin %s°C" % UiWords.number(v["skin_temp"] - 273.15))
 		if air and float(v.get("panels", 0.0)) > 0.05:
 			bad.append("Shut the heat panels")
@@ -50,10 +54,13 @@ static func of(s: UiState) -> Array:
 				bad.append("No fuel. %s kg in reserve" % UiWords.number(v["reserve_kg"]) if v.get("reserve_kg") else "No fuel")
 			elif v["fuel"] < 0.05: bad.append("Fuel nearly gone, %s" % UiWords.percent(v["fuel"]))
 			elif v["fuel"] < 0.15: mild.append("Fuel low, %s" % UiWords.percent(v["fuel"]))
-		if v.get("gear") != null:
+		if v.get("gear_lost", false): mild.append("Landing gear torn off. Set down very gently")
+		elif v.get("gear") != null:
 			if v["gear"] > 0.01 and v["gear"] < 0.99: mild.append("Gear moving")
 			elif v["gear"] <= 0.01 and s.landing.get("state", "") == "cleared" and not s.landing.get("leaving", false) and height != null and height < 300.0:
 				bad.append("Gear is up")
+		if v.get("panels_lost", false): mild.append("Heat panels torn off. No long burns")
+		if v.get("flap_jammed", false): mild.append("A flap is jammed. Steer gently")
 		if float(v.get("g", 1.0)) > 5.0: mild.append("Turning at %.1f g" % v["g"])
 	elif s.context == "foot":
 		var p := s.person

@@ -44,7 +44,8 @@ var person := {}
 
 ## {"name", "model", "mode": "Work|Travel|Air", "speed", "height", "climb", "pitch" (degrees, nose up +), "roll" (degrees, left +, as in tl-core),
 ##  "path": Vector2 degrees right and up of the nose, "throttle", "lift", "lift_engines", "hull", "shield",
-##  "fuel" 0..1, "fuel_kg", "reserve_kg", "gear", "panels", "skin_temp", "heat", "stalling", "stall_near" 0..1,
+##  "fuel" 0..1, "fuel_kg", "reserve_kg", "gear", "panels", "skin_temp", "heat", "stalling", "too_hot", "too_fast_for_gear",
+##  "sinking_fast", "gear_lost", "panels_lost", "flap_jammed", "stall_near" 0..1,
 ##  "flaps": [l, r], "g", "wind_speed", "wind_from", "engines": [4 x 0..1], "assists": {}, "docked": "",
 ##  "cargo": {"crates", "room", "kg", "balance" -1..1}, "parts": [{"name", "state" 0..1, "note"}],
 ##  "power": {"used", "total"}}
