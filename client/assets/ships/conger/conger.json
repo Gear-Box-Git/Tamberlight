@@ -387,5 +387,5 @@
  "entries": [
   {"name": "entry", "pos": [7.2121, -3.36, -8.0], "group": "door_entry"}
  ],
- "marks": {"door_entry_foot": [6.4121, -3.36, -8.0]}
+ "marks": {"cam_belly": [0.0, -2.0126, -10.7], "door_entry_foot": [6.4121, -3.36, -8.0]}
 }

@@ -58,6 +58,7 @@ def build():
         dq = .3/HULL.perimeter(s)
         b.well(f"lift_cover_{i+1}", "lift", (s-.32, s+.32, q-dq, q+dq), "u0", 105, .22, sharp=2.4)
         R.rocket(ship, f"engine_lift_{i+1}", (sx*1.44, yy, R.tuck(HULL, s, 1.44, .2, .03)), .2, .1, .25, "lift", "lift")
+    R.belly_eye(ship, HULL.point, 13.75, 0.09)
     b.tail(.45)
 
     # legs, folding aft into covered wells

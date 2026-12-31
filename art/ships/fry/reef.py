@@ -191,12 +191,12 @@ def lay(surf, scales, uv, height):
     return m
 
 
-def paint_scales(reg, scales, color=BONE, strength=1.0, ribs=7, dark="#5E584D"):
-    """Tone, growth lines and grime for each plate, laid from the overlapped end first."""
+def paint_scales(reg, scales, color=BONE, strength=1.0, ribs=7, dark="#5E584D", heat=None):
+    """Tone, growth lines and grime for each plate, laid from the overlapped end first. heat: how much they glow on a hot entry."""
     rng = reg.at.rng
     for s in reversed(scales):                                 # trailing plates first: the one in front lies on top
         t, o = s.tone*.085*strength, s.outline(13)
-        reg.poly(o, color, rough=float(np.clip(.52+rng.normal(0, .05), .4, .7)))
+        reg.poly(o, color, rough=float(np.clip(.52+rng.normal(0, .05), .4, .7)), heat=heat)
         reg.poly(o, "#FFFFFF" if t > 0 else dark, alpha=min(abs(t), .2))
         mid, h = (s.v0+s.v1)/2, (s.v1-s.v0)/2
         for w in np.linspace(-.8, .8, ribs):
@@ -517,6 +517,12 @@ def lens(ship, surf, u, v, r):
     g = P.lathe([(r*1.45, -r*.4), (r*1.4, r*.12), (r*1.1, r*.25), (r, r*.1)], "bone", 28)
     g.join(P.lathe([(r, r*.08), (r*.8, r*.26), (r*.45, r*.38), (0, r*.42)], pal("#12191B", .08), 28))
     ship.outside.join(g.moved(m))
+
+
+def belly_eye(ship, surf, u, r):
+    """A lens on the keel for landing by hand. Reefwright's brow windows look out and up, not down."""
+    lens(ship, surf, u, 0, r)
+    ship.mark("cam_belly", tuple(surf(u, 0, r*.42+.04)))
 
 
 def leg(ship, name, x, y, z, ground, turn, r, w, strut, wheels=2, start=.25):
@@ -1004,6 +1010,8 @@ def picture(hull, body_scales, wing_scales, *, name, lettering, dark_from, belly
     top = at.region(int(2030*k), int(2060*k), (0, 1.05), (0, 1))
     under = at.region(int(2030*k), int(2060*k), (0, 1.05), (0, 1))
     rng = np.random.default_rng(seed)
+    hot = np.random.default_rng(seed+9)
+    glow = lambda: float(hot.uniform(.10, .34))                # each belly plate takes the heat a little differently
     L = hull.s1-hull.s0
     paint_scales(body, body_scales)
     # belly: the same scales, baked dark. The border wanders so it never makes a stripe
@@ -1019,10 +1027,10 @@ def picture(hull, body_scales, wing_scales, *, name, lettering, dark_from, belly
                 e = a+w/2 if lo == 0 else 1-(a+w/2)
                 if e < belly+wob(s) and lo-1e-9 <= a+w/2 <= hi+1e-9:
                     sc = Scale(s+ds*1.3, s-ds*.2, max(lo, a), min(hi, a+w), float(rng.normal(0, 1)))
-                    paint_scales(body, [sc], "#5F5B55" if rng.random() > .12 else "#77726A", 1.0, 3, "#2A2825")
+                    paint_scales(body, [sc], "#5F5B55" if rng.random() > .12 else "#77726A", 1.0, 3, "#2A2825", glow())
     # dark burnt nose
     pts = [(dark_from-.03*L*(.5+.5*math.sin(q*31)+.35*math.sin(q*67)), q) for q in np.linspace(0, 1, 60)]
-    body.poly(pts+[(hull.s1, 1), (hull.s1, 0)], EDGE, rough=.48)
+    body.poly(pts+[(hull.s1, 1), (hull.s1, 0)], EDGE, rough=.48, heat=.6)
     body.line(pts, 5, "#7B756A", alpha=.5)
     cracks(body, 70, (hull.s0, hull.s1), (.16, .84), (L*.008, .008), seed+1)
     body.streaks(hull.s0+L*.05, .2, hull.s1-L*.05, .8, 60, L*.03, "#5A5145", .14)
@@ -1032,15 +1040,16 @@ def picture(hull, body_scales, wing_scales, *, name, lettering, dark_from, belly
     top.fill(BONE)
     paint_scales(top, wing_scales)
     for r in (top, under):
-        r.poly([(0, 0)]+[(.045+.018*math.sin(t*40)+.012*math.sin(t*93), t) for t in np.linspace(0, 1, 90)]+[(0, 1)], EDGE, rough=.45)
+        r.poly([(0, 0)]+[(.045+.018*math.sin(t*40)+.012*math.sin(t*93), t) for t in np.linspace(0, 1, 90)]+[(0, 1)], EDGE, rough=.45, heat=.7)
     under.fill("#5F5B55")
+    under.rect(0, 0, 1.05, 1, heat=.2)
     nc, nt = wing_cells
     cells = [Scale(i/nc-.02, (i+1.25)/nc, max(0, (j-(i % 2)*.5)/nt), min(1, (j+1-(i % 2)*.5)/nt), float(rng.normal(0, 1)))
              for i in range(nc-1, -1, -1) for j in range(nt+1)]
     for c in cells:
         if c.v1 > c.v0:
-            paint_scales(under, [c], "#5F5B55" if rng.random() > .1 else "#77726A", 1.0, 3, "#2A2825")
-    under.poly([(0, 0)]+[(.05+.02*math.sin(t*37), t) for t in np.linspace(0, 1, 60)]+[(0, 1)], "#3A3835", rough=.5)
+            paint_scales(under, [c], "#5F5B55" if rng.random() > .1 else "#77726A", 1.0, 3, "#2A2825", glow())
+    under.poly([(0, 0)]+[(.05+.02*math.sin(t*37), t) for t in np.linspace(0, 1, 60)]+[(0, 1)], "#3A3835", rough=.5, heat=.7)
     cracks(top, 60, (.05, .95), (0, 1), (.012, .006), seed+2)
     return at, body, top, under
 

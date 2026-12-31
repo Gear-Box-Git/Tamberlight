@@ -56,6 +56,7 @@ def build():
         c = c if sx > 0 else 1-c
         b.well(f"lift_cover_{i+1}", "lift", (s-.52, s+.52, c-dq, c+dq), "u0", 105, .4, sharp=2.4)
         R.rocket(ship, f"engine_lift_{i+1}", (sx*2.52, yy, R.tuck(HULL, s, 2.52, .36, .05)), .36, .2, .25, "lift", "lift")
+    R.belly_eye(ship, HULL.point, 24.3, 0.14)
     b.tail(.7)
 
     b.well("gear_door_nose", "gear", (20.6, 23.35, -.027, .027), "v1", 95, .58, 0, .3)
@@ -84,7 +85,7 @@ def build():
         ins.link("door_"+name, "passage", name, .95, 2.0, at=at)
 
     R.ramp_door(ship, b, ins, "door_entry", "lobby", DOOR, 21.6, 1.5, 2.2, FLOOR, GROUND, 1.75)
-    b.window(BROW, 4.5, bars=3, inner=ins.c["cockpit"]["cave"].point, frame=.06)
+    b.window(BROW, 4.5, bars=2, inner=ins.c["cockpit"]["cave"].point, frame=.06)
     R.porthole(ship, b, ins, "lobby", PORT, 21.6)
     ins.finish()
     R.fits(ship, ins, HULL, [WING])

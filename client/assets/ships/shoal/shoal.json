@@ -1323,5 +1323,5 @@
  "entries": [
   {"name": "ramp", "pos": [0.0, -8.98, 18.9277], "group": "bay_ramp"}
  ],
- "marks": {}
+ "marks": {"cam_belly": [0.0, -5.7602, -48.0]}
 }
