@@ -11,13 +11,11 @@ const MOST := {"draws": 2000, "triangles": 3_000_000, "lamps": 40, "shadow lamps
 ## Views allowed to go over for now, with the reason in docs/PERFORMANCE.md. Lower these, never raise them.
 const FOR_NOW := {
 	"hangar": {"lamps": 48},
-	"galley": {"triangles": 3_350_000},
-	"bunks": {"triangles": 3_150_000},
-	"ships_22": {"draws": 3260, "triangles": 5_100_000, "lamps": 62},
+	"ships_22": {"draws": 3260, "triangles": 4_420_000, "lamps": 62},
 	"pad": {"draws": 2130, "triangles": 4_360_000},
 	"street": {"triangles": 4_660_000, "lamps": 52},
 	"street_full": {"triangles": 6_420_000, "lamps": 52},
-	"city": {"triangles": 3_850_000},
+	"city": {"triangles": 3_200_000},
 }
 
 var tall := 90  ## Lines drawn. Meshes are simplified as for 1080.
@@ -83,12 +81,10 @@ func _count(name: String) -> void:
 	await _settle(frame)
 	RenderingServer.render_loop_enabled = false
 	# Long enough for rooms out of sight to go dark, and people to appear one a frame.
-	var until := Time.get_ticks_msec() + (1600 if aboard else 0)
-	var i := 0
-	while i < 24 or Time.get_ticks_msec() < until:
+	# Always as many frames, so that people have walked equally far: near a lamp they cost a few hundred thousand triangles.
+	for i in 150 if aboard else 24:
 		_stage.run(0.0, 0.1, cam.global_position)
 		await process_frame
-		i += 1
 	RenderingServer.render_loop_enabled = true
 	# Lamps' shadows are drawn once and kept until something in them moves, so the first frames count more.
 	for j in 5:
