@@ -34,7 +34,7 @@ const WICK := {
 const COURSE := {
 	"set_course": {
 		"Busy": "Leave travel mode to end this burn first",
-		"NotAllowed": "Not enough fuel to get there",
+		"NotAllowed": "Not enough fuel to get there. A pump in the hangar or at Vantry fills the tank",
 		"NoSpace": "Something is in the way, fly clear of it first",
 		"Invalid": "Too close for a long burn, fly there yourself",
 	},
@@ -44,6 +44,17 @@ const COURSE := {
 		"NoSpace": "Something is in the way, fly clear of it first",
 		"Invalid": "No crossing from here to there",
 	},
+}
+## Why a burn or its plan ended. See "burn_ended" in UiState.ship.
+const BURN_ENDED := {
+	"no_fuel": "No fuel", "broken": "The engines, the long drive or the heat panels failed", "air": "You met air",
+	"dropped": "You left travel mode", "strayed": "The ship drifted too far, set it again on the map",
+}
+## News of your own suit: a tl_core SuitNews.
+const SUIT := {
+	"AirLow": ["Air is running low. Get back aboard", "attention"],
+	"AirGone": ["The air is gone. Get inside now", "danger"],
+	"BroughtBack": ["You passed out and were brought back aboard", "attention"],
 }
 const MODES := {"Work": "Space", "Travel": "Travel", "Air": "Air"}
 

@@ -255,5 +255,23 @@ func test_a_lost_job_and_a_refused_course_say_why() -> void:
 	l._on_reply(1, "NotAllowed")
 	l._on_reply(2, "NotAllowed")
 	l._on_reply(3, "NotAllowed")
-	same(said.slice(2), ["Not enough fuel to get there", "Not enough lampglass to get there", UiWords.REFUSALS["NotAllowed"]], "each in its own words")
+	same(said.slice(2), [UiWords.COURSE["set_course"]["NotAllowed"], "Not enough lampglass to get there", UiWords.REFUSALS["NotAllowed"]], "each in its own words")
+	l.free()
+
+
+func test_a_landing_fine_and_a_full_tank_say_so() -> void:
+	var l := _link()
+	var said := []
+	l.state.notice.connect(func(t: String, _k: String) -> void: said.append(t))
+	var rules := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../data/jobs/new_player.ron"))
+	check(rules.contains("landing_fine: %d," % UiGameLink.LANDING_FINE), "the same fine as the server takes")
+	l.state.context = "pilot"
+	l.on_event({"type": "Paid", "amount": -250, "balance": 750})
+	l.on_event({"type": "Paid", "amount": -30, "balance": 720})
+	check(said[0].contains("fine for landing without asking"), "the fine is named")
+	same(said[1], "30 credits taken", "other costs as before")
+	l.state.context = "foot"
+	l.state.prompts = [{"action": "use", "text": "Fill the ship's tank, up to 200 credits"}]
+	l._on_reply(9, "NoSpace")
+	same(said[2], "The tank is full already", "at a pump")
 	l.free()

@@ -90,7 +90,7 @@ func _try() -> void:
 
 
 func _has(preview: String) -> bool:
-	return link.game.has_method("has_preview") and link.game.call("has_preview", preview)
+	return link.game != null and link.game.has_method("has_preview") and link.game.call("has_preview", preview)
 
 
 func _start(row: Dictionary) -> void:
@@ -111,7 +111,7 @@ func _go_to(group: String) -> void:
 
 func _ships() -> void:
 	_list.add_child(UiKit.wrapped("Your ship becomes the one you choose, where it stands, and you sit at its controls. Empty the hold first.", "Quiet"))
-	for s: Dictionary in link.game.call("test_ships") if link.game.has_method("test_ships") else []:
+	for s: Dictionary in link.game.call("test_ships") if link.game != null and link.game.has_method("test_ships") else []:
 		if ResourceLoader.exists("%s/%s/%s_out_lod0.glb" % [ShipData.FOLDER, s["model"], s["model"]]):
 			_row(s["name"], s["maker"], [["Fly it", _do.bind([["model", s["model"]]])]])
 
