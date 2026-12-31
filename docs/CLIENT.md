@@ -2,7 +2,7 @@
 
 Run `python3 tools/build/build.py --run`. Add `--smoke` instead to fly on a real server without a screen and run every `client/<folder>/tests/run.gd` (a SceneTree script that quits with 1 on failure), or `--capture picture.png` to save one frame (Linux, needs `xvfb` and `mesa-vulkan-drivers`). The script fetches Godot 4.8 if you don't have it. Run it again after changing Rust code or adding assets.
 
-`play_solo` and `host_local` start `tamberlight-server` as a child of the game, on a port only this computer can reach, and join it. It stops when you leave. So playing alone and playing together run the same code, and there is no offline version of anything. They use different worlds and different players: see [Single player](SINGLE_PLAYER.md).
+`play_solo` and `host_local` start `tamberlight-server` as a child of the game, and join it. Only this computer can reach a `play_solo` world. A `host_local` world is open to other computers on the usual port, which `local_state()` gives as `open_port`. It stops when you leave. So playing alone and playing together run the same code, and there is no offline version of anything. They use different worlds and different players: see [Single player](SINGLE_PLAYER.md).
 
 ## What is in the starting scene
 
