@@ -114,13 +114,26 @@ func test_attitude_signs() -> void:
 	var level := Basis(Vector3(0, 0, -1), Vector3.RIGHT, Vector3(0, -1, 0))
 	var pose := func(b: Basis) -> Dictionary:
 		var q := b.get_rotation_quaternion()
-		return {"frame": {"type": "Body", "value": 1}, "pos": [1000.0, 0.0, 0.0], "rot": [q.x, q.y, q.z, q.w]}
+		return {"frame": {"type": "Body", "value": 1}, "pos": [2e5, 0.0, 0.0], "rot": [q.x, q.y, q.z, q.w]}
 	var up: Dictionary = UiGameLink.attitude(pose.call(level * Basis(Vector3.RIGHT, 0.2)))
 	check(up["pitch"] > 10.0, "turning about +X lifts the nose: %s" % up)
 	var left: Dictionary = UiGameLink.attitude(pose.call(level * Basis(Vector3.BACK, 0.2)))
 	check(left["roll"] > 10.0, "turning about +Z rolls left, which is positive: %s" % left)
 	var yaw: Dictionary = UiGameLink.attitude(pose.call(level * Basis(Vector3.UP, -PI / 2)))
 	same(snappedf(yaw["heading"], 0.1), 90.0, "turning right from north faces east")
+
+
+func test_up_at_stations_and_settlements() -> void:
+	var at := func(body: int) -> Dictionary:
+		return {"frame": {"type": "Body", "value": body}, "pos": [40.0, 3.0, 12.0], "rot": [0.0, 0.0, 0.0, 1.0]}
+	check(UiGameLink.attitude(at.call(5)) == null, "no horizon in a station's hangar")
+	var v: Dictionary = UiGameLink.attitude(at.call(7))
+	same([snappedf(v["pitch"], 0.1), snappedf(v["roll"], 0.1), snappedf(v["heading"], 0.1)], [0.0, 0.0, 180.0], "level at Vantry, nose south")
+	var world := FileAccess.get_file_as_string("res://../data/world/system.ron")
+	var sites := []
+	for m in RegEx.create_from_string("id: (\\d+), name: \"[^\"]*\", kind: Site").search_all(world):
+		sites.append(int(m.get_string(1)))
+	same(UiGameLink.SITES, sites, "the same settlements as the world has")
 
 
 func test_wrong_types_ignored() -> void:

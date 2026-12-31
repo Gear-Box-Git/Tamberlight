@@ -11,6 +11,11 @@ var ships := {} ## EntityId -> {"model", "state": the latest state_changed}
 var last_reason := ""
 var _back := false # the server let us in again, but our body has not arrived yet
 
+## Nearer than this to a body's middle, it is no moon but a station or a settlement.
+const NOT_A_MOON := 50000.0
+## Settlements in data/world/system.ron. Their own axes are +Y up and +Z north.
+const SITES := [7]
+
 signal ended(reason: String)
 
 
@@ -160,15 +165,20 @@ static func _ship(model: String, now: Dictionary, seen: Variant, own: Variant) -
 
 
 ## Heading, pitch and roll in degrees of a pose measured from a body, whose north is +Y.
-## Null in open space, where there is no up.
+## Null in open space and at stations, where there is no up.
 static func attitude(pose: Variant) -> Variant:
 	if not (pose is Dictionary) or variant(pose.get("frame"))[0] != "Body":
 		return null
 	var up := _vector(pose.get("pos"))
-	if up.length() < 1.0:
-		return null
+	var pole := Vector3.UP
+	if up.length() < NOT_A_MOON:
+		var on: Variant = variant(pose["frame"])[1]
+		if not int(on.get("value", -1) if on is Dictionary else on) in SITES:
+			return null
+		up = Vector3.UP
+		pole = Vector3.BACK
 	up = up.normalized()
-	var north := Vector3.UP - up * up.y
+	var north := pole - up * up.dot(pole)
 	if north.length() < 0.001:
 		return null
 	north = north.normalized()
