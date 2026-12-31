@@ -217,8 +217,8 @@
   "unseen": 79.9
  },
  "odd_lot": {
-  "air": 49.6,
-  "ghost": 2.4,
+  "air": 47.2,
+  "ghost": 2.0,
   "unseen": 58.6
  },
  "ostrell_bastion": {
@@ -331,7 +331,7 @@
  },
  "second_crop": {
   "ghost": 0.2,
-  "hole": 6.1,
+  "hole": 6.0,
   "unseen": 0.8
  },
  "shoal": {

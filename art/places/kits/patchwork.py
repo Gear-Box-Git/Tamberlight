@@ -1012,12 +1012,20 @@ def edges(p, donor, x0, x1, z0, z1, y, rows, upper, skip):
         p.own_mesh(f"edges_{len(p.own)}", m, solid=False)
 
 
-def leaf(p, name, donor, at, yaw, seconds, up=False):
+def leaf(p, name, donor, at, yaw, seconds, up=False, swing=False):
+    """`swing`: hung on its left edge and opens to its own +Z, for walls too narrow to slide along."""
     w, h = DOORS[donor][:2]
     m, r = door_leaf(donor), ry(yaw)
     at = np.asarray(at, float)
     if donor == "calloway":  # hung on its left edge
         p.moving(name, "door", m, at + r @ np.array([-w / 2, 0, 0]), (0, 0, 0), seconds, yaw, use_at=at, rot_deg=90.0)
+    elif swing:
+        n = sv.Lean()
+        n.merge(m, (w / 2, 0, 0.125))  # inner face on the hinge line
+        for y in (0.3, h / 2, h - 0.3):  # hinges
+            n.cyl("steel_dark", 0.016, 0.16, (0, y - 0.08, 0.014), seg=12)
+            n.box("steel_dark", (0.22, 0.05, 0.006), (0.11, y, 0.0025), bevel=0)
+        p.moving(name, "door", n, at + r @ np.array([-w / 2, 0, -0.125]), (0, 0, 0), seconds, yaw, use_at=at, rot_deg=-90.0)
     else:
         p.moving(name, "door", m, at, (0, h, 0) if up else tuple(r @ np.array([w + 0.05, 0, 0])), seconds, yaw, use_at=at)
 

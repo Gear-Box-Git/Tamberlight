@@ -70,7 +70,7 @@ def build():
                 kind = crop if (i + (s > 0) + n) % 4 else "greens"
                 p.put(f"pl_bed_{kind}", q @ np.array([s * 1.75, 0, 13.6 + 4.6 * i]), a + (0 if s > 0 else 180), tint=0.85 + 0.05 * ((i * 3 + n) % 4))
         n += 1
-        leaf(p, f"door_glass_{n}", "patch", q @ np.array([0, 0, 10.2]), a, 1.6)
+        leaf(p, f"door_glass_{n}", "patch", q @ np.array([0, 0, 10.2]), a, 1.6, swing=True)
         p.point(f"job_tend_{n}", "terminal", q @ np.array([0, 0, 18]), 1.6, label="Tend the beds")
         p.light(q @ np.array([0, 2.4, 18]), "#E8F0D8", 1.6, 8, far=90)
 
@@ -149,7 +149,7 @@ def house(p):
         p.put("pw_bunk_b" if i == 1 else "pw_bunk", (x, 0, z), yaw)
         p.point(f"bed_{i + 1}", "bed", (x, 0, z - np.sign(z)), 1.5, label="Sleep")
     p.own_mesh("lamps", sv.lamp_string(Mesh(), (HX0 + 0.07, 3.75, -0.4), (HX1 - 0.07, 3.75, 0.5), 0.45, 0.7, 5, ((1, 0, 0), (-1, 0, 0))), far=60)
-    p.light((15, 3.2, 0), "#FFC98A", 2.6, 9, shadow=True, far=60)
+    p.light((15, 3.2, -1.8), "#FFC98A", 2.6, 9, shadow=True, far=60)
     p.light((27, 3.2, 0), "#FFC98A", 1.8, 8, far=60)
     p.light((HX0 - 1.5, 2.7, 0), "#FFC98A", 1.2, 6, far=100)
     p.probe((16, 2, 0), (12, 4, 8), "#B09A80", 0.7)
